@@ -1,4 +1,5 @@
 // 地面。地形を 1 単位 1 画素で焼き、256 四方の塊に分けて描く。
+// 世界全体を始めに焼くと重いので、見えている所（と少し先）だけを必要な時に焼き、遠い塊は捨てる。
 import { World, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_ASH, G_VILLAGE, G_FORD, G_BRIDGE } from '../world/world';
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
 import { hash2, valueNoise } from '../core/rng';
@@ -18,14 +19,54 @@ const PAL: Record<number, RGB[]> = {
   [G_BRIDGE]: [[92, 72, 52], [84, 66, 48], [100, 78, 56]],
 };
 
+/** 覚えておく塊の数（256 四方 × 4 バイト = 1 塊 256KB）。 */
+const KEEP = 96;
+/** 1 フレームに焼く塊の数（見えているのに焼けていない塊は、この数を超えても焼く）。 */
+const PREFETCH_PER_FRAME = 1;
+
 export class Ground {
-  readonly chunks: HTMLCanvasElement[] = [];
   readonly cols = Math.ceil(WORLD_W / CHUNK);
   readonly rows = Math.ceil(WORLD_H / CHUNK);
+  private chunks = new Map<number, { c: HTMLCanvasElement; used: number }>();
+  private frame = 0;
+  /** これまでに焼いた塊の数（確かめ用）。 */
+  baked = 0;
 
-  constructor(world: World) {
-    for (let cy = 0; cy < this.rows; cy++)
-      for (let cx = 0; cx < this.cols; cx++) this.chunks.push(this.bakeChunk(world, cx, cy));
+  constructor(private world: World) {}
+
+  get count(): number {
+    return this.chunks.size;
+  }
+
+  /** 焼き直す範囲を捨てる。 */
+  private takeDirty(): void {
+    const d = this.world.groundDirty;
+    if (!d.length) return;
+    for (const r of d) {
+      const cx0 = Math.max(0, Math.floor(r.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(r.x1 / CHUNK));
+      const cy0 = Math.max(0, Math.floor(r.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(r.y1 / CHUNK));
+      for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) this.chunks.delete(cx + cy * this.cols);
+    }
+    d.length = 0;
+  }
+
+  private get(cx: number, cy: number): HTMLCanvasElement {
+    const key = cx + cy * this.cols;
+    let e = this.chunks.get(key);
+    if (!e) {
+      e = { c: this.bakeChunk(this.world, cx, cy), used: this.frame };
+      this.chunks.set(key, e);
+      this.baked++;
+    }
+    e.used = this.frame;
+    return e.c;
+  }
+
+  /** 使っていない塊を捨てる。 */
+  private evict(): void {
+    if (this.chunks.size <= KEEP) return;
+    const list = [...this.chunks.entries()].sort((a, b) => a[1].used - b[1].used);
+    for (let i = 0; i < list.length - KEEP; i++) this.chunks.delete(list[i][0]);
   }
 
   private bakeChunk(world: World, cx: number, cy: number): HTMLCanvasElement {
@@ -55,7 +96,7 @@ export class Ground {
         r *= m; gg *= m; b *= m;
         if (g === G_WATER || g === G_FORD) {
           // 岸に近いほど明るく、流れの筋。
-          const rd = world.riverDist(x, y), w = world.riverWidth(y);
+          const rv = world.riverAt(x, y), rd = rv.d, w = rv.w;
           const edge = Math.max(0, 1 - (w - rd) / 6);
           r += edge * 22; gg += edge * 20; b += edge * 14;
           const streak = Math.sin(y * 0.22 + valueNoise(x / 9, y / 30, seed) * 6);
@@ -80,6 +121,8 @@ export class Ground {
    * 描く。toScreen はワールド→画面の 2x3 行列 [a,b,c,d,e,f]（setTransform と同じ並び）。
    */
   draw(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): void {
+    this.frame++;
+    this.takeDirty();
     ctx.imageSmoothingEnabled = false;
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
     const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
@@ -88,8 +131,17 @@ export class Ground {
         const ox = cx * CHUNK, oy = cy * CHUNK;
         ctx.setTransform(m[0], m[1], m[2], m[3], m[0] * ox + m[2] * oy + m[4], m[1] * ox + m[3] * oy + m[5]);
         // 継ぎ目が見えないよう、ほんの少し大きく描く。
-        ctx.drawImage(this.chunks[cx + cy * this.cols], 0, 0, CHUNK + 0.6, CHUNK + 0.6);
+        ctx.drawImage(this.get(cx, cy), 0, 0, CHUNK + 0.6, CHUNK + 0.6);
       }
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    // 少し先の塊を前もって焼いておく（歩いて見えてきた時に引っかからないように）。
+    let budget = PREFETCH_PER_FRAME;
+    for (let cy = Math.max(0, cy0 - 1); cy <= Math.min(this.rows - 1, cy1 + 1) && budget > 0; cy++)
+      for (let cx = Math.max(0, cx0 - 1); cx <= Math.min(this.cols - 1, cx1 + 1) && budget > 0; cx++) {
+        if (this.chunks.has(cx + cy * this.cols)) continue;
+        this.get(cx, cy);
+        budget--;
+      }
+    this.evict();
   }
 }

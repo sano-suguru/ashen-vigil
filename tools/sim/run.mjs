@@ -6,12 +6,14 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const stage2 = process.argv[2] === '--stage2';
-if (stage2) process.argv.splice(2, 1);
-const out = path.join(here, '.out', stage2 ? 'stage2.mjs' : 'sim.mjs');
+// 第2引数が --stage2 / --stage3 / --world なら、それぞれの確かめの道具を走らせる。
+const modes = { '--stage2': 'stage2', '--stage3': 'stage3', '--world': 'world' };
+const mode = modes[process.argv[2]] ?? 'entry';
+if (mode !== 'entry') process.argv.splice(2, 1);
+const out = path.join(here, '.out', `${mode}.mjs`);
 
 await build({
-  entryPoints: [path.join(here, stage2 ? 'stage2.ts' : 'entry.ts')],
+  entryPoints: [path.join(here, `${mode}.ts`)],
   bundle: true,
   platform: 'node',
   format: 'esm',

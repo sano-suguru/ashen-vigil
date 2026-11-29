@@ -24,14 +24,14 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   // 数日進めて村を育てる（撮影用に騎士を守り、資材を少し足す）。
   await p.evaluate(() => {
     const g = window.__av.game;
-    g.stock.wood += 120; g.stock.stone += 60; g.stock.food += 40;
+    g.home.stock.wood += 120; g.home.stock.stone += 60; g.home.stock.food += 40;
     let guard = 0;
     while (g.clock.day < 5 && guard++ < 200000) {
       g.update(1 / 30, null);
       g.knight.hp = 100; g.knight.dead = false;
       if (g.night) for (const u of g.undead) if (u.deadT <= 0 && Math.random() < 0.004) { u.hp = 0; u.deadT = 0.01; }
-      if (g.stock.wood < 30) g.stock.wood += 1;
-      if (g.stock.stone < 20) g.stock.stone += 0.5;
+      if (g.home.stock.wood < 30) g.home.stock.wood += 1;
+      if (g.home.stock.stone < 20) g.home.stock.stone += 0.5;
     }
     while (g.clock.t < 150) g.update(1 / 30, null);
     g.weather = 'clear'; g.banner = null;
@@ -71,7 +71,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     const dl = [360, 420, 360, 240][Math.floor((g.clock.day - 1) / 2) % 4];
     while (g.clock.t < dl + 70) { g.update(1 / 30, null); g.knight.hp = 100; }
     g.banner = null;
-    const gate = g.world.gates[0];
+    const gate = g.home.gates[0];
     const gb = g.buildings.find((b) => b.ring === gate.ring);
     if (gb) { gb.hp = 0; gb.broken = true; g.navDirty = true; }
     const ox = -Math.cos(gate.angle), oy = -Math.sin(gate.angle); // 内向き
@@ -146,7 +146,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     g.undead.length = 0;
-    g.stock.iron = 46; g.stock.wood += 40; g.stock.stone += 60;
+    g.home.stock.iron = 46; g.home.stock.wood += 40; g.home.stock.stone += 60;
     let sm = g.buildings.find((b) => b.type === 'smithy');
     if (!sm) {
       const spot = { x: g.world.vx + 90, y: g.world.vy - 70 };

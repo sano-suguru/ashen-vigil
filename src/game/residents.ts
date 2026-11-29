@@ -1,17 +1,23 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
 import type { Game } from './game';
-import type { Resident, Task, TaskKind, Building, Resource } from './types';
+import type { Resident, Task, TaskKind, Building, Resource, Settlement } from './types';
 import type { Job } from '../art/pixels';
 import { dist, angleDiff } from '../core/math';
 import { findPath, cellCenter, residentPassable } from '../world/nav';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { chooseConstruction, repairCost } from './village';
+import { chapelOf } from './settlement';
 import { dayLen, seasonOf } from './time';
-import { pickLine, JOB_NAMES, personLabel, WANDERER_STORIES } from './lines';
+import { pickLine, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, USTATS } from './undead';
 import { RING_R } from './constants';
 import * as Village from './village';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
+
+/** 住民の集落（旅の途中なら undefined）。 */
+export function sOf(g: Game, r: Resident): Settlement | undefined {
+  return r.sid >= 0 ? g.settlement(r.sid) : undefined;
+}
 
 const SPEED = { adult: 30, child: 27, elder: 22 };
 const WORK_RANGE = 460;
@@ -22,14 +28,19 @@ function speedOf(r: Resident): number {
   return base * hurt * (r.task?.kind === 'flee' ? 1.5 : 1);
 }
 
-function setTask(r: Resident, kind: TaskKind, x: number, y: number, targetId = -1): Task {
+export function setTask(r: Resident, kind: TaskKind, x: number, y: number, targetId = -1): Task {
   r.task = { kind, phase: 0, t: 0, targetId, x, y };
   r.path = [];
   r.pathFor = '';
   return r.task;
 }
 
-function moveFriendly(g: Game, r: Resident, dx: number, dy: number): void {
+/** 住民が立てる場所か。 */
+export function canStand(g: Game, x: number, y: number): boolean {
+  return residentPassable(g.world, g.world.cellOf(x, y));
+}
+
+export function moveFriendly(g: Game, r: Resident, dx: number, dy: number): void {
   const w = g.world;
   // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
   const trapped = !residentPassable(w, w.cellOf(r.x, r.y));
@@ -38,7 +49,7 @@ function moveFriendly(g: Game, r: Resident, dx: number, dy: number): void {
 }
 
 /** 目的地へ歩く。着いたら true。 */
-function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _allowOwner = -1, near = 4): boolean {
+export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _allowOwner = -1, near = 4): boolean {
   const d = dist(r.x, r.y, x, y);
   if (d <= near) {
     r.moving = false;
@@ -89,7 +100,7 @@ function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _allowOw
   return false;
 }
 
-function enter(g: Game, r: Resident, b: Building): void {
+export function enter(g: Game, r: Resident, b: Building): void {
   if (r.inside === b.id) return;
   leave(g, r);
   r.inside = b.id;
@@ -101,7 +112,7 @@ function enter(g: Game, r: Resident, b: Building): void {
   g.flowDirty = true;
 }
 
-function leave(g: Game, r: Resident): void {
+export function leave(g: Game, r: Resident): void {
   if (r.inside == null) return;
   const b = g.building(r.inside);
   if (b) {
@@ -115,19 +126,21 @@ function leave(g: Game, r: Resident): void {
 }
 
 /** 夜を過ごす建物。家が壊れていれば聖堂。 */
-function shelterOf(g: Game, r: Resident): Building | undefined {
+export function shelterOf(g: Game, r: Resident, s = sOf(g, r)): Building | undefined {
+  if (!s) return undefined;
   const home = g.building(r.homeId);
-  if (home && isStanding(home)) return home;
-  const ch = g.chapel;
+  if (home && isStanding(home) && home.sid === s.id) return home;
+  const ch = chapelOf(g, s);
   if (ch && isStanding(ch)) return ch;
-  return g.buildings.find((b) => isStanding(b) && (b.type === 'house' || b.type === 'storehouse'));
+  return g.bOf(s).find((b) => isStanding(b) && (b.type === 'house' || b.type === 'storehouse'));
 }
 
 function storeFor(g: Game, r: Resident): Building | undefined {
-  return g.nearestStore(r.x, r.y);
+  const s = sOf(g, r);
+  return s ? g.nearestStore(s, r.x, r.y) : undefined;
 }
 
-function say(_g: Game, r: Resident, text: string): void {
+export function say(_g: Game, r: Resident, text: string): void {
   r.sayText = text;
   r.sayT = 4.5;
 }
@@ -138,7 +151,7 @@ export function update(g: Game, dt: number): void {
   const dl = dayLen(g.clock.day);
   const evening = !g.night && g.clock.t > dl - 35;
   for (const r of g.residents) {
-    if (!r.alive) continue;
+    if (!r.alive || r.trip || r.sid < 0 || !g.detailed.has(r.sid)) continue;
     needs(g, r, dt);
     if (!r.alive) continue;
     r.hurtT = Math.max(0, r.hurtT - dt);
@@ -152,8 +165,9 @@ export function update(g: Game, dt: number): void {
     if (r.thinkT <= 0) {
       r.thinkT = g.rng.range(18, 45);
       // 騎士の近くで、一度に一人だけ話す。
-      const busy = g.residents.some((o) => o !== r && o.alive && o.sayT > 0 && dist(o.x, o.y, r.x, r.y) < 260);
-      if (r.inside == null && !busy && dist(r.x, r.y, g.knight.x, g.knight.y) < 170) {
+      const near = r.inside == null && dist(r.x, r.y, g.knight.x, g.knight.y) < 170;
+      const busy = near && g.residents.some((o) => o !== r && o.alive && o.sayT > 0 && dist(o.x, o.y, r.x, r.y) < 260);
+      if (near && !busy) {
         say(g, r, pickLine(g.rng, {
           job: r.job, age: r.age, night: g.night, hungry: r.satiety < 30, hurt: r.hp < 50,
           grieving: r.record.some((n) => n.day >= g.clock.day - 2 && n.text.includes('亡くした')),
@@ -172,7 +186,7 @@ export function update(g: Game, dt: number): void {
   }
 }
 
-function needs(g: Game, r: Resident, dt: number): void {
+export function needs(g: Game, r: Resident, dt: number): void {
   const inside = r.inside != null;
   r.satiety = Math.max(0, r.satiety - dt * (100 / 600) * (inside && g.night ? 0.5 : 1));
   if (inside && g.night) r.energy = Math.min(100, r.energy + dt * 0.4);
@@ -226,7 +240,8 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
     else return;
   }
   // 腹が減ったら食べに行く。
-  if (r.satiety < 45 && g.stock.food >= 1 && r.task?.kind !== 'eat' && r.task?.kind !== 'flee') {
+  const s = sOf(g, r)!;
+  if (r.satiety < 45 && s.stock.food >= 1 && r.task?.kind !== 'eat' && r.task?.kind !== 'flee') {
     const st = storeFor(g, r);
     if (st) setTask(r, 'eat', st.doorX, st.doorY, st.id);
   }
@@ -235,6 +250,7 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
 }
 
 function pickDayTask(g: Game, r: Resident): void {
+  const s = sOf(g, r)!;
   const job: Job = r.age < 15 ? 'none' : r.job;
   const winter = seasonOf(g.clock.day) === 3;
   switch (job) {
@@ -247,8 +263,8 @@ function pickDayTask(g: Game, r: Resident): void {
       break;
     }
     case 'blacksmith': {
-      const sm = smithy(g);
-      if (g.forge && sm && isStanding(sm)) { setTask(r, 'forge', sm.doorX, sm.doorY, sm.id); return; }
+      const sm = smithy(g, s);
+      if (s.forge && sm && isStanding(sm)) { setTask(r, 'forge', sm.doorX, sm.doorY, sm.id); return; }
       if (gatherTask(g, r)) return;
       break;
     }
@@ -263,7 +279,7 @@ function pickDayTask(g: Game, r: Resident): void {
       break;
     }
     case 'carpenter': {
-      const b = chooseConstruction(g);
+      const b = chooseConstruction(g, s);
       if (b) {
         const p = workSpot(g, b);
         setTask(r, 'build', p.x, p.y, b.id);
@@ -273,29 +289,30 @@ function pickDayTask(g: Game, r: Resident): void {
       break;
     }
     case 'priest': {
-      const hurt = g.residents.filter((o) => o.alive && o.id !== r.id && o.hp < 70 && o.inside == null && dist(o.x, o.y, g.world.vx, g.world.vy) < RING_R + 40);
+      const hurt = g.rOf(s).filter((o) => o.id !== r.id && o.hp < 70 && o.inside == null && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
       if (hurt.length) {
         const o = hurt.sort((a, b) => a.hp - b.hp)[0];
         setTask(r, 'heal', o.x, o.y, o.id);
         return;
       }
-      const ch = g.chapel;
+      const ch = chapelOf(g, s);
       if (ch) { setTask(r, 'pray', ch.doorX + g.rng.range(-12, 12), ch.doorY + g.rng.range(4, 14), ch.id); return; }
       break;
     }
   }
   // 子ども・老人・手の空いた者は、村の中をぶらつく。
-  const home = g.building(r.homeId) ?? g.chapel;
-  const cx = home ? home.doorX : g.world.vx, cy = home ? home.doorY : g.world.vy;
+  const home = g.building(r.homeId) ?? chapelOf(g, s);
+  const cx = home ? home.doorX : s.x, cy = home ? home.doorY : s.y;
   const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(10, r.age < 15 ? 90 : 60);
   let x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
-  if (dist(x, y, g.world.vx, g.world.vy) > RING_R - 20) { x = g.world.vx; y = g.world.vy + 40; }
+  if (dist(x, y, s.x, s.y) > RING_R - 20) { x = s.x; y = s.y + 40; }
   setTask(r, 'wander', x, y);
 }
 
 function pickFarm(g: Game, r: Resident): Building | undefined {
-  const farms = g.buildings.filter((b) => b.type === 'farm' && b.progress >= 1);
-  const taken = new Set(g.residents.filter((o) => o !== r && o.alive && o.task?.kind === 'farm').map((o) => o.task!.targetId));
+  const s = sOf(g, r)!;
+  const farms = g.bOf(s).filter((b) => b.type === 'farm' && b.progress >= 1 && !b.broken);
+  const taken = new Set(g.rOf(s).filter((o) => o !== r && o.task?.kind === 'farm').map((o) => o.task!.targetId));
   const free = farms.filter((f) => !taken.has(f.id));
   const list = free.length ? free : farms;
   return list.sort((a, b) => (b.growth! >= 1 ? 2 : 0) - (a.growth! >= 1 ? 2 : 0) + (a.growth! - b.growth!))[0];
@@ -304,7 +321,8 @@ function pickFarm(g: Game, r: Resident): Building | undefined {
 function gatherTask(g: Game, r: Resident): boolean {
   // 浄化した場所に資材が残っていれば、ときどきそちらへ回収に行く（採集人ほど行きやすい）。
   if (g.rng.chance(r.job === 'gatherer' ? 0.45 : 0.3) && salvageTask(g, r)) return true;
-  const wantStone = g.stock.stone * 1.6 < g.stock.wood;
+  const st = sOf(g, r)!.stock;
+  const wantStone = st.stone * 1.6 < st.wood;
   const kind = wantStone ? 'rock' : 'tree';
   const idx = nearestProp(g, r, kind) ?? nearestProp(g, r, kind === 'rock' ? 'tree' : 'rock');
   if (idx == null) return false;
@@ -315,13 +333,14 @@ function gatherTask(g: Game, r: Resident): boolean {
 
 /** 浄化した場所から資材を回収する（木と石。鉄は騎士だけが持ち帰る）。 */
 function salvageTask(g: Game, r: Resident): boolean {
+  const home = sOf(g, r)!;
   const taken = new Map<number, number>();
-  for (const o of g.residents) if (o !== r && o.alive && o.task?.kind === 'salvage') taken.set(o.task.targetId, (taken.get(o.task.targetId) ?? 0) + 1);
-  let best = -1, bd = 1e9;
+  for (const o of g.rOf(home)) if (o !== r && o.task?.kind === 'salvage') taken.set(o.task.targetId, (taken.get(o.task.targetId) ?? 0) + 1);
+  let best = -1, bd = 1300;
   for (const s of g.world.sites) {
     const st = g.siteState[s.id];
     if (!s.purified || st.wood + st.stone <= 0 || (taken.get(s.id) ?? 0) >= 2) continue;
-    const d = dist(s.x, s.y, g.world.vx, g.world.vy);
+    const d = dist(s.x, s.y, home.x, home.y);
     if (d < bd) { bd = d; best = s.id; }
   }
   if (best < 0) return false;
@@ -337,11 +356,13 @@ function salvageTask(g: Game, r: Resident): boolean {
 }
 
 function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock'): number | null {
-  const taken = new Set(g.residents.filter((o) => o !== r && o.alive && (o.task?.kind === 'chop' || o.task?.kind === 'mine')).map((o) => o.task!.targetId));
+  const home = sOf(g, r)!;
+  const taken = new Set(g.rOf(home).filter((o) => o !== r && (o.task?.kind === 'chop' || o.task?.kind === 'mine')).map((o) => o.task!.targetId));
   let best: number | null = null, bd = WORK_RANGE;
-  const { vx, vy } = g.world;
+  const { x: vx, y: vy } = home;
   g.world.props.forEach((p, i) => {
-    if (p.kind !== kind || p.amount <= 0 || taken.has(i)) return;
+    if (p.kind !== kind || p.amount <= 0 || p.hidden || taken.has(i)) return;
+    if (Math.abs(p.x - vx) > WORK_RANGE || Math.abs(p.y - vy) > WORK_RANGE) return;
     // 墓所や廃村には近づかない。
     if (g.world.sites.some((s) => !s.purified && dist(p.x, p.y, s.x, s.y) < s.r + 60)) return;
     const d = dist(p.x, p.y, vx, vy);
@@ -351,11 +372,12 @@ function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock'): number | null
 }
 
 function pickAnimal(g: Game, r: Resident) {
+  const home = sOf(g, r)!;
   let best = null as Game['animals'][number] | null, bd = 700;
   const taken = new Set(g.residents.filter((o) => o !== r && o.alive && o.task?.kind === 'hunt').map((o) => o.task!.targetId));
   for (const a of g.animals) {
     if (taken.has(a.id)) continue;
-    const d = dist(a.x, a.y, g.world.vx, g.world.vy);
+    const d = dist(a.x, a.y, home.x, home.y);
     if (d < bd) { bd = d; best = a; }
   }
   return best;
@@ -365,7 +387,8 @@ function pickAnimal(g: Game, r: Resident) {
 function workSpot(g: Game, b: Building): { x: number; y: number } {
   if (isWall(b.type)) {
     // 輪の内側から作業する。
-    const dx = b.x - g.world.vx, dy = b.y - g.world.vy, l = Math.hypot(dx, dy) || 1;
+    const s = g.settlement(b.sid)!;
+    const dx = b.x - s.x, dy = b.y - s.y, l = Math.hypot(dx, dy) || 1;
     return { x: b.x - (dx / l) * 16, y: b.y - (dy / l) * 16 };
   }
   return { x: b.doorX, y: b.doorY };
@@ -373,6 +396,7 @@ function workSpot(g: Game, b: Building): { x: number; y: number } {
 
 function runTask(g: Game, r: Resident, dt: number): void {
   const t = r.task!;
+  const home = sOf(g, r)!;
   r.state = 'walk';
   switch (t.kind) {
     case 'wander':
@@ -395,8 +419,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (!b) { r.task = null; return; }
       if (walkTo(g, r, b.doorX, b.doorY, dt, b.id, 6)) {
         if (r.carrying) deposit(g, r);
-        if (g.stock.food >= 1) {
-          g.addStock('food', -1);
+        if (home.stock.food >= 1) {
+          home.stock.food -= 1;
           r.satiety = Math.min(100, r.satiety + 55);
           r.lastAte = g.clock.day;
         }
@@ -453,7 +477,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
             const harvest = seasonOf(g.clock.day) === 2 ? 12 : 9;
             b.growth = 0;
             r.carrying = { res: 'food', amt: harvest };
-            g.addLog(`${r.name}が畑を刈り入れた。（食料 +${harvest}）`, 'good');
+            g.report(home, `${r.name}が畑を刈り入れた。（食料 +${harvest}）`, 'good');
             t.phase = 2;
             const st = storeFor(g, r);
             if (st) { t.targetId = st.id; t.x = st.doorX; t.y = st.doorY; } else r.task = null;
@@ -509,7 +533,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
     }
     case 'forge': {
       const b = g.building(t.targetId);
-      if (!b || !isStanding(b) || !g.forge || g.night) { r.task = null; return; }
+      if (!b || !isStanding(b) || !home.forge || g.night) { r.task = null; return; }
       if (t.phase === 0) {
         if (walkTo(g, r, b.doorX, b.doorY, dt, b.id, 8)) { t.phase = 1; t.t = 0; }
         return;
@@ -524,7 +548,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         g.play('block', b.x, b.y, 0.35);
         g.addFx({ kind: 'spark', x: b.x + b.w * 0.1, y: b.y + b.d * 0.15, z: 8, life: 0.3 });
       }
-      if (forgeWork(g, dt)) {
+      if (forgeWork(g, home, dt)) {
         g.note(r, '騎士のために武具を打ち上げた。');
         r.task = null;
       } else if (t.t > 40) r.task = null; // ときどき手を休めて食べに行けるように
@@ -547,11 +571,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
       t.t += dt;
       if (Math.floor(prev / 0.9) !== Math.floor(t.t / 0.9)) g.play('build', r.x, r.y, 0.4);
       if (t.t >= 6) {
-        const stone = st.stone > 0 && (st.wood <= 0 || g.stock.stone * 1.4 < g.stock.wood || g.rng.chance(0.5));
+        const stone = st.stone > 0 && (st.wood <= 0 || home.stock.stone * 1.4 < home.stock.wood || g.rng.chance(0.5));
         const amt = stone ? Math.min(4, st.stone) : Math.min(5, st.wood);
         if (stone) st.stone -= amt; else st.wood -= amt;
         r.carrying = { res: stone ? 'stone' : 'wood', amt };
-        if (st.wood + st.stone <= 0) g.addLog(`${s.name}から拾える資材は、もう残っていない。`, 'info');
+        if (st.wood + st.stone <= 0) g.report(home, `${s.name}から拾える資材は、もう残っていない。`, 'info');
         t.phase = 2;
         const store = storeFor(g, r);
         if (store) { t.x = store.doorX; t.y = store.doorY; t.targetId = store.id; } else r.task = null;
@@ -562,22 +586,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const b = g.building(t.targetId);
       if (!b) { r.task = null; return; }
       if (b.upgrade && b.progress >= 1 && !b.broken) { runUpgrade(g, r, b, dt); return; }
+      if (!payFor(g, home, b, t)) { r.task = null; idleFor(g, r); return; }
       const repairing = b.progress >= 1;
       if (repairing && !b.broken && b.hp >= b.maxHp) { r.task = null; return; }
-      if (!t.paid) {
-        if (repairing) {
-          const c = repairCost(b);
-          if (g.stock.wood < c) { r.task = null; idleFor(g, r); return; }
-          g.addStock('wood', -c);
-        } else if (!b.supplied) {
-          const cost = BUILD_DEFS[b.type].cost;
-          const ok = (Object.keys(cost) as Resource[]).every((k) => g.stock[k] >= (cost[k] ?? 0));
-          if (!ok) { r.task = null; idleFor(g, r); return; }
-          for (const k of Object.keys(cost) as Resource[]) g.addStock(k, -(cost[k] ?? 0));
-          b.supplied = true;
-        }
-        t.paid = true;
-      }
       if (t.phase === 0) {
         if (walkTo(g, r, t.x, t.y, dt, b.id, 8)) { t.phase = 1; t.t = 0; }
         return;
@@ -597,7 +608,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           if (b.broken) {
             b.broken = false;
             g.navDirty = true;
-            g.addLog(`${r.name}が${BUILD_DEFS[b.type].name}を直した。`, 'good');
+            g.report(home, `${r.name}が${BUILD_DEFS[b.type].name}を直した。`, 'good');
           }
           r.task = null;
         }
@@ -634,16 +645,43 @@ function runTask(g: Game, r: Resident, dt: number): void {
   }
 }
 
+/** 建てる・直す資材を払う（一度だけ）。払えなければ false。 */
+export function payFor(_g: Game, s: Settlement, b: Building, t: { paid?: boolean } | null): boolean {
+  if (t?.paid) return true;
+  if (b.progress >= 1) {
+    if (b.broken || b.hp < b.maxHp) {
+      const c = repairCost(b);
+      if (s.stock.wood < c) return false;
+      s.stock.wood -= c;
+    }
+  } else if (!b.supplied) {
+    const cost = BUILD_DEFS[b.type].cost;
+    const ok = (Object.keys(cost) as Resource[]).every((k) => s.stock[k] >= (cost[k] ?? 0));
+    if (!ok) return false;
+    for (const k of Object.keys(cost) as Resource[]) s.stock[k] -= cost[k] ?? 0;
+    b.supplied = true;
+  }
+  if (t) t.paid = true;
+  return true;
+}
+
+/** 鍛冶場の増築の資材を払う。 */
+export function payUpgrade(s: Settlement, b: Building): boolean {
+  const up = b.upgrade!;
+  if (up.supplied) return true;
+  const cost = SMITHY_UPGRADE[up.to] ?? {};
+  const ok = (Object.keys(cost) as Resource[]).every((k) => s.stock[k] >= (cost[k] ?? 0));
+  if (!ok) return false;
+  for (const k of Object.keys(cost) as Resource[]) s.stock[k] -= cost[k] ?? 0;
+  up.supplied = true;
+  return true;
+}
+
 /** 鍛冶場の増築。 */
 function runUpgrade(g: Game, r: Resident, b: Building, dt: number): void {
   const t = r.task!, up = b.upgrade!;
-  if (!up.supplied) {
-    const cost = SMITHY_UPGRADE[up.to] ?? {};
-    const ok = (Object.keys(cost) as Resource[]).every((k) => g.stock[k] >= (cost[k] ?? 0));
-    if (!ok) { r.task = null; idleFor(g, r); return; }
-    for (const k of Object.keys(cost) as Resource[]) g.addStock(k, -(cost[k] ?? 0));
-    up.supplied = true;
-  }
+  const home = sOf(g, r)!;
+  if (!payUpgrade(home, b)) { r.task = null; idleFor(g, r); return; }
   if (t.phase === 0) {
     if (walkTo(g, r, t.x, t.y, dt, b.id, 8)) { t.phase = 1; t.t = 0; }
     return;
@@ -659,14 +697,14 @@ function runUpgrade(g: Game, r: Resident, b: Building, dt: number): void {
   if (up.progress >= 1) {
     b.tier = up.to;
     b.upgrade = undefined;
-    g.addLog(`${r.name}が鍛冶場を${['', '', '二', '三'][b.tier]}段目に増築した。`, 'good', true);
+    g.report(home, `${r.name}が${home.name}の鍛冶場を${['', '', '二', '三'][b.tier]}段目に増築した。`, 'good', true);
     g.note(r, '鍛冶場を増築した。');
     r.task = null;
   }
 }
 
 function idleFor(g: Game, r: Resident): void {
-  const home = g.building(r.homeId) ?? g.chapel;
+  const home = g.building(r.homeId) ?? chapelOf(g, sOf(g, r));
   if (home) setTask(r, 'wander', home.doorX + g.rng.range(-20, 20), home.doorY + g.rng.range(5, 25));
 }
 
@@ -685,9 +723,10 @@ function carryHome(g: Game, r: Resident, dt: number): void {
   }
 }
 
-function deposit(g: Game, r: Resident): void {
+export function deposit(g: Game, r: Resident): void {
   if (!r.carrying) return;
-  g.addStock(r.carrying.res, r.carrying.amt);
+  const s = sOf(g, r);
+  if (s) s.stock[r.carrying.res] += r.carrying.amt;
   r.carrying = null;
   g.play('pick_up', r.x, r.y, 0.3);
 }
@@ -698,33 +737,35 @@ function faceToward(r: Resident, x: number, y: number): void {
   else r.dir = dy < 0 ? 3 : 0;
 }
 
-function completed(g: Game, b: Building, r: Resident): void {
+/** 建物が建った。 */
+export function completed(g: Game, b: Building, r: Resident | null): void {
   g.navDirty = true;
+  const s = g.settlement(b.sid)!;
   const name = BUILD_DEFS[b.type].name;
+  const where = s.id === g.boundSid ? '' : `${s.name}で`;
   // 石壁が完成したら、元の柵を取り除く。
+  const before = Village.tier(g, s).index;
   if ((b.type === 'stonewall' || b.type === 'stonewall_gate') && b.ring != null) {
-    for (const o of g.buildings.filter((o) => o.ring === b.ring && o !== b)) g.removeBuilding(o);
+    for (const o of g.bOf(s).filter((o) => o.ring === b.ring && o !== b)) g.removeBuilding(o);
   }
-  const before = Village.tier(g).index;
-  const minor = b.type === 'palisade' || b.type === 'stonewall' || b.type === 'brazier';
-  if (!minor) g.addLog(`${r.name}が${name}を建てた。`, 'good', true);
-  else if (Village.ringComplete(g, b.type === 'stonewall') && b.type !== 'brazier') g.addLog(`${name}の輪が閉じた。`, 'good', true);
-  g.note(r, `${name}を建てた。`);
-  if (b.type === 'house') assignHomes(g);
-  if (b.type === 'smithy') { b.tier = 1; assignJobs(g); }
-  const t = Village.tier(g);
+  const minor = b.type === 'palisade' || b.type === 'stonewall' || b.type === 'brazier' || b.type === 'farm';
+  if (!minor && r) g.report(s, `${where}${r.name}が${name}を建てた。`, 'good', true);
+  else if (Village.ringComplete(g, s, b.type === 'stonewall') && (b.type === 'palisade' || b.type === 'stonewall')) g.report(s, `${where}${name}の輪が閉じた。`, 'good', true);
+  if (r) g.note(r, `${name}を建てた。`);
+  if (b.type === 'house') assignHomes(g, s);
+  if (b.type === 'smithy') { b.tier = 1; assignJobs(g, s); }
+  const t = Village.tier(g, s);
   if (t.index > before) {
-    g.addLog(`村は「${t.name}」となった。`, 'good', true);
-    g.banner = { text: t.name, sub: '村は、また少し持ちこたえる力を得た。', t: 0 };
+    g.report(s, `${s.name}は「${t.name}」となった。`, 'good', true);
+    if (s.id === g.boundSid) g.banner = { text: t.name, sub: '村は、また少し持ちこたえる力を得た。', t: 0 };
   }
-  void before;
 }
 
 // ---- 見張り ----
 
 /** 見張りの槍の一突き。鍛冶場が二段目になると鉄の穂先になる。 */
-function spearDmg(g: Game): number {
-  return smithyTier(g) >= 2 ? 21 : 14;
+function spearDmg(g: Game, s: Settlement | undefined): number {
+  return s && smithyTier(g, s) >= 2 ? 21 : 14;
 }
 
 function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
@@ -742,15 +783,17 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     return false;
   }
   if (r.inside != null) leave(g, r);
+  const home = sOf(g, r)!;
   if (r.hp < 30) {
     // 深手を負ったら聖堂へ退く。
-    const s = g.chapel && isStanding(g.chapel) ? g.chapel : shelterOf(g, r);
+    const ch = chapelOf(g, home);
+    const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s) {
       if (walkTo(g, r, s.doorX, s.doorY, dt, s.id, 5)) enter(g, r, s);
     }
     return true;
   }
-  const post = postOf(g, r);
+  const post = postOf(g, home, r);
   // 持ち場の近くのアンデッドと戦う。
   let foe = null as Game['undead'][number] | null, fd = 1e9;
   for (const u of g.undead) {
@@ -770,10 +813,10 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
         if (dist(r.x, r.y, foe.x, foe.y) < 32) {
           const a = Math.atan2(foe.y - r.y, foe.x - r.x);
           if (foe.kind === 'skeleton' && foe.guard > 0 && foe.staggerT <= 0) {
-            foe.guard -= spearDmg(g);
+            foe.guard -= spearDmg(g, home);
             g.play('block', foe.x, foe.y, 0.6);
             if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = 2; g.play('guard_break', foe.x, foe.y); }
-          } else damageUndead(g, foe, spearDmg(g), Math.cos(a) * 5, Math.sin(a) * 5);
+          } else damageUndead(g, foe, spearDmg(g, home), Math.cos(a) * 5, Math.sin(a) * 5);
         }
       }
       return true;
@@ -789,19 +832,19 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   r.attackT = 0;
   if (walkTo(g, r, post.x, post.y, dt, -1, 5)) {
     r.state = 'idle';
-    const dx = post.x - g.world.vx, dy = post.y - g.world.vy;
+    const dx = post.x - home.x, dy = post.y - home.y;
     faceToward(r, post.x + dx, post.y + dy);
   }
   return true;
 }
 
-export function postOf(g: Game, r: Resident): { x: number; y: number } {
+export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: number } {
   if (r.postX != null && r.postY != null) return { x: r.postX, y: r.postY };
-  const watchmen = g.residents.filter((o) => o.alive && o.job === 'watchman');
+  const watchmen = g.rOf(s).filter((o) => o.job === 'watchman');
   const i = Math.max(0, watchmen.indexOf(r));
-  const gate = g.world.gates[i % g.world.gates.length];
+  const gate = s.gates[i % s.gates.length];
   const a = gate.angle + (Math.floor(i / 2) % 2 ? 0.25 : 0);
-  return { x: g.world.vx + Math.cos(a) * (RING_R - 22), y: g.world.vy + Math.sin(a) * (RING_R - 22) };
+  return { x: s.x + Math.cos(a) * (RING_R - 22), y: s.y + Math.sin(a) * (RING_R - 22) };
 }
 
 // ---- 被害と死 ----
@@ -820,7 +863,9 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
 }
 
 function flee(g: Game, r: Resident): void {
-  const ch = g.chapel;
+  const s = sOf(g, r);
+  if (!s) return;
+  const ch = chapelOf(g, s);
   const target = ch && isStanding(ch) ? ch : shelterOf(g, r);
   if (target) setTask(r, 'flee', target.doorX, target.doorY, target.id);
 }
@@ -833,9 +878,11 @@ export function evacuate(g: Game, b: Building): void {
     if (!r) continue;
     leave(g, r);
     if (!r.alive) continue;
-    const ch = g.chapel;
+    const s = g.settlement(b.sid);
+    if (!s) continue;
+    const ch = chapelOf(g, s);
     let to = ch && isStanding(ch) && ch !== b ? ch : undefined;
-    if (!to) to = g.buildings.find((o) => o !== b && isStanding(o) && (o.type === 'house' || o.type === 'storehouse'));
+    if (!to) to = g.bOf(s).find((o) => o !== b && isStanding(o) && (o.type === 'house' || o.type === 'storehouse'));
     if (to) setTask(r, 'flee', to.doorX, to.doorY, to.id);
   }
   b.occupants = [];
@@ -849,41 +896,47 @@ export function die(g: Game, r: Resident, cause: string): void {
   r.deathCause = cause;
   leave(g, r);
   r.task = null;
+  g.residentsChanged();
   g.stats.deaths++;
   g.note(r, `${cause}。享年${Math.floor(r.age)}。`);
-  g.addLog(`${r.name}（${personLabel(r.age, r.job, r.sex)}）が死んだ。${cause}。`, 'death', true);
+  const s = sOf(g, r);
+  const where = s && s.id !== g.boundSid ? `${s.name}の` : r.trip ? '旅の' : '';
+  const known = !s || s.id === g.boundSid || g.detailed.has(s.id) || dist(r.x, r.y, g.knight.x, g.knight.y) < 600;
+  if (known) g.addLog(`${where}${r.name}（${personLabel(r.age, r.job, r.sex)}）が死んだ。${cause}。`, 'death', true);
   g.play('death', r.x, r.y);
   for (const id of [r.spouseId, ...r.children, ...r.parents]) {
     const o = g.resident(id);
     if (o && o.alive) g.note(o, `${r.name}を亡くした。`);
   }
-  g.checkFall();
+  if (s) g.checkFall(s);
 }
 
 // ---- 夕方・夜明け・季節 ----
 
 export function onDusk(g: Game): void {
   for (const r of g.residents) {
-    if (!r.alive || r.job === 'watchman') continue;
+    if (!r.alive || r.trip || r.job === 'watchman') continue;
     if (r.task && r.task.kind !== 'flee') r.task = null;
   }
 }
 
 export function onDawn(g: Game): void {
   for (const r of g.residents) if (r.alive && r.task?.kind === 'flee') r.task = null;
-  assignHomes(g);
-  marriages(g);
-  births(g);
-  assignJobs(g);
+  for (const s of g.settlements) {
+    if (s.fallen) continue;
+    assignHomes(g, s);
+    marriages(g, s);
+    births(g, s);
+    assignJobs(g, s);
+  }
   regrowTrees(g);
-  maybeWanderer(g);
 }
 
-export function assignHomes(g: Game): void {
-  const houses = g.buildings.filter((b) => b.type === 'house' && b.progress >= 1);
+export function assignHomes(g: Game, s: Settlement): void {
+  const houses = g.bOf(s).filter((b) => b.type === 'house' && b.progress >= 1);
   const cap = new Map<number, number>();
   for (const h of houses) cap.set(h.id, BUILD_DEFS.house.capacity!);
-  const living = g.living;
+  const living = g.rOf(s);
   // 家族ごとにまとめる。
   const done = new Set<number>();
   const families: Resident[][] = [];
@@ -892,10 +945,10 @@ export function assignHomes(g: Game): void {
     const fam = [r];
     done.add(r.id);
     const sp = g.resident(r.spouseId);
-    if (sp && sp.alive && !done.has(sp.id)) { fam.push(sp); done.add(sp.id); }
+    if (sp && sp.alive && sp.sid === s.id && !sp.trip && !done.has(sp.id)) { fam.push(sp); done.add(sp.id); }
     for (const c of [...r.children, ...(sp?.children ?? [])]) {
       const ch = g.resident(c);
-      if (ch && ch.alive && ch.age < 15 && !done.has(ch.id)) { fam.push(ch); done.add(ch.id); }
+      if (ch && ch.alive && ch.sid === s.id && !ch.trip && ch.age < 15 && !done.has(ch.id)) { fam.push(ch); done.add(ch.id); }
     }
     families.push(fam);
   }
@@ -920,36 +973,36 @@ export function assignHomes(g: Game): void {
   }
 }
 
-function marriages(g: Game): void {
-  const single = (r: Resident) => r.alive && r.spouseId == null && r.age >= 17 && r.age <= 52;
-  const men = g.residents.filter((r) => r.sex === 'm' && single(r));
-  const women = g.residents.filter((r) => r.sex === 'f' && single(r));
+function marriages(g: Game, s: Settlement): void {
+  const single = (r: Resident) => r.spouseId == null && r.age >= 17 && r.age <= 52;
+  const men = g.rOf(s).filter((r) => r.sex === 'm' && single(r));
+  const women = g.rOf(s).filter((r) => r.sex === 'f' && single(r));
   for (const m of g.rng.shuffle(men)) {
     const w = women.find((w) => Math.abs(w.age - m.age) < 14 && !w.parents.some((p) => p != null && m.parents.includes(p)));
-    if (!w || !g.rng.chance(0.3)) continue;
+    if (!w || !g.rng.chance(0.4)) continue;
     m.spouseId = w.id;
     w.spouseId = m.id;
     g.note(m, `${w.name}と結ばれた。`);
     g.note(w, `${m.name}と結ばれた。`);
-    g.addLog(`${m.name}と${w.name}が、聖堂で夫婦の誓いを立てた。`, 'good', true);
+    g.report(s, `${s.id === g.boundSid ? '' : s.name + 'で、'}${m.name}と${w.name}が、聖堂で夫婦の誓いを立てた。`, 'good', true);
     return;
   }
 }
 
-function births(g: Game): void {
-  const living = g.living;
-  const cap = g.buildings.filter((b) => b.type === 'house' && b.progress >= 1).length * BUILD_DEFS.house.capacity!;
+function births(g: Game, s: Settlement): void {
+  const living = g.rOf(s);
+  const cap = g.bOf(s).filter((b) => b.type === 'house' && b.progress >= 1 && !b.broken).length * BUILD_DEFS.house.capacity!;
   if (cap <= living.length) return;
-  if (g.stock.food < living.length * 2) return;
+  if (s.stock.food < living.length * 2) return;
   for (const f of living) {
     if (f.sex !== 'f' || f.age < 17 || f.age > 44) continue;
     const m = g.resident(f.spouseId);
     if (!m || !m.alive) continue;
     if (f.children.some((c) => { const ch = g.resident(c); return ch && ch.age < 2; })) continue;
-    if (!g.rng.chance(0.3)) continue;
+    if (!g.rng.chance(0.4)) continue;
     const sex = g.rng.chance(0.5) ? 'm' : 'f';
     const home = g.building(f.homeId);
-    const baby = g.makeResident(sex, 0, 'none', 'born', home ? home.doorX : f.x, home ? home.doorY : f.y);
+    const baby = g.makeResident(s.id, sex, 0, 'none', 'born', home ? home.doorX : f.x, home ? home.doorY : f.y);
     baby.parents = [m.id, f.id];
     baby.homeId = f.homeId;
     f.children.push(baby.id);
@@ -958,58 +1011,59 @@ function births(g: Game): void {
     g.note(f, `子の${baby.name}が生まれた。`);
     g.note(m, `子の${baby.name}が生まれた。`);
     g.stats.births++;
-    g.addLog(`${f.name}が${sex === 'm' ? '男' : '女'}の子を産んだ。名は${baby.name}。`, 'good', true);
-    g.play('birth');
+    g.report(s, `${s.id === g.boundSid ? '' : s.name + 'で、'}${f.name}が${sex === 'm' ? '男' : '女'}の子を産んだ。名は${baby.name}。`, 'good', true);
+    if (g.detailed.has(s.id)) g.play('birth');
     return;
   }
 }
 
 /** 空いた役目を埋める。 */
-export function assignJobs(g: Game): void {
-  const adults = g.living.filter((r) => r.age >= 15);
+export function assignJobs(g: Game, s: Settlement): void {
+  const adults = g.rOf(s).filter((r) => r.age >= 15);
   const count = (j: Job) => adults.filter((r) => r.job === j).length;
   const want = (): Job => {
     const n = adults.length;
     if (count('priest') < 1) return 'priest';
     if (count('carpenter') < 1) return 'carpenter';
-    if (count('farmer') < Math.max(1, Math.ceil(g.buildings.filter((b) => b.type === 'farm').length * 0.75))) return 'farmer';
+    if (count('farmer') < Math.max(1, Math.ceil(g.bOf(s).filter((b) => b.type === 'farm').length * 0.75))) return 'farmer';
     if (n >= 5 && count('watchman') < Math.floor(n / 4)) return 'watchman';
     if (n >= 6 && count('hunter') < 1) return 'hunter';
     if (n >= 9 && count('carpenter') < 2) return 'carpenter';
     if (smithyUp && count('blacksmith') < 1) return 'blacksmith';
     return 'gatherer';
   };
-  const smithyUp = !!smithy(g);
+  const smithyUp = !!smithy(g, s);
   for (const r of adults) {
     if (r.job === 'none' && r.age < 62) {
       const j = want();
-      setJob(g, r, j);
+      setJob(g, s, r, j);
     }
   }
   // 欠けた大事な役目は、採集人から回す（鍛冶屋は鍛冶場ができてから）。
   for (const j of (smithyUp ? ['priest', 'carpenter', 'blacksmith'] : ['priest', 'carpenter']) as Job[]) {
     if (count(j) === 0) {
       const c = adults.find((r) => r.job === 'gatherer') ?? adults.find((r) => r.job === 'hunter');
-      if (c) setJob(g, c, j);
+      if (c) setJob(g, s, c, j);
     }
   }
 }
 
-function setJob(g: Game, r: Resident, j: Job): void {
+function setJob(g: Game, s: Settlement, r: Resident, j: Job): void {
   if (r.job === j) return;
   r.job = j;
   r.look = { ...r.look, job: j };
   r.task = null;
   g.note(r, `${JOB_NAMES[j]}の務めを負った。`);
-  g.addLog(`${r.name}は${JOB_NAMES[j]}となった。`, 'info');
+  g.report(s, `${r.name}は${JOB_NAMES[j]}となった。`, 'info');
 }
 
 export function ageUp(g: Game): void {
-  for (const r of g.living) {
+  for (const r of g.residents) {
+    if (!r.alive) continue;
     r.age += 1;
     if (Math.floor(r.age) === 15) {
       g.note(r, '大人になった。');
-      g.addLog(`${r.name}が大人になった。`, 'good', true);
+      if (r.sid === g.boundSid) g.addLog(`${r.name}が大人になった。`, 'good', true);
       r.look = { ...r.look, age: 'adult' };
     }
     if (Math.floor(r.age) === 55) r.look = { ...r.look, age: 'elder' };
@@ -1020,13 +1074,13 @@ export function ageUp(g: Game): void {
     }
     if (r.age >= 56 && g.rng.chance((r.age - 55) * 0.03)) die(g, r, '老衰');
   }
-  assignJobs(g);
+  for (const s of g.settlements) if (!s.fallen) assignJobs(g, s);
 }
 
 function regrowTrees(g: Game): void {
   let changed = false;
   g.world.props.forEach((p) => {
-    if (p.kind === 'stump' && g.rng.chance(0.05)) {
+    if (p.kind === 'stump' && !p.hidden && g.rng.chance(0.05)) {
       p.kind = 'tree';
       p.amount = 3;
       p.variant = g.rng.int(0, 4);
@@ -1037,45 +1091,6 @@ function regrowTrees(g: Game): void {
     g.world.rebuildBaseNav();
     g.navDirty = true;
   }
-}
-
-// ---- 流れ者 ----
-
-function maybeWanderer(g: Game): void {
-  if (g.wanderer || g.clock.day < 2 || !g.rng.chance(0.4)) return;
-  const gate = g.rng.pick(g.world.gates);
-  const sex = g.rng.chance(0.5) ? 'm' : 'f';
-  const jobs: Job[] = ['farmer', 'gatherer', 'hunter', 'carpenter', 'watchman', 'priest', 'blacksmith'];
-  const job = g.rng.pick(jobs);
-  const age = g.rng.int(17, 50);
-  const tmp = g.makeResident(sex, age, job, 'wanderer', 0, 0);
-  g.residents = g.residents.filter((r) => r !== tmp);
-  g.wanderer = {
-    name: tmp.name, sex, age, job, look: tmp.look,
-    story: g.rng.pick(WANDERER_STORIES),
-    x: gate.x + Math.cos(gate.angle) * 34, y: gate.y + Math.sin(gate.angle) * 34,
-    leaveDay: g.clock.day,
-  };
-  g.addLog(`門の外に流れ者が立っている。（${JOB_NAMES[job]}の${tmp.name}）`, 'info');
-}
-
-export function acceptWanderer(g: Game): void {
-  const w = g.wanderer;
-  if (!w) return;
-  const r = g.makeResident(w.sex, w.age, w.job, 'wanderer', w.x, w.y, w.name);
-  r.look = w.look;
-  g.note(r, `流れ者として村に迎えられた。「${w.story}」`);
-  g.addLog(`流れ者の${w.name}を村に迎え入れた。`, 'good', true);
-  g.wanderer = null;
-  assignHomes(g);
-  assignJobs(g);
-}
-
-export function refuseWanderer(g: Game): void {
-  const w = g.wanderer;
-  if (!w) return;
-  g.addLog(`流れ者の${w.name}を追い返した。`, 'bad');
-  g.wanderer = null;
 }
 
 void angleDiff;

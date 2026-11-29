@@ -10,8 +10,7 @@
 import { buildModel, MODEL_VARIANTS } from '/src/art/models.ts';
 import { getBaked, BAKE, SQ } from '/src/render/stack.ts';
 import { knightSprite, residentSprite, undeadSprite, animalSprite } from '/src/art/pixels.ts';
-import { World, N_FREE, N_WALL, N_GATE, N_BLOCK, N_BUILDING } from '/src/world/world.ts';
-import { Ground } from '/src/render/ground.ts';
+import { N_FREE, N_WALL, N_GATE, N_BLOCK, N_BUILDING } from '/src/world/world.ts';
 import { Game } from '/src/game/game.ts';
 import { computeFlow } from '/src/game/undead.ts';
 import { rebuildNav } from '/src/game/village.ts';
@@ -146,39 +145,47 @@ if (view === 'stack') {
   const seeds = [20241, 777, 4242];
   const k = 760 / WORLD_W, mh = WORLD_H * k;
   size(1580, Math.ceil(70 + 2 * (mh + 20)));
-  text('手続き生成した世界（3 つの種）　川・森・道・墓所・廃村・村', 24, 18, GOLD, 2);
+  text('手続き生成した世界（3 つの種）　川・森・道・墓所・廃村・集落（◆はプレイヤーの集落）', 24, 18, GOLD, 2);
+  const COL = ['#4a523a', '#686050', '#343c2c', '#26323a', '#4e4a40', '#3e3a36', '#605840', '#3e484a', '#5c4834'];
   seeds.forEach((seed, i) => {
-    const w = new World(seed);
-    const g = new Ground(w);
+    const g = new Game(seed);
+    const w = g.world;
     const x0 = 24 + (i % 2) * 790, y0 = 70 + Math.floor(i / 2) * (mh + 20);
-    for (let cy = 0; cy < g.rows; cy++) for (let cx = 0; cx < g.cols; cx++) ctx.drawImage(g.chunks[cx + cy * g.cols], x0 + cx * 256 * k, y0 + cy * 256 * k, 256 * k + 0.5, 256 * k + 0.5);
+    // 地面は格子の色で（地面の絵は近くしか焼かないので、地図は格子から描く）。
+    const px = CELL * k;
+    for (let gy = 0; gy < GRID_H; gy += 2) for (let gx = 0; gx < GRID_W; gx += 2) {
+      ctx.fillStyle = COL[w.ground[gx + gy * GRID_W]] ?? COL[0];
+      ctx.fillRect(x0 + gx * px, y0 + gy * px, px * 2 + 0.5, px * 2 + 0.5);
+    }
     ctx.fillStyle = 'rgba(30,40,20,0.75)';
-    for (const p of w.props) if (p.kind === 'tree' && p.r > 0) ctx.fillRect(x0 + p.x * k - 1, y0 + p.y * k - 1, 2, 2);
+    for (const p of w.props) if (p.kind === 'tree' && p.r > 0 && !p.hidden) ctx.fillRect(x0 + p.x * k - 1, y0 + p.y * k - 1, 2, 2);
     for (const s of w.sites) {
       ctx.strokeStyle = s.kind === 'graveyard' ? '#d8d0c0' : '#c86048'; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(x0 + s.x * k, y0 + s.y * k, s.r * k, 0, Math.PI * 2); ctx.stroke();
-      text(s.name, x0 + s.x * k + s.r * k + 4, y0 + s.y * k - 7, s.kind === 'graveyard' ? '#e8e0d0' : '#e09878');
     }
-    ctx.strokeStyle = GOLD; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(x0 + w.vx * k, y0 + w.vy * k, 250 * k, 0, Math.PI * 2); ctx.stroke();
-    text('村', x0 + w.vx * k - 7, y0 + w.vy * k - 7, GOLD);
+    for (const st of g.settlements) {
+      ctx.strokeStyle = GOLD; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x0 + st.x * k, y0 + st.y * k, 250 * k, 0, Math.PI * 2); ctx.stroke();
+      text(`${st.id === g.boundSid ? '◆' : ''}${st.name}${st.knightId != null ? '（騎士）' : ''}`, x0 + st.x * k + 10, y0 + st.y * k - 7, GOLD);
+    }
     text(`seed ${seed}`, x0 + 6, y0 + 4, INK);
   });
 } else if (view === 'flow') {
   const g = new Game(20241);
-  // 柵の輪をつくり、門を一つ壊しておく。
-  for (let i = 0; i < 32; i++) { const p = g.ringPos(i); const gate = g.world.gates.some((gt) => gt.ring === i); g.addBuilding(gate ? 'palisade_gate' : 'palisade', p.x, p.y, p.rot, true, i); }
-  const house = g.buildings.find((b) => b.type === 'house'); house.occupants.push(g.residents[0].id);
-  rebuildNav(g); computeFlow(g);
-  const cost = g.flow.cost;
-  const x0 = Math.max(0, Math.floor((g.world.vx - 900) / CELL)), x1 = Math.min(GRID_W, Math.floor((g.world.vx + 900) / CELL));
-  const y0 = Math.max(0, Math.floor((g.world.vy - 560) / CELL)), y1 = Math.min(GRID_H, Math.floor((g.world.vy + 560) / CELL));
-  const s = 3.4;
+  const home = g.home;
+  // 柵の輪をつくり、家に人を入れる。
+  for (let i = 0; i < 32; i++) { const p = g.ringPos(home, i); const gate = home.gates.some((gt) => gt.ring === i); g.addBuilding(home, gate ? 'palisade_gate' : 'palisade', p.x, p.y, p.rot, true, i); }
+  const house = g.buildings.find((b) => b.type === 'house' && b.sid === home.id); house.occupants.push(g.living[0].id);
+  rebuildNav(g); computeFlow(g, home);
+  const flow = g.flows.get(home.id);
+  const x0 = flow.gx0, x1 = flow.gx0 + flow.w, y0 = flow.gy0, y1 = flow.gy0 + flow.h;
+  const s = 2.2;
   size(Math.ceil((x1 - x0) * s) + 48, Math.ceil((y1 - y0) * s) + 90);
-  text('アンデッドの経路（流れ場）　柵は「壊すのに時間がかかる道」として計算', 24, 18, GOLD, 1.4);
-  let max = 0; for (let gy = y0; gy < y1; gy++) for (let gx = x0; gx < x1; gx++) { const v = cost[gx + gy * GRID_W]; if (v < 1e8) max = Math.max(max, v); }
+  text(`アンデッドの経路（流れ場）　集落の周り ${flow.w}×${flow.h} 升だけを計算（世界は ${GRID_W}×${GRID_H} 升）`, 24, 18, GOLD, 1.4);
+  const cost = (gx, gy) => flow.cost[(gx - x0) + (gy - y0) * flow.w];
+  let max = 0; for (let gy = y0; gy < y1; gy++) for (let gx = x0; gx < x1; gx++) { const v = cost(gx, gy); if (v < 1e8) max = Math.max(max, v); }
   for (let gy = y0; gy < y1; gy++) for (let gx = x0; gx < x1; gx++) {
-    const k = gx + gy * GRID_W, nv = g.world.nav[k], v = cost[k];
+    const k = gx + gy * GRID_W, nv = g.world.nav[k], v = cost(gx, gy);
     let col;
     if (nv === N_WALL) col = '#e0c070'; else if (nv === N_GATE) col = '#f0e0a0';
     else if (nv === N_BUILDING) col = '#e8dcc0'; else if (nv === N_BLOCK) col = g.world.propCell[k] >= 0 ? '#2a3424' : '#1c2a3a';
@@ -188,14 +195,22 @@ if (view === 'stack') {
   }
   // 向きの矢印（間引いて）。
   ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1;
-  for (let gy = y0 + 2; gy < y1; gy += 6) for (let gx = x0 + 2; gx < x1; gx += 6) {
-    const nk = g.flow.next(g.world, gx * CELL + 4, gy * CELL + 4); if (nk < 0 || g.world.nav[gx + gy * GRID_W] !== N_FREE) continue;
+  for (let gy = y0 + 2; gy < y1; gy += 8) for (let gx = x0 + 2; gx < x1; gx += 8) {
+    const nk = flow.next(g.world, gx * CELL + 4, gy * CELL + 4); if (nk < 0 || g.world.nav[gx + gy * GRID_W] !== N_FREE) continue;
     const nx = nk % GRID_W, ny = (nk / GRID_W) | 0;
-    const ax = 24 + (gx - x0 + 0.5) * s, ay = 60 + (gy - y0 + 0.5) * s, bx = ax + (nx - gx) * s * 2.2, by = ay + (ny - gy) * s * 2.2;
+    const ax = 24 + (gx - x0 + 0.5) * s, ay = 60 + (gy - y0 + 0.5) * s, bx = ax + (nx - gx) * s * 2.6, by = ay + (ny - gy) * s * 2.6;
     ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
     ctx.fillStyle = '#fff'; ctx.fillRect(bx - 1, by - 1, 2, 2);
   }
-  text('赤＝目標に近い　青＝遠い　金＝柵・門　白＝建物　縞＝等距離線', 24, 66 + (y1 - y0) * s, DIM, 1.2);
+  // 墓所・廃村（ここから湧いて向かってくる）。
+  for (const st of g.world.sites) {
+    const cx = st.x / CELL, cy = st.y / CELL;
+    if (cx < x0 || cx > x1 || cy < y0 || cy > y1) continue;
+    ctx.strokeStyle = st.kind === 'graveyard' ? '#d8d0c0' : '#c86048'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(24 + (cx - x0) * s, 60 + (cy - y0) * s, (st.r / CELL) * s, 0, Math.PI * 2); ctx.stroke();
+    text(st.name, 24 + (cx - x0) * s + 6, 60 + (cy - y0) * s - 6, '#e8e0d0');
+  }
+  text('赤＝目標に近い　青＝遠い　金＝柵・門　白＝建物　縞＝等距離線　窓の外では、アンデッドは集落へまっすぐ向かう', 24, 66 + (y1 - y0) * s, DIM, 1.2);
 }
 window.done = true;
 </script></body></html>

@@ -1,8 +1,8 @@
 // 世界と時間の定数。設計書 §3・§4 に対応。
 
-/** 世界の広さ（元ゲーム 6144×3072 の約4分の1の面積）。 */
-export const WORLD_W = 3072;
-export const WORLD_H = 1536;
+/** 世界の広さ（元ゲームと同じ。設計書 §3）。 */
+export const WORLD_W = 6144;
+export const WORLD_H = 3072;
 /** 経路探索の格子の大きさ。 */
 export const CELL = 8;
 export const GRID_W = WORLD_W / CELL;
@@ -27,5 +27,18 @@ export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
 /** 1季節は2日。 */
 export const DAYS_PER_SEASON = 2;
 
-export const SAVE_KEY = 'ashen-vigil-save-v2';
+/** ミニマップの踏破の升目（32 単位ごと）。 */
+export const EXPLORE_CELL = 32;
+export const EXPLORE_W = WORLD_W / EXPLORE_CELL;
+export const EXPLORE_H = WORLD_H / EXPLORE_CELL;
+
+/** 詳しさの切り替え（設計書 §14）：この距離より近い集落を住民一人ずつ動かし、遠ざかったら数字に畳む。 */
+export const DETAIL_NEAR = 900;
+export const DETAIL_FAR = 1100;
+/** 集落の数の上限。 */
+export const MAX_SETTLEMENTS = 8;
+/** 夜の襲撃で、集落を襲いに来る墓所・廃村の遠さ。 */
+export const RAID_RANGE = 1000;
+
+export const SAVE_KEY = 'ashen-vigil-save-v3';
 export const RECORDS_KEY = 'ashen-vigil-records-v1';

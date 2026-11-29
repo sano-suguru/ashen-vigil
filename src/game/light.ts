@@ -35,21 +35,28 @@ export function lightSources(g: Game): LightSource[] {
   const out: LightSource[] = [];
   const k = g.knight;
   if (!k.dead) out.push({ x: k.x, y: k.y, z: 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch' });
+  // 騎士の近く（画面と、その少し外）だけ。
+  const near = (x: number, y: number) => Math.abs(x - k.x) < 1300 && Math.abs(y - k.y) < 1000;
   for (const b of g.buildings) {
-    if (!isStanding(b)) continue;
+    if (!isStanding(b) || !near(b.x, b.y)) continue;
     if (b.type === 'brazier') out.push({ x: b.x, y: b.y, z: 12, r: 115, flicker: 1, warm: 1, power: 1, fire: true });
     else if (b.type === 'watchtower') out.push({ x: b.x, y: b.y, z: 60, r: 140, flicker: 0.8, warm: 1, power: 0.8, fire: true });
-    else if (b.type === 'smithy') out.push({ x: b.x + b.w * 0.28, y: b.y + b.d * 0.1, z: 10, r: g.forge ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: !!g.forge });
+    else if (b.type === 'smithy') out.push({ x: b.x + b.w * 0.28, y: b.y + b.d * 0.1, z: 10, r: g.settlement(b.sid)?.forge ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: !!g.settlement(b.sid)?.forge });
     else if (b.type === 'chapel') out.push({ x: b.doorX, y: b.doorY - 6, z: 14, r: 105, flicker: 0.4, warm: 0.8, power: 0.7 });
     else if ((b.type === 'house' || b.type === 'storehouse') && b.occupants.length > 0) out.push({ x: b.doorX, y: b.doorY - 8, z: 12, r: 62, flicker: 0.3, warm: 0.9, power: 0.35 });
   }
+  for (const n of g.npcs) {
+    if (n.dead || n.gone || !near(n.x, n.y)) continue;
+    // NPC の騎士は夜に松明を持つ。
+    if (g.night) out.push({ x: n.x, y: n.y, z: 14, r: 130, flicker: 1, warm: 1, power: 1.1, fire: true });
+  }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null) continue;
-    if (r.job === 'watchman') out.push({ x: r.x, y: r.y, z: 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true });
+    if (!r.alive || r.inside != null || !near(r.x, r.y)) continue;
+    if (r.job === 'watchman' && !r.trip) out.push({ x: r.x, y: r.y, z: 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true });
   }
   // 穢れた祭壇の病んだ光（死霊は弱らない）。
   for (const s of g.world.sites) {
-    if (s.purified) continue;
+    if (s.purified || !near(s.altarX, s.altarY)) continue;
     out.push({ x: s.altarX, y: s.altarY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35] });
   }
   cache = out;

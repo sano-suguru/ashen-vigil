@@ -9,16 +9,22 @@ import { RING_R, WORLD_W, WORLD_H } from './constants';
 const HP: Record<AnimalKind, number> = { deer: 40, rabbit: 10, boar: 60 };
 const SPEED: Record<AnimalKind, number> = { deer: 22, rabbit: 26, boar: 18 };
 const RUN: Record<AnimalKind, number> = { deer: 70, rabbit: 64, boar: 55 };
-const TARGET = 26;
+/** 世界全体の獲物の数（第2段階と同じ濃さ）。 */
+const TARGET = Math.round(26 * (WORLD_W * WORLD_H) / (3072 * 1536));
+
+function nearSettlement(g: Game, x: number, y: number, m: number): boolean {
+  return g.settlements.some((s) => !s.fallen && Math.abs(x - s.x) < RING_R + m && dist(x, y, s.x, s.y) < RING_R + m);
+}
 
 export function populate(g: Game): void {
   let tries = 0;
-  while (g.animals.filter((a) => a.state !== 'down').length < TARGET && tries++ < 400) {
+  let alive = g.animals.filter((a) => a.state !== 'down').length;
+  while (alive < TARGET && tries++ < 800) {
     const x = g.rng.range(40, WORLD_W - 40), y = g.rng.range(40, WORLD_H - 40);
     const gr = g.world.groundAt(x, y);
     if (gr !== G_GRASS && gr !== G_FOREST) continue;
     if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE) continue;
-    if (dist(x, y, g.world.vx, g.world.vy) < RING_R + 120) continue;
+    if (nearSettlement(g, x, y, 120)) continue;
     if (g.world.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 80)) continue;
     const r = g.rng.next();
     const kind: AnimalKind = r < 0.45 ? 'deer' : r < 0.8 ? 'rabbit' : 'boar';
@@ -28,7 +34,7 @@ export function populate(g: Game): void {
         id: g.id(), kind, x: x + g.rng.range(-20, 20), y: y + g.rng.range(-20, 20), dir: 0, hp: HP[kind],
         vx: 0, vy: 0, state: 'idle', t: g.rng.range(1, 4), anim: 0, homeX: x, homeY: y,
       };
-      if (g.world.nav[g.world.cellOf(a.x, a.y)] === N_FREE) g.animals.push(a);
+      if (g.world.nav[g.world.cellOf(a.x, a.y)] === N_FREE) { g.animals.push(a); alive++; }
     }
   }
 }
@@ -52,7 +58,7 @@ export function update(g: Game, dt: number): void {
       if (d < r) { threatX += (a.x - x) / (d || 1); threatY += (a.y - y) / (d || 1); threat = true; }
     };
     if (!k.dead) scare(k.x, k.y, a.kind === 'boar' ? 50 : 90);
-    for (const u of g.undead) if (u.deadT <= 0) scare(u.x, u.y, 100);
+    for (const u of g.undead) if (u.deadT <= 0 && Math.abs(u.x - a.x) < 100) scare(u.x, u.y, 100);
     if (threat) {
       const l = Math.hypot(threatX, threatY) || 1;
       a.vx = (threatX / l) * RUN[a.kind];
@@ -77,9 +83,9 @@ export function update(g: Game, dt: number): void {
     }
     if (a.state === 'walk' || a.state === 'run') {
       const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt;
-      if (passable(g, nx, a.y) && dist(nx, a.y, g.world.vx, g.world.vy) > RING_R + 20) a.x = nx;
+      if (passable(g, nx, a.y) && !nearSettlement(g, nx, a.y, 20)) a.x = nx;
       else a.vx = -a.vx;
-      if (passable(g, a.x, ny) && dist(a.x, ny, g.world.vx, g.world.vy) > RING_R + 20) a.y = ny;
+      if (passable(g, a.x, ny) && !nearSettlement(g, a.x, ny, 20)) a.y = ny;
       else a.vy = -a.vy;
       a.anim += dt * (a.state === 'run' ? 10 : 5);
       if (Math.abs(a.vx) > Math.abs(a.vy)) a.dir = a.vx < 0 ? 1 : 2;

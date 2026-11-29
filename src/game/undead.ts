@@ -1,6 +1,7 @@
-// アンデッド。設計書 §7。夜ごとに墓所と廃村から湧き、村を襲う。
+// アンデッド。設計書 §7。夜ごとに墓所と廃村から湧き、近くの集落を襲う。
+// 騎士の近くの集落（住民一人ずつ動かしている集落）にだけ実際に湧く。遠くの集落の襲撃は数字で決める（life.ts）。
 import type { Game } from './game';
-import type { Undead, Building, Resident } from './types';
+import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight } from './types';
 import type { UndeadKind } from '../art/pixels';
 import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE, N_WALL, N_GATE } from '../world/world';
@@ -11,7 +12,11 @@ import { hurtKnight } from './knight';
 import { hurtResident, evacuate } from './residents';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
-import { leashRadius, summonMinions, onLordDown } from './expedition';
+import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
+import { FlowField } from '../world/nav';
+import { WORLD_W, WORLD_H, RAID_RANGE, RING_R } from './constants';
+import { hurtNpc } from './npc';
+import { resolveRaid } from './life';
 
 interface UStat {
   name: string;
@@ -35,7 +40,7 @@ export const USTATS: Record<UndeadKind, UStat> = {
 
 /** アンデッドが通れるか。 */
 function passable(g: Game, u: Undead, x: number, y: number): boolean {
-  if (x < 8 || y < 8 || x > 3064 || y > 1528) return false;
+  if (x < 8 || y < 8 || x > WORLD_W - 8 || y > WORLD_H - 8) return false;
   if (u.kind === 'wraith') return true;
   return g.world.nav[g.world.cellOf(x, y)] === N_FREE;
 }
@@ -55,10 +60,25 @@ function blockingWall(g: Game, x: number, y: number): Building | null {
   return g.building(g.world.navOwner[k]) ?? null;
 }
 
-export function computeFlow(g: Game): void {
-  const targets = standingOccupied(g).map((b) => ({ x: b.doorX, y: b.doorY }));
-  if (!targets.length) targets.push({ x: g.world.vx, y: g.world.vy });
-  g.flow.compute(g.world, targets, (owner) => {
+/** 流れ場の窓の半径（襲いに来る場所の遠さより少し広く）。 */
+const FLOW_HALF = RAID_RANGE + 60;
+
+/** 襲撃を受けている、住民一人ずつ動かしている集落の流れ場を計算し直す。 */
+export function computeFlows(g: Game): void {
+  for (const id of [...g.flows.keys()]) if (!g.detailed.has(id)) g.flows.delete(id);
+  for (const s of g.settlements) {
+    if (s.fallen || !g.detailed.has(s.id)) continue;
+    if (!g.night && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0)) { g.flows.delete(s.id); continue; }
+    computeFlow(g, s);
+  }
+}
+
+export function computeFlow(g: Game, s: Settlement): void {
+  const targets = standingOccupied(g, s).map((b) => ({ x: b.doorX, y: b.doorY }));
+  if (!targets.length) targets.push({ x: s.x, y: s.y });
+  let f = g.flows.get(s.id);
+  if (!f) g.flows.set(s.id, (f = new FlowField()));
+  f.compute(g.world, s.x, s.y, FLOW_HALF, targets, (owner) => {
     const b = g.building(owner);
     return b ? 4 + b.hp / 12 : 10;
   });
@@ -69,14 +89,60 @@ export function computeFlow(g: Game): void {
 let killedAtDusk = 0;
 let deathsAtDusk = 0;
 
+/** 集落の近くの、浄化していない場所。 */
+export function raidSites(g: Game, s: Settlement) {
+  return g.world.sites.filter((o) => !o.purified && dist(o.x, o.y, s.x, s.y) < RAID_RANGE && dist(o.x, o.y, s.x, s.y) > RING_R);
+}
+
+/** 集落が生き延びた日数（襲撃の強さの元）。 */
+export function ageOf(g: Game, s: Settlement): number {
+  return g.clock.day - s.foundedDay + 1;
+}
+
+const SIZE_MUL: Record<RaidSize, number> = { quiet: 0.5, normal: 1, large: 1.8 };
+
+/**
+ * 今夜の襲撃の強さ（アンデッドの数の目安。屍者 1・骸骨兵と死霊 2）。設計書 §7・§14。
+ * 生き延びた日数と近くの浄化していない場所の数で増え、夜ごとに静かな夜・大きな群れのばらつきがある。
+ */
+export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSize } {
+  const near = raidSites(g, s).length;
+  if (near === 0) return { budget: 0, size: 'quiet' };
+  const age = ageOf(g, s);
+  // はじめの 10 日は第2段階と同じ伸び方。その後はゆっくり強くなる。
+  const base = 2 + (age <= 10 ? age * 1.1 : 11 + (age - 10) * 0.25) + near * 0.5;
+  const pop = g.rOf(s).length;
+  const popF = Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075));
+  const pLarge = age <= 2 ? 0 : Math.min(0.3, 0.03 + 0.025 * near + 0.006 * pop);
+  const pQuiet = age <= 2 ? 0 : 0.22;
+  const r = g.rng.next();
+  const size: RaidSize = r < pLarge ? 'large' : r < pLarge + pQuiet ? 'quiet' : 'normal';
+  return { budget: Math.floor(base * popF * SIZE_MUL[size]), size };
+}
+
+const OMEN: Record<RaidSize, string[]> = {
+  quiet: ['見張りが言う。「今夜の風は凪いでいる。静かな夜になりそうだ」', '墓所の方角が、妙に静まり返っている。'],
+  normal: [],
+  large: ['見張りが叫ぶ。「墓所が騒がしい！　今夜は群れで来るぞ！」', '遠くで鴉が一斉に飛び立った。死者の群れが動く気配がする。'],
+};
+
 export function beginNight(g: Game): void {
-  const unpurified = g.world.sites.filter((s) => !s.purified).length;
-  g.nightBudget = Math.floor(2 + g.clock.day * 1.1 + unpurified * 0.5);
-  g.nightSpawned = 0;
   killedAtDusk = g.stats.killed;
   deathsAtDusk = g.stats.deaths;
-  if (g.clock.day === 4) g.addLog('墓所の土が蠢いている。今夜は骸骨兵も来るだろう。', 'bad');
-  if (g.clock.day === 6) g.addLog('冷たい風が吹く。死霊が彷徨い出る夜だ。', 'bad');
+  for (const s of g.settlements) {
+    if (s.fallen) { s.raid = null; continue; }
+    const { budget, size } = rollRaid(g, s);
+    s.raid = { budget, spawned: 0, size };
+    // 夕方に見張りが兆しを知らせる（騎士の近くの集落だけ）。
+    if (budget > 0 && (g.detailed.has(s.id) || s.id === g.boundSid) && OMEN[size].length && g.rOf(s).some((r) => r.job === 'watchman')) {
+      g.report(s, `${s.id === g.boundSid ? '' : s.name + 'で、'}${g.rng.pick(OMEN[size])}`, size === 'large' ? 'bad' : 'info');
+    } else if (budget > 0 && s.id === g.boundSid && size === 'large') g.addLog('墓所の方角から、腐臭を乗せた風が吹いてくる。', 'bad');
+  }
+  const home = g.home;
+  const age = ageOf(g, home);
+  if (age === 4) g.addLog('墓所の土が蠢いている。今夜は骸骨兵も来るだろう。', 'bad');
+  if (age === 6) g.addLog('冷たい風が吹く。死霊が彷徨い出る夜だ。', 'bad');
+  g.flowDirty = true;
 }
 
 export function endNight(g: Game): string {
@@ -84,17 +150,27 @@ export function endNight(g: Game): string {
   for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.leash == null) u.burnT = 0.01;
   const killed = g.stats.killed - killedAtDusk;
   const deaths = g.stats.deaths - deathsAtDusk;
-  g.nightBudget = 0;
-  let s = `昨夜は${killed}体を討った。`;
-  if (deaths > 0) s += `村は${deaths}人を失った。`;
-  return s;
+  // 騎士の遠くの集落は、今夜の襲撃を数字で決める。
+  for (const s of g.settlements) {
+    const raid = s.raid;
+    s.raid = null;
+    if (!raid || s.fallen) continue;
+    const left = raid.budget - raid.spawned;
+    if (left > 0) resolveRaid(g, s, left, raid.size);
+    if (s.fallen) continue;
+    s.raidsSurvived++;
+    trampleOutsideFarms(g, s, raid.budget);
+  }
+  let t = `昨夜は${killed}体を討った。`;
+  if (deaths > 0) t += `${deaths}人が死んだ。`;
+  return t;
 }
 
-function spawnPlan(g: Game): UndeadKind {
-  const day = g.clock.day;
+function spawnPlan(g: Game, s: Settlement): UndeadKind {
+  const age = ageOf(g, s);
   const r = g.rng.next();
-  if (day >= 6 && r < 0.2) return 'wraith';
-  if (day >= 4 && r < 0.45) return 'skeleton';
+  if (age >= 6 && r < 0.2) return 'wraith';
+  if (age >= 4 && r < 0.45) return 'skeleton';
   return 'zombie';
 }
 
@@ -103,14 +179,14 @@ export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: n
   const u: Undead = {
     id: g.id(), kind, x, y, dir: 0, hp: st.hp, maxHp: st.hp, guard: st.guard, maxGuard: st.guard,
     staggerT: 0, attackT: 0, winding: false, cooldown: 0, targetKind: 'none', targetId: -1,
-    anim: g.rng.range(0, 4), moving: false, hurtT: 0, siteId, burnT: 0, deadT: 0, stuckT: 0,
+    anim: g.rng.range(0, 4), moving: false, hurtT: 0, siteId, sid: -1, burnT: 0, deadT: 0, stuckT: 0,
   };
   g.undead.push(u);
   return u;
 }
 
 function updateSpawning(g: Game, dt: number): void {
-  if (!g.night || g.nightSpawned >= g.nightBudget) return;
+  if (!g.night) return;
   const nl = nightLen(g.clock.day);
   const sinceDusk = g.clock.t - dayLen(g.clock.day);
   // 夜の前半に、3 つの波に分けて出す。
@@ -118,19 +194,37 @@ function updateSpawning(g: Game, dt: number): void {
   const waveShare = [0.4, 0.35, 0.25];
   let allowed = 0;
   waveTimes.forEach((t, i) => { if (sinceDusk >= t) allowed += waveShare[i]; });
-  const target = Math.round(g.nightBudget * Math.min(1, allowed + 1e-6));
-  if (g.nightSpawned >= target) return;
-  if (!g.rng.chance(dt * 4)) return;
-  const sites = g.world.sites.filter((s) => !s.purified);
-  if (!sites.length) return;
-  const s = g.rng.pick(sites);
-  let kind = spawnPlan(g);
-  if (USTATS[kind].cost > g.nightBudget - g.nightSpawned) kind = 'zombie';
-  const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(0, s.r * 0.6);
-  let x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-  if (kind !== 'wraith' && g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = s.x; y = s.y; }
-  spawn(g, kind, x, y, s.id);
-  g.nightSpawned += USTATS[kind].cost;
+  for (const st of g.settlements) {
+    const raid = st.raid;
+    if (!raid || st.fallen || !g.detailed.has(st.id) || raid.spawned >= raid.budget) continue;
+    const target = Math.round(raid.budget * Math.min(1, allowed + 1e-6));
+    if (raid.spawned >= target) continue;
+    if (!g.rng.chance(dt * 4)) continue;
+    const sites = raidSites(g, st);
+    if (!sites.length) continue;
+    const s = g.rng.pick(sites);
+    let kind = spawnPlan(g, st);
+    if (USTATS[kind].cost > raid.budget - raid.spawned) kind = 'zombie';
+    const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(0, s.r * 0.6);
+    let x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
+    if (kind !== 'wraith' && g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = s.x; y = s.y; }
+    const u = spawn(g, kind, x, y, s.id);
+    u.sid = st.id;
+    raid.spawned += USTATS[kind].cost;
+  }
+}
+
+/** 集落が遠ざかって数字に畳まれた：その集落を襲いに行くアンデッドは、数字の襲撃に戻す。 */
+export function foldRaid(g: Game, s: Settlement): void {
+  if (!s.raid) return;
+  let back = 0;
+  for (const u of g.undead) {
+    if (u.sid !== s.id || u.leash != null || u.deadT > 0 || u.burnT > 0) continue;
+    back += USTATS[u.kind].cost;
+    u.deadT = 2.5;
+  }
+  s.raid.spawned = Math.max(0, s.raid.spawned - back);
+  g.undead = g.undead.filter((u) => !(u.sid === s.id && u.leash == null && u.deadT >= 2.5));
 }
 
 // ---- 毎 tick ----
@@ -190,6 +284,12 @@ export function update(g: Game, dt: number): void {
     if (u.targetKind === 'knight' && !k.dead) {
       tx = k.x; ty = k.y;
       inRange = dist(u.x, u.y, k.x, k.y) < USTATS[u.kind].range;
+    } else if (u.targetKind === 'npc') {
+      const n = g.npc(u.targetId);
+      if (n && !n.dead && !n.gone) {
+        tx = n.x; ty = n.y;
+        inRange = dist(u.x, u.y, n.x, n.y) < USTATS[u.kind].range;
+      } else u.targetKind = 'none';
     } else if (u.targetKind === 'resident') {
       const r = g.resident(u.targetId);
       if (r && r.alive) {
@@ -231,10 +331,15 @@ export function update(g: Game, dt: number): void {
     if (tx != null && ty != null && (u.kind === 'wraith' || dist(u.x, u.y, tx, ty) < 160) && u.stuckT < 1.2) {
       mx = tx - u.x; my = ty - u.y;
     } else {
-      const nk = g.flow.next(g.world, u.x, u.y);
+      const st = g.settlement(u.sid);
+      const flow = st && !st.fallen ? g.flows.get(st.id) : undefined;
+      const nk = flow ? flow.next(g.world, u.x, u.y) : -1;
       if (nk >= 0) {
         const c = cellCenter(nk);
         mx = c.x - u.x; my = c.y - u.y;
+      } else if (st && !st.fallen && (!flow || flow.costAt(g.world, u.x, u.y) >= 1e9)) {
+        // 流れ場の外（まだ遠い・計算前）：集落へまっすぐ向かう。
+        mx = st.x - u.x; my = st.y - u.y;
       } else {
         // 流れ場の終点：扉の前。近くの建物を叩く。
         const b = nearestTargetBuilding(g, u);
@@ -280,7 +385,8 @@ function faceTo(u: Undead, dx: number, dy: number): void {
 
 function nearestTargetBuilding(g: Game, u: Undead): Building | null {
   let best: Building | null = null, bd = 40;
-  for (const b of g.buildings) {
+  const st = g.settlement(u.sid);
+  for (const b of st ? g.bOf(st) : g.buildings) {
     if (!isStanding(b) || isWall(b.type) || BUILD_DEFS[b.type].walkable || b.maxHp >= 9000) continue;
     const d = dist(u.x, u.y, b.doorX, b.doorY);
     if (d < bd) { bd = d; best = b; }
@@ -300,6 +406,10 @@ function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean 
   const R = lord ? 150 : leashRadius(s);
   const k = g.knight;
   if (u.targetKind === 'knight' && (k.dead || dist(k.x, k.y, hx, hy) > R + 30)) u.targetKind = 'none';
+  if (u.targetKind === 'npc') {
+    const n = g.npc(u.targetId);
+    if (!n || n.dead || n.gone || dist(n.x, n.y, hx, hy) > R + 30) u.targetKind = 'none';
+  }
   if (u.targetKind === 'resident') {
     const r = g.resident(u.targetId);
     if (!r || !r.alive || r.inside != null || dist(r.x, r.y, hx, hy) > R + 30) u.targetKind = 'none';
@@ -338,8 +448,13 @@ function chooseTarget(g: Game, u: Undead): void {
       const d = dist(u.x, u.y, k.x, k.y);
       if (d < bd) { bd = d; u.targetKind = 'knight'; }
     }
+    for (const n of g.npcs) {
+      if (n.dead || n.gone || dist(n.x, n.y, hx, hy) > R) continue;
+      const d = dist(u.x, u.y, n.x, n.y);
+      if (d < bd) { bd = d; u.targetKind = 'npc'; u.targetId = n.id; }
+    }
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || dist(r.x, r.y, hx, hy) > R) continue;
+      if (!r.alive || r.inside != null || Math.abs(r.x - hx) > R || dist(r.x, r.y, hx, hy) > R) continue;
       const d = dist(u.x, u.y, r.x, r.y);
       if (d < bd) { bd = d; u.targetKind = 'resident'; u.targetId = r.id; }
     }
@@ -348,9 +463,11 @@ function chooseTarget(g: Game, u: Undead): void {
   // 死霊は住民を狙う（壁を抜けて家の中まで）。
   if (u.kind === 'wraith') {
     if (!k.dead && dist(u.x, u.y, k.x, k.y) < 26) { u.targetKind = 'knight'; return; }
+    const n = nearNpc(g, u, 26);
+    if (n) { u.targetKind = 'npc'; u.targetId = n.id; return; }
     let best: Resident | null = null, bd = 900;
     for (const r of g.residents) {
-      if (!r.alive) continue;
+      if (!r.alive || Math.abs(r.x - u.x) > 900) continue;
       const d = dist(u.x, u.y, r.x, r.y) + (r.inside != null ? 40 : 0);
       if (d < bd) { bd = d; best = r; }
     }
@@ -363,8 +480,13 @@ function chooseTarget(g: Game, u: Undead): void {
     const d = dist(u.x, u.y, k.x, k.y);
     if (d < bestD) { bestD = d; kind = 'knight'; }
   }
+  for (const n of g.npcs) {
+    if (n.dead || n.gone) continue;
+    const d = dist(u.x, u.y, n.x, n.y);
+    if (d < bestD) { bestD = d; kind = 'npc'; id = n.id; }
+  }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null) continue;
+    if (!r.alive || r.inside != null || Math.abs(r.x - u.x) > 150) continue;
     const d = dist(u.x, u.y, r.x, r.y);
     if (d < bestD) { bestD = d; kind = 'resident'; id = r.id; }
   }
@@ -380,6 +502,10 @@ function chooseTarget(g: Game, u: Undead): void {
   u.targetKind = 'none';
   const b = nearestTargetBuilding(g, u);
   if (b && b.occupants.length) { u.targetKind = 'building'; u.targetId = b.id; }
+}
+
+function nearNpc(g: Game, u: Undead, r: number): NpcKnight | undefined {
+  return g.npcs.find((n) => !n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < r);
 }
 
 function resolveAttack(g: Game, u: Undead): void {
@@ -398,6 +524,10 @@ function resolveAttack(g: Game, u: Undead): void {
       const d = dist(u.x, u.y, k.x, k.y);
       if (d < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(k.y - u.y, k.x - u.x))) < 1.3) hurtKnight(g, dmg, u.x, u.y, 2.2);
     }
+    for (const n of g.npcs) {
+      if (n.dead || n.gone) continue;
+      if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3) hurtNpc(g, n, dmg);
+    }
     for (const r of g.residents) {
       if (!r.alive || r.inside != null) continue;
       if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3) hurtResident(g, r, dmg, u.kind);
@@ -408,6 +538,12 @@ function resolveAttack(g: Game, u: Undead): void {
     if (dist(u.x, u.y, k.x, k.y) < st.range + 6) hurtKnight(g, dmg, u.x, u.y);
     else g.play('swing', u.x, u.y, 0.5);
     if (u.kind === 'zombie' && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
+    return;
+  }
+  if (u.targetKind === 'npc') {
+    const n = g.npc(u.targetId);
+    if (n && !n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < st.range + 6) hurtNpc(g, n, dmg);
+    else g.play('swing', u.x, u.y, 0.5);
     return;
   }
   if (u.targetKind === 'resident') {
