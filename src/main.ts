@@ -79,6 +79,7 @@ function newWorld(): void {
   game = new Game(newSeed());
   renderer.setWorld(game);
   ui.tracked = null;
+  ui.resetWorld();
   ui.closeModal();
   placing = null;
   fallT = 0;
@@ -100,7 +101,15 @@ function screenToWorld(cx: number, cy: number): { x: number; y: number } {
 
 // ---- キー（UI が開いている時の扱い） ----
 input.onKey = (code) => {
-  if (!started) return false;
+  // 開始画面・陥落画面は、始まる前でも操作できる。
+  const menuLike = ui.mode !== 'none';
+  if (menuLike) {
+    if (code === 'KeyW' || code === 'ArrowUp') { ui.moveCursor(-1); ui.notebookCursorChanged(); return true; }
+    if (code === 'KeyS' || code === 'ArrowDown') { ui.moveCursor(1); ui.notebookCursorChanged(); return true; }
+    if (code === 'KeyF' || code === 'Space' || code === 'Enter') { ui.confirm(); return true; }
+    if (/^Digit[1-9]$/.test(code)) { ui.pickOption(Number(code.slice(5))); return true; }
+  }
+  if (!started) return menuLike;
   if (code === 'Escape') {
     if (placing) { placing = null; ui.toast('持ち場の指示をやめた。'); return true; }
     if (ui.mode === 'none') { ui.menu(game); game.play('ui_open'); }
@@ -112,16 +121,9 @@ input.onKey = (code) => {
     else if (ui.mode === 'notebook') { ui.closeModal(); game.play('ui_close'); }
     return true;
   }
-  if (ui.mode === 'dialog' && /^Digit[1-9]$/.test(code)) {
-    ui.pickOption(Number(code.slice(5)));
-    return true;
-  }
-  if (ui.mode === 'dialog' && code === 'KeyF') {
-    ui.closeModal();
-    return true;
-  }
   return ui.blocking;
 };
+ui.onSound = (kind) => audio.play(kind === 'move' ? 'ui_select' : 'ui_open', { volume: kind === 'move' ? 0.35 : 0.6 });
 ui.onClose = () => input.clear();
 
 function startRest(): void {
@@ -271,13 +273,20 @@ function loop(now: number): void {
   requestAnimationFrame(loop);
 }
 
-window.addEventListener('resize', () => renderer.resize());
+function onResize(): void {
+  renderer.resize();
+  ui.resize();
+  renderer.uiScale = ui.scale;
+}
+window.addEventListener('resize', onResize);
+onResize();
 const saveNow = () => { if (game && started && !game.fallen) game.persist(); };
 window.addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 
 // フォントの読み込みを少し待ってから世界を作る（重い処理の前に文字を出すため）。
-setTimeout(() => {
+// ドットのフォントを読み込んでから世界を作る（画面内の文字にも使うため）。
+Promise.all([document.fonts.load('28px Shinonome'), document.fonts.load('16px Misaki')]).catch(() => undefined).then(() => {
   boot();
   requestAnimationFrame((t) => { last = t; loop(t); });
-}, 30);
+});
