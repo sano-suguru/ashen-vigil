@@ -15,7 +15,7 @@ export const GRID_H = WORLD_H / CELL;
  */
 export const BUILDING_SCALE = 1.5;
 /** 木・岩などの物を描く倍率。 */
-export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 1.5, altar: 1.5 };
+export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 1.5, altar: 1.5, cliff: 1.5, herb: 1.2, landmark: 1.5, townmark: 1.5, wreck: 1.3 };
 
 export const RING_R = 250;
 export const RING_SEGMENTS = 32;
@@ -40,5 +40,5 @@ export const MAX_SETTLEMENTS = 8;
 /** 夜の襲撃で、集落を襲いに来る墓所・廃村の遠さ。 */
 export const RAID_RANGE = 1000;
 
-export const SAVE_KEY = 'ashen-vigil-save-v3';
+export const SAVE_KEY = 'ashen-vigil-save-v4';
 export const RECORDS_KEY = 'ashen-vigil-records-v1';

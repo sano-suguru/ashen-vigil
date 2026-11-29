@@ -3,7 +3,8 @@ import type { Game } from './game';
 import type { Animal } from './types';
 import type { AnimalKind } from '../art/pixels';
 import { dist } from '../core/math';
-import { G_GRASS, G_FOREST, N_FREE } from '../world/world';
+import { G_WATER, G_ROAD, G_VILLAGE, N_FREE } from '../world/world';
+import { animalMul } from './character';
 import { RING_R, WORLD_W, WORLD_H } from './constants';
 
 const HP: Record<AnimalKind, number> = { deer: 40, rabbit: 10, boar: 60 };
@@ -19,10 +20,13 @@ function nearSettlement(g: Game, x: number, y: number, m: number): boolean {
 export function populate(g: Game): void {
   let tries = 0;
   let alive = g.animals.filter((a) => a.state !== 'down').length;
-  while (alive < TARGET && tries++ < 800) {
+  const target = Math.round(TARGET * g.world.mods.animalMul);
+  while (alive < target && tries++ < 1200) {
     const x = g.rng.range(40, WORLD_W - 40), y = g.rng.range(40, WORLD_H - 40);
     const gr = g.world.groundAt(x, y);
-    if (gr !== G_GRASS && gr !== G_FOREST) continue;
+    if (gr === G_WATER || gr === G_ROAD || gr === G_VILLAGE) continue;
+    // 森に多く、灰の荒野と古戦場には少ない（設計書 §17）。
+    if (!g.rng.chance(Math.min(1, animalMul(g, x, y) / (2.6 * g.world.mods.animalMul)))) continue;
     if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE) continue;
     if (nearSettlement(g, x, y, 120)) continue;
     if (g.world.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 80)) continue;

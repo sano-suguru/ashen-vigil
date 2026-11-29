@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="UTF-8"><title>並べる試し：地図</title>
+<style>
+  @font-face { font-family: 'Shinonome'; src: url('/src/assets/fonts/shinonome-min14.woff2') format('woff2'); }
+  body { margin: 0; background: #16151a; color: #d8ceb8; font: 14px 'Shinonome', monospace; }
+  canvas { display: block; }
+</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+// 並べる試し（設計書 §15）：いくつもの種の世界の地図を、土地の種類・川・崖・場所・集落ごと並べる。
+// ?seeds=1,2,3 で種を選ぶ。描き終わると window.done = true。
+import { Game } from '/src/game/game.ts';
+import { BIOME_COLORS, BIOME_NAMES } from '/src/world/terrain.ts';
+import { TRAITS } from '/src/world/traits.ts';
+import { KIND_NAMES } from '/src/world/names.ts';
+import { GRID_W, GRID_H, CELL, WORLD_W, WORLD_H } from '/src/game/constants.ts';
+import { G_WATER, G_FORD, G_BRIDGE, G_ROAD } from '/src/world/world.ts';
+
+await document.fonts.load('14px Shinonome');
+const q = new URLSearchParams(location.search);
+const seeds = (q.get('seeds') ?? '1,2,3,4,5,6').split(',').map(Number);
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+const MW = 780, k = MW / WORLD_W, MH = WORLD_H * k;
+const cols = 2, rows = Math.ceil(seeds.length / cols);
+const PANEL_H = MH + 150;
+c.width = 24 + cols * (MW + 24);
+c.height = 90 + rows * (PANEL_H + 20);
+ctx.fillStyle = '#16151a'; ctx.fillRect(0, 0, c.width, c.height);
+const text = (t, x, y, col = '#d8ceb8', s = 1) => { ctx.font = `${14 * s}px Shinonome`; ctx.fillStyle = col; ctx.textBaseline = 'top'; ctx.fillText(t, x, y); };
+const outline = (t, x, y, col, s = 1) => { ctx.font = `${14 * s}px Shinonome`; ctx.textBaseline = 'top'; ctx.fillStyle = '#0c0b0e'; for (const [dx, dy] of [[-1,0],[1,0],[0,-1],[0,1]]) ctx.fillText(t, x + dx, y + dy); ctx.fillStyle = col; ctx.fillText(t, x, y); };
+text('並べる試し：世界の地図（土地の種類・川・崖・場所・集落）', 24, 18, '#c8a860', 2);
+// 凡例
+BIOME_NAMES.forEach((n, i) => { ctx.fillStyle = BIOME_COLORS[i]; ctx.fillRect(24 + i * 130, 58, 14, 14); text(n, 42 + i * 130, 58); });
+const SYM = { ruin: ['廃', '#c86048'], graveyard: ['墓', '#d8d0c0'], special: ['★', '#f0d070'], knightgrave: ['騎', '#a0b0f0'], origin: ['疫', '#a0d060'] };
+seeds.forEach((seed, i) => {
+  const g = new Game(seed);
+  const w = g.world;
+  const x0 = 24 + (i % cols) * (MW + 24), y0 = 90 + Math.floor(i / cols) * (PANEL_H + 20);
+  // 土地の種類。
+  const px = CELL * k * 2;
+  for (let gy = 0; gy < GRID_H; gy += 2) for (let gx = 0; gx < GRID_W; gx += 2) {
+    const kk = gx + gy * GRID_W, gr = w.ground[kk];
+    let col = BIOME_COLORS[w.terrain.biome[kk]];
+    // 高さで少し明暗を付ける。
+    if (gr === G_WATER) col = '#2a4a5a'; else if (gr === G_FORD || gr === G_BRIDGE) col = '#8a7a5a'; else if (gr === G_ROAD) col = '#9a8e70';
+    ctx.fillStyle = col;
+    ctx.fillRect(x0 + gx * CELL * k, y0 + gy * CELL * k, px + 0.4, px + 0.4);
+    if (gr !== G_WATER && gr !== G_ROAD) {
+      const h = w.terrain.hAt(gx * CELL, gy * CELL);
+      ctx.fillStyle = h > 0.5 ? `rgba(255,255,255,${(h - 0.5) * 0.35})` : `rgba(0,0,0,${(0.5 - h) * 0.45})`;
+      ctx.fillRect(x0 + gx * CELL * k, y0 + gy * CELL * k, px + 0.4, px + 0.4);
+    }
+  }
+  ctx.fillStyle = 'rgba(20,22,16,0.55)';
+  for (const p of w.props) if (p.kind === 'tree' && !p.hidden && Math.random() < 0.5) ctx.fillRect(x0 + p.x * k, y0 + p.y * k, 1, 1);
+  ctx.fillStyle = '#1a1816';
+  for (const p of w.props) if (p.kind === 'cliff') ctx.fillRect(x0 + p.x * k - 1, y0 + p.y * k - 1, 2.5, 2.5);
+  // 古戦場の輪。
+  const b = w.history.battle;
+  ctx.strokeStyle = 'rgba(200,120,80,0.8)'; ctx.setLineDash([4, 3]);
+  ctx.beginPath(); ctx.arc(x0 + b.x * k, y0 + b.y * k, b.r * k, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+  // 場所。
+  for (const s of w.sites) {
+    const [sym, col] = SYM[s.kind];
+    ctx.strokeStyle = col; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.arc(x0 + s.x * k, y0 + s.y * k, Math.max(4, s.r * k), 0, Math.PI * 2); ctx.stroke();
+    outline(sym, x0 + s.x * k - 6, y0 + s.y * k - 7, col);
+    if (s.kind !== 'graveyard') outline(s.name, x0 + s.x * k + 9, y0 + s.y * k - 6, col, 0.85);
+  }
+  // 集落。
+  for (const st of g.settlements) {
+    ctx.strokeStyle = '#e0c070'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x0 + st.x * k, y0 + st.y * k, 250 * k, 0, Math.PI * 2); ctx.stroke();
+    outline(`${st.id === g.boundSid ? '◆' : '●'}${st.name}（${KIND_NAMES[st.kind]}）`, x0 + st.x * k + 12, y0 + st.y * k + 6, '#f0e0a0');
+  }
+  ctx.strokeStyle = '#3a3630'; ctx.lineWidth = 1; ctx.strokeRect(x0, y0, MW, MH);
+  // 説明。
+  const ty = y0 + MH + 8;
+  outline(`種 ${seed}　${w.traits.map((t) => TRAITS[t].name).join('・')}`, x0, ty, '#c8a860', 1.2);
+  const sh = w.terrain.shares();
+  text(sh.map((v, j) => `${BIOME_NAMES[j]}${Math.round(v * 100)}%`).join(' '), x0, ty + 24, '#a89e88');
+  const sp = w.sites.filter((s) => s.kind === 'special').map((s) => s.name).join('・');
+  text(`特別な場所：${sp}`, x0, ty + 44);
+  const h = w.history;
+  text(`歴史：${h.yearsAgo}年前、${h.originName}から疫病。${h.battle.name}の戦い。`, x0, ty + 64);
+  text(`騎士：${h.knights.map((kn) => `${kn.title}${kn.name}（${{ battle: '戦死', grave: '墓', missing: '行方知れず' }[kn.fate]}）`).join('、')}`, x0, ty + 84);
+  const order = h.towns.slice().sort((a, b) => a.order - b.order).map((t) => t.name).join('→');
+  text(`落ちた順：${order}`, x0, ty + 104);
+});
+window.done = true;
+</script>
+</body></html>

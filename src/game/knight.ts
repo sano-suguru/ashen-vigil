@@ -5,7 +5,8 @@ import { clamp, angleDiff, dist } from '../core/math';
 import { friendlyPassable } from '../world/nav';
 import { chapelStanding } from './settlement';
 import { damageUndead } from './undead';
-import { GEAR, dropCarried, updateChannel } from './expedition';
+import { workMul } from './character';
+import { gearDef, dropCarried, updateChannel } from './expedition';
 
 export interface KnightInput {
   /** ワールド座標での移動方向（長さ 0..1）。 */
@@ -44,6 +45,7 @@ export function createKnight(x: number, y: number): Knight {
     offhand: 'shield', action: 'none', actionT: 0, hitDone: false, blocking: false, staminaDelay: 0,
     invulnT: 0, dodgeVx: 0, dodgeVy: 0, moving: false, anim: 0, dead: false, eatCd: 0, healedDay: 0, carrying: {},
     gear: { sword: 0, armor: 0, shield: 0 }, channel: null, downDay: 0, downByDay: false,
+    relics: [], equip: { sword: null, armor: null, shield: null },
   };
 }
 
@@ -70,7 +72,7 @@ export function update(g: Game, dt: number, input: KnightInput | null): void {
   k.eatCd = Math.max(0, k.eatCd - dt);
   k.invulnT = Math.max(0, k.invulnT - dt);
   if (k.staminaDelay > 0) k.staminaDelay -= dt;
-  else k.stamina = Math.min(k.maxStamina, k.stamina + KNIGHT.regen * (k.blocking ? 0.35 : 1) * dt);
+  else k.stamina = Math.min(k.maxStamina, k.stamina + KNIGHT.regen * (gearDef(k, 'armor').regen ?? 1) * (k.blocking ? 0.35 : 1) * dt);
 
   const inp: KnightInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false };
 
@@ -88,7 +90,8 @@ export function update(g: Game, dt: number, input: KnightInput | null): void {
 
   // 行動の進行。
   if (k.action !== 'none') {
-    k.actionT += dt;
+    // 重い剣は振りが遅い（攻撃の時だけ時間をゆっくり進める）。
+    k.actionT += k.action === 'attack' ? dt / (gearDef(k, 'sword').slow ?? 1) : dt;
     if (k.action === 'attack') {
       if (!k.hitDone && k.actionT >= KNIGHT.attackHit) {
         k.hitDone = true;
@@ -142,7 +145,7 @@ export function update(g: Game, dt: number, input: KnightInput | null): void {
     k.action = 'dodge';
     k.actionT = 0;
     k.invulnT = 0.3;
-    k.stamina -= KNIGHT.dodgeCost;
+    k.stamina -= KNIGHT.dodgeCost * (gearDef(k, 'shield').dodgeCost ?? 1);
     k.staminaDelay = 0.7;
     g.play('dodge', k.x, k.y);
     g.addFx({ kind: 'dust', x: k.x, y: k.y, z: 0, life: 0.5 });
@@ -153,7 +156,7 @@ export function update(g: Game, dt: number, input: KnightInput | null): void {
   if (k.action === 'none' || (k.action === 'attack' && k.actionT < KNIGHT.attackWind)) {
     const len = Math.hypot(inp.mx, inp.my);
     if (len > 0.01) {
-      let sp = k.blocking ? KNIGHT.blockSpeed : KNIGHT.speed;
+      let sp = (k.blocking ? KNIGHT.blockSpeed : KNIGHT.speed) * g.world.walkMul(k.x, k.y);
       if (k.action === 'attack') sp *= 0.3;
       const mx = (inp.mx / Math.max(1, len)) * sp * dt, my = (inp.my / Math.max(1, len)) * sp * dt;
       k.moving = moveFriendly(g, k, mx, my);
@@ -176,9 +179,10 @@ function swingHit(g: Game): void {
     const a = Math.atan2(u.y - k.y, u.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > KNIGHT.attackArc) continue;
     hitAny = true;
-    const sw = GEAR.sword[k.gear.sword];
+    const sw = gearDef(k, 'sword');
     let dmg = KNIGHT.damage * (sw.dmg ?? 1);
     if (u.kind === 'wraith' && k.offhand === 'torch') dmg *= 1.6;
+    if (u.kind === 'wraith') dmg *= sw.wraith ?? 1;
     // 骸骨兵は正面からの攻撃を盾で受ける。
     if (u.kind === 'skeleton' && u.guard > 0 && u.staggerT <= 0) {
       const facingToKnight = Math.atan2(k.y - u.y, k.x - u.x);
@@ -206,7 +210,7 @@ function swingHit(g: Game): void {
     if (d > KNIGHT.attackRange) continue;
     const a = Math.atan2(an.y - k.y, an.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > KNIGHT.attackArc) continue;
-    an.hp -= KNIGHT.damage * (GEAR.sword[k.gear.sword].dmg ?? 1);
+    an.hp -= KNIGHT.damage * (gearDef(k, 'sword').dmg ?? 1);
     hitAny = true;
     g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 6, life: 0.6 });
     if (an.hp <= 0) {
@@ -230,10 +234,10 @@ function undeadFacing(u: Undead, fallback: number): number {
 export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1): void {
   const k = g.knight;
   if (k.dead || k.invulnT > 0 || g.fallen) return;
-  dmg *= GEAR.armor[k.gear.armor].take ?? 1;
+  dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
   if (k.blocking && Math.abs(angleDiff(k.facing, a)) < 1.25) {
-    k.stamina -= dmg * 1.4 * blockMul * (GEAR.shield[k.gear.shield].block ?? 1);
+    k.stamina -= dmg * 1.4 * blockMul * (gearDef(k, 'shield').block ?? 1);
     k.staminaDelay = 0.6;
     g.play('block', k.x, k.y);
     g.addFx({ kind: 'spark', x: k.x + Math.cos(a) * 8, y: k.y + Math.sin(a) * 8, z: 12, life: 0.25 });
@@ -337,17 +341,20 @@ export function eat(g: Game, s: Settlement | null): string {
   return '干し肉と黒パンを口にした。（体力 +8・食料 -1）';
 }
 
-/** 司祭の治療。1日に1度。 */
-export function priestHeal(g: Game): string {
+/** 司祭の治療。1日に1度。蓄えに薬草があればよく治る（設計書 §17）。 */
+export function priestHeal(g: Game, s?: Settlement): string {
   const k = g.knight;
   if (g.night) return '「夜は祈りの刻。朝になったら来なされ。」';
   if (k.healedDay === g.clock.day) return '「今日はもう、これ以上はできぬ。休みなされ。」';
   if (k.hp >= k.maxHp) return '「あなたに癒すべき傷はない。」';
   k.healedDay = g.clock.day;
-  k.hp = Math.min(k.maxHp, k.hp + 60);
+  const herb = !!s && s.stock.herb >= 1;
+  const amt = Math.round(60 * (s ? workMul(g, s, 'heal') : 1));
+  if (herb) s!.stock.herb -= 1;
+  k.hp = Math.min(k.maxHp, k.hp + amt);
   g.play('heal', k.x, k.y);
   g.addFx({ kind: 'heal', x: k.x, y: k.y, z: 10, life: 1.2 });
-  return '司祭が傷に手を当て、祈りを唱えた。（体力 +60）';
+  return herb ? `司祭が薬草を煎じ、傷に当てて祈りを唱えた。（体力 +${amt}・薬草 -1）` : `司祭が傷に手を当て、祈りを唱えた。（体力 +${amt}）`;
 }
 
 export function clampToWorld(k: Knight, w: number, h: number): void {

@@ -10,7 +10,7 @@ import { tier } from '../game/village';
 import { personLabel } from '../game/lines';
 import { BUILD_DEFS } from '../game/buildings';
 import { WORLD_W, WORLD_H, GRID_W, EXPLORE_W, EXPLORE_H, RING_R } from '../game/constants';
-import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_FOREST, G_GRAVE, G_ASH } from '../world/world';
+import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_FOREST, G_GRAVE, G_ASH, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
 import { iconURL, iconSize, installPixelArt, uiScale } from './pixelart';
 
 const WEATHER_NAMES: Record<string, string> = { clear: '晴れ', cloudy: '曇り', rain: '雨', storm: '雷雨', snow: '雪' };
@@ -291,6 +291,11 @@ export class UI {
         else if (gr === G_FOREST) col = [48, 56, 42];
         else if (gr === G_GRAVE) col = [84, 78, 70];
         else if (gr === G_ASH) col = [58, 54, 52];
+        else if (gr === G_SWAMP) col = [52, 62, 52];
+        else if (gr === G_WASTE) col = [40, 37, 35];
+        else if (gr === G_ROCK) col = [96, 94, 86];
+        else if (gr === G_BATTLE) col = [84, 70, 54];
+        else if (gr === G_FIELD) col = [90, 86, 60];
         const i = (x + y * 240) * 4;
         img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 255;
       }

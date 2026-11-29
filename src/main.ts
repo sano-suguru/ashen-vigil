@@ -72,7 +72,16 @@ function newSeed(): number {
 }
 
 function boot(): void {
-  const save = loadSave();
+  // 開発時だけ：?seed=N で、その種の新しい世界を開く（並べる試しの道具が使う）。
+  const devSeed = import.meta.env.DEV ? new URLSearchParams(location.search).get('seed') : null;
+  const save = devSeed != null ? null : loadSave();
+  if (devSeed != null) {
+    game = new Game(Number(devSeed));
+    renderer.setWorld(game);
+    loading.remove();
+    started = true;
+    return;
+  }
   game = save ? new Game(save.seed, save) : new Game(newSeed());
   renderer.setWorld(game);
   loading.remove();
@@ -90,7 +99,11 @@ function boot(): void {
 
 // 開発時のみ：テストから状態を触れるようにする。
 if (import.meta.env.DEV) {
-  (window as unknown as { __av: unknown }).__av = { get game() { return game; }, renderer, ui };
+  (window as unknown as { __av: unknown }).__av = {
+    get game() { return game; }, renderer, ui,
+    /** 別の種の世界に切り替える（並べる試し用）。 */
+    setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); return game; },
+  };
 }
 
 function newWorld(): void {

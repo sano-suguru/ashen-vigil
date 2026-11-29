@@ -6,7 +6,11 @@
 //   - 祭壇の主を倒して祭壇を壊すと浄化。その場所からは湧かず、住民が資材を回収し畑を作れる。
 //   - 鍛冶場は三段。騎士が鉄を払って頼むと、鍛冶屋が半日かけて打つ。
 import type { Game } from './game';
-import type { Building, GearSlot, Site, Stock, Undead, Settlement } from './types';
+import type { Building, GearSlot, Site, Stock, Undead, Settlement, Knight } from './types';
+import { RELICS, SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type BossDef, type RelicDef, type RelicId } from '../world/specials';
+import { B_SWAMP, B_BATTLE } from '../world/terrain';
+import { forgeMul } from './character';
+import { reveal } from './lore';
 import type { UndeadKind } from '../art/pixels';
 import { dist } from '../core/math';
 import { RING_R } from './constants';
@@ -61,6 +65,43 @@ export const GEAR: Record<GearSlot, GearDef[]> = {
 
 export const SLOT_NAMES: Record<GearSlot, string> = { sword: '剣', armor: '鎧', shield: '盾' };
 
+/** いま使っている武具（特別な場所の武具を持ち替えていればそれ）。設計書 §17。 */
+export function gearDef(k: Knight, slot: GearSlot): GearDef & Partial<RelicDef> {
+  const r = k.equip?.[slot];
+  if (r) return { ...RELICS[r], tier: 0, iron: 0 };
+  return GEAR[slot][k.gear[slot]];
+}
+
+/** 特別な武具の名前（騎士の剣は、その騎士の名で呼ぶ）。 */
+export function relicName(g: Game, id: RelicId): string {
+  if (id === 'knightsword') {
+    const k = g.world.history.knights.find((o) => o.fate === 'grave');
+    return k ? `騎士${k.name}の剣` : RELICS[id].name;
+  }
+  return RELICS[id].name;
+}
+
+/** 武具の名前（いま使っている物）。 */
+export function gearName(g: Game, slot: GearSlot): string {
+  const r = g.knight.equip?.[slot];
+  return r ? relicName(g, r) : GEAR[slot][g.knight.gear[slot]].name;
+}
+
+/** 特別な武具を手に入れる（すぐに持ち替える）。 */
+export function grantRelic(g: Game, id: RelicId): void {
+  const k = g.knight;
+  if (!k.relics.includes(id)) k.relics.push(id);
+  k.equip[RELICS[id].slot] = id;
+  const name = relicName(g, id);
+  g.addLog(`${name}を手に入れ、身に着けた。（${RELICS[id].desc}）`, 'good', true);
+  g.toasts.push(`${name}を手に入れた。持ち替えは一時停止のメニューから。`);
+}
+
+/** 持ち替える（null で鍛冶場の武具に戻す）。 */
+export function equipRelic(g: Game, slot: GearSlot, id: RelicId | null): void {
+  g.knight.equip[slot] = id;
+}
+
 /** 鍛冶場の増築（to 段目へ）の費用。 */
 export const SMITHY_UPGRADE: Record<number, Partial<Stock>> = { 2: { stone: 30, iron: 10 }, 3: { stone: 40, iron: 20 } };
 export const SMITHY_UPGRADE_WORK = 50;
@@ -85,18 +126,25 @@ export function hasBlacksmith(g: Game, s: Settlement): boolean {
 export function forgeBlocker(g: Game, s: Settlement, slot: GearSlot, level: number): string | null {
   const def = GEAR[slot][level];
   if (g.knight.gear[slot] >= level) return '持っている';
+  const iron = forgeIron(s, slot, level);
   if (smithyTier(g, s) < def.tier) return `鍛冶場が${def.tier}段目になれば打てる`;
   if (s.forge) return 'いま打っている物がある';
   if (!hasBlacksmith(g, s)) return '鍛冶屋がいない';
-  if (s.stock.iron < def.iron) return '鉄が足りない';
+  if (s.stock.iron < iron) return '鉄が足りない';
   return null;
+}
+
+/** 打つのに要る鉄（鉄掘りの野営地は少なくて済む）。 */
+export function forgeIron(s: Settlement, slot: GearSlot, level: number): number {
+  return Math.round(GEAR[slot][level].iron * forgeMul(s).iron);
 }
 
 export function orderForge(g: Game, s: Settlement, slot: GearSlot, level: number): void {
   const def = GEAR[slot][level];
-  s.stock.iron -= def.iron;
-  s.forge = { slot, level, t: 0, total: FORGE_TIME };
-  g.addLog(`${s.id === g.boundSid ? '' : s.name + 'の'}鍛冶屋に${def.name}を頼んだ。（鉄 -${def.iron}）`, 'info');
+  const iron = forgeIron(s, slot, level);
+  s.stock.iron -= iron;
+  s.forge = { slot, level, t: 0, total: Math.round(FORGE_TIME * forgeMul(s).time) };
+  g.addLog(`${s.id === g.boundSid ? '' : s.name + 'の'}鍛冶屋に${def.name}を頼んだ。（鉄 -${iron}）`, 'info');
 }
 
 /** 鍛冶屋が働いた分だけ進める。打ち上がったら true。 */
@@ -107,6 +155,7 @@ export function forgeWork(g: Game, s: Settlement, dt: number): boolean {
   if (f.t < f.total) return false;
   const def = GEAR[f.slot][f.level];
   g.knight.gear[f.slot] = Math.max(g.knight.gear[f.slot], f.level);
+  g.knight.equip[f.slot] = null;
   s.forge = null;
   g.addLog(`${s.id === g.boundSid ? '' : s.name + 'で、'}${def.name}が打ち上がった。騎士の身に着けた。`, 'good', true);
   g.toasts.push(`${def.name}が打ち上がった。（${def.desc}）`);
@@ -115,7 +164,7 @@ export function forgeWork(g: Game, s: Settlement, dt: number): boolean {
 
 // ---- 運ぶ・落とす・納める ----
 
-const RES_NAMES: Record<keyof Stock, string> = { food: '食料', wood: '木材', stone: '石', iron: '鉄' };
+export const RES_NAMES: Record<keyof Stock, string> = { food: '食料', wood: '木材', stone: '石', iron: '鉄', herb: '薬草' };
 
 /** 運んでいる鉄。 */
 export function carried(g: Game): number {
@@ -124,7 +173,7 @@ export function carried(g: Game): number {
 
 /** 運んでいる量（鉄と食料を合わせて）。 */
 export function load(g: Game): number {
-  return (g.knight.carrying.iron ?? 0) + (g.knight.carrying.food ?? 0);
+  return (g.knight.carrying.iron ?? 0) + (g.knight.carrying.food ?? 0) + (g.knight.carrying.herb ?? 0);
 }
 
 export function carryText(g: Game): string {
@@ -132,6 +181,7 @@ export function carryText(g: Game): string {
   const parts: string[] = [];
   if (c.iron) parts.push(`鉄 ${c.iron}`);
   if (c.food) parts.push(`食料 ${c.food}`);
+  if (c.herb) parts.push(`薬草 ${c.herb}`);
   return `${parts.join('・') || 'なし'}（${load(g)}/${CARRY_MAX}）`;
 }
 
@@ -160,25 +210,30 @@ export function pickDrop(g: Game, id: number): string {
   return `${RES_NAMES[d.res]}を拾った。（運んでいる物 ${carryText(g)}）`;
 }
 
-/** 縛られている集落の柵の内側に入ると、運んできた鉄を自動で納める（食料は手渡しだけ）。 */
+/** 縛られている集落の柵の内側に入ると、運んできた鉄と薬草を自動で納める（食料は手渡しだけ）。 */
 function depositIfHome(g: Game): void {
   const k = g.knight;
-  if (k.dead || !carried(g)) return;
+  if (k.dead || (!carried(g) && !k.carrying.herb)) return;
   const home = g.home;
   if (home.fallen || !inRing(home, k.x, k.y, -8)) return;
-  const n = carried(g);
-  home.stock.iron += n;
-  k.carrying.iron = 0;
+  const parts: string[] = [];
+  for (const res of ['iron', 'herb'] as const) {
+    const n = k.carrying[res] ?? 0;
+    if (!n) continue;
+    home.stock[res] += n;
+    k.carrying[res] = 0;
+    parts.push(`${RES_NAMES[res]} +${n}`);
+  }
   g.play('pick_up', k.x, k.y);
-  g.addLog(`持ち帰った鉄を村の蓄えに納めた。（鉄 +${n}）`, 'good');
-  g.addFx({ kind: 'text', x: k.x, y: k.y, z: 34, life: 1.4, text: `鉄 +${n}` });
+  g.addLog(`持ち帰った物を村の蓄えに納めた。（${parts.join('・')}）`, 'good');
+  g.addFx({ kind: 'text', x: k.x, y: k.y, z: 34, life: 1.4, text: parts.join(' ') });
 }
 
 /** 運んできた物を、その集落に納める（手渡し）。 */
 export function deliver(g: Game, s: Settlement): string {
   const c = g.knight.carrying;
   const parts: string[] = [];
-  for (const res of ['iron', 'food'] as const) {
+  for (const res of ['iron', 'food', 'herb'] as const) {
     const n = c[res] ?? 0;
     if (!n) continue;
     s.stock[res] += n;
@@ -220,13 +275,13 @@ export function startSalvage(g: Game, i: number): string | null {
 
 function finishSalvage(g: Game, i: number): void {
   const p = g.world.piles[i];
-  const take = Math.min(pileLeft(g, i), IRON_PER_PILE, CARRY_MAX - load(g));
+  const take = Math.min(pileLeft(g, i), Math.max(IRON_PER_PILE, p.iron ?? 0), CARRY_MAX - load(g));
   if (take <= 0) return;
   g.piles[i] -= take;
   g.knight.carrying.iron = carried(g) + take;
   g.play('pick_up', p.x, p.y);
   g.addFx({ kind: 'text', x: p.x, y: p.y, z: 20, life: 1.4, text: `鉄 +${take}` });
-  g.toasts.push(`瓦礫から鉄を掘り出した。（運んでいる物 ${carryText(g)}）`);
+  g.toasts.push(`${p.kind === 'scrap' ? '錆びた残骸から' : p.kind === 'arms' ? '武具の残骸から' : '瓦礫から'}鉄を掘り出した。（運んでいる物 ${carryText(g)}）`);
   const site = g.world.sites[p.siteId];
   if (site && g.world.piles.every((q, j) => q.siteId !== p.siteId || g.piles[j] <= 0)) g.addLog(`${site.name}の鉄は掘り尽くした。`, 'info', true);
 }
@@ -254,7 +309,59 @@ export function purify(g: Game, s: Site): void {
   g.shake = Math.max(g.shake, 0.5);
   g.addFx({ kind: 'heal', x: s.altarX, y: s.altarY, z: 10, life: 2 });
   g.addLog(`${s.name}の穢れた祭壇を砕いた。この地からは、もう死者は湧かない。`, 'good', true);
-  g.banner = { text: '浄化', sub: `${s.name}は静まった。住民が資材を拾いに来られる。`, t: 0 };
+  const sub = rewardOf(g, s);
+  g.banner = { text: '浄化', sub: sub ?? `${s.name}は静まった。住民が資材を拾いに来られる。`, t: 0 };
+}
+
+/** 特別な場所・歴史の場所の報い（設計書 §17）。浄化の札に出す一言を返す。 */
+function rewardOf(g: Game, s: Site): string | null {
+  if (!s.special) return null;
+  reveal(g, `after:${s.id}`);
+  if (s.kind === 'origin') {
+    g.addLog('疫病の出どころを断った。世界じゅうの死者の勢いが、いくらか衰えた。', 'good', true);
+    return '最初の穢れを断った。世界じゅうの死者の襲撃が弱まる。';
+  }
+  if (s.kind === 'knightgrave') {
+    grantRelic(g, 'knightsword');
+    return `${relicName(g, 'knightsword')}を受け継いだ。`;
+  }
+  const def = SPECIALS[s.special as keyof typeof SPECIALS];
+  if (!def) return null;
+  const rw = def.reward;
+  if (rw.kind === 'gear') grantRelic(g, rw.relic);
+  else if (rw.kind === 'blessing') {
+    if (rw.id === 'bridge') { g.world.repairBridge(); g.navDirty = true; }
+    g.addLog(`${s.name}の恵み：${def.rewardText}`, 'good', true);
+  } else {
+    if (rw.food) {
+      // 宿の地下蔵の食料：袋にして置く（運べる分ずつ拾える）。
+      for (let i = 0; i < Math.ceil(rw.food / 10); i++) g.drops.push({ id: g.id(), x: s.x + (i - 1) * 14, y: s.y + 30, res: 'food', amt: 10 });
+    }
+    g.addLog(`${s.name}の記録：${def.rewardText}`, 'good', true);
+  }
+  return `${s.name}は静まった。${def.rewardText}`;
+}
+
+// ---- 薬草（沼地。設計書 §17） ----
+
+export const HERB_TIME = 2;
+
+export function startHerb(g: Game, i: number): string | null {
+  const p = g.world.props[i];
+  if (!p || p.amount <= 0) return 'もう摘める物がない。';
+  if (load(g) >= CARRY_MAX) return `これ以上は持てない。（${carryText(g)}）`;
+  g.knight.channel = { kind: 'herb', id: i, t: 0, total: HERB_TIME };
+  return null;
+}
+
+function finishHerb(g: Game, i: number): void {
+  const p = g.world.props[i];
+  if (!p || p.amount <= 0 || load(g) >= CARRY_MAX) return;
+  p.amount--;
+  g.knight.carrying.herb = (g.knight.carrying.herb ?? 0) + 1;
+  g.play('pick_up', p.x, p.y);
+  g.addFx({ kind: 'text', x: p.x, y: p.y, z: 14, life: 1.4, text: '薬草 +1' });
+  g.toasts.push(`薬草を摘んだ。集落の蓄えに納めれば、司祭の治療がよく効く。（運んでいる物 ${carryText(g)}）`);
 }
 
 // ---- 聖堂を移す儀式 ----
@@ -291,6 +398,7 @@ function finishChannel(g: Game): void {
   const c = g.knight.channel!;
   g.knight.channel = null;
   if (c.kind === 'salvage') finishSalvage(g, c.id);
+  else if (c.kind === 'herb') finishHerb(g, c.id);
   else if (c.kind === 'rite') {
     const s = g.settlement(c.id);
     if (s) finishRite(g, s);
@@ -312,7 +420,7 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   c.t += dt;
   if (c.kind === 'rite') {
     if (Math.floor(prev / 1.5) !== Math.floor(c.t / 1.5)) g.play('heal', g.knight.x, g.knight.y, 0.5);
-  } else if (Math.floor(prev / 0.6) !== Math.floor(c.t / 0.6)) g.play(c.kind === 'altar' ? 'wall_hit' : 'build', g.knight.x, g.knight.y, 0.5);
+  } else if (c.kind !== 'herb' && Math.floor(prev / 0.6) !== Math.floor(c.t / 0.6)) g.play(c.kind === 'altar' ? 'wall_hit' : 'build', g.knight.x, g.knight.y, 0.5);
   if (c.t >= c.total) finishChannel(g);
 }
 
@@ -326,6 +434,20 @@ export function lordOf(g: Game, siteId: number): Undead | undefined {
 export function sitePower(g: Game, s: Site): number {
   const d = dist(s.x, s.y, g.world.vx, g.world.vy);
   return 0.8 + 0.6 * Math.max(0, Math.min(1, (d - 520) / 930));
+}
+
+/** 場所の祭壇の主（特別な場所・歴史の場所は固有の主）。 */
+export function bossOf(s: Site): BossDef | null {
+  if (!s.special) return null;
+  if (s.kind === 'knightgrave') return KNIGHTGRAVE_BOSS;
+  if (s.kind === 'origin') return ORIGIN_BOSS;
+  return SPECIALS[s.special as keyof typeof SPECIALS]?.boss ?? null;
+}
+
+/** 祭壇の主の名前。 */
+export function lordName(g: Game, s: Site): string {
+  if (!s.special) return '祭壇の主';
+  return g.world.loreOf(s)?.boss ?? bossOf(s)?.name ?? '祭壇の主';
 }
 
 /** 番人が離れない範囲（場所の中心から）。 */
@@ -348,11 +470,13 @@ function spawnAt(g: Game, kind: UndeadKind, x: number, y: number, siteId: number
 /** 祭壇の主が呼ぶ配下。 */
 export function summonMinions(g: Game, lord: Undead): void {
   const s = g.world.sites[lord.leash!];
-  const n = (lord.power ?? 1) > 1.1 ? 3 : 2;
+  const boss = bossOf(s);
+  const n = boss ? boss.summonN : (lord.power ?? 1) > 1.1 ? 3 : 2;
+  const kind = boss?.summon ?? 'zombie';
   for (let i = 0; i < n; i++) {
     for (let t = 0; t < 8; t++) {
       const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(18, 34);
-      if (spawnAt(g, 'zombie', lord.x + Math.cos(a) * d, lord.y + Math.sin(a) * d, s.id)) break;
+      if (spawnAt(g, kind, lord.x + Math.cos(a) * d, lord.y + Math.sin(a) * d, s.id)) break;
     }
   }
   g.addFx({ kind: 'text', x: lord.x, y: lord.y, z: 44, life: 1.6, text: '配下を呼んだ', color: '#b8c890' });
@@ -376,9 +500,14 @@ function updateSites(g: Game): void {
     if (dSite < s.r + 110 && st.guardDay !== day) {
       st.guardDay = day;
       for (const u of g.undead) if (u.leash === s.id && u.kind !== 'altarlord' && u.deadT <= 0) u.deadT = 2.4;
-      const n = Math.min(5, 2 + Math.floor(day / 3));
+      const n = Math.min(5, 2 + Math.floor(day / 3)) + (s.special ? 1 : 0);
+      const b = s.biome ?? -1;
+      // 古戦場は骸骨兵が、沼は死霊が多い（設計書 §17）。
+      const pSkel = (b === B_BATTLE || s.special === 'swords' ? 0.7 : 0.35) * Math.min(1.6, g.world.mods.skeletonMul);
+      const pWraith = b === B_SWAMP || s.special === 'lamp' || s.special === 'hangtree' ? 0.25 : 0;
       for (let i = 0; i < n; i++) {
-        const kind: UndeadKind = day >= 4 && g.rng.chance(0.35) ? 'skeleton' : 'zombie';
+        const r = g.rng.next();
+        const kind: UndeadKind = day >= 3 && r < pWraith ? 'wraith' : day >= 4 - g.world.mods.earlySkeleton && r < pWraith + pSkel ? 'skeleton' : 'zombie';
         for (let t = 0; t < 10; t++) {
           const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(s.r * 0.2, s.r * 0.7);
           if (spawnAt(g, kind, s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, s.id)) break;
@@ -387,12 +516,22 @@ function updateSites(g: Game): void {
     }
     // 祭壇の主：祭壇に近づくと現れる（倒した日のうちは現れない）。
     if (!k.dead && dist(k.x, k.y, s.altarX, s.altarY) < LORD_WAKE && st.lordDownDay !== day && !lordOf(g, s.id)) {
-      const lord = spawnAt(g, 'altarlord', s.altarX, s.altarY + 14, s.id, sitePower(g, s)) ?? spawnAt(g, 'altarlord', s.altarX, s.altarY, s.id, sitePower(g, s));
+      const boss = bossOf(s);
+      const pw = sitePower(g, s) * (boss?.dmg ?? 1);
+      const lord = spawnAt(g, 'altarlord', s.altarX, s.altarY + 14, s.id, pw) ?? spawnAt(g, 'altarlord', s.altarX, s.altarY, s.id, pw);
       if (lord) {
+        if (boss) {
+          lord.boss = s.special;
+          lord.maxHp = Math.round(lord.maxHp * (boss.hp / boss.dmg));
+          lord.hp = lord.maxHp;
+          lord.spd = boss.speed;
+          if (boss.guard) lord.guard = lord.maxGuard = boss.guard;
+        }
+        const name = lordName(g, s);
         g.play('wraith_shriek', lord.x, lord.y, 1.2);
         g.shake = Math.max(g.shake, 0.4);
-        g.addLog(`${s.name}の祭壇から、祭壇の主が起き上がった。`, 'bad');
-        g.addFx({ kind: 'text', x: lord.x, y: lord.y, z: 48, life: 2, text: '祭壇の主', color: '#c8b0a0' });
+        g.addLog(`${s.name}の祭壇から、${name}が起き上がった。`, 'bad');
+        g.addFx({ kind: 'text', x: lord.x, y: lord.y, z: 48, life: 2, text: name, color: '#c8b0a0' });
       }
     }
   }
@@ -403,7 +542,7 @@ export function onLordDown(g: Game, u: Undead): void {
   const s = g.world.sites[u.leash!];
   if (!s) return;
   g.siteState[s.id].lordDownDay = g.clock.day;
-  g.addLog(`${s.name}の祭壇の主を討った。今のうちに祭壇を壊せ。`, 'good', true);
+  g.addLog(`${s.name}の${lordName(g, s)}を討った。今のうちに祭壇を壊せ。`, 'good', true);
   g.toasts.push('祭壇の主を討った。祭壇を調べて壊せ（今日のうちに）。');
 }
 

@@ -19,6 +19,7 @@ import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
 import { pileLeft, load, CARRY_MAX } from '../game/expedition';
+import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 
 export class Camera {
   x = 0;
@@ -575,23 +576,28 @@ export class Renderer {
     const props = g.world.props;
     for (let i = 0; i < props.length; i++) {
       const p = props[i];
-      if (!inView(p.x, p.y, 40)) continue;
+      // 目印は高いので、画面の少し外からでも描く。
+      const tall = p.kind === 'landmark';
+      if (!inView(p.x, p.y, tall ? 360 : p.kind === 'townmark' ? 120 : 40)) continue;
       let name: ModelName = p.kind as ModelName;
       let variant = p.variant;
       if (p.hidden) continue;
       if (p.kind === 'tree' && p.amount <= 0) { name = 'stump'; variant = 0; }
       if (p.kind === 'rock' && p.amount <= 0) continue;
+      if (p.kind === 'herb' && p.amount <= 0) continue;
       if (p.kind === 'stump') { name = 'stump'; variant = 0; }
       const rot = (i * 2.399) % (Math.PI * 2);
-      const angle = cam.angle + (p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot);
+      const fixed = p.kind === 'cliff' || p.kind === 'landmark' || p.kind === 'townmark';
+      const angle = cam.angle + (fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot);
       const sc = PROP_SCALE[name] ?? 1;
       const key = keyOf(p.x, p.y);
-      // 騎士の手前にあって騎士を隠す木や廃墟は、透かして見せる。
+      // 騎士の手前にあって騎士を隠す木や廃墟・目印は、透かして見せる。
       let alpha = 1;
-      if ((p.kind === 'tree' || p.kind === 'ruin') && name !== 'stump' && key > kKey) {
+      if ((p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump' && key > kKey) {
         const ps = cam.toScreen(p.x, p.y);
+        const big = tall ? 3 : 1;
         const dx = Math.abs(ps.x - kScr.x) / cam.zoom, dy = (ps.y - kScr.y) / cam.zoom;
-        if (dx < 26 && dy < 46) alpha = 0.35 + 0.65 * Math.max(dx / 26, dy / 46) ** 2;
+        if (dx < 26 * big && dy < 46 * big) alpha = 0.35 + 0.65 * Math.max(dx / (26 * big), dy / (46 * big)) ** 2;
       }
       list.push({ key, draw: () => this.drawModel(name, variant, p.x, p.y, angle, 0, 1, alpha, sc) });
     }
@@ -606,7 +612,8 @@ export class Renderer {
     g.world.piles.forEach((p, i) => {
       if (!inView(p.x, p.y, 30)) return;
       const spent = pileLeft(g, i) <= 0;
-      list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel('rubble', spent ? 1 : 0, p.x, p.y, cam.angle + i * 1.3, 0, 1, 1, 1.4) });
+      const model: ModelName = p.kind === 'scrap' ? 'scrap' : p.kind === 'arms' ? 'arms' : 'rubble';
+      list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel(model, spent ? 1 : 0, p.x, p.y, cam.angle + i * 1.3, 0, 1, 1, 1.4) });
     });
 
     // 騎士が落とした物（麻袋と鉄）。
@@ -728,9 +735,9 @@ export class Renderer {
     ctx.fillRect(s.x - zz, s.y - 3 * size * zz, zz * 2, 3 * size * zz);
   }
 
-  private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash = false): void {
+  private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash = false, scale = 1): void {
     const s = this.cam.toScreen(x, y, z);
-    const k = this.cam.zoom;
+    const k = this.cam.zoom * scale;
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
     if (alpha < 1) ctx.globalAlpha = alpha;
@@ -801,9 +808,16 @@ export class Renderer {
     }
     const alpha = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
     const z = u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : 0;
-    this.drawSprite(undeadSprite(u.kind, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame), u.x, u.y, z, alpha, u.hurtT > 0);
+    const boss = u.boss ? bossLook(u.boss) : null;
+    let sp = undeadSprite(u.kind, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame);
+    if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
+    this.drawSprite(sp, u.x, u.y, z, alpha, u.hurtT > 0, boss?.scale ?? 1);
+    if (!dead && u.boss && u.maxGuard > 0 && u.guard < u.maxGuard) {
+      const s = this.cam.toScreen(u.x, u.y, 44 * (boss?.scale ?? 1));
+      this.bar(s.x, s.y, 22 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
+    }
     if (!dead && u.hp < u.maxHp) {
-      const s = this.cam.toScreen(u.x, u.y, u.kind === 'altarlord' ? 40 : 28);
+      const s = this.cam.toScreen(u.x, u.y, u.kind === 'altarlord' ? 40 * (boss?.scale ?? 1) : 28);
       this.bar(s.x, s.y, (u.kind === 'altarlord' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80');
     }
     if (!dead && u.kind === 'skeleton' && u.guard < u.maxGuard) {
@@ -1194,6 +1208,42 @@ export class Renderer {
     ctx.fillStyle = grd;
     ctx.fillRect(0, 0, W, H);
   }
+}
+
+/** 特別な場所の祭壇の主の見た目。 */
+function bossLook(id: SpecialId): BossDef | null {
+  if (id === 'knightgrave') return KNIGHTGRAVE_BOSS;
+  if (id === 'origin') return ORIGIN_BOSS;
+  return SPECIALS[id as keyof typeof SPECIALS]?.boss ?? null;
+}
+
+const tintCache = new WeakMap<Sprite, Map<string, Sprite>>();
+
+/** ドット絵に色を掛ける（祭壇の主ごとの色合い）。光る色は目と刃に足す。 */
+function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glow?: [number, number, number]): Sprite {
+  let m = tintCache.get(sp);
+  if (!m) tintCache.set(sp, (m = new Map()));
+  const hit = m.get(key);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = sp.canvas.width;
+  c.height = sp.canvas.height;
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(sp.canvas, 0, 0);
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const lum = (d[i] + d[i + 1] + d[i + 2]) / 3;
+    d[i] = Math.min(255, d[i] * tint[0]);
+    d[i + 1] = Math.min(255, d[i + 1] * tint[1]);
+    d[i + 2] = Math.min(255, d[i + 2] * tint[2]);
+    if (glow && lum > 150) { d[i] = glow[0]; d[i + 1] = glow[1]; d[i + 2] = glow[2]; }
+  }
+  ctx.putImageData(img, 0, 0);
+  const out: Sprite = { canvas: c, ax: sp.ax, ay: sp.ay };
+  m.set(key, out);
+  return out;
 }
 
 function paused(dt: number): boolean {
