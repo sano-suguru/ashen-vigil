@@ -83,8 +83,8 @@ seeds.forEach((seed, i) => {
   const sp = w.sites.filter((s) => s.kind === 'special').map((s) => s.name).join('・');
   text(`特別な場所：${sp}`, x0, ty + 44);
   const h = w.history;
-  text(`歴史：${h.yearsAgo}年前、${h.originName}から疫病。${h.battle.name}の戦い。`, x0, ty + 64);
-  text(`騎士：${h.knights.map((kn) => `${kn.title}${kn.name}（${{ battle: '戦死', grave: '墓', missing: '行方知れず' }[kn.fate]}）`).join('、')}`, x0, ty + 84);
+  text(`歴史：${h.yearsAgo}年前、${h.originName}から疫病。崩れ方は${{ swift: "一気に", slow: "じわじわ", waves: "二度の波", road: "街道沿いに" }[h.collapse]}（${h.span}年）。${h.battle.name}の戦い。`, x0, ty + 64);
+  text(`騎士：${h.knights.map((kn) => `${kn.title}${kn.name}（${{ battle: '戦死', grave: '墓', missing: '行方知れず', fell: '町と共に' }[kn.fate]}）`).join('、')}`, x0, ty + 84);
   const order = h.towns.slice().sort((a, b) => a.order - b.order).map((t) => t.name).join('→');
   text(`落ちた順：${order}`, x0, ty + 104);
 });

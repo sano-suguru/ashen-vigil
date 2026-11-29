@@ -7,7 +7,7 @@ import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // 第2引数が --stage2 / --stage3 / --world なら、それぞれの確かめの道具を走らせる。
-const modes = { '--stage2': 'stage2', '--stage3': 'stage3', '--stage4': 'stage4', '--world': 'world', '--worlds': 'worlds' };
+const modes = { '--stage2': 'stage2', '--stage3': 'stage3', '--stage4': 'stage4', '--world': 'world', '--worlds': 'worlds', '--variety': 'variety' };
 const mode = modes[process.argv[2]] ?? 'entry';
 if (mode !== 'entry') process.argv.splice(2, 1);
 const out = path.join(here, '.out', `${mode}.mjs`);

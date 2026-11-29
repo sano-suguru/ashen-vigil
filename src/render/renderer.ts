@@ -263,6 +263,7 @@ export class Renderer {
     const ctx = this.ctx, cam = this.cam;
     const zoom0 = cam.zoom;
     cam.zoom = zoom0 * this.dpr;
+    clampCam(cam);
     const shake = g.shake;
     const sx = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0, sy = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0;
     cam.x += sx / cam.zoom;
@@ -314,7 +315,7 @@ export class Renderer {
       }).filter((t) => t.x > -t.r && t.y > -t.r && t.x < this.canvas.width + t.r && t.y < this.canvas.height + t.r);
       const rainy = g.weather === 'rain' || g.weather === 'storm';
       this.post!.render(this.canvas, this.lightCv, this.emisCv, {
-        dk, time: ex.time, focus: clamp(ks.y / this.canvas.height, 0.2, 0.8), dof: 1,
+        dk, time: ex.time, focus: clamp(ks.y / this.canvas.height, 0.05, 0.95), dof: 1,
         fog: (rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
         fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.ash * 0.7),
         camX: cam.x / 260, camY: (cam.y / 260) * SQ, taint, flash: g.lightning * 0.6,
@@ -1294,7 +1295,15 @@ function rgbCss(c: number[], k = 1): string {
   return `rgb(${v(c[0])},${v(c[1])},${v(c[2])})`;
 }
 
+/**
+ * カメラが世界の外を映さないように止める（設計書 §18）。cam.zoom は画面の画素あたりの倍率（dpr を掛けた後）で呼ぶ。
+ * 回した時も、映る範囲全体（画面の四隅を世界へ戻した四角）が世界の中に収まるようにする。
+ */
 export function clampCam(cam: Camera): void {
-  cam.x = clamp(cam.x, 0, WORLD_W);
-  cam.y = clamp(cam.y, 0, WORLD_H);
+  const c = Math.abs(Math.cos(cam.angle)), s = Math.abs(Math.sin(cam.angle));
+  const rx = cam.w / 2 / cam.zoom, ry = cam.h / 2 / (cam.zoom * SQ);
+  // 画面の四隅を世界へ戻した時の、中心からの広がり。端の継ぎ目が見えないよう少しだけ内へ。
+  const hx = rx * c + ry * s + 2, hy = rx * s + ry * c + 2;
+  cam.x = hx * 2 >= WORLD_W ? WORLD_W / 2 : clamp(cam.x, hx, WORLD_W - hx);
+  cam.y = hy * 2 >= WORLD_H ? WORLD_H / 2 : clamp(cam.y, hy, WORLD_H - hy);
 }

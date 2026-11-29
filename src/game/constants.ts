@@ -40,5 +40,5 @@ export const MAX_SETTLEMENTS = 8;
 /** 夜の襲撃で、集落を襲いに来る墓所・廃村の遠さ。 */
 export const RAID_RANGE = 1000;
 
-export const SAVE_KEY = 'ashen-vigil-save-v4';
+export const SAVE_KEY = 'ashen-vigil-save-v5';
 export const RECORDS_KEY = 'ashen-vigil-records-v1';

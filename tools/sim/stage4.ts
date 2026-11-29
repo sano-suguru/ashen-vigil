@@ -72,13 +72,22 @@ for (const sd of SEEDS) {
   const lab = `種${sd}`;
   check(`${lab} 性格は一つか二つで、ぶつからない`, w.traits.length >= 1 && w.traits.length <= 2 && !conflict, w.traits.map((t) => TRAITS[t].name).join('・'));
   check(`${lab} 土地はどれもあり、偏りすぎない`, shares.slice(0, 5).every((v) => v > 0.03) && shares[0] < 0.55, shares.map((v, i) => `${BIOME_NAMES[i]}${Math.round(v * 100)}%`).join(' '));
-  check(`${lab} 廃村6・墓所${w.mods.graves}・歴史の場所2`, w.sites.filter((s) => s.kind === 'ruin').length === 6 && w.sites.filter((s) => s.kind === 'graveyard').length === w.mods.graves && w.sites.some((s) => s.kind === 'knightgrave') && w.sites.some((s) => s.kind === 'origin'));
+  const ruinN = w.sites.filter((s) => s.kind === 'ruin').length;
+  check(`${lab} 廃村5〜7・墓所${w.mods.graves}・歴史の場所2`, ruinN >= 5 && ruinN <= 7 && w.sites.filter((s) => s.kind === 'graveyard').length === w.mods.graves && w.sites.some((s) => s.kind === 'knightgrave') && w.sites.some((s) => s.kind === 'origin'));
   check(`${lab} 特別な場所は2〜4、同じ物なし、まれは一つまで、合う土地に`, specials.length >= 2 && specials.length <= 4 && uniq && rare <= 1 && fit, specials.map((s) => s.name).join('・'));
-  check(`${lab} プレイヤーの集落は農地か森で、近くに廃村がある`, (homeB === B_FARM || homeB === B_FOREST) && near.some((s) => s.kind === 'ruin') && near.length >= 3, `${BIOME_NAMES[homeB]}・近くの場所 ${near.length}`);
+  check(`${lab} プレイヤーの集落は農地・森・高地・沼で、近くに廃村がある`, (homeB === B_FARM || homeB === B_FOREST || homeB === B_HIGH || homeB === B_SWAMP) && near.some((s) => s.kind === 'ruin') && near.length >= 3, `${BIOME_NAMES[homeB]}・近くの場所 ${near.length}`);
   check(`${lab} 最初の三つの集落は同じ土地ばかりでない`, new Set(w.starts.map((s) => s.biome)).size >= 2, w.starts.map((s) => BIOME_NAMES[s.biome]).join('・'));
-  check(`${lab} 歴史：町7、プレイヤーの町が最後に落ちた、騎士3人`, towns.length === 7 && ordered[ordered.length - 1].home && w.history.knights.length === 3);
+  const kf = (f: string) => w.history.knights.filter((k) => k.fate === f).length;
+  const kTowns = new Set(w.history.knights.map((k) => k.town));
+  check(`${lab} 歴史：町は廃村+1、プレイヤーの町が最後に落ちた、騎士2〜4（墓1・戦死1〜2・行方知れず0〜1・町と共に0〜1、別々の町）`,
+    towns.length === ruinN + 1 && ordered[ordered.length - 1].home && w.history.knights.length >= 2 && w.history.knights.length <= 4 && kf('grave') === 1 && kf('battle') >= 1 && kf('battle') <= 2 && kf('missing') <= 1 && kf('fell') <= 1 && kTowns.size === w.history.knights.length && new Set(w.history.knights.map((k) => k.name)).size === w.history.knights.length && new Set(w.history.knights.map((k) => k.title)).size === w.history.knights.length,
+    w.history.knights.map((k) => `${k.title}${k.name}(${k.fate})`).join(' '));
+  check(`${lab} 町と跡の土地が同じ`, w.sites.filter((s) => s.kind === 'ruin').every((s) => towns.find((t) => t.siteId === s.id)?.biome === s.biome && w.terrain.biomeAround(s.x, s.y, s.r) === s.biome));
+  const EDGE = 550;
+  const edgeBad = w.sites.filter((s) => (s.kind === 'special' || s.kind === 'knightgrave' || s.kind === 'origin') && (s.x < EDGE || s.y < EDGE || s.x > 6144 - EDGE || s.y > 3072 - EDGE));
+  check(`${lab} 特別な場所と歴史の場所は世界の端から離れている`, edgeBad.length === 0, edgeBad.map((s) => s.name).join('・'));
   check(`${lab} 廃村の名前は落ちた町から`, w.sites.filter((s) => s.kind === 'ruin').every((s) => towns.some((t) => s.name.startsWith(t.name) && t.siteId === s.id)));
-  check(`${lab} 鉄の総量は第3段階と同じくらい`, iron >= 180 && iron <= 330, `鉄 ${iron}`);
+  check(`${lab} 鉄の総量は190〜290`, iron >= 190 && iron <= 290, `鉄 ${iron}`);
   check(`${lab} 川は低い所を流れる`, hr / nr < ha / na, `川の高さ ${(hr / nr).toFixed(2)}・平均 ${(ha / na).toFixed(2)}`);
   check(`${lab} すべての場所と集落へ歩いて行ける`, unreachable.length === 0, unreachable.join('・'));
 }
@@ -180,8 +189,12 @@ function cleanse(s: Site): { name: string; boss: string | undefined } {
   const boss = lord?.boss;
   if (lord) { lord.hp = 0; lord.deadT = 0.01; Ex.onLordDown(g, lord); }
   g.undead = g.undead.filter((u) => u.leash !== s.id);
-  teleport(s.altarX, s.altarY + 10);
-  if (Ex.canBreakAltar(g, s)) { Ex.startBreakAltar(g, s); run(Ex.ALTAR_TIME + 0.4); }
+  // 祭壇を壊す。近くをうろつく死者や獣に手を止められたら、片付けてやり直す（仕組みのつながりを見る道具なので）。
+  for (let tries = 0; tries < 3 && !s.purified; tries++) {
+    g.undead = g.undead.filter((u) => Math.hypot(u.x - s.x, u.y - s.y) > 700);
+    teleport(s.altarX, s.altarY + 10);
+    if (Ex.canBreakAltar(g, s)) { Ex.startBreakAltar(g, s); run(Ex.ALTAR_TIME + 0.4); }
+  }
   return { name, boss };
 }
 

@@ -7,6 +7,7 @@ import { dist } from '../core/math';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../world/terrain';
 import type { SettlementKind } from '../world/names';
 import type { BlessingId } from '../world/specials';
+import type { TownKind } from '../world/history';
 
 /** 集落の性格を、土地と開いた人の職業から決める。 */
 export function kindFor(biome: Biome, leader: Job | null): SettlementKind {
@@ -17,6 +18,19 @@ export function kindFor(biome: Biome, leader: Job | null): SettlementKind {
   if (leader === 'hunter') return 'hunter';
   if (leader === 'gatherer') return 'woodcut';
   if (biome === B_FOREST) return 'hunter';
+  return 'farm';
+}
+
+/**
+ * プレイヤーの集落の性格：土地と、昔その町が何だったかから（設計書 §18）。
+ * 農地 → 畑の村、森 → 狩人の里（炭焼きの町なら木こりの村）、高地 → 石造りの砦村、沼 → 高床の村。修道院の町ならどこでも修道院の村。
+ */
+export function homeKindFor(biome: Biome, townKind: TownKind | undefined): SettlementKind {
+  if (townKind === 'abbey') return 'abbey';
+  if (biome === B_FOREST) return townKind === 'charcoal' ? 'woodcut' : 'hunter';
+  if (biome === B_HIGH) return 'stonefort';
+  if (biome === B_SWAMP) return 'stilt';
+  if (biome === B_ASH || biome === B_BATTLE) return 'ironcamp';
   return 'farm';
 }
 
@@ -141,6 +155,9 @@ export function localLines(g: Game, s: Settlement | undefined): string[] {
   if (bk) out.push(`${h.battle.name}で、騎士${bk.name}様が倒れたと聞いた。`);
   const mk = h.knights.find((k) => k.fate === 'missing');
   if (mk) out.push(`騎士${mk.name}様は、まだどこかで生きておられるのかね。`);
+  const fk = h.knights.find((k) => k.fate === 'fell');
+  const ft = fk && h.towns.find((t) => t.id === fk.town);
+  if (fk && ft) out.push(`${ft.name}が落ちた夜、騎士${fk.name}様は聖堂の前から退かなかったそうだ。`);
   const home = h.towns.find((t) => t.home);
   if (home && dist(home.x, home.y, s.x, s.y) < 300) out.push(`${home.name}の鐘は、昔は町じゅうに響いてたんだ。`);
   return out;
