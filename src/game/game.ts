@@ -73,7 +73,7 @@ export class Game {
   undead: Undead[] = [];
   animals: Animal[] = [];
   knight: Knight;
-  stock: Stock = { food: 18, wood: 12, stone: 4, iron: 0 };
+  stock: Stock = { food: 18, wood: 16, stone: 6, iron: 0 };
   log: LogEntry[] = [];
   chronicle: LogEntry[] = [];
   weather: Weather = 'cloudy';

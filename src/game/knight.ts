@@ -54,9 +54,9 @@ export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, d
   const w = g.world;
   let moved = false;
   const nx = o.x + dx;
-  if (friendlyPassable(w.nav[w.cellOf(nx, o.y)])) { o.x = nx; moved = true; }
+  if (dx !== 0 && friendlyPassable(w.nav[w.cellOf(nx, o.y)])) { o.x = nx; moved = true; }
   const ny = o.y + dy;
-  if (friendlyPassable(w.nav[w.cellOf(o.x, ny)])) { o.y = ny; moved = true; }
+  if (dy !== 0 && friendlyPassable(w.nav[w.cellOf(o.x, ny)])) { o.y = ny; moved = true; }
   return moved;
 }
 

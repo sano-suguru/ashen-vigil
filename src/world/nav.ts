@@ -53,6 +53,12 @@ export function friendlyPassable(v: number): boolean {
   return v === N_FREE || v === N_GATE;
 }
 
+/** 住民が通れるか。木や岩の間はすり抜ける。 */
+export function residentPassable(world: World, k: number): boolean {
+  const v = world.nav[k];
+  return v === N_FREE || v === N_GATE || (v === N_BLOCK && world.propCell[k] >= 0 && world.navOwner[k] < 0);
+}
+
 const gScore = new Float32Array(GRID_W * GRID_H);
 const came = new Int32Array(GRID_W * GRID_H);
 const stamp = new Uint32Array(GRID_W * GRID_H);
@@ -66,8 +72,7 @@ let curStamp = 1;
 export function findPath(world: World, sx: number, sy: number, tx: number, ty: number, allowOwner = -1, maxNodes = 30000): number[] | null {
   const start = world.cellOf(sx, sy);
   let goal = world.cellOf(tx, ty);
-  const nav = world.nav;
-  const ok = (k: number) => friendlyPassable(nav[k]) || (allowOwner >= 0 && world.navOwner[k] === allowOwner);
+  const ok = (k: number) => residentPassable(world, k) || (allowOwner >= 0 && world.navOwner[k] === allowOwner);
   if (!ok(goal)) {
     // 近くの通れる格子を目的にする。
     let best = -1, bd = 1e9;

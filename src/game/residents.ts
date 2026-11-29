@@ -3,12 +3,11 @@ import type { Game } from './game';
 import type { Resident, Task, TaskKind, Building, Resource } from './types';
 import type { Job } from '../art/pixels';
 import { dist, angleDiff } from '../core/math';
-import { findPath, cellCenter } from '../world/nav';
+import { findPath, cellCenter, residentPassable } from '../world/nav';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { chooseConstruction, repairCost } from './village';
 import { dayLen, seasonOf } from './time';
 import { pickLine, JOB_NAMES, personLabel, WANDERER_STORIES } from './lines';
-import { moveFriendly } from './knight';
 import { damageUndead, USTATS } from './undead';
 import { RING_R } from './constants';
 import * as Village from './village';
@@ -29,8 +28,14 @@ function setTask(r: Resident, kind: TaskKind, x: number, y: number, targetId = -
   return r.task;
 }
 
+function moveFriendly(g: Game, r: Resident, dx: number, dy: number): void {
+  const w = g.world;
+  if (dx !== 0 && residentPassable(w, w.cellOf(r.x + dx, r.y))) r.x += dx;
+  if (dy !== 0 && residentPassable(w, w.cellOf(r.x, r.y + dy))) r.y += dy;
+}
+
 /** 目的地へ歩く。着いたら true。 */
-function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, allowOwner = -1, near = 4): boolean {
+function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _allowOwner = -1, near = 4): boolean {
   const d = dist(r.x, r.y, x, y);
   if (d <= near) {
     r.moving = false;
@@ -39,7 +44,7 @@ function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, allowOwn
   const key = `${Math.round(x)},${Math.round(y)},${g.world.navVersion}`;
   if (r.pathFor !== key) {
     r.pathFor = key;
-    const p = findPath(g.world, r.x, r.y, x, y, allowOwner);
+    const p = findPath(g.world, r.x, r.y, x, y);
     r.path = p ?? [];
     r.pathFail = p ? 0 : (r.pathFail ?? 0) + 1;
   }
@@ -53,11 +58,21 @@ function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, allowOwn
   const dx = tx - r.x, dy = ty - r.y;
   const l = Math.hypot(dx, dy) || 1;
   const step = Math.min(sp, l);
-  const moved = moveFriendly(g, r, (dx / l) * step, (dy / l) * step);
+  const ox = r.x, oy = r.y;
+  moveFriendly(g, r, (dx / l) * step, (dy / l) * step);
+  const moved = Math.hypot(r.x - ox, r.y - oy) > step * 0.4;
   if (!moved) {
-    // 最後の一歩（扉の中など）は当たり判定なしで寄せる。
-    if (d < 14) { r.x += (dx / l) * step; r.y += (dy / l) * step; }
-    else r.pathFor = '';
+    if (d < 14) {
+      // 最後の一歩（扉の中など）は当たり判定なしで寄せる。
+      r.x += (dx / l) * step;
+      r.y += (dy / l) * step;
+    } else {
+      // 角に引っかかったら、いまの格子の中心へ寄ってから道を引き直す。
+      const c = cellCenter(g.world.cellOf(r.x, r.y));
+      const cx = c.x - r.x, cy = c.y - r.y, cl = Math.hypot(cx, cy);
+      if (cl > 0.5) { r.x += (cx / cl) * Math.min(step, cl); r.y += (cy / cl) * Math.min(step, cl); }
+      r.pathFor = '';
+    }
   }
   r.moving = true;
   r.anim += dt * 6;
@@ -154,7 +169,7 @@ export function update(g: Game, dt: number): void {
 
 function needs(g: Game, r: Resident, dt: number): void {
   const inside = r.inside != null;
-  r.satiety = Math.max(0, r.satiety - dt * (100 / 600));
+  r.satiety = Math.max(0, r.satiety - dt * (100 / 600) * (inside && g.night ? 0.5 : 1));
   if (inside && g.night) r.energy = Math.min(100, r.energy + dt * 0.4);
   else r.energy = Math.max(0, r.energy - dt * (100 / 700));
   if (r.satiety <= 0) {
@@ -206,7 +221,7 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
     else return;
   }
   // 腹が減ったら食べに行く。
-  if (r.satiety < 45 && g.stock.food >= 0.5 && r.task?.kind !== 'eat' && r.task?.kind !== 'flee') {
+  if (r.satiety < 45 && g.stock.food >= 1 && r.task?.kind !== 'eat' && r.task?.kind !== 'flee') {
     const st = storeFor(g, r);
     if (st) setTask(r, 'eat', st.doorX, st.doorY, st.id);
   }
@@ -344,8 +359,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (!b) { r.task = null; return; }
       if (walkTo(g, r, b.doorX, b.doorY, dt, b.id, 6)) {
         if (r.carrying) deposit(g, r);
-        if (g.stock.food >= 0.5) {
-          g.addStock('food', -0.5);
+        if (g.stock.food >= 1) {
+          g.addStock('food', -1);
           r.satiety = Math.min(100, r.satiety + 55);
           r.lastAte = g.clock.day;
         }
@@ -369,9 +384,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
         const prev = t.t;
         t.t += dt;
         if (Math.floor(prev / 0.9) !== Math.floor(t.t / 0.9)) g.play(t.kind === 'chop' ? 'chop' : 'build', p.x, p.y, 0.5);
-        if (t.t >= 7) {
+        if (t.t >= 5.5) {
           p.amount--;
-          r.carrying = t.kind === 'chop' ? { res: 'wood', amt: 3 } : { res: 'stone', amt: 2 };
+          r.carrying = t.kind === 'chop' ? { res: 'wood', amt: 5 } : { res: 'stone', amt: 3 };
           if (p.amount <= 0) {
             if (p.kind === 'tree') p.kind = 'stump';
             g.world.clearProp(t.targetId);
@@ -399,7 +414,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         t.t += dt;
         if (b.growth! >= 1) {
           if (t.t >= 6) {
-            const harvest = seasonOf(g.clock.day) === 2 ? 14 : 10;
+            const harvest = seasonOf(g.clock.day) === 2 ? 12 : 9;
             b.growth = 0;
             r.carrying = { res: 'food', amt: harvest };
             g.addLog(`${r.name}が畑を刈り入れた。（食料 +${harvest}）`, 'good');
@@ -408,7 +423,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
             if (st) { t.targetId = st.id; t.x = st.doorX; t.y = st.doorY; } else r.task = null;
           }
         } else if (t.t >= 9) {
-          if (seasonOf(g.clock.day) !== 3) b.growth = Math.min(1, b.growth! + 0.1);
+          if (seasonOf(g.clock.day) !== 3) b.growth = Math.min(1, b.growth! + 0.06);
           r.task = null;
         }
         return;
@@ -572,7 +587,9 @@ function completed(g: Game, b: Building, r: Resident): void {
     for (const o of g.buildings.filter((o) => o.ring === b.ring && o !== b)) g.removeBuilding(o);
   }
   const before = Village.tier(g).index;
-  g.addLog(`${r.name}が${name}を建てた。`, 'good', b.type !== 'palisade' && b.type !== 'stonewall' && b.type !== 'brazier');
+  const minor = b.type === 'palisade' || b.type === 'stonewall' || b.type === 'brazier';
+  if (!minor) g.addLog(`${r.name}が${name}を建てた。`, 'good', true);
+  else if (Village.ringComplete(g, b.type === 'stonewall') && b.type !== 'brazier') g.addLog(`${name}の輪が閉じた。`, 'good', true);
   g.note(r, `${name}を建てた。`);
   if (b.type === 'house') assignHomes(g);
   const t = Village.tier(g);
@@ -874,7 +891,7 @@ export function ageUp(g: Game): void {
       r.job = 'none';
       r.look = { ...r.look, job: 'none' };
     }
-    if (r.age >= 52 && g.rng.chance((r.age - 52) * 0.035)) die(g, r, '老衰');
+    if (r.age >= 56 && g.rng.chance((r.age - 55) * 0.03)) die(g, r, '老衰');
   }
   assignJobs(g);
 }

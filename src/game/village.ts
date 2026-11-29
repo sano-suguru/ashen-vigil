@@ -217,6 +217,7 @@ export function chooseConstruction(g: Game): Building | null {
   if (houses < alive) wants.push('house');
   if (nextRingIndex(g, false) != null) wants.push('palisade');
   if (farms < Math.ceil(alive / 3)) wants.push('farm');
+  if (houses < alive + 2 && g.stock.food > alive * 3) wants.push('house');
   if (braziers < 2) wants.push('brazier');
   if (!store && alive >= 5) wants.push('storehouse');
   if (ringComplete(g) && towers < 2) wants.push('watchtower');

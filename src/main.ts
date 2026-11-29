@@ -69,6 +69,11 @@ function boot(): void {
   }
 }
 
+// 開発時のみ：テストから状態を触れるようにする。
+if (import.meta.env.DEV) {
+  (window as unknown as { __av: unknown }).__av = { get game() { return game; }, renderer, ui };
+}
+
 function newWorld(): void {
   try { localStorage.removeItem(SAVE_KEY); } catch { /* なし */ }
   game = new Game(newSeed());

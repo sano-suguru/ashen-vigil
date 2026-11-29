@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Undead, Building, Resident } from './types';
 import type { UndeadKind } from '../art/pixels';
-import { dist } from '../core/math';
+import { dist, segDist } from '../core/math';
 import { N_FREE, N_WALL, N_GATE } from '../world/world';
 import { cellCenter } from '../world/nav';
 import { isStanding, isWall, BUILD_DEFS } from './buildings';
@@ -26,10 +26,10 @@ interface UStat {
 }
 
 export const USTATS: Record<UndeadKind, UStat> = {
-  zombie: { name: '屍者', hp: 64, guard: 0, speed: 15, dmg: 12, bdmg: 7, wind: 0.75, cd: 1.1, range: 18, cost: 1 },
-  skeleton: { name: '骸骨兵', hp: 70, guard: 64, speed: 21, dmg: 16, bdmg: 9, wind: 0.55, cd: 1.2, range: 20, cost: 2 },
+  zombie: { name: '屍者', hp: 64, guard: 0, speed: 15, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 1 },
+  skeleton: { name: '骸骨兵', hp: 70, guard: 64, speed: 21, dmg: 16, bdmg: 4, wind: 0.55, cd: 1.2, range: 20, cost: 2 },
   wraith: { name: '死霊', hp: 46, guard: 0, speed: 27, dmg: 9, bdmg: 0, wind: 0.45, cd: 1.3, range: 16, cost: 2 },
-  altarlord: { name: '祭壇の主', hp: 420, guard: 0, speed: 18, dmg: 30, bdmg: 30, wind: 1.0, cd: 1.6, range: 30, cost: 8 },
+  altarlord: { name: '祭壇の主', hp: 420, guard: 0, speed: 18, dmg: 30, bdmg: 14, wind: 1.0, cd: 1.6, range: 30, cost: 8 },
 };
 
 /** アンデッドが通れるか。 */
@@ -41,8 +41,8 @@ function passable(g: Game, u: Undead, x: number, y: number): boolean {
 
 function moveUndead(g: Game, u: Undead, dx: number, dy: number): boolean {
   let moved = false;
-  if (passable(g, u, u.x + dx, u.y)) { u.x += dx; moved = true; }
-  if (passable(g, u, u.x, u.y + dy)) { u.y += dy; moved = true; }
+  if (dx !== 0 && passable(g, u, u.x + dx, u.y)) { u.x += dx; moved = true; }
+  if (dy !== 0 && passable(g, u, u.x, u.y + dy)) { u.y += dy; moved = true; }
   return moved;
 }
 
@@ -70,11 +70,12 @@ let deathsAtDusk = 0;
 
 export function beginNight(g: Game): void {
   const unpurified = g.world.sites.filter((s) => !s.purified).length;
-  g.nightBudget = Math.floor(3 + g.clock.day * 1.3 + unpurified * 0.6);
+  g.nightBudget = Math.floor(2 + g.clock.day * 1.1 + unpurified * 0.5);
   g.nightSpawned = 0;
   killedAtDusk = g.stats.killed;
   deathsAtDusk = g.stats.deaths;
-  if (g.clock.day >= 3) g.addLog('墓所の土が蠢いている。今夜は骸骨兵も来るだろう。', 'bad');
+  if (g.clock.day === 4) g.addLog('墓所の土が蠢いている。今夜は骸骨兵も来るだろう。', 'bad');
+  if (g.clock.day === 6) g.addLog('冷たい風が吹く。死霊が彷徨い出る夜だ。', 'bad');
 }
 
 export function endNight(g: Game): string {
@@ -90,8 +91,8 @@ export function endNight(g: Game): string {
 function spawnPlan(g: Game): UndeadKind {
   const day = g.clock.day;
   const r = g.rng.next();
-  if (day >= 4 && r < 0.22) return 'wraith';
-  if (day >= 3 && r < 0.5) return 'skeleton';
+  if (day >= 6 && r < 0.2) return 'wraith';
+  if (day >= 4 && r < 0.45) return 'skeleton';
   return 'zombie';
 }
 
@@ -196,7 +197,12 @@ export function update(g: Game, dt: number): void {
     } else if (u.targetKind === 'building') {
       const b = g.building(u.targetId);
       if (b && isStanding(b)) {
-        inRange = true;
+        const d = buildingDist(u.x, u.y, b);
+        inRange = d < 12;
+        if (!inRange) {
+          tx = isWall(b.type) ? b.x : b.doorX;
+          ty = isWall(b.type) ? b.y : b.doorY;
+        }
       } else u.targetKind = 'none';
     }
 
@@ -244,6 +250,16 @@ export function update(g: Game, dt: number): void {
   separate(g);
   // 倒れた死体を片付ける。
   g.undead = g.undead.filter((u) => u.deadT < 2.5);
+}
+
+/** 建物の縁までの距離。 */
+function buildingDist(x: number, y: number, b: Building): number {
+  if (isWall(b.type)) {
+    const ca = Math.cos(b.rot), sa = Math.sin(b.rot), h = b.w / 2;
+    return segDist(x, y, b.x - ca * h, b.y - sa * h, b.x + ca * h, b.y + sa * h) - b.d / 2;
+  }
+  const dx = Math.max(0, Math.abs(x - b.x) - b.w / 2), dy = Math.max(0, Math.abs(y - b.y) - b.d / 2);
+  return Math.hypot(dx, dy);
 }
 
 function faceTo(u: Undead, dx: number, dy: number): void {
@@ -339,6 +355,7 @@ function resolveAttack(g: Game, u: Undead): void {
 function hitBuilding(g: Game, u: Undead, b: Building): void {
   const st = USTATS[u.kind];
   if (st.bdmg <= 0) return;
+  u.cooldown = st.cd + 0.9;
   g.play('wall_hit', u.x, u.y, 0.6);
   g.addFx({ kind: 'dust', x: (u.x + b.x) / 2, y: (u.y + b.y) / 2, z: 6, life: 0.4 });
   if (damageBuilding(g, b, st.bdmg)) {
