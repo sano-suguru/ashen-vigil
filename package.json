@@ -12,7 +12,8 @@
     "shots:dev": "node tools/screens/capture-dev.cjs",
     "shots:game": "node tools/screens/capture-game.cjs",
     "shots:atmos": "node tools/atmos/capture.cjs",
-    "check:stage2": "node tools/sim/run.mjs --stage2"
+    "check:stage2": "node tools/sim/run.mjs --stage2",
+    "bench:world": "node tools/sim/bench-world.mjs"
   },
   "devDependencies": {
     "esbuild": "0.25.12",
