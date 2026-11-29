@@ -184,7 +184,7 @@ function swingHit(g: Game): void {
     if (u.kind === 'wraith' && k.offhand === 'torch') dmg *= 1.6;
     if (u.kind === 'wraith') dmg *= sw.wraith ?? 1;
     // 骸骨兵は正面からの攻撃を盾で受ける。
-    if (u.kind === 'skeleton' && u.guard > 0 && u.staggerT <= 0) {
+    if ((u.kind === 'skeleton' || (u.boss && u.maxGuard > 0)) && u.guard > 0 && u.staggerT <= 0) {
       const facingToKnight = Math.atan2(k.y - u.y, k.x - u.x);
       const uf = undeadFacing(u, facingToKnight);
       if (Math.abs(angleDiff(uf, facingToKnight)) < 1.2) {

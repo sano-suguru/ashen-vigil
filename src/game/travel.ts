@@ -11,6 +11,7 @@ import { housingCapacity } from './village';
 import { isStanding } from './buildings';
 import * as Residents from './residents';
 import type { Job } from '../art/pixels';
+import { wandererStory, type Town } from '../world/history';
 
 /** 一度に連れていける人数（設計書 §14）。 */
 export const FOLLOW_MAX = 3;
@@ -183,6 +184,15 @@ export function askToMove(g: Game, r: Resident, to: Settlement): string {
   return `${r.name}は${to.name}へ移り住む。騎士の後についてくる。（連れている人 ${followers(g).length}/${FOLLOW_MAX}）`;
 }
 
+/** 流れ者の生まれた町を、くじ袋から引く（同じ町の生き残りばかりにしない）。 */
+function drawTown(g: Game): Town | undefined {
+  const towns = g.world.history.towns.filter((t) => !t.home);
+  if (!towns.length) return undefined;
+  if (!g.townBag.length) g.townBag = g.rng.shuffle(towns.map((t) => t.id));
+  const id = g.townBag.pop()!;
+  return towns.find((t) => t.id === id);
+}
+
 /** 流れ者を世界のどこかに生む。 */
 export function spawnWanderer(g: Game): Resident | null {
   const living = g.settlements.filter((s) => !s.fallen);
@@ -195,9 +205,16 @@ export function spawnWanderer(g: Game): Resident | null {
     const k = g.world.cellOf(x, y);
     if (g.world.baseNav[k] !== 0) continue;
     if (g.settlements.some((s) => !s.fallen && dist(s.x, s.y, x, y) < RING_R + 200)) continue;
+    // 身の上は、始まる前の歴史のどの町から来たかで決める（くじ袋。設計書 §17）。
+    const town = drawTown(g);
     const jobs: Job[] = ['farmer', 'gatherer', 'hunter', 'carpenter', 'watchman', 'priest', 'blacksmith'];
-    const r = g.makeResident(-1, g.rng.chance(0.5) ? 'm' : 'f', g.rng.int(17, 50), g.rng.pick(jobs), 'wanderer', x, y);
-    g.note(r, `「${g.rng.pick(WANDERER_STORIES)}」`);
+    const byKind: Partial<Record<string, Job>> = { smith: 'blacksmith', abbey: 'priest', mill: 'farmer', market: 'farmer', charcoal: 'gatherer', quarry: 'gatherer', fort: 'watchman', inn: 'carpenter', ferry: 'hunter' };
+    const job = town && g.rng.chance(0.6) ? byKind[town.kind] ?? g.rng.pick(jobs) : g.rng.pick(jobs);
+    const r = g.makeResident(-1, g.rng.chance(0.5) ? 'm' : 'f', g.rng.int(17, 50), job, 'wanderer', x, y);
+    if (town) {
+      g.note(r, `滅んだ${town.name}の生まれ。`);
+      g.note(r, `「${wandererStory(g.rng, g.world.history, town)}」`);
+    } else g.note(r, `「${g.rng.pick(WANDERER_STORIES)}」`);
     r.trip = { kind: 'wanderer', from: -1, to: to.id, tx: to.x, ty: to.y, day: g.clock.day };
     r.path = longPath(g, x, y, to.x, to.y);
     r.pathFor = 'trip';

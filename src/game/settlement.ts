@@ -7,7 +7,7 @@ import { RING_R, RING_SEGMENTS, RAID_RANGE } from './constants';
 import { isStanding, isWall } from './buildings';
 import { makeGates, IRON_PER_PILE } from '../world/world';
 import { settlementName, type SettlementKind } from '../world/names';
-import { kindFor, KIND_JOB } from './character';
+import { kindFor, KIND_JOB, blessed, BEACON_R } from './character';
 import type { Biome } from '../world/terrain';
 import { Rng } from '../core/rng';
 import * as Village from './village';
@@ -55,15 +55,26 @@ export function updateSeen(g: Game): void {
   const k = g.knight;
   for (const s of g.settlements) {
     if (!inRing(s, k.x, k.y, 60) && !(s.fallen && s.seen && dist(k.x, k.y, s.x, s.y) < RING_R + 60)) continue;
-    const npc = g.npc(s.knightId);
-    s.seen = {
-      day: g.clock.day,
-      pop: s.fallen ? 0 : g.rOf(s).length,
-      tier: s.fallen ? '廃村' : Village.tier(g, s).name,
-      watch: s.fallen ? 0 : watchCount(g, s),
-      knight: s.id === g.boundSid || (!!npc && !npc.gone),
-      fallen: s.fallen,
-    };
+    s.seen = snapshot(g, s);
+  }
+}
+
+function snapshot(g: Game, s: Settlement): NonNullable<Settlement['seen']> {
+  const npc = g.npc(s.knightId);
+  return {
+    day: g.clock.day,
+    pop: s.fallen ? 0 : g.rOf(s).length,
+    tier: s.fallen ? '廃村' : Village.tier(g, s).name,
+    watch: s.fallen ? 0 : watchCount(g, s),
+    knight: s.id === g.boundSid || (!!npc && !npc.gone),
+    fallen: s.fallen,
+  };
+}
+
+/** 狼煙の砦の恵み：狼煙が見える集落の様子が、毎朝手帳に届く（設計書 §17）。 */
+export function beaconNews(g: Game): void {
+  for (const s of g.settlements) {
+    if (blessed(g, s, 'beacon', BEACON_R)) s.seen = snapshot(g, s);
   }
 }
 

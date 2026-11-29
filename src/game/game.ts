@@ -77,6 +77,7 @@ export interface SaveData {
   nextFoundDay: number;
   loreSeen: string[];
   sighted: number[];
+  townBag: number[];
 }
 
 export class Game {
@@ -113,6 +114,8 @@ export class Game {
   loreSeen: string[] = [];
   /** 見えた目印（場所 ID）。 */
   sighted: number[] = [];
+  /** 流れ者の生まれた町のくじ袋。 */
+  townBag: number[] = [];
 
   // ---- 保存しない一時的な状態 ----
   /** 集落ごとのアンデッドの流れ場。 */
@@ -538,6 +541,7 @@ export class Game {
       nextFoundDay: this.nextFoundDay,
       loreSeen: this.loreSeen,
       sighted: this.sighted,
+      townBag: this.townBag,
     };
   }
 
@@ -587,6 +591,7 @@ export class Game {
     this.nextFoundDay = s.nextFoundDay;
     this.loreSeen = s.loreSeen ?? [];
     this.sighted = s.sighted ?? [];
+    this.townBag = s.townBag ?? [];
     // 浄化した崩れた大橋は渡れるまま。
     const bb = this.world.brokenBridge;
     if (bb && this.world.sites[bb.siteId]?.purified) this.world.repairBridge();

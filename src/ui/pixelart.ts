@@ -138,6 +138,9 @@ const PAL: Record<string, RGB> = {
   u: '#6a8aa8', // 雨
   m: '#d8d0b0', // 月
   e: '#a8b070', // 体力の黄緑
+  v: '#5a7a44', // 葉
+  V: '#3a5430', // 濃い葉
+  p: '#c8c0e0', // 淡い花
 };
 
 const ICONS: Record<string, string[]> = {
@@ -167,6 +170,15 @@ const ICONS: Record<string, string[]> = {
     'kggGgGGGk',
     '.kGGGGGk.',
     '..kkkkk..',
+  ],
+  herb: [
+    '...kpk...',
+    '..kpwpk..',
+    '.kk.kvkk.',
+    'kvvkkvvVk',
+    '.kvvvvVk.',
+    '..kVvVk..',
+    '...kkk...',
   ],
   iron: [
     '...kkkkk.',

@@ -82,7 +82,8 @@ check('集落が三つで始まる（プレイヤーの集落・騎士のいる�
 check('プレイヤーの集落は住民4人', g.rOf(home).length === 4);
 check('柵の村に NPC の騎士がいる', !!g.npc(village.knightId), g.npc(village.knightId)?.name ?? '');
 check('柵の村は柵の輪が閉じている', tier(g, village).index >= 1, tier(g, village).name);
-check('墓所7・廃村7', g.world.sites.filter((s) => s.kind === 'graveyard').length === 7 && g.world.sites.filter((s) => s.kind === 'ruin').length === 7);
+// 第4段階で墓所 4（性格によって 6）・廃村 6 に減らし、特別な場所と歴史の場所を足した（設計書 §17）。
+check('墓所と廃村（第4段階の数）', g.world.sites.filter((s) => s.kind === 'graveyard').length === g.world.mods.graves && g.world.sites.filter((s) => s.kind === 'ruin').length === 6, `墓所 ${g.world.sites.filter((s) => s.kind === 'graveyard').length}・廃村 ${g.world.sites.filter((s) => s.kind === 'ruin').length}`);
 const minGap = Math.min(...g.settlements.flatMap((a, i) => g.settlements.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y))));
 check('集落どうしは離れている', minGap > 1000, `一番近い二つの間 ${Math.round(minGap)}`);
 

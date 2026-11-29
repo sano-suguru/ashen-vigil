@@ -129,3 +129,19 @@ export function animalMul(g: Game, x: number, y: number): number {
   if (blessed(g, { x, y }, 'hangtree')) m *= 1.3;
   return m;
 }
+
+/** その集落ならではの言葉：性格・土地・近くの滅んだ町と、名のある騎士（設計書 §17）。 */
+export function localLines(g: Game, s: Settlement | undefined): string[] {
+  if (!s) return [];
+  const out = [...KIND_LINES[s.kind], ...(BIOME_LINES[s.biome] ?? [])];
+  const h = g.world.history;
+  const town = h.towns.filter((t) => !t.home).sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
+  if (town) out.push(`${town.name}が落ちたのは、${['春', '夏', '秋', '冬'][town.season]}だったそうだ。`, `${town.name}の跡には、まだ死者がうろついてる。`);
+  const bk = h.knights.find((k) => k.fate === 'battle');
+  if (bk) out.push(`${h.battle.name}で、騎士${bk.name}様が倒れたと聞いた。`);
+  const mk = h.knights.find((k) => k.fate === 'missing');
+  if (mk) out.push(`騎士${mk.name}様は、まだどこかで生きておられるのかね。`);
+  const home = h.towns.find((t) => t.home);
+  if (home && dist(home.x, home.y, s.x, s.y) < 300) out.push(`${home.name}の鐘は、昔は町じゅうに響いてたんだ。`);
+  return out;
+}

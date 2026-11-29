@@ -11,10 +11,12 @@ import { seasonOf } from './time';
 import * as Village from './village';
 import * as Residents from './residents';
 import * as Npc from './npc';
-import { chapelOf, pickFoundingSpot, updateSeen } from './settlement';
+import { chapelOf, pickFoundingSpot, updateSeen, beaconNews } from './settlement';
 import { foldRaid } from './undead';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE_WORK } from './expedition';
 import { startTrip, spawnWanderer } from './travel';
+import { workMul, animalMul } from './character';
+import { B_SWAMP } from '../world/terrain';
 
 /** 一人ずつ動かす住民の、全体での目安（設計書 §14）。 */
 const DETAIL_CAP = 100;
@@ -126,18 +128,21 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     for (const f of farms) {
       if (f.growth! >= 1) {
         f.growth = 0;
-        s.stock.food += seasonOf(g.clock.day) === 2 ? 12 : 9;
+        s.stock.food += (seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm');
       } else if (!winter) f.growth = Math.min(1, f.growth! + dt * 0.004 * Math.min(1, farmers / farms.length));
     }
   }
   // 採集（冬の農夫と、手の空いた者も）。
   let gatherers = count('gatherer') + (winter ? farmers : 0) + (smithy(g, s) && !s.forge ? count('blacksmith') : 0);
   const hunters = count('hunter');
-  s.stock.food += hunters * 0.11 * dt;
+  s.stock.food += hunters * 0.11 * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y));
   if (!farms.length) gatherers += farmers;
+  const ratio = s.kind === 'stonefort' ? 0.8 : s.kind === 'woodcut' ? 2.6 : 1.6;
   for (let i = 0; i < gatherers; i++) {
-    if (s.stock.stone * 1.6 < s.stock.wood) s.stock.stone += 0.13 * dt;
-    else s.stock.wood += 0.22 * dt;
+    // 沼のそばの集落は薬草も摘む。
+    if (s.stock.herb < 8 && i === 0 && (s.biome === B_SWAMP || s.kind === 'stilt')) s.stock.herb += 0.004 * dt * workMul(g, s, 'herb');
+    if (s.stock.stone * ratio < s.stock.wood) s.stock.stone += 0.13 * dt * workMul(g, s, 'stone');
+    else s.stock.wood += 0.22 * dt * workMul(g, s, 'wood');
   }
   // 大工（資材を運ぶ・歩く手間の分だけ、一人ずつ動く時より遅い）。
   for (let i = 0; i < count('carpenter'); i++) {
@@ -150,7 +155,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
   // 司祭が傷を癒す。
   if (count('priest')) {
     const hurt = g.rOf(s).filter((r) => r.hp < 70).sort((a, b) => a.hp - b.hp)[0];
-    if (hurt) hurt.hp = Math.min(100, hurt.hp + 4 * dt);
+    if (hurt) hurt.hp = Math.min(100, hurt.hp + 4 * dt * workMul(g, s, 'heal'));
   }
 }
 
@@ -260,7 +265,8 @@ export function onDawn(g: Game): void {
     maybeMigrate(g, s);
   }
   const wanderers = g.residents.filter((r) => r.alive && r.trip?.kind === 'wanderer').length;
-  if (g.clock.day >= 2 && wanderers < 4 && g.rng.chance(0.45)) spawnWanderer(g);
+  beaconNews(g);
+  if (g.clock.day >= 2 && wanderers < 4 && g.rng.chance(0.45 * g.world.mods.wandererMul)) spawnWanderer(g);
   updateSeen(g);
 }
 

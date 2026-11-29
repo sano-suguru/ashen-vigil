@@ -55,7 +55,7 @@ function fight(target?: () => { x: number; y: number } | null): () => KnightInpu
       for (const u of g.undead) {
         if (u.deadT > 0 || u.burnT > 0) continue;
         const d = Math.hypot(u.x - k.x, u.y - k.y);
-        if (d < bd && d < 200) { bd = d; t = u; }
+        if (d < bd && d < 400) { bd = d; t = u; }
       }
     }
     if (!t) return { mx: 0, my: 0, aimX: k.x, aimY: k.y + 1, attack: false, block: false, dodge: false, swap: false };
@@ -65,7 +65,9 @@ function fight(target?: () => { x: number; y: number } | null): () => KnightInpu
 }
 
 console.log(`種 ${seed}　廃村 ${g.world.sites.filter((s) => s.kind === 'ruin').length}・墓所 ${g.world.sites.filter((s) => s.kind === 'graveyard').length}・瓦礫 ${g.world.piles.length}`);
-check('瓦礫が廃村ごとに置かれている', g.world.piles.length === PILES_PER_RUIN * g.world.sites.filter((s) => s.kind === 'ruin').length, `${g.world.piles.length} 個`);
+// 第4段階から、灰の荒野・古戦場の残骸と、焼けた領主の館の瓦礫も足された（設計書 §17）。廃村の瓦礫だけを数える。
+const ruinPiles = g.world.piles.filter((p) => g.world.sites[p.siteId]?.kind === 'ruin');
+check('瓦礫が廃村ごとに置かれている', ruinPiles.length === PILES_PER_RUIN * g.world.sites.filter((s) => s.kind === 'ruin').length, `${ruinPiles.length} 個`);
 
 // 1. 廃村へ。番人が出る。
 const ruin = g.world.sites.find((s) => s.kind === 'ruin')!;
@@ -76,7 +78,7 @@ const guards = () => g.undead.filter((u) => u.leash === ruin.id && u.deadT <= 0 
 check('昼の廃村に番人がいる', guards().length >= 2, `${guards().length} 体`);
 // 番人を片付ける。
 run(60, () => { guardKnight(); return fight()(); }, () => guards().length === 0);
-check('番人を倒せる', guards().length === 0);
+check('番人を倒せる', guards().length === 0, guards().map((u) => `${u.kind}:${Math.round(u.hp)}@${Math.round(Math.hypot(u.x - g.knight.x, u.y - g.knight.y))}`).join(' '));
 // 番人を追ううちに祭壇の主を起こしていたら、いったん下がったことにする。
 teleport(ruin.x - ruin.r - 40, ruin.y);
 g.undead = g.undead.filter((u) => u.kind !== 'altarlord');
