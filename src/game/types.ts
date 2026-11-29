@@ -1,5 +1,5 @@
 // ゲーム状態の型。保存される状態はすべてここにある型で表す。
-import type { Job, ResidentLook, UndeadKind, AnimalKind } from '../art/pixels';
+import type { Job, ResidentLook, UndeadKind, AnimalKind, UndeadVariant } from '../art/pixels';
 import type { SpecialId, RelicId } from '../world/specials';
 import type { SettlementKind } from '../world/names';
 
@@ -9,7 +9,7 @@ export type Stock = Record<Resource, number>;
 export type BuildingType =
   | 'chapel' | 'house' | 'storehouse' | 'well' | 'farm'
   | 'palisade' | 'palisade_gate' | 'stonewall' | 'stonewall_gate'
-  | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot';
+  | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele';
 
 export interface Building {
   id: number;
@@ -44,6 +44,10 @@ export interface Building {
   upgrade?: { to: number; progress: number; supplied: boolean };
   doorX: number;
   doorY: number;
+  /** 墓地に眠る人（住民 ID）。設計書 §19。 */
+  graves?: number[];
+  /** 灰の碑に名を刻まれた人（住民 ID）。 */
+  names?: number[];
 }
 
 export type ResidentState =
@@ -102,6 +106,92 @@ export interface Resident {
   /** 経路の一時記憶。 */
   pathFor?: string;
   pathFail?: number;
+  /** 感染した日（設計書 §19）。治れば消える。 */
+  infectedDay?: number;
+  /** 司祭に感染を診てもらった日（薬草がない時、一日に一度だけ死を遅らせる）。 */
+  treatedDay?: number;
+  /** 亡骸の行く末（墓碑に刻む）。 */
+  rest?: RestKind;
+  restDay?: number;
+  /** 弔われた（または起き上がった）集落。 */
+  restSid?: number;
+  /** 前の世界から来た人物の記録（設計書 §19）。 */
+  legacy?: PersonRecord;
+}
+
+/** 亡骸の行く末：埋葬・火葬・起き上がって討たれた・起き上がって崩れた（朝日・数字の夜）。 */
+export type RestKind = 'buried' | 'burned' | 'slain' | 'risen';
+
+/** 地面に横たわる亡骸。弔わなければ翌晩起き上がる（設計書 §19）。 */
+export interface Corpse {
+  id: number;
+  /** 住民 ID（行方知れずの騎士の亡骸は -1）。 */
+  rid: number;
+  x: number;
+  y: number;
+  /** どの集落の死者として弔われるか（旅の途中なら -1）。 */
+  sid: number;
+  /** この日の夕暮れに起き上がる。 */
+  riseDay: number;
+  /** 感染で死んだ（必ず火葬）。 */
+  infected?: boolean;
+  /** 運んでいる住民 ID（騎士は -2）。 */
+  carrier?: number;
+  /** 弔いの場（墓地・火葬の場）まで運ばれた。 */
+  staged?: boolean;
+  /** 弔いの進み具合（秒）。 */
+  work?: number;
+  /** 行方知れずの騎士の亡骸。 */
+  knight?: boolean;
+  /** 騎士が運んできた（住民の言葉に出る）。 */
+  byKnight?: boolean;
+}
+
+/** 遊んでいる間に起きたこと（住民の言葉と流れ者の身の上の元。設計書 §15 の 5・§19）。 */
+export interface Deed {
+  kind: 'buried' | 'risen' | 'slain' | 'defiled' | 'purified' | 'fell' | 'missing';
+  day: number;
+  rid?: number;
+  sid?: number;
+  site?: number;
+}
+
+/** 骨（起き上がって討たれた者・陥落した集落の弔われなかった者）。調べると名前が分かる。 */
+export interface Remains {
+  id: number;
+  rid: number;
+  x: number;
+  y: number;
+}
+
+/** 焦げた地面・穢れの染み・草の戻る跡（設計書 §19）。 */
+export interface Scorch {
+  x: number;
+  y: number;
+  r: number;
+  /** 経った日（雨の日は二日分）。REGROW_DAYS で草が戻りきる。 */
+  age: number;
+  /** 陥落した集落の灰が、浄化で緑に戻っていく所。 */
+  regrow?: boolean;
+}
+
+/** 世界の外へ持ち出せる、人物の記録（設計書 §8・§19）。第6段階でサーバーへ送る形。 */
+export interface PersonRecord {
+  format: 'ashen-vigil/person';
+  v: 1;
+  name: string;
+  sex: 'm' | 'f';
+  age: number;
+  job: Job;
+  look: { hair: number; skin: number; cloth: number };
+  /** どの世界の、どの集落の人か。 */
+  world: { seed: number; trait: string; settlement: string; day: number };
+  /** 主な出来事（3 つまで）。 */
+  events: string[];
+  /** 亡くなっていれば、その日と理由。 */
+  death?: { day: number; cause: string };
+  /** 中身の確かめ（書き換えを見分ける）。 */
+  check: string;
 }
 
 export type TripKind = 'pioneer' | 'migrant' | 'wanderer';
@@ -130,7 +220,7 @@ export interface Trip {
   day: number;
 }
 
-export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage';
+export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite';
 
 export interface Task {
   kind: TaskKind;
@@ -186,6 +276,14 @@ export interface Undead {
   boss?: SpecialId;
   /** 速さの倍率。 */
   spd?: number;
+  /** 起き上がった住民（その人の姿と名前のまま。設計書 §19）。 */
+  rid?: number;
+  /** 土地ごとの変わり種。 */
+  variant?: UndeadVariant;
+  /** 枝絡み：木の間に潜んでいる。 */
+  lurk?: boolean;
+  /** 場所ではなく地点に縛られた番人（行方知れずの騎士の野営地）。 */
+  anchor?: { x: number; y: number; r: number };
 }
 
 export interface Animal {
@@ -244,6 +342,10 @@ export interface Knight {
   /** 特別な場所で手に入れた武具と、いま使っている物（設計書 §17）。 */
   relics: RelicId[];
   equip: { sword: RelicId | null; armor: RelicId | null; shield: RelicId | null };
+  /** 担いでいる亡骸（亡骸 ID）。担いでいる間はほかの物を運べない（設計書 §19）。 */
+  corpse?: number | null;
+  /** 溺れ屍の泥で足が重い残り秒。 */
+  slowT?: number;
 }
 
 export interface Gear {
@@ -288,6 +390,16 @@ export interface SiteState {
   guardDay: number;
   /** 祭壇の主を倒した日（その日のうちに祭壇を壊せる。翌日にはまた現れる）。 */
   lordDownDay: number;
+  /** 穢れの溜まり（浄化した場所。5 で再び穢れる。設計書 §19）。 */
+  taint?: number;
+  /** 穢れの溜まりが最後に減った日。 */
+  taintDay?: number;
+  /** 穢れの広がり（祭壇からの半径）。 */
+  blight?: number;
+  /** 特別な場所の報いを受け取った（二度はもらえない）。 */
+  rewarded?: boolean;
+  /** 再び穢れた回数。 */
+  defiled?: number;
 }
 
 /** 廃村の瓦礫（鉄が埋もれている）。 */
@@ -323,7 +435,7 @@ export interface Site {
   biome?: number;
 }
 
-export type PropKind = 'tree' | 'rock' | 'bush' | 'stump' | 'gravestone' | 'ruin' | 'cliff' | 'herb' | 'landmark' | 'townmark' | 'wreck';
+export type PropKind = 'tree' | 'rock' | 'bush' | 'stump' | 'gravestone' | 'ruin' | 'cliff' | 'herb' | 'landmark' | 'townmark' | 'wreck' | 'camp';
 
 export interface Prop {
   kind: PropKind;
@@ -347,7 +459,7 @@ export interface LogEntry {
   kind: 'info' | 'good' | 'bad' | 'death';
 }
 
-export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow';
+export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog';
 
 export interface Wanderer {
   name: string;
@@ -411,6 +523,23 @@ export interface Settlement {
   nextMigrantDay: number;
   /** 騎士が最後に訪れた時の様子（訪れたことがなければ undefined）。 */
   seen?: SettlementSeen;
+  /** 落ちた時の最後の記録（設計書 §19）。 */
+  fallRecord?: FallRecord;
+}
+
+/** 陥落した集落の最後の記録。 */
+export interface FallRecord {
+  /** 最後に死んだ人。 */
+  last: string;
+  lastCause: string;
+  /** その集落で死んだ人の数と、名前（新しい順に 8 人まで）。 */
+  deaths: number;
+  names: { name: string; day: number; cause: string }[];
+  /** 逃げ延びた人。 */
+  fled: string[];
+  /** 開いた日。 */
+  founded: number;
+  peak: number;
 }
 
 /** 聖堂に縛られた NPC の騎士。設計書 §5・§14。 */

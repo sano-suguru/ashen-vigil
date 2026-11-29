@@ -2,7 +2,7 @@
 // 騎士の近くの集落（住民一人ずつ動かしている集落）にだけ実際に湧く。遠くの集落の襲撃は数字で決める（life.ts）。
 import type { Game } from './game';
 import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight } from './types';
-import type { UndeadKind } from '../art/pixels';
+import type { UndeadKind, UndeadVariant } from '../art/pixels';
 import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE, N_WALL, N_GATE } from '../world/world';
 import { cellCenter } from '../world/nav';
@@ -19,7 +19,9 @@ import { hurtNpc } from './npc';
 import { resolveRaid } from './life';
 import { blessed } from './character';
 import { originCleansed } from './lore';
-import { B_SWAMP, B_FOREST, B_BATTLE } from '../world/terrain';
+import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH } from '../world/terrain';
+import { seasonOf } from './time';
+import * as Funeral from './funeral';
 
 interface UStat {
   name: string;
@@ -39,7 +41,34 @@ export const USTATS: Record<UndeadKind, UStat> = {
   skeleton: { name: '骸骨兵', hp: 70, guard: 64, speed: 21, dmg: 16, bdmg: 4, wind: 0.55, cd: 1.2, range: 20, cost: 2 },
   wraith: { name: '死霊', hp: 46, guard: 0, speed: 27, dmg: 9, bdmg: 0, wind: 0.45, cd: 1.3, range: 16, cost: 2 },
   altarlord: { name: '祭壇の主', hp: 420, guard: 0, speed: 18, dmg: 30, bdmg: 14, wind: 1.0, cd: 1.6, range: 30, cost: 8 },
+  // 行方知れずの騎士の成れの果て（設計書 §19）。盾で構え、重く斬る。
+  deadknight: { name: '屍騎士', hp: 300, guard: 90, speed: 22, dmg: 24, bdmg: 6, wind: 0.6, cd: 1.3, range: 24, cost: 8 },
 };
+
+/** 変わり種の名前（設計書 §19）。 */
+export const VARIANT_NAMES: Record<UndeadVariant, string> = { drowned: '溺れ屍', ashen: '灰被り', frost: '凍え屍', thorn: '枝絡み' };
+
+/** 土地と季節から、屍者の変わり種を選ぶ（なければ undefined）。 */
+export function variantFor(g: Game, biome: number | undefined, x: number, y: number): UndeadVariant | undefined {
+  const winter = seasonOf(g.clock.day) === 3;
+  const b = biome ?? g.world.biomeAt(x, y);
+  const r = g.rng.next();
+  if (b === B_SWAMP) return r < 0.4 ? 'drowned' : undefined;
+  if (b === B_ASH) return r < 0.4 ? 'ashen' : undefined;
+  if (b === B_HIGH) return r < (winter ? 0.5 : 0.3) ? 'frost' : undefined;
+  if (b === B_FOREST) return r < 0.35 ? 'thorn' : winter && r < 0.5 ? 'frost' : undefined;
+  return winter && r < 0.25 ? 'frost' : undefined;
+}
+
+/** 変わり種の強さを当てはめる。 */
+export function applyVariant(g: Game, u: Undead, v: UndeadVariant | undefined): void {
+  if (!v || u.kind !== 'zombie') return;
+  u.variant = v;
+  if (v === 'frost') { u.maxHp = u.hp = Math.round(u.maxHp * 1.4); u.spd = (u.spd ?? 1) * 0.7; }
+  if (v === 'drowned') { u.maxHp = u.hp = Math.round(u.maxHp * 1.1); }
+  if (v === 'thorn') { u.lurk = true; u.spd = (u.spd ?? 1) * 1.15; }
+  void g;
+}
 
 /** アンデッドが通れるか。 */
 function passable(g: Game, u: Undead, x: number, y: number): boolean {
@@ -145,9 +174,10 @@ export function beginNight(g: Game): void {
     // 夕方に見張りが兆しを知らせる（騎士の近くの集落だけ）。
     // 鐘の恵みがあれば見張りがいなくても鐘が知らせ、深い森の集落では見張りが掴みそこねることがある（設計書 §17）。
     const bell = blessed(g, s, 'bell');
-    const blind = s.biome === B_FOREST && !bell && g.rng.chance(0.5);
-    if (budget > 0 && (g.detailed.has(s.id) || s.id === g.boundSid) && size === 'large' && blind && s.id === g.boundSid) {
-      g.addLog('森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
+    // 霧の夜も、見張りは兆しを掴みにくい（設計書 §19）。
+    const blind = (s.biome === B_FOREST || g.weather === 'fog') && !bell && g.rng.chance(0.5);
+    if (budget > 0 && (g.detailed.has(s.id) || s.id === g.boundSid) && blind && s.id === g.boundSid) {
+      if (size !== 'normal') g.addLog(g.weather === 'fog' ? '霧が濃い。見張りにも、何が来るのか見えない。' : '森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
     } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.boundSid) && size !== 'normal') {
       g.report(s, `${s.id === g.boundSid ? '' : s.name + 'で、'}引き上げた鐘が、ひとりでに低く鳴った。${size === 'large' ? '今夜は群れで来る。' : '今夜は静かだろう。'}`, size === 'large' ? 'bad' : 'info');
     } else if (budget > 0 && (g.detailed.has(s.id) || s.id === g.boundSid) && OMEN[size].length && g.rOf(s).some((r) => r.job === 'watchman')) {
@@ -229,8 +259,17 @@ function updateSpawning(g: Game, dt: number): void {
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(0, s.r * 0.6);
     let x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
     if (kind !== 'wraith' && g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = s.x; y = s.y; }
+    let v: UndeadVariant | undefined = kind === 'zombie' ? variantFor(g, s.biome, x, y) : undefined;
+    // 枝絡み：森の木の間で待ち伏せる（場所と集落の間の木のそば）。
+    if (v === 'thorn') {
+      const f = g.rng.range(0.35, 0.7);
+      const px = s.x + (st.x - s.x) * f, py = s.y + (st.y - s.y) * f;
+      const tree = g.world.props.find((p) => p.kind === 'tree' && !p.hidden && p.amount > 0 && Math.abs(p.x - px) < 140 && Math.abs(p.y - py) < 140);
+      if (tree && g.world.nav[g.world.cellOf(tree.x + 10, tree.y + 6)] === N_FREE) { x = tree.x + 10; y = tree.y + 6; } else v = undefined;
+    }
     const u = spawn(g, kind, x, y, s.id);
     u.sid = st.id;
+    applyVariant(g, u, v);
     raid.spawned += USTATS[kind].cost;
   }
 }
@@ -271,7 +310,17 @@ export function update(g: Game, dt: number): void {
       if (u.staggerT <= 0) u.guard = u.maxGuard * 0.5;
       continue;
     }
-    if ((u.kind === 'skeleton' || u.boss) && u.maxGuard > 0 && u.guard < u.maxGuard) u.guard = Math.min(u.maxGuard, u.guard + dt * 6);
+    if ((u.kind === 'skeleton' || u.kind === 'deadknight' || u.boss) && u.maxGuard > 0 && u.guard < u.maxGuard) u.guard = Math.min(u.maxGuard, u.guard + dt * 6);
+    // 枝絡み：誰かが近づくまで木の間に潜む。
+    if (u.lurk) {
+      const near = (!k.dead && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => r.alive && r.inside == null && Math.abs(r.x - u.x) < 70 && dist(r.x, r.y, u.x, u.y) < 70);
+      if (!near) { u.moving = false; continue; }
+      u.lurk = false;
+      g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 8, life: 0.6 });
+      g.addFx({ kind: 'text', x: u.x, y: u.y, z: 30, life: 1.2, text: '枝絡み', color: '#9aa870' });
+      g.play('undead_groan', u.x, u.y, 1.1);
+      chooseTarget(g, u);
+    }
 
     // 沼では屍者も足を取られる（死霊は浮いているので遅くならない）。
     let speed = USTATS[u.kind].speed * (u.spd ?? 1) * (u.kind === 'wraith' ? 1 : g.world.walkMul(u.x, u.y));
@@ -282,6 +331,16 @@ export function update(g: Game, dt: number): void {
         speed *= 1 - 0.55 * light;
         u.hp -= 7 * light * dt;
         if (g.rng.chance(dt * 3 * light)) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 14, life: 0.6 });
+        if (u.hp <= 0) { kill(g, u, true); continue; }
+      }
+    }
+    // 凍え屍は火に弱い（設計書 §19）。
+    if (u.variant === 'frost') {
+      const light = lightAt(g, u.x, u.y);
+      if (light > 0.3) {
+        u.hp -= 4 * light * dt;
+        speed *= 1 - 0.3 * light;
+        if (g.rng.chance(dt * 2 * light)) g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 12, life: 0.4 });
         if (u.hp <= 0) { kill(g, u, true); continue; }
       }
     }
@@ -296,7 +355,7 @@ export function update(g: Game, dt: number): void {
     // 標的を選ぶ。
     u.anim += dt;
     if (Math.floor(u.anim * 2) !== Math.floor((u.anim - dt) * 2)) chooseTarget(g, u);
-    if (u.leash != null) {
+    if (u.leash != null || u.anchor) {
       // 祭壇の主：体力が半分を切ったら配下を呼ぶ。
       if (u.kind === 'altarlord' && !u.summoned && u.hp < u.maxHp * 0.5) { u.summoned = true; summonMinions(g, u); }
       if (guardBehaviour(g, u, dt, speed)) continue;
@@ -386,8 +445,27 @@ export function update(g: Game, dt: number): void {
     } else u.moving = false;
   }
   separate(g);
+  updateCamp(g);
   // 倒れた死体を片付ける。
   g.undead = g.undead.filter((u) => u.deadT < 2.5);
+}
+
+/** 行方知れずの騎士の最期の野営地：夜、騎士が近づくと屍騎士が起き上がる（設計書 §19）。 */
+let campNight = -1;
+function updateCamp(g: Game): void {
+  const camp = g.world.camp;
+  if (!camp || !g.night || g.missingRest || campNight === g.clock.day) return;
+  const k = g.knight;
+  if (k.dead || dist(k.x, k.y, camp.x, camp.y) > 300) return;
+  if (g.corpses.some((c) => c.knight) || g.undead.some((u) => u.kind === 'deadknight' && u.deadT <= 0)) return;
+  campNight = g.clock.day;
+  const mk = g.world.history.knights.find((o) => o.fate === 'missing');
+  const u = spawn(g, 'deadknight', camp.x + 18, camp.y + 10, -1);
+  u.anchor = { x: camp.x, y: camp.y, r: 240 };
+  g.addLog(`野営地の天幕の下から、鎧の擦れる音がした。屍騎士となった${mk ? '騎士' + mk.name : '騎士'}が起き上がった。`, 'bad', true);
+  g.addFx({ kind: 'text', x: u.x, y: u.y, z: 44, life: 2.2, text: `屍騎士${mk?.name ?? ''}`, color: '#b8e0a0' });
+  g.play('wraith_shriek', u.x, u.y, 1.2);
+  g.shake = Math.max(g.shake, 0.3);
 }
 
 /** 建物の縁までの距離。 */
@@ -420,12 +498,20 @@ function nearestTargetBuilding(g: Game, u: Undead): Building | null {
  * 場所の番人：持ち場（場所の周り）から離れない。標的が持ち場の外へ出たら戻る。
  * 戻って何もしていない祭壇の主は、傷が癒える。戻る・待つ時は true（通常の動きをしない）。
  */
-function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
+/** 番人の持ち場（場所の周り、または野営地のような地点）。 */
+function homeOf(g: Game, u: Undead): { hx: number; hy: number; R: number; lord: boolean } | null {
+  if (u.anchor) return { hx: u.anchor.x, hy: u.anchor.y, R: u.anchor.r, lord: true };
   const s = g.world.sites[u.leash!];
-  if (!s) return false;
+  if (!s) return null;
   const lord = u.kind === 'altarlord';
-  const hx = lord ? s.altarX : s.x, hy = lord ? s.altarY : s.y;
-  const R = lord ? 150 : leashRadius(s);
+  return { hx: lord ? s.altarX : s.x, hy: lord ? s.altarY : s.y, R: lord ? 150 : leashRadius(s), lord };
+}
+
+function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
+  const home = homeOf(g, u);
+  if (!home) return false;
+  const { hx, hy, R } = home;
+  const lord = u.kind === 'altarlord' || u.kind === 'deadknight';
   const k = g.knight;
   if (u.targetKind === 'knight' && (k.dead || dist(k.x, k.y, hx, hy) > R + 30)) u.targetKind = 'none';
   if (u.targetKind === 'npc') {
@@ -458,12 +544,11 @@ function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean 
 
 function chooseTarget(g: Game, u: Undead): void {
   const k = g.knight;
-  if (u.leash != null) {
+  if (u.leash != null || u.anchor) {
     // 番人は、持ち場に入った騎士と住民だけを狙う。
-    const s = g.world.sites[u.leash];
-    const lord = u.kind === 'altarlord';
-    const hx = lord ? s.altarX : s.x, hy = lord ? s.altarY : s.y;
-    const R = lord ? 150 : leashRadius(s);
+    const home = homeOf(g, u);
+    if (!home) return;
+    const { hx, hy, R, lord } = home;
     u.targetKind = 'none';
     let bd = lord ? 200 : 150;
     if (!k.dead && dist(k.x, k.y, hx, hy) < R) {
@@ -520,6 +605,15 @@ function chooseTarget(g: Game, u: Undead): void {
   if (u.targetKind === 'building') {
     const b = g.building(u.targetId);
     if (b && isStanding(b) && dist(u.x, u.y, b.x, b.y) < Math.max(b.w, b.d) + 20) return;
+  }
+  // 起き上がった住民は、家族の家を目指す（設計書 §19）。
+  if (u.rid != null) {
+    const r = g.resident(u.rid);
+    const fam = r ? [r.spouseId, ...r.children, ...r.parents].map((id) => g.resident(id)).filter((o): o is Resident => !!o && o.alive && !o.trip) : [];
+    for (const o of fam) {
+      const home = g.building(o.inside ?? o.homeId);
+      if (home && isStanding(home) && dist(u.x, u.y, home.x, home.y) < 700) { u.targetKind = 'building'; u.targetId = home.id; return; }
+    }
   }
   u.targetKind = 'none';
   const b = nearestTargetBuilding(g, u);
@@ -641,6 +735,31 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   u.hp = 0;
   u.winding = false;
   if (u.kind === 'altarlord' && u.leash != null) onLordDown(g, u);
+  // 起き上がった住民：崩れて骨が残り、それで終わり（設計書 §19）。
+  if (u.rid != null) {
+    const r = g.resident(u.rid);
+    if (r) {
+      if (byHand) {
+        r.rest = 'slain';
+        r.restDay = g.clock.day;
+        g.deeds.push({ kind: 'slain', day: g.clock.day, rid: r.id, sid: r.restSid });
+        g.addLog(`屍者となった${r.name}を討った。骨だけが残った。`, 'info', true);
+      }
+      Funeral.addRemains(g, r.id, u.x, u.y);
+    }
+  }
+  // 灰被りは倒れる時に灰を撒く。
+  if (u.variant === 'ashen') {
+    g.addFx({ kind: 'ash', x: u.x, y: u.y, z: 6, life: 5 });
+    g.play('dodge', u.x, u.y, 0.6);
+  }
+  // 屍騎士：亡骸が残る。弔えば終わる（設計書 §19）。
+  if (u.kind === 'deadknight' && byHand) {
+    Funeral.addKnightCorpse(g, u.x, u.y);
+    const mk = g.world.history.knights.find((o) => o.fate === 'missing');
+    g.addLog(`屍騎士を討った。騎士${mk?.name ?? ''}の亡骸が残った。集落へ運んで弔えば、もう起き上がらない。`, 'good', true);
+    g.toasts.push(`騎士${mk?.name ?? ''}の亡骸を F で担ぎ、集落の墓地へ運べ。`);
+  }
   if (byHand) {
     g.stats.killed++;
     g.play(u.kind === 'skeleton' ? 'skeleton_rattle' : u.kind === 'wraith' ? 'wraith_shriek' : 'undead_groan', u.x, u.y, 0.6);

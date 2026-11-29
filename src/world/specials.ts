@@ -12,7 +12,7 @@ export type Rarity = 'common' | 'uncommon' | 'rare';
 export const RARITY_WEIGHT: Record<Rarity, number> = { common: 6, uncommon: 3, rare: 1 };
 export const RARITY_NAMES: Record<Rarity, string> = { common: 'よくある', uncommon: 'たまに', rare: 'まれ' };
 
-export type RelicId = 'headsman' | 'ribshield' | 'bannermail' | 'knightsword';
+export type RelicId = 'headsman' | 'ribshield' | 'bannermail' | 'knightsword' | 'lostshield';
 export type BlessingId = 'bell' | 'bridge' | 'lamp' | 'hangtree' | 'quarry' | 'beacon';
 
 export interface BossDef {
@@ -167,4 +167,5 @@ export const RELICS: Record<RelicId, RelicDef> = {
   ribshield: { id: 'ribshield', slot: 'shield', name: '巨人の肋の盾', desc: '盾で受けた時のスタミナの減りがとても少ない。転がるとスタミナを多く使う。', block: 0.35, dodgeCost: 1.6 },
   bannermail: { id: 'bannermail', slot: 'armor', name: '旗手の鎧', desc: '受ける傷 -30%。スタミナが早く戻る。', take: 0.7, regen: 1.3 },
   knightsword: { id: 'knightsword', slot: 'sword', name: '騎士の剣', desc: '攻撃 +40%。骸骨兵の構えを大きく崩し、死霊を深く斬る。', dmg: 1.4, guardDmg: 1.9, wraith: 1.8 },
+  lostshield: { id: 'lostshield', slot: 'shield', name: '騎士の盾', desc: '盾で受けた時のスタミナの減りが少なく、スタミナが早く戻る。（行方知れずの騎士の形見）', block: 0.55, regen: 1.15 },
 };

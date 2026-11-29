@@ -10,7 +10,7 @@ export const SIGHT_R = 1300;
 /** 記録を開く。新しく開いたら true。 */
 export function reveal(g: Game, id: string, quiet = false): boolean {
   if (g.loreSeen.includes(id)) return false;
-  const rec = g.world.lore.find((r) => r.id === id);
+  const rec = g.world.lore.find((r) => r.id === id) ?? g.extraLore.find((r) => r.id === id);
   if (!rec) return false;
   g.loreSeen.push(id);
   if (!quiet) {
@@ -48,6 +48,12 @@ export function update(g: Game, dt: number): void {
   const mk = g.world.history.knights.find((o) => o.fate === 'missing');
   const mt = mk && g.world.history.towns.find((t) => t.id === mk.town);
   if (mt && dist(k.x, k.y, mt.x, mt.y) < 220) reveal(g, 'missing');
+  // 最期の野営地（設計書 §19）。
+  const camp = g.world.camp;
+  if (camp && dist(k.x, k.y, camp.x, camp.y) < 120) {
+    reveal(g, 'missing');
+    reveal(g, 'missing:camp');
+  }
 }
 
 /** 星見の塔を浄化したか（地図にすべての場所が載る）。 */

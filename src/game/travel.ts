@@ -1,7 +1,7 @@
 // 旅：開拓者・移り住む人・流れ者が、集落の外を歩いて行き来する。騎士は案内・護衛できる。設計書 §3・§5・§14。
 // 旅人は、騎士の近くでは経路の上を一歩ずつ歩き、遠くでは同じ経路を数字で進む（描かないだけで、歩く速さは同じ）。
 import type { Game } from './game';
-import type { Resident, Settlement, TripKind } from './types';
+import type { Resident, Settlement, TripKind, PersonRecord } from './types';
 import { dist } from '../core/math';
 import { findPath, cellCenter } from '../world/nav';
 import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H } from './constants';
@@ -12,6 +12,7 @@ import { isStanding } from './buildings';
 import * as Residents from './residents';
 import type { Job } from '../art/pixels';
 import { wandererStory, type Town } from '../world/history';
+import * as Records from './records';
 
 /** 一度に連れていける人数（設計書 §14）。 */
 export const FOLLOW_MAX = 3;
@@ -211,7 +212,12 @@ export function spawnWanderer(g: Game): Resident | null {
     const byKind: Partial<Record<string, Job>> = { smith: 'blacksmith', abbey: 'priest', mill: 'farmer', market: 'farmer', charcoal: 'gatherer', quarry: 'gatherer', fort: 'watchman', inn: 'carpenter', ferry: 'hunter' };
     const job = town && g.rng.chance(0.6) ? byKind[town.kind] ?? g.rng.pick(jobs) : g.rng.pick(jobs);
     const r = g.makeResident(-1, g.rng.chance(0.5) ? 'm' : 'f', g.rng.int(17, 50), job, 'wanderer', x, y);
-    if (town) {
+    // 身の上：半分ほどは、遊んでいる間に起きたことから（設計書 §19）。残りは始まる前の歴史から。
+    const ev = g.rng.chance(0.5) ? Records.eventStory(g) : null;
+    if (ev) {
+      if (town) g.note(r, `滅んだ${town.name}の生まれ。`);
+      g.note(r, `「${ev}」`);
+    } else if (town) {
       g.note(r, `滅んだ${town.name}の生まれ。`);
       g.note(r, `「${wandererStory(g.rng, g.world.history, town)}」`);
     } else g.note(r, `「${g.rng.pick(WANDERER_STORIES)}」`);
@@ -349,4 +355,28 @@ export function onDawn(g: Game): void {
     r.trip.shelter = undefined;
     if (!r.trip.follow) r.path = longPath(g, r.x, r.y, r.trip.tx, r.trip.ty);
   }
+}
+
+/** 前の世界・書き出した記録から来る人を、縛られている集落の門へ向かう流れ者として生む（設計書 §19）。 */
+export function spawnLegacy(g: Game, rec: PersonRecord): Resident | null {
+  const to = g.home && !g.home.fallen ? g.home : g.settlements.find((s) => !s.fallen);
+  if (!to) return null;
+  const p = Records.nearGate(g, to);
+  const r = Records.residentFrom(g, rec, p.x, p.y);
+  r.trip = { kind: 'wanderer', from: -1, to: to.id, tx: to.x, ty: to.y, day: g.clock.day };
+  r.path = longPath(g, p.x, p.y, to.x, to.y);
+  r.pathFor = 'trip';
+  g.residentsChanged();
+  g.addLog(`遠い土地から、${r.name}という${JOB_NAMES[r.job] || '流れ者'}が${to.name}へ向かってくる。`, 'info', true);
+  return r;
+}
+
+/** 集落が落ちる最後の夜に逃げ延びた人を、流れ者にする（設計書 §19）。 */
+export function flee(g: Game, r: Resident, s: Settlement, story: string): void {
+  const to = nearestSettlement(g, s.x, s.y, (o) => !o.fallen && o.id !== s.id);
+  g.note(r, `${s.name}が落ちる最後の夜に逃げ延びた。`);
+  g.note(r, `「${story}」`);
+  startTrip(g, r, 'wanderer', to, to?.x ?? r.x, to?.y ?? r.y);
+  r.trip!.from = -1;
+  r.origin = 'wanderer';
 }

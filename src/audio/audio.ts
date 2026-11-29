@@ -2,7 +2,7 @@
 // 環境音（風・雨・雷・遠くの鐘・夜のうめき・緊張のドローン）と効果音を扱う。
 // unlock() 前や AudioContext が無い環境では、すべての呼び出しが何もしない。
 
-export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow';
+export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog';
 
 export interface AmbientState {
   night: number; // 0 = 昼, 1 = 深夜

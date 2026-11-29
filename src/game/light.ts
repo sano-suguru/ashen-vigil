@@ -67,6 +67,10 @@ export function lightSources(g: Game): LightSource[] {
     else if (s.special === 'inn') out.push({ x: s.x + 30, y: s.y + 24, z: 10, r: 110, flicker: 1, warm: 1, power: 0.7, fire: true });
     else if (s.special === 'manor') out.push({ x: s.x + 10, y: s.y - 10, z: 6, r: 120, flicker: 0.8, warm: 1, power: 0.3, color: [1, 0.45, 0.2], fire: true });
   }
+  // 雨と嵐の夜は、篝火と松明が弱る（照らす範囲と死霊を弱らせる力が 0.75 倍。設計書 §19）。
+  if (g.weather === 'rain' || g.weather === 'storm') {
+    for (const l of out) if (l.fire) { l.r *= 0.75; l.power *= 0.75; }
+  }
   cache = out;
   return out;
 }

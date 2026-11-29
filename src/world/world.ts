@@ -7,11 +7,11 @@
 import { Rng, fbm, valueNoise } from '../core/rng';
 import { dist, segDist, clamp } from '../core/math';
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H, RING_R, RING_SEGMENTS } from '../game/constants';
-import type { Prop, Site, Pile, Gate, SiteKind } from '../game/types';
+import type { Prop, Site, Pile, Gate, SiteKind, Scorch } from '../game/types';
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
 import { Terrain, TCELL, TW, TH, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
 import { TOWN_NAMES, KNIGHT_NAMES } from './names';
-import { townKindFor, causeFor, loreRecords, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
+import { townKindFor, causeFor, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
 import { SPECIALS, SPECIAL_IDS, RARITY_WEIGHT, type SpecialId } from './specials';
 
 export const G_GRASS = 0, G_ROAD = 1, G_FOREST = 2, G_WATER = 3, G_GRAVE = 4, G_ASH = 5, G_VILLAGE = 6, G_FORD = 7, G_BRIDGE = 8;
@@ -20,6 +20,18 @@ export const G_SWAMP = 9, G_WASTE = 10, G_ROCK = 11, G_BATTLE = 12, G_FIELD = 13
 
 /** 格子の通行状態。 */
 export const N_FREE = 0, N_BLOCK = 1, N_BUILDING = 2, N_WALL = 3, N_GATE = 4;
+
+/**
+ * 世界の作り方の版（設計書 §19）。保存に記し、読み込む時はその版の作り方で世界を作り直す。
+ *   4：第4段階（行方知れずの騎士は約 3 割）
+ *   5：第5段階（行方知れずの騎士を約 7 割に）
+ */
+export const GEN_VERSION = 5;
+
+/** 川の様子（設計書 §19）：ふだん・増水（浅瀬が渡れない）・凍結（どこでも渡れる）。 */
+export type RiverMode = 'normal' | 'flood' | 'frozen';
+/** 焦げた地面に草が戻りきるまでの日数。 */
+export const REGROW_DAYS = 8;
 
 /** 廃村一つの瓦礫の数と、瓦礫一つの鉄。廃村一つで鉄 30。 */
 export const PILES_PER_RUIN = 10;
@@ -111,9 +123,24 @@ export class World {
   /** 地面の絵を焼き直す範囲（描画が拾う）。 */
   groundDirty: { x0: number; y0: number; x1: number; y1: number }[] = [];
   private roads: { x: number; y: number }[][] = [];
+  /** 作り方の版。 */
+  readonly genVersion: number;
+  /** 川の様子（Game が毎朝決める）。 */
+  riverMode: RiverMode = 'normal';
+  /** 雪で歩みが重い（Game が毎朝決める）。 */
+  snowMul = 1;
+  /** 穢れの広がり（浄化していない祭壇のまわりの黒い地面）。Game が毎朝決める。 */
+  blights: { x: number; y: number; r: number; site: number }[] = [];
+  /** 焦げた地面と、草が戻っていく跡（Game が持ち、保存する）。 */
+  scorches: Scorch[] = [];
+  /** 行方知れずの騎士の最期の野営地（結末が「起き上がった」の世界だけ）。 */
+  camp: { x: number; y: number } | null = null;
+  /** 浄化で直した崩れた大橋の格子（再び穢れたら元に戻す）。 */
+  private bridgeCells: number[] = [];
 
-  constructor(seed: number) {
+  constructor(seed: number, genVersion = GEN_VERSION) {
     this.seed = seed;
+    this.genVersion = genVersion;
     const rng = new Rng(seed);
     this.ground = new Uint8Array(GRID_W * GRID_H);
     this.baseNav = new Uint8Array(GRID_W * GRID_H);
@@ -153,6 +180,12 @@ export class World {
     this.paintGround(this.roads);
     this.genProps(rng, this.roads);
     this.genPiles(new Rng(seed ^ 0x77e15a));
+    // 7. 行方知れずの騎士の結末と、最期の野営地（設計書 §19）。ほかの生成に影響しないよう、別のくじで。
+    this.genMissingEnd(new Rng(seed ^ 0x6d15c4));
+    this.lore.push(...missingLore(this.history));
+    const mrec = this.lore.find((r) => r.id === 'missing');
+    if (mrec && this.camp) mrec.text += `${this.history.originName}へ向かう道の半ばで、野営の火を見たという者がいる。夜になると、その辺りを鎧の音が歩くとも。`;
+    else if (mrec && this.history.knights.some((k) => k.end === 'origin')) mrec.text += `${this.history.originName}の穢れが、ある夜を境に少しだけ弱まったという。`;
     this.genPropCount = this.props.length;
     this.genSiteCount = this.sites.length;
     this.genPileCount = this.piles.length;
@@ -472,7 +505,13 @@ export class World {
     const battleName = `${bTown.name}の${rng.pick(['野', '原', '平原'])}`;
     // 名のある騎士 2〜4 人（§18）：墓の騎士 1・戦死 1〜2・行方知れず 0〜1・町と共に倒れた 0〜1。それぞれ別の町を守っていた。
     const knightCount = weighted(rng, [[2, 3], [3, 5], [4, 2]]);
-    const fates: KnightFate[] = ['battle', 'grave', ...rng.shuffle<KnightFate>(['battle', 'missing', 'fell']).slice(0, knightCount - 2)];
+    let fates: KnightFate[];
+    if (this.genVersion >= 5) {
+      // 第5段階：行方知れずの騎士を約 7 割の世界に（§19）。二人の世界で出る時は三人にする。
+      const missing = rng.chance(0.7);
+      const count = missing && knightCount === 2 ? 3 : knightCount;
+      fates = ['battle', 'grave', ...(missing ? (['missing'] as KnightFate[]) : []), ...rng.shuffle<KnightFate>(['battle', 'fell']).slice(0, count - 2 - (missing ? 1 : 0))];
+    } else fates = ['battle', 'grave', ...rng.shuffle<KnightFate>(['battle', 'missing', 'fell']).slice(0, knightCount - 2)];
     const kn = rng.shuffle([...KNIGHT_NAMES]);
     const usedTitles = new Set<string>();
     const usedTowns = new Set<number>();
@@ -533,6 +572,92 @@ export class World {
       }
     }
     return hist;
+  }
+
+  // ---- 行方知れずの騎士の結末（設計書 §19） ----
+
+  private genMissingEnd(rng: Rng): void {
+    const h = this.history;
+    const mk = h.knights.find((k) => k.fate === 'missing');
+    if (!mk) return;
+    const town = h.towns.find((t) => t.id === mk.town);
+    const origin = this.sites[h.originSiteId];
+    if (!town || !origin) return;
+    // 出どころが遠いほど、道半ばで倒れた見込みが高い（歴史から決める）。
+    const d = dist(town.x, town.y, origin.x, origin.y);
+    const pRisen = clamp((d - 700) / 1800, 0.3, 0.75);
+    mk.end = rng.chance(pRisen) ? 'risen' : 'origin';
+    if (mk.end === 'origin') return;
+    // 最期の野営地：町から出どころへの道の半ばの、歩ける所。
+    for (let t = 0; t < 400; t++) {
+      const f = rng.range(0.4, 0.7);
+      const x = town.x + (origin.x - town.x) * f + rng.range(-160, 160);
+      const y = town.y + (origin.y - town.y) * f + rng.range(-120, 120);
+      if (x < 320 || y < 320 || x > WORLD_W - 320 || y > WORLD_H - 320) continue;
+      if (this.riverDist(x, y) < 70) continue;
+      if (this.starts.some((s) => dist(x, y, s.x, s.y) < RING_R + 320)) continue;
+      if (this.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 180)) continue;
+      if (this.terrain.biomeAround(x, y, 40) === B_HIGH && this.props.some((p) => p.kind === 'cliff' && dist(p.x, p.y, x, y) < 90)) continue;
+      this.camp = { x, y };
+      h.camp = { x, y };
+      // 野営地のまわりを片付けて、焚き火の跡と倒れた天幕を置く。
+      for (const p of this.props) if (!p.hidden && dist(p.x, p.y, x, y) < 46) p.hidden = true;
+      this.props.push({ kind: 'camp', variant: 0, x, y, r: 10, amount: 0 });
+      return;
+    }
+    // 置ける所がなければ、出どころの結末にする。
+    mk.end = 'origin';
+  }
+
+  // ---- 川・穢れの広がり・焦げ跡（設計書 §19） ----
+
+  /** 水が通れないか（凍った川は渡れ、増水した浅瀬は渡れない）。 */
+  waterBlocks(g: number): boolean {
+    if (g === G_WATER) return this.riverMode !== 'frozen';
+    if (g === G_FORD) return this.riverMode === 'flood';
+    return false;
+  }
+
+  /** 川の様子を変える。変わったら地面と通行を直す。 */
+  setRiverMode(m: RiverMode): boolean {
+    if (m === this.riverMode) return false;
+    this.riverMode = m;
+    this.rebuildBaseNav();
+    for (const r of this.rivers) {
+      let x0 = 1e9, x1 = -1e9;
+      for (const p of r.pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); }
+      this.groundDirty.push({ x0: x0 - 60, y0: 0, x1: x1 + 60, y1: WORLD_H });
+    }
+    return true;
+  }
+
+  /** 穢れた地面の上か（祭壇の周りの黒い地面）。 */
+  blightAt(x: number, y: number): boolean {
+    for (const b of this.blights) {
+      if (Math.abs(x - b.x) > b.r || Math.abs(y - b.y) > b.r) continue;
+      if (dist(x, y, b.x, b.y) < b.r * (0.88 + valueNoise(x / 60, y / 60, this.seed + 91) * 0.24)) return true;
+    }
+    return false;
+  }
+
+  /** 地面を焼き直す範囲を足す。 */
+  dirty(x: number, y: number, r: number): void {
+    this.groundDirty.push({ x0: x - r - 24, y0: y - r - 24, x1: x + r + 24, y1: y + r + 24 });
+  }
+
+  /** 陥落した集落の灰を、草の地面に戻す（浄化して日がたった）。 */
+  regreen(x: number, y: number, r: number): void {
+    const BASE: Record<number, number> = { [B_FARM]: G_GRASS, [B_FOREST]: G_FOREST, [B_SWAMP]: G_SWAMP, [B_ASH]: G_WASTE, [B_HIGH]: G_ROCK, [B_BATTLE]: G_BATTLE };
+    const x0 = Math.max(0, Math.floor((x - r) / CELL)), x1 = Math.min(GRID_W - 1, Math.ceil((x + r) / CELL));
+    const y0 = Math.max(0, Math.floor((y - r) / CELL)), y1 = Math.min(GRID_H - 1, Math.ceil((y + r) / CELL));
+    for (let gy = y0; gy <= y1; gy++)
+      for (let gx = x0; gx <= x1; gx++) {
+        const k = gx + gy * GRID_W;
+        if (this.ground[k] !== G_ASH) continue;
+        if (dist(gx * CELL + CELL / 2, gy * CELL + CELL / 2, x, y) > r) continue;
+        this.ground[k] = BASE[this.terrain.biome[k]] ?? G_GRASS;
+      }
+    this.dirty(x, y, r);
   }
 
   // ---- 特別な場所 ----
@@ -829,8 +954,18 @@ export class World {
     for (let y = bb.y - 9; y <= bb.y + 9; y += CELL)
       for (let x = bb.x0; x <= bb.x1; x += CELL) {
         const k = this.cellOf(x, y);
-        if (this.ground[k] === G_WATER) this.ground[k] = G_BRIDGE;
+        if (this.ground[k] === G_WATER) { this.ground[k] = G_BRIDGE; this.bridgeCells.push(k); }
       }
+    this.groundDirty.push({ x0: bb.x0 - 20, y0: bb.y - 30, x1: bb.x1 + 20, y1: bb.y + 30 });
+    this.rebuildBaseNav();
+  }
+
+  /** 崩れた大橋が再び穢れた：直した所を水に戻す（設計書 §19）。 */
+  breakBridge(): void {
+    const bb = this.brokenBridge;
+    if (!bb || !this.bridgeCells.length) return;
+    for (const k of this.bridgeCells) this.ground[k] = G_WATER;
+    this.bridgeCells = [];
     this.groundDirty.push({ x0: bb.x0 - 20, y0: bb.y - 30, x1: bb.x1 + 20, y1: bb.y + 30 });
     this.rebuildBaseNav();
   }
@@ -1126,7 +1261,7 @@ export class World {
 
   /** 歩く速さの倍率（沼地は遅い。設計書 §17）。 */
   walkMul(x: number, y: number): number {
-    return this.groundAt(x, y) === G_SWAMP ? 0.75 : 1;
+    return (this.groundAt(x, y) === G_SWAMP ? 0.75 : 1) * this.snowMul;
   }
 
   cellOf(x: number, y: number): number {
@@ -1136,7 +1271,7 @@ export class World {
 
   /** 物の状態（伐採など）が変わったら呼ぶ。 */
   rebuildBaseNav(): void {
-    for (let k = 0; k < this.ground.length; k++) this.baseNav[k] = this.ground[k] === G_WATER ? N_BLOCK : N_FREE;
+    for (let k = 0; k < this.ground.length; k++) this.baseNav[k] = this.waterBlocks(this.ground[k]) ? N_BLOCK : N_FREE;
     // 世界の端。
     for (let gx = 0; gx < GRID_W; gx++) {
       this.baseNav[gx] = N_BLOCK;
@@ -1172,7 +1307,7 @@ export class World {
         const k = this.cellOf(x, y);
         if (this.propCell[k] === i) {
           this.propCell[k] = -1;
-          this.baseNav[k] = this.ground[k] === G_WATER ? N_BLOCK : N_FREE;
+          this.baseNav[k] = this.waterBlocks(this.ground[k]) ? N_BLOCK : N_FREE;
           if (this.navOwner[k] < 0) this.nav[k] = this.baseNav[k];
         }
       }

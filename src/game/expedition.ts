@@ -17,6 +17,8 @@ import { RING_R } from './constants';
 import { isStanding } from './buildings';
 import { chapelOf, chapelStanding, inRing } from './settlement';
 import { N_FREE, IRON_PER_PILE } from '../world/world';
+import { variantFor, applyVariant } from './undead';
+import * as Funeral from './funeral';
 
 /** 騎士が運べる量（鉄と食料を合わせて）。 */
 export const CARRY_MAX = 10;
@@ -77,6 +79,10 @@ export function relicName(g: Game, id: RelicId): string {
   if (id === 'knightsword') {
     const k = g.world.history.knights.find((o) => o.fate === 'grave');
     return k ? `騎士${k.name}の剣` : RELICS[id].name;
+  }
+  if (id === 'lostshield') {
+    const k = g.world.history.knights.find((o) => o.fate === 'missing');
+    return k ? `騎士${k.name}の盾` : RELICS[id].name;
   }
   return RELICS[id].name;
 }
@@ -308,8 +314,28 @@ export function purify(g: Game, s: Site): void {
   g.play('bell_dawn');
   g.shake = Math.max(g.shake, 0.5);
   g.addFx({ kind: 'heal', x: s.altarX, y: s.altarY, z: 10, life: 2 });
-  g.addLog(`${s.name}の穢れた祭壇を砕いた。この地からは、もう死者は湧かない。`, 'good', true);
-  const sub = rewardOf(g, s);
+  const again = (st.defiled ?? 0) > 0;
+  g.addLog(again ? `${s.name}の祭壇を、もう一度砕いた。` : `${s.name}の穢れた祭壇を砕いた。この地からは、もう死者は湧かない。`, 'good', true);
+  g.deeds.push({ kind: 'purified', day: g.clock.day, site: s.id });
+  st.taint = 0;
+  // 報いは一度だけ（設計書 §19）。恵みは浄化している間ずっと効く。
+  let sub: string | null;
+  if (st.rewarded) {
+    if (s.special === 'bridge') { g.world.repairBridge(); g.navDirty = true; }
+    sub = `${s.name}は再び静まった。（報いは、もう受け取っている。）`;
+  } else {
+    sub = rewardOf(g, s);
+    st.rewarded = true;
+  }
+  // 陥落した集落の跡なら、灰に少しずつ緑が戻る。
+  Funeral.startRegrow(g, s);
+  // 疫病の出どころの奥に、行方知れずの騎士の亡骸（設計書 §19）。
+  const mk = g.world.history.knights.find((k) => k.fate === 'missing');
+  if (s.kind === 'origin' && mk?.end === 'origin' && !g.missingRest) {
+    Funeral.addKnightCorpse(g, s.altarX + 16, s.altarY + 8);
+    reveal(g, 'missing:journal');
+    g.toasts.push(`祭壇の前に、騎士${mk.name}の亡骸があった。F で担ぎ、集落の墓地へ運べ。`);
+  }
   g.banner = { text: '浄化', sub: sub ?? `${s.name}は静まった。住民が資材を拾いに来られる。`, t: 0 };
 }
 
@@ -510,7 +536,12 @@ function updateSites(g: Game): void {
         const kind: UndeadKind = day >= 3 && r < pWraith ? 'wraith' : day >= 4 - g.world.mods.earlySkeleton && r < pWraith + pSkel ? 'skeleton' : 'zombie';
         for (let t = 0; t < 10; t++) {
           const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(s.r * 0.2, s.r * 0.7);
-          if (spawnAt(g, kind, s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, s.id)) break;
+          const u = spawnAt(g, kind, s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, s.id);
+          if (u) {
+            // 土地ごとの変わり種（枝絡みは番人にはしない。設計書 §19）。
+            if (kind === 'zombie') { const v = variantFor(g, s.biome, u.x, u.y); if (v !== 'thorn') applyVariant(g, u, v); }
+            break;
+          }
         }
       }
     }

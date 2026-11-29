@@ -21,6 +21,8 @@ export type ModelName =
   | 'noticeboard'
   | 'smithy'
   | 'graveplot'
+  | 'ashstele'
+  | 'camp'
   | 'tree'
   | 'rock'
   | 'stump'
@@ -51,7 +53,9 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   brazier: 1,
   noticeboard: 1,
   smithy: 3,
-  graveplot: 1,
+  graveplot: 7,
+  ashstele: 4,
+  camp: 1,
   tree: 8,
   rock: 4,
   stump: 2,
@@ -87,7 +91,9 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'brazier': return brazier();
     case 'noticeboard': return noticeboard();
     case 'smithy': return smithy(v);
-    case 'graveplot': return graveplot();
+    case 'graveplot': return graveplot(v);
+    case 'ashstele': return ashStele(v);
+    case 'camp': return knightCamp();
     case 'tree': return v === 7 ? charredTree() : tree(v);
     case 'rock': return v === 3 ? crag() : rock(v);
     case 'stump': return stump(v);
@@ -1531,33 +1537,38 @@ function salvagePile(variant = 0): VoxelModel {
 // 墓地の区画
 // ---------------------------------------------------------------------------
 
-function graveplot(): VoxelModel {
-  const m = new VoxelModel(28, 20, 5);
+/** 墓地の区画（設計書 §19）。v は埋まった墓の数（0..6、北に三つ・南に三つ）。 */
+function graveplot(v: number): VoxelModel {
+  const m = new VoxelModel(28, 20, 6);
   const S = 1001;
   for (let y = 0; y < m.d; y++)
     for (let x = 0; x < m.w; x++) {
       const inside = x > 0 && x < m.w - 1 && y > 0 && y < m.d - 1;
-      const c = inside ? pick([0x352b22, 0x3b3026, 0x30271f, 0x3e3328], x, y, S) : mix(pick(C.soil, x, y, S), 0x3a3f2c, 0.5);
+      const c = inside ? pick([0x3a3f2c, 0x353a28, 0x404530, 0x3b3626], x, y, S) : mix(pick(C.soil, x, y, S), 0x3a3f2c, 0.5);
       m.put(x, y, 0, jit(c, x, y, 0, 0.08));
     }
-  // 盛り土の墓（北を頭に）
-  const graves: [number, number, boolean][] = [[5, 8, true], [10, 8, true], [15, 9, true], [20.5, 8, false]];
-  graves.forEach(([cx, cy, marked], i) => {
-    m.ell(cx, cy, 0.3, 1.8, 3.6, 1.6, (x, y, z) => jit(pick(i === 3 ? [0x4a3d30, 0x504234] : [0x3d3227, 0x43372b, 0x382e24], x, y, z), x, y, z, 0.08));
-    if (marked) {
-      const mx = Math.round(cx), my = Math.round(cy - 4.5);
-      m.box(mx, my, 1, mx, my, 4, (x, y, z) => woodC(x, y, z, C.woodGrey));
-      m.box(mx - 1, my, 3, mx + 1, my, 3, (x, y, z) => woodC(x, y, z, C.woodGrey));
-      if (i === 1) m.put(mx, my + 1, 2, C.bone); // 供えた小さな白い石
+  const slots: [number, number][] = [[6, 6], [14, 6], [22, 6], [6, 13.5], [14, 13.5], [22, 13.5]];
+  slots.forEach(([cx, cy], i) => {
+    if (i >= v) {
+      // 空いた区画：草の間に、杭と縄の跡だけ。
+      m.put(Math.round(cx - 2), Math.round(cy - 1), 1, C.wood[3]);
+      m.put(Math.round(cx + 2), Math.round(cy - 1), 1, C.wood[3]);
+      return;
     }
-    if (i === 0) for (let k = 0; k < 3; k++) m.put(cx - 1 + k, cy + 3, 1, 0x4a4e38); // 枯れた花束
+    // 盛り土の墓と、木の墓標（新しい墓ほど土の色が明るい）。
+    const fresh = i === v - 1;
+    m.ell(cx, cy + 0.5, 0.3, 1.6, 2.8, 1.4, (x, y, z) => jit(pick(fresh ? [0x4e4032, 0x54453a] : [0x3d3227, 0x43372b, 0x382e24], x, y, z), x, y, z, 0.08));
+    const mx = Math.round(cx), my = Math.round(cy - 3.5);
+    const stone = i % 3 === 1;
+    if (stone) {
+      m.box(mx - 1, my, 1, mx + 1, my, 4, (x, y, z) => jit(pick(C.stone, x, y, z), x, y, z, 0.06));
+      m.put(mx, my, 5, jit(C.stone[1], mx, my, 5, 0.06));
+    } else {
+      m.box(mx, my, 1, mx, my, 5, (x, y, z) => woodC(x, y, z, C.woodGrey));
+      m.box(mx - 1, my, 4, mx + 1, my, 4, (x, y, z) => woodC(x, y, z, C.woodGrey));
+    }
+    if (fresh) for (let k = 0; k < 3; k++) m.put(cx - 1 + k, cy + 2, 1, 0x6a5a3a); // 供えた花
   });
-  // 掘りかけの穴と土の山、刺したままの鋤
-  m.box(22, 13, 0, 24, 17, 0, 0x16120e);
-  m.box(22, 13, 1, 24, 13, 1, 0x2b231b);
-  m.ell(18.5, 15, 0.4, 1.8, 2.5, 1.8, (x, y, z) => jit(pick([0x4a3c2e, 0x45382b, 0x50402f], x, y, z), x, y, z, 0.08));
-  m.box(19, 15, 2, 19, 15, 4, C.wood[2]);
-  m.put(19, 15, 1, C.iron);
   // 柵（南に入り口）
   for (let x = 0; x < m.w; x++)
     for (const y of [0, m.d - 1]) {
@@ -1567,6 +1578,57 @@ function graveplot(): VoxelModel {
   for (let y = 1; y < m.d - 1; y++) for (const x of [0, m.w - 1]) graveFence(m, x, y, y % 4 === 0, S);
   m.box(11, m.d - 1, 1, 11, m.d - 1, 4, C.timber[0]);
   m.box(16, m.d - 1, 1, 16, m.d - 1, 4, C.timber[0]);
+  return m;
+}
+
+/** 灰の碑（火葬した人の名を刻む石）。v は名の多さ（0..3）。 */
+function ashStele(v: number): VoxelModel {
+  const m = new VoxelModel(12, 8, 14);
+  const S = 1101;
+  // 煤けた台石と、焼き場の黒い跡。
+  for (let y = 0; y < m.d; y++) for (let x = 0; x < m.w; x++) m.put(x, y, 0, jit(pick(C.char, x, y, S), x, y, 0, 0.1));
+  m.box(2, 2, 1, 9, 5, 1, (x, y, z) => jit(pick(C.stoneDark, x, y, z), x, y, z, 0.05));
+  m.box(4, 3, 2, 7, 4, 11, (x, y, z) => masonry(x, z, S, x, y, { soot: 0.5 }));
+  m.box(4, 3, 12, 7, 4, 12, (x, y, z) => jit(C.stoneLight[0], x, y, z, 0.05));
+  // 刻まれた名（南の面に、明るい刻み）。
+  const rows = Math.min(3, v) * 3;
+  for (let r = 0; r < rows; r++) {
+    const z = 10 - r;
+    for (let x = 4; x <= 7; x++) if (hh(x, r, 3, S) < 0.6) m.put(x, 5, z, 0x8e887a);
+  }
+  // 灰の小山
+  m.put(1, 6, 1, C.ash[0]); m.put(2, 6, 1, C.ash[1]); m.put(10, 1, 1, C.ash[2]);
+  return m;
+}
+
+/** 行方知れずの騎士の最期の野営地：倒れた天幕・冷えた焚き火・地に刺した剣（設計書 §19）。 */
+function knightCamp(): VoxelModel {
+  const m = new VoxelModel(30, 24, 12);
+  const S = 1201;
+  for (let y = 0; y < m.d; y++)
+    for (let x = 0; x < m.w; x++) {
+      const d = Math.hypot(x - 15, y - 12);
+      if (d < 11 + hh(x, y, 0, S) * 2) m.put(x, y, 0, jit(pick(C.soil, x, y, S), x, y, 0, 0.08));
+    }
+  // 焚き火の石の輪と炭。
+  for (let a = 0; a < 8; a++) m.put(Math.round(17 + Math.cos(a * 0.785) * 2.5), Math.round(14 + Math.sin(a * 0.785) * 2), 1, pick(C.stone, a, 0, S));
+  m.put(17, 14, 1, C.char[0]); m.put(16, 14, 1, C.char[2]); m.put(17, 13, 1, C.ash[1]);
+  // 倒れた天幕：斜めの布と折れた支柱。
+  for (let y = 4; y <= 10; y++)
+    for (let x = 4; x <= 12; x++) {
+      const z = Math.max(1, Math.round(6 - (x - 4) * 0.6));
+      if (hh(x, y, 1, S) < 0.08) continue;
+      m.put(x, y, z, jit(mix(0x7a6e56, 0x4e4a40, hh(x, y, 2, S) * 0.5), x, y, z, 0.06));
+    }
+  m.box(4, 6, 1, 4, 6, 7, C.wood[2]);
+  m.box(5, 9, 1, 9, 9, 1, C.wood[3]);
+  // 欠けた鞘と、地に刺した剣。
+  m.box(20, 6, 1, 24, 6, 1, C.leather);
+  m.box(22, 18, 1, 22, 18, 9, 0x8a8a90);
+  m.box(21, 18, 7, 23, 18, 7, C.iron);
+  m.put(22, 18, 10, C.bronze);
+  // 焦げ茶の陣羽織の切れ端。
+  m.put(23, 17, 6, 0x5c3a30); m.put(23, 17, 5, 0x4f3229);
   return m;
 }
 

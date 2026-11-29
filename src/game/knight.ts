@@ -7,6 +7,7 @@ import { chapelStanding } from './settlement';
 import { damageUndead } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
+import { lowerCorpse } from './funeral';
 
 export interface KnightInput {
   /** ワールド座標での移動方向（長さ 0..1）。 */
@@ -70,9 +71,10 @@ export function update(g: Game, dt: number, input: KnightInput | null): void {
   const k = g.knight;
   if (k.dead) return;
   k.eatCd = Math.max(0, k.eatCd - dt);
+  if (k.slowT) k.slowT = Math.max(0, k.slowT - dt);
   k.invulnT = Math.max(0, k.invulnT - dt);
   if (k.staminaDelay > 0) k.staminaDelay -= dt;
-  else k.stamina = Math.min(k.maxStamina, k.stamina + KNIGHT.regen * (gearDef(k, 'armor').regen ?? 1) * (k.blocking ? 0.35 : 1) * dt);
+  else k.stamina = Math.min(k.maxStamina, k.stamina + KNIGHT.regen * (gearDef(k, 'armor').regen ?? 1) * (gearDef(k, 'shield').regen ?? 1) * (k.blocking ? 0.35 : 1) * dt);
 
   const inp: KnightInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false };
 
@@ -157,6 +159,8 @@ export function update(g: Game, dt: number, input: KnightInput | null): void {
     const len = Math.hypot(inp.mx, inp.my);
     if (len > 0.01) {
       let sp = (k.blocking ? KNIGHT.blockSpeed : KNIGHT.speed) * g.world.walkMul(k.x, k.y);
+      // 溺れ屍の泥で足が重い（設計書 §19）。
+      if (k.slowT) sp *= 0.6;
       if (k.action === 'attack') sp *= 0.3;
       const mx = (inp.mx / Math.max(1, len)) * sp * dt, my = (inp.my / Math.max(1, len)) * sp * dt;
       k.moving = moveFriendly(g, k, mx, my);
@@ -182,9 +186,11 @@ function swingHit(g: Game): void {
     const sw = gearDef(k, 'sword');
     let dmg = KNIGHT.damage * (sw.dmg ?? 1);
     if (u.kind === 'wraith' && k.offhand === 'torch') dmg *= 1.6;
+    // 凍え屍は火に弱い（設計書 §19）。
+    if (u.variant === 'frost') dmg *= k.offhand === 'torch' ? 1.6 : 0.8;
     if (u.kind === 'wraith') dmg *= sw.wraith ?? 1;
     // 骸骨兵は正面からの攻撃を盾で受ける。
-    if ((u.kind === 'skeleton' || (u.boss && u.maxGuard > 0)) && u.guard > 0 && u.staggerT <= 0) {
+    if ((u.kind === 'skeleton' || u.kind === 'deadknight' || (u.boss && u.maxGuard > 0)) && u.guard > 0 && u.staggerT <= 0) {
       const facingToKnight = Math.atan2(k.y - u.y, k.x - u.x);
       const uf = undeadFacing(u, facingToKnight);
       if (Math.abs(angleDiff(uf, facingToKnight)) < 1.2) {
@@ -202,6 +208,11 @@ function swingHit(g: Game): void {
       }
     }
     damageUndead(g, u, dmg, Math.cos(a) * 10, Math.sin(a) * 10);
+    // 溺れ屍は斬られると泥を撒き、騎士の足を少し遅くする。
+    if (u.variant === 'drowned') {
+      k.slowT = 2.2;
+      g.addFx({ kind: 'mud', x: k.x, y: k.y, z: 4, life: 0.8 });
+    }
   }
   // 動物も斬れる。
   for (const an of g.animals) {
@@ -280,6 +291,7 @@ function knightDown(g: Game): void {
   k.downDay = g.clock.day;
   k.downByDay = !g.night;
   dropCarried(g);
+  if (k.corpse != null) lowerCorpse(g);
   g.play('knight_down', k.x, k.y);
   if (!chapelStanding(g, g.home)) {
     g.banner = { text: '騎士は倒れた', sub: '聖堂は崩れている。もう目覚めることはない。', t: 0 };
@@ -355,6 +367,18 @@ export function priestHeal(g: Game, s?: Settlement): string {
   g.play('heal', k.x, k.y);
   g.addFx({ kind: 'heal', x: k.x, y: k.y, z: 10, life: 1.2 });
   return herb ? `司祭が薬草を煎じ、傷に当てて祈りを唱えた。（体力 +${amt}・薬草 -1）` : `司祭が傷に手を当て、祈りを唱えた。（体力 +${amt}）`;
+}
+
+/** 解けた川・増した浅瀬の上にいたら、近くの岸へ寄せる（設計書 §19）。 */
+export function unstick(g: Game): void {
+  const k = g.knight;
+  const w = g.world;
+  if (friendlyPassable(w.nav[w.cellOf(k.x, k.y)]) && w.baseNav[w.cellOf(k.x, k.y)] === 0) return;
+  for (let r = 8; r < 200; r += 8)
+    for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
+      const x = k.x + Math.cos(a) * r, y = k.y + Math.sin(a) * r;
+      if (w.baseNav[w.cellOf(x, y)] === 0) { k.x = x; k.y = y; return; }
+    }
 }
 
 export function clampToWorld(k: Knight, w: number, h: number): void {

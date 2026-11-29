@@ -13,6 +13,7 @@ import { Rng } from '../core/rng';
 import * as Village from './village';
 import * as Residents from './residents';
 import * as Npc from './npc';
+import * as Funeral from './funeral';
 
 export function chapelOf(g: Game, s: Settlement | undefined): Building | undefined {
   if (!s) return undefined;
@@ -201,6 +202,8 @@ export function setupWorld(g: Game): void {
     people(g, s, ['priest', 'carpenter', s.kind === 'hunter' ? 'hunter' : 'farmer'], `焼けた${fledFrom(g, s)}から逃れ、ここに火を焚いた。`);
     Residents.assignHomes(g, s);
   }
+  // どの集落も、聖堂のそばに墓地を最初から持つ（設計書 §19）。
+  for (const s of g.settlements) Funeral.ensureGraveplot(g, s);
   g.navDirty = true;
 }
 
@@ -221,7 +224,8 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
   ch.hp = Math.round(ch.maxHp * 0.4);
   g.addBuilding(s, 'noticeboard', x - 62, y + 20, 0, true);
   s.stock = { food: 10 + founders.length * 10, wood: 30, stone: 8, iron: 0, herb: 0 };
-  // 最初に畑を一面、耕すつもりで縄を張る。
+  // 最初に畑を一面、耕すつもりで縄を張る。墓地は最初から（設計書 §19）。
+  Funeral.ensureGraveplot(g, s);
   Village.plan(g, s, 'farm');
   for (const r of founders) {
     r.sid = s.id;
@@ -250,6 +254,15 @@ export function fall(g: Game, s: Settlement): void {
   if (s.fallen) return;
   s.fallen = true;
   s.fallenDay = g.clock.day;
+  // 最後の記録（設計書 §19）：誰がいつ死んだか、最後に死んだのは誰か。
+  const dead = g.residents.filter((r) => !r.alive && (r.sid === s.id || r.restSid === s.id)).sort((a, b) => (b.deathDay ?? 0) - (a.deathDay ?? 0));
+  const fled = g.residents.filter((r) => r.alive && r.record.some((n) => n.text === `${s.name}が落ちる最後の夜に逃げ延びた。`)).map((r) => r.name);
+  s.fallRecord = {
+    last: dead[0]?.name ?? '', lastCause: dead[0]?.deathCause ?? '', deaths: dead.length,
+    names: dead.slice(0, 8).map((r) => ({ name: r.name, day: r.deathDay ?? 0, cause: r.deathCause ?? '' })),
+    fled, founded: s.foundedDay, peak: Math.max(dead.length + fled.length, s.seen?.pop ?? 0),
+  };
+  g.deeds.push({ kind: 'fell', day: g.clock.day, sid: s.id });
   s.raid = null;
   s.forge = null;
   s.priority = null;
