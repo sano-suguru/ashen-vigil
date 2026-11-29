@@ -1,0 +1,413 @@
+// アンデッド。設計書 §7。夜ごとに墓所と廃村から湧き、村を襲う。
+import type { Game } from './game';
+import type { Undead, Building, Resident } from './types';
+import type { UndeadKind } from '../art/pixels';
+import { dist, segDist } from '../core/math';
+import { N_FREE, N_WALL, N_GATE } from '../world/world';
+import { cellCenter } from '../world/nav';
+import { isStanding, isWall, BUILD_DEFS } from './buildings';
+import { damageBuilding, standingOccupied } from './village';
+import { hurtKnight } from './knight';
+import { hurtResident, evacuate } from './residents';
+import { nightLen, dayLen } from './time';
+import { lightAt } from './light';
+
+interface UStat {
+  name: string;
+  hp: number;
+  guard: number;
+  speed: number;
+  dmg: number;
+  bdmg: number;
+  wind: number;
+  cd: number;
+  range: number;
+  cost: number;
+}
+
+export const USTATS: Record<UndeadKind, UStat> = {
+  zombie: { name: '屍者', hp: 64, guard: 0, speed: 15, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 1 },
+  skeleton: { name: '骸骨兵', hp: 70, guard: 64, speed: 21, dmg: 16, bdmg: 4, wind: 0.55, cd: 1.2, range: 20, cost: 2 },
+  wraith: { name: '死霊', hp: 46, guard: 0, speed: 27, dmg: 9, bdmg: 0, wind: 0.45, cd: 1.3, range: 16, cost: 2 },
+  altarlord: { name: '祭壇の主', hp: 420, guard: 0, speed: 18, dmg: 30, bdmg: 14, wind: 1.0, cd: 1.6, range: 30, cost: 8 },
+};
+
+/** アンデッドが通れるか。 */
+function passable(g: Game, u: Undead, x: number, y: number): boolean {
+  if (x < 8 || y < 8 || x > 3064 || y > 1528) return false;
+  if (u.kind === 'wraith') return true;
+  return g.world.nav[g.world.cellOf(x, y)] === N_FREE;
+}
+
+function moveUndead(g: Game, u: Undead, dx: number, dy: number): boolean {
+  let moved = false;
+  if (dx !== 0 && passable(g, u, u.x + dx, u.y)) { u.x += dx; moved = true; }
+  if (dy !== 0 && passable(g, u, u.x, u.y + dy)) { u.y += dy; moved = true; }
+  return moved;
+}
+
+/** 道を塞いでいる壁（なければ null）。 */
+function blockingWall(g: Game, x: number, y: number): Building | null {
+  const k = g.world.cellOf(x, y);
+  const v = g.world.nav[k];
+  if (v !== N_WALL && v !== N_GATE) return null;
+  return g.building(g.world.navOwner[k]) ?? null;
+}
+
+export function computeFlow(g: Game): void {
+  const targets = standingOccupied(g).map((b) => ({ x: b.doorX, y: b.doorY }));
+  if (!targets.length) targets.push({ x: g.world.vx, y: g.world.vy });
+  g.flow.compute(g.world, targets, (owner) => {
+    const b = g.building(owner);
+    return b ? 4 + b.hp / 12 : 10;
+  });
+}
+
+// ---- 夜の始まりと終わり ----
+
+let killedAtDusk = 0;
+let deathsAtDusk = 0;
+
+export function beginNight(g: Game): void {
+  const unpurified = g.world.sites.filter((s) => !s.purified).length;
+  g.nightBudget = Math.floor(2 + g.clock.day * 1.1 + unpurified * 0.5);
+  g.nightSpawned = 0;
+  killedAtDusk = g.stats.killed;
+  deathsAtDusk = g.stats.deaths;
+  if (g.clock.day === 4) g.addLog('墓所の土が蠢いている。今夜は骸骨兵も来るだろう。', 'bad');
+  if (g.clock.day === 6) g.addLog('冷たい風が吹く。死霊が彷徨い出る夜だ。', 'bad');
+}
+
+export function endNight(g: Game): string {
+  for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0) u.burnT = 0.01;
+  const killed = g.stats.killed - killedAtDusk;
+  const deaths = g.stats.deaths - deathsAtDusk;
+  g.nightBudget = 0;
+  let s = `昨夜は${killed}体を討った。`;
+  if (deaths > 0) s += `村は${deaths}人を失った。`;
+  return s;
+}
+
+function spawnPlan(g: Game): UndeadKind {
+  const day = g.clock.day;
+  const r = g.rng.next();
+  if (day >= 6 && r < 0.2) return 'wraith';
+  if (day >= 4 && r < 0.45) return 'skeleton';
+  return 'zombie';
+}
+
+function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: number): Undead {
+  const st = USTATS[kind];
+  const u: Undead = {
+    id: g.id(), kind, x, y, dir: 0, hp: st.hp, maxHp: st.hp, guard: st.guard, maxGuard: st.guard,
+    staggerT: 0, attackT: 0, winding: false, cooldown: 0, targetKind: 'none', targetId: -1,
+    anim: g.rng.range(0, 4), moving: false, hurtT: 0, siteId, burnT: 0, deadT: 0, stuckT: 0,
+  };
+  g.undead.push(u);
+  return u;
+}
+
+function updateSpawning(g: Game, dt: number): void {
+  if (!g.night || g.nightSpawned >= g.nightBudget) return;
+  const nl = nightLen(g.clock.day);
+  const sinceDusk = g.clock.t - dayLen(g.clock.day);
+  // 夜の前半に、3 つの波に分けて出す。
+  const waveTimes = [8, nl * 0.28, nl * 0.5];
+  const waveShare = [0.4, 0.35, 0.25];
+  let allowed = 0;
+  waveTimes.forEach((t, i) => { if (sinceDusk >= t) allowed += waveShare[i]; });
+  const target = Math.round(g.nightBudget * Math.min(1, allowed + 1e-6));
+  if (g.nightSpawned >= target) return;
+  if (!g.rng.chance(dt * 4)) return;
+  const sites = g.world.sites.filter((s) => !s.purified);
+  if (!sites.length) return;
+  const s = g.rng.pick(sites);
+  let kind = spawnPlan(g);
+  if (USTATS[kind].cost > g.nightBudget - g.nightSpawned) kind = 'zombie';
+  const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(0, s.r * 0.6);
+  let x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
+  if (kind !== 'wraith' && g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = s.x; y = s.y; }
+  spawn(g, kind, x, y, s.id);
+  g.nightSpawned += USTATS[kind].cost;
+}
+
+// ---- 毎 tick ----
+
+export function update(g: Game, dt: number): void {
+  updateSpawning(g, dt);
+  const k = g.knight;
+  for (const u of g.undead) {
+    if (u.deadT > 0) {
+      u.deadT += dt;
+      continue;
+    }
+    u.hurtT = Math.max(0, u.hurtT - dt);
+    u.cooldown = Math.max(0, u.cooldown - dt);
+    if (u.burnT > 0) {
+      u.burnT += dt;
+      if (g.rng.chance(dt * 6)) g.addFx({ kind: 'burn', x: u.x + g.rng.range(-5, 5), y: u.y, z: g.rng.range(0, 16), life: 0.8 });
+      if (u.burnT > 1.6 + (u.id % 7) * 0.3) kill(g, u, false);
+      continue;
+    }
+    if (u.staggerT > 0) {
+      u.staggerT -= dt;
+      if (u.staggerT <= 0) u.guard = u.maxGuard * 0.5;
+      continue;
+    }
+    if (u.kind === 'skeleton' && u.guard < u.maxGuard) u.guard = Math.min(u.maxGuard, u.guard + dt * 6);
+
+    let speed = USTATS[u.kind].speed;
+    // 死霊は灯りの近くで弱る。
+    if (u.kind === 'wraith') {
+      const light = lightAt(g, u.x, u.y);
+      if (light > 0.15) {
+        speed *= 1 - 0.55 * light;
+        u.hp -= 7 * light * dt;
+        if (g.rng.chance(dt * 3 * light)) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 14, life: 0.6 });
+        if (u.hp <= 0) { kill(g, u, true); continue; }
+      }
+    }
+
+    // 攻撃の予備動作。
+    if (u.winding) {
+      u.attackT += dt;
+      if (u.attackT >= USTATS[u.kind].wind) resolveAttack(g, u);
+      continue;
+    }
+
+    // 標的を選ぶ。
+    u.anim += dt;
+    if (Math.floor(u.anim * 2) !== Math.floor((u.anim - dt) * 2)) chooseTarget(g, u);
+
+    let tx: number | null = null, ty: number | null = null, inRange = false;
+    if (u.targetKind === 'knight' && !k.dead) {
+      tx = k.x; ty = k.y;
+      inRange = dist(u.x, u.y, k.x, k.y) < USTATS[u.kind].range;
+    } else if (u.targetKind === 'resident') {
+      const r = g.resident(u.targetId);
+      if (r && r.alive) {
+        if (r.inside != null) {
+          const b = g.building(r.inside);
+          if (b) { tx = b.doorX; ty = b.doorY; inRange = dist(u.x, u.y, b.doorX, b.doorY) < 16; }
+        } else {
+          tx = r.x; ty = r.y;
+          inRange = dist(u.x, u.y, r.x, r.y) < USTATS[u.kind].range;
+        }
+      } else u.targetKind = 'none';
+    } else if (u.targetKind === 'building') {
+      const b = g.building(u.targetId);
+      if (b && isStanding(b)) {
+        const d = buildingDist(u.x, u.y, b);
+        inRange = d < 12;
+        if (!inRange) {
+          tx = isWall(b.type) ? b.x : b.doorX;
+          ty = isWall(b.type) ? b.y : b.doorY;
+        }
+      } else u.targetKind = 'none';
+    }
+
+    if (inRange && u.cooldown <= 0) {
+      u.winding = true;
+      u.attackT = 0;
+      u.moving = false;
+      if (tx != null && ty != null) faceTo(u, tx - u.x, ty - u.y);
+      continue;
+    }
+    if (inRange) { u.moving = false; continue; }
+
+    // 移動。
+    let mx = 0, my = 0;
+    if (tx != null && ty != null && (u.kind === 'wraith' || dist(u.x, u.y, tx, ty) < 160) && u.stuckT < 1.2) {
+      mx = tx - u.x; my = ty - u.y;
+    } else {
+      const nk = g.flow.next(g.world, u.x, u.y);
+      if (nk >= 0) {
+        const c = cellCenter(nk);
+        mx = c.x - u.x; my = c.y - u.y;
+      } else {
+        // 流れ場の終点：扉の前。近くの建物を叩く。
+        const b = nearestTargetBuilding(g, u);
+        if (b) { u.targetKind = 'building'; u.targetId = b.id; }
+      }
+    }
+    const l = Math.hypot(mx, my);
+    if (l > 0.5) {
+      const sx = (mx / l) * speed * dt, sy = (my / l) * speed * dt;
+      const moved = moveUndead(g, u, sx, sy);
+      u.moving = moved;
+      faceTo(u, mx, my);
+      if (!moved || (Math.abs(sx) > 0 && !passable(g, u, u.x + sx * 3, u.y + sy * 3))) {
+        u.stuckT += dt;
+        // 壁に阻まれたら壊しにかかる。
+        const wall = blockingWall(g, u.x + (mx / l) * 8, u.y + (my / l) * 8);
+        if (wall && u.kind !== 'wraith') {
+          u.targetKind = 'building';
+          u.targetId = wall.id;
+        }
+      } else u.stuckT = Math.max(0, u.stuckT - dt * 0.5);
+    } else u.moving = false;
+  }
+  separate(g);
+  // 倒れた死体を片付ける。
+  g.undead = g.undead.filter((u) => u.deadT < 2.5);
+}
+
+/** 建物の縁までの距離。 */
+function buildingDist(x: number, y: number, b: Building): number {
+  if (isWall(b.type)) {
+    const ca = Math.cos(b.rot), sa = Math.sin(b.rot), h = b.w / 2;
+    return segDist(x, y, b.x - ca * h, b.y - sa * h, b.x + ca * h, b.y + sa * h) - b.d / 2;
+  }
+  const dx = Math.max(0, Math.abs(x - b.x) - b.w / 2), dy = Math.max(0, Math.abs(y - b.y) - b.d / 2);
+  return Math.hypot(dx, dy);
+}
+
+function faceTo(u: Undead, dx: number, dy: number): void {
+  if (Math.abs(dx) > Math.abs(dy)) u.dir = dx < 0 ? 1 : 2;
+  else u.dir = dy < 0 ? 3 : 0;
+}
+
+function nearestTargetBuilding(g: Game, u: Undead): Building | null {
+  let best: Building | null = null, bd = 40;
+  for (const b of g.buildings) {
+    if (!isStanding(b) || isWall(b.type) || BUILD_DEFS[b.type].walkable || b.maxHp >= 9000) continue;
+    const d = dist(u.x, u.y, b.doorX, b.doorY);
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+
+function chooseTarget(g: Game, u: Undead): void {
+  const k = g.knight;
+  // 死霊は住民を狙う（壁を抜けて家の中まで）。
+  if (u.kind === 'wraith') {
+    if (!k.dead && dist(u.x, u.y, k.x, k.y) < 26) { u.targetKind = 'knight'; return; }
+    let best: Resident | null = null, bd = 900;
+    for (const r of g.residents) {
+      if (!r.alive) continue;
+      const d = dist(u.x, u.y, r.x, r.y) + (r.inside != null ? 40 : 0);
+      if (d < bd) { bd = d; best = r; }
+    }
+    if (best) { u.targetKind = 'resident'; u.targetId = best.id; }
+    else if (!k.dead) u.targetKind = 'knight';
+    return;
+  }
+  let bestD = 150, kind: Undead['targetKind'] = 'none', id = -1;
+  if (!k.dead) {
+    const d = dist(u.x, u.y, k.x, k.y);
+    if (d < bestD) { bestD = d; kind = 'knight'; }
+  }
+  for (const r of g.residents) {
+    if (!r.alive || r.inside != null) continue;
+    const d = dist(u.x, u.y, r.x, r.y);
+    if (d < bestD) { bestD = d; kind = 'resident'; id = r.id; }
+  }
+  if (kind !== 'none') {
+    u.targetKind = kind;
+    u.targetId = id;
+    return;
+  }
+  if (u.targetKind === 'building') {
+    const b = g.building(u.targetId);
+    if (b && isStanding(b) && dist(u.x, u.y, b.x, b.y) < Math.max(b.w, b.d) + 20) return;
+  }
+  u.targetKind = 'none';
+  const b = nearestTargetBuilding(g, u);
+  if (b && b.occupants.length) { u.targetKind = 'building'; u.targetId = b.id; }
+}
+
+function resolveAttack(g: Game, u: Undead): void {
+  const st = USTATS[u.kind];
+  u.winding = false;
+  u.cooldown = st.cd;
+  const k = g.knight;
+  if (u.targetKind === 'knight' && !k.dead) {
+    if (dist(u.x, u.y, k.x, k.y) < st.range + 6) hurtKnight(g, st.dmg, u.x, u.y);
+    else g.play('swing', u.x, u.y, 0.5);
+    if (u.kind === 'zombie' && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
+    return;
+  }
+  if (u.targetKind === 'resident') {
+    const r = g.resident(u.targetId);
+    if (!r || !r.alive) return;
+    if (r.inside != null) {
+      const b = g.building(r.inside);
+      if (!b) return;
+      if (u.kind === 'wraith') {
+        // 壁越しに、中の住民の命を啜る。
+        hurtResident(g, r, st.dmg * 0.6, u.kind);
+        g.play('wraith_shriek', u.x, u.y, 0.6);
+      } else hitBuilding(g, u, b);
+      return;
+    }
+    if (dist(u.x, u.y, r.x, r.y) < st.range + 6) {
+      hurtResident(g, r, st.dmg, u.kind);
+      if (u.kind === 'wraith') g.play('wraith_shriek', u.x, u.y, 0.7);
+    }
+    return;
+  }
+  if (u.targetKind === 'building') {
+    const b = g.building(u.targetId);
+    if (b) hitBuilding(g, u, b);
+  }
+}
+
+function hitBuilding(g: Game, u: Undead, b: Building): void {
+  const st = USTATS[u.kind];
+  if (st.bdmg <= 0) return;
+  u.cooldown = st.cd + 0.9;
+  g.play('wall_hit', u.x, u.y, 0.6);
+  g.addFx({ kind: 'dust', x: (u.x + b.x) / 2, y: (u.y + b.y) / 2, z: 6, life: 0.4 });
+  if (damageBuilding(g, b, st.bdmg)) {
+    if (b.occupants.length) evacuate(g, b);
+    u.targetKind = 'none';
+  }
+}
+
+function separate(g: Game): void {
+  const us = g.undead;
+  for (let i = 0; i < us.length; i++) {
+    const a = us[i];
+    if (a.deadT > 0) continue;
+    for (let j = i + 1; j < us.length; j++) {
+      const b = us[j];
+      if (b.deadT > 0) continue;
+      const dx = b.x - a.x, dy = b.y - a.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 > 0 && d2 < 100) {
+        const d = Math.sqrt(d2), push = (10 - d) * 0.25;
+        moveUndead(g, a, (-dx / d) * push, (-dy / d) * push);
+        moveUndead(g, b, (dx / d) * push, (dy / d) * push);
+      }
+    }
+  }
+}
+
+export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: number): void {
+  if (u.deadT > 0) return;
+  u.hp -= dmg;
+  u.hurtT = 0.2;
+  if (u.kind === 'zombie') u.winding = false; // 屍者は怯む
+  moveUndead(g, u, kx, ky);
+  const bone = u.kind === 'skeleton';
+  g.play(bone ? 'hit_bone' : 'hit_flesh', u.x, u.y);
+  g.addFx({ kind: bone ? 'spark' : 'blood', x: u.x, y: u.y, z: 10, life: 0.5 });
+  if (u.hp <= 0) kill(g, u, true);
+}
+
+function kill(g: Game, u: Undead, byHand: boolean): void {
+  u.deadT = 0.01;
+  u.hp = 0;
+  u.winding = false;
+  if (byHand) {
+    g.stats.killed++;
+    g.play(u.kind === 'skeleton' ? 'skeleton_rattle' : u.kind === 'wraith' ? 'wraith_shriek' : 'undead_groan', u.x, u.y, 0.6);
+  }
+}
+
+/** 脅威の度合い（音のため）。 */
+export function threatNear(g: Game, x: number, y: number): number {
+  let t = 0;
+  for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0) t += Math.max(0, 1 - dist(x, y, u.x, u.y) / 260);
+  return Math.min(1, t / 4);
+}

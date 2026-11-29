@@ -1,0 +1,739 @@
+// 画面の描画。見下ろしカメラ（Q/E で 45° 回転）、奥行き順の描画、夜の闇と灯り、天候。
+import type { Game } from '../game/game';
+import type { Building, Resident, Undead } from '../game/types';
+import { Ground } from './ground';
+import { getBaked, SQ, BAKE } from './stack';
+import { BUILD_DEFS, isWall } from '../game/buildings';
+import { knightSprite, residentSprite, undeadSprite, animalSprite, type Dir, type Sprite } from '../art/pixels';
+import { darkness, seasonOf } from '../game/time';
+import { lightSources, nextLightFrame } from '../game/light';
+import { KNIGHT } from '../game/knight';
+import { postOf } from '../game/residents';
+import { clamp, lerp } from '../core/math';
+import { WORLD_W, WORLD_H } from '../game/constants';
+import type { ModelName } from '../art/models';
+
+export class Camera {
+  x = 0;
+  y = 0;
+  /** 0..7（45° 刻み）。 */
+  rotIndex = 0;
+  angle = 0;
+  zoom = 2.6;
+  w = 800;
+  h = 600;
+
+  rotate(d: number): void {
+    this.rotIndex = (this.rotIndex + d + 8) % 8;
+  }
+
+  update(dt: number, tx: number, ty: number): void {
+    this.x = lerp(this.x, tx, 1 - Math.exp(-dt * 8));
+    this.y = lerp(this.y, ty, 1 - Math.exp(-dt * 8));
+    const target = (this.rotIndex * Math.PI) / 4;
+    let d = target - this.angle;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    this.angle += d * (1 - Math.exp(-dt * 14));
+    if (Math.abs(d) < 0.002) this.angle = target;
+  }
+
+  /** ワールド→画面。 */
+  toScreen(x: number, y: number, z = 0): { x: number; y: number } {
+    const c = Math.cos(this.angle), s = Math.sin(this.angle);
+    const dx = x - this.x, dy = y - this.y;
+    const rx = dx * c - dy * s, ry = dx * s + dy * c;
+    return { x: this.w / 2 + rx * this.zoom, y: this.h / 2 + ry * this.zoom * SQ - z * this.zoom };
+  }
+
+  /** 画面→ワールド（地面の高さ 0）。 */
+  toWorld(sx: number, sy: number): { x: number; y: number } {
+    const rx = (sx - this.w / 2) / this.zoom, ry = (sy - this.h / 2) / (this.zoom * SQ);
+    const c = Math.cos(this.angle), s = Math.sin(this.angle);
+    return { x: this.x + rx * c + ry * s, y: this.y - rx * s + ry * c };
+  }
+
+  /** 画面上の方向ベクトルをワールドの方向へ。 */
+  screenDirToWorld(dx: number, dy: number): { x: number; y: number } {
+    const c = Math.cos(this.angle), s = Math.sin(this.angle);
+    return { x: dx * c + dy * s, y: -dx * s + dy * c };
+  }
+
+  /** ワールドの角度から 4 方向の向き。 */
+  dirOf(worldAngle: number): Dir {
+    const a = worldAngle + this.angle;
+    const vx = Math.cos(a), vy = Math.sin(a);
+    if (Math.abs(vx) > Math.abs(vy)) return vx < 0 ? 1 : 2;
+    return vy < 0 ? 3 : 0;
+  }
+
+  matrix(): number[] {
+    const c = Math.cos(this.angle), s = Math.sin(this.angle), z = this.zoom;
+    const a = z * c, b = z * SQ * s, cc = -z * s, d = z * SQ * c;
+    const e = this.w / 2 - (a * this.x + cc * this.y);
+    const f = this.h / 2 - (b * this.x + d * this.y);
+    return [a, b, cc, d, e, f];
+  }
+
+  /** 見えている範囲のワールド矩形。 */
+  viewRect(margin = 80): { x0: number; y0: number; x1: number; y1: number } {
+    const pts = [this.toWorld(0, 0), this.toWorld(this.w, 0), this.toWorld(0, this.h), this.toWorld(this.w, this.h)];
+    return {
+      x0: Math.min(...pts.map((p) => p.x)) - margin,
+      y0: Math.min(...pts.map((p) => p.y)) - margin,
+      x1: Math.max(...pts.map((p) => p.x)) + margin,
+      y1: Math.max(...pts.map((p) => p.y)) + margin,
+    };
+  }
+}
+
+const DIR_ANGLE = [Math.PI / 2, Math.PI, 0, -Math.PI / 2];
+
+interface Drawable {
+  key: number;
+  draw: () => void;
+}
+
+interface Particle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  life: number;
+}
+
+export interface RenderExtras {
+  /** 調べられる対象と、その説明。 */
+  prompt: { x: number; y: number; z: number; text: string } | null;
+  /** 住民手帳で選んでいる住民。 */
+  tracked: number | null;
+  /** 持ち場を指している最中のマウス位置。 */
+  placing: { x: number; y: number } | null;
+  time: number;
+}
+
+export class Renderer {
+  readonly canvas: HTMLCanvasElement;
+  readonly ctx: CanvasRenderingContext2D;
+  readonly cam = new Camera();
+  ground: Ground | null = null;
+  private dark: HTMLCanvasElement;
+  private dctx: CanvasRenderingContext2D;
+  private particles: Particle[] = [];
+  private dpr = 1;
+
+  constructor(canvas: HTMLCanvasElement) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d')!;
+    this.dark = document.createElement('canvas');
+    this.dctx = this.dark.getContext('2d')!;
+    this.resize();
+  }
+
+  setWorld(g: Game): void {
+    this.ground = new Ground(g.world);
+    this.cam.x = g.knight.x;
+    this.cam.y = g.knight.y;
+  }
+
+  resize(): void {
+    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    const w = window.innerWidth, h = window.innerHeight;
+    this.canvas.width = Math.round(w * this.dpr);
+    this.canvas.height = Math.round(h * this.dpr);
+    this.canvas.style.width = `${w}px`;
+    this.canvas.style.height = `${h}px`;
+    this.cam.w = this.canvas.width;
+    this.cam.h = this.canvas.height;
+    this.dark.width = Math.ceil(this.canvas.width / 2);
+    this.dark.height = Math.ceil(this.canvas.height / 2);
+  }
+
+  get scale(): number {
+    return this.dpr;
+  }
+
+  render(g: Game, dt: number, ex: RenderExtras): void {
+    nextLightFrame();
+    const ctx = this.ctx, cam = this.cam;
+    const zoom0 = cam.zoom;
+    cam.zoom = zoom0 * this.dpr;
+    const shake = g.shake;
+    const sx = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0, sy = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0;
+    cam.x += sx / cam.zoom;
+    cam.y += sy / cam.zoom;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#0c0d0f';
+    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    const view = cam.viewRect(120);
+    this.ground?.draw(ctx, cam.matrix(), view);
+
+    // 季節の色合い。
+    const season = seasonOf(g.clock.day);
+    if (season === 3) {
+      ctx.fillStyle = 'rgba(205,210,218,0.34)';
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    } else if (season === 2) {
+      ctx.fillStyle = 'rgba(120,80,30,0.08)';
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    }
+
+    this.drawGroundMarks(g, ex);
+    const list: Drawable[] = [];
+    this.collect(g, view, list, ex);
+    list.sort((a, b) => a.key - b.key);
+    for (const d of list) d.draw();
+    this.drawFx(g, ex.time);
+    this.drawBubbles(g);
+
+    // 天候と闇。
+    this.drawWeather(g, dt);
+    this.drawDarkness(g, ex.time);
+    if (g.lightning > 0) {
+      ctx.fillStyle = `rgba(220,225,240,${g.lightning * 0.35})`;
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    }
+    this.drawPrompt(ex);
+    this.drawTracker(g, ex);
+    this.drawVignette();
+
+    cam.x -= sx / cam.zoom;
+    cam.y -= sy / cam.zoom;
+    cam.zoom = zoom0;
+  }
+
+  // ---- 地面に描くもの（影・持ち場の印など） ----
+
+  private drawGroundMarks(g: Game, ex: RenderExtras): void {
+    const ctx = this.ctx, cam = this.cam;
+    // 見張りの持ち場。
+    for (const r of g.residents) {
+      if (!r.alive || r.job !== 'watchman') continue;
+      const p = postOf(g, r);
+      const s = cam.toScreen(p.x, p.y);
+      ctx.strokeStyle = 'rgba(156,128,64,0.45)';
+      ctx.lineWidth = 1.5 * this.dpr;
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y, 9 * cam.zoom, 9 * cam.zoom * SQ, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (ex.placing) {
+      const s = cam.toScreen(ex.placing.x, ex.placing.y);
+      ctx.strokeStyle = 'rgba(200,170,90,0.9)';
+      ctx.lineWidth = 2 * this.dpr;
+      ctx.beginPath();
+      ctx.ellipse(s.x, s.y, 10 * cam.zoom, 10 * cam.zoom * SQ, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    // 計画中の柵の区画（薄い線）。
+    for (const b of g.buildings) {
+      if (b.progress > 0 || !isWall(b.type)) continue;
+      const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
+      const a = cam.toScreen(b.x - ca * 16, b.y - sa * 16), c = cam.toScreen(b.x + ca * 16, b.y + sa * 16);
+      ctx.strokeStyle = 'rgba(156,128,64,0.5)';
+      ctx.setLineDash([4 * this.dpr, 4 * this.dpr]);
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(c.x, c.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+
+  private shadow(x: number, y: number, r: number, alpha = 0.3): void {
+    const s = this.cam.toScreen(x, y);
+    const ctx = this.ctx;
+    ctx.fillStyle = `rgba(10,10,12,${alpha})`;
+    ctx.beginPath();
+    ctx.ellipse(s.x, s.y, r * this.cam.zoom, r * this.cam.zoom * SQ, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // ---- 奥行き順に並べる物 ----
+
+  private collect(g: Game, view: { x0: number; y0: number; x1: number; y1: number }, list: Drawable[], ex: RenderExtras): void {
+    const cam = this.cam;
+    const inView = (x: number, y: number, m = 0) => x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m;
+    const keyOf = (x: number, y: number) => cam.toScreen(x, y).y;
+
+    // 物（木・岩・墓石・廃墟）。
+    const props = g.world.props;
+    for (let i = 0; i < props.length; i++) {
+      const p = props[i];
+      if (!inView(p.x, p.y, 40)) continue;
+      let name: ModelName = p.kind as ModelName;
+      let variant = p.variant;
+      if (p.kind === 'tree' && p.amount <= 0) { name = 'stump'; variant = 0; }
+      if (p.kind === 'rock' && p.amount <= 0) continue;
+      if (p.kind === 'stump') { name = 'stump'; variant = 0; }
+      const rot = (i * 2.399) % (Math.PI * 2);
+      const angle = cam.angle + (p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot);
+      list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel(name, variant, p.x, p.y, angle, 0, 1) });
+    }
+
+    // 穢れた祭壇。
+    for (const s of g.world.sites) {
+      if (!inView(s.altarX, s.altarY, 40)) continue;
+      list.push({ key: keyOf(s.altarX, s.altarY), draw: () => this.drawModel('altar', 0, s.altarX, s.altarY, cam.angle, s.purified ? 0.5 : 0, 1) });
+    }
+
+    // 建物。
+    for (const b of g.buildings) {
+      if (!inView(b.x, b.y, 60)) continue;
+      if (b.progress <= 0 && isWall(b.type)) continue;
+      list.push({ key: keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0), draw: () => this.drawBuilding(g, b, ex.time) });
+    }
+
+    // 住民。
+    for (const r of g.residents) {
+      if (!r.alive || r.inside != null || !inView(r.x, r.y)) continue;
+      list.push({ key: keyOf(r.x, r.y), draw: () => this.drawResident(g, r, ex) });
+    }
+
+    // 流れ者。
+    const w = g.wanderer;
+    if (w && inView(w.x, w.y)) {
+      list.push({
+        key: keyOf(w.x, w.y),
+        draw: () => {
+          this.shadow(w.x, w.y, 5);
+          const dirToVillage = Math.atan2(g.world.vy - w.y, g.world.vx - w.x);
+          this.drawSprite(residentSprite(w.look, cam.dirOf(dirToVillage), 'idle', 0), w.x, w.y);
+        },
+      });
+    }
+
+    // アンデッド。
+    for (const u of g.undead) {
+      if (!inView(u.x, u.y)) continue;
+      list.push({ key: keyOf(u.x, u.y), draw: () => this.drawUndead(u, ex.time) });
+    }
+
+    // 動物。
+    for (const a of g.animals) {
+      if (!inView(a.x, a.y)) continue;
+      list.push({
+        key: keyOf(a.x, a.y),
+        draw: () => {
+          if (a.state !== 'down') this.shadow(a.x, a.y, a.kind === 'rabbit' ? 3 : 6, 0.25);
+          const pose = a.state === 'down' ? 'down' : a.state;
+          this.drawSprite(animalSprite(a.kind, cam.dirOf(DIR_ANGLE[a.dir]), pose, Math.floor(a.anim)), a.x, a.y);
+        },
+      });
+    }
+
+    // 騎士。
+    const k = g.knight;
+    if (inView(k.x, k.y) && (!k.dead || k.action === 'down')) {
+      list.push({ key: keyOf(k.x, k.y), draw: () => this.drawKnight(g, ex.time) });
+    }
+    void BAKE;
+  }
+
+  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1): void {
+    const b = getBaked(name, variant, angle, ruin, cut);
+    const s = this.cam.toScreen(x, y);
+    const k = this.cam.zoom / BAKE;
+    const ctx = this.ctx;
+    ctx.imageSmoothingEnabled = false;
+    if (alpha < 1) ctx.globalAlpha = alpha;
+    ctx.drawImage(b.canvas, s.x - b.ax * k, s.y - b.ay * k, b.canvas.width * k, b.canvas.height * k);
+    if (alpha < 1) ctx.globalAlpha = 1;
+  }
+
+  private drawBuilding(g: Game, b: Building, time: number): void {
+    const def = BUILD_DEFS[b.type];
+    let variant = b.variant;
+    if (b.type === 'farm') {
+      const winter = seasonOf(g.clock.day) === 3;
+      const gr = b.growth ?? 0;
+      variant = winter && gr < 0.05 ? 4 : gr >= 1 ? 3 : gr > 0.55 ? 2 : gr > 0.15 ? 1 : 0;
+    }
+    const ruin = b.broken ? 1 : b.progress >= 1 ? clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9 : 0;
+    const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
+    const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
+    this.drawModel(def.model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha);
+    // 篝火と見張り台の炎。
+    if ((b.type === 'brazier' || b.type === 'watchtower') && b.progress >= 1 && !b.broken && darkness(g.clock) > 0.05) {
+      this.flame(b.x, b.y, b.type === 'brazier' ? 8 : 42, time + b.id, b.type === 'brazier' ? 1.2 : 0.9);
+    }
+    // 傷んだ建物の体力（近くにいる時だけ）。
+    if (b.progress >= 1 && b.hp < b.maxHp && b.maxHp < 9000 && Math.hypot(g.knight.x - b.x, g.knight.y - b.y) < 140) {
+      const s = this.cam.toScreen(b.x, b.y, 6);
+      this.bar(s.x, s.y, 18 * this.cam.zoom, b.hp / b.maxHp, '#7a3b2a', b.broken ? '#3a3633' : '#9c8040');
+    }
+  }
+
+  private flame(x: number, y: number, z: number, t: number, size: number): void {
+    const s = this.cam.toScreen(x, y, z);
+    const ctx = this.ctx, zz = this.cam.zoom;
+    for (let i = 0; i < 5; i++) {
+      const f = Math.sin(t * 9 + i * 1.7) * 0.5 + 0.5;
+      const h = (4 + f * 4) * size;
+      const ox = (i - 2) * 0.9 * size;
+      ctx.fillStyle = i % 2 ? `rgba(236,168,72,${0.75})` : `rgba(196,92,40,${0.8})`;
+      ctx.fillRect(s.x + ox * zz - zz * 0.8, s.y - h * zz, zz * 1.6, h * zz);
+    }
+    ctx.fillStyle = 'rgba(250,220,150,0.9)';
+    ctx.fillRect(s.x - zz, s.y - 3 * size * zz, zz * 2, 3 * size * zz);
+  }
+
+  private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash = false): void {
+    const s = this.cam.toScreen(x, y, z);
+    const k = this.cam.zoom;
+    const ctx = this.ctx;
+    ctx.imageSmoothingEnabled = false;
+    if (alpha < 1) ctx.globalAlpha = alpha;
+    const dx = Math.round(s.x - sp.ax * k), dy = Math.round(s.y - sp.ay * k);
+    ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
+    if (flash) {
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.globalAlpha = 0.5;
+      ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
+      ctx.globalCompositeOperation = 'source-over';
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  private drawResident(g: Game, r: Resident, ex: RenderExtras): void {
+    this.shadow(r.x, r.y, r.age < 15 ? 3.5 : 5);
+    const pose = r.state === 'fight' && r.attackT > 0 ? 'attack' : r.state === 'work' ? 'work' : r.moving ? 'walk' : 'idle';
+    const frame = pose === 'attack' ? Math.min(2, Math.floor(r.attackT / 0.15)) : Math.floor(r.anim);
+    this.drawSprite(residentSprite(r.look, this.cam.dirOf(DIR_ANGLE[r.dir]), pose, frame), r.x, r.y, 0, 1, r.hurtT > 0);
+    if (r.carrying) {
+      const s = this.cam.toScreen(r.x, r.y, 26);
+      const col = r.carrying.res === 'wood' ? '#7a5a3a' : r.carrying.res === 'stone' ? '#8a8a84' : '#9c8040';
+      this.ctx.fillStyle = col;
+      this.ctx.fillRect(s.x - 2.5 * this.cam.zoom, s.y - 2.5 * this.cam.zoom, 5 * this.cam.zoom, 4 * this.cam.zoom);
+    }
+    if (r.hp < 60) {
+      const s = this.cam.toScreen(r.x, r.y, 28);
+      this.bar(s.x, s.y, 10 * this.cam.zoom, r.hp / 100, '#7a3b2a', '#a85a40');
+    }
+    if (ex.tracked === r.id) {
+      const s = this.cam.toScreen(r.x, r.y, 32);
+      const ctx = this.ctx, z = this.cam.zoom;
+      ctx.fillStyle = '#c8a860';
+      ctx.beginPath();
+      ctx.moveTo(s.x - 3 * z, s.y - 4 * z);
+      ctx.lineTo(s.x + 3 * z, s.y - 4 * z);
+      ctx.lineTo(s.x, s.y);
+      ctx.fill();
+    }
+    void g;
+  }
+
+  private drawUndead(u: Undead, time: number): void {
+    const dead = u.deadT > 0;
+    if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : 5);
+    let pose: 'walk' | 'attack' | 'guard' | 'stagger' | 'down' = 'walk';
+    let frame = Math.floor(u.anim * (u.kind === 'zombie' ? 4 : 6));
+    if (dead) pose = 'down';
+    else if (u.staggerT > 0) pose = 'stagger';
+    else if (u.winding) { pose = 'attack'; frame = u.attackT < 0.6 * 0.8 ? 0 : 1; }
+    else if (u.cooldown > 0.7 && !u.moving) { pose = 'attack'; frame = 2; }
+    else if (u.kind === 'skeleton' && !u.moving && u.guard > 0) pose = 'guard';
+    const alpha = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
+    const z = u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : 0;
+    this.drawSprite(undeadSprite(u.kind, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame), u.x, u.y, z, alpha, u.hurtT > 0);
+    if (!dead && u.hp < u.maxHp) {
+      const s = this.cam.toScreen(u.x, u.y, u.kind === 'altarlord' ? 40 : 28);
+      this.bar(s.x, s.y, (u.kind === 'altarlord' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80');
+    }
+    if (!dead && u.kind === 'skeleton' && u.guard < u.maxGuard) {
+      const s = this.cam.toScreen(u.x, u.y, 31);
+      this.bar(s.x, s.y, 10 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
+    }
+  }
+
+  private drawKnight(g: Game, time: number): void {
+    const k = g.knight;
+    this.shadow(k.x, k.y, 6, 0.35);
+    let pose: 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down' = 'idle';
+    let frame = Math.floor(k.anim);
+    if (k.dead) pose = 'down';
+    else if (k.action === 'attack') { pose = 'attack'; frame = k.actionT < KNIGHT.attackWind ? 0 : k.actionT < KNIGHT.attackHit + 0.1 ? 1 : 2; }
+    else if (k.action === 'dodge') pose = 'dodge';
+    else if (k.action === 'hurt' || k.action === 'stagger') pose = 'hurt';
+    else if (k.blocking) pose = 'block';
+    else if (k.moving) pose = 'walk';
+    if (k.offhand === 'torch' && pose !== 'walk' && pose !== 'attack') frame = Math.floor(time * 8);
+    const sp = knightSprite(k.offhand, this.cam.dirOf(k.facing), pose, frame);
+    const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
+    this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
+  }
+
+  private bar(x: number, y: number, w: number, f: number, bg: string, fg: string): void {
+    const ctx = this.ctx, h = Math.max(2, this.cam.zoom * 1.1);
+    ctx.fillStyle = 'rgba(12,12,14,0.8)';
+    ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
+    ctx.fillStyle = bg;
+    ctx.fillRect(x - w / 2, y, w, h);
+    ctx.fillStyle = fg;
+    ctx.fillRect(x - w / 2, y, w * clamp(f, 0, 1), h);
+  }
+
+  // ---- 演出 ----
+
+  private drawFx(g: Game, time: number): void {
+    const ctx = this.ctx, cam = this.cam, z = cam.zoom;
+    for (const f of g.fx) {
+      const p = f.t / f.life;
+      const s = cam.toScreen(f.x, f.y, f.z);
+      switch (f.kind) {
+        case 'slash': {
+          // 剣の弧（地面に沿った扇）。
+          const a0 = f.angle! - KNIGHT.attackArc, a1 = f.angle! + KNIGHT.attackArc;
+          ctx.strokeStyle = `rgba(226,222,206,${0.75 * (1 - p)})`;
+          ctx.lineWidth = 2.2 * z;
+          ctx.beginPath();
+          for (let i = 0; i <= 12; i++) {
+            const a = lerp(a0, a1, i / 12);
+            const r = KNIGHT.attackRange * (0.75 + 0.2 * Math.sin((i / 12) * Math.PI));
+            const q = cam.toScreen(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 10);
+            if (i === 0) ctx.moveTo(q.x, q.y);
+            else ctx.lineTo(q.x, q.y);
+          }
+          ctx.stroke();
+          break;
+        }
+        case 'spark':
+          for (let i = 0; i < 5; i++) {
+            const a = i * 1.3 + f.x;
+            const r = p * 10 * z;
+            ctx.fillStyle = `rgba(240,210,140,${1 - p})`;
+            ctx.fillRect(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.6 - p * 4 * z, z, z);
+          }
+          break;
+        case 'blood':
+          for (let i = 0; i < 6; i++) {
+            const a = i * 1.1 + f.y;
+            const r = (0.3 + p) * 7 * z;
+            ctx.fillStyle = `rgba(90,24,20,${1 - p})`;
+            ctx.fillRect(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.5 + p * p * 10 * z, z * 1.2, z * 1.2);
+          }
+          break;
+        case 'dust':
+          ctx.fillStyle = `rgba(120,112,96,${0.4 * (1 - p)})`;
+          ctx.beginPath();
+          ctx.ellipse(s.x, s.y, (4 + p * 10) * z, (2 + p * 5) * z, 0, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+        case 'burn':
+          ctx.fillStyle = `rgba(${200 + 40 * (1 - p)},${120 * (1 - p) + 60},40,${0.8 * (1 - p)})`;
+          ctx.fillRect(s.x - z, s.y - p * 14 * z, z * 2, z * 2);
+          break;
+        case 'heal':
+          for (let i = 0; i < 6; i++) {
+            const a = i * 1.05 + time;
+            ctx.fillStyle = `rgba(214,190,120,${0.9 * (1 - p)})`;
+            ctx.fillRect(s.x + Math.cos(a) * 8 * z, s.y - p * 16 * z + Math.sin(a) * 3 * z, z, z);
+          }
+          break;
+        case 'text':
+          ctx.font = `${Math.round(5 * z)}px "Shippori Mincho", serif`;
+          ctx.textAlign = 'center';
+          ctx.fillStyle = `rgba(214,190,120,${1 - p})`;
+          ctx.fillText(f.text ?? '', s.x, s.y - p * 10 * z);
+          break;
+      }
+    }
+  }
+
+  private drawBubbles(g: Game): void {
+    const ctx = this.ctx, cam = this.cam, z = cam.zoom;
+    const fs = Math.round(4.4 * z);
+    ctx.font = `${fs}px "Shippori Mincho", serif`;
+    ctx.textAlign = 'center';
+    for (const r of g.residents) {
+      if (!r.alive || !r.sayText || r.inside != null) continue;
+      const s = cam.toScreen(r.x, r.y, 34);
+      const w = ctx.measureText(r.sayText).width + fs;
+      const h = fs * 1.6;
+      ctx.globalAlpha = clamp(r.sayT, 0, 1);
+      ctx.fillStyle = 'rgba(214,200,168,0.92)';
+      ctx.strokeStyle = 'rgba(40,34,28,0.9)';
+      ctx.lineWidth = Math.max(1, z * 0.4);
+      ctx.beginPath();
+      ctx.rect(s.x - w / 2, s.y - h, w, h);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(s.x - 2 * z, s.y);
+      ctx.lineTo(s.x, s.y + 2.5 * z);
+      ctx.lineTo(s.x + 2 * z, s.y);
+      ctx.fill();
+      ctx.fillStyle = '#2a2420';
+      ctx.fillText(r.sayText, s.x, s.y - h * 0.3);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  private drawPrompt(ex: RenderExtras): void {
+    if (!ex.prompt) return;
+    const ctx = this.ctx, z = this.cam.zoom;
+    const s = this.cam.toScreen(ex.prompt.x, ex.prompt.y, ex.prompt.z);
+    const fs = Math.round(4.6 * z);
+    ctx.font = `${fs}px "Shippori Mincho", serif`;
+    ctx.textAlign = 'center';
+    const t = ex.prompt.text;
+    const w = ctx.measureText(t).width + fs * 1.2;
+    ctx.fillStyle = 'rgba(16,16,18,0.82)';
+    ctx.fillRect(s.x - w / 2, s.y - fs * 1.5, w, fs * 1.5);
+    ctx.strokeStyle = 'rgba(156,128,64,0.8)';
+    ctx.lineWidth = Math.max(1, z * 0.35);
+    ctx.strokeRect(s.x - w / 2, s.y - fs * 1.5, w, fs * 1.5);
+    ctx.fillStyle = '#d8c8a0';
+    ctx.fillText(t, s.x, s.y - fs * 0.42);
+  }
+
+  /** 選んだ住民が画面の外にいれば、画面端に矢印を出す。 */
+  private drawTracker(g: Game, ex: RenderExtras): void {
+    if (ex.tracked == null) return;
+    const r = g.resident(ex.tracked);
+    if (!r || !r.alive) return;
+    const b = r.inside != null ? g.building(r.inside) : null;
+    const x = b ? b.x : r.x, y = b ? b.y : r.y;
+    const s = this.cam.toScreen(x, y, 10);
+    const W = this.canvas.width, H = this.canvas.height, m = 40 * this.dpr;
+    if (s.x > m && s.x < W - m && s.y > m && s.y < H - m) return;
+    const cx = W / 2, cy = H / 2;
+    const a = Math.atan2(s.y - cy, s.x - cx);
+    const t = Math.min((W / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(a) || 1e-6));
+    const px = cx + Math.cos(a) * t, py = cy + Math.sin(a) * t;
+    const ctx = this.ctx, z = 10 * this.dpr;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(a);
+    ctx.fillStyle = '#c8a860';
+    ctx.strokeStyle = '#1a1714';
+    ctx.lineWidth = 2 * this.dpr;
+    ctx.beginPath();
+    ctx.moveTo(z, 0);
+    ctx.lineTo(-z * 0.7, -z * 0.7);
+    ctx.lineTo(-z * 0.3, 0);
+    ctx.lineTo(-z * 0.7, z * 0.7);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    ctx.font = `${Math.round(12 * this.dpr)}px "Shippori Mincho", serif`;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#d8c8a0';
+    ctx.fillText(r.name, px - Math.cos(a) * 26 * this.dpr, py - Math.sin(a) * 22 * this.dpr + 4 * this.dpr);
+  }
+
+  // ---- 天候 ----
+
+  private drawWeather(g: Game, dt: number): void {
+    const ctx = this.ctx;
+    const W = this.canvas.width, H = this.canvas.height;
+    const w = g.weather;
+    if (w === 'cloudy' || w === 'rain' || w === 'storm') {
+      ctx.fillStyle = `rgba(30,34,40,${w === 'cloudy' ? 0.12 : w === 'rain' ? 0.2 : 0.3})`;
+      ctx.fillRect(0, 0, W, H);
+    }
+    const want = w === 'rain' ? 260 : w === 'storm' ? 480 : w === 'snow' ? 240 : 0;
+    while (this.particles.length < want) {
+      this.particles.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, life: Math.random() });
+    }
+    if (this.particles.length > want) this.particles.length = want;
+    const d = this.dpr;
+    if (w === 'snow') {
+      ctx.fillStyle = 'rgba(230,232,236,0.8)';
+      for (const p of this.particles) {
+        p.life += dt;
+        p.x += (Math.sin(p.life * 1.3 + p.y * 0.01) * 18 - 10) * dt * d;
+        p.y += 34 * dt * d * (0.6 + (p.life % 1) * 0.6);
+        if (p.y > H) { p.y = -4; p.x = Math.random() * W; }
+        if (p.x < 0) p.x += W;
+        const sz = (1.5 + ((p.x * 7) % 1.5)) * d;
+        ctx.fillRect(p.x, p.y, sz, sz);
+      }
+    } else if (want > 0) {
+      ctx.strokeStyle = w === 'storm' ? 'rgba(170,180,196,0.42)' : 'rgba(160,170,186,0.34)';
+      ctx.lineWidth = 1 * d;
+      ctx.beginPath();
+      const vx = (w === 'storm' ? -160 : -60) * d, vy = 520 * d;
+      for (const p of this.particles) {
+        p.x += vx * dt;
+        p.y += vy * dt;
+        if (p.y > H) { p.y = -20 * d; p.x = Math.random() * (W + 200 * d); }
+        if (p.x < -20) p.x += W + 40;
+        ctx.moveTo(p.x, p.y);
+        ctx.lineTo(p.x - vx * 0.025, p.y - vy * 0.025);
+      }
+      ctx.stroke();
+    }
+  }
+
+  private drawDarkness(g: Game, time: number): void {
+    let dk = darkness(g.clock);
+    if (g.weather === 'storm') dk = Math.min(1, dk + 0.08);
+    if (dk <= 0.01) return;
+    const dc = this.dctx, cam = this.cam;
+    const W = this.dark.width, H = this.dark.height;
+    const sc = W / this.canvas.width;
+    dc.globalCompositeOperation = 'source-over';
+    dc.clearRect(0, 0, W, H);
+    dc.fillStyle = `rgba(6,7,13,${dk * 0.94})`;
+    dc.fillRect(0, 0, W, H);
+    dc.globalCompositeOperation = 'destination-out';
+    const lights = lightSources(g);
+    lights.forEach((l, i) => {
+      const s = cam.toScreen(l.x, l.y, 0);
+      const fl = 1 + Math.sin(time * 11 + i * 2.1) * 0.04 * l.flicker + Math.sin(time * 23 + i) * 0.02 * l.flicker;
+      const r = l.r * cam.zoom * fl * sc;
+      dc.save();
+      dc.translate(s.x * sc, s.y * sc - l.z * cam.zoom * sc * 0.3);
+      dc.scale(1, 0.62);
+      const grd = dc.createRadialGradient(0, 0, 0, 0, 0, r);
+      grd.addColorStop(0, 'rgba(0,0,0,1)');
+      grd.addColorStop(0.45, 'rgba(0,0,0,0.85)');
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      dc.fillStyle = grd;
+      dc.beginPath();
+      dc.arc(0, 0, r, 0, Math.PI * 2);
+      dc.fill();
+      dc.restore();
+    });
+    const ctx = this.ctx;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(this.dark, 0, 0, this.canvas.width, this.canvas.height);
+    // 炎の暖かい照り返し。
+    ctx.globalCompositeOperation = 'lighter';
+    lights.forEach((l, i) => {
+      if (l.warm < 0.5) return;
+      const s = cam.toScreen(l.x, l.y, 0);
+      const fl = 1 + Math.sin(time * 9 + i) * 0.06 * l.flicker;
+      const r = l.r * 0.7 * cam.zoom * fl;
+      ctx.save();
+      ctx.translate(s.x, s.y);
+      ctx.scale(1, 0.6);
+      const grd = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
+      grd.addColorStop(0, `rgba(120,64,20,${0.22 * dk * l.warm})`);
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+    ctx.globalCompositeOperation = 'source-over';
+  }
+
+  private drawVignette(): void {
+    const ctx = this.ctx, W = this.canvas.width, H = this.canvas.height;
+    const grd = ctx.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75);
+    grd.addColorStop(0, 'rgba(0,0,0,0)');
+    grd.addColorStop(1, 'rgba(0,0,0,0.55)');
+    ctx.fillStyle = grd;
+    ctx.fillRect(0, 0, W, H);
+  }
+}
+
+export function clampCam(cam: Camera): void {
+  cam.x = clamp(cam.x, 0, WORLD_W);
+  cam.y = clamp(cam.y, 0, WORLD_H);
+}

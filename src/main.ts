@@ -1,0 +1,283 @@
+// 入口。ゲームの組み立てと、毎フレームの進行。
+import './style.css';
+import { Game, loadSave } from './game/game';
+import { Renderer } from './render/renderer';
+import { UI } from './ui/ui';
+import { Input } from './input';
+import { AudioEngine } from './audio/audio';
+import { findTarget, promptText, interact, type Target } from './interact';
+import { duskTime, darkness } from './game/time';
+import { threatNear } from './game/undead';
+import { clamp, dist } from './core/math';
+import { SAVE_KEY } from './game/constants';
+import type { Resident } from './game/types';
+import type { KnightInput } from './game/knight';
+import { clampToWorld } from './game/knight';
+import { WORLD_W, WORLD_H, RING_R } from './game/constants';
+
+const app = document.getElementById('app')!;
+const canvas = document.createElement('canvas');
+canvas.className = 'view';
+app.appendChild(canvas);
+const loading = document.createElement('div');
+loading.className = 'loading';
+loading.textContent = '灰の中から世界を起こしている……';
+app.appendChild(loading);
+
+const renderer = new Renderer(canvas);
+const ui = new UI(app);
+const input = new Input(canvas);
+const audio = new AudioEngine();
+
+let game: Game;
+let started = false;
+let placing: Resident | null = null;
+let saveT = 0;
+let fallT = 0;
+let time = 0;
+let acc = 0;
+const STEP = 1 / 60;
+
+try {
+  ui.volume = Number(localStorage.getItem('ashen-vigil-volume') ?? '0.6');
+} catch { /* なし */ }
+audio.setVolume(ui.volume);
+ui.onVolume = (v) => {
+  audio.setVolume(v);
+  try { localStorage.setItem('ashen-vigil-volume', String(v)); } catch { /* なし */ }
+};
+input.onGesture = () => audio.unlock();
+
+function newSeed(): number {
+  return (Math.random() * 2 ** 31) | 0;
+}
+
+function boot(): void {
+  const save = loadSave();
+  game = save ? new Game(save.seed, save) : new Game(newSeed());
+  renderer.setWorld(game);
+  loading.remove();
+  if (save) {
+    started = true;
+    game.banner = { text: `${game.clock.day}日目`, sub: '鐘の音が、騎士を呼び戻した。', t: 0 };
+  } else {
+    ui.howto(true, () => {
+      started = true;
+      game.banner = { text: '一日目', sub: '日が沈むまでに備えを。', t: 0 };
+      game.play('bell_dawn');
+    });
+  }
+}
+
+// 開発時のみ：テストから状態を触れるようにする。
+if (import.meta.env.DEV) {
+  (window as unknown as { __av: unknown }).__av = { get game() { return game; }, renderer, ui };
+}
+
+function newWorld(): void {
+  try { localStorage.removeItem(SAVE_KEY); } catch { /* なし */ }
+  game = new Game(newSeed());
+  renderer.setWorld(game);
+  ui.tracked = null;
+  ui.closeModal();
+  placing = null;
+  fallT = 0;
+  started = true;
+  game.banner = { text: '一日目', sub: '新しい灰の中に、四人の生き残りがいる。', t: 0 };
+  game.play('bell_dawn');
+  game.persist();
+}
+ui.onNewWorld = newWorld;
+
+function screenToWorld(cx: number, cy: number): { x: number; y: number } {
+  const cam = renderer.cam;
+  const z = cam.zoom;
+  cam.zoom = z * renderer.scale;
+  const p = cam.toWorld(cx * renderer.scale, cy * renderer.scale);
+  cam.zoom = z;
+  return p;
+}
+
+// ---- キー（UI が開いている時の扱い） ----
+input.onKey = (code) => {
+  if (!started) return false;
+  if (code === 'Escape') {
+    if (placing) { placing = null; ui.toast('持ち場の指示をやめた。'); return true; }
+    if (ui.mode === 'none') { ui.menu(game); game.play('ui_open'); }
+    else if (ui.mode !== 'fallen' && ui.mode !== 'intro') { ui.closeModal(); game.play('ui_close'); }
+    return true;
+  }
+  if (code === 'Tab') {
+    if (ui.mode === 'none') { ui.notebook(game); game.play('ui_open'); }
+    else if (ui.mode === 'notebook') { ui.closeModal(); game.play('ui_close'); }
+    return true;
+  }
+  if (ui.mode === 'dialog' && /^Digit[1-9]$/.test(code)) {
+    ui.pickOption(Number(code.slice(5)));
+    return true;
+  }
+  if (ui.mode === 'dialog' && code === 'KeyF') {
+    ui.closeModal();
+    return true;
+  }
+  return ui.blocking;
+};
+ui.onClose = () => input.clear();
+
+function startRest(): void {
+  if (game.night) return;
+  game.resting = true;
+  game.addLog('騎士は腰を下ろし、夕刻を待った。', 'info');
+}
+
+const hooks = {
+  rest: startRest,
+  beginPlacing: (r: Resident) => {
+    placing = r;
+    ui.toast(`${r.name}の持ち場を左クリックで指せ。（Esc でやめる）`);
+  },
+};
+
+function knightInput(): KnightInput {
+  let mx = 0, my = 0;
+  if (input.isDown('KeyW')) my -= 1;
+  if (input.isDown('KeyS')) my += 1;
+  if (input.isDown('KeyA')) mx -= 1;
+  if (input.isDown('KeyD')) mx += 1;
+  const w = renderer.cam.screenDirToWorld(mx, my);
+  const l = Math.hypot(w.x, w.y);
+  const aim = screenToWorld(input.mouseX, input.mouseY);
+  return {
+    mx: l > 0 ? w.x / l : 0,
+    my: l > 0 ? w.y / l : 0,
+    aimX: aim.x,
+    aimY: aim.y,
+    attack: input.lmbPressed && !placing,
+    block: input.rmb,
+    dodge: input.wasPressed('Space'),
+    swap: input.wasPressed('KeyR'),
+  };
+}
+
+let target: Target | null = null;
+
+function frame(dt: number): void {
+  time += dt;
+  if (!started) {
+    renderer.cam.update(dt, game.knight.x, game.knight.y);
+    renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
+    return;
+  }
+  const paused = ui.blocking || document.hidden;
+
+  if (!paused) {
+    if (input.wasPressed('KeyQ')) renderer.cam.rotate(1);
+    if (input.wasPressed('KeyE')) renderer.cam.rotate(-1);
+    if (input.wheel) renderer.cam.zoom = clamp(renderer.cam.zoom - input.wheel * 0.2, 2.0, 3.6);
+
+    if (game.resting) {
+      // 夕方まで早送り。
+      for (let i = 0; i < 360 && game.resting; i++) {
+        game.update(1 / 30, null);
+        if (game.night || game.clock.t >= duskTime(game.clock.day) || game.fallen) game.resting = false;
+      }
+      if (!game.resting) {
+        game.sfx.length = 0;
+        game.addLog('夕刻。西の空が灰色に沈んでいく。', 'info');
+      }
+    } else {
+      const inp = knightInput();
+      if (placing && input.lmbPressed) {
+        const p = screenToWorld(input.mouseX, input.mouseY);
+        if (dist(p.x, p.y, game.world.vx, game.world.vy) > RING_R + 60) ui.toast('持ち場は村の近くでなければならない。');
+        else {
+          placing.postX = p.x;
+          placing.postY = p.y;
+          ui.toast(`${placing.name}の持ち場を定めた。`);
+          game.play('ui_select');
+          placing = null;
+        }
+      }
+      acc += dt;
+      let first = true;
+      while (acc >= STEP) {
+        game.update(STEP, first ? inp : { ...inp, attack: false, dodge: false, swap: false });
+        first = false;
+        acc -= STEP;
+      }
+      clampToWorld(game.knight, WORLD_W, WORLD_H);
+      target = findTarget(game);
+      if (input.wasPressed('KeyF') && target && !placing) {
+        interact(game, ui, target, hooks);
+        input.clear();
+      }
+    }
+  }
+
+  // カメラ。倒れている間は聖堂を映す。
+  const k = game.knight;
+  const ch = game.chapel;
+  const fx = k.dead && k.action !== 'down' && ch ? ch.x : k.x;
+  const fy = k.dead && k.action !== 'down' && ch ? ch.y : k.y;
+  renderer.cam.update(dt, fx, fy);
+
+  let prompt = null;
+  if (target && !paused && !game.resting) {
+    const p = promptText(target);
+    if (target.kind === 'wanderer' && game.wanderer) { p.x = game.wanderer.x; p.y = game.wanderer.y; p.z = 30; }
+    prompt = p;
+  }
+  const placingAt = placing ? screenToWorld(input.mouseX, input.mouseY) : null;
+  renderer.render(game, paused ? 0 : dt, { prompt, tracked: ui.tracked, placing: placingAt, time });
+  ui.update(game, dt);
+
+  // 音。
+  for (const s of game.sfx) {
+    if (s.x == null || s.y == null) { audio.play(s.name, { volume: s.volume }); continue; }
+    const sp = renderer.cam.toScreen(s.x, s.y);
+    const pan = clamp((sp.x - renderer.cam.w / 2) / (renderer.cam.w / 2), -1, 1);
+    audio.play(s.name, { volume: s.volume, pan, distance: dist(s.x, s.y, k.x, k.y) });
+  }
+  game.sfx.length = 0;
+  audio.update({
+    night: darkness(game.clock),
+    weather: game.weather,
+    threat: threatNear(game, k.x, k.y),
+    indoors: game.resting || ui.mode === 'menu' || ui.mode === 'notebook',
+    paused: document.hidden,
+  }, dt);
+
+  // 陥落。
+  if (game.fallen) {
+    if (fallT === 0) game.persist();
+    fallT += dt;
+    if (fallT > 3) ui.fallen(game);
+  }
+
+  // 自動保存。
+  saveT += dt;
+  if (saveT > 15 && !game.fallen) {
+    saveT = 0;
+    game.persist();
+  }
+}
+
+let last = performance.now();
+function loop(now: number): void {
+  const dt = Math.min(0.05, (now - last) / 1000);
+  last = now;
+  frame(dt);
+  input.endFrame();
+  requestAnimationFrame(loop);
+}
+
+window.addEventListener('resize', () => renderer.resize());
+const saveNow = () => { if (game && started && !game.fallen) game.persist(); };
+window.addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
+
+// フォントの読み込みを少し待ってから世界を作る（重い処理の前に文字を出すため）。
+setTimeout(() => {
+  boot();
+  requestAnimationFrame((t) => { last = t; loop(t); });
+}, 30);
