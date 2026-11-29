@@ -1,6 +1,7 @@
 // 建物の定義と、村の建設計画。
 import type { BuildingType, Building, Stock } from './types';
 import type { ModelName } from '../art/models';
+import { BUILDING_SCALE } from './constants';
 
 export interface BuildDef {
   name: string;
@@ -36,6 +37,12 @@ export const BUILD_DEFS: Record<BuildingType, BuildDef> = {
   smithy: { name: '鍛冶場', model: 'smithy', w: 34, d: 26, maxHp: 300, cost: { wood: 15, stone: 20 }, work: 60, desc: '鉄から武具を打つ。（第2段階）' },
   graveplot: { name: '墓地', model: 'graveplot', w: 28, d: 20, maxHp: 100, cost: { wood: 4 }, work: 15, walkable: true, desc: '死者を葬る区画。（第3段階）' },
 };
+
+// モデルの大きさ（ボクセル）から、ワールドの足場の大きさへ。
+for (const def of Object.values(BUILD_DEFS)) {
+  def.w = Math.round(def.w * BUILDING_SCALE);
+  def.d = Math.round(def.d * BUILDING_SCALE);
+}
 
 export function isWall(t: BuildingType): boolean {
   return t === 'palisade' || t === 'palisade_gate' || t === 'stonewall' || t === 'stonewall_gate';

@@ -10,7 +10,7 @@ import { lightSources, nextLightFrame } from '../game/light';
 import { KNIGHT } from '../game/knight';
 import { postOf } from '../game/residents';
 import { clamp, lerp } from '../core/math';
-import { WORLD_W, WORLD_H } from '../game/constants';
+import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
 
 export class Camera {
@@ -230,7 +230,7 @@ export class Renderer {
     for (const b of g.buildings) {
       if (b.progress > 0 || !isWall(b.type)) continue;
       const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
-      const a = cam.toScreen(b.x - ca * 16, b.y - sa * 16), c = cam.toScreen(b.x + ca * 16, b.y + sa * 16);
+      const a = cam.toScreen(b.x - ca * b.w / 2, b.y - sa * b.w / 2), c = cam.toScreen(b.x + ca * b.w / 2, b.y + sa * b.w / 2);
       ctx.strokeStyle = 'rgba(156,128,64,0.5)';
       ctx.setLineDash([4 * this.dpr, 4 * this.dpr]);
       ctx.beginPath();
@@ -269,13 +269,14 @@ export class Renderer {
       if (p.kind === 'stump') { name = 'stump'; variant = 0; }
       const rot = (i * 2.399) % (Math.PI * 2);
       const angle = cam.angle + (p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot);
-      list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel(name, variant, p.x, p.y, angle, 0, 1) });
+      const sc = PROP_SCALE[name] ?? 1;
+      list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc) });
     }
 
     // 穢れた祭壇。
     for (const s of g.world.sites) {
       if (!inView(s.altarX, s.altarY, 40)) continue;
-      list.push({ key: keyOf(s.altarX, s.altarY), draw: () => this.drawModel('altar', 0, s.altarX, s.altarY, cam.angle, s.purified ? 0.5 : 0, 1) });
+      list.push({ key: keyOf(s.altarX, s.altarY), draw: () => this.drawModel('altar', 0, s.altarX, s.altarY, cam.angle, s.purified ? 0.5 : 0, 1, 1, PROP_SCALE.altar) });
     }
 
     // 建物。
@@ -331,10 +332,10 @@ export class Renderer {
     void BAKE;
   }
 
-  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1): void {
+  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1): void {
     const b = getBaked(name, variant, angle, ruin, cut);
     const s = this.cam.toScreen(x, y);
-    const k = this.cam.zoom / BAKE;
+    const k = (this.cam.zoom / BAKE) * scale;
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
     if (alpha < 1) ctx.globalAlpha = alpha;
@@ -353,10 +354,10 @@ export class Renderer {
     const ruin = b.broken ? 1 : b.progress >= 1 ? clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9 : 0;
     const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
     const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
-    this.drawModel(def.model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha);
+    this.drawModel(def.model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE);
     // 篝火と見張り台の炎。
     if ((b.type === 'brazier' || b.type === 'watchtower') && b.progress >= 1 && !b.broken && darkness(g.clock) > 0.05) {
-      this.flame(b.x, b.y, b.type === 'brazier' ? 8 : 42, time + b.id, b.type === 'brazier' ? 1.2 : 0.9);
+      this.flame(b.x, b.y, b.type === 'brazier' ? 11 : 62, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
     }
     // 傷んだ建物の体力（近くにいる時だけ）。
     if (b.progress >= 1 && b.hp < b.maxHp && b.maxHp < 9000 && Math.hypot(g.knight.x - b.x, g.knight.y - b.y) < 140) {

@@ -110,7 +110,7 @@ export class World {
     const ruinNames = rng.shuffle([...RUIN_NAMES]);
     let id = 0;
     for (const kind of want) {
-      const r = kind === 'graveyard' ? 72 : 110;
+      const r = kind === 'graveyard' ? 80 : 130;
       for (let tries = 0; tries < 400; tries++) {
         const x = rng.range(r + 60, WORLD_W - r - 60);
         const y = rng.range(r + 60, WORLD_H - r - 60);
@@ -226,7 +226,7 @@ export class World {
         for (let r = 0; r < rows; r++)
           for (let c = 0; c < cols; c++) {
             if (rng.chance(0.18)) continue;
-            const lx = (c - (cols - 1) / 2) * 20 + rng.range(-3, 3), ly = (r - (rows - 1) / 2) * 20 + rng.range(-3, 3);
+            const lx = (c - (cols - 1) / 2) * 22 + rng.range(-3, 3), ly = (r - (rows - 1) / 2) * 22 + rng.range(-3, 3);
             const x = s.x + lx * Math.cos(ang) - ly * Math.sin(ang), y = s.y + lx * Math.sin(ang) + ly * Math.cos(ang);
             if (dist(x, y, s.altarX, s.altarY) < 22) continue;
             this.props.push({ kind: 'gravestone', variant: rng.int(0, 3), x, y, r: 3, amount: 0 });
@@ -241,9 +241,9 @@ export class World {
           for (let t = 0; t < 30; t++) {
             const a = rng.range(0, Math.PI * 2), d = rng.range(10, s.r * 0.8);
             const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-            if (dist(x, y, s.altarX, s.altarY) < 34) continue;
-            if (this.props.some((p) => p.kind === 'ruin' && dist(p.x, p.y, x, y) < 40)) continue;
-            this.props.push({ kind: 'ruin', variant: rng.int(0, 2), x, y, r: 12, amount: 0 });
+            if (dist(x, y, s.altarX, s.altarY) < 44) continue;
+            if (this.props.some((p) => p.kind === 'ruin' && dist(p.x, p.y, x, y) < 58)) continue;
+            this.props.push({ kind: 'ruin', variant: rng.int(0, 2), x, y, r: 18, amount: 0 });
             break;
           }
         }
@@ -321,7 +321,7 @@ export class World {
     this.props.forEach((p, i) => {
       if (p.r <= 0) return;
       if ((p.kind === 'tree' || p.kind === 'rock') && p.amount <= 0) return;
-      const rr = p.kind === 'ruin' ? 12 : p.r;
+      const rr = p.r;
       for (let y = p.y - rr; y <= p.y + rr; y += CELL / 2)
         for (let x = p.x - rr; x <= p.x + rr; x += CELL / 2) {
           if (dist(x, y, p.x, p.y) > rr) continue;
@@ -335,7 +335,7 @@ export class World {
   /** 物を取り除いた後に、その周りの通行状態だけを直す。 */
   clearProp(i: number): void {
     const p = this.props[i];
-    const rr = p.kind === 'ruin' ? 12 : p.r;
+    const rr = p.r;
     for (let y = p.y - rr - CELL; y <= p.y + rr + CELL; y += CELL / 2)
       for (let x = p.x - rr - CELL; x <= p.x + rr + CELL; x += CELL / 2) {
         const k = this.cellOf(x, y);

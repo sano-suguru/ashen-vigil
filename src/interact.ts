@@ -21,7 +21,7 @@ export interface InteractHooks {
 }
 
 function buildingReach(k: { x: number; y: number }, b: Building): number {
-  if (isWall(b.type)) return dist(k.x, k.y, b.x, b.y) - 16;
+  if (isWall(b.type)) return dist(k.x, k.y, b.x, b.y) - b.w / 2;
   const dx = Math.max(0, Math.abs(k.x - b.x) - b.w / 2), dy = Math.max(0, Math.abs(k.y - b.y) - b.d / 2);
   return Math.hypot(dx, dy);
 }

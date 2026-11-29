@@ -276,7 +276,7 @@ function pickDayTask(g: Game, r: Resident): void {
   // 子ども・老人・手の空いた者は、村の中をぶらつく。
   const home = g.building(r.homeId) ?? g.chapel;
   const cx = home ? home.doorX : g.world.vx, cy = home ? home.doorY : g.world.vy;
-  const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(10, r.age < 15 ? 70 : 45);
+  const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(10, r.age < 15 ? 90 : 60);
   let x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
   if (dist(x, y, g.world.vx, g.world.vy) > RING_R - 20) { x = g.world.vx; y = g.world.vy + 40; }
   setTask(r, 'wander', x, y);
@@ -330,7 +330,7 @@ function workSpot(g: Game, b: Building): { x: number; y: number } {
   if (isWall(b.type)) {
     // 輪の内側から作業する。
     const dx = b.x - g.world.vx, dy = b.y - g.world.vy, l = Math.hypot(dx, dy) || 1;
-    return { x: b.x - (dx / l) * 12, y: b.y - (dy / l) * 12 };
+    return { x: b.x - (dx / l) * 16, y: b.y - (dy / l) * 16 };
   }
   return { x: b.doorX, y: b.doorY };
 }
@@ -676,7 +676,7 @@ export function postOf(g: Game, r: Resident): { x: number; y: number } {
   const i = Math.max(0, watchmen.indexOf(r));
   const gate = g.world.gates[i % g.world.gates.length];
   const a = gate.angle + (Math.floor(i / 2) % 2 ? 0.25 : 0);
-  return { x: g.world.vx + Math.cos(a) * (RING_R - 18), y: g.world.vy + Math.sin(a) * (RING_R - 18) };
+  return { x: g.world.vx + Math.cos(a) * (RING_R - 22), y: g.world.vy + Math.sin(a) * (RING_R - 22) };
 }
 
 // ---- 被害と死 ----

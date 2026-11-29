@@ -113,8 +113,8 @@ export function findSpot(g: Game, type: BuildingType): { x: number; y: number } 
       // 種類ごとの好み。
       let score = dist(x, y, vx, vy);
       if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - RING_R * 0.62);
-      if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (RING_R - 26)) * 2 + nearestTowerPenalty(g, x, y);
-      if (type === 'brazier') score = Math.abs(dist(x, y, vx, vy) - (RING_R - 30)) + nearestOfType(g, 'brazier', x, y);
+      if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (RING_R - 36)) * 2 + nearestTowerPenalty(g, x, y);
+      if (type === 'brazier') score = Math.abs(dist(x, y, vx, vy) - (RING_R - 42)) + nearestOfType(g, 'brazier', x, y);
       if (score < bd) { bd = score; best = { x, y }; }
     }
   return best;
@@ -122,7 +122,7 @@ export function findSpot(g: Game, type: BuildingType): { x: number; y: number } 
 
 function nearestTowerPenalty(g: Game, x: number, y: number): number {
   let p = 0;
-  for (const b of g.buildings) if (b.type === 'watchtower') p += Math.max(0, 200 - dist(x, y, b.x, b.y)) * 3;
+  for (const b of g.buildings) if (b.type === 'watchtower') p += Math.max(0, 280 - dist(x, y, b.x, b.y)) * 3;
   return p;
 }
 function nearestOfType(g: Game, t: BuildingType, x: number, y: number): number {
