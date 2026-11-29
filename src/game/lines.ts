@@ -65,6 +65,8 @@ export interface LineContext {
   hungry: boolean;
   hurt: boolean;
   grieving: boolean;
+  /** その集落ならではの言葉（土地・性格・近くの歴史。設計書 §17）。 */
+  local?: string[];
 }
 
 export function pickLine(rng: Rng, c: LineContext): string {
@@ -72,6 +74,7 @@ export function pickLine(rng: Rng, c: LineContext): string {
   if (c.hurt && rng.chance(0.6)) return rng.pick(HURT);
   if (c.hungry && rng.chance(0.6)) return rng.pick(HUNGRY);
   if (c.grieving && rng.chance(0.5)) return rng.pick(GRIEF);
+  if (c.local?.length && rng.chance(0.35)) return rng.pick(c.local);
   if (rng.chance(0.5)) return rng.pick(JOB_LINES[c.age < 15 || c.age >= 60 ? 'none' : c.job]);
   return rng.pick(COMMON_DAY);
 }

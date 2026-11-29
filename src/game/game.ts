@@ -5,7 +5,8 @@ import { dist } from '../core/math';
 import { World } from '../world/world';
 import { FlowField } from '../world/nav';
 import { RING_R, RING_SEGMENTS, SAVE_KEY, EXPLORE_W, EXPLORE_H, EXPLORE_CELL } from './constants';
-import { type Clock, isNight, dayLen, nightLen, clockText, seasonOf } from './time';
+import { type Clock, isNight, dayLen, nightLen, clockText, seasonOf, seasonStart, setSeasonPlan } from './time';
+import * as Lore from './lore';
 import type { Building, BuildingType, Resident, Undead, Animal, Knight, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile } from './types';
 import type { UndeadKind } from '../art/pixels';
 import { BUILD_DEFS, isWall } from './buildings';
@@ -23,6 +24,8 @@ import * as Life from './life';
 import * as Travel from './travel';
 import * as Npc from './npc';
 import { IRON_PER_PILE } from '../world/world';
+import { KIND_HOUSES } from './character';
+import { TRAITS } from '../world/traits';
 
 export interface Fx {
   kind: 'slash' | 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep';
@@ -44,7 +47,7 @@ export interface SfxEvent {
 }
 
 export interface SaveData {
-  version: 2;
+  version: 3;
   seed: number;
   clock: Clock;
   rng: number;
@@ -72,6 +75,9 @@ export interface SaveData {
   drops: Drop[];
   siteState: SiteState[];
   nextFoundDay: number;
+  loreSeen: string[];
+  sighted: number[];
+  townBag: number[];
 }
 
 export class Game {
@@ -104,6 +110,12 @@ export class Game {
   siteState: SiteState[] = [];
   /** 次に新しい集落が開かれてよい日。 */
   nextFoundDay = 5;
+  /** 開いた古い記録（設計書 §17）。 */
+  loreSeen: string[] = [];
+  /** 見えた目印（場所 ID）。 */
+  sighted: number[] = [];
+  /** 流れ者の生まれた町のくじ袋。 */
+  townBag: number[] = [];
 
   // ---- 保存しない一時的な状態 ----
   /** 集落ごとのアンデッドの流れ場。 */
@@ -135,10 +147,12 @@ export class Game {
 
   constructor(seed: number, save?: SaveData) {
     this.world = new World(seed);
+    const w = this.world.mods.winterDays;
+    setSeasonPlan([2, 2, 2, w]);
     this.rng = new Rng(seed ^ 0x5bd1e995);
     this.explored = new Uint8Array(EXPLORE_W * EXPLORE_H);
     this.knight = KnightSys.createKnight(this.world.vx, this.world.vy + 30);
-    this.piles = this.world.piles.map(() => IRON_PER_PILE);
+    this.piles = this.world.piles.map((p) => p.iron ?? IRON_PER_PILE);
     this.siteState = this.world.sites.map(() => ({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 }));
     if (save) this.load(save);
     else this.setupNew();
@@ -217,6 +231,10 @@ export class Game {
 
   private setupNew(): void {
     Places.setupWorld(this);
+    Lore.reveal(this, 'start', true);
+    const home = this.world.history.towns.find((t) => t.home);
+    if (home) Lore.reveal(this, `town:${home.id}`, true);
+    this.addLog(`この世界は、${this.world.traits.map((t) => TRAITS[t].name).join('であり、')}。`, 'info', true);
     this.addLog(`聖堂の鐘が鳴る。生き残りは四人。日が沈むまでに備えを。`, 'info', true);
     Wildlife.populate(this);
     this.rollWeather();
@@ -256,7 +274,7 @@ export class Game {
 
   addBuilding(s: Settlement, type: BuildingType, x: number, y: number, rot: number, done: boolean, ring?: number): Building {
     const def = BUILD_DEFS[type];
-    const variant = type === 'house' ? this.rng.int(0, 3) : 0;
+    const variant = type === 'house' ? this.rng.pick(KIND_HOUSES[s.kind] ?? [0, 1, 2, 3]) : 0;
     const b: Building = {
       id: this.id(), sid: s.id, type, x, y, rot, w: def.w, d: def.d, variant,
       hp: def.maxHp, maxHp: def.maxHp, progress: done ? 1 : 0, supplied: done, broken: false,
@@ -385,6 +403,7 @@ export class Game {
     UndeadSys.update(this, dt);
     Wildlife.update(this, dt);
     this.updateExplored();
+    Lore.update(this, dt);
 
     for (const f of this.fx) f.t += dt;
     this.fx = this.fx.filter((f) => f.t < f.life);
@@ -419,7 +438,7 @@ export class Game {
     Village.onDawn(this);
     Residents.onDawn(this);
     Travel.onDawn(this);
-    if ((this.clock.day - 1) % 2 === 0) {
+    if (seasonStart(this.clock.day)) {
       // 季節の変わり目。
       Residents.ageUp(this);
       const s = seasonOf(this.clock.day);
@@ -492,7 +511,7 @@ export class Game {
 
   save(): SaveData {
     return {
-      version: 2,
+      version: 3,
       seed: this.world.seed,
       clock: { ...this.clock },
       rng: this.rng.state,
@@ -520,6 +539,9 @@ export class Game {
       drops: this.drops,
       siteState: this.siteState,
       nextFoundDay: this.nextFoundDay,
+      loreSeen: this.loreSeen,
+      sighted: this.sighted,
+      townBag: this.townBag,
     };
   }
 
@@ -555,6 +577,7 @@ export class Game {
     this.animals = s.animals;
     this.knight = { ...KnightSys.createKnight(0, 0), ...s.knight };
     this.knight.gear = { ...KnightSys.createKnight(0, 0).gear, ...this.knight.gear };
+    this.knight.equip = { ...KnightSys.createKnight(0, 0).equip, ...this.knight.equip };
     this.log = s.log;
     this.chronicle = s.chronicle;
     this.weather = s.weather;
@@ -562,10 +585,17 @@ export class Game {
     decodeBits(s.explored, this.explored);
     this.fallen = s.fallen;
     this.stats = s.stats;
-    this.piles = this.world.piles.map((_, i) => s.piles[i] ?? IRON_PER_PILE);
+    this.piles = this.world.piles.map((p, i) => s.piles[i] ?? p.iron ?? IRON_PER_PILE);
     this.drops = s.drops ?? [];
     this.siteState = this.world.sites.map((_, i) => s.siteState[i] ?? { wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 });
     this.nextFoundDay = s.nextFoundDay;
+    this.loreSeen = s.loreSeen ?? [];
+    this.sighted = s.sighted ?? [];
+    this.townBag = s.townBag ?? [];
+    // 浄化した崩れた大橋は渡れるまま。
+    const bb = this.world.brokenBridge;
+    if (bb && this.world.sites[bb.siteId]?.purified) this.world.repairBridge();
+    this.world.groundDirty.length = 0;
   }
 
   persist(): void {
@@ -598,7 +628,7 @@ export function loadSave(): SaveData | null {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as SaveData;
-    return s.version === 2 ? s : null;
+    return s.version === 3 ? s : null;
   } catch {
     return null;
   }

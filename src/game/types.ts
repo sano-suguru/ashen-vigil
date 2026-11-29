@@ -1,7 +1,9 @@
 // ゲーム状態の型。保存される状態はすべてここにある型で表す。
 import type { Job, ResidentLook, UndeadKind, AnimalKind } from '../art/pixels';
+import type { SpecialId, RelicId } from '../world/specials';
+import type { SettlementKind } from '../world/names';
 
-export type Resource = 'food' | 'wood' | 'stone' | 'iron';
+export type Resource = 'food' | 'wood' | 'stone' | 'iron' | 'herb';
 export type Stock = Record<Resource, number>;
 
 export type BuildingType =
@@ -180,6 +182,10 @@ export interface Undead {
   summoned?: boolean;
   /** 祭壇の主：なぎ払いの向き（予備動作の始めに決める）。 */
   sweepA?: number;
+  /** 特別な場所の祭壇の主（固有の名前・色・技）。 */
+  boss?: SpecialId;
+  /** 速さの倍率。 */
+  spd?: number;
 }
 
 export interface Animal {
@@ -235,6 +241,9 @@ export interface Knight {
   /** 倒れた日と、昼に倒れたか（昼なら夕方に目覚める）。 */
   downDay: number;
   downByDay: boolean;
+  /** 特別な場所で手に入れた武具と、いま使っている物（設計書 §17）。 */
+  relics: RelicId[];
+  equip: { sword: RelicId | null; armor: RelicId | null; shield: RelicId | null };
 }
 
 export interface Gear {
@@ -246,7 +255,7 @@ export interface Gear {
 export type GearSlot = keyof Gear;
 
 export interface Channel {
-  kind: 'salvage' | 'altar' | 'rite';
+  kind: 'salvage' | 'altar' | 'rite' | 'herb';
   /** 瓦礫の番号、場所 ID、または集落 ID（儀式）。 */
   id: number;
   t: number;
@@ -283,12 +292,18 @@ export interface SiteState {
 
 /** 廃村の瓦礫（鉄が埋もれている）。 */
 export interface Pile {
+  /** 場所 ID（灰の荒野や古戦場の残骸は -1）。 */
   siteId: number;
   x: number;
   y: number;
+  /** 瓦礫・錆びた残骸（灰の荒野）・武具の残骸（古戦場）。 */
+  kind?: 'rubble' | 'scrap' | 'arms';
+  /** 埋もれている鉄（なければ IRON_PER_PILE）。 */
+  iron?: number;
 }
 
-export type SiteKind = 'graveyard' | 'ruin';
+/** 墓所・廃村・特別な場所・名のある騎士の墓・疫病の出どころ。設計書 §17。 */
+export type SiteKind = 'graveyard' | 'ruin' | 'special' | 'knightgrave' | 'origin';
 
 export interface Site {
   id: number;
@@ -300,9 +315,15 @@ export interface Site {
   purified: boolean;
   altarX: number;
   altarY: number;
+  /** 特別な場所の種類（特別な場所・歴史の場所）。 */
+  special?: SpecialId;
+  /** 歴史の町（廃村はその町、墓所はそこの死者が眠る町）。 */
+  town?: number;
+  /** 場所の土地の種類。 */
+  biome?: number;
 }
 
-export type PropKind = 'tree' | 'rock' | 'bush' | 'stump' | 'gravestone' | 'ruin';
+export type PropKind = 'tree' | 'rock' | 'bush' | 'stump' | 'gravestone' | 'ruin' | 'cliff' | 'herb' | 'landmark' | 'townmark' | 'wreck';
 
 export interface Prop {
   kind: PropKind;
@@ -315,6 +336,8 @@ export interface Prop {
   amount: number;
   /** 集落を開く時に片付けた（描かず、通れる）。 */
   hidden?: boolean;
+  /** 向き（崖など、向きのある物）。 */
+  rot?: number;
 }
 
 export interface LogEntry {
@@ -363,6 +386,10 @@ export interface Settlement {
   name: string;
   x: number;
   y: number;
+  /** 集落の性格（土地と開いた人の職業から）。設計書 §17。 */
+  kind: SettlementKind;
+  /** 集落の土地の種類。 */
+  biome: number;
   gates: Gate[];
   foundedDay: number;
   fallen: boolean;

@@ -1,6 +1,6 @@
 // 地面。地形を 1 単位 1 画素で焼き、256 四方の塊に分けて描く。
 // 世界全体を始めに焼くと重いので、見えている所（と少し先）だけを必要な時に焼き、遠い塊は捨てる。
-import { World, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_ASH, G_VILLAGE, G_FORD, G_BRIDGE } from '../world/world';
+import { World, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_ASH, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
 import { hash2, valueNoise } from '../core/rng';
 
@@ -17,6 +17,12 @@ const PAL: Record<number, RGB[]> = {
   [G_VILLAGE]: [[96, 88, 70], [88, 84, 64], [80, 84, 62], [102, 94, 74], [76, 80, 58]],
   [G_FORD]: [[62, 72, 74], [70, 78, 78], [56, 66, 70]],
   [G_BRIDGE]: [[92, 72, 52], [84, 66, 48], [100, 78, 56]],
+  // 第4段階の土地（設計書 §17）。
+  [G_SWAMP]: [[56, 66, 54], [50, 60, 50], [62, 70, 56], [46, 56, 48]],
+  [G_WASTE]: [[44, 40, 38], [38, 35, 34], [50, 45, 42], [34, 31, 30]],
+  [G_ROCK]: [[96, 94, 86], [88, 86, 80], [104, 100, 92], [80, 80, 76], [92, 90, 78]],
+  [G_BATTLE]: [[86, 74, 58], [78, 68, 54], [92, 80, 62], [72, 62, 50]],
+  [G_FIELD]: [[92, 86, 60], [84, 80, 56], [98, 90, 64], [78, 74, 52]],
 };
 
 /** 覚えておく塊の数（256 四方 × 4 バイト = 1 塊 256KB）。 */
@@ -108,6 +114,28 @@ export class Ground {
           else if (h < 0.012) { r *= 0.7; gg *= 0.75; b *= 0.7; }
         }
         if (g === G_GRAVE && h > 0.97) { r += 20; gg += 18; b += 16; } // 骨片
+        if (g === G_SWAMP) {
+          // 水たまりと、泥の濃淡。
+          const pud = valueNoise(x / 22, y / 22, seed + 31);
+          if (pud > 0.7) { const t = Math.min(1, (pud - 0.7) * 8); r = r * (1 - t) + 30 * t; gg = gg * (1 - t) + 42 * t; b = b * (1 - t) + 44 * t; if (h > 0.9 && t > 0.8) { r += 18; gg += 22; b += 22; } }
+        }
+        if (g === G_WASTE) {
+          // 灰の筋と、ところどころの燠火の赤。
+          const st = Math.sin((x + y * 0.4) * 0.12 + valueNoise(x / 30, y / 30, seed + 41) * 8);
+          if (st > 0.85) { r += 22; gg += 20; b += 18; }
+          if (h > 0.996) { r = 120; gg = 50; b = 26; }
+        }
+        if (g === G_ROCK) {
+          // 岩の割れ目。
+          const cr = valueNoise(x / 12, y / 12, seed + 51);
+          if (Math.abs(cr - 0.5) < 0.03) { r *= 0.7; gg *= 0.7; b *= 0.72; }
+          if (h > 0.985) { r += 14; gg += 14; b += 12; }
+        }
+        if (g === G_BATTLE) {
+          if (h > 0.985) { r += 40; gg += 36; b += 30; } // 骨
+          else if (h < 0.012) { r = 110; gg = 56; b = 36; } // 錆
+        }
+        if (g === G_FIELD && (y + Math.floor(valueNoise(x / 80, 0, seed) * 6)) % 6 < 2) { r *= 0.82; gg *= 0.8; b *= 0.78; } // 畝の跡
         const i = (px + py * CHUNK) * 4;
         d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = 255;
         col = pal[0];

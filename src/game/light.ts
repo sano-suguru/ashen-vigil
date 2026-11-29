@@ -59,6 +59,14 @@ export function lightSources(g: Game): LightSource[] {
     if (s.purified || !near(s.altarX, s.altarY)) continue;
     out.push({ x: s.altarX, y: s.altarY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35] });
   }
+  // 特別な場所の灯り：消えない礼拝堂の窓、狼煙、沈んだ宿場の篝火、燻る館（設計書 §17）。
+  for (const s of g.world.sites) {
+    if (!s.special || !near(s.x, s.y)) continue;
+    if (s.special === 'lamp') out.push({ x: s.x, y: s.y + 10, z: 20, r: 170, flicker: 0.3, warm: 1, power: 0.9 });
+    else if (s.special === 'beacon') out.push({ x: s.x, y: s.y, z: 76, r: 160, flicker: 1, warm: 1, power: 0.6, fire: true });
+    else if (s.special === 'inn') out.push({ x: s.x + 30, y: s.y + 24, z: 10, r: 110, flicker: 1, warm: 1, power: 0.7, fire: true });
+    else if (s.special === 'manor') out.push({ x: s.x + 10, y: s.y - 10, z: 6, r: 120, flicker: 0.8, warm: 1, power: 0.3, color: [1, 0.45, 0.2], fire: true });
+  }
   cache = out;
   return out;
 }

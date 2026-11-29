@@ -4,3 +4,4 @@ dist/
 tools/sim/.out/
 tools/screens/out/
 tools/atmos/out/
+tools/compare/out/

@@ -238,6 +238,50 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await p.screenshot({ path: path.join(OUT, '14_rite.png') });
   await p.keyboard.press('Escape');
   await p.evaluate(() => { window.__av.game.update = window.__upd3; });
+  // ---- 第4段階：世界の個性 ----
+  // 15. 特別な場所と、その固有の祭壇の主
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    g.clock.t = 160; g.weather = 'clear'; g.banner = null;
+    const s = g.world.sites.find((o) => o.kind === 'special');
+    window.__sp = s.id;
+    g.undead = g.undead.filter((u) => u.leash !== s.id);
+    g.siteState[s.id].guardDay = g.clock.day; g.siteState[s.id].lordDownDay = 0;
+    g.knight.x = s.altarX; g.knight.y = s.altarY + 60;
+    for (let i = 0; i < 4; i++) g.update(1 / 30, null);
+    g.knight.x = s.altarX + 10; g.knight.y = s.altarY + 70;
+    for (let i = 0; i < 20; i++) g.update(1 / 30, null);
+    r.cam.zoom = 2.2; r.cam.x = s.x; r.cam.y = (s.y + s.altarY) / 2 + 20;
+  });
+  await p.waitForTimeout(1800);
+  await p.screenshot({ path: path.join(OUT, '15_special_place.png') });
+  // 16. 目印を調べて、言い伝えを読む
+  await p.evaluate(() => {
+    const { game: g } = window.__av;
+    const s = g.world.sites[window.__sp];
+    g.undead = g.undead.filter((u) => u.leash !== s.id);
+    g.siteState[s.id].lordDownDay = g.clock.day;
+    const lm = g.world.props.find((q) => q.kind === 'landmark' && Math.hypot(q.x - s.x, q.y - s.y) < 5);
+    g.knight.x = lm.x; g.knight.y = lm.y + lm.r + 12;
+  });
+  await p.waitForTimeout(400);
+  await p.keyboard.press('KeyF');
+  await p.waitForTimeout(3500);
+  await p.screenshot({ path: path.join(OUT, '16_legend.png') });
+  await p.keyboard.press('Escape');
+  // 17. 住民手帳の「古い記録」の頁（いくつか場所を訪ねたことにする）
+  await p.evaluate(() => {
+    const g = window.__av.game;
+    for (const r of g.world.lore) if (!r.id.startsWith('after:') && Math.random() < 0.6) if (!g.loreSeen.includes(r.id)) g.loreSeen.push(r.id);
+  });
+  await p.keyboard.press('Tab');
+  await p.waitForTimeout(400);
+  await p.keyboard.press('Tab');
+  await p.waitForTimeout(400);
+  await p.keyboard.press('Tab');
+  await p.waitForTimeout(800);
+  await p.screenshot({ path: path.join(OUT, '17_old_records.png') });
+  await p.keyboard.press('Escape');
   console.log(errs.join('\n') || 'no errors');
   await b.close();
 })();

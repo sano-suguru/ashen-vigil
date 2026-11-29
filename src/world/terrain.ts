@@ -1,0 +1,165 @@
+// 高さと湿り気、土地の種類（バイオーム）。設計書 §15 の 1・§17。
+// まず高さを決め、川は低い所をたどる（world.ts）。湿り気は雨の模様に、川の近さと低さを足して決める。
+// 土地の種類は高さと湿り気の「順位」で決める（割合が世界ごとにぶれすぎないよう、§15 の 3）。
+import { fbm, valueNoise, hash2 } from '../core/rng';
+import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
+import type { WorldMods } from './traits';
+
+export const B_FARM = 0, B_FOREST = 1, B_SWAMP = 2, B_ASH = 3, B_HIGH = 4, B_BATTLE = 5;
+export type Biome = 0 | 1 | 2 | 3 | 4 | 5;
+export const BIOME_NAMES = ['荒れた農地', '深い森', '沼地', '灰の荒野', '高地・岩場', '古戦場'];
+/** 地図や確かめの画像で使う色。 */
+export const BIOME_COLORS = ['#7a7a50', '#2f4a2c', '#4a5a4c', '#3a3432', '#8a8478', '#6a4a38'];
+
+/** 高さと湿り気を持つ粗い升目の大きさ。 */
+export const TCELL = 16;
+export const TW = WORLD_W / TCELL;
+export const TH = WORLD_H / TCELL;
+
+export class Terrain {
+  /** 粗い升目の高さ・湿り気（0..1）。 */
+  readonly h = new Float32Array(TW * TH);
+  readonly m = new Float32Array(TW * TH);
+  /** 粗い升目の土地の種類。 */
+  readonly cb = new Uint8Array(TW * TH);
+  /** 細かい升目（歩行格子と同じ）の土地の種類。 */
+  readonly biome = new Uint8Array(GRID_W * GRID_H);
+  /** 高地の崖の高さ（高地の始まりより少し上）。 */
+  cliffLevels: number[] = [];
+  highLevel = 1;
+
+  constructor(readonly seed: number, readonly mods: WorldMods) {
+    // 高さ：大きなうねりに、中くらいの起伏を足す。世界の端は少しだけ高くする（山並みに囲まれた盆地）。
+    for (let ty = 0; ty < TH; ty++)
+      for (let tx = 0; tx < TW; tx++) {
+        const x = tx * TCELL + TCELL / 2, y = ty * TCELL + TCELL / 2;
+        const big = fbm(x / 2300, y / 2300, seed + 101, 3);
+        const mid = fbm(x / 700, y / 700, seed + 131, 3);
+        const ex = Math.min(x, WORLD_W - x) / WORLD_W, ey = Math.min(y, WORLD_H - y) / WORLD_H;
+        const rim = Math.max(0, 0.08 - Math.min(ex, ey * 2)) * 0.5;
+        this.h[tx + ty * TW] = big * 0.68 + mid * 0.32 + rim;
+        // 雨の模様（湿り気の元）。
+        this.m[tx + ty * TW] = fbm(x / 1500, y / 1500, seed + 211, 3) * 0.75 + fbm(x / 420, y / 420, seed + 223, 2) * 0.25;
+      }
+  }
+
+  hAt(x: number, y: number): number {
+    return this.sample(this.h, x, y);
+  }
+
+  mAt(x: number, y: number): number {
+    return this.sample(this.m, x, y);
+  }
+
+  private sample(a: Float32Array, x: number, y: number): number {
+    const fx = Math.max(0, Math.min(TW - 1.001, x / TCELL - 0.5)), fy = Math.max(0, Math.min(TH - 1.001, y / TCELL - 0.5));
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0;
+    const i = x0 + y0 * TW;
+    const a0 = a[i] + (a[i + 1] - a[i]) * tx, a1 = a[i + TW] + (a[i + TW + 1] - a[i + TW]) * tx;
+    return a0 + (a1 - a0) * ty;
+  }
+
+  /** 川ができた後：川の近さと低さで湿り気を足し、土地の種類を決める。 */
+  classify(riverDist: (x: number, y: number) => number): void {
+    const N = TW * TH, mods = this.mods;
+    for (let i = 0; i < N; i++) {
+      const x = (i % TW) * TCELL + TCELL / 2, y = Math.floor(i / TW) * TCELL + TCELL / 2;
+      const rd = riverDist(x, y);
+      this.m[i] = this.m[i] + Math.max(0, 1 - rd / 520) * 0.32 + (0.5 - this.h[i]) * 0.25;
+    }
+    const q = (arr: number[], p: number) => {
+      if (!arr.length) return 1;
+      const s = arr.slice().sort((a, b) => a - b);
+      return s[Math.max(0, Math.min(s.length - 1, Math.floor(p * s.length)))];
+    };
+    const all = Array.from(this.h);
+    const highP = Math.min(0.3, 0.14 + mods.highShare);
+    this.highLevel = q(all, 1 - highP);
+    // 崖は高地の始まりより上の、二本の等高線。
+    this.cliffLevels = [q(all, 1 - highP * 0.62), q(all, 1 - highP * 0.25)];
+    const medH = q(all, 0.5);
+    // 沼：低くて湿った所の上位。
+    const swampScore: number[] = [];
+    for (let i = 0; i < N; i++) if (this.h[i] < this.highLevel && this.h[i] < medH) swampScore.push(this.m[i] - this.h[i] * 0.6);
+    const swampP = Math.max(0.03, 0.09 + mods.swampShare);
+    const swampCut = q(swampScore, 1 - (swampP * N) / Math.max(1, swampScore.length));
+    const rest: number[] = [];
+    for (let i = 0; i < N; i++) {
+      const h = this.h[i];
+      if (h >= this.highLevel) { this.cb[i] = B_HIGH; continue; }
+      if (h < medH && this.m[i] - h * 0.6 >= swampCut) { this.cb[i] = B_SWAMP; continue; }
+      this.cb[i] = 255;
+      rest.push(this.m[i]);
+    }
+    const ashP = Math.max(0.04, 0.11 + mods.ashShare), forestP = 0.22 + mods.forestShare;
+    const ashCut = q(rest, (ashP * N) / Math.max(1, rest.length));
+    const forestCut = q(rest, 1 - (forestP * N) / Math.max(1, rest.length));
+    for (let i = 0; i < N; i++) {
+      if (this.cb[i] !== 255) continue;
+      this.cb[i] = this.m[i] <= ashCut ? B_ASH : this.m[i] >= forestCut ? B_FOREST : B_FARM;
+    }
+    this.refine();
+  }
+
+  /** 細かい升目へ。境目は少しぎざぎざに。 */
+  refine(): void {
+    const s = this.seed;
+    for (let gy = 0; gy < GRID_H; gy++)
+      for (let gx = 0; gx < GRID_W; gx++) {
+        const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
+        const jx = x + (valueNoise(x / 40, y / 40, s + 7) - 0.5) * 44 + (hash2(gx, gy, s) - 0.5) * 6;
+        const jy = y + (valueNoise(x / 40, y / 40, s + 8) - 0.5) * 44 + (hash2(gy, gx, s) - 0.5) * 6;
+        const tx = Math.max(0, Math.min(TW - 1, Math.floor(jx / TCELL))), ty = Math.max(0, Math.min(TH - 1, Math.floor(jy / TCELL)));
+        this.biome[gx + gy * GRID_W] = this.cb[tx + ty * TW];
+      }
+  }
+
+  /** 古戦場を塗る（歴史が決めた戦いの場所。沼と高地の上は避ける）。 */
+  paintBattle(cx: number, cy: number, r: number): void {
+    const s = this.seed;
+    const g0x = Math.max(0, Math.floor((cx - r * 1.3) / CELL)), g1x = Math.min(GRID_W - 1, Math.ceil((cx + r * 1.3) / CELL));
+    const g0y = Math.max(0, Math.floor((cy - r * 1.3) / CELL)), g1y = Math.min(GRID_H - 1, Math.ceil((cy + r * 1.3) / CELL));
+    for (let gy = g0y; gy <= g1y; gy++)
+      for (let gx = g0x; gx <= g1x; gx++) {
+        const x = gx * CELL + 4, y = gy * CELL + 4;
+        const k = gx + gy * GRID_W;
+        const b = this.biome[k];
+        if (b === B_SWAMP || b === B_HIGH) continue;
+        const a = Math.atan2(y - cy, x - cx);
+        const edge = r * (0.75 + valueNoise(Math.cos(a) * 2 + 9, Math.sin(a) * 2 + 9, s + 61) * 0.5);
+        if (Math.hypot(x - cx, y - cy) < edge) this.biome[k] = B_BATTLE;
+      }
+    for (let ty = 0; ty < TH; ty++)
+      for (let tx = 0; tx < TW; tx++) {
+        const x = tx * TCELL + 8, y = ty * TCELL + 8;
+        if (Math.hypot(x - cx, y - cy) < r * 0.9 && this.cb[tx + ty * TW] !== B_SWAMP && this.cb[tx + ty * TW] !== B_HIGH) this.cb[tx + ty * TW] = B_BATTLE;
+      }
+  }
+
+  biomeAt(x: number, y: number): Biome {
+    const gx = Math.max(0, Math.min(GRID_W - 1, Math.floor(x / CELL))), gy = Math.max(0, Math.min(GRID_H - 1, Math.floor(y / CELL)));
+    return this.biome[gx + gy * GRID_W] as Biome;
+  }
+
+  /** 円の中で一番多い土地の種類。 */
+  biomeAround(x: number, y: number, r: number): Biome {
+    const cnt = [0, 0, 0, 0, 0, 0];
+    for (let dy = -r; dy <= r; dy += TCELL)
+      for (let dx = -r; dx <= r; dx += TCELL) {
+        if (dx * dx + dy * dy > r * r) continue;
+        const tx = Math.floor((x + dx) / TCELL), ty = Math.floor((y + dy) / TCELL);
+        if (tx < 0 || ty < 0 || tx >= TW || ty >= TH) continue;
+        cnt[this.cb[tx + ty * TW]]++;
+      }
+    let best = 0;
+    for (let i = 1; i < 6; i++) if (cnt[i] > cnt[best]) best = i;
+    return best as Biome;
+  }
+
+  /** 土地の種類の割合（確かめ用）。 */
+  shares(): number[] {
+    const cnt = [0, 0, 0, 0, 0, 0];
+    for (let i = 0; i < this.cb.length; i++) cnt[this.cb[i]]++;
+    return cnt.map((c) => c / this.cb.length);
+  }
+}

@@ -8,14 +8,38 @@ export interface Clock {
   t: number;
 }
 
+/** 季節ごとの日数（春・夏・秋・冬）。世界の性格「長い冬」では冬が 3 日（設計書 §17）。 */
+let plan = [DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON];
+let yearLen = DAYS_PER_SEASON * 4;
+
+export function setSeasonPlan(days: number[]): void {
+  plan = days.slice(0, 4);
+  yearLen = plan.reduce((a, b) => a + b, 0);
+}
+
+/** 日（1 始まり）が、年の中の何日目か（0 始まり）と季節。 */
+function locate(day: number): { season: number; inSeason: number } {
+  let d = (((day - 1) % yearLen) + yearLen) % yearLen;
+  for (let s = 0; s < 4; s++) {
+    if (d < plan[s]) return { season: s, inSeason: d };
+    d -= plan[s];
+  }
+  return { season: 3, inSeason: 0 };
+}
+
 export function seasonOf(day: number): number {
-  return Math.floor((day - 1) / DAYS_PER_SEASON) % 4;
+  return locate(day).season;
+}
+
+/** その日が季節の始まりか。 */
+export function seasonStart(day: number): boolean {
+  return locate(day).inSeason === 0;
 }
 export function seasonName(day: number): string {
   return SEASON_NAMES[seasonOf(day)];
 }
 export function yearOf(day: number): number {
-  return Math.floor((day - 1) / (DAYS_PER_SEASON * 4)) + 1;
+  return Math.floor((day - 1) / yearLen) + 1;
 }
 export function dayLen(day: number): number {
   return DAY_LEN[seasonOf(day)];
@@ -70,5 +94,5 @@ export function phaseName(c: Clock): string {
 
 /** 季節の中で何日目か（1 始まり）。 */
 export function dayOf(day: number): number {
-  return ((day - 1) % DAYS_PER_SEASON) + 1;
+  return locate(day).inSeason + 1;
 }

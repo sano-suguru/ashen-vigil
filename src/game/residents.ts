@@ -8,6 +8,7 @@ import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { chooseConstruction, repairCost } from './village';
 import { chapelOf } from './settlement';
 import { dayLen, seasonOf } from './time';
+import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, USTATS } from './undead';
 import { RING_R } from './constants';
@@ -68,7 +69,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _
     if (dist(r.x, r.y, c.x, c.y) < 3) r.path.shift();
     else { tx = c.x; ty = c.y; break; }
   }
-  const sp = speedOf(r) * dt;
+  const sp = speedOf(r) * dt * g.world.walkMul(r.x, r.y);
   const dx = tx - r.x, dy = ty - r.y;
   const l = Math.hypot(dx, dy) || 1;
   const step = Math.min(sp, l);
@@ -171,6 +172,7 @@ export function update(g: Game, dt: number): void {
         say(g, r, pickLine(g.rng, {
           job: r.job, age: r.age, night: g.night, hungry: r.satiety < 30, hurt: r.hp < 50,
           grieving: r.record.some((n) => n.day >= g.clock.day - 2 && n.text.includes('亡くした')),
+          local: localLines(g, sOf(g, r)),
         }));
       }
     }
@@ -188,7 +190,8 @@ export function update(g: Game, dt: number): void {
 
 export function needs(g: Game, r: Resident, dt: number): void {
   const inside = r.inside != null;
-  r.satiety = Math.max(0, r.satiety - dt * (100 / 600) * (inside && g.night ? 0.5 : 1));
+  const cold = seasonOf(g.clock.day) === 3 ? winterHunger(sOf(g, r)) : 1;
+  r.satiety = Math.max(0, r.satiety - dt * (100 / 600) * (inside && g.night ? 0.5 : 1) * cold);
   if (inside && g.night) r.energy = Math.min(100, r.energy + dt * 0.4);
   else r.energy = Math.max(0, r.energy - dt * (100 / 700));
   if (r.satiety <= 0) {
@@ -321,8 +324,16 @@ function pickFarm(g: Game, r: Resident): Building | undefined {
 function gatherTask(g: Game, r: Resident): boolean {
   // 浄化した場所に資材が残っていれば、ときどきそちらへ回収に行く（採集人ほど行きやすい）。
   if (g.rng.chance(r.job === 'gatherer' ? 0.45 : 0.3) && salvageTask(g, r)) return true;
-  const st = sOf(g, r)!.stock;
-  const wantStone = st.stone * 1.6 < st.wood;
+  const home = sOf(g, r)!;
+  const st = home.stock;
+  // 沼の近くなら薬草も摘む（高床の村ほどよく摘む。設計書 §17）。
+  if (st.herb < 8 && g.rng.chance(home.kind === 'stilt' ? 0.45 : 0.15)) {
+    const h = nearestProp(g, r, 'herb');
+    if (h != null) { const p = g.world.props[h]; setTask(r, 'chop', p.x, p.y + 5, h); return true; }
+  }
+  // 石切りの砦村は石を、木こりの村は木を多めに。
+  const ratio = home.kind === 'stonefort' ? 0.8 : home.kind === 'woodcut' ? 2.6 : 1.6;
+  const wantStone = st.stone * ratio < st.wood;
   const kind = wantStone ? 'rock' : 'tree';
   const idx = nearestProp(g, r, kind) ?? nearestProp(g, r, kind === 'rock' ? 'tree' : 'rock');
   if (idx == null) return false;
@@ -355,7 +366,7 @@ function salvageTask(g: Game, r: Resident): boolean {
   return true;
 }
 
-function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock'): number | null {
+function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb'): number | null {
   const home = sOf(g, r)!;
   const taken = new Set(g.rOf(home).filter((o) => o !== r && (o.task?.kind === 'chop' || o.task?.kind === 'mine')).map((o) => o.task!.targetId));
   let best: number | null = null, bd = WORK_RANGE;
@@ -446,7 +457,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (Math.floor(prev / 0.9) !== Math.floor(t.t / 0.9)) g.play(t.kind === 'chop' ? 'chop' : 'build', p.x, p.y, 0.5);
         if (t.t >= 5.5) {
           p.amount--;
-          r.carrying = t.kind === 'chop' ? { res: 'wood', amt: 5 } : { res: 'stone', amt: 3 };
+          r.carrying = p.kind === 'herb' ? { res: 'herb', amt: 1 } : t.kind === 'chop' ? { res: 'wood', amt: Math.round(5 * workMul(g, home, 'wood')) } : { res: 'stone', amt: Math.round(3 * workMul(g, home, 'stone')) };
           if (p.amount <= 0) {
             if (p.kind === 'tree') p.kind = 'stump';
             g.world.clearProp(t.targetId);
@@ -474,7 +485,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         t.t += dt;
         if (b.growth! >= 1) {
           if (t.t >= 6) {
-            const harvest = seasonOf(g.clock.day) === 2 ? 12 : 9;
+            const harvest = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm'));
             b.growth = 0;
             r.carrying = { res: 'food', amt: harvest };
             g.report(home, `${r.name}が畑を刈り入れた。（食料 +${harvest}）`, 'good');
@@ -497,7 +508,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (!an) { r.task = null; return; }
       if (an.state === 'down') {
         if (walkTo(g, r, an.x, an.y, dt, -1, 6)) {
-          const food = an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3;
+          const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt'));
           g.animals = g.animals.filter((a) => a !== an);
           r.carrying = { res: 'food', amt: food };
           t.phase = 2;
@@ -1028,6 +1039,12 @@ export function assignJobs(g: Game, s: Settlement): void {
     const n = adults.length;
     if (count('priest') < 1) return 'priest';
     if (count('carpenter') < 1) return 'carpenter';
+    // 集落の得意な仕事（設計書 §17）。
+    const sp = KIND_JOB[s.kind];
+    if (sp === 'priest' && n >= 6 && count('priest') < 2) return 'priest';
+    if (sp === 'hunter' && n >= 3 && count('hunter') < Math.max(1, Math.floor(n / 4))) return 'hunter';
+    if (sp === 'farmer' && n >= 4 && count('farmer') < Math.ceil(n / 3)) return 'farmer';
+    if (sp === 'gatherer' && n >= 4 && count('gatherer') < Math.ceil(n / 4)) return 'gatherer';
     if (count('farmer') < Math.max(1, Math.ceil(g.bOf(s).filter((b) => b.type === 'farm').length * 0.75))) return 'farmer';
     if (n >= 5 && count('watchman') < Math.floor(n / 4)) return 'watchman';
     if (n >= 6 && count('hunter') < 1) return 'hunter';
@@ -1083,6 +1100,7 @@ export function ageUp(g: Game): void {
 function regrowTrees(g: Game): void {
   let changed = false;
   g.world.props.forEach((p) => {
+    if (p.kind === 'herb' && p.amount <= 0 && g.rng.chance(0.12)) p.amount = 2;
     if (p.kind === 'stump' && !p.hidden && g.rng.chance(0.05)) {
       p.kind = 'tree';
       p.amount = 3;

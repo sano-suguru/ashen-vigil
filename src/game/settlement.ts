@@ -5,7 +5,10 @@ import type { Job } from '../art/pixels';
 import { dist } from '../core/math';
 import { RING_R, RING_SEGMENTS, RAID_RANGE } from './constants';
 import { isStanding, isWall } from './buildings';
-import { makeGates, SETTLEMENT_NAMES, IRON_PER_PILE } from '../world/world';
+import { makeGates, IRON_PER_PILE } from '../world/world';
+import { settlementName, type SettlementKind } from '../world/names';
+import { kindFor, KIND_JOB, blessed, BEACON_R } from './character';
+import type { Biome } from '../world/terrain';
 import { Rng } from '../core/rng';
 import * as Village from './village';
 import * as Residents from './residents';
@@ -52,29 +55,46 @@ export function updateSeen(g: Game): void {
   const k = g.knight;
   for (const s of g.settlements) {
     if (!inRing(s, k.x, k.y, 60) && !(s.fallen && s.seen && dist(k.x, k.y, s.x, s.y) < RING_R + 60)) continue;
-    const npc = g.npc(s.knightId);
-    s.seen = {
-      day: g.clock.day,
-      pop: s.fallen ? 0 : g.rOf(s).length,
-      tier: s.fallen ? '廃村' : Village.tier(g, s).name,
-      watch: s.fallen ? 0 : watchCount(g, s),
-      knight: s.id === g.boundSid || (!!npc && !npc.gone),
-      fallen: s.fallen,
-    };
+    s.seen = snapshot(g, s);
   }
 }
 
-function unusedName(g: Game, rng: Rng): string {
-  const used = new Set(g.settlements.map((s) => s.name));
-  const free = SETTLEMENT_NAMES.filter((n) => !used.has(n));
-  if (free.length) return rng.pick(free);
-  return `${rng.pick(SETTLEMENT_NAMES)}${['新田', '東', '西', '下'][g.settlements.length % 4]}`;
+function snapshot(g: Game, s: Settlement): NonNullable<Settlement['seen']> {
+  const npc = g.npc(s.knightId);
+  return {
+    day: g.clock.day,
+    pop: s.fallen ? 0 : g.rOf(s).length,
+    tier: s.fallen ? '廃村' : Village.tier(g, s).name,
+    watch: s.fallen ? 0 : watchCount(g, s),
+    knight: s.id === g.boundSid || (!!npc && !npc.gone),
+    fallen: s.fallen,
+  };
 }
 
-function createSettlement(g: Game, name: string, x: number, y: number, foundedDay: number): Settlement {
+/** 狼煙の砦の恵み：狼煙が見える集落の様子が、毎朝手帳に届く（設計書 §17）。 */
+export function beaconNews(g: Game): void {
+  for (const s of g.settlements) {
+    if (blessed(g, s, 'beacon', BEACON_R)) s.seen = snapshot(g, s);
+  }
+}
+
+/** 土地と性格から名前を作る（設計書 §17）。歴史の町の跡なら、その町の名を受け継ぐ。 */
+function makeName(g: Game, rng: Rng, x: number, y: number, kind: SettlementKind, biome: Biome): string {
+  const used = new Set(g.settlements.map((s) => s.name));
+  const town = g.world.history.towns.find((t) => dist(t.x, t.y, x, y) < RING_R + 60);
+  if (town) {
+    const name = town.home && !used.has(town.name) ? town.name : `新${town.name}`;
+    if (!used.has(name)) return name;
+  }
+  return settlementName(rng, biome, kind, used);
+}
+
+function createSettlement(g: Game, name: string | null, x: number, y: number, foundedDay: number, leader: Job | null, rng: Rng, kind?: SettlementKind): Settlement {
+  const biome = g.world.terrain.biomeAround(x, y, RING_R);
+  const k = kind ?? kindFor(biome, leader);
   const s: Settlement = {
-    id: g.settlements.length, name, x, y, gates: makeGates(x, y), foundedDay, fallen: false,
-    stock: { food: 0, wood: 0, stone: 0, iron: 0 }, priority: null, forge: null, knightId: null,
+    id: g.settlements.length, name: name ?? makeName(g, rng, x, y, k, biome), x, y, kind: k, biome, gates: makeGates(x, y), foundedDay, fallen: false,
+    stock: { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 }, priority: null, forge: null, knightId: null,
     raid: null, raidsSurvived: 0, nextPioneerDay: foundedDay + 6, nextMigrantDay: foundedDay + 3,
   };
   g.settlements.push(s);
@@ -108,12 +128,18 @@ function people(g: Game, s: Settlement, jobs: Job[], note: string): Resident[] {
   return out;
 }
 
+/** 最初の集落の住民が逃れてきた町（歴史の、近くの滅んだ町）。 */
+function fledFrom(g: Game, s: Settlement): string {
+  const t = g.world.history.towns.filter((o) => !o.home).sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
+  return t?.name ?? '村';
+}
+
 /** 最初の世界：プレイヤーの集落と、ほかに二つ（設計書 §6・§14）。 */
 export function setupWorld(g: Game): void {
   const rng = new Rng(g.world.seed ^ 0x2c1b3c6d);
   const [st0, ...others] = g.world.starts;
   // プレイヤーの集落（第2段階と同じ始まり）。
-  const s0 = createSettlement(g, unusedName(g, rng), st0.x, st0.y, 1);
+  const s0 = createSettlement(g, null, st0.x, st0.y, 1, null, rng);
   const { x: vx, y: vy } = s0;
   const chapel = g.addBuilding(s0, 'chapel', vx, vy - 45, 0, true);
   chapel.hp = Math.round(chapel.maxHp * 0.55);
@@ -123,7 +149,7 @@ export function setupWorld(g: Game): void {
   house.hp = Math.round(house.maxHp * 0.45);
   const farm = g.addBuilding(s0, 'farm', vx + 110, vy + 118, 0, true);
   farm.growth = 0.35;
-  s0.stock = { food: 18, wood: 16, stone: 6, iron: 0 };
+  s0.stock = { food: 18, wood: 16, stone: 6, iron: 0, herb: 0 };
   const jobs: Job[] = ['priest', 'farmer', 'carpenter', 'gatherer'];
   const sexes: ('m' | 'f')[] = g.rng.chance(0.5) ? ['m', 'f', 'm', 'f'] : ['f', 'm', 'f', 'm'];
   const founders = jobs.map((job, i) => {
@@ -138,14 +164,14 @@ export function setupWorld(g: Game): void {
     g.note(b, `${a.name}と夫婦である。`);
   }
   for (const r of founders) {
-    g.note(r, '村が落ちた夜を生き延びた。');
+    g.note(r, `${s0.name}が落ちた夜を生き延びた。`);
     r.homeId = house.id;
   }
   g.boundSid = s0.id;
 
   // 騎士のいる「柵の村」（住民 10 人ほど）。
   if (others[0]) {
-    const s = createSettlement(g, unusedName(g, rng), others[0].x, others[0].y, -9);
+    const s = createSettlement(g, null, others[0].x, others[0].y, -9, null, rng);
     s.raidsSurvived = 10;
     g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true);
     g.addBuilding(s, 'well', s.x + 70, s.y + 40, 0, true);
@@ -153,21 +179,24 @@ export function setupWorld(g: Game): void {
     for (const t of ['house', 'house', 'house', 'storehouse', 'farm', 'farm', 'farm', 'brazier', 'brazier'] as BuildingType[]) done(Village.plan(g, s, t));
     for (let i = 0; i < RING_SEGMENTS; i++) done(Village.plan(g, s, 'palisade'));
     done(Village.plan(g, s, 'watchtower'));
-    s.stock = { food: 40, wood: 30, stone: 20, iron: 4 };
-    people(g, s, ['priest', 'carpenter', 'farmer', 'farmer', 'gatherer', 'gatherer', 'hunter', 'watchman', 'watchman', 'none'], 'この村の柵の内で、幾つもの夜を越えてきた。');
+    s.stock = { food: 40, wood: 30, stone: 20, iron: 4, herb: 2 };
+    const jobs: Job[] = ['priest', 'carpenter', 'farmer', 'farmer', 'gatherer', 'gatherer', 'hunter', 'watchman', 'watchman', 'none'];
+    const sp = KIND_JOB[s.kind];
+    if (sp !== 'blacksmith' && sp !== 'gatherer') jobs[5] = sp;
+    people(g, s, jobs, `${fledFrom(g, s)}から逃れ、この柵の内で幾つもの夜を越えてきた。`);
     Npc.create(g, s);
     Residents.assignHomes(g, s);
   }
   // 騎士のいない「野営地」（住民 3 人ほど）。
   if (others[1]) {
-    const s = createSettlement(g, unusedName(g, rng), others[1].x, others[1].y, 1);
+    const s = createSettlement(g, null, others[1].x, others[1].y, 1, null, rng);
     const ch = g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true);
     ch.hp = Math.round(ch.maxHp * 0.45);
     g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);
     done(Village.plan(g, s, 'house'));
     done(Village.plan(g, s, 'farm'));
-    s.stock = { food: 14, wood: 12, stone: 4, iron: 0 };
-    people(g, s, ['priest', 'carpenter', 'farmer'], '焼けた村から逃れ、ここに火を焚いた。');
+    s.stock = { food: 14, wood: 12, stone: 4, iron: 0, herb: 0 };
+    people(g, s, ['priest', 'carpenter', s.kind === 'hunter' ? 'hunter' : 'farmer'], `焼けた${fledFrom(g, s)}から逃れ、ここに火を焚いた。`);
     Residents.assignHomes(g, s);
   }
   g.navDirty = true;
@@ -183,12 +212,13 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
     y = old.y;
     for (const b of g.buildings.filter((b) => b.sid === old.id)) g.removeBuilding(b);
   }
-  const name = old ? old.name : unusedName(g, rng);
-  const s = createSettlement(g, name, x, y, g.clock.day);
+  const leader = founders[0]?.job ?? null;
+  const s = createSettlement(g, old ? old.name : null, x, y, g.clock.day, leader, rng);
+  const name = s.name;
   const ch = g.addBuilding(s, 'chapel', x, y - 45, 0, true);
   ch.hp = Math.round(ch.maxHp * 0.4);
   g.addBuilding(s, 'noticeboard', x - 62, y + 20, 0, true);
-  s.stock = { food: 10 + founders.length * 10, wood: 30, stone: 8, iron: 0 };
+  s.stock = { food: 10 + founders.length * 10, wood: 30, stone: 8, iron: 0, herb: 0 };
   // 最初に畑を一面、耕すつもりで縄を張る。
   Village.plan(g, s, 'farm');
   for (const r of founders) {
@@ -245,7 +275,7 @@ export function fall(g: Game, s: Settlement): void {
   for (let i = before; i < g.world.piles.length; i++) g.piles.push(IRON_PER_PILE);
   g.siteState.push({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 });
   s.ruinSiteId = site.id;
-  s.stock = { food: 0, wood: 0, stone: 0, iron: 0 };
+  s.stock = { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 };
   g.world.burnSettlement(s.x, s.y);
   // 門の外で待っていた者は、また旅に出る。
   for (const r of g.residents) if (r.alive && r.trip?.waitAt === s.id) r.trip.waitAt = undefined;

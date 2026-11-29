@@ -12,9 +12,12 @@
     "shots:dev": "node tools/screens/capture-dev.cjs",
     "shots:game": "node tools/screens/capture-game.cjs",
     "shots:atmos": "node tools/atmos/capture.cjs",
+    "shots:compare": "node tools/compare/capture.cjs",
     "check:stage2": "node tools/sim/run.mjs --stage2",
     "check:stage3": "node tools/sim/run.mjs --stage3",
+    "check:stage4": "node tools/sim/run.mjs --stage4",
     "sim:world": "node tools/sim/run.mjs --world",
+    "sim:worlds": "node tools/sim/run.mjs --worlds",
     "bench:world": "node tools/sim/bench-world.mjs"
   },
   "devDependencies": {

@@ -4,13 +4,16 @@ import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight,
 import type { UI, DialogOption } from './ui/ui';
 import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall } from './game/buildings';
 import { priorityBlocker, canAfford, priorityCost, priorityName, tier } from './game/village';
-import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, takeFood, load, carryText, riteBlocker, startRite, CARRY_MAX } from './game/expedition';
+import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, takeFood, load, carryText, riteBlocker, startRite, CARRY_MAX, startHerb, lordName, forgeIron, gearName } from './game/expedition';
+import { SPECIALS } from './world/specials';
+import { reveal } from './game/lore';
 import { personLabel, pickLine } from './game/lines';
 import { eat, priestHeal } from './game/knight';
 import { acceptWanderer, refuseWanderer, follow, followers, askToMove, FOLLOW_MAX, TRIP_NAMES } from './game/travel';
 import { chapelOf, watchCount } from './game/settlement';
 import { JOB_NAMES } from './game/lines';
 import { dist } from './core/math';
+import { localLines } from './game/character';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
@@ -18,7 +21,9 @@ export type Target =
   | { kind: 'building'; b: Building }
   | { kind: 'drop'; d: Drop }
   | { kind: 'pile'; i: number; x: number; y: number }
-  | { kind: 'altar'; s: Site };
+  | { kind: 'altar'; s: Site }
+  | { kind: 'herb'; i: number; x: number; y: number }
+  | { kind: 'place'; s: Site; x: number; y: number };
 
 export interface InteractHooks {
   rest: () => void;
@@ -54,6 +59,23 @@ export function findTarget(g: Game): Target | null {
     if (s.purified || dist(k.x, k.y, s.altarX, s.altarY) > 34) continue;
     return { kind: 'altar', s };
   }
+  // 薬草（沼地）。
+  bd = 16;
+  for (let i = 0; i < g.world.props.length; i++) {
+    const p = g.world.props[i];
+    if (p.kind !== 'herb' || p.amount <= 0 || Math.abs(p.x - k.x) > 20 || Math.abs(p.y - k.y) > 20) continue;
+    const dd = dist(k.x, k.y, p.x, p.y);
+    if (dd < bd) { bd = dd; best = { kind: 'herb', i, x: p.x, y: p.y }; }
+  }
+  if (best) return best;
+  // 場所の目印（特別な場所・歴史の場所・町の跡）を調べる。
+  for (let i = 0; i < g.world.props.length; i++) {
+    const p = g.world.props[i];
+    if ((p.kind !== 'landmark' && p.kind !== 'townmark') || p.hidden || Math.abs(p.x - k.x) > 80 || Math.abs(p.y - k.y) > 80) continue;
+    if (dist(k.x, k.y, p.x, p.y) > p.r + 22) continue;
+    const s = g.world.sites.find((o) => dist(o.x, o.y, p.x, p.y) < o.r);
+    if (s) return { kind: 'place', s, x: p.x, y: p.y };
+  }
   bd = 26;
   for (const n of g.npcs) {
     if (n.dead || n.gone) continue;
@@ -77,9 +99,14 @@ export function findTarget(g: Game): Target | null {
   return best;
 }
 
-export function promptText(t: Target): { x: number; y: number; z: number; text: string } {
+export function promptText(t: Target, g: Game): { x: number; y: number; z: number; text: string } {
   if (t.kind === 'drop') return { x: t.d.x, y: t.d.y, z: 14, text: `F：落とした${RES_NAMES[t.d.res]}を拾う（${t.d.amt}）` };
-  if (t.kind === 'pile') return { x: t.x, y: t.y, z: 18, text: 'F：瓦礫を漁る' };
+  if (t.kind === 'pile') {
+    const k = g.world.piles[t.i]?.kind;
+    return { x: t.x, y: t.y, z: 18, text: k === 'scrap' ? 'F：錆びた残骸を漁る' : k === 'arms' ? 'F：武具の残骸を漁る' : 'F：瓦礫を漁る' };
+  }
+  if (t.kind === 'herb') return { x: t.x, y: t.y, z: 10, text: 'F：薬草を摘む' };
+  if (t.kind === 'place') return { x: t.x, y: t.y, z: 40, text: `F：${t.s.name}を調べる` };
   if (t.kind === 'altar') return { x: t.s.altarX, y: t.s.altarY, z: 30, text: 'F：穢れた祭壇を調べる' };
   if (t.kind === 'npc') return { x: t.n.x, y: t.n.y, z: 34, text: `F：騎士${t.n.name}と話す` };
   if (t.kind === 'resident') {
@@ -99,6 +126,12 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
     return;
   }
   if (t.kind === 'altar') return inspectAltar(g, ui, t.s);
+  if (t.kind === 'herb') {
+    const why = startHerb(g, t.i);
+    if (why) ui.toast(why);
+    return;
+  }
+  if (t.kind === 'place') return inspectPlace(g, ui, t.s);
   if (t.kind === 'npc') return talkNpc(g, ui, t.n);
   if (t.kind === 'resident') {
     if (t.r.trip?.waitAt != null) return talkWanderer(g, ui, t.r);
@@ -108,16 +141,40 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
   return inspectBuilding(g, ui, t.b, hooks);
 }
 
+/** 場所の目印を調べる：言い伝えや町の記録を読む（古い記録に書き加えられる）。 */
+function inspectPlace(g: Game, ui: UI, s: Site): void {
+  const body: string[] = [];
+  const lore = g.world.loreOf(s);
+  if (s.kind === 'special' || s.kind === 'knightgrave' || s.kind === 'origin') {
+    if (lore) body.push(lore.lore);
+    if (s.purified && lore) body.push(lore.after);
+    else if (s.kind === 'special') {
+      const def = SPECIALS[s.special as keyof typeof SPECIALS];
+      if (def) body.push(`（浄化すれば：${def.rewardText}）`);
+    }
+    reveal(g, s.kind === 'special' ? `special:${s.id}` : s.kind === 'knightgrave' ? 'knightgrave' : 'origin');
+  } else {
+    const rec = g.world.lore.find((r) => r.id === `town:${s.town}`);
+    if (rec) body.push(rec.text);
+    if (s.town != null) reveal(g, `town:${s.town}`);
+  }
+  if (!body.length) body.push('崩れた石の間に、かつての暮らしの名残がある。');
+  ui.dialog(s.name, body, [{ label: '立ち去る', action: () => close(ui, g) }]);
+}
+
 function inspectAltar(g: Game, ui: UI, s: Site): void {
+  const lordN = lordName(g, s);
   const body = [`${s.name}の奥に据えられた、穢れた祭壇。黒い染みが石を伝い、刻まれた輪が病んだ光を放っている。`];
+  const lore = s.special ? g.world.loreOf(s) : undefined;
+  if (lore) body.push(lore.lore);
   const opts: DialogOption[] = [];
   if (canBreakAltar(g, s)) {
-    body.push('主は斃れた。いまなら祭壇を砕ける。');
+    body.push(`${lordN}は斃れた。いまなら祭壇を砕ける。`);
     opts.push({ label: '祭壇を壊す', note: '（しばらく手が離せない）', action: () => { startBreakAltar(g, s); close(ui, g); } });
   } else if (lordOf(g, s.id)) {
-    body.push('祭壇の主が立ちはだかっている。主を討たねば、祭壇には触れられない。');
+    body.push(`${lordN}が立ちはだかっている。主を討たねば、祭壇には触れられない。`);
   } else {
-    body.push('近づけば、祭壇の主が起き上がるだろう。');
+    body.push(`近づけば、${lordN}が起き上がるだろう。`);
   }
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   ui.dialog('穢れた祭壇', body, opts);
@@ -134,7 +191,8 @@ function smithyOptions(g: Game, ui: UI, s: Settlement, b: Building, body: string
     body.push(`鍛冶屋が${GEAR[f.slot][f.level].name}を打っている。（${Math.floor((f.t / f.total) * 100)}%・昼のうちだけ進む）`);
   }
   const k = g.knight;
-  body.push(`身に着けた物：${(['sword', 'armor', 'shield'] as GearSlot[]).map((sl) => GEAR[sl][k.gear[sl]].name).join('・')}`);
+  body.push(`身に着けた物：${(['sword', 'armor', 'shield'] as GearSlot[]).map((sl) => gearName(g, sl)).join('・')}`);
+  if (s.kind === 'ironcamp') body.push('鉄掘りの野営地の鍛冶屋は腕がいい。早く、少ない鉄で打つ。');
   const opts: DialogOption[] = [];
   for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
     GEAR[slot].forEach((def, level) => {
@@ -142,7 +200,7 @@ function smithyOptions(g: Game, ui: UI, s: Settlement, b: Building, body: string
       const why = forgeBlocker(g, s, slot, level);
       opts.push({
         label: `${def.name}を頼む`,
-        note: `　${SLOT_NAMES[slot]}・鉄${def.iron}・${def.desc}${why ? `　― ${why}` : ''}`,
+        note: `　${SLOT_NAMES[slot]}・鉄${forgeIron(s, slot, level)}・${def.desc}${why ? `　― ${why}` : ''}`,
         disabled: !!why,
         action: () => {
           orderForge(g, s, slot, level);
@@ -235,7 +293,7 @@ function talkNpc(g: Game, ui: UI, n: NpcKnight): void {
 function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void {
   const s = g.settlement(r.sid)!;
   const bound = s.id === g.boundSid;
-  const line = pickLine(g.rng, { job: r.job, age: r.age, night: g.night, hungry: r.satiety < 30, hurt: r.hp < 50, grieving: false });
+  const line = pickLine(g.rng, { job: r.job, age: r.age, night: g.night, hungry: r.satiety < 30, hurt: r.hp < 50, grieving: false, local: localLines(g, s) });
   const opts: DialogOption[] = [];
   if (bound && r.job === 'watchman' && r.age >= 15) {
     opts.push({ label: '持ち場を指す', note: '（次に左クリックした所）', action: () => { ui.closeModal(); hooks.beginPlacing(r); } });
@@ -248,7 +306,7 @@ function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void 
       label: '傷を診てもらう',
       disabled: !nearChapel,
       note: nearChapel ? '' : '（聖堂のそばでなければできない）',
-      action: () => { ui.toast(priestHeal(g)); close(ui, g); },
+      action: () => { ui.toast(priestHeal(g, s)); close(ui, g); },
     });
   }
   if (bound && r.age >= 15) {
@@ -333,7 +391,7 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
       label: '司祭に傷を診てもらう',
       disabled: !priest,
       note: priest ? '' : '（司祭が近くにいない）',
-      action: () => { ui.toast(priestHeal(g)); close(ui, g); },
+      action: () => { ui.toast(priestHeal(g, s)); close(ui, g); },
     });
     if (!bound) {
       const why = riteBlocker(g, s);

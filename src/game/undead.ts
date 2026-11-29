@@ -17,6 +17,9 @@ import { FlowField } from '../world/nav';
 import { WORLD_W, WORLD_H, RAID_RANGE, RING_R } from './constants';
 import { hurtNpc } from './npc';
 import { resolveRaid } from './life';
+import { blessed } from './character';
+import { originCleansed } from './lore';
+import { B_SWAMP, B_FOREST, B_BATTLE } from '../world/terrain';
 
 interface UStat {
   name: string;
@@ -115,9 +118,15 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   const popF = Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075));
   const pLarge = age <= 2 ? 0 : Math.min(0.3, 0.03 + 0.025 * near + 0.006 * pop);
   const pQuiet = age <= 2 ? 0 : 0.22;
+  // 世界の性格・疫病の出どころ・鐘の恵み（設計書 §17）。
+  const mods = g.world.mods;
+  let mul = mods.raidMul * (originCleansed(g) ? 0.85 : 1);
+  let large = pLarge * mods.largeMul * (blessed(g, s, 'bell') ? 0.5 : 1);
+  if (s.biome === B_SWAMP) mul *= 1.08;
+  large = Math.min(0.4, large);
   const r = g.rng.next();
-  const size: RaidSize = r < pLarge ? 'large' : r < pLarge + pQuiet ? 'quiet' : 'normal';
-  return { budget: Math.floor(base * popF * SIZE_MUL[size]), size };
+  const size: RaidSize = r < large ? 'large' : r < large + pQuiet ? 'quiet' : 'normal';
+  return { budget: Math.floor(base * popF * SIZE_MUL[size] * mul), size };
 }
 
 const OMEN: Record<RaidSize, string[]> = {
@@ -134,7 +143,14 @@ export function beginNight(g: Game): void {
     const { budget, size } = rollRaid(g, s);
     s.raid = { budget, spawned: 0, size };
     // 夕方に見張りが兆しを知らせる（騎士の近くの集落だけ）。
-    if (budget > 0 && (g.detailed.has(s.id) || s.id === g.boundSid) && OMEN[size].length && g.rOf(s).some((r) => r.job === 'watchman')) {
+    // 鐘の恵みがあれば見張りがいなくても鐘が知らせ、深い森の集落では見張りが掴みそこねることがある（設計書 §17）。
+    const bell = blessed(g, s, 'bell');
+    const blind = s.biome === B_FOREST && !bell && g.rng.chance(0.5);
+    if (budget > 0 && (g.detailed.has(s.id) || s.id === g.boundSid) && size === 'large' && blind && s.id === g.boundSid) {
+      g.addLog('森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
+    } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.boundSid) && size !== 'normal') {
+      g.report(s, `${s.id === g.boundSid ? '' : s.name + 'で、'}引き上げた鐘が、ひとりでに低く鳴った。${size === 'large' ? '今夜は群れで来る。' : '今夜は静かだろう。'}`, size === 'large' ? 'bad' : 'info');
+    } else if (budget > 0 && (g.detailed.has(s.id) || s.id === g.boundSid) && OMEN[size].length && g.rOf(s).some((r) => r.job === 'watchman')) {
       g.report(s, `${s.id === g.boundSid ? '' : s.name + 'で、'}${g.rng.pick(OMEN[size])}`, size === 'large' ? 'bad' : 'info');
     } else if (budget > 0 && s.id === g.boundSid && size === 'large') g.addLog('墓所の方角から、腐臭を乗せた風が吹いてくる。', 'bad');
   }
@@ -166,11 +182,16 @@ export function endNight(g: Game): string {
   return t;
 }
 
-function spawnPlan(g: Game, s: Settlement): UndeadKind {
+function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): UndeadKind {
   const age = ageOf(g, s);
+  const mods = g.world.mods;
   const r = g.rng.next();
-  if (age >= 6 && r < 0.2) return 'wraith';
-  if (age >= 4 && r < 0.45) return 'skeleton';
+  // 沼から来る群れには死霊が、古戦場から来る群れには骸骨兵が多い。灯りの恵みがあれば死霊は入りにくい（設計書 §17）。
+  let pW = 0.2 * mods.wraithMul * (site?.biome === B_SWAMP ? 1.8 : 1);
+  if (blessed(g, s, 'lamp')) pW *= 0.15;
+  const pS = 0.25 * mods.skeletonMul * (site?.biome === B_BATTLE ? 2 : 1);
+  if (age >= 6 - mods.earlyWraith && r < Math.min(0.6, pW)) return 'wraith';
+  if (age >= 4 - mods.earlySkeleton && r < Math.min(0.85, Math.min(0.6, pW) + pS)) return 'skeleton';
   return 'zombie';
 }
 
@@ -203,7 +224,7 @@ function updateSpawning(g: Game, dt: number): void {
     const sites = raidSites(g, st);
     if (!sites.length) continue;
     const s = g.rng.pick(sites);
-    let kind = spawnPlan(g, st);
+    let kind = spawnPlan(g, st, s);
     if (USTATS[kind].cost > raid.budget - raid.spawned) kind = 'zombie';
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(0, s.r * 0.6);
     let x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
@@ -250,9 +271,10 @@ export function update(g: Game, dt: number): void {
       if (u.staggerT <= 0) u.guard = u.maxGuard * 0.5;
       continue;
     }
-    if (u.kind === 'skeleton' && u.guard < u.maxGuard) u.guard = Math.min(u.maxGuard, u.guard + dt * 6);
+    if ((u.kind === 'skeleton' || u.boss) && u.maxGuard > 0 && u.guard < u.maxGuard) u.guard = Math.min(u.maxGuard, u.guard + dt * 6);
 
-    let speed = USTATS[u.kind].speed;
+    // 沼では屍者も足を取られる（死霊は浮いているので遅くならない）。
+    let speed = USTATS[u.kind].speed * (u.spd ?? 1) * (u.kind === 'wraith' ? 1 : g.world.walkMul(u.x, u.y));
     // 死霊は灯りの近くで弱る。
     if (u.kind === 'wraith') {
       const light = lightAt(g, u.x, u.y);

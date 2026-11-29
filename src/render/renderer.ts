@@ -19,6 +19,8 @@ import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
 import { pileLeft, load, CARRY_MAX } from '../game/expedition';
+import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
+import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 
 export class Camera {
   x = 0;
@@ -119,7 +121,7 @@ interface Mote {
   vz: number;
   life: number;
   max: number;
-  kind: 'ember' | 'ash' | 'dust';
+  kind: 'ember' | 'ash' | 'dust' | 'smoke';
 }
 
 /** 画面の効果：高・低（軽くする）・切（第1段階の描き方）。 */
@@ -150,6 +152,8 @@ export class Renderer {
   private dctx: CanvasRenderingContext2D;
   private particles: Particle[] = [];
   private motes: Mote[] = [];
+  /** 騎士のいる土地の空気（なめらかに移り変わる）：霧の濃さ・暗さ・灰の舞い。設計書 §17。 */
+  private atmo = { fog: 1, dark: 0, ash: 0, green: 0 };
   private dpr = 1;
   /** UI の拡大率（整数）。画面内の文字と枠もこれに合わせる。 */
   uiScale = 2;
@@ -270,6 +274,7 @@ export class Renderer {
     this.frameDk = dk;
     this.frameLights = lightSources(g);
     const post = this.usingPost;
+    this.updateAtmo(g, realDt);
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0c0d0f';
@@ -310,8 +315,8 @@ export class Renderer {
       const rainy = g.weather === 'rain' || g.weather === 'storm';
       this.post!.render(this.canvas, this.lightCv, this.emisCv, {
         dk, time: ex.time, focus: clamp(ks.y / this.canvas.height, 0.2, 0.8), dof: 1,
-        fog: rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9,
-        fogDay: season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72],
+        fog: (rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
+        fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.ash * 0.7),
         camX: cam.x / 260, camY: (cam.y / 260) * SQ, taint, flash: g.lightning * 0.6,
       });
     } else {
@@ -343,6 +348,20 @@ export class Renderer {
     cam.zoom = zoom0;
   }
 
+  /** 騎士のいる土地の空気を、ゆっくり移り変わらせる。 */
+  private updateAtmo(g: Game, dt: number): void {
+    const k = g.knight;
+    const b = g.world.biomeAt(k.x, k.y);
+    const want = { fog: 1, dark: 0, ash: 0, green: 0 };
+    if (b === B_SWAMP) { want.fog = 1.8; want.green = 0.6; }
+    else if (b === B_FOREST) { want.dark = 0.28; want.fog = 1.1; }
+    else if (b === B_ASH) { want.ash = 1; want.dark = 0.2; want.fog = 1.35; }
+    else if (b === B_HIGH) want.fog = 0.75;
+    else if (b === B_BATTLE) { want.fog = 1.15; want.ash = 0.3; }
+    const t = Math.min(1, dt * 0.6);
+    for (const key of ['fog', 'dark', 'ash', 'green'] as const) this.atmo[key] += (want[key] - this.atmo[key]) * t;
+  }
+
   // ---- 灯り・光る物・漂う粒（仕上げを使う時） ----
 
   /** 夜明け前後・夜・天候による、灯りのない所の明るさと色。 */
@@ -352,6 +371,8 @@ export class Renderer {
     const day = winter ? [0.96, 0.98, 1.02] : [1, 0.99, 0.95];
     const dusk = [0.92, 0.62, 0.46], night = [0.1, 0.12, 0.22];
     let c = dk < 0.45 ? mixc(day, dusk, dk / 0.45) : mixc(dusk, night, Math.min(1, (dk - 0.45) / 0.55));
+    // 深い森は暗く、灰の荒野は昼も灰色にくすむ。
+    if (this.atmo.dark > 0) c = mixc(c, [c[0] * 0.55, c[1] * 0.58, c[2] * 0.62], this.atmo.dark * (1 - dk));
     const w = g.weather;
     if (w === 'cloudy') c = c.map((v) => v * 0.9) as [number, number, number];
     if (w === 'rain') c = mixc(c, [0.62, 0.66, 0.72], 0.3 * (1 - dk));
@@ -437,7 +458,15 @@ export class Renderer {
     }
     const area = (view.x1 - view.x0) * (view.y1 - view.y0);
     const wet = g.weather === 'rain' || g.weather === 'storm' || g.weather === 'snow';
-    const ashWant = wet ? 0 : area / (low ? 2200 : 1100);
+    const ashy = this.atmo.ash > 0.05 || g.world.mods.ashAlways;
+    const ashWant = (wet && !ashy ? 0 : area / (low ? 2200 : 1100)) * (1 + this.atmo.ash * 3);
+    // 焼けた館と狼煙の砦は、いつも煙を吐いている。
+    for (const st of g.world.sites) {
+      if (st.special !== 'manor' && st.special !== 'beacon') continue;
+      if (st.x < view.x0 - 300 || st.x > view.x1 + 300 || st.y < view.y0 - 300 || st.y > view.y1 + 300) continue;
+      const top = st.special === 'beacon' ? 78 : 92;
+      if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: st.x + (st.special === 'manor' ? 9 : 0) + (rng() - 0.5) * 6, y: st.y - (st.special === 'manor' ? 9 : 0), z: top, vx: 5 + rng() * 4, vy: -1, vz: 9 + rng() * 6, life: 0, max: 7 + rng() * 5, kind: 'smoke' });
+    }
     const dustWant = dk < 0.3 && !wet ? area / (low ? 6000 : 3000) : 0;
     let ash = 0, dust = 0;
     for (const m of this.motes) { if (m.kind === 'ash') ash++; else if (m.kind === 'dust') dust++; }
@@ -460,6 +489,12 @@ export class Renderer {
         const a = fade * (0.6 + 0.4 * Math.sin(time * 20 + m.max * 30));
         e.fillStyle = `rgba(255,${150 + Math.round(70 * (1 - m.life / m.max))},70,${a})`;
         e.fillRect(s.x * esc - z * esc * 0.5, s.y * esc - z * esc * 0.5, z * esc, z * esc);
+      } else if (m.kind === 'smoke') {
+        const t = m.life / m.max, rad = (2 + t * 9) * z;
+        ctx.fillStyle = `rgba(${60 + t * 30},${58 + t * 30},${56 + t * 30},${0.45 * fade * (1 - t * 0.6)})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, rad, 0, Math.PI * 2);
+        ctx.fill();
       } else if (m.kind === 'ash') {
         ctx.fillStyle = `rgba(196,190,182,${0.55 * fade})`;
         ctx.fillRect(s.x, s.y, z * 0.8, z * 0.8);
@@ -575,23 +610,28 @@ export class Renderer {
     const props = g.world.props;
     for (let i = 0; i < props.length; i++) {
       const p = props[i];
-      if (!inView(p.x, p.y, 40)) continue;
+      // 目印は高いので、画面の少し外からでも描く。
+      const tall = p.kind === 'landmark';
+      if (!inView(p.x, p.y, tall ? 360 : p.kind === 'townmark' ? 120 : 40)) continue;
       let name: ModelName = p.kind as ModelName;
       let variant = p.variant;
       if (p.hidden) continue;
       if (p.kind === 'tree' && p.amount <= 0) { name = 'stump'; variant = 0; }
       if (p.kind === 'rock' && p.amount <= 0) continue;
+      if (p.kind === 'herb' && p.amount <= 0) continue;
       if (p.kind === 'stump') { name = 'stump'; variant = 0; }
       const rot = (i * 2.399) % (Math.PI * 2);
-      const angle = cam.angle + (p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot);
+      const fixed = p.kind === 'cliff' || p.kind === 'landmark' || p.kind === 'townmark';
+      const angle = cam.angle + (fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot);
       const sc = PROP_SCALE[name] ?? 1;
       const key = keyOf(p.x, p.y);
-      // 騎士の手前にあって騎士を隠す木や廃墟は、透かして見せる。
+      // 騎士の手前にあって騎士を隠す木や廃墟・目印は、透かして見せる。
       let alpha = 1;
-      if ((p.kind === 'tree' || p.kind === 'ruin') && name !== 'stump' && key > kKey) {
+      if ((p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump' && key > kKey) {
         const ps = cam.toScreen(p.x, p.y);
+        const big = tall ? 3 : 1;
         const dx = Math.abs(ps.x - kScr.x) / cam.zoom, dy = (ps.y - kScr.y) / cam.zoom;
-        if (dx < 26 && dy < 46) alpha = 0.35 + 0.65 * Math.max(dx / 26, dy / 46) ** 2;
+        if (dx < 26 * big && dy < 46 * big) alpha = 0.35 + 0.65 * Math.max(dx / (26 * big), dy / (46 * big)) ** 2;
       }
       list.push({ key, draw: () => this.drawModel(name, variant, p.x, p.y, angle, 0, 1, alpha, sc) });
     }
@@ -606,7 +646,8 @@ export class Renderer {
     g.world.piles.forEach((p, i) => {
       if (!inView(p.x, p.y, 30)) return;
       const spent = pileLeft(g, i) <= 0;
-      list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel('rubble', spent ? 1 : 0, p.x, p.y, cam.angle + i * 1.3, 0, 1, 1, 1.4) });
+      const model: ModelName = p.kind === 'scrap' ? 'scrap' : p.kind === 'arms' ? 'arms' : 'rubble';
+      list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel(model, spent ? 1 : 0, p.x, p.y, cam.angle + i * 1.3, 0, 1, 1, 1.4) });
     });
 
     // 騎士が落とした物（麻袋と鉄）。
@@ -728,9 +769,9 @@ export class Renderer {
     ctx.fillRect(s.x - zz, s.y - 3 * size * zz, zz * 2, 3 * size * zz);
   }
 
-  private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash = false): void {
+  private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash = false, scale = 1): void {
     const s = this.cam.toScreen(x, y, z);
-    const k = this.cam.zoom;
+    const k = this.cam.zoom * scale;
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
     if (alpha < 1) ctx.globalAlpha = alpha;
@@ -801,9 +842,16 @@ export class Renderer {
     }
     const alpha = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
     const z = u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : 0;
-    this.drawSprite(undeadSprite(u.kind, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame), u.x, u.y, z, alpha, u.hurtT > 0);
+    const boss = u.boss ? bossLook(u.boss) : null;
+    let sp = undeadSprite(u.kind, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame);
+    if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
+    this.drawSprite(sp, u.x, u.y, z, alpha, u.hurtT > 0, boss?.scale ?? 1);
+    if (!dead && u.boss && u.maxGuard > 0 && u.guard < u.maxGuard) {
+      const s = this.cam.toScreen(u.x, u.y, 44 * (boss?.scale ?? 1));
+      this.bar(s.x, s.y, 22 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
+    }
     if (!dead && u.hp < u.maxHp) {
-      const s = this.cam.toScreen(u.x, u.y, u.kind === 'altarlord' ? 40 : 28);
+      const s = this.cam.toScreen(u.x, u.y, u.kind === 'altarlord' ? 40 * (boss?.scale ?? 1) : 28);
       this.bar(s.x, s.y, (u.kind === 'altarlord' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80');
     }
     if (!dead && u.kind === 'skeleton' && u.guard < u.maxGuard) {
@@ -1194,6 +1242,42 @@ export class Renderer {
     ctx.fillStyle = grd;
     ctx.fillRect(0, 0, W, H);
   }
+}
+
+/** 特別な場所の祭壇の主の見た目。 */
+function bossLook(id: SpecialId): BossDef | null {
+  if (id === 'knightgrave') return KNIGHTGRAVE_BOSS;
+  if (id === 'origin') return ORIGIN_BOSS;
+  return SPECIALS[id as keyof typeof SPECIALS]?.boss ?? null;
+}
+
+const tintCache = new WeakMap<Sprite, Map<string, Sprite>>();
+
+/** ドット絵に色を掛ける（祭壇の主ごとの色合い）。光る色は目と刃に足す。 */
+function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glow?: [number, number, number]): Sprite {
+  let m = tintCache.get(sp);
+  if (!m) tintCache.set(sp, (m = new Map()));
+  const hit = m.get(key);
+  if (hit) return hit;
+  const c = document.createElement('canvas');
+  c.width = sp.canvas.width;
+  c.height = sp.canvas.height;
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(sp.canvas, 0, 0);
+  const img = ctx.getImageData(0, 0, c.width, c.height);
+  const d = img.data;
+  for (let i = 0; i < d.length; i += 4) {
+    if (!d[i + 3]) continue;
+    const lum = (d[i] + d[i + 1] + d[i + 2]) / 3;
+    d[i] = Math.min(255, d[i] * tint[0]);
+    d[i + 1] = Math.min(255, d[i + 1] * tint[1]);
+    d[i + 2] = Math.min(255, d[i + 2] * tint[2]);
+    if (glow && lum > 150) { d[i] = glow[0]; d[i + 1] = glow[1]; d[i + 2] = glow[2]; }
+  }
+  ctx.putImageData(img, 0, 0);
+  const out: Sprite = { canvas: c, ax: sp.ax, ay: sp.ay };
+  m.set(key, out);
+  return out;
 }
 
 function paused(dt: number): boolean {

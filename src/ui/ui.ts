@@ -10,8 +10,15 @@ import { tier } from '../game/village';
 import { personLabel } from '../game/lines';
 import { BUILD_DEFS } from '../game/buildings';
 import { WORLD_W, WORLD_H, GRID_W, EXPLORE_W, EXPLORE_H, RING_R } from '../game/constants';
-import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_FOREST, G_GRAVE, G_ASH } from '../world/world';
+import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_FOREST, G_GRAVE, G_ASH, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
 import { iconURL, iconSize, installPixelArt, uiScale } from './pixelart';
+import { TRAITS } from '../world/traits';
+import { KIND_NAMES } from '../world/names';
+import { BIOME_NAMES } from '../world/terrain';
+import { RELICS, type RelicId } from '../world/specials';
+import { GEAR, SLOT_NAMES, gearName, relicName, equipRelic } from '../game/expedition';
+import { starMap } from '../game/lore';
+import type { GearSlot } from '../game/types';
 
 const WEATHER_NAMES: Record<string, string> = { clear: '晴れ', cloudy: '曇り', rain: '雨', storm: '雷雨', snow: '雪' };
 const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', rain: 'rain', storm: 'storm', snow: 'snow' };
@@ -81,7 +88,9 @@ export class UI {
   /** 開いている画面の種類。 */
   mode: 'none' | 'dialog' | 'notebook' | 'menu' | 'intro' | 'fallen' = 'none';
   /** 住民手帳の頁（住民・集落）。 */
-  notebookPage: 'people' | 'places' = 'people';
+  notebookPage: 'people' | 'places' | 'lore' = 'people';
+  /** 始まりの画面に出す、この世界の一言（性格）。 */
+  worldIntro: string | null = null;
   tracked: number | null = null;
   private notebookSel: number | null = null;
   private notebookGame: Game | null = null;
@@ -235,7 +244,7 @@ export class UI {
     const s = place.stock;
     const t = tier(g, place);
     const pop = place.fallen ? 0 : g.rOf(place).length;
-    const key = [c.day, clockText(c), g.weather, place.id, place.name, t.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), g.night, g.boundSid].join('|');
+    const key = [c.day, clockText(c), g.weather, place.id, place.name, t.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), Math.floor(s.herb), g.night, g.boundSid].join('|');
     if (key === this.hudKey) return;
     this.hudKey = key;
     this.top.innerHTML = '';
@@ -254,6 +263,7 @@ export class UI {
     r('wood', s.wood, false);
     r('stone', s.stone, false);
     r('iron', s.iron, false);
+    if (s.herb >= 1) r('herb', s.herb, false);
     this.top.append(when, sep(), wx, sep(), vil, sep(), res);
   }
 
@@ -291,6 +301,11 @@ export class UI {
         else if (gr === G_FOREST) col = [48, 56, 42];
         else if (gr === G_GRAVE) col = [84, 78, 70];
         else if (gr === G_ASH) col = [58, 54, 52];
+        else if (gr === G_SWAMP) col = [52, 62, 52];
+        else if (gr === G_WASTE) col = [40, 37, 35];
+        else if (gr === G_ROCK) col = [96, 94, 86];
+        else if (gr === G_BATTLE) col = [84, 70, 54];
+        else if (gr === G_FIELD) col = [90, 86, 60];
         const i = (x + y * 240) * 4;
         img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 255;
       }
@@ -324,8 +339,17 @@ export class UI {
       ctx.fillStyle = col;
       ctx.fillRect(Math.round(x * sx - s / 2), Math.round(y * sy - s / 2), s, s);
     };
+    const stars = starMap(g);
     for (const s of g.world.sites) {
-      if (!seen(s.x, s.y)) continue;
+      const landmark = s.special != null && g.sighted.includes(s.id);
+      if (!seen(s.x, s.y) && !landmark && !stars) continue;
+      if (s.special) {
+        // 目印は遠くからでも見える（★）。
+        const col = s.purified ? '#c8a860' : s.kind === 'origin' ? '#a0d060' : '#e0b060';
+        dot(s.x, s.y, 2, col);
+        dot(s.x - 2, s.y, 1, col); dot(s.x + 2, s.y, 1, col); dot(s.x, s.y - 2, 1, col); dot(s.x, s.y + 2, 1, col);
+        continue;
+      }
       dot(s.x, s.y, 4, s.purified ? '#c8a860' : s.kind === 'graveyard' ? '#a4a89c' : '#7a6a5e');
     }
     // 知っている集落（訪れたことのある集落。落ちたら廃村の印）。
@@ -563,10 +587,40 @@ export class UI {
       else text = '';
       line.append(el('span', 'd small', name), el('span', '', text));
       box.appendChild(line);
+      if (!seen?.fallen) {
+        const sub = el('div', 'chron-line info');
+        sub.append(el('span', 'd small', ''), el('span', 'small', `${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome] ?? ''}`));
+        box.appendChild(sub);
+      }
     }
     if (!known.length) box.appendChild(el('p', '', 'まだどの集落も訪れていない。'));
     p.appendChild(box);
     p.appendChild(el('div', 'small', '数字は最後に訪れた時のもの。いまはもっと増えているかもしれないし、落ちているかもしれない。'));
+    p.appendChild(this.optionList([{ label: '古い記録の頁へ', action: () => this.lore(g) }, { label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
+    p.appendChild(el('div', 'hint small', 'Tab：古い記録の頁　Esc：閉じる'));
+  }
+
+  /** 住民手帳の「古い記録」の頁：この世界の性格と、訪ねて分かった始まる前の歴史（設計書 §17）。 */
+  lore(g: Game): void {
+    this.mode = 'notebook';
+    this.notebookPage = 'lore';
+    const p = this.openPanel('notebook');
+    p.appendChild(el('h2', '', '住民手帳　― 古い記録'));
+    const box = el('div', 'chron parch');
+    for (const t of g.world.traits) {
+      const line = el('div', 'chron-line bad');
+      line.append(el('span', 'd small', 'この世界'), el('span', '', `${TRAITS[t].name}。${TRAITS[t].desc}`));
+      box.appendChild(line);
+    }
+    const recs = g.world.lore.filter((r) => g.loreSeen.includes(r.id));
+    for (const r of recs) {
+      const line = el('div', 'chron-line info');
+      line.append(el('span', 'd small', r.title), el('span', '', r.text));
+      box.appendChild(line);
+    }
+    const left = g.world.lore.length - recs.length;
+    if (left > 0) box.appendChild(el('p', 'small', `まだ知らない記録が${left}つある。墓所や廃村、遠くに見える場所を訪ねれば、何が起きたのかが分かるかもしれない。`));
+    p.appendChild(box);
     p.appendChild(this.optionList([{ label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
     p.appendChild(el('div', 'hint small', 'Tab/Esc：閉じる'));
   }
@@ -650,6 +704,7 @@ export class UI {
     p.appendChild(this.optionList([
       { label: '再開する', action: () => this.closeModal() },
       { label: '世界の年代記', action: () => this.chronicle(g) },
+      ...(g.knight.relics.length ? [{ label: '武具を持ち替える', note: '（特別な場所で手に入れた物）', action: () => this.gearMenu(g) }] : []),
       { label: '遊び方', action: () => this.howto(false) },
       { label: '設定', action: () => this.settings(g) },
     ], 0));
@@ -657,6 +712,25 @@ export class UI {
     const t = tier(g, home);
     const living = g.settlements.filter((s) => !s.fallen).length;
     p.appendChild(el('div', 'hint small', `${home.name}（${t.name}）　${home.raidsSurvived}夜を越えた　討った数 ${g.stats.killed}　生き残りの集落 ${living}`));
+  }
+
+  /** 武具の持ち替え：特別な場所で手に入れた物と、鍛冶場の物（設計書 §17）。 */
+  gearMenu(g: Game): void {
+    this.mode = 'menu';
+    const p = this.openPanel('menu');
+    p.appendChild(el('h2', '', '武具を持ち替える'));
+    const k = g.knight;
+    p.appendChild(el('div', 'small', `いま：${(['sword', 'armor', 'shield'] as GearSlot[]).map((sl) => `${SLOT_NAMES[sl]} ${gearName(g, sl)}`).join('　')}`));
+    const opts: DialogOption[] = [];
+    for (const id of k.relics as RelicId[]) {
+      const r = RELICS[id];
+      const on = k.equip[r.slot] === id;
+      opts.push({ label: `${on ? '◆' : ''}${relicName(g, id)}`, note: `　${SLOT_NAMES[r.slot]}・${r.desc}`, disabled: on, action: () => { equipRelic(g, r.slot, id); this.gearMenu(g); } });
+      const forged = GEAR[r.slot][k.gear[r.slot]];
+      if (on) opts.push({ label: `${forged.name}に戻す`, note: `　${SLOT_NAMES[r.slot]}・${forged.desc}`, action: () => { equipRelic(g, r.slot, null); this.gearMenu(g); } });
+    }
+    opts.push({ label: '戻る', action: () => this.menu(g) });
+    p.appendChild(this.optionList(opts, 0));
   }
 
   chronicle(g: Game): void {
@@ -746,6 +820,7 @@ export class UI {
       'あなたは聖堂に縛られた不死の騎士。倒れても鐘の音とともに聖堂で目覚める。だが聖堂が崩れれば、もう目覚めることはない。',
       '世界はあなたがいなくても動く。集落は生まれ、育ち、落ちる。村を守り続けるのも、旅に出るのも、あなたの自由だ。終わりはない。',
     ]) story.appendChild(el('p', '', t));
+    if (this.worldIntro) story.appendChild(el('p', '', this.worldIntro));
     p.appendChild(story);
     const keys = el('div', 'keys');
     const rows: [string, string][] = [

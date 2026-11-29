@@ -8,6 +8,7 @@ import { dist, segDist, angleDiff } from '../core/math';
 import { seasonOf } from './time';
 import { SMITHY_UPGRADE } from './expedition';
 import { chapelOf } from './settlement';
+import { KIND_LAYOUT } from './character';
 import type { Stock, Site, Settlement } from './types';
 
 /** 歩行格子を地形＋建物から作り直す。 */
@@ -123,6 +124,13 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
       if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - RING_R * 0.62);
       if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (RING_R - 36)) * 2 + nearestTowerPenalty(g, s, x, y);
       if (type === 'brazier') score = Math.abs(dist(x, y, vx, vy) - (RING_R - 42)) + nearestOfType(g, s, 'brazier', x, y);
+      // 家の並べ方は集落の性格で変える（設計書 §17）。環状・一本道沿い・固まって。
+      if (type === 'house' || type === 'storehouse' || type === 'smithy') {
+        const lay = KIND_LAYOUT[s.kind];
+        if (lay === 'ring') score = Math.abs(dist(x, y, vx, vy) - RING_R * 0.52) * 1.5 + Math.abs(y - vy) * 0.1;
+        else if (lay === 'street') score = Math.abs(Math.abs(y - (vy + 22)) - 44) * 3 + Math.abs(x - vx) * 0.6;
+        else score = dist(x, y, vx, vy - 10) * 1.2;
+      }
       if (score < bd) { bd = score; best = { x, y }; }
     }
   return best;
@@ -309,6 +317,9 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (houses < alive + 2 && s.stock.food > alive * 3) wants.push('house');
   if (braziers < 2) wants.push('brazier');
   if (!store && alive >= 5) wants.push('storehouse');
+  // 鉄掘りの野営地は鍛冶場を早く建てる。石造りの砦村は石壁を急ぐ。
+  if (s.kind === 'ironcamp' && alive >= 4 && !smithyOf(g, s)) wants.push('smithy');
+  if (s.kind === 'stonefort' && ring && nextRingIndex(g, s, true) != null) wants.push('stonewall');
   if (ring && towers < 2) wants.push('watchtower');
   if (houses < alive + 2) wants.push('house');
   if (braziers < 5 && ring) wants.push('brazier');

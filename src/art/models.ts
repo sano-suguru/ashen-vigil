@@ -4,6 +4,7 @@
 // 壊れた姿・焼けた姿は描画側で作るので、ここでは無傷の姿だけを組む。
 
 import { VoxelModel, hash3, shade, pick } from '../render/voxel';
+import { cliff, herb, landmark, townmark, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
 export type ModelName =
   | 'chapel'
@@ -27,11 +28,18 @@ export type ModelName =
   | 'gravestone'
   | 'ruin'
   | 'altar'
-  | 'rubble';
+  | 'rubble'
+  | 'cliff'
+  | 'herb'
+  | 'landmark'
+  | 'townmark'
+  | 'wreck'
+  | 'scrap'
+  | 'arms';
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   chapel: 1,
-  house: 4,
+  house: 7,
   storehouse: 1,
   well: 1,
   farm: 5,
@@ -44,14 +52,21 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   noticeboard: 1,
   smithy: 3,
   graveplot: 1,
-  tree: 7,
-  rock: 3,
+  tree: 8,
+  rock: 4,
   stump: 2,
-  bush: 2,
-  gravestone: 4,
-  ruin: 3,
+  bush: 4,
+  gravestone: 7,
+  ruin: 5,
   altar: 1,
   rubble: 2,
+  cliff: 3,
+  herb: 2,
+  landmark: 14,
+  townmark: 10,
+  wreck: 5,
+  scrap: 2,
+  arms: 2,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -60,7 +75,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
   const v = ((Math.trunc(variant) % n) + n) % n;
   switch (name) {
     case 'chapel': return chapel();
-    case 'house': return house(v);
+    case 'house': return v >= 4 ? houseExtra(v) : house(v);
     case 'storehouse': return storehouse();
     case 'well': return well();
     case 'farm': return farm(v);
@@ -73,14 +88,21 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'noticeboard': return noticeboard();
     case 'smithy': return smithy(v);
     case 'graveplot': return graveplot();
-    case 'tree': return tree(v);
-    case 'rock': return rock(v);
+    case 'tree': return v === 7 ? charredTree() : tree(v);
+    case 'rock': return v === 3 ? crag() : rock(v);
     case 'stump': return stump(v);
-    case 'bush': return bush(v);
-    case 'gravestone': return gravestone(v);
-    case 'ruin': return ruin(v);
+    case 'bush': return v >= 2 ? reedBush(v) : bush(v);
+    case 'gravestone': return v >= 4 ? graveExtra(v) : gravestone(v);
+    case 'ruin': return v >= 3 ? ruinExtra(v) : ruin(v);
     case 'altar': return altar();
     case 'rubble': return salvagePile(v);
+    case 'cliff': return cliff(v);
+    case 'herb': return herb(v);
+    case 'landmark': return landmark(v);
+    case 'townmark': return townmark(v);
+    case 'wreck': return wreck(v);
+    case 'scrap': return scrapPile('scrap', v);
+    case 'arms': return scrapPile('arms', v);
   }
   return new VoxelModel(1, 1, 1);
 }
@@ -2091,3 +2113,7 @@ function altar(): VoxelModel {
   mossTops(m, 0.2, S + 5, 0, 0, 15, 11, [0x4a5236, 0x5a6040, 0x5f6a3c]);
   return m;
 }
+
+// 第4段階の目印・新しい形（landmarks.ts）が使う部品。
+export { C, hh, jit, mix, vn, rng, masonry, walls, roof, roofColor, gables, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, chimney, barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, plaster, sootStone, deadTree, foliage, buildHouseBody };
+export type { HouseSpec, RoofSpec };

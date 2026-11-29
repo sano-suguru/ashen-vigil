@@ -14,6 +14,7 @@ import type { Resident } from './game/types';
 import type { KnightInput } from './game/knight';
 import { clampToWorld } from './game/knight';
 import { WORLD_W, WORLD_H, RING_R } from './game/constants';
+import { TRAITS } from './world/traits';
 
 const app = document.getElementById('app')!;
 const canvas = document.createElement('canvas');
@@ -67,12 +68,28 @@ ui.onFps = (on) => {
   try { localStorage.setItem('ashen-vigil-fps', on ? '1' : '0'); } catch { /* なし */ }
 };
 
+/** 始まりの画面の、この世界の一言（性格と、滅びの始まり）。 */
+function worldIntro(g: Game): string {
+  const h = g.world.history;
+  const home = h.towns.find((t) => t.home);
+  return `この世界は、${g.world.traits.map((t) => TRAITS[t].name).join('であり、')}。${h.yearsAgo}年前に${h.originName}から始まった疫病は、街道の町を順に呑み、${home?.name ?? '最後の町'}も昨夜落ちた。`;
+}
+
 function newSeed(): number {
   return (Math.random() * 2 ** 31) | 0;
 }
 
 function boot(): void {
-  const save = loadSave();
+  // 開発時だけ：?seed=N で、その種の新しい世界を開く（並べる試しの道具が使う）。
+  const devSeed = import.meta.env.DEV ? new URLSearchParams(location.search).get('seed') : null;
+  const save = devSeed != null ? null : loadSave();
+  if (devSeed != null) {
+    game = new Game(Number(devSeed));
+    renderer.setWorld(game);
+    loading.remove();
+    started = true;
+    return;
+  }
   game = save ? new Game(save.seed, save) : new Game(newSeed());
   renderer.setWorld(game);
   loading.remove();
@@ -80,9 +97,10 @@ function boot(): void {
     started = true;
     game.banner = { text: `${game.clock.day}日目`, sub: '鐘の音が、騎士を呼び戻した。', t: 0 };
   } else {
+    ui.worldIntro = worldIntro(game);
     ui.howto(true, () => {
       started = true;
-      game.banner = { text: '一日目', sub: '日が沈むまでに備えを。', t: 0 };
+      game.banner = { text: '一日目', sub: `${game.world.traits.map((t) => TRAITS[t].name).join('・')}。日が沈むまでに備えを。`, t: 0 };
       game.play('bell_dawn');
     });
   }
@@ -90,7 +108,11 @@ function boot(): void {
 
 // 開発時のみ：テストから状態を触れるようにする。
 if (import.meta.env.DEV) {
-  (window as unknown as { __av: unknown }).__av = { get game() { return game; }, renderer, ui };
+  (window as unknown as { __av: unknown }).__av = {
+    get game() { return game; }, renderer, ui,
+    /** 別の種の世界に切り替える（並べる試し用）。 */
+    setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); return game; },
+  };
 }
 
 function newWorld(): void {
@@ -103,7 +125,7 @@ function newWorld(): void {
   placing = null;
   fallT = 0;
   started = true;
-  game.banner = { text: '一日目', sub: '新しい灰の中に、四人の生き残りがいる。', t: 0 };
+  game.banner = { text: '一日目', sub: `${game.world.traits.map((t) => TRAITS[t].name).join('・')}。新しい灰の中に、四人の生き残りがいる。`, t: 0 };
   game.play('bell_dawn');
   game.persist();
 }
@@ -138,6 +160,7 @@ input.onKey = (code) => {
   if (code === 'Tab') {
     if (ui.mode === 'none') { ui.notebook(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'people') { ui.places(game); game.play('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'places') { ui.lore(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook') { ui.closeModal(); game.play('ui_close'); }
     return true;
   }
@@ -245,7 +268,7 @@ function frame(dt: number): void {
 
   let prompt = null;
   if (target && !paused && !game.resting) {
-    const p = promptText(target);
+    const p = promptText(target, game);
     prompt = p;
   }
   const placingAt = placing ? screenToWorld(input.mouseX, input.mouseY) : null;
