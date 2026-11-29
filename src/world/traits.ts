@@ -71,7 +71,7 @@ export function modsOf(traits: TraitId[]): WorldMods {
       case 'fog': m.swampShare += 0.07; m.fogMul *= 1.6; m.wraithMul *= 1.3; break;
       case 'wraiths': m.wraithMul *= 2; m.earlyWraith = 3; break;
       case 'rich': m.farmMul *= 1.3; m.animalMul *= 1.5; m.raidMul *= 1.2; m.graves = 6; break;
-      case 'ashfall': m.ashShare += 0.1; m.scrapMul *= 1.6; m.farmMul *= 0.85; m.ashAlways = true; m.swampShare -= 0.03; break;
+      case 'ashfall': m.ashShare += 0.1; m.scrapMul *= 1.2; m.farmMul *= 0.85; m.ashAlways = true; m.swampShare -= 0.03; break;
       case 'legion': m.battleR = 640; m.skeletonMul *= 1.6; m.earlySkeleton = 2; break;
       case 'water': m.rivers = 3; m.swampShare += 0.04; m.ashShare -= 0.04; m.fords = 11; break;
       case 'quiet': m.raidMul *= 0.8; m.largeMul *= 0.5; m.wandererMul *= 0.5; m.startSpread = 1.25; break;

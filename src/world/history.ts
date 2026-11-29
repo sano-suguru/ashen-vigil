@@ -6,6 +6,18 @@ import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, type Biome } from './terrain'
 
 export type TownKind = 'mill' | 'inn' | 'smith' | 'market' | 'abbey' | 'fort' | 'quarry' | 'charcoal' | 'ferry';
 export type FallCause = 'plague' | 'horde' | 'fire' | 'famine' | 'abandoned';
+/** 崩れ方（設計書 §18）：一気に・じわじわ・二度の波・街道沿いに。 */
+export type Collapse = 'swift' | 'slow' | 'waves' | 'road';
+export type KnightFate = 'battle' | 'grave' | 'missing' | 'fell';
+
+export const COLLAPSE_NAMES: Record<Collapse, string> = { swift: '一気に', slow: 'じわじわ', waves: '二度の波', road: '街道沿いに' };
+/** 崩れ方ごとの、かかった年数と多い落ち方。 */
+export const COLLAPSE_DEF: Record<Collapse, { years: [number, number]; causes: FallCause[] }> = {
+  swift: { years: [1, 2], causes: ['plague', 'horde'] },
+  slow: { years: [4, 5], causes: ['famine', 'abandoned'] },
+  waves: { years: [3, 4], causes: ['horde', 'fire'] },
+  road: { years: [2, 3], causes: ['horde', 'plague'] },
+};
 
 export const TOWN_KIND_NAMES: Record<TownKind, string> = {
   mill: '粉挽きの町', inn: '宿場町', smith: '鍛冶の町', market: '市の立つ町', abbey: '修道院の町', fort: '砦の町', quarry: '石切りの町', charcoal: '炭焼きの町', ferry: '渡し場の町',
@@ -55,7 +67,7 @@ export interface Town {
 export interface HistKnight {
   name: string;
   title: string;
-  fate: 'battle' | 'grave' | 'missing';
+  fate: KnightFate;
   /** 守っていた町。 */
   town: number;
   /** 墓のある場所 ID（墓の騎士のみ）。 */
@@ -71,6 +83,9 @@ export interface LoreRecord {
 export interface History {
   /** 疫病が始まったのは何年前か。 */
   yearsAgo: number;
+  /** 崩れ方と、最後の廃村が落ちるまでにかかった年数。 */
+  collapse: Collapse;
+  span: number;
   towns: Town[];
   knights: HistKnight[];
   /** 疫病の出どころの場所 ID と名前。 */
@@ -94,9 +109,11 @@ export function townKindFor(rng: Rng, biome: Biome, nearRiver: boolean, used: To
   return rng.pick(fresh.length ? fresh : pool);
 }
 
-/** 落ち方を土地と順番から選ぶ。 */
-export function causeFor(rng: Rng, biome: Biome, order: number): FallCause {
+/** 落ち方を土地と順番と崩れ方から選ぶ。 */
+export function causeFor(rng: Rng, biome: Biome, order: number, collapse: Collapse): FallCause {
   if (order === 1) return 'plague';
+  // 崩れ方に多い落ち方へ寄せる（灰の荒野は土地のとおり大火）。
+  if (biome !== B_ASH && rng.chance(0.45)) return rng.pick(COLLAPSE_DEF[collapse].causes);
   if (biome === B_SWAMP) return rng.chance(0.6) ? 'plague' : 'horde';
   if (biome === B_ASH) return 'fire';
   if (biome === B_HIGH) return rng.chance(0.6) ? 'famine' : 'horde';
@@ -104,8 +121,56 @@ export function causeFor(rng: Rng, biome: Biome, order: number): FallCause {
   return rng.pick(['horde', 'horde', 'abandoned', 'plague'] as FallCause[]);
 }
 
+const KANJI_NUM = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六'];
+export function kanjiNum(n: number): string {
+  return KANJI_NUM[n] ?? String(n);
+}
+
 export function whenText(t: Town): string {
-  return `大崩れの${['一', '二', '三', '四'][t.year - 1] ?? t.year}年目の${SEASONS[t.season]}`;
+  return `大崩れの${kanjiNum(t.year)}年目の${SEASONS[t.season]}`;
+}
+
+/** 疫病の出どころの名前の候補（出どころの土地ごと。§18）。 */
+export const ORIGIN_NAMES: Record<number, string[]> = {
+  [B_SWAMP]: ['腐れ泉', '黒い溜め池', '沈んだ施療院', '葦の死体置き場'],
+  [B_FOREST]: ['病み小屋', '隠者の庵', '黒い炭窯', '森の隔離所'],
+  [B_FARM]: ['最初の墓穴', '黒い井戸', '疫病の納屋', '羊飼いの囲い'],
+  [B_ASH]: ['灰色の施療院', '焼け残りの礼拝所', '煤けた隔離所'],
+  [B_HIGH]: ['古い坑道', '岩屋の隔離所', '凍った湧き水'],
+};
+
+/** 名のある騎士の二つ名の候補。守っていた町の種類と、最期から（§18）。 */
+const TITLE_BY_KIND: Record<TownKind, string[]> = {
+  smith: ['鉄の誓いの', '鎚の', '炉端の'],
+  mill: ['粉挽きの', '水車の'],
+  inn: ['旅の', '街道の'],
+  market: ['金貨の', '天秤の'],
+  abbey: ['鐘の', '祈りの', '白い外套の'],
+  fort: ['盾の', '城門の', '鉄兜の'],
+  quarry: ['石の', '岩の'],
+  charcoal: ['煤けた', '黒い'],
+  ferry: ['渡しの', '川霧の'],
+};
+const TITLE_BY_FATE: Record<KnightFate, string[]> = {
+  battle: ['旗持ちの', '先駆けの', '槍の'],
+  grave: ['門守りの', '不動の', '最後の'],
+  missing: ['黙した', '灰色の', '放浪の'],
+  fell: ['燃える', '片目の', '銀の手の'],
+};
+export const GENERAL_TITLES = ['片目の', '銀の手の', '灰色の', '黙した', '白い外套の', '最後の', '傷だらけの', '老いた'];
+
+/** 二つ名を選ぶ。町の種類と最期の候補から、この世界でまだ使っていない物を。 */
+export function knightTitle(rng: Rng, kind: TownKind, fate: KnightFate, used: Set<string>): string {
+  // 町の種類の二つ名を一番多く、最期の二つ名と、どこにでもある二つ名を少し混ぜる。
+  const general = GENERAL_TITLES.filter((t) => !used.has(t));
+  const pool = [...TITLE_BY_KIND[kind], ...TITLE_BY_KIND[kind], ...TITLE_BY_FATE[fate], rng.pick(general.length ? general : GENERAL_TITLES)].filter((t) => !used.has(t));
+  const t = pool.length ? rng.pick(pool) : general.length ? rng.pick(general) : rng.pick(GENERAL_TITLES);
+  used.add(t);
+  return t;
+}
+
+function joinNames(names: string[]): string {
+  return names.length <= 1 ? names.join('') : `${names.slice(0, -1).join('、')}と${names[names.length - 1]}`;
 }
 
 function townById(h: History, id: number): Town | undefined {
@@ -120,21 +185,22 @@ export function loreRecords(h: History): LoreRecord[] {
   const first = order[0];
   out.push({
     id: 'start', title: '大崩れ',
-    text: `${h.yearsAgo}年前、${h.originName}から疫病が広がった。死んだ者は起き上がり、生きている者を襲った。最初に${first.name}が、次いで${order[1]?.name ?? '近くの町'}が落ちた。三年のうちに、街道の町はほとんどが灰になった。ただ${home.name}だけが、聖堂の灯を守って持ちこたえていた――昨夜までは。`,
+    text: `${h.yearsAgo}年前、${h.originName}から疫病が広がった。死んだ者は起き上がり、生きている者を襲った。最初に${first.name}が、次いで${order[1]?.name ?? '近くの町'}が落ちた。${collapseText(h)}ただ${home.name}だけが、聖堂の灯を守って持ちこたえていた――昨夜までは。`,
   });
   for (const t of order) {
     if (t.home) {
-      out.push({ id: `town:${t.id}`, title: t.name, text: `${t.name}は${TOWN_KIND_NAMES[t.kind]}だった。${TOWN_KIND_DESC[t.kind]}。大崩れの後も${h.yearsAgo - 3}年、聖堂の鐘とともに持ちこたえたが、始まりの前の夜に落ちた。聖堂だけが焼け残った。` });
+      out.push({ id: `town:${t.id}`, title: t.name, text: `${t.name}は${TOWN_KIND_NAMES[t.kind]}だった。${TOWN_KIND_DESC[t.kind]}。ほかの町がすべて落ちた後も${kanjiNum(h.yearsAgo - h.span)}年、聖堂の鐘とともに持ちこたえたが、始まりの前の夜に落ちた。聖堂だけが焼け残った。` });
       continue;
     }
     const kn = h.knights.find((k) => k.town === t.id);
-    const knText = kn ? (kn.fate === 'battle' ? `町を守っていた騎士${kn.name}は、${h.battle.name}の戦いに出たまま戻らなかった。` : kn.fate === 'grave' ? `騎士${kn.name}は最後までこの町を守り、近くに葬られた。` : `町を守っていた騎士${kn.name}は、落ちる前の夜に姿を消した。どこへ向かったのか、誰も知らない。`) : '';
+    const knText = kn ? (kn.fate === 'battle' ? `町を守っていた騎士${kn.name}は、${h.battle.name}の戦いに出たまま戻らなかった。` : kn.fate === 'grave' ? `騎士${kn.name}は最後までこの町を守り、近くに葬られた。` : kn.fate === 'fell' ? `町を守っていた${kn.title}${kn.name}は、門が破られた夜、聖堂の前で最後まで剣を振るい、町と共に倒れた。亡骸も剣も、見つかっていない。` : `町を守っていた騎士${kn.name}は、落ちる前の夜に姿を消した。どこへ向かったのか、誰も知らない。`) : '';
     out.push({ id: `town:${t.id}`, title: t.name, text: `${t.name}は${TOWN_KIND_NAMES[t.kind]}だった。${TOWN_KIND_DESC[t.kind]}。${whenText(t)}、${CAUSE_DESC[t.cause]}。落ちたのは${t.order}番目だった。${knText}` });
   }
-  const bk = h.knights.find((k) => k.fate === 'battle');
-  if (bk) {
+  const bks = h.knights.filter((k) => k.fate === 'battle');
+  if (bks.length) {
     const bt = townById(h, h.battle.town);
-    out.push({ id: 'battle', title: h.battle.name, text: `${bt ? bt.name + 'を救うため、' : ''}騎士たちは兵を集め、${h.battle.name}で死者の群れを迎え撃った。${bk.title}${bk.name}が先頭に立ち、そして倒れた。兵は誰も帰らず、弔う者もないまま、剣だけが野に残った。` });
+    const lead = bks.length > 1 ? `${joinNames(bks.map((k) => k.title + k.name))}が並んで先頭に立ち、そして二人とも倒れた。` : `${bks[0].title}${bks[0].name}が先頭に立ち、そして倒れた。`;
+    out.push({ id: 'battle', title: h.battle.name, text: `${bt ? bt.name + 'を救うため、' : ''}騎士たちは兵を集め、${h.battle.name}で死者の群れを迎え撃った。${lead}兵は誰も帰らず、弔う者もないまま、剣だけが野に残った。` });
   }
   const gk = h.knights.find((k) => k.fate === 'grave');
   if (gk) {
@@ -168,7 +234,20 @@ export function wandererStory(rng: Rng, h: History, t: Town): string {
   if (kn?.fate === 'battle') parts.push(`騎士${kn.name}様が${h.battle.name}へ発つのを見送った。それが最後だった。`);
   else if (kn?.fate === 'missing') parts.push(`騎士${kn.name}様は、出どころを断つと言って消えた。まだどこかを歩いておられると信じたい。`);
   else if (kn?.fate === 'grave') parts.push(`騎士${kn.name}様が門の前で倒れなければ、私も生きてはいない。`);
+  else if (kn?.fate === 'fell') parts.push(`騎士${kn.name}様は、${t.cause === 'fire' ? '燃える' : '群れに囲まれた'}聖堂の前から一歩も退かなかった。私たちはその背中を見ながら逃げた。`);
   return parts.slice(0, 2).join('');
+}
+
+/** 崩れ方を一文で（「大崩れ」の記録に入れる）。 */
+export function collapseText(h: History): string {
+  const ruins = h.towns.filter((t) => !t.home).length;
+  const n = kanjiNum(h.span);
+  switch (h.collapse) {
+    case 'swift': return `${h.span === 1 ? 'わずか一年' : `${n}年`}のうちに、${kanjiNum(ruins)}つの町が次々と落ちた。立て直す暇はなかった。`;
+    case 'slow': return `それから${n}年、町は一つ、また一つと、飢えと恐れに削られるように消えていった。`;
+    case 'waves': return `一度は収まったかに見えた。だが静かな年の後、死者は前より多く戻り、${n}年目までに${kanjiNum(ruins)}つの町が落ちた。`;
+    case 'road': return `死者は街道をたどるように、隣の町へ、また隣の町へと広がり、${n}年のうちに街道の町はすべて灰になった。`;
+  }
 }
 
 export function causeShort(c: FallCause): string {

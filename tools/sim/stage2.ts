@@ -46,6 +46,7 @@ function teleport(x: number, y: number): void {
 }
 
 /** 近くの敵へ向かって斬る。 */
+const stuck = { t: 0, x: 0, y: 0, side: 0 };
 function fight(target?: () => { x: number; y: number } | null): () => KnightInput {
   return () => {
     const k = g.knight;
@@ -60,14 +61,27 @@ function fight(target?: () => { x: number; y: number } | null): () => KnightInpu
     }
     if (!t) return { mx: 0, my: 0, aimX: k.x, aimY: k.y + 1, attack: false, block: false, dodge: false, swap: false };
     const dx = t.x - k.x, dy = t.y - k.y, l = Math.hypot(dx, dy);
-    return { mx: l > 24 ? dx / l : 0, my: l > 24 ? dy / l : 0, aimX: t.x, aimY: t.y, attack: l < 34 && k.stamina > 30, block: false, dodge: false, swap: false };
+    // 瓦礫や木に引っかかって近づけない時は、しばらく横へよける（人なら回り込む所）。
+    stuck.t += STEP;
+    if (stuck.t > 1) {
+      if (l > 34 && Math.hypot(k.x - stuck.x, k.y - stuck.y) < 6) stuck.side = stuck.side ? 0 : 1.2;
+      else if (stuck.side) stuck.side = Math.max(0, stuck.side - 1);
+      stuck.t = 0; stuck.x = k.x; stuck.y = k.y;
+    }
+    let mx = l > 24 ? dx / l : 0, my = l > 24 ? dy / l : 0;
+    if (stuck.side) [mx, my] = [mx * 0.3 - my, my * 0.3 + mx];
+    return { mx, my, aimX: t.x, aimY: t.y, attack: l < 34 && k.stamina > 30, block: false, dodge: false, swap: false };
   };
 }
 
 console.log(`種 ${seed}　廃村 ${g.world.sites.filter((s) => s.kind === 'ruin').length}・墓所 ${g.world.sites.filter((s) => s.kind === 'graveyard').length}・瓦礫 ${g.world.piles.length}`);
 // 第4段階から、灰の荒野・古戦場の残骸と、焼けた領主の館の瓦礫も足された（設計書 §17）。廃村の瓦礫だけを数える。
 const ruinPiles = g.world.piles.filter((p) => g.world.sites[p.siteId]?.kind === 'ruin');
-check('瓦礫が廃村ごとに置かれている', ruinPiles.length === PILES_PER_RUIN * g.world.sites.filter((s) => s.kind === 'ruin').length, `${ruinPiles.length} 個`);
+// 手直しで、瓦礫の数は昔の町の種類で変わる（6〜15。プレイヤーの近くの廃村は 10 以上。設計書 §18）。
+const ruinSites = g.world.sites.filter((s) => s.kind === 'ruin');
+const pileN = (id: number) => ruinPiles.filter((p) => p.siteId === id).length;
+const nearRuin = ruinSites.slice().sort((a, b) => Math.hypot(a.x - g.world.vx, a.y - g.world.vy) - Math.hypot(b.x - g.world.vx, b.y - g.world.vy))[0];
+check('瓦礫が廃村ごとに置かれている', ruinSites.every((s) => pileN(s.id) >= 6 && pileN(s.id) <= 15) && pileN(nearRuin.id) >= PILES_PER_RUIN, ruinSites.map((s) => pileN(s.id)).join('・'));
 
 // 1. 廃村へ。番人が出る。
 const ruin = g.world.sites.find((s) => s.kind === 'ruin')!;

@@ -82,8 +82,8 @@ check('集落が三つで始まる（プレイヤーの集落・騎士のいる�
 check('プレイヤーの集落は住民4人', g.rOf(home).length === 4);
 check('柵の村に NPC の騎士がいる', !!g.npc(village.knightId), g.npc(village.knightId)?.name ?? '');
 check('柵の村は柵の輪が閉じている', tier(g, village).index >= 1, tier(g, village).name);
-// 第4段階で墓所 4（性格によって 6）・廃村 6 に減らし、特別な場所と歴史の場所を足した（設計書 §17）。
-check('墓所と廃村（第4段階の数）', g.world.sites.filter((s) => s.kind === 'graveyard').length === g.world.mods.graves && g.world.sites.filter((s) => s.kind === 'ruin').length === 6, `墓所 ${g.world.sites.filter((s) => s.kind === 'graveyard').length}・廃村 ${g.world.sites.filter((s) => s.kind === 'ruin').length}`);
+// 第4段階で墓所 4（性格によって 6）・廃村 6 に減らし（手直しで 5〜7。§18）、特別な場所と歴史の場所を足した（設計書 §17）。
+check('墓所と廃村（第4段階の数）', g.world.sites.filter((s) => s.kind === 'graveyard').length === g.world.mods.graves && [5, 6, 7].includes(g.world.sites.filter((s) => s.kind === 'ruin').length), `墓所 ${g.world.sites.filter((s) => s.kind === 'graveyard').length}・廃村 ${g.world.sites.filter((s) => s.kind === 'ruin').length}`);
 const minGap = Math.min(...g.settlements.flatMap((a, i) => g.settlements.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y))));
 check('集落どうしは離れている', minGap > 1000, `一番近い二つの間 ${Math.round(minGap)}`);
 
@@ -143,6 +143,8 @@ Ex.deliver(g, vs);
 check('ほかの集落の聖堂・倉庫で手渡しで納める', vs.stock.iron === ironV + 6 && Ex.load(g) === 0, `鉄 ${ironV}→${vs.stock.iron}`);
 check('縛られていない集落からは食料を受け取れない', Ex.takeFood(g, vs, 5).startsWith('縛られている'));
 const hm = g.home;
+// 受け取る仕組みを見るので、蓄えに食料があるようにしておく（土地によっては、ここまでに食べ尽くしている）。
+hm.stock.food = Math.max(hm.stock.food, 20);
 const foodH = hm.stock.food;
 Ex.takeFood(g, hm, 5);
 check('縛られている集落の蓄えから食料を受け取れる', g.knight.carrying.food === 5 && hm.stock.food === foodH - 5);
@@ -175,6 +177,11 @@ check('移った聖堂で目覚める', !g.knight.dead && Math.hypot(g.knight.x 
 // 7. 案内・護衛：頼んで移り住んでもらう。
 run(400, () => null, () => !g.night);
 toDay();
+// 道のりが長い世界もあるので、昼の残りが少なければ次の朝から歩き出す。
+if (dayLen(g.clock.day) - g.clock.t < 250) {
+  run(dayLen(g.clock.day) + 5, () => null, () => g.night);
+  toDay();
+}
 const asked = g.rOf(cs).find((r) => r.age >= 15);
 let movedOk = false;
 if (asked) {
@@ -187,6 +194,8 @@ if (asked) {
   const tStart = g.clock.t;
   let dbgT = 0;
   run(dayLen(g.clock.day) - 40 - g.clock.t, walkTo(vs.x, vs.y, [asked]), () => {
+    // 道のりは世界ごとに違い、番人のそばを通ることもある。仕組みを見る道具なので、連れている人は倒れないようにする。
+    asked.hp = Math.max(asked.hp, 80);
     if (process.env.DBG && (dbgT += STEP) > 5) { dbgT = 0; console.log('   ', Math.round(g.knight.x), Math.round(g.knight.y), '連れ', Math.round(asked.x), Math.round(asked.y), asked.state, asked.moving, asked.path.length, asked.pathFail, asked.inside, JSON.stringify(asked.trip)); }
     return asked.sid === vs.id || !asked.alive;
   });

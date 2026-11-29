@@ -18,6 +18,8 @@
     "check:stage4": "node tools/sim/run.mjs --stage4",
     "sim:world": "node tools/sim/run.mjs --world",
     "sim:worlds": "node tools/sim/run.mjs --worlds",
+    "sim:variety": "node tools/sim/run.mjs --variety",
+    "check:townland": "node tools/sim/townland.mjs",
     "bench:world": "node tools/sim/bench-world.mjs"
   },
   "devDependencies": {

@@ -7,7 +7,7 @@ import { RING_R, RING_SEGMENTS, RAID_RANGE } from './constants';
 import { isStanding, isWall } from './buildings';
 import { makeGates, IRON_PER_PILE } from '../world/world';
 import { settlementName, type SettlementKind } from '../world/names';
-import { kindFor, KIND_JOB, blessed, BEACON_R } from './character';
+import { kindFor, homeKindFor, KIND_JOB, blessed, BEACON_R } from './character';
 import type { Biome } from '../world/terrain';
 import { Rng } from '../core/rng';
 import * as Village from './village';
@@ -139,7 +139,8 @@ export function setupWorld(g: Game): void {
   const rng = new Rng(g.world.seed ^ 0x2c1b3c6d);
   const [st0, ...others] = g.world.starts;
   // プレイヤーの集落（第2段階と同じ始まり）。
-  const s0 = createSettlement(g, null, st0.x, st0.y, 1, null, rng);
+  const homeTown = g.world.history.towns.find((t) => t.home);
+  const s0 = createSettlement(g, null, st0.x, st0.y, 1, null, rng, homeKindFor(g.world.terrain.biomeAround(st0.x, st0.y, RING_R), homeTown?.kind));
   const { x: vx, y: vy } = s0;
   const chapel = g.addBuilding(s0, 'chapel', vx, vy - 45, 0, true);
   chapel.hp = Math.round(chapel.maxHp * 0.55);
@@ -150,7 +151,8 @@ export function setupWorld(g: Game): void {
   const farm = g.addBuilding(s0, 'farm', vx + 110, vy + 118, 0, true);
   farm.growth = 0.35;
   s0.stock = { food: 18, wood: 16, stone: 6, iron: 0, herb: 0 };
-  const jobs: Job[] = ['priest', 'farmer', 'carpenter', 'gatherer'];
+  // 畑を耕す者は、どの土地でも一人は要る（始まりの食料のため）。狩人の里では採集人の代わりに狩人。
+  const jobs: Job[] = ['priest', 'farmer', 'carpenter', s0.kind === 'hunter' ? 'hunter' : 'gatherer'];
   const sexes: ('m' | 'f')[] = g.rng.chance(0.5) ? ['m', 'f', 'm', 'f'] : ['f', 'm', 'f', 'm'];
   const founders = jobs.map((job, i) => {
     const age = job === 'priest' ? g.rng.int(48, 58) : g.rng.int(19, 40);

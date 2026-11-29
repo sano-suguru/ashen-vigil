@@ -115,7 +115,9 @@ export class Terrain {
   }
 
   /** 古戦場を塗る（歴史が決めた戦いの場所。沼と高地の上は避ける）。 */
-  paintBattle(cx: number, cy: number, r: number): void {
+  /** 古戦場を塗る。avoid の円（町の跡）の中は塗らない（町の土地が後から変わらないように。§18）。 */
+  paintBattle(cx: number, cy: number, r: number, avoid: { x: number; y: number; r: number }[] = []): void {
+    const kept = (x: number, y: number) => avoid.some((a) => Math.hypot(x - a.x, y - a.y) < a.r);
     const s = this.seed;
     const g0x = Math.max(0, Math.floor((cx - r * 1.3) / CELL)), g1x = Math.min(GRID_W - 1, Math.ceil((cx + r * 1.3) / CELL));
     const g0y = Math.max(0, Math.floor((cy - r * 1.3) / CELL)), g1y = Math.min(GRID_H - 1, Math.ceil((cy + r * 1.3) / CELL));
@@ -127,12 +129,12 @@ export class Terrain {
         if (b === B_SWAMP || b === B_HIGH) continue;
         const a = Math.atan2(y - cy, x - cx);
         const edge = r * (0.75 + valueNoise(Math.cos(a) * 2 + 9, Math.sin(a) * 2 + 9, s + 61) * 0.5);
-        if (Math.hypot(x - cx, y - cy) < edge) this.biome[k] = B_BATTLE;
+        if (Math.hypot(x - cx, y - cy) < edge && !kept(x, y)) this.biome[k] = B_BATTLE;
       }
     for (let ty = 0; ty < TH; ty++)
       for (let tx = 0; tx < TW; tx++) {
         const x = tx * TCELL + 8, y = ty * TCELL + 8;
-        if (Math.hypot(x - cx, y - cy) < r * 0.9 && this.cb[tx + ty * TW] !== B_SWAMP && this.cb[tx + ty * TW] !== B_HIGH) this.cb[tx + ty * TW] = B_BATTLE;
+        if (Math.hypot(x - cx, y - cy) < r * 0.9 && !kept(x, y) && this.cb[tx + ty * TW] !== B_SWAMP && this.cb[tx + ty * TW] !== B_HIGH) this.cb[tx + ty * TW] = B_BATTLE;
       }
   }
 
@@ -143,6 +145,11 @@ export class Terrain {
 
   /** 円の中で一番多い土地の種類。 */
   biomeAround(x: number, y: number, r: number): Biome {
+    return this.biomeShare(x, y, r).biome;
+  }
+
+  /** 円の中で一番多い土地の種類と、それが円の中で占める割合（境目かどうかを見る）。 */
+  biomeShare(x: number, y: number, r: number): { biome: Biome; share: number } {
     const cnt = [0, 0, 0, 0, 0, 0];
     for (let dy = -r; dy <= r; dy += TCELL)
       for (let dx = -r; dx <= r; dx += TCELL) {
@@ -151,9 +158,10 @@ export class Terrain {
         if (tx < 0 || ty < 0 || tx >= TW || ty >= TH) continue;
         cnt[this.cb[tx + ty * TW]]++;
       }
-    let best = 0;
+    let best = 0, all = 0;
+    for (let i = 0; i < 6; i++) all += cnt[i];
     for (let i = 1; i < 6; i++) if (cnt[i] > cnt[best]) best = i;
-    return best as Biome;
+    return { biome: best as Biome, share: all ? cnt[best] / all : 0 };
   }
 
   /** 土地の種類の割合（確かめ用）。 */
