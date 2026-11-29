@@ -25,7 +25,9 @@ let abstractT = 0;
 // ---- 詳しさの切り替え ----
 
 export function updateDetail(g: Game, force: boolean): void {
-  const k = g.knight;
+  // 倒れている間は、画面が映している聖堂のまわりを動かす。
+  const ch = g.knight.dead ? g.chapel : undefined;
+  const k = ch ? { x: ch.x, y: ch.y } : g.knight;
   const cands = g.settlements
     .filter((s) => !s.fallen)
     .map((s) => ({ s, d: dist(k.x, k.y, s.x, s.y) }))
