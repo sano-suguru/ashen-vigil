@@ -148,7 +148,9 @@ export function update(g: Game, dt: number): void {
     r.thinkT -= dt;
     if (r.thinkT <= 0) {
       r.thinkT = g.rng.range(18, 45);
-      if (r.inside == null && dist(r.x, r.y, g.knight.x, g.knight.y) < 170) {
+      // 騎士の近くで、一度に一人だけ話す。
+      const busy = g.residents.some((o) => o !== r && o.alive && o.sayT > 0 && dist(o.x, o.y, r.x, r.y) < 260);
+      if (r.inside == null && !busy && dist(r.x, r.y, g.knight.x, g.knight.y) < 170) {
         say(g, r, pickLine(g.rng, {
           job: r.job, age: r.age, night: g.night, hungry: r.satiety < 30, hurt: r.hp < 50,
           grieving: r.record.some((n) => n.day >= g.clock.day - 2 && n.text.includes('亡くした')),

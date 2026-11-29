@@ -121,6 +121,8 @@ export class Renderer {
   private dctx: CanvasRenderingContext2D;
   private particles: Particle[] = [];
   private dpr = 1;
+  /** UI の拡大率（整数）。画面内の文字と枠もこれに合わせる。 */
+  uiScale = 2;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
@@ -532,64 +534,99 @@ export class Renderer {
             ctx.fillRect(s.x + Math.cos(a) * 8 * z, s.y - p * 16 * z + Math.sin(a) * 3 * z, z, z);
           }
           break;
-        case 'text':
-          ctx.font = `${Math.round(5 * z)}px "Shippori Mincho", serif`;
+        case 'text': {
+          if (p > 0.85) break;
+          ctx.font = this.pixelFont();
           ctx.textAlign = 'center';
-          ctx.fillStyle = `rgba(214,190,120,${1 - p})`;
-          ctx.fillText(f.text ?? '', s.x, s.y - p * 10 * z);
+          ctx.textBaseline = 'alphabetic';
+          const ty = Math.round(s.y - Math.min(p * 3, 1) * 8 * z);
+          ctx.fillStyle = '#050405';
+          ctx.fillText(f.text ?? '', Math.round(s.x) + this.up, ty + this.up);
+          ctx.fillStyle = '#e0c070';
+          ctx.fillText(f.text ?? '', Math.round(s.x), ty);
           break;
+        }
       }
     }
   }
 
+  /** UI と同じ升目の 1 画素（画面の実画素）。 */
+  private get up(): number {
+    return this.uiScale * this.dpr;
+  }
+
+  private pixelFont(small = false): string {
+    return small ? `${8 * this.up}px Misaki, monospace` : `${14 * this.up}px Shinonome, monospace`;
+  }
+
+  /** ドットの枠の箱。kind: 羊皮紙（吹き出し）か黒鉄（案内）。 */
+  private pixelBox(x: number, y: number, w: number, h: number, kind: 'parch' | 'iron'): void {
+    const ctx = this.ctx, u = this.up;
+    x = Math.round(x); y = Math.round(y); w = Math.round(w); h = Math.round(h);
+    const [outer, edge, fill] = kind === 'parch' ? ['#2a1f16', '#a88a5c', '#d2bf96'] : ['#09080a', '#6b6560', '#1e1d20'];
+    ctx.fillStyle = outer;
+    ctx.fillRect(x + u, y, w - 2 * u, h);
+    ctx.fillRect(x, y + u, w, h - 2 * u);
+    ctx.fillStyle = edge;
+    ctx.fillRect(x + u, y + u, w - 2 * u, h - 2 * u);
+    ctx.fillStyle = fill;
+    ctx.fillRect(x + 2 * u, y + 2 * u, w - 4 * u, h - 4 * u);
+  }
+
   private drawBubbles(g: Game): void {
-    const ctx = this.ctx, cam = this.cam, z = cam.zoom;
-    const fs = Math.round(4.4 * z);
-    ctx.font = `${fs}px "Shippori Mincho", serif`;
-    ctx.textAlign = 'center';
+    const ctx = this.ctx, cam = this.cam, u = this.up;
+    ctx.font = this.pixelFont();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
     for (const r of g.residents) {
       if (!r.alive || !r.sayText || r.inside != null) continue;
-      const s = cam.toScreen(r.x, r.y, 34);
-      const w = ctx.measureText(r.sayText).width + fs;
-      const h = fs * 1.6;
-      ctx.globalAlpha = clamp(r.sayT, 0, 1);
-      ctx.fillStyle = 'rgba(214,200,168,0.92)';
-      ctx.strokeStyle = 'rgba(40,34,28,0.9)';
-      ctx.lineWidth = Math.max(1, z * 0.4);
-      ctx.beginPath();
-      ctx.rect(s.x - w / 2, s.y - h, w, h);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(s.x - 2 * z, s.y);
-      ctx.lineTo(s.x, s.y + 2.5 * z);
-      ctx.lineTo(s.x + 2 * z, s.y);
-      ctx.fill();
-      ctx.fillStyle = '#2a2420';
-      ctx.fillText(r.sayText, s.x, s.y - h * 0.3);
-      ctx.globalAlpha = 1;
+      if (r.sayT < 0.25) continue;
+      const s = cam.toScreen(r.x, r.y, 30);
+      const tw = Math.ceil(ctx.measureText(r.sayText).width);
+      const w = tw + 10 * u, h = 20 * u;
+      const bx = Math.round(s.x - w / 2), by = Math.round(s.y - h - 4 * u);
+      this.pixelBox(bx, by, w, h, 'parch');
+      // しっぽ（階段状）。
+      ctx.fillStyle = '#2a1f16';
+      const tx = Math.round(s.x);
+      ctx.fillRect(tx - 3 * u, by + h - u, 6 * u, u);
+      ctx.fillRect(tx - 2 * u, by + h, 4 * u, u);
+      ctx.fillRect(tx - u, by + h + u, 2 * u, u);
+      ctx.fillStyle = '#d2bf96';
+      ctx.fillRect(tx - 2 * u, by + h - 2 * u, 4 * u, 2 * u);
+      ctx.fillRect(tx - u, by + h, 2 * u, u);
+      ctx.fillStyle = '#2a1f16';
+      ctx.fillText(r.sayText, bx + 5 * u, by + 3 * u);
     }
   }
 
   private drawPrompt(ex: RenderExtras): void {
     if (!ex.prompt) return;
-    const ctx = this.ctx, z = this.cam.zoom;
+    const ctx = this.ctx, u = this.up;
     const s = this.cam.toScreen(ex.prompt.x, ex.prompt.y, ex.prompt.z);
-    const fs = Math.round(4.6 * z);
-    ctx.font = `${fs}px "Shippori Mincho", serif`;
-    ctx.textAlign = 'center';
-    const t = ex.prompt.text;
-    const w = ctx.measureText(t).width + fs * 1.2;
-    ctx.fillStyle = 'rgba(16,16,18,0.82)';
-    ctx.fillRect(s.x - w / 2, s.y - fs * 1.5, w, fs * 1.5);
-    ctx.strokeStyle = 'rgba(156,128,64,0.8)';
-    ctx.lineWidth = Math.max(1, z * 0.35);
-    ctx.strokeRect(s.x - w / 2, s.y - fs * 1.5, w, fs * 1.5);
-    ctx.fillStyle = '#d8c8a0';
-    ctx.fillText(t, s.x, s.y - fs * 0.42);
+    ctx.font = this.pixelFont();
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    const text = ex.prompt.text.replace(/^F：/, '');
+    const tw = Math.ceil(ctx.measureText(text).width);
+    const key = 14 * u;
+    const w = tw + key + 12 * u, h = 20 * u;
+    const bx = Math.round(s.x - w / 2), by = Math.round(s.y - h);
+    this.pixelBox(bx, by, w, h, 'iron');
+    // キーの札。
+    ctx.fillStyle = '#c8a860';
+    ctx.fillRect(bx + 3 * u, by + 3 * u, key, h - 6 * u);
+    ctx.fillStyle = '#09080a';
+    ctx.fillRect(bx + 4 * u, by + 4 * u, key - 2 * u, h - 8 * u);
+    ctx.fillStyle = '#c8a860';
+    ctx.fillText('F', bx + 3 * u + (key - Math.ceil(ctx.measureText('F').width)) / 2, by + 3 * u);
+    ctx.fillStyle = '#050405';
+    ctx.fillText(text, bx + key + 7 * u + u, by + 3 * u + u);
+    ctx.fillStyle = '#d8ceb8';
+    ctx.fillText(text, bx + key + 7 * u, by + 3 * u);
   }
 
-  /** 選んだ住民が画面の外にいれば、画面端に矢印を出す。 */
+  /** 選んだ住民が画面の外にいれば、画面端にドットの矢印を出す。 */
   private drawTracker(g: Game, ex: RenderExtras): void {
     if (ex.tracked == null) return;
     const r = g.resident(ex.tracked);
@@ -597,32 +634,31 @@ export class Renderer {
     const b = r.inside != null ? g.building(r.inside) : null;
     const x = b ? b.x : r.x, y = b ? b.y : r.y;
     const s = this.cam.toScreen(x, y, 10);
-    const W = this.canvas.width, H = this.canvas.height, m = 40 * this.dpr;
+    const W = this.canvas.width, H = this.canvas.height, u = this.up, m = 30 * u;
     if (s.x > m && s.x < W - m && s.y > m && s.y < H - m) return;
     const cx = W / 2, cy = H / 2;
     const a = Math.atan2(s.y - cy, s.x - cx);
     const t = Math.min((W / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(a) || 1e-6));
-    const px = cx + Math.cos(a) * t, py = cy + Math.sin(a) * t;
-    const ctx = this.ctx, z = 10 * this.dpr;
-    ctx.save();
-    ctx.translate(px, py);
-    ctx.rotate(a);
-    ctx.fillStyle = '#c8a860';
-    ctx.strokeStyle = '#1a1714';
-    ctx.lineWidth = 2 * this.dpr;
-    ctx.beginPath();
-    ctx.moveTo(z, 0);
-    ctx.lineTo(-z * 0.7, -z * 0.7);
-    ctx.lineTo(-z * 0.3, 0);
-    ctx.lineTo(-z * 0.7, z * 0.7);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-    ctx.font = `${Math.round(12 * this.dpr)}px "Shippori Mincho", serif`;
+    const px = Math.round(cx + Math.cos(a) * t), py = Math.round(cy + Math.sin(a) * t);
+    const ctx = this.ctx;
+    // 8 方向に丸めた、段々の矢印。
+    const dir = Math.round(a / (Math.PI / 4));
+    const dx = Math.round(Math.cos(dir * Math.PI / 4)), dy = Math.round(Math.sin(dir * Math.PI / 4));
+    for (let i = 0; i < 5; i++) {
+      for (let j = -i; j <= i; j++) {
+        const ox = (-i * dx + j * -dy) * u + (2 * dx) * u, oy = (-i * dy + j * dx) * u + (2 * dy) * u;
+        ctx.fillStyle = i === 4 || Math.abs(j) === i ? '#09080a' : '#e0c070';
+        ctx.fillRect(px + ox, py + oy, u, u);
+      }
+    }
+    ctx.font = this.pixelFont();
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#d8c8a0';
-    ctx.fillText(r.name, px - Math.cos(a) * 26 * this.dpr, py - Math.sin(a) * 22 * this.dpr + 4 * this.dpr);
+    ctx.textBaseline = 'top';
+    const lx = Math.round(px - dx * 24 * u), ly = Math.round(py - dy * 18 * u - 7 * u);
+    ctx.fillStyle = '#050405';
+    ctx.fillText(r.name, lx + u, ly + u);
+    ctx.fillStyle = '#e0c070';
+    ctx.fillText(r.name, lx, ly);
   }
 
   // ---- 天候 ----
