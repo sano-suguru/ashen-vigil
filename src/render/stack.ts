@@ -92,10 +92,13 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number): Baked {
     if (!v) return 0;
     if (ruin > 0) {
       const hz = z / m.h;
-      const h = hash3(x, y, z * 7 + 3);
       if (rubble) {
-        if (h < 0.35) return 0;
-      } else if (h < ruin * (0.08 + 0.55 * hz * hz)) return 0;
+        if (hash3(x, y, z * 7 + 3) < 0.3) return 0;
+      } else {
+        // 崩れは塊で起きる。上ほど崩れやすい。
+        const n = noise3(x / 6, y / 6, z / 5, 11);
+        if (n < ruin * (0.15 + 0.75 * hz * hz) - 0.05) return 0;
+      }
     }
     return v;
   };
@@ -113,8 +116,10 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number): Baked {
         any = true;
         let col = v & 0xffffff;
         if (ruin > 0) {
-          const h = hash3(x * 3, y * 5, z);
-          if (h < ruin * 0.7) col = shade(col, 0.35 + h * 0.4); // 焦げ
+          // 焦げも斑ではなく、煤けた広がりとして。
+          const n = noise3(x / 7, y / 7, z / 6, 29);
+          const burn = Math.max(0, Math.min(1, (ruin * 0.9 - n) * 3));
+          if (burn > 0) col = shade(col, 1 - burn * (0.5 + 0.15 * hash3(x, y, z)));
         }
         const covered = z + 1 < m.h && present(x, y, z + 1) !== 0;
         const top = shade(col, (covered ? 0.82 : 1.06) * ground);
@@ -134,6 +139,20 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number): Baked {
   }
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   return { canvas: out, ax, ay, h: topZ };
+}
+
+/** なめらかな 3 次元ノイズ（0..1）。 */
+function noise3(x: number, y: number, z: number, seed: number): number {
+  const xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z);
+  const xf = x - xi, yf = y - yi, zf = z - zi;
+  const u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+  const h = (a: number, b: number, c: number) => hash3(a + seed * 131, b - seed * 71, c + seed * 17);
+  const l = (a: number, b: number, t: number) => a + (b - a) * t;
+  return l(
+    l(l(h(xi, yi, zi), h(xi + 1, yi, zi), u), l(h(xi, yi + 1, zi), h(xi + 1, yi + 1, zi), u), v),
+    l(l(h(xi, yi, zi + 1), h(xi + 1, yi, zi + 1), u), l(h(xi, yi + 1, zi + 1), h(xi + 1, yi + 1, zi + 1), u), v),
+    w,
+  );
 }
 
 /** 事前に焼いておく（読み込み時のカクつきを減らす）。 */
