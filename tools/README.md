@@ -38,3 +38,18 @@ npm run shots:game
 ## 開発時だけ使える `window.__av`
 
 `npm run dev` のときだけ、ブラウザから `window.__av.game`・`window.__av.renderer`・`window.__av.ui` でゲームの状態を触れる（公開版には含まれない）。スクショの道具もこれを使っている。
+
+## 雰囲気（光と空気感）の見本を撮る（`npm run shots:atmos`）
+
+先に `npm run dev` で開発サーバーを起動しておく。Playwright と Pillow（`python3 -c "import PIL"`）が要る。
+
+```bash
+npm run shots:atmos
+```
+
+- 同じ場面（昼の村・夕暮れ・夜の村・夜の襲撃）を、次の 3 通りで撮り、並べた画像 `tools/atmos/out/compare_*.png` を作る。
+  - `いま`：いまの描画。
+  - `案A`：Canvas 2D のまま、灯りの色・霧・火の粉・灰・簡単なぼかしとにじみを足したもの。
+  - `案B`：Canvas 2D で描いた絵に、WebGL で後処理（灯り・にじみ・被写界深度・霧・色調）をかけたもの。
+- 中身：`tools/atmos/mock.ts` を開発中のゲームに外から差し込む（ゲーム本体は変えない）。比べるための試作で、本番の実装ではない。
+- 重さの目安も `tools/atmos/out/perf.json` に出すが、GPU のない環境ではソフトウェアで描くため、数字は案どうしの比較にしか使えない。
