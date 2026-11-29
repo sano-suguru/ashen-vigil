@@ -75,16 +75,14 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number): Baked {
   out.width = W;
   out.height = H;
   const ctx = out.getContext('2d')!;
-  ctx.imageSmoothingEnabled = false;
 
   const rubble = ruin >= 0.95;
   const keepH = rubble ? Math.max(2, Math.floor(m.h * 0.28)) : m.h;
-  const layerTop = document.createElement('canvas');
-  const layerSide = document.createElement('canvas');
-  layerTop.width = layerSide.width = m.w;
-  layerTop.height = layerSide.height = m.d;
-  const tctx = layerTop.getContext('2d')!, sctx = layerSide.getContext('2d')!;
-  const timg = tctx.createImageData(m.w, m.d), simg = sctx.createImageData(m.w, m.d);
+  // 層の色（上面と側面）。ブラウザの描画を通さず、自前で 1 枚の画素列に組み立てる。
+  // （層ごとの小さな canvas を書き換えて drawImage で重ねる方式は、環境によって
+  //   書き換え前の古い絵が重ねられ、上の層が同じ絵の繰り返しになることがあった。）
+  const td = new Uint32Array(m.w * m.d), sd = new Uint32Array(m.w * m.d);
+  const od = new Uint8ClampedArray(W * H * 4);
 
   const present = (x: number, y: number, z: number): number => {
     if (z >= topZ || z >= keepH) return 0;
@@ -103,8 +101,43 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number): Baked {
     return v;
   };
 
+  // 層の画像（m.w × m.d）を、回して縦につぶし、off 画素だけ持ち上げて置く。最も近い画素を取る。
+  // 画面 (X, Y) から層の座標へ：変換 [a c; b d] の逆。
+  const a = c * BAKE, b = s * BAKE * SQ, cc = -s * BAKE, d = c * BAKE * SQ;
+  const det = a * d - cc * b;
+  const corners: [number, number][] = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]];
+  const ia = d / det, ib = -cc / det, ic = -b / det, id = a / det;
+  const o32 = new Uint32Array(od.buffer);
+  // 1 層ぶんの対応（書く画素の位置と、層の中の位置）。層の厚み BAKE 画素は、これを縦にずらして書く。
+  const mapDst = new Int32Array(W * H), mapSrc = new Int32Array(W * H);
+  const mapLayer = (filled: Uint32Array, off: number): number => {
+    const e = ax, f = ay - off;
+    let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+    for (const [lx, ly] of corners) {
+      const X = a * lx + cc * ly + e, Y = b * lx + d * ly + f;
+      x0 = Math.min(x0, X); x1 = Math.max(x1, X); y0 = Math.min(y0, Y); y1 = Math.max(y1, Y);
+    }
+    const X0 = Math.max(0, Math.floor(x0)), X1 = Math.min(W - 1, Math.ceil(x1));
+    const Y0 = Math.max(0, Math.floor(y0)), Y1 = Math.min(H - 1, Math.ceil(y1));
+    const mw = m.w, md = m.d;
+    let n = 0;
+    for (let Y = Y0; Y <= Y1; Y++) {
+      const py = Y + 0.5 - f, px0 = X0 + 0.5 - e;
+      // 行の中では、層の座標は X に比例して進む。
+      let lx = ia * px0 + ib * py + hw, ly = ic * px0 + id * py + hd;
+      let o = X0 + Y * W;
+      for (let X = X0; X <= X1; X++, o++, lx += ia, ly += ic) {
+        if (lx < 0 || ly < 0 || lx >= mw || ly >= md) continue;
+        const si = (lx | 0) + (ly | 0) * mw;
+        if (!filled[si]) continue;
+        mapDst[n] = o;
+        mapSrc[n++] = si;
+      }
+    }
+    return n;
+  };
+
   for (let z = 0; z < Math.min(topZ, keepH); z++) {
-    const td = timg.data, sd = simg.data;
     td.fill(0);
     sd.fill(0);
     let any = false;
@@ -122,23 +155,30 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number): Baked {
           if (burn > 0) col = shade(col, 1 - burn * (0.5 + 0.15 * hash3(x, y, z)));
         }
         const covered = z + 1 < m.h && present(x, y, z + 1) !== 0;
-        const top = shade(col, (covered ? 0.82 : 1.06) * ground);
-        const side = shade(col, 0.66 * ground);
-        const i = (x + y * m.w) * 4;
-        td[i] = (top >> 16) & 255; td[i + 1] = (top >> 8) & 255; td[i + 2] = top & 255; td[i + 3] = 255;
-        sd[i] = (side >> 16) & 255; sd[i + 1] = (side >> 8) & 255; sd[i + 2] = side & 255; sd[i + 3] = 255;
+        const i = x + y * m.w;
+        // 画素列にそのまま書ける並び（下位から R・G・B・A）。A=255 なので 0（なし）と区別できる。
+        td[i] = rgba(shade(col, (covered ? 0.82 : 1.06) * ground));
+        sd[i] = rgba(shade(col, 0.66 * ground));
       }
     if (!any) continue;
-    tctx.putImageData(timg, 0, 0);
-    sctx.putImageData(simg, 0, 0);
+    const n = mapLayer(td, z * BAKE);
     for (let k = 0; k < BAKE; k++) {
-      const off = z * BAKE + k;
-      ctx.setTransform(c * BAKE, s * BAKE * SQ, -s * BAKE, c * BAKE * SQ, ax, ay - off);
-      ctx.drawImage(k === BAKE - 1 ? layerTop : layerSide, -hw, -hd);
+      const src = k === BAKE - 1 ? td : sd, shift = k * W;
+      for (let j = 0; j < n; j++) {
+        const o = mapDst[j] - shift;
+        if (o >= 0) o32[o] = src[mapSrc[j]];
+      }
     }
   }
-  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  const img = ctx.createImageData(W, H);
+  img.data.set(od);
+  ctx.putImageData(img, 0, 0);
   return { canvas: out, ax, ay, h: topZ };
+}
+
+/** 0xRRGGBB を、画素列（リトルエンディアン）に書く 32 ビットの RGBA へ。 */
+function rgba(c: number): number {
+  return ((255 << 24) | ((c & 255) << 16) | (c & 0xff00) | ((c >> 16) & 255)) >>> 0;
 }
 
 /** なめらかな 3 次元ノイズ（0..1）。 */
