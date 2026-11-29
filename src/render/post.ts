@@ -1,0 +1,257 @@
+// 仕上げ（後処理）。Canvas 2D で描いた場面の絵を WebGL に渡し、
+// 灯り・光のにじみ・被写界深度（ミニチュア風のぼかし）・霧・色調・周辺の暗さを一度にかける。
+// WebGL が使えない環境では作られず、描画はいまの Canvas 2D だけの方式に戻る（renderer.ts）。
+
+export interface PostParams {
+  /** 闇の濃さ 0..1。 */
+  dk: number;
+  time: number;
+  /** ピントの合う画面の高さ（0 = 上端、1 = 下端）。 */
+  focus: number;
+  /** ぼかしの強さ 0..1。 */
+  dof: number;
+  /** 霧の濃さの倍率。 */
+  fog: number;
+  /** 霧の色（昼）。夜は青へ寄せる。 */
+  fogDay: [number, number, number];
+  /** 霧の模様を地面に貼り付けるための、カメラの位置（ワールド単位を縮めたもの）。 */
+  camX: number;
+  camY: number;
+  /** 穢れの場所（画面座標 px と半径 px）。最大 6。 */
+  taint: { x: number; y: number; r: number }[];
+  /** 雷の閃き 0..1。 */
+  flash: number;
+}
+
+const MAX_TAINT = 6;
+
+const VS = `attribute vec2 p; varying vec2 uv; void main(){ uv = p*0.5+0.5; gl_Position = vec4(p,0.,1.); }`;
+
+const FS: Record<string, string> = {
+  // 灯りの地図（0..2 を半分にして入れてある）を掛け、光る物を足す。縮めた版を作る時に使う（4 点の平均）。
+  lit: `precision mediump float; varying vec2 uv; uniform sampler2D scene, light, emis; uniform float flash; uniform vec2 px;
+    vec3 lt(vec2 u){ return texture2D(scene, u).rgb * (texture2D(light, u).rgb * 2.0 + flash) + texture2D(emis, u).rgb; }
+    void main(){
+      vec3 c = lt(uv + vec2(-px.x, -px.y)) + lt(uv + vec2(px.x, -px.y)) + lt(uv + vec2(-px.x, px.y)) + lt(uv + px);
+      gl_FragColor = vec4(c * 0.25, 1.);
+    }`,
+  // 明るい所だけを取り出して縮める（にじみの元）。
+  bright: `precision mediump float; varying vec2 uv; uniform sampler2D src; uniform vec2 px;
+    void main(){
+      vec3 c = texture2D(src, uv + vec2(-px.x, -px.y)).rgb + texture2D(src, uv + vec2(px.x, -px.y)).rgb
+             + texture2D(src, uv + vec2(-px.x, px.y)).rgb + texture2D(src, uv + vec2(px.x, px.y)).rgb;
+      c *= 0.25;
+      float l = max(c.r, max(c.g, c.b));
+      gl_FragColor = vec4(c * smoothstep(0.78, 1.25, l), 1.);
+    }`,
+  // 9 点のガウスぼかし（片方向）。
+  blur: `precision mediump float; varying vec2 uv; uniform sampler2D src; uniform vec2 dir;
+    void main(){
+      vec3 c = texture2D(src, uv).rgb * 0.2270;
+      c += (texture2D(src, uv + dir*1.3846).rgb + texture2D(src, uv - dir*1.3846).rgb) * 0.3162;
+      c += (texture2D(src, uv + dir*3.2308).rgb + texture2D(src, uv - dir*3.2308).rgb) * 0.0703;
+      gl_FragColor = vec4(c, 1.);
+    }`,
+  final: `precision mediump float; varying vec2 uv;
+    uniform sampler2D scene, light, emis, soft, bloom;
+    uniform float focus, dof, dk, time, fogK, flash;
+    uniform vec3 fogDay;
+    uniform vec2 camOff, res;
+    uniform vec3 taint[${MAX_TAINT}];
+    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+      return mix(mix(h(i), h(i+vec2(1.,0.)), f.x), mix(h(i+vec2(0.,1.)), h(i+vec2(1.,1.)), f.x), f.y); }
+    float fbm(vec2 p){ float v = 0., a = 0.5; for(int i=0;i<4;i++){ v += n(p)*a; p *= 2.03; a *= 0.5; } return v; }
+    void main(){
+      vec2 sv = vec2(uv.x, 1. - uv.y);
+      vec2 px = sv * res;
+      // 被写界深度：騎士の高さから上下に離れるほど、ぼかした絵へ寄せる。
+      float coc = smoothstep(0.12, 0.44, abs(sv.y - focus)) * dof;
+      vec3 sharp = texture2D(scene, uv).rgb * (texture2D(light, uv).rgb * 2.0 + flash) + texture2D(emis, uv).rgb;
+      vec3 c = mix(sharp, texture2D(soft, uv).rgb, coc);
+      // 光のにじみ。
+      c += texture2D(bloom, uv).rgb * (0.5 + 0.6 * dk);
+      // 霧：地面に貼り付いて流れる雲の模様。奥（画面の上）ほど濃い。
+      vec2 fp = (px / res.y) * 3.0 + camOff + vec2(time * 0.03, time * 0.008);
+      float fog = (smoothstep(0.35, 0.85, fbm(fp)) * mix(0.34, 0.1, sv.y) + 0.035) * fogK;
+      vec3 fogc = mix(fogDay, vec3(0.13, 0.17, 0.27), dk);
+      // 穢れの場所：濃く、病んだ色の霧。
+      float tn = 0.;
+      for (int i = 0; i < ${MAX_TAINT}; i++) {
+        vec3 t = taint[i];
+        if (t.z <= 0.) continue;
+        vec2 d = (px - t.xy) / vec2(t.z, t.z * 0.62);
+        tn = max(tn, 1. - smoothstep(0.35, 1.0, length(d)));
+      }
+      float tf = tn * (0.25 + 0.3 * fbm(fp * 1.7 + time * 0.05));
+      fog = max(fog, tf);
+      fogc = mix(fogc, mix(vec3(0.30, 0.33, 0.24), vec3(0.10, 0.14, 0.09), dk), tn);
+      c = mix(c, fogc, clamp(fog, 0., 0.85));
+      // 色調：彩度を少し落とし、暗部を青く、明部を温かく。軽く締める。
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      c = mix(vec3(l), c, 0.86);
+      c += mix(vec3(-0.01, 0.01, 0.05), vec3(0.03, 0.012, -0.03), smoothstep(0.1, 0.7, l)) * (0.5 + 0.6 * dk);
+      c = c / (1. + max(c - 1., 0.));
+      c = mix(c, c * c * (3. - 2. * c), 0.22);
+      // 周辺を暗く。ごく薄い粒。
+      vec2 q = sv - 0.5;
+      c *= 1. - dot(q * vec2(1.1, 1.3), q * vec2(1.1, 1.3)) * 0.9;
+      c += (h(px + fract(time) * 91.) - 0.5) * 0.018;
+      gl_FragColor = vec4(c, 1.);
+    }`,
+};
+
+interface Target {
+  fb: WebGLFramebuffer;
+  tex: WebGLTexture;
+  w: number;
+  h: number;
+}
+
+export class Post {
+  readonly canvas: HTMLCanvasElement;
+  private gl: WebGLRenderingContext;
+  private progs: Record<string, WebGLProgram> = {};
+  private locs = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
+  private tex: Record<'scene' | 'light' | 'emis', WebGLTexture>;
+  private targets: Record<string, Target> = {};
+  /** 軽くする（ぼかしとにじみを、より粗い絵から作る）。 */
+  lowQuality = false;
+
+  /** WebGL が使えなければ null。 */
+  static create(): Post | null {
+    try {
+      const cv = document.createElement('canvas');
+      const gl = cv.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
+      if (!gl) return null;
+      return new Post(cv, gl);
+    } catch {
+      return null;
+    }
+  }
+
+  private constructor(cv: HTMLCanvasElement, gl: WebGLRenderingContext) {
+    this.canvas = cv;
+    this.gl = gl;
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    for (const [k, src] of Object.entries(FS)) this.progs[k] = this.program(src);
+    this.tex = { scene: this.newTex(), light: this.newTex(), emis: this.newTex() };
+  }
+
+  private program(fs: string): WebGLProgram {
+    const gl = this.gl, p = gl.createProgram()!;
+    for (const [type, s] of [[gl.VERTEX_SHADER, VS], [gl.FRAGMENT_SHADER, fs]] as const) {
+      const sh = gl.createShader(type)!;
+      gl.shaderSource(sh, s);
+      gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(sh) ?? 'shader');
+      gl.attachShader(p, sh);
+    }
+    gl.bindAttribLocation(p, 0, 'p');
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p) ?? 'link');
+    return p;
+  }
+
+  private loc(p: WebGLProgram, name: string): WebGLUniformLocation | null {
+    let m = this.locs.get(p);
+    if (!m) this.locs.set(p, (m = new Map()));
+    if (!m.has(name)) m.set(name, this.gl.getUniformLocation(p, name));
+    return m.get(name)!;
+  }
+
+  private newTex(): WebGLTexture {
+    const gl = this.gl, t = gl.createTexture()!;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+
+  private target(name: string, w: number, h: number): Target {
+    const old = this.targets[name];
+    if (old && old.w === w && old.h === h) return old;
+    const gl = this.gl;
+    if (old) { gl.deleteTexture(old.tex); gl.deleteFramebuffer(old.fb); }
+    const tex = this.newTex();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    const fb = gl.createFramebuffer()!;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    return (this.targets[name] = { fb, tex, w, h });
+  }
+
+  private pass(prog: string, out: Target | null, inputs: Record<string, WebGLTexture>, uni: Record<string, number | number[]> = {}): void {
+    const gl = this.gl, p = this.progs[prog];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.fb : null);
+    gl.viewport(0, 0, out ? out.w : this.canvas.width, out ? out.h : this.canvas.height);
+    gl.useProgram(p);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+    let i = 0;
+    for (const [n, t] of Object.entries(inputs)) {
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.uniform1i(this.loc(p, n), i++);
+    }
+    for (const [n, v] of Object.entries(uni)) {
+      const l = this.loc(p, n);
+      if (typeof v === 'number') gl.uniform1f(l, v);
+      else if (v.length === 2) gl.uniform2f(l, v[0], v[1]);
+      else if (v.length === 3) gl.uniform3f(l, v[0], v[1], v[2]);
+      else gl.uniform3fv(l, v);
+    }
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  private upload(t: WebGLTexture, src: HTMLCanvasElement): void {
+    const gl = this.gl;
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, src);
+  }
+
+  /** scene（場面）に light（灯りの地図）と emis（光る物）をかけて、この canvas に描く。 */
+  render(scene: HTMLCanvasElement, light: HTMLCanvasElement, emis: HTMLCanvasElement, p: PostParams): void {
+    const gl = this.gl, W = scene.width, H = scene.height;
+    if (this.canvas.width !== W || this.canvas.height !== H) {
+      this.canvas.width = W;
+      this.canvas.height = H;
+    }
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    this.upload(this.tex.scene, scene);
+    this.upload(this.tex.light, light);
+    this.upload(this.tex.emis, emis);
+    // ぼかした版（被写界深度用）：灯りをかけながら縮め、2 回ぼかす。
+    const q = this.lowQuality ? 8 : 4;
+    const w4 = Math.ceil(W / q), h4 = Math.ceil(H / q);
+    const s1 = this.target('s1', w4, h4), s2 = this.target('s2', w4, h4);
+    const inputs = { scene: this.tex.scene, light: this.tex.light, emis: this.tex.emis };
+    this.pass('lit', s1, inputs, { flash: p.flash, px: [0.25 / w4, 0.25 / h4] });
+    for (let i = 0; i < 2; i++) {
+      this.pass('blur', s2, { src: s1.tex }, { dir: [1 / w4, 0] });
+      this.pass('blur', s1, { src: s2.tex }, { dir: [0, 1 / h4] });
+    }
+    // にじみ：縮めた版から明るい所を取り出し、さらに縮めて広くぼかす。
+    const w8 = Math.ceil(W / (q * 2)), h8 = Math.ceil(H / (q * 2));
+    const b1 = this.target('b1', w8, h8), b2 = this.target('b2', w8, h8);
+    this.pass('lit', s2, inputs, { flash: p.flash, px: [0.25 / w4, 0.25 / h4] });
+    this.pass('bright', b1, { src: s2.tex }, { px: [0.5 / w8, 0.5 / h8] });
+    for (let i = 0; i < 3; i++) {
+      this.pass('blur', b2, { src: b1.tex }, { dir: [1.5 / w8, 0] });
+      this.pass('blur', b1, { src: b2.tex }, { dir: [0, 1.5 / h8] });
+    }
+    const taint: number[] = [];
+    for (let i = 0; i < MAX_TAINT; i++) {
+      const t = p.taint[i];
+      taint.push(t ? t.x : 0, t ? t.y : 0, t ? t.r : 0);
+    }
+    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex }, {
+      flash: p.flash, focus: p.focus, dof: p.dof, dk: p.dk, time: p.time % 1000, fogK: p.fog,
+      fogDay: p.fogDay, camOff: [p.camX, p.camY], res: [W, H], taint,
+    });
+  }
+}

@@ -1,4 +1,4 @@
-"""capture.cjs が撮った画像を、場面ごとに「いま / 案A / 案B」と並べる。
+"""capture.cjs が撮った画像を、場面ごとに「効果：切 / 低 / 高」と並べる。
 python3 compose.py <出力フォルダ>
 """
 import sys
@@ -7,7 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 out = Path(sys.argv[1])
 FONT = "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc"
-LABELS = {"off": "いま", "a": "案A：Canvas 2D だけ", "b": "案B：WebGL で後処理"}
+LABELS = {"off": "効果：切（第1段階の描き方）", "low": "効果：低", "high": "効果：高"}
 SCENES = {"1_day": "昼の村", "2_dusk": "夕暮れ", "3_night": "夜の村", "4_raid": "夜の襲撃（近く）"}
 W = 1100  # 1 枚の幅
 
@@ -22,7 +22,7 @@ def label(img: Image.Image, text: str) -> None:
 
 for key, title in SCENES.items():
     imgs = []
-    for m in ("off", "a", "b"):
+    for m in ("off", "low", "high"):
         f = out / f"{key}_{m}.png"
         if not f.exists():
             continue

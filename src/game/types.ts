@@ -34,6 +34,10 @@ export interface Building {
   growth?: number;
   /** 中にいる住民。 */
   occupants: number[];
+  /** 鍛冶場の段階（1..3）。 */
+  tier?: number;
+  /** 増築中（鍛冶場）。to は増築後の段階。 */
+  upgrade?: { to: number; progress: number; supplied: boolean };
   doorX: number;
   doorY: number;
 }
@@ -92,7 +96,7 @@ export interface Resident {
   pathFail?: number;
 }
 
-export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep';
+export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage';
 
 export interface Task {
   kind: TaskKind;
@@ -134,6 +138,14 @@ export interface Undead {
   deadT: number;
   /** 直進で追っていて詰まった時間。 */
   stuckT: number;
+  /** 場所の番人（その場所の周りから離れない）。番人の場所 ID。 */
+  leash?: number;
+  /** 強さの倍率（祭壇の主は場所によって違う）。 */
+  power?: number;
+  /** 祭壇の主：配下を呼んだか。 */
+  summoned?: boolean;
+  /** 祭壇の主：なぎ払いの向き（予備動作の始めに決める）。 */
+  sweepA?: number;
 }
 
 export interface Animal {
@@ -181,6 +193,64 @@ export interface Knight {
   eatCd: number;
   healedDay: number;
   carrying: Partial<Stock>;
+  /** 武具の段階。剣 0..2、鎧 0..2、盾 0..1。 */
+  gear: Gear;
+  /** 手を動かしている作業（漁る・祭壇を壊す）。動くと止まる。 */
+  channel: Channel | null;
+  /** 倒れた日と、昼に倒れたか（昼なら夕方に目覚める）。 */
+  downDay: number;
+  downByDay: boolean;
+}
+
+export interface Gear {
+  sword: number;
+  armor: number;
+  shield: number;
+}
+
+export type GearSlot = keyof Gear;
+
+export interface Channel {
+  kind: 'salvage' | 'altar';
+  /** 瓦礫の番号、または場所 ID。 */
+  id: number;
+  t: number;
+  total: number;
+}
+
+/** 騎士が倒れた時に落とした物。 */
+export interface Drop {
+  id: number;
+  x: number;
+  y: number;
+  res: Resource;
+  amt: number;
+}
+
+/** 鍛冶屋が打っている物。 */
+export interface ForgeOrder {
+  slot: GearSlot;
+  level: number;
+  t: number;
+  total: number;
+}
+
+/** 場所（墓所・廃村）ごとの、保存される状態。 */
+export interface SiteState {
+  /** 浄化した後、住民が回収できる資材。 */
+  wood: number;
+  stone: number;
+  /** 番人を出した日（1 日に 1 度だけ出る）。 */
+  guardDay: number;
+  /** 祭壇の主を倒した日（その日のうちに祭壇を壊せる。翌日にはまた現れる）。 */
+  lordDownDay: number;
+}
+
+/** 廃村の瓦礫（鉄が埋もれている）。 */
+export interface Pile {
+  siteId: number;
+  x: number;
+  y: number;
 }
 
 export type SiteKind = 'graveyard' | 'ruin';

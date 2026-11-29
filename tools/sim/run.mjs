@@ -1,14 +1,17 @@
 // tools/sim/entry.ts を esbuild で束ね、ブラウザの代わりの最小限の土台を用意して node で走らせる。
 // 使い方：npm run sim -- <種> <日数> [fight|idle]
+//        npm run check:stage2 -- [種]（第2段階の流れを通しで確かめる。tools/sim/stage2.ts）
 import { build } from 'esbuild';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const out = path.join(here, '.out', 'sim.mjs');
+const stage2 = process.argv[2] === '--stage2';
+if (stage2) process.argv.splice(2, 1);
+const out = path.join(here, '.out', stage2 ? 'stage2.mjs' : 'sim.mjs');
 
 await build({
-  entryPoints: [path.join(here, 'entry.ts')],
+  entryPoints: [path.join(here, stage2 ? 'stage2.ts' : 'entry.ts')],
   bundle: true,
   platform: 'node',
   format: 'esm',

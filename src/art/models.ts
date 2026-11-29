@@ -26,7 +26,8 @@ export type ModelName =
   | 'bush'
   | 'gravestone'
   | 'ruin'
-  | 'altar';
+  | 'altar'
+  | 'rubble';
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   chapel: 1,
@@ -41,7 +42,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   watchtower: 1,
   brazier: 1,
   noticeboard: 1,
-  smithy: 1,
+  smithy: 3,
   graveplot: 1,
   tree: 7,
   rock: 3,
@@ -50,6 +51,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   gravestone: 4,
   ruin: 3,
   altar: 1,
+  rubble: 2,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -69,7 +71,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'watchtower': return watchtower();
     case 'brazier': return brazier();
     case 'noticeboard': return noticeboard();
-    case 'smithy': return smithy();
+    case 'smithy': return smithy(v);
     case 'graveplot': return graveplot();
     case 'tree': return tree(v);
     case 'rock': return rock(v);
@@ -78,6 +80,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'gravestone': return gravestone(v);
     case 'ruin': return ruin(v);
     case 'altar': return altar();
+    case 'rubble': return salvagePile(v);
   }
   return new VoxelModel(1, 1, 1);
 }
@@ -1321,22 +1324,31 @@ function watchtower(): VoxelModel {
 // ---------------------------------------------------------------------------
 
 function brazier(): VoxelModel {
-  const m = new VoxelModel(7, 7, 8);
-  const c = 3;
-  for (const [x, y] of [[0.5, 0.5], [5.5, 0.5], [3, 6]] as const) m.beam([x, y, 0], [c, c, 4], 0.5, C.ironDark);
-  m.box(2, 2, 2, 4, 4, 2, C.iron);
-  for (let z = 4; z <= 7; z++)
-    for (let y = 0; y < 7; y++)
-      for (let x = 0; x < 7; x++) {
+  // 昼に人影と見間違えないよう、低く幅広い石の台に据えた鉄の鉢にする（脚は見せない）。
+  const m = new VoxelModel(9, 9, 7);
+  const c = 4;
+  const stone = (x: number, y: number, z: number) => jit(pick(C.stoneLight, x, y, z), x, y, z, 0.07);
+  // 二段の石の台
+  for (let y = 0; y < 9; y++)
+    for (let x = 0; x < 9; x++) {
+      const r = Math.hypot(x - c, y - c);
+      if (r <= 4.4) m.put(x, y, 0, stone(x, y, 0));
+      if (r <= 3.3) m.put(x, y, 1, stone(x, y, 1));
+    }
+  // 短い柱
+  m.box(3, 3, 2, 5, 5, 2, (x, y, z) => jit(pick(C.stone, x, y, z), x, y, z, 0.06));
+  // 鉄の鉢（縁は鈍い金色の帯）と、組んだ薪
+  for (let z = 3; z <= 5; z++)
+    for (let y = 0; y < 9; y++)
+      for (let x = 0; x < 9; x++) {
         const r = Math.hypot(x - c, y - c);
-        const rr = 1.6 + (z - 4) * 0.55;
-        if (r <= rr && (r > rr - 1 || z === 4)) m.put(x, y, z, ironC(x, y, z));
-        else if (r <= rr - 1 && z === 5) m.put(x, y, z, hh(x, y, z) < 0.5 ? C.emberHot : C.ember);
-        else if (r <= rr - 1 && z === 6 && hh(x, y, z) < 0.4) m.put(x, y, z, pick(C.char, x, y, z));
+        const rr = 2.2 + (z - 3) * 0.9;
+        if (r <= rr && (r > rr - 1 || z === 3)) m.put(x, y, z, z === 5 ? (hh(x, y, z) < 0.5 ? C.bronze : C.gold) : ironC(x, y, z));
+        else if (r <= rr - 1 && z === 4) m.put(x, y, z, hh(x, y, z) < 0.35 ? C.emberHot : pick(C.char, x, y, z));
       }
-  // 縁の鉄の爪
-  for (const [x, y] of [[0, 3], [6, 3], [3, 0], [3, 6]]) m.put(x, y, 7, C.ironDark);
-  m.light(3.5, 3.5, 7, 90);
+  m.beam([2.5, 4, 5], [6.5, 4, 6], 0.5, C.wood[0]);
+  m.beam([4, 2.5, 5], [4, 6.5, 6], 0.5, C.wood[2]);
+  m.light(4.5, 4.5, 6, 90);
   return m;
 }
 
@@ -1375,7 +1387,8 @@ function noticeboard(): VoxelModel {
 // 鍛冶場
 // ---------------------------------------------------------------------------
 
-function smithy(): VoxelModel {
+/** 鍛冶場。variant は段階（0 = 一段目、1 = 二段目、2 = 三段目）。 */
+function smithy(variant = 0): VoxelModel {
   const m = new VoxelModel(34, 26, 27);
   const S = 901;
   const eave = 15;
@@ -1444,6 +1457,51 @@ function smithy(): VoxelModel {
   barrel(m, 19, 21, 0, 4, 1.6);
   // 鉄の棒材（くすんだ赤錆）
   for (let i = 0; i < 4; i++) m.box(5 + i, 21, 1, 5 + i, 21, 6, hh(i, 0, 0, S) < 0.5 ? C.rust : C.iron);
+  if (variant >= 1) {
+    // 二段目：二つ目の金床と、打ち上がった剣の掛け台（西の腰壁）。
+    m.cyl(22, 18, 0, 3, 1.5, (x, y, z) => (z === 3 ? jit(0x6a563c, x, y, z, 0.08) : pick(C.bark, x, y, z)));
+    m.box(20, 17, 4, 24, 19, 5, (_x, _y, z) => (z === 5 ? shade(C.iron, 1.2) : C.ironDark));
+    m.box(4, 8, 6, 4, 20, 6, C.timber[1]);
+    for (let y = 9; y <= 19; y += 2) {
+      m.box(4, y, 1, 4, y, 5, shade(C.iron, 1.35));
+      m.put(4, y, 6, C.gold);
+    }
+  }
+  if (variant >= 2) {
+    // 三段目：鎧掛け（鎖帷子と板金）と、炉の脇の大きなふいご。
+    m.box(28, 9, 0, 28, 9, 7, C.timber[0]);
+    m.box(27, 9, 4, 29, 10, 7, (x, _y, z) => ((x + z) % 2 === 0 ? shade(C.iron, 1.3) : C.iron));
+    m.box(27, 9, 8, 29, 10, 9, shade(C.iron, 1.45));
+    m.box(28, 10, 6, 28, 10, 6, C.gold);
+    m.box(15, 10, 0, 18, 12, 2, (x, y, z) => (x === 15 ? C.timber[0] : jit(C.leather, x, y, z, 0.1)));
+    m.light(10, 8, 6, 80);
+  }
+  return m;
+}
+
+// ---------------------------------------------------------------------------
+// 廃村の瓦礫（騎士が鉄を漁る）。variant 1 は漁り尽くした跡。
+// ---------------------------------------------------------------------------
+
+function salvagePile(variant = 0): VoxelModel {
+  const m = new VoxelModel(12, 10, 6);
+  const S = 2100;
+  const spent = variant === 1;
+  // 崩れた石と土
+  m.ell(6, 5, 0, 5.2, 4.2, spent ? 1.4 : 2.4, (x, y, z) => {
+    const r = hh(x, y, z, S);
+    if (r < 0.25) return jit(pick(C.stoneDark, x, y, z), x, y, z, 0.08);
+    if (r < 0.5) return jit(pick(C.stone, x, y, z), x, y, z, 0.08);
+    return jit(pick(C.ash, x, y, z), x, y, z, 0.1);
+  });
+  // 焦げた梁
+  m.beam([1, 2, 1], [10, 7, spent ? 1 : 3], 0.6, (x, y, z) => pick(C.char, x, y, z));
+  if (!spent) {
+    m.beam([3, 8, 1], [8, 1, 4], 0.5, (x, y, z) => (hh(x, y, z, S) < 0.5 ? C.timber[2] : pick(C.char, x, y, z)));
+    // 錆びた鉄（鍋・蝶番・折れた刃）
+    for (const [x, y, z] of [[4, 4, 3], [5, 4, 3], [8, 6, 3], [7, 3, 4], [3, 6, 2], [9, 4, 2]] as const) m.put(x, y, z, hh(x, y, z, S) < 0.5 ? C.rust : ironC(x, y, z));
+    m.box(6, 5, 3, 7, 5, 3, shade(C.rust, 1.25));
+  }
   return m;
 }
 

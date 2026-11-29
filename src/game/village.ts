@@ -6,6 +6,8 @@ import { CELL, GRID_W, GRID_H, RING_R, RING_SEGMENTS } from './constants';
 import { N_BUILDING, N_WALL, N_GATE } from '../world/world';
 import { dist, segDist, angleDiff } from '../core/math';
 import { seasonOf } from './time';
+import { SMITHY_UPGRADE } from './expedition';
+import type { Stock, Site } from './types';
 
 /** 歩行格子を地形＋建物から作り直す。 */
 export function rebuildNav(g: Game): void {
@@ -149,9 +151,31 @@ function nextRingIndex(g: Game, stone: boolean): number | null {
   return best;
 }
 
+/** 鍛冶場（あれば）。 */
+function smithyOf(g: Game): Building | undefined {
+  return g.buildings.find((b) => b.type === 'smithy');
+}
+
+/** 優先に選んだ時の費用。鍛冶場がすでにあれば増築の費用。 */
+export function priorityCost(g: Game, type: BuildingType): Partial<Stock> {
+  const sm = type === 'smithy' ? smithyOf(g) : undefined;
+  if (sm && sm.progress >= 1) return SMITHY_UPGRADE[(sm.tier ?? 1) + 1] ?? {};
+  return BUILD_DEFS[type].cost;
+}
+
+/** 優先に選んだ時の名前（鍛冶場は「二段目へ増築」など）。 */
+export function priorityName(g: Game, type: BuildingType): string {
+  const sm = type === 'smithy' ? smithyOf(g) : undefined;
+  if (sm && sm.progress >= 1) return `鍛冶場の増築（${['', '', '二', '三'][Math.min(3, (sm.tier ?? 1) + 1)]}段目へ）`;
+  return BUILD_DEFS[type].name;
+}
+
+function afford(g: Game, c: Partial<Stock>): boolean {
+  return (Object.keys(c) as (keyof Stock)[]).every((k) => g.stock[k] >= (c[k] ?? 0));
+}
+
 export function canAfford(g: Game, type: BuildingType): boolean {
-  const c = BUILD_DEFS[type].cost;
-  return (Object.keys(c) as (keyof typeof c)[]).every((k) => g.stock[k] >= (c[k] ?? 0));
+  return afford(g, priorityCost(g, type));
 }
 
 /** 優先の建物がいま建てられるか。建てられない理由を返す。 */
@@ -162,6 +186,40 @@ export function priorityBlocker(g: Game, type: BuildingType): string | null {
     if (nextRingIndex(g, true) == null) return 'もう建て替える柵がない';
   }
   if (type === 'palisade' && nextRingIndex(g, false) == null) return '柵の輪はもう閉じている';
+  if (type === 'smithy') {
+    const sm = smithyOf(g);
+    if (sm && (sm.progress < 1 || sm.upgrade)) return '普請の最中';
+    if (sm && (sm.tier ?? 1) >= 3) return 'これ以上は大きくできない';
+  }
+  return null;
+}
+
+/** 浄化した場所に畑を置く場所を探す（柵の外）。 */
+function findSiteSpot(g: Game, s: Site): { x: number; y: number } | null {
+  const def = BUILD_DEFS.farm;
+  for (let t = 0; t < 60; t++) {
+    const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 6) * 0.12);
+    const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
+    if (Math.hypot(x - s.altarX, y - s.altarY) < 40) continue;
+    if (overlapsAny(g, x, y, def.w, def.d + 12, 10)) continue;
+    let blocked = false;
+    for (let yy = y - def.d / 2; yy <= y + def.d / 2 && !blocked; yy += 6)
+      for (let xx = x - def.w / 2; xx <= x + def.w / 2 && !blocked; xx += 6)
+        if (g.world.baseNav[g.world.cellOf(xx, yy)] !== 0 || g.world.props.some((p) => p.r > 0 && Math.hypot(p.x - xx, p.y - yy) < p.r + 4)) blocked = true;
+    if (!blocked) return { x, y };
+  }
+  return null;
+}
+
+/** 浄化した場所の畑を一つ計画する。 */
+function planSiteFarm(g: Game): Building | null {
+  for (const s of g.world.sites) {
+    if (!s.purified) continue;
+    const here = g.buildings.filter((b) => b.type === 'farm' && Math.hypot(b.x - s.x, b.y - s.y) < s.r + 40).length;
+    if (here >= 2) continue;
+    const spot = findSiteSpot(g, s);
+    if (spot) return g.addBuilding('farm', spot.x, spot.y, 0, false);
+  }
   return null;
 }
 
@@ -194,18 +252,26 @@ export function chooseConstruction(g: Game): Building | null {
     .filter((b) => b.progress >= 1 && (b.broken || b.hp < b.maxHp * 0.75) && b.maxHp < 9000)
     .sort((a, b) => repairUrgency(b) - repairUrgency(a));
   if (damaged.length) return damaged[0];
-  // すでに計画済みのもの。
-  const pending = g.buildings.find((b) => b.progress < 1);
-  if (pending) return pending;
+  // すでに計画済みのもの（増築中の鍛冶場を含む）。資材が揃わず手付かずの計画は、優先を先にするため後回し。
+  const started = g.buildings.find((b) => b.upgrade || (b.progress < 1 && (b.supplied || canAfford(g, b.type))));
+  if (started) return started;
+  const waiting = g.buildings.find((b) => b.progress < 1);
   if (g.night) return null;
   // 騎士の選んだ優先。
   if (g.priority && !priorityBlocker(g, g.priority) && canAfford(g, g.priority)) {
+    const sm = g.priority === 'smithy' ? smithyOf(g) : undefined;
+    if (sm) {
+      sm.upgrade = { to: (sm.tier ?? 1) + 1, progress: 0, supplied: false };
+      g.priority = null;
+      return sm;
+    }
     const b = plan(g, g.priority);
     if (b) {
       g.priority = null;
       return b;
     }
   }
+  if (waiting) return waiting;
   // 自動で決める。
   const alive = g.living.length;
   const houses = housingCapacity(g);
@@ -213,10 +279,12 @@ export function chooseConstruction(g: Game): Building | null {
   const towers = g.buildings.filter((b) => b.type === 'watchtower').length;
   const braziers = g.buildings.filter((b) => b.type === 'brazier').length;
   const store = g.buildings.some((b) => b.type === 'storehouse');
-  const wants: BuildingType[] = [];
+  const wants: (BuildingType | 'sitefarm')[] = [];
   if (houses < alive) wants.push('house');
   if (nextRingIndex(g, false) != null) wants.push('palisade');
   if (farms < Math.ceil(alive / 3)) wants.push('farm');
+  // 浄化した場所に畑を広げる（柵の外。夜に荒らされることがある）。
+  if (g.world.sites.some((s) => s.purified) && g.stock.wood >= 14) wants.push('sitefarm');
   if (houses < alive + 2 && g.stock.food > alive * 3) wants.push('house');
   if (braziers < 2) wants.push('brazier');
   if (!store && alive >= 5) wants.push('storehouse');
@@ -226,8 +294,10 @@ export function chooseConstruction(g: Game): Building | null {
   if (store && ringComplete(g) && nextRingIndex(g, true) != null) wants.push('stonewall');
   if (ringComplete(g, true) && towers < 4) wants.push('watchtower');
   for (const t of wants) {
-    if (g.priority && t !== g.priority && !canAfford(g, g.priority) && g.priority !== 'palisade') {
-      // 優先が決まっているときは、その資材を食いつぶさない程度に。
+    if (t === 'sitefarm') {
+      const b = planSiteFarm(g);
+      if (b) return b;
+      continue;
     }
     if (!canAfford(g, t)) continue;
     if (priorityBlocker(g, t)) continue;

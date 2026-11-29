@@ -1,4 +1,9 @@
-// 画面の描画。見下ろしカメラ（Q/E で 45° 回転）、奥行き順の描画、夜の闇と灯り、天候。
+// 画面の描画。見下ろしカメラ（Q/E で 45° 回転）、奥行き順の描画、灯り、天候。
+// 3 つの層に分けて描く。
+//   1. 場面（scene）：地面・建物・人物・天候。Canvas 2D。
+//   2. 仕上げ（post.ts）：場面に灯り・にじみ・ぼかし・霧・色調を WebGL でかける。
+//      WebGL が使えない時と「画面の効果：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
+//   3. 画面の上の文字（overlay）：吹き出し・調べる札・体力の棒・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game } from '../game/game';
 import type { Building, Resident, Undead } from '../game/types';
 import { Ground } from './ground';
@@ -6,12 +11,14 @@ import { getBaked, SQ, BAKE } from './stack';
 import { BUILD_DEFS, isWall } from '../game/buildings';
 import { knightSprite, residentSprite, undeadSprite, animalSprite, type Dir, type Sprite } from '../art/pixels';
 import { darkness, seasonOf } from '../game/time';
-import { lightSources, nextLightFrame } from '../game/light';
+import { lightSources, nextLightFrame, type LightSource } from '../game/light';
+import { Post } from './post';
 import { KNIGHT } from '../game/knight';
 import { postOf } from '../game/residents';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
+import { pileLeft, carried, CARRY_MAX } from '../game/expedition';
 
 export class Camera {
   x = 0;
@@ -102,6 +109,22 @@ interface Particle {
   life: number;
 }
 
+/** 漂う粒（ワールド座標）。火の粉・灰・昼の塵。 */
+interface Mote {
+  x: number;
+  y: number;
+  z: number;
+  vx: number;
+  vy: number;
+  vz: number;
+  life: number;
+  max: number;
+  kind: 'ember' | 'ash' | 'dust';
+}
+
+/** 画面の効果：高・低（軽くする）・切（第1段階の描き方）。 */
+export type FxLevel = 'high' | 'low' | 'off';
+
 export interface RenderExtras {
   /** 調べられる対象と、その説明。 */
   prompt: { x: number; y: number; z: number; text: string } | null;
@@ -113,23 +136,90 @@ export interface RenderExtras {
 }
 
 export class Renderer {
+  /** 場面を描く canvas（効果が切の時は、これがそのまま画面に出る）。 */
   readonly canvas: HTMLCanvasElement;
-  readonly ctx: CanvasRenderingContext2D;
+  /** 画面の上の文字の canvas（入力もこれが受ける）。 */
+  readonly overlay: HTMLCanvasElement;
+  /** いま描いている先。場面の時は場面、文字の時は overlay。 */
+  ctx: CanvasRenderingContext2D;
+  private sctx: CanvasRenderingContext2D;
+  private octx: CanvasRenderingContext2D;
   readonly cam = new Camera();
   ground: Ground | null = null;
   private dark: HTMLCanvasElement;
   private dctx: CanvasRenderingContext2D;
   private particles: Particle[] = [];
+  private motes: Mote[] = [];
   private dpr = 1;
   /** UI の拡大率（整数）。画面内の文字と枠もこれに合わせる。 */
   uiScale = 2;
+  /** WebGL の仕上げ（使えなければ null）。 */
+  readonly post: Post | null;
+  private fx: FxLevel = 'high';
+  /** 灯りの地図と、光る物の層（仕上げに渡す。半分の大きさ）。 */
+  private lightCv: HTMLCanvasElement;
+  private lctx: CanvasRenderingContext2D;
+  private emisCv: HTMLCanvasElement;
+  private ectx: CanvasRenderingContext2D;
+  /** 文字の層に後で描く物（体力の棒など）。 */
+  private deferred: (() => void)[] = [];
+  /** 今のフレームの灯り（ゆらぐ影に使う）。 */
+  private frameLights: LightSource[] = [];
+  private frameDk = 0;
+  private lastTime = 0;
+  /** fps の表示。 */
+  showFps = false;
+  private fpsT = 0;
+  private fpsN = 0;
+  private fpsText = '';
+  private frameMs = 0;
 
-  constructor(canvas: HTMLCanvasElement) {
-    this.canvas = canvas;
-    this.ctx = canvas.getContext('2d')!;
+  /** overlay は画面に置かれた canvas。場面と仕上げの canvas は、その手前（下）に差し込む。 */
+  constructor(overlay: HTMLCanvasElement) {
+    this.overlay = overlay;
+    this.octx = overlay.getContext('2d')!;
+    this.canvas = document.createElement('canvas');
+    this.sctx = this.canvas.getContext('2d')!;
+    this.ctx = this.sctx;
     this.dark = document.createElement('canvas');
     this.dctx = this.dark.getContext('2d')!;
+    this.lightCv = document.createElement('canvas');
+    this.lctx = this.lightCv.getContext('2d')!;
+    this.emisCv = document.createElement('canvas');
+    this.ectx = this.emisCv.getContext('2d')!;
+    let post: Post | null = null;
+    try { post = Post.create(); } catch { post = null; }
+    this.post = post;
+    for (const c of [this.canvas, post?.canvas]) {
+      if (!c) continue;
+      c.className = 'view';
+      c.style.pointerEvents = 'none';
+      overlay.before(c);
+    }
+    this.setFx(this.fx);
     this.resize();
+  }
+
+  /** 画面の効果の段階を変える。 */
+  setFx(level: FxLevel): void {
+    this.fx = level;
+    const usePost = !!this.post && level !== 'off';
+    if (this.post) {
+      this.post.canvas.style.display = usePost ? '' : 'none';
+      this.post.lowQuality = level === 'low';
+    }
+    this.canvas.style.display = usePost ? 'none' : '';
+    this.motes = [];
+    this.resize();
+  }
+
+  get fxLevel(): FxLevel {
+    return this.fx;
+  }
+
+  /** 仕上げを使っているか。 */
+  get usingPost(): boolean {
+    return !!this.post && this.fx !== 'off';
   }
 
   setWorld(g: Game): void {
@@ -139,12 +229,18 @@ export class Renderer {
   }
 
   resize(): void {
-    this.dpr = Math.min(2, window.devicePixelRatio || 1);
+    // 「低」では高解像度の画面でも 1 倍で描く（描く量と、絵を GPU に渡す量が 4 分の 1 になる）。
+    this.dpr = Math.min(this.fx === 'low' ? 1 : 2, window.devicePixelRatio || 1);
     const w = window.innerWidth, h = window.innerHeight;
-    this.canvas.width = Math.round(w * this.dpr);
-    this.canvas.height = Math.round(h * this.dpr);
-    this.canvas.style.width = `${w}px`;
-    this.canvas.style.height = `${h}px`;
+    for (const c of [this.canvas, this.overlay, this.post?.canvas]) {
+      if (!c) continue;
+      c.width = Math.round(w * this.dpr);
+      c.height = Math.round(h * this.dpr);
+      c.style.width = `${w}px`;
+      c.style.height = `${h}px`;
+    }
+    this.lightCv.width = this.emisCv.width = Math.ceil(this.canvas.width / 2);
+    this.lightCv.height = this.emisCv.height = Math.ceil(this.canvas.height / 2);
     this.cam.w = this.canvas.width;
     this.cam.h = this.canvas.height;
     this.dark.width = Math.ceil(this.canvas.width / 2);
@@ -156,7 +252,10 @@ export class Renderer {
   }
 
   render(g: Game, dt: number, ex: RenderExtras): void {
+    const t0 = performance.now();
     nextLightFrame();
+    this.ctx = this.sctx;
+    this.deferred.length = 0;
     const ctx = this.ctx, cam = this.cam;
     const zoom0 = cam.zoom;
     cam.zoom = zoom0 * this.dpr;
@@ -164,6 +263,13 @@ export class Renderer {
     const sx = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0, sy = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0;
     cam.x += sx / cam.zoom;
     cam.y += sy / cam.zoom;
+    const realDt = Math.min(0.05, Math.max(0, ex.time - this.lastTime));
+    this.lastTime = ex.time;
+    let dk = darkness(g.clock);
+    if (g.weather === 'storm') dk = Math.min(1, dk + 0.08);
+    this.frameDk = dk;
+    this.frameLights = lightSources(g);
+    const post = this.usingPost;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0c0d0f';
@@ -187,22 +293,203 @@ export class Renderer {
     list.sort((a, b) => a.key - b.key);
     for (const d of list) d.draw();
     this.drawFx(g, ex.time);
-    this.drawBubbles(g);
 
-    // 天候と闇。
-    this.drawWeather(g, dt);
-    this.drawDarkness(g, ex.time);
-    if (g.lightning > 0) {
-      ctx.fillStyle = `rgba(220,225,240,${g.lightning * 0.35})`;
-      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    // 天候と灯り。
+    if (post) {
+      this.ectx.clearRect(0, 0, this.emisCv.width, this.emisCv.height);
+      this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt);
+      this.drawWeather(g, dt);
+      this.drawGlows(g, ex.time);
+      this.buildLightMap(g, ex.time, dk);
+      const k = g.knight;
+      const ks = cam.toScreen(k.dead && g.chapel ? g.chapel.x : k.x, k.dead && g.chapel ? g.chapel.y : k.y, 10);
+      const taint = g.world.sites.filter((st) => !st.purified).map((st) => {
+        const c = cam.toScreen(st.x, st.y);
+        return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom };
+      }).filter((t) => t.x > -t.r && t.y > -t.r && t.x < this.canvas.width + t.r && t.y < this.canvas.height + t.r);
+      const rainy = g.weather === 'rain' || g.weather === 'storm';
+      this.post!.render(this.canvas, this.lightCv, this.emisCv, {
+        dk, time: ex.time, focus: clamp(ks.y / this.canvas.height, 0.2, 0.8), dof: 1,
+        fog: rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9,
+        fogDay: season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72],
+        camX: cam.x / 260, camY: (cam.y / 260) * SQ, taint, flash: g.lightning * 0.6,
+      });
+    } else {
+      this.drawWeather(g, dt);
+      this.drawDarkness(g, ex.time);
+      if (g.lightning > 0) {
+        ctx.fillStyle = `rgba(220,225,240,${g.lightning * 0.35})`;
+        ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      }
+      this.drawVignette();
     }
+
+    // 画面の上の文字。
+    this.ctx = this.octx;
+    const o = this.octx;
+    o.setTransform(1, 0, 0, 1, 0, 0);
+    o.clearRect(0, 0, this.overlay.width, this.overlay.height);
+    o.imageSmoothingEnabled = false;
+    for (const d of this.deferred) d();
+    this.drawTextFx(g);
+    this.drawBubbles(g);
     this.drawPrompt(ex);
     this.drawTracker(g, ex);
-    this.drawVignette();
+    this.drawFps(performance.now() - t0, realDt);
+    this.ctx = this.sctx;
 
     cam.x -= sx / cam.zoom;
     cam.y -= sy / cam.zoom;
     cam.zoom = zoom0;
+  }
+
+  // ---- 灯り・光る物・漂う粒（仕上げを使う時） ----
+
+  /** 夜明け前後・夜・天候による、灯りのない所の明るさと色。 */
+  private ambient(g: Game, dk: number): [number, number, number] {
+    const mixc = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t) as [number, number, number];
+    const winter = seasonOf(g.clock.day) === 3;
+    const day = winter ? [0.96, 0.98, 1.02] : [1, 0.99, 0.95];
+    const dusk = [0.92, 0.62, 0.46], night = [0.1, 0.12, 0.22];
+    let c = dk < 0.45 ? mixc(day, dusk, dk / 0.45) : mixc(dusk, night, Math.min(1, (dk - 0.45) / 0.55));
+    const w = g.weather;
+    if (w === 'cloudy') c = c.map((v) => v * 0.9) as [number, number, number];
+    if (w === 'rain') c = mixc(c, [0.62, 0.66, 0.72], 0.3 * (1 - dk));
+    if (w === 'storm') c = mixc(c, [0.5, 0.54, 0.62], 0.4 * (1 - dk));
+    return c;
+  }
+
+  private buildLightMap(g: Game, time: number, dk: number): void {
+    const cam = this.cam, lc = this.lctx, W = this.lightCv.width, H = this.lightCv.height;
+    const sc = W / this.canvas.width;
+    const amb = this.ambient(g, dk);
+    lc.globalCompositeOperation = 'source-over';
+    lc.fillStyle = rgbCss(amb, 0.5);
+    lc.fillRect(0, 0, W, H);
+    lc.globalCompositeOperation = 'lighter';
+    this.frameLights.forEach((l, i) => {
+      // 火は夜だけ効く。穢れの光は昼もうっすら。
+      // 騎士の灯りは騎士自身を白く飛ばさないよう控えめに。
+      const k = (l.color && !l.fire ? Math.max(0.35, dk) : dk) * (i === 0 && !g.knight.dead ? 0.85 : 1.1) * 0.5;
+      if (k <= 0.01) return;
+      const s = cam.toScreen(l.x, l.y, 0);
+      const fl = 1 + Math.sin(time * 11 + i * 2.1) * 0.06 * l.flicker + Math.sin(time * 23 + i) * 0.03 * l.flicker;
+      const r = l.r * cam.zoom * fl * sc * 1.15;
+      const cx = s.x * sc, cy = s.y * sc - l.z * cam.zoom * sc * 0.3;
+      if (cx < -r || cy < -r || cx > W + r || cy > H + r) return;
+      const col = l.color ?? mixRgb([0.55, 0.62, 0.82], [1.0, 0.64, 0.32], l.warm);
+      lc.save();
+      lc.translate(cx, cy);
+      lc.scale(1, 0.62);
+      const grd = lc.createRadialGradient(0, 0, 0, 0, 0, r);
+      grd.addColorStop(0, rgbCss(col, k));
+      grd.addColorStop(0.35, rgbCss(col, k * 0.62));
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      lc.fillStyle = grd;
+      lc.beginPath();
+      lc.arc(0, 0, r, 0, Math.PI * 2);
+      lc.fill();
+      lc.restore();
+    });
+  }
+
+  /** 光る物：火の芯・穢れた祭壇の刻印。 */
+  private drawGlows(g: Game, time: number): void {
+    const cam = this.cam, e = this.ectx, sc = this.emisCv.width / this.canvas.width, dk = this.frameDk;
+    e.globalCompositeOperation = 'lighter';
+    const blob = (x: number, y: number, r: number, c: string) => {
+      const grd = e.createRadialGradient(x, y, 0, x, y, r);
+      grd.addColorStop(0, c);
+      grd.addColorStop(1, 'rgba(0,0,0,0)');
+      e.fillStyle = grd;
+      e.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    this.frameLights.forEach((l, i) => {
+      if (!l.fire || dk <= 0.05 || l === this.frameLights[0]) return;
+      const s = cam.toScreen(l.x, l.y, l.z + 4);
+      blob(s.x * sc, s.y * sc, cam.zoom * sc * (7 + Math.sin(time * 13 + i) * 1.2), `rgba(255,200,120,${0.8 * dk})`);
+    });
+    // 騎士の松明。
+    const k = g.knight;
+    if (!k.dead && k.offhand === 'torch' && dk > 0.05) {
+      const s = cam.toScreen(k.x, k.y, 20);
+      blob(s.x * sc, s.y * sc, cam.zoom * sc * 5, `rgba(255,190,110,${0.55 * dk})`);
+    }
+    for (const st of g.world.sites) {
+      if (st.purified) continue;
+      const s = cam.toScreen(st.altarX, st.altarY, 10);
+      const pulse = 0.5 + 0.5 * Math.sin(time * 1.7 + st.id);
+      blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3), `rgba(150,190,90,${0.18 + 0.22 * pulse * Math.max(0.4, dk)})`);
+    }
+    e.globalCompositeOperation = 'source-over';
+  }
+
+  /** 火の粉（光る物の層）、灰と昼の塵（場面）を動かして描く。 */
+  private stepMotes(g: Game, time: number, dt: number): void {
+    const cam = this.cam, dk = this.frameDk;
+    const view = cam.viewRect(0);
+    const rng = Math.random;
+    const low = this.fx === 'low';
+    if (dk > 0.05) for (const l of this.frameLights) {
+      if (!l.fire) continue;
+      if (l.x < view.x0 - 40 || l.x > view.x1 + 40 || l.y < view.y0 - 40 || l.y > view.y1 + 40) continue;
+      if (rng() < dt * (low ? 4 : 9)) this.motes.push({ x: l.x + (rng() - 0.5) * 4, y: l.y + (rng() - 0.5) * 4, z: l.z + 6, vx: (rng() - 0.5) * 6, vy: (rng() - 0.5) * 6, vz: 14 + rng() * 18, life: 0, max: 1.2 + rng() * 1.6, kind: 'ember' });
+    }
+    const area = (view.x1 - view.x0) * (view.y1 - view.y0);
+    const wet = g.weather === 'rain' || g.weather === 'storm' || g.weather === 'snow';
+    const ashWant = wet ? 0 : area / (low ? 2200 : 1100);
+    const dustWant = dk < 0.3 && !wet ? area / (low ? 6000 : 3000) : 0;
+    let ash = 0, dust = 0;
+    for (const m of this.motes) { if (m.kind === 'ash') ash++; else if (m.kind === 'dust') dust++; }
+    const rx = () => view.x0 + rng() * (view.x1 - view.x0), ry = () => view.y0 + rng() * (view.y1 - view.y0);
+    for (; ash < ashWant; ash++) this.motes.push({ x: rx(), y: ry(), z: 40 + rng() * 120, vx: 4 + rng() * 4, vy: 2, vz: -(5 + rng() * 6), life: rng() * 4, max: 14 + rng() * 10, kind: 'ash' });
+    for (; dust < dustWant; dust++) this.motes.push({ x: rx(), y: ry(), z: 6 + rng() * 30, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 3, vz: (rng() - 0.5) * 2, life: rng() * 5, max: 6 + rng() * 6, kind: 'dust' });
+    const z = cam.zoom, esc = this.emisCv.width / this.canvas.width, ctx = this.sctx, e = this.ectx;
+    let n = 0;
+    for (const m of this.motes) {
+      m.life += dt;
+      m.x += m.vx * dt + (m.kind === 'ember' ? Math.sin(time * 3 + m.max * 9) * 6 * dt : Math.sin(time * 0.7 + m.max) * 3 * dt);
+      m.y += m.vy * dt;
+      m.z += m.vz * dt;
+      if (m.life > m.max || m.z < 0) continue;
+      if (m.x < view.x0 - 60 || m.x > view.x1 + 60 || m.y < view.y0 - 60 || m.y > view.y1 + 60) continue;
+      this.motes[n++] = m;
+      const s = cam.toScreen(m.x, m.y, m.z);
+      const fade = Math.min(1, m.life / 0.6, (m.max - m.life) / 1.2);
+      if (m.kind === 'ember') {
+        const a = fade * (0.6 + 0.4 * Math.sin(time * 20 + m.max * 30));
+        e.fillStyle = `rgba(255,${150 + Math.round(70 * (1 - m.life / m.max))},70,${a})`;
+        e.fillRect(s.x * esc - z * esc * 0.5, s.y * esc - z * esc * 0.5, z * esc, z * esc);
+      } else if (m.kind === 'ash') {
+        ctx.fillStyle = `rgba(196,190,182,${0.55 * fade})`;
+        ctx.fillRect(s.x, s.y, z * 0.8, z * 0.8);
+      } else {
+        ctx.fillStyle = `rgba(240,226,180,${0.35 * fade * (0.5 + 0.5 * Math.sin(time * 2 + m.max * 7))})`;
+        ctx.fillRect(s.x, s.y, z * 0.6, z * 0.6);
+      }
+    }
+    this.motes.length = n;
+  }
+
+  private drawFps(ms: number, dt: number): void {
+    this.frameMs = this.frameMs * 0.9 + ms * 0.1;
+    this.fpsT += dt;
+    this.fpsN++;
+    if (this.fpsT >= 0.5) {
+      this.fpsText = `${Math.round(this.fpsN / this.fpsT)} fps　描画 ${this.frameMs.toFixed(1)}ms　${this.usingPost ? (this.fx === 'low' ? '効果：低' : '効果：高') : this.post ? '効果：切' : 'WebGLなし'}`;
+      this.fpsT = 0;
+      this.fpsN = 0;
+    }
+    if (!this.showFps) return;
+    const ctx = this.octx, u = this.up;
+    ctx.font = this.pixelFont();
+    ctx.textAlign = 'right';
+    ctx.textBaseline = 'top';
+    const x = this.overlay.width - 6 * u, y = this.overlay.height - 36 * u;
+    ctx.fillStyle = '#050405';
+    ctx.fillText(this.fpsText, x + u, y + u);
+    ctx.fillStyle = '#e0c070';
+    ctx.fillText(this.fpsText, x, y);
   }
 
   // ---- 地面に描くもの（影・持ち場の印など） ----
@@ -246,6 +533,29 @@ export class Renderer {
   private shadow(x: number, y: number, r: number, alpha = 0.3): void {
     const s = this.cam.toScreen(x, y);
     const ctx = this.ctx;
+    // 夜、近くの火から離れる向きに、ゆらぐ影を伸ばす。
+    if (this.usingPost && this.frameDk > 0.2) {
+      const t = this.lastTime;
+      for (let i = 0; i < this.frameLights.length; i++) {
+        const l = this.frameLights[i];
+        if (!l.fire) continue;
+        const dx = x - l.x, dy = y - l.y, d = Math.hypot(dx, dy);
+        if (d < 4 || d > l.r * 0.8) continue;
+        const k = (1 - d / (l.r * 0.8)) * this.frameDk;
+        const len = r * (1.6 + 1.2 * (d / l.r)) * (1 + Math.sin(t * 11 + i * 2.1) * 0.08 * l.flicker);
+        const ux = dx / d, uy = dy / d;
+        const ex = this.cam.toScreen(x + ux * len * 0.55, y + uy * len * 0.55);
+        const ang = Math.atan2(ex.y - s.y, ex.x - s.x);
+        ctx.save();
+        ctx.translate(ex.x, ex.y);
+        ctx.rotate(ang);
+        ctx.fillStyle = `rgba(6,6,10,${0.32 * k})`;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, len * 0.6 * this.cam.zoom, r * 0.55 * this.cam.zoom, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
     ctx.fillStyle = `rgba(10,10,12,${alpha})`;
     ctx.beginPath();
     ctx.ellipse(s.x, s.y, r * this.cam.zoom, r * this.cam.zoom * SQ, 0, 0, Math.PI * 2);
@@ -259,6 +569,8 @@ export class Renderer {
     const inView = (x: number, y: number, m = 0) => x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m;
     const keyOf = (x: number, y: number) => cam.toScreen(x, y).y;
 
+    const kn = g.knight;
+    const kScr = cam.toScreen(kn.x, kn.y), kKey = kScr.y;
     // 物（木・岩・墓石・廃墟）。
     const props = g.world.props;
     for (let i = 0; i < props.length; i++) {
@@ -272,13 +584,34 @@ export class Renderer {
       const rot = (i * 2.399) % (Math.PI * 2);
       const angle = cam.angle + (p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot);
       const sc = PROP_SCALE[name] ?? 1;
-      list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc) });
+      const key = keyOf(p.x, p.y);
+      // 騎士の手前にあって騎士を隠す木や廃墟は、透かして見せる。
+      let alpha = 1;
+      if ((p.kind === 'tree' || p.kind === 'ruin') && name !== 'stump' && key > kKey) {
+        const ps = cam.toScreen(p.x, p.y);
+        const dx = Math.abs(ps.x - kScr.x) / cam.zoom, dy = (ps.y - kScr.y) / cam.zoom;
+        if (dx < 26 && dy < 46) alpha = 0.35 + 0.65 * Math.max(dx / 26, dy / 46) ** 2;
+      }
+      list.push({ key, draw: () => this.drawModel(name, variant, p.x, p.y, angle, 0, 1, alpha, sc) });
     }
 
     // 穢れた祭壇。
     for (const s of g.world.sites) {
       if (!inView(s.altarX, s.altarY, 40)) continue;
       list.push({ key: keyOf(s.altarX, s.altarY), draw: () => this.drawModel('altar', 0, s.altarX, s.altarY, cam.angle, s.purified ? 0.5 : 0, 1, 1, PROP_SCALE.altar) });
+    }
+
+    // 廃村の瓦礫（漁り尽くすと低くなる）。
+    g.world.piles.forEach((p, i) => {
+      if (!inView(p.x, p.y, 30)) return;
+      const spent = pileLeft(g, i) <= 0;
+      list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel('rubble', spent ? 1 : 0, p.x, p.y, cam.angle + i * 1.3, 0, 1, 1, 1.4) });
+    });
+
+    // 騎士が落とした物（麻袋と鉄）。
+    for (const d of g.drops) {
+      if (!inView(d.x, d.y)) continue;
+      list.push({ key: keyOf(d.x, d.y), draw: () => this.drawDrop(d.x, d.y, ex.time) });
     }
 
     // 建物。
@@ -353,6 +686,7 @@ export class Renderer {
       const gr = b.growth ?? 0;
       variant = winter && gr < 0.05 ? 4 : gr >= 1 ? 3 : gr > 0.55 ? 2 : gr > 0.15 ? 1 : 0;
     }
+    if (b.type === 'smithy') variant = Math.max(0, (b.tier ?? 1) - 1);
     const ruin = b.broken ? 1 : b.progress >= 1 ? clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9 : 0;
     const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
     const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
@@ -366,6 +700,23 @@ export class Renderer {
       const s = this.cam.toScreen(b.x, b.y, 6);
       this.bar(s.x, s.y, 18 * this.cam.zoom, b.hp / b.maxHp, '#7a3b2a', b.broken ? '#3a3633' : '#9c8040');
     }
+  }
+
+  /** 落とした物：口の開いた麻袋と、こぼれた鉄。 */
+  private drawDrop(x: number, y: number, time: number): void {
+    this.shadow(x, y, 4, 0.3);
+    const s = this.cam.toScreen(x, y, 0);
+    const ctx = this.ctx, z = this.cam.zoom;
+    const px = (dx: number, dy: number, w: number, h: number, c: string) => { ctx.fillStyle = c; ctx.fillRect(Math.round(s.x + dx * z), Math.round(s.y + dy * z), Math.ceil(w * z), Math.ceil(h * z)); };
+    px(-4, -6, 8, 6, '#1d1410');
+    px(-3, -7, 6, 6, '#6e5a3e');
+    px(-3, -7, 6, 1, '#8c7652');
+    px(-2, -8, 4, 1, '#4a3a28');
+    px(2, -2, 3, 2, '#1d1410');
+    px(2, -2, 2, 1, '#7a3b2a');
+    px(-5, -1, 2, 1, '#6a6a70');
+    // ときどき光る（目印）。
+    if (Math.sin(time * 3 + x) > 0.75) px(-1, -9, 1, 1, '#f0e0a8');
   }
 
   private flame(x: number, y: number, z: number, t: number, size: number): void {
@@ -437,6 +788,22 @@ export class Renderer {
     else if (u.winding) { pose = 'attack'; frame = u.attackT < 0.6 * 0.8 ? 0 : 1; }
     else if (u.cooldown > 0.7 && !u.moving) { pose = 'attack'; frame = 2; }
     else if (u.kind === 'skeleton' && !u.moving && u.guard > 0) pose = 'guard';
+    // 祭壇の主のなぎ払いの予兆：地面に赤い扇が満ちていく。
+    if (!dead && u.kind === 'altarlord' && u.winding && u.sweepA != null) {
+      const p = clamp(u.attackT / 1.0, 0, 1);
+      const ctx = this.ctx, a0 = u.sweepA - 1.3, a1 = u.sweepA + 1.3, R = 42;
+      ctx.fillStyle = `rgba(150,40,30,${0.12 + 0.25 * p})`;
+      ctx.beginPath();
+      const c = this.cam.toScreen(u.x, u.y);
+      ctx.moveTo(c.x, c.y);
+      for (let i = 0; i <= 14; i++) {
+        const a = lerp(a0, a1, i / 14);
+        const q = this.cam.toScreen(u.x + Math.cos(a) * R * p, u.y + Math.sin(a) * R * p);
+        ctx.lineTo(q.x, q.y);
+      }
+      ctx.closePath();
+      ctx.fill();
+    }
     const alpha = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
     const z = u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : 0;
     this.drawSprite(undeadSprite(u.kind, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame), u.x, u.y, z, alpha, u.hurtT > 0);
@@ -462,12 +829,36 @@ export class Renderer {
     else if (k.blocking) pose = 'block';
     else if (k.moving) pose = 'walk';
     if (k.offhand === 'torch' && pose !== 'walk' && pose !== 'attack') frame = Math.floor(time * 8);
-    const sp = knightSprite(k.offhand, this.cam.dirOf(k.facing), pose, frame);
+    if (k.channel && !k.dead) { pose = 'block'; frame = 0; }
+    const sp = knightSprite(k.offhand, this.cam.dirOf(k.facing), pose, frame, k.gear);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
+    // 作業の進み具合。
+    if (k.channel && !k.dead) {
+      const s = this.cam.toScreen(k.x, k.y, 34);
+      this.bar(s.x, s.y, 16 * this.cam.zoom, k.channel.t / k.channel.total, '#3a3633', k.channel.kind === 'altar' ? '#b8c890' : '#c8a860');
+    }
+    // 運んでいる鉄（背負い袋）。
+    const n = carried(g);
+    if (n > 0 && !k.dead) {
+      const s = this.cam.toScreen(k.x, k.y, 31);
+      const z = this.cam.zoom;
+      this.deferred.push(() => {
+        const ctx = this.ctx;
+        ctx.fillStyle = '#09080a';
+        ctx.fillRect(Math.round(s.x - 6 * z), Math.round(s.y - 2 * z), Math.ceil(12 * z), Math.ceil(3 * z));
+        ctx.fillStyle = n >= CARRY_MAX ? '#c8a860' : '#8a8f96';
+        ctx.fillRect(Math.round(s.x - 5.5 * z), Math.round(s.y - 1.5 * z), Math.ceil((11 * n / CARRY_MAX) * z), Math.ceil(2 * z));
+      });
+    }
   }
 
+  /** 体力などの棒。文字の層に後で描く。 */
   private bar(x: number, y: number, w: number, f: number, bg: string, fg: string): void {
+    this.deferred.push(() => this.barNow(x, y, w, f, bg, fg));
+  }
+
+  private barNow(x: number, y: number, w: number, f: number, bg: string, fg: string): void {
     const ctx = this.ctx, h = Math.max(2, this.cam.zoom * 1.1);
     ctx.fillStyle = 'rgba(12,12,14,0.8)';
     ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
@@ -495,6 +886,21 @@ export class Renderer {
             const a = lerp(a0, a1, i / 12);
             const r = KNIGHT.attackRange * (0.75 + 0.2 * Math.sin((i / 12) * Math.PI));
             const q = cam.toScreen(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 10);
+            if (i === 0) ctx.moveTo(q.x, q.y);
+            else ctx.lineTo(q.x, q.y);
+          }
+          ctx.stroke();
+          break;
+        }
+        case 'sweep': {
+          // 祭壇の主のなぎ払い（赤黒い広い弧）。
+          const a0 = f.angle! - 1.3, a1 = f.angle! + 1.3;
+          ctx.strokeStyle = `rgba(190,90,70,${0.8 * (1 - p)})`;
+          ctx.lineWidth = 3.2 * z;
+          ctx.beginPath();
+          for (let i = 0; i <= 14; i++) {
+            const a = lerp(a0, a1, i / 14);
+            const q = cam.toScreen(f.x + Math.cos(a) * 40, f.y + Math.sin(a) * 40, 12);
             if (i === 0) ctx.moveTo(q.x, q.y);
             else ctx.lineTo(q.x, q.y);
           }
@@ -534,19 +940,26 @@ export class Renderer {
             ctx.fillRect(s.x + Math.cos(a) * 8 * z, s.y - p * 16 * z + Math.sin(a) * 3 * z, z, z);
           }
           break;
-        case 'text': {
-          if (p > 0.85) break;
-          ctx.font = this.pixelFont();
-          ctx.textAlign = 'center';
-          ctx.textBaseline = 'alphabetic';
-          const ty = Math.round(s.y - Math.min(p * 3, 1) * 8 * z);
-          ctx.fillStyle = '#050405';
-          ctx.fillText(f.text ?? '', Math.round(s.x) + this.up, ty + this.up);
-          ctx.fillStyle = '#e0c070';
-          ctx.fillText(f.text ?? '', Math.round(s.x), ty);
-          break;
-        }
       }
+    }
+  }
+
+  /** 浮かぶ文字（文字の層）。 */
+  private drawTextFx(g: Game): void {
+    const ctx = this.ctx, cam = this.cam, z = cam.zoom;
+    ctx.font = this.pixelFont();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    for (const f of g.fx) {
+      if (f.kind !== 'text') continue;
+      const p = f.t / f.life;
+      if (p > 0.85) continue;
+      const s = cam.toScreen(f.x, f.y, f.z);
+      const ty = Math.round(s.y - Math.min(p * 3, 1) * 8 * z);
+      ctx.fillStyle = '#050405';
+      ctx.fillText(f.text ?? '', Math.round(s.x) + this.up, ty + this.up);
+      ctx.fillStyle = f.color ?? '#e0c070';
+      ctx.fillText(f.text ?? '', Math.round(s.x), ty);
     }
   }
 
@@ -768,6 +1181,20 @@ export class Renderer {
     ctx.fillStyle = grd;
     ctx.fillRect(0, 0, W, H);
   }
+}
+
+function paused(dt: number): boolean {
+  return dt <= 0;
+}
+
+function mixRgb(a: number[], b: number[], t: number): [number, number, number] {
+  return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+}
+
+/** 0..1 の色に k を掛けて CSS の色に。 */
+function rgbCss(c: number[], k = 1): string {
+  const v = (x: number) => Math.round(Math.max(0, Math.min(1, x * k)) * 255);
+  return `rgb(${v(c[0])},${v(c[1])},${v(c[2])})`;
 }
 
 export function clampCam(cam: Camera): void {

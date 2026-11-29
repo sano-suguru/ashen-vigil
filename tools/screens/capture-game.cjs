@@ -1,4 +1,5 @@
-// 人に見せるためのゲーム画面のスクショ（タイトル・昼の村・対話・手帳・夜の襲撃・夜の村）を撮る。
+// 人に見せるためのゲーム画面のスクショ（タイトル・昼の村・対話・手帳・夜の襲撃・夜の村、
+// 第2段階の廃村の遠征・祭壇の主・鍛冶場・浄化した場所）を撮る。
 // 先に npm run dev を起動しておく（開発時だけある window.__av を使う）。出力は tools/screens/out/game/。
 // 見栄えのため、資材を足して数日分早送りし、夜の襲撃はアンデッドと騎士の位置を並べて撮る。
 const { chromium } = require('playwright');
@@ -99,6 +100,83 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   });
   await p.waitForTimeout(1200);
   await p.screenshot({ path: path.join(OUT, '06_village_night.png') });
+  // ---- 第2段階 ----
+  // 7. 廃村の遠征（昼。瓦礫を漁る騎士と、番人）
+  await p.evaluate(async () => {
+    const { game: g, renderer: r } = window.__av;
+    window.__ex = await import('/src/game/expedition.ts');
+    g.undead.length = 0;
+    while (g.night) g.update(1 / 30, null);
+    while (g.clock.t < 120) g.update(1 / 30, null);
+    g.weather = 'cloudy'; g.banner = null;
+    const s = g.world.sites.find((o) => o.kind === 'ruin');
+    window.__site = s.id;
+    const i = g.world.piles.findIndex((pl) => pl.siteId === s.id);
+    const pile = g.world.piles[i];
+    g.knight.x = pile.x - 4; g.knight.y = pile.y + 8; g.knight.offhand = 'shield'; g.knight.hp = 80;
+    g.knight.carrying = { iron: 6 };
+    for (let k = 0; k < 10; k++) g.update(1 / 30, null);
+    for (const u of g.undead) if (u.leash === s.id) { const a = Math.random() * 6.28; u.x = pile.x + 50 + Math.cos(a) * 20; u.y = pile.y - 20 + Math.sin(a) * 14; }
+    window.__ex.startSalvage(g, i);
+    g.knight.channel.t = 1.8;
+    r.cam.zoom = 2.8; r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = g.knight.x + 20; r.cam.y = g.knight.y - 10;
+  });
+  await p.waitForTimeout(900);
+  await p.screenshot({ path: path.join(OUT, '07_ruin_salvage.png') });
+  // 8. 祭壇の主（なぎ払いの予兆）
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    const s = g.world.sites[window.__site];
+    g.knight.channel = null;
+    g.undead = g.undead.filter((u) => u.kind === 'altarlord');
+    g.knight.x = s.altarX; g.knight.y = s.altarY + 60;
+    for (let k = 0; k < 5; k++) g.update(1 / 30, null);
+    g.knight.x = s.altarX; g.knight.y = s.altarY + 70;
+    for (let k = 0; k < 3; k++) g.update(1 / 30, null);
+    const lord = window.__ex.lordOf(g, s.id);
+    if (lord) { lord.x = s.altarX; lord.y = s.altarY + 42; lord.winding = true; lord.attackT = 0.7; lord.sweepA = Math.PI / 2; lord.hp = lord.maxHp * 0.62; lord.dir = 0; }
+    g.knight.facing = -Math.PI / 2; g.knight.blocking = true; g.knight.hp = 58;
+    r.cam.zoom = 3.0; r.cam.x = s.altarX; r.cam.y = s.altarY + 40;
+  });
+  await p.evaluate(() => { window.__upd2 = window.__av.game.update; window.__av.game.update = () => {}; });
+  await p.waitForTimeout(700);
+  await p.screenshot({ path: path.join(OUT, '08_altar_lord.png') });
+  await p.evaluate(() => { window.__av.game.update = window.__upd2; });
+  // 9. 鍛冶場（三段目）で武具を頼む
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    g.undead.length = 0;
+    g.stock.iron = 46; g.stock.wood += 40; g.stock.stone += 60;
+    let sm = g.buildings.find((b) => b.type === 'smithy');
+    if (!sm) {
+      const spot = { x: g.world.vx + 90, y: g.world.vy - 70 };
+      sm = g.addBuilding('smithy', spot.x, spot.y, 0, true);
+    }
+    sm.tier = 3;
+    g.knight.gear = { sword: 1, armor: 1, shield: 0 };
+    if (!g.residents.some((x) => x.alive && x.job === 'blacksmith')) { const x = g.living.find((o) => o.age >= 15 && o.job !== 'priest'); x.job = 'blacksmith'; x.look = { ...x.look, job: 'blacksmith' }; }
+    g.knight.x = sm.doorX; g.knight.y = sm.doorY - 4; g.residents.forEach((x) => { if (Math.hypot(x.x - sm.doorX, x.y - sm.doorY) < 40) { x.x += 60; x.task = null; } }); g.knight.offhand = 'shield';
+    r.cam.zoom = 3.2; r.cam.x = sm.x; r.cam.y = sm.y + 20;
+  });
+  await p.waitForTimeout(600);
+  await p.keyboard.press('KeyF');
+  await p.waitForTimeout(1600);
+  await p.screenshot({ path: path.join(OUT, '09_smithy.png') });
+  await p.keyboard.press('Escape');
+  // 10. 浄化した廃村（夕暮れ、畑と回収に来た住民）
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    const s = g.world.sites[window.__site];
+    if (!s.purified) window.__ex.purify(g, s);
+    g.banner = null;
+    const f = g.addBuilding('farm', s.x - 20, s.y + 30, 0, true); f.growth = 0.8;
+    const res = g.living.filter((x) => x.age >= 15).slice(0, 2);
+    res.forEach((x, k) => { x.inside = null; x.x = s.x + 30 + k * 16; x.y = s.y - 10; x.task = null; x.state = 'work'; });
+    g.knight.x = s.x; g.knight.y = s.y + 70; g.knight.offhand = 'torch';
+    r.cam.zoom = 2.4; r.cam.x = s.x; r.cam.y = s.y + 20;
+  });
+  await p.waitForTimeout(1000);
+  await p.screenshot({ path: path.join(OUT, '10_purified.png') });
   console.log(errs.join('\n') || 'no errors');
   await b.close();
 })();

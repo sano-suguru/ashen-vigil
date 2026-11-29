@@ -4,7 +4,7 @@
 import { Rng, fbm, valueNoise } from '../core/rng';
 import { dist, segDist, clamp } from '../core/math';
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H, RING_R, RING_SEGMENTS } from '../game/constants';
-import type { Prop, Site } from '../game/types';
+import type { Prop, Site, Pile } from '../game/types';
 
 export const G_GRASS = 0, G_ROAD = 1, G_FOREST = 2, G_WATER = 3, G_GRAVE = 4, G_ASH = 5, G_VILLAGE = 6, G_FORD = 7, G_BRIDGE = 8;
 
@@ -12,6 +12,10 @@ export const G_GRASS = 0, G_ROAD = 1, G_FOREST = 2, G_WATER = 3, G_GRAVE = 4, G_
 export const N_FREE = 0, N_BLOCK = 1, N_BUILDING = 2, N_WALL = 3, N_GATE = 4;
 
 const GRAVE_NAMES = ['灰の丘の墓所', '鴉の墓所', '古い修道院の墓地', '名もなき塚', '北の納骨堂', '沈む墓所'];
+/** 廃村一つの瓦礫の数と、瓦礫一つの鉄。廃村一つで鉄 30。 */
+export const PILES_PER_RUIN = 10;
+export const IRON_PER_PILE = 3;
+
 const RUIN_NAMES = ['焼けたエルム村', 'ハルデ村跡', '粉挽きの村跡', 'ブランの集落跡', '霧の宿場跡', 'オスト村跡'];
 
 export interface Gate {
@@ -26,6 +30,8 @@ export class World {
   readonly ground: Uint8Array;
   readonly props: Prop[] = [];
   readonly sites: Site[] = [];
+  /** 廃村の瓦礫（第2段階）。既存の世界を変えないよう、別の乱数で最後に置く。 */
+  readonly piles: Pile[] = [];
   readonly vx: number;
   readonly vy: number;
   readonly gates: Gate[] = [];
@@ -72,6 +78,7 @@ export class World {
     const roads = this.genRoads(rng);
     this.paintGround(roads);
     this.genProps(rng, roads);
+    this.genPiles(new Rng(seed ^ 0x77e15a));
     this.rebuildBaseNav();
   }
 
@@ -123,6 +130,25 @@ export class World {
         const ang = Math.atan2(y - this.vy, x - this.vx);
         this.sites.push({ id: id++, kind, name, x, y, r, purified: false, altarX: x + Math.cos(ang) * r * 0.55, altarY: y + Math.sin(ang) * r * 0.55 });
         break;
+      }
+    }
+  }
+
+  /** 廃村ごとに、鉄の埋もれた瓦礫を置く（PILES_PER_RUIN 個）。 */
+  private genPiles(rng: Rng): void {
+    for (const s of this.sites) {
+      if (s.kind !== 'ruin') continue;
+      let placed = 0;
+      for (let t = 0; t < 400 && placed < PILES_PER_RUIN; t++) {
+        const a = rng.range(0, Math.PI * 2), d = rng.range(12, s.r * 0.85);
+        const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
+        // 祭壇の主が起きる距離より外（村に近い側）に置く。
+        if (dist(x, y, s.altarX, s.altarY) < 100) continue;
+        if (this.riverDist(x, y) < this.riverWidth(y) + 10) continue;
+        if (this.props.some((p) => dist(p.x, p.y, x, y) < (p.kind === 'ruin' ? 26 : p.r + 8))) continue;
+        if (this.piles.some((p) => dist(p.x, p.y, x, y) < 26)) continue;
+        this.piles.push({ siteId: s.id, x, y });
+        placed++;
       }
     }
   }

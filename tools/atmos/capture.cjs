@@ -1,4 +1,5 @@
-// 雰囲気の見本を撮る：同じ場面を「いま」「案A（Canvas 2D）」「案B（WebGL 後処理）」で撮り、並べた画像を作る。
+// 画面の効果（光・にじみ・ぼかし・霧）を比べる：同じ場面を「効果：切／低／高」で撮り、並べた画像を作る。
+// 「切」は第1段階と同じ描き方（場面に闇を重ねるだけ）。設定の「画面の効果」と同じ切り替え。
 // 先に npm run dev を起動しておく。出力は tools/atmos/out/。並べる処理は compose.py（Pillow）。
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -7,7 +8,7 @@ const { execFileSync } = require('child_process');
 const OUT = path.join(__dirname, 'out');
 fs.mkdirSync(OUT, { recursive: true });
 const BASE = process.env.BASE_URL || 'http://localhost:5173';
-const MODES = ['off', 'a', 'b'];
+const MODES = ['off', 'low', 'high'];
 
 (async () => {
   const b = await chromium.launch({ args: ['--use-gl=angle', '--enable-gpu-rasterization', '--ignore-gpu-blocklist'] });
@@ -22,7 +23,6 @@ const MODES = ['off', 'a', 'b'];
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(500);
   await p.evaluate(async () => {
-    window.__mock = await import('/tools/atmos/mock.ts');
     window.__time = await import('/src/game/time.ts');
     const g = window.__av.game;
     window.__upd = g.update.bind(g);
@@ -48,7 +48,7 @@ const MODES = ['off', 'a', 'b'];
     await p.evaluate(setup);
     await freeze();
     for (const m of MODES) {
-      await p.evaluate((m) => window.__mock.install(m), m);
+      await p.evaluate((m) => window.__av.renderer.setFx(m), m);
       await p.waitForTimeout(2200);
       await p.screenshot({ path: path.join(OUT, `${name}_${m}.png`) });
     }
@@ -89,15 +89,15 @@ const MODES = ['off', 'a', 'b'];
     r.cam.zoom = 3.0; r.cam.rotIndex = 0; r.cam.angle = 0;
   });
 
-  // 重さの目安：各案で 4 秒間のフレーム間隔と後処理の時間を測る。
+  // 重さの目安：各段階で 4 秒間のフレーム間隔を測る（GPU のない環境では、段階どうしの比較にしか使えない）。
   await thaw();
   const perf = {};
   for (const m of MODES) {
-    await p.evaluate((m) => window.__mock.install(m), m);
+    await p.evaluate((m) => window.__av.renderer.setFx(m), m);
     await p.waitForTimeout(800);
     perf[m] = await p.evaluate(() => new Promise((res) => {
       const ts = []; let last = performance.now();
-      const step = (t) => { ts.push(t - last); last = t; if (ts.length < 240) requestAnimationFrame(step); else res({ frameMs: ts.slice(10).reduce((a, b) => a + b, 0) / (ts.length - 10), postMs: window.__mock.stats.postMs }); };
+      const step = (t) => { ts.push(t - last); last = t; if (ts.length < 240) requestAnimationFrame(step); else res({ frameMs: ts.slice(10).reduce((a, b) => a + b, 0) / (ts.length - 10) }); };
       requestAnimationFrame(step);
     }));
   }
