@@ -890,7 +890,7 @@ export class World {
     }
     // 古戦場の骨と錆びた武具（通れる飾り）。
     const bt = this.history.battle;
-    for (let i = 0; i < bt.r * 0.25; i++) {
+    for (let i = 0; i < bt.r * 0.12; i++) {
       const a = rng.range(0, Math.PI * 2), d = rng.range(0, bt.r);
       const x = bt.x + Math.cos(a) * d, y = bt.y + Math.sin(a) * d;
       if (this.biomeAt(x, y) !== B_BATTLE || !okBase(x, y, 20) || nearSite(x, y, 10) || onRoad(x, y, 12)) continue;

@@ -32,7 +32,7 @@ const seeds = (process.argv[2] || '1,2,3,4,5,6').split(',').map(Number);
   p.on('pageerror', (e) => errs.push('game: ' + e.message));
   await p.goto(`${BASE}/?seed=${seeds[0]}`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 60000 });
-  await p.addStyleTag({ content: 'body > *:not(canvas) { visibility: hidden !important; } body > canvas { visibility: visible !important; }' });
+  await p.addStyleTag({ content: '.ui { display: none !important; }' });
   for (const seed of seeds) {
     const targets = await p.evaluate((seed) => {
       const av = window.__av;
@@ -60,7 +60,7 @@ const seeds = (process.argv[2] || '1,2,3,4,5,6').split(',').map(Number);
         g.knight.x = t.x; g.knight.y = t.y + 90; g.undead.length = 0;
         r.cam.zoom = t.zoom; r.cam.x = t.x; r.cam.y = t.y; r.cam.angle = Math.PI / 4; r.cam.rotIndex = 1;
       }, t);
-      await p.waitForTimeout(900);
+      await p.waitForTimeout(1600);
       const f = path.join(OUT, 'shots', `${seed}_${i}.png`);
       await p.screenshot({ path: f });
       row.push({ file: f, label: t.label });

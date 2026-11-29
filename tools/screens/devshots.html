@@ -164,7 +164,7 @@ if (view === 'stack') {
   const k = 760 / WORLD_W, mh = WORLD_H * k;
   size(1580, Math.ceil(70 + 2 * (mh + 20)));
   text('手続き生成した世界（3 つの種）　川・森・道・墓所・廃村・集落（◆はプレイヤーの集落）', 24, 18, GOLD, 2);
-  const COL = ['#4a523a', '#686050', '#343c2c', '#26323a', '#4e4a40', '#3e3a36', '#605840', '#3e484a', '#5c4834'];
+  const COL = ['#4a523a', '#686050', '#343c2c', '#26323a', '#4e4a40', '#3e3a36', '#605840', '#3e484a', '#5c4834', '#3a4a3e', '#2a2624', '#76746c', '#5a4636', '#5e5a3e'];
   seeds.forEach((seed, i) => {
     const g = new Game(seed);
     const w = g.world;
