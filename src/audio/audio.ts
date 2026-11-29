@@ -1,0 +1,918 @@
+// 音響エンジン：音声ファイルは使わず、すべて WebAudio で合成する。
+// 環境音（風・雨・雷・遠くの鐘・夜のうめき・緊張のドローン）と効果音を扱う。
+// unlock() 前や AudioContext が無い環境では、すべての呼び出しが何もしない。
+
+export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow';
+
+export interface AmbientState {
+  night: number; // 0 = 昼, 1 = 深夜
+  weather: Weather;
+  threat: number; // 0..1
+  indoors: boolean;
+  paused: boolean;
+}
+
+export type SfxName =
+  | 'swing'
+  | 'hit_flesh'
+  | 'hit_bone'
+  | 'block'
+  | 'guard_break'
+  | 'dodge'
+  | 'step'
+  | 'hurt'
+  | 'knight_down'
+  | 'bell_dawn'
+  | 'bell_dusk'
+  | 'bell_alarm'
+  | 'door_break'
+  | 'wall_hit'
+  | 'build'
+  | 'chop'
+  | 'pick_up'
+  | 'ui_open'
+  | 'ui_close'
+  | 'ui_select'
+  | 'undead_groan'
+  | 'wraith_shriek'
+  | 'skeleton_rattle'
+  | 'death'
+  | 'birth'
+  | 'thunder'
+  | 'eat'
+  | 'heal'
+  | 'torch_swap';
+
+export interface PlayOpts {
+  volume?: number;
+  pan?: number;
+  distance?: number;
+}
+
+/** 一回分の発音。作ったノードを覚えておき、鳴り終わったら切断する。 */
+interface Voice {
+  input: GainNode;
+  t: number; // 開始時刻（ctx 時間）
+  nodes: AudioNode[];
+  end: number; // 最後に音が止まる時刻
+}
+
+const MAX_VOICES = 40;
+const MAX_GROANS = 3;
+const EPS = 0.0001;
+
+const rand = (a: number, b: number): number => a + Math.random() * (b - a);
+const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
+
+/** 教会鐘の部分音比（ハム・プライム・ティアス・クイント・ノミナル…）と相対音量・減衰係数 */
+const BELL_PARTIALS: ReadonlyArray<[number, number, number]> = [
+  [0.5, 0.55, 1.0],
+  [1.0, 0.8, 0.75],
+  [1.19, 0.45, 0.6],
+  [1.5, 0.3, 0.5],
+  [2.0, 0.5, 0.45],
+  [2.52, 0.22, 0.32],
+  [2.66, 0.18, 0.3],
+  [3.01, 0.14, 0.24],
+  [4.08, 0.08, 0.16],
+];
+
+/** 金属の打撃（剣の防御）用の非整数倍音 */
+const CLANG_PARTIALS: ReadonlyArray<[number, number]> = [
+  [1.0, 0.7],
+  [2.76, 0.45],
+  [5.4, 0.3],
+  [8.93, 0.18],
+  [13.3, 0.08],
+];
+
+export class AudioEngine {
+  private ctx: AudioContext | null = null;
+  private failed = false;
+  private volume = 0.6;
+
+  private master: GainNode | null = null;
+  private sfxBus: GainNode | null = null;
+  private ambBus: GainNode | null = null; // 一時停止フェード
+  private ambMuffle: BiquadFilterNode | null = null; // 屋内のこもり
+  private reverbIn: GainNode | null = null;
+
+  private noiseBuf: AudioBuffer | null = null;
+  private brownBuf: AudioBuffer | null = null;
+
+  // 環境音の常駐ノード
+  private windGain: GainNode | null = null;
+  private windBand: BiquadFilterNode | null = null;
+  private windLow: BiquadFilterNode | null = null;
+  private windPan: StereoPannerNode | null = null;
+  private rainGain: GainNode | null = null;
+  private rainLowGain: GainNode | null = null;
+  private droneGain: GainNode | null = null;
+  private droneFilter: BiquadFilterNode | null = null;
+
+  private activeVoices = 0;
+  private activeGroans = 0;
+
+  // 環境音の状態
+  private gust = 0.5;
+  private gustTarget = 0.5;
+  private gustTimer = 0;
+  private paramTimer = 0;
+  private thunderTimer = rand(10, 25);
+  private bellTimer = rand(40, 90);
+  private groanTimer = rand(6, 14);
+
+  constructor() {
+    // AudioContext はユーザー操作（unlock）まで作らない
+  }
+
+  unlock(): void {
+    if (this.failed) return;
+    try {
+      if (!this.ctx) {
+        const w = typeof window !== 'undefined' ? (window as unknown as Record<string, unknown>) : null;
+        const Ctor = (w && ((w.AudioContext as typeof AudioContext | undefined) ??
+          (w.webkitAudioContext as typeof AudioContext | undefined))) || undefined;
+        if (!Ctor) {
+          this.failed = true;
+          return;
+        }
+        this.ctx = new Ctor();
+        this.build();
+      }
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume().catch(() => undefined);
+      }
+    } catch {
+      this.failed = true;
+      this.ctx = null;
+    }
+  }
+
+  setVolume(master: number): void {
+    this.volume = clamp(Number.isFinite(master) ? master : 0.6, 0, 1);
+    if (this.ctx && this.master) {
+      this.master.gain.setTargetAtTime(this.volume, this.ctx.currentTime, 0.05);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 初期化
+
+  private build(): void {
+    const ctx = this.ctx!;
+    const sr = ctx.sampleRate;
+
+    // 白色ノイズ（2秒）と褐色ノイズ（4秒）
+    this.noiseBuf = ctx.createBuffer(1, sr * 2, sr);
+    const nd = this.noiseBuf.getChannelData(0);
+    for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    this.brownBuf = ctx.createBuffer(1, sr * 4, sr);
+    const bd = this.brownBuf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < bd.length; i++) {
+      last = (last + 0.02 * (Math.random() * 2 - 1)) / 1.02;
+      bd[i] = last * 3.5;
+    }
+
+    // マスター：ゲイン → コンプレッサ（リミッタ寄り）→ 出力
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.knee.value = 6;
+    comp.ratio.value = 12;
+    comp.attack.value = 0.003;
+    comp.release.value = 0.25;
+    this.master = ctx.createGain();
+    this.master.gain.value = this.volume;
+    this.master.connect(comp);
+    comp.connect(ctx.destination);
+
+    // 共有リバーブ（生成ノイズのインパルス応答）
+    const conv = ctx.createConvolver();
+    conv.buffer = this.makeImpulse(3.4, 2.6);
+    this.reverbIn = ctx.createGain();
+    this.reverbIn.gain.value = 1;
+    const revOut = ctx.createGain();
+    revOut.gain.value = 0.55;
+    this.reverbIn.connect(conv);
+    conv.connect(revOut);
+    revOut.connect(this.master);
+
+    this.sfxBus = ctx.createGain();
+    this.sfxBus.connect(this.master);
+
+    this.ambMuffle = ctx.createBiquadFilter();
+    this.ambMuffle.type = 'lowpass';
+    this.ambMuffle.frequency.value = 18000;
+    this.ambBus = ctx.createGain();
+    this.ambBus.gain.value = 0;
+    this.ambBus.connect(this.ambMuffle);
+    this.ambMuffle.connect(this.master);
+    // 環境音にも少しだけ残響
+    const ambSend = ctx.createGain();
+    ambSend.gain.value = 0.15;
+    this.ambMuffle.connect(ambSend);
+    ambSend.connect(this.reverbIn);
+
+    const t = ctx.currentTime;
+
+    // 風：ノイズ → バンドパス → ローパス → パン → ゲイン
+    const wind = this.loopNoise(this.noiseBuf);
+    this.windBand = ctx.createBiquadFilter();
+    this.windBand.type = 'bandpass';
+    this.windBand.frequency.value = 400;
+    this.windBand.Q.value = 0.9;
+    this.windLow = ctx.createBiquadFilter();
+    this.windLow.type = 'lowpass';
+    this.windLow.frequency.value = 1400;
+    this.windPan = ctx.createStereoPanner();
+    this.windGain = ctx.createGain();
+    this.windGain.gain.value = 0;
+    wind.connect(this.windBand);
+    this.windBand.connect(this.windLow);
+    this.windLow.connect(this.windPan);
+    this.windPan.connect(this.windGain);
+    this.windGain.connect(this.ambBus);
+    wind.start(t);
+
+    // 雨：高域のシャー音＋低いざわめき
+    const rain = this.loopNoise(this.noiseBuf);
+    const rainHp = ctx.createBiquadFilter();
+    rainHp.type = 'highpass';
+    rainHp.frequency.value = 1800;
+    const rainLp = ctx.createBiquadFilter();
+    rainLp.type = 'lowpass';
+    rainLp.frequency.value = 7500;
+    this.rainGain = ctx.createGain();
+    this.rainGain.gain.value = 0;
+    rain.connect(rainHp);
+    rainHp.connect(rainLp);
+    rainLp.connect(this.rainGain);
+    this.rainGain.connect(this.ambBus);
+    rain.start(t, 0.7);
+    const rainLow = this.loopNoise(this.brownBuf);
+    const rainLowLp = ctx.createBiquadFilter();
+    rainLowLp.type = 'lowpass';
+    rainLowLp.frequency.value = 500;
+    this.rainLowGain = ctx.createGain();
+    this.rainLowGain.gain.value = 0;
+    rainLow.connect(rainLowLp);
+    rainLowLp.connect(this.rainLowGain);
+    this.rainLowGain.connect(this.ambBus);
+    rainLow.start(t);
+
+    // 緊張のドローン：うなる低音（わずかにずらした2本＋5度上）
+    this.droneFilter = ctx.createBiquadFilter();
+    this.droneFilter.type = 'lowpass';
+    this.droneFilter.frequency.value = 180;
+    this.droneFilter.Q.value = 2;
+    this.droneGain = ctx.createGain();
+    this.droneGain.gain.value = 0;
+    this.droneFilter.connect(this.droneGain);
+    this.droneGain.connect(this.ambBus);
+    const droneFreqs: Array<[number, OscillatorType, number]> = [
+      [41.2, 'sawtooth', 0.5],
+      [41.7, 'sawtooth', 0.5],
+      [61.8, 'triangle', 0.35],
+    ];
+    for (const [f, type, g] of droneFreqs) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = f;
+      const og = ctx.createGain();
+      og.gain.value = g;
+      o.connect(og);
+      og.connect(this.droneFilter);
+      o.start(t);
+    }
+    // ドローンのフィルタをゆっくり揺らす
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.07;
+    const lfoAmt = ctx.createGain();
+    lfoAmt.gain.value = 60;
+    lfo.connect(lfoAmt);
+    lfoAmt.connect(this.droneFilter.frequency);
+    lfo.start(t);
+  }
+
+  private loopNoise(buf: AudioBuffer): AudioBufferSourceNode {
+    const src = this.ctx!.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    return src;
+  }
+
+  private makeImpulse(seconds: number, decay: number): AudioBuffer {
+    const ctx = this.ctx!;
+    const sr = ctx.sampleRate;
+    const len = Math.floor(sr * seconds);
+    const buf = ctx.createBuffer(2, len, sr);
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < len; i++) {
+        const x = i / len;
+        // 時間とともに高域が落ちる（簡易ローパス係数を変化させる）
+        const k = 0.6 - 0.5 * x;
+        lp += k * (Math.random() * 2 - 1 - lp);
+        const pre = i < sr * 0.012 ? i / (sr * 0.012) : 1;
+        d[i] = lp * Math.pow(1 - x, decay) * pre;
+      }
+    }
+    return buf;
+  }
+
+  // ---------------------------------------------------------------------------
+  // 環境音
+
+  update(state: AmbientState, dt: number): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.ambBus || ctx.state !== 'running') return;
+    if (!(dt > 0) || !Number.isFinite(dt)) dt = 0;
+    dt = Math.min(dt, 0.25);
+    const t = ctx.currentTime;
+    const night = clamp(Number(state.night) || 0, 0, 1);
+    const threat = clamp(Number(state.threat) || 0, 0, 1);
+    const weather = state.weather;
+
+    // 一時停止／屋内
+    this.ambBus.gain.setTargetAtTime(state.paused ? 0 : state.indoors ? 0.45 : 1, t, state.paused ? 0.12 : 0.6);
+    this.ambMuffle!.frequency.setTargetAtTime(state.indoors ? 550 : 18000, t, 0.4);
+    if (state.paused) return;
+
+    // 突風のランダムウォーク
+    this.gustTimer -= dt;
+    if (this.gustTimer <= 0) {
+      this.gustTarget = Math.random() < 0.18 ? rand(0.8, 1.0) : rand(0.15, 0.6);
+      this.gustTimer = rand(1.5, 5);
+    }
+    this.gust += (this.gustTarget - this.gust) * Math.min(1, dt * 0.6);
+
+    // パラメータ更新は 10Hz 程度で十分
+    this.paramTimer -= dt;
+    if (this.paramTimer <= 0) {
+      this.paramTimer = 0.1;
+      const snow = weather === 'snow';
+      const storm = weather === 'storm';
+      const rain = weather === 'rain';
+      const g = this.gust;
+      let windBase = 0.05 + 0.06 * night;
+      if (weather === 'cloudy') windBase *= 1.15;
+      if (storm) windBase *= 1.9;
+      if (rain) windBase *= 1.2;
+      if (snow) windBase *= 0.75;
+      const windVol = windBase * (0.35 + 0.95 * g);
+      this.windGain!.gain.setTargetAtTime(windVol, t, 0.5);
+      // 夜は低く冷たく、突風で上ずる。雪はこもる。
+      const centre = (snow ? 260 : 330 - 70 * night) + g * (storm ? 700 : 450);
+      this.windBand!.frequency.setTargetAtTime(centre, t, 0.4);
+      this.windBand!.Q.setTargetAtTime(snow ? 0.6 : 0.8 + 0.8 * night, t, 0.5);
+      this.windLow!.frequency.setTargetAtTime(snow ? 700 : 1200 + 900 * g, t, 0.5);
+      this.windPan!.pan.setTargetAtTime(Math.sin(t * 0.07) * 0.5, t, 1);
+
+      const rainAmt = storm ? 1 : rain ? 0.6 : 0;
+      this.rainGain!.gain.setTargetAtTime(rainAmt * 0.11, t, 1.5);
+      this.rainLowGain!.gain.setTargetAtTime(rainAmt * 0.12, t, 1.5);
+
+      const dr = clamp((threat - 0.45) / 0.55, 0, 1);
+      this.droneGain!.gain.setTargetAtTime(dr * dr * 0.16 * (0.4 + 0.6 * night), t, 1.2);
+    }
+
+    if (this.activeVoices >= MAX_VOICES) return;
+
+    // 嵐の雷
+    if (weather === 'storm') {
+      this.thunderTimer -= dt;
+      if (this.thunderTimer <= 0) {
+        this.thunderTimer = rand(9, 28);
+        this.thunder(this.voice(this.ambBus, { volume: rand(0.35, 0.8), pan: rand(-0.7, 0.7) }, 0.35), rand(0.5, 1));
+      }
+    } else {
+      this.thunderTimer = Math.max(this.thunderTimer, rand(4, 10));
+    }
+
+    // 昼：ごくまれに遠くの鐘
+    if (night < 0.3) {
+      this.bellTimer -= dt;
+      if (this.bellTimer <= 0) {
+        this.bellTimer = rand(60, 120);
+        const v = this.voice(this.ambBus, { volume: 0.11, pan: rand(-0.8, 0.8) }, 0.9, 2600);
+        this.bell(v, 0, rand(150, 190), 7, 0.6);
+      }
+    }
+
+    // 夜：闇からのうめき声。脅威が高いほど頻繁に。
+    if (night > 0.45) {
+      this.groanTimer -= dt;
+      if (this.groanTimer <= 0) {
+        const density = 0.25 + threat * 1.2 + (night - 0.45);
+        this.groanTimer = rand(7, 18) / density;
+        if (this.activeGroans < MAX_GROANS) {
+          const far = 1 - threat * 0.6;
+          const v = this.voice(
+            this.ambBus,
+            { volume: (0.12 + 0.18 * threat) * night, pan: rand(-1, 1) },
+            0.5 + 0.3 * far,
+            900 + (1 - far) * 1400,
+          );
+          this.groan(v, rand(0.85, 1.25), rand(1.6, 3.2));
+        }
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 効果音
+
+  play(name: SfxName, opts?: PlayOpts): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.sfxBus || ctx.state !== 'running') return;
+    try {
+      this.playInner(name, opts ?? {});
+    } catch {
+      // 音のせいでゲームを止めない
+    }
+  }
+
+  private playInner(name: SfxName, opts: PlayOpts): void {
+    if (this.activeVoices >= MAX_VOICES) return;
+    const dist = opts.distance ?? 0;
+    let att = 1;
+    if (dist > 60) att = dist >= 600 ? 0 : Math.pow((600 - dist) / 540, 2);
+    const vol = clamp(opts.volume ?? 1, 0, 2) * att;
+    if (vol <= 0.001) return;
+    // 遠いほどこもらせ、残響を増やす
+    const farness = clamp((dist - 60) / 540, 0, 1);
+    const lp = dist > 60 ? 16000 * Math.pow(0.12, farness) : 0;
+    const o: PlayOpts = { volume: vol, pan: opts.pan };
+    const r = rand(0.94, 1.06); // 毎回わずかに音程を変える
+    const bus = this.sfxBus!;
+    const rv = (x: number): number => Math.min(1, x + farness * 0.5);
+
+    switch (name) {
+      case 'swing': {
+        const v = this.voice(bus, o, rv(0.08), lp);
+        const d = rand(0.18, 0.26);
+        this.noise(v, { dur: d, type: 'bandpass', f0: 500 * r, f1: 2600 * r, f2: 700 * r, q: 1.4, gain: 0.55, attack: d * 0.45 });
+        this.noise(v, { dur: d, type: 'lowpass', f0: 300, f1: 600, q: 0.7, gain: 0.25, attack: d * 0.5 });
+        break;
+      }
+      case 'hit_flesh': {
+        const v = this.voice(bus, o, rv(0.1), lp);
+        this.tone(v, { type: 'sine', f0: 130 * r, f1: 45, dur: 0.22, gain: 0.95, attack: 0.003 });
+        this.noise(v, { dur: 0.1, type: 'lowpass', f0: 1400 * r, f1: 300, q: 1, gain: 0.7, attack: 0.002 });
+        this.noise(v, { start: 0.01, dur: 0.06, type: 'bandpass', f0: 900 * r, q: 2, gain: 0.35, attack: 0.002 });
+        break;
+      }
+      case 'hit_bone': {
+        const v = this.voice(bus, o, rv(0.12), lp);
+        this.tone(v, { type: 'sine', f0: 160 * r, f1: 70, dur: 0.12, gain: 0.5, attack: 0.002 });
+        for (let i = 0; i < 3; i++) {
+          const s = i * rand(0.018, 0.035);
+          this.noise(v, { start: s, dur: 0.035, type: 'bandpass', f0: rand(1800, 3200) * r, q: 5, gain: 0.7 - i * 0.15, attack: 0.001 });
+        }
+        this.tone(v, { type: 'square', f0: 820 * r, f1: 600, dur: 0.04, gain: 0.12, attack: 0.001 });
+        break;
+      }
+      case 'block': {
+        const v = this.voice(bus, o, rv(0.3), lp);
+        this.clang(v, 0, 540 * r, 0.7, 0.55);
+        this.noise(v, { dur: 0.03, type: 'highpass', f0: 3000, q: 0.7, gain: 0.5, attack: 0.001 });
+        this.tone(v, { type: 'sine', f0: 110 * r, f1: 60, dur: 0.12, gain: 0.4, attack: 0.002 });
+        break;
+      }
+      case 'guard_break': {
+        const v = this.voice(bus, o, rv(0.4), lp);
+        this.clang(v, 0, 380 * r, 1.3, 0.7);
+        this.clang(v, 0.004, 455 * r, 0.9, 0.35);
+        this.noise(v, { start: 0.02, dur: 0.18, type: 'highpass', f0: 1400, q: 0.8, gain: 0.6, attack: 0.002 });
+        this.noise(v, { start: 0.03, dur: 0.08, type: 'bandpass', f0: 2200, q: 3, gain: 0.5, attack: 0.001 });
+        this.tone(v, { type: 'sine', f0: 90 * r, f1: 35, dur: 0.4, gain: 0.85, attack: 0.003 });
+        break;
+      }
+      case 'dodge': {
+        const v = this.voice(bus, o, rv(0.03), lp);
+        this.noise(v, { dur: 0.28, type: 'lowpass', f0: 1500 * r, f1: 350, q: 0.8, gain: 0.35, attack: 0.06 });
+        this.noise(v, { start: 0.12, dur: 0.12, type: 'bandpass', f0: 500 * r, q: 1, gain: 0.25, attack: 0.01 });
+        break;
+      }
+      case 'step': {
+        const v = this.voice(bus, o, rv(0.02), lp);
+        this.noise(v, { dur: rand(0.05, 0.09), type: 'lowpass', f0: rand(380, 650), f1: 200, q: 0.8, gain: rand(0.22, 0.32), attack: 0.004 });
+        this.tone(v, { type: 'sine', f0: rand(70, 95), f1: 45, dur: 0.07, gain: 0.25, attack: 0.003 });
+        break;
+      }
+      case 'hurt': {
+        const v = this.voice(bus, o, rv(0.1), lp);
+        this.tone(v, { type: 'sine', f0: 110 * r, f1: 40, dur: 0.3, gain: 0.9, attack: 0.003 });
+        this.noise(v, { dur: 0.12, type: 'lowpass', f0: 1100, f1: 250, q: 1, gain: 0.6, attack: 0.002 });
+        // 鎧の擦れる金属音
+        this.clang(v, 0.01, 720 * r, 0.25, 0.12);
+        // 苦悶の息
+        this.noise(v, { start: 0.05, dur: 0.3, type: 'bandpass', f0: 650 * r, f1: 420, q: 4, gain: 0.25, attack: 0.03 });
+        break;
+      }
+      case 'knight_down': {
+        const v = this.voice(bus, o, rv(0.45), lp);
+        this.tone(v, { type: 'sine', f0: 80 * r, f1: 30, dur: 0.8, gain: 1.0, attack: 0.004 });
+        this.noise(v, { dur: 0.4, type: 'lowpass', f0: 900, f1: 150, q: 0.8, gain: 0.7, attack: 0.003 });
+        this.clang(v, 0.05, 420 * r, 0.6, 0.3);
+        this.clang(v, 0.22, 360 * r, 0.5, 0.2);
+        this.bell(v, 0.4, 73 * r, 5, 0.45);
+        break;
+      }
+      case 'bell_dawn': {
+        const v = this.voice(bus, o, rv(0.7), lp);
+        const f = 220 * r;
+        for (let i = 0; i < 3; i++) this.bell(v, i * 2.3, f, 6, 0.55);
+        break;
+      }
+      case 'bell_dusk': {
+        const v = this.voice(bus, o, rv(0.75), lp);
+        const f = 155 * r;
+        for (let i = 0; i < 2; i++) this.bell(v, i * 3.0, f, 7.5, 0.6);
+        break;
+      }
+      case 'bell_alarm': {
+        const v = this.voice(bus, o, rv(0.4), lp);
+        const f = 330 * r;
+        for (let i = 0; i < 12; i++) {
+          this.bell(v, i * 0.21 + rand(0, 0.02), f * (i % 2 ? 1.0 : 1.012), 1.4, i % 2 ? 0.32 : 0.4);
+        }
+        break;
+      }
+      case 'door_break':
+      case 'wall_hit': {
+        const door = name === 'door_break';
+        const v = this.voice(bus, o, rv(0.25), lp);
+        this.tone(v, { type: 'sine', f0: (door ? 100 : 75) * r, f1: 35, dur: door ? 0.35 : 0.45, gain: 0.9, attack: 0.003 });
+        this.noise(v, { dur: 0.16, type: 'lowpass', f0: 800, f1: 200, q: 1, gain: 0.6, attack: 0.002 });
+        this.noise(v, { dur: door ? 0.14 : 0.08, type: 'bandpass', f0: (door ? 1700 : 1100) * r, f1: 600, q: 2.5, gain: door ? 0.75 : 0.45, attack: 0.001 });
+        const splinters = door ? 6 : 3;
+        for (let i = 0; i < splinters; i++) {
+          this.noise(v, { start: 0.02 + rand(0, door ? 0.25 : 0.15), dur: 0.025, type: 'bandpass', f0: rand(1500, 3500), q: 6, gain: rand(0.15, 0.4), attack: 0.001 });
+        }
+        break;
+      }
+      case 'build': {
+        const v = this.voice(bus, o, rv(0.15), lp);
+        for (let i = 0; i < 3; i++) {
+          const s = i * rand(0.17, 0.21);
+          const hr = r * rand(0.97, 1.03);
+          this.tone(v, { start: s, type: 'triangle', f0: 1250 * hr, f1: 1100 * hr, dur: 0.05, gain: 0.25, attack: 0.001 });
+          this.noise(v, { start: s, dur: 0.03, type: 'bandpass', f0: 2800 * hr, q: 3, gain: 0.35, attack: 0.001 });
+          this.tone(v, { start: s, type: 'sine', f0: 170 * hr, f1: 90, dur: 0.08, gain: 0.45, attack: 0.002 });
+        }
+        break;
+      }
+      case 'chop': {
+        const v = this.voice(bus, o, rv(0.15), lp);
+        this.tone(v, { type: 'sine', f0: 190 * r, f1: 85, dur: 0.14, gain: 0.85, attack: 0.002 });
+        this.tone(v, { type: 'sine', f0: 620 * r, f1: 480, dur: 0.05, gain: 0.3, attack: 0.001 });
+        this.noise(v, { dur: 0.07, type: 'bandpass', f0: 1300 * r, q: 2, gain: 0.55, attack: 0.001 });
+        break;
+      }
+      case 'pick_up': {
+        const v = this.voice(bus, o, rv(0.05), lp);
+        this.noise(v, { dur: 0.08, type: 'bandpass', f0: 1800 * r, f1: 2600, q: 1.5, gain: 0.2, attack: 0.01 });
+        this.tone(v, { start: 0.03, type: 'sine', f0: 520 * r, f1: 700 * r, dur: 0.1, gain: 0.12, attack: 0.01 });
+        break;
+      }
+      case 'ui_open':
+      case 'ui_close': {
+        const open = name === 'ui_open';
+        const v = this.voice(bus, o, 0.04, lp);
+        this.noise(v, { dur: 0.13, type: 'bandpass', f0: (open ? 1100 : 2600) * r, f1: (open ? 2600 : 1100) * r, q: 1.2, gain: 0.18, attack: 0.04 });
+        this.noise(v, { start: open ? 0.1 : 0.0, dur: 0.02, type: 'bandpass', f0: 3200 * r, q: 4, gain: 0.15, attack: 0.001 });
+        break;
+      }
+      case 'ui_select': {
+        const v = this.voice(bus, o, 0.03, lp);
+        this.noise(v, { dur: 0.02, type: 'bandpass', f0: 3000 * r, q: 4, gain: 0.22, attack: 0.001 });
+        this.tone(v, { type: 'sine', f0: 880 * r, f1: 820 * r, dur: 0.035, gain: 0.05, attack: 0.002 });
+        break;
+      }
+      case 'undead_groan': {
+        if (this.activeGroans >= MAX_GROANS + 2) return;
+        const v = this.voice(bus, o, rv(0.35), lp || 2400);
+        this.groan(v, r, rand(1.0, 1.8));
+        break;
+      }
+      case 'wraith_shriek': {
+        const v = this.voice(bus, o, rv(0.6), lp);
+        const d = rand(1.1, 1.5);
+        this.tone(v, { type: 'sine', f0: 1500 * r, f1: 320 * r, dur: d, gain: 0.3, attack: 0.08, vibrato: [6.5, 25] });
+        this.tone(v, { type: 'sine', f0: 1510 * r * 1.5, f1: 330 * r * 1.5, dur: d * 0.8, gain: 0.08, attack: 0.1, vibrato: [5.3, 30] });
+        this.noise(v, { dur: d, type: 'bandpass', f0: 2400 * r, f1: 600, q: 12, gain: 0.35, attack: 0.1 });
+        break;
+      }
+      case 'skeleton_rattle': {
+        const v = this.voice(bus, o, rv(0.15), lp);
+        const n = 8 + Math.floor(Math.random() * 6);
+        for (let i = 0; i < n; i++) {
+          this.noise(v, { start: rand(0, 0.42), dur: 0.02, type: 'bandpass', f0: rand(1600, 3600) * r, q: 7, gain: rand(0.2, 0.45), attack: 0.001 });
+        }
+        this.tone(v, { start: 0.05, type: 'square', f0: 700 * r, f1: 520, dur: 0.03, gain: 0.05, attack: 0.001 });
+        break;
+      }
+      case 'death': {
+        const v = this.voice(bus, o, rv(0.7), lp);
+        this.bell(v, 0, 98 * r, 6, 0.5);
+        this.tone(v, { type: 'sine', f0: 49 * r, f1: 46 * r, dur: 3.2, gain: 0.35, attack: 0.4 });
+        this.tone(v, { type: 'triangle', f0: 73.4 * r, f1: 69 * r, dur: 2.6, gain: 0.12, attack: 0.6 });
+        break;
+      }
+      case 'birth': {
+        const v = this.voice(bus, o, rv(0.6), lp || 4500);
+        const f = 660 * r;
+        this.tone(v, { type: 'sine', f0: f, dur: 2.0, gain: 0.12, attack: 0.01 });
+        this.tone(v, { start: 0.18, type: 'sine', f0: f * 1.25, dur: 1.8, gain: 0.09, attack: 0.01 });
+        this.tone(v, { start: 0.36, type: 'sine', f0: f * 1.5 * 1.002, dur: 1.8, gain: 0.08, attack: 0.01 });
+        break;
+      }
+      case 'thunder': {
+        const v = this.voice(bus, o, rv(0.35), lp);
+        this.thunder(v, 1);
+        break;
+      }
+      case 'eat': {
+        const v = this.voice(bus, o, rv(0.03), lp);
+        for (let i = 0; i < 3; i++) {
+          this.noise(v, { start: i * rand(0.11, 0.15), dur: 0.05, type: 'lowpass', f0: rand(1200, 1900) * r, f1: 500, q: 1.5, gain: 0.25, attack: 0.003 });
+        }
+        break;
+      }
+      case 'heal': {
+        const v = this.voice(bus, o, rv(0.5), lp || 3500);
+        this.tone(v, { type: 'sine', f0: 392 * r, f1: 440 * r, dur: 1.2, gain: 0.12, attack: 0.25 });
+        this.tone(v, { type: 'sine', f0: 587 * r, f1: 660 * r, dur: 1.1, gain: 0.07, attack: 0.3 });
+        this.noise(v, { dur: 0.8, type: 'bandpass', f0: 1500 * r, f1: 3000, q: 3, gain: 0.05, attack: 0.3 });
+        break;
+      }
+      case 'torch_swap': {
+        const v = this.voice(bus, o, rv(0.08), lp);
+        this.noise(v, { dur: 0.45, type: 'lowpass', f0: 250 * r, f1: 1600 * r, f2: 300, q: 1.2, gain: 0.55, attack: 0.09 });
+        this.tone(v, { type: 'sine', f0: 55 * r, f1: 75, dur: 0.35, gain: 0.35, attack: 0.08 });
+        for (let i = 0; i < 3; i++) {
+          this.noise(v, { start: rand(0.1, 0.4), dur: 0.015, type: 'highpass', f0: 3000, q: 0.7, gain: 0.12, attack: 0.001 });
+        }
+        break;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // 発音の部品
+
+  /**
+   * 一回分の出力経路を作る：入力 →（距離ローパス）→ ゲイン → パン → バス、＋残響センド。
+   * 呼び出し側で MAX_VOICES を確認しておくこと。
+   */
+  private voice(dest: AudioNode, opts: PlayOpts, reverb: number, lowpass = 0): Voice {
+    const ctx = this.ctx!;
+    const input = ctx.createGain();
+    const v: Voice = { input, t: ctx.currentTime + 0.005, nodes: [input], end: ctx.currentTime };
+    this.activeVoices++;
+    let head: AudioNode = input;
+    if (lowpass > 0) {
+      const f = ctx.createBiquadFilter();
+      f.type = 'lowpass';
+      f.frequency.value = clamp(lowpass, 200, 20000);
+      head.connect(f);
+      head = f;
+      v.nodes.push(f);
+    }
+    const g = ctx.createGain();
+    g.gain.value = opts.volume ?? 1;
+    const p = ctx.createStereoPanner();
+    p.pan.value = clamp(opts.pan ?? 0, -1, 1);
+    head.connect(g);
+    g.connect(p);
+    p.connect(dest);
+    v.nodes.push(g, p);
+    if (reverb > 0 && this.reverbIn) {
+      const s = ctx.createGain();
+      s.gain.value = reverb;
+      p.connect(s);
+      s.connect(this.reverbIn);
+      v.nodes.push(s);
+    }
+    // 終了予定時刻が決まってから片付けを予約する
+    queueMicrotask(() => this.scheduleFinish(v));
+    return v;
+  }
+
+  private scheduleFinish(v: Voice): void {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const ms = Math.max(0, (v.end - ctx.currentTime) * 1000 + 300);
+    setTimeout(() => this.finish(v), ms);
+  }
+
+  private finish(v: Voice): void {
+    for (const n of v.nodes) {
+      try {
+        n.disconnect();
+      } catch {
+        /* 既に切断済み */
+      }
+    }
+    v.nodes.length = 0;
+    this.activeVoices = Math.max(0, this.activeVoices - 1);
+  }
+
+  /** 減衰エンベロープ付きゲインを作る */
+  private env(v: Voice, start: number, attack: number, dur: number, peak: number): GainNode {
+    const ctx = this.ctx!;
+    const g = ctx.createGain();
+    const t0 = v.t + start;
+    const a = Math.max(0.001, Math.min(attack, dur * 0.9));
+    g.gain.setValueAtTime(EPS, t0);
+    g.gain.exponentialRampToValueAtTime(Math.max(EPS * 2, peak), t0 + a);
+    g.gain.exponentialRampToValueAtTime(EPS, t0 + dur);
+    g.connect(v.input);
+    v.nodes.push(g);
+    v.end = Math.max(v.end, t0 + dur);
+    return g;
+  }
+
+  private noise(
+    v: Voice,
+    p: {
+      start?: number;
+      dur: number;
+      type: BiquadFilterType;
+      f0: number;
+      f1?: number;
+      f2?: number;
+      q: number;
+      gain: number;
+      attack: number;
+      brown?: boolean;
+    },
+  ): void {
+    const ctx = this.ctx!;
+    const start = p.start ?? 0;
+    const t0 = v.t + start;
+    const src = ctx.createBufferSource();
+    src.buffer = p.brown ? this.brownBuf : this.noiseBuf;
+    src.loop = true;
+    const f = ctx.createBiquadFilter();
+    f.type = p.type;
+    f.Q.value = p.q;
+    f.frequency.setValueAtTime(p.f0, t0);
+    if (p.f1 !== undefined) {
+      if (p.f2 !== undefined) {
+        f.frequency.exponentialRampToValueAtTime(Math.max(20, p.f1), t0 + p.dur * 0.45);
+        f.frequency.exponentialRampToValueAtTime(Math.max(20, p.f2), t0 + p.dur);
+      } else {
+        f.frequency.exponentialRampToValueAtTime(Math.max(20, p.f1), t0 + p.dur);
+      }
+    }
+    const g = this.env(v, start, p.attack, p.dur, p.gain);
+    src.connect(f);
+    f.connect(g);
+    src.start(t0, Math.random() * 1.5);
+    src.stop(t0 + p.dur + 0.02);
+    v.nodes.push(src, f);
+  }
+
+  private tone(
+    v: Voice,
+    p: {
+      start?: number;
+      type: OscillatorType;
+      f0: number;
+      f1?: number;
+      dur: number;
+      gain: number;
+      attack: number;
+      vibrato?: [number, number]; // [速さHz, 深さHz]
+    },
+  ): void {
+    const ctx = this.ctx!;
+    const start = p.start ?? 0;
+    const t0 = v.t + start;
+    const o = ctx.createOscillator();
+    o.type = p.type;
+    o.frequency.setValueAtTime(p.f0, t0);
+    if (p.f1 !== undefined) o.frequency.exponentialRampToValueAtTime(Math.max(10, p.f1), t0 + p.dur);
+    const g = this.env(v, start, p.attack, p.dur, p.gain);
+    o.connect(g);
+    o.start(t0);
+    o.stop(t0 + p.dur + 0.02);
+    v.nodes.push(o);
+    if (p.vibrato) {
+      const l = ctx.createOscillator();
+      l.frequency.value = p.vibrato[0];
+      const la = ctx.createGain();
+      la.gain.value = p.vibrato[1];
+      l.connect(la);
+      la.connect(o.frequency);
+      l.start(t0);
+      l.stop(t0 + p.dur + 0.02);
+      v.nodes.push(l, la);
+    }
+  }
+
+  /** 青銅の鐘：非整数倍音の加算合成、長い減衰 */
+  private bell(v: Voice, start: number, f: number, decay: number, gain: number): void {
+    for (const [ratio, amp, dk] of BELL_PARTIALS) {
+      const fr = f * ratio * rand(0.998, 1.002);
+      if (fr > 9000) continue;
+      this.tone(v, { start, type: 'sine', f0: fr, dur: decay * dk, gain: gain * amp, attack: 0.004 });
+    }
+    // 打撃音
+    this.noise(v, { start, dur: 0.04, type: 'bandpass', f0: f * 4, q: 2, gain: gain * 0.3, attack: 0.001 });
+  }
+
+  /** 金属のクラン（防御・破砕） */
+  private clang(v: Voice, start: number, f: number, decay: number, gain: number): void {
+    CLANG_PARTIALS.forEach(([ratio, amp], i) => {
+      const fr = f * ratio * rand(0.99, 1.01);
+      if (fr > 12000) return;
+      this.tone(v, { start, type: 'sine', f0: fr, dur: decay / (1 + i * 0.6), gain: gain * amp, attack: 0.001 });
+    });
+  }
+
+  /** うめき声：鋸歯状波＋息のノイズを2つのフォルマントに通し、音程をゆらす */
+  private groan(v: Voice, r: number, dur: number): void {
+    const ctx = this.ctx!;
+    this.activeGroans++;
+    const t0 = v.t;
+    const base = rand(62, 105) * r;
+    const o = ctx.createOscillator();
+    o.type = 'sawtooth';
+    o.frequency.setValueAtTime(base, t0);
+    // ゆっくり不規則に揺れて、最後に落ちる
+    const steps = 4;
+    for (let i = 1; i <= steps; i++) {
+      o.frequency.linearRampToValueAtTime(base * rand(0.85, 1.15), t0 + (dur * 0.8 * i) / steps);
+    }
+    o.frequency.linearRampToValueAtTime(base * 0.7, t0 + dur);
+    const wob = ctx.createOscillator();
+    wob.frequency.value = rand(3, 6);
+    const wobA = ctx.createGain();
+    wobA.gain.value = base * 0.03;
+    wob.connect(wobA);
+    wobA.connect(o.frequency);
+
+    const breath = ctx.createBufferSource();
+    breath.buffer = this.noiseBuf;
+    breath.loop = true;
+    const breathG = ctx.createGain();
+    breathG.gain.value = 0.25;
+    breath.connect(breathG);
+
+    const mix = ctx.createGain();
+    mix.gain.value = 1;
+    o.connect(mix);
+    breathG.connect(mix);
+
+    const out = this.env(v, 0, dur * 0.35, dur, 0.5);
+    // 「お」→「う」へ移る2つのフォルマント
+    const formants: Array<[number, number, number, number]> = [
+      [rand(450, 560), rand(320, 380), 6, 1.0],
+      [rand(850, 1000), rand(650, 760), 8, 0.5],
+    ];
+    for (const [fa, fb, q, amp] of formants) {
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.Q.value = q;
+      bp.frequency.setValueAtTime(fa * r, t0);
+      bp.frequency.linearRampToValueAtTime(fb * r, t0 + dur);
+      const bg = ctx.createGain();
+      bg.gain.value = amp * 2.2;
+      mix.connect(bp);
+      bp.connect(bg);
+      bg.connect(out);
+      v.nodes.push(bp, bg);
+    }
+    o.start(t0);
+    wob.start(t0);
+    breath.start(t0, Math.random());
+    const stopAt = t0 + dur + 0.05;
+    o.stop(stopAt);
+    wob.stop(stopAt);
+    breath.stop(stopAt);
+    o.onended = () => {
+      this.activeGroans = Math.max(0, this.activeGroans - 1);
+    };
+    v.nodes.push(o, wob, wobA, breath, breathG, mix);
+  }
+
+  /** 雷：低い轟きが何度かうねって遠ざかる */
+  private thunder(v: Voice, intensity: number): void {
+    const dur = rand(3.5, 6);
+    // 近い雷は最初に割れる音
+    if (intensity > 0.75) {
+      this.noise(v, { dur: 0.35, type: 'lowpass', f0: 2500, f1: 400, q: 0.7, gain: 0.5 * intensity, attack: 0.005 });
+    }
+    this.noise(v, { dur, type: 'lowpass', f0: 220, f1: 70, q: 0.9, gain: 1.0 * intensity, attack: rand(0.15, 0.4), brown: true });
+    const rolls = 2 + Math.floor(Math.random() * 3);
+    for (let i = 0; i < rolls; i++) {
+      const s = rand(0.3, dur * 0.6);
+      this.noise(v, { start: s, dur: rand(1, 2.2), type: 'lowpass', f0: rand(140, 260), f1: 60, q: 1.2, gain: rand(0.4, 0.8) * intensity, attack: rand(0.08, 0.3), brown: true });
+    }
+  }
+}

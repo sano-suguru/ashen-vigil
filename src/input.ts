@@ -1,0 +1,80 @@
+// キーボードとマウス。押された瞬間（pressed）と押しっぱなし（down）を分けて持つ。
+
+export class Input {
+  private down = new Set<string>();
+  private pressed = new Set<string>();
+  mouseX = 0;
+  mouseY = 0;
+  lmb = false;
+  rmb = false;
+  lmbPressed = false;
+  wheel = 0;
+  /** 何かキーかクリックが来たら呼ぶ（音の解錠など）。 */
+  onGesture: (() => void) | null = null;
+  /** UI がキーを横取りする時に使う。true を返すとゲームには渡さない。 */
+  onKey: ((code: string) => boolean) | null = null;
+
+  constructor(canvas: HTMLCanvasElement) {
+    window.addEventListener('keydown', (e) => {
+      this.onGesture?.();
+      if (e.code === 'Tab' || e.code === 'Space') e.preventDefault();
+      if (e.repeat) return;
+      if (this.onKey?.(e.code)) {
+        e.preventDefault();
+        return;
+      }
+      this.down.add(e.code);
+      this.pressed.add(e.code);
+    });
+    window.addEventListener('keyup', (e) => this.down.delete(e.code));
+    window.addEventListener('blur', () => {
+      this.down.clear();
+      this.lmb = this.rmb = false;
+    });
+    canvas.addEventListener('mousemove', (e) => {
+      this.mouseX = e.clientX;
+      this.mouseY = e.clientY;
+    });
+    canvas.addEventListener('mousedown', (e) => {
+      this.onGesture?.();
+      this.mouseX = e.clientX;
+      this.mouseY = e.clientY;
+      if (e.button === 0) {
+        this.lmb = true;
+        this.lmbPressed = true;
+      }
+      if (e.button === 2) this.rmb = true;
+    });
+    window.addEventListener('mouseup', (e) => {
+      if (e.button === 0) this.lmb = false;
+      if (e.button === 2) this.rmb = false;
+    });
+    canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+    canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        this.wheel += Math.sign(e.deltaY);
+      },
+      { passive: false },
+    );
+  }
+
+  isDown(code: string): boolean {
+    return this.down.has(code);
+  }
+  wasPressed(code: string): boolean {
+    return this.pressed.has(code);
+  }
+  /** フレームの終わりに呼ぶ。 */
+  endFrame(): void {
+    this.pressed.clear();
+    this.lmbPressed = false;
+    this.wheel = 0;
+  }
+  clear(): void {
+    this.down.clear();
+    this.pressed.clear();
+    this.lmb = this.rmb = this.lmbPressed = false;
+  }
+}

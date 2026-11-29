@@ -1,0 +1,91 @@
+// 野生動物。シカ・ウサギ・イノシシ。人を襲わない狩りの獲物。設計書 §6。
+import type { Game } from './game';
+import type { Animal } from './types';
+import type { AnimalKind } from '../art/pixels';
+import { dist } from '../core/math';
+import { G_GRASS, G_FOREST, N_FREE } from '../world/world';
+import { RING_R, WORLD_W, WORLD_H } from './constants';
+
+const HP: Record<AnimalKind, number> = { deer: 40, rabbit: 10, boar: 60 };
+const SPEED: Record<AnimalKind, number> = { deer: 22, rabbit: 26, boar: 18 };
+const RUN: Record<AnimalKind, number> = { deer: 70, rabbit: 64, boar: 55 };
+const TARGET = 26;
+
+export function populate(g: Game): void {
+  let tries = 0;
+  while (g.animals.filter((a) => a.state !== 'down').length < TARGET && tries++ < 400) {
+    const x = g.rng.range(40, WORLD_W - 40), y = g.rng.range(40, WORLD_H - 40);
+    const gr = g.world.groundAt(x, y);
+    if (gr !== G_GRASS && gr !== G_FOREST) continue;
+    if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE) continue;
+    if (dist(x, y, g.world.vx, g.world.vy) < RING_R + 120) continue;
+    if (g.world.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 80)) continue;
+    const r = g.rng.next();
+    const kind: AnimalKind = r < 0.45 ? 'deer' : r < 0.8 ? 'rabbit' : 'boar';
+    const n = kind === 'rabbit' ? 1 : g.rng.int(1, 3);
+    for (let i = 0; i < n; i++) {
+      const a: Animal = {
+        id: g.id(), kind, x: x + g.rng.range(-20, 20), y: y + g.rng.range(-20, 20), dir: 0, hp: HP[kind],
+        vx: 0, vy: 0, state: 'idle', t: g.rng.range(1, 4), anim: 0, homeX: x, homeY: y,
+      };
+      if (g.world.nav[g.world.cellOf(a.x, a.y)] === N_FREE) g.animals.push(a);
+    }
+  }
+}
+
+function passable(g: Game, x: number, y: number): boolean {
+  return g.world.nav[g.world.cellOf(x, y)] === N_FREE;
+}
+
+export function update(g: Game, dt: number): void {
+  const k = g.knight;
+  for (const a of g.animals) {
+    if (a.state === 'down') {
+      a.t += dt;
+      continue;
+    }
+    a.t -= dt;
+    // 騎士・住民・アンデッドが近いと逃げる。
+    let threatX = 0, threatY = 0, threat = false;
+    const scare = (x: number, y: number, r: number) => {
+      const d = dist(a.x, a.y, x, y);
+      if (d < r) { threatX += (a.x - x) / (d || 1); threatY += (a.y - y) / (d || 1); threat = true; }
+    };
+    if (!k.dead) scare(k.x, k.y, a.kind === 'boar' ? 50 : 90);
+    for (const u of g.undead) if (u.deadT <= 0) scare(u.x, u.y, 100);
+    if (threat) {
+      const l = Math.hypot(threatX, threatY) || 1;
+      a.vx = (threatX / l) * RUN[a.kind];
+      a.vy = (threatY / l) * RUN[a.kind];
+      a.state = 'run';
+      a.t = 1.5;
+    } else if (a.t <= 0) {
+      if (a.state === 'idle' || a.state === 'run') {
+        const ang = Math.atan2(a.homeY - a.y, a.homeX - a.x) + g.rng.range(-1.6, 1.6);
+        const far = dist(a.x, a.y, a.homeX, a.homeY) > 160;
+        const ang2 = far ? Math.atan2(a.homeY - a.y, a.homeX - a.x) : ang;
+        a.vx = Math.cos(ang2) * SPEED[a.kind];
+        a.vy = Math.sin(ang2) * SPEED[a.kind];
+        a.state = 'walk';
+        a.t = g.rng.range(1.5, 4);
+      } else {
+        a.vx = 0;
+        a.vy = 0;
+        a.state = 'idle';
+        a.t = g.rng.range(2, 6);
+      }
+    }
+    if (a.state === 'walk' || a.state === 'run') {
+      const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt;
+      if (passable(g, nx, a.y) && dist(nx, a.y, g.world.vx, g.world.vy) > RING_R + 20) a.x = nx;
+      else a.vx = -a.vx;
+      if (passable(g, a.x, ny) && dist(a.x, ny, g.world.vx, g.world.vy) > RING_R + 20) a.y = ny;
+      else a.vy = -a.vy;
+      a.anim += dt * (a.state === 'run' ? 10 : 5);
+      if (Math.abs(a.vx) > Math.abs(a.vy)) a.dir = a.vx < 0 ? 1 : 2;
+      else a.dir = a.vy < 0 ? 3 : 0;
+    }
+  }
+  // 放っておかれた獲物は朽ちる。
+  g.animals = g.animals.filter((a) => a.state !== 'down' || a.t < 240);
+}

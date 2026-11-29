@@ -1,0 +1,322 @@
+// 騎士（プレイヤー）。設計書 §5。
+import type { Game } from './game';
+import type { Knight, Undead } from './types';
+import { clamp, angleDiff, dist } from '../core/math';
+import { friendlyPassable } from '../world/nav';
+import { isStanding } from './buildings';
+import { damageUndead } from './undead';
+
+export interface KnightInput {
+  /** ワールド座標での移動方向（長さ 0..1）。 */
+  mx: number;
+  my: number;
+  /** ワールド座標での狙い。 */
+  aimX: number;
+  aimY: number;
+  attack: boolean;
+  block: boolean;
+  dodge: boolean;
+  swap: boolean;
+}
+
+export const KNIGHT = {
+  speed: 56,
+  blockSpeed: 26,
+  attackCost: 22,
+  dodgeCost: 26,
+  attackWind: 0.22,
+  attackHit: 0.26,
+  attackEnd: 0.64,
+  attackRange: 34,
+  attackArc: 1.05,
+  damage: 30,
+  dodgeTime: 0.4,
+  dodgeSpeed: 175,
+  regen: 24,
+  torchLight: 150,
+  shieldLight: 58,
+};
+
+export function createKnight(x: number, y: number): Knight {
+  return {
+    x, y, facing: Math.PI / 2, dir: 0, hp: 100, maxHp: 100, stamina: 100, maxStamina: 100,
+    offhand: 'shield', action: 'none', actionT: 0, hitDone: false, blocking: false, staminaDelay: 0,
+    invulnT: 0, dodgeVx: 0, dodgeVy: 0, moving: false, anim: 0, dead: false, eatCd: 0, healedDay: 0, carrying: {},
+  };
+}
+
+export function lightRadius(k: Knight): number {
+  return k.offhand === 'torch' ? KNIGHT.torchLight : KNIGHT.shieldLight;
+}
+
+/** 当たり判定付きで動かす。 */
+export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, dy: number): boolean {
+  const w = g.world;
+  let moved = false;
+  const nx = o.x + dx;
+  if (friendlyPassable(w.nav[w.cellOf(nx, o.y)])) { o.x = nx; moved = true; }
+  const ny = o.y + dy;
+  if (friendlyPassable(w.nav[w.cellOf(o.x, ny)])) { o.y = ny; moved = true; }
+  return moved;
+}
+
+export function update(g: Game, dt: number, input: KnightInput | null): void {
+  const k = g.knight;
+  if (k.dead) return;
+  k.eatCd = Math.max(0, k.eatCd - dt);
+  k.invulnT = Math.max(0, k.invulnT - dt);
+  if (k.staminaDelay > 0) k.staminaDelay -= dt;
+  else k.stamina = Math.min(k.maxStamina, k.stamina + KNIGHT.regen * (k.blocking ? 0.35 : 1) * dt);
+
+  const inp: KnightInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false };
+
+  if (inp.swap && k.action === 'none') {
+    k.offhand = k.offhand === 'shield' ? 'torch' : 'shield';
+    g.play('torch_swap');
+  }
+
+  // 行動の進行。
+  if (k.action !== 'none') {
+    k.actionT += dt;
+    if (k.action === 'attack') {
+      if (!k.hitDone && k.actionT >= KNIGHT.attackHit) {
+        k.hitDone = true;
+        swingHit(g);
+      }
+      if (k.actionT < KNIGHT.attackHit + 0.08 && k.actionT > KNIGHT.attackWind) {
+        moveFriendly(g, k, Math.cos(k.facing) * 50 * dt, Math.sin(k.facing) * 50 * dt);
+      }
+      if (k.actionT >= KNIGHT.attackEnd) k.action = 'none';
+    } else if (k.action === 'dodge') {
+      const f = 1 - k.actionT / KNIGHT.dodgeTime;
+      moveFriendly(g, k, k.dodgeVx * f * dt, k.dodgeVy * f * dt);
+      if (k.actionT >= KNIGHT.dodgeTime) k.action = 'none';
+    } else if (k.action === 'hurt') {
+      if (k.actionT >= 0.28) k.action = 'none';
+    } else if (k.action === 'stagger') {
+      if (k.actionT >= 0.9) k.action = 'none';
+    }
+  }
+
+  // 防御。
+  k.blocking = inp.block && k.offhand === 'shield' && k.action === 'none' && k.stamina > 0;
+
+  // 向き。
+  if (k.action === 'none') {
+    const ax = inp.aimX - k.x, ay = inp.aimY - k.y;
+    if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
+  }
+
+  // 攻撃。
+  const canChain = k.action === 'attack' && k.actionT > KNIGHT.attackEnd - 0.12;
+  if (inp.attack && (k.action === 'none' || canChain) && k.stamina >= 10) {
+    k.action = 'attack';
+    k.actionT = 0;
+    k.hitDone = false;
+    k.stamina -= KNIGHT.attackCost;
+    k.staminaDelay = 0.8;
+    const ax = inp.aimX - k.x, ay = inp.aimY - k.y;
+    if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
+    g.play('swing', k.x, k.y);
+  }
+
+  // 回避。
+  const canDodge = k.action === 'none' || (k.action === 'attack' && k.actionT > KNIGHT.attackHit + 0.05) || k.action === 'hurt';
+  if (inp.dodge && canDodge && k.stamina >= 10) {
+    let dx = inp.mx, dy = inp.my;
+    if (dx * dx + dy * dy < 0.01) { dx = -Math.cos(k.facing); dy = -Math.sin(k.facing); }
+    const l = Math.hypot(dx, dy) || 1;
+    k.dodgeVx = (dx / l) * KNIGHT.dodgeSpeed;
+    k.dodgeVy = (dy / l) * KNIGHT.dodgeSpeed;
+    k.action = 'dodge';
+    k.actionT = 0;
+    k.invulnT = 0.3;
+    k.stamina -= KNIGHT.dodgeCost;
+    k.staminaDelay = 0.7;
+    g.play('dodge', k.x, k.y);
+    g.addFx({ kind: 'dust', x: k.x, y: k.y, z: 0, life: 0.5 });
+  }
+
+  // 移動。
+  k.moving = false;
+  if (k.action === 'none' || (k.action === 'attack' && k.actionT < KNIGHT.attackWind)) {
+    const len = Math.hypot(inp.mx, inp.my);
+    if (len > 0.01) {
+      let sp = k.blocking ? KNIGHT.blockSpeed : KNIGHT.speed;
+      if (k.action === 'attack') sp *= 0.3;
+      const mx = (inp.mx / Math.max(1, len)) * sp * dt, my = (inp.my / Math.max(1, len)) * sp * dt;
+      k.moving = moveFriendly(g, k, mx, my);
+      if (k.moving) {
+        k.anim += dt * 7;
+        if (Math.floor(k.anim) % 2 === 0 && Math.floor(k.anim - dt * 7) % 2 !== 0) g.play('step', k.x, k.y, 0.5);
+      }
+    }
+  }
+}
+
+function swingHit(g: Game): void {
+  const k = g.knight;
+  let hitAny = false;
+  for (const u of g.undead) {
+    if (u.hp <= 0) continue;
+    const d = dist(k.x, k.y, u.x, u.y);
+    const reach = KNIGHT.attackRange + (u.kind === 'altarlord' ? 10 : 4);
+    if (d > reach) continue;
+    const a = Math.atan2(u.y - k.y, u.x - k.x);
+    if (d > 8 && Math.abs(angleDiff(k.facing, a)) > KNIGHT.attackArc) continue;
+    hitAny = true;
+    let dmg = KNIGHT.damage;
+    if (u.kind === 'wraith' && k.offhand === 'torch') dmg *= 1.6;
+    // 骸骨兵は正面からの攻撃を盾で受ける。
+    if (u.kind === 'skeleton' && u.guard > 0 && u.staggerT <= 0) {
+      const facingToKnight = Math.atan2(k.y - u.y, k.x - u.x);
+      const uf = undeadFacing(u, facingToKnight);
+      if (Math.abs(angleDiff(uf, facingToKnight)) < 1.2) {
+        u.guard -= dmg;
+        u.cooldown = Math.max(u.cooldown, 0.4);
+        g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 12, life: 0.25 });
+        if (u.guard <= 0) {
+          u.guard = 0;
+          u.staggerT = 2.4;
+          u.winding = false;
+          g.play('guard_break', u.x, u.y);
+          g.addFx({ kind: 'text', x: u.x, y: u.y, z: 30, life: 1, text: '構えが崩れた' });
+        } else g.play('block', u.x, u.y);
+        continue;
+      }
+    }
+    damageUndead(g, u, dmg, Math.cos(a) * 10, Math.sin(a) * 10);
+  }
+  // 動物も斬れる。
+  for (const an of g.animals) {
+    if (an.state === 'down') continue;
+    const d = dist(k.x, k.y, an.x, an.y);
+    if (d > KNIGHT.attackRange) continue;
+    const a = Math.atan2(an.y - k.y, an.x - k.x);
+    if (d > 8 && Math.abs(angleDiff(k.facing, a)) > KNIGHT.attackArc) continue;
+    an.hp -= KNIGHT.damage;
+    hitAny = true;
+    g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 6, life: 0.6 });
+    if (an.hp <= 0) {
+      an.state = 'down';
+      an.t = 0;
+    } else {
+      an.state = 'run';
+      an.t = 3;
+    }
+  }
+  g.addFx({ kind: 'slash', x: k.x, y: k.y, z: 10, life: 0.18, angle: k.facing });
+  if (hitAny) g.shake = Math.max(g.shake, 0.15);
+}
+
+/** アンデッドの向いている角度（攻撃対象の方を向いているとみなす）。 */
+function undeadFacing(u: Undead, fallback: number): number {
+  return u.targetKind !== 'none' ? fallback : [Math.PI / 2, Math.PI, 0, -Math.PI / 2][u.dir];
+}
+
+/** 騎士が攻撃を受ける。fromX/Y は攻撃者の位置。 */
+export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number): void {
+  const k = g.knight;
+  if (k.dead || k.invulnT > 0 || g.fallen) return;
+  const a = Math.atan2(fromY - k.y, fromX - k.x);
+  if (k.blocking && Math.abs(angleDiff(k.facing, a)) < 1.25) {
+    k.stamina -= dmg * 1.4;
+    k.staminaDelay = 0.6;
+    g.play('block', k.x, k.y);
+    g.addFx({ kind: 'spark', x: k.x + Math.cos(a) * 8, y: k.y + Math.sin(a) * 8, z: 12, life: 0.25 });
+    if (k.stamina <= 0) {
+      k.stamina = 0;
+      k.blocking = false;
+      k.action = 'stagger';
+      k.actionT = 0;
+      g.play('guard_break', k.x, k.y);
+      applyDamage(g, dmg * 0.5);
+    } else applyDamage(g, dmg * 0.08);
+    return;
+  }
+  applyDamage(g, dmg);
+  if (k.action !== 'dodge' && !k.dead) {
+    k.action = 'hurt';
+    k.actionT = 0;
+  }
+  moveFriendly(g, k, -Math.cos(a) * 6, -Math.sin(a) * 6);
+}
+
+function applyDamage(g: Game, dmg: number): void {
+  const k = g.knight;
+  k.hp = Math.max(0, k.hp - dmg);
+  g.shake = Math.max(g.shake, 0.3);
+  if (dmg >= 1) {
+    g.play('hurt', k.x, k.y);
+    g.addFx({ kind: 'blood', x: k.x, y: k.y, z: 10, life: 0.5 });
+  }
+  if (k.hp <= 0) knightDown(g);
+}
+
+function knightDown(g: Game): void {
+  const k = g.knight;
+  k.dead = true;
+  k.action = 'down';
+  k.actionT = 0;
+  k.blocking = false;
+  g.play('knight_down', k.x, k.y);
+  const chapel = g.chapel;
+  if (!chapel || !isStanding(chapel)) {
+    g.banner = { text: '騎士は倒れた', sub: '聖堂は崩れている。もう目覚めることはない。', t: 0 };
+    g.endByChapel();
+    return;
+  }
+  g.banner = { text: '騎士は倒れた', sub: '夜明けまで、村は自らを守らねばならない。', t: 0 };
+  g.addLog('騎士が倒れた。', 'death', true);
+}
+
+/** 夜明け。倒れていれば聖堂で目覚める。 */
+export function onDawn(g: Game): void {
+  const k = g.knight;
+  if (!k.dead) return;
+  const chapel = g.chapel;
+  if (!chapel || !isStanding(chapel)) {
+    g.addLog('聖堂は崩れたまま。騎士はまだ目覚めない。', 'bad');
+    return;
+  }
+  k.dead = false;
+  k.action = 'none';
+  k.hp = Math.round(k.maxHp * 0.5);
+  k.stamina = k.maxStamina;
+  k.x = chapel.doorX;
+  k.y = chapel.doorY + 6;
+  k.facing = Math.PI / 2;
+  g.addLog('騎士は聖堂で目覚めた。', 'info');
+  g.banner = { text: '目覚め', sub: '鐘の音が、騎士を呼び戻した。', t: 0 };
+}
+
+/** 食料を食べる。 */
+export function eat(g: Game): string {
+  const k = g.knight;
+  if (k.hp >= k.maxHp) return '傷はない。';
+  if (k.eatCd > 0) return 'まだ腹に入らない。';
+  if (g.stock.food < 1) return '食料がない。';
+  g.addStock('food', -1);
+  k.hp = Math.min(k.maxHp, k.hp + 8);
+  k.eatCd = 25;
+  g.play('eat', k.x, k.y);
+  return '干し肉と黒パンを口にした。（体力 +8・食料 -1）';
+}
+
+/** 司祭の治療。1日に1度。 */
+export function priestHeal(g: Game): string {
+  const k = g.knight;
+  if (g.night) return '「夜は祈りの刻。朝になったら来なされ。」';
+  if (k.healedDay === g.clock.day) return '「今日はもう、これ以上はできぬ。休みなされ。」';
+  if (k.hp >= k.maxHp) return '「あなたに癒すべき傷はない。」';
+  k.healedDay = g.clock.day;
+  k.hp = Math.min(k.maxHp, k.hp + 60);
+  g.play('heal', k.x, k.y);
+  g.addFx({ kind: 'heal', x: k.x, y: k.y, z: 10, life: 1.2 });
+  return '司祭が傷に手を当て、祈りを唱えた。（体力 +60）';
+}
+
+export function clampToWorld(k: Knight, w: number, h: number): void {
+  k.x = clamp(k.x, 12, w - 12);
+  k.y = clamp(k.y, 12, h - 12);
+}
