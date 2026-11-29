@@ -5,3 +5,4 @@ tools/sim/.out/
 tools/screens/out/
 tools/atmos/out/
 tools/compare/out/
+__pycache__/
