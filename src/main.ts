@@ -48,6 +48,25 @@ ui.onVolume = (v) => {
 };
 input.onGesture = () => audio.unlock();
 
+// 画面の効果（光・にじみ・ぼかし・霧）と fps の表示。URL に ?fps を付けても fps が出る。
+ui.fxAvailable = !!renderer.post;
+try {
+  const fx = localStorage.getItem('ashen-vigil-fx');
+  if (fx === 'high' || fx === 'low' || fx === 'off') ui.fxLevel = fx;
+  ui.showFps = localStorage.getItem('ashen-vigil-fps') === '1';
+} catch { /* なし */ }
+if (/[?&]fps/.test(location.search)) ui.showFps = true;
+renderer.setFx(ui.fxAvailable ? (ui.fxLevel as 'high' | 'low' | 'off') : 'off');
+renderer.showFps = ui.showFps;
+ui.onFx = (level) => {
+  renderer.setFx(level as 'high' | 'low' | 'off');
+  try { localStorage.setItem('ashen-vigil-fx', level); } catch { /* なし */ }
+};
+ui.onFps = (on) => {
+  renderer.showFps = on;
+  try { localStorage.setItem('ashen-vigil-fps', on ? '1' : '0'); } catch { /* なし */ }
+};
+
 function newSeed(): number {
   return (Math.random() * 2 ** 31) | 0;
 }

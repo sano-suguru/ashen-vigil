@@ -5,6 +5,7 @@ import { clamp, angleDiff, dist } from '../core/math';
 import { friendlyPassable } from '../world/nav';
 import { isStanding } from './buildings';
 import { damageUndead } from './undead';
+import { GEAR, dropCarried, updateChannel } from './expedition';
 
 export interface KnightInput {
   /** ワールド座標での移動方向（長さ 0..1）。 */
@@ -42,6 +43,7 @@ export function createKnight(x: number, y: number): Knight {
     x, y, facing: Math.PI / 2, dir: 0, hp: 100, maxHp: 100, stamina: 100, maxStamina: 100,
     offhand: 'shield', action: 'none', actionT: 0, hitDone: false, blocking: false, staminaDelay: 0,
     invulnT: 0, dodgeVx: 0, dodgeVy: 0, moving: false, anim: 0, dead: false, eatCd: 0, healedDay: 0, carrying: {},
+    gear: { sword: 0, armor: 0, shield: 0 }, channel: null, downDay: 0, downByDay: false,
   };
 }
 
@@ -53,10 +55,12 @@ export function lightRadius(k: Knight): number {
 export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, dy: number): boolean {
   const w = g.world;
   let moved = false;
+  // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
+  const trapped = !friendlyPassable(w.nav[w.cellOf(o.x, o.y)]);
   const nx = o.x + dx;
-  if (dx !== 0 && friendlyPassable(w.nav[w.cellOf(nx, o.y)])) { o.x = nx; moved = true; }
+  if (dx !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(nx, o.y)]))) { o.x = nx; moved = true; }
   const ny = o.y + dy;
-  if (dy !== 0 && friendlyPassable(w.nav[w.cellOf(o.x, ny)])) { o.y = ny; moved = true; }
+  if (dy !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(o.x, ny)]))) { o.y = ny; moved = true; }
   return moved;
 }
 
@@ -69,6 +73,13 @@ export function update(g: Game, dt: number, input: KnightInput | null): void {
   else k.stamina = Math.min(k.maxStamina, k.stamina + KNIGHT.regen * (k.blocking ? 0.35 : 1) * dt);
 
   const inp: KnightInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false };
+
+  // 手を動かす作業（漁る・祭壇を壊す）。動く・斬る・守る・避ける・傷を負うと止まる。
+  if (k.channel) {
+    const busy = Math.hypot(inp.mx, inp.my) > 0.01 || inp.attack || inp.dodge || inp.block || inp.swap || k.action !== 'none';
+    updateChannel(g, dt, busy);
+    if (k.channel) return;
+  }
 
   if (inp.swap && k.action === 'none') {
     k.offhand = k.offhand === 'shield' ? 'torch' : 'shield';
@@ -165,14 +176,15 @@ function swingHit(g: Game): void {
     const a = Math.atan2(u.y - k.y, u.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > KNIGHT.attackArc) continue;
     hitAny = true;
-    let dmg = KNIGHT.damage;
+    const sw = GEAR.sword[k.gear.sword];
+    let dmg = KNIGHT.damage * (sw.dmg ?? 1);
     if (u.kind === 'wraith' && k.offhand === 'torch') dmg *= 1.6;
     // 骸骨兵は正面からの攻撃を盾で受ける。
     if (u.kind === 'skeleton' && u.guard > 0 && u.staggerT <= 0) {
       const facingToKnight = Math.atan2(k.y - u.y, k.x - u.x);
       const uf = undeadFacing(u, facingToKnight);
       if (Math.abs(angleDiff(uf, facingToKnight)) < 1.2) {
-        u.guard -= dmg;
+        u.guard -= dmg * (sw.guardDmg ?? 1);
         u.cooldown = Math.max(u.cooldown, 0.4);
         g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 12, life: 0.25 });
         if (u.guard <= 0) {
@@ -194,7 +206,7 @@ function swingHit(g: Game): void {
     if (d > KNIGHT.attackRange) continue;
     const a = Math.atan2(an.y - k.y, an.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > KNIGHT.attackArc) continue;
-    an.hp -= KNIGHT.damage;
+    an.hp -= KNIGHT.damage * (GEAR.sword[k.gear.sword].dmg ?? 1);
     hitAny = true;
     g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 6, life: 0.6 });
     if (an.hp <= 0) {
@@ -214,13 +226,14 @@ function undeadFacing(u: Undead, fallback: number): number {
   return u.targetKind !== 'none' ? fallback : [Math.PI / 2, Math.PI, 0, -Math.PI / 2][u.dir];
 }
 
-/** 騎士が攻撃を受ける。fromX/Y は攻撃者の位置。 */
-export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number): void {
+/** 騎士が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。 */
+export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1): void {
   const k = g.knight;
   if (k.dead || k.invulnT > 0 || g.fallen) return;
+  dmg *= GEAR.armor[k.gear.armor].take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
   if (k.blocking && Math.abs(angleDiff(k.facing, a)) < 1.25) {
-    k.stamina -= dmg * 1.4;
+    k.stamina -= dmg * 1.4 * blockMul * (GEAR.shield[k.gear.shield].block ?? 1);
     k.staminaDelay = 0.6;
     g.play('block', k.x, k.y);
     g.addFx({ kind: 'spark', x: k.x + Math.cos(a) * 8, y: k.y + Math.sin(a) * 8, z: 12, life: 0.25 });
@@ -259,6 +272,10 @@ function knightDown(g: Game): void {
   k.action = 'down';
   k.actionT = 0;
   k.blocking = false;
+  k.channel = null;
+  k.downDay = g.clock.day;
+  k.downByDay = !g.night;
+  dropCarried(g);
   g.play('knight_down', k.x, k.y);
   const chapel = g.chapel;
   if (!chapel || !isStanding(chapel)) {
@@ -266,8 +283,19 @@ function knightDown(g: Game): void {
     g.endByChapel();
     return;
   }
-  g.banner = { text: '騎士は倒れた', sub: '夜明けまで、村は自らを守らねばならない。', t: 0 };
+  g.banner = k.downByDay
+    ? { text: '騎士は倒れた', sub: '夕刻、鐘が騎士を呼び戻すまで、村は自らを守らねばならない。', t: 0 }
+    : { text: '騎士は倒れた', sub: '夜明けまで、村は自らを守らねばならない。', t: 0 };
   g.addLog('騎士が倒れた。', 'death', true);
+}
+
+/** 夕刻。昼に倒れていれば聖堂で目覚める。 */
+export function onDusk(g: Game): void {
+  const k = g.knight;
+  if (!k.dead || !k.downByDay) return;
+  const chapel = g.chapel;
+  if (!chapel || !isStanding(chapel)) return;
+  wake(g, chapel, '夕刻の鐘が、騎士を呼び戻した。');
 }
 
 /** 夜明け。倒れていれば聖堂で目覚める。 */
@@ -279,6 +307,11 @@ export function onDawn(g: Game): void {
     g.addLog('聖堂は崩れたまま。騎士はまだ目覚めない。', 'bad');
     return;
   }
+  wake(g, chapel, '鐘の音が、騎士を呼び戻した。');
+}
+
+function wake(g: Game, chapel: { doorX: number; doorY: number }, sub: string): void {
+  const k = g.knight;
   k.dead = false;
   k.action = 'none';
   k.hp = Math.round(k.maxHp * 0.5);
@@ -287,7 +320,7 @@ export function onDawn(g: Game): void {
   k.y = chapel.doorY + 6;
   k.facing = Math.PI / 2;
   g.addLog('騎士は聖堂で目覚めた。', 'info');
-  g.banner = { text: '目覚め', sub: '鐘の音が、騎士を呼び戻した。', t: 0 };
+  g.banner = { text: '目覚め', sub, t: 0 };
 }
 
 /** 食料を食べる。 */

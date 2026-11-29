@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Undead, Building, Resident } from './types';
 import type { UndeadKind } from '../art/pixels';
-import { dist, segDist } from '../core/math';
+import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE, N_WALL, N_GATE } from '../world/world';
 import { cellCenter } from '../world/nav';
 import { isStanding, isWall, BUILD_DEFS } from './buildings';
@@ -11,6 +11,7 @@ import { hurtKnight } from './knight';
 import { hurtResident, evacuate } from './residents';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
+import { leashRadius, summonMinions, onLordDown } from './expedition';
 
 interface UStat {
   name: string;
@@ -79,7 +80,8 @@ export function beginNight(g: Game): void {
 }
 
 export function endNight(g: Game): string {
-  for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0) u.burnT = 0.01;
+  // 夜明けに崩れる。場所の番人（祭壇の主とその配下を含む）は昼も残る。
+  for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.leash == null) u.burnT = 0.01;
   const killed = g.stats.killed - killedAtDusk;
   const deaths = g.stats.deaths - deathsAtDusk;
   g.nightBudget = 0;
@@ -96,7 +98,7 @@ function spawnPlan(g: Game): UndeadKind {
   return 'zombie';
 }
 
-function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: number): Undead {
+export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: number): Undead {
   const st = USTATS[kind];
   const u: Undead = {
     id: g.id(), kind, x, y, dir: 0, hp: st.hp, maxHp: st.hp, guard: st.guard, maxGuard: st.guard,
@@ -178,6 +180,11 @@ export function update(g: Game, dt: number): void {
     // 標的を選ぶ。
     u.anim += dt;
     if (Math.floor(u.anim * 2) !== Math.floor((u.anim - dt) * 2)) chooseTarget(g, u);
+    if (u.leash != null) {
+      // 祭壇の主：体力が半分を切ったら配下を呼ぶ。
+      if (u.kind === 'altarlord' && !u.summoned && u.hp < u.maxHp * 0.5) { u.summoned = true; summonMinions(g, u); }
+      if (guardBehaviour(g, u, dt, speed)) continue;
+    }
 
     let tx: number | null = null, ty: number | null = null, inRange = false;
     if (u.targetKind === 'knight' && !k.dead) {
@@ -210,7 +217,11 @@ export function update(g: Game, dt: number): void {
       u.winding = true;
       u.attackT = 0;
       u.moving = false;
-      if (tx != null && ty != null) faceTo(u, tx - u.x, ty - u.y);
+      if (tx != null && ty != null) {
+        faceTo(u, tx - u.x, ty - u.y);
+        u.sweepA = Math.atan2(ty - u.y, tx - u.x);
+      }
+      if (u.kind === 'altarlord') g.play('swing', u.x, u.y, 0.4);
       continue;
     }
     if (inRange) { u.moving = false; continue; }
@@ -277,8 +288,63 @@ function nearestTargetBuilding(g: Game, u: Undead): Building | null {
   return best;
 }
 
+/**
+ * 場所の番人：持ち場（場所の周り）から離れない。標的が持ち場の外へ出たら戻る。
+ * 戻って何もしていない祭壇の主は、傷が癒える。戻る・待つ時は true（通常の動きをしない）。
+ */
+function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
+  const s = g.world.sites[u.leash!];
+  if (!s) return false;
+  const lord = u.kind === 'altarlord';
+  const hx = lord ? s.altarX : s.x, hy = lord ? s.altarY : s.y;
+  const R = lord ? 150 : leashRadius(s);
+  const k = g.knight;
+  if (u.targetKind === 'knight' && (k.dead || dist(k.x, k.y, hx, hy) > R + 30)) u.targetKind = 'none';
+  if (u.targetKind === 'resident') {
+    const r = g.resident(u.targetId);
+    if (!r || !r.alive || r.inside != null || dist(r.x, r.y, hx, hy) > R + 30) u.targetKind = 'none';
+  }
+  if (u.targetKind === 'building') u.targetKind = 'none';
+  if (u.targetKind !== 'none') return false;
+  const d = dist(u.x, u.y, hx, hy);
+  if (lord && d < 40 && u.hp < u.maxHp) {
+    u.hp = Math.min(u.maxHp, u.hp + u.maxHp * 0.15 * dt);
+    if (u.hp >= u.maxHp) u.summoned = false;
+  }
+  if (d > (lord ? 16 : R * 0.6)) {
+    const mx = hx - u.x, my = hy - u.y;
+    const moved = moveUndead(g, u, (mx / d) * speed * 0.8 * dt, (my / d) * speed * 0.8 * dt);
+    u.moving = moved;
+    faceTo(u, mx, my);
+  } else {
+    u.moving = false;
+    // ゆっくり彷徨う。
+    if (!lord && g.rng.chance(dt * 0.3)) faceTo(u, g.rng.range(-1, 1), g.rng.range(-1, 1));
+  }
+  return true;
+}
+
 function chooseTarget(g: Game, u: Undead): void {
   const k = g.knight;
+  if (u.leash != null) {
+    // 番人は、持ち場に入った騎士と住民だけを狙う。
+    const s = g.world.sites[u.leash];
+    const lord = u.kind === 'altarlord';
+    const hx = lord ? s.altarX : s.x, hy = lord ? s.altarY : s.y;
+    const R = lord ? 150 : leashRadius(s);
+    u.targetKind = 'none';
+    let bd = lord ? 200 : 150;
+    if (!k.dead && dist(k.x, k.y, hx, hy) < R) {
+      const d = dist(u.x, u.y, k.x, k.y);
+      if (d < bd) { bd = d; u.targetKind = 'knight'; }
+    }
+    for (const r of g.residents) {
+      if (!r.alive || r.inside != null || dist(r.x, r.y, hx, hy) > R) continue;
+      const d = dist(u.x, u.y, r.x, r.y);
+      if (d < bd) { bd = d; u.targetKind = 'resident'; u.targetId = r.id; }
+    }
+    return;
+  }
   // 死霊は住民を狙う（壁を抜けて家の中まで）。
   if (u.kind === 'wraith') {
     if (!k.dead && dist(u.x, u.y, k.x, k.y) < 26) { u.targetKind = 'knight'; return; }
@@ -321,8 +387,25 @@ function resolveAttack(g: Game, u: Undead): void {
   u.winding = false;
   u.cooldown = st.cd;
   const k = g.knight;
+  const dmg = st.dmg * (u.power ?? 1);
+  if (u.kind === 'altarlord') {
+    // なぎ払い：予備動作の始めに向いた方へ、広く。盾で受けるとスタミナを大きく削られる。
+    const a = u.sweepA ?? 0;
+    g.addFx({ kind: 'sweep', x: u.x, y: u.y, z: 12, life: 0.3, angle: a });
+    g.play('door_break', u.x, u.y, 0.7);
+    g.shake = Math.max(g.shake, 0.3);
+    if (!k.dead) {
+      const d = dist(u.x, u.y, k.x, k.y);
+      if (d < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(k.y - u.y, k.x - u.x))) < 1.3) hurtKnight(g, dmg, u.x, u.y, 2.2);
+    }
+    for (const r of g.residents) {
+      if (!r.alive || r.inside != null) continue;
+      if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3) hurtResident(g, r, dmg, u.kind);
+    }
+    return;
+  }
   if (u.targetKind === 'knight' && !k.dead) {
-    if (dist(u.x, u.y, k.x, k.y) < st.range + 6) hurtKnight(g, st.dmg, u.x, u.y);
+    if (dist(u.x, u.y, k.x, k.y) < st.range + 6) hurtKnight(g, dmg, u.x, u.y);
     else g.play('swing', u.x, u.y, 0.5);
     if (u.kind === 'zombie' && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
     return;
@@ -399,6 +482,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   u.deadT = 0.01;
   u.hp = 0;
   u.winding = false;
+  if (u.kind === 'altarlord' && u.leash != null) onLordDown(g, u);
   if (byHand) {
     g.stats.killed++;
     g.play(u.kind === 'skeleton' ? 'skeleton_rattle' : u.kind === 'wraith' ? 'wraith_shriek' : 'undead_groan', u.x, u.y, 0.6);

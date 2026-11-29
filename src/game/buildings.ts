@@ -34,7 +34,7 @@ export const BUILD_DEFS: Record<BuildingType, BuildDef> = {
   watchtower: { name: '見張り台', model: 'watchtower', w: 14, d: 14, maxHp: 240, cost: { wood: 14 }, work: 35, choosable: true, desc: '高い所に灯りをともす。近くの見張りが遠くまで見張れる。' },
   brazier: { name: '篝火', model: 'brazier', w: 6, d: 6, maxHp: 80, cost: { wood: 2, stone: 2 }, work: 8, choosable: true, desc: '夜に燃える灯り。死霊は灯りの近くで弱る。' },
   noticeboard: { name: '掲示板', model: 'noticeboard', w: 12, d: 4, maxHp: 9999, cost: {}, work: 5, desc: '次に建てる物の優先をここで決める。' },
-  smithy: { name: '鍛冶場', model: 'smithy', w: 34, d: 26, maxHp: 300, cost: { wood: 15, stone: 20 }, work: 60, desc: '鉄から武具を打つ。（第2段階）' },
+  smithy: { name: '鍛冶場', model: 'smithy', w: 34, d: 26, maxHp: 300, cost: { wood: 15, stone: 20 }, work: 60, choosable: true, desc: '鍛冶屋が鉄から武具を打つ。三段まで増築でき、段が上がるほど良い武具が打てる。' },
   graveplot: { name: '墓地', model: 'graveplot', w: 28, d: 20, maxHp: 100, cost: { wood: 4 }, work: 15, walkable: true, desc: '死者を葬る区画。（第3段階）' },
 };
 

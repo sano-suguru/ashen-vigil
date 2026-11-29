@@ -49,7 +49,7 @@ html, body {
   text-rendering: optimizeSpeed;
 }
 #app { position: fixed; inset: 0; }
-canvas.view { position: absolute; inset: 0; display: block; cursor: var(--crosshair); }
+canvas.view { position: absolute; inset: 0; display: block; cursor: var(--crosshair); image-rendering: pixelated; }
 img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-block; }
 .small { color: var(--text-dim); }
 .parch .small { color: var(--ink-soft); }
@@ -130,6 +130,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
   font-family: 'Misaki', monospace; font-size: var(--fs-small); line-height: var(--fs-small); }
 .offhand { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 3px); color: var(--text); text-shadow: var(--shadow); }
 .offhand.torch { color: #e0a860; }
+.carry { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 3px); color: #c8ccd4; text-shadow: var(--shadow); }
+.set-val { color: var(--gold, #c8a860); margin-left: auto; }
 
 /* ---- 記録（できごと） ---- */
 .log {

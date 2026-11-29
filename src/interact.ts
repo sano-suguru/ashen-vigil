@@ -1,9 +1,10 @@
 // F キー：調べる・拾う・話す。近くの対象を選び、対話を開く。
 import type { Game } from './game/game';
-import type { Building, Resident, BuildingType } from './game/types';
+import type { Building, Resident, BuildingType, Drop, Site, GearSlot } from './game/types';
 import type { UI, DialogOption } from './ui/ui';
 import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall } from './game/buildings';
-import { priorityBlocker, canAfford } from './game/village';
+import { priorityBlocker, canAfford, priorityCost, priorityName } from './game/village';
+import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE } from './game/expedition';
 import { personLabel, pickLine } from './game/lines';
 import { eat, priestHeal } from './game/knight';
 import { acceptWanderer, refuseWanderer } from './game/residents';
@@ -13,7 +14,10 @@ import { dist } from './core/math';
 export type Target =
   | { kind: 'resident'; r: Resident }
   | { kind: 'building'; b: Building }
-  | { kind: 'wanderer' };
+  | { kind: 'wanderer' }
+  | { kind: 'drop'; d: Drop }
+  | { kind: 'pile'; i: number; x: number; y: number }
+  | { kind: 'altar'; s: Site };
 
 export interface InteractHooks {
   rest: () => void;
@@ -29,8 +33,26 @@ function buildingReach(k: { x: number; y: number }, b: Building): number {
 export function findTarget(g: Game): Target | null {
   const k = g.knight;
   if (k.dead) return null;
+  if (k.channel) return null;
   if (g.wanderer && dist(k.x, k.y, g.wanderer.x, g.wanderer.y) < 34) return { kind: 'wanderer' };
-  let best: Target | null = null, bd = 26;
+  let best: Target | null = null, bd = 22;
+  for (const d of g.drops) {
+    const dd = dist(k.x, k.y, d.x, d.y);
+    if (dd < bd) { bd = dd; best = { kind: 'drop', d }; }
+  }
+  if (best) return best;
+  bd = 20;
+  g.world.piles.forEach((p, i) => {
+    if (pileLeft(g, i) <= 0) return;
+    const dd = dist(k.x, k.y, p.x, p.y);
+    if (dd < bd) { bd = dd; best = { kind: 'pile', i, x: p.x, y: p.y }; }
+  });
+  if (best) return best;
+  for (const s of g.world.sites) {
+    if (s.purified || dist(k.x, k.y, s.altarX, s.altarY) > 34) continue;
+    return { kind: 'altar', s };
+  }
+  bd = 26;
   for (const r of g.residents) {
     if (!r.alive || r.inside != null) continue;
     const d = dist(k.x, k.y, r.x, r.y);
@@ -48,6 +70,9 @@ export function findTarget(g: Game): Target | null {
 
 export function promptText(t: Target): { x: number; y: number; z: number; text: string } {
   if (t.kind === 'wanderer') return { x: 0, y: 0, z: 0, text: 'F：流れ者と話す' };
+  if (t.kind === 'drop') return { x: t.d.x, y: t.d.y, z: 14, text: `F：落とした鉄を拾う（${t.d.amt}）` };
+  if (t.kind === 'pile') return { x: t.x, y: t.y, z: 18, text: 'F：瓦礫を漁る' };
+  if (t.kind === 'altar') return { x: t.s.altarX, y: t.s.altarY, z: 30, text: 'F：穢れた祭壇を調べる' };
   if (t.kind === 'resident') return { x: t.r.x, y: t.r.y, z: 30, text: `F：${t.r.name}と話す` };
   return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}を調べる` };
 }
@@ -55,8 +80,63 @@ export function promptText(t: Target): { x: number; y: number; z: number; text: 
 export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void {
   g.play('ui_open');
   if (t.kind === 'wanderer') return talkWanderer(g, ui);
+  if (t.kind === 'drop') { ui.toast(pickDrop(g, t.d.id)); return; }
+  if (t.kind === 'pile') {
+    const why = startSalvage(g, t.i);
+    if (why) ui.toast(why);
+    return;
+  }
+  if (t.kind === 'altar') return inspectAltar(g, ui, t.s);
   if (t.kind === 'resident') return talkResident(g, ui, t.r, hooks);
   return inspectBuilding(g, ui, t.b, hooks);
+}
+
+function inspectAltar(g: Game, ui: UI, s: Site): void {
+  const body = [`${s.name}の奥に据えられた、穢れた祭壇。黒い染みが石を伝い、刻まれた輪が病んだ光を放っている。`];
+  const opts: DialogOption[] = [];
+  if (canBreakAltar(g, s)) {
+    body.push('主は斃れた。いまなら祭壇を砕ける。');
+    opts.push({ label: '祭壇を壊す', note: '（しばらく手が離せない）', action: () => { startBreakAltar(g, s); close(ui, g); } });
+  } else if (lordOf(g, s.id)) {
+    body.push('祭壇の主が立ちはだかっている。主を討たねば、祭壇には触れられない。');
+  } else {
+    body.push('近づけば、祭壇の主が起き上がるだろう。');
+  }
+  opts.push({ label: '立ち去る', action: () => close(ui, g) });
+  ui.dialog('穢れた祭壇', body, opts);
+}
+
+/** 鍛冶場：武具を頼む。 */
+function smithyOptions(g: Game, ui: UI, b: Building, body: string[]): DialogOption[] {
+  const tier = smithyTier(g);
+  body.push(`段階：${['', '一', '二', '三'][tier] ?? '一'}段目${b.upgrade ? `（${['', '', '二', '三'][b.upgrade.to]}段目へ増築中 ${Math.floor(b.upgrade.progress * 100)}%）` : ''}　蓄えの鉄：${Math.floor(g.stock.iron)}`);
+  if (tier < 3 && !b.upgrade) body.push(`増築は掲示板で選ぶ。（${['', '', '二', '三'][tier + 1]}段目：${costText(SMITHY_UPGRADE[tier + 1])}）`);
+  if (!hasBlacksmith(g)) body.push('鍛冶屋がいない。');
+  if (g.forge) {
+    const f = g.forge;
+    body.push(`鍛冶屋が${GEAR[f.slot][f.level].name}を打っている。（${Math.floor((f.t / f.total) * 100)}%・昼のうちだけ進む）`);
+  }
+  const k = g.knight;
+  body.push(`身に着けた物：${(['sword', 'armor', 'shield'] as GearSlot[]).map((sl) => GEAR[sl][k.gear[sl]].name).join('・')}`);
+  const opts: DialogOption[] = [];
+  for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
+    GEAR[slot].forEach((def, level) => {
+      if (level === 0 || k.gear[slot] >= level) return;
+      const why = forgeBlocker(g, slot, level);
+      opts.push({
+        label: `${def.name}を頼む`,
+        note: `　${SLOT_NAMES[slot]}・鉄${def.iron}・${def.desc}${why ? `　― ${why}` : ''}`,
+        disabled: !!why,
+        action: () => {
+          orderForge(g, slot, level);
+          g.play('ui_select');
+          ui.toast(`鍛冶屋に${def.name}を頼んだ。昼のうちに、半日ほどで打ち上がる。`);
+          ui.closeModal();
+        },
+      });
+    });
+  }
+  return opts;
 }
 
 function close(ui: UI, g: Game): void {
@@ -123,6 +203,7 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
   }
   const opts: DialogOption[] = [];
   const usable = isStanding(b);
+  if (b.type === 'smithy' && usable) opts.push(...smithyOptions(g, ui, b, body));
   if ((b.type === 'chapel' || b.type === 'storehouse') && usable) {
     opts.push({ label: '食料を口にする', note: `（食料 ${Math.floor(g.stock.food)}）`, action: () => { ui.toast(eat(g)); close(ui, g); } });
   }
@@ -149,21 +230,21 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
 
 function priorityBoard(g: Game, ui: UI): void {
   const body = ['村の大工に、次に何を建てるかを示す。示せるのは一つだけ。他のことは住民に任せる。'];
-  body.push(`いまの優先：${g.priority ? BUILD_DEFS[g.priority].name : 'なし（住民に任せる）'}`);
-  body.push(`蓄え：木材 ${Math.floor(g.stock.wood)}・石 ${Math.floor(g.stock.stone)}`);
-  const pending = g.buildings.filter((b) => b.progress < 1).map((b) => BUILD_DEFS[b.type].name);
+  body.push(`いまの優先：${g.priority ? priorityName(g, g.priority) : 'なし（住民に任せる）'}`);
+  body.push(`蓄え：木材 ${Math.floor(g.stock.wood)}・石 ${Math.floor(g.stock.stone)}・鉄 ${Math.floor(g.stock.iron)}`);
+  const pending = g.buildings.filter((b) => b.progress < 1 || b.upgrade).map((b) => (b.upgrade ? '鍛冶場の増築' : BUILD_DEFS[b.type].name));
   if (pending.length) body.push(`建設中：${pending.join('、')}`);
   const opts: DialogOption[] = CHOOSABLE.map((t: BuildingType) => {
     const blocker = priorityBlocker(g, t);
     const afford = canAfford(g, t);
     return {
-      label: `${BUILD_DEFS[t].name}${g.priority === t ? '（選択中）' : ''}`,
-      note: `　${costText(BUILD_DEFS[t].cost)}${blocker ? `　― ${blocker}` : !afford ? '　― 資材が足りない' : ''}`,
+      label: `${priorityName(g, t)}${g.priority === t ? '（選択中）' : ''}`,
+      note: `　${costText(priorityCost(g, t))}${blocker ? `　― ${blocker}` : !afford ? '　― 資材が足りない' : ''}`,
       disabled: !!blocker,
       action: () => {
         g.priority = t;
         g.play('ui_select');
-        ui.toast(`次は${BUILD_DEFS[t].name}を建てるよう伝えた。`);
+        ui.toast(`次は${priorityName(g, t)}に取りかかるよう伝えた。`);
         ui.closeModal();
       },
     };

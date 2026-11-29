@@ -1,5 +1,6 @@
 // 画面の文字と枠（DOM）。ドット絵の枠・アイコン・▶カーソルで、ゲームらしい手触りにする。
 // 上部の時刻と資源、下部の体力、できごと、ミニマップ、手帳、メニュー、対話。
+import { CARRY_MAX } from '../game/expedition';
 import type { Game } from '../game/game';
 import type { Resident, LogEntry } from '../game/types';
 import { clockText, phaseName, seasonName, yearOf, dayOf } from '../game/time';
@@ -59,6 +60,7 @@ export class UI {
   private hpText: HTMLElement;
   private stFill: HTMLElement;
   private offhand: HTMLElement;
+  private carry: HTMLElement;
   private logBox: HTMLElement;
   private mini: HTMLCanvasElement;
   private miniBase: HTMLCanvasElement | null = null;
@@ -81,6 +83,11 @@ export class UI {
   private notebookGame: Game | null = null;
   onNewWorld: (() => void) | null = null;
   onVolume: ((v: number) => void) | null = null;
+  onFx: ((level: string) => void) | null = null;
+  onFps: ((on: boolean) => void) | null = null;
+  fxLevel = 'high';
+  fxAvailable = true;
+  showFps = false;
   onClose: (() => void) | null = null;
   /** カーソルを動かした・決めた時の音。 */
   onSound: ((kind: 'move' | 'select') => void) | null = null;
@@ -109,7 +116,8 @@ export class UI {
     st.append(this.stFill);
     stM.append(icon('stamina'), st);
     this.offhand = el('div', 'offhand');
-    bottom.append(hpM, stM, this.offhand);
+    this.carry = el('div', 'carry');
+    bottom.append(hpM, stM, this.offhand, this.carry);
     this.root.appendChild(bottom);
 
     this.logBox = el('div', 'log iron idle');
@@ -168,6 +176,17 @@ export class UI {
       this.offhand.append(icon(oh), el('span', '', oh === 'shield' ? '盾' : '松明'), el('span', 'small', '［R］'));
       this.offhand.classList.toggle('torch', oh === 'torch');
     }
+
+    const n = k.carrying.iron ?? 0;
+    const ck = n > 0 ? String(n) : '';
+    if (this.carry.dataset.k !== ck) {
+      this.carry.dataset.k = ck;
+      this.carry.innerHTML = '';
+      this.carry.style.display = n > 0 ? '' : 'none';
+      if (n > 0) this.carry.append(icon('iron'), el('span', '', `運ぶ ${n}/${CARRY_MAX}`));
+    }
+    for (const t of g.toasts) this.toast(t);
+    g.toasts.length = 0;
 
     for (const e of g.newLog) this.pushLog(e);
     g.newLog.length = 0;
@@ -618,9 +637,28 @@ export class UI {
       paint();
       this.onVolume?.(this.volume);
     };
+    const fxNames: Record<string, string> = { high: '高', low: '低（軽くする）', off: '切' };
+    const fxRow = el('div', 'set-row');
+    fxRow.append(el('span', '', '画面の効果'), el('span', 'set-val', this.fxAvailable ? fxNames[this.fxLevel] : '切（この環境では使えない）'));
+    p.appendChild(fxRow);
+    const fpsRow = el('div', 'set-row');
+    fpsRow.append(el('span', '', 'fps の表示'), el('span', 'set-val', this.showFps ? '出す' : '出さない'));
+    p.appendChild(fpsRow);
+    const order = ['high', 'low', 'off'];
     p.appendChild(this.optionList([
       { label: '音を大きく', action: () => setVol(0.1) },
       { label: '音を小さく', action: () => setVol(-0.1) },
+      {
+        label: '画面の効果を切り替える',
+        note: '（光・にじみ・ぼかし・霧）',
+        disabled: !this.fxAvailable,
+        action: () => {
+          this.fxLevel = order[(order.indexOf(this.fxLevel) + 1) % order.length];
+          this.onFx?.(this.fxLevel);
+          this.settings(g);
+        },
+      },
+      { label: 'fps の表示を切り替える', action: () => { this.showFps = !this.showFps; this.onFps?.(this.showFps); this.settings(g); } },
       {
         label: '新しい世界を始める',
         action: () => this.dialog('新しい世界', ['いまの世界は失われる。村も、住民も、年代記も。', '本当に始めるか。'], [
@@ -665,6 +703,8 @@ export class UI {
       '骸骨兵は盾で身を守る。構えを崩すか、背後を取れ。',
       '騎士が決められるのは、掲示板で「次に建てる物」と、見張りの持ち場だけ。',
       '昼なら家か聖堂で夕方まで休める。夜は休めない。',
+      '鉄は村では採れない。昼に廃村の瓦礫を漁って持ち帰り、鍛冶場で武具を打たせよ。',
+      '穢れた祭壇の主を討ち、祭壇を砕けば、その地からは死者が湧かなくなる。',
     ]) tips.appendChild(el('p', '', '・' + t));
     p.appendChild(tips);
     const row = el('div', 'start-row');

@@ -10,7 +10,9 @@
     "typecheck": "tsc --noEmit",
     "sim": "node tools/sim/run.mjs",
     "shots:dev": "node tools/screens/capture-dev.cjs",
-    "shots:game": "node tools/screens/capture-game.cjs"
+    "shots:game": "node tools/screens/capture-game.cjs",
+    "shots:atmos": "node tools/atmos/capture.cjs",
+    "check:stage2": "node tools/sim/run.mjs --stage2"
   },
   "devDependencies": {
     "esbuild": "0.25.12",

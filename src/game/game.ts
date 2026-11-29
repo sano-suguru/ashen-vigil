@@ -5,7 +5,8 @@ import { World } from '../world/world';
 import { FlowField } from '../world/nav';
 import { RING_R, RING_SEGMENTS, SAVE_KEY } from './constants';
 import { type Clock, isNight, dayLen, nightLen, clockText, seasonOf } from './time';
-import type { Building, BuildingType, Resident, Undead, Animal, Knight, Stock, LogEntry, Weather, Wanderer, LifeNote, Resource } from './types';
+import type { Building, BuildingType, Resident, Undead, Animal, Knight, Stock, LogEntry, Weather, Wanderer, LifeNote, Resource, Drop, ForgeOrder, SiteState } from './types';
+import type { UndeadKind } from '../art/pixels';
 import { BUILD_DEFS, isWall } from './buildings';
 import type { SfxName } from '../audio/audio';
 import { LOOK_COUNTS, type Job } from '../art/pixels';
@@ -15,9 +16,11 @@ import * as Residents from './residents';
 import * as KnightSys from './knight';
 import * as UndeadSys from './undead';
 import * as Wildlife from './wildlife';
+import * as Expedition from './expedition';
+import { IRON_PER_PILE } from '../world/world';
 
 export interface Fx {
-  kind: 'slash' | 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal';
+  kind: 'slash' | 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep';
   x: number;
   y: number;
   z: number;
@@ -61,6 +64,11 @@ export interface SaveData {
   nightSpawned: number;
   nightBudget: number;
   stats: { killed: number; deaths: number; births: number };
+  // 第2段階（古い保存にはない）。
+  piles?: number[];
+  drops?: Drop[];
+  forge?: ForgeOrder | null;
+  siteState?: SiteState[];
 }
 
 export class Game {
@@ -87,6 +95,14 @@ export class Game {
   nightSpawned = 0;
   nightBudget = 0;
   stats = { killed: 0, deaths: 0, births: 0 };
+  /** 瓦礫ごとの、残っている鉄。 */
+  piles: number[] = [];
+  /** 騎士が倒れて落とした物。 */
+  drops: Drop[] = [];
+  /** 鍛冶屋が打っている物。 */
+  forge: ForgeOrder | null = null;
+  /** 場所ごとの状態。 */
+  siteState: SiteState[] = [];
 
   // ---- 保存しない一時的な状態 ----
   flow = new FlowField();
@@ -111,6 +127,8 @@ export class Game {
     this.rng = new Rng(seed ^ 0x5bd1e995);
     this.explored = new Uint8Array(96 * 48);
     this.knight = KnightSys.createKnight(this.world.vx, this.world.vy + 30);
+    this.piles = this.world.piles.map(() => IRON_PER_PILE);
+    this.siteState = this.world.sites.map(() => ({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 }));
     if (save) this.load(save);
     else this.setupNew();
     this.navDirty = true;
@@ -266,6 +284,10 @@ export class Game {
     this.fx.push({ ...f, t: 0 });
   }
 
+  spawnUndead(kind: UndeadKind, x: number, y: number, siteId: number): Undead {
+    return UndeadSys.spawn(this, kind, x, y, siteId);
+  }
+
   addStock(res: Resource, amt: number): void {
     this.stock[res] = Math.max(0, this.stock[res] + amt);
   }
@@ -299,6 +321,7 @@ export class Game {
     }
 
     KnightSys.update(this, dt, input);
+    Expedition.update(this);
     Village.update(this, dt);
     Residents.update(this, dt);
     UndeadSys.update(this, dt);
@@ -324,6 +347,7 @@ export class Game {
     this.addLog('日が沈む。門を閉ざし、灯りをともせ。', 'info');
     UndeadSys.beginNight(this);
     Residents.onDusk(this);
+    KnightSys.onDusk(this);
     if (this.wanderer) {
       this.addLog(`流れ者の${this.wanderer.name}は、闇の中へ去っていった。`, 'bad');
       this.wanderer = null;
@@ -332,11 +356,13 @@ export class Game {
 
   private onDawn(): void {
     this.play('bell_dawn');
+    const spawned = this.nightSpawned;
     const lost = UndeadSys.endNight(this);
     this.raidsSurvived++;
     this.addLog(`夜が明けた。${this.clock.day}日目の朝。${lost}`, 'good', true);
     KnightSys.onDawn(this);
     Village.onDawn(this);
+    Expedition.trampleOutsideFarms(this, spawned);
     Residents.onDawn(this);
     if ((this.clock.day - 1) % 2 === 0) {
       // 季節の変わり目。
@@ -427,6 +453,10 @@ export class Game {
       nightSpawned: this.nightSpawned,
       nightBudget: this.nightBudget,
       stats: this.stats,
+      piles: this.piles,
+      drops: this.drops,
+      forge: this.forge,
+      siteState: this.siteState,
     };
   }
 
@@ -460,6 +490,11 @@ export class Game {
     this.nightSpawned = s.nightSpawned;
     this.nightBudget = s.nightBudget;
     this.stats = s.stats;
+    if (s.piles) s.piles.forEach((a, i) => { if (i < this.piles.length) this.piles[i] = a; });
+    this.drops = s.drops ?? [];
+    this.forge = s.forge ?? null;
+    if (s.siteState) s.siteState.forEach((st, i) => { if (this.siteState[i]) this.siteState[i] = { ...this.siteState[i], ...st }; });
+    this.knight.gear = { ...KnightSys.createKnight(0, 0).gear, ...this.knight.gear };
   }
 
   persist(): void {
