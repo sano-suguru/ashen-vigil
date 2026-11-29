@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ja"><head><meta charset="UTF-8"><title>開発用スクショ</title>
+<style>
+  @font-face { font-family: 'Shinonome'; src: url('/src/assets/fonts/shinonome-min14.woff2') format('woff2'); }
+  body { margin: 0; background: #16151a; color: #d8ceb8; font: 14px 'Shinonome', monospace; -webkit-font-smoothing: none; }
+  canvas { display: block; image-rendering: pixelated; }
+</style></head>
+<body><canvas id="c"></canvas>
+<script type="module">
+import { buildModel, MODEL_VARIANTS } from '/src/art/models.ts';
+import { getBaked, BAKE, SQ } from '/src/render/stack.ts';
+import { knightSprite, residentSprite, undeadSprite, animalSprite } from '/src/art/pixels.ts';
+import { World, N_FREE, N_WALL, N_GATE, N_BLOCK, N_BUILDING } from '/src/world/world.ts';
+import { Ground } from '/src/render/ground.ts';
+import { Game } from '/src/game/game.ts';
+import { computeFlow } from '/src/game/undead.ts';
+import { rebuildNav } from '/src/game/village.ts';
+import { GRID_W, GRID_H, CELL, WORLD_W, WORLD_H } from '/src/game/constants.ts';
+
+await document.fonts.load('14px Shinonome');
+const view = new URLSearchParams(location.search).get('view');
+const c = document.getElementById('c');
+const ctx = c.getContext('2d');
+const BG = '#16151a', INK = '#d8ceb8', GOLD = '#c8a860', DIM = '#8a8478';
+function size(w, h) { c.width = w; c.height = h; ctx.fillStyle = BG; ctx.fillRect(0, 0, w, h); ctx.imageSmoothingEnabled = false; }
+function text(t, x, y, col = INK, s = 1) { ctx.font = `${14 * s}px Shinonome`; ctx.fillStyle = col; ctx.textBaseline = 'top'; ctx.fillText(t, x, y); }
+
+/** 1 層を上から見た 2D 画像。 */
+function sliceCanvas(m, z, scale) {
+  const cv = document.createElement('canvas'); cv.width = m.w * scale; cv.height = m.d * scale;
+  const cx = cv.getContext('2d');
+  cx.fillStyle = '#24222a'; cx.fillRect(0, 0, cv.width, cv.height);
+  for (let y = 0; y < m.d; y++) for (let x = 0; x < m.w; x++) {
+    const v = m.vox[m.idx(x, y, z)]; if (!v) continue;
+    cx.fillStyle = '#' + (v & 0xffffff).toString(16).padStart(6, '0'); cx.fillRect(x * scale, y * scale, scale, scale);
+  }
+  return cv;
+}
+
+/** 層を間隔をあけて重ねた「分解図」。step 層ごとに 1 枚、板として浮かせる。 */
+function exploded(m, angle, step, gap, k) {
+  const c2 = Math.cos(angle), s2 = Math.sin(angle);
+  const hw = m.w / 2, hd = m.d / 2;
+  const plates = Math.ceil(m.h / step);
+  const W = (m.w + m.d) * k + 40, H = (m.w + m.d) * k * SQ + plates * gap + 60;
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cx = cv.getContext('2d'); cx.imageSmoothingEnabled = false;
+  const layer = document.createElement('canvas'); layer.width = m.w; layer.height = m.d;
+  const lx = layer.getContext('2d');
+  for (let i = 0; i < plates; i++) {
+    const z0 = i * step;
+    // step 層ぶんを 1 枚の板にまとめる（上の層が上書き）。
+    const img = lx.createImageData(m.w, m.d); let any = false;
+    for (let z = z0; z < Math.min(m.h, z0 + step); z++)
+      for (let y = 0; y < m.d; y++) for (let x = 0; x < m.w; x++) {
+        const v = m.vox[m.idx(x, y, z)]; if (!v) continue; any = true;
+        const j = (x + y * m.w) * 4; img.data[j] = (v >> 16) & 255; img.data[j + 1] = (v >> 8) & 255; img.data[j + 2] = v & 255; img.data[j + 3] = 255;
+      }
+    if (!any) continue;
+    lx.putImageData(img, 0, 0);
+    const oy = H - 30 - i * gap;
+    cx.setTransform(c2 * k, s2 * k * SQ, -s2 * k, c2 * k * SQ, W / 2, oy);
+    cx.strokeStyle = 'rgba(200,168,96,0.35)'; cx.lineWidth = 1 / k; cx.strokeRect(-hw, -hd, m.w, m.d);
+    cx.drawImage(layer, -hw, -hd);
+    cx.setTransform(1, 0, 0, 1, 0, 0);
+    cx.font = '12px Shinonome'; cx.fillStyle = '#8a8478'; cx.textBaseline = 'middle';
+    cx.fillText(`z${z0}`, 4, oy);
+  }
+  return cv;
+}
+
+function drawBaked(name, v, angle, x, y, k, ruin = 0, cut = 1) {
+  const b = getBaked(name, v, angle, ruin, cut);
+  ctx.drawImage(b.canvas, x - b.ax * k, y - b.ay * k, b.canvas.width * k, b.canvas.height * k);
+}
+
+if (view === 'stack') {
+  const name = 'chapel', m = buildModel(name, 0);
+  size(1500, 1000);
+  text('スプライトスタッキングの仕組み　― 聖堂（56×40×64 ボクセル）', 24, 18, GOLD, 2);
+  // ① 断面
+  text('① 層ごとの断面（上から見た 2D 画像。z = 高さ）', 24, 76, INK);
+  const zs = [0, 4, 10, 18, 26, 34, 42, 52, 60];
+  zs.forEach((z, i) => {
+    const s = sliceCanvas(m, z, 2); const x = 24 + (i % 9) * 160, y = 104;
+    ctx.drawImage(s, x, y, 112 * 1.2, 80 * 1.2); text(`z=${z}`, x, y + 100, DIM);
+  });
+  // ② 分解図
+  text('② 回転して縦に潰し、少しずつ上にずらして重ねる（分解図）', 24, 250, INK);
+  const ex = exploded(m, 0.5, 4, 42, 3.2);
+  const fit = Math.min(700 / ex.width, 720 / ex.height);
+  ctx.drawImage(ex, 24, 270, ex.width * fit, ex.height * fit);
+  // ③ 完成
+  text('③ 隙間なく重ねて 1 枚に焼き込む', 760, 250, INK);
+  drawBaked(name, 0, 0.5, 980, 700, 1.4);
+  // ④ 回転
+  text('④ 角度ごとに焼いてキャッシュ（カメラは 45° 刻みで回る）', 760, 760, INK);
+  for (let i = 0; i < 8; i++) drawBaked(name, 0, (i * Math.PI) / 4, 800 + i * 88, 960, 0.45);
+} else if (view === 'models') {
+  const names = ['chapel', 'house', 'storehouse', 'watchtower', 'well', 'farm', 'palisade', 'palisade_gate', 'stonewall', 'stonewall_gate', 'brazier', 'noticeboard', 'smithy', 'graveplot', 'altar', 'tree', 'rock', 'gravestone', 'ruin', 'bush', 'stump'];
+  const items = [];
+  for (const n of names) for (let v = 0; v < MODEL_VARIANTS[n]; v++) items.push([n, v]);
+  const cols = 9, cw = 165, ch = 190;
+  size(cols * cw + 40, Math.ceil(items.length / cols) * ch + 90);
+  text(`ボクセルモデル一覧（${items.length} 種・すべてコードで組み立て）`, 20, 18, GOLD, 2);
+  items.forEach(([n, v], i) => {
+    const x = 20 + (i % cols) * cw + cw / 2, y = 90 + Math.floor(i / cols) * ch + ch - 40;
+    const big = n === 'chapel' || n === 'smithy' || n === 'storehouse' || n.startsWith('stonewall') || n === 'ruin';
+    drawBaked(n, v, 0.6, x, y, big ? 0.62 : n === 'farm' || n === 'graveplot' ? 0.75 : 0.95);
+    text(`${n}${MODEL_VARIANTS[n] > 1 ? ':' + v : ''}`, x - cw / 2 + 8, y + 12, DIM);
+  });
+} else if (view === 'damage') {
+  size(1300, 620);
+  text('傷みの段階（なめらかな 3D ノイズで煤と崩れを決める）', 24, 18, GOLD, 2);
+  const stages = [0, 0.25, 0.5, 0.75, 1];
+  const labels = ['無傷', '25%', '50%', '75%', '瓦礫'];
+  [['chapel', 0, 0.9, 300], ['house', 3, 1.4, 540]].forEach(([n, v, k, y]) => {
+    stages.forEach((r, i) => { drawBaked(n, v, 0.5, 140 + i * 250, y, k, r); if (n === 'house') text(labels[i], 120 + i * 250, y + 24, DIM); });
+  });
+} else if (view === 'sprites') {
+  const z = 4;
+  size(1520, 1040);
+  text('キャラクターのドット絵（4 方向・コードで描画）', 24, 18, GOLD, 2);
+  const put = (sp, x, y) => ctx.drawImage(sp.canvas, x - sp.ax * z, y - sp.ay * z, sp.canvas.width * z, sp.canvas.height * z);
+  text('騎士：歩き・攻撃・防御・回避・倒れ（盾／松明）', 24, 70);
+  const poses = [['walk', 0], ['walk', 1], ['attack', 0], ['attack', 1], ['attack', 2], ['block', 0], ['dodge', 0], ['hurt', 0], ['down', 0]];
+  poses.forEach(([p, f], i) => put(knightSprite('shield', 0, p, f), 70 + i * 150, 250));
+  [0, 1, 2, 3].forEach((d, i) => put(knightSprite('torch', d, 'walk', i + 1), 70 + i * 150, 420));
+  [0, 1, 2, 3].forEach((d, i) => put(knightSprite('torch', d, 'attack', 1), 70 + (i + 5) * 150, 420));
+  text('住民：職業ごと（農夫・採集人・狩人・大工・鍛冶屋・司祭・見張り・子ども・老人）', 24, 470);
+  const jobs = ['farmer', 'gatherer', 'hunter', 'carpenter', 'blacksmith', 'priest', 'watchman'];
+  jobs.forEach((j, i) => put(residentSprite({ sex: i % 2 ? 'f' : 'm', age: 'adult', job: j, hair: i, skin: i % 4, cloth: i }, 0, 'work', 1), 70 + i * 150, 640));
+  put(residentSprite({ sex: 'f', age: 'child', job: 'none', hair: 2, skin: 1, cloth: 3 }, 0, 'idle', 0), 70 + 7 * 150, 640);
+  put(residentSprite({ sex: 'm', age: 'elder', job: 'none', hair: 4, skin: 2, cloth: 1 }, 1, 'walk', 1), 70 + 8 * 150, 640);
+  text('アンデッドと獣：屍者・骸骨兵（構え・崩れ）・死霊・祭壇の主・シカ・イノシシ・ウサギ', 24, 690);
+  put(undeadSprite('zombie', 0, 'walk', 1), 70, 880);
+  put(undeadSprite('zombie', 2, 'attack', 1), 220, 880);
+  put(undeadSprite('skeleton', 0, 'guard', 0), 370, 880);
+  put(undeadSprite('skeleton', 1, 'stagger', 0), 520, 880);
+  put(undeadSprite('wraith', 0, 'walk', 1), 670, 880);
+  put(undeadSprite('altarlord', 0, 'attack', 1), 860, 900);
+  put(animalSprite('deer', 1, 'walk', 1), 1060, 880);
+  put(animalSprite('boar', 2, 'run', 1), 1220, 880);
+  put(animalSprite('rabbit', 1, 'idle', 0), 1360, 880);
+} else if (view === 'map') {
+  const seeds = [20241, 777, 4242];
+  const k = 760 / WORLD_W, mh = WORLD_H * k;
+  size(1580, Math.ceil(70 + 2 * (mh + 20)));
+  text('手続き生成した世界（3 つの種）　川・森・道・墓所・廃村・村', 24, 18, GOLD, 2);
+  seeds.forEach((seed, i) => {
+    const w = new World(seed);
+    const g = new Ground(w);
+    const x0 = 24 + (i % 2) * 790, y0 = 70 + Math.floor(i / 2) * (mh + 20);
+    for (let cy = 0; cy < g.rows; cy++) for (let cx = 0; cx < g.cols; cx++) ctx.drawImage(g.chunks[cx + cy * g.cols], x0 + cx * 256 * k, y0 + cy * 256 * k, 256 * k + 0.5, 256 * k + 0.5);
+    ctx.fillStyle = 'rgba(30,40,20,0.75)';
+    for (const p of w.props) if (p.kind === 'tree' && p.r > 0) ctx.fillRect(x0 + p.x * k - 1, y0 + p.y * k - 1, 2, 2);
+    for (const s of w.sites) {
+      ctx.strokeStyle = s.kind === 'graveyard' ? '#d8d0c0' : '#c86048'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x0 + s.x * k, y0 + s.y * k, s.r * k, 0, Math.PI * 2); ctx.stroke();
+      text(s.name, x0 + s.x * k + s.r * k + 4, y0 + s.y * k - 7, s.kind === 'graveyard' ? '#e8e0d0' : '#e09878');
+    }
+    ctx.strokeStyle = GOLD; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(x0 + w.vx * k, y0 + w.vy * k, 250 * k, 0, Math.PI * 2); ctx.stroke();
+    text('村', x0 + w.vx * k - 7, y0 + w.vy * k - 7, GOLD);
+    text(`seed ${seed}`, x0 + 6, y0 + 4, INK);
+  });
+} else if (view === 'flow') {
+  const g = new Game(20241);
+  // 柵の輪をつくり、門を一つ壊しておく。
+  for (let i = 0; i < 32; i++) { const p = g.ringPos(i); const gate = g.world.gates.some((gt) => gt.ring === i); g.addBuilding(gate ? 'palisade_gate' : 'palisade', p.x, p.y, p.rot, true, i); }
+  const house = g.buildings.find((b) => b.type === 'house'); house.occupants.push(g.residents[0].id);
+  rebuildNav(g); computeFlow(g);
+  const cost = g.flow.cost;
+  const x0 = Math.max(0, Math.floor((g.world.vx - 900) / CELL)), x1 = Math.min(GRID_W, Math.floor((g.world.vx + 900) / CELL));
+  const y0 = Math.max(0, Math.floor((g.world.vy - 560) / CELL)), y1 = Math.min(GRID_H, Math.floor((g.world.vy + 560) / CELL));
+  const s = 3.4;
+  size(Math.ceil((x1 - x0) * s) + 48, Math.ceil((y1 - y0) * s) + 90);
+  text('アンデッドの経路（流れ場）　柵は「壊すのに時間がかかる道」として計算', 24, 18, GOLD, 1.4);
+  let max = 0; for (let gy = y0; gy < y1; gy++) for (let gx = x0; gx < x1; gx++) { const v = cost[gx + gy * GRID_W]; if (v < 1e8) max = Math.max(max, v); }
+  for (let gy = y0; gy < y1; gy++) for (let gx = x0; gx < x1; gx++) {
+    const k = gx + gy * GRID_W, nv = g.world.nav[k], v = cost[k];
+    let col;
+    if (nv === N_WALL) col = '#e0c070'; else if (nv === N_GATE) col = '#f0e0a0';
+    else if (nv === N_BUILDING) col = '#e8dcc0'; else if (nv === N_BLOCK) col = g.world.propCell[k] >= 0 ? '#2a3424' : '#1c2a3a';
+    else if (v >= 1e8) col = '#101014';
+    else { const t = Math.pow(v / max, 0.6); const band = Math.floor(v / 12) % 2 ? 0.88 : 1; col = `rgb(${Math.round((200 - 160 * t) * band)},${Math.round((60 + 40 * t) * band)},${Math.round((40 + 120 * t) * band)})`; }
+    ctx.fillStyle = col; ctx.fillRect(24 + (gx - x0) * s, 60 + (gy - y0) * s, Math.ceil(s), Math.ceil(s));
+  }
+  // 向きの矢印（間引いて）。
+  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1;
+  for (let gy = y0 + 2; gy < y1; gy += 6) for (let gx = x0 + 2; gx < x1; gx += 6) {
+    const nk = g.flow.next(g.world, gx * CELL + 4, gy * CELL + 4); if (nk < 0 || g.world.nav[gx + gy * GRID_W] !== N_FREE) continue;
+    const nx = nk % GRID_W, ny = (nk / GRID_W) | 0;
+    const ax = 24 + (gx - x0 + 0.5) * s, ay = 60 + (gy - y0 + 0.5) * s, bx = ax + (nx - gx) * s * 2.2, by = ay + (ny - gy) * s * 2.2;
+    ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+    ctx.fillStyle = '#fff'; ctx.fillRect(bx - 1, by - 1, 2, 2);
+  }
+  text('赤＝目標に近い　青＝遠い　金＝柵・門　白＝建物　縞＝等距離線', 24, 66 + (y1 - y0) * s, DIM, 1.2);
+}
+window.done = true;
+</script></body></html>

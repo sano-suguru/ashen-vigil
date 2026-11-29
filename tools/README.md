@@ -1,0 +1,40 @@
+# 開発用の道具
+
+ゲーム本体には含まれない、確かめるための道具。
+
+## 画面なしで何日分も流す（`npm run sim`）
+
+```bash
+npm run sim -- 12345 8
+```
+
+- 引数は `種` `日数` `fight|idle`（省略時は `12345` `6` `fight`）。
+  - `fight`：騎士が「村に近い敵へ向かって斬るだけ」の単純な自動操作で戦う（回復・防御・回避はしない）。
+  - `idle`：騎士は何もしない（村だけで夜を越せるかを見る）。
+- 日ごとに、住民の数・蓄え・建物・住民の様子を出し、最後に村の年代記を出す。
+- 住民の動き・建設・夜の襲撃・釣り合いを、描画なしで素早く確かめるのに使う。
+- 中身：`tools/sim/entry.ts` を esbuild で束ね、ブラウザの代わりの最小限の土台（`document` と `localStorage`）を用意して node で走らせる（`tools/sim/run.mjs`）。
+
+## スクリーンショットを撮る（`npm run shots:dev` / `npm run shots:game`）
+
+先に `npm run dev` で開発サーバーを起動しておく。Playwright が要る（`require('playwright')` で読み込める環境）。
+
+```bash
+npm run shots:dev
+```
+
+```bash
+npm run shots:game
+```
+
+- `shots:dev`：開発中の様子が分かる画像を `tools/screens/out/dev/` に撮る。
+  - スプライトスタッキングの仕組み・ボクセルモデル一覧・傷みの段階・キャラクターのドット絵・手続き生成した地図・アンデッドの経路（流れ場）。
+  - 描いているのは `tools/screens/devshots.html`（`/tools/screens/devshots.html?view=stack` などで直接開ける）。
+- `shots:game`：人に見せるためのゲーム画面を `tools/screens/out/game/` に撮る。
+  - タイトル・昼の村・対話・住民手帳・夜の襲撃・夜の村。
+  - 見栄えのため、資材を足して数日分早送りし、夜の襲撃はアンデッドと騎士の位置を並べて撮る（実際のプレイ画面そのままではない）。
+- 開発サーバーが別の場所なら `BASE_URL=http://localhost:5174 npm run shots:dev` のように指定する。
+
+## 開発時だけ使える `window.__av`
+
+`npm run dev` のときだけ、ブラウザから `window.__av.game`・`window.__av.renderer`・`window.__av.ui` でゲームの状態を触れる（公開版には含まれない）。スクショの道具もこれを使っている。
