@@ -110,7 +110,7 @@ export class Game {
     this.world = new World(seed);
     this.rng = new Rng(seed ^ 0x5bd1e995);
     this.explored = new Uint8Array(96 * 48);
-    this.knight = KnightSys.createKnight(this.world.vx, this.world.vy + 40);
+    this.knight = KnightSys.createKnight(this.world.vx, this.world.vy + 30);
     if (save) this.load(save);
     else this.setupNew();
     this.navDirty = true;
@@ -140,13 +140,13 @@ export class Game {
 
   private setupNew(): void {
     const { vx, vy } = this.world;
-    const chapel = this.addBuilding('chapel', vx, vy - 30, 0, true);
+    const chapel = this.addBuilding('chapel', vx, vy - 45, 0, true);
     chapel.hp = Math.round(chapel.maxHp * 0.55);
-    this.addBuilding('well', vx + 46, vy + 26, 0, true);
-    this.addBuilding('noticeboard', vx - 40, vy + 12, 0, true);
-    const house = this.addBuilding('house', vx - 64, vy + 54, 0, true);
+    this.addBuilding('well', vx + 70, vy + 40, 0, true);
+    this.addBuilding('noticeboard', vx - 62, vy + 20, 0, true);
+    const house = this.addBuilding('house', vx - 100, vy + 82, 0, true);
     house.hp = Math.round(house.maxHp * 0.45);
-    const farm = this.addBuilding('farm', vx + 72, vy + 80, 0, true);
+    const farm = this.addBuilding('farm', vx + 110, vy + 118, 0, true);
     farm.growth = 0.35;
 
     // 生き残りの住民 4 人。
@@ -154,7 +154,7 @@ export class Game {
     const sexes: ('m' | 'f')[] = this.rng.chance(0.5) ? ['m', 'f', 'm', 'f'] : ['f', 'm', 'f', 'm'];
     const founders = jobs.map((job, i) => {
       const age = job === 'priest' ? this.rng.int(48, 58) : this.rng.int(19, 40);
-      const r = this.makeResident(sexes[i], age, job, 'founder', vx + this.rng.range(-30, 30), vy + 30 + this.rng.range(-10, 20));
+      const r = this.makeResident(sexes[i], age, job, 'founder', vx + this.rng.range(-40, 40), vy + 40 + this.rng.range(-10, 20));
       return r;
     });
     // 二人は夫婦として始める。

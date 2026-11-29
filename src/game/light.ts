@@ -33,10 +33,10 @@ export function lightSources(g: Game): LightSource[] {
   if (!k.dead) out.push({ x: k.x, y: k.y, z: 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3 });
   for (const b of g.buildings) {
     if (!isStanding(b)) continue;
-    if (b.type === 'brazier') out.push({ x: b.x, y: b.y, z: 8, r: 110, flicker: 1, warm: 1, power: 1 });
-    else if (b.type === 'watchtower') out.push({ x: b.x, y: b.y, z: 40, r: 120, flicker: 0.8, warm: 1, power: 0.8 });
-    else if (b.type === 'chapel') out.push({ x: b.doorX, y: b.doorY - 4, z: 10, r: 80, flicker: 0.4, warm: 0.8, power: 0.7 });
-    else if ((b.type === 'house' || b.type === 'storehouse') && b.occupants.length > 0) out.push({ x: b.doorX, y: b.doorY - 6, z: 8, r: 46, flicker: 0.3, warm: 0.9, power: 0.35 });
+    if (b.type === 'brazier') out.push({ x: b.x, y: b.y, z: 12, r: 115, flicker: 1, warm: 1, power: 1 });
+    else if (b.type === 'watchtower') out.push({ x: b.x, y: b.y, z: 60, r: 140, flicker: 0.8, warm: 1, power: 0.8 });
+    else if (b.type === 'chapel') out.push({ x: b.doorX, y: b.doorY - 6, z: 14, r: 105, flicker: 0.4, warm: 0.8, power: 0.7 });
+    else if ((b.type === 'house' || b.type === 'storehouse') && b.occupants.length > 0) out.push({ x: b.doorX, y: b.doorY - 8, z: 12, r: 62, flicker: 0.3, warm: 0.9, power: 0.35 });
   }
   for (const r of g.residents) {
     if (!r.alive || r.inside != null) continue;
