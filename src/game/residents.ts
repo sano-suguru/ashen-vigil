@@ -744,7 +744,10 @@ export function completed(g: Game, b: Building, r: Resident | null): void {
   const name = BUILD_DEFS[b.type].name;
   const where = s.id === g.boundSid ? '' : `${s.name}で`;
   // 石壁が完成したら、元の柵を取り除く。
+  // 建つ前の段階（この建物を数えずに）。
+  b.progress = 0.999;
   const before = Village.tier(g, s).index;
+  b.progress = 1;
   if ((b.type === 'stonewall' || b.type === 'stonewall_gate') && b.ring != null) {
     for (const o of g.bOf(s).filter((o) => o.ring === b.ring && o !== b)) g.removeBuilding(o);
   }

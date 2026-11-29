@@ -48,7 +48,7 @@ function toDay(): void {
 }
 
 /** 目的地へ道を探して歩く。連れている人が遅れたら待つ。 */
-function walkTo(x: number, y: number, people: Resident[]): () => KnightInput {
+function walkTo(x: number, y: number, people: Resident[]): () => KnightInput | null {
   let path: number[] | null = null;
   return () => {
     const k = g.knight;
@@ -61,8 +61,13 @@ function walkTo(x: number, y: number, people: Resident[]): () => KnightInput {
     }
     const lag = people.some((r) => r.alive && r.trip?.follow && Math.hypot(r.x - k.x, r.y - k.y) > 70);
     const dx = tx - k.x, dy = ty - k.y, l = Math.hypot(dx, dy);
-    const go = !lag && l > 2;
-    return { mx: go ? dx / l : 0, my: go ? dy / l : 0, aimX: tx, aimY: ty, attack: false, block: false, dodge: false, swap: false };
+    // 騎士は経路の上を、当たり判定なしで歩く（木の間をすり抜ける経路でも詰まらないように）。
+    if (!lag && l > 0.5) {
+      const st = Math.min(l, 50 * STEP);
+      k.x += (dx / l) * st;
+      k.y += (dy / l) * st;
+    }
+    return null;
   };
 }
 
@@ -177,17 +182,32 @@ if (asked) {
   check('訪れた集落は覚えている', !!vs.seen, vs.seen ? `${vs.seen.day}日目・${vs.seen.pop}人` : '');
   const msg = Travel.askToMove(g, asked, vs);
   check('縛られている集落の住民に、移り住みを頼める', !!asked.trip && asked.trip.follow === true && asked.sid === -1, msg);
-  run(dayLen(g.clock.day) * 0.6, walkTo(vs.x, vs.y, [asked]), () => asked.sid === vs.id || !asked.alive);
+  const far = Math.round(Math.hypot(vs.x - g.knight.x, vs.y - g.knight.y));
+  const tStart = g.clock.t;
+  let dbgT = 0;
+  run(dayLen(g.clock.day) - 40 - g.clock.t, walkTo(vs.x, vs.y, [asked]), () => {
+    if (process.env.DBG && (dbgT += STEP) > 5) { dbgT = 0; console.log('   ', Math.round(g.knight.x), Math.round(g.knight.y), '連れ', Math.round(asked.x), Math.round(asked.y), asked.state, asked.moving, asked.path.length, asked.pathFail, asked.inside, JSON.stringify(asked.trip)); }
+    return asked.sid === vs.id || !asked.alive;
+  });
   movedOk = asked.sid === vs.id;
-  check('連れていくと、目的の集落の住民になる', movedOk, `${asked.name}：${g.settlement(asked.sid)?.name ?? (asked.trip ? '旅の途中' : '?')}　騎士まで ${Math.round(Math.hypot(asked.x - g.knight.x, asked.y - g.knight.y))}`);
+  check('連れていくと、目的の集落の住民になる', movedOk, `${asked.name}：${g.settlement(asked.sid)?.name ?? (asked.trip ? '旅の途中' : '?')}　道のり ${far}・${Math.round(g.clock.t - tStart)}秒　残り ${Math.round(Math.hypot(vs.x - g.knight.x, vs.y - g.knight.y))}`);
 }
 // 流れ者を案内する。
 toDay();
+const dest = g.home;
+// 縛られた集落から少し離れた野で、流れ者に出会う。
+{
+  let bx = dest.x + 520, by = dest.y;
+  for (let a = 0; a < 6.3; a += 0.4) {
+    const x = dest.x + Math.cos(a) * 520, y = dest.y + Math.sin(a) * 520;
+    if (Residents.canStand(g, x, y) && !Places.settlementAt(g, x, y, 60)) { bx = x; by = y; break; }
+  }
+  teleport(bx, by);
+}
 const w = Travel.spawnWanderer(g)!;
 w.x = g.knight.x + 20; w.y = g.knight.y + 10;
 w.path = [];
 check('流れ者に「ついて来い」と言える', Travel.follow(g, w, true).includes('ついてくる'));
-const dest = g.home;
 run(dayLen(g.clock.day) * 0.6, walkTo(dest.x, dest.y, [w]), () => w.sid >= 0 || !w.alive);
 check('流れ者を集落まで連れていける', w.sid === dest.id, `${w.name}：${g.settlement(w.sid)?.name ?? '旅の途中'}`);
 check('連れていける人数には上限がある', Travel.FOLLOW_MAX === 3);

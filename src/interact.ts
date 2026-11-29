@@ -340,7 +340,7 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
       opts.push({
         label: 'この聖堂に縛られ直す儀式を行う',
         disabled: !!why,
-        note: why ? `　― ${why}` : '（しばらく手が離せない。これからはここで目覚める）',
+        note: why ? `　― ${why}` : '（これからはここで目覚める）',
         action: () => { startRite(g, s); close(ui, g); },
       });
     }

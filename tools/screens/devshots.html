@@ -180,7 +180,7 @@ if (view === 'stack') {
   const flow = g.flows.get(home.id);
   const x0 = flow.gx0, x1 = flow.gx0 + flow.w, y0 = flow.gy0, y1 = flow.gy0 + flow.h;
   const s = 2.2;
-  size(Math.ceil((x1 - x0) * s) + 48, Math.ceil((y1 - y0) * s) + 90);
+  size(Math.max(1500, Math.ceil((x1 - x0) * s) + 48), Math.ceil((y1 - y0) * s) + 90);
   text(`アンデッドの経路（流れ場）　集落の周り ${flow.w}×${flow.h} 升だけを計算（世界は ${GRID_W}×${GRID_H} 升）`, 24, 18, GOLD, 1.4);
   const cost = (gx, gy) => flow.cost[(gx - x0) + (gy - y0) * flow.w];
   let max = 0; for (let gy = y0; gy < y1; gy++) for (let gx = x0; gx < x1; gx++) { const v = cost(gx, gy); if (v < 1e8) max = Math.max(max, v); }

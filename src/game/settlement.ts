@@ -188,7 +188,9 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
   const ch = g.addBuilding(s, 'chapel', x, y - 45, 0, true);
   ch.hp = Math.round(ch.maxHp * 0.4);
   g.addBuilding(s, 'noticeboard', x - 62, y + 20, 0, true);
-  s.stock = { food: 8 + founders.length * 6, wood: 26, stone: 8, iron: 0 };
+  s.stock = { food: 10 + founders.length * 10, wood: 30, stone: 8, iron: 0 };
+  // 最初に畑を一面、耕すつもりで縄を張る。
+  Village.plan(g, s, 'farm');
   for (const r of founders) {
     r.sid = s.id;
     r.trip = null;

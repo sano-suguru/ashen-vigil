@@ -445,9 +445,10 @@ export class Game {
   private updateExplored(): void {
     const k = this.knight;
     const cx = Math.floor(k.x / EXPLORE_CELL), cy = Math.floor(k.y / EXPLORE_CELL);
-    for (let dy = -6; dy <= 6; dy++)
-      for (let dx = -6; dx <= 6; dx++) {
-        if (dx * dx + dy * dy > 36) continue;
+    // 画面に見えている広さほど（世界が広くなったので、第2段階より広く）。
+    for (let dy = -11; dy <= 11; dy++)
+      for (let dx = -11; dx <= 11; dx++) {
+        if (dx * dx + dy * dy > 121) continue;
         const x = cx + dx, y = cy + dy;
         if (x < 0 || y < 0 || x >= EXPLORE_W || y >= EXPLORE_H) continue;
         this.explored[x + y * EXPLORE_W] = 1;

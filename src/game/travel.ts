@@ -281,9 +281,13 @@ export function update(g: Game, dt: number): void {
         continue;
       }
       const d = dist(r.x, r.y, k.x, k.y);
-      if (d > 28) {
-        const qx = Math.round(k.x / 24) * 24, qy = Math.round(k.y / 24) * 24;
-        Residents.walkTo(g, r, qx, qy, dt, -1, 20);
+      // 騎士の後ろに、一人ずつ少しずらして並ぶ。
+      const idx = followers(g).indexOf(r);
+      const spot = 24 + idx * 14;
+      if (d > spot + 4) {
+        const bx = k.x - Math.cos(k.facing) * (spot - 10) + (idx - 1) * 8, by = k.y - Math.sin(k.facing) * (spot - 10);
+        const qx = Math.round(bx / 16) * 16, qy = Math.round(by / 16) * 16;
+        Residents.walkTo(g, r, qx, qy, dt, -1, 10);
         r.state = 'walk';
       } else { r.moving = false; r.state = 'idle'; }
       continue;
