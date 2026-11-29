@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#262332"><meta name="description" content="小さな集落の暮らしを見守り、偉人パックから生まれる人々の歴史をたどる箱庭ゲーム。">
+<title>箱庭ゲーム — 文明観察ゲーム</title>
+<link rel="icon" href="/games/_shared/favicon2.svg" type="image/svg+xml">
+  <script type="module" crossorigin src="/games/hakoniwa-game/game-C8Tut8rc.js"></script>
+  <link rel="modulepreload" crossorigin href="/games/_shared/modulepreload-polyfill-B5Qt9EMX.js">
+  <link rel="modulepreload" crossorigin href="/games/_shared/game-telemetry-BA8ON2fO.js">
+  <link rel="stylesheet" crossorigin href="/games/_shared/hakoniwa-game-BXmeicuf.css">
+  <meta name="robots" content="noindex">
+</head>
+<body>
+<div id="game">
+  <header class="topbar">
+    <div class="brand"><span id="crest" aria-hidden="true"></span><h1>箱庭ゲーム</h1></div>
+    <div class="stats" aria-label="集落の現況">
+      <div class="stat year"><i data-icon="calendar"></i><div><small>世界暦</small><strong id="year">1</strong><em>年</em></div></div>
+      <button class="stat" data-go="atlas" title="各都市の人口を見る"><i data-icon="people"></i><div><small>総人口</small><strong id="population">4</strong><em>人</em></div></button>
+      <div class="stat gen"><i data-icon="sprout"></i><div><small>集落の世代</small><strong id="gen">1</strong><em>代</em></div></div>
+    </div>
+    <div class="utilities"><button class="sq" id="sound" aria-label="効果音をオンにする" title="効果音"></button><button class="sq" data-go="help" aria-label="遊び方" title="遊び方"><i data-icon="help"></i></button><button class="sq" data-go="settings" aria-label="設定" title="設定"><i data-icon="settings"></i></button></div>
+  </header>
+  <main id="viewport" aria-label="集落の地図">
+    <canvas id="world" tabindex="0" aria-label="集落の観察地図。ドラッグで移動、ホイールで拡縮。住民手帳から住民を選べます。"></canvas>
+    <div class="location"><i data-icon="flag" data-size="30"></i><div><strong>はじまりの集落</strong> <span id="climate">春 · 晴れ</span><small id="era">開拓の時代</small><button id="crisisFocus" hidden></button></div></div>
+    <div class="timecontrol metal"><button id="pause" title="一時停止（Space）" aria-label="一時停止"></button><span></span><button id="speed" title="時間の速さを変更" aria-label="時間の速さを変更">1×</button></div>
+    <div class="maptools"><button class="sq" id="home" title="集落に戻る" aria-label="集落に戻る"><i data-icon="focus"></i></button><div class="metal zoom"><button id="zoomin" aria-label="拡大" title="拡大"><i data-icon="plus" data-size="18"></i></button><button id="zoomout" aria-label="縮小" title="縮小"><i data-icon="minus" data-size="18"></i></button></div></div>
+    <aside class="dispatch" id="dispatch"><button class="dispatchTitle" id="toggleLog" aria-expanded="true"><i data-icon="scroll" data-size="21"></i><strong>世界のできごと</strong><span class="fold" aria-hidden="true"></span></button><div id="news"></div></aside>
+    <div class="miniwrap" id="miniwrap"><button id="minibtn" aria-label="地図上の地点に移動" title="地図を押して移動"><canvas id="mini" width="150" height="82"></canvas></button></div>
+    <div id="tracking" hidden></div>
+    <div id="toast" role="status"></div><aside id="bulletin" hidden aria-live="polite"><i id="bulletinIcon" aria-hidden="true"></i><button id="bulletinOpen"><small id="bulletinType"></small><strong id="bulletinTitle"></strong></button><button id="bulletinClose" aria-label="通知を閉じる">×</button></aside>
+  </main>
+  <footer class="dock">
+    <nav aria-label="観察メニュー">
+      <button class="navbtn" data-go="people"><i data-icon="people" data-size="28"></i><span>住民手帳</span></button>
+      <button class="navbtn" data-go="history"><i data-icon="book" data-size="29"></i><span>世界年表</span></button>
+      <button class="navbtn" data-go="atlas"><i data-icon="flag" data-size="28"></i><span>都市と国家</span></button>
+      <button class="navbtn" data-go="collection" aria-label="コレクション"><i data-icon="star" data-size="27"></i><span class="collection-wide">コレクション</span><span class="collection-compact">収集図鑑</span></button>
+    </nav>
+    <button id="packBtn" class="packButton"><span id="packArt"></span><span class="packCopy"><strong id="packLabel">偉人パックを開く</strong><small id="packStatus">1 / 10　偉人1人</small></span><span id="chargeBar" aria-hidden="true"></span><span class="packSpark" aria-hidden="true">✦</span></button>
+  </footer>
+</div>
+<dialog id="dialog" aria-labelledby="panelTitle"><div class="dialogshell"><header class="dialoghead"><div><i id="panelIcon"></i><h2 id="panelTitle"></h2></div><button class="sq" id="close" title="閉じる" aria-label="閉じる"><i data-icon="close" data-size="18"></i></button></header><div class="content" id="content"></div></div></dialog>
+<!-- Cloudflare Pages Analytics --><script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "bf450ed164d643958ffebb2b91ea63d6"}'></script><!-- Cloudflare Pages Analytics --></body></html>
