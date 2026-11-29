@@ -1,4 +1,4 @@
-// 世界の広さ（いま・2倍四方・4倍四方）を変えて bench-world.ts を走らせ、表にする。
+// 世界の広さを変えて bench-world.ts を走らせ、表にする。1 = いまの 6144×3072、0.5 = 第2段階の 3072×1536。
 import { build } from 'esbuild';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const scales = (process.argv[2] ?? '1,2,4').split(',').map(Number);
+const scales = (process.argv[2] ?? '0.5,1').split(',').map(Number);
 for (const s of scales) {
   const out = path.join(here, '.out', `bench-${s}.mjs`);
   await build({
@@ -15,7 +15,7 @@ for (const s of scales) {
       name: 'scale', setup(b) {
         b.onLoad({ filter: /game[\\/]constants\.ts$/ }, async (args) => ({
           loader: 'ts',
-          contents: fs.readFileSync(args.path, 'utf8').replace('WORLD_W = 3072', `WORLD_W = ${3072 * s}`).replace('WORLD_H = 1536', `WORLD_H = ${1536 * s}`),
+          contents: fs.readFileSync(args.path, 'utf8').replace('WORLD_W = 6144', `WORLD_W = ${6144 * s}`).replace('WORLD_H = 3072', `WORLD_H = ${3072 * s}`),
         }));
       },
     }],

@@ -11,6 +11,8 @@ export type BuildingType =
 
 export interface Building {
   id: number;
+  /** どの集落の建物か（集落 ID）。 */
+  sid: number;
   type: BuildingType;
   x: number;
   y: number;
@@ -52,6 +54,10 @@ export interface LifeNote {
 
 export interface Resident {
   id: number;
+  /** 住んでいる集落 ID。旅の途中でどこにも属さない流れ者は -1。 */
+  sid: number;
+  /** 旅（開拓・移り住み・流れ者）。 */
+  trip?: Trip | null;
   name: string;
   sex: 'm' | 'f';
   /** 年齢（歳）。季節ごとに 1 増える。 */
@@ -96,6 +102,32 @@ export interface Resident {
   pathFail?: number;
 }
 
+export type TripKind = 'pioneer' | 'migrant' | 'wanderer';
+
+/** 集落の外を歩いて旅をしている。 */
+export interface Trip {
+  kind: TripKind;
+  /** 出てきた集落（流れ者は -1）。 */
+  from: number;
+  /** 行き先の集落（開拓は -1、行き先を決めていない流れ者も -1）。 */
+  to: number;
+  /** 行き先の地点。 */
+  tx: number;
+  ty: number;
+  /** 開拓の行き先が浄化した廃村なら、その場所 ID。 */
+  siteId?: number;
+  /** 騎士の後をついて歩いている（案内・護衛）。 */
+  follow?: boolean;
+  /** 門の外で迎え入れを待っている集落（流れ者）。 */
+  waitAt?: number;
+  /** 夜をしのいでいる集落。 */
+  shelter?: number;
+  /** 経路をたどった位置（経路の何番目か）。 */
+  step?: number;
+  /** 旅立った日。 */
+  day: number;
+}
+
 export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage';
 
 export interface Task {
@@ -127,12 +159,14 @@ export interface Undead {
   /** 攻撃の予備動作中か。 */
   winding: boolean;
   cooldown: number;
-  targetKind: 'none' | 'knight' | 'resident' | 'building';
+  targetKind: 'none' | 'knight' | 'npc' | 'resident' | 'building';
   targetId: number;
   anim: number;
   moving: boolean;
   hurtT: number;
   siteId: number;
+  /** 襲いに向かっている集落（番人は -1）。 */
+  sid: number;
   burnT: number;
   /** 倒れてからの秒（0 は生きている）。 */
   deadT: number;
@@ -192,6 +226,7 @@ export interface Knight {
   dead: boolean;
   eatCd: number;
   healedDay: number;
+  /** 運んでいる鉄と食料（合わせて CARRY_MAX まで）。 */
   carrying: Partial<Stock>;
   /** 武具の段階。剣 0..2、鎧 0..2、盾 0..1。 */
   gear: Gear;
@@ -211,8 +246,8 @@ export interface Gear {
 export type GearSlot = keyof Gear;
 
 export interface Channel {
-  kind: 'salvage' | 'altar';
-  /** 瓦礫の番号、または場所 ID。 */
+  kind: 'salvage' | 'altar' | 'rite';
+  /** 瓦礫の番号、場所 ID、または集落 ID（儀式）。 */
   id: number;
   t: number;
   total: number;
@@ -278,6 +313,8 @@ export interface Prop {
   r: number;
   /** 採れる量。木と岩のみ。 */
   amount: number;
+  /** 集落を開く時に片付けた（描かず、通れる）。 */
+  hidden?: boolean;
 }
 
 export interface LogEntry {
@@ -299,4 +336,85 @@ export interface Wanderer {
   x: number;
   y: number;
   leaveDay: number;
+}
+
+export interface Gate {
+  ring: number;
+  angle: number;
+  x: number;
+  y: number;
+}
+
+export type RaidSize = 'quiet' | 'normal' | 'large';
+
+/** 集落が騎士に最後に見られた時の様子（集落の一覧に出す）。 */
+export interface SettlementSeen {
+  day: number;
+  pop: number;
+  tier: string;
+  watch: number;
+  knight: boolean;
+  fallen: boolean;
+}
+
+/** 生き残りの集落。どれも聖堂を中心にする。設計書 §3・§14。 */
+export interface Settlement {
+  id: number;
+  name: string;
+  x: number;
+  y: number;
+  gates: Gate[];
+  foundedDay: number;
+  fallen: boolean;
+  fallenDay?: number;
+  /** 落ちた跡が廃村になった時の場所 ID。 */
+  ruinSiteId?: number;
+  stock: Stock;
+  /** 騎士が掲示板で選んだ、次に建てる物（縛られている集落のみ）。 */
+  priority: BuildingType | null;
+  /** 鍛冶屋が騎士のために打っている物。 */
+  forge: ForgeOrder | null;
+  /** 縛られている NPC の騎士（いなければ null）。 */
+  knightId: number | null;
+  /** 今夜の襲撃。 */
+  raid: { budget: number; spawned: number; size: RaidSize } | null;
+  raidsSurvived: number;
+  /** 次に開拓者・移り住む人を出せる日。 */
+  nextPioneerDay: number;
+  nextMigrantDay: number;
+  /** 騎士が最後に訪れた時の様子（訪れたことがなければ undefined）。 */
+  seen?: SettlementSeen;
+}
+
+/** 聖堂に縛られた NPC の騎士。設計書 §5・§14。 */
+export interface NpcKnight {
+  id: number;
+  name: string;
+  /** 縛られている集落。 */
+  sid: number;
+  x: number;
+  y: number;
+  facing: number;
+  dir: 0 | 1 | 2 | 3;
+  hp: number;
+  maxHp: number;
+  action: 'none' | 'attack' | 'hurt' | 'down';
+  actionT: number;
+  hitDone: boolean;
+  cooldown: number;
+  anim: number;
+  moving: boolean;
+  dead: boolean;
+  downByDay: boolean;
+  /** 二度と戻らない。 */
+  gone: boolean;
+  gear: Gear;
+  /** 昼に番人を減らしに行く場所 ID（なければ -1）。 */
+  patrol: number;
+  /** 最後に番人を減らしに出かけた日。 */
+  patrolDay: number;
+  /** 最後に経路を引いた先。 */
+  pathFor: string;
+  path: number[];
+  healedDay: number;
 }

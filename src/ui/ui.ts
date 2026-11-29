@@ -1,13 +1,15 @@
 // 画面の文字と枠（DOM）。ドット絵の枠・アイコン・▶カーソルで、ゲームらしい手触りにする。
 // 上部の時刻と資源、下部の体力、できごと、ミニマップ、手帳、メニュー、対話。
-import { CARRY_MAX } from '../game/expedition';
+import { CARRY_MAX, load } from '../game/expedition';
+import { settlementAt, watchCount } from '../game/settlement';
+import { followers, FOLLOW_MAX } from '../game/travel';
 import type { Game } from '../game/game';
 import type { Resident, LogEntry } from '../game/types';
 import { clockText, phaseName, seasonName, yearOf, dayOf } from '../game/time';
 import { tier } from '../game/village';
 import { personLabel } from '../game/lines';
-import { BUILD_DEFS, isWall } from '../game/buildings';
-import { WORLD_W, WORLD_H, GRID_W } from '../game/constants';
+import { BUILD_DEFS } from '../game/buildings';
+import { WORLD_W, WORLD_H, GRID_W, EXPLORE_W, EXPLORE_H, RING_R } from '../game/constants';
 import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_FOREST, G_GRAVE, G_ASH } from '../world/world';
 import { iconURL, iconSize, installPixelArt, uiScale } from './pixelart';
 
@@ -78,6 +80,8 @@ export class UI {
   private cursor = 0;
   /** 開いている画面の種類。 */
   mode: 'none' | 'dialog' | 'notebook' | 'menu' | 'intro' | 'fallen' = 'none';
+  /** 住民手帳の頁（住民・集落）。 */
+  notebookPage: 'people' | 'places' = 'people';
   tracked: number | null = null;
   private notebookSel: number | null = null;
   private notebookGame: Game | null = null;
@@ -177,13 +181,20 @@ export class UI {
       this.offhand.classList.toggle('torch', oh === 'torch');
     }
 
-    const n = k.carrying.iron ?? 0;
-    const ck = n > 0 ? String(n) : '';
+    const iron = k.carrying.iron ?? 0, food = k.carrying.food ?? 0;
+    const fl = followers(g).length;
+    const ck = `${iron}|${food}|${fl}`;
     if (this.carry.dataset.k !== ck) {
       this.carry.dataset.k = ck;
       this.carry.innerHTML = '';
-      this.carry.style.display = n > 0 ? '' : 'none';
-      if (n > 0) this.carry.append(icon('iron'), el('span', '', `運ぶ ${n}/${CARRY_MAX}`));
+      const any = iron + food + fl > 0;
+      this.carry.style.display = any ? '' : 'none';
+      if (iron + food > 0) {
+        if (iron) this.carry.append(icon('iron'), el('span', '', String(iron)));
+        if (food) this.carry.append(icon('food'), el('span', '', String(food)));
+        this.carry.append(el('span', 'small', `運ぶ ${load(g)}/${CARRY_MAX}`));
+      }
+      if (fl) this.carry.append(icon('people'), el('span', 'small', `連れ ${fl}/${FOLLOW_MAX}`));
     }
     for (const t of g.toasts) this.toast(t);
     g.toasts.length = 0;
@@ -213,11 +224,18 @@ export class UI {
     this.drawMinimap(g);
   }
 
+  /** 上部に出す集落：いまいる集落、外にいれば縛られている集落。 */
+  private hudSettlement(g: Game) {
+    return settlementAt(g, g.knight.x, g.knight.y, 80) ?? g.home;
+  }
+
   private renderTop(g: Game): void {
     const c = g.clock;
-    const s = g.stock;
-    const t = tier(g);
-    const key = [c.day, clockText(c), g.weather, t.name, g.living.length, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), g.night].join('|');
+    const place = this.hudSettlement(g);
+    const s = place.stock;
+    const t = tier(g, place);
+    const pop = place.fallen ? 0 : g.rOf(place).length;
+    const key = [c.day, clockText(c), g.weather, place.id, place.name, t.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), g.night, g.boundSid].join('|');
     if (key === this.hudKey) return;
     this.hudKey = key;
     this.top.innerHTML = '';
@@ -227,12 +245,12 @@ export class UI {
     const wx = el('div', 'grp');
     wx.append(icon(WEATHER_ICON[g.weather]), el('span', '', WEATHER_NAMES[g.weather]));
     const vil = el('div', 'grp');
-    vil.append(el('span', 'tier', t.name), icon('people'), el('span', 'num', String(g.living.length)));
+    vil.append(el('span', 'tier', `${place.id === g.boundSid ? '◆' : ''}${place.name}　${t.name}`), icon('people'), el('span', 'num', String(pop)));
     const res = el('div', 'grp');
     const r = (name: string, v: number, low: boolean) => {
       res.append(icon(name), el('span', `num${low ? ' low' : ''}`, String(Math.floor(v))));
     };
-    r('food', s.food, s.food < g.living.length * 2);
+    r('food', s.food, s.food < pop * 2);
     r('wood', s.wood, false);
     r('stone', s.stone, false);
     r('iron', s.iron, false);
@@ -294,13 +312,14 @@ export class UI {
     ctx.fillRect(0, 0, 240, 120);
     ctx.save();
     ctx.beginPath();
-    for (let y = 0; y < 48; y++)
-      for (let x = 0; x < 96; x++) if (g.explored[x + y * 96]) ctx.rect(x * 2.5, y * 2.5, 2.5, 2.5);
+    const cw = 240 / EXPLORE_W, chh = 120 / EXPLORE_H;
+    for (let y = 0; y < EXPLORE_H; y++)
+      for (let x = 0; x < EXPLORE_W; x++) if (g.explored[x + y * EXPLORE_W]) ctx.rect(x * cw, y * chh, cw + 0.05, chh + 0.05);
     ctx.clip();
     ctx.drawImage(this.miniBase!, 0, 0);
     ctx.restore();
     const sx = 240 / WORLD_W, sy = 120 / WORLD_H;
-    const seen = (x: number, y: number) => g.explored[Math.floor(x / 32) + Math.floor(y / 32) * 96];
+    const seen = (x: number, y: number) => g.seen(x, y);
     const dot = (x: number, y: number, s: number, col: string) => {
       ctx.fillStyle = col;
       ctx.fillRect(Math.round(x * sx - s / 2), Math.round(y * sy - s / 2), s, s);
@@ -309,22 +328,26 @@ export class UI {
       if (!seen(s.x, s.y)) continue;
       dot(s.x, s.y, 4, s.purified ? '#c8a860' : s.kind === 'graveyard' ? '#a4a89c' : '#7a6a5e');
     }
-    // 村の輪。
-    ctx.fillStyle = '#9c8040';
-    for (let i = 0; i < 48; i++) {
-      const a = (i / 48) * Math.PI * 2;
-      ctx.fillRect(Math.round((g.world.vx + Math.cos(a) * 250) * sx), Math.round((g.world.vy + Math.sin(a) * 250) * sy), 1, 1);
-    }
-    for (const b of g.buildings) {
-      if (b.progress < 1 || isWall(b.type)) continue;
-      dot(b.x, b.y, 2, b.broken ? '#6a3020' : '#c0b090');
+    // 知っている集落（訪れたことのある集落。落ちたら廃村の印）。
+    for (const st of g.settlements) {
+      if (!st.seen && st.id !== g.boundSid) continue;
+      const fallen = st.fallen && (st.seen?.fallen ?? false);
+      const col = fallen ? '#6a3020' : st.id === g.boundSid ? '#e0c070' : '#9c8040';
+      ctx.fillStyle = col;
+      const r = (RING_R * 240) / WORLD_W;
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2;
+        ctx.fillRect(Math.round(st.x * sx + Math.cos(a) * r), Math.round(st.y * sy + Math.sin(a) * r), 1, 1);
+      }
+      if (!fallen) dot(st.x, st.y, st.id === g.boundSid ? 3 : 2, st.id === g.boundSid ? '#f0e0a0' : '#c0b090');
+      else dot(st.x, st.y, 2, '#7a6a5e');
     }
     for (const u of g.undead) {
       if (u.deadT > 0 || !seen(u.x, u.y)) continue;
-      if (Math.hypot(u.x - g.knight.x, u.y - g.knight.y) > 500 && Math.hypot(u.x - g.world.vx, u.y - g.world.vy) > 340) continue;
+      if (Math.hypot(u.x - g.knight.x, u.y - g.knight.y) > 600) continue;
       dot(u.x, u.y, 2, '#c84030');
     }
-    if (g.wanderer) dot(g.wanderer.x, g.wanderer.y, 3, '#e8dcc0');
+    for (const r of followers(g)) dot(r.x, r.y, 2, '#e8dcc0');
     const tr = g.resident(this.tracked);
     if (tr && tr.alive) {
       const b = tr.inside != null ? g.building(tr.inside) : null;
@@ -473,17 +496,25 @@ export class UI {
 
   // ---- 住民手帳 ----
 
+  /** 手帳に載せる人：縛られている集落の住民（と、そこで亡くなった人）と、連れている人。 */
+  private notebookPeople(g: Game): { living: Resident[]; dead: Resident[] } {
+    const mine = (r: Resident) => r.sid === g.boundSid || !!r.trip?.follow;
+    const living = g.residents.filter((r) => r.alive && mine(r)).sort((a, b) => b.age - a.age);
+    const dead = g.residents.filter((r) => !r.alive && mine(r)).sort((a, b) => (b.deathDay ?? 0) - (a.deathDay ?? 0));
+    return { living, dead };
+  }
+
   notebook(g: Game, select?: number): void {
     this.mode = 'notebook';
+    this.notebookPage = 'people';
     this.notebookGame = g;
     if (select != null) this.notebookSel = select;
     const p = this.openPanel('notebook');
-    p.appendChild(el('h2', '', '住民手帳'));
+    p.appendChild(el('h2', '', `住民手帳　― ${g.home.name}`));
     const wrap = el('div', 'nb');
     const list = el('div', 'nb-list');
     const detail = el('div', 'nb-detail parch');
-    const living = g.residents.filter((r) => r.alive).sort((a, b) => b.age - a.age);
-    const dead = g.residents.filter((r) => !r.alive).sort((a, b) => (b.deathDay ?? 0) - (a.deathDay ?? 0));
+    const { living, dead } = this.notebookPeople(g);
     if (this.notebookSel == null || !g.resident(this.notebookSel)) this.notebookSel = living[0]?.id ?? dead[0]?.id ?? null;
     const order = [...living, ...dead];
     const rows: DialogOption[] = order.map((r) => ({ label: r.name, action: () => this.toggleTrack(g, r) }));
@@ -508,14 +539,45 @@ export class UI {
     if (r) this.renderPerson(g, r, detail);
     wrap.append(list, detail);
     p.appendChild(wrap);
-    p.appendChild(el('div', 'hint small', 'W/S：選ぶ　F：位置を示す　Tab/Esc：閉じる'));
+    p.appendChild(el('div', 'hint small', 'W/S：選ぶ　F：位置を示す　Tab：集落の頁　Esc：閉じる'));
+  }
+
+  /** 住民手帳の「集落」の頁：訪れた集落の、最後に見た時の様子。 */
+  places(g: Game): void {
+    this.mode = 'notebook';
+    this.notebookPage = 'places';
+    const p = this.openPanel('notebook');
+    p.appendChild(el('h2', '', '住民手帳　― 知っている集落'));
+    const box = el('div', 'chron parch');
+    const known = g.settlements.filter((s) => s.seen || s.id === g.boundSid).sort((a, b) => (a.id === g.boundSid ? -1 : 0) - (b.id === g.boundSid ? -1 : 0) || a.id - b.id);
+    for (const s of known) {
+      const seen = s.seen;
+      const npc = g.npc(s.knightId);
+      const here = s.id === g.boundSid;
+      const line = el('div', `chron-line ${seen?.fallen ? 'death' : here ? 'good' : 'info'}`);
+      const name = `${here ? '◆' : ''}${s.name}`;
+      let text: string;
+      if (seen?.fallen) text = `廃村（${s.fallenDay ?? seen.day}日目に落ちた）`;
+      else if (here && !s.fallen) text = `${tier(g, s).name}・住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士：あなた（縛られている聖堂）`;
+      else if (seen) text = `${seen.tier}・住民 ${seen.pop}人・見張り ${seen.watch}人・騎士：${seen.knight ? (npc && !npc.gone ? npc.name : 'いる') : 'いない'}　（${seen.day}日目に見た）`;
+      else text = '';
+      line.append(el('span', 'd small', name), el('span', '', text));
+      box.appendChild(line);
+    }
+    if (!known.length) box.appendChild(el('p', '', 'まだどの集落も訪れていない。'));
+    p.appendChild(box);
+    p.appendChild(el('div', 'small', '数字は最後に訪れた時のもの。いまはもっと増えているかもしれないし、落ちているかもしれない。'));
+    p.appendChild(this.optionList([{ label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
+    p.appendChild(el('div', 'hint small', 'Tab/Esc：閉じる'));
   }
 
   /** 手帳でカーソルが動いたら、その人の詳細に切り替える。 */
   notebookCursorChanged(): void {
     if (this.mode !== 'notebook' || !this.notebookGame) return;
     const g = this.notebookGame;
-    const order = [...g.residents.filter((r) => r.alive).sort((a, b) => b.age - a.age), ...g.residents.filter((r) => !r.alive).sort((a, b) => (b.deathDay ?? 0) - (a.deathDay ?? 0))];
+    if (this.notebookPage !== 'people') return;
+    const { living, dead } = this.notebookPeople(g);
+    const order = [...living, ...dead];
     const r = order[this.cursor];
     if (!r || r.id === this.notebookSel) return;
     this.notebookSel = r.id;
@@ -551,7 +613,7 @@ export class UI {
       d.append(st('健康', r.hp), st('満腹', r.satiety), st('体力', r.energy));
       const home = g.building(r.homeId);
       const where = r.inside != null ? `${BUILD_DEFS[g.building(r.inside)?.type ?? 'house'].name}の中` : '外';
-      d.appendChild(el('div', 'nb-line', `住まい：${home ? BUILD_DEFS[home.type].name : '聖堂'}　いま：${where}`));
+      d.appendChild(el('div', 'nb-line', r.trip ? `旅の途中（${g.settlement(r.trip.to)?.name ?? '行き先を探している'}へ）` : `住まい：${home ? BUILD_DEFS[home.type].name : '聖堂'}　いま：${where}`));
       const tb = el('div', 'track-btn', this.tracked === r.id ? '位置を示すのをやめる' : '位置を示す');
       tb.onclick = () => this.toggleTrack(g, r);
       d.appendChild(tb);
@@ -587,18 +649,20 @@ export class UI {
     p.appendChild(el('h2', '', '一時停止'));
     p.appendChild(this.optionList([
       { label: '再開する', action: () => this.closeModal() },
-      { label: '村の年代記', action: () => this.chronicle(g) },
+      { label: '世界の年代記', action: () => this.chronicle(g) },
       { label: '遊び方', action: () => this.howto(false) },
       { label: '設定', action: () => this.settings(g) },
     ], 0));
-    const t = tier(g);
-    p.appendChild(el('div', 'hint small', `${t.name}　${g.raidsSurvived}夜を越えた　討った数 ${g.stats.killed}`));
+    const home = g.home;
+    const t = tier(g, home);
+    const living = g.settlements.filter((s) => !s.fallen).length;
+    p.appendChild(el('div', 'hint small', `${home.name}（${t.name}）　${home.raidsSurvived}夜を越えた　討った数 ${g.stats.killed}　生き残りの集落 ${living}`));
   }
 
   chronicle(g: Game): void {
     this.mode = 'menu';
     const p = this.openPanel('chronicle');
-    p.appendChild(el('h2', '', '村の年代記'));
+    p.appendChild(el('h2', '', '世界の年代記'));
     const box = el('div', 'chron parch');
     const items = g.chronicle.slice().reverse();
     if (!items.length) box.appendChild(el('p', '', 'まだ何も記されていない。'));
@@ -661,7 +725,7 @@ export class UI {
       { label: 'fps の表示を切り替える', action: () => { this.showFps = !this.showFps; this.onFps?.(this.showFps); this.settings(g); } },
       {
         label: '新しい世界を始める',
-        action: () => this.dialog('新しい世界', ['いまの世界は失われる。村も、住民も、年代記も。', '本当に始めるか。'], [
+        action: () => this.dialog('新しい世界', ['いまの世界は失われる。集落も、住民も、年代記も。', '本当に始めるか。'], [
           { label: '始める', action: () => { this.mode = 'none'; this.onNewWorld?.(); } },
           { label: 'やめる', action: () => this.settings(g) },
         ]),
@@ -678,9 +742,9 @@ export class UI {
     const story = el('div', 'story parch');
     for (const t of [
       '死者が起き上がり、国は滅んだ。街道の村々は焼け落ち、墓所は口を開けたまま夜を待っている。',
-      'ただ一つ、焼け残った聖堂のまわりに、四人の生き残りが身を寄せている。',
+      '焼け残った聖堂のまわりに、四人の生き残りが身を寄せている。灰の野の向こうにも、まだいくつか、人の火が残っているという。',
       'あなたは聖堂に縛られた不死の騎士。倒れても鐘の音とともに聖堂で目覚める。だが聖堂が崩れれば、もう目覚めることはない。',
-      '昼のうちに備え、夜ごと押し寄せる死者から村を守れ。終わりはない。',
+      '世界はあなたがいなくても動く。集落は生まれ、育ち、落ちる。村を守り続けるのも、旅に出るのも、あなたの自由だ。終わりはない。',
     ]) story.appendChild(el('p', '', t));
     p.appendChild(story);
     const keys = el('div', 'keys');
@@ -705,6 +769,8 @@ export class UI {
       '昼なら家か聖堂で夕方まで休める。夜は休めない。',
       '鉄は村では採れない。昼に廃村の瓦礫を漁って持ち帰り、鍛冶場で武具を打たせよ。',
       '穢れた祭壇の主を討ち、祭壇を砕けば、その地からは死者が湧かなくなる。',
+      '鉄や食料は、ほかの集落の聖堂か倉庫で納められる。旅の者には「ついて来い」と言えば、集落まで連れていける。',
+      '騎士のいない聖堂で儀式を行えば、そこに縛られ直す。縛られた集落が落ちたら、次に倒れる前に移れ。',
     ]) tips.appendChild(el('p', '', '・' + t));
     p.appendChild(tips);
     const row = el('div', 'start-row');
@@ -730,7 +796,7 @@ export class UI {
     p.appendChild(el('h1', 'title', '陥落'));
     const last = g.chronicle[g.chronicle.length - 1];
     p.appendChild(el('p', 'center', last?.text ?? '村は滅んだ。'));
-    p.appendChild(el('p', 'center small', `${g.clock.day}日目。${g.raidsSurvived}夜を越え、${g.stats.killed}体の死者を討った。生まれた子は${g.stats.births}人、失った命は${g.stats.deaths}人。`));
+    p.appendChild(el('p', 'center small', `${g.clock.day}日目。${g.stats.killed}体の死者を討った。生まれた子は${g.stats.births}人、失った命は${g.stats.deaths}人。集落は${g.settlements.length}を数えた。`));
     const row = el('div', 'start-row');
     row.appendChild(this.optionList([{ label: '新しい世界を始める', action: () => { this.mode = 'none'; this.onNewWorld?.(); } }], 0));
     p.appendChild(row);

@@ -41,10 +41,10 @@ while (g.clock.day <= days && !g.fallen) {
   if (g.clock.day !== lastDay) {
     lastDay = g.clock.day;
     const built: Record<string, number> = {};
-    for (const b of g.buildings) if (b.progress >= 1) built[BUILD_DEFS[b.type].name] = (built[BUILD_DEFS[b.type].name] ?? 0) + 1;
-    const stock = Object.fromEntries(Object.entries(g.stock).map(([k, v]) => [k, Math.floor(v)]));
-    console.log(`${g.clock.day}日目  住民${g.living.length}人  ${JSON.stringify(stock)}  騎士 体力${Math.round(g.knight.hp)}${g.knight.dead ? '（倒れている）' : ''}  昨夜の敵 最大${maxUndead}  討伐累計${g.stats.killed}  ${tier(g).name}`);
-    console.log(`  建物 ${JSON.stringify(built)}  建設中 ${g.buildings.filter((b) => b.progress < 1).map((b) => BUILD_DEFS[b.type].name).join('、') || 'なし'}`);
+    for (const b of g.bOf(g.home)) if (b.progress >= 1) built[BUILD_DEFS[b.type].name] = (built[BUILD_DEFS[b.type].name] ?? 0) + 1;
+    const stock = Object.fromEntries(Object.entries(g.home.stock).map(([k, v]) => [k, Math.floor(v)]));
+    console.log(`${g.clock.day}日目  住民${g.living.length}人  ${JSON.stringify(stock)}  騎士 体力${Math.round(g.knight.hp)}${g.knight.dead ? '（倒れている）' : ''}  昨夜の敵 最大${maxUndead}  討伐累計${g.stats.killed}  ${tier(g, g.home).name}`);
+    console.log(`  建物 ${JSON.stringify(built)}  建設中 ${g.bOf(g.home).filter((b) => b.progress < 1).map((b) => BUILD_DEFS[b.type].name).join('、') || 'なし'}`);
     console.log(`  住民 ${g.living.map((r) => `${r.name}(${r.job},${Math.floor(r.age)}歳,健康${Math.round(r.hp)},満腹${Math.round(r.satiety)})`).join(' ')}`);
     maxUndead = 0;
   }

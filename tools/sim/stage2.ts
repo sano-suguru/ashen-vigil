@@ -114,39 +114,39 @@ const drop = g.drops[0];
 teleport(drop.x, drop.y);
 const msg = Ex.pickDrop(g, drop.id);
 check('落とした鉄を拾える', Ex.carried(g) === Ex.CARRY_MAX && g.drops.length === 0, msg);
-const ironBefore = g.stock.iron;
+const ironBefore = g.home.stock.iron;
 teleport(g.world.vx, g.world.vy + 30);
 run(0.5);
-check('柵の内側で蓄えに納める', g.stock.iron === ironBefore + Ex.CARRY_MAX && Ex.carried(g) === 0, `鉄 ${g.stock.iron}`);
+check('柵の内側で蓄えに納める', g.home.stock.iron === ironBefore + Ex.CARRY_MAX && Ex.carried(g) === 0, `鉄 ${g.home.stock.iron}`);
 
 // 夜を越す（騎士は聖堂のそばで守られる）。
 run(400, () => { guardKnight(); return null; }, () => !g.night);
 check('夜が明けた（番人は日の光でも崩れない）', !g.night);
 
 // 5. 鍛冶場を建てる → 鍛冶屋が決まる。
-g.stock.wood += 200; g.stock.stone += 120; g.stock.iron += 80; g.stock.food += 60;
-g.priority = 'smithy';
-run(300, () => { guardKnight(); return null; }, () => !!Ex.smithy(g));
-const sm = Ex.smithy(g);
+g.home.stock.wood += 200; g.home.stock.stone += 120; g.home.stock.iron += 80; g.home.stock.food += 60;
+g.home.priority = 'smithy';
+run(300, () => { guardKnight(); return null; }, () => !!Ex.smithy(g, g.home));
+const sm = Ex.smithy(g, g.home);
 check('鍛冶場が建った', !!sm, sm ? `段階 ${sm.tier}` : '');
-check('鍛冶屋がいる', Ex.hasBlacksmith(g), g.living.map((r) => `${r.name}:${r.job}`).join(' '));
+check('鍛冶屋がいる', Ex.hasBlacksmith(g, g.home), g.living.map((r) => `${r.name}:${r.job}`).join(' '));
 
 // 6. 鉄の剣を頼む → 打ち上がる。
-check('鉄の剣を頼める', Ex.forgeBlocker(g, 'sword', 1) == null, Ex.forgeBlocker(g, 'sword', 1) ?? '');
-check('鎖帷子は一段目では頼めない', Ex.forgeBlocker(g, 'armor', 1) != null, Ex.forgeBlocker(g, 'armor', 1) ?? '');
-if (Ex.forgeBlocker(g, 'sword', 1) == null) Ex.orderForge(g, 'sword', 1);
+check('鉄の剣を頼める', Ex.forgeBlocker(g, g.home, 'sword', 1) == null, Ex.forgeBlocker(g, g.home, 'sword', 1) ?? '');
+check('鎖帷子は一段目では頼めない', Ex.forgeBlocker(g, g.home, 'armor', 1) != null, Ex.forgeBlocker(g, g.home, 'armor', 1) ?? '');
+if (Ex.forgeBlocker(g, g.home, 'sword', 1) == null) Ex.orderForge(g, g.home, 'sword', 1);
 const forged = run(900, () => { guardKnight(); return null; }, () => g.knight.gear.sword === 1);
 check('鉄の剣が打ち上がった', forged, `${g.timeText()}`);
 
 // 7. 増築（二段目・三段目）。
 for (const to of [2, 3]) {
-  g.priority = 'smithy';
-  const ok = run(900, () => { guardKnight(); return null; }, () => Ex.smithyTier(g) >= to);
+  g.home.priority = 'smithy';
+  const ok = run(900, () => { guardKnight(); return null; }, () => Ex.smithyTier(g, g.home) >= to);
   if (!ok) { const c = g.living.find((r) => r.job === 'carpenter')!; const ch = g.chapel!; console.log('   大工', Math.round(c.x), Math.round(c.y), c.state, c.inside, JSON.stringify(c.task), 'path', c.path.length, 'fail', c.pathFail, '聖堂扉', Math.round(ch.doorX), Math.round(ch.doorY), '満腹', Math.round(c.satiety), '足元', g.world.nav[g.world.cellOf(c.x, c.y)], '持ち主', g.building(g.world.navOwner[g.world.cellOf(c.x, c.y)])?.type, '村', Math.round(g.world.vx), Math.round(g.world.vy), '騎士', Math.round(g.knight.x), Math.round(g.knight.y)); }
-  if (!ok) console.log('   ', g.living.map((r) => `${r.name}:${r.job}:${r.task?.kind ?? '-'}`).join(' '), '優先', g.priority, '増築', JSON.stringify(Ex.smithy(g)?.upgrade), '建設中', g.buildings.filter((b) => b.progress < 1).map((b) => b.type).join(','), '妨げ', priorityBlocker(g, 'smithy'), '払える', canAfford(g, 'smithy'), JSON.stringify(g.stock), '傷んだ', g.buildings.filter((b) => b.progress >= 1 && (b.broken || b.hp < b.maxHp * 0.75) && b.maxHp < 9000).map((b) => b.type).join(','));
-  check(`鍛冶場が${to}段目になった`, ok, `${g.timeText()}　鉄 ${g.stock.iron}　石 ${Math.floor(g.stock.stone)}`);
+  if (!ok) console.log('   ', g.living.map((r) => `${r.name}:${r.job}:${r.task?.kind ?? '-'}`).join(' '), '優先', g.home.priority, '増築', JSON.stringify(Ex.smithy(g, g.home)?.upgrade), '建設中', g.bOf(g.home).filter((b) => b.progress < 1).map((b) => b.type).join(','), '妨げ', priorityBlocker(g, g.home, 'smithy'), '払える', canAfford(g, g.home, 'smithy'), JSON.stringify(g.home.stock), '傷んだ', g.buildings.filter((b) => b.progress >= 1 && (b.broken || b.hp < b.maxHp * 0.75) && b.maxHp < 9000).map((b) => b.type).join(','));
+  check(`鍛冶場が${to}段目になった`, ok, `${g.timeText()}　鉄 ${g.home.stock.iron}　石 ${Math.floor(g.home.stock.stone)}`);
 }
-check('三段目で長剣を頼める', Ex.forgeBlocker(g, 'sword', 2) == null || Ex.forgeBlocker(g, 'sword', 2) === 'いま打っている物がある', Ex.forgeBlocker(g, 'sword', 2) ?? '');
+check('三段目で長剣を頼める', Ex.forgeBlocker(g, g.home, 'sword', 2) == null || Ex.forgeBlocker(g, g.home, 'sword', 2) === 'いま打っている物がある', Ex.forgeBlocker(g, g.home, 'sword', 2) ?? '');
 
 // 8. 祭壇の主 → 祭壇を壊す → 浄化。
 while (g.night) run(5, () => { guardKnight(); return null; });
@@ -194,7 +194,7 @@ check('浄化した場所に畑が作られる', outside.length > 0, `${outside.
 // 10. 保存と読み込み。
 const save = JSON.parse(JSON.stringify(g.save()));
 const g2 = new Game(save.seed, save);
-check('保存して読み込める', g2.world.sites[site.id].purified && g2.knight.gear.sword === g.knight.gear.sword && g2.piles[myPiles[0].i] === 0 && Ex.smithyTier(g2) === Ex.smithyTier(g));
+check('保存して読み込める', g2.world.sites[site.id].purified && g2.knight.gear.sword === g.knight.gear.sword && g2.piles[myPiles[0].i] === 0 && Ex.smithyTier(g2, g2.home) === Ex.smithyTier(g, g.home));
 
 console.log(`--- 年代記（抜粋） ---`);
 for (const e of g.chronicle.slice(-12)) console.log(`${e.day}日目 ${e.text}`);

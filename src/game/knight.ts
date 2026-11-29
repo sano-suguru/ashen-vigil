@@ -1,9 +1,9 @@
 // 騎士（プレイヤー）。設計書 §5。
 import type { Game } from './game';
-import type { Knight, Undead } from './types';
+import type { Knight, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist } from '../core/math';
 import { friendlyPassable } from '../world/nav';
-import { isStanding } from './buildings';
+import { chapelStanding } from './settlement';
 import { damageUndead } from './undead';
 import { GEAR, dropCarried, updateChannel } from './expedition';
 
@@ -277,8 +277,7 @@ function knightDown(g: Game): void {
   k.downByDay = !g.night;
   dropCarried(g);
   g.play('knight_down', k.x, k.y);
-  const chapel = g.chapel;
-  if (!chapel || !isStanding(chapel)) {
+  if (!chapelStanding(g, g.home)) {
     g.banner = { text: '騎士は倒れた', sub: '聖堂は崩れている。もう目覚めることはない。', t: 0 };
     g.endByChapel();
     return;
@@ -294,7 +293,7 @@ export function onDusk(g: Game): void {
   const k = g.knight;
   if (!k.dead || !k.downByDay) return;
   const chapel = g.chapel;
-  if (!chapel || !isStanding(chapel)) return;
+  if (!chapel || !chapelStanding(g, g.home)) return;
   wake(g, chapel, '夕刻の鐘が、騎士を呼び戻した。');
 }
 
@@ -303,7 +302,8 @@ export function onDawn(g: Game): void {
   const k = g.knight;
   if (!k.dead) return;
   const chapel = g.chapel;
-  if (!chapel || !isStanding(chapel)) {
+  if (g.home.fallen) { g.endByChapel(); return; }
+  if (!chapel || !chapelStanding(g, g.home)) {
     g.addLog('聖堂は崩れたまま。騎士はまだ目覚めない。', 'bad');
     return;
   }
@@ -323,13 +323,14 @@ function wake(g: Game, chapel: { doorX: number; doorY: number }, sub: string): v
   g.banner = { text: '目覚め', sub, t: 0 };
 }
 
-/** 食料を食べる。 */
-export function eat(g: Game): string {
+/** 食料を食べる（運んでいる食料があればそれを、なければ集落の蓄えから）。 */
+export function eat(g: Game, s: Settlement | null): string {
   const k = g.knight;
   if (k.hp >= k.maxHp) return '傷はない。';
   if (k.eatCd > 0) return 'まだ腹に入らない。';
-  if (g.stock.food < 1) return '食料がない。';
-  g.addStock('food', -1);
+  if ((k.carrying.food ?? 0) >= 1) k.carrying.food! -= 1;
+  else if (s && s.stock.food >= 1) s.stock.food -= 1;
+  else return '食料がない。';
   k.hp = Math.min(k.maxHp, k.hp + 8);
   k.eatCd = 25;
   g.play('eat', k.x, k.y);

@@ -1,0 +1,335 @@
+// 旅：開拓者・移り住む人・流れ者が、集落の外を歩いて行き来する。騎士は案内・護衛できる。設計書 §3・§5・§14。
+// 旅人は、騎士の近くでは経路の上を一歩ずつ歩き、遠くでは同じ経路を数字で進む（描かないだけで、歩く速さは同じ）。
+import type { Game } from './game';
+import type { Resident, Settlement, TripKind } from './types';
+import { dist } from '../core/math';
+import { findPath, cellCenter } from '../world/nav';
+import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H } from './constants';
+import { personLabel, JOB_NAMES, WANDERER_STORIES } from './lines';
+import { chapelOf, inRing, settlementAt, nearestSettlement, found, roomFor } from './settlement';
+import { housingCapacity } from './village';
+import { isStanding } from './buildings';
+import * as Residents from './residents';
+import type { Job } from '../art/pixels';
+
+/** 一度に連れていける人数（設計書 §14）。 */
+export const FOLLOW_MAX = 3;
+const SPEED = 30;
+
+export const TRIP_NAMES: Record<TripKind, string> = { pioneer: '開拓者', migrant: '移り住む人', wanderer: '流れ者' };
+
+export function followers(g: Game): Resident[] {
+  return g.residents.filter((r) => r.alive && r.trip?.follow);
+}
+
+/** 旅の経路（世界の格子の上）。見つからなければ空（まっすぐ歩く）。 */
+function longPath(g: Game, x: number, y: number, tx: number, ty: number): number[] {
+  return findPath(g.world, x, y, tx, ty, -1, 400000) ?? [];
+}
+
+/** 旅に出す。 */
+export function startTrip(g: Game, r: Resident, kind: TripKind, to: Settlement | undefined, tx: number, ty: number, opts: { siteId?: number; follow?: boolean } = {}): void {
+  const from = r.sid;
+  Residents.leave(g, r);
+  if (r.carrying) Residents.deposit(g, r);
+  r.trip = { kind, from, to: to ? to.id : -1, tx, ty, siteId: opts.siteId, follow: opts.follow, day: g.clock.day };
+  r.sid = -1;
+  r.task = null;
+  r.homeId = null;
+  r.postX = r.postY = null;
+  r.path = longPath(g, r.x, r.y, tx, ty);
+  r.pathFor = 'trip';
+  g.residentsChanged();
+}
+
+/** 行き先を変える。 */
+function retarget(g: Game, r: Resident, to: Settlement): void {
+  const t = r.trip!;
+  t.to = to.id;
+  t.tx = to.x;
+  t.ty = to.y;
+  r.path = longPath(g, r.x, r.y, to.x, to.y);
+}
+
+/** 集落の住民になる。 */
+export function join(g: Game, r: Resident, s: Settlement, how: string): void {
+  const t = r.trip;
+  Residents.leave(g, r);
+  r.sid = s.id;
+  r.trip = null;
+  r.task = null;
+  r.path = [];
+  r.pathFor = '';
+  r.homeId = null;
+  g.residentsChanged();
+  if (!g.detailed.has(s.id)) {
+    const ch = chapelOf(g, s);
+    r.x = (ch?.doorX ?? s.x) + g.rng.range(-20, 20);
+    r.y = (ch?.doorY ?? s.y) + 12;
+  }
+  g.note(r, how);
+  Residents.assignHomes(g, s);
+  Residents.assignJobs(g, s);
+  const from = t && t.from >= 0 ? g.settlement(t.from) : undefined;
+  const label = t?.kind === 'wanderer' ? '流れ者の' : '';
+  const text = `${label}${r.name}が${from && from !== s ? from.name + 'から' : ''}${s.name}に移り住んだ。`;
+  if (t?.follow || s.id === g.boundSid || g.detailed.has(s.id)) g.addLog(text, 'good', true);
+  else g.addChronicle(text, 'good');
+}
+
+/** 行き先の集落が受け入れるか（騎士のいない集落では住民が決める。設計書 §6）。 */
+function residentsAccept(g: Game, s: Settlement): boolean {
+  const pop = g.rOf(s).length;
+  return s.stock.food >= pop * 2 && (housingCapacity(g, s) > pop || pop < 6);
+}
+
+/** 流れ者を、ほかの集落へ向かわせる（なければ闇へ去る）。 */
+function moveOn(g: Game, r: Resident, not: Settlement | undefined): void {
+  const t = r.trip!;
+  t.waitAt = undefined;
+  const others = g.settlements.filter((o) => !o.fallen && o !== not && dist(o.x, o.y, r.x, r.y) < 3000);
+  if (!others.length) {
+    r.alive = false;
+    r.deathDay = g.clock.day;
+    r.deathCause = '闇の中へ去った';
+    g.residentsChanged();
+    return;
+  }
+  retarget(g, r, g.rng.pick(others));
+}
+
+/** 着いた。 */
+function arrive(g: Game, r: Resident): void {
+  const t = r.trip!;
+  if (t.kind === 'pioneer') {
+    const here = settlementAt(g, t.tx, t.ty, 60);
+    if (here) { join(g, r, here, `${here.name}を開いた仲間に加わった。`); return; }
+    const living = g.settlements.filter((s) => !s.fallen).length;
+    const site = t.siteId != null ? g.world.sites[t.siteId] : undefined;
+    const ok = living < MAX_SETTLEMENTS && (site ? site.purified : roomFor(g, t.tx, t.ty));
+    if (ok) {
+      const group = g.residents.filter((o) => o.alive && o.trip?.kind === 'pioneer' && o.trip.tx === t.tx && o.trip.ty === t.ty && dist(o.x, o.y, t.tx, t.ty) < 160);
+      if (!group.includes(r)) group.push(r);
+      found(g, t.tx, t.ty, group, g.settlement(t.from), t.siteId);
+      return;
+    }
+    // 開けなかった：近くの集落に身を寄せる。
+    t.kind = 'migrant';
+    const s = nearestSettlement(g, r.x, r.y);
+    if (s) retarget(g, r, s);
+    return;
+  }
+  const s = g.settlement(t.to);
+  if (!s || s.fallen) {
+    const o = nearestSettlement(g, r.x, r.y, (x) => !x.fallen && x.id !== t.from);
+    if (o) retarget(g, r, o);
+    else moveOn(g, r, undefined);
+    return;
+  }
+  if (t.kind === 'migrant') { join(g, r, s, `${s.name}に移り住んだ。`); return; }
+  // 流れ者：縛られている集落では騎士が決める（門の外で待つ）。ほかは住民が決める。
+  if (s.id === g.boundSid) {
+    if (t.waitAt == null) {
+      t.waitAt = s.id;
+      const gate = g.rng.pick(s.gates);
+      t.tx = gate.x + Math.cos(gate.angle) * 34;
+      t.ty = gate.y + Math.sin(gate.angle) * 34;
+      r.x = t.tx;
+      r.y = t.ty;
+      r.path = [];
+      g.addLog(`門の外に流れ者が立っている。（${JOB_NAMES[r.job] || personLabel(r.age, r.job, r.sex)}の${r.name}）`, 'info');
+    }
+    return;
+  }
+  if (residentsAccept(g, s)) join(g, r, s, `流れ者として${s.name}に迎えられた。`);
+  else {
+    if (g.detailed.has(s.id)) g.report(s, `${s.name}の住民は、流れ者の${r.name}を迎え入れなかった。`, 'info');
+    moveOn(g, r, s);
+  }
+}
+
+/** 騎士が流れ者を迎え入れる（縛られている集落の門の外で）。 */
+export function acceptWanderer(g: Game, r: Resident): void {
+  const s = g.settlement(r.trip?.waitAt);
+  if (!s) return;
+  const story = r.record.find((n) => n.text.startsWith('「'))?.text ?? '';
+  join(g, r, s, `流れ者として${s.name}に迎えられた。${story}`);
+}
+
+export function refuseWanderer(g: Game, r: Resident): void {
+  g.addLog(`流れ者の${r.name}を追い返した。`, 'bad');
+  moveOn(g, r, g.settlement(r.trip?.waitAt));
+}
+
+/** 案内する：騎士の後をついて歩かせる。 */
+export function follow(g: Game, r: Resident, on: boolean): string {
+  if (!r.trip) return '';
+  if (on && followers(g).length >= FOLLOW_MAX) return `一度に連れていけるのは${FOLLOW_MAX}人までだ。`;
+  r.trip.follow = on;
+  r.trip.waitAt = undefined;
+  r.path = [];
+  r.pathFor = '';
+  if (!on) r.path = longPath(g, r.x, r.y, r.trip.tx, r.trip.ty);
+  return on ? `${r.name}は騎士の後についてくる。（連れている人 ${followers(g).length}/${FOLLOW_MAX}）` : `${r.name}は一人で旅を続ける。`;
+}
+
+/** 縛られている集落の住民に、ほかの集落へ移り住んでくれと頼む。騎士が連れていく。 */
+export function askToMove(g: Game, r: Resident, to: Settlement): string {
+  if (followers(g).length >= FOLLOW_MAX) return `一度に連れていけるのは${FOLLOW_MAX}人までだ。`;
+  const from = g.settlement(r.sid);
+  startTrip(g, r, 'migrant', to, to.x, to.y, { follow: true });
+  g.note(r, `騎士に頼まれ、${from?.name ?? ''}を発って${to.name}へ向かった。`);
+  g.addLog(`${r.name}が、${to.name}へ移り住むために${from?.name ?? '村'}を発った。騎士が連れていく。`, 'info', true);
+  return `${r.name}は${to.name}へ移り住む。騎士の後についてくる。（連れている人 ${followers(g).length}/${FOLLOW_MAX}）`;
+}
+
+/** 流れ者を世界のどこかに生む。 */
+export function spawnWanderer(g: Game): Resident | null {
+  const living = g.settlements.filter((s) => !s.fallen);
+  if (!living.length) return null;
+  const to = g.rng.pick(living);
+  for (let t = 0; t < 30; t++) {
+    const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(900, 1700);
+    const x = to.x + Math.cos(a) * d, y = to.y + Math.sin(a) * d * 0.7;
+    if (x < 60 || y < 60 || x > WORLD_W - 60 || y > WORLD_H - 60) continue;
+    const k = g.world.cellOf(x, y);
+    if (g.world.baseNav[k] !== 0) continue;
+    if (g.settlements.some((s) => !s.fallen && dist(s.x, s.y, x, y) < RING_R + 200)) continue;
+    const jobs: Job[] = ['farmer', 'gatherer', 'hunter', 'carpenter', 'watchman', 'priest', 'blacksmith'];
+    const r = g.makeResident(-1, g.rng.chance(0.5) ? 'm' : 'f', g.rng.int(17, 50), g.rng.pick(jobs), 'wanderer', x, y);
+    g.note(r, `「${g.rng.pick(WANDERER_STORIES)}」`);
+    r.trip = { kind: 'wanderer', from: -1, to: to.id, tx: to.x, ty: to.y, day: g.clock.day };
+    r.path = longPath(g, x, y, to.x, to.y);
+    r.pathFor = 'trip';
+    g.residentsChanged();
+    return r;
+  }
+  return null;
+}
+
+/** 経路の上を進む（経路は通れる升目をつなぐので、当たり判定なしでたどる）。着いたら true。 */
+function advance(r: Resident, dt: number): boolean {
+  const t = r.trip!;
+  let budget = SPEED * dt * (r.age >= 60 ? 0.75 : r.age < 15 ? 0.9 : 1);
+  let moved = false;
+  while (budget > 0.01) {
+    let px: number, py: number;
+    if (r.path.length) {
+      const c = cellCenter(r.path[0]);
+      px = c.x; py = c.y;
+    } else { px = t.tx; py = t.ty; }
+    const d = dist(r.x, r.y, px, py);
+    if (d < 1.5) {
+      if (r.path.length) { r.path.shift(); continue; }
+      return true;
+    }
+    const step = Math.min(budget, d);
+    const dx = (px - r.x) / d, dy = (py - r.y) / d;
+    r.x += dx * step;
+    r.y += dy * step;
+    budget -= step;
+    moved = true;
+    if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
+    else r.dir = dy < 0 ? 3 : 0;
+  }
+  r.moving = moved;
+  if (moved) r.anim += dt * 6;
+  return dist(r.x, r.y, t.tx, t.ty) < 40;
+}
+
+/** 連れている人は、目的の集落（行き先のない流れ者はどの集落でも）の柵の内側に入ると、その集落の住民になる。 */
+function joinsHere(r: Resident, s: Settlement): boolean {
+  const t = r.trip!;
+  if (t.kind === 'migrant') return t.to === s.id || t.to < 0;
+  if (t.kind === 'pioneer') return false;
+  return s.id !== t.from;
+}
+
+export function update(g: Game, dt: number): void {
+  const k = g.knight;
+  for (const r of g.residents) {
+    if (!r.alive || !r.trip) continue;
+    const t = r.trip;
+    if (r.sayT > 0) { r.sayT -= dt; if (r.sayT <= 0) r.sayText = null; }
+    r.hurtT = Math.max(0, r.hurtT - dt);
+    if (t.shelter != null) { r.state = 'inside'; continue; }
+    const near = dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR;
+    // 夜：近くの集落の聖堂に逃げ込む（騎士の近くにいる時。遠くでは夕方に数字で決める）。
+    if (g.night && near && t.waitAt == null) {
+      const s = nearestSettlement(g, r.x, r.y);
+      const ch = s ? chapelOf(g, s) : undefined;
+      if (s && ch && isStanding(ch) && dist(r.x, r.y, s.x, s.y) < 900) {
+        if (Residents.walkTo(g, r, ch.doorX, ch.doorY, dt, ch.id, 6)) {
+          if (t.follow && joinsHere(r, s)) { join(g, r, s, `夜を逃れて${s.name}に身を寄せ、そのまま住みついた。`); continue; }
+          Residents.enter(g, r, ch);
+          t.shelter = s.id;
+        }
+        r.state = 'flee';
+        continue;
+      }
+    }
+    if (t.follow) {
+      if (k.dead || dist(r.x, r.y, k.x, k.y) > 600) {
+        g.addLog(`${r.name}は騎士を見失い、一人で旅を続ける。`, 'bad');
+        follow(g, r, false);
+        continue;
+      }
+      const s = settlementAt(g, r.x, r.y, -20);
+      if (s && joinsHere(r, s)) {
+        join(g, r, s, `騎士に連れられて${s.name}に着いた。`);
+        g.toasts.push(`${r.name}が${s.name}の住民になった。`);
+        continue;
+      }
+      const d = dist(r.x, r.y, k.x, k.y);
+      // 騎士の後ろに、一人ずつ少しずらして並ぶ。
+      const idx = followers(g).indexOf(r);
+      const spot = 24 + idx * 14;
+      if (d > spot + 4) {
+        const bx = k.x - Math.cos(k.facing) * (spot - 10) + (idx - 1) * 8, by = k.y - Math.sin(k.facing) * (spot - 10);
+        const qx = Math.round(bx / 16) * 16, qy = Math.round(by / 16) * 16;
+        Residents.walkTo(g, r, qx, qy, dt, -1, 10);
+        r.state = 'walk';
+      } else { r.moving = false; r.state = 'idle'; }
+      continue;
+    }
+    if (t.waitAt != null) {
+      // 門の外で待つ。
+      r.moving = false;
+      r.state = 'idle';
+      const s = g.settlement(t.waitAt);
+      if (!s || s.fallen) moveOn(g, r, s);
+      else r.dir = Math.abs(s.x - r.x) > Math.abs(s.y - r.y) ? (s.x < r.x ? 1 : 2) : s.y < r.y ? 3 : 0;
+      continue;
+    }
+    r.state = 'walk';
+    if (advance(r, dt) || (t.to >= 0 && inRing(g.settlement(t.to)!, r.x, r.y, -40))) arrive(g, r);
+  }
+}
+
+export function onDusk(g: Game): void {
+  for (const r of g.residents) {
+    if (!r.alive || !r.trip) continue;
+    const t = r.trip;
+    // 門の外で待っていた流れ者は、闇の中へ去る（ほかの集落を目指す）。
+    if (t.waitAt != null) {
+      g.addLog(`流れ者の${r.name}は、闇の中へ去っていった。`, 'bad');
+      moveOn(g, r, g.settlement(t.waitAt));
+      continue;
+    }
+    if (t.follow) continue;
+    // 騎士の遠くを旅している者は、夜を越せないことがある。集落のそばなら身を寄せられる。
+    if (dist(r.x, r.y, g.knight.x, g.knight.y) < DETAIL_NEAR) continue;
+    const s = nearestSettlement(g, r.x, r.y);
+    if (s && dist(r.x, r.y, s.x, s.y) < RING_R + 300) continue;
+    if (g.rng.chance(0.15)) Residents.die(g, r, '旅の夜に屍者に襲われた');
+  }
+}
+
+export function onDawn(g: Game): void {
+  for (const r of g.residents) {
+    if (!r.alive || !r.trip || r.trip.shelter == null) continue;
+    Residents.leave(g, r);
+    r.trip.shelter = undefined;
+    if (!r.trip.follow) r.path = longPath(g, r.x, r.y, r.trip.tx, r.trip.ty);
+  }
+}

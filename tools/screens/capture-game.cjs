@@ -24,14 +24,14 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   // 数日進めて村を育てる（撮影用に騎士を守り、資材を少し足す）。
   await p.evaluate(() => {
     const g = window.__av.game;
-    g.stock.wood += 120; g.stock.stone += 60; g.stock.food += 40;
+    g.home.stock.wood += 120; g.home.stock.stone += 60; g.home.stock.food += 40;
     let guard = 0;
     while (g.clock.day < 5 && guard++ < 200000) {
       g.update(1 / 30, null);
       g.knight.hp = 100; g.knight.dead = false;
       if (g.night) for (const u of g.undead) if (u.deadT <= 0 && Math.random() < 0.004) { u.hp = 0; u.deadT = 0.01; }
-      if (g.stock.wood < 30) g.stock.wood += 1;
-      if (g.stock.stone < 20) g.stock.stone += 0.5;
+      if (g.home.stock.wood < 30) g.home.stock.wood += 1;
+      if (g.home.stock.stone < 20) g.home.stock.stone += 0.5;
     }
     while (g.clock.t < 150) g.update(1 / 30, null);
     g.weather = 'clear'; g.banner = null;
@@ -71,7 +71,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     const dl = [360, 420, 360, 240][Math.floor((g.clock.day - 1) / 2) % 4];
     while (g.clock.t < dl + 70) { g.update(1 / 30, null); g.knight.hp = 100; }
     g.banner = null;
-    const gate = g.world.gates[0];
+    const gate = g.home.gates[0];
     const gb = g.buildings.find((b) => b.ring === gate.ring);
     if (gb) { gb.hp = 0; gb.broken = true; g.navDirty = true; }
     const ox = -Math.cos(gate.angle), oy = -Math.sin(gate.angle); // 内向き
@@ -105,6 +105,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
     window.__ex = await import('/src/game/expedition.ts');
+    window.__travel = await import('/src/game/travel.ts');
     g.undead.length = 0;
     while (g.night) g.update(1 / 30, null);
     while (g.clock.t < 120) g.update(1 / 30, null);
@@ -146,11 +147,11 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     g.undead.length = 0;
-    g.stock.iron = 46; g.stock.wood += 40; g.stock.stone += 60;
-    let sm = g.buildings.find((b) => b.type === 'smithy');
+    g.home.stock.iron = 46; g.home.stock.wood += 40; g.home.stock.stone += 60;
+    let sm = g.buildings.find((b) => b.type === 'smithy' && b.sid === g.boundSid);
     if (!sm) {
       const spot = { x: g.world.vx + 90, y: g.world.vy - 70 };
-      sm = g.addBuilding('smithy', spot.x, spot.y, 0, true);
+      sm = g.addBuilding(g.home, 'smithy', spot.x, spot.y, 0, true);
     }
     sm.tier = 3;
     g.knight.gear = { sword: 1, armor: 1, shield: 0 };
@@ -169,7 +170,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     const s = g.world.sites[window.__site];
     if (!s.purified) window.__ex.purify(g, s);
     g.banner = null;
-    const f = g.addBuilding('farm', s.x - 20, s.y + 30, 0, true); f.growth = 0.8;
+    const f = g.addBuilding(g.home, 'farm', s.x - 20, s.y + 30, 0, true); f.growth = 0.8;
     const res = g.living.filter((x) => x.age >= 15).slice(0, 2);
     res.forEach((x, k) => { x.inside = null; x.x = s.x + 30 + k * 16; x.y = s.y - 10; x.task = null; x.state = 'work'; });
     g.knight.x = s.x; g.knight.y = s.y + 70; g.knight.offhand = 'torch';
@@ -177,6 +178,66 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   });
   await p.waitForTimeout(1000);
   await p.screenshot({ path: path.join(OUT, '10_purified.png') });
+  // ---- 第3段階：世界の層 ----
+  // 11. 騎士のいる柵の村（NPC の騎士と、そこで暮らす住民）
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    g.undead.length = 0;
+    while (g.night) g.update(1 / 30, null);
+    while (g.clock.t < 100) g.update(1 / 30, null);
+    g.weather = 'clear'; g.banner = null;
+    const v = g.settlements.find((s) => s.knightId != null && !s.fallen) ?? g.settlements[1];
+    window.__vil = v.id;
+    g.knight.x = v.x + 40; g.knight.y = v.y + 70; g.knight.offhand = 'shield';
+    for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
+    for (let i = 0; i < 30 * 8; i++) g.update(1 / 30, null);
+    const n = g.npc(v.knightId);
+    if (n) { n.x = g.knight.x + 24; n.y = g.knight.y - 6; n.patrol = -1; }
+    r.cam.zoom = 2.2; r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = v.x + 20; r.cam.y = v.y + 30;
+  });
+  await p.waitForTimeout(900);
+  await p.screenshot({ path: path.join(OUT, '11_other_village.png') });
+  // 12. 移り住みを頼まれた住民を連れて歩く（案内・護衛）
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    const home = g.home;
+    const v = g.settlement(window.__vil);
+    const who = g.living.filter((x) => x.age >= 15).slice(0, 2);
+    for (const x of who) window.__travel.askToMove(g, x, v);
+    const mx = (home.x * 0.6 + v.x * 0.4), my = (home.y * 0.6 + v.y * 0.4);
+    g.knight.x = mx; g.knight.y = my;
+    who.forEach((x, k) => { x.inside = null; x.x = mx - 24 - k * 16; x.y = my + 8 + k * 10; x.path = []; });
+    for (let i = 0; i < 30; i++) g.update(1 / 30, { mx: 0.6, my: 0.2, aimX: g.knight.x + 10, aimY: g.knight.y, attack: false, block: false, dodge: false, swap: false });
+    r.cam.zoom = 3.0; r.cam.x = g.knight.x - 20; r.cam.y = g.knight.y;
+  });
+  await p.waitForTimeout(800);
+  await p.screenshot({ path: path.join(OUT, '12_escort.png') });
+  // 13. 住民手帳の「集落」の頁
+  await p.keyboard.press('Tab');
+  await p.waitForTimeout(400);
+  await p.keyboard.press('Tab');
+  await p.waitForTimeout(800);
+  await p.screenshot({ path: path.join(OUT, '13_settlements.png') });
+  await p.keyboard.press('Escape');
+  // 14. 騎士のいない聖堂で、縛られ直す儀式
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    for (const x of g.residents) if (x.trip && x.trip.follow) { x.trip.follow = false; }
+    const c = g.settlements.find((s) => !s.fallen && s.id !== g.boundSid && s.knightId == null);
+    const ch = g.buildings.find((b) => b.type === 'chapel' && b.sid === c.id);
+    g.knight.x = ch.doorX; g.knight.y = ch.doorY + 4;
+    for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
+    // 扉の前の住民はよけてもらう。
+    window.__upd3 = g.update; g.update = () => {};
+    for (const x of g.residents) if (x.alive && Math.hypot(x.x - ch.doorX, x.y - ch.doorY) < 60) { x.x += 90; x.y += 40; x.task = null; x.sayText = null; }
+    r.cam.zoom = 3.0; r.cam.x = ch.x; r.cam.y = ch.y + 30;
+  });
+  await p.waitForTimeout(600);
+  await p.keyboard.press('KeyF');
+  await p.waitForTimeout(3500);
+  await p.screenshot({ path: path.join(OUT, '14_rite.png') });
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => { window.__av.game.update = window.__upd3; });
   console.log(errs.join('\n') || 'no errors');
   await b.close();
 })();

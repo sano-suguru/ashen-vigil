@@ -5,7 +5,7 @@
 //      WebGL が使えない時と「画面の効果：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
 //   3. 画面の上の文字（overlay）：吹き出し・調べる札・体力の棒・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game } from '../game/game';
-import type { Building, Resident, Undead } from '../game/types';
+import type { Building, Resident, Undead, NpcKnight } from '../game/types';
 import { Ground } from './ground';
 import { getBaked, SQ, BAKE } from './stack';
 import { BUILD_DEFS, isWall } from '../game/buildings';
@@ -18,7 +18,7 @@ import { postOf } from '../game/residents';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
-import { pileLeft, carried, CARRY_MAX } from '../game/expedition';
+import { pileLeft, load, CARRY_MAX } from '../game/expedition';
 
 export class Camera {
   x = 0;
@@ -497,9 +497,9 @@ export class Renderer {
   private drawGroundMarks(g: Game, ex: RenderExtras): void {
     const ctx = this.ctx, cam = this.cam;
     // 見張りの持ち場。
-    for (const r of g.residents) {
-      if (!r.alive || r.job !== 'watchman') continue;
-      const p = postOf(g, r);
+    for (const r of g.living) {
+      if (r.job !== 'watchman') continue;
+      const p = postOf(g, g.home, r);
       const s = cam.toScreen(p.x, p.y);
       ctx.strokeStyle = 'rgba(156,128,64,0.45)';
       ctx.lineWidth = 1.5 * this.dpr;
@@ -578,6 +578,7 @@ export class Renderer {
       if (!inView(p.x, p.y, 40)) continue;
       let name: ModelName = p.kind as ModelName;
       let variant = p.variant;
+      if (p.hidden) continue;
       if (p.kind === 'tree' && p.amount <= 0) { name = 'stump'; variant = 0; }
       if (p.kind === 'rock' && p.amount <= 0) continue;
       if (p.kind === 'stump') { name = 'stump'; variant = 0; }
@@ -627,17 +628,11 @@ export class Renderer {
       list.push({ key: keyOf(r.x, r.y), draw: () => this.drawResident(g, r, ex) });
     }
 
-    // 流れ者。
-    const w = g.wanderer;
-    if (w && inView(w.x, w.y)) {
-      list.push({
-        key: keyOf(w.x, w.y),
-        draw: () => {
-          this.shadow(w.x, w.y, 5);
-          const dirToVillage = Math.atan2(g.world.vy - w.y, g.world.vx - w.x);
-          this.drawSprite(residentSprite(w.look, cam.dirOf(dirToVillage), 'idle', 0), w.x, w.y);
-        },
-      });
+    // NPC の騎士。
+    for (const n of g.npcs) {
+      if (n.gone || !inView(n.x, n.y)) continue;
+      if (n.dead && n.actionT > 6) continue;
+      list.push({ key: keyOf(n.x, n.y), draw: () => this.drawNpc(g, n, ex.time) });
     }
 
     // アンデッド。
@@ -838,8 +833,8 @@ export class Renderer {
       const s = this.cam.toScreen(k.x, k.y, 34);
       this.bar(s.x, s.y, 16 * this.cam.zoom, k.channel.t / k.channel.total, '#3a3633', k.channel.kind === 'altar' ? '#b8c890' : '#c8a860');
     }
-    // 運んでいる鉄（背負い袋）。
-    const n = carried(g);
+    // 運んでいる物（背負い袋）。
+    const n = load(g);
     if (n > 0 && !k.dead) {
       const s = this.cam.toScreen(k.x, k.y, 31);
       const z = this.cam.zoom;
@@ -850,6 +845,24 @@ export class Renderer {
         ctx.fillStyle = n >= CARRY_MAX ? '#c8a860' : '#8a8f96';
         ctx.fillRect(Math.round(s.x - 5.5 * z), Math.round(s.y - 1.5 * z), Math.ceil((11 * n / CARRY_MAX) * z), Math.ceil(2 * z));
       });
+    }
+  }
+
+  private drawNpc(g: Game, n: NpcKnight, time: number): void {
+    this.shadow(n.x, n.y, 6, 0.35);
+    let pose: 'idle' | 'walk' | 'attack' | 'hurt' | 'down' = 'idle';
+    let frame = Math.floor(n.anim);
+    if (n.dead) pose = 'down';
+    else if (n.action === 'attack') { pose = 'attack'; frame = n.actionT < 0.2 ? 0 : n.actionT < 0.38 ? 1 : 2; }
+    else if (n.action === 'hurt') pose = 'hurt';
+    else if (n.moving) pose = 'walk';
+    const torch = g.night && !n.dead;
+    if (torch && pose !== 'walk' && pose !== 'attack') frame = Math.floor(time * 8);
+    const sp = knightSprite(torch ? 'torch' : 'shield', this.cam.dirOf(n.facing), pose, frame, n.gear);
+    this.drawSprite(sp, n.x, n.y, 0, 1, n.action === 'hurt');
+    if (!n.dead && n.hp < n.maxHp) {
+      const s = this.cam.toScreen(n.x, n.y, 32);
+      this.bar(s.x, s.y, 12 * this.cam.zoom, n.hp / n.maxHp, '#3a3633', '#a85a40');
     }
   }
 

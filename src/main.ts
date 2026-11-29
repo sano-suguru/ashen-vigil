@@ -137,6 +137,7 @@ input.onKey = (code) => {
   }
   if (code === 'Tab') {
     if (ui.mode === 'none') { ui.notebook(game); game.play('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'people') { ui.places(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook') { ui.closeModal(); game.play('ui_close'); }
     return true;
   }
@@ -210,7 +211,7 @@ function frame(dt: number): void {
       const inp = knightInput();
       if (placing && input.lmbPressed) {
         const p = screenToWorld(input.mouseX, input.mouseY);
-        if (dist(p.x, p.y, game.world.vx, game.world.vy) > RING_R + 60) ui.toast('持ち場は村の近くでなければならない。');
+        if (dist(p.x, p.y, game.home.x, game.home.y) > RING_R + 60) ui.toast('持ち場は村の近くでなければならない。');
         else {
           placing.postX = p.x;
           placing.postY = p.y;
@@ -245,7 +246,6 @@ function frame(dt: number): void {
   let prompt = null;
   if (target && !paused && !game.resting) {
     const p = promptText(target);
-    if (target.kind === 'wanderer' && game.wanderer) { p.x = game.wanderer.x; p.y = game.wanderer.y; p.z = 30; }
     prompt = p;
   }
   const placingAt = placing ? screenToWorld(input.mouseX, input.mouseY) : null;

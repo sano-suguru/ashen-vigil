@@ -140,19 +140,32 @@ export function cellCenter(k: number): { x: number; y: number } {
 }
 
 /**
- * アンデッドの流れ場。村の標的（住民のいる建物の扉、聖堂）からの距離。
+ * アンデッドの流れ場。集落の標的（住民のいる建物の扉、聖堂）からの距離。
  * 柵や門は壊せば通れるので、高い費用で通れるものとして扱う。
+ * 世界全体ではなく、集落の周り（窓）だけを計算する。窓の外では -1 を返すので、呼ぶ側は集落へまっすぐ向かう。
  */
 export class FlowField {
-  readonly cost = new Float32Array(GRID_W * GRID_H);
-  version = -1;
+  /** 窓の左上の格子と大きさ。 */
+  gx0 = 0;
+  gy0 = 0;
+  w = 0;
+  h = 0;
+  cost = new Float32Array(0);
 
-  compute(world: World, targets: { x: number; y: number }[], wallCost: (owner: number) => number): void {
+  /** 窓（中心 cx, cy・半径 half）を決めて計算する。 */
+  compute(world: World, cx: number, cy: number, half: number, targets: { x: number; y: number }[], wallCost: (owner: number) => number): void {
+    const gx0 = Math.max(1, Math.floor((cx - half) / CELL)), gy0 = Math.max(1, Math.floor((cy - half) / CELL));
+    const gx1 = Math.min(GRID_W - 2, Math.ceil((cx + half) / CELL)), gy1 = Math.min(GRID_H - 2, Math.ceil((cy + half) / CELL));
+    const w = gx1 - gx0 + 1, h = gy1 - gy0 + 1;
+    if (this.cost.length !== w * h) this.cost = new Float32Array(w * h);
+    this.gx0 = gx0; this.gy0 = gy0; this.w = w; this.h = h;
     const cost = this.cost;
     cost.fill(1e9);
     const open = new Heap();
     for (const t of targets) {
-      const k = world.cellOf(t.x, t.y);
+      const tx = Math.floor(t.x / CELL) - gx0, ty = Math.floor(t.y / CELL) - gy0;
+      if (tx < 0 || ty < 0 || tx >= w || ty >= h) continue;
+      const k = tx + ty * w;
       cost[k] = 0;
       open.push(k, 0);
     }
@@ -160,15 +173,16 @@ export class FlowField {
     while (open.size) {
       const cur = open.pop();
       const c0 = cost[cur];
-      const cx = cur % GRID_W, cy = (cur / GRID_W) | 0;
+      const lx = cur % w, ly = (cur / w) | 0;
       for (let d = 0; d < 8; d++) {
-        const nx = cx + DX[d], ny = cy + DY[d];
-        if (nx < 1 || ny < 1 || nx >= GRID_W - 1 || ny >= GRID_H - 1) continue;
-        const nk = nx + ny * GRID_W;
-        const v = nav[nk];
+        const nx = lx + DX[d], ny = ly + DY[d];
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const nk = nx + ny * w;
+        const wk = nx + gx0 + (ny + gy0) * GRID_W;
+        const v = nav[wk];
         if (v === N_BLOCK || v === N_BUILDING) continue;
         let step = DC[d];
-        if (v === N_WALL || v === N_GATE) step += wallCost(world.navOwner[nk]);
+        if (v === N_WALL || v === N_GATE) step += wallCost(world.navOwner[wk]);
         const nc = c0 + step;
         if (nc < cost[nk]) {
           cost[nk] = nc;
@@ -178,17 +192,26 @@ export class FlowField {
     }
   }
 
-  /** 次に向かう隣の格子。なければ -1。 */
+  /** その地点の距離（窓の外・届かない所は 1e9）。 */
+  costAt(world: World, x: number, y: number): number {
+    const k = world.cellOf(x, y);
+    const lx = (k % GRID_W) - this.gx0, ly = ((k / GRID_W) | 0) - this.gy0;
+    if (lx < 0 || ly < 0 || lx >= this.w || ly >= this.h) return 1e9;
+    return this.cost[lx + ly * this.w];
+  }
+
+  /** 次に向かう隣の格子（世界の格子番号）。窓の外や行き止まりは -1。 */
   next(world: World, x: number, y: number): number {
     const k = world.cellOf(x, y);
-    const cx = k % GRID_W, cy = (k / GRID_W) | 0;
-    let best = -1, bc = this.cost[k];
+    const lx = (k % GRID_W) - this.gx0, ly = ((k / GRID_W) | 0) - this.gy0;
+    if (lx < 0 || ly < 0 || lx >= this.w || ly >= this.h) return -1;
+    let best = -1, bc = this.cost[lx + ly * this.w];
+    if (bc >= 1e9) return -1;
     for (let d = 0; d < 8; d++) {
-      const nx = cx + DX[d], ny = cy + DY[d];
-      if (nx < 0 || ny < 0 || nx >= GRID_W || ny >= GRID_H) continue;
-      const nk = nx + ny * GRID_W;
-      const c = this.cost[nk] + (d >= 4 ? 0.01 : 0);
-      if (c < bc) { bc = c; best = nk; }
+      const nx = lx + DX[d], ny = ly + DY[d];
+      if (nx < 0 || ny < 0 || nx >= this.w || ny >= this.h) continue;
+      const c = this.cost[nx + ny * this.w] + (d >= 4 ? 0.01 : 0);
+      if (c < bc) { bc = c; best = nx + this.gx0 + (ny + this.gy0) * GRID_W; }
     }
     return best;
   }

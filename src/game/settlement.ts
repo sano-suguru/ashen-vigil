@@ -1,0 +1,299 @@
+// 集落：誕生（最初の三つ・開拓者が開く集落・再入植）と陥落。設計書 §3・§14。
+import type { Game } from './game';
+import type { Building, Resident, Settlement, BuildingType } from './types';
+import type { Job } from '../art/pixels';
+import { dist } from '../core/math';
+import { RING_R, RING_SEGMENTS, RAID_RANGE } from './constants';
+import { isStanding, isWall } from './buildings';
+import { makeGates, SETTLEMENT_NAMES, IRON_PER_PILE } from '../world/world';
+import { Rng } from '../core/rng';
+import * as Village from './village';
+import * as Residents from './residents';
+import * as Npc from './npc';
+
+export function chapelOf(g: Game, s: Settlement | undefined): Building | undefined {
+  if (!s) return undefined;
+  return g.bOf(s).find((b) => b.type === 'chapel');
+}
+
+/** 集落の聖堂が立っているか。落ちた集落の聖堂は崩れたものとみなす。 */
+export function chapelStanding(g: Game, s: Settlement | undefined): boolean {
+  if (!s || s.fallen) return false;
+  const ch = chapelOf(g, s);
+  return !!ch && isStanding(ch);
+}
+
+/** 輪の内側（margin だけ広げて）にあるか。 */
+export function inRing(s: Settlement, x: number, y: number, margin = 0): boolean {
+  return Math.abs(x - s.x) < RING_R + margin && dist(x, y, s.x, s.y) < RING_R + margin;
+}
+
+/** その地点を囲む、生きている集落。 */
+export function settlementAt(g: Game, x: number, y: number, margin = 0): Settlement | undefined {
+  return g.settlements.find((s) => !s.fallen && inRing(s, x, y, margin));
+}
+
+export function nearestSettlement(g: Game, x: number, y: number, ok: (s: Settlement) => boolean = (s) => !s.fallen): Settlement | undefined {
+  let best: Settlement | undefined, bd = 1e9;
+  for (const s of g.settlements) {
+    if (!ok(s)) continue;
+    const d = dist(x, y, s.x, s.y);
+    if (d < bd) { bd = d; best = s; }
+  }
+  return best;
+}
+
+export function watchCount(g: Game, s: Settlement): number {
+  return g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15).length;
+}
+
+/** 騎士がいる集落の様子を覚える（集落の一覧に出す）。 */
+export function updateSeen(g: Game): void {
+  const k = g.knight;
+  for (const s of g.settlements) {
+    if (!inRing(s, k.x, k.y, 60) && !(s.fallen && s.seen && dist(k.x, k.y, s.x, s.y) < RING_R + 60)) continue;
+    const npc = g.npc(s.knightId);
+    s.seen = {
+      day: g.clock.day,
+      pop: s.fallen ? 0 : g.rOf(s).length,
+      tier: s.fallen ? '廃村' : Village.tier(g, s).name,
+      watch: s.fallen ? 0 : watchCount(g, s),
+      knight: s.id === g.boundSid || (!!npc && !npc.gone),
+      fallen: s.fallen,
+    };
+  }
+}
+
+function unusedName(g: Game, rng: Rng): string {
+  const used = new Set(g.settlements.map((s) => s.name));
+  const free = SETTLEMENT_NAMES.filter((n) => !used.has(n));
+  if (free.length) return rng.pick(free);
+  return `${rng.pick(SETTLEMENT_NAMES)}${['新田', '東', '西', '下'][g.settlements.length % 4]}`;
+}
+
+function createSettlement(g: Game, name: string, x: number, y: number, foundedDay: number): Settlement {
+  const s: Settlement = {
+    id: g.settlements.length, name, x, y, gates: makeGates(x, y), foundedDay, fallen: false,
+    stock: { food: 0, wood: 0, stone: 0, iron: 0 }, priority: null, forge: null, knightId: null,
+    raid: null, raidsSurvived: 0, nextPioneerDay: foundedDay + 6, nextMigrantDay: foundedDay + 3,
+  };
+  g.settlements.push(s);
+  g.world.openSettlement(x, y);
+  return s;
+}
+
+function done(b: Building | null): Building | null {
+  if (b) { b.progress = 1; b.supplied = true; }
+  return b;
+}
+
+function people(g: Game, s: Settlement, jobs: Job[], note: string): Resident[] {
+  const out: Resident[] = [];
+  for (const job of jobs) {
+    const age = job === 'none' ? g.rng.int(6, 13) : job === 'priest' ? g.rng.int(44, 58) : g.rng.int(18, 42);
+    const r = g.makeResident(s.id, g.rng.chance(0.5) ? 'm' : 'f', age, job, 'founder', s.x + g.rng.range(-50, 50), s.y + 30 + g.rng.range(-20, 30));
+    g.note(r, note);
+    out.push(r);
+  }
+  // 年の近い男女を何組か夫婦にする。
+  const adults = out.filter((r) => r.age >= 17 && r.age <= 50);
+  for (const m of adults.filter((r) => r.sex === 'm')) {
+    const w = adults.find((o) => o.sex === 'f' && o.spouseId == null && Math.abs(o.age - m.age) < 12);
+    if (!w || m.spouseId != null || !g.rng.chance(0.6)) continue;
+    m.spouseId = w.id;
+    w.spouseId = m.id;
+    g.note(m, `${w.name}と夫婦である。`);
+    g.note(w, `${m.name}と夫婦である。`);
+  }
+  return out;
+}
+
+/** 最初の世界：プレイヤーの集落と、ほかに二つ（設計書 §6・§14）。 */
+export function setupWorld(g: Game): void {
+  const rng = new Rng(g.world.seed ^ 0x2c1b3c6d);
+  const [st0, ...others] = g.world.starts;
+  // プレイヤーの集落（第2段階と同じ始まり）。
+  const s0 = createSettlement(g, unusedName(g, rng), st0.x, st0.y, 1);
+  const { x: vx, y: vy } = s0;
+  const chapel = g.addBuilding(s0, 'chapel', vx, vy - 45, 0, true);
+  chapel.hp = Math.round(chapel.maxHp * 0.55);
+  g.addBuilding(s0, 'well', vx + 70, vy + 40, 0, true);
+  g.addBuilding(s0, 'noticeboard', vx - 62, vy + 20, 0, true);
+  const house = g.addBuilding(s0, 'house', vx - 100, vy + 82, 0, true);
+  house.hp = Math.round(house.maxHp * 0.45);
+  const farm = g.addBuilding(s0, 'farm', vx + 110, vy + 118, 0, true);
+  farm.growth = 0.35;
+  s0.stock = { food: 18, wood: 16, stone: 6, iron: 0 };
+  const jobs: Job[] = ['priest', 'farmer', 'carpenter', 'gatherer'];
+  const sexes: ('m' | 'f')[] = g.rng.chance(0.5) ? ['m', 'f', 'm', 'f'] : ['f', 'm', 'f', 'm'];
+  const founders = jobs.map((job, i) => {
+    const age = job === 'priest' ? g.rng.int(48, 58) : g.rng.int(19, 40);
+    return g.makeResident(s0.id, sexes[i], age, job, 'founder', vx + g.rng.range(-40, 40), vy + 40 + g.rng.range(-10, 20));
+  });
+  const [a, b] = [founders[1], founders[2]];
+  if (a.sex !== b.sex) {
+    a.spouseId = b.id;
+    b.spouseId = a.id;
+    g.note(a, `${b.name}と夫婦である。`);
+    g.note(b, `${a.name}と夫婦である。`);
+  }
+  for (const r of founders) {
+    g.note(r, '村が落ちた夜を生き延びた。');
+    r.homeId = house.id;
+  }
+  g.boundSid = s0.id;
+
+  // 騎士のいる「柵の村」（住民 10 人ほど）。
+  if (others[0]) {
+    const s = createSettlement(g, unusedName(g, rng), others[0].x, others[0].y, -9);
+    s.raidsSurvived = 10;
+    g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true);
+    g.addBuilding(s, 'well', s.x + 70, s.y + 40, 0, true);
+    g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);
+    for (const t of ['house', 'house', 'house', 'storehouse', 'farm', 'farm', 'farm', 'brazier', 'brazier'] as BuildingType[]) done(Village.plan(g, s, t));
+    for (let i = 0; i < RING_SEGMENTS; i++) done(Village.plan(g, s, 'palisade'));
+    done(Village.plan(g, s, 'watchtower'));
+    s.stock = { food: 40, wood: 30, stone: 20, iron: 4 };
+    people(g, s, ['priest', 'carpenter', 'farmer', 'farmer', 'gatherer', 'gatherer', 'hunter', 'watchman', 'watchman', 'none'], 'この村の柵の内で、幾つもの夜を越えてきた。');
+    Npc.create(g, s);
+    Residents.assignHomes(g, s);
+  }
+  // 騎士のいない「野営地」（住民 3 人ほど）。
+  if (others[1]) {
+    const s = createSettlement(g, unusedName(g, rng), others[1].x, others[1].y, 1);
+    const ch = g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true);
+    ch.hp = Math.round(ch.maxHp * 0.45);
+    g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);
+    done(Village.plan(g, s, 'house'));
+    done(Village.plan(g, s, 'farm'));
+    s.stock = { food: 14, wood: 12, stone: 4, iron: 0 };
+    people(g, s, ['priest', 'carpenter', 'farmer'], '焼けた村から逃れ、ここに火を焚いた。');
+    Residents.assignHomes(g, s);
+  }
+  g.navDirty = true;
+}
+
+/** 集落を開く（開拓者が着いた）。浄化した廃村なら、そこに住み直す。 */
+export function found(g: Game, x: number, y: number, founders: Resident[], from: Settlement | undefined, siteId?: number): Settlement {
+  const rng = new Rng((g.world.seed ^ g.clock.day * 7919) + g.settlements.length);
+  // 落ちた集落の跡なら、同じ名で住み直す。
+  const old = g.settlements.find((o) => o.fallen && dist(o.x, o.y, x, y) < RING_R);
+  if (old) {
+    x = old.x;
+    y = old.y;
+    for (const b of g.buildings.filter((b) => b.sid === old.id)) g.removeBuilding(b);
+  }
+  const name = old ? old.name : unusedName(g, rng);
+  const s = createSettlement(g, name, x, y, g.clock.day);
+  const ch = g.addBuilding(s, 'chapel', x, y - 45, 0, true);
+  ch.hp = Math.round(ch.maxHp * 0.4);
+  g.addBuilding(s, 'noticeboard', x - 62, y + 20, 0, true);
+  s.stock = { food: 10 + founders.length * 10, wood: 30, stone: 8, iron: 0 };
+  // 最初に畑を一面、耕すつもりで縄を張る。
+  Village.plan(g, s, 'farm');
+  for (const r of founders) {
+    r.sid = s.id;
+    r.trip = null;
+    r.task = null;
+    r.homeId = null;
+    r.path = [];
+    g.note(r, `${name}${old ? 'に戻り、住み直した' : 'を開いた'}。`);
+  }
+  g.residentsChanged();
+  Residents.assignJobs(g, s);
+  Residents.assignHomes(g, s);
+  const who = founders[0]?.name ?? '開拓者';
+  const text = old
+    ? `${who}たちが${from ? from.name + 'を発ち、' : ''}浄化された${name}の跡に戻り、住み直した。`
+    : `${who}たちが${from ? from.name + 'を発ち、' : ''}新しい土地に${name}を開いた。`;
+  g.report(s, text, 'good', true);
+  if (siteId != null) g.addChronicle(`${g.world.sites[siteId]?.name ?? '廃村'}に、再び人の火がともった。`, 'good');
+  g.navDirty = true;
+  g.flowDirty = true;
+  return s;
+}
+
+/** 集落が落ちた。跡は廃村になる（湧く場所・漁れる場所）。 */
+export function fall(g: Game, s: Settlement): void {
+  if (s.fallen) return;
+  s.fallen = true;
+  s.fallenDay = g.clock.day;
+  s.raid = null;
+  s.forge = null;
+  s.priority = null;
+  for (const b of g.bOf(s)) {
+    if (b.maxHp >= 9000) continue;
+    for (const id of b.occupants) {
+      const r = g.resident(id);
+      if (r) r.inside = null;
+    }
+    b.occupants = [];
+    if (b.progress < 1) { g.removeBuilding(b); continue; }
+    b.broken = true;
+    b.hp = 0;
+  }
+  // 縛られた騎士は、崩れた聖堂ではもう目覚めない。
+  const npc = g.npc(s.knightId);
+  if (npc && !npc.gone) Npc.lose(g, npc, `${s.name}が落ち、聖堂は崩れた。騎士${npc.name}は、もう目覚めない。`);
+  s.knightId = null;
+  // 跡は廃村になる。蓄えの鉄は瓦礫に埋もれる。
+  const rng = new Rng(g.world.seed ^ (s.id * 104729 + g.clock.day));
+  const site = g.world.addSite('ruin', `${s.name}の跡`, s.x, s.y, 150, rng);
+  const pileCount = Math.max(3, Math.min(10, 3 + Math.floor(s.stock.iron / IRON_PER_PILE)));
+  const before = g.world.piles.length;
+  g.world.placePiles(rng, site, pileCount);
+  for (let i = before; i < g.world.piles.length; i++) g.piles.push(IRON_PER_PILE);
+  g.siteState.push({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 });
+  s.ruinSiteId = site.id;
+  s.stock = { food: 0, wood: 0, stone: 0, iron: 0 };
+  g.world.burnSettlement(s.x, s.y);
+  // 門の外で待っていた者は、また旅に出る。
+  for (const r of g.residents) if (r.alive && r.trip?.waitAt === s.id) r.trip.waitAt = undefined;
+  g.flows.delete(s.id);
+  g.navDirty = true;
+  g.flowDirty = true;
+  g.addLog(`${s.name}は落ちた。最後の灯が消え、跡は廃村となった。`, 'death', true);
+  if (s.id === g.boundSid) {
+    g.banner = { text: `${s.name}は落ちた`, sub: '縛られた聖堂は崩れた。次に倒れる前に、別の聖堂で儀式を行え。', t: 0 };
+    if (g.knight.dead) g.endByChapel();
+  }
+  g.checkFall();
+}
+
+/** 新しい集落を開ける場所か（ほかの集落・浄化していない場所から離れている）。 */
+export function roomFor(g: Game, x: number, y: number): boolean {
+  if (!g.world.settlementRoom(x, y)) return false;
+  for (const s of g.settlements) {
+    const d = dist(x, y, s.x, s.y);
+    if (!s.fallen && d < 760) return false;
+    if (s.fallen && d < 400 && d > 10) return false;
+  }
+  for (const st of g.world.sites) {
+    if (st.purified) continue;
+    if (dist(x, y, st.x, st.y) < st.r + RING_R + 140) return false;
+  }
+  return true;
+}
+
+/** 開拓の行き先を探す。浄化した廃村を空いた土地より優先する（設計書 §14）。 */
+export function pickFoundingSpot(g: Game, from: Settlement): { x: number; y: number; siteId?: number } | null {
+  const ruins = g.world.sites
+    .filter((st) => st.kind === 'ruin' && st.purified && dist(st.x, st.y, from.x, from.y) < 2600)
+    .filter((st) => !g.settlements.some((s) => !s.fallen && dist(s.x, s.y, st.x, st.y) < 760))
+    .filter((st) => g.world.settlementRoom(st.x, st.y))
+    .sort((a, b) => dist(a.x, a.y, from.x, from.y) - dist(b.x, b.y, from.x, from.y));
+  if (ruins.length) return { x: ruins[0].x, y: ruins[0].y, siteId: ruins[0].id };
+  // 空いた土地：浄化していない場所が近くに少ない所を選ぶ。
+  let best: { x: number; y: number } | null = null, bs = 1e9;
+  for (let t = 0; t < 80; t++) {
+    const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(800, 1600);
+    const x = from.x + Math.cos(a) * d, y = from.y + Math.sin(a) * d * 0.7;
+    if (!roomFor(g, x, y)) continue;
+    const near = g.world.sites.filter((st) => !st.purified && dist(st.x, st.y, x, y) < RAID_RANGE).length;
+    const score = near * 1000 + d;
+    if (score < bs) { bs = score; best = { x, y }; }
+  }
+  return best;
+}
+
+export { isWall };

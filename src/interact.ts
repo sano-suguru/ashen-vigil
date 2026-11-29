@@ -1,20 +1,21 @@
 // F キー：調べる・拾う・話す。近くの対象を選び、対話を開く。
 import type { Game } from './game/game';
-import type { Building, Resident, BuildingType, Drop, Site, GearSlot } from './game/types';
+import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight, Settlement } from './game/types';
 import type { UI, DialogOption } from './ui/ui';
 import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall } from './game/buildings';
-import { priorityBlocker, canAfford, priorityCost, priorityName } from './game/village';
-import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE } from './game/expedition';
+import { priorityBlocker, canAfford, priorityCost, priorityName, tier } from './game/village';
+import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, takeFood, load, carryText, riteBlocker, startRite, CARRY_MAX } from './game/expedition';
 import { personLabel, pickLine } from './game/lines';
 import { eat, priestHeal } from './game/knight';
-import { acceptWanderer, refuseWanderer } from './game/residents';
+import { acceptWanderer, refuseWanderer, follow, followers, askToMove, FOLLOW_MAX, TRIP_NAMES } from './game/travel';
+import { chapelOf, watchCount } from './game/settlement';
 import { JOB_NAMES } from './game/lines';
 import { dist } from './core/math';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
+  | { kind: 'npc'; n: NpcKnight }
   | { kind: 'building'; b: Building }
-  | { kind: 'wanderer' }
   | { kind: 'drop'; d: Drop }
   | { kind: 'pile'; i: number; x: number; y: number }
   | { kind: 'altar'; s: Site };
@@ -23,6 +24,8 @@ export interface InteractHooks {
   rest: () => void;
   beginPlacing: (r: Resident) => void;
 }
+
+const RES_NAMES: Record<string, string> = { food: '食料', wood: '木材', stone: '石', iron: '鉄' };
 
 function buildingReach(k: { x: number; y: number }, b: Building): number {
   if (isWall(b.type)) return dist(k.x, k.y, b.x, b.y) - b.w / 2;
@@ -34,7 +37,6 @@ export function findTarget(g: Game): Target | null {
   const k = g.knight;
   if (k.dead) return null;
   if (k.channel) return null;
-  if (g.wanderer && dist(k.x, k.y, g.wanderer.x, g.wanderer.y) < 34) return { kind: 'wanderer' };
   let best: Target | null = null, bd = 22;
   for (const d of g.drops) {
     const dd = dist(k.x, k.y, d.x, d.y);
@@ -43,7 +45,7 @@ export function findTarget(g: Game): Target | null {
   if (best) return best;
   bd = 20;
   g.world.piles.forEach((p, i) => {
-    if (pileLeft(g, i) <= 0) return;
+    if (Math.abs(p.x - k.x) > 30 || pileLeft(g, i) <= 0) return;
     const dd = dist(k.x, k.y, p.x, p.y);
     if (dd < bd) { bd = dd; best = { kind: 'pile', i, x: p.x, y: p.y }; }
   });
@@ -53,15 +55,22 @@ export function findTarget(g: Game): Target | null {
     return { kind: 'altar', s };
   }
   bd = 26;
+  for (const n of g.npcs) {
+    if (n.dead || n.gone) continue;
+    const d = dist(k.x, k.y, n.x, n.y);
+    if (d < bd) { bd = d; best = { kind: 'npc', n }; }
+  }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null) continue;
+    if (!r.alive || r.inside != null || Math.abs(r.x - k.x) > 40) continue;
+    // 門の外で待つ流れ者は、少し遠くからでも話せる。
+    const reach = r.trip?.waitAt != null ? 34 : 26;
     const d = dist(k.x, k.y, r.x, r.y);
-    if (d < bd) { bd = d; best = { kind: 'resident', r }; }
+    if (d < reach && (best == null || d < bd)) { bd = d; best = { kind: 'resident', r }; }
   }
   if (best) return best;
   bd = 12;
   for (const b of g.buildings) {
-    if (b.progress <= 0) continue;
+    if (b.progress <= 0 || Math.abs(b.x - k.x) > 120 || Math.abs(b.y - k.y) > 120) continue;
     const d = buildingReach(k, b);
     if (d < bd) { bd = d; best = { kind: 'building', b }; }
   }
@@ -69,17 +78,20 @@ export function findTarget(g: Game): Target | null {
 }
 
 export function promptText(t: Target): { x: number; y: number; z: number; text: string } {
-  if (t.kind === 'wanderer') return { x: 0, y: 0, z: 0, text: 'F：流れ者と話す' };
-  if (t.kind === 'drop') return { x: t.d.x, y: t.d.y, z: 14, text: `F：落とした鉄を拾う（${t.d.amt}）` };
+  if (t.kind === 'drop') return { x: t.d.x, y: t.d.y, z: 14, text: `F：落とした${RES_NAMES[t.d.res]}を拾う（${t.d.amt}）` };
   if (t.kind === 'pile') return { x: t.x, y: t.y, z: 18, text: 'F：瓦礫を漁る' };
   if (t.kind === 'altar') return { x: t.s.altarX, y: t.s.altarY, z: 30, text: 'F：穢れた祭壇を調べる' };
-  if (t.kind === 'resident') return { x: t.r.x, y: t.r.y, z: 30, text: `F：${t.r.name}と話す` };
+  if (t.kind === 'npc') return { x: t.n.x, y: t.n.y, z: 34, text: `F：騎士${t.n.name}と話す` };
+  if (t.kind === 'resident') {
+    const r = t.r;
+    const what = r.trip?.waitAt != null ? '流れ者' : r.trip ? TRIP_NAMES[r.trip.kind] : '';
+    return { x: r.x, y: r.y, z: 30, text: `F：${what ? what + 'の' : ''}${r.name}と話す` };
+  }
   return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}を調べる` };
 }
 
 export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void {
   g.play('ui_open');
-  if (t.kind === 'wanderer') return talkWanderer(g, ui);
   if (t.kind === 'drop') { ui.toast(pickDrop(g, t.d.id)); return; }
   if (t.kind === 'pile') {
     const why = startSalvage(g, t.i);
@@ -87,7 +99,12 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
     return;
   }
   if (t.kind === 'altar') return inspectAltar(g, ui, t.s);
-  if (t.kind === 'resident') return talkResident(g, ui, t.r, hooks);
+  if (t.kind === 'npc') return talkNpc(g, ui, t.n);
+  if (t.kind === 'resident') {
+    if (t.r.trip?.waitAt != null) return talkWanderer(g, ui, t.r);
+    if (t.r.trip) return talkTraveler(g, ui, t.r);
+    return talkResident(g, ui, t.r, hooks);
+  }
   return inspectBuilding(g, ui, t.b, hooks);
 }
 
@@ -106,14 +123,14 @@ function inspectAltar(g: Game, ui: UI, s: Site): void {
   ui.dialog('穢れた祭壇', body, opts);
 }
 
-/** 鍛冶場：武具を頼む。 */
-function smithyOptions(g: Game, ui: UI, b: Building, body: string[]): DialogOption[] {
-  const tier = smithyTier(g);
-  body.push(`段階：${['', '一', '二', '三'][tier] ?? '一'}段目${b.upgrade ? `（${['', '', '二', '三'][b.upgrade.to]}段目へ増築中 ${Math.floor(b.upgrade.progress * 100)}%）` : ''}　蓄えの鉄：${Math.floor(g.stock.iron)}`);
-  if (tier < 3 && !b.upgrade) body.push(`増築は掲示板で選ぶ。（${['', '', '二', '三'][tier + 1]}段目：${costText(SMITHY_UPGRADE[tier + 1])}）`);
-  if (!hasBlacksmith(g)) body.push('鍛冶屋がいない。');
-  if (g.forge) {
-    const f = g.forge;
+/** 鍛冶場：武具を頼む（その集落の蓄えの鉄で払う）。 */
+function smithyOptions(g: Game, ui: UI, s: Settlement, b: Building, body: string[]): DialogOption[] {
+  const tierN = smithyTier(g, s);
+  body.push(`段階：${['', '一', '二', '三'][tierN] ?? '一'}段目${b.upgrade ? `（${['', '', '二', '三'][b.upgrade.to]}段目へ増築中 ${Math.floor(b.upgrade.progress * 100)}%）` : ''}　蓄えの鉄：${Math.floor(s.stock.iron)}`);
+  if (tierN < 3 && !b.upgrade && s.id === g.boundSid) body.push(`増築は掲示板で選ぶ。（${['', '', '二', '三'][tierN + 1]}段目：${costText(SMITHY_UPGRADE[tierN + 1])}）`);
+  if (!hasBlacksmith(g, s)) body.push('鍛冶屋がいない。');
+  if (s.forge) {
+    const f = s.forge;
     body.push(`鍛冶屋が${GEAR[f.slot][f.level].name}を打っている。（${Math.floor((f.t / f.total) * 100)}%・昼のうちだけ進む）`);
   }
   const k = g.knight;
@@ -122,13 +139,13 @@ function smithyOptions(g: Game, ui: UI, b: Building, body: string[]): DialogOpti
   for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
     GEAR[slot].forEach((def, level) => {
       if (level === 0 || k.gear[slot] >= level) return;
-      const why = forgeBlocker(g, slot, level);
+      const why = forgeBlocker(g, s, slot, level);
       opts.push({
         label: `${def.name}を頼む`,
         note: `　${SLOT_NAMES[slot]}・鉄${def.iron}・${def.desc}${why ? `　― ${why}` : ''}`,
         disabled: !!why,
         action: () => {
-          orderForge(g, slot, level);
+          orderForge(g, s, slot, level);
           g.play('ui_select');
           ui.toast(`鍛冶屋に${def.name}を頼んだ。昼のうちに、半日ほどで打ち上がる。`);
           ui.closeModal();
@@ -144,29 +161,88 @@ function close(ui: UI, g: Game): void {
   ui.closeModal();
 }
 
-function talkWanderer(g: Game, ui: UI): void {
-  const w = g.wanderer!;
-  const fed = g.living.length + 1;
-  ui.dialog(`流れ者　${w.name}`, [
-    `${JOB_NAMES[w.job]}だという、${w.age}歳の${w.sex === 'm' ? '男' : '女'}。`,
-    `「${w.story}」`,
-    `受け入れれば働き手が増えるが、食い扶持も増える。（食料 ${Math.floor(g.stock.food)}・住民 ${fed - 1}人）`,
+function storyOf(r: Resident): string {
+  return r.record.find((n) => n.text.startsWith('「'))?.text ?? '「……」';
+}
+
+function talkWanderer(g: Game, ui: UI, r: Resident): void {
+  const s = g.settlement(r.trip?.waitAt)!;
+  const pop = g.rOf(s).length;
+  ui.dialog(`流れ者　${r.name}`, [
+    `${JOB_NAMES[r.job] || '働き手'}だという、${Math.floor(r.age)}歳の${r.sex === 'm' ? '男' : '女'}。`,
+    storyOf(r),
+    `受け入れれば働き手が増えるが、食い扶持も増える。（${s.name}の食料 ${Math.floor(s.stock.food)}・住民 ${pop}人）`,
   ], [
-    { label: '村に迎え入れる', action: () => { acceptWanderer(g); close(ui, g); } },
-    { label: '追い返す', action: () => { refuseWanderer(g); close(ui, g); } },
+    { label: '村に迎え入れる', action: () => { acceptWanderer(g, r); close(ui, g); } },
+    { label: '追い返す', action: () => { refuseWanderer(g, r); close(ui, g); } },
+    {
+      label: 'ついて来い（ほかの集落へ連れていく）',
+      disabled: followers(g).length >= FOLLOW_MAX,
+      note: followers(g).length >= FOLLOW_MAX ? `（連れていけるのは${FOLLOW_MAX}人まで）` : '',
+      action: () => { ui.toast(follow(g, r, true)); close(ui, g); },
+    },
     { label: 'まだ決めない', action: () => close(ui, g) },
   ]);
 }
 
+/** 旅の途中の者（開拓者・移り住む人・流れ者）。案内・護衛できる。 */
+function talkTraveler(g: Game, ui: UI, r: Resident): void {
+  const t = r.trip!;
+  const to = g.settlement(t.to);
+  const from = g.settlement(t.from);
+  const body: string[] = [];
+  if (t.kind === 'wanderer') {
+    body.push(`${JOB_NAMES[r.job] || '働き手'}だという、${Math.floor(r.age)}歳の${r.sex === 'm' ? '男' : '女'}の流れ者。`, storyOf(r));
+    body.push(to ? `「${to.name}に行けば、迎えてもらえるかもしれない」` : '「どこか、受け入れてくれる所を探している」');
+  } else if (t.kind === 'migrant') {
+    body.push(`${from ? from.name + 'から' : ''}${to ? to.name + 'へ' : ''}移り住む途中の${personLabel(r.age, r.job, r.sex)}。`);
+    body.push(t.follow ? '「騎士さま、遅れずについていきます」' : '「夜が来る前に着きたいものです」');
+  } else {
+    body.push(`${from ? from.name + 'を発った' : ''}開拓者。新しい集落を開く土地へ向かっている。`);
+    body.push('「火を焚ける場所が見つかれば、そこが新しい村になる」');
+  }
+  if (t.follow) body.push('（騎士の後についてきている。目的の集落の柵の内側に入ると、その集落の住民になる。）');
+  const opts: DialogOption[] = [];
+  if (t.kind !== 'pioneer') {
+    if (!t.follow) {
+      const full = followers(g).length >= FOLLOW_MAX;
+      opts.push({
+        label: 'ついて来い（案内する）',
+        disabled: full,
+        note: full ? `（連れていけるのは${FOLLOW_MAX}人まで）` : `（連れている人 ${followers(g).length}/${FOLLOW_MAX}）`,
+        action: () => { ui.toast(follow(g, r, true)); close(ui, g); },
+      });
+    } else opts.push({ label: '一人で行け', action: () => { ui.toast(follow(g, r, false)); close(ui, g); } });
+  }
+  opts.push({ label: '立ち去る', action: () => close(ui, g) });
+  ui.dialog(`${TRIP_NAMES[t.kind]}　${r.name}`, body, opts);
+}
+
+const NPC_LINES = [
+  '「我らは聖堂に縛られた身。この村の灯が消えぬ限り、私は何度でも起き上がる」',
+  '「昼のうちに墓所の番人を減らしておけば、夜は少しは楽になる」',
+  '「あなたも縛られた者か。……互いに、長い夜だな」',
+  '「祭壇の主には、私一人では挑まぬ。それは、あなたのような者の役目だ」',
+];
+
+function talkNpc(g: Game, ui: UI, n: NpcKnight): void {
+  const s = g.settlement(n.sid);
+  const body = [`${s?.name ?? ''}の聖堂に縛られた騎士。`, g.rng.pick(NPC_LINES)];
+  if (n.hp < n.maxHp * 0.6) body.push('（深い傷を負っている）');
+  ui.dialog(`騎士　${n.name}`, body, [{ label: '立ち去る', action: () => close(ui, g) }]);
+}
+
 function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void {
+  const s = g.settlement(r.sid)!;
+  const bound = s.id === g.boundSid;
   const line = pickLine(g.rng, { job: r.job, age: r.age, night: g.night, hungry: r.satiety < 30, hurt: r.hp < 50, grieving: false });
   const opts: DialogOption[] = [];
-  if (r.job === 'watchman' && r.age >= 15) {
+  if (bound && r.job === 'watchman' && r.age >= 15) {
     opts.push({ label: '持ち場を指す', note: '（次に左クリックした所）', action: () => { ui.closeModal(); hooks.beginPlacing(r); } });
     if (r.postX != null) opts.push({ label: '持ち場を門に戻す', action: () => { r.postX = r.postY = null; ui.toast(`${r.name}は門の持ち場に戻る。`); close(ui, g); } });
   }
   if (r.job === 'priest' && r.age >= 15) {
-    const ch = g.chapel;
+    const ch = chapelOf(g, s);
     const nearChapel = ch && isStanding(ch) && dist(r.x, r.y, ch.doorX, ch.doorY) < 90;
     opts.push({
       label: '傷を診てもらう',
@@ -175,18 +251,47 @@ function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void 
       action: () => { ui.toast(priestHeal(g)); close(ui, g); },
     });
   }
-  opts.push({ label: '住民手帳で見る', action: () => ui.notebook(g, r.id) });
+  if (bound && r.age >= 15) {
+    // 頼む：ほかの集落へ移り住んでくれ（騎士が連れていく）。
+    const known = g.settlements.filter((o) => !o.fallen && o.id !== s.id && o.seen && !o.seen.fallen);
+    const full = followers(g).length >= FOLLOW_MAX;
+    opts.push({
+      label: 'ほかの集落へ移り住んでくれ',
+      disabled: !known.length || full,
+      note: !known.length ? '（ほかの集落をまだ知らない）' : full ? `（連れていけるのは${FOLLOW_MAX}人まで）` : '（騎士が連れていく）',
+      action: () => askMove(g, ui, r, known),
+    });
+  }
+  opts.push({ label: '住民手帳で見る', disabled: !bound, action: () => ui.notebook(g, r.id) });
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   const status: string[] = [];
   if (r.hp < 50) status.push('傷を負っている');
   if (r.satiety < 30) status.push('飢えている');
-  ui.dialog(`${r.name}　${personLabel(r.age, r.job, r.sex)}・${Math.floor(r.age)}歳`, [`「${line}」`, ...(status.length ? [`（${status.join('・')}）`] : [])], opts);
+  const where = bound ? '' : `${s.name}の`;
+  ui.dialog(`${r.name}　${where}${personLabel(r.age, r.job, r.sex)}・${Math.floor(r.age)}歳`, [`「${line}」`, ...(status.length ? [`（${status.join('・')}）`] : []), ...(bound ? [] : ['（頼み事ができるのは、縛られている集落の住民だけだ。）'])], opts);
+}
+
+function askMove(g: Game, ui: UI, r: Resident, known: Settlement[]): void {
+  const opts: DialogOption[] = known.map((o) => ({
+    label: `${o.name}へ`,
+    note: `　${o.seen!.tier}・${o.seen!.pop}人（${o.seen!.day}日目に見た）・ここから${Math.round(dist(r.x, r.y, o.x, o.y) / 100) * 100}歩ほど`,
+    action: () => { ui.toast(askToMove(g, r, o)); close(ui, g); },
+  }));
+  opts.push({ label: 'やめる', action: () => close(ui, g) });
+  ui.dialog(`${r.name}に頼む`, ['どの集落へ移り住んでもらうか。騎士が道中を連れていく。', '（目的の集落の柵の内側に入ると、その集落の住民になる。夜になれば近くの集落へ逃げ込む。）'], opts);
 }
 
 function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): void {
+  const s = g.settlement(b.sid)!;
   const def = BUILD_DEFS[b.type];
-  if (b.type === 'noticeboard') return priorityBoard(g, ui);
+  if (s.fallen) {
+    ui.dialog(`${def.name}の跡`, [`${s.name}の${def.name}だったもの。焼け焦げた梁が、灰の中に突き出している。`], [{ label: '立ち去る', action: () => close(ui, g) }]);
+    return;
+  }
+  const bound = s.id === g.boundSid;
+  if (b.type === 'noticeboard') return bound ? priorityBoard(g, ui, s) : settlementBoard(g, ui, s);
   const body: string[] = [def.desc];
+  if (!bound) body.unshift(`${s.name}の${def.name}。`);
   if (b.progress < 1) body.push(`建設中（${Math.floor(b.progress * 100)}%）`);
   else if (b.maxHp < 9000) {
     const pct = Math.round((b.hp / b.maxHp) * 100);
@@ -198,23 +303,47 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
     body.push(`中にいる者：${names.join('、')}`);
   } else if (b.type === 'house' || b.type === 'chapel' || b.type === 'storehouse') body.push('中には誰もいない。');
   if (b.type === 'house') {
-    const dwellers = g.residents.filter((r) => r.alive && r.homeId === b.id).map((r) => r.name);
+    const dwellers = g.rOf(s).filter((r) => r.homeId === b.id).map((r) => r.name);
     body.push(`住んでいる者：${dwellers.length ? dwellers.join('、') : 'なし'}`);
   }
   const opts: DialogOption[] = [];
   const usable = isStanding(b);
-  if (b.type === 'smithy' && usable) opts.push(...smithyOptions(g, ui, b, body));
+  if (b.type === 'smithy' && usable) opts.push(...smithyOptions(g, ui, s, b, body));
   if ((b.type === 'chapel' || b.type === 'storehouse') && usable) {
-    opts.push({ label: '食料を口にする', note: `（食料 ${Math.floor(g.stock.food)}）`, action: () => { ui.toast(eat(g)); close(ui, g); } });
+    const own = bound ? s : null;
+    const food = (g.knight.carrying.food ?? 0) + (own ? own.stock.food : 0);
+    opts.push({ label: '食料を口にする', note: `（${bound ? '蓄えの' : '運んでいる'}食料 ${Math.floor(food)}）`, disabled: food < 1, action: () => { ui.toast(eat(g, own)); close(ui, g); } });
+    // 運ぶ・届ける（設計書 §14）。
+    if (load(g) > 0 && (!bound || (g.knight.carrying.food ?? 0) > 0)) {
+      opts.push({ label: `運んできた物を${s.name}に納める`, note: `（${carryText(g)}）`, action: () => { ui.toast(deliver(g, s)); close(ui, g); } });
+    }
+    if (bound) {
+      const room = CARRY_MAX - load(g);
+      opts.push({
+        label: '食料を受け取る（5）',
+        note: `（運んでいる物 ${carryText(g)}・蓄え ${Math.floor(s.stock.food)}）`,
+        disabled: room <= 0 || s.stock.food < 1,
+        action: () => { ui.toast(takeFood(g, s, 5)); close(ui, g); },
+      });
+    }
   }
   if (b.type === 'chapel' && usable) {
-    const priest = g.residents.find((r) => r.alive && r.job === 'priest' && r.age >= 15 && (r.inside === b.id || dist(r.x, r.y, b.doorX, b.doorY) < 90));
+    const priest = g.rOf(s).find((r) => r.job === 'priest' && r.age >= 15 && (r.inside === b.id || dist(r.x, r.y, b.doorX, b.doorY) < 90));
     opts.push({
       label: '司祭に傷を診てもらう',
       disabled: !priest,
       note: priest ? '' : '（司祭が近くにいない）',
       action: () => { ui.toast(priestHeal(g)); close(ui, g); },
     });
+    if (!bound) {
+      const why = riteBlocker(g, s);
+      opts.push({
+        label: 'この聖堂に縛られ直す儀式を行う',
+        disabled: !!why,
+        note: why ? `　― ${why}` : '（これからはここで目覚める）',
+        action: () => { startRite(g, s); close(ui, g); },
+      });
+    }
   }
   if ((b.type === 'chapel' || b.type === 'house') && usable) {
     opts.push({
@@ -225,31 +354,41 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
     });
   }
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
-  ui.dialog(def.name, body, opts);
+  ui.dialog(bound ? def.name : `${s.name}の${def.name}`, body, opts);
 }
 
-function priorityBoard(g: Game, ui: UI): void {
+function settlementBoard(g: Game, ui: UI, s: Settlement): void {
+  const npc = g.npc(s.knightId);
+  const body = [
+    `${s.name}の掲示板。何を建てるかは、この集落の住民が決めている。（頼み事ができるのは、縛られている集落だけだ。）`,
+    `${tier(g, s).name}・住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士 ${npc && !npc.gone ? npc.name : 'いない'}`,
+    `蓄え：食料 ${Math.floor(s.stock.food)}・木材 ${Math.floor(s.stock.wood)}・石 ${Math.floor(s.stock.stone)}・鉄 ${Math.floor(s.stock.iron)}`,
+  ];
+  ui.dialog(`${s.name}の掲示板`, body, [{ label: '立ち去る', action: () => close(ui, g) }]);
+}
+
+function priorityBoard(g: Game, ui: UI, s: Settlement): void {
   const body = ['村の大工に、次に何を建てるかを示す。示せるのは一つだけ。他のことは住民に任せる。'];
-  body.push(`いまの優先：${g.priority ? priorityName(g, g.priority) : 'なし（住民に任せる）'}`);
-  body.push(`蓄え：木材 ${Math.floor(g.stock.wood)}・石 ${Math.floor(g.stock.stone)}・鉄 ${Math.floor(g.stock.iron)}`);
-  const pending = g.buildings.filter((b) => b.progress < 1 || b.upgrade).map((b) => (b.upgrade ? '鍛冶場の増築' : BUILD_DEFS[b.type].name));
+  body.push(`いまの優先：${s.priority ? priorityName(g, s, s.priority) : 'なし（住民に任せる）'}`);
+  body.push(`蓄え：木材 ${Math.floor(s.stock.wood)}・石 ${Math.floor(s.stock.stone)}・鉄 ${Math.floor(s.stock.iron)}`);
+  const pending = g.bOf(s).filter((b) => b.progress < 1 || b.upgrade).map((b) => (b.upgrade ? '鍛冶場の増築' : BUILD_DEFS[b.type].name));
   if (pending.length) body.push(`建設中：${pending.join('、')}`);
   const opts: DialogOption[] = CHOOSABLE.map((t: BuildingType) => {
-    const blocker = priorityBlocker(g, t);
-    const afford = canAfford(g, t);
+    const blocker = priorityBlocker(g, s, t);
+    const afford = canAfford(g, s, t);
     return {
-      label: `${priorityName(g, t)}${g.priority === t ? '（選択中）' : ''}`,
-      note: `　${costText(priorityCost(g, t))}${blocker ? `　― ${blocker}` : !afford ? '　― 資材が足りない' : ''}`,
+      label: `${priorityName(g, s, t)}${s.priority === t ? '（選択中）' : ''}`,
+      note: `　${costText(priorityCost(g, s, t))}${blocker ? `　― ${blocker}` : !afford ? '　― 資材が足りない' : ''}`,
       disabled: !!blocker,
       action: () => {
-        g.priority = t;
+        s.priority = t;
         g.play('ui_select');
-        ui.toast(`次は${priorityName(g, t)}に取りかかるよう伝えた。`);
+        ui.toast(`次は${priorityName(g, s, t)}に取りかかるよう伝えた。`);
         ui.closeModal();
       },
     };
   });
-  opts.push({ label: '住民に任せる', action: () => { g.priority = null; ui.toast('建てる物は住民に任せた。'); ui.closeModal(); } });
+  opts.push({ label: '住民に任せる', action: () => { s.priority = null; ui.toast('建てる物は住民に任せた。'); ui.closeModal(); } });
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   ui.dialog('掲示板', body, opts);
 }
