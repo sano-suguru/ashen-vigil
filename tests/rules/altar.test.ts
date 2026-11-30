@@ -1,0 +1,214 @@
+// 祭壇と浄化：主が出る・配下を呼ぶ・祭壇を壊す・番人が消える・特別な場所と歴史の場所の主と報い・崩れた大橋
+// （設計書 §5・§17・§20）。穢れの数そのものは miasma.test.ts。
+import { describe, expect, test } from 'vitest';
+import { Game } from '../../src/game/game';
+import type { Site } from '../../src/game/types';
+import * as Ex from '../../src/game/expedition';
+import * as Miasma from '../../src/game/miasma';
+import * as Lore from '../../src/game/lore';
+import { blessed } from '../../src/game/character';
+import { SPECIALS } from '../../src/world/specials';
+import { newGame, run, teleport, guard, fighter, walk, cleanse, breakAltar, finishCleanse, toDay, guardsOf, nearestRuin } from '../helpers/game';
+
+/** 崩れた大橋のある種（種 1〜8 で最初の物。今までの check:stage4 と同じ）。 */
+const BRIDGE_SEED = 2;
+
+describe('祭壇の主', () => {
+  /** 昼に祭壇へ歩いて近づき、主を起こす。 */
+  function wake(g: Game, site: Site) {
+    toDay(g);
+    teleport(g, site.altarX, site.altarY + Ex.LORD_WAKE + 10);
+    g.undead = g.undead.filter((u) => u.leash !== site.id);
+    run(g, 3, { step: 1 / 30, input: () => walk(g, 0, -1, { x: site.altarX, y: site.altarY }), until: () => !!Ex.lordOf(g, site.id) });
+    return Ex.lordOf(g, site.id);
+  }
+
+  test('祭壇に近づくと主が現れ、体力が半分を切ると配下を呼ぶ', () => {
+    const g = newGame();
+    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+    const lord = wake(g, site);
+    expect(lord).toBeDefined(); // S2-21
+    expect(lord!.summoned).toBeFalsy();
+    // S2-23（半分の少し上から斬りはじめる）
+    lord!.hp = Math.ceil(lord!.maxHp * 0.5) + 1;
+    const fight = fighter(g, () => (lord!.deadT <= 0 ? lord! : null), 1 / 30);
+    run(g, 60, { step: 1 / 30, input: () => { guard(g); return fight(); }, until: () => !!lord!.summoned });
+    expect(lord!.summoned).toBe(true);
+    expect(g.undead.some((u) => u !== lord && u.leash === site.id && u.deadT <= 0)).toBe(true);
+  });
+
+  test('主は倒せて、倒した日は祭壇を壊せる', () => {
+    const g = newGame();
+    g.knight.gear.sword = 1; // 鍛冶場の鉄の剣を持っている
+    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+    const lord = wake(g, site)!;
+    expect(Ex.canBreakAltar(g, site)).toBe(false);
+    lord.hp = Math.ceil(lord.maxHp * 0.2); // 戦いの長さを短くする（主の強さは flows/expedition-to-purify で通しで見る）
+    lord.summoned = true;
+    const fight = fighter(g, () => (lord.deadT <= 0 ? lord : null), 1 / 30);
+    const killed = run(g, 120, { step: 1 / 30, input: () => { guard(g); return fight(); }, until: () => !Ex.lordOf(g, site.id) });
+    expect(killed).toBe(true); // S2-22
+    expect(Ex.canBreakAltar(g, site)).toBe(true); // S2-24
+  });
+});
+
+describe('祭壇を壊す', () => {
+  test('主を倒した日に祭壇を壊し終えると、穢れが薄ければすぐ浄化され、湧く場所が一つ減る', () => {
+    const g = newGame();
+    toDay(g);
+    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+    g.siteState[site.id].miasma = 60; // 砕いて −40 で 25 を切る濃さ
+    g.siteState[site.id].lordDownDay = g.clock.day;
+    g.siteState[site.id].guardDay = g.clock.day; // 番人は片付けた後
+    const spawnable = g.world.sites.filter((s) => !s.purified).length;
+    teleport(g, site.altarX, site.altarY + 20);
+    g.undead = g.undead.filter((u) => u.leash !== site.id);
+    expect(Ex.canBreakAltar(g, site)).toBe(true);
+    Ex.startBreakAltar(g, site);
+    run(g, Ex.ALTAR_TIME + 0.5, { each: () => guard(g) });
+    expect(site.purified).toBe(true); // S2-25
+    expect(g.world.sites.filter((s) => !s.purified).length).toBe(spawnable - 1); // S2-27
+  });
+
+  test('祭壇を砕くと、その場所の番人は崩れて消える', () => {
+    // S2-26
+    const g = newGame();
+    toDay(g);
+    const site = g.world.sites.find((s) => s.kind === 'ruin')!;
+    teleport(g, site.x - site.r - 60, site.y);
+    run(g, 1);
+    expect(guardsOf(g, site).length).toBeGreaterThan(0);
+    g.siteState[site.id].lordDownDay = g.clock.day;
+    Ex.purify(g, site);
+    run(g, 3);
+    expect(guardsOf(g, site)).toHaveLength(0);
+    expect(g.undead.every((u) => u.leash !== site.id || u.deadT > 0 || u.burnT > 0)).toBe(true);
+  });
+});
+
+describe('浄化した後', () => {
+  test('住民が浄化した場所へ回収に行き、その場所の資材が減り、畑が作られる', () => {
+    const g = newGame();
+    const site = nearestRuin(g);
+    g.siteState[site.id].miasma = 60;
+    breakAltar(g, site);
+    expect(site.purified).toBe(true);
+    teleport(g, g.home.x, g.home.y + 30);
+    g.home.stock.wood += 60;
+    const before = { ...g.siteState[site.id] };
+    const day0 = g.clock.day;
+    let salvaging = false;
+    while (g.clock.day < day0 + 3 && !g.fallen) {
+      run(g, 5, { each: () => guard(g) });
+      if (g.residents.some((r) => r.alive && r.task?.kind === 'salvage')) salvaging = true;
+    }
+    const after = g.siteState[site.id];
+    expect(salvaging).toBe(true); // S2-28
+    expect(after.wood + after.stone).toBeLessThan(before.wood + before.stone); // S2-29
+    expect(g.buildings.some((b) => Ex.isOutsideFarm(g, b))).toBe(true); // S2-30
+  });
+});
+
+describe('特別な場所と歴史の場所（§17）', () => {
+  test('特別な場所には固有の主が出て、浄化すると言い伝えの続きと報いが残る', () => {
+    const g = newGame();
+    const target = g.world.sites.find((s) => s.kind === 'special')!;
+    const r = cleanse(g, target);
+    // S4-31
+    expect(r.boss).toBeTruthy();
+    expect(r.name).toBe(g.world.loreOf(target)?.boss);
+    expect(target.purified).toBe(true); // S4-32
+    expect(g.loreSeen).toContain(`after:${target.id}`); // S4-33
+    const rw = SPECIALS[target.special as keyof typeof SPECIALS].reward;
+    if (rw.kind === 'gear') expect(g.knight.relics).toContain(rw.relic); // S4-34
+  });
+
+  test('武具の報いのある特別な場所を浄化すると、その武具を受け取る', () => {
+    // S4-34（種 12345 の最初の特別な場所が武具でない時も確かめられるよう、武具の報いの場所を選ぶ）
+    const g = newGame();
+    const target = g.world.sites.find((s) => s.kind === 'special' && SPECIALS[s.special as keyof typeof SPECIALS].reward.kind === 'gear');
+    expect(target, '武具の報いの場所がない').toBeDefined();
+    cleanse(g, target!);
+    const rw = SPECIALS[target!.special as keyof typeof SPECIALS].reward;
+    expect(rw.kind === 'gear' && g.knight.relics.includes(rw.relic)).toBe(true);
+  });
+
+  test('恵みは近くの集落に届き、遠くには届かない', () => {
+    // S4-37（灯りの礼拝堂を、縛られた集落の近くで浄化したことにする）
+    const g = newGame();
+    const other = g.world.sites.find((s) => s.kind === 'graveyard' && !s.purified)!;
+    other.special = 'lamp';
+    other.purified = true;
+    other.x = g.home.x + 600; other.y = g.home.y;
+    expect(blessed(g, g.home, 'lamp')).toBe(true);
+    other.x = g.home.x + 4000;
+    expect(blessed(g, g.home, 'lamp')).toBe(false);
+  });
+
+  test('騎士の墓にはその騎士の成れの果てがいて、浄化するとその騎士の剣を受け継ぐ', () => {
+    const g = newGame();
+    const grave = g.world.sites.find((s) => s.kind === 'knightgrave')!;
+    const r = cleanse(g, grave);
+    const gk = g.world.history.knights.find((k) => k.fate === 'grave')!;
+    expect(r.name).toContain(gk.name); // S4-38
+    // S4-39
+    expect(g.knight.relics).toContain('knightsword');
+    expect(Ex.gearName(g, 'sword')).toContain(gk.name);
+  });
+
+  test('疫病の出どころを浄化すると、世界の襲撃が弱まる', () => {
+    // S4-40
+    const g = newGame();
+    const origin = g.world.sites.find((s) => s.kind === 'origin')!;
+    expect(Lore.originCleansed(g)).toBe(false);
+    cleanse(g, origin);
+    expect(origin.purified).toBe(true);
+    expect(Lore.originCleansed(g)).toBe(true);
+  });
+
+  test('崩れた大橋は、浄化すると渡れる', () => {
+    // S4-41
+    const g = new Game(BRIDGE_SEED);
+    const bb = g.world.brokenBridge!;
+    expect(bb).toBeTruthy();
+    const k = g.world.cellOf((bb.x0 + bb.x1) / 2, bb.y);
+    expect(g.world.baseNav[k]).not.toBe(0);
+    g.world.sites[bb.siteId].purified = true;
+    g.world.repairBridge();
+    expect(g.world.baseNav[k]).toBe(0);
+  });
+});
+
+describe('報い', () => {
+  test('再び穢れた場所を浄化し直しても、報いは二度もらえない', () => {
+    // S5-81
+    const g = newGame();
+    const sp = g.world.sites.find((s) => s.kind === 'knightgrave')!;
+    breakAltar(g, sp);
+    finishCleanse(g, sp);
+    const relics0 = g.knight.relics.length;
+    expect(relics0).toBeGreaterThan(0);
+    Miasma.raiseAltar(g, sp);
+    breakAltar(g, sp);
+    finishCleanse(g, sp);
+    expect(sp.purified).toBe(true);
+    expect(g.knight.relics.length).toBe(relics0);
+  });
+
+  test('プレイヤーのいない所で浄化されると、報いは祭壇の跡に残り、訪ねれば一度だけ受け取れる', () => {
+    const g = newGame();
+    const sp = g.world.sites.find((s) => s.kind === 'knightgrave')!;
+    teleport(g, 150, 150);
+    g.siteState[sp.id].miasma = 20;
+    g.siteState[sp.id].calming = true;
+    Miasma.add(g, sp, -1);
+    // S5-40
+    expect(sp.purified).toBe(true);
+    expect(g.siteState[sp.id].rewardLeft).toBeTruthy();
+    expect(g.knight.relics).not.toContain('knightsword');
+    // S5-41
+    expect(Miasma.claimReward(g, sp)).toBeTruthy();
+    expect(g.knight.relics).toContain('knightsword');
+    expect(Miasma.claimReward(g, sp)).toBeNull();
+  });
+});

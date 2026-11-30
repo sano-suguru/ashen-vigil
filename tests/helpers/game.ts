@@ -1,0 +1,266 @@
+// 確かめの共通の下ごしらえ。世界を作る・時を進める・騎士を動かす・状態を用意する。
+// 騎士の操作は、瞬間移動と単純な自動操作で代わりに行う（遊びやすさではなく、仕組みが繋がっているかを見る）。
+// 画面なしの道具（tools/sim）からも使える。
+import { Game, type SaveData } from '../../src/game/game';
+import type { KnightInput } from '../../src/game/knight';
+import type { Resident, Settlement, Site, Undead } from '../../src/game/types';
+import * as Ex from '../../src/game/expedition';
+import * as Miasma from '../../src/game/miasma';
+import * as Residents from '../../src/game/residents';
+import * as Places from '../../src/game/settlement';
+import { findPath, cellCenter } from '../../src/world/nav';
+import { dayLen, nightLen } from '../../src/game/time';
+
+/** 確かめで使う種（今までの check:stage* の既定と同じ）。 */
+export const SEED = 12345;
+/** 一コマの長さ（秒）。 */
+export const STEP = 1 / 20;
+
+export function newGame(seed = SEED): Game {
+  return new Game(seed);
+}
+
+/** 保存して、JSON を通して読み込み直す。 */
+export function reload(g: Game): Game {
+  const save = JSON.parse(JSON.stringify(g.save())) as SaveData;
+  return new Game(save.seed, save);
+}
+
+export interface RunOpts {
+  /** 騎士の操作。省略時は何もしない。 */
+  input?: () => KnightInput | null;
+  /** 真になったら止める。 */
+  until?: () => boolean;
+  /** 毎コマ、進める前に行う手当て。 */
+  each?: () => void;
+  /** 騎士の体力を毎コマ満たす（倒れないように）。既定は true。 */
+  keepKnight?: boolean;
+  step?: number;
+}
+
+/** 時を sec 秒進める。until が真になったら止めて true を返す。 */
+export function run(g: Game, sec: number, opts: RunOpts = {}): boolean {
+  const step = opts.step ?? STEP;
+  const keep = opts.keepKnight ?? true;
+  for (let t = 0; t < sec; t += step) {
+    if (keep) g.knight.hp = g.knight.maxHp;
+    opts.each?.();
+    g.update(step, opts.input?.() ?? null);
+    if (opts.until?.()) return true;
+  }
+  return !!opts.until?.();
+}
+
+/** 騎士を (x, y) へ瞬間移動し、近くの集落の詳しさを切り替える。 */
+export function teleport(g: Game, x: number, y: number): void {
+  g.knight.x = x;
+  g.knight.y = y;
+  g.update(STEP, null);
+  g.detailT = 0;
+  g.update(STEP, null);
+}
+
+/** 騎士を (x, y) へ置くだけ（時を進めない）。 */
+export function place(g: Game, x: number, y: number): void {
+  g.knight.x = x;
+  g.knight.y = y;
+}
+
+/** 昼の、20 秒を過ぎた所まで進める。 */
+export function toDay(g: Game, opts: Omit<RunOpts, 'until'> = {}): void {
+  while (g.night) run(g, 5, opts);
+  if (g.clock.t < 20) run(g, 20 - g.clock.t, opts);
+}
+
+/** その日の夕暮れ（夜の始まり）まで進める。 */
+export function toDusk(g: Game, opts: Omit<RunOpts, 'until'> = {}): void {
+  const d = g.clock.day;
+  run(g, 1200, { ...opts, until: () => (g.night && g.clock.day === d) || g.clock.day > d });
+}
+
+/** 次の夜明けまで進める。 */
+export function toDawn(g: Game, opts: Omit<RunOpts, 'until'> = {}): void {
+  const d = g.clock.day;
+  run(g, 1200, { ...opts, until: () => g.clock.day > d });
+}
+
+/**
+ * 時計を夕暮れ・夜明けの直前まで飛ばし、切り替わりの処理が走るまでだけ進める（間の暮らしは進めない）。
+ * 途中の暮らしを見る必要のない確かめで、待ち時間を省くために使う。暮らしを進めたい時は toDusk・toDawn を使う。
+ */
+export function jumpToDusk(g: Game, opts: Omit<RunOpts, 'until'> = {}): void {
+  if (g.night) jumpToDawn(g, opts);
+  g.clock.t = Math.max(g.clock.t, dayLen(g.clock.day) - 0.2);
+  run(g, 5, { ...opts, until: () => g.night });
+}
+
+export function jumpToDawn(g: Game, opts: Omit<RunOpts, 'until'> = {}): void {
+  const d = g.clock.day;
+  g.clock.t = Math.max(g.clock.t, dayLen(d) + nightLen(d) - 0.2);
+  run(g, 5, { ...opts, until: () => g.clock.day > d });
+}
+
+/** 騎士と村を守る（試しの途中で倒れたり陥落したりしないように）。夜の襲撃は村に着く前に崩す。 */
+export function guard(g: Game, s: Settlement = g.home): void {
+  g.knight.hp = g.knight.maxHp;
+  for (const u of g.undead) if (u.leash == null && u.deadT <= 0 && Math.hypot(u.x - s.x, u.y - s.y) < 420) u.deadT = 2.4;
+  for (const r of g.residents) if (r.alive) r.hp = Math.max(r.hp, 60);
+}
+
+/** 何もしない入力。 */
+export function idle(g: Game): KnightInput {
+  return { mx: 0, my: 0, aimX: g.knight.x, aimY: g.knight.y + 1, attack: false, block: false, dodge: false, swap: false };
+}
+
+/** 決まった向きへ歩く入力。 */
+export function walk(g: Game, mx: number, my: number, aim?: { x: number; y: number }): KnightInput {
+  return { mx, my, aimX: aim?.x ?? g.knight.x + mx * 10, aimY: aim?.y ?? g.knight.y + my * 10, attack: false, block: false, dodge: false, swap: false };
+}
+
+/** 近くの敵（または target）へ向かって斬る入力を作る。瓦礫や木に引っかかったら横へよける。 */
+export function fighter(g: Game, target?: () => { x: number; y: number } | null, step = STEP): () => KnightInput {
+  const stuck = { t: 0, x: 0, y: 0, side: 0 };
+  return () => {
+    const k = g.knight;
+    let t = target?.() ?? null;
+    if (!t) {
+      let bd = 1e9;
+      for (const u of g.undead) {
+        if (u.deadT > 0 || u.burnT > 0) continue;
+        const d = Math.hypot(u.x - k.x, u.y - k.y);
+        if (d < bd && d < 400) { bd = d; t = u; }
+      }
+    }
+    if (!t) return idle(g);
+    const dx = t.x - k.x, dy = t.y - k.y, l = Math.hypot(dx, dy);
+    stuck.t += step;
+    if (stuck.t > 1) {
+      if (l > 34 && Math.hypot(k.x - stuck.x, k.y - stuck.y) < 6) stuck.side = stuck.side ? 0 : 1.2;
+      else if (stuck.side) stuck.side = Math.max(0, stuck.side - 1);
+      stuck.t = 0; stuck.x = k.x; stuck.y = k.y;
+    }
+    let mx = l > 24 ? dx / l : 0, my = l > 24 ? dy / l : 0;
+    if (stuck.side) [mx, my] = [mx * 0.3 - my, my * 0.3 + mx];
+    return { mx, my, aimX: t.x, aimY: t.y, attack: l < 34 && k.stamina > 30, block: false, dodge: false, swap: false };
+  };
+}
+
+/** 目的地へ道を探して歩く入力（騎士は経路の上を当たり判定なしで動く）。連れている人が遅れたら待つ。 */
+export function walker(g: Game, x: number, y: number, people: Resident[] = [], step = STEP): () => KnightInput | null {
+  let path: number[] | null = null;
+  return () => {
+    const k = g.knight;
+    if (!path) path = findPath(g.world, k.x, k.y, x, y, -1, 400000) ?? [];
+    let tx = x, ty = y;
+    while (path.length) {
+      const c = cellCenter(path[0]);
+      if (Math.hypot(c.x - k.x, c.y - k.y) < 6) path.shift();
+      else { tx = c.x; ty = c.y; break; }
+    }
+    const lag = people.some((r) => r.alive && r.trip?.follow && Math.hypot(r.x - k.x, r.y - k.y) > 70);
+    const dx = tx - k.x, dy = ty - k.y, l = Math.hypot(dx, dy);
+    if (!lag && l > 0.5) {
+      const st = Math.min(l, 50 * step);
+      k.x += (dx / l) * st;
+      k.y += (dy / l) * st;
+    }
+    return null;
+  };
+}
+
+/** 騎士を倒す（体力を 1 にして、そばに屍者を置く）。倒れたら屍者を片付ける。 */
+export function knockDown(g: Game, leash = -1): boolean {
+  g.knight.hp = 1;
+  const z = g.spawnUndead('zombie', g.knight.x + 8, g.knight.y, leash);
+  if (leash >= 0) z.leash = leash;
+  run(g, 20, { keepKnight: false, until: () => g.knight.dead });
+  g.undead = g.undead.filter((u) => u !== z);
+  return g.knight.dead;
+}
+
+/** 集落に大人を足す（はじめの四人だけでは足りない確かめのため）。家も二つ建てる。 */
+export function addAdults(g: Game, s: Settlement, n: number): Resident[] {
+  const jobs = ['farmer', 'gatherer', 'carpenter', 'hunter', 'watchman', 'farmer', 'gatherer', 'farmer'] as const;
+  const out: Resident[] = [];
+  for (let i = 0; i < n; i++) out.push(g.makeResident(s.id, i % 2 ? 'm' : 'f', 20 + i * 3, jobs[i % jobs.length], 'founder', s.x + (i % 4) * 12 - 20, s.y + 50));
+  g.addBuilding(s, 'house', s.x + 90, s.y - 90, 0, true);
+  g.addBuilding(s, 'house', s.x - 90, s.y - 90, 0, true);
+  Residents.assignHomes(g, s);
+  g.residentsChanged();
+  return out;
+}
+
+/** 集落の大人（司祭を除く）を一人。 */
+export function adultOf(g: Game, s: Settlement, notJob?: string): Resident | undefined {
+  return g.rOf(s).find((r) => r.age >= 15 && r.job !== notJob && r.job !== 'priest');
+}
+
+/** 集落の住民を全員死なせる（陥落の確かめのため）。 */
+export function killAll(g: Game, s: Settlement): void {
+  for (const r of [...g.rOf(s)]) Residents.die(g, r, '確かめのため');
+}
+
+/** (cx, cy) から半径 r の円の上で、人が立てる所を探す。 */
+export function standSpot(g: Game, cx: number, cy: number, r: number, ok: (x: number, y: number) => boolean = () => true): { x: number; y: number } | null {
+  for (let a = 0; a < 6.3; a += 0.1) {
+    const x = cx + Math.cos(a) * r, y = cy + Math.sin(a) * r;
+    if (Residents.canStand(g, x, y) && ok(x, y)) return { x, y };
+  }
+  return null;
+}
+
+/** 集落から離れた野で、人が立てる所。 */
+export function fieldSpot(g: Game, s: Settlement, r = 520): { x: number; y: number } {
+  return standSpot(g, s.x, s.y, r, (x, y) => !Places.settlementAt(g, x, y, 60)) ?? { x: s.x + r, y: s.y };
+}
+
+/** 縛られた集落から一番近い廃村。 */
+export function nearestRuin(g: Game, from: { x: number; y: number } = g.home): Site {
+  return g.world.sites.filter((s) => s.kind === 'ruin').sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
+}
+
+/** 番人（祭壇の主を除く、場所に繋がれた立っている死者）。 */
+export function guardsOf(g: Game, site: Site): Undead[] {
+  return g.undead.filter((u) => u.leash === site.id && u.deadT <= 0 && u.burnT <= 0 && u.kind !== 'altarlord');
+}
+
+/** 主を討った日にして、騎士が祭壇を砕く（Ex.purify）。主との戦いは省く。 */
+export function breakAltar(g: Game, s: Site): void {
+  g.siteState[s.id].lordDownDay = g.clock.day;
+  g.undead = g.undead.filter((u) => u.leash !== s.id);
+  teleport(g, s.altarX, s.altarY + 40);
+  g.undead = g.undead.filter((u) => u.leash !== s.id);
+  Ex.purify(g, s);
+}
+
+/** 鎮まりかけの場所を、司祭の清めで浄化まで仕上げる。 */
+export function finishCleanse(g: Game, s: Site): void {
+  for (let n = 0; n < 20 && Miasma.calming(g, s); n++) Miasma.cleanse(g, s, null);
+}
+
+/** 祭壇の主を起こして討ち、祭壇を壊し、清めで浄化まで仕上げる（騎士の剣の強さは試しの道具が肩代わりする）。 */
+export function cleanse(g: Game, s: Site): { name: string; boss: string | undefined } {
+  while (g.night) run(g, 5);
+  g.siteState[s.id].guardDay = g.clock.day;
+  g.undead = g.undead.filter((u) => u.leash !== s.id);
+  teleport(g, s.altarX, s.altarY + 40);
+  run(g, 1);
+  const lord = Ex.lordOf(g, s.id);
+  const name = lord ? Ex.lordName(g, s) : '';
+  const boss = lord?.boss;
+  if (lord) { lord.hp = 0; lord.deadT = 0.01; Ex.onLordDown(g, lord); }
+  g.undead = g.undead.filter((u) => u.leash !== s.id);
+  // 近くをうろつく死者や獣に手を止められたら、片付けてやり直す。
+  for (let tries = 0; tries < 3 && !s.purified && !Miasma.calming(g, s); tries++) {
+    g.undead = g.undead.filter((u) => Math.hypot(u.x - s.x, u.y - s.y) > 700);
+    teleport(g, s.altarX, s.altarY + 10);
+    if (Ex.canBreakAltar(g, s)) { Ex.startBreakAltar(g, s); run(g, Ex.ALTAR_TIME + 0.4); }
+  }
+  finishCleanse(g, s);
+  return { name, boss };
+}
+
+/** ふだんの出来事が確かめを乱さないよう、夜の襲撃を止める（世界の性格の襲撃の強さを 0 に）。 */
+export function noRaids(g: Game): void {
+  (g.world.mods as { raidMul: number }).raidMul = 0;
+}

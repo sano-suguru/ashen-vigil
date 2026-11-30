@@ -10,6 +10,7 @@ import { defenseOf } from '../../src/game/life';
 import type { KnightInput } from '../../src/game/knight';
 import * as Funeral from '../../src/game/funeral';
 import * as Miasma from '../../src/game/miasma';
+import { STEP, place } from '../../tests/helpers/game';
 
 /** 縛られた集落に近い敵へ向かって斬るだけの、ごく単純な騎士。 */
 function autoKnight(): KnightInput | null {
@@ -36,7 +37,6 @@ const days = Number(args[1] ?? 30);
 const mode = args[2] ?? 'fight';
 const g = new Game(seed);
 const t0 = Date.now();
-const STEP = 1 / 20;
 let lastDay = 1;
 let maxDetailed = 0;
 let travelersMax = 0;
@@ -59,7 +59,7 @@ function line(): void {
   console.log(`${g.clock.day}日目  ${parts.join('  ')}  旅：開拓${tk('pioneer')}・移住${tk('migrant')}・流れ者${tk('wanderer')}  弔：待${g.corpses.length}・埋${rest('buried')}・焼${rest('burned')}・蘇${rest('risen') + rest('slain')}  感染${sick}  ${taint}  ${g.weather}${g.world.riverMode !== 'normal' ? '・川' + (g.world.riverMode === 'frozen' ? '凍' : '増') : ''}`);
 }
 
-if (mode === 'away') { g.knight.x = 150; g.knight.y = 150; }
+if (mode === 'away') place(g, 150, 150);
 line();
 while (g.clock.day <= days && !g.fallen) {
   if (mode !== 'fight') g.knight.hp = g.knight.maxHp;
@@ -71,8 +71,7 @@ while (g.clock.day <= days && !g.fallen) {
     if (mode === 'roam' && g.clock.day % 3 === 0) {
       const living = g.settlements.filter((s) => !s.fallen);
       const s = living[(g.clock.day / 3) % living.length];
-      g.knight.x = s.x;
-      g.knight.y = s.y + 60;
+      place(g, s.x, s.y + 60);
     }
     line();
   }
