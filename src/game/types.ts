@@ -190,7 +190,7 @@ export interface Scorch {
   regrow?: boolean;
 }
 
-/** 世界の外へ持ち出せる、人物の記録（設計書 §8・§19）。第6段階でサーバーへ送る形。 */
+/** 世界の外へ持ち出せる、人物の記録（設計書 §8・§19）。第7段階でサーバーへ送る形。 */
 export interface PersonRecord {
   format: 'ashen-vigil/person';
   v: 1;
