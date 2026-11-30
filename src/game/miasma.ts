@@ -143,6 +143,7 @@ export function breakAltar(g: Game, s: Site, by: string | null): void {
   const near = dist(s.x, s.y, g.knight.x, g.knight.y) < s.r + 400;
   if (by) g.report(nearestLiving(g, s), `騎士${by}が、${s.name}の祭壇を砕いた。`, 'good', true);
   else g.addLog(`${s.name}の祭壇を砕いた。この地からは、もう死者は湧かない。`, 'good', true);
+  g.markYear(2, `${s.name}の祭壇が砕かれた`);
   if (st.miasma < CLEAN_BELOW) { finishPurify(g, s); return; }
   if (!by || near) {
     g.banner = { text: '祭壇を砕いた', sub: `${s.name}はまだ鎮まりきっていない（穢れ ${Math.round(st.miasma)}）。骨を弔い、司祭が清めれば鎮まる。`, t: 0 };

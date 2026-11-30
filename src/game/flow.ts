@@ -8,8 +8,7 @@ import type { Resident, Settlement, SkillId } from './types';
 import type { Job } from '../art/pixels';
 import { JOB_NAMES } from './lines';
 import { dist } from '../core/math';
-import { dayLen, nightLen, seasonOf, seasonStart, AGE_DAYS } from './time';
-import { SEASON_NAMES } from './constants';
+import { dayLen, nightLen, seasonStart, calendarText, eraOf, AGE_DAYS } from './time';
 import { MILESTONE_AGES } from './milestones';
 import { SKILLS, SKILL_NAMES, skill, practice, JOB_SKILL } from './skills';
 import { chapelOf, chapelStanding, nearestSettlement } from './settlement';
@@ -50,7 +49,7 @@ interface Snap {
 }
 
 export interface FlowState {
-  /** 流し終えるまでに残っている季節（年齢の一年）。 */
+  /** 流し終えるまでに残っている年（年が変わるたびに一つ減る。§27）。 */
   left: number;
   years: number;
   startDay: number;
@@ -82,7 +81,7 @@ export function blocker(g: Game): string | null {
   if (familyOf(g, r).some((o) => o.alive && o.infectedDay != null)) return '家族が感染している。';
   const s = g.settlement(r.sid);
   if (s && g.corpses.some((c) => c.sid === s.id && !c.bones)) return '弔いを待つ亡骸がある。';
-  if (g.clock.day < g.life.flowDay + 2) return `一季節を自分で暮らすまでは流せない（${g.life.flowDay + 2}日目から）。`;
+  if (g.clock.day < g.life.flowDay + 2) return `一年を自分で暮らすまでは流せない（${g.life.flowDay + 2}日目から）。`;
   return null;
 }
 
@@ -92,7 +91,7 @@ function familyOf(g: Game, r: Resident): Resident[] {
   return ids.map((id) => (id == null ? undefined : g.resident(id))).filter((o): o is Resident => !!o);
 }
 
-/** 年齢の一年（一季節）の日数。流す「年」は年齢の一年（§26）。 */
+/** 一年のふつうの日数（日数で決める待ち時間のため）。流す年数そのものは、年が変わった回数で数える（§27）。 */
 function yearDays(_g: Game): number {
   return AGE_DAYS;
 }
@@ -305,9 +304,10 @@ export function summary(g: Game, f: FlowState): { title: string; lines: string[]
   const lines: string[] = [];
   if (!r) return { title: '', lines };
   const days = g.clock.day - s0.day;
-  const years = Math.max(0, Math.round((days / yearDays(g)) * 10) / 10);
-  const yText = years >= 1 ? `${Math.round(years)}年` : `${days}日`;
-  lines.push(`${yText}が過ぎた。いまは${SEASON_NAMES[seasonOf(g.clock.day)]}、世界の${g.clock.day}日目。${r.name}は${Math.floor(r.age)}歳になった。`);
+  // 年は、年が変わった回数で数える（長い冬の世界でも、年齢と同じ数になる。§27）。
+  const years = Math.max(0, eraOf(g.clock.day) - eraOf(s0.day));
+  const yText = years >= 1 ? `${years}年` : `${days}日`;
+  lines.push(`${yText}が過ぎた。いまは${calendarText(g.clock.day).replace('・', '、')}。世界の${g.clock.day}日目。${r.name}は${Math.floor(r.age)}歳になった。`);
   // 家族。
   const now = familyOf(g, r);
   for (const [id, was] of s0.family) {

@@ -15,7 +15,7 @@ export interface TraitDef {
 }
 
 export const TRAITS: Record<TraitId, TraitDef> = {
-  longwinter: { id: 'longwinter', name: '長い冬の世界', desc: '冬が長く居座り、高地が広い。蓄えなしには春を迎えられない。', conflicts: ['ashfall'] },
+  longwinter: { id: 'longwinter', name: '長い冬の世界', desc: '凍ての年が長く居座り、高地が広い。蓄えなしには芽吹きの年を迎えられない。', conflicts: ['ashfall'] },
   fog: { id: 'fog', name: '霧の世界', desc: '霧が晴れることはない。沼が広く、死霊がよく彷徨う。', conflicts: ['ashfall'] },
   wraiths: { id: 'wraiths', name: '死霊の多い世界', desc: '弔われぬ魂が多すぎた。夜ごと、死霊が早くから多く現れる。', conflicts: ['quiet'] },
   rich: { id: 'rich', name: '豊かだが穢れの濃い世界', desc: '土は肥えて獣も多い。だが墓所が多く、死者の群れは強い。', conflicts: ['quiet', 'ashfall'] },

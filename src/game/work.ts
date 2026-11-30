@@ -430,6 +430,7 @@ function finishSwear(g: Game, s: Settlement | undefined): void {
   g.play('bell_dawn');
   g.shake = Math.max(g.shake, 0.3);
   g.addLog(`${r.name}は${s.name}の聖堂で儀式を受け、縛られた騎士となった。`, 'good', true);
+  g.markYear(4, `${s.name}に騎士${r.name}が生まれた`);
   g.banner = { text: '縛られた者', sub: `${r.name}は${s.name}の聖堂に縛られた。倒れても、鐘が鳴ればここで目覚める。`, t: 0 };
 }
 

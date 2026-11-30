@@ -5,7 +5,7 @@
 import { Game } from '../../src/game/game';
 import { BIOME_NAMES } from '../../src/world/terrain';
 import { KIND_NAMES } from '../../src/world/names';
-import { SEASONS } from '../../src/world/history';
+import { whenText } from '../../src/world/history';
 
 const seeds = process.argv.slice(2).map(Number).filter((n) => !Number.isNaN(n));
 if (!seeds.length) for (let i = 1; i <= 20; i++) seeds.push(i);
@@ -40,10 +40,10 @@ for (const seed of seeds) {
   add('疫病の出どころ', h.originName);
   add('落ちた町の数', `${ruins.length}`);
   add('かかった年数', `${last ? last.year : 0}年`);
-  add('最後に落ちた町の季節', last ? `${last.year}年目の${SEASONS[last.season]}` : '-');
+  add('最後に落ちた町の年', last ? whenText(h, last) : '-');
   add('落ち方の内訳', ruins.map((t) => t.cause).sort().join(','));
   add('鉄の総量', `${iron}`);
-  rows.push(`| ${seed} | ${KIND_NAMES[home.kind]}・${BIOME_NAMES[home.biome]} | ${h.knights.map((k) => `${k.title}${k.name}(${FATE[k.fate] ?? k.fate})`).join(' ')} | ${h.originName} | ${ruins.length} | ${last ? `${last.year}年目${SEASONS[last.season]}` : '-'} | ${iron} |`);
+  rows.push(`| ${seed} | ${KIND_NAMES[home.kind]}・${BIOME_NAMES[home.biome]} | ${h.knights.map((k) => `${k.title}${k.name}(${FATE[k.fate] ?? k.fate})`).join(' ')} | ${h.originName} | ${ruins.length} | ${last ? whenText(h, last) : '-'} | ${iron} |`);
 }
 
 console.log(`# 世界の骨組みのばらつき（種 ${seeds.join(',')}、${seeds.length} 個）\n`);

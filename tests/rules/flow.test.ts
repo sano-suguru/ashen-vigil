@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
 import * as Flow from '../../src/game/flow';
+import { eraOf, setSeasonPlan } from '../../src/game/time';
 import { noRaids, toDay } from '../helpers/game';
 
 function atHome(birth: 'farmer' | 'bound' = 'farmer', age?: number): Game {
@@ -21,7 +22,7 @@ function atHome(birth: 'farmer' | 'bound' = 'farmer', age?: number): Game {
 }
 
 describe('流せる条件（§26 D1）', () => {
-  test('昼に自分の家にいれば流せる。家から離れる・夜・死者が近い・感染・一季節を暮らす前は流せない', () => {
+  test('昼に自分の家にいれば流せる。家から離れる・夜・死者が近い・感染・一年を暮らす前は流せない', () => {
     const g = atHome('farmer', 20);
     expect(Flow.blocker(g)).toBeNull();
     g.knight.x += 200;
@@ -34,7 +35,7 @@ describe('流せる条件（§26 D1）', () => {
     expect(Flow.blocker(g)).toContain('感染');
     Hero.heroOf(g)!.infectedDay = undefined;
     g.life.flowDay = g.clock.day;
-    expect(Flow.blocker(g)).toContain('一季節');
+    expect(Flow.blocker(g)).toContain('一年を自分で暮らす');
   });
 
   test('騎士は縛られた聖堂で流す', () => {
@@ -62,6 +63,19 @@ describe('流れる（§26 D）', () => {
     const sm = Flow.summary(g, f);
     expect(sm.title).toContain('3年後');
     expect(sm.lines[0]).toContain(`${age + 3}歳`);
+  });
+
+  test('長い冬の世界（凍ての年が三日）でも、五年を流せば年が五回変わり、ちょうど五つ年を取る（§27）', () => {
+    const g = atHome('farmer', 20);
+    setSeasonPlan([2, 2, 2, 3]);
+    const r = Hero.heroOf(g)!;
+    const era = eraOf(g.clock.day);
+    const f = Flow.run(g, 5);
+    setSeasonPlan([2, 2, 2, 2]);
+    expect(f.stop).toBeNull();
+    expect(r.age).toBe(25);
+    expect(eraOf(g.clock.day)).toBe(era + 5);
+    expect(Flow.summary(g, f).title).toContain('5年後');
   });
 
   test('流れる間は、どの集落も数字で進み、主人公は家に籠もって死なない', () => {

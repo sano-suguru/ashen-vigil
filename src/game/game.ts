@@ -5,12 +5,12 @@ import { dist } from '../core/math';
 import { World, GEN_VERSION } from '../world/world';
 import { FlowField } from '../world/nav';
 import { RING_R, RING_SEGMENTS, SAVE_KEY, EXPLORE_W, EXPLORE_H, EXPLORE_CELL } from './constants';
-import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, clockText, seasonOf, seasonStart, setSeasonPlan } from './time';
+import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, clockText, seasonOf, seasonStart, setSeasonPlan, setEraBase, eraOf, eraText, yearName } from './time';
 import * as Lore from './lore';
 import * as Tips from './tips';
 import type { BirthKind } from './types';
-import type { Building, BuildingType, Resident, Undead, Animal, Knight, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Corpse, Remains, Deed, Scorch, PersonRecord } from './types';
-import type { LoreRecord } from '../world/history';
+import type { Building, BuildingType, Resident, Undead, Animal, Knight, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Corpse, Remains, Deed, Scorch, PersonRecord, YearMark } from './types';
+import { kanjiNum, type LoreRecord } from '../world/history';
 import type { UndeadKind } from '../art/pixels';
 import { BUILD_DEFS, isWall } from './buildings';
 import type { SfxName } from '../audio/audio';
@@ -127,13 +127,15 @@ export interface SaveData {
   // ---- 第6段階（設計書 §26） ----
   lifeOver?: LifeOver | null;
   life?: LifeState;
+  // ---- 暦（設計書 §27） ----
+  yearMarks?: YearMark[];
 }
 
 /** 一生と一生をまたいで覚えること（§26）。 */
 export interface LifeState {
   /** この世界で生きた主人公（住民 ID。古い順）。 */
   lives: number[];
-  /** 最後に時を流した日（次に流せるのは一季節の後）。 */
+  /** 最後に時を流した日（次に流せるのは一年＝二日の後）。 */
   flowDay: number;
   /** 同じ季節の子（住民 ID）。 */
   peers: number[];
@@ -208,6 +210,10 @@ export class Game {
   lifeOver: LifeOver | null = null;
   /** 一生と一生をまたいで覚えること（§26）。 */
   life: LifeState = { lives: [], flowDay: -99, peers: [], since: 1 };
+  /** 年に名前を付ける出来事（§27）。 */
+  yearMarks: YearMark[] = [];
+  /** 夕暮れの時点で、自分の集落で死んでいた人の数（一夜の死者を数える。保存しない）。 */
+  private duskDead = -1;
   /** 時が流れている（§26 D。保存しない）。 */
   flowing: import('./flow').FlowState | null = null;
 
@@ -251,6 +257,7 @@ export class Game {
     this.world = new World(seed, save ? save.genVersion ?? 4 : GEN_VERSION);
     const w = this.world.mods.winterDays;
     setSeasonPlan([2, 2, 2, w]);
+    setEraBase(this.world.history.yearsAgo);
     this.rng = new Rng(seed ^ 0x5bd1e995);
     this.explored = new Uint8Array(EXPLORE_W * EXPLORE_H);
     this.knight = KnightSys.createKnight(this.world.vx, this.world.vy + 30);
@@ -464,6 +471,18 @@ export class Game {
     else if (chronicle) this.addChronicle(text, kind);
   }
 
+  /** その年の名前の候補を残す（§27）。rank が小さいほど大きな出来事（1 陥落・2 祭壇・3 開く・4 騎士・5 一夜の死者）。 */
+  markYear(rank: number, text: string, day = this.clock.day): void {
+    this.yearMarks.push({ day, rank, text });
+  }
+
+  /** 自分の集落で死んだ人の数。 */
+  private ownDead(): number {
+    let n = 0;
+    for (const r of this.residents) if (!r.alive && (r.sid === this.boundSid || r.restSid === this.boundSid)) n++;
+    return n;
+  }
+
   note(r: Resident, text: string): void {
     const n: LifeNote = { day: this.clock.day, text, age: Math.floor(r.age) };
     r.record.push(n);
@@ -553,6 +572,7 @@ export class Game {
   }
 
   private onDusk(): void {
+    this.duskDead = this.ownDead();
     this.play('bell_dusk');
     this.addLog('日が沈む。門を閉ざし、灯りをともせ。', 'info');
     UndeadSys.beginNight(this);
@@ -569,6 +589,11 @@ export class Game {
     this.play('bell_dawn');
     const lost = UndeadSys.endNight(this);
     this.addLog(`夜が明けた。${this.clock.day}日目の朝。${lost}`, 'good', true);
+    // 自分の集落で、一夜に三人以上が死んだ：その年の名前の候補（§27）。
+    const own = this.settlement(this.boundSid);
+    const n = this.duskDead >= 0 ? this.ownDead() - this.duskDead : 0;
+    if (own && n >= 3) this.markYear(5, `${own.name}で、一夜に${kanjiNum(n)}人が死んだ`, this.clock.day - 1);
+    this.duskDead = -1;
     KnightSys.onDawn(this);
     Npc.onDawn(this);
     Npc.abstractAssault(this);
@@ -579,11 +604,11 @@ export class Game {
     Residents.onDawn(this);
     Travel.onDawn(this);
     if (seasonStart(this.clock.day)) {
-      // 季節の変わり目。
+      // 年の変わり目（一年はひとつの季節。§27）。
       Residents.ageUp(this);
       const s = seasonOf(this.clock.day);
-      const msg = ['春が来た。土が緩む。', '夏が来た。夜が短い。', '秋が来た。刈り入れの時だ。', '冬が来た。畑は凍り、夜が長くなる。'][s];
-      this.addLog(msg, 'info', true);
+      const msg = ['土が緩む。', '夜が短い。', '刈り入れの時だ。', '畑は凍り、夜が長くなる。'][s];
+      this.addLog(`${eraText(eraOf(this.clock.day))}、${yearName(this.clock.day)}が来た。${msg}`, 'info', true);
     }
     Life.onDawn(this);
     Travel.peddle(this);
@@ -663,6 +688,7 @@ export class Game {
     const r = Hero.heroOf(this);
     if (!r || !r.alive || this.fallen) return;
     this.addLog('聖堂は崩れ、騎士はもう目覚めない。', 'death', true);
+    this.markYear(4, `騎士${r.name}が倒れた`);
     Residents.die(this, r, '聖堂は崩れ、もう目覚めなかった');
   }
 
@@ -726,6 +752,7 @@ export class Game {
       tipsPending: this.tipsPending,
       lifeOver: this.lifeOver,
       life: this.life,
+      yearMarks: this.yearMarks,
     };
   }
 
@@ -787,6 +814,7 @@ export class Game {
     this.missingRest = s.missingRest ?? false;
     this.incoming = s.incoming ?? [];
     this.fallSeen = s.fallSeen ?? [];
+    this.yearMarks = s.yearMarks ?? [];
     this.tipsSeen = (s.tipsSeen ?? []) as Tips.TipId[];
     this.tipsPending = (s.tipsPending ?? []) as Tips.TipId[];
     this.world.scorches = s.scorches ?? [];

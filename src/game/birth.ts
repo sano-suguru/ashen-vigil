@@ -17,7 +17,8 @@ import * as Residents from './residents';
 import * as Skills from './skills';
 import * as Funeral from './funeral';
 import * as Lore from './lore';
-import { seasonOf, AGE_DAYS } from './time';
+import { AGE_DAYS, eraOf, eraText, eraYearName } from './time';
+import * as Calendar from './calendar';
 
 export type Rarity = 'common' | 'uncommon' | 'rare';
 
@@ -90,8 +91,7 @@ function isCamp(g: Game, s: Settlement): boolean {
   return g.bOf(s).filter((b) => b.type === 'house' && b.progress >= 1).length <= 1 && !g.bOf(s).some((b) => b.type === 'palisade' && b.progress >= 1);
 }
 
-/** 一年の日数。 */
-/** 年齢の一年（一季節）の日数（§26）。 */
+/** 一年のふつうの日数（§27）。 */
 function yearDays(_g: Game): number {
   return AGE_DAYS;
 }
@@ -327,14 +327,13 @@ export function birthScene(g: Game, r: Resident): { title: string; lines: string
   const s = g.settlement(r.sid);
   const f = g.resident(r.parents[0]), m = g.resident(r.parents[1]);
   const lines: string[] = [];
-  const h = g.world.history;
-  const yearsAgo = Math.max(0, Math.round((g.clock.day - (r.bornDay ?? g.clock.day)) / yearDays(g)));
-  const season = ['春', '夏', '秋', '冬'][seasonOf(Math.max(1, (r.bornDay ?? 1) + 400 * yearDays(g)))];
+  const now = eraOf(g.clock.day), era = Calendar.bornEra(g, r);
+  const yearsAgo = Math.max(0, now - era);
   if (r.birth === 'bound') {
     lines.push(`${s?.name ?? '崩れた聖堂'}の聖堂で、鐘の音とともに目を開けた。いつ、誰から生まれたのか、覚えていない。`);
     lines.push('ただ、この聖堂に縛られていることだけは分かる。倒れても、鐘が鳴れば、ここで目覚める。');
   } else {
-    const when = yearsAgo > 0 ? `いまから${kanjiNum(yearsAgo)}年前、疫病が始まって${kanjiNum(Math.max(1, h.yearsAgo - yearsAgo))}年目の${season}。` : `${season}、世界の${g.clock.day}日目。`;
+    const when = yearsAgo > 0 ? `いまから${kanjiNum(yearsAgo)}年前、${Calendar.yearLabel(g, era, kanjiNum, '、')}。` : `${eraText(era, kanjiNum)}、${eraYearName(era)}。世界の${g.clock.day}日目。`;
     lines.push(when);
     const place = s ? `${s.name}（${BIOME_NAMES[s.biome] ?? ''}の${KIND_NAMES[s.kind]}）` : 'どこかの集落';
     const parents = [f, m].filter((p): p is Resident => !!p);

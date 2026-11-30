@@ -24,6 +24,8 @@ export const RING_SEGMENTS = 32;
 export const DAY_LEN = [360, 420, 360, 240];
 export const NIGHT_LEN = [240, 180, 240, 360];
 export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
+/** 四つの年の名前（設計書 §27）。一年はひとつの季節で、芽吹き＝春・灼け＝夏・実り＝秋・凍て＝冬。 */
+export const YEAR_NAMES = ['芽吹き', '灼け', '実り', '凍て'];
 /** 1季節は2日。 */
 export const DAYS_PER_SEASON = 2;
 

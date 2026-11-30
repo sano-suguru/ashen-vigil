@@ -5,7 +5,8 @@ import { settlementAt, watchCount } from '../game/settlement';
 import { followers, followMax } from '../game/travel';
 import type { Game } from '../game/game';
 import type { Resident, LogEntry } from '../game/types';
-import { clockText, phaseName, seasonName, yearOf, dayOf } from '../game/time';
+import { clockText, phaseName, calendarText, eraOf } from '../game/time';
+import { yearLabel, settlementAge } from '../game/calendar';
 import { tier } from '../game/village';
 import { personLabel } from '../game/lines';
 import { BUILD_DEFS } from '../game/buildings';
@@ -38,8 +39,9 @@ const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', r
 /** 遊び方の画面の心得（第1〜第5段階の行動）。 */
 /** 手帳の手引き（Tab で開く最後の頁）。 */
 const GUIDE: [string, string][] = [
+  ['暦', 'この地では、季節がひとつ巡るごとに年を一つ数える。年は芽吹き（春）・灼け（夏）・実り（秋）・凍て（冬）の順に巡り、人も年が変わるたびに一つ歳を取る。年は、疫病が始まった大崩れの年から数える。終わった年は、その年のいちばん大きな出来事で呼ばれる（年代記）。'],
   ['一生', 'あなたはこの世界に生まれた一人。生まれは選べない。死は一生の完成で、死ねば一生を振り返り、同じ世界の子・縁者・同じ集落の誰か・新しく生まれる誰かとして続ける。家族として続ければ、形見を受け継ぐ。'],
-  ['時を流す', '穏やかな昼に自分の家（騎士なら縛られた聖堂）で、数年を流せる。一年は一季節（二日）。流れる間に起きることには立ち会えない。子の誕生・結婚の申し出・年齢の節目・騎士の儀式の機会・老いの最期では止まる。一度流したら、一季節を自分で暮らすまで流せない。'],
+  ['時を流す', '穏やかな昼に自分の家（騎士なら縛られた聖堂）で、数年を流せる。一年は二日。流れる間に起きることには立ち会えない。子の誕生・結婚の申し出・年齢の節目・騎士の儀式の機会・老いの最期では止まる。一度流したら、一年を自分で暮らすまで流せない。'],
   ['技', '耕す・集める・狩る・建てる・鍛える・治す・弔う・戦う・運ぶ・話す。手を動かすほど育ち、上がるほど伸びにくい。30 と 60 で、できることが増える（手帳の最初の頁）。'],
   ['働く', '畑・木・岩・建てかけの建物・仕留めた獣を F で調べると、自分で働ける。鍛える 30 で武具を自分で打ち、治す 30 で手当て、弔う 30 で亡骸を自分で弔える。'],
   ['務め', '15 歳で、家の仕事を継ぐか、別の務めか、旅か、修道院かを選ぶ。務めは掲示板で変えられる。墓守・薬師・行商人・鐘つき・祓い手は、それぞれ得る物と手放す物がある。'],
@@ -317,7 +319,7 @@ export class UI {
     this.top.innerHTML = '';
     const sep = () => el('div', 'sep');
     const when = el('div', 'grp');
-    when.append(icon(g.night ? 'moon' : 'sun'), el('span', 'day', `${yearOf(c.day)}年目 ${seasonName(c.day)}${dayOf(c.day)}日`), el('span', 'time', `${clockText(c)} ${phaseName(c)}`));
+    when.append(icon(g.night ? 'moon' : 'sun'), el('span', 'day', `${calendarText(c.day)}　${c.day}日目`), el('span', 'time', `${clockText(c)} ${phaseName(c)}`));
     const wx = el('div', 'grp');
     wx.append(icon(WEATHER_ICON[g.weather]), el('span', '', WEATHER_NAMES[g.weather]));
     const vil = el('div', 'grp');
@@ -705,8 +707,8 @@ export class UI {
       const fr = s.fallRecord;
       const line = el('div', 'chron-line death');
       line.append(el('span', 'd small', `${s.name}の跡`), el('span', '', fr
-        ? `${fr.founded > 0 ? fr.founded + '日目に開かれ、' : ''}${s.fallenDay}日目に落ちた。死んだ者 ${fr.deaths}人。${fr.last ? `最後に死んだのは${fr.last}（${fr.lastCause}）。` : ''}${fr.fled.length ? `${fr.fled.join('と')}が逃げ延びた。` : '逃げ延びた者はいない。'}`
-        : `${s.fallenDay}日目に落ちた。`));
+        ? `${fr.founded > 0 ? fr.founded + '日目に開かれ、' : ''}${s.fallenDay}日目に落ちた（${settlementAge(g, s)}）。死んだ者 ${fr.deaths}人。${fr.last ? `最後に死んだのは${fr.last}（${fr.lastCause}）。` : ''}${fr.fled.length ? `${fr.fled.join('と')}が逃げ延びた。` : '逃げ延びた者はいない。'}`
+        : `${s.fallenDay}日目に落ちた（${settlementAge(g, s)}）。`));
       box.appendChild(line);
       if (fr?.names.length) {
         const sub = el('div', 'chron-line info');
@@ -757,7 +759,7 @@ export class UI {
       const line = el('div', `chron-line ${seen?.fallen ? 'death' : here ? 'good' : 'info'}`);
       const name = `${here ? '◆' : ''}${s.name}`;
       let text: string;
-      if (seen?.fallen) text = `廃村（${s.fallenDay ?? seen.day}日目に落ちた）`;
+      if (seen?.fallen) text = `廃村（${s.fallenDay ?? seen.day}日目に落ちた。${settlementAge(g, s)}）`;
       else if (here && !s.fallen) text = `${tier(g, s).name}・住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士：あなた（縛られている聖堂）`;
       else if (seen) text = `${seen.tier}・住民 ${seen.pop}人・見張り ${seen.watch}人・騎士：${seen.knight ? (npc && !npc.gone ? npc.name : 'いる') : 'いない'}　（${seen.day}日目に見た）`;
       else text = '';
@@ -765,7 +767,7 @@ export class UI {
       box.appendChild(line);
       if (!seen?.fallen) {
         const sub = el('div', 'chron-line info');
-        sub.append(el('span', 'd small', ''), el('span', 'small', `${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome] ?? ''}`));
+        sub.append(el('span', 'd small', ''), el('span', 'small', `${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome] ?? ''}・${settlementAge(g, s, true)}`));
         box.appendChild(sub);
       }
     }
@@ -950,7 +952,11 @@ export class UI {
     const box = el('div', 'chron parch');
     const items = g.chronicle.slice().reverse();
     if (!items.length) box.appendChild(el('p', '', 'まだ何も記されていない。'));
+    // 年ごとに見出し（紀年・年の名前・終わった年は出来事の名前。§27）。
+    let era: number | null = null;
     for (const e of items) {
+      const y = eraOf(e.day);
+      if (y !== era) { era = y; box.appendChild(el('div', 'nb-head small', yearLabel(g, y))); }
       const line = el('div', `chron-line ${e.kind}`);
       line.append(el('span', 'd small', `${e.day}日目`), el('span', '', e.text));
       box.appendChild(line);
@@ -1236,7 +1242,7 @@ export class UI {
     const f = g.flowing;
     const r = Hero.heroOf(g);
     if (!f || !this.flowHead || !this.flowBox) return;
-    this.flowHead.textContent = `${yearOf(g.clock.day)}年目 ${seasonName(g.clock.day)}${dayOf(g.clock.day)}日　${r ? `${r.name} ${Math.floor(r.age)}歳` : ''}`;
+    this.flowHead.textContent = `${calendarText(g.clock.day)}　${g.clock.day}日目　${r ? `${r.name} ${Math.floor(r.age)}歳` : ''}`;
     const fresh = f.lines.slice(this.flowShown);
     this.flowShown = f.lines.length;
     for (const l of fresh) {
@@ -1322,6 +1328,7 @@ export class UI {
       box.appendChild(l);
     };
     line('', rv.head, 'good');
+    line('', rv.born);
     line('', rv.death, 'death');
     sec('歩んだ道');
     for (const n of rv.path) line(n.age != null ? `${n.age}歳` : `${n.day}日目`, n.text);

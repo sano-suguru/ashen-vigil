@@ -244,6 +244,7 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
     ? `${who}たちが${from ? from.name + 'を発ち、' : ''}浄化された${name}の跡に戻り、住み直した。`
     : `${who}たちが${from ? from.name + 'を発ち、' : ''}新しい土地に${name}を開いた。`;
   g.report(s, text, 'good', true);
+  g.markYear(3, old ? `${name}に人が戻った` : `${name}が開かれた`);
   if (siteId != null) g.addChronicle(`${g.world.sites[siteId]?.name ?? '廃村'}に、再び人の火がともった。`, 'good');
   g.navDirty = true;
   g.flowDirty = true;
@@ -300,6 +301,7 @@ export function fall(g: Game, s: Settlement): void {
   g.navDirty = true;
   g.flowDirty = true;
   g.addLog(`${s.name}は落ちた。最後の灯が消え、跡は廃村となった。`, 'death', true);
+  g.markYear(1, `${s.name}が落ちた`);
   if (s.id === g.boundSid) {
     g.banner = { text: `${s.name}は落ちた`, sub: '縛られた聖堂は崩れた。次に倒れる前に、別の聖堂で儀式を行え。', t: 0 };
     if (g.knight.dead) g.endByChapel();
