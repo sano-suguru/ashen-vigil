@@ -1,0 +1,205 @@
+// 一生の振り返りと、別の誰かとして続けること（設計書 §26 C）。
+//   - 点数はつけない。歩んだ道・家族・問いと答え・技・珍しい経歴・同じ季節の子を並べる。
+//   - 珍しい経歴は、その世界で何人目かを数えて「この世界で初めて」を拾う。
+//   - 続ける人：子・孫、縁者、同じ集落の誰か、新しく生まれる誰か。家族なら形見（身に着けた物）を受け継ぐ。
+import type { Game } from './game';
+import type { Resident, BirthKind } from './types';
+import { personLabel } from './lines';
+import { SKILLS, SKILL_NAMES, skill } from './skills';
+import { relicName } from './expedition';
+import { BIRTHS, birthName } from './birth';
+import { MILESTONE_AGES } from './milestones';
+import * as Hero from './hero';
+
+export interface Title {
+  id: string;
+  text: string;
+  /** この世界で、この経歴を持った何人目か。 */
+  nth: number;
+}
+
+export interface Review {
+  name: string;
+  head: string;
+  death: string;
+  path: { age: number | null; day: number; text: string }[];
+  answers: { age: number; q: string; a: string }[];
+  family: string[];
+  skills: string[];
+  titles: Title[];
+  peers: string[];
+}
+
+function rel(g: Game, id: number | null): Resident | undefined {
+  return id == null ? undefined : g.resident(id);
+}
+
+/** 子と孫。 */
+export function descendants(g: Game, r: Resident): { kids: Resident[]; grand: Resident[] } {
+  const kids = r.children.map((id) => rel(g, id)).filter((o): o is Resident => !!o);
+  const grand = kids.flatMap((k) => k.children.map((id) => rel(g, id))).filter((o): o is Resident => !!o);
+  return { kids, grand };
+}
+
+/** 兄弟（同じ親を持つ）と、その子（甥・姪）。 */
+export function kin(g: Game, r: Resident): { sibs: Resident[]; nieces: Resident[] } {
+  const ps = r.parents.map((id) => rel(g, id)).filter((o): o is Resident => !!o);
+  const sibs = [...new Set(ps.flatMap((p) => p.children))].filter((id) => id !== r.id).map((id) => rel(g, id)).filter((o): o is Resident => !!o);
+  const nieces = sibs.flatMap((s) => s.children.map((id) => rel(g, id))).filter((o): o is Resident => !!o);
+  return { sibs, nieces };
+}
+
+/** 珍しい経歴（その人が持っている物）。 */
+function titlesOf(g: Game, r: Resident): { id: string; text: string }[] {
+  const out: { id: string; text: string }[] = [];
+  const m = (k: string) => Hero.marked(r, k);
+  const birth = r.birth && r.birth !== 'legacy' ? BIRTHS[r.birth as Exclude<BirthKind, 'legacy'>] : undefined;
+  if (birth && birth.rarity !== 'common') out.push({ id: `birth:${r.birth}`, text: `${birth.name}として生まれた` });
+  if (r.sworn || m('sworn')) out.push({ id: 'sworn', text: '聖堂に縛られた騎士として生きた' });
+  if (m('unbound')) out.push({ id: 'unbound', text: '縛めを解き、ふたたび年を取った' });
+  if (m('altar')) out.push({ id: 'altar', text: `穢れた祭壇を${m('altar')}つ砕いた` });
+  if (m('kills') >= 30) out.push({ id: 'kills30', text: `屍者を${m('kills')}体討った` });
+  else if (m('kills') >= 10) out.push({ id: 'kills10', text: `屍者を${m('kills')}体討った` });
+  if (m('carried') >= 5) out.push({ id: 'carried', text: `${m('carried')}人の亡骸を担いで弔いへ運んだ` });
+  if (m('founded')) out.push({ id: 'founded', text: '新しい集落を開いた' });
+  if (m('fled')) out.push({ id: 'fled', text: '集落の陥落を生き延びた' });
+  if (m('cured')) out.push({ id: 'cured', text: '感染から生還した' });
+  if (m('deliver') >= 5) out.push({ id: 'deliver', text: `${m('deliver')}度、ほかの集落へ物を届けた` });
+  if (m('escort') >= 3) out.push({ id: 'escort', text: `${m('escort')}人を別の集落へ導いた` });
+  if (m('forged')) out.push({ id: 'forged', text: '自分の手で武具を打った' });
+  if (m('peers')) out.push({ id: 'peers', text: '同じ季節に生まれた者と、旅の途中で出会った' });
+  if (r.age >= 65) out.push({ id: 'old', text: `${Math.floor(r.age)}の歳まで生きた` });
+  if (r.age < 15) out.push({ id: 'young', text: '大人になる前に、一生を終えた' });
+  const { kids, grand } = descendants(g, r);
+  if (kids.length + grand.length >= 6) out.push({ id: 'clan', text: `子と孫、あわせて${kids.length + grand.length}人に囲まれた` });
+  const top = SKILLS.filter((id) => skill(r, id) >= 90);
+  for (const id of top) out.push({ id: `master:${id}`, text: `「${SKILL_NAMES[id]}」の技を極めた` });
+  const visited = Object.keys(r.deedsOf ?? {}).filter((k) => k.startsWith('v')).length;
+  if (visited >= 4) out.push({ id: 'roamer', text: `${visited}つの集落を訪ねた` });
+  if (visited <= 1 && r.age >= 30) out.push({ id: 'homebody', text: '生まれた集落から、ほとんど出なかった' });
+  if (r.lineage) out.push({ id: 'scion', text: `名のある騎士${r.lineage}の血を引いた` });
+  const jobs = new Set(r.record.filter((n) => n.text.endsWith('の務めを負った。')).map((n) => n.text));
+  if (jobs.size >= 3) out.push({ id: 'jobs', text: `${jobs.size}つの務めを渡り歩いた` });
+  return out;
+}
+
+/** 振り返りを作る。経歴の数え（この世界で何人目か）もここで記録する。 */
+export function review(g: Game, r: Resident): Review {
+  const birth = r.birth ? birthName(r.birth) : '';
+  const s = g.settlement(r.sid);
+  const head = `${birth ? birth + '。' : ''}${s ? s.name + 'の' : ''}${personLabel(r.age, r.job, r.sex)}・${r.sex === 'm' ? '男' : '女'}`;
+  const death = r.alive ? `${Math.floor(r.age)}歳。まだ生きている。` : `${r.deathDay}日目、${Math.floor(r.age)}歳で死んだ。${r.deathCause ?? ''}。`;
+  // 歩んだ道：大事な出来事を、古い順に。
+  const key = /初めて|結ばれ|生まれた|亡くした|騎士|移り住|開いた|務め|弔|討|落ち|逃げ延|感染|大人になった|旅|縛|形見|祖|預け|問い/;
+  const notes = r.record.filter((n) => key.test(n.text));
+  const path = (notes.length > 18 ? [...notes.slice(0, 6), ...notes.slice(-12)] : notes).map((n) => ({ age: n.age ?? null, day: n.day, text: n.text }));
+  const fam: string[] = [];
+  const f = rel(g, r.parents[0]), mo = rel(g, r.parents[1]);
+  for (const p of [f, mo]) if (p) fam.push(`${p.sex === 'm' ? '父' : '母'}：${p.name}${p.alive ? '' : '（故）'}`);
+  const sp = rel(g, r.spouseId);
+  if (sp) fam.push(`${sp.sex === 'm' ? '夫' : '妻'}：${sp.name}${sp.alive ? '' : '（故）'}`);
+  const { kids, grand } = descendants(g, r);
+  if (kids.length) fam.push(`子：${kids.map((k) => `${k.name}${k.alive ? `（${Math.floor(k.age)}）` : '（故）'}`).join('、')}`);
+  if (grand.length) fam.push(`孫：${grand.length}人（生きている者 ${grand.filter((x) => x.alive).length}人）`);
+  if (!fam.length) fam.push('身寄りはなかった。');
+  const sk = SKILLS.filter((id) => skill(r, id) >= 1).sort((a, b) => skill(r, b) - skill(r, a)).slice(0, 4).map((id) => `${SKILL_NAMES[id]} ${Math.floor(skill(r, id))}`);
+  // 珍しい経歴：この世界で何人目か。
+  const tally = g.life.titles ?? (g.life.titles = {});
+  const titles = titlesOf(g, r).map((t) => {
+    const done = g.life.counted?.includes(r.id);
+    if (!done) tally[t.id] = (tally[t.id] ?? 0) + 1;
+    return { ...t, nth: tally[t.id] ?? 1 };
+  });
+  if (!g.life.counted) g.life.counted = [];
+  if (!g.life.counted.includes(r.id)) g.life.counted.push(r.id);
+  const peers = g.life.peers.filter((id) => id !== r.id).map((id) => rel(g, id)).filter((o): o is Resident => !!o).map((p) => {
+    const ps = g.settlement(p.sid);
+    return p.alive
+      ? `${p.name}（${ps?.name ?? '旅の空'}・${personLabel(p.age, p.job, p.sex)}・${Math.floor(p.age)}歳）`
+      : `${p.name}（${p.deathDay}日目、${Math.floor(p.age)}歳で死んだ。${p.deathCause ?? ''}）`;
+  });
+  return { name: r.name, head, death, path, answers: (r.answers ?? []).slice().sort((a, b) => a.age - b.age), family: fam, skills: sk, titles, peers };
+}
+
+// ---- 誰として続けるか ----
+
+export interface Successor {
+  kind: 'child' | 'kin' | 'neighbor' | 'newborn';
+  /** 住民 ID（新しく生まれる誰かは -1）。 */
+  rid: number;
+  label: string;
+  note: string;
+}
+
+function usable(g: Game, o: Resident | undefined): o is Resident {
+  return !!o && o.alive && !o.sworn && o.age >= 10 && o.sid >= 0 && !g.settlement(o.sid)?.fallen && !o.trip;
+}
+
+/** 続けられる人（3〜5 人）。 */
+export function successors(g: Game, r: Resident): Successor[] {
+  const out: Successor[] = [];
+  const seen = new Set<number>([r.id]);
+  const add = (kind: Successor['kind'], o: Resident, label: string) => {
+    if (seen.has(o.id)) return;
+    seen.add(o.id);
+    const s = g.settlement(o.sid);
+    out.push({ kind, rid: o.id, label: `${label}の${o.name}`, note: `${personLabel(o.age, o.job, o.sex)}・${Math.floor(o.age)}歳・${s?.name ?? ''}` });
+  };
+  const { kids, grand } = descendants(g, r);
+  for (const k of kids.filter((o) => usable(g, o)).sort((a, b) => b.age - a.age).slice(0, 2)) add('child', k, k.sex === 'm' ? '息子' : '娘');
+  if (out.length < 2) for (const gc of grand.filter((o) => usable(g, o)).slice(0, 2 - out.length)) add('child', gc, '孫');
+  const { sibs, nieces } = kin(g, r);
+  const sp = rel(g, r.spouseId);
+  const kinPool = [...sibs.map((o) => [o, o.sex === 'm' ? (o.age > r.age ? '兄' : '弟') : o.age > r.age ? '姉' : '妹'] as const), ...nieces.map((o) => [o, o.sex === 'm' ? '甥' : '姪'] as const), ...(sp ? [[sp, sp.sex === 'm' ? '夫' : '妻'] as const] : [])];
+  const k = kinPool.find(([o]) => usable(g, o));
+  if (k) add('kin', k[0], k[1]);
+  const s = g.settlement(r.sid);
+  const pool = s ? g.rOf(s).filter((o) => usable(g, o) && !seen.has(o.id) && o.age >= 15) : [];
+  if (pool.length) add('neighbor', pool[(r.id * 7) % pool.length], `${s!.name}`);
+  if (g.settlements.some((o) => !o.fallen)) out.push({ kind: 'newborn', rid: -1, label: 'この世界で新しく生まれる誰か', note: '生まれのくじを引く。幼いころは時が流れる' });
+  return out;
+}
+
+/** 家族か（形見を受け継ぐ）。 */
+export function isFamily(g: Game, dead: Resident, o: Resident): boolean {
+  const { kids, grand } = descendants(g, dead);
+  const { sibs, nieces } = kin(g, dead);
+  return [...kids, ...grand, ...sibs, ...nieces].includes(o) || o.id === dead.spouseId;
+}
+
+/** 選んだ人に乗り移って、一生を続ける。家族なら形見を受け継ぐ。 */
+export function continueAs(g: Game, dead: Resident, o: Resident): string {
+  const heir = isFamily(g, dead, o);
+  const kit = dead.kit;
+  let text = '';
+  if (heir && kit && (kit.relics.length || kit.gear.sword + kit.gear.armor + kit.gear.shield > 0)) {
+    const mine = o.kit ?? { gear: { sword: 0, armor: 0, shield: 0 }, relics: [], equip: { sword: null, armor: null, shield: null } };
+    o.kit = {
+      gear: { sword: Math.max(mine.gear.sword, kit.gear.sword), armor: Math.max(mine.gear.armor, kit.gear.armor), shield: Math.max(mine.gear.shield, kit.gear.shield) },
+      relics: [...new Set([...mine.relics, ...kit.relics])],
+      equip: { ...kit.equip },
+    };
+    const names = kit.relics.map((id) => relicName(g, id));
+    text = `${dead.name}の形見${names.length ? `（${names.join('・')}）` : ''}を受け継いだ。`;
+    g.note(o, text);
+    dead.kit = undefined;
+  }
+  g.note(o, `${dead.name}の死の後、その歩みを継いだ。`);
+  Hero.possess(g, o);
+  g.lifeOver = null;
+  g.life.lives.push(o.id);
+  g.life.since = g.clock.day;
+  g.addLog(`${o.name}として、一生が続く。`, 'info', true);
+  return text;
+}
+
+/** 経歴の「この世界で◯人目」の言い方。 */
+export function nthText(n: number): string {
+  return n <= 1 ? 'この世界で初めて' : `この世界で${n}人目`;
+}
+
+/** 振り返りの中の、年齢の問い（答えていない年も含めて並べる）。 */
+export function answeredAges(r: Resident): number[] {
+  return MILESTONE_AGES.filter((a) => r.answers?.some((x) => x.age === a));
+}
+

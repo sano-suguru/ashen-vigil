@@ -9,6 +9,13 @@ import { cellCenter } from '../world/nav';
 import { isStanding, isWall, BUILD_DEFS } from './buildings';
 import { damageBuilding, standingOccupied } from './village';
 import { hurtKnight } from './knight';
+import * as Hero from './hero';
+import type { Knight } from './types';
+
+/** 主人公の体が狙えない（倒れている・家の中で夜を明かしている）。 */
+function gone(k: Knight): boolean {
+  return k.dead || k.inside != null;
+}
 import { hurtResident, evacuate } from './residents';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
@@ -152,6 +159,13 @@ export function ageOf(g: Game, s: Settlement): number {
   return g.clock.day - s.foundedDay + 1;
 }
 
+/** 生き延びた日数による強さ。 */
+export function growth(age: number): number {
+  if (age <= 10) return age * 1.1;
+  if (age <= 40) return 11 + (age - 10) * 0.25;
+  return 18.5 + 4 * (1 - Math.exp(-(age - 40) / 60));
+}
+
 const SIZE_MUL: Record<RaidSize, number> = { quiet: 0.5, normal: 1, large: 1.8 };
 
 /**
@@ -162,8 +176,9 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   const near = raidSites(g, s).length;
   if (near === 0) return { budget: 0, size: 'quiet' };
   const age = ageOf(g, s);
-  // はじめの 10 日は第2段階と同じ伸び方。その後はゆっくり強くなる。
-  const base = 2 + (age <= 10 ? age * 1.1 : 11 + (age - 10) * 0.25) + near * 0.5;
+  // はじめの 10 日は第2段階と同じ伸び方。その後はゆっくり強くなり、40 日を過ぎると頭打ちに近づく
+  // （一生は何百日にもなるので、強さが際限なく伸びないように。§26 の作る中で決めた細かいこと）。
+  const base = 2 + growth(age) + near * 0.5;
   const pop = g.rOf(s).length;
   const popF = Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075));
   const pLarge = age <= 2 ? 0 : Math.min(0.3, 0.03 + 0.025 * near + 0.006 * pop);
@@ -173,6 +188,10 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   let mul = mods.raidMul * (originCleansed(g) ? 0.85 : 1);
   let large = pLarge * mods.largeMul * (blessed(g, s, 'bell') ? 0.5 : 1);
   if (s.biome === B_SWAMP) mul *= 1.08;
+  // 鐘の音は死者も寄せる（§26 G）。
+  if (s.belledDay === g.clock.day) mul *= 1.1;
+  // 前の晩か昨晩に人を失った集落には、大きな群れは来ず、襲撃も和らぐ（§15 の 6：緊張と休みの波）。
+  if (s.lossDay != null && g.clock.day - s.lossDay <= 1) { mul *= 0.6; large = 0; }
   large = Math.min(0.4, large);
   const r = g.rng.next();
   const size: RaidSize = r < large ? 'large' : r < large + pQuiet ? 'quiet' : 'normal';
@@ -196,7 +215,7 @@ export function beginNight(g: Game): void {
     // 鐘の恵みがあれば見張りがいなくても鐘が知らせ、深い森の集落では見張りが掴みそこねることがある（設計書 §17）。
     const bell = blessed(g, s, 'bell');
     // 霧の夜も、見張りは兆しを掴みにくい（設計書 §19）。
-    const blind = (s.biome === B_FOREST || g.weather === 'fog') && !bell && g.rng.chance(0.5);
+    const blind = (s.biome === B_FOREST || g.weather === 'fog') && !bell && s.belledDay !== g.clock.day && g.rng.chance(0.5);
     if (budget > 0 && (g.detailed.has(s.id) || s.id === g.boundSid) && blind && s.id === g.boundSid) {
       if (size !== 'normal') g.addLog(g.weather === 'fog' ? '霧が濃い。見張りにも、何が来るのか見えない。' : '森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
     } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.boundSid) && size !== 'normal') {
@@ -334,7 +353,7 @@ export function update(g: Game, dt: number): void {
     if ((u.kind === 'skeleton' || u.kind === 'deadknight' || u.boss) && u.maxGuard > 0 && u.guard < u.maxGuard) u.guard = Math.min(u.maxGuard, u.guard + dt * 6);
     // 枝絡み：誰かが近づくまで木の間に潜む。
     if (u.lurk) {
-      const near = (!k.dead && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => r.alive && r.inside == null && Math.abs(r.x - u.x) < 70 && dist(r.x, r.y, u.x, u.y) < 70);
+      const near = (!gone(k) && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && !r.sworn && Math.abs(r.x - u.x) < 70 && dist(r.x, r.y, u.x, u.y) < 70);
       if (!near) { u.moving = false; continue; }
       u.lurk = false;
       g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 8, life: 0.6 });
@@ -383,7 +402,7 @@ export function update(g: Game, dt: number): void {
     }
 
     let tx: number | null = null, ty: number | null = null, inRange = false;
-    if (u.targetKind === 'knight' && !k.dead) {
+    if (u.targetKind === 'knight' && !gone(k)) {
       tx = k.x; ty = k.y;
       inRange = dist(u.x, u.y, k.x, k.y) < USTATS[u.kind].range;
     } else if (u.targetKind === 'npc') {
@@ -477,7 +496,7 @@ function updateCamp(g: Game): void {
   const camp = g.world.camp;
   if (!camp || !g.night || g.missingRest || campNight === g.clock.day) return;
   const k = g.knight;
-  if (k.dead || dist(k.x, k.y, camp.x, camp.y) > 300) return;
+  if (gone(k) || dist(k.x, k.y, camp.x, camp.y) > 300) return;
   if (g.corpses.some((c) => c.knight) || g.undead.some((u) => u.kind === 'deadknight' && u.deadT <= 0)) return;
   campNight = g.clock.day;
   const mk = g.world.history.knights.find((o) => o.fate === 'missing');
@@ -534,7 +553,7 @@ function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean 
   const { hx, hy, R } = home;
   const lord = u.kind === 'altarlord' || u.kind === 'deadknight';
   const k = g.knight;
-  if (u.targetKind === 'knight' && (k.dead || dist(k.x, k.y, hx, hy) > R + 30)) u.targetKind = 'none';
+  if (u.targetKind === 'knight' && (gone(k) || dist(k.x, k.y, hx, hy) > R + 30)) u.targetKind = 'none';
   if (u.targetKind === 'npc') {
     const n = g.npc(u.targetId);
     if (!n || n.dead || n.gone || dist(n.x, n.y, hx, hy) > R + 30) u.targetKind = 'none';
@@ -580,7 +599,7 @@ function chooseTarget(g: Game, u: Undead): void {
     const { hx, hy, R, lord } = home;
     u.targetKind = 'none';
     let bd = lord ? 200 : 150;
-    if (!k.dead && dist(k.x, k.y, hx, hy) < R) {
+    if (!gone(k) && dist(k.x, k.y, hx, hy) < R) {
       const d = dist(u.x, u.y, k.x, k.y);
       if (d < bd) { bd = d; u.targetKind = 'knight'; }
     }
@@ -590,7 +609,7 @@ function chooseTarget(g: Game, u: Undead): void {
       if (d < bd) { bd = d; u.targetKind = 'npc'; u.targetId = n.id; }
     }
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || Math.abs(r.x - hx) > R || dist(r.x, r.y, hx, hy) > R) continue;
+      if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || Math.abs(r.x - hx) > R || dist(r.x, r.y, hx, hy) > R) continue;
       const d = dist(u.x, u.y, r.x, r.y);
       if (d < bd) { bd = d; u.targetKind = 'resident'; u.targetId = r.id; }
     }
@@ -598,21 +617,21 @@ function chooseTarget(g: Game, u: Undead): void {
   }
   // 死霊は住民を狙う（壁を抜けて家の中まで）。
   if (u.kind === 'wraith') {
-    if (!k.dead && dist(u.x, u.y, k.x, k.y) < 26) { u.targetKind = 'knight'; return; }
+    if (!gone(k) && dist(u.x, u.y, k.x, k.y) < 26) { u.targetKind = 'knight'; return; }
     const n = nearNpc(g, u, 26);
     if (n) { u.targetKind = 'npc'; u.targetId = n.id; return; }
     let best: Resident | null = null, bd = 900;
     for (const r of g.residents) {
-      if (!r.alive || Math.abs(r.x - u.x) > 900 || !preyOf(u, r)) continue;
+      if (!r.alive || r.id === g.heroRid || r.sworn || Math.abs(r.x - u.x) > 900 || !preyOf(u, r)) continue;
       const d = dist(u.x, u.y, r.x, r.y) + (r.inside != null ? 40 : 0);
       if (d < bd) { bd = d; best = r; }
     }
     if (best) { u.targetKind = 'resident'; u.targetId = best.id; }
-    else if (!k.dead) u.targetKind = 'knight';
+    else if (!gone(k)) u.targetKind = 'knight';
     return;
   }
   let bestD = 150, kind: Undead['targetKind'] = 'none', id = -1;
-  if (!k.dead) {
+  if (!gone(k)) {
     const d = dist(u.x, u.y, k.x, k.y);
     if (d < bestD) { bestD = d; kind = 'knight'; }
   }
@@ -622,7 +641,7 @@ function chooseTarget(g: Game, u: Undead): void {
     if (d < bestD) { bestD = d; kind = 'npc'; id = n.id; }
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || Math.abs(r.x - u.x) > 150 || !preyOf(u, r)) continue;
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || Math.abs(r.x - u.x) > 150 || !preyOf(u, r)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
     if (d < bestD) { bestD = d; kind = 'resident'; id = r.id; }
   }
@@ -665,22 +684,22 @@ function resolveAttack(g: Game, u: Undead): void {
     g.addFx({ kind: 'sweep', x: u.x, y: u.y, z: 12, life: 0.3, angle: a });
     g.play('door_break', u.x, u.y, 0.7);
     g.shake = Math.max(g.shake, 0.3);
-    if (!k.dead) {
+    if (!gone(k)) {
       const d = dist(u.x, u.y, k.x, k.y);
-      if (d < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(k.y - u.y, k.x - u.x))) < 1.3) hurtKnight(g, dmg, u.x, u.y, 2.2);
+      if (d < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(k.y - u.y, k.x - u.x))) < 1.3) hurtKnight(g, dmg, u.x, u.y, 2.2, u.kind);
     }
     for (const n of g.npcs) {
       if (n.dead || n.gone) continue;
       if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3) hurtNpc(g, n, dmg);
     }
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null) continue;
+      if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn) continue;
       if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3) hurtResident(g, r, dmg, u.kind);
     }
     return;
   }
-  if (u.targetKind === 'knight' && !k.dead) {
-    if (dist(u.x, u.y, k.x, k.y) < st.range + 6) hurtKnight(g, dmg, u.x, u.y);
+  if (u.targetKind === 'knight' && !gone(k)) {
+    if (dist(u.x, u.y, k.x, k.y) < st.range + 6) hurtKnight(g, dmg, u.x, u.y, 1, u.kind);
     else g.play('swing', u.x, u.y, 0.5);
     if (u.kind === 'zombie' && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
     return;
@@ -759,7 +778,14 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   if (u.hp <= 0) kill(g, u, true);
 }
 
+/** 主人公の一太刀で倒したか（一生の印を数えるため）。 */
+let heroStrike = false;
+export function strikeByHero(on: boolean): void {
+  heroStrike = on;
+}
+
 function kill(g: Game, u: Undead, byHand: boolean): void {
+  const byHero = heroStrike;
   u.deadT = 0.01;
   u.hp = 0;
   u.winding = false;
@@ -791,6 +817,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   }
   if (byHand) {
     g.stats.killed++;
+    if (byHero) Hero.mark(g, 'kills');
     g.play(u.kind === 'skeleton' ? 'skeleton_rattle' : u.kind === 'wraith' ? 'wraith_shriek' : 'undead_groan', u.x, u.y, 0.6);
   }
 }

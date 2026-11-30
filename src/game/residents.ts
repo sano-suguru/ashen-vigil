@@ -18,6 +18,10 @@ import * as Funeral from './funeral';
 import { altarUp } from './miasma';
 import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
+import * as Hero from './hero';
+import * as Jobs from './jobs';
+import * as Events from './events';
+import { yieldMul, practice, skill as skillOf, JOB_SKILL } from './skills';
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -174,8 +178,9 @@ export function say(_g: Game, r: Resident, text: string): void {
 export function update(g: Game, dt: number): void {
   const dl = dayLen(g.clock.day);
   const evening = !g.night && g.clock.t > dl - 35;
+  const hero = g.heroRid;
   for (const r of g.residents) {
-    if (!r.alive || r.trip || r.sid < 0 || !g.detailed.has(r.sid)) continue;
+    if (!r.alive || r.trip || r.sid < 0 || r.sworn || r.id === hero || !g.detailed.has(r.sid)) continue;
     needs(g, r, dt);
     if (!r.alive) continue;
     r.hurtT = Math.max(0, r.hurtT - dt);
@@ -194,10 +199,12 @@ export function update(g: Game, dt: number): void {
       if (near && !busy) say(g, r, lineFor(g, r));
     }
 
+    // 鐘つきが鐘を鳴らした集落では、皆が早めに籠もる（§26 G）。
+    const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70);
     if (r.job === 'watchman' && r.age >= 15) {
-      if (watchman(g, r, dt, evening)) continue;
+      if (watchman(g, r, dt, ev)) continue;
     }
-    if (g.night || evening) {
+    if (g.night || ev) {
       nightBehaviour(g, r, dt);
       continue;
     }
@@ -240,6 +247,12 @@ export function needs(g: Game, r: Resident, dt: number): void {
 function nightBehaviour(g: Game, r: Resident, dt: number): void {
   if (r.inside != null) {
     r.state = 'inside';
+    return;
+  }
+  // 外の小屋へ出された感染者は、柵の外で夜を明かす（§26 K）。
+  if (r.exiled != null) {
+    const s = sOf(g, r);
+    if (s) { const p = Events.shedOf(g, s); if (walkTo(g, r, p.x, p.y, dt, -1, 8)) { r.state = 'idle'; r.moving = false; } }
     return;
   }
   if (r.task?.kind === 'flee') {
@@ -329,6 +342,37 @@ function pickDayTask(g: Game, r: Resident): void {
       if (gatherTask(g, r)) return;
       break;
     }
+    case 'herbalist': {
+      // 薬師：感染した人を薬草で治す。なければ遠くの沼まで薬草を摘みに行く（§26 G）。
+      const cost = Jobs.herbCost(g, s);
+      const sick = g.rOf(s).filter((o) => o.infectedDay != null && o.inside == null && s.stock.herb >= cost && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
+      if (sick.length) { setTask(r, 'heal', sick[0].x, sick[0].y, sick[0].id); return; }
+      if (s.stock.herb < 12) {
+        const h = nearestProp(g, r, 'herb', 900);
+        if (h != null) { const p = g.world.props[h]; setTask(r, 'chop', p.x, p.y + 5, h); return; }
+      }
+      if (gatherTask(g, r)) return;
+      break;
+    }
+    case 'gravekeeper': {
+      // 墓守：亡骸を運び、墓地を整える。
+      if (corpseTask(g, r, false)) return;
+      const plot = g.bOf(s).find((b) => b.type === 'graveplot' && isStanding(b));
+      if (plot && g.rng.chance(0.6)) { setTask(r, 'pray', plot.x + g.rng.range(-14, 14), plot.y + g.rng.range(8, 16), plot.id); return; }
+      if (gatherTask(g, r)) return;
+      break;
+    }
+    case 'exorcist': {
+      // 祓い手：祭壇のない地へ出向いて清める（司祭より強く）。
+      if (cleanseTask(g, r)) return;
+      if (corpseTask(g, r, false)) return;
+      if (gatherTask(g, r)) return;
+      break;
+    }
+    case 'bellringer':
+    case 'peddler':
+      if (gatherTask(g, r)) return;
+      break;
     case 'priest': {
       // 感染を診る（薬草があれば治し、なければ一日遅らせる）。設計書 §19。
       const sick = g.rOf(s).filter((o) => o.infectedDay != null && o.inside == null && (s.stock.herb >= 1 || o.treatedDay == null) && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
@@ -462,14 +506,14 @@ function salvageTask(g: Game, r: Resident): boolean {
   return true;
 }
 
-function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb'): number | null {
+function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb', range = WORK_RANGE): number | null {
   const home = sOf(g, r)!;
   const taken = new Set(g.rOf(home).filter((o) => o !== r && (o.task?.kind === 'chop' || o.task?.kind === 'mine')).map((o) => o.task!.targetId));
-  let best: number | null = null, bd = WORK_RANGE;
+  let best: number | null = null, bd = range;
   const { x: vx, y: vy } = home;
   g.world.props.forEach((p, i) => {
     if (p.kind !== kind || p.amount <= 0 || p.hidden || taken.has(i)) return;
-    if (Math.abs(p.x - vx) > WORK_RANGE || Math.abs(p.y - vy) > WORK_RANGE) return;
+    if (Math.abs(p.x - vx) > range || Math.abs(p.y - vy) > range) return;
     // 墓所や廃村には近づかない。
     if (g.world.sites.some((s) => altarUp(g, s) && dist(p.x, p.y, s.x, s.y) < s.r + 60)) return;
     const d = dist(p.x, p.y, vx, vy);
@@ -553,7 +597,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (Math.floor(prev / 0.9) !== Math.floor(t.t / 0.9)) g.play(t.kind === 'chop' ? 'chop' : 'build', p.x, p.y, 0.5);
         if (t.t >= 5.5) {
           p.amount--;
-          r.carrying = p.kind === 'herb' ? { res: 'herb', amt: 1 } : t.kind === 'chop' ? { res: 'wood', amt: Math.round(5 * workMul(g, home, 'wood') * sickMul(r)) } : { res: 'stone', amt: Math.round(3 * workMul(g, home, 'stone') * sickMul(r)) };
+          const gm = yieldMul(r, 'gather');
+          r.carrying = p.kind === 'herb' ? { res: 'herb', amt: 1 } : t.kind === 'chop' ? { res: 'wood', amt: Math.round(5 * workMul(g, home, 'wood') * sickMul(r) * gm) } : { res: 'stone', amt: Math.round(3 * workMul(g, home, 'stone') * sickMul(r) * gm) };
           if (p.amount <= 0) {
             if (p.kind === 'tree') p.kind = 'stump';
             g.world.clearProp(t.targetId);
@@ -581,9 +626,10 @@ function runTask(g: Game, r: Resident, dt: number): void {
         t.t += dt;
         if (b.growth! >= 1) {
           if (t.t >= 6) {
-            const harvest = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm') * sickMul(r));
+            const harvest = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm') * sickMul(r) * yieldMul(r, 'farm'));
             b.growth = 0;
             r.carrying = { res: 'food', amt: harvest };
+            Events.first(g, r, 'harvest', '初めて、自分の畑を刈り入れた。');
             g.report(home, `${r.name}が畑を刈り入れた。（食料 +${harvest}）`, 'good');
             t.phase = 2;
             const st = storeFor(g, r);
@@ -605,7 +651,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (!an) { r.task = null; return; }
       if (an.state === 'down') {
         if (walkTo(g, r, an.x, an.y, dt, -1, 6)) {
-          const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt'));
+          const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt') * yieldMul(r, 'hunt'));
+          Events.first(g, r, 'hunt', '初めて、自分の矢で獲物を仕留めた。');
           g.animals = g.animals.filter((a) => a !== an);
           r.carrying = { res: 'food', amt: food };
           t.phase = 2;
@@ -721,7 +768,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           r.task = null;
         }
       } else {
-        b.progress = Math.min(1, b.progress + dt / work);
+        b.progress = Math.min(1, b.progress + (dt / work) * yieldMul(r, 'build'));
         if (b.progress >= 1) {
           completed(g, b, r);
           r.task = null;
@@ -742,7 +789,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       t.t += dt;
       if (t.t >= 4) {
         if (o.infectedDay != null) Funeral.treatInfection(g, home, o, r);
-        else o.hp = Math.min(100, o.hp + 40);
+        else o.hp = Math.min(100, o.hp + 40 * yieldMul(r, 'heal'));
         g.addFx({ kind: 'heal', x: o.x, y: o.y, z: 10, life: 1 });
         g.play('heal', o.x, o.y, 0.5);
         r.task = null;
@@ -772,6 +819,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (bone && t.t >= 6) { Miasma.buryBoneHere(g, bone, r); t.n = (t.n ?? 0) + 1; t.t = 0; return; }
         if (!bone && t.t >= 8) {
           Miasma.cleanse(g, site, r);
+          // 祓い手は強く清めるが、穢れに触れて病むことがある（§26 G）。
+          if (r.job === 'exorcist') { Miasma.cleanse(g, site, null); if (g.rng.chance(0.08)) Funeral.infect(g, r); }
           g.addFx({ kind: 'heal', x: r.x, y: r.y, z: 10, life: 1.5 });
           r.task = null;
         }
@@ -819,7 +868,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const prev = t.t;
       t.t += dt;
       if (Math.floor(prev / 2) !== Math.floor(t.t / 2)) g.play('heal', c.x, c.y, 0.25);
-      const total = Funeral.RITE_SECONDS * (r.job === 'priest' ? 1 : 2);
+      const total = (Funeral.RITE_SECONDS * (r.job === 'priest' ? 1 : 2)) / yieldMul(r, 'rite');
       if (t.t >= total) {
         if (!Funeral.finishRite(g, home, c, r)) idleFor(g, r);
         r.task = null;
@@ -952,9 +1001,9 @@ export function completed(g: Game, b: Building, r: Resident | null): void {
 
 // ---- 見張り ----
 
-/** 見張りの槍の一突き。鍛冶場が二段目になると鉄の穂先になる。 */
-function spearDmg(g: Game, s: Settlement | undefined): number {
-  return s && smithyTier(g, s) >= 2 ? 21 : 14;
+/** 見張りの槍の一突き。鍛冶場が二段目になると鉄の穂先になる。「戦う」の技でも強くなる（§26 F）。 */
+function spearDmg(g: Game, s: Settlement | undefined, r?: Resident): number {
+  return (s && smithyTier(g, s) >= 2 ? 21 : 14) * (r ? 0.8 + skillOf(r, 'fight') / 250 : 1);
 }
 
 function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
@@ -1002,10 +1051,11 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
         if (dist(r.x, r.y, foe.x, foe.y) < 32) {
           const a = Math.atan2(foe.y - r.y, foe.x - r.x);
           if (foe.kind === 'skeleton' && foe.guard > 0 && foe.staggerT <= 0) {
-            foe.guard -= spearDmg(g, home);
+            foe.guard -= spearDmg(g, home, r);
             g.play('block', foe.x, foe.y, 0.6);
             if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = 2; g.play('guard_break', foe.x, foe.y); }
-          } else damageUndead(g, foe, spearDmg(g, home), Math.cos(a) * 5, Math.sin(a) * 5);
+          } else damageUndead(g, foe, spearDmg(g, home, r), Math.cos(a) * 5, Math.sin(a) * 5);
+          practice(g, r, 'fight', 1);
         }
       }
       return true;
@@ -1091,6 +1141,9 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
   r.task = null;
   g.residentsChanged();
   g.stats.deaths++;
+  // 夜に人を失った集落は、しばらく襲撃が和らぐ（§15 の 6 の緩急）。
+  const ls = sOf(g, r);
+  if (ls && (g.night || cause.includes('夜襲'))) ls.lossDay = g.clock.day;
   g.note(r, `${cause}。享年${Math.floor(r.age)}。`);
   const s = sOf(g, r);
   const where = s && s.id !== g.boundSid ? `${s.name}の` : r.trip ? '旅の' : '';
@@ -1101,6 +1154,8 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
     const o = g.resident(id);
     if (o && o.alive) g.note(o, `${r.name}を亡くした。`);
   }
+  // 主人公の一生は、ここで完成する（§26 C）。
+  if (Hero.isHero(g, r)) Hero.ended(g, r, cause);
   if (s) g.checkFall(s);
 }
 
@@ -1108,7 +1163,7 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
 
 export function onDusk(g: Game): void {
   for (const r of g.residents) {
-    if (!r.alive || r.trip || r.job === 'watchman') continue;
+    if (!r.alive || r.trip || r.job === 'watchman' || r.id === g.heroRid) continue;
     if (r.task && r.task.kind !== 'flee') r.task = null;
   }
 }
@@ -1167,12 +1222,14 @@ export function assignHomes(g: Game, s: Settlement): void {
 }
 
 function marriages(g: Game, s: Settlement): void {
-  const single = (r: Resident) => r.spouseId == null && r.age >= 17 && r.age <= 52;
+  const single = (r: Resident) => r.spouseId == null && r.age >= 17 && r.age <= 52 && r.id !== g.heroRid && !r.vow;
   const men = g.rOf(s).filter((r) => r.sex === 'm' && single(r));
   const women = g.rOf(s).filter((r) => r.sex === 'f' && single(r));
   for (const m of g.rng.shuffle(men)) {
     const w = women.find((w) => Math.abs(w.age - m.age) < 14 && !w.parents.some((p) => p != null && m.parents.includes(p)));
     if (!w || !g.rng.chance(0.4)) continue;
+    // 墓守は皆に少し避けられる（§26 G）。
+    if ((m.job === 'gravekeeper' || w.job === 'gravekeeper') && g.rng.chance(0.5)) continue;
     m.spouseId = w.id;
     w.spouseId = m.id;
     g.note(m, `${w.name}と結ばれた。`);
@@ -1229,11 +1286,14 @@ export function assignJobs(g: Game, s: Settlement): void {
     if (n >= 6 && count('hunter') < 1) return 'hunter';
     if (n >= 9 && count('carpenter') < 2) return 'carpenter';
     if (smithyUp && count('blacksmith') < 1) return 'blacksmith';
+    // 第6段階の職業（§26 G）。
+    const sp6 = Jobs.wantSpecial(g, s, n, count);
+    if (sp6) return sp6;
     return 'gatherer';
   };
   const smithyUp = !!smithy(g, s);
   for (const r of adults) {
-    if (r.job === 'none' && r.age < 62) {
+    if (r.job === 'none' && r.age < 62 && r.id !== g.heroRid) {
       const j = want();
       setJob(g, s, r, j);
     }
@@ -1241,7 +1301,10 @@ export function assignJobs(g: Game, s: Settlement): void {
   // 欠けた大事な役目は、採集人から回す（鍛冶屋は鍛冶場ができてから）。
   for (const j of (smithyUp ? ['priest', 'carpenter', 'blacksmith'] : ['priest', 'carpenter']) as Job[]) {
     if (count(j) === 0) {
-      const c = adults.find((r) => r.job === 'gatherer') ?? adults.find((r) => r.job === 'hunter');
+      // その務めの技が一番高い人を回す（§26 E：住民も技の高い仕事を選ぶ）。
+      const want = JOB_SKILL[j]!;
+      const pool = adults.filter((r) => (r.job === 'gatherer' || r.job === 'hunter') && r.id !== g.heroRid).sort((a, b) => skillOf(b, want) - skillOf(a, want) || (a.job === 'gatherer' ? -1 : 1));
+      const c = pool[0];
       if (c) setJob(g, s, c, j);
     }
   }
@@ -1258,21 +1321,28 @@ function setJob(g: Game, s: Settlement, r: Resident, j: Job): void {
 
 export function ageUp(g: Game): void {
   for (const r of g.residents) {
-    if (!r.alive) continue;
+    // 縛られた騎士は年を取らない（§5）。
+    if (!r.alive || r.sworn) continue;
     r.age += 1;
+    Events.agedFirsts(g, r);
     if (Math.floor(r.age) === 15) {
       g.note(r, '大人になった。');
       if (r.sid === g.boundSid) g.addLog(`${r.name}が大人になった。`, 'good', true);
       r.look = { ...r.look, age: 'adult' };
     }
     if (Math.floor(r.age) === 55) r.look = { ...r.look, age: 'elder' };
-    if (r.age >= 62 && r.job !== 'none' && r.job !== 'priest') {
+    if (r.age >= 62 && r.job !== 'none' && r.job !== 'priest' && r.id !== g.heroRid) {
       g.note(r, '年老いて、務めを退いた。');
       r.job = 'none';
       r.look = { ...r.look, job: 'none' };
     }
-    if (r.age >= 56 && g.rng.chance((r.age - 55) * 0.03)) die(g, r, '老衰');
+    if (r.age >= 56 && g.rng.chance((r.age - 55) * 0.03)) {
+      // 主人公は、最期の一日を自分で迎える（§26 D）。
+      if (r.id === g.heroRid) Hero.lastDay(g);
+      else die(g, r, '老衰');
+    }
   }
+  Hero.refreshBody(g);
   for (const s of g.settlements) if (!s.fallen) assignJobs(g, s);
 }
 

@@ -20,6 +20,8 @@ import * as Miasma from './miasma';
 import { fledStory } from './records';
 import { workMul, animalMul } from './character';
 import { B_SWAMP } from '../world/terrain';
+import { avgMul } from './skills';
+import * as Jobs from './jobs';
 
 /** 一人ずつ動かす住民の、全体での目安（設計書 §14）。 */
 const DETAIL_CAP = 100;
@@ -30,6 +32,11 @@ let abstractT = 0;
 // ---- 詳しさの切り替え ----
 
 export function updateDetail(g: Game, force: boolean): void {
+  // 時が流れている間は、すべての集落を数字で進める（§26 D）。
+  if (g.flowing) {
+    for (const s of g.settlements) if (g.detailed.has(s.id)) fold(g, s);
+    return;
+  }
   // 倒れている間は、画面が映している聖堂のまわりを動かす。
   const ch = g.knight.dead ? g.chapel : undefined;
   const k = ch ? { x: ch.x, y: ch.y } : g.knight;
@@ -111,6 +118,7 @@ export function update(g: Game, dt: number): void {
 export function abstractTick(g: Game, s: Settlement, dt: number): void {
   const people = g.rOf(s);
   for (const r of [...people]) {
+    if (r.id === g.heroRid) continue;
     Residents.needs(g, r, dt);
     if (!r.alive) continue;
     if (!g.night && r.satiety < 45 && s.stock.food >= 1) {
@@ -131,14 +139,14 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     for (const f of farms) {
       if (f.growth! >= 1) {
         f.growth = 0;
-        s.stock.food += (seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm');
+        s.stock.food += (seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * avgMul(adults.filter((r) => r.job === 'farmer'), 'farm');
       } else if (!winter && !g.world.blightAt(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * 0.004 * Math.min(1, farmers / farms.length));
     }
   }
   // 採集（冬の農夫と、手の空いた者も）。
   let gatherers = count('gatherer') + (winter ? farmers : 0) + (smithy(g, s) && !s.forge ? count('blacksmith') : 0);
   const hunters = count('hunter');
-  s.stock.food += hunters * 0.11 * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y));
+  s.stock.food += hunters * 0.11 * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y)) * avgMul(adults.filter((r) => r.job === 'hunter'), 'hunt');
   if (!farms.length) gatherers += farmers;
   const ratio = s.kind === 'stonefort' ? 0.8 : s.kind === 'woodcut' ? 2.6 : 1.6;
   for (let i = 0; i < gatherers; i++) {
@@ -148,16 +156,18 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     else s.stock.wood += 0.22 * dt * workMul(g, s, 'wood');
   }
   // 大工（資材を運ぶ・歩く手間の分だけ、一人ずつ動く時より遅い）。
-  for (let i = 0; i < count('carpenter'); i++) {
+  const carps = adults.filter((r) => r.job === 'carpenter');
+  for (let i = 0; i < carps.length; i++) {
     const b = Village.chooseConstruction(g, s);
     if (!b) break;
-    buildAbstract(g, s, b, dt * 0.5);
+    buildAbstract(g, s, b, dt * 0.5 * avgMul([carps[i]], 'build'));
   }
   // 鍛冶屋が騎士の武具を打つ。
   if (s.forge && count('blacksmith')) forgeWork(g, s, dt);
-  // 司祭が傷を癒し、感染を診る（設計書 §19）。
-  if (count('priest')) {
-    const sick = g.rOf(s).find((r) => r.infectedDay != null && (s.stock.herb >= 1 || r.treatedDay == null));
+  // 司祭（と薬師）が傷を癒し、感染を診る（設計書 §19・§26 G）。
+  Jobs.abstractHerbalist(g, s, dt);
+  if (count('priest') || count('herbalist')) {
+    const sick = g.rOf(s).find((r) => r.infectedDay != null && (s.stock.herb >= Jobs.herbCost(g, s) || r.treatedDay == null));
     if (sick) Funeral.treatInfection(g, s, sick, null);
     const hurt = g.rOf(s).filter((r) => r.hp < 70).sort((a, b) => a.hp - b.hp)[0];
     if (hurt) hurt.hp = Math.min(100, hurt.hp + 4 * dt * workMul(g, s, 'heal'));
@@ -254,8 +264,10 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     lines.push(`騎士${npc.name}が倒れた`);
   }
   // 死者。見張りから倒れる。
-  const deaths = Math.floor(excess / 9 + g.rng.next() * 0.7);
-  const pool = g.rOf(s).slice().sort((a, b) => (a.job === 'watchman' ? -1 : 0) - (b.job === 'watchman' ? -1 : 0) || g.rng.next() - 0.5);
+  // 鐘で早く籠もった集落は、死者が一人少ない（§26 G）。
+  const deaths = Math.max(0, Math.floor(excess / 9 + g.rng.next() * 0.7) - (s.belledDay === g.clock.day - 1 || s.belledDay === g.clock.day ? 1 : 0));
+  // 主人公の体は、その場にいる（数字の夜襲の的にはならない。§26）。
+  const pool = g.rOf(s).filter((r) => r.id !== g.heroRid).sort((a, b) => (a.job === 'watchman' ? -1 : 0) - (b.job === 'watchman' ? -1 : 0) || g.rng.next() - 0.5);
   let victims: Resident[] = pool.slice(0, Math.min(deaths, pool.length));
   // 最後の夜：0〜2 人が逃げ延び、本物の流れ者になる（設計書 §19）。
   if (victims.length && victims.length >= pool.length) {
@@ -293,7 +305,7 @@ export function onDawn(g: Game): void {
 }
 
 function canLeave(g: Game, s: Settlement, r: Resident): boolean {
-  if (r.age < 15 || r.age > 45 || r.trip || r.inside != null && g.night) return false;
+  if (r.age < 15 || r.age > 45 || r.trip || r.inside != null && g.night || r.id === g.heroRid) return false;
   const adults = g.rOf(s).filter((o) => o.age >= 15);
   // 欠かせない役目の最後の一人は残る。
   for (const j of ['priest', 'carpenter'] as const) if (r.job === j && adults.filter((o) => o.job === j).length <= 1) return false;

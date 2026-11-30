@@ -132,3 +132,49 @@ describe('第4段階の保存（版 3）から読み込む', () => {
     expect(from.remains.some((r) => r.rid === -1)).toBe(true);
   });
 });
+
+describe('第5段階の保存（版 4）から読み込む（§26 H）', () => {
+  /** 今の保存から、第6段階で足した物（主人公の住民・一生の記録）を取り除いて、版 4 の保存を作る。 */
+  function v4Save(g: Game): SaveData {
+    const old = JSON.parse(JSON.stringify(g.save())) as SaveData & Record<string, unknown>;
+    old.version = 4;
+    const rid = old.knight.rid;
+    old.residents = old.residents.filter((r) => r.id !== rid);
+    delete old.knight.rid;
+    delete old.knight.sworn;
+    delete old.life;
+    delete old.lifeOver;
+    return old;
+  }
+
+  test('騎士は「生まれつき縛られた者」として、その世界の一生を続ける', () => {
+    const g = newGame();
+    run(g, 20);
+    const from = new Game(g.world.seed, v4Save(g));
+    const hero = from.resident(from.heroRid)!;
+    expect(hero).toBeDefined();
+    expect(hero.sworn).toBe(true);
+    expect(hero.birth).toBe('bound');
+    expect(hero.age).toBe(30);
+    expect(hero.sid).toBe(from.boundSid);
+    expect(from.knight.sworn).toBe(true);
+    expect(from.life.lives).toEqual([hero.id]);
+    // 集落の人数には数えない。
+    expect(from.rOf(from.home).includes(hero)).toBe(false);
+    run(from, 10);
+    expect(from.fallen).toBe(false);
+  });
+
+  test('騎士でない主人公も、保存して読み込むと同じ人に乗り移ったまま', () => {
+    const g = new Game(12345, undefined, { birth: 'hunter' });
+    const r = g.resident(g.heroRid)!;
+    g.knight.hp = 22;
+    r.skills = { ...r.skills, hunt: 41 };
+    const g2 = reload(g);
+    expect(g2.heroRid).toBe(r.id);
+    expect(g2.knight.sworn).toBe(false);
+    expect(g2.knight.hp).toBe(22);
+    expect(g2.resident(r.id)!.skills!.hunt).toBe(41);
+    expect(g2.life.peers).toEqual(g.life.peers);
+  });
+});

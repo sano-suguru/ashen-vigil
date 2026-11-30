@@ -9,18 +9,19 @@ import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/type
 import { Ground } from './ground';
 import { getBaked, SQ, BAKE } from './stack';
 import { BUILD_DEFS, isWall } from '../game/buildings';
-import { knightSprite, residentSprite, undeadSprite, animalSprite, corpseSprite, knightCorpseSprite, risenSprite, bonesSprite, type Dir, type Sprite } from '../art/pixels';
+import { knightSprite, heroSprite, residentSprite, undeadSprite, animalSprite, corpseSprite, knightCorpseSprite, risenSprite, bonesSprite, type Dir, type Sprite } from '../art/pixels';
 import { corpseName } from '../game/funeral';
 import { altarUp } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
 import { Post } from './post';
 import { KNIGHT } from '../game/knight';
+import * as Hero from '../game/hero';
 import { postOf } from '../game/residents';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
-import { pileLeft, load, CARRY_MAX } from '../game/expedition';
+import { pileLeft, load, carryMax } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
 import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 
@@ -687,7 +688,7 @@ export class Renderer {
 
     // 住民。
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || !inView(r.x, r.y)) continue;
+      if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || !inView(r.x, r.y)) continue;
       list.push({ key: keyOf(r.x, r.y), draw: () => this.drawResident(g, r, ex) });
     }
 
@@ -719,7 +720,7 @@ export class Renderer {
 
     // 騎士。
     const k = g.knight;
-    if (inView(k.x, k.y) && (!k.dead || k.action === 'down')) {
+    if (inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
       list.push({ key: keyOf(k.x, k.y), draw: () => this.drawKnight(g, ex.time) });
     }
     void BAKE;
@@ -940,7 +941,11 @@ export class Renderer {
     else if (k.moving) pose = 'walk';
     if (k.offhand === 'torch' && pose !== 'walk' && pose !== 'attack') frame = Math.floor(time * 8);
     if (k.channel && !k.dead) { pose = 'block'; frame = 0; }
-    const sp = knightSprite(k.offhand, this.cam.dirOf(k.facing), pose, frame, k.gear);
+    // 騎士でない主人公は、その人の姿のまま（§26）。
+    const hr = g.resident(k.rid ?? null);
+    const sp = hr && k.sworn === false
+      ? heroSprite(hr.look, k.offhand, Hero.weaponOf(g).kind, this.cam.dirOf(k.facing), pose, frame, k.gear.armor, hr.infectedDay != null)
+      : knightSprite(k.offhand, this.cam.dirOf(k.facing), pose, frame, k.gear);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
     // 作業の進み具合。
@@ -957,8 +962,8 @@ export class Renderer {
         const ctx = this.ctx;
         ctx.fillStyle = '#09080a';
         ctx.fillRect(Math.round(s.x - 6 * z), Math.round(s.y - 2 * z), Math.ceil(12 * z), Math.ceil(3 * z));
-        ctx.fillStyle = n >= CARRY_MAX ? '#c8a860' : '#8a8f96';
-        ctx.fillRect(Math.round(s.x - 5.5 * z), Math.round(s.y - 1.5 * z), Math.ceil((11 * n / CARRY_MAX) * z), Math.ceil(2 * z));
+        ctx.fillStyle = n >= carryMax(g) ? '#c8a860' : '#8a8f96';
+        ctx.fillRect(Math.round(s.x - 5.5 * z), Math.round(s.y - 1.5 * z), Math.ceil((11 * n / carryMax(g)) * z), Math.ceil(2 * z));
       });
     }
   }

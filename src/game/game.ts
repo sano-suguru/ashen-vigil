@@ -5,9 +5,10 @@ import { dist } from '../core/math';
 import { World, GEN_VERSION } from '../world/world';
 import { FlowField } from '../world/nav';
 import { RING_R, RING_SEGMENTS, SAVE_KEY, EXPLORE_W, EXPLORE_H, EXPLORE_CELL } from './constants';
-import { type Clock, isNight, dayLen, nightLen, clockText, seasonOf, seasonStart, setSeasonPlan } from './time';
+import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, clockText, seasonOf, seasonStart, setSeasonPlan } from './time';
 import * as Lore from './lore';
 import * as Tips from './tips';
+import type { BirthKind } from './types';
 import type { Building, BuildingType, Resident, Undead, Animal, Knight, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Corpse, Remains, Deed, Scorch, PersonRecord } from './types';
 import type { LoreRecord } from '../world/history';
 import type { UndeadKind } from '../art/pixels';
@@ -27,7 +28,12 @@ import * as Travel from './travel';
 import * as Npc from './npc';
 import * as Funeral from './funeral';
 import * as Records from './records';
+import * as Birth from './birth';
 import * as Miasma from './miasma';
+import * as Hero from './hero';
+import * as Skills from './skills';
+import * as Jobs from './jobs';
+import * as Events from './events';
 import { IRON_PER_PILE } from '../world/world';
 import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
@@ -51,9 +57,24 @@ export interface SfxEvent {
   volume?: number;
 }
 
+/** 新しい世界の始め方（設計書 §26）。 */
+export interface GameOpts {
+  /** 主人公の生まれ。'lottery' でくじを引く。省略時は「生まれつき縛られた者」（今までの騎士と同じ始まり）。 */
+  birth?: BirthKind | 'lottery';
+  /** その世界で初めての一生（穏やかな生まれだけを引く。§26 A）。 */
+  first?: boolean;
+}
+
+/** 一生が終わった（振り返りを待っている）。 */
+export interface LifeOver {
+  rid: number;
+  day: number;
+  cause: string;
+}
+
 export interface SaveData {
-  /** 3 = 第4段階、4 = 第5段階（設計書 §19）。 */
-  version: 3 | 4;
+  /** 3 = 第4段階、4 = 第5段階（設計書 §19）、5 = 第6段階（§26）。 */
+  version: 3 | 4 | 5;
   seed: number;
   /** 世界の作り方の版（なければ第4段階の 4）。 */
   genVersion?: number;
@@ -103,6 +124,31 @@ export interface SaveData {
   /** 住民の助言（§21）：もう聞いた場面と、言う機会を待っている場面。 */
   tipsSeen?: string[];
   tipsPending?: string[];
+  // ---- 第6段階（設計書 §26） ----
+  lifeOver?: LifeOver | null;
+  life?: LifeState;
+}
+
+/** 一生と一生をまたいで覚えること（§26）。 */
+export interface LifeState {
+  /** この世界で生きた主人公（住民 ID。古い順）。 */
+  lives: number[];
+  /** 最後に時を流した日（次に流せるのは一季節の後）。 */
+  flowDay: number;
+  /** 同じ季節の子（住民 ID）。 */
+  peers: number[];
+  /** 主人公の一生が始まった日（乗り移った日）。 */
+  since: number;
+  /** 儀式の機会で止めた（集落と、騎士がいなくなった日）。 */
+  riteSeen?: string[];
+  /** 最後に結婚の申し出が来た日。 */
+  proposalDay?: number;
+  /** 老いの最期の日（この日の夕暮れに息を引き取る）。 */
+  lastDay?: number;
+  /** 珍しい経歴が、この世界で何人に出たか。 */
+  titles?: Record<string, number>;
+  /** 振り返りで経歴を数え終えた人。 */
+  counted?: number[];
 }
 
 export class Game {
@@ -158,8 +204,19 @@ export class Game {
   /** 住民の助言（§21）。 */
   tipsSeen: Tips.TipId[] = [];
   tipsPending: Tips.TipId[] = [];
+  /** 主人公の一生が終わり、振り返りを待っている（§26 C）。 */
+  lifeOver: LifeOver | null = null;
+  /** 一生と一生をまたいで覚えること（§26）。 */
+  life: LifeState = { lives: [], flowDay: -99, peers: [], since: 1 };
+  /** 時が流れている（§26 D。保存しない）。 */
+  flowing: import('./flow').FlowState | null = null;
 
   // ---- 保存しない一時的な状態 ----
+  /** 建てる場所が見つからなかった（集落と種類ごとに、その日）。同じ日に何度も探さない。 */
+  planFail = new Map<string, number>();
+  jobT = 0;
+  /** 主人公が決めるのを待っている、感染した家族（匿うか外へ出すか。§26 K）。 */
+  pendingHide: number[] = [];
   /** 集落ごとのアンデッドの流れ場。 */
   flows = new Map<number, FlowField>();
   flowDirty = true;
@@ -178,8 +235,8 @@ export class Game {
   lightning = 0;
   /** 騎士が倒れた直後などの演出用。 */
   banner: { text: string; sub: string; t: number } | null = null;
-  /** 休息による早送り中。 */
-  resting = false;
+  /** 休息による早送り中（夕方まで休む・家で朝まで籠もる。§26）。 */
+  resting: false | 'dusk' | 'dawn' = false;
   /** 最近話した言葉（同じ言葉が続かないように。§15 の 4）。 */
   lineBag: string[] = [];
   private bIndex = new Map<number, Building>();
@@ -189,7 +246,7 @@ export class Game {
   private bDirty = true;
   private rDirty = true;
 
-  constructor(seed: number, save?: SaveData) {
+  constructor(seed: number, save?: SaveData, opts: GameOpts = {}) {
     Tips.reset();
     this.world = new World(seed, save ? save.genVersion ?? 4 : GEN_VERSION);
     const w = this.world.mods.winterDays;
@@ -200,13 +257,29 @@ export class Game {
     this.piles = this.world.piles.map((p) => p.iron ?? IRON_PER_PILE);
     this.siteState = this.world.sites.map(() => ({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 }));
     if (save) this.load(save);
-    else this.setupNew();
+    else this.setupNew(opts);
     this.navDirty = true;
     Life.updateDetail(this, true);
   }
 
   id(): number {
     return this.nextId++;
+  }
+
+  /** 乗り移っている住民 ID（いなければ -1）。 */
+  get heroRid(): number {
+    return this.knight.rid ?? -1;
+  }
+
+  /** 新しい世界の、最初の一生を始める（§26 A）。 */
+  private beginLife(opts: GameOpts): void {
+    const birth = opts.birth ?? 'bound';
+    if (birth === 'bound') {
+      const r = Hero.createBound(this, this.home, 15, `${this.home.name}の焼け残った聖堂で、縛られた騎士として目覚めた。`);
+      this.life = { lives: [r.id], flowDay: -99, peers: [], since: this.clock.day };
+      return;
+    }
+    Birth.beginWorld(this, birth, !!opts.first);
   }
 
   // ---- 集落・建物・住民の引き方 ----
@@ -249,7 +322,7 @@ export class Game {
     if (this.rDirty) {
       this.rBySid.clear();
       for (const r of this.residents) {
-        if (!r.alive || r.sid < 0 || r.trip) continue;
+        if (!r.alive || r.sid < 0 || r.trip || r.sworn) continue;
         let l = this.rBySid.get(r.sid);
         if (!l) this.rBySid.set(r.sid, (l = []));
         l.push(r);
@@ -274,13 +347,16 @@ export class Game {
 
   // ---- 新しい世界 ----
 
-  private setupNew(): void {
+  private setupNew(opts: GameOpts): void {
     Places.setupWorld(this);
+    this.beginLife(opts);
     Lore.reveal(this, 'start', true);
     const home = this.world.history.towns.find((t) => t.home);
     if (home) Lore.reveal(this, `town:${home.id}`, true);
     this.addLog(`この世界は、${this.world.traits.map((t) => TRAITS[t].name).join('であり、')}。`, 'info', true);
-    this.addLog(`聖堂の鐘が鳴る。生き残りは四人。日が沈むまでに備えを。`, 'info', true);
+    const hs = this.settlement(Hero.heroOf(this)?.sid ?? this.boundSid);
+    if (hs === this.settlements[0]) this.addLog(`聖堂の鐘が鳴る。${hs.name}の生き残りは${this.rOf(hs).length}人。日が沈むまでに備えを。`, 'info', true);
+    else if (hs) this.addLog(`${hs.name}の朝。昨夜、${this.settlements[0].name}が落ちたという。`, 'info', true);
     Wildlife.populate(this);
     this.rollWeather();
     Miasma.initAll(this);
@@ -289,13 +365,13 @@ export class Game {
     Records.arriveFromPast(this);
   }
 
-  makeResident(sid: number, sex: 'm' | 'f', age: number, job: Job, origin: Resident['origin'], x: number, y: number, name?: string): Resident {
+  makeResident(sid: number, sex: 'm' | 'f', age: number, job: Job, origin: Resident['origin'], x: number, y: number, name?: string, rng: Rng = this.rng): Resident {
     const used = new Set(this.residents.filter((r) => r.alive).map((r) => r.name));
     const pool = (sex === 'm' ? MALE_NAMES : FEMALE_NAMES).filter((n) => !used.has(n));
     const r: Resident = {
       id: this.id(),
       sid,
-      name: name ?? this.rng.pick(pool.length ? pool : sex === 'm' ? MALE_NAMES : FEMALE_NAMES),
+      name: name ?? rng.pick(pool.length ? pool : sex === 'm' ? MALE_NAMES : FEMALE_NAMES),
       sex,
       age,
       job: age < 15 ? 'none' : job,
@@ -303,9 +379,9 @@ export class Game {
         sex,
         age: age < 15 ? 'child' : age >= 55 ? 'elder' : 'adult',
         job: age < 15 ? 'none' : job,
-        hair: this.rng.int(0, LOOK_COUNTS.hair - 1),
-        skin: this.rng.int(0, LOOK_COUNTS.skin - 1),
-        cloth: this.rng.int(0, LOOK_COUNTS.cloth - 1),
+        hair: rng.int(0, LOOK_COUNTS.hair - 1),
+        skin: rng.int(0, LOOK_COUNTS.skin - 1),
+        cloth: rng.int(0, LOOK_COUNTS.cloth - 1),
       },
       x, y, dir: 0, moving: false, anim: 0,
       hp: 100, satiety: 80, energy: 90,
@@ -313,8 +389,10 @@ export class Game {
       alive: true, origin, record: [], inside: null,
       state: 'idle', task: null, path: [], carrying: null,
       postX: null, postY: null, cooldown: 0, attackT: 0, hurtT: 0,
-      sayText: null, sayT: 0, thinkT: this.rng.range(0, 2), lastAte: 0,
+      sayText: null, sayT: 0, thinkT: rng.range(0, 2), lastAte: 0, bornDay: this.clock.day - Math.round(age * AGE_DAYS),
     };
+    // 年齢と務めの分だけ、技が身についている（§26 E）。
+    Skills.seedFromLife(r);
     this.residents.push(r);
     this.rIndex.set(r.id, r);
     this.rDirty = true;
@@ -387,19 +465,20 @@ export class Game {
   }
 
   note(r: Resident, text: string): void {
-    const n: LifeNote = { day: this.clock.day, text };
+    const n: LifeNote = { day: this.clock.day, text, age: Math.floor(r.age) };
     r.record.push(n);
     if (r.record.length > 60) r.record.splice(1, 1);
   }
 
   play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number): void {
-    if (this.resting && name !== 'bell_dusk') return;
+    if ((this.resting || this.flowing) && name !== 'bell_dusk') return;
+    if (this.flowing) return;
     if (x != null && y != null && dist(x, y, this.knight.x, this.knight.y) > 900) return;
     this.sfx.push({ name, x, y, volume });
   }
 
   addFx(f: Omit<Fx, 't'>): void {
-    if (this.resting) return;
+    if (this.resting || this.flowing) return;
     if (dist(f.x, f.y, this.knight.x, this.knight.y) > 900) return;
     this.fx.push({ ...f, t: 0 });
   }
@@ -443,6 +522,7 @@ export class Game {
     }
 
     KnightSys.update(this, dt, input);
+    Hero.update(this, dt);
     Funeral.update(this);
     Npc.update(this, dt);
     Expedition.update(this);
@@ -455,6 +535,8 @@ export class Game {
     this.updateExplored();
     Lore.update(this, dt);
     Tips.update(this, dt);
+    this.jobT -= dt;
+    if (this.jobT <= 0) { this.jobT = 1; Jobs.ringBells(this); Events.daily(this); }
 
     for (const f of this.fx) f.t += dt;
     this.fx = this.fx.filter((f) => f.t < f.life);
@@ -474,11 +556,13 @@ export class Game {
     this.play('bell_dusk');
     this.addLog('日が沈む。門を閉ざし、灯りをともせ。', 'info');
     UndeadSys.beginNight(this);
+    Jobs.keepVigil(this);
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
     Residents.onDusk(this);
     Travel.onDusk(this);
     KnightSys.onDusk(this);
     Npc.onDusk(this);
+    Hero.onDusk(this);
   }
 
   private onDawn(): void {
@@ -488,6 +572,9 @@ export class Game {
     KnightSys.onDawn(this);
     Npc.onDawn(this);
     Npc.abstractAssault(this);
+    Npc.ritual(this);
+    Npc.armKnights(this);
+    Npc.haulIron(this);
     Village.onDawn(this);
     Residents.onDawn(this);
     Travel.onDawn(this);
@@ -499,8 +586,14 @@ export class Game {
       this.addLog(msg, 'info', true);
     }
     Life.onDawn(this);
+    Travel.peddle(this);
+    Skills.daily(this);
     this.rollWeather();
     Funeral.onDawn(this);
+    Events.onDawn(this);
+    Events.heroDawn(this);
+    // 薬草のない集落の感染者：住民は外の小屋へ移せと求める。主人公の家族なら、主人公が決める（§26 K）。
+    for (const r of Events.demands(this)) if (!this.pendingHide.includes(r.id)) this.pendingHide.push(r.id);
     Records.onDawn(this, (rec) => Travel.spawnLegacy(this, rec));
     Wildlife.populate(this);
   }
@@ -565,11 +658,12 @@ export class Game {
     }
   }
 
-  /** 騎士が死んだまま縛られた聖堂も壊れていたら終わり。 */
+  /** 縛られた騎士が倒れたまま、聖堂も崩れていた：その一生は終わる（§26 C。世界は続く）。 */
   endByChapel(): void {
-    if (this.fallen) return;
-    this.fallen = true;
+    const r = Hero.heroOf(this);
+    if (!r || !r.alive || this.fallen) return;
     this.addLog('聖堂は崩れ、騎士はもう目覚めない。', 'death', true);
+    Residents.die(this, r, '聖堂は崩れ、もう目覚めなかった');
   }
 
   nearestStore(s: Settlement, x: number, y: number): Building | undefined {
@@ -586,7 +680,7 @@ export class Game {
 
   save(): SaveData {
     return {
-      version: 4,
+      version: 5,
       seed: this.world.seed,
       genVersion: this.world.genVersion,
       clock: { ...this.clock },
@@ -630,6 +724,8 @@ export class Game {
       bonesPlaced: true,
       tipsSeen: this.tipsSeen,
       tipsPending: this.tipsPending,
+      lifeOver: this.lifeOver,
+      life: this.life,
     };
   }
 
@@ -706,6 +802,16 @@ export class Game {
     this.world.rebuildBaseNav();
     Funeral.updateBlight(this, false);
     this.world.groundDirty.length = 0;
+    // ---- 第6段階（§26 H）：第5段階までの騎士は「生まれつき縛られた者」として、その世界の一生を続ける ----
+    this.lifeOver = s.lifeOver ?? null;
+    if (s.life) this.life = s.life;
+    // 家に籠もったまま閉じられた：外に出して始める。
+    if (this.knight.inside != null) Hero.unshelter(this);
+    if (this.knight.rid == null || !this.resident(this.knight.rid)) {
+      const r = Hero.createBound(this, this.home, 30, `${this.home.name}の聖堂に縛られた騎士。いつから縛られているのか、もう覚えていない。`);
+      this.life = { lives: [r.id], flowDay: -99, peers: [], since: this.clock.day };
+      this.addLog('（第6段階：あなたは、この世界に生まれた一人になった。騎士は生き方の一つ。）', 'info');
+    }
   }
 
   persist(): void {
@@ -739,7 +845,7 @@ export function loadSave(): SaveData | null {
     if (!raw) return null;
     const s = JSON.parse(raw) as SaveData;
     // 第4段階（3）の保存も読み込む（設計書 §19）。
-    return s.version === 3 || s.version === 4 ? s : null;
+    return s.version === 3 || s.version === 4 || s.version === 5 ? s : null;
   } catch {
     return null;
   }

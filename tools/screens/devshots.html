@@ -9,7 +9,7 @@
 <script type="module">
 import { buildModel, MODEL_VARIANTS } from '/src/art/models.ts';
 import { getBaked, BAKE, SQ } from '/src/render/stack.ts';
-import { knightSprite, residentSprite, undeadSprite, animalSprite, corpseSprite, knightCorpseSprite, risenSprite, bonesSprite } from '/src/art/pixels.ts';
+import { knightSprite, heroSprite, residentSprite, undeadSprite, animalSprite, corpseSprite, knightCorpseSprite, risenSprite, bonesSprite } from '/src/art/pixels.ts';
 import { N_FREE, N_WALL, N_GATE, N_BLOCK, N_BUILDING } from '/src/world/world.ts';
 import { Game } from '/src/game/game.ts';
 import { computeFlow } from '/src/game/undead.ts';
@@ -159,6 +159,28 @@ if (view === 'stack') {
   put(animalSprite('deer', 1, 'walk', 1), 1060, 880);
   put(animalSprite('boar', 2, 'run', 1), 1220, 880);
   put(animalSprite('rabbit', 1, 'idle', 0), 1360, 880);
+} else if (view === 'stage6') {
+  // 第6段階：足した職業（墓守・薬師・行商人・鐘つき・祓い手）と、騎士でない主人公の戦う姿（§26）。
+  const z = 4;
+  size(1520, 1080);
+  const put = (sp, x, y) => ctx.drawImage(sp.canvas, x - sp.ax * z, y - sp.ay * z, sp.canvas.width * z, sp.canvas.height * z);
+  text('第6段階の職業：墓守・薬師・行商人・鐘つき・祓い手（4 方向と仕事の姿）', 24, 18, GOLD, 2);
+  const jobs = ['gravekeeper', 'herbalist', 'peddler', 'bellringer', 'exorcist'];
+  jobs.forEach((j, row) => {
+    const look = { sex: row % 2 ? 'f' : 'm', age: 'adult', job: j, hair: row + 1, skin: row % 4, cloth: row + 2 };
+    [0, 1, 2, 3].forEach((d, i) => put(residentSprite(look, d, 'walk', 1), 70 + i * 130, 140 + row * 130));
+    put(residentSprite(look, 0, 'work', 0), 70 + 4 * 130, 140 + row * 130);
+    put(residentSprite(look, 1, 'work', 1), 70 + 5 * 130, 140 + row * 130);
+  });
+  text('騎士でない主人公：子ども（棒）・農夫（鍬と板の盾）・見張り（槍と松明）・鎖帷子の採集人', 24, 790);
+  const heroes = [
+    [{ sex: 'f', age: 'child', job: 'none', hair: 2, skin: 1, cloth: 3 }, 'shield', 'stick', 0],
+    [{ sex: 'm', age: 'adult', job: 'farmer', hair: 1, skin: 0, cloth: 2 }, 'shield', 'tool', 0],
+    [{ sex: 'f', age: 'adult', job: 'watchman', hair: 4, skin: 2, cloth: 1 }, 'torch', 'spear', 0],
+    [{ sex: 'm', age: 'adult', job: 'gatherer', hair: 3, skin: 3, cloth: 5 }, 'shield', 'sword', 1],
+  ];
+  const hp = [['idle', 0], ['walk', 1], ['attack', 1], ['block', 0], ['dodge', 0], ['hurt', 0], ['down', 0]];
+  heroes.forEach(([look, off, w, armor], row) => hp.forEach(([p, f], i) => put(heroSprite(look, off, w, 0, p, f, armor), 70 + i * 120 + Math.floor(row / 2) * 860, 900 + (row % 2) * 130)));
 } else if (view === 'stage5') {
   // 第5段階：感染した住民・亡骸・起き上がった住民（その人の姿のまま）・変わり種・屍騎士・骨と、墓地・灰の碑・野営地。
   const z = 4;

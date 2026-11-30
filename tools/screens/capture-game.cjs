@@ -19,7 +19,17 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await p.waitForSelector('.howto', { timeout: 30000 });
   await p.waitForTimeout(800);
   await p.screenshot({ path: path.join(OUT, '01_title.png') });
+  // 34・35. 生まれと幼いころ（第6段階 §26）
   await p.keyboard.press('KeyF');
+  await p.waitForSelector('.birth', { timeout: 30000 });
+  await p.waitForTimeout(2500);
+  await p.screenshot({ path: path.join(OUT, '34_birth.png') });
+  await p.keyboard.press('KeyF'); await p.waitForTimeout(300); await p.keyboard.press('KeyF');
+  await p.waitForTimeout(2500);
+  await p.screenshot({ path: path.join(OUT, '35_childhood.png') });
+  // ここからの第5段階までの場面は、今までと同じ「縛られた騎士」の世界で撮る。
+  await p.goto(`${BASE}/?seed=12345&birth=bound`);
+  await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
   await p.waitForTimeout(500);
   // 数日進めて村を育てる（撮影用に騎士を守り、資材を少し足す）。
   await p.evaluate(() => {
@@ -528,6 +538,92 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await p.evaluate(() => { const g = window.__av.game; g.fallen = true; g.addLog('聖堂は崩れ、騎士はもう目覚めない。', 'death', true); window.__av.ui.fallen(g); });
   await p.waitForTimeout(1200);
   await p.screenshot({ path: path.join(OUT, '31_world_end.png') });
+  await sixth(b, errs);
   console.log(errs.join('\n') || 'no errors');
   await b.close();
 })();
+
+/** 第6段階（§26）の場面：騎士でない主人公の暮らし・手帳・仕事・時を流す・新しい職業・共に戦う・振り返り。 */
+async function sixth(b, errs) {
+  const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2 });
+  p.on('pageerror', (e) => errs.push('6: ' + e.message));
+  await p.goto(`${BASE}/?seed=777&birth=farmer`);
+  await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
+  await p.waitForTimeout(600);
+  // 36. 騎士でない主人公（10 歳）の昼の集落
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    while (g.clock.t < 120) g.update(1 / 30, null);
+    g.weather = 'clear'; g.applyWeather(); g.banner = null;
+    const k = g.knight;
+    r.cam.zoom = 3.0; r.cam.x = k.x; r.cam.y = k.y;
+  });
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: path.join(OUT, '36_commoner_child.png') });
+  // 37. 手帳「あなた」の頁
+  await p.evaluate(() => { const r = window.__av.game.resident(window.__av.game.knight.rid); r.skills = { ...r.skills, farm: 34, gather: 12, talk: 18 }; window.__av.ui.self(window.__av.game); });
+  await p.waitForTimeout(1200);
+  await p.screenshot({ path: path.join(OUT, '37_self_page.png') });
+  await p.keyboard.press('Escape');
+  // 38. 畑の世話をする（大人になった主人公）
+  await p.evaluate(async () => {
+    const { game: g, renderer: r } = window.__av;
+    const W = await import('/src/game/work.ts');
+    const H = await import('/src/game/hero.ts');
+    const h = g.resident(g.knight.rid);
+    h.age = 24; h.job = 'farmer'; h.look = { ...h.look, age: 'adult', job: 'farmer' }; H.refreshBody(g);
+    h.answers = [5, 15].map((a) => ({ age: a, q: '', a: '' }));
+    const s = g.settlement(h.sid);
+    const farm = g.bOf(s).find((b) => b.type === 'farm' && b.progress >= 1);
+    g.knight.x = farm.x - 10; g.knight.y = farm.y + 14;
+    farm.growth = 0.4;
+    W.startFarm(g, farm);
+    r.cam.zoom = 3.2; r.cam.x = g.knight.x; r.cam.y = g.knight.y;
+  });
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: path.join(OUT, '38_work_farm.png') });
+  // 39〜41. 時を流す（選ぶ・流れている・◯年後）
+  await p.evaluate(() => {
+    const g = window.__av.game;
+    g.knight.channel = null;
+    const h = g.resident(g.knight.rid);
+    const home = g.building(h.homeId);
+    g.knight.x = home.doorX; g.knight.y = home.doorY + 4;
+    g.life.flowDay = -99;
+    window.__av.flowMenu();
+  });
+  await p.waitForTimeout(2500);
+  await p.screenshot({ path: path.join(OUT, '39_flow_menu.png') });
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => window.__av.flow(5));
+  await p.waitForTimeout(900);
+  await p.screenshot({ path: path.join(OUT, '40_flowing.png') });
+  await p.waitForFunction(() => window.__av.game.flowing && window.__av.game.flowing.done, null, { timeout: 60000 });
+  await p.waitForTimeout(2500);
+  await p.screenshot({ path: path.join(OUT, '41_years_later.png') });
+  for (let i = 0; i < 6 && await p.evaluate(() => !!window.__av.game.flowing); i++) { await p.keyboard.press('KeyF'); await p.waitForTimeout(600); }
+  // 42. 新しい職業の住民（墓守・薬師・行商人・鐘つき・祓い手）
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    const h = g.resident(g.knight.rid);
+    const s = g.settlement(h.sid);
+    const jobs = ['gravekeeper', 'herbalist', 'peddler', 'bellringer', 'exorcist'];
+    const ad = g.rOf(s).filter((x) => x.age >= 15 && x.id !== h.id).slice(0, 5);
+    ad.forEach((x, i) => { x.job = jobs[i]; x.look = { ...x.look, job: jobs[i] }; x.inside = null; x.x = s.x - 60 + i * 28; x.y = s.y + 70; x.task = null; x.dir = 0; });
+    window.__upd6 = g.update; g.update = () => {};
+    g.knight.x = s.x; g.knight.y = s.y + 110;
+    r.cam.zoom = 3.4; r.cam.x = s.x; r.cam.y = s.y + 80;
+  });
+  await p.waitForTimeout(1300);
+  await p.screenshot({ path: path.join(OUT, '42_new_jobs.png') });
+  await p.evaluate(() => { window.__av.game.update = window.__upd6; });
+  // 43. 一生の振り返り
+  await p.evaluate(() => { const g = window.__av.game; g.endByChapel(); });
+  // 倒れてから 3 秒（ゲームの時間）で振り返りが開く。撮影は重く、こま数が少ないので、待たずに開く。
+  await p.waitForTimeout(3000);
+  await p.evaluate(() => { if (!document.querySelector('.review')) window.__av.review(); });
+  await p.waitForSelector('.review', { timeout: 30000 });
+  await p.waitForTimeout(900);
+  await p.screenshot({ path: path.join(OUT, '43_life_review.png') });
+  await p.close();
+}

@@ -1,0 +1,120 @@
+// 生まれのくじ（設計書 §26 A）：どの生まれも世界の中の本当の人と集落の上に置かれ、乗り移った主人公として遊べる。
+import { describe, expect, test } from 'vitest';
+import { Game } from '../../src/game/game';
+import { Rng } from '../../src/core/rng';
+import * as Birth from '../../src/game/birth';
+import * as Hero from '../../src/game/hero';
+import type { BirthKind } from '../../src/game/types';
+import { SEED, run, toDusk } from '../helpers/game';
+
+const KINDS = Object.keys(Birth.BIRTHS) as Exclude<BirthKind, 'legacy'>[];
+
+function born(kind: BirthKind | 'lottery', seed = SEED, first = false): Game {
+  return new Game(seed, undefined, { birth: kind, first });
+}
+
+describe('生まれ（§26 A）', () => {
+  test.each(KINDS.filter((k) => k !== 'foundling'))('%s：世界の集落に置かれ、主人公として乗り移っている', (kind) => {
+    const g = born(kind);
+    const r = Hero.heroOf(g)!;
+    expect(r, '主人公がいない').toBeDefined();
+    expect(r.alive).toBe(true);
+    expect(r.birth).toBe(kind);
+    expect(g.knight.rid).toBe(r.id);
+    const s = g.settlement(r.sid)!;
+    expect(s && !s.fallen).toBe(true);
+    if (kind === 'bound') {
+      expect(Hero.sworn(g)).toBe(true);
+      expect(r.age).toBe(15);
+      expect(g.boundSid).toBe(r.sid);
+    } else {
+      expect(Hero.sworn(g)).toBe(false);
+      expect(r.age).toBe(10);
+      expect(g.knight.maxHp).toBe(40);
+      // 主人公が騎士でなければ、最初の集落には縛られた騎士がいる。
+      expect(g.npc(g.settlements[0].knightId)).toBeDefined();
+      // 幼いころの物語が記録に残る。
+      expect(r.record.some((n) => n.text.includes('初めて歩いた'))).toBe(true);
+    }
+    // 一日を越せる（壊れない）。
+    run(g, 60);
+    expect(g.fallen).toBe(false);
+  });
+
+  test('両親がそろう生まれは、その集落の夫婦の子になる', () => {
+    for (const kind of Birth.GENTLE) {
+      const g = born(kind);
+      const r = Hero.heroOf(g)!;
+      const [f, m] = r.parents.map((id) => g.resident(id));
+      expect(f?.alive && m?.alive, `${kind}：両親がそろっていない`).toBe(true);
+      expect(f!.sid).toBe(r.sid);
+      expect(f!.spouseId).toBe(m!.id);
+      expect(f!.children).toContain(r.id);
+      expect([f!.job, m!.job]).toContain(kind);
+    }
+  });
+
+  test('孤児・徒弟の親は始まる前の歴史で亡くなっていて、亡骸は残らない', () => {
+    for (const kind of ['orphan', 'apprentice'] as const) {
+      const g = born(kind);
+      const r = Hero.heroOf(g)!;
+      const ps = r.parents.map((id) => g.resident(id)).filter((p) => !!p);
+      expect(ps.length).toBeGreaterThan(0);
+      for (const p of ps) {
+        expect(p!.alive).toBe(false);
+        expect(p!.deathDay!).toBeLessThanOrEqual(0);
+      }
+      expect(g.corpses.some((c) => ps.some((p) => p!.id === c.rid))).toBe(false);
+    }
+  });
+
+  test('感染者の子：親の一人が感染していて、薬草がなければ三日目の夕暮れに死ぬ', () => {
+    const g = born('infected');
+    const r = Hero.heroOf(g)!;
+    const sick = r.parents.map((id) => g.resident(id)).find((p) => p?.infectedDay != null);
+    expect(sick).toBeDefined();
+    expect(r.stigmaUntil!).toBeGreaterThan(g.clock.day);
+  });
+
+  test('開拓者の子は、柵のない野営地に生まれる', () => {
+    const g = born('pioneer');
+    const s = g.settlement(Hero.heroOf(g)!.sid)!;
+    expect(g.bOf(s).some((b) => b.type === 'palisade')).toBe(false);
+  });
+
+  test('名のある騎士の末裔は、歴史の騎士の名を受け継ぐ', () => {
+    const g = born('scion');
+    const r = Hero.heroOf(g)!;
+    expect(g.world.history.knights.some((k) => k.name === r.lineage)).toBe(true);
+  });
+
+  test('最初の一生は穏やかな生まれだけを引く。くじは偏りを持って、まれな生まれも出る', () => {
+    const g = born('bound');
+    const firsts = new Set<string>(), any = new Map<string, number>();
+    const rng = new Rng(9);
+    for (let i = 0; i < 400; i++) firsts.add(Birth.draw(g, rng, true));
+    for (let i = 0; i < 3000; i++) { const k = Birth.draw(g, rng, false); any.set(k, (any.get(k) ?? 0) + 1); }
+    for (const k of firsts) expect(Birth.GENTLE).toContain(k);
+    expect(firsts.size).toBeGreaterThanOrEqual(3);
+    // よくある生まれは、たまにの生まれより出やすい。
+    expect(any.get('farmer')!).toBeGreaterThan(any.get('orphan')! * 1.4);
+    expect(any.get('scion') ?? 0).toBeGreaterThan(0);
+  });
+
+  test('同じ季節の子を、ほかの集落から選ぶ', () => {
+    const g = born('farmer');
+    const r = Hero.heroOf(g)!;
+    expect(g.life.peers.length).toBeGreaterThanOrEqual(1);
+    for (const id of g.life.peers) {
+      const p = g.resident(id)!;
+      expect(p.id).not.toBe(r.id);
+      expect(Math.abs(p.age - r.age)).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test('くじを引いた世界も、夜を越せる', () => {
+    const g = born('lottery', SEED + 7, true);
+    toDusk(g);
+    expect(g.fallen).toBe(false);
+  });
+});

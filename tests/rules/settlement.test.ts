@@ -235,14 +235,18 @@ describe('世界の終わり（§3）', () => {
     expect(g.fallen).toBe(true);
   });
 
-  test('縛られた集落が落ちても、すぐには終わらず、聖堂が崩れたまま倒れたら終わる', () => {
+  test('縛られた集落が落ちても、すぐには終わらず、聖堂が崩れたまま倒れたら、その騎士の一生が終わる（世界は続く。§26 C）', () => {
     const g = newGame(12347);
     killAll(g, g.home);
     // S3-48
     expect(g.home.fallen).toBe(true);
     expect(g.fallen).toBe(false);
+    const hero = g.resident(g.heroRid)!;
     knockDown(g);
-    expect(g.fallen).toBe(true); // S3-49
+    // S3-49（§26 で置き換え）：世界は終わらず、主人公が死んで振り返りを待つ。
+    expect(g.fallen).toBe(false);
+    expect(hero.alive).toBe(false);
+    expect(g.lifeOver?.rid).toBe(hero.id);
   });
 });
 

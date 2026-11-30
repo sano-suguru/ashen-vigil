@@ -16,6 +16,10 @@ import type { KnightInput } from './game/knight';
 import { clampToWorld } from './game/knight';
 import { WORLD_W, WORLD_H, RING_R } from './game/constants';
 import { TRAITS } from './world/traits';
+import * as Hero from './game/hero';
+import * as Review from './game/review';
+import * as Flow from './game/flow';
+import * as Events from './game/events';
 
 const app = document.getElementById('app')!;
 const canvas = document.createElement('canvas');
@@ -36,6 +40,57 @@ let started = false;
 let placing: Resident | null = null;
 let saveT = 0;
 let fallT = 0;
+let lifeT = 0;
+
+/** 時を流し始める（§26 D）。画面は毎コマ少しずつ進める。 */
+function beginFlow(years: number, childhood = false): void {
+  ui.startLifeQuiet();
+  Flow.start(game, years, childhood);
+  ui.flowScreen(game);
+}
+
+/** 流れている間：毎コマ少しずつ進め、終わったら「◯年後……」を見せる。 */
+function flowFrame(): void {
+  const f = game.flowing;
+  if (!f) return;
+  if (!f.done) {
+    Flow.step(game, 14);
+    ui.flowTick(game);
+    if (f.done) {
+      game.sfx.length = 0;
+      ui.flowEnd(game, (again) => {
+        const ch = !!game.flowing?.childhood;
+        game.flowing = null;
+        ui.startLifeQuiet();
+        if (again > 0) { beginFlow(again, ch); return; }
+        if (ch) lifeBanner(game);
+        input.clear();
+        game.persist();
+      });
+    }
+  }
+}
+
+/** 振り返りの後、選んだ人として続ける。 */
+function pickSuccessor(c: Review.Successor): void {
+  const dead = game.resident(game.lifeOver?.rid ?? null);
+  if (!dead) return;
+  ui.startLifeQuiet();
+  if (c.kind === 'newborn') {
+    Flow.newborn(game);
+    lifeT = 0;
+    ui.birth(game, () => { lifeBanner(game); game.persist(); }, () => beginFlow(10 - Math.floor(Hero.heroOf(game)!.age), true));
+    return;
+  }
+  const o = game.resident(c.rid);
+  if (!o) return;
+  const text = Review.continueAs(game, dead, o);
+  if (text) ui.toast(text);
+  ui.tracked = null;
+  lifeT = 0;
+  lifeBanner(game);
+  game.persist();
+}
 let time = 0;
 let acc = 0;
 const STEP = 1 / 60;
@@ -86,18 +141,35 @@ function newSeed(): number {
   return (Math.random() * 2 ** 31) | 0;
 }
 
+/** 生まれのくじを引いて、新しい世界を作る。初めて遊ぶ人の最初の一生は、穏やかな生まれだけ（設計書 §26 A）。 */
+function newGame(seed: number): Game {
+  let first = true;
+  try { first = localStorage.getItem(LIVED_KEY) !== '1'; localStorage.setItem(LIVED_KEY, '1'); } catch { /* なし */ }
+  return new Game(seed, undefined, { birth: 'lottery', first });
+}
+const LIVED_KEY = 'ashen-vigil-lived';
+
+/** 一生の始まりの一言。 */
+function lifeBanner(g: Game): void {
+  const r = Hero.heroOf(g);
+  const s = g.settlement(r?.sid ?? g.boundSid);
+  g.banner = { text: r ? r.name : '一日目', sub: r ? `${Math.floor(r.age)}歳。${s?.name ?? ''}。${g.world.traits.map((t) => TRAITS[t].name).join('・')}。` : '', t: 0 };
+  g.play('bell_dawn');
+}
+
 function boot(): void {
   // 開発時だけ：?seed=N で、その種の新しい世界を開く（並べる試しの道具が使う）。
   const devSeed = import.meta.env.DEV ? new URLSearchParams(location.search).get('seed') : null;
   const save = devSeed != null ? null : loadSave();
   if (devSeed != null) {
-    game = new Game(Number(devSeed));
+    const b = new URLSearchParams(location.search).get('birth');
+    game = new Game(Number(devSeed), undefined, b ? { birth: b as never } : {});
     renderer.setWorld(game);
     loading.remove();
     started = true;
     return;
   }
-  game = save ? new Game(save.seed, save) : new Game(newSeed());
+  game = save ? new Game(save.seed, save) : newGame(newSeed());
   renderer.setWorld(game);
   loading.remove();
   if (save) {
@@ -105,11 +177,10 @@ function boot(): void {
     game.banner = { text: `${game.clock.day}日目`, sub: '鐘の音が、騎士を呼び戻した。', t: 0 };
   } else {
     ui.worldIntro = worldIntro(game);
-    ui.howto(true, () => {
+    ui.howto(true, () => ui.birth(game, () => {
       started = true;
-      game.banner = { text: '一日目', sub: `${game.world.traits.map((t) => TRAITS[t].name).join('・')}。日が沈むまでに備えを。`, t: 0 };
-      game.play('bell_dawn');
-    });
+      lifeBanner(game);
+    }));
   }
 }
 
@@ -117,24 +188,33 @@ function boot(): void {
 if (import.meta.env.DEV) {
   (window as unknown as { __av: unknown }).__av = {
     get game() { return game; }, renderer, ui,
+
     /** 別の種の世界に切り替える（並べる試し用）。 */
     setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); return game; },
+    /** 第6段階の場面を開く（撮影の道具が使う）。 */
+    flow(years: number) { beginFlow(years); },
+    flowMenu() { hooks.flow(); },
+    birth() { ui.birth(game, () => { started = true; }); },
+    review() { ui.lifeReview(game, pickSuccessor); },
   };
 }
 
 function newWorld(): void {
   try { localStorage.removeItem(SAVE_KEY); } catch { /* なし */ }
-  game = new Game(newSeed());
+  game = newGame(newSeed());
   renderer.setWorld(game);
   ui.tracked = null;
   ui.resetWorld();
   ui.closeModal();
   placing = null;
   fallT = 0;
-  started = true;
-  game.banner = { text: '一日目', sub: `${game.world.traits.map((t) => TRAITS[t].name).join('・')}。新しい灰の中に、四人の生き残りがいる。`, t: 0 };
-  game.play('bell_dawn');
-  game.persist();
+  started = false;
+  ui.worldIntro = worldIntro(game);
+  ui.birth(game, () => {
+    started = true;
+    lifeBanner(game);
+    game.persist();
+  });
 }
 ui.onNewWorld = newWorld;
 
@@ -165,7 +245,8 @@ input.onKey = (code) => {
     return true;
   }
   if (code === 'Tab') {
-    if (ui.mode === 'none') { ui.notebook(game); game.play('ui_open'); }
+    if (ui.mode === 'none') { ui.self(game); game.play('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'self') { ui.notebook(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'people') { ui.places(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'places') { ui.lore(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'lore') { ui.worldRecord(game); game.play('ui_open'); }
@@ -180,12 +261,22 @@ ui.onClose = () => input.clear();
 
 function startRest(): void {
   if (game.night) return;
-  game.resting = true;
-  game.addLog('騎士は腰を下ろし、夕刻を待った。', 'info');
+  game.resting = 'dusk';
+  game.addLog(`${Hero.heroOf(game)?.name ?? '騎士'}は腰を下ろし、夕刻を待った。`, 'info');
+}
+
+/** 家で朝まで籠もる（騎士でない主人公。夜だけ）。 */
+function startShelter(buildingId: number): void {
+  if (!game.night) return;
+  Hero.shelter(game, buildingId);
+  game.resting = 'dawn';
+  game.addLog('戸に閂をかけ、朝を待った。', 'info');
 }
 
 const hooks = {
   rest: startRest,
+  shelter: startShelter,
+  flow: () => ui.flowMenu(game, (years) => beginFlow(years)),
   beginPlacing: (r: Resident) => {
     placing = r;
     ui.toast(`${r.name}の持ち場を左クリックで指せ。（Esc でやめる）`);
@@ -222,6 +313,7 @@ function frame(dt: number): void {
     renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
     return;
   }
+  flowFrame();
   const paused = ui.blocking || document.hidden;
 
   if (!paused) {
@@ -231,13 +323,17 @@ function frame(dt: number): void {
 
     if (game.resting) {
       // 夕方まで早送り。
+      const until = game.resting;
       for (let i = 0; i < 360 && game.resting; i++) {
         game.update(1 / 30, null);
-        if (game.night || game.clock.t >= duskTime(game.clock.day) || game.fallen) game.resting = false;
+        if (game.fallen || game.lifeOver) game.resting = false;
+        else if (until === 'dusk' && (game.night || game.clock.t >= duskTime(game.clock.day))) game.resting = false;
+        else if (until === 'dawn' && !game.night) game.resting = false;
       }
       if (!game.resting) {
         game.sfx.length = 0;
-        game.addLog('夕刻。西の空が灰色に沈んでいく。', 'info');
+        if (until === 'dusk') game.addLog('夕刻。西の空が灰色に沈んでいく。', 'info');
+        else { Hero.unshelter(game); game.addLog('夜が明けた。閂を外した。', 'info'); }
       }
     } else {
       const inp = knightInput();
@@ -298,9 +394,29 @@ function frame(dt: number): void {
     biome: game.world.biomeAt(k.x, k.y),
     winter: seasonOf(game.clock.day) === 3,
     threat: threatNear(game, k.x, k.y),
-    indoors: game.resting || ui.mode === 'menu' || ui.mode === 'notebook',
+    indoors: !!game.resting || ui.mode === 'menu' || ui.mode === 'notebook',
     paused: document.hidden,
   }, dt);
+
+  // 年齢の問いと、感染した家族を匿うか（§26 K）。
+  if (started && ui.mode === 'none' && !game.flowing && !game.lifeOver && !game.resting) {
+    const age = Events.pendingMilestone(game);
+    if (age != null) ui.milestone(game, age, () => input.clear());
+    else if (game.pendingHide.length) {
+      const id = game.pendingHide.shift()!;
+      ui.hideChoice(game, id, () => input.clear());
+    }
+  }
+
+  // 一生の終わり（§26 C）：振り返り、誰として続けるかを選ぶ。
+  if (game.lifeOver && !game.fallen) {
+    if (lifeT === 0) game.persist();
+    lifeT += dt;
+    if (lifeT > 3 && (ui.mode === 'none' || ui.mode === 'dialog' || ui.mode === 'notebook' || ui.mode === 'menu')) {
+      ui.closeModal();
+      ui.lifeReview(game, pickSuccessor);
+    }
+  } else lifeT = 0;
 
   // 陥落。
   if (game.fallen) {
@@ -311,7 +427,7 @@ function frame(dt: number): void {
 
   // 自動保存。
   saveT += dt;
-  if (saveT > 15 && !game.fallen) {
+  if (saveT > 15 && !game.fallen && !game.flowing) {
     saveT = 0;
     game.persist();
   }
@@ -333,7 +449,7 @@ function onResize(): void {
 }
 window.addEventListener('resize', onResize);
 onResize();
-const saveNow = () => { if (game && started && !game.fallen) game.persist(); };
+const saveNow = () => { if (game && started && !game.fallen && !game.flowing) game.persist(); };
 window.addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 

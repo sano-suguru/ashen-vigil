@@ -1,0 +1,154 @@
+// 人生の節目と小さな出来事（設計書 §26 K）。
+import { describe, expect, test } from 'vitest';
+import { Game } from '../../src/game/game';
+import * as Hero from '../../src/game/hero';
+import * as Events from '../../src/game/events';
+import * as Milestones from '../../src/game/milestones';
+import * as Funeral from '../../src/game/funeral';
+import * as Residents from '../../src/game/residents';
+import * as Flow from '../../src/game/flow';
+import { noRaids, toDay, jumpToDawn, run } from '../helpers/game';
+
+function commoner(birth: 'farmer' | 'apprentice' = 'farmer'): Game {
+  const g = new Game(12345, undefined, { birth });
+  noRaids(g);
+  toDay(g);
+  return g;
+}
+
+describe('年齢の問い（§26 K1）', () => {
+  test('年を取って節目の年齢になると問いが待つ。答えは記録と「何を大事にするか」に残る', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    expect(Events.pendingMilestone(g)).toBeNull();
+    r.age = 15;
+    expect(Events.pendingMilestone(g)).toBe(15);
+    const q = Milestones.questionFor(g, r, 15);
+    expect(q.choices.length).toBeGreaterThanOrEqual(2);
+    expect(q.choices.some((c) => c.label.includes(g.settlement(r.sid)!.name))).toBe(true);
+    Milestones.answer(g, r, q, 1);
+    expect(Events.pendingMilestone(g)).toBeNull();
+    expect(r.values?.duty).toBe(1);
+    expect(r.record.some((n) => n.text.includes('15歳の問い'))).toBe(true);
+  });
+
+  test('問いの選択肢は、その人の一生で本当にあったこと（家族の名）から作る', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const mom = r.parents.map((id) => g.resident(id)).find((p) => p?.sex === 'f')!;
+    expect(Milestones.questionFor(g, r, 5).choices[0].label).toContain(mom.name);
+  });
+});
+
+describe('15 歳の分かれ道（§26 K2）', () => {
+  test('家の仕事を継ぐ・旅に出る・修道の誓い', () => {
+    const g = commoner('apprentice');
+    const r = Hero.heroOf(g)!;
+    r.age = 15;
+    const cs = Events.pathChoices(g, r);
+    expect(cs[0]).toMatchObject({ path: 'inherit', job: 'blacksmith' });
+    Events.choosePath(g, r, cs[0]);
+    expect(r.job).toBe('blacksmith');
+    Events.choosePath(g, r, cs.find((c) => c.path === 'travel')!);
+    expect(r.job).toBe('peddler');
+    Events.choosePath(g, r, cs.find((c) => c.path === 'abbey')!);
+    expect(r.job).toBe('priest');
+    expect(r.vow).toBe(true);
+    // 誓いを立てた者は結ばれない。
+    const o = g.rOf(g.settlement(r.sid)!).find((x) => x.sex !== r.sex && x.age >= 17)!;
+    r.age = 20;
+    expect(Flow.canPropose(g, r, o)).toBe(false);
+  });
+});
+
+describe('感染した家族を匿うか（§26 K2）', () => {
+  test('薬草のない集落の感染者は、外へ出されるか匿われる。主人公の家族なら、主人公が決める', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const s = g.settlement(r.sid)!;
+    s.stock.herb = 0;
+    const mom = r.parents.map((id) => g.resident(id)).find((p) => p?.alive)!;
+    Funeral.infect(g, mom);
+    const other = g.rOf(s).find((o) => o !== r && o !== mom && !Events.isFamilyOf(g, r, o) && o.age >= 15)!;
+    Funeral.infect(g, other);
+    const ask = Events.demands(g);
+    expect(ask).toContain(mom);
+    expect(other.exiled != null || other.hidden).toBe(true);
+    Events.hide(g, mom, true);
+    expect(mom.hidden).toBe(true);
+    expect(r.stigmaUntil!).toBeGreaterThan(g.clock.day);
+  });
+
+  test('外へ出された者は夜も家に入らず、匿われた者は同じ家の誰かに移すことがある', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const s = g.settlement(r.sid)!;
+    const mom = r.parents.map((id) => g.resident(id)).find((p) => p?.alive)!;
+    Funeral.infect(g, mom);
+    Events.exile(g, mom);
+    run(g, 0.1);
+    g.clock.t = 1e9;
+    jumpToDawn(g);
+    expect(mom.alive ? mom.exiled : 1).not.toBeUndefined();
+    // 匿う：何日かのうちに、同じ家の誰かに移る。
+    const g2 = commoner();
+    const r2 = Hero.heroOf(g2)!;
+    const m2 = r2.parents.map((id) => g2.resident(id)).find((p) => p?.alive)!;
+    Funeral.infect(g2, m2);
+    m2.hidden = true;
+    let spread = false;
+    for (let d = 0; d < 40 && !spread; d++) {
+      g2.clock.day++;
+      Events.onDawn(g2);
+      m2.infectedDay = g2.clock.day;
+      spread = g2.residents.some((o) => o !== m2 && o.alive && o.homeId === m2.homeId && o.infectedDay != null);
+    }
+    expect(spread).toBe(true);
+    void s;
+  });
+});
+
+describe('初めての出来事と小さな日常（§26 K3）', () => {
+  test('住民も、初めて歩いた・言葉を話した・大人になった日が記録に残る', () => {
+    const g = commoner();
+    const s = g.settlement(Hero.heroOf(g)!.sid)!;
+    const baby = g.makeResident(s.id, 'f', 0, 'none', 'born', s.x, s.y);
+    Residents.ageUp(g);
+    Residents.ageUp(g);
+    expect(baby.record.some((n) => n.text === '初めて歩いた。' && n.age === 1)).toBe(true);
+    expect(baby.record.some((n) => n.text.startsWith('初めての言葉'))).toBe(true);
+  });
+
+  test('昼の集落の中で、本当にいる家族や場所から小さな出来事が起きる。大事にしてきたものほど出やすい', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const s = g.settlement(r.sid)!;
+    g.knight.x = s.x; g.knight.y = s.y + 20;
+    const ms = Events.moments(g, r);
+    expect(ms.some((m) => m.value === 'family')).toBe(true);
+    let n = 0;
+    for (let d = 0; d < 12; d++) {
+      g.clock.t = 200;
+      Events.daily(g);
+      g.clock.day++;
+      n = r.record.filter((x) => ms.some((m) => m.text === x.text)).length;
+    }
+    expect(n).toBeGreaterThan(2);
+  });
+});
+
+describe('同じ季節の子（§26 K4）', () => {
+  test('同じ季節に生まれた者と出会うと、互いの記録に残る', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const p = g.resident(g.life.peers.find((id) => g.resident(id)!.sid !== r.sid)!)!;
+    const ps = g.settlement(p.sid)!;
+    g.knight.x = ps.x; g.knight.y = ps.y;
+    run(g, 1.5);
+    p.task = null; p.path = [];
+    g.knight.x = p.x; g.knight.y = p.y + 10;
+    run(g, 1.2);
+    expect(Hero.marked(r, 'peers')).toBe(1);
+    expect(p.record.some((n) => n.text.includes(r.name))).toBe(true);
+  });
+});
