@@ -189,6 +189,9 @@ export class FlowField {
       open.push(k, 0);
     }
     const nav = world.nav;
+    // ほかのファイルの値は、繰り返しに入る前に手元へ写す。テスト（Vitest）はほかのファイルの値を
+    // 読むたびに問い合わせる形に書き換えるので、何十万回も読むとそれだけで 10 倍ほど遅くなる。
+    const GW = GRID_W, NB = N_BLOCK, NBU = N_BUILDING, NW = N_WALL, NG = N_GATE;
     while (open.size) {
       const cur = open.pop();
       const c0 = cost[cur];
@@ -199,11 +202,11 @@ export class FlowField {
         const nx = lx + DX[d], ny = ly + DY[d];
         if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
         const nk = nx + ny * w;
-        const wk = nx + gx0 + (ny + gy0) * GRID_W;
+        const wk = nx + gx0 + (ny + gy0) * GW;
         const v = nav[wk];
-        if (v === N_BLOCK || v === N_BUILDING) continue;
+        if (v === NB || v === NBU) continue;
         let step = DC[d];
-        if (v === N_WALL || v === N_GATE) step += wallCost(world.navOwner[wk]);
+        if (v === NW || v === NG) step += wallCost(world.navOwner[wk]);
         const nc = c0 + step;
         if (nc < cost[nk]) {
           cost[nk] = nc;
