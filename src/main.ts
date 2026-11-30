@@ -10,6 +10,7 @@ import { duskTime, darkness, seasonOf } from './game/time';
 import { threatNear } from './game/undead';
 import { clamp, dist } from './core/math';
 import { SAVE_KEY } from './game/constants';
+import { tipSettings } from './game/tips';
 import type { Resident } from './game/types';
 import type { KnightInput } from './game/knight';
 import { clampToWorld } from './game/knight';
@@ -55,6 +56,7 @@ try {
   const fx = localStorage.getItem('ashen-vigil-fx');
   if (fx === 'high' || fx === 'low' || fx === 'off') ui.fxLevel = fx;
   ui.showFps = localStorage.getItem('ashen-vigil-fps') === '1';
+  tipSettings.on = localStorage.getItem('ashen-vigil-tips') !== '0';
 } catch { /* なし */ }
 if (/[?&]fps/.test(location.search)) ui.showFps = true;
 renderer.setFx(ui.fxAvailable ? (ui.fxLevel as 'high' | 'low' | 'off') : 'off');
@@ -62,6 +64,11 @@ renderer.showFps = ui.showFps;
 ui.onFx = (level) => {
   renderer.setFx(level as 'high' | 'low' | 'off');
   try { localStorage.setItem('ashen-vigil-fx', level); } catch { /* なし */ }
+};
+ui.tipsOn = tipSettings.on;
+ui.onTips = (on) => {
+  tipSettings.on = on;
+  try { localStorage.setItem('ashen-vigil-tips', on ? '1' : '0'); } catch { /* なし */ }
 };
 ui.onFps = (on) => {
   renderer.showFps = on;

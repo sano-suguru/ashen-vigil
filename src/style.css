@@ -178,7 +178,10 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
   pointer-events: auto; position: relative; max-width: 96vw; max-height: 94vh;
   padding: calc(var(--s) * 4px) calc(var(--s) * 6px); text-shadow: var(--shadow);
   animation: open 0.16s steps(3);
+  /* 画面に収まらない時は窓の中で送る（枠の外へ文字をはみ出させない）。 */
+  overflow-y: auto; overflow-x: hidden; scrollbar-width: none;
 }
+.panel::-webkit-scrollbar { display: none; }
 @keyframes open { from { transform: scaleY(0.2); } to { transform: scaleY(1); } }
 .panel h1, .panel h2, .panel h3, .panel h4 { margin: 0; font-weight: normal; font-size: var(--fs); }
 .panel h2 { color: var(--gold); margin-bottom: calc(var(--s) * 4px); }
@@ -187,12 +190,14 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .panel p { margin: 0 0 calc(var(--s) * 4px); }
 .panel .parch, .panel .parch * { text-shadow: none; }
 
-/* 名札（話し手） */
+/* 名札（話し手）。窓の上辺に載せ、名札の下枠と窓の上枠を重ねる（本文には掛からない）。
+ * 絶対配置の基準は窓の枠の内側なので、bottom: 100% で名札の下枠が窓の上枠にちょうど重なる。 */
 .nametag {
-  position: absolute; top: calc(var(--s) * -14px); left: calc(var(--s) * 8px);
+  position: absolute; bottom: 100%; left: calc(var(--s) * 2px);
+  max-width: calc(100% - var(--s) * 16px); overflow: hidden; text-overflow: clip;
   padding: 0 calc(var(--s) * 4px); color: var(--gold); white-space: nowrap;
 }
-.panel.dialog { width: calc(var(--s) * 420px); margin-top: calc(var(--s) * 14px); }
+.panel.dialog { width: calc(var(--s) * 420px); margin-top: calc(var(--lh) + var(--s) * 6px); overflow: visible; }
 .dialog .body { padding: calc(var(--s) * 3px) calc(var(--s) * 5px); margin-bottom: calc(var(--s) * 4px); min-height: calc(var(--lh) * 2 + var(--s) * 6px); }
 .dialog .body p { margin: 0 0 calc(var(--s) * 2px); }
 .dialog .body .note { color: var(--ink-soft); }
@@ -201,8 +206,11 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .options { display: flex; flex-direction: column; }
 .opt {
   display: flex; align-items: baseline; gap: calc(var(--s) * 3px);
-  padding: 0 0 0 calc(var(--s) * 10px); cursor: pointer; color: var(--text); position: relative; white-space: nowrap;
+  padding: 0 0 0 calc(var(--s) * 10px); cursor: pointer; color: var(--text); position: relative;
+  flex-wrap: wrap; /* 補足が横に収まらなければ、次の行へ回す */
 }
+.opt .lbl { flex: none; white-space: nowrap; }
+.opt .note { min-width: 0; }
 .opt.sel { color: #f4e8c8; }
 .opt.sel::before {
   content: ''; position: absolute; left: 0; top: calc((var(--lh) - var(--s) * 7px) / 2);
@@ -217,16 +225,16 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .hint { margin-top: calc(var(--s) * 4px); color: var(--text-dim); text-align: right; }
 
 /* 遊び方 */
-.panel.howto { width: calc(var(--s) * 460px); }
+.panel.howto { width: calc(var(--s) * 440px); }
 .title { text-align: center; font-size: calc(var(--fs) * 2) !important; line-height: calc(var(--lh) * 2); color: #eadcbc !important;
   letter-spacing: calc(var(--s) * 8px); text-shadow: calc(var(--s) * 2px) calc(var(--s) * 2px) 0 #050405; }
 .subtitle { text-align: center; color: var(--text-dim); margin-bottom: calc(var(--s) * 4px); }
 .story { padding: calc(var(--s) * 3px) calc(var(--s) * 5px); }
 .story p { margin: 0 0 calc(var(--s) * 3px); }
 .keys { display: grid; grid-template-columns: 1fr 1fr; gap: 0 calc(var(--s) * 10px); margin: calc(var(--s) * 4px) 0; }
-.key-row { display: flex; gap: calc(var(--s) * 4px); }
-.key { color: var(--gold); min-width: calc(var(--s) * 64px); }
-.tips p { margin: 0; color: var(--text); }
+.key-row { display: flex; gap: calc(var(--s) * 4px); white-space: nowrap; }
+.key { color: var(--gold); flex: none; width: calc(var(--s) * 72px); }
+.howto-more { text-align: center; }
 .start-row { margin-top: calc(var(--s) * 6px); display: flex; justify-content: center; }
 
 /* 手帳 */
@@ -261,7 +269,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .track-btn::before { content: '◆ '; color: #6a4a20; }
 
 /* メニュー・年代記・設定 */
-.panel.menu, .panel.settings { width: calc(var(--s) * 240px); }
+.panel.menu { width: calc(var(--s) * 240px); }
+.panel.settings { width: calc(var(--s) * 300px); }
 .panel.chronicle { width: calc(var(--s) * 480px); }
 .chron { max-height: 60vh; overflow-y: auto; margin-bottom: calc(var(--s) * 4px); padding: calc(var(--s) * 3px) calc(var(--s) * 5px); scrollbar-width: none; }
 .chron::-webkit-scrollbar { display: none; }
@@ -279,4 +288,3 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .nb-sub.warn { color: #9a3a2a; }
 .rec-io { display: flex; gap: calc(var(--s) * 4px); margin: calc(var(--s) * 2px) 0 calc(var(--s) * 4px); }
 .rec-io .track-btn { margin: 0; }
-.tips p.tip-head { color: var(--gold, #9c8040); margin-top: calc(var(--s) * 2px); }
