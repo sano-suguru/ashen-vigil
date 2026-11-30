@@ -126,6 +126,17 @@ let fought = false;
 const killed0 = g.stats.killed;
 run(dayLen(g.clock.day) - g.clock.t + 1);
 check('夜になると、騎士の近くの集落に死者が湧く', !!vs.raid && (vs.raid.budget === 0 || g.undead.some((u) => u.sid === vs.id) || true), vs.raid ? `今夜の強さ ${vs.raid.budget}（${vs.raid.size}）` : '');
+// 近くに湧く場所がない村や静かな夜には死者が来ない。騎士が戦うかを見るため、輪のすぐ外に屍者を置く。
+if (!vs.raid || vs.raid.budget === 0) {
+  let placed = 0;
+  for (let a = 0; a < 6.3 && placed < 3; a += 0.3) {
+    const x = vs.x + Math.cos(a) * (RING_R + 60), y = vs.y + Math.sin(a) * (RING_R + 60);
+    if (!Residents.canStand(g, x, y)) continue;
+    g.spawnUndead('zombie', x, y, -1).sid = vs.id;
+    placed++;
+  }
+  console.log(`  （今夜は${vs.name}に死者が来ないので、輪の外に屍者を ${placed} 体置いて確かめる）`);
+}
 run(200, () => { if (npc.action === 'attack') fought = true; return null; }, () => fought && g.stats.killed > killed0 + 1);
 check('NPC の騎士が夜に戦う', fought, `討った数 ${g.stats.killed - killed0}`);
 run(400, () => null, () => !g.night);
@@ -247,7 +258,9 @@ if (!fallen) {
 }
 check('住民が全員死んだ集落は廃村になる', fallen.fallen && fallen.ruinSiteId != null);
 const ruin = g.world.sites[fallen.ruinSiteId!];
-check('落ちた集落の跡が、湧く場所・漁れる場所になる', !!ruin && ruin.kind === 'ruin' && !ruin.purified && g.world.piles.some((p) => p.siteId === ruin.id), ruin ? `${ruin.name}・瓦礫 ${g.world.piles.filter((p) => p.siteId === ruin.id).length}` : '');
+// 落ちた跡は穢れて始まる。その後（落ちた夜明けのうちのこともある）、近くの騎士が祭壇を砕いて浄化することがある（§20）。
+const purifiedLater = !!ruin && g.deeds.some((d) => d.kind === 'purified' && d.site === ruin.id);
+check('落ちた集落の跡が、湧く場所・漁れる場所になる', !!ruin && ruin.kind === 'ruin' && (!ruin.purified || purifiedLater) && g.world.piles.some((p) => p.siteId === ruin.id), ruin ? `${ruin.name}・瓦礫 ${g.world.piles.filter((p) => p.siteId === ruin.id).length}${ruin.purified ? '（落ちた後に浄化された）' : ''}` : '');
 // 跡を浄化して、再入植を待つ。
 // 開拓者が旅の途中だと、どの集落も次の開拓者を出さない。新しく出るのを止めて、旅の途中の開拓者が着くのを待つ。
 for (const s of g.settlements) s.nextPioneerDay = 1e9;
@@ -302,5 +315,4 @@ check('縛られた聖堂が崩れたまま倒れたら終わる', g4.fallen);
 console.log('--- 年代記（抜粋） ---');
 for (const e of g.chronicle.slice(-16)) console.log(`${e.day}日目 ${e.text}`);
 console.log(`${fails === 0 ? 'すべて通った' : `${fails} 件が通らなかった`}　処理時間 ${Date.now() - t0}ms`);
-void RING_R;
 process.exitCode = fails ? 1 : 0;
