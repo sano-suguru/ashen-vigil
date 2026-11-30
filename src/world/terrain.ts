@@ -64,15 +64,16 @@ export class Terrain {
     const N = TW * TH, mods = this.mods;
     for (let i = 0; i < N; i++) {
       const x = (i % TW) * TCELL + TCELL / 2, y = Math.floor(i / TW) * TCELL + TCELL / 2;
-      const rd = riverDist(x, y);
+      const rd = riverDist(x, y); // 520 を変えたら World.MOIST_REACH も合わせる（それより遠い所は測らずに Infinity が来る）。
       this.m[i] = this.m[i] + Math.max(0, 1 - rd / 520) * 0.32 + (0.5 - this.h[i]) * 0.25;
     }
-    const q = (arr: number[], p: number) => {
-      if (!arr.length) return 1;
-      const s = arr.slice().sort((a, b) => a - b);
+    // 並べた時に下から p の所の値。並べ直しは重いので、並べた配列を渡す（sorted が並べる）。
+    const q = (s: Float64Array, p: number) => {
+      if (!s.length) return 1;
       return s[Math.max(0, Math.min(s.length - 1, Math.floor(p * s.length)))];
     };
-    const all = Array.from(this.h);
+    const sorted = (arr: ArrayLike<number>) => Float64Array.from(arr).sort();
+    const all = sorted(this.h);
     const highP = Math.min(0.3, 0.14 + mods.highShare);
     this.highLevel = q(all, 1 - highP);
     // 崖は高地の始まりより上の、二本の等高線。
@@ -82,7 +83,7 @@ export class Terrain {
     const swampScore: number[] = [];
     for (let i = 0; i < N; i++) if (this.h[i] < this.highLevel && this.h[i] < medH) swampScore.push(this.m[i] - this.h[i] * 0.6);
     const swampP = Math.max(0.03, 0.09 + mods.swampShare);
-    const swampCut = q(swampScore, 1 - (swampP * N) / Math.max(1, swampScore.length));
+    const swampCut = q(sorted(swampScore), 1 - (swampP * N) / Math.max(1, swampScore.length));
     const rest: number[] = [];
     for (let i = 0; i < N; i++) {
       const h = this.h[i];
@@ -92,8 +93,9 @@ export class Terrain {
       rest.push(this.m[i]);
     }
     const ashP = Math.max(0.04, 0.11 + mods.ashShare), forestP = 0.22 + mods.forestShare;
-    const ashCut = q(rest, (ashP * N) / Math.max(1, rest.length));
-    const forestCut = q(rest, 1 - (forestP * N) / Math.max(1, rest.length));
+    const restSorted = sorted(rest);
+    const ashCut = q(restSorted, (ashP * N) / Math.max(1, rest.length));
+    const forestCut = q(restSorted, 1 - (forestP * N) / Math.max(1, rest.length));
     for (let i = 0; i < N; i++) {
       if (this.cb[i] !== 255) continue;
       this.cb[i] = this.m[i] <= ashCut ? B_ASH : this.m[i] >= forestCut ? B_FOREST : B_FARM;

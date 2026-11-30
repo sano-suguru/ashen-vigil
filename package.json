@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
+    "check:all": "node tools/check-all.mjs",
     "sim": "node tools/sim/run.mjs",
     "shots:dev": "node tools/screens/capture-dev.cjs",
     "shots:game": "node tools/screens/capture-game.cjs",

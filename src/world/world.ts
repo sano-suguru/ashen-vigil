@@ -81,6 +81,12 @@ interface River {
 const RIVER_Y0 = -40;
 const RIVER_STEP = 24;
 
+/** x が riverSpans の幅のどれかに入るか。 */
+function inSpans(spans: number[], x: number): boolean {
+  for (let j = 0; j < spans.length; j += 2) if (x >= spans[j] && x <= spans[j + 1]) return true;
+  return false;
+}
+
 /** 生成した場所の言い伝え（特別な場所・歴史の場所）。 */
 export interface SiteLore {
   lore: string;
@@ -160,7 +166,7 @@ export class World {
     // 2. 高さ → 川 → 湿り気 → 土地の種類。
     this.terrain = new Terrain(seed, this.mods);
     this.genRivers(rng);
-    this.terrain.classify((x, y) => this.riverDist(x, y));
+    this.terrain.classify((x, y) => this.riverDistForMoisture(x, y));
     // 3. 最初の集落。
     const home = this.pickHome(rng);
     this.vx = home.x;
@@ -270,6 +276,37 @@ export class World {
 
   riverDist(x: number, y: number): number {
     return this.riverAt(x, y).d;
+  }
+
+  /**
+   * 高さ y の行で、どれかの川の区間から reach 未満になりうる x の幅を out に入れる（[x0, x1, x0, x1, ...]）。
+   * 幅の外の点は、どの区間からも reach 以上離れている。
+   */
+  riverSpans(y: number, reach: number, out: number[]): void {
+    out.length = 0;
+    const lo = Math.max(0, Math.floor((y - reach - RIVER_STEP - RIVER_Y0) / RIVER_STEP) - 1);
+    const hi = Math.ceil((y + reach - RIVER_Y0) / RIVER_STEP) + 1;
+    for (const r of this.rivers) {
+      let x0 = Infinity, x1 = -Infinity;
+      for (let i = lo; i <= Math.min(hi, r.pts.length - 2); i++) {
+        const a = r.pts[i], b = r.pts[i + 1];
+        if (Math.max(a.y, b.y) < y - reach || Math.min(a.y, b.y) > y + reach) continue;
+        x0 = Math.min(x0, a.x, b.x);
+        x1 = Math.max(x1, a.x, b.x);
+      }
+      if (x0 <= x1) out.push(x0 - reach, x1 + reach);
+    }
+  }
+
+  /** 湿り気に効く川の近さの範囲（Terrain.classify の式 max(0, 1 - 距離 / 520) で、これより遠いと効き目は 0）。 */
+  private static readonly MOIST_REACH = 520;
+  private moistSpanY = NaN;
+  private readonly moistSpans: number[] = [];
+
+  /** 川までの距離。ただし MOIST_REACH 以上離れているのが確かな所は、測らずに Infinity。 */
+  private riverDistForMoisture(x: number, y: number): number {
+    if (y !== this.moistSpanY) { this.riverSpans(y, World.MOIST_REACH, this.moistSpans); this.moistSpanY = y; }
+    return inSpans(this.moistSpans, x) ? this.riverAt(x, y).d : Infinity;
   }
 
   biomeAt(x: number, y: number): Biome {
@@ -949,24 +986,10 @@ export class World {
     const spans: number[] = [];
     for (let gy = 0; gy < GRID_H; gy++) {
       const y = gy * CELL + 4;
-      spans.length = 0;
-      const lo = Math.max(0, Math.floor((y - RIVER_REACH - RIVER_STEP - RIVER_Y0) / RIVER_STEP) - 1);
-      const hi = Math.ceil((y + RIVER_REACH - RIVER_Y0) / RIVER_STEP) + 1;
-      for (const r of this.rivers) {
-        let x0 = Infinity, x1 = -Infinity;
-        for (let i = lo; i <= Math.min(hi, r.pts.length - 2); i++) {
-          const a = r.pts[i], b = r.pts[i + 1];
-          if (Math.max(a.y, b.y) < y - RIVER_REACH || Math.min(a.y, b.y) > y + RIVER_REACH) continue;
-          x0 = Math.min(x0, a.x, b.x);
-          x1 = Math.max(x1, a.x, b.x);
-        }
-        if (x0 <= x1) spans.push(x0 - RIVER_REACH, x1 + RIVER_REACH);
-      }
+      this.riverSpans(y, RIVER_REACH, spans);
       for (let gx = 0; gx < GRID_W; gx++) {
         const x = gx * CELL + 4;
-        let inSpan = false;
-        for (let j = 0; j < spans.length; j += 2) if (x >= spans[j] && x <= spans[j + 1]) { inSpan = true; break; }
-        if (!inSpan) continue;
+        if (!inSpans(spans, x)) continue;
         const rv = this.riverAt(x, y);
         if (rv.d < rv.w) {
           const k = gx + gy * GRID_W;
