@@ -1,10 +1,11 @@
 // 道探し（重さ対策）：遠回りの道も上限の中で見つかる・畑へ向かう住民は毎コマ道を引き直さない・
 // 動く的は少し動いただけでは道を引き直さない。
+// アンデッドの進路（流れ場）：柵と建物を考えた近さが正しく、1 回の計算が軽い。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
-import { GRID_W, GRID_H, CELL } from '../../src/game/constants';
-import { findPath, residentPassable, cellCenter, N_BUILDING } from '../../src/world/nav';
+import { GRID_W, GRID_H, CELL, RAID_RANGE } from '../../src/game/constants';
+import { findPath, residentPassable, cellCenter, FlowField, N_BUILDING, N_BLOCK, N_WALL, N_GATE } from '../../src/world/nav';
 import * as Residents from '../../src/game/residents';
 import { newGame, teleport, toDay, standSpot, adultOf, STEP } from '../helpers/game';
 
@@ -90,5 +91,75 @@ describe('道探し', () => {
     g.world.navVersion++;
     Residents.walkTo(g, r, to.x + d / 4 + CELL * 4, to.y, STEP);
     expect(r.pathFor).not.toBe(second);
+  });
+});
+
+describe('アンデッドの進路（流れ場）', () => {
+  /** 集落の周りに柵の輪（門つき）と建物を一つ置いた世界。目標は集落の真ん中。 */
+  function walled() {
+    const g = newGame();
+    const w = g.world, s = g.home;
+    const cx = Math.floor(s.x / CELL), cy = Math.floor(s.y / CELL);
+    for (let a = 0; a < 360; a += 1) {
+      const t = (a * Math.PI) / 180;
+      const k = Math.round(cx + Math.cos(t) * 12) + Math.round(cy + Math.sin(t) * 12) * GRID_W;
+      w.nav[k] = a < 10 ? N_GATE : N_WALL;
+      w.navOwner[k] = a < 10 ? 2 : 1;
+    }
+    for (let y = -3; y <= 3; y++) for (let x = 4; x <= 7; x++) w.nav[cx + x + (cy + y) * GRID_W] = N_BUILDING;
+    w.nav[cx + cy * GRID_W] = 0;
+    return { g, w, s, wallCost: (owner: number) => (owner === 1 ? 30 : 5) };
+  }
+
+  test('柵や門は越えるのに手間がかかり、建物と塞がった所は通らない（素直に一つずつ調べた答えと同じ）', () => {
+    const { w, s, wallCost } = walled();
+    const half = 400;
+    const f = new FlowField();
+    f.compute(w, s.x, s.y, half, [{ x: s.x, y: s.y }], wallCost);
+    // 比べる相手：同じ窓を、ヒープを使わずに、変わらなくなるまで何度もなめる。
+    const { gx0, gy0, w: fw, h: fh } = f;
+    const ref = new Float64Array(fw * fh).fill(1e9);
+    ref[Math.floor(s.x / CELL) - gx0 + (Math.floor(s.y / CELL) - gy0) * fw] = 0;
+    const D = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]];
+    for (let changed = true; changed; ) {
+      changed = false;
+      for (let ly = 0; ly < fh; ly++)
+        for (let lx = 0; lx < fw; lx++) {
+          const c0 = ref[lx + ly * fw];
+          if (c0 >= 1e9) continue;
+          for (const [dx, dy, dc] of D) {
+            const nx = lx + dx, ny = ly + dy;
+            if (nx < 0 || ny < 0 || nx >= fw || ny >= fh) continue;
+            const wk = nx + gx0 + (ny + gy0) * GRID_W, v = w.nav[wk];
+            if (v === N_BLOCK || v === N_BUILDING) continue;
+            const nc = c0 + dc + (v === N_WALL || v === N_GATE ? wallCost(w.navOwner[wk]) : 0);
+            if (nc < ref[nx + ny * fw] - 1e-6) { ref[nx + ny * fw] = nc; changed = true; }
+          }
+        }
+    }
+    let bad = 0, reached = 0;
+    for (let i = 0; i < ref.length; i++) {
+      if (ref[i] < 1e9) reached++;
+      if (ref[i] >= 1e9 ? f.cost[i] < 1e9 : Math.abs(f.cost[i] - ref[i]) > 1e-3 * Math.max(1, ref[i])) bad++;
+    }
+    expect(reached).toBeGreaterThan(1000);
+    expect(bad).toBe(0);
+    // 門（越える手間 5）は柵（30）より安いので、門の外から真ん中への道のりは、柵の外からより短い。
+    const sx = Math.floor(s.x / CELL), sy = Math.floor(s.y / CELL);
+    const at = (gx: number, gy: number) => f.cost[gx - gx0 + (gy - gy0) * fw];
+    expect(at(sx + 14, sy + 1)).toBeLessThan(at(sx - 14, sy));
+  });
+
+  test('重さ：集落一つ分の窓の計算 1 回は 50 ms 以内（以前はテストの中でだけ 100〜170 ms かかっていた）', () => {
+    // ほかのファイルの値を繰り返しの中で読むと、テストの中でだけ 10 倍ほど遅くなっていた（ゲームでは 10〜16 ms）。
+    const { w, s, wallCost } = walled();
+    const f = new FlowField();
+    let best = Infinity;
+    for (let i = 0; i < 4; i++) {
+      const t = performance.now();
+      f.compute(w, s.x, s.y, RAID_RANGE + 60, [{ x: s.x, y: s.y }], wallCost);
+      best = Math.min(best, performance.now() - t);
+    }
+    expect(best).toBeLessThan(50);
   });
 });
