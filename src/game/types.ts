@@ -454,6 +454,8 @@ export interface Drop {
 
 /** 鍛冶屋が打っている物。 */
 export interface ForgeOrder {
+  /** NPC の騎士のために打っている（§26 J）。 */
+  npc?: number;
   slot: GearSlot;
   level: number;
   t: number;
@@ -670,6 +672,14 @@ export interface NpcKnight {
   healedDay: number;
   /** 祭壇に挑みに行っている場所 ID（§20）。 */
   assault?: number;
+  /** 元の住民（§26 I：NPC の騎士も、名前・家族・記録を持つ住民）。 */
+  rid?: number;
+  /** 主人公と共に、祭壇の主と本当に斬り合っている場所 ID（§26 J）。 */
+  duel?: number;
+  /** 祭壇を砕いている秒。 */
+  breakT?: number;
+  /** 連れていく見張りの数（§26 J）。 */
+  escort?: number;
   /** 最後に祭壇に挑んだ日。 */
   assaultDay?: number;
 }

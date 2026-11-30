@@ -52,7 +52,7 @@ export function lightSources(g: Game): LightSource[] {
     if (g.night) out.push({ x: n.x, y: n.y, z: 14, r: 130, flicker: 1, warm: 1, power: 1.1, fire: true });
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || !near(r.x, r.y)) continue;
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || !near(r.x, r.y)) continue;
     if (r.job === 'watchman' && !r.trip) out.push({ x: r.x, y: r.y, z: 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true });
   }
   // 穢れた祭壇の病んだ光（死霊は弱らない）。

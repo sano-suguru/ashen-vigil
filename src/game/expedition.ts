@@ -170,9 +170,15 @@ export function forgeWork(g: Game, s: Settlement, dt: number): boolean {
   f.t += dt;
   if (f.t < f.total) return false;
   const def = GEAR[f.slot][f.level];
+  s.forge = null;
+  // NPC の騎士のための武具（§26 J）。
+  if (f.npc != null) {
+    const n = g.npc(f.npc);
+    if (n) { n.gear[f.slot] = Math.max(n.gear[f.slot], f.level); g.report(s, `${s.name}の鍛冶屋が、騎士${n.name}の${def.name}を打ち上げた。`, 'good', true); }
+    return true;
+  }
   g.knight.gear[f.slot] = Math.max(g.knight.gear[f.slot], f.level);
   g.knight.equip[f.slot] = null;
-  s.forge = null;
   g.addLog(`${s.id === g.boundSid ? '' : s.name + 'で、'}${def.name}が打ち上がった。騎士の身に着けた。`, 'good', true);
   g.toasts.push(`${def.name}が打ち上がった。（${def.desc}）`);
   return true;
@@ -521,7 +527,7 @@ function updateSites(g: Game): void {
   const day = g.clock.day;
   const knights: { x: number; y: number }[] = [];
   if (!k.dead) knights.push(k);
-  for (const n of g.npcs) if (!n.dead && !n.gone && n.patrol >= 0) knights.push(n);
+  for (const n of g.npcs) if (!n.dead && !n.gone && (n.patrol >= 0 || n.duel != null)) knights.push(n);
   if (!knights.length) return;
   for (const s of g.world.sites) {
     if (!Miasma.altarUp(g, s)) continue;
@@ -551,8 +557,9 @@ function updateSites(g: Game): void {
         }
       }
     }
-    // 祭壇の主：祭壇に近づくと現れる（倒した日のうちは現れない）。
-    if (!k.dead && dist(k.x, k.y, s.altarX, s.altarY) < LORD_WAKE && st.lordDownDay !== day && !lordOf(g, s.id)) {
+    // 祭壇の主：祭壇に近づくと現れる（倒した日のうちは現れない）。主人公と共に挑む NPC の騎士が近づいても（§26 J）。
+    const wake = (!k.dead && dist(k.x, k.y, s.altarX, s.altarY) < LORD_WAKE) || g.npcs.some((n) => n.duel === s.id && !n.dead && dist(n.x, n.y, s.altarX, s.altarY) < LORD_WAKE);
+    if (wake && st.lordDownDay !== day && !lordOf(g, s.id)) {
       const boss = bossOf(s);
       const pw = sitePower(g, s) * (boss?.dmg ?? 1);
       const lord = spawnAt(g, 'altarlord', s.altarX, s.altarY + 14, s.id, pw) ?? spawnAt(g, 'altarlord', s.altarX, s.altarY, s.id, pw);

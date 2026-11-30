@@ -11,6 +11,8 @@ function atHome(birth: 'farmer' | 'bound' = 'farmer', age?: number): Game {
   const r = Hero.heroOf(g)!;
   if (age != null) r.age = age;
   r.answers = [5, 15, 30, 45, 60].filter((a) => a <= r.age).map((a) => ({ age: a, q: '', a: '' }));
+  // 結婚の申し出で止まらないように（申し出の確かめでは戻す）。
+  g.life.proposalDay = 1e9;
   toDay(g);
   const p = Hero.restPlace(g)!;
   g.knight.x = p.x;
@@ -129,6 +131,7 @@ describe('流れる（§26 D）', () => {
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
     const o = g.makeResident(s.id, r.sex === 'm' ? 'f' : 'm', 23, 'farmer', 'founder', r.x, r.y);
+    g.life.proposalDay = -99;
     let p: ReturnType<typeof Flow.proposal>;
     for (let d = 0; d < 200 && !p; d++) { g.clock.day++; p = Flow.proposal(g, r); }
     expect(p).toBeDefined();

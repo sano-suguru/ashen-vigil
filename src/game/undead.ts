@@ -353,7 +353,7 @@ export function update(g: Game, dt: number): void {
     if ((u.kind === 'skeleton' || u.kind === 'deadknight' || u.boss) && u.maxGuard > 0 && u.guard < u.maxGuard) u.guard = Math.min(u.maxGuard, u.guard + dt * 6);
     // 枝絡み：誰かが近づくまで木の間に潜む。
     if (u.lurk) {
-      const near = (!gone(k) && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && Math.abs(r.x - u.x) < 70 && dist(r.x, r.y, u.x, u.y) < 70);
+      const near = (!gone(k) && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && !r.sworn && Math.abs(r.x - u.x) < 70 && dist(r.x, r.y, u.x, u.y) < 70);
       if (!near) { u.moving = false; continue; }
       u.lurk = false;
       g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 8, life: 0.6 });
@@ -609,7 +609,7 @@ function chooseTarget(g: Game, u: Undead): void {
       if (d < bd) { bd = d; u.targetKind = 'npc'; u.targetId = n.id; }
     }
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || r.id === g.heroRid || Math.abs(r.x - hx) > R || dist(r.x, r.y, hx, hy) > R) continue;
+      if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || Math.abs(r.x - hx) > R || dist(r.x, r.y, hx, hy) > R) continue;
       const d = dist(u.x, u.y, r.x, r.y);
       if (d < bd) { bd = d; u.targetKind = 'resident'; u.targetId = r.id; }
     }
@@ -622,7 +622,7 @@ function chooseTarget(g: Game, u: Undead): void {
     if (n) { u.targetKind = 'npc'; u.targetId = n.id; return; }
     let best: Resident | null = null, bd = 900;
     for (const r of g.residents) {
-      if (!r.alive || r.id === g.heroRid || Math.abs(r.x - u.x) > 900 || !preyOf(u, r)) continue;
+      if (!r.alive || r.id === g.heroRid || r.sworn || Math.abs(r.x - u.x) > 900 || !preyOf(u, r)) continue;
       const d = dist(u.x, u.y, r.x, r.y) + (r.inside != null ? 40 : 0);
       if (d < bd) { bd = d; best = r; }
     }
@@ -641,7 +641,7 @@ function chooseTarget(g: Game, u: Undead): void {
     if (d < bestD) { bestD = d; kind = 'npc'; id = n.id; }
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || Math.abs(r.x - u.x) > 150 || !preyOf(u, r)) continue;
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || Math.abs(r.x - u.x) > 150 || !preyOf(u, r)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
     if (d < bestD) { bestD = d; kind = 'resident'; id = r.id; }
   }
@@ -693,7 +693,7 @@ function resolveAttack(g: Game, u: Undead): void {
       if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3) hurtNpc(g, n, dmg);
     }
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || r.id === g.heroRid) continue;
+      if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn) continue;
       if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3) hurtResident(g, r, dmg, u.kind);
     }
     return;

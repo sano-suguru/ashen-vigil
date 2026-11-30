@@ -572,6 +572,9 @@ export class Game {
     KnightSys.onDawn(this);
     Npc.onDawn(this);
     Npc.abstractAssault(this);
+    Npc.ritual(this);
+    Npc.armKnights(this);
+    Npc.haulIron(this);
     Village.onDawn(this);
     Residents.onDawn(this);
     Travel.onDawn(this);

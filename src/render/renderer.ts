@@ -688,7 +688,7 @@ export class Renderer {
 
     // 住民。
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || r.id === g.heroRid || !inView(r.x, r.y)) continue;
+      if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || !inView(r.x, r.y)) continue;
       list.push({ key: keyOf(r.x, r.y), draw: () => this.drawResident(g, r, ex) });
     }
 

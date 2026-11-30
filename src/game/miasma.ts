@@ -9,12 +9,13 @@
 import type { Game } from './game';
 import type { Site, Settlement, Remains, Resident } from './types';
 import { dist } from '../core/math';
-import { RING_R } from './constants';
+import { RING_R, RAID_RANGE } from './constants';
 import { inRing } from './settlement';
 import { rewardOf, sitePower, bossOf, smithyTier } from './expedition';
 import * as Funeral from './funeral';
 import { reveal } from './lore';
 import * as Hero from './hero';
+import { skill } from './skills';
 import { JOB_NAMES } from './lines';
 
 export const MIASMA_MAX = 100;
@@ -327,10 +328,11 @@ export function abstractCleanse(g: Game, s: Settlement): void {
 // ---- NPC の騎士が祭壇に挑む ----
 
 /** NPC の騎士の強さ（武具と、その集落の鍛冶場）。 */
-export function npcPower(g: Game, s: Settlement, gear: { sword: number; armor: number; shield: number }): number {
-  // 祓い手がいれば、主は弱る（§26 G）。
+export function npcPower(g: Game, s: Settlement, gear: { sword: number; armor: number; shield: number }, n?: { rid?: number; escort?: number }): number {
+  // 祓い手がいれば、主は弱る（§26 G）。騎士の「戦う」の技と、連れていく見張りも効く（§26 J）。
   const exo = g.rOf(s).some((r) => r.job === 'exorcist' && r.age >= 15) ? 0.15 : 0;
-  return 1 + 0.15 * (gear.sword + gear.armor + gear.shield) + 0.1 * smithyTier(g, s) + exo;
+  const fight = n?.rid != null ? skill(g.resident(n.rid), 'fight') / 200 : 0;
+  return 1 + 0.15 * (gear.sword + gear.armor + gear.shield) + 0.1 * smithyTier(g, s) + exo + fight + 0.08 * (n?.escort ?? 0);
 }
 
 /** 祭壇の主の強さ。 */
@@ -339,11 +341,15 @@ export function lordPower(g: Game, s: Site): number {
   return sitePower(g, s) * (boss ? boss.hp : 1);
 }
 
-/** NPC の騎士が挑める祭壇（自分の集落から 900 以内で、主が自分より弱い。近い順）。 */
+/**
+ * NPC の騎士が挑む祭壇（自分の集落から 900 以内で、主が自分より弱い）。§26 J：勝てるかだけでなく、
+ * 必要か（自分の集落へ死者を送ってくる祭壇か・穢れが濃いか）で選ぶ。
+ */
 export function assaultTarget(g: Game, s: Settlement, power: number): Site | undefined {
+  const need = (o: Site) => (dist(o.x, o.y, s.x, s.y) < RAID_RANGE ? 2 : 0) + miasma(g, o) / 100 - dist(o.x, o.y, s.x, s.y) / 2000;
   return g.world.sites
     .filter((o) => altarUp(g, o) && dist(o.x, o.y, s.x, s.y) < REACH_R && lordPower(g, o) <= power)
-    .sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
+    .sort((a, b) => need(b) - need(a))[0];
 }
 
 /** 挑んだ結果（数字で決める）。勝てば true。 */
