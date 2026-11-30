@@ -3,7 +3,7 @@
  *
  * Everything is drawn procedurally into small RGBA buffers (no image files) and turned into
  * canvases on demand. Body parts are composited without lines between them; the finished figure gets one
- * near-black outline around the outside (its upper-left edge lit with a cool rim), as knight.ts does.
+ * near-black outline around the outside only, as knight.ts does.
  *
  * Conventions
  *   - 1 sprite pixel = 1 world unit. Draw with image smoothing off.
@@ -69,8 +69,6 @@ function rampOf(c: Col, hi = 0.22, lo = 0.34): Ramp {
 const ramp = (s: string, hi?: number, lo?: number): Ramp => rampOf(hex(s), hi, lo);
 
 const OUT = hex('#0b0a0c');
-/** 外側の縁取りの左上側に入れる、青白い照り返し（騎士と同じ）。 */
-const RIM = hex('#9fb2cf', 190);
 const EYE = hex('#2a1a14');
 const SLIT = hex('#0e0a08');
 const IRON = ramp('#686a70', 0.3, 0.36);
@@ -197,8 +195,7 @@ class Buf {
       }
     }
   }
-  /** 外側の縁取り。rim を渡すと、人物の左上側の縁を照り返しの色にする。 */
-  outline(c: Col, th = 24, rim: Col | null = null): void {
+  outline(c: Col, th = 24): void {
     const w = this.w, h = this.h, m = new Uint8Array(w * h);
     for (let i = 0; i < w * h; i++) m[i] = this.d[i * 4 + 3] >= th ? 1 : 0;
     for (let y = 0; y < h; y++) {
@@ -206,7 +203,7 @@ class Buf {
         const i = y * w + x;
         if (m[i]) continue;
         const L = x > 0 && m[i - 1], R = x < w - 1 && m[i + 1], U = y > 0 && m[i - w], D = y < h - 1 && m[i + w];
-        if (L || R || U || D) this.setRaw(x, y, rim && (R || D) && !L && !U ? rim : c, true);
+        if (L || R || U || D) this.setRaw(x, y, c, true);
       }
     }
   }
@@ -239,7 +236,7 @@ class Buf {
   /** false にすると、仕上げの縁取りを付けない（死霊のように自前で縁を描く物）。 */
   edge = true;
   sprite(): Sprite {
-    if (this.edge) this.outline(OUT, 24, RIM);
+    if (this.edge) this.outline(OUT);
     const cv = document.createElement('canvas');
     cv.width = this.w;
     cv.height = this.h;

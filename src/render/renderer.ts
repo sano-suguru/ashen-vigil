@@ -441,7 +441,7 @@ export class Renderer {
     // 騎士の松明。
     const k = g.knight;
     if (!k.dead && k.offhand === 'torch' && dk > 0.05) {
-      const s = cam.toScreen(k.x, k.y, 30);
+      const s = cam.toScreen(k.x, k.y, 24); // 胸の高さに掲げた松明の炎
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 5, `rgba(255,190,110,${0.55 * dk})`);
     }
     for (const st of g.world.sites) {
@@ -951,15 +951,16 @@ export class Renderer {
       : knightSprite(k.offhand, this.cam.dirOf(k.facing), pose, frame, k.gear);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
+    const top = spriteTop(sp) + 3;
     // 作業の進み具合。
     if (k.channel && !k.dead) {
-      const s = this.cam.toScreen(k.x, k.y, 44);
+      const s = this.cam.toScreen(k.x, k.y, top + 3);
       this.bar(s.x, s.y, 16 * this.cam.zoom, k.channel.t / k.channel.total, '#3a3633', k.channel.kind === 'altar' ? '#b8c890' : '#c8a860');
     }
     // 運んでいる物（背負い袋）。
     const n = load(g);
     if (n > 0 && !k.dead) {
-      const s = this.cam.toScreen(k.x, k.y, 41);
+      const s = this.cam.toScreen(k.x, k.y, top);
       const z = this.cam.zoom;
       this.deferred.push(() => {
         const ctx = this.ctx;
@@ -984,7 +985,7 @@ export class Renderer {
     const sp = knightSprite(torch ? 'torch' : 'shield', this.cam.dirOf(n.facing), pose, frame, n.gear);
     this.drawSprite(sp, n.x, n.y, 0, 1, n.action === 'hurt');
     if (!n.dead && n.hp < n.maxHp) {
-      const s = this.cam.toScreen(n.x, n.y, 42);
+      const s = this.cam.toScreen(n.x, n.y, spriteTop(sp) + 3);
       this.bar(s.x, s.y, 12 * this.cam.zoom, n.hp / n.maxHp, '#3a3633', '#a85a40');
     }
   }

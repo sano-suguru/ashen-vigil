@@ -1,10 +1,9 @@
 /*
  * knight.ts — 騎士（主人公とほかの集落の騎士）のドット絵。
  *
- * 住民・アンデッド（pixels.ts）より背が高く細い、約34ドット・7頭身ほどの姿で描く。
+ * 背丈は約30ドット（兜の飾り布まで）。住民の大人（約25）より少し高い、細い姿で描く。
  *   - 体は黒に近い鉄。明るいのは刃・盾の縁・金の小さな印・兜の飾り布だけにする。
  *   - 縁取りは人物全体の外側に一周だけ。内側の境目は、左（光の側）を明るく右を暗くして分ける。
- *   - 外側の縁取りのうち左上の側は青白い照り返しにして、暗い所でも形が読めるようにする。
  * 座標と Sprite の約束は pixels.ts と同じ（足の下の行が y=0、中央は -1 と 0 の列の間、上が負）。
  * 同じ引数には同じ Sprite を返す。
  */
@@ -28,7 +27,6 @@ export interface KnightGearLook {
 // ---------------------------------------------------------------------------------------------
 
 const OUT = hex('#0b0a0c');
-const RIM = hex('#9fb2cf', 230);
 const SLIT = hex('#060507');
 const RIVET = hex('#8d93a0');
 const ARC = hex('#efe9d8', 150);
@@ -49,8 +47,8 @@ interface Pal {
 }
 const IRONS: Ramp[] = [
   ramp('#5d626e', '#363944', '#25272e', '#17181d'), // 鉄
-  ramp('#5a6474', '#343c4a', '#232934', '#161a21'), // 鎖帷子：青みの鉄に細かな目
-  ramp('#8d939f', '#4c515d', '#30343c', '#1c1e23'), // 板金：明るい鋼
+  ramp('#76818f', '#46505e', '#2a313c', '#181c23'), // 鎖帷子：青みの鉄に細かな目
+  ramp('#b0b6c0', '#6a707c', '#3c414a', '#22252b'), // 板金：明るく磨いた鋼
 ];
 const TABS: Ramp[] = [
   ramp('#5e2a24', '#43201d', '#2e1716', '#1e1010'),
@@ -65,21 +63,21 @@ const BLADES: [Col, Col, Col][] = [
 const CORPSE_PAL: Pal = {
   ir: ramp('#6c5a4c', '#4a3c33', '#352b25', '#221c18'),
   tab: ramp('#4a3a34', '#3a2e2a', '#2a2220', '#1c1715'),
-  blade: [hex('#8c7a66'), hex('#6e5e4e'), hex('#4e4238')], bladeLen: 14, mail: false,
+  blade: [hex('#8c7a66'), hex('#6e5e4e'), hex('#4e4238')], bladeLen: 11, mail: false,
   plume: ramp('#6a5a50', '#544840', '#3e3530', '#2a2420'), cape: CAPE,
 };
 /** 屍騎士（行方知れずの騎士の成れの果て）：錆びた鎧・色の抜けた陣羽織・破れたマント・緑に灯る目。 */
 const DEAD_PAL: Pal = {
   ir: ramp('#7a5e48', '#4f3d31', '#382b23', '#241c17'),
   tab: ramp('#4f3a33', '#3c2c27', '#2b201d', '#1c1513'),
-  blade: [hex('#9a8a74'), hex('#76664f'), hex('#54483a')], bladeLen: 14, mail: false,
+  blade: [hex('#9a8a74'), hex('#76664f'), hex('#54483a')], bladeLen: 11, mail: false,
   plume: ramp('#6a5a50', '#544840', '#3e3530', '#2a2420'), cape: ramp('#2e2a26', '#221f1c', '#181614', '#100e0d'),
   eye: hex('#b8e0a0'), torn: true,
 };
 
 function palOf(gear: KnightGearLook): Pal {
   const a = Math.max(0, Math.min(2, gear.armor)), s = Math.max(0, Math.min(2, gear.sword));
-  return { ir: IRONS[a], tab: TABS[a], blade: BLADES[s], bladeLen: 15 + s, mail: a === 1, plume: PLUME, cape: CAPE };
+  return { ir: IRONS[a], tab: TABS[a], blade: BLADES[s], bladeLen: 10 + s * 2, mail: a === 1, plume: PLUME, cape: CAPE };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -160,8 +158,8 @@ class Buf {
       for (let k = 0; k < 4; k++) this.d[j + k] = s[i + k];
     }
   }
-  /** 人物全体の外側だけに縁取り。左上側の縁は照り返しの色にする。 */
-  outline(rim: Col | null): void {
+  /** 人物全体の外側だけに縁取り（内側の境目には引かない）。 */
+  outline(): void {
     const m = new Uint8Array(W * H);
     for (let i = 0; i < W * H; i++) m[i] = this.d[i * 4 + 3] >= 128 ? 1 : 0;
     const set = (i: number, c: Col) => { const o = i * 4; this.d[o] = c[0]; this.d[o + 1] = c[1]; this.d[o + 2] = c[2]; this.d[o + 3] = c[3]; };
@@ -170,7 +168,7 @@ class Buf {
       if (m[i]) continue;
       const L = x > 0 && m[i - 1], R = x < W - 1 && m[i + 1], U = y > 0 && m[i - W], D = y < H - 1 && m[i + W];
       if (!(L || R || U || D)) continue;
-      set(i, rim && (R || D) && !L && !U ? rim : OUT);
+      set(i, OUT);
     }
   }
   tint(c: Col, t: number): void {
@@ -209,25 +207,25 @@ interface Rig {
   armsOut: boolean;
 }
 
-// 背丈 34：兜 -34..-29・喉 -28・胴 -27..-18（肩から腰へ絞る）・腰 -17..-15・脚 -15..-1。
-const HIP = -15, WAIST = -18, SHO = -27, HELM_B = -29, HELM_T = -34;
+// 背丈 30（飾り布込み）：兜 -28..-24・喉 -23・胴 -22..-15（肩から腰へ絞る）・帯 -14・脚 -12..-1。
+const HIP = -12, WAIST = -15, SHO = -22, HELM_B = -24, HELM_T = -28;
 
 function rigOf(v: V, off: Off, pose: KnightPose, f: number): Rig {
   const r: Rig = { bob: 0, lift: [0, 0], stride: [0, 0], hR: [0, 0], hL: [0, 0], sword: 0, swordLen: 0, shield: 'carry', arc: false, armsOut: false };
-  if (v === 0) { r.hR = [-6, -17]; r.hL = [4, -18]; r.sword = 116; }
-  else if (v === 3) { r.hR = [4, -17]; r.hL = [-6, -18]; r.sword = 64; }
-  else { r.hR = [0, -17]; r.hL = [-2, -18]; r.sword = 122; }
+  if (v === 0) { r.hR = [-5, -14]; r.hL = [3, -15]; r.sword = 116; }
+  else if (v === 3) { r.hR = [3, -14]; r.hL = [-5, -15]; r.sword = 64; }
+  else { r.hR = [0, -14]; r.hL = [-2, -15]; r.sword = 122; }
   // 松明は胸の高さに掲げる。
-  if (off === 'torch') r.hL = v === 0 ? [5, -23] : v === 3 ? [-7, -23] : [-5, -22];
+  if (off === 'torch') r.hL = v === 0 ? [4, -19] : v === 3 ? [-6, -19] : [-4, -18];
   if (pose === 'idle') r.bob = f % 2;
   if (pose === 'walk') {
     const k = f % 4;
     if (v === 1) {
-      const s = [-4, 0, 4, 0][k];
+      const s = [-3, 0, 3, 0][k];
       r.stride = [s, -s];
       r.bob = k % 2 === 0 ? 0 : -1;
-      r.hR = [r.hR[0] + s / 2, r.hR[1]];
-      if (off === 'shield') r.hL = [r.hL[0] - s / 2, r.hL[1]];
+      r.hR = [r.hR[0] + Math.round(s / 2), r.hR[1]];
+      if (off === 'shield') r.hL = [r.hL[0] - Math.round(s / 2), r.hL[1]];
     } else {
       r.lift = [k === 1 ? 1 : 0, k === 3 ? 1 : 0];
       r.bob = k % 2 === 1 ? -1 : 0;
@@ -237,38 +235,38 @@ function rigOf(v: V, off: Off, pose: KnightPose, f: number): Rig {
   }
   if (pose === 'attack') {
     if (v === 1) {
-      if (f === 0) { r.hR = [3, -31]; r.sword = -35; r.stride = [1, -1]; }
-      if (f === 1) { r.hR = [-8, -22]; r.sword = 174; r.arc = true; r.stride = [-4, 3]; r.bob = 1; }
-      if (f === 2) { r.hR = [-6, -17]; r.sword = 142; r.stride = [-3, 2]; }
+      if (f === 0) { r.hR = [2, -25]; r.sword = -35; r.stride = [1, -1]; }
+      if (f === 1) { r.hR = [-7, -18]; r.sword = 174; r.arc = true; r.stride = [-3, 2]; r.bob = 1; }
+      if (f === 2) { r.hR = [-5, -14]; r.sword = 142; r.stride = [-2, 2]; }
     } else if (v === 0) {
-      if (f === 0) { r.hR = [-7, -32]; r.sword = -112; }
-      if (f === 1) { r.hR = [-1, -20]; r.sword = 75; r.swordLen = -4; r.arc = true; r.bob = 1; }
-      if (f === 2) { r.hR = [3, -17]; r.sword = 35; }
+      if (f === 0) { r.hR = [-6, -26]; r.sword = -112; }
+      if (f === 1) { r.hR = [-1, -16]; r.sword = 75; r.swordLen = -3; r.arc = true; r.bob = 1; }
+      if (f === 2) { r.hR = [2, -14]; r.sword = 35; }
     } else {
-      if (f === 0) { r.hR = [6, -32]; r.sword = -65; }
-      if (f === 1) { r.hR = [0, -26]; r.sword = -92; r.swordLen = -6; r.arc = true; r.bob = 1; }
-      if (f === 2) { r.hR = [-4, -19]; r.sword = 160; }
+      if (f === 0) { r.hR = [5, -26]; r.sword = -65; }
+      if (f === 1) { r.hR = [0, -21]; r.sword = -92; r.swordLen = -5; r.arc = true; r.bob = 1; }
+      if (f === 2) { r.hR = [-3, -16]; r.sword = 160; }
     }
   }
   if (pose === 'block') {
     r.bob = 1;
     if (off === 'shield') {
       r.shield = 'block';
-      if (v === 0) r.hL = [-1, -22];
-      else if (v === 1) { r.hL = [-6, -22]; r.stride = [-2, 2]; }
-      else r.hL = [-1, -22];
+      if (v === 0) r.hL = [-1, -18];
+      else if (v === 1) { r.hL = [-5, -18]; r.stride = [-2, 2]; }
+      else r.hL = [-1, -18];
     } else {
       // 松明の時は剣を斜めに立てて受ける。
-      if (v === 0) { r.hR = [-3, -21]; r.sword = -60; }
-      else if (v === 1) { r.hR = [-5, -21]; r.sword = -115; r.stride = [-2, 2]; }
-      else { r.hR = [2, -22]; r.sword = -120; r.swordLen = -5; }
+      if (v === 0) { r.hR = [-3, -17]; r.sword = -60; }
+      else if (v === 1) { r.hR = [-4, -17]; r.sword = -115; r.stride = [-2, 2]; }
+      else { r.hR = [2, -18]; r.sword = -120; r.swordLen = -4; }
     }
   }
   if (pose === 'hurt') {
     r.bob = 1; r.armsOut = true;
-    if (v === 0) { r.hR = [-8, -22]; r.sword = 150; if (off === 'shield') r.hL = [6, -22]; }
-    else if (v === 1) { r.hR = [4, -22]; r.sword = 30; r.stride = [2, -1]; }
-    else { r.hR = [7, -22]; r.sword = 30; if (off === 'shield') r.hL = [-8, -22]; }
+    if (v === 0) { r.hR = [-7, -18]; r.sword = 150; if (off === 'shield') r.hL = [5, -18]; }
+    else if (v === 1) { r.hR = [3, -18]; r.sword = 30; r.stride = [2, -1]; }
+    else { r.hR = [6, -18]; r.sword = 30; if (off === 'shield') r.hL = [-7, -18]; }
   }
   return r;
 }
@@ -292,40 +290,40 @@ function drawSword(b: Buf, P: Pal, hx: number, hy: number, ang: number, len: num
 
 function drawShield(b: Buf, P: Pal, v: V, mode: 'carry' | 'block', hx: number, hy: number): void {
   // 凧形の盾。正面を向けた時は暗い面に明るい縁と小さな金の印。
-  const rows: [number, number][] = [[0, 6], [0, 6], [0, 6], [0, 6], [0, 6], [0, 6], [1, 5], [2, 4], [3, 3]];
+  const rows: [number, number][] = [[0, 4], [0, 4], [0, 4], [0, 4], [1, 3], [1, 3], [2, 2]];
   let ox = hx, oy = hy - 4, narrow = false, back = false;
-  if (v === 0) { ox = mode === 'block' ? hx - 3 : hx + 1; oy = mode === 'block' ? hy - 3 : hy - 6; }
-  if (v === 3) { back = true; narrow = mode !== 'block'; ox = mode === 'block' ? hx - 3 : hx - 1; oy = hy - 6; }
-  if (v === 1) { narrow = true; ox = mode === 'block' ? hx - 1 : hx - 2; oy = hy - 5; }
+  if (v === 0) { ox = mode === 'block' ? hx - 2 : hx + 1; oy = mode === 'block' ? hy - 3 : hy - 5; }
+  if (v === 3) { back = true; narrow = mode !== 'block'; ox = mode === 'block' ? hx - 2 : hx - 1; oy = hy - 5; }
+  if (v === 1) { narrow = true; ox = mode === 'block' ? hx - 1 : hx - 2; oy = hy - 4; }
   rows.forEach(([a0, a1], j) => {
-    if (narrow) { a0 = Math.min(a0, 1); a1 = Math.min(a1, 2); if (j >= 7) { a0 = 1; a1 = 1; } }
+    if (narrow) { a0 = Math.min(a0, 1); a1 = Math.min(a1, 2); if (j >= 5) { a0 = 1; a1 = 1; } }
     for (let i = a0; i <= a1; i++) {
       const rimL = i === a0 || j === 0, rimR = i === a1 || j === rows.length - 1;
       let c: Col;
       if (back && narrow) c = i === a0 ? P.ir[1] : P.ir[3];
       else if (back) c = rimL || rimR ? P.ir[2] : j % 3 === 1 ? P.ir[3] : CAPE[0];
-      else if (narrow) c = i === a0 ? SH_RIM[0] : i === a1 ? SH_RIM[1] : P.tab[1];
+      else if (narrow) c = i === a0 ? SH_RIM[1] : P.tab[2];
       else if (rimL) c = SH_RIM[0];
       else if (rimR) c = SH_RIM[1];
-      else c = i <= 2 ? P.tab[0] : P.tab[2];
+      else c = i <= 1 ? P.tab[0] : P.tab[2];
       b.p(ox + i, oy + j, c);
     }
   });
-  if (!back && !narrow) { b.vl(ox + 3, oy + 2, oy + 5, GOLD[1]); b.hl(ox + 2, ox + 4, oy + 3, GOLD[0]); }
+  if (!back && !narrow) { b.vl(ox + 2, oy + 1, oy + 4, GOLD[1]); b.p(ox + 2, oy + 2, GOLD[0]); b.p(ox + 1, oy + 2, GOLD[1]); b.p(ox + 3, oy + 2, GOLD[2]); }
 }
 
 /** 松明の柄。炎の根元の位置を返す（炎は縁取りの後に描く）。 */
 function drawTorch(b: Buf, hx: number, hy: number): [number, number] {
-  b.vl(hx, hy - 4, hy + 1, WOOD[1]);
-  b.vl(hx + 1, hy - 4, hy + 1, WOOD[2]);
-  b.hl(hx, hx + 1, hy - 5, WOOD[3]);
-  return [hx, hy - 6];
+  b.vl(hx, hy - 3, hy + 1, WOOD[1]);
+  b.vl(hx + 1, hy - 3, hy + 1, WOOD[2]);
+  b.hl(hx, hx + 1, hy - 4, WOOD[3]);
+  return [hx, hy - 5];
 }
 
 function drawFlame(b: Buf, x: number, y: number, phase: number): void {
   const p = ((phase % 4) + 4) % 4;
-  const hgt = [5, 6, 5, 7][p], sw = [0, 1, 0, -1][p];
-  b.ell(x + 1, y - 1, 3.5, 3.5, () => hex('#f7c65a', 40));
+  const hgt = [4, 5, 4, 6][p], sw = [0, 1, 0, -1][p];
+  b.ell(x + 1, y - 1, 3, 3, () => hex('#f7c65a', 40));
   for (let j = 0; j < hgt; j++) {
     const t = j / hgt, off = Math.round(sw * t), wd = j < hgt - 2 ? 1 : 0;
     for (let i = -wd; i <= wd + 1; i++) {
@@ -338,8 +336,8 @@ function drawFlame(b: Buf, x: number, y: number, phase: number): void {
 }
 
 function drawArc(b: Buf, v: V): void {
-  if (v === 1) { for (let i = 0; i <= 10; i++) { const t = (i / 10) * Math.PI * 0.9 + Math.PI * 0.55; b.p(Math.round(-4 + Math.cos(t) * 11), Math.round(-18 + Math.sin(t) * 9), ARC); } }
-  else { for (let i = 0; i <= 12; i++) { const t = (i / 12) * Math.PI * 0.85 + Math.PI * 0.08; b.p(Math.round(-1 + Math.cos(t) * 11), Math.round(-12 + Math.sin(t) * 5), ARC); } }
+  if (v === 1) { for (let i = 0; i <= 10; i++) { const t = (i / 10) * Math.PI * 0.9 + Math.PI * 0.55; b.p(Math.round(-3 + Math.cos(t) * 9), Math.round(-15 + Math.sin(t) * 7), ARC); } }
+  else { for (let i = 0; i <= 12; i++) { const t = (i / 12) * Math.PI * 0.85 + Math.PI * 0.08; b.p(Math.round(-1 + Math.cos(t) * 9), Math.round(-10 + Math.sin(t) * 4), ARC); } }
 }
 
 function drawLegs(b: Buf, P: Pal, v: V, r: Rig): void {
@@ -352,7 +350,7 @@ function drawLegs(b: Buf, P: Pal, v: V, r: Rig): void {
       for (let y = hip; y <= yb; y++) {
         const x = hx + Math.round(((fx - hx) * (y - hip)) / n);
         b.p(x, y, I[1]); b.p(x + 1, y, I[2]);
-        if (y === hip + 7) b.p(x, y, I[0]); // 膝
+        if (y === hip + 6) b.p(x, y, I[0]); // 膝
         if (y === yb - 3) b.p(x, y, RIVET);
       }
       b.p(fx < 0 ? fx - 1 : fx + 2, yb, I[2]); // つま先を外へ
@@ -383,8 +381,8 @@ function drawTorso(b: Buf, P: Pal, v: V, r: Rig): void {
   // 肩から腰へ絞る逆三角形
   const span = (y: number): [number, number] => {
     const k = y - ys;
-    if (v === 1) return k < 2 ? [-3, 1] : k < 6 ? [-2, 1] : [-1, 1];
-    return k < 2 ? [-4, 3] : k < 5 ? [-3, 2] : [-2, 1];
+    if (v === 1) return k < 2 ? [-3, 1] : k < 5 ? [-2, 1] : [-1, 1];
+    return k < 2 ? [-4, 3] : k < 4 ? [-3, 2] : [-2, 1];
   };
   for (let y = ys; y <= wy; y++) {
     const [a0, a1] = span(y);
@@ -400,14 +398,15 @@ function drawTorso(b: Buf, P: Pal, v: V, r: Rig): void {
   for (let y = wy + 2; y <= hip + 1; y++) for (let x = k0; x <= k1; x++) b.p(x, y, x === k0 ? I[1] : I[2]);
   // 陣羽織：胸から脚の間へ垂れる細く長い布。裾は尖る。
   if (v !== 1) {
-    const bot = hip + 7;
+    // 2 ドット幅の細い垂れ布。帯の下で少し広がり、裾は尖る。
+    const bot = hip + 6;
     for (let y = ys + 3; y <= bot; y++) {
       if (y === bot) { b.p(-1, y, T[2]); continue; }
-      const w = y > bot - 2 ? 1 : 2;
-      for (let x = -w; x <= w - 1; x++) b.p(x, y, x < 0 ? T[1] : T[2]);
+      const w = y > wy && y < bot - 1 ? 2 : 1;
+      for (let x = -w; x <= w - 1; x++) b.p(x, y, x < -1 ? T[0] : x < 0 ? T[1] : T[2]);
     }
   } else {
-    for (let y = ys + 3; y <= hip + 6; y++) { const x = -2 - (y > hip ? Math.floor((y - hip) / 3) : 0); b.p(x, y, T[1]); b.p(x + 1, y, T[2]); }
+    for (let y = ys + 3; y <= hip + 5; y++) { const x = -2 - (y > hip ? Math.floor((y - hip) / 3) : 0); b.p(x, y, T[1]); b.p(x + 1, y, T[2]); }
   }
 }
 
@@ -417,19 +416,19 @@ function drawCape(b: Buf, P: Pal, v: V, r: Rig, f: number): void {
   const ragged = (x: number, y: number, bot: number) => (y > bot - 2 && (x * 7 + y + f) % 3 === 0) || (!!P.torn && y > bot - 6 && (x * 5 + y * 3) % 7 === 0);
   if (v === 3) {
     for (let x = -6; x <= 9; x++) {
-      const bot = -6 - Math.max(0, Math.floor((x + 1) / 2)); // 右ほど短く
+      const bot = -5 - Math.max(0, Math.floor((x + 1) / 2)); // 右ほど短く
       for (let y = ys; y <= bot; y++) {
-        const k = y - ys, l = -4 - Math.floor(k / 8), rr = 3 + Math.floor(k / 3);
+        const k = y - ys, l = -4 - Math.floor(k / 7), rr = 3 + Math.floor(k / 4);
         if (x < l || x > rr || ragged(x, y, bot)) continue;
-        b.p(x, y, x === l ? CAPE[0] : (x + 20) % 4 === 0 ? CAPE[2] : CAPE[1]);
+        b.p(x, y, x === l ? CAPE[0] : (x + 20) % 3 === 0 ? CAPE[3] : (x + 20) % 3 === 1 ? CAPE[0] : CAPE[1]); // ひだ
       }
     }
   } else if (v === 1) {
     const sway = r.stride[0] !== 0 ? 1 : 0;
-    for (let y = ys; y <= -5; y++) {
-      const k = y - ys, e = Math.floor(k / 3) + (k > 12 ? sway : 0);
+    for (let y = ys; y <= -4; y++) {
+      const k = y - ys, e = Math.floor(k / 3) + (k > 10 ? sway : 0);
       for (let x = 1; x <= 2 + e; x++) {
-        const bot = -6 - Math.floor((x - 1) / 2); // 後ろほど短い斜めの裾
+        const bot = -5 - Math.floor((x - 1) / 2); // 後ろほど短い斜めの裾
         if (y > bot || ragged(x, y, bot)) continue;
         b.p(x, y, x === 2 + e ? CAPE[2] : x === 1 ? CAPE[0] : CAPE[1]);
       }
@@ -439,7 +438,7 @@ function drawCape(b: Buf, P: Pal, v: V, r: Rig, f: number): void {
     for (let y = ys; y <= -5; y++) {
       const k = y - ys;
       b.p(-5 - Math.floor(k / 9), y, CAPE[1]);
-      const rr = 4 + Math.floor(k / 3);
+      const rr = 4 + Math.floor(k / 4);
       const bot = -5 - Math.floor(Math.max(0, rr - 5) / 2);
       for (let x = 4; x <= rr; x++) if (y <= bot && !ragged(x, y, bot)) b.p(x, y, x === rr ? CAPE[2] : CAPE[1]);
     }
@@ -451,20 +450,20 @@ function drawPlume(b: Buf, P: Pal, v: V, r: Rig, f: number): void {
   // 兜の頂から流れる暗い赤の飾り布（頭の差し色）。
   const t = HELM_T + r.bob, w = f % 2;
   if (v === 1) {
-    const pts: [number, number][] = [[-1, t - 1], [0, t - 1], [1, t], [2, t], [3, t + 1], [4, t + 1 + w], [5, t + 2 + w], [6, t + 3 + w]];
-    pts.forEach(([x, y], i) => { b.p(x, y, i < 3 ? PLUME[0] : i < 6 ? PLUME[1] : PLUME[2]); if (i > 1 && i < 6) b.p(x, y + 1, PLUME[2]); });
+    const pts: [number, number][] = [[-1, t - 1], [0, t - 1], [1, t], [2, t + 1], [3, t + 1 + w], [4, t + 2 + w]];
+    pts.forEach(([x, y], i) => { b.p(x, y, i < 2 ? PLUME[0] : i < 4 ? PLUME[1] : PLUME[2]); if (i > 1 && i < 4) b.p(x, y + 1, PLUME[2]); });
   } else if (v === 0) {
     b.hl(-1, 0, t - 1, PLUME[0]);
-    const pts: [number, number][] = [[1, t], [2, t], [3, t + 1], [4, t + 2], [4, t + 3 + w], [5, t + 4 + w]];
+    const pts: [number, number][] = [[1, t], [2, t + 1], [3, t + 2], [3, t + 3 + w]];
     pts.forEach(([x, y], i) => b.p(x, y, i < 2 ? PLUME[1] : PLUME[2]));
   } else {
     b.hl(-1, 0, t - 1, PLUME[1]);
-    for (let y = t; y <= t + 6; y++) { const x = -1 + Math.floor((y - t) / 3) + (y > t + 3 ? w : 0); b.p(x, y, PLUME[1]); b.p(x + 1, y, PLUME[2]); }
+    for (let y = t; y <= t + 5; y++) { const x = -1 + Math.floor((y - t) / 3) + (y > t + 3 ? w : 0); b.p(x, y, PLUME[1]); b.p(x + 1, y, PLUME[2]); }
   }
 }
 
 function drawHelm(b: Buf, P: Pal, v: V, r: Rig): void {
-  // 細く縦長の兜（4ドット幅）。上は丸く、正面に一本の目の切れ込み。
+  // 細く縦長の兜（4×5）。上は丸く、正面に一本の目の切れ込み。
   const I = P.ir, t = HELM_T + r.bob, bt = HELM_B + r.bob;
   const [x0, x1] = v === 1 ? [-3, 0] : [-2, 1];
   for (let y = t; y <= bt; y++) for (let x = x0; x <= x1; x++) {
@@ -537,15 +536,15 @@ function drawStanding(b: Buf, P: Pal, dir: Dir, off: Off, pose: KnightPose, f: n
 function drawDodge(b: Buf, P: Pal, dir: Dir, off: Off): [number, number] | null {
   const v: V = dir === 2 ? 1 : (dir as V);
   const I = P.ir;
-  b.ell(0, -7, 7, 6, (x, y) => (x < -3 && y < -9 ? CAPE[0] : x > 3 || y > -4 ? CAPE[2] : CAPE[1]));
+  b.ell(0, -6, 6, 5, (x, y) => (x < -2 && y < -8 ? CAPE[0] : x > 2 || y > -3 ? CAPE[2] : CAPE[1]));
   // 丸めた背の鎧と、向く側に寄せた兜
-  b.ell(-1, -9, 4, 3, (_x, y) => (y < -10 ? I[0] : I[1]));
-  if (v === 1) { b.rect(-6, -12, 4, 5, I[1]); b.hl(-6, -5, -10, SLIT); b.p(-3, -13, PLUME[0]); b.p(-2, -13, PLUME[1]); b.p(-1, -12, PLUME[2]); }
-  else if (v === 0) { b.rect(-2, -7, 4, 5, I[1]); b.hl(-2, 1, -5, SLIT); b.hl(-1, 0, -8, PLUME[0]); }
-  else { b.hl(-1, 0, -13, PLUME[1]); b.p(0, -12, PLUME[2]); }
-  drawSword(b, P, v === 1 ? 4 : -4, -4, v === 1 ? 20 : 160, P.bladeLen - 6);
-  if (off === 'torch') return drawTorch(b, v === 1 ? -7 : 5, -5);
-  drawShield(b, P, v === 3 ? 3 : 1, 'carry', v === 1 ? -7 : 4, -3);
+  b.ell(-1, -8, 3.5, 2.5, (_x, y) => (y < -9 ? I[0] : I[1]));
+  if (v === 1) { b.rect(-5, -10, 4, 4, I[1]); b.hl(-5, -4, -9, SLIT); b.p(-2, -11, PLUME[0]); b.p(-1, -11, PLUME[1]); b.p(0, -10, PLUME[2]); }
+  else if (v === 0) { b.rect(-2, -6, 4, 4, I[1]); b.hl(-2, 1, -5, SLIT); b.hl(-1, 0, -7, PLUME[0]); }
+  else { b.hl(-1, 0, -11, PLUME[1]); b.p(0, -10, PLUME[2]); }
+  drawSword(b, P, v === 1 ? 3 : -3, -3, v === 1 ? 20 : 160, P.bladeLen - 5);
+  if (off === 'torch') return drawTorch(b, v === 1 ? -6 : 4, -4);
+  drawShield(b, P, v === 3 ? 3 : 1, 'carry', v === 1 ? -6 : 3, -2);
   return null;
 }
 
@@ -569,11 +568,11 @@ export function knightSprite(offhand: Off, dir: Dir, pose: KnightPose, frame: nu
   if (pose === 'down') {
     drawStanding(b, P, 0, 'shield', 'idle', 0);
     b.lay(dir === 2 || dir === 3);
-    b.outline(RIM);
+    b.outline();
   } else {
     flame = pose === 'dodge' ? drawDodge(b, P, dir, offhand) : drawStanding(b, P, dir, offhand, pose, f);
     if (dir === 2) { b.flip(); if (flame) flame = [-flame[0] - 2, flame[1]]; }
-    b.outline(RIM);
+    b.outline();
     if (flame) drawFlame(b, flame[0], flame[1], phase);
   }
   if (pose === 'hurt') b.tint(hex('#c84a38'), 0.16);
@@ -589,7 +588,7 @@ export function knightCorpseSprite(): Sprite {
   const b = new Buf();
   drawStanding(b, CORPSE_PAL, 0, 'shield', 'idle', 0);
   b.lay(false);
-  b.outline(null);
+  b.outline();
   b.tint(hex('#6c6a64'), 0.22);
   const s = b.sprite();
   cache.set('corpse', s);
@@ -612,7 +611,7 @@ export function deadKnightSprite(dir: Dir, pose: UndeadPose, frame: number): Spr
     drawStanding(b, DEAD_PAL, dir, 'shield', kp, f);
     if (dir === 2) b.flip();
   }
-  b.outline(RIM);
+  b.outline();
   const s = b.sprite();
   cache.set(key, s);
   return s;
