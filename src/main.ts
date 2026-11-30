@@ -16,6 +16,7 @@ import type { KnightInput } from './game/knight';
 import { clampToWorld } from './game/knight';
 import { WORLD_W, WORLD_H, RING_R } from './game/constants';
 import { TRAITS } from './world/traits';
+import * as Hero from './game/hero';
 
 const app = document.getElementById('app')!;
 const canvas = document.createElement('canvas');
@@ -86,18 +87,35 @@ function newSeed(): number {
   return (Math.random() * 2 ** 31) | 0;
 }
 
+/** 生まれのくじを引いて、新しい世界を作る。初めて遊ぶ人の最初の一生は、穏やかな生まれだけ（設計書 §26 A）。 */
+function newGame(seed: number): Game {
+  let first = true;
+  try { first = localStorage.getItem(LIVED_KEY) !== '1'; localStorage.setItem(LIVED_KEY, '1'); } catch { /* なし */ }
+  return new Game(seed, undefined, { birth: 'lottery', first });
+}
+const LIVED_KEY = 'ashen-vigil-lived';
+
+/** 一生の始まりの一言。 */
+function lifeBanner(g: Game): void {
+  const r = Hero.heroOf(g);
+  const s = g.settlement(r?.sid ?? g.boundSid);
+  g.banner = { text: r ? r.name : '一日目', sub: r ? `${Math.floor(r.age)}歳。${s?.name ?? ''}。${g.world.traits.map((t) => TRAITS[t].name).join('・')}。` : '', t: 0 };
+  g.play('bell_dawn');
+}
+
 function boot(): void {
   // 開発時だけ：?seed=N で、その種の新しい世界を開く（並べる試しの道具が使う）。
   const devSeed = import.meta.env.DEV ? new URLSearchParams(location.search).get('seed') : null;
   const save = devSeed != null ? null : loadSave();
   if (devSeed != null) {
-    game = new Game(Number(devSeed));
+    const b = new URLSearchParams(location.search).get('birth');
+    game = new Game(Number(devSeed), undefined, b ? { birth: b as never } : {});
     renderer.setWorld(game);
     loading.remove();
     started = true;
     return;
   }
-  game = save ? new Game(save.seed, save) : new Game(newSeed());
+  game = save ? new Game(save.seed, save) : newGame(newSeed());
   renderer.setWorld(game);
   loading.remove();
   if (save) {
@@ -105,11 +123,10 @@ function boot(): void {
     game.banner = { text: `${game.clock.day}日目`, sub: '鐘の音が、騎士を呼び戻した。', t: 0 };
   } else {
     ui.worldIntro = worldIntro(game);
-    ui.howto(true, () => {
+    ui.howto(true, () => ui.birth(game, () => {
       started = true;
-      game.banner = { text: '一日目', sub: `${game.world.traits.map((t) => TRAITS[t].name).join('・')}。日が沈むまでに備えを。`, t: 0 };
-      game.play('bell_dawn');
-    });
+      lifeBanner(game);
+    }));
   }
 }
 
@@ -124,17 +141,20 @@ if (import.meta.env.DEV) {
 
 function newWorld(): void {
   try { localStorage.removeItem(SAVE_KEY); } catch { /* なし */ }
-  game = new Game(newSeed());
+  game = newGame(newSeed());
   renderer.setWorld(game);
   ui.tracked = null;
   ui.resetWorld();
   ui.closeModal();
   placing = null;
   fallT = 0;
-  started = true;
-  game.banner = { text: '一日目', sub: `${game.world.traits.map((t) => TRAITS[t].name).join('・')}。新しい灰の中に、四人の生き残りがいる。`, t: 0 };
-  game.play('bell_dawn');
-  game.persist();
+  started = false;
+  ui.worldIntro = worldIntro(game);
+  ui.birth(game, () => {
+    started = true;
+    lifeBanner(game);
+    game.persist();
+  });
 }
 ui.onNewWorld = newWorld;
 
@@ -180,12 +200,21 @@ ui.onClose = () => input.clear();
 
 function startRest(): void {
   if (game.night) return;
-  game.resting = true;
-  game.addLog('騎士は腰を下ろし、夕刻を待った。', 'info');
+  game.resting = 'dusk';
+  game.addLog(`${Hero.heroOf(game)?.name ?? '騎士'}は腰を下ろし、夕刻を待った。`, 'info');
+}
+
+/** 家で朝まで籠もる（騎士でない主人公。夜だけ）。 */
+function startShelter(buildingId: number): void {
+  if (!game.night) return;
+  Hero.shelter(game, buildingId);
+  game.resting = 'dawn';
+  game.addLog('戸に閂をかけ、朝を待った。', 'info');
 }
 
 const hooks = {
   rest: startRest,
+  shelter: startShelter,
   beginPlacing: (r: Resident) => {
     placing = r;
     ui.toast(`${r.name}の持ち場を左クリックで指せ。（Esc でやめる）`);
@@ -231,13 +260,17 @@ function frame(dt: number): void {
 
     if (game.resting) {
       // 夕方まで早送り。
+      const until = game.resting;
       for (let i = 0; i < 360 && game.resting; i++) {
         game.update(1 / 30, null);
-        if (game.night || game.clock.t >= duskTime(game.clock.day) || game.fallen) game.resting = false;
+        if (game.fallen || game.lifeOver) game.resting = false;
+        else if (until === 'dusk' && (game.night || game.clock.t >= duskTime(game.clock.day))) game.resting = false;
+        else if (until === 'dawn' && !game.night) game.resting = false;
       }
       if (!game.resting) {
         game.sfx.length = 0;
-        game.addLog('夕刻。西の空が灰色に沈んでいく。', 'info');
+        if (until === 'dusk') game.addLog('夕刻。西の空が灰色に沈んでいく。', 'info');
+        else { Hero.unshelter(game); game.addLog('夜が明けた。閂を外した。', 'info'); }
       }
     } else {
       const inp = knightInput();
@@ -298,7 +331,7 @@ function frame(dt: number): void {
     biome: game.world.biomeAt(k.x, k.y),
     winter: seasonOf(game.clock.day) === 3,
     threat: threatNear(game, k.x, k.y),
-    indoors: game.resting || ui.mode === 'menu' || ui.mode === 'notebook',
+    indoors: !!game.resting || ui.mode === 'menu' || ui.mode === 'notebook',
     paused: document.hidden,
   }, dt);
 

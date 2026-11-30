@@ -18,6 +18,7 @@ import * as Funeral from './funeral';
 import { altarUp } from './miasma';
 import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
+import * as Hero from './hero';
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -174,8 +175,9 @@ export function say(_g: Game, r: Resident, text: string): void {
 export function update(g: Game, dt: number): void {
   const dl = dayLen(g.clock.day);
   const evening = !g.night && g.clock.t > dl - 35;
+  const hero = g.heroRid;
   for (const r of g.residents) {
-    if (!r.alive || r.trip || r.sid < 0 || !g.detailed.has(r.sid)) continue;
+    if (!r.alive || r.trip || r.sid < 0 || r.sworn || r.id === hero || !g.detailed.has(r.sid)) continue;
     needs(g, r, dt);
     if (!r.alive) continue;
     r.hurtT = Math.max(0, r.hurtT - dt);
@@ -1101,6 +1103,8 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
     const o = g.resident(id);
     if (o && o.alive) g.note(o, `${r.name}を亡くした。`);
   }
+  // 主人公の一生は、ここで完成する（§26 C）。
+  if (Hero.isHero(g, r)) Hero.ended(g, r, cause);
   if (s) g.checkFall(s);
 }
 
@@ -1108,7 +1112,7 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
 
 export function onDusk(g: Game): void {
   for (const r of g.residents) {
-    if (!r.alive || r.trip || r.job === 'watchman') continue;
+    if (!r.alive || r.trip || r.job === 'watchman' || r.id === g.heroRid) continue;
     if (r.task && r.task.kind !== 'flee') r.task = null;
   }
 }
@@ -1167,7 +1171,7 @@ export function assignHomes(g: Game, s: Settlement): void {
 }
 
 function marriages(g: Game, s: Settlement): void {
-  const single = (r: Resident) => r.spouseId == null && r.age >= 17 && r.age <= 52;
+  const single = (r: Resident) => r.spouseId == null && r.age >= 17 && r.age <= 52 && r.id !== g.heroRid;
   const men = g.rOf(s).filter((r) => r.sex === 'm' && single(r));
   const women = g.rOf(s).filter((r) => r.sex === 'f' && single(r));
   for (const m of g.rng.shuffle(men)) {
@@ -1233,7 +1237,7 @@ export function assignJobs(g: Game, s: Settlement): void {
   };
   const smithyUp = !!smithy(g, s);
   for (const r of adults) {
-    if (r.job === 'none' && r.age < 62) {
+    if (r.job === 'none' && r.age < 62 && r.id !== g.heroRid) {
       const j = want();
       setJob(g, s, r, j);
     }
@@ -1241,7 +1245,7 @@ export function assignJobs(g: Game, s: Settlement): void {
   // 欠けた大事な役目は、採集人から回す（鍛冶屋は鍛冶場ができてから）。
   for (const j of (smithyUp ? ['priest', 'carpenter', 'blacksmith'] : ['priest', 'carpenter']) as Job[]) {
     if (count(j) === 0) {
-      const c = adults.find((r) => r.job === 'gatherer') ?? adults.find((r) => r.job === 'hunter');
+      const c = adults.find((r) => r.job === 'gatherer' && r.id !== g.heroRid) ?? adults.find((r) => r.job === 'hunter' && r.id !== g.heroRid);
       if (c) setJob(g, s, c, j);
     }
   }
@@ -1258,7 +1262,8 @@ function setJob(g: Game, s: Settlement, r: Resident, j: Job): void {
 
 export function ageUp(g: Game): void {
   for (const r of g.residents) {
-    if (!r.alive) continue;
+    // 縛られた騎士は年を取らない（§5）。
+    if (!r.alive || r.sworn) continue;
     r.age += 1;
     if (Math.floor(r.age) === 15) {
       g.note(r, '大人になった。');
@@ -1266,13 +1271,14 @@ export function ageUp(g: Game): void {
       r.look = { ...r.look, age: 'adult' };
     }
     if (Math.floor(r.age) === 55) r.look = { ...r.look, age: 'elder' };
-    if (r.age >= 62 && r.job !== 'none' && r.job !== 'priest') {
+    if (r.age >= 62 && r.job !== 'none' && r.job !== 'priest' && r.id !== g.heroRid) {
       g.note(r, '年老いて、務めを退いた。');
       r.job = 'none';
       r.look = { ...r.look, job: 'none' };
     }
     if (r.age >= 56 && g.rng.chance((r.age - 55) * 0.03)) die(g, r, '老衰');
   }
+  Hero.refreshBody(g);
   for (const s of g.settlements) if (!s.fallen) assignJobs(g, s);
 }
 

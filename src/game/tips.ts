@@ -64,7 +64,7 @@ let restT = 0;
 
 function adultNear(g: Game, r: Resident): boolean {
   const k = g.knight;
-  return r.alive && r.age >= 15 && r.inside == null && r.sid >= 0 && dist(r.x, r.y, k.x, k.y) < 170;
+  return r.alive && r.age >= 15 && r.inside == null && r.sid >= 0 && r.id !== g.heroRid && !r.sworn && dist(r.x, r.y, k.x, k.y) < 170;
 }
 
 /** 話し手：近くにいる、望む職業の人。いなければ近くの大人で一番近い人。 */

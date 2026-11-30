@@ -7,7 +7,10 @@ import { chapelStanding } from './settlement';
 import { damageUndead } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
-import { lowerCorpse } from './funeral';
+import { lowerCorpse, maybeInfect } from './funeral';
+import * as Hero from './hero';
+import { practice } from './skills';
+import { die } from './residents';
 
 export interface KnightInput {
   /** ワールド座標での移動方向（長さ 0..1）。 */
@@ -69,7 +72,7 @@ export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, d
 
 export function update(g: Game, dt: number, input: KnightInput | null): void {
   const k = g.knight;
-  if (k.dead) return;
+  if (k.dead || k.inside != null) return;
   k.eatCd = Math.max(0, k.eatCd - dt);
   if (k.slowT) k.slowT = Math.max(0, k.slowT - dt);
   k.invulnT = Math.max(0, k.invulnT - dt);
@@ -93,7 +96,7 @@ export function update(g: Game, dt: number, input: KnightInput | null): void {
   // 行動の進行。
   if (k.action !== 'none') {
     // 重い剣は振りが遅い（攻撃の時だけ時間をゆっくり進める）。
-    k.actionT += k.action === 'attack' ? dt / (gearDef(k, 'sword').slow ?? 1) : dt;
+    k.actionT += k.action === 'attack' ? (dt * Hero.swingSpeed(g)) / (gearDef(k, 'sword').slow ?? 1) : dt;
     if (k.action === 'attack') {
       if (!k.hitDone && k.actionT >= KNIGHT.attackHit) {
         k.hitDone = true;
@@ -184,7 +187,7 @@ function swingHit(g: Game): void {
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > KNIGHT.attackArc) continue;
     hitAny = true;
     const sw = gearDef(k, 'sword');
-    let dmg = KNIGHT.damage * (sw.dmg ?? 1);
+    let dmg = KNIGHT.damage * (sw.dmg ?? 1) * Hero.attackMul(g);
     if (u.kind === 'wraith' && k.offhand === 'torch') dmg *= 1.6;
     // 凍え屍は火に弱い（設計書 §19）。
     if (u.variant === 'frost') dmg *= k.offhand === 'torch' ? 1.6 : 0.8;
@@ -221,7 +224,7 @@ function swingHit(g: Game): void {
     if (d > KNIGHT.attackRange) continue;
     const a = Math.atan2(an.y - k.y, an.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > KNIGHT.attackArc) continue;
-    an.hp -= KNIGHT.damage * (gearDef(k, 'sword').dmg ?? 1);
+    an.hp -= KNIGHT.damage * (gearDef(k, 'sword').dmg ?? 1) * Hero.attackMul(g);
     hitAny = true;
     g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 6, life: 0.6 });
     if (an.hp <= 0) {
@@ -233,7 +236,12 @@ function swingHit(g: Game): void {
     }
   }
   g.addFx({ kind: 'slash', x: k.x, y: k.y, z: 10, life: 0.18, angle: k.facing });
-  if (hitAny) g.shake = Math.max(g.shake, 0.15);
+  if (hitAny) {
+    g.shake = Math.max(g.shake, 0.15);
+    // 戦うほど「戦う」の技が育つ（§26 E）。
+    const r = Hero.heroOf(g);
+    if (r) practice(g, r, 'fight', 1.2);
+  }
 }
 
 /** アンデッドの向いている角度（攻撃対象の方を向いているとみなす）。 */
@@ -242,9 +250,10 @@ function undeadFacing(u: Undead, fallback: number): number {
 }
 
 /** 騎士が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。 */
-export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1): void {
+export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie'): void {
   const k = g.knight;
-  if (k.dead || k.invulnT > 0 || g.fallen) return;
+  if (k.dead || k.inside != null || k.invulnT > 0 || g.fallen) return;
+  lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
   if (k.blocking && Math.abs(angleDiff(k.facing, a)) < 1.25) {
@@ -263,6 +272,11 @@ export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, b
     return;
   }
   applyDamage(g, dmg);
+  // 騎士でない者は、屍者に噛まれると住民と同じく感染することがある（§26 F）。
+  if (!k.dead && !Hero.sworn(g) && by === 'zombie') {
+    const r = Hero.heroOf(g);
+    if (r) maybeInfect(g, r);
+  }
   if (k.action !== 'dodge' && !k.dead) {
     k.action = 'hurt';
     k.actionT = 0;
@@ -281,8 +295,18 @@ function applyDamage(g: Game, dmg: number): void {
   if (k.hp <= 0) knightDown(g);
 }
 
+let lastBy = 'zombie';
+const DEATH_BY: Record<string, string> = {
+  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた',
+};
+
 function knightDown(g: Game): void {
   const k = g.knight;
+  // 騎士でない主人公は、その場で死ぬ（§26 F）。一生はここで完成する。
+  if (!Hero.sworn(g)) {
+    const r = Hero.heroOf(g);
+    if (r) { die(g, r, DEATH_BY[lastBy] ?? '倒れた'); return; }
+  }
   k.dead = true;
   k.action = 'down';
   k.actionT = 0;
@@ -294,7 +318,6 @@ function knightDown(g: Game): void {
   if (k.corpse != null) lowerCorpse(g);
   g.play('knight_down', k.x, k.y);
   if (!chapelStanding(g, g.home)) {
-    g.banner = { text: '騎士は倒れた', sub: '聖堂は崩れている。もう目覚めることはない。', t: 0 };
     g.endByChapel();
     return;
   }
@@ -307,7 +330,7 @@ function knightDown(g: Game): void {
 /** 夕刻。昼に倒れていれば聖堂で目覚める。 */
 export function onDusk(g: Game): void {
   const k = g.knight;
-  if (!k.dead || !k.downByDay) return;
+  if (!k.dead || !k.downByDay || g.lifeOver || !Hero.sworn(g)) return;
   const chapel = g.chapel;
   if (!chapel || !chapelStanding(g, g.home)) return;
   wake(g, chapel, '夕刻の鐘が、騎士を呼び戻した。');
@@ -316,7 +339,7 @@ export function onDusk(g: Game): void {
 /** 夜明け。倒れていれば聖堂で目覚める。 */
 export function onDawn(g: Game): void {
   const k = g.knight;
-  if (!k.dead) return;
+  if (!k.dead || g.lifeOver || !Hero.sworn(g)) return;
   const chapel = g.chapel;
   if (g.home.fallen) { g.endByChapel(); return; }
   if (!chapel || !chapelStanding(g, g.home)) {

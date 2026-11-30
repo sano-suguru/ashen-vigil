@@ -17,6 +17,7 @@ import { lineFor } from './game/residents';
 import * as Funeral from './game/funeral';
 import * as Miasma from './game/miasma';
 import { settlementAt } from './game/settlement';
+import * as Hero from './game/hero';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
@@ -34,6 +35,7 @@ export type Target =
 
 export interface InteractHooks {
   rest: () => void;
+  shelter: (buildingId: number) => void;
   beginPlacing: (r: Resident) => void;
 }
 
@@ -119,7 +121,7 @@ function findTargetInner(g: Game): Target | null {
     if (d < bd) { bd = d; best = { kind: 'npc', n }; }
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || Math.abs(r.x - k.x) > 40) continue;
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || Math.abs(r.x - k.x) > 40) continue;
     // 門の外で待つ流れ者は、少し遠くからでも話せる。
     const reach = r.trip?.waitAt != null ? 34 : 26;
     const d = dist(k.x, k.y, r.x, r.y);
@@ -551,12 +553,18 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
     }
   }
   if ((b.type === 'chapel' || b.type === 'house') && usable) {
-    opts.push({
-      label: '夕方まで休む',
-      disabled: g.night,
-      note: g.night ? '（夜は休めない）' : '',
-      action: () => { ui.closeModal(); hooks.rest(); },
-    });
+    const commoner = !Hero.sworn(g);
+    if (g.night && commoner) {
+      // 騎士でなければ、夜は家に籠もって朝を待てる（騎士は夜に休めない）。
+      opts.push({ label: '戸を閉ざして朝を待つ', note: '（家が破られれば、外へ放り出される）', action: () => { ui.closeModal(); hooks.shelter(b.id); } });
+    } else {
+      opts.push({
+        label: '夕方まで休む',
+        disabled: g.night,
+        note: g.night ? '（夜は休めない）' : '',
+        action: () => { ui.closeModal(); hooks.rest(); },
+      });
+    }
   }
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   ui.dialog(bound ? def.name : `${s.name}の${def.name}`, body, opts);

@@ -56,6 +56,8 @@ export type ResidentState =
 export interface LifeNote {
   day: number;
   text: string;
+  /** その時の年齢（第6段階から。始まる前の歴史の出来事は年齢だけで示す）。 */
+  age?: number;
 }
 
 export interface Resident {
@@ -119,7 +121,48 @@ export interface Resident {
   legacy?: PersonRecord;
   /** 司祭が最後に清めに出向いた日（§20）。 */
   cleanseDay?: number;
+  // ---- 第6段階（設計書 §26） ----
+  /** 聖堂に縛られた騎士（集落の人数に数えない。仕事・結婚・夜襲の的から外れる）。 */
+  sworn?: boolean;
+  /** 技 0..100。 */
+  skills?: Partial<Record<SkillId, number>>;
+  /** 生まれ（主人公として生まれた・選ばれた時）。 */
+  birth?: BirthKind;
+  /** 初めての出来事（もう記録した物）。 */
+  firsts?: string[];
+  /** 何を大事にするか（節目の問いの答えで育つ）。 */
+  values?: Partial<Record<ValueId, number>>;
+  /** 節目の問いの答え（年齢と、選んだ言葉）。 */
+  answers?: { age: number; q: string; a: string }[];
+  /** 周りから怖がられている（感染者の子。この日まで）。 */
+  stigmaUntil?: number;
+  /** 感染して、集落の外へ出された日（§26 K）。 */
+  exiled?: number;
+  /** 感染を匿われている（§26 K）。 */
+  hidden?: boolean;
+  /** 一生の印（珍しい経歴を拾うための数え）。 */
+  deedsOf?: Partial<Record<string, number>>;
+  /** 生まれた日（世界の日。始まる前の歴史で生まれた人は 0 以下）。 */
+  bornDay?: number;
+  /** 祖の騎士の名（名のある騎士の末裔）。 */
+  lineage?: string;
+  /** 身に着けた物（主人公として使った武具。乗り移る時に体へ移す）。 */
+  kit?: Kit;
 }
+
+/** 身に着けた物（人ごとに持つ）。 */
+export interface Kit {
+  gear: Gear;
+  relics: RelicId[];
+  equip: { sword: RelicId | null; armor: RelicId | null; shield: RelicId | null };
+}
+
+/** 技（設計書 §26 E）。 */
+export type SkillId = 'farm' | 'gather' | 'hunt' | 'build' | 'smith' | 'heal' | 'rite' | 'fight' | 'carry' | 'talk';
+/** 何を大事にするか（節目の問いの答え。§26 K）。 */
+export type ValueId = 'family' | 'faith' | 'duty' | 'wander';
+/** 生まれ（設計書 §26 A）。 */
+export type BirthKind = 'farmer' | 'hunter' | 'gatherer' | 'carpenter' | 'priest' | 'apprentice' | 'pioneer' | 'orphan' | 'infected' | 'foundling' | 'scion' | 'bound' | 'legacy';
 
 /** 亡骸の行く末：埋葬・火葬・起き上がって討たれた・起き上がって崩れた（朝日・数字の夜）。 */
 export type RestKind = 'buried' | 'burned' | 'slain' | 'risen';
@@ -139,6 +182,8 @@ export interface Corpse {
   infected?: boolean;
   /** 運んでいる住民 ID（騎士は -2）。 */
   carrier?: number;
+  /** 墓守が見守って、起き上がりを一晩遅らせた（一人一度。§26 G）。 */
+  kept?: boolean;
   /** 弔いの場（墓地・火葬の場）まで運ばれた。 */
   staged?: boolean;
   /** 弔いの進み具合（秒）。 */
@@ -363,6 +408,13 @@ export interface Knight {
   corpse?: number | null;
   /** 溺れ屍の泥で足が重い残り秒。 */
   slowT?: number;
+  // ---- 第6段階（設計書 §26）：主人公の体 ----
+  /** 乗り移っている住民 ID。 */
+  rid?: number;
+  /** 聖堂に縛られた騎士として生きている（不死・倒れても聖堂で目覚める）。 */
+  sworn?: boolean;
+  /** 家の中で夜を明かしている（建物 ID）。 */
+  inside?: number | null;
 }
 
 export interface Gear {

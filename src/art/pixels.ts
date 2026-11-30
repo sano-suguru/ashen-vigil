@@ -18,7 +18,7 @@
 
 export type Dir = 0 | 1 | 2 | 3;
 export interface Sprite { canvas: HTMLCanvasElement; ax: number; ay: number }
-export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'none';
+export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'none';
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type KnightPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
 export type ResidentPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
@@ -1323,6 +1323,48 @@ export function residentSprite(look: ResidentLook, dir: Dir, pose: ResidentPose,
   return s;
 }
 const residentCache = new Map<string, Sprite>();
+
+// ---------------------------------------------------------------------------------------------
+// 第6段階：騎士でない主人公（設計書 §26）。住民の姿のまま、手の物と左手の盾（板の丸盾）か松明で戦う。
+// ---------------------------------------------------------------------------------------------
+
+export type HeroWeapon = 'stick' | 'tool' | 'spear' | 'sword';
+
+export function heroSprite(look: ResidentLook, offhand: 'shield' | 'torch', weapon: HeroWeapon, dir: Dir, pose: KnightPose, frame: number, armor = 0, sick = false): Sprite {
+  const f = wrap(frame, frames(pose));
+  const flame = offhand === 'torch' ? wrap(frame, 4) : 0;
+  const key = `${look.sex}|${look.age}|${look.job}|${wrap(look.hair, LOOK_COUNTS.hair)}|${wrap(look.skin, LOOK_COUNTS.skin)}|${wrap(look.cloth, LOOK_COUNTS.cloth)}|${offhand}|${weapon}|${dir}|${pose}|${f}|${flame}|${armor}|${sick ? 1 : 0}`;
+  const hit = heroCache.get(key);
+  if (hit) return hit;
+  const base = lookGarb(look);
+  const g: Garb = { ...base.g };
+  // 鍛冶場で打った鎧は、服の上に見える。
+  if (armor === 1) { g.shirt = MAIL; g.sleeve = MAIL; g.apron = undefined; g.robe = undefined; }
+  if (armor >= 2) { g.shirt = PLATE; g.sleeve = PLATE; g.apron = undefined; g.robe = undefined; }
+  const tool = toolsOf(base.job, look.age === 'elder').R;
+  const itemR: ItemKind = weapon === 'sword' ? 'sword' : weapon === 'spear' ? 'spear' : weapon === 'stick' ? 'stick' : tool && tool !== 'spear' ? tool : 'axe';
+  let b = makeBuf(KW, KH, KAX, KAY);
+  const v: View = dir === 2 ? 1 : (dir as View);
+  if (pose === 'down') {
+    lieDown(b, (t) => drawHuman(t, g, base.rig, 0, basePose(), false), dir === 2 || dir === 3);
+  } else {
+    const ps = knightPose(offhand, v, pose === 'dodge' ? 'walk' : pose, f, flame);
+    ps.itemR = itemR;
+    ps.itemL = offhand === 'shield' ? 'round' : 'torch';
+    const pole = itemR === 'spear' || itemR === 'stick' || itemR === 'hoe';
+    if (pole && (pose === 'idle' || pose === 'walk')) ps.R = 'staff';
+    if (pose === 'dodge') { ps.crouch = 2; ps.headDy = 1; }
+    if (base.job === 'hunter') ps.itemL = offhand === 'shield' ? 'round' : 'torch';
+    drawHuman(b, g, base.rig, v, ps, dir === 2);
+  }
+  if (sick) sickRecolor(b, g.skin);
+  if (pose === 'hurt') b.tint(hex('#c84a38'), 0.16);
+  if (dir === 2) b = b.flipped();
+  const s = b.sprite();
+  heroCache.set(key, s);
+  return s;
+}
+const heroCache = new Map<string, Sprite>();
 
 // ---------------------------------------------------------------------------------------------
 // 第5段階：感染した住民・亡骸・起き上がった住民（設計書 §19）

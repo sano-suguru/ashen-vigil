@@ -22,6 +22,9 @@ import * as Funeral from '../game/funeral';
 import * as Records from '../game/records';
 import * as Miasma from '../game/miasma';
 import type { GearSlot } from '../game/types';
+import * as Hero from '../game/hero';
+import * as Birth from '../game/birth';
+import * as Milestones from '../game/milestones';
 
 const WEATHER_NAMES: Record<string, string> = { clear: '晴れ', cloudy: '曇り', rain: '雨', storm: '雷雨', snow: '雪', fog: '霧' };
 const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', rain: 'rain', storm: 'storm', snow: 'snow', fog: 'fog' };
@@ -972,6 +975,72 @@ export class UI {
       },
     }], 0));
     p.appendChild(row);
+  }
+
+  // ---- 生まれ（設計書 §26 A・B） ----
+
+  /** 生まれた場面：土地・集落・家族・生まれた時を一枚で。続けて幼いころを辿る。 */
+  birth(g: Game, onStart: () => void): void {
+    const r = Hero.heroOf(g);
+    if (!r) { onStart(); return; }
+    this.mode = 'intro';
+    const p = this.openPanel('howto birth');
+    const scene = Birth.birthScene(g, r);
+    p.appendChild(el('h1', 'title', '生まれ'));
+    p.appendChild(el('div', 'subtitle small', `― ${scene.title} ―`));
+    const story = el('div', 'story parch');
+    const typed: { el: HTMLElement; text: string }[] = [];
+    for (const t of scene.lines) {
+      const para = el('p', t.startsWith('（') ? 'note' : '');
+      typed.push({ el: para, text: t });
+      story.appendChild(para);
+    }
+    p.appendChild(story);
+    const row = el('div', 'start-row');
+    const young = Birth.childhood(g, r);
+    row.appendChild(this.optionList([young.length
+      ? { label: '幼いころを辿る', action: () => this.childhoodScreen(g, onStart) }
+      : { label: '目を開ける', action: () => this.startLife(onStart) }], 0));
+    p.appendChild(row);
+    this.startTyping(typed);
+  }
+
+  /** 幼いころ：本当に起きたことを、年ごとに。5 歳の問いを挟む（§26 K）。 */
+  private childhoodScreen(g: Game, onStart: () => void, answered = false): void {
+    const r = Hero.heroOf(g)!;
+    this.mode = 'intro';
+    const p = this.openPanel('howto birth');
+    p.appendChild(el('h1', 'title', '幼いころ'));
+    const box = el('div', 'chron parch');
+    const lines = Birth.childhood(g, r);
+    const upto = answered ? lines : lines.filter((l) => l.age < 5);
+    const typed: { el: HTMLElement; text: string }[] = [];
+    for (const l of upto) {
+      const line = el('div', 'chron-line info');
+      const tx = el('span', '');
+      line.append(el('span', 'd small', `${l.age}歳`), tx);
+      typed.push({ el: tx, text: l.text });
+      box.appendChild(line);
+    }
+    p.appendChild(box);
+    const row = el('div', 'start-row');
+    if (!answered && r.age >= 5) {
+      const q = Milestones.questionFor(g, r, 5);
+      p.appendChild(el('p', 'center', `五つの年。${q.q}`));
+      row.appendChild(this.optionList(q.choices.map((c, i) => ({ label: c.label, action: () => { Milestones.answer(g, r, q, i); this.childhoodScreen(g, onStart, true); } })), 0));
+    } else {
+      row.appendChild(this.optionList([{ label: `${Math.floor(r.age)}の年、目を開ける`, action: () => this.startLife(onStart) }], 0));
+    }
+    p.appendChild(row);
+    this.startTyping(typed);
+  }
+
+  private startLife(onStart: () => void): void {
+    this.mode = 'none';
+    this.modal.innerHTML = '';
+    this.modal.classList.remove('open');
+    this.opts = [];
+    onStart();
   }
 
   fallen(g: Game): void {

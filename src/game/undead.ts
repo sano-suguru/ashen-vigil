@@ -9,6 +9,12 @@ import { cellCenter } from '../world/nav';
 import { isStanding, isWall, BUILD_DEFS } from './buildings';
 import { damageBuilding, standingOccupied } from './village';
 import { hurtKnight } from './knight';
+import type { Knight } from './types';
+
+/** 主人公の体が狙えない（倒れている・家の中で夜を明かしている）。 */
+function gone(k: Knight): boolean {
+  return k.dead || k.inside != null;
+}
 import { hurtResident, evacuate } from './residents';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
@@ -334,7 +340,7 @@ export function update(g: Game, dt: number): void {
     if ((u.kind === 'skeleton' || u.kind === 'deadknight' || u.boss) && u.maxGuard > 0 && u.guard < u.maxGuard) u.guard = Math.min(u.maxGuard, u.guard + dt * 6);
     // 枝絡み：誰かが近づくまで木の間に潜む。
     if (u.lurk) {
-      const near = (!k.dead && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => r.alive && r.inside == null && Math.abs(r.x - u.x) < 70 && dist(r.x, r.y, u.x, u.y) < 70);
+      const near = (!gone(k) && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && Math.abs(r.x - u.x) < 70 && dist(r.x, r.y, u.x, u.y) < 70);
       if (!near) { u.moving = false; continue; }
       u.lurk = false;
       g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 8, life: 0.6 });
@@ -383,7 +389,7 @@ export function update(g: Game, dt: number): void {
     }
 
     let tx: number | null = null, ty: number | null = null, inRange = false;
-    if (u.targetKind === 'knight' && !k.dead) {
+    if (u.targetKind === 'knight' && !gone(k)) {
       tx = k.x; ty = k.y;
       inRange = dist(u.x, u.y, k.x, k.y) < USTATS[u.kind].range;
     } else if (u.targetKind === 'npc') {
@@ -477,7 +483,7 @@ function updateCamp(g: Game): void {
   const camp = g.world.camp;
   if (!camp || !g.night || g.missingRest || campNight === g.clock.day) return;
   const k = g.knight;
-  if (k.dead || dist(k.x, k.y, camp.x, camp.y) > 300) return;
+  if (gone(k) || dist(k.x, k.y, camp.x, camp.y) > 300) return;
   if (g.corpses.some((c) => c.knight) || g.undead.some((u) => u.kind === 'deadknight' && u.deadT <= 0)) return;
   campNight = g.clock.day;
   const mk = g.world.history.knights.find((o) => o.fate === 'missing');
@@ -534,7 +540,7 @@ function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean 
   const { hx, hy, R } = home;
   const lord = u.kind === 'altarlord' || u.kind === 'deadknight';
   const k = g.knight;
-  if (u.targetKind === 'knight' && (k.dead || dist(k.x, k.y, hx, hy) > R + 30)) u.targetKind = 'none';
+  if (u.targetKind === 'knight' && (gone(k) || dist(k.x, k.y, hx, hy) > R + 30)) u.targetKind = 'none';
   if (u.targetKind === 'npc') {
     const n = g.npc(u.targetId);
     if (!n || n.dead || n.gone || dist(n.x, n.y, hx, hy) > R + 30) u.targetKind = 'none';
@@ -580,7 +586,7 @@ function chooseTarget(g: Game, u: Undead): void {
     const { hx, hy, R, lord } = home;
     u.targetKind = 'none';
     let bd = lord ? 200 : 150;
-    if (!k.dead && dist(k.x, k.y, hx, hy) < R) {
+    if (!gone(k) && dist(k.x, k.y, hx, hy) < R) {
       const d = dist(u.x, u.y, k.x, k.y);
       if (d < bd) { bd = d; u.targetKind = 'knight'; }
     }
@@ -590,7 +596,7 @@ function chooseTarget(g: Game, u: Undead): void {
       if (d < bd) { bd = d; u.targetKind = 'npc'; u.targetId = n.id; }
     }
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || Math.abs(r.x - hx) > R || dist(r.x, r.y, hx, hy) > R) continue;
+      if (!r.alive || r.inside != null || r.id === g.heroRid || Math.abs(r.x - hx) > R || dist(r.x, r.y, hx, hy) > R) continue;
       const d = dist(u.x, u.y, r.x, r.y);
       if (d < bd) { bd = d; u.targetKind = 'resident'; u.targetId = r.id; }
     }
@@ -598,21 +604,21 @@ function chooseTarget(g: Game, u: Undead): void {
   }
   // 死霊は住民を狙う（壁を抜けて家の中まで）。
   if (u.kind === 'wraith') {
-    if (!k.dead && dist(u.x, u.y, k.x, k.y) < 26) { u.targetKind = 'knight'; return; }
+    if (!gone(k) && dist(u.x, u.y, k.x, k.y) < 26) { u.targetKind = 'knight'; return; }
     const n = nearNpc(g, u, 26);
     if (n) { u.targetKind = 'npc'; u.targetId = n.id; return; }
     let best: Resident | null = null, bd = 900;
     for (const r of g.residents) {
-      if (!r.alive || Math.abs(r.x - u.x) > 900 || !preyOf(u, r)) continue;
+      if (!r.alive || r.id === g.heroRid || Math.abs(r.x - u.x) > 900 || !preyOf(u, r)) continue;
       const d = dist(u.x, u.y, r.x, r.y) + (r.inside != null ? 40 : 0);
       if (d < bd) { bd = d; best = r; }
     }
     if (best) { u.targetKind = 'resident'; u.targetId = best.id; }
-    else if (!k.dead) u.targetKind = 'knight';
+    else if (!gone(k)) u.targetKind = 'knight';
     return;
   }
   let bestD = 150, kind: Undead['targetKind'] = 'none', id = -1;
-  if (!k.dead) {
+  if (!gone(k)) {
     const d = dist(u.x, u.y, k.x, k.y);
     if (d < bestD) { bestD = d; kind = 'knight'; }
   }
@@ -622,7 +628,7 @@ function chooseTarget(g: Game, u: Undead): void {
     if (d < bestD) { bestD = d; kind = 'npc'; id = n.id; }
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || Math.abs(r.x - u.x) > 150 || !preyOf(u, r)) continue;
+    if (!r.alive || r.inside != null || r.id === g.heroRid || Math.abs(r.x - u.x) > 150 || !preyOf(u, r)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
     if (d < bestD) { bestD = d; kind = 'resident'; id = r.id; }
   }
@@ -665,22 +671,22 @@ function resolveAttack(g: Game, u: Undead): void {
     g.addFx({ kind: 'sweep', x: u.x, y: u.y, z: 12, life: 0.3, angle: a });
     g.play('door_break', u.x, u.y, 0.7);
     g.shake = Math.max(g.shake, 0.3);
-    if (!k.dead) {
+    if (!gone(k)) {
       const d = dist(u.x, u.y, k.x, k.y);
-      if (d < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(k.y - u.y, k.x - u.x))) < 1.3) hurtKnight(g, dmg, u.x, u.y, 2.2);
+      if (d < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(k.y - u.y, k.x - u.x))) < 1.3) hurtKnight(g, dmg, u.x, u.y, 2.2, u.kind);
     }
     for (const n of g.npcs) {
       if (n.dead || n.gone) continue;
       if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3) hurtNpc(g, n, dmg);
     }
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null) continue;
+      if (!r.alive || r.inside != null || r.id === g.heroRid) continue;
       if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3) hurtResident(g, r, dmg, u.kind);
     }
     return;
   }
-  if (u.targetKind === 'knight' && !k.dead) {
-    if (dist(u.x, u.y, k.x, k.y) < st.range + 6) hurtKnight(g, dmg, u.x, u.y);
+  if (u.targetKind === 'knight' && !gone(k)) {
+    if (dist(u.x, u.y, k.x, k.y) < st.range + 6) hurtKnight(g, dmg, u.x, u.y, 1, u.kind);
     else g.play('swing', u.x, u.y, 0.5);
     if (u.kind === 'zombie' && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
     return;

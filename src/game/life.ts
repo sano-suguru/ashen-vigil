@@ -111,6 +111,7 @@ export function update(g: Game, dt: number): void {
 export function abstractTick(g: Game, s: Settlement, dt: number): void {
   const people = g.rOf(s);
   for (const r of [...people]) {
+    if (r.id === g.heroRid) continue;
     Residents.needs(g, r, dt);
     if (!r.alive) continue;
     if (!g.night && r.satiety < 45 && s.stock.food >= 1) {
@@ -255,7 +256,8 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   }
   // 死者。見張りから倒れる。
   const deaths = Math.floor(excess / 9 + g.rng.next() * 0.7);
-  const pool = g.rOf(s).slice().sort((a, b) => (a.job === 'watchman' ? -1 : 0) - (b.job === 'watchman' ? -1 : 0) || g.rng.next() - 0.5);
+  // 主人公の体は、その場にいる（数字の夜襲の的にはならない。§26）。
+  const pool = g.rOf(s).filter((r) => r.id !== g.heroRid).sort((a, b) => (a.job === 'watchman' ? -1 : 0) - (b.job === 'watchman' ? -1 : 0) || g.rng.next() - 0.5);
   let victims: Resident[] = pool.slice(0, Math.min(deaths, pool.length));
   // 最後の夜：0〜2 人が逃げ延び、本物の流れ者になる（設計書 §19）。
   if (victims.length && victims.length >= pool.length) {
@@ -293,7 +295,7 @@ export function onDawn(g: Game): void {
 }
 
 function canLeave(g: Game, s: Settlement, r: Resident): boolean {
-  if (r.age < 15 || r.age > 45 || r.trip || r.inside != null && g.night) return false;
+  if (r.age < 15 || r.age > 45 || r.trip || r.inside != null && g.night || r.id === g.heroRid) return false;
   const adults = g.rOf(s).filter((o) => o.age >= 15);
   // 欠かせない役目の最後の一人は残る。
   for (const j of ['priest', 'carpenter'] as const) if (r.job === j && adults.filter((o) => o.job === j).length <= 1) return false;
