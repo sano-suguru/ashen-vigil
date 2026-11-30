@@ -45,6 +45,7 @@ const GUIDE: [string, string][] = [
   ['聖堂を移す', '騎士のいない聖堂を調べて儀式を行えば、そこに縛られ直す。縛られた集落が落ちたら、次に倒れる前に別の聖堂へ。'],
   ['天候', '雨と嵐の夜は篝火と松明が弱る。霧の夜は見張りも兆しを掴みにくい。雪の日は足取りが重い。春と嵐の日は浅瀬が渡れず、冬は川が凍ってどこでも渡れる。'],
   ['変わり種', '沼の溺れ屍は斬ると泥を撒いて足を遅くする。灰の荒野の灰被りは倒れる時に灰を撒く。高地と冬の凍え屍は硬いが火に弱い。森の枝絡みは木の間で待ち伏せる。'],
+  ['住民の助言', '初めての場面（夕方・亡骸・感染・深い傷・廃村・祭壇・ほかの集落）では、近くの住民が一度だけ教えてくれる。言葉はできごとにも残る。設定で切り替えられる。'],
   ['手帳', '頁は、住民・知っている集落・古い記録・この世界の記録・手引き。陥落した集落の跡を調べれば、その最後が記録に残る。'],
   ['人物の記録', '住民の頁から、その人の記録を書き出し・読み込みできる。読み込んだ人は流れ者として門に来る。世界が終わる時に選んだ一人は、次の世界へ引き継がれる。'],
 ];
@@ -124,9 +125,11 @@ export class UI {
   onVolume: ((v: number) => void) | null = null;
   onFx: ((level: string) => void) | null = null;
   onFps: ((on: boolean) => void) | null = null;
+  onTips: ((on: boolean) => void) | null = null;
   fxLevel = 'high';
   fxAvailable = true;
   showFps = false;
+  tipsOn = true;
   onClose: (() => void) | null = null;
   /** カーソルを動かした・決めた時の音。 */
   onSound: ((kind: 'move' | 'select') => void) | null = null;
@@ -895,6 +898,9 @@ export class UI {
     const fpsRow = el('div', 'set-row');
     fpsRow.append(el('span', '', 'fps の表示'), el('span', 'set-val', this.showFps ? '出す' : '出さない'));
     p.appendChild(fpsRow);
+    const tipRow = el('div', 'set-row');
+    tipRow.append(el('span', '', '住民の助言'), el('span', 'set-val', this.tipsOn ? '出す' : '出さない'));
+    p.appendChild(tipRow);
     const order = ['high', 'low', 'off'];
     p.appendChild(this.optionList([
       { label: '音を大きく', action: () => setVol(0.1) },
@@ -910,6 +916,11 @@ export class UI {
         },
       },
       { label: 'fps の表示を切り替える', action: () => { this.showFps = !this.showFps; this.onFps?.(this.showFps); this.settings(g); } },
+      {
+        label: '住民の助言を切り替える',
+        note: '（初めての場面で教わる）',
+        action: () => { this.tipsOn = !this.tipsOn; this.onTips?.(this.tipsOn); this.settings(g); },
+      },
       {
         label: '新しい世界を始める',
         action: () => this.dialog('新しい世界', ['いまの世界は失われる。集落も、住民も、年代記も。', '本当に始めるか。'], [
