@@ -409,17 +409,18 @@ check('世界の終わりに選べるのは、生きていて名前を知って�
 // ---- 14. 行方知れずの騎士の結末 ----
 console.log('--- 行方知れずの騎士 ---');
 let gen4 = 0, gen5 = 0, risenSeed = -1, originSeed = -1;
+// 騎士の人数も、同じ 40 世界から数える（世界の生成は重いので作り直さない）。
+const counts = [0, 0, 0, 0, 0];
 for (let sd = 1; sd <= 40; sd++) {
   if (new World(sd, 4).history.knights.some((k) => k.fate === 'missing')) gen4++;
   const w = new World(sd, 5);
+  counts[w.history.knights.length]++;
   const mk = w.history.knights.find((k) => k.fate === 'missing');
   if (mk) gen5++;
   if (mk?.end === 'risen' && risenSeed < 0) risenSeed = sd;
   if (mk?.end === 'origin' && originSeed < 0) originSeed = sd;
 }
 check('行方知れずの騎士は、第4段階の作り方で約 3 割、第5段階の作り方で約 7 割', gen4 >= 6 && gen4 <= 18 && gen5 >= 22 && gen5 <= 34, `40 世界のうち ${gen4} → ${gen5}`);
-const counts = [0, 0, 0, 0, 0];
-for (let sd = 1; sd <= 40; sd++) counts[new World(sd, 5).history.knights.length]++;
 check('騎士の人数の出やすさは §18 のまま（2 人 3・3 人 5・4 人 2）', counts[2] >= 6 && counts[2] <= 18 && counts[3] >= 13 && counts[3] <= 27 && counts[4] >= 3 && counts[4] <= 14, `2 人 ${counts[2]}・3 人 ${counts[3]}・4 人 ${counts[4]}`);
 check('結末は二通り（道半ばで起き上がった・出どころで息絶えた）', risenSeed > 0 && originSeed > 0, `起き上がった：種${risenSeed}　出どころ：種${originSeed}`);
 if (risenSeed > 0) {

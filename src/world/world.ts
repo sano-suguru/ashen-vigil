@@ -73,9 +73,13 @@ export function makeGates(x: number, y: number): Gate[] {
 }
 
 interface River {
+  /** 北から南へ、y が RIVER_Y0 から RIVER_STEP ずつ並ぶ点。 */
   pts: { x: number; y: number }[];
   seed: number;
 }
+/** 川の点の最初の y と間隔（riverAt はこれを使って近くの区間だけを調べる）。 */
+const RIVER_Y0 = -40;
+const RIVER_STEP = 24;
 
 /** 生成した場所の言い伝え（特別な場所・歴史の場所）。 */
 export interface SiteLore {
@@ -215,7 +219,7 @@ export class World {
     bands.forEach((startX, i) => {
       const raw: { x: number; y: number }[] = [];
       let x = startX, vx = 0;
-      for (let y = -40; y <= WORLD_H + 40; y += 24) {
+      for (let y = RIVER_Y0; y <= WORLD_H + 40; y += RIVER_STEP) {
         // 少し先の、左右の低さを比べて流れを曲げる。
         let bx = x, bs = 1e9;
         for (let dx = -48; dx <= 48; dx += 8) {
@@ -247,9 +251,13 @@ export class World {
   /** 一番近い川までの距離と、その川の幅。 */
   riverAt(x: number, y: number): { d: number; w: number } {
     let best = 1e9, w = 15;
+    // 点は y の順に等間隔で並ぶので、y が ±200 に入りうる区間だけを調べる（下の判定は全区間を調べた時と同じ）。
+    const lo = Math.max(0, Math.floor((y - 200 - RIVER_STEP - RIVER_Y0) / RIVER_STEP) - 1);
+    const hi = Math.ceil((y + 200 - RIVER_Y0) / RIVER_STEP) + 1;
     for (const r of this.rivers) {
       const pts = r.pts;
-      for (let i = 0; i < pts.length - 1; i++) {
+      const end = Math.min(pts.length - 1, hi + 1);
+      for (let i = lo; i < end; i++) {
         const a = pts[i], b = pts[i + 1];
         if (Math.abs(a.y - y) > 200 && Math.abs(b.y - y) > 200) continue;
         if (Math.abs(a.x - x) > 600 && Math.abs(b.x - x) > 600) continue;
@@ -935,10 +943,30 @@ export class World {
         if (p.y > 60 && p.y < WORLD_H - 60 && !bridges.some((b) => dist(b.x, b.y, p.x, p.y) < 200)) fords.push(p);
       }
     }
-    // 川。
-    for (let gy = 0; gy < GRID_H; gy++)
+    // 川。川幅は 24 以下なので、どの区間からも RIVER_REACH より遠いマスは水にならない。
+    // 行ごとに、川の区間の x の範囲を広げた幅を求め、その外のマスは riverAt を呼ばずに飛ばす。
+    const RIVER_REACH = 26;
+    const spans: number[] = [];
+    for (let gy = 0; gy < GRID_H; gy++) {
+      const y = gy * CELL + 4;
+      spans.length = 0;
+      const lo = Math.max(0, Math.floor((y - RIVER_REACH - RIVER_STEP - RIVER_Y0) / RIVER_STEP) - 1);
+      const hi = Math.ceil((y + RIVER_REACH - RIVER_Y0) / RIVER_STEP) + 1;
+      for (const r of this.rivers) {
+        let x0 = Infinity, x1 = -Infinity;
+        for (let i = lo; i <= Math.min(hi, r.pts.length - 2); i++) {
+          const a = r.pts[i], b = r.pts[i + 1];
+          if (Math.max(a.y, b.y) < y - RIVER_REACH || Math.min(a.y, b.y) > y + RIVER_REACH) continue;
+          x0 = Math.min(x0, a.x, b.x);
+          x1 = Math.max(x1, a.x, b.x);
+        }
+        if (x0 <= x1) spans.push(x0 - RIVER_REACH, x1 + RIVER_REACH);
+      }
       for (let gx = 0; gx < GRID_W; gx++) {
-        const x = gx * CELL + 4, y = gy * CELL + 4;
+        const x = gx * CELL + 4;
+        let inSpan = false;
+        for (let j = 0; j < spans.length; j += 2) if (x >= spans[j] && x <= spans[j + 1]) { inSpan = true; break; }
+        if (!inSpan) continue;
         const rv = this.riverAt(x, y);
         if (rv.d < rv.w) {
           const k = gx + gy * GRID_W;
@@ -947,6 +975,7 @@ export class World {
           else this.ground[k] = G_WATER;
         }
       }
+    }
   }
 
   /** 崩れた大橋を渡れるようにする（浄化した時と、読み込んだ時）。 */
