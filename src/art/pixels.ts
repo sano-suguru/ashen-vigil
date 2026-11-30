@@ -281,7 +281,8 @@ const frames = (pose: string): number => FRAME_COUNTS[pose] ?? 1;
 
 type View = 0 | 1 | 3; // front, side (always drawn facing left), back
 type Side = 'R' | 'L';
-type ArmSt = 'hang' | 'staff' | 'raise' | 'strike' | 'chop' | 'follow' | 'guard' | 'reach' | 'up' | 'chest' | 'out' | 'torch' | 'block' | 'thrust' | 'pull';
+/** shoulder：道具を肩に担ぐ（手は胸の前、柄は肩の上へ）。 */
+type ArmSt = 'hang' | 'staff' | 'shoulder' | 'raise' | 'strike' | 'chop' | 'follow' | 'guard' | 'reach' | 'up' | 'chest' | 'out' | 'torch' | 'block' | 'thrust' | 'pull';
 type ItemKind = 'sword' | 'rsword' | 'greatblade' | 'hoe' | 'axe' | 'hammer' | 'tongs' | 'spear' | 'bow' | 'torch' | 'heater' | 'round' | 'stick' | 'spade' | 'sickle' | 'bell' | 'censer';
 
 /** neck：頭と肩の間の首の段（0 なら頭が肩に乗る）。背丈は leg + torso + neck + head - 1。 */
@@ -304,7 +305,11 @@ interface Garb {
   basket?: boolean; pack?: boolean;
   /** 膝までの外套（前は開いて脚が見える）。祓い手の灰の外套。 */
   mantle?: Ramp;
-  hat: 'none' | 'straw' | 'hood' | 'cowl' | 'kettle' | 'horned';
+  /** 前掛けを膝まで（鍛冶屋の革の前掛け）。 */
+  apronLong?: boolean;
+  /** 腰の道具袋（大工）・腰に下げた縄の束（採集人）。 */
+  pouch?: boolean; coil?: boolean;
+  hat: 'none' | 'straw' | 'hood' | 'cowl' | 'kettle' | 'horned' | 'cap';
   hatR?: Ramp;
   face: 'human' | 'zombie' | 'skull' | 'helm';
   eye?: Col;
@@ -344,6 +349,7 @@ function handAt(v: View, s: Side, st: ArmSt, r: Rig, ys: number): [number, numbe
     const sx = -Math.ceil(a / 2);
     switch (st) {
       case 'hang': case 'staff': return [sx, ys + al - a + 1];
+      case 'shoulder': return [sx - 1, ys + K(3)];
       case 'raise': return [sx + K(3), ys - K(4)];
       case 'strike': return [sx - K(6), ys + K(2)];
       case 'chop': return [sx - K(5), ys + K(4)];
@@ -362,6 +368,7 @@ function handAt(v: View, s: Side, st: ArmSt, r: Rig, ys: number): [number, numbe
   let x = -tw - a, y = ys + al - a;
   switch (st) {
     case 'hang': case 'staff': break;
+    case 'shoulder': x = -tw - a + 2; y = ys + K(3); break;
     case 'raise': x = -tw - a - 1; y = ys - K(4); break;
     case 'strike': x = -a; y = ys + K(4); break;
     case 'chop': x = -a; y = ys + K(5); break;
@@ -382,8 +389,8 @@ function handAt(v: View, s: Side, st: ArmSt, r: Rig, ys: number): [number, numbe
   return [x, y];
 }
 
-const ANG_F: Record<ArmSt, number> = { hang: 100, staff: -95, raise: -125, strike: 70, chop: 82, follow: 20, guard: -60, reach: 90, up: -90, chest: -90, out: 160, torch: -105, block: 90, thrust: 88, pull: 88 };
-const ANG_S: Record<ArmSt, number> = { hang: 120, staff: -100, raise: -45, strike: 180, chop: 135, follow: 140, guard: -105, reach: 180, up: -90, chest: -90, out: 30, torch: -95, block: -90, thrust: 180, pull: 180 };
+const ANG_F: Record<ArmSt, number> = { hang: 100, staff: -95, shoulder: -118, raise: -125, strike: 70, chop: 82, follow: 20, guard: -60, reach: 90, up: -90, chest: -90, out: 160, torch: -105, block: 90, thrust: 88, pull: 88 };
+const ANG_S: Record<ArmSt, number> = { hang: 120, staff: -100, shoulder: -55, raise: -45, strike: 180, chop: 135, follow: 140, guard: -105, reach: 180, up: -90, chest: -90, out: 30, torch: -95, block: -90, thrust: 180, pull: 180 };
 const ANG_B: Partial<Record<ArmSt, number>> = { strike: -90, chop: -95, guard: -115, thrust: -90, pull: -90, block: -90, reach: -90 };
 function angOf(v: View, s: Side, st: ArmSt): number {
   if (v === 1) return ANG_S[st];
@@ -631,18 +638,32 @@ function drawTorso(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number, p
   }
   if (v === 0 && !g.plate && !g.robe && g.hat !== 'hood' && g.face !== 'zombie') t.hl(-1, 0, ys, g.skin[2]);
   if (g.apron) {
-    const A = g.apron;
+    // 前掛け：首紐と腰紐で留める。横と背面にも紐と結び目が見える。鍛冶屋のは膝まで。
+    const A = g.apron, bot = hipY + (g.apronLong ? 6 : 2);
     if (v === 0) {
-      for (let y = ys + 2; y <= hipY + 2; y++) for (let x = x0 + 1; x <= x1 - 1; x++) t.p(x, y, x === x0 + 1 ? A[0] : y === hipY + 2 ? A[2] : A[1]);
+      for (let y = ys + 2; y <= bot; y++) for (let x = x0 + 1; x <= x1 - 1; x++) t.p(x, y, x === x0 + 1 ? A[0] : y === bot ? A[2] : A[1]);
       t.p(x0 + 1, ys + 1, A[1]);
       t.p(x1 - 1, ys + 1, A[1]);
     } else if (v === 1) {
-      t.vl(x0, ys + 2, hipY + 2, A[1]);
-      t.vl(x0 - 1, hipY - 1, hipY + 2, A[2]);
+      t.vl(x0, ys + 2, bot, A[1]);
+      t.vl(x0 - 1, hipY - 1, bot, A[2]);
+      t.line(x0, ys + 1, x0 + 2, ys - 1, A[2]); // 首紐
+      t.hl(x0 + 1, x1, hipY - 1, A[2]); t.p(x1 + 1, hipY, A[1]); // 腰紐と結び目
     } else {
-      t.hl(-1, 0, hipY - 1, A[1]);
-      t.p(-1, hipY, A[2]);
+      t.line(x0 + 1, ys + 1, x1 - 1, hipY - 2, A[2]); t.line(x1 - 1, ys + 1, x0 + 1, hipY - 2, A[2]); // 背中で交差する紐
+      t.hl(x0 + 1, x1 - 1, hipY - 1, A[1]);
+      t.p(-1, hipY, A[2]); t.p(0, hipY + 1, A[2]); // 結び目と垂れ
     }
+  }
+  if (g.pouch) {
+    // 腰の道具袋（右腰。正面からは画面の右、背面は左、横は後ろ腰）。
+    const px = v === 0 ? x1 : v === 3 ? x0 - 1 : x1 - 1;
+    t.rect(px, hipY - 1, 2, 3, LEATHER[1]); t.hl(px, px + 1, hipY - 1, LEATHER[0]); t.p(px + 1, hipY - 2, WOOD[0]); // 袋から覗く柄
+  }
+  if (g.coil) {
+    // 腰に下げた縄の束（左腰）。
+    const cx = v === 0 ? x1 : v === 3 ? x0 - 1 : x1 - 1;
+    for (const [dx, dy] of [[0, 0], [1, 0], [-1, 1], [2, 1], [0, 2], [1, 2]]) t.p(cx + dx, hipY + dy, ROPE[dy === 0 ? 0 : 1]);
   }
   if (g.tabard) {
     const T = g.tabard, Tr = g.trim ?? T;
@@ -868,6 +889,18 @@ function drawHead(t: Buf, g: Garb, r: Rig, v: View, hx: number, yh: number, ys: 
       t.p(x0 - 2, yh + 2, T[0]);
       if (v === 0) t.hl(x0, x1, yh + 3, S[2]);
       if (v === 1) for (let x = x0; x <= x0 + 2; x++) t.p(x, yh + 3, S[2]);
+      break;
+    }
+    case 'cap': {
+      // 布の頭巾（大工）：頭の上を覆い、耳の脇まで下りる明るい布。
+      const C = g.hatR ?? LINEN;
+      for (let y = yh - 1; y <= yh + 1; y++) for (let x = x0; x <= x1; x++) {
+        if (y === yh - 1 && (x === x0 || x === x1)) continue;
+        t.p(x, y, y === yh - 1 || x === x0 ? C[0] : x === x1 ? C[2] : C[1]);
+      }
+      if (v === 0) { t.p(x0, yh + 2, C[1]); t.p(x1, yh + 2, C[2]); }
+      else if (v === 1) { t.p(x1, yh + 2, C[2]); t.p(x1 - 1, yh + 2, C[1]); }
+      else t.hl(x0, x1, yh + 2, C[2]);
       break;
     }
     case 'kettle': {
@@ -1287,10 +1320,10 @@ function lookGarb(look: ResidentLook): { g: Garb; rig: Rig; job: Job } {
   if (elder && !fem) g.beard = true;
   switch (job) {
     case 'farmer': g.hat = 'straw'; break;
-    case 'gatherer': g.sleeve = skin; g.belt = ROPE; break;
+    case 'gatherer': g.sleeve = skin; g.belt = ROPE; g.coil = true; break; // むき出しの腕・肩に担ぐ斧・腰の縄
     case 'hunter': g.hat = 'hood'; g.hatR = HOOD; g.quiver = true; break;
-    case 'carpenter': g.apron = LINEN; break;
-    case 'blacksmith': g.apron = LEATHER; g.sleeve = skin; break;
+    case 'carpenter': g.apron = LINEN; g.hat = 'cap'; g.hatR = LINEN; g.pouch = true; break; // 布の頭巾・前掛け・腰の道具袋
+    case 'blacksmith': g.apron = LEATHER; g.apronLong = true; g.sleeve = skin; break; // 広い肩・膝までの革の前掛け・むき出しの腕
     case 'priest': g.robe = ROBE; g.shirt = ROBE; g.sleeve = ROBE; g.skirt = undefined; g.hat = 'cowl'; g.hatR = ROBE; g.symbol = true; g.belt = ROPE; break;
     case 'watchman': g.shirt = GAMB; g.sleeve = GAMB; g.quilt = true; g.hat = 'kettle'; g.skirt = undefined; break;
     case 'gravekeeper': g.robe = CLOAK_BLACK; g.shirt = CLOAK_BLACK; g.sleeve = CLOAK_BLACK; g.skirt = undefined; g.hat = 'hood'; g.hatR = CLOAK_BLACK; g.belt = ROPE; break;
@@ -1301,7 +1334,8 @@ function lookGarb(look: ResidentLook): { g: Garb; rig: Rig; job: Job } {
     case 'exorcist': g.mantle = ASH_CLOAK; g.hat = 'hood'; g.hatR = ASH_CLOAK; g.shirt = CLOAK_BLACK; g.sleeve = ASH_CLOAK; g.skirt = undefined; g.belt = LEATHER; break;
     default: break;
   }
-  const rig = child ? RIG_CHILD : elder ? RIG_ELDER : fem ? RIG_ADULT_F : RIG_ADULT;
+  let rig = child ? RIG_CHILD : elder ? RIG_ELDER : fem ? RIG_ADULT_F : RIG_ADULT;
+  if (job === 'blacksmith' && !child) rig = { ...rig, tw: 4 }; // 鍛冶屋は肩幅の広い厚い体
   return { g, rig, job };
 }
 
@@ -1329,6 +1363,7 @@ function residentPose(job: Job, elder: boolean, v: View, pose: ResidentPose, f: 
   ps.itemL = tools.L;
   const pole = ps.itemR === 'hoe' || ps.itemR === 'spear' || ps.itemR === 'stick' || ps.itemR === 'spade';
   if (pole) ps.R = 'staff';
+  if (job === 'gatherer' && (pose === 'idle' || pose === 'walk')) ps.R = 'shoulder';
   switch (pose) {
     case 'idle': ps.headDy = f; break;
     case 'walk': walkCycle(ps, v, f, elder ? 1 : 3); break;
