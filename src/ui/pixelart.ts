@@ -252,6 +252,23 @@ const ICONS: Record<string, string[]> = {
     '...yy....',
     '....y....',
   ],
+  fog: [
+    '.........',
+    'CCCCC.cc.',
+    '.........',
+    '.cCCCCCC.',
+    '.........',
+    'cc.CCCCCc',
+    '.........',
+  ],
+  corpse: [
+    '.........',
+    '..kkkkk..',
+    'kkwwwwwkk',
+    'kgwwwwwwk',
+    'kkwwwwwkk',
+    '..kkkkk..',
+  ],
   snow: [
     '....w....',
     '.w..w..w.',

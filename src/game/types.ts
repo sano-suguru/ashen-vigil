@@ -108,7 +108,7 @@ export interface Resident {
   pathFail?: number;
   /** 感染した日（設計書 §19）。治れば消える。 */
   infectedDay?: number;
-  /** 司祭に感染を診てもらった日（薬草がない時、一日に一度だけ死を遅らせる）。 */
+  /** 薬草なしで感染を診てもらった日（一度の感染につき一度だけ、死を一日遅らせる）。 */
   treatedDay?: number;
   /** 亡骸の行く末（墓碑に刻む）。 */
   rest?: RestKind;

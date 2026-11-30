@@ -156,7 +156,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
   if (s.forge && count('blacksmith')) forgeWork(g, s, dt);
   // 司祭が傷を癒し、感染を診る（設計書 §19）。
   if (count('priest')) {
-    const sick = g.rOf(s).find((r) => r.infectedDay != null && (s.stock.herb >= 1 || r.treatedDay !== g.clock.day));
+    const sick = g.rOf(s).find((r) => r.infectedDay != null && (s.stock.herb >= 1 || r.treatedDay == null));
     if (sick) Funeral.treatInfection(g, s, sick, null);
     const hurt = g.rOf(s).filter((r) => r.hp < 70).sort((a, b) => a.hp - b.hp)[0];
     if (hurt) hurt.hp = Math.min(100, hurt.hp + 4 * dt * workMul(g, s, 'heal'));
@@ -233,6 +233,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     b.hp = 0;
     b.broken = true;
     if (b.occupants.length) Residents.evacuate(g, b);
+    if (!isWall(b.type)) Funeral.scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     broke++;
   }
   if (broke) { g.navDirty = true; lines.push(`${broke}か所が破られた`); }

@@ -316,7 +316,7 @@ function pickDayTask(g: Game, r: Resident): void {
     }
     case 'priest': {
       // 感染を診る（薬草があれば治し、なければ一日遅らせる）。設計書 §19。
-      const sick = g.rOf(s).filter((o) => o.infectedDay != null && o.inside == null && (s.stock.herb >= 1 || o.treatedDay !== g.clock.day) && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
+      const sick = g.rOf(s).filter((o) => o.infectedDay != null && o.inside == null && (s.stock.herb >= 1 || o.treatedDay == null) && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
       if (sick.length) {
         const o = sick.sort((a, b) => (a.infectedDay ?? 0) - (b.infectedDay ?? 0))[0];
         setTask(r, 'heal', o.x, o.y, o.id);

@@ -206,6 +206,7 @@ export function dropCarried(g: Game): void {
 export function pickDrop(g: Game, id: number): string {
   const d = g.drops.find((o) => o.id === id);
   if (!d) return '';
+  if (g.knight.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   const room = CARRY_MAX - load(g);
   if (room <= 0) return 'これ以上は持てない。';
   const take = Math.min(room, d.amt);
@@ -256,6 +257,7 @@ export function deliver(g: Game, s: Settlement): string {
 /** 縛られている集落の蓄えから食料を受け取る。 */
 export function takeFood(g: Game, s: Settlement, want: number): string {
   if (s.id !== g.boundSid) return '縛られている集落の蓄えからしか受け取れない。';
+  if (g.knight.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   const room = CARRY_MAX - load(g);
   if (room <= 0) return 'これ以上は持てない。';
   const n = Math.min(room, want, Math.floor(s.stock.food));
@@ -274,6 +276,7 @@ export function pileLeft(g: Game, i: number): number {
 
 export function startSalvage(g: Game, i: number): string | null {
   if (pileLeft(g, i) <= 0) return 'もう何も残っていない。';
+  if (g.knight.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= CARRY_MAX) return `これ以上は持てない。（${carryText(g)}）`;
   g.knight.channel = { kind: 'salvage', id: i, t: 0, total: SALVAGE_TIME };
   return null;
@@ -375,6 +378,7 @@ export const HERB_TIME = 2;
 export function startHerb(g: Game, i: number): string | null {
   const p = g.world.props[i];
   if (!p || p.amount <= 0) return 'もう摘める物がない。';
+  if (g.knight.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= CARRY_MAX) return `これ以上は持てない。（${carryText(g)}）`;
   g.knight.channel = { kind: 'herb', id: i, t: 0, total: HERB_TIME };
   return null;

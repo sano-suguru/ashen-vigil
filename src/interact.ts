@@ -1,19 +1,21 @@
 // F キー：調べる・拾う・話す。近くの対象を選び、対話を開く。
 import type { Game } from './game/game';
-import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight, Settlement } from './game/types';
+import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight, Settlement, Corpse, Remains } from './game/types';
 import type { UI, DialogOption } from './ui/ui';
 import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall } from './game/buildings';
 import { priorityBlocker, canAfford, priorityCost, priorityName, tier } from './game/village';
 import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, takeFood, load, carryText, riteBlocker, startRite, CARRY_MAX, startHerb, lordName, forgeIron, gearName } from './game/expedition';
 import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
-import { personLabel, pickLine } from './game/lines';
+import { personLabel } from './game/lines';
 import { eat, priestHeal } from './game/knight';
 import { acceptWanderer, refuseWanderer, follow, followers, askToMove, FOLLOW_MAX, TRIP_NAMES } from './game/travel';
 import { chapelOf, watchCount } from './game/settlement';
 import { JOB_NAMES } from './game/lines';
 import { dist } from './core/math';
-import { localLines } from './game/character';
+import { lineFor } from './game/residents';
+import * as Funeral from './game/funeral';
+import { settlementAt } from './game/settlement';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
@@ -23,7 +25,11 @@ export type Target =
   | { kind: 'pile'; i: number; x: number; y: number }
   | { kind: 'altar'; s: Site }
   | { kind: 'herb'; i: number; x: number; y: number }
-  | { kind: 'place'; s: Site; x: number; y: number };
+  | { kind: 'place'; s: Site; x: number; y: number }
+  | { kind: 'corpse'; c: Corpse }
+  | { kind: 'remains'; r: Remains }
+  | { kind: 'lower'; s?: Settlement }
+  | { kind: 'camp'; x: number; y: number };
 
 export interface InteractHooks {
   rest: () => void;
@@ -42,6 +48,18 @@ export function findTarget(g: Game): Target | null {
   const k = g.knight;
   if (k.dead) return null;
   if (k.channel) return null;
+  const t = findTargetInner(g);
+  // 亡骸を担いでいる時：集落の墓地・灰の碑・聖堂のそばで下ろせば弔いを頼める（設計書 §19）。
+  if (k.corpse != null) {
+    const s = settlementAt(g, k.x, k.y, 10);
+    const rite = !!s && g.bOf(s).some((b) => (b.type === 'graveplot' || b.type === 'ashstele' || b.type === 'chapel') && buildingReach(k, b) < 50);
+    if (rite || !t || t.kind === 'building' || t.kind === 'drop' || t.kind === 'pile' || t.kind === 'herb') return { kind: 'lower', s: rite ? s : undefined };
+  }
+  return t;
+}
+
+function findTargetInner(g: Game): Target | null {
+  const k = g.knight;
   let best: Target | null = null, bd = 22;
   for (const d of g.drops) {
     const dd = dist(k.x, k.y, d.x, d.y);
@@ -59,6 +77,23 @@ export function findTarget(g: Game): Target | null {
     if (s.purified || dist(k.x, k.y, s.altarX, s.altarY) > 34) continue;
     return { kind: 'altar', s };
   }
+  // 亡骸（運ばれていない物）と骨。
+  bd = 22;
+  for (const c of g.corpses) {
+    if (c.carrier != null || Math.abs(c.x - k.x) > 30) continue;
+    const dd = dist(k.x, k.y, c.x, c.y);
+    if (dd < bd) { bd = dd; best = { kind: 'corpse', c }; }
+  }
+  if (best) return best;
+  bd = 16;
+  for (const r of g.remains) {
+    if (Math.abs(r.x - k.x) > 24) continue;
+    const dd = dist(k.x, k.y, r.x, r.y);
+    if (dd < bd) { bd = dd; best = { kind: 'remains', r }; }
+  }
+  if (best) return best;
+  const camp = g.world.camp;
+  if (camp && dist(k.x, k.y, camp.x, camp.y) < 34) return { kind: 'camp', x: camp.x, y: camp.y };
   // 薬草（沼地）。
   bd = 16;
   for (let i = 0; i < g.world.props.length; i++) {
@@ -101,6 +136,10 @@ export function findTarget(g: Game): Target | null {
 
 export function promptText(t: Target, g: Game): { x: number; y: number; z: number; text: string } {
   if (t.kind === 'drop') return { x: t.d.x, y: t.d.y, z: 14, text: `F：落とした${RES_NAMES[t.d.res]}を拾う（${t.d.amt}）` };
+  if (t.kind === 'corpse') return { x: t.c.x, y: t.c.y, z: 12, text: `F：${Funeral.corpseName(g, t.c)}の亡骸を調べる` };
+  if (t.kind === 'remains') return { x: t.r.x, y: t.r.y, z: 10, text: `F：骨を調べる` };
+  if (t.kind === 'camp') return { x: t.x, y: t.y, z: 20, text: 'F：野営の跡を調べる' };
+  if (t.kind === 'lower') return { x: g.knight.x, y: g.knight.y, z: 34, text: t.s ? `F：亡骸を下ろす（${t.s.name}で弔ってもらう）` : 'F：亡骸を下ろす' };
   if (t.kind === 'pile') {
     const k = g.world.piles[t.i]?.kind;
     return { x: t.x, y: t.y, z: 18, text: k === 'scrap' ? 'F：錆びた残骸を漁る' : k === 'arms' ? 'F：武具の残骸を漁る' : 'F：瓦礫を漁る' };
@@ -120,6 +159,10 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
 export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void {
   g.play('ui_open');
   if (t.kind === 'drop') { ui.toast(pickDrop(g, t.d.id)); return; }
+  if (t.kind === 'corpse') return inspectCorpse(g, ui, t.c);
+  if (t.kind === 'remains') return inspectRemains(g, ui, t.r);
+  if (t.kind === 'camp') return inspectCamp(g, ui);
+  if (t.kind === 'lower') { ui.toast(Funeral.lowerCorpse(g, t.s)); return; }
   if (t.kind === 'pile') {
     const why = startSalvage(g, t.i);
     if (why) ui.toast(why);
@@ -139,6 +182,49 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
     return talkResident(g, ui, t.r, hooks);
   }
   return inspectBuilding(g, ui, t.b, hooks);
+}
+
+/** 亡骸を調べる：誰の亡骸か、いつ起き上がるか。担いで運べる（設計書 §19）。 */
+function inspectCorpse(g: Game, ui: UI, c: Corpse): void {
+  const name = Funeral.corpseName(g, c);
+  const r = g.resident(c.rid);
+  const body: string[] = [];
+  if (c.knight) body.push('錆びた鎧の騎士の亡骸。兜の奥は空っぽで、色褪せた陣羽織にだけ、かつての紋章が残っている。');
+  else if (r) body.push(`${personLabel(r.age, r.job, r.sex)}の${r.name}。${r.deathDay}日目に死んだ。${r.deathCause ?? ''}。`);
+  if (c.infected) body.push('傷口が黒ずんでいる。感染で死んだ者は、焼かなければならない。');
+  const day = g.clock.day;
+  if (c.riseDay >= 1e8) body.push('もう起き上がることはない。だが、弔う者を待っている。');
+  else if (c.riseDay <= day) body.push(g.night ? '……指が、動いた気がする。' : '今日の夕暮れには起き上がるだろう。急いで弔わなければ。');
+  else body.push('明日の夕暮れまでに弔わなければ、起き上がる。');
+  const s = g.settlement(c.sid);
+  if (c.staged && s) body.push(`（${s.name}の弔いの場に置かれている。司祭が弔うのを待っている。）`);
+  const opts: DialogOption[] = [];
+  const why = g.knight.corpse != null ? 'もう一人を担いでいる' : load(g) > 0 ? '運んでいる物を納めてから' : '';
+  opts.push({
+    label: '亡骸を担ぐ',
+    note: why ? `　― ${why}` : '（集落の墓地か聖堂で下ろすと、そこで弔ってもらえる）',
+    disabled: !!why,
+    action: () => { const m = Funeral.shoulder(g, c); ui.toast(m ?? `${name}の亡骸を担いだ。`); close(ui, g); },
+  });
+  opts.push({ label: '立ち去る', action: () => close(ui, g) });
+  ui.dialog(`${name}の亡骸`, body, opts);
+}
+
+function inspectRemains(g: Game, ui: UI, rm: Remains): void {
+  const r = g.resident(rm.rid);
+  const body = r ? [`${r.name}の骨。${personLabel(r.age, r.job, r.sex)}だった。${r.deathDay}日目に死んだ。`, Funeral.restText(g, r) || '弔われないまま、ここで崩れた。'] : ['誰の骨か、もう分からない。'];
+  ui.dialog('骨', body, [{ label: '立ち去る', action: () => close(ui, g) }]);
+}
+
+/** 行方知れずの騎士の最期の野営地（設計書 §19）。 */
+function inspectCamp(g: Game, ui: UI): void {
+  reveal(g, 'missing');
+  reveal(g, 'missing:camp');
+  const rec = g.world.lore.find((r) => r.id === 'missing:camp');
+  const body = [rec?.text ?? '冷えた焚き火の跡がある。'];
+  if (!g.missingRest) body.push(g.night ? '（鎧の擦れる音が、どこかでする。）' : '（夜になれば、ここに何かが戻ってくるのだろう。）');
+  else body.push('（騎士は、もうここにはいない。）');
+  ui.dialog('野営の跡', body, [{ label: '立ち去る', action: () => close(ui, g) }]);
 }
 
 /** 場所の目印を調べる：言い伝えや町の記録を読む（古い記録に書き加えられる）。 */
@@ -293,7 +379,7 @@ function talkNpc(g: Game, ui: UI, n: NpcKnight): void {
 function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void {
   const s = g.settlement(r.sid)!;
   const bound = s.id === g.boundSid;
-  const line = pickLine(g.rng, { job: r.job, age: r.age, night: g.night, hungry: r.satiety < 30, hurt: r.hp < 50, grieving: false, local: localLines(g, s) });
+  const line = lineFor(g, r);
   const opts: DialogOption[] = [];
   if (bound && r.job === 'watchman' && r.age >= 15) {
     opts.push({ label: '持ち場を指す', note: '（次に左クリックした所）', action: () => { ui.closeModal(); hooks.beginPlacing(r); } });
@@ -324,6 +410,7 @@ function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void 
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   const status: string[] = [];
   if (r.hp < 50) status.push('傷を負っている');
+  if (r.infectedDay != null) status.push(`感染している（${Funeral.infectionLeft(g, r) <= 1 ? '今日の夕暮れに死ぬ' : `あと${Funeral.infectionLeft(g, r)}日`}。司祭と薬草で治る）`);
   if (r.satiety < 30) status.push('飢えている');
   const where = bound ? '' : `${s.name}の`;
   ui.dialog(`${r.name}　${where}${personLabel(r.age, r.job, r.sex)}・${Math.floor(r.age)}歳`, [`「${line}」`, ...(status.length ? [`（${status.join('・')}）`] : []), ...(bound ? [] : ['（頼み事ができるのは、縛られている集落の住民だけだ。）'])], opts);
@@ -343,11 +430,30 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
   const s = g.settlement(b.sid)!;
   const def = BUILD_DEFS[b.type];
   if (s.fallen) {
-    ui.dialog(`${def.name}の跡`, [`${s.name}の${def.name}だったもの。焼け焦げた梁が、灰の中に突き出している。`], [{ label: '立ち去る', action: () => close(ui, g) }]);
+    // 陥落した集落の跡：最後の記録が「この世界の記録」に入る（設計書 §19）。
+    const body = [`${s.name}の${def.name}だったもの。焼け焦げた梁が、灰の中に突き出している。`];
+    if (b.type === 'graveplot' || b.type === 'ashstele') body.push(...Funeral.graveBody(g, b).slice(1));
+    const fr = s.fallRecord;
+    if (fr) {
+      body.push(`${s.name}は${s.fallenDay}日目に落ちた。死んだ者 ${fr.deaths}人。${fr.last ? `最後に死んだのは${fr.last}（${fr.lastCause}）。` : ''}${fr.fled.length ? `${fr.fled.join('と')}が逃げ延びた。` : ''}`);
+      if (!g.fallSeen.includes(s.id)) {
+        g.fallSeen.push(s.id);
+        g.toasts.push(`「この世界の記録」に${s.name}の最後が書き加えられた。（Tab で手帳）`);
+      }
+    }
+    ui.dialog(`${s.name}の${def.name}の跡`, body, [{ label: '立ち去る', action: () => close(ui, g) }]);
     return;
   }
   const bound = s.id === g.boundSid;
   if (b.type === 'noticeboard') return bound ? priorityBoard(g, ui, s) : settlementBoard(g, ui, s);
+  if (b.type === 'graveplot' || b.type === 'ashstele') {
+    const body = Funeral.graveBody(g, b);
+    if (!bound) body.unshift(`${s.name}の${def.name}。`);
+    const un = Funeral.unburiedText(g, s);
+    if (un) body.push(`（${un}）`);
+    ui.dialog(bound ? def.name : `${s.name}の${def.name}`, body, [{ label: '立ち去る', action: () => close(ui, g) }]);
+    return;
+  }
   const body: string[] = [def.desc];
   if (!bound) body.unshift(`${s.name}の${def.name}。`);
   if (b.progress < 1) body.push(`建設中（${Math.floor(b.progress * 100)}%）`);
@@ -420,15 +526,19 @@ function settlementBoard(g: Game, ui: UI, s: Settlement): void {
   const body = [
     `${s.name}の掲示板。何を建てるかは、この集落の住民が決めている。（頼み事ができるのは、縛られている集落だけだ。）`,
     `${tier(g, s).name}・住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士 ${npc && !npc.gone ? npc.name : 'いない'}`,
-    `蓄え：食料 ${Math.floor(s.stock.food)}・木材 ${Math.floor(s.stock.wood)}・石 ${Math.floor(s.stock.stone)}・鉄 ${Math.floor(s.stock.iron)}`,
+    `蓄え：食料 ${Math.floor(s.stock.food)}・木材 ${Math.floor(s.stock.wood)}・石 ${Math.floor(s.stock.stone)}・鉄 ${Math.floor(s.stock.iron)}・薬草 ${Math.floor(s.stock.herb)}`,
   ];
+  const un = Funeral.unburiedText(g, s);
+  if (un) body.push(un);
   ui.dialog(`${s.name}の掲示板`, body, [{ label: '立ち去る', action: () => close(ui, g) }]);
 }
 
 function priorityBoard(g: Game, ui: UI, s: Settlement): void {
   const body = ['村の大工に、次に何を建てるかを示す。示せるのは一つだけ。他のことは住民に任せる。'];
   body.push(`いまの優先：${s.priority ? priorityName(g, s, s.priority) : 'なし（住民に任せる）'}`);
-  body.push(`蓄え：木材 ${Math.floor(s.stock.wood)}・石 ${Math.floor(s.stock.stone)}・鉄 ${Math.floor(s.stock.iron)}`);
+  body.push(`蓄え：木材 ${Math.floor(s.stock.wood)}・石 ${Math.floor(s.stock.stone)}・鉄 ${Math.floor(s.stock.iron)}・薬草 ${Math.floor(s.stock.herb)}`);
+  const un = Funeral.unburiedText(g, s);
+  if (un) body.push(un);
   const pending = g.bOf(s).filter((b) => b.progress < 1 || b.upgrade).map((b) => (b.upgrade ? '鍛冶場の増築' : BUILD_DEFS[b.type].name));
   if (pending.length) body.push(`建設中：${pending.join('、')}`);
   const opts: DialogOption[] = CHOOSABLE.map((t: BuildingType) => {

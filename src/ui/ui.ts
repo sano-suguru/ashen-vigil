@@ -18,10 +18,50 @@ import { BIOME_NAMES } from '../world/terrain';
 import { RELICS, type RelicId } from '../world/specials';
 import { GEAR, SLOT_NAMES, gearName, relicName, equipRelic } from '../game/expedition';
 import { starMap } from '../game/lore';
+import * as Funeral from '../game/funeral';
+import * as Records from '../game/records';
 import type { GearSlot } from '../game/types';
 
-const WEATHER_NAMES: Record<string, string> = { clear: '晴れ', cloudy: '曇り', rain: '雨', storm: '雷雨', snow: '雪' };
-const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', rain: 'rain', storm: 'storm', snow: 'snow' };
+const WEATHER_NAMES: Record<string, string> = { clear: '晴れ', cloudy: '曇り', rain: '雨', storm: '雷雨', snow: '雪', fog: '霧' };
+const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', rain: 'rain', storm: 'storm', snow: 'snow', fog: 'fog' };
+
+/** 遊び方の画面の心得（第1〜第5段階の行動）。 */
+const HOWTO_TIPS: [string, string[]][] = [
+  ['戦う', [
+    '攻撃・防御・回避はスタミナを使う。振り回せば息が切れる。体力は自然には戻らない。食べるか、昼に聖堂の司祭に診てもらえ。',
+    '松明は闇を払い、死霊と凍え屍を弱らせる。だが盾は持てない。骸骨兵と屍騎士は盾で身を守る。構えを崩せ。',
+  ]],
+  ['村を守る', [
+    '騎士が決められるのは、掲示板で「次に建てる物」と、見張りの持ち場だけ。昼なら家か聖堂で夕方まで休める。夜は休めない。',
+    '鉄は村では採れない。昼に廃村の瓦礫を漁って持ち帰り、鍛冶場で武具を打たせよ。穢れた祭壇の主を討って祭壇を砕けば、その地からは死者が湧かない。',
+  ]],
+  ['世界を歩く', [
+    '鉄や食料・薬草は、ほかの集落の聖堂か倉庫で納められる。旅の者には「ついて来い」と言えば、集落まで連れていける。',
+    '騎士のいない聖堂で儀式を行えば、そこに縛られ直す。縛られた集落が落ちたら、次に倒れる前に移れ。',
+  ]],
+  ['弔う', [
+    '死者は弔わなければ、次の日の夕暮れに起き上がる。司祭が墓地に葬るか、木材で焼く。手が足りなければ、亡骸を F で担いで墓地へ運べ。',
+    '弔われずに起き上がった死者が増えると、近くの浄化した地がまた穢れる。噛まれた者は感染する。三日目の夕暮れまでに、司祭と薬草で治せ。',
+  ]],
+];
+
+/** 手帳の手引き（Tab で開く最後の頁）。 */
+const GUIDE: [string, string][] = [
+  ['守る', '夜は墓所と廃村から死者が来る。夕方の見張りの言葉で、静かな夜か大きな群れかが分かる。見張りの持ち場は、見張りと話して左クリックで指す。'],
+  ['建てる', '掲示板で次に建てる物を一つだけ示せる。墓地が埋まりかけたら「墓地を広げる」を選べ（石 15）。'],
+  ['鉄と武具', '廃村の瓦礫・灰の荒野の錆びた残骸・古戦場の武具の残骸から鉄を拾う。運べるのは鉄・食料・薬草を合わせて 10 まで。鍛冶場で鉄を払って頼むと、昼のうちに打ち上がる。'],
+  ['浄化', '祭壇に近づくと主が現れる。主を討ったその日のうちに祭壇を壊せ。浄化した地は住民が資材を拾い、畑を作る。浄化していない祭壇の周りは、日ごとに黒く穢れが広がり、その上の畑は実らない。'],
+  ['弔い', '亡骸は司祭が運んで弔う。墓地に空きがあれば埋葬、なければ木材 10 で火葬。感染で死んだ者は必ず焼く。弔わなければ、死んだ後の最初の夜明けを越えた次の夕暮れに、その人の姿のまま起き上がる。'],
+  ['担ぐ', '何も運んでいない時、亡骸を F で担げる。集落の墓地・灰の碑・聖堂のそばで F を押せば下ろし、そこで弔ってもらえる。'],
+  ['感染', '屍者に噛まれた者は、約 4 割で感染する。感染した日から数えて三日目の夕暮れに死に、その夜のうちに起き上がる。司祭が薬草を使えば治る。薬草がなければ一度だけ一日延びる。'],
+  ['再び穢れる', '弔われずに起き上がった死者は、1200 歩以内の浄化した地に穢れを溜める。5 つ溜まると祭壇と主が戻る。溜まりは 7 日ごとに一つ減る。'],
+  ['運ぶ・案内', 'ほかの集落の聖堂か倉庫で、運んできた物を納められる。旅の者や移り住む者は「ついて来い」で 3 人まで連れていける。'],
+  ['聖堂を移す', '騎士のいない聖堂を調べて儀式を行えば、そこに縛られ直す。縛られた集落が落ちたら、次に倒れる前に別の聖堂へ。'],
+  ['天候', '雨と嵐の夜は篝火と松明が弱る。霧の夜は見張りも兆しを掴みにくい。雪の日は足取りが重い。春と嵐の日は浅瀬が渡れず、冬は川が凍ってどこでも渡れる。'],
+  ['変わり種', '沼の溺れ屍は斬ると泥を撒いて足を遅くする。灰の荒野の灰被りは倒れる時に灰を撒く。高地と冬の凍え屍は硬いが火に弱い。森の枝絡みは木の間で待ち伏せる。'],
+  ['手帳', '頁は、住民・知っている集落・古い記録・この世界の記録・手引き。陥落した集落の跡を調べれば、その最後が記録に残る。'],
+  ['人物の記録', '住民の頁から、その人の記録を書き出し・読み込みできる。読み込んだ人は流れ者として門に来る。世界が終わる時に選んだ一人は、次の世界へ引き継がれる。'],
+];
 
 export interface DialogOption {
   label: string;
@@ -88,7 +128,7 @@ export class UI {
   /** 開いている画面の種類。 */
   mode: 'none' | 'dialog' | 'notebook' | 'menu' | 'intro' | 'fallen' = 'none';
   /** 住民手帳の頁（住民・集落）。 */
-  notebookPage: 'people' | 'places' | 'lore' = 'people';
+  notebookPage: 'people' | 'places' | 'lore' | 'world' | 'guide' = 'people';
   /** 始まりの画面に出す、この世界の一言（性格）。 */
   worldIntro: string | null = null;
   tracked: number | null = null;
@@ -190,19 +230,22 @@ export class UI {
       this.offhand.classList.toggle('torch', oh === 'torch');
     }
 
-    const iron = k.carrying.iron ?? 0, food = k.carrying.food ?? 0;
+    const iron = k.carrying.iron ?? 0, food = k.carrying.food ?? 0, herb = k.carrying.herb ?? 0;
     const fl = followers(g).length;
-    const ck = `${iron}|${food}|${fl}`;
+    const corpse = k.corpse != null ? Funeral.corpseName(g, Funeral.corpseOf(g, k.corpse) ?? { id: -1, rid: -1, x: 0, y: 0, sid: -1, riseDay: 0 }) : '';
+    const ck = `${iron}|${food}|${herb}|${fl}|${corpse}`;
     if (this.carry.dataset.k !== ck) {
       this.carry.dataset.k = ck;
       this.carry.innerHTML = '';
-      const any = iron + food + fl > 0;
+      const any = iron + food + herb + fl > 0 || !!corpse;
       this.carry.style.display = any ? '' : 'none';
-      if (iron + food > 0) {
+      if (iron + food + herb > 0) {
         if (iron) this.carry.append(icon('iron'), el('span', '', String(iron)));
         if (food) this.carry.append(icon('food'), el('span', '', String(food)));
+        if (herb) this.carry.append(icon('herb'), el('span', '', String(herb)));
         this.carry.append(el('span', 'small', `運ぶ ${load(g)}/${CARRY_MAX}`));
       }
+      if (corpse) this.carry.append(icon('corpse'), el('span', 'small', `${corpse}の亡骸を担いでいる`));
       if (fl) this.carry.append(icon('people'), el('span', 'small', `連れ ${fl}/${FOLLOW_MAX}`));
     }
     for (const t of g.toasts) this.toast(t);
@@ -566,6 +609,54 @@ export class UI {
     p.appendChild(el('div', 'hint small', 'W/S：選ぶ　F：位置を示す　Tab：集落の頁　Esc：閉じる'));
   }
 
+  /** 住民手帳の「この世界の記録」の頁：陥落した集落の最後と、遊んでいる間に起きたこと（設計書 §19）。 */
+  worldRecord(g: Game): void {
+    this.mode = 'notebook';
+    this.notebookPage = 'world';
+    const p = this.openPanel('notebook');
+    p.appendChild(el('h2', '', '住民手帳　― この世界の記録'));
+    const box = el('div', 'chron parch');
+    const fallen = g.settlements.filter((s) => s.fallen && g.fallSeen.includes(s.id));
+    for (const s of fallen) {
+      const fr = s.fallRecord;
+      const line = el('div', 'chron-line death');
+      line.append(el('span', 'd small', `${s.name}の跡`), el('span', '', fr
+        ? `${fr.founded > 0 ? fr.founded + '日目に開かれ、' : ''}${s.fallenDay}日目に落ちた。死んだ者 ${fr.deaths}人。${fr.last ? `最後に死んだのは${fr.last}（${fr.lastCause}）。` : ''}${fr.fled.length ? `${fr.fled.join('と')}が逃げ延びた。` : '逃げ延びた者はいない。'}`
+        : `${s.fallenDay}日目に落ちた。`));
+      box.appendChild(line);
+      if (fr?.names.length) {
+        const sub = el('div', 'chron-line info');
+        sub.append(el('span', 'd small', ''), el('span', 'small', fr.names.map((n) => `${n.name}（${n.day}日目・${n.cause}）`).join('、')));
+        box.appendChild(sub);
+      }
+    }
+    const left = g.settlements.filter((s) => s.fallen && !g.fallSeen.includes(s.id)).length;
+    if (left) box.appendChild(el('p', 'small', `まだ訪ねていない陥落の跡が${left}つある。跡の瓦礫を調べれば、その集落の最後が分かる。`));
+    // 弔いと蘇り：この世界で死んだ者の行く末を数える。
+    const dead = g.residents.filter((r) => !r.alive);
+    const count = (k: string) => dead.filter((r) => r.rest === k).length;
+    const sum = el('div', 'chron-line info');
+    sum.append(el('span', 'd small', '死者の行く末'), el('span', '', `死んだ者 ${dead.length}人　埋葬 ${count('buried')}・火葬 ${count('burned')}・起き上がった ${count('risen') + count('slain')}（うち騎士が討った ${count('slain')}）・弔いを待つ ${g.corpses.filter((c) => !c.knight).length}`));
+    box.appendChild(sum);
+    const defiled = g.world.sites.filter((s) => (g.siteState[s.id]?.defiled ?? 0) > 0);
+    if (defiled.length) {
+      const d = el('div', 'chron-line bad');
+      d.append(el('span', 'd small', '再び穢れた地'), el('span', '', defiled.map((s) => `${s.name}${s.purified ? '（再び浄化）' : ''}`).join('、')));
+      box.appendChild(d);
+    }
+    const near = g.world.sites.filter((s) => s.purified && (g.siteState[s.id]?.taint ?? 0) >= 3);
+    if (near.length) {
+      const d = el('div', 'chron-line bad');
+      d.append(el('span', 'd small', '穢れが戻りかけた地'), el('span', '', near.map((s) => `${s.name}（溜まり ${g.siteState[s.id].taint}/${Funeral.TAINT_MAX}）`).join('、')));
+      box.appendChild(d);
+    }
+    if (!fallen.length && !dead.length) box.appendChild(el('p', '', 'まだ、何も刻まれていない。'));
+    p.appendChild(box);
+    p.appendChild(el('div', 'small', '弔われずに起き上がった死者は、近くの浄化した場所に穢れを溜める。溜まりが満ちれば、その地は再び穢れる。'));
+    p.appendChild(this.optionList([{ label: '手引きの頁へ', action: () => this.guide(g) }, { label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
+    p.appendChild(el('div', 'hint small', 'Tab：手引きの頁　Esc：閉じる'));
+  }
+
   /** 住民手帳の「集落」の頁：訪れた集落の、最後に見た時の様子。 */
   places(g: Game): void {
     this.mode = 'notebook';
@@ -612,7 +703,7 @@ export class UI {
       line.append(el('span', 'd small', 'この世界'), el('span', '', `${TRAITS[t].name}。${TRAITS[t].desc}`));
       box.appendChild(line);
     }
-    const recs = g.world.lore.filter((r) => g.loreSeen.includes(r.id));
+    const recs = [...g.world.lore, ...g.extraLore].filter((r) => g.loreSeen.includes(r.id));
     for (const r of recs) {
       const line = el('div', 'chron-line info');
       line.append(el('span', 'd small', r.title), el('span', '', r.text));
@@ -620,6 +711,23 @@ export class UI {
     }
     const left = g.world.lore.length - recs.length;
     if (left > 0) box.appendChild(el('p', 'small', `まだ知らない記録が${left}つある。墓所や廃村、遠くに見える場所を訪ねれば、何が起きたのかが分かるかもしれない。`));
+    p.appendChild(box);
+    p.appendChild(this.optionList([{ label: 'この世界の記録の頁へ', action: () => this.worldRecord(g) }, { label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
+    p.appendChild(el('div', 'hint small', 'Tab：この世界の記録の頁　Esc：閉じる'));
+  }
+
+  /** 住民手帳の「手引き」の頁：できることを、事柄ごとに（第3〜第5段階）。 */
+  guide(g: Game): void {
+    this.mode = 'notebook';
+    this.notebookPage = 'guide';
+    const p = this.openPanel('notebook');
+    p.appendChild(el('h2', '', '住民手帳　― 手引き'));
+    const box = el('div', 'chron parch');
+    for (const [head, text] of GUIDE) {
+      const line = el('div', 'chron-line info');
+      line.append(el('span', 'd small', head), el('span', '', text));
+      box.appendChild(line);
+    }
     p.appendChild(box);
     p.appendChild(this.optionList([{ label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
     p.appendChild(el('div', 'hint small', 'Tab/Esc：閉じる'));
@@ -654,6 +762,15 @@ export class UI {
       : `${r.deathDay}日目に死去・享年${Math.floor(r.age)}`;
     d.appendChild(el('div', 'nb-sub', sub));
     if (!r.alive && r.deathCause) d.appendChild(el('div', 'nb-sub', r.deathCause));
+    if (!r.alive) {
+      const rest = Funeral.restText(g, r);
+      if (rest) d.appendChild(el('div', 'nb-sub', rest));
+    }
+    if (r.alive && r.infectedDay != null) {
+      const left = Funeral.infectionLeft(g, r);
+      d.appendChild(el('div', 'nb-sub warn', `感染している（${left <= 1 ? '今日の夕暮れに死んで起き上がる' : `あと${left}日`}）。司祭が薬草を使えば治る。`));
+    }
+    if (r.legacy) d.appendChild(el('div', 'nb-sub', `遠い土地（${r.legacy.world.settlement}）から来た人。`));
     if (r.alive) {
       const st = (name: string, v: number) => {
         const s = el('div', 'nb-stat');
@@ -688,6 +805,14 @@ export class UI {
     if (fam.children.length === 1) fam.appendChild(el('div', 'nb-none', '身寄りはない。'));
     d.appendChild(fam);
     d.appendChild(el('h4', '', '人物の記録'));
+    // 世界の外へ持ち出せる形で書き出す・読み込む（設計書 §19。第6段階の下準備）。
+    const io = el('div', 'rec-io');
+    const ex = el('div', 'track-btn', '記録を書き出す');
+    ex.onclick = () => { Records.download(Records.makeRecord(g, r)); this.toast(`${r.name}の記録を書き出した。`); };
+    const im = el('div', 'track-btn', '記録を読み込む');
+    im.onclick = () => Records.pickFile((text) => this.toast(text ? Records.importText(g, text) : '記録が読めなかった。'));
+    io.append(ex, im);
+    d.appendChild(io);
     for (const n of r.record.slice().reverse()) {
       const line = el('div', 'rec');
       line.append(el('span', 'd small', `${n.day}日目`), el('span', '', n.text));
@@ -818,6 +943,7 @@ export class UI {
       '死者が起き上がり、国は滅んだ。街道の村々は焼け落ち、墓所は口を開けたまま夜を待っている。',
       '焼け残った聖堂のまわりに、四人の生き残りが身を寄せている。灰の野の向こうにも、まだいくつか、人の火が残っているという。',
       'あなたは聖堂に縛られた不死の騎士。倒れても鐘の音とともに聖堂で目覚める。だが聖堂が崩れれば、もう目覚めることはない。',
+      '死者は弔わなければ起き上がる。弔われぬ死者が増えれば、一度清めた地もまた穢れる。',
       '世界はあなたがいなくても動く。集落は生まれ、育ち、落ちる。村を守り続けるのも、旅に出るのも、あなたの自由だ。終わりはない。',
     ]) story.appendChild(el('p', '', t));
     if (this.worldIntro) story.appendChild(el('p', '', this.worldIntro));
@@ -825,7 +951,7 @@ export class UI {
     const keys = el('div', 'keys');
     const rows: [string, string][] = [
       ['WASD', '歩く'], ['左クリック', '斬る'], ['右クリック', '盾で守る'], ['Space', '転がって避ける'],
-      ['F', '調べる・話す'], ['R', '盾と松明'], ['Q / E', 'カメラを回す'], ['ホイール', '寄る・引く'],
+      ['F', '調べる・話す・担ぐ'], ['R', '盾と松明'], ['Q / E', 'カメラを回す'], ['ホイール', '寄る・引く'],
       ['Tab', '住民手帳'], ['Esc', 'メニュー'],
     ];
     for (const [k, v] of rows) {
@@ -835,18 +961,10 @@ export class UI {
     }
     p.appendChild(keys);
     const tips = el('div', 'tips small');
-    for (const t of [
-      '攻撃・防御・回避はスタミナを使う。振り回せば息が切れる。',
-      '体力は自然には戻らない。食べるか、昼に聖堂の司祭に診てもらえ。',
-      '松明は闇を払い、死霊を弱らせる。だが盾は持てない。',
-      '骸骨兵は盾で身を守る。構えを崩すか、背後を取れ。',
-      '騎士が決められるのは、掲示板で「次に建てる物」と、見張りの持ち場だけ。',
-      '昼なら家か聖堂で夕方まで休める。夜は休めない。',
-      '鉄は村では採れない。昼に廃村の瓦礫を漁って持ち帰り、鍛冶場で武具を打たせよ。',
-      '穢れた祭壇の主を討ち、祭壇を砕けば、その地からは死者が湧かなくなる。',
-      '鉄や食料は、ほかの集落の聖堂か倉庫で納められる。旅の者には「ついて来い」と言えば、集落まで連れていける。',
-      '騎士のいない聖堂で儀式を行えば、そこに縛られ直す。縛られた集落が落ちたら、次に倒れる前に移れ。',
-    ]) tips.appendChild(el('p', '', '・' + t));
+    for (const [head, list] of HOWTO_TIPS) {
+      tips.appendChild(el('p', 'tip-head', `― ${head} ―`));
+      for (const t of list) tips.appendChild(el('p', '', '・' + t));
+    }
     p.appendChild(tips);
     const row = el('div', 'start-row');
     row.appendChild(this.optionList([{
@@ -872,8 +990,21 @@ export class UI {
     const last = g.chronicle[g.chronicle.length - 1];
     p.appendChild(el('p', 'center', last?.text ?? '村は滅んだ。'));
     p.appendChild(el('p', 'center small', `${g.clock.day}日目。${g.stats.killed}体の死者を討った。生まれた子は${g.stats.births}人、失った命は${g.stats.deaths}人。集落は${g.settlements.length}を数えた。`));
+    // 人物の記録の引き継ぎ（設計書 §19）：最後まで生きていた人から一人を選ぶ。
+    const cands = Records.endCandidates(g);
+    const start = (r: Resident | undefined) => { Records.bequeath(g, r); this.mode = 'none'; this.onNewWorld?.(); };
+    const opts: DialogOption[] = [];
+    if (cands.length) {
+      p.appendChild(el('p', 'center', '次の世界へ、誰の記録を引き継ぐか。選んだ人は、新しい世界に流れ者として現れる。'));
+      for (const r of cands) opts.push({ label: r.name, note: `　${Records.personLine(r)}・${g.settlement(r.sid)?.name ?? '旅の空'}`, action: () => start(r) });
+      opts.push({ label: '誰も引き継がずに始める', action: () => start(undefined) });
+    } else {
+      const legend = Records.legendCandidate(g);
+      p.appendChild(el('p', 'center', legend ? `生き残った者はいない。${legend.name}の名が、新しい世界の言い伝えとして残る。` : '生き残った者はいない。'));
+      opts.push({ label: '新しい世界を始める', action: () => start(legend) });
+    }
     const row = el('div', 'start-row');
-    row.appendChild(this.optionList([{ label: '新しい世界を始める', action: () => { this.mode = 'none'; this.onNewWorld?.(); } }], 0));
+    row.appendChild(this.optionList(opts, 0));
     p.appendChild(row);
   }
 }

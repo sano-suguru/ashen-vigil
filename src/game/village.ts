@@ -9,6 +9,7 @@ import { seasonOf } from './time';
 import { SMITHY_UPGRADE } from './expedition';
 import { chapelOf } from './settlement';
 import { KIND_LAYOUT } from './character';
+import { scorch } from './funeral';
 import type { Stock, Site, Settlement } from './types';
 
 /** 歩行格子を地形＋建物から作り直す。 */
@@ -395,6 +396,8 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
     const s = g.settlement(b.sid);
     g.report(s, `${s && s.id !== g.boundSid ? s.name + 'の' : ''}${name}が破られた！`, 'bad', b.type === 'chapel' || b.type === 'house');
     g.play(isWall(b.type) ? 'wall_hit' : 'door_break', b.x, b.y, 1.3);
+    // 壊れた家のまわりに焦げ跡が残る（日がたつと草が戻る。設計書 §19）。
+    if (!isWall(b.type)) scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     g.shake = Math.max(g.shake, 0.4);
     return true;
   }

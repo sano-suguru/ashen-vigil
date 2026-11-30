@@ -307,7 +307,7 @@ export function infectionLeft(g: Game, r: Resident): number {
   return r.infectedDay == null ? 0 : r.infectedDay + 2 - g.clock.day + 1;
 }
 
-/** 司祭が感染を診る。薬草があれば治り、なければ一日だけ延びる（一日に一度）。治ったら true。 */
+/** 司祭が感染を診る。薬草があれば治り、なければ一日だけ延びる（一度の感染につき一度だけ）。 */
 export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident | null): 'cured' | 'delayed' | 'none' {
   if (r.infectedDay == null) return 'none';
   if (s.stock.herb >= 1) {
@@ -318,7 +318,7 @@ export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident
     g.report(s, `${s.id === g.boundSid ? '' : s.name + 'で、'}${by ? by.name : '司祭'}が薬草で${r.name}の感染を治した。（薬草 -1）`, 'good');
     return 'cured';
   }
-  if (r.treatedDay === g.clock.day) return 'none';
+  if (r.treatedDay != null) return 'none';
   r.treatedDay = g.clock.day;
   r.infectedDay += 1;
   g.note(r, '司祭の祈りで、黒ずみの広がりが一日遅れた。薬草があれば治るのだが。');

@@ -1,6 +1,6 @@
 // 地面。地形を 1 単位 1 画素で焼き、256 四方の塊に分けて描く。
 // 世界全体を始めに焼くと重いので、見えている所（と少し先）だけを必要な時に焼き、遠い塊は捨てる。
-import { World, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_ASH, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
+import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_ASH, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
 import { hash2, valueNoise } from '../core/rng';
 
@@ -83,6 +83,12 @@ export class Ground {
     const img = ctx.createImageData(CHUNK, CHUNK);
     const d = img.data;
     const seed = world.seed;
+    // 第5段階：穢れの広がり・焦げ跡・凍った川と増した浅瀬（設計書 §19）。この塊にかかる物だけを見る。
+    const X0 = cx * CHUNK, Y0 = cy * CHUNK, X1 = X0 + CHUNK, Y1 = Y0 + CHUNK;
+    const hit = (o: { x: number; y: number; r: number }) => o.x + o.r > X0 && o.x - o.r < X1 && o.y + o.r > Y0 && o.y - o.r < Y1;
+    const blights = world.blights.filter(hit).map((b) => ({ ...b, inner: (world.sites[b.site]?.r ?? 0) * 0.75 }));
+    const scorches = world.scorches.filter(hit);
+    const frozen = world.riverMode === 'frozen', flood = world.riverMode === 'flood';
     for (let py = 0; py < CHUNK; py++) {
       const y = cy * CHUNK + py;
       for (let px = 0; px < CHUNK; px++) {
@@ -136,6 +142,49 @@ export class Ground {
           else if (h < 0.012) { r = 110; gg = 56; b = 36; } // 錆
         }
         if (g === G_FIELD && (y + Math.floor(valueNoise(x / 80, 0, seed) * 6)) % 6 < 2) { r *= 0.82; gg *= 0.8; b *= 0.78; } // 畝の跡
+        const wet = g === G_WATER || g === G_FORD;
+        if (wet && frozen) {
+          // 凍った川：青白い氷と、ひびの筋。
+          const ice = 0.9 + valueNoise(x / 20, y / 20, seed + 61) * 0.2;
+          r = 150 * ice; gg = 166 * ice; b = 180 * ice;
+          if (Math.abs(valueNoise(x / 11, y / 11, seed + 63) - 0.5) < 0.02) { r *= 0.78; gg *= 0.8; b *= 0.84; }
+          if (h > 0.992) { r = 214; gg = 224; b = 230; }
+        } else if (g === G_FORD && flood) {
+          // 増した浅瀬：濁った深い水。
+          r = 46 + h * 6; gg = 52 + h * 6; b = 52 + h * 4;
+          const streak = Math.sin(y * 0.3 + valueNoise(x / 9, y / 22, seed) * 6);
+          if (streak > 0.9) { r += 18; gg += 16; b += 10; }
+        }
+        if (!wet) {
+          for (const bl of blights) {
+            const dx = x - bl.x, dy = y - bl.y;
+            if (Math.abs(dx) > bl.r || Math.abs(dy) > bl.r) continue;
+            const dd = Math.sqrt(dx * dx + dy * dy);
+            const edge = bl.r * (0.88 + valueNoise(x / 60, y / 60, seed + 91) * 0.24);
+            if (dd >= edge || dd < bl.inner) continue;
+            // 黒く病んだ地面：縁ほど薄く、病んだ緑の縁取りと紫黒の筋。
+            const t = Math.min(1, (edge - dd) / 50) * Math.min(1, (dd - bl.inner) / 30 + 0.4);
+            const k = 0.72 * t;
+            r = r * (1 - k) + 26 * k; gg = gg * (1 - k) + 24 * k; b = b * (1 - k) + 28 * k;
+            if (edge - dd < 5) { r += 14; gg += 20; b += 4; }
+            if (Math.abs(valueNoise(x / 16, y / 16, seed + 93) - 0.5) < 0.022) { r = r * 0.6 + 52 * 0.4; gg = gg * 0.6 + 30 * 0.4; b = b * 0.6 + 50 * 0.4; }
+            break;
+          }
+          for (const sc of scorches) {
+            const dx = x - sc.x, dy = y - sc.y;
+            if (Math.abs(dx) > sc.r * 1.2 || Math.abs(dy) > sc.r * 1.2) continue;
+            const dd = Math.sqrt(dx * dx + dy * dy);
+            const edge = sc.r * (0.8 + valueNoise(x / 9, y / 9, seed + 95) * 0.4);
+            if (dd >= edge) continue;
+            const grown = Math.min(1, sc.age / REGROW_DAYS);
+            if (!sc.regrow) {
+              // 焦げた地面：日がたつほど薄れ、草の芽が増える。
+              const k = 0.85 * (1 - grown) * Math.min(1, (edge - dd) / 6 + 0.3);
+              r = r * (1 - k) + 30 * k; gg = gg * (1 - k) + 26 * k; b = b * (1 - k) + 22 * k;
+            }
+            if (h > 1 - grown * (sc.regrow ? 0.55 : 0.3)) { r = 70 + h * 18; gg = 86 + h * 18; b = 50 + h * 8; }
+          }
+        }
         const i = (px + py * CHUNK) * 4;
         d[i] = r; d[i + 1] = gg; d[i + 2] = b; d[i + 3] = 255;
         col = pal[0];

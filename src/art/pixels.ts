@@ -1637,6 +1637,31 @@ function deadKnightPose(v: View, pose: UndeadPose, f: number): Pose {
   return ps;
 }
 
+/** 骨（起き上がって討たれた者・弔われなかった者。設計書 §19）。 */
+export function bonesSprite(v: number): Sprite {
+  const key = `bones|${v % 2}`;
+  const hit = undeadCache.get(key);
+  if (hit) return hit;
+  let b = makeBuf(RW, RH, RAX, RAY);
+  part(b, (t) => {
+    t.line(-6, -1, 1, -2, BONE[1]); t.p(-7, -1, BONE[0]); t.p(2, -2, BONE[0]);
+    t.line(-2, -4, 3, -1, BONE[2]); t.p(-3, -4, BONE[0]);
+    for (let i = 0; i < 3; i++) t.hl(-1 + i, 2 + i, -5 + i, BONE[i ? 1 : 0]);
+  });
+  part(b, (t) => {
+    t.rect(-6, -7, 5, 4, BONE[1]);
+    t.hl(-6, -2, -7, BONE[0]);
+    t.clr(-6, -7); t.clr(-2, -7);
+    t.p(-5, -5, SLIT); t.p(-3, -5, SLIT); t.p(-4, -4, SLIT);
+    t.hl(-5, -3, -3, BONE[2]);
+  });
+  if (v % 2) b = b.flipped();
+  b.tint(hex('#8e887a'), 0.2);
+  const s = b.sprite();
+  undeadCache.set(key, s);
+  return s;
+}
+
 export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame: number, variant?: UndeadVariant): Sprite {
   const f = wrap(frame, frames(pose));
   const key = `${kind}|${dir}|${pose}|${f}|${variant ?? ''}`;
