@@ -412,7 +412,8 @@ function angOf(v: View, s: Side, st: ArmSt): number {
 function drawHuman(b: Buf, g: Garb, r: Rig, v: View, ps: Pose, rNear: boolean): void {
   const hipY = -r.leg - ps.bob + ps.crouch;
   const ys = hipY - r.torso;
-  const yh = ys - r.head + 1 - (r.neck ?? 0) + r.stoop + ps.headDy;
+  // 前かがみは横から見ると頭が深く下がるが、正面・背面では一段だけ（頭が肩に埋まらないように）。
+  const yh = ys - r.head + 1 - (r.neck ?? 0) + (v === 1 ? r.stoop : Math.min(1, r.stoop)) + ps.headDy;
   const hx = ps.headDx - (v === 1 ? r.stoop * 2 : 0); // 曲がった背は、横から見ると頭が前へ突き出る
   const a = r.armW;
   const shoulder = (s: Side): [number, number] => {
@@ -727,13 +728,15 @@ function drawTorso(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number, p
     if (g.emblem && v === 3) t.hl(-1, 0, ys + 3, Tr[2]);
   }
   if (g.torn) {
-    for (let y = ys; y < hipY; y++) {
+    // 破れ目は胴の下半分と裾に寄せ、数を絞る（細かく散らすと迷彩のようなノイズになる）。
+    for (let y = ys + Math.floor((hipY - ys) / 2); y < hipY; y++) {
       for (let x = x0; x <= x1; x++) {
         const hsh = hash(x, y, 5);
-        if (hsh < 0.13) t.p(x, y, g.skin[1]);
-        else if (hsh > 0.93) t.p(x, y, hex('#4a2620'));
+        if (hsh < 0.12) t.p(x, y, g.skin[2]);
+        else if (hsh > 0.95) t.p(x, y, hex('#4a2620'));
       }
     }
+    t.p(x0 + 1, ys + 2, hex('#4a2620')); // 胸の古い血の染み
   }
   if (g.symbol && v === 0) {
     t.vl(-1, ys + 2, ys + 5, GOLD[0]);
@@ -858,7 +861,7 @@ function drawHead(t: Buf, g: Garb, r: Rig, v: View, hx: number, yh: number, ys: 
     const ec = zombie ? ZEYE : EYE;
     if (v === 0 && small) {
       // 小さな顔は目を描かず、鼻筋の陰だけ（屍者は光る目）。
-      if (zombie) { t.p(hx - 1, eyeY, ec); t.p(hx, eyeY, ec); }
+      if (zombie) { t.p(hx - 1, eyeY, ec); t.p(hx, eyeY, S[3]); t.p(hx, eyeY + 1, S[3]); } // 片目だけ淡く光り、もう片方は暗い眼窩
       else t.p(hx, eyeY + 1, S[2]);
     } else if (v === 0) {
       t.p(hx - 2, eyeY, ec); t.p(hx + 1, eyeY, ec);
