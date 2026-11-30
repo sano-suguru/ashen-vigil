@@ -18,7 +18,7 @@ import { isStanding } from './buildings';
 import { chapelOf, chapelStanding, inRing } from './settlement';
 import { N_FREE, IRON_PER_PILE } from '../world/world';
 import { variantFor, applyVariant } from './undead';
-import * as Funeral from './funeral';
+import * as Miasma from './miasma';
 
 /** 騎士が運べる量（鉄と食料を合わせて）。 */
 export const CARRY_MAX = 10;
@@ -299,7 +299,7 @@ function finishSalvage(g: Game, i: number): void {
 
 /** 祭壇を壊せるか（主を倒した日のうち）。 */
 export function canBreakAltar(g: Game, s: Site): boolean {
-  if (s.purified) return false;
+  if (!Miasma.altarUp(g, s)) return false;
   const st = g.siteState[s.id];
   return st.lordDownDay === g.clock.day && !lordOf(g, s.id);
 }
@@ -308,42 +308,13 @@ export function startBreakAltar(g: Game, s: Site): void {
   g.knight.channel = { kind: 'altar', id: s.id, t: 0, total: ALTAR_TIME };
 }
 
+/** プレイヤーの騎士が祭壇を砕いた（§20：穢れが残れば鎮まりかけ、25 を切れば浄化される）。 */
 export function purify(g: Game, s: Site): void {
-  s.purified = true;
-  const st = g.siteState[s.id];
-  st.wood = s.kind === 'ruin' ? 60 : 20;
-  st.stone = s.kind === 'ruin' ? 80 : 40;
-  for (const u of g.undead) if (u.leash === s.id && u.deadT <= 0) u.burnT = Math.max(u.burnT, 0.01);
-  g.play('bell_dawn');
-  g.shake = Math.max(g.shake, 0.5);
-  g.addFx({ kind: 'heal', x: s.altarX, y: s.altarY, z: 10, life: 2 });
-  const again = (st.defiled ?? 0) > 0;
-  g.addLog(again ? `${s.name}の祭壇を、もう一度砕いた。` : `${s.name}の穢れた祭壇を砕いた。この地からは、もう死者は湧かない。`, 'good', true);
-  g.deeds.push({ kind: 'purified', day: g.clock.day, site: s.id });
-  st.taint = 0;
-  // 報いは一度だけ（設計書 §19）。恵みは浄化している間ずっと効く。
-  let sub: string | null;
-  if (st.rewarded) {
-    if (s.special === 'bridge') { g.world.repairBridge(); g.navDirty = true; }
-    sub = `${s.name}は再び静まった。（報いは、もう受け取っている。）`;
-  } else {
-    sub = rewardOf(g, s);
-    st.rewarded = true;
-  }
-  // 陥落した集落の跡なら、灰に少しずつ緑が戻る。
-  Funeral.startRegrow(g, s);
-  // 疫病の出どころの奥に、行方知れずの騎士の亡骸（設計書 §19）。
-  const mk = g.world.history.knights.find((k) => k.fate === 'missing');
-  if (s.kind === 'origin' && mk?.end === 'origin' && !g.missingRest) {
-    Funeral.addKnightCorpse(g, s.altarX + 16, s.altarY + 8);
-    reveal(g, 'missing:journal');
-    g.toasts.push(`祭壇の前に、騎士${mk.name}の亡骸があった。F で担ぎ、集落の墓地へ運べ。`);
-  }
-  g.banner = { text: '浄化', sub: sub ?? `${s.name}は静まった。住民が資材を拾いに来られる。`, t: 0 };
+  Miasma.breakAltar(g, s, null);
 }
 
 /** 特別な場所・歴史の場所の報い（設計書 §17）。浄化の札に出す一言を返す。 */
-function rewardOf(g: Game, s: Site): string | null {
+export function rewardOf(g: Game, s: Site): string | null {
   if (!s.special) return null;
   reveal(g, `after:${s.id}`);
   if (s.kind === 'origin') {
@@ -359,7 +330,6 @@ function rewardOf(g: Game, s: Site): string | null {
   const rw = def.reward;
   if (rw.kind === 'gear') grantRelic(g, rw.relic);
   else if (rw.kind === 'blessing') {
-    if (rw.id === 'bridge') { g.world.repairBridge(); g.navDirty = true; }
     g.addLog(`${s.name}の恵み：${def.rewardText}`, 'good', true);
   } else {
     if (rw.food) {
@@ -522,7 +492,7 @@ function updateSites(g: Game): void {
   for (const n of g.npcs) if (!n.dead && !n.gone && n.patrol >= 0) knights.push(n);
   if (!knights.length) return;
   for (const s of g.world.sites) {
-    if (s.purified) continue;
+    if (!Miasma.altarUp(g, s)) continue;
     const st = g.siteState[s.id];
     let dSite = 1e9;
     for (const kn of knights) dSite = Math.min(dSite, dist(kn.x, kn.y, s.x, s.y));

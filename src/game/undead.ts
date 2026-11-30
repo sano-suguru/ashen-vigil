@@ -22,6 +22,7 @@ import { originCleansed } from './lore';
 import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH } from '../world/terrain';
 import { seasonOf } from './time';
 import * as Funeral from './funeral';
+import { altarUp } from './miasma';
 
 interface UStat {
   name: string;
@@ -123,7 +124,7 @@ let deathsAtDusk = 0;
 
 /** 集落の近くの、浄化していない場所。 */
 export function raidSites(g: Game, s: Settlement) {
-  return g.world.sites.filter((o) => !o.purified && dist(o.x, o.y, s.x, s.y) < RAID_RANGE && dist(o.x, o.y, s.x, s.y) > RING_R);
+  return g.world.sites.filter((o) => altarUp(g, o) && dist(o.x, o.y, s.x, s.y) < RAID_RANGE && dist(o.x, o.y, s.x, s.y) > RING_R);
 }
 
 /** 集落が生き延びた日数（襲撃の強さの元）。 */

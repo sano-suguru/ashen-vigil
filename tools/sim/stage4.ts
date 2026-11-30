@@ -10,6 +10,7 @@ import { BIOME_NAMES, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, type Biome } fro
 import { SPECIALS, type SpecialId } from '../../src/world/specials';
 import { findPath } from '../../src/world/nav';
 import * as Ex from '../../src/game/expedition';
+import * as Miasma from '../../src/game/miasma';
 import * as Lore from '../../src/game/lore';
 import { spawnWanderer } from '../../src/game/travel';
 import { seasonOf, setSeasonPlan } from '../../src/game/time';
@@ -195,6 +196,8 @@ function cleanse(s: Site): { name: string; boss: string | undefined } {
     teleport(s.altarX, s.altarY + 10);
     if (Ex.canBreakAltar(g, s)) { Ex.startBreakAltar(g, s); run(Ex.ALTAR_TIME + 0.4); }
   }
+  // 第5段階の手直し（§20）：砕いた後は「鎮まりかけ」。司祭の清めで仕上げる（騎士がその場にいるので、報いはその場で受け取る）。
+  for (let n = 0; n < 20 && Miasma.calming(g, s); n++) Miasma.cleanse(g, s, null);
   return { name, boss };
 }
 

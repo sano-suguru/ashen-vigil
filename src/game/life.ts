@@ -16,6 +16,7 @@ import { foldRaid } from './undead';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE_WORK } from './expedition';
 import { startTrip, spawnWanderer, flee } from './travel';
 import * as Funeral from './funeral';
+import * as Miasma from './miasma';
 import { fledStory } from './records';
 import { workMul, animalMul } from './character';
 import { B_SWAMP } from '../world/terrain';
@@ -161,8 +162,9 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     const hurt = g.rOf(s).filter((r) => r.hp < 70).sort((a, b) => a.hp - b.hp)[0];
     if (hurt) hurt.hp = Math.min(100, hurt.hp + 4 * dt * workMul(g, s, 'heal'));
   }
-  // 亡骸を弔う。
+  // 亡骸を弔う。司祭は近くの祭壇のない場所へ清めに出向く（§20）。
   Funeral.abstractRites(g, s, dt);
+  Miasma.abstractCleanse(g, s);
 }
 
 function buildAbstract(g: Game, s: Settlement, b: Building, dt: number): void {

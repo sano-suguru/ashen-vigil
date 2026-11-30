@@ -14,27 +14,18 @@ import { REGROW_DAYS } from '../world/world';
 import { JOB_NAMES, personLabel } from './lines';
 import { seasonOf } from './time';
 import * as Village from './village';
-import { chapelOf, inRing, nearestSettlement } from './settlement';
+import { chapelOf, nearestSettlement } from './settlement';
 import { load, relicName, grantRelic } from './expedition';
 import { reveal } from './lore';
 import { B_SWAMP } from '../world/terrain';
+import * as Miasma from './miasma';
 
 /** 司祭が一人を弔うのにかかる秒（司祭がいなければ倍）。 */
 export const RITE_SECONDS = 8;
 /** 火葬に使う木材。 */
 export const BURN_WOOD = 10;
-/** 弔われずに起き上がった死者が穢れを積む遠さ。 */
-export const TAINT_R = 1200;
-/** 穢れの溜まりがこれに達すると、再び穢れる。 */
-export const TAINT_MAX = 5;
-/** 穢れの溜まりが一つ減るまでの日数。 */
-export const TAINT_DECAY_DAYS = 7;
 /** 屍者に傷を負わされた時に感染する見込み。 */
 export const INFECT_CHANCE = 0.4;
-/** 穢れの広がり：一日に広がる量・届く半径・浄化した後に一日に引く量。 */
-export const BLIGHT_STEP = 40;
-export const BLIGHT_MAX = 600;
-export const BLIGHT_RECEDE = 80;
 /** 数字で進める集落で、一人を弔うのにかかる秒（歩く手間の分だけ長い）。 */
 const ABSTRACT_RITE = 30;
 
@@ -48,6 +39,7 @@ export function corpseOf(g: Game, id: number | null | undefined): Corpse | undef
 
 /** 亡骸の名前（行方知れずの騎士は「騎士◯◯」）。 */
 export function corpseName(g: Game, c: Corpse): string {
+  if (c.bones) return Miasma.boneName(g, { id: c.id, rid: c.rid, x: c.x, y: c.y, site: c.site, town: c.town });
   if (c.knight) {
     const mk = g.world.history.knights.find((k) => k.fate === 'missing');
     return mk ? `騎士${mk.name}` : '名もない騎士';
@@ -136,7 +128,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   const r = g.resident(c.rid);
   if (kind === 'burial') {
     const gp = freePlot(g, s)!;
-    (gp.graves ??= []).push(c.knight ? -1 : c.rid);
+    (gp.graves ??= []).push(c.knight ? -1 : c.bones && c.rid < 0 ? -2 : c.rid);
   } else {
     s.stock.wood -= BURN_WOOD;
     let st = ashStele(g, s);
@@ -144,7 +136,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
       st = Village.plan(g, s, 'ashstele') ?? undefined;
       if (st) { st.progress = 1; st.supplied = true; }
     }
-    if (st) (st.names ??= []).push(c.knight ? -1 : c.rid);
+    if (st) (st.names ??= []).push(c.knight ? -1 : c.bones && c.rid < 0 ? -2 : c.rid);
     const p = riteSpot(g, s, 'cremation');
     scorch(g, p.x, p.y, 12);
     g.addFx({ kind: 'burn', x: p.x, y: p.y, z: 6, life: 1.6 });
@@ -162,7 +154,9 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   }
   if (by) g.note(by, `${name}を${kind === 'burial' ? '葬った' : '荼毘に付した'}。`);
   const where = s.id === g.boundSid ? '' : `${s.name}で、`;
-  g.report(s, `${where}${name}の亡骸を${kind === 'burial' ? '墓地に葬った' : '荼毘に付し、灰の碑に名を刻んだ'}。`, 'info', !!c.byKnight || !!c.knight);
+  g.report(s, `${where}${c.bones ? name : name + 'の亡骸'}を${kind === 'burial' ? '墓地に葬った' : '荼毘に付し、灰の碑に名を刻んだ'}。`, 'info', !!c.byKnight || !!c.knight);
+  // 骨を弔えば、元の場所の穢れが減る（§20）。
+  if (c.bones) Miasma.boneLaid(g, c.site, name, c.byKnight ? '騎士' : by ? by.name : s.name + 'の者');
   if (c.byKnight && r) g.deeds.push({ kind: 'buried', day: g.clock.day, rid: r.id, sid: s.id });
   if (c.knight) missingLaidToRest(g, s);
   if (g.detailed.has(s.id)) g.play('heal', c.x, c.y, 0.4);
@@ -262,7 +256,7 @@ export function rise(g: Game, c: Corpse): void {
   if (near || s?.id === g.boundSid) g.addLog(text, 'bad', true);
   else g.addChronicle(text, 'bad');
   g.deeds.push({ kind: 'risen', day: g.clock.day, rid: r.id, sid: s?.id });
-  taint(g, c.x, c.y);
+  Miasma.onRise(g, c.x, c.y);
   // 襲う集落：その人の集落（落ちていれば一番近い集落）。
   const target = s && !s.fallen ? s : nearestSettlement(g, c.x, c.y, (o) => !o.fallen && dist(o.x, o.y, c.x, c.y) < RAID_RANGE);
   if (near) {
@@ -282,7 +276,7 @@ export function rise(g: Game, c: Corpse): void {
 
 /** 骨を残す（調べると名前が分かる）。 */
 export function addRemains(g: Game, rid: number, x: number, y: number): void {
-  g.remains.push({ id: g.id(), rid, x, y });
+  g.remains.push({ id: g.id(), rid, x, y, site: Miasma.siteOfPoint(g, x, y)?.id });
   if (g.remains.length > 160) g.remains.shift();
 }
 
@@ -328,71 +322,16 @@ export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident
 
 // ---- 穢れの溜まりと、再び穢れること ----
 
-/** その場所に人が住み直しているか（集落の輪の中の場所は再び穢れない）。 */
-function owned(g: Game, s: Site): boolean {
-  return g.settlements.some((o) => !o.fallen && dist(o.x, o.y, s.x, s.y) < RING_R + s.r * 0.5);
-}
-
-/** 弔われずに起き上がった死者が、近くの浄化した場所に穢れを積む。 */
-export function taint(g: Game, x: number, y: number): void {
-  for (const s of g.world.sites) {
-    if (!s.purified || owned(g, s) || dist(s.x, s.y, x, y) > TAINT_R) continue;
-    const st = g.siteState[s.id];
-    st.taint = (st.taint ?? 0) + 1;
-    st.taintDay ??= g.clock.day;
-    if (st.taint >= TAINT_MAX) defile(g, s);
-    else if (st.taint >= TAINT_MAX - 1 && dist(s.x, s.y, g.knight.x, g.knight.y) < 2200) g.addLog(`${s.name}の土が、また黒ずみはじめている。弔われない死者が多すぎる。`, 'bad');
-  }
-}
-
-/** 再び穢れる：祭壇と主・番人が戻り、回収と畑と恵みが止まる。 */
-export function defile(g: Game, s: Site): void {
-  if (!s.purified) return;
-  s.purified = false;
-  const st = g.siteState[s.id];
-  st.taint = 0;
-  st.taintDay = undefined;
-  st.guardDay = 0;
-  st.lordDownDay = 0;
-  st.blight = Math.max(st.blight ?? 0, s.r);
-  st.defiled = (st.defiled ?? 0) + 1;
-  // 跡地の畑は荒れる。
-  for (const b of g.buildings) {
-    if (b.type !== 'farm' || dist(b.x, b.y, s.x, s.y) > s.r + 40) continue;
-    const owner = g.settlement(b.sid);
-    if (owner && inRing(owner, b.x, b.y, 20)) continue;
-    b.growth = 0;
-    b.broken = true;
-    b.hp = 0;
-  }
-  // 住民の回収は止める。
-  for (const r of g.residents) if (r.alive && r.task?.kind === 'salvage' && r.task.targetId === s.id) r.task = null;
-  if (s.special === 'bridge') { g.world.breakBridge(); g.navDirty = true; }
-  g.flowDirty = true;
-  g.deeds.push({ kind: 'defiled', day: g.clock.day, site: s.id });
-  g.addLog(`${s.name}が再び穢れた。弔われぬ死者が多すぎた。祭壇に、また主が戻った。`, 'bad', true);
-  if (dist(s.x, s.y, g.knight.x, g.knight.y) < 2600) g.banner = { text: '再び穢れた', sub: `${s.name}に祭壇の主が戻った。亡骸を弔わなければ、浄化はまた失われる。`, t: 0 };
-}
-
-// ---- 夜明け：穢れの溜まりが減る・穢れが広がる・草が戻る ----
+// ---- 夜明け：穢れが育つ・引く（§20）・草が戻る ----
 
 export function onDawn(g: Game): void {
-  const day = g.clock.day;
-  for (const s of g.world.sites) {
-    const st = g.siteState[s.id];
-    if (!s.purified || !st.taint) continue;
-    st.taintDay ??= day;
-    if (day - st.taintDay >= TAINT_DECAY_DAYS) {
-      st.taint = Math.max(0, st.taint - 1);
-      st.taintDay = day;
-    }
-  }
-  updateBlight(g, true);
+  Miasma.onDawn(g);
+  updateBlight(g);
   ageScorches(g);
 }
 
-/** 穢れの広がりを一日進めて、地面に描く円を作り直す。step=false なら描く円だけ。 */
-export function updateBlight(g: Game, step: boolean): void {
+/** 地面に描く穢れの広がりを、場所ごとの穢れの数から作り直す（§20）。 */
+export function updateBlight(g: Game, _step = false): void {
   const w = g.world;
   w.blights = [];
   // 生きている集落の柵の内側には、穢れは入らない（聖堂の灯が退ける）。
@@ -405,11 +344,10 @@ export function updateBlight(g: Game, step: boolean): void {
     const st = g.siteState[s.id];
     if (!st) continue;
     const prev = st.blight ?? s.r;
-    let r = prev;
-    if (step) r = s.purified ? Math.max(0, prev - BLIGHT_RECEDE) : Math.min(BLIGHT_MAX, Math.max(prev, s.r) + BLIGHT_STEP);
+    const r = Math.round(Miasma.blightRadius(g, s));
     st.blight = r;
     if (r !== prev) w.dirty(s.x, s.y, Math.max(r, prev) + 30);
-    if (r > s.r * 0.6) w.blights.push({ x: s.x, y: s.y, r, site: s.id });
+    if (Miasma.miasma(g, s) > 0) w.blights.push({ x: s.x, y: s.y, r, site: s.id });
   }
 }
 
@@ -464,6 +402,7 @@ export function abstractRites(g: Game, s: Settlement, dt: number): void {
 
 /** 墓碑の一行（「エルザ　畑を耕した人　12日目　屍者に襲われて」）。 */
 export function epitaph(g: Game, id: number): string {
+  if (id === -2) return '名もない者たち　骨となって見つかり、ここに葬られた';
   if (id === -1) {
     const mk = g.world.history.knights.find((k) => k.fate === 'missing');
     return mk ? `${mk.title}${mk.name}　${g.world.history.towns.find((t) => t.id === mk.town)?.name ?? ''}の騎士　長い放浪の果てに` : '名もない騎士';
@@ -543,7 +482,7 @@ export function unburiedText(g: Game, s: Settlement): string {
 /** 墓地・灰の碑を調べた時の本文。 */
 export function graveBody(g: Game, b: Building): string[] {
   if (b.type === 'ashstele') {
-    const names = (b.names ?? []).map((id) => (id === -1 ? epitaph(g, -1).split('　')[0] : g.resident(id)?.name ?? '')).filter(Boolean);
+    const names = (b.names ?? []).map((id) => (id === -1 ? epitaph(g, -1).split('　')[0] : id === -2 ? '名もない者' : g.resident(id)?.name ?? '')).filter(Boolean);
     return [BUILD_DEFS.ashstele.desc, names.length ? `刻まれた名：${names.join('、')}` : 'まだ名は刻まれていない。'];
   }
   const out = [BUILD_DEFS.graveplot.desc, `区画：${(b.graves ?? []).length}/${GRAVE_SLOTS}`];

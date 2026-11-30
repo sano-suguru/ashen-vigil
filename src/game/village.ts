@@ -10,6 +10,7 @@ import { SMITHY_UPGRADE } from './expedition';
 import { chapelOf } from './settlement';
 import { KIND_LAYOUT } from './character';
 import { scorch } from './funeral';
+import { altarUp } from './miasma';
 import type { Stock, Site, Settlement } from './types';
 
 /** 歩行格子を地形＋建物から作り直す。 */
@@ -165,7 +166,7 @@ function nearestOfType(g: Game, s: Settlement, t: BuildingType, x: number, y: nu
 
 /** 輪のうち、まだ何もない（あるいは柵のままの）区画を、脅威の方角から順に。 */
 function nextRingIndex(g: Game, st: Settlement, stone: boolean): number | null {
-  const threats = g.world.sites.filter((s) => !s.purified && dist(s.x, s.y, st.x, st.y) < 1600).map((s) => Math.atan2(s.y - st.y, s.x - st.x));
+  const threats = g.world.sites.filter((s) => altarUp(g, s) && dist(s.x, s.y, st.x, st.y) < 1600).map((s) => Math.atan2(s.y - st.y, s.x - st.x));
   const own = g.bOf(st);
   let best: number | null = null, bs = 1e9;
   for (let i = 0; i < RING_SEGMENTS; i++) {

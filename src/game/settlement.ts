@@ -14,6 +14,7 @@ import * as Village from './village';
 import * as Residents from './residents';
 import * as Npc from './npc';
 import * as Funeral from './funeral';
+import { altarUp, FALL_ADD } from './miasma';
 
 export function chapelOf(g: Game, s: Settlement | undefined): Building | undefined {
   if (!s) return undefined;
@@ -284,11 +285,12 @@ export function fall(g: Game, s: Settlement): void {
   // 跡は廃村になる。蓄えの鉄は瓦礫に埋もれる。
   const rng = new Rng(g.world.seed ^ (s.id * 104729 + g.clock.day));
   const site = g.world.addSite('ruin', `${s.name}の跡`, s.x, s.y, 150, rng);
+  // 陥落の跡は穢れて始まる（§20）。
   const pileCount = Math.max(3, Math.min(10, 3 + Math.floor(s.stock.iron / IRON_PER_PILE)));
   const before = g.world.piles.length;
   g.world.placePiles(rng, site, pileCount);
   for (let i = before; i < g.world.piles.length; i++) g.piles.push(IRON_PER_PILE);
-  g.siteState.push({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 });
+  g.siteState.push({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0, miasma: FALL_ADD });
   s.ruinSiteId = site.id;
   s.stock = { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 };
   g.world.burnSettlement(s.x, s.y);
@@ -334,7 +336,7 @@ export function pickFoundingSpot(g: Game, from: Settlement): { x: number; y: num
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(800, 1600);
     const x = from.x + Math.cos(a) * d, y = from.y + Math.sin(a) * d * 0.7;
     if (!roomFor(g, x, y)) continue;
-    const near = g.world.sites.filter((st) => !st.purified && dist(st.x, st.y, x, y) < RAID_RANGE).length;
+    const near = g.world.sites.filter((st) => altarUp(g, st) && dist(st.x, st.y, x, y) < RAID_RANGE).length;
     const score = near * 1000 + d;
     if (score < bs) { bs = score; best = { x, y }; }
   }

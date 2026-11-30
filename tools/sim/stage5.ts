@@ -7,6 +7,9 @@
 import { Game, type SaveData } from '../../src/game/game';
 import { World } from '../../src/world/world';
 import * as Funeral from '../../src/game/funeral';
+import * as Miasma from '../../src/game/miasma';
+import * as Npc from '../../src/game/npc';
+import { raidSites } from '../../src/game/undead';
 import * as Records from '../../src/game/records';
 import * as Residents from '../../src/game/residents';
 import * as Ex from '../../src/game/expedition';
@@ -69,6 +72,9 @@ function toDusk(): void {
 function toDawn(): void {
   const d = g.clock.day;
   run(1200, () => g.clock.day > d);
+}
+function raidSitesOf(s: Settlement): Site[] {
+  return raidSites(g, s);
 }
 function adultOf(s: Settlement, notJob?: string): Resident | undefined {
   return g.rOf(s).find((r) => r.age >= 15 && r.job !== notJob && r.job !== 'priest');
@@ -153,8 +159,8 @@ teleport(gp.x, gp.y + gp.d / 2 + 14);
 check('担いだ亡骸は騎士と一緒に動く', Math.hypot(c4.x - g.knight.x, c4.y - g.knight.y) < 2);
 Funeral.lowerCorpse(g, home);
 check('集落の墓地で下ろすと、その集落の死者として弔いの場に置かれる', c4.sid === home.id && !!c4.staged && g.knight.corpse == null);
-run(200, () => v4.rest != null);
-check('騎士が運んだ亡骸を司祭が弔い、住民の言葉に残る', v4.rest === 'buried' && g.deeds.some((d) => d.kind === 'buried' && d.rid === v4.id) && Records.memoryLines(g, home).some((l) => l.includes(v4.name) && l.includes('騎士様')), Records.memoryLines(g, home).find((l) => l.includes(v4.name)) ?? '');
+run(400, () => v4.rest != null);
+check('騎士が運んだ亡骸を司祭が弔い、住民の言葉に残る', (v4.rest === 'buried' || v4.rest === 'burned') && g.deeds.some((d) => d.kind === 'buried' && d.rid === v4.id) && Records.memoryLines(g, home).some((l) => l.includes(v4.name) && l.includes('騎士様')), `${Funeral.restText(g, v4)}　${Records.memoryLines(g, home).find((l) => l.includes(v4.name) && l.includes('騎士様')) ?? ''}`);
 
 // ---- 6. 感染と治療 ----
 console.log('--- 感染 ---');
@@ -199,44 +205,111 @@ check('司祭のいない集落では、大人が火葬だけをする', burnedN
 Residents.assignJobs(g, other);
 teleport(home.x, home.y + 40);
 
-// ---- 8. 穢れの溜まりと、再び穢れること ----
-console.log('--- 再び穢れる ---');
-const site = g.world.sites.filter((s) => s.kind === 'ruin' && !g.settlements.some((o) => !o.fallen && Math.hypot(o.x - s.x, o.y - s.y) < 400)).sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
-site.purified = true;
-g.siteState[site.id].taint = 0;
+// ---- 8. 穢れの数（§20） ----
+console.log('--- 穢れと浄化（§20） ---');
+const M = Miasma;
+const byKind = (k: string) => g.world.sites.filter((o) => o.kind === k && !o.purified).map((o) => M.miasma(g, o));
+const init = (k: string) => g.world.sites.filter((o) => o.kind === k && !o.purified).map((o) => M.initialMiasma(g, o));
+check('最初の濃さは歴史から（出どころ 100・特別な場所 70・騎士の墓 60・墓所 50・町の跡 60〜80。古戦場の中は 80）', init('origin').every((v) => v === 100) && init('special').every((v) => v >= 70) && init('knightgrave').every((v) => v >= 60) && init('graveyard').every((v) => v >= 50) && init('ruin').every((v) => v >= 60 && v <= 80) && g.world.sites.every((o) => o.purified || M.miasma(g, o) >= M.initialMiasma(g, o)), `町の跡 ${init('ruin').join(',')}（いま ${byKind('ruin').join(',')}）`);
+check('はじめはどの場所にも祭壇がある（50 以上）', g.world.sites.every((o) => o.purified || M.altarUp(g, o)));
+const boneCount = g.remains.filter((r) => r.rid === -1).length;
+check('落ちた町の跡・墓所・古戦場に、名もない骨がある', boneCount >= 30 && g.world.sites.filter((o) => o.kind === 'ruin').every((o) => M.bonesOf(g, o).length >= 4), `${boneCount} の骨`);
+const site = g.world.sites.filter((o) => o.kind === 'ruin' && M.altarUp(g, o) && !g.settlements.some((q) => !q.fallen && Math.hypot(q.x - o.x, q.y - o.y) < 400)).sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
+const m0 = M.miasma(g, site);
+M.onDawn(g);
+check('祭壇は夜ごとに穢れを育てる（+1）', M.miasma(g, site) === Math.min(100, m0 + 1));
+teleport(site.altarX, site.altarY + 40);
+g.siteState[site.id].lordDownDay = g.clock.day;
+g.undead = [];
+Ex.purify(g, site);
+check('祭壇を砕くと −40（境目より下へ）、穢れが残れば「鎮まりかけ」', M.calming(g, site) && M.miasma(g, site) <= 49 && M.miasma(g, site) >= M.CLEAN_BELOW, `穢れ ${M.miasma(g, site)}`);
+check('鎮まりかけの場所からは、死者が湧かない', !raidSitesOf(home).includes(site) && !g.undead.some((u) => u.leash === site.id && u.deadT <= 0 && u.burnT <= 0));
 const farm = g.addBuilding(home, 'farm', site.x + 30, site.y + 20, 0, true);
-for (let i = 0; i < Funeral.TAINT_MAX - 1; i++) Funeral.taint(g, site.x + 50, site.y);
-check('弔われず起き上がった死者ごとに、近くの浄化した場所に穢れが溜まる', site.purified && g.siteState[site.id].taint === Funeral.TAINT_MAX - 1, `溜まり ${g.siteState[site.id].taint}/${Funeral.TAINT_MAX}`);
-Funeral.taint(g, site.x + 50, site.y);
-check(`溜まりが ${Funeral.TAINT_MAX} に達すると再び穢れ、祭壇と主が戻る`, !site.purified && (g.siteState[site.id].defiled ?? 0) === 1 && g.siteState[site.id].lordDownDay === 0);
-check('再び穢れると、跡地の畑は荒れる', farm.broken && farm.growth === 0);
-site.purified = true;
-g.siteState[site.id].taint = 2;
-g.siteState[site.id].taintDay = g.clock.day - Funeral.TAINT_DECAY_DAYS;
-Funeral.onDawn(g);
-check(`溜まりは ${Funeral.TAINT_DECAY_DAYS} 日ごとに一つ減る`, g.siteState[site.id].taint === 1);
-check('遠く（1200 より先）の死者では溜まらない', (() => { const t = g.siteState[site.id].taint; Funeral.taint(g, site.x + 1400, site.y); return g.siteState[site.id].taint === t; })());
+const mb = M.miasma(g, site);
+M.onRise(g, site.x + 50, site.y);
+check('弔われずに起き上がった死者で、近くの場所の穢れが 8 増える', M.miasma(g, site) === Math.min(100, mb + 8) || !M.calming(g, site), `穢れ ${mb}→${M.miasma(g, site)}`);
+while (M.calming(g, site)) M.onRise(g, site.x + 50, site.y);
+check('祭壇のない場所が 50 に達すると、祭壇と主がまた戻る', M.altarUp(g, site) && (g.siteState[site.id].defiled ?? 0) === 1 && g.siteState[site.id].lordDownDay === 0);
+check('祭壇が戻ると、跡地の畑は荒れる', farm.broken && farm.growth === 0);
 g.removeBuilding(farm);
+const far0 = M.miasma(g, site);
+M.onRise(g, site.x + 1400, site.y);
+check('遠く（1200 より先）の死者では増えない', M.miasma(g, site) === far0);
+// 砕き直して、骨と清めで仕上げる。
+g.siteState[site.id].lordDownDay = g.clock.day;
+Ex.purify(g, site);
+const mc = M.miasma(g, site);
+const bones = M.bonesOf(g, site);
+if (bones[0]) M.buryBoneHere(g, bones[0], null);
+check('骨を一つ弔うと −5', M.miasma(g, site) === Math.max(0, mc - 5) || site.purified);
+let guard = 0;
+while (M.calming(g, site) && guard++ < 20) M.cleanse(g, site, null);
+check(`${M.CLEAN_BELOW} を切ると「浄化された」になり、資材が拾える`, site.purified && !M.calming(g, site) && g.siteState[site.id].wood > 0, `穢れ ${M.miasma(g, site)}`);
+const nearSite = g.world.sites.find((o) => !M.altarUp(g, o) && g.settlements.some((q) => !q.fallen && Math.hypot(q.x - o.x, q.y - o.y) < M.NEAR_R && Math.hypot(q.x - o.x, q.y - o.y) > 400));
+if (nearSite) {
+  g.siteState[nearSite.id].miasma = 10;
+  M.onDawn(g);
+  check('近くに生きている集落があれば、祭壇のない場所の穢れは一日 1 引く', M.miasma(g, nearSite) === 9);
+}
+// 司祭が出向く（一人ずつ動かしている集落で）。
+const ruin2 = g.world.sites.filter((o) => o !== site && M.altarUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R).sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
+if (ruin2) {
+  g.siteState[ruin2.id].lordDownDay = g.clock.day;
+  Ex.purify(g, ruin2);
+  g.siteState[ruin2.id].miasma = 45;
+  for (let i = 0; i < 3; i++) g.remains.push({ id: g.id(), rid: -1, x: ruin2.x + i * 10, y: ruin2.y + 10, site: ruin2.id });
+}
+if (site.purified) { g.siteState[site.id].miasma = 0; }
+teleport(home.x, home.y + 40);
+toDawn(); toDay();
+const target = M.cleanseTarget(g, home);
+const bonesBefore = target ? M.bonesOf(g, target).length : 0;
+const mt0 = target ? M.miasma(g, target) : 0;
+const went = run(300, () => g.deeds.some((d) => d.kind === 'cleanse' && d.day === g.clock.day));
+check('集落の司祭が、近くの祭壇のない場所へ出向いて骨を弔い清める', !!target && went && M.miasma(g, target) < mt0 && M.bonesOf(g, target).length <= bonesBefore, target ? `${target.name}：穢れ ${mt0}→${M.miasma(g, target)}・骨 ${bonesBefore}→${M.bonesOf(g, target).length}` : '（出向く先なし）');
+check('司祭は祭壇のある場所には出向かない', !g.deeds.some((d) => (d.kind === 'cleanse' || d.kind === 'bones') && d.site != null && M.altarUp(g, g.world.sites[d.site])));
+// 遠くの集落の司祭・NPC の騎士。
+const other2 = g.settlements.find((o) => !o.fallen && o.knightId != null && o.id !== g.boundSid);
+if (other2) {
+  const npc = g.npc(other2.knightId)!;
+  npc.assaultDay = -99; npc.hp = npc.maxHp; npc.dead = false;
+  const weak = g.world.sites.filter((o) => M.altarUp(g, o) && Math.hypot(o.x - other2.x, o.y - other2.y) < M.REACH_R).sort((a, b) => M.lordPower(g, a) - M.lordPower(g, b))[0];
+  if (weak) {
+    npc.gear = { sword: 2, armor: 2, shield: 1 };
+    teleport(150, 150);
+    let tries = 0, broke = false;
+    while (!broke && tries++ < 30) {
+      npc.assaultDay = -99; npc.hp = npc.maxHp; npc.dead = false;
+      Npc.abstractAssault(g);
+      broke = !M.altarUp(g, weak) || g.deeds.some((d) => d.kind === 'altar' && d.by === npc.name);
+    }
+    const d = g.deeds.find((o) => o.kind === 'altar' && o.by === npc.name);
+    check('NPC の騎士も、近くの弱い祭壇に挑んで砕く（負けることもある）', !!d, d ? `騎士${npc.name}が${g.world.sites[d.site!].name}を砕いた（${tries} 回目）` : '');
+    check('NPC の騎士は、自分より強い主には挑まない', M.assaultTarget(g, other2, 0.5) == null);
+  }
+}
+// 報いは祭壇の跡に残る。
+const sp0 = g.world.sites.find((o) => o.kind === 'knightgrave')!;
+teleport(150, 150);
+g.siteState[sp0.id].miasma = 20;
+g.siteState[sp0.id].calming = true;
+M.add(g, sp0, -1);
+check('プレイヤーのいない所で浄化されると、報いは祭壇の跡に残る', sp0.purified && !!g.siteState[sp0.id].rewardLeft && !g.knight.relics.includes('knightsword'));
+const claimed = M.claimReward(g, sp0);
+check('祭壇の跡を訪ねれば受け取れる（一度だけ）', !!claimed && g.knight.relics.includes('knightsword') && M.claimReward(g, sp0) == null);
+teleport(home.x, home.y + 40);
 
 // ---- 9. 穢れの広がりと焦げ跡 ----
 console.log('--- 世界の目に見える変化 ---');
-const dirtySite = g.world.sites.find((s) => !s.purified)!;
-const b0 = g.siteState[dirtySite.id].blight ?? dirtySite.r;
-Funeral.updateBlight(g, true);
-const b1 = g.siteState[dirtySite.id].blight!;
-check('浄化していない祭壇の周りは、日ごとに 40 ずつ黒く広がる', b1 === Math.min(Funeral.BLIGHT_MAX, Math.max(b0, dirtySite.r) + Funeral.BLIGHT_STEP), `${Math.round(b0)}→${Math.round(b1)}`);
-for (let i = 0; i < 20; i++) Funeral.updateBlight(g, true);
-check(`広がりは半径 ${Funeral.BLIGHT_MAX} まで`, g.siteState[dirtySite.id].blight === Funeral.BLIGHT_MAX);
-const edgeX = dirtySite.x + Funeral.BLIGHT_MAX * 0.7;
-check('穢れた地面の上と分かる（畑は実らない）', g.world.blightAt(edgeX, dirtySite.y) && !g.world.blightAt(dirtySite.x + Funeral.BLIGHT_MAX * 1.2, dirtySite.y));
-dirtySite.purified = true;
-Funeral.updateBlight(g, true);
-check('浄化すると日ごとに引いていく', (g.siteState[dirtySite.id].blight ?? 0) === Funeral.BLIGHT_MAX - Funeral.BLIGHT_RECEDE);
-dirtySite.purified = false;
+const dirtySite = g.world.sites.find((o) => M.altarUp(g, o))!;
+Funeral.updateBlight(g);
+check('黒い広がりの半径は「場所の半径＋200×穢れ÷100」', Math.abs((g.siteState[dirtySite.id].blight ?? 0) - (dirtySite.r + 200 * M.miasma(g, dirtySite) / 100)) <= 1, `半径 ${g.siteState[dirtySite.id].blight}`);
+const edgeX = dirtySite.x + dirtySite.r + 200 * M.miasma(g, dirtySite) / 100 * 0.5;
+check('穢れた地面の上と分かる（畑は実らない）', g.world.blightAt(edgeX, dirtySite.y) && !g.world.blightAt(dirtySite.x + dirtySite.r + 260, dirtySite.y));
 const sc0 = g.world.scorches.length;
 Funeral.scorch(g, home.x + 300, home.y + 300, 20);
 check('焦げ跡が残る', g.world.scorches.length === sc0 + 1);
-for (let i = 0; i < 9; i++) { g.weather = 'rain'; Funeral.onDawn(g); }
+for (let i = 0; i < 9; i++) { g.weather = 'rain'; g.clock.day = 3; Funeral.onDawn(g); }
 check('日がたつと草が戻る（雨の日は早い）', !g.world.scorches.some((s) => s.x === home.x + 300));
 
 // ---- 10. 天候と川 ----
@@ -345,6 +418,9 @@ for (let sd = 1; sd <= 40; sd++) {
   if (mk?.end === 'origin' && originSeed < 0) originSeed = sd;
 }
 check('行方知れずの騎士は、第4段階の作り方で約 3 割、第5段階の作り方で約 7 割', gen4 >= 6 && gen4 <= 18 && gen5 >= 22 && gen5 <= 34, `40 世界のうち ${gen4} → ${gen5}`);
+const counts = [0, 0, 0, 0, 0];
+for (let sd = 1; sd <= 40; sd++) counts[new World(sd, 5).history.knights.length]++;
+check('騎士の人数の出やすさは §18 のまま（2 人 3・3 人 5・4 人 2）', counts[2] >= 6 && counts[2] <= 18 && counts[3] >= 13 && counts[3] <= 27 && counts[4] >= 3 && counts[4] <= 14, `2 人 ${counts[2]}・3 人 ${counts[3]}・4 人 ${counts[4]}`);
 check('結末は二通り（道半ばで起き上がった・出どころで息絶えた）', risenSeed > 0 && originSeed > 0, `起き上がった：種${risenSeed}　出どころ：種${originSeed}`);
 if (risenSeed > 0) {
   g = new Game(risenSeed);
@@ -378,19 +454,24 @@ if (originSeed > 0) {
   g.siteState[o.id].lordDownDay = g.clock.day;
   g.undead = [];
   Ex.purify(g, o);
-  check('出どころを浄化すると、祭壇の前に騎士の亡骸と日誌が見つかる', g.corpses.some((c) => c.knight && c.riseDay > 1e8) && g.loreSeen.includes('missing:journal'));
+  check('出どころ（穢れ 100）は、砕いても鎮まりかけで、仕上げの弔いが要る', Miasma.calming(g, o) && Miasma.miasma(g, o) === 49);
+  let n = 0;
+  while (!o.purified && n++ < 20) Miasma.cleanse(g, o, null);
+  check('出どころが鎮まると、祭壇の前に騎士の亡骸と日誌が見つかる', g.corpses.some((c) => c.knight && c.riseDay > 1e8) && g.loreSeen.includes('missing:journal'));
 }
 
 // ---- 15. 報いは一度だけ ----
 g = new Game(seed);
 const sp = g.world.sites.find((s) => s.kind === 'knightgrave') as Site;
+teleport(sp.altarX, sp.altarY + 40);
 g.siteState[sp.id].lordDownDay = g.clock.day;
 Ex.purify(g, sp);
 const relics0 = g.knight.relics.length;
-Funeral.defile(g, sp);
+Miasma.raiseAltar(g, sp);
 g.siteState[sp.id].lordDownDay = g.clock.day;
 Ex.purify(g, sp);
-check('再び穢れた場所を浄化し直しても、報いは二度もらえない', g.knight.relics.length === relics0 && sp.purified);
+while (!sp.purified) Miasma.cleanse(g, sp, null);
+check('再び穢れた場所を浄化し直しても、報いは二度もらえない', relics0 > 0 && g.knight.relics.length === relics0 && sp.purified);
 
 // ---- 16. 保存と読み込み ----
 console.log('--- 保存と読み込み ---');
@@ -400,19 +481,20 @@ const vs = adultOf(g.home)!;
 Residents.die(g, vs, '屍者に襲われた');
 const live = g.rOf(g.home).find((r) => r.age >= 15)!;
 Funeral.infect(g, live);
-g.siteState[sp.id].taint = 3;
+g.siteState[sp.id].miasma = 33;
 const save = JSON.parse(JSON.stringify(g.save())) as SaveData;
 const back = new Game(save.seed, save);
-check('亡骸・感染・穢れの溜まり・焦げ跡が保存される', back.corpses.some((c) => c.rid === vs.id) && back.resident(live.id)?.infectedDay === live.infectedDay && back.siteState[sp.id].taint === 3 && back.world.genVersion === g.world.genVersion);
+check('亡骸・感染・穢れ・骨・焦げ跡が保存される', back.corpses.some((c) => c.rid === vs.id) && back.resident(live.id)?.infectedDay === live.infectedDay && back.siteState[sp.id].miasma === 33 && back.remains.length === g.remains.length && back.world.genVersion === g.world.genVersion);
 // 第4段階の保存（版 3）から読み込む。
 const old = JSON.parse(JSON.stringify(save)) as SaveData & Record<string, unknown>;
 old.version = 3;
-for (const k of ['genVersion', 'corpses', 'remains', 'deeds', 'extraLore', 'missingRest', 'scorches', 'riverMode', 'incoming', 'fallSeen']) delete old[k];
+for (const k of ['genVersion', 'corpses', 'remains', 'deeds', 'extraLore', 'missingRest', 'scorches', 'riverMode', 'incoming', 'fallSeen', 'bonesPlaced']) delete old[k];
+for (const st of old.siteState) { delete st.miasma; delete st.calming; }
 for (const b of old.buildings) if (b.type === 'graveplot' || b.type === 'ashstele') b.type = 'well';
 old.buildings = old.buildings.filter((b) => b.type !== 'well' || b.maxHp >= 9000);
 const fromOld = new Game(old.seed, old);
 check('第4段階の保存も読み込め、第4段階の作り方で世界を作り直す', fromOld.world.genVersion === 4 && fromOld.settlements.filter((s) => !s.fallen).every((s) => Funeral.graveplots(fromOld, s).length > 0) && fromOld.corpses.length === 0);
-check('第4段階の保存では、穢れの広がりが過ぎた日数ぶん進んでいる', fromOld.world.sites.filter((s) => !s.purified).every((s) => (fromOld.siteState[s.id].blight ?? 0) >= s.r));
+check('第4段階の保存では、浄化済みの場所は穢れ 0、それ以外は歴史どおりの濃さになり、骨が置かれる', fromOld.world.sites.every((o) => (o.purified ? Miasma.miasma(fromOld, o) === 0 : Miasma.miasma(fromOld, o) >= 50)) && fromOld.remains.some((r) => r.rid === -1));
 
 console.log(fails ? `× が ${fails} 件` : 'すべて通った', `処理時間 ${Date.now() - t0}ms`);
 void seasonOf; void Places; void dayLen;

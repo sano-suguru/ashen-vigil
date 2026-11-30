@@ -166,10 +166,12 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await p.screenshot({ path: path.join(OUT, '09_smithy.png') });
   await p.keyboard.press('Escape');
   // 10. 浄化した廃村（夕暮れ、畑と回収に来た住民）
-  await p.evaluate(() => {
+  await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
     const s = g.world.sites[window.__site];
-    if (!s.purified) window.__ex.purify(g, s);
+    if (!window.__mi) window.__mi = await import('/src/game/miasma.ts');
+    if (!s.purified) { g.siteState[s.id].lordDownDay = g.clock.day; window.__ex.purify(g, s); }
+    if (!s.purified) { g.siteState[s.id].miasma = 25; window.__mi.add(g, s, -1); }
     g.banner = null;
     const f = g.addBuilding(g.home, 'farm', s.x - 20, s.y + 30, 0, true); f.growth = 0.8;
     const res = g.living.filter((x) => x.age >= 15).slice(0, 2);
@@ -485,6 +487,43 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await p.keyboard.press('Tab'); await p.waitForTimeout(800);
   await p.screenshot({ path: path.join(OUT, '30_guide.png') });
   await p.keyboard.press('Escape');
+  // 32. 祭壇の跡（鎮まりかけ）で、司祭が名もない骨を弔う（§20）
+  await p.evaluate(async () => {
+    const { game: g, renderer: r } = window.__av;
+    const M = window.__mi ?? (window.__mi = await import('/src/game/miasma.ts'));
+    g.knight.dead = false; g.knight.hp = 100; g.knight.action = 'none'; g.knight.corpse = null;
+    while (g.night) g.update(1 / 30, null);
+    while (g.clock.t < 90) g.update(1 / 30, null);
+    g.clock.day = 5; g.weather = 'cloudy'; g.applyWeather(); g.banner = null; g.undead.length = 0;
+    const s = g.world.sites.filter((o) => o.kind === 'ruin' && M.altarUp(g, o) && M.bonesOf(g, o).length >= 3)[0] ?? g.world.sites.find((o) => o.kind === 'ruin');
+    g.siteState[s.id].lordDownDay = g.clock.day;
+    window.__ex.purify(g, s);
+    g.siteState[s.id].miasma = Math.max(40, g.siteState[s.id].miasma);
+    window.__fu.updateBlight(g);
+    const bones = M.bonesOf(g, s);
+    const pr = g.living.find((x) => x.job === 'priest') ?? g.living[0];
+    pr.inside = null; pr.trip = null;
+    const b0 = bones[0] ?? { x: s.x, y: s.y };
+    pr.x = b0.x + 2; pr.y = b0.y + 8; pr.task = { kind: 'cleanse', phase: 1, t: 2, targetId: s.id, x: pr.x, y: pr.y, n: 0 }; pr.state = 'work'; pr.dir = 3;
+    g.knight.x = s.altarX + 30; g.knight.y = s.altarY + 40; g.knight.offhand = 'shield';
+    window.__upd10 = g.update; g.update = () => {};
+    window.__sitec = s.id;
+    r.cam.zoom = 2.6; r.cam.x = (b0.x + s.altarX) / 2; r.cam.y = (b0.y + s.altarY) / 2 + 10;
+  });
+  await p.waitForTimeout(1400);
+  await p.screenshot({ path: path.join(OUT, '32_priest_cleansing.png') });
+  // 33. 祭壇の跡を調べる（穢れの残りと、弔われていない骨）
+  await p.evaluate(() => {
+    const { game: g } = window.__av;
+    const s = g.world.sites[window.__sitec];
+    g.knight.x = s.altarX; g.knight.y = s.altarY + 20;
+    for (const x of g.residents) if (x.alive && Math.hypot(x.x - g.knight.x, x.y - g.knight.y) < 60) x.x += 120;
+  });
+  await p.keyboard.press('KeyF');
+  await p.waitForTimeout(6000);
+  await p.screenshot({ path: path.join(OUT, '33_altar_ruin.png') });
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => { window.__av.game.update = window.__upd10; });
   // 31. 世界の終わり：次の世界へ引き継ぐ人を選ぶ
   await p.evaluate(() => { const g = window.__av.game; g.fallen = true; g.addLog('聖堂は崩れ、騎士はもう目覚めない。', 'death', true); window.__av.ui.fallen(g); });
   await p.waitForTimeout(1200);

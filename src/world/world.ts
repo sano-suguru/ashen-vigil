@@ -509,10 +509,9 @@ export class World {
     const knightCount = weighted(rng, [[2, 3], [3, 5], [4, 2]]);
     let fates: KnightFate[];
     if (this.genVersion >= 5) {
-      // 第5段階：行方知れずの騎士を約 7 割の世界に（§19）。二人の世界で出る時は三人にする。
-      const missing = rng.chance(0.7);
-      const count = missing && knightCount === 2 ? 3 : knightCount;
-      fates = ['battle', 'grave', ...(missing ? (['missing'] as KnightFate[]) : []), ...rng.shuffle<KnightFate>(['battle', 'fell']).slice(0, count - 2 - (missing ? 1 : 0))];
+      // 第5段階：人数の出やすさ（§18）は変えず、3 人・4 人の世界には必ず行方知れずの騎士を出す（約 7 割。§20）。
+      const missing = knightCount >= 3;
+      fates = ['battle', 'grave', ...(missing ? (['missing'] as KnightFate[]) : []), ...rng.shuffle<KnightFate>(['battle', 'fell']).slice(0, knightCount - 2 - (missing ? 1 : 0))];
     } else fates = ['battle', 'grave', ...rng.shuffle<KnightFate>(['battle', 'missing', 'fell']).slice(0, knightCount - 2)];
     const kn = rng.shuffle([...KNIGHT_NAMES]);
     const usedTitles = new Set<string>();

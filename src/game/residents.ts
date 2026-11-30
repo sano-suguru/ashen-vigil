@@ -15,6 +15,8 @@ import { RING_R } from './constants';
 import * as Village from './village';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
 import * as Funeral from './funeral';
+import { altarUp } from './miasma';
+import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
 
 /** 住民の集落（旅の途中なら undefined）。 */
@@ -324,6 +326,8 @@ function pickDayTask(g: Game, r: Resident): void {
       }
       // 亡骸を弔う。
       if (corpseTask(g, r, true)) return;
+      // 近くの祭壇のない場所へ出向いて、骨を弔い清める（§20）。
+      if (cleanseTask(g, r)) return;
       const hurt = g.rOf(s).filter((o) => o.id !== r.id && o.hp < 70 && o.inside == null && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
       if (hurt.length) {
         const o = hurt.sort((a, b) => a.hp - b.hp)[0];
@@ -345,6 +349,22 @@ function pickDayTask(g: Game, r: Resident): void {
 }
 
 const warned = new Set<string>();
+
+/** 司祭が清めに出向く（一日に一度、朝のうちに出て、夕方には戻る。§20）。 */
+function cleanseTask(g: Game, r: Resident): boolean {
+  if (r.cleanseDay === g.clock.day || r.infectedDay != null) return false;
+  const dl = dayLen(g.clock.day);
+  if (g.clock.t < 20 || g.clock.t > dl * 0.45) return false;
+  const s = sOf(g, r)!;
+  const busy = new Set(g.residents.filter((o) => o !== r && o.alive && o.task?.kind === 'cleanse').map((o) => o.task!.targetId));
+  const site = Miasma.cleanseTarget(g, s, busy);
+  if (!site) return false;
+  r.cleanseDay = g.clock.day;
+  const a = Math.atan2(s.y - site.y, s.x - site.x);
+  setTask(r, 'cleanse', site.x + Math.cos(a) * site.r * 0.3, site.y + Math.sin(a) * site.r * 0.3, site.id);
+  g.report(s, `${s.id === g.boundSid ? '' : s.name + 'の'}司祭${r.name}が、${site.name}へ清めに出向いた。`, 'info');
+  return true;
+}
 
 /**
  * 亡骸の仕事を選ぶ（設計書 §19）。司祭は弔いの場の亡骸を弔い、なければ自分で運ぶ。
@@ -438,7 +458,7 @@ function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb'): numb
     if (p.kind !== kind || p.amount <= 0 || p.hidden || taken.has(i)) return;
     if (Math.abs(p.x - vx) > WORK_RANGE || Math.abs(p.y - vy) > WORK_RANGE) return;
     // 墓所や廃村には近づかない。
-    if (g.world.sites.some((s) => !s.purified && dist(p.x, p.y, s.x, s.y) < s.r + 60)) return;
+    if (g.world.sites.some((s) => altarUp(g, s) && dist(p.x, p.y, s.x, s.y) < s.r + 60)) return;
     const d = dist(p.x, p.y, vx, vy);
     if (d < bd) { bd = d; best = i; }
   });
@@ -713,6 +733,35 @@ function runTask(g: Game, r: Resident, dt: number): void {
         g.addFx({ kind: 'heal', x: o.x, y: o.y, z: 10, life: 1 });
         g.play('heal', o.x, o.y, 0.5);
         r.task = null;
+      }
+      return;
+    }
+    case 'cleanse': {
+      // 司祭が出向いた先で、骨を二つまで弔い、清める（§20）。
+      const site = g.world.sites[t.targetId];
+      if (!site || Miasma.altarUp(g, site) || g.clock.t > dayLen(g.clock.day) * 0.7) { r.task = null; return; }
+      // 今夜起き上がる亡骸が集落にあれば、そちらを先に（引き返す）。
+      if (Funeral.corpsesOf(g, home).some((c) => c.riseDay <= g.clock.day)) { r.task = null; return; }
+      if (t.phase === 0) {
+        if (walkTo(g, r, t.x, t.y, dt, -1, 14)) { t.phase = 1; t.t = 0; t.n = 0; }
+        else if ((r.pathFail ?? 0) > 2) r.task = null;
+        return;
+      }
+      if (t.phase === 1) {
+        const bone = (t.n ?? 0) < 2 ? Miasma.bonesOf(g, site).sort((a, b) => dist(a.x, a.y, r.x, r.y) - dist(b.x, b.y, r.x, r.y))[0] : undefined;
+        if (bone && dist(bone.x, bone.y, r.x, r.y) > 10) { walkTo(g, r, bone.x, bone.y + 6, dt, -1, 8); return; }
+        r.state = 'work';
+        r.moving = false;
+        r.anim += dt * 2;
+        const prev = t.t;
+        t.t += dt;
+        if (Math.floor(prev / 2) !== Math.floor(t.t / 2)) g.play('heal', r.x, r.y, 0.25);
+        if (bone && t.t >= 6) { Miasma.buryBoneHere(g, bone, r); t.n = (t.n ?? 0) + 1; t.t = 0; return; }
+        if (!bone && t.t >= 8) {
+          Miasma.cleanse(g, site, r);
+          g.addFx({ kind: 'heal', x: r.x, y: r.y, z: 10, life: 1.5 });
+          r.task = null;
+        }
       }
       return;
     }

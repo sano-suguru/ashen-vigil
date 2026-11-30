@@ -230,7 +230,13 @@ function storyFacts(g: Game): { key: string; text: string }[] {
         if (site) out.push({ key: `defiled:${site.id}`, text: `${site.name}がまた穢れたのを、この目で見た。祭壇に、黒いものが戻っていた。` });
         break;
       case 'purified':
-        if (site) out.push({ key: `purified:${site.id}`, text: `騎士が${site.name}の祭壇を砕いたと聞いて、こっちへ歩いてきた。` });
+        if (site) out.push({ key: `purified:${site.id}`, text: `${site.name}が鎮まったと聞いて、こっちへ歩いてきた。` });
+        break;
+      case 'altar':
+        if (site) out.push({ key: `altar:${site.id}:${d.day}`, text: d.by ? `騎士${d.by}様が、${site.name}の祭壇を一人で砕いたのを見た。` : `どこかの騎士が${site.name}の祭壇を砕いたと聞いた。` });
+        break;
+      case 'bones':
+        if (site && d.by) out.push({ key: `bones:${site.id}`, text: `${site.name}で、${d.by}が名もない骨を弔っていた。あの骨にも、名前はあったはずだ。` });
         break;
       case 'buried':
         if (r && s) out.push({ key: `buried:${r.id}`, text: `${s.name}で、騎士が${r.name}の亡骸を担いで墓地まで運ぶのを見た。あんな騎士がいるなら、と思った。` });
@@ -288,7 +294,15 @@ export function memoryLines(g: Game, s: Settlement | undefined, speaker?: Reside
     }
     if (d.kind === 'purified' && d.site != null) {
       const site = g.world.sites[d.site];
-      if (site && dist(site.x, site.y, s.x, s.y) < 2000) out.push(`騎士様が${site.name}の祭壇を砕いたと聞いた。夜が少しだけ短くなった気がする。`);
+      if (site && dist(site.x, site.y, s.x, s.y) < 2000) out.push(`${site.name}が鎮まったそうだ。夜が少しだけ短くなった気がする。`);
+    }
+    if (d.kind === 'altar' && d.site != null && d.by) {
+      const site = g.world.sites[d.site];
+      if (site && dist(site.x, site.y, s.x, s.y) < 2000) out.push(`騎士${d.by}様が${site.name}の祭壇を砕いた。あとは弔いで鎮めるだけだ。`);
+    }
+    if ((d.kind === 'bones' || d.kind === 'cleanse') && d.site != null && d.by && d.day >= g.clock.day - 4) {
+      const site = g.world.sites[d.site];
+      if (site && dist(site.x, site.y, s.x, s.y) < 1200) out.push(`${d.by.replace(/^司祭/, '司祭の')}様が${site.name}へ清めに行ってくれた。名もない骨にも、弔いは要る。`);
     }
     if (d.kind === 'missing') {
       const mk = g.world.history.knights.find((k) => k.fate === 'missing');

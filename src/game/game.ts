@@ -26,6 +26,7 @@ import * as Travel from './travel';
 import * as Npc from './npc';
 import * as Funeral from './funeral';
 import * as Records from './records';
+import * as Miasma from './miasma';
 import { IRON_PER_PILE } from '../world/world';
 import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
@@ -96,6 +97,8 @@ export interface SaveData {
   incoming?: PersonRecord[];
   /** この世界の記録で開いた頁（陥落した集落の ID）。 */
   fallSeen?: number[];
+  /** 名もない骨を置いた（§20）。 */
+  bonesPlaced?: boolean;
 }
 
 export class Game {
@@ -272,6 +275,8 @@ export class Game {
     this.addLog(`聖堂の鐘が鳴る。生き残りは四人。日が沈むまでに備えを。`, 'info', true);
     Wildlife.populate(this);
     this.rollWeather();
+    Miasma.initAll(this);
+    Miasma.placeBones(this);
     Funeral.updateBlight(this, false);
     Records.arriveFromPast(this);
   }
@@ -473,6 +478,7 @@ export class Game {
     this.addLog(`夜が明けた。${this.clock.day}日目の朝。${lost}`, 'good', true);
     KnightSys.onDawn(this);
     Npc.onDawn(this);
+    Npc.abstractAssault(this);
     Village.onDawn(this);
     Residents.onDawn(this);
     Travel.onDawn(this);
@@ -612,6 +618,7 @@ export class Game {
       riverMode: this.world.riverMode,
       incoming: this.incoming,
       fallSeen: this.fallSeen,
+      bonesPlaced: true,
     };
   }
 
@@ -676,14 +683,10 @@ export class Game {
     this.world.scorches = s.scorches ?? [];
     this.knight.corpse = null;
     for (const c of this.corpses) if (c.carrier != null) c.carrier = undefined;
-    if (s.version === 3) {
-      // 第4段階の世界：穢れの広がりを、過ぎた日数ぶん先に進めておく。
-      this.world.sites.forEach((site, i) => {
-        if (!site.purified) this.siteState[i].blight = Math.min(Funeral.BLIGHT_MAX, site.r + Funeral.BLIGHT_STEP * Math.max(0, this.clock.day - 1));
-      });
-      for (const st of this.settlements) Funeral.ensureGraveplot(this, st);
-      this.addLog('（第5段階：死者は弔わなければ起き上がる。集落に墓地ができた。）', 'info');
-    }
+    if (s.version === 3) this.addLog('（第5段階：死者は弔わなければ起き上がる。集落に墓地ができた。）', 'info');
+    // 穢れの数（§20）：浄化済みの場所は 0、それ以外は歴史どおりの濃さ。骨は一度だけ置く。
+    Miasma.initAll(this);
+    if (!s.bonesPlaced) Miasma.placeBones(this);
     for (const st of this.settlements) Funeral.ensureGraveplot(this, st);
     this.world.riverMode = s.riverMode ?? 'normal';
     this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;

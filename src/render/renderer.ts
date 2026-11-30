@@ -11,6 +11,7 @@ import { getBaked, SQ, BAKE } from './stack';
 import { BUILD_DEFS, isWall } from '../game/buildings';
 import { knightSprite, residentSprite, undeadSprite, animalSprite, corpseSprite, knightCorpseSprite, risenSprite, bonesSprite, type Dir, type Sprite } from '../art/pixels';
 import { corpseName } from '../game/funeral';
+import { altarUp } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
 import { Post } from './post';
@@ -312,7 +313,7 @@ export class Renderer {
       this.buildLightMap(g, ex.time, dk);
       const k = g.knight;
       const ks = cam.toScreen(k.dead && g.chapel ? g.chapel.x : k.x, k.dead && g.chapel ? g.chapel.y : k.y, 10);
-      const taint = g.world.sites.filter((st) => !st.purified).map((st) => {
+      const taint = g.world.sites.filter((st) => altarUp(g, st)).map((st) => {
         const c = cam.toScreen(st.x, st.y);
         return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom };
       }).filter((t) => t.x > -t.r && t.y > -t.r && t.x < this.canvas.width + t.r && t.y < this.canvas.height + t.r);
@@ -442,7 +443,7 @@ export class Renderer {
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 5, `rgba(255,190,110,${0.55 * dk})`);
     }
     for (const st of g.world.sites) {
-      if (st.purified) continue;
+      if (!altarUp(g, st)) continue;
       const s = cam.toScreen(st.altarX, st.altarY, 10);
       const pulse = 0.5 + 0.5 * Math.sin(time * 1.7 + st.id);
       blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3), `rgba(150,190,90,${0.18 + 0.22 * pulse * Math.max(0.4, dk)})`);
@@ -646,7 +647,7 @@ export class Renderer {
     // 穢れた祭壇。
     for (const s of g.world.sites) {
       if (!inView(s.altarX, s.altarY, 40)) continue;
-      list.push({ key: keyOf(s.altarX, s.altarY), draw: () => this.drawModel('altar', 0, s.altarX, s.altarY, cam.angle, s.purified ? 0.5 : 0, 1, 1, PROP_SCALE.altar) });
+      list.push({ key: keyOf(s.altarX, s.altarY), draw: () => this.drawModel('altar', 0, s.altarX, s.altarY, cam.angle, s.purified ? 0.5 : altarUp(g, s) ? 0 : 0.8, 1, 1, PROP_SCALE.altar) });
     }
 
     // 廃村の瓦礫（漁り尽くすと低くなる）。
@@ -727,11 +728,11 @@ export class Renderer {
   /** 亡骸：横たわる姿。運ばれている時は肩の上。起き上がる晩の亡骸は、かすかに病んだ光を帯びる。 */
   private drawCorpse(g: Game, c: Corpse, carried: boolean, time: number): void {
     const r = g.resident(c.rid);
-    const sp = c.knight ? knightCorpseSprite() : r ? corpseSprite(r.look, c.id % 2 === 0, !!c.infected) : null;
+    const sp = c.bones ? bonesSprite(c.id) : c.knight ? knightCorpseSprite() : r ? corpseSprite(r.look, c.id % 2 === 0, !!c.infected) : null;
     if (!sp) return;
     if (!carried) this.shadow(c.x, c.y + 1, 7, 0.22);
     this.drawSprite(sp, c.x, c.y, carried ? 15 : 0, 1, false, carried ? 0.8 : 1);
-    if (!carried && c.riseDay <= g.clock.day && !c.knight) {
+    if (!carried && c.riseDay <= g.clock.day && !c.knight && !c.bones) {
       const s = this.cam.toScreen(c.x, c.y, 4);
       const a = 0.18 + 0.12 * Math.sin(time * 3 + c.id);
       this.ctx.fillStyle = `rgba(150,180,90,${a})`;
@@ -742,7 +743,7 @@ export class Renderer {
     // 近くでは名札（誰の亡骸か）。
     if (!carried && Math.hypot(g.knight.x - c.x, g.knight.y - c.y) < 90) {
       const name = corpseName(g, c);
-      this.deferred.push(() => this.labelAt(c.x, c.y, 16, `${name}の亡骸`, '#c8c0a8'));
+      this.deferred.push(() => this.labelAt(c.x, c.y, 16, c.bones ? name : `${name}の亡骸`, '#c8c0a8'));
     }
   }
 

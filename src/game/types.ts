@@ -117,6 +117,8 @@ export interface Resident {
   restSid?: number;
   /** 前の世界から来た人物の記録（設計書 §19）。 */
   legacy?: PersonRecord;
+  /** 司祭が最後に清めに出向いた日（§20）。 */
+  cleanseDay?: number;
 }
 
 /** 亡骸の行く末：埋葬・火葬・起き上がって討たれた・起き上がって崩れた（朝日・数字の夜）。 */
@@ -145,23 +147,36 @@ export interface Corpse {
   knight?: boolean;
   /** 騎士が運んできた（住民の言葉に出る）。 */
   byKnight?: boolean;
+  /** 骨（起き上がらない。弔うと、元の場所の穢れが減る。§20）。 */
+  bones?: boolean;
+  /** 骨の元の場所。 */
+  site?: number;
+  /** 名もない骨の町。 */
+  town?: number;
 }
 
 /** 遊んでいる間に起きたこと（住民の言葉と流れ者の身の上の元。設計書 §15 の 5・§19）。 */
 export interface Deed {
-  kind: 'buried' | 'risen' | 'slain' | 'defiled' | 'purified' | 'fell' | 'missing';
+  kind: 'buried' | 'risen' | 'slain' | 'defiled' | 'purified' | 'fell' | 'missing' | 'altar' | 'bones' | 'cleanse';
   day: number;
   rid?: number;
   sid?: number;
   site?: number;
+  /** した人（NPC の騎士・司祭の名。プレイヤーの騎士なら無し）。 */
+  by?: string;
 }
 
 /** 骨（起き上がって討たれた者・陥落した集落の弔われなかった者）。調べると名前が分かる。 */
 export interface Remains {
   id: number;
+  /** 住民 ID（名もない骨は -1）。 */
   rid: number;
   x: number;
   y: number;
+  /** どの場所の骨か（弔うとその場所の穢れが減る。§20）。 */
+  site?: number;
+  /** 名もない骨の、生まれた町（歴史の町 ID）。 */
+  town?: number;
 }
 
 /** 焦げた地面・穢れの染み・草の戻る跡（設計書 §19）。 */
@@ -220,7 +235,7 @@ export interface Trip {
   day: number;
 }
 
-export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite';
+export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite' | 'cleanse';
 
 export interface Task {
   kind: TaskKind;
@@ -233,6 +248,8 @@ export interface Task {
   y: number;
   /** 資材を払い済みか（建設・修理）。 */
   paid?: boolean;
+  /** 数え（清めで弔った骨の数など）。 */
+  n?: number;
 }
 
 export interface Undead {
@@ -400,6 +417,14 @@ export interface SiteState {
   rewarded?: boolean;
   /** 再び穢れた回数。 */
   defiled?: number;
+  /** 穢れ 0..100（§20）。 */
+  miasma?: number;
+  /** 鎮まりかけ（祭壇は砕かれたが、穢れが 25 以上残る）。 */
+  calming?: boolean;
+  /** 報いが祭壇の跡に残っている（プレイヤーのいない所で浄化された）。 */
+  rewardLeft?: boolean;
+  /** 一度でも浄化された（拾える資材は最初の一度だけ置く）。 */
+  everPurified?: boolean;
 }
 
 /** 廃村の瓦礫（鉄が埋もれている）。 */
@@ -525,6 +550,8 @@ export interface Settlement {
   seen?: SettlementSeen;
   /** 落ちた時の最後の記録（設計書 §19）。 */
   fallRecord?: FallRecord;
+  /** 遠くの集落の司祭が最後に清めに出向いた日（§20）。 */
+  cleanseDay?: number;
 }
 
 /** 陥落した集落の最後の記録。 */
@@ -573,4 +600,8 @@ export interface NpcKnight {
   pathFor: string;
   path: number[];
   healedDay: number;
+  /** 祭壇に挑みに行っている場所 ID（§20）。 */
+  assault?: number;
+  /** 最後に祭壇に挑んだ日。 */
+  assaultDay?: number;
 }

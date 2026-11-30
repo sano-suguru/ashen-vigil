@@ -8,7 +8,9 @@ import { dayLen } from './time';
 import { RING_R } from './constants';
 import { chapelOf, chapelStanding } from './settlement';
 import { damageUndead } from './undead';
-import { leashRadius } from './expedition';
+import { altarUp } from './miasma';
+import * as Miasma from './miasma';
+import { leashRadius, lordName } from './expedition';
 
 const NAMES = ['ヴァルト', 'ギーゼラ', 'エックハルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
@@ -94,12 +96,45 @@ export function onDawn(g: Game): void {
     if (n.gone) continue;
     if (n.dead) wake(g, n);
     if (n.dead || n.gone) continue;
+    n.assault = undefined;
     // 司祭がいれば傷を診てもらう。
     const s = g.settlement(n.sid);
     if (s && n.hp < n.maxHp && g.rOf(s).some((r) => r.job === 'priest' && r.age >= 15)) {
       n.hp = Math.min(n.maxHp, n.hp + 60);
       n.healedDay = g.clock.day;
     }
+  }
+}
+
+/** 祭壇に挑めるか（数日に一度・傷が浅い・聖堂が立っている。§20）。 */
+function readyToAssault(g: Game, n: NpcKnight, s: Settlement): boolean {
+  return !n.dead && !n.gone && n.hp >= n.maxHp * 0.8 && g.clock.day - (n.assaultDay ?? -99) >= 3 && chapelStanding(g, s);
+}
+
+/** 祭壇の主との戦いを数字で決める。勝てば祭壇を砕き、負ければ倒れる。 */
+function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./types').Site): void {
+  n.assault = undefined;
+  const lord = lordName(g, st);
+  if (Miasma.assaultWins(g, Miasma.npcPower(g, s, n.gear), st)) {
+    n.hp = Math.max(20, n.hp - g.rng.range(20, 45));
+    g.addFx({ kind: 'slash', x: n.x, y: n.y, z: 10, life: 0.4, angle: n.facing });
+    Miasma.breakAltar(g, st, n.name);
+  } else {
+    g.report(s, `${s.name}の騎士${n.name}は、${st.name}の${lord}に敗れた。`, 'bad', true);
+    n.hp = 0;
+    down(g, n);
+  }
+}
+
+/** 遠くの集落の騎士：朝に、挑むかどうかと結果を数字で決める。 */
+export function abstractAssault(g: Game): void {
+  for (const n of g.npcs) {
+    const s = g.settlement(n.sid);
+    if (!s || s.fallen || g.detailed.has(s.id) || !readyToAssault(g, n, s)) continue;
+    const target = Miasma.assaultTarget(g, s, Miasma.npcPower(g, s, n.gear));
+    if (!target || g.rng.chance(0.4)) continue;
+    n.assaultDay = g.clock.day;
+    resolveAssault(g, n, s, target);
   }
 }
 
@@ -224,12 +259,31 @@ export function update(g: Game, dt: number): void {
       }
       continue;
     }
-    // 昼：朝のうちに、集落の近くの浄化していない場所へ番人を減らしに行く。
+    // 昼：数日に一度、近くの弱い祭壇に挑む（§20）。
     const dl = dayLen(g.clock.day);
+    if (!night && n.assault == null && g.clock.t > 20 && g.clock.t < dl * 0.35 && readyToAssault(g, n, s)) {
+      const target = Miasma.assaultTarget(g, s, Miasma.npcPower(g, s, n.gear));
+      if (target) {
+        n.assault = target.id;
+        n.assaultDay = g.clock.day;
+        n.patrol = -1;
+        g.report(s, `${s.name}の騎士${n.name}が、${target.name}の祭壇に挑みに出た。`, 'info');
+      }
+    }
+    if (n.assault != null) {
+      const st = g.world.sites[n.assault];
+      if (!st || night || g.clock.t > dl * 0.7 || !altarUp(g, st)) { n.assault = undefined; }
+      else {
+        const a = Math.atan2(s.y - st.altarY, s.x - st.altarX);
+        if (walk(g, n, st.altarX + Math.cos(a) * 40, st.altarY + Math.sin(a) * 40, dt, 16)) resolveAssault(g, n, s, st);
+        continue;
+      }
+    }
+    // 昼：朝のうちに、集落の近くの浄化していない場所へ番人を減らしに行く。
     if (!night && n.patrol < 0 && g.clock.t > 20 && g.clock.t < dl * 0.4 && n.hp >= 60 && n.patrolDay !== g.clock.day) {
       let best = -1, bd = 900;
       for (const st of g.world.sites) {
-        if (st.purified) continue;
+        if (!altarUp(g, st)) continue;
         const d = dist(st.x, st.y, s.x, s.y);
         if (d < bd && g.siteState[st.id].guardDay !== g.clock.day) { bd = d; best = st.id; }
       }
@@ -240,8 +294,8 @@ export function update(g: Game, dt: number): void {
       const st = g.world.sites[n.patrol];
       const late = night || g.clock.t > dl * 0.62;
       const guards = g.undead.some((u) => u.leash === st.id && u.kind !== 'altarlord' && u.deadT <= 0 && u.burnT <= 0);
-      if (late || st.purified || (g.siteState[st.id].guardDay === g.clock.day && !guards)) {
-        if (!late && !st.purified) g.report(s, `${s.name}の騎士${n.name}が、${st.name}の番人を討ち払った。`, 'good');
+      if (late || !altarUp(g, st) || (g.siteState[st.id].guardDay === g.clock.day && !guards)) {
+        if (!late && altarUp(g, st)) g.report(s, `${s.name}の騎士${n.name}が、${st.name}の番人を討ち払った。`, 'good');
         n.patrol = -1;
       } else {
         // 祭壇には近づかず、場所の手前の縁まで行く。

@@ -2,6 +2,7 @@
 import type { Game } from './game';
 import { isStanding } from './buildings';
 import { lightRadius } from './knight';
+import { altarUp } from './miasma';
 
 export interface LightSource {
   x: number;
@@ -56,7 +57,7 @@ export function lightSources(g: Game): LightSource[] {
   }
   // 穢れた祭壇の病んだ光（死霊は弱らない）。
   for (const s of g.world.sites) {
-    if (s.purified || !near(s.altarX, s.altarY)) continue;
+    if (!altarUp(g, s) || !near(s.altarX, s.altarY)) continue;
     out.push({ x: s.altarX, y: s.altarY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35] });
   }
   // 特別な場所の灯り：消えない礼拝堂の窓、狼煙、沈んだ宿場の篝火、燻る館（設計書 §17）。

@@ -15,6 +15,7 @@ import { JOB_NAMES } from './game/lines';
 import { dist } from './core/math';
 import { lineFor } from './game/residents';
 import * as Funeral from './game/funeral';
+import * as Miasma from './game/miasma';
 import { settlementAt } from './game/settlement';
 
 export type Target =
@@ -74,7 +75,7 @@ function findTargetInner(g: Game): Target | null {
   });
   if (best) return best;
   for (const s of g.world.sites) {
-    if (s.purified || dist(k.x, k.y, s.altarX, s.altarY) > 34) continue;
+    if (dist(k.x, k.y, s.altarX, s.altarY) > 34) continue;
     return { kind: 'altar', s };
   }
   // 亡骸（運ばれていない物）と骨。
@@ -136,7 +137,7 @@ function findTargetInner(g: Game): Target | null {
 
 export function promptText(t: Target, g: Game): { x: number; y: number; z: number; text: string } {
   if (t.kind === 'drop') return { x: t.d.x, y: t.d.y, z: 14, text: `F：落とした${RES_NAMES[t.d.res]}を拾う（${t.d.amt}）` };
-  if (t.kind === 'corpse') return { x: t.c.x, y: t.c.y, z: 12, text: `F：${Funeral.corpseName(g, t.c)}の亡骸を調べる` };
+  if (t.kind === 'corpse') return { x: t.c.x, y: t.c.y, z: 12, text: t.c.bones ? `F：${Funeral.corpseName(g, t.c)}を調べる` : `F：${Funeral.corpseName(g, t.c)}の亡骸を調べる` };
   if (t.kind === 'remains') return { x: t.r.x, y: t.r.y, z: 10, text: `F：骨を調べる` };
   if (t.kind === 'camp') return { x: t.x, y: t.y, z: 20, text: 'F：野営の跡を調べる' };
   if (t.kind === 'lower') return { x: g.knight.x, y: g.knight.y, z: 34, text: t.s ? `F：亡骸を下ろす（${t.s.name}で弔ってもらう）` : 'F：亡骸を下ろす' };
@@ -146,7 +147,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   }
   if (t.kind === 'herb') return { x: t.x, y: t.y, z: 10, text: 'F：薬草を摘む' };
   if (t.kind === 'place') return { x: t.x, y: t.y, z: 40, text: `F：${t.s.name}を調べる` };
-  if (t.kind === 'altar') return { x: t.s.altarX, y: t.s.altarY, z: 30, text: 'F：穢れた祭壇を調べる' };
+  if (t.kind === 'altar') return { x: t.s.altarX, y: t.s.altarY, z: 30, text: Miasma.altarUp(g, t.s) ? 'F：穢れた祭壇を調べる' : 'F：祭壇の跡を調べる' };
   if (t.kind === 'npc') return { x: t.n.x, y: t.n.y, z: 34, text: `F：騎士${t.n.name}と話す` };
   if (t.kind === 'resident') {
     const r = t.r;
@@ -189,11 +190,12 @@ function inspectCorpse(g: Game, ui: UI, c: Corpse): void {
   const name = Funeral.corpseName(g, c);
   const r = g.resident(c.rid);
   const body: string[] = [];
-  if (c.knight) body.push('錆びた鎧の騎士の亡骸。兜の奥は空っぽで、色褪せた陣羽織にだけ、かつての紋章が残っている。');
+  if (c.bones) body.push('運ばれてきた骨。弔えば、元の場所の穢れが減る。');
+  else if (c.knight) body.push('錆びた鎧の騎士の亡骸。兜の奥は空っぽで、色褪せた陣羽織にだけ、かつての紋章が残っている。');
   else if (r) body.push(`${personLabel(r.age, r.job, r.sex)}の${r.name}。${r.deathDay}日目に死んだ。${r.deathCause ?? ''}。`);
   if (c.infected) body.push('傷口が黒ずんでいる。感染で死んだ者は、焼かなければならない。');
   const day = g.clock.day;
-  if (c.riseDay >= 1e8) body.push('もう起き上がることはない。だが、弔う者を待っている。');
+  if (c.riseDay >= 1e8) body.push(c.bones ? '弔う者を待っている。' : 'もう起き上がることはない。だが、弔う者を待っている。');
   else if (c.riseDay <= day) body.push(g.night ? '……指が、動いた気がする。' : '今日の夕暮れには起き上がるだろう。急いで弔わなければ。');
   else body.push('明日の夕暮れまでに弔わなければ、起き上がる。');
   const s = g.settlement(c.sid);
@@ -207,13 +209,31 @@ function inspectCorpse(g: Game, ui: UI, c: Corpse): void {
     action: () => { const m = Funeral.shoulder(g, c); ui.toast(m ?? `${name}の亡骸を担いだ。`); close(ui, g); },
   });
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
-  ui.dialog(`${name}の亡骸`, body, opts);
+  ui.dialog(c.bones ? name : `${name}の亡骸`, body, opts);
 }
 
 function inspectRemains(g: Game, ui: UI, rm: Remains): void {
   const r = g.resident(rm.rid);
-  const body = r ? [`${r.name}の骨。${personLabel(r.age, r.job, r.sex)}だった。${r.deathDay}日目に死んだ。`, Funeral.restText(g, r) || '弔われないまま、ここで崩れた。'] : ['誰の骨か、もう分からない。'];
-  ui.dialog('骨', body, [{ label: '立ち去る', action: () => close(ui, g) }]);
+  const t = g.world.history.towns.find((o) => o.id === rm.town);
+  const body = r ? [`${r.name}の骨。${personLabel(r.age, r.job, r.sex)}だった。${r.deathDay}日目に死んだ。`, Funeral.restText(g, r) || '弔われないまま、ここで崩れた。'] : [t ? `${t.name}が落ちた頃の、名もない骨。誰にも弔われなかった。` : '誰の骨か、もう分からない。'];
+  const site = rm.site != null ? g.world.sites[rm.site] : undefined;
+  if (site) body.push(`（弔えば、${site.name}の穢れが ${Miasma.BONE_SUB} 減る。司祭もここへ来て弔える。）`);
+  const why = g.knight.corpse != null ? 'もう一人を担いでいる' : load(g) > 0 ? '運んでいる物を納めてから' : '';
+  ui.dialog(Miasma.boneName(g, rm), body, [
+    {
+      label: '骨を担ぐ',
+      note: why ? `　― ${why}` : '（集落の墓地か聖堂で下ろすと、そこで弔ってもらえる）',
+      disabled: !!why,
+      action: () => {
+        g.remains = g.remains.filter((o) => o !== rm);
+        const c = { id: g.id(), rid: rm.rid, x: rm.x, y: rm.y, sid: -1, riseDay: 1e9, bones: true, site: rm.site, town: rm.town };
+        g.corpses.push(c);
+        ui.toast(Funeral.shoulder(g, c) ?? `${Miasma.boneName(g, rm)}を担いだ。`);
+        close(ui, g);
+      },
+    },
+    { label: '立ち去る', action: () => close(ui, g) },
+  ]);
 }
 
 /** 行方知れずの騎士の最期の野営地（設計書 §19）。 */
@@ -249,6 +269,7 @@ function inspectPlace(g: Game, ui: UI, s: Site): void {
 }
 
 function inspectAltar(g: Game, ui: UI, s: Site): void {
+  if (!Miasma.altarUp(g, s)) return inspectAltarRuin(g, ui, s);
   const lordN = lordName(g, s);
   const body = [`${s.name}の奥に据えられた、穢れた祭壇。黒い染みが石を伝い、刻まれた輪が病んだ光を放っている。`];
   const lore = s.special ? g.world.loreOf(s) : undefined;
@@ -262,8 +283,28 @@ function inspectAltar(g: Game, ui: UI, s: Site): void {
   } else {
     body.push(`近づけば、${lordN}が起き上がるだろう。`);
   }
+  body.push(`（この地の穢れ ${Math.round(Miasma.miasma(g, s))}。祭壇を砕けば ${Miasma.BREAK_SUB} 減り、${Miasma.CLEAN_BELOW} を切れば鎮まる。）`);
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   ui.dialog('穢れた祭壇', body, opts);
+}
+
+/** 祭壇の跡（鎮まりかけ・浄化された場所。§20）：穢れの残りと、残された報い。 */
+function inspectAltarRuin(g: Game, ui: UI, s: Site): void {
+  const st = g.siteState[s.id];
+  const m = Math.round(Miasma.miasma(g, s));
+  const bones = Miasma.bonesOf(g, s).length;
+  const body = [s.purified ? `砕かれた祭壇の跡。${s.name}は鎮まっている。` : `砕かれた祭壇の跡。だが、土にはまだ穢れが残っている。`];
+  body.push(`（この地の穢れ ${m}。${s.purified ? `${Miasma.ALTAR_AT} に戻れば、また祭壇ができる。` : `${Miasma.CLEAN_BELOW} を切れば鎮まる。骨を弔えば一つ ${Miasma.BONE_SUB}、司祭が清めれば ${Miasma.CLEANSE_SUB} 減る。`}）`);
+  if (bones) body.push(`弔われていない骨が、まだ ${bones} つ残っている。担いで集落の墓地へ運べば弔える。`);
+  const last = g.deeds.slice().reverse().find((d) => d.kind === 'altar' && d.site === s.id);
+  if (last?.by) body.push(`祭壇を砕いたのは、騎士${last.by}だったという。`);
+  const opts: DialogOption[] = [];
+  if (st.rewardLeft) {
+    body.push('祭壇の跡に、何かが残されている。');
+    opts.push({ label: '残された物を受け取る', action: () => { const t = Miasma.claimReward(g, s); ui.toast(t ?? '何も残っていなかった。'); close(ui, g); } });
+  }
+  opts.push({ label: '立ち去る', action: () => close(ui, g) });
+  ui.dialog('祭壇の跡', body, opts);
 }
 
 /** 鍛冶場：武具を頼む（その集落の蓄えの鉄で払う）。 */

@@ -20,6 +20,7 @@ import { GEAR, SLOT_NAMES, gearName, relicName, equipRelic } from '../game/exped
 import { starMap } from '../game/lore';
 import * as Funeral from '../game/funeral';
 import * as Records from '../game/records';
+import * as Miasma from '../game/miasma';
 import type { GearSlot } from '../game/types';
 
 const WEATHER_NAMES: Record<string, string> = { clear: '晴れ', cloudy: '曇り', rain: '雨', storm: '雷雨', snow: '雪', fog: '霧' };
@@ -33,7 +34,7 @@ const HOWTO_TIPS: [string, string[]][] = [
   ]],
   ['村を守る', [
     '騎士が決められるのは、掲示板で「次に建てる物」と、見張りの持ち場だけ。昼なら家か聖堂で夕方まで休める。夜は休めない。',
-    '鉄は村では採れない。昼に廃村の瓦礫を漁って持ち帰り、鍛冶場で武具を打たせよ。穢れた祭壇の主を討って祭壇を砕けば、その地からは死者が湧かない。',
+    '鉄は村では採れない。昼に廃村の瓦礫を漁って持ち帰り、鍛冶場で武具を打たせよ。穢れた祭壇の主を討って祭壇を砕けば、その地からは死者が湧かない。骨を弔い、司祭が清めれば、その地は鎮まる。',
   ]],
   ['世界を歩く', [
     '鉄や食料・薬草は、ほかの集落の聖堂か倉庫で納められる。旅の者には「ついて来い」と言えば、集落まで連れていける。',
@@ -41,7 +42,7 @@ const HOWTO_TIPS: [string, string[]][] = [
   ]],
   ['弔う', [
     '死者は弔わなければ、次の日の夕暮れに起き上がる。司祭が墓地に葬るか、木材で焼く。手が足りなければ、亡骸を F で担いで墓地へ運べ。',
-    '弔われずに起き上がった死者が増えると、近くの浄化した地がまた穢れる。噛まれた者は感染する。三日目の夕暮れまでに、司祭と薬草で治せ。',
+    '弔われずに起き上がった死者が増えると、近くの地の穢れが濃くなり、また祭壇ができる。噛まれた者は感染する。三日目の夕暮れまでに、司祭と薬草で治せ。',
   ]],
 ];
 
@@ -50,11 +51,13 @@ const GUIDE: [string, string][] = [
   ['守る', '夜は墓所と廃村から死者が来る。夕方の見張りの言葉で、静かな夜か大きな群れかが分かる。見張りの持ち場は、見張りと話して左クリックで指す。'],
   ['建てる', '掲示板で次に建てる物を一つだけ示せる。墓地が埋まりかけたら「墓地を広げる」を選べ（石 15）。'],
   ['鉄と武具', '廃村の瓦礫・灰の荒野の錆びた残骸・古戦場の武具の残骸から鉄を拾う。運べるのは鉄・食料・薬草を合わせて 10 まで。鍛冶場で鉄を払って頼むと、昼のうちに打ち上がる。'],
-  ['浄化', '祭壇に近づくと主が現れる。主を討ったその日のうちに祭壇を壊せ。浄化した地は住民が資材を拾い、畑を作る。浄化していない祭壇の周りは、日ごとに黒く穢れが広がり、その上の畑は実らない。'],
+  ['穢れ', '穢れは、その土地にたまった弔われない死。黒い地面の広さで濃さが分かり、その上の畑は実らない。穢れが 50 以上の地には祭壇ができ、主と番人が出て、夜に死者が湧く。祭壇は夜ごとに穢れを育てる。'],
+  ['浄化', '主を討ったその日のうちに祭壇を砕けば、穢れが 40 減り、死者は湧かなくなる（鎮まりかけ）。残りは骨を弔い（一つ 5）、司祭が清めて（5）、25 を切れば鎮まる。浄化した地は住民が資材を拾い、畑を作り、住み直せる。'],
+  ['皆で鎮める', '集落の司祭は、近くの祭壇のない地へ出向いて骨を弔い清める。騎士のいる集落では、その騎士が近くの弱い祭壇に挑む。誰が鎮めても、恵みは世界に効く。報いの武具や記録は祭壇の跡に残る。'],
   ['弔い', '亡骸は司祭が運んで弔う。墓地に空きがあれば埋葬、なければ木材 10 で火葬。感染で死んだ者は必ず焼く。弔わなければ、死んだ後の最初の夜明けを越えた次の夕暮れに、その人の姿のまま起き上がる。'],
   ['担ぐ', '何も運んでいない時、亡骸を F で担げる。集落の墓地・灰の碑・聖堂のそばで F を押せば下ろし、そこで弔ってもらえる。'],
   ['感染', '屍者に噛まれた者は、約 4 割で感染する。感染した日から数えて三日目の夕暮れに死に、その夜のうちに起き上がる。司祭が薬草を使えば治る。薬草がなければ一度だけ一日延びる。'],
-  ['再び穢れる', '弔われずに起き上がった死者は、1200 歩以内の浄化した地に穢れを溜める。5 つ溜まると祭壇と主が戻る。溜まりは 7 日ごとに一つ減る。'],
+  ['再び穢れる', '弔われずに起き上がった死者は、1200 歩以内の地の穢れを 8 濃くする。集落が落ちれば、その跡は穢れて始まる。祭壇のない地も、穢れが 50 に戻れば祭壇ができる。近くに生きている集落があれば、穢れは日に 1 ずつ引く。'],
   ['運ぶ・案内', 'ほかの集落の聖堂か倉庫で、運んできた物を納められる。旅の者や移り住む者は「ついて来い」で 3 人まで連れていける。'],
   ['聖堂を移す', '騎士のいない聖堂を調べて儀式を行えば、そこに縛られ直す。縛られた集落が落ちたら、次に倒れる前に別の聖堂へ。'],
   ['天候', '雨と嵐の夜は篝火と松明が弱る。霧の夜は見張りも兆しを掴みにくい。雪の日は足取りが重い。春と嵐の日は浅瀬が渡れず、冬は川が凍ってどこでも渡れる。'],
@@ -232,7 +235,8 @@ export class UI {
 
     const iron = k.carrying.iron ?? 0, food = k.carrying.food ?? 0, herb = k.carrying.herb ?? 0;
     const fl = followers(g).length;
-    const corpse = k.corpse != null ? Funeral.corpseName(g, Funeral.corpseOf(g, k.corpse) ?? { id: -1, rid: -1, x: 0, y: 0, sid: -1, riseDay: 0 }) : '';
+    const cc = Funeral.corpseOf(g, k.corpse);
+    const corpse = cc ? (cc.bones ? Funeral.corpseName(g, cc) : `${Funeral.corpseName(g, cc)}の亡骸`) : '';
     const ck = `${iron}|${food}|${herb}|${fl}|${corpse}`;
     if (this.carry.dataset.k !== ck) {
       this.carry.dataset.k = ck;
@@ -245,7 +249,7 @@ export class UI {
         if (herb) this.carry.append(icon('herb'), el('span', '', String(herb)));
         this.carry.append(el('span', 'small', `運ぶ ${load(g)}/${CARRY_MAX}`));
       }
-      if (corpse) this.carry.append(icon('corpse'), el('span', 'small', `${corpse}の亡骸を担いでいる`));
+      if (corpse) this.carry.append(icon('corpse'), el('span', 'small', `${corpse}を担いでいる`));
       if (fl) this.carry.append(icon('people'), el('span', 'small', `連れ ${fl}/${FOLLOW_MAX}`));
     }
     for (const t of g.toasts) this.toast(t);
@@ -393,7 +397,7 @@ export class UI {
         dot(s.x - 2, s.y, 1, col); dot(s.x + 2, s.y, 1, col); dot(s.x, s.y - 2, 1, col); dot(s.x, s.y + 2, 1, col);
         continue;
       }
-      dot(s.x, s.y, 4, s.purified ? '#c8a860' : s.kind === 'graveyard' ? '#a4a89c' : '#7a6a5e');
+      dot(s.x, s.y, 4, s.purified ? '#c8a860' : Miasma.calming(g, s) ? '#8e9070' : s.kind === 'graveyard' ? '#a4a89c' : '#7a6a5e');
     }
     // 知っている集落（訪れたことのある集落。落ちたら廃村の印）。
     for (const st of g.settlements) {
@@ -644,15 +648,16 @@ export class UI {
       d.append(el('span', 'd small', '再び穢れた地'), el('span', '', defiled.map((s) => `${s.name}${s.purified ? '（再び浄化）' : ''}`).join('、')));
       box.appendChild(d);
     }
-    const near = g.world.sites.filter((s) => s.purified && (g.siteState[s.id]?.taint ?? 0) >= 3);
-    if (near.length) {
-      const d = el('div', 'chron-line bad');
-      d.append(el('span', 'd small', '穢れが戻りかけた地'), el('span', '', near.map((s) => `${s.name}（溜まり ${g.siteState[s.id].taint}/${Funeral.TAINT_MAX}）`).join('、')));
+    // 祭壇のない場所の穢れ（§20）。50 に戻れば、また祭壇ができる。
+    const quiet = g.world.sites.filter((s) => !Miasma.altarUp(g, s) && g.seen(s.x, s.y));
+    if (quiet.length) {
+      const d = el('div', 'chron-line info');
+      d.append(el('span', 'd small', '祭壇のない地'), el('span', '', quiet.map((s) => `${s.name}（${Miasma.stateName(g, s)}・穢れ ${Math.round(Miasma.miasma(g, s))}）`).join('、')));
       box.appendChild(d);
     }
     if (!fallen.length && !dead.length) box.appendChild(el('p', '', 'まだ、何も刻まれていない。'));
     p.appendChild(box);
-    p.appendChild(el('div', 'small', '弔われずに起き上がった死者は、近くの浄化した場所に穢れを溜める。溜まりが満ちれば、その地は再び穢れる。'));
+    p.appendChild(el('div', 'small', '弔われずに起き上がった死者は、近くの場所の穢れを濃くする。穢れが 50 に達すれば、その地にまた祭壇ができる。'));
     p.appendChild(this.optionList([{ label: '手引きの頁へ', action: () => this.guide(g) }, { label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
     p.appendChild(el('div', 'hint small', 'Tab：手引きの頁　Esc：閉じる'));
   }
