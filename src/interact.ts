@@ -702,15 +702,15 @@ export const JOB_DESC: Partial<Record<Job, string>> = {
   priest: '弔い、治し、清める', watchman: '夜の門を守る', gravekeeper: '墓を守り、起き上がりを遅らせる。皆に少し避けられる', herbalist: '沼で薬草を摘み、煎じる。薬草一つで二人を治す',
   peddler: '集落の間で物を運び、礼を受け取る。家を空けがち', bellringer: '夕方に鐘を鳴らす。皆が早く籠もるが、死者も寄る', exorcist: '穢れを清め、主を弱らせる。穢れに触れて病みやすい',
 };
-function jobBoard(g: Game, ui: UI): void {
+export function jobBoard(g: Game, ui: UI, after?: () => void): void {
   const r = Hero.heroOf(g)!;
   const opts: DialogOption[] = JOB_CHOICES.map((j) => ({
     label: `${JOB_NAMES[j]}${r.job === j ? '（いまの務め）' : ''}`,
     note: `　${JOB_DESC[j] ?? ''}・${SKILL_NAMES[JOB_SKILL[j]!]} ${Math.floor(skill(r, JOB_SKILL[j]!))}`,
     disabled: r.job === j,
-    action: () => { Flow.setHeroJob(g, j); ui.toast(`${r.name}は${JOB_NAMES[j]}の務めを負った。`); close(ui, g); },
+    action: () => { Flow.setHeroJob(g, j); ui.toast(`${r.name}は${JOB_NAMES[j]}の務めを負った。`); if (after) after(); else close(ui, g); },
   }));
-  opts.push({ label: 'やめる', action: () => close(ui, g) });
+  if (!after) opts.push({ label: 'やめる', action: () => close(ui, g) });
   ui.dialog('務めを選ぶ', ['何をして暮らすか。務めによって、伸びやすい技と見た目、できることが変わる。'], opts);
 }
 

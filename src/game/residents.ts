@@ -20,6 +20,7 @@ import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
 import * as Hero from './hero';
 import * as Jobs from './jobs';
+import * as Events from './events';
 import { yieldMul, practice, skill as skillOf, JOB_SKILL } from './skills';
 
 /** 住民の集落（旅の途中なら undefined）。 */
@@ -246,6 +247,12 @@ export function needs(g: Game, r: Resident, dt: number): void {
 function nightBehaviour(g: Game, r: Resident, dt: number): void {
   if (r.inside != null) {
     r.state = 'inside';
+    return;
+  }
+  // 外の小屋へ出された感染者は、柵の外で夜を明かす（§26 K）。
+  if (r.exiled != null) {
+    const s = sOf(g, r);
+    if (s) { const p = Events.shedOf(g, s); if (walkTo(g, r, p.x, p.y, dt, -1, 8)) { r.state = 'idle'; r.moving = false; } }
     return;
   }
   if (r.task?.kind === 'flee') {
@@ -622,6 +629,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
             const harvest = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm') * sickMul(r) * yieldMul(r, 'farm'));
             b.growth = 0;
             r.carrying = { res: 'food', amt: harvest };
+            Events.first(g, r, 'harvest', '初めて、自分の畑を刈り入れた。');
             g.report(home, `${r.name}が畑を刈り入れた。（食料 +${harvest}）`, 'good');
             t.phase = 2;
             const st = storeFor(g, r);
@@ -644,6 +652,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (an.state === 'down') {
         if (walkTo(g, r, an.x, an.y, dt, -1, 6)) {
           const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt') * yieldMul(r, 'hunt'));
+          Events.first(g, r, 'hunt', '初めて、自分の矢で獲物を仕留めた。');
           g.animals = g.animals.filter((a) => a !== an);
           r.carrying = { res: 'food', amt: food };
           t.phase = 2;
@@ -1213,7 +1222,7 @@ export function assignHomes(g: Game, s: Settlement): void {
 }
 
 function marriages(g: Game, s: Settlement): void {
-  const single = (r: Resident) => r.spouseId == null && r.age >= 17 && r.age <= 52 && r.id !== g.heroRid;
+  const single = (r: Resident) => r.spouseId == null && r.age >= 17 && r.age <= 52 && r.id !== g.heroRid && !r.vow;
   const men = g.rOf(s).filter((r) => r.sex === 'm' && single(r));
   const women = g.rOf(s).filter((r) => r.sex === 'f' && single(r));
   for (const m of g.rng.shuffle(men)) {
@@ -1315,6 +1324,7 @@ export function ageUp(g: Game): void {
     // 縛られた騎士は年を取らない（§5）。
     if (!r.alive || r.sworn) continue;
     r.age += 1;
+    Events.agedFirsts(g, r);
     if (Math.floor(r.age) === 15) {
       g.note(r, '大人になった。');
       if (r.sid === g.boundSid) g.addLog(`${r.name}が大人になった。`, 'good', true);

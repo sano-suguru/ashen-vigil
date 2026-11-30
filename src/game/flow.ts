@@ -274,7 +274,7 @@ function flee(g: Game, r: Resident, s: Settlement, f: FlowState): void {
 
 /** 結婚の申し出：同じ集落の、連れ合いのいない年の近い大人から（年に一度ほど）。§26 B。 */
 export function proposal(g: Game, r: Resident): Resident | undefined {
-  if (r.sworn || r.spouseId != null || r.age < 17 || r.age > 50 || r.sid < 0) return undefined;
+  if (r.sworn || r.vow || r.spouseId != null || r.age < 17 || r.age > 50 || r.sid < 0) return undefined;
   // 三年（年齢）に一度ほど。断った後も、しばらくは来ない。
   if (g.clock.day < (g.life.proposalDay ?? -99) + 3 * yearDays(g)) return undefined;
   const rng = new Rng((g.world.seed ^ r.id * 40503) + g.clock.day * 31);
@@ -402,7 +402,7 @@ export function marry(g: Game, r: Resident, o: Resident): void {
 
 /** 連れ合いに申し込めるか。 */
 export function canPropose(_g: Game, r: Resident, o: Resident): boolean {
-  if (r.sworn || o.sworn || r.spouseId != null || o.spouseId != null) return false;
+  if (r.sworn || o.sworn || r.vow || o.vow || r.spouseId != null || o.spouseId != null) return false;
   if (r.age < 17 || o.age < 17 || r.sex === o.sex || Math.abs(r.age - o.age) >= 15) return false;
   if (r.sid !== o.sid || o.trip || !o.alive) return false;
   if (r.parents.includes(o.id) || o.parents.includes(r.id)) return false;

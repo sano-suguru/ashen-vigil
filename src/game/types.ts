@@ -144,6 +144,8 @@ export interface Resident {
   deedsOf?: Partial<Record<string, number>>;
   /** 生まれた日（世界の日。始まる前の歴史で生まれた人は 0 以下）。 */
   bornDay?: number;
+  /** 修道の誓いを立てた（結ばれない。§26 K）。 */
+  vow?: boolean;
   /** 祖の騎士の名（名のある騎士の末裔）。 */
   lineage?: string;
   /** 身に着けた物（主人公として使った武具。乗り移る時に体へ移す）。 */

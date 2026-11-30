@@ -94,7 +94,9 @@ export function practice(g: Game, r: Resident, id: SkillId, sec: number): void {
   if (sec <= 0 || !r.alive) return;
   const v = skill(r, id);
   if (v >= 100) return;
-  const nv = grown(v, sec * aptitude(r, id));
+  // 周りから怖がられている間は、「話す」が育ちにくい（感染者の子・感染を匿った。§26 A・K）。
+  const shun = id === 'talk' && (r.stigmaUntil ?? -1) > g.clock.day ? 0.5 : 1;
+  const nv = grown(v, sec * aptitude(r, id) * shun);
   if (!r.skills) r.skills = {};
   r.skills[id] = nv;
   for (const [i, at] of [30, 60].entries()) {

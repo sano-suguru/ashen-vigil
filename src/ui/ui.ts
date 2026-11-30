@@ -26,7 +26,11 @@ import * as Hero from '../game/hero';
 import * as Birth from '../game/birth';
 import * as Milestones from '../game/milestones';
 import * as Review from '../game/review';
+import * as Skills from '../game/skills';
 import * as Flow from '../game/flow';
+import * as Events from '../game/events';
+import { jobBoard } from '../interact';
+import { JOB_NAMES } from '../game/lines';
 
 const WEATHER_NAMES: Record<string, string> = { clear: '晴れ', cloudy: '曇り', rain: '雨', storm: '雷雨', snow: '雪', fog: '霧' };
 const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', rain: 'rain', storm: 'storm', snow: 'snow', fog: 'fog' };
@@ -120,7 +124,7 @@ export class UI {
   /** 開いている画面の種類。 */
   mode: 'none' | 'dialog' | 'notebook' | 'menu' | 'intro' | 'fallen' = 'none';
   /** 住民手帳の頁（住民・集落）。 */
-  notebookPage: 'people' | 'places' | 'lore' | 'world' | 'guide' = 'people';
+  notebookPage: 'self' | 'people' | 'places' | 'lore' | 'world' | 'guide' = 'people';
   /** 始まりの画面に出す、この世界の一言（性格）。 */
   worldIntro: string | null = null;
   tracked: number | null = null;
@@ -606,6 +610,58 @@ export class UI {
     p.appendChild(el('div', 'hint small', 'W/S：選ぶ　F：位置を示す　Tab：集落の頁　Esc：閉じる'));
   }
 
+  /** 住民手帳の「あなた」の頁：技・大事にしていること・問いと答え・同じ季節の子・この世界で生きた一生（§26）。 */
+  self(g: Game): void {
+    this.mode = 'notebook';
+    this.notebookPage = 'self';
+    const r = Hero.heroOf(g);
+    const p = this.openPanel('notebook');
+    p.appendChild(el('h2', '', `住民手帳　― ${r ? r.name : 'あなた'}`));
+    const box = el('div', 'chron parch');
+    const line = (d: string, text: string, cls = 'info') => {
+      const l = el('div', `chron-line ${cls}`);
+      l.append(el('span', 'd small', d), el('span', '', text));
+      box.appendChild(l);
+    };
+    if (r) {
+      const s = g.settlement(r.sid);
+      const role = Hero.sworn(g) ? `${g.home.name}の聖堂に縛られた騎士` : `${s?.name ?? '旅の空'}の${personLabel(r.age, r.job, r.sex)}`;
+      line('', `${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}・${role}。${Birth.birthName(r.birth)}。`, 'good');
+      if (!Hero.sworn(g)) line('', `満腹 ${Math.round(r.satiety)}　${r.infectedDay != null ? `感染している（あと${Funeral.infectionLeft(g, r)}日。薬草で治る）` : ''}${(r.stigmaUntil ?? -1) > g.clock.day ? '　周りから怖がられている' : ''}`);
+      box.appendChild(el('div', 'nb-head small', '技（30 と 60 で、できることが増える）'));
+      for (const id of Skills.SKILLS) {
+        const v = Skills.skill(r, id);
+        const row = el('div', 'nb-stat');
+        const bar = el('div', 'nb-bar');
+        const f = el('div', 'nb-fill');
+        f.style.width = `${Math.min(100, v)}%`;
+        bar.appendChild(f);
+        const [a, b] = Skills.SKILL_UNLOCKS[id];
+        row.append(el('span', '', `${Skills.SKILL_NAMES[id]} ${Math.floor(v)}`), bar, el('span', 'small', `${v >= 30 ? '◆' : '◇'}${a}　${v >= 60 ? '◆' : '◇'}${b}`));
+        box.appendChild(row);
+      }
+      const mv = Milestones.mainValue(r);
+      if (mv) line('大事なもの', Object.entries(r.values ?? {}).sort((a, b) => b[1] - a[1]).map(([k, n]) => `${Milestones.VALUE_NAMES[k as keyof typeof Milestones.VALUE_NAMES]}（${n}）`).join('・'));
+      for (const a of (r.answers ?? []).filter((x) => x.q).sort((x, y) => x.age - y.age)) line(`${a.age}歳`, `${a.q}――${a.a}`);
+      const peers = g.life.peers.filter((id) => id !== r.id).map((id) => g.resident(id)).filter((o): o is Resident => !!o);
+      if (peers.length) {
+        box.appendChild(el('div', 'nb-head small', '同じ季節に生まれた者'));
+        for (const o of peers) {
+          const os = g.settlement(o.sid);
+          line(o.name, o.alive ? `${os?.name ?? '旅の空'}の${personLabel(o.age, o.job, o.sex)}・${Math.floor(o.age)}歳${Hero.marked(r, `p${o.id}`) ? '（会ったことがある）' : ''}` : `${o.deathDay}日目に死んだ。${o.deathCause ?? ''}`, o.alive ? 'info' : 'death');
+        }
+      }
+    }
+    const lives = g.life.lives.map((id) => g.resident(id)).filter((o): o is Resident => !!o);
+    if (lives.length > 1) {
+      box.appendChild(el('div', 'nb-head small', 'この世界で生きた一生'));
+      for (const o of lives) line(o.alive ? 'いま' : `享年${Math.floor(o.age)}`, `${o.name}　${Birth.birthName(o.birth)}${o.alive ? '' : `・${o.deathCause ?? ''}`}`, o.alive ? 'good' : 'info');
+    }
+    p.appendChild(box);
+    p.appendChild(this.optionList([{ label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
+    p.appendChild(el('div', 'hint small', 'Tab：住民の頁　Esc：閉じる'));
+  }
+
   /** 住民手帳の「この世界の記録」の頁：陥落した集落の最後と、遊んでいる間に起きたこと（設計書 §19）。 */
   worldRecord(g: Game): void {
     this.mode = 'notebook';
@@ -1057,6 +1113,59 @@ export class UI {
     onStart();
   }
 
+  // ---- 節目の問いと分かれ道（設計書 §26 K） ----
+
+  /** 年齢の問い。15 歳なら、続けて分かれ道。 */
+  milestone(g: Game, age: number, onDone: () => void): void {
+    const r = Hero.heroOf(g);
+    if (!r) { onDone(); return; }
+    const q = Milestones.questionFor(g, r, age);
+    this.dialog(`${age}歳`, [`${r.name}は${age}歳になった。`, q.q], q.choices.map((c, i) => ({
+      label: c.label,
+      action: () => {
+        Milestones.answer(g, r, q, i);
+        if (age === 15 && !Hero.sworn(g)) this.pathChoice(g, onDone);
+        else { this.startLifeQuiet(); onDone(); }
+      },
+    })), 0);
+    this.mode = 'intro';
+  }
+
+  /** 15 歳の分かれ道：家の仕事を継ぐ・別の務め・旅に出る・修道院に入る。 */
+  pathChoice(g: Game, onDone: () => void): void {
+    const r = Hero.heroOf(g)!;
+    const body = ['大人になった。これから、何をして生きていくか。', '（務めは、あとで掲示板からも変えられる。）'];
+    this.dialog('分かれ道', body, Events.pathChoices(g, r).map((c) => ({
+      label: c.label,
+      note: `　${c.note}`,
+      action: () => {
+        Events.choosePath(g, r, c);
+        if (c.path === 'other') { this.mode = 'intro'; jobBoard(g, this, () => { this.startLifeQuiet(); onDone(); }); return; }
+        this.startLifeQuiet();
+        this.toast(`${r.name}は${JOB_NAMES[r.job] || '村人'}として生きることにした。`);
+        onDone();
+      },
+    })), 0);
+    this.mode = 'intro';
+  }
+
+  /** 感染した家族を匿うか（§26 K）。 */
+  hideChoice(g: Game, rid: number, onDone: () => void): void {
+    const o = g.resident(rid);
+    const r = Hero.heroOf(g);
+    if (!o || !r || !o.alive || o.infectedDay == null) { onDone(); return; }
+    const s = g.settlement(o.sid);
+    this.dialog('皆の目', [
+      `${s?.name ?? ''}の住民たちが言う。薬草はもうない。感染した${o.name}を、柵の外の小屋へ移せ、と。`,
+      `匿えば家族のそばに置けるが、同じ家の誰かに移るおそれがある。皆にも、しばらく怖がられる。外へ出せば、${o.name}は夜を一人で越えねばならない。`,
+      `（${o.name}は${Funeral.infectionLeft(g, o) <= 1 ? '今日の夕暮れに死ぬ' : `あと${Funeral.infectionLeft(g, o)}日`}。薬草があれば治る。）`,
+    ], [
+      { label: `${o.name}を匿う`, action: () => { Events.hide(g, o, true); this.startLifeQuiet(); onDone(); } },
+      { label: '外の小屋へ出す', action: () => { Events.exile(g, o); this.startLifeQuiet(); onDone(); } },
+    ], 0);
+    this.mode = 'intro';
+  }
+
   // ---- 時が流れる（設計書 §26 D） ----
 
   /** 何年を流すかを選ぶ。 */
@@ -1133,7 +1242,11 @@ export class UI {
       if (stop.kind === 'milestone' && stop.age != null) {
         const q = Milestones.questionFor(g, r, stop.age);
         p.appendChild(el('p', 'center', q.q));
-        q.choices.forEach((c, i) => opts.push({ label: c.label, action: () => { Milestones.answer(g, r, q, i); this.flowAfter(g, rest, finish); } }));
+        q.choices.forEach((c, i) => opts.push({ label: c.label, action: () => {
+          Milestones.answer(g, r, q, i);
+          if (stop.age === 15 && !Hero.sworn(g)) this.pathChoice(g, () => this.flowAfter(g, rest, finish));
+          else this.flowAfter(g, rest, finish);
+        } }));
       } else if (stop.kind === 'proposal' && stop.rid != null) {
         const o = g.resident(stop.rid);
         opts.push({ label: `${o?.name ?? ''}と結ばれる`, action: () => { if (o) Flow.marry(g, r, o); this.flowAfter(g, rest, finish); } });

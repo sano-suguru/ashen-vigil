@@ -16,6 +16,7 @@ import * as Funeral from './funeral';
 import * as Miasma from './miasma';
 import * as Residents from './residents';
 import { repairCost } from './village';
+import * as Events from './events';
 
 export const WORK_TIME: Record<string, number> = {
   tend: 4, harvest: 5, chop: 5, mine: 5, butcher: 3, build: 5, forge: 30, tendwound: 4, bury: 8, cleanse: 8, keep: 4, bell: 3, unbind: 6, swear: 6,
@@ -501,11 +502,7 @@ function settlementOf(g: Game): Settlement | undefined {
 
 /** 初めての出来事を記録する（§26 K）。 */
 export function first(g: Game, r: Resident, key: string, text: string): void {
-  if (!r.firsts) r.firsts = [];
-  if (r.firsts.includes(key)) return;
-  r.firsts.push(key);
-  g.note(r, text);
-  if (r.id === g.heroRid) g.toasts.push(text);
+  Events.first(g, r, key, text);
 }
 
 void isStanding;

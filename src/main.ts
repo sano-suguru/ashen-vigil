@@ -19,6 +19,7 @@ import { TRAITS } from './world/traits';
 import * as Hero from './game/hero';
 import * as Review from './game/review';
 import * as Flow from './game/flow';
+import * as Events from './game/events';
 
 const app = document.getElementById('app')!;
 const canvas = document.createElement('canvas');
@@ -243,7 +244,8 @@ input.onKey = (code) => {
     return true;
   }
   if (code === 'Tab') {
-    if (ui.mode === 'none') { ui.notebook(game); game.play('ui_open'); }
+    if (ui.mode === 'none') { ui.self(game); game.play('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'self') { ui.notebook(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'people') { ui.places(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'places') { ui.lore(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'lore') { ui.worldRecord(game); game.play('ui_open'); }
@@ -394,6 +396,16 @@ function frame(dt: number): void {
     indoors: !!game.resting || ui.mode === 'menu' || ui.mode === 'notebook',
     paused: document.hidden,
   }, dt);
+
+  // 年齢の問いと、感染した家族を匿うか（§26 K）。
+  if (started && ui.mode === 'none' && !game.flowing && !game.lifeOver && !game.resting) {
+    const age = Events.pendingMilestone(game);
+    if (age != null) ui.milestone(game, age, () => input.clear());
+    else if (game.pendingHide.length) {
+      const id = game.pendingHide.shift()!;
+      ui.hideChoice(game, id, () => input.clear());
+    }
+  }
 
   // 一生の終わり（§26 C）：振り返り、誰として続けるかを選ぶ。
   if (game.lifeOver && !game.fallen) {

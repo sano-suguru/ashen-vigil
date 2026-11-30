@@ -150,6 +150,8 @@ export function createBound(g: Game, s: Settlement, age: number, note: string): 
   r.bornDay = g.clock.day - age * AGE_DAYS;
   r.hp = 100;
   r.skills = { ...r.skills, fight: 25 };
+  // 縛られる前のことは、覚えていない（年齢の問いは、もう過ぎた物として）。
+  r.answers = [5, 15, 30, 45, 60].filter((x) => x <= age).map((x) => ({ age: x, q: '', a: '（覚えていない）' }));
   g.note(r, note);
   k.rid = r.id;
   k.sworn = true;

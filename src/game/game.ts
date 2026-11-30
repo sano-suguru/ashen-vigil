@@ -33,6 +33,7 @@ import * as Miasma from './miasma';
 import * as Hero from './hero';
 import * as Skills from './skills';
 import * as Jobs from './jobs';
+import * as Events from './events';
 import { IRON_PER_PILE } from '../world/world';
 import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
@@ -214,6 +215,8 @@ export class Game {
   /** 建てる場所が見つからなかった（集落と種類ごとに、その日）。同じ日に何度も探さない。 */
   planFail = new Map<string, number>();
   jobT = 0;
+  /** 主人公が決めるのを待っている、感染した家族（匿うか外へ出すか。§26 K）。 */
+  pendingHide: number[] = [];
   /** 集落ごとのアンデッドの流れ場。 */
   flows = new Map<number, FlowField>();
   flowDirty = true;
@@ -533,7 +536,7 @@ export class Game {
     Lore.update(this, dt);
     Tips.update(this, dt);
     this.jobT -= dt;
-    if (this.jobT <= 0) { this.jobT = 1; Jobs.ringBells(this); }
+    if (this.jobT <= 0) { this.jobT = 1; Jobs.ringBells(this); Events.daily(this); }
 
     for (const f of this.fx) f.t += dt;
     this.fx = this.fx.filter((f) => f.t < f.life);
@@ -584,6 +587,10 @@ export class Game {
     Skills.daily(this);
     this.rollWeather();
     Funeral.onDawn(this);
+    Events.onDawn(this);
+    Events.heroDawn(this);
+    // 薬草のない集落の感染者：住民は外の小屋へ移せと求める。主人公の家族なら、主人公が決める（§26 K）。
+    for (const r of Events.demands(this)) if (!this.pendingHide.includes(r.id)) this.pendingHide.push(r.id);
     Records.onDawn(this, (rec) => Travel.spawnLegacy(this, rec));
     Wildlife.populate(this);
   }
