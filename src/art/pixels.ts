@@ -1154,42 +1154,8 @@ function knightPose(off: 'shield' | 'torch', v: View, pose: KnightPose, f: numbe
   return ps;
 }
 
-function drawKnightDodge(b: Buf, off: 'shield' | 'torch', v: View, flame: number): void {
-  // compact roll: armoured ball with tabard band, helm tucked towards the facing side
-  part(b, (t) => {
-    t.ell(0, -5, 5.5, 4.6, (x, y) => (x < -2 && y < -6 ? IRON[0] : x > 2 || y > -2 ? IRON[2] : IRON[1]));
-    t.thick(-4, -8, 2, -2, 2, TABARD[1]);
-    t.line(-5, -8, 1, -2, GOLD[2]);
-    t.line(-3, -9, 3, -3, TABARD[2]);
-    if (v === 0) { t.rect(-2, -5, 4, 3, IRON[1]); t.hl(-2, 1, -4, SLIT); t.hl(-2, 1, -5, IRON[0]); }
-    if (v === 1) { t.rect(-6, -8, 3, 4, IRON[1]); t.p(-6, -6, SLIT); t.p(-5, -6, SLIT); }
-    t.rect(v === 1 ? 3 : -1, v === 3 ? -9 : -2, 2, 2, IRON_D[2]);
-  });
-  if (off === 'shield') part(b, (t) => drawShield(t, 'heater', v === 3 ? 3 : 1, 'hang', v === 1 ? 1 : 3, -4));
-  else {
-    const res: { f: [number, number] | null } = { f: null };
-    part(b, (t) => { res.f = drawItem(t, 'torch', 3, -3, -60, 1, 'hang', basePose()); });
-    if (res.f) drawFlame(b, res.f[0], res.f[1], flame);
-  }
-  part(b, (t) => drawItem(t, 'sword', -3, -2, v === 1 ? 160 : 150, 1, 'hang', basePose()));
-  const dust = withA(hex('#9a8f7c'), 120);
-  const ddx = v === 1 ? 1 : 0;
-  b.p(6 * ddx + 4, -1, dust); b.p(6 * ddx + 6, -2, dust); b.p(6 * ddx + 5, 0, withA(dust, 70));
-  if (v !== 1) { b.p(-6, -1, dust); b.p(5, -1, dust); }
-}
-
-/** 騎士の武具（剣 0..2・鎧 0..2・盾 0..1）。色を塗り替えて見た目に出す。 */
-export interface KnightGearLook {
-  sword: number;
-  armor: number;
-  shield: number;
-}
-
 const MAIL = ramp('#5d636d', 0.3, 0.36);
 const PLATE = ramp('#8b9098', 0.38, 0.4);
-const TABARD_PLATE = ramp('#7e2a22', 0.22, 0.34);
-const STEEL_OLD: Ramp = [mix(STEEL[0], IRON_D[1], 0.35), mix(STEEL[1], IRON_D[1], 0.35), mix(STEEL[2], IRON_D[1], 0.3), STEEL[3]];
-const STEEL_FINE: Ramp = [hex('#fbf8ee'), hex('#ccc8be'), hex('#8e8a82'), hex('#5e5a54')];
 
 /** 決まった色だけを塗り替える。 */
 function recolor(b: Buf, map: [Col, Col][], dither?: (x: number, y: number) => boolean, ditherMap?: [Col, Col][]): void {
@@ -1207,60 +1173,6 @@ function recolor(b: Buf, map: [Col, Col][], dither?: (x: number, y: number) => b
       }
     }
 }
-
-function gearRecolor(b: Buf, gear: KnightGearLook): void {
-  const map: [Col, Col][] = [];
-  const pair = (a: Ramp, c: Ramp) => { for (let i = 0; i < 4; i++) map.push([a[i], c[i]]); };
-  // 剣：古い剣は鈍く、長剣は冴えた鋼に。
-  if (gear.sword === 0) pair(STEEL, STEEL_OLD);
-  if (gear.sword >= 2) pair(STEEL, STEEL_FINE);
-  // 鎧：鎖帷子は青みの鉄に細かな目、板金は明るい鋼と深紅の陣羽織。
-  if (gear.armor >= 2) { pair(IRON, PLATE); pair(TABARD, TABARD_PLATE); }
-  if (gear.armor === 1) {
-    pair(IRON, MAIL);
-    const dmap: [Col, Col][] = [...map];
-    for (let i = 0; i < 3; i++) dmap.unshift([IRON[i], MAIL[i + 1]]);
-    recolor(b, map, (x, y) => (x + y) % 2 === 0, dmap);
-    return;
-  }
-  if (map.length) recolor(b, map);
-}
-
-export function knightSprite(offhand: 'shield' | 'torch', dir: Dir, pose: KnightPose, frame: number, gear: KnightGearLook = { sword: 1, armor: 0, shield: 0 }): Sprite {
-  const f = wrap(frame, frames(pose));
-  const flame = offhand === 'torch' ? wrap(frame, 4) : 0;
-  const key = `${offhand}|${dir}|${pose}|${f}|${flame}|${gear.sword}${gear.armor}${gear.shield}`;
-  const hit = knightCache.get(key);
-  if (hit) return hit;
-  let b = makeBuf(KW, KH, KAX, KAY);
-  const v: View = dir === 2 ? 1 : (dir as View);
-  if (pose === 'down') {
-    lieDown(b, (s) => drawHuman(s, KNIGHT_G, RIG_ADULT, 0, basePose(), false), dir === 2 || dir === 3);
-    part(b, (t) => drawItem(t, 'sword', -8, 1, 8, 1, 'hang', basePose()));
-    if (offhand === 'shield') part(b, (t) => drawShield(t, 'heater', 0, 'hang', 13, -3));
-    else {
-      const res: { f: [number, number] | null } = { f: null };
-      part(b, (t) => { res.f = drawItem(t, 'torch', 9, 1, -20, 1, 'hang', basePose()); });
-      if (res.f) {
-        const p = wrap(frame, 4);
-        b.p(res.f[0], res.f[1], FL[p % 2 ? 2 : 3]);
-        b.p(res.f[0] + 1, res.f[1], FL[2]);
-        if (p === 1) b.p(res.f[0], res.f[1] - 1, FL[3]);
-      }
-    }
-  } else if (pose === 'dodge') {
-    drawKnightDodge(b, offhand, v, flame);
-  } else {
-    drawHuman(b, KNIGHT_G, RIG_ADULT, v, knightPose(offhand, v, pose, f, flame), dir === 2);
-  }
-  gearRecolor(b, gear);
-  if (pose === 'hurt') b.tint(hex('#c84a38'), 0.16);
-  if (dir === 2) b = b.flipped();
-  const s = b.sprite();
-  knightCache.set(key, s);
-  return s;
-}
-const knightCache = new Map<string, Sprite>();
 
 // ---------------------------------------------------------------------------------------------
 // Residents
@@ -1448,20 +1360,6 @@ export function corpseSprite(look: ResidentLook, headRight: boolean, infected = 
   return s;
 }
 const corpseCache = new Map<string, Sprite>();
-
-/** 騎士の亡骸（行方知れずの騎士）。 */
-export function knightCorpseSprite(): Sprite {
-  const hit = corpseCache.get('knight');
-  if (hit) return hit;
-  const b = makeBuf(KW, KH, KAX, KAY);
-  lieDown(b, (s) => drawHuman(s, KNIGHT_G, RIG_ADULT, 0, basePose(), false), false);
-  part(b, (t) => drawItem(t, 'sword', -8, 1, 8, 1, 'hang', basePose()));
-  recolor(b, [...IRON.map((c, i) => [c, RUSTY[i]] as [Col, Col]), ...TABARD.map((c, i) => [c, mix(TABARD[i], hex('#5a554c'), 0.6)] as [Col, Col])]);
-  b.tint(hex('#6c6a64'), 0.22);
-  const s = b.sprite();
-  corpseCache.set('knight', s);
-  return s;
-}
 
 /** 起き上がった住民：その人の髪・服・帽子のまま、屍者の肌と姿勢で。 */
 export function risenSprite(look: ResidentLook, dir: Dir, pose: UndeadPose, frame: number): Sprite {

@@ -9,7 +9,8 @@ import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/type
 import { Ground } from './ground';
 import { getBaked, SQ, BAKE } from './stack';
 import { BUILD_DEFS, isWall } from '../game/buildings';
-import { knightSprite, heroSprite, residentSprite, undeadSprite, animalSprite, corpseSprite, knightCorpseSprite, risenSprite, bonesSprite, type Dir, type Sprite } from '../art/pixels';
+import { heroSprite, residentSprite, undeadSprite, animalSprite, corpseSprite, risenSprite, bonesSprite, type Dir, type Sprite } from '../art/pixels';
+import { knightSprite, knightCorpseSprite } from '../art/knight';
 import { corpseName } from '../game/funeral';
 import { altarUp } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
@@ -440,7 +441,7 @@ export class Renderer {
     // 騎士の松明。
     const k = g.knight;
     if (!k.dead && k.offhand === 'torch' && dk > 0.05) {
-      const s = cam.toScreen(k.x, k.y, 20);
+      const s = cam.toScreen(k.x, k.y, 30);
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 5, `rgba(255,190,110,${0.55 * dk})`);
     }
     for (const st of g.world.sites) {
@@ -950,13 +951,13 @@ export class Renderer {
     this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
     // 作業の進み具合。
     if (k.channel && !k.dead) {
-      const s = this.cam.toScreen(k.x, k.y, 34);
+      const s = this.cam.toScreen(k.x, k.y, 44);
       this.bar(s.x, s.y, 16 * this.cam.zoom, k.channel.t / k.channel.total, '#3a3633', k.channel.kind === 'altar' ? '#b8c890' : '#c8a860');
     }
     // 運んでいる物（背負い袋）。
     const n = load(g);
     if (n > 0 && !k.dead) {
-      const s = this.cam.toScreen(k.x, k.y, 31);
+      const s = this.cam.toScreen(k.x, k.y, 41);
       const z = this.cam.zoom;
       this.deferred.push(() => {
         const ctx = this.ctx;
@@ -981,7 +982,7 @@ export class Renderer {
     const sp = knightSprite(torch ? 'torch' : 'shield', this.cam.dirOf(n.facing), pose, frame, n.gear);
     this.drawSprite(sp, n.x, n.y, 0, 1, n.action === 'hurt');
     if (!n.dead && n.hp < n.maxHp) {
-      const s = this.cam.toScreen(n.x, n.y, 32);
+      const s = this.cam.toScreen(n.x, n.y, 42);
       this.bar(s.x, s.y, 12 * this.cam.zoom, n.hp / n.maxHp, '#3a3633', '#a85a40');
     }
   }
