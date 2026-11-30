@@ -1,8 +1,10 @@
-import { DAY_LEN, NIGHT_LEN, DAYS_PER_SEASON, SEASON_NAMES } from './constants';
+import { DAY_LEN, NIGHT_LEN, DAYS_PER_SEASON, SEASON_NAMES, YEAR_NAMES } from './constants';
 import { clamp } from '../core/math';
 
-/** 年齢の一年の日数。住民は季節ごとに 1 歳年を取る（§4）ので、一生の「年」（時が流れる・生まれてからの年）は一季節（§26）。 */
+/** 一年のふつうの日数。一年はひとつの季節（§27）。日数で決める待ち時間（申し出の間隔など）は、長い冬の世界でもこれで数える。 */
 export const AGE_DAYS = DAYS_PER_SEASON;
+
+export { YEAR_NAMES };
 
 export interface Clock {
   /** 1 から始まる日数。 */
@@ -18,6 +20,13 @@ let yearLen = DAYS_PER_SEASON * 4;
 export function setSeasonPlan(days: number[]): void {
   plan = days.slice(0, 4);
   yearLen = plan.reduce((a, b) => a + b, 0);
+}
+
+/** 世界の一日目の紀年（大崩れから何年か。始まる前の歴史の「◯年前」）。§27。 */
+let eraBase = 0;
+
+export function setEraBase(yearsAgo: number): void {
+  eraBase = yearsAgo;
 }
 
 /** 日（1 始まり）が、年の中の何日目か（0 始まり）と季節。 */
@@ -41,8 +50,36 @@ export function seasonStart(day: number): boolean {
 export function seasonName(day: number): string {
   return SEASON_NAMES[seasonOf(day)];
 }
-export function yearOf(day: number): number {
-  return Math.floor((day - 1) / yearLen) + 1;
+/** 世界の一日目から、年が何度変わったか（一年＝一季節。§27）。一日目より前は負。 */
+export function yearsSinceStart(day: number): number {
+  return Math.floor((day - 1) / yearLen) * 4 + locate(day).season;
+}
+
+/** その日の紀年（大崩れから何年か。満で数え、疫病が始まった年が 0）。§27。 */
+export function eraOf(day: number): number {
+  return eraBase + yearsSinceStart(day);
+}
+
+/** 紀年の年の名前（「灼けの年」）。世界の一日目が芽吹きの年になるよう巡る。 */
+export function eraYearName(era: number): string {
+  return `${YEAR_NAMES[(((era - eraBase) % 4) + 4) % 4]}の年`;
+}
+
+/** その日の年の名前（「灼けの年」）。 */
+export function yearName(day: number): string {
+  return `${YEAR_NAMES[seasonOf(day)]}の年`;
+}
+
+/** 紀年を言葉に（「大崩れから14年」「大崩れの年」「大崩れの5年前」）。num で数字の書き方を変える（文の中は漢数字）。 */
+export function eraText(era: number, num: (n: number) => string = String): string {
+  if (era > 0) return `大崩れから${num(era)}年`;
+  if (era === 0) return '大崩れの年';
+  return `大崩れの${num(-era)}年前`;
+}
+
+/** 紀年と年の名前（「大崩れから14年・灼けの年」）。 */
+export function calendarText(day: number): string {
+  return `${eraText(eraOf(day))}・${yearName(day)}`;
 }
 export function dayLen(day: number): number {
   return DAY_LEN[seasonOf(day)];

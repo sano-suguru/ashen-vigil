@@ -68,7 +68,7 @@ export interface Resident {
   trip?: Trip | null;
   name: string;
   sex: 'm' | 'f';
-  /** 年齢（歳）。季節ごとに 1 増える。 */
+  /** 年齢（歳）。年が変わるたび（一年はひとつの季節。§27）に 1 増える。 */
   age: number;
   job: Job;
   look: ResidentLook;
@@ -622,6 +622,15 @@ export interface Settlement {
   lossDay?: number;
   /** 縛られた騎士がいなくなった日（§26：儀式の機会）。 */
   knightGoneDay?: number;
+}
+
+/** その年の名前の候補になる出来事（設計書 §27）。年ごとに rank が一番小さく、早い物が名前になる。 */
+export interface YearMark {
+  day: number;
+  /** 1 集落が落ちた・2 祭壇が砕かれた・3 集落が開かれた・4 騎士が生まれた／永く倒れた・5 自分の集落で一夜に三人以上が死んだ。 */
+  rank: number;
+  /** 「灰原村が落ちた」（後ろに「年」を付けて名前にする）。 */
+  text: string;
 }
 
 /** 陥落した集落の最後の記録。 */

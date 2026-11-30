@@ -23,6 +23,7 @@ import * as Flow from './game/flow';
 import { skill } from './game/skills';
 import { JOB_SKILL, SKILL_NAMES } from './game/skills';
 import type { Job } from './art/pixels';
+import { settlementAge } from './game/calendar';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
@@ -542,7 +543,7 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
     if (b.type === 'graveplot' || b.type === 'ashstele') body.push(...Funeral.graveBody(g, b).slice(1));
     const fr = s.fallRecord;
     if (fr) {
-      body.push(`${s.name}は${s.fallenDay}日目に落ちた。死んだ者 ${fr.deaths}人。${fr.last ? `最後に死んだのは${fr.last}（${fr.lastCause}）。` : ''}${fr.fled.length ? `${fr.fled.join('と')}が逃げ延びた。` : ''}`);
+      body.push(`${s.name}は${s.fallenDay}日目に落ちた（${settlementAge(g, s)}）。死んだ者 ${fr.deaths}人。${fr.last ? `最後に死んだのは${fr.last}（${fr.lastCause}）。` : ''}${fr.fled.length ? `${fr.fled.join('と')}が逃げ延びた。` : ''}`);
       if (!g.fallSeen.includes(s.id)) {
         g.fallSeen.push(s.id);
         g.toasts.push(`「この世界の記録」に${s.name}の最後が書き加えられた。（Tab で手帳）`);

@@ -10,6 +10,9 @@ import { relicName } from './expedition';
 import { BIRTHS, birthName } from './birth';
 import { MILESTONE_AGES } from './milestones';
 import * as Hero from './hero';
+import { yearLabel, bornEra } from './calendar';
+import { eraOf, eraText, eraYearName } from './time';
+import { kanjiNum } from '../world/history';
 
 export interface Title {
   id: string;
@@ -21,6 +24,8 @@ export interface Title {
 export interface Review {
   name: string;
   head: string;
+  /** 生まれた年（「大崩れから二年、凍ての年――灰原村が落ちた年に生まれた。」）。§27。 */
+  born: string;
   death: string;
   path: { age: number | null; day: number; text: string }[];
   answers: { age: number; q: string; a: string }[];
@@ -88,7 +93,9 @@ export function review(g: Game, r: Resident): Review {
   const birth = r.birth ? birthName(r.birth) : '';
   const s = g.settlement(r.sid);
   const head = `${birth ? birth + '。' : ''}${s ? s.name + 'の' : ''}${personLabel(r.age, r.job, r.sex)}・${r.sex === 'm' ? '男' : '女'}`;
-  const death = r.alive ? `${Math.floor(r.age)}歳。まだ生きている。` : `${r.deathDay}日目、${Math.floor(r.age)}歳で死んだ。${r.deathCause ?? ''}。`;
+  const born = `${yearLabel(g, bornEra(g, r), kanjiNum, '、')}に生まれた。`;
+  const dEra = eraOf(r.deathDay ?? g.clock.day);
+  const death = r.alive ? `${Math.floor(r.age)}歳。まだ生きている。` : `${eraText(dEra, kanjiNum)}、${eraYearName(dEra)}（${r.deathDay}日目）、${Math.floor(r.age)}歳で死んだ。${r.deathCause ?? ''}。`;
   // 歩んだ道：大事な出来事を、古い順に。
   const key = /初めて|結ばれ|生まれた|亡くした|騎士|移り住|開いた|務め|弔|討|落ち|逃げ延|感染|大人になった|旅|縛|形見|祖|預け|問い/;
   const notes = r.record.filter((n) => key.test(n.text));
@@ -118,7 +125,7 @@ export function review(g: Game, r: Resident): Review {
       ? `${p.name}（${ps?.name ?? '旅の空'}・${personLabel(p.age, p.job, p.sex)}・${Math.floor(p.age)}歳）`
       : `${p.name}（${p.deathDay}日目、${Math.floor(p.age)}歳で死んだ。${p.deathCause ?? ''}）`;
   });
-  return { name: r.name, head, death, path, answers: (r.answers ?? []).slice().sort((a, b) => a.age - b.age), family: fam, skills: sk, titles, peers };
+  return { name: r.name, head, born, death, path, answers: (r.answers ?? []).slice().sort((a, b) => a.age - b.age), family: fam, skills: sk, titles, peers };
 }
 
 // ---- 誰として続けるか ----

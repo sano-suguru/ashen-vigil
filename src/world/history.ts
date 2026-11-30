@@ -3,6 +3,8 @@
 // 生成は world.ts が地形の上で行い（町は水と畑に向いた所に置く）、ここには型と文の組み立てを置く。
 import type { Rng } from '../core/rng';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, type Biome } from './terrain';
+import { YEAR_NAMES } from '../game/constants';
+import { eraText } from '../game/time';
 
 export type TownKind = 'mill' | 'inn' | 'smith' | 'market' | 'abbey' | 'fort' | 'quarry' | 'charcoal' | 'ferry';
 export type FallCause = 'plague' | 'horde' | 'fire' | 'famine' | 'abandoned';
@@ -43,7 +45,6 @@ const CAUSE_DESC: Record<FallCause, string> = {
 const CAUSE_SHORT: Record<FallCause, string> = {
   plague: '疫病で', horde: '死者の群れに門を破られて', fire: '大火で', famine: '飢えで', abandoned: '見捨てられて',
 };
-export const SEASONS = ['春', '夏', '秋', '冬'];
 
 export interface Town {
   id: number;
@@ -54,8 +55,9 @@ export interface Town {
   biome: Biome;
   /** 落ちた順番（1 から）。プレイヤーの集落の町は最後。 */
   order: number;
-  /** 大崩れの何年目の、どの季節に落ちたか。 */
+  /** 大崩れの何年目に落ちたか（1 から。満の紀年はこれより一つ少ない。§27）。 */
   year: number;
+  /** 生成の時に決めた季節。使わない（一年はひとつの季節なので、季節は年から決まる。§27）。古い保存のために残す。 */
   season: number;
   cause: FallCause;
   /** 廃村になった場所 ID（プレイヤーの集落の町は -1）。 */
@@ -125,13 +127,28 @@ export function causeFor(rng: Rng, biome: Biome, order: number, collapse: Collap
   return rng.pick(['horde', 'horde', 'abandoned', 'plague'] as FallCause[]);
 }
 
-const KANJI_NUM = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十', '十一', '十二', '十三', '十四', '十五', '十六'];
+const KANJI_DIGIT = ['〇', '一', '二', '三', '四', '五', '六', '七', '八', '九'];
+/** 漢数字（九十九まで。それより大きい数と、整数でない数は算用数字）。 */
 export function kanjiNum(n: number): string {
-  return KANJI_NUM[n] ?? String(n);
+  if (!Number.isInteger(n) || n < 0 || n > 99) return String(n);
+  if (n < 10) return KANJI_DIGIT[n];
+  const t = Math.floor(n / 10), o = n % 10;
+  return `${t > 1 ? KANJI_DIGIT[t] : ''}十${o ? KANJI_DIGIT[o] : ''}`;
 }
 
-export function whenText(t: Town): string {
-  return `大崩れの${kanjiNum(t.year)}年目の${SEASONS[t.season]}`;
+/** 町が落ちた年の紀年（大崩れから何年か。満）。 */
+export function townEra(t: Town): number {
+  return t.year - 1;
+}
+
+/** 町が落ちた年の名前（「凍ての年」）。世界の一日目（紀年 yearsAgo）が芽吹きの年になるよう巡る（§27）。 */
+export function townYearName(h: History, t: Town): string {
+  return `${YEAR_NAMES[(((townEra(t) - h.yearsAgo) % 4) + 4) % 4]}の年`;
+}
+
+/** 町が落ちた時（「大崩れから二年、凍ての年」）。 */
+export function whenText(h: History, t: Town): string {
+  return `${eraText(townEra(t), kanjiNum)}、${townYearName(h, t)}`;
 }
 
 /** 疫病の出どころの名前の候補（出どころの土地ごと。§18）。 */
@@ -198,7 +215,7 @@ export function loreRecords(h: History): LoreRecord[] {
     }
     const kn = h.knights.find((k) => k.town === t.id);
     const knText = kn ? (kn.fate === 'battle' ? `町を守っていた騎士${kn.name}は、${h.battle.name}の戦いに出たまま戻らなかった。` : kn.fate === 'grave' ? `騎士${kn.name}は最後までこの町を守り、近くに葬られた。` : kn.fate === 'fell' ? `町を守っていた${kn.title}${kn.name}は、門が破られた夜、聖堂の前で最後まで剣を振るい、町と共に倒れた。亡骸も剣も、見つかっていない。` : `町を守っていた騎士${kn.name}は、落ちる前の夜に姿を消した。どこへ向かったのか、誰も知らない。`) : '';
-    out.push({ id: `town:${t.id}`, title: t.name, text: `${t.name}は${TOWN_KIND_NAMES[t.kind]}だった。${TOWN_KIND_DESC[t.kind]}。${whenText(t)}、${CAUSE_DESC[t.cause]}。落ちたのは${t.order}番目だった。${knText}` });
+    out.push({ id: `town:${t.id}`, title: t.name, text: `${t.name}は${TOWN_KIND_NAMES[t.kind]}だった。${TOWN_KIND_DESC[t.kind]}。${whenText(h, t)}、${CAUSE_DESC[t.cause]}。落ちたのは${t.order}番目だった。${knText}` });
   }
   const bks = h.knights.filter((k) => k.fate === 'battle');
   if (bks.length) {
@@ -241,13 +258,13 @@ export function missingLore(h: History): LoreRecord[] {
 /** 流れ者の身の上を、歴史の事実から組み立てる。 */
 export function wandererStory(rng: Rng, h: History, t: Town): string {
   const kn = h.knights.find((k) => k.town === t.id);
-  const when = whenText(t);
+  const when = whenText(h, t);
   const parts: string[] = [];
   switch (t.cause) {
     case 'plague': parts.push(rng.pick([`${t.name}の生まれだ。${when}、熱の出た者から順に、起き上がった。`, `${t.name}で薬草を売っていた。疫病には何も効かなかった。`])); break;
     case 'horde': parts.push(rng.pick([`${t.name}の門が破られた夜、私は井戸に隠れて朝を待った。`, `${t.name}から来た。${when}、群れが門を破った。数えるのはやめた。`])); break;
     case 'fire': parts.push(rng.pick([`${t.name}が燃えた夜を覚えてる。死者を焼く火が、町まで焼いた。`, `${t.name}の灰を、まだ服に付けて歩いてる気がする。`])); break;
-    case 'famine': parts.push(rng.pick([`${t.name}では、死者より先に飢えが来た。${SEASONS[t.season]}だった。`, `${t.name}の蔵は空だった。外の畑には、もう出られなかった。`])); break;
+    case 'famine': parts.push(rng.pick([`${t.name}では、死者より先に飢えが来た。${townYearName(h, t)}だった。`, `${t.name}の蔵は空だった。外の畑には、もう出られなかった。`])); break;
     case 'abandoned': parts.push(rng.pick([`${t.name}は、みんなで捨てた。振り返った者はいなかった。`, `${t.name}を出た時は二十人いた。いまは私だけだ。`])); break;
   }
   if (t.kind === 'smith') parts.push('親方の打った剣は、あの騎士たちが持っていった。');

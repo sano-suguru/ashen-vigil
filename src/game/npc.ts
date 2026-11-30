@@ -68,6 +68,7 @@ export function lose(g: Game, n: NpcKnight, text: string): void {
   const s = g.settlement(n.sid);
   if (s && s.knightId === n.id) { s.knightId = null; s.knightGoneDay = g.clock.day; }
   g.report(s, text, 'death', true);
+  g.markYear(4, `騎士${n.name}が倒れた`);
   // 縛られていた人の一生も、ここで終わる（亡骸は倒れた所に）。
   const r = residentOf(g, n);
   if (r && r.alive) {
@@ -458,6 +459,7 @@ export function ritual(g: Game): void {
     const k = create(g, s, r);
     g.note(r, `${s.name}の聖堂で儀式を受け、縛られた騎士となった。`);
     g.report(s, `${s.name}の${r.name}が聖堂で儀式を受け、縛られた騎士${k.name}となった。`, 'good', true);
+    g.markYear(4, `${s.name}に騎士${k.name}が生まれた`);
     unfold(g, s);
   }
 }
