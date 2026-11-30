@@ -44,6 +44,8 @@ interface Pal {
   eye?: Col;
   /** 裾やマントの破れ（屍騎士）。 */
   torn?: boolean;
+  /** 屍騎士：盾は欠けて印が褪せ、羽根飾りは折れた根元だけ、鎧に錆の斑。 */
+  dead?: boolean;
 }
 const IRONS: Ramp[] = [
   ramp('#5d626e', '#363944', '#25272e', '#17181d'), // 鉄
@@ -68,12 +70,14 @@ const CORPSE_PAL: Pal = {
 };
 /** 屍騎士（行方知れずの騎士の成れの果て）：錆びた鎧・色の抜けた陣羽織・破れたマント・緑に灯る目。 */
 const DEAD_PAL: Pal = {
-  ir: ramp('#7a5e48', '#4f3d31', '#382b23', '#241c17'),
-  tab: ramp('#4f3a33', '#3c2c27', '#2b201d', '#1c1513'),
-  blade: [hex('#9a8a74'), hex('#76664f'), hex('#54483a')], bladeLen: 11, mail: false,
-  plume: ramp('#6a5a50', '#544840', '#3e3530', '#2a2420'), cape: ramp('#2e2a26', '#221f1c', '#181614', '#100e0d'),
-  eye: hex('#b8e0a0'), torn: true,
+  // 鎧は黒ずんだ鉄（騎士より暗く、青みが抜ける）。茶色一色にせず、錆は斑で置く。
+  ir: ramp('#5e5a55', '#3b3835', '#282624', '#191817'),
+  tab: ramp('#4a2e29', '#36231f', '#261917', '#191110'), // 色の抜けた陣羽織（元は騎士と同じ赤）
+  blade: [hex('#8e8a80'), hex('#6a665e'), hex('#4c4943')], bladeLen: 11, mail: false,
+  plume: ramp('#5a4440', '#45332f', '#332623', '#221a18'), cape: ramp('#2e2a26', '#221f1c', '#181614', '#100e0d'),
+  eye: hex('#b8e0a0'), torn: true, dead: true,
 };
+const RUST = [hex('#7a4a30'), hex('#5c3524')] as const;
 
 function palOf(gear: KnightGearLook): Pal {
   const a = Math.max(0, Math.min(2, gear.armor)), s = Math.max(0, Math.min(2, gear.sword));
@@ -302,13 +306,20 @@ function drawShield(b: Buf, P: Pal, v: V, mode: 'carry' | 'block', hx: number, h
       let c: Col;
       if (back && narrow) c = i === a0 ? P.ir[1] : P.ir[3];
       else if (back) c = rimL || rimR ? P.ir[2] : j % 3 === 1 ? P.ir[3] : CAPE[0];
-      else if (narrow) c = i === a0 ? SH_RIM[1] : P.tab[2];
-      else if (rimL) c = SH_RIM[0];
-      else if (rimR) c = SH_RIM[1];
+      else if (narrow) c = i === a0 ? (P.dead ? P.ir[0] : SH_RIM[1]) : P.tab[2];
+      else if (rimL) c = P.dead ? P.ir[0] : SH_RIM[0];
+      else if (rimR) c = P.dead ? P.ir[2] : SH_RIM[1];
       else c = i <= 1 ? P.tab[0] : P.tab[2];
+      if (P.dead && !narrow && j === 0 && i >= a1 - 1) continue; // 欠けた角
+      if (P.dead && !narrow && j === 1 && i === a1) continue;
       b.p(ox + i, oy + j, c);
     }
   });
+  if (P.dead) {
+    // 褪せた印と、斜めの裂け目
+    if (!back && !narrow) { b.vl(ox + 2, oy + 1, oy + 4, GOLD[3]); b.p(ox + 1, oy + 2, GOLD[3]); b.p(ox + 3, oy + 2, GOLD[3]); b.p(ox + 1, oy + 4, SLIT); b.p(ox + 2, oy + 5, SLIT); }
+    return;
+  }
   if (!back && !narrow) { b.vl(ox + 2, oy + 1, oy + 4, GOLD[1]); b.p(ox + 2, oy + 2, GOLD[0]); b.p(ox + 1, oy + 2, GOLD[1]); b.p(ox + 3, oy + 2, GOLD[2]); }
 }
 
@@ -449,6 +460,12 @@ function drawPlume(b: Buf, P: Pal, v: V, r: Rig, f: number): void {
   const PLUME = P.plume;
   // 兜の頂から流れる暗い赤の飾り布（頭の差し色）。
   const t = HELM_T + r.bob, w = f % 2;
+  if (P.dead) {
+    // 折れた羽根飾り：根元と、一房だけ垂れた残り
+    if (v === 1) { b.hl(-1, 0, t - 1, PLUME[1]); b.p(1, t, PLUME[2]); b.p(1, t + 1, PLUME[3]); }
+    else { b.hl(-1, 0, t - 1, PLUME[1]); b.p(1, t, PLUME[2]); b.p(2, t + 1, PLUME[3]); }
+    return;
+  }
   if (v === 1) {
     const pts: [number, number][] = [[-1, t - 1], [0, t - 1], [1, t], [2, t + 1], [3, t + 1 + w], [4, t + 2 + w]];
     pts.forEach(([x, y], i) => { b.p(x, y, i < 2 ? PLUME[0] : i < 4 ? PLUME[1] : PLUME[2]); if (i > 1 && i < 4) b.p(x, y + 1, PLUME[2]); });
@@ -595,6 +612,20 @@ export function knightCorpseSprite(): Sprite {
   return s;
 }
 
+/** 鎧の明るい面に錆の斑を置く（色を合わせて、鎧の画素だけ）。 */
+function rustSpots(b: Buf, P: Pal): void {
+  const d = b.d;
+  const same = (i: number, c: Col) => d[i] === c[0] && d[i + 1] === c[1] && d[i + 2] === c[2];
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const i = (y * W + x) * 4;
+    if (!d[i + 3]) continue;
+    const lit = same(i, P.ir[0]), mid = same(i, P.ir[1]);
+    if (!lit && !mid) continue;
+    const h = (((x * 73856093) ^ (y * 19349663)) >>> 0) % 100;
+    if (h < (lit ? 16 : 5)) { const c = RUST[lit ? 0 : 1]; d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; }
+  }
+}
+
 /** 屍騎士。姿勢はアンデッドの呼び方（構え＝受ける・崩れ＝怯む）。 */
 export function deadKnightSprite(dir: Dir, pose: UndeadPose, frame: number): Sprite {
   const kp: KnightPose = pose === 'guard' ? 'block' : pose === 'stagger' ? 'hurt' : pose;
@@ -611,6 +642,7 @@ export function deadKnightSprite(dir: Dir, pose: UndeadPose, frame: number): Spr
     drawStanding(b, DEAD_PAL, dir, 'shield', kp, f);
     if (dir === 2) b.flip();
   }
+  rustSpots(b, DEAD_PAL);
   b.outline();
   const s = b.sprite();
   cache.set(key, s);
