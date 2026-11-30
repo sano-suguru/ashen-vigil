@@ -16,9 +16,11 @@
     "check:stage2": "node tools/sim/run.mjs --stage2",
     "check:stage3": "node tools/sim/run.mjs --stage3",
     "check:stage4": "node tools/sim/run.mjs --stage4",
+    "check:stage5": "node tools/sim/run.mjs --stage5",
     "sim:world": "node tools/sim/run.mjs --world",
     "sim:worlds": "node tools/sim/run.mjs --worlds",
     "sim:variety": "node tools/sim/run.mjs --variety",
+    "sim:infection": "node tools/sim/run.mjs --infection",
     "check:townland": "node tools/sim/townland.mjs",
     "bench:world": "node tools/sim/bench-world.mjs"
   },

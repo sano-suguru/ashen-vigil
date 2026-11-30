@@ -14,7 +14,10 @@ import * as Npc from './npc';
 import { chapelOf, pickFoundingSpot, updateSeen, beaconNews } from './settlement';
 import { foldRaid } from './undead';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE_WORK } from './expedition';
-import { startTrip, spawnWanderer } from './travel';
+import { startTrip, spawnWanderer, flee } from './travel';
+import * as Funeral from './funeral';
+import * as Miasma from './miasma';
+import { fledStory } from './records';
 import { workMul, animalMul } from './character';
 import { B_SWAMP } from '../world/terrain';
 
@@ -129,7 +132,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
       if (f.growth! >= 1) {
         f.growth = 0;
         s.stock.food += (seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm');
-      } else if (!winter) f.growth = Math.min(1, f.growth! + dt * 0.004 * Math.min(1, farmers / farms.length));
+      } else if (!winter && !g.world.blightAt(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * 0.004 * Math.min(1, farmers / farms.length));
     }
   }
   // 採集（冬の農夫と、手の空いた者も）。
@@ -152,11 +155,16 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
   }
   // 鍛冶屋が騎士の武具を打つ。
   if (s.forge && count('blacksmith')) forgeWork(g, s, dt);
-  // 司祭が傷を癒す。
+  // 司祭が傷を癒し、感染を診る（設計書 §19）。
   if (count('priest')) {
+    const sick = g.rOf(s).find((r) => r.infectedDay != null && (s.stock.herb >= 1 || r.treatedDay == null));
+    if (sick) Funeral.treatInfection(g, s, sick, null);
     const hurt = g.rOf(s).filter((r) => r.hp < 70).sort((a, b) => a.hp - b.hp)[0];
     if (hurt) hurt.hp = Math.min(100, hurt.hp + 4 * dt * workMul(g, s, 'heal'));
   }
+  // 亡骸を弔う。司祭は近くの祭壇のない場所へ清めに出向く（§20）。
+  Funeral.abstractRites(g, s, dt);
+  Miasma.abstractCleanse(g, s);
 }
 
 function buildAbstract(g: Game, s: Settlement, b: Building, dt: number): void {
@@ -227,6 +235,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     b.hp = 0;
     b.broken = true;
     if (b.occupants.length) Residents.evacuate(g, b);
+    if (!isWall(b.type)) Funeral.scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     broke++;
   }
   if (broke) { g.navDirty = true; lines.push(`${broke}か所が破られた`); }
@@ -247,7 +256,20 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   // 死者。見張りから倒れる。
   const deaths = Math.floor(excess / 9 + g.rng.next() * 0.7);
   const pool = g.rOf(s).slice().sort((a, b) => (a.job === 'watchman' ? -1 : 0) - (b.job === 'watchman' ? -1 : 0) || g.rng.next() - 0.5);
-  const victims: Resident[] = pool.slice(0, Math.min(deaths, pool.length));
+  let victims: Resident[] = pool.slice(0, Math.min(deaths, pool.length));
+  // 最後の夜：0〜2 人が逃げ延び、本物の流れ者になる（設計書 §19）。
+  if (victims.length && victims.length >= pool.length) {
+    const n = Math.min(g.rng.int(0, 2), victims.filter((r) => r.age >= 12).length);
+    const able = victims.filter((r) => r.age >= 12);
+    const runners = n > 0 ? able.slice(-n) : [];
+    for (const r of runners) flee(g, r, s, fledStory(s, victims.filter((o) => !runners.includes(o))));
+    victims = victims.filter((r) => !runners.includes(r));
+    if (runners.length) g.report(s, `${runners.map((r) => r.name).join('と')}が、落ちる${s.name}から逃げ延びた。`, 'info', true);
+    // 全員が逃げた時も、集落は落ちる。
+    if (!victims.length) g.checkFall(s);
+  }
+  // 生き残った者のうち、噛まれた者は感染することがある。
+  for (const r of pool) if (!victims.includes(r) && r.alive && !r.trip && g.rng.chance(Math.min(0.25, excess * 0.02))) Funeral.infect(g, r);
   const text = `${s.name}が${size === 'large' ? '死者の大きな群れに襲われた' : '夜襲を受けた'}。${lines.join('、')}${lines.length ? '。' : ''}${victims.length ? `${victims.length}人が死んだ。` : ''}`;
   if (lines.length || victims.length) g.report(s, text, 'bad', true);
   for (const r of victims) {

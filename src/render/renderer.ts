@@ -5,11 +5,13 @@
 //      WebGL が使えない時と「画面の効果：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
 //   3. 画面の上の文字（overlay）：吹き出し・調べる札・体力の棒・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game } from '../game/game';
-import type { Building, Resident, Undead, NpcKnight } from '../game/types';
+import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/types';
 import { Ground } from './ground';
 import { getBaked, SQ, BAKE } from './stack';
 import { BUILD_DEFS, isWall } from '../game/buildings';
-import { knightSprite, residentSprite, undeadSprite, animalSprite, type Dir, type Sprite } from '../art/pixels';
+import { knightSprite, residentSprite, undeadSprite, animalSprite, corpseSprite, knightCorpseSprite, risenSprite, bonesSprite, type Dir, type Sprite } from '../art/pixels';
+import { corpseName } from '../game/funeral';
+import { altarUp } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
 import { Post } from './post';
@@ -170,6 +172,7 @@ export class Renderer {
   /** 今のフレームの灯り（ゆらぐ影に使う）。 */
   private frameLights: LightSource[] = [];
   private frameDk = 0;
+  private game: Game | null = null;
   private lastTime = 0;
   /** fps の表示。 */
   showFps = false;
@@ -257,6 +260,7 @@ export class Renderer {
 
   render(g: Game, dt: number, ex: RenderExtras): void {
     const t0 = performance.now();
+    this.game = g;
     nextLightFrame();
     this.ctx = this.sctx;
     this.deferred.length = 0;
@@ -309,14 +313,14 @@ export class Renderer {
       this.buildLightMap(g, ex.time, dk);
       const k = g.knight;
       const ks = cam.toScreen(k.dead && g.chapel ? g.chapel.x : k.x, k.dead && g.chapel ? g.chapel.y : k.y, 10);
-      const taint = g.world.sites.filter((st) => !st.purified).map((st) => {
+      const taint = g.world.sites.filter((st) => altarUp(g, st)).map((st) => {
         const c = cam.toScreen(st.x, st.y);
         return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom };
       }).filter((t) => t.x > -t.r && t.y > -t.r && t.x < this.canvas.width + t.r && t.y < this.canvas.height + t.r);
       const rainy = g.weather === 'rain' || g.weather === 'storm';
       this.post!.render(this.canvas, this.lightCv, this.emisCv, {
         dk, time: ex.time, focus: clamp(ks.y / this.canvas.height, 0.05, 0.95), dof: 1,
-        fog: (rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
+        fog: (g.weather === 'fog' ? 2.4 : rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
         fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.ash * 0.7),
         camX: cam.x / 260, camY: (cam.y / 260) * SQ, taint, flash: g.lightning * 0.6,
       });
@@ -378,6 +382,7 @@ export class Renderer {
     if (w === 'cloudy') c = c.map((v) => v * 0.9) as [number, number, number];
     if (w === 'rain') c = mixc(c, [0.62, 0.66, 0.72], 0.3 * (1 - dk));
     if (w === 'storm') c = mixc(c, [0.5, 0.54, 0.62], 0.4 * (1 - dk));
+    if (w === 'fog') c = mixc(c, [0.78, 0.8, 0.8], 0.3 * (1 - dk));
     return c;
   }
 
@@ -438,7 +443,7 @@ export class Renderer {
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 5, `rgba(255,190,110,${0.55 * dk})`);
     }
     for (const st of g.world.sites) {
-      if (st.purified) continue;
+      if (!altarUp(g, st)) continue;
       const s = cam.toScreen(st.altarX, st.altarY, 10);
       const pulse = 0.5 + 0.5 * Math.sin(time * 1.7 + st.id);
       blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3), `rgba(150,190,90,${0.18 + 0.22 * pulse * Math.max(0.4, dk)})`);
@@ -618,6 +623,8 @@ export class Renderer {
       let variant = p.variant;
       if (p.hidden) continue;
       if (p.kind === 'tree' && p.amount <= 0) { name = 'stump'; variant = 0; }
+      // 穢れた地面の上の木は枯れて見える（設計書 §19）。
+      else if (p.kind === 'tree' && g.world.blights.length && g.world.blightAt(p.x, p.y)) variant = 7;
       if (p.kind === 'rock' && p.amount <= 0) continue;
       if (p.kind === 'herb' && p.amount <= 0) continue;
       if (p.kind === 'stump') { name = 'stump'; variant = 0; }
@@ -640,7 +647,7 @@ export class Renderer {
     // 穢れた祭壇。
     for (const s of g.world.sites) {
       if (!inView(s.altarX, s.altarY, 40)) continue;
-      list.push({ key: keyOf(s.altarX, s.altarY), draw: () => this.drawModel('altar', 0, s.altarX, s.altarY, cam.angle, s.purified ? 0.5 : 0, 1, 1, PROP_SCALE.altar) });
+      list.push({ key: keyOf(s.altarX, s.altarY), draw: () => this.drawModel('altar', 0, s.altarX, s.altarY, cam.angle, s.purified ? 0.5 : altarUp(g, s) ? 0 : 0.8, 1, 1, PROP_SCALE.altar) });
     }
 
     // 廃村の瓦礫（漁り尽くすと低くなる）。
@@ -655,6 +662,20 @@ export class Renderer {
     for (const d of g.drops) {
       if (!inView(d.x, d.y)) continue;
       list.push({ key: keyOf(d.x, d.y), draw: () => this.drawDrop(d.x, d.y, ex.time) });
+    }
+
+    // 骨（設計書 §19）。
+    for (const r of g.remains) {
+      if (!inView(r.x, r.y)) continue;
+      list.push({ key: keyOf(r.x, r.y) - 2, draw: () => this.drawSprite(bonesSprite(r.id), r.x, r.y) });
+    }
+
+    // 亡骸（運ばれている物は運び手の肩に）。
+    for (const c of g.corpses) {
+      if (!inView(c.x, c.y)) continue;
+      if (c.carrier === -2 && (kn.dead || kn.corpse !== c.id)) continue;
+      const carried = c.carrier != null;
+      list.push({ key: keyOf(c.x, c.y) + (carried ? 1 : -1), draw: () => this.drawCorpse(g, c, carried, ex.time) });
     }
 
     // 建物。
@@ -704,6 +725,41 @@ export class Renderer {
     void BAKE;
   }
 
+  /** 亡骸：横たわる姿。運ばれている時は肩の上。起き上がる晩の亡骸は、かすかに病んだ光を帯びる。 */
+  private drawCorpse(g: Game, c: Corpse, carried: boolean, time: number): void {
+    const r = g.resident(c.rid);
+    const sp = c.bones ? bonesSprite(c.id) : c.knight ? knightCorpseSprite() : r ? corpseSprite(r.look, c.id % 2 === 0, !!c.infected) : null;
+    if (!sp) return;
+    if (!carried) this.shadow(c.x, c.y + 1, 7, 0.22);
+    this.drawSprite(sp, c.x, c.y, carried ? 15 : 0, 1, false, carried ? 0.8 : 1);
+    if (!carried && c.riseDay <= g.clock.day && !c.knight && !c.bones) {
+      const s = this.cam.toScreen(c.x, c.y, 4);
+      const a = 0.18 + 0.12 * Math.sin(time * 3 + c.id);
+      this.ctx.fillStyle = `rgba(150,180,90,${a})`;
+      this.ctx.beginPath();
+      this.ctx.ellipse(s.x, s.y, 9 * this.cam.zoom, 4 * this.cam.zoom, 0, 0, Math.PI * 2);
+      this.ctx.fill();
+    }
+    // 近くでは名札（誰の亡骸か）。
+    if (!carried && Math.hypot(g.knight.x - c.x, g.knight.y - c.y) < 90) {
+      const name = corpseName(g, c);
+      this.deferred.push(() => this.labelAt(c.x, c.y, 16, c.bones ? name : `${name}の亡骸`, '#c8c0a8'));
+    }
+  }
+
+  /** 世界の位置に、小さな名札を出す（文字の層）。 */
+  private labelAt(x: number, y: number, z: number, text: string, color: string): void {
+    const ctx = this.ctx;
+    const s = this.cam.toScreen(x, y, z);
+    ctx.font = this.pixelFont(true);
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillStyle = '#050405';
+    ctx.fillText(text, Math.round(s.x) + this.up, Math.round(s.y) + this.up);
+    ctx.fillStyle = color;
+    ctx.fillText(text, Math.round(s.x), Math.round(s.y));
+  }
+
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1): void {
     const b = getBaked(name, variant, angle, ruin, cut);
     const s = this.cam.toScreen(x, y);
@@ -724,6 +780,8 @@ export class Renderer {
       variant = winter && gr < 0.05 ? 4 : gr >= 1 ? 3 : gr > 0.55 ? 2 : gr > 0.15 ? 1 : 0;
     }
     if (b.type === 'smithy') variant = Math.max(0, (b.tier ?? 1) - 1);
+    if (b.type === 'graveplot') variant = Math.min(6, b.graves?.length ?? 0);
+    if (b.type === 'ashstele') variant = Math.min(3, Math.ceil((b.names?.length ?? 0) / 3));
     const ruin = b.broken ? 1 : b.progress >= 1 ? clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9 : 0;
     const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
     const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
@@ -791,7 +849,7 @@ export class Renderer {
     this.shadow(r.x, r.y, r.age < 15 ? 3.5 : 5);
     const pose = r.state === 'fight' && r.attackT > 0 ? 'attack' : r.state === 'work' ? 'work' : r.moving ? 'walk' : 'idle';
     const frame = pose === 'attack' ? Math.min(2, Math.floor(r.attackT / 0.15)) : Math.floor(r.anim);
-    this.drawSprite(residentSprite(r.look, this.cam.dirOf(DIR_ANGLE[r.dir]), pose, frame), r.x, r.y, 0, 1, r.hurtT > 0);
+    this.drawSprite(residentSprite(r.look, this.cam.dirOf(DIR_ANGLE[r.dir]), pose, frame, r.infectedDay != null), r.x, r.y, 0, 1, r.hurtT > 0);
     if (r.carrying) {
       const s = this.cam.toScreen(r.x, r.y, 26);
       const col = r.carrying.res === 'wood' ? '#7a5a3a' : r.carrying.res === 'stone' ? '#8a8a84' : '#9c8040';
@@ -844,9 +902,17 @@ export class Renderer {
     const alpha = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
     const z = u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : 0;
     const boss = u.boss ? bossLook(u.boss) : null;
-    let sp = undeadSprite(u.kind, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame);
+    const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
+    let sp = rr ? risenSprite(rr.look, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame) : undeadSprite(u.kind, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame, u.variant);
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
-    this.drawSprite(sp, u.x, u.y, z, alpha, u.hurtT > 0, boss?.scale ?? 1);
+    // 枝絡みは、近づくまで木の影に紛れている。
+    this.drawSprite(sp, u.x, u.y, z, u.lurk ? alpha * 0.28 : alpha, u.hurtT > 0, boss?.scale ?? 1);
+    // 起き上がった住民と屍騎士の名札（設計書 §19）。
+    if (!dead && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.knight.x - u.x, this.game.knight.y - u.y) < 200) {
+      const mk = this.game.world.history.knights.find((k) => k.fate === 'missing');
+      const text = rr ? `屍者となった${rr.name}` : `屍騎士${mk?.name ?? ''}`;
+      this.deferred.push(() => this.labelAt(u.x, u.y, 36, text, '#b8c890'));
+    }
     if (!dead && u.boss && u.maxGuard > 0 && u.guard < u.maxGuard) {
       const s = this.cam.toScreen(u.x, u.y, 44 * (boss?.scale ?? 1));
       this.bar(s.x, s.y, 22 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
@@ -855,7 +921,7 @@ export class Renderer {
       const s = this.cam.toScreen(u.x, u.y, u.kind === 'altarlord' ? 40 * (boss?.scale ?? 1) : 28);
       this.bar(s.x, s.y, (u.kind === 'altarlord' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80');
     }
-    if (!dead && u.kind === 'skeleton' && u.guard < u.maxGuard) {
+    if (!dead && (u.kind === 'skeleton' || u.kind === 'deadknight') && u.guard < u.maxGuard) {
       const s = this.cam.toScreen(u.x, u.y, 31);
       this.bar(s.x, s.y, 10 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
     }
@@ -994,6 +1060,27 @@ export class Renderer {
         case 'burn':
           ctx.fillStyle = `rgba(${200 + 40 * (1 - p)},${120 * (1 - p) + 60},40,${0.8 * (1 - p)})`;
           ctx.fillRect(s.x - z, s.y - p * 14 * z, z * 2, z * 2);
+          break;
+        case 'ash': {
+          // 灰被りの撒いた灰：広がって周りを覆い、ゆっくり薄れる（設計書 §19）。
+          const r = (14 + Math.min(1, p * 4) * 46) * z;
+          const a = 0.55 * (1 - p * p);
+          for (let i = 0; i < 5; i++) {
+            const ox = Math.cos(i * 1.7 + time * 0.3) * r * 0.35, oy = Math.sin(i * 2.3 + time * 0.25) * r * 0.18;
+            ctx.fillStyle = `rgba(118,112,104,${a * 0.45})`;
+            ctx.beginPath();
+            ctx.ellipse(s.x + ox, s.y + oy - 6 * z, r * 0.7, r * 0.42, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          break;
+        }
+        case 'mud':
+          for (let i = 0; i < 7; i++) {
+            const a = i * 0.9 + f.x;
+            const r = (0.4 + p) * 9 * z;
+            ctx.fillStyle = `rgba(58,52,36,${0.9 * (1 - p)})`;
+            ctx.fillRect(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.5 - (1 - p) * 6 * z, z * 1.6, z * 1.6);
+          }
           break;
         case 'heal':
           for (let i = 0; i < 6; i++) {
@@ -1145,6 +1232,22 @@ export class Renderer {
     if (w === 'cloudy' || w === 'rain' || w === 'storm') {
       ctx.fillStyle = `rgba(30,34,40,${w === 'cloudy' ? 0.12 : w === 'rain' ? 0.2 : 0.3})`;
       ctx.fillRect(0, 0, W, H);
+    }
+    if (w === 'fog') {
+      // 霧：遠く（画面の上と端）ほど白く閉ざされ、流れる帯がある（設計書 §19）。
+      const dk = darkness(g.clock);
+      const c = dk > 0.5 ? '70,78,90' : '196,198,194';
+      const grad = ctx.createRadialGradient(W / 2, H * 0.58, Math.min(W, H) * 0.12, W / 2, H * 0.55, Math.max(W, H) * 0.62);
+      grad.addColorStop(0, `rgba(${c},0.05)`);
+      grad.addColorStop(1, `rgba(${c},${dk > 0.5 ? 0.5 : 0.62})`);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, W, H);
+      const t = this.lastTime;
+      for (let i = 0; i < 5; i++) {
+        const y = ((i * 0.23 + t * 0.008 * (1 + i * 0.2)) % 1.2 - 0.1) * H;
+        ctx.fillStyle = `rgba(${c},0.08)`;
+        ctx.fillRect(0, y, W, H * 0.08);
+      }
     }
     const want = w === 'rain' ? 260 : w === 'storm' ? 480 : w === 'snow' ? 240 : 0;
     while (this.particles.length < want) {

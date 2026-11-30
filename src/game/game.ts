@@ -2,12 +2,13 @@
 // 世界にはいくつもの集落があり（設計書 §3）、騎士の近くの集落だけを住民一人ずつ動かす（詳しさの切り替え）。
 import { Rng } from '../core/rng';
 import { dist } from '../core/math';
-import { World } from '../world/world';
+import { World, GEN_VERSION } from '../world/world';
 import { FlowField } from '../world/nav';
 import { RING_R, RING_SEGMENTS, SAVE_KEY, EXPLORE_W, EXPLORE_H, EXPLORE_CELL } from './constants';
 import { type Clock, isNight, dayLen, nightLen, clockText, seasonOf, seasonStart, setSeasonPlan } from './time';
 import * as Lore from './lore';
-import type { Building, BuildingType, Resident, Undead, Animal, Knight, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile } from './types';
+import type { Building, BuildingType, Resident, Undead, Animal, Knight, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Corpse, Remains, Deed, Scorch, PersonRecord } from './types';
+import type { LoreRecord } from '../world/history';
 import type { UndeadKind } from '../art/pixels';
 import { BUILD_DEFS, isWall } from './buildings';
 import type { SfxName } from '../audio/audio';
@@ -23,12 +24,15 @@ import * as Places from './settlement';
 import * as Life from './life';
 import * as Travel from './travel';
 import * as Npc from './npc';
+import * as Funeral from './funeral';
+import * as Records from './records';
+import * as Miasma from './miasma';
 import { IRON_PER_PILE } from '../world/world';
 import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
 
 export interface Fx {
-  kind: 'slash' | 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep';
+  kind: 'slash' | 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud';
   x: number;
   y: number;
   z: number;
@@ -47,8 +51,11 @@ export interface SfxEvent {
 }
 
 export interface SaveData {
-  version: 3;
+  /** 3 = 第4段階、4 = 第5段階（設計書 §19）。 */
+  version: 3 | 4;
   seed: number;
+  /** 世界の作り方の版（なければ第4段階の 4）。 */
+  genVersion?: number;
   clock: Clock;
   rng: number;
   nextId: number;
@@ -78,6 +85,20 @@ export interface SaveData {
   loreSeen: string[];
   sighted: number[];
   townBag: number[];
+  // ---- 第5段階（設計書 §19） ----
+  corpses?: Corpse[];
+  remains?: Remains[];
+  deeds?: Deed[];
+  extraLore?: LoreRecord[];
+  missingRest?: boolean;
+  scorches?: Scorch[];
+  riverMode?: World['riverMode'];
+  /** 前の世界から来る人物（まだ門に着いていない）。 */
+  incoming?: PersonRecord[];
+  /** この世界の記録で開いた頁（陥落した集落の ID）。 */
+  fallSeen?: number[];
+  /** 名もない骨を置いた（§20）。 */
+  bonesPlaced?: boolean;
 }
 
 export class Game {
@@ -116,6 +137,20 @@ export class Game {
   sighted: number[] = [];
   /** 流れ者の生まれた町のくじ袋。 */
   townBag: number[] = [];
+  /** 弔われていない亡骸（設計書 §19）。 */
+  corpses: Corpse[] = [];
+  /** 骨（起き上がって討たれた者など）。 */
+  remains: Remains[] = [];
+  /** 遊んでいる間に起きたこと（住民の言葉・流れ者の身の上の元）。 */
+  deeds: Deed[] = [];
+  /** 遊んでいる間に書き加わった古い記録（行方知れずの騎士の最期・前の世界の言い伝え）。 */
+  extraLore: LoreRecord[] = [];
+  /** 行方知れずの騎士を弔った。 */
+  missingRest = false;
+  /** 前の世界・書き出した記録から来る人物（数日のうちに門に来る）。 */
+  incoming: PersonRecord[] = [];
+  /** 「この世界の記録」に載った、陥落した集落。 */
+  fallSeen: number[] = [];
 
   // ---- 保存しない一時的な状態 ----
   /** 集落ごとのアンデッドの流れ場。 */
@@ -138,6 +173,8 @@ export class Game {
   banner: { text: string; sub: string; t: number } | null = null;
   /** 休息による早送り中。 */
   resting = false;
+  /** 最近話した言葉（同じ言葉が続かないように。§15 の 4）。 */
+  lineBag: string[] = [];
   private bIndex = new Map<number, Building>();
   private rIndex = new Map<number, Resident>();
   private bBySid = new Map<number, Building[]>();
@@ -146,7 +183,7 @@ export class Game {
   private rDirty = true;
 
   constructor(seed: number, save?: SaveData) {
-    this.world = new World(seed);
+    this.world = new World(seed, save ? save.genVersion ?? 4 : GEN_VERSION);
     const w = this.world.mods.winterDays;
     setSeasonPlan([2, 2, 2, w]);
     this.rng = new Rng(seed ^ 0x5bd1e995);
@@ -238,6 +275,10 @@ export class Game {
     this.addLog(`聖堂の鐘が鳴る。生き残りは四人。日が沈むまでに備えを。`, 'info', true);
     Wildlife.populate(this);
     this.rollWeather();
+    Miasma.initAll(this);
+    Miasma.placeBones(this);
+    Funeral.updateBlight(this, false);
+    Records.arriveFromPast(this);
   }
 
   makeResident(sid: number, sex: 'm' | 'f', age: number, job: Job, origin: Resident['origin'], x: number, y: number, name?: string): Resident {
@@ -394,6 +435,7 @@ export class Game {
     }
 
     KnightSys.update(this, dt, input);
+    Funeral.update(this);
     Npc.update(this, dt);
     Expedition.update(this);
     Village.update(this, dt);
@@ -423,6 +465,7 @@ export class Game {
     this.play('bell_dusk');
     this.addLog('日が沈む。門を閉ざし、灯りをともせ。', 'info');
     UndeadSys.beginNight(this);
+    Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
     Residents.onDusk(this);
     Travel.onDusk(this);
     KnightSys.onDusk(this);
@@ -435,6 +478,7 @@ export class Game {
     this.addLog(`夜が明けた。${this.clock.day}日目の朝。${lost}`, 'good', true);
     KnightSys.onDawn(this);
     Npc.onDawn(this);
+    Npc.abstractAssault(this);
     Village.onDawn(this);
     Residents.onDawn(this);
     Travel.onDawn(this);
@@ -447,6 +491,8 @@ export class Game {
     }
     Life.onDawn(this);
     this.rollWeather();
+    Funeral.onDawn(this);
+    Records.onDawn(this, (rec) => Travel.spawnLegacy(this, rec));
     Wildlife.populate(this);
   }
 
@@ -457,8 +503,28 @@ export class Game {
     if (s === 3) w = r < 0.45 ? 'snow' : r < 0.8 ? 'cloudy' : 'clear';
     else if (s === 1) w = r < 0.45 ? 'clear' : r < 0.7 ? 'cloudy' : r < 0.88 ? 'rain' : 'storm';
     else w = r < 0.3 ? 'clear' : r < 0.6 ? 'cloudy' : r < 0.87 ? 'rain' : 'storm';
+    // 霧（第5段階の新しい天候）：春と秋の朝に多く、霧の世界ではさらに多い（設計書 §19）。
+    const pFog = (s === 0 || s === 2 ? 0.14 : s === 3 ? 0.05 : 0.06) * (this.world.traits.includes('fog') ? 2.2 : 1);
+    if (w !== 'storm' && this.rng.chance(pFog)) w = 'fog';
     this.weather = w;
     this.weatherDay = this.clock.day;
+    this.applyWeather();
+  }
+
+  /** 天候と季節を、歩み・川に効かせる（設計書 §19）。 */
+  applyWeather(): void {
+    const s = seasonOf(this.clock.day);
+    this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
+    const mode = s === 3 ? 'frozen' : s === 0 || this.weather === 'storm' ? 'flood' : 'normal';
+    if (this.world.setRiverMode(mode)) {
+      this.navDirty = true;
+      this.flowDirty = true;
+      // 解けた川の上にいた者を岸へ。
+      KnightSys.unstick(this);
+      if (mode === 'frozen') this.addLog('川が凍った。氷の上なら、どこでも渡れる。死者も渡ってくる。', 'info', true);
+      else if (mode === 'flood') this.addLog(s === 0 ? '雪解けの水で川が増した。浅瀬は渡れない。橋を探せ。' : '大雨で川が増した。浅瀬は渡れない。', 'info');
+      else this.addLog('川の水が引いた。浅瀬がまた渡れる。', 'info');
+    }
   }
 
   private updateExplored(): void {
@@ -511,8 +577,9 @@ export class Game {
 
   save(): SaveData {
     return {
-      version: 3,
+      version: 4,
       seed: this.world.seed,
+      genVersion: this.world.genVersion,
       clock: { ...this.clock },
       rng: this.rng.state,
       nextId: this.nextId,
@@ -542,6 +609,16 @@ export class Game {
       loreSeen: this.loreSeen,
       sighted: this.sighted,
       townBag: this.townBag,
+      corpses: this.corpses,
+      remains: this.remains,
+      deeds: this.deeds.slice(-80),
+      extraLore: this.extraLore,
+      missingRest: this.missingRest,
+      scorches: this.world.scorches,
+      riverMode: this.world.riverMode,
+      incoming: this.incoming,
+      fallSeen: this.fallSeen,
+      bonesPlaced: true,
     };
   }
 
@@ -595,6 +672,26 @@ export class Game {
     // 浄化した崩れた大橋は渡れるまま。
     const bb = this.world.brokenBridge;
     if (bb && this.world.sites[bb.siteId]?.purified) this.world.repairBridge();
+    // ---- 第5段階（第4段階の保存には無いので補う。設計書 §19） ----
+    this.corpses = s.corpses ?? [];
+    this.remains = s.remains ?? [];
+    this.deeds = s.deeds ?? [];
+    this.extraLore = s.extraLore ?? [];
+    this.missingRest = s.missingRest ?? false;
+    this.incoming = s.incoming ?? [];
+    this.fallSeen = s.fallSeen ?? [];
+    this.world.scorches = s.scorches ?? [];
+    this.knight.corpse = null;
+    for (const c of this.corpses) if (c.carrier != null) c.carrier = undefined;
+    if (s.version === 3) this.addLog('（第5段階：死者は弔わなければ起き上がる。集落に墓地ができた。）', 'info');
+    // 穢れの数（§20）：浄化済みの場所は 0、それ以外は歴史どおりの濃さ。骨は一度だけ置く。
+    Miasma.initAll(this);
+    if (!s.bonesPlaced) Miasma.placeBones(this);
+    for (const st of this.settlements) Funeral.ensureGraveplot(this, st);
+    this.world.riverMode = s.riverMode ?? 'normal';
+    this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
+    this.world.rebuildBaseNav();
+    Funeral.updateBlight(this, false);
     this.world.groundDirty.length = 0;
   }
 
@@ -628,7 +725,8 @@ export function loadSave(): SaveData | null {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
     const s = JSON.parse(raw) as SaveData;
-    return s.version === 3 ? s : null;
+    // 第4段階（3）の保存も読み込む（設計書 §19）。
+    return s.version === 3 || s.version === 4 ? s : null;
   } catch {
     return null;
   }

@@ -72,6 +72,8 @@ export interface HistKnight {
   town: number;
   /** 墓のある場所 ID（墓の騎士のみ）。 */
   siteId: number;
+  /** 行方知れずの騎士の結末（設計書 §19）：道半ばで倒れて起き上がった・出どころの祭壇を抑えて息絶えた。 */
+  end?: 'risen' | 'origin';
 }
 
 export interface LoreRecord {
@@ -93,6 +95,8 @@ export interface History {
   originName: string;
   /** 大きな戦い（古戦場）。 */
   battle: { x: number; y: number; r: number; name: string; town: number };
+  /** 行方知れずの騎士の最期の野営地。 */
+  camp?: { x: number; y: number };
 }
 
 /** 町の種類を土地と川から選ぶ。 */
@@ -214,6 +218,24 @@ export function loreRecords(h: History): LoreRecord[] {
   }
   out.push({ id: 'origin', title: h.originName, text: `疫病はここから始まった。${first.name}の者が最初に病を持ち帰った。この地の穢れを断てば、世界の死者の勢いもいくらか衰えるだろう。` });
   return out;
+}
+
+/** 行方知れずの騎士の手がかり（設計書 §19）。結末の記録は弔った時に Game が書く。 */
+export function missingLore(h: History): LoreRecord[] {
+  const mk = h.knights.find((k) => k.fate === 'missing');
+  if (!mk || !mk.end) return [];
+  const mt = townById(h, mk.town);
+  const tn = mt?.name ?? '町';
+  if (mk.end === 'risen') {
+    return [{
+      id: 'missing:camp', title: `騎士${mk.name}の日誌`,
+      text: `倒れた天幕の下に、欠けた鞘と、雨に滲んだ日誌があった。「${h.originName}まで、あと二日。夜ごとに奴らが増える。腕の傷が熱を持ってきた――噛まれたのだ。もし私が起き上がったら、通りかかった誰か、この野営地で私を眠らせてくれ。${tn}の鐘を、もう一度聞きたかった」`,
+    }];
+  }
+  return [{
+    id: 'missing:journal', title: `騎士${mk.name}の日誌`,
+    text: `${h.originName}の祭壇の前に、膝をついたままの騎士の亡骸があった。両手は剣の柄を握り、刃は祭壇の割れ目に深く差し込まれている。傍らの日誌の最後の頁。「ここで抑える。私が倒れても、刃が刺さっている限り、穢れは半ばで止まる。${tn}の皆に、すまないと」`,
+  }];
 }
 
 /** 流れ者の身の上を、歴史の事実から組み立てる。 */

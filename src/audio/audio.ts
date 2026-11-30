@@ -2,11 +2,15 @@
 // 環境音（風・雨・雷・遠くの鐘・夜のうめき・緊張のドローン）と効果音を扱う。
 // unlock() 前や AudioContext が無い環境では、すべての呼び出しが何もしない。
 
-export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow';
+export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog';
 
 export interface AmbientState {
   night: number; // 0 = 昼, 1 = 深夜
   weather: Weather;
+  /** 騎士のいる土地の種類（world/terrain の B_*）。土地ごとの環境音に使う（設計書 §19）。 */
+  biome?: number;
+  /** 冬か（凍えた静けさ）。 */
+  winter?: boolean;
   threat: number; // 0..1
   indoors: boolean;
   paused: boolean;
@@ -121,6 +125,10 @@ export class AudioEngine {
   private thunderTimer = rand(10, 25);
   private bellTimer = rand(40, 90);
   private groanTimer = rand(6, 14);
+  // 土地ごとの環境音（設計書 §19）。
+  private landTimer = rand(2, 5);
+  private land2Timer = rand(4, 9);
+  private dripTimer = rand(1, 3);
 
   constructor() {
     // AudioContext はユーザー操作（unlock）まで作らない
@@ -335,9 +343,9 @@ export class AudioEngine {
     const threat = clamp(Number(state.threat) || 0, 0, 1);
     const weather = state.weather;
 
-    // 一時停止／屋内
+    // 一時停止／屋内。霧の日は音がこもる（設計書 §19）。
     this.ambBus.gain.setTargetAtTime(state.paused ? 0 : state.indoors ? 0.45 : 1, t, state.paused ? 0.12 : 0.6);
-    this.ambMuffle!.frequency.setTargetAtTime(state.indoors ? 550 : 18000, t, 0.4);
+    this.ambMuffle!.frequency.setTargetAtTime(state.indoors ? 550 : weather === 'fog' ? 2600 : weather === 'snow' ? 6000 : 18000, t, 0.8);
     if (state.paused) return;
 
     // 突風のランダムウォーク
@@ -379,6 +387,7 @@ export class AudioEngine {
     }
 
     if (this.activeVoices >= MAX_VOICES) return;
+    if (!state.indoors) this.landAmbience(dt, state.biome ?? -1, night, weather, !!state.winter);
 
     // 嵐の雷
     if (weather === 'storm') {
@@ -416,6 +425,118 @@ export class AudioEngine {
             900 + (1 - far) * 1400,
           );
           this.groan(v, rand(0.85, 1.25), rand(1.6, 3.2));
+        }
+      }
+    }
+  }
+
+  /**
+   * 土地と天候の環境音（設計書 §19）。短い音を間をあけて鳴らす。
+   *   沼：蛙の声・泡・夜の虫　森：鳥（昼）・梟（夜）・葉擦れ　荒野：燠の爆ぜる音・乾いた低い風
+   *   高地：岩笛のような風・遠い落石　古戦場：錆びた金属の触れ合う音・鴉　農地：雲雀（昼）・こおろぎ（夜）
+   *   霧：滴の音　雨：軒の滴
+   */
+  private landAmbience(dt: number, biome: number, night: number, weather: Weather, winter: boolean): void {
+    const wet = weather === 'rain' || weather === 'storm';
+    const amb = this.ambBus!;
+    this.landTimer -= dt;
+    this.land2Timer -= dt;
+    this.dripTimer -= dt;
+    // 霧と雨の滴（どの土地でも）。
+    if ((weather === 'fog' || wet) && this.dripTimer <= 0) {
+      this.dripTimer = rand(0.6, weather === 'fog' ? 2.4 : 1.2);
+      const v = this.voice(amb, { volume: rand(0.04, 0.09), pan: rand(-0.9, 0.9) }, 0.4);
+      const f = rand(1400, 2600);
+      this.tone(v, { type: 'sine', f0: f, f1: f * 0.55, dur: 0.07, gain: 0.5, attack: 0.002 });
+    }
+    if (this.landTimer > 0 && this.land2Timer > 0) return;
+    const day = night < 0.4;
+    const quiet = wet ? 0.5 : 1;
+    if (this.landTimer <= 0) {
+      switch (biome) {
+        case 2: { // 沼：蛙
+          this.landTimer = rand(1.5, 4.5) / (night > 0.4 ? 1.6 : 1);
+          const v = this.voice(amb, { volume: rand(0.06, 0.12) * quiet, pan: rand(-1, 1) }, 0.3, 1800);
+          const f = rand(110, 190), n = 2 + Math.floor(rand(0, 3));
+          for (let i = 0; i < n; i++) this.tone(v, { start: i * 0.13, type: 'square', f0: f, f1: f * 0.8, dur: 0.09, gain: 0.35, attack: 0.005 });
+          break;
+        }
+        case 1: { // 森：鳥（昼）・梟（夜）
+          if (day && !winter) {
+            this.landTimer = rand(2, 6);
+            const v = this.voice(amb, { volume: rand(0.04, 0.08) * quiet, pan: rand(-1, 1) }, 0.5);
+            const f = rand(2600, 3800), n = 2 + Math.floor(rand(0, 4));
+            for (let i = 0; i < n; i++) this.tone(v, { start: i * rand(0.09, 0.16), type: 'sine', f0: f * rand(0.9, 1.1), f1: f * rand(1.15, 1.4), dur: 0.07, gain: 0.4, attack: 0.004 });
+          } else if (!day) {
+            this.landTimer = rand(9, 20);
+            const v = this.voice(amb, { volume: 0.07, pan: rand(-1, 1) }, 0.7, 1200);
+            this.tone(v, { type: 'sine', f0: 390, f1: 360, dur: 0.35, gain: 0.5, attack: 0.05 });
+            this.tone(v, { start: 0.55, type: 'sine', f0: 380, f1: 330, dur: 0.6, gain: 0.45, attack: 0.06, vibrato: [5, 6] });
+          } else this.landTimer = rand(4, 8);
+          break;
+        }
+        case 3: { // 灰の荒野：燠の爆ぜる音
+          this.landTimer = rand(0.8, 2.5);
+          const v = this.voice(amb, { volume: rand(0.03, 0.07), pan: rand(-0.9, 0.9) }, 0.2);
+          for (let i = 0; i < 1 + Math.floor(rand(0, 3)); i++) this.noise(v, { start: i * rand(0.04, 0.12), dur: 0.02, type: 'highpass', f0: rand(2500, 5000), q: 0.7, gain: 0.5, attack: 0.001 });
+          break;
+        }
+        case 4: { // 高地：岩笛のような風
+          this.landTimer = rand(5, 12);
+          const v = this.voice(amb, { volume: (0.04 + 0.05 * this.gust) * (winter ? 1.4 : 1), pan: rand(-1, 1) }, 0.6);
+          const f = rand(700, 1100);
+          this.noise(v, { dur: rand(1.8, 3.5), type: 'bandpass', f0: f, f1: f * rand(1.2, 1.5), f2: f * 0.9, q: 18, gain: 0.6, attack: 0.8 });
+          break;
+        }
+        case 5: { // 古戦場：錆びた金属が触れ合う音
+          this.landTimer = rand(4, 10);
+          const v = this.voice(amb, { volume: rand(0.03, 0.06), pan: rand(-1, 1) }, 0.6, 5000);
+          this.clang(v, 0, rand(900, 1500), 0.9, 0.25);
+          if (Math.random() < 0.5) this.clang(v, rand(0.15, 0.4), rand(1200, 1800), 0.6, 0.15);
+          break;
+        }
+        case 0: { // 農地：雲雀（昼）・こおろぎ（夜）
+          if (day && !winter) {
+            this.landTimer = rand(4, 9);
+            const v = this.voice(amb, { volume: rand(0.03, 0.05) * quiet, pan: rand(-1, 1) }, 0.6);
+            const f = rand(3200, 4200);
+            for (let i = 0; i < 6; i++) this.tone(v, { start: i * 0.07, type: 'sine', f0: f * rand(0.85, 1.15), f1: f * rand(0.9, 1.3), dur: 0.05, gain: 0.35, attack: 0.003 });
+          } else if (!day && !winter) {
+            this.landTimer = rand(0.8, 2);
+            const v = this.voice(amb, { volume: rand(0.025, 0.045), pan: rand(-1, 1) }, 0.3);
+            for (let i = 0; i < 3; i++) this.tone(v, { start: i * 0.06, type: 'sine', f0: 4400, dur: 0.035, gain: 0.4, attack: 0.002 });
+          } else this.landTimer = rand(4, 8);
+          break;
+        }
+        default:
+          this.landTimer = rand(4, 8);
+      }
+    }
+    if (this.land2Timer <= 0) {
+      this.land2Timer = rand(6, 16);
+      if (biome === 2) {
+        // 沼の泡と、夜の虫の羽音。
+        const v = this.voice(amb, { volume: 0.05, pan: rand(-1, 1) }, 0.3, 900);
+        this.tone(v, { type: 'sine', f0: rand(70, 110), f1: rand(160, 220), dur: 0.12, gain: 0.5, attack: 0.01 });
+        if (night > 0.4) this.noise(v, { start: 0.2, dur: rand(1.5, 3), type: 'bandpass', f0: rand(3800, 5200), q: 12, gain: 0.25, attack: 0.6 });
+      } else if (biome === 1 && this.gust > 0.5) {
+        // 森の葉擦れ。
+        const v = this.voice(amb, { volume: 0.06 * this.gust, pan: rand(-1, 1) }, 0.3);
+        this.noise(v, { dur: rand(1.2, 2.4), type: 'highpass', f0: 2600, q: 0.5, gain: 0.5, attack: 0.5 });
+      } else if (biome === 3) {
+        // 乾いた低い風。
+        const v = this.voice(amb, { volume: 0.06, pan: rand(-1, 1) }, 0.4);
+        this.noise(v, { dur: rand(2, 4), type: 'lowpass', f0: 220, f1: 380, f2: 200, q: 0.8, gain: 0.6, attack: 1, brown: true });
+      } else if (biome === 4 && Math.random() < 0.3) {
+        // 遠い落石。
+        const v = this.voice(amb, { volume: 0.05, pan: rand(-1, 1) }, 0.8, 1400);
+        for (let i = 0; i < 4; i++) this.noise(v, { start: i * rand(0.08, 0.2), dur: 0.12, type: 'lowpass', f0: rand(400, 900), q: 1, gain: 0.5, attack: 0.004 });
+      } else if (biome === 5 || (biome === 0 && day && Math.random() < 0.3)) {
+        // 鴉。
+        const v = this.voice(amb, { volume: rand(0.04, 0.07), pan: rand(-1, 1) }, 0.6, 3000);
+        for (let i = 0; i < 2 + Math.floor(rand(0, 2)); i++) {
+          this.noise(v, { start: i * 0.32, dur: 0.22, type: 'bandpass', f0: rand(900, 1200), f1: rand(700, 900), q: 6, gain: 0.6, attack: 0.02 });
+          this.tone(v, { start: i * 0.32, type: 'sawtooth', f0: rand(420, 520), f1: rand(330, 400), dur: 0.2, gain: 0.12, attack: 0.02 });
         }
       }
     }

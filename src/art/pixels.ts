@@ -22,7 +22,9 @@ export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' 
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type KnightPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
 export type ResidentPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
-export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord';
+export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight';
+/** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */
+export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';
 export type UndeadPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
 export type AnimalKind = 'deer' | 'rabbit' | 'boar';
 export type AnimalPose = 'idle' | 'walk' | 'run' | 'down';
@@ -1301,9 +1303,9 @@ function residentPose(job: Job, elder: boolean, v: View, pose: ResidentPose, f: 
   return ps;
 }
 
-export function residentSprite(look: ResidentLook, dir: Dir, pose: ResidentPose, frame: number): Sprite {
+export function residentSprite(look: ResidentLook, dir: Dir, pose: ResidentPose, frame: number, sick = false): Sprite {
   const f = wrap(frame, frames(pose));
-  const key = `${look.sex}|${look.age}|${look.job}|${wrap(look.hair, LOOK_COUNTS.hair)}|${wrap(look.skin, LOOK_COUNTS.skin)}|${wrap(look.cloth, LOOK_COUNTS.cloth)}|${dir}|${pose}|${f}`;
+  const key = `${look.sex}|${look.age}|${look.job}|${wrap(look.hair, LOOK_COUNTS.hair)}|${wrap(look.skin, LOOK_COUNTS.skin)}|${wrap(look.cloth, LOOK_COUNTS.cloth)}|${dir}|${pose}|${f}|${sick ? 1 : 0}`;
   const hit = residentCache.get(key);
   if (hit) return hit;
   const { g, rig, job } = lookGarb(look);
@@ -1314,12 +1316,82 @@ export function residentSprite(look: ResidentLook, dir: Dir, pose: ResidentPose,
   } else {
     drawHuman(b, g, rig, v, residentPose(job, look.age === 'elder', v, pose, f), dir === 2);
   }
+  if (sick) sickRecolor(b, g.skin);
   if (dir === 2) b = b.flipped();
   const s = b.sprite();
   residentCache.set(key, s);
   return s;
 }
 const residentCache = new Map<string, Sprite>();
+
+// ---------------------------------------------------------------------------------------------
+// 第5段階：感染した住民・亡骸・起き上がった住民（設計書 §19）
+// ---------------------------------------------------------------------------------------------
+
+const SICK_SPOT = hex('#5d6a4c');
+
+/** 感染：顔が青白くなり、灰緑の斑が出る。 */
+function sickRecolor(b: Buf, skin: Ramp): void {
+  const pale = (c: Col, i: number): Col => mix(mix(c, hex('#d0d4c8'), 0.3), ZSKIN[i], 0.55);
+  const map: [Col, Col][] = skin.map((c, i) => [c, pale(c, i)] as [Col, Col]);
+  const spots: [Col, Col][] = skin.map((c) => [c, SICK_SPOT] as [Col, Col]);
+  recolor(b, map, (x, y) => hash(x, y, 77) < 0.24, spots);
+}
+
+/** 亡骸：横たわった姿を、血の気のない色に。 */
+export function corpseSprite(look: ResidentLook, headRight: boolean, infected = false): Sprite {
+  const key = `${look.sex}|${look.age}|${look.job}|${wrap(look.hair, LOOK_COUNTS.hair)}|${wrap(look.skin, LOOK_COUNTS.skin)}|${wrap(look.cloth, LOOK_COUNTS.cloth)}|${headRight ? 1 : 0}|${infected ? 1 : 0}`;
+  const hit = corpseCache.get(key);
+  if (hit) return hit;
+  const { g, rig } = lookGarb(look);
+  const b = makeBuf(RW, RH, RAX, RAY);
+  lieDown(b, (s) => drawHuman(s, g, rig, 0, basePose(), false), headRight);
+  if (infected) sickRecolor(b, g.skin);
+  b.tint(hex('#7c7a74'), 0.32);
+  const s = b.sprite();
+  corpseCache.set(key, s);
+  return s;
+}
+const corpseCache = new Map<string, Sprite>();
+
+/** 騎士の亡骸（行方知れずの騎士）。 */
+export function knightCorpseSprite(): Sprite {
+  const hit = corpseCache.get('knight');
+  if (hit) return hit;
+  const b = makeBuf(KW, KH, KAX, KAY);
+  lieDown(b, (s) => drawHuman(s, KNIGHT_G, RIG_ADULT, 0, basePose(), false), false);
+  part(b, (t) => drawItem(t, 'sword', -8, 1, 8, 1, 'hang', basePose()));
+  recolor(b, [...IRON.map((c, i) => [c, RUSTY[i]] as [Col, Col]), ...TABARD.map((c, i) => [c, mix(TABARD[i], hex('#5a554c'), 0.6)] as [Col, Col])]);
+  b.tint(hex('#6c6a64'), 0.22);
+  const s = b.sprite();
+  corpseCache.set('knight', s);
+  return s;
+}
+
+/** 起き上がった住民：その人の髪・服・帽子のまま、屍者の肌と姿勢で。 */
+export function risenSprite(look: ResidentLook, dir: Dir, pose: UndeadPose, frame: number): Sprite {
+  const f = wrap(frame, frames(pose));
+  const key = `${look.sex}|${look.age}|${look.job}|${wrap(look.hair, LOOK_COUNTS.hair)}|${wrap(look.skin, LOOK_COUNTS.skin)}|${wrap(look.cloth, LOOK_COUNTS.cloth)}|${dir}|${pose}|${f}`;
+  const hit = risenCache.get(key);
+  if (hit) return hit;
+  const base = lookGarb(look);
+  const skin: Ramp = [mix(base.g.skin[0], ZSKIN[0], 0.7), mix(base.g.skin[1], ZSKIN[1], 0.7), mix(base.g.skin[2], ZSKIN[2], 0.7), mix(base.g.skin[3], ZSKIN[3], 0.7)];
+  const dull = (r: Ramp | undefined): Ramp | undefined => r && [mix(r[0], ZRAG[0], 0.35), mix(r[1], ZRAG[1], 0.35), mix(r[2], ZRAG[2], 0.35), mix(r[3], ZRAG[3], 0.35)];
+  const g: Garb = {
+    ...base.g, skin, hand: skin, face: 'zombie', torn: true, symbol: false,
+    shirt: dull(base.g.shirt)!, sleeve: base.g.sleeve === base.g.skin ? skin : dull(base.g.sleeve)!, skirt: dull(base.g.skirt), robe: dull(base.g.robe), apron: dull(base.g.apron),
+  };
+  const rig = look.age === 'child' ? { ...RIG_CHILD, stoop: 1 } : { ...RIG_ADULT, stoop: 2 };
+  let b = makeBuf(RW, RH, RAX, RAY);
+  const v: View = dir === 2 ? 1 : (dir as View);
+  if (pose === 'down') lieDown(b, (s) => drawHuman(s, g, { ...rig, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);
+  else drawHuman(b, g, rig, v, undeadPose('zombie', v, pose, f), dir === 2);
+  if (dir === 2) b = b.flipped();
+  const s = b.sprite();
+  risenCache.set(key, s);
+  return s;
+}
+const risenCache = new Map<string, Sprite>();
 
 // ---------------------------------------------------------------------------------------------
 // Undead
@@ -1508,11 +1580,120 @@ function drawBonePile(b: Buf): void {
   });
 }
 
-export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame: number): Sprite {
-  const f = wrap(frame, frames(pose));
-  const key = `${kind}|${dir}|${pose}|${f}`;
+/** 変わり種の屍者の装い（設計書 §19）。 */
+const VARIANT_G: Record<UndeadVariant, Garb> = {
+  drowned: { ...ZOMBIE_G, skin: ramp('#5f7c76', 0.2, 0.32), sleeve: ramp('#5f7c76', 0.2, 0.32), shirt: ramp('#34463f'), pants: ramp('#2f3a36'), hair: ramp('#3c5236') },
+  ashen: { ...ZOMBIE_G, skin: ramp('#8b8882', 0.18, 0.3), sleeve: ramp('#8b8882', 0.18, 0.3), shirt: ramp('#4a4744'), pants: ramp('#3c3a38'), hair: ramp('#6a6662') },
+  frost: { ...ZOMBIE_G, skin: ramp('#a6b6c2', 0.22, 0.3), sleeve: ramp('#a6b6c2', 0.22, 0.3), shirt: ramp('#5c6c7a'), pants: ramp('#48525e'), hair: ramp('#dce6ec'), eye: hex('#bfe6ff') },
+  thorn: { ...ZOMBIE_G, skin: ramp('#5d4b37', 0.2, 0.32), sleeve: ramp('#5d4b37', 0.2, 0.32), shirt: ramp('#3c4a2c'), pants: ramp('#33301f'), hair: ramp('#4b5a2e') },
+};
+
+/** 変わり種の仕上げ：溺れ屍の滴り、灰被りの灰、凍え屍の霜、枝絡みの小枝。 */
+function variantDetail(b: Buf, variant: UndeadVariant, f: number): void {
+  const d = b.d;
+  const tops: [number, number][] = [];
+  for (let x = 0; x < b.w; x++) for (let y = 0; y < b.h; y++) if (d[(y * b.w + x) * 4 + 3] > 0) { tops.push([x, y]); break; }
+  if (variant === 'drowned') {
+    for (let i = 0; i < 4; i++) {
+      const [x, y] = tops[Math.floor(hash(i, f, 5) * tops.length)] ?? [0, 0];
+      b.setRaw(x, y + 6 + ((f + i) % 3) * 3, hex('#7ea2a0', 200));
+    }
+  } else if (variant === 'ashen') {
+    for (let i = 0; i < 10; i++) {
+      const x = Math.floor(hash(i, 1, 9) * b.w), y = Math.floor(hash(i, 2, 9) * b.h);
+      if (d[(y * b.w + x) * 4 + 3] > 0) b.setRaw(x, y, hex('#b4afa6'));
+    }
+  } else if (variant === 'frost') {
+    for (const [x, y] of tops) if (hash(x, y, 13) < 0.5) b.setRaw(x, y, hex('#eef6fa'));
+    for (let i = 0; i < 3; i++) {
+      const [x, y] = tops[Math.floor(hash(i, 3, 17) * tops.length)] ?? [0, 0];
+      b.setRaw(x, y + 9, hex('#d6ecf6', 220)); b.setRaw(x, y + 10, hex('#d6ecf6', 140));
+    }
+  } else {
+    for (let i = 0; i < 3; i++) {
+      const [x, y] = tops[Math.floor(hash(i, 4, 21) * tops.length)] ?? [0, 0];
+      b.setRaw(x, y - 1, hex('#4a3a28')); b.setRaw(x + (i % 2 ? 1 : -1), y - 2, hex('#4a3a28')); b.setRaw(x + (i % 2 ? 2 : -2), y - 3, hex('#5a6a34'));
+    }
+  }
+}
+
+/** 屍騎士（行方知れずの騎士の成れの果て）：錆びた鎧と色褪せた陣羽織。 */
+const DK_G: Garb = { ...KNIGHT_G, skin: RUSTY, hand: IRON_D, shirt: RUSTY, sleeve: RUSTY, tabard: ramp('#4f3a33', 0.15, 0.3), trim: ramp('#6c6248'), torn: true, eye: hex('#b8e0a0') };
+
+function deadKnightPose(v: View, pose: UndeadPose, f: number): Pose {
+  const ps = basePose();
+  ps.itemR = 'rsword';
+  ps.itemL = 'heater';
+  switch (pose) {
+    case 'walk': walkCycle(ps, v, f, 1); ps.headDy = f % 2; break;
+    case 'attack':
+      ps.R = (['raise', 'strike', 'follow'] as const)[f];
+      if (f === 1) { ps.arc = ARC_FOE; ps.crouch = 1; if (v === 1) { ps.stride = [-2, 2]; ps.headDx = -1; } }
+      break;
+    case 'guard': ps.L = 'block'; ps.crouch = 1; if (v === 1) ps.stride = [-1, 1]; break;
+    case 'stagger': ps.L = 'out'; ps.R = 'out'; ps.headDx = v === 1 ? 1 + f : f === 0 ? -1 : 1; ps.crouch = f; break;
+    default: break;
+  }
+  return ps;
+}
+
+/** 骨（起き上がって討たれた者・弔われなかった者。設計書 §19）。 */
+export function bonesSprite(v: number): Sprite {
+  const key = `bones|${v % 2}`;
   const hit = undeadCache.get(key);
   if (hit) return hit;
+  let b = makeBuf(RW, RH, RAX, RAY);
+  part(b, (t) => {
+    t.line(-6, -1, 1, -2, BONE[1]); t.p(-7, -1, BONE[0]); t.p(2, -2, BONE[0]);
+    t.line(-2, -4, 3, -1, BONE[2]); t.p(-3, -4, BONE[0]);
+    for (let i = 0; i < 3; i++) t.hl(-1 + i, 2 + i, -5 + i, BONE[i ? 1 : 0]);
+  });
+  part(b, (t) => {
+    t.rect(-6, -7, 5, 4, BONE[1]);
+    t.hl(-6, -2, -7, BONE[0]);
+    t.clr(-6, -7); t.clr(-2, -7);
+    t.p(-5, -5, SLIT); t.p(-3, -5, SLIT); t.p(-4, -4, SLIT);
+    t.hl(-5, -3, -3, BONE[2]);
+  });
+  if (v % 2) b = b.flipped();
+  b.tint(hex('#8e887a'), 0.2);
+  const s = b.sprite();
+  undeadCache.set(key, s);
+  return s;
+}
+
+export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame: number, variant?: UndeadVariant): Sprite {
+  const f = wrap(frame, frames(pose));
+  const key = `${kind}|${dir}|${pose}|${f}|${variant ?? ''}`;
+  const hit = undeadCache.get(key);
+  if (hit) return hit;
+  if (kind === 'deadknight') {
+    let b = makeBuf(KW, KH, KAX, KAY);
+    const v: View = dir === 2 ? 1 : (dir as View);
+    if (pose === 'down') {
+      lieDown(b, (s) => drawHuman(s, DK_G, RIG_ADULT, 0, basePose(), false), dir === 2 || dir === 3);
+      part(b, (t) => drawItem(t, 'rsword', -8, 1, 8, 1, 'hang', basePose()));
+    } else drawHuman(b, DK_G, { ...RIG_ADULT, stoop: 1 }, v, deadKnightPose(v, pose, f), dir === 2);
+    if (dir === 2) b = b.flipped();
+    const s = b.sprite();
+    undeadCache.set(key, s);
+    return s;
+  }
+  if (kind === 'zombie' && variant) {
+    let b = makeBuf(RW, RH, RAX, RAY);
+    const v: View = dir === 2 ? 1 : (dir as View);
+    const g = VARIANT_G[variant];
+    const rig = variant === 'frost' ? { ...RIG_ZOMBIE, stoop: 1, tw: 5 } : RIG_ZOMBIE;
+    if (pose === 'down') lieDown(b, (s) => drawHuman(s, g, { ...rig, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);
+    else {
+      drawHuman(b, g, rig, v, undeadPose('zombie', v, pose, f), dir === 2);
+      variantDetail(b, variant, f);
+    }
+    if (dir === 2) b = b.flipped();
+    const s = b.sprite();
+    undeadCache.set(key, s);
+    return s;
+  }
   const lord = kind === 'altarlord';
   let b = lord ? makeBuf(72, 64, 36, 52) : makeBuf(RW, RH, RAX, RAY);
   const v: View = dir === 2 ? 1 : (dir as View);

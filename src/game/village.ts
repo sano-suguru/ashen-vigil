@@ -9,6 +9,8 @@ import { seasonOf } from './time';
 import { SMITHY_UPGRADE } from './expedition';
 import { chapelOf } from './settlement';
 import { KIND_LAYOUT } from './character';
+import { scorch } from './funeral';
+import { altarUp } from './miasma';
 import type { Stock, Site, Settlement } from './types';
 
 /** 歩行格子を地形＋建物から作り直す。 */
@@ -124,6 +126,13 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
       if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - RING_R * 0.62);
       if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (RING_R - 36)) * 2 + nearestTowerPenalty(g, s, x, y);
       if (type === 'brazier') score = Math.abs(dist(x, y, vx, vy) - (RING_R - 42)) + nearestOfType(g, s, 'brazier', x, y);
+      // 墓地は聖堂の裏手（北）に、灰の碑は墓地の脇に（設計書 §19）。
+      // 墓地は聖堂の脇（東か西）に。聖堂の真裏だと屋根に隠れて見えない。
+      if (type === 'graveplot') score = Math.min(dist(x, y, vx + 125, vy - 40), dist(x, y, vx - 125, vy - 40)) + nearestOfType(g, s, 'house', x, y) * 0.3;
+      if (type === 'ashstele') {
+        const gp = g.bOf(s).find((b) => b.type === 'graveplot');
+        score = gp ? dist(x, y, gp.x + gp.w / 2 + 24, gp.y) : dist(x, y, vx + 70, vy - 100);
+      }
       // 家の並べ方は集落の性格で変える（設計書 §17）。環状・一本道沿い・固まって。
       if (type === 'house' || type === 'storehouse' || type === 'smithy') {
         const lay = KIND_LAYOUT[s.kind];
@@ -157,7 +166,7 @@ function nearestOfType(g: Game, s: Settlement, t: BuildingType, x: number, y: nu
 
 /** 輪のうち、まだ何もない（あるいは柵のままの）区画を、脅威の方角から順に。 */
 function nextRingIndex(g: Game, st: Settlement, stone: boolean): number | null {
-  const threats = g.world.sites.filter((s) => !s.purified && dist(s.x, s.y, st.x, st.y) < 1600).map((s) => Math.atan2(s.y - st.y, s.x - st.x));
+  const threats = g.world.sites.filter((s) => altarUp(g, s) && dist(s.x, s.y, st.x, st.y) < 1600).map((s) => Math.atan2(s.y - st.y, s.x - st.x));
   const own = g.bOf(st);
   let best: number | null = null, bs = 1e9;
   for (let i = 0; i < RING_SEGMENTS; i++) {
@@ -190,6 +199,7 @@ export function priorityCost(g: Game, s: Settlement, type: BuildingType): Partia
 export function priorityName(g: Game, s: Settlement, type: BuildingType): string {
   const sm = type === 'smithy' ? smithyOf(g, s) : undefined;
   if (sm && sm.progress >= 1) return `鍛冶場の増築（${['', '', '二', '三'][Math.min(3, (sm.tier ?? 1) + 1)]}段目へ）`;
+  if (type === 'graveplot') return '墓地を広げる';
   return BUILD_DEFS[type].name;
 }
 
@@ -325,6 +335,10 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (braziers < 5 && ring) wants.push('brazier');
   if (store && ring && nextRingIndex(g, s, true) != null) wants.push('stonewall');
   if (ringComplete(g, s, true) && towers < 4) wants.push('watchtower');
+  // 墓地が埋まりかけたら広げる（設計書 §19）。
+  const plots = own.filter((b) => b.type === 'graveplot');
+  const graves = plots.reduce((n, b) => n + (b.graves?.length ?? 0), 0);
+  if (plots.length && graves >= plots.length * 6 - 1 && plots.length < 4) wants.splice(Math.min(2, wants.length), 0, 'graveplot');
   for (const t of wants) {
     if (t === 'sitefarm') {
       const b = planSiteFarm(g, s);
@@ -359,7 +373,7 @@ export function repairCost(b: Building): number {
 export function update(g: Game, dt: number): void {
   const winter = seasonOf(g.clock.day) === 3;
   for (const b of g.buildings) {
-    if (b.type === 'farm' && b.progress >= 1 && !b.broken && !winter && b.growth! < 1) {
+    if (b.type === 'farm' && b.progress >= 1 && !b.broken && !winter && b.growth! < 1 && !g.world.blightAt(b.x, b.y)) {
       // 手入れされていなくても、ゆっくり育つ。
       b.growth = Math.min(1, b.growth! + dt / 1400);
     }
@@ -384,6 +398,8 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
     const s = g.settlement(b.sid);
     g.report(s, `${s && s.id !== g.boundSid ? s.name + 'の' : ''}${name}が破られた！`, 'bad', b.type === 'chapel' || b.type === 'house');
     g.play(isWall(b.type) ? 'wall_hit' : 'door_break', b.x, b.y, 1.3);
+    // 壊れた家のまわりに焦げ跡が残る（日がたつと草が戻る。設計書 §19）。
+    if (!isWall(b.type)) scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     g.shake = Math.max(g.shake, 0.4);
     return true;
   }

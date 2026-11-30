@@ -35,7 +35,8 @@ export const BUILD_DEFS: Record<BuildingType, BuildDef> = {
   brazier: { name: '篝火', model: 'brazier', w: 6, d: 6, maxHp: 80, cost: { wood: 2, stone: 2 }, work: 8, choosable: true, desc: '夜に燃える灯り。死霊は灯りの近くで弱る。' },
   noticeboard: { name: '掲示板', model: 'noticeboard', w: 12, d: 4, maxHp: 9999, cost: {}, work: 5, desc: '次に建てる物の優先をここで決める。' },
   smithy: { name: '鍛冶場', model: 'smithy', w: 34, d: 26, maxHp: 300, cost: { wood: 15, stone: 20 }, work: 60, choosable: true, desc: '鍛冶屋が鉄から武具を打つ。三段まで増築でき、段が上がるほど良い武具が打てる。' },
-  graveplot: { name: '墓地', model: 'graveplot', w: 28, d: 20, maxHp: 100, cost: { wood: 4 }, work: 15, walkable: true, desc: '死者を葬る区画。（第5段階）' },
+  graveplot: { name: '墓地', model: 'graveplot', w: 28, d: 20, maxHp: 9999, cost: { stone: 15 }, work: 30, walkable: true, choosable: true, desc: '死者を葬る区画（6 人まで）。弔われない死者は翌晩起き上がる。司祭が埋葬し、区画が埋まれば木材で火葬する。' },
+  ashstele: { name: '灰の碑', model: 'ashstele', w: 12, d: 8, maxHp: 9999, cost: {}, work: 5, desc: '火葬した者の名を刻む石。そばに焼き場がある。' },
 };
 
 // モデルの大きさ（ボクセル）から、ワールドの足場の大きさへ。
@@ -59,10 +60,13 @@ export function isStanding(b: Building): boolean {
 }
 
 export function costText(cost: Partial<Stock>): string {
-  const names: Record<string, string> = { food: '食料', wood: '木材', stone: '石', iron: '鉄' };
+  const names: Record<string, string> = { food: '食料', wood: '木材', stone: '石', iron: '鉄', herb: '薬草' };
   const parts = Object.entries(cost).filter(([, v]) => v && v > 0).map(([k, v]) => `${names[k]}${v}`);
   return parts.length ? parts.join('・') : 'なし';
 }
 
 /** 優先に選べる建物。 */
 export const CHOOSABLE: BuildingType[] = (Object.keys(BUILD_DEFS) as BuildingType[]).filter((t) => BUILD_DEFS[t].choosable);
+
+/** 墓地一つの区画の数（設計書 §19）。 */
+export const GRAVE_SLOTS = 6;

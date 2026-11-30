@@ -17,6 +17,8 @@ import { RING_R } from './constants';
 import { isStanding } from './buildings';
 import { chapelOf, chapelStanding, inRing } from './settlement';
 import { N_FREE, IRON_PER_PILE } from '../world/world';
+import { variantFor, applyVariant } from './undead';
+import * as Miasma from './miasma';
 
 /** 騎士が運べる量（鉄と食料を合わせて）。 */
 export const CARRY_MAX = 10;
@@ -77,6 +79,10 @@ export function relicName(g: Game, id: RelicId): string {
   if (id === 'knightsword') {
     const k = g.world.history.knights.find((o) => o.fate === 'grave');
     return k ? `騎士${k.name}の剣` : RELICS[id].name;
+  }
+  if (id === 'lostshield') {
+    const k = g.world.history.knights.find((o) => o.fate === 'missing');
+    return k ? `騎士${k.name}の盾` : RELICS[id].name;
   }
   return RELICS[id].name;
 }
@@ -200,6 +206,7 @@ export function dropCarried(g: Game): void {
 export function pickDrop(g: Game, id: number): string {
   const d = g.drops.find((o) => o.id === id);
   if (!d) return '';
+  if (g.knight.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   const room = CARRY_MAX - load(g);
   if (room <= 0) return 'これ以上は持てない。';
   const take = Math.min(room, d.amt);
@@ -250,6 +257,7 @@ export function deliver(g: Game, s: Settlement): string {
 /** 縛られている集落の蓄えから食料を受け取る。 */
 export function takeFood(g: Game, s: Settlement, want: number): string {
   if (s.id !== g.boundSid) return '縛られている集落の蓄えからしか受け取れない。';
+  if (g.knight.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   const room = CARRY_MAX - load(g);
   if (room <= 0) return 'これ以上は持てない。';
   const n = Math.min(room, want, Math.floor(s.stock.food));
@@ -268,6 +276,7 @@ export function pileLeft(g: Game, i: number): number {
 
 export function startSalvage(g: Game, i: number): string | null {
   if (pileLeft(g, i) <= 0) return 'もう何も残っていない。';
+  if (g.knight.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= CARRY_MAX) return `これ以上は持てない。（${carryText(g)}）`;
   g.knight.channel = { kind: 'salvage', id: i, t: 0, total: SALVAGE_TIME };
   return null;
@@ -290,7 +299,7 @@ function finishSalvage(g: Game, i: number): void {
 
 /** 祭壇を壊せるか（主を倒した日のうち）。 */
 export function canBreakAltar(g: Game, s: Site): boolean {
-  if (s.purified) return false;
+  if (!Miasma.altarUp(g, s)) return false;
   const st = g.siteState[s.id];
   return st.lordDownDay === g.clock.day && !lordOf(g, s.id);
 }
@@ -299,22 +308,13 @@ export function startBreakAltar(g: Game, s: Site): void {
   g.knight.channel = { kind: 'altar', id: s.id, t: 0, total: ALTAR_TIME };
 }
 
+/** プレイヤーの騎士が祭壇を砕いた（§20：穢れが残れば鎮まりかけ、25 を切れば浄化される）。 */
 export function purify(g: Game, s: Site): void {
-  s.purified = true;
-  const st = g.siteState[s.id];
-  st.wood = s.kind === 'ruin' ? 60 : 20;
-  st.stone = s.kind === 'ruin' ? 80 : 40;
-  for (const u of g.undead) if (u.leash === s.id && u.deadT <= 0) u.burnT = Math.max(u.burnT, 0.01);
-  g.play('bell_dawn');
-  g.shake = Math.max(g.shake, 0.5);
-  g.addFx({ kind: 'heal', x: s.altarX, y: s.altarY, z: 10, life: 2 });
-  g.addLog(`${s.name}の穢れた祭壇を砕いた。この地からは、もう死者は湧かない。`, 'good', true);
-  const sub = rewardOf(g, s);
-  g.banner = { text: '浄化', sub: sub ?? `${s.name}は静まった。住民が資材を拾いに来られる。`, t: 0 };
+  Miasma.breakAltar(g, s, null);
 }
 
 /** 特別な場所・歴史の場所の報い（設計書 §17）。浄化の札に出す一言を返す。 */
-function rewardOf(g: Game, s: Site): string | null {
+export function rewardOf(g: Game, s: Site): string | null {
   if (!s.special) return null;
   reveal(g, `after:${s.id}`);
   if (s.kind === 'origin') {
@@ -330,7 +330,6 @@ function rewardOf(g: Game, s: Site): string | null {
   const rw = def.reward;
   if (rw.kind === 'gear') grantRelic(g, rw.relic);
   else if (rw.kind === 'blessing') {
-    if (rw.id === 'bridge') { g.world.repairBridge(); g.navDirty = true; }
     g.addLog(`${s.name}の恵み：${def.rewardText}`, 'good', true);
   } else {
     if (rw.food) {
@@ -349,6 +348,7 @@ export const HERB_TIME = 2;
 export function startHerb(g: Game, i: number): string | null {
   const p = g.world.props[i];
   if (!p || p.amount <= 0) return 'もう摘める物がない。';
+  if (g.knight.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= CARRY_MAX) return `これ以上は持てない。（${carryText(g)}）`;
   g.knight.channel = { kind: 'herb', id: i, t: 0, total: HERB_TIME };
   return null;
@@ -492,7 +492,7 @@ function updateSites(g: Game): void {
   for (const n of g.npcs) if (!n.dead && !n.gone && n.patrol >= 0) knights.push(n);
   if (!knights.length) return;
   for (const s of g.world.sites) {
-    if (s.purified) continue;
+    if (!Miasma.altarUp(g, s)) continue;
     const st = g.siteState[s.id];
     let dSite = 1e9;
     for (const kn of knights) dSite = Math.min(dSite, dist(kn.x, kn.y, s.x, s.y));
@@ -510,7 +510,12 @@ function updateSites(g: Game): void {
         const kind: UndeadKind = day >= 3 && r < pWraith ? 'wraith' : day >= 4 - g.world.mods.earlySkeleton && r < pWraith + pSkel ? 'skeleton' : 'zombie';
         for (let t = 0; t < 10; t++) {
           const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(s.r * 0.2, s.r * 0.7);
-          if (spawnAt(g, kind, s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, s.id)) break;
+          const u = spawnAt(g, kind, s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, s.id);
+          if (u) {
+            // 土地ごとの変わり種（枝絡みは番人にはしない。設計書 §19）。
+            if (kind === 'zombie') { const v = variantFor(g, s.biome, u.x, u.y); if (v !== 'thorn') applyVariant(g, u, v); }
+            break;
+          }
         }
       }
     }

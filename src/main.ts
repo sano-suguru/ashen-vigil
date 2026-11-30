@@ -6,7 +6,7 @@ import { UI } from './ui/ui';
 import { Input } from './input';
 import { AudioEngine } from './audio/audio';
 import { findTarget, promptText, interact, type Target } from './interact';
-import { duskTime, darkness } from './game/time';
+import { duskTime, darkness, seasonOf } from './game/time';
 import { threatNear } from './game/undead';
 import { clamp, dist } from './core/math';
 import { SAVE_KEY } from './game/constants';
@@ -161,6 +161,8 @@ input.onKey = (code) => {
     if (ui.mode === 'none') { ui.notebook(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'people') { ui.places(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'places') { ui.lore(game); game.play('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'lore') { ui.worldRecord(game); game.play('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'world') { ui.guide(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook') { ui.closeModal(); game.play('ui_close'); }
     return true;
   }
@@ -286,6 +288,8 @@ function frame(dt: number): void {
   audio.update({
     night: darkness(game.clock),
     weather: game.weather,
+    biome: game.world.biomeAt(k.x, k.y),
+    winter: seasonOf(game.clock.day) === 3,
     threat: threatNear(game, k.x, k.y),
     indoors: game.resting || ui.mode === 'menu' || ui.mode === 'notebook',
     paused: document.hidden,
