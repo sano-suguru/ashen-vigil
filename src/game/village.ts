@@ -230,6 +230,11 @@ export function priorityBlocker(g: Game, s: Settlement, type: BuildingType): str
 /** 浄化した場所に畑を置く場所を探す（柵の外）。 */
 function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number } | null {
   const def = BUILD_DEFS.farm;
+  // 候補はどれも場所の中心から s.r * 0.8 以内なので、畑の範囲に届きうる物だけを先に選んでおく（世界中の物を毎回なめない）。
+  const reach = s.r * 0.8 + 1;
+  const near = g.world.props.filter((p) => p.r > 0
+    && Math.abs(p.x - s.x) < reach + def.w / 2 + p.r + 4
+    && Math.abs(p.y - s.y) < reach + def.d / 2 + p.r + 4);
   for (let t = 0; t < 60; t++) {
     const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 6) * 0.12);
     const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
@@ -239,7 +244,7 @@ function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number 
     let blocked = false;
     for (let yy = y - def.d / 2; yy <= y + def.d / 2 && !blocked; yy += 6)
       for (let xx = x - def.w / 2; xx <= x + def.w / 2 && !blocked; xx += 6)
-        if (g.world.baseNav[g.world.cellOf(xx, yy)] !== 0 || g.world.props.some((p) => p.r > 0 && Math.hypot(p.x - xx, p.y - yy) < p.r + 4)) blocked = true;
+        if (g.world.baseNav[g.world.cellOf(xx, yy)] !== 0 || near.some((p) => Math.hypot(p.x - xx, p.y - yy) < p.r + 4)) blocked = true;
     if (!blocked) return { x, y };
   }
   return null;
