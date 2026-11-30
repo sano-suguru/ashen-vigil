@@ -1,9 +1,9 @@
 /*
- * pixels.ts — 2D pixel-art sprites for the knight, residents, undead and wildlife.
+ * pixels.ts — 2D pixel-art sprites for residents, undead and wildlife (the knight is in knight.ts).
  *
  * Everything is drawn procedurally into small RGBA buffers (no image files) and turned into
- * canvases on demand. Each body part is drawn on its own layer and outlined with a near-black
- * brown before being composited, which keeps the tiny figures readable at 2-3x zoom.
+ * canvases on demand. Body parts are composited without lines between them; the finished figure gets one
+ * near-black outline around the outside (its upper-left edge lit with a cool rim), as knight.ts does.
  *
  * Conventions
  *   - 1 sprite pixel = 1 world unit. Draw with image smoothing off.
@@ -15,6 +15,8 @@
  *     even for single-frame poses, so pass an ever-increasing tick for a live flame.
  *   - Every function caches: identical arguments return the identical Sprite object.
  */
+
+import { deadKnightSprite } from './knight';
 
 export type Dir = 0 | 1 | 2 | 3;
 export interface Sprite { canvas: HTMLCanvasElement; ax: number; ay: number }
@@ -66,7 +68,9 @@ function rampOf(c: Col, hi = 0.22, lo = 0.34): Ramp {
 }
 const ramp = (s: string, hi?: number, lo?: number): Ramp => rampOf(hex(s), hi, lo);
 
-const OUT = hex('#1d1410');
+const OUT = hex('#0b0a0c');
+/** 外側の縁取りの左上側に入れる、青白い照り返し（騎士と同じ）。 */
+const RIM = hex('#9fb2cf', 190);
 const EYE = hex('#2a1a14');
 const SLIT = hex('#0e0a08');
 const IRON = ramp('#686a70', 0.3, 0.36);
@@ -79,14 +83,14 @@ const LEATHER = ramp('#6a4a2f');
 const BOOTS = ramp('#4a3727', 0.2, 0.3);
 const WOOD = ramp('#7a5a37');
 const STRAW = ramp('#ae955c', 0.25, 0.3);
-const LINEN = ramp('#a39a80');
+const LINEN = ramp('#867e69');
 const ROPE = ramp('#8c8064');
 const BONE = ramp('#cbc2a4', 0.3, 0.3);
 const ZSKIN = ramp('#7b8868', 0.2, 0.32);
 const ZRAG = ramp('#57503f');
 const HOOD = ramp('#4d5338');
-const ROBE = ramp('#6c6965', 0.25, 0.32);
-const GAMB = ramp('#8a7c5c', 0.2, 0.3);
+const ROBE = ramp('#57544f', 0.25, 0.32);
+const GAMB = ramp('#6e6349', 0.2, 0.3);
 const LORD = ramp('#3d3b40', 0.25, 0.3);
 const LORD_RAG = ramp('#4c1f1b', 0.15, 0.3);
 const HORN = ramp('#6a5d4a', 0.3, 0.3);
@@ -101,13 +105,13 @@ const HOT = hex('#d8662c');
 
 const SKINS: Ramp[] = ['#d6b090', '#bf8f6e', '#98694b', '#7a5540'].map((s) => ramp(s, 0.2, 0.3));
 const HAIRS: Col[] = ['#2b211c', '#4a3524', '#6c4a2c', '#92744a', '#7a3a24', '#5c5249'].map((s) => hex(s));
-const CLOTHS: Ramp[] = ['#6b5641', '#4f5864', '#5a6340', '#866f45', '#6c3d33', '#8f8670'].map((s) => ramp(s));
-const PANTS: Ramp[] = ['#4a3c2e', '#3e3b37', '#4b4537', '#3a3e46'].map((s) => ramp(s, 0.18, 0.3));
+const CLOTHS: Ramp[] = ['#55443a', '#3e4653', '#474f36', '#6a5838', '#57322c', '#6c6658'].map((s) => ramp(s));
+const PANTS: Ramp[] = ['#3a3029', '#302e2c', '#3a352b', '#2c3038'].map((s) => ramp(s, 0.18, 0.3));
 const GREY_HAIR = hex('#b9b4aa');
 // 第6段階の職業の色（§26 G）。
 const CLOAK_BLACK = ramp('#2e2b30', 0.18, 0.3);
 const HERB_G = ramp('#5b6e40', 0.22, 0.32);
-const ASH_CLOAK = ramp('#7b766d', 0.22, 0.32);
+const ASH_CLOAK = ramp('#625e57', 0.22, 0.32);
 const BRONZE = ramp('#9c7a3c', 0.3, 0.32);
 
 // ---------------------------------------------------------------------------------------------
@@ -193,16 +197,16 @@ class Buf {
       }
     }
   }
-  outline(c: Col, th = 24): void {
+  /** 外側の縁取り。rim を渡すと、人物の左上側の縁を照り返しの色にする。 */
+  outline(c: Col, th = 24, rim: Col | null = null): void {
     const w = this.w, h = this.h, m = new Uint8Array(w * h);
     for (let i = 0; i < w * h; i++) m[i] = this.d[i * 4 + 3] >= th ? 1 : 0;
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const i = y * w + x;
         if (m[i]) continue;
-        if ((x > 0 && m[i - 1]) || (x < w - 1 && m[i + 1]) || (y > 0 && m[i - w]) || (y < h - 1 && m[i + w])) {
-          this.setRaw(x, y, c, true);
-        }
+        const L = x > 0 && m[i - 1], R = x < w - 1 && m[i + 1], U = y > 0 && m[i - w], D = y < h - 1 && m[i + w];
+        if (L || R || U || D) this.setRaw(x, y, rim && (R || D) && !L && !U ? rim : c, true);
       }
     }
   }
@@ -232,7 +236,10 @@ class Buf {
       for (let k = 0; k < 3; k++) d[o + k] = d[o + k] + (c[k] - d[o + k]) * t;
     }
   }
+  /** false にすると、仕上げの縁取りを付けない（死霊のように自前で縁を描く物）。 */
+  edge = true;
   sprite(): Sprite {
+    if (this.edge) this.outline(OUT, 24, RIM);
     const cv = document.createElement('canvas');
     cv.width = this.w;
     cv.height = this.h;
@@ -254,7 +261,7 @@ function makeBuf(w: number, h: number, ax: number, ay: number): Buf {
 }
 
 /** Draw one outlined part on its own layer, then composite. */
-function part(b: Buf, fn: (t: Buf) => void, ol: Col | null = OUT): void {
+function part(b: Buf, fn: (t: Buf) => void, ol: Col | null = null): void {
   const t = b.like();
   fn(t);
   if (ol) t.outline(ol);
@@ -280,12 +287,13 @@ type ArmSt = 'hang' | 'staff' | 'raise' | 'strike' | 'chop' | 'follow' | 'guard'
 type ItemKind = 'sword' | 'rsword' | 'greatblade' | 'hoe' | 'axe' | 'hammer' | 'tongs' | 'spear' | 'bow' | 'torch' | 'heater' | 'round' | 'stick' | 'spade' | 'sickle' | 'bell' | 'censer';
 
 interface Rig { leg: number; torso: number; head: number; tw: number; hw: number; armW: number; legW: number; armLen: number; stoop: number; k: number }
-const RIG_ADULT: Rig = { leg: 7, torso: 8, head: 8, tw: 4, hw: 4, armW: 2, legW: 3, armLen: 7, stoop: 0, k: 1 };
-const RIG_CHILD: Rig = { leg: 4, torso: 5, head: 7, tw: 3, hw: 4, armW: 2, legW: 2, armLen: 5, stoop: 0, k: 0.7 };
-const RIG_ELDER: Rig = { ...RIG_ADULT, leg: 6, stoop: 1 };
+// 細く背の高い体（騎士 knight.ts と同じ描き方）：大人は約30ドット・6頭身ほど。
+const RIG_ADULT: Rig = { leg: 13, torso: 10, head: 6, tw: 3, hw: 2, armW: 1, legW: 2, armLen: 10, stoop: 0, k: 1.3 };
+const RIG_CHILD: Rig = { leg: 7, torso: 6, head: 5, tw: 2, hw: 2, armW: 1, legW: 1, armLen: 6, stoop: 0, k: 0.8 };
+const RIG_ELDER: Rig = { ...RIG_ADULT, leg: 12, stoop: 1 };
 const RIG_ZOMBIE: Rig = { ...RIG_ADULT, stoop: 2 };
-const RIG_SKEL: Rig = { leg: 7, torso: 8, head: 7, tw: 3, hw: 3, armW: 1, legW: 1, armLen: 7, stoop: 0, k: 1 };
-const RIG_LORD: Rig = { leg: 10, torso: 12, head: 10, tw: 6, hw: 5, armW: 3, legW: 4, armLen: 10, stoop: 0, k: 1.5 };
+const RIG_SKEL: Rig = { leg: 13, torso: 10, head: 5, tw: 3, hw: 2, armW: 1, legW: 1, armLen: 10, stoop: 0, k: 1.3 };
+const RIG_LORD: Rig = { leg: 18, torso: 16, head: 9, tw: 6, hw: 4, armW: 3, legW: 3, armLen: 15, stoop: 0, k: 2 };
 
 interface Garb {
   skin: Ramp; hand?: Ramp; hair: Ramp | null; hairStyle: 'short' | 'long' | 'bald' | 'bun';
@@ -366,6 +374,7 @@ function handAt(v: View, s: Side, st: ArmSt, r: Rig, ys: number): [number, numbe
     case 'thrust': x = -a + 1; y = ys + K(4); break;
     case 'pull': x = -a + 1; y = ys + K(1); break;
   }
+  if (r.tw >= 3 && a >= 2 && x < -a) x += 1;
   if ((v === 0 && s === 'L') || (v === 3 && s === 'R')) x = -x - a;
   if (v === 3 && (st === 'strike' || st === 'chop' || st === 'guard' || st === 'reach' || st === 'thrust' || st === 'block')) y -= K(2);
   return [x, y];
@@ -390,7 +399,8 @@ function drawHuman(b: Buf, g: Garb, r: Rig, v: View, ps: Pose, rNear: boolean): 
   const shoulder = (s: Side): [number, number] => {
     if (v === 1) return [-Math.ceil(a / 2), ys + 1];
     const left = (v === 0) === (s === 'R');
-    return [left ? -r.tw - a : r.tw, ys];
+    const ins = r.tw >= 3 && a >= 2 ? 1 : 0; // 腕は肩の内側から：肩幅を頭の倍ほどに抑える
+    return [left ? -r.tw - a + ins : r.tw - ins, ys];
   };
   const hand = (s: Side): [number, number] => {
     const st = s === 'R' ? ps.R : ps.L;
@@ -470,15 +480,19 @@ function drawLegs(t: Buf, g: Garb, r: Rig, v: View, hipY: number, ps: Pose, rNea
         continue;
       }
       const x0 = left ? -lw : 0;
+      // 大人の脚は下へ向かって少し開き、膝から下に隙間ができる。
+      const splay = r.tw >= 3 ? 1 : 0;
       for (let y = hipY; y <= yb; y++) {
         const R = y >= yb - 1 ? g.boots : g.pants;
+        const dx = Math.round((splay * (y - hipY)) / Math.max(1, yb - hipY)) * (left ? -1 : 1);
         for (let i = 0; i < lw; i++) {
           let c = R[1];
           if (left && i === 0) c = R[0];
           else if ((left && i === lw - 1) || (!left && i === lw - 1)) c = R[2];
-          t.p(x0 + i, y, c);
+          t.p(x0 + i + dx, y, c);
         }
       }
+      if (splay) t.p(left ? x0 - 2 : x0 + lw + 1, yb, g.boots[2]); // つま先を外へ
       if (g.plate) t.p(x0 + (left ? 1 : lw - 2), hipY + Math.floor((yb - hipY) / 2), g.pants[0]);
     }
     return;
@@ -522,9 +536,17 @@ function drawArm(t: Buf, g: Garb, r: Rig, v: View, s: Side, sx: number, sy: numb
       t.hl(sx - 1, sx + a, sy - 1, far ? P[1] : P[0]);
     } else {
       const outward = ((v === 0) === (s === 'R')) ? -1 : 1;
-      const px = outward < 0 ? sx - 1 : sx;
-      t.rect(px, sy, a + 1, 3, P[1]);
-      t.hl(px, px + a, sy, P[0]);
+      if (r.tw >= 5) {
+        // 大きな体の肩当ては、張り出して形の角を作る。
+        const px = outward < 0 ? sx - 2 : sx;
+        t.rect(px, sy - 1, a + 2, 4, P[1]);
+        t.hl(px, px + a + 1, sy - 1, P[0]);
+        t.hl(px, px + a + 1, sy + 2, P[2]);
+      } else {
+        const px = outward < 0 ? sx - 1 : sx;
+        t.rect(px, sy, a + 1, 3, P[1]);
+        t.hl(px, px + a, sy, P[0]);
+      }
     }
   }
   const H = g.hand ?? g.skin;
@@ -552,7 +574,8 @@ function drawTorso(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number, p
   const x0 = -tw, x1 = v === 1 ? tw - 2 : tw - 1;
   const long = g.robe ?? g.skirt;
   if (long) {
-    const bottom = g.robe ? -1 : -2;
+    // 長衣は足元まで、スカートはすねまで（脚と足が見える）。
+    const bottom = g.robe ? -1 : r.tw >= 3 ? Math.round(hipY + (-1 - hipY) * 0.62) : -2;
     for (let y = hipY - 1; y <= bottom; y++) {
       const e = Math.floor((y - hipY + 3) / 4);
       const sway = v === 1 && y >= bottom - 1 ? ps.hem : 0;
@@ -568,16 +591,30 @@ function drawTorso(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number, p
     }
   }
   const S = g.shirt;
+  // 肩から腰へ絞る（大人の体）。大きな体ほど深く絞る。
+  const waist = (y: number): number => (r.tw >= 3 && y - ys >= Math.ceil(r.torso / 2) && y < hipY ? Math.max(1, Math.floor(r.tw / 3)) : r.tw >= 5 && y - ys >= 3 && y < hipY ? 1 : 0);
   for (let y = ys; y < hipY; y++) {
-    for (let x = x0; x <= x1; x++) {
+    const k = waist(y);
+    const a0 = x0 + k, a1 = x1 - (v === 1 ? 0 : k);
+    for (let x = a0; x <= a1; x++) {
       let c = S[1];
-      if (x === x0) c = S[0];
-      else if (x === x1) c = S[2];
+      if (x === a0) c = S[0];
+      else if (x === a1) c = S[2];
       else if (g.quilt && (y - ys) % 2 === 1 && (x + y) % 2 === 0) c = S[2];
       t.p(x, y, c);
     }
   }
-  if (!long && !g.plate) t.hl(x0, x1, hipY, S[2]); // tunic hem over the hips
+  if (!long && !g.plate && r.tw >= 3) {
+    // 上着の裾：細い腰から腿の半ばへ広がる（腰のくびれが形になる）。
+    for (let y = hipY; y <= hipY + 3; y++) {
+      const e = Math.floor((y - hipY) / 2);
+      const a0 = x0 - e, a1 = x1 + (v === 1 ? 0 : e);
+      for (let x = a0; x <= a1; x++) {
+        if (y === hipY + 3 && (x + (g.torn ? 1 : 0)) % 2 !== 0) continue;
+        t.p(x, y, x === a0 ? S[0] : x >= a1 - 1 || y === hipY + 3 ? S[2] : S[1]);
+      }
+    }
+  } else if (!long && !g.plate) t.hl(x0, x1, hipY, S[2]); // tunic hem over the hips
   if (g.plate) t.p(x0 + 1, ys + 1, S[0]);
   if (g.belt) {
     t.hl(x0, x1, hipY - 1, g.belt[1]);
@@ -603,7 +640,9 @@ function drawTorso(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number, p
     const T = g.tabard, Tr = g.trim ?? T;
     const tx0 = v === 1 ? x0 : x0 + 1, tx1 = v === 1 ? x1 - 1 : x1 - 1;
     for (let y = ys; y <= hipY + 2; y++) {
+      const k = r.tw >= 5 ? waist(y) : 0;
       for (let x = tx0; x <= tx1; x++) {
+        if (x < tx0 + k || (v !== 1 && x > tx1 - k)) continue;
         if (v === 1 && x > tx0 + 1 && y < hipY - 2) continue;
         if (y === hipY + 2 && (x + (g.torn ? 1 : 0)) % 2 === 0) continue;
         if (g.torn && hash(x, y, 11) < 0.14) continue;
@@ -645,9 +684,11 @@ function drawBackAcc(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number)
     const C = g.cape, bottom = -2;
     if (v === 3) {
       for (let y = ys; y <= bottom; y++) {
-        const e = Math.floor((y - ys) / 6);
+        const e = Math.floor((y - ys) / 4);
         for (let x = -tw - e; x <= tw - 1 + e; x++) {
-          if (y > bottom - 3 && hash(x, 0, 21) < (y - bottom + 3) / 4) continue;
+          // 裾は長さの違う裂け目になる
+          const cut = Math.floor(hash(x, 0, 21) * 6);
+          if (y > bottom - cut) continue;
           t.p(x, y, x === -tw - e ? C[0] : (x - tw) % 3 === 0 ? C[2] : C[1]);
         }
       }
@@ -699,7 +740,8 @@ function drawBackAcc(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number)
 
 function drawHead(t: Buf, g: Garb, r: Rig, v: View, hx: number, yh: number, ys: number): void {
   const H = r.head, hw = r.hw;
-  const x0 = hx - hw, x1 = v === 1 ? hx + hw - 2 : hx + hw - 1;
+  const small = hw <= 2;
+  const x0 = hx - hw, x1 = v === 1 && !small ? hx + hw - 2 : hx + hw - 1;
   const yb = yh + H - 1, eyeY = yh + Math.floor(H / 2);
   const corner = (x: number, y: number) => (x === x0 || x === x1) && (y === yh || y === yb);
   if (g.face === 'helm') { drawHelm(t, g, r, v, hx, x0, x1, yh, yb, eyeY); return; }
@@ -714,7 +756,11 @@ function drawHead(t: Buf, g: Garb, r: Rig, v: View, hx: number, yh: number, ys: 
   const zombie = g.face === 'zombie';
   const eyes = (shade: boolean) => {
     const ec = zombie ? ZEYE : EYE;
-    if (v === 0) {
+    if (v === 0 && small) {
+      // 小さな顔は目を描かず、鼻筋の陰だけ（屍者は光る目）。
+      if (zombie) { t.p(hx - 1, eyeY, ec); t.p(hx, eyeY, ec); }
+      else t.p(hx, eyeY + 1, S[2]);
+    } else if (v === 0) {
       t.p(hx - 2, eyeY, ec); t.p(hx + 1, eyeY, ec);
       if (zombie) { t.hl(hx - 1, hx, eyeY + 2, EYE); t.p(hx - 2, eyeY + 1, S[3]); t.p(hx + 1, eyeY + 1, S[3]); }
     } else if (v === 1) {
@@ -737,13 +783,15 @@ function drawHead(t: Buf, g: Garb, r: Rig, v: View, hx: number, yh: number, ys: 
       if (style !== 'bald') {
         for (let x = x0; x <= x1; x++) { put(x, yh, x < hx ? Hr[0] : Hr[1]); put(x, yh + 1); }
         put(x0, yh + 2); put(x1, yh + 2, Hr[2]);
-        for (let x = x0 + 1; x < hx; x++) put(x, yh + 2);
+        if (!small) for (let x = x0 + 1; x < hx; x++) put(x, yh + 2);
       } else {
         for (let y = yh + 2; y <= yh + 4; y++) { put(x0, y); put(x1, y, Hr[2]); }
       }
       if (style === 'long') {
         for (let y = yh + 2; y <= yb + 2; y++) { put(x0, y); put(x1, y, Hr[2]); }
         for (let y = yb + 1; y <= yb + 2; y++) { put(x0 + 1, y); put(x1 - 1, y, Hr[2]); }
+        // 肩へ流れる髪：頭の外側にも垂らして形を作る。
+        if (small) for (let y = yh + 1; y <= yb + 4; y++) { t.p(x0 - 1, y, y < yb + 4 ? Hr[0] : Hr[1]); if (y > yh + 2) t.p(x1 + 1, y, Hr[2]); }
       }
       if (style === 'bun') { t.p(hx - 1, yh - 1, Hr[0]); t.p(hx, yh - 1, Hr[1]); }
       if (g.beard) for (let y = eyeY + 2; y <= yb + 1; y++) for (let x = x0 + 1; x <= x1 - 1; x++) if (!(y === yb + 1 && (x === x0 + 1 || x === x1 - 1))) put(x, y, y === eyeY + 2 && (x === hx - 1 || x === hx) ? S[2] : Hr[1]);
@@ -1114,12 +1162,7 @@ function lieDown(b: Buf, drawStanding: (s: Buf) => void, headRight: boolean): vo
 // Knight
 // ---------------------------------------------------------------------------------------------
 
-const KNIGHT_G: Garb = {
-  skin: IRON, hand: IRON_D, hair: null, hairStyle: 'short', shirt: IRON, sleeve: IRON, pants: IRON_D, boots: IRON_D,
-  tabard: TABARD, trim: GOLD, belt: LEATHER, plate: true, emblem: true, hat: 'none', face: 'helm',
-};
-
-const KW = 44, KH = 44, KAX = 22, KAY = 34;
+const KW = 56, KH = 60, KAX = 28, KAY = 52;
 
 function knightPose(off: 'shield' | 'torch', v: View, pose: KnightPose, f: number, flame: number): Pose {
   const ps = basePose();
@@ -1178,7 +1221,7 @@ function recolor(b: Buf, map: [Col, Col][], dither?: (x: number, y: number) => b
 // Residents
 // ---------------------------------------------------------------------------------------------
 
-const RW = 40, RH = 40, RAX = 20, RAY = 31;
+const RW = 48, RH = 56, RAX = 24, RAY = 46;
 
 function lookGarb(look: ResidentLook): { g: Garb; rig: Rig; job: Job } {
   const child = look.age === 'child', elder = look.age === 'elder', fem = look.sex === 'f';
@@ -1486,7 +1529,7 @@ function drawWraith(b: Buf, v: View, pose: UndeadPose, f: number): void {
   const bob = pose === 'walk' ? [0, -1, -2, -1][f] : pose === 'attack' ? [-2, 0, -1][f] : pose === 'stagger' ? [0, 1][f] : -1;
   const lean = pose === 'attack' ? [1, -3, -1][f] : pose === 'stagger' ? [2, 3][f] : 0; // side-view x shift of the head
   b.ell(0, -1, 4.5, 1.4, hex('#000000', 60));
-  const top = -25 + bob, bottomY = -5 + bob;
+  const top = -32 + bob, bottomY = -6 + bob; // 住民より頭ひとつ高く漂う
   const arms: ArmSt = pose === 'attack' ? (['raise', 'reach', 'reach'] as const)[f] : pose === 'guard' ? 'guard' : pose === 'stagger' ? 'out' : 'reach';
   part(b, (t) => {
     // shroud body
@@ -1610,26 +1653,6 @@ function variantDetail(b: Buf, variant: UndeadVariant, f: number): void {
   }
 }
 
-/** 屍騎士（行方知れずの騎士の成れの果て）：錆びた鎧と色褪せた陣羽織。 */
-const DK_G: Garb = { ...KNIGHT_G, skin: RUSTY, hand: IRON_D, shirt: RUSTY, sleeve: RUSTY, tabard: ramp('#4f3a33', 0.15, 0.3), trim: ramp('#6c6248'), torn: true, eye: hex('#b8e0a0') };
-
-function deadKnightPose(v: View, pose: UndeadPose, f: number): Pose {
-  const ps = basePose();
-  ps.itemR = 'rsword';
-  ps.itemL = 'heater';
-  switch (pose) {
-    case 'walk': walkCycle(ps, v, f, 1); ps.headDy = f % 2; break;
-    case 'attack':
-      ps.R = (['raise', 'strike', 'follow'] as const)[f];
-      if (f === 1) { ps.arc = ARC_FOE; ps.crouch = 1; if (v === 1) { ps.stride = [-2, 2]; ps.headDx = -1; } }
-      break;
-    case 'guard': ps.L = 'block'; ps.crouch = 1; if (v === 1) ps.stride = [-1, 1]; break;
-    case 'stagger': ps.L = 'out'; ps.R = 'out'; ps.headDx = v === 1 ? 1 + f : f === 0 ? -1 : 1; ps.crouch = f; break;
-    default: break;
-  }
-  return ps;
-}
-
 /** 骨（起き上がって討たれた者・弔われなかった者。設計書 §19）。 */
 export function bonesSprite(v: number): Sprite {
   const key = `bones|${v % 2}`;
@@ -1660,23 +1683,12 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
   const key = `${kind}|${dir}|${pose}|${f}|${variant ?? ''}`;
   const hit = undeadCache.get(key);
   if (hit) return hit;
-  if (kind === 'deadknight') {
-    let b = makeBuf(KW, KH, KAX, KAY);
-    const v: View = dir === 2 ? 1 : (dir as View);
-    if (pose === 'down') {
-      lieDown(b, (s) => drawHuman(s, DK_G, RIG_ADULT, 0, basePose(), false), dir === 2 || dir === 3);
-      part(b, (t) => drawItem(t, 'rsword', -8, 1, 8, 1, 'hang', basePose()));
-    } else drawHuman(b, DK_G, { ...RIG_ADULT, stoop: 1 }, v, deadKnightPose(v, pose, f), dir === 2);
-    if (dir === 2) b = b.flipped();
-    const s = b.sprite();
-    undeadCache.set(key, s);
-    return s;
-  }
+  if (kind === 'deadknight') return deadKnightSprite(dir, pose, frame); // 騎士と同じ描き方（knight.ts）
   if (kind === 'zombie' && variant) {
     let b = makeBuf(RW, RH, RAX, RAY);
     const v: View = dir === 2 ? 1 : (dir as View);
     const g = VARIANT_G[variant];
-    const rig = variant === 'frost' ? { ...RIG_ZOMBIE, stoop: 1, tw: 5 } : RIG_ZOMBIE;
+    const rig = variant === 'frost' ? { ...RIG_ZOMBIE, stoop: 1, tw: 4 } : RIG_ZOMBIE;
     if (pose === 'down') lieDown(b, (s) => drawHuman(s, g, { ...rig, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);
     else {
       drawHuman(b, g, rig, v, undeadPose('zombie', v, pose, f), dir === 2);
@@ -1688,7 +1700,7 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
     return s;
   }
   const lord = kind === 'altarlord';
-  let b = lord ? makeBuf(72, 64, 36, 52) : makeBuf(RW, RH, RAX, RAY);
+  let b = lord ? makeBuf(96, 92, 48, 76) : makeBuf(RW, RH, RAX, RAY);
   const v: View = dir === 2 ? 1 : (dir as View);
   if (kind === 'wraith') {
     drawWraith(b, v, pose, f);
@@ -1705,6 +1717,7 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
     drawHuman(b, g, rig, v, undeadPose(kind, v, pose, f), dir === 2);
   }
   if (dir === 2) b = b.flipped();
+  if (kind === 'wraith') b.edge = false;
   const s = b.sprite();
   undeadCache.set(key, s);
   return s;

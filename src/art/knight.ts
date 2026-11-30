@@ -9,7 +9,7 @@
  * 同じ引数には同じ Sprite を返す。
  */
 
-import { FRAME_COUNTS, type Dir, type KnightPose, type Sprite } from './pixels';
+import { FRAME_COUNTS, type Dir, type KnightPose, type Sprite, type UndeadPose } from './pixels';
 
 type Col = readonly [number, number, number, number];
 type Ramp = readonly [Col, Col, Col, Col]; // 明・中・陰・深い陰
@@ -41,6 +41,11 @@ const FL = [hex('#fff3c0'), hex('#f7c65a'), hex('#e2802e'), hex('#a8421c')] as c
 
 interface Pal {
   ir: Ramp; tab: Ramp; blade: readonly [Col, Col, Col]; bladeLen: number; mail: boolean;
+  plume: Ramp; cape: Ramp;
+  /** 兜の目の切れ込みに灯る光（屍騎士）。 */
+  eye?: Col;
+  /** 裾やマントの破れ（屍騎士）。 */
+  torn?: boolean;
 }
 const IRONS: Ramp[] = [
   ramp('#5d626e', '#363944', '#25272e', '#17181d'), // 鉄
@@ -61,11 +66,20 @@ const CORPSE_PAL: Pal = {
   ir: ramp('#6c5a4c', '#4a3c33', '#352b25', '#221c18'),
   tab: ramp('#4a3a34', '#3a2e2a', '#2a2220', '#1c1715'),
   blade: [hex('#8c7a66'), hex('#6e5e4e'), hex('#4e4238')], bladeLen: 14, mail: false,
+  plume: ramp('#6a5a50', '#544840', '#3e3530', '#2a2420'), cape: CAPE,
+};
+/** 屍騎士（行方知れずの騎士の成れの果て）：錆びた鎧・色の抜けた陣羽織・破れたマント・緑に灯る目。 */
+const DEAD_PAL: Pal = {
+  ir: ramp('#7a5e48', '#4f3d31', '#382b23', '#241c17'),
+  tab: ramp('#4f3a33', '#3c2c27', '#2b201d', '#1c1513'),
+  blade: [hex('#9a8a74'), hex('#76664f'), hex('#54483a')], bladeLen: 14, mail: false,
+  plume: ramp('#6a5a50', '#544840', '#3e3530', '#2a2420'), cape: ramp('#2e2a26', '#221f1c', '#181614', '#100e0d'),
+  eye: hex('#b8e0a0'), torn: true,
 };
 
 function palOf(gear: KnightGearLook): Pal {
   const a = Math.max(0, Math.min(2, gear.armor)), s = Math.max(0, Math.min(2, gear.sword));
-  return { ir: IRONS[a], tab: TABS[a], blade: BLADES[s], bladeLen: 15 + s, mail: a === 1 };
+  return { ir: IRONS[a], tab: TABS[a], blade: BLADES[s], bladeLen: 15 + s, mail: a === 1, plume: PLUME, cape: CAPE };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -397,10 +411,10 @@ function drawTorso(b: Buf, P: Pal, v: V, r: Rig): void {
   }
 }
 
-function drawCape(b: Buf, v: V, r: Rig, f: number): void {
-  const o = r.bob, ys = SHO + o;
-  // 裾は斜めに切れ、片側へなびく。
-  const ragged = (x: number, y: number, bot: number) => y > bot - 2 && (x * 7 + y + f) % 3 === 0;
+function drawCape(b: Buf, P: Pal, v: V, r: Rig, f: number): void {
+  const o = r.bob, ys = SHO + o, CAPE = P.cape;
+  // 裾は斜めに切れ、片側へなびく。屍騎士のマントは深く裂ける。
+  const ragged = (x: number, y: number, bot: number) => (y > bot - 2 && (x * 7 + y + f) % 3 === 0) || (!!P.torn && y > bot - 6 && (x * 5 + y * 3) % 7 === 0);
   if (v === 3) {
     for (let x = -6; x <= 9; x++) {
       const bot = -6 - Math.max(0, Math.floor((x + 1) / 2)); // 右ほど短く
@@ -432,7 +446,8 @@ function drawCape(b: Buf, v: V, r: Rig, f: number): void {
   }
 }
 
-function drawPlume(b: Buf, v: V, r: Rig, f: number): void {
+function drawPlume(b: Buf, P: Pal, v: V, r: Rig, f: number): void {
+  const PLUME = P.plume;
   // 兜の頂から流れる暗い赤の飾り布（頭の差し色）。
   const t = HELM_T + r.bob, w = f % 2;
   if (v === 1) {
@@ -458,8 +473,8 @@ function drawHelm(b: Buf, P: Pal, v: V, r: Rig): void {
   }
   b.hl(v === 1 ? -2 : -1, v === 1 ? -1 : 0, bt + 1, I[2]); // 喉当て
   const sy = t + 2;
-  if (v === 0) { b.hl(x0, x1, sy, SLIT); b.p(-1, sy + 2, SLIT); }
-  else if (v === 1) { b.hl(x0, x0 + 1, sy, SLIT); b.p(x0, sy + 2, SLIT); }
+  if (v === 0) { b.hl(x0, x1, sy, SLIT); b.p(-1, sy + 2, SLIT); if (P.eye) { b.p(-2, sy, P.eye); b.p(1, sy, P.eye); } }
+  else if (v === 1) { b.hl(x0, x0 + 1, sy, SLIT); b.p(x0, sy + 2, SLIT); if (P.eye) b.p(x0, sy, P.eye); }
   else b.vl(-1, t + 1, bt, I[2]);
 }
 
@@ -481,10 +496,10 @@ function drawStanding(b: Buf, P: Pal, dir: Dir, off: Off, pose: KnightPose, f: n
   };
   const raised = pose === 'attack' && f === 0;
   if (v === 0) {
-    drawCape(b, v, r, f);
+    drawCape(b, P, v, r, f);
     drawLegs(b, P, v, r);
     drawTorso(b, P, v, r);
-    drawPlume(b, v, r, f);
+    drawPlume(b, P, v, r, f);
     drawHelm(b, P, v, r);
     drawArm(b, P, 3, ys + 1, r.hL[0] + (r.shield === 'block' ? 2 : 0), r.hL[1], false);
     if (raised) { sword(); drawArm(b, P, -5, ys + 1, r.hR[0], r.hR[1], false); }
@@ -498,17 +513,17 @@ function drawStanding(b: Buf, P: Pal, dir: Dir, off: Off, pose: KnightPose, f: n
     drawTorso(b, P, v, r);
     drawArm(b, P, -5, ys + 1, r.hL[0], r.hL[1], false);
     drawArm(b, P, 3, ys + 1, r.hR[0], r.hR[1], false);
-    drawCape(b, v, r, f);
+    drawCape(b, P, v, r, f);
     drawHelm(b, P, v, r);
-    drawPlume(b, v, r, f);
+    drawPlume(b, P, v, r, f);
     if (!swordBehind) sword();
   } else {
     // 左向き：右手（剣）が奥、左手（盾・松明）が手前。右向きは描いてから裏返すので逆になる。
     const swordNear = dir === 2;
     const arm = (h: [number, number], far: boolean) => drawArm(b, P, -1, ys + 1, h[0], h[1], far);
     if (swordNear) { offhand(); arm(r.hL, true); } else { sword(); arm(r.hR, true); }
-    drawPlume(b, v, r, f);
-    drawCape(b, v, r, f);
+    drawPlume(b, P, v, r, f);
+    drawCape(b, P, v, r, f);
     drawLegs(b, P, v, r);
     drawTorso(b, P, v, r);
     drawHelm(b, P, v, r);
@@ -578,5 +593,27 @@ export function knightCorpseSprite(): Sprite {
   b.tint(hex('#6c6a64'), 0.22);
   const s = b.sprite();
   cache.set('corpse', s);
+  return s;
+}
+
+/** 屍騎士。姿勢はアンデッドの呼び方（構え＝受ける・崩れ＝怯む）。 */
+export function deadKnightSprite(dir: Dir, pose: UndeadPose, frame: number): Sprite {
+  const kp: KnightPose = pose === 'guard' ? 'block' : pose === 'stagger' ? 'hurt' : pose;
+  const n = FRAME_COUNTS[kp] ?? 1;
+  const f = ((Math.trunc(frame) % n) + n) % n;
+  const key = `dead|${dir}|${kp}|${f}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const b = new Buf();
+  if (kp === 'down') {
+    drawStanding(b, DEAD_PAL, 0, 'shield', 'idle', 0);
+    b.lay(dir === 2 || dir === 3);
+  } else {
+    drawStanding(b, DEAD_PAL, dir, 'shield', kp, f);
+    if (dir === 2) b.flip();
+  }
+  b.outline(RIM);
+  const s = b.sprite();
+  cache.set(key, s);
   return s;
 }

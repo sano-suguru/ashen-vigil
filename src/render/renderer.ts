@@ -853,17 +853,17 @@ export class Renderer {
     const frame = pose === 'attack' ? Math.min(2, Math.floor(r.attackT / 0.15)) : Math.floor(r.anim);
     this.drawSprite(residentSprite(r.look, this.cam.dirOf(DIR_ANGLE[r.dir]), pose, frame, r.infectedDay != null), r.x, r.y, 0, 1, r.hurtT > 0);
     if (r.carrying) {
-      const s = this.cam.toScreen(r.x, r.y, 26);
+      const s = this.cam.toScreen(r.x, r.y, 33);
       const col = r.carrying.res === 'wood' ? '#7a5a3a' : r.carrying.res === 'stone' ? '#8a8a84' : '#9c8040';
       this.ctx.fillStyle = col;
       this.ctx.fillRect(s.x - 2.5 * this.cam.zoom, s.y - 2.5 * this.cam.zoom, 5 * this.cam.zoom, 4 * this.cam.zoom);
     }
     if (r.hp < 60) {
-      const s = this.cam.toScreen(r.x, r.y, 28);
+      const s = this.cam.toScreen(r.x, r.y, 35);
       this.bar(s.x, s.y, 10 * this.cam.zoom, r.hp / 100, '#7a3b2a', '#a85a40');
     }
     if (ex.tracked === r.id) {
-      const s = this.cam.toScreen(r.x, r.y, 32);
+      const s = this.cam.toScreen(r.x, r.y, 39);
       const ctx = this.ctx, z = this.cam.zoom;
       ctx.fillStyle = '#c8a860';
       ctx.beginPath();
@@ -909,22 +909,24 @@ export class Renderer {
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     // 枝絡みは、近づくまで木の影に紛れている。
     this.drawSprite(sp, u.x, u.y, z, u.lurk ? alpha * 0.28 : alpha, u.hurtT > 0, boss?.scale ?? 1);
+    // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
+    const top = z + spriteTop(sp) * (boss?.scale ?? 1) + 3;
     // 起き上がった住民と屍騎士の名札（設計書 §19）。
     if (!dead && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.knight.x - u.x, this.game.knight.y - u.y) < 200) {
       const mk = this.game.world.history.knights.find((k) => k.fate === 'missing');
       const text = rr ? `屍者となった${rr.name}` : `屍騎士${mk?.name ?? ''}`;
-      this.deferred.push(() => this.labelAt(u.x, u.y, 36, text, '#b8c890'));
+      this.deferred.push(() => this.labelAt(u.x, u.y, top + 6, text, '#b8c890'));
     }
     if (!dead && u.boss && u.maxGuard > 0 && u.guard < u.maxGuard) {
-      const s = this.cam.toScreen(u.x, u.y, 44 * (boss?.scale ?? 1));
+      const s = this.cam.toScreen(u.x, u.y, top + 3);
       this.bar(s.x, s.y, 22 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
     }
     if (!dead && u.hp < u.maxHp) {
-      const s = this.cam.toScreen(u.x, u.y, u.kind === 'altarlord' ? 40 * (boss?.scale ?? 1) : 28);
+      const s = this.cam.toScreen(u.x, u.y, top);
       this.bar(s.x, s.y, (u.kind === 'altarlord' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80');
     }
     if (!dead && (u.kind === 'skeleton' || u.kind === 'deadknight') && u.guard < u.maxGuard) {
-      const s = this.cam.toScreen(u.x, u.y, 31);
+      const s = this.cam.toScreen(u.x, u.y, top + 3);
       this.bar(s.x, s.y, 10 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
     }
   }
@@ -1152,7 +1154,7 @@ export class Renderer {
     for (const r of g.residents) {
       if (!r.alive || !r.sayText || r.inside != null) continue;
       if (r.sayT < 0.25) continue;
-      const s = cam.toScreen(r.x, r.y, 30);
+      const s = cam.toScreen(r.x, r.y, 37);
       const tw = Math.ceil(ctx.measureText(r.sayText).width);
       const w = tw + 10 * u, h = 20 * u;
       const bx = Math.round(s.x - w / 2);
@@ -1363,6 +1365,25 @@ export class Renderer {
 }
 
 /** 特別な場所の祭壇の主の見た目。 */
+/** 絵の足元から、いちばん上の描かれた点までの高さ（ドット）。絵ごとに一度だけ数える。 */
+const topCache = new WeakMap<HTMLCanvasElement, number>();
+function spriteTop(sp: Sprite): number {
+  const hit = topCache.get(sp.canvas);
+  if (hit != null) return hit;
+  let top = sp.ay;
+  const ctx = sp.canvas.getContext('2d');
+  if (ctx) {
+    const { width: w, height: h } = sp.canvas, d = ctx.getImageData(0, 0, w, h).data;
+    for (let y = 0; y < h; y++) {
+      let any = false;
+      for (let x = 0; x < w; x++) if (d[(y * w + x) * 4 + 3] > 0) { any = true; break; }
+      if (any) { top = sp.ay - y; break; }
+    }
+  }
+  topCache.set(sp.canvas, top);
+  return top;
+}
+
 function bossLook(id: SpecialId): BossDef | null {
   if (id === 'knightgrave') return KNIGHTGRAVE_BOSS;
   if (id === 'origin') return ORIGIN_BOSS;
