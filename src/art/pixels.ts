@@ -770,7 +770,7 @@ function drawHead(t: Buf, g: Garb, r: Rig, v: View, hx: number, yh: number, ys: 
       if (zombie) { t.hl(hx - 1, hx, eyeY + 2, EYE); t.p(hx - 2, eyeY + 1, S[3]); t.p(hx + 1, eyeY + 1, S[3]); }
     } else if (v === 1) {
       t.p(x0 + 1, eyeY, ec);
-      if (!shade) t.p(x0 - 1, eyeY + 1, S[1]);
+      if (!shade && g.hat !== 'hood' && g.hat !== 'cowl') t.p(x0 - 1, eyeY + 1, S[1]); // 鼻（頭巾の中では描かない）
       if (zombie) t.p(x0, eyeY + 2, EYE);
     }
   };
@@ -848,7 +848,8 @@ function drawHead(t: Buf, g: Garb, r: Rig, v: View, hx: number, yh: number, ys: 
       if (v === 0) {
         for (let y = yh - 1; y <= yb; y++) for (let x = x0; x <= x1; x++) {
           if (y === yh - 1 && (x === x0 || x === x1)) continue;
-          const face = y >= yh + 2 && x >= x0 + 2 && x <= x1 - 2;
+          // 顔の窓：小さな頭は左右 1 ドットずつだけ頭巾で縁取る。
+          const face = y >= yh + 2 && (small ? x >= x0 + 1 && x <= x1 - 1 : x >= x0 + 2 && x <= x1 - 2);
           if (face) { if (cowl) t.p(x, y, y === yh + 2 ? S[3] : S[2]); continue; }
           t.p(x, y, x === x0 ? Hd[0] : x === x1 ? Hd[2] : Hd[1]);
         }
@@ -859,7 +860,7 @@ function drawHead(t: Buf, g: Garb, r: Rig, v: View, hx: number, yh: number, ys: 
       } else if (v === 1) {
         for (let y = yh - 1; y <= yb; y++) for (let x = x0; x <= x1 + 1; x++) {
           if (y === yh - 1 && (x === x0 || x === x1 + 1)) continue;
-          const face = y >= yh + 2 && x <= x0 + 2;
+          const face = y >= yh + 2 && x <= x0 + (small ? 1 : 2);
           if (face) { if (cowl) t.p(x, y, y === yh + 2 ? S[3] : S[2]); continue; }
           t.p(x, y, x === x1 + 1 ? Hd[2] : y === yh - 1 ? Hd[0] : Hd[1]);
         }
