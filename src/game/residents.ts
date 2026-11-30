@@ -19,6 +19,7 @@ import { altarUp } from './miasma';
 import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
 import * as Hero from './hero';
+import { yieldMul, practice, skill as skillOf, JOB_SKILL } from './skills';
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -555,7 +556,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (Math.floor(prev / 0.9) !== Math.floor(t.t / 0.9)) g.play(t.kind === 'chop' ? 'chop' : 'build', p.x, p.y, 0.5);
         if (t.t >= 5.5) {
           p.amount--;
-          r.carrying = p.kind === 'herb' ? { res: 'herb', amt: 1 } : t.kind === 'chop' ? { res: 'wood', amt: Math.round(5 * workMul(g, home, 'wood') * sickMul(r)) } : { res: 'stone', amt: Math.round(3 * workMul(g, home, 'stone') * sickMul(r)) };
+          const gm = yieldMul(r, 'gather');
+          r.carrying = p.kind === 'herb' ? { res: 'herb', amt: 1 } : t.kind === 'chop' ? { res: 'wood', amt: Math.round(5 * workMul(g, home, 'wood') * sickMul(r) * gm) } : { res: 'stone', amt: Math.round(3 * workMul(g, home, 'stone') * sickMul(r) * gm) };
           if (p.amount <= 0) {
             if (p.kind === 'tree') p.kind = 'stump';
             g.world.clearProp(t.targetId);
@@ -583,7 +585,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         t.t += dt;
         if (b.growth! >= 1) {
           if (t.t >= 6) {
-            const harvest = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm') * sickMul(r));
+            const harvest = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm') * sickMul(r) * yieldMul(r, 'farm'));
             b.growth = 0;
             r.carrying = { res: 'food', amt: harvest };
             g.report(home, `${r.name}が畑を刈り入れた。（食料 +${harvest}）`, 'good');
@@ -607,7 +609,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (!an) { r.task = null; return; }
       if (an.state === 'down') {
         if (walkTo(g, r, an.x, an.y, dt, -1, 6)) {
-          const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt'));
+          const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt') * yieldMul(r, 'hunt'));
           g.animals = g.animals.filter((a) => a !== an);
           r.carrying = { res: 'food', amt: food };
           t.phase = 2;
@@ -723,7 +725,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           r.task = null;
         }
       } else {
-        b.progress = Math.min(1, b.progress + dt / work);
+        b.progress = Math.min(1, b.progress + (dt / work) * yieldMul(r, 'build'));
         if (b.progress >= 1) {
           completed(g, b, r);
           r.task = null;
@@ -744,7 +746,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       t.t += dt;
       if (t.t >= 4) {
         if (o.infectedDay != null) Funeral.treatInfection(g, home, o, r);
-        else o.hp = Math.min(100, o.hp + 40);
+        else o.hp = Math.min(100, o.hp + 40 * yieldMul(r, 'heal'));
         g.addFx({ kind: 'heal', x: o.x, y: o.y, z: 10, life: 1 });
         g.play('heal', o.x, o.y, 0.5);
         r.task = null;
@@ -821,7 +823,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const prev = t.t;
       t.t += dt;
       if (Math.floor(prev / 2) !== Math.floor(t.t / 2)) g.play('heal', c.x, c.y, 0.25);
-      const total = Funeral.RITE_SECONDS * (r.job === 'priest' ? 1 : 2);
+      const total = (Funeral.RITE_SECONDS * (r.job === 'priest' ? 1 : 2)) / yieldMul(r, 'rite');
       if (t.t >= total) {
         if (!Funeral.finishRite(g, home, c, r)) idleFor(g, r);
         r.task = null;
@@ -954,9 +956,9 @@ export function completed(g: Game, b: Building, r: Resident | null): void {
 
 // ---- 見張り ----
 
-/** 見張りの槍の一突き。鍛冶場が二段目になると鉄の穂先になる。 */
-function spearDmg(g: Game, s: Settlement | undefined): number {
-  return s && smithyTier(g, s) >= 2 ? 21 : 14;
+/** 見張りの槍の一突き。鍛冶場が二段目になると鉄の穂先になる。「戦う」の技でも強くなる（§26 F）。 */
+function spearDmg(g: Game, s: Settlement | undefined, r?: Resident): number {
+  return (s && smithyTier(g, s) >= 2 ? 21 : 14) * (r ? 0.8 + skillOf(r, 'fight') / 250 : 1);
 }
 
 function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
@@ -1004,10 +1006,11 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
         if (dist(r.x, r.y, foe.x, foe.y) < 32) {
           const a = Math.atan2(foe.y - r.y, foe.x - r.x);
           if (foe.kind === 'skeleton' && foe.guard > 0 && foe.staggerT <= 0) {
-            foe.guard -= spearDmg(g, home);
+            foe.guard -= spearDmg(g, home, r);
             g.play('block', foe.x, foe.y, 0.6);
             if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = 2; g.play('guard_break', foe.x, foe.y); }
-          } else damageUndead(g, foe, spearDmg(g, home), Math.cos(a) * 5, Math.sin(a) * 5);
+          } else damageUndead(g, foe, spearDmg(g, home, r), Math.cos(a) * 5, Math.sin(a) * 5);
+          practice(g, r, 'fight', 1);
         }
       }
       return true;
@@ -1248,7 +1251,10 @@ export function assignJobs(g: Game, s: Settlement): void {
   // 欠けた大事な役目は、採集人から回す（鍛冶屋は鍛冶場ができてから）。
   for (const j of (smithyUp ? ['priest', 'carpenter', 'blacksmith'] : ['priest', 'carpenter']) as Job[]) {
     if (count(j) === 0) {
-      const c = adults.find((r) => r.job === 'gatherer' && r.id !== g.heroRid) ?? adults.find((r) => r.job === 'hunter' && r.id !== g.heroRid);
+      // その務めの技が一番高い人を回す（§26 E：住民も技の高い仕事を選ぶ）。
+      const want = JOB_SKILL[j]!;
+      const pool = adults.filter((r) => (r.job === 'gatherer' || r.job === 'hunter') && r.id !== g.heroRid).sort((a, b) => skillOf(b, want) - skillOf(a, want) || (a.job === 'gatherer' ? -1 : 1));
+      const c = pool[0];
       if (c) setJob(g, s, c, j);
     }
   }

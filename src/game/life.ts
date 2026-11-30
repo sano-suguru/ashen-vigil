@@ -20,6 +20,7 @@ import * as Miasma from './miasma';
 import { fledStory } from './records';
 import { workMul, animalMul } from './character';
 import { B_SWAMP } from '../world/terrain';
+import { avgMul } from './skills';
 
 /** 一人ずつ動かす住民の、全体での目安（設計書 §14）。 */
 const DETAIL_CAP = 100;
@@ -137,14 +138,14 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     for (const f of farms) {
       if (f.growth! >= 1) {
         f.growth = 0;
-        s.stock.food += (seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm');
+        s.stock.food += (seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * avgMul(adults.filter((r) => r.job === 'farmer'), 'farm');
       } else if (!winter && !g.world.blightAt(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * 0.004 * Math.min(1, farmers / farms.length));
     }
   }
   // 採集（冬の農夫と、手の空いた者も）。
   let gatherers = count('gatherer') + (winter ? farmers : 0) + (smithy(g, s) && !s.forge ? count('blacksmith') : 0);
   const hunters = count('hunter');
-  s.stock.food += hunters * 0.11 * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y));
+  s.stock.food += hunters * 0.11 * dt * workMul(g, s, 'hunt') * Math.min(1.5, animalMul(g, s.x, s.y)) * avgMul(adults.filter((r) => r.job === 'hunter'), 'hunt');
   if (!farms.length) gatherers += farmers;
   const ratio = s.kind === 'stonefort' ? 0.8 : s.kind === 'woodcut' ? 2.6 : 1.6;
   for (let i = 0; i < gatherers; i++) {
@@ -154,10 +155,11 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     else s.stock.wood += 0.22 * dt * workMul(g, s, 'wood');
   }
   // 大工（資材を運ぶ・歩く手間の分だけ、一人ずつ動く時より遅い）。
-  for (let i = 0; i < count('carpenter'); i++) {
+  const carps = adults.filter((r) => r.job === 'carpenter');
+  for (let i = 0; i < carps.length; i++) {
     const b = Village.chooseConstruction(g, s);
     if (!b) break;
-    buildAbstract(g, s, b, dt * 0.5);
+    buildAbstract(g, s, b, dt * 0.5 * avgMul([carps[i]], 'build'));
   }
   // 鍛冶屋が騎士の武具を打つ。
   if (s.forge && count('blacksmith')) forgeWork(g, s, dt);

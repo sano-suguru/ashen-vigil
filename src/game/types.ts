@@ -426,7 +426,11 @@ export interface Gear {
 export type GearSlot = keyof Gear;
 
 export interface Channel {
-  kind: 'salvage' | 'altar' | 'rite' | 'herb';
+  /** 第6段階で、住民の仕事（§26 E）を足した：耕す・刈る・伐る・割る・捌く・建てる・打つ・手当て・弔う・清める・見守る・鐘。 */
+  kind: 'salvage' | 'altar' | 'rite' | 'herb' | 'tend' | 'harvest' | 'chop' | 'mine' | 'butcher' | 'build' | 'forge' | 'tendwound' | 'bury' | 'cleanse' | 'keep' | 'bell' | 'unbind' | 'swear';
+  /** 打つ物（forge）。 */
+  slot?: GearSlot;
+  level?: number;
   /** 瓦礫の番号、場所 ID、または集落 ID（儀式）。 */
   id: number;
   t: number;
@@ -604,6 +608,8 @@ export interface Settlement {
   fallRecord?: FallRecord;
   /** 遠くの集落の司祭が最後に清めに出向いた日（§20）。 */
   cleanseDay?: number;
+  /** 鐘つきが鐘を鳴らした日（§26 G）。 */
+  belledDay?: number;
   /** 夜襲で人を失った日（§15 の 6：大きな被害の後は、しばらく襲撃が和らぐ）。 */
   lossDay?: number;
   /** 縛られた騎士がいなくなった日（§26：儀式の機会）。 */

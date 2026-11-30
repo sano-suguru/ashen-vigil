@@ -21,7 +21,7 @@ import { postOf } from '../game/residents';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
-import { pileLeft, load, CARRY_MAX } from '../game/expedition';
+import { pileLeft, load, carryMax } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
 import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 
@@ -962,8 +962,8 @@ export class Renderer {
         const ctx = this.ctx;
         ctx.fillStyle = '#09080a';
         ctx.fillRect(Math.round(s.x - 6 * z), Math.round(s.y - 2 * z), Math.ceil(12 * z), Math.ceil(3 * z));
-        ctx.fillStyle = n >= CARRY_MAX ? '#c8a860' : '#8a8f96';
-        ctx.fillRect(Math.round(s.x - 5.5 * z), Math.round(s.y - 1.5 * z), Math.ceil((11 * n / CARRY_MAX) * z), Math.ceil(2 * z));
+        ctx.fillStyle = n >= carryMax(g) ? '#c8a860' : '#8a8f96';
+        ctx.fillRect(Math.round(s.x - 5.5 * z), Math.round(s.y - 1.5 * z), Math.ceil((11 * n / carryMax(g)) * z), Math.ceil(2 * z));
       });
     }
   }

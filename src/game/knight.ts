@@ -11,6 +11,7 @@ import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
 import * as Hero from './hero';
 import { practice } from './skills';
 import { die } from './residents';
+import { onHuntHit } from './work';
 
 export interface KnightInput {
   /** ワールド座標での移動方向（長さ 0..1）。 */
@@ -227,6 +228,7 @@ function swingHit(g: Game): void {
     const a = Math.atan2(an.y - k.y, an.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > KNIGHT.attackArc) continue;
     an.hp -= KNIGHT.damage * (gearDef(k, 'sword').dmg ?? 1) * Hero.attackMul(g);
+    onHuntHit(g);
     hitAny = true;
     g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 6, life: 0.6 });
     if (an.hp <= 0) {

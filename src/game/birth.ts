@@ -122,7 +122,6 @@ function marry(g: Game, a: Resident, b: Resident): void {
 function addAdult(g: Game, s: Settlement, sex: 'm' | 'f', job: Job, age: number): Resident {
   const ch = chapelOf(g, s);
   const r = g.makeResident(s.id, sex, age, job, 'founder', (ch?.doorX ?? s.x) + g.rng.range(-40, 40), (ch?.doorY ?? s.y) + 40 + g.rng.range(-10, 20));
-  Skills.seedFromLife(r);
   g.note(r, `${s.name}で暮らしてきた。`);
   return r;
 }

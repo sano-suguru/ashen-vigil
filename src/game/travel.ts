@@ -18,6 +18,11 @@ import { skill } from './skills';
 
 /** 一度に連れていける人数（設計書 §14）。 */
 export const FOLLOW_MAX = 3;
+
+/** 一度に連れていける人数（「運ぶ」60 で 4 人。§26 E）。 */
+export function followMax(g: Game): number {
+  return skill(Hero.heroOf(g), 'carry') >= 60 ? 4 : FOLLOW_MAX;
+}
 const SPEED = 30;
 
 export const TRIP_NAMES: Record<TripKind, string> = { pioneer: '開拓者', migrant: '移り住む人', wanderer: '流れ者' };
@@ -174,23 +179,23 @@ export function refuseWanderer(g: Game, r: Resident): void {
 /** 案内する：騎士の後をついて歩かせる。 */
 export function follow(g: Game, r: Resident, on: boolean): string {
   if (!r.trip) return '';
-  if (on && followers(g).length >= FOLLOW_MAX) return `一度に連れていけるのは${FOLLOW_MAX}人までだ。`;
+  if (on && followers(g).length >= followMax(g)) return `一度に連れていけるのは${followMax(g)}人までだ。`;
   r.trip.follow = on;
   r.trip.waitAt = undefined;
   r.path = [];
   r.pathFor = '';
   if (!on) r.path = longPath(g, r.x, r.y, r.trip.tx, r.trip.ty);
-  return on ? `${r.name}は騎士の後についてくる。（連れている人 ${followers(g).length}/${FOLLOW_MAX}）` : `${r.name}は一人で旅を続ける。`;
+  return on ? `${r.name}は騎士の後についてくる。（連れている人 ${followers(g).length}/${followMax(g)}）` : `${r.name}は一人で旅を続ける。`;
 }
 
 /** 縛られている集落の住民に、ほかの集落へ移り住んでくれと頼む。騎士が連れていく。 */
 export function askToMove(g: Game, r: Resident, to: Settlement): string {
-  if (followers(g).length >= FOLLOW_MAX) return `一度に連れていけるのは${FOLLOW_MAX}人までだ。`;
+  if (followers(g).length >= followMax(g)) return `一度に連れていけるのは${followMax(g)}人までだ。`;
   const from = g.settlement(r.sid);
   startTrip(g, r, 'migrant', to, to.x, to.y, { follow: true });
   g.note(r, `騎士に頼まれ、${from?.name ?? ''}を発って${to.name}へ向かった。`);
   g.addLog(`${r.name}が、${to.name}へ移り住むために${from?.name ?? '村'}を発った。騎士が連れていく。`, 'info', true);
-  return `${r.name}は${to.name}へ移り住む。騎士の後についてくる。（連れている人 ${followers(g).length}/${FOLLOW_MAX}）`;
+  return `${r.name}は${to.name}へ移り住む。騎士の後についてくる。（連れている人 ${followers(g).length}/${followMax(g)}）`;
 }
 
 /** 流れ者の生まれた町を、くじ袋から引く（同じ町の生き残りばかりにしない）。 */

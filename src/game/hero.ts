@@ -6,7 +6,7 @@ import type { Game } from './game';
 import type { Resident, Settlement, Kit } from './types';
 import { Rng } from '../core/rng';
 import { MALE_NAMES, FEMALE_NAMES } from './lines';
-import { skill, seedFromLife } from './skills';
+import { skill } from './skills';
 import { chapelOf, nearestSettlement, inRing } from './settlement';
 import { seasonOf, AGE_DAYS } from './time';
 import { winterHunger } from './character';
@@ -149,7 +149,6 @@ export function createBound(g: Game, s: Settlement, age: number, note: string): 
   r.birth = 'bound';
   r.bornDay = g.clock.day - age * AGE_DAYS;
   r.hp = 100;
-  seedFromLife(r);
   r.skills = { ...r.skills, fight: 25 };
   g.note(r, note);
   k.rid = r.id;

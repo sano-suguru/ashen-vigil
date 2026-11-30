@@ -1,8 +1,8 @@
 // 画面の文字と枠（DOM）。ドット絵の枠・アイコン・▶カーソルで、ゲームらしい手触りにする。
 // 上部の時刻と資源、下部の体力、できごと、ミニマップ、手帳、メニュー、対話。
-import { CARRY_MAX, load } from '../game/expedition';
+import { carryMax, load } from '../game/expedition';
 import { settlementAt, watchCount } from '../game/settlement';
-import { followers, FOLLOW_MAX } from '../game/travel';
+import { followers, followMax } from '../game/travel';
 import type { Game } from '../game/game';
 import type { Resident, LogEntry } from '../game/types';
 import { clockText, phaseName, seasonName, yearOf, dayOf } from '../game/time';
@@ -224,24 +224,26 @@ export class UI {
       this.offhand.classList.toggle('torch', oh === 'torch');
     }
 
-    const iron = k.carrying.iron ?? 0, food = k.carrying.food ?? 0, herb = k.carrying.herb ?? 0;
+    const iron = k.carrying.iron ?? 0, food = k.carrying.food ?? 0, herb = k.carrying.herb ?? 0, wood = k.carrying.wood ?? 0, stone = k.carrying.stone ?? 0;
     const fl = followers(g).length;
     const cc = Funeral.corpseOf(g, k.corpse);
     const corpse = cc ? (cc.bones ? Funeral.corpseName(g, cc) : `${Funeral.corpseName(g, cc)}の亡骸`) : '';
-    const ck = `${iron}|${food}|${herb}|${fl}|${corpse}`;
+    const ck = `${iron}|${food}|${herb}|${wood}|${stone}|${fl}|${corpse}`;
     if (this.carry.dataset.k !== ck) {
       this.carry.dataset.k = ck;
       this.carry.innerHTML = '';
-      const any = iron + food + herb + fl > 0 || !!corpse;
+      const any = iron + food + herb + wood + stone + fl > 0 || !!corpse;
       this.carry.style.display = any ? '' : 'none';
-      if (iron + food + herb > 0) {
+      if (iron + food + herb + wood + stone > 0) {
         if (iron) this.carry.append(icon('iron'), el('span', '', String(iron)));
         if (food) this.carry.append(icon('food'), el('span', '', String(food)));
         if (herb) this.carry.append(icon('herb'), el('span', '', String(herb)));
-        this.carry.append(el('span', 'small', `運ぶ ${load(g)}/${CARRY_MAX}`));
+        if (wood) this.carry.append(icon('wood'), el('span', '', String(wood)));
+        if (stone) this.carry.append(icon('stone'), el('span', '', String(stone)));
+        this.carry.append(el('span', 'small', `運ぶ ${load(g)}/${carryMax(g)}`));
       }
       if (corpse) this.carry.append(icon('corpse'), el('span', 'small', `${corpse}を担いでいる`));
-      if (fl) this.carry.append(icon('people'), el('span', 'small', `連れ ${fl}/${FOLLOW_MAX}`));
+      if (fl) this.carry.append(icon('people'), el('span', 'small', `連れ ${fl}/${followMax(g)}`));
     }
     for (const t of g.toasts) this.toast(t);
     g.toasts.length = 0;

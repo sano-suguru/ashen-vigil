@@ -105,9 +105,39 @@ export function practice(g: Game, r: Resident, id: SkillId, sec: number): void {
   }
 }
 
-/** 取れ高の倍率（住民の仕事）。技 0 で 0.85、50 で 1.0、100 で 1.15。 */
+/** 取れ高・速さの倍率（住民の仕事）。技 0 で 0.8、ふつうの働き手（60 前後）で 1.0 ほど、100 で 1.08。 */
 export function yieldMul(r: Resident | undefined, id: SkillId): number {
-  return 0.85 + skill(r, id) * 0.003;
+  return 0.8 + skill(r, id) * 0.0028;
+}
+
+/** 人々の技の平均の倍率（数字で進める集落の仕事）。 */
+export function avgMul(list: Resident[], id: SkillId): number {
+  if (!list.length) return 1;
+  let t = 0;
+  for (const r of list) t += yieldMul(r, id);
+  return t / list.length;
+}
+
+/**
+ * 夜明けごと：住民はその日の務めで技を磨く（主人公は自分の行いで磨くので、ここでは数えない）。
+ * 子どもは家の仕事を手伝って、少しずつ覚える。
+ */
+export function daily(g: Game): void {
+  const hero = g.heroRid;
+  for (const r of g.residents) {
+    if (!r.alive || r.id === hero || r.trip) continue;
+    if (r.age >= 15) {
+      const main = JOB_SKILL[r.job];
+      if (main) practice(g, r, main, YEAR_PRACTICE / 8);
+      const j = JOB_APT[r.job];
+      if (j) for (const id of j.up) if (id !== main) practice(g, r, id, YEAR_PRACTICE / 40);
+      if (r.sworn) practice(g, r, 'fight', YEAR_PRACTICE / 10);
+    } else if (r.age >= 5) {
+      const p = r.parents.map((id) => (id == null ? undefined : g.resident(id))).find((o) => o?.alive);
+      const id = p ? JOB_SKILL[p.job] : undefined;
+      if (id) practice(g, r, id, YEAR_PRACTICE / 40);
+    }
+  }
 }
 
 /** 練習した年月の分だけの技（始まりの住民・始まる前の歴史を生きた人に）。years 年、その仕事をした時の目安。 */
@@ -128,11 +158,11 @@ export const JOB_SKILL: Partial<Record<Job, SkillId>> = {
 export function seedFromLife(r: Resident): void {
   const main = JOB_SKILL[r.job];
   const workYears = Math.max(0, Math.min(30, r.age - 15));
-  if (main) seed(r, main, Math.max(1, Math.round(workYears * 0.6)));
+  if (main) seed(r, main, Math.max(1, Math.round(workYears * 0.3)));
   const j = JOB_APT[r.job];
-  if (j) for (const id of j.up) if (id !== main) seed(r, id, Math.round(workYears * 0.2));
+  if (j) for (const id of j.up) if (id !== main) seed(r, id, Math.round(workYears * 0.1));
   if (r.age >= 15) seed(r, 'fight', 1);
-  if (r.job === 'watchman') seed(r, 'fight', Math.round(workYears * 0.5));
+  if (r.job === 'watchman') seed(r, 'fight', Math.round(workYears * 0.25));
 }
 
 /** 一番高い技。 */

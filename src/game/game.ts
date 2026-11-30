@@ -31,6 +31,7 @@ import * as Records from './records';
 import * as Birth from './birth';
 import * as Miasma from './miasma';
 import * as Hero from './hero';
+import * as Skills from './skills';
 import { IRON_PER_PILE } from '../world/world';
 import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
@@ -385,6 +386,8 @@ export class Game {
       postX: null, postY: null, cooldown: 0, attackT: 0, hurtT: 0,
       sayText: null, sayT: 0, thinkT: rng.range(0, 2), lastAte: 0, bornDay: this.clock.day - Math.round(age * AGE_DAYS),
     };
+    // 年齢と務めの分だけ、技が身についている（§26 E）。
+    Skills.seedFromLife(r);
     this.residents.push(r);
     this.rIndex.set(r.id, r);
     this.rDirty = true;
@@ -572,6 +575,7 @@ export class Game {
       this.addLog(msg, 'info', true);
     }
     Life.onDawn(this);
+    Skills.daily(this);
     this.rollWeather();
     Funeral.onDawn(this);
     Records.onDawn(this, (rec) => Travel.spawnLegacy(this, rec));

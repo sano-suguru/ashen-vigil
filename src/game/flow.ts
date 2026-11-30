@@ -5,6 +5,8 @@
 //   - 流れる間、主人公は死なない。自分の集落が落ちたら、逃げ延びた一人として近くの集落で戻る。
 import type { Game } from './game';
 import type { Resident, Settlement, SkillId } from './types';
+import type { Job } from '../art/pixels';
+import { JOB_NAMES } from './lines';
 import { dist } from '../core/math';
 import { dayLen, nightLen, seasonOf, seasonStart, AGE_DAYS } from './time';
 import { SEASON_NAMES } from './constants';
@@ -394,4 +396,54 @@ export function marry(g: Game, r: Resident, o: Resident): void {
   const s = g.settlement(r.sid);
   g.report(s, `${r.name}と${o.name}が、聖堂で夫婦の誓いを立てた。`, 'good', true);
   if (s) Residents.assignHomes(g, s);
+}
+
+// ---- 結婚・務め・話す（§26 B・E） ----
+
+/** 連れ合いに申し込めるか。 */
+export function canPropose(_g: Game, r: Resident, o: Resident): boolean {
+  if (r.sworn || o.sworn || r.spouseId != null || o.spouseId != null) return false;
+  if (r.age < 17 || o.age < 17 || r.sex === o.sex || Math.abs(r.age - o.age) >= 15) return false;
+  if (r.sid !== o.sid || o.trip || !o.alive) return false;
+  if (r.parents.includes(o.id) || o.parents.includes(r.id)) return false;
+  if (r.parents.some((p) => p != null && o.parents.includes(p))) return false;
+  return true;
+}
+
+/** 申し込む。「話す」が高いほど受けてもらいやすい。怖がられている時・墓守は受けてもらいにくい。 */
+export function propose(g: Game, r: Resident, o: Resident): string {
+  const key = `ask${o.id}`;
+  if ((r.deedsOf?.[key] ?? -99) > g.clock.day - 2) return `${o.name}は、まだ返事を考えている。`;
+  if (!r.deedsOf) r.deedsOf = {};
+  r.deedsOf[key] = g.clock.day;
+  let p = 0.35 + skill(r, 'talk') / 200;
+  if ((r.stigmaUntil ?? 0) > g.clock.day) p -= 0.2;
+  if (r.job === 'gravekeeper') p -= 0.15;
+  practice(g, r, 'talk', 30);
+  const rng = new Rng((g.world.seed ^ (r.id * 9176 + o.id * 331)) + g.clock.day);
+  if (!rng.chance(Math.max(0.05, p))) {
+    g.note(r, `${o.name}に申し込んだが、断られた。`);
+    return `${o.name}は、目を伏せて首を振った。`;
+  }
+  marry(g, r, o);
+  return `${o.name}と結ばれた。`;
+}
+
+/** 話した（一人に一日一度、「話す」が育つ）。 */
+export function talked(g: Game, r: Resident, o: Resident): void {
+  const key = `t${o.id}`;
+  if (r.deedsOf?.[key] === g.clock.day) return;
+  if (!r.deedsOf) r.deedsOf = {};
+  r.deedsOf[key] = g.clock.day;
+  practice(g, r, 'talk', 12);
+}
+
+/** 主人公の務めを変える。 */
+export function setHeroJob(g: Game, j: Job): void {
+  const r = Hero.heroOf(g);
+  if (!r) return;
+  r.job = j;
+  r.look = { ...r.look, job: j };
+  g.note(r, `${JOB_NAMES[j]}の務めを負った。`);
+  Hero.refreshBody(g);
 }

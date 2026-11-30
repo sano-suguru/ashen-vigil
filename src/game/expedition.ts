@@ -19,9 +19,18 @@ import { chapelOf, chapelStanding, inRing } from './settlement';
 import { N_FREE, IRON_PER_PILE } from '../world/world';
 import { variantFor, applyVariant } from './undead';
 import * as Miasma from './miasma';
+import { skill, practice } from './skills';
+import * as Work from './work';
+import { heroOf as heroOfGame, mark as heroMark } from './hero';
 
-/** 騎士が運べる量（鉄と食料を合わせて）。 */
+/** 運べる量の基本（鉄・食料・薬草・木材・石を合わせて）。 */
 export const CARRY_MAX = 10;
+
+/** 主人公が運べる量（「運ぶ」の技で増える。30 で 12、60 で 15。§26 E）。 */
+export function carryMax(g: Game): number {
+  const v = skill(heroOfGame(g), 'carry');
+  return v >= 60 ? 15 : v >= 30 ? 12 : CARRY_MAX;
+}
 /** 聖堂を移す儀式にかかる秒。 */
 export const RITE_TIME = 6;
 /** 鍛冶屋が一つ打つのにかかる秒（昼の半分）。 */
@@ -179,7 +188,8 @@ export function carried(g: Game): number {
 
 /** 運んでいる量（鉄と食料を合わせて）。 */
 export function load(g: Game): number {
-  return (g.knight.carrying.iron ?? 0) + (g.knight.carrying.food ?? 0) + (g.knight.carrying.herb ?? 0);
+  const c = g.knight.carrying;
+  return (c.iron ?? 0) + (c.food ?? 0) + (c.herb ?? 0) + (c.wood ?? 0) + (c.stone ?? 0);
 }
 
 export function carryText(g: Game): string {
@@ -188,7 +198,9 @@ export function carryText(g: Game): string {
   if (c.iron) parts.push(`鉄 ${c.iron}`);
   if (c.food) parts.push(`食料 ${c.food}`);
   if (c.herb) parts.push(`薬草 ${c.herb}`);
-  return `${parts.join('・') || 'なし'}（${load(g)}/${CARRY_MAX}）`;
+  if (c.wood) parts.push(`木材 ${c.wood}`);
+  if (c.stone) parts.push(`石 ${c.stone}`);
+  return `${parts.join('・') || 'なし'}（${load(g)}/${carryMax(g)}）`;
 }
 
 /** 倒れた時：運んでいた物をその場に落とす。 */
@@ -207,7 +219,7 @@ export function pickDrop(g: Game, id: number): string {
   const d = g.drops.find((o) => o.id === id);
   if (!d) return '';
   if (g.knight.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
-  const room = CARRY_MAX - load(g);
+  const room = carryMax(g) - load(g);
   if (room <= 0) return 'これ以上は持てない。';
   const take = Math.min(room, d.amt);
   d.amt -= take;
@@ -220,11 +232,11 @@ export function pickDrop(g: Game, id: number): string {
 /** 縛られている集落の柵の内側に入ると、運んできた鉄と薬草を自動で納める（食料は手渡しだけ）。 */
 function depositIfHome(g: Game): void {
   const k = g.knight;
-  if (k.dead || (!carried(g) && !k.carrying.herb)) return;
+  if (k.dead || (!carried(g) && !k.carrying.herb && !k.carrying.wood && !k.carrying.stone)) return;
   const home = g.home;
   if (home.fallen || !inRing(home, k.x, k.y, -8)) return;
   const parts: string[] = [];
-  for (const res of ['iron', 'herb'] as const) {
+  for (const res of ['iron', 'herb', 'wood', 'stone'] as const) {
     const n = k.carrying[res] ?? 0;
     if (!n) continue;
     home.stock[res] += n;
@@ -240,7 +252,7 @@ function depositIfHome(g: Game): void {
 export function deliver(g: Game, s: Settlement): string {
   const c = g.knight.carrying;
   const parts: string[] = [];
-  for (const res of ['iron', 'food', 'herb'] as const) {
+  for (const res of ['iron', 'food', 'herb', 'wood', 'stone'] as const) {
     const n = c[res] ?? 0;
     if (!n) continue;
     s.stock[res] += n;
@@ -248,6 +260,8 @@ export function deliver(g: Game, s: Settlement): string {
     parts.push(`${RES_NAMES[res]} +${n}`);
   }
   if (!parts.length) return '納める物を持っていない。';
+  const hr = heroOfGame(g);
+  if (hr && s.id !== hr.sid) { practice(g, hr, 'carry', 60); practice(g, hr, 'talk', 20); heroMark(g, 'deliver'); }
   g.play('pick_up', g.knight.x, g.knight.y);
   g.addLog(`${s.name}の蓄えに、運んできた物を納めた。（${parts.join('・')}）`, 'good', s.id !== g.boundSid);
   g.addFx({ kind: 'text', x: g.knight.x, y: g.knight.y, z: 34, life: 1.4, text: parts.join(' ') });
@@ -258,7 +272,7 @@ export function deliver(g: Game, s: Settlement): string {
 export function takeFood(g: Game, s: Settlement, want: number): string {
   if (s.id !== g.boundSid) return '縛られている集落の蓄えからしか受け取れない。';
   if (g.knight.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
-  const room = CARRY_MAX - load(g);
+  const room = carryMax(g) - load(g);
   if (room <= 0) return 'これ以上は持てない。';
   const n = Math.min(room, want, Math.floor(s.stock.food));
   if (n <= 0) return '蓄えに食料がない。';
@@ -277,14 +291,14 @@ export function pileLeft(g: Game, i: number): number {
 export function startSalvage(g: Game, i: number): string | null {
   if (pileLeft(g, i) <= 0) return 'もう何も残っていない。';
   if (g.knight.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
-  if (load(g) >= CARRY_MAX) return `これ以上は持てない。（${carryText(g)}）`;
+  if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
   g.knight.channel = { kind: 'salvage', id: i, t: 0, total: SALVAGE_TIME };
   return null;
 }
 
 function finishSalvage(g: Game, i: number): void {
   const p = g.world.piles[i];
-  const take = Math.min(pileLeft(g, i), Math.max(IRON_PER_PILE, p.iron ?? 0), CARRY_MAX - load(g));
+  const take = Math.min(pileLeft(g, i), Math.max(IRON_PER_PILE, p.iron ?? 0), carryMax(g) - load(g));
   if (take <= 0) return;
   g.piles[i] -= take;
   g.knight.carrying.iron = carried(g) + take;
@@ -349,16 +363,18 @@ export function startHerb(g: Game, i: number): string | null {
   const p = g.world.props[i];
   if (!p || p.amount <= 0) return 'もう摘める物がない。';
   if (g.knight.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
-  if (load(g) >= CARRY_MAX) return `これ以上は持てない。（${carryText(g)}）`;
+  if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
   g.knight.channel = { kind: 'herb', id: i, t: 0, total: HERB_TIME };
   return null;
 }
 
 function finishHerb(g: Game, i: number): void {
   const p = g.world.props[i];
-  if (!p || p.amount <= 0 || load(g) >= CARRY_MAX) return;
+  if (!p || p.amount <= 0 || load(g) >= carryMax(g)) return;
   p.amount--;
   g.knight.carrying.herb = (g.knight.carrying.herb ?? 0) + 1;
+  const hr = heroOfGame(g);
+  if (hr) practice(g, hr, 'gather', 20);
   g.play('pick_up', p.x, p.y);
   g.addFx({ kind: 'text', x: p.x, y: p.y, z: 14, life: 1.4, text: '薬草 +1' });
   g.toasts.push(`薬草を摘んだ。集落の蓄えに納めれば、司祭の治療がよく効く。（運んでいる物 ${carryText(g)}）`);
@@ -402,6 +418,8 @@ function finishChannel(g: Game): void {
   else if (c.kind === 'rite') {
     const s = g.settlement(c.id);
     if (s) finishRite(g, s);
+  } else if (Work.finish(g, c)) {
+    /* 住民の仕事（§26 E） */
   } else {
     const s = g.world.sites[c.id];
     if (s && canBreakAltar(g, s)) purify(g, s);
