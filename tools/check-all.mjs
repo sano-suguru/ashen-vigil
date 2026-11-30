@@ -6,11 +6,14 @@ import { spawn } from 'node:child_process';
 import os from 'node:os';
 
 // 名前・コマンド・おおよその時間（秒。長いものから始めるための目安）。
+// check:stage5 は重いので、三つに分けて同時に走らせる（STAGE5_PART。tools/sim/stage5.ts）。
 const ALL = [
-  { name: 'check:stage5', args: ['run', '-s', 'check:stage5'], est: 46 },
-  { name: 'check:stage3', args: ['run', '-s', 'check:stage3'], est: 18 },
-  { name: 'check:stage4', args: ['run', '-s', 'check:stage4'], est: 7 },
-  { name: 'check:townland', args: ['run', '-s', 'check:townland'], est: 5 },
+  { name: 'check:stage3', args: ['run', '-s', 'check:stage3'], est: 16 },
+  { name: 'check:stage5（第14節・第5段階の世界）', args: ['run', '-s', 'check:stage5'], env: { STAGE5_PART: 'gen5' }, est: 13 },
+  { name: 'check:stage5（第14節・第4段階の世界）', args: ['run', '-s', 'check:stage5'], env: { STAGE5_PART: 'gen4' }, est: 11 },
+  { name: 'check:stage5（第14節以外）', args: ['run', '-s', 'check:stage5'], env: { STAGE5_PART: 'main' }, est: 9 },
+  { name: 'check:stage4', args: ['run', '-s', 'check:stage4'], est: 5 },
+  { name: 'check:townland', args: ['run', '-s', 'check:townland'], est: 4 },
   { name: 'check:stage2', args: ['run', '-s', 'check:stage2'], est: 4 },
   { name: 'typecheck', args: ['run', '-s', 'typecheck'], est: 3 },
 ];
@@ -29,7 +32,7 @@ console.log(`${jobs.length} 件を ${width} 本ずつ同時に走らせる：${j
 function run(job) {
   return new Promise((resolve) => {
     const start = Date.now();
-    const child = spawn(npm, job.args, { stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
+    const child = spawn(npm, job.args, { stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32', env: { ...process.env, ...job.env } });
     let out = '';
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { out += d; });

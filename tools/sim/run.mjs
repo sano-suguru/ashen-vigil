@@ -4,13 +4,16 @@
 import { build } from 'esbuild';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
+import { rmSync } from 'node:fs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // 第2引数が --stage2 / --stage3 / --world なら、それぞれの確かめの道具を走らせる。
 const modes = { '--stage2': 'stage2', '--stage3': 'stage3', '--stage4': 'stage4', '--stage5': 'stage5', '--world': 'world', '--worlds': 'worlds', '--variety': 'variety', '--infection': 'infection' };
 const mode = modes[process.argv[2]] ?? 'entry';
 if (mode !== 'entry') process.argv.splice(2, 1);
-const out = path.join(here, '.out', `${mode}.mjs`);
+// 同時に走らせても書き出しがぶつからないよう、プロセスごとに別の名前にし、終わったら消す。
+const out = path.join(here, '.out', `${mode}-${process.pid}.mjs`);
+process.on('exit', () => rmSync(out, { force: true }));
 
 await build({
   entryPoints: [path.join(here, `${mode}.ts`)],
