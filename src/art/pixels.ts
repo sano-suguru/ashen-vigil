@@ -302,6 +302,8 @@ interface Garb {
   plate?: boolean; quilt?: boolean; torn?: boolean; bones?: boolean; quiver?: boolean; symbol?: boolean; beard?: boolean; emblem?: boolean;
   /** 背の荷（第6段階の職業）：薬草籠・背負子。 */
   basket?: boolean; pack?: boolean;
+  /** 膝までの外套（前は開いて脚が見える）。祓い手の灰の外套。 */
+  mantle?: Ramp;
   hat: 'none' | 'straw' | 'hood' | 'cowl' | 'kettle' | 'horned';
   hatR?: Ramp;
   face: 'human' | 'zombie' | 'skull' | 'helm';
@@ -682,6 +684,23 @@ function drawTorso(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number, p
     t.p(-1, ys + 1, ROPE[2]);
   }
   if (g.quiver && v === 0) t.line(x0 + 1, ys, x1 - 1, hipY - 2, LEATHER[2]);
+  if (g.mantle) {
+    // 外套：肩から膝へ広がり、裾は裂ける。正面は前が開き、横と背面は体を覆う。
+    const M = g.mantle, hem = hipY + 4;
+    const torn = (x: number, y: number) => y >= hem - 1 && hash(x, 0, 31) < (y - hem + 2) / 3;
+    for (let y = ys; y <= hem; y++) {
+      const e = y > hipY ? 1 : 0;
+      if (v === 0) {
+        if (y === ys) { t.hl(x0 - 1, x1 + 1, y, M[0]); continue; }
+        for (const [x, c] of [[x0 - 1 - e, M[0]], [x0 - e, M[1]], [x1 + e, M[2]], [x1 + 1 + e, M[2]]] as [number, Col][]) if (!torn(x, y)) t.p(x, y, c);
+      } else if (v === 3) {
+        for (let x = x0 - 1 - e; x <= x1 + 1 + e; x++) if (!torn(x, y)) t.p(x, y, x === x0 - 1 - e ? M[0] : (x + 9) % 3 === 0 ? M[2] : M[1]);
+      } else {
+        if (!torn(x0, y)) t.p(x0, y, M[0]);
+        for (let x = x1 - 1; x <= x1 + 1 + e; x++) if (!torn(x, y)) t.p(x, y, x === x1 + 1 + e ? M[2] : M[1]);
+      }
+    }
+  }
 }
 
 function drawBackAcc(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number): void {
@@ -1026,10 +1045,13 @@ function drawItem(t: Buf, kind: ItemKind, gx: number, gy: number, ang: number, v
       dot(4, 0, BRONZE[2]);
       return null;
     case 'censer': {
-      seg(-1, 3, IRON_D[2]);
-      dot(4, 0, BRONZE[1]); dot(5, 0, BRONZE[2]); dot(4, 1, BRONZE[0]); dot(5, 1, BRONZE[1]);
+      // 鎖で吊った香炉：火の点がのぞき、煙が立ちのぼる。
+      seg(-1, 3, IRON_D[1]);
+      dot(4, 0, BRONZE[1]); dot(5, 0, BRONZE[2]); dot(4, 1, BRONZE[0]); dot(5, 1, BRONZE[1]); dot(6, 0, BRONZE[2]);
       const [sx, sy] = at(4);
-      t.p(sx, sy - 2, withA(hex('#c8c4b8'), 150)); t.p(sx + 1, sy - 3, withA(hex('#c8c4b8'), 100));
+      t.p(sx, sy, EMBER);
+      const smoke = withA(hex('#c8c4b8'), 150);
+      t.p(sx + 1, sy - 2, smoke); t.p(sx, sy - 3, withA(smoke, 120)); t.p(sx + 1, sy - 4, withA(smoke, 90)); t.p(sx + 2, sy - 5, withA(smoke, 60));
       return null;
     }
     case 'axe':
@@ -1275,7 +1297,8 @@ function lookGarb(look: ResidentLook): { g: Garb; rig: Rig; job: Job } {
     case 'herbalist': g.apron = HERB_G; g.basket = true; g.belt = ROPE; break;
     case 'peddler': g.pack = true; g.hat = 'hood'; g.hatR = TRAVEL_HOOD; g.belt = LEATHER; break; // 頭巾は暗く、背負子の荷と分ける
     case 'bellringer': g.shirt = GAMB; g.belt = ROPE; break;
-    case 'exorcist': g.robe = ASH_CLOAK; g.shirt = ASH_CLOAK; g.sleeve = ASH_CLOAK; g.skirt = undefined; g.hat = 'cowl'; g.hatR = ASH_CLOAK; g.symbol = true; g.belt = ROPE; break;
+    // 祓い手：外へ出て清める人。暗い上着とズボンに、膝までの灰の外套と頭巾、鎖の香炉（司祭の長衣・聖印とは別の形）。
+    case 'exorcist': g.mantle = ASH_CLOAK; g.hat = 'hood'; g.hatR = ASH_CLOAK; g.shirt = CLOAK_BLACK; g.sleeve = ASH_CLOAK; g.skirt = undefined; g.belt = LEATHER; break;
     default: break;
   }
   const rig = child ? RIG_CHILD : elder ? RIG_ELDER : fem ? RIG_ADULT_F : RIG_ADULT;
