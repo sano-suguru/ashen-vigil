@@ -106,15 +106,35 @@ export function computeFlows(g: Game): void {
   }
 }
 
+/** 流れ場を最後に計算した時の入力（同じなら計算し直さない）。 */
+interface FlowInput {
+  navVersion: number;
+  targets: string;
+  /** 計算の途中で通った柵・門と、その時の体力。 */
+  walls: Map<number, number>;
+}
+const flowInputs = new WeakMap<FlowField, FlowInput>();
+
 export function computeFlow(g: Game, s: Settlement): void {
   const targets = standingOccupied(g, s).map((b) => ({ x: b.doorX, y: b.doorY }));
   if (!targets.length) targets.push({ x: s.x, y: s.y });
   let f = g.flows.get(s.id);
   if (!f) g.flows.set(s.id, (f = new FlowField()));
+  // 通行の格子・目標・通った柵の体力がどれも前と同じなら、計算しても同じ答えになる。
+  const key = targets.map((t) => `${t.x},${t.y}`).join(';');
+  const last = flowInputs.get(f);
+  if (last && last.navVersion === g.world.navVersion && last.targets === key) {
+    let same = true;
+    for (const [id, hp] of last.walls) if (g.building(id)?.hp !== hp) { same = false; break; }
+    if (same) return;
+  }
+  const walls = new Map<number, number>();
   f.compute(g.world, s.x, s.y, FLOW_HALF, targets, (owner) => {
     const b = g.building(owner);
+    if (b) walls.set(owner, b.hp);
     return b ? 4 + b.hp / 12 : 10;
   });
+  flowInputs.set(f, { navVersion: g.world.navVersion, targets: key, walls });
 }
 
 // ---- 夜の始まりと終わり ----
