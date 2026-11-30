@@ -68,11 +68,11 @@ function titlesOf(g: Game, r: Resident): { id: string; text: string }[] {
   if (m('escort') >= 3) out.push({ id: 'escort', text: `${m('escort')}人を別の集落へ導いた` });
   if (m('forged')) out.push({ id: 'forged', text: '自分の手で武具を打った' });
   if (m('peers')) out.push({ id: 'peers', text: '同じ季節に生まれた者と、旅の途中で出会った' });
-  if (r.age >= 60) out.push({ id: 'old', text: `${Math.floor(r.age)}の歳まで生きた` });
+  if (r.age >= 65) out.push({ id: 'old', text: `${Math.floor(r.age)}の歳まで生きた` });
   if (r.age < 15) out.push({ id: 'young', text: '大人になる前に、一生を終えた' });
   const { kids, grand } = descendants(g, r);
   if (kids.length + grand.length >= 6) out.push({ id: 'clan', text: `子と孫、あわせて${kids.length + grand.length}人に囲まれた` });
-  const top = SKILLS.filter((id) => skill(r, id) >= 80);
+  const top = SKILLS.filter((id) => skill(r, id) >= 90);
   for (const id of top) out.push({ id: `master:${id}`, text: `「${SKILL_NAMES[id]}」の技を極めた` });
   const visited = Object.keys(r.deedsOf ?? {}).filter((k) => k.startsWith('v')).length;
   if (visited >= 4) out.push({ id: 'roamer', text: `${visited}つの集落を訪ねた` });

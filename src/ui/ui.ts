@@ -38,8 +38,15 @@ const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', r
 /** 遊び方の画面の心得（第1〜第5段階の行動）。 */
 /** 手帳の手引き（Tab で開く最後の頁）。 */
 const GUIDE: [string, string][] = [
-  ['戦う', '攻撃・防御・回避はスタミナを使う。体力は自然には戻らない。食べるか、昼に聖堂の司祭に診てもらえ。松明は闇を払い、死霊と凍え屍を弱らせるが、盾は持てない。骸骨兵と屍騎士は盾で身を守る。構えを崩せ。'],
-  ['休む', '昼なら家か聖堂で夕方まで休める。夜は休めない。'],
+  ['一生', 'あなたはこの世界に生まれた一人。生まれは選べない。死は一生の完成で、死ねば一生を振り返り、同じ世界の子・縁者・同じ集落の誰か・新しく生まれる誰かとして続ける。家族として続ければ、形見を受け継ぐ。'],
+  ['時を流す', '穏やかな昼に自分の家（騎士なら縛られた聖堂）で、数年を流せる。一年は一季節（二日）。流れる間に起きることには立ち会えない。子の誕生・結婚の申し出・年齢の節目・騎士の儀式の機会・老いの最期では止まる。一度流したら、一季節を自分で暮らすまで流せない。'],
+  ['技', '耕す・集める・狩る・建てる・鍛える・治す・弔う・戦う・運ぶ・話す。手を動かすほど育ち、上がるほど伸びにくい。30 と 60 で、できることが増える（手帳の最初の頁）。'],
+  ['働く', '畑・木・岩・建てかけの建物・仕留めた獣を F で調べると、自分で働ける。鍛える 30 で武具を自分で打ち、治す 30 で手当て、弔う 30 で亡骸を自分で弔える。'],
+  ['務め', '15 歳で、家の仕事を継ぐか、別の務めか、旅か、修道院かを選ぶ。務めは掲示板で変えられる。墓守・薬師・行商人・鐘つき・祓い手は、それぞれ得る物と手放す物がある。'],
+  ['騎士になる', '騎士のいない聖堂で儀式を受ければ、縛られた不死の騎士になる。年を取らず、倒れても聖堂で目覚めるが、子を持てず、家族は年を取っていく。縛られた聖堂で縛めを解けば、また年を取る。'],
+  ['戦う', '攻撃・防御・回避はスタミナを使う。騎士でなければ、体力が尽きればその場で死ぬ。屍者に噛まれれば感染もする。武器と「戦う」の技で強さが違う。松明は闇を払い、死霊と凍え屍を弱らせるが、盾は持てない。骸骨兵と屍騎士は盾で身を守る。構えを崩せ。'],
+  ['食べる・休む', '騎士でなければ腹が減り、集落の中で蓄えから食べる。食べていれば傷は少しずつ癒える（騎士の傷は癒えない）。昼なら家か聖堂で夕方まで休める。騎士でなければ、夜は家に籠もって朝を待てる。'],
+  ['共に戦う', 'NPC の騎士は、集落へ死者を送ってくる祭壇に挑みに出る。そばにいれば、共に主と斬り合える。'],
   ['守る', '夜は墓所と廃村から死者が来る。夕方の見張りの言葉で、静かな夜か大きな群れかが分かる。見張りの持ち場は、見張りと話して左クリックで指す。'],
   ['建てる', '掲示板で次に建てる物を一つだけ示せる。墓地が埋まりかけたら「墓地を広げる」を選べ（石 15）。'],
   ['鉄と武具', '廃村の瓦礫・灰の荒野の錆びた残骸・古戦場の武具の残骸から鉄を拾う。運べるのは鉄・食料・薬草を合わせて 10 まで。鍛冶場で鉄を払って頼むと、昼のうちに打ち上がる。'],
@@ -106,6 +113,7 @@ export class UI {
   private stFill: HTMLElement;
   private offhand: HTMLElement;
   private carry: HTMLElement;
+  private who: HTMLElement;
   private logBox: HTMLElement;
   private mini: HTMLCanvasElement;
   private miniBase: HTMLCanvasElement | null = null;
@@ -168,7 +176,8 @@ export class UI {
     stM.append(icon('stamina'), st);
     this.offhand = el('div', 'offhand');
     this.carry = el('div', 'carry');
-    bottom.append(hpM, stM, this.offhand, this.carry);
+    this.who = el('div', 'who');
+    bottom.append(this.who, hpM, stM, this.offhand, this.carry);
     this.root.appendChild(bottom);
 
     this.logBox = el('div', 'log iron idle');
@@ -220,6 +229,20 @@ export class UI {
     this.hpGhost.style.width = `${this.ghostHp * 100}%`;
     this.hpText.textContent = k.dead ? '倒れている' : `${Math.ceil(k.hp)}/${k.maxHp}`;
     this.stFill.style.width = `${Math.max(0, k.stamina / k.maxStamina) * 100}%`;
+    // 主人公（名・年齢・生き方）と、騎士でなければ空腹と感染（§26）。
+    const hr = Hero.heroOf(g);
+    if (hr) {
+      const hungry = !Hero.sworn(g) && hr.satiety < 30;
+      const sick = hr.infectedDay != null;
+      const wk = `${hr.id}|${Math.floor(hr.age)}|${hr.job}|${Hero.sworn(g)}|${hungry}|${sick}`;
+      if (this.who.dataset.k !== wk) {
+        this.who.dataset.k = wk;
+        this.who.innerHTML = '';
+        this.who.append(el('span', '', hr.name), el('span', 'small', `${Math.floor(hr.age)}歳・${Hero.sworn(g) ? '騎士' : personLabel(hr.age, hr.job, hr.sex)}`));
+        if (hungry) this.who.append(el('span', 'small warn', '空腹'));
+        if (sick) this.who.append(el('span', 'small warn', '感染'));
+      }
+    }
     const oh = k.offhand;
     if (this.offhand.dataset.k !== oh) {
       this.offhand.dataset.k = oh;
@@ -416,6 +439,14 @@ export class UI {
       dot(u.x, u.y, 2, '#c84030');
     }
     for (const r of followers(g)) dot(r.x, r.y, 2, '#e8dcc0');
+    // 技で見えるようになる物（§26 E）：「集める」60 で近くの薬草、「狩る」60 で近くの獣。
+    const hr = Hero.heroOf(g);
+    if (Skills.skill(hr, 'gather') >= 60) {
+      for (const p of g.world.props) if (p.kind === 'herb' && p.amount > 0 && Math.abs(p.x - g.knight.x) < 900 && Math.abs(p.y - g.knight.y) < 900) dot(p.x, p.y, 1, '#8cc070');
+    }
+    if (Skills.skill(hr, 'hunt') >= 60) {
+      for (const a of g.animals) if (a.state !== 'down' && Math.hypot(a.x - g.knight.x, a.y - g.knight.y) < 1000) dot(a.x, a.y, 2, '#d0a070');
+    }
     const tr = g.resident(this.tracked);
     if (tr && tr.alive) {
       const b = tr.inside != null ? g.building(tr.inside) : null;
@@ -631,7 +662,7 @@ export class UI {
       box.appendChild(el('div', 'nb-head small', '技（30 と 60 で、できることが増える）'));
       for (const id of Skills.SKILLS) {
         const v = Skills.skill(r, id);
-        const row = el('div', 'nb-stat');
+        const row = el('div', 'sk-row');
         const bar = el('div', 'nb-bar');
         const f = el('div', 'nb-fill');
         f.style.width = `${Math.min(100, v)}%`;
@@ -999,20 +1030,20 @@ export class UI {
     this.mode = first ? 'intro' : 'menu';
     const p = this.openPanel('howto');
     p.appendChild(el('h1', 'title', '灰の箱庭'));
-    p.appendChild(el('div', 'subtitle small', '― 聖堂に縛られた騎士の夜伽 ―'));
+    p.appendChild(el('div', 'subtitle small', '― 灰の世界に生まれた一人の一生 ―'));
     const story = el('div', 'story parch');
     for (const t of [
-      '死者が起き上がり、国は滅んだ。焼け残った聖堂のまわりに、四人の生き残りが身を寄せている。',
-      'あなたは聖堂に縛られた不死の騎士。倒れても鐘の音とともに聖堂で目覚める。だが聖堂が崩れれば、もう目覚めることはない。',
-      '世界はあなたがいなくても動く。村を守り続けるのも、旅に出るのも、あなたの自由だ。',
+      '死者が起き上がり、国は滅んだ。焼け残った聖堂のまわりに、生き残りたちが身を寄せている。',
+      'あなたは、この世界に生まれた一人。どこの誰として生まれるかは、選べない。',
+      '畑を耕しても、旅に出ても、聖堂に縛られた不死の騎士になってもいい。死は一生の完成。死ねば一生を振り返り、同じ世界の別の誰かとして続ける。',
     ]) story.appendChild(el('p', '', t));
     if (this.worldIntro) story.appendChild(el('p', '', this.worldIntro));
     p.appendChild(story);
     const keys = el('div', 'keys');
     const rows: [string, string][] = [
       ['WASD', '歩く'], ['左クリック', '斬る'], ['右クリック', '盾で守る'], ['Space', '転がって避ける'],
-      ['F', '調べる・話す・担ぐ'], ['R', '盾と松明'], ['Q / E', 'カメラを回す'], ['ホイール', '寄る・引く'],
-      ['Tab', '住民手帳'], ['Esc', 'メニュー'],
+      ['F', '調べる・話す・働く'], ['R', '盾と松明'], ['Q / E', 'カメラを回す'], ['ホイール', '寄る・引く'],
+      ['Tab', '手帳（あなた・住民…）'], ['Esc', 'メニュー'],
     ];
     for (const [k, v] of rows) {
       const r = el('div', 'key-row');
@@ -1023,7 +1054,7 @@ export class UI {
     p.appendChild(el('div', 'howto-more small', '詳しいことは、住民手帳（Tab）の最後の頁「手引き」に。'));
     const row = el('div', 'start-row');
     row.appendChild(this.optionList([{
-      label: first ? '鐘を鳴らす' : '戻る',
+      label: first ? '生まれる' : '戻る',
       action: () => {
         if (first) {
           this.mode = 'none';

@@ -188,6 +188,7 @@ function boot(): void {
 if (import.meta.env.DEV) {
   (window as unknown as { __av: unknown }).__av = {
     get game() { return game; }, renderer, ui,
+
     /** 別の種の世界に切り替える（並べる試し用）。 */
     setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); return game; },
     /** 第6段階の場面を開く（撮影の道具が使う）。 */
@@ -411,7 +412,10 @@ function frame(dt: number): void {
   if (game.lifeOver && !game.fallen) {
     if (lifeT === 0) game.persist();
     lifeT += dt;
-    if (lifeT > 3 && ui.mode === 'none') ui.lifeReview(game, pickSuccessor);
+    if (lifeT > 3 && (ui.mode === 'none' || ui.mode === 'dialog' || ui.mode === 'notebook' || ui.mode === 'menu')) {
+      ui.closeModal();
+      ui.lifeReview(game, pickSuccessor);
+    }
   } else lifeT = 0;
 
   // 陥落。

@@ -131,6 +131,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .offhand { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 3px); color: var(--text); text-shadow: var(--shadow); }
 .offhand.torch { color: #e0a860; }
 .carry { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 3px); color: #c8ccd4; text-shadow: var(--shadow); }
+.who { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 4px) 0 calc(var(--s) * 2px); color: var(--gold); text-shadow: var(--shadow); white-space: nowrap; }
+.who .warn { color: #c87a5a; }
 .set-val { color: var(--gold, #c8a860); margin-left: auto; }
 
 /* ---- 記録（できごと） ---- */
@@ -291,3 +293,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .nb-sub.warn { color: #9a3a2a; }
 .rec-io { display: flex; gap: calc(var(--s) * 4px); margin: calc(var(--s) * 2px) 0 calc(var(--s) * 4px); }
 .rec-io .track-btn { margin: 0; }
+/* 手帳「あなた」の技の行（§26）：名前と数・棒・30 と 60 でできること。 */
+.sk-row { display: grid; grid-template-columns: calc(var(--s) * 72px) calc(var(--s) * 80px) 1fr; align-items: center; gap: calc(var(--s) * 6px); }
+.sk-row .nb-bar { width: 100%; }
+.sk-row .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-dim); }

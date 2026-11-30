@@ -7,15 +7,15 @@ import type { Job } from '../art/pixels';
 import { dist } from '../core/math';
 import { dayLen } from './time';
 
-export type TipId = 'dusk' | 'corpse' | 'bite' | 'wound' | 'ruin' | 'altar' | 'town';
+export type TipId = 'dusk' | 'corpse' | 'bite' | 'wound' | 'ruin' | 'altar' | 'town' | 'flow' | 'work';
 
 interface TipDef {
   /** 話してほしい人の職業（近くにいなければ、近くの大人なら誰でも）。 */
   prefer?: Job;
-  /** 吹き出しに一文ずつ出す言葉。 */
-  lines: string[];
+  /** 吹き出しに一文ずつ出す言葉（主人公が騎士かどうかで変える物は、関数で）。 */
+  lines: string[] | ((g: Game) => string[]);
   /** できごとに添える操作の注記。 */
-  note?: string;
+  note?: string | ((g: Game) => string);
   /** 待っている間に、この場面がもう過ぎたら false（言わずに取り下げ、次に場面が来た時にまた待つ）。 */
   still?: (g: Game) => boolean;
 }
@@ -23,12 +23,16 @@ interface TipDef {
 const TIPS: Record<TipId, TipDef> = {
   dusk: {
     prefer: 'watchman',
-    lines: ['日が傾いてきた。', '夜になれば、墓所や廃村から死者が来る。', '夕方の見張りの言葉を聞いておけ。', '今夜が静かか、群れが来るか分かる。'],
+    // 騎士でない主人公には、家に籠もることを教える（§26）。
+    lines: (g) => commoner(g)
+      ? ['日が傾いてきた。', '夜になれば、墓所や廃村から死者が来る。', '外にいたら、食われるぞ。', '家に戻って、戸を閉ざすんだ。']
+      : ['日が傾いてきた。', '夜になれば、墓所や廃村から死者が来る。', '夕方の見張りの言葉を聞いておけ。', '今夜が静かか、群れが来るか分かる。'],
+    note: (g) => (commoner(g) ? '（夜、自分の家を F で調べる：戸を閉ざして朝を待つ）' : ''),
     still: (g) => !g.night,
   },
   corpse: {
     prefer: 'priest',
-    lines: ['亡骸は、弔わなければ', '次の日の夕暮れに起き上がります。', '司祭の手が足りない時は、', '騎士様が墓地まで運んでください。'],
+    lines: (g) => ['亡骸は、弔わなければ', '次の日の夕暮れに起き上がります。', '司祭の手が足りない時は、', `${you(g)}が墓地まで運んでください。`],
     note: '（F：亡骸を担ぐ。墓地・灰の碑・聖堂のそばで F：下ろす）',
   },
   bite: {
@@ -37,7 +41,9 @@ const TIPS: Record<TipId, TipDef> = {
   },
   wound: {
     prefer: 'priest',
-    lines: ['騎士様、ひどい傷です。', 'その傷は、放っておいても塞がりません。', '昼のうちに聖堂で司祭に診せるか、', '何か食べてください。'],
+    lines: (g) => commoner(g)
+      ? ['ひどい傷だ。', '食べて休めば、少しずつは塞がる。', 'だが急ぐなら、昼のうちに', '聖堂で司祭に診せなさい。']
+      : ['騎士様、ひどい傷です。', 'その傷は、放っておいても塞がりません。', '昼のうちに聖堂で司祭に診せるか、', '何か食べてください。'],
     note: '（聖堂を F で調べる：司祭に傷を診てもらう）',
     still: (g) => !g.night && g.knight.hp < g.knight.maxHp,
   },
@@ -50,9 +56,37 @@ const TIPS: Record<TipId, TipDef> = {
     lines: ['穢れた祭壇を見たのですか。', 'あれがある限り、その地から死者が湧きます。', '祭壇の主を討ち、その日のうちに', '祭壇を砕けば、死者は湧かなくなります。'],
   },
   town: {
-    lines: ['ほかの集落の聖堂や倉庫には、', '運んだ鉄や食料を納められます。', '騎士のいない聖堂で儀式をすれば、', 'そこに縛られ直すこともできます。'],
+    lines: (g) => ['ほかの集落の聖堂や倉庫には、', '運んだ鉄や食料を納められます。', '騎士のいない聖堂で儀式をすれば、', commoner(g) ? 'その聖堂に縛られた騎士にもなれます。' : 'そこに縛られ直すこともできます。'],
+  },
+  // 第6段階（§26）。
+  flow: {
+    lines: (g) => [commoner(g) ? '暮らしに慣れたかい。' : '騎士様、穏やかな日ですね。', '落ち着いた昼には、家で', '何年かを過ごしてしまうこともできる。', 'その間のことには、立ち会えないけれど。'],
+    note: (g) => (commoner(g) ? '（自分の家を F で調べる：時を流す）' : '（縛られた聖堂を F で調べる：時を流す）'),
+    still: (g) => !g.night,
+  },
+  work: {
+    lines: ['手が空いているなら、手伝っておくれ。', '畑の世話でも、薪割りでもいい。', '手を動かせば、腕は上がる。', '上がるほど、上がりにくくなるがね。'],
+    note: '（畑・木・岩・建てかけの建物を F で調べる。技は手帳の最初の頁で見られる）',
   },
 };
+
+/** 主人公が騎士でないか。 */
+function commoner(g: Game): boolean {
+  return g.knight.sworn === false;
+}
+
+/** 主人公の呼び方。 */
+function you(g: Game): string {
+  return commoner(g) ? 'あんた' : '騎士様';
+}
+
+function linesOf(g: Game, def: TipDef): string[] {
+  return typeof def.lines === 'function' ? def.lines(g) : def.lines;
+}
+
+function noteOf(g: Game, def: TipDef): string {
+  return typeof def.note === 'function' ? def.note(g) : def.note ?? '';
+}
 
 /** 設定で切り替える（main が localStorage から読む）。 */
 export const tipSettings = { on: true };
@@ -105,6 +139,9 @@ function detect(g: Game): void {
   }
   // ほかの集落を初めて知った。
   if (g.settlements.some((s) => s.id !== g.boundSid && s.seen && !s.fallen)) want(g, 'town');
+  // 第6段階：時を流せる（二日目の昼から）・住民の仕事を手伝える（騎士でない大人・子）。
+  if (g.clock.day >= 2 && !g.night && g.clock.t > 60 && g.clock.t < dayLen(g.clock.day) * 0.6) want(g, 'flow');
+  if (commoner(g) && !g.night && g.clock.t > 40) want(g, 'work');
 }
 
 /** 毎 tick 呼ぶ。 */
@@ -140,10 +177,12 @@ export function update(g: Game, dt: number): void {
     if (g.residents.some((o) => o !== r && o.alive && o.sayT > 0.5 && dist(o.x, o.y, r.x, r.y) < 260)) return;
     g.tipsPending = g.tipsPending.filter((x) => x !== id);
     g.tipsSeen.push(id);
-    g.addLog(`${r.name}「${def.lines.join('')}」`, 'info');
-    if (def.note) g.addLog(def.note, 'info');
-    speaking = { rid: r.id, lines: def.lines, i: 0, t: lineTime(def.lines[0]) };
-    r.sayText = def.lines[0];
+    const lines = linesOf(g, def);
+    g.addLog(`${r.name}「${lines.join('')}」`, 'info');
+    const note = noteOf(g, def);
+    if (note) g.addLog(note, 'info');
+    speaking = { rid: r.id, lines, i: 0, t: lineTime(lines[0]) };
+    r.sayText = lines[0];
     r.sayT = speaking.t;
     r.thinkT = Math.max(r.thinkT, 10);
     return;
