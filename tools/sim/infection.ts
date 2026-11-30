@@ -4,11 +4,11 @@
 import { Game } from '../../src/game/game';
 import { B_SWAMP } from '../../src/world/terrain';
 import { dist } from '../../src/core/math';
+import { STEP } from '../../tests/helpers/game';
 
 const args = process.argv.slice(2).map(Number).filter((n) => Number.isFinite(n));
 const days = args[0] ?? 20;
 const seeds = args.length > 1 ? args.slice(1) : [1, 2, 3, 4, 5, 6];
-const STEP = 1 / 20;
 const t0 = Date.now();
 
 interface Row { seed: number; infected: number; maxNight: number; cured: number; delayed: number; died: number; deaths: number; popStart: number; popEnd: number; swampNear: number; homeInfected: number; homeDied: number }

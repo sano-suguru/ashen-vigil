@@ -12,6 +12,20 @@ npm run dev
 
 ブラウザで表示された URL を開く。PC（キーボードとマウス）向け。
 
+## 確かめる
+
+```bash
+npm test
+```
+
+```bash
+npm run test:all
+```
+
+- `npm test`：規則の確かめと通しの流れ（約 30 秒）。作業の途中に何度でも。
+- `npm run test:all`：型の確かめと、多くの種での約束・長く流す確かめ・重さの上限まですべて（約 80 秒）。変更を終えた時に。
+- 詳しくは [tools/README.md](tools/README.md)。
+
 ## 公開
 
 `main` に push すると GitHub Actions がビルドして GitHub Pages に公開する。
@@ -27,6 +41,7 @@ npm run dev
 | `src/art/` | ボクセルモデル（建物・木など）と 2D ドット絵（人物・アンデッド・動物）。すべてコードで生成 |
 | `src/audio/` | WebAudio で合成する効果音と環境音（音声ファイルなし） |
 | `src/ui/` | 画面の文字・枠・手帳・メニュー（DOM） |
-| `tools/` | 確かめるための道具（画面なしのシミュレーション、世界を何日も流す道具、第2〜第5段階の通し確認、重さの測定、スクショ撮影、画面の効果の比較、いくつもの世界を並べる試し）。使い方は [tools/README.md](tools/README.md) |
+| `tests/` | 確かめ（Vitest のテスト）。仕組みごとの規則の確かめ（`rules/`）・通しの流れ（`flows/`）・多くの種での約束（`seeds/`）・長く流す確かめと重さの上限（`long/`）。共通の下ごしらえは `helpers/game.ts`。使い方は [tools/README.md](tools/README.md) |
+| `tools/` | 開発用の道具（画面なしのシミュレーション、世界を何日も流す道具、重さの測定、スクショ撮影、画面の効果の比較、いくつもの世界を並べる試し）。使い方は [tools/README.md](tools/README.md) |
 | `scripts/` | フォントを使う文字だけに絞る処理 |
 | `reference/` | 参考にした元ゲームのビルド成果物（読むだけ・編集しない） |

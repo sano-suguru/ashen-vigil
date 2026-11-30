@@ -1,0 +1,163 @@
+// 多くの種での約束：世界の生成の「最低限と上限」（設計書 §15・§17・§18）。種 1〜8 で、どの世界でも守られるかを見る。
+import { describe, expect, test } from 'vitest';
+import { World } from '../../src/world/world';
+import { TRAITS, type TraitId } from '../../src/world/traits';
+import { BIOME_NAMES, B_FARM, B_FOREST, B_SWAMP, B_HIGH, type Biome } from '../../src/world/terrain';
+import { SPECIALS, type SpecialId } from '../../src/world/specials';
+import { findPath } from '../../src/world/nav';
+import type { Site } from '../../src/game/types';
+
+const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
+const cache = new Map<number, World>();
+const world = (sd: number) => { let w = cache.get(sd); if (!w) cache.set(sd, (w = new World(sd))); return w; };
+const specialsOf = (w: World) => w.sites.filter((s) => s.kind === 'special');
+const ruinsOf = (w: World) => w.sites.filter((s) => s.kind === 'ruin');
+
+describe.each(SEEDS)('種 %i', (sd) => {
+  test('性格は一つか二つで、ぶつからない', () => {
+    // S4-01
+    const w = world(sd);
+    expect(w.traits.length).toBeGreaterThanOrEqual(1);
+    expect(w.traits.length).toBeLessThanOrEqual(2);
+    if (w.traits.length === 2) expect(TRAITS[w.traits[0]].conflicts).not.toContain(w.traits[1]);
+  });
+
+  test('土地はどれもあり、偏りすぎない', () => {
+    // S4-02
+    const shares = world(sd).terrain.shares();
+    const text = shares.map((v, i) => `${BIOME_NAMES[i]}${Math.round(v * 100)}%`).join(' ');
+    expect(shares.slice(0, 5).every((v) => v > 0.03), text).toBe(true);
+    expect(shares[0], text).toBeLessThan(0.55);
+  });
+
+  test('廃村 5〜7・墓所は性格どおり・歴史の場所 2（騎士の墓と疫病の出どころ）', () => {
+    // S4-03
+    const w = world(sd);
+    expect(ruinsOf(w).length).toBeGreaterThanOrEqual(5);
+    expect(ruinsOf(w).length).toBeLessThanOrEqual(7);
+    expect(w.sites.filter((s) => s.kind === 'graveyard').length).toBe(w.mods.graves);
+    expect(w.sites.some((s) => s.kind === 'knightgrave')).toBe(true);
+    expect(w.sites.some((s) => s.kind === 'origin')).toBe(true);
+  });
+
+  test('特別な場所は 2〜4 で同じ物なし、まれは一つまで、合う土地に置く', () => {
+    // S4-04
+    const w = world(sd);
+    const sp = specialsOf(w);
+    expect(sp.length).toBeGreaterThanOrEqual(2);
+    expect(sp.length).toBeLessThanOrEqual(4);
+    expect(new Set(sp.map((s) => s.special)).size).toBe(sp.length);
+    expect(sp.filter((s) => SPECIALS[s.special as keyof typeof SPECIALS].rarity === 'rare').length).toBeLessThanOrEqual(1);
+    for (const s of sp) {
+      const d = SPECIALS[s.special as keyof typeof SPECIALS];
+      const fit = d.biomes.includes('river') ? w.riverDist(s.x, s.y) < 40 : d.biomes.includes(w.terrain.biomeAround(s.x, s.y, s.r) as Biome);
+      expect(fit, s.name).toBe(true);
+    }
+  });
+
+  test('プレイヤーの集落は農地・森・高地・沼で、近くに廃村がある', () => {
+    // S4-05
+    const w = world(sd);
+    const b = w.starts[0].biome;
+    expect([B_FARM, B_FOREST, B_HIGH, B_SWAMP], BIOME_NAMES[b]).toContain(b);
+    const near = w.sites.filter((s) => Math.hypot(s.x - w.vx, s.y - w.vy) < 1000);
+    expect(near.some((s) => s.kind === 'ruin')).toBe(true);
+    expect(near.length).toBeGreaterThanOrEqual(3);
+  });
+
+  test('最初の三つの集落は同じ土地ばかりでない', () => {
+    // S4-06
+    expect(new Set(world(sd).starts.map((s) => s.biome)).size).toBeGreaterThanOrEqual(2);
+  });
+
+  test('歴史：町は廃村 +1、プレイヤーの町が最後に落ちた、騎士 2〜4（墓 1・戦死 1〜2・行方知れず 0〜1・町と共に 0〜1、別々の町、名前も二つ名も別）', () => {
+    // S4-07
+    const w = world(sd);
+    const towns = w.history.towns, ks = w.history.knights;
+    const ordered = towns.slice().sort((a, b) => a.order - b.order);
+    const kf = (f: string) => ks.filter((k) => k.fate === f).length;
+    expect(towns.length).toBe(ruinsOf(w).length + 1);
+    expect(ordered[ordered.length - 1].home).toBe(true);
+    expect(ks.length).toBeGreaterThanOrEqual(2);
+    expect(ks.length).toBeLessThanOrEqual(4);
+    expect(kf('grave')).toBe(1);
+    expect(kf('battle')).toBeGreaterThanOrEqual(1);
+    expect(kf('battle')).toBeLessThanOrEqual(2);
+    expect(kf('missing')).toBeLessThanOrEqual(1);
+    expect(kf('fell')).toBeLessThanOrEqual(1);
+    expect(new Set(ks.map((k) => k.town)).size).toBe(ks.length);
+    expect(new Set(ks.map((k) => k.name)).size).toBe(ks.length);
+    expect(new Set(ks.map((k) => k.title)).size).toBe(ks.length);
+  });
+
+  test('町と跡の土地が同じ', () => {
+    // S4-08
+    const w = world(sd);
+    for (const s of ruinsOf(w)) {
+      expect(w.history.towns.find((t) => t.siteId === s.id)?.biome, s.name).toBe(s.biome);
+      expect(w.terrain.biomeAround(s.x, s.y, s.r), s.name).toBe(s.biome);
+    }
+  });
+
+  test('特別な場所と歴史の場所は世界の端から離れている', () => {
+    // S4-09
+    const EDGE = 550;
+    const bad = world(sd).sites.filter((s) => (s.kind === 'special' || s.kind === 'knightgrave' || s.kind === 'origin') && (s.x < EDGE || s.y < EDGE || s.x > 6144 - EDGE || s.y > 3072 - EDGE));
+    expect(bad.map((s) => s.name)).toEqual([]);
+  });
+
+  test('廃村の名前は落ちた町から', () => {
+    // S4-10
+    const w = world(sd);
+    for (const s of ruinsOf(w)) expect(w.history.towns.some((t) => s.name.startsWith(t.name) && t.siteId === s.id), s.name).toBe(true);
+  });
+
+  test('鉄の総量は 190〜290', () => {
+    // S4-11（鉄の最低限）
+    const iron = world(sd).piles.reduce((a, p) => a + (p.iron ?? 3), 0);
+    expect(iron).toBeGreaterThanOrEqual(190);
+    expect(iron).toBeLessThanOrEqual(290);
+  });
+
+  test('川は低い所を流れる', () => {
+    // S4-12
+    const w = world(sd);
+    let hr = 0, nr = 0, ha = 0, na = 0;
+    for (const r of w.rivers) for (const p of r.pts) if (p.y > 0 && p.y < 3072) { hr += w.terrain.hAt(p.x, p.y); nr++; }
+    for (let i = 0; i < w.terrain.h.length; i += 37) { ha += w.terrain.h[i]; na++; }
+    expect(hr / nr).toBeLessThan(ha / na);
+  });
+
+  test('すべての場所と集落へ歩いて行ける（崖で閉じ込めていない）', () => {
+    // S4-13
+    const w = world(sd);
+    const unreachable: string[] = [];
+    for (const t of [...w.sites, ...w.starts.slice(1)]) {
+      const p = findPath(w, w.vx, w.vy + 30, t.x, t.y + ('r' in t ? (t as Site).r * 0.3 : 30), -1, 600000);
+      if (!p) unreachable.push('name' in t ? (t as Site).name : '集落');
+    }
+    expect(unreachable).toEqual([]);
+  });
+});
+
+describe('並べた世界', () => {
+  test('性格はいろいろ出る', () => {
+    // S4-14
+    const count = new Map<TraitId, number>();
+    for (const sd of SEEDS) for (const t of world(sd).traits) count.set(t, (count.get(t) ?? 0) + 1);
+    expect(count.size).toBeGreaterThanOrEqual(4);
+  });
+
+  test('特別な場所はいろいろ出る', () => {
+    // S4-15
+    const seen = new Set<SpecialId>();
+    for (const sd of SEEDS) for (const s of specialsOf(world(sd))) seen.add(s.special!);
+    expect(seen.size).toBeGreaterThanOrEqual(6);
+  });
+
+  test('並べた世界はどれも組み合わせが違う', () => {
+    // S4-16
+    const sigs = new Set(SEEDS.map((sd) => { const w = world(sd); return `${w.traits.join()}|${specialsOf(w).map((s) => s.special).sort().join()}|${w.starts.map((s) => s.biome).join()}`; }));
+    expect(sigs.size).toBe(SEEDS.length);
+  });
+});
