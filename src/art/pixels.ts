@@ -109,7 +109,8 @@ const GREY_HAIR = hex('#b9b4aa');
 // 第6段階の職業の色（§26 G）。
 const CLOAK_BLACK = ramp('#2e2b30', 0.18, 0.3);
 const HERB_G = ramp('#5b6e40', 0.22, 0.32);
-const ASH_CLOAK = ramp('#625e57', 0.22, 0.32);
+const ASH_CLOAK = ramp('#8a8478', 0.22, 0.32); // 祓い師：灰をかぶった白っぽい長衣（司祭の暗い長衣と分ける）
+const TRAVEL_HOOD = ramp('#3b3a37', 0.2, 0.3);
 const BRONZE = ramp('#9c7a3c', 0.3, 0.32);
 
 // ---------------------------------------------------------------------------------------------
@@ -714,19 +715,37 @@ function drawBackAcc(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number)
       }
     }
   }
-  // 薬師の薬草籠・行商人の背負子（§26 G）。
-  if (g.basket || g.pack) {
-    const W = g.pack ? WOOD : STRAW, top = ys - (g.pack ? 3 : 1), bot = ys + (g.pack ? 6 : 4);
+  // 薬師の薬草籠（§26 G）。
+  if (g.basket) {
+    const W = STRAW, top = ys - 1, bot = ys + 4;
     if (v === 3) {
       for (let y = top; y <= bot; y++) for (let x = -tw + 1; x <= tw - 2; x++) t.p(x, y, (y + x) % 3 === 0 ? W[2] : W[1]);
-      if (g.pack) { t.hl(-tw + 1, tw - 2, top, W[0]); t.p(-1, top - 1, ROPE[1]); t.p(0, top - 1, ROPE[1]); }
-      else { t.p(-1, top - 1, HERB_G[1]); t.p(1, top - 1, HERB_G[0]); t.p(0, top - 2, HERB_G[1]); }
+      t.p(-1, top - 1, HERB_G[1]); t.p(1, top - 1, HERB_G[0]); t.p(0, top - 2, HERB_G[1]);
     } else if (v === 1) {
       for (let y = top; y <= bot; y++) for (let x = tw - 2; x <= tw; x++) t.p(x, y, x === tw ? W[2] : W[1]);
-      if (!g.pack) { t.p(tw - 1, top - 1, HERB_G[1]); t.p(tw, top - 2, HERB_G[0]); }
+      t.p(tw - 1, top - 1, HERB_G[1]); t.p(tw, top - 2, HERB_G[0]);
     } else {
       t.p(-tw, top + 1, W[2]); t.p(tw - 1, top + 1, W[2]);
-      if (g.pack) t.hl(-tw + 1, tw - 2, top - 1, W[1]);
+    }
+  }
+  // 行商人の背負子：木の枠に、布で包んだ荷を縄で縛って積む。荷は頭の後ろから覗く。
+  if (g.pack) {
+    const top = ys - 4, mid = ys + 1, bot = ys + 6;
+    const bundle = (x0: number, x1: number) => {
+      for (let y = top; y < mid; y++) for (let x = x0; x <= x1; x++) t.p(x, y, x === x0 || y === top ? LINEN[0] : x === x1 ? LINEN[2] : LINEN[1]);
+      t.hl(x0, x1, top + 2, ROPE[2]); // 縄
+    };
+    if (v === 3) {
+      bundle(-tw, tw - 1);
+      for (let y = mid; y <= bot; y++) { t.p(-tw, y, WOOD[1]); t.p(tw - 1, y, WOOD[2]); }
+      t.hl(-tw, tw - 1, mid + 2, WOOD[2]);
+    } else if (v === 1) {
+      bundle(tw - 2, tw + 1);
+      for (let y = mid; y <= bot; y++) t.p(tw, y, WOOD[2]);
+    } else {
+      // 正面からは、頭の両脇から荷の肩がのぞく
+      t.hl(-tw, -2, top + 1, LINEN[1]); t.hl(1, tw - 1, top + 1, LINEN[2]);
+      t.hl(-tw, -2, top + 2, ROPE[2]); t.hl(1, tw - 1, top + 2, ROPE[2]);
     }
   }
   if (g.quiver) {
@@ -1254,7 +1273,7 @@ function lookGarb(look: ResidentLook): { g: Garb; rig: Rig; job: Job } {
     case 'watchman': g.shirt = GAMB; g.sleeve = GAMB; g.quilt = true; g.hat = 'kettle'; g.skirt = undefined; break;
     case 'gravekeeper': g.robe = CLOAK_BLACK; g.shirt = CLOAK_BLACK; g.sleeve = CLOAK_BLACK; g.skirt = undefined; g.hat = 'hood'; g.hatR = CLOAK_BLACK; g.belt = ROPE; break;
     case 'herbalist': g.apron = HERB_G; g.basket = true; g.belt = ROPE; break;
-    case 'peddler': g.pack = true; g.hat = 'hood'; g.hatR = LEATHER; g.belt = LEATHER; break;
+    case 'peddler': g.pack = true; g.hat = 'hood'; g.hatR = TRAVEL_HOOD; g.belt = LEATHER; break; // 頭巾は暗く、背負子の荷と分ける
     case 'bellringer': g.shirt = GAMB; g.belt = ROPE; break;
     case 'exorcist': g.robe = ASH_CLOAK; g.shirt = ASH_CLOAK; g.sleeve = ASH_CLOAK; g.skirt = undefined; g.hat = 'cowl'; g.hatR = ASH_CLOAK; g.symbol = true; g.belt = ROPE; break;
     default: break;
