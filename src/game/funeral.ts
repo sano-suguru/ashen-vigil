@@ -18,6 +18,7 @@ import { chapelOf, nearestSettlement } from './settlement';
 import { load, relicName, grantRelic } from './expedition';
 import { reveal } from './lore';
 import * as Hero from './hero';
+import * as Jobs from './jobs';
 import { B_SWAMP } from '../world/terrain';
 import * as Miasma from './miasma';
 
@@ -306,8 +307,10 @@ export function infectionLeft(g: Game, r: Resident): number {
 /** 司祭が感染を診る。薬草があれば治り、なければ一日だけ延びる（一度の感染につき一度だけ）。 */
 export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident | null): 'cured' | 'delayed' | 'none' {
   if (r.infectedDay == null) return 'none';
-  if (s.stock.herb >= 1) {
-    s.stock.herb -= 1;
+  // 薬師のいる集落では、薬草一つで二人を治せる（§26 G）。
+  const cost = Jobs.herbCost(g, s);
+  if (s.stock.herb >= cost) {
+    s.stock.herb -= cost;
     r.infectedDay = undefined;
     r.treatedDay = undefined;
     g.note(r, `${by ? by.name : '司祭'}が薬草を煎じ、感染を治した。`);

@@ -188,6 +188,8 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   let mul = mods.raidMul * (originCleansed(g) ? 0.85 : 1);
   let large = pLarge * mods.largeMul * (blessed(g, s, 'bell') ? 0.5 : 1);
   if (s.biome === B_SWAMP) mul *= 1.08;
+  // 鐘の音は死者も寄せる（§26 G）。
+  if (s.belledDay === g.clock.day) mul *= 1.1;
   // 前の晩か昨晩に人を失った集落には、大きな群れは来ず、襲撃も和らぐ（§15 の 6：緊張と休みの波）。
   if (s.lossDay != null && g.clock.day - s.lossDay <= 1) { mul *= 0.6; large = 0; }
   large = Math.min(0.4, large);
@@ -213,7 +215,7 @@ export function beginNight(g: Game): void {
     // 鐘の恵みがあれば見張りがいなくても鐘が知らせ、深い森の集落では見張りが掴みそこねることがある（設計書 §17）。
     const bell = blessed(g, s, 'bell');
     // 霧の夜も、見張りは兆しを掴みにくい（設計書 §19）。
-    const blind = (s.biome === B_FOREST || g.weather === 'fog') && !bell && g.rng.chance(0.5);
+    const blind = (s.biome === B_FOREST || g.weather === 'fog') && !bell && s.belledDay !== g.clock.day && g.rng.chance(0.5);
     if (budget > 0 && (g.detailed.has(s.id) || s.id === g.boundSid) && blind && s.id === g.boundSid) {
       if (size !== 'normal') g.addLog(g.weather === 'fog' ? '霧が濃い。見張りにも、何が来るのか見えない。' : '森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
     } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.boundSid) && size !== 'normal') {

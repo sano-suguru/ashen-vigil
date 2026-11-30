@@ -32,6 +32,7 @@ import * as Birth from './birth';
 import * as Miasma from './miasma';
 import * as Hero from './hero';
 import * as Skills from './skills';
+import * as Jobs from './jobs';
 import { IRON_PER_PILE } from '../world/world';
 import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
@@ -212,6 +213,7 @@ export class Game {
   // ---- 保存しない一時的な状態 ----
   /** 建てる場所が見つからなかった（集落と種類ごとに、その日）。同じ日に何度も探さない。 */
   planFail = new Map<string, number>();
+  jobT = 0;
   /** 集落ごとのアンデッドの流れ場。 */
   flows = new Map<number, FlowField>();
   flowDirty = true;
@@ -530,6 +532,8 @@ export class Game {
     this.updateExplored();
     Lore.update(this, dt);
     Tips.update(this, dt);
+    this.jobT -= dt;
+    if (this.jobT <= 0) { this.jobT = 1; Jobs.ringBells(this); }
 
     for (const f of this.fx) f.t += dt;
     this.fx = this.fx.filter((f) => f.t < f.life);
@@ -549,6 +553,7 @@ export class Game {
     this.play('bell_dusk');
     this.addLog('日が沈む。門を閉ざし、灯りをともせ。', 'info');
     UndeadSys.beginNight(this);
+    Jobs.keepVigil(this);
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
     Residents.onDusk(this);
     Travel.onDusk(this);
@@ -575,6 +580,7 @@ export class Game {
       this.addLog(msg, 'info', true);
     }
     Life.onDawn(this);
+    Travel.peddle(this);
     Skills.daily(this);
     this.rollWeather();
     Funeral.onDawn(this);

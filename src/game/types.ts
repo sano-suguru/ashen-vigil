@@ -254,7 +254,7 @@ export interface PersonRecord {
   check: string;
 }
 
-export type TripKind = 'pioneer' | 'migrant' | 'wanderer';
+export type TripKind = 'pioneer' | 'migrant' | 'wanderer' | 'peddler';
 
 /** 集落の外を歩いて旅をしている。 */
 export interface Trip {
@@ -278,6 +278,10 @@ export interface Trip {
   step?: number;
   /** 旅立った日。 */
   day: number;
+  /** 行商人：荷を届けて、家へ戻る途中（§26 G）。 */
+  back?: boolean;
+  /** 行商人と連れ立って歩く（道中の夜に襲われにくい）。 */
+  guarded?: boolean;
 }
 
 export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite' | 'cleanse';

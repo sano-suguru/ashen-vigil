@@ -14,6 +14,8 @@ import type { Job } from '../art/pixels';
 import { wandererStory, type Town } from '../world/history';
 import * as Records from './records';
 import * as Hero from './hero';
+import * as Jobs from './jobs';
+import { practice } from './skills';
 import { skill } from './skills';
 
 /** 一度に連れていける人数（設計書 §14）。 */
@@ -25,7 +27,7 @@ export function followMax(g: Game): number {
 }
 const SPEED = 30;
 
-export const TRIP_NAMES: Record<TripKind, string> = { pioneer: '開拓者', migrant: '移り住む人', wanderer: '流れ者' };
+export const TRIP_NAMES: Record<TripKind, string> = { pioneer: '開拓者', migrant: '移り住む人', wanderer: '流れ者', peddler: '行商人' };
 
 export function followers(g: Game): Resident[] {
   return g.residents.filter((r) => r.alive && r.trip?.follow);
@@ -136,6 +138,7 @@ function arrive(g: Game, r: Resident): void {
     return;
   }
   if (t.kind === 'migrant') { join(g, r, s, `${s.name}に移り住んだ。`); return; }
+  if (t.kind === 'peddler') { peddlerArrive(g, r, s); return; }
   // 流れ者：主人公の集落では、主人公が決められる時（騎士か、「話す」60 以上。§26 I）は門の外で待つ。ほかは住民が決める。
   if (s.id === g.boundSid && heroDecides(g)) {
     if (t.waitAt == null) {
@@ -155,6 +158,62 @@ function arrive(g: Game, r: Resident): void {
     if (g.detailed.has(s.id)) g.report(s, `${s.name}の住民は、流れ者の${r.name}を迎え入れなかった。`, 'info');
     moveOn(g, r, s);
   }
+}
+
+// ---- 行商人（§26 G） ----
+
+/** 夜明け：行商人が、余っている物を足りない集落へ運びに出る（三日に一度ほど）。同じ行き先へ移り住む人は連れ立つ。 */
+export function peddle(g: Game): void {
+  for (const s of g.settlements) {
+    if (s.fallen) continue;
+    for (const r of Jobs.workers(g, s, 'peddler')) {
+      if ((r.deedsOf?.tradeDay ?? -99) > g.clock.day - 3 || !g.rng.chance(0.6)) continue;
+      const plan = Jobs.tradePlan(g, s);
+      if (!plan) continue;
+      if (!r.deedsOf) r.deedsOf = {};
+      r.deedsOf.tradeDay = g.clock.day;
+      s.stock[plan.res] -= plan.amt;
+      startTrip(g, r, 'peddler', plan.to, plan.to.x, plan.to.y);
+      r.carrying = { res: plan.res, amt: plan.amt };
+      g.report(s, `行商人${r.name}が、${RES_NAME[plan.res]}を背負って${plan.to.name}へ発った。`, 'info');
+      for (const o of g.residents) if (o.alive && o.trip?.kind === 'migrant' && o.trip.from === s.id && o.trip.to === plan.to.id) o.trip.guarded = true;
+    }
+  }
+}
+
+const RES_NAME: Record<string, string> = { food: '食料', wood: '木材', stone: '石', iron: '鉄', herb: '薬草' };
+
+function peddlerArrive(g: Game, r: Resident, s: Settlement): void {
+  const t = r.trip!;
+  const home = g.settlement(t.from);
+  if (!t.back) {
+    // 荷を納め、礼の物を受け取る。遠くの集落の様子を持ち帰る。
+    const c = r.carrying;
+    if (c) s.stock[c.res] += c.amt;
+    const back = c ? Jobs.gift(g, s, c.res, c.amt) : null;
+    if (back) s.stock[back.res] -= back.amt;
+    r.carrying = back;
+    g.report(s, `行商人${r.name}が${home ? home.name + 'から' : ''}${c ? RES_NAME[c.res] + ' ' + c.amt + 'を' : ''}運んできた。${back ? `礼に${RES_NAME[back.res]} ${back.amt}を受け取った。` : ''}`, 'good');
+    practice(g, r, 'carry', 80);
+    practice(g, r, 'talk', 30);
+    g.note(r, `${s.name}へ荷を運んだ。`);
+    if (home && !home.fallen) {
+      t.back = true;
+      t.kind = 'peddler';
+      retarget(g, r, home);
+      // 伝え聞いた様子は、家の集落の誰もが知る（主人公の集落なら、手帳の「知っている集落」に届く）。
+      if (home.id === g.boundSid) s.seen = { day: g.clock.day, pop: g.rOf(s).length, tier: '（行商人の話）' + (s.seen?.tier ?? ''), watch: 0, knight: !!g.npc(s.knightId), fallen: s.fallen };
+    } else {
+      join(g, r, s, `帰る集落を失い、${s.name}に住みついた。`);
+    }
+    return;
+  }
+  // 家に戻った。
+  const gift = r.carrying;
+  r.carrying = null;
+  if (gift) s.stock[gift.res] += gift.amt;
+  join(g, r, s, `行商から戻った。`);
+  r.job = 'peddler';
 }
 
 /** 主人公が、自分の集落の流れ者の迎え入れを決められるか（時が流れている間は住民が決める）。 */
@@ -357,7 +416,8 @@ export function onDusk(g: Game): void {
     if (dist(r.x, r.y, g.knight.x, g.knight.y) < DETAIL_NEAR) continue;
     const s = nearestSettlement(g, r.x, r.y);
     if (s && dist(r.x, r.y, s.x, s.y) < RING_R + 300) continue;
-    if (g.rng.chance(0.15)) Residents.die(g, r, '旅の夜に屍者に襲われた');
+    // 行商人と連れ立っていれば、襲われにくい（§26 I）。
+    if (g.rng.chance(t.guarded ? 0.05 : 0.15)) Residents.die(g, r, '旅の夜に屍者に襲われた');
   }
 }
 

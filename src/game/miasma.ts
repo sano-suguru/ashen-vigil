@@ -310,7 +310,7 @@ export function cleanseTarget(g: Game, s: Settlement, except: Set<number> = new 
 /** 遠くの集落（数字で進める）：司祭が一日に一度、骨を二つまで弔い、清める。 */
 export function abstractCleanse(g: Game, s: Settlement): void {
   if (g.night || s.cleanseDay === g.clock.day) return;
-  const priests = g.rOf(s).filter((r) => r.job === 'priest' && r.age >= 15 && r.infectedDay == null);
+  const priests = g.rOf(s).filter((r) => (r.job === 'priest' || r.job === 'exorcist') && r.age >= 15 && r.infectedDay == null && r.id !== g.heroRid);
   if (!priests.length || g.clock.t < 60) return;
   s.cleanseDay = g.clock.day;
   const used = new Set<number>();
@@ -320,6 +320,7 @@ export function abstractCleanse(g: Game, s: Settlement): void {
     used.add(site.id);
     for (const b of bonesOf(g, site).slice(0, 2)) buryBoneHere(g, b, p);
     cleanse(g, site, p);
+    if (p.job === 'exorcist') { cleanse(g, site, null); if (g.rng.chance(0.08)) Funeral.infect(g, p); }
   }
 }
 
@@ -327,7 +328,9 @@ export function abstractCleanse(g: Game, s: Settlement): void {
 
 /** NPC の騎士の強さ（武具と、その集落の鍛冶場）。 */
 export function npcPower(g: Game, s: Settlement, gear: { sword: number; armor: number; shield: number }): number {
-  return 1 + 0.15 * (gear.sword + gear.armor + gear.shield) + 0.1 * smithyTier(g, s);
+  // 祓い手がいれば、主は弱る（§26 G）。
+  const exo = g.rOf(s).some((r) => r.job === 'exorcist' && r.age >= 15) ? 0.15 : 0;
+  return 1 + 0.15 * (gear.sword + gear.armor + gear.shield) + 0.1 * smithyTier(g, s) + exo;
 }
 
 /** 祭壇の主の強さ。 */

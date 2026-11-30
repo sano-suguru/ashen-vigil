@@ -21,6 +21,7 @@ import { fledStory } from './records';
 import { workMul, animalMul } from './character';
 import { B_SWAMP } from '../world/terrain';
 import { avgMul } from './skills';
+import * as Jobs from './jobs';
 
 /** 一人ずつ動かす住民の、全体での目安（設計書 §14）。 */
 const DETAIL_CAP = 100;
@@ -163,9 +164,10 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
   }
   // 鍛冶屋が騎士の武具を打つ。
   if (s.forge && count('blacksmith')) forgeWork(g, s, dt);
-  // 司祭が傷を癒し、感染を診る（設計書 §19）。
-  if (count('priest')) {
-    const sick = g.rOf(s).find((r) => r.infectedDay != null && (s.stock.herb >= 1 || r.treatedDay == null));
+  // 司祭（と薬師）が傷を癒し、感染を診る（設計書 §19・§26 G）。
+  Jobs.abstractHerbalist(g, s, dt);
+  if (count('priest') || count('herbalist')) {
+    const sick = g.rOf(s).find((r) => r.infectedDay != null && (s.stock.herb >= Jobs.herbCost(g, s) || r.treatedDay == null));
     if (sick) Funeral.treatInfection(g, s, sick, null);
     const hurt = g.rOf(s).filter((r) => r.hp < 70).sort((a, b) => a.hp - b.hp)[0];
     if (hurt) hurt.hp = Math.min(100, hurt.hp + 4 * dt * workMul(g, s, 'heal'));
@@ -262,7 +264,8 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     lines.push(`騎士${npc.name}が倒れた`);
   }
   // 死者。見張りから倒れる。
-  const deaths = Math.floor(excess / 9 + g.rng.next() * 0.7);
+  // 鐘で早く籠もった集落は、死者が一人少ない（§26 G）。
+  const deaths = Math.max(0, Math.floor(excess / 9 + g.rng.next() * 0.7) - (s.belledDay === g.clock.day - 1 || s.belledDay === g.clock.day ? 1 : 0));
   // 主人公の体は、その場にいる（数字の夜襲の的にはならない。§26）。
   const pool = g.rOf(s).filter((r) => r.id !== g.heroRid).sort((a, b) => (a.job === 'watchman' ? -1 : 0) - (b.job === 'watchman' ? -1 : 0) || g.rng.next() - 0.5);
   let victims: Resident[] = pool.slice(0, Math.min(deaths, pool.length));

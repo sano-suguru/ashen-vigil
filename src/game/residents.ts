@@ -19,6 +19,7 @@ import { altarUp } from './miasma';
 import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
 import * as Hero from './hero';
+import * as Jobs from './jobs';
 import { yieldMul, practice, skill as skillOf, JOB_SKILL } from './skills';
 
 /** 住民の集落（旅の途中なら undefined）。 */
@@ -197,10 +198,12 @@ export function update(g: Game, dt: number): void {
       if (near && !busy) say(g, r, lineFor(g, r));
     }
 
+    // 鐘つきが鐘を鳴らした集落では、皆が早めに籠もる（§26 G）。
+    const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70);
     if (r.job === 'watchman' && r.age >= 15) {
-      if (watchman(g, r, dt, evening)) continue;
+      if (watchman(g, r, dt, ev)) continue;
     }
-    if (g.night || evening) {
+    if (g.night || ev) {
       nightBehaviour(g, r, dt);
       continue;
     }
@@ -332,6 +335,37 @@ function pickDayTask(g: Game, r: Resident): void {
       if (gatherTask(g, r)) return;
       break;
     }
+    case 'herbalist': {
+      // 薬師：感染した人を薬草で治す。なければ遠くの沼まで薬草を摘みに行く（§26 G）。
+      const cost = Jobs.herbCost(g, s);
+      const sick = g.rOf(s).filter((o) => o.infectedDay != null && o.inside == null && s.stock.herb >= cost && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
+      if (sick.length) { setTask(r, 'heal', sick[0].x, sick[0].y, sick[0].id); return; }
+      if (s.stock.herb < 12) {
+        const h = nearestProp(g, r, 'herb', 900);
+        if (h != null) { const p = g.world.props[h]; setTask(r, 'chop', p.x, p.y + 5, h); return; }
+      }
+      if (gatherTask(g, r)) return;
+      break;
+    }
+    case 'gravekeeper': {
+      // 墓守：亡骸を運び、墓地を整える。
+      if (corpseTask(g, r, false)) return;
+      const plot = g.bOf(s).find((b) => b.type === 'graveplot' && isStanding(b));
+      if (plot && g.rng.chance(0.6)) { setTask(r, 'pray', plot.x + g.rng.range(-14, 14), plot.y + g.rng.range(8, 16), plot.id); return; }
+      if (gatherTask(g, r)) return;
+      break;
+    }
+    case 'exorcist': {
+      // 祓い手：祭壇のない地へ出向いて清める（司祭より強く）。
+      if (cleanseTask(g, r)) return;
+      if (corpseTask(g, r, false)) return;
+      if (gatherTask(g, r)) return;
+      break;
+    }
+    case 'bellringer':
+    case 'peddler':
+      if (gatherTask(g, r)) return;
+      break;
     case 'priest': {
       // 感染を診る（薬草があれば治し、なければ一日遅らせる）。設計書 §19。
       const sick = g.rOf(s).filter((o) => o.infectedDay != null && o.inside == null && (s.stock.herb >= 1 || o.treatedDay == null) && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
@@ -465,14 +499,14 @@ function salvageTask(g: Game, r: Resident): boolean {
   return true;
 }
 
-function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb'): number | null {
+function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb', range = WORK_RANGE): number | null {
   const home = sOf(g, r)!;
   const taken = new Set(g.rOf(home).filter((o) => o !== r && (o.task?.kind === 'chop' || o.task?.kind === 'mine')).map((o) => o.task!.targetId));
-  let best: number | null = null, bd = WORK_RANGE;
+  let best: number | null = null, bd = range;
   const { x: vx, y: vy } = home;
   g.world.props.forEach((p, i) => {
     if (p.kind !== kind || p.amount <= 0 || p.hidden || taken.has(i)) return;
-    if (Math.abs(p.x - vx) > WORK_RANGE || Math.abs(p.y - vy) > WORK_RANGE) return;
+    if (Math.abs(p.x - vx) > range || Math.abs(p.y - vy) > range) return;
     // 墓所や廃村には近づかない。
     if (g.world.sites.some((s) => altarUp(g, s) && dist(p.x, p.y, s.x, s.y) < s.r + 60)) return;
     const d = dist(p.x, p.y, vx, vy);
@@ -776,6 +810,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (bone && t.t >= 6) { Miasma.buryBoneHere(g, bone, r); t.n = (t.n ?? 0) + 1; t.t = 0; return; }
         if (!bone && t.t >= 8) {
           Miasma.cleanse(g, site, r);
+          // 祓い手は強く清めるが、穢れに触れて病むことがある（§26 G）。
+          if (r.job === 'exorcist') { Miasma.cleanse(g, site, null); if (g.rng.chance(0.08)) Funeral.infect(g, r); }
           g.addFx({ kind: 'heal', x: r.x, y: r.y, z: 10, life: 1.5 });
           r.task = null;
         }
@@ -1183,6 +1219,8 @@ function marriages(g: Game, s: Settlement): void {
   for (const m of g.rng.shuffle(men)) {
     const w = women.find((w) => Math.abs(w.age - m.age) < 14 && !w.parents.some((p) => p != null && m.parents.includes(p)));
     if (!w || !g.rng.chance(0.4)) continue;
+    // 墓守は皆に少し避けられる（§26 G）。
+    if ((m.job === 'gravekeeper' || w.job === 'gravekeeper') && g.rng.chance(0.5)) continue;
     m.spouseId = w.id;
     w.spouseId = m.id;
     g.note(m, `${w.name}と結ばれた。`);
@@ -1239,6 +1277,9 @@ export function assignJobs(g: Game, s: Settlement): void {
     if (n >= 6 && count('hunter') < 1) return 'hunter';
     if (n >= 9 && count('carpenter') < 2) return 'carpenter';
     if (smithyUp && count('blacksmith') < 1) return 'blacksmith';
+    // 第6段階の職業（§26 G）。
+    const sp6 = Jobs.wantSpecial(g, s, n, count);
+    if (sp6) return sp6;
     return 'gatherer';
   };
   const smithyUp = !!smithy(g, s);

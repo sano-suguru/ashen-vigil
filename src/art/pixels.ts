@@ -104,6 +104,11 @@ const HAIRS: Col[] = ['#2b211c', '#4a3524', '#6c4a2c', '#92744a', '#7a3a24', '#5
 const CLOTHS: Ramp[] = ['#6b5641', '#4f5864', '#5a6340', '#866f45', '#6c3d33', '#8f8670'].map((s) => ramp(s));
 const PANTS: Ramp[] = ['#4a3c2e', '#3e3b37', '#4b4537', '#3a3e46'].map((s) => ramp(s, 0.18, 0.3));
 const GREY_HAIR = hex('#b9b4aa');
+// 第6段階の職業の色（§26 G）。
+const CLOAK_BLACK = ramp('#2e2b30', 0.18, 0.3);
+const HERB_G = ramp('#5b6e40', 0.22, 0.32);
+const ASH_CLOAK = ramp('#7b766d', 0.22, 0.32);
+const BRONZE = ramp('#9c7a3c', 0.3, 0.32);
 
 // ---------------------------------------------------------------------------------------------
 // Pixel buffer
@@ -272,7 +277,7 @@ const frames = (pose: string): number => FRAME_COUNTS[pose] ?? 1;
 type View = 0 | 1 | 3; // front, side (always drawn facing left), back
 type Side = 'R' | 'L';
 type ArmSt = 'hang' | 'staff' | 'raise' | 'strike' | 'chop' | 'follow' | 'guard' | 'reach' | 'up' | 'chest' | 'out' | 'torch' | 'block' | 'thrust' | 'pull';
-type ItemKind = 'sword' | 'rsword' | 'greatblade' | 'hoe' | 'axe' | 'hammer' | 'tongs' | 'spear' | 'bow' | 'torch' | 'heater' | 'round' | 'stick';
+type ItemKind = 'sword' | 'rsword' | 'greatblade' | 'hoe' | 'axe' | 'hammer' | 'tongs' | 'spear' | 'bow' | 'torch' | 'heater' | 'round' | 'stick' | 'spade' | 'sickle' | 'bell' | 'censer';
 
 interface Rig { leg: number; torso: number; head: number; tw: number; hw: number; armW: number; legW: number; armLen: number; stoop: number; k: number }
 const RIG_ADULT: Rig = { leg: 7, torso: 8, head: 8, tw: 4, hw: 4, armW: 2, legW: 3, armLen: 7, stoop: 0, k: 1 };
@@ -287,6 +292,8 @@ interface Garb {
   shirt: Ramp; sleeve: Ramp; pants: Ramp; boots: Ramp;
   skirt?: Ramp; robe?: Ramp; apron?: Ramp; belt?: Ramp; tabard?: Ramp; trim?: Ramp; cape?: Ramp;
   plate?: boolean; quilt?: boolean; torn?: boolean; bones?: boolean; quiver?: boolean; symbol?: boolean; beard?: boolean; emblem?: boolean;
+  /** 背の荷（第6段階の職業）：薬草籠・背負子。 */
+  basket?: boolean; pack?: boolean;
   hat: 'none' | 'straw' | 'hood' | 'cowl' | 'kettle' | 'horned';
   hatR?: Ramp;
   face: 'human' | 'zombie' | 'skull' | 'helm';
@@ -428,7 +435,7 @@ function drawHuman(b: Buf, g: Garb, r: Rig, v: View, ps: Pose, rNear: boolean): 
   const legsP = () => part(b, (t) => drawLegs(t, g, r, v, hipY, ps, rNear));
   const torsoP = () => part(b, (t) => drawTorso(t, g, r, v, ys, hipY, ps));
   const headP = () => part(b, (t) => drawHead(t, g, r, v, hx, yh, ys));
-  const backP = () => { if (g.quiver || g.cape) part(b, (t) => drawBackAcc(t, g, r, v, ys, hipY)); };
+  const backP = () => { if (g.quiver || g.cape || g.basket || g.pack) part(b, (t) => drawBackAcc(t, g, r, v, ys, hipY)); };
 
     if (v === 0) {
     backP(); legsP(); torsoP(); headP();
@@ -659,6 +666,21 @@ function drawBackAcc(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number)
           t.p(x, y, C[2]);
         }
       }
+    }
+  }
+  // 薬師の薬草籠・行商人の背負子（§26 G）。
+  if (g.basket || g.pack) {
+    const W = g.pack ? WOOD : STRAW, top = ys - (g.pack ? 3 : 1), bot = ys + (g.pack ? 6 : 4);
+    if (v === 3) {
+      for (let y = top; y <= bot; y++) for (let x = -tw + 1; x <= tw - 2; x++) t.p(x, y, (y + x) % 3 === 0 ? W[2] : W[1]);
+      if (g.pack) { t.hl(-tw + 1, tw - 2, top, W[0]); t.p(-1, top - 1, ROPE[1]); t.p(0, top - 1, ROPE[1]); }
+      else { t.p(-1, top - 1, HERB_G[1]); t.p(1, top - 1, HERB_G[0]); t.p(0, top - 2, HERB_G[1]); }
+    } else if (v === 1) {
+      for (let y = top; y <= bot; y++) for (let x = tw - 2; x <= tw; x++) t.p(x, y, x === tw ? W[2] : W[1]);
+      if (!g.pack) { t.p(tw - 1, top - 1, HERB_G[1]); t.p(tw, top - 2, HERB_G[0]); }
+    } else {
+      t.p(-tw, top + 1, W[2]); t.p(tw - 1, top + 1, W[2]);
+      if (g.pack) t.hl(-tw + 1, tw - 2, top - 1, W[1]);
     }
   }
   if (g.quiver) {
@@ -916,6 +938,27 @@ function drawItem(t: Buf, kind: ItemKind, gx: number, gy: number, ang: number, v
       seg(-7, 3, WOOD[2]);
       dot(3, 0, WOOD[1]);
       return null;
+    case 'spade':
+      seg(-5, 6, WOOD[1]);
+      for (let s = 7; s <= 9; s++) for (let o = -1; o <= 1; o++) dot(s, o, o === -1 ? IRON[0] : IRON[1]);
+      dot(10, 0, IRON[2]);
+      return null;
+    case 'sickle':
+      seg(-1, 2, WOOD[1]);
+      dot(3, 0, IRON[1]); dot(4, 1, IRON[1]); dot(4, 2, STEEL[0]); dot(3, 3, IRON[2]);
+      return null;
+    case 'bell':
+      seg(-1, 1, WOOD[1]);
+      for (let o = -1; o <= 1; o++) { dot(2, o, BRONZE[1]); dot(3, o, BRONZE[o === -1 ? 0 : 2]); }
+      dot(4, 0, BRONZE[2]);
+      return null;
+    case 'censer': {
+      seg(-1, 3, IRON_D[2]);
+      dot(4, 0, BRONZE[1]); dot(5, 0, BRONZE[2]); dot(4, 1, BRONZE[0]); dot(5, 1, BRONZE[1]);
+      const [sx, sy] = at(4);
+      t.p(sx, sy - 2, withA(hex('#c8c4b8'), 150)); t.p(sx + 1, sy - 3, withA(hex('#c8c4b8'), 100));
+      return null;
+    }
     case 'axe':
       seg(-2, 7, WOOD[1]);
       for (let s = 5; s <= 7; s++) { dot(s, 1, IRON[1]); dot(s, 2, s === 5 ? IRON[2] : IRON[1]); dot(s, 3, STEEL[0]); }
@@ -1248,6 +1291,11 @@ function lookGarb(look: ResidentLook): { g: Garb; rig: Rig; job: Job } {
     case 'blacksmith': g.apron = LEATHER; g.sleeve = skin; break;
     case 'priest': g.robe = ROBE; g.shirt = ROBE; g.sleeve = ROBE; g.skirt = undefined; g.hat = 'cowl'; g.hatR = ROBE; g.symbol = true; g.belt = ROPE; break;
     case 'watchman': g.shirt = GAMB; g.sleeve = GAMB; g.quilt = true; g.hat = 'kettle'; g.skirt = undefined; break;
+    case 'gravekeeper': g.robe = CLOAK_BLACK; g.shirt = CLOAK_BLACK; g.sleeve = CLOAK_BLACK; g.skirt = undefined; g.hat = 'hood'; g.hatR = CLOAK_BLACK; g.belt = ROPE; break;
+    case 'herbalist': g.apron = HERB_G; g.basket = true; g.belt = ROPE; break;
+    case 'peddler': g.pack = true; g.hat = 'hood'; g.hatR = LEATHER; g.belt = LEATHER; break;
+    case 'bellringer': g.shirt = GAMB; g.belt = ROPE; break;
+    case 'exorcist': g.robe = ASH_CLOAK; g.shirt = ASH_CLOAK; g.sleeve = ASH_CLOAK; g.skirt = undefined; g.hat = 'cowl'; g.hatR = ASH_CLOAK; g.symbol = true; g.belt = ROPE; break;
     default: break;
   }
   const rig = child ? RIG_CHILD : elder ? RIG_ELDER : RIG_ADULT;
@@ -1262,6 +1310,11 @@ function toolsOf(job: Job, elder: boolean): { R?: ItemKind; L?: ItemKind } {
     case 'carpenter': return { R: 'hammer' };
     case 'blacksmith': return { R: 'hammer', L: 'tongs' };
     case 'watchman': return { R: 'spear' };
+    case 'gravekeeper': return { R: 'spade' };
+    case 'herbalist': return { R: 'sickle' };
+    case 'peddler': return { R: 'stick' };
+    case 'bellringer': return { R: 'bell' };
+    case 'exorcist': return { R: 'censer' };
     default: return elder && job === 'none' ? { R: 'stick' } : {};
   }
 }
@@ -1271,7 +1324,7 @@ function residentPose(job: Job, elder: boolean, v: View, pose: ResidentPose, f: 
   const tools = toolsOf(job, elder);
   ps.itemR = tools.R;
   ps.itemL = tools.L;
-  const pole = ps.itemR === 'hoe' || ps.itemR === 'spear' || ps.itemR === 'stick';
+  const pole = ps.itemR === 'hoe' || ps.itemR === 'spear' || ps.itemR === 'stick' || ps.itemR === 'spade';
   if (pole) ps.R = 'staff';
   switch (pose) {
     case 'idle': ps.headDy = f; break;

@@ -21,6 +21,7 @@ import { variantFor, applyVariant } from './undead';
 import * as Miasma from './miasma';
 import { skill, practice } from './skills';
 import * as Work from './work';
+import * as Jobs from './jobs';
 import { heroOf as heroOfGame, mark as heroMark } from './hero';
 
 /** 運べる量の基本（鉄・食料・薬草・木材・石を合わせて）。 */
@@ -262,6 +263,19 @@ export function deliver(g: Game, s: Settlement): string {
   if (!parts.length) return '納める物を持っていない。';
   const hr = heroOfGame(g);
   if (hr && s.id !== hr.sid) { practice(g, hr, 'carry', 60); practice(g, hr, 'talk', 20); heroMark(g, 'deliver'); }
+  // 行商人なら、礼の物を受け取る（§26 G）。
+  if (hr && hr.job === 'peddler' && s.id !== hr.sid) {
+    const total = parts.reduce((a, p) => a + Number(p.split('+')[1] ?? 0), 0);
+    const gift = Jobs.gift(g, s, 'food', Math.max(4, total));
+    if (gift) {
+      const n = Math.min(gift.amt, carryMax(g) - load(g));
+      if (n > 0) {
+        s.stock[gift.res] -= n;
+        g.knight.carrying[gift.res] = (g.knight.carrying[gift.res] ?? 0) + n;
+        parts.push(`礼に${RES_NAMES[gift.res]} ${n}を受け取った`);
+      }
+    }
+  }
   g.play('pick_up', g.knight.x, g.knight.y);
   g.addLog(`${s.name}の蓄えに、運んできた物を納めた。（${parts.join('・')}）`, 'good', s.id !== g.boundSid);
   g.addFx({ kind: 'text', x: g.knight.x, y: g.knight.y, z: 34, life: 1.4, text: parts.join(' ') });
