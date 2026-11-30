@@ -83,7 +83,10 @@ const WOOD = ramp('#7a5a37');
 const STRAW = ramp('#ae955c', 0.25, 0.3);
 const LINEN = ramp('#867e69');
 const ROPE = ramp('#8c8064');
-const BONE = ramp('#cbc2a4', 0.3, 0.3);
+const BONE = ramp('#a59c82', 0.3, 0.38); // 古い骨：明るすぎず、暗い体の中で差し色になる程度
+const RIB_GAP = hex('#1f1b18'); // 肋骨の間（抜けて背景が見えると細かくなりすぎる）
+const SK_RAG = ramp('#4a4136', 0.2, 0.3); // 骸骨兵の腰布
+const SK_EYE = hex('#d0502e');
 const ZSKIN = ramp('#7b8868', 0.2, 0.32);
 const ZRAG = ramp('#57503f');
 const HOOD = ramp('#4d5338');
@@ -93,7 +96,6 @@ const LORD = ramp('#3d3b40', 0.25, 0.3);
 const LORD_RAG = ramp('#4c1f1b', 0.15, 0.3);
 const HORN = ramp('#6a5d4a', 0.3, 0.3);
 const EMBER = hex('#f08a40');
-const DULLRED = hex('#a0402c');
 const ZEYE = hex('#cdc68e');
 const STRING = hex('#d8d0b8', 210);
 const FL = [hex('#fff3c0'), hex('#f7c65a'), hex('#e2802e'), hex('#a8421c')];
@@ -297,7 +299,8 @@ const RIG_ADULT_F: Rig = { ...RIG_ADULT, torso: 8, armLen: 7 };
 const RIG_CHILD: Rig = { leg: 6, torso: 6, head: 5, tw: 2, hw: 2, armW: 1, legW: 1, armLen: 5, stoop: 0, k: 0.8 };
 const RIG_ELDER: Rig = { ...RIG_ADULT, leg: 10, stoop: 1 };
 const RIG_ZOMBIE: Rig = { ...RIG_ADULT, stoop: 2 };
-const RIG_SKEL: Rig = { leg: 13, torso: 10, head: 5, tw: 3, hw: 2, armW: 1, legW: 1, armLen: 10, stoop: 0, k: 1.3 };
+// 骸骨兵 30（円錐の兜の先まで）：首の骨が見え、住民より細く高い。
+const RIG_SKEL: Rig = { leg: 13, torso: 10, head: 5, neck: 1, tw: 3, hw: 2, armW: 1, legW: 1, armLen: 10, stoop: 0, k: 1.3 };
 const RIG_LORD: Rig = { leg: 18, torso: 16, head: 9, tw: 6, hw: 4, armW: 3, legW: 3, armLen: 15, stoop: 0, k: 2 };
 
 interface Garb {
@@ -456,7 +459,7 @@ function drawHuman(b: Buf, g: Garb, r: Rig, v: View, ps: Pose, rNear: boolean): 
     if (res.f) flames.push(res.f);
     if (kind !== 'heater' && kind !== 'round') {
       const H = g.hand ?? g.skin;
-      if (g.bones) b.p(hx2, hy2, H[0]);
+      if (g.bones) b.p(hx2, hy2, H[1]);
       else b.rect(hx2, hy2, a, a, H[1]);
     }
   };
@@ -471,6 +474,7 @@ function drawHuman(b: Buf, g: Garb, r: Rig, v: View, ps: Pose, rNear: boolean): 
   const torsoP = () => part(b, (t) => drawTorso(t, g, r, v, ys, hipY, ps));
   const headP = () => part(b, (t) => {
     // 首：頭と肩を分ける細い段（頭巾や兜は首まで覆う）。
+    if (r.neck && g.face === 'skull') for (let y = yh + r.head; y < ys; y++) t.p(v === 1 ? hx : hx - 1, y, BONE[2]);
     if (r.neck && g.face !== 'helm' && g.face !== 'skull') for (let y = yh + r.head; y < ys; y++) t.hl(v === 1 ? hx - 2 : hx - 1, v === 1 ? hx - 1 : hx, y, g.skin[2]);
     drawHead(t, g, r, v, hx, yh, ys);
   });
@@ -502,10 +506,13 @@ function drawLegs(t: Buf, g: Garb, r: Rig, v: View, hipY: number, ps: Pose, rNea
       const left = (v === 0) === (s === 0);
       const yb = -1 - ps.lift[s];
       if (g.bones) {
-        const x = left ? -2 : 1;
-        t.vl(x, hipY, yb, BONE[1]);
-        t.p(x, hipY + Math.floor((yb - hipY) / 2), BONE[0]);
-        t.p(left ? x - 1 : x + 1, yb, BONE[2]);
+        // 腿の骨・膝の節・すねの骨・足。膝は外へ一つ張り出す。
+        const x = left ? -2 : 1, out = left ? -1 : 1;
+        const knee = hipY + Math.floor((yb - hipY) / 2);
+        t.vl(x, hipY, knee - 1, BONE[1]);
+        t.p(x, knee, BONE[0]); t.p(x + out, knee, BONE[2]);
+        t.vl(x, knee + 1, yb, left ? BONE[1] : BONE[2]);
+        t.p(x + out, yb, BONE[2]);
         continue;
       }
       const x0 = left ? -lw : 0;
@@ -538,7 +545,8 @@ function drawLegs(t: Buf, g: Garb, r: Rig, v: View, hipY: number, ps: Pose, rNea
       const x = xTop + Math.round((dx * (y - hipY)) / n);
       xb = x;
       if (g.bones) {
-        t.p(x, y, far ? BONE[2] : BONE[1]);
+        t.p(x, y, far ? BONE[2] : y === hipY + Math.floor(n / 2) ? BONE[0] : BONE[1]);
+        if (y === hipY + Math.floor(n / 2)) t.p(x - 1, y, far ? BONE[3] : BONE[2]); // 膝
         continue;
       }
       const R = y >= yb - 1 ? g.boots : g.pants;
@@ -553,7 +561,16 @@ function drawArm(t: Buf, g: Garb, r: Rig, v: View, s: Side, sx: number, sy: numb
   const a = r.armW;
   if (g.bones) {
     t.line(sx, sy, hx, hy, far ? BONE[2] : BONE[1]);
-    t.p(sx, sy, BONE[0]);
+    t.p(Math.round((sx + hx) / 2), Math.round((sy + hy) / 2), far ? BONE[1] : BONE[0]); // 肘
+    if (s === 'R' && !far) {
+      // 剣の腕にだけ錆びた肩当て（左右で形が違い、骨だけの棒にならない）。
+      const outward = v === 1 ? 0 : ((v === 0) === (s === 'R')) ? -1 : 1;
+      const px = v === 1 ? sx - 1 : outward < 0 ? sx - 1 : sx - 1;
+      t.rect(px, sy - 1, 3, 2, IRON_D[1]);
+      t.hl(px, px + 2, sy - 1, IRON_D[0]);
+      t.p(outward < 0 ? px : px + 2, sy + 1, IRON_D[2]);
+      t.p(px + 1, sy, RUSTY[2]);
+    } else t.p(sx, sy, far ? BONE[1] : BONE[0]);
     return;
   }
   const S = g.sleeve;
@@ -585,18 +602,43 @@ function drawArm(t: Buf, g: Garb, r: Rig, v: View, s: Side, sx: number, sy: numb
 function drawTorso(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number, ps: Pose): void {
   const tw = r.tw;
   if (g.bones) {
-    const B = BONE;
+    // 肋骨の籠（間は暗く埋める）・背骨・腰の帯と腰布。
+    const B = BONE, cage = 6;
     if (v !== 1) {
-      t.hl(-tw, tw - 1, ys, B[v === 0 ? 0 : 1]);
-      for (const i of [2, 4]) t.hl(-tw + (i > 3 ? 1 : 0), tw - 1 - (i > 3 ? 1 : 0), ys + i, B[1]);
-      t.vl(-1, ys, hipY - 1, v === 0 ? B[2] : B[1]);
-      t.hl(-2, 1, hipY - 1, B[1]);
-      t.p(-1, hipY - 1, B[0]);
+      for (let i = 0; i < cage; i++) {
+        const y = ys + i, half = i === 0 ? tw : i >= cage - 2 ? tw - 1 : tw;
+        for (let x = -half; x <= half - 1; x++) {
+          let c: Col = i % 2 === 1 ? RIB_GAP : x === -half ? B[1] : x === half - 1 ? B[2] : B[1];
+          if (i === 0) c = v === 0 ? (x === -half || x === half - 1 ? B[1] : B[0]) : B[1];
+          t.p(x, y, c);
+        }
+      }
+      if (v === 0) t.vl(-1, ys + 1, ys + cage - 2, B[0]); // 胸の骨
+      else { t.vl(-1, ys + 1, ys + cage - 1, B[2]); t.p(-tw + 1, ys + 1, B[1]); t.p(tw - 2, ys + 1, B[2]); }
+      for (let y = ys + cage; y < hipY - 1; y++) t.p(-1, y, (y - ys) % 2 ? B[1] : B[2]); // 背骨
     } else {
-      t.hl(-1, 1, ys, B[1]);
-      t.vl(1, ys, hipY - 1, B[1]);
-      for (const i of [2, 4]) t.hl(-2, 1, ys + i, B[1]);
-      t.hl(-1, 2, hipY - 1, B[1]);
+      for (let i = 0; i < cage; i++) {
+        const y = ys + i, a = i === 0 ? -1 : i >= cage - 2 ? -1 : -2;
+        for (let x = a; x <= 1; x++) t.p(x, y, x === 1 ? B[2] : i % 2 === 1 && x < 1 ? RIB_GAP : x === a ? B[0] : B[1]);
+      }
+      for (let y = ys + cage; y < hipY - 1; y++) t.p(1, y, (y - ys) % 2 ? B[1] : B[2]);
+    }
+    // 腰の帯と、前後に垂れた破れた腰布（骨盤を隠し、腰に暗い塊を作る）
+    const R = SK_RAG, by = hipY - 1;
+    if (v !== 1) {
+      t.hl(-tw + 1, tw - 2, by, LEATHER[2]);
+      for (let y = by + 1; y <= by + 5; y++) for (let x = -2; x <= 1; x++) {
+        if (y >= by + 4 && hash(x, y, 41 + v) < 0.45) continue;
+        t.p(x, y, x === -2 ? R[0] : x === 1 ? R[2] : R[1]);
+      }
+      if (v === 0) t.p(0, by, RUSTY[0]); // 留め金
+    } else {
+      t.hl(-2, 2, by, LEATHER[2]);
+      for (let y = by + 1; y <= by + 4; y++) for (let x = -2; x <= 1; x++) {
+        if (y >= by + 3 && hash(x, y, 43) < 0.45) continue;
+        if (x === -1 && y > by + 1) continue; // 前と後ろの二枚の間
+        t.p(x + ps.hem * (y - by > 2 ? 1 : 0), y, x <= -1 ? R[1] : R[2]);
+      }
     }
     return;
   }
@@ -1059,29 +1101,45 @@ function drawHelm(t: Buf, g: Garb, r: Rig, v: View, hx: number, x0: number, x1: 
   }
 }
 
-function drawSkull(t: Buf, g: Garb, v: View, hx: number, x0: number, x1: number, yh: number, yb: number, eyeY: number): void {
+function drawSkull(t: Buf, g: Garb, v: View, hx: number, x0: number, x1: number, yh: number, yb: number, _eyeY: number): void {
   const B = BONE;
+  // 頭蓋：上 2 段は兜に隠れ、目の穴・鼻の穴・歯の 3 段が見える。顎は一回り細い。
   for (let y = yh; y <= yb; y++) {
     for (let x = x0; x <= x1; x++) {
-      if ((x === x0 || x === x1) && (y === yh || y >= yb - 1)) continue;
-      if (v === 1 && y >= yb - 1 && x > x1 - 2) continue;
-      t.p(x, y, y === yh || x === x0 ? B[0] : x === x1 ? B[2] : B[1]);
+      if (y === yb && (x === x0 || x === x1)) continue;
+      if (v === 1 && y === yb && x === x1 - 1) continue;
+      t.p(x, y, x === x0 ? B[0] : x === x1 ? B[2] : B[1]);
     }
   }
+  const ey = yh + 2;
   if (v === 0) {
-    for (const ex of [hx - 2, hx + 1]) { t.p(ex, eyeY - 1, SLIT); t.p(ex, eyeY, SLIT); }
-    if (g.eye) { t.p(hx - 2, eyeY, g.eye); t.p(hx + 1, eyeY, g.eye); }
-    t.p(hx - 1, eyeY + 1, SLIT);
-    for (let x = x0 + 1; x <= x1 - 1; x++) if (x % 2 === 0) t.p(x, yb - 1, SLIT);
-    t.hl(x0 + 1, x1 - 1, yb, B[2]);
+    t.p(hx - 2, ey, g.eye ?? SLIT); t.p(hx + 1, ey, g.eye ?? SLIT);
+    t.p(hx, ey + 1, SLIT);
+    t.p(hx - 1, yb, SLIT); t.p(hx + 1 - 1, yb, B[2]);
   } else if (v === 1) {
-    t.p(x0 + 1, eyeY - 1, SLIT); t.p(x0 + 1, eyeY, SLIT);
-    if (g.eye) t.p(x0 + 1, eyeY, g.eye);
-    t.p(x0, eyeY + 1, SLIT);
-    t.p(x0 + 1, yb - 1, SLIT);
-    t.p(x0 + 3, yb - 1, SLIT);
+    t.p(x0 + 1, ey, g.eye ?? SLIT);
+    t.p(x0, ey + 1, SLIT);
+    t.p(x0 + 1, yb, SLIT);
+    t.p(x1, ey + 1, B[3]);
   } else {
-    t.p(hx - 1, yh + 2, B[2]);
+    t.vl(hx - 1, ey, yb - 1, B[2]);
+  }
+  // 錆びた鉄の円錐の兜：先が尖り、前には鼻当て。縁は張り出さない（帽子に見えないように）。
+  const I = IRON_D, rim = yh + 1;
+  if (v === 1) {
+    t.p(hx, yh - 2, I[1]);
+    t.hl(hx - 1, hx + 1, yh - 1, I[1]); t.p(hx - 1, yh - 1, I[0]);
+    t.hl(x0, x1, yh, I[1]); t.p(x0, yh, I[0]); t.p(x1, yh, I[2]);
+    t.hl(x0, x1, rim, I[2]); t.p(x0 - 1, rim, I[2]);
+    t.p(x0 - 1, rim + 1, I[2]); // 鼻当て
+    t.p(hx + 1, rim, RUSTY[2]);
+  } else {
+    t.p(hx - 1, yh - 2, I[v === 0 ? 0 : 1]);
+    t.hl(hx - 2, hx, yh - 1, I[1]); t.p(hx - 2, yh - 1, I[0]);
+    t.hl(x0, x1, yh, I[1]); t.p(x0, yh, I[0]); t.p(x1, yh, I[2]);
+    t.hl(x0, x1, rim, I[2]);
+    t.p(x1, rim, RUSTY[2]);
+    if (v === 0) { t.p(hx - 1, rim, I[0]); t.p(hx - 1, rim + 1, I[2]); }
   }
 }
 
@@ -1095,14 +1153,14 @@ function drawItem(t: Buf, kind: ItemKind, gx: number, gy: number, ang: number, v
   switch (kind) {
     case 'sword': case 'rsword': {
       const rust = kind === 'rsword';
-      const Bl = rust ? RUSTY : STEEL, L = rust ? 8 : 9;
+      const Bl = rust ? IRON : STEEL, L = rust ? 8 : 9; // 錆びた剣も刃は鉄の灰色（腕の骨と茶色で溶けないように）、錆は点で
       seg(-2, -1, LEATHER[2]);
       dot(-3, 0, rust ? RUSTY[2] : GOLD[1]);
       for (let o = rust ? -1 : -2; o <= (rust ? 1 : 2); o++) dot(1, o, rust ? RUSTY[2] : IRON[1]);
       seg(2, L, Bl[1]);
       seg(2, Math.floor(L / 2), Bl[0]);
       dot(L + 1, 0, rust ? Bl[2] : Bl[0]);
-      if (rust) dot(5, 0, RUSTY[3]);
+      if (rust) { dot(4, 0, RUSTY[1]); dot(7, 0, RUSTY[2]); dot(L + 1, 0, RUSTY[2]); }
       return null;
     }
     case 'greatblade': {
@@ -1597,7 +1655,7 @@ const ZOMBIE_G: Garb = {
 };
 const SKEL_G: Garb = {
   skin: BONE, hand: BONE, hair: null, hairStyle: 'short', shirt: BONE, sleeve: BONE, pants: BONE, boots: BONE,
-  bones: true, hat: 'none', face: 'skull', eye: DULLRED,
+  bones: true, hat: 'none', face: 'skull', eye: SK_EYE,
 };
 const LORD_G: Garb = {
   skin: LORD, hand: LORD, hair: null, hairStyle: 'short', shirt: LORD, sleeve: LORD, pants: LORD, boots: rampOf(LORD[2]),
