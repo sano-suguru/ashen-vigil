@@ -1,5 +1,4 @@
-// 人に見せるためのゲーム画面のスクショ（タイトル・昼の村・対話・手帳・夜の襲撃・夜の村、
-// 第2段階の廃村の遠征・祭壇の主・鍛冶場・浄化した場所）を撮る。
+// 人に見せるためのゲーム画面のスクショを撮る（第1〜第6段階の場面）。
 // 先に npm run dev を起動しておく（開発時だけある window.__av を使う）。出力は tools/screens/out/game/。
 // 見栄えのため、資材を足して数日分早送りし、夜の襲撃はアンデッドと騎士の位置を並べて撮る。
 const { chromium } = require('playwright');
@@ -8,25 +7,70 @@ const path = require('path');
 const OUT = path.join(__dirname, 'out', 'game');
 fs.mkdirSync(OUT, { recursive: true });
 const BASE = process.env.BASE_URL || 'http://localhost:5173';
+// 使い方：npm run shots:game                 （すべての場面を、人に見せる 2 倍の細かさで）
+//        npm run shots:game -- 34 43         （名前が 34・43 で始まる場面だけ。名前の一部でもよい：-- review）
+//        npm run shots:game -- --light 41    （確かめ用に 1 倍の細かさで軽く撮る。SHOTS_LIGHT=1 でも同じ）
+// 選んだ場面がない部分は丸ごと飛ばし、部分の中では最後に選んだ場面を撮ったら打ち切る。
+const ARGS = process.argv.slice(2);
+const LIGHT = ARGS.includes('--light') || process.env.SHOTS_LIGHT === '1';
+const SCALE = LIGHT ? 1 : 2;
+const PICK = ARGS.filter((a) => !a.startsWith('--'));
+const want = (n) => !PICK.length || PICK.some((t) => n.startsWith(t) || n.includes(t));
+// 部分ごとの場面（撮る順）。a：タイトルから新しく始める・b：縛られた騎士の世界・c：第6段階の騎士でない主人公の世界。
+const PARTS = {
+  a: ['01_title', '34_birth', '35_childhood'],
+  b: ['02_village_day', '03_dialog', '04_notebook', '05_night_raid', '06_village_night', '07_ruin_salvage', '08_altar_lord', '09_smithy', '10_purified', '11_other_village', '12_escort', '13_settlements', '14_rite', '15_special_place', '16_legend', '17_old_records', '18_funeral', '19_epitaphs', '20_carry_corpse', '21_infected', '22_risen', '23_blight', '24_fallen_ruin', '25_fall_record', '26_variants_deadknight', '27_fog', '28_frozen_river', '29_world_record', '30_guide', '32_priest_cleansing', '33_altar_ruin', '31_world_end'],
+  c: ['36_commoner_child', '37_self_page', '38_work_farm', '39_flow_menu', '40_flowing', '41_years_later', '42_new_jobs', '43_life_review'],
+};
+const need = (part) => PARTS[part].some(want);
+const done = [];
+/** 選んだ場面なら撮る。この部分に、まだ撮る場面が残っていなければ true（呼んだ側で打ち切る）。 */
+async function shot(p, part, name) {
+  if (want(name)) {
+    await p.screenshot({ path: path.join(OUT, `${name}.png`) });
+    done.push(name);
+  }
+  const list = PARTS[part];
+  return !list.slice(list.indexOf(name) + 1).some(want);
+}
+
 (async () => {
   const b = await chromium.launch();
-  const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2 });
   const errs = [];
-  p.on('pageerror', (e) => errs.push(e.message));
+  if (need('a') || need('b')) {
+    const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: SCALE });
+    p.on('pageerror', (e) => errs.push(e.message));
+    if (need('a')) await partA(p);
+    if (need('b')) await partB(p);
+    // 次の部分を撮る前に閉じる（二つのゲームが同時に動くと、撮るのが倍ほど遅くなる）。
+    await p.close();
+  }
+  if (need('c')) await sixth(b, errs);
+  console.log(`撮った場面 ${done.length}（${LIGHT ? '1 倍・確かめ用' : '2 倍'}）：${done.join('・') || 'なし'}`);
+  console.log(errs.join('\n') || 'no errors');
+  await b.close();
+})();
+
+/** タイトル・生まれ・幼いころ（新しく始める）。 */
+async function partA(p) {
   await p.goto(`${BASE}/`);
   await p.evaluate(() => { try { localStorage.clear(); } catch {} });
   await p.reload();
   await p.waitForSelector('.howto', { timeout: 30000 });
   await p.waitForTimeout(800);
-  await p.screenshot({ path: path.join(OUT, '01_title.png') });
+  if (await shot(p, 'a', '01_title')) return;
   // 34・35. 生まれと幼いころ（第6段階 §26）
   await p.keyboard.press('KeyF');
   await p.waitForSelector('.birth', { timeout: 30000 });
   await p.waitForTimeout(2500);
-  await p.screenshot({ path: path.join(OUT, '34_birth.png') });
+  if (await shot(p, 'a', '34_birth')) return;
   await p.keyboard.press('KeyF'); await p.waitForTimeout(300); await p.keyboard.press('KeyF');
   await p.waitForTimeout(2500);
-  await p.screenshot({ path: path.join(OUT, '35_childhood.png') });
+  if (await shot(p, 'a', '35_childhood')) return;
+}
+
+/** 第1〜第5段階の場面（生まれつき縛られた騎士の世界）。 */
+async function partB(p) {
   // ここからの第5段階までの場面は、今までと同じ「縛られた騎士」の世界で撮る。
   await p.goto(`${BASE}/?seed=12345&birth=bound`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
@@ -54,7 +98,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.x = g.knight.x; r.cam.y = g.knight.y - 20;
   });
   await p.waitForTimeout(1500);
-  await p.screenshot({ path: path.join(OUT, '02_village_day.png') });
+  if (await shot(p, 'b', '02_village_day')) return;
   // 3. 住民との対話
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
@@ -66,14 +110,14 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await p.waitForTimeout(500);
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(1800);
-  await p.screenshot({ path: path.join(OUT, '03_dialog.png') });
+  if (await shot(p, 'b', '03_dialog')) return;
   await p.keyboard.press('Escape');
   // 4. 住民手帳
   await p.keyboard.press('Tab');
   await p.waitForTimeout(400);
   await p.keyboard.press('KeyS');
   await p.waitForTimeout(300);
-  await p.screenshot({ path: path.join(OUT, '04_notebook.png') });
+  if (await shot(p, 'b', '04_notebook')) return;
   await p.keyboard.press('Tab');
   // 5. 夜の襲撃（門が破られ、騎士が村の中で迎え撃つ）
   await p.evaluate(() => {
@@ -100,7 +144,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 2.8; r.cam.x = kx - ox * 20; r.cam.y = ky - oy * 20;
   });
   await p.waitForTimeout(150);
-  await p.screenshot({ path: path.join(OUT, '05_night_raid.png') });
+  if (await shot(p, 'b', '05_night_raid')) return;
   // 6. 夜の村
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
@@ -109,7 +153,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 2.0; r.cam.x = g.knight.x; r.cam.y = g.knight.y - 30; r.cam.rotIndex = 7; r.cam.angle = -Math.PI / 4;
   });
   await p.waitForTimeout(1200);
-  await p.screenshot({ path: path.join(OUT, '06_village_night.png') });
+  if (await shot(p, 'b', '06_village_night')) return;
   // ---- 第2段階 ----
   // 7. 廃村の遠征（昼。瓦礫を漁る騎士と、番人）
   await p.evaluate(async () => {
@@ -134,7 +178,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 2.8; r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = g.knight.x + 20; r.cam.y = g.knight.y - 10;
   });
   await p.waitForTimeout(900);
-  await p.screenshot({ path: path.join(OUT, '07_ruin_salvage.png') });
+  if (await shot(p, 'b', '07_ruin_salvage')) return;
   // 8. 祭壇の主（なぎ払いの予兆）
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
@@ -152,7 +196,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   });
   await p.evaluate(() => { window.__upd2 = window.__av.game.update; window.__av.game.update = () => {}; });
   await p.waitForTimeout(700);
-  await p.screenshot({ path: path.join(OUT, '08_altar_lord.png') });
+  if (await shot(p, 'b', '08_altar_lord')) return;
   await p.evaluate(() => { window.__av.game.update = window.__upd2; });
   // 9. 鍛冶場（三段目）で武具を頼む
   await p.evaluate(() => {
@@ -173,7 +217,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await p.waitForTimeout(600);
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(1600);
-  await p.screenshot({ path: path.join(OUT, '09_smithy.png') });
+  if (await shot(p, 'b', '09_smithy')) return;
   await p.keyboard.press('Escape');
   // 10. 浄化した廃村（夕暮れ、畑と回収に来た住民）
   await p.evaluate(async () => {
@@ -190,7 +234,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 2.4; r.cam.x = s.x; r.cam.y = s.y + 20;
   });
   await p.waitForTimeout(1000);
-  await p.screenshot({ path: path.join(OUT, '10_purified.png') });
+  if (await shot(p, 'b', '10_purified')) return;
   // ---- 第3段階：世界の層 ----
   // 11. 騎士のいる柵の村（NPC の騎士と、そこで暮らす住民）
   await p.evaluate(() => {
@@ -209,7 +253,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 2.2; r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = v.x + 20; r.cam.y = v.y + 30;
   });
   await p.waitForTimeout(900);
-  await p.screenshot({ path: path.join(OUT, '11_other_village.png') });
+  if (await shot(p, 'b', '11_other_village')) return;
   // 12. 移り住みを頼まれた住民を連れて歩く（案内・護衛）
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
@@ -224,13 +268,13 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 3.0; r.cam.x = g.knight.x - 20; r.cam.y = g.knight.y;
   });
   await p.waitForTimeout(800);
-  await p.screenshot({ path: path.join(OUT, '12_escort.png') });
+  if (await shot(p, 'b', '12_escort')) return;
   // 13. 住民手帳の「集落」の頁
   await p.keyboard.press('Tab');
   await p.waitForTimeout(400);
   await p.keyboard.press('Tab');
   await p.waitForTimeout(800);
-  await p.screenshot({ path: path.join(OUT, '13_settlements.png') });
+  if (await shot(p, 'b', '13_settlements')) return;
   await p.keyboard.press('Escape');
   // 14. 騎士のいない聖堂で、縛られ直す儀式
   await p.evaluate(() => {
@@ -248,7 +292,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await p.waitForTimeout(600);
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(3500);
-  await p.screenshot({ path: path.join(OUT, '14_rite.png') });
+  if (await shot(p, 'b', '14_rite')) return;
   await p.keyboard.press('Escape');
   await p.evaluate(() => { window.__av.game.update = window.__upd3; });
   // ---- 第4段階：世界の個性 ----
@@ -267,7 +311,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 2.2; r.cam.x = s.x; r.cam.y = (s.y + s.altarY) / 2 + 20;
   });
   await p.waitForTimeout(1800);
-  await p.screenshot({ path: path.join(OUT, '15_special_place.png') });
+  if (await shot(p, 'b', '15_special_place')) return;
   // 16. 目印を調べて、言い伝えを読む
   await p.evaluate(() => {
     const { game: g } = window.__av;
@@ -280,7 +324,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await p.waitForTimeout(400);
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(3500);
-  await p.screenshot({ path: path.join(OUT, '16_legend.png') });
+  if (await shot(p, 'b', '16_legend')) return;
   await p.keyboard.press('Escape');
   // 17. 住民手帳の「古い記録」の頁（いくつか場所を訪ねたことにする）
   await p.evaluate(() => {
@@ -293,7 +337,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await p.waitForTimeout(400);
   await p.keyboard.press('Tab');
   await p.waitForTimeout(800);
-  await p.screenshot({ path: path.join(OUT, '17_old_records.png') });
+  if (await shot(p, 'b', '17_old_records')) return;
   await p.keyboard.press('Escape');
   // ---- 第5段階：弔いと記憶 ----
   // 18. 墓地で弔う司祭と、弔いを待つ亡骸（昼）
@@ -329,7 +373,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 3.0; r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = gp.x + 10; r.cam.y = gp.y + 10;
   });
   await p.waitForTimeout(900);
-  await p.screenshot({ path: path.join(OUT, '18_funeral.png') });
+  if (await shot(p, 'b', '18_funeral')) return;
   // 19. 墓地の墓碑を読む
   await p.evaluate(() => {
     const { game: g } = window.__av;
@@ -340,7 +384,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   });
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(6000);
-  await p.screenshot({ path: path.join(OUT, '19_epitaphs.png') });
+  if (await shot(p, 'b', '19_epitaphs')) return;
   await p.keyboard.press('Escape');
   await p.evaluate(() => { window.__av.game.update = window.__upd5; });
   // 20. 騎士が亡骸を担いで運ぶ
@@ -360,7 +404,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 3.2; r.cam.x = g.knight.x; r.cam.y = g.knight.y - 6;
   });
   await p.waitForTimeout(700);
-  await p.screenshot({ path: path.join(OUT, '20_carry_corpse.png') });
+  if (await shot(p, 'b', '20_carry_corpse')) return;
   // 21. 感染した住民（顔が青白く、斑が出る）と、その話
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
@@ -377,7 +421,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await p.waitForTimeout(400);
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(2600);
-  await p.screenshot({ path: path.join(OUT, '21_infected.png') });
+  if (await shot(p, 'b', '21_infected')) return;
   await p.keyboard.press('Escape');
   await p.evaluate(() => { window.__av.game.update = window.__upd6; });
   // 22. 夜、弔われなかった住民がその人の姿と名前のまま起き上がる
@@ -399,7 +443,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 3.0; r.cam.x = house.doorX; r.cam.y = house.doorY + 30;
   });
   await p.waitForTimeout(900);
-  await p.screenshot({ path: path.join(OUT, '22_risen.png') });
+  if (await shot(p, 'b', '22_risen')) return;
   await p.evaluate(() => { window.__av.game.update = window.__upd7; });
   // 23. 穢れの広がり（浄化していない祭壇の周りの黒い地面と、枯れた木）
   await p.evaluate(() => {
@@ -415,7 +459,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 2.0; r.cam.x = s.x + s.r * 0.9; r.cam.y = s.y + 40;
   });
   await p.waitForTimeout(1500);
-  await p.screenshot({ path: path.join(OUT, '23_blight.png') });
+  if (await shot(p, 'b', '23_blight')) return;
   // 24. 陥落した集落の跡（骨と瓦礫）と、最後の記録
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
@@ -433,7 +477,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 2.4; r.cam.x = v.x; r.cam.y = v.y + 20;
   });
   await p.waitForTimeout(1200);
-  await p.screenshot({ path: path.join(OUT, '24_fallen_ruin.png') });
+  if (await shot(p, 'b', '24_fallen_ruin')) return;
   await p.evaluate(() => {
     const { game: g } = window.__av;
     const v = g.settlement(window.__fallen);
@@ -443,7 +487,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   });
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(6000);
-  await p.screenshot({ path: path.join(OUT, '25_fall_record.png') });
+  if (await shot(p, 'b', '25_fall_record')) return;
   await p.keyboard.press('Escape');
   await p.evaluate(() => { window.__av.game.update = window.__upd8; });
   // 26. 変わり種と屍騎士（夜、野営地）
@@ -461,7 +505,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 3.0; r.cam.x = cx; r.cam.y = cy + 30;
   });
   await p.waitForTimeout(900);
-  await p.screenshot({ path: path.join(OUT, '26_variants_deadknight.png') });
+  if (await shot(p, 'b', '26_variants_deadknight')) return;
   await p.evaluate(() => { window.__av.game.update = window.__upd9; });
   // 27. 霧の朝の村
   await p.evaluate(() => {
@@ -474,7 +518,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 2.2; r.cam.x = g.knight.x; r.cam.y = g.knight.y - 20;
   });
   await p.waitForTimeout(1500);
-  await p.screenshot({ path: path.join(OUT, '27_fog.png') });
+  if (await shot(p, 'b', '27_fog')) return;
   // 28. 冬、凍った川
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
@@ -485,17 +529,17 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 2.4; r.cam.x = pt.x; r.cam.y = pt.y;
   });
   await p.waitForTimeout(1500);
-  await p.screenshot({ path: path.join(OUT, '28_frozen_river.png') });
+  if (await shot(p, 'b', '28_frozen_river')) return;
   // 29. 住民手帳の「この世界の記録」の頁
   await p.evaluate(() => { const g = window.__av.game; g.fallSeen = g.settlements.filter((s) => s.fallen).map((s) => s.id); });
   await p.keyboard.press('Tab'); await p.waitForTimeout(300);
   await p.keyboard.press('Tab'); await p.waitForTimeout(300);
   await p.keyboard.press('Tab'); await p.waitForTimeout(300);
   await p.keyboard.press('Tab'); await p.waitForTimeout(800);
-  await p.screenshot({ path: path.join(OUT, '29_world_record.png') });
+  if (await shot(p, 'b', '29_world_record')) return;
   // 30. 手帳の手引き
   await p.keyboard.press('Tab'); await p.waitForTimeout(800);
-  await p.screenshot({ path: path.join(OUT, '30_guide.png') });
+  if (await shot(p, 'b', '30_guide')) return;
   await p.keyboard.press('Escape');
   // 32. 祭壇の跡（鎮まりかけ）で、司祭が名もない骨を弔う（§20）
   await p.evaluate(async () => {
@@ -521,7 +565,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     r.cam.zoom = 2.6; r.cam.x = (b0.x + s.altarX) / 2; r.cam.y = (b0.y + s.altarY) / 2 + 10;
   });
   await p.waitForTimeout(1400);
-  await p.screenshot({ path: path.join(OUT, '32_priest_cleansing.png') });
+  if (await shot(p, 'b', '32_priest_cleansing')) return;
   // 33. 祭壇の跡を調べる（穢れの残りと、弔われていない骨）
   await p.evaluate(() => {
     const { game: g } = window.__av;
@@ -531,21 +575,18 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   });
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(6000);
-  await p.screenshot({ path: path.join(OUT, '33_altar_ruin.png') });
+  if (await shot(p, 'b', '33_altar_ruin')) return;
   await p.keyboard.press('Escape');
   await p.evaluate(() => { window.__av.game.update = window.__upd10; });
   // 31. 世界の終わり：次の世界へ引き継ぐ人を選ぶ
   await p.evaluate(() => { const g = window.__av.game; g.fallen = true; g.addLog('聖堂は崩れ、騎士はもう目覚めない。', 'death', true); window.__av.ui.fallen(g); });
   await p.waitForTimeout(1200);
-  await p.screenshot({ path: path.join(OUT, '31_world_end.png') });
-  await sixth(b, errs);
-  console.log(errs.join('\n') || 'no errors');
-  await b.close();
-})();
+  if (await shot(p, 'b', '31_world_end')) return;
+}
 
 /** 第6段階（§26）の場面：騎士でない主人公の暮らし・手帳・仕事・時を流す・新しい職業・共に戦う・振り返り。 */
 async function sixth(b, errs) {
-  const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2 });
+  const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: SCALE });
   p.on('pageerror', (e) => errs.push('6: ' + e.message));
   await p.goto(`${BASE}/?seed=777&birth=farmer`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
@@ -559,11 +600,11 @@ async function sixth(b, errs) {
     r.cam.zoom = 3.0; r.cam.x = k.x; r.cam.y = k.y;
   });
   await p.waitForTimeout(1500);
-  await p.screenshot({ path: path.join(OUT, '36_commoner_child.png') });
+  if (await shot(p, 'c', '36_commoner_child')) return;
   // 37. 手帳「あなた」の頁
   await p.evaluate(() => { const r = window.__av.game.resident(window.__av.game.knight.rid); r.skills = { ...r.skills, farm: 34, gather: 12, talk: 18 }; window.__av.ui.self(window.__av.game); });
   await p.waitForTimeout(1200);
-  await p.screenshot({ path: path.join(OUT, '37_self_page.png') });
+  if (await shot(p, 'c', '37_self_page')) return;
   await p.keyboard.press('Escape');
   // 38. 畑の世話をする（大人になった主人公）
   await p.evaluate(async () => {
@@ -581,7 +622,7 @@ async function sixth(b, errs) {
     r.cam.zoom = 3.2; r.cam.x = g.knight.x; r.cam.y = g.knight.y;
   });
   await p.waitForTimeout(1500);
-  await p.screenshot({ path: path.join(OUT, '38_work_farm.png') });
+  if (await shot(p, 'c', '38_work_farm')) return;
   // 39〜41. 時を流す（選ぶ・流れている・◯年後）
   await p.evaluate(() => {
     const g = window.__av.game;
@@ -593,15 +634,21 @@ async function sixth(b, errs) {
     window.__av.flowMenu();
   });
   await p.waitForTimeout(2500);
-  await p.screenshot({ path: path.join(OUT, '39_flow_menu.png') });
+  if (await shot(p, 'c', '39_flow_menu')) return;
   await p.keyboard.press('Escape');
   await p.evaluate(() => window.__av.flow(5));
   await p.waitForTimeout(900);
-  await p.screenshot({ path: path.join(OUT, '40_flowing.png') });
+  if (await shot(p, 'c', '40_flowing')) return;
   await p.waitForFunction(() => window.__av.game.flowing && window.__av.game.flowing.done, null, { timeout: 60000 });
   await p.waitForTimeout(2500);
-  await p.screenshot({ path: path.join(OUT, '41_years_later.png') });
-  for (let i = 0; i < 6 && await p.evaluate(() => !!window.__av.game.flowing); i++) { await p.keyboard.press('KeyF'); await p.waitForTimeout(600); }
+  if (await shot(p, 'c', '41_years_later')) return;
+  // 止まった所（結婚の申し出など）で F を押すと、残りの年が続けて流れることがある。流れ終えて区切りの画面が出るたびに F で進め、
+  // 流れが本当に終わるまで待つ（待たずに次を撮ると、新しい職業や振り返りの上に「時が流れる」の画面が重なる）。
+  for (let i = 0; i < 240 && await p.evaluate(() => !!window.__av.game.flowing); i++) {
+    if (await p.evaluate(() => window.__av.game.flowing.done)) { await p.keyboard.press('KeyF'); await p.waitForTimeout(400); }
+    else await p.waitForTimeout(500);
+  }
+  if (await p.evaluate(() => !!window.__av.game.flowing)) errs.push('6: 時が流れる画面が閉じなかった');
   // 42. 新しい職業の住民（墓守・薬師・行商人・鐘つき・祓い手）
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
@@ -615,7 +662,7 @@ async function sixth(b, errs) {
     r.cam.zoom = 3.4; r.cam.x = s.x; r.cam.y = s.y + 80;
   });
   await p.waitForTimeout(1300);
-  await p.screenshot({ path: path.join(OUT, '42_new_jobs.png') });
+  if (await shot(p, 'c', '42_new_jobs')) return;
   await p.evaluate(() => { window.__av.game.update = window.__upd6; });
   // 43. 一生の振り返り
   await p.evaluate(() => { const g = window.__av.game; g.endByChapel(); });
@@ -624,6 +671,6 @@ async function sixth(b, errs) {
   await p.evaluate(() => { if (!document.querySelector('.review')) window.__av.review(); });
   await p.waitForSelector('.review', { timeout: 30000 });
   await p.waitForTimeout(900);
-  await p.screenshot({ path: path.join(OUT, '43_life_review.png') });
+  if (await shot(p, 'c', '43_life_review')) return;
   await p.close();
 }
