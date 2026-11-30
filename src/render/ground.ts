@@ -87,6 +87,7 @@ export class Ground {
     const X0 = cx * CHUNK, Y0 = cy * CHUNK, X1 = X0 + CHUNK, Y1 = Y0 + CHUNK;
     const hit = (o: { x: number; y: number; r: number }) => o.x + o.r > X0 && o.x - o.r < X1 && o.y + o.r > Y0 && o.y - o.r < Y1;
     const blights = world.blights.filter(hit).map((b) => ({ ...b, inner: (world.sites[b.site]?.r ?? 0) * 0.75 }));
+    const safe = world.blightSafe.filter(hit);
     const scorches = world.scorches.filter(hit);
     const frozen = world.riverMode === 'frozen', flood = world.riverMode === 'flood';
     for (let py = 0; py < CHUNK; py++) {
@@ -155,8 +156,9 @@ export class Ground {
           const streak = Math.sin(y * 0.3 + valueNoise(x / 9, y / 22, seed) * 6);
           if (streak > 0.9) { r += 18; gg += 16; b += 10; }
         }
+        const isSafe = safe.length > 0 && safe.some((z) => (x - z.x) ** 2 + (y - z.y) ** 2 < z.r * z.r);
         if (!wet) {
-          for (const bl of blights) {
+          for (const bl of isSafe ? [] : blights) {
             const dx = x - bl.x, dy = y - bl.y;
             if (Math.abs(dx) > bl.r || Math.abs(dy) > bl.r) continue;
             const dd = Math.sqrt(dx * dx + dy * dy);

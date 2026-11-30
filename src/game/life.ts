@@ -263,6 +263,8 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     for (const r of runners) flee(g, r, s, fledStory(s, victims.filter((o) => !runners.includes(o))));
     victims = victims.filter((r) => !runners.includes(r));
     if (runners.length) g.report(s, `${runners.map((r) => r.name).join('と')}が、落ちる${s.name}から逃げ延びた。`, 'info', true);
+    // 全員が逃げた時も、集落は落ちる。
+    if (!victims.length) g.checkFall(s);
   }
   // 生き残った者のうち、噛まれた者は感染することがある。
   for (const r of pool) if (!victims.includes(r) && r.alive && !r.trip && g.rng.chance(Math.min(0.25, excess * 0.02))) Funeral.infect(g, r);

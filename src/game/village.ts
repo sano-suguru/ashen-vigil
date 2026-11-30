@@ -126,7 +126,8 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
       if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (RING_R - 36)) * 2 + nearestTowerPenalty(g, s, x, y);
       if (type === 'brazier') score = Math.abs(dist(x, y, vx, vy) - (RING_R - 42)) + nearestOfType(g, s, 'brazier', x, y);
       // 墓地は聖堂の裏手（北）に、灰の碑は墓地の脇に（設計書 §19）。
-      if (type === 'graveplot') score = dist(x, y, vx + (x < vx ? -40 : 40), vy - 130) + nearestOfType(g, s, 'house', x, y) * 0.3;
+      // 墓地は聖堂の脇（東か西）に。聖堂の真裏だと屋根に隠れて見えない。
+      if (type === 'graveplot') score = Math.min(dist(x, y, vx + 125, vy - 40), dist(x, y, vx - 125, vy - 40)) + nearestOfType(g, s, 'house', x, y) * 0.3;
       if (type === 'ashstele') {
         const gp = g.bOf(s).find((b) => b.type === 'graveplot');
         score = gp ? dist(x, y, gp.x + gp.w / 2 + 24, gp.y) : dist(x, y, vx + 70, vy - 100);

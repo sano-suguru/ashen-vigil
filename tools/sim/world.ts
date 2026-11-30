@@ -8,6 +8,7 @@ import { Game } from '../../src/game/game';
 import { tier } from '../../src/game/village';
 import { defenseOf } from '../../src/game/life';
 import type { KnightInput } from '../../src/game/knight';
+import * as Funeral from '../../src/game/funeral';
 
 /** 縛られた集落に近い敵へ向かって斬るだけの、ごく単純な騎士。 */
 function autoKnight(): KnightInput | null {
@@ -48,7 +49,12 @@ function line(): void {
   });
   const trav = g.residents.filter((r) => r.alive && r.trip);
   const tk = (k: string) => trav.filter((r) => r.trip!.kind === k).length;
-  console.log(`${g.clock.day}日目  ${parts.join('  ')}  旅：開拓${tk('pioneer')}・移住${tk('migrant')}・流れ者${tk('wanderer')}`);
+  // 第5段階：弔いを待つ亡骸・感染・起き上がった者・穢れの溜まり（設計書 §19）。
+  const dead = g.residents.filter((r) => !r.alive);
+  const rest = (k: string) => dead.filter((r) => r.rest === k).length;
+  const sick = g.residents.filter((r) => r.alive && r.infectedDay != null).length;
+  const taint = g.world.sites.filter((s) => s.purified && (g.siteState[s.id].taint ?? 0) > 0).map((s) => `${g.siteState[s.id].taint}`).join(',');
+  console.log(`${g.clock.day}日目  ${parts.join('  ')}  旅：開拓${tk('pioneer')}・移住${tk('migrant')}・流れ者${tk('wanderer')}  弔：待${g.corpses.length}・埋${rest('buried')}・焼${rest('burned')}・蘇${rest('risen') + rest('slain')}  感染${sick}${taint ? `  溜まり[${taint}]` : ''}  ${g.weather}${g.world.riverMode !== 'normal' ? '・川' + (g.world.riverMode === 'frozen' ? '凍' : '増') : ''}`);
 }
 
 if (mode === 'away') { g.knight.x = 150; g.knight.y = 150; }
@@ -73,4 +79,21 @@ console.log('--- 年代記 ---');
 for (const e of g.chronicle) console.log(`${e.day}日目 ${e.text}`);
 const counts = { births: g.stats.births, deaths: g.stats.deaths };
 console.log(`集落 ${g.settlements.length}（生き残り ${g.settlements.filter((s) => !s.fallen).length}）　一人ずつ動かした住民の最大 ${maxDetailed}人　旅人の最大 ${travelersMax}人　生まれた ${counts.births}・死んだ ${counts.deaths}`);
+// 第5段階：世界に残ったもの（設計書 §19）。
+console.log('--- 世界に残ったもの ---');
+for (const s of g.settlements) {
+  const plots = Funeral.graveplots(g, s);
+  const graves = plots.reduce((n, b) => n + (b.graves?.length ?? 0), 0);
+  const ash = Funeral.ashStele(g, s)?.names?.length ?? 0;
+  const fr = s.fallRecord;
+  console.log(`${s.name}${s.fallen ? `［${s.fallenDay}日目に陥落・死者${fr?.deaths ?? '?'}・最後は${fr?.last || '?'}・逃げ延びた${fr?.fled.join('と') || 'なし'}］` : ''}  墓 ${graves}/${plots.length * 6}  灰の碑 ${ash}`);
+}
+const defiled = g.world.sites.filter((s) => (g.siteState[s.id].defiled ?? 0) > 0);
+console.log(`再び穢れた場所：${defiled.map((s) => `${s.name}×${g.siteState[s.id].defiled}`).join('・') || 'なし'}`);
+console.log(`浄化した場所：${g.world.sites.filter((s) => s.purified).map((s) => s.name).join('・') || 'なし'}`);
+const bl = g.world.sites.filter((s) => !s.purified).map((s) => Math.round(g.siteState[s.id].blight ?? 0));
+console.log(`穢れの広がり（祭壇からの半径）：${bl.join(' ')}`);
+console.log(`骨 ${g.remains.length}・焦げ跡 ${g.world.scorches.length}・弔いを待つ亡骸 ${g.corpses.length}・遊んでいる間の出来事 ${g.deeds.length}`);
+const dead = g.residents.filter((r) => !r.alive);
+console.log(`死者の行く末：埋葬 ${dead.filter((r) => r.rest === 'buried').length}・火葬 ${dead.filter((r) => r.rest === 'burned').length}・起き上がった ${dead.filter((r) => r.rest === 'risen').length}・討たれた ${dead.filter((r) => r.rest === 'slain').length}・不明 ${dead.filter((r) => !r.rest).length}`);
 console.log(`世界の終わり：${g.fallen ? '来た' : 'まだ'}　処理時間 ${Date.now() - t0}ms　保存データ ${JSON.stringify(g.save()).length}バイト`);

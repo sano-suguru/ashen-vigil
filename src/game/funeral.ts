@@ -395,6 +395,12 @@ export function onDawn(g: Game): void {
 export function updateBlight(g: Game, step: boolean): void {
   const w = g.world;
   w.blights = [];
+  // 生きている集落の柵の内側には、穢れは入らない（聖堂の灯が退ける）。
+  const safe = g.settlements.filter((s) => !s.fallen).map((s) => ({ x: s.x, y: s.y, r: RING_R + 40 }));
+  if (JSON.stringify(safe) !== JSON.stringify(w.blightSafe)) {
+    for (const z of [...safe, ...w.blightSafe]) w.dirty(z.x, z.y, z.r);
+    w.blightSafe = safe;
+  }
   for (const s of w.sites) {
     const st = g.siteState[s.id];
     if (!st) continue;

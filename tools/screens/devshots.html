@@ -9,7 +9,7 @@
 <script type="module">
 import { buildModel, MODEL_VARIANTS } from '/src/art/models.ts';
 import { getBaked, BAKE, SQ } from '/src/render/stack.ts';
-import { knightSprite, residentSprite, undeadSprite, animalSprite } from '/src/art/pixels.ts';
+import { knightSprite, residentSprite, undeadSprite, animalSprite, corpseSprite, knightCorpseSprite, risenSprite, bonesSprite } from '/src/art/pixels.ts';
 import { N_FREE, N_WALL, N_GATE, N_BLOCK, N_BUILDING } from '/src/world/world.ts';
 import { Game } from '/src/game/game.ts';
 import { computeFlow } from '/src/game/undead.ts';
@@ -159,6 +159,37 @@ if (view === 'stack') {
   put(animalSprite('deer', 1, 'walk', 1), 1060, 880);
   put(animalSprite('boar', 2, 'run', 1), 1220, 880);
   put(animalSprite('rabbit', 1, 'idle', 0), 1360, 880);
+} else if (view === 'stage5') {
+  // 第5段階：感染した住民・亡骸・起き上がった住民（その人の姿のまま）・変わり種・屍騎士・骨と、墓地・灰の碑・野営地。
+  const z = 4;
+  size(1520, 1180);
+  text('第5段階のドット絵とモデル（弔いと記憶）', 24, 18, GOLD, 2);
+  const put = (sp, x, y) => ctx.drawImage(sp.canvas, x - sp.ax * z, y - sp.ay * z, sp.canvas.width * z, sp.canvas.height * z);
+  const looks = [
+    { sex: 'f', age: 'adult', job: 'farmer', hair: 1, skin: 0, cloth: 2 },
+    { sex: 'm', age: 'adult', job: 'watchman', hair: 3, skin: 2, cloth: 4 },
+    { sex: 'm', age: 'elder', job: 'priest', hair: 4, skin: 1, cloth: 1 },
+    { sex: 'f', age: 'child', job: 'none', hair: 2, skin: 3, cloth: 5 },
+  ];
+  text('生きている姿 → 感染した姿 → 亡骸 → 起き上がった姿（髪・服・帽子はその人のまま）', 24, 70);
+  looks.forEach((l, i) => {
+    const x0 = 60 + i * 370;
+    put(residentSprite(l, 0, 'idle', 0), x0, 250);
+    put(residentSprite(l, 0, 'idle', 0, true), x0 + 85, 250);
+    put(corpseSprite(l, i % 2 === 0), x0 + 175, 250);
+    put(risenSprite(l, 0, 'walk', 1), x0 + 270, 250);
+  });
+  text('変わり種：溺れ屍・灰被り・凍え屍・枝絡み　／　屍騎士（構え・攻撃）・騎士の亡骸・骨', 24, 300);
+  ['drowned', 'ashen', 'frost', 'thorn'].forEach((v, i) => { put(undeadSprite('zombie', 0, 'walk', 1, v), 70 + i * 150, 500); put(undeadSprite('zombie', 1, 'attack', 1, v), 70 + i * 150 + 70, 500); });
+  put(undeadSprite('deadknight', 0, 'guard', 0), 760, 500);
+  put(undeadSprite('deadknight', 1, 'attack', 1), 900, 500);
+  put(knightCorpseSprite(), 1060, 500);
+  put(bonesSprite(0), 1220, 500);
+  put(bonesSprite(1), 1340, 500);
+  text('墓地（埋まった墓の数 0〜6）・灰の碑（名の多さ 0〜3）・最期の野営地', 24, 560);
+  for (let v = 0; v <= 6; v++) drawBaked('graveplot', v, 0.6, 110 + v * 200, 780, 1.6);
+  for (let v = 0; v <= 3; v++) drawBaked('ashstele', v, 0.6, 140 + v * 200, 1080, 2.4);
+  drawBaked('camp', 0, 0.6, 1100, 1080, 2.4);
 } else if (view === 'map') {
   const seeds = [20241, 777, 4242];
   const k = 760 / WORLD_W, mh = WORLD_H * k;

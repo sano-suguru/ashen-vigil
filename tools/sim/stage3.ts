@@ -249,21 +249,25 @@ check('住民が全員死んだ集落は廃村になる', fallen.fallen && falle
 const ruin = g.world.sites[fallen.ruinSiteId!];
 check('落ちた集落の跡が、湧く場所・漁れる場所になる', !!ruin && ruin.kind === 'ruin' && !ruin.purified && g.world.piles.some((p) => p.siteId === ruin.id), ruin ? `${ruin.name}・瓦礫 ${g.world.piles.filter((p) => p.siteId === ruin.id).length}` : '');
 // 跡を浄化して、再入植を待つ。
+// （第5段階：落ちた集落の亡骸は弔われずに起き上がり、跡を再び穢すので、ここでは弔ったことにして片付ける。）
+g.corpses = g.corpses.filter((c) => Math.hypot(c.x - ruin.x, c.y - ruin.y) > 400);
 ruin.purified = true;
-const donor = g.settlements.filter((s) => !s.fallen).sort((a, b) => g.rOf(b).length - g.rOf(a).length)[0];
+// 跡に一番近い集落だけが開拓者を出す（ほかの集落の開拓で跡のそばが埋まらないように）。
+const donor = g.settlements.filter((s) => !s.fallen).sort((a, b) => Math.hypot(a.x - ruin.x, a.y - ruin.y) - Math.hypot(b.x - ruin.x, b.y - ruin.y))[0];
 donor.stock.food += 200;
 while (g.rOf(donor).length < 9) {
-  const r = g.makeResident(donor.id, g.rng.chance(0.5) ? 'm' : 'f', g.rng.int(18, 30), 'gatherer', donor.x, donor.y);
+  const r = g.makeResident(donor.id, g.rng.chance(0.5) ? 'm' : 'f', g.rng.int(18, 30), 'gatherer', 'founder', donor.x, donor.y + 40);
   void r;
 }
 g.residentsChanged();
-for (const s of g.settlements) s.nextPioneerDay = 0;
+for (const s of g.settlements) s.nextPioneerDay = s === donor ? 0 : 1e9;
 g.nextFoundDay = 0;
 const living = () => g.settlements.filter((s) => !s.fallen).length;
 // 上限に達していれば、遠い集落を一つ落として空きを作る。
 let resettled: Settlement | undefined;
 const fallenName = fallen.name;
 run(600 * 16, () => null, () => {
+  g.siteState[ruin.id].taint = 0; // 確かめのため、跡に穢れを溜めない（第5段階の再び穢れることは check:stage5 で見る）
   resettled = g.settlements.find((s) => !s.fallen && s.name === fallenName && s.id !== fallen!.id);
   return !!resettled;
 });

@@ -1614,11 +1614,17 @@ function knightCamp(): VoxelModel {
   for (let a = 0; a < 8; a++) m.put(Math.round(17 + Math.cos(a * 0.785) * 2.5), Math.round(14 + Math.sin(a * 0.785) * 2), 1, pick(C.stone, a, 0, S));
   m.put(17, 14, 1, C.char[0]); m.put(16, 14, 1, C.char[2]); m.put(17, 13, 1, C.ash[1]);
   // 倒れた天幕：斜めの布と折れた支柱。
-  for (let y = 4; y <= 10; y++)
-    for (let x = 4; x <= 12; x++) {
-      const z = Math.max(1, Math.round(6 - (x - 4) * 0.6));
-      if (hh(x, y, 1, S) < 0.08) continue;
-      m.put(x, y, z, jit(mix(0x7a6e56, 0x4e4a40, hh(x, y, 2, S) * 0.5), x, y, z, 0.06));
+  // 片側の支柱が折れて、布がくさび形に垂れ下がっている。
+  for (let y = 4; y <= 11; y++)
+    for (let x = 3; x <= 12; x++) {
+      const top = Math.max(1, Math.round(6 - Math.abs(x - 5) * (x < 5 ? 1.6 : 0.7) - (y - 4) * 0.25));
+      for (let z = 1; z <= top; z++) {
+        const edge = z === top || y === 4 || y === 11;
+        if (!edge && x > 3 && x < 12) continue;
+        if (hh(x, y, z, S) < 0.06) continue;
+        const shadeK = x > 5 ? 0.85 : 1;
+        m.put(x, y, z, jit(shade(mix(0x7a6e56, 0x4e4a40, hh(x, y, 2, S) * 0.5), shadeK), x, y, z, 0.06));
+      }
     }
   m.box(4, 6, 1, 4, 6, 7, C.wood[2]);
   m.box(5, 9, 1, 9, 9, 1, C.wood[3]);

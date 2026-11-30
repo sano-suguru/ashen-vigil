@@ -106,6 +106,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     const { game: g, renderer: r } = window.__av;
     window.__ex = await import('/src/game/expedition.ts');
     window.__travel = await import('/src/game/travel.ts');
+    window.__findSpot = (await import('/src/game/village.ts')).findSpot;
     g.undead.length = 0;
     while (g.night) g.update(1 / 30, null);
     while (g.clock.t < 120) g.update(1 / 30, null);
@@ -150,7 +151,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
     g.home.stock.iron = 46; g.home.stock.wood += 40; g.home.stock.stone += 60;
     let sm = g.buildings.find((b) => b.type === 'smithy' && b.sid === g.boundSid);
     if (!sm) {
-      const spot = { x: g.world.vx + 90, y: g.world.vy - 70 };
+      const spot = window.__findSpot(g, g.home, 'smithy') ?? { x: g.world.vx + 90, y: g.world.vy - 70 };
       sm = g.addBuilding(g.home, 'smithy', spot.x, spot.y, 0, true);
     }
     sm.tier = 3;
@@ -282,6 +283,212 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
   await p.waitForTimeout(800);
   await p.screenshot({ path: path.join(OUT, '17_old_records.png') });
   await p.keyboard.press('Escape');
+  // ---- 第5段階：弔いと記憶 ----
+  // 18. 墓地で弔う司祭と、弔いを待つ亡骸（昼）
+  await p.evaluate(async () => {
+    const { game: g, renderer: r } = window.__av;
+    window.__fu = await import('/src/game/funeral.ts');
+    window.__res = await import('/src/game/residents.ts');
+    const F = window.__fu;
+    g.undead.length = 0;
+    while (g.night) g.update(1 / 30, null);
+    while (g.clock.t < 110) g.update(1 / 30, null);
+    g.weather = 'cloudy'; g.banner = null;
+    const h = g.home;
+    // 撮影用に住民を足す（ここまでの場面で減っているため）。
+    const jobs = ['farmer', 'gatherer', 'carpenter', 'watchman', 'farmer', 'hunter'];
+    if (!g.living.some((x) => x.job === 'priest')) jobs.unshift('priest');
+    jobs.forEach((j, i) => { const x = g.makeResident(h.id, i % 2 ? 'm' : 'f', 22 + i * 4, j, 'founder', h.x - 40 + i * 14, h.y + 60); });
+    window.__res.assignHomes(g, h);
+    const gp = F.graveplots(g, h)[0];
+    gp.graves = g.residents.filter((x) => !x.alive).map((x) => x.id).slice(0, 4);
+    while (gp.graves.length < 4) {
+      const v = g.makeResident(h.id, 'm', 40, 'farmer', 'founder', gp.x, gp.y); v.alive = false; v.deathDay = g.clock.day - 1; v.deathCause = '夜襲で屍者に襲われた'; v.rest = 'buried'; gp.graves.push(v.id);
+    }
+    // 弔いを待つ二人。
+    const vic = g.living.filter((x) => x.age >= 15 && x.job !== 'priest').slice(0, 2);
+    vic.forEach((v) => window.__res.die(g, v, '夜襲で屍者に襲われた'));
+    const cs = g.corpses.filter((c) => c.sid === h.id);
+    cs.forEach((c, i) => { c.x = gp.x - 14 + i * 26; c.y = gp.y + gp.d / 2 + 10; c.staged = true; });
+    const pr = g.living.find((x) => x.job === 'priest');
+    if (pr) { pr.inside = null; pr.x = cs[0].x + 4; pr.y = cs[0].y + 10; pr.task = { kind: 'rite', phase: 1, t: 2, targetId: cs[0].id, x: cs[0].x, y: cs[0].y }; pr.state = 'work'; pr.dir = 3; }
+    g.knight.x = gp.x + 46; g.knight.y = gp.y + gp.d / 2 + 30; g.knight.offhand = 'shield';
+    window.__upd5 = g.update; g.update = () => {};
+    r.cam.zoom = 3.0; r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = gp.x + 10; r.cam.y = gp.y + 10;
+  });
+  await p.waitForTimeout(900);
+  await p.screenshot({ path: path.join(OUT, '18_funeral.png') });
+  // 19. 墓地の墓碑を読む
+  await p.evaluate(() => {
+    const { game: g } = window.__av;
+    const gp = window.__fu.graveplots(g, g.home)[0];
+    g.knight.x = gp.x; g.knight.y = gp.y + gp.d / 2 + 4;
+    g.corpses = g.corpses.filter((c) => c.sid !== g.home.id || !c.staged);
+    for (const x of g.residents) if (x.alive && Math.hypot(x.x - g.knight.x, x.y - g.knight.y) < 60) { x.x += 120; x.task = null; }
+  });
+  await p.keyboard.press('KeyF');
+  await p.waitForTimeout(6000);
+  await p.screenshot({ path: path.join(OUT, '19_epitaphs.png') });
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => { window.__av.game.update = window.__upd5; });
+  // 20. 騎士が亡骸を担いで運ぶ
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    const F = window.__fu;
+    const h = g.home;
+    const v = g.living.find((x) => x.age >= 15 && x.job !== 'priest');
+    window.__res.die(g, v, '旅の夜に屍者に襲われた');
+    const c = g.corpses.find((o) => o.rid === v.id);
+    c.sid = -1;
+    g.knight.carrying = {};
+    g.knight.x = h.x + 330; g.knight.y = h.y + 60;
+    c.x = g.knight.x; c.y = g.knight.y;
+    F.shoulder(g, c);
+    for (let i = 0; i < 20; i++) g.update(1 / 30, { mx: -1, my: 0, aimX: g.knight.x - 10, aimY: g.knight.y, attack: false, block: false, dodge: false, swap: false });
+    r.cam.zoom = 3.2; r.cam.x = g.knight.x; r.cam.y = g.knight.y - 6;
+  });
+  await p.waitForTimeout(700);
+  await p.screenshot({ path: path.join(OUT, '20_carry_corpse.png') });
+  // 21. 感染した住民（顔が青白く、斑が出る）と、その話
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    const F = window.__fu;
+    const k = g.knight;
+    if (k.corpse != null) F.lowerCorpse(g, g.home);
+    const v = g.living.find((x) => x.age >= 15 && x.job !== 'priest' && x.inside == null) ?? g.living[0];
+    F.infect(g, v);
+    v.task = null; v.moving = false; v.inside = null;
+    k.x = v.x - 14; k.y = v.y + 10;
+    r.cam.zoom = 3.4; r.cam.x = k.x; r.cam.y = k.y;
+    window.__upd6 = g.update; g.update = () => {};
+  });
+  await p.waitForTimeout(400);
+  await p.keyboard.press('KeyF');
+  await p.waitForTimeout(2600);
+  await p.screenshot({ path: path.join(OUT, '21_infected.png') });
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => { window.__av.game.update = window.__upd6; });
+  // 22. 夜、弔われなかった住民がその人の姿と名前のまま起き上がる
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    const h = g.home;
+    const dl = [360, 420, 360, 240][Math.floor((g.clock.day - 1) / 2) % 4];
+    while (g.clock.t < dl + 50) { g.update(1 / 30, null); g.knight.hp = 100; }
+    g.banner = null; g.undead.length = 0;
+    const dead = g.residents.filter((x) => !x.alive).slice(-3);
+    const house = g.buildings.find((b) => b.type === 'house' && b.sid === h.id) ?? g.chapel;
+    dead.forEach((x, i) => {
+      const u = g.spawnUndead('zombie', house.doorX - 40 + i * 30, house.doorY + 40 + (i % 2) * 14, -1);
+      u.rid = x.id; u.sid = h.id; u.dir = 3; u.moving = true;
+    });
+    g.knight.x = house.doorX + 10; g.knight.y = house.doorY + 10; g.knight.offhand = 'torch'; g.knight.facing = Math.PI / 2;
+    for (let i = 0; i < 6; i++) g.update(1 / 30, null);
+    window.__upd7 = g.update; g.update = () => {};
+    r.cam.zoom = 3.0; r.cam.x = house.doorX; r.cam.y = house.doorY + 30;
+  });
+  await p.waitForTimeout(900);
+  await p.screenshot({ path: path.join(OUT, '22_risen.png') });
+  await p.evaluate(() => { window.__av.game.update = window.__upd7; });
+  // 23. 穢れの広がり（浄化していない祭壇の周りの黒い地面と、枯れた木）
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    g.undead.length = 0;
+    while (g.night) g.update(1 / 30, null);
+    while (g.clock.t < 140) g.update(1 / 30, null);
+    g.clock.day = 5; g.weather = 'clear'; g.applyWeather(); g.banner = null;
+    const s = g.world.sites.filter((o) => !o.purified && o.kind === 'graveyard').sort((a, b) => b.r - a.r)[0] ?? g.world.sites.find((o) => !o.purified);
+    for (let i = 0; i < 12; i++) window.__fu.updateBlight(g, true);
+    g.siteState[s.id].guardDay = g.clock.day;
+    g.knight.x = s.x + s.r + 200; g.knight.y = s.y + 120;
+    r.cam.zoom = 2.0; r.cam.x = s.x + s.r * 0.9; r.cam.y = s.y + 40;
+  });
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: path.join(OUT, '23_blight.png') });
+  // 24. 陥落した集落の跡（骨と瓦礫）と、最後の記録
+  await p.evaluate(async () => {
+    const { game: g, renderer: r } = window.__av;
+    const life = await import('/src/game/life.ts');
+    const v = g.settlements.find((s) => !s.fallen && s.id !== g.boundSid && s.knightId == null) ?? g.settlements.find((s) => !s.fallen && s.id !== g.boundSid);
+    let n = 0;
+    while (!v.fallen && n++ < 30) life.resolveRaid(g, v, 500, 'large');
+    for (const c of g.corpses.filter((o) => o.sid === v.id)) { window.__fu.rise(g, c); }
+    g.undead = g.undead.filter((u) => u.rid == null);
+    for (const x of g.residents.filter((o) => o.restSid === v.id)) if (!g.remains.some((m) => m.rid === x.id)) window.__fu.addRemains(g, x.id, v.x + (Math.random() - 0.5) * 120, v.y + (Math.random() - 0.5) * 80);
+    g.knight.x = v.x + 20; g.knight.y = v.y + 70;
+    for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
+    g.undead = g.undead.filter((u) => u.leash == null || Math.hypot(u.x - v.x, u.y - v.y) > 400);
+    window.__fallen = v.id;
+    r.cam.zoom = 2.4; r.cam.x = v.x; r.cam.y = v.y + 20;
+  });
+  await p.waitForTimeout(1200);
+  await p.screenshot({ path: path.join(OUT, '24_fallen_ruin.png') });
+  await p.evaluate(() => {
+    const { game: g } = window.__av;
+    const v = g.settlement(window.__fallen);
+    const ch = g.buildings.find((b) => b.sid === v.id && b.type === 'chapel');
+    g.knight.x = ch.x; g.knight.y = ch.y + ch.d / 2 + 6;
+    window.__upd8 = g.update; g.update = () => {};
+  });
+  await p.keyboard.press('KeyF');
+  await p.waitForTimeout(6000);
+  await p.screenshot({ path: path.join(OUT, '25_fall_record.png') });
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => { window.__av.game.update = window.__upd8; });
+  // 26. 変わり種と屍騎士（夜、野営地）
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    const dl = [360, 420, 360, 240][Math.floor((g.clock.day - 1) / 2) % 4];
+    while (g.clock.t < dl + 40) { g.update(1 / 30, null); g.knight.hp = 100; }
+    g.banner = null; g.undead.length = 0;
+    const cx = g.world.camp ? g.world.camp.x : g.knight.x, cy = g.world.camp ? g.world.camp.y : g.knight.y;
+    g.knight.x = cx; g.knight.y = cy + 60; g.knight.offhand = 'torch'; g.knight.facing = -Math.PI / 2;
+    const dk = g.spawnUndead('deadknight', cx, cy + 14, -1); dk.anchor = { x: cx, y: cy, r: 240 }; dk.dir = 0; dk.guard = 50;
+    ['drowned', 'ashen', 'frost', 'thorn'].forEach((v, i) => { const u = g.spawnUndead('zombie', cx - 60 + i * 40, cy + 34 + (i % 2) * 10, -1); u.variant = v; u.dir = 0; u.moving = true; });
+    for (let i = 0; i < 4; i++) g.update(1 / 30, null);
+    window.__upd9 = g.update; g.update = () => {};
+    r.cam.zoom = 3.0; r.cam.x = cx; r.cam.y = cy + 30;
+  });
+  await p.waitForTimeout(900);
+  await p.screenshot({ path: path.join(OUT, '26_variants_deadknight.png') });
+  await p.evaluate(() => { window.__av.game.update = window.__upd9; });
+  // 27. 霧の朝の村
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    g.undead.length = 0;
+    while (g.night) g.update(1 / 30, null);
+    while (g.clock.t < 60) g.update(1 / 30, null);
+    g.weather = 'fog'; g.applyWeather(); g.banner = null;
+    g.knight.x = g.home.x; g.knight.y = g.home.y + 50;
+    r.cam.zoom = 2.2; r.cam.x = g.knight.x; r.cam.y = g.knight.y - 20;
+  });
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: path.join(OUT, '27_fog.png') });
+  // 28. 冬、凍った川
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    g.clock.day = 7; g.weather = 'snow'; g.applyWeather(); g.banner = null;
+    const rv = g.world.rivers[0];
+    const pt = rv.pts.reduce((best, q) => (Math.hypot(q.x - g.home.x, q.y - g.home.y) < Math.hypot(best.x - g.home.x, best.y - g.home.y) ? q : best), rv.pts[0]);
+    g.knight.x = pt.x; g.knight.y = pt.y;
+    r.cam.zoom = 2.4; r.cam.x = pt.x; r.cam.y = pt.y;
+  });
+  await p.waitForTimeout(1500);
+  await p.screenshot({ path: path.join(OUT, '28_frozen_river.png') });
+  // 29. 住民手帳の「この世界の記録」の頁
+  await p.evaluate(() => { const g = window.__av.game; g.fallSeen = g.settlements.filter((s) => s.fallen).map((s) => s.id); });
+  await p.keyboard.press('Tab'); await p.waitForTimeout(300);
+  await p.keyboard.press('Tab'); await p.waitForTimeout(300);
+  await p.keyboard.press('Tab'); await p.waitForTimeout(300);
+  await p.keyboard.press('Tab'); await p.waitForTimeout(800);
+  await p.screenshot({ path: path.join(OUT, '29_world_record.png') });
+  // 30. 手帳の手引き
+  await p.keyboard.press('Tab'); await p.waitForTimeout(800);
+  await p.screenshot({ path: path.join(OUT, '30_guide.png') });
+  await p.keyboard.press('Escape');
+  // 31. 世界の終わり：次の世界へ引き継ぐ人を選ぶ
+  await p.evaluate(() => { const g = window.__av.game; g.fallen = true; g.addLog('聖堂は崩れ、騎士はもう目覚めない。', 'death', true); window.__av.ui.fallen(g); });
+  await p.waitForTimeout(1200);
+  await p.screenshot({ path: path.join(OUT, '31_world_end.png') });
   console.log(errs.join('\n') || 'no errors');
   await b.close();
 })();

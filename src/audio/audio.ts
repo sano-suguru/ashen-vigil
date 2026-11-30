@@ -433,7 +433,7 @@ export class AudioEngine {
   /**
    * 土地と天候の環境音（設計書 §19）。短い音を間をあけて鳴らす。
    *   沼：蛙の声・泡・夜の虫　森：鳥（昼）・梟（夜）・葉擦れ　荒野：燠の爆ぜる音・乾いた低い風
-   *   高地：岩笛のような風・遠い落石　古戦場：錆びた金属の触れ合う音・鴉　農地：雲雀（昼）・蟋蟀（夜）
+   *   高地：岩笛のような風・遠い落石　古戦場：錆びた金属の触れ合う音・鴉　農地：雲雀（昼）・こおろぎ（夜）
    *   霧：滴の音　雨：軒の滴
    */
   private landAmbience(dt: number, biome: number, night: number, weather: Weather, winter: boolean): void {
@@ -495,7 +495,7 @@ export class AudioEngine {
           if (Math.random() < 0.5) this.clang(v, rand(0.15, 0.4), rand(1200, 1800), 0.6, 0.15);
           break;
         }
-        case 0: { // 農地：雲雀（昼）・蟋蟀（夜）
+        case 0: { // 農地：雲雀（昼）・こおろぎ（夜）
           if (day && !winter) {
             this.landTimer = rand(4, 9);
             const v = this.voice(amb, { volume: rand(0.03, 0.05) * quiet, pan: rand(-1, 1) }, 0.6);

@@ -131,6 +131,8 @@ export class World {
   snowMul = 1;
   /** 穢れの広がり（浄化していない祭壇のまわりの黒い地面）。Game が毎朝決める。 */
   blights: { x: number; y: number; r: number; site: number }[] = [];
+  /** 穢れの入らない所（生きている集落の柵の内側。聖堂の灯が退ける）。Game が毎朝決める。 */
+  blightSafe: { x: number; y: number; r: number }[] = [];
   /** 焦げた地面と、草が戻っていく跡（Game が持ち、保存する）。 */
   scorches: Scorch[] = [];
   /** 行方知れずの騎士の最期の野営地（結末が「起き上がった」の世界だけ）。 */
@@ -633,6 +635,7 @@ export class World {
 
   /** 穢れた地面の上か（祭壇の周りの黒い地面）。 */
   blightAt(x: number, y: number): boolean {
+    for (const z of this.blightSafe) if (Math.abs(x - z.x) < z.r && dist(x, y, z.x, z.y) < z.r) return false;
     for (const b of this.blights) {
       if (Math.abs(x - b.x) > b.r || Math.abs(y - b.y) > b.r) continue;
       if (dist(x, y, b.x, b.y) < b.r * (0.88 + valueNoise(x / 60, y / 60, this.seed + 91) * 0.24)) return true;

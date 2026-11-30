@@ -1332,10 +1332,10 @@ const SICK_SPOT = hex('#5d6a4c');
 
 /** 感染：顔が青白くなり、灰緑の斑が出る。 */
 function sickRecolor(b: Buf, skin: Ramp): void {
-  const pale = (c: Col, i: number): Col => mix(mix(c, hex('#c8ccc0'), 0.25), ZSKIN[i], 0.4);
+  const pale = (c: Col, i: number): Col => mix(mix(c, hex('#d0d4c8'), 0.3), ZSKIN[i], 0.55);
   const map: [Col, Col][] = skin.map((c, i) => [c, pale(c, i)] as [Col, Col]);
   const spots: [Col, Col][] = skin.map((c) => [c, SICK_SPOT] as [Col, Col]);
-  recolor(b, map, (x, y) => hash(x, y, 77) < 0.16, spots);
+  recolor(b, map, (x, y) => hash(x, y, 77) < 0.24, spots);
 }
 
 /** 亡骸：横たわった姿を、血の気のない色に。 */
