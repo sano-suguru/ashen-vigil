@@ -111,6 +111,8 @@ const CLOAK_BLACK = ramp('#2e2b30', 0.18, 0.3);
 const HERB_G = ramp('#5b6e40', 0.22, 0.32);
 const ASH_CLOAK = ramp('#8a8478', 0.22, 0.32); // 祓い師：灰をかぶった白っぽい長衣（司祭の暗い長衣と分ける）
 const TRAVEL_HOOD = ramp('#3b3a37', 0.2, 0.3);
+const BELL_CAPE = ramp('#4d3b52', 0.22, 0.3); // 鐘つきのくすんだ紫
+const SCARF = ramp('#8a9466', 0.2, 0.3); // 薬師の三角巾（くすんだ若草）
 const BRONZE = ramp('#9c7a3c', 0.3, 0.32);
 
 // ---------------------------------------------------------------------------------------------
@@ -309,7 +311,11 @@ interface Garb {
   apronLong?: boolean;
   /** 腰の道具袋（大工）・腰に下げた縄の束（採集人）。 */
   pouch?: boolean; coil?: boolean;
-  hat: 'none' | 'straw' | 'hood' | 'cowl' | 'kettle' | 'horned' | 'cap';
+  /** 肩を覆う短いケープ（鐘つき）。 */
+  capelet?: Ramp;
+  /** 腰に吊った薬草の束（薬師）。 */
+  herbs?: boolean;
+  hat: 'none' | 'straw' | 'hood' | 'cowl' | 'kettle' | 'horned' | 'cap' | 'scarf' | 'brim';
   hatR?: Ramp;
   face: 'human' | 'zombie' | 'skull' | 'helm';
   eye?: Col;
@@ -660,6 +666,26 @@ function drawTorso(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number, p
     const px = v === 0 ? x1 : v === 3 ? x0 - 1 : x1 - 1;
     t.rect(px, hipY - 1, 2, 3, LEATHER[1]); t.hl(px, px + 1, hipY - 1, LEATHER[0]); t.p(px + 1, hipY - 2, WOOD[0]); // 袋から覗く柄
   }
+  if (g.capelet) {
+    // 肩のケープ：肩を覆い、腕の付け根まで下りる。裾は前でわずかに短い。
+    const C = g.capelet;
+    for (let y = ys; y <= ys + 3; y++) {
+      const e = y === ys ? 0 : 1;
+      if (v === 1) {
+        for (let x = x0 - 1; x <= x1 + 1; x++) if (!(y === ys + 3 && x < x0 + 1)) t.p(x, y, x === x0 - 1 ? C[0] : x === x1 + 1 ? C[2] : C[1]);
+      } else {
+        for (let x = x0 - e; x <= x1 + e; x++) {
+          if (y === ys + 3 && v === 0 && x > x0 && x < x1) continue; // 前は短い
+          t.p(x, y, x === x0 - e ? C[0] : x === x1 + e ? C[2] : y === ys ? C[0] : C[1]);
+        }
+      }
+    }
+  }
+  if (g.herbs) {
+    // 腰に吊った薬草の束：緑の葉と、縛った茎。
+    const hx2 = v === 0 ? x0 : v === 3 ? x1 - 1 : x0;
+    for (const [dx, dy, c] of [[0, 0, ROPE[1]], [0, 1, HERB_G[1]], [1, 1, HERB_G[0]], [0, 2, HERB_G[2]], [1, 2, HERB_G[1]], [1, 3, HERB_G[2]]] as [number, number, Col][]) t.p(hx2 + dx, hipY + dy, c);
+  }
   if (g.coil) {
     // 腰に下げた縄の束（左腰）。
     const cx = v === 0 ? x1 : v === 3 ? x0 - 1 : x1 - 1;
@@ -891,6 +917,28 @@ function drawHead(t: Buf, g: Garb, r: Rig, v: View, hx: number, yh: number, ys: 
       if (v === 1) for (let x = x0; x <= x0 + 2; x++) t.p(x, yh + 3, S[2]);
       break;
     }
+    case 'scarf': {
+      // 三角巾（薬師）：頭の上を包み、後ろへ三角に垂れる。正面は額の上に縁。
+      const C = g.hatR ?? SCARF;
+      for (let y = yh - 1; y <= yh + 1; y++) for (let x = x0; x <= x1; x++) {
+        if (y === yh - 1 && (x === x0 || x === x1)) continue;
+        t.p(x, y, y === yh - 1 || x === x0 ? C[0] : x === x1 ? C[2] : C[1]);
+      }
+      if (v === 0) t.hl(x0, x1, yh + 1, C[2]);
+      else if (v === 1) { t.p(x1 + 1, yh + 1, C[1]); t.p(x1 + 1, yh + 2, C[2]); t.p(x1 + 2, yh + 3, C[2]); }
+      else { t.hl(x0, x1, yh + 2, C[1]); t.hl(hx - 1, hx, yh + 3, C[2]); t.p(hx - 1, yh + 4, C[2]); }
+      break;
+    }
+    case 'brim': {
+      // 平たいつばの旅の帽子（行商人）：低く平たい山と、暗い広いつば。
+      const C = g.hatR ?? TRAVEL_HOOD;
+      t.hl(x0, x1, yh - 1, C[0]);
+      t.hl(x0, x1, yh, C[1]);
+      t.hl(x0 - 2, x1 + 2, yh + 1, C[2]);
+      t.p(x0 - 2, yh + 1, C[1]);
+      if (v === 0) t.hl(x0, x1, yh + 2, S[3]); // つばの影
+      break;
+    }
     case 'cap': {
       // 布の頭巾（大工）：頭の上を覆い、耳の脇まで下りる明るい布。
       const C = g.hatR ?? LINEN;
@@ -1073,9 +1121,13 @@ function drawItem(t: Buf, kind: ItemKind, gx: number, gy: number, ang: number, v
       dot(3, 0, IRON[1]); dot(4, 1, IRON[1]); dot(4, 2, STEEL[0]); dot(3, 3, IRON[2]);
       return null;
     case 'bell':
+      // 手鐘：柄・青銅の胴・広がった口・下に舌。
       seg(-1, 1, WOOD[1]);
-      for (let o = -1; o <= 1; o++) { dot(2, o, BRONZE[1]); dot(3, o, BRONZE[o === -1 ? 0 : 2]); }
-      dot(4, 0, BRONZE[2]);
+      dot(2, 0, BRONZE[1]);
+      for (let o = -1; o <= 1; o++) dot(3, o, BRONZE[o === -1 ? 0 : 1]);
+      for (let o = -1; o <= 1; o++) dot(4, o, BRONZE[o === -1 ? 0 : o === 1 ? 2 : 1]);
+      for (let o = -2; o <= 2; o++) dot(5, o, BRONZE[Math.abs(o) === 2 ? 2 : 0]);
+      dot(6, 0, IRON_D[1]);
       return null;
     case 'censer': {
       // 鎖で吊った香炉：火の点がのぞき、煙が立ちのぼる。
@@ -1327,9 +1379,9 @@ function lookGarb(look: ResidentLook): { g: Garb; rig: Rig; job: Job } {
     case 'priest': g.robe = ROBE; g.shirt = ROBE; g.sleeve = ROBE; g.skirt = undefined; g.hat = 'cowl'; g.hatR = ROBE; g.symbol = true; g.belt = ROPE; break;
     case 'watchman': g.shirt = GAMB; g.sleeve = GAMB; g.quilt = true; g.hat = 'kettle'; g.skirt = undefined; break;
     case 'gravekeeper': g.robe = CLOAK_BLACK; g.shirt = CLOAK_BLACK; g.sleeve = CLOAK_BLACK; g.skirt = undefined; g.hat = 'hood'; g.hatR = CLOAK_BLACK; g.belt = ROPE; break;
-    case 'herbalist': g.apron = HERB_G; g.basket = true; g.belt = ROPE; break;
-    case 'peddler': g.pack = true; g.hat = 'hood'; g.hatR = TRAVEL_HOOD; g.belt = LEATHER; break; // 頭巾は暗く、背負子の荷と分ける
-    case 'bellringer': g.shirt = GAMB; g.belt = ROPE; break;
+    case 'herbalist': g.apron = HERB_G; g.basket = true; g.belt = ROPE; g.hat = 'scarf'; g.hatR = SCARF; g.herbs = true; break; // 三角巾・緑の前掛け・腰の薬草・背の籠
+    case 'peddler': g.pack = true; g.hat = 'brim'; g.hatR = TRAVEL_HOOD; g.belt = LEATHER; break; // 平たいつばの旅の帽子・背負子・杖
+    case 'bellringer': g.capelet = BELL_CAPE; g.belt = ROPE; g.coil = true; break; // 肩のケープ・大きな鐘・腰の縄
     // 祓い手：外へ出て清める人。暗い上着とズボンに、膝までの灰の外套と頭巾、鎖の香炉（司祭の長衣・聖印とは別の形）。
     case 'exorcist': g.mantle = ASH_CLOAK; g.hat = 'hood'; g.hatR = ASH_CLOAK; g.shirt = CLOAK_BLACK; g.sleeve = ASH_CLOAK; g.skirt = undefined; g.belt = LEATHER; break;
     default: break;
