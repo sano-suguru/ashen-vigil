@@ -27,27 +27,10 @@ const WEATHER_NAMES: Record<string, string> = { clear: '晴れ', cloudy: '曇り
 const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', rain: 'rain', storm: 'storm', snow: 'snow', fog: 'fog' };
 
 /** 遊び方の画面の心得（第1〜第5段階の行動）。 */
-const HOWTO_TIPS: [string, string[]][] = [
-  ['戦う', [
-    '攻撃・防御・回避はスタミナを使う。振り回せば息が切れる。体力は自然には戻らない。食べるか、昼に聖堂の司祭に診てもらえ。',
-    '松明は闇を払い、死霊と凍え屍を弱らせる。だが盾は持てない。骸骨兵と屍騎士は盾で身を守る。構えを崩せ。',
-  ]],
-  ['村を守る', [
-    '騎士が決められるのは、掲示板で「次に建てる物」と、見張りの持ち場だけ。昼なら家か聖堂で夕方まで休める。夜は休めない。',
-    '鉄は村では採れない。昼に廃村の瓦礫を漁って持ち帰り、鍛冶場で武具を打たせよ。穢れた祭壇の主を討って祭壇を砕けば、その地からは死者が湧かない。骨を弔い、司祭が清めれば、その地は鎮まる。',
-  ]],
-  ['世界を歩く', [
-    '鉄や食料・薬草は、ほかの集落の聖堂か倉庫で納められる。旅の者には「ついて来い」と言えば、集落まで連れていける。',
-    '騎士のいない聖堂で儀式を行えば、そこに縛られ直す。縛られた集落が落ちたら、次に倒れる前に移れ。',
-  ]],
-  ['弔う', [
-    '死者は弔わなければ、次の日の夕暮れに起き上がる。司祭が墓地に葬るか、木材で焼く。手が足りなければ、亡骸を F で担いで墓地へ運べ。',
-    '弔われずに起き上がった死者が増えると、近くの地の穢れが濃くなり、また祭壇ができる。噛まれた者は感染する。三日目の夕暮れまでに、司祭と薬草で治せ。',
-  ]],
-];
-
 /** 手帳の手引き（Tab で開く最後の頁）。 */
 const GUIDE: [string, string][] = [
+  ['戦う', '攻撃・防御・回避はスタミナを使う。体力は自然には戻らない。食べるか、昼に聖堂の司祭に診てもらえ。松明は闇を払い、死霊と凍え屍を弱らせるが、盾は持てない。骸骨兵と屍騎士は盾で身を守る。構えを崩せ。'],
+  ['休む', '昼なら家か聖堂で夕方まで休める。夜は休めない。'],
   ['守る', '夜は墓所と廃村から死者が来る。夕方の見張りの言葉で、静かな夜か大きな群れかが分かる。見張りの持ち場は、見張りと話して左クリックで指す。'],
   ['建てる', '掲示板で次に建てる物を一つだけ示せる。墓地が埋まりかけたら「墓地を広げる」を選べ（石 15）。'],
   ['鉄と武具', '廃村の瓦礫・灰の荒野の錆びた残骸・古戦場の武具の残骸から鉄を拾う。運べるのは鉄・食料・薬草を合わせて 10 まで。鍛冶場で鉄を払って頼むと、昼のうちに打ち上がる。'],
@@ -458,7 +441,7 @@ export class UI {
     this.opts = [];
     options.forEach((o, i) => {
       const row = el('div', `opt${o.disabled ? ' disabled' : ''}`);
-      row.append(el('span', '', o.label));
+      row.append(el('span', 'lbl', o.label));
       if (o.note) row.append(el('span', 'note small', o.note));
       row.onmouseenter = () => {
         if (!o.disabled) this.setCursor(i);
@@ -945,11 +928,9 @@ export class UI {
     p.appendChild(el('div', 'subtitle small', '― 聖堂に縛られた騎士の夜伽 ―'));
     const story = el('div', 'story parch');
     for (const t of [
-      '死者が起き上がり、国は滅んだ。街道の村々は焼け落ち、墓所は口を開けたまま夜を待っている。',
-      '焼け残った聖堂のまわりに、四人の生き残りが身を寄せている。灰の野の向こうにも、まだいくつか、人の火が残っているという。',
+      '死者が起き上がり、国は滅んだ。焼け残った聖堂のまわりに、四人の生き残りが身を寄せている。',
       'あなたは聖堂に縛られた不死の騎士。倒れても鐘の音とともに聖堂で目覚める。だが聖堂が崩れれば、もう目覚めることはない。',
-      '死者は弔わなければ起き上がる。弔われぬ死者が増えれば、一度清めた地もまた穢れる。',
-      '世界はあなたがいなくても動く。集落は生まれ、育ち、落ちる。村を守り続けるのも、旅に出るのも、あなたの自由だ。終わりはない。',
+      '世界はあなたがいなくても動く。村を守り続けるのも、旅に出るのも、あなたの自由だ。',
     ]) story.appendChild(el('p', '', t));
     if (this.worldIntro) story.appendChild(el('p', '', this.worldIntro));
     p.appendChild(story);
@@ -965,12 +946,7 @@ export class UI {
       keys.appendChild(r);
     }
     p.appendChild(keys);
-    const tips = el('div', 'tips small');
-    for (const [head, list] of HOWTO_TIPS) {
-      tips.appendChild(el('p', 'tip-head', `― ${head} ―`));
-      for (const t of list) tips.appendChild(el('p', '', '・' + t));
-    }
-    p.appendChild(tips);
+    p.appendChild(el('div', 'howto-more small', '詳しいことは、住民手帳（Tab）の最後の頁「手引き」に。'));
     const row = el('div', 'start-row');
     row.appendChild(this.optionList([{
       label: first ? '鐘を鳴らす' : '戻る',
