@@ -72,7 +72,9 @@ export function residentPassable(world: World, k: number): boolean {
   return v === N_FREE || v === N_GATE || (v === N_BLOCK && world.propCell[k] >= 0 && world.navOwner[k] < 0);
 }
 
-const gScore = new Float32Array(GRID_W * GRID_H);
+// 道のりは桁の多い数でしまう。以前は桁の少ない数（Float32）で、丸めで値がわずかに上がると、同じ升目を
+// 「もっと近い道が見つかった」と何度も入れ直し、遠い道探しが上限まで回って失敗していた。
+const gScore = new Float64Array(GRID_W * GRID_H);
 const came = new Int32Array(GRID_W * GRID_H);
 const stamp = new Uint32Array(GRID_W * GRID_H);
 let curStamp = 1;
@@ -120,6 +122,8 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
   let nodes = 0;
   while (open.size) {
     const cur = open.pop();
+    // もっと近い道で入れ直された古い候補は飛ばす（その升目の周りは、近い方でもう調べてある）。
+    if (open.topPri > gScore[cur] + h(cur) * 1.001 + 1e-6) continue;
     if (cur === goal) {
       const out: number[] = [];
       let c = cur;
