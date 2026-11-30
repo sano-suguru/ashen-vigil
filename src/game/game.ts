@@ -7,6 +7,7 @@ import { FlowField } from '../world/nav';
 import { RING_R, RING_SEGMENTS, SAVE_KEY, EXPLORE_W, EXPLORE_H, EXPLORE_CELL } from './constants';
 import { type Clock, isNight, dayLen, nightLen, clockText, seasonOf, seasonStart, setSeasonPlan } from './time';
 import * as Lore from './lore';
+import * as Tips from './tips';
 import type { Building, BuildingType, Resident, Undead, Animal, Knight, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Corpse, Remains, Deed, Scorch, PersonRecord } from './types';
 import type { LoreRecord } from '../world/history';
 import type { UndeadKind } from '../art/pixels';
@@ -99,6 +100,9 @@ export interface SaveData {
   fallSeen?: number[];
   /** 名もない骨を置いた（§20）。 */
   bonesPlaced?: boolean;
+  /** 住民の助言（§21）：もう聞いた場面と、言う機会を待っている場面。 */
+  tipsSeen?: string[];
+  tipsPending?: string[];
 }
 
 export class Game {
@@ -151,6 +155,9 @@ export class Game {
   incoming: PersonRecord[] = [];
   /** 「この世界の記録」に載った、陥落した集落。 */
   fallSeen: number[] = [];
+  /** 住民の助言（§21）。 */
+  tipsSeen: Tips.TipId[] = [];
+  tipsPending: Tips.TipId[] = [];
 
   // ---- 保存しない一時的な状態 ----
   /** 集落ごとのアンデッドの流れ場。 */
@@ -183,6 +190,7 @@ export class Game {
   private rDirty = true;
 
   constructor(seed: number, save?: SaveData) {
+    Tips.reset();
     this.world = new World(seed, save ? save.genVersion ?? 4 : GEN_VERSION);
     const w = this.world.mods.winterDays;
     setSeasonPlan([2, 2, 2, w]);
@@ -446,6 +454,7 @@ export class Game {
     Wildlife.update(this, dt);
     this.updateExplored();
     Lore.update(this, dt);
+    Tips.update(this, dt);
 
     for (const f of this.fx) f.t += dt;
     this.fx = this.fx.filter((f) => f.t < f.life);
@@ -619,6 +628,8 @@ export class Game {
       incoming: this.incoming,
       fallSeen: this.fallSeen,
       bonesPlaced: true,
+      tipsSeen: this.tipsSeen,
+      tipsPending: this.tipsPending,
     };
   }
 
@@ -680,6 +691,8 @@ export class Game {
     this.missingRest = s.missingRest ?? false;
     this.incoming = s.incoming ?? [];
     this.fallSeen = s.fallSeen ?? [];
+    this.tipsSeen = (s.tipsSeen ?? []) as Tips.TipId[];
+    this.tipsPending = (s.tipsPending ?? []) as Tips.TipId[];
     this.world.scorches = s.scorches ?? [];
     this.knight.corpse = null;
     for (const c of this.corpses) if (c.carrier != null) c.carrier = undefined;

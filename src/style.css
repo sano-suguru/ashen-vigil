@@ -207,6 +207,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .opt {
   display: flex; align-items: baseline; gap: calc(var(--s) * 3px);
   padding: 0 0 0 calc(var(--s) * 10px); cursor: pointer; color: var(--text); position: relative;
+  flex-wrap: wrap; /* 補足が横に収まらなければ、次の行へ回す */
 }
 .opt .lbl { flex: none; white-space: nowrap; }
 .opt .note { min-width: 0; }
@@ -268,7 +269,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .track-btn::before { content: '◆ '; color: #6a4a20; }
 
 /* メニュー・年代記・設定 */
-.panel.menu, .panel.settings { width: calc(var(--s) * 240px); }
+.panel.menu { width: calc(var(--s) * 240px); }
+.panel.settings { width: calc(var(--s) * 300px); }
 .panel.chronicle { width: calc(var(--s) * 480px); }
 .chron { max-height: 60vh; overflow-y: auto; margin-bottom: calc(var(--s) * 4px); padding: calc(var(--s) * 3px) calc(var(--s) * 5px); scrollbar-width: none; }
 .chron::-webkit-scrollbar { display: none; }

@@ -342,7 +342,7 @@ export class Renderer {
     o.imageSmoothingEnabled = false;
     for (const d of this.deferred) d();
     this.drawTextFx(g);
-    this.drawBubbles(g);
+    this.drawBubbles(g, ex);
     this.drawPrompt(ex);
     this.drawTracker(g, ex);
     this.drawFps(performance.now() - t0, realDt);
@@ -1135,9 +1135,12 @@ export class Renderer {
     ctx.fillRect(x + 2 * u, y + 2 * u, w - 4 * u, h - 4 * u);
   }
 
-  private drawBubbles(g: Game): void {
+  private drawBubbles(g: Game, ex: RenderExtras): void {
     const ctx = this.ctx, cam = this.cam, u = this.up;
     ctx.font = this.pixelFont();
+    // 「F：話す」などの案内の札（drawPrompt と同じ高さ）。吹き出しが重なれば、札の上へ逃がす。
+    const ps = ex.prompt ? cam.toScreen(ex.prompt.x, ex.prompt.y, ex.prompt.z) : null;
+    const pw = ex.prompt ? Math.ceil(ctx.measureText(ex.prompt.text.replace(/^F：/, '')).width) + 26 * u : 0;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     for (const r of g.residents) {
@@ -1146,7 +1149,12 @@ export class Renderer {
       const s = cam.toScreen(r.x, r.y, 30);
       const tw = Math.ceil(ctx.measureText(r.sayText).width);
       const w = tw + 10 * u, h = 20 * u;
-      const bx = Math.round(s.x - w / 2), by = Math.round(s.y - h - 4 * u);
+      const bx = Math.round(s.x - w / 2);
+      let by = Math.round(s.y - h - 4 * u);
+      if (ps) {
+        const top = Math.round(ps.y - 20 * u);
+        if (by + h + 2 * u > top && by < ps.y && Math.abs(s.x - ps.x) < (w + pw) / 2) by = top - h - 4 * u;
+      }
       this.pixelBox(bx, by, w, h, 'parch');
       // しっぽ（階段状）。
       ctx.fillStyle = '#2a1f16';
