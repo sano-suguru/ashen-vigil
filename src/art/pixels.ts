@@ -102,7 +102,7 @@ const ARC_FOE = hex('#d8b0a0');
 const HOT = hex('#d8662c');
 
 const SKINS: Ramp[] = ['#d6b090', '#bf8f6e', '#98694b', '#7a5540'].map((s) => ramp(s, 0.2, 0.3));
-const HAIRS: Col[] = ['#2b211c', '#4a3524', '#6c4a2c', '#92744a', '#7a3a24', '#5c5249'].map((s) => hex(s));
+const HAIRS: Col[] = ['#3a2c24', '#4a3524', '#6c4a2c', '#92744a', '#7a3a24', '#5c5249'].map((s) => hex(s));
 const CLOTHS: Ramp[] = ['#55443a', '#3e4653', '#474f36', '#6a5838', '#57322c', '#6c6658'].map((s) => ramp(s));
 const PANTS: Ramp[] = ['#3a3029', '#302e2c', '#3a352b', '#2c3038'].map((s) => ramp(s, 0.18, 0.3));
 const GREY_HAIR = hex('#b9b4aa');
@@ -283,9 +283,11 @@ type Side = 'R' | 'L';
 type ArmSt = 'hang' | 'staff' | 'raise' | 'strike' | 'chop' | 'follow' | 'guard' | 'reach' | 'up' | 'chest' | 'out' | 'torch' | 'block' | 'thrust' | 'pull';
 type ItemKind = 'sword' | 'rsword' | 'greatblade' | 'hoe' | 'axe' | 'hammer' | 'tongs' | 'spear' | 'bow' | 'torch' | 'heater' | 'round' | 'stick' | 'spade' | 'sickle' | 'bell' | 'censer';
 
-interface Rig { leg: number; torso: number; head: number; tw: number; hw: number; armW: number; legW: number; armLen: number; stoop: number; k: number }
-// 細く背の高い体（騎士 knight.ts と同じ描き方）：大人は約30ドット・6頭身ほど。
-const RIG_ADULT: Rig = { leg: 13, torso: 10, head: 6, tw: 3, hw: 2, armW: 1, legW: 2, armLen: 10, stoop: 0, k: 1.3 };
+/** neck：頭と肩の間の首の段（0 なら頭が肩に乗る）。背丈は leg + torso + neck + head - 1。 */
+interface Rig { leg: number; torso: number; head: number; tw: number; hw: number; armW: number; legW: number; armLen: number; stoop: number; k: number; neck?: number }
+// 背丈の表（設計の基準は騎士の約30）：大人の男 25・女 24。
+const RIG_ADULT: Rig = { leg: 11, torso: 9, head: 5, neck: 1, tw: 3, hw: 2, armW: 1, legW: 2, armLen: 8, stoop: 0, k: 1.1 };
+const RIG_ADULT_F: Rig = { ...RIG_ADULT, torso: 8, armLen: 7 };
 const RIG_CHILD: Rig = { leg: 7, torso: 6, head: 5, tw: 2, hw: 2, armW: 1, legW: 1, armLen: 6, stoop: 0, k: 0.8 };
 const RIG_ELDER: Rig = { ...RIG_ADULT, leg: 12, stoop: 1 };
 const RIG_ZOMBIE: Rig = { ...RIG_ADULT, stoop: 2 };
@@ -390,14 +392,15 @@ function angOf(v: View, s: Side, st: ArmSt): number {
 function drawHuman(b: Buf, g: Garb, r: Rig, v: View, ps: Pose, rNear: boolean): void {
   const hipY = -r.leg - ps.bob + ps.crouch;
   const ys = hipY - r.torso;
-  const yh = ys - r.head + 1 + r.stoop + ps.headDy;
+  const yh = ys - r.head + 1 - (r.neck ?? 0) + r.stoop + ps.headDy;
   const hx = ps.headDx - (v === 1 ? r.stoop : 0);
   const a = r.armW;
   const shoulder = (s: Side): [number, number] => {
     if (v === 1) return [-Math.ceil(a / 2), ys + 1];
     const left = (v === 0) === (s === 'R');
     const ins = r.tw >= 3 && a >= 2 ? 1 : 0; // 腕は肩の内側から：肩幅を頭の倍ほどに抑える
-    return [left ? -r.tw - a + ins : r.tw - ins, ys];
+    const drop = r.tw >= 3 && a < 2 ? 1 : 0; // 細い腕はなで肩の一段下から
+    return [left ? -r.tw - a + ins : r.tw - ins, ys + drop];
   };
   const hand = (s: Side): [number, number] => {
     const st = s === 'R' ? ps.R : ps.L;
@@ -441,7 +444,11 @@ function drawHuman(b: Buf, g: Garb, r: Rig, v: View, ps: Pose, rNear: boolean): 
   };
   const legsP = () => part(b, (t) => drawLegs(t, g, r, v, hipY, ps, rNear));
   const torsoP = () => part(b, (t) => drawTorso(t, g, r, v, ys, hipY, ps));
-  const headP = () => part(b, (t) => drawHead(t, g, r, v, hx, yh, ys));
+  const headP = () => part(b, (t) => {
+    // 首：頭と肩を分ける細い段（頭巾や兜は首まで覆う）。
+    if (r.neck && g.face !== 'helm' && g.face !== 'skull') for (let y = yh + r.head; y < ys; y++) t.hl(v === 1 ? hx - 2 : hx - 1, v === 1 ? hx - 1 : hx, y, g.skin[2]);
+    drawHead(t, g, r, v, hx, yh, ys);
+  });
   const backP = () => { if (g.quiver || g.cape || g.basket || g.pack) part(b, (t) => drawBackAcc(t, g, r, v, ys, hipY)); };
 
     if (v === 0) {
@@ -591,7 +598,8 @@ function drawTorso(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number, p
   // 肩から腰へ絞る（大人の体）。大きな体ほど深く絞る。
   const waist = (y: number): number => (r.tw >= 3 && y - ys >= Math.ceil(r.torso / 2) && y < hipY ? Math.max(1, Math.floor(r.tw / 3)) : r.tw >= 5 && y - ys >= 3 && y < hipY ? 1 : 0);
   for (let y = ys; y < hipY; y++) {
-    const k = waist(y);
+    // 肩はなで肩に（上の一段を細く）、腰へ絞る。
+    const k = waist(y) + (r.tw >= 3 && v !== 1 && y === ys ? 1 : 0);
     const a0 = x0 + k, a1 = x1 - (v === 1 ? 0 : k);
     for (let x = a0; x <= a1; x++) {
       let c = S[1];
@@ -1250,7 +1258,7 @@ function lookGarb(look: ResidentLook): { g: Garb; rig: Rig; job: Job } {
     case 'exorcist': g.robe = ASH_CLOAK; g.shirt = ASH_CLOAK; g.sleeve = ASH_CLOAK; g.skirt = undefined; g.hat = 'cowl'; g.hatR = ASH_CLOAK; g.symbol = true; g.belt = ROPE; break;
     default: break;
   }
-  const rig = child ? RIG_CHILD : elder ? RIG_ELDER : RIG_ADULT;
+  const rig = child ? RIG_CHILD : elder ? RIG_ELDER : fem ? RIG_ADULT_F : RIG_ADULT;
   return { g, rig, job };
 }
 
@@ -1280,7 +1288,7 @@ function residentPose(job: Job, elder: boolean, v: View, pose: ResidentPose, f: 
   if (pole) ps.R = 'staff';
   switch (pose) {
     case 'idle': ps.headDy = f; break;
-    case 'walk': walkCycle(ps, v, f, elder ? 1 : 2); break;
+    case 'walk': walkCycle(ps, v, f, elder ? 1 : 3); break;
     case 'work':
       if (job === 'hunter') { ps.L = 'strike'; ps.R = 'chest'; ps.drawn = f === 0; }
       else if (job === 'priest') { ps.R = ps.L = f === 0 ? 'up' : 'chest'; ps.headDy = f === 0 ? 0 : 1; }
