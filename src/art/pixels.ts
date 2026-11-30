@@ -1117,23 +1117,29 @@ function drawItem(t: Buf, kind: ItemKind, gx: number, gy: number, ang: number, v
       dot(10, 0, IRON[2]);
       return null;
     case 'sickle':
+      // 鎌：短い柄と、大きな三日月の刃（内側が研いだ明るい刃）。
       seg(-1, 2, WOOD[1]);
-      dot(3, 0, IRON[1]); dot(4, 1, IRON[1]); dot(4, 2, STEEL[0]); dot(3, 3, IRON[2]);
+      dot(3, 0, IRON[1]); dot(4, 0, IRON[1]); dot(5, 1, IRON[1]); dot(6, 2, IRON[2]); dot(6, 3, IRON[2]); dot(5, 4, IRON[2]);
+      dot(4, 1, STEEL[0]); dot(5, 2, STEEL[0]); dot(5, 3, STEEL[1]);
       return null;
-    case 'bell':
-      // 手鐘：柄・青銅の胴・広がった口・下に舌。
-      seg(-1, 1, WOOD[1]);
-      dot(2, 0, BRONZE[1]);
-      for (let o = -1; o <= 1; o++) dot(3, o, BRONZE[o === -1 ? 0 : 1]);
-      for (let o = -1; o <= 1; o++) dot(4, o, BRONZE[o === -1 ? 0 : o === 1 ? 2 : 1]);
-      for (let o = -2; o <= 2; o++) dot(5, o, BRONZE[Math.abs(o) === 2 ? 2 : 0]);
-      dot(6, 0, IRON_D[1]);
+    case 'bell': {
+      // 手鐘：柄だけを傾け、鐘はいつも口を下にまっすぐ描く（傾けるとドットが崩れるため）。
+      seg(-1, 2, WOOD[1]);
+      const [bx, by] = at(3);
+      t.p(bx, by, BRONZE[1]);
+      t.hl(bx - 1, bx + 1, by + 1, BRONZE[1]); t.p(bx - 1, by + 1, BRONZE[0]);
+      t.hl(bx - 1, bx + 1, by + 2, BRONZE[1]); t.p(bx - 1, by + 2, BRONZE[0]); t.p(bx + 1, by + 2, BRONZE[2]);
+      t.hl(bx - 2, bx + 2, by + 3, BRONZE[0]); t.p(bx + 2, by + 3, BRONZE[2]);
+      t.p(bx, by + 4, IRON_D[1]); // 舌
       return null;
+    }
     case 'censer': {
-      // 鎖で吊った香炉：火の点がのぞき、煙が立ちのぼる。
+      // 鎖で吊った香炉：鎖だけを傾け、炉はまっすぐ吊るす。火の点がのぞき、煙が立ちのぼる。
       seg(-1, 3, IRON_D[1]);
-      dot(4, 0, BRONZE[1]); dot(5, 0, BRONZE[2]); dot(4, 1, BRONZE[0]); dot(5, 1, BRONZE[1]); dot(6, 0, BRONZE[2]);
       const [sx, sy] = at(4);
+      t.hl(sx - 1, sx + 1, sy, BRONZE[0]);
+      t.hl(sx - 1, sx + 1, sy + 1, BRONZE[1]); t.p(sx + 1, sy + 1, BRONZE[2]);
+      t.p(sx, sy + 2, BRONZE[2]);
       t.p(sx, sy, EMBER);
       const smoke = withA(hex('#c8c4b8'), 150);
       t.p(sx + 1, sy - 2, smoke); t.p(sx, sy - 3, withA(smoke, 120)); t.p(sx + 1, sy - 4, withA(smoke, 90)); t.p(sx + 2, sy - 5, withA(smoke, 60));
@@ -1145,8 +1151,9 @@ function drawItem(t: Buf, kind: ItemKind, gx: number, gy: number, ang: number, v
       dot(7, -1, IRON[2]);
       return null;
     case 'hammer':
+      // 槌：柄の先に、両側へ張り出した鉄の頭。
       seg(-1, 5, WOOD[1]);
-      for (let s = 5; s <= 6; s++) for (let o = -1; o <= 1; o++) dot(s, o, o === -1 ? IRON[0] : IRON[1]);
+      for (let s = 5; s <= 7; s++) for (let o = -2; o <= 1; o++) dot(s, o, s === 5 ? IRON[0] : o === 1 ? IRON[2] : IRON[1]);
       return null;
     case 'tongs':
       seg(-1, 6, IRON_D[1]);
