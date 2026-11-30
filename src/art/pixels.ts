@@ -1749,8 +1749,8 @@ function drawWraith(b: Buf, v: View, pose: UndeadPose, f: number): void {
   const lean = pose === 'attack' ? [1, -3, -1][f] : pose === 'stagger' ? [2, 3][f] : 0; // 横向きで頭が前後へ動く量
   b.ell(0, -1, 3.5, 1.1, hex('#000000', 50));
   const top = -31 + bob;
-  const sh0 = top + 8; // 肩の段
-  const waist = -11 + bob; // ここから下は裾の筋
+  const sh0 = top + 6; // 肩の段（頭巾は住民の頭ほどの大きさ）
+  const waist = -9 + bob; // ここから下は裾の筋
   const arms: ArmSt = pose === 'attack' ? (['raise', 'reach', 'reach'] as const)[f] : pose === 'guard' ? 'guard' : pose === 'stagger' ? 'out' : 'reach';
   const side = v === 1;
   // 横向きは体が前（左）へ傾き、裾は後ろ（右）へ流れる。
@@ -1760,35 +1760,34 @@ function drawWraith(b: Buf, v: View, pose: UndeadPose, f: number): void {
     // 胴：肩が最も広く、下へすぼまる
     for (let y = sh0; y <= waist; y++) {
       const tt = (y - sh0) / (waist - sh0);
-      const half = y <= sh0 + 1 ? 3 + (y - sh0) : Math.round(4 - tt * 2);
+      const half = y === sh0 ? 2 : Math.round(3 - tt);
       const c0 = side ? Math.round(lean * (1 - tt)) + tilt(y) : 0;
       const xs = c0 - half, xe = c0 + half;
       for (let x = xs; x <= xe; x++) {
+        if (y > waist - 3 && hash(x, y, 23 + f) < (y - waist + 3) * 0.18) continue; // 裾は破れて切れ切れ
         let c = WR_BODY;
         if (x === xs) c = WR_LIT;
         else if (x === xe) c = WR_DEEP;
-        else if (x >= xe - 1 || (!side && (x === c0 + 1) && y > sh0 + 2)) c = WR_SHADE; // 縦の襞
-        else if (!side && x === c0 - 2 && y > sh0 + 4) c = WR_SHADE;
+        else if (!side && x === c0 + 1 && y > sh0 + 3) c = WR_SHADE; // 縦の襞
+        else if (side && x === xe - 1) c = WR_SHADE;
         t.put(x, y, c);
       }
     }
-    // 頭巾：先が後ろへ折れた尖り。顔は暗い穴。
-    for (let j = 0; j < 9; j++) {
+    // 頭巾：先が後ろへ折れた尖り。顔は小さな暗い穴。
+    for (let j = 0; j < 7; j++) {
       const y = top + j;
-      const half = j === 0 ? 0 : j === 1 ? 1 : j <= 2 ? 2 : 3;
-      const cx = hx + (j === 0 ? (side ? 2 : 0) : j === 1 && side ? 1 : 0);
-      for (let x = cx - half; x <= cx + half; x++) t.put(x, y, x === cx - half ? WR_LIT : x === cx + half ? WR_DEEP : j <= 2 ? WR_LIT : WR_BODY);
+      const half = j === 0 ? 0 : j === 1 ? 1 : 2;
+      const cx = hx + (j === 0 && side ? 1 : 0);
+      for (let x = cx - half; x <= cx + half; x++) t.put(x, y, x === cx - half ? WR_LIT : x === cx + half ? WR_DEEP : j <= 1 ? WR_LIT : WR_BODY);
     }
     if (v === 0) {
-      t.rect(-2, top + 4, 5, 4, WR_HOLE);
-      t.hl(-1, 1, top + 8, WR_HOLE);
-      t.put(-1, top + 5, WR_GLOW); t.put(1, top + 5, WR_GLOW);
+      t.rect(-1, top + 3, 3, 3, WR_HOLE);
+      t.put(-1, top + 4, WR_GLOW); t.put(1, top + 4, WR_GLOW);
     } else if (side) {
-      t.rect(hx - 3, top + 4, 3, 4, WR_HOLE);
-      t.put(hx - 3, top + 8, WR_HOLE);
-      t.put(hx - 2, top + 5, WR_GLOW);
+      t.rect(hx - 2, top + 3, 2, 3, WR_HOLE);
+      t.put(hx - 2, top + 4, WR_GLOW);
     } else {
-      t.vl(hx, top + 3, top + 8, WR_SHADE);
+      t.vl(hx, top + 2, top + 6, WR_SHADE);
     }
     // 袖：肩から暗い布が垂れ、先から骨の長い指が出る
     const sy = sh0 + 1;
@@ -1800,36 +1799,29 @@ function drawWraith(b: Buf, v: View, pose: UndeadPose, f: number): void {
         if (i > P.length / 2) t.put(x, y + 2, withA(far ? WR_DEEP : WR_SHADE, 150)); // 袖口が垂れる
       });
       const dx = Math.sign(ex - sx) || 0, dy = Math.sign(ey - sy);
-      // 3 本の長い指（手のひらから伸びる爪）
-      const C2 = withA(WR_CLAW, 170);
+      // 骨の指は小さく（細い爪が二、三本のぞく程度）
+      const C2 = withA(WR_CLAW, 160);
       if (Math.abs(ex - sx) >= Math.abs(ey - sy)) {
-        t.put(ex + dx, ey + 1, WR_CLAW);
-        t.put(ex + 2 * dx, ey, WR_CLAW); t.put(ex + 3 * dx, ey, C2);
-        t.put(ex + 2 * dx, ey + 2, WR_CLAW); t.put(ex + 3 * dx, ey + 2, C2);
-        t.put(ex + 2 * dx, ey + 1, C2);
+        t.put(ex + dx, ey, WR_CLAW); t.put(ex + dx, ey + 1, WR_CLAW); t.put(ex + 2 * dx, ey + 1, C2);
       } else {
-        const fy = ey + (dy > 0 ? 2 : -1);
-        t.put(ex, fy, WR_CLAW);
-        t.put(ex - 1, fy + dy, WR_CLAW); t.put(ex + 1, fy + dy, WR_CLAW);
-        t.put(ex - 1, fy + 2 * dy, C2); t.put(ex + 1, fy + 2 * dy, C2);
-        t.put(ex, fy + dy, C2);
+        t.put(ex, ey + dy, WR_CLAW); t.put(ex - 1, ey + 2 * dy, C2); t.put(ex + 1, ey + 2 * dy, C2);
       }
     };
     if (side) {
-      const [ex, ey] = arms === 'reach' ? [hx - 8, sy + 2] : arms === 'raise' ? [hx - 3, sy - 7] : arms === 'guard' ? [hx - 4, sy + 3] : [hx + 5, sy + 3];
+      const [ex, ey] = arms === 'reach' ? [hx - 9, sy + 3] : arms === 'raise' ? [hx - 3, sy - 8] : arms === 'guard' ? [hx - 4, sy + 4] : [hx + 6, sy + 4];
       arm(hx + 1, ex + 2, ey + 1, true);
       arm(hx, ex, ey, false);
     } else {
-      const spread = arms === 'out' ? 9 : arms === 'raise' ? 6 : arms === 'guard' ? 2 : 5;
-      const ey = arms === 'raise' ? sy - 7 : arms === 'reach' ? sy + 4 : sy + 5;
+      const spread = arms === 'out' ? 9 : arms === 'raise' ? 6 : arms === 'guard' ? 2 : 4;
+      const ey = arms === 'raise' ? sy - 8 : arms === 'reach' ? sy + 8 : sy + 6;
       arm(-3, -spread, ey, v === 3); arm(3, spread, ey, v === 3);
     }
   }, WR_OUT);
   // 裾の筋：細く、下へ行くほど薄れ、地面には届かない（輪郭線なし）
   const base = waist;
-  for (let i = -3; i <= 3; i++) {
+  for (let i = -2; i <= 2; i++) {
     const x0 = (side ? tilt(waist) : 0) + i;
-    const len = 4 + Math.floor(hash(i, 0, 9) * 5) + ((i + f) % 3 === 0 ? 1 : 0) - Math.abs(i);
+    const len = 4 + Math.floor(hash(i, 0, 9) * 4) + ((i + f) % 3 === 0 ? 1 : 0) - Math.abs(i);
     for (let j = 1; j <= len; j++) {
       const x = x0 + (side ? Math.floor(j / 2) + (f % 2) * (j > 3 ? 1 : 0) : (j > 2 && hash(i, j, 5) < 0.3 ? Math.sign(i) : 0));
       const a = 210 * (1 - j / (len + 1));
