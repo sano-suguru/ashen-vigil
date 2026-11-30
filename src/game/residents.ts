@@ -60,6 +60,18 @@ export function moveFriendly(g: Game, r: Resident, dx: number, dy: number): void
   if (dy !== 0 && (trapped || residentPassable(w, w.cellOf(r.x, r.y + dy)))) r.y += dy;
 }
 
+/**
+ * 動く的（獲物・屍者など）へ歩く時、的が少し動いただけなら、引いた道をそのまま使う。
+ * 道を引いた時の行き先から、残りの道のりの 4 分の 1（最低 16）より動いていなければ引き直さない。
+ * 地面が変わった（建物が建った・壊れた）時と、道を引き直すよう消された時は引き直す。
+ */
+function keepPath(g: Game, pathFor: string | undefined, x: number, y: number, d: number): boolean {
+  if (!pathFor) return false;
+  const p = pathFor.split(',');
+  if (p.length !== 3 || Number(p[2]) !== g.world.navVersion) return false;
+  return dist(Number(p[0]), Number(p[1]), x, y) < Math.max(16, d / 4);
+}
+
 /** 目的地へ歩く。着いたら true。 */
 export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _allowOwner = -1, near = 4): boolean {
   const d = dist(r.x, r.y, x, y);
@@ -68,7 +80,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _
     return true;
   }
   const key = `${Math.round(x)},${Math.round(y)},${g.world.navVersion}`;
-  if (r.pathFor !== key) {
+  if (r.pathFor !== key && !keepPath(g, r.pathFor, x, y, d)) {
     r.pathFor = key;
     const p = findPath(g.world, r.x, r.y, x, y);
     r.path = p ?? [];
@@ -283,7 +295,8 @@ function pickDayTask(g: Game, r: Resident): void {
     case 'farmer': {
       if (!winter) {
         const farm = pickFarm(g, r);
-        if (farm) { setTask(r, 'farm', farm.x, farm.y, farm.id); return; }
+        // 畑のどこに立つかは、仕事を決めた時に一度だけ決める（毎コマ変えると、そのたびに道を引き直す）。
+        if (farm) { setTask(r, 'farm', farm.x + g.rng.range(-8, 8), farm.y, farm.id); return; }
       }
       if (gatherTask(g, r)) return;
       break;
@@ -558,7 +571,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const b = g.building(t.targetId);
       if (!b || b.progress < 1) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, b.x + g.rng.range(-8, 8), b.y, dt, -1, 10)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, -1, 10)) { t.phase = 1; t.t = 0; }
         return;
       }
       if (t.phase === 1) {
