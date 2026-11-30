@@ -604,6 +604,10 @@ export interface Settlement {
   fallRecord?: FallRecord;
   /** 遠くの集落の司祭が最後に清めに出向いた日（§20）。 */
   cleanseDay?: number;
+  /** 夜襲で人を失った日（§15 の 6：大きな被害の後は、しばらく襲撃が和らぐ）。 */
+  lossDay?: number;
+  /** 縛られた騎士がいなくなった日（§26：儀式の機会）。 */
+  knightGoneDay?: number;
 }
 
 /** 陥落した集落の最後の記録。 */

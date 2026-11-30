@@ -4,10 +4,10 @@ import type { Knight, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist } from '../core/math';
 import { friendlyPassable } from '../world/nav';
 import { chapelStanding } from './settlement';
-import { damageUndead } from './undead';
+import { damageUndead, strikeByHero } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
-import { lowerCorpse, maybeInfect } from './funeral';
+import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
 import * as Hero from './hero';
 import { practice } from './skills';
 import { die } from './residents';
@@ -210,7 +210,9 @@ function swingHit(g: Game): void {
         continue;
       }
     }
+    strikeByHero(true);
     damageUndead(g, u, dmg, Math.cos(a) * 10, Math.sin(a) * 10);
+    strikeByHero(false);
     // 溺れ屍は斬られると泥を撒き、騎士の足を少し遅くする。
     if (u.variant === 'drowned') {
       k.slowT = 2.2;
@@ -252,7 +254,8 @@ function undeadFacing(u: Undead, fallback: number): number {
 /** 騎士が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。 */
 export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie'): void {
   const k = g.knight;
-  if (k.dead || k.inside != null || k.invulnT > 0 || g.fallen) return;
+  // 時が流れている間、主人公は死なない（§26 D）。
+  if (k.dead || k.inside != null || k.invulnT > 0 || g.fallen || g.flowing) return;
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
@@ -381,6 +384,13 @@ export function priestHeal(g: Game, s?: Settlement): string {
   const k = g.knight;
   if (g.night) return '「夜は祈りの刻。朝になったら来なされ。」';
   if (k.healedDay === g.clock.day) return '「今日はもう、これ以上はできぬ。休みなされ。」';
+  // 騎士でない者の感染も、ここで診てもらう（薬草があれば治る）。
+  const hr = Hero.heroOf(g);
+  if (hr && hr.infectedDay != null && s) {
+    const res = treatInfection(g, s, hr, null);
+    if (res === 'cured') return '司祭が薬草を煎じ、黒ずんだ傷に当てた。感染が引いていく。（薬草 -1）';
+    if (res === 'delayed') return '「薬草がない……祈りで一日だけ遅らせた。沼で薬草を摘んでくるのだ。」';
+  }
   if (k.hp >= k.maxHp) return '「あなたに癒すべき傷はない。」';
   k.healedDay = g.clock.day;
   const herb = !!s && s.stock.herb >= 1;

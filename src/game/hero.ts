@@ -8,7 +8,7 @@ import { Rng } from '../core/rng';
 import { MALE_NAMES, FEMALE_NAMES } from './lines';
 import { skill, seedFromLife } from './skills';
 import { chapelOf, nearestSettlement, inRing } from './settlement';
-import { seasonOf } from './time';
+import { seasonOf, AGE_DAYS } from './time';
 import { winterHunger } from './character';
 import { die } from './residents';
 import { dropCarried } from './expedition';
@@ -147,7 +147,7 @@ export function createBound(g: Game, s: Settlement, age: number, note: string): 
   const r = g.makeResident(s.id, sex, age, 'none', 'founder', k.x, k.y, rng.pick(pool.length ? pool : MALE_NAMES), rng);
   r.sworn = true;
   r.birth = 'bound';
-  r.bornDay = g.clock.day - age * 8;
+  r.bornDay = g.clock.day - age * AGE_DAYS;
   r.hp = 100;
   seedFromLife(r);
   r.skills = { ...r.skills, fight: 25 };
@@ -172,12 +172,15 @@ export function update(g: Game, dt: number): void {
   r.anim = k.anim;
   r.hp = Math.max(0, (k.hp / Math.max(1, k.maxHp)) * 100);
   if (!sworn(g) && r.sid >= 0 && r.sid !== g.boundSid && !g.settlement(r.sid)?.fallen) g.boundSid = r.sid;
+  noticeT -= dt;
+  if (noticeT <= 0) { noticeT = 1; notice(g, r); }
   if (sworn(g) || k.dead) { r.satiety = 100; return; }
   // 腹が減る（住民と同じ速さ。家の中で夜を明かす間は半分）。
   const inside = k.inside != null;
   const cold = seasonOf(g.clock.day) === 3 ? winterHunger(g.settlement(r.sid)) : 1;
   r.satiety = Math.max(0, r.satiety - dt * (100 / 600) * (inside && g.night ? 0.5 : 1) * cold);
   if (r.satiety < 40) autoEat(g, r);
+  if (g.flowing) r.satiety = Math.max(r.satiety, 30);
   if (r.satiety <= 0) {
     k.hp -= dt * 0.035 * (k.maxHp / 100);
     if (k.hp <= 0) { k.hp = 0; diedOf(g, r, '飢え'); return; }
@@ -293,4 +296,56 @@ export function checkShelter(g: Game): void {
     g.addLog('戸が破られた。外へ逃げ出した。', 'bad');
     g.banner = { text: '戸が破られた', sub: '夜はまだ明けない。', t: 0 };
   }
+}
+
+/** 一生の印を数える（振り返りで珍しい経歴を拾う。§26 C）。 */
+export function mark(g: Game, key: string, n = 1): void {
+  const r = heroOf(g);
+  if (!r || !r.alive) return;
+  if (!r.deedsOf) r.deedsOf = {};
+  r.deedsOf[key] = (r.deedsOf[key] ?? 0) + n;
+}
+
+/** 印の数。 */
+export function marked(r: Resident, key: string): number {
+  return r.deedsOf?.[key] ?? 0;
+}
+
+let noticeT = 0;
+/** 一秒ごと：初めて訪ねた集落、同じ季節に生まれた者との出会いを覚える。 */
+function notice(g: Game, r: Resident): void {
+  const k = g.knight;
+  if (k.dead) return;
+  const s = g.settlements.find((o) => !o.fallen && inRing(o, k.x, k.y, 20));
+  if (s && !marked(r, `v${s.id}`)) {
+    mark(g, `v${s.id}`);
+    if (s.id !== r.sid && Object.keys(r.deedsOf ?? {}).filter((x) => x.startsWith('v')).length === 2) g.note(r, `初めて、生まれた集落の外の集落（${s.name}）を見た。`);
+  }
+  for (const id of g.life.peers) {
+    if (id === r.id || marked(r, `p${id}`)) continue;
+    const p = g.resident(id);
+    if (!p || !p.alive || p.sid === r.sid || Math.abs(p.x - k.x) > 60 || Math.hypot(p.x - k.x, p.y - k.y) > 60) continue;
+    mark(g, `p${id}`);
+    mark(g, 'peers');
+    g.note(r, `同じ季節に生まれた${p.name}と、${g.settlement(p.sid)?.name ?? '旅の途中'}で出会った。`);
+    g.note(p, `同じ季節に生まれた${r.name}と出会った。`);
+    g.toasts.push(`同じ季節に生まれた${p.name}だ。`);
+  }
+}
+
+/** 老いの最期の日を迎える（この日の夕暮れに息を引き取る）。 */
+export function lastDay(g: Game): void {
+  const r = heroOf(g);
+  if (!r || g.life.lastDay != null) return;
+  g.life.lastDay = g.clock.day;
+  g.note(r, '体が言うことを聞かなくなった。今日が最期の一日になるだろう。');
+  g.banner = { text: '最期の一日', sub: `${r.name}の体は、もう長くはもたない。日が沈む時、静かに目を閉じるだろう。`, t: 0 };
+}
+
+/** 夕暮れ：最期の日なら、息を引き取る。 */
+export function onDusk(g: Game): void {
+  const r = heroOf(g);
+  if (!r || !r.alive || g.life.lastDay == null || g.clock.day < g.life.lastDay) return;
+  g.life.lastDay = undefined;
+  die(g, r, '老衰');
 }

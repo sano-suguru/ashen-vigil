@@ -25,6 +25,8 @@ import type { GearSlot } from '../game/types';
 import * as Hero from '../game/hero';
 import * as Birth from '../game/birth';
 import * as Milestones from '../game/milestones';
+import * as Review from '../game/review';
+import * as Flow from '../game/flow';
 
 const WEATHER_NAMES: Record<string, string> = { clear: '晴れ', cloudy: '曇り', rain: '雨', storm: '雷雨', snow: '雪', fog: '霧' };
 const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', rain: 'rain', storm: 'storm', snow: 'snow', fog: 'fog' };
@@ -980,7 +982,7 @@ export class UI {
   // ---- 生まれ（設計書 §26 A・B） ----
 
   /** 生まれた場面：土地・集落・家族・生まれた時を一枚で。続けて幼いころを辿る。 */
-  birth(g: Game, onStart: () => void): void {
+  birth(g: Game, onStart: () => void, onChildhood?: () => void): void {
     const r = Hero.heroOf(g);
     if (!r) { onStart(); return; }
     this.mode = 'intro';
@@ -998,9 +1000,11 @@ export class UI {
     p.appendChild(story);
     const row = el('div', 'start-row');
     const young = Birth.childhood(g, r);
-    row.appendChild(this.optionList([young.length
-      ? { label: '幼いころを辿る', action: () => this.childhoodScreen(g, onStart) }
-      : { label: '目を開ける', action: () => this.startLife(onStart) }], 0));
+    row.appendChild(this.optionList([onChildhood && r.age < 10
+      ? { label: '幼いころが流れる', action: () => { this.startLifeQuiet(); onChildhood(); } }
+      : young.length
+        ? { label: '幼いころを辿る', action: () => this.childhoodScreen(g, onStart) }
+        : { label: '目を開ける', action: () => this.startLife(onStart) }], 0));
     p.appendChild(row);
     this.startTyping(typed);
   }
@@ -1035,6 +1039,14 @@ export class UI {
     this.startTyping(typed);
   }
 
+  /** 振り返りなど、閉じられない画面を閉じる。 */
+  startLifeQuiet(): void {
+    this.mode = 'none';
+    this.modal.innerHTML = '';
+    this.modal.classList.remove('open');
+    this.opts = [];
+  }
+
   private startLife(onStart: () => void): void {
     this.mode = 'none';
     this.modal.innerHTML = '';
@@ -1043,13 +1055,167 @@ export class UI {
     onStart();
   }
 
-  fallen(g: Game): void {
+  // ---- 時が流れる（設計書 §26 D） ----
+
+  /** 何年を流すかを選ぶ。 */
+  flowMenu(g: Game, onFlow: (years: number) => void): void {
+    const why = Flow.blocker(g);
+    const r = Hero.heroOf(g);
+    const body = [
+      '穏やかな今のうちに、数年を流す。流れる間は何もできず、家族の病や集落の陥落にも立ち会えない。',
+      '子の誕生・結婚の申し出・年齢の節目・騎士の儀式の機会・老いの最期では、必ず止まる。',
+    ];
+    if (r && r.age >= 56 && !r.sworn) body.push('（老いた身には、一年ずつしか流せない。）');
+    if (why) body.push(`（いまは流せない：${why}）`);
+    const opts: DialogOption[] = Flow.choices(g).map((c) => ({ label: c.label, disabled: !!why, action: () => onFlow(c.years) }));
+    opts.push({ label: 'やめる', action: () => this.closeModal() });
+    this.dialog('時を流す', body, opts);
+  }
+
+  /** 流れている間の画面：年と季節、起きたことを一行ずつ。 */
+  flowScreen(g: Game): void {
+    this.mode = 'intro';
+    const p = this.openPanel('notebook flow');
+    p.appendChild(el('h2', '', g.flowing?.childhood ? '幼いころ' : '時が流れる'));
+    this.flowHead = el('div', 'nb-sub center', '');
+    p.appendChild(this.flowHead);
+    this.flowBox = el('div', 'chron parch');
+    p.appendChild(this.flowBox);
+    this.flowShown = 0;
+    this.flowTick(g);
+  }
+
+  private flowHead: HTMLElement | null = null;
+  private flowBox: HTMLElement | null = null;
+  private flowShown = 0;
+
+  /** 流れている間、毎コマ。 */
+  flowTick(g: Game): void {
+    const f = g.flowing;
+    const r = Hero.heroOf(g);
+    if (!f || !this.flowHead || !this.flowBox) return;
+    this.flowHead.textContent = `${yearOf(g.clock.day)}年目 ${seasonName(g.clock.day)}${dayOf(g.clock.day)}日　${r ? `${r.name} ${Math.floor(r.age)}歳` : ''}`;
+    const fresh = f.lines.slice(this.flowShown);
+    this.flowShown = f.lines.length;
+    for (const l of fresh) {
+      const line = el('div', 'chron-line info');
+      line.append(el('span', 'd small', `${l.day}日目`), el('span', '', l.text));
+      this.flowBox.appendChild(line);
+    }
+    while (this.flowBox.children.length > 14) this.flowBox.firstElementChild!.remove();
+  }
+
+  /** 流し終えた（止まった）：「◯年後……」のまとめと、止まった訳ごとの選択。 */
+  flowEnd(g: Game, onDone: (again: number) => void): void {
+    const f = g.flowing;
+    const r = Hero.heroOf(g);
+    if (!f || !r) { onDone(0); return; }
+    this.mode = 'intro';
+    const sm = Flow.summary(g, f);
+    const p = this.openPanel('notebook flow');
+    p.appendChild(el('h2', '', sm.title));
+    const box = el('div', 'chron parch');
+    const typed: { el: HTMLElement; text: string }[] = [];
+    for (const t of sm.lines) {
+      const para = el('p', '');
+      typed.push({ el: para, text: t });
+      box.appendChild(para);
+    }
+    p.appendChild(box);
+    const stop = f.stop;
+    const rest = f.left > 0 && stop && !f.childhood ? f.left : 0;
+    const finish = (again = 0) => onDone(again);
+    const opts: DialogOption[] = [];
+    if (stop) {
+      p.appendChild(el('p', 'center', stop.text));
+      if (stop.kind === 'milestone' && stop.age != null) {
+        const q = Milestones.questionFor(g, r, stop.age);
+        p.appendChild(el('p', 'center', q.q));
+        q.choices.forEach((c, i) => opts.push({ label: c.label, action: () => { Milestones.answer(g, r, q, i); this.flowAfter(g, rest, finish); } }));
+      } else if (stop.kind === 'proposal' && stop.rid != null) {
+        const o = g.resident(stop.rid);
+        opts.push({ label: `${o?.name ?? ''}と結ばれる`, action: () => { if (o) Flow.marry(g, r, o); this.flowAfter(g, rest, finish); } });
+        opts.push({ label: '断る', action: () => { if (o) g.note(r, `${o.name}の申し出を断った。`); this.flowAfter(g, rest, finish); } });
+      } else {
+        opts.push({ label: '目を開ける', action: () => finish(0) });
+        if (rest && stop.kind === 'birth') opts.push({ label: `残りの${rest}年を流す`, action: () => finish(rest) });
+      }
+    } else {
+      opts.push({ label: f.childhood ? `${Math.floor(r.age)}の年、目を開ける` : '目を開ける', action: () => finish(0) });
+    }
+    p.appendChild(this.optionList(opts, 0));
+    this.startTyping(typed);
+  }
+
+  /** 問いに答えた後：残りを流すか、ここで目を開けるか。 */
+  private flowAfter(g: Game, rest: number, finish: (again: number) => void): void {
+    if (!rest) { finish(g.flowing?.childhood && (g.flowing.left ?? 0) > 0 ? g.flowing.left : 0); return; }
+    this.dialog('時を流す', [`まだ${rest}年が残っている。`], [
+      { label: `残りの${rest}年を流す`, action: () => finish(rest) },
+      { label: 'ここで目を開ける', action: () => finish(0) },
+    ], 0);
+    this.mode = 'intro';
+  }
+
+  // ---- 一生の振り返り（設計書 §26 C） ----
+
+  /** 一生の振り返り：点数はつけず、歩んだ道・家族・問いと答え・技・珍しい経歴・同じ季節の子。続けて、誰として続けるかを選ぶ。 */
+  lifeReview(g: Game, onPick: (s: Review.Successor) => void): void {
+    const over = g.lifeOver;
+    const r = over ? g.resident(over.rid) : undefined;
+    if (!r) return;
+    this.mode = 'intro';
+    const p = this.openPanel('notebook review');
+    const rv = Review.review(g, r);
+    p.appendChild(el('h2', '', `一生　― ${rv.name}`));
+    const box = el('div', 'chron parch');
+    const sec = (head: string) => box.appendChild(el('div', 'nb-head small', head));
+    const line = (d: string, text: string, cls = 'info') => {
+      const l = el('div', `chron-line ${cls}`);
+      l.append(el('span', 'd small', d), el('span', '', text));
+      box.appendChild(l);
+    };
+    line('', rv.head, 'good');
+    line('', rv.death, 'death');
+    sec('歩んだ道');
+    for (const n of rv.path) line(n.age != null ? `${n.age}歳` : `${n.day}日目`, n.text);
+    if (rv.answers.length) {
+      sec('問いと答え');
+      for (const a of rv.answers) line(`${a.age}歳`, `${a.q}――${a.a}`);
+    }
+    sec('家族');
+    for (const f of rv.family) line('', f);
+    if (rv.skills.length) { sec('身についた技'); line('', rv.skills.join('・')); }
+    if (rv.titles.length) {
+      sec('珍しい経歴');
+      for (const t of rv.titles) line(Review.nthText(t.nth), t.text, t.nth <= 1 ? 'good' : 'info');
+    }
+    if (rv.peers.length) {
+      sec('同じ季節に生まれた者');
+      for (const t of rv.peers) line('', t);
+    }
+    p.appendChild(box);
+    p.appendChild(el('p', 'center small', '世界は続く。誰として、この先を生きるか。'));
+    const opts: DialogOption[] = Review.successors(g, r).map((c) => ({ label: c.label, note: `　${c.note}`, action: () => onPick(c) }));
+    opts.push({
+      label: 'この世界を閉じる',
+      note: '　（人物の記録を一人選んで、新しい世界へ）',
+      action: () => this.dialog('この世界を閉じる', ['この世界の集落も、住民も、年代記も、もう見ることはない。', '本当に閉じるか。'], [
+        { label: '閉じる', action: () => { this.mode = 'none'; this.fallen(g, true); } },
+        { label: 'やめる', action: () => this.lifeReview(g, onPick) },
+      ]),
+    });
+    p.appendChild(this.optionList(opts, 0));
+    p.appendChild(el('div', 'hint small', 'W/S：選ぶ　F/Space：決める'));
+  }
+
+  fallen(g: Game, closing = false): void {
     if (this.mode === 'fallen') return;
     this.mode = 'fallen';
     const p = this.openPanel('fallen');
-    p.appendChild(el('h1', 'title', '陥落'));
+    p.appendChild(el('h1', 'title', closing ? '世界を閉じる' : '陥落'));
     const last = g.chronicle[g.chronicle.length - 1];
-    p.appendChild(el('p', 'center', last?.text ?? '村は滅んだ。'));
+    p.appendChild(el('p', 'center', closing ? 'この世界の灯は、まだ消えていない。だが、あなたはここで目を閉じる。' : last?.text ?? '村は滅んだ。'));
     p.appendChild(el('p', 'center small', `${g.clock.day}日目。${g.stats.killed}体の死者を討った。生まれた子は${g.stats.births}人、失った命は${g.stats.deaths}人。集落は${g.settlements.length}を数えた。`));
     // 人物の記録の引き継ぎ（設計書 §19）：最後まで生きていた人から一人を選ぶ。
     const cands = Records.endCandidates(g);

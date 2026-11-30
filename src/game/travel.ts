@@ -13,6 +13,8 @@ import * as Residents from './residents';
 import type { Job } from '../art/pixels';
 import { wandererStory, type Town } from '../world/history';
 import * as Records from './records';
+import * as Hero from './hero';
+import { skill } from './skills';
 
 /** 一度に連れていける人数（設計書 §14）。 */
 export const FOLLOW_MAX = 3;
@@ -129,8 +131,8 @@ function arrive(g: Game, r: Resident): void {
     return;
   }
   if (t.kind === 'migrant') { join(g, r, s, `${s.name}に移り住んだ。`); return; }
-  // 流れ者：縛られている集落では騎士が決める（門の外で待つ）。ほかは住民が決める。
-  if (s.id === g.boundSid) {
+  // 流れ者：主人公の集落では、主人公が決められる時（騎士か、「話す」60 以上。§26 I）は門の外で待つ。ほかは住民が決める。
+  if (s.id === g.boundSid && heroDecides(g)) {
     if (t.waitAt == null) {
       t.waitAt = s.id;
       const gate = g.rng.pick(s.gates);
@@ -148,6 +150,12 @@ function arrive(g: Game, r: Resident): void {
     if (g.detailed.has(s.id)) g.report(s, `${s.name}の住民は、流れ者の${r.name}を迎え入れなかった。`, 'info');
     moveOn(g, r, s);
   }
+}
+
+/** 主人公が、自分の集落の流れ者の迎え入れを決められるか（時が流れている間は住民が決める）。 */
+export function heroDecides(g: Game): boolean {
+  if (g.flowing || g.lifeOver) return false;
+  return Hero.sworn(g) || skill(Hero.heroOf(g), 'talk') >= 60;
 }
 
 /** 騎士が流れ者を迎え入れる（縛られている集落の門の外で）。 */

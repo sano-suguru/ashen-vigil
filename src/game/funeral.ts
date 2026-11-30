@@ -17,6 +17,7 @@ import * as Village from './village';
 import { chapelOf, nearestSettlement } from './settlement';
 import { load, relicName, grantRelic } from './expedition';
 import { reveal } from './lore';
+import * as Hero from './hero';
 import { B_SWAMP } from '../world/terrain';
 import * as Miasma from './miasma';
 
@@ -158,6 +159,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   // 骨を弔えば、元の場所の穢れが減る（§20）。
   if (c.bones) Miasma.boneLaid(g, c.site, name, c.byKnight ? '騎士' : by ? by.name : s.name + 'の者');
   if (c.byKnight && r) g.deeds.push({ kind: 'buried', day: g.clock.day, rid: r.id, sid: s.id });
+  if (c.byKnight) Hero.mark(g, 'carried');
   if (c.knight) missingLaidToRest(g, s);
   if (g.detailed.has(s.id)) g.play('heal', c.x, c.y, 0.4);
   return true;
@@ -309,6 +311,7 @@ export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident
     r.infectedDay = undefined;
     r.treatedDay = undefined;
     g.note(r, `${by ? by.name : '司祭'}が薬草を煎じ、感染を治した。`);
+    if (r.id === g.heroRid) Hero.mark(g, 'cured');
     g.report(s, `${s.id === g.boundSid ? '' : s.name + 'で、'}${by ? by.name : '司祭'}が薬草で${r.name}の感染を治した。（薬草 -1）`, 'good');
     return 'cured';
   }

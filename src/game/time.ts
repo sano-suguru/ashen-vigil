@@ -1,6 +1,9 @@
 import { DAY_LEN, NIGHT_LEN, DAYS_PER_SEASON, SEASON_NAMES } from './constants';
 import { clamp } from '../core/math';
 
+/** 年齢の一年の日数。住民は季節ごとに 1 歳年を取る（§4）ので、一生の「年」（時が流れる・生まれてからの年）は一季節（§26）。 */
+export const AGE_DAYS = DAYS_PER_SEASON;
+
 export interface Clock {
   /** 1 から始まる日数。 */
   day: number;

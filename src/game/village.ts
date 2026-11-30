@@ -344,16 +344,22 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const plots = own.filter((b) => b.type === 'graveplot');
   const graves = plots.reduce((n, b) => n + (b.graves?.length ?? 0), 0);
   if (plots.length && graves >= plots.length * 6 - 1 && plots.length < 4) wants.splice(Math.min(2, wants.length), 0, 'graveplot');
+  const day = g.clock.day;
   for (const t of wants) {
+    // 置き場所が見つからなかった物は、その日はもう探さない（重さ対策。§26 で一生が長くなったため）。
+    const key = `${s.id}:${t}:${g.world.navVersion}`;
+    if (g.planFail.get(key) === day) continue;
     if (t === 'sitefarm') {
       const b = planSiteFarm(g, s);
       if (b) return b;
+      g.planFail.set(key, day);
       continue;
     }
     if (!canAfford(g, s, t)) continue;
     if (priorityBlocker(g, s, t)) continue;
     const b = plan(g, s, t);
     if (b) return b;
+    g.planFail.set(key, day);
   }
   return null;
 }

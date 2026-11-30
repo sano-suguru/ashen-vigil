@@ -239,6 +239,9 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 
 /* 手帳 */
 .panel.notebook { width: calc(var(--s) * 600px); height: calc(var(--s) * 420px); max-height: 94vh; display: flex; flex-direction: column; }
+.panel.notebook.flow { height: auto; min-height: calc(var(--s) * 200px); }
+.panel.notebook.flow .chron { max-height: calc(var(--s) * 260px); }
+.panel.notebook.review .chron { flex: 1; min-height: 0; }
 .nb { display: flex; gap: calc(var(--s) * 6px); flex: 1; min-height: 0; }
 .nb-list { width: calc(var(--s) * 200px); overflow-y: auto; scrollbar-width: none; }
 .nb-list::-webkit-scrollbar { display: none; }

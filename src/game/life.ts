@@ -30,6 +30,11 @@ let abstractT = 0;
 // ---- 詳しさの切り替え ----
 
 export function updateDetail(g: Game, force: boolean): void {
+  // 時が流れている間は、すべての集落を数字で進める（§26 D）。
+  if (g.flowing) {
+    for (const s of g.settlements) if (g.detailed.has(s.id)) fold(g, s);
+    return;
+  }
   // 倒れている間は、画面が映している聖堂のまわりを動かす。
   const ch = g.knight.dead ? g.chapel : undefined;
   const k = ch ? { x: ch.x, y: ch.y } : g.knight;

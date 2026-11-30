@@ -38,7 +38,7 @@ export function lose(g: Game, n: NpcKnight, text: string): void {
   n.dead = true;
   n.action = 'down';
   const s = g.settlement(n.sid);
-  if (s && s.knightId === n.id) s.knightId = null;
+  if (s && s.knightId === n.id) { s.knightId = null; s.knightGoneDay = g.clock.day; }
   g.report(s, text, 'death', true);
 }
 

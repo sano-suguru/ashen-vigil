@@ -5,7 +5,7 @@ import { dist } from '../core/math';
 import { World, GEN_VERSION } from '../world/world';
 import { FlowField } from '../world/nav';
 import { RING_R, RING_SEGMENTS, SAVE_KEY, EXPLORE_W, EXPLORE_H, EXPLORE_CELL } from './constants';
-import { type Clock, isNight, dayLen, nightLen, clockText, seasonOf, seasonStart, setSeasonPlan } from './time';
+import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, clockText, seasonOf, seasonStart, setSeasonPlan } from './time';
 import * as Lore from './lore';
 import * as Tips from './tips';
 import type { BirthKind } from './types';
@@ -136,6 +136,16 @@ export interface LifeState {
   peers: number[];
   /** 主人公の一生が始まった日（乗り移った日）。 */
   since: number;
+  /** 儀式の機会で止めた（集落と、騎士がいなくなった日）。 */
+  riteSeen?: string[];
+  /** 最後に結婚の申し出が来た日。 */
+  proposalDay?: number;
+  /** 老いの最期の日（この日の夕暮れに息を引き取る）。 */
+  lastDay?: number;
+  /** 珍しい経歴が、この世界で何人に出たか。 */
+  titles?: Record<string, number>;
+  /** 振り返りで経歴を数え終えた人。 */
+  counted?: number[];
 }
 
 export class Game {
@@ -195,8 +205,12 @@ export class Game {
   lifeOver: LifeOver | null = null;
   /** 一生と一生をまたいで覚えること（§26）。 */
   life: LifeState = { lives: [], flowDay: -99, peers: [], since: 1 };
+  /** 時が流れている（§26 D。保存しない）。 */
+  flowing: import('./flow').FlowState | null = null;
 
   // ---- 保存しない一時的な状態 ----
+  /** 建てる場所が見つからなかった（集落と種類ごとに、その日）。同じ日に何度も探さない。 */
+  planFail = new Map<string, number>();
   /** 集落ごとのアンデッドの流れ場。 */
   flows = new Map<number, FlowField>();
   flowDirty = true;
@@ -369,7 +383,7 @@ export class Game {
       alive: true, origin, record: [], inside: null,
       state: 'idle', task: null, path: [], carrying: null,
       postX: null, postY: null, cooldown: 0, attackT: 0, hurtT: 0,
-      sayText: null, sayT: 0, thinkT: rng.range(0, 2), lastAte: 0, bornDay: this.clock.day - Math.round(age * 8),
+      sayText: null, sayT: 0, thinkT: rng.range(0, 2), lastAte: 0, bornDay: this.clock.day - Math.round(age * AGE_DAYS),
     };
     this.residents.push(r);
     this.rIndex.set(r.id, r);
@@ -449,13 +463,14 @@ export class Game {
   }
 
   play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number): void {
-    if (this.resting && name !== 'bell_dusk') return;
+    if ((this.resting || this.flowing) && name !== 'bell_dusk') return;
+    if (this.flowing) return;
     if (x != null && y != null && dist(x, y, this.knight.x, this.knight.y) > 900) return;
     this.sfx.push({ name, x, y, volume });
   }
 
   addFx(f: Omit<Fx, 't'>): void {
-    if (this.resting) return;
+    if (this.resting || this.flowing) return;
     if (dist(f.x, f.y, this.knight.x, this.knight.y) > 900) return;
     this.fx.push({ ...f, t: 0 });
   }
@@ -536,6 +551,7 @@ export class Game {
     Travel.onDusk(this);
     KnightSys.onDusk(this);
     Npc.onDusk(this);
+    Hero.onDusk(this);
   }
 
   private onDawn(): void {
@@ -769,6 +785,8 @@ export class Game {
     // ---- 第6段階（§26 H）：第5段階までの騎士は「生まれつき縛られた者」として、その世界の一生を続ける ----
     this.lifeOver = s.lifeOver ?? null;
     if (s.life) this.life = s.life;
+    // 家に籠もったまま閉じられた：外に出して始める。
+    if (this.knight.inside != null) Hero.unshelter(this);
     if (this.knight.rid == null || !this.resident(this.knight.rid)) {
       const r = Hero.createBound(this, this.home, 30, `${this.home.name}の聖堂に縛られた騎士。いつから縛られているのか、もう覚えていない。`);
       this.life = { lives: [r.id], flowDay: -99, peers: [], since: this.clock.day };

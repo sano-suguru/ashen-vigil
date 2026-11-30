@@ -23,6 +23,7 @@
     "sim:worlds": "node tools/sim/run.mjs --worlds",
     "sim:variety": "node tools/sim/run.mjs --variety",
     "sim:infection": "node tools/sim/run.mjs --infection",
+    "sim:lives": "node tools/sim/run.mjs --lives",
     "bench:world": "node tools/sim/bench-world.mjs"
   },
   "devDependencies": {

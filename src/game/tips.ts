@@ -124,7 +124,7 @@ export function update(g: Game, dt: number): void {
     }
     return;
   }
-  if (!tipSettings.on || g.fallen || g.resting) return;
+  if (!tipSettings.on || g.fallen || g.resting || g.flowing) return;
   restT = Math.max(0, restT - dt);
   checkT -= dt;
   if (checkT > 0) return;

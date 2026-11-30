@@ -9,6 +9,7 @@ import { cellCenter } from '../world/nav';
 import { isStanding, isWall, BUILD_DEFS } from './buildings';
 import { damageBuilding, standingOccupied } from './village';
 import { hurtKnight } from './knight';
+import * as Hero from './hero';
 import type { Knight } from './types';
 
 /** 主人公の体が狙えない（倒れている・家の中で夜を明かしている）。 */
@@ -158,6 +159,13 @@ export function ageOf(g: Game, s: Settlement): number {
   return g.clock.day - s.foundedDay + 1;
 }
 
+/** 生き延びた日数による強さ。 */
+export function growth(age: number): number {
+  if (age <= 10) return age * 1.1;
+  if (age <= 40) return 11 + (age - 10) * 0.25;
+  return 18.5 + 4 * (1 - Math.exp(-(age - 40) / 60));
+}
+
 const SIZE_MUL: Record<RaidSize, number> = { quiet: 0.5, normal: 1, large: 1.8 };
 
 /**
@@ -168,8 +176,9 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   const near = raidSites(g, s).length;
   if (near === 0) return { budget: 0, size: 'quiet' };
   const age = ageOf(g, s);
-  // はじめの 10 日は第2段階と同じ伸び方。その後はゆっくり強くなる。
-  const base = 2 + (age <= 10 ? age * 1.1 : 11 + (age - 10) * 0.25) + near * 0.5;
+  // はじめの 10 日は第2段階と同じ伸び方。その後はゆっくり強くなり、40 日を過ぎると頭打ちに近づく
+  // （一生は何百日にもなるので、強さが際限なく伸びないように。§26 の作る中で決めた細かいこと）。
+  const base = 2 + growth(age) + near * 0.5;
   const pop = g.rOf(s).length;
   const popF = Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075));
   const pLarge = age <= 2 ? 0 : Math.min(0.3, 0.03 + 0.025 * near + 0.006 * pop);
@@ -179,6 +188,8 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   let mul = mods.raidMul * (originCleansed(g) ? 0.85 : 1);
   let large = pLarge * mods.largeMul * (blessed(g, s, 'bell') ? 0.5 : 1);
   if (s.biome === B_SWAMP) mul *= 1.08;
+  // 前の晩か昨晩に人を失った集落には、大きな群れは来ず、襲撃も和らぐ（§15 の 6：緊張と休みの波）。
+  if (s.lossDay != null && g.clock.day - s.lossDay <= 1) { mul *= 0.6; large = 0; }
   large = Math.min(0.4, large);
   const r = g.rng.next();
   const size: RaidSize = r < large ? 'large' : r < large + pQuiet ? 'quiet' : 'normal';
@@ -765,7 +776,14 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   if (u.hp <= 0) kill(g, u, true);
 }
 
+/** 主人公の一太刀で倒したか（一生の印を数えるため）。 */
+let heroStrike = false;
+export function strikeByHero(on: boolean): void {
+  heroStrike = on;
+}
+
 function kill(g: Game, u: Undead, byHand: boolean): void {
+  const byHero = heroStrike;
   u.deadT = 0.01;
   u.hp = 0;
   u.winding = false;
@@ -797,6 +815,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   }
   if (byHand) {
     g.stats.killed++;
+    if (byHero) Hero.mark(g, 'kills');
     g.play(u.kind === 'skeleton' ? 'skeleton_rattle' : u.kind === 'wraith' ? 'wraith_shriek' : 'undead_groan', u.x, u.y, 0.6);
   }
 }

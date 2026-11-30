@@ -14,6 +14,7 @@ import { inRing } from './settlement';
 import { rewardOf, sitePower, bossOf, smithyTier } from './expedition';
 import * as Funeral from './funeral';
 import { reveal } from './lore';
+import * as Hero from './hero';
 import { JOB_NAMES } from './lines';
 
 export const MIASMA_MAX = 100;
@@ -137,6 +138,7 @@ export function breakAltar(g: Game, s: Site, by: string | null): void {
   g.shake = Math.max(g.shake, 0.4);
   g.addFx({ kind: 'heal', x: s.altarX, y: s.altarY, z: 10, life: 2 });
   g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by ?? undefined });
+  if (!by) Hero.mark(g, 'altar');
   const near = dist(s.x, s.y, g.knight.x, g.knight.y) < s.r + 400;
   if (by) g.report(nearestLiving(g, s), `騎士${by}が、${s.name}の祭壇を砕いた。`, 'good', true);
   else g.addLog(`${s.name}の祭壇を砕いた。この地からは、もう死者は湧かない。`, 'good', true);

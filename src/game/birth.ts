@@ -6,7 +6,7 @@ import type { Game } from './game';
 import type { Resident, Settlement, BirthKind } from './types';
 import type { Job } from '../art/pixels';
 import { Rng } from '../core/rng';
-import { JOB_NAMES } from './lines';
+import { JOB_NAMES, MALE_NAMES, FEMALE_NAMES } from './lines';
 import { chapelOf } from './settlement';
 import { kanjiNum, causeShort, TOWN_KIND_NAMES } from '../world/history';
 import { BIOME_NAMES } from '../world/terrain';
@@ -17,7 +17,7 @@ import * as Residents from './residents';
 import * as Skills from './skills';
 import * as Funeral from './funeral';
 import * as Lore from './lore';
-import { seasonOf } from './time';
+import { seasonOf, AGE_DAYS } from './time';
 
 export type Rarity = 'common' | 'uncommon' | 'rare';
 
@@ -91,8 +91,9 @@ function isCamp(g: Game, s: Settlement): boolean {
 }
 
 /** 一年の日数。 */
-function yearDays(g: Game): number {
-  return 6 + g.world.mods.winterDays;
+/** 年齢の一年（一季節）の日数（§26）。 */
+function yearDays(_g: Game): number {
+  return AGE_DAYS;
 }
 
 // ---- 人を用意する ----
@@ -153,7 +154,12 @@ function parentsIn(g: Game, s: Settlement, job: Job, both: boolean, childAge: nu
 
 /** 子を作る（その家の子として）。 */
 function child(g: Game, s: Settlement | null, sex: 'm' | 'f', age: number, parents: (Resident | null)[], x: number, y: number): Resident {
-  const r = g.makeResident(s ? s.id : -1, sex, age, 'none', 'born', x, y);
+  // 親や兄弟と同じ名にはしない（亡くなった人も含めて）。
+  const kin = new Set<string>();
+  for (const p of parents) if (p) { kin.add(p.name); for (const c of p.children) { const o = g.resident(c); if (o) kin.add(o.name); } }
+  const used = new Set(g.residents.filter((o) => o.alive).map((o) => o.name));
+  const pool = (sex === 'm' ? MALE_NAMES : FEMALE_NAMES).filter((n) => !kin.has(n) && !used.has(n));
+  const r = g.makeResident(s ? s.id : -1, sex, age, 'none', 'born', x, y, pool.length ? g.rng.pick(pool) : undefined);
   const [p0, p1] = parents;
   const father = [p0, p1].find((p) => p?.sex === 'm') ?? null;
   const mother = [p0, p1].find((p) => p?.sex === 'f') ?? null;
@@ -161,6 +167,8 @@ function child(g: Game, s: Settlement | null, sex: 'm' | 'f', age: number, paren
   for (const p of [father, mother]) if (p) p.children.push(r.id);
   r.bornDay = g.clock.day - Math.round(age * yearDays(g));
   if (p0?.homeId != null) r.homeId = p0.homeId;
+  const names = [father, mother].filter((p): p is Resident => !!p).map((p) => p.name);
+  r.record.push({ day: r.bornDay, age: 0, text: names.length ? `${names.join('と')}の子として生まれた。` : '生まれた。' });
   // 親の見た目を少し受け継ぐ。
   const pl = (father ?? mother)?.look;
   if (pl && g.rng.chance(0.6)) r.look = { ...r.look, hair: pl.hair, skin: (mother ?? father)!.look.skin };

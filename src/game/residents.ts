@@ -1093,6 +1093,9 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
   r.task = null;
   g.residentsChanged();
   g.stats.deaths++;
+  // 夜に人を失った集落は、しばらく襲撃が和らぐ（§15 の 6 の緩急）。
+  const ls = sOf(g, r);
+  if (ls && (g.night || cause.includes('夜襲'))) ls.lossDay = g.clock.day;
   g.note(r, `${cause}。享年${Math.floor(r.age)}。`);
   const s = sOf(g, r);
   const where = s && s.id !== g.boundSid ? `${s.name}の` : r.trip ? '旅の' : '';
@@ -1276,7 +1279,11 @@ export function ageUp(g: Game): void {
       r.job = 'none';
       r.look = { ...r.look, job: 'none' };
     }
-    if (r.age >= 56 && g.rng.chance((r.age - 55) * 0.03)) die(g, r, '老衰');
+    if (r.age >= 56 && g.rng.chance((r.age - 55) * 0.03)) {
+      // 主人公は、最期の一日を自分で迎える（§26 D）。
+      if (r.id === g.heroRid) Hero.lastDay(g);
+      else die(g, r, '老衰');
+    }
   }
   Hero.refreshBody(g);
   for (const s of g.settlements) if (!s.fallen) assignJobs(g, s);
