@@ -2,47 +2,60 @@
 import { CELL, GRID_W, GRID_H } from '../game/constants';
 import { World, N_FREE, N_BLOCK, N_BUILDING, N_WALL, N_GATE } from './world';
 
+/**
+ * 最小ヒープ。比べ方と入れ替えの順は素直な入れ替え式と同じで（同じ優先度の取り出し順も同じ）、
+ * 入れ替えの代わりに穴をずらし、型付き配列を使い回して、ごみを出さない。
+ */
 class Heap {
-  private k: number[] = [];
-  private p: number[] = [];
-  get size(): number {
-    return this.k.length;
+  private k = new Int32Array(1024);
+  private p = new Float64Array(1024);
+  size = 0;
+  /** 直前に pop した要素の優先度。 */
+  topPri = 0;
+  clear(): void {
+    this.size = 0;
   }
   push(key: number, pri: number): void {
+    if (this.size === this.k.length) {
+      const k = new Int32Array(this.size * 2), p = new Float64Array(this.size * 2);
+      k.set(this.k); p.set(this.p);
+      this.k = k; this.p = p;
+    }
     const k = this.k, p = this.p;
-    k.push(key);
-    p.push(pri);
-    let i = k.length - 1;
+    let i = this.size++;
     while (i > 0) {
       const j = (i - 1) >> 1;
-      if (p[j] <= p[i]) break;
-      [k[i], k[j]] = [k[j], k[i]];
-      [p[i], p[j]] = [p[j], p[i]];
+      if (p[j] <= pri) break;
+      k[i] = k[j]; p[i] = p[j];
       i = j;
     }
+    k[i] = key; p[i] = pri;
   }
   pop(): number {
     const k = this.k, p = this.p;
     const top = k[0];
-    const lk = k.pop()!, lp = p.pop()!;
-    if (k.length) {
-      k[0] = lk;
-      p[0] = lp;
+    this.topPri = p[0];
+    const n = --this.size;
+    if (n > 0) {
+      const lk = k[n], lp = p[n];
       let i = 0;
       for (;;) {
         const l = i * 2 + 1, r = l + 1;
-        let m = i;
-        if (l < k.length && p[l] < p[m]) m = l;
-        if (r < k.length && p[r] < p[m]) m = r;
-        if (m === i) break;
-        [k[i], k[m]] = [k[m], k[i]];
-        [p[i], p[m]] = [p[m], p[i]];
+        let m = -1, mp = lp;
+        if (l < n && p[l] < mp) { m = l; mp = p[l]; }
+        if (r < n && p[r] < mp) { m = r; mp = p[r]; }
+        if (m < 0) break;
+        k[i] = k[m]; p[i] = p[m];
         i = m;
       }
+      k[i] = lk; p[i] = lp;
     }
     return top;
   }
 }
+/** 経路探索と流れ場で使い回すヒープ（どちらも途中で互いを呼ばない）。 */
+const pathHeap = new Heap();
+const flowHeap = new Heap();
 
 const DX = [1, -1, 0, 0, 1, 1, -1, -1];
 const DY = [0, 0, 1, -1, 1, -1, 1, -1];
@@ -98,7 +111,8 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
     const dx = Math.abs((k % GRID_W) - gx1), dy = Math.abs(((k / GRID_W) | 0) - gy1);
     return Math.max(dx, dy) + 0.414 * Math.min(dx, dy);
   };
-  const open = new Heap();
+  const open = pathHeap;
+  open.clear();
   stamp[start] = curStamp;
   gScore[start] = 0;
   came[start] = -1;
@@ -161,7 +175,8 @@ export class FlowField {
     this.gx0 = gx0; this.gy0 = gy0; this.w = w; this.h = h;
     const cost = this.cost;
     cost.fill(1e9);
-    const open = new Heap();
+    const open = flowHeap;
+    open.clear();
     for (const t of targets) {
       const tx = Math.floor(t.x / CELL) - gx0, ty = Math.floor(t.y / CELL) - gy0;
       if (tx < 0 || ty < 0 || tx >= w || ty >= h) continue;
@@ -173,6 +188,8 @@ export class FlowField {
     while (open.size) {
       const cur = open.pop();
       const c0 = cost[cur];
+      // もっと近い値で入れ直された古い候補は飛ばす（その値で周りはもう調べてあり、調べ直しても何も変わらない）。
+      if (Math.fround(open.topPri) > c0) continue;
       const lx = cur % w, ly = (cur / w) | 0;
       for (let d = 0; d < 8; d++) {
         const nx = lx + DX[d], ny = ly + DY[d];
