@@ -113,6 +113,7 @@ const ASH_CLOAK = ramp('#8a8478', 0.22, 0.32); // 祓い師：灰をかぶった
 const TRAVEL_HOOD = ramp('#3b3a37', 0.2, 0.3);
 const BELL_CAPE = ramp('#4d3b52', 0.22, 0.3); // 鐘つきのくすんだ紫
 const SCARF = ramp('#8a9466', 0.2, 0.3); // 薬師の三角巾（くすんだ若草）
+const SHAWL = ramp('#37333a', 0.2, 0.3); // 老いた女の肩掛け（どの服とも分かれる暗い色）
 const BRONZE = ramp('#9c7a3c', 0.3, 0.32);
 
 // ---------------------------------------------------------------------------------------------
@@ -292,8 +293,9 @@ interface Rig { leg: number; torso: number; head: number; tw: number; hw: number
 // 背丈の表（設計の基準は騎士の約30）：大人の男 25・女 24。
 const RIG_ADULT: Rig = { leg: 11, torso: 9, head: 5, neck: 1, tw: 3, hw: 2, armW: 1, legW: 2, armLen: 8, stoop: 0, k: 1.1 };
 const RIG_ADULT_F: Rig = { ...RIG_ADULT, torso: 8, armLen: 7 };
-const RIG_CHILD: Rig = { leg: 7, torso: 6, head: 5, tw: 2, hw: 2, armW: 1, legW: 1, armLen: 6, stoop: 0, k: 0.8 };
-const RIG_ELDER: Rig = { ...RIG_ADULT, leg: 12, stoop: 1 };
+// 子ども 16（頭が背丈の約 3 分の 1）・老人 23（背が曲がり、頭が前へ下がる）。
+const RIG_CHILD: Rig = { leg: 6, torso: 6, head: 5, tw: 2, hw: 2, armW: 1, legW: 1, armLen: 5, stoop: 0, k: 0.8 };
+const RIG_ELDER: Rig = { ...RIG_ADULT, leg: 10, stoop: 1 };
 const RIG_ZOMBIE: Rig = { ...RIG_ADULT, stoop: 2 };
 const RIG_SKEL: Rig = { leg: 13, torso: 10, head: 5, tw: 3, hw: 2, armW: 1, legW: 1, armLen: 10, stoop: 0, k: 1.3 };
 const RIG_LORD: Rig = { leg: 18, torso: 16, head: 9, tw: 6, hw: 4, armW: 3, legW: 3, armLen: 15, stoop: 0, k: 2 };
@@ -327,6 +329,8 @@ interface Pose {
   R: ArmSt; L: ArmSt; swing: [number, number]; handDy: number;
   itemR?: ItemKind; itemL?: ItemKind;
   headDx: number; headDy: number;
+  /** 杖を持つ手を前（正面では外側）へ出す量（老人の杖）。 */
+  staffOut?: number;
   arc?: Col; drawn: boolean; hem: number; flame: number;
 }
 const basePose = (): Pose => ({
@@ -409,10 +413,10 @@ function drawHuman(b: Buf, g: Garb, r: Rig, v: View, ps: Pose, rNear: boolean): 
   const hipY = -r.leg - ps.bob + ps.crouch;
   const ys = hipY - r.torso;
   const yh = ys - r.head + 1 - (r.neck ?? 0) + r.stoop + ps.headDy;
-  const hx = ps.headDx - (v === 1 ? r.stoop : 0);
+  const hx = ps.headDx - (v === 1 ? r.stoop * 2 : 0); // 曲がった背は、横から見ると頭が前へ突き出る
   const a = r.armW;
   const shoulder = (s: Side): [number, number] => {
-    if (v === 1) return [-Math.ceil(a / 2), ys + 1];
+    if (v === 1) return [-Math.ceil(a / 2) - r.stoop, ys + 1]; // 曲がった背は肩も前へ
     const left = (v === 0) === (s === 'R');
     const ins = r.tw >= 3 && a >= 2 ? 1 : 0; // 腕は肩の内側から：肩幅を頭の倍ほどに抑える
     const drop = r.tw >= 3 && a < 2 ? 1 : 0; // 細い腕はなで肩の一段下から
@@ -426,6 +430,10 @@ function drawHuman(b: Buf, g: Garb, r: Rig, v: View, ps: Pose, rNear: boolean): 
       if (v === 1) x += sw;
       else if (sw > 0) y -= 1;
       y += ps.handDy;
+    }
+    if (st === 'staff' && ps.staffOut) {
+      const outward = (v === 0) === (s === 'R') ? -1 : 1;
+      x += v === 1 ? -ps.staffOut : outward;
     }
     return [x, y];
   };
@@ -616,7 +624,9 @@ function drawTorso(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number, p
   for (let y = ys; y < hipY; y++) {
     // 肩はなで肩に（上の一段を細く）、腰へ絞る。
     const k = waist(y) + (r.tw >= 3 && v !== 1 && y === ys ? 1 : 0);
-    const a0 = x0 + k, a1 = x1 - (v === 1 ? 0 : k);
+    // 横から見た曲がった背：上の三段を前へ出し、背中を丸く張り出させる。
+    const hunch = v === 1 && r.stoop > 0 && y < ys + 3 ? r.stoop : 0;
+    const a0 = x0 + k - hunch, a1 = x1 - (v === 1 ? 0 : k) + (hunch && y === ys + 1 ? 1 : 0);
     for (let x = a0; x <= a1; x++) {
       let c = S[1];
       if (x === a0) c = S[0];
@@ -1108,8 +1118,9 @@ function drawItem(t: Buf, kind: ItemKind, gx: number, gy: number, ang: number, v
       dot(8, 1, IRON[1]); dot(8, 2, IRON[1]); dot(7, 2, IRON[2]); dot(8, 3, IRON[0]);
       return null;
     case 'stick':
-      seg(-7, 3, WOOD[2]);
-      dot(3, 0, WOOD[1]);
+      // 杖：服に埋もれないよう明るい木の色、頭に握りのこぶ。
+      seg(-7, 3, WOOD[1]);
+      dot(3, 0, WOOD[0]); dot(4, 0, WOOD[0]);
       return null;
     case 'spade':
       seg(-5, 6, WOOD[1]);
@@ -1377,6 +1388,7 @@ function lookGarb(look: ResidentLook): { g: Garb; rig: Rig; job: Job } {
   };
   if (fem) g.skirt = cloth;
   if (elder && !fem) g.beard = true;
+  if (elder && fem) g.capelet = SHAWL; // 老いた女は肩掛け
   switch (job) {
     case 'farmer': g.hat = 'straw'; break;
     case 'gatherer': g.sleeve = skin; g.belt = ROPE; g.coil = true; break; // むき出しの腕・肩に担ぐ斧・腰の縄
@@ -1423,6 +1435,7 @@ function residentPose(job: Job, elder: boolean, v: View, pose: ResidentPose, f: 
   const pole = ps.itemR === 'hoe' || ps.itemR === 'spear' || ps.itemR === 'stick' || ps.itemR === 'spade';
   if (pole) ps.R = 'staff';
   if (job === 'gatherer' && (pose === 'idle' || pose === 'walk')) ps.R = 'shoulder';
+  if (elder && ps.R === 'staff') ps.staffOut = 2; // 老人の杖は体の前に突く
   switch (pose) {
     case 'idle': ps.headDy = f; break;
     case 'walk': walkCycle(ps, v, f, elder ? 1 : 3); break;
