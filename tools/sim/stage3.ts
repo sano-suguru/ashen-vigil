@@ -249,25 +249,33 @@ check('住民が全員死んだ集落は廃村になる', fallen.fallen && falle
 const ruin = g.world.sites[fallen.ruinSiteId!];
 check('落ちた集落の跡が、湧く場所・漁れる場所になる', !!ruin && ruin.kind === 'ruin' && !ruin.purified && g.world.piles.some((p) => p.siteId === ruin.id), ruin ? `${ruin.name}・瓦礫 ${g.world.piles.filter((p) => p.siteId === ruin.id).length}` : '');
 // 跡を浄化して、再入植を待つ。
+// 開拓者が旅の途中だと、どの集落も次の開拓者を出さない。新しく出るのを止めて、旅の途中の開拓者が着くのを待つ。
+for (const s of g.settlements) s.nextPioneerDay = 1e9;
+run(600 * 4, () => null, () => !g.residents.some((r) => r.alive && r.trip?.kind === 'pioneer'));
 // （第5段階：落ちた集落の亡骸は弔われずに起き上がり、跡を再び穢すので、ここでは弔ったことにして片付ける。）
 g.corpses = g.corpses.filter((c) => Math.hypot(c.x - ruin.x, c.y - ruin.y) > 400);
+// 浄化された場所の穢れは 25 未満のはず。穢れを残したままだと、近くで死者が起き上がっただけで祭壇が戻る。
 ruin.purified = true;
+g.siteState[ruin.id].miasma = 0;
 // 跡に一番近い集落だけが開拓者を出す（ほかの集落の開拓で跡のそばが埋まらないように）。
 const donor = g.settlements.filter((s) => !s.fallen).sort((a, b) => Math.hypot(a.x - ruin.x, a.y - ruin.y) - Math.hypot(b.x - ruin.x, b.y - ruin.y))[0];
-donor.stock.food += 200;
-while (g.rOf(donor).length < 9) {
-  const r = g.makeResident(donor.id, g.rng.chance(0.5) ? 'm' : 'f', g.rng.int(18, 30), 'gatherer', 'founder', donor.x, donor.y + 40);
-  void r;
-}
-g.residentsChanged();
+// 開拓者を出せる条件（8 人以上・食料に余裕）を保つ。夜襲や感染で減っても、待つ間は補う。
+const keepDonor = (): void => {
+  if (donor.fallen) return;
+  if (donor.stock.food < 200) donor.stock.food += 200;
+  if (g.rOf(donor).length >= 9) return;
+  while (g.rOf(donor).length < 9) g.makeResident(donor.id, g.rng.chance(0.5) ? 'm' : 'f', g.rng.int(18, 30), 'gatherer', 'founder', donor.x, donor.y + 40);
+  g.residentsChanged();
+};
+keepDonor();
 for (const s of g.settlements) s.nextPioneerDay = s === donor ? 0 : 1e9;
 g.nextFoundDay = 0;
 const living = () => g.settlements.filter((s) => !s.fallen).length;
-// 上限に達していれば、遠い集落を一つ落として空きを作る。
 let resettled: Settlement | undefined;
 const fallenName = fallen.name;
 run(600 * 16, () => null, () => {
-  g.siteState[ruin.id].taint = 0; // 確かめのため、跡に穢れを溜めない（第5段階の再び穢れることは check:stage5 で見る）
+  g.siteState[ruin.id].miasma = 0; // 確かめのため、跡に穢れを溜めない（第5段階の再び穢れることは check:stage5 で見る）
+  keepDonor();
   resettled = g.settlements.find((s) => !s.fallen && s.name === fallenName && s.id !== fallen!.id);
   return !!resettled;
 });
