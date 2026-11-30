@@ -543,6 +543,14 @@ function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean 
   return true;
 }
 
+/**
+ * 夜襲の死者が狙ってよい住民：向かった集落の住民と、旅の途中の人だけ（設計書 §14）。
+ * ほかの集落は、その集落自身の夜襲で襲われる。向かう先のない死者は誰でも狙う。
+ */
+function preyOf(u: Undead, r: Resident): boolean {
+  return u.sid < 0 || r.sid < 0 || r.sid === u.sid;
+}
+
 function chooseTarget(g: Game, u: Undead): void {
   const k = g.knight;
   if (u.leash != null || u.anchor) {
@@ -575,7 +583,7 @@ function chooseTarget(g: Game, u: Undead): void {
     if (n) { u.targetKind = 'npc'; u.targetId = n.id; return; }
     let best: Resident | null = null, bd = 900;
     for (const r of g.residents) {
-      if (!r.alive || Math.abs(r.x - u.x) > 900) continue;
+      if (!r.alive || Math.abs(r.x - u.x) > 900 || !preyOf(u, r)) continue;
       const d = dist(u.x, u.y, r.x, r.y) + (r.inside != null ? 40 : 0);
       if (d < bd) { bd = d; best = r; }
     }
@@ -594,7 +602,7 @@ function chooseTarget(g: Game, u: Undead): void {
     if (d < bestD) { bestD = d; kind = 'npc'; id = n.id; }
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || Math.abs(r.x - u.x) > 150) continue;
+    if (!r.alive || r.inside != null || Math.abs(r.x - u.x) > 150 || !preyOf(u, r)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
     if (d < bestD) { bestD = d; kind = 'resident'; id = r.id; }
   }
