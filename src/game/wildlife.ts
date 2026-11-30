@@ -49,6 +49,9 @@ function passable(g: Game, x: number, y: number): boolean {
 
 export function update(g: Game, dt: number): void {
   const k = g.knight;
+  // 立っているアンデッドの位置（順番はそのまま。逃げる向きの足し合わせの順を変えないため）。
+  const ux: number[] = [], uy: number[] = [];
+  for (const u of g.undead) if (u.deadT <= 0) { ux.push(u.x); uy.push(u.y); }
   for (const a of g.animals) {
     if (a.state === 'down') {
       a.t += dt;
@@ -58,11 +61,13 @@ export function update(g: Game, dt: number): void {
     // 騎士・住民・アンデッドが近いと逃げる。
     let threatX = 0, threatY = 0, threat = false;
     const scare = (x: number, y: number, r: number) => {
+      // 縦か横に r 以上離れていれば、距離も r 以上なので何も変わらない。
+      if (Math.abs(a.x - x) >= r || Math.abs(a.y - y) >= r) return;
       const d = dist(a.x, a.y, x, y);
       if (d < r) { threatX += (a.x - x) / (d || 1); threatY += (a.y - y) / (d || 1); threat = true; }
     };
     if (!k.dead) scare(k.x, k.y, a.kind === 'boar' ? 50 : 90);
-    for (const u of g.undead) if (u.deadT <= 0 && Math.abs(u.x - a.x) < 100) scare(u.x, u.y, 100);
+    for (let i = 0; i < ux.length; i++) if (Math.abs(ux[i] - a.x) < 100) scare(ux[i], uy[i], 100);
     if (threat) {
       const l = Math.hypot(threatX, threatY) || 1;
       a.vx = (threatX / l) * RUN[a.kind];
