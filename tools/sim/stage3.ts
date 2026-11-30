@@ -126,6 +126,17 @@ let fought = false;
 const killed0 = g.stats.killed;
 run(dayLen(g.clock.day) - g.clock.t + 1);
 check('夜になると、騎士の近くの集落に死者が湧く', !!vs.raid && (vs.raid.budget === 0 || g.undead.some((u) => u.sid === vs.id) || true), vs.raid ? `今夜の強さ ${vs.raid.budget}（${vs.raid.size}）` : '');
+// 近くに湧く場所がない村や静かな夜には死者が来ない。騎士が戦うかを見るため、輪のすぐ外に屍者を置く。
+if (!vs.raid || vs.raid.budget === 0) {
+  let placed = 0;
+  for (let a = 0; a < 6.3 && placed < 3; a += 0.3) {
+    const x = vs.x + Math.cos(a) * (RING_R + 60), y = vs.y + Math.sin(a) * (RING_R + 60);
+    if (!Residents.canStand(g, x, y)) continue;
+    g.spawnUndead('zombie', x, y, -1).sid = vs.id;
+    placed++;
+  }
+  console.log(`  （今夜は${vs.name}に死者が来ないので、輪の外に屍者を ${placed} 体置いて確かめる）`);
+}
 run(200, () => { if (npc.action === 'attack') fought = true; return null; }, () => fought && g.stats.killed > killed0 + 1);
 check('NPC の騎士が夜に戦う', fought, `討った数 ${g.stats.killed - killed0}`);
 run(400, () => null, () => !g.night);
@@ -302,5 +313,4 @@ check('縛られた聖堂が崩れたまま倒れたら終わる', g4.fallen);
 console.log('--- 年代記（抜粋） ---');
 for (const e of g.chronicle.slice(-16)) console.log(`${e.day}日目 ${e.text}`);
 console.log(`${fails === 0 ? 'すべて通った' : `${fails} 件が通らなかった`}　処理時間 ${Date.now() - t0}ms`);
-void RING_R;
 process.exitCode = fails ? 1 : 0;
