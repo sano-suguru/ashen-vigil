@@ -581,7 +581,7 @@ function drawTorso(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number, p
     // 長衣は足元まで、スカートはすねまで（脚と足が見える）。
     const bottom = g.robe ? -1 : r.tw >= 3 ? Math.round(hipY + (-1 - hipY) * 0.62) : -2;
     for (let y = hipY - 1; y <= bottom; y++) {
-      const e = Math.floor((y - hipY + 3) / 4);
+      const e = Math.floor((y - hipY + 3) / (g.robe ? 6 : 4)); // 長衣はまっすぐ垂れ、スカートは広がる
       const sway = v === 1 && y >= bottom - 1 ? ps.hem : 0;
       const a = x0 - e + sway, z = x1 + e + sway;
       for (let x = a; x <= z; x++) {
@@ -854,7 +854,7 @@ function drawHead(t: Buf, g: Garb, r: Rig, v: View, hx: number, yh: number, ys: 
           t.p(x, y, x === x0 ? Hd[0] : x === x1 ? Hd[2] : Hd[1]);
         }
         if (!cowl) t.p(hx - 1, yh - 2, Hd[1]);
-        if (cowl) { t.p(hx - 2, eyeY, EYE); t.p(hx + 1, eyeY, EYE); }
+        if (cowl && !small) { t.p(hx - 2, eyeY, EYE); t.p(hx + 1, eyeY, EYE); }
         t.hl(-r.tw - 1, r.tw, ys, Hd[1]);
         t.hl(-r.tw, r.tw - 1, ys + 1, Hd[2]);
       } else if (v === 1) {
