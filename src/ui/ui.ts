@@ -796,7 +796,7 @@ export class UI {
     if (fam.children.length === 1) fam.appendChild(el('div', 'nb-none', '身寄りはない。'));
     d.appendChild(fam);
     d.appendChild(el('h4', '', '人物の記録'));
-    // 世界の外へ持ち出せる形で書き出す・読み込む（設計書 §19。第6段階の下準備）。
+    // 世界の外へ持ち出せる形で書き出す・読み込む（設計書 §19。第7段階の下準備）。
     const io = el('div', 'rec-io');
     const ex = el('div', 'track-btn', '記録を書き出す');
     ex.onclick = () => { Records.download(Records.makeRecord(g, r)); this.toast(`${r.name}の記録を書き出した。`); };
