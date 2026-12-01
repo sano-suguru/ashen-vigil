@@ -464,7 +464,7 @@ export function update(g: Game, dt: number): void {
       const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && canReach(g, r.x, r.y, o));
       const ch = s ? chapelOf(g, s) : undefined;
       if (s && ch && isStanding(ch) && dist(r.x, r.y, s.x, s.y) < 900) {
-        if (Residents.walkTo(g, r, ch.doorX, ch.doorY, dt, ch.id, 6)) {
+        if (Residents.walkToDoor(g, r, ch, dt, 6)) {
           if (t.follow && joinsHere(r, s)) { join(g, r, s, `夜を逃れて${s.name}に身を寄せ、そのまま住みついた。`); continue; }
           Residents.enter(g, r, ch);
           t.shelter = s.id;
@@ -492,7 +492,7 @@ export function update(g: Game, dt: number): void {
       if (d > spot + 4) {
         const bx = k.x - Math.cos(k.facing) * (spot - 10) + (idx - 1) * 8, by = k.y - Math.sin(k.facing) * (spot - 10);
         const qx = Math.round(bx / 16) * 16, qy = Math.round(by / 16) * 16;
-        Residents.walkTo(g, r, qx, qy, dt, -1, 10);
+        Residents.walkToSpot(g, r, qx, qy, dt, 10);
         r.state = 'walk';
       } else { r.moving = false; r.state = 'idle'; }
       continue;
