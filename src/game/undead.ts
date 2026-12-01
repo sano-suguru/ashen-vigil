@@ -73,6 +73,8 @@ export const USTATS: Record<UndeadKind, UStat> = {
   tree: { name: '穢れの樹', hp: 300, guard: 0, speed: 0, dmg: 18, bdmg: 0, wind: 1, cd: 1, range: 0, cost: 0 },
   // 墓虫（設計書 §28）：墓所の土から湧く大きな甲虫の群れ。人より建物を狙い、土台をかじる。
   beetle: { name: '墓虫', hp: 6, guard: 0, speed: 30, dmg: 3, bdmg: 1, wind: 0.2, cd: 1, range: 10, cost: 1 },
+  // 空の鎧（設計書 §28）：中身のない古い鎧。構えで受けて傷がほとんど通らない。構えが尽きると膝をつく。
+  armor: { name: '空の鎧', hp: 120, guard: 100, speed: 15, dmg: 20, bdmg: 5, wind: 0.9, cd: 1.6, range: 22, cost: 3 },
   crow: { name: '屍喰い鴉', hp: 8, guard: 0, speed: 60, dmg: 4, bdmg: 0, wind: 0.3, cd: 3, range: 8, cost: 1 },
 };
 
@@ -96,6 +98,9 @@ export const TREE = { share: 0.5, r: 60, warn: 0.8, every: 2, hold: 1, spike: 10
  * min・most は一つの群れの数、graves・night は集落の墓地から湧く墓の数と見込み、after は夕暮れから湧くまでの秒、
  * gnaw は一匹が一秒に建物へ与える傷、bite は人に噛みつく間合い。 */
 export const BEETLE = { chance: 0.1, from: 4, max: 2, min: 6, most: 10, graves: 6, night: 1 / 3, after: 20, gnaw: 1, bite: 14 };
+
+/** 空の鎧（設計書 §28）。through は構えが残る間に通る傷の割合、down は膝をつく秒、brokenMul は膝をついた間の傷の倍率、iron は残る鉄くず。 */
+export const ARMOR = { chance: 0.08, from: 6, max: 1, through: 0.1, down: 3, brokenMul: 2, iron: 2 };
 
 /** 屍喰い鴉（設計書 §28）。wait は亡骸が野ざらしになってから群れが降りてくるまでの秒、flocks は一つの集落のまわりの群れの数の上限、
  * r は亡骸のまわりの、人を襲う半径、warn は急降下の前に舞い上がる予兆、dive は急降下の速さ、hit は一撃、cd は次の急降下までの秒、
@@ -390,6 +395,7 @@ function updateSpawning(g: Game, dt: number): void {
     let kind = spawnPlan(g, st, s);
     kind = promoteBanner(g, raid, s, kind);
     kind = promoteWorm(g, raid, s, ageOf(g, st), kind);
+    kind = promoteArmor(g, raid, s, ageOf(g, st), kind);
     if (USTATS[kind].cost > raid.budget - raid.spawned) kind = 'zombie';
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(0, s.r * 0.6);
     let x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
@@ -443,6 +449,39 @@ export function foldRaid(g: Game, s: Settlement): void {
   }
   s.raid.spawned = Math.max(0, s.raid.spawned - back);
   g.undead = g.undead.filter((u) => !(u.sid === s.id && u.leash == null && u.deadT >= 2.5));
+}
+
+// ---- 空の鎧（設計書 §28） ----
+
+/** 骸骨兵の枠から、古戦場と廃村の群れでは 8% ほどが空の鎧になる。6 日目から。一つの群れに一体まで。 */
+export function promoteArmor(g: Game, raid: { armors?: number }, site: { biome?: number; kind?: string }, age: number, kind: UndeadKind): UndeadKind {
+  if (kind !== 'skeleton' || age < ARMOR.from || (raid.armors ?? 0) >= ARMOR.max) return kind;
+  if (site.biome !== B_BATTLE && site.kind !== 'ruin') return kind;
+  if (!g.rng.chance(ARMOR.chance)) return kind;
+  raid.armors = (raid.armors ?? 0) + 1;
+  return 'armor';
+}
+
+/** 空の鎧を斬る：構えが残る間は傷が 1 割しか通らず構えが削れる（前からでも横からでも）。構えが尽きると膝をつき、その間は倍で通る。 */
+export function strikeArmor(g: Game, u: Undead, dmg: number, guardMul = 1): void {
+  if (u.deadT > 0) return;
+  if (u.staggerT > 0) {
+    // 膝をついた間：留め具が外れて、傷がそのまま（倍で）通る。
+    g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 8, life: 0.3 });
+    damageUndead(g, u, dmg * ARMOR.brokenMul, 0, 0);
+    return;
+  }
+  u.guard = Math.max(0, u.guard - dmg * guardMul);
+  g.play('block', u.x, u.y, 0.7);
+  g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 14, life: 0.25 });
+  damageUndead(g, u, dmg * ARMOR.through, 0, 0);
+  if (u.deadT <= 0 && u.guard <= 0) {
+    // 構えが尽きた：膝から崩れて動けない（割れる音と火花で見せる）。
+    u.staggerT = ARMOR.down;
+    u.winding = false;
+    g.play('guard_break', u.x, u.y);
+    for (let i = 0; i < 3; i++) g.addFx({ kind: 'spark', x: u.x + g.rng.range(-6, 6), y: u.y + g.rng.range(-3, 3), z: g.rng.range(6, 16), life: 0.4 });
+  }
 }
 
 // ---- 墓虫（設計書 §28） ----
@@ -1363,7 +1402,7 @@ export function update(g: Game, dt: number): void {
     if (u.kind === 'cart') { if (u.staggerT > 0) u.staggerT = 0; cartBehaviour(g, u, dt); continue; }
     if (u.staggerT > 0) {
       u.staggerT -= dt;
-      if (u.staggerT <= 0) { u.guard = u.maxGuard * 0.5; u.rising = undefined; }
+      if (u.staggerT <= 0) { u.guard = u.kind === 'armor' ? u.maxGuard : u.maxGuard * 0.5; u.rising = undefined; } // 空の鎧は立ち直ると構えも戻る
       continue;
     }
     if ((u.kind === 'skeleton' || u.kind === 'deadknight' || u.boss) && u.maxGuard > 0 && u.guard < u.maxGuard) u.guard = Math.min(u.maxGuard, u.guard + dt * 6);
@@ -1823,7 +1862,7 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
     return;
   }
   moveUndead(g, u, kx, ky);
-  const bone = u.kind === 'skeleton' || u.kind === 'worm';
+  const bone = u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
   g.play(bone ? 'hit_bone' : 'hit_flesh', u.x, u.y);
   g.addFx({ kind: bone ? 'spark' : 'blood', x: u.x, y: u.y, z: 10, life: 0.5 });
   if (u.hp <= 0) kill(g, u, true);
@@ -1886,6 +1925,12 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   // 膨れ屍は、手で倒されると破れて瘴気を撒く。火（松明を持った騎士のとどめ・夜明けの光）なら焼け崩れる。
   if (u.kind === 'bloated' && byHand && !(byHero && heroFire)) burst(g, u.x, u.y);
   else if (u.kind === 'bloated' && byHand) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 8, life: 1 });
+  // 空の鎧：手で倒すと、ばらばらに崩れて灰が散り、鉄くずが残る（夜明けに崩れた時は残らない）。
+  if (u.kind === 'armor' && byHand) {
+    g.drops.push({ id: g.id(), x: u.x, y: u.y + 2, res: 'iron', amt: ARMOR.iron });
+    g.addFx({ kind: 'ash', x: u.x, y: u.y, z: 10, life: 3 });
+    g.play('guard_break', u.x, u.y, 0.9);
+  }
   // 穢れの樹：倒れると、根に抱えていた骨がこぼれる（その場所の骨。弔えば穢れが減る）。倒した樹は二度と生えない。
   if (u.kind === 'tree') {
     const site = u.leash != null ? g.world.sites[u.leash] : undefined;
