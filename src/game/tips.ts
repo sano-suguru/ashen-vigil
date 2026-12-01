@@ -46,7 +46,7 @@ const TIPS: Record<TipId, TipDef> = {
       ? ['ひどい傷だ。', '食べて休めば、少しずつは塞がる。', 'だが急ぐなら、昼のうちに', '聖堂で司祭に診せなさい。']
       : ['騎士様、ひどい傷です。', '倒れれば、もう起き上がれません。', '食べて休めば少しずつ塞がりますが、', '急ぐなら、聖堂で司祭に診せてください。'],
     note: '（聖堂を F で調べる：司祭に傷を診てもらう）',
-    still: (g) => !g.night && g.knight.hp < g.knight.maxHp,
+    still: (g) => !g.night && g.body.hp < g.body.maxHp,
   },
   ruin: {
     prefer: 'blacksmith',
@@ -85,7 +85,7 @@ function commoner(g: Game): boolean {
 
 /** 野で拾った資源を運んでいるか（鉄・薬草・木材・石。蓄えから受け取れる食料は数えない。import の循環を避けて直接見る）。 */
 function carrying(g: Game): boolean {
-  const c = g.knight.carrying;
+  const c = g.body.carrying;
   return (c.iron ?? 0) + (c.herb ?? 0) + (c.wood ?? 0) + (c.stone ?? 0) > 0;
 }
 
@@ -106,13 +106,13 @@ let checkT = 0;
 let restT = 0;
 
 function adultNear(g: Game, r: Resident): boolean {
-  const k = g.knight;
+  const k = g.body;
   return r.alive && r.age >= 15 && r.inside == null && r.sid >= 0 && r.id !== g.heroRid && r.job !== 'knight' && dist(r.x, r.y, k.x, k.y) < 170;
 }
 
 /** 話し手：近くにいる、望む職業の人。いなければ近くの大人で一番近い人。 */
 function speakerFor(g: Game, def: TipDef): Resident | undefined {
-  const k = g.knight;
+  const k = g.body;
   const near = g.residents.filter((r) => adultNear(g, r) && r.infectedDay == null);
   near.sort((a, b) => dist(a.x, a.y, k.x, k.y) - dist(b.x, b.y, k.x, k.y));
   return near.find((r) => r.job === def.prefer) ?? near[0];
@@ -129,12 +129,12 @@ function want(g: Game, id: TipId): void {
 
 /** 場面が来たかを調べる。 */
 function detect(g: Game): void {
-  const k = g.knight;
-  const home = g.settlement(g.boundSid);
+  const k = g.body;
+  const home = g.settlement(g.homeSid);
   // 最初の夕方（主人公の集落の夕方の 35 秒）。
   if (!g.night && g.clock.t > dayLen(g.clock.day) - 35) want(g, 'dusk');
   // 最初の亡骸（騎士の集落か、騎士の近く）。
-  if (g.corpses.some((c) => !c.knight && (c.sid === g.boundSid || dist(c.x, c.y, k.x, k.y) < 400))) want(g, 'corpse');
+  if (g.corpses.some((c) => !c.knight && (c.sid === g.homeSid || dist(c.x, c.y, k.x, k.y) < 400))) want(g, 'corpse');
   // 初めての感染（騎士の集落の住民）。
   if (home && g.rOf(home).some((r) => r.alive && r.infectedDay != null)) want(g, 'bite');
   // 傷を負ったまま朝を迎えた（夜明けから、昼の 3 割までに体力が 6 割を切っていたら）。
@@ -147,7 +147,7 @@ function detect(g: Game): void {
     if (!s.purified && !g.siteState[s.id]?.calming && dist(k.x, k.y, s.altarX, s.altarY) < 260) want(g, 'altar');
   }
   // ほかの集落を初めて知った。
-  if (g.settlements.some((s) => s.id !== g.boundSid && s.seen && !s.fallen)) want(g, 'town');
+  if (g.settlements.some((s) => s.id !== g.homeSid && s.seen && !s.fallen)) want(g, 'town');
   // 第6段階：時を流せる（二日目の昼から）・住民の仕事を手伝える（騎士でない大人・子）。
   if (g.clock.day >= 2 && !g.night && g.clock.t > 60 && g.clock.t < dayLen(g.clock.day) * 0.6) want(g, 'flow');
   if (commoner(g) && !g.night && g.clock.t > 40) want(g, 'work');
@@ -160,7 +160,7 @@ function detect(g: Game): void {
 export function update(g: Game, dt: number): void {
   if (speaking) {
     const r = g.resident(speaking.rid);
-    if (!r || !r.alive || r.inside != null || g.knight.dead) { speaking = null; restT = 20; return; }
+    if (!r || !r.alive || r.inside != null || g.body.dead) { speaking = null; restT = 20; return; }
     speaking.t -= dt;
     r.thinkT = Math.max(r.thinkT, 10);
     if (speaking.t <= 0) {
@@ -180,7 +180,7 @@ export function update(g: Game, dt: number): void {
   checkT = 0.5;
   detect(g);
   g.tipsPending = g.tipsPending.filter((id) => TIPS[id].still?.(g) ?? true);
-  if (restT > 0 || g.knight.dead || !g.tipsPending.length) return;
+  if (restT > 0 || g.body.dead || !g.tipsPending.length) return;
   for (const id of g.tipsPending) {
     const def = TIPS[id];
     const r = speakerFor(g, def);

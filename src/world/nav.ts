@@ -134,32 +134,39 @@ const stamp = new Uint32Array(GRID_W * GRID_H);
 let curStamp = 1;
 
 /**
+ * 道探しが目指す格子。(tx, ty) の格子が通れればその格子、塞がっていれば（建物の中など）近くの最も近い通れる格子。
+ * 近くに通れる格子がなければ -1。歩く側は、ここに着いたら着いたとみなす（設計書 §31）。
+ */
+export function standCell(world: World, tx: number, ty: number, allowOwner = -1): number {
+  const goal = world.cellOf(tx, ty);
+  const ok = (k: number) => residentPassable(world, k) || (allowOwner >= 0 && world.navOwner[k] === allowOwner);
+  if (ok(goal)) return goal;
+  let best = -1, bd = 1e9;
+  const gx0 = goal % GRID_W, gy0 = (goal / GRID_W) | 0;
+  for (let r = 1; r < 6 && best < 0; r++)
+    for (let dy = -r; dy <= r; dy++)
+      for (let dx = -r; dx <= r; dx++) {
+        const gx = gx0 + dx, gy = gy0 + dy;
+        if (gx < 0 || gy < 0 || gx >= GRID_W || gy >= GRID_H) continue;
+        const k = gx + gy * GRID_W;
+        if (!ok(k)) continue;
+        const d = dx * dx + dy * dy;
+        if (d < bd) { bd = d; best = k; }
+      }
+  return best;
+}
+
+/**
  * A*。始点から終点までの格子番号の列を返す（始点を含まない）。
  * 終点が塞がっていれば、その手前の最も近い通れる格子まで。
  * allowCell: 目的の建物の格子は通れるとみなす（扉に入るため）。
  */
 export function findPath(world: World, sx: number, sy: number, tx: number, ty: number, allowOwner = -1, maxNodes = 30000): number[] | null {
   const start = world.cellOf(sx, sy);
-  let goal = world.cellOf(tx, ty);
-  const ok = (k: number) => residentPassable(world, k) || (allowOwner >= 0 && world.navOwner[k] === allowOwner);
-  if (!ok(goal)) {
-    // 近くの通れる格子を目的にする。
-    let best = -1, bd = 1e9;
-    const gx0 = goal % GRID_W, gy0 = (goal / GRID_W) | 0;
-    for (let r = 1; r < 6 && best < 0; r++)
-      for (let dy = -r; dy <= r; dy++)
-        for (let dx = -r; dx <= r; dx++) {
-          const gx = gx0 + dx, gy = gy0 + dy;
-          if (gx < 0 || gy < 0 || gx >= GRID_W || gy >= GRID_H) continue;
-          const k = gx + gy * GRID_W;
-          if (!ok(k)) continue;
-          const d = dx * dx + dy * dy;
-          if (d < bd) { bd = d; best = k; }
-        }
-    if (best < 0) return null;
-    goal = best;
-  }
+  const goal = standCell(world, tx, ty, allowOwner);
+  if (goal < 0) return null;
   if (start === goal) return [];
+  const ok = (k: number) => residentPassable(world, k) || (allowOwner >= 0 && world.navOwner[k] === allowOwner);
   // 別の陸の塊なら、道はない（地図全体をなめる前に分かる）。
   {
     const lab = landLabels(world);

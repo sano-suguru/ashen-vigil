@@ -9,7 +9,7 @@ import { damageUndead } from '../../src/game/undead';
 import { GRAVE_SLOTS } from '../../src/game/buildings';
 import { newGame, run, teleport, toDay, jumpToDusk, jumpToDawn, addAdults, adultOf, fieldSpot, noRaids } from '../helpers/game';
 
-/** 大人を足した縛られた集落で、昼から始める。 */
+/** 大人を足した自分の集落で、昼から始める。 */
 function village(): Game {
   const g = newGame();
   addAdults(g, g.home, 8);
@@ -136,15 +136,15 @@ describe('騎士が亡骸を担ぐ', () => {
     teleport(g, c.x, c.y);
     // S5-12
     expect(Funeral.shoulder(g, c)).toBeNull();
-    expect(g.knight.corpse).toBe(c.id);
+    expect(g.body.corpse).toBe(c.id);
     const gp = Funeral.graveplots(g, g.home)[0];
     teleport(g, gp.x, gp.y + gp.d / 2 + 14);
-    expect(Math.hypot(c.x - g.knight.x, c.y - g.knight.y)).toBeLessThan(2); // S5-14
+    expect(Math.hypot(c.x - g.body.x, c.y - g.body.y)).toBeLessThan(2); // S5-14
     Funeral.lowerCorpse(g, g.home);
     // S5-15
     expect(c.sid).toBe(g.home.id);
     expect(c.staged).toBeTruthy();
-    expect(g.knight.corpse).toBeNull();
+    expect(g.body.corpse).toBeNull();
   });
 
   test('運んでいる物がある時は担げない', () => {
@@ -154,9 +154,9 @@ describe('騎士が亡骸を担ぐ', () => {
     Residents.die(g, v, '屍者に襲われた');
     const c = g.corpses.find((o) => o.rid === v.id)!;
     teleport(g, c.x, c.y);
-    g.knight.carrying = { iron: 3 };
+    g.body.carrying = { iron: 3 };
     expect(Funeral.shoulder(g, c)).not.toBeNull();
-    expect(g.knight.corpse ?? null).toBeNull();
+    expect(g.body.corpse ?? null).toBeNull();
   });
 
   test('騎士が運んだ亡骸を司祭が弔い、住民の言葉に残る', () => {

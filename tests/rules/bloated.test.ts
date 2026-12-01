@@ -85,10 +85,10 @@ describe('膨れ屍', () => {
   test('騎士は瘴気の中で足が遅くなるが、感染しない', () => {
     const g = newGame();
     const u = bloatedAt(g);
-    g.knight.x = u.x + 5; g.knight.y = u.y; g.knight.slowT = 0;
+    g.body.x = u.x + 5; g.body.y = u.y; g.body.slowT = 0;
     UndeadSys.damageUndead(g, u, 999, 0, 0);
     UndeadSys.updateGas(g, 0.1);
-    expect(g.knight.slowT).toBeGreaterThan(0);
+    expect(g.body.slowT).toBeGreaterThan(0);
   });
 
   test('沼から来る群れでは屍者の枠の 2 割ほどが膨れ屍になり、ほかの土地では早いうちは出ない', () => {

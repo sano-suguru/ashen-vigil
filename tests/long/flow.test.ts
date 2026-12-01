@@ -28,7 +28,7 @@ describe.each([777, 4242])('時を流し続ける（種 %i）', (seed) => {
       // 家のない主人公（流れ着いた誰か。§30）は時を流せないので、その場で一日暮らす。
       if (!Hero.housed(g)) { run(g, 600); continue; }
       const p = Hero.restPlace(g);
-      if (p) { g.knight.x = p.x; g.knight.y = p.y; }
+      if (p) { g.body.x = p.x; g.body.y = p.y; }
       g.life.flowDay = -99;
       const d0 = g.clock.day, t0 = performance.now();
       const f = Flow.run(g, 5);
@@ -40,7 +40,7 @@ describe.each([777, 4242])('時を流し続ける（種 %i）', (seed) => {
       if (f.stop?.kind === 'proposal') Flow.marry(g, r, g.resident(f.stop.rid!)!);
       if (f.stop?.kind === 'oldage') { jumpToDusk(g); run(g, 2); }
       for (const b of broken(g)) problems.push(`${g.clock.day}日目 ${b}`);
-      expect(g.knight.inside, '流し終えたら家から出ている').toBeNull();
+      expect(g.body.inside, '流し終えたら家から出ている').toBeNull();
     }
     expect(problems).toEqual([]);
     expect(lives).toBeGreaterThanOrEqual(1);

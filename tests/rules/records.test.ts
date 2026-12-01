@@ -63,7 +63,7 @@ describe('この世界を閉じる時の引き継ぎ（§30）', () => {
     expect(cands.length).toBeGreaterThan(0);
     expect(cands.every((r) => r.alive)).toBe(true);
     // 訪れていない集落の人は名前を知らない。
-    const far = g.settlements.find((s) => s.id !== g.boundSid && !s.seen)!;
+    const far = g.settlements.find((s) => s.id !== g.homeSid && !s.seen)!;
     expect(cands.some((r) => r.sid === far.id)).toBe(false);
   });
 });
@@ -81,7 +81,7 @@ describe('流れ者の身の上', () => {
   test('遊んでいる間に起きたこと（集落の陥落など）からも作られる', () => {
     // S5-62
     const g = newGame();
-    const camp = g.settlements.find((s) => s.id !== g.boundSid && !s.fallen && g.rOf(s).length <= 4)!;
+    const camp = g.settlements.find((s) => s.id !== g.homeSid && !s.fallen && g.rOf(s).length <= 4)!;
     for (let i = 0; i < 20 && !camp.fallen; i++) resolveRaid(g, camp, 400, 'large');
     expect(camp.fallen).toBe(true);
     let story: string | null = null;

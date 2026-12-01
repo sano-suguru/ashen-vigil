@@ -69,7 +69,7 @@ export interface FlowState {
 
 /** 流せない理由（流せるなら null）。§26 D1。 */
 export function blocker(g: Game): string | null {
-  const k = g.knight;
+  const k = g.body;
   const r = Hero.heroOf(g);
   if (!r || !r.alive || k.dead) return '倒れている。';
   if (g.night) return '夜は流せない。穏やかな昼に、家で。';
@@ -255,9 +255,9 @@ function flee(g: Game, r: Resident, s: Settlement, f: FlowState): void {
     Residents.assignHomes(g, to);
     Hero.unshelter(g);
     const ch = chapelOf(g, to);
-    g.knight.x = ch?.doorX ?? to.x;
-    g.knight.y = (ch?.doorY ?? to.y) + 8;
-    g.boundSid = to.id;
+    g.body.x = ch?.doorX ?? to.x;
+    g.body.y = (ch?.doorY ?? to.y) + 8;
+    g.homeSid = to.id;
     const place = Hero.restPlace(g) ?? (ch ? { id: ch.id } : undefined);
     if (place) Hero.shelter(g, place.id);
     g.note(r, `${to.name}に身を寄せた。`);

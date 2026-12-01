@@ -10,7 +10,7 @@ import * as Funeral from '../../src/game/funeral';
 import { raidSites } from '../../src/game/undead';
 import { newGame, run, teleport, toDay, toDawn, breakAltar, fencedOf, knightOf } from '../helpers/game';
 
-/** 生きている集落から 400 より離れた、祭壇のある廃村（縛られた集落に近い順）。 */
+/** 生きている集落から 400 より離れた、祭壇のある廃村（自分の集落に近い順）。 */
 function lonelyRuin(g: Game): Site {
   return g.world.sites
     .filter((o) => o.kind === 'ruin' && M.altarUp(g, o) && !g.settlements.some((q) => !q.fallen && Math.hypot(q.x - o.x, q.y - o.y) < 400))
@@ -131,7 +131,7 @@ describe('誰が浄化するか', () => {
     const site = g.world.sites
       .filter((o) => M.altarUp(g, o) && Math.hypot(o.x - home.x, o.y - home.y) < M.REACH_R)
       .sort((a, b) => Math.hypot(a.x - home.x, a.y - home.y) - Math.hypot(b.x - home.x, b.y - home.y))[0];
-    expect(site, '縛られた集落の近くに場所がない').toBeDefined();
+    expect(site, '自分の集落の近くに場所がない').toBeDefined();
     g.siteState[site.id].lordDownDay = g.clock.day;
     Ex.purify(g, site);
     g.siteState[site.id].miasma = 45;

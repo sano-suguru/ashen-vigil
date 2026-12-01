@@ -9,7 +9,7 @@ import { newGame, run, noRaids, toDay } from '../helpers/game';
 
 /** 集落から離れた空き地（騎士からも遠い）。 */
 function field(g: Game): { x: number; y: number } {
-  g.knight.x = g.home.x - 900; g.knight.y = g.home.y;
+  g.body.x = g.home.x - 900; g.body.y = g.home.y;
   return { x: g.home.x + 500, y: g.home.y };
 }
 
@@ -98,10 +98,10 @@ describe('旗持ちの骸骨', () => {
     // 仲間が追い越すまで待ち、仲間の後ろ（集落から見て奥）に付く。
     expect(toHome(bn)).toBeGreaterThan(toHome(ally) + 20);
     // 騎士が近づくと、騎士から離れる。
-    g.knight.x = bn.x + 30; g.knight.y = bn.y;
-    const k0 = Math.hypot(bn.x - g.knight.x, bn.y - g.knight.y);
+    g.body.x = bn.x + 30; g.body.y = bn.y;
+    const k0 = Math.hypot(bn.x - g.body.x, bn.y - g.body.y);
     run(g, 1, { each: () => { for (const u of g.undead) u.burnT = 0; } });
-    expect(Math.hypot(bn.x - g.knight.x, bn.y - g.knight.y)).toBeGreaterThanOrEqual(k0 - 1);
+    expect(Math.hypot(bn.x - g.body.x, bn.y - g.body.y)).toBeGreaterThanOrEqual(k0 - 1);
   });
 
   test('骸骨兵の枠から、古戦場の群れでは 15% ほど、ほかでは 5% ほどが旗持ちになり、一つの群れに二体まで', () => {

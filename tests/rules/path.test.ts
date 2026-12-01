@@ -50,7 +50,7 @@ describe('道探し', () => {
     r.x = from.x;
     r.y = from.y;
     r.inside = null;
-    Residents.setTask(r, 'farm', farm.x, farm.y, farm.id);
+    Residents.setTask(g, r, 'farm', farm.x, farm.y, farm.id);
     const task = r.task!;
     const keys = new Set<string>();
     let ticks = 0;
@@ -75,7 +75,7 @@ describe('道探し', () => {
     r.x = from.x;
     r.y = from.y;
     r.inside = null;
-    Residents.setTask(r, 'hunt', to.x, to.y);
+    Residents.setTask(g, r, 'hunt', to.x, to.y);
     Residents.walkTo(g, r, to.x, to.y, STEP);
     const first = r.pathFor;
     expect(first).toBeTruthy();

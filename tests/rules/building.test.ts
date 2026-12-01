@@ -8,7 +8,7 @@ import { BUILD_DEFS, BODY_VOX, BODY_MIN_Z, bodyRect, bodyDist, isWall } from '..
 import { CELL, GRID_W } from '../../src/game/constants';
 import { N_FREE, N_BUILDING, friendlyPassable } from '../../src/world/nav';
 import * as Village from '../../src/game/village';
-import { moveFriendly } from '../../src/game/knight';
+import { moveFriendly } from '../../src/game/body';
 import { newGame, fieldSpot, place } from '../helpers/game';
 
 /** 野に平らな空き地を作り、そこに完成した建物を一つ建てる。 */
@@ -84,11 +84,11 @@ describe('建物の体', () => {
     const b = buildIn(g, 'house', 0);
     const r = bodyRect(b);
     place(g, b.x, r.y1 + 40);
-    for (let i = 0; i < 200; i++) moveFriendly(g, g.knight, 0, -1);
-    expect(g.knight.y).toBeGreaterThanOrEqual(r.y1 - CELL / 2);
-    expect(g.knight.y - r.y1, '壁の手前に見えない帯がない').toBeLessThan(CELL);
+    for (let i = 0; i < 200; i++) moveFriendly(g, g.body, 0, -1);
+    expect(g.body.y).toBeGreaterThanOrEqual(r.y1 - CELL / 2);
+    expect(g.body.y - r.y1, '壁の手前に見えない帯がない').toBeLessThan(CELL);
     // 前のように敷地の縁で止まらない。
-    expect(g.knight.y).toBeLessThan(b.y + b.d / 2);
+    expect(g.body.y).toBeLessThan(b.y + b.d / 2);
   });
 
   test('触る・叩く距離は体の縁から測り、戸口は体の南の外の通れる所にある', () => {

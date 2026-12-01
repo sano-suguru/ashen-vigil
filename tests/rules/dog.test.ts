@@ -8,7 +8,7 @@ import { B_BATTLE, B_FARM } from '../../src/world/terrain';
 import { newGame, run, noRaids, toDusk } from '../helpers/game';
 
 /** 夜の、集落から離れたひらけた所に騎士を立たせ、少し離れた所に群れを出す。 */
-function packNearKnight(g: Game, n: number, offhand: 'shield' | 'torch' = 'shield'): ReturnType<typeof UndeadSys.spawnPack> {
+function packNearBody(g: Game, n: number, offhand: 'shield' | 'torch' = 'shield'): ReturnType<typeof UndeadSys.spawnPack> {
   noRaids(g);
   toDusk(g);
   // 集落から離れた所の地面を自分で平らにする（木・岩・水をどける）。
@@ -18,14 +18,14 @@ function packNearKnight(g: Game, n: number, offhand: 'shield' | 'torch' = 'shiel
     w.baseNav[k] = 0; w.nav[k] = 0; w.navOwner[k] = -1; w.propCell[k] = -1;
   }
   w.baseVersion++;
-  g.knight.x = x; g.knight.y = y; g.knight.offhand = offhand;
+  g.body.x = x; g.body.y = y; g.body.offhand = offhand;
   const pack = UndeadSys.spawnPack(g, g.home, { x: x + 80, y, r: 20 }, n);
-  for (const u of pack) { u.targetKind = 'knight'; u.x = x + 80; u.y = y + (u.slot ?? 0) * 3; }
+  for (const u of pack) { u.targetKind = 'body'; u.x = x + 80; u.y = y + (u.slot ?? 0) * 3; }
   return pack;
 }
 
 /** 群れが的を見失わないように、毎コマ的を騎士に保つ（ほかの者を狙わせない）。 */
-const holdTarget = (g: Game) => () => { for (const u of g.undead) { u.burnT = 0; if (u.kind === 'dog' && u.flee == null) u.targetKind = 'knight'; } };
+const holdTarget = (g: Game) => () => { for (const u of g.undead) { u.burnT = 0; if (u.kind === 'dog' && u.flee == null) u.targetKind = 'body'; } };
 
 describe('屍犬', () => {
   test('一匹は屍者より弱く、ずっと速い', () => {
@@ -35,16 +35,16 @@ describe('屍犬', () => {
 
   test('群れは同じ番号で出て、受け持ちの向き（正面・左・右・背後）が分かれる', () => {
     const g = newGame();
-    const pack = packNearKnight(g, 4);
+    const pack = packNearBody(g, 4);
     expect(new Set(pack.map((u) => u.pack)).size).toBe(1);
     expect(new Set(pack.map((u) => u.slot)).size).toBe(4);
   });
 
   test('群れは騎士のまわりへ回り込む（正面からだけ来ない）', () => {
     const g = newGame();
-    const pack = packNearKnight(g, 4);
-    const kx = g.knight.x, ky = g.knight.y;
-    run(g, 3, { each: () => { holdTarget(g)(); g.knight.x = kx; g.knight.y = ky; } });
+    const pack = packNearBody(g, 4);
+    const kx = g.body.x, ky = g.body.y;
+    run(g, 3, { each: () => { holdTarget(g)(); g.body.x = kx; g.body.y = ky; } });
     const angles = pack.map((u) => Math.atan2(u.y - ky, u.x - kx));
     // 群れが来た向き（右）の反対側（左）にも回った犬がいる
     expect(angles.some((a) => Math.abs(a) > 1.6)).toBe(true);
@@ -52,29 +52,29 @@ describe('屍犬', () => {
 
   test('間合いに入ると身を沈める予兆の後に飛びかかって噛みつく', () => {
     const g = newGame();
-    const [u] = packNearKnight(g, 1);
-    u.x = g.knight.x + 30; u.y = g.knight.y; u.flankT = PACK.flankMax + 1;
-    const hp = g.knight.hp;
+    const [u] = packNearBody(g, 1);
+    u.x = g.body.x + 30; u.y = g.body.y; u.flankT = PACK.flankMax + 1;
+    const hp = g.body.hp;
     run(g, 0.1, { keepKnight: false, each: holdTarget(g) });
     expect(u.crouchT).toBeGreaterThan(0);
-    expect(g.knight.hp).toBe(hp);
-    run(g, PACK.crouch + PACK.leap + 0.1, { keepKnight: false, each: () => { holdTarget(g)(); g.knight.invulnT = 0; } });
-    expect(g.knight.hp).toBeLessThan(hp);
+    expect(g.body.hp).toBe(hp);
+    run(g, PACK.crouch + PACK.leap + 0.1, { keepKnight: false, each: () => { holdTarget(g)(); g.body.invulnT = 0; } });
+    expect(g.body.hp).toBeLessThan(hp);
   });
 
   test('松明を持った騎士には近づかず、間をあけてうかがう', () => {
     const g = newGame();
-    const pack = packNearKnight(g, 3, 'torch');
-    const kx = g.knight.x, ky = g.knight.y;
+    const pack = packNearBody(g, 3, 'torch');
+    const kx = g.body.x, ky = g.body.y;
     let closest = Infinity;
-    run(g, 3, { each: () => { holdTarget(g)(); g.knight.x = kx; g.knight.y = ky; for (const u of pack) closest = Math.min(closest, Math.hypot(u.x - kx, u.y - ky)); } });
+    run(g, 3, { each: () => { holdTarget(g)(); g.body.x = kx; g.body.y = ky; for (const u of pack) closest = Math.min(closest, Math.hypot(u.x - kx, u.y - ky)); } });
     expect(closest).toBeGreaterThan(PACK.torchKeep - 20);
     expect(pack.every((u) => (u.leapT ?? 0) === 0)).toBe(true);
   });
 
   test('群れの半分が倒れると、残りは逃げ出して闇へ去る', () => {
     const g = newGame();
-    const pack = packNearKnight(g, 4);
+    const pack = packNearBody(g, 4);
     UndeadSys.damageUndead(g, pack[0], 999, 0, 0);
     UndeadSys.damageUndead(g, pack[1], 999, 0, 0);
     run(g, 0.2, { each: () => { for (const u of g.undead) u.burnT = 0; } });

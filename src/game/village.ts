@@ -321,7 +321,7 @@ export function housingCapacity(g: Game, s: Settlement): number {
  * 新しい輪が閉じたら、古い輪を取り壊して資材の半分を蓄えに戻す。 */
 export function growRing(g: Game, s: Settlement): void {
   const lv = ringLv(s);
-  const where = s.id === g.boundSid ? '' : `${s.name}で`;
+  const where = s.id === g.homeSid ? '' : `${s.name}で`;
   if (s.ringGrow != null) {
     markLineFarms(g, s);
     if (!ringComplete(g, s, false, s.ringGrow)) return;
@@ -378,7 +378,7 @@ function farmOnLine(g: Game, s: Settlement, i: number, lv: number): boolean {
 function markLineFarms(g: Game, s: Settlement): void {
   const lv = s.ringGrow;
   if (lv == null) return;
-  const where = s.id === g.boundSid ? '' : `${s.name}で`;
+  const where = s.id === g.homeSid ? '' : `${s.name}で`;
   let marked = 0;
   for (const b of g.bOf(s)) {
     if (b.type !== 'farm') continue;
@@ -405,7 +405,7 @@ function clearFarm(g: Game, b: Building, text: string): void {
   const s = g.settlement(b.sid);
   if (s) {
     s.stock.wood += Math.floor((BUILD_DEFS.farm.cost.wood ?? 0) / 2);
-    g.report(s, `${s.id === g.boundSid ? '' : `${s.name}で`}${text}`, 'info');
+    g.report(s, `${s.id === g.homeSid ? '' : `${s.name}で`}${text}`, 'info');
   }
   for (const r of g.residents) if (r.task?.kind === 'farm' && r.task.targetId === b.id && r.task.phase < 2) r.task = null;
   g.removeBuilding(b);
@@ -548,7 +548,7 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
     const name = BUILD_DEFS[b.type].name;
     const s = g.settlement(b.sid);
     if (s && g.night) s.harmDay = g.clock.day;
-    g.report(s, `${s && s.id !== g.boundSid ? s.name + 'の' : ''}${name}が破られた！`, 'bad', b.type === 'chapel' || b.type === 'house');
+    g.report(s, `${s && s.id !== g.homeSid ? s.name + 'の' : ''}${name}が破られた！`, 'bad', b.type === 'chapel' || b.type === 'house');
     g.play(isWall(b.type) ? 'wall_hit' : 'door_break', b.x, b.y, 1.3);
     // 壊れた家のまわりに焦げ跡が残る（日がたつと草が戻る。設計書 §19）。
     if (!isWall(b.type)) scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);

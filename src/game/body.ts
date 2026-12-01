@@ -1,6 +1,7 @@
-// 騎士（プレイヤー）。設計書 §5。
+// 主人公の体（プレイヤーが動かす体。騎士でも騎士でなくても）。設計書 §5・§26。
+//   名前・家族・年齢・技は乗り移った住民の物（hero.ts）。ここは位置・体力・スタミナ・武具・運ぶ物と、動き・戦い。
 import type { Game } from './game';
-import type { Knight, Undead, Settlement } from './types';
+import type { Body, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist } from '../core/math';
 import { friendlyPassable } from '../world/nav';
 import { damageUndead, strikeByHero, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor } from './undead';
@@ -12,7 +13,7 @@ import { practice } from './skills';
 import { die } from './residents';
 import { onHuntHit } from './work';
 
-export interface KnightInput {
+export interface BodyInput {
   /** ワールド座標での移動方向（長さ 0..1）。 */
   mx: number;
   my: number;
@@ -25,7 +26,7 @@ export interface KnightInput {
   swap: boolean;
 }
 
-export const KNIGHT = {
+export const BODY = {
   speed: 56,
   blockSpeed: 26,
   attackCost: 22,
@@ -43,7 +44,7 @@ export const KNIGHT = {
   shieldLight: 58,
 };
 
-export function createKnight(x: number, y: number): Knight {
+export function createBody(x: number, y: number): Body {
   return {
     x, y, facing: Math.PI / 2, dir: 0, hp: 100, maxHp: 100, stamina: 100, maxStamina: 100,
     offhand: 'shield', action: 'none', actionT: 0, hitDone: false, blocking: false, staminaDelay: 0,
@@ -53,8 +54,8 @@ export function createKnight(x: number, y: number): Knight {
   };
 }
 
-export function lightRadius(k: Knight): number {
-  return k.offhand === 'torch' ? KNIGHT.torchLight : KNIGHT.shieldLight;
+export function lightRadius(k: Body): number {
+  return k.offhand === 'torch' ? BODY.torchLight : BODY.shieldLight;
 }
 
 /** 当たり判定付きで動かす。 */
@@ -70,16 +71,16 @@ export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, d
   return moved;
 }
 
-export function update(g: Game, dt: number, input: KnightInput | null): void {
-  const k = g.knight;
+export function update(g: Game, dt: number, input: BodyInput | null): void {
+  const k = g.body;
   if (k.dead || k.inside != null) return;
   k.eatCd = Math.max(0, k.eatCd - dt);
   if (k.slowT) k.slowT = Math.max(0, k.slowT - dt);
   k.invulnT = Math.max(0, k.invulnT - dt);
   if (k.staminaDelay > 0) k.staminaDelay -= dt;
-  else k.stamina = Math.min(k.maxStamina, k.stamina + KNIGHT.regen * (gearDef(k, 'armor').regen ?? 1) * (gearDef(k, 'shield').regen ?? 1) * (k.blocking ? 0.35 : 1) * dt);
+  else k.stamina = Math.min(k.maxStamina, k.stamina + BODY.regen * (gearDef(k, 'armor').regen ?? 1) * (gearDef(k, 'shield').regen ?? 1) * (k.blocking ? 0.35 : 1) * dt);
 
-  const inp: KnightInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false };
+  const inp: BodyInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false };
 
   // 手を動かす作業（漁る・祭壇を壊す）。動く・斬る・守る・避ける・傷を負うと止まる。
   if (k.channel) {
@@ -98,18 +99,18 @@ export function update(g: Game, dt: number, input: KnightInput | null): void {
     // 重い剣は振りが遅い（攻撃の時だけ時間をゆっくり進める）。
     k.actionT += k.action === 'attack' ? (dt * Hero.swingSpeed(g)) / (gearDef(k, 'sword').slow ?? 1) : dt;
     if (k.action === 'attack') {
-      if (!k.hitDone && k.actionT >= KNIGHT.attackHit) {
+      if (!k.hitDone && k.actionT >= BODY.attackHit) {
         k.hitDone = true;
         swingHit(g);
       }
-      if (k.actionT < KNIGHT.attackHit + 0.08 && k.actionT > KNIGHT.attackWind) {
+      if (k.actionT < BODY.attackHit + 0.08 && k.actionT > BODY.attackWind) {
         moveFriendly(g, k, Math.cos(k.facing) * 50 * dt, Math.sin(k.facing) * 50 * dt);
       }
-      if (k.actionT >= KNIGHT.attackEnd) k.action = 'none';
+      if (k.actionT >= BODY.attackEnd) k.action = 'none';
     } else if (k.action === 'dodge') {
-      const f = 1 - k.actionT / KNIGHT.dodgeTime;
+      const f = 1 - k.actionT / BODY.dodgeTime;
       moveFriendly(g, k, k.dodgeVx * f * dt, k.dodgeVy * f * dt);
-      if (k.actionT >= KNIGHT.dodgeTime) k.action = 'none';
+      if (k.actionT >= BODY.dodgeTime) k.action = 'none';
     } else if (k.action === 'hurt') {
       if (k.actionT >= 0.28) k.action = 'none';
     } else if (k.action === 'stagger') {
@@ -127,12 +128,12 @@ export function update(g: Game, dt: number, input: KnightInput | null): void {
   }
 
   // 攻撃。
-  const canChain = k.action === 'attack' && k.actionT > KNIGHT.attackEnd - 0.12;
+  const canChain = k.action === 'attack' && k.actionT > BODY.attackEnd - 0.12;
   if (inp.attack && (k.action === 'none' || canChain) && k.stamina >= 10) {
     k.action = 'attack';
     k.actionT = 0;
     k.hitDone = false;
-    k.stamina -= KNIGHT.attackCost;
+    k.stamina -= BODY.attackCost;
     k.staminaDelay = 0.8;
     const ax = inp.aimX - k.x, ay = inp.aimY - k.y;
     if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
@@ -140,17 +141,17 @@ export function update(g: Game, dt: number, input: KnightInput | null): void {
   }
 
   // 回避。
-  const canDodge = k.action === 'none' || (k.action === 'attack' && k.actionT > KNIGHT.attackHit + 0.05) || k.action === 'hurt';
+  const canDodge = k.action === 'none' || (k.action === 'attack' && k.actionT > BODY.attackHit + 0.05) || k.action === 'hurt';
   if (inp.dodge && canDodge && k.stamina >= 10) {
     let dx = inp.mx, dy = inp.my;
     if (dx * dx + dy * dy < 0.01) { dx = -Math.cos(k.facing); dy = -Math.sin(k.facing); }
     const l = Math.hypot(dx, dy) || 1;
-    k.dodgeVx = (dx / l) * KNIGHT.dodgeSpeed;
-    k.dodgeVy = (dy / l) * KNIGHT.dodgeSpeed;
+    k.dodgeVx = (dx / l) * BODY.dodgeSpeed;
+    k.dodgeVy = (dy / l) * BODY.dodgeSpeed;
     k.action = 'dodge';
     k.actionT = 0;
     k.invulnT = 0.3;
-    k.stamina -= KNIGHT.dodgeCost * (gearDef(k, 'shield').dodgeCost ?? 1);
+    k.stamina -= BODY.dodgeCost * (gearDef(k, 'shield').dodgeCost ?? 1);
     k.staminaDelay = 0.7;
     g.play('dodge', k.x, k.y);
     g.addFx({ kind: 'dust', x: k.x, y: k.y, z: 0, life: 0.5 });
@@ -158,10 +159,10 @@ export function update(g: Game, dt: number, input: KnightInput | null): void {
 
   // 移動。
   k.moving = false;
-  if (k.action === 'none' || (k.action === 'attack' && k.actionT < KNIGHT.attackWind)) {
+  if (k.action === 'none' || (k.action === 'attack' && k.actionT < BODY.attackWind)) {
     const len = Math.hypot(inp.mx, inp.my);
     if (len > 0.01) {
-      let sp = (k.blocking ? KNIGHT.blockSpeed : KNIGHT.speed) * g.world.walkMul(k.x, k.y);
+      let sp = (k.blocking ? BODY.blockSpeed : BODY.speed) * g.world.walkMul(k.x, k.y);
       // 溺れ屍の泥で足が重い（設計書 §19）。
       if (k.slowT) sp *= 0.6;
       if (k.action === 'attack') sp *= 0.3;
@@ -176,7 +177,7 @@ export function update(g: Game, dt: number, input: KnightInput | null): void {
 }
 
 function swingHit(g: Game): void {
-  const k = g.knight;
+  const k = g.body;
   let hitAny = false;
   // 斬って分かれた長虫の後ろ半分を、同じ一振りでまた斬らないように、振った時のアンデッドだけを見る。
   for (const u of [...g.undead]) {
@@ -185,13 +186,13 @@ function swingHit(g: Game): void {
     const node = u.segs ? nearestNode(u, k.x + Math.cos(k.facing) * 10, k.y + Math.sin(k.facing) * 10) : 0;
     const at = u.segs ? wormNode(u, node) : u;
     const d = dist(k.x, k.y, at.x, at.y);
-    const reach = KNIGHT.attackRange + (u.kind === 'altarlord' || u.kind === 'tree' ? 10 : 4);
+    const reach = BODY.attackRange + (u.kind === 'altarlord' || u.kind === 'tree' ? 10 : 4);
     if (d > reach) continue;
     const a = Math.atan2(at.y - k.y, at.x - k.x);
-    if (d > 8 && Math.abs(angleDiff(k.facing, a)) > KNIGHT.attackArc) continue;
+    if (d > 8 && Math.abs(angleDiff(k.facing, a)) > BODY.attackArc) continue;
     hitAny = true;
     const sw = gearDef(k, 'sword');
-    let dmg = KNIGHT.damage * (sw.dmg ?? 1) * Hero.attackMul(g);
+    let dmg = BODY.damage * (sw.dmg ?? 1) * Hero.attackMul(g);
     if (u.kind === 'wraith' && k.offhand === 'torch') dmg *= 1.6;
     if (u.kind === 'cart' && k.offhand === 'torch') dmg *= CART.torch; // 死者の荷車は木なので燃える（設計書 §28）
     if (u.kind === 'tree' && k.offhand === 'torch') { dmg *= TREE.torch; u.fireT = TREE.burn; } // 穢れの樹は枯れ木なので燃え移る（設計書 §28）
@@ -207,9 +208,9 @@ function swingHit(g: Game): void {
     }
     // 骸骨兵は正面からの攻撃を盾で受ける。
     if ((u.kind === 'skeleton' || u.kind === 'deadknight' || (u.boss && u.maxGuard > 0)) && u.guard > 0 && u.staggerT <= 0) {
-      const facingToKnight = Math.atan2(k.y - u.y, k.x - u.x);
-      const uf = undeadFacing(u, facingToKnight);
-      if (Math.abs(angleDiff(uf, facingToKnight)) < 1.2) {
+      const facingToBody = Math.atan2(k.y - u.y, k.x - u.x);
+      const uf = undeadFacing(u, facingToBody);
+      if (Math.abs(angleDiff(uf, facingToBody)) < 1.2) {
         u.guard -= dmg * (sw.guardDmg ?? 1);
         u.cooldown = Math.max(u.cooldown, 0.4);
         g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 12, life: 0.25 });
@@ -238,10 +239,10 @@ function swingHit(g: Game): void {
   for (const an of g.animals) {
     if (an.state === 'down') continue;
     const d = dist(k.x, k.y, an.x, an.y);
-    if (d > KNIGHT.attackRange) continue;
+    if (d > BODY.attackRange) continue;
     const a = Math.atan2(an.y - k.y, an.x - k.x);
-    if (d > 8 && Math.abs(angleDiff(k.facing, a)) > KNIGHT.attackArc) continue;
-    an.hp -= KNIGHT.damage * (gearDef(k, 'sword').dmg ?? 1) * Hero.attackMul(g);
+    if (d > 8 && Math.abs(angleDiff(k.facing, a)) > BODY.attackArc) continue;
+    an.hp -= BODY.damage * (gearDef(k, 'sword').dmg ?? 1) * Hero.attackMul(g);
     onHuntHit(g);
     hitAny = true;
     g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 6, life: 0.6 });
@@ -268,8 +269,8 @@ function undeadFacing(u: Undead, fallback: number): number {
 }
 
 /** 騎士が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。 */
-export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false): void {
-  const k = g.knight;
+export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false): void {
+  const k = g.body;
   // 時が流れている間、主人公は死なない（§26 D）。
   if (k.dead || k.inside != null || k.invulnT > 0 || g.flowing) return;
   lastBy = by;
@@ -304,14 +305,14 @@ export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, b
 }
 
 function applyDamage(g: Game, dmg: number): void {
-  const k = g.knight;
+  const k = g.body;
   k.hp = Math.max(0, k.hp - dmg);
   g.shake = Math.max(g.shake, 0.3);
   if (dmg >= 1) {
     g.play('hurt', k.x, k.y);
     g.addFx({ kind: 'blood', x: k.x, y: k.y, z: 10, life: 0.5 });
   }
-  if (k.hp <= 0) knightDown(g);
+  if (k.hp <= 0) bodyDown(g);
 }
 
 let lastBy = 'zombie';
@@ -319,8 +320,8 @@ const DEATH_BY: Record<string, string> = {
   zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた', worm: '背骨の長虫に噛まれた', tree: '穢れの樹の根に貫かれた', beetle: '墓虫に食われた', armor: '空の鎧に斬られた',
 };
 
-function knightDown(g: Game): void {
-  const k = g.knight;
+function bodyDown(g: Game): void {
+  const k = g.body;
   // 主人公は、その場で死ぬ（§26 F。騎士も同じ。§29）。一生はここで完成する。
   const r = Hero.heroOf(g);
   if (r && r.alive) { die(g, r, DEATH_BY[lastBy] ?? '倒れた'); return; }
@@ -335,7 +336,7 @@ function knightDown(g: Game): void {
 
 /** 食料を食べる（運んでいる食料があればそれを、なければ集落の蓄えから）。 */
 export function eat(g: Game, s: Settlement | null): string {
-  const k = g.knight;
+  const k = g.body;
   if (k.hp >= k.maxHp) return '傷はない。';
   if (k.eatCd > 0) return 'まだ腹に入らない。';
   if ((k.carrying.food ?? 0) >= 1) k.carrying.food! -= 1;
@@ -349,7 +350,7 @@ export function eat(g: Game, s: Settlement | null): string {
 
 /** 司祭の治療。1日に1度。蓄えに薬草があればよく治る（設計書 §17）。 */
 export function priestHeal(g: Game, s?: Settlement): string {
-  const k = g.knight;
+  const k = g.body;
   if (g.night) return '「夜は祈りの刻。朝になったら来なされ。」';
   if (k.healedDay === g.clock.day) return '「今日はもう、これ以上はできぬ。休みなされ。」';
   // 騎士でない者の感染も、ここで診てもらう（薬草があれば治る）。
@@ -372,7 +373,7 @@ export function priestHeal(g: Game, s?: Settlement): string {
 
 /** 解けた川・増した浅瀬の上にいたら、近くの岸へ寄せる（設計書 §19）。 */
 export function unstick(g: Game): void {
-  const k = g.knight;
+  const k = g.body;
   const w = g.world;
   if (friendlyPassable(w.nav[w.cellOf(k.x, k.y)]) && w.baseNav[w.cellOf(k.x, k.y)] === 0) return;
   for (let r = 8; r < 200; r += 8)
@@ -382,7 +383,7 @@ export function unstick(g: Game): void {
     }
 }
 
-export function clampToWorld(k: Knight, w: number, h: number): void {
+export function clampToWorld(k: Body, w: number, h: number): void {
   k.x = clamp(k.x, 12, w - 12);
   k.y = clamp(k.y, 12, h - 12);
 }

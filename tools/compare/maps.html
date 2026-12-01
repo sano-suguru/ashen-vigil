@@ -72,7 +72,7 @@ seeds.forEach((seed, i) => {
   for (const st of g.settlements) {
     ctx.strokeStyle = '#e0c070'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.arc(x0 + st.x * k, y0 + st.y * k, 250 * k, 0, Math.PI * 2); ctx.stroke();
-    outline(`${st.id === g.boundSid ? '◆' : '●'}${st.name}（${KIND_NAMES[st.kind]}）`, x0 + st.x * k + 12, y0 + st.y * k + 6, '#f0e0a0');
+    outline(`${st.id === g.homeSid ? '◆' : '●'}${st.name}（${KIND_NAMES[st.kind]}）`, x0 + st.x * k + 12, y0 + st.y * k + 6, '#f0e0a0');
   }
   ctx.strokeStyle = '#3a3630'; ctx.lineWidth = 1; ctx.strokeRect(x0, y0, MW, MH);
   // 説明。

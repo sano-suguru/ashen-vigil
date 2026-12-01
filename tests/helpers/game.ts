@@ -2,7 +2,7 @@
 // 騎士の操作は、瞬間移動と単純な自動操作で代わりに行う（遊びやすさではなく、仕組みが繋がっているかを見る）。
 // 画面なしの道具（tools/sim）からも使える。
 import { Game, type SaveData } from '../../src/game/game';
-import type { KnightInput } from '../../src/game/knight';
+import type { BodyInput } from '../../src/game/body';
 import type { Resident, Settlement, Site, Undead } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
 import * as Miasma from '../../src/game/miasma';
@@ -33,7 +33,7 @@ export function reload(g: Game): Game {
 
 export interface RunOpts {
   /** 騎士の操作。省略時は何もしない。 */
-  input?: () => KnightInput | null;
+  input?: () => BodyInput | null;
   /** 真になったら止める。 */
   until?: () => boolean;
   /** 毎コマ、進める前に行う手当て。 */
@@ -48,7 +48,7 @@ export function run(g: Game, sec: number, opts: RunOpts = {}): boolean {
   const step = opts.step ?? STEP;
   const keep = opts.keepKnight ?? true;
   for (let t = 0; t < sec; t += step) {
-    if (keep) g.knight.hp = g.knight.maxHp;
+    if (keep) g.body.hp = g.body.maxHp;
     opts.each?.();
     g.update(step, opts.input?.() ?? null);
     if (opts.until?.()) return true;
@@ -58,8 +58,8 @@ export function run(g: Game, sec: number, opts: RunOpts = {}): boolean {
 
 /** 騎士を (x, y) へ瞬間移動し、近くの集落の詳しさを切り替える。 */
 export function teleport(g: Game, x: number, y: number): void {
-  g.knight.x = x;
-  g.knight.y = y;
+  g.body.x = x;
+  g.body.y = y;
   g.update(STEP, null);
   g.detailT = 0;
   g.update(STEP, null);
@@ -67,8 +67,8 @@ export function teleport(g: Game, x: number, y: number): void {
 
 /** 騎士を (x, y) へ置くだけ（時を進めない）。 */
 export function place(g: Game, x: number, y: number): void {
-  g.knight.x = x;
-  g.knight.y = y;
+  g.body.x = x;
+  g.body.y = y;
 }
 
 /** 昼の、20 秒を過ぎた所まで進める。 */
@@ -107,27 +107,27 @@ export function jumpToDawn(g: Game, opts: Omit<RunOpts, 'until'> = {}): void {
 
 /** 騎士と村を守る（試しの途中で倒れたり陥落したりしないように）。夜の襲撃は村に着く前に崩す。 */
 export function guard(g: Game, s: Settlement = g.home): void {
-  g.knight.hp = g.knight.maxHp;
+  g.body.hp = g.body.maxHp;
   for (const u of g.undead) if (u.leash == null && u.deadT <= 0 && Math.hypot(u.x - s.x, u.y - s.y) < 420) u.deadT = 2.4;
   for (const r of g.residents) if (r.alive) r.hp = Math.max(r.hp, 60);
 }
 
 /** 何もしない入力。 */
-export function idle(g: Game): KnightInput {
-  return { mx: 0, my: 0, aimX: g.knight.x, aimY: g.knight.y + 1, attack: false, block: false, dodge: false, swap: false };
+export function idle(g: Game): BodyInput {
+  return { mx: 0, my: 0, aimX: g.body.x, aimY: g.body.y + 1, attack: false, block: false, dodge: false, swap: false };
 }
 
 /** 決まった向きへ歩く入力。 */
-export function walk(g: Game, mx: number, my: number, aim?: { x: number; y: number }): KnightInput {
-  return { mx, my, aimX: aim?.x ?? g.knight.x + mx * 10, aimY: aim?.y ?? g.knight.y + my * 10, attack: false, block: false, dodge: false, swap: false };
+export function walk(g: Game, mx: number, my: number, aim?: { x: number; y: number }): BodyInput {
+  return { mx, my, aimX: aim?.x ?? g.body.x + mx * 10, aimY: aim?.y ?? g.body.y + my * 10, attack: false, block: false, dodge: false, swap: false };
 }
 
 /** 近くの敵（または target）へ向かって斬る入力を作る。廃墟や岩に引っかかったら、横へ回り込む。
  * （住民の道探しは物をすり抜けるので、騎士の回り込みには使えない。） */
-export function fighter(g: Game, target?: () => { x: number; y: number } | null, step = STEP): () => KnightInput {
+export function fighter(g: Game, target?: () => { x: number; y: number } | null, step = STEP): () => BodyInput {
   const st = { clock: 0, check: 0, x: 0, y: 0, until: 0, side: 1 };
   return () => {
-    const k = g.knight;
+    const k = g.body;
     let t = target?.() ?? null;
     if (!t) {
       let bd = 1e9;
@@ -158,10 +158,10 @@ export function fighter(g: Game, target?: () => { x: number; y: number } | null,
 }
 
 /** 目的地へ道を探して歩く入力（騎士は経路の上を当たり判定なしで動く）。連れている人が遅れたら待つ。 */
-export function walker(g: Game, x: number, y: number, people: Resident[] = [], step = STEP): () => KnightInput | null {
+export function walker(g: Game, x: number, y: number, people: Resident[] = [], step = STEP): () => BodyInput | null {
   let path: number[] | null = null;
   return () => {
-    const k = g.knight;
+    const k = g.body;
     if (!path) path = findPath(g.world, k.x, k.y, x, y, -1, 400000) ?? [];
     let tx = x, ty = y;
     while (path.length) {
@@ -187,22 +187,22 @@ export function knightOf(g: Game, s: Settlement): NpcKnight | undefined {
 
 /** NPC の騎士のいる集落（始まりの柵の村）。 */
 export function fencedOf(g: Game): Settlement {
-  return g.settlements.find((s) => s.id !== g.boundSid && Oath.knightsOf(g, s).length > 0)!;
+  return g.settlements.find((s) => s.id !== g.homeSid && Oath.knightsOf(g, s).length > 0)!;
 }
 
 /** 騎士のいない集落（主人公の集落を除く。始まりの野営地）。 */
 export function campOf(g: Game): Settlement {
-  return g.settlements.find((s) => s.id !== g.boundSid && Oath.knightsOf(g, s).length === 0)!;
+  return g.settlements.find((s) => s.id !== g.homeSid && Oath.knightsOf(g, s).length === 0)!;
 }
 
 /** 主人公を倒す（体力を 1 にして、そばに屍者を置く）。倒れたら屍者を片付ける。騎士でも、その場で死ぬ（§29）。 */
 export function knockDown(g: Game, leash = -1): boolean {
-  g.knight.hp = 1;
-  const z = g.spawnUndead('zombie', g.knight.x + 8, g.knight.y, leash);
+  g.body.hp = 1;
+  const z = g.spawnUndead('zombie', g.body.x + 8, g.body.y, leash);
   if (leash >= 0) z.leash = leash;
-  run(g, 20, { keepKnight: false, until: () => g.knight.dead });
+  run(g, 20, { keepKnight: false, until: () => g.body.dead });
   g.undead = g.undead.filter((u) => u !== z);
-  return g.knight.dead;
+  return g.body.dead;
 }
 
 /** 集落に大人を足す（はじめの四人だけでは足りない確かめのため）。家も二つ建てる。 */
@@ -257,7 +257,7 @@ export function fieldSpot(g: Game, s: Settlement, r = 520): { x: number; y: numb
   return standSpot(g, s.x, s.y, r, (x, y) => !Places.settlementAt(g, x, y, 60)) ?? { x: s.x + r, y: s.y };
 }
 
-/** 縛られた集落から一番近い廃村。 */
+/** 自分の集落から一番近い廃村。 */
 export function nearestRuin(g: Game, from: { x: number; y: number } = g.home): Site {
   return g.world.sites.filter((s) => s.kind === 'ruin').sort((a, b) => Math.hypot(a.x - from.x, a.y - from.y) - Math.hypot(b.x - from.x, b.y - from.y))[0];
 }
