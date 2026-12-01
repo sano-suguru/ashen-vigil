@@ -10,6 +10,7 @@ import { knightSprite, knightCorpseSprite } from '../../src/art/knight';
 import { resident, corpse, RES_POSES, FARMER, HERBALIST, BOY } from './resident3d';
 import { LOOKS } from './reslooks';
 import { wraith, WR_POSES } from './wraith3d';
+import { lord, ldTrail, LD_POSES } from './lord3d';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroOff } from './hero3d';
 import { heroSprite, corpseSprite, risenSprite } from '../../src/art/pixels';
 import type { Look } from './resmats';
@@ -31,6 +32,8 @@ interface Entry {
   flame?: (pose: string, f: number) => V3 | null;
   /** 軌跡の色（既定はアンデッドの淡い赤）。 */
   trailColor?: string;
+  /** 大きさ（表の升目・連番の高さの倍率。祭壇の主など大きな物）。 */
+  size?: number;
   /** 地面に横たわる物（場面で影を描かない）。 */
   flat?: boolean;
   /** 色を一色へ寄せる（怯んだ時の赤み）。 */
@@ -144,6 +147,7 @@ export const ENTRIES: Record<string, Entry> = {
     sprite: (d, p, f) => undeadSprite('zombie', d, p as UndeadPose, f),
     poseName: UNDEAD_POSE,
   },
+  altarlord: undeadEntry('altarlord', '祭壇の主', LD_POSES, (p, f, r) => lord(p as never, f, r), { size: 1.45, trail: (p, f) => ldTrail(p as never, f) }),
   wraith: undeadEntry('wraith', '亡霊', WR_POSES, (p, f, r) => wraith(p as never, f, r)),
   'knight-corpse': {
     name: '騎士の亡骸',
@@ -201,7 +205,7 @@ function drawSprite(ctx: Ctx, e: Entry, pose: string, f: number, d: Dir, x: numb
 }
 
 function sheet(c: HTMLCanvasElement, kind: string, e: Entry) {
-  const Z = 4, colW = 26 * Z, rowH = 40 * Z, left = 130, top = 70, gap = 30;
+  const k = e.size ?? 1, Z = 4, colW = Math.round(26 * Z * k), rowH = Math.round(40 * Z * k), left = 130, top = 70, gap = 30;
   const rows = e.poses.flatMap(([p, n]) => Array.from({ length: n }, (_, f) => [p, f] as const));
   const W = left + 4 * colW + gap + 8 * colW + 10, H = top + rows.length * rowH + 10;
   c.width = W; c.height = H;
@@ -256,7 +260,7 @@ function scene(c: HTMLCanvasElement, kind: string, e: Entry) {
 
 /** 連番用：左がドット絵、右が積み重ね。歩きながら一回り、続けて攻撃。 */
 function spin(c: HTMLCanvasElement, kind: string, e: Entry) {
-  const Z = 5, colW = 30 * Z, W = colW * 2, H = 38 * Z + 30;
+  const k = e.size ?? 1, Z = 5, colW = Math.round(30 * Z * k), W = colW * 2, H = Math.round(38 * Z * k) + 30;
   c.width = W; c.height = H;
   const ctx = c.getContext('2d')!;
   (window as any).frameCount = 64;
@@ -270,11 +274,11 @@ function spin(c: HTMLCanvasElement, kind: string, e: Entry) {
     }
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = GROUND; ctx.fillRect(0, 0, W, H);
-    const y = 34 * Z;
-    ['今のドット絵', '積み重ね'].forEach((t, k) => {
-      const x = colW * (k + 0.5);
+    const y = Math.round(34 * Z * k);
+    ['今のドット絵', '積み重ね'].forEach((t, j) => {
+      const x = colW * (j + 0.5);
       shadow(ctx, x, y, 5 * Z);
-      if (k === 0) drawSprite(ctx, e, pose, f, dirOf(angle), x, y, Z);
+      if (j === 0) drawSprite(ctx, e, pose, f, dirOf(angle), x, y, Z);
       else drawStack(ctx, e, kind, pose, f, angle, x, y, Z);
       ctx.textAlign = 'center'; text(ctx, t, x, y + 10, DIM, 13); ctx.textAlign = 'left';
     });
@@ -301,14 +305,14 @@ function live(c: HTMLCanvasElement, kind: string, e: Entry) {
     const pose = $('pose').value, n = e.poses.find((q) => q[0] === pose)![1];
     const f = Math.floor(t * (pose === 'walk' ? 6 : 3)) % n;
     const W = c.clientWidth, colW = W / 2;
-    const Z = Math.max(2, Math.min(8, Math.floor(colW / 26)));
-    const H = 38 * Z + 30;
+    const sz = e.size ?? 1, Z = Math.max(2, Math.min(8, Math.floor(colW / 26 / sz)));
+    const H = Math.round(38 * Z * sz) + 30;
     const dpr = devicePixelRatio || 1;
     if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); c.style.height = H + 'px'; }
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = GROUND; ctx.fillRect(0, 0, W, H);
-    const y = 34 * Z;
+    const y = Math.round(34 * Z * sz);
     ['今のドット絵（4 方向）', '積み重ね'].forEach((label, k) => {
       const x = Math.round(colW * (k + 0.5));
       if (pose !== 'down') shadow(ctx, x, y, 5 * Z);
@@ -325,12 +329,12 @@ function live(c: HTMLCanvasElement, kind: string, e: Entry) {
 
 /** 確かめ用：一つの姿を、ドット絵と積み重ねの 4 つの角度で大きく。?view=big&pose=idle&f=0 */
 function big(c: HTMLCanvasElement, kind: string, e: Entry, pose: string, f: number) {
-  const Z = 10, colW = 26 * Z, H = 38 * Z;
+  const k = e.size ?? 1, Z = 10, colW = Math.round(26 * Z * k), H = Math.round(38 * Z * k);
   c.width = colW * 6; c.height = H;
   const ctx = c.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
   ctx.fillStyle = GROUND; ctx.fillRect(0, 0, c.width, H);
-  const y = 34 * Z;
+  const y = Math.round(34 * Z * k);
   drawSprite(ctx, e, pose, f, 0, colW * 0.5, y, Z);
   drawSprite(ctx, e, pose, f, 2, colW * 1.5, y, Z);
   [0, -Math.PI / 4, -Math.PI / 2, Math.PI].forEach((a, i) => drawStack(ctx, e, kind, pose, f, a, colW * (i + 2.5), y, Z));
