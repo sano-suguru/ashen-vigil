@@ -102,7 +102,7 @@ export function practice(g: Game, r: Resident, id: SkillId, sec: number): void {
   for (const [i, at] of [30, 60].entries()) {
     if (v < at && nv >= at) {
       g.note(r, `「${SKILL_NAMES[id]}」の技が身についてきた。（${SKILL_UNLOCKS[id][i]}）`);
-      if (r.id === g.knight.rid) g.toasts.push(`「${SKILL_NAMES[id]}」が ${at} を越えた。${SKILL_UNLOCKS[id][i]}。`);
+      if (r.id === g.body.rid) g.toasts.push(`「${SKILL_NAMES[id]}」が ${at} を越えた。${SKILL_UNLOCKS[id][i]}。`);
     }
   }
 }

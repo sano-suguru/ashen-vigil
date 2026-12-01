@@ -65,7 +65,7 @@ describe('漁る・拾う・納める', () => {
     salvage(piles[0].i);
     expect(g.piles[piles[0].i]).toBe(0);
     expect(Ex.carried(g)).toBe(IRON_PER_PILE);
-    g.knight.carrying = { iron: Ex.CARRY_MAX - 1 };
+    g.body.carrying = { iron: Ex.CARRY_MAX - 1 };
     salvage(piles[1].i);
     expect(g.piles[piles[1].i]).toBe(IRON_PER_PILE - 1);
     expect(Ex.carried(g)).toBe(Ex.CARRY_MAX);
@@ -74,7 +74,7 @@ describe('漁る・拾う・納める', () => {
   test('落とした鉄は、その場で拾える', () => {
     // S2-11
     const g = newGame();
-    g.knight.carrying = { iron: Ex.CARRY_MAX };
+    g.body.carrying = { iron: Ex.CARRY_MAX };
     Ex.dropCarried(g);
     expect(g.drops).toHaveLength(1);
     const msg = Ex.pickDrop(g, g.drops[0].id);
@@ -82,10 +82,10 @@ describe('漁る・拾う・納める', () => {
     expect(g.drops).toHaveLength(0);
   });
 
-  test('縛られた集落の柵の内側に入ると、運んできた鉄を蓄えに納める', () => {
+  test('自分の集落の柵の内側に入ると、運んできた鉄を蓄えに納める', () => {
     // S2-12
     const g = newGame();
-    g.knight.carrying = { iron: Ex.CARRY_MAX };
+    g.body.carrying = { iron: Ex.CARRY_MAX };
     const before = g.home.stock.iron;
     teleport(g, g.home.x, g.home.y + 30);
     run(g, 0.5);
@@ -93,15 +93,15 @@ describe('漁る・拾う・納める', () => {
     expect(Ex.carried(g)).toBe(0);
   });
 
-  test('縛られた集落に入ると薬草を納める', () => {
+  test('自分の集落に入ると薬草を納める', () => {
     // S4-24
     const g = newGame();
-    g.knight.carrying = { herb: 1 };
+    g.body.carrying = { herb: 1 };
     const before = g.home.stock.herb;
     teleport(g, g.home.x, g.home.y + 30);
     run(g, 0.3);
     expect(g.home.stock.herb).toBe(before + 1);
-    expect(g.knight.carrying.herb ?? 0).toBe(0);
+    expect(g.body.carrying.herb ?? 0).toBe(0);
   });
 });
 

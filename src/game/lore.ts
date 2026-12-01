@@ -27,7 +27,7 @@ export function update(g: Game, dt: number): void {
   visitT -= dt;
   if (visitT > 0) return;
   visitT = 0.5;
-  const k = g.knight;
+  const k = g.body;
   if (k.dead) return;
   for (const s of g.world.sites) {
     const d = dist(k.x, k.y, s.x, s.y);

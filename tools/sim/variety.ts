@@ -24,7 +24,7 @@ for (const seed of seeds) {
   const g = new Game(seed);
   const w = g.world;
   const h = w.history;
-  const home = g.settlements.find((s) => s.id === g.boundSid)!;
+  const home = g.settlements.find((s) => s.id === g.homeSid)!;
   const ordered = h.towns.slice().sort((a, b) => a.order - b.order);
   const ruins = ordered.filter((t) => !t.home);
   const last = ruins[ruins.length - 1];
@@ -106,7 +106,7 @@ for (const seed of seeds.slice(0, 8)) {
   const r = Hero.heroOf(g)!;
   for (let guard = 0; guard < 40 && r.alive; guard++) {
     const p = Hero.restPlace(g);
-    if (p) { g.knight.x = p.x; g.knight.y = p.y; }
+    if (p) { g.body.x = p.x; g.body.y = p.y; }
     g.life.flowDay = -99;
     const f = Flow.run(g, 5);
     if (f.stop?.kind === 'milestone') {

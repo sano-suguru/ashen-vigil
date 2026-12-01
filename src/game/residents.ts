@@ -273,7 +273,7 @@ export function update(g: Game, dt: number): void {
     if (r.thinkT <= 0) {
       r.thinkT = g.rng.range(18, 45);
       // 騎士の近くで、一度に一人だけ話す。
-      const near = r.inside == null && dist(r.x, r.y, g.knight.x, g.knight.y) < 170;
+      const near = r.inside == null && dist(r.x, r.y, g.body.x, g.body.y) < 170;
       const busy = near && g.residents.some((o) => o !== r && o.alive && o.sayT > 0 && dist(o.x, o.y, r.x, r.y) < 260);
       if (near && !busy) say(g, r, lineFor(g, r));
     }
@@ -526,7 +526,7 @@ function cleanseTask(g: Game, r: Resident): boolean {
   r.cleanseDay = g.clock.day;
   const a = Math.atan2(s.y - site.y, s.x - site.x);
   setTask(g, r, 'cleanse', site.x + Math.cos(a) * site.r * 0.3, site.y + Math.sin(a) * site.r * 0.3, site.id);
-  g.report(s, `${s.id === g.boundSid ? '' : s.name + 'の'}司祭${r.name}が、${site.name}へ清めに出向いた。`, 'info');
+  g.report(s, `${s.id === g.homeSid ? '' : s.name + 'の'}司祭${r.name}が、${site.name}へ清めに出向いた。`, 'info');
   return true;
 }
 
@@ -549,7 +549,7 @@ function corpseTask(g: Game, r: Resident, asPriest: boolean): boolean {
       const key = `${s.id}:${g.clock.day}`;
       if (!warned.has(key)) {
         warned.add(key);
-        g.report(s, `${s.id === g.boundSid ? '' : s.name + 'で、'}墓地は埋まり、焼く木材もない。弔えない亡骸が残っている。`, 'bad');
+        g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}墓地は埋まり、焼く木材もない。弔えない亡骸が残っている。`, 'bad');
       }
       return false;
     }
@@ -1092,7 +1092,7 @@ export function completed(g: Game, b: Building, r: Resident | null): void {
   g.navDirty = true;
   const s = g.settlement(b.sid)!;
   const name = BUILD_DEFS[b.type].name;
-  const where = s.id === g.boundSid ? '' : `${s.name}で`;
+  const where = s.id === g.homeSid ? '' : `${s.name}で`;
   // 石壁が完成したら、元の柵を取り除く。
   // 建つ前の段階（この建物を数えずに）。
   b.progress = 0.999;
@@ -1110,7 +1110,7 @@ export function completed(g: Game, b: Building, r: Resident | null): void {
   const t = Village.tier(g, s);
   if (t.index > before) {
     g.report(s, `${s.name}は「${t.name}」となった。`, 'good', true);
-    if (s.id === g.boundSid) g.banner = { text: t.name, sub: '村は、また少し持ちこたえる力を得た。', t: 0 };
+    if (s.id === g.homeSid) g.banner = { text: t.name, sub: '村は、また少し持ちこたえる力を得た。', t: 0 };
   }
 }
 
@@ -1272,8 +1272,8 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
   if (ls && (g.night || cause.includes('夜襲'))) ls.lossDay = g.clock.day;
   g.note(r, `${cause}。享年${Math.floor(r.age)}。`);
   const s = sOf(g, r);
-  const where = s && s.id !== g.boundSid ? `${s.name}の` : r.trip ? '旅の' : '';
-  const known = !s || s.id === g.boundSid || g.detailed.has(s.id) || dist(r.x, r.y, g.knight.x, g.knight.y) < 600;
+  const where = s && s.id !== g.homeSid ? `${s.name}の` : r.trip ? '旅の' : '';
+  const known = !s || s.id === g.homeSid || g.detailed.has(s.id) || dist(r.x, r.y, g.body.x, g.body.y) < 600;
   if (known) g.addLog(`${where}${r.name}（${personLabel(r.age, r.job, r.sex)}）が死んだ。${cause}。`, 'death', true);
   g.play('death', r.x, r.y);
   for (const id of [r.spouseId, ...r.children, ...r.parents]) {
@@ -1361,7 +1361,7 @@ function marriages(g: Game, s: Settlement): void {
     w.spouseId = m.id;
     g.note(m, `${w.name}と結ばれた。`);
     g.note(w, `${m.name}と結ばれた。`);
-    g.report(s, `${s.id === g.boundSid ? '' : s.name + 'で、'}${m.name}と${w.name}が、聖堂で夫婦の誓いを立てた。`, 'good', true);
+    g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${m.name}と${w.name}が、聖堂で夫婦の誓いを立てた。`, 'good', true);
     return;
   }
 }
@@ -1388,7 +1388,7 @@ function births(g: Game, s: Settlement): void {
     g.note(f, `子の${baby.name}が生まれた。`);
     g.note(m, `子の${baby.name}が生まれた。`);
     g.stats.births++;
-    g.report(s, `${s.id === g.boundSid ? '' : s.name + 'で、'}${f.name}が${sex === 'm' ? '男' : '女'}の子を産んだ。名は${baby.name}。`, 'good', true);
+    g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${f.name}が${sex === 'm' ? '男' : '女'}の子を産んだ。名は${baby.name}。`, 'good', true);
     if (g.detailed.has(s.id)) g.play('birth');
     return;
   }
@@ -1454,7 +1454,7 @@ export function ageUp(g: Game): void {
     Events.agedFirsts(g, r);
     if (Math.floor(r.age) === 15) {
       g.note(r, '大人になった。');
-      if (r.sid === g.boundSid) g.addLog(`${r.name}が大人になった。`, 'good', true);
+      if (r.sid === g.homeSid) g.addLog(`${r.name}が大人になった。`, 'good', true);
       r.look = { ...r.look, age: 'adult' };
     }
     if (Math.floor(r.age) === 55) r.look = { ...r.look, age: 'elder' };

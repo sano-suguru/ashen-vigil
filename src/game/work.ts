@@ -32,8 +32,8 @@ function hero(g: Game): Resident | undefined {
   return Hero.heroOf(g);
 }
 
-function start(g: Game, kind: NonNullable<Game['knight']['channel']>['kind'], id: number, extra: Partial<NonNullable<Game['knight']['channel']>> = {}): void {
-  g.knight.channel = { kind, id, t: 0, total: WORK_TIME[kind] ?? 4, ...extra };
+function start(g: Game, kind: NonNullable<Game['body']['channel']>['kind'], id: number, extra: Partial<NonNullable<Game['body']['channel']>> = {}): void {
+  g.body.channel = { kind, id, t: 0, total: WORK_TIME[kind] ?? 4, ...extra };
 }
 
 // ---- 耕す ----
@@ -82,7 +82,7 @@ function finishFarm(g: Game, b: Building | undefined, harvest: boolean): void {
 export function startGather(g: Game, i: number): string | null {
   const p = g.world.props[i];
   if (!p || p.amount <= 0) return 'もう何も取れない。';
-  if (g.knight.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
+  if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
   start(g, p.kind === 'rock' ? 'mine' : 'chop', i);
   return null;
@@ -104,7 +104,7 @@ function finishGather(g: Game, i: number, rock: boolean): void {
     g.world.clearProp(idx);
   }
   const res = rock ? 'stone' : 'wood';
-  g.knight.carrying[res] = (g.knight.carrying[res] ?? 0) + amt;
+  g.body.carrying[res] = (g.body.carrying[res] ?? 0) + amt;
   practice(g, r, 'gather', 50);
   g.play(rock ? 'build' : 'chop', p.x, p.y, 0.6);
   g.addFx({ kind: 'text', x: p.x, y: p.y, z: 20, life: 1.4, text: `${RES_NAMES[res]} +${amt}` });
@@ -116,7 +116,7 @@ function finishGather(g: Game, i: number, rock: boolean): void {
 export function startButcher(g: Game, id: number): string | null {
   const a = g.animals.find((o) => o.id === id);
   if (!a || a.state !== 'down') return '獲物はもうない。';
-  if (g.knight.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
+  if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
   start(g, 'butcher', id);
   return null;
@@ -131,7 +131,7 @@ function finishButcher(g: Game, id: number): void {
   const m = (s ? workMul(g, s, 'hunt') : 1) * yieldMul(r, 'hunt') * (skill(r, 'hunt') >= 30 ? 1.4 : 1);
   const amt = Math.min(carryMax(g) - load(g), Math.max(1, Math.round(base * m)));
   g.animals = g.animals.filter((o) => o !== a);
-  g.knight.carrying.food = (g.knight.carrying.food ?? 0) + amt;
+  g.body.carrying.food = (g.body.carrying.food ?? 0) + amt;
   practice(g, r, 'hunt', 60);
   Hero.mark(g, 'hunt');
   g.addFx({ kind: 'text', x: a.x, y: a.y, z: 20, life: 1.4, text: `食料 +${amt}` });
@@ -200,7 +200,7 @@ function finishBuild(g: Game, b: Building | undefined): void {
 export function selfForgeBlocker(g: Game, s: Settlement, slot: GearSlot, level: number): string | null {
   const r = hero(g);
   const def = GEAR[slot][level];
-  if (g.knight.gear[slot] >= level) return '持っている';
+  if (g.body.gear[slot] >= level) return '持っている';
   if (skill(r, 'smith') < 30 && r?.job !== 'blacksmith') return need('smith', 30, '鍛える');
   if (smithyTier(g, s) < def.tier) return `鍛冶場が${def.tier}段目になれば打てる`;
   if (g.night) return '夜は炉に火を入れない';
@@ -223,8 +223,8 @@ function finishForge(g: Game, s: Settlement | undefined, slot: GearSlot | undefi
   const r = hero(g);
   if (!r || !s || slot == null || level == null || selfForgeBlocker(g, s, slot, level)) return;
   s.stock.iron -= selfIron(g, s, slot, level);
-  g.knight.gear[slot] = Math.max(g.knight.gear[slot], level);
-  g.knight.equip[slot] = null;
+  g.body.gear[slot] = Math.max(g.body.gear[slot], level);
+  g.body.equip[slot] = null;
   practice(g, r, 'smith', 300);
   Hero.mark(g, 'forged');
   g.note(r, `自分の手で${GEAR[slot][level].name}を打った。`);
@@ -242,7 +242,7 @@ export function tendBlocker(g: Game, o: Resident): string | null {
   if (o.infectedDay != null) {
     if (!healer && skill(r, 'heal') < 60) return need('heal', 60, '治す');
     const s = g.settlement(o.sid);
-    if ((g.knight.carrying.herb ?? 0) < 1 && (!s || s.stock.herb < 1)) return '薬草がない';
+    if ((g.body.carrying.herb ?? 0) < 1 && (!s || s.stock.herb < 1)) return '薬草がない';
     return null;
   }
   if (o.hp >= 90) return '傷はない';
@@ -261,7 +261,7 @@ function finishTend(g: Game, o: Resident | undefined): void {
   const r = hero(g);
   if (!r || !o || !o.alive || tendBlocker(g, o)) return;
   if (o.infectedDay != null) {
-    if ((g.knight.carrying.herb ?? 0) >= 1) g.knight.carrying.herb! -= 1;
+    if ((g.body.carrying.herb ?? 0) >= 1) g.body.carrying.herb! -= 1;
     else g.settlement(o.sid)!.stock.herb -= 1;
     o.infectedDay = undefined;
     o.treatedDay = undefined;
@@ -283,7 +283,7 @@ function finishTend(g: Game, o: Resident | undefined): void {
 /** 担いできた亡骸を、自分で弔えるか（「弔う」30、司祭・墓守なら誰でも）。 */
 export function buryBlocker(g: Game, s: Settlement | undefined): string | null {
   const r = hero(g);
-  const c = Funeral.corpseOf(g, g.knight.corpse);
+  const c = Funeral.corpseOf(g, g.body.corpse);
   if (!r || !c || !s) return '';
   if (r.job !== 'priest' && r.job !== 'gravekeeper' && skill(r, 'rite') < 30) return need('rite', 30, '弔う');
   if (!Funeral.riteKind(g, s, c, r.job === 'priest')) return '墓地は埋まり、焼く木材もない';
@@ -299,7 +299,7 @@ export function startBury(g: Game, s: Settlement): string | null {
 
 function finishBury(g: Game, s: Settlement | undefined): void {
   const r = hero(g);
-  const c = Funeral.corpseOf(g, g.knight.corpse);
+  const c = Funeral.corpseOf(g, g.body.corpse);
   if (!r || !c || !s || buryBlocker(g, s)) return;
   // 弔いの場に下ろしてから、自分で弔う。
   Funeral.lowerCorpse(g, s);
@@ -336,7 +336,7 @@ function finishCleanse(g: Game, site: Site | undefined): void {
   if (r.job === 'exorcist') Miasma.cleanse(g, site, null);
   practice(g, r, 'rite', 80);
   Hero.mark(g, 'cleansed');
-  g.addFx({ kind: 'heal', x: g.knight.x, y: g.knight.y, z: 10, life: 1.5 });
+  g.addFx({ kind: 'heal', x: g.body.x, y: g.body.y, z: 10, life: 1.5 });
 }
 
 // ---- 墓守・鐘つき ----
@@ -417,7 +417,7 @@ export function startSwear(g: Game, s: Settlement): string | null {
 function finishSwear(g: Game, s: Settlement | undefined): void {
   const r = hero(g);
   if (!r || !s || swearBlocker(g, s)) return;
-  const k = g.knight;
+  const k = g.body;
   const old = Oath.isKnight(r) ? g.settlement(r.sid) : undefined;
   if (old) {
     // 誓いを立て直す：前の聖堂の剣と鎧は返し、新しい聖堂の物を授かる。住む集落も移る。
@@ -432,7 +432,7 @@ function finishSwear(g: Game, s: Settlement | undefined): void {
     r.homeId = null;
     Residents.assignHomes(g, s);
   }
-  g.boundSid = s.id;
+  g.homeSid = s.id;
   s.oathDay = g.clock.day;
   g.residentsChanged();
   Hero.refreshBody(g);
@@ -456,14 +456,14 @@ export function unbindBlocker(g: Game): string | null {
   if (!Hero.sworn(g)) return '誓いを立てていない';
   if (g.night) return '誓いは昼にしか解けない';
   const ch = chapelOf(g, g.home);
-  if (!ch || dist(g.knight.x, g.knight.y, ch.doorX, ch.doorY) > 90) return '誓った聖堂でなければ解けない';
+  if (!ch || dist(g.body.x, g.body.y, ch.doorX, ch.doorY) > 90) return '誓った聖堂でなければ解けない';
   return null;
 }
 
 export function startUnbind(g: Game): string | null {
   const why = unbindBlocker(g);
   if (why) return why;
-  start(g, 'unbind', g.boundSid);
+  start(g, 'unbind', g.homeSid);
   return null;
 }
 
@@ -481,7 +481,7 @@ function finishUnbind(g: Game): void {
 // ---- 仕上げ ----
 
 /** 作業が終わった（expedition.updateChannel から）。扱ったら true。 */
-export function finish(g: Game, c: NonNullable<Game['knight']['channel']>): boolean {
+export function finish(g: Game, c: NonNullable<Game['body']['channel']>): boolean {
   switch (c.kind) {
     case 'tend': finishFarm(g, g.building(c.id), false); return true;
     case 'harvest': finishFarm(g, g.building(c.id), true); return true;
@@ -509,7 +509,7 @@ export const WORK_NAMES: Record<string, string> = {
 
 /** 主人公がいる集落（いなければ自分の集落）。 */
 function settlementOf(g: Game): Settlement | undefined {
-  return settlementAt(g, g.knight.x, g.knight.y, 200) ?? g.settlement(hero(g)?.sid ?? null);
+  return settlementAt(g, g.body.x, g.body.y, 200) ?? g.settlement(hero(g)?.sid ?? null);
 }
 
 /** 初めての出来事を記録する（§26 K）。 */

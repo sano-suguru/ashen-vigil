@@ -1,7 +1,7 @@
 // 多くの種での約束：町と跡の土地が食い違わない（設計書 §15 の 5・§18：一つの歴史から全部を導く）。種 1〜10。
 // 以前の check:townland（sim:worlds の出力の文字を読む道具）と同じ突き合わせを、世界のデータで直接行う。
 //   歴史の町「◯◯」と、場所の一覧の跡「◯◯◯◯跡」を名前で結んで（一番長く合う町に結ぶ）土地を比べる。
-//   プレイヤーの町は、縛られた集落の土地と比べる。
+//   プレイヤーの町は、自分の集落の土地と比べる。
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { BIOME_NAMES } from '../../src/world/terrain';

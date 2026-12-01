@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Undead } from '../../src/game/types';
-import type { KnightInput } from '../../src/game/knight';
+import type { BodyInput } from '../../src/game/body';
 import * as UndeadSys from '../../src/game/undead';
 import { USTATS, ARMOR } from '../../src/game/undead';
 import { B_BATTLE, B_FARM } from '../../src/world/terrain';
@@ -15,7 +15,7 @@ const keepNight = (g: Game) => () => { for (const u of g.undead) u.burnT = 0; };
 function armorAt(g: Game): Undead {
   noRaids(g);
   toDay(g);
-  g.knight.x = g.home.x - 900; g.knight.y = g.home.y;
+  g.body.x = g.home.x - 900; g.body.y = g.home.y;
   return g.spawnUndead('armor', g.home.x + 900, g.home.y, -1);
 }
 
@@ -59,11 +59,11 @@ describe('空の鎧', () => {
   test('騎士が横や後ろから斬っても、構えで受ける（盾の骸骨兵と違い、回り込んでも通らない）', () => {
     const g = newGame();
     const u = armorAt(g);
-    const k = g.knight;
+    const k = g.body;
     u.heading = Math.PI / 2; // 騎士と反対の南を向かせ、騎士は背の側（北）から斬る
     k.x = u.x; k.y = u.y - 14; k.facing = Math.PI / 2;
     u.staggerT = 0;
-    const input = (): KnightInput => ({ mx: 0, my: 0, aimX: u.x, aimY: u.y, attack: k.action !== 'attack', block: false, dodge: false, swap: false });
+    const input = (): BodyInput => ({ mx: 0, my: 0, aimX: u.x, aimY: u.y, attack: k.action !== 'attack', block: false, dodge: false, swap: false });
     const hold = () => { keepNight(g)(); u.x = g.home.x + 900; u.y = g.home.y; u.cooldown = 9; u.winding = false; };
     run(g, 0.05, { input, each: hold });
     run(g, 1, { each: hold, until: () => k.action !== 'attack' });

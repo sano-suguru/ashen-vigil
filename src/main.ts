@@ -12,8 +12,8 @@ import { clamp, dist } from './core/math';
 import { SAVE_KEY } from './game/constants';
 import { tipSettings } from './game/tips';
 import type { Resident } from './game/types';
-import type { KnightInput } from './game/knight';
-import { clampToWorld } from './game/knight';
+import type { BodyInput } from './game/body';
+import { clampToWorld } from './game/body';
 import { WORLD_W, WORLD_H, RING_R } from './game/constants';
 import { TRAITS } from './world/traits';
 import * as Hero from './game/hero';
@@ -159,7 +159,7 @@ const LIVED_KEY = 'ashen-vigil-lived';
 /** 一生の始まりの一言。 */
 function lifeBanner(g: Game): void {
   const r = Hero.heroOf(g);
-  const s = g.settlement(r?.sid ?? g.boundSid);
+  const s = g.settlement(r?.sid ?? g.homeSid);
   g.banner = { text: r ? r.name : '一日目', sub: r ? `${Math.floor(r.age)}歳。${s?.name ?? ''}。${g.world.traits.map((t) => TRAITS[t].name).join('・')}。` : '', t: 0 };
   g.play('bell_dawn');
 }
@@ -292,7 +292,7 @@ const hooks = {
   },
 };
 
-function knightInput(): KnightInput {
+function bodyInput(): BodyInput {
   let mx = 0, my = 0;
   if (input.isDown('KeyW')) my -= 1;
   if (input.isDown('KeyS')) my += 1;
@@ -318,7 +318,7 @@ let target: Target | null = null;
 function frame(dt: number): void {
   time += dt;
   if (!started) {
-    renderer.cam.update(dt, game.knight.x, game.knight.y);
+    renderer.cam.update(dt, game.body.x, game.body.y);
     renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
     return;
   }
@@ -345,7 +345,7 @@ function frame(dt: number): void {
         else { Hero.unshelter(game); game.addLog('夜が明けた。閂を外した。', 'info'); }
       }
     } else {
-      const inp = knightInput();
+      const inp = bodyInput();
       if (placing && input.lmbPressed) {
         const p = screenToWorld(input.mouseX, input.mouseY);
         if (dist(p.x, p.y, game.home.x, game.home.y) > RING_R + 60) ui.toast('持ち場は村の近くでなければならない。');
@@ -364,7 +364,7 @@ function frame(dt: number): void {
         first = false;
         acc -= STEP;
       }
-      clampToWorld(game.knight, WORLD_W, WORLD_H);
+      clampToWorld(game.body, WORLD_W, WORLD_H);
       target = findTarget(game);
       if (input.wasPressed('KeyF') && target && !placing) {
         interact(game, ui, target, hooks);
@@ -374,7 +374,7 @@ function frame(dt: number): void {
   }
 
   // カメラ。倒れている間は聖堂を映す。
-  const k = game.knight;
+  const k = game.body;
   const ch = game.chapel;
   const fx = k.dead && k.action !== 'down' && ch ? ch.x : k.x;
   const fy = k.dead && k.action !== 'down' && ch ? ch.y : k.y;

@@ -8,15 +8,15 @@
 import { Game } from '../../src/game/game';
 import { tier } from '../../src/game/village';
 import { defenseOf } from '../../src/game/life';
-import type { KnightInput } from '../../src/game/knight';
+import type { BodyInput } from '../../src/game/body';
 import * as Funeral from '../../src/game/funeral';
 import * as Miasma from '../../src/game/miasma';
 import * as Oath from '../../src/game/oath';
 import { STEP, place } from '../../tests/helpers/game';
 
-/** 縛られた集落に近い敵へ向かって斬るだけの、ごく単純な騎士。 */
-function autoKnight(): KnightInput | null {
-  const k = g.knight;
+/** 自分の集落に近い敵へ向かって斬るだけの、ごく単純な騎士。 */
+function autoBody(): BodyInput | null {
+  const k = g.body;
   if (mode !== 'fight' || k.dead) return null;
   const h = g.home;
   let best: (typeof g.undead)[number] | null = null, bd = 1e9;
@@ -47,7 +47,7 @@ function line(): void {
   const parts = g.settlements.map((s) => {
     if (s.fallen) return `${s.name}[廃村]`;
     const kn = Oath.knightsOf(g, s).length;
-    const k = `${s.id === g.boundSid ? '◆' : ''}${kn ? '騎'.repeat(kn) : ''}`;
+    const k = `${s.id === g.homeSid ? '◆' : ''}${kn ? '騎'.repeat(kn) : ''}`;
     return `${k}${s.name}(${tier(g, s).name} ${g.rOf(s).length}人 食${Math.floor(s.stock.food)} 守${defenseOf(g, s).toFixed(0)}${g.detailed.has(s.id) ? ' 詳' : ''})`;
   });
   const trav = g.residents.filter((r) => r.alive && r.trip);
@@ -69,8 +69,8 @@ let wasEmpty: number | null = null;
 const knownIds = new Set(g.settlements.map((s) => s.id));
 const reborn: number[] = []; // 誰もいない世界で、流れ者が住み直した集落
 while (g.clock.day <= days) {
-  if (mode !== 'fight') g.knight.hp = g.knight.maxHp;
-  g.update(STEP, autoKnight());
+  if (mode !== 'fight') g.body.hp = g.body.maxHp;
+  g.update(STEP, autoBody());
   maxDetailed = Math.max(maxDetailed, g.residents.filter((r) => r.alive && !r.trip && g.detailed.has(r.sid)).length);
   travelersMax = Math.max(travelersMax, g.residents.filter((r) => r.alive && r.trip).length);
   if (g.emptySince !== wasEmpty) {

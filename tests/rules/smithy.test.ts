@@ -44,7 +44,7 @@ describe('鍛冶場を建てる', () => {
 describe('武具を頼む', () => {
   test('一段目では鉄の剣を頼めて、鎖帷子は頼めない', () => {
     const g = newGame();
-    g.knight.gear = { sword: 0, armor: 0, shield: 0 }; // 聖堂の剣と鎧を持たない者として
+    g.body.gear = { sword: 0, armor: 0, shield: 0 }; // 聖堂の剣と鎧を持たない者として
     buildSmithy(g, g.home);
     g.home.stock.iron = 80;
     expect(Ex.forgeBlocker(g, g.home, 'sword', 1)).toBeNull(); // S2-16
@@ -54,11 +54,11 @@ describe('武具を頼む', () => {
   test('頼んだ鉄の剣は、鍛冶屋が働くと打ち上がる', () => {
     // S2-18
     const g = newGame();
-    g.knight.gear = { sword: 0, armor: 0, shield: 0 }; // 聖堂の剣と鎧を持たない者として
+    g.body.gear = { sword: 0, armor: 0, shield: 0 }; // 聖堂の剣と鎧を持たない者として
     buildSmithy(g, g.home);
     g.home.stock.iron = 80;
     Ex.orderForge(g, g.home, 'sword', 1);
-    const ok = run(g, 900, { each: () => guard(g), until: () => g.knight.gear.sword === 1 });
+    const ok = run(g, 900, { each: () => guard(g), until: () => g.body.gear.sword === 1 });
     expect(ok).toBe(true);
   });
 
@@ -67,7 +67,7 @@ describe('武具を頼む', () => {
     const g = newGame();
     buildSmithy(g, g.home, 3);
     g.home.stock.iron = 80;
-    g.knight.gear.sword = 1;
+    g.body.gear.sword = 1;
     expect(Ex.forgeBlocker(g, g.home, 'sword', 2)).toBeNull();
   });
 });
@@ -75,14 +75,14 @@ describe('武具を頼む', () => {
 describe('特別な武具（§17）', () => {
   test('処刑人の大剣で攻撃が強くなり（振りは遅い）、鍛冶場の剣に持ち替えられる', () => {
     const g = newGame();
-    const before = Ex.gearDef(g.knight, 'sword').dmg ?? 1;
+    const before = Ex.gearDef(g.body, 'sword').dmg ?? 1;
     Ex.grantRelic(g, 'headsman');
     // S4-35
-    expect(Ex.gearDef(g.knight, 'sword').dmg ?? 1).toBeGreaterThan(before);
-    expect(Ex.gearDef(g.knight, 'sword').slow ?? 1).toBeGreaterThan(1);
+    expect(Ex.gearDef(g.body, 'sword').dmg ?? 1).toBeGreaterThan(before);
+    expect(Ex.gearDef(g.body, 'sword').slow ?? 1).toBeGreaterThan(1);
     // S4-36
     Ex.equipRelic(g, 'sword', null);
-    expect(g.knight.equip.sword).toBeNull();
-    expect(g.knight.relics).toContain('headsman');
+    expect(g.body.equip.sword).toBeNull();
+    expect(g.body.relics).toContain('headsman');
   });
 });

@@ -221,7 +221,7 @@ export function continueAsDrifter(g: Game, dead: Resident): Resident {
   if (dead.job === 'knight') g.addLog(`${dead.name}の剣と鎧は、弔う者もないまま野に残された。`, 'info');
   g.note(o, `${dead.name}の死の後、その土地に流れ着いた。`);
   Hero.possess(g, o);
-  g.knight.carrying = { food: DRIFTER_FOOD };
+  g.body.carrying = { food: DRIFTER_FOOD };
   g.lifeOver = null;
   g.life.lives.push(o.id);
   g.life.since = g.clock.day;

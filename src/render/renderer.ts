@@ -16,7 +16,7 @@ import { altarUp } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
 import { Post } from './post';
-import { KNIGHT } from '../game/knight';
+import { BODY } from '../game/body';
 import * as Hero from '../game/hero';
 import { postOf } from '../game/residents';
 import { bellSwinging } from '../game/undead';
@@ -27,6 +27,8 @@ import { pileLeft, load, carryMax } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
 import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 import { SteadyFacing } from './facing';
+import { destinations, type MarkIcon } from '../game/marks';
+import { iconCanvas } from '../ui/pixelart';
 
 export class Camera {
   x = 0;
@@ -230,8 +232,8 @@ export class Renderer {
 
   setWorld(g: Game): void {
     this.ground = new Ground(g.world);
-    this.cam.x = g.knight.x;
-    this.cam.y = g.knight.y;
+    this.cam.x = g.body.x;
+    this.cam.y = g.body.y;
   }
 
   resize(): void {
@@ -312,7 +314,7 @@ export class Renderer {
       this.drawWeather(g, dt);
       this.drawGlows(g, ex.time);
       this.buildLightMap(g, ex.time, dk);
-      const k = g.knight;
+      const k = g.body;
       const ks = cam.toScreen(k.dead && g.chapel ? g.chapel.x : k.x, k.dead && g.chapel ? g.chapel.y : k.y, 10);
       const taint = g.world.sites.filter((st) => altarUp(g, st)).map((st) => {
         const c = cam.toScreen(st.x, st.y);
@@ -344,6 +346,7 @@ export class Renderer {
     for (const d of this.deferred) d();
     this.drawTextFx(g);
     this.drawBubbles(g, ex);
+    this.drawMarks(g, ex);
     this.drawPrompt(ex);
     this.drawTracker(g, ex);
     this.drawFps(performance.now() - t0, realDt);
@@ -356,7 +359,7 @@ export class Renderer {
 
   /** 騎士のいる土地の空気を、ゆっくり移り変わらせる。 */
   private updateAtmo(g: Game, dt: number): void {
-    const k = g.knight;
+    const k = g.body;
     const b = g.world.biomeAt(k.x, k.y);
     const want = { fog: 1, dark: 0, ash: 0, green: 0 };
     if (b === B_SWAMP) { want.fog = 1.8; want.green = 0.6; }
@@ -398,7 +401,7 @@ export class Renderer {
     this.frameLights.forEach((l, i) => {
       // 火は夜だけ効く。穢れの光は昼もうっすら。
       // 騎士の灯りは騎士自身を白く飛ばさないよう控えめに。
-      const k = (l.color && !l.fire ? Math.max(0.35, dk) : dk) * (i === 0 && !g.knight.dead ? 0.85 : 1.1) * 0.5;
+      const k = (l.color && !l.fire ? Math.max(0.35, dk) : dk) * (i === 0 && !g.body.dead ? 0.85 : 1.1) * 0.5;
       if (k <= 0.01) return;
       const s = cam.toScreen(l.x, l.y, 0);
       const fl = 1 + Math.sin(time * 11 + i * 2.1) * 0.06 * l.flicker + Math.sin(time * 23 + i) * 0.03 * l.flicker;
@@ -438,7 +441,7 @@ export class Renderer {
       blob(s.x * sc, s.y * sc, cam.zoom * sc * (7 + Math.sin(time * 13 + i) * 1.2), `rgba(255,200,120,${0.8 * dk})`);
     });
     // 騎士の松明。
-    const k = g.knight;
+    const k = g.body;
     if (!k.dead && k.offhand === 'torch' && dk > 0.05) {
       const s = cam.toScreen(k.x, k.y, 24); // 胸の高さに掲げた松明の炎
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 5, `rgba(255,190,110,${0.55 * dk})`);
@@ -611,7 +614,7 @@ export class Renderer {
     const inView = (x: number, y: number, m = 0) => x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m;
     const keyOf = (x: number, y: number) => cam.toScreen(x, y).y;
 
-    const kn = g.knight;
+    const kn = g.body;
     const kScr = cam.toScreen(kn.x, kn.y), kKey = kScr.y;
     // 物（木・岩・墓石・廃墟）。
     const props = g.world.props;
@@ -732,9 +735,9 @@ export class Renderer {
     }
 
     // 騎士。
-    const k = g.knight;
+    const k = g.body;
     if (inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
-      list.push({ key: keyOf(k.x, k.y), draw: () => this.drawKnight(g, ex.time) });
+      list.push({ key: keyOf(k.x, k.y), draw: () => this.drawBody(g, ex.time) });
     }
     void BAKE;
   }
@@ -755,7 +758,7 @@ export class Renderer {
       this.ctx.fill();
     }
     // 近くでは名札（誰の亡骸か）。
-    if (!carried && Math.hypot(g.knight.x - c.x, g.knight.y - c.y) < 90) {
+    if (!carried && Math.hypot(g.body.x - c.x, g.body.y - c.y) < 90) {
       const name = corpseName(g, c);
       this.deferred.push(() => this.labelAt(c.x, c.y, 16, c.bones ? name : `${name}の亡骸`, '#c8c0a8'));
     }
@@ -807,7 +810,7 @@ export class Renderer {
       this.flame(b.x, b.y, b.type === 'brazier' ? 11 : 62, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
     }
     // 傷んだ建物の体力（近くにいる時だけ）。
-    if (b.progress >= 1 && b.hp < b.maxHp && b.maxHp < 9000 && Math.hypot(g.knight.x - b.x, g.knight.y - b.y) < 140) {
+    if (b.progress >= 1 && b.hp < b.maxHp && b.maxHp < 9000 && Math.hypot(g.body.x - b.x, g.body.y - b.y) < 140) {
       const s = this.cam.toScreen(b.x, b.y, 6);
       this.bar(s.x, s.y, 18 * this.cam.zoom, b.hp / b.maxHp, '#7a3b2a', b.broken ? '#3a3633' : '#9c8040');
     }
@@ -1017,7 +1020,7 @@ export class Renderer {
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
     const top = z + spriteTop(sp) * (boss?.scale ?? 1) + 3;
     // 起き上がった住民と屍騎士の名札（設計書 §19）。
-    if (!dead && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.knight.x - u.x, this.game.knight.y - u.y) < 200) {
+    if (!dead && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.body.x - u.x, this.game.body.y - u.y) < 200) {
       const mk = this.game.world.history.knights.find((k) => k.fate === 'missing');
       const text = rr ? `屍者となった${rr.name}` : `屍騎士${mk?.name ?? ''}`;
       this.deferred.push(() => this.labelAt(u.x, u.y, top + 6, text, '#b8c890'));
@@ -1036,13 +1039,13 @@ export class Renderer {
     }
   }
 
-  private drawKnight(g: Game, time: number): void {
-    const k = g.knight;
+  private drawBody(g: Game, time: number): void {
+    const k = g.body;
     this.shadow(k.x, k.y, 6, 0.35);
     let pose: 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down' = 'idle';
     let frame = Math.floor(k.anim);
     if (k.dead) pose = 'down';
-    else if (k.action === 'attack') { pose = 'attack'; frame = k.actionT < KNIGHT.attackWind ? 0 : k.actionT < KNIGHT.attackHit + 0.1 ? 1 : 2; }
+    else if (k.action === 'attack') { pose = 'attack'; frame = k.actionT < BODY.attackWind ? 0 : k.actionT < BODY.attackHit + 0.1 ? 1 : 2; }
     else if (k.action === 'dodge') pose = 'dodge';
     else if (k.action === 'hurt' || k.action === 'stagger') pose = 'hurt';
     else if (k.blocking) pose = 'block';
@@ -1121,13 +1124,13 @@ export class Renderer {
       switch (f.kind) {
         case 'slash': {
           // 剣の弧（地面に沿った扇）。
-          const a0 = f.angle! - KNIGHT.attackArc, a1 = f.angle! + KNIGHT.attackArc;
+          const a0 = f.angle! - BODY.attackArc, a1 = f.angle! + BODY.attackArc;
           ctx.strokeStyle = `rgba(226,222,206,${0.75 * (1 - p)})`;
           ctx.lineWidth = 2.2 * z;
           ctx.beginPath();
           for (let i = 0; i <= 12; i++) {
             const a = lerp(a0, a1, i / 12);
-            const r = KNIGHT.attackRange * (0.75 + 0.2 * Math.sin((i / 12) * Math.PI));
+            const r = BODY.attackRange * (0.75 + 0.2 * Math.sin((i / 12) * Math.PI));
             const q = cam.toScreen(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 10);
             if (i === 0) ctx.moveTo(q.x, q.y);
             else ctx.lineTo(q.x, q.y);
@@ -1331,9 +1334,70 @@ export class Renderer {
     if (!r || !r.alive) return;
     const b = r.inside != null ? g.building(r.inside) : null;
     const x = b ? b.x : r.x, y = b ? b.y : r.y;
-    const s = this.cam.toScreen(x, y, 10);
+    const edge = this.edgeArrow(x, y, 10);
+    if (!edge) return;
+    const { px, py, dx, dy } = edge;
+    const ctx = this.ctx, u = this.up;
+    ctx.font = this.pixelFont();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const lx = Math.round(px - dx * 24 * u), ly = Math.round(py - dy * 18 * u - 7 * u);
+    ctx.fillStyle = '#050405';
+    ctx.fillText(r.name, lx + u, ly + u);
+    ctx.fillStyle = '#e0c070';
+    ctx.fillText(r.name, lx, ly);
+  }
+
+  /** 行き先の印（§31）：届け先の上に運んでいる物の絵を浮かべる。届け先が画面の外なら、画面端に矢印を一つ。 */
+  private drawMarks(g: Game, ex: RenderExtras): void {
+    const k = g.body;
+    if (k.corpse == null && !Object.values(k.carrying).some((n) => n) && !g.residents.some((r) => r.trip?.follow)) return;
+    const { marks, arrow } = destinations(g);
+    const u = this.up, W = this.overlay.width, H = this.overlay.height;
+    const bob = Math.round(Math.sin(ex.time * 2.4) * 1.5) * u;
+    for (const m of marks) {
+      const s = this.cam.toScreen(m.x, m.y, m.z);
+      if (s.x < -40 * u || s.x > W + 40 * u || s.y < -40 * u || s.y > H + 40 * u) continue;
+      this.markBadge(m.icons, s.x, s.y - 8 * u + bob, true);
+    }
+    if (!arrow) return;
+    const edge = this.edgeArrow(arrow.x, arrow.y, arrow.z);
+    if (!edge) return;
+    this.markBadge(arrow.icons, edge.px - edge.dx * 30 * u, edge.py - edge.dy * 24 * u + 12 * u, false);
+  }
+
+  /** 絵を並べた小さな札（絵は 2 倍）。下端の中ほどが (x, y)。tail なら下に小さな尖りを付ける。 */
+  private markBadge(icons: MarkIcon[], x: number, y: number, tail: boolean): void {
+    const ctx = this.ctx, u = this.up, q = 2 * u;
+    const cvs = icons.map((i) => iconCanvas(i)).filter((c): c is HTMLCanvasElement => !!c);
+    if (!cvs.length) return;
+    const iw = cvs.reduce((a, c) => a + c.width * q, 0) + (cvs.length - 1) * 3 * u;
+    const ih = Math.max(...cvs.map((c) => c.height)) * q;
+    const w = iw + 10 * u, h = ih + 10 * u;
+    const cx = Math.round(x), bx = Math.round(x - w / 2), by = Math.round(y - h);
+    if (tail) {
+      ctx.fillStyle = '#09080a';
+      ctx.fillRect(cx - 4 * u, by + h - u, 8 * u, 2 * u);
+      ctx.fillRect(cx - 3 * u, by + h + u, 6 * u, u);
+      ctx.fillRect(cx - 2 * u, by + h + 2 * u, 4 * u, u);
+      ctx.fillStyle = '#6b6560';
+      ctx.fillRect(cx - 3 * u, by + h - u, 6 * u, u);
+      ctx.fillRect(cx - 2 * u, by + h, 4 * u, u);
+      ctx.fillRect(cx - u, by + h + u, 2 * u, u);
+    }
+    this.pixelBox(bx, by, w, h, 'iron');
+    let ox = bx + 5 * u;
+    for (const c of cvs) {
+      ctx.drawImage(c, ox, by + 5 * u + Math.round((ih - c.height * q) / 2), c.width * q, c.height * q);
+      ox += c.width * q + 3 * u;
+    }
+  }
+
+  /** 世界の点が画面の外なら、画面端の矢印を描き、その位置と向きを返す（画面の中なら null）。 */
+  private edgeArrow(x: number, y: number, z: number): { px: number; py: number; dx: number; dy: number } | null {
+    const s = this.cam.toScreen(x, y, z);
     const W = this.canvas.width, H = this.canvas.height, u = this.up, m = 30 * u;
-    if (s.x > m && s.x < W - m && s.y > m && s.y < H - m) return;
+    if (s.x > m && s.x < W - m && s.y > m && s.y < H - m) return null;
     const cx = W / 2, cy = H / 2;
     const a = Math.atan2(s.y - cy, s.x - cx);
     const t = Math.min((W / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(a) || 1e-6));
@@ -1349,14 +1413,7 @@ export class Renderer {
         ctx.fillRect(px + ox, py + oy, u, u);
       }
     }
-    ctx.font = this.pixelFont();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    const lx = Math.round(px - dx * 24 * u), ly = Math.round(py - dy * 18 * u - 7 * u);
-    ctx.fillStyle = '#050405';
-    ctx.fillText(r.name, lx + u, ly + u);
-    ctx.fillStyle = '#e0c070';
-    ctx.fillText(r.name, lx, ly);
+    return { px, py, dx, dy };
   }
 
   // ---- 天候 ----

@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Undead } from '../../src/game/types';
-import type { KnightInput } from '../../src/game/knight';
+import type { BodyInput } from '../../src/game/body';
 import * as UndeadSys from '../../src/game/undead';
 import { USTATS, WORM } from '../../src/game/undead';
 import { B_BATTLE, B_FARM } from '../../src/world/terrain';
@@ -21,7 +21,7 @@ function wormAt(g: Game): Undead {
     w.baseNav[k] = 0; w.nav[k] = 0; w.navOwner[k] = -1; w.propCell[k] = -1;
   }
   w.baseVersion++;
-  g.knight.x = g.home.x - 900; g.knight.y = g.home.y;
+  g.body.x = g.home.x - 900; g.body.y = g.home.y;
   return g.spawnUndead('worm', x, y, -1);
 }
 
@@ -53,9 +53,9 @@ describe('背骨の長虫', () => {
   test('噛みつきは盾の下から来て、正面で構えていても受けられない', () => {
     const g = newGame();
     const u = wormAt(g);
-    const k = g.knight;
+    const k = g.body;
     k.x = u.x - 12; k.y = u.y; k.facing = 0; k.blocking = true;
-    u.targetKind = 'knight';
+    u.targetKind = 'body';
     const hp = k.hp;
     const st = k.stamina;
     run(g, 1.2, { keepKnight: false, each: () => { keepNight(g)(); k.blocking = true; k.facing = 0; k.invulnT = 0; } });
@@ -106,10 +106,10 @@ describe('背骨の長虫', () => {
     const g = newGame();
     const u = wormAt(g);
     const mid = UndeadSys.wormNode(u, 5);
-    const k = g.knight;
+    const k = g.body;
     k.x = mid.x; k.y = mid.y + 14; k.facing = -Math.PI / 2;
     u.staggerT = 5; // 動かないように
-    const input = (): KnightInput => ({ mx: 0, my: 0, aimX: mid.x, aimY: mid.y, attack: k.action !== 'attack', block: false, dodge: false, swap: false });
+    const input = (): BodyInput => ({ mx: 0, my: 0, aimX: mid.x, aimY: mid.y, attack: k.action !== 'attack', block: false, dodge: false, swap: false });
     run(g, 0.05, { input, each: keepNight(g) });
     run(g, 1, { each: () => { keepNight(g)(); u.staggerT = 5; }, until: () => worms(g).length > 1 });
     expect(worms(g).length).toBe(2);

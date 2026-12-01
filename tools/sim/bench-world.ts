@@ -15,7 +15,7 @@ const genMs = t() - a;
 // 地面：騎士のまわりの一画面分（およそ 1400×900）を焼く時間と、塊の数。
 a = t();
 const ground = new Ground(g.world);
-const k = g.knight;
+const k = g.body;
 const noop = { setTransform() {}, drawImage() {}, imageSmoothingEnabled: false } as unknown as CanvasRenderingContext2D;
 ground.draw(noop, [1, 0, 0, 1, 0, 0], { x0: k.x - 700, y0: k.y - 450, x1: k.x + 700, y1: k.y + 450 });
 const groundMs = t() - a;
