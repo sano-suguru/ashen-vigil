@@ -374,6 +374,16 @@ export interface Undead {
   diveT?: number;
   scatterT?: number;
   leaveT?: number;
+  /** 死者の荷車（設計書 §28）：load は積んだ亡骸の数、unloadT は次の亡骸を降ろすまでの経過、cartA は進む向き（ラジアン）、
+   * halted は引き手が倒れて止まった。hitch は荷車を引く屍者が繋がれている荷車の ID と、左右の受け持ち（-1・1）。
+   * rising は荷車から降ろされた亡骸が、地面でうごめいてから起き上がるところ。 */
+  load?: number;
+  unloadT?: number;
+  cartA?: number;
+  halted?: boolean;
+  hitch?: number;
+  hitchSide?: number;
+  rising?: boolean;
   /** 祭壇の主：配下を呼んだか。 */
   summoned?: boolean;
   /** 祭壇の主：なぎ払いの向き（予備動作の始めに決める）。 */
@@ -649,7 +659,7 @@ export interface Settlement {
   /** 縛られている NPC の騎士（いなければ null）。 */
   knightId: number | null;
   /** 今夜の襲撃。 */
-  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number } | null;
+  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number } | null;
   raidsSurvived: number;
   /** 次に開拓者・移り住む人を出せる日。 */
   nextPioneerDay: number;

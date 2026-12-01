@@ -4,7 +4,7 @@ import type { Knight, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist } from '../core/math';
 import { friendlyPassable } from '../world/nav';
 import { chapelStanding } from './settlement';
-import { damageUndead, strikeByHero } from './undead';
+import { damageUndead, strikeByHero, CART } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
@@ -190,6 +190,7 @@ function swingHit(g: Game): void {
     const sw = gearDef(k, 'sword');
     let dmg = KNIGHT.damage * (sw.dmg ?? 1) * Hero.attackMul(g);
     if (u.kind === 'wraith' && k.offhand === 'torch') dmg *= 1.6;
+    if (u.kind === 'cart' && k.offhand === 'torch') dmg *= CART.torch; // 死者の荷車は木なので燃える（設計書 §28）
     // 凍え屍は火に弱い（設計書 §19）。
     if (u.variant === 'frost') dmg *= k.offhand === 'torch' ? 1.6 : 0.8;
     if (u.kind === 'wraith') dmg *= sw.wraith ?? 1;
