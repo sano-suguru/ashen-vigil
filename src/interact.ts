@@ -9,6 +9,7 @@ import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
 import { personLabel } from './game/lines';
 import { eat, priestHeal } from './game/body';
+import { canDeliverAt } from './game/marks';
 import { acceptWanderer, refuseWanderer, follow, followers, askToMove, followMax, TRIP_NAMES } from './game/travel';
 import { chapelOf, watchCount } from './game/settlement';
 import { JOB_NAMES } from './game/lines';
@@ -188,6 +189,8 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
     const what = r.trip?.waitAt != null ? '流れ者' : r.trip ? TRIP_NAMES[r.trip.kind] : '';
     return { x: r.x, y: r.y, z: 30, text: `F：${what ? what + 'の' : ''}${r.name}と話す` };
   }
+  // 運んでいる間に、納められる倉庫・聖堂へ近づいたら、何ができるかの言葉にする（§31）。
+  if (canDeliverAt(g, t.b)) return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}に納める` };
   return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}を調べる` };
 }
 
@@ -604,11 +607,11 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
   if ((b.type === 'chapel' || b.type === 'storehouse') && usable) {
     const own = bound ? s : null;
     const food = (g.body.carrying.food ?? 0) + (own ? own.stock.food : 0);
-    opts.push({ label: '食料を口にする', note: `（${bound ? '蓄えの' : '運んでいる'}食料 ${Math.floor(food)}）`, disabled: food < 1, action: () => { ui.toast(eat(g, own)); close(ui, g); } });
-    // 運ぶ・届ける（設計書 §14）。
-    if (load(g) > 0 && (!bound || (g.body.carrying.food ?? 0) > 0)) {
+    // 運ぶ・届ける（設計書 §14）。札が「納める」なので、一番上に置く（§31）。
+    if (canDeliverAt(g, b)) {
       opts.push({ label: `運んできた物を${s.name}に納める`, note: `（${carryText(g)}）`, action: () => { ui.toast(deliver(g, s)); close(ui, g); } });
     }
+    opts.push({ label: '食料を口にする', note: `（${bound ? '蓄えの' : '運んでいる'}食料 ${Math.floor(food)}）`, disabled: food < 1, action: () => { ui.toast(eat(g, own)); close(ui, g); } });
     if (bound) {
       const room = carryMax(g) - load(g);
       opts.push({

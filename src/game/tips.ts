@@ -8,7 +8,7 @@ import { dist } from '../core/math';
 import { dayLen } from './time';
 import { sworn, youCall } from './hero';
 
-export type TipId = 'dusk' | 'corpse' | 'bite' | 'wound' | 'ruin' | 'altar' | 'town' | 'flow' | 'work';
+export type TipId = 'dusk' | 'corpse' | 'bite' | 'wound' | 'ruin' | 'altar' | 'town' | 'flow' | 'work' | 'carry';
 
 interface TipDef {
   /** 話してほしい人の職業（近くにいなければ、近くの大人なら誰でも）。 */
@@ -59,6 +59,13 @@ const TIPS: Record<TipId, TipDef> = {
   town: {
     lines: (g) => ['ほかの集落の聖堂や倉庫には、', '運んだ鉄や食料を納められます。', '騎士の空きのある聖堂で誓いを立てれば、', commoner(g) ? 'その集落を守る騎士にもなれます。' : '仕える集落を移すこともできます。'],
   },
+  // 行き先の印（§31）：印は届け先を示すが、納まり方の決まりは絵では伝わらないので、初めて資源を拾った時に一度だけ言う。
+  carry: {
+    prefer: 'carpenter',
+    lines: ['拾った物は、村まで持ち帰っておくれ。', '柵の内に入れば、鉄も薬草も木も石も', 'ひとりでに蓄えに納まる。', '食料だけは、倉庫か聖堂で手渡しだ。', 'ほかの集落なら、倉庫か聖堂で渡すといい。'],
+    note: '（届け先の上に、運んでいる物の絵が浮かぶ）',
+    still: (g) => carrying(g) && !g.home.fallen,
+  },
   // 第6段階（§26）。
   flow: {
     lines: (g) => [commoner(g) ? '暮らしに慣れたかい。' : '騎士様、穏やかな日ですね。', '落ち着いた昼には、家で', '何年かを過ごしてしまうこともできる。', 'その間のことには、立ち会えないけれど。'],
@@ -74,6 +81,12 @@ const TIPS: Record<TipId, TipDef> = {
 /** 主人公が騎士でないか（呼び方は hero.ts にまとめる。§31）。 */
 function commoner(g: Game): boolean {
   return !sworn(g);
+}
+
+/** 野で拾った資源を運んでいるか（鉄・薬草・木材・石。蓄えから受け取れる食料は数えない。import の循環を避けて直接見る）。 */
+function carrying(g: Game): boolean {
+  const c = g.body.carrying;
+  return (c.iron ?? 0) + (c.herb ?? 0) + (c.wood ?? 0) + (c.stone ?? 0) > 0;
 }
 
 function linesOf(g: Game, def: TipDef): string[] {
@@ -138,6 +151,9 @@ function detect(g: Game): void {
   // 第6段階：時を流せる（二日目の昼から）・住民の仕事を手伝える（騎士でない大人・子）。
   if (g.clock.day >= 2 && !g.night && g.clock.t > 60 && g.clock.t < dayLen(g.clock.day) * 0.6) want(g, 'flow');
   if (commoner(g) && !g.night && g.clock.t > 40) want(g, 'work');
+  // 初めて資源を拾った（§31）。
+  // 家のない主人公（§30）には、柵に入れば納まる話は当てはまらないので言わない。
+  if (carrying(g) && !g.home.fallen) want(g, 'carry');
 }
 
 /** 毎 tick 呼ぶ。 */
