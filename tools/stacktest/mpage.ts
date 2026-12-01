@@ -9,6 +9,7 @@ import { knight, knTrail, knFlame, knightCorpse, KN_POSES, type Off } from './kn
 import { knightSprite, knightCorpseSprite } from '../../src/art/knight';
 import { resident, corpse, RES_POSES, FARMER, HERBALIST, BOY } from './resident3d';
 import { LOOKS } from './reslooks';
+import { wraith, WR_POSES } from './wraith3d';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroOff } from './hero3d';
 import { heroSprite, corpseSprite, risenSprite } from '../../src/art/pixels';
 import type { Look } from './resmats';
@@ -89,6 +90,13 @@ const corpseEntry: Entry = {
 
 // 屍者：大人の男の体に、屍者の色・起き上がった者の傷み・屍者の姿（pixels.ts の ZOMBIE_G・RIG_ZOMBIE）。
 const ZOMBIE: Look = { sex: 'm', age: 'adult', job: 'none', hair: 0, skin: 0, cloth: 0, zombie: true, risen: true };
+/** アンデッド一体（ドット絵は undeadSprite）。 */
+const undeadEntry = (kind: string, name: string, poses: [string, number][], model: (p: string, f: number, r: number) => Model, extra: Partial<Entry> = {}): Entry => ({
+  name, poses, model,
+  sprite: (d, p, f) => undeadSprite(kind as never, d, p as UndeadPose, f),
+  poseName: UNDEAD_POSE,
+  ...extra,
+});
 const risenEntry = (name: string, look: Look): Entry => ({
   name,
   poses: [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]],
@@ -136,6 +144,7 @@ export const ENTRIES: Record<string, Entry> = {
     sprite: (d, p, f) => undeadSprite('zombie', d, p as UndeadPose, f),
     poseName: UNDEAD_POSE,
   },
+  wraith: undeadEntry('wraith', '亡霊', WR_POSES, (p, f, r) => wraith(p as never, f, r)),
   'knight-corpse': {
     name: '騎士の亡骸',
     poses: [['down', 1]],
