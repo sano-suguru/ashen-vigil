@@ -17,8 +17,9 @@ import { dog, DG_POSES } from './dog3d';
 import { crow, CR_POSES } from './crow3d';
 import { cart, CT_POSES } from './cart3d';
 import { bell, BE_POSES } from './bell3d';
+import { wormHead, wormSeg, WM_POSES, SEG_POSES } from './worm3d';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroOff } from './hero3d';
-import { heroSprite, corpseSprite, risenSprite } from '../../src/art/pixels';
+import { heroSprite, corpseSprite, risenSprite, wormSegSprite } from '../../src/art/pixels';
 import type { Look } from './resmats';
 import { residentSprite, type ResidentPose } from '../../src/art/pixels';
 import type { KnightPose } from '../../src/art/pixels';
@@ -163,6 +164,15 @@ export const ENTRIES: Record<string, Entry> = {
   crow: undeadEntry('crow', '屍烏', CR_POSES, (p, f, r) => crow(p as never, f, r), { poseName: { ...UNDEAD_POSE, walk: '飛ぶ', guard: 'とまる', stagger: 'ついばむ' } }),
   cart: undeadEntry('cart', '荷車', CT_POSES, (p, f, r) => cart(p as never, f, r), { size: 2.1, poseName: { ...UNDEAD_POSE, walk: '進む', guard: '空の荷台', down: '壊れる' } }),
   bell: undeadEntry('bell', '呪われた鐘', BE_POSES, (p, f, r) => bell(p as never, f, r), { size: 1.45, poseName: { ...UNDEAD_POSE, walk: '吊られる', attack: '鳴る（揺れる）', down: '崩れる' } }),
+  worm: undeadEntry('worm', '背骨の長虫（頭）', WM_POSES, (p, f, r) => wormHead(p as never, f, r)),
+  'worm-seg': {
+    name: '背骨の長虫（節）',
+    poses: SEG_POSES,
+    // ドット絵の節は、頭からの番号 i で脚の前後がずれる（wrap(f + i, 2)）。黒ずんだ節は i=1 の物。
+    model: (p, f, r) => wormSeg(p, p === 'stain' ? f + 1 : f, r),
+    sprite: (_d, p, f) => wormSegSprite(p === 'stain' ? 1 : 0, f, p === 'segdown'),
+    poseName: { seg: '節', stain: '黒ずんだ節', segdown: '崩れた節' },
+  },
   wraith: undeadEntry('wraith', '亡霊', WR_POSES, (p, f, r) => wraith(p as never, f, r)),
   hanged: {
     name: '吊られ屍',
