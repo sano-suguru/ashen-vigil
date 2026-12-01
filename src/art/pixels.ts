@@ -1824,25 +1824,51 @@ function drawWraith(b: Buf, v: View, pose: UndeadPose, f: number): void {
   }
 }
 
+/** 散らばった骨：低く広がる山。頭蓋は骸骨兵の頭と同じ大きさで、横に転がる。 */
+function drawBones(b: Buf): void {
+  const B = BONE;
+  part(b, (t) => {
+    // 長い骨が二本交わる（両端の節は一段太い）
+    t.line(-7, -1, 0, -2, B[1]); t.vl(-8, -2, -1, B[0]); t.p(1, -2, B[0]); t.p(1, -3, B[1]);
+    t.line(-3, -3, 3, -1, B[2]); t.p(-4, -3, B[1]); t.p(4, -1, B[1]); t.p(4, -2, B[2]);
+    // 背骨と、反った肋骨
+    t.hl(1, 6, -1, B[2]);
+    for (const x of [2, 4, 6]) { t.p(x, -2, B[1]); t.p(x - 1, -3, B[0]); }
+    t.p(7, -2, B[2]); // 骨盤のかけら
+  });
+  part(b, (t) => {
+    // 頭蓋：上が丸く、眼窩が二つ、顎はない
+    t.hl(-6, -4, -5, B[0]);
+    t.hl(-7, -3, -4, B[1]); t.p(-7, -4, B[0]);
+    t.hl(-7, -3, -3, B[2]);
+    t.p(-6, -4, SLIT); t.p(-4, -4, SLIT); t.p(-5, -3, B[3]);
+  });
+}
+
 function drawBonePile(b: Buf): void {
+  // 骸骨兵の崩れた跡：骨の山に、錆びた剣・割れた盾・転がった兜
   part(b, (t) => drawItem(t, 'rsword', -9, -2, 5, 1, 'hang', basePose()));
   part(b, (t) => {
     t.ell(6.5, -2.5, 3.6, 2.2, (x, y, u, w) => (Math.sqrt(u * u + w * w) > 0.72 ? IRON[2] : (x + y) % 2 ? WOOD[1] : WOOD[2]));
-    t.clr(9, -3);
+    t.clr(9, -3); t.clr(9, -2);
   });
+  drawBones(b);
   part(b, (t) => {
-    t.line(-6, -1, 1, -2, BONE[1]); t.p(-7, -1, BONE[0]); t.p(2, -2, BONE[0]);
-    t.line(-2, -4, 3, -1, BONE[2]); t.p(-3, -4, BONE[0]);
-    for (let i = 0; i < 3; i++) { t.hl(-1 + i, 2 + i, -5 + i, BONE[i ? 1 : 0]); }
-    t.line(3, -5, 5, -6, BONE[2]);
+    // 円錐の兜が横倒し
+    t.hl(-11, -9, -2, IRON_D[1]); t.p(-12, -2, IRON_D[2]); t.hl(-10, -9, -3, IRON_D[0]); t.p(-8, -2, IRON_D[2]); t.p(-9, -1, RUSTY[2]);
   });
-  part(b, (t) => {
-    t.rect(-6, -7, 5, 4, BONE[1]);
-    t.hl(-6, -2, -7, BONE[0]);
-    t.clr(-6, -7); t.clr(-2, -7);
-    t.p(-5, -5, SLIT); t.p(-3, -5, SLIT); t.p(-4, -4, SLIT);
-    t.hl(-5, -3, -3, BONE[2]);
-  });
+}
+
+export function bonesSprite(v: number): Sprite {
+  const key = `bones|${v % 2}`;
+  const hit = undeadCache.get(key);
+  if (hit) return hit;
+  let b = makeBuf(RW, RH, RAX, RAY);
+  drawBones(b);
+  if (v % 2) b = b.flipped();
+  const s = b.sprite();
+  undeadCache.set(key, s);
+  return s;
 }
 
 /** 変わり種の屍者の装い（設計書 §19）。 */
@@ -1883,29 +1909,6 @@ function variantDetail(b: Buf, variant: UndeadVariant, f: number): void {
 }
 
 /** 骨（起き上がって討たれた者・弔われなかった者。設計書 §19）。 */
-export function bonesSprite(v: number): Sprite {
-  const key = `bones|${v % 2}`;
-  const hit = undeadCache.get(key);
-  if (hit) return hit;
-  let b = makeBuf(RW, RH, RAX, RAY);
-  part(b, (t) => {
-    t.line(-6, -1, 1, -2, BONE[1]); t.p(-7, -1, BONE[0]); t.p(2, -2, BONE[0]);
-    t.line(-2, -4, 3, -1, BONE[2]); t.p(-3, -4, BONE[0]);
-    for (let i = 0; i < 3; i++) t.hl(-1 + i, 2 + i, -5 + i, BONE[i ? 1 : 0]);
-  });
-  part(b, (t) => {
-    t.rect(-6, -7, 5, 4, BONE[1]);
-    t.hl(-6, -2, -7, BONE[0]);
-    t.clr(-6, -7); t.clr(-2, -7);
-    t.p(-5, -5, SLIT); t.p(-3, -5, SLIT); t.p(-4, -4, SLIT);
-    t.hl(-5, -3, -3, BONE[2]);
-  });
-  if (v % 2) b = b.flipped();
-  b.tint(hex('#8e887a'), 0.2);
-  const s = b.sprite();
-  undeadCache.set(key, s);
-  return s;
-}
 
 export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame: number, variant?: UndeadVariant): Sprite {
   const f = wrap(frame, frames(pose));
