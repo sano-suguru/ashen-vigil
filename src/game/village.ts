@@ -1,7 +1,7 @@
 // 村：歩行格子の再構築、建設計画、畑の生育、村の段階。
 import type { Game } from './game';
 import type { Building, BuildingType } from './types';
-import { BUILD_DEFS, isWall, isGate, isStanding } from './buildings';
+import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from './buildings';
 import { CELL, GRID_W, GRID_H, RING_R, RING_RADII, FIELD_R, WORLD_W, WORLD_H } from './constants';
 import { ringLv, ringR, ringSegs, segAngle, wallLv, isGateSeg, makeGates } from './ring';
 import { N_BUILDING, N_WALL } from '../world/world';
@@ -48,15 +48,18 @@ export function rebuildNav(g: Game): void {
       if (gate) Gate.register(g, b, cells);
       continue;
     }
-    // 壊れた家も瓦礫として塞ぐ。
-    const x0 = Math.floor((b.x - b.w / 2) / CELL), x1 = Math.floor((b.x + b.w / 2 - 0.01) / CELL);
-    const y0 = Math.floor((b.y - b.d / 2) / CELL), y1 = Math.floor((b.y + b.d / 2 - 0.01) / CELL);
-    for (let gy = Math.max(0, y0); gy <= Math.min(GRID_H - 1, y1); gy++)
-      for (let gx = Math.max(0, x0); gx <= Math.min(GRID_W - 1, x1); gx++) {
-        const k = gx + gy * GRID_W;
-        w.nav[k] = N_BUILDING;
-        w.navOwner[k] = b.id;
-      }
+    // 体（壁と軒）に中心が入るマスを塞ぐ。敷地の余白や膝より低い小物は通れる。壊れた家も瓦礫として塞ぐ。
+    const r = bodyRect(b);
+    const x0 = Math.ceil(r.x0 / CELL - 0.5), x1 = Math.ceil(r.x1 / CELL - 0.5) - 1;
+    const y0 = Math.ceil(r.y0 / CELL - 0.5), y1 = Math.ceil(r.y1 / CELL - 0.5) - 1;
+    const block = (gx: number, gy: number) => {
+      if (gx < 0 || gy < 0 || gx >= GRID_W || gy >= GRID_H) return;
+      const k = gx + gy * GRID_W;
+      w.nav[k] = N_BUILDING;
+      w.navOwner[k] = b.id;
+    };
+    if (x0 > x1 || y0 > y1) block(Math.floor(b.x / CELL), Math.floor(b.y / CELL)); // 小さな体でも一マスは塞ぐ
+    else for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) block(gx, gy);
   }
   Gate.afterRebuild(g);
   w.navVersion++;

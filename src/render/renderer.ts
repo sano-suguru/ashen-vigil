@@ -169,6 +169,9 @@ export class Renderer {
   private deferred: (() => void)[] = [];
   /** 今のフレームの灯り（ゆらぐ影に使う）。 */
   private frameLights: LightSource[] = [];
+  /** 主人公を隠す物に開ける丸い穴（画面の座標）。この一コマで穴を開けない時は null。 */
+  private hole: { x: number; y: number; r: number } | null = null;
+  private holeCv: HTMLCanvasElement | null = null;
   private frameDk = 0;
   private game: Game | null = null;
   /** 描く向きを落ち着かせる（斜めに歩く時の、左と背中の細かな行き来を抑える）。 */
@@ -617,6 +620,8 @@ export class Renderer {
 
     const kn = g.body;
     const kScr = cam.toScreen(kn.x, kn.y), kKey = kScr.y;
+    // 人物の体の真ん中を中心に、人物と周りの敵が見える大きさの穴。
+    this.hole = kn.inside != null ? null : { x: kScr.x, y: kScr.y - 9 * cam.zoom, r: 26 * cam.zoom };
     // 物（木・岩・墓石・廃墟）。
     const props = g.world.props;
     for (let i = 0; i < props.length; i++) {
@@ -638,15 +643,9 @@ export class Renderer {
       const angle = cam.angle + (fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot);
       const sc = PROP_SCALE[name] ?? 1;
       const key = keyOf(p.x, p.y);
-      // 騎士の手前にあって騎士を隠す木や廃墟・目印は、透かして見せる。
-      let alpha = 1;
-      if ((p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump' && key > kKey) {
-        const ps = cam.toScreen(p.x, p.y);
-        const big = tall ? 3 : 1;
-        const dx = Math.abs(ps.x - kScr.x) / cam.zoom, dy = (ps.y - kScr.y) / cam.zoom;
-        if (dx < 26 * big && dy < 46 * big) alpha = 0.35 + 0.65 * Math.max(dx / (26 * big), dy / (46 * big)) ** 2;
-      }
-      list.push({ key, draw: () => this.drawModel(name, variant, p.x, p.y, angle, 0, 1, alpha, sc) });
+      // 主人公の手前にあって人物を隠す木や廃墟・目印は、人物の周りを丸く抜いて見せる。
+      const see = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump' && key > kKey;
+      list.push({ key, draw: () => this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc, see) });
     }
 
     // 穢れた祭壇。
@@ -687,7 +686,9 @@ export class Renderer {
     for (const b of g.buildings) {
       if (!inView(b.x, b.y, 60)) continue;
       if (b.progress <= 0 && isWall(b.type)) continue;
-      list.push({ key: keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0), draw: () => this.drawBuilding(g, b, ex.time) });
+      const key = keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0);
+      const see = key > kKey && !BUILD_DEFS[b.type].walkable;
+      list.push({ key, draw: () => this.drawBuilding(g, b, ex.time, see) });
     }
 
     // 住民。
@@ -778,18 +779,53 @@ export class Renderer {
     ctx.fillText(text, Math.round(s.x), Math.round(s.y));
   }
 
-  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1): void {
+  /** see が真なら、主人公にかかる所を丸く抜いて描く（人物の手前にあって人物を隠す物）。 */
+  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false): void {
     const b = getBaked(name, variant, angle, ruin, cut);
     const s = this.cam.toScreen(x, y);
     const k = (this.cam.zoom / BAKE) * scale;
     const ctx = this.ctx;
+    const dx = s.x - b.ax * k, dy = s.y - b.ay * k, dw = b.canvas.width * k, dh = b.canvas.height * k;
     ctx.imageSmoothingEnabled = false;
+    const h = this.hole;
+    if (see && h && h.x + h.r > dx && h.x - h.r < dx + dw && h.y + h.r > dy && h.y - h.r < dy + dh) {
+      this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, h);
+      return;
+    }
     if (alpha < 1) ctx.globalAlpha = alpha;
-    ctx.drawImage(b.canvas, s.x - b.ax * k, s.y - b.ay * k, b.canvas.width * k, b.canvas.height * k);
+    ctx.drawImage(b.canvas, dx, dy, dw, dh);
     if (alpha < 1) ctx.globalAlpha = 1;
   }
 
-  private drawBuilding(g: Game, b: Building, time: number): void {
+  /** 絵を下書きの canvas に描き、穴の所を薄く抜いてから場面へ写す。穴の縁はぼかし、真ん中も少し残して物の形が分かるようにする。 */
+  private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, h: { x: number; y: number; r: number }): void {
+    const ox = Math.floor(dx), oy = Math.floor(dy);
+    const W = Math.ceil(dx + dw) - ox, H = Math.ceil(dy + dh) - oy;
+    if (W <= 0 || H <= 0) return;
+    const cv = (this.holeCv ??= document.createElement('canvas'));
+    if (cv.width < W || cv.height < H) {
+      cv.width = Math.max(cv.width, W);
+      cv.height = Math.max(cv.height, H);
+    }
+    const c = cv.getContext('2d')!;
+    c.clearRect(0, 0, W, H);
+    c.imageSmoothingEnabled = false;
+    c.globalAlpha = alpha;
+    c.drawImage(src, dx - ox, dy - oy, dw, dh);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'destination-out';
+    const hx = h.x - ox, hy = h.y - oy;
+    const grad = c.createRadialGradient(hx, hy, 0, hx, hy, h.r);
+    grad.addColorStop(0, 'rgba(0,0,0,0.75)');
+    grad.addColorStop(0.55, 'rgba(0,0,0,0.75)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = grad;
+    c.fillRect(hx - h.r, hy - h.r, h.r * 2, h.r * 2);
+    c.globalCompositeOperation = 'source-over';
+    this.ctx.drawImage(cv, 0, 0, W, H, ox, oy, W, H);
+  }
+
+  private drawBuilding(g: Game, b: Building, time: number, see = false): void {
     const def = BUILD_DEFS[b.type];
     let variant = b.variant;
     if (b.type === 'farm') {
@@ -804,7 +840,7 @@ export class Renderer {
     const ruin = b.broken ? 1 : b.progress >= 1 ? clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9 : 0;
     const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
     const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
-    this.drawModel(def.model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE);
+    this.drawModel(def.model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see);
     // 新しい柵の線にかかる畑：四隅に杭を打ち、縄を張る（設計書 §6）。
     if (b.type === 'farm' && b.evict) this.ropeStakes(b);
     // 篝火と見張り台の炎。

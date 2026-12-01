@@ -2,7 +2,7 @@
 import type { Game } from './game/game';
 import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight, Settlement, Corpse, Remains } from './game/types';
 import type { UI, DialogOption } from './ui/ui';
-import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall } from './game/buildings';
+import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall, bodyDist } from './game/buildings';
 import { priorityBlocker, canAfford, priorityCost, priorityName, tier } from './game/village';
 import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, takeFood, load, carryText, carryMax, startHerb, lordName, forgeIron, gearName } from './game/expedition';
 import { SPECIALS } from './world/specials';
@@ -56,8 +56,7 @@ const RES_NAMES: Record<string, string> = { food: '食料', wood: '木材', ston
 
 function buildingReach(k: { x: number; y: number }, b: Building): number {
   if (isWall(b.type)) return dist(k.x, k.y, b.x, b.y) - b.w / 2;
-  const dx = Math.max(0, Math.abs(k.x - b.x) - b.w / 2), dy = Math.max(0, Math.abs(k.y - b.y) - b.d / 2);
-  return Math.hypot(dx, dy);
+  return bodyDist(b, k.x, k.y);
 }
 
 export function findTarget(g: Game): Target | null {
