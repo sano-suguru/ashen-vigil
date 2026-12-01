@@ -387,6 +387,8 @@ export interface Undead {
   /** 弔い鐘（設計書 §28）：tollT は前に鳴ってからの秒、called はこの夜に呼び寄せた数。 */
   tollT?: number;
   called?: number;
+  /** 背骨の長虫（設計書 §28）：頭（x, y）の後ろに続く節の位置。頭の通った跡をなぞってついてくる。 */
+  segs?: { x: number; y: number }[];
   /** 祭壇の主：配下を呼んだか。 */
   summoned?: boolean;
   /** 祭壇の主：なぎ払いの向き（予備動作の始めに決める）。 */
@@ -662,7 +664,7 @@ export interface Settlement {
   /** 縛られている NPC の騎士（いなければ null）。 */
   knightId: number | null;
   /** 今夜の襲撃。 */
-  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean } | null;
+  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number } | null;
   raidsSurvived: number;
   /** 次に開拓者・移り住む人を出せる日。 */
   nextPioneerDay: number;

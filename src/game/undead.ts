@@ -67,6 +67,8 @@ export const USTATS: Record<UndeadKind, UStat> = {
   cart: { name: '死者の荷車', hp: 160, guard: 0, speed: 9, dmg: 0, bdmg: 6, wind: 1, cd: 1, range: 0, cost: 5 },
   // 弔い鐘（設計書 §28）：動かず、攻撃しない。鳴るたびに地面から屍者を呼び寄せる。
   bell: { name: '弔い鐘', hp: 200, guard: 0, speed: 0, dmg: 0, bdmg: 0, wind: 1, cd: 1, range: 0, cost: 6 },
+  // 背骨の長虫（設計書 §28）：背骨 10 節の低く長い骨の虫。噛みつきは盾の下から来る。胴の途中を斬ると二つに分かれる。
+  worm: { name: '背骨の長虫', hp: 80, guard: 0, speed: 24, dmg: 12, bdmg: 2, wind: 0.45, cd: 1.2, range: 16, cost: 2 },
   crow: { name: '屍喰い鴉', hp: 8, guard: 0, speed: 60, dmg: 4, bdmg: 0, wind: 0.3, cd: 3, range: 8, cost: 1 },
 };
 
@@ -77,6 +79,10 @@ export const CART = { stop: 60, load: 4, drop: 4, rise: 2, reach: 24, torch: 2, 
 /** 弔い鐘（設計書 §28）。chance はその夜に出る見込み、from は集落が何日目から、near・far は柵から外へ置く間、every は鳴る間、
  * warn は鳴る前に揺れはじめる秒、call は一度に呼び寄せる数、max は一晩に呼べる数、guards は番の屍者の数、rise は這い出す秒。 */
 export const BELL = { chance: 0.1, from: 7, near: 250, far: 350, every: 20, warn: 2, call: 2, max: 12, guards: 3, guardR: 80, rise: 1.5 };
+
+/** 背骨の長虫（設計書 §28）。segs は節の数（頭を含む）、gap は節の間、segHp は一節の体力、minSplit はこれより短いと分かれない、
+ * end は頭と尾からこれだけ離れた節でだけ分かれる、head は頭とみなす節の数、headMul は頭に当てた一撃の倍率。 */
+export const WORM = { segs: 10, gap: 4, segHp: 8, minSplit: 6, end: 3, head: 2, headMul: 2, chance: 0.1, from: 5, max: 2 };
 
 /** 屍喰い鴉（設計書 §28）。wait は亡骸が野ざらしになってから群れが降りてくるまでの秒、flocks は一つの集落のまわりの群れの数の上限、
  * r は亡骸のまわりの、人を襲う半径、warn は急降下の前に舞い上がる予兆、dive は急降下の速さ、hit は一撃、cd は次の急降下までの秒、
@@ -328,6 +334,7 @@ export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: n
     staggerT: 0, attackT: 0, winding: false, cooldown: 0, targetKind: 'none', targetId: -1,
     anim: g.rng.range(0, 4), moving: false, hurtT: 0, siteId, sid: -1, burnT: 0, deadT: 0, stuckT: 0,
   };
+  if (kind === 'worm') u.segs = Array.from({ length: WORM.segs - 1 }, (_, i) => ({ x: x + (i + 1) * WORM.gap, y }));
   g.undead.push(u);
   return u;
 }
@@ -361,6 +368,7 @@ function updateSpawning(g: Game, dt: number): void {
     const s = g.rng.pick(sites);
     let kind = spawnPlan(g, st, s);
     kind = promoteBanner(g, raid, s, kind);
+    kind = promoteWorm(g, raid, s, ageOf(g, st), kind);
     if (USTATS[kind].cost > raid.budget - raid.spawned) kind = 'zombie';
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(0, s.r * 0.6);
     let x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
@@ -407,6 +415,69 @@ export function foldRaid(g: Game, s: Settlement): void {
   }
   s.raid.spawned = Math.max(0, s.raid.spawned - back);
   g.undead = g.undead.filter((u) => !(u.sid === s.id && u.leash == null && u.deadT >= 2.5));
+}
+
+// ---- 背骨の長虫（設計書 §28） ----
+
+/** 骸骨兵の枠から、古戦場の群れでは 1 割ほどが背骨の長虫になる。5 日目から。一つの群れに二体まで。 */
+export function promoteWorm(g: Game, raid: { worms?: number }, site: { biome?: number }, age: number, kind: UndeadKind): UndeadKind {
+  if (kind !== 'skeleton' || site.biome !== B_BATTLE || age < WORM.from || (raid.worms ?? 0) >= WORM.max || !g.rng.chance(WORM.chance)) return kind;
+  raid.worms = (raid.worms ?? 0) + 1;
+  return 'worm';
+}
+
+/** 節の数（頭を含む）。 */
+export function wormLen(u: Undead): number {
+  return 1 + (u.segs?.length ?? 0);
+}
+
+/** i 番目の節の位置（0 が頭）。 */
+export function wormNode(u: Undead, i: number): { x: number; y: number } {
+  return i === 0 || !u.segs ? u : u.segs[i - 1];
+}
+
+/** 胴が頭の通った跡をなぞる：前の節から離れすぎた節を、前の節へ引き寄せる。 */
+function follow(u: Undead): void {
+  let px = u.x, py = u.y;
+  for (const sgm of u.segs!) {
+    const dx = sgm.x - px, dy = sgm.y - py, l = Math.hypot(dx, dy);
+    if (l > WORM.gap) { sgm.x = px + (dx / l) * WORM.gap; sgm.y = py + (dy / l) * WORM.gap; }
+    px = sgm.x; py = sgm.y;
+  }
+}
+
+/** (x, y) に一番近い節の番号（0 が頭）。 */
+export function nearestNode(u: Undead, x: number, y: number): number {
+  let best = 0, bd = Infinity;
+  for (let i = 0; i < wormLen(u); i++) {
+    const p = wormNode(u, i), d = dist(p.x, p.y, x, y);
+    if (d < bd) { bd = d; best = i; }
+  }
+  return best;
+}
+
+/** 長虫の i 番目の節を斬る：頭なら倍効き、胴の途中ならその節で二つに分かれる。分かれた後ろの半分を返す。 */
+export function strikeWorm(g: Game, u: Undead, dmg: number, i: number): Undead | null {
+  if (i < WORM.head) dmg *= WORM.headMul;
+  damageUndead(g, u, dmg, 0, 0);
+  const n = wormLen(u);
+  if (u.deadT > 0 || n < WORM.minSplit || i < WORM.end || i > n - 1 - WORM.end) return null;
+  // その節で二つに分かれる。後ろの半分は、切り口の節を新しい頭にして別に動く。
+  const segs = u.segs!;
+  const head = segs[i - 1];
+  const o = spawn(g, 'worm', head.x, head.y, u.siteId);
+  o.segs = segs.slice(i).map((p) => ({ ...p }));
+  u.segs = segs.slice(0, i - 1);
+  const total = u.hp, keep = Math.max(1, Math.round((total * i) / n));
+  u.hp = keep; u.maxHp = i * WORM.segHp;
+  o.hp = Math.max(1, total - keep); o.maxHp = (n - i) * WORM.segHp;
+  o.sid = u.sid; o.targetKind = u.targetKind; o.targetId = u.targetId;
+  o.staggerT = 0.5; // 新しい頭を持ち上げる
+  faceTo(o, head.x - (o.segs[0]?.x ?? head.x + 1), head.y - (o.segs[0]?.y ?? head.y));
+  g.play('hit_bone', head.x, head.y, 1);
+  g.play('skeleton_rattle', head.x, head.y, 0.8);
+  for (let k = 0; k < 3; k++) g.addFx({ kind: 'spark', x: head.x + g.rng.range(-3, 3), y: head.y + g.rng.range(-2, 2), z: 3, life: 0.35 });
+  return o;
 }
 
 // ---- 弔い鐘（設計書 §28） ----
@@ -1225,6 +1296,7 @@ export function update(g: Game, dt: number): void {
     } else u.moving = false;
   }
   separate(g);
+  for (const u of g.undead) if (u.segs && u.deadT <= 0) follow(u);
   updateCamp(g);
   // 倒れた死体を片付ける。
   g.undead = g.undead.filter((u) => u.deadT < 2.5);
@@ -1439,7 +1511,7 @@ function resolveAttack(g: Game, u: Undead): void {
     return;
   }
   if (u.targetKind === 'knight' && !gone(k)) {
-    if (dist(u.x, u.y, k.x, k.y) < st.range + 6) hurtKnight(g, dmg, u.x, u.y, 1, u.kind);
+    if (dist(u.x, u.y, k.x, k.y) < st.range + 6) hurtKnight(g, dmg, u.x, u.y, 1, u.kind, u.kind === 'worm');
     else g.play('swing', u.x, u.y, 0.5);
     if ((u.kind === 'zombie' || u.kind === 'bloated') && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
     return;
@@ -1527,7 +1599,7 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
     return;
   }
   moveUndead(g, u, kx, ky);
-  const bone = u.kind === 'skeleton';
+  const bone = u.kind === 'skeleton' || u.kind === 'worm';
   g.play(bone ? 'hit_bone' : 'hit_flesh', u.x, u.y);
   g.addFx({ kind: bone ? 'spark' : 'blood', x: u.x, y: u.y, z: 10, life: 0.5 });
   if (u.hp <= 0) kill(g, u, true);
@@ -1647,7 +1719,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   if (byHand) {
     g.stats.killed++;
     if (byHero) Hero.mark(g, 'kills');
-    if (u.kind !== 'crow' && u.kind !== 'cart' && u.kind !== 'bell') g.play(u.kind === 'skeleton' ? 'skeleton_rattle' : u.kind === 'wraith' ? 'wraith_shriek' : 'undead_groan', u.x, u.y, 0.6);
+    if (u.kind !== 'crow' && u.kind !== 'cart' && u.kind !== 'bell') g.play(u.kind === 'skeleton' || u.kind === 'worm' ? 'skeleton_rattle' : u.kind === 'wraith' ? 'wraith_shriek' : 'undead_groan', u.x, u.y, 0.6);
   }
 }
 

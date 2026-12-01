@@ -25,7 +25,7 @@ export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' 
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type KnightPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
 export type ResidentPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
-export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell';
+export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell' | 'worm';
 /** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */
 export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';
 export type UndeadPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
@@ -2670,6 +2670,90 @@ function drawBell(b: Buf, v: View, pose: UndeadPose, f: number): void {
   });
 }
 
+// 背骨の長虫（設計書 §28）：古戦場の無数の背骨が数珠のようにつながった骨の虫。頭は獣の頭蓋で、顎が左右に開く。
+// 節ごとに肋骨が脚のように両脇へ出て、地を掻く。骨の色に古い血の黒ずみ。高さ 6 ほど。
+const WORM_STAIN = hex('#4a2a22');
+
+/** 長虫の頭（獣の頭蓋）。 */
+function drawWormHead(b: Buf, v: View, pose: UndeadPose, f: number): void {
+  const Bn = BONE;
+  if (pose === 'down') {
+    part(b, (t) => {
+      t.ell(0, -2, 3, 1.6, (_x, y) => (y < -2 ? Bn[1] : Bn[2]));
+      t.hl(-5, -2, -1, Bn[2]); t.p(-1, -2, SLIT); t.p(-4, -1, Bn[3]);
+    });
+    return;
+  }
+  const rear = pose === 'attack' && f === 0; // 頭を持ち上げる（噛む前）
+  const bite = pose === 'attack' && f >= 1; // 低く突っ込んで噛む
+  const lift = rear ? -3 : bite ? 1 : 0;
+  const scut = pose === 'walk' ? f % 2 : 0;
+  if (v === 1) {
+    // 横向き（左向き）：長い鼻面の頭蓋。下顎は噛む時に大きく開く
+    part(b, (t) => {
+      const y0 = -4 + lift;
+      t.ell(1.5, y0 - 1, 2.5, 2, (_x, y) => (y < y0 - 1 ? Bn[0] : Bn[1])); // 頭頂
+      t.hl(-5, 0, y0, Bn[1]); t.hl(-5, -1, y0 - 1, Bn[0]); // 鼻面
+      t.p(0, y0 - 1, SLIT); t.p(0, y0 - 2, HORSE_GLOW); // 眼窩の鈍い光
+      t.p(-4, y0 - 1, SLIT); // 鼻の穴
+      for (let x = -5; x <= -1; x += 2) t.p(x, y0 + 1, Bn[0]); // 上の歯
+      const jaw = bite || rear ? 2 : 1;
+      t.line(-4, y0 + jaw, 1, y0 + 1, Bn[2]); // 下顎
+      if (bite || rear) for (let x = -4; x <= -2; x += 2) t.p(x, y0 + jaw - 1, Bn[0]);
+      t.p(2, y0, WORM_STAIN); t.p(-2, y0, Bn[3]);
+      // 頭の下の肋骨の脚
+      t.line(1, y0 + 1, 0 - scut, 0, Bn[2]); t.line(3, y0 + 1, 3 + scut, 0, Bn[3]);
+    });
+    return;
+  }
+  const front = v === 0;
+  part(b, (t) => {
+    const y0 = -5 + lift;
+    // 頭蓋の丸み
+    t.ell(0, y0, 2.5, 2, (_x, y) => (y < y0 ? Bn[0] : Bn[1]));
+    if (front) {
+      t.p(-1, y0, SLIT); t.p(1, y0, SLIT); t.p(-1, y0 - 1, HORSE_GLOW); t.p(1, y0 - 1, HORSE_GLOW); // 眼窩
+      t.p(0, y0 + 1, SLIT); // 鼻の穴
+      // 左右に開く顎（噛む時は大きく）
+      const w = bite || rear ? 5 : 3;
+      t.line(-1, y0 + 2, -w, y0 + 3, Bn[1]); t.line(1, y0 + 2, w, y0 + 3, Bn[1]);
+      t.p(-w, y0 + 2, Bn[0]); t.p(w, y0 + 2, Bn[0]); // 顎の先の牙
+      t.p(-w + 1, y0 + 4, Bn[2]); t.p(w - 1, y0 + 4, Bn[2]);
+    } else {
+      t.p(0, y0 + 2, Bn[2]); t.p(0, y0 + 3, Bn[1]); // 首の骨
+      t.p(-1, y0 - 1, WORM_STAIN);
+    }
+    // 肋骨の脚
+    t.line(-2, y0 + 2, -4 - scut, 0, Bn[2]); t.line(2, y0 + 2, 4 + scut, 0, Bn[2]);
+  });
+}
+
+/** 長虫の胴の一節（背骨一つと、脚のような肋骨一対）。i は頭からの番号、f は脚の動き。 */
+export function wormSegSprite(i: number, f: number, down = false): Sprite {
+  const ff = down ? 0 : wrap(f + i, 2);
+  const key = `wormseg|${i % 3}|${ff}|${down ? 1 : 0}`;
+  const hit = undeadCache.get(key);
+  if (hit) return hit;
+  const b = makeBuf(16, 12, 8, 10);
+  const Bn = BONE;
+  part(b, (t) => {
+    if (down) {
+      t.hl(-1, 1, -1, Bn[2]); t.p(-3, 0, Bn[3]); t.p(3, -1, Bn[3]);
+      return;
+    }
+    // 椎骨：丸い椎体と、上へ突き出た棘
+    t.rect(-1, -4, 3, 2, Bn[1]); t.hl(-1, 1, -4, Bn[0]); t.p(0, -5, Bn[1]);
+    if (i % 3 === 1) t.p(1, -3, WORM_STAIN); // 古い血の黒ずみ
+    // 肋骨の脚：両脇へ曲がって地を掻く（一つおきに前後へ）
+    const s = ff ? 1 : -1;
+    t.line(-1, -3, -3, -2, Bn[2]); t.line(-3, -2, -4 + s, 0, Bn[2]);
+    t.line(1, -3, 3, -2, Bn[2]); t.line(3, -2, 4 - s, 0, Bn[2]);
+  });
+  const sp = b.sprite();
+  undeadCache.set(key, sp);
+  return sp;
+}
+
 /** 吊られ屍の装い（屍者の装いを、首を吊られた肌の色にしたもの）。 */
 function hangG(): Garb {
   return { ...ZOMBIE_G, skin: HANG_SKIN, sleeve: HANG_SKIN, hair: ramp('#2a2626') };
@@ -2850,6 +2934,8 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
     drawCart(b, v, pose, f);
   } else if (kind === 'bell') {
     drawBell(b, v, pose, f);
+  } else if (kind === 'worm') {
+    drawWormHead(b, v, pose, f);
   } else if (kind === 'hanged') {
     const g = hangG();
     if (pose === 'down') lieDown(b, (s) => drawHuman(s, g, { ...RIG_ZOMBIE, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);

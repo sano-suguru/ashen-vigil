@@ -4,7 +4,7 @@ import type { Knight, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist } from '../core/math';
 import { friendlyPassable } from '../world/nav';
 import { chapelStanding } from './settlement';
-import { damageUndead, strikeByHero, CART } from './undead';
+import { damageUndead, strikeByHero, CART, nearestNode, wormNode, strikeWorm } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
@@ -179,12 +179,16 @@ export function update(g: Game, dt: number, input: KnightInput | null): void {
 function swingHit(g: Game): void {
   const k = g.knight;
   let hitAny = false;
-  for (const u of g.undead) {
+  // 斬って分かれた長虫の後ろ半分を、同じ一振りでまた斬らないように、振った時のアンデッドだけを見る。
+  for (const u of [...g.undead]) {
     if (u.hp <= 0 || u.hang || (u.fly ?? 0) > 14) continue; // 吊られている屍・高く舞う鴉は高すぎて斬れない
-    const d = dist(k.x, k.y, u.x, u.y);
+    // 背骨の長虫は、一番近い節を斬る（設計書 §28）。
+    const node = u.segs ? nearestNode(u, k.x + Math.cos(k.facing) * 10, k.y + Math.sin(k.facing) * 10) : 0;
+    const at = u.segs ? wormNode(u, node) : u;
+    const d = dist(k.x, k.y, at.x, at.y);
     const reach = KNIGHT.attackRange + (u.kind === 'altarlord' ? 10 : 4);
     if (d > reach) continue;
-    const a = Math.atan2(u.y - k.y, u.x - k.x);
+    const a = Math.atan2(at.y - k.y, at.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > KNIGHT.attackArc) continue;
     hitAny = true;
     const sw = gearDef(k, 'sword');
@@ -214,7 +218,8 @@ function swingHit(g: Game): void {
       }
     }
     strikeByHero(true, k.offhand === 'torch');
-    damageUndead(g, u, dmg, Math.cos(a) * 10, Math.sin(a) * 10);
+    if (u.segs) strikeWorm(g, u, dmg, node);
+    else damageUndead(g, u, dmg, Math.cos(a) * 10, Math.sin(a) * 10);
     strikeByHero(false);
     // 溺れ屍は斬られると泥を撒き、騎士の足を少し遅くする。
     if (u.variant === 'drowned') {
@@ -256,14 +261,14 @@ function undeadFacing(u: Undead, fallback: number): number {
 }
 
 /** 騎士が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。 */
-export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie'): void {
+export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false): void {
   const k = g.knight;
   // 時が流れている間、主人公は死なない（§26 D）。
   if (k.dead || k.inside != null || k.invulnT > 0 || g.fallen || g.flowing) return;
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
-  if (k.blocking && Math.abs(angleDiff(k.facing, a)) < 1.25) {
+  if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25) { // 背骨の長虫は低く、盾の下から来る
     k.stamina -= dmg * 1.4 * blockMul * (gearDef(k, 'shield').block ?? 1);
     k.staminaDelay = 0.6;
     g.play('block', k.x, k.y);
@@ -304,7 +309,7 @@ function applyDamage(g: Game, dmg: number): void {
 
 let lastBy = 'zombie';
 const DEATH_BY: Record<string, string> = {
-  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた',
+  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた', worm: '背骨の長虫に噛まれた',
 };
 
 function knightDown(g: Game): void {
