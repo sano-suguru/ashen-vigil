@@ -882,6 +882,14 @@ export class Renderer {
   private drawUndead(u: Undead, time: number): void {
     const dead = u.deadT > 0;
     if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : 5);
+    if (!dead && u.rally) {
+      // 旗のそばで勢いづいた者：足元に赤い揺らめき（設計書 §28）。
+      const s0 = this.cam.toScreen(u.x, u.y), zz = this.cam.zoom, fl = 0.5 + 0.5 * Math.sin(time * 7 + u.id);
+      this.ctx.fillStyle = `rgba(190,48,32,${0.22 + 0.16 * fl})`;
+      this.ctx.beginPath();
+      this.ctx.ellipse(s0.x, s0.y, (7 + fl) * zz, (2.6 + fl * 0.4) * zz, 0, 0, Math.PI * 2);
+      this.ctx.fill();
+    }
     let pose: 'walk' | 'attack' | 'guard' | 'stagger' | 'down' = 'walk';
     let frame = Math.floor(u.anim * (u.kind === 'zombie' || u.kind === 'bloated' ? 4 : 6));
     if (dead) pose = 'down';

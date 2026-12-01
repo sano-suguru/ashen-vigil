@@ -25,7 +25,7 @@ export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' 
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type KnightPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
 export type ResidentPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
-export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated';
+export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner';
 /** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */
 export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';
 export type UndeadPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
@@ -289,7 +289,7 @@ type View = 0 | 1 | 3; // front, side (always drawn facing left), back
 type Side = 'R' | 'L';
 /** shoulder：道具を肩に担ぐ（手は胸の前、柄は肩の上へ）。 */
 type ArmSt = 'hang' | 'staff' | 'shoulder' | 'raise' | 'strike' | 'chop' | 'follow' | 'guard' | 'reach' | 'up' | 'chest' | 'out' | 'torch' | 'block' | 'thrust' | 'pull';
-type ItemKind = 'sword' | 'rsword' | 'greatblade' | 'hoe' | 'axe' | 'hammer' | 'tongs' | 'spear' | 'bow' | 'torch' | 'heater' | 'round' | 'stick' | 'spade' | 'sickle' | 'bell' | 'censer';
+type ItemKind = 'sword' | 'rsword' | 'greatblade' | 'hoe' | 'axe' | 'hammer' | 'tongs' | 'spear' | 'bow' | 'torch' | 'heater' | 'round' | 'stick' | 'spade' | 'sickle' | 'bell' | 'censer' | 'banner';
 
 /** neck：頭と肩の間の首の段（0 なら頭が肩に乗る）。背丈は leg + torso + neck + head - 1。 */
 interface Rig { leg: number; torso: number; head: number; tw: number; hw: number; armW: number; legW: number; armLen: number; stoop: number; k: number; neck?: number }
@@ -1182,6 +1182,27 @@ function drawItem(t: Buf, kind: ItemKind, gx: number, gy: number, ang: number, v
       seg(-5, 8, WOOD[1]);
       dot(8, 1, IRON[1]); dot(8, 2, IRON[1]); dot(7, 2, IRON[2]); dot(8, 3, IRON[0]);
       return null;
+    case 'banner': {
+      // 軍旗：長い竿の先に横木、破れた旗が後ろへなびく（歩くとはためく）。骸骨兵より高く突き出る。
+      seg(-6, 28, WOOD[2]);
+      seg(-6, 28, WOOD[2], 1);
+      const [tx, ty] = at(28, 0);
+      t.p(tx, ty - 1, RUSTY[1]); // 竿の先の金具
+      const back = v === 1 ? 1 : v === 0 ? -1 : 1; // 旗がなびく向き（横向きは後ろ＝右）
+      const W = v === 1 ? 8 : 6, H = 8;
+      t.hl(tx, tx + back * (W + 1), ty, WOOD[1]); // 横木
+      for (let i = 1; i <= W; i++) {
+        const wave = Math.round(Math.sin(i * 0.9 + ps.hem * 1.3) * 0.8);
+        const len = H - (hash(i, 0, 91) < 0.35 ? 2 + Math.floor(hash(i, 1, 91) * 3) : 0); // 破れて長さが不揃い
+        for (let j = 1; j <= len; j++) {
+          const c = j === len ? BANNER_RAG[2] : i === 1 ? BANNER_RAG[0] : (i + j) % 4 === 0 ? BANNER_RAG[2] : BANNER_RAG[1];
+          t.p(tx + back * i, ty + j + wave, c);
+        }
+      }
+      // 色の抜けた紋（何の軍だったかも分からない）
+      t.p(tx + back * 3, ty + 3, BANNER_MARK); t.p(tx + back * 3, ty + 4, BANNER_MARK); t.p(tx + back * 4, ty + 3, BANNER_MARK);
+      return null;
+    }
     case 'stick':
       // 杖：服に埋もれないよう明るい木の色、頭に握りのこぶ。
       seg(-7, 3, WOOD[1]);
@@ -1682,6 +1703,21 @@ function undeadPose(kind: UndeadKind, v: View, pose: UndeadPose, f: number): Pos
     }
     return ps;
   }
+  if (kind === 'banner') {
+    // 旗持ちの骸骨：両手で竿を立てて持つ。攻撃は竿の石突きで突く。
+    ps.itemR = 'banner';
+    ps.R = 'staff';
+    switch (pose) {
+      case 'walk': walkCycle(ps, v, f); ps.R = 'staff'; break;
+      case 'attack':
+        ps.L = (['raise', 'strike', 'follow'] as const)[f];
+        if (f === 1) { ps.crouch = 1; if (v === 1) ps.stride = [-2, 2]; }
+        break;
+      case 'stagger': ps.L = 'out'; ps.headDx = v === 1 ? 1 + f : f === 0 ? 1 : -1; ps.headDy = f; ps.crouch = f; break;
+      default: break;
+    }
+    return ps;
+  }
   if (kind === 'skeleton') {
     ps.itemR = 'rsword';
     ps.itemL = 'round';
@@ -1856,6 +1892,8 @@ const BLOAT_ARM = ramp('#4a5547', 0.2, 0.32); // 腕は胴より一段暗く（�
 const BLOAT_VEIN = hex('#3b4640');
 const BLOAT_SPOT = hex('#4f5a49');
 const BLOAT_RAG = ramp('#4a4438', 0.18, 0.3);
+const BANNER_RAG = ramp('#5c2a22', 0.16, 0.3); // 色の抜けた軍旗
+const BANNER_MARK = hex('#8a7a5e');
 const BLOAT_BRUISE = [hex('#4d4258'), hex('#3c4652'), hex('#5a4a4e')]; // 張った腹の、紫や青に変わった痣
 const BLOAT_SHINE = hex('#93a088'); // 張りつめた皮のてかり
 const BLOAT_SPLIT = hex('#24191a'); // 裂け目
@@ -2030,12 +2068,14 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
     drawAltarLord(b, dir, pose, f); // 専用の描き方（lord.ts）
   } else if (pose === 'down') {
     if (kind === 'skeleton') drawBonePile(b);
+    else if (kind === 'banner') { drawBones(b); part(b, (t) => { t.line(-12, -1, 9, -3, WOOD[2]); t.hl(4, 9, -2, BANNER_RAG[2]); }); }
     else {
       lieDown(b, (s) => drawHuman(s, ZOMBIE_G, { ...RIG_ZOMBIE, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);
     }
   } else {
-    const g = kind === 'skeleton' ? SKEL_G : ZOMBIE_G;
-    const rig = kind === 'skeleton' ? RIG_SKEL : RIG_ZOMBIE;
+    const bony = kind === 'skeleton' || kind === 'banner';
+    const g = bony ? SKEL_G : ZOMBIE_G;
+    const rig = bony ? RIG_SKEL : RIG_ZOMBIE;
     drawHuman(b, g, rig, v, undeadPose(kind, v, pose, f), dir === 2);
   }
   if (dir === 2) b = b.flipped();

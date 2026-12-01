@@ -338,6 +338,8 @@ export interface Undead {
   leash?: number;
   /** 強さの倍率（祭壇の主は場所によって違う）。 */
   power?: number;
+  /** 旗持ちの骸骨の旗のそばで勢いづいている（設計書 §28）。毎コマ数え直す。 */
+  rally?: boolean;
   /** 祭壇の主：配下を呼んだか。 */
   summoned?: boolean;
   /** 祭壇の主：なぎ払いの向き（予備動作の始めに決める）。 */
@@ -613,7 +615,7 @@ export interface Settlement {
   /** 縛られている NPC の騎士（いなければ null）。 */
   knightId: number | null;
   /** 今夜の襲撃。 */
-  raid: { budget: number; spawned: number; size: RaidSize } | null;
+  raid: { budget: number; spawned: number; size: RaidSize; banners?: number } | null;
   raidsSurvived: number;
   /** 次に開拓者・移り住む人を出せる日。 */
   nextPioneerDay: number;
