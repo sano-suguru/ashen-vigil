@@ -21,7 +21,7 @@ test('移り住みを頼んだ住民を、ほかの集落まで連れていく�
   expect(asked.sid).toBe(vs.id);
 });
 
-test('流れ者を、縛られた集落まで連れていける', () => {
+test('流れ者を、自分の集落まで連れていける', () => {
   // S3-36
   const g = newGame();
   toDay(g);
@@ -29,7 +29,7 @@ test('流れ者を、縛られた集落まで連れていける', () => {
   const spot = fieldSpot(g, dest);
   teleport(g, spot.x, spot.y);
   const w = Travel.spawnWanderer(g)!;
-  w.x = g.knight.x + 20; w.y = g.knight.y + 10; w.path = [];
+  w.x = g.body.x + 20; w.y = g.body.y + 10; w.path = [];
   Travel.follow(g, w, true);
   run(g, dayLen(g.clock.day) * 0.6, { input: walker(g, dest.x, dest.y, [w]), until: () => w.sid >= 0 || !w.alive });
   expect(w.sid).toBe(dest.id);

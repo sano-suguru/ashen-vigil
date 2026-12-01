@@ -36,8 +36,8 @@ function side(s: Settlement, b: Building, d: number): { x: number; y: number } {
 
 /** 門のそばの誰も立っていない所へ騎士をどける。 */
 function away(g: Game, s: Settlement): void {
-  g.knight.x = s.x;
-  g.knight.y = s.y;
+  g.body.x = s.x;
+  g.body.y = s.y;
 }
 
 describe('門の開け閉め（§31）', () => {
@@ -75,10 +75,10 @@ describe('門の開け閉め（§31）', () => {
     toDay(g);
     const { s, b } = gateOf(g);
     const out = side(s, b, 20);
-    g.knight.x = out.x; g.knight.y = out.y;
+    g.body.x = out.x; g.body.y = out.y;
     const dx = s.x - b.x, dy = s.y - b.y, l = Math.hypot(dx, dy);
     run(g, 1.5, { input: () => walk(g, dx / l, dy / l) });
-    expect(Math.hypot(g.knight.x - s.x, g.knight.y - s.y)).toBeLessThan(ringR(s) - 8);
+    expect(Math.hypot(g.body.x - s.x, g.body.y - s.y)).toBeLessThan(ringR(s) - 8);
   });
 
   test('夜の閉じた門は、主人公も通れない', () => {
@@ -90,10 +90,10 @@ describe('門の開け閉め（§31）', () => {
     jumpToDusk(g);
     run(g, 2);
     const out = side(s, b, 20);
-    g.knight.x = out.x; g.knight.y = out.y;
+    g.body.x = out.x; g.body.y = out.y;
     const dx = s.x - b.x, dy = s.y - b.y, l = Math.hypot(dx, dy);
     run(g, 1.5, { input: () => walk(g, dx / l, dy / l) });
-    expect(Math.hypot(g.knight.x - s.x, g.knight.y - s.y)).toBeGreaterThan(ringR(s));
+    expect(Math.hypot(g.body.x - s.x, g.body.y - s.y)).toBeGreaterThan(ringR(s));
   });
 
   test('門の前の F は「門を開ける／閉める」。夜に開ければ、閉めるまでアンデッドも通れる', () => {
@@ -106,7 +106,7 @@ describe('門の開け閉め（§31）', () => {
     run(g, 2);
     // 門の外に立つ。
     const out = side(s, b, 9);
-    g.knight.x = out.x; g.knight.y = out.y;
+    g.body.x = out.x; g.body.y = out.y;
     const t = findTarget(g);
     expect(t?.kind).toBe('gate');
     expect(promptText(t!, g).text).toBe('F：門を開ける');
@@ -144,7 +144,7 @@ describe('門の開け閉め（§31）', () => {
     noRaids(g);
     toDay(g);
     const { s, b } = gateOf(g);
-    g.knight.x = b.x; g.knight.y = b.y;
+    g.body.x = b.x; g.body.y = b.y;
     toggleGate(g, b);
     expect(b.open).toBe(false);
     run(g, 0.5);
@@ -338,7 +338,7 @@ describe('門の開け閉め（§31）', () => {
     const to = side(s, b, 8);
     const keys = new Set<string>();
     for (let i = 0; i < 60; i++) {
-      Residents.walkTo(g, r, to.x, to.y, 1 / 20, -1, 4, false);
+      Residents.walkTo(g, r, to.x, to.y, 1 / 20, 4, false);
       if (i > 5) keys.add(r.pathFor ?? '');
     }
     expect(Math.hypot(r.x - s.x, r.y - s.y)).toBeLessThan(Math.hypot(b.x - s.x, b.y - s.y));

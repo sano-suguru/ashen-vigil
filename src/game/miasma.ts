@@ -105,7 +105,7 @@ export function onRise(g: Game, x: number, y: number): void {
     if (owned(g, s) || dist(s.x, s.y, x, y) > RISE_R) continue;
     const before = miasma(g, s);
     add(g, s, RISE_ADD);
-    if (!altarUp(g, s) && before < ALTAR_AT - RISE_ADD && miasma(g, s) >= ALTAR_AT - RISE_ADD && dist(s.x, s.y, g.knight.x, g.knight.y) < 2200) {
+    if (!altarUp(g, s) && before < ALTAR_AT - RISE_ADD && miasma(g, s) >= ALTAR_AT - RISE_ADD && dist(s.x, s.y, g.body.x, g.body.y) < 2200) {
       g.addLog(`${s.name}の土が、また黒ずみはじめている。弔われない死者が多すぎる。`, 'bad');
     }
   }
@@ -140,7 +140,7 @@ export function breakAltar(g: Game, s: Site, by: string | null): void {
   g.addFx({ kind: 'heal', x: s.altarX, y: s.altarY, z: 10, life: 2 });
   g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by ?? undefined, hero: by ? undefined : Hero.stamp(g) });
   if (!by) Hero.mark(g, 'altar');
-  const near = dist(s.x, s.y, g.knight.x, g.knight.y) < s.r + 400;
+  const near = dist(s.x, s.y, g.body.x, g.body.y) < s.r + 400;
   if (by) g.report(nearestLiving(g, s), `騎士${by}が、${s.name}の祭壇を砕いた。`, 'good', true);
   else g.addLog(`${s.name}の祭壇を砕いた。この地からは、もう死者は湧かない。`, 'good', true);
   g.markYear(2, `${s.name}の祭壇が砕かれた`);
@@ -170,7 +170,7 @@ export function finishPurify(g: Game, s: Site): void {
   // 疫病の出どころの奥に、行方知れずの騎士の亡骸（設計書 §19）。
   const mk = g.world.history.knights.find((k) => k.fate === 'missing');
   if (s.kind === 'origin' && mk?.end === 'origin' && !g.missingRest) Funeral.addKnightCorpse(g, s.altarX + 16, s.altarY + 8);
-  const k = g.knight;
+  const k = g.body;
   const here = !k.dead && dist(k.x, k.y, s.x, s.y) < s.r + 300;
   let sub = `${s.name}は鎮まった。住民が資材を拾いに来られる。`;
   if (s.special && !st.rewarded) {
@@ -219,7 +219,7 @@ export function raiseAltar(g: Game, s: Site): void {
   g.flowDirty = true;
   g.deeds.push({ kind: 'defiled', day: g.clock.day, site: s.id });
   g.addLog(`${s.name}に、また祭壇ができた。弔われぬ死が積もりすぎた。主が戻った。`, 'bad', true);
-  if (dist(s.x, s.y, g.knight.x, g.knight.y) < 2600) g.banner = { text: '再び穢れた', sub: `${s.name}に祭壇の主が戻った。亡骸を弔わなければ、浄化はまた失われる。`, t: 0 };
+  if (dist(s.x, s.y, g.body.x, g.body.y) < 2600) g.banner = { text: '再び穢れた', sub: `${s.name}に祭壇の主が戻った。亡骸を弔わなければ、浄化はまた失われる。`, t: 0 };
 }
 
 function nearestLiving(g: Game, s: Site): Settlement | undefined {
@@ -281,7 +281,7 @@ export function boneLaid(g: Game, site: number | undefined, name: string, who: s
   g.deeds.push({ kind: 'bones', day: g.clock.day, site, by: who });
   if (s) {
     add(g, s, -BONE_SUB);
-    if (dist(s.x, s.y, g.knight.x, g.knight.y) < 900) g.addLog(`${who}が、${s.name}の${name.replace(/の骨$/, '')}を弔った。（穢れ ${Math.round(miasma(g, s))}）`, 'info');
+    if (dist(s.x, s.y, g.body.x, g.body.y) < 900) g.addLog(`${who}が、${s.name}の${name.replace(/の骨$/, '')}を弔った。（穢れ ${Math.round(miasma(g, s))}）`, 'info');
   }
 }
 

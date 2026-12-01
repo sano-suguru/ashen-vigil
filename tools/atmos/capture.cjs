@@ -31,7 +31,7 @@ const MODES = ['off', 'low', 'high'];
     let guard = 0;
     while (g.clock.day < 5 && guard++ < 200000) {
       g.update(1 / 30, null);
-      g.knight.hp = 100; g.knight.dead = false;
+      g.body.hp = 100; g.body.dead = false;
       if (g.night) for (const u of g.undead) if (u.deadT <= 0 && Math.random() < 0.004) { u.hp = 0; u.deadT = 0.01; }
       if (g.stock.wood < 30) g.stock.wood += 1;
       if (g.stock.stone < 20) g.stock.stone += 0.5;
@@ -56,23 +56,23 @@ const MODES = ['off', 'low', 'high'];
 
   await scene('1_day', () => {
     const { game: g, renderer: r } = window.__av;
-    g.knight.x = g.world.vx + 20; g.knight.y = g.world.vy + 60; g.knight.offhand = 'shield';
+    g.body.x = g.world.vx + 20; g.body.y = g.world.vy + 60; g.body.offhand = 'shield';
     r.cam.zoom = 2.0; r.cam.rotIndex = 1; r.cam.angle = Math.PI / 4;
   });
   await scene('2_dusk', () => {
     const { game: g, renderer: r } = window.__av;
     let n = 0;
-    while (window.__time.darkness(g.clock) < 0.5 && n++ < 100000) { window.__upd(1 / 30, null); g.knight.hp = 100; }
+    while (window.__time.darkness(g.clock) < 0.5 && n++ < 100000) { window.__upd(1 / 30, null); g.body.hp = 100; }
     g.undead.length = 0; g.banner = null;
-    g.knight.x = g.world.vx - 30; g.knight.y = g.world.vy + 50; g.knight.offhand = 'torch';
+    g.body.x = g.world.vx - 30; g.body.y = g.world.vy + 50; g.body.offhand = 'torch';
     r.cam.zoom = 2.4; r.cam.rotIndex = 0; r.cam.angle = 0;
   });
   await scene('3_night', () => {
     const { game: g, renderer: r } = window.__av;
     let n = 0;
-    while (window.__time.darkness(g.clock) < 0.98 && n++ < 100000) { window.__upd(1 / 30, null); g.knight.hp = 100; }
+    while (window.__time.darkness(g.clock) < 0.98 && n++ < 100000) { window.__upd(1 / 30, null); g.body.hp = 100; }
     g.undead.length = 0; g.banner = null;
-    g.knight.x = g.world.vx; g.knight.y = g.world.vy + 40; g.knight.offhand = 'torch';
+    g.body.x = g.world.vx; g.body.y = g.world.vy + 40; g.body.offhand = 'torch';
     r.cam.zoom = 2.0; r.cam.rotIndex = 7; r.cam.angle = -Math.PI / 4;
   });
   await scene('4_raid', () => {
@@ -80,12 +80,12 @@ const MODES = ['off', 'low', 'high'];
     const gate = g.world.gates[0];
     const ox = -Math.cos(gate.angle), oy = -Math.sin(gate.angle);
     const kx = gate.x + ox * 60, ky = gate.y + oy * 60;
-    g.knight.x = kx; g.knight.y = ky; g.knight.offhand = 'torch'; g.knight.hp = 64;
+    g.body.x = kx; g.body.y = ky; g.body.offhand = 'torch'; g.body.hp = 64;
     g.undead.length = 0;
     const mk = (kind, d, s) => g.undead.push({ id: g.id(), kind, x: kx - ox * d - oy * s, y: ky - oy * d + ox * s, dir: 1, heading: Math.PI, hp: 50, maxHp: 70, guard: kind === 'skeleton' ? 30 : 0, maxGuard: kind === 'skeleton' ? 64 : 0, staggerT: 0, attackT: 0, winding: false, cooldown: 0, targetKind: 'none', targetId: -1, anim: 1, moving: true, hurtT: 0, siteId: 0, burnT: 0, deadT: 0, stuckT: 0 });
     mk('zombie', 24, 4); mk('zombie', 34, -22); mk('skeleton', 44, 20); mk('zombie', 62, -6); mk('zombie', 80, 26); mk('wraith', 20, -50);
     const z = g.undead[0];
-    g.knight.facing = Math.atan2(z.y - ky, z.x - kx);
+    g.body.facing = Math.atan2(z.y - ky, z.x - kx);
     r.cam.zoom = 3.0; r.cam.rotIndex = 0; r.cam.angle = 0;
   });
 

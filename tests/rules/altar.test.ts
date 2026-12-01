@@ -39,7 +39,7 @@ describe('祭壇の主', () => {
 
   test('主は倒せて、倒した日は祭壇を壊せる', () => {
     const g = newGame();
-    g.knight.gear.sword = 1; // 鍛冶場の鉄の剣を持っている
+    g.body.gear.sword = 1; // 鍛冶場の鉄の剣を持っている
     const site = g.world.sites.find((s) => s.kind === 'ruin')!;
     const lord = wake(g, site)!;
     expect(Ex.canBreakAltar(g, site)).toBe(false);
@@ -120,7 +120,7 @@ describe('特別な場所と歴史の場所（§17）', () => {
     expect(target.purified).toBe(true); // S4-32
     expect(g.loreSeen).toContain(`after:${target.id}`); // S4-33
     const rw = SPECIALS[target.special as keyof typeof SPECIALS].reward;
-    if (rw.kind === 'gear') expect(g.knight.relics).toContain(rw.relic); // S4-34
+    if (rw.kind === 'gear') expect(g.body.relics).toContain(rw.relic); // S4-34
   });
 
   test('武具の報いのある特別な場所を浄化すると、その武具を受け取る', () => {
@@ -130,11 +130,11 @@ describe('特別な場所と歴史の場所（§17）', () => {
     expect(target, '武具の報いの場所がない').toBeDefined();
     cleanse(g, target!);
     const rw = SPECIALS[target!.special as keyof typeof SPECIALS].reward;
-    expect(rw.kind === 'gear' && g.knight.relics.includes(rw.relic)).toBe(true);
+    expect(rw.kind === 'gear' && g.body.relics.includes(rw.relic)).toBe(true);
   });
 
   test('恵みは近くの集落に届き、遠くには届かない', () => {
-    // S4-37（灯りの礼拝堂を、縛られた集落の近くで浄化したことにする）
+    // S4-37（灯りの礼拝堂を、自分の集落の近くで浄化したことにする）
     const g = newGame();
     const other = g.world.sites.find((s) => s.kind === 'graveyard' && !s.purified)!;
     other.special = 'lamp';
@@ -152,7 +152,7 @@ describe('特別な場所と歴史の場所（§17）', () => {
     const gk = g.world.history.knights.find((k) => k.fate === 'grave')!;
     expect(r.name).toContain(gk.name); // S4-38
     // S4-39
-    expect(g.knight.relics).toContain('knightsword');
+    expect(g.body.relics).toContain('knightsword');
     expect(Ex.gearName(g, 'sword')).toContain(gk.name);
   });
 
@@ -186,13 +186,13 @@ describe('報い', () => {
     const sp = g.world.sites.find((s) => s.kind === 'knightgrave')!;
     breakAltar(g, sp);
     finishCleanse(g, sp);
-    const relics0 = g.knight.relics.length;
+    const relics0 = g.body.relics.length;
     expect(relics0).toBeGreaterThan(0);
     Miasma.raiseAltar(g, sp);
     breakAltar(g, sp);
     finishCleanse(g, sp);
     expect(sp.purified).toBe(true);
-    expect(g.knight.relics.length).toBe(relics0);
+    expect(g.body.relics.length).toBe(relics0);
   });
 
   test('プレイヤーのいない所で浄化されると、報いは祭壇の跡に残り、訪ねれば一度だけ受け取れる', () => {
@@ -205,10 +205,10 @@ describe('報い', () => {
     // S5-40
     expect(sp.purified).toBe(true);
     expect(g.siteState[sp.id].rewardLeft).toBeTruthy();
-    expect(g.knight.relics).not.toContain('knightsword');
+    expect(g.body.relics).not.toContain('knightsword');
     // S5-41
     expect(Miasma.claimReward(g, sp)).toBeTruthy();
-    expect(g.knight.relics).toContain('knightsword');
+    expect(g.body.relics).toContain('knightsword');
     expect(Miasma.claimReward(g, sp)).toBeNull();
   });
 });

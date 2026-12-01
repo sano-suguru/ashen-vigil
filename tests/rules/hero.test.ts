@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
 import * as Residents from '../../src/game/residents';
-import { hurtKnight } from '../../src/game/knight';
+import { hurtBody } from '../../src/game/body';
 import { isStanding } from '../../src/game/buildings';
 import { newGame, run, jumpToDusk, jumpToDawn, knockDown, addAdults, noRaids, fieldSpot, teleport } from '../helpers/game';
 
@@ -22,17 +22,17 @@ describe('乗り移り（§26）', () => {
     const age = r.age;
     Residents.ageUp(g);
     expect(r.age).toBe(age + 1);
-    expect(g.knight.maxHp).toBe(70);
-    expect(g.knight.maxStamina).toBe(85);
+    expect(g.body.maxHp).toBe(70);
+    expect(g.body.maxStamina).toBe(85);
   });
 
   test('乗り移った住民は、体の位置と傷に合わせて動き、住民の自動の動きはしない', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
-    g.knight.x += 30;
-    g.knight.hp = g.knight.maxHp / 2;
+    g.body.x += 30;
+    g.body.hp = g.body.maxHp / 2;
     run(g, 2, { keepKnight: false });
-    expect(r.x).toBeCloseTo(g.knight.x);
+    expect(r.x).toBeCloseTo(g.body.x);
     expect(r.task).toBeNull();
     expect(Math.round(r.hp)).toBe(50);
   });
@@ -40,7 +40,7 @@ describe('乗り移り（§26）', () => {
   test('屍者は、主人公の住民の記録ではなく体を狙う', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
-    const z = g.spawnUndead('zombie', g.knight.x + 40, g.knight.y, -1);
+    const z = g.spawnUndead('zombie', g.body.x + 40, g.body.y, -1);
     z.sid = r.sid;
     run(g, 1);
     expect(z.targetKind === 'resident' && z.targetId === r.id).toBe(false);
@@ -59,7 +59,7 @@ describe('乗り移り（§26）', () => {
     expect(g.corpses.some((c) => c.rid === r.id)).toBe(true);
     // 鐘が鳴っても目覚めない。
     jumpToDawn(g);
-    expect(g.knight.dead).toBe(true);
+    expect(g.body.dead).toBe(true);
   });
 
   test('騎士の主人公も、倒れればその場で死ぬ。鐘が鳴っても聖堂では目覚めない（§29）', () => {
@@ -69,14 +69,14 @@ describe('乗り移り（§26）', () => {
     expect(r.alive).toBe(false);
     expect(g.lifeOver?.rid).toBe(r.id);
     jumpToDawn(g);
-    expect(g.knight.dead).toBe(true);
+    expect(g.body.dead).toBe(true);
   });
 
   test('屍者に噛まれると感染することがある。騎士も同じ（§29）', () => {
     for (const g of [commoner(), newGame()]) {
       const r = Hero.heroOf(g)!;
-      g.knight.maxHp = 1e6; g.knight.hp = 1e6;
-      for (let i = 0; i < 40 && r.infectedDay == null; i++) { g.knight.invulnT = 0; hurtKnight(g, 1, g.knight.x + 5, g.knight.y, 1, 'zombie'); }
+      g.body.maxHp = 1e6; g.body.hp = 1e6;
+      for (let i = 0; i < 40 && r.infectedDay == null; i++) { g.body.invulnT = 0; hurtBody(g, 1, g.body.x + 5, g.body.y, 1, 'zombie'); }
       expect(r.infectedDay).not.toBeUndefined();
     }
   });
@@ -87,7 +87,7 @@ describe('乗り移り（§26）', () => {
     const r = Hero.heroOf(g)!;
     r.satiety = 60;
     g.home.stock.food = 0;
-    g.knight.carrying = {};
+    g.body.carrying = {};
     run(g, 30, { keepKnight: false });
     expect(r.satiety).toBeLessThan(60);
     g.home.stock.food = 20;
@@ -101,12 +101,12 @@ describe('乗り移り（§26）', () => {
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
     r.satiety = 41;
-    g.knight.hp = 20;
+    g.body.hp = 20;
     const food = s.stock.food;
     run(g, 20, { keepKnight: false });
     expect(s.stock.food).toBeLessThan(food);
     expect(r.satiety).toBeGreaterThan(80);
-    expect(g.knight.hp).toBeGreaterThan(20);
+    expect(g.body.hp).toBeGreaterThan(20);
   });
 
   test('夜は家に籠もって朝を待てる。家が破られたら外へ放り出される', () => {
@@ -117,27 +117,27 @@ describe('乗り移り（§26）', () => {
     const house = g.bOf(s).find((b) => b.type === 'house' && isStanding(b))!;
     jumpToDusk(g);
     Hero.shelter(g, house.id);
-    expect(g.knight.inside).toBe(house.id);
+    expect(g.body.inside).toBe(house.id);
     expect(house.occupants).toContain(r.id);
     house.hp = 0;
     house.broken = true;
     run(g, 0.2);
-    expect(g.knight.inside).toBeNull();
+    expect(g.body.inside).toBeNull();
     expect(house.occupants).not.toContain(r.id);
   });
 
   test('別の住民に乗り移ると、その人の体（体力）と持ち物になる', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
-    g.knight.gear.sword = 1;
+    g.body.gear.sword = 1;
     const other = g.rOf(g.settlement(r.sid)!).find((o) => o.age >= 15 && o.job !== 'watchman' && o !== r)!;
     Hero.possess(g, other);
     expect(g.heroRid).toBe(other.id);
-    expect(g.knight.maxHp).toBe(60);
-    expect(g.knight.gear.sword).toBe(0);
+    expect(g.body.maxHp).toBe(60);
+    expect(g.body.gear.sword).toBe(0);
     // 前の人の持ち物は、その人に残る。
     expect(r.kit?.gear.sword).toBe(1);
-    expect(g.knight.x).toBeCloseTo(other.x);
+    expect(g.body.x).toBeCloseTo(other.x);
   });
 
   test('戦いの強さ：騎士の上乗せは見張りと同じ 1.15 倍。子どもは棒でとても弱い（§29）', () => {

@@ -21,12 +21,12 @@ describe('生まれ（§26 A）', () => {
     expect(r, '主人公がいない').toBeDefined();
     expect(r.alive).toBe(true);
     expect(r.birth).toBe(kind);
-    expect(g.knight.rid).toBe(r.id);
+    expect(g.body.rid).toBe(r.id);
     const s = g.settlement(r.sid)!;
     expect(s && !s.fallen).toBe(true);
     expect(Hero.sworn(g)).toBe(false);
     expect(r.age).toBe(10);
-    expect(g.knight.maxHp).toBe(40);
+    expect(g.body.maxHp).toBe(40);
     // 最初の集落には、誓いを立てた騎士がいる。
     expect(Oath.knightsOf(g, g.settlements[0]).length).toBeGreaterThan(0);
     // 幼いころの物語が記録に残る。

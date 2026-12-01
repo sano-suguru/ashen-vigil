@@ -40,7 +40,7 @@ export function passableNow(g: Game, b: Building): boolean {
 function occupied(g: Game, cells: number[]): boolean {
   const w = g.world;
   const on = (x: number, y: number) => cells.includes(w.cellOf(x, y));
-  const k = g.knight;
+  const k = g.body;
   if (!k.dead && k.inside == null && on(k.x, k.y)) return true;
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || !on(r.x, r.y)) continue;

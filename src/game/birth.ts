@@ -438,7 +438,7 @@ export function startKnight(g: Game): Resident {
   const sex = rng.chance(0.75) ? 'm' : 'f';
   const used = new Set(g.residents.filter((o) => o.alive).map((o) => o.name));
   const pool = (sex === 'm' ? MALE_NAMES : FEMALE_NAMES).filter((n) => !used.has(n));
-  const k = g.knight;
+  const k = g.body;
   const r = g.makeResident(s.id, sex, 25, 'knight', 'founder', k.x, k.y, rng.pick(pool.length ? pool : MALE_NAMES), rng);
   r.skills = { ...r.skills, fight: 25 };
   // 誓う前のことは、年齢の問いとしてはもう過ぎた物として。
@@ -447,7 +447,7 @@ export function startKnight(g: Game): Resident {
   Residents.assignHomes(g, s);
   Hero.possess(g, r, false);
   r.oathGear = Oath.grantGear(k.gear);
-  g.boundSid = s.id;
+  g.homeSid = s.id;
   g.life = { lives: [r.id], flowDay: -99, peers: [], since: g.clock.day };
   return r;
 }

@@ -21,8 +21,8 @@ function atHome(birth: 'farmer' | 'knight' = 'farmer', age?: number): Game {
   // 家のない騎士には、家を一つ建てておく（騎士も自分の家で流す。§29）。
   if (!Hero.restPlace(g)) { const s = g.settlement(r.sid)!; g.addBuilding(s, 'house', s.x + 90, s.y - 90, 0, true); r.homeId = null; Residents.assignHomes(g, s); }
   const p = Hero.restPlace(g)!;
-  g.knight.x = p.x;
-  g.knight.y = p.y;
+  g.body.x = p.x;
+  g.body.y = p.y;
   return g;
 }
 
@@ -30,10 +30,10 @@ describe('流せる条件（§26 D1）', () => {
   test('昼に自分の家にいれば流せる。家から離れる・夜・死者が近い・感染・一年を暮らす前は流せない', () => {
     const g = atHome('farmer', 20);
     expect(Flow.blocker(g)).toBeNull();
-    g.knight.x += 200;
+    g.body.x += 200;
     expect(Flow.blocker(g)).toContain('家');
-    g.knight.x -= 200;
-    g.spawnUndead('zombie', g.knight.x + 100, g.knight.y, -1);
+    g.body.x -= 200;
+    g.spawnUndead('zombie', g.body.x + 100, g.body.y, -1);
     expect(Flow.blocker(g)).toContain('死者');
     g.undead = [];
     Hero.heroOf(g)!.infectedDay = g.clock.day;
@@ -48,8 +48,8 @@ describe('流せる条件（§26 D1）', () => {
     expect(Flow.blocker(g)).toBeNull();
     const home = Hero.restPlace(g)!;
     expect(g.building(home.id)!.type).toBe('house');
-    g.knight.x = g.chapel!.doorX; g.knight.y = g.chapel!.doorY;
-    if (Math.hypot(g.knight.x - home.x, g.knight.y - home.y) > 70) expect(Flow.blocker(g)).toContain('家');
+    g.body.x = g.chapel!.doorX; g.body.y = g.chapel!.doorY;
+    if (Math.hypot(g.body.x - home.x, g.body.y - home.y) > 70) expect(Flow.blocker(g)).toContain('家');
   });
 
   test('騎士も 56 歳を過ぎたら、一年ずつしか流せない（§29：騎士も年を取る）', () => {
@@ -71,7 +71,7 @@ describe('流れる（§26 D）', () => {
     const f = Flow.run(g, 3);
     expect(f.stop).toBeNull();
     expect(r.age).toBe(age + 3);
-    expect(g.knight.inside).toBeNull();
+    expect(g.body.inside).toBeNull();
     expect(g.night).toBe(false);
     const sm = Flow.summary(g, f);
     expect(sm.title).toContain('3年後');
