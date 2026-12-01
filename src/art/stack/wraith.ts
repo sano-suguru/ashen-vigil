@@ -3,7 +3,7 @@
 //   脚はなく、裾は破れて切れ切れになり、下へ薄れる筋（地面には届かない）。
 // 姿：歩き 4（浮き沈み）・攻撃 3（両腕を振り上げる → 前へ掴みかかる → 戻る）・構え・よろめき 2（形が裂けて横へずれる）・
 //   倒れ（地面に広がった暗い布と、立ちのぼる薄い筋）。
-import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from '../../src/art/stack/kit';
+import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from './kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const BODY = 1, HOLE = 2, GLOW = 3, CLAW = 4, WISP = 5, WISP_D = 6, SLEEVE = 7;
@@ -45,7 +45,7 @@ export function wraith(pose: WrPose, f: number, r = 1): Model {
 
 function build(g: Rig, r: number, f: number): Model {
   const m = new Model(r, MATS, 15, 38);
-  const b = g.bob, waist = 9 + b, sho = 25 + b, top = 31.6 + b;
+  const b = g.bob, waist = 9 + b, sho = 25 + b;
   const pivot: V3 = [0, 0, waist];
   const T = (p: V3): V3 => rot(p, pivot, g.lean);
   const Ti = (x: number, y: number, z: number): V3 => rot([x, y, z], pivot, -g.lean);

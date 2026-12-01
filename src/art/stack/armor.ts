@@ -4,7 +4,7 @@
 //   宙で長い剣を握る。部品の間と、腰の下でうねって消える長い尾に、淡い霊気が満ちる。
 // 姿：歩き 4（浮き沈み、部品の間が息をするように開く）・攻撃 3（剣を振り上げる → 横に振る → 戻る）・構え・
 //   よろめき 2（構えが尽きて崩れる：部品が落ちて重なり、霊気が弱まる）・倒れ（ばらばらに転がった鎧と、こぼれた灰）。
-import { Model, Part, hsh, add, type Mat, type Ramp, type V3 } from '../../src/art/stack/kit';
+import { Model, Part, hsh, add, type Mat, type Ramp, type V3 } from './kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const PALE = 0xefe6d0, DEEP = 0x1a120e;

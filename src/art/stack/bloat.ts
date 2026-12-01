@@ -2,7 +2,7 @@
 //   背丈 22：脚が短く、胴が太い。腹は破れる寸前まで張り出し（服は裂けて、切れ端が肩と腰にだけ残る）、
 //   痣・てかり・汁のにじむ裂け目・膿んだ腫れ物・黒ずんだ筋。腕も膨れて太く、ふだんはだらりと下がる。小さな頭は屍者の顔。
 // 姿：歩き 4（腹が脈打つ）・攻撃 3（両腕を振り上げる → 前へ打ち下ろす → 前へ伸ばす）・構え・よろめき 2・倒れ（地面に広がる塊）。
-import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from '../../src/art/stack/kit';
+import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from './kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const PALE = 0xefe6d0, DEEP = 0x1a120e;

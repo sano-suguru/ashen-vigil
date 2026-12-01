@@ -4,7 +4,7 @@
 //   頭は斜め下へ長く、半分は皮が落ちて頭蓋。うっすら光る濁った目、外れかけた下顎と歯、千切れた耳、腐れた頭絡。
 //   まばらに抜け残ったたてがみ、ぼろぼろの尾、背に残った古い矢（一本は長く白い矢羽、一本は折れて短い）、腐れた腹帯。
 // 姿：歩き 4（頭を低く垂れる）・攻撃 3（嘶いて前足を上げる → 突進 2 コマ）・構え・よろめき 2（膝をつく）・倒れ（横倒し）。
-import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from '../../src/art/stack/kit';
+import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from './kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const PALE = 0xefe6d0, DEEP = 0x1a120e;

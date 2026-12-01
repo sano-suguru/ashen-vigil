@@ -1,7 +1,7 @@
 // 主人公（騎士でない住民が戦う姿。ドット絵の heroSprite）を積み重ねで作る。体と道具は住民の組み立て（resident3d.ts・
 // resgear.ts）のまま、姿は騎士と同じ（立つ 2・歩き 4・攻撃 3・受ける・身をかわす・怯む・倒れ）。左手に丸盾か松明。
-import { laid, add, type Model, type V3 } from '../../src/art/stack/kit';
-import { buildRes } from './resident3d';
+import { laid, add, type Model, type V3 } from './kit';
+import { buildRes, sickSpots } from './resident';
 import { rigHero } from './resgear';
 import type { Look } from './resmats';
 
@@ -9,11 +9,14 @@ export type HeroOff = 'shield' | 'torch';
 export const HERO_POSES: [string, number][] = [['idle', 2], ['walk', 4], ['attack', 3], ['block', 1], ['dodge', 1], ['hurt', 1], ['down', 1]];
 
 const cache = new Map<string, Model>();
-export function hero(l: Look, off: HeroOff, pose: string, f: number, r = 1): Model {
-  const key = `${JSON.stringify(l)}:${off}:${pose}:${f}:${r}`;
+export type HeroWeapon = 'sword' | 'spear' | 'stick' | 'tool';
+export function hero(l: Look, off: HeroOff, pose: string, f: number, r = 1, weapon: HeroWeapon = 'tool'): Model {
+  const key = `${JSON.stringify(l)}:${off}:${pose}:${f}:${r}:${weapon}`;
   let m = cache.get(key);
   if (!m) {
-    m = pose === 'down' ? laid(buildRes(l, rigHero(l, off, 'down', 0), r), 12) : buildRes(l, rigHero(l, off, pose, f), r);
+    m = pose === 'down' ? laid(buildRes(l, { ...rigHero(l, off, 'down', 0), weapon }, r), 12) : buildRes(l, { ...rigHero(l, off, pose, f), weapon }, r);
+    if (l.sick) sickSpots(m);
+    if (cache.size > 400) cache.delete(cache.keys().next().value!);
     cache.set(key, m);
   }
   return m;

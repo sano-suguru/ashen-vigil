@@ -9,8 +9,8 @@ import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/type
 import { Ground } from './ground';
 import { getBaked, SQ, BAKE } from './stack';
 import { BUILD_DEFS, isWall } from '../game/buildings';
-import { heroSprite, residentSprite, undeadSprite, wormSegSprite, rootSprite, animalSprite, corpseSprite, risenSprite, bonesSprite, type Dir, type Sprite } from '../art/pixels';
-import { skeletonFigure, knightFigure, knightCorpseFigure, worldStep, viewStep } from '../art/figures';
+import { bonesSprite, type Sprite } from '../art/pixels';
+import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName } from '../game/funeral';
 import { altarUp } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
@@ -74,14 +74,6 @@ export class Camera {
     return { x: dx * c + dy * s, y: -dx * s + dy * c };
   }
 
-  /** ワールドの角度から 4 方向の向き。 */
-  dirOf(worldAngle: number): Dir {
-    const a = worldAngle + this.angle;
-    const vx = Math.cos(a), vy = Math.sin(a);
-    if (Math.abs(vx) > Math.abs(vy)) return vx < 0 ? 1 : 2;
-    return vy < 0 ? 3 : 0;
-  }
-
   matrix(): number[] {
     const c = Math.cos(this.angle), s = Math.sin(this.angle), z = this.zoom;
     const a = z * c, b = z * SQ * s, cc = -z * s, d = z * SQ * c;
@@ -102,7 +94,6 @@ export class Camera {
   }
 }
 
-const DIR_ANGLE = [Math.PI / 2, Math.PI, 0, -Math.PI / 2];
 
 interface Drawable {
   key: number;
@@ -267,6 +258,7 @@ export class Renderer {
   }
 
   render(g: Game, dt: number, ex: RenderExtras): void {
+    beginFrame(); // 積み重ねの絵を新しく焼くのは、1 コマにいくつまで
     const t0 = performance.now();
     this.game = g;
     nextLightFrame();
@@ -718,8 +710,9 @@ export class Renderer {
       if (u.rootWarn == null && !((u.spikeT ?? 0) > 0)) continue;
       const rx = u.rootX, ry = u.rootY!;
       list.push({ key: keyOf(rx, ry) + 2, draw: () => {
-        if (u.rootWarn != null) this.drawSprite(rootSprite(0, Math.floor(ex.time * 14)), rx, ry, 0, 1, false);
-        else this.drawSprite(rootSprite(1), rx, ry, 0, Math.min(1, (u.spikeT ?? 0) * 4), false);
+        const st = viewStep(0, cam.angle);
+        if (u.rootWarn != null) this.drawSprite(rootFigure(false, st, Math.floor(ex.time * 14)), rx, ry, 0, 1, false);
+        else this.drawSprite(rootFigure(true, st), rx, ry, 0, Math.min(1, (u.spikeT ?? 0) * 4), false);
       } });
     }
 
@@ -732,8 +725,8 @@ export class Renderer {
           if (a.state !== 'down') this.shadow(a.x, a.y, a.kind === 'rabbit' ? 3 : 6, 0.25);
           const pose = a.state === 'down' ? 'down' : a.state;
           const frame = Math.floor(a.anim);
-          const dir = this.facing.dir(a, a.dir, pose === 'walk' || pose === 'run', frame, this.now);
-          this.drawSprite(animalSprite(a.kind, cam.dirOf(DIR_ANGLE[dir]), pose, frame), a.x, a.y);
+          const st = this.facing.step(a, worldStep(a.heading), pose === 'walk' || pose === 'run', frame, this.now);
+          this.drawSprite(animalFigure(a.kind, viewStep(st, cam.angle), pose, frame), a.x, a.y);
         },
       });
     }
@@ -749,7 +742,7 @@ export class Renderer {
   /** 亡骸：横たわる姿。運ばれている時は肩の上。起き上がる晩の亡骸は、かすかに病んだ光を帯びる。 */
   private drawCorpse(g: Game, c: Corpse, carried: boolean, time: number): void {
     const r = g.resident(c.rid);
-    const sp = c.bones ? bonesSprite(c.id) : c.knight ? knightCorpseFigure(viewStep(worldStep(c.id * 2.4), this.cam.angle)) : r ? corpseSprite(r.look, c.id % 2 === 0, !!c.infected) : null;
+    const sp = c.bones ? bonesSprite(c.id) : c.knight ? knightCorpseFigure(viewStep(worldStep(c.id * 2.4), this.cam.angle)) : r ? corpseFigure(r.look, viewStep(worldStep(c.id * 2.4), this.cam.angle), !!c.infected) : null;
     if (!sp) return;
     if (!carried) this.shadow(c.x, c.y + 1, 7, 0.22);
     this.drawSprite(sp, c.x, c.y, carried ? 15 : 0, 1, false, carried ? 0.8 : 1);
@@ -902,8 +895,8 @@ export class Renderer {
     this.shadow(r.x, r.y, r.age < 15 ? 3.5 : 5);
     const pose = r.state === 'fight' && r.attackT > 0 ? 'attack' : r.state === 'work' ? 'work' : r.moving ? 'walk' : 'idle';
     const frame = pose === 'attack' ? Math.min(2, Math.floor(r.attackT / 0.15)) : Math.floor(r.anim);
-    const dir = this.facing.dir(r, r.dir, pose === 'walk', frame, ex.time);
-    this.drawSprite(residentSprite(r.look, this.cam.dirOf(DIR_ANGLE[dir]), pose, frame, r.infectedDay != null), r.x, r.y, 0, 1, r.hurtT > 0);
+    const st = this.facing.step(r, worldStep(r.heading), pose === 'walk', frame, ex.time);
+    this.drawSprite(residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null), r.x, r.y, 0, 1, r.hurtT > 0);
     // 頭上の物は頭の上から積む（大人・子ども・老人で背丈が違う）：運ぶ荷 → 体力 → 見守りの印。
     let zt = residentTopOf(r) + 3;
     if (r.carrying) {
@@ -941,7 +934,7 @@ export class Renderer {
         const dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1;
         const w = dead ? 0 : Math.sin(time * 9 - i * 0.8 + u.id) * (u.moving ? 1.2 : 0.4);
         if (!dead) this.shadow(p.x, p.y, 2.5, 0.25);
-        this.drawSprite(wormSegSprite(i, Math.floor(u.anim * 8), dead), p.x - (dy / l) * w, p.y + (dx / l) * w, 0, a, u.hurtT > 0);
+        this.drawSprite(wormSegFigure(i, viewStep(worldStep(Math.atan2(dy, dx)), this.cam.angle), Math.floor(u.anim * 8), dead), p.x - (dy / l) * w, p.y + (dx / l) * w, 0, a, u.hurtT > 0);
       }
     }
     // 屍喰い鴉は、飛ぶ高さに応じて小さく薄い影を地面に落とす（設計書 §28）。
@@ -1014,14 +1007,9 @@ export class Renderer {
     const boss = u.boss ? bossLook(u.boss) : null;
     const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
     const walking = pose === 'walk' && u.moving && !dead;
-    let sp: Sprite;
-    if (!rr && u.kind === 'skeleton') {
-      // 積み重ねの立体（16 方向）。向きは動きの角度（規則の盾と同じ向き）。
-      sp = skeletonFigure(viewStep(this.facing.step(u, worldStep(u.heading), walking, frame, time), this.cam.angle), pose, frame);
-    } else {
-      const dir = this.cam.dirOf(DIR_ANGLE[this.facing.dir(u, u.dir, walking, frame, time)]);
-      sp = rr ? risenSprite(rr.look, dir, pose, frame) : undeadSprite(u.kind, dir, pose, frame, u.variant);
-    }
+    // 積み重ねの立体（16 方向）。向きは動きの角度（骸骨兵の盾の規則と同じ向き）。
+    const st = viewStep(this.facing.step(u, worldStep(u.heading), walking, frame, time), this.cam.angle);
+    let sp: Sprite = rr ? risenFigure(rr.look, st, pose, frame) : undeadFigure(u.kind, st, pose, frame, u.variant);
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
@@ -1064,7 +1052,7 @@ export class Renderer {
     // 騎士でない主人公は、その人の姿のまま（§26）。騎士は聖堂の剣と鎧の姿。
     const hr = g.resident(k.rid ?? null);
     const sp = hr && hr.job !== 'knight'
-      ? heroSprite(hr.look, k.offhand, Hero.weaponOf(g).kind, this.cam.dirOf(k.facing), pose, frame, k.gear.armor, hr.infectedDay != null)
+      ? heroFigure(hr.look, k.offhand, Hero.weaponOf(g).kind, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear.armor, hr.infectedDay != null)
       : knightFigure(k.offhand, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
@@ -1501,7 +1489,7 @@ export class Renderer {
 const topCache = new WeakMap<HTMLCanvasElement, number>();
 /** 住民の頭の高さ。立ち姿の絵で測る（振り上げた道具でコマごとに跳ねないように）。 */
 function residentTopOf(r: Resident): number {
-  return spriteTop(residentSprite(r.look, 0, 'idle', 0, r.infectedDay != null));
+  return spriteTop(residentFigure(r.look, 0, 'idle', 0, r.infectedDay != null));
 }
 function spriteTop(sp: Sprite): number {
   const hit = topCache.get(sp.canvas);

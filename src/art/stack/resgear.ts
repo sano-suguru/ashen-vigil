@@ -1,11 +1,11 @@
 // 務めごとの装い・持ち物・姿（採集人から先の住民）。体の組み立ては resident3d.ts の build。
 // 農夫・薬師・男の子は resident3d.ts の中で作る（前に作った見た目を変えないため）。
-import { Part, hsh, add, lerp3, type V3 } from '../../src/art/stack/kit';
+import { Part, hsh, add, lerp3, type V3 } from './kit';
 import {
   SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
   LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET,
 } from './resmats';
-import type { Ctx, Rig, ResPose } from './resident3d';
+import type { Ctx, Rig, ResPose } from './resident';
 import type { Look } from './resmats';
 
 // ---------------------------------------------------------------------------------------------
@@ -931,6 +931,7 @@ export function gearOf(c: Ctx): void {
   if (c.l.hanged) noose(c);
   if (c.g.hero) heroOff(c);
   if (c.G.capelet) capelet(c, c.G.capelet);
+  if (c.g.hero) { heroGear(c); return; }
   if (c.g.bare) { if (c.l.job === 'peddler' && !c.g.noBasket) pack(c); if (c.l.job === 'exorcist') mantle(c); if (c.l.job === 'hunter') quiver(c); return; } // 亡骸は手の物を持たない（背の物・外套は残す）
   if (c.elder && c.l.job === 'none') { stick(c, c.g.reach); return; }
   switch (c.l.job) {
@@ -945,6 +946,52 @@ export function gearOf(c: Ctx): void {
     case 'exorcist': mantle(c); censer(c); break;
     default: break;
   }
+}
+
+/**
+ * 主人公の右手の物と背の物（ドット絵の heroSprite：右手は剣・槍・杖か務めの道具、左手は丸盾か松明なので、
+ * 左手で持つ務めの道具（狩人の弓・鍛冶屋の火ばさみ）は持たない。務めの道具のない者は斧）。農夫の鍬・薬師の鎌は体の組み立ての中で描く。
+ */
+function heroGear(c: Ctx): void {
+  const job = c.kid ? 'none' : c.l.job;
+  if (job === 'peddler' && !c.g.noBasket) pack(c);
+  if (job === 'hunter') quiver(c);
+  if (job === 'exorcist') mantle(c);
+  if (c.g.bare) return;
+  const w = c.g.weapon ?? 'tool';
+  if (w === 'sword') { heroSword(c); return; }
+  if (w === 'stick') { stick(c, c.g.reach); return; }
+  if (w === 'spear' || (w === 'tool' && (job === 'watchman' || job === 'knight'))) {
+    // 構えていない時は、槍は穂先を上へ立てて持つ（ドット絵の staff）。
+    const g = c.g, td = g.tool;
+    if (td[2] < 0) g.tool = [-td[0] * 0.2, -td[1] * 0.2, -td[2]];
+    spear(c);
+    g.tool = td;
+    return;
+  }
+  switch (job) {
+    case 'farmer': case 'herbalist': break;
+    case 'carpenter': hammer(c, false); break;
+    case 'blacksmith': hammer(c, true); break;
+    case 'gravekeeper': spade(c); break;
+    case 'peddler': stick(c, c.g.reach); break;
+    case 'bellringer': bell(c); break;
+    case 'exorcist': censer(c); break;
+    default: axe(c); break;
+  }
+}
+
+/** 主人公の剣（鍛冶場で打った剣）：革を巻いた短い握り、鉄の鍔、研いだ刃（長さ 9 ほど。騎士の剣より短い）。 */
+function heroSword(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR;
+  m.cap(Part.ItemR, add(hd, scale(td, -1.3)), add(hd, scale(td, 0.8)), 0.55, LEATHER_D, true); // 握り
+  m.ell(Part.ItemR, add(hd, scale(td, -1.6)), 0.6, 0.6, 0.6, IRON_D); // 柄頭
+  let px = cross(td, [0, 0, 1]);
+  if (Math.hypot(...px) < 0.3) px = [1, 0, 0];
+  px = norm(px);
+  m.cap(Part.ItemR, add(add(hd, scale(td, 1.0)), scale(px, -1.5)), add(add(hd, scale(td, 1.0)), scale(px, 1.5)), 0.5, IRON_D, true); // 鍔
+  m.cap(Part.ItemR, add(hd, scale(td, 1.4)), add(hd, scale(td, 9.6)), 0.66, (_x, _y, _z, t) => (t > 0.75 ? IRON : STEEL), true); // 刃
 }
 
 /**

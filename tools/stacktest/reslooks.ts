@@ -1,6 +1,6 @@
 // 住民の一体ずつの見た目（務め・男女・髪・肌・服）。男女はおおよそ半々になるよう務めごとに決めた。
 // 髪・肌・服は、並べた時に似た色が続かないよう一体ずつ選んだ（色の違いは最後にまとめて選べるようにする）。
-import type { Look } from './resmats';
+import type { Look } from '../../src/art/stack/resmats';
 
 export const LOOKS: Record<string, [string, Look]> = {
   gatherer: ['採集人（大人の女）', { sex: 'f', age: 'adult', job: 'gatherer', hair: 2, skin: 0, cloth: 2 }],

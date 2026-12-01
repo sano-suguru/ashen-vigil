@@ -1,15 +1,24 @@
 // 住民の色（素材）と見た目の選び方。色は pixels.ts と同じ（SKINS・HAIRS・CLOTHS・PANTS・務めごとの色）。
 // 素材の番号は、体の組み立て（resident3d.ts）と務めの持ち物（resgear.ts）で共に使う。
-import { ramp, mix, type Mat } from '../../src/art/stack/kit';
+import { ramp, mix, type Mat } from './kit';
 
 export const SKINS = [0xd6b090, 0xbf8f6e, 0x98694b, 0x7a5540];
 export const HAIRS = [0x3a2c24, 0x4a3524, 0x6c4a2c, 0x92744a, 0x7a3a24, 0x5c5249];
 export const CLOTHS = [0x55443a, 0x3e4653, 0x474f36, 0x6a5838, 0x57322c, 0x6c6658];
 export const PANTS = [0x3a3029, 0x302e2c, 0x3a352b, 0x2c3038];
 const GREY_HAIR = 0xb9b4aa;
+/** 主人公の鎧の色（ドット絵の MAIL・PLATE）。 */
+const MAIL_C = 0x5d636d, PLATE_C = 0x8b9098;
 
-export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'none';
-export interface Look { sex: 'm' | 'f'; age: 'adult' | 'child' | 'elder'; job: Job; hair: number; skin: number; cloth: number; sick?: boolean; risen?: boolean; zombie?: boolean; hanged?: boolean }
+export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'knight' | 'none';
+export interface Look {
+  sex: 'm' | 'f'; age: 'adult' | 'child' | 'elder'; job: Job; hair: number; skin: number; cloth: number;
+  sick?: boolean; risen?: boolean; zombie?: boolean; hanged?: boolean;
+  /** 屍者の変わり種（設計書 §19。ドット絵の VARIANT_G）：溺れ屍・灰被り・凍え屍・枝絡み。 */
+  variant?: 'drowned' | 'ashen' | 'frost' | 'thorn';
+  /** 鍛冶場で打った鎧（主人公）：1 は鎖帷子、2 は板金。服の上に見え、前掛けと長衣は外す（ドット絵の heroSprite と同じ）。 */
+  armor?: number;
+}
 
 // 素材の番号（0 は空き）。
 export const SKIN = 1, SKIN_SH = 2, HAIR = 3, CLOTH = 4, CLOTH_D = 5, PANTS_M = 6, BOOTS = 7, BELT = 8, STRAW = 9, STRAW_D = 10, WOOD = 11, IRON = 12, BUCKLE = 14;
@@ -18,6 +27,8 @@ export const APRON = 15, APRON_D = 16, SCARF = 17, SCARF_D = 18, ROPE = 19, HERB
 export const SHIRT = 23, SHIRT_D = 24, ROPE_D = 25, HAIR_D = 26, IRON_D = 27, LEATHER = 28, LEATHER_D = 29, LINEN = 30, LINEN_D = 31;
 export const HOOD = 32, HOOD_D = 33, GOLD = 34, BRONZE = 35, HOT = 36, EMBER = 37, SMOKE = 38, STRING = 39, CAPE = 40, CAPE_D = 41;
 export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46, STICK_W = 47, SICK_SPOT = 48, ZEYE = 49, BLOOD = 50, SOCKET = 51;
+// 屍者の変わり種の仕上げ：凍え屍の霜・灰被りの灰・溺れ屍の濡れた光・枝絡みの小枝と葉。
+export const FROST = 52, ASH = 53, WET = 54, TWIG = 55, TWIG_G = 56;
 
 /** 務めの装い。pixels.ts の lookGarb と同じ選び方。 */
 export interface Garb3 {
@@ -79,10 +90,19 @@ export function garbOf(l: Look): Garb3 {
     // 祓い手：暗い上着とズボンに、膝までの灰の外套と頭巾、鎖の香炉（司祭の長衣・聖印とは別の形）。
     case 'exorcist': g.mantle = true; g.hat = 'hood'; g.hatCol = 0x8a8478; g.shirt = 0x2e2b30; g.sleeve = 'hood'; g.skirt = false; break;
     case 'hunter': g.hat = 'hood'; g.hatCol = 0x4d5338; g.quiver = true; break; // 緑の頭巾・背の矢筒・左手の弓
+    case 'knight': g.shirt = 0x6e6349; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break; // 騎士の務めの住民（亡骸・起き上がった姿）：綿入れ・鍋兜
     default: break;
   }
+  if (l.armor) { g.shirt = l.armor >= 2 ? PLATE_C : MAIL_C; g.sleeve = 'shirt'; g.apron = undefined; g.robe = false; }
   return g;
 }
+
+const VARIANTS: Record<NonNullable<Look['variant']>, { skin: number; hi: number; lo: number; shirt: number; pants: number; hair: number }> = {
+  drowned: { skin: 0x5f7c76, hi: 0.2, lo: 0.32, shirt: 0x34463f, pants: 0x2f3a36, hair: 0x3c5236 },
+  ashen: { skin: 0x8b8882, hi: 0.18, lo: 0.3, shirt: 0x4a4744, pants: 0x3c3a38, hair: 0x6a6662 },
+  frost: { skin: 0xa6b6c2, hi: 0.22, lo: 0.3, shirt: 0x5c6c7a, pants: 0x48525e, hair: 0xdce6ec },
+  thorn: { skin: 0x5d4b37, hi: 0.2, lo: 0.32, shirt: 0x3c4a2c, pants: 0x33301f, hair: 0x4b5a2e },
+};
 
 export function matsOf(l: Look): Mat[] {
   const M: Mat[] = [];
@@ -145,6 +165,7 @@ export function matsOf(l: Look): Mat[] {
   if (G.capelet === CAPE) setPair(M, CAPE, 0x4d3b52, 0.22, 0.3); // 鐘つきのくすんだ紫
   if (G.apronCol != null) setPair(M, APRON, G.apronCol, 0.22, 0.34);
   if (G.shirt != null) setPair(M, SHIRT, G.shirt, 0.22, 0.34);
+  if (l.armor) setPair(M, SHIRT, G.shirt!, l.armor >= 2 ? 0.38 : 0.3, l.armor >= 2 ? 0.4 : 0.36); // 鎧は明るい段が強い（磨いた鉄）
   M[SHAWL] = { r: ramp(0x37333a, 0.2, 0.3) };
   M[SHAWL_D] = { r: ramp(mix(0x37333a, 0x1a120e, 0.3), 0.2, 0.3) };
   if (l.zombie) {
@@ -166,6 +187,20 @@ export function matsOf(l: Look): Mat[] {
     if (!l.zombie) { M[SKIN] = { r: to(M[SKIN].r, zs, 0.7) }; M[SKIN_SH] = { r: to(M[SKIN_SH].r, zs, 0.7) }; } // 屍者は自分の肌の色のまま
     for (const k of [CLOTH, CLOTH_D, SHIRT, SHIRT_D, APRON, APRON_D, HOOD, HOOD_D]) M[k] = { r: to(M[k].r, zr, 0.35) };
   }
+  if (l.zombie && l.variant) {
+    // 変わり種の色（ドット絵の VARIANT_G：肌・上着・ズボン・髪）。
+    const V = VARIANTS[l.variant];
+    M[SKIN] = { r: ramp(V.skin, V.hi, V.lo) }; M[SKIN_SH] = { r: ramp(mix(V.skin, 0x1a120e, 0.3), 0.15, 0.3) };
+    M[CLOTH] = M[SHIRT] = { r: ramp(V.shirt) }; M[CLOTH_D] = M[SHIRT_D] = { r: ramp(mix(V.shirt, 0x1a120e, 0.18)) };
+    M[PANTS_M] = { r: ramp(V.pants) };
+    M[HAIR] = { r: ramp(V.hair) }; M[HAIR_D] = { r: ramp(mix(V.hair, 0x1a120e, 0.25)) };
+    if (l.variant === 'frost') M[ZEYE] = { r: ramp(0xbfe6ff), flat: 0xbfe6ff, glow: true }; // 凍え屍の青白い目
+  }
+  M[FROST] = { r: ramp(0xeef6fa, 0.1, 0.2) };
+  M[ASH] = { r: ramp(0xb4afa6, 0.15, 0.25) };
+  M[WET] = { r: ramp(0x7ea2a0, 0.2, 0.3) };
+  M[TWIG] = { r: ramp(0x4a3a28) };
+  M[TWIG_G] = { r: ramp(0x5a6a34) };
   return M;
 }
 /** 色の組（中の色と、縁・襞の暗い色）を素材の番号へ入れる。 */

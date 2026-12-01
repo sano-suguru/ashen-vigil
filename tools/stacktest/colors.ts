@@ -2,9 +2,9 @@
 //   上：住民と色を選ぶと、その色で回して見る。下：色ごとに並べた表（髪・肌・服）。
 //   色は pixels.ts と同じ（resmats.ts の SKINS・HAIRS・CLOTHS・PANTS）。見た目の hair・skin・cloth の番号で選ぶ。
 import { bake } from '../../src/art/stack/kit';
-import { resident, RES_POSES, FARMER, HERBALIST, BOY } from './resident3d';
+import { resident, RES_POSES, FARMER, HERBALIST, BOY } from '../../src/art/stack/resident';
 import { LOOKS } from './reslooks';
-import { SKINS, HAIRS, CLOTHS, type Look } from './resmats';
+import { SKINS, HAIRS, CLOTHS, type Look } from '../../src/art/stack/resmats';
 import { residentSprite, type ResidentPose } from '../../src/art/pixels';
 import { SQ } from '../../src/render/stack';
 

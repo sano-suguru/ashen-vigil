@@ -3,8 +3,8 @@
 //   太い脚と広い鉄靴で立つ。背には地へ届く破れた暗い赤の外套。大剣は切っ先を地に引きずる。
 //   暗い黒鉄の体に、明るいのは燠のような目と、刃の縁だけ。
 // 姿：歩き 4・攻撃 3（振りかぶる → 横に大きく薙ぐ＋軌跡 → 振り下ろす）・構え（大剣を立てる）・よろめき 2・倒れ。
-import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from '../../src/art/stack/kit';
-import { laid } from '../../src/art/stack/kit';
+import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from './kit';
+import { laid } from './kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const PALE = 0xefe6d0, DEEP = 0x1a120e;

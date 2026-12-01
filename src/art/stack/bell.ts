@@ -4,7 +4,7 @@
 //   口の下に鉄の舌。足元に散る骨。
 // 姿：歩き 4（動かない）・攻撃 3（吊り元を軸に左右へ揺れる。舌は遅れて揺れる）・構え・よろめき 2・
 //   倒れ（崩れ落ちた櫓と、割れて横倒しの鐘）。
-import { Model, Part, hsh, add, type Mat, type Ramp, type V3 } from '../../src/art/stack/kit';
+import { Model, Part, hsh, add, type Mat, type Ramp, type V3 } from './kit';
 
 const PALE = 0xefe6d0, DEEP = 0x1a120e;
 const mx = (a: number, b: number, t: number) => { const ch = (s: number) => Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t); return (ch(16) << 16) | (ch(8) << 8) | ch(0); };
@@ -41,7 +41,7 @@ function build(ang: number, r: number): Model {
   for (const sx of [-1, 1]) for (const sy of [-1, 1]) {
     m.cap(Part.Body, [sx * 14.5, sy * 6.0, 0.6], [sx * 5.0, sy * 2.6, 31.0], 0.85, sy < 0 ? WOOD_D : WOOD, true);
   }
-  m.box(Part.Body, -8.5, -3.4, 31, 8.5, 3.4, 32.6, (x, y, z) => (z > 32.0 || Math.abs(y) > 2.8 ? WOOD : WOOD_D)); // 梁
+  m.box(Part.Body, -8.5, -3.4, 31, 8.5, 3.4, 32.6, (_x, y, z) => (z > 32.0 || Math.abs(y) > 2.8 ? WOOD : WOOD_D)); // 梁
   for (const sy of [-1, 1]) m.cap(Part.Body, [-11.6, sy * 4.9, 10], [11.6, sy * 4.9, 10], 0.65, WOOD_D, true); // 貫き
   for (const sx of [-1, 1]) m.cap(Part.Body, [sx * 11.6, -4.9, 10], [sx * 11.6, 4.9, 10], 0.6, WOOD_D, true);
   // 足元に散る骨。

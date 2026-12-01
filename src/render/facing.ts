@@ -40,11 +40,7 @@ export function steadyDir<T extends number>(st: FaceState<T> | undefined, want: 
 /** 描く物ごとに、描く向きを覚えておく（物が消えれば一緒に消える）。 */
 export class SteadyFacing {
   private states = new WeakMap<object, FaceState<number>>();
-  /** ドット絵の 4 方向。 */
-  dir(owner: object, want: Dir, walking: boolean, frame: number, now: number): Dir {
-    return this.step(owner, want, walking, frame, now) as Dir;
-  }
-  /** 積み重ねの立体の 16 方向（ワールドの角度の番号 0..15）。同じ物を 4 方向と 16 方向で混ぜて呼ばない。 */
+  /** 積み重ねの立体の 16 方向（ワールドの角度の番号 0..15）。 */
   step(owner: object, want: number, walking: boolean, frame: number, now: number): number {
     const st = steadyDir(this.states.get(owner), want, walking, frame, now);
     this.states.set(owner, st);

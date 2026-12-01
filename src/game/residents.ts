@@ -119,6 +119,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _
   }
   r.moving = true;
   r.anim += dt * 6;
+  if (dx || dy) r.heading = Math.atan2(dy, dx);
   if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
   else r.dir = dy < 0 ? 3 : 0;
   // 道が見つからないまま遠い時は諦める。
@@ -573,6 +574,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (walkTo(g, r, t.x, t.y, dt)) {
         r.state = 'idle';
         r.dir = 3;
+        r.heading = -Math.PI / 2;
         t.t += dt;
         if (t.t > 12) r.task = null;
       }
@@ -981,6 +983,7 @@ export function deposit(g: Game, r: Resident): void {
 
 function faceToward(r: Resident, x: number, y: number): void {
   const dx = x - r.x, dy = y - r.y;
+  if (dx || dy) r.heading = Math.atan2(dy, dx);
   if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
   else r.dir = dy < 0 ? 3 : 0;
 }

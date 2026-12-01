@@ -4,6 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Dir } from '../../src/art/pixels';
 import { steadyDir, FACE_HOLD, type FaceState } from '../../src/render/facing';
+import { worldStep, viewStep, FIG_STEPS } from '../../src/art/figures';
 import * as UndeadSys from '../../src/game/undead';
 import { newGame, run, noRaids, jumpToDusk, STEP } from '../helpers/game';
 
@@ -76,5 +77,41 @@ describe('描く向き', () => {
     expect(out.length).toBeGreaterThan(60);
     expect(flips(out, STEP).back).toBe(0);
     expect(flips(out, STEP).switches).toBeLessThanOrEqual(flips(raw, STEP).switches);
+  });
+});
+
+// 積み重ねの立体は 16 方向で描く（設計書 §10）。描く向きは動きの角度から決める。
+describe('16 方向の描く向き', () => {
+  test('ワールドの向きとカメラの回りから、立体の角度の番号を決める（0 でこちらを向く）', () => {
+    // 下（南）へ向かう者は、カメラが回っていなければこちらを向く。
+    expect(viewStep(worldStep(Math.PI / 2), 0)).toBe(0);
+    // 右（東）へ向かう者は、画面の右を向く（4 つ先）。左は 12、上（北）は 8。
+    expect(viewStep(worldStep(0), 0)).toBe(12);
+    expect(viewStep(worldStep(Math.PI), 0)).toBe(4);
+    expect(viewStep(worldStep(-Math.PI / 2), 0)).toBe(8);
+    // 斜め（右下）は、その間の番号になる（4 方向に丸めない）。
+    expect(viewStep(worldStep(Math.PI / 4), 0)).toBe(14);
+    // カメラを 90° 回すと、同じ者の画面の上での向きも 4 つずれる。
+    expect(viewStep(worldStep(Math.PI / 2), Math.PI / 2)).toBe(4);
+    expect(FIG_STEPS).toBe(16);
+  });
+
+  test('歩く住民の動きの向きは、実際に動いた向きと同じ角度になる', () => {
+    const g = newGame();
+    noRaids(g);
+    let checked = 0;
+    for (let i = 0; i < 300 && checked < 30; i++) {
+      const before = g.residents.map((r) => [r.x, r.y]);
+      run(g, 0.1);
+      g.residents.forEach((r, j) => {
+        if (!r.alive || r.inside != null || !before[j]) return;
+        const dx = r.x - before[j][0], dy = r.y - before[j][1];
+        if (Math.hypot(dx, dy) < 1.5) return;
+        const d = r.heading - Math.atan2(dy, dx);
+        expect(Math.abs(Math.atan2(Math.sin(d), Math.cos(d)))).toBeLessThan(0.5);
+        checked++;
+      });
+    }
+    expect(checked).toBeGreaterThan(10);
   });
 });

@@ -79,6 +79,8 @@ export interface Resident {
   x: number;
   y: number;
   dir: 0 | 1 | 2 | 3;
+  /** 動きの向き（ワールドの角度）。積み重ねの立体を 16 方向で描く向き。dir はこれを 4 方向に丸めた物。 */
+  heading: number;
   moving: boolean;
   anim: number;
   hp: number;
@@ -431,6 +433,8 @@ export interface Animal {
   x: number;
   y: number;
   dir: 0 | 1 | 2 | 3;
+  /** 動きの向き（ワールドの角度）。積み重ねの立体を 16 方向で描く向き。dir はこれを 4 方向に丸めた物。 */
+  heading: number;
   hp: number;
   vx: number;
   vy: number;

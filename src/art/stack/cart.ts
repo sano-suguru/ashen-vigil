@@ -3,7 +3,7 @@
 //   輻は木。引き手の方へ伸びる轅と、後ろの支え木。荷台には亡骸が積まれ（ぼろ布の胴・灰緑の頭）、横から垂れた腕が揺れ、
 //   後ろから裸足の足がはみ出し、上にこわばった腕が突き出る。
 // 姿：歩き 4（車輪が回る）・攻撃 3・構え（空の荷台）・よろめき 2・倒れ（壊れた荷車：傾いた荷台、外れた車輪、こぼれた骨）。
-import { Model, Part, hsh, add, type Mat, type Ramp, type V3 } from '../../src/art/stack/kit';
+import { Model, Part, hsh, add, type Mat, type Ramp, type V3 } from './kit';
 
 const PALE = 0xefe6d0, DEEP = 0x1a120e;
 const mx = (a: number, b: number, t: number) => { const ch = (s: number) => Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t); return (ch(16) << 16) | (ch(8) << 8) | ch(0); };

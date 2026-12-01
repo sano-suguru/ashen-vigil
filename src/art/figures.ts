@@ -1,13 +1,29 @@
-// 積み重ねの立体で描く人物（設計書 §12：16 方向）。立体を角度ごとに焼き、振りの軌跡と松明の炎を重ねて、
+// 積み重ねの立体で描く人物・アンデッド・動物（設計書 §10：16 方向）。立体を角度ごとに焼き、振りの軌跡と松明の炎を重ねて、
 // ドット絵と同じ形の Sprite（画像と足元の位置）にして返す。1 単位＝1 画素なので、ドット絵と同じ拡大率で描ける。
 //
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
-import { bake, bakeTrail, flameSprite, project, type Baked } from './stack/kit';
-import { skeleton, skTrail, type SkPose } from './stack/skeleton';
-import { knight, knTrail, knFlame, knightCorpse, KN_POSES, type KnPose, type Off, type KnGear } from './stack/knight';
-import { SK_POSES } from './stack/skeleton';
+// 焼くのは重いので、1 コマに新しく焼く数に上限を置く（beginFrame）。上限を越えたら、同じ姿の近い角度の焼いた絵で代わりに描く。
+import { bake, bakeTrail, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
+import { skeleton, skTrail, bannerSkel, SK_POSES } from './stack/skeleton';
+import { knight, knTrail, knFlame, knightCorpse, deadKnight, KN_POSES, type KnPose, type Off, type KnGear } from './stack/knight';
+import { resident, corpse, RES_POSES } from './stack/resident';
+import { hero, heroTrail, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
+import type { Look } from './stack/resmats';
+import { wraith, WR_POSES } from './stack/wraith';
+import { lord, ldTrail, LD_POSES } from './stack/lord';
+import { bloated, BL_POSES } from './stack/bloat';
+import { horse, HS_POSES } from './stack/horse';
+import { dog, DG_POSES } from './stack/dog';
+import { crow, CR_POSES } from './stack/crow';
+import { cart, CT_POSES } from './stack/cart';
+import { bell, BE_POSES } from './stack/bell';
+import { wormHead, wormSeg, WM_POSES, SEG_POSES } from './stack/worm';
+import { tree, root, TR_POSES, ROOT_POSES } from './stack/tree';
+import { beetle, BT_POSES } from './stack/beetle';
+import { armor, AR_POSES } from './stack/armor';
+import { animal, AN_POSES } from './stack/animal';
 import { angleIndex, ANGLE_STEPS } from '../render/stack';
-import type { Sprite } from './pixels';
+import type { Sprite, ResidentLook, UndeadKind, UndeadVariant, AnimalKind } from './pixels';
 
 /** 描く向きの数（積み重ねの立体）。 */
 export const FIG_STEPS = ANGLE_STEPS;
@@ -22,72 +38,188 @@ export function viewStep(worldStepIndex: number, camAngle: number): number {
   return angleIndex(worldStepIndex * STEP + camAngle - Math.PI / 2);
 }
 
-// 骸骨兵の軌跡はドット絵の ARC_FOE、騎士はドット絵の ARC と同じ色。
+// 敵の軌跡はドット絵の ARC_FOE、騎士・主人公はドット絵の ARC と同じ色。
 const FOE_ARC = 'rgba(216,176,160,0.62)';
 const KNIGHT_ARC = 'rgba(239,233,216,0.59)';
 const HURT: [number, number] = [0xc84a38, 0.16];
-const CORPSE_TINT: [number, number, boolean] = [0x6c6a64, 0.22, true];
+const KNIGHT_CORPSE_TINT: [number, number, boolean] = [0x6c6a64, 0.22, true];
+const CORPSE_TINT: [number, number, boolean] = [0x7c7a74, 0.32, true];
 
-const frames = (list: [string, number][], pose: string) => list.find((p) => p[0] === pose)?.[1] ?? 1;
+type Poses = [string, number][];
+const frames = (list: Poses, pose: string) => list.find((p) => p[0] === pose)?.[1] ?? 1;
 const wrap = (f: number, n: number) => ((Math.trunc(f) % n) + n) % n;
 
 interface Layer { b: Baked; dx: number; dy: number }
 const sprites = new Map<string, Sprite>();
-const MAX_SPRITES = 2000;
+const MAX_SPRITES = 3000;
+/** このコマにまだ新しく焼ける数。 */
+let budget = Infinity;
 
-/** 何枚かの絵を、足元を揃えて 1 枚にまとめる（足元は最初の絵の原点）。 */
-function compose(key: string, layers: Layer[]): Sprite {
+/** 描く前に呼ぶ。1 コマに新しく焼く数の上限を決める（焼いた絵はとっておくので、すぐに全部そろう）。 */
+export function beginFrame(maxNew = 6): void {
+  budget = maxNew;
+}
+
+/**
+ * 絵を返す。base は姿まで決めた名前、step は角度の番号。なければ make で層を作って 1 枚にまとめる。
+ * 焼く数の上限を越えたコマでは、同じ姿の近い角度の絵（あれば）で代わりに描く。
+ */
+function figure(base: string, step: number, make: (a: number) => Layer[]): Sprite {
+  const key = `${base}|${step}`;
   const hit = sprites.get(key);
   if (hit) { sprites.delete(key); sprites.set(key, hit); return hit; }
-  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
-  for (const { b, dx, dy } of layers) {
-    x0 = Math.min(x0, dx - b.ax); y0 = Math.min(y0, dy - b.ay);
-    x1 = Math.max(x1, dx - b.ax + b.canvas.width); y1 = Math.max(y1, dy - b.ay + b.canvas.height);
+  if (budget <= 0) {
+    for (let d = 1; d <= FIG_STEPS / 2; d++) for (const s of [step - d, step + d]) {
+      const near = sprites.get(`${base}|${(s + FIG_STEPS) % FIG_STEPS}`);
+      if (near) return near;
+    }
   }
-  let sp: Sprite;
-  if (layers.length === 1) sp = { canvas: layers[0].b.canvas, ax: layers[0].b.ax, ay: layers[0].b.ay };
-  else {
-    const cv = document.createElement('canvas');
-    cv.width = Math.ceil(x1 - x0); cv.height = Math.ceil(y1 - y0);
-    const ctx = cv.getContext('2d')!;
-    ctx.imageSmoothingEnabled = false;
-    for (const { b, dx, dy } of layers) ctx.drawImage(b.canvas, Math.round(dx - b.ax - x0), Math.round(dy - b.ay - y0));
-    sp = { canvas: cv, ax: -x0, ay: -y0 };
-  }
+  budget--;
+  const sp = compose(make(step * STEP));
   sprites.set(key, sp);
   if (sprites.size > MAX_SPRITES) sprites.delete(sprites.keys().next().value!);
   return sp;
 }
 
-/** 骸骨兵。step は viewStep の番号。 */
-export function skeletonFigure(step: number, pose: SkPose, frame: number): Sprite {
-  const f = wrap(frame, frames(SK_POSES, pose)), a = step * STEP;
-  const key = `sk|${step}|${pose}|${f}`;
-  if (sprites.has(key)) return compose(key, []);
-  const layers: Layer[] = [{ b: bake(`sk:${pose}:${f}`, skeleton(pose, f), a), dx: 0, dy: 0 }];
-  const tr = skTrail(pose, f);
-  if (tr) layers.push({ b: bakeTrail(`sk:${pose}:${f}`, tr, a, 1, FOE_ARC), dx: 0, dy: 0 });
-  return compose(key, layers);
+/** 何枚かの絵を、足元を揃えて 1 枚にまとめる（足元は最初の絵の原点）。 */
+function compose(layers: Layer[]): Sprite {
+  if (layers.length === 1) return { canvas: layers[0].b.canvas, ax: layers[0].b.ax, ay: layers[0].b.ay };
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  for (const { b, dx, dy } of layers) {
+    x0 = Math.min(x0, dx - b.ax); y0 = Math.min(y0, dy - b.ay);
+    x1 = Math.max(x1, dx - b.ax + b.canvas.width); y1 = Math.max(y1, dy - b.ay + b.canvas.height);
+  }
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil(x1 - x0); cv.height = Math.ceil(y1 - y0);
+  const ctx = cv.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  for (const { b, dx, dy } of layers) ctx.drawImage(b.canvas, Math.round(dx - b.ax - x0), Math.round(dy - b.ay - y0));
+  return { canvas: cv, ax: -x0, ay: -y0 };
 }
+
+/** 立体ひとつ（と、軌跡・炎）の層。 */
+function layers(name: string, m: Model, a: number, opt: { tint?: [number, number] | [number, number, boolean]; trail?: { p: V3; w: number }[] | null; arc?: string; flame?: V3 | null; phase?: number } = {}): Layer[] {
+  const out: Layer[] = [{ b: bake(name, m, a, opt.tint), dx: 0, dy: 0 }];
+  if (opt.flame) { const [px, py] = project(opt.flame, a); out.push({ b: flameSprite(opt.phase ?? 0), dx: Math.round(px), dy: Math.round(py) }); }
+  if (opt.trail) out.push({ b: bakeTrail(name, opt.trail, a, 1, opt.arc ?? FOE_ARC), dx: 0, dy: 0 });
+  return out;
+}
+
+const gearKey = (g: KnGear) => `${Math.max(0, Math.min(2, g.sword))}${Math.max(0, Math.min(2, g.armor))}`;
+
+// ---------------------------------------------------------------------------------------------
+// 騎士
+// ---------------------------------------------------------------------------------------------
 
 /** 騎士（主人公の騎士・NPC の騎士）。松明の炎は止まった姿勢でも生の frame でゆらぐ（ドット絵と同じ）。 */
 export function knightFigure(off: Off, step: number, pose: KnPose, frame: number, gear: KnGear): Sprite {
-  const f = wrap(frame, frames(KN_POSES, pose)), a = step * STEP;
-  const phase = off === 'torch' ? wrap(frame, 4) : 0;
-  const g = `${Math.max(0, Math.min(2, gear.sword))}${Math.max(0, Math.min(2, gear.armor))}`;
-  const key = `kn|${off}|${step}|${pose}|${f}|${phase}|${g}`;
-  if (sprites.has(key)) return compose(key, []);
-  const layers: Layer[] = [{ b: bake(`kn:${off}:${pose}:${f}:${g}`, knight(off, pose, f, 1, gear), a, pose === 'hurt' ? HURT : undefined), dx: 0, dy: 0 }];
-  const fl = knFlame(off, pose, f);
-  if (fl) { const [px, py] = project(fl, a); layers.push({ b: flameSprite(phase), dx: Math.round(px), dy: Math.round(py) }); }
-  const tr = knTrail(pose, f);
-  if (tr) layers.push({ b: bakeTrail(`kn:${pose}:${f}`, tr, a, 1, KNIGHT_ARC), dx: 0, dy: 0 });
-  return compose(key, layers);
+  const f = wrap(frame, frames(KN_POSES, pose)), phase = off === 'torch' ? wrap(frame, 4) : 0, g = gearKey(gear);
+  const name = `kn:${off}:${pose}:${f}:${g}`;
+  return figure(`${name}:${phase}`, step, (a) => layers(name, knight(off, pose, f, 1, gear), a, {
+    tint: pose === 'hurt' ? HURT : undefined, trail: knTrail(pose, f), arc: KNIGHT_ARC, flame: knFlame(off, pose, f), phase,
+  }));
 }
 
 /** 騎士の亡骸（行方知れずの騎士）。錆びて色の抜けた鎧で仰向けに横たわる。 */
 export function knightCorpseFigure(step: number): Sprite {
-  const key = `knc|${step}`;
-  if (sprites.has(key)) return compose(key, []);
-  return compose(key, [{ b: bake('knc', knightCorpse(), step * STEP, CORPSE_TINT), dx: 0, dy: 0 }]);
+  return figure('knc', step, (a) => layers('knc', knightCorpse(), a, { tint: KNIGHT_CORPSE_TINT }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// 住民
+// ---------------------------------------------------------------------------------------------
+
+const lookKey = (l: Look) => `${l.sex}${l.age}${l.job}${l.hair}.${l.skin}.${l.cloth}${l.sick ? 's' : ''}${l.armor ?? ''}`;
+const toLook = (l: ResidentLook, extra: Partial<Look> = {}): Look => ({ sex: l.sex, age: l.age, job: l.job, hair: l.hair, skin: l.skin, cloth: l.cloth, ...extra });
+
+/** 住民（立つ・歩き・働く・攻撃・倒れ）。感染していれば病の色。 */
+export function residentFigure(look: ResidentLook, step: number, pose: 'idle' | 'walk' | 'work' | 'attack' | 'down', frame: number, sick = false): Sprite {
+  const l = toLook(look, sick ? { sick: true } : {}), f = wrap(frame, frames(RES_POSES, pose));
+  const name = `res:${lookKey(l)}:${pose}:${f}`;
+  return figure(name, step, (a) => layers(name, resident(l, pose, f), a));
+}
+
+/** 騎士でない主人公（住民の姿のまま、右手の物と左手の丸盾か松明。鍛冶場の鎧は服の上に）。 */
+export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, step: number, pose: KnPose, frame: number, armorTier = 0, sick = false): Sprite {
+  const l = toLook(look, { ...(sick ? { sick: true } : {}), ...(armorTier > 0 ? { armor: Math.min(2, armorTier) } : {}) });
+  const f = wrap(frame, frames(HERO_POSES, pose)), phase = off === 'torch' ? wrap(frame, 4) : 0;
+  const name = `hero:${lookKey(l)}:${off}:${weapon}:${pose}:${f}`;
+  return figure(`${name}:${phase}`, step, (a) => layers(name, hero(l, off, pose, f, 1, weapon), a, {
+    tint: pose === 'hurt' ? HURT : undefined, trail: heroTrail(l, pose, f), arc: KNIGHT_ARC, flame: heroFlame(l, off, pose, f), phase,
+  }));
+}
+
+/** 住民の亡骸（血の気のない灰へ寄せる。感染していれば病の色）。 */
+export function corpseFigure(look: ResidentLook, step: number, sick = false): Sprite {
+  const l = toLook(look, sick ? { sick: true } : {});
+  const name = `corpse:${lookKey(l)}`;
+  return figure(name, step, (a) => layers(name, corpse(l), a, { tint: CORPSE_TINT }));
+}
+
+/** 起き上がった住民（屍者の姿・その人の見た目に屍者の傷み）。 */
+export function risenFigure(look: ResidentLook, step: number, pose: string, frame: number): Sprite {
+  const l = toLook(look, { risen: true }), f = wrap(frame, frames(UNDEAD_POSES, pose));
+  const name = `risen:${lookKey(l)}:${pose}:${f}`;
+  return figure(name, step, (a) => layers(name, resident(l, pose as never, f), a));
+}
+
+// ---------------------------------------------------------------------------------------------
+// アンデッド
+// ---------------------------------------------------------------------------------------------
+
+const UNDEAD_POSES: Poses = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+/** 屍者：大人の男の体に、屍者の色・起き上がった者の傷み（ドット絵の ZOMBIE_G）。 */
+const ZOMBIE: Look = { sex: 'm', age: 'adult', job: 'none', hair: 0, skin: 0, cloth: 0, zombie: true, risen: true };
+
+interface UndeadDef { poses: Poses; model: (p: string, f: number, v?: UndeadVariant) => Model; trail?: (p: string, f: number) => { p: V3; w: number }[] | null; arc?: string }
+const UNDEAD: Record<UndeadKind, UndeadDef> = {
+  zombie: { poses: UNDEAD_POSES, model: (p, f, v) => resident({ ...ZOMBIE, variant: v }, p as never, f) },
+  skeleton: { poses: SK_POSES, model: (p, f) => skeleton(p as never, f), trail: (p, f) => skTrail(p as never, f) },
+  wraith: { poses: WR_POSES, model: (p, f) => wraith(p as never, f) },
+  altarlord: { poses: LD_POSES, model: (p, f) => lord(p as never, f), trail: (p, f) => ldTrail(p as never, f) },
+  deadknight: { poses: [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 1], ['down', 1]], model: (p, f) => deadKnight(p as never, f), trail: (p, f) => knTrail(p as never, f), arc: KNIGHT_ARC },
+  bloated: { poses: BL_POSES, model: (p, f) => bloated(p as never, f) },
+  banner: { poses: SK_POSES, model: (p, f) => bannerSkel(p as never, f) },
+  hanged: { poses: UNDEAD_POSES, model: (p, f) => resident({ ...ZOMBIE, hanged: true }, p as never, f) },
+  horse: { poses: HS_POSES, model: (p, f) => horse(p as never, f) },
+  dog: { poses: DG_POSES, model: (p, f) => dog(p as never, f) },
+  crow: { poses: CR_POSES, model: (p, f) => crow(p as never, f) },
+  cart: { poses: CT_POSES, model: (p, f) => cart(p as never, f) },
+  bell: { poses: BE_POSES, model: (p, f) => bell(p as never, f) },
+  worm: { poses: WM_POSES, model: (p, f) => wormHead(p as never, f) },
+  tree: { poses: TR_POSES, model: (p, f) => tree(p as never, f) },
+  beetle: { poses: BT_POSES, model: (p, f) => beetle(p as never, f) },
+  armor: { poses: AR_POSES, model: (p, f) => armor(p as never, f) },
+};
+
+/** アンデッド一体（変わり種は屍者だけ）。 */
+export function undeadFigure(kind: UndeadKind, step: number, pose: string, frame: number, variant?: UndeadVariant): Sprite {
+  const d = UNDEAD[kind], v = kind === 'zombie' ? variant : undefined, f = wrap(frame, frames(d.poses, pose));
+  const name = `ud:${kind}:${v ?? ''}:${pose}:${f}`;
+  return figure(name, step, (a) => layers(name, d.model(pose, f, v), a, { trail: d.trail?.(pose, f), arc: d.arc }));
+}
+
+/** 背骨の長虫の節（頭から i 番目。脚の前後は i でずれ、3 つに 1 つは古い血で黒ずむ）。step は節の向き。 */
+export function wormSegFigure(i: number, step: number, frame: number, down = false): Sprite {
+  const kind = down ? 'segdown' : i % 3 === 1 ? 'stain' : 'seg', f = down ? 0 : wrap(frame + i, frames(SEG_POSES, kind));
+  const name = `seg:${kind}:${f}`;
+  return figure(name, step, (a) => layers(name, wormSeg(kind, f), a));
+}
+
+/** 穢れの樹の根：予兆（割れる土。2 コマ）と、突き出た根。 */
+export function rootFigure(spike: boolean, step: number, frame = 0): Sprite {
+  const kind = spike ? 'root' : 'mound', f = wrap(frame, frames(ROOT_POSES, kind));
+  const name = `root:${kind}:${f}`;
+  return figure(name, step, (a) => layers(name, root(kind, f), a));
+}
+
+// ---------------------------------------------------------------------------------------------
+// 動物
+// ---------------------------------------------------------------------------------------------
+
+/** 野の動物（鹿・兎・猪）。 */
+export function animalFigure(kind: AnimalKind, step: number, pose: 'idle' | 'walk' | 'run' | 'down', frame: number): Sprite {
+  const f = wrap(frame, frames(AN_POSES, pose));
+  const name = `an:${kind}:${pose}:${f}`;
+  return figure(name, step, (a) => layers(name, animal(kind, pose, f), a));
 }

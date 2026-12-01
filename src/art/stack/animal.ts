@@ -1,7 +1,7 @@
 // 野の動物（鹿・兎・猪）を積み重ねで作り込む。見本は今のドット絵（pixels.ts の drawDeer・drawRabbit・drawBoar）。
 //   生きた獣なので腐れも光る目もない。目はドット絵と同じ暗い一点（倒れると、より暗い死んだ目）。
 // 姿：立つ 2（二つ目は草を食む・耳を伏せる・鼻で掘る）・歩き 4・走る 4・倒れ（横倒し）。
-import { Model, Part, add, lerp3, hsh, type Mat, type Ramp, type V3 } from '../../src/art/stack/kit';
+import { Model, Part, add, lerp3, hsh, type Mat, type Ramp, type V3 } from './kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const PALE = 0xefe6d0, DEEP = 0x1a120e;

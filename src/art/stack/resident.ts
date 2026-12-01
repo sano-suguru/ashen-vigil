@@ -9,9 +9,9 @@
 // 三体目：男の子（髪 1＝短い髪・肌 1・服 0。務めなし）。背丈 16 のうち頭が 5（ドット絵の RIG_CHILD）。首はなく頭が肩に乗る。
 //   細い胴（大人の 3 分の 2 の幅）・腰までの短い上着（裾は広がらない）・革の帯・細い脚。帽子も道具もない。
 //   働く：深くしゃがみ、両手を代わる代わる前の低い所へ伸ばす。攻撃：拳を胸へ引く → 右足を踏み込んで突く → 腕を下ろす。
-import { Model, Part, laid, hsh, add, lerp3, type V3 } from '../../src/art/stack/kit';
+import { Model, Part, laid, hsh, add, lerp3, type V3 } from './kit';
 
-import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, matsOf, garbOf, type Look, type Garb3 } from './resmats';
+import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, FROST, ASH, WET, TWIG, TWIG_G, matsOf, garbOf, type Look, type Garb3 } from './resmats';
 import { gearOf, headOf, rigJob, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead } from './resgear';
 export type { Look } from './resmats';
 
@@ -42,6 +42,8 @@ export interface Rig {
   reach?: number;
   /** 主人公（騎士でない住民が戦う姿）：左手に丸盾か松明。 */
   hero?: 'shield' | 'torch';
+  /** 主人公の右手の物（ドット絵の heroSprite の weapon）：剣・槍・杖・務めの道具。 */
+  weapon?: 'sword' | 'spear' | 'stick' | 'tool';
   /** 丸盾の面の向き（外側）。 */
   shieldN?: V3;
   /** 手の物を持たない（亡骸。帽子や背の物は残す）。 */
@@ -181,14 +183,16 @@ export function corpse(l: Look, r = 1): Model {
 
 const cache = new Map<string, Model>();
 export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
-  const key = `${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}:${pose}:${f}:${r}`;
+  const key = `${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}${l.armor ?? ''}${l.variant ?? ''}:${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (!m) {
     // 倒れ：道具を体に沿わせた立ち姿を、仰向けに寝かせる（薬師の籠は下ろす）。
     m = pose === 'down' ? laid(build(l, downRig(l), r), 12) : build(l, rigOf(l, pose, f), r);
     if (l.sick) sickSpots(m);
     if (l.risen) risenRot(m);
+    if (l.variant) variantDetail(m, l.variant, f);
     cache.set(key, m);
+    if (cache.size > 900) cache.delete(cache.keys().next().value!); // 住民は見た目の組み合わせが多いので、古い物から捨てる
   }
   return m;
 }
@@ -212,8 +216,40 @@ function risenRot(m: Model): void {
   }
 }
 
+/**
+ * 屍者の変わり種の仕上げ（ドット絵の variantDetail）：凍え屍は上を向いた面の半分に霜、灰被りは体に灰の斑、
+ * 溺れ屍は頭と肩に濡れた光（歩くと場所が変わる＝滴り）、枝絡みは頭と肩から小枝が突き出る（先に葉）。
+ */
+function variantDetail(m: Model, v: NonNullable<Look['variant']>, f: number): void {
+  const top = (i: number) => { const z = Math.floor(i / (m.w * m.d)); return z + 1 >= m.h || !m.mat[i + m.w * m.d]; };
+  let zmax = 0;
+  for (let i = 0; i < m.mat.length; i++) if (m.mat[i]) zmax = Math.max(zmax, Math.floor(i / (m.w * m.d)));
+  const twigs: number[] = [];
+  for (let i = 0; i < m.mat.length; i++) {
+    const mt = m.mat[i];
+    if (!mt || m.mats[mt].flat != null) continue;
+    const x = i % m.w, y = Math.floor(i / m.w) % m.d, z = Math.floor(i / (m.w * m.d));
+    const h = hsh(x, y, z, 31);
+    if (v === 'frost' && top(i) && h < 0.5) m.mat[i] = FROST;
+    else if (v === 'ashen' && h < 0.07) m.mat[i] = ASH;
+    else if (v === 'drowned' && top(i) && z > zmax * 0.6 && hsh(x, y, z + f * 7, 33) < 0.12) m.mat[i] = WET;
+    else if (v === 'thorn' && top(i) && z > zmax * 0.62 && h < 0.03) twigs.push(i);
+  }
+  // 小枝：上を向いた面から、斜め上へ 2〜3 ボクセル。先に葉。
+  for (const [n, i] of twigs.slice(0, 5).entries()) {
+    const x = i % m.w, y = Math.floor(i / m.w) % m.d, z = Math.floor(i / (m.w * m.d));
+    const sx = n % 2 ? 1 : -1;
+    for (let k = 1; k <= 3; k++) {
+      const X = x + Math.round(sx * k * 0.6), Z = z + k;
+      if (X < 0 || X >= m.w || Z >= m.h) break;
+      const at = m.idx(X, y, Z);
+      m.mat[at] = k === 3 ? TWIG_G : TWIG; m.thin[at] = 1; m.part[at] = Part.Extra;
+    }
+  }
+}
+
 /** 病の斑：肌のボクセルの 4 分の 1 ほどを灰緑の斑にする（ドット絵の sickRecolor と同じ割合）。 */
-function sickSpots(m: Model): void {
+export function sickSpots(m: Model): void {
   for (let i = 0; i < m.mat.length; i++) {
     if (m.mat[i] !== SKIN && m.mat[i] !== SKIN_SH) continue;
     const x = i % m.w, y = Math.floor(i / m.w) % m.d, z = Math.floor(i / (m.w * m.d));
@@ -331,7 +367,7 @@ function build(l: Look, g: Rig, r: number): Model {
       // 丸い襟ぐり：首の前を少し開ける（閉じると、頭の下のくぼみが暗い影になり、髭のように見える）。
       if (ly2 > 0.2 && lz > sho - 0.5 - Math.max(0, 0.6 - Math.abs(lx) * 0.5) && Math.abs(lx) < 1.5) return 0;
       if (bib && ly2 > hd - 0.4) return lz > sho - 1.7 ? APRON_D : APRON;
-      return CLOTH;
+      return SH; // ふだんは服の色（鎧を着た主人公は鎧の色）
     });
   } else if (kid) {
     // 子どもの上着：細い胴（ドット絵の胴幅 4 画素）で、くびれも裾の広がりもない。帯のすぐ下で終わり、裾の縁は暗い。
@@ -514,7 +550,8 @@ function build(l: Look, g: Rig, r: number): Model {
         m.cap(Part.Extra, p1, p2, 0.45, STRAW_D);
       }
     }
-    if (g.bare) return m;
+    if (g.hero) gearOf(ctx); // 主人公：左手の丸盾か松明（右手は務めの道具のまま、ほかの武器ならそれ）
+    if (g.bare || (g.hero && g.weapon && g.weapon !== 'tool')) return m;
     // 鎌：短い柄と、大きな三日月の刃。刃は柄の先から前へ伸び、内へ曲がる。内側の研いだ縁は明るい。
     const td = norm(g.tool), hd = g.handR;
     m.cap(Part.ItemR, add(hd, scale(td, -0.9)), add(hd, scale(td, 2.4)), 0.6, WOOD, true);
@@ -564,7 +601,8 @@ function build(l: Look, g: Rig, r: number): Model {
     return 0;
   });
 
-  if (g.bare) return m;
+  if (g.hero) gearOf(ctx);
+  if (g.bare || (g.hero && g.weapon && g.weapon !== 'tool')) return m;
   // 鍬：長い木の柄。先の鉄の刃は柄と直角に、刃先を前（使う人の側）へ向ける。
   const td = norm(g.tool);
   const a = add(g.handR, scale(td, -5)), b = add(g.handR, scale(td, 8.2));

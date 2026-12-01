@@ -2,7 +2,7 @@
 //   屍肉を食って肥えた、手のひらより大きな甲虫（長さ 6 ほど）。黒く艶のある殻に、骨のような白い筋（割れた羽の筋）。
 //   脚は左右に三本ずつ、顎は鋏のように大きい（噛む時に左右へ開く）。鈍く光る目、後ろへ反る触角。
 // 姿：歩き 4（脚が互い違いに動く）・攻撃 3（顎を開いて噛む・かじる）・構え・よろめき 2・倒れ（仰向けに転がり、脚を天へ縮める）。
-import { Model, Part, add, type Mat, type Ramp, type V3 } from '../../src/art/stack/kit';
+import { Model, Part, add, type Mat, type Ramp, type V3 } from './kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const PALE = 0xefe6d0, DEEP = 0x1a120e;

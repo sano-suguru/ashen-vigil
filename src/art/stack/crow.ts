@@ -3,7 +3,7 @@
 //   翼は前縁から風切り羽が垂れ、ところどころ抜けて隙間があり、羽の抜けた所に骨がのぞく。尾はぼろぼろの扇。
 // 姿：歩き 4（飛んで羽ばたく：上・中・下・中）・攻撃 3（舞い上がって翼を高く上げ嘴を開く → 翼をすぼめて急降下 2）・
 //   構え（地にとまる）・よろめき 2（とまる → ついばむ）・倒れ（仰向けに転がり、翼を地に投げ出す）。
-import { Model, Part, hsh, add, type Mat, type Ramp, type V3 } from '../../src/art/stack/kit';
+import { Model, Part, hsh, add, type Mat, type Ramp, type V3 } from './kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const PALE = 0xefe6d0, DEEP = 0x1a120e;
