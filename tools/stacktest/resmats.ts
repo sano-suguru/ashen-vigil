@@ -48,6 +48,8 @@ export interface Garb3 {
   pouch?: boolean;
   /** 肩を覆う短いケープ（鐘つきの紫・老いた女の肩掛け）。色の組の番号（CAPE か SHAWL）。 */
   capelet?: number;
+  /** 膝までの外套（祓い手の灰の外套。前は開く）。色は頭巾と同じ HOOD。 */
+  mantle?: boolean;
   /** 背負子（行商人）。 */
   pack?: boolean;
   /** 背の矢筒（狩人）。 */
@@ -72,6 +74,8 @@ export function garbOf(l: Look): Garb3 {
     case 'gravekeeper': g.robe = true; g.shirt = 0x2e2b30; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'hood'; g.hatCol = 0x2e2b30; g.belt = 'rope'; break; // 黒い長衣と頭巾・鋤
     case 'peddler': g.pack = true; g.hat = 'brim'; g.hatCol = 0x3b3a37; break; // 平たいつばの旅の帽子・背負子・杖
     case 'bellringer': g.capelet = CAPE; g.belt = 'rope'; g.coil = true; break; // 肩のケープ・手鐘・腰の縄
+    // 祓い手：暗い上着とズボンに、膝までの灰の外套と頭巾、鎖の香炉（司祭の長衣・聖印とは別の形）。
+    case 'exorcist': g.mantle = true; g.hat = 'hood'; g.hatCol = 0x8a8478; g.shirt = 0x2e2b30; g.sleeve = 'hood'; g.skirt = false; break;
     case 'hunter': g.hat = 'hood'; g.hatCol = 0x4d5338; g.quiver = true; break; // 緑の頭巾・背の矢筒・左手の弓
     default: break;
   }

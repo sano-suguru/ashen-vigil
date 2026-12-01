@@ -3,7 +3,7 @@
 import { Part, hsh, add, lerp3, type V3 } from './kit';
 import {
   SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
-  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE,
+  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE,
 } from './resmats';
 import type { Ctx, Rig, ResPose } from './resident3d';
 import type { Look } from './resmats';
@@ -56,6 +56,7 @@ export function rigJob(l: Look, pose: ResPose, f: number): Rig {
     case 'gravekeeper': return rigGrave(l, pose, f);
     case 'peddler': return rigPeddler(l, pose, f);
     case 'bellringer': return rigBell(l, pose, f);
+    case 'exorcist': return rigBell(l, pose, f); // 香炉も手鐘と同じく、下げて振る
     default: return rest(l);
   }
 }
@@ -677,6 +678,7 @@ export function gearOf(c: Ctx): void {
     case 'gravekeeper': spade(c); break;
     case 'peddler': if (!c.g.noBasket) pack(c); stick(c, c.g.reach); break;
     case 'bellringer': bell(c); break;
+    case 'exorcist': mantle(c); censer(c); break;
     default: break;
   }
 }
@@ -920,4 +922,56 @@ function bell(c: Ctx): void {
     return dz > 2.6 ? GOLD : BRONZE;
   });
   m.ell(Part.ItemR, add(bt, [0, 0, -3.5]), 0.55, 0.55, 0.55, IRON_D); // 舌
+}
+
+/**
+ * 膝までの外套（祓い手）：肩から膝へ広がる一枚の布。前は開いて、黒い上着と帯と脚が見える（ドット絵：正面は前の
+ * 両脇だけ、横と背は体を覆う）。裾は裂けて不揃い、背の縦の襞は暗い一段。歩くと脚に押されて裾が前後へ伸びる。
+ * 布は殻として作る（中を詰めると、前の開きから見える上着を潰す）。
+ */
+function mantle(c: Ctx): void {
+  const { m, Ti, sho, belt, hip, fem } = c;
+  const k = fem ? 0.92 : 1, hem = hip - 4.4;
+  m.fill(Part.Extra, [-6, -6, hem - 1], [6, 7, sho + 1.5], (x, y, z) => {
+    const [lx, ly, lz] = Ti(x, y, z);
+    if (lz > sho + 0.7 || z < hem - 0.6) return 0;
+    let hw: number, hdF: number, hdB: number;
+    if (lz > sho - 1.4) { hw = (3.9 - (lz - (sho - 1.4)) * 0.85) * k; hdF = hdB = 1.95; }
+    else if (lz > belt) { hw = 4.0 * k; hdF = hdB = 2.0; }
+    else {
+      const t = Math.min(1, (belt - z) / (belt - hem));
+      hw = (4.05 + t * 0.8) * k;
+      const [fr, bk] = legSpan(c, z);
+      hdF = Math.max(2.05 + t * 0.4, fr + 0.4); hdB = Math.max(2.05 + t * 0.4, -bk + 0.4);
+    }
+    const yy = lz > belt ? ly : y, xx = lz > belt ? lx : x;
+    const q = (xx / hw) ** 2 + (yy / (yy > 0 ? hdF : hdB)) ** 2;
+    if (q > 1 || q < 0.55) return 0;
+    if (yy > 0.6 && Math.abs(xx) < 1.7 + Math.max(0, belt - lz) * 0.12) return 0; // 前の開き
+    const torn = z < hem + 1.1 && hsh(Math.atan2(yy, xx) * 3, 0, 0, 31) < (hem + 1.1 - z) / 1.4;
+    if (torn) return 0;
+    if (lz < sho - 1 && yy < -0.5 && (((Math.atan2(yy, xx) / (2 * Math.PI)) * 9) % 1 + 1) % 1 < 0.25) return HOOD_D; // 背の襞
+    return z < hem + 0.5 ? HOOD_D : HOOD;
+  });
+}
+
+/**
+ * 香炉：鎖で吊った青銅の炉。鎖だけを傾け、炉はまっすぐ吊るす（ドット絵と同じ）。炉の口に火の点（光る）、
+ * 上へ煙が立ちのぼる（網目で半ば透ける）。鎖は芯のある細い棒。
+ */
+function censer(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR;
+  const end = add(hd, scale(td, 3.4));
+  rod(c, Part.ItemR, hd, end, IRON_D, 0.45);
+  const cc = add(end, [0, 0, -1.3]); // 炉の真ん中
+  m.fill(Part.ItemR, add(cc, [-2, -2, -2]), add(cc, [2, 2, 2]), (x, y, z) => {
+    const dx = x - cc[0], dy = y - cc[1], dz = z - cc[2], rr = Math.hypot(dx, dy);
+    if (dz > 0.9 || dz < -1.3) return 0;
+    if (dz > 0.25) return rr < 1.05 - (dz - 0.25) * 0.9 ? (dz > 0.6 ? GOLD : BRONZE) : 0; // 蓋（透かし）
+    return rr < Math.sqrt(Math.max(0, 1 - (dz / 1.3) ** 2)) * 1.35 ? (dz > 0 ? GOLD : BRONZE) : 0; // 丸い炉
+  });
+  m.ell(Part.ItemR, add(cc, [0.55, 0.45, 0.35]), 0.5, 0.5, 0.45, EMBER); // 透かしからのぞく火
+  for (const [ox, oy, oz, rad] of [[0.4, 0.2, 1.7, 0.6], [0.0, 0.5, 2.7, 0.7], [0.7, 0.3, 3.8, 0.75], [1.3, 0.1, 4.9, 0.7]] as [number, number, number, number][])
+    m.ell(Part.Extra, add(cc, [ox, oy, oz]), rad, rad, rad * 0.9, SMOKE);
 }
