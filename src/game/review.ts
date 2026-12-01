@@ -222,6 +222,7 @@ export function continueAsDrifter(g: Game, dead: Resident): Resident {
   g.note(o, `${dead.name}の死の後、その土地に流れ着いた。`);
   Hero.possess(g, o);
   g.body.carrying = { food: DRIFTER_FOOD };
+  g.body.gifts = undefined;
   g.lifeOver = null;
   g.life.lives.push(o.id);
   g.life.since = g.clock.day;

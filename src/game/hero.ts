@@ -149,6 +149,7 @@ export function possess(g: Game, r: Resident, place = true): void {
   k.channel = null;
   k.inside = null;
   k.carrying = {};
+  k.gifts = undefined;
   k.corpse = null;
   if (place) {
     if (r.inside != null) {

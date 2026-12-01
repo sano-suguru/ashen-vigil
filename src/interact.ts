@@ -4,7 +4,7 @@ import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight,
 import type { UI, DialogOption } from './ui/ui';
 import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall, bodyDist } from './game/buildings';
 import { priorityBlocker, canAfford, priorityCost, priorityName, tier } from './game/village';
-import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, takeFood, load, carryText, carryMax, startHerb, lordName, forgeIron, gearName } from './game/expedition';
+import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, startHerb, lordName, forgeIron, gearName } from './game/expedition';
 import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
 import { personLabel } from './game/lines';
@@ -623,7 +623,7 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
     const food = (g.body.carrying.food ?? 0) + (own ? own.stock.food : 0);
     // 運ぶ・届ける（設計書 §14）。札が「納める」なので、一番上に置く（§31）。
     if (canDeliverAt(g, b)) {
-      opts.push({ label: `運んできた物を${s.name}に納める`, note: `（${carryText(g)}）`, action: () => { ui.toast(deliver(g, s)); close(ui, g); } });
+      opts.push({ label: `運んできた物を${s.name}に納める`, note: `（${deliverText(g, s.id)}）`, action: () => { ui.toast(deliver(g, s)); close(ui, g); } });
     }
     opts.push({ label: '食料を口にする', note: `（${bound ? '蓄えの' : '運んでいる'}食料 ${Math.floor(food)}）`, disabled: food < 1, action: () => { ui.toast(eat(g, own)); close(ui, g); } });
     if (bound) {

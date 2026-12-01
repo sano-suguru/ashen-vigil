@@ -488,6 +488,8 @@ export interface Body {
   healedDay: number;
   /** 運んでいる鉄と食料（合わせて CARRY_MAX まで）。 */
   carrying: Partial<Stock>;
+  /** 運んでいる物のうち、礼にもらった物とくれた集落（行商人。くれた集落には納め直せない。§26）。 */
+  gifts?: { sid: number; res: keyof Stock; n: number }[];
   /** 武具の段階。剣 0..2、鎧 0..2、盾 0..1。 */
   gear: Gear;
   /** 手を動かしている作業（漁る・祭壇を壊す）。動くと止まる。 */
@@ -533,6 +535,8 @@ export interface Drop {
   y: number;
   res: Resource;
   amt: number;
+  /** 礼にもらった物なら、くれた集落（拾っても、その集落には納め直せない）。 */
+  giftSid?: number;
 }
 
 /** 鍛冶屋が打っている物。 */
