@@ -1,6 +1,7 @@
 // 人に見せるためのゲーム画面のスクショを撮る（第1〜第6段階の場面）。
 // 先に npm run dev を起動しておく（開発時だけある window.__av を使う）。出力は tools/screens/out/game/。
 // 見栄えのため、資材を足して数日分早送りし、夜の襲撃はアンデッドと騎士の位置を並べて撮る。
+// 場面ごとの寄せは、ゲームと同じ「騎士の背丈が画面の高さに占める割合」（cam.frame。ゲームで選べる 0.09〜0.15 の中）で決め、fit で寄せ具合に直す（設計書 §10）。
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -100,7 +101,7 @@ async function partB(p) {
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     g.body.x = g.world.vx + 20; g.body.y = g.world.vy + 60;
-    r.cam.zoom = 2.0; r.cam.rotIndex = 1; r.cam.angle = Math.PI / 4;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 1; r.cam.angle = Math.PI / 4;
     r.cam.x = g.body.x; r.cam.y = g.body.y - 20;
   });
   await p.waitForTimeout(1500);
@@ -111,7 +112,7 @@ async function partB(p) {
     const res = g.residents.find((x) => x.alive && x.inside == null && x.age >= 15) ?? g.residents[0];
     res.task = null; res.moving = false;
     g.body.x = res.x - 14; g.body.y = res.y + 10;
-    r.cam.zoom = 3.2; r.cam.x = g.body.x; r.cam.y = g.body.y;
+    r.cam.frame = 0.107; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y;
   });
   await p.waitForTimeout(500);
   await p.keyboard.press('KeyF');
@@ -151,7 +152,7 @@ async function partB(p) {
     g.body.action = 'attack'; g.body.actionT = 0.3; g.body.hitDone = true;
     g.addFx({ kind: 'slash', x: kx, y: ky, z: 10, life: 0.6, angle: g.body.facing });
     g.addFx({ kind: 'blood', x: z.x, y: z.y, z: 10, life: 0.8 });
-    r.cam.zoom = 2.8; r.cam.x = kx - ox * 20; r.cam.y = ky - oy * 20;
+    r.cam.frame = 0.093; r.cam.fit(innerHeight); r.cam.x = kx - ox * 20; r.cam.y = ky - oy * 20;
   });
   await p.waitForTimeout(150);
   if (await shot(p, 'b', '05_night_raid')) return;
@@ -160,7 +161,7 @@ async function partB(p) {
     const { game: g, renderer: r } = window.__av;
     g.undead.length = 0;
     g.body.x = g.world.vx; g.body.y = g.world.vy + 40;
-    r.cam.zoom = 2.0; r.cam.x = g.body.x; r.cam.y = g.body.y - 30; r.cam.rotIndex = 7; r.cam.angle = -Math.PI / 4;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y - 30; r.cam.rotIndex = 7; r.cam.angle = -Math.PI / 4;
   });
   await p.waitForTimeout(1200);
   if (await shot(p, 'b', '06_village_night')) return;
@@ -185,7 +186,7 @@ async function partB(p) {
     for (const u of g.undead) if (u.leash === s.id) { const a = Math.random() * 6.28; u.x = pile.x + 50 + Math.cos(a) * 20; u.y = pile.y - 20 + Math.sin(a) * 14; }
     window.__ex.startSalvage(g, i);
     g.body.channel.t = 1.8;
-    r.cam.zoom = 2.8; r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = g.body.x + 20; r.cam.y = g.body.y - 10;
+    r.cam.frame = 0.093; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = g.body.x + 20; r.cam.y = g.body.y - 10;
   });
   await p.waitForTimeout(900);
   if (await shot(p, 'b', '07_ruin_salvage')) return;
@@ -202,7 +203,7 @@ async function partB(p) {
     const lord = window.__ex.lordOf(g, s.id);
     if (lord) { lord.x = s.altarX; lord.y = s.altarY + 42; lord.winding = true; lord.attackT = 0.7; lord.sweepA = Math.PI / 2; lord.hp = lord.maxHp * 0.62; lord.dir = 0; }
     g.body.facing = -Math.PI / 2; g.body.blocking = true; g.body.hp = 58;
-    r.cam.zoom = 3.0; r.cam.x = s.altarX; r.cam.y = s.altarY + 40;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = s.altarX; r.cam.y = s.altarY + 40;
   });
   await p.evaluate(() => { window.__upd2 = window.__av.game.update; window.__av.game.update = () => {}; });
   await p.waitForTimeout(700);
@@ -222,7 +223,7 @@ async function partB(p) {
     g.body.gear = { sword: 1, armor: 1, shield: 0 };
     if (!g.residents.some((x) => x.alive && x.job === 'blacksmith')) { const x = g.living.find((o) => o.age >= 15 && o.job !== 'priest'); x.job = 'blacksmith'; x.look = { ...x.look, job: 'blacksmith' }; }
     g.body.x = sm.doorX; g.body.y = sm.doorY - 4; g.residents.forEach((x) => { if (Math.hypot(x.x - sm.doorX, x.y - sm.doorY) < 40) { x.x += 60; x.task = null; } }); g.body.offhand = 'shield';
-    r.cam.zoom = 3.2; r.cam.x = sm.x; r.cam.y = sm.y + 20;
+    r.cam.frame = 0.107; r.cam.fit(innerHeight); r.cam.x = sm.x; r.cam.y = sm.y + 20;
   });
   await p.waitForTimeout(600);
   await p.keyboard.press('KeyF');
@@ -241,7 +242,7 @@ async function partB(p) {
     const res = g.living.filter((x) => x.age >= 15).slice(0, 2);
     res.forEach((x, k) => { x.inside = null; x.x = s.x + 30 + k * 16; x.y = s.y - 10; x.task = null; x.state = 'work'; });
     g.body.x = s.x; g.body.y = s.y + 70; g.body.offhand = 'torch';
-    r.cam.zoom = 2.4; r.cam.x = s.x; r.cam.y = s.y + 20;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = s.x; r.cam.y = s.y + 20;
   });
   await p.waitForTimeout(1000);
   if (await shot(p, 'b', '10_purified')) return;
@@ -260,7 +261,7 @@ async function partB(p) {
     for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
     for (let i = 0; i < 30 * 8; i++) g.update(1 / 30, null);
     if (n) { n.x = g.body.x + 24; n.y = g.body.y - 6; n.patrol = -1; }
-    r.cam.zoom = 2.2; r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = v.x + 20; r.cam.y = v.y + 30;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = v.x + 20; r.cam.y = v.y + 30;
   });
   await p.waitForTimeout(900);
   if (await shot(p, 'b', '11_other_village')) return;
@@ -275,7 +276,7 @@ async function partB(p) {
     g.body.x = mx; g.body.y = my;
     who.forEach((x, k) => { x.inside = null; x.x = mx - 24 - k * 16; x.y = my + 8 + k * 10; x.path = []; });
     for (let i = 0; i < 30; i++) g.update(1 / 30, { mx: 0.6, my: 0.2, aimX: g.body.x + 10, aimY: g.body.y, attack: false, block: false, dodge: false, swap: false });
-    r.cam.zoom = 3.0; r.cam.x = g.body.x - 20; r.cam.y = g.body.y;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = g.body.x - 20; r.cam.y = g.body.y;
   });
   await p.waitForTimeout(800);
   if (await shot(p, 'b', '12_escort')) return;
@@ -297,7 +298,7 @@ async function partB(p) {
     // 扉の前の住民はよけてもらう。
     window.__upd3 = g.update; g.update = () => {};
     for (const x of g.residents) if (x.alive && Math.hypot(x.x - ch.doorX, x.y - ch.doorY) < 60) { x.x += 90; x.y += 40; x.task = null; x.sayText = null; }
-    r.cam.zoom = 3.0; r.cam.x = ch.x; r.cam.y = ch.y + 30;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = ch.x; r.cam.y = ch.y + 30;
   });
   await p.waitForTimeout(600);
   await p.keyboard.press('KeyF');
@@ -318,7 +319,7 @@ async function partB(p) {
     for (let i = 0; i < 4; i++) g.update(1 / 30, null);
     g.body.x = s.altarX + 10; g.body.y = s.altarY + 70;
     for (let i = 0; i < 20; i++) g.update(1 / 30, null);
-    r.cam.zoom = 2.2; r.cam.x = s.x; r.cam.y = (s.y + s.altarY) / 2 + 20;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = s.x; r.cam.y = (s.y + s.altarY) / 2 + 20;
   });
   await p.waitForTimeout(1800);
   if (await shot(p, 'b', '15_special_place')) return;
@@ -380,7 +381,7 @@ async function partB(p) {
     if (pr) { pr.inside = null; pr.x = cs[0].x + 4; pr.y = cs[0].y + 10; pr.task = { kind: 'rite', phase: 1, t: 2, targetId: cs[0].id, x: cs[0].x, y: cs[0].y }; pr.state = 'work'; pr.dir = 3; }
     g.body.x = gp.x + 46; g.body.y = gp.y + gp.d / 2 + 30; g.body.offhand = 'shield';
     window.__upd5 = g.update; g.update = () => {};
-    r.cam.zoom = 3.0; r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = gp.x + 10; r.cam.y = gp.y + 10;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = gp.x + 10; r.cam.y = gp.y + 10;
   });
   await p.waitForTimeout(900);
   if (await shot(p, 'b', '18_funeral')) return;
@@ -411,7 +412,7 @@ async function partB(p) {
     c.x = g.body.x; c.y = g.body.y;
     F.shoulder(g, c);
     for (let i = 0; i < 20; i++) g.update(1 / 30, { mx: -1, my: 0, aimX: g.body.x - 10, aimY: g.body.y, attack: false, block: false, dodge: false, swap: false });
-    r.cam.zoom = 3.2; r.cam.x = g.body.x; r.cam.y = g.body.y - 6;
+    r.cam.frame = 0.107; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y - 6;
   });
   await p.waitForTimeout(700);
   if (await shot(p, 'b', '20_carry_corpse')) return;
@@ -425,7 +426,7 @@ async function partB(p) {
     F.infect(g, v);
     v.task = null; v.moving = false; v.inside = null;
     k.x = v.x - 14; k.y = v.y + 10;
-    r.cam.zoom = 3.4; r.cam.x = k.x; r.cam.y = k.y;
+    r.cam.frame = 0.113; r.cam.fit(innerHeight); r.cam.x = k.x; r.cam.y = k.y;
     window.__upd6 = g.update; g.update = () => {};
   });
   await p.waitForTimeout(400);
@@ -450,7 +451,7 @@ async function partB(p) {
     g.body.x = house.doorX + 10; g.body.y = house.doorY + 10; g.body.offhand = 'torch'; g.body.facing = Math.PI / 2;
     for (let i = 0; i < 6; i++) g.update(1 / 30, null);
     window.__upd7 = g.update; g.update = () => {};
-    r.cam.zoom = 3.0; r.cam.x = house.doorX; r.cam.y = house.doorY + 30;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = house.doorX; r.cam.y = house.doorY + 30;
   });
   await p.waitForTimeout(900);
   if (await shot(p, 'b', '22_risen')) return;
@@ -466,7 +467,7 @@ async function partB(p) {
     for (let i = 0; i < 12; i++) window.__fu.updateBlight(g, true);
     g.siteState[s.id].guardDay = g.clock.day;
     g.body.x = s.x + s.r + 200; g.body.y = s.y + 120;
-    r.cam.zoom = 2.0; r.cam.x = s.x + s.r * 0.9; r.cam.y = s.y + 40;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = s.x + s.r * 0.9; r.cam.y = s.y + 40;
   });
   await p.waitForTimeout(1500);
   if (await shot(p, 'b', '23_blight')) return;
@@ -484,7 +485,7 @@ async function partB(p) {
     for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
     g.undead = g.undead.filter((u) => u.leash == null || Math.hypot(u.x - v.x, u.y - v.y) > 400);
     window.__fallen = v.id;
-    r.cam.zoom = 2.4; r.cam.x = v.x; r.cam.y = v.y + 20;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = v.x; r.cam.y = v.y + 20;
   });
   await p.waitForTimeout(1200);
   if (await shot(p, 'b', '24_fallen_ruin')) return;
@@ -512,7 +513,7 @@ async function partB(p) {
     ['drowned', 'ashen', 'frost', 'thorn'].forEach((v, i) => { const u = g.spawnUndead('zombie', cx - 60 + i * 40, cy + 34 + (i % 2) * 10, -1); u.variant = v; u.dir = 0; u.moving = true; });
     for (let i = 0; i < 4; i++) g.update(1 / 30, null);
     window.__upd9 = g.update; g.update = () => {};
-    r.cam.zoom = 3.0; r.cam.x = cx; r.cam.y = cy + 30;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = cx; r.cam.y = cy + 30;
   });
   await p.waitForTimeout(900);
   if (await shot(p, 'b', '26_variants_deadknight')) return;
@@ -525,7 +526,7 @@ async function partB(p) {
     while (g.clock.t < 60) g.update(1 / 30, null);
     g.weather = 'fog'; g.applyWeather(); g.banner = null;
     g.body.x = g.home.x; g.body.y = g.home.y + 50;
-    r.cam.zoom = 2.2; r.cam.x = g.body.x; r.cam.y = g.body.y - 20;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y - 20;
   });
   await p.waitForTimeout(1500);
   if (await shot(p, 'b', '27_fog')) return;
@@ -536,7 +537,7 @@ async function partB(p) {
     const rv = g.world.rivers[0];
     const pt = rv.pts.reduce((best, q) => (Math.hypot(q.x - g.home.x, q.y - g.home.y) < Math.hypot(best.x - g.home.x, best.y - g.home.y) ? q : best), rv.pts[0]);
     g.body.x = pt.x; g.body.y = pt.y;
-    r.cam.zoom = 2.4; r.cam.x = pt.x; r.cam.y = pt.y;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = pt.x; r.cam.y = pt.y;
   });
   await p.waitForTimeout(1500);
   if (await shot(p, 'b', '28_frozen_river')) return;
@@ -572,7 +573,7 @@ async function partB(p) {
     g.body.x = s.altarX + 30; g.body.y = s.altarY + 40; g.body.offhand = 'shield';
     window.__upd10 = g.update; g.update = () => {};
     window.__sitec = s.id;
-    r.cam.zoom = 2.6; r.cam.x = (b0.x + s.altarX) / 2; r.cam.y = (b0.y + s.altarY) / 2 + 10;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = (b0.x + s.altarX) / 2; r.cam.y = (b0.y + s.altarY) / 2 + 10;
   });
   await p.waitForTimeout(1400);
   if (await shot(p, 'b', '32_priest_cleansing')) return;
@@ -607,7 +608,7 @@ async function sixth(b, errs) {
     while (g.clock.t < 120) g.update(1 / 30, null);
     g.weather = 'clear'; g.applyWeather(); g.banner = null;
     const k = g.body;
-    r.cam.zoom = 3.0; r.cam.x = k.x; r.cam.y = k.y;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = k.x; r.cam.y = k.y;
   });
   await p.waitForTimeout(1500);
   if (await shot(p, 'c', '36_commoner_child')) return;
@@ -629,7 +630,7 @@ async function sixth(b, errs) {
     g.body.x = farm.x - 10; g.body.y = farm.y + 14;
     farm.growth = 0.4;
     W.startFarm(g, farm);
-    r.cam.zoom = 3.2; r.cam.x = g.body.x; r.cam.y = g.body.y;
+    r.cam.frame = 0.107; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y;
   });
   await p.waitForTimeout(1500);
   if (await shot(p, 'c', '38_work_farm')) return;
@@ -669,7 +670,7 @@ async function sixth(b, errs) {
     ad.forEach((x, i) => { x.job = jobs[i]; x.look = { ...x.look, job: jobs[i] }; x.inside = null; x.x = s.x - 60 + i * 28; x.y = s.y + 70; x.task = null; x.dir = 0; });
     window.__upd6 = g.update; g.update = () => {};
     g.body.x = s.x; g.body.y = s.y + 110;
-    r.cam.zoom = 3.4; r.cam.x = s.x; r.cam.y = s.y + 80;
+    r.cam.frame = 0.113; r.cam.fit(innerHeight); r.cam.x = s.x; r.cam.y = s.y + 80;
   });
   await p.waitForTimeout(1300);
   if (await shot(p, 'c', '42_new_jobs')) return;
@@ -710,7 +711,7 @@ async function oath(b, errs) {
     g.body.x = ch.doorX; g.body.y = ch.doorY + 4;
     window.__updD = g.update; g.update = () => {};
     for (const x of g.residents) if (x.alive && x.id !== h.id && Math.hypot(x.x - ch.doorX, x.y - ch.doorY) < 60) { x.x += 90; x.y += 40; x.task = null; x.sayText = null; }
-    r.cam.zoom = 3.0; r.cam.x = ch.x; r.cam.y = ch.y + 30;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = ch.x; r.cam.y = ch.y + 30;
   });
   await p.waitForTimeout(600);
   await p.keyboard.press('KeyF');
@@ -734,7 +735,7 @@ async function oath(b, errs) {
     W.startSwear(g, s);
     for (let i = 0; i < 30 * 8; i++) g.update(1 / 30, null);
     g.banner = null;
-    r.cam.zoom = 3.4; r.cam.x = g.body.x; r.cam.y = g.body.y;
+    r.cam.frame = 0.113; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y;
     window.__av.ui.self(g);
   });
   await p.waitForTimeout(1500);
@@ -751,7 +752,7 @@ async function oath(b, errs) {
     let n = 0;
     while (!g.body.dead && n++ < 30 * 20) g.update(1 / 30, null);
     for (let i = 0; i < 20; i++) g.update(1 / 30, null);
-    r.cam.zoom = 3.0; r.cam.x = g.body.x; r.cam.y = g.body.y;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y;
   });
   await p.waitForTimeout(1200);
   if (await shot(p, 'd', '46_knight_death')) return;
@@ -792,7 +793,7 @@ async function emptyWorld(b, errs) {
     g.undead = g.undead.filter((u) => Math.hypot(u.x - home.x, u.y - home.y) > 700);
     g.body.hp = g.body.maxHp;
     for (const o of g.residents) if (o.id === g.body.rid) o.infectedDay = null;
-    r.cam.zoom = 2.6; r.cam.x = home.x; r.cam.y = home.y + 20;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.x = home.x; r.cam.y = home.y + 20;
   });
   await p.waitForTimeout(1500);
   if (await shot(p, 'e', '48_all_fallen')) return;
@@ -811,7 +812,7 @@ async function emptyWorld(b, errs) {
     g.body.x = s.x + 26; g.body.y = s.y + 50;
     for (let i = 0; i < 20; i++) g.update(1 / 30, null);
     g.undead = g.undead.filter((u) => Math.hypot(u.x - s.x, u.y - s.y) > 700);
-    r.cam.zoom = 3.4; r.cam.x = s.x; r.cam.y = s.y + 45;
+    r.cam.frame = 0.113; r.cam.fit(innerHeight); r.cam.x = s.x; r.cam.y = s.y + 45;
   });
   await p.waitForTimeout(1200);
   if (await shot(p, 'e', '49_ruin_camp')) return;
@@ -826,7 +827,7 @@ async function emptyWorld(b, errs) {
     while (g.clock.day === d && n++ < 200) g.update(1 / 30, null);
     for (let i = 0; i < 60; i++) g.update(1 / 30, null);
     const s = g.settlement(g.homeSid);
-    r.cam.zoom = 2.8; r.cam.x = s.x; r.cam.y = s.y + 10;
+    r.cam.frame = 0.093; r.cam.fit(innerHeight); r.cam.x = s.x; r.cam.y = s.y + 10;
   });
   await p.waitForTimeout(1500);
   if (await shot(p, 'e', '50_resettled')) return;
@@ -851,7 +852,7 @@ async function emptyWorld(b, errs) {
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     for (let i = 0; i < 30; i++) g.update(1 / 30, null);
-    r.cam.zoom = 3.0; r.cam.x = g.body.x; r.cam.y = g.body.y - 30;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = g.body.x; r.cam.y = g.body.y - 30;
   });
   await p.waitForTimeout(1200);
   if (await shot(p, 'e', '52_drifter_start')) return;
@@ -891,7 +892,7 @@ async function gates(b, errs) {
     window.__out = [ox / l, oy / l];
     g.body.x = gate.x + (ox / l) * 14; g.body.y = gate.y + (oy / l) * 14 + 4; g.body.offhand = 'torch';
     for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
-    r.cam.zoom = 4; r.cam.rotIndex = 2; r.cam.angle = Math.PI / 2; r.cam.x = gate.x; r.cam.y = gate.y;
+    r.cam.frame = 0.133; r.cam.fit(innerHeight); r.cam.rotIndex = 2; r.cam.angle = Math.PI / 2; r.cam.x = gate.x; r.cam.y = gate.y;
   });
   await p.waitForTimeout(1200);
   if (await shot(p, 'f', '53_gate_day')) return;

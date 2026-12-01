@@ -112,7 +112,7 @@ ui.onVolume = (v) => {
 };
 input.onGesture = () => audio.unlock();
 
-// 画面の効果（光・にじみ・ぼかし・霧）と fps の表示。URL に ?fps を付けても fps が出る。
+// 画面の効果（光・にじみ・霧）と fps の表示。URL に ?fps を付けても fps が出る。
 ui.fxAvailable = !!renderer.post;
 try {
   const fx = localStorage.getItem('ashen-vigil-fx');
@@ -329,7 +329,7 @@ function frame(dt: number): void {
   if (!paused) {
     if (input.wasPressed('KeyQ')) renderer.cam.rotate(1);
     if (input.wasPressed('KeyE')) renderer.cam.rotate(-1);
-    if (input.wheel) renderer.cam.zoom = clamp(renderer.cam.zoom - input.wheel * 0.2, 2.0, 3.6);
+    if (input.wheel) renderer.cam.zoomBy(input.wheel, window.innerHeight);
 
     if (game.resting) {
       // 夕方まで早送り。

@@ -1032,7 +1032,7 @@ export class UI {
       { label: '音を小さく', action: () => setVol(-0.1) },
       {
         label: '画面の効果を切り替える',
-        note: '（光・にじみ・ぼかし・霧）',
+        note: '（光・にじみ・霧）',
         disabled: !this.fxAvailable,
         action: () => {
           this.fxLevel = order[(order.indexOf(this.fxLevel) + 1) % order.length];

@@ -1,15 +1,11 @@
 // 仕上げ（後処理）。Canvas 2D で描いた場面の絵を WebGL に渡し、
-// 灯り・光のにじみ・被写界深度（ミニチュア風のぼかし）・霧・色調・周辺の暗さを一度にかける。
+// 灯り・光のにじみ・霧・色調・周辺の暗さを一度にかける。被写界深度（ぼかし）は今は使わない（設計書 §10）。
 // WebGL が使えない環境では作られず、描画はいまの Canvas 2D だけの方式に戻る（renderer.ts）。
 
 export interface PostParams {
   /** 闇の濃さ 0..1。 */
   dk: number;
   time: number;
-  /** ピントの合う画面の高さ（0 = 上端、1 = 下端）。 */
-  focus: number;
-  /** ぼかしの強さ 0..1。 */
-  dof: number;
   /** 霧の濃さの倍率。 */
   fog: number;
   /** 霧の色（昼）。夜は青へ寄せる。 */
@@ -53,8 +49,8 @@ const FS: Record<string, string> = {
       gl_FragColor = vec4(c, 1.);
     }`,
   final: `precision mediump float; varying vec2 uv;
-    uniform sampler2D scene, light, emis, soft, bloom;
-    uniform float focus, dof, dk, time, fogK, flash;
+    uniform sampler2D scene, light, emis, bloom;
+    uniform float dk, time, fogK, flash;
     uniform vec3 fogDay;
     uniform vec2 camOff, res;
     uniform vec3 taint[${MAX_TAINT}];
@@ -65,10 +61,7 @@ const FS: Record<string, string> = {
     void main(){
       vec2 sv = vec2(uv.x, 1. - uv.y);
       vec2 px = sv * res;
-      // 被写界深度：主人公の高さから上下に離れるほど、ぼかした絵へ寄せる。
-      float coc = smoothstep(0.22, 0.6, abs(sv.y - focus)) * dof;
-      vec3 sharp = texture2D(scene, uv).rgb * (texture2D(light, uv).rgb * 2.0 + flash) + texture2D(emis, uv).rgb;
-      vec3 c = mix(sharp, texture2D(soft, uv).rgb, coc);
+      vec3 c = texture2D(scene, uv).rgb * (texture2D(light, uv).rgb * 2.0 + flash) + texture2D(emis, uv).rgb;
       // 光のにじみ。
       c += texture2D(bloom, uv).rgb * (0.5 + 0.6 * dk);
       // 霧：地面に貼り付いて流れる雲の模様。奥（画面の上）ほど濃い。
@@ -115,7 +108,7 @@ export class Post {
   private locs = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private tex: Record<'scene' | 'light' | 'emis', WebGLTexture>;
   private targets: Record<string, Target> = {};
-  /** 軽くする（ぼかしとにじみを、より粗い絵から作る）。 */
+  /** 軽くする（にじみを、より粗い絵から作る）。 */
   lowQuality = false;
 
   /** WebGL が使えなければ null。 */
@@ -225,17 +218,11 @@ export class Post {
     this.upload(this.tex.scene, scene);
     this.upload(this.tex.light, light);
     this.upload(this.tex.emis, emis);
-    // ぼかした版（被写界深度用）：灯りをかけながら縮め、2 回ぼかす。
+    // にじみ：灯りをかけながら縮めた版から明るい所を取り出し、さらに縮めて広くぼかす。
     const q = this.lowQuality ? 8 : 4;
     const w4 = Math.ceil(W / q), h4 = Math.ceil(H / q);
-    const s1 = this.target('s1', w4, h4), s2 = this.target('s2', w4, h4);
+    const s2 = this.target('s2', w4, h4);
     const inputs = { scene: this.tex.scene, light: this.tex.light, emis: this.tex.emis };
-    this.pass('lit', s1, inputs, { flash: p.flash, px: [0.25 / w4, 0.25 / h4] });
-    for (let i = 0; i < 2; i++) {
-      this.pass('blur', s2, { src: s1.tex }, { dir: [1 / w4, 0] });
-      this.pass('blur', s1, { src: s2.tex }, { dir: [0, 1 / h4] });
-    }
-    // にじみ：縮めた版から明るい所を取り出し、さらに縮めて広くぼかす。
     const w8 = Math.ceil(W / (q * 2)), h8 = Math.ceil(H / (q * 2));
     const b1 = this.target('b1', w8, h8), b2 = this.target('b2', w8, h8);
     this.pass('lit', s2, inputs, { flash: p.flash, px: [0.25 / w4, 0.25 / h4] });
@@ -249,8 +236,8 @@ export class Post {
       const t = p.taint[i];
       taint.push(t ? t.x : 0, t ? t.y : 0, t ? t.r : 0);
     }
-    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex }, {
-      flash: p.flash, focus: p.focus, dof: p.dof, dk: p.dk, time: p.time % 1000, fogK: p.fog,
+    this.pass('final', null, { ...inputs, bloom: b1.tex }, {
+      flash: p.flash, dk: p.dk, time: p.time % 1000, fogK: p.fog,
       fogDay: p.fogDay, camOff: [p.camX, p.camY], res: [W, H], taint,
     });
   }
