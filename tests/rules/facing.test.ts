@@ -2,7 +2,7 @@
 // 流れ場に沿って斜めに歩くと、動きはほぼ 45°（4 方向のちょうど境目）になり、ときどき 1 コマだけ跳ねる。
 // 規則の向き（u.dir）はそのまま変わってよいが、描く向きが左と背中を細かく行き来してはいけない。
 import { describe, expect, test } from 'vitest';
-import type { Dir } from '../../src/art/pixels';
+import type { Dir } from '../../src/art/kinds';
 import { steadyDir, FACE_HOLD, type FaceState } from '../../src/render/facing';
 import { worldStep, viewStep, FIG_STEPS } from '../../src/art/figures';
 import * as UndeadSys from '../../src/game/undead';

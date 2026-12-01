@@ -11,7 +11,7 @@ import { RELICS, SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type BossDef, type Rel
 import { B_SWAMP, B_BATTLE } from '../world/terrain';
 import { forgeMul } from './character';
 import { reveal } from './lore';
-import type { UndeadKind } from '../art/pixels';
+import type { UndeadKind } from '../art/kinds';
 import { dist } from '../core/math';
 import { FIELD_R } from './constants';
 import { isStanding } from './buildings';

@@ -9,8 +9,8 @@ import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/type
 import { Ground } from './ground';
 import { getBaked, SQ, BAKE } from './stack';
 import { BUILD_DEFS, isWall } from '../game/buildings';
-import { bonesSprite, type Sprite } from '../art/pixels';
-import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, worldStep, viewStep, beginFrame } from '../art/figures';
+import type { Sprite } from '../art/kinds';
+import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName } from '../game/funeral';
 import { altarUp } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
@@ -668,7 +668,7 @@ export class Renderer {
     // 骨（設計書 §19）。
     for (const r of g.remains) {
       if (!inView(r.x, r.y)) continue;
-      list.push({ key: keyOf(r.x, r.y) - 2, draw: () => this.drawSprite(bonesSprite(r.id), r.x, r.y) });
+      list.push({ key: keyOf(r.x, r.y) - 2, draw: () => this.drawSprite(bonesFigure(viewStep(worldStep(r.id * 2.4), cam.angle)), r.x, r.y) });
     }
 
     // 亡骸（運ばれている物は運び手の肩に）。
@@ -742,7 +742,7 @@ export class Renderer {
   /** 亡骸：横たわる姿。運ばれている時は肩の上。起き上がる晩の亡骸は、かすかに病んだ光を帯びる。 */
   private drawCorpse(g: Game, c: Corpse, carried: boolean, time: number): void {
     const r = g.resident(c.rid);
-    const sp = c.bones ? bonesSprite(c.id) : c.knight ? knightCorpseFigure(viewStep(worldStep(c.id * 2.4), this.cam.angle)) : r ? corpseFigure(r.look, viewStep(worldStep(c.id * 2.4), this.cam.angle), !!c.infected) : null;
+    const sp = c.bones ? bonesFigure(viewStep(worldStep(c.id * 2.4), this.cam.angle)) : c.knight ? knightCorpseFigure(viewStep(worldStep(c.id * 2.4), this.cam.angle)) : r ? corpseFigure(r.look, viewStep(worldStep(c.id * 2.4), this.cam.angle), !!c.infected) : null;
     if (!sp) return;
     if (!carried) this.shadow(c.x, c.y + 1, 7, 0.22);
     this.drawSprite(sp, c.x, c.y, carried ? 15 : 0, 1, false, carried ? 0.8 : 1);

@@ -1,11 +1,11 @@
-// 骸骨兵を積み重ねで作り込む（すべての姿）。見本は今のドット絵（pixels.ts の SKEL_G・undeadPose('skeleton')・drawSkull・drawBonePile）。
+// 骸骨兵を積み重ねで作り込む（すべての姿）。見本は前のドット絵（消した）。
 //   錆びた鉄の円錐の兜（鼻当て）・赤く光る目・暗い隙間のある肋骨・暗いぼろの腰布・細い骨の手足。
 //   右手に錆びた剣（刃は鉄の灰色に錆の点）、左腕に丸い木の盾（鉄の縁・中央の鋲・上が欠けている）。
 //   背丈は兜の先まで 30。
 // 姿：歩き 4・攻撃 3（振りかぶる・振り下ろす＋軌跡・振り抜く）・構え 1（盾を前へ）・よろめき 2・倒れ 1（骨の山）。
 import { Model, Part, ramp, hsh, pitch, add, lerp3, type Mat, type V3 } from './kit';
 
-// 素材（色は pixels.ts と同じ）。
+// 素材（色は前のドット絵と同じ）。
 const BONE = 1, GAP = 2, RAG = 3, HELM = 4, RUST = 5, EYE = 6, SLIT = 7, BLADE = 8, WOOD = 9, WOOD_D = 10, RIM = 11, LEATHER = 12, BOSS = 14, BONE_OLD = 15;
 const MATS: Mat[] = [];
 MATS[BONE] = { r: ramp(0xa59c82, 0.3, 0.38) };
@@ -321,4 +321,30 @@ function norm(v: V3): V3 {
 }
 function scale(v: V3, k: number): V3 {
   return [v[0] * k, v[1] * k, v[2] * k];
+}
+
+/**
+ * 骨（起き上がって討たれた者・弔われなかった者。設計書 §19。ドット絵の drawBones）：地面に散らばる骨だけ（武具はない）。
+ * 長い骨が二本交わり（両端の節は太い）、背骨と反った肋骨、骨盤のかけら、顎のない頭蓋（眼窩が二つ）。
+ */
+export function bones(r = 1): Model {
+  const key = `bones:${r}`;
+  let m = cache.get(key);
+  if (m) return m;
+  m = new Model(r, MATS, 10, 6);
+  const long = (a: V3, b: V3, mat: number) => {
+    m!.cap(Part.Body, a, b, 0.55, mat, true);
+    for (const p of [a, b]) m!.ell(Part.Body, p, 0.75, 0.75, 0.6, mat); // 両端の節
+  };
+  long([-7, 1.0, 0.6], [0, 2.4, 0.6], BONE);
+  long([-3, -1.6, 0.6], [3.6, 1.8, 1.1], BONE_OLD);
+  m.cap(Part.Extra, [1.2, -2.2, 0.6], [6.2, -1.4, 0.6], 0.6, BONE_OLD, true); // 背骨
+  for (const x of [2, 3.8, 5.6]) for (const sd of [-1, 1]) m.cap(Part.Extra, [x, -1.9, 0.9], [x - 0.6, -1.9 + sd * 2.2, 1.5], 0.42, BONE, true); // 反った肋骨
+  m.ell(Part.Extra, [7.2, -1.2, 0.8], 1.1, 0.9, 0.7, BONE_OLD); // 骨盤のかけら
+  // 頭蓋：上が丸く、眼窩が二つ。
+  const sk: V3 = [-5.2, -2.6, 1.4];
+  m.ell(Part.Head, sk, 1.7, 1.5, 1.3, BONE);
+  for (const sd of [-1, 1]) m.feature(add(sk, [sd * 0.65, 1.3, 0.1]), [0, 1, 0.2], SLIT);
+  cache.set(key, m);
+  return m;
 }

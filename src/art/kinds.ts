@@ -1,0 +1,13 @@
+// 人物の種類と見た目の型（積み重ねの立体と、ゲームの規則が共に使う）。
+export type Dir = 0 | 1 | 2 | 3;
+/** 描く絵：画像と、足元（地面の中心）が来る画素位置。 */
+export interface Sprite { canvas: HTMLCanvasElement; ax: number; ay: number }
+export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'knight' | 'none';
+export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
+export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell' | 'worm' | 'tree' | 'beetle' | 'armor';
+/** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */
+export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';
+export type AnimalKind = 'deer' | 'rabbit' | 'boar';
+
+/** 住民の見た目の色の数（髪・肌・服。番号は回して使う）。 */
+export const LOOK_COUNTS: { hair: number; skin: number; cloth: number } = { hair: 6, skin: 4, cloth: 6 };

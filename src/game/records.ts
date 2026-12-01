@@ -8,7 +8,7 @@ import { RECORDS_KEY, RING_R, WORLD_W, WORLD_H } from './constants';
 import { JOB_NAMES, personLabel } from './lines';
 import { TRAITS } from '../world/traits';
 import { dist } from '../core/math';
-import { LOOK_COUNTS, type Job } from '../art/pixels';
+import { LOOK_COUNTS, type Job } from '../art/kinds';
 import { reveal } from './lore';
 
 const JOBS: Job[] = ['farmer', 'gatherer', 'hunter', 'carpenter', 'blacksmith', 'priest', 'watchman', 'none'];

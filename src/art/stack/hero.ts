@@ -1,4 +1,4 @@
-// 主人公（騎士でない住民が戦う姿。ドット絵の heroSprite）を積み重ねで作る。体と道具は住民の組み立て（resident3d.ts・
+// 主人公（騎士でない住民が戦う姿。ドット絵の heroSprite）を積み重ねで作る。体と道具は住民の組み立て（resident.ts・
 // resgear.ts）のまま、姿は騎士と同じ（立つ 2・歩き 4・攻撃 3・受ける・身をかわす・怯む・倒れ）。左手に丸盾か松明。
 import { laid, add, type Model, type V3 } from './kit';
 import { buildRes, sickSpots } from './resident';

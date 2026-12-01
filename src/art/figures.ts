@@ -4,7 +4,7 @@
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
 // 焼くのは重いので、1 コマに新しく焼く数に上限を置く（beginFrame）。上限を越えたら、同じ姿の近い角度の焼いた絵で代わりに描く。
 import { bake, bakeTrail, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
-import { skeleton, skTrail, bannerSkel, SK_POSES } from './stack/skeleton';
+import { skeleton, skTrail, bannerSkel, bones, SK_POSES } from './stack/skeleton';
 import { knight, knTrail, knFlame, knightCorpse, deadKnight, KN_POSES, type KnPose, type Off, type KnGear } from './stack/knight';
 import { resident, corpse, RES_POSES } from './stack/resident';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
@@ -23,7 +23,7 @@ import { beetle, BT_POSES } from './stack/beetle';
 import { armor, AR_POSES } from './stack/armor';
 import { animal, AN_POSES } from './stack/animal';
 import { angleIndex, ANGLE_STEPS } from '../render/stack';
-import type { Sprite, ResidentLook, UndeadKind, UndeadVariant, AnimalKind } from './pixels';
+import type { Sprite, ResidentLook, UndeadKind, UndeadVariant, AnimalKind } from './kinds';
 
 /** 描く向きの数（積み重ねの立体）。 */
 export const FIG_STEPS = ANGLE_STEPS;
@@ -204,6 +204,11 @@ export function wormSegFigure(i: number, step: number, frame: number, down = fal
   const kind = down ? 'segdown' : i % 3 === 1 ? 'stain' : 'seg', f = down ? 0 : wrap(frame + i, frames(SEG_POSES, kind));
   const name = `seg:${kind}:${f}`;
   return figure(name, step, (a) => layers(name, wormSeg(kind, f), a));
+}
+
+/** 地面に散らばる骨（起き上がって討たれた者・弔われなかった者）。 */
+export function bonesFigure(step: number): Sprite {
+  return figure('bones', step, (a) => layers('bones', bones(), a));
 }
 
 /** 穢れの樹の根：予兆（割れる土。2 コマ）と、突き出た根。 */

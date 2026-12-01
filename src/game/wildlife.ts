@@ -1,7 +1,7 @@
 // 野生動物。シカ・ウサギ・イノシシ。人を襲わない狩りの獲物。設計書 §6。
 import type { Game } from './game';
 import type { Animal } from './types';
-import type { AnimalKind } from '../art/pixels';
+import type { AnimalKind } from '../art/kinds';
 import { dist } from '../core/math';
 import { G_WATER, G_ROAD, G_VILLAGE, N_FREE } from '../world/world';
 import { animalMul } from './character';

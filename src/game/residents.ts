@@ -1,7 +1,7 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
 import type { Game } from './game';
 import type { Resident, Task, TaskKind, Building, Resource, Settlement } from './types';
-import type { Job } from '../art/pixels';
+import type { Job } from '../art/kinds';
 import { dist, angleDiff } from '../core/math';
 import { findPath, cellCenter, residentPassable } from '../world/nav';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';

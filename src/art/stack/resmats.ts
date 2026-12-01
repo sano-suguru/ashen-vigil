@@ -1,5 +1,5 @@
-// 住民の色（素材）と見た目の選び方。色は pixels.ts と同じ（SKINS・HAIRS・CLOTHS・PANTS・務めごとの色）。
-// 素材の番号は、体の組み立て（resident3d.ts）と務めの持ち物（resgear.ts）で共に使う。
+// 住民の色（素材）と見た目の選び方。色は 前のドット絵と同じ（SKINS・HAIRS・CLOTHS・PANTS・務めごとの色）。
+// 素材の番号は、体の組み立て（resident.ts）と務めの持ち物（resgear.ts）で共に使う。
 import { ramp, mix, type Mat } from './kit';
 
 export const SKINS = [0xd6b090, 0xbf8f6e, 0x98694b, 0x7a5540];
@@ -30,7 +30,7 @@ export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46, STI
 // 屍者の変わり種の仕上げ：凍え屍の霜・灰被りの灰・溺れ屍の濡れた光・枝絡みの小枝と葉。
 export const FROST = 52, ASH = 53, WET = 54, TWIG = 55, TWIG_G = 56;
 
-/** 務めの装い。pixels.ts の lookGarb と同じ選び方。 */
+/** 務めの装い。前のドット絵の lookGarb と同じ選び方。 */
 export interface Garb3 {
   /** 上着の色（ふだんは服の色。見張りの綿入れ・祓い手の黒い上着など）。 */
   shirt?: number;
@@ -75,7 +75,7 @@ export function garbOf(l: Look): Garb3 {
     hair: fem ? (l.hair % 2 === 0 ? 'long' : 'bun') : elder && l.hair % 2 === 0 ? 'bald' : 'short',
   };
   if (elder && fem) g.capelet = SHAWL; // 老いた女は肩掛け
-  if (l.zombie) { g.sleeve = 'skin'; g.belt = 'none'; g.skirt = false; return g; } // 屍者（pixels.ts の ZOMBIE_G）：むき出しの腕・帯なし
+  if (l.zombie) { g.sleeve = 'skin'; g.belt = 'none'; g.skirt = false; return g; } // 屍者（前のドット絵の ZOMBIE_G）：むき出しの腕・帯なし
   switch (job) {
     case 'farmer': g.hat = 'straw'; break;
     case 'gatherer': g.sleeve = 'skin'; g.belt = 'rope'; g.coil = true; break; // むき出しの腕・肩に担ぐ斧・腰の縄
@@ -111,7 +111,7 @@ export function matsOf(l: Look): Mat[] {
   M[SKIN] = { r: ramp(skin, 0.2, 0.3) };
   M[SKIN_SH] = { r: ramp(mix(skin, 0x1a120e, 0.3), 0.15, 0.3) }; // つばの影に入った顔
   if (l.sick) {
-    // 病（感染）：顔が青白くなり、灰緑の斑が出る（pixels.ts の sickRecolor と同じ式）。斑は resident3d.ts で散らす。
+    // 病（感染）：顔が青白くなり、灰緑の斑が出る（前のドット絵の sickRecolor と同じ式）。斑は resident.ts で散らす。
     const zs = ramp(0x7b8868, 0.2, 0.32), pale = (c: number, i: number) => mix(mix(c, 0xd0d4c8, 0.3), zs[i], 0.55);
     const sk = ramp(skin, 0.2, 0.3), sh = ramp(mix(skin, 0x1a120e, 0.3), 0.15, 0.3);
     M[SKIN] = { r: [pale(sk[0], 0), pale(sk[1], 1), pale(sk[2], 2), pale(sk[3], 3)] };
@@ -142,7 +142,7 @@ export function matsOf(l: Look): Mat[] {
   M[ROPE_D] = { r: ramp(mix(0x8c8064, 0x1a120e, 0.3)) }; // 縄の巻きの間
   M[HERB] = { r: ramp(0x5b6e40, 0.22, 0.32) };
   M[HERB_L] = { r: ramp(mix(0x5b6e40, 0xc8d890, 0.25), 0.2, 0.3) }; // 若い葉
-  M[STEEL] = { r: [0xe4e0d4, 0xb2aea4, 0x807c74, 0x58544e] }; // 研いだ刃（pixels.ts の STEEL）
+  M[STEEL] = { r: [0xe4e0d4, 0xb2aea4, 0x807c74, 0x58544e] }; // 研いだ刃（前のドット絵の STEEL）
   M[LEATHER] = { r: ramp(0x6a4a2f) };
   M[LEATHER_D] = { r: ramp(mix(0x6a4a2f, 0x1a120e, 0.3)) };
   M[LINEN] = { r: ramp(0x867e69) };
@@ -169,7 +169,7 @@ export function matsOf(l: Look): Mat[] {
   M[SHAWL] = { r: ramp(0x37333a, 0.2, 0.3) };
   M[SHAWL_D] = { r: ramp(mix(0x37333a, 0x1a120e, 0.3), 0.2, 0.3) };
   if (l.zombie) {
-    // 屍者（pixels.ts の ZOMBIE_G）：灰緑の肌・暗い髪・ぼろの上着・暗いズボンと長靴。
+    // 屍者（前のドット絵の ZOMBIE_G）：灰緑の肌・暗い髪・ぼろの上着・暗いズボンと長靴。
     M[SKIN] = { r: ramp(0x7b8868, 0.2, 0.32) }; M[SKIN_SH] = { r: ramp(mix(0x7b8868, 0x1a120e, 0.3), 0.15, 0.3) };
     M[HAIR] = { r: ramp(0x3a3129) }; M[HAIR_D] = { r: ramp(mix(0x3a3129, 0x1a120e, 0.25)) };
     M[CLOTH] = { r: ramp(0x57503f) }; M[CLOTH_D] = { r: ramp(mix(0x57503f, 0x1a120e, 0.18)) };
@@ -181,7 +181,7 @@ export function matsOf(l: Look): Mat[] {
     }
   }
   if (l.risen) {
-    // 起き上がった住民（pixels.ts の risenSprite）：肌は屍者の肌へ 7 割、服は屍者のぼろの色へ 3 割 5 分寄せる。
+    // 起き上がった住民（前のドット絵の risenSprite）：肌は屍者の肌へ 7 割、服は屍者のぼろの色へ 3 割 5 分寄せる。
     const zs = ramp(0x7b8868, 0.2, 0.32), zr = ramp(0x57503f);
     const to = (r: [number, number, number, number], z: number[], t: number) => r.map((c, i) => mix(c, z[i], t)) as [number, number, number, number];
     if (!l.zombie) { M[SKIN] = { r: to(M[SKIN].r, zs, 0.7) }; M[SKIN_SH] = { r: to(M[SKIN_SH].r, zs, 0.7) }; } // 屍者は自分の肌の色のまま

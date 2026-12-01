@@ -1,5 +1,5 @@
 // ゲーム状態の型。保存される状態はすべてここにある型で表す。
-import type { Job, ResidentLook, UndeadKind, AnimalKind, UndeadVariant } from '../art/pixels';
+import type { Job, ResidentLook, UndeadKind, AnimalKind, UndeadVariant } from '../art/kinds';
 import type { SpecialId, RelicId } from '../world/specials';
 import type { SettlementKind } from '../world/names';
 

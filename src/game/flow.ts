@@ -5,7 +5,7 @@
 //   - 流れる間、主人公は死なない。自分の集落が落ちたら、逃げ延びた一人として近くの集落で戻る。
 import type { Game } from './game';
 import type { Resident, Settlement, SkillId } from './types';
-import type { Job } from '../art/pixels';
+import type { Job } from '../art/kinds';
 import { JOB_NAMES } from './lines';
 import { dist } from '../core/math';
 import { dayLen, nightLen, seasonStart, calendarText, eraOf, AGE_DAYS } from './time';

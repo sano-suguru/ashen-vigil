@@ -2,7 +2,7 @@
 //
 // 立体：ワールドの単位で組む（1 単位＝r ボクセル）。x は東、y は南、z は上。正面は +y（角度 0 でこちらを向く）。
 //       こちらを向いた時、人物の右手は画面の左、つまり -x の側になる。
-// 素材：pixels.ts の rampOf と同じ作りの 4 段の色（明・中・陰・深い陰）。光る物・半ば透ける物（網目で描く）も選べる。
+// 素材：前のドット絵の rampOf と同じ作りの 4 段の色（明・中・陰・深い陰）。光る物・半ば透ける物（網目で描く）も選べる。
 // 焼き方：屍者の試しと同じ 4 つの工夫（色の段・部位の境目の線・細い物の拾い方・目鼻の置き直し）を常に入れる。
 import { hash3 } from '../../render/voxel';
 import { SQ } from '../../render/stack';
@@ -17,7 +17,7 @@ export function mix(a: number, b: number, t: number): number {
   const ch = (s: number) => Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t);
   return (ch(16) << 16) | (ch(8) << 8) | ch(0);
 }
-/** pixels.ts の rampOf と同じ作り方。 */
+/** 前のドット絵の rampOf と同じ作り方。 */
 export function ramp(c: number, hi = 0.22, lo = 0.34): Ramp {
   return [mix(c, PALE, hi), c, mix(c, DEEP, lo), mix(c, DEEP, 0.6)];
 }

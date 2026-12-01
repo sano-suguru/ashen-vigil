@@ -1,7 +1,7 @@
 // 集落：誕生（最初の三つ・開拓者が開く集落・再入植）と陥落。設計書 §3・§14。
 import type { Game } from './game';
 import type { Building, Resident, Settlement, BuildingType } from './types';
-import type { Job } from '../art/pixels';
+import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { RING_R, RING_RADII, RAID_RANGE } from './constants';
 import { isStanding, isWall } from './buildings';

@@ -9,8 +9,19 @@
 <script type="module">
 import { buildModel, MODEL_VARIANTS } from '/src/art/models.ts';
 import { getBaked, BAKE, SQ } from '/src/render/stack.ts';
-import { heroSprite, residentSprite, undeadSprite, animalSprite, corpseSprite, risenSprite, bonesSprite } from '/src/art/pixels.ts';
-import { knightSprite, knightCorpseSprite } from '/src/art/knight.ts';
+import * as F from '/src/art/figures.ts';
+// 人物は積み重ねの立体（16 方向）。ここでは前、左、右、後ろの 4 つの向きで並べる（0 前・1 左・2 右・3 後ろ → 立体の角度の番号）。
+const STEP = [0, 4, 12, 8];
+F.beginFrame(1e9);
+const knightSprite = (off, d, p, f, gear = { sword: 1, armor: 0 }) => F.knightFigure(off, STEP[d], p, f, gear);
+const knightCorpseSprite = () => F.knightCorpseFigure(14);
+const residentSprite = (look, d, p, f, sick = false) => F.residentFigure(look, STEP[d], p, f, sick);
+const heroSprite = (look, off, w, d, p, f, armor = 0, sick = false) => F.heroFigure(look, off, w, STEP[d], p, f, armor, sick);
+const undeadSprite = (k, d, p, f, v) => F.undeadFigure(k, STEP[d], p, f, v);
+const animalSprite = (k, d, p, f) => F.animalFigure(k, STEP[d], p, f);
+const corpseSprite = (look, headRight, sick = false) => F.corpseFigure(look, headRight ? 4 : 12, sick);
+const risenSprite = (look, d, p, f) => F.risenFigure(look, STEP[d], p, f);
+const bonesSprite = (v) => F.bonesFigure(v % 2 ? 4 : 12);
 import { N_FREE, N_WALL, N_GATE, N_BLOCK, N_BUILDING } from '/src/world/world.ts';
 import { Game } from '/src/game/game.ts';
 import { computeFlow } from '/src/game/undead.ts';
@@ -138,7 +149,7 @@ if (view === 'stack') {
 } else if (view === 'sprites') {
   const z = 4;
   size(1520, 1040);
-  text('キャラクターのドット絵（4 方向・コードで描画）', 24, 18, GOLD, 2);
+  text('人物（積み重ねの立体・16 方向のうち 4 つ）', 24, 18, GOLD, 2);
   const put = (sp, x, y) => ctx.drawImage(sp.canvas, x - sp.ax * z, y - sp.ay * z, sp.canvas.width * z, sp.canvas.height * z);
   text('騎士：歩き・攻撃・防御・回避・倒れ（盾／松明）', 24, 70);
   const poses = [['walk', 0], ['walk', 1], ['attack', 0], ['attack', 1], ['attack', 2], ['block', 0], ['dodge', 0], ['hurt', 0], ['down', 0]];
@@ -186,7 +197,7 @@ if (view === 'stack') {
   // 第5段階：感染した住民・亡骸・起き上がった住民（その人の姿のまま）・変わり種・屍騎士・骨と、墓地・灰の碑・野営地。
   const z = 4;
   size(1520, 1180);
-  text('第5段階のドット絵とモデル（弔いと記憶）', 24, 18, GOLD, 2);
+  text('第5段階の人物とモデル（弔いと記憶）', 24, 18, GOLD, 2);
   const put = (sp, x, y) => ctx.drawImage(sp.canvas, x - sp.ax * z, y - sp.ay * z, sp.canvas.width * z, sp.canvas.height * z);
   const looks = [
     { sex: 'f', age: 'adult', job: 'farmer', hair: 1, skin: 0, cloth: 2 },

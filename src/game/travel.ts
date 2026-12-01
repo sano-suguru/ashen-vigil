@@ -10,7 +10,7 @@ import { chapelOf, inRing, settlementAt, nearestSettlement, found, roomFor, canR
 import { housingCapacity } from './village';
 import { isStanding } from './buildings';
 import * as Residents from './residents';
-import type { Job } from '../art/pixels';
+import type { Job } from '../art/kinds';
 import { wandererStory, type Town } from '../world/history';
 import * as Records from './records';
 import * as Hero from './hero';

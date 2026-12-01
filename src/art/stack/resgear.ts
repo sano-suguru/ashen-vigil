@@ -1,5 +1,5 @@
-// 務めごとの装い・持ち物・姿（採集人から先の住民）。体の組み立ては resident3d.ts の build。
-// 農夫・薬師・男の子は resident3d.ts の中で作る（前に作った見た目を変えないため）。
+// 務めごとの装い・持ち物・姿（採集人から先の住民）。体の組み立ては resident.ts の build。
+// 農夫・薬師・男の子は resident.ts の中で作る（前に作った見た目を変えないため）。
 import { Part, hsh, add, lerp3, type V3 } from './kit';
 import {
   SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
@@ -599,7 +599,7 @@ function robe(c: Ctx): void {
   }
 }
 
-/** 務めの帯（採集人から先）。作ったら true。農夫・薬師・男の子は false（resident3d.ts の中で作る）。 */
+/** 務めの帯（採集人から先）。作ったら true。農夫・薬師・男の子は false（resident.ts の中で作る）。 */
 export function beltOf(c: Ctx): boolean {
   const { m, l, T, Ti, belt, fem, G } = c;
   if (isOld(l)) return false;
@@ -734,7 +734,7 @@ function coil(c: Ctx, rx: number, at: number): void {
 // ---------------------------------------------------------------------------------------------
 
 /**
- * 首から上（首は resident3d.ts で作る）。顔は肌と髪だけで、目は描かない。小さな鼻のふくらみで向きを見せる。
+ * 首から上（首は resident.ts で作る）。顔は肌と髪だけで、目は描かない。小さな鼻のふくらみで向きを見せる。
  * 帽子のない頭は、髪を頭より一回り外へ盛る（地肌と同じ大きさだと見下ろしで頭が肌の玉に見える）。
  */
 export function headOf(c: Ctx): void {
