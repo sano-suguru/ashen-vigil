@@ -465,7 +465,7 @@ export class World {
       }
       if (!best) continue;
       const tw = mkTown(best.x, best.y, false, best.b);
-      const site = this.addGenSite('ruin', ruinName(tw), best.x, best.y, 130, { town: tw.id });
+      const site = this.addGenSite('ruin', ruinName(tw), best.x, best.y, 170, { town: tw.id }); // 崩れた家は集落の家と同じ大きさ
       site.biome = tw.biome;
       tw.siteId = site.id;
     }
@@ -876,7 +876,7 @@ export class World {
       if (dist(x, y, s.altarX, s.altarY) < 100) continue;
       const rv = this.riverAt(x, y);
       if (rv.d < rv.w + 10) continue;
-      if (this.props.some((p) => !p.hidden && Math.abs(p.x - x) < 40 && Math.abs(p.y - y) < 40 && dist(p.x, p.y, x, y) < (p.kind === 'ruin' || p.kind === 'townmark' || p.kind === 'landmark' ? 30 : p.r + 8))) continue;
+      if (this.props.some((p) => !p.hidden && Math.abs(p.x - x) < 60 && Math.abs(p.y - y) < 60 && dist(p.x, p.y, x, y) < (p.kind === 'ruin' || p.kind === 'townmark' || p.kind === 'landmark' ? 50 : p.r + 8))) continue;
       if (this.piles.some((p) => dist(p.x, p.y, x, y) < 26)) continue;
       this.piles.push(iron != null ? { siteId: s.id, x, y, kind, iron } : { siteId: s.id, x, y, kind });
       placed++;
@@ -1094,16 +1094,16 @@ export class World {
         const tw = this.history.towns.find((t) => t.id === s.town);
         if (tw) {
           const a = Math.atan2(s.altarY - s.y, s.altarX - s.x) + Math.PI;
-          addProp({ kind: 'townmark', variant: TOWN_KINDS.indexOf(tw.kind), x: s.x + Math.cos(a) * s.r * 0.15, y: s.y + Math.sin(a) * s.r * 0.15, r: 16, amount: 0, rot: rng.range(-0.3, 0.3) });
+          addProp({ kind: 'townmark', variant: TOWN_KINDS.indexOf(tw.kind), x: s.x + Math.cos(a) * s.r * 0.15, y: s.y + Math.sin(a) * s.r * 0.15, r: 26, amount: 0, rot: rng.range(-0.3, 0.3) });
         }
         const n = rng.int(4, 6);
         for (let i = 0; i < n; i++) {
           for (let t = 0; t < 30; t++) {
-            const a = rng.range(0, Math.PI * 2), d = rng.range(30, s.r * 0.85);
+            const a = rng.range(0, Math.PI * 2), d = rng.range(40, s.r * 0.85);
             const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-            if (dist(x, y, s.altarX, s.altarY) < 44) continue;
-            if (this.props.some((p) => (p.kind === 'ruin' || p.kind === 'townmark') && dist(p.x, p.y, x, y) < 58)) continue;
-            addProp({ kind: 'ruin', variant: b === B_HIGH ? rng.pick([1, 3]) : b === B_SWAMP ? rng.pick([0, 4]) : rng.int(0, 2), x, y, r: 18, amount: 0 });
+            if (dist(x, y, s.altarX, s.altarY) < 70) continue;
+            if (this.props.some((p) => (p.kind === 'ruin' || p.kind === 'townmark') && dist(p.x, p.y, x, y) < 90)) continue;
+            addProp({ kind: 'ruin', variant: b === B_HIGH ? rng.pick([1, 3]) : b === B_SWAMP ? rng.pick([0, 4]) : rng.int(0, 2), x, y, r: 30, amount: 0 });
             break;
           }
         }
@@ -1111,7 +1111,7 @@ export class World {
       } else {
         // 特別な場所・歴史の場所：中心に目印。
         const v = LANDMARKS.indexOf(s.special!);
-        const big = s.special === 'giant' || s.special === 'quarry' || s.special === 'swords' ? 26 : s.special === 'bridge' ? 0 : 18;
+        const big = s.special === 'giant' || s.special === 'quarry' || s.special === 'swords' ? 43 : s.special === 'bridge' ? 0 : 30;
         addProp({ kind: 'landmark', variant: v, x: s.x, y: s.y, r: big, amount: 0 });
         if (s.special === 'swords') ring(s, 26, 0.2, 0.95, (x, y) => { if (dist(x, y, s.altarX, s.altarY) > 30 && dist(x, y, s.x, s.y) > 34) addProp({ kind: 'wreck', variant: rng.int(0, 2), x, y, r: 0, amount: 0 }); });
         else if (s.special === 'origin') ring(s, 10, 0.5, 1.1, (x, y) => tree(x, y, rng.int(5, 6)));
@@ -1221,7 +1221,7 @@ export class World {
   private graveContents(rng: Rng, s: Site, b: Biome, addProp: (p: Prop) => void, tree: (x: number, y: number, v: number) => void): void {
     const form = graveForm(b);
     if (form === 'ossuary') {
-      addProp({ kind: 'townmark', variant: TOWN_KINDS.length, x: s.x, y: s.y, r: 14, amount: 0 });
+      addProp({ kind: 'townmark', variant: TOWN_KINDS.length, x: s.x, y: s.y, r: 24, amount: 0 });
       for (let i = 0; i < 7; i++) {
         const a = rng.range(0, Math.PI * 2), d = rng.range(34, s.r * 0.85);
         const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;

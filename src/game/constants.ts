@@ -15,7 +15,7 @@ export const GRID_H = WORLD_H / CELL;
  */
 export const BUILDING_SCALE = 2.5;
 /** 木・岩などの物を描く倍率。 */
-export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 1.5, altar: 1.5, cliff: 1.5, herb: 1.2, landmark: 1.5, townmark: 1.5, wreck: 1.3 };
+export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, cliff: 1.5, herb: 1.2, landmark: 2.5, townmark: 2.5, wreck: 1.3 };
 
 export const RING_R = 250;
 export const RING_SEGMENTS = 32;
