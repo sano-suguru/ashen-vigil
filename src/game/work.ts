@@ -9,7 +9,7 @@ import { seasonOf } from './time';
 import { BUILD_DEFS, isStanding } from './buildings';
 import { workMul } from './character';
 import { practice, skill, yieldMul } from './skills';
-import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES } from './expedition';
+import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, trimGifts } from './expedition';
 import { chapelOf, chapelStanding, settlementAt } from './settlement';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
@@ -261,7 +261,7 @@ function finishTend(g: Game, o: Resident | undefined): void {
   const r = hero(g);
   if (!r || !o || !o.alive || tendBlocker(g, o)) return;
   if (o.infectedDay != null) {
-    if ((g.knight.carrying.herb ?? 0) >= 1) g.knight.carrying.herb! -= 1;
+    if ((g.knight.carrying.herb ?? 0) >= 1) { g.knight.carrying.herb! -= 1; trimGifts(g); }
     else g.settlement(o.sid)!.stock.herb -= 1;
     o.infectedDay = undefined;
     o.treatedDay = undefined;

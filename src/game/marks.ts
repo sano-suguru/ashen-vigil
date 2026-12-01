@@ -10,6 +10,7 @@ import { isStanding, isGate } from './buildings';
 import { graveplots, freePlot, ashStele, corpseOf } from './funeral';
 import { followers } from './travel';
 import { dist } from '../core/math';
+import { deliverable } from './expedition';
 
 export type MarkIcon = keyof Stock | 'corpse' | 'people';
 
@@ -70,12 +71,17 @@ export function carriedRes(g: Game): (keyof Stock)[] {
   return RES_ORDER.filter((r) => (c[r] ?? 0) > 0);
 }
 
-/** 運んできた物を、この倉庫・聖堂で納められるか（自分の集落では食料がある時だけ。ほかは柵で納まる）。 */
+/** 運んできた物を、この倉庫・聖堂で納められるか（自分の集落では食料がある時だけ。ほかは柵で納まる。礼にもらった物はくれた集落には納めない）。 */
 export function canDeliverAt(g: Game, b: Building): boolean {
   if ((b.type !== 'chapel' && b.type !== 'storehouse') || !isStanding(b)) return false;
-  const res = carriedRes(g);
+  const res = deliverableRes(g, b.sid);
   if (!res.length) return false;
   return b.sid !== g.boundSid || res.includes('food');
+}
+
+/** この集落に納められる物（礼にもらった物は、くれた集落には納め直せない。§26）。 */
+export function deliverableRes(g: Game, sid: number): (keyof Stock)[] {
+  return RES_ORDER.filter((r) => deliverable(g, sid, r) > 0);
 }
 
 /** 連れている人の行き先の集落（決まっていなければ、着けば住みつく集落のうち一番近い所。travel の joinsHere と同じ決まり：
@@ -159,7 +165,7 @@ export function destinations(g: Game): Destinations {
       }
       for (const b of g.bOf(s)) {
         if (!canDeliverAt(g, b)) continue;
-        const m = add({ x: b.x, y: b.y, z: Z[b.type]!, icons: bound ? ['food'] : [...res], sid: s.id, what: 'store' });
+        const m = add({ x: b.x, y: b.y, z: Z[b.type]!, icons: bound ? ['food'] : deliverableRes(g, s.id), sid: s.id, what: 'store' });
         stores.push(m);
       }
     }

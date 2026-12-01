@@ -6,6 +6,9 @@ import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
 import * as Miasma from '../../src/game/miasma';
 import * as Travel from '../../src/game/travel';
+import * as Ex from '../../src/game/expedition';
+import * as Hero from '../../src/game/hero';
+import { canDeliverAt } from '../../src/game/marks';
 import { rollRaid } from '../../src/game/undead';
 import { dayLen } from '../../src/game/time';
 import { newGame, run, toDay, jumpToDusk, noRaids, adultOf, addAdults, breakAltar, fencedOf, knightOf } from '../helpers/game';
@@ -80,6 +83,83 @@ describe('行商人', () => {
       expect(p.sid).toBe(s.id);
       expect(p.trip).toBeNull();
     }
+  });
+});
+
+describe('行商人の主人公', () => {
+  // 主人公を行商人にし、ほかの集落を「鉄が余り、木材が足りない」形にする。
+  function peddlerHero() {
+    const g = newGame();
+    noRaids(g);
+    const hr = Hero.heroOf(g)!;
+    hr.job = 'peddler';
+    const vs = fencedOf(g);
+    vs.stock.iron = 500;
+    vs.stock.wood = 0;
+    vs.stock.stone = 0;
+    vs.stock.herb = 0;
+    const store = g.bOf(vs).find((b) => (b.type === 'chapel' || b.type === 'storehouse') && b.hp > 0)!;
+    return { g, hr, vs, store };
+  }
+
+  test('ほかの集落に納めると礼の物を受け取り、その礼はくれた集落には納め直せない（礼・技の伸び・記録も付かない）', () => {
+    const { g, hr, vs, store } = peddlerHero();
+    g.knight.carrying = { wood: 6 };
+    Ex.deliver(g, vs);
+    const got = g.knight.carrying.iron ?? 0;
+    expect(got).toBeGreaterThan(0);
+    expect(Ex.giftedFrom(g, vs.id, 'iron')).toBe(got);
+    // 札は出ず、納めても何も起こらない。
+    expect(canDeliverAt(g, store)).toBe(false);
+    const iron0 = vs.stock.iron;
+    const skills0 = { ...hr.skills };
+    const deeds0 = Hero.marked(hr, 'deliver');
+    expect(Ex.deliver(g, vs)).toMatch(/納め直せない/);
+    expect(g.knight.carrying.iron).toBe(got);
+    expect(vs.stock.iron).toBe(iron0);
+    expect(hr.skills).toEqual(skills0);
+    expect(Hero.marked(hr, 'deliver')).toBe(deeds0);
+  });
+
+  test('礼の物と一緒に別の物を運んできたら、別の物だけを納めて礼を受け取る。礼の物は手に残る', () => {
+    const { g, vs, store } = peddlerHero();
+    g.knight.carrying = { wood: 6 };
+    Ex.deliver(g, vs);
+    const got = g.knight.carrying.iron ?? 0;
+    g.knight.carrying.stone = 5;
+    expect(canDeliverAt(g, store)).toBe(true);
+    const stone0 = vs.stock.stone;
+    Ex.deliver(g, vs);
+    expect(vs.stock.stone).toBe(stone0 + 5);
+    expect(g.knight.carrying.stone ?? 0).toBe(0);
+    // 二度目の礼も鉄。前の礼の分は残り、新しい礼の分が足される。
+    expect(g.knight.carrying.iron!).toBeGreaterThan(got);
+    expect(Ex.giftedFrom(g, vs.id, 'iron')).toBe(g.knight.carrying.iron);
+  });
+
+  test('礼の物は、ほかの集落には納められる。納めたら覚えは消える', () => {
+    const { g, vs } = peddlerHero();
+    g.knight.carrying = { wood: 6 };
+    Ex.deliver(g, vs);
+    const got = g.knight.carrying.iron ?? 0;
+    const other = g.settlements.find((o) => o !== vs && o !== g.home && !o.fallen)!;
+    other.stock.iron = 0; // 鉄は礼に出てこない
+    expect(Ex.deliverable(g, other.id, 'iron')).toBe(got);
+    Ex.deliver(g, other);
+    expect(other.stock.iron).toBe(got);
+    expect(g.knight.gifts?.some((e) => e.sid === vs.id) ?? false).toBe(false);
+  });
+
+  test('礼の物が手から減れば（薬草を煎じたなど）、その分の覚えも減る', () => {
+    const { g, vs } = peddlerHero();
+    g.knight.carrying = { herb: 3 };
+    g.knight.gifts = [{ sid: vs.id, res: 'herb', n: 3 }];
+    g.knight.carrying.herb = 1;
+    Ex.trimGifts(g);
+    expect(g.knight.gifts).toEqual([{ sid: vs.id, res: 'herb', n: 1 }]);
+    g.knight.carrying.herb = 0;
+    Ex.trimGifts(g);
+    expect(g.knight.gifts).toBeUndefined();
   });
 });
 
