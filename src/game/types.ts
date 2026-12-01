@@ -32,6 +32,8 @@ export interface Building {
   supplied: boolean;
   /** 壊れて使えない（大工が直すまで）。 */
   broken: boolean;
+  /** 門が開いているか（門のみ。夜明けに開き、日暮れに閉まる。主人公も開け閉めできる。§31）。 */
+  open?: boolean;
   /** 柵の輪の何番目か（壁のみ）。 */
   ring?: number;
   /** 柵・石壁がどの段の輪の物か。 */

@@ -28,7 +28,7 @@ export const BUILD_DEFS: Record<BuildingType, BuildDef> = {
   well: { name: '井戸', model: 'well', w: 12, d: 12, maxHp: 9999, cost: {}, work: 10, desc: '村の水場。' },
   farm: { name: '畑', model: 'farm', w: 40, d: 32, maxHp: 60, cost: { wood: 6 }, work: 25, walkable: true, choosable: true, desc: '農夫が耕し、実れば食料になる。冬は育たない。' },
   palisade: { name: '柵', model: 'palisade', w: 32, d: 4, maxHp: 170, cost: { wood: 4 }, work: 12, choosable: true, desc: '村を囲む丸太の柵。屍者と骸骨兵を食い止める。死霊はすり抜ける。' },
-  palisade_gate: { name: '門', model: 'palisade_gate', w: 32, d: 6, maxHp: 280, cost: { wood: 10 }, work: 25, desc: '住民と騎士は通れるが、アンデッドは壊さないと通れない。' },
+  palisade_gate: { name: '門', model: 'palisade_gate', w: 32, d: 6, maxHp: 280, cost: { wood: 10 }, work: 25, desc: '昼は開いていて誰でも通れる。日暮れに閉ざし、夜は見張りが少しだけ開けて人を通す。閉じた門は、アンデッドは壊さないと通れない。' },
   stonewall: { name: '石壁', model: 'stonewall', w: 32, d: 6, maxHp: 520, cost: { stone: 10 }, work: 30, choosable: true, desc: '柵を石で築き直す。倉庫と、柵の輪が閉じていることが要る。' },
   stonewall_gate: { name: '石の門', model: 'stonewall_gate', w: 32, d: 8, maxHp: 760, cost: { stone: 14, wood: 6 }, work: 40, desc: '石で築いた門。' },
   watchtower: { name: '見張り台', model: 'watchtower', w: 14, d: 14, maxHp: 240, cost: { wood: 14 }, work: 35, choosable: true, desc: '高い所に灯りをともす。近くの見張りが遠くまで見張れる。' },

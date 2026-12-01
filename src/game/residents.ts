@@ -4,13 +4,14 @@ import type { Resident, Task, TaskKind, Building, Resource, Settlement } from '.
 import type { Job } from '../art/kinds';
 import { dist, angleDiff } from '../core/math';
 import { findPath, cellCenter, residentPassable, standCell } from '../world/nav';
+import * as Gate from './gate';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { chooseConstruction, repairCost } from './village';
 import { chapelOf } from './settlement';
 import { dayLen, seasonOf } from './time';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
-import { damageUndead, USTATS, strikeArmor } from './undead';
+import { damageUndead, strikeArmor } from './undead';
 import { RING_R } from './constants';
 import { ringLv, ringR, wallLv } from './ring';
 import * as Village from './village';
@@ -62,10 +63,12 @@ export function canStand(g: Game, x: number, y: number): boolean {
   return residentPassable(g.world, g.world.cellOf(x, y));
 }
 
-export function moveFriendly(g: Game, r: Resident, dx: number, dy: number): void {
+export function moveFriendly(g: Game, r: Resident, dx: number, dy: number, dt = 0): void {
   const w = g.world;
   // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
   const trapped = !residentPassable(w, w.cellOf(r.x, r.y));
+  // 閉じた門に突き当たったら、開けてもらう（設計書 §31）。
+  if (dt > 0) Gate.knockAhead(g, r.x, r.y, dx, dy, dt);
   if (dx !== 0 && (trapped || residentPassable(w, w.cellOf(r.x + dx, r.y)))) r.x += dx;
   if (dy !== 0 && (trapped || residentPassable(w, w.cellOf(r.x, r.y + dy)))) r.y += dy;
 }
@@ -130,8 +133,9 @@ export function walkToSpot(g: Game, r: Resident, x: number, y: number, dt: numbe
 /**
  * 目的地へ歩く。着いたら true。行き先は、呼ぶ側が人の立てる場所で渡す（standPoint・doorSpot。設計書 §31）。
  * 建物や柵はすり抜けない。長く（GIVE_UP_SEC 秒）近づけなければ、仕事を諦めて（r.task を空にして）false を返す。
+ * knock：閉じた門に突き当たったら開けてもらう（既定）。夜に柵の外の敵へ向かう見張りは開けさせない（§31）。
  */
-export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, near = 4): boolean {
+export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, near = 4, knock = true): boolean {
   const d = dist(r.x, r.y, x, y);
   if (d <= near) {
     r.moving = false;
@@ -181,9 +185,12 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   const l = Math.hypot(dx, dy) || 1;
   const step = Math.min(sp, l);
   const ox = r.x, oy = r.y;
-  moveFriendly(g, r, (dx / l) * step, (dy / l) * step);
+  moveFriendly(g, r, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
   const moved = Math.hypot(r.x - ox, r.y - oy) > step * 0.4;
-  if (!moved) {
+  if (!moved && Gate.gateAhead(g, r.x, r.y, dx, dy)) {
+    // 閉じた門の前：開けてもらうのを待つ（開けさせない歩き方なら、ここで止まる）。道は閉じた門を通るので、
+    // 引き直しても同じ道になる。引き直さない。
+  } else if (!moved) {
     // 角に引っかかったら、いまの格子の中心へ寄ってから道を引き直す。
     const c = cellCenter(w.cellOf(r.x, r.y));
     const cx = c.x - r.x, cy = c.y - r.y, cl = Math.hypot(cx, cy);
@@ -1176,7 +1183,8 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
       }
       return true;
     }
-    if (fd > 26) walkTo(g, r, foe.x, foe.y, dt, 24);
+    // 柵の外の敵のために門を開けさせはしない（槍は門越しに届く。§31）。
+    if (fd > 26) walkTo(g, r, foe.x, foe.y, dt, 24, false);
     else {
       r.moving = false;
       faceToward(r, foe.x, foe.y);
@@ -1491,4 +1499,3 @@ function regrowTrees(g: Game): void {
 }
 
 void angleDiff;
-void USTATS;

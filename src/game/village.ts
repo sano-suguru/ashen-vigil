@@ -4,7 +4,8 @@ import type { Building, BuildingType } from './types';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from './buildings';
 import { CELL, GRID_W, GRID_H, RING_R, RING_RADII, FIELD_R, WORLD_W, WORLD_H } from './constants';
 import { ringLv, ringR, ringSegs, segAngle, wallLv, isGateSeg, makeGates } from './ring';
-import { N_BUILDING, N_WALL, N_GATE } from '../world/world';
+import { N_BUILDING, N_WALL } from '../world/world';
+import * as Gate from './gate';
 import { dist, segDist, angleDiff } from '../core/math';
 import { seasonOf } from './time';
 import { SMITHY_UPGRADE } from './expedition';
@@ -19,13 +20,15 @@ export function rebuildNav(g: Game): void {
   const w = g.world;
   w.nav.set(w.baseNav);
   w.navOwner.fill(-1);
+  Gate.forgetCells(g);
   for (const b of g.buildings) {
     if (b.progress < 1) continue;
     const def = BUILD_DEFS[b.type];
     if (def.walkable) continue;
     if (isWall(b.type)) {
       if (b.broken) continue;
-      const v = isGate(b.type) ? N_GATE : N_WALL;
+      const gate = isGate(b.type);
+      const cells: number[] = [];
       const half = b.w / 2 + 2;
       const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
       const ax = b.x - ca * half, ay = b.y - sa * half, bx = b.x + ca * half, by = b.y + sa * half;
@@ -36,10 +39,13 @@ export function rebuildNav(g: Game): void {
           const cx = gx * CELL + CELL / 2, cy = gy * CELL + CELL / 2;
           if (segDist(cx, cy, ax, ay, bx, by) <= 5.7) {
             const k = gx + gy * GRID_W;
-            w.nav[k] = v;
+            w.nav[k] = N_WALL;
             w.navOwner[k] = b.id;
+            if (gate) cells.push(k);
           }
         }
+      // 門は、開け閉めの状態で書く（開いていれば誰でも通れる。gate.ts）。
+      if (gate) Gate.register(g, b, cells);
       continue;
     }
     // 体（壁と軒）に中心が入るマスを塞ぐ。敷地の余白や膝より低い小物は通れる。壊れた家も瓦礫として塞ぐ。
@@ -55,6 +61,7 @@ export function rebuildNav(g: Game): void {
     if (x0 > x1 || y0 > y1) block(Math.floor(b.x / CELL), Math.floor(b.y / CELL)); // 小さな体でも一マスは塞ぐ
     else for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) block(gx, gy);
   }
+  Gate.afterRebuild(g);
   w.navVersion++;
 }
 
