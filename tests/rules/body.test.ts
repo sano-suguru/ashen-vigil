@@ -19,8 +19,8 @@ describe('倒れる（§29：騎士も不死ではない）', () => {
     g.undead = [];
     g.body.carrying = { iron: Ex.CARRY_MAX };
     const x = g.body.x, y = g.body.y;
-    expect(knockDown(g)).toBe(true); // S2-07 倒れた
-    // S2-08 運んでいた鉄を落とした
+    expect(knockDown(g)).toBe(true); // 倒れた
+    // 運んでいた鉄を落とした
     expect(Ex.carried(g)).toBe(0);
     expect(g.drops).toHaveLength(1);
     expect(g.drops[0].amt).toBe(Ex.CARRY_MAX);
@@ -46,7 +46,6 @@ describe('倒れる（§29：騎士も不死ではない）', () => {
 
 describe('歩み', () => {
   test('沼では主人公の歩みが遅い', () => {
-    // S4-21
     const g = newGame();
     const w = g.world;
     let spot: { x: number; y: number } | null = null;
@@ -78,16 +77,15 @@ describe('運ぶ・作業', () => {
       run(g, Ex.SALVAGE_TIME + 0.5, { each: () => { g.undead = []; } });
     }
     expect(Ex.CARRY_MAX).toBe(10); // 設計書 §5：主人公が運べる鉄は 10 まで
-    expect(Ex.carried(g)).toBe(10); // S2-04 鉄を運べる（上限まで）
-    expect(Ex.startSalvage(g, piles[5].i)).not.toBeNull(); // S2-05 上限なら漁れない
+    expect(Ex.carried(g)).toBe(10); // 鉄を運べる（上限まで）
+    expect(Ex.startSalvage(g, piles[5].i)).not.toBeNull(); // 上限なら漁れない
   });
 
   test('沼に薬草が生えていて、摘める', () => {
-    // S4-23
     const g = newGame();
     toDay(g);
     const i = g.world.props.findIndex((p) => p.kind === 'herb' && p.amount > 0);
-    expect(i).toBeGreaterThanOrEqual(0); // S4-22 沼に薬草が生えている
+    expect(i).toBeGreaterThanOrEqual(0); // 沼に薬草が生えている
     const hp = g.world.props[i];
     teleport(g, hp.x, hp.y + 4);
     g.undead = [];
@@ -97,7 +95,6 @@ describe('運ぶ・作業', () => {
   });
 
   test('亡骸を担いでいる間は、ほかの物を拾えない', () => {
-    // S5-13
     const g = newGame();
     toDay(g);
     const v = g.rOf(g.home).find((r) => r.age >= 15 && r.job !== 'priest')!;
@@ -116,7 +113,6 @@ describe('運ぶ・作業', () => {
 
 describe('傷を癒す', () => {
   test('薬草があると司祭の治療がよく効く', () => {
-    // S4-25
     const g = newGame();
     g.home.stock.herb = 1;
     g.body.maxHp = 200;
@@ -128,7 +124,6 @@ describe('傷を癒す', () => {
   });
 
   test('薬草がない時の治療は、薬草がある時ほど効かない', () => {
-    // S4-25（裏側）
     const g = newGame();
     g.home.stock.herb = 0;
     g.body.maxHp = 200;

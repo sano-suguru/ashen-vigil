@@ -23,13 +23,12 @@ describe('鍛冶場を建てる', () => {
     rich(g.home);
     g.home.priority = 'smithy';
     run(g, 600, { each: () => guard(g), until: () => !!Ex.smithy(g, g.home) });
-    expect(Ex.smithy(g, g.home)).toBeDefined(); // S2-14
+    expect(Ex.smithy(g, g.home)).toBeDefined();
     expect(Ex.smithyTier(g, g.home)).toBe(1);
-    expect(Ex.hasBlacksmith(g, g.home)).toBe(true); // S2-15
+    expect(Ex.hasBlacksmith(g, g.home)).toBe(true);
   });
 
   test('優先に選ぶと、二段目・三段目へ増築される', () => {
-    // S2-19
     const g = newGame();
     buildSmithy(g, g.home);
     rich(g.home);
@@ -47,12 +46,11 @@ describe('武具を頼む', () => {
     g.body.gear = { sword: 0, armor: 0, shield: 0 }; // 聖堂の剣と鎧を持たない者として
     buildSmithy(g, g.home);
     g.home.stock.iron = 80;
-    expect(Ex.forgeBlocker(g, g.home, 'sword', 1)).toBeNull(); // S2-16
-    expect(Ex.forgeBlocker(g, g.home, 'armor', 1)).toContain('2段目'); // S2-17
+    expect(Ex.forgeBlocker(g, g.home, 'sword', 1)).toBeNull();
+    expect(Ex.forgeBlocker(g, g.home, 'armor', 1)).toContain('2段目');
   });
 
   test('頼んだ鉄の剣は、鍛冶屋が働くと打ち上がる', () => {
-    // S2-18
     const g = newGame();
     g.body.gear = { sword: 0, armor: 0, shield: 0 }; // 聖堂の剣と鎧を持たない者として
     buildSmithy(g, g.home);
@@ -63,7 +61,6 @@ describe('武具を頼む', () => {
   });
 
   test('三段目なら長剣を頼める', () => {
-    // S2-20
     const g = newGame();
     buildSmithy(g, g.home, 3);
     g.home.stock.iron = 80;
@@ -77,10 +74,8 @@ describe('特別な武具（§17）', () => {
     const g = newGame();
     const before = Ex.gearDef(g.body, 'sword').dmg ?? 1;
     Ex.grantRelic(g, 'headsman');
-    // S4-35
     expect(Ex.gearDef(g.body, 'sword').dmg ?? 1).toBeGreaterThan(before);
     expect(Ex.gearDef(g.body, 'sword').slow ?? 1).toBeGreaterThan(1);
-    // S4-36
     Ex.equipRelic(g, 'sword', null);
     expect(g.body.equip.sword).toBeNull();
     expect(g.body.relics).toContain('headsman');

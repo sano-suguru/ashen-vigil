@@ -12,7 +12,6 @@ import { newGame, reload, run, teleport, killAll, breakAltar, adultOf, campOf } 
 
 describe('保存と読み込み', () => {
   test('浄化した場所・打った武具・漁った瓦礫・鍛冶場の段が残る', () => {
-    // S2-31
     const g = newGame();
     const site = g.world.sites.find((s) => s.kind === 'ruin')!;
     g.siteState[site.id].miasma = 60;
@@ -39,19 +38,16 @@ describe('保存と読み込み', () => {
     teleport(g, 150, 150);
     run(g, 30);
     const g2 = reload(g);
-    // S3-45
     expect(g2.settlements.length).toBe(g.settlements.length);
     expect(g2.world.sites.length).toBe(g.world.sites.length);
     expect(g2.homeSid).toBe(g.homeSid);
     expect(g2.residents.length).toBe(g.residents.length);
     expect(g2.npcs.length).toBe(g.npcs.length);
-    // S3-46
     expect(g2.world.sites[camp.ruinSiteId!]?.kind).toBe('ruin');
     expect(g2.settlements[camp.id].fallen).toBe(true);
   });
 
   test('直した橋は、読み込んでも渡れる', () => {
-    // S4-42
     const g = new Game(6); // 崩れた大橋のある種
     const bb = g.world.brokenBridge!;
     const k = g.world.cellOf((bb.x0 + bb.x1) / 2, bb.y);
@@ -61,7 +57,6 @@ describe('保存と読み込み', () => {
   });
 
   test('古い記録・目印・特別な武具・集落の性格が残る', () => {
-    // S4-47
     const g = newGame();
     const ruin = g.world.sites.find((s) => s.kind === 'ruin')!;
     teleport(g, ruin.x, ruin.y + ruin.r);
@@ -80,7 +75,6 @@ describe('保存と読み込み', () => {
   });
 
   test('亡骸・感染・穢れ・骨が残る', () => {
-    // S5-82
     const g = newGame();
     const vs = adultOf(g, g.home)!;
     Residents.die(g, vs, '屍者に襲われた');

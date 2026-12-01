@@ -9,7 +9,7 @@ import { newGame, run, teleport, fencedOf, campOf, knightOf } from '../helpers/g
 
 describe('世界のはじまり', () => {
   test('地図は 6144×3072', () => {
-    // S3-01（確認の上で残した：世界の広さの定数）
+    // 世界の広さの定数。
     expect(WORLD_W).toBe(6144);
     expect(WORLD_H).toBe(3072);
   });
@@ -18,20 +18,17 @@ describe('世界のはじまり', () => {
     const g = newGame();
     const village = fencedOf(g);
     const camp = campOf(g);
-    // S3-02
     expect(g.settlements).toHaveLength(3);
     expect(village).toBeDefined();
     expect(camp).toBeDefined();
-    expect(g.rOf(g.home).filter((r) => r.id !== g.heroRid)).toHaveLength(4); // S3-03（主人公の騎士も住民の一人。§29）
-    expect(knightOf(g, village!)).toBeTruthy(); // S3-04
-    expect(tier(g, village!).index).toBeGreaterThanOrEqual(1); // S3-05
-    // S3-07
+    expect(g.rOf(g.home).filter((r) => r.id !== g.heroRid)).toHaveLength(4); // 主人公の騎士も住民の一人（§29）
+    expect(knightOf(g, village!)).toBeTruthy();
+    expect(tier(g, village!).index).toBeGreaterThanOrEqual(1);
     const gaps = g.settlements.flatMap((a, i) => g.settlements.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y)));
     expect(Math.min(...gaps)).toBeGreaterThan(1000);
   });
 
   test('墓所は世界の性格どおりの数、廃村は 5〜7', () => {
-    // S3-06
     const g = newGame();
     expect(g.world.sites.filter((s) => s.kind === 'graveyard').length).toBe(g.world.mods.graves);
     expect([5, 6, 7]).toContain(g.world.sites.filter((s) => s.kind === 'ruin').length);
@@ -39,15 +36,14 @@ describe('世界のはじまり', () => {
 
   test('集落は性格を持ち、名前は重ならず、プレイヤーの集落は最後に落ちた町の名を受け継ぐ', () => {
     const g = newGame();
-    expect(g.settlements.every((s) => !!s.kind)).toBe(true); // S4-17
-    expect(new Set(g.settlements.map((s) => s.name)).size).toBe(g.settlements.length); // S4-18
-    expect(g.home.name).toBe(g.world.history.towns.find((t) => t.home)?.name); // S4-19
+    expect(g.settlements.every((s) => !!s.kind)).toBe(true);
+    expect(new Set(g.settlements.map((s) => s.name)).size).toBe(g.settlements.length);
+    expect(g.home.name).toBe(g.world.history.towns.find((t) => t.home)?.name);
   });
 });
 
 describe('重さ対策（§14）', () => {
   test('地面は見えている所だけを焼く', () => {
-    // S3-08
     const g = newGame();
     const ground = new Ground(g.world);
     const noop = { setTransform() {}, drawImage() {}, imageSmoothingEnabled: false } as unknown as CanvasRenderingContext2D;
@@ -64,10 +60,8 @@ describe('重さ対策（§14）', () => {
     g.flowDirty = true;
     run(g, 1);
     const flow = g.flows.get(g.home.id);
-    // S3-09
     expect(flow).toBeDefined();
     expect(flow!.w * flow!.h).toBeLessThan((GRID_W * GRID_H) / 3);
-    // S3-10
     expect(g.flows.has(village.id)).toBe(false);
     expect(g.flows.has(camp.id)).toBe(false);
   });
@@ -75,12 +69,10 @@ describe('重さ対策（§14）', () => {
 
 describe('古い記録と目印（§17）', () => {
   test('始まりに古い記録が開いている', () => {
-    // S4-20
     expect(newGame().loreSeen).toContain('start');
   });
 
   test('廃村を訪ねると、その町の記録が開く', () => {
-    // S4-29
     const g = newGame();
     const ruin = g.world.sites.find((s) => s.kind === 'ruin')!;
     expect(g.loreSeen).not.toContain(`town:${ruin.town}`);
@@ -90,7 +82,6 @@ describe('古い記録と目印（§17）', () => {
   });
 
   test('特別な場所の目印は、遠くから地図に載る', () => {
-    // S4-30
     const g = newGame();
     const sp = g.world.sites.find((s) => s.kind === 'special')!;
     expect(g.sighted).not.toContain(sp.id);

@@ -2,11 +2,11 @@
 import type { Game } from './game';
 import type { Building, BuildingType } from './types';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from './buildings';
-import { CELL, GRID_W, GRID_H, RING_R, RING_RADII, FIELD_R, WORLD_W, WORLD_H } from './constants';
+import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
 import { ringLv, ringR, ringSegs, segAngle, wallLv, isGateSeg, makeGates } from './ring';
 import { N_BUILDING, N_WALL } from '../world/world';
 import * as Gate from './gate';
-import { dist, segDist, angleDiff } from '../core/math';
+import { dist as dist_, segDist as segDist_, angleDiff as angleDiff_ } from '../core/math';
 import { seasonOf } from './time';
 import { SMITHY_UPGRADE } from './expedition';
 import { chapelOf } from './settlement';
@@ -14,6 +14,9 @@ import { KIND_LAYOUT } from './character';
 import { scorch } from './funeral';
 import { altarUp } from './miasma';
 import type { Stock, Site, Settlement } from './types';
+// 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
+// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
+const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
 
 /** 歩行格子を地形＋建物から作り直す。 */
 export function rebuildNav(g: Game): void {
@@ -137,6 +140,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
   const own = g.bOf(s).filter((b) => !isWall(b.type));
   const step = field ? 10 : 6;
   const ch = chapelOf(g, s) ?? null;
+  const blocked = groundCheck(g, vx - land - def.w / 2, vy - land - def.d / 2, vx + land + def.w / 2, vy + land + def.d / 2);
   for (let y = vy - land; y <= vy + land; y += step)
     for (let x = vx - land; x <= vx + land; x += step) {
       const reach = Math.hypot(Math.abs(x - vx) + def.w / 2, Math.abs(y - vy) + def.d / 2);
@@ -145,7 +149,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
       if (field && lines.some((L) => reach > L - 16 && dist(x, y, vx, vy) - Math.hypot(def.w, def.d) / 2 < L + 12)) continue;
       if (overlapsAny(g, s, x, y, def.w, def.d + 12, margin, own)) continue;
       if (type !== 'brazier' && onStreet(g, s, x, y, def.w, def.d, ch)) continue;
-      if (blockedGround(g, x, y, def.w, def.d)) continue;
+      if (blocked(x, y, def.w, def.d)) continue;
       // 種類ごとの好み。
       let score = dist(x, y, vx, vy);
       if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - Math.min(outer + 75, FIELD_R - 70)); // 柵のすぐ外の田畑
@@ -170,12 +174,56 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
   return best;
 }
 
-/** 足場の下に水や物（木・岩・廃墟）があるか。 */
-function blockedGround(g: Game, x: number, y: number, w: number, d: number): boolean {
-  for (let yy = y - d / 2; yy <= y + d / 2; yy += 6)
-    for (let xx = x - w / 2; xx <= x + w / 2; xx += 6)
+/** 足場を調べる間隔。groundCheck は、これが升目（CELL）より細かいことを前提にする。 */
+const GROUND_STEP = 6;
+
+/** 足場の下に水や物（木・岩・廃墟）があるか。足場を GROUND_STEP おきに調べる。 */
+export function blockedGround(g: Game, x: number, y: number, w: number, d: number): boolean {
+  for (let yy = y - d / 2; yy <= y + d / 2; yy += GROUND_STEP)
+    for (let xx = x - w / 2; xx <= x + w / 2; xx += GROUND_STEP)
       if (g.world.baseNav[g.world.cellOf(xx, yy)] !== 0) return true;
   return false;
+}
+
+/**
+ * blockedGround と同じ答えを、(x0, y0)〜(x1, y1) の中だけ速く出す（置き場所探しは候補が数千あるため）。
+ * 調べる点（GROUND_STEP おき）は升目（CELL）より細かいので、調べる升目は「最初の点の升目から最後の点の升目まで」の四角になる。
+ * そこで、塞がった升目の数を四角の範囲で一度だけ累積しておき、候補ごとには四隅の引き算で答える。
+ * 範囲の外にはみ出す問いは blockedGround に任せる。間隔が升目より粗ければ、升目を飛ばすので、すべて blockedGround に任せる。
+ */
+export function groundCheck(g: Game, x0: number, y0: number, x1: number, y1: number): (x: number, y: number, w: number, d: number) => boolean {
+  if (GROUND_STEP >= CELL) return (x, y, w, d) => blockedGround(g, x, y, w, d);
+  const nav = g.world.baseNav;
+  const col = (x: number) => clampCell(Math.floor(x / CELL), GRID_W);
+  const row = (y: number) => clampCell(Math.floor(y / CELL), GRID_H);
+  const c0 = col(x0), c1 = col(x1), r0 = row(y0), r1 = row(y1);
+  const W = c1 - c0 + 2;
+  // sum[(r - r0 + 1) * W + (c - c0 + 1)]：r0..r、c0..c の塞がった升目の数。
+  const sum = new Int32Array(W * (r1 - r0 + 2));
+  for (let r = r0; r <= r1; r++) {
+    let line = 0;
+    for (let c = c0; c <= c1; c++) {
+      if (nav[c + r * GRID_W] !== 0) line++;
+      sum[(r - r0 + 1) * W + (c - c0 + 1)] = sum[(r - r0) * W + (c - c0 + 1)] + line;
+    }
+  }
+  // 調べる最後の点（blockedGround の繰り返しと同じ足し方で、同じ値になる）。
+  const last = (a: number, b: number) => {
+    let v = a;
+    while (v + GROUND_STEP <= b) v += GROUND_STEP;
+    return v;
+  };
+  return (x, y, w, d) => {
+    const ax = x - w / 2, ay = y - d / 2;
+    const ca = col(ax), cb = col(last(ax, x + w / 2)), ra = row(ay), rb = row(last(ay, y + d / 2));
+    if (ca < c0 || cb > c1 || ra < r0 || rb > r1) return blockedGround(g, x, y, w, d);
+    const n = sum[(rb - r0 + 1) * W + (cb - c0 + 1)] - sum[(ra - r0) * W + (cb - c0 + 1)] - sum[(rb - r0 + 1) * W + (ca - c0)] + sum[(ra - r0) * W + (ca - c0)];
+    return n > 0;
+  };
+}
+
+function clampCell(v: number, n: number): number {
+  return v < 0 ? 0 : v > n - 1 ? n - 1 : v;
 }
 
 function nearestTowerPenalty(g: Game, s: Settlement, x: number, y: number): number {

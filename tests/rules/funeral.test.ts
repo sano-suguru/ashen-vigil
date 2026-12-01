@@ -26,7 +26,6 @@ function noRites(g: Game): () => void {
 
 describe('墓地と亡骸', () => {
   test('どの集落も墓地（6 区画）を持っている', () => {
-    // S5-01
     const g = newGame();
     expect(GRAVE_SLOTS).toBe(6);
     for (const s of g.settlements) expect(Funeral.graveplots(g, s).length, s.name).toBeGreaterThanOrEqual(1);
@@ -37,10 +36,9 @@ describe('墓地と亡骸', () => {
     const v = adultOf(g, g.home)!;
     Residents.die(g, v, '屍者に襲われた');
     const c = g.corpses.find((o) => o.rid === v.id);
-    // S5-02
     expect(c).toBeDefined();
     expect(Math.hypot(c!.x - v.x, c!.y - v.y)).toBeLessThan(30);
-    expect(c!.riseDay).toBe(g.clock.day + 1); // S5-03
+    expect(c!.riseDay).toBe(g.clock.day + 1);
   });
 
   test('司祭が亡骸を墓地に運んで埋葬し、墓碑が読める（名前・仕事・日・死に方）', () => {
@@ -49,10 +47,8 @@ describe('墓地と亡骸', () => {
     const v = adultOf(g, g.home)!;
     Residents.die(g, v, '屍者に襲われた');
     const buried = run(g, 240, { until: () => v.rest === 'buried' });
-    // S5-04
     expect(buried).toBe(true);
     expect(Funeral.graveplots(g, g.home).some((b) => b.graves?.includes(v.id))).toBe(true);
-    // S5-05
     const ep = Funeral.epitaph(g, v.id);
     expect(ep).toContain(v.name);
     expect(ep).toContain(`${v.deathDay}日目`);
@@ -67,16 +63,13 @@ describe('墓地と亡骸', () => {
     const sc0 = g.world.scorches.length;
     Residents.die(g, v, '感染に蝕まれた', true);
     const burned = run(g, 260, { until: () => v.rest === 'burned' });
-    // S5-06
     expect(burned).toBe(true);
     expect(g.home.stock.wood).toBeLessThanOrEqual(wood0 - 10 + 1);
-    // S5-07
     expect(Funeral.ashStele(g, g.home)?.names).toContain(v.id);
     expect(g.world.scorches.length).toBeGreaterThan(sc0);
   });
 
   test('司祭のいない集落では、大人が火葬だけをする', () => {
-    // S5-22
     const g = newGame();
     const other = g.settlements.find((s) => s.id !== g.home.id && !s.fallen)!;
     teleport(g, other.x, other.y + 40);
@@ -94,7 +87,6 @@ describe('墓地と亡骸', () => {
 
 describe('弔われない死者', () => {
   test('墓地が埋まり木材もなければ、弔えずに残る', () => {
-    // S5-08
     const g = village();
     const each = noRites(g);
     each();
@@ -109,16 +101,14 @@ describe('弔われない死者', () => {
     const v = adultOf(g, g.home)!;
     Residents.die(g, v, '屍者に襲われた');
     jumpToDusk(g, { each });
-    expect(g.corpses.some((c) => c.rid === v.id)).toBe(true); // S5-09
+    expect(g.corpses.some((c) => c.rid === v.id)).toBe(true);
     jumpToDawn(g, { each });
     jumpToDusk(g, { each });
     const risen = g.undead.find((u) => u.rid === v.id);
-    // S5-10
     expect(risen).toBeDefined();
     expect(v.rest).toBe('risen');
     expect(Funeral.risenName(g, risen!.rid)).toContain(v.name);
     damageUndead(g, risen!, 999, 0, 0);
-    // S5-11
     expect(v.rest).toBe('slain');
     expect(g.remains.some((r) => r.rid === v.id)).toBe(true);
     expect(Funeral.restText(g, v)).toContain('討たれた');
@@ -134,21 +124,18 @@ describe('主人公が亡骸を担ぐ', () => {
     const spot = fieldSpot(g, g.home, 600);
     c.x = spot.x; c.y = spot.y; c.sid = -1;
     teleport(g, c.x, c.y);
-    // S5-12
     expect(Funeral.shoulder(g, c)).toBeNull();
     expect(g.body.corpse).toBe(c.id);
     const gp = Funeral.graveplots(g, g.home)[0];
     teleport(g, gp.x, gp.y + gp.d / 2 + 14);
-    expect(Math.hypot(c.x - g.body.x, c.y - g.body.y)).toBeLessThan(2); // S5-14
+    expect(Math.hypot(c.x - g.body.x, c.y - g.body.y)).toBeLessThan(2);
     Funeral.lowerCorpse(g, g.home);
-    // S5-15
     expect(c.sid).toBe(g.home.id);
     expect(c.staged).toBeTruthy();
     expect(g.body.corpse).toBeNull();
   });
 
   test('運んでいる物がある時は担げない', () => {
-    // S5-12（「何も運んでいない時に」の裏側）
     const g = village();
     const v = adultOf(g, g.home)!;
     Residents.die(g, v, '屍者に襲われた');
@@ -160,7 +147,6 @@ describe('主人公が亡骸を担ぐ', () => {
   });
 
   test('主人公が運んだ亡骸を司祭が弔い、住民の言葉に残る', () => {
-    // S5-16
     const g = village();
     g.home.stock.wood = 40;
     const v = adultOf(g, g.home)!;
@@ -182,7 +168,7 @@ describe('主人公が亡骸を担ぐ', () => {
 
 describe('感染', () => {
   test('屍者に傷を負わされると約 4 割で感染する', () => {
-    // S5-17（書き換え：乱数の道具ではなく、住民が屍者に傷を負わされる道筋で数える）
+    // 乱数の道具ではなく、住民が屍者に傷を負わされる道筋で数える。
     const g = village();
     const people = g.rOf(g.home).filter((r) => r.age >= 15);
     let hits = 0, infected = 0;
@@ -202,12 +188,10 @@ describe('感染', () => {
     const sick = adultOf(g, g.home)!;
     g.home.stock.herb = 0;
     Funeral.infect(g, sick);
-    expect(Funeral.infectionLeft(g, sick)).toBe(3); // S5-18
-    // S5-19
+    expect(Funeral.infectionLeft(g, sick)).toBe(3);
     expect(Funeral.treatInfection(g, g.home, sick, null)).toBe('delayed');
     expect(Funeral.infectionLeft(g, sick)).toBe(4);
     expect(Funeral.treatInfection(g, g.home, sick, null)).toBe('none');
-    // S5-20
     g.home.stock.herb = 2;
     expect(Funeral.treatInfection(g, g.home, sick, null)).toBe('cured');
     expect(sick.infectedDay == null).toBe(true);
@@ -215,7 +199,6 @@ describe('感染', () => {
   });
 
   test('治らなければ、三日目の夕暮れに死に、その夜のうちに起き上がる', () => {
-    // S5-21
     const g = village();
     noRaids(g);
     const doomed = adultOf(g, g.home)!;
@@ -239,8 +222,8 @@ describe('焦げ跡', () => {
     const sc0 = g.world.scorches.length;
     const x = g.home.x + 300, y = g.home.y + 300;
     Funeral.scorch(g, x, y, 20);
-    expect(g.world.scorches.length).toBe(sc0 + 1); // S5-44
+    expect(g.world.scorches.length).toBe(sc0 + 1);
     for (let i = 0; i < 9; i++) { g.weather = 'rain'; g.clock.day = 3; Funeral.onDawn(g); }
-    expect(g.world.scorches.some((s) => s.x === x)).toBe(false); // S5-45
+    expect(g.world.scorches.some((s) => s.x === x)).toBe(false);
   });
 });

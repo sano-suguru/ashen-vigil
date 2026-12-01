@@ -17,7 +17,6 @@ function riverCells(g: Game): { water: number; ford: number } {
 
 describe('天候', () => {
   test('霧の日がある', () => {
-    // S5-46
     const g = newGame();
     let fogs = 0;
     for (let i = 0; i < 200; i++) { g.clock.day = 1 + (i % 8); g.rollWeather(); if (g.weather === 'fog') fogs++; }
@@ -25,7 +24,6 @@ describe('天候', () => {
   });
 
   test('雨の日は篝火・松明の照らす範囲が 0.75 倍', () => {
-    // S5-47
     const g = newGame();
     g.addBuilding(g.home, 'brazier', g.body.x + 30, g.body.y, 0, true); // 主人公のそばに篝火を一つ置く
     g.weather = 'clear'; nextLightFrame();
@@ -37,7 +35,6 @@ describe('天候', () => {
   });
 
   test('雪の日は歩みが 0.85 倍', () => {
-    // S5-48
     const g = newGame();
     g.weather = 'snow'; g.applyWeather();
     expect(g.world.walkMul(g.home.x, g.home.y)).toBeCloseTo(0.85, 2);
@@ -46,7 +43,6 @@ describe('天候', () => {
 
 describe('川', () => {
   test('冬は川が凍り、どこでも歩いて渡れる', () => {
-    // S5-49
     const g = newGame();
     const { water } = riverCells(g);
     g.clock.day = 7; g.weather = 'cloudy'; g.applyWeather();
@@ -55,7 +51,6 @@ describe('川', () => {
   });
 
   test('春（と嵐の日）は浅瀬が渡れない', () => {
-    // S5-50
     const g = newGame();
     const { ford } = riverCells(g);
     g.clock.day = 1; g.weather = 'cloudy'; g.applyWeather();
@@ -64,7 +59,6 @@ describe('川', () => {
   });
 
   test('ふだんは浅瀬が渡れ、川は渡れない', () => {
-    // S5-51
     const g = newGame();
     const { water, ford } = riverCells(g);
     g.clock.day = 3; g.weather = 'clear'; g.applyWeather();
@@ -76,7 +70,6 @@ describe('川', () => {
 
 describe('季節', () => {
   test('長い冬の世界では冬が3日', () => {
-    // S4-45
     newGame();
     setSeasonPlan([2, 2, 2, 3]);
     expect(seasonOf(7)).toBe(3);
@@ -95,17 +88,15 @@ describe('アンデッドの変わり種', () => {
 
   test('土地ごとの変わり種：沼は溺れ屍・灰の荒野は灰被り・深い森は枝絡み・高地と冬は凍え屍', () => {
     const g = newGame();
-    expect(count(g, B_SWAMP).get('drowned') ?? 0).toBeGreaterThan(60); // S5-52
-    expect(count(g, B_ASH).get('ashen') ?? 0).toBeGreaterThan(60); // S5-53
-    expect(count(g, B_FOREST).get('thorn') ?? 0).toBeGreaterThan(50); // S5-54
-    // S5-55
+    expect(count(g, B_SWAMP).get('drowned') ?? 0).toBeGreaterThan(60);
+    expect(count(g, B_ASH).get('ashen') ?? 0).toBeGreaterThan(60);
+    expect(count(g, B_FOREST).get('thorn') ?? 0).toBeGreaterThan(50);
     const high = count(g, B_HIGH).get('frost') ?? 0;
     expect(high).toBeGreaterThan(50);
     expect(count(g, B_HIGH, true).get('frost') ?? 0).toBeGreaterThan(high);
   });
 
   test('凍え屍は硬くて遅い', () => {
-    // S5-56
     const g = newGame();
     const z = g.spawnUndead('zombie', g.home.x + 500, g.home.y, -1);
     applyVariant(g, z, 'frost');

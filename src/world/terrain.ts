@@ -1,9 +1,12 @@
 // 高さと湿り気、土地の種類（バイオーム）。設計書 §15 の 1・§17。
 // まず高さを決め、川は低い所をたどる（world.ts）。湿り気は雨の模様に、川の近さと低さを足して決める。
 // 土地の種類は高さと湿り気の「順位」で決める（割合が世界ごとにぶれすぎないよう、§15 の 3）。
-import { fbm, valueNoise, hash2 } from '../core/rng';
-import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
+import { fbm as fbm_, valueNoise as valueNoise_, hash2 as hash2_ } from '../core/rng';
+import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
 import type { WorldMods } from './traits';
+// 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
+// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
+const fbm = fbm_, valueNoise = valueNoise_, hash2 = hash2_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
 
 export const B_FARM = 0, B_FOREST = 1, B_SWAMP = 2, B_ASH = 3, B_HIGH = 4, B_BATTLE = 5;
 export type Biome = 0 | 1 | 2 | 3 | 4 | 5;

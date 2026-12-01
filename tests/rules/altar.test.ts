@@ -10,7 +10,7 @@ import { blessed } from '../../src/game/character';
 import { SPECIALS } from '../../src/world/specials';
 import { newGame, run, teleport, guard, fighter, walk, cleanse, breakAltar, finishCleanse, toDay, guardsOf, nearestRuin } from '../helpers/game';
 
-/** 崩れた大橋のある種（種 1〜8 で最初の物。今までの check:stage4 と同じ）。 */
+/** 崩れた大橋のある種（種 1〜8 で最初の物）。 */
 const BRIDGE_SEED = 6;
 
 describe('祭壇の主', () => {
@@ -27,9 +27,9 @@ describe('祭壇の主', () => {
     const g = newGame();
     const site = g.world.sites.find((s) => s.kind === 'ruin')!;
     const lord = wake(g, site);
-    expect(lord).toBeDefined(); // S2-21
+    expect(lord).toBeDefined();
     expect(lord!.summoned).toBeFalsy();
-    // S2-23（半分の少し上から斬りはじめる）
+    // 半分の少し上から斬りはじめる。
     lord!.hp = Math.ceil(lord!.maxHp * 0.5) + 1;
     const fight = fighter(g, () => (lord!.deadT <= 0 ? lord! : null), 1 / 30);
     run(g, 60, { step: 1 / 30, input: () => { guard(g); return fight(); }, until: () => !!lord!.summoned });
@@ -47,8 +47,8 @@ describe('祭壇の主', () => {
     lord.summoned = true;
     const fight = fighter(g, () => (lord.deadT <= 0 ? lord : null), 1 / 30);
     const killed = run(g, 120, { step: 1 / 30, input: () => { guard(g); return fight(); }, until: () => !Ex.lordOf(g, site.id) });
-    expect(killed).toBe(true); // S2-22
-    expect(Ex.canBreakAltar(g, site)).toBe(true); // S2-24
+    expect(killed).toBe(true);
+    expect(Ex.canBreakAltar(g, site)).toBe(true);
   });
 });
 
@@ -66,12 +66,11 @@ describe('祭壇を壊す', () => {
     expect(Ex.canBreakAltar(g, site)).toBe(true);
     Ex.startBreakAltar(g, site);
     run(g, Ex.ALTAR_TIME + 0.5, { each: () => guard(g) });
-    expect(site.purified).toBe(true); // S2-25
-    expect(g.world.sites.filter((s) => !s.purified).length).toBe(spawnable - 1); // S2-27
+    expect(site.purified).toBe(true);
+    expect(g.world.sites.filter((s) => !s.purified).length).toBe(spawnable - 1);
   });
 
   test('祭壇を砕くと、その場所の番人は崩れて消える', () => {
-    // S2-26
     const g = newGame();
     toDay(g);
     const site = g.world.sites.find((s) => s.kind === 'ruin')!;
@@ -103,9 +102,9 @@ describe('浄化した後', () => {
       if (g.residents.some((r) => r.alive && r.task?.kind === 'salvage')) salvaging = true;
     }
     const after = g.siteState[site.id];
-    expect(salvaging).toBe(true); // S2-28
-    expect(after.wood + after.stone).toBeLessThan(before.wood + before.stone); // S2-29
-    expect(g.buildings.some((b) => Ex.isOutsideFarm(g, b))).toBe(true); // S2-30
+    expect(salvaging).toBe(true);
+    expect(after.wood + after.stone).toBeLessThan(before.wood + before.stone);
+    expect(g.buildings.some((b) => Ex.isOutsideFarm(g, b))).toBe(true);
   });
 });
 
@@ -114,17 +113,16 @@ describe('特別な場所と歴史の場所（§17）', () => {
     const g = newGame();
     const target = g.world.sites.find((s) => s.kind === 'special')!;
     const r = cleanse(g, target);
-    // S4-31
     expect(r.boss).toBeTruthy();
     expect(r.name).toBe(g.world.loreOf(target)?.boss);
-    expect(target.purified).toBe(true); // S4-32
-    expect(g.loreSeen).toContain(`after:${target.id}`); // S4-33
+    expect(target.purified).toBe(true);
+    expect(g.loreSeen).toContain(`after:${target.id}`);
     const rw = SPECIALS[target.special as keyof typeof SPECIALS].reward;
-    if (rw.kind === 'gear') expect(g.body.relics).toContain(rw.relic); // S4-34
+    if (rw.kind === 'gear') expect(g.body.relics).toContain(rw.relic);
   });
 
   test('武具の報いのある特別な場所を浄化すると、その武具を受け取る', () => {
-    // S4-34（種 12345 の最初の特別な場所が武具でない時も確かめられるよう、武具の報いの場所を選ぶ）
+    // 種 12345 の最初の特別な場所が武具でない時も確かめられるよう、武具の報いの場所を選ぶ。
     const g = newGame();
     const target = g.world.sites.find((s) => s.kind === 'special' && SPECIALS[s.special as keyof typeof SPECIALS].reward.kind === 'gear');
     expect(target, '武具の報いの場所がない').toBeDefined();
@@ -134,7 +132,7 @@ describe('特別な場所と歴史の場所（§17）', () => {
   });
 
   test('恵みは近くの集落に届き、遠くには届かない', () => {
-    // S4-37（灯りの礼拝堂を、自分の集落の近くで浄化したことにする）
+    // 灯りの礼拝堂を、自分の集落の近くで浄化したことにする。
     const g = newGame();
     const other = g.world.sites.find((s) => s.kind === 'graveyard' && !s.purified)!;
     other.special = 'lamp';
@@ -150,14 +148,12 @@ describe('特別な場所と歴史の場所（§17）', () => {
     const grave = g.world.sites.find((s) => s.kind === 'knightgrave')!;
     const r = cleanse(g, grave);
     const gk = g.world.history.knights.find((k) => k.fate === 'grave')!;
-    expect(r.name).toContain(gk.name); // S4-38
-    // S4-39
+    expect(r.name).toContain(gk.name);
     expect(g.body.relics).toContain('knightsword');
     expect(Ex.gearName(g, 'sword')).toContain(gk.name);
   });
 
   test('疫病の出どころを浄化すると、世界の襲撃が弱まる', () => {
-    // S4-40
     const g = newGame();
     const origin = g.world.sites.find((s) => s.kind === 'origin')!;
     expect(Lore.originCleansed(g)).toBe(false);
@@ -167,7 +163,6 @@ describe('特別な場所と歴史の場所（§17）', () => {
   });
 
   test('崩れた大橋は、浄化すると渡れる', () => {
-    // S4-41
     const g = new Game(BRIDGE_SEED);
     const bb = g.world.brokenBridge!;
     expect(bb).toBeTruthy();
@@ -181,7 +176,6 @@ describe('特別な場所と歴史の場所（§17）', () => {
 
 describe('報い', () => {
   test('再び穢れた場所を浄化し直しても、報いは二度もらえない', () => {
-    // S5-81
     const g = newGame();
     const sp = g.world.sites.find((s) => s.kind === 'knightgrave')!;
     breakAltar(g, sp);
@@ -202,11 +196,9 @@ describe('報い', () => {
     g.siteState[sp.id].miasma = 20;
     g.siteState[sp.id].calming = true;
     Miasma.add(g, sp, -1);
-    // S5-40
     expect(sp.purified).toBe(true);
     expect(g.siteState[sp.id].rewardLeft).toBeTruthy();
     expect(g.body.relics).not.toContain('knightsword');
-    // S5-41
     expect(Miasma.claimReward(g, sp)).toBeTruthy();
     expect(g.body.relics).toContain('knightsword');
     expect(Miasma.claimReward(g, sp)).toBeNull();

@@ -15,14 +15,12 @@ test('行方知れずの騎士は約 7 割で、騎士の人数の出やすさ�
     if (mk?.end === 'risen') risen++;
     if (mk?.end === 'origin') origin++;
   }
-  // S5-71
   expect(missing).toBeGreaterThanOrEqual(22);
   expect(missing).toBeLessThanOrEqual(34);
-  // S5-72（2 人 3・3 人 5・4 人 2 の割合）
+  // 2 人 3・3 人 5・4 人 2 の割合。
   expect(counts[2]).toBeGreaterThanOrEqual(6); expect(counts[2]).toBeLessThanOrEqual(18);
   expect(counts[3]).toBeGreaterThanOrEqual(13); expect(counts[3]).toBeLessThanOrEqual(27);
   expect(counts[4]).toBeGreaterThanOrEqual(3); expect(counts[4]).toBeLessThanOrEqual(14);
-  // S5-73
   expect(risen).toBeGreaterThan(0);
   expect(origin).toBeGreaterThan(0);
 });

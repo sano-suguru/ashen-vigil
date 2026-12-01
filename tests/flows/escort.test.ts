@@ -5,7 +5,6 @@ import { dayLen } from '../../src/game/time';
 import { newGame, run, teleport, toDay, walker, fieldSpot, fencedOf } from '../helpers/game';
 
 test('移り住みを頼んだ住民を、ほかの集落まで連れていくと、その集落の住民になる', () => {
-  // S3-34
   const g = newGame();
   const vs = fencedOf(g);
   toDay(g);
@@ -22,7 +21,6 @@ test('移り住みを頼んだ住民を、ほかの集落まで連れていく�
 });
 
 test('流れ者を、自分の集落まで連れていける', () => {
-  // S3-36
   const g = newGame();
   toDay(g);
   const dest = g.home;
