@@ -71,6 +71,8 @@ export const USTATS: Record<UndeadKind, UStat> = {
   worm: { name: '背骨の長虫', hp: 80, guard: 0, speed: 24, dmg: 12, bdmg: 2, wind: 0.45, cd: 1.2, range: 16, cost: 2 },
   // 穢れの樹（設計書 §28）：祭壇の場所に根を張る枯れ木。動かず、近づいた者の足元へ根を突き出す。
   tree: { name: '穢れの樹', hp: 300, guard: 0, speed: 0, dmg: 18, bdmg: 0, wind: 1, cd: 1, range: 0, cost: 0 },
+  // 墓虫（設計書 §28）：墓所の土から湧く大きな甲虫の群れ。人より建物を狙い、土台をかじる。
+  beetle: { name: '墓虫', hp: 6, guard: 0, speed: 30, dmg: 3, bdmg: 1, wind: 0.2, cd: 1, range: 10, cost: 1 },
   crow: { name: '屍喰い鴉', hp: 8, guard: 0, speed: 60, dmg: 4, bdmg: 0, wind: 0.3, cd: 3, range: 8, cost: 1 },
 };
 
@@ -89,6 +91,11 @@ export const WORM = { segs: 10, gap: 4, segHp: 8, minSplit: 6, end: 3, head: 2, 
 /** 穢れの樹（設計書 §28）。share は樹のある場所の割合、r は根の届く半径、warn は根が突き出る前の予兆、every は根の間、
  * hold は根に当たった騎士が足を取られる秒、spike は根が当たる幅、torch は松明の一撃の倍率、burn・burnDmg は幹に移った火の秒と傷、bones はこぼれる骨の数。 */
 export const TREE = { share: 0.5, r: 60, warn: 0.8, every: 2, hold: 1, spike: 10, torch: 2, burn: 5, burnDmg: 20, bones: 3 };
+
+/** 墓虫（設計書 §28）。chance は墓所の群れの屍者の枠が群れになる見込み、from は何日目から、max は一つの襲撃の群れの数、
+ * min・most は一つの群れの数、graves・night は集落の墓地から湧く墓の数と見込み、after は夕暮れから湧くまでの秒、
+ * gnaw は一匹が一秒に建物へ与える傷、bite は人に噛みつく間合い。 */
+export const BEETLE = { chance: 0.1, from: 4, max: 2, min: 6, most: 10, graves: 6, night: 1 / 3, after: 20, gnaw: 1, bite: 14 };
 
 /** 屍喰い鴉（設計書 §28）。wait は亡骸が野ざらしになってから群れが降りてくるまでの秒、flocks は一つの集落のまわりの群れの数の上限、
  * r は亡骸のまわりの、人を襲う半径、warn は急降下の前に舞い上がる予兆、dive は急降下の速さ、hit は一撃、cd は次の急降下までの秒、
@@ -354,6 +361,14 @@ function updateSpawning(g: Game, dt: number): void {
   const waveShare = [0.4, 0.35, 0.25];
   let allowed = 0;
   waveTimes.forEach((t, i) => { if (sinceDusk >= t) allowed += waveShare[i]; });
+  // 墓虫：墓が多いのに墓守のいない集落では、夜に墓地の土から一群れ湧く（設計書 §28）。
+  if (sinceDusk >= BEETLE.after) for (const st of g.settlements) {
+    const raid = st.raid;
+    if (!raid || raid.graveRolled || st.fallen || !g.detailed.has(st.id)) continue;
+    raid.graveRolled = true;
+    const gp = graveSwarmAt(g, st);
+    if (gp) spawnSwarm(g, st, gp, g.rng.int(BEETLE.min, BEETLE.most));
+  }
   for (const st of g.settlements) {
     const raid = st.raid;
     if (!raid || st.fallen || !g.detailed.has(st.id) || raid.spawned >= raid.budget) continue;
@@ -388,6 +403,13 @@ function updateSpawning(g: Game, dt: number): void {
     // 吊られ屍：深い森から来る群れの、屍者の枠の 2 割。場所と集落の間の森の木に吊られて待つ（設計書 §28）。
     kind = promoteHorse(g, raid, s, ageOf(g, st), kind);
     // 屍犬：三〜四匹の群れで、まとめて出る。
+    // 墓虫：墓所から来る群れの、屍者の枠の 1 割が一つの群れになる。
+    const swarmN = kind === 'zombie' ? swarmSize(g, raid, s, ageOf(g, st)) : 0;
+    if (swarmN > 0) {
+      spawnSwarm(g, st, s, swarmN);
+      raid.spawned += 1;
+      continue;
+    }
     const packN = kind === 'zombie' ? dogPackSize(g, raid, s, ageOf(g, st)) : 0;
     if (packN > 0) {
       spawnPack(g, st, s, packN);
@@ -421,6 +443,108 @@ export function foldRaid(g: Game, s: Settlement): void {
   }
   s.raid.spawned = Math.max(0, s.raid.spawned - back);
   g.undead = g.undead.filter((u) => !(u.sid === s.id && u.leash == null && u.deadT >= 2.5));
+}
+
+// ---- 墓虫（設計書 §28） ----
+
+/** 墓所から来る群れの屍者の枠が、墓虫の群れになるなら、その数（4 日目から。一つの襲撃に二つまで）。ならなければ 0。 */
+export function swarmSize(g: Game, raid: { swarms?: number }, site: { kind?: string }, age: number): number {
+  if (age < BEETLE.from || (raid.swarms ?? 0) >= BEETLE.max || site.kind !== 'graveyard' || !g.rng.chance(BEETLE.chance)) return 0;
+  raid.swarms = (raid.swarms ?? 0) + 1;
+  return g.rng.int(BEETLE.min, BEETLE.most);
+}
+
+/** 集落の墓地の土から墓虫が湧くなら、その墓地（墓が 6 つ以上・墓守がいない・三晩に一度ほど）。湧かなければ null。 */
+export function graveSwarmAt(g: Game, s: Settlement): Building | null {
+  const plots = Funeral.graveplots(g, s);
+  const graves = plots.reduce((n, b) => n + (b.graves?.length ?? 0), 0);
+  if (graves < BEETLE.graves) return null;
+  if (g.rOf(s).some((r) => r.alive && r.job === 'gravekeeper' && r.age >= 15)) return null; // 墓守が墓地を整えている
+  if (!g.rng.chance(BEETLE.night)) return null;
+  return plots.slice().sort((a, b) => (b.graves?.length ?? 0) - (a.graves?.length ?? 0))[0];
+}
+
+/** 墓虫の群れを、場所のそばの土から出す。 */
+export function spawnSwarm(g: Game, st: { id: number }, at: { x: number; y: number; id?: number }, n: number): Undead[] {
+  const out: Undead[] = [];
+  for (let i = 0; i < n; i++) {
+    let x = at.x + g.rng.range(-14, 14), y = at.y + g.rng.range(-10, 10);
+    if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = at.x; y = at.y; }
+    const u = spawn(g, 'beetle', x, y, (at as { id?: number }).id ?? -1);
+    u.sid = st.id;
+    out.push(u);
+  }
+  g.addFx({ kind: 'dust', x: at.x, y: at.y, z: 2, life: 1 });
+  return out;
+}
+
+/** 墓虫が噛みつく相手（すぐそばの者）。 */
+function beetlePrey(g: Game, u: Undead): { x: number; y: number; hit: () => void } | null {
+  const k = g.knight;
+  if (!gone(k) && dist(u.x, u.y, k.x, k.y) < BEETLE.bite) return { x: k.x, y: k.y, hit: () => hurtKnight(g, USTATS.beetle.dmg, u.x, u.y, 1, 'beetle', true) };
+  for (const n of g.npcs) if (!n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < BEETLE.bite) return { x: n.x, y: n.y, hit: () => hurtNpc(g, n, USTATS.beetle.dmg) };
+  for (const r of g.residents) {
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - u.x) > BEETLE.bite) continue;
+    if (dist(u.x, u.y, r.x, r.y) < BEETLE.bite) return { x: r.x, y: r.y, hit: () => hurtResident(g, r, USTATS.beetle.dmg, 'beetle') }; // 噛んでも感染しない
+  }
+  return null;
+}
+
+/** 墓虫が狙う建物：一番近い、立っている建物（柵と門も）。 */
+function beetleTarget(g: Game, u: Undead): Building | null {
+  let best: Building | null = null, bd = 400;
+  const st = g.settlement(u.sid);
+  for (const b of st ? g.bOf(st) : g.buildings) {
+    if (!isStanding(b) || BUILD_DEFS[b.type].walkable || b.maxHp >= 9000) continue;
+    const d = buildingDist(u.x, u.y, b);
+    if (d < bd) { bd = d; best = b; }
+  }
+  return best;
+}
+
+function beetleBehaviour(g: Game, u: Undead, dt: number): void {
+  u.anim += dt;
+  // 噛みつき：すぐそばの者に（盾では受けられない）。
+  const p = u.cooldown <= 0 ? beetlePrey(g, u) : null;
+  if (p) {
+    u.cooldown = USTATS.beetle.cd;
+    u.attackT = 0.25; // 顎を開いた姿
+    faceTo(u, p.x - u.x, p.y - u.y);
+    p.hit();
+    return;
+  }
+  if (u.attackT > 0) u.attackT = Math.max(0, u.attackT - dt);
+  // 建物に取りついて土台をかじる。
+  let b = u.targetKind === 'building' ? g.building(u.targetId) : undefined;
+  if (!b || !isStanding(b) || Math.floor(u.anim * 2) !== Math.floor((u.anim - dt) * 2)) {
+    const nb = beetleTarget(g, u);
+    if (nb) { u.targetKind = 'building'; u.targetId = nb.id; b = nb; } else { u.targetKind = 'none'; b = undefined; }
+  }
+  if (b && buildingDist(u.x, u.y, b) < 5) {
+    u.moving = false;
+    faceTo(u, b.x - u.x, b.y - u.y);
+    if (damageBuilding(g, b, BEETLE.gnaw * dt)) { if (b.occupants.length) evacuate(g, b); u.targetKind = 'none'; }
+    if (g.rng.chance(dt * 0.6)) g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 2, life: 0.4 });
+    return;
+  }
+  // 這って向かう：建物へまっすぐ（遠ければ集落へ）。
+  const st = g.settlement(u.sid);
+  const tx = b ? (isWall(b.type) ? b.x : b.doorX) : st?.x ?? u.x, ty = b ? (isWall(b.type) ? b.y : b.doorY) : st?.y ?? u.y;
+  const mx = tx - u.x, my = ty - u.y, l = Math.hypot(mx, my);
+  if (l < 0.5) { u.moving = false; return; }
+  const sp = USTATS.beetle.speed * g.world.walkMul(u.x, u.y);
+  // 斜めに這う（虫らしく、少し左右に揺れながら）
+  const wob = Math.sin(u.anim * 7 + u.id) * 0.35;
+  const dx = (mx / l) - (my / l) * wob, dy = (my / l) + (mx / l) * wob;
+  const moved = moveUndead(g, u, dx * sp * dt, dy * sp * dt);
+  u.moving = moved;
+  faceTo(u, mx, my);
+  if (!moved) {
+    u.stuckT += dt;
+    // 行く手を塞ぐ柵や壁があれば、それをかじる。
+    const wall = blockingWall(g, u.x + (mx / l) * 6, u.y + (my / l) * 6);
+    if (wall) { u.targetKind = 'building'; u.targetId = wall.id; }
+  } else u.stuckT = Math.max(0, u.stuckT - dt * 0.5);
 }
 
 // ---- 穢れの樹（設計書 §28） ----
@@ -1219,6 +1343,8 @@ export function update(g: Game, dt: number): void {
     }
     u.hurtT = Math.max(0, u.hurtT - dt);
     u.cooldown = Math.max(0, u.cooldown - dt);
+    // 墓虫は夜明けに土に潜って消える（焼け崩れない）。
+    if (u.burnT > 0 && u.kind === 'beetle') { g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 1, life: 0.6 }); u.deadT = 3; continue; }
     if (u.burnT > 0) {
       u.burnT += dt;
       if (g.rng.chance(dt * 6)) g.addFx({ kind: 'burn', x: u.x + g.rng.range(-5, 5), y: u.y, z: g.rng.range(0, 16), life: 0.8 });
@@ -1227,6 +1353,8 @@ export function update(g: Game, dt: number): void {
     }
     // 屍喰い鴉：亡骸に群がり、近づく者に急降下する。斬られると散り、亡骸が弔われると飛び去る。
     if (u.kind === 'crow') { crowBehaviour(g, u, dt); continue; }
+    // 墓虫：近くの者には噛みつき、そうでなければ一番近い建物に取りついてかじる。
+    if (u.kind === 'beetle' && u.staggerT <= 0) { beetleBehaviour(g, u, dt); continue; }
     // 穢れの樹：動かず、根の届く所に来た者の足元へ根を突き出す。
     if (u.kind === 'tree') { u.staggerT = 0; treeBehaviour(g, u, dt); continue; }
     // 弔い鐘：動かず、ときどき鳴って地面から屍者を呼び寄せる。
