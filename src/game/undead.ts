@@ -1,7 +1,7 @@
 // アンデッド。設計書 §7。夜ごとに墓所と廃村から湧き、近くの集落を襲う。
 // 騎士の近くの集落（住民一人ずつ動かしている集落）にだけ実際に湧く。遠くの集落の襲撃は数字で決める（life.ts）。
 import type { Game } from './game';
-import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight } from './types';
+import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight, Corpse } from './types';
 import type { UndeadKind, UndeadVariant } from '../art/pixels';
 import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE, N_WALL, N_GATE } from '../world/world';
@@ -61,7 +61,15 @@ export const USTATS: Record<UndeadKind, UStat> = {
   // 屍犬（設計書 §28）：一匹は弱く速い。群れで回り込み、身を沈めてから飛びかかる。火を怖がる。
   dog: { name: '屍犬', hp: 30, guard: 0, speed: 30, dmg: 12, bdmg: 1, wind: 0.3, cd: 1.0, range: 14, cost: 1 },
   horse: { name: '屍馬', hp: 90, guard: 0, speed: 18, dmg: 12, bdmg: 4, wind: 0.6, cd: 1.4, range: 20, cost: 3 },
+  // 屍喰い鴉（設計書 §28）：弔われない亡骸に降りてくる鴉の群れ。一羽は一太刀で落ちる。襲撃には加わらない。
+  crow: { name: '屍喰い鴉', hp: 8, guard: 0, speed: 60, dmg: 4, bdmg: 0, wind: 0.3, cd: 3, range: 8, cost: 1 },
 };
+
+/** 屍喰い鴉（設計書 §28）。wait は亡骸が野ざらしになってから群れが降りてくるまでの秒、flocks は一つの集落のまわりの群れの数の上限、
+ * r は亡骸のまわりの、人を襲う半径、warn は急降下の前に舞い上がる予兆、dive は急降下の速さ、hit は一撃、cd は次の急降下までの秒、
+ * scatter は斬られた時に群れが散って舞う秒、rot は亡骸が傷むまでにかかる、ついばむ鴉一羽あたりの秒、leave は飛び去るのにかかる秒、
+ * near はこれより騎士に近い亡骸（か住民一人ずつ動かしている集落の亡骸）にだけ降りてくる。 */
+export const CROW = { wait: 30, flocks: 3, min: 3, max: 5, r: 70, warn: 0.35, dive: 120, hit: 4, cd: [2.5, 5] as const, scatter: 3, high: 44, rot: 40, leave: 4, near: 1100 };
 
 /** 旗持ちの骸骨の旗（設計書 §28）：まわりのアンデッドが勢いづく。 */
 export const RALLY = { r: 90, speed: 1.2, dmg: 1.25, shaken: 1.5, keepBack: 40, flee: 70 };
@@ -106,7 +114,7 @@ export function applyVariant(g: Game, u: Undead, v: UndeadVariant | undefined): 
 /** アンデッドが通れるか。 */
 function passable(g: Game, u: Undead, x: number, y: number): boolean {
   if (x < 8 || y < 8 || x > WORLD_W - 8 || y > WORLD_H - 8) return false;
-  if (u.kind === 'wraith') return true;
+  if (u.kind === 'wraith' || u.kind === 'crow') return true;
   return g.world.nav[g.world.cellOf(x, y)] === N_FREE;
 }
 
@@ -258,7 +266,7 @@ export function beginNight(g: Game): void {
 
 export function endNight(g: Game): string {
   // 夜明けに崩れる。場所の番人（祭壇の主とその配下を含む）は昼も残る。
-  for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.leash == null) u.burnT = 0.01;
+  for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.leash == null && u.kind !== 'crow') u.burnT = 0.01; // 屍喰い鴉は日の光でも崩れない
   const killed = g.stats.killed - killedAtDusk;
   const deaths = g.stats.deaths - deathsAtDusk;
   // 騎士の遠くの集落は、今夜の襲撃を数字で決める。
@@ -371,6 +379,146 @@ export function foldRaid(g: Game, s: Settlement): void {
   }
   s.raid.spawned = Math.max(0, s.raid.spawned - back);
   g.undead = g.undead.filter((u) => !(u.sid === s.id && u.leash == null && u.deadT >= 2.5));
+}
+
+// ---- 屍喰い鴉（設計書 §28） ----
+
+/** 亡骸に鴉が寄りつかない（運ばれている・弔いの場に下ろされた・骨）。 */
+function crowShy(c: Corpse): boolean {
+  return !!c.bones || c.carrier != null || !!c.staged;
+}
+
+/** 生きている鴉（飛び去る途中は数えない）。 */
+function liveCrow(u: Undead): boolean {
+  return u.kind === 'crow' && u.deadT <= 0 && u.leaveT == null;
+}
+
+/** 毎 tick：野ざらしの亡骸を数え、30 秒たてば鴉の群れが降りてくる。一つの集落のまわりに群れは三つまで。 */
+export function updateCrows(g: Game, dt: number): void {
+  if (!g.corpses.length) return;
+  const k = g.knight;
+  for (const c of g.corpses) {
+    if (crowShy(c)) { c.bareT = 0; continue; }
+    if (!g.detailed.has(c.sid) && dist(c.x, c.y, k.x, k.y) > CROW.near) continue;
+    c.bareT = (c.bareT ?? 0) + dt;
+    if (c.bareT < CROW.wait) continue;
+    if (g.undead.some((u) => liveCrow(u) && u.flock === c.id)) continue;
+    const flocks = new Set(g.undead.filter((u) => liveCrow(u) && u.flockSid === c.sid && (c.sid >= 0 || dist(u.x, u.y, c.x, c.y) < 600)).map((u) => u.flock));
+    if (flocks.size >= CROW.flocks) continue;
+    spawnFlock(g, c, g.rng.int(CROW.min, CROW.max));
+  }
+}
+
+/** 亡骸に鴉の群れを降ろす（遠くの空から舞い降りてくる）。 */
+export function spawnFlock(g: Game, c: Corpse, n: number): Undead[] {
+  c.bareT = 0;
+  const a0 = g.rng.range(0, Math.PI * 2);
+  const out: Undead[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = a0 + g.rng.range(-0.5, 0.5), d = g.rng.range(110, 160);
+    const u = spawn(g, 'crow', c.x + Math.cos(a) * d, c.y + Math.sin(a) * d, -1);
+    u.flock = c.id; u.flockSid = c.sid;
+    u.fly = g.rng.range(50, 70);
+    u.orbitA = g.rng.range(0, Math.PI * 2);
+    u.cooldown = g.rng.range(1, 3);
+    out.push(u);
+  }
+  g.play('crow_caw', c.x, c.y, 0.8);
+  return out;
+}
+
+/** 鴉の獲物：亡骸のまわり（半径 70）にいる生きた者のうち、鴉に一番近い者。 */
+function crowPrey(g: Game, u: Undead, c: Corpse): { x: number; y: number; hit: () => void } | null {
+  let best: { x: number; y: number; hit: () => void } | null = null, bd = 1e9;
+  const k = g.knight;
+  const take = (x: number, y: number, hit: () => void) => {
+    if (Math.abs(x - c.x) > CROW.r || dist(x, y, c.x, c.y) > CROW.r) return;
+    const d = dist(u.x, u.y, x, y);
+    if (d < bd) { bd = d; best = { x, y, hit }; }
+  };
+  if (!gone(k)) take(k.x, k.y, () => hurtKnight(g, CROW.hit, u.x, u.y, 1, 'crow'));
+  for (const n of g.npcs) if (!n.dead && !n.gone) take(n.x, n.y, () => hurtNpc(g, n, CROW.hit));
+  for (const r of g.residents) {
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn) continue;
+    take(r.x, r.y, () => hurtResident(g, r, CROW.hit, 'crow')); // 噛まないので感染しない
+  }
+  return best;
+}
+
+/** 鴉を一歩、(tx, ty) の高さ h へ向けて飛ばす。 */
+function flyTo(u: Undead, tx: number, ty: number, h: number, sp: number, dt: number): number {
+  const dx = tx - u.x, dy = ty - u.y, l = Math.hypot(dx, dy);
+  const m = Math.min(l, sp * dt);
+  if (l > 0.01) { u.x += (dx / l) * m; u.y += (dy / l) * m; faceTo(u, dx, dy); }
+  const f = u.fly ?? 0;
+  u.fly = f + Math.sign(h - f) * Math.min(Math.abs(h - f), 40 * dt);
+  u.moving = l > 1;
+  return l;
+}
+
+function crowBehaviour(g: Game, u: Undead, dt: number): void {
+  u.anim += dt;
+  const c = Funeral.corpseOf(g, u.flock);
+  // 亡骸が弔われた（運ばれた・埋められた・焼かれた）か起き上がった：群れは飛び去る。
+  if (u.leaveT != null || !c || crowShy(c)) {
+    if (u.leaveT == null) { u.leaveT = 0; u.diveT = undefined; if (u.id % 3 === 0) g.play('wings', u.x, u.y, 0.5); }
+    u.leaveT += dt;
+    const a = u.orbitA ?? 0;
+    flyTo(u, u.x + Math.cos(a) * 100, u.y + Math.sin(a) * 100, 90, 70, dt);
+    if (u.leaveT > CROW.leave) u.deadT = 3; // 見えなくなった（片付ける）
+    return;
+  }
+  // 斬られて散った：高く舞い、亡骸の上を大きく回る。
+  if ((u.scatterT ?? 0) > 0) {
+    u.scatterT! -= dt;
+    u.orbitA = (u.orbitA ?? 0) + dt * 1.6;
+    flyTo(u, c.x + Math.cos(u.orbitA) * 60, c.y + Math.sin(u.orbitA) * 60, CROW.high, 90, dt);
+    return;
+  }
+  // 急降下：少し舞い上がる予兆の後、獲物へまっすぐ降りてつつき、また舞い上がる。
+  if (u.diveT != null) {
+    u.diveT += dt;
+    const p = crowPrey(g, u, c);
+    if (!p || u.diveT > CROW.warn + 1.2) { u.diveT = undefined; u.cooldown = g.rng.range(CROW.cd[0], CROW.cd[1]); return; }
+    if (u.diveT < CROW.warn) { u.fly = Math.min(30, (u.fly ?? 0) + 50 * dt); faceTo(u, p.x - u.x, p.y - u.y); return; }
+    const l = flyTo(u, p.x, p.y, 8, CROW.dive, dt);
+    if (l < 6) {
+      p.hit();
+      u.diveT = undefined;
+      u.cooldown = g.rng.range(CROW.cd[0], CROW.cd[1]);
+    }
+    return;
+  }
+  const prey = u.cooldown <= 0 ? crowPrey(g, u, c) : null;
+  if (prey) {
+    u.diveT = 0;
+    g.play('crow_caw', u.x, u.y, 0.6);
+    return;
+  }
+  // 亡骸に群がる：まわりを回って降り、ついばんではまた跳ぶ。
+  const ph = (u.anim * 0.3 + u.id * 0.37) % 1;
+  const landed = ph < 0.6;
+  if (landed) {
+    const a = u.id * 2.4;
+    const l = flyTo(u, c.x + Math.cos(a) * (5 + (u.id % 3) * 2), c.y + Math.sin(a) * 3, 0, 40, dt);
+    if (l < 2 && (u.fly ?? 0) < 1) {
+      u.moving = false;
+      c.peckT = (c.peckT ?? 0) + dt;
+      if (!c.rotted && c.peckT >= CROW.rot) rot(g, c);
+    }
+  } else {
+    u.orbitA = (u.orbitA ?? 0) + dt * (1.2 + (u.id % 3) * 0.2);
+    flyTo(u, c.x + Math.cos(u.orbitA) * 18, c.y + Math.sin(u.orbitA) * 12, 14, 45, dt);
+  }
+  if (g.rng.chance(dt * 0.08)) g.play('crow_caw', u.x, u.y, 0.35);
+}
+
+/** ついばまれて亡骸が傷んだ：その晩に起き上がる（夜ならすぐに）。行方知れずの騎士の亡骸は変わらない。 */
+export function rot(g: Game, c: Corpse): void {
+  c.rotted = true;
+  if (c.knight || c.bones || c.riseDay >= 1e9) return;
+  c.riseDay = Math.min(c.riseDay, g.clock.day);
+  if (g.night) Funeral.rise(g, c);
 }
 
 // ---- 毎 tick ----
@@ -707,6 +855,7 @@ function bannerHold(g: Game, u: Undead, dt: number, speed: number): boolean {
 export function update(g: Game, dt: number): void {
   updateRally(g);
   updateSpawning(g, dt);
+  updateCrows(g, dt);
   const k = g.knight;
   for (const u of g.undead) {
     if (u.deadT > 0) {
@@ -721,6 +870,8 @@ export function update(g: Game, dt: number): void {
       if (u.burnT > 1.6 + (u.id % 7) * 0.3) kill(g, u, false);
       continue;
     }
+    // 屍喰い鴉：亡骸に群がり、近づく者に急降下する。斬られると散り、亡骸が弔われると飛び去る。
+    if (u.kind === 'crow') { crowBehaviour(g, u, dt); continue; }
     if (u.staggerT > 0) {
       u.staggerT -= dt;
       if (u.staggerT <= 0) u.guard = u.maxGuard * 0.5;
@@ -1137,10 +1288,10 @@ function separate(g: Game): void {
   const us = g.undead;
   for (let i = 0; i < us.length; i++) {
     const a = us[i];
-    if (a.deadT > 0) continue;
+    if (a.deadT > 0 || a.kind === 'crow') continue;
     for (let j = i + 1; j < us.length; j++) {
       const b = us[j];
-      if (b.deadT > 0) continue;
+      if (b.deadT > 0 || b.kind === 'crow') continue;
       const dx = b.x - a.x, dy = b.y - a.y;
       const d2 = dx * dx + dy * dy;
       if (d2 > 0 && d2 < 100) {
@@ -1221,6 +1372,13 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   // 膨れ屍は、手で倒されると破れて瘴気を撒く。火（松明を持った騎士のとどめ・夜明けの光）なら焼け崩れる。
   if (u.kind === 'bloated' && byHand && !(byHero && heroFire)) burst(g, u.x, u.y);
   else if (u.kind === 'bloated' && byHand) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 8, life: 1 });
+  // 屍喰い鴉：一羽が斬られると、群れの残りはぱっと散って高く舞う。
+  if (u.kind === 'crow') {
+    u.fly = 0;
+    for (const o of g.undead) if (o !== u && o.kind === 'crow' && o.flock === u.flock && o.deadT <= 0 && o.leaveT == null) { o.scatterT = CROW.scatter; o.diveT = undefined; }
+    g.play('wings', u.x, u.y, 0.8);
+    g.play('crow_caw', u.x, u.y, 0.7);
+  }
   u.deadT = 0.01;
   u.hp = 0;
   u.winding = false;
@@ -1253,7 +1411,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   if (byHand) {
     g.stats.killed++;
     if (byHero) Hero.mark(g, 'kills');
-    g.play(u.kind === 'skeleton' ? 'skeleton_rattle' : u.kind === 'wraith' ? 'wraith_shriek' : 'undead_groan', u.x, u.y, 0.6);
+    if (u.kind !== 'crow') g.play(u.kind === 'skeleton' ? 'skeleton_rattle' : u.kind === 'wraith' ? 'wraith_shriek' : 'undead_groan', u.x, u.y, 0.6);
   }
 }
 

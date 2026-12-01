@@ -881,7 +881,9 @@ export class Renderer {
 
   private drawUndead(u: Undead, time: number): void {
     const dead = u.deadT > 0;
-    if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : 5);
+    // 屍喰い鴉は、飛ぶ高さに応じて小さく薄い影を地面に落とす（設計書 §28）。
+    if (!dead && u.kind === 'crow') this.shadow(u.x, u.y, 3, clamp(0.34 - (u.fly ?? 0) * 0.003, 0.14, 0.34));
+    else if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : 5);
     if (!dead && u.rally) {
       // 旗のそばで勢いづいた者：足元に赤い揺らめき（設計書 §28）。
       const s0 = this.cam.toScreen(u.x, u.y), zz = this.cam.zoom, fl = 0.5 + 0.5 * Math.sin(time * 7 + u.id);
@@ -908,6 +910,12 @@ export class Renderer {
       if ((u.rearT ?? 0) > 0) { pose = 'attack'; frame = 0; }
       else if ((u.dashT ?? 0) > 0) { pose = 'attack'; frame = 1 + (Math.floor(time * 10) % 2); }
     }
+    // 屍喰い鴉：飛ぶ時は羽ばたき、急降下の前は翼を高く上げ、地に降りるとついばむ（設計書 §28）
+    if (!dead && u.kind === 'crow') {
+      if (u.diveT != null) { pose = 'attack'; frame = u.diveT < 0.35 ? 0 : 1; }
+      else if ((u.fly ?? 0) < 1) { pose = 'stagger'; frame = u.moving ? 0 : Math.floor(time * 3 + u.id) % 2; }
+      else { pose = 'walk'; frame = Math.floor(time * ((u.scatterT ?? 0) > 0 || u.leaveT != null ? 14 : 10) + u.id); }
+    }
     // 祭壇の主のなぎ払いの予兆：地面に赤い扇が満ちていく。
     if (!dead && u.kind === 'altarlord' && u.winding && u.sweepA != null) {
       const p = clamp(u.attackT / 1.0, 0, 1);
@@ -925,7 +933,7 @@ export class Renderer {
       ctx.fill();
     }
     const alpha = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
-    const z = u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : u.hang && !dead ? 12 + ((u.dropT ?? 0) > 0 ? Math.sin(time * 40) * 0.6 : 0) : 0;
+    const z = u.kind === 'crow' && !dead ? (u.fly ?? 0) : u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : u.hang && !dead ? 12 + ((u.dropT ?? 0) > 0 ? Math.sin(time * 40) * 0.6 : 0) : 0;
     const boss = u.boss ? bossLook(u.boss) : null;
     const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
     let sp = rr ? risenSprite(rr.look, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame) : undeadSprite(u.kind, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame, u.variant);
