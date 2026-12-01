@@ -5,7 +5,7 @@
 //   なし        回して見る（姿を選べる）
 import { bake, bakeTrail, flameSprite, project, type Model, type V3 } from './kit';
 import { skeleton, skTrail, SK_POSES } from './skeleton';
-import { knight, knTrail, knFlame, knightCorpse, KN_POSES, type Off } from './knight3d';
+import { knight, knTrail, knFlame, knightCorpse, deadKnight, KN_POSES, type Off } from './knight3d';
 import { knightSprite, knightCorpseSprite } from '../../src/art/knight';
 import { resident, corpse, RES_POSES, FARMER, HERBALIST, BOY } from './resident3d';
 import { LOOKS } from './reslooks';
@@ -148,6 +148,8 @@ export const ENTRIES: Record<string, Entry> = {
     poseName: UNDEAD_POSE,
   },
   altarlord: undeadEntry('altarlord', '祭壇の主', LD_POSES, (p, f, r) => lord(p as never, f, r), { size: 1.45, trail: (p, f) => ldTrail(p as never, f) }),
+  deadknight: undeadEntry('deadknight', '死せる騎士', [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 1], ['down', 1]], (p, f, r) => deadKnight(p as never, f, r),
+    { trail: (p, f) => knTrail(p as never, f), trailColor: 'rgba(236,230,210,0.6)' }),
   wraith: undeadEntry('wraith', '亡霊', WR_POSES, (p, f, r) => wraith(p as never, f, r)),
   'knight-corpse': {
     name: '騎士の亡骸',

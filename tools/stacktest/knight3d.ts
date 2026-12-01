@@ -300,3 +300,53 @@ export function knightCorpse(r = 1): Model {
   }
   return m;
 }
+
+/**
+ * 死せる騎士（行方知れずの騎士の成れの果て。ドット絵の deadKnightSprite・DEAD_PAL）：騎士の立体を、黒ずんだ鉄・色の抜けた
+ * 陣羽織・暗い外套の色に替え、鎧に錆の斑、外套と陣羽織に破れ、羽根飾りは根元だけ残して折り、目の切れ込みの両端に
+ * 緑に灯る目を置く。盾の縁は鉄、印は褪せる。姿は騎士と同じ（構え＝受ける・よろめき＝怯む）。
+ */
+export type DkPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
+export function deadKnight(pose: DkPose, f: number, r = 1): Model {
+  const key = `dead:${pose}:${f}:${r}`;
+  let m = cache.get(key);
+  if (m) return m;
+  const kp: KnPose = pose === 'guard' ? 'block' : pose === 'stagger' ? 'hurt' : pose;
+  const g = kp === 'down' ? { ...rigOf('shield', 'idle', 0), handR: [-4.6, 0.6, 13.5] as V3, sword: [0, 0.08, -1] as V3, handL: [4.6, 1.8, 15] as V3, shieldN: [0.15, 1, 0] as V3 } : rigOf('shield', kp, f);
+  const src = build('shield', g, r, f);
+  const helmB = 23.6 - g.bob;
+  const mats = MATS.slice();
+  mats[IRON] = { r: R(0x5e5a55, 0x3b3835, 0x282624, 0x191817) };
+  mats[IRON_HI] = { r: R(0x6c6862, 0x4a4743, 0x302e2b, 0x1e1d1b) };
+  mats[TAB] = mats[FIELD] = { r: R(0x4a2e29, 0x36231f, 0x261917, 0x191110) };
+  mats[CAPE] = { r: R(0x2e2a26, 0x221f1c, 0x181614, 0x100e0d) };
+  mats[PLUME] = { r: R(0x5a4440, 0x45332f, 0x332623, 0x221a18) };
+  mats[BLADE] = { r: R(0x8e8a80, 0x8e8a80, 0x6a665e, 0x4c4943) };
+  mats[BLADE_TIP] = { r: R(0x6a665e, 0x6a665e, 0x4c4943, 0x34322e) };
+  mats[RIM] = mats[IRON_HI];
+  mats[GOLD] = { r: R(0x5c4a2a, 0x4a3c22, 0x3e3220, 0x2a2216) }; // 褪せた金
+  mats[DK_RUST] = { r: R(0x7a4c34, 0x6a3f2a, 0x4e2e1f, 0x331e14) };
+  mats[DK_EYE] = { r: R(0xb8e0a0, 0xb8e0a0, 0xb8e0a0, 0xb8e0a0), flat: 0xb8e0a0, glow: true };
+  m = new Model(src.r, mats, src.w / 2 / src.r, src.h / src.r);
+  m.mat.set(src.mat); m.thin.set(src.thin); m.part.set(src.part);
+  const rr = src.r;
+  for (let i = 0; i < m.mat.length; i++) {
+    const mt = m.mat[i];
+    if (!mt) continue;
+    const x = (i % m.w + 0.5 - m.c) / rr, y = (Math.floor(i / m.w) % m.d + 0.5 - m.c) / rr, z = (Math.floor(i / (m.w * m.d)) + 0.5) / rr;
+    const h = hsh(x, y, z, 91);
+    if ((mt === IRON || mt === IRON_HI) && h < 0.1) m.mat[i] = DK_RUST; // 錆の斑
+    if (mt === CAPE && (h < 0.12 || (z < 8 && hsh(x, 0, 0, 92) < (8 - z) / 7))) m.mat[i] = 0; // 外套の破れと、裾の長い裂け目
+    if (mt === TAB && h < 0.14) m.mat[i] = 0; // 陣羽織の破れ
+    if (mt === PLUME && (y < -1.4 || z < helmB + 4.6)) m.mat[i] = 0; // 折れた羽根飾り：根元だけ
+  }
+  m.features.push(...src.features);
+  if (kp !== 'down') {
+    m.cap(Part.Extra, [0, -1.3, helmB + 5.5], [0.4, -1.9, helmB + 4.2], 0.6, PLUME); // 一房だけ垂れた残り
+    for (const x of [-1.5, 1.5]) m.feature([x, 2.3, helmB + 3], [0, 1, 0], DK_EYE);
+  }
+  if (kp === 'down') { const d = laid(m, 14); cache.set(key, d); return d; }
+  cache.set(key, m);
+  return m;
+}
+const DK_RUST = 0x11, DK_EYE = 0x12;

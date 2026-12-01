@@ -41,6 +41,7 @@
 | アンデッド 1：屍者（今の組み立てで作り直し） | `resmats.ts の zombie` | https://claude.ai/artifact/R92xVM2BRV9njZiPv82mE1 |
 | アンデッド 2：亡霊 | `wraith3d.ts` | https://claude.ai/artifact/45d7QevJpf8iS2t7ecvGQc |
 | アンデッド 3：祭壇の主 | `lord3d.ts` | https://claude.ai/artifact/SM89jC44UJ8uFJ66s3oQL9 |
+| アンデッド 4：死せる騎士 | `knight3d.ts の deadKnight` | https://claude.ai/artifact/YTyBvNdh41Dow7TvsxNsQp |
 
 ゴール（残りの人物すべて）を進めている途中。順番は：住民の務め（採集人・狩人・大工・鍛冶屋・司祭・見張り・墓守・行商人・鐘つき・祓い手）→ 老人の男・老人の女・女の子 → 住民から派生した絵（主人公・亡骸・起き上がった屍者・騎士の亡骸・病の色）→ アンデッド（屍者を作り直し、亡霊から鎧まで）→ 動物（鹿・兎・猪）→ 色の違いの見比べ。この表にない物を上から一体ずつ作る（この表が、どこまでできたかの正）。
 
