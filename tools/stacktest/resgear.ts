@@ -2,7 +2,8 @@
 // 農夫・薬師・男の子は resident3d.ts の中で作る（前に作った見た目を変えないため）。
 import { Part, hsh, add, lerp3, type V3 } from './kit';
 import {
-  SKIN, HAIR, HAIR_D, CLOTH, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD,
+  SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
+  LEATHER, LEATHER_D, STRING, FEATHER, LINEN,
 } from './resmats';
 import type { Ctx, Rig, ResPose } from './resident3d';
 import type { Look } from './resmats';
@@ -47,6 +48,7 @@ function walk(r: Rig, l: Look, f: number, swingR = true): number {
 export function rigJob(l: Look, pose: ResPose, f: number): Rig {
   switch (l.job) {
     case 'gatherer': return rigGatherer(l, pose, f);
+    case 'hunter': return rigHunter(l, pose, f);
     default: return rest(l);
   }
 }
@@ -82,6 +84,34 @@ function rigGatherer(l: Look, pose: ResPose, f: number): Rig {
       if (f === 2) { r.lean = 0.12; r.stride = [1.8, -1.6]; r.handR = [1.4, 5, 11.2 + dz]; r.tool = [0.45, 0.55, -0.7]; }
       break;
     case 'down': r.handR = [-3.9, 0.5, 11.6 + dz]; r.tool = [0, 0.06, -1]; break;
+  }
+  return r;
+}
+
+/**
+ * 狩人：弓は左手。ふだんは体の脇に縦に下げ、弓の背を外と前の間へ向ける（前へ向けると正面から一本の線、真横へ向けると先が脚に刺さる）。
+ * 働く・攻撃の 1 は、左腕を前へ伸ばして弓を立て、右手で弦を胸まで引いて矢をつがえる（体は正面のまま。ドット絵と同じ）。
+ * 働く 2：放った後、右手は胸の前。攻撃 2：放った右手が後ろへ抜ける。攻撃 3：両腕を下ろす。
+ */
+function rigHunter(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l);
+  r.handL = [4.6, 0.4, 12.2]; r.toolL = [0, 0, 1]; r.belly = [1, 0.3, 0]; // 弓の背は外（少し前）へ。正面からも弧が見える
+  const aim = () => {
+    r.handL = [1.5, 7.0, 17.3]; r.toolL = [0.12, 0, 1]; r.belly = [0, 1, 0];
+    r.handR = [-0.6, 1.9, 17.8]; r.elbowR = [-4.5, -0.3, 18.2];
+  };
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.7 : 0; break;
+    case 'walk': walk(r, l, f); break;
+    case 'work':
+      aim();
+      if (f === 0) r.drawn = true;
+      else { r.handR = [-1.0, 2.3, 16.4]; r.elbowR = undefined; }
+      break;
+    case 'attack':
+      if (f === 0) { aim(); r.drawn = true; }
+      if (f === 1) { aim(); r.handR = [-2.7, -1.7, 18.0]; r.elbowR = [-4.6, 0.6, 16.4]; }
+      break;
   }
   return r;
 }
@@ -167,6 +197,7 @@ function coil(c: Ctx, rx: number, at: number): void {
 export function headOf(c: Ctx): void {
   const { m, G, hc } = c;
   const hatless = G.hat === 'none';
+  if (G.hat === 'hood' || G.hat === 'cowl') { hood(c, G.hat === 'cowl'); return; }
   const hairAt = (x: number, y: number, z: number): boolean => {
     const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2];
     const rag = hsh(x, y, z, 11) < 0.3 ? 0.3 : 0;
@@ -214,6 +245,47 @@ function longHair(c: Ctx): void {
   }
 }
 
+/**
+ * 頭巾：頭を一回り大きく包み、顔の窓を開ける。頂は後ろへ尖り、肩には短いケープ（ドット絵：肩の 2 段）、
+ * 背には頭巾の垂れ（ドット絵：背の真ん中に頭巾の色の筋が胴の 3 段目まで）。窓の顔の上は頭巾の影。
+ * 深い頭巾（cowl：司祭）は窓が狭く、顔はまるごと影に沈む。
+ */
+function hood(c: Ctx, cowl: boolean): void {
+  const { m, hc, sho, T, Ti } = c;
+  const win = (dx: number, dy: number, dz: number) => dy > 0.35 && Math.abs(dx) < (cowl ? 1.45 : 1.75) && dz < (cowl ? 0.35 : 0.75) && dz > -2.7;
+  m.ell(Part.Head, hc, 2.45, 2.45, 2.6, (_x, _y, z) => (cowl || z - hc[2] > 0.15 ? SKIN_SH : SKIN));
+  m.ell(Part.Head, add(hc, [0, 2.38, -0.4]), 0.5, 0.5, 0.55, cowl ? SKIN_SH : SKIN); // 鼻
+  const oc = add(hc, [0, -0.15, 0.1]);
+  m.ell(Part.Head, oc, 2.95, 2.95, 3.05, (x, y, z) => {
+    const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2];
+    if (win(dx, dy, dz)) return (dx / 2.95) ** 2 + ((y - oc[1]) / 2.95) ** 2 + ((z - oc[2]) / 3.05) ** 2 > 0.8 && dy > 1.9 ? 0 : 0;
+    // 窓の縁は暗い一段（顔の周りの折り返し）。
+    if (dy > 0.6 && Math.abs(dx) < (cowl ? 2.0 : 2.3) && dz < (cowl ? 0.9 : 1.3) && dz > -2.9) return HOOD_D;
+    return HOOD;
+  });
+  // 頂：後ろ上へ尖る。
+  const p0 = add(hc, [0, -0.7, 2.2]), p1 = add(hc, [0, -2.5, 4.0]);
+  m.fill(Part.Head, add(p0, [-2, -3, -1]), add(p1, [2, 1, 1]), (x, y, z) => {
+    const d = sub(p1, p0), q = sub([x, y, z], p0), t = Math.max(0, Math.min(1, dot(q, d) / dot(d, d)));
+    const e = sub(q, scale(d, t));
+    return Math.hypot(...e) <= 1.55 - t * 1.15 ? HOOD : 0;
+  });
+  // 肩のケープ：首から肩を覆い、腕の付け根の下まで。裾の一回りは暗い。
+  m.fill(Part.Body, [-6, -5, sho - 3], [6, 5, sho + 2], (x, y, z) => {
+    const [lx, ly, lz] = Ti(x, y, z);
+    const top = sho + 1.3, bot = sho - 2.1;
+    if (lz > top || lz < bot) return 0;
+    const t = (top - lz) / (top - bot); // 0 首 … 1 裾
+    const hw = 1.9 + Math.min(1, t * 1.9) * 2.6 + t * 0.25, hd = 1.7 + Math.min(1, t * 2) * 0.85;
+    const q = (lx / hw) ** 2 + ((ly + 0.05) / hd) ** 2;
+    if (q > 1 || (q < 0.55 && t > 0.3)) return 0;
+    return lz < bot + 0.6 ? HOOD_D : HOOD;
+  });
+  // 背の垂れ。
+  m.cap(Part.Body, add(hc, [0, -2.4, -0.6]), T([0, -2.35, sho - 3.0]), 0.75, (_x, _y, _z, t) => (t > 0.8 ? HOOD_D : HOOD));
+  void LINEN;
+}
+
 // ---------------------------------------------------------------------------------------------
 // 持ち物
 // ---------------------------------------------------------------------------------------------
@@ -221,6 +293,7 @@ function longHair(c: Ctx): void {
 export function gearOf(c: Ctx): void {
   switch (c.l.job) {
     case 'gatherer': axe(c); break;
+    case 'hunter': quiver(c); bow(c); break;
     default: break;
   }
 }
@@ -252,4 +325,50 @@ function axe(c: Ctx): void {
     if (a > 0.72 - (w - 0.85) * 0.06) return 0;
     return w > 2.85 ? STEEL : IRON;
   });
+}
+
+/**
+ * 矢筒：革の筒を背に斜めに負う（口は右肩の後ろ、底は左腰の後ろ。ドット絵と同じ向き）。口から矢羽が 3 本のぞく。
+ * 胸には右肩から左腰への負い紐。
+ */
+function quiver(c: Ctx): void {
+  const { m, T, sho, hip } = c;
+  const top = T([-1.9, -2.45, sho + 0.9]), bot = T([1.5, -2.3, hip + 1.6]);
+  m.cap(Part.Extra, top, bot, 1.0, (_x, _y, _z, t) => (t < 0.1 || t > 0.94 ? LEATHER_D : LEATHER));
+  const ax = norm(sub(top, bot));
+  for (const [ox, oy, h] of [[-0.45, 0.2, 1.7], [0.45, -0.1, 1.4], [0, -0.45, 1.9]] as [number, number, number][]) {
+    const a = add(top, [ox, oy, 0]), b = add(a, add(scale(ax, h), [ox * 0.4, oy * 0.4, 0]));
+    m.cap(Part.Extra, a, b, 0.5, (_x, _y, _z, t) => (t > 0.35 ? FEATHER : WOOD));
+  }
+  // 負い紐（胸の前を斜めに）。
+  m.cap(Part.Body, T([-2.7, 1.62, sho - 0.3]), T([2.5, 1.75, c.belt + 1.0]), 0.42, LEATHER_D);
+}
+
+/**
+ * 弓：左手で握る長い弓（背丈の 4 割ほど）。木は太さ 2 ボクセルを保ち（細い物の拾い方）、先は細る。
+ * 弦は淡い一本。引いた時は弦を右手まで引き、矢をつがえる（矢は弓より少し前へ出る）。
+ */
+function bow(c: Ctx): void {
+  const { m, g } = c;
+  const up = norm(g.toolL ?? [0, 0, 1]);
+  let bl = g.belly ?? [0, 1, 0];
+  bl = norm(sub(bl, scale(up, dot(bl, up))));
+  // 下げた弓は、手の外へ弓の背を出す（ドット絵：弓は手より 2 画素外。体と同じ茶色なので、形の外へ出ないと読めない）。
+  const grip = add(g.handL, scale(bl, g.drawn || dot(bl, [0, 1, 0]) > 0.9 ? 0 : 0.95)), L = 5.6, B = 1.9;
+  const at = (t: number): V3 => add(grip, add(scale(up, t * L), scale(bl, -B * t * t)));
+  const N = 12;
+  for (let i = 0; i < N; i++) {
+    const t0 = -1 + (2 * i) / N, t1 = -1 + (2 * (i + 1)) / N;
+    m.cap(Part.ItemL, at(t0), at(t1), 0.74 - Math.abs((t0 + t1) / 2) * 0.2, WOOD, true);
+  }
+  const a = at(-1), b = at(1);
+  if (g.drawn) {
+    const nock = add(g.handR, [0.2, 0.3, 0]);
+    m.cap(Part.ItemL, a, nock, 0.32, STRING, true);
+    m.cap(Part.ItemL, b, nock, 0.32, STRING, true);
+    const dir = norm(sub(grip, nock)), tip = add(grip, scale(dir, 2.0));
+    m.cap(Part.ItemR, nock, tip, 0.4, WOOD, true);
+    m.ell(Part.ItemR, tip, 0.55, 0.55, 0.55, STEEL);
+    m.cap(Part.ItemR, add(nock, scale(dir, 0.3)), add(nock, scale(dir, 1.5)), 0.55, FEATHER);
+  } else m.cap(Part.ItemL, a, b, 0.32, STRING, true);
 }

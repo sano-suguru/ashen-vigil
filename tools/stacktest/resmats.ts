@@ -33,6 +33,8 @@ export interface Garb3 {
   /** 頭巾・帽子の色。 */
   hatCol?: number;
   coil?: boolean;
+  /** 背の矢筒（狩人）。 */
+  quiver?: boolean;
 }
 
 export function garbOf(l: Look): Garb3 {
@@ -46,6 +48,7 @@ export function garbOf(l: Look): Garb3 {
     case 'farmer': g.hat = 'straw'; break;
     case 'gatherer': g.sleeve = 'skin'; g.belt = 'rope'; g.coil = true; break; // むき出しの腕・肩に担ぐ斧・腰の縄
     case 'herbalist': g.belt = 'rope'; g.hat = 'scarf'; break;
+    case 'hunter': g.hat = 'hood'; g.hatCol = 0x4d5338; g.quiver = true; break; // 緑の頭巾・背の矢筒・左手の弓
     default: break;
   }
   return g;
@@ -95,6 +98,9 @@ export function matsOf(l: Look): Mat[] {
   M[HOOD] = M[CLOTH]; M[HOOD_D] = M[CLOTH_D];
   M[CAPE] = M[CLOTH]; M[CAPE_D] = M[CLOTH_D];
   M[ROBE] = M[CLOTH]; M[ROBE_D] = M[CLOTH_D];
+  const G = garbOf(l);
+  if (G.hatCol != null) setPair(M, HOOD, G.hatCol, 0.22, 0.34);
+  if (G.shirt != null) setPair(M, SHIRT, G.shirt, 0.22, 0.34);
   M[SHAWL] = { r: ramp(0x37333a, 0.2, 0.3) };
   M[SHAWL_D] = { r: ramp(mix(0x37333a, 0x1a120e, 0.3), 0.2, 0.3) };
   return M;
