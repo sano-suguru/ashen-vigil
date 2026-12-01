@@ -861,6 +861,7 @@ export function rod(c: Ctx, part: Part, a: V3, b: V3, col: number, rad = 0.6): v
 export function gearOf(c: Ctx): void {
   if (c.g.hero) heroOff(c);
   if (c.G.capelet) capelet(c, c.G.capelet);
+  if (c.g.bare) { if (c.l.job === 'peddler' && !c.g.noBasket) pack(c); if (c.l.job === 'exorcist') mantle(c); if (c.l.job === 'hunter') quiver(c); return; } // 亡骸は手の物を持たない（背の物・外套は残す）
   if (c.elder && c.l.job === 'none') { stick(c, c.g.reach); return; }
   switch (c.l.job) {
     case 'gatherer': axe(c); break;

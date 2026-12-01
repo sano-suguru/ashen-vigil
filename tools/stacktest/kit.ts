@@ -170,7 +170,8 @@ export interface Baked { canvas: HTMLCanvasElement; ax: number; ay: number; ppu:
 const bcache = new Map<string, Baked>();
 
 /** 立体を角度 angle で焼く。key は立体を見分ける名前（同じ名前・角度ならキャッシュを返す）。 */
-export function bake(key: string, m: Model, angle: number, tint?: [number, number]): Baked {
+/** tint の 3 つ目を true にすると、ドット絵の tint と同じく縁取りは寄せない（騎士の怯みなど前に作った物は寄せたまま）。 */
+export function bake(key: string, m: Model, angle: number, tint?: [number, number] | [number, number, boolean]): Baked {
   const ck = `${key}:${angle.toFixed(4)}:${tint ? tint.join(',') : ''}`;
   const hit = bcache.get(ck);
   if (hit) return hit;
@@ -278,10 +279,10 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
     }
   // 色を一色へ寄せる（怯んだ時の赤みなど。ドット絵の tint と同じ）。
   if (tint) {
-    const [tc, t] = tint, tr = (tc >> 16) & 255, tg = (tc >> 8) & 255, tb = tc & 255;
+    const [tc, t] = tint, tr = (tc >> 16) & 255, tg = (tc >> 8) & 255, tb = tc & 255, keep = tint[2] === true;
     for (let i = 0; i < col.length; i++) {
       const v = col[i];
-      if (!v) continue;
+      if (!v || (keep && v === ol)) continue;
       const r = v & 255, g2 = (v >> 8) & 255, b2 = (v >> 16) & 255;
       col[i] = ((255 << 24) | (Math.round(b2 + (tb - b2) * t) << 16) | (Math.round(g2 + (tg - g2) * t) << 8) | Math.round(r + (tr - r) * t)) >>> 0;
     }

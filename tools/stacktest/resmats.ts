@@ -9,7 +9,7 @@ export const PANTS = [0x3a3029, 0x302e2c, 0x3a352b, 0x2c3038];
 const GREY_HAIR = 0xb9b4aa;
 
 export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'none';
-export interface Look { sex: 'm' | 'f'; age: 'adult' | 'child' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
+export interface Look { sex: 'm' | 'f'; age: 'adult' | 'child' | 'elder'; job: Job; hair: number; skin: number; cloth: number; sick?: boolean }
 
 // 素材の番号（0 は空き）。
 export const SKIN = 1, SKIN_SH = 2, HAIR = 3, CLOTH = 4, CLOTH_D = 5, PANTS_M = 6, BOOTS = 7, BELT = 8, STRAW = 9, STRAW_D = 10, WOOD = 11, IRON = 12, BUCKLE = 14;
@@ -17,7 +17,7 @@ export const APRON = 15, APRON_D = 16, SCARF = 17, SCARF_D = 18, ROPE = 19, HERB
 // 務めの装い（採集人から先）。上着の色を務めの色に替える時は SHIRT・SHIRT_D を使う（CLOTH はいつも服の色）。
 export const SHIRT = 23, SHIRT_D = 24, ROPE_D = 25, HAIR_D = 26, IRON_D = 27, LEATHER = 28, LEATHER_D = 29, LINEN = 30, LINEN_D = 31;
 export const HOOD = 32, HOOD_D = 33, GOLD = 34, BRONZE = 35, HOT = 36, EMBER = 37, SMOKE = 38, STRING = 39, CAPE = 40, CAPE_D = 41;
-export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46, STICK_W = 47;
+export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46, STICK_W = 47, SICK_SPOT = 48;
 
 /** 務めの装い。pixels.ts の lookGarb と同じ選び方。 */
 export interface Garb3 {
@@ -89,6 +89,14 @@ export function matsOf(l: Look): Mat[] {
   const hairC = l.age === 'elder' ? mix(HAIRS[l.hair % 6], GREY_HAIR, 0.7) : HAIRS[l.hair % 6];
   M[SKIN] = { r: ramp(skin, 0.2, 0.3) };
   M[SKIN_SH] = { r: ramp(mix(skin, 0x1a120e, 0.3), 0.15, 0.3) }; // つばの影に入った顔
+  if (l.sick) {
+    // 病（感染）：顔が青白くなり、灰緑の斑が出る（pixels.ts の sickRecolor と同じ式）。斑は resident3d.ts で散らす。
+    const zs = ramp(0x7b8868, 0.2, 0.32), pale = (c: number, i: number) => mix(mix(c, 0xd0d4c8, 0.3), zs[i], 0.55);
+    const sk = ramp(skin, 0.2, 0.3), sh = ramp(mix(skin, 0x1a120e, 0.3), 0.15, 0.3);
+    M[SKIN] = { r: [pale(sk[0], 0), pale(sk[1], 1), pale(sk[2], 2), pale(sk[3], 3)] };
+    M[SKIN_SH] = { r: [pale(sh[0], 0), pale(sh[1], 1), pale(sh[2], 2), pale(sh[3], 3)] };
+  }
+  M[SICK_SPOT] = { r: ramp(0x5d6a4c, 0.15, 0.3) };
   M[HAIR] = { r: ramp(hairC, 0.2, 0.32) };
   M[HAIR_D] = { r: ramp(mix(hairC, 0x1a120e, 0.25), 0.18, 0.3) }; // 髪の束の間・毛先
   M[CLOTH] = { r: ramp(CLOTHS[l.cloth % 6]) };

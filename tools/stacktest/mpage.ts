@@ -7,10 +7,10 @@ import { bake, bakeTrail, flameSprite, project, type Model, type V3 } from './ki
 import { skeleton, skTrail, SK_POSES } from './skeleton';
 import { knight, knTrail, knFlame, KN_POSES, type Off } from './knight3d';
 import { knightSprite } from '../../src/art/knight';
-import { resident, RES_POSES, FARMER, HERBALIST, BOY } from './resident3d';
+import { resident, corpse, RES_POSES, FARMER, HERBALIST, BOY } from './resident3d';
 import { LOOKS } from './reslooks';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroOff } from './hero3d';
-import { heroSprite } from '../../src/art/pixels';
+import { heroSprite, corpseSprite } from '../../src/art/pixels';
 import type { Look } from './resmats';
 import { residentSprite, type ResidentPose } from '../../src/art/pixels';
 import type { KnightPose } from '../../src/art/pixels';
@@ -30,8 +30,10 @@ interface Entry {
   flame?: (pose: string, f: number) => V3 | null;
   /** 軌跡の色（既定はアンデッドの淡い赤）。 */
   trailColor?: string;
+  /** 地面に横たわる物（場面で影を描かない）。 */
+  flat?: boolean;
   /** 色を一色へ寄せる（怯んだ時の赤み）。 */
-  tint?: (pose: string) => [number, number] | undefined;
+  tint?: (pose: string) => [number, number] | [number, number, boolean] | undefined;
 }
 
 const UNDEAD_POSE: Record<string, string> = { walk: '歩き', attack: '攻撃', guard: '構え', stagger: 'よろめき', down: '倒れ' };
@@ -71,6 +73,20 @@ const heroEntry = (off: HeroOff, name: string): Entry => ({
   trailColor: 'rgba(236,230,210,0.6)', // ドット絵の主人公の軌跡は騎士と同じ白
 });
 
+// 亡骸：住民の倒れの姿を、血の気のない灰へ寄せる（ドット絵の corpseSprite の tint と同じ）。感染していれば病の色。
+// 一体ずつの見た目を行に並べる（立体は向きで回るので、ドット絵の「頭が右か左か」は向きで選ぶ）。
+const CORPSE_ROWS: [string, string, boolean][] = [['farmer', '農夫', false], ['herbalist', '薬師', false], ['boy', '男の子', false], ['blacksmith', '鍛冶屋', false], ['priest', '司祭', false], ['elderm', '老人の男', false], ['girl', '女の子', false], ['farmer', '農夫（感染）', true], ['watchman', '見張り（感染）', true]];
+const lookOf = (k: string): Look => (k === 'farmer' ? FARMER : k === 'herbalist' ? HERBALIST : k === 'boy' ? BOY : LOOKS[k][1]);
+const corpseEntry: Entry = {
+  name: '住民の亡骸',
+  poses: CORPSE_ROWS.map((_, i) => [`c${i}`, 1]),
+  model: (p, _f, r) => { const [k, , inf] = CORPSE_ROWS[+p.slice(1)]; return corpse({ ...lookOf(k), sick: inf || undefined }, r); },
+  sprite: (d, p) => { const [k, , inf] = CORPSE_ROWS[+p.slice(1)]; return corpseSprite(lookOf(k) as never, d === 2 || d === 3, inf); },
+  poseName: Object.fromEntries(CORPSE_ROWS.map(([, n], i) => [`c${i}`, n])),
+  tint: () => [0x7c7a74, 0.32, true],
+  flat: true,
+};
+
 export const ENTRIES: Record<string, Entry> = {
   skeleton: {
     name: '骸骨兵',
@@ -102,6 +118,7 @@ export const ENTRIES: Record<string, Entry> = {
     poseName: RES_POSE,
   },
   ...Object.fromEntries(Object.entries(LOOKS).map(([k, [name, look]]) => [k, resEntry(name, look)])),
+  corpse: corpseEntry,
   hero: heroEntry('shield', '主人公（採集人・丸盾）'),
   'hero-torch': heroEntry('torch', '主人公（採集人・松明）'),
   knight: knightEntry('shield', '騎士'),
@@ -184,7 +201,7 @@ function scene(c: HTMLCanvasElement, kind: string, e: Entry) {
     const cx = ox + half / 2, cy = H / 2 + 90;
     spots.map((s, i) => [s, all[i % all.length]] as const).sort((p, q) => p[0][1] - q[0][1]).forEach(([[wx, wy, ang], [p, f]]) => {
       const x = cx + wx * Z * 0.7, y = cy + wy * Z * SQ * 1.3;
-      if (p !== 'down') shadow(ctx, x, y, 5 * Z);
+      if (p !== 'down' && !e.flat) shadow(ctx, x, y, 5 * Z);
       if (side === 0) drawSprite(ctx, e, p, f, dirOf(ang), x, y, Z);
       else drawStack(ctx, e, kind, p, f, ang, x, y, Z);
     });
@@ -203,7 +220,11 @@ function spin(c: HTMLCanvasElement, kind: string, e: Entry) {
   (window as any).spinFrame = (i: number) => {
     const angle = (-i / 64) * Math.PI * 2;
     const atk = i % 16 >= 12; // 一回りの間に、ときどき振る
-    const pose = atk ? 'attack' : 'walk', f = atk ? Math.min(2, i % 16 - 12) : Math.floor(i / 2) & 3;
+    let pose = atk ? 'attack' : 'walk', f = atk ? Math.min(2, i % 16 - 12) : Math.floor(i / 2) & 3;
+    if (!e.poses.some((q) => q[0] === 'walk')) { // 歩きのない絵（亡骸など）は、すべての姿を順に回す
+      const rows = e.poses.flatMap(([p, n]) => Array.from({ length: n }, (_, k) => [p, k] as const));
+      [pose, f] = rows[Math.floor(i / 8) % rows.length];
+    }
     ctx.imageSmoothingEnabled = false;
     ctx.fillStyle = GROUND; ctx.fillRect(0, 0, W, H);
     const y = 34 * Z;

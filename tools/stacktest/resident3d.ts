@@ -11,7 +11,7 @@
 //   働く：深くしゃがみ、両手を代わる代わる前の低い所へ伸ばす。攻撃：拳を胸へ引く → 右足を踏み込んで突く → 腕を下ろす。
 import { Model, Part, laid, hsh, add, lerp3, type V3 } from './kit';
 
-import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, matsOf, garbOf, type Look, type Garb3 } from './resmats';
+import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, matsOf, garbOf, type Look, type Garb3 } from './resmats';
 import { gearOf, headOf, rigJob, armMat, torsoOf, beltOf, girlHead } from './resgear';
 export type { Look } from './resmats';
 
@@ -44,6 +44,8 @@ export interface Rig {
   hero?: 'shield' | 'torch';
   /** 丸盾の面の向き（外側）。 */
   shieldN?: V3;
+  /** 手の物を持たない（亡骸。帽子や背の物は残す）。 */
+  bare?: boolean;
   /** 弓を引いている。 */
   drawn?: boolean;
   /** 肘の位置（決めなければ肩と手の間から求める。肩に担ぐ時など）。 */
@@ -157,21 +159,50 @@ function rigFarmer(pose: ResPose, f: number): Rig {
   return r;
 }
 
-const cache = new Map<string, Model>();
-export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
-  const key = `${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}:${pose}:${f}:${r}`;
+/**
+ * 亡骸（ドット絵の corpseSprite）：倒れの姿から手の物を外し、仰向けに寝かせる（色の灰への寄せは焼く時の tint）。
+ * 感染していれば病の色と斑。
+ */
+export function corpse(l: Look, r = 1): Model {
+  const key = `corpse:${JSON.stringify(l)}:${r}`;
   let m = cache.get(key);
   if (!m) {
-    // 倒れ：道具を体に沿わせた立ち姿を、仰向けに寝かせる（薬師の籠は下ろす）。
-    const old = l.age !== 'elder' && (l.job === 'herbalist' || l.job === 'farmer' || (l.age === 'child' && l.sex === 'm'));
-    const down: Rig = l.age === 'child' && !old ? rigOf(l, 'idle', 0) : !old ? rigJob(l, 'down', 0)
-      : l.job === 'herbalist'
-      ? { ...rigOf(l, 'idle', 0), handR: [-3.9, 0.4, 12], tool: [0, 0.06, -1], noBasket: true }
-      : { ...rigOf(l, 'idle', 0), handR: [-4.4, 0.6, 12], tool: [0, 0.06, -1] };
-    m = pose === 'down' ? laid(build(l, down, r), 12) : build(l, rigOf(l, pose, f), r);
+    m = laid(build(l, { ...downRig(l), bare: true }, r), 12);
+    if (l.sick) sickSpots(m);
     cache.set(key, m);
   }
   return m;
+}
+
+const cache = new Map<string, Model>();
+export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
+  const key = `${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.sick ? 's' : ''}:${pose}:${f}:${r}`;
+  let m = cache.get(key);
+  if (!m) {
+    // 倒れ：道具を体に沿わせた立ち姿を、仰向けに寝かせる（薬師の籠は下ろす）。
+    m = pose === 'down' ? laid(build(l, downRig(l), r), 12) : build(l, rigOf(l, pose, f), r);
+    if (l.sick) sickSpots(m);
+    cache.set(key, m);
+  }
+  return m;
+}
+
+/** 病の斑：肌のボクセルの 4 分の 1 ほどを灰緑の斑にする（ドット絵の sickRecolor と同じ割合）。 */
+function sickSpots(m: Model): void {
+  for (let i = 0; i < m.mat.length; i++) {
+    if (m.mat[i] !== SKIN && m.mat[i] !== SKIN_SH) continue;
+    const x = i % m.w, y = Math.floor(i / m.w) % m.d, z = Math.floor(i / (m.w * m.d));
+    if (hsh(x * 0.5, y * 0.5, z * 0.5, 77) < 0.24) m.mat[i] = SICK_SPOT;
+  }
+}
+
+/** 倒れの姿（道具を体に沿わせた立ち姿。寝かせる前）。 */
+function downRig(l: Look): Rig {
+  const old = l.age !== 'elder' && (l.job === 'herbalist' || l.job === 'farmer' || (l.age === 'child' && l.sex === 'm'));
+  return l.age === 'child' && !old ? rigOf(l, 'idle', 0) : !old ? rigJob(l, 'down', 0)
+    : l.job === 'herbalist'
+    ? { ...rigOf(l, 'idle', 0), handR: [-3.9, 0.4, 12], tool: [0, 0.06, -1], noBasket: true }
+    : { ...rigOf(l, 'idle', 0), handR: [-4.4, 0.6, 12], tool: [0, 0.06, -1] };
 }
 
 export interface Ctx {
@@ -455,6 +486,7 @@ function build(l: Look, g: Rig, r: number): Model {
         m.cap(Part.Extra, p1, p2, 0.45, STRAW_D);
       }
     }
+    if (g.bare) return m;
     // 鎌：短い柄と、大きな三日月の刃。刃は柄の先から前へ伸び、内へ曲がる。内側の研いだ縁は明るい。
     const td = norm(g.tool), hd = g.handR;
     m.cap(Part.ItemR, add(hd, scale(td, -0.9)), add(hd, scale(td, 2.4)), 0.6, WOOD, true);
@@ -504,6 +536,7 @@ function build(l: Look, g: Rig, r: number): Model {
     return 0;
   });
 
+  if (g.bare) return m;
   // 鍬：長い木の柄。先の鉄の刃は柄と直角に、刃先を前（使う人の側）へ向ける。
   const td = norm(g.tool);
   const a = add(g.handR, scale(td, -5)), b = add(g.handR, scale(td, 8.2));
