@@ -898,6 +898,11 @@ export class Renderer {
     else if (u.cooldown > 0.7 && !u.moving) { pose = 'attack'; frame = 2; }
     else if (u.kind === 'skeleton' && !u.moving && u.guard > 0) pose = 'guard';
     if (!dead && u.hang) { pose = 'guard'; frame = 0; } // 吊られ屍：枝に吊られて力なく垂れる（設計書 §28）
+    // 屍馬：嘶く予兆は前足を上げた姿、突進は駆け足（設計書 §28）
+    if (!dead && u.kind === 'horse' && u.staggerT <= 0) {
+      if ((u.rearT ?? 0) > 0) { pose = 'attack'; frame = 0; }
+      else if ((u.dashT ?? 0) > 0) { pose = 'attack'; frame = 1 + (Math.floor(time * 10) % 2); }
+    }
     // 祭壇の主のなぎ払いの予兆：地面に赤い扇が満ちていく。
     if (!dead && u.kind === 'altarlord' && u.winding && u.sweepA != null) {
       const p = clamp(u.attackT / 1.0, 0, 1);
