@@ -1,6 +1,9 @@
 // 経路探索。住民と NPC の騎士は A*、アンデッドは流れ場（Dijkstra）で村へ向かう。
-import { CELL, GRID_W, GRID_H } from '../game/constants';
+import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
 import { World, N_FREE, N_BLOCK, N_BUILDING, N_WALL, N_GATE } from './world';
+// 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
+// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
+const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
 
 /**
  * 最小ヒープ。比べ方と入れ替えの順は素直な入れ替え式と同じで（同じ優先度の取り出し順も同じ）、

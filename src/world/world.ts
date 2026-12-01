@@ -4,9 +4,9 @@
 //   始まる前の歴史（町・疫病の出どころ・大きな戦い・名のある騎士）→ 廃村・墓所・歴史の場所 → 特別な場所 → 道 → 地面と物。
 // 地形は種から毎回同じに生成される。変化する物（伐られた木など）は Prop の amount として保存する。
 // 集落の誕生・陥落で後から変わる地面と場所（廃村）は、Game が保存して読み込み時に描き直す。
-import { Rng, fbm, valueNoise } from '../core/rng';
-import { dist, segDist, clamp } from '../core/math';
-import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H, RING_R, RING_RADII, FIELD_R } from '../game/constants';
+import { Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
+import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
+import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_ } from '../game/constants';
 import { makeGates as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch } from '../game/types';
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
@@ -14,6 +14,9 @@ import { Terrain, TCELL, TW, TH, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BAT
 import { TOWN_NAMES, KNIGHT_NAMES } from './names';
 import { townKindFor, causeFor, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
 import { SPECIALS, SPECIAL_IDS, RARITY_WEIGHT, type SpecialId } from './specials';
+// 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
+// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
+const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_;
 
 export const G_GRASS = 0, G_ROAD = 1, G_FOREST = 2, G_WATER = 3, G_GRAVE = 4, G_ASH = 5, G_VILLAGE = 6, G_FORD = 7, G_BRIDGE = 8;
 /** 第4段階の土地の地面。沼・灰の荒野・岩場・古戦場・古い畑の跡。 */

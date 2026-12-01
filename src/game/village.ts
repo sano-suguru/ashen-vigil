@@ -2,11 +2,11 @@
 import type { Game } from './game';
 import type { Building, BuildingType } from './types';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from './buildings';
-import { CELL, GRID_W, GRID_H, RING_R, RING_RADII, FIELD_R, WORLD_W, WORLD_H } from './constants';
+import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
 import { ringLv, ringR, ringSegs, segAngle, wallLv, isGateSeg, makeGates } from './ring';
 import { N_BUILDING, N_WALL } from '../world/world';
 import * as Gate from './gate';
-import { dist, segDist, angleDiff } from '../core/math';
+import { dist as dist_, segDist as segDist_, angleDiff as angleDiff_ } from '../core/math';
 import { seasonOf } from './time';
 import { SMITHY_UPGRADE } from './expedition';
 import { chapelOf } from './settlement';
@@ -14,6 +14,9 @@ import { KIND_LAYOUT } from './character';
 import { scorch } from './funeral';
 import { altarUp } from './miasma';
 import type { Stock, Site, Settlement } from './types';
+// 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
+// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
+const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
 
 /** 歩行格子を地形＋建物から作り直す。 */
 export function rebuildNav(g: Game): void {
