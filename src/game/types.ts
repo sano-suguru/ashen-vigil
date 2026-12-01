@@ -325,6 +325,8 @@ export interface Undead {
   x: number;
   y: number;
   dir: 0 | 1 | 2 | 3;
+  /** 動きの向き（ワールドの角度）。骸骨兵の盾はこの向きで受ける。dir はこれを 4 方向に丸めた物（ドット絵で描く物の向き）。 */
+  heading: number;
   hp: number;
   maxHp: number;
   /** 骸骨兵の構え。0 で崩れる。 */

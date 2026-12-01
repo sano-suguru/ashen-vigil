@@ -3,7 +3,7 @@
 //   肋が皮を突き上げ、脇腹の裂け目から肉がのぞく。背骨の節と骨盤のかど。尾は骨だけ。近い後脚の管は骨。
 //   細長い鼻面は唇が腐れ落ちて、歯茎と牙がむき出し。片目だけ白く光り、片耳は千切れて短い。首の後ろの毛が逆立つ。
 // 姿：歩き 4・攻撃 3（身を沈める → 跳ぶ → 噛みつく）・構え・よろめき 2（悲鳴で頭が上がる）・倒れ（横倒し）。
-import { Model, Part, hsh, add, lerp3, type V3 } from './kit';
+import { Model, Part, hsh, add, lerp3, type V3 } from '../../src/art/stack/kit';
 import { MATS, HIDE, BONE, FLESH, EYE, SLIT, HOOF, GUM, HOLE, rot, onSide } from './horse3d';
 
 export type DgPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';

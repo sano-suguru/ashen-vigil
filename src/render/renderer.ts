@@ -10,7 +10,7 @@ import { Ground } from './ground';
 import { getBaked, SQ, BAKE } from './stack';
 import { BUILD_DEFS, isWall } from '../game/buildings';
 import { heroSprite, residentSprite, undeadSprite, wormSegSprite, rootSprite, animalSprite, corpseSprite, risenSprite, bonesSprite, type Dir, type Sprite } from '../art/pixels';
-import { knightSprite, knightCorpseSprite } from '../art/knight';
+import { skeletonFigure, knightFigure, knightCorpseFigure, worldStep, viewStep } from '../art/figures';
 import { corpseName } from '../game/funeral';
 import { altarUp } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
@@ -749,7 +749,7 @@ export class Renderer {
   /** 亡骸：横たわる姿。運ばれている時は肩の上。起き上がる晩の亡骸は、かすかに病んだ光を帯びる。 */
   private drawCorpse(g: Game, c: Corpse, carried: boolean, time: number): void {
     const r = g.resident(c.rid);
-    const sp = c.bones ? bonesSprite(c.id) : c.knight ? knightCorpseSprite() : r ? corpseSprite(r.look, c.id % 2 === 0, !!c.infected) : null;
+    const sp = c.bones ? bonesSprite(c.id) : c.knight ? knightCorpseFigure(viewStep(worldStep(c.id * 2.4), this.cam.angle)) : r ? corpseSprite(r.look, c.id % 2 === 0, !!c.infected) : null;
     if (!sp) return;
     if (!carried) this.shadow(c.x, c.y + 1, 7, 0.22);
     this.drawSprite(sp, c.x, c.y, carried ? 15 : 0, 1, false, carried ? 0.8 : 1);
@@ -1013,8 +1013,15 @@ export class Renderer {
     const z = u.kind === 'crow' && !dead ? (u.fly ?? 0) : u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : u.hang && !dead ? 12 + ((u.dropT ?? 0) > 0 ? Math.sin(time * 40) * 0.6 : 0) : 0;
     const boss = u.boss ? bossLook(u.boss) : null;
     const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
-    const dir = this.cam.dirOf(DIR_ANGLE[this.facing.dir(u, u.dir, pose === 'walk' && u.moving && !dead, frame, time)]);
-    let sp = rr ? risenSprite(rr.look, dir, pose, frame) : undeadSprite(u.kind, dir, pose, frame, u.variant);
+    const walking = pose === 'walk' && u.moving && !dead;
+    let sp: Sprite;
+    if (!rr && u.kind === 'skeleton') {
+      // 積み重ねの立体（16 方向）。向きは動きの角度（規則の盾と同じ向き）。
+      sp = skeletonFigure(viewStep(this.facing.step(u, worldStep(u.heading), walking, frame, time), this.cam.angle), pose, frame);
+    } else {
+      const dir = this.cam.dirOf(DIR_ANGLE[this.facing.dir(u, u.dir, walking, frame, time)]);
+      sp = rr ? risenSprite(rr.look, dir, pose, frame) : undeadSprite(u.kind, dir, pose, frame, u.variant);
+    }
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
@@ -1058,7 +1065,7 @@ export class Renderer {
     const hr = g.resident(k.rid ?? null);
     const sp = hr && hr.job !== 'knight'
       ? heroSprite(hr.look, k.offhand, Hero.weaponOf(g).kind, this.cam.dirOf(k.facing), pose, frame, k.gear.armor, hr.infectedDay != null)
-      : knightSprite(k.offhand, this.cam.dirOf(k.facing), pose, frame, k.gear);
+      : knightFigure(k.offhand, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
     const top = spriteTop(sp) + 3;
@@ -1092,7 +1099,8 @@ export class Renderer {
     else if (n.moving) pose = 'walk';
     const torch = g.night && !n.dead;
     if (torch && pose !== 'walk' && pose !== 'attack') frame = Math.floor(time * 8);
-    const sp = knightSprite(torch ? 'torch' : 'shield', this.cam.dirOf(n.facing), pose, frame, n.gear);
+    const step = this.facing.step(n, worldStep(n.facing), pose === 'walk', frame, time);
+    const sp = knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear);
     this.drawSprite(sp, n.x, n.y, 0, 1, n.action === 'hurt');
     if (!n.dead && n.hp < n.maxHp) {
       const s = this.cam.toScreen(n.x, n.y, spriteTop(sp) + 3);

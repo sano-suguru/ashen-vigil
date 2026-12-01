@@ -227,7 +227,7 @@ function pile(r: number): Model {
     return Math.hypot(y + 3, z - 2.2) <= rad && z >= 0 ? (t < 0.2 ? RIM : HELM) : 0;
   });
   // 割れた盾（地面に寝ている）。
-  m.disk(Part.ItemL, [7, 3.5, 0.6], [0, 0, 1], 3.5, 1.1, (x, y, z, rr) => {
+  m.disk(Part.ItemL, [7, 3.5, 0.6], [0, 0, 1], 3.5, 1.1, (x, y, _z, rr) => {
     if (Math.hypot(x - 9.6, y - 1.5) < 1.6) return 0;
     if (rr > 0.78) return RIM;
     if (rr < 0.2) return BOSS;

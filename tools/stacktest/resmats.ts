@@ -1,6 +1,6 @@
 // 住民の色（素材）と見た目の選び方。色は pixels.ts と同じ（SKINS・HAIRS・CLOTHS・PANTS・務めごとの色）。
 // 素材の番号は、体の組み立て（resident3d.ts）と務めの持ち物（resgear.ts）で共に使う。
-import { ramp, mix, type Mat } from './kit';
+import { ramp, mix, type Mat } from '../../src/art/stack/kit';
 
 export const SKINS = [0xd6b090, 0xbf8f6e, 0x98694b, 0x7a5540];
 export const HAIRS = [0x3a2c24, 0x4a3524, 0x6c4a2c, 0x92744a, 0x7a3a24, 0x5c5249];

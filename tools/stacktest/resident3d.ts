@@ -9,7 +9,7 @@
 // 三体目：男の子（髪 1＝短い髪・肌 1・服 0。務めなし）。背丈 16 のうち頭が 5（ドット絵の RIG_CHILD）。首はなく頭が肩に乗る。
 //   細い胴（大人の 3 分の 2 の幅）・腰までの短い上着（裾は広がらない）・革の帯・細い脚。帽子も道具もない。
 //   働く：深くしゃがみ、両手を代わる代わる前の低い所へ伸ばす。攻撃：拳を胸へ引く → 右足を踏み込んで突く → 腕を下ろす。
-import { Model, Part, laid, hsh, add, lerp3, type V3 } from './kit';
+import { Model, Part, laid, hsh, add, lerp3, type V3 } from '../../src/art/stack/kit';
 
 import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, matsOf, garbOf, type Look, type Garb3 } from './resmats';
 import { gearOf, headOf, rigJob, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead } from './resgear';

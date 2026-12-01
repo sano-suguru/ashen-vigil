@@ -15,8 +15,8 @@
 | 一体 | ファイル | ページ（claude.ai の Artifact） |
 |---|---|---|
 | 屍者（最初の試し。焼き方は古いまま） | `zombie2.ts`・`zpage.ts`・`zombie.html` | https://claude.ai/artifact/UFz2e3NnCMfoiF4E7ZiV2r |
-| 骸骨兵 | `skeleton.ts` | https://claude.ai/artifact/McZ9GSjTSvkFk4N4QqMPmA |
-| 騎士（盾・松明） | `knight3d.ts` | https://claude.ai/artifact/Cqkb3qi9XGYzp8S3hERShU |
+| 骸骨兵 | `src/art/stack/skeleton.ts` | https://claude.ai/artifact/McZ9GSjTSvkFk4N4QqMPmA |
+| 騎士（盾・松明） | `src/art/stack/knight.ts` | https://claude.ai/artifact/Cqkb3qi9XGYzp8S3hERShU |
 | 住民 1：大人の男の農夫 | `resident3d.ts` | https://claude.ai/artifact/Ec68MVnPvb21CSrpa8tGcw |
 | 住民 2：大人の女の薬師 | `resident3d.ts` | https://claude.ai/artifact/FQhChd91GGzdxievn7hHmv |
 | 住民 3：男の子（子ども・務めなし） | `resident3d.ts` | https://claude.ai/artifact/8jFK4Bz4DsZiUAAcUYG74p |
@@ -36,14 +36,14 @@
 | 派生 1：主人公（採集人・丸盾／松明） | `hero3d.ts` | https://claude.ai/artifact/G5AJ9EZPoj2yi5H2AgbrYK |
 | 派生 2：住民の亡骸（感染した亡骸を含む） | `resident3d.ts の corpse` | https://claude.ai/artifact/PPZ5BhGNCTWdqFMfCsQGuQ |
 | 派生 3：起き上がった屍者（農夫） | `resgear.ts の rigRisen` | https://claude.ai/artifact/FX4mxJi1vg9rTQdheRZZxA |
-| 派生 4：騎士の亡骸 | `knight3d.ts の knightCorpse` | https://claude.ai/artifact/QSv6qt77yryKvarTHmnsXz |
+| 派生 4：騎士の亡骸 | `src/art/stack/knight.ts の knightCorpse` | https://claude.ai/artifact/QSv6qt77yryKvarTHmnsXz |
 | 派生 5：病の色（採集人） | `resmats.ts の sick` | https://claude.ai/artifact/Fcgk7Eg9ifxBS65XdxuPRp |
 | アンデッド 1：屍者（今の組み立てで作り直し） | `resmats.ts の zombie` | https://claude.ai/artifact/R92xVM2BRV9njZiPv82mE1 |
 | アンデッド 2：亡霊 | `wraith3d.ts` | https://claude.ai/artifact/45d7QevJpf8iS2t7ecvGQc |
 | アンデッド 3：祭壇の主 | `lord3d.ts` | https://claude.ai/artifact/SM89jC44UJ8uFJ66s3oQL9 |
-| アンデッド 4：死せる騎士 | `knight3d.ts の deadKnight` | https://claude.ai/artifact/YTyBvNdh41Dow7TvsxNsQp |
+| アンデッド 4：死せる騎士 | `src/art/stack/knight.ts の deadKnight` | https://claude.ai/artifact/YTyBvNdh41Dow7TvsxNsQp |
 | アンデッド 5：膨れ屍 | `bloat3d.ts` | https://claude.ai/artifact/XoyhH3ykpsmL1M1ZoqciSj |
-| アンデッド 6：旗持ち | `skeleton.ts の bannerSkel` | https://claude.ai/artifact/T5RXMEgnSyy4zMwa6RhV64 |
+| アンデッド 6：旗持ち | `src/art/stack/skeleton.ts の bannerSkel` | https://claude.ai/artifact/T5RXMEgnSyy4zMwa6RhV64 |
 | アンデッド 7：吊られ屍 | `resgear.ts の noose` | https://claude.ai/artifact/K58xixduRVkzqhAMSEAC21 |
 | アンデッド 8：屍馬 | `horse3d.ts` | https://claude.ai/artifact/2kNtmWc4nQojXPhFyJmTqT |
 | アンデッド 9：屍犬 | `dog3d.ts` | https://claude.ai/artifact/UtyXSshNTU28mDQpeqjJTt |
@@ -65,8 +65,8 @@
 
 ## ファイル
 
-- `kit.ts`：共通の道具。立体（`Model`：ワールドの単位で box・ell・cap・disk・fill で組む。1 単位＝r ボクセル）、寝かせる（`laid`）、焼き込み（`bake`）、画面の上に描く軌跡（`bakeTrail`）と炎（`flameSprite`）。
-- `skeleton.ts`・`knight3d.ts`・`resident3d.ts`：一体ずつの立体と姿（`rigOf` で姿ごとの手足の位置を決め、`build` で組む）。
+- `src/art/stack/kit.ts`（ゲームへ移した）：共通の道具。立体（`Model`：ワールドの単位で box・ell・cap・disk・fill で組む。1 単位＝r ボクセル）、寝かせる（`laid`）、焼き込み（`bake`）、画面の上に描く軌跡（`bakeTrail`）と炎（`flameSprite`）。
+- `src/art/stack/skeleton.ts`・`src/art/stack/knight.ts`（ゲームへ移した。騎士は武具の段（剣・鎧）の色と剣の長さも持つ）・`resident3d.ts`：一体ずつの立体と姿（`rigOf` で姿ごとの手足の位置を決め、`build` で組む）。
 - `mpage.ts`・`model.html`：一体ずつ見比べる画面。`ENTRIES` に一体ずつ登録する。
   - `model.html?kind=farmer`：回して見る（姿を選べる）
   - `?view=sheet`：すべての姿（今のドット絵 4 方向と、積み重ね 8 方向）
@@ -165,4 +165,5 @@
 全員を作り終え、ゲームに入れると決めて入れ終えたら、要らなくなった物はコードも文章も消す。設計書を書き換える時と、ドット絵の絵を消す時は、その都度ユーザーに確かめてから。
 
 - 消す：このフォルダの見比べの道具（`ref.html`・`mpage.ts`・`model.html`・`colors.ts`・`colors.html`・`mkcolors.py`・`capture.cjs`・`gif.cjs`・`shot.cjs`・`mkpage.py`・`notes/`・この README）、最初の試しと古い屍者（`people.*`・`page.ts`・`zombie2.ts`・`zpage.ts`・`zombie.html`）、向きを数えた道具（`facing.ts`・`headings.*`）。今のドット絵の人物の絵（`src/art/pixels.ts` の住民・アンデッド・動物、`src/art/knight.ts`）。ドット絵の人物を前提にした文章（設計書 §12 の「4 方向の 2D ドット絵」など、`tools/README.md` の該当箇所）。
-- 残してゲームへ移す：`kit.ts` と一体ずつの立体（`src/art` や `src/render` へ）。描く向きを落ち着かせる `src/render/facing.ts` は 16 方向でも使う。
+- 残してゲームへ移す：`kit.ts` と一体ずつの立体（`src/art/stack/` へ。ゲームからは `src/art/figures.ts` で 16 方向の絵にして描く）。描く向きを落ち着かせる `src/render/facing.ts` は 16 方向でも使う。
+- 移した物（1 段目）：`kit.ts`・骸骨兵・騎士（騎士の亡骸と死せる騎士の立体も同じファイル）。ゲームでは骸骨兵・騎士（主人公の騎士と NPC の騎士）・騎士の亡骸を立体で描く。死せる騎士と、騎士でない主人公はまだドット絵。ドット絵の騎士（`src/art/knight.ts`）は死せる騎士が使っているので、3 段目まで残す。

@@ -4,8 +4,8 @@
 //       こちらを向いた時、人物の右手は画面の左、つまり -x の側になる。
 // 素材：pixels.ts の rampOf と同じ作りの 4 段の色（明・中・陰・深い陰）。光る物・半ば透ける物（網目で描く）も選べる。
 // 焼き方：屍者の試しと同じ 4 つの工夫（色の段・部位の境目の線・細い物の拾い方・目鼻の置き直し）を常に入れる。
-import { hash3 } from '../../src/render/voxel';
-import { SQ } from '../../src/render/stack';
+import { hash3 } from '../../render/voxel';
+import { SQ } from '../../render/stack';
 
 export type V3 = [number, number, number];
 export type Ramp = [number, number, number, number];
@@ -168,13 +168,15 @@ export const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t,
 
 export interface Baked { canvas: HTMLCanvasElement; ax: number; ay: number; ppu: number }
 const bcache = new Map<string, Baked>();
+/** 焼いた絵を覚えておく数（ゲームでは 16 方向 × 姿 × 人物の種類ぶん要る）。 */
+const MAX_BAKED = 3000;
 
 /** 立体を角度 angle で焼く。key は立体を見分ける名前（同じ名前・角度ならキャッシュを返す）。 */
 /** tint の 3 つ目を true にすると、ドット絵の tint と同じく縁取りは寄せない（騎士の怯みなど前に作った物は寄せたまま）。 */
 export function bake(key: string, m: Model, angle: number, tint?: [number, number] | [number, number, boolean]): Baked {
   const ck = `${key}:${angle.toFixed(4)}:${tint ? tint.join(',') : ''}`;
   const hit = bcache.get(ck);
-  if (hit) return hit;
+  if (hit) { bcache.delete(ck); bcache.set(ck, hit); return hit; } // 使った物を新しい側へ
   const c = Math.cos(angle), s = Math.sin(angle);
   const hw = m.w / 2, hd = m.d / 2;
   const R = Math.hypot(hw, hd);
@@ -295,6 +297,7 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
   ctx.putImageData(img, 0, 0);
   const b = { canvas: cv, ax, ay, ppu: m.r };
   bcache.set(ck, b);
+  if (bcache.size > MAX_BAKED) bcache.delete(bcache.keys().next().value!); // いちばん長く使っていない物を捨てる
   return b;
 }
 

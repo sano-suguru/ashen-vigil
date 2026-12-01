@@ -3,7 +3,7 @@
 //   脚はなく、裾は破れて切れ切れになり、下へ薄れる筋（地面には届かない）。
 // 姿：歩き 4（浮き沈み）・攻撃 3（両腕を振り上げる → 前へ掴みかかる → 戻る）・構え・よろめき 2（形が裂けて横へずれる）・
 //   倒れ（地面に広がった暗い布と、立ちのぼる薄い筋）。
-import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from './kit';
+import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from '../../src/art/stack/kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const BODY = 1, HOLE = 2, GLOW = 3, CLAW = 4, WISP = 5, WISP_D = 6, SLEEVE = 7;

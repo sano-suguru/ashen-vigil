@@ -4,7 +4,7 @@
 //   口の下に鉄の舌。足元に散る骨。
 // 姿：歩き 4（動かない）・攻撃 3（吊り元を軸に左右へ揺れる。舌は遅れて揺れる）・構え・よろめき 2・
 //   倒れ（崩れ落ちた櫓と、割れて横倒しの鐘）。
-import { Model, Part, hsh, add, type Mat, type Ramp, type V3 } from './kit';
+import { Model, Part, hsh, add, type Mat, type Ramp, type V3 } from '../../src/art/stack/kit';
 
 const PALE = 0xefe6d0, DEEP = 0x1a120e;
 const mx = (a: number, b: number, t: number) => { const ch = (s: number) => Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t); return (ch(16) << 16) | (ch(8) << 8) | ch(0); };

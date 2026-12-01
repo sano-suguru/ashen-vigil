@@ -3,9 +3,9 @@
 //   ?view=scene  ゲームと同じ拡大率で並べた場面（左がドット絵、右が積み重ね）
 //   ?view=spin   連番用（歩きながら回る）
 //   なし        回して見る（姿を選べる）
-import { bake, bakeTrail, flameSprite, project, type Model, type V3 } from './kit';
-import { skeleton, skTrail, bannerSkel, SK_POSES } from './skeleton';
-import { knight, knTrail, knFlame, knightCorpse, deadKnight, KN_POSES, type Off } from './knight3d';
+import { bake, bakeTrail, flameSprite, project, type Model, type V3 } from '../../src/art/stack/kit';
+import { skeleton, skTrail, bannerSkel, SK_POSES } from '../../src/art/stack/skeleton';
+import { knight, knTrail, knFlame, knightCorpse, deadKnight, KN_POSES, type Off } from '../../src/art/stack/knight';
 import { knightSprite, knightCorpseSprite } from '../../src/art/knight';
 import { resident, corpse, RES_POSES, FARMER, HERBALIST, BOY } from './resident3d';
 import { LOOKS } from './reslooks';

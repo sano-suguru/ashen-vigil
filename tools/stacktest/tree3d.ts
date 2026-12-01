@@ -4,7 +4,7 @@
 //   根元には亡骸が半ば呑まれる（布と灰緑の肌、片腕）。枝は捩じれて天へ爪のように広がり、布切れが垂れる。
 // 姿：歩き 4（枝先がゆっくり揺れる）・攻撃 3（根を突き出す時、幹が震える）・構え・よろめき 2・倒れ（折れた切り株と横たわる幹）。
 // 根の絵：予兆（盛り上がって割れる土、跳ねる土の 2 コマ）と、突き出た根（四本、先は鋭く骨のように白い）。
-import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from './kit';
+import { Model, Part, hsh, add, lerp3, type Mat, type Ramp, type V3 } from '../../src/art/stack/kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const PALE = 0xefe6d0, DEEP = 0x1a120e;

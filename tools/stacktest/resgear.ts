@@ -1,6 +1,6 @@
 // 務めごとの装い・持ち物・姿（採集人から先の住民）。体の組み立ては resident3d.ts の build。
 // 農夫・薬師・男の子は resident3d.ts の中で作る（前に作った見た目を変えないため）。
-import { Part, hsh, add, lerp3, type V3 } from './kit';
+import { Part, hsh, add, lerp3, type V3 } from '../../src/art/stack/kit';
 import {
   SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
   LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET,

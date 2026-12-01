@@ -262,9 +262,9 @@ function swingHit(g: Game): void {
   }
 }
 
-/** アンデッドの向いている角度（攻撃対象の方を向いているとみなす）。 */
+/** アンデッドの向いている角度（攻撃対象の方を向いているとみなす。誰も狙っていない時は動きの向き）。 */
 function undeadFacing(u: Undead, fallback: number): number {
-  return u.targetKind !== 'none' ? fallback : [Math.PI / 2, Math.PI, 0, -Math.PI / 2][u.dir];
+  return u.targetKind !== 'none' ? fallback : u.heading;
 }
 
 /** 騎士が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。 */
