@@ -164,15 +164,16 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
   text-shadow: calc(var(--s) * 2px) calc(var(--s) * 2px) 0 #050405; }
 .b-sub { color: var(--text); margin-top: calc(var(--s) * 4px); }
 .toast {
-  position: absolute; bottom: calc(var(--s) * 30px); left: 50%; transform: translateX(-50%);
+  /* 下の欄（下から 4・高さ 28）の上に 2 だけ離して載せる。 */
+  position: absolute; bottom: calc(var(--s) * 34px); left: 50%; transform: translateX(-50%);
   padding: 0 calc(var(--s) * 4px); opacity: 0; white-space: nowrap; color: var(--text); text-shadow: var(--shadow);
 }
 /* ---- 狭い画面（UI の幅が 1240 未満。ui.ts の resize で html に narrow を付ける） ----
- * 記録は下の欄の上へ載せ、幅と行数を減らす。告知は下の欄の上に離し、記録の幅の分だけ左右を空けて折り返す。 */
+ * 記録は下の欄の上へ載せ、幅と行数を減らす。告知は記録の幅の分だけ左右を空けて折り返す。 */
 .narrow .log { bottom: calc(var(--s) * 36px); width: calc(var(--s) * 230px); }
 .narrow .log-line:nth-last-child(n + 4) { display: none; }
 .narrow .toast {
-  bottom: calc(var(--s) * 34px); white-space: normal; text-align: center;
+  white-space: normal; text-align: center;
   width: max-content; max-width: calc(100% - var(--s) * 480px);
 }
 .resting {
