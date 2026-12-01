@@ -322,7 +322,7 @@ export class Renderer {
       }).filter((t) => t.x > -t.r && t.y > -t.r && t.x < this.canvas.width + t.r && t.y < this.canvas.height + t.r);
       const rainy = g.weather === 'rain' || g.weather === 'storm';
       this.post!.render(this.canvas, this.lightCv, this.emisCv, {
-        dk, time: ex.time, focus: clamp(ks.y / this.canvas.height, 0.05, 0.95), dof: 1,
+        dk, time: ex.time, focus: clamp(ks.y / this.canvas.height, 0.05, 0.95), dof: 0.7,
         fog: (g.weather === 'fog' ? 2.4 : rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
         fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.ash * 0.7),
         camX: cam.x / 260, camY: (cam.y / 260) * SQ, taint, flash: g.lightning * 0.6,
