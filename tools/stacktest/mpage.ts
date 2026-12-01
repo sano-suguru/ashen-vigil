@@ -136,6 +136,13 @@ export const ENTRIES: Record<string, Entry> = {
     tint: () => [0x6c6a64, 0.22, true],
     flat: true,
   },
+  sick: {
+    name: '病の色（採集人）',
+    poses: RES_POSES,
+    model: (p, f, r) => resident({ ...LOOKS.gatherer[1], sick: true }, p as never, f, r),
+    sprite: (d, p, f) => residentSprite(LOOKS.gatherer[1] as never, d, p as ResidentPose, f, true),
+    poseName: RES_POSE,
+  },
   risen: risenEntry('起き上がった屍者（農夫）', FARMER),
   hero: heroEntry('shield', '主人公（採集人・丸盾）'),
   'hero-torch': heroEntry('torch', '主人公（採集人・松明）'),
