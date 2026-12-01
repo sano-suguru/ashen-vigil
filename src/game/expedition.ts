@@ -183,7 +183,7 @@ export function forgeWork(g: Game, s: Settlement, dt: number): boolean {
   }
   g.knight.gear[f.slot] = Math.max(g.knight.gear[f.slot], f.level);
   g.knight.equip[f.slot] = null;
-  g.addLog(`${s.id === g.boundSid ? '' : s.name + 'で、'}${def.name}が打ち上がった。騎士の身に着けた。`, 'good', true);
+  g.addLog(`${s.id === g.boundSid ? '' : s.name + 'で、'}${def.name}が打ち上がり、身に着けた。`, 'good', true);
   g.toasts.push(`${def.name}が打ち上がった。（${def.desc}）`);
   return true;
 }

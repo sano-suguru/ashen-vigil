@@ -6,6 +6,7 @@ import type { Resident } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { dayLen } from './time';
+import { sworn, youCall } from './hero';
 
 export type TipId = 'dusk' | 'corpse' | 'bite' | 'wound' | 'ruin' | 'altar' | 'town' | 'flow' | 'work' | 'carry';
 
@@ -32,7 +33,7 @@ const TIPS: Record<TipId, TipDef> = {
   },
   corpse: {
     prefer: 'priest',
-    lines: (g) => ['亡骸は、弔わなければ', '次の日の夕暮れに起き上がります。', '司祭の手が足りない時は、', `${you(g)}が墓地まで運んでください。`],
+    lines: (g) => ['亡骸は、弔わなければ', '次の日の夕暮れに起き上がります。', '司祭の手が足りない時は、', `${youCall(g)}が墓地まで運んでください。`],
     note: '（F：亡骸を担ぐ。墓地・灰の碑・聖堂のそばで F：下ろす）',
   },
   bite: {
@@ -77,21 +78,15 @@ const TIPS: Record<TipId, TipDef> = {
   },
 };
 
-/** 主人公が騎士でないか。 */
+/** 主人公が騎士でないか（呼び方は hero.ts にまとめる。§31）。 */
 function commoner(g: Game): boolean {
-  const r = g.knight.rid != null ? g.resident(g.knight.rid) : undefined;
-  return r?.job !== 'knight';
+  return !sworn(g);
 }
 
 /** 野で拾った資源を運んでいるか（鉄・薬草・木材・石。蓄えから受け取れる食料は数えない。import の循環を避けて直接見る）。 */
 function carrying(g: Game): boolean {
   const c = g.knight.carrying;
   return (c.iron ?? 0) + (c.herb ?? 0) + (c.wood ?? 0) + (c.stone ?? 0) > 0;
-}
-
-/** 主人公の呼び方。 */
-function you(g: Game): string {
-  return commoner(g) ? 'あんた' : '騎士様';
 }
 
 function linesOf(g: Game, def: TipDef): string[] {

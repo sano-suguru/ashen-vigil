@@ -744,7 +744,7 @@ export class UI {
     const dead = g.residents.filter((r) => !r.alive);
     const count = (k: string) => dead.filter((r) => r.rest === k).length;
     const sum = el('div', 'chron-line info');
-    sum.append(el('span', 'd small', '死者の行く末'), el('span', '', `死んだ者 ${dead.length}人　埋葬 ${count('buried')}・火葬 ${count('burned')}・起き上がった ${count('risen') + count('slain')}（うち騎士が討った ${count('slain')}）・弔いを待つ ${g.corpses.filter((c) => !c.knight).length}`));
+    sum.append(el('span', 'd small', '死者の行く末'), el('span', '', `死んだ者 ${dead.length}人　埋葬 ${count('buried')}・火葬 ${count('burned')}・起き上がった ${count('risen') + count('slain')}（うち討たれた ${count('slain')}）・弔いを待つ ${g.corpses.filter((c) => !c.knight).length}`));
     box.appendChild(sum);
     const defiled = g.world.sites.filter((s) => (g.siteState[s.id]?.defiled ?? 0) > 0);
     if (defiled.length) {

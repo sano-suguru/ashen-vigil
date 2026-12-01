@@ -3,7 +3,7 @@
 //   - 乗り移った住民は、住民の自動の動き・仕事の割り当て・夜襲の的から外す（体の方が狙われる）。
 //   - 騎士（聖堂で誓いを立てた者。§29）も、ほかの人と同じく倒れればその場で死に、年を取り、腹が減り、病む。
 import type { Game } from './game';
-import type { Resident, Settlement, Kit } from './types';
+import type { Resident, Settlement, Kit, DeedHero } from './types';
 import { skill } from './skills';
 import { nearestSettlement, inRing, settlementAt } from './settlement';
 import { isKnight, AWAY_RANGE } from './oath';
@@ -52,6 +52,24 @@ function settleIn(g: Game, r: Resident): void {
 /** 聖堂で誓いを立てた騎士として生きているか（§29）。 */
 export function sworn(g: Game): boolean {
   return isKnight(heroOf(g));
+}
+
+/** 住民が主人公に語りかける時の呼び方（§31）：騎士なら「騎士様」、そうでなければ「あんた」。 */
+export function youCall(g: Game): string {
+  return sworn(g) ? '騎士様' : 'あんた';
+}
+
+/** 案内の文や記録での主人公の呼び方（§31）：騎士なら「騎士」、そうでなければ名前。 */
+export function heroCall(g: Game): string {
+  const r = heroOf(g);
+  if (!r) return '旅の者';
+  return isKnight(r) ? '騎士' : r.name;
+}
+
+/** 主人公のした事の記録に添える、その時の主人公（§31）。 */
+export function stamp(g: Game): DeedHero | undefined {
+  const r = heroOf(g);
+  return r ? { rid: r.id, name: r.name, knight: isKnight(r) } : undefined;
 }
 
 /** 体の大きさ（§26 F・§29）：子ども 40・大人 60・見張りと騎士 70。 */
