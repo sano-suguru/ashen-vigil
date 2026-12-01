@@ -94,8 +94,11 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 /* ---- 上部 ---- */
 .hud-top {
   position: absolute; top: calc(var(--s) * 4px); left: calc(var(--s) * 4px);
-  display: flex; align-items: center; gap: calc(var(--s) * 10px);
+  display: flex; align-items: center; gap: 0 calc(var(--s) * 10px);
   padding: 0 calc(var(--s) * 4px); white-space: nowrap; text-shadow: var(--shadow);
+  /* 右上の地図（幅 180＋枠 12、右から 4）とぶつかる時だけ、組ごとに二段へ折り返す。
+   * 行の端に来た区切りの線は ui.ts の fitTop で隠す。 */
+  flex-wrap: wrap; max-width: calc(100% - var(--s) * 208px);
 }
 .hud-top .grp { display: flex; align-items: center; gap: calc(var(--s) * 4px); }
 .hud-top .sep { width: var(--u); align-self: stretch; background: #3a3638; margin: var(--u) 0; }
@@ -109,6 +112,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .hud-bottom {
   position: absolute; bottom: calc(var(--s) * 4px); left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: calc(var(--s) * 4px); padding: 0 calc(var(--s) * 3px);
+  /* left: 50% で置くと使える幅が画面の右半分になり、「松明」「運ぶ」などが折れて欄が二段になる。中身の幅のまま一段に保つ。 */
+  width: max-content; white-space: nowrap;
 }
 .meter { display: flex; align-items: center; gap: calc(var(--s) * 3px); }
 .bar { position: relative; height: calc(var(--s) * 9px); background: #0c0b0d; }
@@ -130,7 +135,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
   font-family: 'Misaki', monospace; font-size: var(--fs-small); line-height: var(--fs-small); }
 .offhand { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 3px); color: var(--text); text-shadow: var(--shadow); }
 .offhand.torch { color: #e0a860; }
-.carry { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 3px); color: #c8ccd4; text-shadow: var(--shadow); }
+.carry { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 3px); color: #c8ccd4; text-shadow: var(--shadow); white-space: nowrap; }
 .who { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 4px) 0 calc(var(--s) * 2px); color: var(--gold); text-shadow: var(--shadow); white-space: nowrap; }
 .who .warn { color: #c87a5a; }
 .set-val { color: var(--gold, #c8a860); margin-left: auto; }
@@ -161,8 +166,17 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
   text-shadow: calc(var(--s) * 2px) calc(var(--s) * 2px) 0 #050405; }
 .b-sub { color: var(--text); margin-top: calc(var(--s) * 4px); }
 .toast {
-  position: absolute; bottom: calc(var(--s) * 30px); left: 50%; transform: translateX(-50%);
+  /* 下の欄（下から 4・高さ 28）の上に 2 だけ離して載せる。 */
+  position: absolute; bottom: calc(var(--s) * 34px); left: 50%; transform: translateX(-50%);
   padding: 0 calc(var(--s) * 4px); opacity: 0; white-space: nowrap; color: var(--text); text-shadow: var(--shadow);
+}
+/* ---- 狭い画面（UI の幅が 1240 未満。ui.ts の resize で html に narrow を付ける） ----
+ * 記録は下の欄の上へ載せ、幅と行数を減らす。告知は記録の幅の分だけ左右を空けて折り返す。 */
+.narrow .log { bottom: calc(var(--s) * 36px); width: calc(var(--s) * 230px); }
+.narrow .log-line:nth-last-child(n + 4) { display: none; }
+.narrow .toast {
+  white-space: normal; text-align: center;
+  width: max-content; max-width: calc(100% - var(--s) * 480px);
 }
 .resting {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;

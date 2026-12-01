@@ -17,6 +17,7 @@
     "sim": "node tools/sim/run.mjs",
     "shots:dev": "node tools/screens/capture-dev.cjs",
     "shots:game": "node tools/screens/capture-game.cjs",
+    "shots:sizes": "node tools/screens/capture-sizes.cjs",
     "shots:atmos": "node tools/atmos/capture.cjs",
     "shots:compare": "node tools/compare/capture.cjs",
     "sim:world": "node tools/sim/run.mjs --world",

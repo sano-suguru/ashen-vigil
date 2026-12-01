@@ -19,6 +19,7 @@ import { Post } from './post';
 import { KNIGHT } from '../game/knight';
 import * as Hero from '../game/hero';
 import { postOf } from '../game/residents';
+import { bellSwinging } from '../game/undead';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
@@ -881,7 +882,9 @@ export class Renderer {
 
   private drawUndead(u: Undead, time: number): void {
     const dead = u.deadT > 0;
-    if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : 5);
+    // 屍喰い鴉は、飛ぶ高さに応じて小さく薄い影を地面に落とす（設計書 §28）。
+    if (!dead && u.kind === 'crow') this.shadow(u.x, u.y, 3, clamp(0.34 - (u.fly ?? 0) * 0.003, 0.14, 0.34));
+    else if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : 5);
     if (!dead && u.rally) {
       // 旗のそばで勢いづいた者：足元に赤い揺らめき（設計書 §28）。
       const s0 = this.cam.toScreen(u.x, u.y), zz = this.cam.zoom, fl = 0.5 + 0.5 * Math.sin(time * 7 + u.id);
@@ -908,6 +911,17 @@ export class Renderer {
       if ((u.rearT ?? 0) > 0) { pose = 'attack'; frame = 0; }
       else if ((u.dashT ?? 0) > 0) { pose = 'attack'; frame = 1 + (Math.floor(time * 10) % 2); }
     }
+    // 死者の荷車：積んでいる間は車輪が回る姿、空になれば空の荷台（設計書 §28）。荷車から降ろされた亡骸は、起き上がるまで地に伏せてうごめく。
+    if (!dead && u.kind === 'cart') { pose = (u.load ?? 0) > 0 ? 'walk' : 'guard'; frame = u.moving ? Math.floor(u.anim * 4) : 0; }
+    if (!dead && u.rising) { pose = 'down'; frame = 0; }
+    // 弔い鐘：ふだんは静かに吊られ、鳴る前の 2 秒は大きく揺れる（設計書 §28）。
+    if (!dead && u.kind === 'bell') { if (bellSwinging(u)) { pose = 'attack'; frame = Math.floor(time * 3); } else { pose = 'guard'; frame = 0; } }
+    // 屍喰い鴉：飛ぶ時は羽ばたき、急降下の前は翼を高く上げ、地に降りるとついばむ（設計書 §28）
+    if (!dead && u.kind === 'crow') {
+      if (u.diveT != null) { pose = 'attack'; frame = u.diveT < 0.35 ? 0 : 1; }
+      else if ((u.fly ?? 0) < 1) { pose = 'stagger'; frame = u.moving ? 0 : Math.floor(time * 3 + u.id) % 2; }
+      else { pose = 'walk'; frame = Math.floor(time * ((u.scatterT ?? 0) > 0 || u.leaveT != null ? 14 : 10) + u.id); }
+    }
     // 祭壇の主のなぎ払いの予兆：地面に赤い扇が満ちていく。
     if (!dead && u.kind === 'altarlord' && u.winding && u.sweepA != null) {
       const p = clamp(u.attackT / 1.0, 0, 1);
@@ -925,7 +939,7 @@ export class Renderer {
       ctx.fill();
     }
     const alpha = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
-    const z = u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : u.hang && !dead ? 12 + ((u.dropT ?? 0) > 0 ? Math.sin(time * 40) * 0.6 : 0) : 0;
+    const z = u.kind === 'crow' && !dead ? (u.fly ?? 0) : u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : u.hang && !dead ? 12 + ((u.dropT ?? 0) > 0 ? Math.sin(time * 40) * 0.6 : 0) : 0;
     const boss = u.boss ? bossLook(u.boss) : null;
     const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
     let sp = rr ? risenSprite(rr.look, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame) : undeadSprite(u.kind, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame, u.variant);
@@ -947,7 +961,7 @@ export class Renderer {
     }
     if (!dead && u.hp < u.maxHp) {
       const s = this.cam.toScreen(u.x, u.y, top);
-      this.bar(s.x, s.y, (u.kind === 'altarlord' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80');
+      this.bar(s.x, s.y, (u.kind === 'altarlord' || u.kind === 'cart' || u.kind === 'bell' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80');
     }
     if (!dead && (u.kind === 'skeleton' || u.kind === 'deadknight') && u.guard < u.maxGuard) {
       const s = this.cam.toScreen(u.x, u.y, top + 3);

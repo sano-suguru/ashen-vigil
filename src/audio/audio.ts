@@ -45,7 +45,10 @@ export type SfxName =
   | 'thunder'
   | 'eat'
   | 'heal'
-  | 'torch_swap';
+  | 'torch_swap'
+  | 'crow_caw'
+  | 'bell_toll'
+  | 'wings';
 
 export interface PlayOpts {
   volume?: number;
@@ -768,6 +771,35 @@ export class AudioEngine {
         this.tone(v, { type: 'sine', f0: 392 * r, f1: 440 * r, dur: 1.2, gain: 0.12, attack: 0.25 });
         this.tone(v, { type: 'sine', f0: 587 * r, f1: 660 * r, dur: 1.1, gain: 0.07, attack: 0.3 });
         this.noise(v, { dur: 0.8, type: 'bandpass', f0: 1500 * r, f1: 3000, q: 3, gain: 0.05, attack: 0.3 });
+        break;
+      }
+      case 'bell_toll': {
+        // 弔い鐘：ひびの入った古い鐘の、鈍く長い音（濁った唸りが残る）。
+        const v = this.voice(bus, o, rv(0.8), lp || 2200);
+        this.bell(v, 0, 82 * r, 5, 0.55);
+        this.tone(v, { type: 'sine', f0: 41 * r, f1: 39 * r, dur: 3.5, gain: 0.3, attack: 0.05 });
+        this.tone(v, { type: 'triangle', f0: 82 * r * 2.37, f1: 82 * r * 2.3, dur: 2.2, gain: 0.05, attack: 0.02, vibrato: [3.1, 6] });
+        this.noise(v, { dur: 0.08, type: 'bandpass', f0: 900 * r, q: 2, gain: 0.25, attack: 0.002 });
+        break;
+      }
+      case 'crow_caw': {
+        // 屍喰い鴉の、しわがれた鳴き声（一声か二声）。
+        const v = this.voice(bus, o, rv(0.2), lp);
+        const n = Math.random() < 0.5 ? 1 : 2;
+        for (let i = 0; i < n; i++) {
+          const s0 = i * rand(0.28, 0.36);
+          this.tone(v, { start: s0, type: 'sawtooth', f0: 720 * r, f1: 520 * r, dur: 0.22, gain: 0.07, attack: 0.012, vibrato: [34, 30] });
+          this.noise(v, { start: s0, dur: 0.22, type: 'bandpass', f0: 1500 * r, f1: 950 * r, q: 3, gain: 0.24, attack: 0.012 });
+        }
+        break;
+      }
+      case 'wings': {
+        // 羽ばたき（散る・降りてくる・飛び去る）。
+        const v = this.voice(bus, o, rv(0.1), lp);
+        const n = 4 + Math.floor(Math.random() * 3);
+        for (let i = 0; i < n; i++) {
+          this.noise(v, { start: i * rand(0.07, 0.1), dur: 0.06, type: 'lowpass', f0: 900 * r, f1: 400, q: 0.8, gain: rand(0.25, 0.4), attack: 0.01 });
+        }
         break;
       }
       case 'torch_swap': {

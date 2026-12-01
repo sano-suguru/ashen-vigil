@@ -3,7 +3,7 @@ import type { Game } from './game';
 import type { Knight, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist } from '../core/math';
 import { friendlyPassable } from '../world/nav';
-import { damageUndead, strikeByHero } from './undead';
+import { damageUndead, strikeByHero, CART } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
@@ -179,7 +179,7 @@ function swingHit(g: Game): void {
   const k = g.knight;
   let hitAny = false;
   for (const u of g.undead) {
-    if (u.hp <= 0 || u.hang) continue; // 吊られている屍は高すぎて斬れない
+    if (u.hp <= 0 || u.hang || (u.fly ?? 0) > 14) continue; // 吊られている屍・高く舞う鴉は高すぎて斬れない
     const d = dist(k.x, k.y, u.x, u.y);
     const reach = KNIGHT.attackRange + (u.kind === 'altarlord' ? 10 : 4);
     if (d > reach) continue;
@@ -189,6 +189,7 @@ function swingHit(g: Game): void {
     const sw = gearDef(k, 'sword');
     let dmg = KNIGHT.damage * (sw.dmg ?? 1) * Hero.attackMul(g);
     if (u.kind === 'wraith' && k.offhand === 'torch') dmg *= 1.6;
+    if (u.kind === 'cart' && k.offhand === 'torch') dmg *= CART.torch; // 死者の荷車は木なので燃える（設計書 §28）
     // 凍え屍は火に弱い（設計書 §19）。
     if (u.variant === 'frost') dmg *= k.offhand === 'torch' ? 1.6 : 0.8;
     if (u.kind === 'wraith') dmg *= sw.wraith ?? 1;
@@ -302,7 +303,7 @@ function applyDamage(g: Game, dmg: number): void {
 
 let lastBy = 'zombie';
 const DEATH_BY: Record<string, string> = {
-  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた',
+  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた',
 };
 
 function knightDown(g: Game): void {

@@ -200,6 +200,10 @@ export interface Corpse {
   byKnight?: boolean;
   /** 骨（起き上がらない。弔うと、元の場所の穢れが減る。§20）。 */
   bones?: boolean;
+  /** 野ざらしの秒（屍喰い鴉が降りてくるまで。設計書 §28）と、ついばまれた秒（鴉一羽につき）。rotted はついばまれて傷んだ。 */
+  bareT?: number;
+  peckT?: number;
+  rotted?: boolean;
   /** 骨の元の場所。 */
   site?: number;
   /** 名もない骨の町。 */
@@ -363,6 +367,28 @@ export interface Undead {
   leapT?: number;
   flankT?: number;
   flee?: number;
+  /** 屍喰い鴉（設計書 §28）：flock は群がる亡骸の ID、flockSid はその亡骸の集落（群れを数えるため）、fly は地面からの高さ、
+   * orbitA は亡骸のまわりを回る向き、diveT は急降下の経過、scatterT は散って高く舞う残り、leaveT は飛び去る経過。 */
+  flock?: number;
+  flockSid?: number;
+  fly?: number;
+  orbitA?: number;
+  diveT?: number;
+  scatterT?: number;
+  leaveT?: number;
+  /** 死者の荷車（設計書 §28）：load は積んだ亡骸の数、unloadT は次の亡骸を降ろすまでの経過、cartA は進む向き（ラジアン）、
+   * halted は引き手が倒れて止まった。hitch は荷車を引く屍者が繋がれている荷車の ID と、左右の受け持ち（-1・1）。
+   * rising は荷車から降ろされた亡骸が、地面でうごめいてから起き上がるところ。 */
+  load?: number;
+  unloadT?: number;
+  cartA?: number;
+  halted?: boolean;
+  hitch?: number;
+  hitchSide?: number;
+  rising?: boolean;
+  /** 弔い鐘（設計書 §28）：tollT は前に鳴ってからの秒、called はこの夜に呼び寄せた数。 */
+  tollT?: number;
+  called?: number;
   /** 祭壇の主：配下を呼んだか。 */
   summoned?: boolean;
   /** 祭壇の主：なぎ払いの向き（予備動作の始めに決める）。 */
@@ -631,7 +657,7 @@ export interface Settlement {
   /** 鍛冶屋が騎士のために打っている物。 */
   forge: ForgeOrder | null;
   /** 今夜の襲撃。 */
-  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number } | null;
+  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean } | null;
   raidsSurvived: number;
   /** 次に開拓者・移り住む人を出せる日。 */
   nextPioneerDay: number;

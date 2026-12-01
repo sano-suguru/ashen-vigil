@@ -1047,7 +1047,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   // 持ち場の近くのアンデッドと戦う。
   let foe = null as Game['undead'][number] | null, fd = 1e9;
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.burnT > 0 || u.hang) continue; // 吊られている屍には届かない
+    if (u.deadT > 0 || u.burnT > 0 || u.hang || (u.fly ?? 0) > 10) continue; // 吊られている屍・高く舞う鴉には届かない
     const dp = dist(u.x, u.y, post.x, post.y);
     if (dp > 95) continue;
     const d = dist(u.x, u.y, r.x, r.y);
@@ -1107,7 +1107,7 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
   g.addFx({ kind: 'blood', x: r.x, y: r.y, z: 8, life: 0.5 });
   g.play('hurt', r.x, r.y, 0.6);
   if (r.hp <= 0) {
-    die(g, r, by === 'wraith' ? '死霊に命を啜られた' : by === 'skeleton' ? '骸骨兵に斬られた' : by === 'deadknight' ? '屍騎士に斬られた' : '屍者に襲われた');
+    die(g, r, by === 'wraith' ? '死霊に命を啜られた' : by === 'skeleton' ? '骸骨兵に斬られた' : by === 'deadknight' ? '屍騎士に斬られた' : by === 'crow' ? '屍喰い鴉につつかれた' : '屍者に襲われた');
     return;
   }
   // 屍者に噛まれると、4 割で感染する（骸骨兵・死霊では感染しない。設計書 §19）。
