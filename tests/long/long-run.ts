@@ -63,7 +63,7 @@ export function longRunTests(title: string, seed: number, mode: 'away' | 'home',
     const g = new Game(seed);
     const problems: string[] = [];
     let maxTick = 0, maxTurn = 0, maxDay = 0, dayStart = now(), warm = 0;
-    while (g.clock.day <= days && !g.fallen) {
+    while (g.clock.day <= days) {
       if (mode === 'home') { g.knight.x = g.home.x; g.knight.y = g.home.y + 30; guard(g); } else { g.knight.x = 150; g.knight.y = 150; g.knight.hp = g.knight.maxHp; }
       const night = g.night, day = g.clock.day;
       const t = now();

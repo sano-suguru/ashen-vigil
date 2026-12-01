@@ -1,4 +1,5 @@
 // 第3段階：世界を画面なしで何日分も流し、集落が生まれる・育つ・人が行き来する・落ちる様子を日ごとに出す。
+// 世界は終わらない（§30）ので、いつも指定の日数まで流し、すべて落ちた日と住み直しの数を最後に出す。
 // 使い方：npm run sim:world -- [種] [日数] [fight|idle|roam|away]
 //   fight：主人公（誓いを立てた騎士）は自分の集落に近い敵へ向かって斬るだけの単純な自動操作で戦う（npm run sim と同じ）。
 //   idle：主人公は自分の集落の中に立っているだけ。
@@ -62,11 +63,25 @@ function line(): void {
 
 if (mode === 'away') place(g, 150, 150);
 line();
-while (g.clock.day <= days && !g.fallen) {
+// 世界は終わらない（§30）：生き残りの集落がすべて落ちた日と、そこから住み直された日を数える。
+const emptied: number[] = [], relit: number[] = [];
+let wasEmpty: number | null = null;
+const knownIds = new Set(g.settlements.map((s) => s.id));
+const reborn: number[] = []; // 誰もいない世界で、流れ者が住み直した集落
+while (g.clock.day <= days) {
   if (mode !== 'fight') g.knight.hp = g.knight.maxHp;
   g.update(STEP, autoKnight());
   maxDetailed = Math.max(maxDetailed, g.residents.filter((r) => r.alive && !r.trip && g.detailed.has(r.sid)).length);
   travelersMax = Math.max(travelersMax, g.residents.filter((r) => r.alive && r.trip).length);
+  if (g.emptySince !== wasEmpty) {
+    if (g.emptySince != null) emptied.push(g.emptySince);
+    else relit.push(g.clock.day);
+    wasEmpty = g.emptySince;
+  }
+  for (const s of g.settlements) if (!knownIds.has(s.id)) {
+    knownIds.add(s.id);
+    if (g.chronicle.some((e) => e.day === g.clock.day && e.text.includes('流れ者の') && e.text.includes(s.name))) reborn.push(s.id);
+  }
   if (g.clock.day !== lastDay) {
     lastDay = g.clock.day;
     if (mode === 'roam' && g.clock.day % 3 === 0) {
@@ -102,4 +117,6 @@ console.log(`穢れの広がり（祭壇からの半径）：${bl.join(' ')}`);
 console.log(`骨 ${g.remains.length}・焦げ跡 ${g.world.scorches.length}・弔いを待つ亡骸 ${g.corpses.length}・遊んでいる間の出来事 ${g.deeds.length}`);
 const dead = g.residents.filter((r) => !r.alive);
 console.log(`死者の行く末：埋葬 ${dead.filter((r) => r.rest === 'buried').length}・火葬 ${dead.filter((r) => r.rest === 'burned').length}・起き上がった ${dead.filter((r) => r.rest === 'risen').length}・討たれた ${dead.filter((r) => r.rest === 'slain').length}・不明 ${dead.filter((r) => !r.rest).length}`);
-console.log(`世界の終わり：${g.fallen ? '来た' : 'まだ'}　処理時間 ${Date.now() - t0}ms　保存データ ${JSON.stringify(g.save()).length}バイト`);
+console.log(`生き残りの集落がすべて落ちた日：${emptied.join('・') || 'なし'}　灯がまたともった日：${relit.join('・') || 'なし'}　${g.emptySince != null ? `いまは誰も住んでいない（${g.emptySince}日目から）` : 'いまも集落がある'}`);
+console.log(`流れ者が廃村に住み直した：${reborn.length}回${reborn.length ? '（' + reborn.map((id) => { const s = g.settlements[id]; return `${s.name} ${s.foundedDay}日目〜${s.fallen ? `${s.fallenDay}日目に落ちた（${(s.fallenDay ?? 0) - s.foundedDay}日）` : `続いている（${g.rOf(s).length}人）`}`; }).join('・') + '）' : ''}　廃村で待つ流れ者 ${g.residents.filter((r) => r.alive && r.trip?.camp).length}人　生きている人 ${g.residents.filter((r) => r.alive).length}`);
+console.log(`処理時間 ${Date.now() - t0}ms　保存データ ${JSON.stringify(g.save()).length}バイト`);

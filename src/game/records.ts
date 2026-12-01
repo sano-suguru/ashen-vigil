@@ -1,5 +1,5 @@
 // 人物の記録（設計書 §8・§19）と、遊んでいる間に起きたことから作る身の上・住民の言葉（§15 の 5）。
-//   - 世界が終わる時に一人を選ぶと、その人の記録が次の世界へ引き継がれ、流れ者として門に来る。
+//   - 世界を閉じる時に一人を選ぶと、その人の記録が次の世界へ引き継がれ、流れ者として門に来る（§30）。
 //   - 生き残りがいなければ、亡くなった人の一人が新しい世界の「古い記録」に言い伝えとして残る。
 //   - 記録は世界の外へ持ち出せる形（小さな JSON）。書き出し・読み込みができる。第9段階でそのままサーバーへ送る。
 import type { Game } from './game';
@@ -125,9 +125,9 @@ export function importText(g: Game, text: string): string {
   return `${rec.name}の記録を読み込んだ。次の朝、流れ者として門に来る。`;
 }
 
-// ---- 世界の終わりと、次の世界 ----
+// ---- この世界を閉じる時と、次の世界（§30：世界は終わらない。閉じるのは主人公が選んだ時だけ） ----
 
-/** 世界の終わりに選べる人：最後まで生きていた、名前を知っている人。 */
+/** 世界を閉じる時に選べる人：いま生きている、名前を知っている人。 */
 export function endCandidates(g: Game): Resident[] {
   const known = (r: Resident) => {
     if (r.trip?.follow) return true;
@@ -337,7 +337,7 @@ export function pickFresh(g: Game, lines: string[]): string | null {
   return l;
 }
 
-/** 世界の終わりの画面の一言。 */
+/** 世界を閉じる画面の一言。 */
 export function personLine(r: Resident): string {
   const s = r.alive ? `${personLabel(r.age, r.job, r.sex)}・${Math.floor(r.age)}歳` : `故人・享年${Math.floor(r.age)}`;
   return s;
