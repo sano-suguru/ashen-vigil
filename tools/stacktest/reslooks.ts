@@ -15,4 +15,5 @@ export const LOOKS: Record<string, [string, Look]> = {
   exorcist: ['祓い手（大人の女）', { sex: 'f', age: 'adult', job: 'exorcist', hair: 5, skin: 2, cloth: 1 }],
   elderm: ['老人の男（髭・杖）', { sex: 'm', age: 'elder', job: 'none', hair: 0, skin: 1, cloth: 4 }],
   elderf: ['老人の女（肩掛け・杖）', { sex: 'f', age: 'elder', job: 'none', hair: 1, skin: 0, cloth: 2 }],
+  girl: ['女の子（子ども・務めなし）', { sex: 'f', age: 'child', job: 'none', hair: 2, skin: 2, cloth: 1 }],
 };

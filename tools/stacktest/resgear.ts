@@ -301,6 +301,7 @@ export function armMat(c: Ctx): number {
 
 /** 務めの胴（長衣・スカートのない女の上着など）。作ったら true。 */
 export function torsoOf(c: Ctx): boolean {
+  if (c.kid && c.fem) { childDress(c); return true; }
   if (c.G.robe) { robe(c); return true; }
   if (c.fem && !c.G.skirt && !c.kid) { tunicF(c); return true; }
   if (c.G.quilt) { tunicF(c); return true; }
@@ -345,6 +346,78 @@ function tunicF(c: Ctx): void {
     }
     return SH;
   });
+}
+
+/**
+ * 女の子の服：上は男の子の上着と同じ細い胴（角の丸い四角・丸い襟ぐり）、帯から下は足首の少し上までのスカート
+ * （ドット絵の子どものスカートは足元の 1 段上まで）。裾へ広がり、縦の襞と裾の一回りは暗い。歩く脚に合わせて裾を伸ばす。
+ */
+function childDress(c: Ctx): void {
+  const { m, Ti, sho, belt, hip } = c;
+  const hem = 1.5;
+  m.fill(Part.Body, [-5, -5, hem - 0.5], [5, 6, sho + 1.5], (x, y, z) => {
+    const [lx, ly, lz] = Ti(x, y, z);
+    if (lz > sho + 0.5 || z < hem) return 0;
+    if (lz > belt) {
+      let hw: number, hd: number;
+      if (lz > sho - 1.0) { hw = 2.25 - (lz - (sho - 1.0)) * 0.75; hd = 1.4; }
+      else { const t = Math.max(0, Math.min(1, (lz - hip) / (sho - 1.0 - hip))); hw = 2.15 + t * 0.1; hd = 1.5 - t * 0.1; }
+      if ((lx / hw) ** 4 + (ly / hd) ** 4 > 1) return 0;
+      if (ly > 0.2 && lz > sho - 0.45 - Math.max(0, 0.5 - Math.abs(lx) * 0.45) && Math.abs(lx) < 1.3) return 0;
+      return CLOTH;
+    }
+    const t = Math.min(1, (belt - z) / (belt - hem));
+    const hw = 2.3 + t * 1.25;
+    const [fr, bk] = legSpan(c, z, 0.85);
+    const hdF = Math.max(1.6 + t * 0.7, fr + 0.3), hdB = Math.max(1.6 + t * 0.7, -bk + 0.3);
+    if ((x / hw) ** 2 + (y / (y > 0 ? hdF : hdB)) ** 2 > 1) return 0;
+    if (z < hem + 0.55) return CLOTH_D;
+    const th = Math.atan2(y / (y > 0 ? hdF : hdB), x / hw);
+    if (t > 0.25 && (((th / (2 * Math.PI)) * 8) % 1 + 1) % 1 < 0.2) return CLOTH_D;
+    return CLOTH;
+  });
+}
+
+/**
+ * 女の子の頭：男の子と同じく首はなく、頭が肩に乗る（大きさも同じ）。長い髪は顔の両脇から肩の外へ流れ（ドット絵：
+ * 小さな頭の長い髪は、頭の外にも毛先を垂らして形を作る）、背へ肩甲骨の上まで垂れる。前髪は額に下りる。目は描かない。
+ */
+export function girlHead(c: Ctx): void {
+  const { m, g, T, sho } = c;
+  const neck = T([0, 0.25, sho - 0.4]);
+  m.cap(Part.Head, neck, add(neck, [0, 0, 1.1]), 0.8, SKIN);
+  m.ell(Part.Head, T([0, 0.65, sho - 0.15]), 1.1, 0.85, 0.65, SKIN);
+  const hc = add(T([0, 0.3, sho + 2.05]), [0, 0, -g.bob]);
+  c.hc = hc;
+  const hairAt = (x: number, y: number, z: number): boolean => {
+    const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2];
+    const rag = hsh(x, y, z, 11) < 0.3 ? 0.3 : 0;
+    // 前の生え際は高め（見下ろしでは頭の上が広く見え、低いと顔が髪の下の細い帯になる）。
+    if (dz > 0.8 + rag + Math.max(0, dy) * 0.3) return true;
+    if (dy < -0.5) return true; // 後ろは下まで（背へ続く）
+    if (Math.abs(dx) > 1.7 && dy < 0.9) return true; // 横は顔の脇まで
+    return false;
+  };
+  const col = (x: number, _y: number, z: number) => (hsh(x * 1.3, 0, z * 0.4, 13) < 0.22 ? HAIR_D : HAIR);
+  m.ell(Part.Head, add(hc, [0, -0.15, 0.1]), 2.6, 2.65, 2.62, (x, y, z) => (hairAt(x, y, z) && y - hc[1] < 1.3 ? col(x, y, z) : 0));
+  m.ell(Part.Head, hc, 2.32, 2.32, 2.45, (x, y, z) => (hairAt(x, y, z) ? col(x, y, z) : SKIN));
+  m.ell(Part.Head, T([0, 0.3 + 2.25, sho + 1.75 - g.bob]), 0.5, 0.5, 0.55, SKIN); // 鼻
+  // 背へ垂れる髪。
+  const low = sho - 2.3;
+  m.fill(Part.Head, [hc[0] - 3, hc[1] - 4, low - 1], [hc[0] + 3, hc[1] + 0.5, hc[2]], (x, y, z) => {
+    const [lx, ly, lz] = c.Ti(x, y, z);
+    if (z > hc[2] - 0.3 || lz < low) return 0;
+    const back = lz > sho + 0.3 ? hc[1] - Math.sqrt(Math.max(0, 1 - ((z - hc[2]) / 2.6) ** 2)) * 2.6 : -1.45;
+    const yy = lz > sho + 0.3 ? y : ly, w = 2.15 - Math.max(0, sho - lz) * 0.12;
+    if (Math.abs(lx) > w || yy > back + 0.3 || yy < back - 1.0) return 0;
+    if (lz < low + (hsh(x, 0, 0, 17) < 0.4 ? 0.6 : 0)) return 0;
+    return ((lx * 1.4) % 1.6 + 1.6) % 1.6 < 0.42 ? HAIR_D : HAIR;
+  });
+  // 横の髪：顔の両脇から肩の外へ。
+  for (const sd of [-1, 1]) {
+    m.cap(Part.Head, add(hc, [sd * 2.2, 0.0, 0.2]), T([sd * 2.55, 0.2, sho - 1.2]), 0.72, (x, _y, z) => col(x, 0, z));
+    m.cap(Part.Head, add(hc, [sd * 2.1, -1.0, 0.0]), T([sd * 2.3, -0.8, sho - 1.6]), 0.75, HAIR);
+  }
 }
 
 /**
@@ -395,6 +468,16 @@ export function beltOf(c: Ctx): boolean {
   const { m, l, T, Ti, belt, fem, G } = c;
   if (isOld(l)) return false;
   // 帯の輪の大きさ：女はスカートの腰、男は上着の腰。
+  if (c.kid) {
+    // 子どもの細い革の帯と留め金（男の子と同じ）。
+    m.fill(Part.Body, [-4, -4, belt - 1], [4, 4, belt + 1], (x, y, z) => {
+      const [lx, ly, lz] = Ti(x, y, z);
+      if (Math.abs(lz - belt) > 0.45) return 0;
+      return (lx / 2.55) ** 2 + (ly / (ly > 0 ? 1.85 : 1.7)) ** 2 <= 1 ? BELT : 0;
+    });
+    m.feature(T([-0.6, 1.8, belt]), rotX([0, 1, 0], [0, 0, 0], c.g.lean), BUCKLE);
+    return true;
+  }
   const wd = G.broad ? 1.15 : 1;
   const rx = (fem ? 2.95 : 3.45) * wd;
   let ryF = (fem ? 2.12 : 1.95) * (G.broad ? 1.08 : 1), ryB = (fem ? 2.02 : 1.95) * (G.broad ? 1.08 : 1);

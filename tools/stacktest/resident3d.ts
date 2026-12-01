@@ -12,7 +12,7 @@
 import { Model, Part, laid, hsh, add, lerp3, type V3 } from './kit';
 
 import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, matsOf, garbOf, type Look, type Garb3 } from './resmats';
-import { gearOf, headOf, rigJob, armMat, torsoOf, beltOf } from './resgear';
+import { gearOf, headOf, rigJob, armMat, torsoOf, beltOf, girlHead } from './resgear';
 export type { Look } from './resmats';
 
 export const FARMER: Look = { sex: 'm', age: 'adult', job: 'farmer', hair: 1, skin: 1, cloth: 0 };
@@ -49,7 +49,7 @@ export interface Rig {
 }
 
 function rigOf(l: Look, pose: ResPose, f: number): Rig {
-  if (l.age === 'child' && l.sex === 'm') return rigChild(pose, f);
+  if (l.age === 'child') return rigChild(pose, f);
   if (l.age === 'adult' && l.job === 'herbalist') return rigHerb(pose, f);
   if (l.age === 'adult' && l.job === 'farmer') return rigFarmer(pose, f);
   return rigJob(l, pose, f);
@@ -160,7 +160,7 @@ export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
   if (!m) {
     // 倒れ：道具を体に沿わせた立ち姿を、仰向けに寝かせる（薬師の籠は下ろす）。
     const old = l.age !== 'elder' && (l.job === 'herbalist' || l.job === 'farmer' || (l.age === 'child' && l.sex === 'm'));
-    const down: Rig = !old ? rigJob(l, 'down', 0)
+    const down: Rig = l.age === 'child' && !old ? rigOf(l, 'idle', 0) : !old ? rigJob(l, 'down', 0)
       : l.job === 'herbalist'
       ? { ...rigOf(l, 'idle', 0), handR: [-3.9, 0.4, 12], tool: [0, 0.06, -1], noBasket: true }
       : { ...rigOf(l, 'idle', 0), handR: [-4.4, 0.6, 12], tool: [0, 0.06, -1] };
@@ -371,6 +371,7 @@ function build(l: Look, g: Rig, r: number): Model {
   arm(Part.ArmL, shL, g.handL, 1);
 
   if (kid && !fem) { boyHead(m, g, T, sho); return m; }
+  if (kid) { girlHead(ctx); return m; }
 
   // 首・頭。
   const neck = T([0, fem ? 0.3 : 0.1, sho + (fem ? -0.2 : 0.4)]);
