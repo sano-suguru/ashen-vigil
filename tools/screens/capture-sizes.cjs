@@ -3,6 +3,8 @@
 // 使い方：npm run shots:sizes                 （決めた大きさすべて）
 //        npm run shots:sizes -- 960x540 1100x650 （大きさを選ぶ）
 //        npm run shots:sizes -- --hud           （HUD だけ。窓は撮らない）
+//        npm run shots:sizes -- day night commoner （場面を選ぶ。省けばすべて）
+// 場面：day＝縛られた騎士の昼（HUD と窓）・night＝縛られた騎士の夜（松明）・commoner＝騎士でない主人公の昼（空腹・感染。HUD と手帳）。
 // 見比べやすいよう、記録を 4 行・告知・運んでいる物を出した、HUD が一番混んだ状態で撮る。
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -14,6 +16,9 @@ const ARGS = process.argv.slice(2);
 const HUD_ONLY = ARGS.includes('--hud');
 const PICK = ARGS.filter((a) => /^\d+x\d+$/.test(a));
 const SIZES = PICK.length ? PICK : ['1600x900', '1366x768', '1280x720', '1100x650', '1000x640', '960x540'];
+const SCENES_ALL = ['day', 'night', 'commoner'];
+const SCENE_PICK = ARGS.filter((a) => SCENES_ALL.includes(a));
+const SCENES = SCENE_PICK.length ? SCENE_PICK : SCENES_ALL;
 
 /** HUD の要素どうしの重なりと、画面からのはみ出しを調べる（見た目の確かめの補い）。 */
 async function overlaps(p) {
@@ -47,17 +52,18 @@ async function overlaps(p) {
 }
 
 /** HUD を混ませる：記録 4 行・告知・運んでいる物。 */
-async function busy(p) {
-  await p.evaluate(() => {
+async function busy(p, hungry = false) {
+  await p.evaluate((hungry) => {
     const { game: g, ui } = window.__av;
-    g.knight.carrying.iron = 3; g.knight.carrying.food = 2; g.knight.carrying.wood = 4;
+    // 空腹を見せる時は食べ物を持たせない（持っていると自分で食べて空腹が消える）。
+    g.knight.carrying.iron = 3; g.knight.carrying.food = hungry ? 0 : 2; g.knight.carrying.wood = 4;
     if (g.home.stock.herb < 1) g.home.stock.herb = 12; // 上の欄に薬草の数も出して、横に長くする
     g.addLog('夜が明けた。アンデッドは崩れ、灰になった。', 'info');
     g.addLog('ヨハンが畑で麦を刈り入れた。蓄えに食べ物が増えた。', 'good');
     g.addLog('東の森で、獣に襲われた旅人の亡骸が見つかった。', 'bad');
     g.addLog('ゲルトルートが熱を出して寝込んだ。', 'bad');
     ui.toast('遠くに騎士ラインハルトの墓が見える。');
-  });
+  }, hungry);
   await p.waitForTimeout(700);
 }
 
@@ -65,74 +71,140 @@ async function busy(p) {
   const b = await chromium.launch();
   const errs = [];
   const report = [];
-  const p = await b.newPage({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1 });
-  p.on('pageerror', (e) => errs.push(e.message));
+  for (const scene of SCENES) {
+    const p = await b.newPage({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1 });
+    p.on('pageerror', (e) => errs.push(`${scene}: ${e.message}`));
+    await SETUP[scene](p);
+    for (const size of SIZES) {
+      const [w, h] = size.split('x').map(Number);
+      await p.setViewportSize({ width: w, height: h });
+      await p.waitForTimeout(400);
+      const shots = [];
+      const take = async (name) => {
+        await p.screenshot({ path: path.join(OUT, `${size}_${name}.png`) });
+        const bad = await overlaps(p);
+        shots.push(`${name}${bad.length ? '（' + bad.join('・') + '）' : ''}`);
+      };
+      await SHOOT[scene](p, take);
+      report.push(`${size}：${shots.join('、')}`);
+    }
+    await p.close();
+  }
+  console.log(report.join('\n'));
+  console.log(errs.join('\n') || 'no errors');
+  await b.close();
+})();
+
+/** 縛られた騎士の世界を開き、昼（t=150）まで進める（撮影のため騎士を守る）。 */
+async function openBound(p) {
   await p.goto(`${BASE}/?seed=12345&birth=bound`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
   await p.waitForTimeout(500);
-  // 昼まで進める（撮影のため騎士を守る）。
   await p.evaluate(() => {
     const g = window.__av.game;
     let guard = 0;
     while (g.clock.t < 150 && guard++ < 200000) { g.update(1 / 30, null); g.knight.hp = 100; g.knight.dead = false; }
     g.weather = 'clear'; g.banner = null;
   });
-  for (const size of SIZES) {
-    const [w, h] = size.split('x').map(Number);
-    await p.setViewportSize({ width: w, height: h });
-    await p.waitForTimeout(400);
-    const shots = [];
-    const take = async (name) => {
-      const file = `${size}_${name}.png`;
-      await p.screenshot({ path: path.join(OUT, file) });
-      const bad = await overlaps(p);
-      shots.push(`${name}${bad.length ? '（' + bad.join('・') + '）' : ''}`);
-    };
+}
+
+/** 夜になるまで進める（主人公を守る）。 */
+async function toNight(p) {
+  await p.evaluate(() => {
+    const g = window.__av.game;
+    let guard = 0;
+    while (!g.night && guard++ < 200000) { g.update(1 / 30, null); g.knight.hp = g.knight.maxHp; g.knight.dead = false; }
+    // 夜が始まって少し経ち、アンデッドが寄ってくるころまで。
+    for (let i = 0; i < 30 * 40; i++) { g.update(1 / 30, null); g.knight.hp = g.knight.maxHp; g.knight.dead = false; }
+    g.banner = null;
+  });
+}
+
+/** 騎士でない主人公（24 歳の農夫）にして、空腹と感染を付ける。
+ * 空腹は村の蓄えから自分で食べて、感染は司祭の手当てで、すぐ消えるので、撮っている間は少しごとに付け直す（撮影のためだけ）。 */
+async function makeCommoner(p) {
+  await p.evaluate(async () => {
+    const g = window.__av.game;
+    const H = await import('/src/game/hero.ts');
+    const h = g.resident(g.knight.rid);
+    h.age = 24; h.job = 'farmer'; h.look = { ...h.look, age: 'adult', job: 'farmer' }; H.refreshBody(g);
+    setInterval(() => { h.satiety = 20; if (h.infectedDay == null) h.infectedDay = g.clock.day; }, 30);
+  });
+}
+
+const SETUP = {
+  day: openBound,
+  night: async (p) => { await openBound(p); await toNight(p); },
+  commoner: async (p) => {
+    await p.goto(`${BASE}/?seed=777&birth=farmer`);
+    await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
+    await p.waitForTimeout(600);
+    await p.evaluate(() => {
+      const g = window.__av.game;
+      while (g.clock.t < 150) { g.update(1 / 30, null); g.knight.hp = g.knight.maxHp; }
+      g.weather = 'clear'; g.applyWeather(); g.banner = null;
+    });
+    await makeCommoner(p);
+  },
+};
+
+const SHOOT = {
+  day: async (p, take) => {
     await busy(p);
     await take('hud');
-    if (!HUD_ONLY) {
-      // 対話
-      await p.evaluate(() => {
-        const { game: g, renderer: r } = window.__av;
-        const res = g.residents.find((x) => x.alive && x.inside == null && x.age >= 15) ?? g.residents[0];
-        res.task = null; res.moving = false;
-        g.knight.x = res.x - 14; g.knight.y = res.y + 10;
-        r.cam.x = g.knight.x; r.cam.y = g.knight.y;
-      });
-      await p.waitForTimeout(300);
-      await p.keyboard.press('KeyF');
-      await p.waitForTimeout(1800);
-      await take('dialog');
-      await p.keyboard.press('Escape');
-      await p.waitForTimeout(200);
-      // 手帳（あなた・住民）
-      await p.keyboard.press('Tab');
-      await p.waitForTimeout(400);
-      await take('notebook_self');
-      await p.keyboard.press('Tab');
-      await p.waitForTimeout(400);
-      await take('notebook_people');
-      await p.keyboard.press('Escape');
-      await p.waitForTimeout(200);
-      // メニュー・遊び方・設定
-      await p.keyboard.press('Escape');
-      await p.waitForTimeout(400);
-      await take('menu');
-      await p.evaluate(() => window.__av.ui.howto(false));
-      await p.waitForTimeout(400);
-      await take('howto');
-      await p.evaluate(() => window.__av.ui.settings(window.__av.game));
-      await p.waitForTimeout(400);
-      await take('settings');
-      await p.evaluate(() => window.__av.ui.chronicle(window.__av.game));
-      await p.waitForTimeout(400);
-      await take('chronicle');
-      await p.keyboard.press('Escape');
-      await p.waitForTimeout(200);
-    }
-    report.push(`${size}：${shots.join('、')}`);
-  }
-  console.log(report.join('\n'));
-  console.log(errs.join('\n') || 'no errors');
-  await b.close();
-})();
+    if (HUD_ONLY) return;
+    // 対話
+    await p.evaluate(() => {
+      const { game: g, renderer: r } = window.__av;
+      const res = g.residents.find((x) => x.alive && x.inside == null && x.age >= 15) ?? g.residents[0];
+      res.task = null; res.moving = false;
+      g.knight.x = res.x - 14; g.knight.y = res.y + 10;
+      r.cam.x = g.knight.x; r.cam.y = g.knight.y;
+    });
+    await p.waitForTimeout(300);
+    await p.keyboard.press('KeyF');
+    await p.waitForTimeout(1800);
+    await take('dialog');
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(200);
+    // 手帳（あなた・住民）
+    await p.keyboard.press('Tab');
+    await p.waitForTimeout(400);
+    await take('notebook_self');
+    await p.keyboard.press('Tab');
+    await p.waitForTimeout(400);
+    await take('notebook_people');
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(200);
+    // メニュー・遊び方・設定・年代記
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(400);
+    await take('menu');
+    await p.evaluate(() => window.__av.ui.howto(false));
+    await p.waitForTimeout(400);
+    await take('howto');
+    await p.evaluate(() => window.__av.ui.settings(window.__av.game));
+    await p.waitForTimeout(400);
+    await take('settings');
+    await p.evaluate(() => window.__av.ui.chronicle(window.__av.game));
+    await p.waitForTimeout(400);
+    await take('chronicle');
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(200);
+  },
+  night: async (p, take) => {
+    await p.evaluate(() => { const g = window.__av.game; g.knight.offhand = 'torch'; });
+    await busy(p);
+    await take('night_hud');
+  },
+  commoner: async (p, take) => {
+    await busy(p, true);
+    await take('commoner_day_hud');
+    if (HUD_ONLY) return;
+    await p.keyboard.press('Tab');
+    await p.waitForTimeout(400);
+    await take('commoner_notebook_self');
+    await p.keyboard.press('Escape');
+    await p.waitForTimeout(200);
+  },
+};

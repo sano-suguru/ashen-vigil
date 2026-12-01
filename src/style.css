@@ -112,6 +112,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .hud-bottom {
   position: absolute; bottom: calc(var(--s) * 4px); left: 50%; transform: translateX(-50%);
   display: flex; align-items: center; gap: calc(var(--s) * 4px); padding: 0 calc(var(--s) * 3px);
+  /* left: 50% で置くと使える幅が画面の右半分になり、「松明」「運ぶ」などが折れて欄が二段になる。中身の幅のまま一段に保つ。 */
+  width: max-content; white-space: nowrap;
 }
 .meter { display: flex; align-items: center; gap: calc(var(--s) * 3px); }
 .bar { position: relative; height: calc(var(--s) * 9px); background: #0c0b0d; }
