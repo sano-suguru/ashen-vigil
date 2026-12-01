@@ -3,11 +3,11 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building } from '../../src/game/types';
-import type { KnightInput } from '../../src/game/knight';
+import type { BodyInput } from '../../src/game/body';
 import * as UndeadSys from '../../src/game/undead';
 import * as Funeral from '../../src/game/funeral';
 import { USTATS, BEETLE } from '../../src/game/undead';
-import { KNIGHT } from '../../src/game/knight';
+import { BODY } from '../../src/game/body';
 import { GRAVE_SLOTS } from '../../src/game/buildings';
 import { newGame, run, addAdults, noRaids, toDay } from '../helpers/game';
 
@@ -18,7 +18,7 @@ const beetles = (g: Game) => g.undead.filter((u) => u.kind === 'beetle' && u.dea
 function swarmAtHouse(g: Game, n = 8): { b: Building } {
   noRaids(g);
   toDay(g);
-  g.knight.x = g.home.x - 900; g.knight.y = g.home.y;
+  g.body.x = g.home.x - 900; g.body.y = g.home.y;
   const b = g.bOf(g.home).find((o) => o.type === 'house' && o.progress >= 1)!;
   UndeadSys.spawnSwarm(g, g.home, { x: b.doorX, y: b.doorY + 10 }, n);
   return { b };
@@ -26,7 +26,7 @@ function swarmAtHouse(g: Game, n = 8): { b: Building } {
 
 describe('墓虫', () => {
   test('一匹は一太刀で潰れるほど弱く、屍者の倍ほど速い', () => {
-    expect(USTATS.beetle.hp).toBeLessThan(KNIGHT.damage);
+    expect(USTATS.beetle.hp).toBeLessThan(BODY.damage);
     expect(USTATS.beetle.speed).toBeGreaterThanOrEqual(USTATS.zombie.speed * 1.8);
   });
 
@@ -38,11 +38,23 @@ describe('墓虫', () => {
     expect(b.hp).toBeLessThan(hp - BEETLE.gnaw * 8);
   });
 
+  test('南から一匹で来た虫も、戸口に着けば土台をかじる', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    g.body.x = g.home.x - 900; g.body.y = g.home.y;
+    const b = g.bOf(g.home).find((o) => o.type === 'house' && o.progress >= 1)!;
+    UndeadSys.spawnSwarm(g, g.home, { x: b.doorX, y: b.doorY + 30 }, 1);
+    const hp = b.hp;
+    run(g, 6, { each: keepNight(g) });
+    expect(b.hp).toBeLessThan(hp);
+  });
+
   test('すぐそばの騎士には噛みつき、盾で構えていても受けられない', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
-    const k = g.knight;
+    const k = g.body;
     const [u] = UndeadSys.spawnSwarm(g, g.home, { x: g.home.x + 900, y: g.home.y }, 1);
     k.x = u.x - 8; k.y = u.y; k.facing = 0;
     const hp = k.hp, st = k.stamina;
@@ -58,7 +70,7 @@ describe('墓虫', () => {
     const [u] = UndeadSys.spawnSwarm(g, g.home, { x: g.home.x + 900, y: g.home.y }, 1);
     const [r] = addAdults(g, g.home, 1);
     r.hp = 100;
-    g.knight.x = g.home.x - 900;
+    g.body.x = g.home.x - 900;
     run(g, 3, { each: () => { keepNight(g)(); r.x = u.x + 6; r.y = u.y; r.task = null; r.inside = null; } });
     expect(r.hp).toBeLessThan(100);
     expect(r.infectedDay).toBeUndefined();
@@ -68,12 +80,12 @@ describe('墓虫', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
-    const k = g.knight;
+    const k = g.body;
     const x = g.home.x + 900, y = g.home.y;
     k.x = x; k.y = y; k.facing = 0;
     const sw = UndeadSys.spawnSwarm(g, g.home, { x: x + 12, y }, 3);
     sw.forEach((u, i) => { u.x = x + 12; u.y = y - 4 + i * 4; u.cooldown = 99; });
-    const input = (): KnightInput => ({ mx: 0, my: 0, aimX: x + 20, aimY: y, attack: k.action !== 'attack', block: false, dodge: false, swap: false });
+    const input = (): BodyInput => ({ mx: 0, my: 0, aimX: x + 20, aimY: y, attack: k.action !== 'attack', block: false, dodge: false, swap: false });
     // 虫が這い去らないよう、その場に留めて斬る。
     const hold = () => { for (const u of sw) { u.cooldown = 99; u.staggerT = 5; } };
     run(g, 0.05, { input, each: hold });

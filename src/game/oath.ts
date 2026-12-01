@@ -112,7 +112,7 @@ export function breakOath(g: Game, r: Resident, s: Settlement): void {
 
 /** 騎士の主人公の誓いを解く（自分で解く・聖堂に解かれる）。剣と鎧を返し、務めのない人に戻る。 */
 export function release(g: Game, r: Resident, s: Settlement | undefined): void {
-  returnGear(g.knight.gear, r.oathGear);
+  returnGear(g.body.gear, r.oathGear);
   r.oathGear = undefined;
   r.job = 'none';
   r.look = { ...r.look, job: 'none' };

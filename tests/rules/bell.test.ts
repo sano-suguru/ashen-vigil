@@ -14,7 +14,7 @@ const keepNight = (g: Game) => () => { for (const u of g.undead) u.burnT = 0; };
 function bellOut(g: Game): Undead {
   noRaids(g);
   toDay(g);
-  g.knight.x = g.home.x - 900; g.knight.y = g.home.y;
+  g.body.x = g.home.x - 900; g.body.y = g.home.y;
   return UndeadSys.spawnBell(g, g.home, { x: g.home.x + 900, y: g.home.y });
 }
 
@@ -68,10 +68,10 @@ describe('弔い鐘', () => {
     const g = newGame();
     const b = bellOut(g);
     g.undead = g.undead.filter((u) => u === b);
-    g.knight.x = b.x + 10; g.knight.y = b.y;
-    const hp = g.knight.hp;
+    g.body.x = b.x + 10; g.body.y = b.y;
+    const hp = g.body.hp;
     run(g, 3, { keepKnight: false, each: keepNight(g) });
-    expect(g.knight.hp).toBe(hp);
+    expect(g.body.hp).toBe(hp);
   });
 
   test('斬っても呼び寄せない。壊すともう鳴らない', () => {

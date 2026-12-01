@@ -181,7 +181,7 @@ describe('廃村に住み直す（§30）', () => {
     const n = g.settlements.find((o) => !o.fallen)!;
     expect(n).toBeDefined();
     expect(hero.sid).toBe(n.id);
-    expect(g.boundSid).toBe(n.id);
+    expect(g.homeSid).toBe(n.id);
     expect(Hero.housed(g)).toBe(true);
     expect(g.banner?.text).toContain('住み直した');
   });
@@ -241,7 +241,7 @@ describe('遠くから流れ着いた誰か（§30）', () => {
     const o = Review.continueAsDrifter(g, dead);
     expect(Hero.heroOf(g)).toBe(o);
     expect(g.lifeOver).toBeNull();
-    expect(g.knight.dead).toBe(false);
+    expect(g.body.dead).toBe(false);
     // 夕暮れの後だったので、次の朝まで時が過ぎた。
     expect(g.clock.day).toBe(day + 1);
     expect(g.night).toBe(false);
@@ -251,11 +251,11 @@ describe('遠くから流れ着いた誰か（§30）', () => {
     expect(o.trip).toBeFalsy();
     expect(Hero.housed(g)).toBe(false);
     // 廃村の近く（地図の端の側）に立っている。
-    const near = Travel.ruinsOf(g).some((s) => Math.hypot(s.x - g.knight.x, s.y - g.knight.y) < 600);
+    const near = Travel.ruinsOf(g).some((s) => Math.hypot(s.x - g.body.x, s.y - g.body.y) < 600);
     expect(near).toBe(true);
-    expect(g.knight.carrying.food).toBe(Review.DRIFTER_FOOD);
+    expect(g.body.carrying.food).toBe(Review.DRIFTER_FOOD);
     // 他人なので、形見は受け継がない。家がないので、時は流せない。
-    expect(g.knight.relics).toEqual([]);
+    expect(g.body.relics).toEqual([]);
     expect(Flow.blocker(g)).toBe('帰る家がない。');
     expect(g.life.lives).toContain(o.id);
     expect(o.record.some((n) => n.text.includes('流れ着いた'))).toBe(true);
@@ -281,7 +281,7 @@ describe('遠くから流れ着いた誰か（§30）', () => {
     place(g, other.x, other.y + 20);
     run(g, 1);
     expect(hero.sid).toBe(other.id);
-    expect(g.boundSid).toBe(other.id);
+    expect(g.homeSid).toBe(other.id);
     expect(Hero.housed(g)).toBe(true);
   });
 });

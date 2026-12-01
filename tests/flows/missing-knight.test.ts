@@ -41,7 +41,7 @@ test('道半ばで起き上がった騎士：野営地の屍騎士を討ち、�
   // S5-77
   expect(g.missingRest).toBe(true);
   expect(g.loreSeen).toContain('missing:end');
-  expect(g.knight.relics).toContain('lostshield');
+  expect(g.body.relics).toContain('lostshield');
   expect(Records.memoryLines(g, g.home).some((l) => l.includes('眠りにつかれた'))).toBe(true); // S5-78
 });
 

@@ -8,7 +8,8 @@ import type { Game } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/types';
 import { Ground } from './ground';
 import { getBaked, SQ, BAKE } from './stack';
-import { BUILD_DEFS, isWall } from '../game/buildings';
+import { BUILD_DEFS, isWall, isGate } from '../game/buildings';
+import { gateLook } from '../game/gate';
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName } from '../game/funeral';
@@ -16,7 +17,7 @@ import { altarUp } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
 import { Post } from './post';
-import { KNIGHT } from '../game/knight';
+import { BODY } from '../game/body';
 import * as Hero from '../game/hero';
 import { postOf } from '../game/residents';
 import { bellSwinging } from '../game/undead';
@@ -168,6 +169,9 @@ export class Renderer {
   private deferred: (() => void)[] = [];
   /** 今のフレームの灯り（ゆらぐ影に使う）。 */
   private frameLights: LightSource[] = [];
+  /** 主人公を隠す物に開ける丸い穴（画面の座標）。この一コマで穴を開けない時は null。 */
+  private hole: { x: number; y: number; r: number } | null = null;
+  private holeCv: HTMLCanvasElement | null = null;
   private frameDk = 0;
   private game: Game | null = null;
   /** 描く向きを落ち着かせる（斜めに歩く時の、左と背中の細かな行き来を抑える）。 */
@@ -232,8 +236,8 @@ export class Renderer {
 
   setWorld(g: Game): void {
     this.ground = new Ground(g.world);
-    this.cam.x = g.knight.x;
-    this.cam.y = g.knight.y;
+    this.cam.x = g.body.x;
+    this.cam.y = g.body.y;
   }
 
   resize(): void {
@@ -314,7 +318,7 @@ export class Renderer {
       this.drawWeather(g, dt);
       this.drawGlows(g, ex.time);
       this.buildLightMap(g, ex.time, dk);
-      const k = g.knight;
+      const k = g.body;
       const ks = cam.toScreen(k.dead && g.chapel ? g.chapel.x : k.x, k.dead && g.chapel ? g.chapel.y : k.y, 10);
       const taint = g.world.sites.filter((st) => altarUp(g, st)).map((st) => {
         const c = cam.toScreen(st.x, st.y);
@@ -359,7 +363,7 @@ export class Renderer {
 
   /** 騎士のいる土地の空気を、ゆっくり移り変わらせる。 */
   private updateAtmo(g: Game, dt: number): void {
-    const k = g.knight;
+    const k = g.body;
     const b = g.world.biomeAt(k.x, k.y);
     const want = { fog: 1, dark: 0, ash: 0, green: 0 };
     if (b === B_SWAMP) { want.fog = 1.8; want.green = 0.6; }
@@ -401,7 +405,7 @@ export class Renderer {
     this.frameLights.forEach((l, i) => {
       // 火は夜だけ効く。穢れの光は昼もうっすら。
       // 騎士の灯りは騎士自身を白く飛ばさないよう控えめに。
-      const k = (l.color && !l.fire ? Math.max(0.35, dk) : dk) * (i === 0 && !g.knight.dead ? 0.85 : 1.1) * 0.5;
+      const k = (l.color && !l.fire ? Math.max(0.35, dk) : dk) * (i === 0 && !g.body.dead ? 0.85 : 1.1) * 0.5;
       if (k <= 0.01) return;
       const s = cam.toScreen(l.x, l.y, 0);
       const fl = 1 + Math.sin(time * 11 + i * 2.1) * 0.06 * l.flicker + Math.sin(time * 23 + i) * 0.03 * l.flicker;
@@ -441,7 +445,7 @@ export class Renderer {
       blob(s.x * sc, s.y * sc, cam.zoom * sc * (7 + Math.sin(time * 13 + i) * 1.2), `rgba(255,200,120,${0.8 * dk})`);
     });
     // 騎士の松明。
-    const k = g.knight;
+    const k = g.body;
     if (!k.dead && k.offhand === 'torch' && dk > 0.05) {
       const s = cam.toScreen(k.x, k.y, 24); // 胸の高さに掲げた松明の炎
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 5, `rgba(255,190,110,${0.55 * dk})`);
@@ -614,8 +618,10 @@ export class Renderer {
     const inView = (x: number, y: number, m = 0) => x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m;
     const keyOf = (x: number, y: number) => cam.toScreen(x, y).y;
 
-    const kn = g.knight;
+    const kn = g.body;
     const kScr = cam.toScreen(kn.x, kn.y), kKey = kScr.y;
+    // 人物の体の真ん中を中心に、人物と周りの敵が見える大きさの穴。
+    this.hole = kn.inside != null ? null : { x: kScr.x, y: kScr.y - 9 * cam.zoom, r: 26 * cam.zoom };
     // 物（木・岩・墓石・廃墟）。
     const props = g.world.props;
     for (let i = 0; i < props.length; i++) {
@@ -637,15 +643,9 @@ export class Renderer {
       const angle = cam.angle + (fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot);
       const sc = PROP_SCALE[name] ?? 1;
       const key = keyOf(p.x, p.y);
-      // 騎士の手前にあって騎士を隠す木や廃墟・目印は、透かして見せる。
-      let alpha = 1;
-      if ((p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump' && key > kKey) {
-        const ps = cam.toScreen(p.x, p.y);
-        const big = tall ? 3 : 1;
-        const dx = Math.abs(ps.x - kScr.x) / cam.zoom, dy = (ps.y - kScr.y) / cam.zoom;
-        if (dx < 26 * big && dy < 46 * big) alpha = 0.35 + 0.65 * Math.max(dx / (26 * big), dy / (46 * big)) ** 2;
-      }
-      list.push({ key, draw: () => this.drawModel(name, variant, p.x, p.y, angle, 0, 1, alpha, sc) });
+      // 主人公の手前にあって人物を隠す木や廃墟・目印は、人物の周りを丸く抜いて見せる。
+      const see = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump' && key > kKey;
+      list.push({ key, draw: () => this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc, see) });
     }
 
     // 穢れた祭壇。
@@ -686,7 +686,9 @@ export class Renderer {
     for (const b of g.buildings) {
       if (!inView(b.x, b.y, 60)) continue;
       if (b.progress <= 0 && isWall(b.type)) continue;
-      list.push({ key: keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0), draw: () => this.drawBuilding(g, b, ex.time) });
+      const key = keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0);
+      const see = key > kKey && !BUILD_DEFS[b.type].walkable;
+      list.push({ key, draw: () => this.drawBuilding(g, b, ex.time, see) });
     }
 
     // 住民。
@@ -735,9 +737,9 @@ export class Renderer {
     }
 
     // 騎士。
-    const k = g.knight;
+    const k = g.body;
     if (inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
-      list.push({ key: keyOf(k.x, k.y), draw: () => this.drawKnight(g, ex.time) });
+      list.push({ key: keyOf(k.x, k.y), draw: () => this.drawBody(g, ex.time) });
     }
     void BAKE;
   }
@@ -758,7 +760,7 @@ export class Renderer {
       this.ctx.fill();
     }
     // 近くでは名札（誰の亡骸か）。
-    if (!carried && Math.hypot(g.knight.x - c.x, g.knight.y - c.y) < 90) {
+    if (!carried && Math.hypot(g.body.x - c.x, g.body.y - c.y) < 90) {
       const name = corpseName(g, c);
       this.deferred.push(() => this.labelAt(c.x, c.y, 16, c.bones ? name : `${name}の亡骸`, '#c8c0a8'));
     }
@@ -777,18 +779,53 @@ export class Renderer {
     ctx.fillText(text, Math.round(s.x), Math.round(s.y));
   }
 
-  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1): void {
+  /** see が真なら、主人公にかかる所を丸く抜いて描く（人物の手前にあって人物を隠す物）。 */
+  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false): void {
     const b = getBaked(name, variant, angle, ruin, cut);
     const s = this.cam.toScreen(x, y);
     const k = (this.cam.zoom / BAKE) * scale;
     const ctx = this.ctx;
+    const dx = s.x - b.ax * k, dy = s.y - b.ay * k, dw = b.canvas.width * k, dh = b.canvas.height * k;
     ctx.imageSmoothingEnabled = false;
+    const h = this.hole;
+    if (see && h && h.x + h.r > dx && h.x - h.r < dx + dw && h.y + h.r > dy && h.y - h.r < dy + dh) {
+      this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, h);
+      return;
+    }
     if (alpha < 1) ctx.globalAlpha = alpha;
-    ctx.drawImage(b.canvas, s.x - b.ax * k, s.y - b.ay * k, b.canvas.width * k, b.canvas.height * k);
+    ctx.drawImage(b.canvas, dx, dy, dw, dh);
     if (alpha < 1) ctx.globalAlpha = 1;
   }
 
-  private drawBuilding(g: Game, b: Building, time: number): void {
+  /** 絵を下書きの canvas に描き、穴の所を薄く抜いてから場面へ写す。穴の縁はぼかし、真ん中も少し残して物の形が分かるようにする。 */
+  private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, h: { x: number; y: number; r: number }): void {
+    const ox = Math.floor(dx), oy = Math.floor(dy);
+    const W = Math.ceil(dx + dw) - ox, H = Math.ceil(dy + dh) - oy;
+    if (W <= 0 || H <= 0) return;
+    const cv = (this.holeCv ??= document.createElement('canvas'));
+    if (cv.width < W || cv.height < H) {
+      cv.width = Math.max(cv.width, W);
+      cv.height = Math.max(cv.height, H);
+    }
+    const c = cv.getContext('2d')!;
+    c.clearRect(0, 0, W, H);
+    c.imageSmoothingEnabled = false;
+    c.globalAlpha = alpha;
+    c.drawImage(src, dx - ox, dy - oy, dw, dh);
+    c.globalAlpha = 1;
+    c.globalCompositeOperation = 'destination-out';
+    const hx = h.x - ox, hy = h.y - oy;
+    const grad = c.createRadialGradient(hx, hy, 0, hx, hy, h.r);
+    grad.addColorStop(0, 'rgba(0,0,0,0.75)');
+    grad.addColorStop(0.55, 'rgba(0,0,0,0.75)');
+    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    c.fillStyle = grad;
+    c.fillRect(hx - h.r, hy - h.r, h.r * 2, h.r * 2);
+    c.globalCompositeOperation = 'source-over';
+    this.ctx.drawImage(cv, 0, 0, W, H, ox, oy, W, H);
+  }
+
+  private drawBuilding(g: Game, b: Building, time: number, see = false): void {
     const def = BUILD_DEFS[b.type];
     let variant = b.variant;
     if (b.type === 'farm') {
@@ -797,12 +834,13 @@ export class Renderer {
       variant = winter && gr < 0.05 ? 4 : gr >= 1 ? 3 : gr > 0.55 ? 2 : gr > 0.15 ? 1 : 0;
     }
     if (b.type === 'smithy') variant = Math.max(0, (b.tier ?? 1) - 1);
+    if (isGate(b.type)) variant = b.progress >= 1 ? gateLook(g, b) : 0;
     if (b.type === 'graveplot') variant = Math.min(6, b.graves?.length ?? 0);
     if (b.type === 'ashstele') variant = Math.min(3, Math.ceil((b.names?.length ?? 0) / 3));
     const ruin = b.broken ? 1 : b.progress >= 1 ? clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9 : 0;
     const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
     const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
-    this.drawModel(def.model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE);
+    this.drawModel(def.model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see);
     // 新しい柵の線にかかる畑：四隅に杭を打ち、縄を張る（設計書 §6）。
     if (b.type === 'farm' && b.evict) this.ropeStakes(b);
     // 篝火と見張り台の炎。
@@ -810,7 +848,7 @@ export class Renderer {
       this.flame(b.x, b.y, b.type === 'brazier' ? 11 : 62, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
     }
     // 傷んだ建物の体力（近くにいる時だけ）。
-    if (b.progress >= 1 && b.hp < b.maxHp && b.maxHp < 9000 && Math.hypot(g.knight.x - b.x, g.knight.y - b.y) < 140) {
+    if (b.progress >= 1 && b.hp < b.maxHp && b.maxHp < 9000 && Math.hypot(g.body.x - b.x, g.body.y - b.y) < 140) {
       const s = this.cam.toScreen(b.x, b.y, 6);
       this.bar(s.x, s.y, 18 * this.cam.zoom, b.hp / b.maxHp, '#7a3b2a', b.broken ? '#3a3633' : '#9c8040');
     }
@@ -1020,7 +1058,7 @@ export class Renderer {
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
     const top = z + spriteTop(sp) * (boss?.scale ?? 1) + 3;
     // 起き上がった住民と屍騎士の名札（設計書 §19）。
-    if (!dead && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.knight.x - u.x, this.game.knight.y - u.y) < 200) {
+    if (!dead && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.body.x - u.x, this.game.body.y - u.y) < 200) {
       const mk = this.game.world.history.knights.find((k) => k.fate === 'missing');
       const text = rr ? `屍者となった${rr.name}` : `屍騎士${mk?.name ?? ''}`;
       this.deferred.push(() => this.labelAt(u.x, u.y, top + 6, text, '#b8c890'));
@@ -1039,13 +1077,13 @@ export class Renderer {
     }
   }
 
-  private drawKnight(g: Game, time: number): void {
-    const k = g.knight;
+  private drawBody(g: Game, time: number): void {
+    const k = g.body;
     this.shadow(k.x, k.y, 6, 0.35);
     let pose: 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down' = 'idle';
     let frame = Math.floor(k.anim);
     if (k.dead) pose = 'down';
-    else if (k.action === 'attack') { pose = 'attack'; frame = k.actionT < KNIGHT.attackWind ? 0 : k.actionT < KNIGHT.attackHit + 0.1 ? 1 : 2; }
+    else if (k.action === 'attack') { pose = 'attack'; frame = k.actionT < BODY.attackWind ? 0 : k.actionT < BODY.attackHit + 0.1 ? 1 : 2; }
     else if (k.action === 'dodge') pose = 'dodge';
     else if (k.action === 'hurt' || k.action === 'stagger') pose = 'hurt';
     else if (k.blocking) pose = 'block';
@@ -1124,13 +1162,13 @@ export class Renderer {
       switch (f.kind) {
         case 'slash': {
           // 剣の弧（地面に沿った扇）。
-          const a0 = f.angle! - KNIGHT.attackArc, a1 = f.angle! + KNIGHT.attackArc;
+          const a0 = f.angle! - BODY.attackArc, a1 = f.angle! + BODY.attackArc;
           ctx.strokeStyle = `rgba(226,222,206,${0.75 * (1 - p)})`;
           ctx.lineWidth = 2.2 * z;
           ctx.beginPath();
           for (let i = 0; i <= 12; i++) {
             const a = lerp(a0, a1, i / 12);
-            const r = KNIGHT.attackRange * (0.75 + 0.2 * Math.sin((i / 12) * Math.PI));
+            const r = BODY.attackRange * (0.75 + 0.2 * Math.sin((i / 12) * Math.PI));
             const q = cam.toScreen(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 10);
             if (i === 0) ctx.moveTo(q.x, q.y);
             else ctx.lineTo(q.x, q.y);
@@ -1350,7 +1388,7 @@ export class Renderer {
 
   /** 行き先の印（§31）：届け先の上に運んでいる物の絵を浮かべる。届け先が画面の外なら、画面端に矢印を一つ。 */
   private drawMarks(g: Game, ex: RenderExtras): void {
-    const k = g.knight;
+    const k = g.body;
     if (k.corpse == null && !Object.values(k.carrying).some((n) => n) && !g.residents.some((r) => r.trip?.follow)) return;
     const { marks, arrow } = destinations(g);
     const u = this.up, W = this.overlay.width, H = this.overlay.height;

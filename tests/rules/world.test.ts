@@ -51,7 +51,7 @@ describe('重さ対策（§14）', () => {
     const g = newGame();
     const ground = new Ground(g.world);
     const noop = { setTransform() {}, drawImage() {}, imageSmoothingEnabled: false } as unknown as CanvasRenderingContext2D;
-    const k = g.knight;
+    const k = g.body;
     ground.draw(noop, [1, 0, 0, 1, 0, 0], { x0: k.x - 700, y0: k.y - 450, x1: k.x + 700, y1: k.y + 450 });
     expect(ground.count).toBeLessThanOrEqual(40);
   });

@@ -104,9 +104,9 @@ describe('行商人の主人公', () => {
 
   test('ほかの集落に納めると礼の物を受け取り、その礼はくれた集落には納め直せない（礼・技の伸び・記録も付かない）', () => {
     const { g, hr, vs, store } = peddlerHero();
-    g.knight.carrying = { wood: 6 };
+    g.body.carrying = { wood: 6 };
     Ex.deliver(g, vs);
-    const got = g.knight.carrying.iron ?? 0;
+    const got = g.body.carrying.iron ?? 0;
     expect(got).toBeGreaterThan(0);
     expect(Ex.giftedFrom(g, vs.id, 'iron')).toBe(got);
     // 札は出ず、納めても何も起こらない。
@@ -115,7 +115,7 @@ describe('行商人の主人公', () => {
     const skills0 = { ...hr.skills };
     const deeds0 = Hero.marked(hr, 'deliver');
     expect(Ex.deliver(g, vs)).toMatch(/納め直せない/);
-    expect(g.knight.carrying.iron).toBe(got);
+    expect(g.body.carrying.iron).toBe(got);
     expect(vs.stock.iron).toBe(iron0);
     expect(hr.skills).toEqual(skills0);
     expect(Hero.marked(hr, 'deliver')).toBe(deeds0);
@@ -123,66 +123,66 @@ describe('行商人の主人公', () => {
 
   test('礼の物と一緒に別の物を運んできたら、別の物だけを納めて礼を受け取る。礼の物は手に残る', () => {
     const { g, vs, store } = peddlerHero();
-    g.knight.carrying = { wood: 6 };
+    g.body.carrying = { wood: 6 };
     Ex.deliver(g, vs);
-    const got = g.knight.carrying.iron ?? 0;
-    g.knight.carrying.stone = 5;
+    const got = g.body.carrying.iron ?? 0;
+    g.body.carrying.stone = 5;
     expect(canDeliverAt(g, store)).toBe(true);
     const stone0 = vs.stock.stone;
     Ex.deliver(g, vs);
     expect(vs.stock.stone).toBe(stone0 + 5);
-    expect(g.knight.carrying.stone ?? 0).toBe(0);
+    expect(g.body.carrying.stone ?? 0).toBe(0);
     // 二度目の礼も鉄。前の礼の分は残り、新しい礼の分が足される。
-    expect(g.knight.carrying.iron!).toBeGreaterThan(got);
-    expect(Ex.giftedFrom(g, vs.id, 'iron')).toBe(g.knight.carrying.iron);
+    expect(g.body.carrying.iron!).toBeGreaterThan(got);
+    expect(Ex.giftedFrom(g, vs.id, 'iron')).toBe(g.body.carrying.iron);
   });
 
   test('礼の物は、ほかの集落には納められる。納めたら覚えは消える', () => {
     const { g, vs } = peddlerHero();
-    g.knight.carrying = { wood: 6 };
+    g.body.carrying = { wood: 6 };
     Ex.deliver(g, vs);
-    const got = g.knight.carrying.iron ?? 0;
+    const got = g.body.carrying.iron ?? 0;
     const other = g.settlements.find((o) => o !== vs && o !== g.home && !o.fallen)!;
     other.stock.iron = 0; // 鉄は礼に出てこない
     expect(Ex.deliverable(g, other.id, 'iron')).toBe(got);
     Ex.deliver(g, other);
     expect(other.stock.iron).toBe(got);
-    expect(g.knight.gifts?.some((e) => e.sid === vs.id) ?? false).toBe(false);
+    expect(g.body.gifts?.some((e) => e.sid === vs.id) ?? false).toBe(false);
   });
 
   test('納める札の文には、くれた集落にもらった物を出さない', () => {
     const { g, vs } = peddlerHero();
-    g.knight.carrying = { wood: 6 };
+    g.body.carrying = { wood: 6 };
     Ex.deliver(g, vs);
-    g.knight.carrying.stone = 5;
+    g.body.carrying.stone = 5;
     expect(Ex.deliverText(g, vs.id)).toBe('石 5');
   });
 
   test('倒れて落とした礼の物は、拾い直しても、くれた集落には納め直せない', () => {
     const { g, vs, store } = peddlerHero();
-    g.knight.carrying = { wood: 6 };
+    g.body.carrying = { wood: 6 };
     Ex.deliver(g, vs);
-    const got = g.knight.carrying.iron ?? 0;
+    const got = g.body.carrying.iron ?? 0;
     Ex.dropCarried(g);
-    expect(g.knight.gifts).toBeUndefined();
+    expect(g.body.gifts).toBeUndefined();
     const d = g.drops.find((o) => o.res === 'iron')!;
     expect(d.giftSid).toBe(vs.id);
     Ex.pickDrop(g, d.id);
-    expect(g.knight.carrying.iron).toBe(got);
+    expect(g.body.carrying.iron).toBe(got);
     expect(Ex.giftedFrom(g, vs.id, 'iron')).toBe(got);
     expect(canDeliverAt(g, store)).toBe(false);
   });
 
   test('礼の物が手から減れば（薬草を煎じたなど）、その分の覚えも減る', () => {
     const { g, vs } = peddlerHero();
-    g.knight.carrying = { herb: 3 };
-    g.knight.gifts = [{ sid: vs.id, res: 'herb', n: 3 }];
-    g.knight.carrying.herb = 1;
+    g.body.carrying = { herb: 3 };
+    g.body.gifts = [{ sid: vs.id, res: 'herb', n: 3 }];
+    g.body.carrying.herb = 1;
     Ex.trimGifts(g);
-    expect(g.knight.gifts).toEqual([{ sid: vs.id, res: 'herb', n: 1 }]);
-    g.knight.carrying.herb = 0;
+    expect(g.body.gifts).toEqual([{ sid: vs.id, res: 'herb', n: 1 }]);
+    g.body.carrying.herb = 0;
     Ex.trimGifts(g);
-    expect(g.knight.gifts).toBeUndefined();
+    expect(g.body.gifts).toBeUndefined();
   });
 });
 

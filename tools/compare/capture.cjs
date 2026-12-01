@@ -40,7 +40,7 @@ const seeds = (process.argv[2] || '1,2,3,4,5,6').split(',').map(Number);
       // 昼の明るい時刻、晴れ。
       g.clock.t = 160; g.weather = 'clear'; g.banner = null;
       const out = [];
-      const others = g.settlements.filter((s) => s.id !== g.boundSid);
+      const others = g.settlements.filter((s) => s.id !== g.homeSid);
       out.push({ label: `${g.home.name}`, x: g.home.x, y: g.home.y + 20, zoom: 1.5 });
       for (const s of others) out.push({ label: s.name, x: s.x, y: s.y + 20, zoom: 1.5 });
       for (const s of g.world.sites.filter((o) => o.kind === 'special' || o.kind === 'knightgrave' || o.kind === 'origin')) out.push({ label: s.name, x: s.x, y: s.y + 10, zoom: 2.0 });
@@ -57,7 +57,7 @@ const seeds = (process.argv[2] || '1,2,3,4,5,6').split(',').map(Number);
         const { game: g, renderer: r } = window.__av;
         // 撮影の間は番人も祭壇の主も出さない。
         for (const st of g.siteState) { st.guardDay = g.clock.day; st.lordDownDay = g.clock.day; }
-        g.knight.x = t.x; g.knight.y = t.y + 90; g.undead.length = 0;
+        g.body.x = t.x; g.body.y = t.y + 90; g.undead.length = 0;
         r.cam.zoom = t.zoom; r.cam.x = t.x; r.cam.y = t.y; r.cam.angle = Math.PI / 4; r.cam.rotIndex = 1;
       }, t);
       await p.waitForTimeout(1600);

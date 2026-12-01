@@ -63,7 +63,7 @@ export function watchCount(g: Game, s: Settlement): number {
 
 /** 騎士がいる集落の様子を覚える（集落の一覧に出す）。 */
 export function updateSeen(g: Game): void {
-  const k = g.knight;
+  const k = g.body;
   for (const s of g.settlements) {
     if (!inRing(s, k.x, k.y, 60) && !(s.fallen && s.seen && dist(k.x, k.y, s.x, s.y) < RING_R + 60)) continue;
     s.seen = snapshot(g, s);
@@ -181,7 +181,7 @@ export function setupWorld(g: Game): void {
     g.note(r, `${s0.name}が落ちた夜を生き延びた。`);
     r.homeId = house.id;
   }
-  g.boundSid = s0.id;
+  g.homeSid = s0.id;
 
   // 騎士のいる「柵の村」（住民 10 人ほど）。
   if (others[0]) {
@@ -322,7 +322,7 @@ export function fall(g: Game, s: Settlement): void {
   g.flowDirty = true;
   g.addLog(`${s.name}は落ちた。最後の灯が消え、跡は廃村となった。`, 'death', true);
   g.markYear(1, `${s.name}が落ちた`);
-  if (s.id === g.boundSid) {
+  if (s.id === g.homeSid) {
     g.banner = { text: `${s.name}は落ちた`, sub: '最後の灯が消えた。生き延びた者は、ほかの集落を頼るしかない。', t: 0 };
   }
   g.checkFall();

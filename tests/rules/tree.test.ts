@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Site, Undead } from '../../src/game/types';
-import type { KnightInput } from '../../src/game/knight';
+import type { BodyInput } from '../../src/game/body';
 import * as UndeadSys from '../../src/game/undead';
 import { USTATS, TREE } from '../../src/game/undead';
 import { altarUp } from '../../src/game/miasma';
@@ -27,7 +27,7 @@ function treeAt(g: Game): Undead {
     w.baseNav[k] = 0; w.nav[k] = 0; w.navOwner[k] = -1; w.propCell[k] = -1;
   }
   w.baseVersion++;
-  g.knight.x = g.home.x - 900; g.knight.y = g.home.y;
+  g.body.x = g.home.x - 900; g.body.y = g.home.y;
   const s = treeSite(g);
   const u = g.spawnUndead('tree', x, y, s.id);
   u.leash = s.id;
@@ -75,7 +75,7 @@ describe('穢れの樹', () => {
   test('根の届く所に来た騎士の足元に、予兆の後で根が突き出る。盾では受けられず、足を取られる', () => {
     const g = newGame();
     const u = treeAt(g);
-    const k = g.knight;
+    const k = g.body;
     k.x = u.x - 40; k.y = u.y; k.facing = 0;
     const hp = k.hp;
     run(g, 0.1, { keepKnight: false, each: () => { k.blocking = true; k.facing = 0; } });
@@ -89,7 +89,7 @@ describe('穢れの樹', () => {
   test('回避の最中なら根はよけられる。根の届く所の外では何もしない', () => {
     const g = newGame();
     const u = treeAt(g);
-    const k = g.knight;
+    const k = g.body;
     k.x = u.x - 40; k.y = u.y;
     const hp = k.hp;
     run(g, TREE.warn + 0.2, { keepKnight: false, each: () => { k.invulnT = 0.3; } });
@@ -115,10 +115,10 @@ describe('穢れの樹', () => {
       const g = newGame();
       const u = treeAt(g);
       u.rootT = 99;
-      const k = g.knight;
+      const k = g.body;
       k.offhand = offhand;
       k.x = u.x - 14; k.y = u.y;
-      const input = (): KnightInput => ({ mx: 0, my: 0, aimX: u.x, aimY: u.y, attack: k.action !== 'attack', block: false, dodge: false, swap: false });
+      const input = (): BodyInput => ({ mx: 0, my: 0, aimX: u.x, aimY: u.y, attack: k.action !== 'attack', block: false, dodge: false, swap: false });
       run(g, 0.05, { input });
       run(g, 1.5, { until: () => k.action !== 'attack' });
       const swing = USTATS.tree.hp - u.hp;

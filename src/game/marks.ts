@@ -37,12 +37,12 @@ const GATE_Z = 44;
 
 /** 印を出してよい集落：落ちておらず、主人公の集落か、見たことのある集落。 */
 function known(g: Game, s: Settlement): boolean {
-  return !s.fallen && (s.id === g.boundSid || !!s.seen);
+  return !s.fallen && (s.id === g.homeSid || !!s.seen);
 }
 
 /** 集落の入り口：主人公に近い方の門（建った門がなければ、柵のない集落なので聖堂。それもなければ集落の真ん中）。 */
 function entrance(g: Game, s: Settlement): { x: number; y: number; z: number } {
-  const k = g.knight;
+  const k = g.body;
   let best: Building | undefined, bd = Infinity;
   for (const b of g.bOf(s)) {
     if (!isGate(b.type) || b.progress < 1) continue;
@@ -55,7 +55,7 @@ function entrance(g: Game, s: Settlement): { x: number; y: number; z: number } {
 }
 
 function nearest(g: Game, ms: Mark[]): Mark | null {
-  const k = g.knight;
+  const k = g.body;
   let best: Mark | null = null, bd = Infinity;
   for (const m of ms) {
     const d = dist(k.x, k.y, m.x, m.y);
@@ -66,7 +66,7 @@ function nearest(g: Game, ms: Mark[]): Mark | null {
 
 /** 運んでいる資源（運ぶ欄と同じ順）。 */
 export function carriedRes(g: Game): (keyof Stock)[] {
-  const c = g.knight.carrying;
+  const c = g.body.carrying;
   return RES_ORDER.filter((r) => (c[r] ?? 0) > 0);
 }
 
@@ -75,7 +75,7 @@ export function canDeliverAt(g: Game, b: Building): boolean {
   if ((b.type !== 'chapel' && b.type !== 'storehouse') || !isStanding(b)) return false;
   const res = deliverableRes(g, b.sid);
   if (!res.length) return false;
-  return b.sid !== g.boundSid || res.includes('food');
+  return b.sid !== g.homeSid || res.includes('food');
 }
 
 /** この集落に納められる物（礼にもらった物は、くれた集落には納め直せない。§26）。 */
@@ -104,7 +104,7 @@ export function followerDest(g: Game, rid: number): Settlement | undefined {
 }
 
 export function destinations(g: Game): Destinations {
-  const k = g.knight;
+  const k = g.body;
   const marks: Mark[] = [];
   if (k.dead) return { marks, arrow: null };
   /** 同じ場所の印は一つにまとめ、絵を並べる。 */
@@ -158,7 +158,7 @@ export function destinations(g: Game): Destinations {
     const stores: Mark[] = [];
     for (const s of g.settlements) {
       if (!known(g, s)) continue;
-      const bound = s.id === g.boundSid;
+      const bound = s.id === g.homeSid;
       if (bound && nonFood.length) {
         homeGate = add({ ...entrance(g, s), icons: nonFood, sid: s.id, what: 'gate' });
       }

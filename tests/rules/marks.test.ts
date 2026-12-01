@@ -7,7 +7,7 @@ import * as Travel from '../../src/game/travel';
 import { findTarget, promptText } from '../../src/interact';
 import { inRing } from '../../src/game/settlement';
 import { ringR } from '../../src/game/ring';
-import { isGate } from '../../src/game/buildings';
+import { isGate, bodyRect } from '../../src/game/buildings';
 import type { Settlement } from '../../src/game/types';
 import type { Game } from '../../src/game/game';
 import { newGame, run, teleport, place, toDay, fieldSpot, fencedOf, adultOf, addAdults } from '../helpers/game';
@@ -15,7 +15,7 @@ import { newGame, run, teleport, place, toDay, fieldSpot, fencedOf, adultOf, add
 /** 柵と門のある集落（始まりの柵の村）を主人公の集落にする（印の確かめだけのため。時を進めると戻る）。 */
 function fenced(g: Game): Settlement {
   const s = fencedOf(g);
-  g.boundSid = s.id;
+  g.homeSid = s.id;
   return s;
 }
 
@@ -41,7 +41,7 @@ describe('資源の届け先', () => {
     const g = newGame();
     const home = fenced(g);
     outside(g, home);
-    g.knight.carrying = { iron: 4 };
+    g.body.carrying = { iron: 4 };
     const { marks, arrow } = Marks.destinations(g);
     const gate = marks.find((m) => m.sid === home.id && m.what === 'gate')!;
     expect(gate.icons).toEqual(['iron']);
@@ -54,7 +54,7 @@ describe('資源の届け先', () => {
   test('門の印は、門のうち主人公に近い方に出る', () => {
     const g = newGame();
     const home = fenced(g);
-    g.knight.carrying = { wood: 2 };
+    g.body.carrying = { wood: 2 };
     const gates = g.bOf(home).filter((b) => isGate(b.type) && b.progress >= 1);
     expect(gates.length).toBeGreaterThan(1);
     for (const gt of gates) {
@@ -68,7 +68,7 @@ describe('資源の届け先', () => {
     const g = newGame();
     inField(g);
     expect(g.bOf(g.home).some((b) => isGate(b.type))).toBe(false);
-    g.knight.carrying = { iron: 1 };
+    g.body.carrying = { iron: 1 };
     const ch = g.bOf(g.home).find((b) => b.type === 'chapel')!;
     const m = Marks.destinations(g).arrow!;
     expect([m.x, m.y, m.icons]).toEqual([ch.x, ch.y, ['iron']]);
@@ -77,7 +77,7 @@ describe('資源の届け先', () => {
   test('食料だけなら門には出ず、倉庫か聖堂に出る', () => {
     const g = newGame();
     inField(g);
-    g.knight.carrying = { food: 3 };
+    g.body.carrying = { food: 3 };
     const { marks } = Marks.destinations(g);
     expect(marks.some((m) => m.what === 'gate')).toBe(false);
     const own = marks.filter((m) => m.sid === g.home.id);
@@ -94,7 +94,7 @@ describe('資源の届け先', () => {
     const g = newGame();
     const home = fenced(g);
     outside(g, home);
-    g.knight.carrying = { iron: 2, food: 2 };
+    g.body.carrying = { iron: 2, food: 2 };
     const { marks } = Marks.destinations(g);
     expect(marks.find((m) => m.what === 'gate')?.icons).toEqual(['iron']);
     const stores = marks.filter((o) => o.sid === home.id && o.what === 'store');
@@ -106,7 +106,7 @@ describe('資源の届け先', () => {
     const g = newGame();
     const vs = fencedOf(g);
     inField(g);
-    g.knight.carrying = { iron: 2, herb: 1 };
+    g.body.carrying = { iron: 2, herb: 1 };
     expect(Marks.destinations(g).marks.some((m) => m.sid === vs.id)).toBe(false);
     teleport(g, vs.x, vs.y + 40);
     run(g, 1);
@@ -123,7 +123,7 @@ describe('資源の届け先', () => {
     const g = newGame();
     const vs = fencedOf(g);
     vs.seen = { day: 1, pop: 1, tier: '', watch: 0, knight: false, fallen: false } as typeof vs.seen;
-    g.knight.carrying = { food: 3 };
+    g.body.carrying = { food: 3 };
     place(g, g.home.x + 300, g.home.y);
     expect(Marks.destinations(g).arrow?.sid).toBe(g.home.id);
     place(g, vs.x + 300, vs.y);
@@ -133,16 +133,16 @@ describe('資源の届け先', () => {
   test('落ちた集落には印が出ない', () => {
     const g = newGame();
     inField(g);
-    g.knight.carrying = { iron: 1 };
+    g.body.carrying = { iron: 1 };
     g.home.fallen = true;
     expect(Marks.destinations(g).marks.some((m) => m.sid === g.home.id)).toBe(false);
   });
 
   test('柵に入って納めれば、印は消える', () => {
     const g = newGame();
-    g.knight.carrying = { stone: 3 };
+    g.body.carrying = { stone: 3 };
     teleport(g, g.home.x, g.home.y + 20);
-    expect(inRing(g.home, g.knight.x, g.knight.y, -8)).toBe(true);
+    expect(inRing(g.home, g.body.x, g.body.y, -8)).toBe(true);
     run(g, 0.2);
     expect(Marks.destinations(g).marks).toEqual([]);
   });
@@ -152,7 +152,7 @@ describe('F の札', () => {
   /** 建物の前に立たせて、札の言葉を返す。 */
   function promptAt(g: Game, type: 'storehouse' | 'chapel', sid = g.home.id): string {
     const b = g.buildings.find((o) => o.sid === sid && o.type === type && o.progress >= 1)!;
-    teleport(g, b.x, b.y + b.d / 2 + 4);
+    teleport(g, b.x, bodyRect(b).y1 + 4); // 触る距離は体（壁と軒）の縁から測る
     // 話しかけられる人が近くにいれば札がそちらに取られるので、離しておく。
     for (const r of g.residents) if (Math.hypot(r.x - b.x, r.y - b.y) < 120) { r.x += 400; r.y += 400; }
     for (const n of g.npcs) if (Math.hypot(n.x - b.x, n.y - b.y) < 120) { n.x += 400; n.y += 400; }
@@ -164,14 +164,14 @@ describe('F の札', () => {
   test('ほかの集落の聖堂では「F：聖堂に納める」になる', () => {
     const g = newGame();
     const vs = fencedOf(g);
-    g.knight.carrying = { iron: 2 };
+    g.body.carrying = { iron: 2 };
     expect(promptAt(g, 'chapel', vs.id)).toBe('F：聖堂に納める');
   });
 
   test('自分の集落では、食料を運んでいる時だけ「納める」になり、運んでいなければ「調べる」', () => {
     const g = newGame();
     expect(promptAt(g, 'chapel')).toBe('F：聖堂を調べる');
-    g.knight.carrying = { food: 2 };
+    g.body.carrying = { food: 2 };
     expect(promptAt(g, 'chapel')).toBe('F：聖堂に納める');
   });
 });
@@ -241,7 +241,7 @@ describe('連れている人の届け先', () => {
     const r = g.rOf(g.home).find((o) => o.age >= 15)!;
     Travel.startTrip(g, r, 'migrant', g.home, g.home.x, g.home.y, { follow: true });
     const vs = fencedOf(g);
-    g.knight.carrying = { iron: 1 };
+    g.body.carrying = { iron: 1 };
     vs.seen = { day: 1, pop: 1, tier: '', watch: 0, knight: false, fallen: false } as typeof vs.seen;
     const { marks, arrow } = Marks.destinations(g);
     const gate = marks.filter((m) => m.what === 'gate');
@@ -254,10 +254,10 @@ describe('連れている人の届け先', () => {
     const g = newGame();
     inField(g);
     const r = g.rOf(g.home).find((o) => o.age >= 15)!;
-    Travel.startTrip(g, r, 'pioneer', undefined, g.knight.x + 900, g.knight.y, { follow: true });
+    Travel.startTrip(g, r, 'pioneer', undefined, g.body.x + 900, g.body.y, { follow: true });
     const { marks, arrow } = Marks.destinations(g);
     expect(marks).toHaveLength(1);
-    expect([marks[0].x, marks[0].y, marks[0].icons]).toEqual([g.knight.x + 900, g.knight.y, ['people']]);
+    expect([marks[0].x, marks[0].y, marks[0].icons]).toEqual([g.body.x + 900, g.body.y, ['people']]);
     expect(arrow).toBe(marks[0]);
   });
 
@@ -276,13 +276,13 @@ describe('初めて資源を拾った時の助言', () => {
     const g = newGame();
     toDay(g);
     g.tipsSeen = ['dusk', 'corpse', 'bite', 'wound', 'ruin', 'altar', 'town', 'flow', 'work'];
-    g.knight.carrying = { wood: 2 };
+    g.body.carrying = { wood: 2 };
     // 村の中では柵で納まってしまうので、柵のすぐ外で、住民を一人そばに立たせる。
     const gt = g.home.gates[0];
     const dx = gt.x - g.home.x, dy = gt.y - g.home.y, len = Math.hypot(dx, dy);
     teleport(g, gt.x + (dx / len) * 60, gt.y + (dy / len) * 60);
     const r = adultOf(g, g.home)!;
-    r.x = g.knight.x + 20; r.y = g.knight.y; r.inside = null;
+    r.x = g.body.x + 20; r.y = g.body.y; r.inside = null;
     run(g, 1, { until: () => g.tipsSeen.includes('carry') });
     expect(g.tipsSeen).toContain('carry');
     expect(g.log.some((l) => l.text.includes('柵の内に入れば'))).toBe(true);
@@ -291,7 +291,7 @@ describe('初めて資源を拾った時の助言', () => {
   test('蓄えから受け取った食料だけでは言わない', () => {
     const g = newGame();
     toDay(g);
-    g.knight.carrying = { food: 5 };
+    g.body.carrying = { food: 5 };
     run(g, 2);
     expect(g.tipsPending).not.toContain('carry');
     expect(g.tipsSeen).not.toContain('carry');
@@ -301,7 +301,7 @@ describe('初めて資源を拾った時の助言', () => {
     const g = newGame();
     toDay(g);
     g.home.fallen = true;
-    g.knight.carrying = { wood: 2 };
+    g.body.carrying = { wood: 2 };
     run(g, 2);
     expect(g.tipsPending).not.toContain('carry');
     expect(g.tipsSeen).not.toContain('carry');

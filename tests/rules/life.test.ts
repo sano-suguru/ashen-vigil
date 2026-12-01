@@ -5,15 +5,15 @@ import * as Hero from '../../src/game/hero';
 import * as Review from '../../src/game/review';
 import * as Flow from '../../src/game/flow';
 import * as Residents from '../../src/game/residents';
-import { hurtKnight } from '../../src/game/knight';
+import { hurtBody } from '../../src/game/body';
 import { noRaids, jumpToDusk, toDawn } from '../helpers/game';
 
 /** 主人公を屍者の一撃で倒す（騎士でなければ、その場で死ぬ）。 */
 function knockDown(g: Game): void {
-  g.knight.hp = 1;
-  g.knight.invulnT = 0;
-  g.knight.blocking = false;
-  hurtKnight(g, 50, g.knight.x + 5, g.knight.y, 1, 'zombie');
+  g.body.hp = 1;
+  g.body.invulnT = 0;
+  g.body.blocking = false;
+  hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'zombie');
 }
 
 function commoner(birth: 'farmer' | 'orphan' = 'farmer'): Game {
@@ -76,13 +76,13 @@ describe('一生の振り返り（§26 C）', () => {
   test('子として続けると、その子に乗り移り、形見（身に着けた物）を受け継ぐ。世界は続いている', () => {
     const g = commoner();
     const { r, kid } = grownWithFamily(g);
-    g.knight.gear.sword = 1;
+    g.body.gear.sword = 1;
     const day = g.clock.day;
     knockDown(g);
     const text = Review.continueAs(g, r, kid);
     expect(text).toContain('形見');
     expect(g.heroRid).toBe(kid.id);
-    expect(g.knight.gear.sword).toBe(1);
+    expect(g.body.gear.sword).toBe(1);
     expect(g.lifeOver).toBeNull();
     expect(g.life.lives).toEqual([r.id, kid.id]);
     expect(g.clock.day).toBe(day);
@@ -93,12 +93,12 @@ describe('一生の振り返り（§26 C）', () => {
   test('他人として続けると、形見は受け継がない', () => {
     const g = commoner();
     const { r } = grownWithFamily(g);
-    g.knight.gear.sword = 1;
+    g.body.gear.sword = 1;
     knockDown(g);
     const c = Review.successors(g, r).find((x) => x.kind === 'neighbor')!;
     const o = g.resident(c.rid)!;
     Review.continueAs(g, r, o);
-    expect(g.knight.gear.sword).toBe(0);
+    expect(g.body.gear.sword).toBe(0);
   });
 
   test('新しく生まれる誰か：いまの世界の集落に赤子として生まれ、幼いころが流れて 10 歳になる', () => {

@@ -132,7 +132,7 @@ export function endCandidates(g: Game): Resident[] {
   const known = (r: Resident) => {
     if (r.trip?.follow) return true;
     const s = g.settlement(r.sid);
-    return !!s && (s.id === g.boundSid || !!s.seen);
+    return !!s && (s.id === g.homeSid || !!s.seen);
   };
   return g.residents.filter((r) => r.alive && r.age >= 6 && known(r)).sort((a, b) => b.record.length - a.record.length).slice(0, 12);
 }
@@ -212,7 +212,7 @@ export function eventStory(g: Game): string | null {
 
 /** 記録に残った主人公を、話しかけている今の主人公に向けて呼ぶ（§31）。今の主人公なら「騎士様」か「あんた」。 */
 function heroToYou(g: Game, h: DeedHero): string {
-  const now = g.knight.rid === h.rid;
+  const now = g.body.rid === h.rid;
   if (h.knight) return now ? '騎士様' : `騎士${h.name}様`;
   return now ? 'あんた' : h.name;
 }

@@ -114,6 +114,8 @@ export class World {
   readonly propCell: Int32Array;
   /** 建物の配置が変わるたびに増える。 */
   navVersion = 0;
+  /** 門が開いた・閉じたたびに増える（アンデッドの流れ場を計算し直すため。住民の道は引き直さない）。 */
+  gateVersion = 0;
   /** 地形と物の通行（baseNav）が変わるたびに増える（陸のつながりを数え直すため。nav.ts）。 */
   baseVersion = 0;
   /** 地面の絵を焼き直す範囲（描画が拾う）。 */

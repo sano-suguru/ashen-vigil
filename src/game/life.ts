@@ -40,8 +40,8 @@ export function updateDetail(g: Game, force: boolean): void {
     return;
   }
   // 倒れている間は、画面が映している聖堂のまわりを動かす。
-  const ch = g.knight.dead ? g.chapel : undefined;
-  const k = ch ? { x: ch.x, y: ch.y } : g.knight;
+  const ch = g.body.dead ? g.chapel : undefined;
+  const k = ch ? { x: ch.x, y: ch.y } : g.body;
   const cands = g.settlements
     .filter((s) => !s.fallen)
     .map((s) => ({ s, d: dist(k.x, k.y, s.x, s.y) }))
@@ -218,7 +218,7 @@ export function defenseOf(g: Game, s: Settlement): number {
   for (const r of g.rOf(s)) if (r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid) d += guardValue(r);
   for (const n of knightsOf(g, s)) if (!n.dead) d += guardValue(Npc.residentOf(g, n), n.gear);
   const hr = g.heroRid >= 0 ? g.resident(g.heroRid) : undefined;
-  if (s.id === g.boundSid && hr && hr.alive && hr.age >= 15 && !g.knight.dead) d += guardValue(hr, g.knight.gear);
+  if (s.id === g.homeSid && hr && hr.alive && hr.age >= 15 && !g.body.dead) d += guardValue(hr, g.body.gear);
   return d;
 }
 
@@ -363,7 +363,7 @@ function maybeMigrate(g: Game, s: Settlement): void {
   if (!r) return;
   s.nextMigrantDay = day + 3;
   // 頼まれて連れていく人がいれば、そちらに任せる。
-  if (s.id === g.boundSid && g.detailed.has(s.id)) return;
+  if (s.id === g.homeSid && g.detailed.has(s.id)) return;
   g.note(r, `人の多い${s.name}を離れ、${target.name}へ移り住むことにした。`);
   startTrip(g, r, 'migrant', target, target.x, target.y);
   g.report(s, `${r.name}が${s.name}を離れ、${target.name}へ移り住むために旅立った。`, 'info', true);

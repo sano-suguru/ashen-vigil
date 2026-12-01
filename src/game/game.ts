@@ -10,16 +10,17 @@ import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, clockText, seasonOf, s
 import * as Lore from './lore';
 import * as Tips from './tips';
 import type { BirthKind } from './types';
-import type { Building, BuildingType, Resident, Undead, Animal, Knight, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Corpse, Remains, Deed, Scorch, PersonRecord, YearMark } from './types';
+import type { Building, BuildingType, Resident, Undead, Animal, Body, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Corpse, Remains, Deed, Scorch, PersonRecord, YearMark } from './types';
 import { kanjiNum, type LoreRecord } from '../world/history';
 import type { UndeadKind } from '../art/kinds';
-import { BUILD_DEFS, isWall } from './buildings';
+import { BUILD_DEFS, isWall, bodyRect } from './buildings';
 import type { SfxName } from '../audio/audio';
 import { LOOK_COUNTS, type Job } from '../art/kinds';
 import { MALE_NAMES, FEMALE_NAMES } from './lines';
 import * as Village from './village';
 import * as Residents from './residents';
-import * as KnightSys from './knight';
+import * as BodySys from './body';
+import * as Gate from './gate';
 import * as UndeadSys from './undead';
 import * as Wildlife from './wildlife';
 import * as Expedition from './expedition';
@@ -75,7 +76,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 10;
+export const SAVE_VERSION = 11;
 
 export interface SaveData {
   version: number;
@@ -85,13 +86,13 @@ export interface SaveData {
   nextId: number;
   props: number[];
   settlements: Settlement[];
-  boundSid: number;
+  homeSid: number;
   buildings: Building[];
   residents: Resident[];
   npcs: NpcKnight[];
   undead: Undead[];
   animals: Animal[];
-  knight: Knight;
+  body: Body;
   log: LogEntry[];
   chronicle: LogEntry[];
   weather: Weather;
@@ -159,14 +160,14 @@ export class Game {
   clock: Clock = { day: 1, t: 0 };
   nextId = 1;
   settlements: Settlement[] = [];
-  /** プレイヤーの騎士が主人公の集落。 */
-  boundSid = 0;
+  /** 主人公の自分の集落（住んでいる集落。騎士は誓った集落に住む）。 */
+  homeSid = 0;
   buildings: Building[] = [];
   residents: Resident[] = [];
   npcs: NpcKnight[] = [];
   undead: Undead[] = [];
   animals: Animal[] = [];
-  knight: Knight;
+  body: Body;
   log: LogEntry[] = [];
   chronicle: LogEntry[] = [];
   weather: Weather = 'cloudy';
@@ -229,6 +230,18 @@ export class Game {
   flowDirty = true;
   flowTimer = 0;
   navDirty = true;
+  /** 門の升目（門の建物 ID ごと。歩ける升目を作り直すたびに覚え直す。gate.ts）。 */
+  gateCells = new Map<number, number[]>();
+  /** 歩ける升目の上で、門が開いているか（門の建物 ID ごと）。 */
+  gateNavOpen = new Map<number, boolean>();
+  /** 夜などに、通る者のために少し開けている門と、閉めるまでの秒数。 */
+  gateAjar = new Map<number, number>();
+  /** 突き当たった者が、開けてもらうのを待っている門と、待った秒数。 */
+  gateKnock = new Map<number, number>();
+  /** このコマに、誰かが突き当たった門。 */
+  gateKnocked = new Set<number>();
+  /** 閉めたいが、門の中に誰かいて閉められずにいる門。 */
+  gatePending = new Set<number>();
   /** 住民一人ずつ動かしている集落。 */
   detailed = new Set<number>();
   detailT = 0;
@@ -263,7 +276,7 @@ export class Game {
     setEraBase(this.world.history.yearsAgo);
     this.rng = new Rng(seed ^ 0x5bd1e995);
     this.explored = new Uint8Array(EXPLORE_W * EXPLORE_H);
-    this.knight = KnightSys.createKnight(this.world.vx, this.world.vy + 30);
+    this.body = BodySys.createBody(this.world.vx, this.world.vy + 30);
     this.piles = this.world.piles.map((p) => p.iron ?? IRON_PER_PILE);
     this.siteState = this.world.sites.map(() => ({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 }));
     if (save) this.load(save);
@@ -278,7 +291,7 @@ export class Game {
 
   /** 乗り移っている住民 ID（いなければ -1）。 */
   get heroRid(): number {
-    return this.knight.rid ?? -1;
+    return this.body.rid ?? -1;
   }
 
   /** 新しい世界の、最初の一生を始める（§26 A）。 */
@@ -295,7 +308,7 @@ export class Game {
 
   /** 主人公の集落。 */
   get home(): Settlement {
-    return this.settlements[this.boundSid];
+    return this.settlements[this.homeSid];
   }
 
   settlement(id: number | null | undefined): Settlement | undefined {
@@ -363,7 +376,7 @@ export class Game {
     const home = this.world.history.towns.find((t) => t.home);
     if (home) Lore.reveal(this, `town:${home.id}`, true);
     this.addLog(`この世界は、${this.world.traits.map((t) => TRAITS[t].name).join('であり、')}。`, 'info', true);
-    const hs = this.settlement(Hero.heroOf(this)?.sid ?? this.boundSid);
+    const hs = this.settlement(Hero.heroOf(this)?.sid ?? this.homeSid);
     if (hs === this.settlements[0]) this.addLog(`聖堂の鐘が鳴る。${hs.name}の生き残りは${this.rOf(hs).length}人。日が沈むまでに備えを。`, 'info', true);
     else if (hs) this.addLog(`${hs.name}の朝。昨夜、${this.settlements[0].name}が落ちたという。`, 'info', true);
     Wildlife.populate(this);
@@ -420,7 +433,7 @@ export class Game {
     if (isWall(type)) {
       b.doorX = x;
       b.doorY = y;
-    }
+    } else if (!def.walkable) b.doorY = bodyRect(b).y1 + 6; // 戸口は体（壁と軒）の南の縁の外
     this.buildings.push(b);
     this.bIndex.set(b.id, b);
     this.bDirty = true;
@@ -470,7 +483,7 @@ export class Game {
 
   /** 集落の出来事を記す。騎士が近くにいる集落はできごとに出し、遠くの集落は年代記にだけ残す。 */
   report(s: Settlement | undefined, text: string, kind: LogEntry['kind'] = 'info', chronicle = false): void {
-    if (!s || this.detailed.has(s.id) || s.id === this.boundSid) this.addLog(text, kind, chronicle);
+    if (!s || this.detailed.has(s.id) || s.id === this.homeSid) this.addLog(text, kind, chronicle);
     else if (chronicle) this.addChronicle(text, kind);
   }
 
@@ -482,7 +495,7 @@ export class Game {
   /** 自分の集落で死んだ人の数。 */
   private ownDead(): number {
     let n = 0;
-    for (const r of this.residents) if (!r.alive && (r.sid === this.boundSid || r.restSid === this.boundSid)) n++;
+    for (const r of this.residents) if (!r.alive && (r.sid === this.homeSid || r.restSid === this.homeSid)) n++;
     return n;
   }
 
@@ -495,13 +508,13 @@ export class Game {
   play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number): void {
     if ((this.resting || this.flowing) && name !== 'bell_dusk') return;
     if (this.flowing) return;
-    if (x != null && y != null && dist(x, y, this.knight.x, this.knight.y) > 900) return;
+    if (x != null && y != null && dist(x, y, this.body.x, this.body.y) > 900) return;
     this.sfx.push({ name, x, y, volume });
   }
 
   addFx(f: Omit<Fx, 't'>): void {
     if (this.resting || this.flowing) return;
-    if (dist(f.x, f.y, this.knight.x, this.knight.y) > 900) return;
+    if (dist(f.x, f.y, this.body.x, this.body.y) > 900) return;
     this.fx.push({ ...f, t: 0 });
   }
 
@@ -512,7 +525,7 @@ export class Game {
   // ---- 進行 ----
 
   /** 1 tick 進める。dt は秒。 */
-  update(dt: number, input: KnightSys.KnightInput | null): void {
+  update(dt: number, input: BodySys.BodyInput | null): void {
     const wasNight = this.night;
     const prevDay = this.clock.day;
     this.clock.t += dt;
@@ -542,7 +555,8 @@ export class Game {
       this.flowTimer = 0.8;
     }
 
-    KnightSys.update(this, dt, input);
+    Gate.update(this, dt);
+    BodySys.update(this, dt, input);
     Hero.update(this, dt);
     Funeral.update(this);
     Npc.update(this, dt);
@@ -581,6 +595,7 @@ export class Game {
     UndeadSys.beginNight(this);
     Jobs.keepVigil(this);
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
+    Gate.onDusk(this);
     Residents.onDusk(this);
     Travel.onDusk(this);
     Npc.onDusk(this);
@@ -592,7 +607,7 @@ export class Game {
     const lost = UndeadSys.endNight(this);
     this.addLog(`夜が明けた。${this.clock.day}日目の朝。${lost}`, 'good', true);
     // 自分の集落で、一夜に三人以上が死んだ：その年の名前の候補（§27）。
-    const own = this.settlement(this.boundSid);
+    const own = this.settlement(this.homeSid);
     const n = this.duskDead >= 0 ? this.ownDead() - this.duskDead : 0;
     if (own && n >= 3) this.markYear(5, `${own.name}で、一夜に${kanjiNum(n)}人が死んだ`, this.clock.day - 1);
     this.duskDead = -1;
@@ -604,6 +619,7 @@ export class Game {
     Npc.armKnights(this);
     Npc.haulIron(this);
     Village.onDawn(this);
+    Gate.onDawn(this);
     Residents.onDawn(this);
     Travel.onDawn(this);
     if (seasonStart(this.clock.day)) {
@@ -650,7 +666,7 @@ export class Game {
       this.navDirty = true;
       this.flowDirty = true;
       // 解けた川の上にいた者を岸へ。
-      KnightSys.unstick(this);
+      BodySys.unstick(this);
       if (mode === 'frozen') this.addLog('川が凍った。氷の上なら、どこでも渡れる。死者も渡ってくる。', 'info', true);
       else if (mode === 'flood') this.addLog(s === 0 ? '雪解けの水で川が増した。浅瀬は渡れない。橋を探せ。' : '大雨で川が増した。浅瀬は渡れない。', 'info');
       else this.addLog('川の水が引いた。浅瀬がまた渡れる。', 'info');
@@ -658,7 +674,7 @@ export class Game {
   }
 
   private updateExplored(): void {
-    const k = this.knight;
+    const k = this.body;
     const cx = Math.floor(k.x / EXPLORE_CELL), cy = Math.floor(k.y / EXPLORE_CELL);
     // 画面に見えている広さほど（世界が広くなったので、第2段階より広く）。
     for (let dy = -11; dy <= 11; dy++)
@@ -731,13 +747,13 @@ export class Game {
       nextId: this.nextId,
       props: this.world.props.map((p) => p.amount),
       settlements: this.settlements,
-      boundSid: this.boundSid,
+      homeSid: this.homeSid,
       buildings: this.buildings,
       residents: this.residents,
       npcs: this.npcs,
       undead: this.undead,
       animals: this.animals,
-      knight: this.knight,
+      body: this.body,
       log: this.log.slice(-80),
       chronicle: this.chronicle,
       weather: this.weather,
@@ -786,7 +802,7 @@ export class Game {
     for (const p of s.extraPiles) this.world.piles.push(p);
     s.sites.forEach((p, i) => { if (this.world.sites[i]) this.world.sites[i].purified = p; });
     this.settlements = s.settlements;
-    this.boundSid = s.boundSid;
+    this.homeSid = s.homeSid;
     // 後から変わった地面（集落の誕生と陥落）を描き直す。
     for (const st of this.settlements) {
       this.world.openSettlement(st.x, st.y, ringR(st) + 30);
@@ -802,7 +818,7 @@ export class Game {
     this.bDirty = this.rDirty = true;
     this.undead = s.undead;
     this.animals = s.animals;
-    this.knight = s.knight;
+    this.body = s.body;
     this.log = s.log;
     this.chronicle = s.chronicle;
     this.weather = s.weather;
@@ -831,7 +847,7 @@ export class Game {
     this.tipsSeen = s.tipsSeen as Tips.TipId[];
     this.tipsPending = s.tipsPending as Tips.TipId[];
     this.world.scorches = s.scorches;
-    this.knight.corpse = null;
+    this.body.corpse = null;
     for (const c of this.corpses) if (c.carrier != null) c.carrier = undefined;
     this.world.riverMode = s.riverMode;
     this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
@@ -841,7 +857,7 @@ export class Game {
     this.lifeOver = s.lifeOver;
     this.life = s.life;
     // 家に籠もったまま閉じられた：外に出して始める。
-    if (this.knight.inside != null) Hero.unshelter(this);
+    if (this.body.inside != null) Hero.unshelter(this);
   }
 
   persist(): void {

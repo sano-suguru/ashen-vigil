@@ -32,6 +32,8 @@ export interface Building {
   supplied: boolean;
   /** 壊れて使えない（大工が直すまで）。 */
   broken: boolean;
+  /** 門が開いているか（門のみ。夜明けに開き、日暮れに閉まる。主人公も開け閉めできる。§31）。 */
+  open?: boolean;
   /** 柵の輪の何番目か（壁のみ）。 */
   ring?: number;
   /** 柵・石壁がどの段の輪の物か。 */
@@ -349,7 +351,7 @@ export interface Undead {
   /** 攻撃の予備動作中か。 */
   winding: boolean;
   cooldown: number;
-  targetKind: 'none' | 'knight' | 'npc' | 'resident' | 'building';
+  targetKind: 'none' | 'body' | 'npc' | 'resident' | 'building';
   targetId: number;
   anim: number;
   moving: boolean;
@@ -455,9 +457,10 @@ export interface Animal {
   homeY: number;
 }
 
-export type KnightAction = 'none' | 'attack' | 'dodge' | 'hurt' | 'down' | 'stagger';
+export type BodyAction = 'none' | 'attack' | 'dodge' | 'hurt' | 'down' | 'stagger';
 
-export interface Knight {
+/** 主人公の体（§5・§26）。乗り移った住民は g.heroRid（Body.rid）。 */
+export interface Body {
   x: number;
   y: number;
   /** 向き（ラジアン、ワールド座標）。 */
@@ -468,7 +471,7 @@ export interface Knight {
   stamina: number;
   maxStamina: number;
   offhand: 'shield' | 'torch';
-  action: KnightAction;
+  action: BodyAction;
   actionT: number;
   /** 攻撃が当たったか（1 振りに 1 回）。 */
   hitDone: boolean;

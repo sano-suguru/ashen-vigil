@@ -3,7 +3,7 @@
 import { Game } from '../../src/game/game';
 import { tier } from '../../src/game/village';
 import { BUILD_DEFS } from '../../src/game/buildings';
-import type { KnightInput } from '../../src/game/knight';
+import type { BodyInput } from '../../src/game/body';
 
 const args = process.argv.slice(2);
 const seed = Number(args[0] ?? 12345);
@@ -18,8 +18,8 @@ let lastDay = 1;
 let maxUndead = 0;
 
 /** 村に近い敵へ向かって斬るだけの、ごく単純な騎士。回復・防御・回避はしない。 */
-function autoKnight(): KnightInput | null {
-  const k = g.knight;
+function autoBody(): BodyInput | null {
+  const k = g.body;
   if (mode !== 'fight' || k.dead) return null;
   let best: (typeof g.undead)[number] | null = null, bd = 1e9;
   for (const u of g.undead) {
@@ -36,14 +36,14 @@ function autoKnight(): KnightInput | null {
 }
 
 while (g.clock.day <= days) {
-  g.update(step, autoKnight());
+  g.update(step, autoBody());
   maxUndead = Math.max(maxUndead, g.undead.length);
   if (g.clock.day !== lastDay) {
     lastDay = g.clock.day;
     const built: Record<string, number> = {};
     for (const b of g.bOf(g.home)) if (b.progress >= 1) built[BUILD_DEFS[b.type].name] = (built[BUILD_DEFS[b.type].name] ?? 0) + 1;
     const stock = Object.fromEntries(Object.entries(g.home.stock).map(([k, v]) => [k, Math.floor(v)]));
-    console.log(`${g.clock.day}日目  住民${g.living.length}人  ${JSON.stringify(stock)}  騎士 体力${Math.round(g.knight.hp)}${g.knight.dead ? '（倒れている）' : ''}  昨夜の敵 最大${maxUndead}  討伐累計${g.stats.killed}  ${tier(g, g.home).name}`);
+    console.log(`${g.clock.day}日目  住民${g.living.length}人  ${JSON.stringify(stock)}  騎士 体力${Math.round(g.body.hp)}${g.body.dead ? '（倒れている）' : ''}  昨夜の敵 最大${maxUndead}  討伐累計${g.stats.killed}  ${tier(g, g.home).name}`);
     console.log(`  建物 ${JSON.stringify(built)}  建設中 ${g.bOf(g.home).filter((b) => b.progress < 1).map((b) => BUILD_DEFS[b.type].name).join('、') || 'なし'}`);
     console.log(`  住民 ${g.living.map((r) => `${r.name}(${r.job},${Math.floor(r.age)}歳,健康${Math.round(r.hp)},満腹${Math.round(r.satiety)})`).join(' ')}`);
     maxUndead = 0;

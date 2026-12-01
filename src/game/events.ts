@@ -103,9 +103,9 @@ function moveTo(g: Game, r: Resident, s: Settlement): void {
   Residents.assignHomes(g, s);
   if (r.id === g.heroRid) {
     const ch = chapelOf(g, s);
-    g.knight.x = ch?.doorX ?? s.x;
-    g.knight.y = (ch?.doorY ?? s.y) + 8;
-    g.boundSid = s.id;
+    g.body.x = ch?.doorX ?? s.x;
+    g.body.y = (ch?.doorY ?? s.y) + 8;
+    g.homeSid = s.id;
   }
 }
 
@@ -211,9 +211,9 @@ export function agedFirsts(g: Game, r: Resident): void {
 /** 夜明け：主人公が柵の外で夜を越えた（初めての時だけ）。 */
 export function heroDawn(g: Game): void {
   const r = Hero.heroOf(g);
-  if (!r || !r.alive || g.flowing || g.knight.inside != null) return;
+  if (!r || !r.alive || g.flowing || g.body.inside != null) return;
   const s = g.settlement(r.sid);
-  if (s && !inRing(s, g.knight.x, g.knight.y, 0)) first(g, r, 'nightout', '初めて、柵の外で夜を越えた。もう、夜の音を怖がらなかった。');
+  if (s && !inRing(s, g.body.x, g.body.y, 0)) first(g, r, 'nightout', '初めて、柵の外で夜を越えた。もう、夜の音を怖がらなかった。');
 }
 
 // ---- 小さな日常の出来事 ----
@@ -260,9 +260,9 @@ export function moments(g: Game, r: Resident): Moment[] {
 /** 一日に一度ほど、昼の集落の中で、小さな出来事が起きる。大事にしてきたものほど出やすい。 */
 export function daily(g: Game): void {
   const r = Hero.heroOf(g);
-  if (!r || !r.alive || g.flowing || g.night || g.knight.dead) return;
+  if (!r || !r.alive || g.flowing || g.night || g.body.dead) return;
   const s = g.settlement(r.sid);
-  if (!s || !inRing(s, g.knight.x, g.knight.y, 40)) return;
+  if (!s || !inRing(s, g.body.x, g.body.y, 40)) return;
   const dl = dayLen(g.clock.day);
   if (g.clock.t < dl * 0.3 || g.clock.t > dl * 0.8) return;
   const key = `m${g.clock.day}`;

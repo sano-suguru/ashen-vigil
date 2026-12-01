@@ -5,6 +5,7 @@ import type { Game } from './game';
 import type { NpcKnight, Settlement, Undead } from './types';
 import { dist, angleDiff } from '../core/math';
 import { findPath, cellCenter, residentPassable } from '../world/nav';
+import * as Gate from './gate';
 import { dayLen } from './time';
 import { RING_R } from './constants';
 import { chapelOf } from './settlement';
@@ -241,9 +242,11 @@ export function unfold(g: Game, s: Settlement): void {
   }
 }
 
-function move(g: Game, n: NpcKnight, dx: number, dy: number): boolean {
+function move(g: Game, n: NpcKnight, dx: number, dy: number, dt: number): boolean {
   const w = g.world;
   const ox = n.x, oy = n.y;
+  // 閉じた門に突き当たったら、開けてもらう（設計書 §31）。
+  Gate.knockAhead(g, n.x, n.y, dx, dy, dt);
   const trapped = !residentPassable(w, w.cellOf(n.x, n.y));
   if (dx !== 0 && (trapped || residentPassable(w, w.cellOf(n.x + dx, n.y)))) n.x += dx;
   if (dy !== 0 && (trapped || residentPassable(w, w.cellOf(n.x, n.y + dy)))) n.y += dy;
@@ -251,7 +254,7 @@ function move(g: Game, n: NpcKnight, dx: number, dy: number): boolean {
 }
 
 /** 目的地へ歩く。着いたら true。 */
-function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6): boolean {
+function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6, knock = true): boolean {
   const d = dist(n.x, n.y, x, y);
   if (d <= near) { n.moving = false; return true; }
   const key = `${Math.round(x / 16)},${Math.round(y / 16)},${g.world.navVersion}`;
@@ -267,8 +270,9 @@ function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6)
   }
   const dx = tx - n.x, dy = ty - n.y, l = Math.hypot(dx, dy) || 1;
   const step = Math.min(SPEED * dt, l);
-  n.moving = move(g, n, (dx / l) * step, (dy / l) * step);
-  if (!n.moving) n.pathFor = '';
+  n.moving = move(g, n, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
+  // 閉じた門の前で止まっている時は、道を引き直さない（引き直しても同じ道になる）。
+  if (!n.moving && !Gate.gateAhead(g, n.x, n.y, dx, dy)) n.pathFor = '';
   n.facing = Math.atan2(dy, dx);
   n.anim += dt * 7;
   return false;
@@ -310,7 +314,7 @@ export function update(g: Game, dt: number): void {
     // 挑みに出た騎士は、主人公の近くにいる間は集落が畳まれても歩き続ける。主人公が遠ければ、数字で決める（§26 J）。
     if (!g.detailed.has(n.sid)) {
       if (n.assault == null && n.duel == null) continue;
-      if (dist(n.x, n.y, g.knight.x, g.knight.y) > DETAIL_FAR) {
+      if (dist(n.x, n.y, g.body.x, g.body.y) > DETAIL_FAR) {
         const st = g.world.sites[n.assault ?? n.duel!];
         n.duel = undefined;
         if (st && altarUp(g, st) && !n.dead) resolveAssault(g, n, s, st);
@@ -348,7 +352,8 @@ export function update(g: Game, dt: number): void {
     const foe = nearestFoe(g, n, s, night);
     if (foe) {
       const d = dist(n.x, n.y, foe.x, foe.y);
-      if (d > REACH - 4) walk(g, n, foe.x, foe.y, dt, REACH - 6);
+      // 夜は、柵の外の敵のために門を開けさせはしない（§31）。
+      if (d > REACH - 4) walk(g, n, foe.x, foe.y, dt, REACH - 6, !night);
       else {
         n.moving = false;
         n.facing = Math.atan2(foe.y - n.y, foe.x - n.x);
@@ -372,7 +377,7 @@ export function update(g: Game, dt: number): void {
         n.patrol = -1;
         g.report(s, `${s.name}の騎士${n.name}が、${target.name}の祭壇に挑みに出た。`, 'info');
         // 主人公が近くにいれば、ついて行ける（§26 J）。
-        if (dist(n.x, n.y, g.knight.x, g.knight.y) < 400 && !g.knight.dead) {
+        if (dist(n.x, n.y, g.body.x, g.body.y) < 400 && !g.body.dead) {
           g.toasts.push(`騎士${n.name}が${target.name}の祭壇に挑みに出る。後を追えば、共に戦える。`);
         }
       }
@@ -385,7 +390,7 @@ export function update(g: Game, dt: number): void {
         const a = Math.atan2(s.y - st.altarY, s.x - st.altarX);
         if (walk(g, n, st.altarX + Math.cos(a) * 40, st.altarY + Math.sin(a) * 40, dt, 16)) {
           // 主人公がそばにいれば、本当に斬り合う。いなければ数字で決める（§26 J）。
-          if (!g.knight.dead && dist(g.knight.x, g.knight.y, st.altarX, st.altarY) < 400) {
+          if (!g.body.dead && dist(g.body.x, g.body.y, st.altarX, st.altarY) < 400) {
             n.duel = st.id;
             n.assault = undefined;
             n.breakT = 0;
@@ -433,7 +438,7 @@ function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
   const st = g.world.sites[n.duel!];
   const lord = g.undead.find((u) => u.kind === 'altarlord' && u.leash === n.duel && u.deadT <= 0 && u.burnT <= 0);
   const down = g.siteState[st.id].lordDownDay === g.clock.day;
-  if (!altarUp(g, st) || g.night || n.hp < 28 || (!lord && !down && dist(g.knight.x, g.knight.y, st.altarX, st.altarY) > 500)) {
+  if (!altarUp(g, st) || g.night || n.hp < 28 || (!lord && !down && dist(g.body.x, g.body.y, st.altarX, st.altarY) > 500)) {
     n.duel = undefined;
     return false;
   }
@@ -499,7 +504,7 @@ export function armKnights(g: Game): void {
     const s = g.settlement(n.sid);
     if (!s || s.fallen || s.forge || !smithy(g, s) || !hasBlacksmith(g, s)) continue;
     // 主人公の頼みを待たせないよう、主人公の集落では打たない。
-    if (s.id === g.boundSid) continue;
+    if (s.id === g.homeSid) continue;
     const tier = smithy(g, s)?.tier ?? 1;
     for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
       const level = n.gear[slot] + 1;

@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Undead } from '../../src/game/types';
-import type { KnightInput } from '../../src/game/knight';
+import type { BodyInput } from '../../src/game/body';
 import * as UndeadSys from '../../src/game/undead';
 import { USTATS, CART } from '../../src/game/undead';
 import { ringR } from '../../src/game/ring';
@@ -23,7 +23,7 @@ function cartAt(g: Game, d = 200): Undead {
   }
   w.baseVersion++;
   g.navDirty = true;
-  g.knight.x = h.x - 900; g.knight.y = h.y;
+  g.body.x = h.x - 900; g.body.y = h.y;
   return UndeadSys.spawnCart(g, h, { x: h.x + R + d, y: h.y });
 }
 
@@ -93,10 +93,10 @@ describe('死者の荷車', () => {
     const g = newGame();
     const c = cartAt(g);
     for (const p of pullersOf(g, c)) UndeadSys.damageUndead(g, p, 999, 0, 0);
-    g.knight.x = c.x + 10; g.knight.y = c.y;
-    const hp = g.knight.hp;
+    g.body.x = c.x + 10; g.body.y = c.y;
+    const hp = g.body.hp;
     run(g, 3, { keepKnight: false, each: keepNight(g) });
-    expect(g.knight.hp).toBe(hp);
+    expect(g.body.hp).toBe(hp);
   });
 
   test('松明を持った騎士の一撃は、盾の時の倍効く', () => {
@@ -104,12 +104,12 @@ describe('死者の荷車', () => {
       const g = newGame();
       const c = cartAt(g);
       for (const p of pullersOf(g, c)) UndeadSys.damageUndead(g, p, 999, 0, 0);
-      g.knight.offhand = offhand;
-      g.knight.x = c.x - 14; g.knight.y = c.y;
-      const input = (): KnightInput => ({ mx: 0, my: 0, aimX: c.x, aimY: c.y, attack: g.knight.action !== 'attack', block: false, dodge: false, swap: false });
-      const run1 = () => { while (g.knight.action === 'attack') g.update(1 / 20, null); };
+      g.body.offhand = offhand;
+      g.body.x = c.x - 14; g.body.y = c.y;
+      const input = (): BodyInput => ({ mx: 0, my: 0, aimX: c.x, aimY: c.y, attack: g.body.action !== 'attack', block: false, dodge: false, swap: false });
+      const run1 = () => { while (g.body.action === 'attack') g.update(1 / 20, null); };
       run(g, 0.05, { input, each: keepNight(g) });
-      run(g, 1.5, { each: keepNight(g), until: () => g.knight.action !== 'attack' });
+      run(g, 1.5, { each: keepNight(g), until: () => g.body.action !== 'attack' });
       run1();
       return USTATS.cart.hp - c.hp;
     };

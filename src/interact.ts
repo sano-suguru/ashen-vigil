@@ -2,13 +2,13 @@
 import type { Game } from './game/game';
 import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight, Settlement, Corpse, Remains } from './game/types';
 import type { UI, DialogOption } from './ui/ui';
-import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall } from './game/buildings';
+import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall, bodyDist } from './game/buildings';
 import { priorityBlocker, canAfford, priorityCost, priorityName, tier } from './game/village';
 import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, startHerb, lordName, forgeIron, gearName } from './game/expedition';
 import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
 import { personLabel } from './game/lines';
-import { eat, priestHeal } from './game/knight';
+import { eat, priestHeal } from './game/body';
 import { canDeliverAt } from './game/marks';
 import { acceptWanderer, refuseWanderer, follow, followers, askToMove, followMax, TRIP_NAMES } from './game/travel';
 import { chapelOf, watchCount } from './game/settlement';
@@ -26,11 +26,13 @@ import { JOB_SKILL, SKILL_NAMES } from './game/skills';
 import type { Job } from './art/kinds';
 import { settlementAge } from './game/calendar';
 import * as Oath from './game/oath';
+import * as Gate from './game/gate';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
   | { kind: 'npc'; n: NpcKnight }
   | { kind: 'building'; b: Building }
+  | { kind: 'gate'; b: Building }
   | { kind: 'drop'; d: Drop }
   | { kind: 'pile'; i: number; x: number; y: number }
   | { kind: 'altar'; s: Site }
@@ -54,12 +56,11 @@ const RES_NAMES: Record<string, string> = { food: '食料', wood: '木材', ston
 
 function buildingReach(k: { x: number; y: number }, b: Building): number {
   if (isWall(b.type)) return dist(k.x, k.y, b.x, b.y) - b.w / 2;
-  const dx = Math.max(0, Math.abs(k.x - b.x) - b.w / 2), dy = Math.max(0, Math.abs(k.y - b.y) - b.d / 2);
-  return Math.hypot(dx, dy);
+  return bodyDist(b, k.x, k.y);
 }
 
 export function findTarget(g: Game): Target | null {
-  const k = g.knight;
+  const k = g.body;
   if (k.dead) return null;
   if (k.channel) return null;
   const t = findTargetInner(g);
@@ -67,13 +68,13 @@ export function findTarget(g: Game): Target | null {
   if (k.corpse != null) {
     const s = settlementAt(g, k.x, k.y, 10);
     const rite = !!s && g.bOf(s).some((b) => (b.type === 'graveplot' || b.type === 'ashstele' || b.type === 'chapel') && buildingReach(k, b) < 50);
-    if (rite || !t || t.kind === 'building' || t.kind === 'drop' || t.kind === 'pile' || t.kind === 'herb') return { kind: 'lower', s: rite ? s : undefined };
+    if (rite || !t || t.kind === 'building' || t.kind === 'gate' || t.kind === 'drop' || t.kind === 'pile' || t.kind === 'herb') return { kind: 'lower', s: rite ? s : undefined };
   }
   return t;
 }
 
 function findTargetInner(g: Game): Target | null {
-  const k = g.knight;
+  const k = g.body;
   let best: Target | null = null, bd = 22;
   for (const d of g.drops) {
     const dd = dist(k.x, k.y, d.x, d.y);
@@ -165,6 +166,8 @@ function findTargetInner(g: Game): Target | null {
     const d = buildingReach(k, b);
     if (d < bd) { bd = d; best = { kind: 'building', b }; }
   }
+  // 門の前では、開け閉めする（§31）。
+  if (best?.kind === 'building' && Gate.workingGate(best.b)) return { kind: 'gate', b: best.b };
   return best ?? gatherT;
 }
 
@@ -173,7 +176,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   if (t.kind === 'corpse') return { x: t.c.x, y: t.c.y, z: 12, text: t.c.bones ? `F：${Funeral.corpseName(g, t.c)}を調べる` : `F：${Funeral.corpseName(g, t.c)}の亡骸を調べる` };
   if (t.kind === 'remains') return { x: t.r.x, y: t.r.y, z: 10, text: `F：骨を調べる` };
   if (t.kind === 'camp') return { x: t.x, y: t.y, z: 20, text: 'F：野営の跡を調べる' };
-  if (t.kind === 'lower') return { x: g.knight.x, y: g.knight.y, z: 34, text: t.s ? `F：亡骸を下ろす（${t.s.name}で弔ってもらう）` : 'F：亡骸を下ろす' };
+  if (t.kind === 'lower') return { x: g.body.x, y: g.body.y, z: 34, text: t.s ? `F：亡骸を下ろす（${t.s.name}で弔ってもらう）` : 'F：亡骸を下ろす' };
   if (t.kind === 'pile') {
     const k = g.world.piles[t.i]?.kind;
     return { x: t.x, y: t.y, z: 18, text: k === 'scrap' ? 'F：錆びた残骸を漁る' : k === 'arms' ? 'F：武具の残骸を漁る' : 'F：瓦礫を漁る' };
@@ -189,6 +192,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
     const what = r.trip?.waitAt != null ? '流れ者' : r.trip ? TRIP_NAMES[r.trip.kind] : '';
     return { x: r.x, y: r.y, z: 30, text: `F：${what ? what + 'の' : ''}${r.name}と話す` };
   }
+  if (t.kind === 'gate') return { x: t.b.x, y: t.b.y, z: 24, text: t.b.open ? 'F：門を閉める' : 'F：門を開ける' };
   // 運んでいる間に、納められる倉庫・聖堂へ近づいたら、何ができるかの言葉にする（§31）。
   if (canDeliverAt(g, t.b)) return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}に納める` };
   return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}を調べる` };
@@ -216,12 +220,22 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
   }
   if (t.kind === 'place') return inspectPlace(g, ui, t.s);
   if (t.kind === 'npc') return talkNpc(g, ui, t.n);
+  if (t.kind === 'gate') { ui.toast(toggleGate(g, t.b)); return; }
   if (t.kind === 'resident') {
     if (t.r.trip?.waitAt != null) return talkWanderer(g, ui, t.r);
     if (t.r.trip) return talkTraveler(g, ui, t.r);
     return talkResident(g, ui, t.r, hooks);
   }
   return inspectBuilding(g, ui, t.b, hooks);
+}
+
+/** 門を開ける・閉める（§31）。夜に開ければ、閉めるまでアンデッドも通れる。 */
+export function toggleGate(g: Game, b: Building): string {
+  const open = !b.open;
+  Gate.setOpen(g, b, open);
+  g.play('gate', b.x, b.y);
+  if (open) return g.night ? '門を開けた。閉めるまで、闇の者も入ってこられる。' : '門を開けた。';
+  return Gate.passableNow(g, b) ? '門を閉める。門の中の者が出たら閉まる。' : '門を閉めた。';
 }
 
 /** 亡骸を下ろす：弔いの場なら、司祭に任せるか、自分で弔うか（「弔う」30。§26 E）。 */
@@ -251,7 +265,7 @@ function inspectCorpse(g: Game, ui: UI, c: Corpse): void {
   const s = g.settlement(c.sid);
   if (c.staged && s) body.push(`（${s.name}の弔いの場に置かれている。司祭が弔うのを待っている。）`);
   const opts: DialogOption[] = [];
-  const why = g.knight.corpse != null ? 'もう一人を担いでいる' : load(g) > 0 ? '運んでいる物を納めてから' : '';
+  const why = g.body.corpse != null ? 'もう一人を担いでいる' : load(g) > 0 ? '運んでいる物を納めてから' : '';
   opts.push({
     label: '亡骸を担ぐ',
     note: why ? `　― ${why}` : '（集落の墓地か聖堂で下ろすと、そこで弔ってもらえる）',
@@ -271,7 +285,7 @@ function inspectRemains(g: Game, ui: UI, rm: Remains): void {
   const body = r ? [`${r.name}の骨。${personLabel(r.age, r.job, r.sex)}だった。${r.deathDay}日目に死んだ。`, Funeral.restText(g, r) || '弔われないまま、ここで崩れた。'] : [t ? `${t.name}が落ちた頃の、名もない骨。誰にも弔われなかった。` : '誰の骨か、もう分からない。'];
   const site = rm.site != null ? g.world.sites[rm.site] : undefined;
   if (site) body.push(`（弔えば、${site.name}の穢れが ${Miasma.BONE_SUB} 減る。司祭もここへ来て弔える。）`);
-  const why = g.knight.corpse != null ? 'もう一人を担いでいる' : load(g) > 0 ? '運んでいる物を納めてから' : '';
+  const why = g.body.corpse != null ? 'もう一人を担いでいる' : load(g) > 0 ? '運んでいる物を納めてから' : '';
   ui.dialog(Miasma.boneName(g, rm), body, [
     {
       label: '骨を担ぐ',
@@ -366,13 +380,13 @@ function inspectAltarRuin(g: Game, ui: UI, s: Site): void {
 function smithyOptions(g: Game, ui: UI, s: Settlement, b: Building, body: string[]): DialogOption[] {
   const tierN = smithyTier(g, s);
   body.push(`段階：${['', '一', '二', '三'][tierN] ?? '一'}段目${b.upgrade ? `（${['', '', '二', '三'][b.upgrade.to]}段目へ増築中 ${Math.floor(b.upgrade.progress * 100)}%）` : ''}　蓄えの鉄：${Math.floor(s.stock.iron)}`);
-  if (tierN < 3 && !b.upgrade && s.id === g.boundSid) body.push(`増築は掲示板で選ぶ。（${['', '', '二', '三'][tierN + 1]}段目：${costText(SMITHY_UPGRADE[tierN + 1])}）`);
+  if (tierN < 3 && !b.upgrade && s.id === g.homeSid) body.push(`増築は掲示板で選ぶ。（${['', '', '二', '三'][tierN + 1]}段目：${costText(SMITHY_UPGRADE[tierN + 1])}）`);
   if (!hasBlacksmith(g, s)) body.push('鍛冶屋がいない。');
   if (s.forge) {
     const f = s.forge;
     body.push(`鍛冶屋が${GEAR[f.slot][f.level].name}を打っている。（${Math.floor((f.t / f.total) * 100)}%・昼のうちだけ進む）`);
   }
-  const k = g.knight;
+  const k = g.body;
   body.push(`身に着けた物：${(['sword', 'armor', 'shield'] as GearSlot[]).map((sl) => gearName(g, sl)).join('・')}`);
   if (s.kind === 'ironcamp') body.push('鉄掘りの野営地の鍛冶屋は腕がいい。早く、少ない鉄で打つ。');
   const opts: DialogOption[] = [];
@@ -484,7 +498,7 @@ function talkNpc(g: Game, ui: UI, n: NpcKnight): void {
 
 function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void {
   const s = g.settlement(r.sid)!;
-  const bound = s.id === g.boundSid;
+  const bound = s.id === g.homeSid;
   const line = lineFor(g, r);
   const opts: DialogOption[] = [];
   if (bound && r.job === 'watchman' && r.age >= 15) {
@@ -563,7 +577,7 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
     ui.dialog(`${s.name}の${def.name}の跡`, body, [{ label: '立ち去る', action: () => close(ui, g) }]);
     return;
   }
-  const bound = s.id === g.boundSid;
+  const bound = s.id === g.homeSid;
   if (b.type === 'noticeboard') return Oath.canDirect(g, s) ? priorityBoard(g, ui, s) : settlementBoard(g, ui, s);
   if (b.type === 'graveplot' || b.type === 'ashstele') {
     const body = Funeral.graveBody(g, b);
@@ -606,7 +620,7 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
   if (b.type === 'smithy' && usable) opts.push(...smithyOptions(g, ui, s, b, body));
   if ((b.type === 'chapel' || b.type === 'storehouse') && usable) {
     const own = bound ? s : null;
-    const food = (g.knight.carrying.food ?? 0) + (own ? own.stock.food : 0);
+    const food = (g.body.carrying.food ?? 0) + (own ? own.stock.food : 0);
     // 運ぶ・届ける（設計書 §14）。札が「納める」なので、一番上に置く（§31）。
     if (canDeliverAt(g, b)) {
       opts.push({ label: `運んできた物を${s.name}に納める`, note: `（${deliverText(g, s.id)}）`, action: () => { ui.toast(deliver(g, s)); close(ui, g); } });

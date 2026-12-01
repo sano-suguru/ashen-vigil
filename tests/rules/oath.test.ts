@@ -32,14 +32,14 @@ function commoner(): Game {
 
 /** 作業を終わるまで進める（動かずに）。 */
 function finish(g: Game): void {
-  run(g, (g.knight.channel?.total ?? 0) + 0.3);
+  run(g, (g.body.channel?.total ?? 0) + 0.3);
 }
 
 /** 聖堂の前に立つ。 */
 function atChapel(g: Game, s = g.home): void {
   const ch = g.bOf(s).find((b) => b.type === 'chapel')!;
-  g.knight.x = ch.doorX;
-  g.knight.y = ch.doorY + 10;
+  g.body.x = ch.doorX;
+  g.body.y = ch.doorY + 10;
 }
 
 function swear(g: Game, s = g.home): void {
@@ -53,15 +53,15 @@ describe('誓いを立てる（§29）', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
     const s = g.home;
-    expect(g.knight.gear.sword).toBe(0);
+    expect(g.body.gear.sword).toBe(0);
     swear(g);
     expect(r.job).toBe('knight');
     expect(Hero.sworn(g)).toBe(true);
-    expect(g.knight.gear.sword).toBe(Oath.CHAPEL_GEAR.sword);
-    expect(g.knight.gear.armor).toBe(Oath.CHAPEL_GEAR.armor);
+    expect(g.body.gear.sword).toBe(Oath.CHAPEL_GEAR.sword);
+    expect(g.body.gear.armor).toBe(Oath.CHAPEL_GEAR.armor);
     expect(gearName(g, 'sword')).toBe('聖堂の剣');
     expect(gearName(g, 'armor')).toBe('聖堂の鎧');
-    expect(g.knight.maxHp).toBe(70);
+    expect(g.body.maxHp).toBe(70);
     expect(g.rOf(s)).toContain(r);
     const age = r.age;
     Residents.ageUp(g);
@@ -190,9 +190,9 @@ describe('誓いを解く・立て直す（§29）', () => {
     finish(g);
     expect(r.job).toBe('none');
     expect(Hero.sworn(g)).toBe(false);
-    expect(g.knight.gear.sword).toBe(0);
-    expect(g.knight.gear.armor).toBe(0);
-    expect(g.knight.maxHp).toBe(60);
+    expect(g.body.gear.sword).toBe(0);
+    expect(g.body.gear.armor).toBe(0);
+    expect(g.body.maxHp).toBe(60);
     expect(Hero.marked(r, 'unbound')).toBe(1);
     expect(g.home.knightGoneDay).toBe(g.clock.day);
   });
@@ -200,18 +200,18 @@ describe('誓いを解く・立て直す（§29）', () => {
   test('鍛冶場で打ち直した良い武具は、誓いを解いても手元に残る', () => {
     const g = commoner();
     swear(g);
-    g.knight.gear.sword = 2;
+    g.body.gear.sword = 2;
     atChapel(g);
     expect(Work.startUnbind(g)).toBeNull();
     finish(g);
-    expect(g.knight.gear.sword).toBe(2);
-    expect(g.knight.gear.armor).toBe(0);
+    expect(g.body.gear.sword).toBe(2);
+    expect(g.body.gear.armor).toBe(0);
   });
 
   test('誓った聖堂から離れていると解けない', () => {
     const g = commoner();
     swear(g);
-    g.knight.x += 400;
+    g.body.x += 400;
     expect(Work.unbindBlocker(g)).toContain('誓った聖堂');
   });
 
@@ -224,9 +224,9 @@ describe('誓いを解く・立て直す（§29）', () => {
     for (const n of Oath.knightsOf(g, to)) Npc.fall(g, n, '確かめのため');
     swear(g, to);
     expect(r.sid).toBe(to.id);
-    expect(g.boundSid).toBe(to.id);
+    expect(g.homeSid).toBe(to.id);
     expect(Hero.sworn(g)).toBe(true);
-    expect(g.knight.gear.sword).toBe(Oath.CHAPEL_GEAR.sword);
+    expect(g.body.gear.sword).toBe(Oath.CHAPEL_GEAR.sword);
     expect(from.knightGoneDay).toBe(g.clock.day);
     expect(Oath.swornCount(g, from)).toBe(0);
     expect(Oath.swornCount(g, to)).toBe(1);
@@ -238,12 +238,12 @@ describe('誓いを破る（§29）', () => {
   function awayNight(g: Game, harm: boolean): void {
     const s = g.home;
     jumpToDusk(g);
-    g.knight.x = s.x + Oath.AWAY_RANGE + 400;
-    g.knight.y = s.y;
+    g.body.x = s.x + Oath.AWAY_RANGE + 400;
+    g.body.y = s.y;
     run(g, 1);
     if (harm) s.lossDay = g.clock.day;
     jumpToDawn(g);
-    g.knight.x = s.x; g.knight.y = s.y + 40;
+    g.body.x = s.x; g.body.y = s.y + 40;
   }
 
   test('夜に誓った集落を遠く離れ、その夜に人が死ねば、信頼を失う（8 日のあいだ怖がられ、掲示板と迎え入れも使えない）', () => {
@@ -271,7 +271,7 @@ describe('誓いを破る（§29）', () => {
     awayNight(g, true);
     expect(Hero.sworn(g)).toBe(false);
     expect(r.job).toBe('none');
-    expect(g.knight.gear.sword).toBe(0);
+    expect(g.body.gear.sword).toBe(0);
   });
 
   test('昼に離れるのは自由。夜に離れても被害がなければ誓いを破ったことにならない。集落にいた夜の被害も同じ', () => {
@@ -288,9 +288,9 @@ describe('誓いを破る（§29）', () => {
     expect(Oath.distrusted(g, r)).toBe(false);
     // 昼に遠くへ出ても、夜までに戻れば誓いを破ったことにならない。
     toDay(g);
-    g.knight.x += Oath.AWAY_RANGE + 400;
+    g.body.x += Oath.AWAY_RANGE + 400;
     run(g, 1);
-    g.knight.x -= Oath.AWAY_RANGE + 400;
+    g.body.x -= Oath.AWAY_RANGE + 400;
     g.home.lossDay = g.clock.day;
     jumpToDawn(g);
     expect(Oath.distrusted(g, r)).toBe(false);
@@ -302,7 +302,7 @@ describe('誓いを破る（§29）', () => {
     const r = Hero.heroOf(g)!;
     const s = g.home;
     jumpToDusk(g);
-    g.knight.x = s.x + Oath.AWAY_RANGE + 400;
+    g.body.x = s.x + Oath.AWAY_RANGE + 400;
     run(g, 1);
     s.harmDay = g.clock.day;
     jumpToDawn(g);
@@ -336,7 +336,7 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
     const text = Review.continueAs(g, r, sib);
     expect(text).toContain('聖堂の剣と鎧');
     expect(Hero.heroOf(g)).toBe(sib);
-    expect(g.knight.gear.sword).toBe(Oath.CHAPEL_GEAR.sword);
+    expect(g.body.gear.sword).toBe(Oath.CHAPEL_GEAR.sword);
     expect(Hero.sworn(g)).toBe(false);
   });
 
@@ -346,7 +346,7 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
     const { r, other } = withKin(g);
     knockDown(g);
     Review.continueAs(g, r, other);
-    expect(g.knight.gear.sword).toBe(0);
+    expect(g.body.gear.sword).toBe(0);
     expect(g.log.some((l) => l.text.includes('聖堂に返された'))).toBe(true);
   });
 
@@ -370,7 +370,7 @@ describe('騎士の死（§29：死ねば一生が終わる）', () => {
     Review.continueAs(g, r, kr);
     expect(Hero.heroOf(g)).toBe(kr);
     expect(Hero.sworn(g)).toBe(true);
-    expect(g.knight.gear.armor).toBe(2);
+    expect(g.body.gear.armor).toBe(2);
     expect(g.npcs.includes(n)).toBe(false);
     expect(Oath.swornCount(g, s)).toBe(1);
   });

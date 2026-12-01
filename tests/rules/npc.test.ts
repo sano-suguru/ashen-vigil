@@ -108,7 +108,7 @@ describe('NPC の騎士が強くなる（§26 J）', () => {
     const slot = s.forge!.slot, level = s.forge!.level;
     Ex.forgeWork(g, s, 1e6);
     expect(n.gear[slot]).toBe(level);
-    expect(g.knight.gear[slot]).toBe(slot === 'shield' ? 0 : 1); // 主人公の騎士の武具（聖堂の剣と鎧）は変わらない
+    expect(g.body.gear[slot]).toBe(slot === 'shield' ? 0 : 1); // 主人公の騎士の武具（聖堂の剣と鎧）は変わらない
   });
 
   test('「戦う」の技と連れていく見張りで、挑める強さが上がる', () => {
@@ -192,7 +192,7 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     const st = g.world.sites.find((o) => Miasma.altarUp(g, o))!;
     // 祭壇の前に騎士と主人公を置き、挑ませる。
     g.siteState[st.id].guardDay = g.clock.day;
-    g.knight.x = st.altarX + 30; g.knight.y = st.altarY + 150;
+    g.body.x = st.altarX + 30; g.body.y = st.altarY + 150;
     // 詳しさの切り替えが落ち着いてから、騎士を祭壇の前に置いて挑ませる。
     run(g, 1.5);
     g.undead = g.undead.filter((u) => u.leash !== st.id);
