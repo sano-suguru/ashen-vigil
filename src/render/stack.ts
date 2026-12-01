@@ -1,6 +1,6 @@
 // スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の画像に焼き込む。
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。
-import { VoxelModel, hash3, shade } from './voxel';
+import { VoxelModel, hash3, shade, setColorSalt } from './voxel';
 import { buildModel, type ModelName } from '../art/models';
 
 /** 画面の縦のつぶれ（見下ろしの角度）。 */
@@ -8,6 +8,8 @@ export const SQ = 0.5;
 // 焼き込みの細かさ：焼いた絵の 1 画素が、ワールドの 1 単位（人物のドット 1 つ）になるように焼く。
 // 1 ボクセルを scale 単位の大きさで描くモデル（建物は 2.5）は、1 ボクセルを scale 画素で焼く。
 // こうして、建物・木・人物のドットの太さを画面の上でそろえる（設計書 §10）。
+// scale が FINE_FROM 以上の大きなモデルは、1 ボクセルを縦横高さ 2 つずつに割った細かいモデルにしてから焼く（fineModel）。
+const FINE_FROM = 2;
 export const ANGLE_STEPS = 16;
 
 export interface Baked {
@@ -23,13 +25,57 @@ const models = new Map<string, VoxelModel>();
 const baked = new Map<string, Baked>();
 const MAX_BAKED = 900;
 
-export function model(name: ModelName, variant: number): VoxelModel {
-  const key = `${name}:${variant}`;
+/** 覚えておく細かいモデルの数（細かいモデルは元の 8 倍の大きさなので、長く使っていない物から捨てる）。 */
+const MAX_FINE_MODELS = 32;
+
+export function model(name: ModelName, variant: number, fine = 1): VoxelModel {
+  const key = `${name}:${variant}:${fine}`;
   let m = models.get(key);
-  if (!m) {
-    m = buildModel(name, variant);
+  if (m) {
+    models.delete(key);
     models.set(key, m);
+    return m;
   }
+  m = fine > 1 ? fineModel(name, variant) : buildModel(name, variant);
+  models.set(key, m);
+  if (fine > 1) {
+    const fineKeys = [...models.keys()].filter((k) => !k.endsWith(':1'));
+    if (fineKeys.length > MAX_FINE_MODELS) models.delete(fineKeys[0]);
+  }
+  return m;
+}
+
+/**
+ * 細かいモデル：1 ボクセルを縦横高さ 2 つずつに割る。
+ * 同じモデルを色の塩（voxel.ts の setColorSalt）を変えて 8 回組み、割った 8 つのボクセルに 1 組ずつ色を使う。
+ * 形（ボクセルがあるかどうか）は塩 0 の組だけで決めるので形は変わらず、色の選び方（石の色・むら・煤・苔）だけが細かい升目ごとに変わる。
+ * 塩を変えた組でその場所が空なら、塩 0 の組の色を使う。
+ * これで、ボクセルの大きさの色の塊がほどけ、人物のドットと同じ細かさの模様になる（設計書 §10）。
+ */
+export function fineModel(name: ModelName, variant: number): VoxelModel {
+  const parts: VoxelModel[] = [];
+  try {
+    for (let k = 0; k < 8; k++) {
+      setColorSalt(k);
+      parts.push(buildModel(name, variant));
+    }
+  } finally {
+    setColorSalt(0);
+  }
+  const c = parts[0];
+  const m = new VoxelModel(c.w * 2, c.d * 2, c.h * 2);
+  m.fine = 2;
+  for (let z = 0; z < c.h; z++)
+    for (let y = 0; y < c.d; y++)
+      for (let x = 0; x < c.w; x++) {
+        const i = c.idx(x, y, z);
+        if (!c.vox[i]) continue;
+        for (let k = 0; k < 8; k++) {
+          const v = parts[k].vox[i] || c.vox[i];
+          m.vox[m.idx(x * 2 + (k & 1), y * 2 + ((k >> 1) & 1), z * 2 + (k >> 2))] = v;
+        }
+      }
+  for (const l of c.lights) m.light(l.x * 2 + 0.5, l.y * 2 + 0.5, l.z * 2 + 0.5, l.radius * 2);
   return m;
 }
 
@@ -47,13 +93,14 @@ export function getBaked(name: ModelName, variant: number, angle: number, ruin =
   const rq = ruin >= 0.95 ? 4 : Math.min(3, Math.floor(ruin * 4));
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
   const key = `${name}:${variant}:${ai}:${rq}:${cq}:${scale}`;
+  const fine = scale >= FINE_FROM ? 2 : 1;
   let b = baked.get(key);
   if (b) {
     baked.delete(key);
     baked.set(key, b);
     return b;
   }
-  b = bake(model(name, variant), (ai / ANGLE_STEPS) * Math.PI * 2, rq / 4, cq / 8, scale);
+  b = bake(model(name, variant, fine), (ai / ANGLE_STEPS) * Math.PI * 2, rq / 4, cq / 8, scale / fine);
   baked.set(key, b);
   if (baked.size > MAX_BAKED) baked.delete(baked.keys().next().value!);
   return b;
@@ -87,6 +134,8 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   const td = new Uint32Array(m.w * m.d), sd = new Uint32Array(m.w * m.d);
   const od = new Uint8ClampedArray(W * H * 4);
 
+  // 崩れ・焦げの模様は、細かいモデルでも元のボクセルの大きさで決める。
+  const F = m.fine;
   const present = (x: number, y: number, z: number): number => {
     if (z >= topZ || z >= keepH) return 0;
     const v = m.vox[m.idx(x, y, z)];
@@ -94,10 +143,10 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     if (ruin > 0) {
       const hz = z / m.h;
       if (rubble) {
-        if (hash3(x, y, z * 7 + 3) < 0.3) return 0;
+        if (hash3(Math.floor(x / F), Math.floor(y / F), Math.floor(z / F) * 7 + 3) < 0.3) return 0;
       } else {
         // 崩れは塊で起きる。上ほど崩れやすい。
-        const n = noise3(x / 6, y / 6, z / 5, 11);
+        const n = noise3(x / (6 * F), y / (6 * F), z / (5 * F), 11);
         if (n < ruin * (0.15 + 0.75 * hz * hz) - 0.05) return 0;
       }
     }
@@ -112,9 +161,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   const ia = d / det, ib = -cc / det, ic = -b / det, id = a / det;
   const o32 = new Uint32Array(od.buffer);
   // 1 層ぶんの対応（書く画素の位置と、層の中の位置）。層の厚み（lift の差、res が端数なら層ごとに 1 画素違う）は、これを縦にずらして書く。
-  const mapDst = new Int32Array(W * H), mapSrc = new Int32Array(W * H), mapSub = new Int32Array(W * H);
-  // ボクセルの中の細かさ：1 ボクセルを 2 画素以上で焼く大きなモデル（建物など）だけ、ボクセルの中に模様を足す。
-  const detail = res >= 2;
+  const mapDst = new Int32Array(W * H), mapSrc = new Int32Array(W * H);
   const mapLayer = (filled: Uint32Array, off: number): number => {
     const e = ax, f = ay - off;
     let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
@@ -136,12 +183,6 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         const si = (lx | 0) + (ly | 0) * mw;
         if (!filled[si]) continue;
         mapDst[n] = o;
-        if (detail) {
-          // ボクセルの中の位置（細かい升目の番号と、ボクセルの縁にかかるか）。
-          const fu = lx - (lx | 0), fv = ly - (ly | 0);
-          const edge = fu * res < 1 || fv * res < 1 ? 1 : 0;
-          mapSub[n] = ((fu * res) | 0) | (((fv * res) | 0) << 4) | (edge << 8);
-        }
         mapSrc[n++] = si;
       }
     }
@@ -152,7 +193,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     td.fill(0);
     sd.fill(0);
     let any = false;
-    const ground = 0.8 + 0.2 * Math.min(1, z / 6);
+    const ground = 0.8 + 0.2 * Math.min(1, z / (6 * F));
     for (let y = 0; y < m.d; y++)
       for (let x = 0; x < m.w; x++) {
         const v = present(x, y, z);
@@ -161,7 +202,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         let col = v & 0xffffff;
         if (ruin > 0) {
           // 焦げも斑ではなく、煤けた広がりとして。
-          const n = noise3(x / 7, y / 7, z / 6, 29);
+          const n = noise3(x / (7 * F), y / (7 * F), z / (6 * F), 29);
           const burn = Math.max(0, Math.min(1, (ruin * 0.9 - n) * 3));
           if (burn > 0) col = shade(col, 1 - burn * (0.5 + 0.15 * hash3(x, y, z)));
         }
@@ -175,50 +216,17 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     const n = mapLayer(td, lift(z));
     const thick = Math.max(1, lift(z + 1) - lift(z));
     for (let k = 0; k < thick; k++) {
-      const top = k === thick - 1, src = top ? td : sd, shift = k * W;
-      if (!detail) {
-        for (let j = 0; j < n; j++) {
-          const o = mapDst[j] - shift;
-          if (o >= 0) o32[o] = src[mapSrc[j]];
-        }
-        continue;
-      }
+      const src = k === thick - 1 ? td : sd, shift = k * W;
       for (let j = 0; j < n; j++) {
         const o = mapDst[j] - shift;
-        if (o < 0) continue;
-        const si = mapSrc[j], sub = mapSub[j], vx = si % m.w, vy = (si / m.w) | 0;
-        o32[o] = mulRgba(src[si], fineShade(vx, vy, z, sub & 15, (sub >> 4) & 15, k, top, (sub >> 8) & 1, thick));
+        if (o >= 0) o32[o] = src[mapSrc[j]];
       }
     }
   }
   const img = ctx.createImageData(W, H);
   img.data.set(od);
   ctx.putImageData(img, 0, 0);
-  return { canvas: out, ax, ay, h: topZ };
-}
-
-/**
- * ボクセルの中の 1 画素の明るさの倍率（建物など、1 ボクセルを 2 画素以上で焼くモデルだけ）。
- * 模様はモデルの座標に結びつけるので、カメラを回しても同じ所に同じ模様が出る。
- * - 細かい升目ごとのわずかなむら（石の肌・木目）。
- * - ボクセルの境目の一部を暗い目地にする（石積み・板の継ぎ目）。全部に入れると縞になるので、ボクセルごとにまばらに。
- */
-function fineShade(x: number, y: number, z: number, su: number, sv: number, k: number, top: boolean, edge: number, thick: number): number {
-  let f = 1 + (hash3(x * 4 + su, y * 4 + sv, z * 4 + k) - 0.5) * 0.2;
-  if (top) {
-    if (edge && hash3(x, y, z * 3 + 1) < 0.45) f *= 0.84;
-  } else {
-    // 側面：層の下の行を目地に。ずらした縦の目地は、層ごとに互い違い。
-    if (k === 0 && thick > 1 && hash3(x, y, z * 3 + 2) < 0.55) f *= 0.82;
-    else if (edge && ((x + y + z) & 1) === 0 && hash3(x, y, z * 3 + 5) < 0.5) f *= 0.86;
-  }
-  return f;
-}
-
-/** 画素列の 32 ビット RGBA の明るさを f 倍にする（A はそのまま）。 */
-function mulRgba(c: number, f: number): number {
-  const r = Math.min(255, (c & 255) * f) | 0, g = Math.min(255, ((c >>> 8) & 255) * f) | 0, b = Math.min(255, ((c >>> 16) & 255) * f) | 0;
-  return ((c & 0xff000000) | (b << 16) | (g << 8) | r) >>> 0;
+  return { canvas: out, ax, ay, h: topZ / F };
 }
 
 /** 0xRRGGBB を、画素列（リトルエンディアン）に書く 32 ビットの RGBA へ。 */

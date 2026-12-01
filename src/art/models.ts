@@ -3,7 +3,7 @@
 // 柵・石壁・門は x 方向に伸びる（向きは描画側で回す）。扉や窓は主に +y（南）面。
 // 壊れた姿・焼けた姿は描画側で作るので、ここでは無傷の姿だけを組む。
 
-import { VoxelModel, hash3, shade, pick } from '../render/voxel';
+import { VoxelModel, hash3, hash3Plain, shade, pick, saltOffset } from '../render/voxel';
 import { cliff, herb, landmark, townmark, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
 export type ModelName =
@@ -179,7 +179,9 @@ function smooth(t: number): number {
 
 /** 値ノイズ（0..1）。sc が大きいほど模様が大きい。 */
 function vn(x: number, y: number, z: number, sc: number, s = 0): number {
-  const fx = x / sc, fy = y / sc, fz = z / sc;
+  // 細かいモデルを組む時は、受け持つ細かいボクセルの位置で読む（voxel.ts の saltOffset）。
+  const o = saltOffset();
+  const fx = (x + o[0]) / sc, fy = (y + o[1]) / sc, fz = (z + o[2]) / sc;
   const x0 = Math.floor(fx), y0 = Math.floor(fy), z0 = Math.floor(fz);
   const tx = smooth(fx - x0), ty = smooth(fy - y0), tz = smooth(fz - z0);
   let acc = 0;
@@ -187,7 +189,8 @@ function vn(x: number, y: number, z: number, sc: number, s = 0): number {
     for (let dy = 0; dy < 2; dy++)
       for (let dx = 0; dx < 2; dx++) {
         const w = (dx ? tx : 1 - tx) * (dy ? ty : 1 - ty) * (dz ? tz : 1 - tz);
-        acc += w * hh(x0 + dx, y0 + dy, z0 + dz, s);
+        // 大きな模様は、細かいモデルの色の塩（voxel.ts）で変えない（8 組で模様がずれて斑にならないよう）。
+        acc += w * hash3Plain(x0 + dx + s * 977, y0 + dy + s * 331, z0 + dz + s * 613);
       }
   return acc;
 }
