@@ -98,8 +98,8 @@ export function skeleton(pose: SkPose, f: number, r = 1): Model {
   return m;
 }
 
-function build(g: Rig, r: number): Model {
-  const m = new Model(r, MATS, 16, 40);
+function build(g: Rig, r: number, banner = false): Model {
+  const m = new Model(r, MATS, 16, banner ? 48 : 40);
   const hip = 13 - g.crouch, top = hip + 9.5;
   const pelvis: V3 = [0, -0.2, hip];
   const T = (p: V3) => pitch(p, pelvis, g.tilt);
@@ -152,6 +152,7 @@ function build(g: Rig, r: number): Model {
   arm(Part.ArmR, shR, g.handR, -1);
   arm(Part.ArmL, shL, g.handL, 1);
 
+  if (banner) { pole(m, g); } else {
   // 剣：握り（革）・鍔（錆）・刃（鉄の灰色に錆の点）。刃は細い物として拾う。
   const sd = g.sword;
   m.cap(Part.ItemR, add(g.handR, [-sd[0] * 1.6, -sd[1] * 1.6, -sd[2] * 1.6]), g.handR, 0.5, LEATHER);
@@ -174,6 +175,7 @@ function build(g: Rig, r: number): Model {
     void along;
     return Math.floor(side + 8) % 2 ? WOOD : WOOD_D;
   });
+  }
 
   // 首・頭蓋・顎・兜。
   const neck = T([0, 0, top + 0.2]);
@@ -235,6 +237,74 @@ function pile(r: number): Model {
   m.cap(Part.ItemR, [-10, 4, 0.5], [-8.4, 4.6, 0.5], 0.5, LEATHER);
   m.cap(Part.ItemR, [-8, 3.2, 0.5], [-8.6, 5.6, 0.5], 0.5, RUST);
   m.cap(Part.ItemR, [-7.6, 4.8, 0.5], [-0.5, 7.4, 0.5], 0.55, (x, y, z, t) => (t > 0.2 && hsh(x, y, z, 11) < 0.25 ? RUST : BLADE), true);
+  return m;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 旗持ち（ドット絵の undeadPose('banner')・drawItem の banner）：骸骨兵の体で、剣と盾の代わりに右手で長い竿を立てる。
+// 竿の先に横木、色の抜けた赤い軍旗が後ろ（右の後ろ）へ破れて垂れ、歩くとはためく。紋は褪せる。攻撃は左手で掴みかかる。
+// ---------------------------------------------------------------------------------------------
+
+const RAG_RED = 16, MARK = 17;
+MATS[RAG_RED] = { r: ramp(0x5c2a22, 0.16, 0.3) }; // 色の抜けた軍旗
+MATS[MARK] = { r: ramp(0x8a7a5e, 0.15, 0.3) }; // 何の軍だったかも分からない紋
+
+function bannerRig(pose: SkPose, f: number): Rig & { wave: number } {
+  const b = { ...rigOf('walk', 1), handR: [-4.4, 1.3, 14] as V3, handL: [4.4, 1.0, 13.5] as V3, sword: [0, 0, 1] as V3, wave: 0 };
+  switch (pose) {
+    case 'walk': {
+      const w = rigOf('walk', f);
+      return { ...b, stride: w.stride, lift: w.lift, handL: [4.4, 1.0 + [1, 0, -1, 0][f] * 1.4, 13.5], wave: [0, 1, 0, -1][f] };
+    }
+    case 'attack':
+      if (f === 0) return { ...b, tilt: -0.05, handL: [3.6, -1.0, 27] };
+      if (f === 1) return { ...b, crouch: 1, tilt: 0.2, stride: [2, -2], handL: [1.2, 6.2, 16], wave: 1 };
+      return { ...b, tilt: 0.1, stride: [1, -1], handL: [-1.2, 5.6, 12.5] };
+    case 'stagger':
+      return { ...b, tilt: -0.14 - f * 0.08, crouch: f, head: f ? [-0.5, -0.6, -0.8] : [0.6, -0.8, 0], handL: [7.6, 0, 19.5], wave: f ? -1 : 1 };
+    default: return b;
+  }
+}
+
+/** 竿・横木・軍旗。sword を竿の向き（上）として使う。 */
+function pole(m: Model, g: Rig & { wave?: number }): void {
+  const up = norm(g.sword), hd = g.handR, wave = g.wave ?? 0;
+  const top = add(hd, scale(up, 27));
+  m.cap(Part.ItemR, add(hd, scale(up, -6)), top, 0.75, WOOD_D, true);
+  m.ell(Part.ItemR, add(top, scale(up, 0.6)), 0.7, 0.7, 0.8, RUST); // 竿の先の金具
+  const back = norm([-0.62, -0.78, 0]); // 旗がなびく向き（右の後ろ）
+  const bar0 = add(top, scale(up, -0.6)), bar1 = add(bar0, scale(back, 8.4));
+  m.cap(Part.ItemR, bar0, bar1, 0.6, WOOD, true); // 横木
+  const nrm = norm(cross(back, [0, 0, 1]));
+  m.fill(Part.Extra, add(bar0, [-9, -9, -11]), add(bar0, [9, 9, 1]), (x, y, z) => {
+    const d = [x - bar0[0], y - bar0[1], z - bar0[2]];
+    const u = d[0] * back[0] + d[1] * back[1]; // 横木に沿って
+    const dz = -d[2]; // 横木から下へ
+    if (u < 0.4 || u > 8.4 || dz < 0.3) return 0;
+    const i = Math.floor(u);
+    const len = 10 - (hsh(i, 0, 0, 91) < 0.35 ? 2 + Math.floor(hsh(i, 1, 0, 91) * 3) : 0); // 破れて長さが不揃い
+    if (dz > len) return 0;
+    const off = Math.sin(u * 0.9 + wave * 1.3) * 0.8 * Math.min(1, dz / 3); // はためき
+    const a = d[0] * nrm[0] + d[1] * nrm[1] - off;
+    if (Math.abs(a) > 0.65) return 0;
+    if (Math.abs(u - 3.2) < 0.6 && dz > 2.4 && dz < 4.6) return MARK; // 褪せた紋（縦）
+    if (Math.abs(dz - 3.2) < 0.55 && u > 2.4 && u < 4.4) return MARK; // （横）
+    return RAG_RED;
+  });
+}
+
+const bcache = new Map<string, Model>();
+export function bannerSkel(pose: SkPose, f: number, r = 1): Model {
+  const key = `${pose}:${f}:${r}`;
+  let m = bcache.get(key);
+  if (m) return m;
+  if (pose === 'down') {
+    // 倒れ：骨の山の脇に、倒れた竿と、地面に寝た軍旗（ドット絵：骨と横倒しの竿、旗の切れ端）。
+    m = pile(r);
+    m.cap(Part.Extra, [-12, -5, 0.6], [12, -6.5, 0.6], 0.7, WOOD_D, true);
+    m.fill(Part.Extra, [3, -14, 0], [12, -6, 1.6], (x, y, z) => (z < 1.0 && x > 4 && x < 11 && y > -6.6 - (6 - hsh(Math.floor(x), 0, 0, 91) * 2.5) && y < -6.6 ? (Math.abs(x - 7) < 0.6 ? MARK : RAG_RED) : 0));
+  } else m = build(bannerRig(pose, f), r, true);
+  bcache.set(key, m);
   return m;
 }
 
