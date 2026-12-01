@@ -46,8 +46,12 @@ function sickMul(r: Resident): number {
   return r.infectedDay != null ? 0.75 : 1;
 }
 
-export function setTask(r: Resident, kind: TaskKind, x: number, y: number, targetId = -1): Task {
-  r.task = { kind, phase: 0, t: 0, targetId, x, y };
+/**
+ * 仕事を与える。行き先は、いつも人が立てる場所にする（建物の中や柵の上なら、そばの立てる所へずらす。設計書 §31）。
+ */
+export function setTask(g: Game, r: Resident, kind: TaskKind, x: number, y: number, targetId = -1): Task {
+  const p = standPoint(g, x, y);
+  r.task = { kind, phase: 0, t: 0, targetId, x: p.x, y: p.y };
   r.path = [];
   r.pathFor = '';
   return r.task;
@@ -95,12 +99,37 @@ interface WalkMem {
 const walkMem = new WeakMap<Resident, WalkMem>();
 
 /**
- * 目的地へ歩く。着いたら true。
- * 行き先が建物の中など立てない所なら、道探しが代わりに目指す近くの格子に入れば着いたとみなす。
- * 長く（GIVE_UP_SEC 秒）近づけなければ、仕事を諦めて（r.task を空にして）false を返す。
- * 建物や柵はすり抜けない。戸口に入る時は、近くの格子に着いた所で enter が戸口へ移す（設計書 §31）。
+ * 人が立てる場所。(x, y) に立てればそのまま、立てなければ（建物の中・柵の上など）そばの一番近い立てる格子の中心。
+ * そばに立てる所がなければ (x, y) のまま（歩いても着けず、時間切れで諦める）。設計書 §31。
  */
-export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _allowOwner = -1, near = 4): boolean {
+export function standPoint(g: Game, x: number, y: number): { x: number; y: number } {
+  if (canStand(g, x, y)) return { x, y };
+  const k = standCell(g.world, x, y);
+  return k >= 0 ? cellCenter(k) : { x, y };
+}
+
+/** 建物の「立つ所」：戸口の前の歩ける一点。ここに着いてから enter で中に入る（戸口へ移す）。 */
+export function doorSpot(g: Game, b: Building): { x: number; y: number } {
+  return standPoint(g, b.doorX, b.doorY);
+}
+
+/** 建物の立つ所へ歩く。着いたら true。 */
+export function walkToDoor(g: Game, r: Resident, b: Building, dt: number, near = 4): boolean {
+  const p = doorSpot(g, b);
+  return walkTo(g, r, p.x, p.y, dt, near);
+}
+
+/** 決まった場所（持ち場・亡骸のそばなど）の、立てる所へ歩く。着いたら true。 */
+export function walkToSpot(g: Game, r: Resident, x: number, y: number, dt: number, near = 4): boolean {
+  const p = standPoint(g, x, y);
+  return walkTo(g, r, p.x, p.y, dt, near);
+}
+
+/**
+ * 目的地へ歩く。着いたら true。行き先は、呼ぶ側が人の立てる場所で渡す（standPoint・doorSpot。設計書 §31）。
+ * 建物や柵はすり抜けない。長く（GIVE_UP_SEC 秒）近づけなければ、仕事を諦めて（r.task を空にして）false を返す。
+ */
+export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, near = 4): boolean {
   const d = dist(r.x, r.y, x, y);
   if (d <= near) {
     r.moving = false;
@@ -125,15 +154,6 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _
     const c = cellCenter(r.path[0]);
     if (dist(r.x, r.y, c.x, c.y) < 3) r.path.shift();
     else { tx = c.x; ty = c.y; break; }
-  }
-  if (!r.path.length && !residentPassable(w, w.cellOf(x, y))) {
-    // 行き先は立てない所。代わりの格子に入っていれば着いた。
-    const k = w.cellOf(r.x, r.y);
-    if (k === standCell(w, x, y)) {
-      r.moving = false;
-      walkMem.delete(r);
-      return true;
-    }
   }
   // 近づいているか。残りの道が短くなるか、行き先に近づけば、進んでいる。
   if (d < m.best - 2 || (r.path.length && r.path.length < m.bestLen)) {
@@ -320,7 +340,7 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
   // 外の小屋へ出された感染者は、柵の外で夜を明かす（§26 K）。
   if (r.exiled != null) {
     const s = sOf(g, r);
-    if (s) { const p = Events.shedOf(g, s); if (walkTo(g, r, p.x, p.y, dt, -1, 8)) { r.state = 'idle'; r.moving = false; } }
+    if (s) { const p = Events.shedOf(g, s); if (walkToSpot(g, r, p.x, p.y, dt, 8)) { r.state = 'idle'; r.moving = false; } }
     return;
   }
   if (r.task?.kind === 'flee') {
@@ -339,12 +359,12 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
     const s = shelterOf(g, r);
     // 籠もる所がなければ、その場に留まる（歩く姿のまま止まらない）。
     if (!s) { r.moving = false; r.state = 'idle'; return; }
-    setTask(r, 'home', s.doorX, s.doorY, s.id);
+    setTask(g, r, 'home', s.doorX, s.doorY, s.id);
   }
   const t = r.task!;
   const b = g.building(t.targetId);
   if (!b) { r.task = null; return; }
-  if (walkTo(g, r, b.doorX, b.doorY, dt, b.id, 5)) {
+  if (walkToDoor(g, r, b, dt, 5)) {
     if (r.carrying) deposit(g, r);
     enter(g, r, b);
     r.task = null;
@@ -363,7 +383,7 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
   const s = sOf(g, r)!;
   if (r.satiety < 45 && s.stock.food >= 1 && r.task?.kind !== 'eat' && r.task?.kind !== 'flee') {
     const st = storeFor(g, r);
-    if (st) setTask(r, 'eat', st.doorX, st.doorY, st.id);
+    if (st) setTask(g, r, 'eat', st.doorX, st.doorY, st.id);
   }
   if (!r.task) pickDayTask(g, r);
   if (r.task) runTask(g, r, dt);
@@ -378,14 +398,14 @@ function pickDayTask(g: Game, r: Resident): void {
       if (!winter) {
         const farm = pickFarm(g, r);
         // 畑のどこに立つかは、仕事を決めた時に一度だけ決める（毎コマ変えると、そのたびに道を引き直す）。
-        if (farm) { setTask(r, 'farm', farm.x + g.rng.range(-8, 8), farm.y, farm.id); return; }
+        if (farm) { setTask(g, r, 'farm', farm.x + g.rng.range(-8, 8), farm.y, farm.id); return; }
       }
       if (gatherTask(g, r)) return;
       break;
     }
     case 'blacksmith': {
       const sm = smithy(g, s);
-      if (s.forge && sm && isStanding(sm)) { setTask(r, 'forge', sm.doorX, sm.doorY, sm.id); return; }
+      if (s.forge && sm && isStanding(sm)) { setTask(g, r, 'forge', sm.doorX, sm.doorY, sm.id); return; }
       if (gatherTask(g, r)) return;
       break;
     }
@@ -396,7 +416,7 @@ function pickDayTask(g: Game, r: Resident): void {
       break;
     case 'hunter': {
       const an = pickAnimal(g, r);
-      if (an) { setTask(r, 'hunt', an.x, an.y, an.id); return; }
+      if (an) { setTask(g, r, 'hunt', an.x, an.y, an.id); return; }
       if (gatherTask(g, r)) return;
       break;
     }
@@ -404,7 +424,7 @@ function pickDayTask(g: Game, r: Resident): void {
       const b = chooseConstruction(g, s);
       if (b) {
         const p = workSpot(g, b);
-        setTask(r, 'build', p.x, p.y, b.id);
+        setTask(g, r, 'build', p.x, p.y, b.id);
         return;
       }
       if (corpseTask(g, r, false)) return;
@@ -415,10 +435,10 @@ function pickDayTask(g: Game, r: Resident): void {
       // 薬師：感染した人を薬草で治す。なければ遠くの沼まで薬草を摘みに行く（§26 G）。
       const cost = Jobs.herbCost(g, s);
       const sick = g.rOf(s).filter((o) => o.infectedDay != null && o.inside == null && s.stock.herb >= cost && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
-      if (sick.length) { setTask(r, 'heal', sick[0].x, sick[0].y, sick[0].id); return; }
+      if (sick.length) { setTask(g, r, 'heal', sick[0].x, sick[0].y, sick[0].id); return; }
       if (s.stock.herb < 12) {
         const h = nearestProp(g, r, 'herb', 900);
-        if (h != null) { const p = g.world.props[h]; setTask(r, 'chop', p.x, p.y + 5, h); return; }
+        if (h != null) { const p = g.world.props[h]; setTask(g, r, 'chop', p.x, p.y + 5, h); return; }
       }
       if (gatherTask(g, r)) return;
       break;
@@ -427,7 +447,7 @@ function pickDayTask(g: Game, r: Resident): void {
       // 墓守：亡骸を運び、墓地を整える。
       if (corpseTask(g, r, false)) return;
       const plot = g.bOf(s).find((b) => b.type === 'graveplot' && isStanding(b));
-      if (plot && g.rng.chance(0.6)) { setTask(r, 'pray', plot.x + g.rng.range(-14, 14), plot.y + g.rng.range(8, 16), plot.id); return; }
+      if (plot && g.rng.chance(0.6)) { setTask(g, r, 'pray', plot.x + g.rng.range(-14, 14), plot.y + g.rng.range(8, 16), plot.id); return; }
       if (gatherTask(g, r)) return;
       break;
     }
@@ -447,7 +467,7 @@ function pickDayTask(g: Game, r: Resident): void {
       const sick = g.rOf(s).filter((o) => o.infectedDay != null && o.inside == null && (s.stock.herb >= 1 || o.treatedDay == null) && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
       if (sick.length) {
         const o = sick.sort((a, b) => (a.infectedDay ?? 0) - (b.infectedDay ?? 0))[0];
-        setTask(r, 'heal', o.x, o.y, o.id);
+        setTask(g, r, 'heal', o.x, o.y, o.id);
         return;
       }
       // 亡骸を弔う。
@@ -457,11 +477,11 @@ function pickDayTask(g: Game, r: Resident): void {
       const hurt = g.rOf(s).filter((o) => o.id !== r.id && o.hp < 70 && o.inside == null && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
       if (hurt.length) {
         const o = hurt.sort((a, b) => a.hp - b.hp)[0];
-        setTask(r, 'heal', o.x, o.y, o.id);
+        setTask(g, r, 'heal', o.x, o.y, o.id);
         return;
       }
       const ch = chapelOf(g, s);
-      if (ch) { setTask(r, 'pray', ch.doorX + g.rng.range(-12, 12), ch.doorY + g.rng.range(4, 14), ch.id); return; }
+      if (ch) { setTask(g, r, 'pray', ch.doorX + g.rng.range(-12, 12), ch.doorY + g.rng.range(4, 14), ch.id); return; }
       break;
     }
   }
@@ -473,7 +493,7 @@ function pickDayTask(g: Game, r: Resident): void {
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(10, far);
     return { x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d };
   }, (x, y) => dist(x, y, s.x, s.y) <= ringR(s) - 20) ?? { x: s.x, y: s.y + 40 };
-  setTask(r, 'wander', p.x, p.y);
+  setTask(g, r, 'wander', p.x, p.y);
 }
 
 /**
@@ -501,7 +521,7 @@ function cleanseTask(g: Game, r: Resident): boolean {
   if (!site) return false;
   r.cleanseDay = g.clock.day;
   const a = Math.atan2(s.y - site.y, s.x - site.x);
-  setTask(r, 'cleanse', site.x + Math.cos(a) * site.r * 0.3, site.y + Math.sin(a) * site.r * 0.3, site.id);
+  setTask(g, r, 'cleanse', site.x + Math.cos(a) * site.r * 0.3, site.y + Math.sin(a) * site.r * 0.3, site.id);
   g.report(s, `${s.id === g.boundSid ? '' : s.name + 'の'}司祭${r.name}が、${site.name}へ清めに出向いた。`, 'info');
   return true;
 }
@@ -529,8 +549,8 @@ function corpseTask(g: Game, r: Resident, asPriest: boolean): boolean {
       }
       return false;
     }
-    if (c.staged && canRite) { setTask(r, 'rite', c.x, c.y, c.id); return true; }
-    if (!c.staged) { setTask(r, 'haul', c.x, c.y, c.id); return true; }
+    if (c.staged && canRite) { setTask(g, r, 'rite', c.x, c.y, c.id); return true; }
+    if (!c.staged) { setTask(g, r, 'haul', c.x, c.y, c.id); return true; }
   }
   return false;
 }
@@ -552,7 +572,7 @@ function gatherTask(g: Game, r: Resident): boolean {
   // 沼の近くなら薬草も摘む（高床の村ほどよく摘む。設計書 §17）。
   if (st.herb < 8 && g.rng.chance(home.kind === 'stilt' ? 0.45 : 0.15)) {
     const h = nearestProp(g, r, 'herb');
-    if (h != null) { const p = g.world.props[h]; setTask(r, 'chop', p.x, p.y + 5, h); return true; }
+    if (h != null) { const p = g.world.props[h]; setTask(g, r, 'chop', p.x, p.y + 5, h); return true; }
   }
   // 石切りの砦村は石を、木こりの村は木を多めに。
   const ratio = home.kind === 'stonefort' ? 0.8 : home.kind === 'woodcut' ? 2.6 : 1.6;
@@ -561,7 +581,7 @@ function gatherTask(g: Game, r: Resident): boolean {
   const idx = nearestProp(g, r, kind) ?? nearestProp(g, r, kind === 'rock' ? 'tree' : 'rock');
   if (idx == null) return false;
   const p = g.world.props[idx];
-  setTask(r, p.kind === 'rock' ? 'mine' : 'chop', p.x, p.y + 6, idx);
+  setTask(g, r, p.kind === 'rock' ? 'mine' : 'chop', p.x, p.y + 6, idx);
   return true;
 }
 
@@ -585,7 +605,7 @@ function salvageTask(g: Game, r: Resident): boolean {
   const p = ruins.length ? ruins[g.rng.int(0, ruins.length - 1)] : null;
   const a = g.rng.range(0, Math.PI * 2);
   const x = p ? p.x + Math.cos(a) * 24 : s.x + Math.cos(a) * 20, y = p ? p.y + Math.sin(a) * 24 : s.y + Math.sin(a) * 20;
-  setTask(r, 'salvage', x, y, best);
+  setTask(g, r, 'salvage', x, y, best);
   return true;
 }
 
@@ -652,7 +672,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
     case 'eat': {
       const b = g.building(t.targetId);
       if (!b) { r.task = null; return; }
-      if (walkTo(g, r, b.doorX, b.doorY, dt, b.id, 6)) {
+      if (walkToDoor(g, r, b, dt, 6)) {
         if (r.carrying) deposit(g, r);
         if (home.stock.food >= 1) {
           home.stock.food -= 1;
@@ -668,7 +688,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const p = g.world.props[t.targetId];
       if (t.phase === 0) {
         if (!p || p.amount <= 0) { r.task = null; return; }
-        if (walkTo(g, r, t.x, t.y, dt, -1, 7)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 7)) { t.phase = 1; t.t = 0; }
         return;
       }
       if (t.phase === 1) {
@@ -700,7 +720,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const b = g.building(t.targetId);
       if (!b || b.progress < 1) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, -1, 10)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 10)) { t.phase = 1; t.t = 0; }
         return;
       }
       if (t.phase === 1) {
@@ -735,7 +755,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const an = g.animals.find((a) => a.id === t.targetId);
       if (!an) { r.task = null; return; }
       if (an.state === 'down') {
-        if (walkTo(g, r, an.x, an.y, dt, -1, 6)) {
+        if (walkTo(g, r, an.x, an.y, dt, 6)) {
           const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt') * yieldMul(r, 'hunt'));
           Events.first(g, r, 'hunt', '初めて、自分の矢で獲物を仕留めた。');
           g.animals = g.animals.filter((a) => a !== an);
@@ -750,7 +770,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (d > 70 || t.phase === 0) {
         if (d <= 70) { t.phase = 1; t.t = 0; }
         else {
-          walkTo(g, r, an.x, an.y, dt, -1, 60);
+          walkTo(g, r, an.x, an.y, dt, 60);
           t.t += dt;
           if (t.t > 40) r.task = null;
         }
@@ -775,7 +795,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const b = g.building(t.targetId);
       if (!b || !isStanding(b) || !home.forge || g.night) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, b.doorX, b.doorY, dt, b.id, 8)) { t.phase = 1; t.t = 0; }
+        if (walkToDoor(g, r, b, dt, 8)) { t.phase = 1; t.t = 0; }
         return;
       }
       r.state = 'work';
@@ -800,7 +820,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (t.phase === 2) { carryHome(g, r, dt); return; }
       if (!s || !s.purified || st.wood + st.stone <= 0) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, -1, 8)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 8)) { t.phase = 1; t.t = 0; }
         else if ((r.pathFail ?? 0) > 2) r.task = null;
         return;
       }
@@ -830,7 +850,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const repairing = b.progress >= 1;
       if (repairing && !b.broken && b.hp >= b.maxHp) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, b.id, 8)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 8)) { t.phase = 1; t.t = 0; }
         return;
       }
       r.state = 'work';
@@ -865,7 +885,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const o = g.resident(t.targetId);
       if (!o || !o.alive || o.inside != null) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, o.x, o.y, dt, -1, 10)) { t.phase = 1; t.t = 0; }
+        if (walkTo(g, r, o.x, o.y, dt, 10)) { t.phase = 1; t.t = 0; }
         else if (dist(t.x, t.y, o.x, o.y) > 20) { t.x = o.x; t.y = o.y; r.pathFor = ''; }
         return;
       }
@@ -888,13 +908,13 @@ function runTask(g: Game, r: Resident, dt: number): void {
       // 今夜起き上がる亡骸が集落にあれば、そちらを先に（引き返す）。
       if (Funeral.corpsesOf(g, home).some((c) => c.riseDay <= g.clock.day)) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, -1, 14)) { t.phase = 1; t.t = 0; t.n = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 14)) { t.phase = 1; t.t = 0; t.n = 0; }
         else if ((r.pathFail ?? 0) > 2) r.task = null;
         return;
       }
       if (t.phase === 1) {
         const bone = (t.n ?? 0) < 2 ? Miasma.bonesOf(g, site).sort((a, b) => dist(a.x, a.y, r.x, r.y) - dist(b.x, b.y, r.x, r.y))[0] : undefined;
-        if (bone && dist(bone.x, bone.y, r.x, r.y) > 10) { walkTo(g, r, bone.x, bone.y + 6, dt, -1, 8); return; }
+        if (bone && dist(bone.x, bone.y, r.x, r.y) > 10) { walkToSpot(g, r, bone.x, bone.y + 6, dt, 8); return; }
         r.state = 'work';
         r.moving = false;
         r.anim += dt * 2;
@@ -917,24 +937,25 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const c = Funeral.corpseOf(g, t.targetId);
       if (!c || (c.carrier != null && c.carrier !== r.id) || c.sid !== home.id) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, c.x, c.y, dt, -1, 8)) {
+        if (walkToSpot(g, r, c.x, c.y, dt, 8)) {
           const hasPriest = g.rOf(home).some((o) => o.job === 'priest' && o.age >= 15);
           const kind = Funeral.riteKind(g, home, c, hasPriest);
           if (!kind) { r.task = null; return; }
           const p = Funeral.riteSpot(g, home, kind);
           c.carrier = r.id;
-          t.phase = 2; t.x = p.x; t.y = p.y;
+          const q = standPoint(g, p.x, p.y);
+          t.phase = 2; t.x = q.x; t.y = q.y;
           r.pathFor = '';
           g.play('pick_up', r.x, r.y, 0.3);
         } else if ((r.pathFail ?? 0) > 2) r.task = null;
         return;
       }
-      if (walkTo(g, r, t.x, t.y, dt, -1, 6)) {
+      if (walkTo(g, r, t.x, t.y, dt, 6)) {
         c.carrier = undefined;
         c.x = t.x; c.y = t.y;
         c.staged = true;
         const hasPriest = g.rOf(home).some((o) => o.job === 'priest' && o.age >= 15);
-        if (r.job === 'priest' || !hasPriest) setTask(r, 'rite', c.x, c.y, c.id);
+        if (r.job === 'priest' || !hasPriest) setTask(g, r, 'rite', c.x, c.y, c.id);
         else r.task = null;
       }
       return;
@@ -943,7 +964,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const c = Funeral.corpseOf(g, t.targetId);
       if (!c || c.carrier != null || c.sid !== home.id) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, c.x, c.y + 6, dt, -1, 8)) { t.phase = 1; t.t = 0; }
+        if (walkToSpot(g, r, c.x, c.y + 6, dt, 8)) { t.phase = 1; t.t = 0; }
         return;
       }
       r.state = 'work';
@@ -1003,7 +1024,7 @@ function runUpgrade(g: Game, r: Resident, b: Building, dt: number): void {
   const home = sOf(g, r)!;
   if (!payUpgrade(home, b)) { r.task = null; idleFor(g, r); return; }
   if (t.phase === 0) {
-    if (walkTo(g, r, t.x, t.y, dt, b.id, 8)) { t.phase = 1; t.t = 0; }
+    if (walkTo(g, r, t.x, t.y, dt, 8)) { t.phase = 1; t.t = 0; }
     return;
   }
   r.state = 'work';
@@ -1027,7 +1048,7 @@ function idleFor(g: Game, r: Resident): void {
   const home = g.building(r.homeId) ?? chapelOf(g, sOf(g, r));
   if (!home) return;
   const p = standSpotNear(g, () => ({ x: home.doorX + g.rng.range(-20, 20), y: home.doorY + g.rng.range(5, 25) })) ?? { x: home.doorX, y: home.doorY };
-  setTask(r, 'wander', p.x, p.y);
+  setTask(g, r, 'wander', p.x, p.y);
 }
 
 function carryHome(g: Game, r: Resident, dt: number): void {
@@ -1039,7 +1060,7 @@ function carryHome(g: Game, r: Resident, dt: number): void {
     t.targetId = st.id; t.x = st.doorX; t.y = st.doorY;
     return;
   }
-  if (walkTo(g, r, b.doorX, b.doorY, dt, b.id, 6)) {
+  if (walkToDoor(g, r, b, dt, 6)) {
     deposit(g, r);
     r.task = null;
   }
@@ -1101,8 +1122,8 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     if (g.clock.t < dayLen(g.clock.day) * 0.4) {
       if (r.inside == null) {
         const s = shelterOf(g, r);
-        if (s && (!r.task || r.task.kind !== 'home')) setTask(r, 'home', s.doorX, s.doorY, s.id);
-        if (s && walkTo(g, r, s.doorX, s.doorY, dt, s.id, 5)) { enter(g, r, s); r.task = null; }
+        if (s && (!r.task || r.task.kind !== 'home')) setTask(g, r, 'home', s.doorX, s.doorY, s.id);
+        if (s && walkToDoor(g, r, s, dt, 5)) { enter(g, r, s); r.task = null; }
       }
       return true;
     }
@@ -1115,7 +1136,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     const ch = chapelOf(g, home);
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s) {
-      if (walkTo(g, r, s.doorX, s.doorY, dt, s.id, 5)) enter(g, r, s);
+      if (walkToDoor(g, r, s, dt, 5)) enter(g, r, s);
     }
     return true;
   }
@@ -1149,7 +1170,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
       }
       return true;
     }
-    if (fd > 26) walkTo(g, r, foe.x, foe.y, dt, -1, 24);
+    if (fd > 26) walkTo(g, r, foe.x, foe.y, dt, 24);
     else {
       r.moving = false;
       faceToward(r, foe.x, foe.y);
@@ -1158,7 +1179,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     return true;
   }
   r.attackT = 0;
-  if (walkTo(g, r, post.x, post.y, dt, -1, 5)) {
+  if (walkToSpot(g, r, post.x, post.y, dt, 5)) {
     r.state = 'idle';
     const dx = post.x - home.x, dy = post.y - home.y;
     faceToward(r, post.x + dx, post.y + dy);
@@ -1197,7 +1218,7 @@ function flee(g: Game, r: Resident): void {
   if (!s) return;
   const ch = chapelOf(g, s);
   const target = ch && isStanding(ch) ? ch : shelterOf(g, r);
-  if (target) setTask(r, 'flee', target.doorX, target.doorY, target.id);
+  if (target) setTask(g, r, 'flee', target.doorX, target.doorY, target.id);
 }
 
 /** 建物が破られた。中の住民は逃げ出す。 */
@@ -1213,7 +1234,7 @@ export function evacuate(g: Game, b: Building): void {
     const ch = chapelOf(g, s);
     let to = ch && isStanding(ch) && ch !== b ? ch : undefined;
     if (!to) to = g.bOf(s).find((o) => o !== b && isStanding(o) && (o.type === 'house' || o.type === 'storehouse'));
-    if (to) setTask(r, 'flee', to.doorX, to.doorY, to.id);
+    if (to) setTask(g, r, 'flee', to.doorX, to.doorY, to.id);
   }
   b.occupants = [];
 }
