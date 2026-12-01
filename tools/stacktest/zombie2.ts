@@ -10,7 +10,13 @@
 import { hash3 } from '../../src/render/voxel';
 import { SQ } from '../../src/render/stack';
 
-export interface BakeOpts { ramp: boolean; lines: boolean; thin: boolean; features: boolean }
+export interface BakeOpts {
+  ramp: boolean; lines: boolean; thin: boolean; features: boolean;
+  /** ちらつき対策：ss 倍の細かさで重ねて多数決でまとめる（1 で使わない）。 */
+  ss?: number;
+  /** ちらつき対策：輪郭の 1 画素の出っ張りと欠けを均す。 */
+  clean?: boolean;
+}
 export const ALL: BakeOpts = { ramp: true, lines: true, thin: true, features: true };
 export const NONE: BakeOpts = { ramp: false, lines: false, thin: false, features: false };
 
@@ -167,7 +173,7 @@ export interface Baked { canvas: HTMLCanvasElement; ax: number; ay: number; ppu:
 const bcache = new Map<string, Baked>();
 
 export function bakeZombie(m: Zombie, angle: number, o: BakeOpts, P = 1): Baked {
-  const key = `${m.r}:${zcacheKey(m)}:${angle.toFixed(4)}:${+o.ramp}${+o.lines}${+o.thin}${+o.features}:${P}`;
+  const key = `${m.r}:${zcacheKey(m)}:${angle.toFixed(4)}:${+o.ramp}${+o.lines}${+o.thin}${+o.features}:${o.ss ?? 1}:${+!!o.clean}:${P}`;
   const hit = bcache.get(key);
   if (hit) return hit;
   const c = Math.cos(angle), s = Math.sin(angle);
@@ -212,32 +218,62 @@ export function bakeZombie(m: Zombie, angle: number, o: BakeOpts, P = 1): Baked 
       }
 
   // 層を下から順に重ねる。奥行き（手前ほど大きい）と、どのボクセルかも覚えておく。
+  // ss > 1 の時は ss 倍の細かさで重ねてから、ss×ss の区画ごとに多数決で 1 画素へまとめる。
+  const S = Math.max(1, o.ss ?? 1);
+  const RW = W * S, RH = H * S, RAX = ax * S, RAY = ay * S, RP = P * S;
+  const rcol = S === 1 ? col : new Uint32Array(RW * RH);
+  const rdep = S === 1 ? dep : new Float32Array(RW * RH).fill(-1e9);
+  const ridx = S === 1 ? idx : new Int32Array(RW * RH).fill(-1);
   const sub = [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]];
   for (let z = 0; z < m.h; z++) {
-    const off = z * P;
-    for (let Y = 0; Y < H; Y++) {
-      for (let X = 0; X < W; X++) {
+    const off = z * RP;
+    for (let Y = 0; Y < RH; Y++) {
+      for (let X = 0; X < RW; X++) {
         const look = (fx: number, fy: number) => {
-          const u = (X + fx - ax) / P, v = (Y + fy - ay + off) / (P * SQ);
+          const u = (X + fx - RAX) / RP, v = (Y + fy - RAY + off) / (RP * SQ);
           const mx = Math.floor(u * c + v * s + hw), my = Math.floor(-u * s + v * c + hd);
           if (mx < 0 || my < 0 || mx >= m.w || my >= m.d) return -1;
           const at = m.idx(mx, my, z);
           return m.mat[at] ? at : -1;
         };
         let at = look(0.5, 0.5);
-        if (at < 0 && o.thin) for (const [a, b] of sub) { const t = look(0.5 + a, 0.5 + b); if (t >= 0 && m.thin[t]) { at = t; break; } }
+        if (at < 0 && o.thin && S === 1) for (const [a, b] of sub) { const t = look(0.5 + a, 0.5 + b); if (t >= 0 && m.thin[t]) { at = t; break; } }
         if (at < 0) continue;
         const mx = at % m.w, my = Math.floor(at / m.w) % m.d;
         const vv = (mx + 0.5 - hw) * s + (my + 0.5 - hd) * c; // 画面の下向き（手前）の位置
         const dpt = (vv * cosE + (z + 0.5) * SQ) / m.r;
-        for (let k = 0; k < P; k++) {
-          const p = X + (Y - k) * W;
+        for (let k = 0; k < RP; k++) {
+          const p = X + (Y - k) * RW;
           if (Y - k < 0) continue;
-          col[p] = lit[at]; dep[p] = dpt; idx[p] = at;
+          rcol[p] = lit[at]; rdep[p] = dpt; ridx[p] = at;
         }
       }
     }
   }
+  if (S > 1) {
+    // 多数決：区画の半分以上が埋まっていれば塗る。色は区画の中で一番多い色（細い物は 1 つでも掛かれば残す）。
+    const need = (S * S) / 2;
+    const count = new Map<number, number>();
+    for (let Y = 0; Y < H; Y++)
+      for (let X = 0; X < W; X++) {
+        count.clear();
+        let n = 0, best = -1, bestN = 0, thin = -1;
+        for (let j = 0; j < S; j++)
+          for (let i = 0; i < S; i++) {
+            const q = X * S + i + (Y * S + j) * RW;
+            if (ridx[q] < 0) continue;
+            n++;
+            if (m.thin[ridx[q]]) thin = q;
+            const k = rcol[q], cn = (count.get(k) ?? 0) + 1;
+            count.set(k, cn);
+            if (cn > bestN) { bestN = cn; best = q; }
+          }
+        if (n < need) { if (thin < 0 || !o.thin) continue; best = thin; }
+        const p = X + Y * W;
+        col[p] = rcol[best]; dep[p] = rdep[best]; idx[p] = ridx[best];
+      }
+  }
+  if (o.clean) cleanSilhouette(col, dep, idx, W, H, m);
 
   // 目鼻の置き直し：見えている向きで、手前に隠す物がなければ 1 画素置く。
   if (o.features) {
@@ -286,6 +322,32 @@ export function bakeZombie(m: Zombie, angle: number, o: BakeOpts, P = 1): Baked 
   const b = { canvas: cv, ax, ay, ppu: m.r * P };
   bcache.set(key, b);
   return b;
+}
+
+/**
+ * 輪郭を均す。回すたびに出たり消えたりしやすいのは、輪郭の 1 画素の出っ張りと欠け。
+ * 欠け（4 方向のうち 3 つ以上が埋まった空き）は埋め、出っ張り（埋まった隣が 1 つ以下）は削る。
+ * 細い物（指）と目鼻の素材は残す。
+ */
+function cleanSilhouette(col: Uint32Array, dep: Float32Array, idx: Int32Array, W: number, H: number, m: Zombie): void {
+  const src = idx.slice();
+  for (let Y = 1; Y < H - 1; Y++)
+    for (let X = 1; X < W - 1; X++) {
+      const p = X + Y * W, nb = [p - 1, p + 1, p - W, p + W];
+      const filled = nb.filter((q) => src[q] >= 0);
+      if (src[p] < 0) {
+        if (filled.length < 3) continue;
+        // 埋める色は、横の隣を優先（縦に借りると層の段がずれる）。
+        const q = src[p - 1] >= 0 ? p - 1 : src[p + 1] >= 0 ? p + 1 : filled[0];
+        col[p] = col[q]; dep[p] = dep[q]; idx[p] = src[q];
+      } else if (filled.length <= 1) {
+        const at = src[p];
+        if (m.thin[at] || m.mat[at] === M.Eye) continue;
+        const diag = [p - W - 1, p - W + 1, p + W - 1, p + W + 1].filter((q) => src[q] >= 0).length;
+        if (filled.length + diag > 2) continue;
+        col[p] = 0; dep[p] = -1e9; idx[p] = -1;
+      }
+    }
 }
 
 const zid = new WeakMap<Zombie, number>();

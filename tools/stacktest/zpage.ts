@@ -3,6 +3,7 @@ import { zombie, bakeZombie, ALL, NONE, type BakeOpts } from './zombie2';
 import { person, bakePerson } from './people';
 import { undeadSprite, type Dir, type Sprite } from '../../src/art/pixels';
 import { SQ } from '../../src/render/stack';
+import { nextStep, type Policy } from './facing';
 
 const BG = '#16151a', GROUND = '#2b2a22', INK = '#d8ceb8', GOLD = '#c8a860', DIM = '#8a8478';
 const FONT = `'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif`;
@@ -171,11 +172,157 @@ function live(c: HTMLCanvasElement) {
   requestAnimationFrame(frame);
 }
 
+// ---------------------------------------------------------------------------------------------
+// ちらつき対策の比べ
+// ---------------------------------------------------------------------------------------------
+
+const FIXES: [string, BakeOpts][] = [
+  ['対策なし', ALL],
+  ['多数決 2 倍', { ...ALL, ss: 2 }],
+  ['多数決 3 倍', { ...ALL, ss: 3 }],
+  ['輪郭を均す', { ...ALL, clean: true }],
+  ['多数決 3 倍＋均す', { ...ALL, ss: 3, clean: true }],
+];
+
+/**
+ * ちらつきの量。止まった姿（歩き 0 コマ目）を n 段で一回りさせ、
+ *   変わる：隣の角度で色が変わる画素（輪郭の内外も含む）の、人物の画素数に対する割合
+ *   戻る：一つ前と一つ後が同じなのに、その角度だけ違う画素（すぐ戻る＝ちらつき）の割合
+ */
+export function flicker(o: BakeOpts, n: number, maskOnly = false): { change: number; back: number } {
+  const frames: Uint32Array[] = [];
+  let area = 0;
+  for (let i = 0; i < n; i++) {
+    const b = bakeZombie(zombie(1, 0), (-i / n) * Math.PI * 2, o);
+    const d = b.canvas.getContext('2d')!.getImageData(0, 0, b.canvas.width, b.canvas.height).data;
+    const u = new Uint32Array(d.buffer.slice(0));
+    // 輪郭だけを見る時は、縁取り（外側の暗い 1 画素）を含めた「何かある／ない」だけにする。
+    if (maskOnly) for (let p = 0; p < u.length; p++) u[p] = u[p] ? 1 : 0;
+    frames.push(u);
+    for (const v of u) if (v) area++;
+  }
+  area /= n;
+  let change = 0, back = 0;
+  for (let i = 0; i < n; i++) {
+    const a = frames[(i + n - 1) % n], b = frames[i], c2 = frames[(i + 1) % n];
+    for (let p = 0; p < b.length; p++) {
+      if (b[p] !== c2[p]) change++;
+      if (a[p] === c2[p] && a[p] !== b[p]) back++;
+    }
+  }
+  return { change: change / n / area, back: back / n / area };
+}
+
+/** 対策ごとに、16 方向を一列に並べ、ちらつきの量を添える。 */
+function fixes(c: HTMLCanvasElement) {
+  const Z = 4, colW = 17 * Z, rowH = 30 * Z + 20, left = 230, top = 84;
+  const W = left + 16 * colW + 10, H = top + FIXES.length * rowH + 10;
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H);
+  text(ctx, '輪郭のちらつき対策（止まった姿を 16 方向に回す）', 14, 14, GOLD, 20);
+  text(ctx, '変わる：隣の向きで色が変わる画素の割合（人物の画素数に対して）。戻る：前後の向きと違う画素がその向きだけに出る割合（64 段で測る）', 14, 46, DIM, 13);
+  const res: { name: string; change16: number; back64: number; mask16: number; maskBack64: number }[] = [];
+  FIXES.forEach(([name, o], i) => {
+    const y0 = top + i * rowH;
+    ctx.fillStyle = i % 2 ? '#1b1a20' : BG; ctx.fillRect(0, y0, W, rowH);
+    const f16 = flicker(o, 16), f64 = flicker(o, 64), m16 = flicker(o, 16, true), m64 = flicker(o, 64, true);
+    res.push({ name, change16: f16.change, back64: f64.back, mask16: m16.change, maskBack64: m64.back });
+    text(ctx, name, 14, y0 + 30, INK, 16);
+    text(ctx, `変わる ${(f16.change * 100).toFixed(0)}%（16 方向）`, 14, y0 + 56, DIM, 13);
+    text(ctx, `戻る ${(f64.back * 100).toFixed(1)}%（64 段）`, 14, y0 + 76, DIM, 13);
+    for (let j = 0; j < 16; j++) {
+      const x = left + colW * (j + 0.5), y = y0 + rowH - 10;
+      shadow(ctx, x, y, 4 * Z);
+      drawV2(ctx, (-j / 16) * Math.PI * 2, 0, x, y, Z, o);
+    }
+  });
+  (window as any).results = res;
+}
+
+/** 連番用：対策ごとに横に並べて回す。 */
+function fixSpin(c: HTMLCanvasElement) {
+  const Z = 5, colW = 21 * Z, W = colW * FIXES.length, H = 32 * Z + 30;
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d')!;
+  (window as any).spinFrame = (i: number) => {
+    const angle = (-i / 64) * Math.PI * 2;
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = GROUND; ctx.fillRect(0, 0, W, H);
+    const y = 30 * Z;
+    FIXES.forEach(([name, o], k) => {
+      const x = colW * (k + 0.5);
+      shadow(ctx, x, y, 5 * Z);
+      drawV2(ctx, angle, 0, x, y, Z, o);
+      ctx.textAlign = 'center'; text(ctx, name, x, y + 10, DIM, 13); ctx.textAlign = 'left';
+    });
+  };
+}
+
+/**
+ * 向きの切り替え方を、同じ歩き方で比べる。歩く向きは斜め（4 方向の境目のすぐ脇）から、ゆっくり曲がる。
+ * 時々 1 コマだけ向きが跳ねる（ゲームの流れ場の歩きで実際に起きていた、-137° と -110° の行き来）。
+ */
+const TURN_FPS = 20, TURN_LEN = 120;
+function heading(i: number): number {
+  const t = i / TURN_FPS;
+  const base = -137 + Math.max(0, t - 2) * 18;
+  const blip = Math.sin(i * 12.9898) * 43758.5453 % 1;
+  return ((Math.abs(blip) < 0.09 ? base + 26 : base) * Math.PI) / 180;
+}
+const TURN_POLICIES: [string, Policy | null][] = [
+  ['今（4 方向）', null],
+  ['16 方向・そのまま', { name: '', n: 16, slack: 0, onFrame: false }],
+  ['16 方向・対策あり', { name: '', n: 16, slack: 0.35, onFrame: true, smooth: 0.3 }],
+];
+function turns(c: HTMLCanvasElement) {
+  const Z = 5, colW = 30 * Z, W = colW * 3, H = 32 * Z + 50;
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d')!;
+  (window as any).frameCount = TURN_LEN;
+  (window as any).spinFrame = (i: number) => {
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = GROUND; ctx.fillRect(0, 0, W, H);
+    const y = 30 * Z;
+    const anim = (k: number) => Math.floor((k / TURN_FPS) * 5) & 3;
+    TURN_POLICIES.forEach(([name, p], col) => {
+      const x = colW * (col + 0.5);
+      shadow(ctx, x, y, 5 * Z);
+      // 0 コマ目から今まで、切り替え方を順に当てて今の向きを求める（向きは前のコマに依る）。
+      let cur: number | null = null, vx = 0, vy = 0, frame = -1, flips = 0, last: number | null = null;
+      for (let k = 0; k <= i; k++) {
+        let a = heading(k);
+        if (!p) {
+          const d: Dir = Math.abs(Math.cos(a)) > Math.abs(Math.sin(a)) ? (Math.cos(a) < 0 ? 1 : 2) : Math.sin(a) < 0 ? 3 : 0;
+          if (last != null && d !== last) flips++;
+          last = d; cur = d;
+          continue;
+        }
+        if (p.smooth) { const kk = k === 0 ? 1 : 1 - Math.exp(-1 / TURN_FPS / p.smooth); vx += (Math.cos(a) - vx) * kk; vy += (Math.sin(a) - vy) * kk; a = Math.atan2(vy, vx); }
+        const want = nextStep(cur, a, p), f = anim(k), fc = f !== frame;
+        frame = f;
+        if (want !== cur && (!p.onFrame || cur == null || fc)) { if (cur != null) flips++; cur = want; }
+      }
+      const f = anim(i);
+      if (!p) drawSprite(ctx, cur as Dir, f, x, y, Z);
+      else drawV2(ctx, ((cur as number) / p.n) * Math.PI * 2 - Math.PI / 2, f, x, y, Z);
+      ctx.textAlign = 'center';
+      text(ctx, name, x, y + 10, DIM, 13);
+      text(ctx, `切り替わり ${flips} 回`, x, y + 30, flips > 12 ? '#d98a6a' : '#a9c48a', 13);
+      ctx.textAlign = 'left';
+    });
+  };
+}
+
 const view = new URLSearchParams(location.search).get('view');
 const c = document.getElementById('c') as HTMLCanvasElement;
 if (view === 'sheet') sheet(c);
 else if (view === 'scene') scene(c);
 else if (view === 'spin') spin(c);
+else if (view === 'fixes') fixes(c);
+else if (view === 'fixspin') fixSpin(c);
+else if (view === 'turns') turns(c);
 else live(c);
 if (view) { c.style.width = c.width + 'px'; document.getElementById('ui')?.remove(); document.querySelector('p')?.remove(); }
 (window as any).done = true;
