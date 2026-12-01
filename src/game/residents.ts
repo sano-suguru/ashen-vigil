@@ -1100,7 +1100,7 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
     return;
   }
   // 屍者に噛まれると、4 割で感染する（骸骨兵・死霊では感染しない。設計書 §19）。
-  if (by === 'zombie' || by === 'bloated' || by === 'hanged') Funeral.maybeInfect(g, r); // 膨れ屍・吊られ屍も屍者の仲間（噛まれると感染する）
+  if (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog') Funeral.maybeInfect(g, r); // 膨れ屍・吊られ屍も屍者の仲間（噛まれると感染する）
   if (r.inside == null && r.job !== 'watchman') flee(g, r);
 }
 

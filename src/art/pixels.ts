@@ -25,7 +25,7 @@ export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' 
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type KnightPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
 export type ResidentPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
-export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse';
+export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog';
 /** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */
 export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';
 export type UndeadPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
@@ -2245,6 +2245,127 @@ function drawHorse(b: Buf, v: View, pose: UndeadPose, f: number): void {
   });
 }
 
+// 屍犬（設計書 §28）：飢えて死んだ犬の骸。屍馬と同じ腐れの色（斑の皮・裂けた肉・骨）。
+// 背骨と肋が皮を突き上げ、首の毛は逆立ち、唇は腐れ落ちて歯茎と牙がむき出し。片目だけ白く光り、片耳は千切れ、尾は骨だけ。
+const DOG_GUM = hex('#7a3a34');
+
+function drawDog(b: Buf, v: View, pose: UndeadPose, f: number): void {
+  const H = HORSE, Bn = BONE, FL = HORSE_FLESH;
+  if (pose === 'down') {
+    part(b, (t) => {
+      t.ell(0, -2.5, 7, 2, (_x, y) => (y <= -4 ? H[1] : H[2]));
+      for (let x = -3; x <= 3; x += 2) t.p(x, -3, Bn[2]);
+      t.line(-6, -2, -10, -1, H[2]); t.p(-11, -1, Bn[1]); t.p(-10, -2, Bn[0]); // 地に伏した頭と牙
+      t.line(4, -1, 7, 0, H[3]); t.line(-3, -1, -5, 0, H[3]);
+      t.line(7, -3, 10, -2, Bn[2]);
+      rotHide(t, 131);
+    });
+    return;
+  }
+  const crouch = pose === 'attack' && f === 0; // 身を沈める（飛びかかる予兆）
+  const leap = pose === 'attack' && f === 1; // 跳ぶ
+  const bite = pose === 'attack' && f === 2; // 噛みつく
+  const yelp = pose === 'stagger';
+  const by = crouch ? 3 : leap ? -4 : yelp ? 1 : 0;
+  if (v === 1) {
+    // 横向き（左向き）。頭を低く下げ、肩を怒らせる。
+    // 肩が盛り上がって胸は深く、腹は骨と皮だけに細く巻き上がる（飢えた犬の形）
+    const top = (x: number) => (x <= -6 ? -10 : x <= -3 ? -12 : x <= 0 ? -11 : -10) + by;
+    const bot = (x: number) => (x <= -4 ? -5 : x <= -2 ? -6 : x <= 4 ? -8 : -7) + by;
+    const leg = (t: Buf, far: boolean, hind: boolean) => {
+      const C = far ? H[3] : H[1], D = far ? H[3] : H[2];
+      const x0 = hind ? (far ? 5 : 4) : (far ? -4 : -5);
+      let sw = 0, up = 0;
+      if (pose === 'walk') { const k = wrap(f + (hind ? 2 : 0) + (far ? 1 : 0), 4); sw = [-2, 0, 2, 0][k]; up = k === 1 ? 1 : 0; }
+      if (leap) { sw = hind ? 4 : -4; up = 2; }
+      if (crouch) sw = hind ? -1 : 1;
+      const y0 = bot(x0);
+      if (hind) {
+        // 後脚：腿から飛節で後ろへ折れ、細い管が前へ戻る（近い一本は骨だけ）
+        const hx = x0 + 2 + Math.round(sw / 3), hy = -3 - up + (crouch ? 1 : 0);
+        t.line(x0, y0, hx, hy, C); t.line(x0 - 1, y0, hx - 1, hy, C);
+        t.line(hx, hy, x0 + sw, -1 - up, !far ? Bn[2] : D);
+        t.p(x0 + sw - 1, -1 - up, HOOF);
+        return;
+      }
+      t.line(x0, y0, x0 + sw, -1 - up, C);
+      t.p(x0 + sw, -1 - up, HOOF); t.p(x0 + sw - 1, -1 - up, HOOF);
+    };
+    part(b, (t) => { leg(t, true, false); leg(t, true, true); rotHide(t, 133); });
+    part(b, (t) => {
+      for (let x = -6; x <= 6; x++) for (let y = top(x); y <= bot(x); y++) {
+        let c = y === top(x) ? H[0] : y === bot(x) ? H[2] : H[1];
+        if (hash(x, y, 135) < 0.06) c = H[3];
+        t.p(x, y, c);
+      }
+      // 肋が皮を突き上げ、脇腹の裂け目から肉がのぞく
+      for (const rx of [-3, -1, 1]) t.line(rx, top(rx) + 1, rx - 1, bot(rx) - 1, H[3]);
+      for (const rx of [-3, -1]) t.p(rx, top(rx) + 2, Bn[2]);
+      t.p(1, bot(1) - 1, FL[2]); t.p(2, bot(2) - 1, FL[2]); t.p(2, bot(2), FL[3]);
+      // 背骨の節と、骨盤のかど
+      for (const x of [-4, 0, 4]) t.p(x, top(x) - 1, Bn[2]); // 背骨の節（少なく、のこぎりの歯に見えないように）
+      t.p(5, top(5), Bn[1]);
+      // 尾：骨だけ。後ろへ下がる
+      const tw = pose === 'walk' ? f % 2 : 0;
+      for (let i = 1; i <= 4; i++) t.p(6 + i, top(6) + Math.floor(i * 0.8) + (i > 2 ? tw : 0), i % 2 ? Bn[1] : Bn[2]);
+      // 首：肩から前下へ、太く。毛が逆立つ
+      const hx = (bite ? -13 : leap ? -12 : -11), hy = (crouch ? -8 : bite ? -10 : leap ? -12 : -10) + by - (crouch ? 3 : 0) + (yelp ? -2 : 0);
+      t.line(-6, top(-6), hx + 2, hy, H[1]); t.line(-6, top(-6) + 1, hx + 2, hy + 1, H[1]); t.line(-6, top(-6) + 3, hx + 3, hy + 3, H[2]);
+      t.p(-7, top(-6) - 1, H[3]); t.p(-8, top(-6) - 1, H[2]); // 首の後ろの逆立った毛（ひと房）
+      // 頭：細長い鼻面。唇が腐れ落ちて、歯茎と牙がむき出し。
+      t.rect(hx, hy, 3, 3, H[1]); t.hl(hx, hx + 2, hy, H[0]);
+      const mouth = bite || leap ? 1 : 0; // 噛む時は口が開く
+      t.hl(hx - 4, hx - 1, hy + 1, H[1]); // 鼻面の上
+      t.hl(hx - 4, hx - 1, hy + 2, DOG_GUM); // むき出しの歯茎
+      t.p(hx - 4, hy + 3, Bn[0]); t.p(hx - 2, hy + 3, Bn[0]); // 上の牙
+      t.hl(hx - 4, hx - 1, hy + 3 + mouth, H[2]); t.p(hx - 3, hy + 3 + mouth, Bn[1]); // 下顎と牙
+      if (mouth) t.p(hx - 2, hy + 3, SLIT);
+      t.p(hx - 5, hy + 1, SLIT); // 鼻先
+      t.p(hx + 1, hy + 1, HORSE_EYE); t.p(hx + 1, hy, HORSE_GLOW); // 片目だけ白く光る
+      t.p(hx + 2, hy - 1, H[1]); t.p(hx + 2, hy - 2, H[2]); // 立った耳（もう片方は千切れて見えない）
+      rotHide(t, 137);
+    });
+    part(b, (t) => { leg(t, false, false); leg(t, false, true); rotHide(t, 139); });
+    return;
+  }
+  // 正面・背面
+  const front = v === 0;
+  part(b, (t) => {
+    for (const x of front ? [-3, 2] : [-3, 2]) {
+      const up = pose === 'walk' && wrap(f + (x < 0 ? 0 : 2), 4) === 1 ? 1 : 0;
+      const spread = leap ? (x < 0 ? -1 : 1) : 0;
+      t.line(x, -6 + by, x + spread, -1 - up, H[2]);
+      t.p(x + spread, -1 - up, HOOF);
+      if (!front && x < 0) t.p(x, -3, Bn[2]); // 骨のぞく飛節
+    }
+    for (const x of [-2, 1]) t.vl(x, -5 + by, -1, H[3]); // 奥の脚
+    rotHide(t, 141);
+  });
+  part(b, (t) => {
+    // 胴：肩を怒らせた胸（背面は尻）。背骨の節が出る
+    t.ell(-0.5, -8.5 + by, 3.8, 2.8, (_x, _y, u, w) => (u * -0.6 + w * -0.8 > 0.5 ? H[0] : u > 0.5 || w > 0.5 ? H[2] : H[1]));
+    t.p(-1, -11 + by, Bn[2]); t.p(0, -11 + by, Bn[1]);
+    if (front) {
+      // 頭：低く突き出し、むき出しの歯茎と牙、片目だけ光る、片耳は千切れて短い
+      const hy = (crouch ? -6 : leap ? -12 : -9) + by;
+      t.rect(-2, hy - 3, 4, 3, H[1]); t.hl(-2, 1, hy - 3, H[0]);
+      t.hl(-2, 1, hy, DOG_GUM); t.p(-2, hy + 1, Bn[0]); t.p(1, hy + 1, Bn[0]); t.p(-1, hy + 1, Bn[1]); t.p(0, hy + 1, Bn[1]); // 牙
+      if (bite || leap) t.hl(-1, 0, hy + 2, SLIT);
+      t.p(-2, hy - 2, HORSE_EYE); t.p(-3, hy - 2, HORSE_GLOW); t.p(1, hy - 2, H[3]); // 片目
+      t.p(-3, hy - 4, H[1]); t.p(-3, hy - 5, H[2]); t.p(2, hy - 4, H[2]); // 耳
+      for (const x of [-3, 2]) t.p(x, hy - 3 + 1, H[3]); // 逆立った毛
+      t.p(1, -7 + by, FL[2]); t.p(1, -6 + by, FL[3]); // 胸の裂け目
+    } else {
+      // 背面：骨だけの尾が垂れ、尻の肉が抜けて骨盤がのぞく。頭と耳が肩の上に少し
+      t.p(-1, -10 + by, Bn[1]);
+      for (let i = 0; i < 4; i++) t.p(-1 + (i > 1 && pose === 'walk' ? f % 2 : 0), -9 + by + i, i % 2 ? Bn[2] : Bn[1]);
+      t.p(-3, -9 + by, FL[2]); t.p(2, -9 + by, Bn[2]);
+      t.p(-3, -13 + by, H[2]); t.p(2, -13 + by, H[2]); t.hl(-2, 1, -12 + by, H[2]);
+    }
+    rotHide(t, 143);
+  });
+}
+
 /** 吊られ屍の装い（屍者の装いを、首を吊られた肌の色にしたもの）。 */
 function hangG(): Garb {
   return { ...ZOMBIE_G, skin: HANG_SKIN, sleeve: HANG_SKIN, hair: ramp('#2a2626') };
@@ -2417,6 +2538,8 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
     drawWraith(b, v, pose, f);
   } else if (kind === 'horse') {
     drawHorse(b, v, pose, f);
+  } else if (kind === 'dog') {
+    drawDog(b, v, pose, f);
   } else if (kind === 'hanged') {
     const g = hangG();
     if (pose === 'down') lieDown(b, (s) => drawHuman(s, g, { ...RIG_ZOMBIE, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);

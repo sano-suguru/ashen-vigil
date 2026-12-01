@@ -58,11 +58,16 @@ export const USTATS: Record<UndeadKind, UStat> = {
   // 吊られ屍（設計書 §28）：森の木に吊られて待ち、真下に来た者へ落ちてくる。落ちた後は屍者と同じく歩く。
   hanged: { name: '吊られ屍', hp: 60, guard: 0, speed: 13, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 1 },
   // 屍馬（設計書 §28）：ふだんはゆっくり歩き、ひらけた所で獲物を見つけると、嘶いてからまっすぐ突進する。
+  // 屍犬（設計書 §28）：一匹は弱く速い。群れで回り込み、身を沈めてから飛びかかる。火を怖がる。
+  dog: { name: '屍犬', hp: 30, guard: 0, speed: 30, dmg: 12, bdmg: 1, wind: 0.3, cd: 1.0, range: 14, cost: 1 },
   horse: { name: '屍馬', hp: 90, guard: 0, speed: 18, dmg: 12, bdmg: 4, wind: 0.6, cd: 1.4, range: 20, cost: 3 },
 };
 
 /** 旗持ちの骸骨の旗（設計書 §28）：まわりのアンデッドが勢いづく。 */
 export const RALLY = { r: 90, speed: 1.2, dmg: 1.25, shaken: 1.5, keepBack: 40, flee: 70 };
+
+/** 屍犬の群れ（設計書 §28）。ring は回り込む半径、lunge は飛びかかる間合い、light はこれより明るい所に入らない。 */
+export const PACK = { ring: 46, lunge: 40, crouch: 0.3, leap: 0.25, leapSpeed: 150, bite: 10, light: 0.3, torchKeep: 64, flankMax: 3, fleeTime: 6 };
 
 /** 屍馬の突進（設計書 §28）。dmgMul は屍者（12）の倍、wallDmg は突っ込んだ柵や建物への傷。 */
 export const CHARGE = { min: 60, max: 140, rear: 0.7, speed: 4, time: 1.5, dmgMul: 2, hit: 12, knock: 28, down: 2.5, rest: 1.5, cd: 3, wallDmg: 60, blockMul: 2.5 };
@@ -332,6 +337,13 @@ function updateSpawning(g: Game, dt: number): void {
     if (kind !== 'wraith' && g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = s.x; y = s.y; }
     // 吊られ屍：深い森から来る群れの、屍者の枠の 2 割。場所と集落の間の森の木に吊られて待つ（設計書 §28）。
     kind = promoteHorse(g, raid, s, ageOf(g, st), kind);
+    // 屍犬：三〜四匹の群れで、まとめて出る。
+    const packN = kind === 'zombie' ? dogPackSize(g, raid, s, ageOf(g, st)) : 0;
+    if (packN > 0) {
+      spawnPack(g, st, s, packN);
+      raid.spawned += packN * USTATS.dog.cost;
+      continue;
+    }
     const hangAt = kind === 'zombie' ? hangSpot(g, s, st) : null;
     if (hangAt) { kind = 'hanged'; x = hangAt.x; y = hangAt.y; }
     let v: UndeadVariant | undefined = kind === 'zombie' ? variantFor(g, s.biome, x, y) : undefined;
@@ -362,6 +374,128 @@ export function foldRaid(g: Game, s: Settlement): void {
 }
 
 // ---- 毎 tick ----
+
+/** 屍犬の群れの大きさ：廃村と古戦場から来る群れの、屍者の枠の 6%。5 日目から。一つの襲撃に群れは二つまで。出ないなら 0。 */
+export function dogPackSize(g: Game, raid: { packs?: number }, site: { kind?: string; biome?: number }, age: number): number {
+  if (age < 5 || (raid.packs ?? 0) >= 2) return 0;
+  if (site.kind !== 'ruin' && site.biome !== B_BATTLE) return 0;
+  if (!g.rng.chance(0.06)) return 0;
+  raid.packs = (raid.packs ?? 0) + 1;
+  return g.rng.int(3, 4);
+}
+
+let packSeq = 1;
+/** 屍犬の群れを、場所のそばにまとめて出す。受け持ちの向きは、正面・左・右・背後。 */
+export function spawnPack(g: Game, st: { id: number }, site: { x: number; y: number; r: number }, n: number): Undead[] {
+  const id = packSeq++;
+  const slots = [0, 2.1, -2.1, Math.PI];
+  const out: Undead[] = [];
+  for (let i = 0; i < n; i++) {
+    let x = site.x + g.rng.range(-20, 20), y = site.y + g.rng.range(-20, 20);
+    if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = site.x; y = site.y; }
+    const u = spawn(g, 'dog', x, y, (site as { id?: number }).id ?? -1);
+    u.sid = st.id;
+    u.pack = id; u.packN = n; u.slot = slots[i % slots.length];
+    out.push(u);
+  }
+  return out;
+}
+
+/** 屍犬の的（騎士・住民）の位置。 */
+function dogTarget(g: Game, u: Undead): { x: number; y: number; knight: boolean; r?: Resident } | null {
+  if (u.targetKind === 'knight' && !gone(g.knight)) return { x: g.knight.x, y: g.knight.y, knight: true };
+  if (u.targetKind === 'resident') {
+    const r = g.resident(u.targetId);
+    if (r && r.alive && r.inside == null) return { x: r.x, y: r.y, knight: false, r };
+  }
+  return null;
+}
+
+/** 屍犬を動かす。ふつうの歩き方をさせないなら true。 */
+function dogBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
+  const step = (tx: number, ty: number, sp: number) => {
+    const dx = tx - u.x, dy = ty - u.y, l = Math.hypot(dx, dy);
+    if (l < 0.5) { u.moving = false; return; }
+    const m = Math.min(l, sp * dt);
+    moveUndead(g, u, (dx / l) * m, (dy / l) * m);
+    faceTo(u, dx, dy);
+    u.moving = true;
+    u.anim += dt;
+  };
+  // 群れが半分倒れたら、残りは逃げ出して闇へ去る。
+  if (u.flee != null) {
+    u.flee += dt;
+    const k = g.knight, st = g.settlement(u.sid);
+    const from = st ?? k;
+    const dx = u.x - from.x, dy = u.y - from.y, l = Math.hypot(dx, dy) || 1;
+    step(u.x + (dx / l) * 50, u.y + (dy / l) * 50, speed * 1.2);
+    if (u.flee > PACK.fleeTime) { u.hp = 0; u.deadT = 9; } // 闇へ去った（骨も残さない）
+    return true;
+  }
+  if (u.pack != null && u.packN) {
+    const alive = g.undead.filter((o) => o.pack === u.pack && o.deadT <= 0 && o.burnT <= 0 && o.hp > 0).length;
+    if (alive <= u.packN / 2) {
+      for (const o of g.undead) if (o.pack === u.pack && o.deadT <= 0) { o.flee = 0; o.crouchT = 0; o.leapT = 0; }
+      return true;
+    }
+  }
+  // 跳んでいる：まっすぐ跳び、当たれば噛みつく。
+  if ((u.leapT ?? 0) > 0) {
+    u.leapT! -= dt;
+    const t = dogTarget(g, u);
+    const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
+    moveUndead(g, u, dx * PACK.leapSpeed * dt, dy * PACK.leapSpeed * dt);
+    u.moving = true;
+    if (t && dist(u.x, u.y, t.x, t.y) < PACK.bite) {
+      const dmg = USTATS.dog.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1);
+      if (t.knight) hurtKnight(g, dmg, u.x, u.y, 1, u.kind);
+      else if (t.r) hurtResident(g, t.r, dmg, u.kind);
+      u.leapT = 0;
+      u.cooldown = USTATS.dog.cd;
+      u.flankT = 0;
+    }
+    if (u.leapT! <= 0) { u.leapT = 0; u.cooldown = Math.max(u.cooldown, USTATS.dog.cd); }
+    return true;
+  }
+  // 身を沈めている（飛びかかる予兆）
+  if ((u.crouchT ?? 0) > 0) {
+    u.crouchT! -= dt;
+    u.moving = false;
+    if (u.crouchT! <= 0) { u.crouchT = 0; u.leapT = PACK.leap; }
+    return true;
+  }
+  const t = dogTarget(g, u);
+  if (!t) return false; // 的がなければ、ふつうに集落へ向かう
+  // 火を怖がる：灯りの中に入らず、松明を持った騎士には近づかない。
+  const k = g.knight;
+  const torch = !gone(k) && k.offhand === 'torch' && dist(u.x, u.y, k.x, k.y) < PACK.torchKeep;
+  if (lightAt(g, u.x, u.y) > PACK.light || torch) {
+    const fx = torch ? k.x : t.x, fy = torch ? k.y : t.y;
+    const dx = u.x - fx, dy = u.y - fy, l = Math.hypot(dx, dy) || 1;
+    step(u.x + (dx / l) * 20, u.y + (dy / l) * 20, speed);
+    faceTo(u, fx - u.x, fy - u.y);
+    u.flankT = 0;
+    return true;
+  }
+  // 回り込む：群れの頭（いちばん番号の若い犬）が来た向きを正面とし、受け持ちの向きの輪の上へ。
+  const lead = g.undead.find((o) => o.pack === u.pack && o.deadT <= 0 && o.hp > 0) ?? u;
+  const base = Math.atan2(lead.y - t.y, lead.x - t.x) + (lead === u ? 0 : 0);
+  const a = base + (u.slot ?? 0);
+  const px = t.x + Math.cos(a) * PACK.ring, py = t.y + Math.sin(a) * PACK.ring;
+  u.flankT = (u.flankT ?? 0) + dt;
+  const d = dist(u.x, u.y, t.x, t.y);
+  const inPlace = dist(u.x, u.y, px, py) < 12 || u.flankT > PACK.flankMax;
+  if (inPlace && d < PACK.lunge + 12 && u.cooldown <= 0 && clearLine(g, u.x, u.y, t.x, t.y)) {
+    // 身を沈めて、跳ぶ向きを決める
+    const l = d || 1;
+    u.dashX = (t.x - u.x) / l; u.dashY = (t.y - u.y) / l;
+    faceTo(u, t.x - u.x, t.y - u.y);
+    u.crouchT = PACK.crouch;
+    return true;
+  }
+  step(inPlace ? t.x : px, inPlace ? t.y : py, speed);
+  return true;
+}
 
 /** 屍馬：古戦場と農地から来る群れの、屍者の枠の 8%。6 日目から。一つの群れに三体まで（設計書 §28）。 */
 export function promoteHorse(g: Game, raid: { horses?: number }, site: { biome?: number }, age: number, kind: UndeadKind): UndeadKind {
@@ -612,6 +746,8 @@ export function update(g: Game, dt: number): void {
     // 沼では屍者も足を取られる（死霊は浮いているので遅くならない）。
     let speed = USTATS[u.kind].speed * (u.spd ?? 1) * (u.kind === 'wraith' ? 1 : g.world.walkMul(u.x, u.y));
     if (u.rally) speed *= RALLY.speed;
+    // 屍犬：群れで回り込み、身を沈めて飛びかかる。火を怖がり、群れが半分倒れると逃げる。
+    if (u.kind === 'dog' && dogBehaviour(g, u, dt, speed)) continue;
     // 旗持ちの骸骨は前に出ず、仲間の後ろに付く。騎士が近づくと下がる。
     if (u.kind === 'banner' && u.leash == null && bannerHold(g, u, dt, speed)) continue;
     // 死霊は灯りの近くで弱る。

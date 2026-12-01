@@ -279,7 +279,7 @@ export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, b
   }
   applyDamage(g, dmg);
   // 騎士でない者は、屍者に噛まれると住民と同じく感染することがある（§26 F）。
-  if (!k.dead && !Hero.sworn(g) && (by === 'zombie' || by === 'bloated' || by === 'hanged')) {
+  if (!k.dead && !Hero.sworn(g) && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) {
     const r = Hero.heroOf(g);
     if (r) maybeInfect(g, r);
   }
