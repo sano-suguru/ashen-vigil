@@ -10,7 +10,7 @@ import { isStanding, isGate } from './buildings';
 import { graveplots, freePlot, ashStele, corpseOf } from './funeral';
 import { followers } from './travel';
 import { dist } from '../core/math';
-import { deliverable } from './expedition';
+import { deliverable, RES_ORDER } from './expedition';
 
 export type MarkIcon = keyof Stock | 'corpse' | 'people';
 
@@ -30,7 +30,6 @@ export interface Destinations {
   arrow: Mark | null;
 }
 
-const RES_ORDER: (keyof Stock)[] = ['iron', 'food', 'herb', 'wood', 'stone'];
 
 /** 印を浮かべる高さ（建物の絵の上）。 */
 const Z: Partial<Record<Building['type'], number>> = { chapel: 74, storehouse: 50, graveplot: 22, ashstele: 34 };

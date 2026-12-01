@@ -191,6 +191,8 @@ export function forgeWork(g: Game, s: Settlement, dt: number): boolean {
 // ---- 運ぶ・落とす・納める ----
 
 export const RES_NAMES: Record<keyof Stock, string> = { food: '食料', wood: '木材', stone: '石', iron: '鉄', herb: '薬草' };
+/** 運ぶ物の並び（運ぶ欄・納めた記録・印で同じ順）。 */
+export const RES_ORDER: readonly (keyof Stock)[] = ['iron', 'food', 'herb', 'wood', 'stone'];
 
 /** 運んでいる鉄。 */
 export function carried(g: Game): number {
@@ -217,9 +219,18 @@ export function carryText(g: Game): string {
 /** 倒れた時：運んでいた物をその場に落とす。 */
 export function dropCarried(g: Game): void {
   const k = g.knight;
+  trimGifts(g);
   for (const [res, amt] of Object.entries(k.carrying) as [keyof Stock, number][]) {
     if (!amt) continue;
-    g.drops.push({ id: g.id(), x: k.x + (res === 'food' ? 6 : 0), y: k.y, res, amt });
+    const x = k.x + (res === 'food' ? 6 : 0);
+    // 礼にもらった分は、くれた集落を覚えたまま落とす（拾い直しても、くれた集落には納め直せない）。
+    let rest = amt;
+    for (const e of k.gifts ?? []) {
+      if (e.res !== res) continue;
+      g.drops.push({ id: g.id(), x, y: k.y, res, amt: e.n, giftSid: e.sid });
+      rest -= e.n;
+    }
+    if (rest > 0) g.drops.push({ id: g.id(), x, y: k.y, res, amt: rest });
     g.addLog(`運んでいた${RES_NAMES[res]} ${amt} を、倒れた場所に落とした。`, 'bad');
   }
   k.carrying = {};
@@ -236,6 +247,7 @@ export function pickDrop(g: Game, id: number): string {
   const take = Math.min(room, d.amt);
   d.amt -= take;
   g.knight.carrying[d.res] = (g.knight.carrying[d.res] ?? 0) + take;
+  if (d.giftSid != null) (g.knight.gifts ??= []).push({ sid: d.giftSid, res: d.res, n: take });
   if (d.amt <= 0) g.drops = g.drops.filter((o) => o !== d);
   g.play('pick_up', d.x, d.y);
   return `${RES_NAMES[d.res]}を拾った。（運んでいる物 ${carryText(g)}）`;
@@ -248,7 +260,8 @@ function depositIfHome(g: Game): void {
   const home = g.home;
   if (home.fallen || !inRing(home, k.x, k.y, -8)) return;
   const parts: string[] = [];
-  for (const res of ['iron', 'herb', 'wood', 'stone'] as const) {
+  for (const res of RES_ORDER) {
+    if (res === 'food') continue;
     const n = k.carrying[res] ?? 0;
     if (!n) continue;
     home.stock[res] += n;
@@ -261,8 +274,6 @@ function depositIfHome(g: Game): void {
   g.addFx({ kind: 'text', x: k.x, y: k.y, z: 34, life: 1.4, text: parts.join(' ') });
 }
 
-const RES_ORDER = ['iron', 'food', 'herb', 'wood', 'stone'] as const;
-
 /** 運んでいる物のうち、この集落から礼にもらった量（手に残っている分まで）。くれた集落には納め直せない（§26）。 */
 export function giftedFrom(g: Game, sid: number, res: keyof Stock): number {
   const k = g.knight;
@@ -273,6 +284,12 @@ export function giftedFrom(g: Game, sid: number, res: keyof Stock): number {
 /** この集落に納められる量（運んでいる量から、この集落にもらった分を除く）。 */
 export function deliverable(g: Game, sid: number, res: keyof Stock): number {
   return (g.knight.carrying[res] ?? 0) - giftedFrom(g, sid, res);
+}
+
+/** この集落に納められる物の文（礼にもらった物は除く）。 */
+export function deliverText(g: Game, sid: number): string {
+  const parts = RES_ORDER.filter((r) => deliverable(g, sid, r) > 0).map((r) => `${RES_NAMES[r]} ${deliverable(g, sid, r)}`);
+  return parts.join('・') || 'なし';
 }
 
 /** 礼の覚えを、手に残っている量に合わせる（使った・手放した分を古い方から消す）。keep の集落の分は最後に消す。 */

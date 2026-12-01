@@ -532,6 +532,8 @@ export interface Drop {
   y: number;
   res: Resource;
   amt: number;
+  /** 礼にもらった物なら、くれた集落（拾っても、その集落には納め直せない）。 */
+  giftSid?: number;
 }
 
 /** 鍛冶屋が打っている物。 */

@@ -150,6 +150,29 @@ describe('行商人の主人公', () => {
     expect(g.knight.gifts?.some((e) => e.sid === vs.id) ?? false).toBe(false);
   });
 
+  test('納める札の文には、くれた集落にもらった物を出さない', () => {
+    const { g, vs } = peddlerHero();
+    g.knight.carrying = { wood: 6 };
+    Ex.deliver(g, vs);
+    g.knight.carrying.stone = 5;
+    expect(Ex.deliverText(g, vs.id)).toBe('石 5');
+  });
+
+  test('倒れて落とした礼の物は、拾い直しても、くれた集落には納め直せない', () => {
+    const { g, vs, store } = peddlerHero();
+    g.knight.carrying = { wood: 6 };
+    Ex.deliver(g, vs);
+    const got = g.knight.carrying.iron ?? 0;
+    Ex.dropCarried(g);
+    expect(g.knight.gifts).toBeUndefined();
+    const d = g.drops.find((o) => o.res === 'iron')!;
+    expect(d.giftSid).toBe(vs.id);
+    Ex.pickDrop(g, d.id);
+    expect(g.knight.carrying.iron).toBe(got);
+    expect(Ex.giftedFrom(g, vs.id, 'iron')).toBe(got);
+    expect(canDeliverAt(g, store)).toBe(false);
+  });
+
   test('礼の物が手から減れば（薬草を煎じたなど）、その分の覚えも減る', () => {
     const { g, vs } = peddlerHero();
     g.knight.carrying = { herb: 3 };
