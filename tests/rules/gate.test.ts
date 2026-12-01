@@ -14,7 +14,7 @@ import * as Residents from '../../src/game/residents';
 import { ringR } from '../../src/game/ring';
 import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, reload, run, teleport, toDay, walk } from '../helpers/game';
 
-/** 柵の村と、その建ち上がった門。騎士をそばに置いて、住民一人ずつ動かす集落にする。 */
+/** 柵の村と、その建ち上がった門。主人公をそばに置いて、住民一人ずつ動かす集落にする。 */
 function gateOf(g: Game): { s: Settlement; b: Building } {
   const s = fencedOf(g);
   const b = g.bOf(s).find((o) => isGate(o.type) && o.progress >= 1 && !o.broken)!;
@@ -34,7 +34,7 @@ function side(s: Settlement, b: Building, d: number): { x: number; y: number } {
   return { x: b.x + (ox / l) * d, y: b.y + (oy / l) * d };
 }
 
-/** 門のそばの誰も立っていない所へ騎士をどける。 */
+/** 門のそばの誰も立っていない所へ主人公をどける。 */
 function away(g: Game, s: Settlement): void {
   g.body.x = s.x;
   g.body.y = s.y;

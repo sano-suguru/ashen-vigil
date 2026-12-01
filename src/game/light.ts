@@ -36,7 +36,7 @@ export function lightSources(g: Game): LightSource[] {
   const out: LightSource[] = [];
   const k = g.body;
   if (!k.dead) out.push({ x: k.x, y: k.y, z: 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch' });
-  // 騎士の近く（画面と、その少し外）だけ。
+  // 主人公の近く（画面と、その少し外）だけ。
   const near = (x: number, y: number) => Math.abs(x - k.x) < 1300 && Math.abs(y - k.y) < 1000;
   for (const b of g.buildings) {
     if (!isStanding(b) || !near(b.x, b.y)) continue;

@@ -58,7 +58,7 @@ export function update(g: Game, dt: number): void {
       continue;
     }
     a.t -= dt;
-    // 騎士・住民・アンデッドが近いと逃げる。
+    // 主人公・住民・アンデッドが近いと逃げる。
     let threatX = 0, threatY = 0, threat = false;
     const scare = (x: number, y: number, r: number) => {
       // 縦か横に r 以上離れていれば、距離も r 以上なので何も変わらない。

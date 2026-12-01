@@ -4,7 +4,7 @@
 //   - 倒れると運んでいた物をその場に落とす。拾いに戻れる。
 //   - 浄化していない場所には、昼も番人（アンデッド数体）がいる。祭壇に近づくと祭壇の主が現れる。
 //   - 祭壇の主を倒して祭壇を壊すと浄化。その場所からは湧かず、住民が資材を回収し畑を作れる。
-//   - 鍛冶場は三段。騎士が鉄を払って頼むと、鍛冶屋が半日かけて打つ。
+//   - 鍛冶場は三段。主人公が鉄を払って頼むと、鍛冶屋が半日かけて打つ。
 import type { Game } from './game';
 import type { Building, GearSlot, Site, Stock, Undead, Settlement, Body } from './types';
 import { RELICS, SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type BossDef, type RelicDef, type RelicId } from '../world/specials';
@@ -346,7 +346,7 @@ export function startBreakAltar(g: Game, s: Site): void {
   g.body.channel = { kind: 'altar', id: s.id, t: 0, total: ALTAR_TIME };
 }
 
-/** プレイヤーの騎士が祭壇を砕いた（§20：穢れが残れば鎮まりかけ、25 を切れば浄化される）。 */
+/** 主人公が祭壇を砕いた（§20：穢れが残れば鎮まりかけ、25 を切れば浄化される）。 */
 export function purify(g: Game, s: Site): void {
   Miasma.breakAltar(g, s, null);
 }
@@ -497,7 +497,7 @@ export function summonMinions(g: Game, lord: Undead): void {
   g.play('undead_groan', lord.x, lord.y, 1.2);
 }
 
-/** 騎士（プレイヤーと、昼に番人を減らしに行く NPC の騎士）が近づくと、番人が出る。 */
+/** 主人公や、昼に番人を減らしに行く NPC の騎士が近づくと、番人が出る。 */
 function updateSites(g: Game): void {
   const k = g.body;
   const day = g.clock.day;

@@ -275,11 +275,11 @@ export function update(g: Game, dt: number): void {
       r.sayT -= dt;
       if (r.sayT <= 0) r.sayText = null;
     }
-    // 騎士の近くで、ときどきつぶやく。
+    // 主人公の近くで、ときどきつぶやく。
     r.thinkT -= dt;
     if (r.thinkT <= 0) {
       r.thinkT = g.rng.range(18, 45);
-      // 騎士の近くで、一度に一人だけ話す。
+      // 主人公の近くで、一度に一人だけ話す。
       const near = r.inside == null && dist(r.x, r.y, g.body.x, g.body.y) < 170;
       const busy = near && g.residents.some((o) => o !== r && o.alive && o.sayT > 0 && dist(o.x, o.y, r.x, r.y) < 260);
       if (near && !busy) say(g, r, lineFor(g, r));
@@ -596,7 +596,7 @@ function gatherTask(g: Game, r: Resident): boolean {
   return true;
 }
 
-/** 浄化した場所から資材を回収する（木と石。鉄は騎士だけが持ち帰る）。 */
+/** 浄化した場所から資材を回収する（木と石。鉄は主人公と NPC の騎士だけが持ち帰る）。 */
 function salvageTask(g: Game, r: Resident): boolean {
   const home = sOf(g, r)!;
   const taken = new Map<number, number>();

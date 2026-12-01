@@ -1,6 +1,6 @@
 // 感染を数える（設計書 §20）：いくつもの種で世界を流し、一晩に何人感染し、何人治り、何人死んだかを数える。
 // 使い方：npm run sim:infection -- [日数] [種...]（省略時は 20 日・種 1〜6）
-//   騎士は自分の集落の中に立っているだけ（戦わない）。感染は騎士の近くの実際の戦いと、遠くの集落の数字の夜襲の両方で起きる。
+//   主人公は自分の集落の中に立っているだけ（戦わない）。感染は主人公の近くの実際の戦いと、遠くの集落の数字の夜襲の両方で起きる。
 import { Game } from '../../src/game/game';
 import { B_SWAMP } from '../../src/world/terrain';
 import { dist } from '../../src/core/math';
@@ -48,7 +48,7 @@ for (const seed of seeds) {
   void dist;
 }
 
-console.log(`感染を数える（${days} 日・騎士は戦わない）`);
+console.log(`感染を数える（${days} 日・主人公は戦わない）`);
 console.log('| 種 | 感染した | 一晩の最大 | 治った | 一日延びた | 感染で死んだ | 死者の合計 | 住民（始め→終わり） | うちプレイヤーの集落：感染・死 |');
 console.log('|---|---|---|---|---|---|---|---|---|');
 for (const r of rows) console.log(`| ${r.seed} | ${r.infected} | ${r.maxNight} | ${r.cured} | ${r.delayed} | ${r.died} | ${r.deaths} | ${r.popStart}→${r.popEnd} | ${r.homeInfected}・${r.homeDied} |`);

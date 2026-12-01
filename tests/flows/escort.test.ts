@@ -1,4 +1,4 @@
-// 通しの流れ：騎士が人を連れて道を歩き、行き先の集落の住民になる（設計書 §14）。
+// 通しの流れ：主人公が人を連れて道を歩き、行き先の集落の住民になる（設計書 §14）。
 import { expect, test } from 'vitest';
 import * as Travel from '../../src/game/travel';
 import { dayLen } from '../../src/game/time';

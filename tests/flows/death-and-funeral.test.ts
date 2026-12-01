@@ -32,7 +32,7 @@ test('屍者に襲われて死んだ住民は、亡骸になり、司祭に弔�
   expect(Funeral.epitaph(g, v.id)).toContain(v.name);
 });
 
-test('弔えなかった亡骸は翌晩その人の姿で起き上がり、騎士が討つと骨と「討たれた」の墓碑が残る', () => {
+test('弔えなかった亡骸は翌晩その人の姿で起き上がり、主人公が討つと骨と「討たれた」の墓碑が残る', () => {
   const g = newGame();
   noRaids(g);
   addAdults(g, g.home, 6);

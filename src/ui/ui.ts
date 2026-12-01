@@ -372,7 +372,7 @@ export class UI {
     this.toastEl.style.opacity = '1';
   }
 
-  // ---- ミニマップ（騎士が踏み入れた所だけ） ----
+  // ---- ミニマップ（主人公が踏み入れた所だけ） ----
 
   private buildMiniBase(g: Game): void {
     const c = document.createElement('canvas');

@@ -192,7 +192,7 @@ export interface Corpse {
   riseDay: number;
   /** 感染で死んだ（必ず火葬）。 */
   infected?: boolean;
-  /** 運んでいる住民 ID（騎士は -2）。 */
+  /** 運んでいる住民 ID（主人公が運んでいれば BODY_CARRIER。funeral.ts）。 */
   carrier?: number;
   /** 墓守が見守って、起き上がりを一晩遅らせた（一人一度。§26 G）。 */
   kept?: boolean;
@@ -202,8 +202,8 @@ export interface Corpse {
   work?: number;
   /** 行方知れずの騎士の亡骸。 */
   knight?: boolean;
-  /** 騎士が運んできた（住民の言葉に出る）。 */
-  byKnight?: boolean;
+  /** 主人公が運んできた（住民の言葉に出る）。 */
+  byBody?: boolean;
   /** 骨（起き上がらない。弔うと、元の場所の穢れが減る。§20）。 */
   bones?: boolean;
   /** 野ざらしの秒（屍喰い鴉が降りてくるまで。設計書 §28）と、ついばまれた秒（鴉一羽につき）。rotted はついばまれて傷んだ。 */
@@ -294,7 +294,7 @@ export interface Trip {
   ty: number;
   /** 開拓の行き先が浄化した廃村なら、その場所 ID。 */
   siteId?: number;
-  /** 騎士の後をついて歩いている（案内・護衛）。 */
+  /** 主人公の後をついて歩いている（案内・護衛）。 */
   follow?: boolean;
   /** 門の外で迎え入れを待っている集落（流れ者）。 */
   waitAt?: number;
@@ -526,7 +526,7 @@ export interface Channel {
   total: number;
 }
 
-/** 騎士が倒れた時に落とした物。 */
+/** 地面に落ちている物（主人公が倒れて落とした物・空の鎧の鉄くずなど）。 */
 export interface Drop {
   id: number;
   x: number;
@@ -656,7 +656,7 @@ export interface Gate {
 
 export type RaidSize = 'quiet' | 'normal' | 'large';
 
-/** 集落が騎士に最後に見られた時の様子（集落の一覧に出す）。 */
+/** 集落が主人公に最後に見られた時の様子（集落の一覧に出す）。 */
 export interface SettlementSeen {
   day: number;
   pop: number;
@@ -689,9 +689,9 @@ export interface Settlement {
   /** 落ちた跡が廃村になった時の場所 ID。 */
   ruinSiteId?: number;
   stock: Stock;
-  /** 騎士が掲示板で選んだ、次に建てる物（主人公の集落のみ）。 */
+  /** 主人公が掲示板で選んだ、次に建てる物（主人公の集落のみ）。 */
   priority: BuildingType | null;
-  /** 鍛冶屋が騎士のために打っている物。 */
+  /** 鍛冶屋が打っている物（主人公の頼んだ物か、NPC の騎士の物）。 */
   forge: ForgeOrder | null;
   /** 今夜の襲撃。 */
   raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number } | null;
@@ -699,7 +699,7 @@ export interface Settlement {
   /** 次に開拓者・移り住む人を出せる日。 */
   nextPioneerDay: number;
   nextMigrantDay: number;
-  /** 騎士が最後に訪れた時の様子（訪れたことがなければ undefined）。 */
+  /** 主人公が最後に訪れた時の様子（訪れたことがなければ undefined）。 */
   seen?: SettlementSeen;
   /** 落ちた時の最後の記録（設計書 §19）。 */
   fallRecord?: FallRecord;

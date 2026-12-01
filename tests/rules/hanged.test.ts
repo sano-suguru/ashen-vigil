@@ -1,5 +1,5 @@
 // 吊られ屍（設計書 §28）：森の木に吊られて待ち、真下に来た者へ予兆の後に落ちてくる。
-// 落ちた所の者に重い一撃。騎士が回避でよければ、落ちた屍はしばらく起き上がれない。
+// 落ちた所の者に重い一撃。主人公が回避でよければ、落ちた屍はしばらく起き上がれない。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import * as UndeadSys from '../../src/game/undead';
@@ -7,7 +7,7 @@ import { USTATS, HANG } from '../../src/game/undead';
 import { B_FOREST, B_FARM } from '../../src/world/terrain';
 import { newGame, run, addAdults, noRaids, toDay } from '../helpers/game';
 
-/** 集落から離れた空き地に、吊られた屍を一体置く（騎士は遠くへ）。 */
+/** 集落から離れた空き地に、吊られた屍を一体置く（主人公は遠くへ）。 */
 function hangingAt(g: Game): ReturnType<Game['spawnUndead']> {
   g.body.x = g.home.x - 900; g.body.y = g.home.y;
   const u = g.spawnUndead('hanged', g.home.x + 500, g.home.y, -1);
@@ -50,7 +50,7 @@ describe('吊られ屍', () => {
     expect(100 - r.hp).toBeGreaterThanOrEqual(USTATS.hanged.dmg * HANG.dmgMul * 0.9);
   });
 
-  test('騎士が回避でよけると一撃は当たらず、落ちた屍は 2 秒起き上がれない', () => {
+  test('主人公が回避でよけると一撃は当たらず、落ちた屍は 2 秒起き上がれない', () => {
     const g = newGame();
     const u = hangingAt(g);
     g.body.x = u.x + 3; g.body.y = u.y;
@@ -62,7 +62,7 @@ describe('吊られ屍', () => {
     expect(u.staggerT).toBeGreaterThanOrEqual(HANG.missDown);
   });
 
-  test('よけなければ騎士に当たる', () => {
+  test('よけなければ主人公に当たる', () => {
     const g = newGame();
     const u = hangingAt(g);
     g.body.x = u.x + 3; g.body.y = u.y; g.body.invulnT = 0;

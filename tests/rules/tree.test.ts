@@ -1,4 +1,4 @@
-// 穢れの樹（設計書 §28）：浄化していない墓所と廃村のおよそ半分に一本。騎士が近づくと現れ、昼も夜も消えない。
+// 穢れの樹（設計書 §28）：浄化していない墓所と廃村のおよそ半分に一本。主人公が近づくと現れ、昼も夜も消えない。
 // 半径 60 の内に来た者の足元に、予兆（0.8 秒）の後に根が突き出る（盾で受けられない・回避でよける・足を取られる）。
 // 松明の一撃は倍で、火が移って焼ける。倒すと骨が三つこぼれ、二度と生えない。
 import { describe, expect, test } from 'vitest';
@@ -17,7 +17,7 @@ function treeSite(g: Game): Site {
   return s;
 }
 
-/** 樹を一本、集落から離れた野に立てる（騎士は遠くへ）。地面は自分で平らにする。 */
+/** 樹を一本、集落から離れた野に立てる（主人公は遠くへ）。地面は自分で平らにする。 */
 function treeAt(g: Game): Undead {
   noRaids(g);
   toDay(g);
@@ -54,7 +54,7 @@ describe('穢れの樹', () => {
     expect(yes / n).toBeGreaterThan(0.4); expect(yes / n).toBeLessThan(0.6);
   });
 
-  test('騎士が場所に近づくと現れ、日が変わっても立ち続ける', () => {
+  test('主人公が場所に近づくと現れ、日が変わっても立ち続ける', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -72,7 +72,7 @@ describe('穢れの樹', () => {
     expect(u.hp).toBeLessThanOrEqual(200);
   });
 
-  test('根の届く所に来た騎士の足元に、予兆の後で根が突き出る。盾では受けられず、足を取られる', () => {
+  test('根の届く所に来た主人公の足元に、予兆の後で根が突き出る。盾では受けられず、足を取られる', () => {
     const g = newGame();
     const u = treeAt(g);
     const k = g.body;
@@ -110,7 +110,7 @@ describe('穢れの樹', () => {
     expect(r.hp).toBeLessThan(100 - USTATS.tree.dmg * 0.9);
   });
 
-  test('松明を持った騎士の一撃は盾の時の倍で、さらに火が移って焼ける', () => {
+  test('松明を持った主人公の一撃は盾の時の倍で、さらに火が移って焼ける', () => {
     const hit = (offhand: 'shield' | 'torch') => {
       const g = newGame();
       const u = treeAt(g);

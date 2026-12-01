@@ -1,6 +1,6 @@
 // NPC の騎士（聖堂で誓いを立てた住民。§29）。夜は自分の集落を守り、昼は集落の近くの番人を減らしに行く。設計書 §14・§26・§29。
 // 一つの聖堂に誓える人数は oath.ts。倒れればその場で死に、年を取り、腹が減り、病む（住民と同じ）。
-// 騎士の近くの集落（住民一人ずつ動かしている集落）にいる時だけ動く。遠くでは、集落の守りの数字に効く（life.ts）。
+// 主人公の近くの集落（住民一人ずつ動かしている集落）にいる時だけ動く。遠くでは、集落の守りの数字に効く（life.ts）。
 import type { Game } from './game';
 import type { NpcKnight, Settlement, Undead } from './types';
 import { dist, angleDiff } from '../core/math';

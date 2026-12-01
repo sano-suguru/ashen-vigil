@@ -458,7 +458,7 @@ function talkTraveler(g: Game, ui: UI, r: Resident): void {
     body.push(to ? `「${to.name}に行けば、迎えてもらえるかもしれない」` : '「どこか、受け入れてくれる所を探している」');
   } else if (t.kind === 'migrant') {
     body.push(`${from ? from.name + 'から' : ''}${to ? to.name + 'へ' : ''}移り住む途中の${personLabel(r.age, r.job, r.sex)}。`);
-    body.push(t.follow ? `「${Hero.sworn(g) ? '騎士さま' : 'あんた'}の後に、遅れずについていきます」` : '「夜が来る前に着きたいものです」');
+    body.push(t.follow ? `「${Hero.youCall(g)}の後に、遅れずについていきます」` : '「夜が来る前に着きたいものです」');
   } else {
     body.push(`${from ? from.name + 'を発った' : ''}開拓者。新しい集落を開く土地へ向かっている。`);
     body.push('「火を焚ける場所が見つかれば、そこが新しい村になる」');
@@ -546,7 +546,7 @@ function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void 
 
 function askMove(g: Game, ui: UI, r: Resident, known: Settlement[]): void {
   const opts: DialogOption[] = known.map((o) => {
-    // 騎士も歩いて行けない集落（川向こう）は、理由を添えて選べないようにする。
+    // 主人公も歩いて行けない集落（川向こう）は、理由を添えて選べないようにする。
     const cut = !canReach(g, r.x, r.y, o);
     return {
       label: `${o.name}へ`,

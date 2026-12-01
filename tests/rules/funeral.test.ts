@@ -125,8 +125,8 @@ describe('弔われない死者', () => {
   });
 });
 
-describe('騎士が亡骸を担ぐ', () => {
-  test('何も運んでいない時に担げ、騎士と一緒に動き、集落の墓地で下ろすと弔いの場に置かれる', () => {
+describe('主人公が亡骸を担ぐ', () => {
+  test('何も運んでいない時に担げ、主人公と一緒に動き、集落の墓地で下ろすと弔いの場に置かれる', () => {
     const g = village();
     const v = adultOf(g, g.home)!;
     Residents.die(g, v, '旅の夜に屍者に襲われた');
@@ -159,7 +159,7 @@ describe('騎士が亡骸を担ぐ', () => {
     expect(g.body.corpse ?? null).toBeNull();
   });
 
-  test('騎士が運んだ亡骸を司祭が弔い、住民の言葉に残る', () => {
+  test('主人公が運んだ亡骸を司祭が弔い、住民の言葉に残る', () => {
     // S5-16
     const g = village();
     g.home.stock.wood = 40;

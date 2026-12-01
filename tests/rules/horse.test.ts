@@ -12,11 +12,11 @@ import { newGame, run, addAdults, noRaids, toDay } from '../helpers/game';
 
 const keepNight = (g: Game) => () => { for (const u of g.undead) u.burnT = 0; };
 
-/** 集落から離れた、ひらけた空き地に屍馬を一体置き、騎士を的にする。 */
+/** 集落から離れた、ひらけた空き地に屍馬を一体置き、主人公を的にする。 */
 function horseFacingBody(g: Game, gap: number): ReturnType<Game['spawnUndead']> {
   noRaids(g);
   toDay(g);
-  // ひらけた横一列を探す（屍馬から騎士までの間に何もない所）
+  // ひらけた横一列を探す（屍馬から主人公までの間に何もない所）
   for (let x = g.home.x + 500; x < g.home.x + 1500; x += 40) {
     const y = g.home.y;
     let ok = true;
@@ -38,7 +38,7 @@ describe('屍馬', () => {
     expect(USTATS.horse.speed).toBeLessThan(USTATS.zombie.speed * 1.5);
   });
 
-  test('ひらけた所で騎士との間が 60〜140 なら、嘶く予兆（0.7 秒）の後に突進して当たる', () => {
+  test('ひらけた所で主人公との間が 60〜140 なら、嘶く予兆（0.7 秒）の後に突進して当たる', () => {
     const g = newGame();
     const u = horseFacingBody(g, 100);
     const hp = g.body.hp;
@@ -59,7 +59,7 @@ describe('屍馬', () => {
     }
   });
 
-  test('回避の最中の騎士はすり抜け、突進はまっすぐ走り抜けて、そのあと息を整える', () => {
+  test('回避の最中の主人公はすり抜け、突進はまっすぐ走り抜けて、そのあと息を整える', () => {
     const g = newGame();
     const u = horseFacingBody(g, 100);
     const hp = g.body.hp;
