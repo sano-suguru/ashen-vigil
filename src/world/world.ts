@@ -6,7 +6,8 @@
 // 集落の誕生・陥落で後から変わる地面と場所（廃村）は、Game が保存して読み込み時に描き直す。
 import { Rng, fbm, valueNoise } from '../core/rng';
 import { dist, segDist, clamp } from '../core/math';
-import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H, RING_R, RING_SEGMENTS } from '../game/constants';
+import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H, RING_R, RING_RADII, FIELD_R } from '../game/constants';
+import { makeGates as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch } from '../game/types';
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
 import { Terrain, TCELL, TW, TH, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
@@ -57,19 +58,9 @@ export const LANDMARKS: SpecialId[] = [...SPECIAL_IDS, 'knightgrave', 'origin'];
 export type GraveForm = 'rows' | 'grove' | 'sunken' | 'ossuary' | 'charred';
 
 /** 集落の門（東西に一つずつ）。 */
-export function makeGates(x: number, y: number): Gate[] {
-  const gates: Gate[] = [];
-  for (const target of [0, Math.PI]) {
-    let best = 0, bd = 1e9;
-    for (let i = 0; i < RING_SEGMENTS; i++) {
-      const a = ((i + 0.5) / RING_SEGMENTS) * Math.PI * 2;
-      const d = Math.abs(Math.atan2(Math.sin(a - target), Math.cos(a - target)));
-      if (d < bd) { bd = d; best = i; }
-    }
-    const a = ((best + 0.5) / RING_SEGMENTS) * Math.PI * 2;
-    gates.push({ ring: best, angle: a, x: x + Math.cos(a) * RING_R, y: y + Math.sin(a) * RING_R });
-  }
-  return gates;
+/** 集落の門（東西に一つずつ）。lv は柵の輪の段（既定は最も広い輪。道を引く時に使う）。 */
+export function makeGates(x: number, y: number, lv = RING_RADII.length - 1): Gate[] {
+  return ringGates(x, y, lv);
 }
 
 interface River {
@@ -130,6 +121,8 @@ export class World {
   readonly propCell: Int32Array;
   /** 建物の配置が変わるたびに増える。 */
   navVersion = 0;
+  /** 地形と物の通行（baseNav）が変わるたびに増える（陸のつながりを数え直すため。nav.ts）。 */
+  baseVersion = 0;
   /** 地面の絵を焼き直す範囲（描画が拾う）。 */
   groundDirty: { x0: number; y0: number; x1: number; y1: number }[] = [];
   private roads: { x: number; y: number }[][] = [];
@@ -314,11 +307,13 @@ export class World {
   }
 
   /** 集落を置ける場所か（川から離れ、世界の端から離れ、古戦場でない）。 */
+  /** 集落を開ける所か。集落は小さな輪から始まるので、その広さで見る（広げる時は柵の線が水や崖にかからないかを見る）。 */
   settlementRoom(x: number, y: number): boolean {
-    const m = RING_R + 80;
+    const r0 = RING_RADII[0];
+    const m = r0 + 80;
     if (x < m || y < m || x > WORLD_W - m || y > WORLD_H - m) return false;
-    if (this.terrain.biomeAround(x, y, RING_R) === B_BATTLE) return false;
-    return this.riverDist(x, y) > RING_R + 60;
+    if (this.terrain.biomeAround(x, y, r0) === B_BATTLE) return false;
+    return this.riverDist(x, y) > r0 + 60;
   }
 
   // ---- 最初の集落 ----
@@ -465,7 +460,7 @@ export class World {
       }
       if (!best) continue;
       const tw = mkTown(best.x, best.y, false, best.b);
-      const site = this.addGenSite('ruin', ruinName(tw), best.x, best.y, 130, { town: tw.id });
+      const site = this.addGenSite('ruin', ruinName(tw), best.x, best.y, 170, { town: tw.id }); // 崩れた家は集落の家と同じ大きさ
       site.biome = tw.biome;
       tw.siteId = site.id;
     }
@@ -551,7 +546,8 @@ export class World {
     const bTown = byBattle[0] ?? towns[0];
     const battleName = `${bTown.name}の${rng.pick(['野', '原', '平原'])}`;
     // 名のある騎士 2〜4 人（§18）：墓の騎士 1・戦死 1〜2・行方知れず 0〜1・町と共に倒れた 0〜1。それぞれ別の町を守っていた。
-    const knightCount = weighted(rng, [[2, 3], [3, 5], [4, 2]]);
+    // 人数は種だけで決める（地形や置き方の作りが変わっても、出やすさが崩れないように）。
+    const knightCount = weighted(new Rng(Math.imul(this.seed, 2654435761) ^ 0x6b1d7a3), [[2, 3], [3, 5], [4, 2]]);
     let fates: KnightFate[];
     if (this.genVersion >= 5) {
       // 第5段階：人数の出やすさ（§18）は変えず、3 人・4 人の世界には必ず行方知れずの騎士を出す（約 7 割。§20）。
@@ -876,7 +872,7 @@ export class World {
       if (dist(x, y, s.altarX, s.altarY) < 100) continue;
       const rv = this.riverAt(x, y);
       if (rv.d < rv.w + 10) continue;
-      if (this.props.some((p) => !p.hidden && Math.abs(p.x - x) < 40 && Math.abs(p.y - y) < 40 && dist(p.x, p.y, x, y) < (p.kind === 'ruin' || p.kind === 'townmark' || p.kind === 'landmark' ? 30 : p.r + 8))) continue;
+      if (this.props.some((p) => !p.hidden && Math.abs(p.x - x) < 60 && Math.abs(p.y - y) < 60 && dist(p.x, p.y, x, y) < (p.kind === 'ruin' || p.kind === 'townmark' || p.kind === 'landmark' ? 50 : p.r + 8))) continue;
       if (this.piles.some((p) => dist(p.x, p.y, x, y) < 26)) continue;
       this.piles.push(iron != null ? { siteId: s.id, x, y, kind, iron } : { siteId: s.id, x, y, kind });
       placed++;
@@ -935,7 +931,7 @@ export class World {
           else if (fbm(x / 300, y / 300, this.seed + 21, 3) > 0.66) g = G_FOREST;
         }
         if (b === B_FOREST && fbm(x / 200, y / 200, this.seed + 25, 3) < 0.3) g = G_GRASS; // 森の中の空き地
-        for (const s of this.starts) if (Math.abs(x - s.x) < RING_R + 8 && dist(x, y, s.x, s.y) < RING_R + 6) g = G_VILLAGE;
+        // 集落の土は、集落を開く時に柵の広さに合わせて塗る（openSettlement）。
         for (const s of this.sites) {
           if (Math.abs(x - s.x) > s.r * 1.2 || Math.abs(y - s.y) > s.r * 1.2) continue;
           const ds = dist(x, y, s.x, s.y);
@@ -1094,16 +1090,16 @@ export class World {
         const tw = this.history.towns.find((t) => t.id === s.town);
         if (tw) {
           const a = Math.atan2(s.altarY - s.y, s.altarX - s.x) + Math.PI;
-          addProp({ kind: 'townmark', variant: TOWN_KINDS.indexOf(tw.kind), x: s.x + Math.cos(a) * s.r * 0.15, y: s.y + Math.sin(a) * s.r * 0.15, r: 16, amount: 0, rot: rng.range(-0.3, 0.3) });
+          addProp({ kind: 'townmark', variant: TOWN_KINDS.indexOf(tw.kind), x: s.x + Math.cos(a) * s.r * 0.15, y: s.y + Math.sin(a) * s.r * 0.15, r: 26, amount: 0, rot: rng.range(-0.3, 0.3) });
         }
         const n = rng.int(4, 6);
         for (let i = 0; i < n; i++) {
           for (let t = 0; t < 30; t++) {
-            const a = rng.range(0, Math.PI * 2), d = rng.range(30, s.r * 0.85);
+            const a = rng.range(0, Math.PI * 2), d = rng.range(40, s.r * 0.85);
             const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-            if (dist(x, y, s.altarX, s.altarY) < 44) continue;
-            if (this.props.some((p) => (p.kind === 'ruin' || p.kind === 'townmark') && dist(p.x, p.y, x, y) < 58)) continue;
-            addProp({ kind: 'ruin', variant: b === B_HIGH ? rng.pick([1, 3]) : b === B_SWAMP ? rng.pick([0, 4]) : rng.int(0, 2), x, y, r: 18, amount: 0 });
+            if (dist(x, y, s.altarX, s.altarY) < 70) continue;
+            if (this.props.some((p) => (p.kind === 'ruin' || p.kind === 'townmark') && dist(p.x, p.y, x, y) < 90)) continue;
+            addProp({ kind: 'ruin', variant: b === B_HIGH ? rng.pick([1, 3]) : b === B_SWAMP ? rng.pick([0, 4]) : rng.int(0, 2), x, y, r: 30, amount: 0 });
             break;
           }
         }
@@ -1111,7 +1107,7 @@ export class World {
       } else {
         // 特別な場所・歴史の場所：中心に目印。
         const v = LANDMARKS.indexOf(s.special!);
-        const big = s.special === 'giant' || s.special === 'quarry' || s.special === 'swords' ? 26 : s.special === 'bridge' ? 0 : 18;
+        const big = s.special === 'giant' || s.special === 'quarry' || s.special === 'swords' ? 43 : s.special === 'bridge' ? 0 : 30;
         addProp({ kind: 'landmark', variant: v, x: s.x, y: s.y, r: big, amount: 0 });
         if (s.special === 'swords') ring(s, 26, 0.2, 0.95, (x, y) => { if (dist(x, y, s.altarX, s.altarY) > 30 && dist(x, y, s.x, s.y) > 34) addProp({ kind: 'wreck', variant: rng.int(0, 2), x, y, r: 0, amount: 0 }); });
         else if (s.special === 'origin') ring(s, 10, 0.5, 1.1, (x, y) => tree(x, y, rng.int(5, 6)));
@@ -1221,7 +1217,7 @@ export class World {
   private graveContents(rng: Rng, s: Site, b: Biome, addProp: (p: Prop) => void, tree: (x: number, y: number, v: number) => void): void {
     const form = graveForm(b);
     if (form === 'ossuary') {
-      addProp({ kind: 'townmark', variant: TOWN_KINDS.length, x: s.x, y: s.y, r: 14, amount: 0 });
+      addProp({ kind: 'townmark', variant: TOWN_KINDS.length, x: s.x, y: s.y, r: 24, amount: 0 });
       for (let i = 0; i < 7; i++) {
         const a = rng.range(0, Math.PI * 2), d = rng.range(34, s.r * 0.85);
         const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
@@ -1258,9 +1254,15 @@ export class World {
   // ---- 後から変わる地形（集落の誕生と陥落） ----
 
   /** 集落を開いた所：地面を村の土にし、輪の中の木や岩を片付ける。 */
-  openSettlement(x: number, y: number): void {
-    this.paintDisc(x, y, RING_R + 6, G_VILLAGE);
-    this.clearAround(x, y, RING_R + 12);
+  /** 村の土だけを塗り足す（柵の輪を広げた時。物の片付けや通行の作り直しはしない）。 */
+  paintVillage(x: number, y: number, r: number): void {
+    this.paintDisc(x, y, r, G_VILLAGE, true);
+  }
+
+  /** r は村の土を塗る広さ（柵の輪のすぐ外まで）。縁はぼかし、輪を広げたら塗り足す。 */
+  openSettlement(x: number, y: number, r = RING_RADII[0] + 30): void {
+    this.paintVillage(x, y, r);
+    this.clearAround(x, y, FIELD_R + 12, true); // 柵の外の田畑の分も（縁は不揃いに）
   }
 
   /** 落ちた集落の跡：地面を灰にする。 */
@@ -1285,10 +1287,11 @@ export class World {
   }
 
   /** 円の中の物を片付ける（描かず、通れる）。 */
-  clearAround(x: number, y: number, r: number): void {
+  clearAround(x: number, y: number, r: number, ragged = false): void {
     for (const p of this.props) {
       if (p.hidden || Math.abs(p.x - x) > r || Math.abs(p.y - y) > r) continue;
-      if (dist(p.x, p.y, x, y) > r) continue;
+      const edge = ragged ? r * (0.78 + valueNoise(p.x / 70, p.y / 70, this.seed + 79) * 0.3) : r;
+      if (dist(p.x, p.y, x, y) > edge) continue;
       p.hidden = true;
     }
     this.rebuildBaseNav();
@@ -1325,6 +1328,7 @@ export class World {
 
   /** 物の状態（伐採など）が変わったら呼ぶ。 */
   rebuildBaseNav(): void {
+    this.baseVersion++;
     for (let k = 0; k < this.ground.length; k++) this.baseNav[k] = this.waterBlocks(this.ground[k]) ? N_BLOCK : N_FREE;
     // 世界の端。
     for (let gx = 0; gx < GRID_W; gx++) {
@@ -1366,6 +1370,7 @@ export class World {
         }
       }
     this.navVersion++;
+    this.baseVersion++;
   }
 }
 

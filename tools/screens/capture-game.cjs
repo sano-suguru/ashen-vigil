@@ -118,7 +118,7 @@ async function partB(p) {
   await p.keyboard.press('KeyS');
   await p.waitForTimeout(300);
   if (await shot(p, 'b', '04_notebook')) return;
-  await p.keyboard.press('Tab');
+  await p.keyboard.press('Escape'); // 手帳を閉じる（Tab は集落の頁へ移る）
   // 5. 夜の襲撃（門が破られ、騎士が村の中で迎え撃つ）
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;

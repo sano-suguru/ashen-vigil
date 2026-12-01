@@ -67,6 +67,60 @@ export function friendlyPassable(v: number): boolean {
 }
 
 /** 住民が通れるか。木や岩の間はすり抜ける。 */
+// ---- 陸のつながり ----
+// 水・崖・世界の端で切られた陸の塊に番号を振る（建物は数えない。建物は通れない所を増やすだけなので、
+// 塊が違えば、建物がどうであっても行けない）。届かない所への道探しが地図全体をなめて重くならないように。
+let landOf: Int32Array | null = null;
+let landWorld: World | null = null, landVer = -1;
+
+function landLabels(world: World): Int32Array {
+  if (landOf && landWorld === world && landVer === world.baseVersion) return landOf;
+  const n = GRID_W * GRID_H;
+  const lab = landOf && landOf.length === n ? landOf : new Int32Array(n);
+  lab.fill(-1);
+  const open = (k: number) => world.baseNav[k] === N_FREE || (world.baseNav[k] === N_BLOCK && world.propCell[k] >= 0);
+  const stack = new Int32Array(n);
+  let id = 0;
+  for (let k0 = 0; k0 < n; k0++) {
+    if (lab[k0] >= 0 || !open(k0)) continue;
+    let sp = 0;
+    stack[sp++] = k0;
+    lab[k0] = id;
+    while (sp) {
+      const k = stack[--sp], x = k % GRID_W;
+      for (const j of [x > 0 ? k - 1 : -1, x < GRID_W - 1 ? k + 1 : -1, k - GRID_W, k + GRID_W]) {
+        if (j < 0 || j >= n || lab[j] >= 0 || !open(j)) continue;
+        lab[j] = id;
+        stack[sp++] = j;
+      }
+    }
+    id++;
+  }
+  landOf = lab; landWorld = world; landVer = world.baseVersion;
+  return lab;
+}
+
+/** 二つの地点が同じ陸の塊にあるか（どちらかが塊の外、たとえば水の上なら、近くの陸で見る）。 */
+export function sameLand(world: World, x0: number, y0: number, x1: number, y1: number): boolean {
+  const lab = landLabels(world);
+  const at = (x: number, y: number): number => {
+    const k = world.cellOf(x, y);
+    if (lab[k] >= 0) return lab[k];
+    const gx = k % GRID_W, gy = (k / GRID_W) | 0;
+    for (let r = 1; r < 8; r++)
+      for (let dy = -r; dy <= r; dy++)
+        for (let dx = -r; dx <= r; dx++) {
+          const xx = gx + dx, yy = gy + dy;
+          if (xx < 0 || yy < 0 || xx >= GRID_W || yy >= GRID_H) continue;
+          const v = lab[xx + yy * GRID_W];
+          if (v >= 0) return v;
+        }
+    return -1;
+  };
+  const a = at(x0, y0), b = at(x1, y1);
+  return a < 0 || b < 0 || a === b;
+}
+
 export function residentPassable(world: World, k: number): boolean {
   const v = world.nav[k];
   return v === N_FREE || v === N_GATE || (v === N_BLOCK && world.propCell[k] >= 0 && world.navOwner[k] < 0);
@@ -106,6 +160,11 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
     goal = best;
   }
   if (start === goal) return [];
+  // 別の陸の塊なら、道はない（地図全体をなめる前に分かる）。
+  {
+    const lab = landLabels(world);
+    if (lab[start] >= 0 && lab[goal] >= 0 && lab[start] !== lab[goal]) return null;
+  }
   curStamp++;
   if (curStamp > 4e9) { stamp.fill(0); curStamp = 1; }
   const gx1 = goal % GRID_W, gy1 = (goal / GRID_W) | 0;

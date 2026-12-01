@@ -11,7 +11,7 @@ import { SPECIALS } from '../../src/world/specials';
 import { newGame, run, teleport, guard, fighter, walk, cleanse, breakAltar, finishCleanse, toDay, guardsOf, nearestRuin } from '../helpers/game';
 
 /** 崩れた大橋のある種（種 1〜8 で最初の物。今までの check:stage4 と同じ）。 */
-const BRIDGE_SEED = 2;
+const BRIDGE_SEED = 6;
 
 describe('祭壇の主', () => {
   /** 昼に祭壇へ歩いて近づき、主を起こす。 */

@@ -37,6 +37,8 @@ describe('主人公の仕事（§26 E）', () => {
     finish(g);
     expect(farm.growth!).toBeGreaterThan(0.25);
     farm.growth = 1;
+    // 住民の農夫に同じ畑を先に刈り入れられないように、ほかの住民は手を空けておく。
+    for (const o of g.rOf(s)) if (o.id !== r.id) { o.job = 'none'; o.task = null; }
     const food = s.stock.food;
     Work.startFarm(g, farm);
     finish(g);

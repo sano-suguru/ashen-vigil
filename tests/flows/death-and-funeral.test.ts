@@ -6,8 +6,9 @@ import * as Funeral from '../../src/game/funeral';
 import { GRAVE_SLOTS } from '../../src/game/buildings';
 import { newGame, run, teleport, toDay, toDusk, toDawn, addAdults, adultOf, fighter, noRaids } from '../helpers/game';
 
-/** 屍者を住民のそばに置き、襲われて死ぬまで進める。 */
+/** 屍者を住民のそばに置き、襲われて死ぬまで進める（柵の内、聖堂の前で）。 */
 function killedByZombie(g: Game, r: Resident): void {
+  r.x = g.home.x + 20; r.y = g.home.y + 40; r.task = null;
   r.hp = 5;
   const z = g.spawnUndead('zombie', r.x + 6, r.y, -1);
   z.sid = r.sid;
@@ -42,6 +43,9 @@ test('弔えなかった亡骸は翌晩その人の姿で起き上がり、騎�
   each();
   const v = adultOf(g, g.home)!;
   killedByZombie(g, v);
+  // 噛まれて感染していれば同じ晩に起き上がるので、感染していない亡骸にする（翌晩に起き上がる）。
+  const c = g.corpses.find((o) => o.rid === v.id)!;
+  c.infected = undefined; c.riseDay = g.clock.day + 1;
   toDusk(g, { each });
   toDawn(g, { each });
   toDusk(g, { each });

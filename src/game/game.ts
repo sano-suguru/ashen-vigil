@@ -4,7 +4,8 @@ import { Rng } from '../core/rng';
 import { dist } from '../core/math';
 import { World, GEN_VERSION } from '../world/world';
 import { FlowField } from '../world/nav';
-import { RING_R, RING_SEGMENTS, SAVE_KEY, EXPLORE_W, EXPLORE_H, EXPLORE_CELL } from './constants';
+import { SAVE_KEY, EXPLORE_W, EXPLORE_H, EXPLORE_CELL } from './constants';
+import { ringLv, ringR, segAngle } from './ring';
 import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, clockText, seasonOf, seasonStart, setSeasonPlan, setEraBase, eraOf, eraText, yearName } from './time';
 import * as Lore from './lore';
 import * as Tips from './tips';
@@ -445,9 +446,10 @@ export class Game {
     return id == null ? undefined : this.npcs.find((n) => n.id === id);
   }
 
-  ringPos(s: Settlement, i: number): { x: number; y: number; rot: number } {
-    const a = ((i + 0.5) / RING_SEGMENTS) * Math.PI * 2;
-    return { x: s.x + Math.cos(a) * RING_R, y: s.y + Math.sin(a) * RING_R, rot: a + Math.PI / 2 };
+  /** 柵の輪の区画 i の位置（lv は輪の段。既定はいまの輪）。 */
+  ringPos(s: Settlement, i: number, lv = ringLv(s)): { x: number; y: number; rot: number } {
+    const a = segAngle(i, lv), r = ringR(s, lv);
+    return { x: s.x + Math.cos(a) * r, y: s.y + Math.sin(a) * r, rot: a + Math.PI / 2 };
   }
 
   // ---- 記録 ----
@@ -773,7 +775,7 @@ export class Game {
     this.boundSid = s.boundSid;
     // 後から変わった地面（集落の誕生と陥落）を描き直す。
     for (const st of this.settlements) {
-      this.world.openSettlement(st.x, st.y);
+      this.world.openSettlement(st.x, st.y, ringR(st) + 30);
       if (st.fallen) this.world.burnSettlement(st.x, st.y);
     }
     this.world.groundDirty.length = 0;

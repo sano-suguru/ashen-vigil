@@ -10,6 +10,7 @@ import { rollRaid } from '../../src/game/undead';
 import { dayLen } from '../../src/game/time';
 import { newGame, run, toDay, jumpToDusk, noRaids, adultOf, addAdults, breakAltar } from '../helpers/game';
 import type { Job } from '../../src/art/pixels';
+import { RING_R } from '../../src/game/constants';
 
 function withJob(g: Game, job: Job, s = g.home) {
   const r = adultOf(g, s)!;
@@ -114,7 +115,7 @@ describe('祓い手', () => {
     const m = Miasma.miasma(g, site);
     for (const p of g.rOf(village).filter((r) => r.job === 'priest')) p.job = 'farmer';
     village.cleanseDay = -1;
-    (site as { x: number }).x = village.x + 300; (site as { y: number }).y = village.y;
+    (site as { x: number }).x = village.x + RING_R + 120; (site as { y: number }).y = village.y; // 集落の土地のすぐ外
     g.clock.t = 80;
     Miasma.abstractCleanse(g, village);
     expect(m - Miasma.miasma(g, site)).toBeGreaterThanOrEqual(Miasma.CLEANSE_SUB * 2);

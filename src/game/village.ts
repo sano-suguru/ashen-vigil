@@ -2,7 +2,8 @@
 import type { Game } from './game';
 import type { Building, BuildingType } from './types';
 import { BUILD_DEFS, isWall, isGate, isStanding } from './buildings';
-import { CELL, GRID_W, GRID_H, RING_R, RING_SEGMENTS } from './constants';
+import { CELL, GRID_W, GRID_H, RING_R, RING_RADII, FIELD_R, WORLD_W, WORLD_H } from './constants';
+import { ringLv, ringR, ringSegs, segAngle, wallLv, isGateSeg, makeGates } from './ring';
 import { N_BUILDING, N_WALL, N_GATE } from '../world/world';
 import { dist, segDist, angleDiff } from '../core/math';
 import { seasonOf } from './time';
@@ -61,9 +62,10 @@ export interface Tier {
   name: string;
 }
 
-export function ringComplete(g: Game, s: Settlement, stone = false): boolean {
-  const bs = g.bOf(s);
-  for (let i = 0; i < RING_SEGMENTS; i++) {
+/** 柵の輪が閉じているか（lv は輪の段。既定はいまの輪）。 */
+export function ringComplete(g: Game, s: Settlement, stone = false, lv = ringLv(s)): boolean {
+  const bs = g.bOf(s).filter((b) => b.ring != null && isWall(b.type) && wallLv(b, s) === lv);
+  for (let i = 0; i < ringSegs(lv); i++) {
     const seg = bs.find((b) => b.ring === i && b.progress >= 1 && (stone ? b.type === 'stonewall' || b.type === 'stonewall_gate' : true));
     if (!seg) return false;
   }
@@ -71,7 +73,7 @@ export function ringComplete(g: Game, s: Settlement, stone = false): boolean {
 }
 
 export function stoneCount(g: Game, s: Settlement): number {
-  return g.bOf(s).filter((b) => (b.type === 'stonewall' || b.type === 'stonewall_gate') && b.progress >= 1).length;
+  return g.bOf(s).filter((b) => (b.type === 'stonewall' || b.type === 'stonewall_gate') && b.progress >= 1 && wallLv(b, s) === ringLv(s)).length;
 }
 
 /** 集落の段階：野営地 → 柵の村 → 石の砦 → 城塞都市（設計書 §3）。 */
@@ -81,16 +83,17 @@ export function tier(g: Game, s: Settlement): Tier {
   const houses = bs.filter((b) => b.type === 'house' && b.progress >= 1).length;
   const towers = bs.filter((b) => b.type === 'watchtower' && b.progress >= 1).length;
   const stone = stoneCount(g, s);
-  if (stone >= RING_SEGMENTS && houses >= 8 && towers >= 3) return { index: 3, name: '城塞都市' };
-  if (stone >= RING_SEGMENTS / 2 && towers >= 2) return { index: 2, name: '石の砦' };
+  const segs = ringSegs(ringLv(s));
+  if (stone >= segs && houses >= 8 && towers >= 3) return { index: 3, name: '城塞都市' };
+  if (stone >= segs / 2 && towers >= 2) return { index: 2, name: '石の砦' };
   if (ringComplete(g, s)) return { index: 1, name: '柵の村' };
   return { index: 0, name: '野営地' };
 }
 
 // ---- 建設計画 ----
 
-function overlapsAny(g: Game, s: Settlement, x: number, y: number, w: number, d: number, margin: number): boolean {
-  for (const b of g.bOf(s)) {
+function overlapsAny(g: Game, s: Settlement, x: number, y: number, w: number, d: number, margin: number, list?: Building[]): boolean {
+  for (const b of list ?? g.bOf(s)) {
     if (isWall(b.type)) continue;
     if (Math.abs(b.x - x) < (b.w + w) / 2 + margin && Math.abs(b.y - y) < (b.d + d) / 2 + margin) return true;
   }
@@ -98,8 +101,8 @@ function overlapsAny(g: Game, s: Settlement, x: number, y: number, w: number, d:
 }
 
 /** 門から聖堂への通り道を空けておく。 */
-function onStreet(g: Game, s: Settlement, x: number, y: number, w: number, d: number): boolean {
-  const ch = chapelOf(g, s);
+function onStreet(g: Game, s: Settlement, x: number, y: number, w: number, d: number, chapel?: Building | null): boolean {
+  const ch = chapel === undefined ? chapelOf(g, s) : chapel;
   if (!ch) return false;
   const r = Math.max(w, d) / 2 + 10;
   for (const gate of s.gates) {
@@ -113,19 +116,28 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
   const def = BUILD_DEFS[type];
   const { x: vx, y: vy } = s;
   const margin = type === 'brazier' ? 6 : 10;
+  // 建物は柵の輪の内側に。畑と墓地は柵の外（集落の土地の内）にも作る。
+  const field = type === 'farm' || type === 'graveplot';
+  const R = ringR(s), land = field ? FIELD_R : R;
   let best: { x: number; y: number } | null = null, bd = 1e9;
-  for (let y = vy - RING_R; y <= vy + RING_R; y += 6)
-    for (let x = vx - RING_R; x <= vx + RING_R; x += 6) {
+  // 重さ対策：集落の建物は一度だけ集め、田畑（広い所を探す）は目を粗くする。
+  const own = g.bOf(s).filter((b) => !isWall(b.type));
+  const step = field ? 10 : 6;
+  const ch = chapelOf(g, s) ?? null;
+  for (let y = vy - land; y <= vy + land; y += step)
+    for (let x = vx - land; x <= vx + land; x += step) {
       const reach = Math.hypot(Math.abs(x - vx) + def.w / 2, Math.abs(y - vy) + def.d / 2);
-      if (reach > RING_R - 16) continue;
-      if (overlapsAny(g, s, x, y, def.w, def.d + 12, margin)) continue;
-      if (type !== 'brazier' && onStreet(g, s, x, y, def.w, def.d)) continue;
+      if (reach > land - 16) continue;
+      // 畑と墓地は柵をまたがない（内側に収まるか、外側に出るか）。
+      if (field && reach > R - 16 && dist(x, y, vx, vy) - Math.hypot(def.w, def.d) / 2 < R + 12) continue;
+      if (overlapsAny(g, s, x, y, def.w, def.d + 12, margin, own)) continue;
+      if (type !== 'brazier' && onStreet(g, s, x, y, def.w, def.d, ch)) continue;
       if (blockedGround(g, x, y, def.w, def.d)) continue;
       // 種類ごとの好み。
       let score = dist(x, y, vx, vy);
-      if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - RING_R * 0.62);
-      if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (RING_R - 36)) * 2 + nearestTowerPenalty(g, s, x, y);
-      if (type === 'brazier') score = Math.abs(dist(x, y, vx, vy) - (RING_R - 42)) + nearestOfType(g, s, 'brazier', x, y);
+      if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - Math.min(R + 75, FIELD_R - 70)); // 柵のすぐ外の田畑
+      if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (R - 36)) * 2 + nearestTowerPenalty(g, s, x, y);
+      if (type === 'brazier') score = Math.abs(dist(x, y, vx, vy) - (R - 42)) + nearestOfType(g, s, 'brazier', x, y);
       // 墓地は聖堂の裏手（北）に、灰の碑は墓地の脇に（設計書 §19）。
       // 墓地は聖堂の脇（東か西）に。聖堂の真裏だと屋根に隠れて見えない。
       if (type === 'graveplot') score = Math.min(dist(x, y, vx + 125, vy - 40), dist(x, y, vx - 125, vy - 40)) + nearestOfType(g, s, 'house', x, y) * 0.3;
@@ -136,7 +148,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
       // 家の並べ方は集落の性格で変える（設計書 §17）。環状・一本道沿い・固まって。
       if (type === 'house' || type === 'storehouse' || type === 'smithy') {
         const lay = KIND_LAYOUT[s.kind];
-        if (lay === 'ring') score = Math.abs(dist(x, y, vx, vy) - RING_R * 0.52) * 1.5 + Math.abs(y - vy) * 0.1;
+        if (lay === 'ring') score = Math.abs(dist(x, y, vx, vy) - R * 0.52) * 1.5 + Math.abs(y - vy) * 0.1;
         else if (lay === 'street') score = Math.abs(Math.abs(y - (vy + 22)) - 44) * 3 + Math.abs(x - vx) * 0.6;
         else score = dist(x, y, vx, vy - 10) * 1.2;
       }
@@ -164,20 +176,23 @@ function nearestOfType(g: Game, s: Settlement, t: BuildingType, x: number, y: nu
   return p;
 }
 
-/** 輪のうち、まだ何もない（あるいは柵のままの）区画を、脅威の方角から順に。 */
+/** 輪のうち、まだ何もない（あるいは柵のままの）区画を、脅威の方角から順に。
+ * 柵は広げている最中の輪へ、石壁はいまの輪へ（広げている間は建て替えない）。 */
 function nextRingIndex(g: Game, st: Settlement, stone: boolean): number | null {
+  if (stone && st.ringGrow != null) return null;
+  const lv = stone ? ringLv(st) : st.ringGrow ?? ringLv(st);
   const threats = g.world.sites.filter((s) => altarUp(g, s) && dist(s.x, s.y, st.x, st.y) < 1600).map((s) => Math.atan2(s.y - st.y, s.x - st.x));
-  const own = g.bOf(st);
+  const own = g.bOf(st).filter((b) => b.ring != null && isWall(b.type) && wallLv(b, st) === lv);
   let best: number | null = null, bs = 1e9;
-  for (let i = 0; i < RING_SEGMENTS; i++) {
+  for (let i = 0; i < ringSegs(lv); i++) {
     const segs = own.filter((b) => b.ring === i);
     if (stone) {
       if (segs.some((b) => b.type === 'stonewall' || b.type === 'stonewall_gate')) continue;
     } else if (segs.length) continue;
-    const a = ((i + 0.5) / RING_SEGMENTS) * Math.PI * 2;
+    const a = segAngle(i, lv);
     let s = 10;
     for (const t of threats) s = Math.min(s, Math.abs(angleDiff(a, t)));
-    if (st.gates.some((gt) => gt.ring === i)) s -= 0.4;
+    if (isGateSeg(st, i, lv)) s -= 0.4;
     if (s < bs) { bs = s; best = i; }
   }
   return best;
@@ -230,13 +245,14 @@ export function priorityBlocker(g: Game, s: Settlement, type: BuildingType): str
 /** 浄化した場所に畑を置く場所を探す（柵の外）。 */
 function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number } | null {
   const def = BUILD_DEFS.farm;
-  // 候補はどれも場所の中心から s.r * 0.8 以内なので、畑の範囲に届きうる物だけを先に選んでおく（世界中の物を毎回なめない）。
-  const reach = s.r * 0.8 + 1;
+  // 畑は人の背丈に合わせて大きいので、廃墟の間に収まらなければ場所の縁の外まで探す。
+  // 候補はどれも場所の中心から s.r * 1.4 以内なので、畑の範囲に届きうる物だけを先に選んでおく（世界中の物を毎回なめない）。
+  const reach = s.r * 1.4 + 1;
   const near = g.world.props.filter((p) => p.r > 0
     && Math.abs(p.x - s.x) < reach + def.w / 2 + p.r + 4
     && Math.abs(p.y - s.y) < reach + def.d / 2 + p.r + 4);
   for (let t = 0; t < 60; t++) {
-    const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 6) * 0.12);
+    const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 7) * 0.2);
     const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
     if (Math.hypot(x - s.altarX, y - s.altarY) < 40) continue;
     if (overlapsAny(g, st, x, y, def.w, def.d + 12, 10)) continue;
@@ -257,7 +273,7 @@ function planSiteFarm(g: Game, st: Settlement): Building | null {
     // 人が住み直した廃村は、その集落の土地。
     if (g.settlements.some((o) => !o.fallen && o !== st && dist(o.x, o.y, s.x, s.y) < RING_R + s.r)) continue;
     if (dist(st.x, st.y, s.x, s.y) < RING_R + s.r) continue;
-    const here = g.buildings.filter((b) => b.type === 'farm' && Math.hypot(b.x - s.x, b.y - s.y) < s.r + 40).length;
+    const here = g.buildings.filter((b) => b.type === 'farm' && Math.hypot(b.x - s.x, b.y - s.y) < s.r * 1.4 + 40).length;
     if (here >= 2) continue;
     const spot = findSiteSpot(g, st, s);
     if (spot) return g.addBuilding(st, 'farm', spot.x, spot.y, 0, false);
@@ -271,10 +287,13 @@ export function plan(g: Game, s: Settlement, type: BuildingType): Building | nul
     const stone = type === 'stonewall';
     const i = nextRingIndex(g, s, stone);
     if (i == null) return null;
-    const p = g.ringPos(s, i);
-    const gate = s.gates.some((gt) => gt.ring === i);
+    const lv = stone ? ringLv(s) : s.ringGrow ?? ringLv(s);
+    const p = g.ringPos(s, i, lv);
+    const gate = isGateSeg(s, i, lv);
     const t: BuildingType = stone ? (gate ? 'stonewall_gate' : 'stonewall') : gate ? 'palisade_gate' : 'palisade';
-    return g.addBuilding(s, t, p.x, p.y, p.rot, false, i);
+    const b = g.addBuilding(s, t, p.x, p.y, p.rot, false, i);
+    b.ringLv = lv;
+    return b;
   }
   const spot = findSpot(g, s, type);
   if (!spot) return null;
@@ -288,7 +307,45 @@ export function housingCapacity(g: Game, s: Settlement): number {
 }
 
 /** 大工が次に手を付ける仕事を決める。修理 → 建設中 → 優先 → 自動。 */
+/** 柵の輪を広げる（設計書 §6）。輪が閉じていて手狭なら、外に一回り大きな輪を立て始める。
+ * 新しい輪が閉じたら、古い輪を取り壊して資材の半分を蓄えに戻す。 */
+export function growRing(g: Game, s: Settlement): void {
+  const lv = ringLv(s);
+  const where = s.id === g.boundSid ? '' : `${s.name}で`;
+  if (s.ringGrow != null) {
+    if (!ringComplete(g, s, false, s.ringGrow)) return;
+    for (const b of g.bOf(s)) {
+      if (!isWall(b.type) || b.ring == null || wallLv(b, s) !== lv) continue;
+      const c = BUILD_DEFS[b.type].cost;
+      if (b.progress >= 1) { s.stock.wood += Math.floor((c.wood ?? 0) / 2); s.stock.stone += Math.floor((c.stone ?? 0) / 2); }
+      g.removeBuilding(b);
+    }
+    s.ringLv = s.ringGrow;
+    s.ringGrow = undefined;
+    s.gates = makeGates(s.x, s.y, s.ringLv);
+    g.world.paintVillage(s.x, s.y, ringR(s) + 30); // 村の土も新しい柵まで
+    g.navDirty = true;
+    g.report(s, `${where}新しい柵の輪が閉じ、古い柵を取り払った。`, 'good', true);
+    return;
+  }
+  if (!s.cramped || lv >= RING_RADII.length - 1 || !ringComplete(g, s)) return;
+  s.cramped = false;
+  // 新しい柵の線が水や崖・世界の端にかかるなら、広げない。
+  for (let i = 0; i < ringSegs(lv + 1); i++) {
+    const p = g.ringPos(s, i, lv + 1);
+    if (p.x < 20 || p.y < 20 || p.x > WORLD_W - 20 || p.y > WORLD_H - 20) return;
+    const k = g.world.cellOf(p.x, p.y);
+    if (g.world.waterBlocks(g.world.ground[k]) || (g.world.baseNav[k] !== 0 && g.world.propCell[k] < 0)) return;
+  }
+  s.ringGrow = lv + 1;
+  g.report(s, `${where}柵の内が手狭になった。外に一回り大きな柵を立て始める。`, 'info', true);
+}
+
+/** 柵の内に置けなかった時、輪を広げるきっかけにする物（住まいと仕事場。見張り台や篝火の置き場がないだけでは広げない）。 */
+const NEEDS_ROOM: ReadonlySet<string> = new Set(['house', 'storehouse', 'smithy']);
+
 export function chooseConstruction(g: Game, s: Settlement): Building | null {
+  growRing(g, s);
   const own = g.bOf(s);
   // 壊れた・傷んだ建物の修理。
   const damaged = own
@@ -335,11 +392,13 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   // 鉄掘りの野営地は鍛冶場を早く建てる。石造りの砦村は石壁を急ぐ。
   if (s.kind === 'ironcamp' && alive >= 4 && !smithyOf(g, s)) wants.push('smithy');
   if (s.kind === 'stonefort' && ring && nextRingIndex(g, s, true) != null) wants.push('stonewall');
-  if (ring && towers < 2) wants.push('watchtower');
+  // 見張り台と篝火の数は、柵の輪の広さに合わせる（小さな輪に並べると住まいの場所がなくなる）。
+  const lvNow = ringLv(s);
+  if (ring && towers < Math.min(2, lvNow + 1)) wants.push('watchtower');
   if (houses < alive + 2) wants.push('house');
-  if (braziers < 5 && ring) wants.push('brazier');
+  if (braziers < [2, 3, 5][lvNow] && ring) wants.push('brazier');
   if (store && ring && nextRingIndex(g, s, true) != null) wants.push('stonewall');
-  if (ringComplete(g, s, true) && towers < 4) wants.push('watchtower');
+  if (ringComplete(g, s, true) && towers < [1, 3, 4][lvNow]) wants.push('watchtower');
   // 墓地が埋まりかけたら広げる（設計書 §19）。
   const plots = own.filter((b) => b.type === 'graveplot');
   const graves = plots.reduce((n, b) => n + (b.graves?.length ?? 0), 0);
@@ -360,6 +419,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
     const b = plan(g, s, t);
     if (b) return b;
     g.planFail.set(key, day);
+    if (NEEDS_ROOM.has(t)) s.cramped = true;
   }
   return null;
 }

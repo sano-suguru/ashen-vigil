@@ -12,6 +12,7 @@ import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, USTATS } from './undead';
 import { RING_R } from './constants';
+import { ringLv, ringR, wallLv } from './ring';
 import * as Village from './village';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
 import * as Funeral from './funeral';
@@ -401,7 +402,7 @@ function pickDayTask(g: Game, r: Resident): void {
   const cx = home ? home.doorX : s.x, cy = home ? home.doorY : s.y;
   const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(10, r.age < 15 ? 90 : 60);
   let x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
-  if (dist(x, y, s.x, s.y) > RING_R - 20) { x = s.x; y = s.y + 40; }
+  if (dist(x, y, s.x, s.y) > ringR(s) - 20) { x = s.x; y = s.y + 40; }
   setTask(r, 'wander', x, y);
 }
 
@@ -984,11 +985,11 @@ export function completed(g: Game, b: Building, r: Resident | null): void {
   const before = Village.tier(g, s).index;
   b.progress = 1;
   if ((b.type === 'stonewall' || b.type === 'stonewall_gate') && b.ring != null) {
-    for (const o of g.bOf(s).filter((o) => o.ring === b.ring && o !== b)) g.removeBuilding(o);
+    for (const o of g.bOf(s).filter((o) => o.ring === b.ring && o !== b && isWall(o.type) && wallLv(o, s) === wallLv(b, s))) g.removeBuilding(o);
   }
   const minor = b.type === 'palisade' || b.type === 'stonewall' || b.type === 'brazier' || b.type === 'farm';
   if (!minor && r) g.report(s, `${where}${r.name}が${name}を建てた。`, 'good', true);
-  else if (Village.ringComplete(g, s, b.type === 'stonewall') && (b.type === 'palisade' || b.type === 'stonewall')) g.report(s, `${where}${name}の輪が閉じた。`, 'good', true);
+  else if ((b.type === 'palisade' || b.type === 'stonewall') && Village.ringComplete(g, s, b.type === 'stonewall', wallLv(b, s)) && wallLv(b, s) === ringLv(s)) g.report(s, `${where}${name}の輪が閉じた。`, 'good', true);
   if (r) g.note(r, `${name}を建てた。`);
   if (b.type === 'house') assignHomes(g, s);
   if (b.type === 'smithy') { b.tier = 1; assignJobs(g, s); }
@@ -1083,7 +1084,7 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
   const i = Math.max(0, watchmen.indexOf(r));
   const gate = s.gates[i % s.gates.length];
   const a = gate.angle + (Math.floor(i / 2) % 2 ? 0.25 : 0);
-  return { x: s.x + Math.cos(a) * (RING_R - 22), y: s.y + Math.sin(a) * (RING_R - 22) };
+  return { x: s.x + Math.cos(a) * (ringR(s) - 22), y: s.y + Math.sin(a) * (ringR(s) - 22) };
 }
 
 // ---- 被害と死 ----

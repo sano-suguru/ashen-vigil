@@ -3,9 +3,11 @@ import type { Game } from './game';
 import type { Building, Resident, Settlement, BuildingType } from './types';
 import type { Job } from '../art/pixels';
 import { dist } from '../core/math';
-import { RING_R, RING_SEGMENTS, RAID_RANGE } from './constants';
+import { RING_R, RING_RADII, RAID_RANGE } from './constants';
 import { isStanding, isWall } from './buildings';
-import { makeGates, IRON_PER_PILE } from '../world/world';
+import { IRON_PER_PILE } from '../world/world';
+import { sameLand } from '../world/nav';
+import { makeGates, ringR, ringSegs } from './ring';
 import { settlementName, type SettlementKind } from '../world/names';
 import { kindFor, homeKindFor, KIND_JOB, blessed, BEACON_R } from './character';
 import type { Biome } from '../world/terrain';
@@ -28,9 +30,10 @@ export function chapelStanding(g: Game, s: Settlement | undefined): boolean {
   return !!ch && isStanding(ch);
 }
 
-/** 輪の内側（margin だけ広げて）にあるか。 */
+/** 柵の輪の内側（margin だけ広げて）にあるか。 */
 export function inRing(s: Settlement, x: number, y: number, margin = 0): boolean {
-  return Math.abs(x - s.x) < RING_R + margin && dist(x, y, s.x, s.y) < RING_R + margin;
+  const r = ringR(s);
+  return Math.abs(x - s.x) < r + margin && dist(x, y, s.x, s.y) < r + margin;
 }
 
 /** その地点を囲む、生きている集落。 */
@@ -95,7 +98,7 @@ function createSettlement(g: Game, name: string | null, x: number, y: number, fo
   const biome = g.world.terrain.biomeAround(x, y, RING_R);
   const k = kind ?? kindFor(biome, leader);
   const s: Settlement = {
-    id: g.settlements.length, name: name ?? makeName(g, rng, x, y, k, biome), x, y, kind: k, biome, gates: makeGates(x, y), foundedDay, fallen: false,
+    id: g.settlements.length, name: name ?? makeName(g, rng, x, y, k, biome), x, y, kind: k, biome, gates: makeGates(x, y, 0), ringLv: 0, foundedDay, fallen: false,
     stock: { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 }, priority: null, forge: null, knightId: null,
     raid: null, raidsSurvived: 0, nextPioneerDay: foundedDay + 6, nextMigrantDay: foundedDay + 3,
   };
@@ -150,7 +153,9 @@ export function setupWorld(g: Game): void {
   g.addBuilding(s0, 'noticeboard', vx - 62, vy + 20, 0, true);
   const house = g.addBuilding(s0, 'house', vx - 100, vy + 82, 0, true);
   house.hp = Math.round(house.maxHp * 0.45);
-  const farm = g.addBuilding(s0, 'farm', vx + 110, vy + 118, 0, true);
+  // 小さな畑は柵の外、田畑の内に（柵をまたがないように、置き場所は大工と同じ探し方で）。
+  const fs = Village.findSpot(g, s0, 'farm') ?? { x: vx + 110, y: vy + 260 };
+  const farm = g.addBuilding(s0, 'farm', fs.x, fs.y, 0, true);
   farm.growth = 0.35;
   s0.stock = { food: 18, wood: 16, stone: 6, iron: 0, herb: 0 };
   // 畑を耕す者は、どの土地でも一人は要る（始まりの食料のため）。狩人の里では採集人の代わりに狩人。
@@ -181,7 +186,11 @@ export function setupWorld(g: Game): void {
     g.addBuilding(s, 'well', s.x + 70, s.y + 40, 0, true);
     g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);
     for (const t of ['house', 'house', 'house', 'storehouse', 'farm', 'farm', 'farm', 'brazier', 'brazier'] as BuildingType[]) done(Village.plan(g, s, t));
-    for (let i = 0; i < RING_SEGMENTS; i++) done(Village.plan(g, s, 'palisade'));
+    // 幾つもの夜を越えてきた村は、輪を一度広げている。
+    s.ringLv = 1;
+    s.gates = makeGates(s.x, s.y, 1);
+    g.world.paintVillage(s.x, s.y, ringR(s) + 30);
+    for (let i = 0; i < ringSegs(1); i++) done(Village.plan(g, s, 'palisade'));
     done(Village.plan(g, s, 'watchtower'));
     s.stock = { food: 40, wood: 30, stone: 20, iron: 4, herb: 2 };
     const jobs: Job[] = ['priest', 'carpenter', 'farmer', 'farmer', 'gatherer', 'gatherer', 'hunter', 'watchman', 'watchman', 'none'];
@@ -319,15 +328,19 @@ export function roomFor(g: Game, x: number, y: number): boolean {
   }
   for (const st of g.world.sites) {
     if (st.purified) continue;
-    if (dist(x, y, st.x, st.y) < st.r + RING_R + 140) return false;
+    // 新しい集落は小さな輪から始まるので、その広さで離れていればよい。
+    if (dist(x, y, st.x, st.y) < st.r + RING_RADII[0] + 140) return false;
   }
   return true;
 }
 
 /** 開拓の行き先を探す。浄化した廃村を空いた土地より優先する（設計書 §14）。 */
 export function pickFoundingSpot(g: Game, from: Settlement): { x: number; y: number; siteId?: number } | null {
+  // 出発する集落から歩いて行ける所だけ（川向こうの、渡れない陸には開かない）。
+  const gate = from.gates[0] ?? { x: from.x, y: from.y };
   const ruins = g.world.sites
     .filter((st) => st.kind === 'ruin' && st.purified && dist(st.x, st.y, from.x, from.y) < 2600)
+    .filter((st) => sameLand(g.world, gate.x, gate.y, st.x, st.y))
     .filter((st) => !g.settlements.some((s) => !s.fallen && dist(s.x, s.y, st.x, st.y) < 760))
     .filter((st) => g.world.settlementRoom(st.x, st.y))
     .sort((a, b) => dist(a.x, a.y, from.x, from.y) - dist(b.x, b.y, from.x, from.y));
@@ -338,6 +351,7 @@ export function pickFoundingSpot(g: Game, from: Settlement): { x: number; y: num
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(800, 1600);
     const x = from.x + Math.cos(a) * d, y = from.y + Math.sin(a) * d * 0.7;
     if (!roomFor(g, x, y)) continue;
+    if (!sameLand(g.world, gate.x, gate.y, x, y)) continue;
     const near = g.world.sites.filter((st) => altarUp(g, st) && dist(st.x, st.y, x, y) < RAID_RANGE).length;
     const score = near * 1000 + d;
     if (score < bs) { bs = score; best = { x, y }; }
