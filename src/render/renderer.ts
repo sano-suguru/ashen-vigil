@@ -1,13 +1,13 @@
 // 画面の描画。見下ろしカメラ（Q/E で 45° 回転）、奥行き順の描画、灯り、天候。
 // 3 つの層に分けて描く。
 //   1. 場面（scene）：地面・建物・人物・天候。Canvas 2D。
-//   2. 仕上げ（post.ts）：場面に灯り・にじみ・霧・色調を WebGL でかける。
+//   2. 仕上げ（post.ts）：場面に灯り・にじみ・箱庭のぼかし（引いた時だけ）・霧・色調を WebGL でかける。
 //      WebGL が使えない時と「画面の効果：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
 //   3. 画面の上の文字（overlay）：吹き出し・調べる札・体力の棒・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/types';
 import { Ground } from './ground';
-import { getBaked, SQ, BAKE } from './stack';
+import { getBaked, SQ } from './stack';
 import { BUILD_DEFS, isWall, isGate } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import type { Sprite } from '../art/kinds';
@@ -32,6 +32,8 @@ import { destinations, type MarkIcon } from '../game/marks';
 import { iconCanvas } from '../ui/pixelart';
 
 export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
+/** 箱庭のぼかしの、いちばん引いた時の強さ（画面の上端でぼかした絵をどれだけ混ぜるか）。 */
+const MINI_MAX = 0.9;
 import { Camera } from './camera';
 
 
@@ -262,7 +264,7 @@ export class Renderer {
       }).filter((t) => t.x > -t.r && t.y > -t.r && t.x < this.canvas.width + t.r && t.y < this.canvas.height + t.r);
       const rainy = g.weather === 'rain' || g.weather === 'storm';
       this.post!.render(this.canvas, this.lightCv, this.emisCv, {
-        dk, time: ex.time,
+        dk, time: ex.time, mini: cam.miniature() * MINI_MAX,
         fog: (g.weather === 'fog' ? 2.4 : rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
         fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.ash * 0.7),
         camX: cam.x / 260, camY: (cam.y / 260) * SQ, taint, flash: g.lightning * 0.6,
@@ -677,7 +679,6 @@ export class Renderer {
     if (inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
       list.push({ key: keyOf(k.x, k.y), draw: () => this.drawBody(g, ex.time) });
     }
-    void BAKE;
   }
 
   /** 亡骸：横たわる姿。運ばれている時は肩の上。起き上がる晩の亡骸は、かすかに病んだ光を帯びる。 */
@@ -717,11 +718,12 @@ export class Renderer {
 
   /** see が真なら、主人公にかかる所を丸く抜いて描く（人物の手前にあって人物を隠す物）。 */
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false): void {
-    const b = getBaked(name, variant, angle, ruin, cut);
+    const b = getBaked(name, variant, angle, ruin, cut, scale);
     const s = this.cam.toScreen(x, y);
-    const k = (this.cam.zoom / BAKE) * scale;
+    // 焼いた絵の 1 画素はワールドの 1 単位なので、人物と同じ倍率で描く。
+    const k = this.cam.zoom;
     const ctx = this.ctx;
-    const dx = s.x - b.ax * k, dy = s.y - b.ay * k, dw = b.canvas.width * k, dh = b.canvas.height * k;
+    const dx = Math.round(s.x - b.ax * k), dy = Math.round(s.y - b.ay * k), dw = b.canvas.width * k, dh = b.canvas.height * k;
     ctx.imageSmoothingEnabled = false;
     const h = this.hole;
     if (see && h && h.x + h.r > dx && h.x - h.r < dx + dw && h.y + h.r > dy && h.y - h.r < dy + dh) {

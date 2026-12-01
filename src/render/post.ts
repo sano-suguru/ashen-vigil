@@ -1,11 +1,14 @@
 // 仕上げ（後処理）。Canvas 2D で描いた場面の絵を WebGL に渡し、
-// 灯り・光のにじみ・霧・色調・周辺の暗さを一度にかける。被写界深度（ぼかし）は今は使わない（設計書 §10）。
+// 灯り・光のにじみ・箱庭のぼかし・霧・色調・周辺の暗さを一度にかける。
+// 箱庭のぼかしは、カメラを引いた時だけ画面の奥（上）にかける（設計書 §10）。
 // WebGL が使えない環境では作られず、描画はいまの Canvas 2D だけの方式に戻る（renderer.ts）。
 
 export interface PostParams {
   /** 闇の濃さ 0..1。 */
   dk: number;
   time: number;
+  /** 箱庭のぼかしの強さ 0..1（引くほど強い。0 ならぼかした絵を作らない）。 */
+  mini: number;
   /** 霧の濃さの倍率。 */
   fog: number;
   /** 霧の色（昼）。夜は青へ寄せる。 */
@@ -49,8 +52,8 @@ const FS: Record<string, string> = {
       gl_FragColor = vec4(c, 1.);
     }`,
   final: `precision mediump float; varying vec2 uv;
-    uniform sampler2D scene, light, emis, bloom;
-    uniform float dk, time, fogK, flash;
+    uniform sampler2D scene, light, emis, soft, bloom;
+    uniform float mini, dk, time, fogK, flash;
     uniform vec3 fogDay;
     uniform vec2 camOff, res;
     uniform vec3 taint[${MAX_TAINT}];
@@ -62,6 +65,8 @@ const FS: Record<string, string> = {
       vec2 sv = vec2(uv.x, 1. - uv.y);
       vec2 px = sv * res;
       vec3 c = texture2D(scene, uv).rgb * (texture2D(light, uv).rgb * 2.0 + flash) + texture2D(emis, uv).rgb;
+      // 箱庭のぼかし：画面の奥（上）ほど、ぼかした絵へ寄せる。手前（下）と主人公のまわりはぼかさない。
+      if (mini > 0.) c = mix(c, texture2D(soft, uv).rgb, smoothstep(0.42, 0.04, sv.y) * mini);
       // 光のにじみ。
       c += texture2D(bloom, uv).rgb * (0.5 + 0.6 * dk);
       // 霧：地面に貼り付いて流れる雲の模様。奥（画面の上）ほど濃い。
@@ -221,8 +226,16 @@ export class Post {
     // にじみ：灯りをかけながら縮めた版から明るい所を取り出し、さらに縮めて広くぼかす。
     const q = this.lowQuality ? 8 : 4;
     const w4 = Math.ceil(W / q), h4 = Math.ceil(H / q);
-    const s2 = this.target('s2', w4, h4);
+    const s1 = this.target('s1', w4, h4), s2 = this.target('s2', w4, h4);
     const inputs = { scene: this.tex.scene, light: this.tex.light, emis: this.tex.emis };
+    // 箱庭のぼかし用：灯りをかけながら縮め、2 回ぼかす（引いていない時は作らない）。
+    if (p.mini > 0) {
+      this.pass('lit', s1, inputs, { flash: p.flash, px: [0.25 / w4, 0.25 / h4] });
+      for (let i = 0; i < 2; i++) {
+        this.pass('blur', s2, { src: s1.tex }, { dir: [1 / w4, 0] });
+        this.pass('blur', s1, { src: s2.tex }, { dir: [0, 1 / h4] });
+      }
+    }
     const w8 = Math.ceil(W / (q * 2)), h8 = Math.ceil(H / (q * 2));
     const b1 = this.target('b1', w8, h8), b2 = this.target('b2', w8, h8);
     this.pass('lit', s2, inputs, { flash: p.flash, px: [0.25 / w4, 0.25 / h4] });
@@ -236,8 +249,8 @@ export class Post {
       const t = p.taint[i];
       taint.push(t ? t.x : 0, t ? t.y : 0, t ? t.r : 0);
     }
-    this.pass('final', null, { ...inputs, bloom: b1.tex }, {
-      flash: p.flash, dk: p.dk, time: p.time % 1000, fogK: p.fog,
+    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex }, {
+      flash: p.flash, mini: p.mini, dk: p.dk, time: p.time % 1000, fogK: p.fog,
       fogDay: p.fogDay, camOff: [p.camX, p.camY], res: [W, H], taint,
     });
   }

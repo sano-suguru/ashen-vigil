@@ -8,7 +8,7 @@
 <body><canvas id="c"></canvas>
 <script type="module">
 import { buildModel, MODEL_VARIANTS } from '/src/art/models.ts';
-import { getBaked, BAKE, SQ } from '/src/render/stack.ts';
+import { getBaked, SQ } from '/src/render/stack.ts';
 import * as F from '/src/art/figures.ts';
 // 人物は積み重ねの立体（16 方向）。ここでは前、左、右、後ろの 4 つの向きで並べる（0 前・1 左・2 右・3 後ろ → 立体の角度の番号）。
 const STEP = [0, 4, 12, 8];

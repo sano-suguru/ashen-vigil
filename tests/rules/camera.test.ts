@@ -43,4 +43,16 @@ describe('寄せ具合', () => {
     cam.fit(1300);
     expect(knightOnScreen(cam) / 1300).toBeCloseTo(share, 5);
   });
+
+  test('箱庭のぼかしは、標準より引いた時だけかかり、いちばん引くと最大', () => {
+    const cam = new Camera();
+    cam.fit(900);
+    expect(cam.miniature()).toBe(0);
+    cam.zoomBy(-3, 900); // 寄せる
+    expect(cam.miniature()).toBe(0);
+    for (let i = 0; i < 40; i++) cam.zoomBy(1, 900); // 引き切る
+    expect(cam.miniature()).toBe(1);
+    cam.frame = (FRAME_STD + FRAME_MIN) / 2;
+    expect(cam.miniature()).toBeCloseTo(0.5, 5);
+  });
 });

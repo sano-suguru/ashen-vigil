@@ -26,6 +26,11 @@ export class Camera {
     this.zoom = (this.frame * viewH) / KNIGHT_TALL;
   }
 
+  /** 箱庭のぼかしの強さ 0..1：標準より引いた分だけ強くなり、いちばん引くと最大（設計書 §10）。標準とそれより寄せた時は 0。 */
+  miniature(): number {
+    return clamp((FRAME_STD - this.frame) / (FRAME_STD - FRAME_MIN), 0, 1);
+  }
+
   /** ホイールで寄せ・引き（d > 0 で引く）。 */
   zoomBy(d: number, viewH: number): void {
     this.frame = clamp(this.frame - d * FRAME_WHEEL, FRAME_MIN, FRAME_MAX);
