@@ -105,3 +105,32 @@ describe('建物の体', () => {
     expect(friendlyPassable(g.world.nav[g.world.cellOf(b.doorX, b.doorY)])).toBe(true);
   });
 });
+
+describe('置き場所探しの足もと', () => {
+  test('速く答える足もとの確かめ（groundCheck）は、一つずつ調べる確かめ（blockedGround）と同じ答えを出す（世界の端・はみ出す問いも）', () => {
+    const g = newGame();
+    const s = g.home;
+    let seed = 7;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
+    // 集落のまわりの実際の地面（川・木・岩を含む）と、世界の左上の隅（升目の外へはみ出す所）。
+    const boxes = [
+      { x0: s.x - 700, y0: s.y - 700, x1: s.x + 700, y1: s.y + 700 },
+      { x0: -60, y0: -60, x1: 300, y1: 300 },
+    ];
+    let yes = 0, no = 0;
+    for (const b of boxes) {
+      const check = Village.groundCheck(g, b.x0, b.y0, b.x1, b.y1);
+      for (let i = 0; i < 4000; i++) {
+        const bw = 4 + rnd() * 90, bd = 4 + rnd() * 70;
+        // 範囲より少し外まで問う（はみ出す問いは一つずつ調べる方に任せる）。
+        const x = b.x0 - 40 + rnd() * (b.x1 - b.x0 + 80), y = b.y0 - 40 + rnd() * (b.y1 - b.y0 + 80);
+        const want = Village.blockedGround(g, x, y, bw, bd);
+        expect(check(x, y, bw, bd), `(${x}, ${y}) ${bw}×${bd}`).toBe(want);
+        if (want) yes++;
+        else no++;
+      }
+    }
+    expect(yes).toBeGreaterThan(200);
+    expect(no).toBeGreaterThan(200);
+  });
+});
