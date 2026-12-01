@@ -336,6 +336,8 @@ interface Pose {
   headDx: number; headDy: number;
   /** 杖を持つ手を前（正面では外側）へ出す量（老人の杖）。 */
   staffOut?: number;
+  /** 宙に吊られている：両脚をそろえ、つま先が下を向く（吊られ屍）。 */
+  dangle?: boolean;
   arc?: Col; drawn: boolean; hem: number; flame: number;
 }
 const basePose = (): Pose => ({
@@ -518,8 +520,8 @@ function drawLegs(t: Buf, g: Garb, r: Rig, v: View, hipY: number, ps: Pose, rNea
         continue;
       }
       const x0 = left ? -lw : 0;
-      // 大人の脚は下へ向かって少し開き、膝から下に隙間ができる。
-      const splay = r.tw >= 3 ? 1 : 0;
+      // 大人の脚は下へ向かって少し開き、膝から下に隙間ができる（宙に吊られている時は開かない）。
+      const splay = r.tw >= 3 && !ps.dangle ? 1 : 0;
       for (let y = hipY; y <= yb; y++) {
         const R = y >= yb - 1 ? g.boots : g.pants;
         const dx = Math.round((splay * (y - hipY)) / Math.max(1, yb - hipY)) * (left ? -1 : 1);
@@ -531,6 +533,12 @@ function drawLegs(t: Buf, g: Garb, r: Rig, v: View, hipY: number, ps: Pose, rNea
         }
       }
       if (splay) t.p(left ? x0 - 2 : x0 + lw + 1, yb, g.boots[2]); // つま先を外へ
+      if (ps.dangle) {
+        // 力の抜けた足：足首から先が下へ垂れる
+        t.p(left ? x0 + lw - 1 : x0, yb, g.boots[1]);
+        t.p(left ? x0 + lw - 1 : x0, yb + 1, g.boots[2]);
+        if (lw > 1) t.p(left ? x0 : x0 + lw - 1, yb, g.boots[2]);
+      }
       if (g.plate) t.p(x0 + (left ? 1 : lw - 2), hipY + Math.floor((yb - hipY) / 2), g.pants[0]);
     }
     return;
@@ -554,7 +562,8 @@ function drawLegs(t: Buf, g: Garb, r: Rig, v: View, hipY: number, ps: Pose, rNea
       const R = y >= yb - 1 ? g.boots : g.pants;
       for (let i = 0; i < lw; i++) t.p(x + i, y, far ? R[2] : i === 0 ? R[0] : R[1]);
     }
-    t.p(xb - 1, yb, g.bones ? BONE[2] : far ? g.boots[2] : g.boots[1]);
+    if (ps.dangle) t.p(xb, yb + 1, far ? g.boots[2] : g.boots[1]); // 吊られている：つま先が下を向く
+    else t.p(xb - 1, yb, g.bones ? BONE[2] : far ? g.boots[2] : g.boots[1]);
     if (g.plate && !far) t.p(xTop + Math.round(dx / 2), hipY + Math.floor(n / 2), g.pants[0]);
   }
 }
@@ -1707,8 +1716,9 @@ function undeadPose(kind: UndeadKind, v: View, pose: UndeadPose, f: number): Pos
     // 吊られ屍：吊られている間（guard で描く）は力なく垂れ、頭が傾き、つま先が下を向く。落ちた後は屍者と同じ。
     if (pose === 'guard') {
       ps.R = ps.L = 'hang';
-      ps.headDx = v === 1 ? 1 : 1;
+      ps.headDx = 1;
       ps.headDy = 1;
+      ps.dangle = true;
       return ps;
     }
     return undeadPose('zombie', v, pose, f);
