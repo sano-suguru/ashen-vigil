@@ -12,10 +12,10 @@ import * as Tips from './tips';
 import type { BirthKind } from './types';
 import type { Building, BuildingType, Resident, Undead, Animal, Knight, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Corpse, Remains, Deed, Scorch, PersonRecord, YearMark } from './types';
 import { kanjiNum, type LoreRecord } from '../world/history';
-import type { UndeadKind } from '../art/pixels';
+import type { UndeadKind } from '../art/kinds';
 import { BUILD_DEFS, isWall } from './buildings';
 import type { SfxName } from '../audio/audio';
-import { LOOK_COUNTS, type Job } from '../art/pixels';
+import { LOOK_COUNTS, type Job } from '../art/kinds';
 import { MALE_NAMES, FEMALE_NAMES } from './lines';
 import * as Village from './village';
 import * as Residents from './residents';
@@ -75,7 +75,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 7;
+export const SAVE_VERSION = 8;
 
 export interface SaveData {
   version: number;
@@ -392,7 +392,7 @@ export class Game {
         skin: rng.int(0, LOOK_COUNTS.skin - 1),
         cloth: rng.int(0, LOOK_COUNTS.cloth - 1),
       },
-      x, y, dir: 0, moving: false, anim: 0,
+      x, y, dir: 0, heading: Math.PI / 2, moving: false, anim: 0,
       hp: 100, satiety: 80, energy: 90,
       homeId: null, spouseId: null, parents: [null, null], children: [],
       alive: true, origin, record: [], inside: null,

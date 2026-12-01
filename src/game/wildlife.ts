@@ -1,7 +1,7 @@
 // 野生動物。シカ・ウサギ・イノシシ。人を襲わない狩りの獲物。設計書 §6。
 import type { Game } from './game';
 import type { Animal } from './types';
-import type { AnimalKind } from '../art/pixels';
+import type { AnimalKind } from '../art/kinds';
 import { dist } from '../core/math';
 import { G_WATER, G_ROAD, G_VILLAGE, N_FREE } from '../world/world';
 import { animalMul } from './character';
@@ -35,7 +35,7 @@ export function populate(g: Game): void {
     const n = kind === 'rabbit' ? 1 : g.rng.int(1, 3);
     for (let i = 0; i < n; i++) {
       const a: Animal = {
-        id: g.id(), kind, x: x + g.rng.range(-20, 20), y: y + g.rng.range(-20, 20), dir: 0, hp: HP[kind],
+        id: g.id(), kind, x: x + g.rng.range(-20, 20), y: y + g.rng.range(-20, 20), dir: 0, heading: Math.PI / 2, hp: HP[kind],
         vx: 0, vy: 0, state: 'idle', t: g.rng.range(1, 4), anim: 0, homeX: x, homeY: y,
       };
       if (g.world.nav[g.world.cellOf(a.x, a.y)] === N_FREE) { g.animals.push(a); alive++; }
@@ -97,6 +97,7 @@ export function update(g: Game, dt: number): void {
       if (passable(g, a.x, ny) && !nearSettlement(g, a.x, ny, 20)) a.y = ny;
       else a.vy = -a.vy;
       a.anim += dt * (a.state === 'run' ? 10 : 5);
+      if (a.vx || a.vy) a.heading = Math.atan2(a.vy, a.vx);
       if (Math.abs(a.vx) > Math.abs(a.vy)) a.dir = a.vx < 0 ? 1 : 2;
       else a.dir = a.vy < 0 ? 3 : 0;
     }

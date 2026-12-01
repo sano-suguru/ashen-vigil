@@ -3,7 +3,7 @@
 // 言葉は頭の上の吹き出しで一文ずつ出し、同じ内容を「できごと」にも残す（読み逃してもよいように）。
 import type { Game } from './game';
 import type { Resident } from './types';
-import type { Job } from '../art/pixels';
+import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { dayLen } from './time';
 

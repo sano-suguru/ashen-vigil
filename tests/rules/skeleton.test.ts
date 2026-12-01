@@ -1,0 +1,89 @@
+// 骸骨兵の盾（設計書 §12・§28）：盾は向いている側から来る一撃を受ける（左右およそ 69°）。
+// 誰かを狙っている時はその者の方を、誰も狙わずうろついている時は動きの向き（u.heading、斜めも含む角度）を向いているとみなす。
+// 絵は 16 方向の立体で同じ向きに描くので、斜めに歩く骸骨兵は、斜め前から斬れば受け、斜め後ろから斬れば通る。
+import { describe, expect, test } from 'vitest';
+import type { Game } from '../../src/game/game';
+import type { Undead } from '../../src/game/types';
+import type { KnightInput } from '../../src/game/knight';
+import * as UndeadSys from '../../src/game/undead';
+import { USTATS } from '../../src/game/undead';
+import { newGame, run, noRaids, toDay, jumpToDusk } from '../helpers/game';
+
+/** 集落から離れた所に骸骨兵を一体置く（騎士は遠くへ）。 */
+function skeletonAt(g: Game): Undead {
+  noRaids(g);
+  toDay(g);
+  g.knight.x = g.home.x - 900; g.knight.y = g.home.y;
+  return g.spawnUndead('skeleton', g.home.x + 900, g.home.y, -1);
+}
+
+/**
+ * 誰も狙っていない骸骨兵（動きの向き heading）を、騎士が角度 from の側から一度斬る。
+ * 斬り終えた時の [体力の減り, 構えの減り] を返す。
+ */
+function strikeFrom(heading: number, from: number): [number, number] {
+  const g = newGame();
+  const u = skeletonAt(g);
+  const k = g.knight;
+  const sx = u.x, sy = u.y;
+  k.x = sx + Math.cos(from) * 14; k.y = sy + Math.sin(from) * 14; k.facing = from + Math.PI;
+  const hold = () => {
+    u.burnT = 0; u.x = sx; u.y = sy; u.heading = heading;
+    u.targetKind = 'none'; u.targetId = -1; u.cooldown = 9; u.winding = false; u.staggerT = 0;
+  };
+  const input = (): KnightInput => ({ mx: 0, my: 0, aimX: sx, aimY: sy, attack: k.action !== 'attack', block: false, dodge: false, swap: false });
+  run(g, 0.05, { input, each: hold });
+  run(g, 1, { each: hold, until: () => k.action !== 'attack' });
+  return [USTATS.skeleton.hp - u.hp, USTATS.skeleton.guard - u.guard];
+}
+
+describe('骸骨兵の盾', () => {
+  const diag = Math.PI / 4; // 右下へ斜めに歩く
+
+  test('斜めに歩く骸骨兵を、斜め前（動きの向きから 0.9 ほど横）から斬ると、盾で受ける', () => {
+    // 4 方向に丸めた向き（右か下）では、どちらでも 1.2 の外になる角度。
+    for (const side of [-1, 1]) {
+      const [hp, guard] = strikeFrom(diag, diag + side * 0.9);
+      expect(guard).toBeGreaterThan(0);
+      expect(hp).toBe(0);
+    }
+  });
+
+  test('斜め後ろから斬ると、盾に当たらず体に通る', () => {
+    for (const off of [Math.PI, Math.PI - 0.6, Math.PI + 0.6]) {
+      const [hp, guard] = strikeFrom(diag, diag + off);
+      expect(hp).toBeGreaterThan(0);
+      expect(guard).toBe(0);
+    }
+  });
+
+  test('真横（動きの向きから 90°）は、盾の外', () => {
+    const [hp, guard] = strikeFrom(diag, diag + Math.PI / 2);
+    expect(hp).toBeGreaterThan(0);
+    expect(guard).toBe(0);
+  });
+
+  test('動きの向きは、実際に動いた向きと同じ角度になる（4 方向に丸めない）', () => {
+    const g = newGame();
+    noRaids(g);
+    jumpToDusk(g);
+    // 集落の斜め（北西）に骸骨兵を置き、夜の集落へ歩かせる。
+    const u = UndeadSys.spawn(g, 'skeleton', g.home.x - 330, g.home.y - 330, -1);
+    u.sid = g.home.id;
+    let checked = 0, diagonal = 0;
+    for (let i = 0; i < 60; i++) {
+      const x0 = u.x, y0 = u.y;
+      run(g, 0.1);
+      if (u.deadT > 0) break;
+      const dx = u.x - x0, dy = u.y - y0;
+      if (Math.hypot(dx, dy) < 1) continue;
+      const moved = Math.atan2(dy, dx);
+      expect(Math.abs(Math.atan2(Math.sin(u.heading - moved), Math.cos(u.heading - moved)))).toBeLessThan(0.35);
+      // 4 方向のちょうど真ん中あたり（斜め）を向いていた回数。
+      if (Math.abs(((u.heading % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2) - Math.PI / 4) < 0.3) diagonal++;
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(10);
+    expect(diagonal).toBeGreaterThan(0);
+  });
+});

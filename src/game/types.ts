@@ -1,5 +1,5 @@
 // ゲーム状態の型。保存される状態はすべてここにある型で表す。
-import type { Job, ResidentLook, UndeadKind, AnimalKind, UndeadVariant } from '../art/pixels';
+import type { Job, ResidentLook, UndeadKind, AnimalKind, UndeadVariant } from '../art/kinds';
 import type { SpecialId, RelicId } from '../world/specials';
 import type { SettlementKind } from '../world/names';
 
@@ -79,6 +79,8 @@ export interface Resident {
   x: number;
   y: number;
   dir: 0 | 1 | 2 | 3;
+  /** 動きの向き（ワールドの角度）。積み重ねの立体を 16 方向で描く向き。dir はこれを 4 方向に丸めた物。 */
+  heading: number;
   moving: boolean;
   anim: number;
   hp: number;
@@ -325,6 +327,8 @@ export interface Undead {
   x: number;
   y: number;
   dir: 0 | 1 | 2 | 3;
+  /** 動きの向き（ワールドの角度）。骸骨兵の盾はこの向きで受ける。dir はこれを 4 方向に丸めた物（ドット絵で描く物の向き）。 */
+  heading: number;
   hp: number;
   maxHp: number;
   /** 骸骨兵の構え。0 で崩れる。 */
@@ -429,6 +433,8 @@ export interface Animal {
   x: number;
   y: number;
   dir: 0 | 1 | 2 | 3;
+  /** 動きの向き（ワールドの角度）。積み重ねの立体を 16 方向で描く向き。dir はこれを 4 方向に丸めた物。 */
+  heading: number;
   hp: number;
   vx: number;
   vy: number;

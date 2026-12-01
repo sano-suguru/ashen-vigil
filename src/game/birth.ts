@@ -4,7 +4,7 @@
 //   - 死んだ後に「新しく生まれる誰か」を選ぶと、いまの世界で赤子として生まれ、幼いころは時が流れる（flow.ts）。
 import type { Game } from './game';
 import type { Resident, Settlement, BirthKind } from './types';
-import type { Job } from '../art/pixels';
+import type { Job } from '../art/kinds';
 import { Rng } from '../core/rng';
 import { JOB_NAMES, MALE_NAMES, FEMALE_NAMES } from './lines';
 import { chapelOf } from './settlement';

@@ -7,7 +7,7 @@
 //   - 祓い手：祭壇のない地を司祭より強く清め、騎士が主に挑む時に主を弱らせる。穢れに触れて感染しやすい。
 import type { Game } from './game';
 import type { Resident, Settlement, Resource } from './types';
-import type { Job } from '../art/pixels';
+import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { dayLen } from './time';
 import { B_SWAMP } from '../world/terrain';

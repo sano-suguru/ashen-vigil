@@ -2,7 +2,7 @@
 // 騎士の近くの集落（住民一人ずつ動かしている集落）にだけ実際に湧く。遠くの集落の襲撃は数字で決める（life.ts）。
 import type { Game } from './game';
 import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight, Corpse } from './types';
-import type { UndeadKind, UndeadVariant } from '../art/pixels';
+import type { UndeadKind, UndeadVariant } from '../art/kinds';
 import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE, N_WALL, N_GATE } from '../world/world';
 import { cellCenter } from '../world/nav';
@@ -348,7 +348,7 @@ export function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): Un
 export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: number): Undead {
   const st = USTATS[kind];
   const u: Undead = {
-    id: g.id(), kind, x, y, dir: 0, hp: st.hp, maxHp: st.hp, guard: st.guard, maxGuard: st.guard,
+    id: g.id(), kind, x, y, dir: 0, heading: Math.PI / 2, hp: st.hp, maxHp: st.hp, guard: st.guard, maxGuard: st.guard,
     staggerT: 0, attackT: 0, winding: false, cooldown: 0, targetKind: 'none', targetId: -1,
     anim: g.rng.range(0, 4), moving: false, hurtT: 0, siteId, sid: -1, burnT: 0, deadT: 0, stuckT: 0,
   };
@@ -1587,6 +1587,7 @@ function buildingDist(x: number, y: number, b: Building): number {
 }
 
 function faceTo(u: Undead, dx: number, dy: number): void {
+  if (dx || dy) u.heading = Math.atan2(dy, dx);
   if (Math.abs(dx) > Math.abs(dy)) u.dir = dx < 0 ? 1 : 2;
   else u.dir = dy < 0 ? 3 : 0;
 }

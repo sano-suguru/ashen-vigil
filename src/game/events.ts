@@ -6,7 +6,7 @@
 //   - 小さな日常の出来事：本当にいる家族・場所から作る。何を大事にしてきたか（問いの答え）で出方が変わる。
 import type { Game } from './game';
 import type { Resident, Settlement, ValueId } from './types';
-import type { Job } from '../art/pixels';
+import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { ringR } from './ring';
 import { dayLen } from './time';

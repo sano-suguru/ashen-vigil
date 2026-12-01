@@ -1,0 +1,1288 @@
+// 務めごとの装い・持ち物・姿（採集人から先の住民）。体の組み立ては resident.ts の build。
+// 農夫・薬師・男の子は resident.ts の中で作る（前に作った見た目を変えないため）。
+import { Part, hsh, add, lerp3, type V3 } from './kit';
+import {
+  SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
+  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET,
+} from './resmats';
+import type { Ctx, Rig, ResPose } from './resident';
+import type { Look } from './resmats';
+
+// ---------------------------------------------------------------------------------------------
+// 小さな道具
+// ---------------------------------------------------------------------------------------------
+export const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+export const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const cross = (a: V3, b: V3): V3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+export const norm = (v: V3): V3 => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
+export const scale = (v: V3, k: number): V3 => [v[0] * k, v[1] * k, v[2] * k];
+/** x 軸まわりに前へ倒す（胴の傾きと同じ）。 */
+export const rotX = (p: V3, c: V3, a: number): V3 => {
+  const dy = p[1] - c[1], dz = p[2] - c[2], co = Math.cos(a), si = Math.sin(a);
+  return [p[0], c[1] + dy * co + dz * si, c[2] - dy * si + dz * co];
+};
+
+// ---------------------------------------------------------------------------------------------
+// 姿
+// ---------------------------------------------------------------------------------------------
+
+/** 大人の女の、腕を下ろした手（薬師と同じ）。男は農夫と同じ。 */
+function rest(l: Look): Rig {
+  const f = l.sex === 'f';
+  return {
+    crouch: 0, bob: 0, stride: [0, 0], lift: [0, 0], lean: 0,
+    handR: f ? [-3.8, 0.7, 12.1] : [-4.3, 0.8, 12.2], handL: f ? [3.8, 0.3, 12.1] : [4.3, 0.2, 12.2], tool: [0, 0.3, -1],
+  };
+}
+/** 歩きの脚と腕（道具を持たない腕は大きく振る）。 */
+function walk(r: Rig, l: Look, f: number, swingR = true): number {
+  const s = [1, 0, -1, 0][f], st = l.sex === 'f' ? 2.6 : 2.8, lift = l.sex === 'f' ? 1.1 : 1.2;
+  r.stride = [s * st, -s * st];
+  r.lift = [f === 3 ? lift : 0, f === 1 ? lift : 0];
+  r.crouch = f % 2 ? -0.4 : 0;
+  r.handL = add(r.handL, [0, s * 1.8, 0.2]);
+  if (swingR) r.handR = add(r.handR, [0, -s * 1.8, 0.2]);
+  return s;
+}
+
+export function rigJob(l: Look, pose: ResPose, f: number): Rig {
+  if (l.age === 'elder') return rigElder(l, pose, f);
+  switch (l.job) {
+    case 'gatherer': return rigGatherer(l, pose, f);
+    case 'hunter': return rigHunter(l, pose, f);
+    case 'carpenter': return rigCarpenter(l, pose, f);
+    case 'blacksmith': return rigSmith(l, pose, f);
+    case 'priest': return rigPriest(l, pose, f);
+    case 'watchman': return rigWatch(l, pose, f);
+    case 'gravekeeper': return rigGrave(l, pose, f);
+    case 'peddler': return rigPeddler(l, pose, f);
+    case 'bellringer': return rigBell(l, pose, f);
+    case 'exorcist': return rigBell(l, pose, f); // 香炉も手鐘と同じく、下げて振る
+    default: return rest(l);
+  }
+}
+
+/**
+ * 採集人：斧は、ふだん右肩に担ぐ（手は胸の前、柄は肩の上を越え、斧の頭は肩の後ろ）。
+ * 働く：振り上げる → 前の低い所へ打ち下ろす。攻撃：振り上げる → 前へ振り出す（柄は水平） → 体の前を振り抜く。
+ */
+function rigGatherer(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l);
+  const fem = l.sex === 'f', dz = fem ? 0 : 0.9; // 男は肩が 0.9 高い
+  const carry = () => {
+    r.handR = [-2.0, 2.0, 15.0 + dz]; r.elbowR = [-4.0, 0.6, 13.2 + dz];
+    r.tool = [-0.42, -0.38, 0.82]; // 肩の上に乗せ、斧の頭は頭の外（ドット絵：柄は縦から 30 度ほど外へ）
+  };
+  // 振り上げ：手は頭の上の外、斧は外と後ろへ傾ける（ドット絵：正面から見て柄が外へ斜めに立つ）。
+  const raise = () => { r.handR = [-3.5, -0.9, 23.0 + dz]; r.tool = [-0.4, -0.5, 0.77]; r.lean = -0.08; };
+  switch (pose) {
+    case 'idle': carry(); r.bob = f ? 0.7 : 0; break;
+    case 'walk': {
+      carry();
+      const s = walk(r, l, f, false);
+      r.handR = add(r.handR, [0, 0, Math.abs(s) * 0.15]);
+      break;
+    }
+    case 'work':
+      if (f === 0) raise();
+      else { r.crouch = 1; r.lean = 0.16; r.handR = [-1.2, 4.4, 12.6 + dz]; r.tool = [0.06, 0.62, -0.78]; r.handL = add(r.handL, [0, 1.2, 0.3]); }
+      break;
+    case 'attack':
+      if (f === 0) { raise(); r.stride = [0.8, -0.8]; }
+      if (f === 1) { r.crouch = 1; r.lean = 0.12; r.stride = [2.4, -2]; r.handR = [-1.4, 5.6, 15.2 + dz]; r.tool = [0.05, 1, -0.05]; }
+      if (f === 2) { r.lean = 0.12; r.stride = [1.8, -1.6]; r.handR = [1.4, 5, 11.2 + dz]; r.tool = [0.45, 0.55, -0.7]; }
+      break;
+    case 'down': r.handR = [-3.9, 0.5, 11.6 + dz]; r.tool = [0, 0.06, -1]; break;
+  }
+  return r;
+}
+
+/**
+ * 片手で振る道具（槌など）の、働く・攻撃の手と柄の向き。働く：振り上げる → 前の低い所へ打ち下ろす。
+ * 攻撃：振り上げる → 前へ振り出す（柄は水平） → 体の前を振り抜く。dz は肩の高さの違い（男は女より 0.9 高い）。
+ */
+function swing(r: Rig, pose: ResPose, f: number, dz: number): void {
+  const raise = () => { r.handR = [-3.5, -0.9, 23.0 + dz]; r.tool = [-0.4, -0.5, 0.77]; r.lean = -0.08; };
+  if (pose === 'work') {
+    if (f === 0) raise();
+    else { r.crouch = 1; r.lean = 0.16; r.handR = [-1.2, 4.4, 12.6 + dz]; r.tool = [0.06, 0.62, -0.78]; r.handL = add(r.handL, [0, 1.2, 0.3]); }
+  }
+  if (pose === 'attack') {
+    if (f === 0) { raise(); r.stride = [0.8, -0.8]; }
+    if (f === 1) { r.crouch = 1; r.lean = 0.12; r.stride = [2.4, -2]; r.handR = [-1.4, 5.6, 15.2 + dz]; r.tool = [0.05, 1, -0.05]; }
+    if (f === 2) { r.lean = 0.12; r.stride = [1.8, -1.6]; r.handR = [1.4, 5, 11.2 + dz]; r.tool = [0.45, 0.55, -0.7]; }
+  }
+}
+
+/** 大工：槌はふだん右手に下げる（頭は膝の高さ）。歩く時は両腕を振る。働く・攻撃は振る道具の姿。 */
+function rigCarpenter(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9;
+  r.tool = [-0.32, 0.2, -1]; // 下げた槌の頭は、スカートの外へ（体に沿わせると裾に隠れる）
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.7 : 0; break;
+    case 'walk': { const s = walk(r, l, f); r.tool = [-0.32, 0.2 - s * 0.35, -1]; break; }
+    case 'work': case 'attack': swing(r, pose, f, dz); break;
+  }
+  return r;
+}
+
+/**
+ * 鍛冶屋：右手に重い槌、左手に火ばさみ（先に焼けた鉄）。ふだんはどちらも下げる（肩幅が広いので手も外）。
+ * 働く・攻撃は、槌を振りながら、火ばさみを胸の前に立てて構える（ドット絵の左手の「構え」）。
+ */
+function rigSmith(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l);
+  r.handR = [-4.8, 0.9, 12.2]; r.handL = [4.8, 0.3, 12.2];
+  r.tool = [-0.3, 0.2, -1]; r.toolL = [0.25, 0.25, -1];
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.7 : 0; break;
+    case 'walk': { const s = walk(r, l, f); r.tool = [-0.3, 0.2 - s * 0.35, -1]; r.toolL = [0.25, 0.25 + s * 0.35, -1]; break; }
+    case 'work': case 'attack':
+      swing(r, pose, f, 0.9);
+      r.handL = [3.4, 3.4, 18.6]; r.toolL = [0.2, 0.35, 1]; // 火ばさみを胸の前に立てる
+      break;
+  }
+  return r;
+}
+
+/**
+ * 司祭：道具を持たない。働く 1：両手を頭の脇へ上げて祈る。働く 2：胸の前で手を合わせ、頭を垂れる。
+ * 攻撃（ドット絵：素手の「引く → 打つ → 下ろす」）：拳を胸へ引き、踏み込んで前へ打ち出し、腕を下ろす。
+ */
+function rigPriest(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l), dz = l.sex === 'f' ? -0.9 : 0;
+  r.handR = [-3.9, 1.0, 12.4 + dz]; r.handL = [3.9, 0.8, 12.4 + dz]; // 長衣の袖の手は、少し前
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.7 : 0; break;
+    case 'walk': walk(r, l, f); r.stride = r.stride.map((v) => v * 0.8) as [number, number]; break;
+    case 'work':
+      if (f === 0) { r.handR = [-2.7, 1.3, 24.0 + dz]; r.handL = [2.7, 1.3, 24.0 + dz]; r.lean = -0.06; }
+      else { r.handR = [-0.75, 2.6, 16.4 + dz]; r.handL = [0.75, 2.6, 16.4 + dz]; r.bob = 0.8; r.stoop = 0.6; }
+      break;
+    case 'attack':
+      if (f === 0) { r.handR = [-2.6, 0.2, 16.8 + dz]; r.lean = -0.04; }
+      if (f === 1) { r.crouch = 1; r.lean = 0.12; r.stride = [2.2, -1.8]; r.handR = [-1.3, 6.2, 16.0 + dz]; }
+      if (f === 2) { r.lean = 0.05; r.stride = [0.8, -0.6]; }
+      break;
+  }
+  return r;
+}
+
+/**
+ * 見張り：槍はふだん右手で体の脇に立てる（石突きは地面の近く）。
+ * 働く：腰の脇で後ろへ引く（柄は水平）→ 斜め上へ立てて構える。攻撃：引く → 踏み込んで前へ突く → 構える。両手で持つ。
+ */
+function rigWatch(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9;
+  r.handR = [-4.0, 1.1, 12.4 + dz]; r.tool = [0, 0, 1];
+  const two = (hr: V3, td: V3, gap: number) => { r.handR = hr; r.tool = td; r.handL = add(hr, scale(norm(td), gap)); };
+  const pull = () => two([-2.6, -1.4, 13.0 + dz], [0.12, 1, 0.04], 4.2);
+  const guard = () => two([-1.6, 2.2, 13.2 + dz], [0.06, 0.38, 0.92], 4.0);
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.7 : 0; break;
+    case 'walk': { const s = walk(r, l, f, false); r.handR = add(r.handR, [0, -s * 0.5, 0]); break; }
+    case 'work': if (f === 0) pull(); else guard(); break;
+    case 'attack':
+      if (f === 0) { pull(); r.stride = [0.6, -0.6]; }
+      if (f === 1) { r.crouch = 1; r.lean = 0.14; r.stride = [2.4, -2]; two([-1.2, 3.0, 14.2 + dz], [0.04, 1, 0.02], 4.4); }
+      if (f === 2) guard();
+      break;
+    case 'down': r.handR = [-3.9, 0.6, 12.0 + dz]; r.tool = [0, 0.04, 1]; break;
+  }
+  return r;
+}
+
+/** 墓守：鋤はふだん右手で刃を上にして立てる（ドット絵の「杖のように持つ」）。働く・攻撃は振る道具の姿。 */
+function rigGrave(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9;
+  r.handR = [-3.9, 1.2, 12.4 + dz]; r.tool = [-0.04, 0.03, 1]; r.handL = [3.9, 0.8, 12.4 + dz];
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.7 : 0; break;
+    case 'walk': { const s = walk(r, l, f, false); r.stride = r.stride.map((v) => v * 0.8) as [number, number]; r.handR = add(r.handR, [0, -s * 0.5, 0]); break; }
+    case 'work': case 'attack': swing(r, pose, f, dz); break;
+    case 'down': r.handR = [-3.9, 0.6, 12.0 + dz]; r.tool = [0, 0.04, -1]; break;
+  }
+  return r;
+}
+
+/**
+ * 行商人：杖は右手で上の方を握り、ふだんは体の脇の少し前に突く（tool は手から杖の先への向き）。
+ * 歩く時は杖を前へ出して突く。働く・攻撃は、握りの側を手に持ったまま振る道具の姿（先で打つ）。
+ */
+function rigPeddler(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9;
+  r.handR = [-3.9, 1.7, 12.4 + dz]; r.tool = [-0.06, 0.1, -1];
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.7 : 0; break;
+    case 'walk': { const s = walk(r, l, f, false); r.handR = add(r.handR, [0, -s * 0.9, 0.2]); r.tool = [-0.06, 0.1 + s * 0.22, -1]; break; }
+    case 'work': case 'attack': swing(r, pose, f, dz); r.reach = 7.4; break; // 振る時は杖の中ほどを握る
+    case 'down': r.handR = [-3.9, 0.6, 12.0 + dz]; r.tool = [0, 0.04, -1]; r.noBasket = true; break;
+  }
+  return r;
+}
+
+/** 鐘つき：手鐘はふだん右手に下げる。働く：振り上げて鳴らす → 前の低い所へ振り下ろす。攻撃は振る道具の姿。 */
+function rigBell(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9;
+  r.tool = [-0.45, 0.25, -1]; // 下げた鐘は体の外へ（脚に隠れないように）
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.7 : 0; break;
+    case 'walk': { const s = walk(r, l, f); r.tool = [-0.45, 0.25 - s * 0.4, -1]; break; }
+    case 'work': case 'attack': swing(r, pose, f, dz); break;
+  }
+  return r;
+}
+
+/**
+ * 老人：背が曲がり（胴を少し前へ倒し、頭をさらに前へ出す）、杖を体の前に突く（ドット絵：杖を持つ手を前へ 2 出す）。
+ * 歩幅は小さい（ドット絵の歩きの振れ幅 1）。働く・攻撃は、杖の中ほどを握って振る。
+ */
+function rigElder(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l), fem = l.sex === 'f', dz = -1.0 + (fem ? -0.0 : 0.9); // 脚が 1 短い
+  r.lean = 0.13; r.stoop = 0.9;
+  r.handR = [-3.4, 3.4, 11.6 + dz]; r.tool = [-0.08, 0.22, -1]; r.reach = 11.0;
+  r.handL = fem ? [3.6, 0.9, 11.4 + dz] : [4.0, 0.8, 11.5 + dz];
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.6 : 0; break;
+    case 'walk': {
+      const s = [1, 0, -1, 0][f];
+      r.stride = [s * 1.3, -s * 1.3]; r.lift = [f === 3 ? 0.6 : 0, f === 1 ? 0.6 : 0];
+      r.handL = add(r.handL, [0, s * 0.9, 0]);
+      r.handR = add(r.handR, [0, -s * 0.6, 0.2]); r.tool = [-0.08, 0.22 + s * 0.12, -1];
+      break;
+    }
+    case 'work': case 'attack': swing(r, pose, f, dz); r.lean += 0.06; r.reach = 7.4; break;
+    case 'down': r.handR = [-3.9, 0.6, 11.0 + dz]; r.tool = [0, 0.04, -1]; r.reach = 9; r.lean = 0; r.stoop = 0; break;
+  }
+  return r;
+}
+
+/**
+ * 狩人：弓は左手。ふだんは体の脇に縦に下げ、弓の背を外と前の間へ向ける（前へ向けると正面から一本の線、真横へ向けると先が脚に刺さる）。
+ * 働く・攻撃の 1 は、左腕を前へ伸ばして弓を立て、右手で弦を胸まで引いて矢をつがえる（体は正面のまま。ドット絵と同じ）。
+ * 働く 2：放った後、右手は胸の前。攻撃 2：放った右手が後ろへ抜ける。攻撃 3：両腕を下ろす。
+ */
+function rigHunter(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l);
+  r.handL = [4.6, 0.4, 12.2]; r.toolL = [0, 0, 1]; r.belly = [1, 0.3, 0]; // 弓の背は外（少し前）へ。正面からも弧が見える
+  const aim = () => {
+    r.handL = [1.5, 7.0, 17.3]; r.toolL = [0.12, 0, 1]; r.belly = [0, 1, 0];
+    r.handR = [-0.6, 1.9, 17.8]; r.elbowR = [-4.5, -0.3, 18.2];
+  };
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.7 : 0; break;
+    case 'walk': walk(r, l, f); break;
+    case 'work':
+      aim();
+      if (f === 0) r.drawn = true;
+      else { r.handR = [-1.0, 2.3, 16.4]; r.elbowR = undefined; }
+      break;
+    case 'attack':
+      if (f === 0) { aim(); r.drawn = true; }
+      if (f === 1) { aim(); r.handR = [-2.7, -1.7, 18.0]; r.elbowR = [-4.6, 0.6, 16.4]; }
+      break;
+  }
+  return r;
+}
+
+/**
+ * 主人公（ドット絵の heroSprite：住民の姿のまま、手の物と左手の丸盾か松明で戦う。姿は騎士と同じ）。
+ * 立つ・歩きは右手の道具を下げ、丸盾は脇に面を外へ、松明は胸の前に掲げる。攻撃：振り上げる → 体の前を横に薙ぐ
+ * （軌跡は画面の上に描く） → 振り抜く。受ける：盾を体の前へ（松明の時は道具を斜めに立てて受ける）。
+ * 身をかわす：低くかがんだ歩き（ドット絵の回避は、歩きの 1 コマを 2 段かがめた物）。怯む：両腕が外へ跳ね、体が反る。
+ */
+export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: number): Rig {
+  const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9;
+  r.hero = off; r.tool = [-0.3, 0.2, -1]; r.shieldN = [0.85, 0.5, 0];
+  r.handL = off === 'torch' ? [3.0, 2.8, 15.6 + dz] : [4.0, 0.6, 12.6 + dz];
+  if (off === 'torch') r.toolL = [0.08, 0.08, 1];
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.7 : 0; break;
+    case 'walk': case 'dodge': {
+      const s = walk(r, l, pose === 'dodge' ? 0 : f, off === 'shield');
+      if (off === 'torch') r.handL = [3.0, 2.8, 15.6 + dz];
+      r.tool = [-0.3, 0.2 - s * 0.35, -1];
+      if (pose === 'dodge') { r.crouch = 2; r.lean = 0.25; r.bob = 0.4; r.handR = add(r.handR, [0, 1.5, 0]); r.handL = add(r.handL, [0, 1.2, -0.6]); }
+      break;
+    }
+    case 'attack':
+      if (f === 0) { r.handR = [-3.5, -0.9, 23.0 + dz]; r.tool = [-0.4, -0.5, 0.77]; r.lean = -0.08; r.stride = [0.8, -0.8]; }
+      if (f === 1) { r.crouch = 1; r.lean = 0.12; r.stride = [2.4, -2]; r.handR = [-0.4, 5.6, 13.8 + dz]; r.tool = [0.62, 0.78, -0.08]; }
+      if (f === 2) { r.lean = 0.1; r.stride = [2, -2]; r.handR = [2.2, 4.6, 11.6 + dz]; r.tool = [0.75, 0.25, -0.6]; }
+      break;
+    case 'block':
+      r.crouch = 1; r.stride = [1.2, -1.2];
+      if (off === 'shield') { r.handL = [1.1, 3.5, 15.2 + dz]; r.shieldN = [0.05, 1, 0]; }
+      else { r.handR = [-2.6, 2.8, 15.6 + dz]; r.tool = [0.5, 0.2, 0.84]; }
+      break;
+    case 'hurt':
+      r.crouch = 1; r.lean = -0.12;
+      r.handR = [-6.0, -0.6, 15.6 + dz]; r.tool = [-0.8, 0.1, -0.5];
+      if (off === 'shield') { r.handL = [5.8, -0.4, 15.6 + dz]; r.shieldN = [0.7, 0.3, 0.65]; }
+      break;
+    case 'down': r.handR = [-3.9, 0.5, 11.6 + dz]; r.tool = [0, 0.06, -1]; r.handL = [3.9, 0.6, 11.8 + dz]; r.shieldN = [0.2, 1, 0]; r.toolL = [0, 0.1, -1]; break;
+  }
+  return r;
+}
+
+/**
+ * 左手の物：丸盾（板を並べた木の面・鉄の縁と中央の鉄の鋲・右上が欠けた古い盾。裏は革の帯）か、松明の柄（炎は画面の上）。
+ * 盾は 1.2 より厚く。
+ */
+function heroOff(c: Ctx): void {
+  const { m, g } = c;
+  if (g.hero === 'torch') {
+    const up = norm(g.toolL ?? [0, 0, 1]), hd = g.handL;
+    rod(c, Part.ItemL, add(hd, scale(up, -1.6)), add(hd, scale(up, 3.2)), WOOD, 0.62);
+    m.cap(Part.ItemL, add(hd, scale(up, 3.0)), add(hd, scale(up, 4.0)), 0.75, LEATHER_D);
+    return;
+  }
+  const n = norm(g.shieldN ?? [1, 0, 0]);
+  let up = norm(cross(cross(n, [0, 0, 1]), n));
+  if (Math.hypot(...up) < 0.3) up = [0, 0, 1];
+  const side = cross(up, n);
+  const sc = add(g.handL, scale(n, 1.0));
+  m.fill(Part.ItemL, add(sc, [-5, -5, -5]), add(sc, [5, 5, 5]), (x, y, z) => {
+    const d = sub([x, y, z], sc), al = dot(d, n), u = dot(d, side), v = dot(d, up), rr = Math.hypot(u, v);
+    if (Math.abs(al) > 0.7 || rr > 3.6) return 0;
+    if (u > 1.7 && v > 1.7 && rr > 2.7) return 0; // 欠けた縁
+    if (al < -0.15) return Math.abs(v) < 0.45 || Math.abs(v - 1.6) < 0.4 ? LEATHER_D : WOOD; // 裏の革の帯
+    if (rr > 2.95) return IRON_D;
+    if (rr < 0.75) return IRON;
+    return (Math.floor((u + 8) / 1.15) % 2) ? WOOD : ROPE_D;
+  });
+}
+
+/**
+ * 起き上がった住民（ドット絵の risenSprite と、屍者の姿 undeadPose('zombie')）：背を深く曲げ（首から上を前へ）、
+ * 両腕を前へ伸ばす。道具は持たない。歩きは小さく、足を上げず、頭が上下する。
+ * 攻撃：両腕を振り上げる → 踏み込んで前の下へ打ち下ろす → 伸ばした腕に戻る。構え：両手を顔の前へ。
+ * よろめき：両腕が外へ開き、体が後ろへ反る（2 コマ目は膝が沈む）。
+ */
+export function rigRisen(l: Look, pose: string, f: number): Rig {
+  const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9;
+  r.bare = true; r.lean = 0.2; r.stoop = 1.4;
+  r.handR = [-2.3, 6.2, 15.4 + dz]; r.handL = [2.3, 6.0, 15.2 + dz];
+  switch (pose) {
+    case 'walk': {
+      const s = [1, 0, -1, 0][f];
+      r.stride = [s * 1.5, -s * 1.5]; r.bob = f % 2 ? 0.8 : 0;
+      r.handR = add(r.handR, [0, -s * 0.5, 0]); r.handL = add(r.handL, [0, s * 0.5, 0]);
+      break;
+    }
+    case 'attack':
+      if (f === 0) { r.handR = [-2.7, 3.2, 23.2 + dz]; r.handL = [2.7, 3.2, 23.2 + dz]; r.lean = 0.04; }
+      if (f === 1) { r.crouch = 1; r.lean = 0.36; r.stride = [2.4, -2]; r.bob = 0.8; r.handR = [-1.7, 8.0, 12.0 + dz]; r.handL = [1.7, 8.0, 12.0 + dz]; }
+      break;
+    case 'guard':
+      if (l.hanged) { // 吊られている：腕は力なく垂れ、頭が傾き、脚はそろってつま先が下を向く
+        r.lean = 0; r.stoop = 0; r.bob = 0.8; r.headDx = 0.9; r.dangle = true;
+        r.handR = [-3.9, 0.3, 11.6 + dz]; r.handL = [3.9, 0.3, 11.6 + dz];
+        break;
+      }
+      r.crouch = 1; r.handR = [-1.2, 4.2, 19.0 + dz]; r.handL = [1.2, 4.2, 19.2 + dz]; break;
+    case 'stagger':
+      r.lean = -0.12 + f * 0.05; r.crouch = f; r.stoop = 0.6;
+      r.handR = [-5.6, 0.6, 16.4 + dz]; r.handL = [5.6, 1.2, 16.0 + dz];
+      break;
+    case 'down': r.lean = 0; r.stoop = 0; r.handR = [-3.9, 0.5, 12.0 + dz]; r.handL = [3.9, 0.4, 12.0 + dz]; r.noBasket = true; break;
+  }
+  return r;
+}
+
+/**
+ * 吊られ屍の首の縄：首に巻いた輪と結び目。吊られている間は結び目から真上へ（体の上の外まで）まっすぐ伸び、
+ * 落ちた後は切れた端が胸へ垂れて揺れる（ドット絵の noose）。
+ */
+function noose(c: Ctx): void {
+  const { m, T, sho, g, hc } = c;
+  const nz = sho + 1.0;
+  m.fill(Part.Extra, [-3, -3, nz - 1], [3, 3, nz + 1], (x, y, z) => {
+    const [lx, ly, lz] = c.Ti(x, y, z);
+    const rr = Math.hypot(lx, ly - 0.1);
+    return Math.abs(lz - nz) < 0.5 && rr < 1.7 && rr > 0.9 ? ROPE : 0;
+  });
+  const knot = T([1.2, 0.6, nz + 0.4]);
+  m.ell(Part.Extra, knot, 0.65, 0.65, 0.65, ROPE);
+  if (g.dangle) rod(c, Part.Extra, add(knot, [0.2, -0.2, 0.5]), [hc[0] + 1.6, hc[1] - 0.3, 45.5], ROPE, 0.55);
+  else {
+    const sw = (g.bob > 0 ? 1 : 0) * 0.5;
+    m.cap(Part.Extra, knot, add(knot, [0.2 + sw, 0.5, -1.4]), 0.45, ROPE);
+    m.cap(Part.Extra, add(knot, [0.2 + sw, 0.5, -1.4]), add(knot, [0.5 + sw, 0.7, -2.8]), 0.45, ROPE_D);
+  }
+}
+
+/** 屍者の顔：片目だけ淡く光り（光る目は残す）、もう片方は暗い眼窩、その下に暗い口（ドット絵の屍者の顔）。 */
+export function risenFace(c: Ctx): void {
+  const { m, hc, g } = c;
+  const n = rotX([0, 1, 0], [0, 0, 0], g.lean);
+  m.feature(add(hc, [-0.85, 2.25, 0.05]), n, ZEYE);
+  m.feature(add(hc, [0.85, 2.25, 0.05]), n, SOCKET);
+  m.feature(add(hc, [0, 2.2, -1.25]), n, SOCKET);
+}
+
+// ---------------------------------------------------------------------------------------------
+// 体の差し替え
+// ---------------------------------------------------------------------------------------------
+
+/** 袖の素材。 */
+export function armMat(c: Ctx): number {
+  switch (c.G.sleeve) {
+    case 'skin': return SKIN;
+    case 'shirt': return SHIRT;
+    case 'hood': return HOOD;
+    default: return CLOTH;
+  }
+}
+
+/** 務めの胴（長衣・スカートのない女の上着など）。作ったら true。 */
+export function torsoOf(c: Ctx): boolean {
+  if (c.kid && c.fem) { childDress(c); return true; }
+  if (c.G.robe) { robe(c); return true; }
+  if (c.fem && !c.G.skirt && !c.kid) { tunicF(c); return true; }
+  if (c.G.quilt) { tunicF(c); return true; }
+  return false;
+}
+
+/** その高さでの脚の前の縁（いちばん前の脚）と後ろの縁。脚を包む布の裾を、脚に合わせて伸ばす。 */
+export function legSpan(c: Ctx, z: number, rad = 1.05): [number, number] {
+  let fr = -9, bk = 9;
+  for (const [a, k, f] of c.legs) {
+    const [p, q] = z >= k[2] ? [a, k] : [k, f];
+    const t = Math.max(0, Math.min(1, (p[2] - z) / (p[2] - q[2] || 1)));
+    const y = p[1] + (q[1] - p[1]) * t;
+    fr = Math.max(fr, y + rad); bk = Math.min(bk, y - rad);
+  }
+  return [fr, bk];
+}
+
+/**
+ * スカートをはかない女の上着（見張り・祓い手）と、綿入れ：男の上着と同じ形（肩から腰、帯の下に短い裾）を、
+ * 女は細めに（ドット絵の女の胴は男と同じ幅だが、立体では女の体つきに合わせる）。
+ * 綿入れは刺し子の点（ドット絵：一段おきの市松の暗い点）を、暗い一段の点の列で入れる。
+ */
+function tunicF(c: Ctx): void {
+  const { m, Ti, sho, belt, hip, fem, G } = c;
+  const k = fem ? 0.9 : 1, SH = G.shirt != null ? SHIRT : CLOTH, SHD = G.shirt != null ? SHIRT_D : CLOTH_D;
+  m.fill(Part.Body, [-5, -4, hip - 4], [5, 5, sho + 1.5], (x, y, z) => {
+    const [lx, ly, lz] = Ti(x, y, z);
+    if (lz > sho + 0.6 || lz < hip - 3) return 0;
+    let hw: number, hd = 1.6 * (fem ? 0.95 : 1);
+    if (lz < belt) { const t = (belt - lz) / 3; hw = 3.2 + t * 0.7; hd = 1.8 + t * 0.5; }
+    else if (lz > sho - 1.2) hw = 3.6 - (lz - (sho - 1.2)) * 0.8;
+    else hw = 3.0 + (lz - belt) * 0.08;
+    hw *= k;
+    if (Math.abs(lx) > hw || Math.abs(ly) > hd) return 0;
+    if (ly > 0.2 && lz > sho - 0.5 - Math.max(0, 0.6 - Math.abs(lx) * 0.5) && Math.abs(lx) < 1.5) return 0; // 襟ぐり
+    if (lz < hip - 2.2) return hsh(lx, 0, 0, 9) < 0.3 ? 0 : SHD;
+    if (G.quilt) {
+      const u = Math.abs(ly) > hd - 0.6 ? lx : ly * 1.3 + (lx > 0 ? 9 : 0); // 前後の面は横、脇の面は奥行きで数える
+      const row = Math.floor(lz / 1.25);
+      if (((lz / 1.25) % 1) < 0.42 && (((u / 1.25 + row * 0.5) % 1) + 1) % 1 < 0.5) return SHD;
+    }
+    return SH;
+  });
+}
+
+/**
+ * 女の子の服：上は男の子の上着と同じ細い胴（角の丸い四角・丸い襟ぐり）、帯から下は足首の少し上までのスカート
+ * （ドット絵の子どものスカートは足元の 1 段上まで）。裾へ広がり、縦の襞と裾の一回りは暗い。歩く脚に合わせて裾を伸ばす。
+ */
+function childDress(c: Ctx): void {
+  const { m, Ti, sho, belt, hip } = c;
+  const hem = 1.5;
+  m.fill(Part.Body, [-5, -5, hem - 0.5], [5, 6, sho + 1.5], (x, y, z) => {
+    const [lx, ly, lz] = Ti(x, y, z);
+    if (lz > sho + 0.5 || z < hem) return 0;
+    if (lz > belt) {
+      let hw: number, hd: number;
+      if (lz > sho - 1.0) { hw = 2.25 - (lz - (sho - 1.0)) * 0.75; hd = 1.4; }
+      else { const t = Math.max(0, Math.min(1, (lz - hip) / (sho - 1.0 - hip))); hw = 2.15 + t * 0.1; hd = 1.5 - t * 0.1; }
+      if ((lx / hw) ** 4 + (ly / hd) ** 4 > 1) return 0;
+      if (ly > 0.2 && lz > sho - 0.45 - Math.max(0, 0.5 - Math.abs(lx) * 0.45) && Math.abs(lx) < 1.3) return 0;
+      return CLOTH;
+    }
+    const t = Math.min(1, (belt - z) / (belt - hem));
+    const hw = 2.3 + t * 1.25;
+    const [fr, bk] = legSpan(c, z, 0.85);
+    const hdF = Math.max(1.6 + t * 0.7, fr + 0.3), hdB = Math.max(1.6 + t * 0.7, -bk + 0.3);
+    if ((x / hw) ** 2 + (y / (y > 0 ? hdF : hdB)) ** 2 > 1) return 0;
+    if (z < hem + 0.55) return CLOTH_D;
+    const th = Math.atan2(y / (y > 0 ? hdF : hdB), x / hw);
+    if (t > 0.25 && (((th / (2 * Math.PI)) * 8) % 1 + 1) % 1 < 0.2) return CLOTH_D;
+    return CLOTH;
+  });
+}
+
+/**
+ * 女の子の頭：男の子と同じく首はなく、頭が肩に乗る（大きさも同じ）。長い髪は顔の両脇から肩の外へ流れ（ドット絵：
+ * 小さな頭の長い髪は、頭の外にも毛先を垂らして形を作る）、背へ肩甲骨の上まで垂れる。前髪は額に下りる。目は描かない。
+ */
+export function girlHead(c: Ctx): void {
+  const { m, g, T, sho } = c;
+  const neck = T([0, 0.25, sho - 0.4]);
+  m.cap(Part.Head, neck, add(neck, [0, 0, 1.1]), 0.8, SKIN);
+  m.ell(Part.Head, T([0, 0.65, sho - 0.15]), 1.1, 0.85, 0.65, SKIN);
+  const hc = add(T([0, 0.3, sho + 2.05]), [0, 0, -g.bob]);
+  c.hc = hc;
+  const hairAt = (x: number, y: number, z: number): boolean => {
+    const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2];
+    const rag = hsh(x, y, z, 11) < 0.3 ? 0.3 : 0;
+    // 前の生え際は高め（見下ろしでは頭の上が広く見え、低いと顔が髪の下の細い帯になる）。
+    if (dz > 0.8 + rag + Math.max(0, dy) * 0.3) return true;
+    if (dy < -0.5) return true; // 後ろは下まで（背へ続く）
+    if (Math.abs(dx) > 1.7 && dy < 0.9) return true; // 横は顔の脇まで
+    return false;
+  };
+  const col = (x: number, _y: number, z: number) => (hsh(x * 1.3, 0, z * 0.4, 13) < 0.22 ? HAIR_D : HAIR);
+  m.ell(Part.Head, add(hc, [0, -0.15, 0.1]), 2.6, 2.65, 2.62, (x, y, z) => (hairAt(x, y, z) && y - hc[1] < 1.3 ? col(x, y, z) : 0));
+  m.ell(Part.Head, hc, 2.32, 2.32, 2.45, (x, y, z) => (hairAt(x, y, z) ? col(x, y, z) : SKIN));
+  m.ell(Part.Head, T([0, 0.3 + 2.25, sho + 1.75 - g.bob]), 0.5, 0.5, 0.55, SKIN); // 鼻
+  // 背へ垂れる髪。
+  const low = sho - 2.3;
+  m.fill(Part.Head, [hc[0] - 3, hc[1] - 4, low - 1], [hc[0] + 3, hc[1] + 0.5, hc[2]], (x, y, z) => {
+    const [lx, ly, lz] = c.Ti(x, y, z);
+    if (z > hc[2] - 0.3 || lz < low) return 0;
+    const back = lz > sho + 0.3 ? hc[1] - Math.sqrt(Math.max(0, 1 - ((z - hc[2]) / 2.6) ** 2)) * 2.6 : -1.45;
+    const yy = lz > sho + 0.3 ? y : ly, w = 2.15 - Math.max(0, sho - lz) * 0.12;
+    if (Math.abs(lx) > w || yy > back + 0.3 || yy < back - 1.0) return 0;
+    if (lz < low + (hsh(x, 0, 0, 17) < 0.4 ? 0.6 : 0)) return 0;
+    return ((lx * 1.4) % 1.6 + 1.6) % 1.6 < 0.42 ? HAIR_D : HAIR;
+  });
+  // 横の髪：顔の両脇から肩の外へ。
+  for (const sd of [-1, 1]) {
+    m.cap(Part.Head, add(hc, [sd * 2.2, 0.0, 0.2]), T([sd * 2.55, 0.2, sho - 1.2]), 0.72, (x, _y, z) => col(x, 0, z));
+    m.cap(Part.Head, add(hc, [sd * 2.1, -1.0, 0.0]), T([sd * 2.3, -0.8, sho - 1.6]), 0.75, HAIR);
+  }
+}
+
+/**
+ * 足元までの長衣（司祭・墓守）：肩から足首まで一枚。上は上着と同じ幅、帯から下はまっすぐ垂れて裾へ少し広がる
+ * （ドット絵：6 段ごとに 1 画素広がる）。縦の襞は暗い一段、裾の一回りも暗い。歩くと脚に押されて裾が前後へ伸びる。
+ */
+function robe(c: Ctx): void {
+  const { m, Ti, sho, belt, hip } = c;
+  const wide = c.fem ? 0.9 : 1;
+  const bot = 0.55;
+  m.fill(Part.Body, [-6, -6, bot - 0.5], [6, 7, sho + 1.5], (x, y, z) => {
+    const [lx, ly, lz] = Ti(x, y, z);
+    if (lz > sho + 0.6) return 0;
+    if (z < bot) return 0;
+    let hw: number, hdF: number, hdB: number;
+    if (lz > belt) {
+      hw = (lz > sho - 1.2 ? 3.6 - (lz - (sho - 1.2)) * 0.8 : 3.15 + (lz - belt) * 0.06) * wide;
+      hdF = hdB = 1.65;
+    } else {
+      const t = Math.min(1, (belt - z) / (belt - bot)); // 0 腰 … 1 裾
+      hw = (3.2 + t * 1.15) * wide;
+      const [fr, bk] = legSpan(c, z);
+      hdF = Math.max(1.75 + t * 0.6, fr + 0.35);
+      hdB = Math.max(1.75 + t * 0.6, -bk + 0.35);
+    }
+    const yy = lz > belt ? ly : y, xx = lz > belt ? lx : x;
+    if ((xx / hw) ** 2 + (yy / (yy > 0 ? hdF : hdB)) ** 2 > 1) return 0;
+    // 襟ぐり（首の付け根を見せる）
+    if (yy > 0.2 && lz > sho - 0.5 - Math.max(0, 0.6 - Math.abs(xx) * 0.5) && Math.abs(xx) < 1.5) return 0;
+    if (z < bot + 0.6) return SHIRT_D;
+    if (lz < hip) {
+      const th = Math.atan2(yy / (yy > 0 ? hdF : hdB), xx / hw);
+      if ((((th / (2 * Math.PI)) * 10) % 1 + 1) % 1 < 0.22) return SHIRT_D; // 縦の襞
+    }
+    return SHIRT;
+  });
+  if (c.G.symbol) {
+    // 胸の金の聖印（縦 4・横 3。ドット絵と同じ形）。
+    const { T } = c;
+    // 頭巾の肩のケープ（裾は肩の 2.1 下）より下に置く。
+    m.cap(Part.Body, T([-0.2, 1.8, sho - 2.2]), T([-0.2, 1.8, sho - 5.4]), 0.5, GOLD);
+    m.cap(Part.Body, T([-1.45, 1.8, sho - 3.1]), T([1.05, 1.8, sho - 3.1]), 0.5, GOLD);
+  }
+}
+
+/** 務めの帯（採集人から先）。作ったら true。農夫・薬師・男の子は false（resident.ts の中で作る）。 */
+export function beltOf(c: Ctx): boolean {
+  const { m, l, T, Ti, belt, fem, G } = c;
+  if (isOld(l)) return false;
+  if (G.belt === 'none') return true;
+  // 帯の輪の大きさ：女はスカートの腰、男は上着の腰。
+  if (c.kid) {
+    // 子どもの細い革の帯と留め金（男の子と同じ）。
+    m.fill(Part.Body, [-4, -4, belt - 1], [4, 4, belt + 1], (x, y, z) => {
+      const [lx, ly, lz] = Ti(x, y, z);
+      if (Math.abs(lz - belt) > 0.45) return 0;
+      return (lx / 2.55) ** 2 + (ly / (ly > 0 ? 1.85 : 1.7)) ** 2 <= 1 ? BELT : 0;
+    });
+    m.feature(T([-0.6, 1.8, belt]), rotX([0, 1, 0], [0, 0, 0], c.g.lean), BUCKLE);
+    return true;
+  }
+  const wd = G.broad ? 1.15 : 1;
+  const rx = (fem ? 2.95 : 3.45) * wd;
+  let ryF = (fem ? 2.12 : 1.95) * (G.broad ? 1.08 : 1), ryB = (fem ? 2.02 : 1.95) * (G.broad ? 1.08 : 1);
+  const at = belt + (fem ? 0.15 : 0.4);
+  if (fem && !G.skirt && !G.robe) { ryF = ryB = 1.82; } // スカートのない女の上着の腰
+  if (G.belt === 'rope') {
+    m.fill(Part.Body, [-5, -5, belt - 1], [5, 5, belt + 1.5], (x, y, z) => {
+      const [lx, ly, lz] = Ti(x, y, z);
+      if (Math.abs(lz - at) > 0.5) return 0;
+      return (lx / rx) ** 2 + (ly / (ly > 0 ? ryF : ryB)) ** 2 <= 1 ? ROPE : 0;
+    });
+    // 結び目と、垂れた端（ドット絵：前の右寄りに縄の端が 3 段垂れる）。
+    const knot = T([-0.9, ryF - 0.05, at - 0.05]);
+    m.ell(Part.Body, knot, 0.65, 0.6, 0.6, ROPE);
+    m.cap(Part.Body, knot, T([-1.15, ryF + 0.2, at - 2.4]), 0.45, ROPE);
+    m.ell(Part.Body, T([-1.15, ryF + 0.2, at - 2.5]), 0.5, 0.5, 0.45, ROPE_D);
+  } else {
+    m.fill(Part.Body, [-5, -5, belt - 1], [5, 5, belt + 1.5], (x, y, z) => {
+      const [lx, ly, lz] = Ti(x, y, z);
+      if (Math.abs(lz - at) > 0.5) return 0;
+      return (lx / rx) ** 2 + (ly / (ly > 0 ? ryF : ryB)) ** 2 <= 1 ? BELT : 0;
+    });
+    m.feature(T([-1.2, ryF + 0.05, at]), rotX([0, 1, 0], [0, 0, 0], c.g.lean), BUCKLE);
+  }
+  if (G.coil) coil(c, rx, at);
+  if (G.apron === 'short') apronTies(c);
+  if (G.apron === 'long') longApron(c, ryF);
+  if (G.pouch) pouch(c, rx, at);
+  return true;
+}
+/**
+ * 胸当てのある短い前掛けの紐（大工。薬師と同じ作り）：首に掛ける紐と、背中で交差して腰で結ぶ紐（結び目と垂れ）。
+ */
+function apronTies(c: Ctx): void {
+  const { m, T, sho, belt } = c;
+  for (const sd of [-1, 1]) {
+    m.cap(Part.Body, T([sd * 1.7, 2.0, sho - 1.4]), T([sd * 1.0, -0.4, sho + 0.9]), 0.45, APRON_D);
+    m.cap(Part.Body, T([sd * 2.5, -1.55, sho - 0.7]), T([-sd * 1.6, -1.5, belt + 0.7]), 0.45, APRON_D);
+  }
+  const tie = T([0, -2.0, belt + 0.2]);
+  m.ell(Part.Body, tie, 0.75, 0.55, 0.55, APRON_D);
+  m.cap(Part.Body, tie, T([-0.5, -2.3, belt - 1.9]), 0.45, APRON_D);
+  m.cap(Part.Body, tie, T([0.6, -2.2, belt - 1.6]), 0.45, APRON_D);
+}
+
+/**
+ * 膝までの革の前掛け（鍛冶屋）：胸から膝まで、体の前に一枚の厚い革。縁は暗く、裾は少し広がる。
+ * 腰から下は脚の前に垂れ、前へ出た脚に押されて前へ出る（脚が革を突き抜けないように）。首紐と、背で交差する紐。
+ */
+function longApron(c: Ctx, ryF: number): void {
+  const { m, T, Ti, sho, belt, hip, legs } = c;
+  const bot = hip - 5.2, top = sho - 1.2;
+  // 脚の前の面（その高さで、いちばん前の脚の前の縁）。
+  const legFront = (z: number) => {
+    let best = -9;
+    for (const [a, k, f] of legs) {
+      const [p, q] = z >= k[2] ? [a, k] : [k, f];
+      const t = Math.max(0, Math.min(1, (p[2] - z) / (p[2] - q[2] || 1)));
+      best = Math.max(best, p[1] + (q[1] - p[1]) * t + 1.05);
+    }
+    return best;
+  };
+  m.fill(Part.Body, [-5, -3, bot - 1], [5, 7, top + 1], (x, y, z) => {
+    const [lx, ly, lz] = Ti(x, y, z);
+    if (lz > top || lz < bot) return 0;
+    const hw = lz > belt ? 2.55 - Math.max(0, lz - (top - 1.2)) * 0.35 : 2.75 + (belt - lz) * 0.09;
+    if (Math.abs(lx) > hw) return 0;
+    const front = lz > belt ? 1.75 * (c.G.broad ? 1.08 : 1) : Math.max(ryF - 0.1, legFront(z) + 0.05);
+    if (ly < front - 0.15 || ly > front + 0.75) return 0;
+    if (Math.abs(lx) > hw - 0.5 || lz < bot + 0.6) return APRON_D;
+    return APRON;
+  });
+  for (const sd of [-1, 1]) {
+    m.cap(Part.Body, T([sd * 2.0, 2.0, top - 0.2]), T([sd * 1.1, -0.4, sho + 0.9]), 0.45, APRON_D); // 首紐
+    m.cap(Part.Body, T([sd * 2.9, -1.75, sho - 0.7]), T([-sd * 1.8, -1.75, belt + 0.7]), 0.45, APRON_D); // 背で交差
+    m.cap(Part.Body, T([sd * 2.7, 1.9, belt + 0.3]), T([sd * 3.1, -1.6, belt + 0.5]), 0.42, APRON_D); // 腰紐
+  }
+  m.ell(Part.Body, T([0, -2.0, belt + 0.4]), 0.75, 0.55, 0.55, APRON_D);
+}
+
+/** 腰の道具袋（左腰の前寄り）：革の袋とかぶせ蓋、口から道具の柄がのぞく。 */
+function pouch(c: Ctx, rx: number, at: number): void {
+  const { m, T, Ti } = c;
+  const cx = rx - 0.1, cy = 0.9;
+  m.fill(Part.ItemL, T([cx - 1.5, cy - 1.6, at - 3.2]).map((v) => v - 1.5) as V3, T([cx + 1.5, cy + 1.6, at + 0.6]).map((v) => v + 1.5) as V3, (x, y, z) => {
+    const [lx, ly, lz] = Ti(x, y, z);
+    if (Math.abs(lx - cx - 0.35) > 0.7 || Math.abs(ly - cy) > 1.15 || lz > at - 0.3 || lz < at - 2.8) return 0;
+    return lz > at - 1.0 ? LEATHER_D : LEATHER; // かぶせ蓋は暗い
+  });
+  m.cap(Part.ItemL, T([cx + 0.3, cy + 0.5, at - 0.5]), T([cx + 0.45, cy + 0.75, at + 1.0]), 0.5, WOOD, true); // 鑿の柄
+}
+
+function isOld(l: Look): boolean {
+  return l.age !== 'elder' && (l.job === 'farmer' || l.job === 'herbalist' || (l.age === 'child' && l.sex === 'm'));
+}
+
+/**
+ * 腰に下げた縄の束（左腰の少し後ろ）。巻いた縄の厚い輪で、巻きの間は暗い。帯から吊る短い縄。
+ * 細い輪にすると回した時に点線になるので、輪の幅（縄の巻きの束）を太くとる。
+ */
+function coil(c: Ctx, rx: number, at: number): void {
+  const { m, T } = c;
+  const cc = T([rx + 0.55, -0.45, at - 2.0]);
+  const ax: V3 = norm(T([1, 0.25, at - 2.0]).map((v, i) => v - T([0, 0, at - 2.0])[i]) as V3); // 輪の軸（ほぼ横）
+  m.fill(Part.ItemL, add(cc, [-2.2, -2.2, -2.2]), add(cc, [2.2, 2.2, 2.2]), (x, y, z) => {
+    const d = sub([x, y, z], cc), along = dot(d, ax);
+    if (Math.abs(along) > 0.62) return 0;
+    const rr = Math.hypot(d[0] - ax[0] * along, d[1] - ax[1] * along, d[2] - ax[2] * along);
+    if (rr > 1.55 || rr < 0.55) return 0;
+    return (rr * 2.6) % 1 < 0.32 ? ROPE_D : ROPE; // 巻きの筋
+  });
+  m.cap(Part.ItemL, T([rx - 0.1, -0.3, at]), add(cc, [0, 0, 1.2]), 0.42, ROPE_D); // 吊る縄
+}
+
+// ---------------------------------------------------------------------------------------------
+// 頭（帽子のない髪・頭巾など）
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * 首から上（首は resident.ts で作る）。顔は肌と髪だけで、目は描かない。小さな鼻のふくらみで向きを見せる。
+ * 帽子のない頭は、髪を頭より一回り外へ盛る（地肌と同じ大きさだと見下ろしで頭が肌の玉に見える）。
+ */
+export function headOf(c: Ctx): void {
+  const { m, G, hc } = c;
+  // 布の頭巾・鍋兜は髪の上にかぶる（下から髪がのぞく）。帽子は髪の後に重ねる。
+  const hatless = G.hat === 'none' || G.hat === 'cap' || G.hat === 'kettle' || G.hat === 'brim';
+  if (G.hat === 'hood' || G.hat === 'cowl') { hood(c, G.hat === 'cowl'); return; }
+  const hairAt = (x: number, y: number, z: number): boolean => {
+    const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2];
+    const rag = hsh(x, y, z, 11) < 0.3 ? 0.3 : 0;
+    if (G.hair === 'bald') return (dy < -0.9 || Math.abs(dx) > 1.9) && dz > -1.3 + rag && dz < 0.5 - rag && dy < 0.5;
+    if (dz > 0.62 + rag + Math.max(0, dy) * 0.3) return true; // 上と前髪（前の生え際は高め）
+    if (dy < -0.55 && dz > -1.7 + rag) return true; // 後ろ
+    if (Math.abs(dx) > 1.65 && dy < 0.7 && dz > -0.5 + rag) return true; // 耳の上の横
+    return false;
+  };
+  const hairCol = (x: number, _y: number, z: number) => (hsh(x * 1.3, 0, z * 0.4, 13) < 0.22 ? HAIR_D : HAIR);
+  if (hatless) {
+    m.ell(Part.Head, add(hc, [0, -0.18, 0.14]), 2.72, 2.78, 2.78, (x, y, z) => (hairAt(x, y, z) && y - hc[1] < 1.4 ? hairCol(x, y, z) : 0));
+  }
+  m.ell(Part.Head, hc, 2.45, 2.45, 2.6, (x, y, z) => (hatless && hairAt(x, y, z) ? hairCol(x, y, z) : SKIN));
+  if (G.hat === 'cap') cap(c);
+  if (G.hair === 'long' && hatless) longHair(c);
+  if (G.hat === 'kettle') kettle(c); // 長い髪の上から兜をかぶせ直す
+  if (G.hat === 'brim') brim(c);
+  // 髷：帽子のない頭は後ろの上、布の頭巾の下では襟足にのぞく。
+  if (G.hair === 'bun' && hatless) m.ell(Part.Head, add(hc, G.hat === 'cap' ? [0, -2.4, -0.6] : [0, -2.45, 0.7]), 1.3, 1.15, 1.2, HAIR);
+  m.ell(Part.Head, add(hc, [0, 2.38, -0.4]), 0.5, 0.5, 0.55, SKIN); // 鼻
+  if (G.beard) beard(c);
+}
+
+/**
+ * 髭（老人の男）：顔の下半分を覆い、顎の下へ一段垂れる（ドット絵：目の 2 段下から顎の 1 段下まで）。
+ * 口の所は肌の暗い一段を残さない（この大きさでは口が穴に見える）。毛先は少し不揃い。
+ */
+function beard(c: Ctx): void {
+  const { m, hc } = c;
+  m.ell(Part.Head, add(hc, [0, 1.25, -1.55]), 2.05, 1.5, 1.75, (x, y, z) => {
+    const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2];
+    if (dy < 0.35 || dz > -0.55 + Math.abs(dx) * 0.12) return 0;
+    if (dz < -2.9 - (Math.abs(dx) < 0.9 ? 0.6 : 0) + (hsh(x, y, z, 23) < 0.3 ? 0.4 : 0)) return 0;
+    return hsh(x * 1.5, 0, z, 29) < 0.2 ? HAIR_D : HAIR;
+  });
+}
+
+/**
+ * 布の頭巾（大工）：頭の上を覆い、耳の脇まで下りる明るい亜麻の布。前は額の上、後ろは頭の半ば。
+ * 下の縁の一回りは暗い一段（布の折り返し）。頭より一回り外に作り、下から髪がのぞく。
+ */
+function cap(c: Ctx): void {
+  const { m, hc } = c;
+  const edge = (dx: number, dy: number) => (Math.abs(dx) > 1.55 && dy < 1.0 ? -0.9 : dy > 0.8 ? 0.85 : 0.3 + Math.max(0, -dy) * 0.2); // 後ろは高めに止め、髪と髷を見せる
+  m.ell(Part.Head, add(hc, [0, -0.1, 0.18]), 2.92, 2.92, 2.95, (x, y, z) => {
+    const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2], e = edge(dx, dy);
+    if (dz < e) return 0;
+    return dz < e + 0.55 ? LINEN_D : HOOD;
+  });
+}
+
+/**
+ * 鍋兜（見張り）：鉄の丸い鉢と、まわりに張り出した縁。鉢の頂の前に明るい点（ドット絵の鋲）。
+ * 縁は 1.2 より厚く（薄いと層の間が透ける）、見下ろしで顔を隠さないよう少し後ろへ傾ける。
+ */
+function kettle(c: Ctx): void {
+  const { m, hc } = c;
+  const tilt = 0.2, rim = hc[2] + 0.75;
+  m.fill(Part.Head, add(hc, [-5, -5, -1]), add(hc, [5, 5, 4]), (x, y, z) => {
+    const dx = x - hc[0], dy = y - hc[1], rr = Math.hypot(dx, dy);
+    const zz = z - dy * tilt;
+    if (rr <= 3.75 && zz >= rim - 0.62 && zz <= rim + 0.62 - Math.max(0, rr - 3.0) * 0.4) return rr > 3.2 ? IRON_D : IRON;
+    const dome = Math.sqrt(Math.max(0, 1 - (rr / 2.95) ** 2)) * 2.75;
+    if (zz > rim && zz <= rim + dome) return IRON;
+    return 0;
+  });
+  m.ell(Part.Head, add(hc, [0, 0.9, 3.25]), 0.5, 0.5, 0.45, STEEL); // 鋲
+}
+
+/**
+ * 平たいつばの旅の帽子（行商人）：低く平たい山と、広くて暗いつば（ドット絵：つばは頭の両脇へ 2 画素ずつ張り出し、
+ * 顔につばの影）。麦わら帽子と同じく、見下ろしで顔を隠さないよう後ろへ傾ける。山の付け根に暗い帯。
+ */
+function brim(c: Ctx): void {
+  const { m, hc } = c;
+  const hb = hc[2] + 1.35, tilt = 0.3;
+  m.fill(Part.Head, add(hc, [-6, -6, -1]), add(hc, [6, 6, 5]), (x, y, z) => {
+    const dy = y - hc[1], rr = Math.hypot(x - hc[0], dy), zz = z - dy * tilt;
+    // 上を向いた面は明るい段になるので、帽子はほぼ暗い一段で作る（ドット絵のつばは暗い）。縁だけ中の色。
+    if (rr <= 4.3 && zz >= hb - 0.62 && zz <= hb + 0.62) return rr > 3.75 ? HOOD : HOOD_D;
+    if (rr <= 2.75 && zz > hb && zz <= hb + 1.9 - Math.max(0, rr - 2.2) * 0.8) return HOOD_D;
+    return 0;
+  });
+  // 顔の上はつばの影。
+  m.ell(Part.Head, add(hc, [0, 1.6, 0.35]), 1.6, 1.0, 0.55, (_x, y, _z) => (y - hc[1] > 1.9 ? SKIN_SH : 0));
+}
+
+/**
+ * 長い髪：後ろは肩甲骨の上まで背へ垂れ、横は顔の両脇から肩の前へ下りる（ドット絵：横の髪が顎の 2 段下まで、
+ * 後ろは頭の下に 4 段）。毛束の筋は暗い一段、毛先は不揃い。
+ */
+function longHair(c: Ctx): void {
+  const { m, hc, sho, T } = c;
+  const low = sho - 2.9;
+  m.fill(Part.Head, [hc[0] - 3.2, hc[1] - 4.5, low - 1], [hc[0] + 3.2, hc[1] + 1.2, hc[2] + 1], (x, y, z) => {
+    const dx = x - hc[0];
+    if (z > hc[2] + 0.2 || z < low - 0.8) return 0;
+    // 背の面（頭の後ろの丸みから、首を越えて背へ）。
+    const [, ly, lz] = c.Ti(x, y, z);
+    const back = lz > sho + 0.6 ? hc[1] - Math.sqrt(Math.max(0, 1 - ((z - hc[2]) / 2.75) ** 2)) * 2.7 : -1.65 - Math.max(0, sho + 0.6 - lz) * 0.06;
+    const yy = lz > sho + 0.6 ? y : ly;
+    const w = 2.35 - Math.max(0, sho - lz) * 0.12;
+    if (Math.abs(dx) > w || yy > back + 0.35 || yy < back - 1.15) return 0;
+    const tip = low + (hsh(x, 0, 0, 17) < 0.4 ? 0.7 : 0) + (Math.abs(dx) > w - 0.6 ? 0.6 : 0);
+    if (lz < tip) return 0;
+    return ((dx * 1.4) % 1.6 + 1.6) % 1.6 < 0.42 ? HAIR_D : HAIR; // 毛束の筋
+  });
+  // 横の髪：顔の両脇から、首の脇を通って肩の前へ。
+  for (const sd of [-1, 1]) {
+    const a = add(hc, [sd * 2.25, -0.4, 0.4]), b = T([sd * 2.0, 0.35, sho - 0.9]);
+    m.cap(Part.Head, a, b, 0.75, (x, _y, z) => (hsh(x, 0, z, 19) < 0.2 ? HAIR_D : HAIR));
+    m.cap(Part.Head, add(hc, [sd * 2.15, -1.2, 0.2]), T([sd * 1.9, -0.6, sho - 0.6]), 0.8, HAIR);
+  }
+}
+
+/**
+ * 頭巾：頭を一回り大きく包み、顔の窓を開ける。頂は後ろへ尖り、肩には短いケープ（ドット絵：肩の 2 段）、
+ * 背には頭巾の垂れ（ドット絵：背の真ん中に頭巾の色の筋が胴の 3 段目まで）。窓の顔の上は頭巾の影。
+ * 深い頭巾（cowl：司祭）は窓が狭く、顔はまるごと影に沈む。
+ */
+function hood(c: Ctx, cowl: boolean): void {
+  const { m, hc, sho, T, Ti } = c;
+  const win = (dx: number, dy: number, dz: number) => dy > 0.35 && Math.abs(dx) < (cowl ? 1.45 : 1.75) && dz < (cowl ? 0.35 : 0.75) && dz > -2.7;
+  m.ell(Part.Head, hc, 2.45, 2.45, 2.6, (_x, _y, z) => (cowl || z - hc[2] > 0.15 ? SKIN_SH : SKIN));
+  m.ell(Part.Head, add(hc, [0, 2.38, -0.4]), 0.5, 0.5, 0.55, cowl ? SKIN_SH : SKIN); // 鼻
+  const oc = add(hc, [0, -0.15, 0.1]);
+  m.ell(Part.Head, oc, 2.95, 2.95, 3.05, (x, y, z) => {
+    const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2];
+    if (win(dx, dy, dz)) return (dx / 2.95) ** 2 + ((y - oc[1]) / 2.95) ** 2 + ((z - oc[2]) / 3.05) ** 2 > 0.8 && dy > 1.9 ? 0 : 0;
+    // 窓の縁は暗い一段（顔の周りの折り返し）。
+    if (dy > 0.6 && Math.abs(dx) < (cowl ? 2.0 : 2.3) && dz < (cowl ? 0.9 : 1.3) && dz > -2.9) return HOOD_D;
+    return HOOD;
+  });
+  if (!cowl) peak();
+  // 肩のケープ（深い頭巾も、ドット絵では肩に 2 段かかる）。
+  cape();
+  if (!cowl) m.cap(Part.Body, add(hc, [0, -2.4, -0.6]), T([0, -2.35, sho - 3.0]), 0.75, (_x, _y, _z, t) => (t > 0.8 ? HOOD_D : HOOD)); // 背の垂れ
+  return;
+  function peak(): void {
+  // 頂：後ろ上へ尖る。
+  const p0 = add(hc, [0, -0.7, 2.2]), p1 = add(hc, [0, -2.5, 4.0]);
+  m.fill(Part.Head, add(p0, [-2, -3, -1]), add(p1, [2, 1, 1]), (x, y, z) => {
+    const d = sub(p1, p0), q = sub([x, y, z], p0), t = Math.max(0, Math.min(1, dot(q, d) / dot(d, d)));
+    const e = sub(q, scale(d, t));
+    return Math.hypot(...e) <= 1.55 - t * 1.15 ? HOOD : 0;
+  });
+  }
+  function cape(): void {
+  // 肩のケープ：首から肩を覆い、腕の付け根の下まで。裾の一回りは暗い。
+  m.fill(Part.Body, [-6, -5, sho - 3], [6, 5, sho + 2], (x, y, z) => {
+    const [lx, ly, lz] = Ti(x, y, z);
+    const top = sho + 1.3, bot = sho - 2.1;
+    if (lz > top || lz < bot) return 0;
+    const t = (top - lz) / (top - bot); // 0 首 … 1 裾
+    const hw = 1.9 + Math.min(1, t * 1.9) * 2.6 + t * 0.25, hd = 1.7 + Math.min(1, t * 2) * 0.85;
+    const q = (lx / hw) ** 2 + ((ly + 0.05) / hd) ** 2;
+    if (q > 1 || (q < 0.55 && t > 0.3)) return 0;
+    return lz < bot + 0.6 ? HOOD_D : HOOD;
+  });
+  }
+}
+
+// ---------------------------------------------------------------------------------------------
+// 持ち物
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * 細い棒（槍の柄など）。半径 0.6 の棒は、まっすぐ立てると軸がボクセルの中心の間に入って丸ごと消えることがある。
+ * 太くすると板に見えるので、半径 0.6 に、軸が通るボクセルを一列必ず足す（芯）。
+ */
+export function rod(c: Ctx, part: Part, a: V3, b: V3, col: number, rad = 0.6): void {
+  const { m } = c, r = m.r;
+  m.cap(part, a, b, rad, col, true);
+  const n = Math.ceil(Math.hypot(...sub(b, a)) * r * 2) + 1;
+  for (let i = 0; i <= n; i++) {
+    const p = lerp3(a, b, i / n);
+    const X = Math.floor(m.c + p[0] * r), Y = Math.floor(m.c + p[1] * r), Z = Math.floor(p[2] * r);
+    if (X < 0 || Y < 0 || Z < 0 || X >= m.w || Y >= m.d || Z >= m.h) continue;
+    const at = m.idx(X, Y, Z);
+    m.mat[at] = col; m.thin[at] = 1; m.part[at] = part;
+  }
+}
+// ---------------------------------------------------------------------------------------------
+
+export function gearOf(c: Ctx): void {
+  if (c.l.hanged) noose(c);
+  if (c.g.hero) heroOff(c);
+  if (c.G.capelet) capelet(c, c.G.capelet);
+  if (c.g.hero) { heroGear(c); return; }
+  if (c.g.bare) { if (c.l.job === 'peddler' && !c.g.noBasket) pack(c); if (c.l.job === 'exorcist') mantle(c); if (c.l.job === 'hunter') quiver(c); return; } // 亡骸は手の物を持たない（背の物・外套は残す）
+  if (c.elder && c.l.job === 'none') { stick(c, c.g.reach); return; }
+  switch (c.l.job) {
+    case 'gatherer': axe(c); break;
+    case 'hunter': quiver(c); bow(c); break;
+    case 'carpenter': hammer(c, false); break;
+    case 'blacksmith': hammer(c, true); tongs(c); break;
+    case 'watchman': spear(c); break;
+    case 'gravekeeper': spade(c); break;
+    case 'peddler': if (!c.g.noBasket) pack(c); stick(c, c.g.reach); break;
+    case 'bellringer': bell(c); break;
+    case 'exorcist': mantle(c); censer(c); break;
+    default: break;
+  }
+}
+
+/**
+ * 主人公の右手の物と背の物（ドット絵の heroSprite：右手は剣・槍・杖か務めの道具、左手は丸盾か松明なので、
+ * 左手で持つ務めの道具（狩人の弓・鍛冶屋の火ばさみ）は持たない。務めの道具のない者は斧）。農夫の鍬・薬師の鎌は体の組み立ての中で描く。
+ */
+function heroGear(c: Ctx): void {
+  const job = c.kid ? 'none' : c.l.job;
+  if (job === 'peddler' && !c.g.noBasket) pack(c);
+  if (job === 'hunter') quiver(c);
+  if (job === 'exorcist') mantle(c);
+  if (c.g.bare) return;
+  const w = c.g.weapon ?? 'tool';
+  if (w === 'sword') { heroSword(c); return; }
+  if (w === 'stick') { stick(c, c.g.reach); return; }
+  if (w === 'spear' || (w === 'tool' && (job === 'watchman' || job === 'knight'))) {
+    // 構えていない時は、槍は穂先を上へ立てて持つ（ドット絵の staff）。
+    const g = c.g, td = g.tool;
+    if (td[2] < 0) g.tool = [-td[0] * 0.2, -td[1] * 0.2, -td[2]];
+    spear(c);
+    g.tool = td;
+    return;
+  }
+  switch (job) {
+    case 'farmer': case 'herbalist': break;
+    case 'carpenter': hammer(c, false); break;
+    case 'blacksmith': hammer(c, true); break;
+    case 'gravekeeper': spade(c); break;
+    case 'peddler': stick(c, c.g.reach); break;
+    case 'bellringer': bell(c); break;
+    case 'exorcist': censer(c); break;
+    default: axe(c); break;
+  }
+}
+
+/** 主人公の剣（鍛冶場で打った剣）：革を巻いた短い握り、鉄の鍔、研いだ刃（長さ 9 ほど。騎士の剣より短い）。 */
+function heroSword(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR;
+  m.cap(Part.ItemR, add(hd, scale(td, -1.3)), add(hd, scale(td, 0.8)), 0.55, LEATHER_D, true); // 握り
+  m.ell(Part.ItemR, add(hd, scale(td, -1.6)), 0.6, 0.6, 0.6, IRON_D); // 柄頭
+  let px = cross(td, [0, 0, 1]);
+  if (Math.hypot(...px) < 0.3) px = [1, 0, 0];
+  px = norm(px);
+  m.cap(Part.ItemR, add(add(hd, scale(td, 1.0)), scale(px, -1.5)), add(add(hd, scale(td, 1.0)), scale(px, 1.5)), 0.5, IRON_D, true); // 鍔
+  m.cap(Part.ItemR, add(hd, scale(td, 1.4)), add(hd, scale(td, 9.6)), 0.66, (_x, _y, _z, t) => (t > 0.75 ? IRON : STEEL), true); // 刃
+}
+
+/**
+ * 斧：木の柄と、先の鉄の頭。刃は柄と直角に、振る向きの前へ（振り上げた時は前、前へ振り出した時は下）。
+ * 刃先は研いだ明るい縁で、刃は先へ広がる（髭のある斧）。刃の厚みは 1.2 より厚く（薄いと層の間が透ける）。
+ */
+function axe(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR;
+  const top = add(hd, scale(td, 7.0));
+  m.cap(Part.ItemR, add(hd, scale(td, -2.2)), add(hd, scale(td, 7.6)), 0.6, WOOD, true);
+  let bd = cross(td, [1, 0, 0]);
+  if (Math.hypot(...bd) < 0.35) bd = cross(td, [0, 0, 1]);
+  bd = norm(bd);
+  if (Math.abs(td[0]) > 0.3 && dot(bd, [0, 0.3, -1]) < 0) bd = scale(bd, -1); // 横へ振る時は、刃を下・前へ
+  const ac = norm(cross(td, bd));
+  m.fill(Part.ItemR, add(top, [-4, -4, -4]), add(top, [4, 4, 4]), (x, y, z) => {
+    const d = sub([x, y, z], top), u = dot(d, td), w = dot(d, bd), a = Math.abs(dot(d, ac));
+    if (w < -1.0 || w > 3.5) return 0;
+    if (w < 0.85) { // 柄を包む受け口と、後ろの小さな出っ張り
+      if (Math.abs(u) > 0.95 || a > 0.85) return 0;
+      if (w < -0.6 && Math.abs(u) > 0.55) return 0;
+      return IRON_D;
+    }
+    const half = 0.95 + (w - 0.85) * 0.45; // 刃は先へ広がる
+    if (u < -half - 0.2 || u > half * 0.75 + 0.15) return 0;
+    if (a > 0.72 - (w - 0.85) * 0.06) return 0;
+    return w > 2.85 ? STEEL : IRON;
+  });
+}
+
+/**
+ * 矢筒：革の筒を背に斜めに負う（口は右肩の後ろ、底は左腰の後ろ。ドット絵と同じ向き）。口から矢羽が 3 本のぞく。
+ * 胸には右肩から左腰への負い紐。
+ */
+function quiver(c: Ctx): void {
+  const { m, T, sho, hip } = c;
+  const top = T([-1.9, -2.45, sho + 0.9]), bot = T([1.5, -2.3, hip + 1.6]);
+  m.cap(Part.Extra, top, bot, 1.0, (_x, _y, _z, t) => (t < 0.1 || t > 0.94 ? LEATHER_D : LEATHER));
+  const ax = norm(sub(top, bot));
+  for (const [ox, oy, h] of [[-0.45, 0.2, 1.7], [0.45, -0.1, 1.4], [0, -0.45, 1.9]] as [number, number, number][]) {
+    const a = add(top, [ox, oy, 0]), b = add(a, add(scale(ax, h), [ox * 0.4, oy * 0.4, 0]));
+    m.cap(Part.Extra, a, b, 0.5, (_x, _y, _z, t) => (t > 0.35 ? FEATHER : WOOD));
+  }
+  // 負い紐（胸の前を斜めに）。
+  m.cap(Part.Body, T([-2.7, 1.62, sho - 0.3]), T([2.5, 1.75, c.belt + 1.0]), 0.42, LEATHER_D);
+}
+
+/**
+ * 弓：左手で握る長い弓（背丈の 4 割ほど）。木は太さ 2 ボクセルを保ち（細い物の拾い方）、先は細る。
+ * 弦は淡い一本。引いた時は弦を右手まで引き、矢をつがえる（矢は弓より少し前へ出る）。
+ */
+function bow(c: Ctx): void {
+  const { m, g } = c;
+  const up = norm(g.toolL ?? [0, 0, 1]);
+  let bl = g.belly ?? [0, 1, 0];
+  bl = norm(sub(bl, scale(up, dot(bl, up))));
+  // 下げた弓は、手の外へ弓の背を出す（ドット絵：弓は手より 2 画素外。体と同じ茶色なので、形の外へ出ないと読めない）。
+  const grip = add(g.handL, scale(bl, g.drawn || dot(bl, [0, 1, 0]) > 0.9 ? 0 : 0.95)), L = 5.6, B = 1.9;
+  const at = (t: number): V3 => add(grip, add(scale(up, t * L), scale(bl, -B * t * t)));
+  const N = 12;
+  for (let i = 0; i < N; i++) {
+    const t0 = -1 + (2 * i) / N, t1 = -1 + (2 * (i + 1)) / N;
+    m.cap(Part.ItemL, at(t0), at(t1), 0.74 - Math.abs((t0 + t1) / 2) * 0.2, WOOD, true);
+  }
+  const a = at(-1), b = at(1);
+  if (g.drawn) {
+    const nock = add(g.handR, [0.2, 0.3, 0]);
+    m.cap(Part.ItemL, a, nock, 0.32, STRING, true);
+    m.cap(Part.ItemL, b, nock, 0.32, STRING, true);
+    const dir = norm(sub(grip, nock)), tip = add(grip, scale(dir, 2.0));
+    m.cap(Part.ItemR, nock, tip, 0.4, WOOD, true);
+    m.ell(Part.ItemR, tip, 0.55, 0.55, 0.55, STEEL);
+    m.cap(Part.ItemR, add(nock, scale(dir, 0.3)), add(nock, scale(dir, 1.5)), 0.55, FEATHER);
+  } else m.cap(Part.ItemL, a, b, 0.32, STRING, true);
+}
+
+/**
+ * 槌：短い木の柄と、柄に直角の太い鉄の頭（ドット絵：柄の先に 3×4 の鉄、打つ面は明るい）。
+ * 頭の向きは振る向き（振り上げた時は前後、前へ振り出した時は上下）。big は鍛冶屋の重い槌。
+ */
+function hammer(c: Ctx, big: boolean): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR, len = big ? 5.4 : 5.0;
+  m.cap(Part.ItemR, add(hd, scale(td, -1.2)), add(hd, scale(td, len + 0.6)), 0.6, WOOD, true);
+  let bd = cross(td, [1, 0, 0]);
+  if (Math.hypot(...bd) < 0.35) bd = cross(td, [0, 0, 1]);
+  bd = norm(bd);
+  const ac = norm(cross(td, bd)), top = add(hd, scale(td, len + 0.4));
+  const half = big ? 2.3 : 2.0, th = big ? 1.1 : 0.95;
+  m.fill(Part.ItemR, add(top, [-4, -4, -4]), add(top, [4, 4, 4]), (x, y, z) => {
+    const d = sub([x, y, z], top), u = dot(d, td), w = dot(d, bd), a = dot(d, ac);
+    if (Math.abs(u) > th || Math.abs(a) > th || w < -half * 0.75 || w > half) return 0;
+    return w > half - 0.5 ? IRON_D : w < -half * 0.75 + 0.5 ? IRON_D : IRON; // 打つ面の縁
+  });
+}
+
+/**
+ * 火ばさみ：左手の二本の鉄の腕。先は少し開いて、焼けた鉄の塊をはさむ（夜でも暗くならない色）。
+ * 腕は太さ 2 ボクセル（細い物の拾い方）。
+ */
+function tongs(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.toolL ?? [0, 0, -1]), hd = g.handL;
+  let side = cross(td, [0, 1, 0]);
+  if (Math.hypot(...side) < 0.3) side = cross(td, [1, 0, 0]);
+  side = norm(side);
+  const tip = add(hd, scale(td, 6.2));
+  for (const sd of [-1, 1]) {
+    const a = add(hd, scale(td, -0.9)), mid = add(add(hd, scale(td, 3.6)), scale(side, sd * 0.25));
+    m.cap(Part.ItemL, add(a, scale(side, sd * 0.2)), mid, 0.5, IRON_D, true);
+    m.cap(Part.ItemL, mid, add(tip, scale(side, sd * 0.75)), 0.5, IRON_D, true);
+  }
+  m.ell(Part.ItemL, add(tip, scale(td, 0.3)), 0.95, 0.95, 0.95, HOT);
+}
+
+/**
+ * 槍：長い木の柄（背丈を越える）と、先の木の葉の形の穂先（研いだ明るい鉄）、穂先の根元の小さな鍔。
+ * 穂先は細長い楕円の塊にして、どの向きからも尖りが見えるようにする。
+ */
+function spear(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR;
+  // 穂先は兜の縁より上へ出す（同じ灰色なので、重なると穂先が兜に溶ける）。
+  const butt = add(hd, scale(td, -9.4)), top = add(hd, scale(td, 12.6));
+  rod(c, Part.ItemR, butt, top, WOOD);
+  let px = cross(td, [0, 0, 1]);
+  if (Math.hypot(...px) < 0.3) px = [1, 0, 0];
+  px = norm(px);
+  m.cap(Part.ItemR, add(top, scale(px, -1.0)), add(top, scale(px, 1.0)), 0.45, IRON_D, true); // 鍔
+  const tc = add(top, scale(td, 1.7));
+  m.fill(Part.ItemR, add(tc, [-3, -3, -3]), add(tc, [3, 3, 3]), (x, y, z) => {
+    const d = sub([x, y, z], tc), u = dot(d, td), w = Math.hypot(...sub(d, scale(td, u)));
+    if (Math.abs(u) > 1.85) return 0;
+    // 細い所もボクセルの中心を外さないよう、半径は 0.72 より細くしない（尖りは先の段の数で出す）。
+    const rad = u > 0 ? 1.15 * (1 - u / 1.85) + 0.1 : 1.15 * (1 - (-u / 1.85) ** 2);
+    return w <= Math.max(0.72, rad) ? (u > -0.3 ? STEEL : IRON) : 0;
+  });
+}
+
+/**
+ * 鋤：長い木の柄と、先の平たい鉄の刃（幅は柄の 3 倍ほど、先は少し尖る。ドット絵：3×3 の刃と先の 1 画素）。
+ * 刃の面は振る向きに向ける（振り上げた時は前後、立てた時は前）。刃の厚みは 1.2 より厚く、明るい縁は片側だけ。
+ */
+function spade(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR;
+  const top = add(hd, scale(td, 6.6));
+  rod(c, Part.ItemR, add(hd, scale(td, -5.4)), top, WOOD);
+  let wd = cross(td, [0, 1, 0]);
+  if (Math.hypot(...wd) < 0.35) wd = [1, 0, 0];
+  wd = norm(wd);
+  const nd = norm(cross(td, wd));
+  const bc = add(top, scale(td, 1.9));
+  m.fill(Part.ItemR, add(bc, [-4, -4, -4]), add(bc, [4, 4, 4]), (x, y, z) => {
+    const d = sub([x, y, z], bc), u = dot(d, td), w = dot(d, wd), a = dot(d, nd);
+    if (Math.abs(a) > 0.62 || u < -1.7 || u > 2.1) return 0;
+    const hw = u > 1.1 ? 1.4 * (1 - (u - 1.1) / 1.2) : 1.4; // 先は少し尖る
+    if (Math.abs(w) > Math.max(0.5, hw)) return 0;
+    if (u < -1.2) return Math.abs(w) < 0.7 ? IRON_D : 0; // 柄を受ける首
+    return w < -hw + 0.55 ? STEEL : IRON;
+  });
+}
+
+/**
+ * 杖：明るい木の長い棒と、握りの上のこぶ（ドット絵：服に埋もれないよう明るい木の色、頭に握りのこぶ）。
+ * tool は手から杖の先への向き。握りは手の少し上。
+ */
+function stick(c: Ctx, len = 11.6): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR;
+  const knob = add(hd, scale(td, -2.2));
+  rod(c, Part.ItemR, knob, add(hd, scale(td, len)), STICK_W);
+  m.ell(Part.ItemR, add(knob, scale(td, -0.3)), 0.85, 0.85, 0.85, STICK_W);
+}
+/**
+ * 背負子（行商人）：木の枠（背の両脇の柱と横木）に、布で包んだ荷を縄で縛って積む。荷は肩の上から頭の後ろへのぞく。
+ * 枠は帯の高さまで下り、肩には負い紐。荷の縄は暗い一段の帯。
+ */
+function pack(c: Ctx): void {
+  const { m, T, Ti, sho, belt } = c;
+  const by0 = -4.7, by1 = -1.95, bz0 = sho - 1.0, bz1 = sho + 4.2;
+  m.fill(Part.Extra, [-5, -7, bz0 - 2], [5, 2, bz1 + 3], (x, y, z) => {
+    const [lx, ly, lz] = Ti(x, y, z);
+    if (lz < bz0 || lz > bz1 || ly < by0 || ly > by1) return 0;
+    // 角の丸い包み（上は少し丸い）。
+    const ex = Math.abs(lx) / 2.9, ez = (lz - (bz0 + bz1) / 2) / ((bz1 - bz0) / 2), ey = (ly - (by0 + by1) / 2) / ((by1 - by0) / 2);
+    if (ex ** 4 + ez ** 4 + ey ** 4 > 1) return 0;
+    if (Math.abs(lz - (bz1 - 1.3)) < 0.33 || Math.abs(lz - (bz0 + 1.2)) < 0.33 || Math.abs(lx + 0.4) < 0.3) return ROPE_D; // 縄
+    return LINEN;
+  });
+  for (const sd of [-1, 1]) {
+    rod(c, Part.Extra, T([sd * 2.55, -1.95, belt - 1.2]), T([sd * 2.55, -1.95, sho + 0.2]), WOOD, 0.62);
+    // 負い紐：枠の上から肩を越えて、脇の前へ。
+    m.cap(Part.Extra, T([sd * 1.9, -1.8, sho + 0.1]), T([sd * 2.4, 0.2, sho + 0.75]), 0.45, LEATHER_D);
+    m.cap(Part.Extra, T([sd * 2.4, 0.2, sho + 0.75]), T([sd * 2.8, 1.6, sho - 2.4]), 0.45, LEATHER_D);
+  }
+  rod(c, Part.Extra, T([-2.55, -1.95, belt + 1.0]), T([2.55, -1.95, belt + 1.0]), WOOD, 0.62); // 横木
+}
+
+/**
+ * 肩を覆う短いケープ（鐘つき・老いた女の肩掛け）：首から肩を包み、腕の付け根の下まで下りる。前は少し短い
+ * （ドット絵：前の裾が一段短い）。裾の一回りは暗い一段。腕を上げても肩に残る。M は色の組の中の色（次の番号が暗い色）。
+ */
+function capelet(c: Ctx, M: number): void {
+  const { m, Ti, sho, fem } = c;
+  const k = fem ? 0.92 : 1;
+  m.fill(Part.Body, [-6, -6, sho - 4], [6, 6, sho + 2], (x, y, z) => {
+    const [lx, ly, lz] = Ti(x, y, z);
+    const top = sho + 1.2, bot = sho - 2.9 + (ly > 0.6 ? 0.55 : 0);
+    if (lz > top || lz < bot) return 0;
+    const t = Math.min(1, (top - lz) / 2.4); // 0 首 … 1 肩の下
+    const hw = (1.9 + Math.min(1, t * 1.6) * 2.75 + Math.max(0, sho - 1.2 - lz) * 0.15) * k, hd = 1.75 + Math.min(1, t * 1.8) * 0.85;
+    const q = (lx / hw) ** 2 + ((ly + 0.05) / hd) ** 2;
+    if (q > 1 || (q < 0.5 && lz < sho - 0.2)) return 0;
+    if (ly > 0.2 && lz > sho + 0.55 && Math.abs(lx) < 1.25) return 0; // 首の前の開き
+    return lz < bot + 0.6 ? M + 1 : M;
+  });
+}
+
+/**
+ * 手鐘：短い木の柄の先に青銅の鐘。鐘はいつも口を下に吊る（ドット絵：柄だけを傾け、鐘はまっすぐ）。
+ * 口の縁は明るく張り出し、口の下に鉄の舌がのぞく。
+ */
+function bell(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR;
+  const top = add(hd, scale(td, 2.3));
+  rod(c, Part.ItemR, add(hd, scale(td, -0.8)), top, WOOD);
+  const bt = add(top, [0, 0, td[2] < 0 ? 0.3 : 0.6]); // 鐘の頂
+  m.fill(Part.ItemR, add(bt, [-2.5, -2.5, -3.4]), add(bt, [2.5, 2.5, 0.6]), (x, y, z) => {
+    const dz = bt[2] - z; // 0 頂 … 3.3 口
+    if (dz < -0.5 || dz > 3.3) return 0;
+    const rr = Math.hypot(x - bt[0], y - bt[1]);
+    // ドット絵の鐘は幅 5・高さ 4 と、手より大きい。見下ろしでも鐘の形が読めるよう大きめに。
+    const rad = dz < 0 ? 0.7 : 1.0 + dz * 0.33 + (dz > 2.6 ? 0.35 : 0);
+    if (rr > rad) return 0;
+    if (dz > 1.4 && rr < rad - 0.75) return 0; // 口の中は空ける
+    return dz > 2.6 ? GOLD : BRONZE;
+  });
+  m.ell(Part.ItemR, add(bt, [0, 0, -3.5]), 0.55, 0.55, 0.55, IRON_D); // 舌
+}
+
+/**
+ * 膝までの外套（祓い手）：肩から膝へ広がる一枚の布。前は開いて、黒い上着と帯と脚が見える（ドット絵：正面は前の
+ * 両脇だけ、横と背は体を覆う）。裾は裂けて不揃い、背の縦の襞は暗い一段。歩くと脚に押されて裾が前後へ伸びる。
+ * 布は殻として作る（中を詰めると、前の開きから見える上着を潰す）。
+ */
+function mantle(c: Ctx): void {
+  const { m, Ti, sho, belt, hip, fem } = c;
+  const k = fem ? 0.92 : 1, hem = hip - 4.4;
+  m.fill(Part.Extra, [-6, -6, hem - 1], [6, 7, sho + 1.5], (x, y, z) => {
+    const [lx, ly, lz] = Ti(x, y, z);
+    if (lz > sho + 0.7 || z < hem - 0.6) return 0;
+    let hw: number, hdF: number, hdB: number;
+    if (lz > sho - 1.4) { hw = (3.9 - (lz - (sho - 1.4)) * 0.85) * k; hdF = hdB = 1.95; }
+    else if (lz > belt) { hw = 4.0 * k; hdF = hdB = 2.0; }
+    else {
+      const t = Math.min(1, (belt - z) / (belt - hem));
+      hw = (4.05 + t * 0.8) * k;
+      const [fr, bk] = legSpan(c, z);
+      hdF = Math.max(2.05 + t * 0.4, fr + 0.4); hdB = Math.max(2.05 + t * 0.4, -bk + 0.4);
+    }
+    const yy = lz > belt ? ly : y, xx = lz > belt ? lx : x;
+    const q = (xx / hw) ** 2 + (yy / (yy > 0 ? hdF : hdB)) ** 2;
+    if (q > 1 || q < 0.55) return 0;
+    if (yy > 0.6 && Math.abs(xx) < 1.7 + Math.max(0, belt - lz) * 0.12) return 0; // 前の開き
+    const torn = z < hem + 1.1 && hsh(Math.atan2(yy, xx) * 3, 0, 0, 31) < (hem + 1.1 - z) / 1.4;
+    if (torn) return 0;
+    if (lz < sho - 1 && yy < -0.5 && (((Math.atan2(yy, xx) / (2 * Math.PI)) * 9) % 1 + 1) % 1 < 0.25) return HOOD_D; // 背の襞
+    return z < hem + 0.5 ? HOOD_D : HOOD;
+  });
+}
+
+/**
+ * 香炉：鎖で吊った青銅の炉。鎖だけを傾け、炉はまっすぐ吊るす（ドット絵と同じ）。炉の口に火の点（光る）、
+ * 上へ煙が立ちのぼる（網目で半ば透ける）。鎖は芯のある細い棒。
+ */
+function censer(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR;
+  const end = add(hd, scale(td, 3.4));
+  rod(c, Part.ItemR, hd, end, IRON_D, 0.45);
+  const cc = add(end, [0, 0, -1.3]); // 炉の真ん中
+  m.fill(Part.ItemR, add(cc, [-2, -2, -2]), add(cc, [2, 2, 2]), (x, y, z) => {
+    const dx = x - cc[0], dy = y - cc[1], dz = z - cc[2], rr = Math.hypot(dx, dy);
+    if (dz > 0.9 || dz < -1.3) return 0;
+    if (dz > 0.25) return rr < 1.05 - (dz - 0.25) * 0.9 ? (dz > 0.6 ? GOLD : BRONZE) : 0; // 蓋（透かし）
+    return rr < Math.sqrt(Math.max(0, 1 - (dz / 1.3) ** 2)) * 1.35 ? (dz > 0 ? GOLD : BRONZE) : 0; // 丸い炉
+  });
+  m.ell(Part.ItemR, add(cc, [0.55, 0.45, 0.35]), 0.5, 0.5, 0.45, EMBER); // 透かしからのぞく火
+  for (const [ox, oy, oz, rad] of [[0.4, 0.2, 1.7, 0.6], [0.0, 0.5, 2.7, 0.7], [0.7, 0.3, 3.8, 0.75], [1.3, 0.1, 4.9, 0.7]] as [number, number, number, number][])
+    m.ell(Part.Extra, add(cc, [ox, oy, oz]), rad, rad, rad * 0.9, SMOKE);
+}

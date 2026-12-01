@@ -1,5 +1,5 @@
 // 住民の名前とつぶやき。崩壊後の世界に合わせて書き下ろしたもの。
-import type { Job } from '../art/pixels';
+import type { Job } from '../art/kinds';
 import type { Rng } from '../core/rng';
 
 export const MALE_NAMES = [

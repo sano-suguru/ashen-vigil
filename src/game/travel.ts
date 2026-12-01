@@ -10,7 +10,7 @@ import { chapelOf, inRing, settlementAt, nearestSettlement, found, roomFor, canR
 import { housingCapacity } from './village';
 import { isStanding } from './buildings';
 import * as Residents from './residents';
-import type { Job } from '../art/pixels';
+import type { Job } from '../art/kinds';
 import { wandererStory, type Town } from '../world/history';
 import * as Records from './records';
 import * as Hero from './hero';
@@ -355,6 +355,7 @@ function advance(r: Resident, dt: number): boolean {
     r.y += dy * step;
     budget -= step;
     moved = true;
+    if (dx || dy) r.heading = Math.atan2(dy, dx);
     if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
     else r.dir = dy < 0 ? 3 : 0;
   }
@@ -502,7 +503,7 @@ export function update(g: Game, dt: number): void {
       r.state = 'idle';
       const s = g.settlement(t.waitAt);
       if (!s || s.fallen) moveOn(g, r, s);
-      else r.dir = Math.abs(s.x - r.x) > Math.abs(s.y - r.y) ? (s.x < r.x ? 1 : 2) : s.y < r.y ? 3 : 0;
+      else { r.dir = Math.abs(s.x - r.x) > Math.abs(s.y - r.y) ? (s.x < r.x ? 1 : 2) : s.y < r.y ? 3 : 0; r.heading = Math.atan2(s.y - r.y, s.x - r.x); }
       continue;
     }
     if (!roadOpen(g, r)) {

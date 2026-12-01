@@ -3,7 +3,7 @@
 //   倍率：子ども 1.5・老い 0.7、生まれと職業で伸びやすい技 1.5・伸びにくい技 0.6。使わない技は落ちない。
 import type { Game } from './game';
 import type { Resident, SkillId, BirthKind } from './types';
-import type { Job } from '../art/pixels';
+import type { Job } from '../art/kinds';
 
 export const SKILLS: SkillId[] = ['farm', 'gather', 'hunt', 'build', 'smith', 'heal', 'rite', 'fight', 'carry', 'talk'];
 

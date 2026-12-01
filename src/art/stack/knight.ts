@@ -1,0 +1,391 @@
+// 騎士を積み重ねで作り込む（すべての姿・盾と松明）。見本は前のドット絵（消した。既定の武具：剣 1・鎧 0。武具の段は geared で替える）。
+//   黒に近い鉄の鎧・細く縦長の兜（目の切れ込み一本）・兜の頂から背へ流れる暗い赤の飾り布。
+//   胸から脚の間へ垂れる細い陣羽織・足首まである暗いマント（裾は斜めに切れる）・細い帯と短い草摺り。
+//   長く明るい剣（金の鍔）・凧形の盾（明るい縁・暗い赤の面・金の十字）。夜は盾の代わりに松明。
+//   背丈は飾り布まで 30（兜 24..28・肩 22・腰 15・帯 14・脚 0..12）。
+// 姿：立つ 2・歩き 4・攻撃 3（振りかぶる・横に薙ぐ＋軌跡・振り抜く）・受ける・転がる・怯む（赤み）・倒れ（仰向け）。
+import { Model, Part, laid, hsh, add, lerp3, mix, type Mat, type Ramp, type V3 } from './kit';
+
+const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
+const IRON = 1, IRON_HI = 2, TAB = 3, CAPE = 4, PLUME = 5, GOLD = 6, BLADE = 7, BLADE_TIP = 8, SLIT = 9, RIM = 10, FIELD = 11, WOOD = 12, LEATHER = 13, RIVET = 14, BELT = 15;
+const MATS: Mat[] = [];
+MATS[IRON] = { r: R(0x5d626e, 0x363944, 0x25272e, 0x17181d) };
+MATS[IRON_HI] = { r: R(0x6a707c, 0x464b56, 0x2c2f37, 0x1b1c22) };
+MATS[TAB] = { r: R(0x5e2a24, 0x43201d, 0x2e1716, 0x1e1010) };
+MATS[CAPE] = { r: R(0x2c2a31, 0x1f1d23, 0x151418, 0x0f0e11) };
+MATS[PLUME] = { r: R(0xa4463b, 0x74302a, 0x4c1e1b, 0x331412) };
+MATS[GOLD] = { r: R(0xc9a85e, 0x8f7440, 0x5c4a2a, 0x3e3220) };
+MATS[BLADE] = { r: R(0xf6f3e8, 0xf6f3e8, 0xbdbab0, 0x7d7a72) };
+MATS[BLADE_TIP] = { r: R(0xbdbab0, 0xbdbab0, 0x7d7a72, 0x615e57) };
+MATS[SLIT] = { r: R(0x060507, 0x060507, 0x060507, 0x060507), flat: 0x060507 };
+MATS[RIM] = { r: R(0xcfcabd, 0xcfcabd, 0x8a867c, 0x6a675f) };
+MATS[FIELD] = { r: R(0x5e2a24, 0x43201d, 0x2e1716, 0x1e1010) };
+MATS[WOOD] = { r: R(0x7a5a37, 0x5e452a, 0x45321f, 0x2e2215) };
+MATS[LEATHER] = { r: R(0x7a5a37, 0x5e452a, 0x45321f, 0x2e2215) };
+MATS[RIVET] = { r: R(0x8d93a0, 0x8d93a0, 0x6a707c, 0x4a4e58) };
+MATS[BELT] = { r: R(0x25272e, 0x1b1c22, 0x17181d, 0x101114) };
+
+export type KnPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
+export const KN_POSES: [KnPose, number][] = [['idle', 2], ['walk', 4], ['attack', 3], ['block', 1], ['dodge', 1], ['hurt', 1], ['down', 1]];
+export type Off = 'shield' | 'torch';
+
+interface Rig {
+  bob: number; // 体の沈み（+ で下がる）
+  stride: [number, number]; // 右足・左足の前後（+ が前）
+  lift: [number, number];
+  handR: V3; sword: V3;
+  handL: V3;
+  /** 盾の面の向き（外側）。 */
+  shieldN: V3;
+  /** 盾を体の前に構える。 */
+  block: boolean;
+  /** マントの裾が後ろへなびく量。 */
+  sway: number;
+}
+
+function rigOf(off: Off, pose: KnPose, f: number): Rig {
+  const r: Rig = {
+    bob: 0, stride: [0, 0], lift: [0, 0],
+    handR: [-4.8, 1, 13.5], sword: [-0.3, 0.42, -0.86],
+    handL: [4.8, 1.6, 15.2], shieldN: [0.45, 0.89, 0], block: false, sway: 0,
+  };
+  if (off === 'torch') r.handL = [3.6, 3, 18.5]; // 松明は胸の高さに掲げる
+  switch (pose) {
+    case 'idle':
+      r.bob = f % 2 ? 0.6 : 0;
+      break;
+    case 'walk': {
+      const s = [1, 0, -1, 0][f];
+      r.stride = [s * 2.7, -s * 2.7];
+      r.lift = [f === 3 ? 1.2 : 0, f === 1 ? 1.2 : 0];
+      r.bob = f % 2 ? -0.6 : 0;
+      r.handR = [-4.8, 1 - s * 1.4, 13.5];
+      if (off === 'shield') r.handL = [4.8, 1.6 + s * 0.9, 15.2];
+      r.sway = 0.6 + Math.abs(s) * 0.4;
+      break;
+    }
+    case 'attack':
+      if (f === 0) { r.handR = [-3.4, -1.6, 27.5]; r.sword = [0.1, -0.35, 0.93]; r.stride = [0.8, -0.8]; }
+      if (f === 1) { r.handR = [-0.6, 6.4, 16]; r.sword = [0.62, 0.78, -0.08]; r.stride = [2.6, -2]; r.bob = 1; r.sway = 1; }
+      if (f === 2) { r.handR = [2.4, 5.2, 13.5]; r.sword = [0.75, 0.25, -0.6]; r.stride = [2, -2]; r.sway = 0.6; }
+      break;
+    case 'block':
+      r.bob = 1;
+      r.stride = [1.2, -1.2];
+      if (off === 'shield') { r.block = true; r.handL = [1.2, 3.6, 17.5]; r.shieldN = [0.05, 1, 0]; }
+      else { r.handR = [-3, 3, 17]; r.sword = [0.55, 0.2, 0.81]; }
+      break;
+    case 'hurt':
+      r.bob = 1;
+      r.handR = [-7.2, 0.4, 18]; r.sword = [-0.85, 0.1, -0.5];
+      if (off === 'shield') { r.handL = [6.4, 0, 18]; r.shieldN = [0.7, 0.3, 0.65]; }
+      r.sway = -0.4;
+      break;
+  }
+  return r;
+}
+
+/** 攻撃 2 コマ目の軌跡：右の脇から、体の前を水平に左へ薙ぐ（少し下がる）。 */
+export function knTrail(pose: KnPose, f: number): { p: V3; w: number }[] | null {
+  if (pose !== 'attack' || f !== 1) return null;
+  const c: V3 = [0, 0.8, 15];
+  const e1 = norm([-1, 0.05, 0.18]), e2 = norm([0, 1, -0.12]);
+  const out: { p: V3; w: number }[] = [];
+  for (let i = 0; i <= 24; i++) {
+    const t = i / 24, a = t * 2.9, th = 0.7 + 2.6 * Math.sin(t * Math.PI), rr = 9.6 - th / 2;
+    out.push({ p: add(c, add(scale(e1, Math.cos(a) * rr), scale(e2, Math.sin(a) * rr))), w: th });
+  }
+  return out;
+}
+
+/** 松明の炎の根元（立体の座標）。 */
+export function knFlame(off: Off, pose: KnPose, f: number): V3 | null {
+  if (off !== 'torch' || pose === 'down') return null;
+  if (pose === 'dodge') return [4.2, 3, 7.5];
+  const g = rigOf(off, pose, f);
+  return add(g.handL, [0, 0.2, 4.6]);
+}
+
+const cache = new Map<string, Model>();
+/** 武具の段（ドット絵の KnightGearLook と同じ。剣 0..2・鎧 0..2）。 */
+export interface KnGear { sword: number; armor: number }
+const DEFAULT_GEAR: KnGear = { sword: 1, armor: 0 };
+
+export function knight(off: Off, pose: KnPose, f: number, r = 1, gear: KnGear = DEFAULT_GEAR): Model {
+  const s = Math.max(0, Math.min(2, gear.sword)), a = Math.max(0, Math.min(2, gear.armor));
+  const key = `${off}:${pose}:${f}:${r}:${s}${a}`;
+  let m = cache.get(key);
+  if (!m) {
+    // 剣の長さはドット絵と同じく段ごとに 2 ずつ（既定の剣 1 で 12）。
+    const bl = 10 + s * 2;
+    // 倒れ：剣を脚に沿わせ、盾の面を前へ向けた立ち姿を、仰向けに寝かせる（剣が体から突き出さないように）。
+    m = pose === 'down' ? laid(build('shield', { ...rigOf('shield', 'idle', 0), handR: [-4.6, 0.6, 13.5], sword: [0, 0.08, -1], handL: [4.6, 1.8, 15], shieldN: [0.15, 1, 0] }, r, 0, bl), 14) : pose === 'dodge' ? roll(off, r, bl - 4.8) : build(off, rigOf(off, pose, f), r, f, bl);
+    if (s !== 1 || a !== 0) m = geared(m, s, a);
+    cache.set(key, m);
+  }
+  return m;
+}
+
+// 武具の段の色（ドット絵の IRONS・TABS・BLADES）。
+const IRONS: Ramp[] = [R(0x5d626e, 0x363944, 0x25272e, 0x17181d), R(0x76818f, 0x46505e, 0x2a313c, 0x181c23), R(0xb0b6c0, 0x6a707c, 0x3c414a, 0x22252b)];
+const TABS: Ramp[] = [R(0x5e2a24, 0x43201d, 0x2e1716, 0x1e1010), R(0x5e2a24, 0x43201d, 0x2e1716, 0x1e1010), R(0x8a3027, 0x64221d, 0x431815, 0x2a0f0d)];
+const BLADES: [number, number, number][] = [[0xb4b1a6, 0x8a877e, 0x615e57], [0xf6f3e8, 0xbdbab0, 0x7d7a72], [0xfffdf4, 0xdcd9cf, 0x9a978e]];
+const MAIL = 16;
+const lighter = (c: Ramp): Ramp => c.map((v) => mix(v, 0xefe6d0, 0.08)) as Ramp;
+
+/** 武具の段に合わせて色を替える。鎖帷子（鎧 1）は胴の鉄に細かな目（ドット絵と同じ市松の暗い目）。 */
+function geared(src: Model, s: number, a: number): Model {
+  const mats = MATS.slice();
+  mats[IRON] = { r: IRONS[a] };
+  mats[IRON_HI] = { r: lighter(IRONS[a]) };
+  mats[TAB] = mats[FIELD] = { r: TABS[a] };
+  const [b0, b1, b2] = BLADES[s];
+  mats[BLADE] = { r: R(b0, b0, b1, b2) };
+  mats[BLADE_TIP] = { r: R(b1, b1, b2, mix(b2, 0x1a120e, 0.3)) };
+  const I = IRONS[a];
+  mats[MAIL] = { r: R(I[1], I[2], I[3], I[3]) };
+  const m = new Model(src.r, mats, src.w / 2 / src.r, src.h / src.r);
+  m.mat.set(src.mat); m.thin.set(src.thin); m.part.set(src.part);
+  m.features.push(...src.features);
+  if (a === 1) {
+    for (let i = 0; i < m.mat.length; i++) {
+      if (m.mat[i] !== IRON || m.part[i] !== Part.Body) continue;
+      const x = i % m.w, y = Math.floor(i / m.w) % m.d, z = Math.floor(i / (m.w * m.d));
+      if ((x + y + z) % 2 === 0) m.mat[i] = MAIL;
+    }
+  }
+  return m;
+}
+
+function build(off: Off, g: Rig, r: number, f: number, bl = 12): Model {
+  const m = new Model(r, MATS, 15, 36);
+  const hip = 12 - g.bob, waist = 15 - g.bob, sho = 22 - g.bob, helmB = 23.6 - g.bob;
+
+  // 脚：細く長い鉄の脚。膝は前へ曲がり、膝当てが明るい。尖ったつま先。
+  for (const [i, side] of [[0, -1], [1, 1]] as const) {
+    const part = i === 0 ? Part.LegR : Part.LegL;
+    const hx = side * 1.1;
+    const top: V3 = [hx, -0.1, hip];
+    const foot: V3 = [side * 1.6, g.stride[i], 1 + g.lift[i]];
+    const knee = add(lerp3(top, foot, 0.5), [0, 0.7 + g.bob * 0.8 + g.lift[i] * 1.2, 0]);
+    m.cap(part, top, knee, 1.0, IRON);
+    m.cap(part, knee, foot, 0.9, IRON);
+    m.ell(part, add(knee, [0, 0.3, 0]), 1.1, 1.0, 0.9, IRON_HI);
+    m.feature(add(foot, [0, 0.8, 2.2]), [0, 1, 0], RIVET);
+    m.box(part, foot[0] - 0.9, foot[1] - 0.8, foot[2] - 1, foot[0] + 0.9, foot[1] + 2.4, foot[2] - 0.2, (x, y) => (y > foot[1] + 1.6 && Math.abs(x - foot[0]) > 0.45 ? 0 : IRON));
+  }
+  // 草摺り（短い腰の板）と細い帯（金の留め具）。
+  m.fill(Part.Body, [-4, -3, hip - 0.5], [4, 3, waist], (x, y, z) => (z >= hip - 0.4 && z <= waist - 1 && (x / 3.2) ** 2 + (y / 2) ** 2 <= 1 ? IRON : 0));
+  m.fill(Part.Body, [-4, -3, waist - 1], [4, 3, waist], (x, y, z) => (z >= waist - 1 && z <= waist && (x / 2.7) ** 2 + (y / 1.8) ** 2 <= 1 ? BELT : 0));
+  m.feature([0, 1.8, waist - 0.5], [0, 1, 0], GOLD);
+  // 胴：肩から腰へ絞る逆三角形。
+  m.fill(Part.Body, [-5, -3, waist], [5, 3, sho + 1], (x, y, z) => {
+    if (z < waist || z > sho + 0.6) return 0;
+    const t = (z - waist) / (sho - waist), hw = 2.3 + 1.7 * t, hd = 1.5 + 0.4 * t;
+    if (Math.abs(x) > hw || Math.abs(y) > hd) return 0;
+    if (z > sho - 0.4 && Math.abs(x) > hw - 0.8) return 0;
+    return IRON;
+  });
+  // 肩当て。
+  m.ell(Part.Body, [-3.7, 0, sho - 0.4], 1.8, 2.0, 1.3, IRON_HI);
+  m.ell(Part.Body, [3.7, 0, sho - 0.4], 1.8, 2.0, 1.3, IRON_HI);
+  // 陣羽織：胸から脚の間へ垂れる細い布（帯の下で少し広がり、裾は尖る）。歩くと裾が揺れる。
+  const tabBot = hip - 6;
+  m.fill(Part.Extra, [-3, 1, tabBot - 1], [3, 4, sho - 1], (x, y, z) => {
+    if (z < tabBot || z > sho - 2.4) return 0;
+    const below = z < waist - 1;
+    const hw = z < tabBot + 1.5 ? 0.6 : below ? 1.6 : 1.1;
+    const front = (z > waist ? 1.5 + 0.4 * (z - waist) / (sho - waist) : 1.9) + 0.1;
+    const sway = below ? (g.stride[0] - g.stride[1]) * 0.08 * (waist - 1 - z) : 0;
+    if (Math.abs(x - sway) > hw || y < front || y > front + 0.9) return 0;
+    return TAB;
+  });
+  // マント：肩から足首へ。背で広がり、ひだが寄り、裾は右ほど短く斜めに切れて千切れる。歩くとなびく。
+  m.fill(Part.Extra, [-8, -8, 2], [8, 0, sho + 1], (x, y, z) => {
+    if (z > sho + 0.3) return 0;
+    const k = (sho - z) / (sho - 3), hw = 3.6 + 2.2 * k;
+    if (Math.abs(x) > hw) return 0;
+    const bot = 3.2 + Math.max(0, x + 1) * 0.35;
+    if (z < bot) return 0;
+    if (z < bot + 1.6 && hsh(x, 0, 0, 3 + f) < 0.35) return 0;
+    const fold = 0.35 * Math.sin(x * 1.7);
+    const back = -1.9 - 0.4 * k - g.sway * k * k * 2.2 + fold;
+    // 両脇は体に沿って少し前へ回り込む。
+    const wrap = Math.max(0, Math.abs(x) - (hw - 1.2)) * 0.9;
+    if (y > back + 0.9 + wrap || y < back - 0.4) return 0;
+    return CAPE;
+  });
+
+  // 腕：肩・肘・籠手。
+  const shR: V3 = [-3.9, 0, sho - 0.8], shL: V3 = [3.9, 0, sho - 0.8];
+  const arm = (part: Part, sh: V3, hand: V3, side: number) => {
+    const elbow = add(lerp3(sh, hand, 0.5), [side * 0.6, -0.8, 0]);
+    m.cap(part, sh, elbow, 1.0, IRON);
+    m.cap(part, elbow, hand, 0.95, IRON);
+    m.ell(part, elbow, 1.05, 1.05, 1.0, IRON_HI);
+    m.box(part, hand[0] - 0.9, hand[1] - 0.9, hand[2] - 0.9, hand[0] + 0.9, hand[1] + 0.9, hand[2] + 0.9, IRON);
+  };
+  arm(Part.ArmR, shR, g.handR, -1);
+  arm(Part.ArmL, shL, g.handL, 1);
+
+  // 剣：金の柄頭・鉄の握り・金の鍔・長く明るい刃（先は一段暗い）。
+  const sd = norm(g.sword);
+  m.cap(Part.ItemR, add(g.handR, scale(sd, -1.7)), g.handR, 0.55, IRON);
+  m.ell(Part.ItemR, add(g.handR, scale(sd, -2)), 0.7, 0.7, 0.7, GOLD);
+  const gc = add(g.handR, scale(sd, 1.1));
+  const across = norm(cross(sd, Math.abs(sd[2]) > 0.9 ? [0, 1, 0] : [0, 0, 1]));
+  m.cap(Part.ItemR, add(gc, scale(across, -2.1)), add(gc, scale(across, 2.1)), 0.55, GOLD);
+  m.cap(Part.ItemR, add(gc, scale(sd, 0.6)), add(gc, scale(sd, bl)), 0.72, (_x, _y, _z, t) => (t > 0.62 ? BLADE_TIP : BLADE), true);
+
+  if (off === 'shield') {
+    // 凧形の盾：上が平らで下が尖る。面は暗い赤に明るい縁と金の十字、裏は鉄と革の帯。
+    const n = norm(g.shieldN);
+    const up = norm(cross(cross(n, [0, 0, 1]), n));
+    const side = cross(up, n);
+    const sc = add(g.handL, add(scale(n, 1.0), scale(up, g.block ? 0 : -0.5)));
+    m.fill(Part.ItemL, add(sc, [-6, -6, -6]), add(sc, [6, 6, 6]), (x, y, z) => {
+      const d: V3 = [x - sc[0], y - sc[1], z - sc[2]];
+      const along = dot(d, n), u = dot(d, side), v = dot(d, up);
+      if (Math.abs(along) > 0.9 || v > 3.6 || v < -4.4) return 0;
+      const hw = v > -0.6 ? 2.7 : 2.7 * (1 - (-0.6 - v) / 4.1) + 0.25;
+      if (Math.abs(u) > hw) return 0;
+      if (along < -0.1) return Math.abs(v - 1.5) < 0.5 || Math.abs(v + 1.5) < 0.5 ? LEATHER : IRON;
+      if (Math.abs(u) > hw - 0.75 || v > 2.9) return RIM;
+      if ((Math.abs(u) < 0.5 && v > -2.2 && v < 2.4) || (Math.abs(v - 1.2) < 0.5 && Math.abs(u) < 1.5)) return GOLD;
+      return FIELD;
+    });
+  } else {
+    // 松明の柄（炎は画面の上に描く）。
+    m.cap(Part.ItemL, add(g.handL, [0, 0.2, -1.6]), add(g.handL, [0, 0.2, 4]), 0.7, (_x, _y, z) => (z > g.handL[2] + 3.2 ? 0x10 : WOOD));
+  }
+
+  // 首当てと兜：細く縦長、上は丸い。正面に目の切れ込み一本と、その下に息の穴。
+  m.box(Part.Head, -1.2, -1.2, sho - 0.2, 1.2, 1.2, helmB, IRON);
+  m.fill(Part.Head, [-3, -3, helmB], [3, 3, helmB + 5.4], (x, y, z) => {
+    const h = z - helmB;
+    if (h < 0 || h > 5) return 0;
+    const rx = 2.1, ry = 2.2, top = h > 3.6 ? 1 - ((h - 3.6) / 1.5) ** 2 : 1;
+    if ((x / (rx * Math.sqrt(Math.max(0, top)))) ** 2 + ((y - 0.15) / (ry * Math.sqrt(Math.max(0, top)))) ** 2 > 1) return 0;
+    return h > 3.9 ? IRON_HI : IRON;
+  });
+  for (const x of [-1.5, -0.5, 0.5, 1.5]) m.feature([x, 2.3, helmB + 3], [0, 1, 0], SLIT);
+  m.feature([-0.5, 2.3, helmB + 1.2], [0, 1, 0], SLIT);
+  // 飾り布：兜の頂から後ろへ流れ、背へ垂れる（歩くと揺れる）。
+  const w = f % 2 ? 0.4 : 0;
+  const pl: V3[] = [[0, 1.0, helmB + 5.4], [0, -0.6, helmB + 5.9], [0, -2.2, helmB + 5.0], [0, -3.2 - g.sway * 0.6, helmB + 3.2 - w], [0, -3.6 - g.sway, helmB + 1.4 - w]];
+  for (let i = 0; i + 1 < pl.length; i++) m.cap(Part.Extra, pl[i], pl[i + 1], i < 2 ? 0.9 : 0.75, PLUME);
+  return m;
+}
+
+/** 回避：マントにくるまって低く転がる（兜は向く側へ寄せ、剣と盾・松明は脇に）。 */
+function roll(off: Off, r: number, bl = 7.2): Model {
+  const m = new Model(r, MATS, 15, 16);
+  m.ell(Part.Extra, [0, -0.5, 5.2], 5.6, 5, 4.8, CAPE);
+  m.ell(Part.Body, [0, 0.4, 7.4], 3.6, 2.8, 2.6, IRON);
+  m.ell(Part.Body, [-3, 0.4, 8.6], 1.6, 1.8, 1.2, IRON_HI);
+  m.ell(Part.Body, [3, 0.4, 8.6], 1.6, 1.8, 1.2, IRON_HI);
+  // 兜（前へ伏せる）と飾り布。
+  m.ell(Part.Head, [0, 3.4, 5.4], 2.1, 2.0, 2.2, IRON);
+  for (const x of [-1.5, -0.5, 0.5, 1.5]) m.feature([x, 5.3, 5.6], [0, 1, 0], SLIT);
+  m.cap(Part.Extra, [0, 3.6, 7.6], [0, 1.6, 9.4], 0.8, PLUME);
+  m.cap(Part.Extra, [0, 1.6, 9.4], [0, -1, 9.8], 0.8, PLUME);
+  // 剣は右の脇に寝かせ、前を向く。
+  m.cap(Part.ItemR, [-5, -2, 1.2], [-5, -0.4, 1.2], 0.55, IRON);
+  m.cap(Part.ItemR, [-6.8, -0.1, 1.2], [-3.2, -0.1, 1.2], 0.55, GOLD);
+  m.cap(Part.ItemR, [-5, 0.4, 1.2], [-5.4, 0.4 + bl, 1.0], 0.72, BLADE, true);
+  if (off === 'shield') {
+    m.fill(Part.ItemL, [3, -4, 0], [8, 5, 10], (x, y, z) => {
+      const u = y - 0.4, v = z - 5;
+      if (Math.abs(x - 5.6) > 0.9 || v > 3.6 || v < -4.4) return 0;
+      const hw = v > -0.6 ? 2.7 : 2.7 * (1 - (-0.6 - v) / 4.1) + 0.25;
+      if (Math.abs(u) > hw) return 0;
+      if (Math.abs(u) > hw - 0.75 || v > 2.9) return RIM;
+      if ((Math.abs(u) < 0.5 && v > -2.2 && v < 2.4) || (Math.abs(v - 1.2) < 0.5 && Math.abs(u) < 1.5)) return GOLD;
+      return FIELD;
+    });
+  } else {
+    m.cap(Part.ItemL, [4.2, 3, 2], [4.2, 3, 7], 0.7, WOOD);
+  }
+  return m;
+}
+
+MATS[0x10] = { r: R(0x45321f, 0x2e2215, 0x2e2215, 0x1e160e) }; // 松明の焦げた頭
+
+function dot(a: V3, b: V3): number { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+function cross(a: V3, b: V3): V3 { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+function norm(v: V3): V3 { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
+function scale(v: V3, k: number): V3 { return [v[0] * k, v[1] * k, v[2] * k]; }
+
+/**
+ * 騎士の亡骸（ドット絵の knightCorpseSprite）：倒れの姿の立体を、亡骸の色（錆びた茶の鎧・色の抜けた陣羽織と飾り布・
+ * 茶ばんだ刃。前のドット絵の CORPSE_PAL）に替える。色の灰への寄せ（#6c6a64 へ 2 割 2 分）は焼く時の tint。
+ */
+export function knightCorpse(r = 1): Model {
+  const key = `corpse:${r}`;
+  let m = cache.get(key);
+  if (!m) {
+    const src = knight('shield', 'down', 0, r);
+    const mats = MATS.slice();
+    mats[IRON] = { r: R(0x6c5a4c, 0x4a3c33, 0x352b25, 0x221c18) };
+    mats[IRON_HI] = { r: R(0x7a6656, 0x5a4a3e, 0x3e3229, 0x28201a) };
+    mats[TAB] = { r: R(0x4a3a34, 0x3a2e2a, 0x2a2220, 0x1c1715) }; // 盾の面・縁・十字は替えない（ドット絵も盾は騎士のまま）
+    mats[PLUME] = { r: R(0x6a5a50, 0x544840, 0x3e3530, 0x2a2420) };
+    mats[BLADE] = { r: R(0x8c7a66, 0x8c7a66, 0x6e5e4e, 0x4e4238) };
+    mats[BLADE_TIP] = { r: R(0x6e5e4e, 0x6e5e4e, 0x4e4238, 0x3a3029) };
+    m = new Model(src.r, mats, src.w / 2 / src.r, src.h / src.r);
+    m.mat.set(src.mat); m.thin.set(src.thin); m.part.set(src.part);
+    m.features.push(...src.features);
+    cache.set(key, m);
+  }
+  return m;
+}
+
+/**
+ * 死せる騎士（行方知れずの騎士の成れの果て。ドット絵の deadKnightSprite・DEAD_PAL）：騎士の立体を、黒ずんだ鉄・色の抜けた
+ * 陣羽織・暗い外套の色に替え、鎧に錆の斑、外套と陣羽織に破れ、羽根飾りは根元だけ残して折り、目の切れ込みの両端に
+ * 緑に灯る目を置く。盾の縁は鉄、印は褪せる。姿は騎士と同じ（構え＝受ける・よろめき＝怯む）。
+ */
+export type DkPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
+export function deadKnight(pose: DkPose, f: number, r = 1): Model {
+  const key = `dead:${pose}:${f}:${r}`;
+  let m = cache.get(key);
+  if (m) return m;
+  const kp: KnPose = pose === 'guard' ? 'block' : pose === 'stagger' ? 'hurt' : pose;
+  const g = kp === 'down' ? { ...rigOf('shield', 'idle', 0), handR: [-4.6, 0.6, 13.5] as V3, sword: [0, 0.08, -1] as V3, handL: [4.6, 1.8, 15] as V3, shieldN: [0.15, 1, 0] as V3 } : rigOf('shield', kp, f);
+  const src = build('shield', g, r, f);
+  const helmB = 23.6 - g.bob;
+  const mats = MATS.slice();
+  mats[IRON] = { r: R(0x5e5a55, 0x3b3835, 0x282624, 0x191817) };
+  mats[IRON_HI] = { r: R(0x6c6862, 0x4a4743, 0x302e2b, 0x1e1d1b) };
+  mats[TAB] = mats[FIELD] = { r: R(0x4a2e29, 0x36231f, 0x261917, 0x191110) };
+  mats[CAPE] = { r: R(0x2e2a26, 0x221f1c, 0x181614, 0x100e0d) };
+  mats[PLUME] = { r: R(0x5a4440, 0x45332f, 0x332623, 0x221a18) };
+  mats[BLADE] = { r: R(0x8e8a80, 0x8e8a80, 0x6a665e, 0x4c4943) };
+  mats[BLADE_TIP] = { r: R(0x6a665e, 0x6a665e, 0x4c4943, 0x34322e) };
+  mats[RIM] = mats[IRON_HI];
+  mats[GOLD] = { r: R(0x5c4a2a, 0x4a3c22, 0x3e3220, 0x2a2216) }; // 褪せた金
+  mats[DK_RUST] = { r: R(0x7a4c34, 0x6a3f2a, 0x4e2e1f, 0x331e14) };
+  mats[DK_EYE] = { r: R(0xb8e0a0, 0xb8e0a0, 0xb8e0a0, 0xb8e0a0), flat: 0xb8e0a0, glow: true };
+  m = new Model(src.r, mats, src.w / 2 / src.r, src.h / src.r);
+  m.mat.set(src.mat); m.thin.set(src.thin); m.part.set(src.part);
+  const rr = src.r;
+  for (let i = 0; i < m.mat.length; i++) {
+    const mt = m.mat[i];
+    if (!mt) continue;
+    const x = (i % m.w + 0.5 - m.c) / rr, y = (Math.floor(i / m.w) % m.d + 0.5 - m.c) / rr, z = (Math.floor(i / (m.w * m.d)) + 0.5) / rr;
+    const h = hsh(x, y, z, 91);
+    if ((mt === IRON || mt === IRON_HI) && h < 0.1) m.mat[i] = DK_RUST; // 錆の斑
+    if (mt === CAPE && (h < 0.12 || (z < 8 && hsh(x, 0, 0, 92) < (8 - z) / 7))) m.mat[i] = 0; // 外套の破れと、裾の長い裂け目
+    if (mt === TAB && h < 0.14) m.mat[i] = 0; // 陣羽織の破れ
+    if (mt === PLUME && (y < -1.4 || z < helmB + 4.6)) m.mat[i] = 0; // 折れた羽根飾り：根元だけ
+  }
+  m.features.push(...src.features);
+  if (kp !== 'down') {
+    m.cap(Part.Extra, [0, -1.3, helmB + 5.5], [0.4, -1.9, helmB + 4.2], 0.6, PLUME); // 一房だけ垂れた残り
+    for (const x of [-1.5, 1.5]) m.feature([x, 2.3, helmB + 3], [0, 1, 0], DK_EYE);
+  }
+  if (kp === 'down') { const d = laid(m, 14); cache.set(key, d); return d; }
+  cache.set(key, m);
+  return m;
+}
+const DK_RUST = 0x11, DK_EYE = 0x12;

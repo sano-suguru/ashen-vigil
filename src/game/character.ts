@@ -2,7 +2,7 @@
 // 数字はすべてここに集め、ほかの所はここを呼ぶ（どこで何が変わるかを一か所で見られるように）。
 import type { Game } from './game';
 import type { Settlement } from './types';
-import type { Job } from '../art/pixels';
+import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../world/terrain';
 import type { SettlementKind } from '../world/names';

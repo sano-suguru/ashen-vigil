@@ -9,7 +9,7 @@ import * as Travel from '../../src/game/travel';
 import { rollRaid } from '../../src/game/undead';
 import { dayLen } from '../../src/game/time';
 import { newGame, run, toDay, jumpToDusk, noRaids, adultOf, addAdults, breakAltar, fencedOf, knightOf } from '../helpers/game';
-import type { Job } from '../../src/art/pixels';
+import type { Job } from '../../src/art/kinds';
 import { RING_R } from '../../src/game/constants';
 
 function withJob(g: Game, job: Job, s = g.home) {

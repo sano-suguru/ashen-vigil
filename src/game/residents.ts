@@ -1,7 +1,7 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
 import type { Game } from './game';
 import type { Resident, Task, TaskKind, Building, Resource, Settlement } from './types';
-import type { Job } from '../art/pixels';
+import type { Job } from '../art/kinds';
 import { dist, angleDiff } from '../core/math';
 import { findPath, cellCenter, residentPassable } from '../world/nav';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
@@ -119,6 +119,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _
   }
   r.moving = true;
   r.anim += dt * 6;
+  if (dx || dy) r.heading = Math.atan2(dy, dx);
   if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
   else r.dir = dy < 0 ? 3 : 0;
   // 道が見つからないまま遠い時は諦める。
@@ -573,6 +574,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (walkTo(g, r, t.x, t.y, dt)) {
         r.state = 'idle';
         r.dir = 3;
+        r.heading = -Math.PI / 2;
         t.t += dt;
         if (t.t > 12) r.task = null;
       }
@@ -981,6 +983,7 @@ export function deposit(g: Game, r: Resident): void {
 
 function faceToward(r: Resident, x: number, y: number): void {
   const dx = x - r.x, dy = y - r.y;
+  if (dx || dy) r.heading = Math.atan2(dy, dx);
   if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
   else r.dir = dy < 0 ? 3 : 0;
 }

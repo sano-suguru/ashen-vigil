@@ -22,7 +22,7 @@ import * as Work from './game/work';
 import * as Flow from './game/flow';
 import { skill } from './game/skills';
 import { JOB_SKILL, SKILL_NAMES } from './game/skills';
-import type { Job } from './art/pixels';
+import type { Job } from './art/kinds';
 import { settlementAge } from './game/calendar';
 import * as Oath from './game/oath';
 
