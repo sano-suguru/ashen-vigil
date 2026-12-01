@@ -18,8 +18,9 @@ import { crow, CR_POSES } from './crow3d';
 import { cart, CT_POSES } from './cart3d';
 import { bell, BE_POSES } from './bell3d';
 import { wormHead, wormSeg, WM_POSES, SEG_POSES } from './worm3d';
+import { tree, root, TR_POSES, ROOT_POSES } from './tree3d';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroOff } from './hero3d';
-import { heroSprite, corpseSprite, risenSprite, wormSegSprite } from '../../src/art/pixels';
+import { heroSprite, corpseSprite, risenSprite, wormSegSprite, rootSprite } from '../../src/art/pixels';
 import type { Look } from './resmats';
 import { residentSprite, type ResidentPose } from '../../src/art/pixels';
 import type { KnightPose } from '../../src/art/pixels';
@@ -172,6 +173,15 @@ export const ENTRIES: Record<string, Entry> = {
     model: (p, f, r) => wormSeg(p, p === 'stain' ? f + 1 : f, r),
     sprite: (_d, p, f) => wormSegSprite(p === 'stain' ? 1 : 0, f, p === 'segdown'),
     poseName: { seg: '節', stain: '黒ずんだ節', segdown: '崩れた節' },
+  },
+  tree: undeadEntry('tree', '穢れの樹', TR_POSES, (p, f, r) => tree(p as never, f, r), { size: 1.7, poseName: { ...UNDEAD_POSE, walk: '揺れる', attack: '根を突き出す（震える）', down: '倒れる' } }),
+  'tree-root': {
+    name: '穢れの樹（根）',
+    poses: ROOT_POSES,
+    model: (p, f, r) => root(p, f, r),
+    sprite: (_d, p, f) => rootSprite(p === 'root' ? 1 : 0, f),
+    poseName: { mound: '予兆（割れる土）', root: '突き出た根' },
+    flat: true,
   },
   wraith: undeadEntry('wraith', '亡霊', WR_POSES, (p, f, r) => wraith(p as never, f, r)),
   hanged: {
