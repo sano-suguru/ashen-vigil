@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import type { Building, BuildingType } from './types';
 import { BUILD_DEFS, isWall, isGate, isStanding } from './buildings';
-import { CELL, GRID_W, GRID_H, RING_R, RING_RADII, FIELD_R } from './constants';
+import { CELL, GRID_W, GRID_H, RING_R, RING_RADII, FIELD_R, WORLD_W, WORLD_H } from './constants';
 import { ringLv, ringR, ringSegs, segAngle, wallLv, isGateSeg, makeGates } from './ring';
 import { N_BUILDING, N_WALL, N_GATE } from '../world/world';
 import { dist, segDist, angleDiff } from '../core/math';
@@ -323,12 +323,20 @@ export function growRing(g: Game, s: Settlement): void {
     s.ringLv = s.ringGrow;
     s.ringGrow = undefined;
     s.gates = makeGates(s.x, s.y, s.ringLv);
+    g.world.paintVillage(s.x, s.y, ringR(s) + 30); // 村の土も新しい柵まで
     g.navDirty = true;
     g.report(s, `${where}新しい柵の輪が閉じ、古い柵を取り払った。`, 'good', true);
     return;
   }
   if (!s.cramped || lv >= RING_RADII.length - 1 || !ringComplete(g, s)) return;
   s.cramped = false;
+  // 新しい柵の線が水や崖・世界の端にかかるなら、広げない。
+  for (let i = 0; i < ringSegs(lv + 1); i++) {
+    const p = g.ringPos(s, i, lv + 1);
+    if (p.x < 20 || p.y < 20 || p.x > WORLD_W - 20 || p.y > WORLD_H - 20) return;
+    const k = g.world.cellOf(p.x, p.y);
+    if (g.world.waterBlocks(g.world.ground[k]) || (g.world.baseNav[k] !== 0 && g.world.propCell[k] < 0)) return;
+  }
   s.ringGrow = lv + 1;
   g.report(s, `${where}柵の内が手狭になった。外に一回り大きな柵を立て始める。`, 'info', true);
 }

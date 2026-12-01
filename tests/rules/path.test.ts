@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
 import { GRID_W, GRID_H, CELL, RAID_RANGE } from '../../src/game/constants';
-import { findPath, residentPassable, cellCenter, FlowField, N_BUILDING, N_BLOCK, N_WALL, N_GATE } from '../../src/world/nav';
+import { findPath, residentPassable, cellCenter, FlowField, N_BUILDING, N_BLOCK, N_WALL, N_GATE, sameLand } from '../../src/world/nav';
 import * as Residents from '../../src/game/residents';
 import { newGame, teleport, toDay, standSpot, adultOf, STEP } from '../helpers/game';
 
@@ -161,5 +161,27 @@ describe('アンデッドの進路（流れ場）', () => {
       best = Math.min(best, performance.now() - t);
     }
     expect(best).toBeLessThan(50);
+  });
+});
+
+describe('陸のつながり', () => {
+  test('水に囲まれて歩いて行けない所への道探しは、地図全体をなめずにすぐ「道なし」と分かる', () => {
+    const g = newGame();
+    const w = g.world;
+    // 集落から離れた空き地のまわりを、水の輪で囲む（輪の中は陸の島になる）。
+    const cx = g.home.x + 900, cy = g.home.y;
+    for (let y = cy - 120; y <= cy + 120; y += CELL / 2)
+      for (let x = cx - 120; x <= cx + 120; x += CELL / 2) {
+        const d = Math.hypot(x - cx, y - cy);
+        if (d > 100 && d < 120) { const k = w.cellOf(x, y); w.baseNav[k] = N_BLOCK; w.propCell[k] = -1; w.nav[k] = N_BLOCK; }
+        else if (d <= 100) { const k = w.cellOf(x, y); w.baseNav[k] = 0; w.propCell[k] = -1; w.nav[k] = 0; w.navOwner[k] = -1; }
+      }
+    w.baseVersion++;
+    const sx = g.home.gates[0].x + 60, sy = g.home.gates[0].y;
+    expect(sameLand(w, sx, sy, cx, cy)).toBe(false);
+    expect(sameLand(w, sx, sy, cx + 200, cy)).toBe(true);
+    const t = performance.now();
+    expect(findPath(w, sx, sy, cx, cy, -1, 400000)).toBeNull();
+    expect(performance.now() - t).toBeLessThan(50);
   });
 });

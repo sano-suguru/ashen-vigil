@@ -121,6 +121,8 @@ export class World {
   readonly propCell: Int32Array;
   /** 建物の配置が変わるたびに増える。 */
   navVersion = 0;
+  /** 地形と物の通行（baseNav）が変わるたびに増える（陸のつながりを数え直すため。nav.ts）。 */
+  baseVersion = 0;
   /** 地面の絵を焼き直す範囲（描画が拾う）。 */
   groundDirty: { x0: number; y0: number; x1: number; y1: number }[] = [];
   private roads: { x: number; y: number }[][] = [];
@@ -305,11 +307,13 @@ export class World {
   }
 
   /** 集落を置ける場所か（川から離れ、世界の端から離れ、古戦場でない）。 */
+  /** 集落を開ける所か。集落は小さな輪から始まるので、その広さで見る（広げる時は柵の線が水や崖にかからないかを見る）。 */
   settlementRoom(x: number, y: number): boolean {
-    const m = RING_R + 80;
+    const r0 = RING_RADII[0];
+    const m = r0 + 80;
     if (x < m || y < m || x > WORLD_W - m || y > WORLD_H - m) return false;
-    if (this.terrain.biomeAround(x, y, RING_R) === B_BATTLE) return false;
-    return this.riverDist(x, y) > RING_R + 60;
+    if (this.terrain.biomeAround(x, y, r0) === B_BATTLE) return false;
+    return this.riverDist(x, y) > r0 + 60;
   }
 
   // ---- 最初の集落 ----
@@ -927,7 +931,7 @@ export class World {
           else if (fbm(x / 300, y / 300, this.seed + 21, 3) > 0.66) g = G_FOREST;
         }
         if (b === B_FOREST && fbm(x / 200, y / 200, this.seed + 25, 3) < 0.3) g = G_GRASS; // 森の中の空き地
-        for (const s of this.starts) if (Math.abs(x - s.x) < RING_R + 8 && dist(x, y, s.x, s.y) < RING_R + 6) g = G_VILLAGE;
+        // 集落の土は、集落を開く時に柵の広さに合わせて塗る（openSettlement）。
         for (const s of this.sites) {
           if (Math.abs(x - s.x) > s.r * 1.2 || Math.abs(y - s.y) > s.r * 1.2) continue;
           const ds = dist(x, y, s.x, s.y);
@@ -1250,9 +1254,15 @@ export class World {
   // ---- 後から変わる地形（集落の誕生と陥落） ----
 
   /** 集落を開いた所：地面を村の土にし、輪の中の木や岩を片付ける。 */
-  openSettlement(x: number, y: number): void {
-    this.paintDisc(x, y, RING_R + 6, G_VILLAGE);
-    this.clearAround(x, y, FIELD_R + 12); // 柵の外の田畑の分も
+  /** 村の土だけを塗り足す（柵の輪を広げた時。物の片付けや通行の作り直しはしない）。 */
+  paintVillage(x: number, y: number, r: number): void {
+    this.paintDisc(x, y, r, G_VILLAGE, true);
+  }
+
+  /** r は村の土を塗る広さ（柵の輪のすぐ外まで）。縁はぼかし、輪を広げたら塗り足す。 */
+  openSettlement(x: number, y: number, r = RING_RADII[0] + 30): void {
+    this.paintVillage(x, y, r);
+    this.clearAround(x, y, FIELD_R + 12, true); // 柵の外の田畑の分も（縁は不揃いに）
   }
 
   /** 落ちた集落の跡：地面を灰にする。 */
@@ -1277,10 +1287,11 @@ export class World {
   }
 
   /** 円の中の物を片付ける（描かず、通れる）。 */
-  clearAround(x: number, y: number, r: number): void {
+  clearAround(x: number, y: number, r: number, ragged = false): void {
     for (const p of this.props) {
       if (p.hidden || Math.abs(p.x - x) > r || Math.abs(p.y - y) > r) continue;
-      if (dist(p.x, p.y, x, y) > r) continue;
+      const edge = ragged ? r * (0.78 + valueNoise(p.x / 70, p.y / 70, this.seed + 79) * 0.3) : r;
+      if (dist(p.x, p.y, x, y) > edge) continue;
       p.hidden = true;
     }
     this.rebuildBaseNav();
@@ -1317,6 +1328,7 @@ export class World {
 
   /** 物の状態（伐採など）が変わったら呼ぶ。 */
   rebuildBaseNav(): void {
+    this.baseVersion++;
     for (let k = 0; k < this.ground.length; k++) this.baseNav[k] = this.waterBlocks(this.ground[k]) ? N_BLOCK : N_FREE;
     // 世界の端。
     for (let gx = 0; gx < GRID_W; gx++) {
@@ -1358,6 +1370,7 @@ export class World {
         }
       }
     this.navVersion++;
+    this.baseVersion++;
   }
 }
 

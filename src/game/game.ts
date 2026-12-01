@@ -775,7 +775,7 @@ export class Game {
     this.boundSid = s.boundSid;
     // 後から変わった地面（集落の誕生と陥落）を描き直す。
     for (const st of this.settlements) {
-      this.world.openSettlement(st.x, st.y);
+      this.world.openSettlement(st.x, st.y, ringR(st) + 30);
       if (st.fallen) this.world.burnSettlement(st.x, st.y);
     }
     this.world.groundDirty.length = 0;

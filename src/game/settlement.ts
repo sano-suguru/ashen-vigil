@@ -3,9 +3,10 @@ import type { Game } from './game';
 import type { Building, Resident, Settlement, BuildingType } from './types';
 import type { Job } from '../art/pixels';
 import { dist } from '../core/math';
-import { RING_R, RAID_RANGE } from './constants';
+import { RING_R, RING_RADII, RAID_RANGE } from './constants';
 import { isStanding, isWall } from './buildings';
 import { IRON_PER_PILE } from '../world/world';
+import { sameLand } from '../world/nav';
 import { makeGates, ringR, ringSegs } from './ring';
 import { settlementName, type SettlementKind } from '../world/names';
 import { kindFor, homeKindFor, KIND_JOB, blessed, BEACON_R } from './character';
@@ -188,6 +189,7 @@ export function setupWorld(g: Game): void {
     // 幾つもの夜を越えてきた村は、輪を一度広げている。
     s.ringLv = 1;
     s.gates = makeGates(s.x, s.y, 1);
+    g.world.paintVillage(s.x, s.y, ringR(s) + 30);
     for (let i = 0; i < ringSegs(1); i++) done(Village.plan(g, s, 'palisade'));
     done(Village.plan(g, s, 'watchtower'));
     s.stock = { food: 40, wood: 30, stone: 20, iron: 4, herb: 2 };
@@ -326,15 +328,19 @@ export function roomFor(g: Game, x: number, y: number): boolean {
   }
   for (const st of g.world.sites) {
     if (st.purified) continue;
-    if (dist(x, y, st.x, st.y) < st.r + RING_R + 140) return false;
+    // 新しい集落は小さな輪から始まるので、その広さで離れていればよい。
+    if (dist(x, y, st.x, st.y) < st.r + RING_RADII[0] + 140) return false;
   }
   return true;
 }
 
 /** 開拓の行き先を探す。浄化した廃村を空いた土地より優先する（設計書 §14）。 */
 export function pickFoundingSpot(g: Game, from: Settlement): { x: number; y: number; siteId?: number } | null {
+  // 出発する集落から歩いて行ける所だけ（川向こうの、渡れない陸には開かない）。
+  const gate = from.gates[0] ?? { x: from.x, y: from.y };
   const ruins = g.world.sites
     .filter((st) => st.kind === 'ruin' && st.purified && dist(st.x, st.y, from.x, from.y) < 2600)
+    .filter((st) => sameLand(g.world, gate.x, gate.y, st.x, st.y))
     .filter((st) => !g.settlements.some((s) => !s.fallen && dist(s.x, s.y, st.x, st.y) < 760))
     .filter((st) => g.world.settlementRoom(st.x, st.y))
     .sort((a, b) => dist(a.x, a.y, from.x, from.y) - dist(b.x, b.y, from.x, from.y));
@@ -345,6 +351,7 @@ export function pickFoundingSpot(g: Game, from: Settlement): { x: number; y: num
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(800, 1600);
     const x = from.x + Math.cos(a) * d, y = from.y + Math.sin(a) * d * 0.7;
     if (!roomFor(g, x, y)) continue;
+    if (!sameLand(g.world, gate.x, gate.y, x, y)) continue;
     const near = g.world.sites.filter((st) => altarUp(g, st) && dist(st.x, st.y, x, y) < RAID_RANGE).length;
     const score = near * 1000 + d;
     if (score < bs) { bs = score; best = { x, y }; }

@@ -12,7 +12,7 @@ import { run, teleport, toDay, jumpToDusk, jumpToDawn, breakAltar } from '../hel
 
 /** 行方知れずの騎士が「道半ばで起き上がった」種と「出どころで息絶えた」種（種 1〜40 で最初の物）。 */
 const RISEN_SEED = 3;
-const ORIGIN_SEED = 19;
+const ORIGIN_SEED = 6;
 
 test('道半ばで起き上がった騎士：野営地の屍騎士を討ち、亡骸を弔うと結末の記録と盾が手に入る', () => {
   const g = new Game(RISEN_SEED);
