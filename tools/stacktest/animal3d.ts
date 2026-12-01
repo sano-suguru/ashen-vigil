@@ -189,7 +189,51 @@ function pitchAt(p: V3, c: V3, a: number): V3 {
 }
 function scale(v: V3, k: number): V3 { return [v[0] * k, v[1] * k, v[2] * k]; }
 
-// 兎・猪は後で。
-function rabbit(pose: AnPose, f: number, r: number): Model { return deer(pose, f, r); }
+// ───────────────────────── 兎 ─────────────────────────
+// 横から見て長さ 6・耳の先まで 8 の小さな野兎。丸い胴に丸い頭、立った長い耳（奥の耳は暗い）、白い尾。
+//   後ろ脚の腿は胴の脇に膨らみ、長い足を地に付ける。前脚は小さい。
+//   歩き＝小さく跳ねる（2 コマ目で伸びる）、走る＝大きく跳ねて伸びきる。立つの二つ目は耳を後ろへ伏せる。
+interface HareRig { hop: number; stretch: boolean; earDown: boolean }
+function rabbit(pose: AnPose, f: number, r: number): Model {
+  if (pose === 'down') return onSide(buildHare({ hop: 0, stretch: true, earDown: true }, r, true), 2.4, 8);
+  const hop = pose === 'run' ? [0, 1, 2, 1][f] : pose === 'walk' ? [0, 1, 0, 0][f] : 0;
+  const stretch = (pose === 'run' && (f === 1 || f === 2)) || (pose === 'walk' && f === 1);
+  return buildHare({ hop, stretch, earDown: pose === 'idle' && f === 1 }, r, false);
+}
+
+function buildHare(g: HareRig, r: number, dead: boolean): Model {
+  const m = new Model(r, MATS, 8, 11);
+  const z = g.hop, st = g.stretch;
+  // 胴：丸く、伸びると細長く。背は明るく、腹は暗い。
+  const bc: V3 = [0, -0.4, 2.5 + z], ry = st ? 3.2 : 2.6, rz = st ? 1.65 : 2.0;
+  m.ell(Part.Body, bc, 2.4, ry, rz, (_x, _y, zz) => (zz < bc[2] - rz * 0.45 ? HARE_D : HARE));
+  // 後ろ脚：胴の脇の腿と、長い足。伸びる時は後ろへ蹴り出す。
+  for (const s of [-1, 1]) {
+    const th: V3 = [s * 1.35, -1.4 - (st ? 0.6 : 0), 1.9 + z];
+    m.ell(s < 0 ? Part.LegR : Part.LegL, th, 1.0, 1.4, 1.2, HARE);
+    const heel: V3 = st ? [s * 1.1, -3.4, 1.0 + z] : [s * 1.1, -2.2, 0.5 + z * 0.6];
+    const toe: V3 = st ? [s * 1.1, -4.8, 0.7 + z] : [s * 1.1, 0.4, 0.4 + z * 0.6];
+    m.cap(s < 0 ? Part.LegR : Part.LegL, heel, toe, 0.5, HARE_D);
+    // 前脚：小さく、伸びる時は前へ。
+    const sh: V3 = [s * 0.75, 1.4, 1.8 + z], paw: V3 = st ? [s * 0.75, 3.0, 0.6 + z] : [s * 0.75, 1.9, 0.4 + z * 0.6];
+    m.cap(s < 0 ? Part.ArmR : Part.ArmL, sh, paw, 0.45, HARE);
+  }
+  // 尾：白く丸い。
+  m.ell(Part.Extra, [0, bc[1] - ry - 0.3, bc[2] + 0.7], 0.9, 0.75, 0.85, HARE_T);
+  // 頭：丸く、胴の前の上。暗い目は両脇。
+  const hc: V3 = [0, bc[1] + ry - 0.2, 4.0 + z];
+  m.ell(Part.Head, hc, 1.35, 1.5, 1.3, HARE);
+  m.feature(add(hc, [0, 1.5, -0.3]), [0, 1, 0], NOSE);
+  for (const s of [-1, 1]) {
+    m.feature(add(hc, [s * 1.1, 0.4, 0.3]), [s, 0.3, 0], dead ? DEAD : EYE);
+    // 耳：頭の上から後ろ上へ長く。奥（左）の耳は暗い。伏せると後ろへ寝る。
+    const e0: V3 = add(hc, [s * 0.55, -0.3, 1.0]);
+    const e1: V3 = g.earDown && s > 0 ? add(hc, [s * 0.8, -3.0, 1.7]) : add(hc, [s * 1.7, s > 0 ? -2.0 : -1.0, 3.8]);
+    m.cap(Part.Head, e0, e1, 0.48, s > 0 ? HARE_D : HARE);
+  }
+  return m;
+}
+
+// 猪は後で。
 function boar(pose: AnPose, f: number, r: number): Model { return deer(pose, f, r); }
-void BRISTLE; void SNOUT; void TUSK; void HARE; void HARE_T; void HARE_D; void BOAR; void BOAR_D; void EAR_IN;
+void BRISTLE; void SNOUT; void TUSK; void BOAR; void BOAR_D; void EAR_IN;
