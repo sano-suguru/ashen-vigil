@@ -9,7 +9,7 @@ import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/type
 import { Ground } from './ground';
 import { getBaked, SQ, BAKE } from './stack';
 import { BUILD_DEFS, isWall } from '../game/buildings';
-import { heroSprite, residentSprite, undeadSprite, wormSegSprite, animalSprite, corpseSprite, risenSprite, bonesSprite, type Dir, type Sprite } from '../art/pixels';
+import { heroSprite, residentSprite, undeadSprite, wormSegSprite, rootSprite, animalSprite, corpseSprite, risenSprite, bonesSprite, type Dir, type Sprite } from '../art/pixels';
 import { knightSprite, knightCorpseSprite } from '../art/knight';
 import { corpseName } from '../game/funeral';
 import { altarUp } from '../game/miasma';
@@ -706,6 +706,16 @@ export class Renderer {
       if (!inView(u.x, u.y)) continue;
       list.push({ key: keyOf(u.x, u.y), draw: () => this.drawUndead(u, ex.time) });
     }
+    // 穢れの樹の根：狙われた者の足元から突き出るので、その者より手前に描く（設計書 §28）。
+    for (const u of g.undead) {
+      if (u.kind !== 'tree' || u.deadT > 0 || u.rootX == null || !inView(u.rootX, u.rootY!)) continue;
+      if (u.rootWarn == null && !((u.spikeT ?? 0) > 0)) continue;
+      const rx = u.rootX, ry = u.rootY!;
+      list.push({ key: keyOf(rx, ry) + 2, draw: () => {
+        if (u.rootWarn != null) this.drawSprite(rootSprite(0, Math.floor(ex.time * 14)), rx, ry, 0, 1, false);
+        else this.drawSprite(rootSprite(1), rx, ry, 0, Math.min(1, (u.spikeT ?? 0) * 4), false);
+      } });
+    }
 
     // 動物。
     for (const a of g.animals) {
@@ -895,7 +905,7 @@ export class Renderer {
     }
     // 屍喰い鴉は、飛ぶ高さに応じて小さく薄い影を地面に落とす（設計書 §28）。
     if (!dead && u.kind === 'crow') this.shadow(u.x, u.y, 3, clamp(0.34 - (u.fly ?? 0) * 0.003, 0.14, 0.34));
-    else if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : 5);
+    else if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : u.kind === 'tree' ? 16 : 5);
     if (!dead && u.rally) {
       // 旗のそばで勢いづいた者：足元に赤い揺らめき（設計書 §28）。
       const s0 = this.cam.toScreen(u.x, u.y), zz = this.cam.zoom, fl = 0.5 + 0.5 * Math.sin(time * 7 + u.id);
@@ -925,6 +935,8 @@ export class Renderer {
     // 死者の荷車：積んでいる間は車輪が回る姿、空になれば空の荷台（設計書 §28）。荷車から降ろされた亡骸は、起き上がるまで地に伏せてうごめく。
     if (!dead && u.kind === 'cart') { pose = (u.load ?? 0) > 0 ? 'walk' : 'guard'; frame = u.moving ? Math.floor(u.anim * 4) : 0; }
     if (!dead && u.rising) { pose = 'down'; frame = 0; }
+    // 穢れの樹：ふだんは枝先がゆっくり揺れ、根を突き出す予兆の間は幹が震える（設計書 §28）。
+    if (!dead && u.kind === 'tree') { if (u.rootWarn != null) { pose = 'attack'; frame = Math.floor(time * 20); } else { pose = 'walk'; frame = Math.floor(time * 1.2 + u.id); } }
     // 弔い鐘：ふだんは静かに吊られ、鳴る前の 2 秒は大きく揺れる（設計書 §28）。
     if (!dead && u.kind === 'bell') { if (bellSwinging(u)) { pose = 'attack'; frame = Math.floor(time * 3); } else { pose = 'guard'; frame = 0; } }
     // 屍喰い鴉：飛ぶ時は羽ばたき、急降下の前は翼を高く上げ、地に降りるとついばむ（設計書 §28）
@@ -972,7 +984,7 @@ export class Renderer {
     }
     if (!dead && u.hp < u.maxHp) {
       const s = this.cam.toScreen(u.x, u.y, top);
-      this.bar(s.x, s.y, (u.kind === 'altarlord' || u.kind === 'cart' || u.kind === 'bell' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80');
+      this.bar(s.x, s.y, (u.kind === 'altarlord' || u.kind === 'cart' || u.kind === 'bell' || u.kind === 'tree' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80');
     }
     if (!dead && (u.kind === 'skeleton' || u.kind === 'deadknight') && u.guard < u.maxGuard) {
       const s = this.cam.toScreen(u.x, u.y, top + 3);

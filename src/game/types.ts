@@ -391,6 +391,14 @@ export interface Undead {
   called?: number;
   /** 背骨の長虫（設計書 §28）：頭（x, y）の後ろに続く節の位置。頭の通った跡をなぞってついてくる。 */
   segs?: { x: number; y: number }[];
+  /** 穢れの樹（設計書 §28）：rootT は次の根までの秒、rootWarn は根が突き出るまでの予兆の残り（rootX・rootY がその場所）、
+   * spikeT は突き出た根が見えている残り、fireT は幹に移った火の残り。 */
+  rootT?: number;
+  rootWarn?: number;
+  rootX?: number;
+  rootY?: number;
+  spikeT?: number;
+  fireT?: number;
   /** 祭壇の主：配下を呼んだか。 */
   summoned?: boolean;
   /** 祭壇の主：なぎ払いの向き（予備動作の始めに決める）。 */
@@ -527,6 +535,8 @@ export interface SiteState {
   taintDay?: number;
   /** 穢れの広がり（祭壇からの半径）。 */
   blight?: number;
+  /** 穢れの樹を倒した（二度と生えない。設計書 §28）。 */
+  treeDown?: boolean;
   /** 特別な場所の報いを受け取った（二度はもらえない）。 */
   rewarded?: boolean;
   /** 再び穢れた回数。 */

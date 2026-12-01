@@ -69,6 +69,8 @@ export const USTATS: Record<UndeadKind, UStat> = {
   bell: { name: '弔い鐘', hp: 200, guard: 0, speed: 0, dmg: 0, bdmg: 0, wind: 1, cd: 1, range: 0, cost: 6 },
   // 背骨の長虫（設計書 §28）：背骨 10 節の低く長い骨の虫。噛みつきは盾の下から来る。胴の途中を斬ると二つに分かれる。
   worm: { name: '背骨の長虫', hp: 80, guard: 0, speed: 24, dmg: 12, bdmg: 2, wind: 0.45, cd: 1.2, range: 16, cost: 2 },
+  // 穢れの樹（設計書 §28）：祭壇の場所に根を張る枯れ木。動かず、近づいた者の足元へ根を突き出す。
+  tree: { name: '穢れの樹', hp: 300, guard: 0, speed: 0, dmg: 18, bdmg: 0, wind: 1, cd: 1, range: 0, cost: 0 },
   crow: { name: '屍喰い鴉', hp: 8, guard: 0, speed: 60, dmg: 4, bdmg: 0, wind: 0.3, cd: 3, range: 8, cost: 1 },
 };
 
@@ -83,6 +85,10 @@ export const BELL = { chance: 0.1, from: 7, near: 250, far: 350, every: 20, warn
 /** 背骨の長虫（設計書 §28）。segs は節の数（頭を含む）、gap は節の間、segHp は一節の体力、minSplit はこれより短いと分かれない、
  * end は頭と尾からこれだけ離れた節でだけ分かれる、head は頭とみなす節の数、headMul は頭に当てた一撃の倍率。 */
 export const WORM = { segs: 10, gap: 4, segHp: 8, minSplit: 6, end: 3, head: 2, headMul: 2, chance: 0.1, from: 5, max: 2 };
+
+/** 穢れの樹（設計書 §28）。share は樹のある場所の割合、r は根の届く半径、warn は根が突き出る前の予兆、every は根の間、
+ * hold は根に当たった騎士が足を取られる秒、spike は根が当たる幅、torch は松明の一撃の倍率、burn・burnDmg は幹に移った火の秒と傷、bones はこぼれる骨の数。 */
+export const TREE = { share: 0.5, r: 60, warn: 0.8, every: 2, hold: 1, spike: 10, torch: 2, burn: 5, burnDmg: 20, bones: 3 };
 
 /** 屍喰い鴉（設計書 §28）。wait は亡骸が野ざらしになってから群れが降りてくるまでの秒、flocks は一つの集落のまわりの群れの数の上限、
  * r は亡骸のまわりの、人を襲う半径、warn は急降下の前に舞い上がる予兆、dive は急降下の速さ、hit は一撃、cd は次の急降下までの秒、
@@ -415,6 +421,87 @@ export function foldRaid(g: Game, s: Settlement): void {
   }
   s.raid.spawned = Math.max(0, s.raid.spawned - back);
   g.undead = g.undead.filter((u) => !(u.sid === s.id && u.leash == null && u.deadT >= 2.5));
+}
+
+// ---- 穢れの樹（設計書 §28） ----
+
+/** その場所に穢れの樹があるか（浄化していない墓所と廃村の、およそ半分。世界ごとに決まる）。 */
+export function hasTree(g: Game, s: { id: number; kind: string; special?: string | null }): boolean {
+  if (s.special || (s.kind !== 'graveyard' && s.kind !== 'ruin')) return false;
+  return hash01(g.world.seed, s.id) < TREE.share;
+}
+
+function hash01(a: number, b: number): number {
+  let h = (Math.imul(a | 0, 374761393) + Math.imul((b + 1) | 0, 668265263)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+/** 場所に穢れの樹を立てる（祭壇から少し離れた、歩ける地面に）。 */
+export function spawnTree(g: Game, s: { id: number; x: number; y: number; r: number; altarX: number; altarY: number }): Undead | null {
+  const a0 = hash01(g.world.seed + 7, s.id) * Math.PI * 2;
+  for (let t = 0; t < 16; t++) {
+    const a = a0 + t * 0.7, d = s.r * (0.45 + (t % 3) * 0.12);
+    const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
+    if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE || dist(x, y, s.altarX, s.altarY) < 50) continue;
+    const u = spawn(g, 'tree', x, y, s.id);
+    u.leash = s.id;
+    u.rootT = TREE.every;
+    return u;
+  }
+  return null;
+}
+
+/** 根の狙い：根の届く所にいる生きた者のうち、幹に一番近い者。 */
+function rootPrey(g: Game, u: Undead): { x: number; y: number } | null {
+  let best: { x: number; y: number } | null = null, bd = TREE.r;
+  const k = g.knight;
+  const take = (x: number, y: number) => { const d = dist(u.x, u.y, x, y); if (d < bd) { bd = d; best = { x, y }; } };
+  if (!gone(k)) take(k.x, k.y);
+  for (const n of g.npcs) if (!n.dead && !n.gone) take(n.x, n.y);
+  for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && Math.abs(r.x - u.x) < TREE.r) take(r.x, r.y);
+  return best;
+}
+
+function treeBehaviour(g: Game, u: Undead, dt: number): void {
+  u.moving = false;
+  u.anim += dt;
+  if (u.spikeT) u.spikeT = Math.max(0, u.spikeT - dt);
+  // 幹に移った火：少しずつ焼ける。
+  if ((u.fireT ?? 0) > 0) {
+    u.fireT! -= dt;
+    u.hp -= (TREE.burnDmg / TREE.burn) * dt;
+    if (g.rng.chance(dt * 8)) g.addFx({ kind: 'burn', x: u.x + g.rng.range(-6, 6), y: u.y, z: g.rng.range(6, 30), life: 0.7 });
+    if (u.hp <= 0) { kill(g, u, true); return; }
+  }
+  // 根が突き出る：予兆の場所にいる者を貫く。
+  if (u.rootWarn != null) {
+    u.rootWarn -= dt;
+    if (u.rootWarn > 0) return;
+    u.rootWarn = undefined;
+    u.spikeT = 0.5;
+    const x = u.rootX!, y = u.rootY!, k = g.knight;
+    g.play('hit_bone', x, y, 0.8);
+    g.addFx({ kind: 'dust', x, y, z: 4, life: 0.5 });
+    if (!gone(k) && dist(k.x, k.y, x, y) < TREE.spike) {
+      const hp = k.hp;
+      hurtKnight(g, USTATS.tree.dmg, x, y, 1, 'tree', true); // 下から来るので盾では受けられない
+      if (k.hp < hp && !k.dead) { k.action = 'stagger'; k.actionT = 0.9 - TREE.hold; } // 足を取られる
+    }
+    for (const n of g.npcs) if (!n.dead && !n.gone && dist(n.x, n.y, x, y) < TREE.spike) hurtNpc(g, n, USTATS.tree.dmg);
+    for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && dist(r.x, r.y, x, y) < TREE.spike) hurtResident(g, r, USTATS.tree.dmg, 'tree');
+    return;
+  }
+  u.rootT = (u.rootT ?? 0) - dt;
+  if (u.rootT > 0) return;
+  const p = rootPrey(g, u);
+  if (!p) { u.rootT = 0; return; }
+  // 予兆：狙った者の足元の地面が盛り上がり、土が跳ねる。
+  u.rootT = TREE.every;
+  u.rootWarn = TREE.warn;
+  u.rootX = p.x; u.rootY = p.y;
+  g.addFx({ kind: 'dust', x: p.x, y: p.y, z: 1, life: TREE.warn });
+  g.play('wall_hit', p.x, p.y, 0.3);
 }
 
 // ---- 背骨の長虫（設計書 §28） ----
@@ -1140,6 +1227,8 @@ export function update(g: Game, dt: number): void {
     }
     // 屍喰い鴉：亡骸に群がり、近づく者に急降下する。斬られると散り、亡骸が弔われると飛び去る。
     if (u.kind === 'crow') { crowBehaviour(g, u, dt); continue; }
+    // 穢れの樹：動かず、根の届く所に来た者の足元へ根を突き出す。
+    if (u.kind === 'tree') { u.staggerT = 0; treeBehaviour(g, u, dt); continue; }
     // 弔い鐘：動かず、ときどき鳴って地面から屍者を呼び寄せる。
     if (u.kind === 'bell') { u.staggerT = 0; bellBehaviour(g, u, dt); continue; }
     // 死者の荷車：引き手に引かれて柵の外まで来て、亡骸を降ろす。自分では攻撃しない。
@@ -1563,10 +1652,10 @@ function separate(g: Game): void {
   const us = g.undead;
   for (let i = 0; i < us.length; i++) {
     const a = us[i];
-    if (a.deadT > 0 || a.kind === 'crow' || a.kind === 'cart' || a.kind === 'bell' || a.hitch != null) continue;
+    if (a.deadT > 0 || a.kind === 'crow' || a.kind === 'cart' || a.kind === 'bell' || a.kind === 'tree' || a.hitch != null) continue;
     for (let j = i + 1; j < us.length; j++) {
       const b = us[j];
-      if (b.deadT > 0 || b.kind === 'crow' || b.kind === 'cart' || b.kind === 'bell' || b.hitch != null) continue;
+      if (b.deadT > 0 || b.kind === 'crow' || b.kind === 'cart' || b.kind === 'bell' || b.kind === 'tree' || b.hitch != null) continue;
       const dx = b.x - a.x, dy = b.y - a.y;
       const d2 = dx * dx + dy * dy;
       if (d2 > 0 && d2 < 100) {
@@ -1583,6 +1672,13 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   u.hp -= dmg;
   u.hurtT = 0.2;
   if ((u.kind === 'zombie' || u.kind === 'hanged') && !u.rally) u.winding = false; // 屍者は怯む（旗のそばで勢いづいていれば怯まない）
+  if (u.kind === 'tree') {
+    // 幹は斬られても動かない。乾いた木の裂ける音と木屑。
+    g.play('chop', u.x, u.y, 0.8);
+    g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 14, life: 0.5 });
+    if (u.hp <= 0) kill(g, u, true);
+    return;
+  }
   if (u.kind === 'bell') {
     // 鐘は斬られると鈍く鳴る（呼び寄せはしない）。
     g.play('block', u.x, u.y, 0.8);
@@ -1662,6 +1758,21 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   // 膨れ屍は、手で倒されると破れて瘴気を撒く。火（松明を持った騎士のとどめ・夜明けの光）なら焼け崩れる。
   if (u.kind === 'bloated' && byHand && !(byHero && heroFire)) burst(g, u.x, u.y);
   else if (u.kind === 'bloated' && byHand) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 8, life: 1 });
+  // 穢れの樹：倒れると、根に抱えていた骨がこぼれる（その場所の骨。弔えば穢れが減る）。倒した樹は二度と生えない。
+  if (u.kind === 'tree') {
+    const site = u.leash != null ? g.world.sites[u.leash] : undefined;
+    if (site) g.siteState[site.id].treeDown = true;
+    // 祭壇を浄化して枯れ崩れた時は、骨はこぼれない（倒した時だけ）。
+    for (let i = 0; i < (byHand ? TREE.bones : 0); i++) {
+      const a = (i / TREE.bones) * Math.PI * 2 + 0.4;
+      g.remains.push({ id: g.id(), rid: -1, x: u.x + Math.cos(a) * 12, y: u.y + Math.sin(a) * 8 + 4, site: site?.id, town: site?.town });
+    }
+    g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 20, life: 1.2 });
+    g.addFx({ kind: 'dust', x: u.x + 8, y: u.y, z: 6, life: 1 });
+    g.play('door_break', u.x, u.y, 1);
+    g.shake = Math.max(g.shake, 0.25);
+    u.rootWarn = undefined; u.spikeT = undefined; u.fireT = undefined;
+  }
   // 弔い鐘：壊れると、櫓ごと崩れ落ちて割れる。
   if (u.kind === 'bell' && byHand) {
     g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 16, life: 1.2 });
@@ -1719,7 +1830,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   if (byHand) {
     g.stats.killed++;
     if (byHero) Hero.mark(g, 'kills');
-    if (u.kind !== 'crow' && u.kind !== 'cart' && u.kind !== 'bell') g.play(u.kind === 'skeleton' || u.kind === 'worm' ? 'skeleton_rattle' : u.kind === 'wraith' ? 'wraith_shriek' : 'undead_groan', u.x, u.y, 0.6);
+    if (u.kind !== 'crow' && u.kind !== 'cart' && u.kind !== 'bell' && u.kind !== 'tree') g.play(u.kind === 'skeleton' || u.kind === 'worm' ? 'skeleton_rattle' : u.kind === 'wraith' ? 'wraith_shriek' : 'undead_groan', u.x, u.y, 0.6);
   }
 }
 
