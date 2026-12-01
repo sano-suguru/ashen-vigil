@@ -122,6 +122,32 @@ export class Model {
   }
 }
 
+/**
+ * 立った姿を、仰向けに寝かせた新しい立体にする（前（+y）が上、頭が -y の側）。
+ * 足元（z=0）が y=+len/2 あたりに来るよう、体の真ん中を原点に寄せ、いちばん低い所を地面に置く。
+ */
+export function laid(m: Model, height = 12): Model {
+  const out = new Model(m.r, m.mats, m.w / 2 / m.r, height);
+  let zmax = 0, ymin = 1e9;
+  for (let k = 0; k < m.h; k++) for (let j = 0; j < m.d; j++) for (let i = 0; i < m.w; i++) if (m.mat[m.idx(i, j, k)]) { zmax = Math.max(zmax, k); ymin = Math.min(ymin, j); }
+  const len = zmax + 1, mid = Math.floor(len / 2);
+  for (let k = 0; k < m.h; k++)
+    for (let j = 0; j < m.d; j++)
+      for (let i = 0; i < m.w; i++) {
+        const at = m.idx(i, j, k);
+        if (!m.mat[at]) continue;
+        const nj = out.d / 2 + (mid - k), nk = j - ymin;
+        if (nj < 0 || nj >= out.d || nk >= out.h) continue;
+        const to = out.idx(i, nj, nk);
+        out.mat[to] = m.mat[at]; out.thin[to] = m.thin[at]; out.part[to] = m.part[at];
+      }
+  for (const f of m.features) {
+    const [x, y, z] = f.p;
+    out.features.push({ p: [x, (mid - z * m.r) / m.r, y - (ymin - m.c) / m.r], n: [f.n[0], -f.n[2], f.n[1]], mat: f.mat });
+  }
+  return out;
+}
+
 /** 決まった揺らぎ（0..1）。 */
 export function hsh(x: number, y: number, z: number, n = 0): number {
   return hash3(Math.floor(x * 2), Math.floor(y * 2), Math.floor(z * 2) * 31 + n);
@@ -144,8 +170,8 @@ export interface Baked { canvas: HTMLCanvasElement; ax: number; ay: number; ppu:
 const bcache = new Map<string, Baked>();
 
 /** 立体を角度 angle で焼く。key は立体を見分ける名前（同じ名前・角度ならキャッシュを返す）。 */
-export function bake(key: string, m: Model, angle: number): Baked {
-  const ck = `${key}:${angle.toFixed(4)}`;
+export function bake(key: string, m: Model, angle: number, tint?: [number, number]): Baked {
+  const ck = `${key}:${angle.toFixed(4)}:${tint ? tint.join(',') : ''}`;
   const hit = bcache.get(ck);
   if (hit) return hit;
   const c = Math.cos(angle), s = Math.sin(angle);
@@ -184,6 +210,7 @@ export function bake(key: string, m: Model, angle: number): Baked {
 
   // 層を下から順に重ねる。奥行き（手前ほど大きい）と、どのボクセルかも覚えておく。
   const sub = [[-0.3, -0.3], [0.3, -0.3], [-0.3, 0.3], [0.3, 0.3]];
+  const front = (at: number) => ((at % m.w) + 0.5 - hw) * s + ((Math.floor(at / m.w) % m.d) + 0.5 - hd) * c;
   for (let z = 0; z < m.h; z++) {
     for (let Y = 0; Y < H; Y++) {
       for (let X = 0; X < W; X++) {
@@ -194,7 +221,11 @@ export function bake(key: string, m: Model, angle: number): Baked {
           const at = m.idx(mx, my, z);
           return m.mat[at] ? at : -1;
         };
-        let at = look(0.5, 0.5);
+        // 縦は SQ（0.5）でつぶれるので、1 画素の行に奥行きのボクセルが 2 列入る。2 点で拾い、手前の方を取る
+        // （1 点だけだと、奥行き 1 ボクセルの薄い物（陣羽織など）が、角度によって丸ごと消える）。
+        let at = look(0.5, 0.25);
+        const at2 = look(0.5, 0.75);
+        if (at2 >= 0 && (at < 0 || front(at2) > front(at))) at = at2;
         if (at < 0) for (const [a, b] of sub) { const t = look(0.5 + a, 0.5 + b); if (t >= 0 && m.thin[t]) { at = t; break; } }
         if (at < 0) continue;
         if (m.mats[m.mat[at]].dither && (X + Y) % 2 === 0) continue;
@@ -245,6 +276,16 @@ export function bake(key: string, m: Model, angle: number): Baked {
       if (src[i]) continue;
       if ((X > 0 && solid(i - 1)) || (X < W - 1 && solid(i + 1)) || (Y > 0 && solid(i - W)) || (Y < H - 1 && solid(i + W))) col[i] = ol;
     }
+  // 色を一色へ寄せる（怯んだ時の赤みなど。ドット絵の tint と同じ）。
+  if (tint) {
+    const [tc, t] = tint, tr = (tc >> 16) & 255, tg = (tc >> 8) & 255, tb = tc & 255;
+    for (let i = 0; i < col.length; i++) {
+      const v = col[i];
+      if (!v) continue;
+      const r = v & 255, g2 = (v >> 8) & 255, b2 = (v >> 16) & 255;
+      col[i] = ((255 << 24) | (Math.round(b2 + (tb - b2) * t) << 16) | (Math.round(g2 + (tg - g2) * t) << 8) | Math.round(r + (tr - r) * t)) >>> 0;
+    }
+  }
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d')!;
@@ -287,6 +328,43 @@ export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: numbe
   const out = { canvas: cv, ax: -x0, ay: -y0, ppu };
   bcache.set(ck, out);
   return out;
+}
+
+/**
+ * 松明の炎（ドット絵の drawFlame と同じ形・色）。1 単位＝1 画素の小さな絵で、根元が (ax, ay)。
+ * 炎は立体にせず、画面の上に描く（揺らぎが 4 コマで、向きによらない）。
+ */
+export function flameSprite(phase: number): Baked {
+  const p = ((phase % 4) + 4) % 4, ck = `flame:${p}`;
+  const hit = bcache.get(ck);
+  if (hit) return hit;
+  const W = 9, H = 10, ox = 3, oy = 8;
+  const cv = document.createElement('canvas');
+  cv.width = W; cv.height = H;
+  const ctx = cv.getContext('2d')!;
+  const FL = ['#fff3c0', '#f7c65a', '#e2802e', '#a8421c'];
+  ctx.fillStyle = 'rgba(247,198,90,0.16)';
+  for (let y = -4; y <= 2; y++) for (let x = -2; x <= 4; x++) if ((x - 1) ** 2 + (y + 1) ** 2 <= 9) ctx.fillRect(ox + x, oy + y, 1, 1);
+  const hgt = [4, 5, 4, 6][p], sw = [0, 1, 0, -1][p];
+  for (let j = 0; j < hgt; j++) {
+    const t = j / hgt, off = Math.round(sw * t), wd = j < hgt - 2 ? 1 : 0;
+    for (let i = -wd; i <= wd + 1; i++) {
+      if (wd === 0 && i > 0) continue;
+      ctx.fillStyle = t < 0.3 ? (i === 0 || i === 1 ? FL[0] : FL[1]) : t < 0.7 ? FL[1] : FL[2];
+      ctx.fillRect(ox + i + off, oy - j, 1, 1);
+    }
+  }
+  ctx.fillStyle = FL[3];
+  ctx.fillRect(ox + sw, oy - hgt, 1, 1);
+  const b = { canvas: cv, ax: ox, ay: oy, ppu: 1 };
+  bcache.set(ck, b);
+  return b;
+}
+
+/** 立体の点が、角度 angle で焼いた絵のどこに来るか（原点からの画素。1 単位＝1）。 */
+export function project(p: V3, angle: number): [number, number] {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  return [p[0] * c - p[1] * s, (p[0] * s + p[1] * c) * SQ - p[2]];
 }
 
 function norm(v: number[]): V3 {

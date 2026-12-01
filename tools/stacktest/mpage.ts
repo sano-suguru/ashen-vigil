@@ -3,8 +3,11 @@
 //   ?view=scene  ゲームと同じ拡大率で並べた場面（左がドット絵、右が積み重ね）
 //   ?view=spin   連番用（歩きながら回る）
 //   なし        回して見る（姿を選べる）
-import { bake, bakeTrail, type Model, type V3 } from './kit';
+import { bake, bakeTrail, flameSprite, project, type Model, type V3 } from './kit';
 import { skeleton, skTrail, SK_POSES } from './skeleton';
+import { knight, knTrail, knFlame, KN_POSES, type Off } from './knight3d';
+import { knightSprite } from '../../src/art/knight';
+import type { KnightPose } from '../../src/art/pixels';
 import { undeadSprite, type Dir, type Sprite, type UndeadPose } from '../../src/art/pixels';
 import { SQ } from '../../src/render/stack';
 
@@ -17,9 +20,27 @@ interface Entry {
   poseName: Record<string, string>;
   /** 動きの跡（画面の上に描く）。 */
   trail?: (pose: string, f: number) => { p: V3; w: number }[] | null;
+  /** 炎（画面の上に描く）の根元。 */
+  flame?: (pose: string, f: number) => V3 | null;
+  /** 軌跡の色（既定はアンデッドの淡い赤）。 */
+  trailColor?: string;
+  /** 色を一色へ寄せる（怯んだ時の赤み）。 */
+  tint?: (pose: string) => [number, number] | undefined;
 }
 
 const UNDEAD_POSE: Record<string, string> = { walk: '歩き', attack: '攻撃', guard: '構え', stagger: 'よろめき', down: '倒れ' };
+const KNIGHT_POSE: Record<string, string> = { idle: '立つ', walk: '歩き', attack: '攻撃', block: '受ける', dodge: '転がる', hurt: '怯む', down: '倒れ' };
+const knightEntry = (off: Off, name: string): Entry => ({
+  name,
+  poses: KN_POSES,
+  model: (p, f, r) => knight(off, p as never, f, r),
+  sprite: (d, p, f) => knightSprite(off, d, p as KnightPose, f),
+  poseName: KNIGHT_POSE,
+  trail: (p, f) => knTrail(p as never, f),
+  flame: (p, f) => knFlame(off, p as never, f),
+  tint: (p) => (p === 'hurt' ? [0xc84a38, 0.16] : undefined),
+  trailColor: 'rgba(236,230,210,0.6)', // ドット絵の騎士の軌跡（ARC）と同じ白
+});
 
 export const ENTRIES: Record<string, Entry> = {
   skeleton: {
@@ -30,6 +51,8 @@ export const ENTRIES: Record<string, Entry> = {
     poseName: UNDEAD_POSE,
     trail: (p, f) => skTrail(p as never, f),
   },
+  knight: knightEntry('shield', '騎士'),
+  'knight-torch': knightEntry('torch', '騎士（松明）'),
 };
 
 const BG = '#16151a', GROUND = '#2b2a22', INK = '#d8ceb8', GOLD = '#c8a860', DIM = '#8a8478';
@@ -52,10 +75,12 @@ export function dirOf(angle: number): Dir {
   return Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 1 : 2) : vy < 0 ? 3 : 0;
 }
 function drawStack(ctx: Ctx, e: Entry, kind: string, pose: string, f: number, angle: number, x: number, y: number, Z: number, r = 1) {
-  const b = bake(`${kind}:${pose}:${f}:${r}`, e.model(pose, f, r), angle);
+  const b = bake(`${kind}:${pose}:${f}:${r}`, e.model(pose, f, r), angle, e.tint?.(pose));
   blit(ctx, b.canvas, b.ax, b.ay, x, y, Z / b.ppu);
+  const fl = e.flame?.(pose, f);
+  if (fl) { const [px, py] = project(fl, angle), s = flameSprite(f); blit(ctx, s.canvas, s.ax, s.ay, x + Math.round(px) * Z, y + Math.round(py) * Z, Z); }
   const tr = e.trail?.(pose, f);
-  if (tr) { const t = bakeTrail(`${kind}:${pose}:${f}`, tr, angle, r); blit(ctx, t.canvas, t.ax, t.ay, x, y, Z / t.ppu); }
+  if (tr) { const t = bakeTrail(`${kind}:${pose}:${f}`, tr, angle, r, e.trailColor); blit(ctx, t.canvas, t.ax, t.ay, x, y, Z / t.ppu); }
 }
 function drawSprite(ctx: Ctx, e: Entry, pose: string, f: number, d: Dir, x: number, y: number, Z: number) {
   const s = e.sprite(d, pose, f);
@@ -181,12 +206,26 @@ function live(c: HTMLCanvasElement, kind: string, e: Entry) {
   requestAnimationFrame(frame);
 }
 
+/** 確かめ用：一つの姿を、ドット絵と積み重ねの 4 つの角度で大きく。?view=big&pose=idle&f=0 */
+function big(c: HTMLCanvasElement, kind: string, e: Entry, pose: string, f: number) {
+  const Z = 10, colW = 26 * Z, H = 38 * Z;
+  c.width = colW * 6; c.height = H;
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = GROUND; ctx.fillRect(0, 0, c.width, H);
+  const y = 34 * Z;
+  drawSprite(ctx, e, pose, f, 0, colW * 0.5, y, Z);
+  drawSprite(ctx, e, pose, f, 2, colW * 1.5, y, Z);
+  [0, -Math.PI / 4, -Math.PI / 2, Math.PI].forEach((a, i) => drawStack(ctx, e, kind, pose, f, a, colW * (i + 2.5), y, Z));
+}
+
 const q = new URLSearchParams(location.search);
 const view = q.get('view'), kind = q.get('kind') || (window as any).KIND || 'skeleton', entry = ENTRIES[kind];
 const c = document.getElementById('c') as HTMLCanvasElement;
 if (view === 'sheet') sheet(c, kind, entry);
 else if (view === 'scene') scene(c, kind, entry);
 else if (view === 'spin') spin(c, kind, entry);
+else if (view === 'big') big(c, kind, entry, q.get('pose') || 'walk', +(q.get('f') || 0));
 else live(c, kind, entry);
 if (view) { c.style.width = c.width + 'px'; document.getElementById('ui')?.remove(); document.querySelector('p')?.remove(); }
 (window as any).done = true;
