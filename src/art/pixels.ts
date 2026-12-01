@@ -1957,14 +1957,15 @@ const undeadCache = new Map<string, Sprite>();
 // Wildlife
 // ---------------------------------------------------------------------------------------------
 
-const DEER = ramp('#80603f', 0.2, 0.32);
-const DEER_PALE = hex('#c2ad8c');
-const ANTLER = ramp('#b3a483', 0.2, 0.3);
+// 獣も暗い体に：鹿は灰がかった茶、腹と尻だけ淡い。
+const DEER = ramp('#67523d', 0.22, 0.32);
+const DEER_PALE = hex('#9a8a70');
+const ANTLER = ramp('#a39679', 0.22, 0.3);
 const HOOF = hex('#2a1e16');
-const HARE = ramp('#8a7a63', 0.22, 0.3);
+const HARE = ramp('#6f6352', 0.24, 0.3);
 const HARE_TAIL = hex('#d9d2c2');
-const BOAR = ramp('#4e4137', 0.18, 0.3);
-const BRISTLE = hex('#2e2620');
+const BOAR = ramp('#433931', 0.2, 0.3);
+const BRISTLE = hex('#241d18');
 const SNOUT = hex('#8c7466');
 const TUSK = hex('#ddd2b6');
 
@@ -1993,45 +1994,57 @@ function drawDeer(b: Buf, v: View, pose: AnimalPose, f: number): void {
     return;
   }
   if (v === 1) {
+    // 横向き（左向き）：深い胸・引き締まった腹・張った尻。前脚はまっすぐ、後ろ脚は飛節で後ろへ折れる。
     const run = pose === 'run';
     const by = run ? [0, -1, -2, -1][f] : 0;
     const graze = pose === 'idle' && f === 1;
-    const legs: [number, number, boolean][] = [[-4, 0, false], [-3, 2, true], [3, 2, false], [4, 0, true]]; // x, phase, far
-    const legDx = (x: number, ph: number) => {
-      if (!run) return legPhase(pose, f, ph, 1);
-      const front = x < 0;
-      return front ? [-3, -1, 1, 2][f] : [3, 1, -1, -2][f];
+    const top = (x: number) => (x <= -6 ? -11 : x <= -3 ? -13 : x >= 6 ? -11 : -12) + by;
+    const bot = (x: number) => (x <= -6 ? -8 : x <= -3 ? -7 : x >= 6 ? -9 : -8) + by;
+    // 脚：付け根 → 膝（飛節）→ 蹄。sw は前後の振り、up は蹄の持ち上げ。
+    const leg = (t: Buf, x: number, hind: boolean, sw: number, up: number, far: boolean) => {
+      const y0 = bot(x) - 1, fx = x + sw, fy = -1 - up;
+      const kx = hind ? x + 1 + Math.round(sw / 2) : x + Math.round(sw / 2), ky = hind ? -5 - up : -4 - up;
+      const C = far ? D[2] : D[1];
+      t.line(x, y0, kx, ky, C); t.line(x + (hind ? -1 : 1), y0, kx + (hind ? -1 : 0), ky - 1, C); // 腿は二筋
+      t.line(kx, ky, fx, fy, far ? D[3] : D[2]);
+      t.p(fx, fy, HOOF);
     };
-    const legPart = (far: boolean) => part(b, (t) => {
-      for (const [x, ph, lf] of legs) {
-        if (lf !== far) continue;
-        const ddx = legDx(x, ph);
-        const bot = run && (f === 2) ? -3 : -1;
-        t.line(x, -6 + by, x + ddx, bot + by * (run ? 0 : 1), far ? D[2] : D[1]);
-        t.p(x + ddx, bot + by * (run ? 0 : 1), HOOF);
-      }
+    const swing = (ph: number): [number, number] => {
+      if (run) { const k = wrap(f + ph, 4); return [[-3, -1, 2, 1][k], [0, 1, 0, 2][k]]; }
+      if (pose === 'walk') { const k = wrap(f + ph, 4); return [[-1, 0, 1, 0][k], k === 1 ? 1 : 0]; }
+      return [0, 0];
+    };
+    const legsP = (far: boolean) => part(b, (t) => {
+      const [s0, u0] = swing(far ? 2 : 0), [s1, u1] = swing(far ? 0 : 2);
+      leg(t, far ? -3 : -4, false, s0, u0, far);
+      leg(t, far ? 5 : 4, true, run ? -s1 : s1, u1, far);
     });
-    legPart(true);
+    legsP(true);
     part(b, (t) => {
-      t.ell(0.5, -9 + by, 6.5, 3.2, (_x, y) => (y <= -11 + by ? D[0] : y >= -7 + by ? DEER_PALE : D[1]));
-      t.p(7, -10 + by, DEER_PALE); t.p(7, -11 + by, D[2]);
-      if (graze) {
-        t.thick(-6, -10 + by, -8, -5 + by, 2, D[1]);
-        t.rect(-11, -5 + by, 4, 3, D[1]); t.p(-12, -3 + by, D[2]);
-        t.p(-9, -5 + by, EYE);
-        t.p(-7, -6 + by, D[2]);
-        t.line(-8, -7 + by, -7, -10 + by, ANTLER[1]); t.p(-6, -9 + by, ANTLER[0]);
-      } else {
-        t.thick(-6, -11 + by, -8, -15 + by, 2, D[1]);
-        t.rect(-11, -17 + by, 4, 3, D[1]);
-        t.p(-12, -15 + by, D[2]); t.p(-11, -17 + by, D[0]);
-        t.p(-9, -16 + by, EYE);
-        t.p(-7, -18 + by, D[2]); t.p(-6, -18 + by, D[1]);
-        t.line(-9, -18 + by, -9, -21 + by, ANTLER[1]);
-        t.p(-10, -20 + by, ANTLER[1]); t.p(-8, -22 + by, ANTLER[0]); t.p(-11, -21 + by, ANTLER[0]);
+      for (let x = -6; x <= 6; x++) for (let y = top(x); y <= bot(x); y++) {
+        let c = D[1];
+        if (y === top(x)) c = D[0];
+        else if (y === bot(x)) c = x >= -2 && x <= 4 ? DEER_PALE : D[2];
+        else if (x >= 5 && y >= top(x) + 1) c = DEER_PALE; // 尻の白
+        else if (x >= 2 && y === bot(x) - 1) c = D[2]; // 腿の付け根の陰
+        t.p(x, y, c);
       }
+      t.p(7, -11 + by, D[2]); // 尾
+      // 首と頭
+      const hy = graze ? 9 : 0, hx = graze ? -1 : 0;
+      if (graze) { t.line(-5, -12 + by, -8, -5 + by, D[1]); t.line(-6, -11 + by, -8, -6 + by, D[1]); t.line(-5, -10 + by, -7, -6 + by, D[2]); }
+      else { t.line(-5, -13 + by, -7, -17 + by, D[1]); t.line(-6, -12 + by, -8, -16 + by, D[1]); t.line(-5, -11 + by, -7, -15 + by, D[2]); t.p(-7, -14 + by, DEER_PALE); }
+      const X = -9 + hx, Y = -17 + by + hy;
+      t.rect(X, Y, 2, 2, D[1]); t.p(X, Y, D[0]); // 頭
+      t.hl(X - 2, X - 1, Y + 1, D[1]); t.p(X - 2, Y + 1, D[2]); t.p(X - 1, Y, D[1]); // 鼻面
+      t.p(X, Y, EYE);
+      t.p(X + 2, Y - 1, D[1]); t.p(X + 3, Y - 1, D[2]); // 耳
+      // 角：後ろへ反る主の枝と、前へ一本ずつの枝
+      t.vl(X + 1, Y - 4, Y - 1, ANTLER[1]); t.p(X, Y - 2, ANTLER[0]); // 主の枝と前の枝
+      t.line(X + 1, Y - 4, X + 3, Y - 6, ANTLER[1]); t.p(X + 4, Y - 6, ANTLER[2]); // 後ろへ反る
+      t.line(X + 1, Y - 4, X, Y - 6, ANTLER[0]);
     });
-    legPart(false);
+    legsP(false);
     return;
   }
   const lift = pose === 'walk' || pose === 'run' ? f % 2 === 1 ? (f === 1 ? [1, 0] : [0, 1]) : [0, 0] : [0, 0];
@@ -2118,30 +2131,44 @@ function drawBoar(b: Buf, v: View, pose: AnimalPose, f: number): void {
     return;
   }
   if (v === 1) {
+    // 横向き（左向き）：肩が盛り上がり、尻へ低くなる。頭は長い楔で、鼻先と牙が前へ出る。脚は短い。
     const run = pose === 'run';
     const by = run ? [0, -1, -1, 0][f] : 0;
-    const root = pose === 'idle' && f === 1 ? 1 : 0;
-    const legs: [number, number, boolean][] = [[-3, 0, false], [-2, 2, true], [4, 2, false], [5, 0, true]];
-    const legPart = (far: boolean) => part(b, (t) => {
-      for (const [x, ph, lf] of legs) {
-        if (lf !== far) continue;
-        const ddx = run ? (x < 0 ? [-2, -1, 1, 1][f] : [2, 1, -1, -1][f]) : legPhase(pose, f, ph, 1);
-        t.line(x, -3 + by, x + ddx, -1, far ? B[2] : B[1]);
-        t.p(x + ddx, -1, HOOF);
+    const root = pose === 'idle' && f === 1 ? 1 : 0; // 鼻で地面を掘る
+    const top = (x: number) => (x <= -3 ? -11 : x <= 0 ? -12 + Math.max(0, x + 1) : x <= 4 ? -10 : -9) + by;
+    const bot = (x: number) => (x >= 6 ? -6 : -5) + by;
+    const legsP = (far: boolean) => part(b, (t) => {
+      for (const [x, ph] of (far ? [[-2, 2], [5, 0]] : [[-3, 0], [4, 2]]) as [number, number][]) {
+        const sw = run ? (x < 0 ? [-2, -1, 1, 1][f] : [2, 1, -1, -1][f]) : legPhase(pose, f, ph, 1);
+        const C = far ? B[2] : B[1];
+        t.line(x, -5 + by, x + sw, -1, C); t.line(x + 1, -5 + by, x + 1 + sw, -2, far ? B[3] : B[2]);
+        t.hl(x + sw - 1, x + sw, -1, HOOF);
       }
     });
-    legPart(true);
+    legsP(true);
     part(b, (t) => {
-      t.ell(1, -5.5 + by, 6.5, 3.5, (_x, y) => (y <= -8 + by ? B[0] : y >= -3 + by ? B[2] : B[1]));
-      for (let x = -3; x <= 5; x += 2) t.p(x, -9 + by, BRISTLE);
-      t.rect(-8, -7 + by + root, 4, 4, B[1]);
-      t.rect(-10, -5 + by + root, 2, 2, SNOUT);
-      t.p(-8, -3 + by + root, TUSK); t.p(-9, -4 + by + root, TUSK);
-      t.p(-6, -6 + by + root, EYE);
-      t.p(-5, -8 + by + root, B[2]); t.p(-4, -9 + by + root, B[2]);
-      t.p(8, -6 + by, B[2]); t.p(9, -5 + by, B[2]);
+      for (let x = -4; x <= 7; x++) for (let y = top(x); y <= bot(x); y++) {
+        let c = B[1];
+        if (y === top(x)) c = B[0];
+        else if (y >= bot(x) - 1) c = B[2];
+        else if (hash(x, y, 71) < 0.18) c = B[2]; // 粗い毛並み
+        t.p(x, y, c);
+      }
+      // たてがみ：肩から背へ逆立つ
+      for (let x = -4; x <= 3; x++) if ((x + 9) % 2 === 0) t.p(x, top(x) - 1, BRISTLE);
+      t.p(8, -9 + by, B[2]); t.p(8, -8 + by, B[2]); // 尾
+      // 頭：肩から前下へ細る楔
+      const r = root;
+      for (let x = -10; x <= -5; x++) {
+        const y0 = -10 + Math.round((x + 5) * -0.6 * -1) + by + r, y1 = -5 + by + r;
+        for (let y = Math.max(y0, -10 + by + r + Math.max(0, -5 - x)); y <= y1; y++) t.p(x, y, y === y1 ? B[2] : x === -10 ? SNOUT : B[1]);
+      }
+      t.p(-11, -6 + by + r, SNOUT); t.p(-11, -5 + by + r, SNOUT);
+      t.p(-9, -7 + by + r, TUSK); t.p(-9, -8 + by + r, TUSK); // 反り上がる牙
+      t.p(-7, -8 + by + r, EYE);
+      t.p(-5, -11 + by + r, B[2]); t.p(-4, -12 + by + r, B[1]); // 耳
     });
-    legPart(false);
+    legsP(false);
     return;
   }
   const lift = pose === 'walk' || pose === 'run' ? (f === 1 ? [1, 0] : f === 3 ? [0, 1] : [0, 0]) : [0, 0];
