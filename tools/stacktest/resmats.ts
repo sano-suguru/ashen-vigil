@@ -63,6 +63,7 @@ export function garbOf(l: Look): Garb3 {
     sleeve: 'cloth', skirt: fem, belt: 'leather', hat: 'none', beard: elder && !fem,
     hair: fem ? (l.hair % 2 === 0 ? 'long' : 'bun') : elder && l.hair % 2 === 0 ? 'bald' : 'short',
   };
+  if (elder && fem) g.capelet = SHAWL; // 老いた女は肩掛け
   switch (job) {
     case 'farmer': g.hat = 'straw'; break;
     case 'gatherer': g.sleeve = 'skin'; g.belt = 'rope'; g.coil = true; break; // むき出しの腕・肩に担ぐ斧・腰の縄
