@@ -17,7 +17,7 @@ export interface FaceState<T extends number = Dir> {
   dir: T;
   /** 最後に見た、本当の向き。 */
   want: T;
-  /** want になった時刻。 */
+  /** want が dir から外れ始めた時刻。 */
   since: number;
   /** 最後に見た歩きのコマ。 */
   frame: number;
@@ -26,10 +26,10 @@ export interface FaceState<T extends number = Dir> {
 /** 描く向きを返す（st は描くたびに引き継ぐ。初めは undefined）。now は秒。 */
 export function steadyDir<T extends number>(st: FaceState<T> | undefined, want: T, walking: boolean, frame: number, now: number): FaceState<T> {
   if (!st) return { dir: want, want, since: now, frame };
-  if (want !== st.want) {
-    st.want = want;
-    st.since = now;
-  }
+  // since は「本当の向きが、描いている向きから外れ始めた時刻」。外れたまま本当の向きが隣どうしで揺れても
+  // （16 方向の境目を歩くと毎コマ変わる）数え直さない。描いている向きに戻ったら数え直す。
+  if (want === st.dir || st.want === st.dir) st.since = now;
+  st.want = want;
   const held = now - st.since;
   if (!walking) st.dir = want;
   else if (st.dir !== want && ((frame !== st.frame && held >= FACE_MIN) || held >= FACE_HOLD)) st.dir = want;

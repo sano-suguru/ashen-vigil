@@ -308,7 +308,7 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
 export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: number, ppu = 1, color = 'rgba(216,176,160,0.62)'): Baked {
   const ck = `trail:${key}:${angle.toFixed(4)}:${ppu}`;
   const hit = bcache.get(ck);
-  if (hit) return hit;
+  if (hit) { bcache.delete(ck); bcache.set(ck, hit); return hit; } // 使った物を新しい側へ
   const c = Math.cos(angle), s = Math.sin(angle);
   const sp = pts.map(({ p, w }) => ({ x: (p[0] * c - p[1] * s) * ppu, y: ((p[0] * s + p[1] * c) * SQ - p[2]) * ppu, w: w * ppu }));
   const pad = 4, x0 = Math.floor(Math.min(...sp.map((q) => q.x - q.w))) - pad, y0 = Math.floor(Math.min(...sp.map((q) => q.y - q.w))) - pad;
@@ -331,6 +331,7 @@ export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: numbe
     }
   const out = { canvas: cv, ax: -x0, ay: -y0, ppu };
   bcache.set(ck, out);
+  if (bcache.size > MAX_BAKED) bcache.delete(bcache.keys().next().value!);
   return out;
 }
 
@@ -341,7 +342,7 @@ export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: numbe
 export function flameSprite(phase: number): Baked {
   const p = ((phase % 4) + 4) % 4, ck = `flame:${p}`;
   const hit = bcache.get(ck);
-  if (hit) return hit;
+  if (hit) { bcache.delete(ck); bcache.set(ck, hit); return hit; } // 使った物を新しい側へ
   const W = 9, H = 10, ox = 3, oy = 8;
   const cv = document.createElement('canvas');
   cv.width = W; cv.height = H;
@@ -362,6 +363,7 @@ export function flameSprite(phase: number): Baked {
   ctx.fillRect(ox + sw, oy - hgt, 1, 1);
   const b = { canvas: cv, ax: ox, ay: oy, ppu: 1 };
   bcache.set(ck, b);
+  if (bcache.size > MAX_BAKED) bcache.delete(bcache.keys().next().value!);
   return b;
 }
 

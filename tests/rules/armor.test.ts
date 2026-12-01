@@ -60,7 +60,7 @@ describe('空の鎧', () => {
     const g = newGame();
     const u = armorAt(g);
     const k = g.knight;
-    u.dir = 0; // こちらを向かせず、騎士は横から
+    u.heading = Math.PI / 2; // 騎士と反対の南を向かせ、騎士は背の側（北）から斬る
     k.x = u.x; k.y = u.y - 14; k.facing = Math.PI / 2;
     u.staggerT = 0;
     const input = (): KnightInput => ({ mx: 0, my: 0, aimX: u.x, aimY: u.y, attack: k.action !== 'attack', block: false, dodge: false, swap: false });

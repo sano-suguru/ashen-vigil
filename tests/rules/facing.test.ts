@@ -51,6 +51,22 @@ describe('描く向き', () => {
     }
   });
 
+  test('新しい向きが隣り合う二つの間で毎コマ揺れても、描く向きは古い向きに残らない', () => {
+    // 16 方向：東（0）へ歩いていた者が南へ曲がり、向きが 3 と 4 の境目で毎コマ入れ替わる。
+    let st: FaceState<number> | undefined;
+    const out: number[] = [];
+    for (let i = 0; i < 120; i++) {
+      const want = i < 30 ? 0 : i % 2 ? 4 : 3;
+      st = steadyDir(st, want, true, Math.floor(i * dt * 4), i * dt);
+      out.push(st.dir);
+    }
+    const at = out.findIndex((d, i) => i >= 30 && d !== 0);
+    expect(at).toBeGreaterThan(30);
+    expect((at - 30) * dt).toBeLessThanOrEqual(FACE_HOLD + dt);
+    // 切り替わった後は、揺れている二つのどちらか（古い 0 には戻らない）。
+    expect(out.slice(at).every((d) => d === 3 || d === 4)).toBe(true);
+  });
+
   test('歩いていない時（立ち止まる・攻撃する）は、すぐその向きになる', () => {
     const dirs: Dir[] = [1, 1, 3, 3, 2];
     expect(shown(dirs, dt, false)).toEqual(dirs);
