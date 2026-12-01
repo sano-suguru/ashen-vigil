@@ -7,7 +7,7 @@ import * as Travel from '../../src/game/travel';
 import { findTarget, promptText } from '../../src/interact';
 import { inRing } from '../../src/game/settlement';
 import { ringR } from '../../src/game/ring';
-import { isGate } from '../../src/game/buildings';
+import { isGate, bodyRect } from '../../src/game/buildings';
 import type { Settlement } from '../../src/game/types';
 import type { Game } from '../../src/game/game';
 import { newGame, run, teleport, place, toDay, fieldSpot, fencedOf, adultOf, addAdults } from '../helpers/game';
@@ -152,7 +152,7 @@ describe('F の札', () => {
   /** 建物の前に立たせて、札の言葉を返す。 */
   function promptAt(g: Game, type: 'storehouse' | 'chapel', sid = g.home.id): string {
     const b = g.buildings.find((o) => o.sid === sid && o.type === type && o.progress >= 1)!;
-    teleport(g, b.x, b.y + b.d / 2 + 4);
+    teleport(g, b.x, bodyRect(b).y1 + 4); // 触る距離は体（壁と軒）の縁から測る
     // 話しかけられる人が近くにいれば札がそちらに取られるので、離しておく。
     for (const r of g.residents) if (Math.hypot(r.x - b.x, r.y - b.y) < 120) { r.x += 400; r.y += 400; }
     for (const n of g.npcs) if (Math.hypot(n.x - b.x, n.y - b.y) < 120) { n.x += 400; n.y += 400; }

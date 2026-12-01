@@ -183,8 +183,11 @@ describe('主人公のした事を語る言葉（§31）', () => {
     const d = g.deeds.find((o) => o.kind === 'altar')!;
     expect(d.hero).toEqual({ rid: hr.id, name: hr.name, knight: false });
     g.lineBag.length = 0;
-    const story = Records.eventStory(g);
-    expect(story).toBe(`${hr.name}という人が${site.name}の祭壇を砕いたと聞いた。`);
+    // 祭壇を砕くと「鎮まった」噂も生まれ、どれを語るかは乱数で選ぶので、語れる噂を全部引き出して確かめる。
+    const stories: string[] = [];
+    for (let st = Records.eventStory(g); st != null && stories.length < 50; st = Records.eventStory(g)) stories.push(st);
+    expect(stories).toContain(`${hr.name}という人が${site.name}の祭壇を砕いたと聞いた。`);
+    for (const st of stories) expect(st).not.toContain('騎士');
   });
 });
 
