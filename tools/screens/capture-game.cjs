@@ -134,6 +134,9 @@ async function partB(p) {
     g.undead.length = 0;
     const mk = (kind, d, s) => g.undead.push({ id: g.id(), kind, x: kx - ox * d - oy * s, y: ky - oy * d + ox * s, dir: 1, hp: 50, maxHp: 70, guard: kind === 'skeleton' ? 30 : 0, maxGuard: kind === 'skeleton' ? 64 : 0, staggerT: 0, attackT: 0, winding: false, cooldown: 0, targetKind: 'none', targetId: -1, anim: Math.random() * 3, moving: true, hurtT: 0, siteId: 0, burnT: 0, deadT: 0, stuckT: 0 });
     mk('zombie', 24, 4); mk('zombie', 34, -22); mk('skeleton', 44, 20); mk('zombie', 62, -6); mk('zombie', 80, 26); mk('wraith', 20, -60);
+    mk('bloated', 58, 44);
+    // 膨れ屍が破れた跡の瘴気（設計書 §28）
+    { const gx = kx - ox * 40 + oy * 46, gy = ky - oy * 40 - ox * 46; g.gas.push({ x: gx, y: gy, r: 40, t: 2, life: 8, hit: [] }); g.addFx({ kind: 'gas', x: gx, y: gy, z: 4, life: 8 }); }
     for (let i = 0; i < 20; i++) g.update(1 / 30, null);
     const z = g.undead[0];
     g.knight.x = kx; g.knight.y = ky;

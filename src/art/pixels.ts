@@ -25,7 +25,7 @@ export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' 
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type KnightPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
 export type ResidentPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
-export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight';
+export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated';
 /** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */
 export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';
 export type UndeadPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
@@ -318,6 +318,8 @@ interface Garb {
   pouch?: boolean; coil?: boolean;
   /** 肩を覆う短いケープ（鐘つき）。 */
   capelet?: Ramp;
+  /** 腹が膨れて張り出す（膨れ屍）。 */
+  belly?: boolean;
   /** 腰に吊った薬草の束（薬師）。 */
   herbs?: boolean;
   hat: 'none' | 'straw' | 'hood' | 'cowl' | 'kettle' | 'horned' | 'cap' | 'scarf' | 'brim';
@@ -666,10 +668,12 @@ function drawTorso(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number, p
   const waist = (y: number): number => (r.tw >= 3 && y - ys >= Math.ceil(r.torso / 2) && y < hipY ? Math.max(1, Math.floor(r.tw / 3)) : r.tw >= 5 && y - ys >= 3 && y < hipY ? 1 : 0);
   for (let y = ys; y < hipY; y++) {
     // 肩はなで肩に（上の一段を細く）、腰へ絞る。
-    const k = waist(y) + (r.tw >= 3 && v !== 1 && y === ys ? 1 : 0);
+    // 膨れた腹：胴の下半分が横（横向きでは前）へ張り出す。くびれは作らない。
+    const bulge = g.belly ? Math.max(0, Math.round(3.4 * Math.sin(Math.PI * (0.5 + ((y - ys) / (hipY - ys) - 0.72) * 0.85)))) : 0; // いちばん張るのは腹（胴の下 3 割）
+    const k = (g.belly ? 0 : waist(y)) - bulge + (r.tw >= 3 && v !== 1 && y === ys ? 1 : 0);
     // 横から見た曲がった背：上の三段を前へ出し、背中を丸く張り出させる。
     const hunch = v === 1 && r.stoop > 0 && y < ys + 3 ? r.stoop : 0;
-    const a0 = x0 + k - hunch, a1 = x1 - (v === 1 ? 0 : k) + (hunch && y === ys + 1 ? 1 : 0);
+    const a0 = x0 + k - hunch, a1 = x1 - (v === 1 ? (g.belly ? -Math.min(1, bulge) : 0) : k) + (hunch && y === ys + 1 ? 1 : 0);
     for (let x = a0; x <= a1; x++) {
       let c = S[1];
       if (x === a0) c = S[0];
@@ -1845,6 +1849,52 @@ function drawBones(b: Buf): void {
   });
 }
 
+// 膨れ屍（設計書 §28）：水と腐れでふくれた死者。屍者より背は低く（約 22）、腹が横に張り出す。
+// 暗い灰緑の肌に黒ずんだ筋と斑、裂けて張りつめた服。小さな頭が肩に埋まり、細い腕がだらりと下がる。
+const BLOAT = ramp('#5c6858', 0.24, 0.34);
+const BLOAT_ARM = ramp('#4a5547', 0.2, 0.32); // 腕は胴より一段暗く（胴に溶けないように）
+const BLOAT_VEIN = hex('#3b4640');
+const BLOAT_SPOT = hex('#4f5a49');
+const BLOAT_RAG = ramp('#4a4438', 0.18, 0.3);
+const BLOAT_G: Garb = {
+  // 腹は服が裂けて肌が出る（服の切れ端は肩と腰だけ）。
+  skin: BLOAT, hair: ramp('#2e2a24'), hairStyle: 'short', shirt: BLOAT, sleeve: BLOAT_ARM, hand: BLOAT_ARM, pants: BLOAT_RAG, boots: ramp('#2a2520'),
+  belly: true, hat: 'none', face: 'zombie',
+};
+// 背丈 22：脚が短く、胴が太い。腕も膨れて太い。
+const RIG_BLOAT: Rig = { leg: 8, torso: 9, head: 5, neck: 1, tw: 4, hw: 2, armW: 2, legW: 3, armLen: 8, stoop: 0, k: 1.1 };
+
+/** 破れてしぼんだ跡（倒れた姿）：地に広がった皮と服の切れ端。 */
+function drawBloated(b: Buf, _v: View, _pose: UndeadPose, _f: number): void {
+  const B = BLOAT;
+  part(b, (t) => {
+    t.ell(0, -2, 8, 2.4, (x, y) => (hash(x, y, 81) < 0.15 ? BLOAT_SPOT : y <= -3 ? B[1] : B[2]));
+    t.ell(-6, -3, 2, 1.6, B[1]);
+    t.p(-7, -3, SLIT);
+    for (let x = -3; x <= 4; x += 2) t.p(x, -3, BLOAT_RAG[1]);
+  });
+}
+
+/** 膨れた腹の黒ずんだ筋と斑（肌の色の上にだけ置く）。 */
+function bloatMarks(b: Buf, v: View): void {
+  const d = b.d, ox = b.ox, oy = b.oy;
+  const isSkin = (x: number, y: number) => {
+    const i = ((y + oy) * b.w + x + ox) * 4;
+    return d[i + 3] > 0 && BLOAT.slice(0, 3).some((c) => d[i] === c[0] && d[i + 1] === c[1] && d[i + 2] === c[2]);
+  };
+  // 肩に残った服の切れ端（裂けて腹は出ている）
+  const ys = -8 - 9; // 胴の上端（RIG_BLOAT の脚 8・胴 9）
+  for (let x = -6; x <= 5; x++) for (let y = ys; y <= ys + 2; y++) {
+    if (!isSkin(x, y) || (y === ys + 2 && hash(x, 3, 87) < 0.5) || (y === ys + 1 && hash(x, 4, 87) < 0.2)) continue;
+    b.p(x, y, y === ys ? BLOAT_RAG[0] : BLOAT_RAG[1]);
+  }
+  if (v === 3) return;
+  for (const [x, y, c] of [[-2, -12, BLOAT_VEIN], [-1, -11, BLOAT_VEIN], [-1, -10, BLOAT_VEIN], [2, -13, BLOAT_VEIN], [3, -12, BLOAT_VEIN], [-3, -9, BLOAT_SPOT], [1, -10, BLOAT_SPOT], [0, -12, BLOAT_SPOT]] as [number, number, Col][]) {
+    const xx = v === 1 ? x - 2 : x;
+    if (isSkin(xx, y)) b.p(xx, y, c);
+  }
+}
+
 function drawBonePile(b: Buf): void {
   // 骸骨兵の崩れた跡：骨の山に、錆びた剣・割れた盾・転がった兜
   part(b, (t) => drawItem(t, 'rsword', -9, -2, 5, 1, 'hang', basePose()));
@@ -1936,6 +1986,15 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
   const v: View = dir === 2 ? 1 : (dir as View);
   if (kind === 'wraith') {
     drawWraith(b, v, pose, f);
+  } else if (kind === 'bloated') {
+    if (pose === 'down') drawBloated(b, v, pose, f);
+    else {
+      // 腕は膨れて重く、だらりと下がる（掴みかかるのは攻撃の時だけ）。
+      const ps = undeadPose('zombie', v, pose, f);
+      if (pose === 'walk' || pose === 'idle' as UndeadPose) { ps.R = ps.L = 'hang'; ps.swing = [0, 0]; }
+      drawHuman(b, BLOAT_G, RIG_BLOAT, v, ps, dir === 2);
+      bloatMarks(b, v);
+    }
   } else if (lord) {
     drawAltarLord(b, dir, pose, f); // 専用の描き方（lord.ts）
   } else if (pose === 'down') {

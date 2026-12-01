@@ -211,7 +211,7 @@ function swingHit(g: Game): void {
         continue;
       }
     }
-    strikeByHero(true);
+    strikeByHero(true, k.offhand === 'torch');
     damageUndead(g, u, dmg, Math.cos(a) * 10, Math.sin(a) * 10);
     strikeByHero(false);
     // 溺れ屍は斬られると泥を撒き、騎士の足を少し遅くする。
@@ -278,7 +278,7 @@ export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, b
   }
   applyDamage(g, dmg);
   // 騎士でない者は、屍者に噛まれると住民と同じく感染することがある（§26 F）。
-  if (!k.dead && !Hero.sworn(g) && by === 'zombie') {
+  if (!k.dead && !Hero.sworn(g) && (by === 'zombie' || by === 'bloated')) {
     const r = Hero.heroOf(g);
     if (r) maybeInfect(g, r);
   }

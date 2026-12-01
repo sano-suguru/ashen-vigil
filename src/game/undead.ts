@@ -51,7 +51,12 @@ export const USTATS: Record<UndeadKind, UStat> = {
   altarlord: { name: '祭壇の主', hp: 420, guard: 0, speed: 18, dmg: 30, bdmg: 14, wind: 1.0, cd: 1.6, range: 30, cost: 8 },
   // 行方知れずの騎士の成れの果て（設計書 §19）。盾で構え、重く斬る。
   deadknight: { name: '屍騎士', hp: 300, guard: 90, speed: 22, dmg: 24, bdmg: 6, wind: 0.6, cd: 1.3, range: 24, cost: 8 },
+  // 膨れ屍（設計書 §28）：屍者より硬く遅く、柵や扉を押し破る力が強い。倒れると破れて瘴気を撒く。
+  bloated: { name: '膨れ屍', hp: 110, guard: 0, speed: 10, dmg: 12, bdmg: 7, wind: 0.9, cd: 1.3, range: 18, cost: 2 },
 };
+
+/** 膨れ屍の瘴気（設計書 §28）。 */
+export const GAS = { r: 40, life: 8, infect: 0.4 };
 
 /** 変わり種の名前（設計書 §19）。 */
 export const VARIANT_NAMES: Record<UndeadVariant, string> = { drowned: '溺れ屍', ashen: '灰被り', frost: '凍え屍', thorn: '枝絡み' };
@@ -252,7 +257,7 @@ export function endNight(g: Game): string {
   return t;
 }
 
-function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): UndeadKind {
+export function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): UndeadKind {
   const age = ageOf(g, s);
   const mods = g.world.mods;
   const r = g.rng.next();
@@ -262,6 +267,9 @@ function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): UndeadKin
   const pS = 0.25 * mods.skeletonMul * (site?.biome === B_BATTLE ? 2 : 1);
   if (age >= 6 - mods.earlyWraith && r < Math.min(0.6, pW)) return 'wraith';
   if (age >= 4 - mods.earlySkeleton && r < Math.min(0.85, Math.min(0.6, pW) + pS)) return 'skeleton';
+  // 膨れ屍：沼から来る群れでは屍者の枠の 2 割、ほかの土地でも 6 日目からまれに（設計書 §28）。
+  const pB = site?.biome === B_SWAMP ? 0.2 : age >= 6 ? 0.05 : 0;
+  if (pB > 0 && g.rng.chance(pB)) return 'bloated';
   return 'zombie';
 }
 
@@ -701,7 +709,7 @@ function resolveAttack(g: Game, u: Undead): void {
   if (u.targetKind === 'knight' && !gone(k)) {
     if (dist(u.x, u.y, k.x, k.y) < st.range + 6) hurtKnight(g, dmg, u.x, u.y, 1, u.kind);
     else g.play('swing', u.x, u.y, 0.5);
-    if (u.kind === 'zombie' && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
+    if ((u.kind === 'zombie' || u.kind === 'bloated') && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
     return;
   }
   if (u.targetKind === 'npc') {
@@ -778,14 +786,50 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   if (u.hp <= 0) kill(g, u, true);
 }
 
-/** 主人公の一太刀で倒したか（一生の印を数えるため）。 */
-let heroStrike = false;
-export function strikeByHero(on: boolean): void {
+/** 主人公の一太刀で倒したか（一生の印を数えるため）。fire は松明を持っての一太刀（膨れ屍が破れない）。 */
+let heroStrike = false, heroFire = false;
+export function strikeByHero(on: boolean, fire = false): void {
   heroStrike = on;
+  heroFire = on && fire;
+}
+
+/** 膨れ屍が破れて、瘴気が広がる（設計書 §28）。 */
+export function burst(g: Game, x: number, y: number): void {
+  g.gas.push({ x, y, r: GAS.r, t: 0, life: GAS.life, hit: [] });
+  g.addFx({ kind: 'gas', x, y, z: 4, life: GAS.life });
+  g.play('door_break', x, y, 0.5);
+}
+
+/** 瘴気：中にいる住民は一つの瘴気につき一度、感染の見込みを引く。騎士は中で足が遅くなる。 */
+export function updateGas(g: Game, dt: number): void {
+  if (!g.gas.length) return;
+  for (const c of g.gas) {
+    c.t += dt;
+    const hero = Hero.heroOf(g);
+    for (const r of g.residents) {
+      if (!r.alive || r === hero || r.inside != null || r.infectedDay != null || c.hit.includes(r.id)) continue;
+      if (Math.abs(r.x - c.x) > c.r || dist(r.x, r.y, c.x, c.y) > c.r) continue;
+      c.hit.push(r.id);
+      if (g.rng.chance(GAS.infect)) Funeral.infect(g, r);
+    }
+    const k = g.knight;
+    if (!k.dead && dist(k.x, k.y, c.x, c.y) < c.r) {
+      k.slowT = Math.max(k.slowT ?? 0, 0.3);
+      // 騎士は不死なので感染しない。騎士でない主人公は住民と同じく感染することがある（§26 F）。
+      if (hero && !Hero.sworn(g) && hero.infectedDay == null && !c.hit.includes(hero.id)) {
+        c.hit.push(hero.id);
+        if (g.rng.chance(GAS.infect)) Funeral.infect(g, hero);
+      }
+    }
+  }
+  g.gas = g.gas.filter((c) => c.t < c.life);
 }
 
 function kill(g: Game, u: Undead, byHand: boolean): void {
   const byHero = heroStrike;
+  // 膨れ屍は、手で倒されると破れて瘴気を撒く。火（松明を持った騎士のとどめ・夜明けの光）なら焼け崩れる。
+  if (u.kind === 'bloated' && byHand && !(byHero && heroFire)) burst(g, u.x, u.y);
+  else if (u.kind === 'bloated' && byHand) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 8, life: 1 });
   u.deadT = 0.01;
   u.hp = 0;
   u.winding = false;

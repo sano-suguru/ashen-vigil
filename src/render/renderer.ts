@@ -883,7 +883,7 @@ export class Renderer {
     const dead = u.deadT > 0;
     if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : 5);
     let pose: 'walk' | 'attack' | 'guard' | 'stagger' | 'down' = 'walk';
-    let frame = Math.floor(u.anim * (u.kind === 'zombie' ? 4 : 6));
+    let frame = Math.floor(u.anim * (u.kind === 'zombie' || u.kind === 'bloated' ? 4 : 6));
     if (dead) pose = 'down';
     else if (u.staggerT > 0) pose = 'stagger';
     else if (u.winding) { pose = 'attack'; frame = u.attackT < 0.6 * 0.8 ? 0 : 1; }
@@ -1083,6 +1083,19 @@ export class Renderer {
             ctx.fillStyle = `rgba(118,112,104,${a * 0.45})`;
             ctx.beginPath();
             ctx.ellipse(s.x + ox, s.y + oy - 6 * z, r * 0.7, r * 0.42, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          break;
+        }
+        case 'gas': {
+          // 膨れ屍の瘴気：病んだ緑の靄が地面を這って広がり、ゆっくり薄れる（設計書 §28。半径 40）。
+          const r = (16 + Math.min(1, p * 6) * 26) * z;
+          const a = 0.6 * (1 - p * p);
+          for (let i = 0; i < 6; i++) {
+            const ox = Math.cos(i * 1.3 + time * 0.5) * r * 0.4, oy = Math.sin(i * 1.9 + time * 0.4) * r * 0.2;
+            ctx.fillStyle = `rgba(${96 + (i % 2) * 18},${118 + (i % 3) * 8},74,${a * 0.4})`;
+            ctx.beginPath();
+            ctx.ellipse(s.x + ox, s.y + oy - 4 * z, r * 0.62, r * 0.34, 0, 0, Math.PI * 2);
             ctx.fill();
           }
           break;
