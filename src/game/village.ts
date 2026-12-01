@@ -174,21 +174,25 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
   return best;
 }
 
-/** 足場の下に水や物（木・岩・廃墟）があるか。足場を 6 おきに調べる。 */
+/** 足場を調べる間隔。groundCheck は、これが升目（CELL）より細かいことを前提にする。 */
+const GROUND_STEP = 6;
+
+/** 足場の下に水や物（木・岩・廃墟）があるか。足場を GROUND_STEP おきに調べる。 */
 export function blockedGround(g: Game, x: number, y: number, w: number, d: number): boolean {
-  for (let yy = y - d / 2; yy <= y + d / 2; yy += 6)
-    for (let xx = x - w / 2; xx <= x + w / 2; xx += 6)
+  for (let yy = y - d / 2; yy <= y + d / 2; yy += GROUND_STEP)
+    for (let xx = x - w / 2; xx <= x + w / 2; xx += GROUND_STEP)
       if (g.world.baseNav[g.world.cellOf(xx, yy)] !== 0) return true;
   return false;
 }
 
 /**
  * blockedGround と同じ答えを、(x0, y0)〜(x1, y1) の中だけ速く出す（置き場所探しは候補が数千あるため）。
- * 6 おきに調べる点は升目（8）より細かいので、調べる升目は「最初の点の升目から最後の点の升目まで」の四角になる。
+ * 調べる点（GROUND_STEP おき）は升目（CELL）より細かいので、調べる升目は「最初の点の升目から最後の点の升目まで」の四角になる。
  * そこで、塞がった升目の数を四角の範囲で一度だけ累積しておき、候補ごとには四隅の引き算で答える。
- * 範囲の外にはみ出す問いは blockedGround に任せる。
+ * 範囲の外にはみ出す問いは blockedGround に任せる。間隔が升目より粗ければ、升目を飛ばすので、すべて blockedGround に任せる。
  */
 export function groundCheck(g: Game, x0: number, y0: number, x1: number, y1: number): (x: number, y: number, w: number, d: number) => boolean {
+  if (GROUND_STEP >= CELL) return (x, y, w, d) => blockedGround(g, x, y, w, d);
   const nav = g.world.baseNav;
   const col = (x: number) => clampCell(Math.floor(x / CELL), GRID_W);
   const row = (y: number) => clampCell(Math.floor(y / CELL), GRID_H);
@@ -206,7 +210,7 @@ export function groundCheck(g: Game, x0: number, y0: number, x1: number, y1: num
   // 調べる最後の点（blockedGround の繰り返しと同じ足し方で、同じ値になる）。
   const last = (a: number, b: number) => {
     let v = a;
-    while (v + 6 <= b) v += 6;
+    while (v + GROUND_STEP <= b) v += GROUND_STEP;
     return v;
   };
   return (x, y, w, d) => {
