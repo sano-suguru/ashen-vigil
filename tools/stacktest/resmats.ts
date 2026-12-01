@@ -46,6 +46,8 @@ export interface Garb3 {
   broad?: boolean;
   /** 腰の道具袋（大工）。 */
   pouch?: boolean;
+  /** 肩を覆う短いケープ（鐘つきの紫・老いた女の肩掛け）。色の組の番号（CAPE か SHAWL）。 */
+  capelet?: number;
   /** 背負子（行商人）。 */
   pack?: boolean;
   /** 背の矢筒（狩人）。 */
@@ -69,6 +71,7 @@ export function garbOf(l: Look): Garb3 {
     case 'watchman': g.shirt = 0x6e6349; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break; // 綿入れ・鍋兜・槍
     case 'gravekeeper': g.robe = true; g.shirt = 0x2e2b30; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'hood'; g.hatCol = 0x2e2b30; g.belt = 'rope'; break; // 黒い長衣と頭巾・鋤
     case 'peddler': g.pack = true; g.hat = 'brim'; g.hatCol = 0x3b3a37; break; // 平たいつばの旅の帽子・背負子・杖
+    case 'bellringer': g.capelet = CAPE; g.belt = 'rope'; g.coil = true; break; // 肩のケープ・手鐘・腰の縄
     case 'hunter': g.hat = 'hood'; g.hatCol = 0x4d5338; g.quiver = true; break; // 緑の頭巾・背の矢筒・左手の弓
     default: break;
   }
@@ -122,6 +125,7 @@ export function matsOf(l: Look): Mat[] {
   M[ROBE] = M[CLOTH]; M[ROBE_D] = M[CLOTH_D];
   const G = garbOf(l);
   if (G.hatCol != null) setPair(M, HOOD, G.hatCol, 0.22, 0.34);
+  if (G.capelet === CAPE) setPair(M, CAPE, 0x4d3b52, 0.22, 0.3); // 鐘つきのくすんだ紫
   if (G.apronCol != null) setPair(M, APRON, G.apronCol, 0.22, 0.34);
   if (G.shirt != null) setPair(M, SHIRT, G.shirt, 0.22, 0.34);
   M[SHAWL] = { r: ramp(0x37333a, 0.2, 0.3) };

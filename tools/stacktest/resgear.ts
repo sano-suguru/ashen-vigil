@@ -3,7 +3,7 @@
 import { Part, hsh, add, lerp3, type V3 } from './kit';
 import {
   SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
-  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD,
+  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE,
 } from './resmats';
 import type { Ctx, Rig, ResPose } from './resident3d';
 import type { Look } from './resmats';
@@ -55,6 +55,7 @@ export function rigJob(l: Look, pose: ResPose, f: number): Rig {
     case 'watchman': return rigWatch(l, pose, f);
     case 'gravekeeper': return rigGrave(l, pose, f);
     case 'peddler': return rigPeddler(l, pose, f);
+    case 'bellringer': return rigBell(l, pose, f);
     default: return rest(l);
   }
 }
@@ -214,6 +215,18 @@ function rigPeddler(l: Look, pose: ResPose, f: number): Rig {
     case 'walk': { const s = walk(r, l, f, false); r.handR = add(r.handR, [0, -s * 0.9, 0.2]); r.tool = [-0.06, 0.1 + s * 0.22, -1]; break; }
     case 'work': case 'attack': swing(r, pose, f, dz); r.reach = 7.4; break; // 振る時は杖の中ほどを握る
     case 'down': r.handR = [-3.9, 0.6, 12.0 + dz]; r.tool = [0, 0.04, -1]; r.noBasket = true; break;
+  }
+  return r;
+}
+
+/** 鐘つき：手鐘はふだん右手に下げる。働く：振り上げて鳴らす → 前の低い所へ振り下ろす。攻撃は振る道具の姿。 */
+function rigBell(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9;
+  r.tool = [-0.45, 0.25, -1]; // 下げた鐘は体の外へ（脚に隠れないように）
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.7 : 0; break;
+    case 'walk': { const s = walk(r, l, f); r.tool = [-0.45, 0.25 - s * 0.4, -1]; break; }
+    case 'work': case 'attack': swing(r, pose, f, dz); break;
   }
   return r;
 }
@@ -654,6 +667,7 @@ export function rod(c: Ctx, part: Part, a: V3, b: V3, col: number, rad = 0.6): v
 // ---------------------------------------------------------------------------------------------
 
 export function gearOf(c: Ctx): void {
+  if (c.G.capelet) capelet(c, c.G.capelet);
   switch (c.l.job) {
     case 'gatherer': axe(c); break;
     case 'hunter': quiver(c); bow(c); break;
@@ -662,6 +676,7 @@ export function gearOf(c: Ctx): void {
     case 'watchman': spear(c); break;
     case 'gravekeeper': spade(c); break;
     case 'peddler': if (!c.g.noBasket) pack(c); stick(c, c.g.reach); break;
+    case 'bellringer': bell(c); break;
     default: break;
   }
 }
@@ -862,4 +877,47 @@ function pack(c: Ctx): void {
     m.cap(Part.Extra, T([sd * 2.4, 0.2, sho + 0.75]), T([sd * 2.8, 1.6, sho - 2.4]), 0.45, LEATHER_D);
   }
   rod(c, Part.Extra, T([-2.55, -1.95, belt + 1.0]), T([2.55, -1.95, belt + 1.0]), WOOD, 0.62); // 横木
+}
+
+/**
+ * 肩を覆う短いケープ（鐘つき・老いた女の肩掛け）：首から肩を包み、腕の付け根の下まで下りる。前は少し短い
+ * （ドット絵：前の裾が一段短い）。裾の一回りは暗い一段。腕を上げても肩に残る。M は色の組の中の色（次の番号が暗い色）。
+ */
+function capelet(c: Ctx, M: number): void {
+  const { m, Ti, sho, fem } = c;
+  const k = fem ? 0.92 : 1;
+  m.fill(Part.Body, [-6, -6, sho - 4], [6, 6, sho + 2], (x, y, z) => {
+    const [lx, ly, lz] = Ti(x, y, z);
+    const top = sho + 1.2, bot = sho - 2.9 + (ly > 0.6 ? 0.55 : 0);
+    if (lz > top || lz < bot) return 0;
+    const t = Math.min(1, (top - lz) / 2.4); // 0 首 … 1 肩の下
+    const hw = (1.9 + Math.min(1, t * 1.6) * 2.75 + Math.max(0, sho - 1.2 - lz) * 0.15) * k, hd = 1.75 + Math.min(1, t * 1.8) * 0.85;
+    const q = (lx / hw) ** 2 + ((ly + 0.05) / hd) ** 2;
+    if (q > 1 || (q < 0.5 && lz < sho - 0.2)) return 0;
+    if (ly > 0.2 && lz > sho + 0.55 && Math.abs(lx) < 1.25) return 0; // 首の前の開き
+    return lz < bot + 0.6 ? M + 1 : M;
+  });
+}
+
+/**
+ * 手鐘：短い木の柄の先に青銅の鐘。鐘はいつも口を下に吊る（ドット絵：柄だけを傾け、鐘はまっすぐ）。
+ * 口の縁は明るく張り出し、口の下に鉄の舌がのぞく。
+ */
+function bell(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR;
+  const top = add(hd, scale(td, 2.3));
+  rod(c, Part.ItemR, add(hd, scale(td, -0.8)), top, WOOD);
+  const bt = add(top, [0, 0, td[2] < 0 ? 0.3 : 0.6]); // 鐘の頂
+  m.fill(Part.ItemR, add(bt, [-2.5, -2.5, -3.4]), add(bt, [2.5, 2.5, 0.6]), (x, y, z) => {
+    const dz = bt[2] - z; // 0 頂 … 3.3 口
+    if (dz < -0.5 || dz > 3.3) return 0;
+    const rr = Math.hypot(x - bt[0], y - bt[1]);
+    // ドット絵の鐘は幅 5・高さ 4 と、手より大きい。見下ろしでも鐘の形が読めるよう大きめに。
+    const rad = dz < 0 ? 0.7 : 1.0 + dz * 0.33 + (dz > 2.6 ? 0.35 : 0);
+    if (rr > rad) return 0;
+    if (dz > 1.4 && rr < rad - 0.75) return 0; // 口の中は空ける
+    return dz > 2.6 ? GOLD : BRONZE;
+  });
+  m.ell(Part.ItemR, add(bt, [0, 0, -3.5]), 0.55, 0.55, 0.55, IRON_D); // 舌
 }

@@ -11,4 +11,5 @@ export const LOOKS: Record<string, [string, Look]> = {
   watchman: ['見張り（大人の女）', { sex: 'f', age: 'adult', job: 'watchman', hair: 0, skin: 2, cloth: 3 }],
   gravekeeper: ['墓守（大人の男）', { sex: 'm', age: 'adult', job: 'gravekeeper', hair: 2, skin: 1, cloth: 2 }],
   peddler: ['行商人（大人の女）', { sex: 'f', age: 'adult', job: 'peddler', hair: 4, skin: 3, cloth: 3 }],
+  bellringer: ['鐘つき（大人の男）', { sex: 'm', age: 'adult', job: 'bellringer', hair: 3, skin: 0, cloth: 5 }],
 };
