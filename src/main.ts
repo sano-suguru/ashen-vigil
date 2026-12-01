@@ -112,7 +112,7 @@ ui.onVolume = (v) => {
 };
 input.onGesture = () => audio.unlock();
 
-// 画面の効果（光・にじみ・ぼかし・霧）と fps の表示。URL に ?fps を付けても fps が出る。
+// 画面の効果（光・にじみ・霧）と fps の表示。URL に ?fps を付けても fps が出る。
 ui.fxAvailable = !!renderer.post;
 try {
   const fx = localStorage.getItem('ashen-vigil-fx');

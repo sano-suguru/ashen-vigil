@@ -1,4 +1,4 @@
-// 画面の効果（光・にじみ・ぼかし・霧）を比べる：同じ場面を「効果：切／低／高」で撮り、並べた画像を作る。
+// 画面の効果（光・にじみ・霧）を比べる：同じ場面を「効果：切／低／高」で撮り、並べた画像を作る。
 // 「切」は第1段階と同じ描き方（場面に闇を重ねるだけ）。設定の「画面の効果」と同じ切り替え。
 // 先に npm run dev を起動しておく。出力は tools/atmos/out/。並べる処理は compose.py（Pillow）。
 const { chromium } = require('playwright');
@@ -57,7 +57,7 @@ const MODES = ['off', 'low', 'high'];
   await scene('1_day', () => {
     const { game: g, renderer: r } = window.__av;
     g.body.x = g.world.vx + 20; g.body.y = g.world.vy + 60; g.body.offhand = 'shield';
-    r.cam.fit(innerHeight); r.cam.rotIndex = 1; r.cam.angle = Math.PI / 4;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 1; r.cam.angle = Math.PI / 4;
   });
   await scene('2_dusk', () => {
     const { game: g, renderer: r } = window.__av;
@@ -65,7 +65,7 @@ const MODES = ['off', 'low', 'high'];
     while (window.__time.darkness(g.clock) < 0.5 && n++ < 100000) { window.__upd(1 / 30, null); g.body.hp = 100; }
     g.undead.length = 0; g.banner = null;
     g.body.x = g.world.vx - 30; g.body.y = g.world.vy + 50; g.body.offhand = 'torch';
-    r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0;
   });
   await scene('3_night', () => {
     const { game: g, renderer: r } = window.__av;
@@ -73,7 +73,7 @@ const MODES = ['off', 'low', 'high'];
     while (window.__time.darkness(g.clock) < 0.98 && n++ < 100000) { window.__upd(1 / 30, null); g.body.hp = 100; }
     g.undead.length = 0; g.banner = null;
     g.body.x = g.world.vx; g.body.y = g.world.vy + 40; g.body.offhand = 'torch';
-    r.cam.fit(innerHeight); r.cam.rotIndex = 7; r.cam.angle = -Math.PI / 4;
+    r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 7; r.cam.angle = -Math.PI / 4;
   });
   await scene('4_raid', () => {
     const { game: g, renderer: r } = window.__av;
@@ -86,7 +86,7 @@ const MODES = ['off', 'low', 'high'];
     mk('zombie', 24, 4); mk('zombie', 34, -22); mk('skeleton', 44, 20); mk('zombie', 62, -6); mk('zombie', 80, 26); mk('wraith', 20, -50);
     const z = g.undead[0];
     g.body.facing = Math.atan2(z.y - ky, z.x - kx);
-    r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0;
+    r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0;
   });
 
   // 重さの目安：各段階で 4 秒間のフレーム間隔を測る（GPU のない環境では、段階どうしの比較にしか使えない）。
