@@ -8,6 +8,8 @@ import { skeleton, skTrail, SK_POSES } from './skeleton';
 import { knight, knTrail, knFlame, KN_POSES, type Off } from './knight3d';
 import { knightSprite } from '../../src/art/knight';
 import { resident, RES_POSES, FARMER, HERBALIST, BOY } from './resident3d';
+import { LOOKS } from './reslooks';
+import type { Look } from './resmats';
 import { residentSprite, type ResidentPose } from '../../src/art/pixels';
 import type { KnightPose } from '../../src/art/pixels';
 import { undeadSprite, type Dir, type Sprite, type UndeadPose } from '../../src/art/pixels';
@@ -45,6 +47,14 @@ const knightEntry = (off: Off, name: string): Entry => ({
   trailColor: 'rgba(236,230,210,0.6)', // ドット絵の騎士の軌跡（ARC）と同じ白
 });
 
+const resEntry = (name: string, look: Look): Entry => ({
+  name,
+  poses: RES_POSES,
+  model: (p, f, r) => resident(look, p as never, f, r),
+  sprite: (d, p, f) => residentSprite(look as never, d, p as ResidentPose, f),
+  poseName: RES_POSE,
+});
+
 export const ENTRIES: Record<string, Entry> = {
   skeleton: {
     name: '骸骨兵',
@@ -75,6 +85,7 @@ export const ENTRIES: Record<string, Entry> = {
     sprite: (d, p, f) => residentSprite(BOY, d, p as ResidentPose, f),
     poseName: RES_POSE,
   },
+  ...Object.fromEntries(Object.entries(LOOKS).map(([k, [name, look]]) => [k, resEntry(name, look)])),
   knight: knightEntry('shield', '騎士'),
   'knight-torch': knightEntry('torch', '騎士（松明）'),
 };

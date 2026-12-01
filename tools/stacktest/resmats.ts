@@ -1,0 +1,106 @@
+// 住民の色（素材）と見た目の選び方。色は pixels.ts と同じ（SKINS・HAIRS・CLOTHS・PANTS・務めごとの色）。
+// 素材の番号は、体の組み立て（resident3d.ts）と務めの持ち物（resgear.ts）で共に使う。
+import { ramp, mix, type Mat } from './kit';
+
+export const SKINS = [0xd6b090, 0xbf8f6e, 0x98694b, 0x7a5540];
+export const HAIRS = [0x3a2c24, 0x4a3524, 0x6c4a2c, 0x92744a, 0x7a3a24, 0x5c5249];
+export const CLOTHS = [0x55443a, 0x3e4653, 0x474f36, 0x6a5838, 0x57322c, 0x6c6658];
+export const PANTS = [0x3a3029, 0x302e2c, 0x3a352b, 0x2c3038];
+const GREY_HAIR = 0xb9b4aa;
+
+export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'none';
+export interface Look { sex: 'm' | 'f'; age: 'adult' | 'child' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
+
+// 素材の番号（0 は空き）。
+export const SKIN = 1, SKIN_SH = 2, HAIR = 3, CLOTH = 4, CLOTH_D = 5, PANTS_M = 6, BOOTS = 7, BELT = 8, STRAW = 9, STRAW_D = 10, WOOD = 11, IRON = 12, BUCKLE = 14;
+export const APRON = 15, APRON_D = 16, SCARF = 17, SCARF_D = 18, ROPE = 19, HERB = 20, HERB_L = 21, STEEL = 22;
+// 務めの装い（採集人から先）。上着の色を務めの色に替える時は SHIRT・SHIRT_D を使う（CLOTH はいつも服の色）。
+export const SHIRT = 23, SHIRT_D = 24, ROPE_D = 25, HAIR_D = 26, IRON_D = 27, LEATHER = 28, LEATHER_D = 29, LINEN = 30, LINEN_D = 31;
+export const HOOD = 32, HOOD_D = 33, GOLD = 34, BRONZE = 35, HOT = 36, EMBER = 37, SMOKE = 38, STRING = 39, CAPE = 40, CAPE_D = 41;
+export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46;
+
+/** 務めの装い。pixels.ts の lookGarb と同じ選び方。 */
+export interface Garb3 {
+  /** 上着の色（ふだんは服の色。見張りの綿入れ・祓い手の黒い上着など）。 */
+  shirt?: number;
+  /** 袖：服の色・肌（むき出しの腕）・別の色。 */
+  sleeve: 'cloth' | 'skin' | 'shirt' | 'hood';
+  skirt: boolean;
+  hair: 'short' | 'long' | 'bun' | 'bald';
+  beard: boolean;
+  belt: 'leather' | 'rope';
+  hat: 'straw' | 'scarf' | 'hood' | 'cowl' | 'cap' | 'kettle' | 'brim' | 'none';
+  /** 頭巾・帽子の色。 */
+  hatCol?: number;
+  coil?: boolean;
+}
+
+export function garbOf(l: Look): Garb3 {
+  const fem = l.sex === 'f', elder = l.age === 'elder', child = l.age === 'child';
+  const job: Job = child ? 'none' : l.job;
+  const g: Garb3 = {
+    sleeve: 'cloth', skirt: fem, belt: 'leather', hat: 'none', beard: elder && !fem,
+    hair: fem ? (l.hair % 2 === 0 ? 'long' : 'bun') : elder && l.hair % 2 === 0 ? 'bald' : 'short',
+  };
+  switch (job) {
+    case 'farmer': g.hat = 'straw'; break;
+    case 'gatherer': g.sleeve = 'skin'; g.belt = 'rope'; g.coil = true; break; // むき出しの腕・肩に担ぐ斧・腰の縄
+    case 'herbalist': g.belt = 'rope'; g.hat = 'scarf'; break;
+    default: break;
+  }
+  return g;
+}
+
+export function matsOf(l: Look): Mat[] {
+  const M: Mat[] = [];
+  const skin = SKINS[l.skin % 4];
+  const hairC = l.age === 'elder' ? mix(HAIRS[l.hair % 6], GREY_HAIR, 0.7) : HAIRS[l.hair % 6];
+  M[SKIN] = { r: ramp(skin, 0.2, 0.3) };
+  M[SKIN_SH] = { r: ramp(mix(skin, 0x1a120e, 0.3), 0.15, 0.3) }; // つばの影に入った顔
+  M[HAIR] = { r: ramp(hairC, 0.2, 0.32) };
+  M[HAIR_D] = { r: ramp(mix(hairC, 0x1a120e, 0.25), 0.18, 0.3) }; // 髪の束の間・毛先
+  M[CLOTH] = { r: ramp(CLOTHS[l.cloth % 6]) };
+  M[CLOTH_D] = { r: ramp(mix(CLOTHS[l.cloth % 6], 0x1a120e, 0.18)) }; // 裾の縁・縫い目
+  M[PANTS_M] = { r: ramp(PANTS[l.cloth % 4], 0.18, 0.3) };
+  M[BOOTS] = { r: ramp(0x4a3727, 0.2, 0.3) };
+  M[BELT] = { r: ramp(0x6a4a2f) };
+  M[BUCKLE] = { r: ramp(0x8d8a80, 0.3, 0.3) };
+  M[STRAW] = { r: ramp(0xae955c, 0.25, 0.3) };
+  M[STRAW_D] = { r: ramp(0x8c7646, 0.2, 0.3) };
+  M[WOOD] = { r: ramp(0x7a5a37) };
+  M[IRON] = { r: ramp(0x686a70, 0.3, 0.36) };
+  M[IRON_D] = { r: ramp(0x4a4b51, 0.22, 0.3) };
+  M[APRON] = { r: ramp(0x5b6e40, 0.22, 0.32) }; // HERB_G
+  M[APRON_D] = { r: ramp(mix(0x5b6e40, 0x1a120e, 0.25), 0.2, 0.3) }; // 前掛けの裾・紐
+  M[SCARF] = { r: ramp(0x8a9466, 0.2, 0.3) };
+  M[SCARF_D] = { r: ramp(mix(0x8a9466, 0x1a120e, 0.3), 0.2, 0.3) }; // 三角巾の額の縁
+  M[ROPE] = { r: ramp(0x8c8064) };
+  M[ROPE_D] = { r: ramp(mix(0x8c8064, 0x1a120e, 0.3)) }; // 縄の巻きの間
+  M[HERB] = { r: ramp(0x5b6e40, 0.22, 0.32) };
+  M[HERB_L] = { r: ramp(mix(0x5b6e40, 0xc8d890, 0.25), 0.2, 0.3) }; // 若い葉
+  M[STEEL] = { r: [0xe4e0d4, 0xb2aea4, 0x807c74, 0x58544e] }; // 研いだ刃（pixels.ts の STEEL）
+  M[LEATHER] = { r: ramp(0x6a4a2f) };
+  M[LEATHER_D] = { r: ramp(mix(0x6a4a2f, 0x1a120e, 0.3)) };
+  M[LINEN] = { r: ramp(0x867e69) };
+  M[LINEN_D] = { r: ramp(mix(0x867e69, 0x1a120e, 0.25)) };
+  M[GOLD] = { r: ramp(0xa48848, 0.25, 0.32) };
+  M[BRONZE] = { r: ramp(0x9c7a3c, 0.3, 0.32) };
+  M[HOT] = { r: ramp(0xd8662c), flat: 0xd8662c, glow: true }; // 焼けた鉄
+  M[EMBER] = { r: ramp(0xf08a40), flat: 0xf08a40, glow: true }; // 香炉の火
+  M[SMOKE] = { r: ramp(0xc8c4b8), dither: true };
+  M[STRING] = { r: ramp(0xd8d0b8, 0.2, 0.25) }; // 弓の弦
+  M[FEATHER] = { r: ramp(0xb8b0a0, 0.2, 0.3) }; // 矢羽
+  // 上着の色：務めの色があればそれ、なければ服の色。
+  M[SHIRT] = M[CLOTH]; M[SHIRT_D] = M[CLOTH_D];
+  M[HOOD] = M[CLOTH]; M[HOOD_D] = M[CLOTH_D];
+  M[CAPE] = M[CLOTH]; M[CAPE_D] = M[CLOTH_D];
+  M[ROBE] = M[CLOTH]; M[ROBE_D] = M[CLOTH_D];
+  M[SHAWL] = { r: ramp(0x37333a, 0.2, 0.3) };
+  M[SHAWL_D] = { r: ramp(mix(0x37333a, 0x1a120e, 0.3), 0.2, 0.3) };
+  return M;
+}
+/** 色の組（中の色と、縁・襞の暗い色）を素材の番号へ入れる。 */
+export function setPair(M: Mat[], at: number, c: number, hi = 0.22, lo = 0.34): void {
+  M[at] = { r: ramp(c, hi, lo) };
+  M[at + 1] = { r: ramp(mix(c, 0x1a120e, 0.22), Math.max(0.15, hi - 0.04), lo) };
+}
