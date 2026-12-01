@@ -1930,9 +1930,12 @@ const BLOAT_G: Garb = {
 const RIG_BLOAT: Rig = { leg: 8, torso: 9, head: 5, neck: 1, tw: 4, hw: 2, armW: 2, legW: 3, armLen: 8, stoop: 0, k: 1.1 };
 
 // 屍馬（設計書 §28）：戦で死んだ馬の骸。腐れた皮の下に肋が浮き、たてがみは抜け落ち、腐れた馬具の切れ端が残る。目は白く濁る。
-const HORSE = ramp('#4b4038', 0.22, 0.34);
-const HORSE_RIB = ramp('#8f8670', 0.24, 0.34);
-const HORSE_EYE = hex('#cfd0bf');
+// 皮は黒に近い炭色に沈め、骨（淡い）と裂けた肉（暗い赤）と光る目だけを浮かせる。
+const HORSE = ramp('#363234', 0.24, 0.34);
+const HORSE_RIB = ramp('#a59c82', 0.28, 0.34);
+const HORSE_FLESH = ramp('#6e2a24', 0.18, 0.32); // 皮が裂けてのぞく肉
+const HORSE_EYE = hex('#e8f2d4');
+const HORSE_GLOW = hex('#d8eec0', 110);
 const HORSE_TACK = hex('#2f241b');
 
 /** 屍馬の絵。横向き（左向き）は鹿と同じく形を一つずつ置く。肩の高さは騎士の胸ほど（約 19）。 */
@@ -2006,10 +2009,26 @@ function drawHorse(b: Buf, v: View, pose: UndeadPose, f: number): void {
         if (hash(x, y, 93) < 0.05) c = H[3];
         t.p(x, y, c);
       }
-      // 落ちくぼんだ脇腹の肋（淡く）
-      for (let x = -4; x <= 2; x++) for (let y = top(x) + 2; y <= bot(x) - 3; y++) t.p(x, y, H[3]);
-      for (const rx of [-3, 0]) t.line(rx, top(rx) + 2, rx - 1, bot(rx) - 3, withA(R[2], 130));
-      // 尻の肉が抜けて、骨盤と腿の骨がのぞく
+      // 脇腹の皮が裂け、暗い赤の肉の中に白い肋が浮く
+      const FL = HORSE_FLESH;
+      // 裂け目：楕円の、縁の不揃いな傷（毛布の縞に見えないよう、形は崩す）
+      const wy = (top(-1) + bot(-1)) / 2 + 0.5;
+      t.ell(-1, wy, 4.6, 3.2, (x, y, u, w) => {
+        const r = u * u + w * w;
+        if (r > 0.7 && hash(x, y, 95) < 0.45) return null;
+        return r > 0.75 ? FL[1] : w < -0.4 ? FL[0] : w > 0.5 ? FL[3] : FL[2];
+      });
+      // 肋：弓なりに曲がって、傷の中に浮く（長さも不揃い）
+      for (const [rx, len] of [[-3, 3], [-1, 4], [1, 3]] as [number, number][]) {
+        for (let i = 0; i < len; i++) {
+          const y = Math.round(wy - 1.5 + i), x = rx - Math.round(((i - 1) * (i - 1)) / 3);
+          t.p(x, y, i === 0 ? R[0] : R[1]);
+        }
+      }
+      // 首の付け根と肩にも、裂けた肉
+      for (const [x, y] of [[-8, -17], [-7, -17], [-8, -16], [-9, -15], [-7, -15]]) t.p(x, y + by + tilt(x), (x + y) % 2 ? FL[1] : FL[2]);
+      // 尻の肉が抜けて、骨盤と腿の骨がのぞく（縁は裂けた赤い肉）
+      t.rect(4, top(4) + 1, 5, 4, HORSE_FLESH[2]);
       t.rect(5, top(5) + 1, 3, 3, H[3]);
       t.p(6, top(6) + 1, B[1]); t.p(7, top(7) + 2, B[1]); t.p(5, top(5) + 3, B[2]); t.line(6, top(6) + 3, 6, bot(6) - 1, B[2]);
       // 腹から裂けて垂れた皮（歩くと揺れる）
@@ -2049,7 +2068,7 @@ function drawHorse(b: Buf, v: View, pose: UndeadPose, f: number): void {
         }
       }
       const ex = Math.round(px + dx * 2 + 0.7), ey = Math.round(py + dy * 2 + 0.7);
-      t.p(ex, ey, SLIT); t.p(ex + 1, ey, HORSE_EYE); // 眼窩と白く濁った目
+      t.p(ex, ey, SLIT); t.p(ex + 1, ey, HORSE_EYE); t.p(ex + 1, ey - 1, HORSE_GLOW); t.p(ex + 2, ey, HORSE_GLOW); // 眼窩と、うっすら光る濁った目
       t.p(Math.round(px + 1), py - 1, H[1]); t.p(Math.round(px + 2), py - 2, H[2]); // 耳（片方は千切れている）
       // 外れかけた下顎：口元から少し離れて垂れ、歯がのぞく
       const mx = Math.round(px + dx * L), my = Math.round(py + dy * L);
@@ -2081,6 +2100,8 @@ function drawHorse(b: Buf, v: View, pose: UndeadPose, f: number): void {
       t.vl(-1, -17 + by + lift, -13 + by + lift, R[1]);
       t.rect(-2, -27 + by + lift * 2, 3, 9, H[1]); t.hl(-2, 0, -27 + by + lift * 2, H[0]);
       t.p(-2, -24 + by + lift * 2, HORSE_EYE); t.p(0, -24 + by + lift * 2, HORSE_EYE);
+      t.p(-2, -25 + by + lift * 2, HORSE_GLOW); t.p(0, -25 + by + lift * 2, HORSE_GLOW);
+      t.p(-3, -16 + by + lift, HORSE_FLESH[2]); t.p(1, -15 + by + lift, HORSE_FLESH[2]); // 胸の裂け目
       t.hl(-2, 0, -19 + by + lift * 2, SLIT); // 鼻面の先
       t.p(-3, -28 + by + lift * 2, H[2]); t.p(1, -28 + by + lift * 2, H[2]); // 耳
       t.hl(-2, 0, -22 + by + lift * 2, HORSE_TACK);
