@@ -21,8 +21,9 @@ import { wormHead, wormSeg, WM_POSES, SEG_POSES } from './worm3d';
 import { tree, root, TR_POSES, ROOT_POSES } from './tree3d';
 import { beetle, BT_POSES } from './beetle3d';
 import { armor, AR_POSES } from './armor3d';
+import { animal, AN_POSES, type AnKind } from './animal3d';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroOff } from './hero3d';
-import { heroSprite, corpseSprite, risenSprite, wormSegSprite, rootSprite } from '../../src/art/pixels';
+import { heroSprite, corpseSprite, risenSprite, wormSegSprite, rootSprite, animalSprite, type AnimalPose } from '../../src/art/pixels';
 import type { Look } from './resmats';
 import { residentSprite, type ResidentPose } from '../../src/art/pixels';
 import type { KnightPose } from '../../src/art/pixels';
@@ -118,6 +119,16 @@ const risenEntry = (name: string, look: Look): Entry => ({
   poseName: UNDEAD_POSE,
 });
 
+const ANIMAL_POSE: Record<string, string> = { idle: '立つ', walk: '歩き', run: '走る', down: '倒れ' };
+/** 野の動物一体（ドット絵は animalSprite）。 */
+const animalEntry = (kind: AnKind, name: string, idle2: string, extra: Partial<Entry> = {}): Entry => ({
+  name, poses: AN_POSES,
+  model: (p, f, r) => animal(kind, p as never, f, r),
+  sprite: (d, p, f) => animalSprite(kind, d, p as AnimalPose, f),
+  poseName: { ...ANIMAL_POSE, idle: `立つ（二つ目は${idle2}）` },
+  ...extra,
+});
+
 export const ENTRIES: Record<string, Entry> = {
   skeleton: {
     name: '骸骨兵',
@@ -188,6 +199,7 @@ export const ENTRIES: Record<string, Entry> = {
   beetle: undeadEntry('beetle', '墓虫', BT_POSES, (p, f, r) => beetle(p as never, f, r)),
   armor: undeadEntry('armor', '中身のない鎧', AR_POSES, (p, f, r) => armor(p as never, f, r), { size: 1.3, poseName: { ...UNDEAD_POSE, stagger: '崩れる' } }),
   wraith: undeadEntry('wraith', '亡霊', WR_POSES, (p, f, r) => wraith(p as never, f, r)),
+  deer: animalEntry('deer', '鹿', '草を食む', { size: 1.3 }),
   hanged: {
     name: '吊られ屍',
     poses: [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]],
@@ -315,6 +327,7 @@ function spin(c: HTMLCanvasElement, kind: string, e: Entry) {
     const angle = (-i / 64) * Math.PI * 2;
     const atk = i % 16 >= 12; // 一回りの間に、ときどき振る
     let pose = atk ? 'attack' : 'walk', f = atk ? Math.min(2, i % 16 - 12) : Math.floor(i / 2) & 3;
+    if (atk && !e.poses.some((q) => q[0] === 'attack')) [pose, f] = ['run', i % 16 - 12]; // 攻撃のない動物は、ときどき駆ける
     if (!e.poses.some((q) => q[0] === 'walk')) { // 歩きのない絵（亡骸など）は、すべての姿を順に回す
       const rows = e.poses.flatMap(([p, n]) => Array.from({ length: n }, (_, k) => [p, k] as const));
       [pose, f] = rows[Math.floor(i / 8) % rows.length];

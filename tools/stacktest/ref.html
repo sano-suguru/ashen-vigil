@@ -1,17 +1,19 @@
 <!doctype html><html><head><meta charset="UTF-8"></head><body style="margin:0;background:#2b2a22"><canvas id="c"></canvas>
 <script type="module">
 // 今のドット絵の姿を、すべての姿 × 4 方向で大きく並べる（作り込む前の見本）。?kind=skeleton&z=8
-import { undeadSprite, residentSprite, heroSprite, corpseSprite, risenSprite } from '/src/art/pixels.ts';
+import { undeadSprite, residentSprite, heroSprite, corpseSprite, risenSprite, animalSprite } from '/src/art/pixels.ts';
 import { knightSprite, knightCorpseSprite } from '/src/art/knight.ts';
 const q = new URLSearchParams(location.search), kind = q.get('kind') || 'skeleton', Z = +(q.get('z') || 8);
 const KN = kind === 'knight' || kind === 'knight-torch';
 // 住民：?kind=res&sex=m&age=adult&job=farmer&hair=1&skin=1&cloth=0
 const RES = kind === 'res' || kind === 'sick';
 // 主人公：?kind=hero&off=shield&weapon=tool（住民の見た目の引数も使う）。起き上がった屍者：?kind=risen。
+// 動物：?kind=deer|rabbit|boar
+const ANIMAL = kind === 'deer' || kind === 'rabbit' || kind === 'boar';
 const HERO = kind === 'hero', RISEN = kind === 'risen', off = q.get('off') || 'shield', weapon = q.get('weapon') || 'tool';
 const look = { sex: q.get('sex') || 'm', age: q.get('age') || 'adult', job: q.get('job') || 'farmer', hair: +(q.get('hair') || 1), skin: +(q.get('skin') || 1), cloth: +(q.get('cloth') || 0) };
-const poses = HERO ? [['idle', 2], ['walk', 4], ['attack', 3], ['block', 1], ['dodge', 1], ['hurt', 1], ['down', 1]] : RISEN ? [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]] : RES ? [['idle', 2], ['walk', 4], ['work', 2], ['attack', 3], ['down', 1]] : KN ? [['idle', 2], ['walk', 4], ['attack', 3], ['block', 1], ['dodge', 1], ['hurt', 1], ['down', 1]] : [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
-const spr = (d, pose, f) => HERO ? heroSprite(look, off, weapon, d, pose, f) : RISEN ? risenSprite(look, d, pose, f) : RES ? residentSprite(look, d, pose, f, kind === 'sick') : KN ? knightSprite(kind === 'knight' ? 'shield' : 'torch', d, pose, f) : undeadSprite(kind, d, pose, f);
+const poses = ANIMAL ? [['idle', 2], ['walk', 4], ['run', 4], ['down', 1]] : HERO ? [['idle', 2], ['walk', 4], ['attack', 3], ['block', 1], ['dodge', 1], ['hurt', 1], ['down', 1]] : RISEN ? [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]] : RES ? [['idle', 2], ['walk', 4], ['work', 2], ['attack', 3], ['down', 1]] : KN ? [['idle', 2], ['walk', 4], ['attack', 3], ['block', 1], ['dodge', 1], ['hurt', 1], ['down', 1]] : [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+const spr = (d, pose, f) => ANIMAL ? animalSprite(kind, d, pose, f) : HERO ? heroSprite(look, off, weapon, d, pose, f) : RISEN ? risenSprite(look, d, pose, f) : RES ? residentSprite(look, d, pose, f, kind === 'sick') : KN ? knightSprite(kind === 'knight' ? 'shield' : 'torch', d, pose, f) : undeadSprite(kind, d, pose, f);
 const cols = poses.reduce((a, p) => a + p[1], 0), cw = 24 * Z, rh = 40 * Z;
 const c = document.getElementById('c'); c.width = cols * cw; c.height = 4 * rh + 30;
 const ctx = c.getContext('2d'); ctx.imageSmoothingEnabled = false;
