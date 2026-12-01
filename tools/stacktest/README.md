@@ -1,0 +1,59 @@
+# 人物を積み重ねで描く試し（tools/stacktest）
+
+ゲーム本体には入っていない、見た目の試し。人物とアンデッドを、建物と同じスプライトスタッキング（ボクセルを層ごとに回して重ねる）で描くとどうなるかを、今のドット絵と並べて見比べる。設計書 §12 は「騎士・住民・アンデッド：4 方向の 2D ドット絵」なので、ゲームに入れるかは全員を作り終えてから決める（ユーザーと決めた進め方）。
+
+## 進め方（ユーザーと決めたこと）
+
+- 一体ずつ本気で作り込む。一体できたらページを作って見せ、ユーザーが確かめてから次へ進む。
+- 順番は、よく見る物から：骸骨兵 → 騎士 → 住民（大人の男・女・子ども・老人。務めごとに一体ずつ、髪・肌・服は決まった物で。色の違いは最後にまとめて）→ ほかのアンデッド → 動物。
+- 姿はすべて作る（今のドット絵にある姿と同じだけ）。
+- 色は今のドット絵（`src/art/pixels.ts`・`src/art/knight.ts`）と同じ色・同じ 4 段（明・中・陰・深い陰）を使う。
+- **住民の目は描かない。**顔は肌の色と帽子の影だけで見せる。アンデッドの光る目と騎士の兜の切れ込みは、その者の印なので残す。
+
+## できた物
+
+| 一体 | ファイル | ページ（claude.ai の Artifact） |
+|---|---|---|
+| 屍者（最初の試し。焼き方は古いまま） | `zombie2.ts`・`zpage.ts`・`zombie.html` | https://claude.ai/artifact/UFz2e3NnCMfoiF4E7ZiV2r |
+| 骸骨兵 | `skeleton.ts` | https://claude.ai/artifact/McZ9GSjTSvkFk4N4QqMPmA |
+| 騎士（盾・松明） | `knight3d.ts` | https://claude.ai/artifact/Cqkb3qi9XGYzp8S3hERShU |
+| 住民 1：大人の男の農夫 | `resident3d.ts` | https://claude.ai/artifact/Ec68MVnPvb21CSrpa8tGcw |
+
+次は住民 2：女（薬師）。`resident3d.ts` の体の組み立て（脚・上着・帯・腕・首・頭・髪）に、務めごとの帽子・道具・前掛けを足していく形にしてある。
+
+## ファイル
+
+- `kit.ts`：共通の道具。立体（`Model`：ワールドの単位で box・ell・cap・disk・fill で組む。1 単位＝r ボクセル）、寝かせる（`laid`）、焼き込み（`bake`）、画面の上に描く軌跡（`bakeTrail`）と炎（`flameSprite`）。
+- `skeleton.ts`・`knight3d.ts`・`resident3d.ts`：一体ずつの立体と姿（`rigOf` で姿ごとの手足の位置を決め、`build` で組む）。
+- `mpage.ts`・`model.html`：一体ずつ見比べる画面。`ENTRIES` に一体ずつ登録する。
+  - `model.html?kind=farmer`：回して見る（姿を選べる）
+  - `?view=sheet`：すべての姿（今のドット絵 4 方向と、積み重ね 8 方向）
+  - `?view=scene`：ゲームの大きさ（拡大 2.6×2）で並べた場面
+  - `?view=spin`：連番用（歩いて回り、ときどき振る）
+  - `?view=big&pose=idle&f=0`：一つの姿を大きく（作り込みの確かめ用）
+- `ref.html`：今のドット絵の見本を、すべての姿 × 4 方向で大きく並べる（`?kind=skeleton`・`?kind=knight`・`?kind=res&job=farmer&sex=m&age=adult` など）。作り込む前にまずこれで見本を見る。
+- `capture.cjs`：`node tools/stacktest/capture.cjs model:farmer sheet scene` で `out/farmer-sheet.png` などを撮る。
+- `gif.cjs`：`node tools/stacktest/gif.cjs model:farmer spin` で連番を `out/farmer-spin/` に撮る（GIF は Python の PIL でまとめる）。
+- `shot.cjs`：一つの画面を撮る（`?view=big` の確かめ用）。
+- `mkpage.py`・`notes/`：一体ぶんのページを 1 枚の HTML にする。`python3 tools/stacktest/mkpage.py farmer 農夫 tools/stacktest/notes/farmer-notes.html` → `out/farmer-stack.html`。注記は `notes/<kind>-notes.html`（`<!--more-->` の前が冒頭、後ろが表の下。`{img:ファイル名}` で out/ の画像を埋め込む）。
+- どれも先に `npm run dev`（ポート 5173）を起動しておく。`out/` は .gitignore。
+- そのほか：`people.ts`・`page.ts`（最初のざっとした試し）、`facing.ts`・`headings.*`（向きのちらつきを数えた道具）。
+
+## 作り込みで分かったこと（次の一体でも守る）
+
+- **焼き方**：縦が半分につぶれるので、1 画素の行に奥行きのボクセルが 2 列入る。2 点で拾って手前を取る（1 点だと薄い物が角度で消える）。`kit.ts` の `bake` に入っている。
+- **手足・刃・柄は 2 ボクセルの太さ**（半径 0.85〜1.0）。1 ボクセルだと回した時に点線になる。細さは縁取りと色の段で出す。
+- **薄い板（盾・つば）は 1 ボクセルより厚く**（1.2〜1.8）。斜めや垂れた板は、層の間に穴が空いて透ける。
+- **部位を分ける**（`Part`）。内側の線は別の部位の境目に引くので、腕・脚・道具を別の部位にすると読みやすい。
+- **動きの跡と炎は立体にしない**。振りの軌跡（`bakeTrail`）と松明の炎（`flameSprite`）は画面の上に描く。立体の薄い板だと、多くの向きから線にしか見えない。振りは斜めや水平にすると、どの向きからも形が見える。
+- **見下ろしの角度に合わせて、ドット絵の誇張を立体で置き直す**：盾は少し前へ向けて大きめに、麦わら帽子は少し後ろへ傾けて顔をのぞかせる。ドット絵はほぼ目の高さから描いているが、積み重ねは建物と同じ見下ろし。
+- **倒れ**は立ち姿を `laid` で仰向けに寝かせる。剣や鍬は体に沿わせてから寝かせる（斜めのままだと突き出す）。
+- 怯みの赤みは `bake` の `tint`、軌跡の色は `ENTRIES` の `trailColor`。
+
+## 確かめ方
+
+1. `ref.html` で今のドット絵の見本を見る。色は `pixels.ts`（`lookGarb`・`residentPose`・`drawHuman` など）を読む。
+2. 立体を組み、`?view=big` で一つの姿を大きく見ながら直す。
+3. `capture.cjs` で sheet と scene を撮って、すべての姿を見る。
+4. `gif.cjs` と `mkpage.py` でページを作り、Artifact として公開してユーザーに見せる。
+5. 型の確かめ：`npx tsc --ignoreConfig --noEmit --strict --target es2022 --module esnext --moduleResolution bundler --lib es2022,dom --skipLibCheck tools/stacktest/mpage.ts`（tools はリポジトリの tsconfig に含まれていない）。
