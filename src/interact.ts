@@ -578,6 +578,7 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
     body.push(b.broken ? '壊れていて使えない。大工が直すのを待つしかない。' : `傷み具合：${pct >= 95 ? 'しっかりしている' : pct >= 70 ? '少し傷んでいる' : pct >= 40 ? 'ひどく傷んでいる' : '今にも崩れそうだ'}（${pct}%）`);
   }
   if (b.type === 'farm') body.push(`実り：${Math.floor((b.growth ?? 0) * 100)}%`);
+  if (b.type === 'farm' && b.evict) body.push('新しい柵の線に縄が張られている。次の刈り入れを済ませたら取り払われる。');
   const opts: DialogOption[] = [];
   // 畑の世話・刈り入れ（§26 E）。
   if (b.type === 'farm' && b.progress >= 1) {

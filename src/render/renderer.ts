@@ -799,6 +799,8 @@ export class Renderer {
     const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
     const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
     this.drawModel(def.model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE);
+    // 新しい柵の線にかかる畑：四隅に杭を打ち、縄を張る（設計書 §6）。
+    if (b.type === 'farm' && b.evict) this.ropeStakes(b);
     // 篝火と見張り台の炎。
     if ((b.type === 'brazier' || b.type === 'watchtower') && b.progress >= 1 && !b.broken && darkness(g.clock) > 0.05) {
       this.flame(b.x, b.y, b.type === 'brazier' ? 11 : 62, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
@@ -807,6 +809,36 @@ export class Renderer {
     if (b.progress >= 1 && b.hp < b.maxHp && b.maxHp < 9000 && Math.hypot(g.knight.x - b.x, g.knight.y - b.y) < 140) {
       const s = this.cam.toScreen(b.x, b.y, 6);
       this.bar(s.x, s.y, 18 * this.cam.zoom, b.hp / b.maxHp, '#7a3b2a', b.broken ? '#3a3633' : '#9c8040');
+    }
+  }
+
+  /** 畑の周りに打った杭と、杭のあいだにたるませて張った縄。 */
+  private ropeStakes(b: Building): void {
+    const ctx = this.ctx, z = this.cam.zoom;
+    const hw = b.w / 2 + 3, hd = b.d / 2 + 3;
+    // 四隅と、長い辺の真ん中に杭。
+    const ring = [[-hw, -hd], [0, -hd], [hw, -hd], [hw, hd], [0, hd], [-hw, hd]];
+    const pts = ring.map(([dx, dy]) => this.cam.toScreen(b.x + dx, b.y + dy, 0));
+    const top = 7 * z, tie = 5 * z;
+    // 縄（杭の上の方に結び、あいだでたるむ）。
+    ctx.strokeStyle = '#8f8160';
+    ctx.lineWidth = Math.max(1, z * 0.7);
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], c = pts[(i + 1) % pts.length];
+      ctx.moveTo(a.x, a.y - tie);
+      ctx.quadraticCurveTo((a.x + c.x) / 2, (a.y + c.y) / 2 - tie + 3 * z, c.x, c.y - tie);
+    }
+    ctx.stroke();
+    // 杭。
+    for (const p of pts) {
+      const x = Math.round(p.x - z), y = Math.round(p.y - top), w = Math.max(2, Math.ceil(2 * z)), h = Math.ceil(top);
+      ctx.fillStyle = '#3e3022';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#8a7350';
+      ctx.fillRect(x, y, Math.max(1, Math.ceil(z)), h);
+      ctx.fillStyle = '#b39a6c';
+      ctx.fillRect(x, y, w, Math.max(1, Math.ceil(z)));
     }
   }
 
