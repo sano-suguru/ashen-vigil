@@ -1390,7 +1390,7 @@ export class Renderer {
     const sc = W / this.canvas.width;
     dc.globalCompositeOperation = 'source-over';
     dc.clearRect(0, 0, W, H);
-    dc.fillStyle = `rgba(6,7,13,${dk * 0.94})`;
+    dc.fillStyle = `rgba(4,8,26,${dk * 0.8})`;
     dc.fillRect(0, 0, W, H);
     dc.globalCompositeOperation = 'destination-out';
     const lights = lightSources(g);
