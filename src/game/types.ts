@@ -286,6 +286,8 @@ export interface Trip {
   back?: boolean;
   /** 行商人と連れ立って歩く（道中の夜に襲われにくい）。 */
   guarded?: boolean;
+  /** 川を渡れずに足止めされた日（水が引くか凍るのを待っている）。 */
+  stuck?: number;
 }
 
 export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite' | 'cleanse';

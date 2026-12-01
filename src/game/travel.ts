@@ -1,12 +1,12 @@
 // 旅：開拓者・移り住む人・流れ者が、集落の外を歩いて行き来する。騎士は案内・護衛できる。設計書 §3・§5・§14。
 // 旅人は、騎士の近くでは経路の上を一歩ずつ歩き、遠くでは同じ経路を数字で進む（描かないだけで、歩く速さは同じ）。
 import type { Game } from './game';
-import type { Resident, Settlement, TripKind, PersonRecord } from './types';
+import type { Resident, Settlement, Trip, TripKind, PersonRecord } from './types';
 import { dist } from '../core/math';
-import { findPath, cellCenter } from '../world/nav';
+import { findPath, cellCenter, sameLand } from '../world/nav';
 import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H } from './constants';
 import { personLabel, JOB_NAMES, WANDERER_STORIES } from './lines';
-import { chapelOf, inRing, settlementAt, nearestSettlement, found, roomFor } from './settlement';
+import { chapelOf, inRing, settlementAt, nearestSettlement, found, roomFor, canReach } from './settlement';
 import { housingCapacity } from './village';
 import { isStanding } from './buildings';
 import * as Residents from './residents';
@@ -33,7 +33,10 @@ export function followers(g: Game): Resident[] {
   return g.residents.filter((r) => r.alive && r.trip?.follow);
 }
 
-/** 旅の経路（世界の格子の上）。見つからなければ空（まっすぐ歩く）。 */
+/** 川を渡れずに足止めされた旅人が、行き先を変えるまで待つ日数。 */
+export const WAIT_DAYS = 3;
+
+/** 旅の経路（世界の格子の上）。見つからなければ空（同じ陸の上なら、まっすぐ歩く。別の陸なら岸で待つ）。 */
 function longPath(g: Game, x: number, y: number, tx: number, ty: number): number[] {
   return findPath(g.world, x, y, tx, ty, -1, 400000) ?? [];
 }
@@ -59,7 +62,9 @@ function retarget(g: Game, r: Resident, to: Settlement): void {
   t.to = to.id;
   t.tx = to.x;
   t.ty = to.y;
+  t.stuck = undefined;
   r.path = longPath(g, r.x, r.y, to.x, to.y);
+  checkedAt.delete(t);
 }
 
 /** 集落の住民になる。 */
@@ -98,7 +103,7 @@ function residentsAccept(g: Game, s: Settlement): boolean {
 function moveOn(g: Game, r: Resident, not: Settlement | undefined): void {
   const t = r.trip!;
   t.waitAt = undefined;
-  const others = g.settlements.filter((o) => !o.fallen && o !== not && dist(o.x, o.y, r.x, r.y) < 3000);
+  const others = g.settlements.filter((o) => !o.fallen && o !== not && dist(o.x, o.y, r.x, r.y) < 3000 && canReach(g, r.x, r.y, o));
   if (!others.length) {
     r.alive = false;
     r.deathDay = g.clock.day;
@@ -126,18 +131,23 @@ function arrive(g: Game, r: Resident): void {
     }
     // 開けなかった：近くの集落に身を寄せる。
     t.kind = 'migrant';
-    const s = nearestSettlement(g, r.x, r.y);
+    const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && canReach(g, r.x, r.y, o)) ?? nearestSettlement(g, r.x, r.y);
     if (s) retarget(g, r, s);
     return;
   }
   const s = g.settlement(t.to);
   if (!s || s.fallen) {
-    const o = nearestSettlement(g, r.x, r.y, (x) => !x.fallen && x.id !== t.from);
+    const o = nearestSettlement(g, r.x, r.y, (x) => !x.fallen && x.id !== t.from && canReach(g, r.x, r.y, x));
     if (o) retarget(g, r, o);
     else moveOn(g, r, undefined);
     return;
   }
-  if (t.kind === 'migrant') { join(g, r, s, `${s.name}に移り住んだ。`); return; }
+  if (t.kind === 'migrant') {
+    // 行商の途中で行き先を変えた人は、背負ってきた荷を移り住む集落に納める。
+    if (r.carrying) { s.stock[r.carrying.res] += r.carrying.amt; r.carrying = null; }
+    join(g, r, s, `${s.name}に移り住んだ。`);
+    return;
+  }
   if (t.kind === 'peddler') { peddlerArrive(g, r, s); return; }
   // 流れ者：主人公の集落では、主人公が決められる時（騎士か、「話す」60 以上。§26 I）は門の外で待つ。ほかは住民が決める。
   if (s.id === g.boundSid && heroDecides(g)) {
@@ -278,6 +288,8 @@ export function spawnWanderer(g: Game): Resident | null {
     const k = g.world.cellOf(x, y);
     if (g.world.baseNav[k] !== 0) continue;
     if (g.settlements.some((s) => !s.fallen && dist(s.x, s.y, x, y) < RING_R + 200)) continue;
+    // 行き先の集落へ歩いて行ける所に生む（川向こうの、渡れない側には生まない）。
+    if (!sameLand(g.world, x, y, to.x, to.y)) continue;
     // 身の上は、始まる前の歴史のどの町から来たかで決める（くじ袋。設計書 §17）。
     const town = drawTown(g);
     const jobs: Job[] = ['farmer', 'gatherer', 'hunter', 'carpenter', 'watchman', 'priest', 'blacksmith'];
@@ -340,6 +352,72 @@ function joinsHere(r: Resident, s: Settlement): boolean {
   return s.id !== t.from;
 }
 
+// ---- 川を渡れない時（足止め） ----
+
+/** 旅ごとに、どの地形の版で行き先までのつながりを確かめたか（保存しない。読み込んだ旅は最初のコマで確かめ直す）。 */
+const checkedAt = new WeakMap<Trip, number>();
+
+/**
+ * 行き先へ歩いて行けるか確かめる（地形の版が変わった時と、旅の始めだけ）。
+ * 行けなければ岸で待ち、WAIT_DAYS 日待っても渡れなければ行き先を変える。歩いてよければ true。
+ */
+function roadOpen(g: Game, r: Resident): boolean {
+  const t = r.trip!, w = g.world;
+  if (checkedAt.get(t) !== w.baseVersion) {
+    checkedAt.set(t, w.baseVersion);
+    if (!sameLand(w, r.x, r.y, t.tx, t.ty)) {
+      if (t.stuck == null) stopAtBank(g, r);
+    } else if (t.stuck != null) {
+      // 水が引いた・川が凍った：また歩き出す。
+      t.stuck = undefined;
+      g.note(r, '川を渡れるようになり、また歩き出した。');
+      r.path = longPath(g, r.x, r.y, t.tx, t.ty);
+    } else if (r.path.some((k) => w.waterBlocks(w.ground[k]))) {
+      // 経路の浅瀬が渡れなくなったが、橋で回り道できる。
+      r.path = longPath(g, r.x, r.y, t.tx, t.ty);
+    }
+  }
+  if (t.stuck == null) return true;
+  // 待ちくたびれたら行き先を変える（歩き出すのは次のコマから）。
+  if (g.clock.day - t.stuck >= WAIT_DAYS) giveUp(g, r);
+  return false;
+}
+
+/** 足止めされた：渡れない所の手前（岸）まで経路を切り詰めて、そこで待つ。 */
+function stopAtBank(g: Game, r: Resident): void {
+  const t = r.trip!, w = g.world;
+  t.stuck = g.clock.day;
+  const cut = r.path.findIndex((k) => w.baseNav[k] !== 0 && w.propCell[k] < 0);
+  if (cut >= 0) r.path = r.path.slice(0, cut);
+  else r.path = [];
+  const dest = t.to >= 0 ? g.settlement(t.to)?.name ?? '行き先' : '行き先';
+  g.note(r, `${dest}へ向かう途中、川を渡れずに足止めされた。`);
+  if (dist(r.x, r.y, g.knight.x, g.knight.y) < DETAIL_NEAR) g.addLog(`${TRIP_NAMES[t.kind]}の${r.name}が、川を渡れずに足止めされている。`, 'info');
+}
+
+/** 待っても渡れなかった：行ける別の集落へ行き先を変える。どこにもなければ出てきた集落へ戻り、それもなければ闇へ去る。 */
+function giveUp(g: Game, r: Resident): void {
+  const t = r.trip!;
+  t.stuck = undefined;
+  const reach = (o: Settlement | undefined): o is Settlement => !!o && !o.fallen && canReach(g, r.x, r.y, o);
+  const home = g.settlement(t.from);
+  // 行商人は、荷を届けに行く途中なら家へ戻る。
+  let to: Settlement | undefined = t.kind === 'peddler' && !t.back && reach(home) ? home : undefined;
+  to ??= nearestSettlement(g, r.x, r.y, (o) => o.id !== t.to && o.id !== t.from && reach(o));
+  if (!to && reach(home) && home.id !== t.to) to = home;
+  if (!to) {
+    r.alive = false;
+    r.deathDay = g.clock.day;
+    r.deathCause = '川を渡れず、闇の中へ去った';
+    g.residentsChanged();
+    return;
+  }
+  if (t.kind === 'peddler' && to === home) t.back = true;
+  else if (t.kind === 'peddler' || t.kind === 'pioneer') { t.kind = 'migrant'; t.back = undefined; t.siteId = undefined; }
+  g.note(r, `川の水は引かず、${to.name}へ向かうことにした。`);
+  retarget(g, r, to);
+}
+
 export function update(g: Game, dt: number): void {
   const k = g.knight;
   for (const r of g.residents) {
@@ -351,7 +429,7 @@ export function update(g: Game, dt: number): void {
     const near = dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR;
     // 夜：近くの集落の聖堂に逃げ込む（騎士の近くにいる時。遠くでは夕方に数字で決める）。
     if (g.night && near && t.waitAt == null) {
-      const s = nearestSettlement(g, r.x, r.y);
+      const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && canReach(g, r.x, r.y, o));
       const ch = s ? chapelOf(g, s) : undefined;
       if (s && ch && isStanding(ch) && dist(r.x, r.y, s.x, s.y) < 900) {
         if (Residents.walkTo(g, r, ch.doorX, ch.doorY, dt, ch.id, 6)) {
@@ -394,6 +472,12 @@ export function update(g: Game, dt: number): void {
       const s = g.settlement(t.waitAt);
       if (!s || s.fallen) moveOn(g, r, s);
       else r.dir = Math.abs(s.x - r.x) > Math.abs(s.y - r.y) ? (s.x < r.x ? 1 : 2) : s.y < r.y ? 3 : 0;
+      continue;
+    }
+    if (!roadOpen(g, r)) {
+      // 岸で待つ（足止めに気づいた時に経路が残っていれば、岸までは歩く）。
+      if (r.path.length) { advance(r, dt); r.state = 'walk'; }
+      else { r.moving = false; r.state = 'idle'; }
       continue;
     }
     r.state = 'walk';
@@ -446,7 +530,7 @@ export function spawnLegacy(g: Game, rec: PersonRecord): Resident | null {
 
 /** 集落が落ちる最後の夜に逃げ延びた人を、流れ者にする（設計書 §19）。 */
 export function flee(g: Game, r: Resident, s: Settlement, story: string): void {
-  const to = nearestSettlement(g, s.x, s.y, (o) => !o.fallen && o.id !== s.id);
+  const to = nearestSettlement(g, s.x, s.y, (o) => !o.fallen && o.id !== s.id && canReach(g, s.x, s.y, o));
   g.note(r, `${s.name}が落ちる最後の夜に逃げ延びた。`);
   g.note(r, `「${story}」`);
   startTrip(g, r, 'wanderer', to, to?.x ?? r.x, to?.y ?? r.y);

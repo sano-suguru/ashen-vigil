@@ -11,7 +11,7 @@ import type { Job } from '../art/pixels';
 import { dist } from '../core/math';
 import { dayLen } from './time';
 import { B_SWAMP } from '../world/terrain';
-import { chapelStanding } from './settlement';
+import { chapelStanding, canReach } from './settlement';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
 import { practice } from './skills';
@@ -131,6 +131,8 @@ export function tradePlan(g: Game, s: Settlement): { to: Settlement; res: Resour
       if (o.fallen || o === s || dist(o.x, o.y, s.x, s.y) > 2600) continue;
       const need = -surplus(g, o, res);
       if (need <= 0) continue;
+      // 今の川の様子で歩いて行けない集落へは運ばない。
+      if (!canReach(g, s.x, s.y, o)) continue;
       const score = Math.min(need, have) - dist(o.x, o.y, s.x, s.y) / 400;
       if (!best || score > best.score) best = { to: o, res, amt: Math.min(10, Math.floor(have)), score };
     }
