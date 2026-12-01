@@ -20,6 +20,7 @@ import { bell, BE_POSES } from './bell3d';
 import { wormHead, wormSeg, WM_POSES, SEG_POSES } from './worm3d';
 import { tree, root, TR_POSES, ROOT_POSES } from './tree3d';
 import { beetle, BT_POSES } from './beetle3d';
+import { armor, AR_POSES } from './armor3d';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroOff } from './hero3d';
 import { heroSprite, corpseSprite, risenSprite, wormSegSprite, rootSprite } from '../../src/art/pixels';
 import type { Look } from './resmats';
@@ -185,6 +186,7 @@ export const ENTRIES: Record<string, Entry> = {
     flat: true,
   },
   beetle: undeadEntry('beetle', '墓虫', BT_POSES, (p, f, r) => beetle(p as never, f, r)),
+  armor: undeadEntry('armor', '中身のない鎧', AR_POSES, (p, f, r) => armor(p as never, f, r), { size: 1.3, poseName: { ...UNDEAD_POSE, stagger: '崩れる' } }),
   wraith: undeadEntry('wraith', '亡霊', WR_POSES, (p, f, r) => wraith(p as never, f, r)),
   hanged: {
     name: '吊られ屍',
