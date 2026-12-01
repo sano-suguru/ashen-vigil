@@ -15,6 +15,7 @@ import { bloated, BL_POSES } from './bloat3d';
 import { horse, HS_POSES } from './horse3d';
 import { dog, DG_POSES } from './dog3d';
 import { crow, CR_POSES } from './crow3d';
+import { cart, CT_POSES } from './cart3d';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroOff } from './hero3d';
 import { heroSprite, corpseSprite, risenSprite } from '../../src/art/pixels';
 import type { Look } from './resmats';
@@ -159,6 +160,7 @@ export const ENTRIES: Record<string, Entry> = {
   horse: undeadEntry('horse', '屍馬', HS_POSES, (p, f, r) => horse(p as never, f, r), { size: 1.35 }),
   dog: undeadEntry('dog', '屍犬', DG_POSES, (p, f, r) => dog(p as never, f, r)),
   crow: undeadEntry('crow', '屍烏', CR_POSES, (p, f, r) => crow(p as never, f, r), { poseName: { ...UNDEAD_POSE, walk: '飛ぶ', guard: 'とまる', stagger: 'ついばむ' } }),
+  cart: undeadEntry('cart', '荷車', CT_POSES, (p, f, r) => cart(p as never, f, r), { size: 2.1, poseName: { ...UNDEAD_POSE, walk: '進む', guard: '空の荷台', down: '壊れる' } }),
   wraith: undeadEntry('wraith', '亡霊', WR_POSES, (p, f, r) => wraith(p as never, f, r)),
   hanged: {
     name: '吊られ屍',

@@ -48,6 +48,7 @@
 | アンデッド 8：屍馬 | `horse3d.ts` | https://claude.ai/artifact/2kNtmWc4nQojXPhFyJmTqT |
 | アンデッド 9：屍犬 | `dog3d.ts` | https://claude.ai/artifact/UtyXSshNTU28mDQpeqjJTt |
 | アンデッド 10：屍烏 | `crow3d.ts` | https://claude.ai/artifact/CfHqZ5h33JDiV84h7gLdWu |
+| アンデッド 11：荷車 | `cart3d.ts` | https://claude.ai/artifact/W48c7fYu4BR6Vtz6xe6duX |
 
 ゴール（残りの人物すべて）を進めている途中。順番は：住民の務め（採集人・狩人・大工・鍛冶屋・司祭・見張り・墓守・行商人・鐘つき・祓い手）→ 老人の男・老人の女・女の子 → 住民から派生した絵（主人公・亡骸・起き上がった屍者・騎士の亡骸・病の色）→ アンデッド（屍者を作り直し、亡霊から鎧まで）→ 動物（鹿・兎・猪）→ 色の違いの見比べ。この表にない物を上から一体ずつ作る（この表が、どこまでできたかの正）。
 
