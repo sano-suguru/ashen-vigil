@@ -25,7 +25,7 @@ export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' 
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type KnightPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
 export type ResidentPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
-export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell' | 'worm' | 'tree';
+export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell' | 'worm' | 'tree' | 'beetle';
 /** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */
 export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';
 export type UndeadPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
@@ -2846,6 +2846,61 @@ export function rootSprite(phase: 0 | 1, f = 0): Sprite {
   return sp;
 }
 
+// 墓虫（設計書 §28）：屍肉を食って肥えた、手のひらより大きな甲虫（長さ 6 ほど）。
+// 黒く艶のある殻に骨のような白い筋が走り、脚が多く、顎は鋏のように大きい。
+const BEETLE_SHELL = ramp('#2c2a33', 0.34, 0.45);
+
+function drawBeetle(b: Buf, v: View, pose: UndeadPose, f: number): void {
+  const C = BEETLE_SHELL, Bn = BONE;
+  if (pose === 'down') {
+    // 仰向けに転がり、脚を天へ縮める
+    part(b, (t) => {
+      t.ell(0, -1.5, 3, 1.2, (_x, y) => (y < -1 ? C[2] : C[3]));
+      for (const x of [-2, 0, 2]) { t.p(x, -3, C[3]); t.p(x + (x > 0 ? 1 : 0), -4, C[2]); }
+    });
+    return;
+  }
+  const bite = pose === 'attack' && f % 2 === 1; // 顎を開いて噛む・かじる
+  const step = pose === 'walk' ? f % 2 : 0;
+  if (v === 1) {
+    // 横向き（左向き）
+    part(b, (t) => {
+      // 奥の脚
+      for (const [x, k] of [[-2, 0], [0, 1], [2, 0]] as const) t.line(x, -2, x + ((k + step) % 2 ? 1 : -1), 0, C[3]);
+      // 殻：丸く盛り上がる。艶と、骨のような白い筋
+      t.ell(0.5, -3, 3.2, 1.8, (_x, y) => (y < -4 ? C[0] : y < -3 ? C[1] : C[2]));
+      t.p(-1, -4, Bn[1]); t.p(1, -4, Bn[1]); t.p(3, -3, Bn[2]); // 筋
+      t.p(0, -5, C[0]); // 艶
+      // 頭と、鋏のような顎
+      t.p(-3, -3, C[1]); t.p(-3, -2, C[2]);
+      t.p(-4, -3 - (bite ? 1 : 0), Bn[2]); t.p(-5, -3 - (bite ? 1 : 0), Bn[1]);
+      t.p(-4, -2 + (bite ? 1 : 0), Bn[2]); t.p(-5, -2 + (bite ? 1 : 0), Bn[1]);
+      t.p(-3, -4, C[3]); t.p(-4, -5, C[3]); // 触角
+      // 手前の脚
+      for (const [x, k] of [[-2, 1], [0, 0], [2, 1]] as const) t.line(x, -2, x + ((k + step) % 2 ? 1 : -1), 0, C[2]);
+    });
+    return;
+  }
+  const front = v === 0;
+  part(b, (t) => {
+    // 脚：左右に三本ずつ
+    for (const [y, k] of [[-3, 0], [-2, 1], [-1, 0]] as const) {
+      const s2 = (k + step) % 2 ? 1 : 0;
+      t.line(-2, y, -4, y + 1 - s2, C[2]); t.line(2, y, 4, y + 1 - (1 - s2), C[2]);
+    }
+    // 殻：背中から見ると割れた羽の筋が白く走る
+    t.ell(0, -3, 2.4, 2, (x, y) => (y < -4 ? C[0] : x > 0 ? C[2] : C[1]));
+    if (!front) { t.vl(0, -5, -1, Bn[2]); t.p(-1, -4, Bn[1]); t.p(1, -2, Bn[1]); }
+    else {
+      // 正面：頭と、左右に開く顎
+      t.hl(-1, 1, -2, C[1]);
+      const w = bite ? 3 : 2;
+      t.p(-w, -1, Bn[1]); t.p(w, -1, Bn[1]); t.p(-1, -1, Bn[2]); t.p(1, -1, Bn[2]);
+      t.p(-1, -3, HORSE_GLOW); t.p(1, -3, HORSE_GLOW); // 鈍く光る目
+    }
+  });
+}
+
 /** 吊られ屍の装い（屍者の装いを、首を吊られた肌の色にしたもの）。 */
 function hangG(): Garb {
   return { ...ZOMBIE_G, skin: HANG_SKIN, sleeve: HANG_SKIN, hair: ramp('#2a2626') };
@@ -3030,6 +3085,8 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
     drawWormHead(b, v, pose, f);
   } else if (kind === 'tree') {
     drawTree(b, v, pose, f);
+  } else if (kind === 'beetle') {
+    drawBeetle(b, v, pose, f);
   } else if (kind === 'hanged') {
     const g = hangG();
     if (pose === 'down') lieDown(b, (s) => drawHuman(s, g, { ...RIG_ZOMBIE, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);
