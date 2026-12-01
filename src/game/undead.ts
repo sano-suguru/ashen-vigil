@@ -1982,7 +1982,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
       if (byHand) {
         r.rest = 'slain';
         r.restDay = g.clock.day;
-        g.deeds.push({ kind: 'slain', day: g.clock.day, rid: r.id, sid: r.restSid });
+        g.deeds.push({ kind: 'slain', day: g.clock.day, rid: r.id, sid: r.restSid, hero: byHero ? Hero.stamp(g) : undefined });
         g.addLog(`屍者となった${r.name}を討った。骨だけが残った。`, 'info', true);
       }
       Funeral.addRemains(g, r.id, u.x, u.y);

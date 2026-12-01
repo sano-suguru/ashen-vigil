@@ -27,6 +27,8 @@ import { pileLeft, load, carryMax } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
 import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 import { SteadyFacing } from './facing';
+import { destinations, type MarkIcon } from '../game/marks';
+import { iconCanvas } from '../ui/pixelart';
 
 export class Camera {
   x = 0;
@@ -347,6 +349,7 @@ export class Renderer {
     for (const d of this.deferred) d();
     this.drawTextFx(g);
     this.drawBubbles(g, ex);
+    this.drawMarks(g, ex);
     this.drawPrompt(ex);
     this.drawTracker(g, ex);
     this.drawFps(performance.now() - t0, realDt);
@@ -1367,9 +1370,70 @@ export class Renderer {
     if (!r || !r.alive) return;
     const b = r.inside != null ? g.building(r.inside) : null;
     const x = b ? b.x : r.x, y = b ? b.y : r.y;
-    const s = this.cam.toScreen(x, y, 10);
+    const edge = this.edgeArrow(x, y, 10);
+    if (!edge) return;
+    const { px, py, dx, dy } = edge;
+    const ctx = this.ctx, u = this.up;
+    ctx.font = this.pixelFont();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'top';
+    const lx = Math.round(px - dx * 24 * u), ly = Math.round(py - dy * 18 * u - 7 * u);
+    ctx.fillStyle = '#050405';
+    ctx.fillText(r.name, lx + u, ly + u);
+    ctx.fillStyle = '#e0c070';
+    ctx.fillText(r.name, lx, ly);
+  }
+
+  /** 行き先の印（§31）：届け先の上に運んでいる物の絵を浮かべる。届け先が画面の外なら、画面端に矢印を一つ。 */
+  private drawMarks(g: Game, ex: RenderExtras): void {
+    const k = g.knight;
+    if (k.corpse == null && !Object.values(k.carrying).some((n) => n) && !g.residents.some((r) => r.trip?.follow)) return;
+    const { marks, arrow } = destinations(g);
+    const u = this.up, W = this.overlay.width, H = this.overlay.height;
+    const bob = Math.round(Math.sin(ex.time * 2.4) * 1.5) * u;
+    for (const m of marks) {
+      const s = this.cam.toScreen(m.x, m.y, m.z);
+      if (s.x < -40 * u || s.x > W + 40 * u || s.y < -40 * u || s.y > H + 40 * u) continue;
+      this.markBadge(m.icons, s.x, s.y - 8 * u + bob, true);
+    }
+    if (!arrow) return;
+    const edge = this.edgeArrow(arrow.x, arrow.y, arrow.z);
+    if (!edge) return;
+    this.markBadge(arrow.icons, edge.px - edge.dx * 30 * u, edge.py - edge.dy * 24 * u + 12 * u, false);
+  }
+
+  /** 絵を並べた小さな札（絵は 2 倍）。下端の中ほどが (x, y)。tail なら下に小さな尖りを付ける。 */
+  private markBadge(icons: MarkIcon[], x: number, y: number, tail: boolean): void {
+    const ctx = this.ctx, u = this.up, q = 2 * u;
+    const cvs = icons.map((i) => iconCanvas(i)).filter((c): c is HTMLCanvasElement => !!c);
+    if (!cvs.length) return;
+    const iw = cvs.reduce((a, c) => a + c.width * q, 0) + (cvs.length - 1) * 3 * u;
+    const ih = Math.max(...cvs.map((c) => c.height)) * q;
+    const w = iw + 10 * u, h = ih + 10 * u;
+    const cx = Math.round(x), bx = Math.round(x - w / 2), by = Math.round(y - h);
+    if (tail) {
+      ctx.fillStyle = '#09080a';
+      ctx.fillRect(cx - 4 * u, by + h - u, 8 * u, 2 * u);
+      ctx.fillRect(cx - 3 * u, by + h + u, 6 * u, u);
+      ctx.fillRect(cx - 2 * u, by + h + 2 * u, 4 * u, u);
+      ctx.fillStyle = '#6b6560';
+      ctx.fillRect(cx - 3 * u, by + h - u, 6 * u, u);
+      ctx.fillRect(cx - 2 * u, by + h, 4 * u, u);
+      ctx.fillRect(cx - u, by + h + u, 2 * u, u);
+    }
+    this.pixelBox(bx, by, w, h, 'iron');
+    let ox = bx + 5 * u;
+    for (const c of cvs) {
+      ctx.drawImage(c, ox, by + 5 * u + Math.round((ih - c.height * q) / 2), c.width * q, c.height * q);
+      ox += c.width * q + 3 * u;
+    }
+  }
+
+  /** 世界の点が画面の外なら、画面端の矢印を描き、その位置と向きを返す（画面の中なら null）。 */
+  private edgeArrow(x: number, y: number, z: number): { px: number; py: number; dx: number; dy: number } | null {
+    const s = this.cam.toScreen(x, y, z);
     const W = this.canvas.width, H = this.canvas.height, u = this.up, m = 30 * u;
-    if (s.x > m && s.x < W - m && s.y > m && s.y < H - m) return;
+    if (s.x > m && s.x < W - m && s.y > m && s.y < H - m) return null;
     const cx = W / 2, cy = H / 2;
     const a = Math.atan2(s.y - cy, s.x - cx);
     const t = Math.min((W / 2 - m) / Math.abs(Math.cos(a) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(a) || 1e-6));
@@ -1385,14 +1449,7 @@ export class Renderer {
         ctx.fillRect(px + ox, py + oy, u, u);
       }
     }
-    ctx.font = this.pixelFont();
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'top';
-    const lx = Math.round(px - dx * 24 * u), ly = Math.round(py - dy * 18 * u - 7 * u);
-    ctx.fillStyle = '#050405';
-    ctx.fillText(r.name, lx + u, ly + u);
-    ctx.fillStyle = '#e0c070';
-    ctx.fillText(r.name, lx, ly);
+    return { px, py, dx, dy };
   }
 
   // ---- 天候 ----
