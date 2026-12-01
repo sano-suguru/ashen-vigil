@@ -93,6 +93,8 @@ interface WalkMem {
   /** これまでで一番近づいた距離と、一番短かった残りの道。 */
   best: number;
   bestLen: number;
+  /** 一番短かった残りの道を覚えた時の地面の版。地面が変われば道を引き直すので、覚えを新しい道に合わせる。 */
+  nav: number;
   /** 近づけないまま過ぎた秒数。 */
   t: number;
 }
@@ -136,18 +138,20 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     walkMem.delete(r);
     return true;
   }
+  const w = g.world;
   let m = walkMem.get(r);
   if (!m || m.task !== r.task || dist(m.tx, m.ty, x, y) > 16) {
-    m = { task: r.task, tx: x, ty: y, best: d, bestLen: Infinity, t: 0 };
+    m = { task: r.task, tx: x, ty: y, best: d, bestLen: Infinity, nav: w.navVersion, t: 0 };
     walkMem.set(r, m);
   }
-  const w = g.world;
   const key = `${Math.round(x)},${Math.round(y)},${w.navVersion}`;
   if (r.pathFor !== key && !keepPath(g, r.pathFor, x, y, d)) {
     r.pathFor = key;
     const p = findPath(w, r.x, r.y, x, y);
     r.path = p ?? [];
     r.pathFail = p ? 0 : (r.pathFail ?? 0) + 1;
+    // 地面が変わって引き直した道は、前の道より長いことがある（回り道）。数え直しはせず、新しい道の長さから進みを測る。
+    if (m.nav !== w.navVersion) { m.nav = w.navVersion; m.bestLen = p && p.length ? p.length : Infinity; }
   }
   let tx = x, ty = y;
   while (r.path.length) {
@@ -846,8 +850,10 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const b = g.building(t.targetId);
       if (!b) { r.task = null; return; }
       if (b.upgrade && b.progress >= 1 && !b.broken) { runUpgrade(g, r, b, dt); return; }
-      if (!payFor(g, home, b, t)) { r.task = null; idleFor(g, r); return; }
       const repairing = b.progress >= 1;
+      // 直しの木材は、着いてから払う（着けずに諦めて選び直すたびに払わないように。§31）。
+      const short = repairing && t.phase === 0 ? !t.paid && (b.broken || b.hp < b.maxHp) && home.stock.wood < repairCost(b) : !payFor(g, home, b, t);
+      if (short) { r.task = null; idleFor(g, r); return; }
       if (repairing && !b.broken && b.hp >= b.maxHp) { r.task = null; return; }
       if (t.phase === 0) {
         if (walkTo(g, r, t.x, t.y, dt, 8)) { t.phase = 1; t.t = 0; }

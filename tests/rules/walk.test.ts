@@ -125,6 +125,26 @@ describe('人の歩き方（§31）', () => {
     expect(res.end).toBe('arrived');
   });
 
+  test('歩いている途中に壁が建って長い回り道になっても、道を進んでいる間は諦めない', () => {
+    const g = newGame();
+    const { gx, gy } = openCell(g, 32);
+    const r = someone(g);
+    const from = at(gx - 3, gy);
+    r.x = from.x; r.y = from.y;
+    const goal = at(gx + 3, gy);
+    Residents.setTask(g, r, 'wander', goal.x, goal.y);
+    // 数歩進んで、短い道を覚えさせる。
+    const first = walkFor(g, r, goal.x, goal.y, 0.5);
+    expect(first.end).toBe('walking');
+    // 行き先の手前に長い壁が建つ（地面が変わる）。回り道は諦めるまでの時間より長くかかる。
+    for (let y = -28; y <= 28; y++) block(g, gx, gy + y);
+    g.world.navVersion++;
+    const res = walkFor(g, r, goal.x, goal.y, 60);
+    expect(res.passedWall, '壁をすり抜けない').toBe(false);
+    expect(res.end).toBe('arrived');
+    expect(res.t, '回り道は諦めるまでの時間より長い').toBeGreaterThan(Residents.GIVE_UP_SEC);
+  });
+
   test('建物の角の向こうへは、角を抜けずに回って着く', () => {
     const g = newGame();
     const { gx, gy } = openCell(g);
@@ -225,5 +245,29 @@ describe('人の歩き方（§31）', () => {
     }
     expect(n).toBeGreaterThan(100);
     expect(bad).toBe(0);
+  });
+
+  test('直しに向かう人は、着くまで木材を払わない（着けずに諦めて選び直すたびに払わない）', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const r = someone(g);
+    const house = g.bOf(g.home).find((b) => b.type === 'house' && isStanding(b))!;
+    house.hp = Math.floor(house.maxHp / 2);
+    g.home.stock.wood = 999;
+    // 囲いの中に閉じ込めて、直す所へは着けないようにする。
+    const { gx, gy } = openCell(g);
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Math.abs(x) === 2 || Math.abs(y) === 2) block(g, gx + x, gy + y);
+    g.world.navVersion++;
+    const p = at(gx, gy);
+    r.x = p.x; r.y = p.y;
+    const task = Residents.setTask(g, r, 'build', house.doorX, house.doorY, house.id);
+    let steps = 0;
+    for (let t = 0; t < 3 && r.task === task && task.phase === 0; t += STEP) {
+      r.satiety = 100;
+      g.update(STEP, null);
+      if (task.phase === 0) { steps++; expect(task.paid, '着く前は払わない').toBeFalsy(); }
+    }
+    expect(steps).toBeGreaterThan(0);
   });
 });
