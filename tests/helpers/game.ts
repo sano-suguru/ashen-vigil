@@ -9,6 +9,9 @@ import * as Miasma from '../../src/game/miasma';
 import * as Residents from '../../src/game/residents';
 import * as Places from '../../src/game/settlement';
 import { findPath, cellCenter } from '../../src/world/nav';
+import { G_WATER } from '../../src/world/world';
+import { CELL } from '../../src/game/constants';
+import { ringR } from '../../src/game/ring';
 import { dayLen, nightLen } from '../../src/game/time';
 
 /** 確かめで使う種（今までの check:stage* の既定と同じ）。 */
@@ -270,4 +273,20 @@ export function cleanse(g: Game, s: Site): { name: string; boss: string | undefi
 /** ふだんの出来事が確かめを乱さないよう、夜の襲撃を止める（世界の性格の襲撃の強さを 0 に）。 */
 export function noRaids(g: Game): void {
   (g.world.mods as { raidMul: number }).raidMul = 0;
+}
+
+/**
+ * 集落のまわりを、橋も浅瀬もない水の堀で囲む（川向こうの、歩いて行けない集落を作る）。
+ * 堀は川と同じ水なので、川が凍れば渡れる。堀の内側の半径を返す。
+ */
+export function moat(g: Game, s: Settlement, r = ringR(s) + 120, width = 40): number {
+  const w = g.world;
+  for (let y = s.y - r - width; y <= s.y + r + width; y += CELL)
+    for (let x = s.x - r - width; x <= s.x + r + width; x += CELL) {
+      const d = Math.hypot(x - s.x, y - s.y);
+      if (d > r && d < r + width) w.ground[w.cellOf(x, y)] = G_WATER;
+    }
+  w.rebuildBaseNav();
+  g.navDirty = true;
+  return r;
 }

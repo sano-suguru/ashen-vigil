@@ -12,7 +12,7 @@ import { seasonOf } from './time';
 import * as Village from './village';
 import * as Residents from './residents';
 import * as Npc from './npc';
-import { chapelOf, pickFoundingSpot, updateSeen, beaconNews } from './settlement';
+import { chapelOf, pickFoundingSpot, updateSeen, beaconNews, canReach } from './settlement';
 import { foldRaid } from './undead';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE_WORK } from './expedition';
 import { startTrip, spawnWanderer, flee } from './travel';
@@ -354,7 +354,7 @@ function maybeMigrate(g: Game, s: Settlement): void {
   if (pop < 8) return;
   const crowded = pop > Village.housingCapacity(g, s) || pop >= 14;
   const target = g.settlements
-    .filter((o) => !o.fallen && o !== s && dist(o.x, o.y, s.x, s.y) < 2600)
+    .filter((o) => !o.fallen && o !== s && dist(o.x, o.y, s.x, s.y) < 2600 && canReach(g, s.x, s.y, o))
     .filter((o) => g.rOf(o).length <= pop - 4 && (Village.housingCapacity(g, o) > g.rOf(o).length || g.rOf(o).length < 6))
     .sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
   if (!target) return;
