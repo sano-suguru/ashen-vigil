@@ -25,7 +25,7 @@ export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' 
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type KnightPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
 export type ResidentPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
-export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner';
+export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged';
 /** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */
 export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';
 export type UndeadPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
@@ -1703,6 +1703,16 @@ function undeadPose(kind: UndeadKind, v: View, pose: UndeadPose, f: number): Pos
     }
     return ps;
   }
+  if (kind === 'hanged') {
+    // 吊られ屍：吊られている間（guard で描く）は力なく垂れ、頭が傾き、つま先が下を向く。落ちた後は屍者と同じ。
+    if (pose === 'guard') {
+      ps.R = ps.L = 'hang';
+      ps.headDx = v === 1 ? 1 : 1;
+      ps.headDy = 1;
+      return ps;
+    }
+    return undeadPose('zombie', v, pose, f);
+  }
   if (kind === 'banner') {
     // 旗持ちの骸骨：両手で竿を立てて持つ。攻撃は竿の石突きで突く。
     ps.itemR = 'banner';
@@ -1893,6 +1903,8 @@ const BLOAT_VEIN = hex('#3b4640');
 const BLOAT_SPOT = hex('#4f5a49');
 const BLOAT_RAG = ramp('#4a4438', 0.18, 0.3);
 const BANNER_RAG = ramp('#5c2a22', 0.16, 0.3); // 色の抜けた軍旗
+// 吊られ屍（設計書 §28）：首を吊られて青黒くなった肌。首に縄。
+const HANG_SKIN = ramp('#666772', 0.22, 0.34);
 const BANNER_MARK = hex('#8a7a5e');
 const BLOAT_BRUISE = [hex('#4d4258'), hex('#3c4652'), hex('#5a4a4e')]; // 張った腹の、紫や青に変わった痣
 const BLOAT_SHINE = hex('#93a088'); // 張りつめた皮のてかり
@@ -1906,6 +1918,30 @@ const BLOAT_G: Garb = {
 };
 // 背丈 22：脚が短く、胴が太い。腕も膨れて太い。
 const RIG_BLOAT: Rig = { leg: 8, torso: 9, head: 5, neck: 1, tw: 4, hw: 2, armW: 2, legW: 3, armLen: 8, stoop: 0, k: 1.1 };
+
+/** 吊られ屍の装い（屍者の装いを、首を吊られた肌の色にしたもの）。 */
+function hangG(): Garb {
+  return { ...ZOMBIE_G, skin: HANG_SKIN, sleeve: HANG_SKIN, hair: ramp('#2a2626') };
+}
+
+/** 首の縄。吊られている間は縄が上へ伸びる（枝へ）。落ちた後は切れた縄が胸に垂れる。 */
+function noose(b: Buf, v: View, hanging: boolean, f: number): void {
+  part(b, (t) => {
+    // 首まわりの縄（RIG_ZOMBIE の胴の上端 -20 のすぐ上）
+    const ny = hanging ? -21 : -20 + 0;
+    const nx = v === 1 ? (hanging ? -1 : -5) : 0;
+    t.hl(nx - 2, nx + 1, ny, ROPE[1]);
+    t.p(nx + 1, ny - 1, ROPE[0]); // 結び目
+    if (hanging) {
+      // 縄は頭の横から上へまっすぐ（ゆっくり揺れるのは描く側で）
+      for (let y = ny - 2; y >= ny - 22; y--) t.p(nx + 1, y, y % 3 === 0 ? ROPE[2] : ROPE[1]);
+    } else {
+      // 切れた縄の端が胸に垂れて揺れる
+      const sw = f % 2;
+      t.p(nx + 1, ny + 1, ROPE[1]); t.p(nx + 1 + sw, ny + 2, ROPE[1]); t.p(nx + 1 + sw, ny + 3, ROPE[2]);
+    }
+  });
+}
 
 /** 破れてしぼんだ跡（倒れた姿）：地に広がった皮と服の切れ端。 */
 function drawBloated(b: Buf, _v: View, _pose: UndeadPose, _f: number): void {
@@ -2053,6 +2089,14 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
   const v: View = dir === 2 ? 1 : (dir as View);
   if (kind === 'wraith') {
     drawWraith(b, v, pose, f);
+  } else if (kind === 'hanged') {
+    const g = hangG();
+    if (pose === 'down') lieDown(b, (s) => drawHuman(s, g, { ...RIG_ZOMBIE, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);
+    else {
+      const hanging = pose === 'guard';
+      drawHuman(b, g, hanging ? { ...RIG_ZOMBIE, stoop: 0 } : RIG_ZOMBIE, v, undeadPose('hanged', v, pose, f), dir === 2);
+      noose(b, v, hanging, f);
+    }
   } else if (kind === 'bloated') {
     if (pose === 'down') drawBloated(b, v, pose, f);
     else {

@@ -55,10 +55,15 @@ export const USTATS: Record<UndeadKind, UStat> = {
   bloated: { name: '膨れ屍', hp: 110, guard: 0, speed: 10, dmg: 12, bdmg: 7, wind: 0.9, cd: 1.3, range: 18, cost: 2 },
   // 旗持ちの骸骨（設計書 §28）：自分は弱い。旗のまわりのアンデッドを勢いづかせる。
   banner: { name: '旗持ちの骸骨', hp: 50, guard: 0, speed: 19, dmg: 6, bdmg: 2, wind: 0.6, cd: 1.4, range: 22, cost: 2 },
+  // 吊られ屍（設計書 §28）：森の木に吊られて待ち、真下に来た者へ落ちてくる。落ちた後は屍者と同じく歩く。
+  hanged: { name: '吊られ屍', hp: 60, guard: 0, speed: 13, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 1 },
 };
 
 /** 旗持ちの骸骨の旗（設計書 §28）：まわりのアンデッドが勢いづく。 */
 export const RALLY = { r: 90, speed: 1.2, dmg: 1.25, shaken: 1.5, keepBack: 40, flee: 70 };
+
+/** 吊られ屍（設計書 §28）：真下に来たら予兆の後に落ち、落ちた所の者に重い一撃。外れると起き上がれない。 */
+export const HANG = { r: 30, warn: 0.6, hit: 12, dmgMul: 2, missDown: 2 };
 
 /** 膨れ屍の瘴気（設計書 §28）。 */
 export const GAS = { r: 40, life: 8, infect: 0.4 };
@@ -320,16 +325,18 @@ function updateSpawning(g: Game, dt: number): void {
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(0, s.r * 0.6);
     let x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
     if (kind !== 'wraith' && g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = s.x; y = s.y; }
+    // 吊られ屍：深い森から来る群れの、屍者の枠の 2 割。場所と集落の間の森の木に吊られて待つ（設計書 §28）。
+    const hangAt = kind === 'zombie' ? hangSpot(g, s, st) : null;
+    if (hangAt) { kind = 'hanged'; x = hangAt.x; y = hangAt.y; }
     let v: UndeadVariant | undefined = kind === 'zombie' ? variantFor(g, s.biome, x, y) : undefined;
     // 枝絡み：森の木の間で待ち伏せる（場所と集落の間の木のそば）。
     if (v === 'thorn') {
-      const f = g.rng.range(0.35, 0.7);
-      const px = s.x + (st.x - s.x) * f, py = s.y + (st.y - s.y) * f;
-      const tree = g.world.props.find((p) => p.kind === 'tree' && !p.hidden && p.amount > 0 && Math.abs(p.x - px) < 140 && Math.abs(p.y - py) < 140);
-      if (tree && g.world.nav[g.world.cellOf(tree.x + 10, tree.y + 6)] === N_FREE) { x = tree.x + 10; y = tree.y + 6; } else v = undefined;
+      const at = treeOnRoute(g, s, st);
+      if (at) { x = at.x; y = at.y; } else v = undefined;
     }
     const u = spawn(g, kind, x, y, s.id);
     u.sid = st.id;
+    if (hangAt) u.hang = true;
     applyVariant(g, u, v);
     raid.spawned += USTATS[kind].cost;
   }
@@ -349,6 +356,67 @@ export function foldRaid(g: Game, s: Settlement): void {
 }
 
 // ---- 毎 tick ----
+
+/** 場所と集落の間の森の木のそば（吊られ屍・枝絡みが待つ所）。なければ null。 */
+export function treeOnRoute(g: Game, s: { x: number; y: number }, st: { x: number; y: number }): { x: number; y: number } | null {
+  const f = g.rng.range(0.35, 0.7);
+  const px = s.x + (st.x - s.x) * f, py = s.y + (st.y - s.y) * f;
+  const tree = g.world.props.find((p) => p.kind === 'tree' && !p.hidden && p.amount > 0 && Math.abs(p.x - px) < 140 && Math.abs(p.y - py) < 140);
+  if (!tree || g.world.nav[g.world.cellOf(tree.x + 10, tree.y + 6)] !== N_FREE) return null;
+  return { x: tree.x + 10, y: tree.y + 6 };
+}
+
+/** 吊られ屍にするか：深い森から来る群れの、屍者の枠の 2 割。吊る木がなければ屍者のまま（null）。 */
+export function hangSpot(g: Game, site: { x: number; y: number; biome?: number }, st: { x: number; y: number }): { x: number; y: number } | null {
+  if (site.biome !== B_FOREST || !g.rng.chance(0.2)) return null;
+  return treeOnRoute(g, site, st);
+}
+
+/** 吊られ屍の吊られている間：真下近くに誰かが来たら、きしむ予兆の後に落ちる。 */
+function hangBehaviour(g: Game, u: Undead, dt: number): void {
+  u.moving = false;
+  u.anim += dt;
+  if (u.dropT != null && u.dropT > 0) {
+    u.dropT -= dt;
+    if (g.rng.chance(dt * 10)) g.addFx({ kind: 'dust', x: u.x + g.rng.range(-4, 4), y: u.y, z: 30, life: 0.5 });
+    if (u.dropT <= 0) drop(g, u);
+    return;
+  }
+  const k = g.knight;
+  const near = (x: number, y: number) => Math.abs(x - u.x) < HANG.r && dist(x, y, u.x, u.y) < HANG.r;
+  const someone = (!gone(k) && near(k.x, k.y))
+    || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && !r.sworn && near(r.x, r.y))
+    || g.npcs.some((n) => !n.dead && !n.gone && near(n.x, n.y));
+  if (!someone) return;
+  u.dropT = HANG.warn;
+  g.play('wall_hit', u.x, u.y, 0.35); // 縄がきしむ
+  g.addFx({ kind: 'text', x: u.x, y: u.y, z: 40, life: 0.9, text: 'きしむ…', color: '#9aa870' });
+}
+
+/** 落ちる：落ちた所の者に重い一撃。誰にも当たらなければ、しばらく起き上がれない。 */
+export function drop(g: Game, u: Undead): void {
+  u.hang = false;
+  u.dropT = 0;
+  const st = USTATS[u.kind];
+  const dmg = st.dmg * HANG.dmgMul * (u.power ?? 1);
+  let hit = false;
+  const k = g.knight;
+  const under = (x: number, y: number) => dist(x, y, u.x, u.y) < HANG.hit;
+  if (!gone(k) && under(k.x, k.y) && k.invulnT <= 0) { hurtKnight(g, dmg, u.x, u.y - 1, 1, u.kind); hit = true; }
+  for (const r of g.residents) {
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || !under(r.x, r.y)) continue;
+    hurtResident(g, r, dmg, u.kind);
+    hit = true;
+  }
+  for (const n of g.npcs) if (!n.dead && !n.gone && under(n.x, n.y)) { hurtNpc(g, n, dmg); hit = true; }
+  g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 4, life: 0.7 });
+  g.play('door_break', u.x, u.y, 0.5);
+  if (!hit) {
+    u.staggerT = HANG.missDown; // 外れた：地に叩きつけられて起き上がれない
+    g.addFx({ kind: 'text', x: u.x, y: u.y, z: 26, life: 1, text: '落ちて、もがいている', color: '#9aa870' });
+  }
+  chooseTarget(g, u);
+}
 
 /** 主（祭壇の主・特別な場所の主・屍騎士のような一体きりの者）は旗で勢いづかない。 */
 function rallyable(u: Undead): boolean {
@@ -426,6 +494,8 @@ export function update(g: Game, dt: number): void {
       chooseTarget(g, u);
     }
 
+    // 吊られ屍：吊られている間は動かず、真下に誰かが来たら落ちてくる。
+    if (u.hang) { hangBehaviour(g, u, dt); continue; }
     // 沼では屍者も足を取られる（死霊は浮いているので遅くならない）。
     let speed = USTATS[u.kind].speed * (u.spd ?? 1) * (u.kind === 'wraith' ? 1 : g.world.walkMul(u.x, u.y));
     if (u.rally) speed *= RALLY.speed;
@@ -837,7 +907,7 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   if (u.deadT > 0) return;
   u.hp -= dmg;
   u.hurtT = 0.2;
-  if (u.kind === 'zombie' && !u.rally) u.winding = false; // 屍者は怯む（旗のそばで勢いづいていれば怯まない）
+  if ((u.kind === 'zombie' || u.kind === 'hanged') && !u.rally) u.winding = false; // 屍者は怯む（旗のそばで勢いづいていれば怯まない）
   moveUndead(g, u, kx, ky);
   const bone = u.kind === 'skeleton';
   g.play(bone ? 'hit_bone' : 'hit_flesh', u.x, u.y);

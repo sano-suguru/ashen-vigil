@@ -897,6 +897,7 @@ export class Renderer {
     else if (u.winding) { pose = 'attack'; frame = u.attackT < 0.6 * 0.8 ? 0 : 1; }
     else if (u.cooldown > 0.7 && !u.moving) { pose = 'attack'; frame = 2; }
     else if (u.kind === 'skeleton' && !u.moving && u.guard > 0) pose = 'guard';
+    if (!dead && u.hang) { pose = 'guard'; frame = 0; } // 吊られ屍：枝に吊られて力なく垂れる（設計書 §28）
     // 祭壇の主のなぎ払いの予兆：地面に赤い扇が満ちていく。
     if (!dead && u.kind === 'altarlord' && u.winding && u.sweepA != null) {
       const p = clamp(u.attackT / 1.0, 0, 1);
@@ -914,13 +915,14 @@ export class Renderer {
       ctx.fill();
     }
     const alpha = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
-    const z = u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : 0;
+    const z = u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : u.hang && !dead ? 12 + ((u.dropT ?? 0) > 0 ? Math.sin(time * 40) * 0.6 : 0) : 0;
     const boss = u.boss ? bossLook(u.boss) : null;
     const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
     let sp = rr ? risenSprite(rr.look, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame) : undeadSprite(u.kind, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame, u.variant);
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     // 枝絡みは、近づくまで木の影に紛れている。
-    this.drawSprite(sp, u.x, u.y, z, u.lurk ? alpha * 0.28 : alpha, u.hurtT > 0, boss?.scale ?? 1);
+    const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
+    this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, u.hurtT > 0, boss?.scale ?? 1);
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
     const top = z + spriteTop(sp) * (boss?.scale ?? 1) + 3;
     // 起き上がった住民と屍騎士の名札（設計書 §19）。

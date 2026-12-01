@@ -340,6 +340,9 @@ export interface Undead {
   power?: number;
   /** 旗持ちの骸骨の旗のそばで勢いづいている（設計書 §28）。毎コマ数え直す。 */
   rally?: boolean;
+  /** 吊られ屍が枝に吊られて待っている（設計書 §28）。dropT は落ちる予兆の残り。 */
+  hang?: boolean;
+  dropT?: number;
   /** 祭壇の主：配下を呼んだか。 */
   summoned?: boolean;
   /** 祭壇の主：なぎ払いの向き（予備動作の始めに決める）。 */

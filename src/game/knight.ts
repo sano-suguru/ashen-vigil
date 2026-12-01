@@ -180,7 +180,7 @@ function swingHit(g: Game): void {
   const k = g.knight;
   let hitAny = false;
   for (const u of g.undead) {
-    if (u.hp <= 0) continue;
+    if (u.hp <= 0 || u.hang) continue; // 吊られている屍は高すぎて斬れない
     const d = dist(k.x, k.y, u.x, u.y);
     const reach = KNIGHT.attackRange + (u.kind === 'altarlord' ? 10 : 4);
     if (d > reach) continue;
@@ -278,7 +278,7 @@ export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, b
   }
   applyDamage(g, dmg);
   // 騎士でない者は、屍者に噛まれると住民と同じく感染することがある（§26 F）。
-  if (!k.dead && !Hero.sworn(g) && (by === 'zombie' || by === 'bloated')) {
+  if (!k.dead && !Hero.sworn(g) && (by === 'zombie' || by === 'bloated' || by === 'hanged')) {
     const r = Hero.heroOf(g);
     if (r) maybeInfect(g, r);
   }
