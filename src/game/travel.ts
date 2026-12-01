@@ -3,7 +3,8 @@
 import type { Game } from './game';
 import type { Resident, Settlement, Trip, TripKind, PersonRecord } from './types';
 import { dist } from '../core/math';
-import { findPath, cellCenter, sameLand } from '../world/nav';
+import { findPath, cellCenter, sameLand, N_GATE } from '../world/nav';
+import * as Gate from './gate';
 import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H } from './constants';
 import { personLabel, JOB_NAMES, WANDERER_STORIES } from './lines';
 import { chapelOf, inRing, settlementAt, nearestSettlement, found, roomFor, canReach } from './settlement';
@@ -334,7 +335,7 @@ export function spawnWanderer(g: Game): Resident | null {
 }
 
 /** 経路の上を進む（経路は通れる升目をつなぐので、当たり判定なしでたどる）。着いたら true。 */
-function advance(r: Resident, dt: number): boolean {
+function advance(g: Game, r: Resident, dt: number): boolean {
   const t = r.trip!;
   let budget = SPEED * dt * (r.age >= 60 ? 0.75 : r.age < 15 ? 0.9 : 1);
   let moved = false;
@@ -351,6 +352,10 @@ function advance(r: Resident, dt: number): boolean {
     }
     const step = Math.min(budget, d);
     const dx = (px - r.x) / d, dy = (py - r.y) / d;
+    // 閉じた門の前では、開けてもらうまで待つ。少し開いた門は、通り終えるまで開けたままにしてもらう（設計書 §31）。
+    Gate.knockAhead(g, r.x, r.y, dx, dy, dt);
+    const ahead = g.world.cellOf(r.x + dx * (step + 3), r.y + dy * (step + 3));
+    if (g.world.nav[ahead] === N_GATE && g.world.cellOf(r.x, r.y) !== ahead) break;
     r.x += dx * step;
     r.y += dy * step;
     budget -= step;
@@ -450,12 +455,12 @@ export function update(g: Game, dt: number): void {
     if (t.ruin != null) {
       if (t.camp) { r.moving = false; r.state = 'idle'; continue; }
       if (!roadOpen(g, r)) {
-        if (r.path.length) { advance(r, dt); r.state = 'walk'; }
+        if (r.path.length) { advance(g, r, dt); r.state = 'walk'; }
         else { r.moving = false; r.state = 'idle'; }
         continue;
       }
       r.state = 'walk';
-      if (advance(r, dt)) camp(g, r);
+      if (advance(g, r, dt)) camp(g, r);
       continue;
     }
     const near = dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR;
@@ -464,7 +469,7 @@ export function update(g: Game, dt: number): void {
       const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && canReach(g, r.x, r.y, o));
       const ch = s ? chapelOf(g, s) : undefined;
       if (s && ch && isStanding(ch) && dist(r.x, r.y, s.x, s.y) < 900) {
-        if (Residents.walkTo(g, r, ch.doorX, ch.doorY, dt, ch.id, 6)) {
+        if (Residents.walkToDoor(g, r, ch, dt, 6)) {
           if (t.follow && joinsHere(r, s)) { join(g, r, s, `夜を逃れて${s.name}に身を寄せ、そのまま住みついた。`); continue; }
           Residents.enter(g, r, ch);
           t.shelter = s.id;
@@ -492,7 +497,7 @@ export function update(g: Game, dt: number): void {
       if (d > spot + 4) {
         const bx = k.x - Math.cos(k.facing) * (spot - 10) + (idx - 1) * 8, by = k.y - Math.sin(k.facing) * (spot - 10);
         const qx = Math.round(bx / 16) * 16, qy = Math.round(by / 16) * 16;
-        Residents.walkTo(g, r, qx, qy, dt, -1, 10);
+        Residents.walkToSpot(g, r, qx, qy, dt, 10);
         r.state = 'walk';
       } else { r.moving = false; r.state = 'idle'; }
       continue;
@@ -508,12 +513,12 @@ export function update(g: Game, dt: number): void {
     }
     if (!roadOpen(g, r)) {
       // 岸で待つ（足止めに気づいた時に経路が残っていれば、岸までは歩く）。
-      if (r.path.length) { advance(r, dt); r.state = 'walk'; }
+      if (r.path.length) { advance(g, r, dt); r.state = 'walk'; }
       else { r.moving = false; r.state = 'idle'; }
       continue;
     }
     r.state = 'walk';
-    if (advance(r, dt) || (t.to >= 0 && inRing(g.settlement(t.to)!, r.x, r.y, -40))) arrive(g, r);
+    if (advance(g, r, dt) || (t.to >= 0 && inRing(g.settlement(t.to)!, r.x, r.y, -40))) arrive(g, r);
   }
 }
 

@@ -13,13 +13,14 @@ import type { BirthKind } from './types';
 import type { Building, BuildingType, Resident, Undead, Animal, Body, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Corpse, Remains, Deed, Scorch, PersonRecord, YearMark } from './types';
 import { kanjiNum, type LoreRecord } from '../world/history';
 import type { UndeadKind } from '../art/kinds';
-import { BUILD_DEFS, isWall } from './buildings';
+import { BUILD_DEFS, isWall, bodyRect } from './buildings';
 import type { SfxName } from '../audio/audio';
 import { LOOK_COUNTS, type Job } from '../art/kinds';
 import { MALE_NAMES, FEMALE_NAMES } from './lines';
 import * as Village from './village';
 import * as Residents from './residents';
 import * as BodySys from './body';
+import * as Gate from './gate';
 import * as UndeadSys from './undead';
 import * as Wildlife from './wildlife';
 import * as Expedition from './expedition';
@@ -229,6 +230,18 @@ export class Game {
   flowDirty = true;
   flowTimer = 0;
   navDirty = true;
+  /** 門の升目（門の建物 ID ごと。歩ける升目を作り直すたびに覚え直す。gate.ts）。 */
+  gateCells = new Map<number, number[]>();
+  /** 歩ける升目の上で、門が開いているか（門の建物 ID ごと）。 */
+  gateNavOpen = new Map<number, boolean>();
+  /** 夜などに、通る者のために少し開けている門と、閉めるまでの秒数。 */
+  gateAjar = new Map<number, number>();
+  /** 突き当たった者が、開けてもらうのを待っている門と、待った秒数。 */
+  gateKnock = new Map<number, number>();
+  /** このコマに、誰かが突き当たった門。 */
+  gateKnocked = new Set<number>();
+  /** 閉めたいが、門の中に誰かいて閉められずにいる門。 */
+  gatePending = new Set<number>();
   /** 住民一人ずつ動かしている集落。 */
   detailed = new Set<number>();
   detailT = 0;
@@ -420,7 +433,7 @@ export class Game {
     if (isWall(type)) {
       b.doorX = x;
       b.doorY = y;
-    }
+    } else if (!def.walkable) b.doorY = bodyRect(b).y1 + 6; // 戸口は体（壁と軒）の南の縁の外
     this.buildings.push(b);
     this.bIndex.set(b.id, b);
     this.bDirty = true;
@@ -542,6 +555,7 @@ export class Game {
       this.flowTimer = 0.8;
     }
 
+    Gate.update(this, dt);
     BodySys.update(this, dt, input);
     Hero.update(this, dt);
     Funeral.update(this);
@@ -581,6 +595,7 @@ export class Game {
     UndeadSys.beginNight(this);
     Jobs.keepVigil(this);
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
+    Gate.onDusk(this);
     Residents.onDusk(this);
     Travel.onDusk(this);
     Npc.onDusk(this);
@@ -604,6 +619,7 @@ export class Game {
     Npc.armKnights(this);
     Npc.haulIron(this);
     Village.onDawn(this);
+    Gate.onDawn(this);
     Residents.onDawn(this);
     Travel.onDawn(this);
     if (seasonStart(this.clock.day)) {

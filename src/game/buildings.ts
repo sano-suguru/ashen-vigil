@@ -28,7 +28,7 @@ export const BUILD_DEFS: Record<BuildingType, BuildDef> = {
   well: { name: '井戸', model: 'well', w: 12, d: 12, maxHp: 9999, cost: {}, work: 10, desc: '村の水場。' },
   farm: { name: '畑', model: 'farm', w: 40, d: 32, maxHp: 60, cost: { wood: 6 }, work: 25, walkable: true, choosable: true, desc: '農夫が耕し、実れば食料になる。冬は育たない。' },
   palisade: { name: '柵', model: 'palisade', w: 32, d: 4, maxHp: 170, cost: { wood: 4 }, work: 12, choosable: true, desc: '村を囲む丸太の柵。屍者と骸骨兵を食い止める。死霊はすり抜ける。' },
-  palisade_gate: { name: '門', model: 'palisade_gate', w: 32, d: 6, maxHp: 280, cost: { wood: 10 }, work: 25, desc: '住民は通れるが、アンデッドは壊さないと通れない。' },
+  palisade_gate: { name: '門', model: 'palisade_gate', w: 32, d: 6, maxHp: 280, cost: { wood: 10 }, work: 25, desc: '昼は開いていて誰でも通れる。日暮れに閉ざし、夜は見張りが少しだけ開けて人を通す。閉じた門は、アンデッドは壊さないと通れない。' },
   stonewall: { name: '石壁', model: 'stonewall', w: 32, d: 6, maxHp: 520, cost: { stone: 10 }, work: 30, choosable: true, desc: '柵を石で築き直す。倉庫と、柵の輪が閉じていることが要る。' },
   stonewall_gate: { name: '石の門', model: 'stonewall_gate', w: 32, d: 8, maxHp: 760, cost: { stone: 14, wood: 6 }, work: 40, desc: '石で築いた門。' },
   watchtower: { name: '見張り台', model: 'watchtower', w: 14, d: 14, maxHp: 240, cost: { wood: 14 }, work: 35, choosable: true, desc: '高い所に灯りをともす。近くの見張りが遠くまで見張れる。' },
@@ -43,6 +43,43 @@ export const BUILD_DEFS: Record<BuildingType, BuildDef> = {
 for (const def of Object.values(BUILD_DEFS)) {
   def.w = Math.round(def.w * BUILDING_SCALE);
   def.d = Math.round(def.d * BUILDING_SCALE);
+}
+
+/**
+ * 建物の体（当たり）。模型の高さ 4 段より上にある物の外枠で、壁と軒（屋根の張り出し）と煙突を含み、
+ * 樽・薪・長椅子・家庭菜園などの膝より低い小物は含まない。敷地（w・d。建てる時の間隔）とは別。
+ * 値は模型のマスで [模型の幅, 奥行き, x0, y0, x1, y1]（x1・y1 は含まない）。
+ * 家は型（variant）ごと、ほかは型を通した外枠を一つ。模型を作り直したら tests/rules/building.test.ts が食い違いを知らせる。
+ */
+export const BODY_VOX: Partial<Record<ModelName, readonly (readonly [number, number, number, number, number, number])[]>> = {
+  chapel: [[56, 40, 0, 8, 55, 33]],
+  house: [[30, 24, 2, 3, 29, 22], [28, 26, 3, 3, 26, 24], [34, 22, 2, 3, 32, 20], [28, 26, 3, 3, 25, 24], [28, 24, 3, 3, 25, 21], [28, 26, 3, 1, 26, 25], [28, 24, 3, 3, 26, 21]],
+  storehouse: [[32, 24, 2, 1, 31, 22]],
+  well: [[12, 12, 0, 1, 12, 11]],
+  watchtower: [[16, 16, 0, 0, 16, 16]],
+  brazier: [[9, 9, 0, 0, 9, 9]],
+  noticeboard: [[12, 4, 0, 0, 12, 4]],
+  smithy: [[34, 26, 0, 0, 34, 25]],
+  ashstele: [[12, 8, 4, 3, 8, 6]],
+};
+
+/** 体の高さの境目（模型のマス）。これより低い物には当たらない。 */
+export const BODY_MIN_Z = 4;
+
+/** 建物の体の外枠（ワールド座標、x1・y1 は含まない）。柵・石壁・門と、歩いて通れる建物には使わない。 */
+export function bodyRect(b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'd' | 'variant'>): { x0: number; y0: number; x1: number; y1: number } {
+  const rows = BODY_VOX[BUILD_DEFS[b.type].model];
+  if (!rows) return { x0: b.x - b.w / 2, y0: b.y - b.d / 2, x1: b.x + b.w / 2, y1: b.y + b.d / 2 };
+  const [mw, md, x0, y0, x1, y1] = rows[Math.min(rows.length - 1, Math.max(0, b.variant ?? 0))];
+  const S = BUILDING_SCALE;
+  return { x0: b.x + (x0 - mw / 2) * S, y0: b.y + (y0 - md / 2) * S, x1: b.x + (x1 - mw / 2) * S, y1: b.y + (y1 - md / 2) * S };
+}
+
+/** 点から建物の体の縁までの距離（中なら 0）。 */
+export function bodyDist(b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'd' | 'variant'>, x: number, y: number): number {
+  const r = bodyRect(b);
+  const dx = Math.max(0, r.x0 - x, x - r.x1), dy = Math.max(0, r.y0 - y, y - r.y1);
+  return Math.hypot(dx, dy);
 }
 
 export function isWall(t: BuildingType): boolean {

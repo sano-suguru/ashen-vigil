@@ -2,7 +2,7 @@
 import type { Game } from './game/game';
 import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight, Settlement, Corpse, Remains } from './game/types';
 import type { UI, DialogOption } from './ui/ui';
-import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall } from './game/buildings';
+import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall, bodyDist } from './game/buildings';
 import { priorityBlocker, canAfford, priorityCost, priorityName, tier } from './game/village';
 import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, takeFood, load, carryText, carryMax, startHerb, lordName, forgeIron, gearName } from './game/expedition';
 import { SPECIALS } from './world/specials';
@@ -26,11 +26,13 @@ import { JOB_SKILL, SKILL_NAMES } from './game/skills';
 import type { Job } from './art/kinds';
 import { settlementAge } from './game/calendar';
 import * as Oath from './game/oath';
+import * as Gate from './game/gate';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
   | { kind: 'npc'; n: NpcKnight }
   | { kind: 'building'; b: Building }
+  | { kind: 'gate'; b: Building }
   | { kind: 'drop'; d: Drop }
   | { kind: 'pile'; i: number; x: number; y: number }
   | { kind: 'altar'; s: Site }
@@ -54,8 +56,7 @@ const RES_NAMES: Record<string, string> = { food: '食料', wood: '木材', ston
 
 function buildingReach(k: { x: number; y: number }, b: Building): number {
   if (isWall(b.type)) return dist(k.x, k.y, b.x, b.y) - b.w / 2;
-  const dx = Math.max(0, Math.abs(k.x - b.x) - b.w / 2), dy = Math.max(0, Math.abs(k.y - b.y) - b.d / 2);
-  return Math.hypot(dx, dy);
+  return bodyDist(b, k.x, k.y);
 }
 
 export function findTarget(g: Game): Target | null {
@@ -67,7 +68,7 @@ export function findTarget(g: Game): Target | null {
   if (k.corpse != null) {
     const s = settlementAt(g, k.x, k.y, 10);
     const rite = !!s && g.bOf(s).some((b) => (b.type === 'graveplot' || b.type === 'ashstele' || b.type === 'chapel') && buildingReach(k, b) < 50);
-    if (rite || !t || t.kind === 'building' || t.kind === 'drop' || t.kind === 'pile' || t.kind === 'herb') return { kind: 'lower', s: rite ? s : undefined };
+    if (rite || !t || t.kind === 'building' || t.kind === 'gate' || t.kind === 'drop' || t.kind === 'pile' || t.kind === 'herb') return { kind: 'lower', s: rite ? s : undefined };
   }
   return t;
 }
@@ -165,6 +166,8 @@ function findTargetInner(g: Game): Target | null {
     const d = buildingReach(k, b);
     if (d < bd) { bd = d; best = { kind: 'building', b }; }
   }
+  // 門の前では、開け閉めする（§31）。
+  if (best?.kind === 'building' && Gate.workingGate(best.b)) return { kind: 'gate', b: best.b };
   return best ?? gatherT;
 }
 
@@ -189,6 +192,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
     const what = r.trip?.waitAt != null ? '流れ者' : r.trip ? TRIP_NAMES[r.trip.kind] : '';
     return { x: r.x, y: r.y, z: 30, text: `F：${what ? what + 'の' : ''}${r.name}と話す` };
   }
+  if (t.kind === 'gate') return { x: t.b.x, y: t.b.y, z: 24, text: t.b.open ? 'F：門を閉める' : 'F：門を開ける' };
   // 運んでいる間に、納められる倉庫・聖堂へ近づいたら、何ができるかの言葉にする（§31）。
   if (canDeliverAt(g, t.b)) return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}に納める` };
   return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}を調べる` };
@@ -216,12 +220,22 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
   }
   if (t.kind === 'place') return inspectPlace(g, ui, t.s);
   if (t.kind === 'npc') return talkNpc(g, ui, t.n);
+  if (t.kind === 'gate') { ui.toast(toggleGate(g, t.b)); return; }
   if (t.kind === 'resident') {
     if (t.r.trip?.waitAt != null) return talkWanderer(g, ui, t.r);
     if (t.r.trip) return talkTraveler(g, ui, t.r);
     return talkResident(g, ui, t.r, hooks);
   }
   return inspectBuilding(g, ui, t.b, hooks);
+}
+
+/** 門を開ける・閉める（§31）。夜に開ければ、閉めるまでアンデッドも通れる。 */
+export function toggleGate(g: Game, b: Building): string {
+  const open = !b.open;
+  Gate.setOpen(g, b, open);
+  g.play('gate', b.x, b.y);
+  if (open) return g.night ? '門を開けた。閉めるまで、闇の者も入ってこられる。' : '門を開けた。';
+  return Gate.passableNow(g, b) ? '門を閉める。門の中の者が出たら閉まる。' : '門を閉めた。';
 }
 
 /** 亡骸を下ろす：弔いの場なら、司祭に任せるか、自分で弔うか（「弔う」30。§26 E）。 */

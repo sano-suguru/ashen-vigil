@@ -1,0 +1,107 @@
+// 建物の体（当たり）：模型の壁と軒だけを塞ぎ、敷地の余白や膝より低い小物は通れる。
+// 歩く人は壁の際まで寄れ、触る・叩く距離も壁から測る。
+import { describe, expect, test } from 'vitest';
+import type { Game } from '../../src/game/game';
+import type { Building, BuildingType } from '../../src/game/types';
+import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
+import { BUILD_DEFS, BODY_VOX, BODY_MIN_Z, bodyRect, bodyDist, isWall } from '../../src/game/buildings';
+import { CELL, GRID_W } from '../../src/game/constants';
+import { N_FREE, N_BUILDING, friendlyPassable } from '../../src/world/nav';
+import * as Village from '../../src/game/village';
+import { moveFriendly } from '../../src/game/body';
+import { newGame, fieldSpot, place } from '../helpers/game';
+
+/** 野に平らな空き地を作り、そこに完成した建物を一つ建てる。 */
+function buildIn(g: Game, type: BuildingType, variant = 0): Building {
+  const p = fieldSpot(g, g.home);
+  const x = Math.round(p.x / CELL) * CELL + 3, y = Math.round(p.y / CELL) * CELL + 5; // マス目からずらして置く
+  const w = g.world;
+  for (let gy = Math.floor((y - 120) / CELL); gy <= Math.floor((y + 120) / CELL); gy++)
+    for (let gx = Math.floor((x - 120) / CELL); gx <= Math.floor((x + 120) / CELL); gx++) w.baseNav[gx + gy * GRID_W] = N_FREE;
+  const b = g.addBuilding(g.home, type, x, y, 0, true);
+  b.variant = variant;
+  Village.rebuildNav(g);
+  return b;
+}
+
+const cellCenter = (gx: number, gy: number) => ({ x: gx * CELL + CELL / 2, y: gy * CELL + CELL / 2 });
+
+describe('建物の体', () => {
+  test('体の表は模型の高さ 4 段より上の外枠と合っている（家は型ごと、ほかは型を通して一つ）', () => {
+    for (const [type, def] of Object.entries(BUILD_DEFS)) {
+      if (def.walkable || isWall(type as BuildingType)) continue;
+      const rows = BODY_VOX[def.model];
+      expect(rows, `${def.name}の体がある`).toBeDefined();
+      const n = MODEL_VARIANTS[def.model];
+      const boxes: number[][] = [];
+      for (let v = 0; v < n; v++) {
+        const m = buildModel(def.model, v);
+        let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+        for (let z = BODY_MIN_Z; z < m.h; z++)
+          for (let yy = 0; yy < m.d; yy++)
+            for (let xx = 0; xx < m.w; xx++)
+              if (m.get(xx, yy, z)) { x0 = Math.min(x0, xx); y0 = Math.min(y0, yy); x1 = Math.max(x1, xx + 1); y1 = Math.max(y1, yy + 1); }
+        boxes.push([m.w, m.d, x0, y0, x1, y1]);
+      }
+      if (rows!.length > 1) expect(rows!.map((r) => [...r]), def.name).toEqual(boxes);
+      else {
+        const u = boxes.reduce((a, b) => [a[0], a[1], Math.min(a[2], b[2]), Math.min(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])]);
+        expect([...rows![0]], def.name).toEqual(u);
+      }
+    }
+  });
+
+  test('家は、中心が体に入るマスだけを塞ぎ、敷地の余白（小物の置き場）は通れる', () => {
+    const g = newGame();
+    const w = g.world;
+    for (let v = 0; v < MODEL_VARIANTS.house; v++) {
+      const b = buildIn(g, 'house', v);
+      const r = bodyRect(b);
+      let blocked = 0, freeInLot = 0;
+      for (let gy = Math.floor((b.y - b.d / 2) / CELL) - 1; gy <= Math.floor((b.y + b.d / 2) / CELL) + 1; gy++)
+        for (let gx = Math.floor((b.x - b.w / 2) / CELL) - 1; gx <= Math.floor((b.x + b.w / 2) / CELL) + 1; gx++) {
+          const c = cellCenter(gx, gy);
+          const inBody = c.x >= r.x0 && c.x < r.x1 && c.y >= r.y0 && c.y < r.y1;
+          const k = gx + gy * GRID_W;
+          expect(w.nav[k] === N_BUILDING && w.navOwner[k] === b.id, `型${v} (${gx},${gy})`).toBe(inBody);
+          if (inBody) blocked++;
+          else if (Math.abs(c.x - b.x) < b.w / 2 && Math.abs(c.y - b.y) < b.d / 2) freeInLot++;
+        }
+      expect(blocked, `型${v}は塞ぐ`).toBeGreaterThan(0);
+      expect(freeInLot, `型${v}は敷地の中に通れる余白がある`).toBeGreaterThan(0);
+      g.removeBuilding(b);
+    }
+  });
+
+  test('小さな体（灰の碑）でも一マスは塞ぐ', () => {
+    const g = newGame();
+    const b = buildIn(g, 'ashstele');
+    expect(g.world.navOwner.some((o) => o === b.id)).toBe(true);
+  });
+
+  test('南から家へ歩くと、体の縁から一マスより近くまで寄れる', () => {
+    const g = newGame();
+    const b = buildIn(g, 'house', 0);
+    const r = bodyRect(b);
+    place(g, b.x, r.y1 + 40);
+    for (let i = 0; i < 200; i++) moveFriendly(g, g.body, 0, -1);
+    expect(g.body.y).toBeGreaterThanOrEqual(r.y1 - CELL / 2);
+    expect(g.body.y - r.y1, '壁の手前に見えない帯がない').toBeLessThan(CELL);
+    // 前のように敷地の縁で止まらない。
+    expect(g.body.y).toBeLessThan(b.y + b.d / 2);
+  });
+
+  test('触る・叩く距離は体の縁から測り、戸口は体の南の外の通れる所にある', () => {
+    const g = newGame();
+    const b = buildIn(g, 'house', 0);
+    const r = bodyRect(b);
+    expect(bodyDist(b, b.x, r.y1 + 5)).toBeCloseTo(5);
+    expect(bodyDist(b, b.x, b.y)).toBe(0);
+    const fresh = g.addBuilding(g.home, 'house', b.x, b.y, 0, true);
+    expect(fresh.doorY).toBeCloseTo(bodyRect(fresh).y1 + 6);
+    g.removeBuilding(fresh);
+    Village.rebuildNav(g);
+    b.doorY = r.y1 + 6;
+    expect(friendlyPassable(g.world.nav[g.world.cellOf(b.doorX, b.doorY)])).toBe(true);
+  });
+});

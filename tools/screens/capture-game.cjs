@@ -16,13 +16,14 @@ const LIGHT = ARGS.includes('--light') || process.env.SHOTS_LIGHT === '1';
 const SCALE = LIGHT ? 1 : 2;
 const PICK = ARGS.filter((a) => !a.startsWith('--'));
 const want = (n) => !PICK.length || PICK.some((t) => n.startsWith(t) || n.includes(t));
-// 部分ごとの場面（撮る順）。a：タイトルから新しく始める・b：誓いを立てた騎士の世界・c：第6段階の騎士でない主人公の世界・d：誓いと騎士の死（§29）・e：誰もいない世界（§30）。
+// 部分ごとの場面（撮る順）。a：タイトルから新しく始める・b：誓いを立てた騎士の世界・c：第6段階の騎士でない主人公の世界・d：誓いと騎士の死（§29）・e：誰もいない世界（§30）・f：門の開け閉め（§31）。
 const PARTS = {
   a: ['01_title', '34_birth', '35_childhood'],
   b: ['02_village_day', '03_dialog', '04_notebook', '05_night_raid', '06_village_night', '07_ruin_salvage', '08_altar_lord', '09_smithy', '10_purified', '11_other_village', '12_escort', '13_settlements', '14_rite', '15_special_place', '16_legend', '17_old_records', '18_funeral', '19_epitaphs', '20_carry_corpse', '21_infected', '22_risen', '23_blight', '24_fallen_ruin', '25_fall_record', '26_variants_deadknight', '27_fog', '28_frozen_river', '29_world_record', '30_guide', '32_priest_cleansing', '33_altar_ruin', '31_close_world'],
   c: ['36_commoner_child', '37_self_page', '38_work_farm', '39_flow_menu', '40_flowing', '41_years_later', '42_new_jobs', '43_life_review'],
   d: ['44_oath', '45_sworn_knight', '46_knight_death', '47_knight_review'],
   e: ['48_all_fallen', '49_ruin_camp', '50_resettled', '51_drifter_choice', '52_drifter_start'],
+  f: ['53_gate_day', '54_gate_night', '55_gate_ajar', '56_stone_gate_day', '57_stone_gate_night'],
 };
 const need = (part) => PARTS[part].some(want);
 const done = [];
@@ -50,6 +51,7 @@ async function shot(p, part, name) {
   if (need('c')) await sixth(b, errs);
   if (need('d')) await oath(b, errs);
   if (need('e')) await emptyWorld(b, errs);
+  if (need('f')) await gates(b, errs);
   console.log(`撮った場面 ${done.length}（${LIGHT ? '1 倍・確かめ用' : '2 倍'}）：${done.join('・') || 'なし'}`);
   console.log(errs.join('\n') || 'no errors');
   await b.close();
@@ -853,5 +855,97 @@ async function emptyWorld(b, errs) {
   });
   await p.waitForTimeout(1200);
   if (await shot(p, 'e', '52_drifter_start')) return;
+  await p.close();
+}
+
+/** 門の開け閉め（§31）：昼に開いた木の門・夜に閉じた門・夜に人を通すため少し開けた門・石の門の昼と夜。 */
+async function gates(b, errs) {
+  const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: SCALE });
+  p.on('pageerror', (e) => errs.push('f: ' + e.message));
+  await p.goto(`${BASE}/?seed=12345&birth=knight`);
+  await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
+  await p.waitForTimeout(500);
+  // 53. 昼：木の門は開いている（主人公が門の前に立つと「F：門を閉める」）
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    while (g.clock.t < 100) g.update(1 / 30, null);
+    g.weather = 'clear'; g.banner = null;
+    // NPC の騎士のいる柵の村の、建ち上がった門。
+    const n = g.npcs.find((o) => !o.gone && g.settlement(o.sid) && !g.settlement(o.sid).fallen);
+    const v = n ? g.settlement(n.sid) : g.settlements[1];
+    const gate = g.bOf(v).find((o) => (o.type === 'palisade_gate' || o.type === 'stonewall_gate') && o.progress >= 1 && !o.broken);
+    window.__gate = gate.id;
+    window.__vil = v.id;
+    window.__gpos = [gate.x, gate.y];
+    // 夜の間に柵が建て替わっても、同じ場所の門を探し直せるように。
+    window.__findGate = () => {
+      const [x, y] = window.__gpos;
+      const list = g.bOf(g.settlement(window.__vil)).filter((o) => (o.type === 'palisade_gate' || o.type === 'stonewall_gate') && o.progress >= 1);
+      list.sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y));
+      const gt = list[0];
+      gt.broken = false; gt.hp = gt.maxHp;
+      window.__gpos = [gt.x, gt.y];
+      return gt;
+    };
+    const ox = gate.x - v.x, oy = gate.y - v.y, l = Math.hypot(ox, oy);
+    window.__out = [ox / l, oy / l];
+    g.body.x = gate.x + (ox / l) * 14; g.body.y = gate.y + (oy / l) * 14 + 4; g.body.offhand = 'torch';
+    for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
+    r.cam.zoom = 4; r.cam.rotIndex = 2; r.cam.angle = Math.PI / 2; r.cam.x = gate.x; r.cam.y = gate.y;
+  });
+  await p.waitForTimeout(1200);
+  if (await shot(p, 'f', '53_gate_day')) return;
+  // 54. 夜：門は閉ざされる
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    while (!g.night) g.update(1 / 30, null);
+    for (let i = 0; i < 30 * 30; i++) { g.update(1 / 30, null); for (const u of g.undead) u.deadT = Math.max(u.deadT, 2); }
+    g.undead.length = 0;
+    const gate = window.__findGate();
+    const [ux, uy] = window.__out;
+    g.body.x = gate.x + ux * 14; g.body.y = gate.y + uy * 14 + 4;
+    r.cam.x = gate.x; r.cam.y = gate.y + 6;
+  });
+  await p.waitForTimeout(1200);
+  if (await shot(p, 'f', '54_gate_night')) return;
+  // 55. 夜に戻る住民のため、見張りが少しだけ開けた門
+  await p.evaluate(async () => {
+    const { game: g, renderer: r } = window.__av;
+    const Gate = await import('/src/game/gate.ts');
+    const gate = window.__findGate();
+    const v = g.settlement(gate.sid);
+    const res = g.rOf(v).find((o) => o.age >= 15 && o.job !== 'knight' && o.job !== 'watchman' && o.id !== g.heroRid);
+    const [ux, uy] = window.__out;
+    if (res) { if (res.inside != null) { const b = g.building(res.inside); if (b) b.occupants = b.occupants.filter((id) => id !== res.id); res.inside = null; } res.x = gate.x + ux * 12; res.y = gate.y + uy * 12; res.task = null; }
+    g.body.x = gate.x + ux * 40 + uy * 30; g.body.y = gate.y + uy * 40 - ux * 30;
+    for (let i = 0; i < 24; i++) { Gate.knock(g, gate.id); g.update(1 / 30, null); }
+  });
+  await p.waitForTimeout(300);
+  if (await shot(p, 'f', '55_gate_ajar')) return;
+  // 56・57. 石の門の昼と夜（撮るため、門を石の門に建て替えた姿で描く）
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    const gate = window.__findGate();
+    gate.type = 'stonewall_gate';
+    while (g.night) g.update(1 / 30, null);
+    while (g.clock.t < 100) g.update(1 / 30, null);
+    g.weather = 'clear'; g.banner = null;
+    const [ux, uy] = window.__out;
+    g.body.x = gate.x + ux * 16; g.body.y = gate.y + uy * 16 + 4;
+    r.cam.x = gate.x; r.cam.y = gate.y + 6;
+  });
+  await p.waitForTimeout(1200);
+  if (await shot(p, 'f', '56_stone_gate_day')) return;
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    while (!g.night) g.update(1 / 30, null);
+    for (let i = 0; i < 30 * 30; i++) { g.update(1 / 30, null); for (const u of g.undead) u.deadT = Math.max(u.deadT, 2); }
+    g.undead.length = 0;
+    const gate = window.__findGate();
+    const [ux, uy] = window.__out;
+    g.body.x = gate.x + ux * 16; g.body.y = gate.y + uy * 16 + 4;
+  });
+  await p.waitForTimeout(1200);
+  if (await shot(p, 'f', '57_stone_gate_night')) return;
   await p.close();
 }

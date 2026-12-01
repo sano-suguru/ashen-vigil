@@ -5,7 +5,8 @@ import type { Game } from '../../src/game/game';
 import * as UndeadSys from '../../src/game/undead';
 import { USTATS, CHARGE } from '../../src/game/undead';
 import { B_BATTLE, B_FARM, B_SWAMP } from '../../src/world/terrain';
-import { isWall } from '../../src/game/buildings';
+import { isWall, isGate } from '../../src/game/buildings';
+import * as Gate from '../../src/game/gate';
 import * as Village from '../../src/game/village';
 import { newGame, run, addAdults, noRaids, toDay } from '../helpers/game';
 
@@ -88,9 +89,12 @@ describe('屍馬', () => {
     noRaids(g);
     toDay(g);
     // 自分の集落の柵の一区画の外側に置き、柵へ向けて走らせる。
-    let wall = g.bOf(g.home).find((b) => isWall(b.type) && b.progress >= 1 && !b.broken);
+    // 門は昼は開いていて通れる（§31）ので、門でない柵を選ぶ。
+    let wall = g.bOf(g.home).find((b) => isWall(b.type) && !isGate(b.type) && b.progress >= 1 && !b.broken);
     if (!wall) { const b = Village.plan(g, g.home, 'palisade')!; b.progress = 1; wall = b; g.navDirty = true; run(g, 0.1); }
     const w = wall!;
+    // 柵を新しく立てた区画が門なら、閉めておく（閉じた門はアンデッドには柵と同じ。§31）。
+    if (isGate(w.type)) { Gate.setOpen(g, w, false); run(g, 0.1); }
     const ox = w.x - g.home.x, oy = w.y - g.home.y, l = Math.hypot(ox, oy);
     const u = g.spawnUndead('horse', w.x + (ox / l) * 30, w.y + (oy / l) * 30, -1);
     u.sid = g.home.id;

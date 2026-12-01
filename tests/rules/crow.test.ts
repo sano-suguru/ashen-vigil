@@ -91,7 +91,8 @@ describe('屍喰い鴉', () => {
     noRaids(g);
     toDay(g);
     const c = bareCorpse(g);
-    const flock = UndeadSys.spawnFlock(g, c, 4);
+    // 一撃の強さを一コマの減りで測るので、鴉は一羽にする（群れだと二羽が同じコマにつつくことがある）。
+    const flock = UndeadSys.spawnFlock(g, c, 1);
     for (const u of flock) u.cooldown = 0;
     const [r] = addAdults(g, g.home, 1);
     r.hp = 100;
@@ -113,7 +114,8 @@ describe('屍喰い鴉', () => {
     noRaids(g);
     toDay(g);
     const c = bareCorpse(g);
-    const flock = UndeadSys.spawnFlock(g, c, 4);
+    // 一撃の強さを一コマの減りで測るので、鴉は一羽にする（群れだと二羽が同じコマにつつくことがある）。
+    const flock = UndeadSys.spawnFlock(g, c, 1);
     for (const u of flock) u.cooldown = 0;
     const [r] = addAdults(g, g.home, 1);
     r.hp = 100;

@@ -5,6 +5,7 @@ import type { Game } from './game';
 import type { NpcKnight, Settlement, Undead } from './types';
 import { dist, angleDiff } from '../core/math';
 import { findPath, cellCenter, residentPassable } from '../world/nav';
+import * as Gate from './gate';
 import { dayLen } from './time';
 import { RING_R } from './constants';
 import { chapelOf } from './settlement';
@@ -241,9 +242,11 @@ export function unfold(g: Game, s: Settlement): void {
   }
 }
 
-function move(g: Game, n: NpcKnight, dx: number, dy: number): boolean {
+function move(g: Game, n: NpcKnight, dx: number, dy: number, dt: number): boolean {
   const w = g.world;
   const ox = n.x, oy = n.y;
+  // 閉じた門に突き当たったら、開けてもらう（設計書 §31）。
+  Gate.knockAhead(g, n.x, n.y, dx, dy, dt);
   const trapped = !residentPassable(w, w.cellOf(n.x, n.y));
   if (dx !== 0 && (trapped || residentPassable(w, w.cellOf(n.x + dx, n.y)))) n.x += dx;
   if (dy !== 0 && (trapped || residentPassable(w, w.cellOf(n.x, n.y + dy)))) n.y += dy;
@@ -251,7 +254,7 @@ function move(g: Game, n: NpcKnight, dx: number, dy: number): boolean {
 }
 
 /** 目的地へ歩く。着いたら true。 */
-function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6): boolean {
+function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6, knock = true): boolean {
   const d = dist(n.x, n.y, x, y);
   if (d <= near) { n.moving = false; return true; }
   const key = `${Math.round(x / 16)},${Math.round(y / 16)},${g.world.navVersion}`;
@@ -267,8 +270,9 @@ function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6)
   }
   const dx = tx - n.x, dy = ty - n.y, l = Math.hypot(dx, dy) || 1;
   const step = Math.min(SPEED * dt, l);
-  n.moving = move(g, n, (dx / l) * step, (dy / l) * step);
-  if (!n.moving) n.pathFor = '';
+  n.moving = move(g, n, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
+  // 閉じた門の前で止まっている時は、道を引き直さない（引き直しても同じ道になる）。
+  if (!n.moving && !Gate.gateAhead(g, n.x, n.y, dx, dy)) n.pathFor = '';
   n.facing = Math.atan2(dy, dx);
   n.anim += dt * 7;
   return false;
@@ -348,7 +352,8 @@ export function update(g: Game, dt: number): void {
     const foe = nearestFoe(g, n, s, night);
     if (foe) {
       const d = dist(n.x, n.y, foe.x, foe.y);
-      if (d > REACH - 4) walk(g, n, foe.x, foe.y, dt, REACH - 6);
+      // 夜は、柵の外の敵のために門を開けさせはしない（§31）。
+      if (d > REACH - 4) walk(g, n, foe.x, foe.y, dt, REACH - 6, !night);
       else {
         n.moving = false;
         n.facing = Math.atan2(foe.y - n.y, foe.x - n.x);

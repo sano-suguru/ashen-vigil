@@ -6,7 +6,7 @@ import type { UndeadKind, UndeadVariant } from '../art/kinds';
 import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE, N_WALL, N_GATE } from '../world/world';
 import { cellCenter } from '../world/nav';
-import { isStanding, isWall, BUILD_DEFS } from './buildings';
+import { isStanding, isWall, BUILD_DEFS, bodyDist } from './buildings';
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
 import { hurtBody } from './body';
@@ -186,6 +186,8 @@ export function computeFlows(g: Game): void {
 /** 流れ場を最後に計算した時の入力（同じなら計算し直さない）。 */
 interface FlowInput {
   navVersion: number;
+  /** 門の開け閉めの版（開いた門は通れる）。 */
+  gateVersion: number;
   targets: string;
   /** 計算の途中で通った柵・門と、その時の体力。 */
   walls: Map<number, number>;
@@ -200,7 +202,7 @@ export function computeFlow(g: Game, s: Settlement): void {
   // 通行の格子・目標・通った柵の体力がどれも前と同じなら、計算しても同じ答えになる。
   const key = targets.map((t) => `${t.x},${t.y}`).join(';');
   const last = flowInputs.get(f);
-  if (last && last.navVersion === g.world.navVersion && last.targets === key) {
+  if (last && last.navVersion === g.world.navVersion && last.gateVersion === g.world.gateVersion && last.targets === key) {
     let same = true;
     for (const [id, hp] of last.walls) if (g.building(id)?.hp !== hp) { same = false; break; }
     if (same) return;
@@ -211,7 +213,7 @@ export function computeFlow(g: Game, s: Settlement): void {
     if (b) walls.set(owner, b.hp);
     return b ? 4 + b.hp / 12 : 10;
   });
-  flowInputs.set(f, { navVersion: g.world.navVersion, targets: key, walls });
+  flowInputs.set(f, { navVersion: g.world.navVersion, gateVersion: g.world.gateVersion, targets: key, walls });
 }
 
 // ---- 夜の始まりと終わり ----
@@ -559,7 +561,7 @@ function beetleBehaviour(g: Game, u: Undead, dt: number): void {
     const nb = beetleTarget(g, u);
     if (nb) { u.targetKind = 'building'; u.targetId = nb.id; b = nb; } else { u.targetKind = 'none'; b = undefined; }
   }
-  if (b && buildingDist(u.x, u.y, b) < 5) {
+  if (b && buildingDist(u.x, u.y, b) < 8) { // 戸口（体の縁から 6）に着いた虫もかじれる
     u.moving = false;
     faceTo(u, b.x - u.x, b.y - u.y);
     if (damageBuilding(g, b, BEETLE.gnaw * dt)) { if (b.occupants.length) evacuate(g, b); u.targetKind = 'none'; }
@@ -1582,8 +1584,7 @@ function buildingDist(x: number, y: number, b: Building): number {
     const ca = Math.cos(b.rot), sa = Math.sin(b.rot), h = b.w / 2;
     return segDist(x, y, b.x - ca * h, b.y - sa * h, b.x + ca * h, b.y + sa * h) - b.d / 2;
   }
-  const dx = Math.max(0, Math.abs(x - b.x) - b.w / 2), dy = Math.max(0, Math.abs(y - b.y) - b.d / 2);
-  return Math.hypot(dx, dy);
+  return bodyDist(b, x, y);
 }
 
 function faceTo(u: Undead, dx: number, dy: number): void {

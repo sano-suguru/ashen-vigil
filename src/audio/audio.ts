@@ -30,6 +30,7 @@ export type SfxName =
   | 'bell_dusk'
   | 'bell_alarm'
   | 'door_break'
+  | 'gate'
   | 'wall_hit'
   | 'build'
   | 'chop'
@@ -663,6 +664,15 @@ export class AudioEngine {
         for (let i = 0; i < 12; i++) {
           this.bell(v, i * 0.21 + rand(0, 0.02), f * (i % 2 ? 1.0 : 1.012), 1.4, i % 2 ? 0.32 : 0.4);
         }
+        break;
+      }
+      case 'gate': {
+        // 門の開け閉め：蝶番の軋みと、戸が止まる鈍い音。
+        const v = this.voice(bus, o, rv(0.2), lp);
+        this.tone(v, { type: 'sawtooth', f0: 150 * r, f1: 230 * r, dur: 0.5, gain: 0.08, attack: 0.06, vibrato: [11, 9] });
+        this.noise(v, { dur: 0.45, type: 'bandpass', f0: 900 * r, f1: 1300 * r, q: 6, gain: 0.12, attack: 0.05 });
+        this.tone(v, { start: 0.46, type: 'sine', f0: 95 * r, f1: 40, dur: 0.25, gain: 0.55, attack: 0.003 });
+        this.noise(v, { start: 0.46, dur: 0.1, type: 'lowpass', f0: 600, f1: 150, q: 1, gain: 0.4, attack: 0.002 });
         break;
       }
       case 'door_break':

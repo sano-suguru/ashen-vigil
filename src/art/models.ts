@@ -46,9 +46,9 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   well: 1,
   farm: 5,
   palisade: 1,
-  palisade_gate: 1,
+  palisade_gate: 3,
   stonewall: 1,
-  stonewall_gate: 1,
+  stonewall_gate: 3,
   watchtower: 1,
   brazier: 1,
   noticeboard: 1,
@@ -84,9 +84,9 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'well': return well();
     case 'farm': return farm(v);
     case 'palisade': return palisade();
-    case 'palisade_gate': return palisadeGate();
+    case 'palisade_gate': return palisadeGate(v);
     case 'stonewall': return stonewall();
-    case 'stonewall_gate': return stonewallGate();
+    case 'stonewall_gate': return stonewallGate(v);
     case 'watchtower': return watchtower();
     case 'brazier': return brazier();
     case 'noticeboard': return noticeboard();
@@ -1130,8 +1130,46 @@ function palisade(): VoxelModel {
   return m;
 }
 
-function palisadeGate(): VoxelModel {
-  const m = new VoxelModel(32, 6, 19);
+/**
+ * 門の型を、奥（+y。集落の内側）へ off だけ深くした写しにする（開いた戸が内側へ張り出すため）。
+ * 足元の基準点（中心）は変わらないよう、手前にも同じだけ空きを足す。
+ */
+function deepen(src: VoxelModel, off: number): VoxelModel {
+  const m = new VoxelModel(src.w, src.d + off * 2, src.h);
+  for (let z = 0; z < src.h; z++)
+    for (let y = 0; y < src.d; y++)
+      for (let x = 0; x < src.w; x++) {
+        const v = src.vox[src.idx(x, y, z)];
+        if (v) m.vox[m.idx(x, y + off, z)] = v;
+      }
+  for (const l of src.lights) m.light(l.x, l.y + off, l.z, l.radius);
+  return m;
+}
+
+/**
+ * 開いた戸の一枚。蝶番 (hx, hy) から、閉じた時は x の向き dir に伸び、angle だけ内側（+y）へ振れる。
+ * top(t) は蝶番から t 離れた所の戸の高さ。color(t, z) は色。
+ */
+function swungLeaf(m: VoxelModel, hx: number, hy: number, dir: 1 | -1, angle: number, len: number, top: (t: number) => number, color: (t: number, z: number) => number): void {
+  const ux = dir * Math.cos(angle), uy = Math.sin(angle);
+  // 戸の厚み 2 の向き（外側へ）。
+  const nx = dir * uy, ny = -dir * ux;
+  for (let t = 0; t <= len; t += 0.5) {
+    const px = hx + ux * t, py = hy + uy * t;
+    const zt = top(t);
+    for (let z = 0; z <= zt; z++) {
+      const c = color(t, z);
+      m.put(px, py, z, c);
+      m.put(px + nx * 0.9, py + ny * 0.9, z, shade(c, 0.82));
+    }
+  }
+}
+
+/** 門の見た目：0 閉じている・1 少し開いている（夜に人を通す間）・2 開いている（昼）。 */
+type GateLook = 0 | 1 | 2;
+
+function palisadeGate(look: number): VoxelModel {
+  let m = new VoxelModel(32, 6, 19);
   const S = 511;
   // 両端の杭（隣の柵とつながる）
   for (const [cx, top] of [[0.75, 13], [2.75, 12], [29.25, 12], [31.25, 13]] as const) stake(m, cx, 2.5, top, 1.15, Math.round(cx * 7) + S);
@@ -1149,6 +1187,24 @@ function palisadeGate(): VoxelModel {
   m.box(3, 2, 15, 29, 3, 16, (x, y, z) => woodC(x, y, z, C.timber));
   m.beam([6.5, 2.5, 12], [9, 2.5, 14.5], 0.5, C.timber[1]);
   m.beam([25.5, 2.5, 12], [23, 2.5, 14.5], 0.5, C.timber[1]);
+  // 門柱の松明受け（外側）
+  for (const cx of [5, 27]) { m.put(cx, 5, 11, C.iron); m.put(cx, 5, 12, C.char[0]); }
+  if (look !== 0) {
+    // 開いた門：板戸は内側へ振れ、閂は外してある。
+    const off = 8;
+    m = deepen(m, off);
+    const leafC = (t: number, z: number, side: number): number => {
+      const x = side < 0 ? 7 + Math.round(t) : 25 - Math.round(t);
+      let c = jit(shade(pick(C.wood, x, 0, S), 0.8), x, 3, z, 0.06);
+      if (z === 2 || z === 7 || z === 12) c = ironC(x, 3, z);
+      return c;
+    };
+    const lg = look as GateLook;
+    const aL = lg === 2 ? Math.PI * 0.44 : 0.02, aR = lg === 2 ? Math.PI * 0.46 : 0.62;
+    swungLeaf(m, 6.6, 2.5 + off, 1, aL, 8.8, () => 13, (t, z) => leafC(t, z, -1));
+    swungLeaf(m, 25.4, 2.5 + off, -1, aR, 8.8, () => 13, (t, z) => leafC(t, z, 1));
+    return m;
+  }
   // 板戸（中央で合わさる）
   for (let x = 7; x <= 25; x++)
     for (let z = 0; z <= 13; z++) {
@@ -1168,8 +1224,6 @@ function palisadeGate(): VoxelModel {
   m.beam([24, 1, 1], [17, 1, 5], 0.5, C.wood[3]);
   m.beam([8, 1, 8], [15, 1, 12], 0.5, C.wood[3]);
   m.beam([24, 1, 8], [17, 1, 12], 0.5, C.wood[3]);
-  // 門柱の松明受け（外側）
-  for (const cx of [5, 27]) { m.put(cx, 5, 11, C.iron); m.put(cx, 5, 12, C.char[0]); }
   return m;
 }
 
@@ -1218,8 +1272,8 @@ function stonewall(): VoxelModel {
   return m;
 }
 
-function stonewallGate(): VoxelModel {
-  const m = new VoxelModel(32, 8, 27);
+function stonewallGate(look: number): VoxelModel {
+  let m = new VoxelModel(32, 8, 27);
   const S = 611;
   const zWalk = 21;
   m.box(0, 0, 0, 31, 7, 1, (x, y, z) => masonry(x + y, z, S + 1, x, y, { moss: 1, dark: true }));
@@ -1245,8 +1299,8 @@ function stonewallGate(): VoxelModel {
     // 通路の床
     for (let y = 0; y <= 7; y++) m.put(x, y, 0, jit(pick(C.stoneDark, x >> 1, y >> 1, S), x, y, 0, 0.06));
   }
-  // 木の扉（奥まった位置、両開き）
-  for (let x = 9; x <= 22; x++) {
+  // 木の扉（奥まった位置、両開き）。開いた門では内側へ振れる（後で描く）。
+  for (let x = 9; x <= 22 && look === 0; x++) {
     const t = archTop(x);
     if (t < 0) continue;
     for (let z = 1; z <= t; z++) {
@@ -1285,6 +1339,20 @@ function stonewallGate(): VoxelModel {
   // 門の両脇に松明受け
   for (const x of [6, 25]) for (const y of [-1, 8]) { const yy = y < 0 ? 0 : 7; m.put(x, yy, 9, C.iron); m.put(x, yy, 10, C.char[0]); }
   mossTops(m, 0.15, S + 4);
+  if (look !== 0) {
+    const off = 5;
+    m = deepen(m, off);
+    const leafC = (x: number, z: number): number => {
+      let c = jit(shade(pick(C.wood, x, 0, S), 0.74), x, 4, z, 0.06);
+      if (z === 3 || z === 9) c = ironC(x, 4, z);
+      if ((z === 6 || z === 12) && x % 2 === 0) c = C.ironDark;
+      return c;
+    };
+    const lg = look as GateLook;
+    const aL = lg === 2 ? Math.PI * 0.45 : 0.02, aR = lg === 2 ? Math.PI * 0.47 : 0.66;
+    swungLeaf(m, 8.6, 4 + off, 1, aL, 6.8, (t) => Math.floor(archTop(9 + t)), (t, z) => leafC(9 + Math.round(t), z));
+    swungLeaf(m, 22.4, 4 + off, -1, aR, 6.8, (t) => Math.floor(archTop(22 - t)), (t, z) => leafC(22 - Math.round(t), z));
+  }
   return m;
 }
 
