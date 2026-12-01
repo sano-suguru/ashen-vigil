@@ -26,7 +26,7 @@ import { hurtNpc } from './npc';
 import { resolveRaid } from './life';
 import { blessed } from './character';
 import { originCleansed } from './lore';
-import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH } from '../world/terrain';
+import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH, B_FARM } from '../world/terrain';
 import { seasonOf } from './time';
 import * as Funeral from './funeral';
 import { altarUp } from './miasma';
@@ -57,10 +57,15 @@ export const USTATS: Record<UndeadKind, UStat> = {
   banner: { name: '旗持ちの骸骨', hp: 50, guard: 0, speed: 19, dmg: 6, bdmg: 2, wind: 0.6, cd: 1.4, range: 22, cost: 2 },
   // 吊られ屍（設計書 §28）：森の木に吊られて待ち、真下に来た者へ落ちてくる。落ちた後は屍者と同じく歩く。
   hanged: { name: '吊られ屍', hp: 60, guard: 0, speed: 13, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 1 },
+  // 屍馬（設計書 §28）：ふだんはゆっくり歩き、ひらけた所で獲物を見つけると、嘶いてからまっすぐ突進する。
+  horse: { name: '屍馬', hp: 90, guard: 0, speed: 18, dmg: 12, bdmg: 4, wind: 0.6, cd: 1.4, range: 20, cost: 3 },
 };
 
 /** 旗持ちの骸骨の旗（設計書 §28）：まわりのアンデッドが勢いづく。 */
 export const RALLY = { r: 90, speed: 1.2, dmg: 1.25, shaken: 1.5, keepBack: 40, flee: 70 };
+
+/** 屍馬の突進（設計書 §28）。dmgMul は屍者（12）の倍、wallDmg は突っ込んだ柵や建物への傷。 */
+export const CHARGE = { min: 60, max: 140, rear: 0.7, speed: 4, time: 1.5, dmgMul: 2, hit: 12, knock: 28, down: 2.5, rest: 1.5, cd: 3, wallDmg: 60, blockMul: 2.5 };
 
 /** 吊られ屍（設計書 §28）：真下に来たら予兆の後に落ち、落ちた所の者に重い一撃。外れると起き上がれない。 */
 export const HANG = { r: 30, warn: 0.6, hit: 12, dmgMul: 2, missDown: 2 };
@@ -326,6 +331,7 @@ function updateSpawning(g: Game, dt: number): void {
     let x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
     if (kind !== 'wraith' && g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = s.x; y = s.y; }
     // 吊られ屍：深い森から来る群れの、屍者の枠の 2 割。場所と集落の間の森の木に吊られて待つ（設計書 §28）。
+    kind = promoteHorse(g, raid, s, ageOf(g, st), kind);
     const hangAt = kind === 'zombie' ? hangSpot(g, s, st) : null;
     if (hangAt) { kind = 'hanged'; x = hangAt.x; y = hangAt.y; }
     let v: UndeadVariant | undefined = kind === 'zombie' ? variantFor(g, s.biome, x, y) : undefined;
@@ -356,6 +362,112 @@ export function foldRaid(g: Game, s: Settlement): void {
 }
 
 // ---- 毎 tick ----
+
+/** 屍馬：古戦場と農地から来る群れの、屍者の枠の 8%。6 日目から。一つの群れに三体まで（設計書 §28）。 */
+export function promoteHorse(g: Game, raid: { horses?: number }, site: { biome?: number }, age: number, kind: UndeadKind): UndeadKind {
+  if (kind !== 'zombie' || age < 6 || (raid.horses ?? 0) >= 3) return kind;
+  if (site.biome !== B_BATTLE && site.biome !== B_FARM) return kind;
+  if (!g.rng.chance(0.08)) return kind;
+  raid.horses = (raid.horses ?? 0) + 1;
+  return 'horse';
+}
+
+/** a から b までの間がひらけているか（建物・柵・物・水に遮られていない）。 */
+function clearLine(g: Game, ax: number, ay: number, bx: number, by: number): boolean {
+  const d = dist(ax, ay, bx, by), n = Math.ceil(d / 6);
+  for (let i = 1; i < n; i++) {
+    const x = ax + ((bx - ax) * i) / n, y = ay + ((by - ay) * i) / n;
+    if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE) return false;
+  }
+  return true;
+}
+
+/** 屍馬の突進の的（騎士か住民）。 */
+function chargeTarget(g: Game, u: Undead): { x: number; y: number } | null {
+  if (u.targetKind === 'knight' && !gone(g.knight)) return g.knight;
+  if (u.targetKind === 'resident') {
+    const r = g.resident(u.targetId);
+    if (r && r.alive && r.inside == null) return r;
+  }
+  return null;
+}
+
+/** 屍馬の嘶き・突進・息を整える間を動かす。ふつうの歩き方をさせないなら true。 */
+function horseBehaviour(g: Game, u: Undead, dt: number): boolean {
+  u.chargeCd = Math.max(0, (u.chargeCd ?? 0) - dt);
+  if ((u.restT ?? 0) > 0) { u.restT! -= dt; u.moving = false; return true; }
+  if ((u.rearT ?? 0) > 0) {
+    // 前足を上げて嘶く：予兆の間に的の方を向き、終わった時の向きへまっすぐ走る。
+    const t = chargeTarget(g, u);
+    if (t) { faceTo(u, t.x - u.x, t.y - u.y); const l = dist(u.x, u.y, t.x, t.y) || 1; u.dashX = (t.x - u.x) / l; u.dashY = (t.y - u.y) / l; }
+    u.rearT! -= dt;
+    u.moving = false;
+    if (u.rearT! <= 0) { u.dashT = CHARGE.time; g.play('door_break', u.x, u.y, 0.4); }
+    return true;
+  }
+  if ((u.dashT ?? 0) > 0) {
+    u.dashT! -= dt;
+    u.moving = true;
+    u.anim += dt * 2;
+    const step = USTATS.horse.speed * CHARGE.speed * dt * (u.rally ? RALLY.speed : 1);
+    const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
+    // 当たる：通り道の騎士・住民に重い一撃（一度だけで止まる）。
+    if (chargeHit(g, u)) { u.dashT = 0; u.restT = CHARGE.rest; u.chargeCd = CHARGE.cd; return true; }
+    const nx = u.x + dx * (step + 4), ny = u.y + dy * (step + 4);
+    const k = g.world.cellOf(nx, ny);
+    if (g.world.nav[k] !== N_FREE) {
+      // 突っ込む：柵・石壁・建物なら大きな傷を与え、自分も倒れて起き上がれない。物や水なら止まるだけ。
+      const b = g.building(g.world.navOwner[k]);
+      if (b && isStanding(b)) {
+        damageBuilding(g, b, CHARGE.wallDmg);
+        u.staggerT = CHARGE.down;
+        g.play('wall_hit', u.x, u.y, 1.2);
+        g.addFx({ kind: 'dust', x: nx, y: ny, z: 8, life: 0.8 });
+        g.shake = Math.max(g.shake, 0.25);
+      } else u.restT = CHARGE.rest;
+      u.dashT = 0;
+      u.chargeCd = CHARGE.cd;
+      return true;
+    }
+    u.x = nx - dx * 4; u.y = ny - dy * 4;
+    if (u.dashT! <= 0) { u.restT = CHARGE.rest; u.chargeCd = CHARGE.cd; }
+    return true;
+  }
+  // 歩いている：ひらけた所で獲物との間が 60〜140 なら、嘶いて突進の構えに入る。
+  if (u.chargeCd! > 0 || u.leash != null) return false;
+  const t = chargeTarget(g, u);
+  if (!t) return false;
+  const d = dist(u.x, u.y, t.x, t.y);
+  if (d < CHARGE.min || d > CHARGE.max || !clearLine(g, u.x, u.y, t.x, t.y)) return false;
+  u.rearT = CHARGE.rear;
+  u.winding = false;
+  g.play('undead_groan', u.x, u.y, 1.3); // 嘶き
+  return true;
+}
+
+/** 突進が誰かに当たったか。当たれば傷を与え、住民ははね飛ばす。 */
+function chargeHit(g: Game, u: Undead): boolean {
+  const dmg = USTATS.horse.dmg * CHARGE.dmgMul * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1);
+  const k = g.knight;
+  if (!gone(k) && dist(u.x, u.y, k.x, k.y) < CHARGE.hit) {
+    if (k.invulnT > 0) return false; // 回避の最中はすり抜ける
+    hurtKnight(g, dmg, u.x, u.y, CHARGE.blockMul, u.kind);
+    return true;
+  }
+  for (const r of g.residents) {
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || dist(u.x, u.y, r.x, r.y) >= CHARGE.hit) continue;
+    hurtResident(g, r, dmg, u.kind);
+    // はね飛ばす（通れる所までだけ）
+    const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
+    for (let s = CHARGE.knock; s > 0; s -= 4) {
+      const x = r.x + dx * s, y = r.y + dy * s;
+      if (g.world.nav[g.world.cellOf(x, y)] === N_FREE) { r.x = x; r.y = y; break; }
+    }
+    return true;
+  }
+  for (const n of g.npcs) if (!n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < CHARGE.hit) { hurtNpc(g, n, dmg); return true; }
+  return false;
+}
 
 /** 場所と集落の間の森の木のそば（吊られ屍・枝絡みが待つ所）。なければ null。 */
 export function treeOnRoute(g: Game, s: { x: number; y: number }, st: { x: number; y: number }): { x: number; y: number } | null {
@@ -495,6 +607,8 @@ export function update(g: Game, dt: number): void {
 
     // 吊られ屍：吊られている間は動かず、真下に誰かが来たら落ちてくる。
     if (u.hang) { hangBehaviour(g, u, dt); continue; }
+    // 屍馬：嘶き・突進・息を整える間は、ふつうの歩き方をしない。
+    if (u.kind === 'horse' && horseBehaviour(g, u, dt)) continue;
     // 沼では屍者も足を取られる（死霊は浮いているので遅くならない）。
     let speed = USTATS[u.kind].speed * (u.spd ?? 1) * (u.kind === 'wraith' ? 1 : g.world.walkMul(u.x, u.y));
     if (u.rally) speed *= RALLY.speed;

@@ -25,7 +25,7 @@ export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' 
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type KnightPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
 export type ResidentPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
-export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged';
+export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse';
 /** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */
 export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';
 export type UndeadPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
@@ -1929,6 +1929,127 @@ const BLOAT_G: Garb = {
 // 背丈 22：脚が短く、胴が太い。腕も膨れて太い。
 const RIG_BLOAT: Rig = { leg: 8, torso: 9, head: 5, neck: 1, tw: 4, hw: 2, armW: 2, legW: 3, armLen: 8, stoop: 0, k: 1.1 };
 
+// 屍馬（設計書 §28）：戦で死んだ馬の骸。腐れた皮の下に肋が浮き、たてがみは抜け落ち、腐れた馬具の切れ端が残る。目は白く濁る。
+const HORSE = ramp('#4b4038', 0.22, 0.34);
+const HORSE_RIB = ramp('#8f8670', 0.24, 0.34);
+const HORSE_EYE = hex('#cfd0bf');
+const HORSE_TACK = hex('#2f241b');
+
+/** 屍馬の絵。横向き（左向き）は鹿と同じく形を一つずつ置く。肩の高さは騎士の胸ほど（約 19）。 */
+function drawHorse(b: Buf, v: View, pose: UndeadPose, f: number): void {
+  const H = HORSE, R = HORSE_RIB;
+  if (pose === 'down') {
+    // 横倒しの骸：肋のあらわな胴、投げ出された脚、地に伏した長い頭
+    part(b, (t) => {
+      for (const [x0, x1] of [[-9, -12], [-5, -7], [5, 8], [9, 12]]) t.line(x0, -2, x1, 0, H[2]);
+      t.ell(0, -4, 10, 3.2, (x, y) => (y <= -6 ? H[0] : (x >= -5 && x <= 5 && (x + 20) % 2 === 0 && y <= -3) ? R[1] : H[1]));
+      t.line(-10, -4, -16, -3, H[1]); t.line(-10, -3, -16, -2, H[2]);
+      t.rect(-20, -4, 4, 2, H[1]); t.p(-17, -4, SLIT);
+      t.line(10, -5, 14, -3, H[2]);
+    });
+    return;
+  }
+  const rear = pose === 'attack' && f === 0; // 嘶いて前足を上げる（突進の予兆）
+  const gallop = pose === 'attack' && f > 0; // 突進
+  const fallen = pose === 'stagger'; // 柵に突っ込んで膝をつく
+  const by = fallen ? 6 : gallop ? -1 : 0;
+  if (v === 1) {
+    const legs = (far: boolean) => part(b, (t) => {
+      // 前脚 x=-7、後脚 x=7（遠い側は一つ後ろ）。歩き・駆け足で前後に振る。
+      for (const [x, hind] of [[far ? -6 : -8, false], [far ? 8 : 6, true]] as [number, boolean][]) {
+        let sw = 0, up = 0;
+        if (pose === 'walk') { const k = wrap(f + (hind ? 2 : 0) + (far ? 1 : 0), 4); sw = [-2, 0, 2, 0][k]; up = k === 1 ? 1 : 0; }
+        if (gallop) sw = hind ? (f === 1 ? 4 : -2) : (f === 1 ? -5 : 2);
+        if (fallen) { t.line(x, -12 + by, x - 3, -1, far ? H[3] : H[2]); continue; }
+        if (rear && !hind) { // 前脚を胸の前へ掻き上げる
+          t.line(x, -12, x - 3, -17, far ? H[3] : H[2]); t.line(x - 3, -17, x - 5, -15, far ? H[3] : H[2]);
+          t.p(x - 5, -14, HOOF);
+          continue;
+        }
+        const kx = x + Math.round(sw / 2) + (hind ? 1 : 0), ky = -6 - up;
+        t.line(x, -11 + by, kx, ky, far ? H[2] : H[1]);
+        t.line(x + 1, -11 + by, kx + 1, ky, far ? H[3] : H[2]);
+        t.line(kx, ky, x + sw, -1 - up, far ? H[3] : H[2]);
+        t.p(x + sw, -1 - up, HOOF); t.p(x + sw - 1, -1 - up, HOOF);
+      }
+    });
+    legs(true);
+    part(b, (t) => {
+      const lift = rear ? -4 : 0; // 前足を上げると胸が持ち上がる
+      // 胴：深い胸と樽のような腹、丸い尻（脚の長さと胴の厚みがほぼ同じ）
+      const top = (x: number) => Math.round((x <= -8 ? -19 + (x + 8) * -0 : x >= 8 ? -19 + (x - 8) : -20) + by + ((10 - x) / 20) * lift);
+      const bot = (x: number) => Math.round((x <= -8 ? -11 : x >= 8 ? -12 : x >= 2 ? -11 : -10) + by + ((10 - x) / 20) * lift);
+      for (let x = -11; x <= 10; x++) for (let y = top(x); y <= bot(x); y++) {
+        let c = y === top(x) ? H[0] : y >= bot(x) - 1 ? H[2] : x <= -10 ? H[0] : H[1];
+        if (hash(x, y, 93) < 0.05) c = H[3]; // 腐れた穴
+        t.p(x, y, c);
+      }
+      // 落ちくぼんだ脇腹に、斜めの肋が淡く三本（皮の破れ目から骨がのぞく）
+      for (let x = -5; x <= 3; x++) for (let y = top(x) + 2; y <= bot(x) - 3; y++) t.p(x, y, H[3]);
+      for (const rx of [-4, -1, 2]) t.line(rx, top(rx) + 2, rx - 1, bot(rx) - 3, withA(R[2], 110)); // 暗がりに沈んだ骨（印に見えないよう淡く）
+      // 腐れた馬具：腹帯と、錆びた留め金
+      t.vl(-3, top(-3) + 1, bot(-3), HORSE_TACK);
+      t.p(-3, bot(-3) - 2, RUSTY[0]);
+      // 尾：ぼろぼろの毛が数本
+      const sw = pose === 'walk' ? f % 2 : 0;
+      t.line(11, -18 + by, 13 + sw, -9 + by, H[2]); t.p(12, -17 + by, H[1]); t.p(14 + sw, -10 + by, H[3]);
+      // 首：き甲（-6,-20）から頭へ弓なりに上がり、付け根は太い（胸 -11,-13 まで）。間を塗りつぶす。
+      const hx = rear ? -15 : gallop ? -20 : -17, hy = rear ? -33 : gallop ? -24 + by : -29 + by;
+      const crest0 = { x: -6, y: -20 + by + lift }, crest1 = { x: hx + 4, y: hy + 1 };
+      const throat0 = { x: -11, y: -13 + by + lift }, throat1 = { x: hx + 1, y: hy + 4 };
+      for (let y = Math.min(crest1.y, throat1.y); y <= throat0.y; y++) {
+        const fx = throat1.y === throat0.y ? throat0.x : throat1.x + ((throat0.x - throat1.x) * (y - throat1.y)) / (throat0.y - throat1.y);
+        const bx = y <= crest1.y ? crest1.x : y >= crest0.y ? crest0.x : crest1.x + ((crest0.x - crest1.x) * (y - crest1.y)) / (crest0.y - crest1.y);
+        if (y < throat1.y && y < crest1.y) continue;
+        const a0 = Math.round(Math.min(fx, bx)), a1 = Math.round(Math.max(fx, bx));
+        for (let x = a0; x <= a1; x++) t.p(x, y, x === a1 ? H[0] : x === a0 ? H[2] : H[1]);
+      }
+      // 頭：大きく長い。額から鼻面へ細まり、顎の線がはっきりする
+      t.rect(hx, hy, 5, 4, H[1]); t.hl(hx, hx + 4, hy, H[0]); t.hl(hx + 1, hx + 4, hy + 4, H[2]);
+      t.rect(hx - 4, hy + 2, 4, 3, H[1]); t.hl(hx - 4, hx - 1, hy + 2, H[0]); t.hl(hx - 4, hx - 1, hy + 4, H[2]); // 鼻面
+      t.p(hx - 4, hy + 4, SLIT); t.p(hx - 3, hy + 4, SLIT); // 開いた口
+      t.p(hx - 4, hy + 2, H[2]); // 鼻の穴
+      t.p(hx + 1, hy + 1, HORSE_EYE); t.p(hx + 2, hy + 1, H[3]); // 白く濁った目と落ちくぼんだ眼窩
+      t.p(hx + 4, hy - 1, H[1]); t.p(hx + 4, hy - 2, H[2]); t.p(hx + 3, hy - 1, H[2]); // 耳
+      t.vl(hx + 2, hy, hy + 4, HORSE_TACK); t.hl(hx - 2, hx + 1, hy + 3, HORSE_TACK); // 腐れた頭絡
+      t.p(hx + 2, hy + 2, RUSTY[1]);
+      // たてがみの名残：首の背に、抜け残った毛が数本
+      for (const i of [1, 3, 4]) { const x = Math.round(crest1.x + ((crest0.x - crest1.x) * i) / 5), y = Math.round(crest1.y + ((crest0.y - crest1.y) * i) / 5); t.p(x + 1, y - 1, H[3]); }
+      if (rear) { t.p(hx - 5, hy + 3, withA(PALE, 120)); t.p(hx - 6, hy + 2, withA(PALE, 80)); } // 嘶きの息
+    });
+    legs(false);
+    return;
+  }
+  // 正面・背面：幅の狭い胸（尻）と、四本の脚
+  part(b, (t) => {
+    for (const [x, back] of [[-4, true], [3, true], [-3, false], [2, false]] as [number, boolean][]) {
+      const lift = pose === 'walk' && wrap(f + (x < 0 ? 0 : 2), 4) === 1 ? 1 : 0;
+      const top = fallen ? -6 : -12;
+      t.vl(x, top + by * 0, -1 - lift, back ? H[3] : H[2]);
+      t.vl(x + (x < 0 ? 1 : -1) * 0, top, -1 - lift, back ? H[3] : H[2]);
+      t.p(x, -1 - lift, HOOF);
+    }
+  });
+  part(b, (t) => {
+    const lift = rear ? -4 : 0;
+    t.ell(-0.5, -15.5 + by + lift, 5, 4, (x, y) => (y <= -18 + by + lift ? H[0] : x >= 2 ? H[2] : H[1]));
+    if (v === 0) {
+      // 胸に浮いた骨と、首から長い顔
+      t.vl(-1, -17 + by + lift, -13 + by + lift, R[1]);
+      t.rect(-2, -27 + by + lift * 2, 3, 9, H[1]); t.hl(-2, 0, -27 + by + lift * 2, H[0]);
+      t.p(-2, -24 + by + lift * 2, HORSE_EYE); t.p(0, -24 + by + lift * 2, HORSE_EYE);
+      t.hl(-2, 0, -19 + by + lift * 2, SLIT); // 鼻面の先
+      t.p(-3, -28 + by + lift * 2, H[2]); t.p(1, -28 + by + lift * 2, H[2]); // 耳
+      t.hl(-2, 0, -22 + by + lift * 2, HORSE_TACK);
+    } else {
+      // 尻と、垂れたぼろぼろの尾。首の付け根と耳が少し見える
+      t.vl(-1, -17 + by, -9 + by, H[3]); t.p(0, -9 + by, H[2]);
+      t.rect(-2, -24 + by + lift * 2, 3, 4, H[2]);
+      t.p(-3, -25 + by + lift * 2, H[2]); t.p(1, -25 + by + lift * 2, H[2]);
+    }
+  });
+}
+
 /** 吊られ屍の装い（屍者の装いを、首を吊られた肌の色にしたもの）。 */
 function hangG(): Garb {
   return { ...ZOMBIE_G, skin: HANG_SKIN, sleeve: HANG_SKIN, hair: ramp('#2a2626') };
@@ -2099,6 +2220,8 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
   const v: View = dir === 2 ? 1 : (dir as View);
   if (kind === 'wraith') {
     drawWraith(b, v, pose, f);
+  } else if (kind === 'horse') {
+    drawHorse(b, v, pose, f);
   } else if (kind === 'hanged') {
     const g = hangG();
     if (pose === 'down') lieDown(b, (s) => drawHuman(s, g, { ...RIG_ZOMBIE, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);
