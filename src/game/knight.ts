@@ -264,7 +264,7 @@ function undeadFacing(u: Undead, fallback: number): number {
 export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false): void {
   const k = g.knight;
   // 時が流れている間、主人公は死なない（§26 D）。
-  if (k.dead || k.inside != null || k.invulnT > 0 || g.fallen || g.flowing) return;
+  if (k.dead || k.inside != null || k.invulnT > 0 || g.flowing) return;
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
@@ -309,7 +309,7 @@ function applyDamage(g: Game, dmg: number): void {
 
 let lastBy = 'zombie';
 const DEATH_BY: Record<string, string> = {
-  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた', worm: '背骨の長虫に噛まれた', tree: '穢れの樹の根に貫かれた',
+  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた', worm: '背骨の長虫に噛まれた', tree: '穢れの樹の根に貫かれた', beetle: '墓虫に食われた',
 };
 
 function knightDown(g: Game): void {

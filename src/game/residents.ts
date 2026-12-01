@@ -1108,7 +1108,7 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
   g.addFx({ kind: 'blood', x: r.x, y: r.y, z: 8, life: 0.5 });
   g.play('hurt', r.x, r.y, 0.6);
   if (r.hp <= 0) {
-    die(g, r, by === 'wraith' ? '死霊に命を啜られた' : by === 'skeleton' ? '骸骨兵に斬られた' : by === 'deadknight' ? '屍騎士に斬られた' : by === 'crow' ? '屍喰い鴉につつかれた' : by === 'worm' ? '背骨の長虫に噛まれた' : by === 'tree' ? '穢れの樹の根に貫かれた' : '屍者に襲われた');
+    die(g, r, by === 'wraith' ? '死霊に命を啜られた' : by === 'skeleton' ? '骸骨兵に斬られた' : by === 'deadknight' ? '屍騎士に斬られた' : by === 'crow' ? '屍喰い鴉につつかれた' : by === 'worm' ? '背骨の長虫に噛まれた' : by === 'tree' ? '穢れの樹の根に貫かれた' : by === 'beetle' ? '墓虫に食われた' : '屍者に襲われた');
     return;
   }
   // 屍者に噛まれると、4 割で感染する（骸骨兵・死霊では感染しない。設計書 §19）。

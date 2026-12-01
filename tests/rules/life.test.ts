@@ -6,7 +6,7 @@ import * as Review from '../../src/game/review';
 import * as Flow from '../../src/game/flow';
 import * as Residents from '../../src/game/residents';
 import { hurtKnight } from '../../src/game/knight';
-import { noRaids, run, jumpToDusk } from '../helpers/game';
+import { noRaids, jumpToDusk, toDawn } from '../helpers/game';
 
 /** 主人公を屍者の一撃で倒す（騎士でなければ、その場で死ぬ）。 */
 function knockDown(g: Game): void {
@@ -132,12 +132,18 @@ describe('一生の振り返り（§26 C）', () => {
     expect(g.lifeOver?.rid).toBe(r.id);
   });
 
-  test('世界が終わるのは、生き残りの集落がすべて落ちた時だけ', () => {
+  test('世界は終わらない：生き残りがいなくなっても進み続け、続ける人は「遠くから流れ着いた誰か」だけになる（§30）', () => {
     const g = commoner();
+    const r = Hero.heroOf(g)!;
     knockDown(g);
-    expect(g.fallen).toBe(false);
     for (const s of g.settlements) for (const o of [...g.rOf(s)]) Residents.die(g, o, '確かめのため');
-    run(g, 1);
-    expect(g.fallen).toBe(true);
+    for (const o of g.residents) if (o.alive && o.trip) Residents.die(g, o, '確かめのため');
+    expect(g.residents.some((o) => o.alive)).toBe(false);
+    expect(g.emptySince).toBe(g.clock.day);
+    const day = g.clock.day;
+    toDawn(g);
+    expect(g.clock.day).toBe(day + 1);
+    const succ = Review.successors(g, r);
+    expect(succ.map((c) => c.kind)).toEqual(['drifter']);
   });
 });

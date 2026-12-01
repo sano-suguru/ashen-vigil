@@ -225,13 +225,22 @@ describe('陥落と跡（§14・§19）', () => {
   });
 });
 
-describe('世界の終わり（§3）', () => {
-  test('すべての集落が落ちたら世界が終わる', () => {
-    // S3-47
+describe('世界は終わらない（§30）', () => {
+  test('すべての集落が落ちても世界は続く：最後の集落が落ちた日を覚え、知らせを出す', () => {
+    // S3-47（§30 で置き換え）
     const g = newGame(12346);
+    // 主人公の死の知らせは上書きしないので、ここでは主人公の死を待たずに確かめる。
+    knockDown(g);
+    g.lifeOver = null;
     for (const s of g.settlements) killAll(g, s);
     expect(g.settlements.every((s) => s.fallen)).toBe(true);
-    expect(g.fallen).toBe(true);
+    expect(g.emptySince).toBe(g.clock.day);
+    expect(g.banner?.text).toBe('生き残りの集落は、すべて落ちた');
+    const day = g.clock.day;
+    toDawn(g);
+    toDawn(g);
+    expect(g.clock.day).toBe(day + 2);
+    expect(g.emptySince).toBe(day);
   });
 
   test('主人公が倒れても世界は続く。主人公の集落が落ちても、ほかの集落があれば世界は終わらない（§26 C・§29）', () => {
@@ -239,13 +248,13 @@ describe('世界の終わり（§3）', () => {
     const hero = g.resident(g.heroRid)!;
     knockDown(g);
     // S3-49（§26・§29 で置き換え）：騎士の主人公も、倒れれば一生が終わる。世界は終わらず、振り返りを待つ。
-    expect(g.fallen).toBe(false);
+    expect(g.emptySince).toBeNull();
     expect(hero.alive).toBe(false);
     expect(g.lifeOver?.rid).toBe(hero.id);
     killAll(g, g.home);
     // S3-48
     expect(g.home.fallen).toBe(true);
-    expect(g.fallen).toBe(false);
+    expect(g.emptySince).toBeNull();
   });
 });
 

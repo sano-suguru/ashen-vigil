@@ -19,15 +19,17 @@ const line = () => {
   const r = Hero.heroOf(g);
   out.push(`${String(g.clock.day).padStart(4)}日目  一生${lives}  ${r ? `${r.name}${Math.floor(r.age)}歳` : ''}  集落${live.length}  人口${live.reduce((a, s) => a + g.rOf(s).length, 0)}  ${live.map((s) => `${s.name}${g.rOf(s).length}`).join(' ')}`);
 };
-while (g.clock.day < days && !g.fallen) {
+while (g.clock.day < days) {
   const r = Hero.heroOf(g)!;
   if (!r.alive) {
     const c = Review.successors(g, r)[0];
     if (!c) break;
-    if (c.kind === 'newborn') { Flow.newborn(g); Flow.run(g, 10, true); } else Review.continueAs(g, r, g.resident(c.rid)!);
+    if (c.kind === 'newborn') { Flow.newborn(g); Flow.run(g, 10, true); } else if (c.kind === 'drifter') Review.continueAsDrifter(g, r); else Review.continueAs(g, r, g.resident(c.rid)!);
     lives++;
     continue;
   }
+  // 家のない主人公（流れ着いた誰か。§30）は時を流せないので、その場で一日暮らす。
+  if (!Hero.housed(g)) { run(g, 600); if (g.clock.day - last >= 20) { last = g.clock.day; line(); } continue; }
   const place = Hero.restPlace(g);
   if (place) { g.knight.x = place.x; g.knight.y = place.y; }
   g.life.flowDay = -99;
@@ -42,7 +44,7 @@ while (g.clock.day < days && !g.fallen) {
 }
 line();
 console.log(out.join('\n'));
-console.log(`\n${g.fallen ? `世界が終わった（${g.clock.day}日目）` : '世界は続いている'}。流した日 ${flowDays}・一日あたり ${Math.round(flowMs / Math.max(1, flowDays))}ms・全体 ${Math.round((performance.now() - t0) / 1000)}秒`);
+console.log(`\n${g.emptySince != null ? `生き残りの集落はない（${g.emptySince}日目から）` : '生き残りの集落がある'}。流した日 ${flowDays}・一日あたり ${Math.round(flowMs / Math.max(1, flowDays))}ms・全体 ${Math.round((performance.now() - t0) / 1000)}秒`);
 const causes = new Map<string, number>();
 for (const r of g.residents) if (!r.alive && (r.deathDay ?? 0) > 0) causes.set(r.deathCause ?? '?', (causes.get(r.deathCause ?? '?') ?? 0) + 1);
 console.log('死因：' + [...causes].sort((a, b) => b[1] - a[1]).map(([c, n]) => `${c} ${n}`).join('・') + `　生まれた子 ${g.stats.births}`);

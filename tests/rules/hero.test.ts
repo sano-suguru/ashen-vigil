@@ -57,7 +57,6 @@ describe('乗り移り（§26）', () => {
     expect(r.deathCause).toBe('屍者に襲われた');
     expect(g.lifeOver?.rid).toBe(r.id);
     expect(g.corpses.some((c) => c.rid === r.id)).toBe(true);
-    expect(g.fallen).toBe(false);
     // 鐘が鳴っても目覚めない。
     jumpToDawn(g);
     expect(g.knight.dead).toBe(true);

@@ -300,7 +300,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .vol { display: flex; gap: var(--u); }
 .vol i { width: calc(var(--s) * 5px); height: calc(var(--s) * 8px); background: #2a2729; display: block; cursor: pointer; }
 .vol i.on { background: var(--gold-dim); }
-.panel.fallen { width: calc(var(--s) * 400px); text-align: center; }
+.panel.closing { width: calc(var(--s) * 400px); text-align: center; }
 .center { text-align: center; }
 
 /* 第5段階：感染の警告と、人物の記録の書き出し・読み込み（設計書 §19）。 */
