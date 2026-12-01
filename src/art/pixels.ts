@@ -25,7 +25,7 @@ export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' 
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type KnightPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
 export type ResidentPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
-export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog';
+export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow';
 /** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */
 export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';
 export type UndeadPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
@@ -2366,6 +2366,119 @@ function drawDog(b: Buf, v: View, pose: UndeadPose, f: number): void {
   });
 }
 
+// 屍喰い鴉（設計書 §28）：死者の肉を食って穢れた鴉。羽はぼろぼろに抜けて、ところどころ骨と腐れた地肌がのぞく。
+// 目は白く濁って光る。黒に近い羽（わずかに紫）に、骨・肉・目だけを浮かせる。翼を広げて 10 ほど。
+const CROW = ramp('#28252c', 0.22, 0.4);
+const CROW_BEAK = ramp('#5a544a', 0.3, 0.36);
+
+/** 鴉の翼（肩から先へ、ぼろぼろの風切り羽）。dy は翼の先の上下（負で上）。骨は翼の前縁にのぞく。 */
+function crowWing(t: Buf, sx: number, sy: number, dir: number, dy: number, salt: number, span = 5): void {
+  const C = CROW, Bn = BONE;
+  for (let i = 1; i <= span; i++) {
+    const x = sx + dir * i, y = sy + Math.round((dy * i) / span);
+    t.p(x, y, i <= 2 ? C[1] : C[0]); // 前縁
+    // 風切り羽：前縁から垂れる。ところどころ抜けて隙間がある
+    const len = i === span ? 0 : i >= span - 1 ? 1 : 2;
+    for (let k = 1; k <= len; k++) if (hash(i, k, salt) > 0.28) t.p(x, y + k, k === len ? C[3] : C[2]);
+  }
+  t.p(sx + dir * 2, sy + Math.round((dy * 2) / span), Bn[1]); // 羽の抜けた所にのぞく骨
+}
+
+function drawCrow(b: Buf, v: View, pose: UndeadPose, f: number): void {
+  const C = CROW, K = CROW_BEAK, Bn = BONE;
+  if (pose === 'down') {
+    // 落ちた鴉：仰向けに転がり、翼を地に投げ出す
+    part(b, (t) => {
+      t.ell(0, -1.5, 2.5, 1.2, (_x, y) => (y <= -2 ? C[1] : C[2]));
+      t.line(-2, -1, -6, 0, C[2]); t.line(2, -1, 6, -1, C[2]);
+      t.p(-4, -1, Bn[2]); t.p(-3, -2, C[3]); t.p(3, -2, HORSE_FLESH[2]);
+      t.p(-3, 0, K[1]); t.p(-4, 0, K[2]); // 嘴
+      t.p(1, -3, Bn[1]); t.p(0, -3, Bn[2]); // 天を向いた足
+    });
+    return;
+  }
+  const flying = pose === 'walk' || pose === 'attack';
+  const warn = pose === 'attack' && f === 0; // 急降下の前に舞い上がる（翼を高く上げ、嘴を開く）
+  const dive = pose === 'attack' && f > 0; // 急降下（翼をすぼめる）
+  const pecking = pose === 'stagger' && f % 2 === 1; // 地に降りて、ついばむ
+  // 羽ばたき：上・中・下・中
+  const flap = warn ? -4 : dive ? -1 : pose === 'walk' ? [-4, -1, 2, -1][wrap(f, 4)] : 0;
+  if (v === 1) {
+    // 横向き（左向き）。羽ばたく翼は横からは上下に伸びる形に見える。
+    const by = flying ? -5 : -4;
+    const sideWing = (t: Buf, dy: number, salt: number, far: boolean) => {
+      // 肩から翼の先へ、前縁は後ろへ傾く。先は風切り羽が抜けて指のように分かれる。
+      const n = Math.max(1, Math.abs(dy)), sg = Math.sign(dy) || -1;
+      const y0 = sg < 0 ? by - 1 : by + 1;
+      for (let i = 0; i <= n; i++) {
+        const y = y0 + sg * i, lx = -1 + Math.round(i * 0.45);
+        if (i === n && n >= 3) {
+          // 抜けて分かれた風切り羽
+          for (const [fx, fy] of [[0, 0], [2, 0], [3, 1]] as const) t.p(lx + fx, y - sg * fy, far ? C[3] : fx ? C[2] : C[1]);
+          continue;
+        }
+        const w = i === 0 ? 4 : Math.max(1, 3 - Math.floor(i / 2));
+        for (let x = lx; x <= lx + w; x++) {
+          if (i > 0 && x === lx + w && hash(x, i, salt) < 0.5) continue; // 抜けた羽
+          t.p(x, y, far ? C[3] : x === lx ? C[1] : C[2]);
+        }
+      }
+      if (!far && n >= 3) t.p(-1 + Math.round(2 * 0.45), y0 + sg * 2, Bn[2]); // 前縁にのぞく骨
+    };
+    const dy = dive ? -1 : warn ? -6 : pose === 'walk' ? [-6, -2, 4, -2][wrap(f, 4)] : 0;
+    if (flying) part(b, (t) => sideWing(t, dy, 151, true));
+    part(b, (t) => {
+      // 胴：まるい卵形。羽の抜けた腹から腐れた地肌と肋がのぞく（とまっている時は胸を起こす）
+      const cy = flying ? by : -3;
+      t.ell(flying ? 0.5 : 1, cy, 2.5, flying ? 1.5 : 1.8, (x, y) => (y < cy ? C[1] : hash(x, y, 153) < 0.2 ? C[3] : C[2]));
+      t.p(0, cy + 1, HORSE_ROT[0]); t.p(1, cy + 1, Bn[2]);
+      // 尾：ぼろぼろの扇（とまっている時は後ろ下へ）
+      if (flying) { t.p(3, by, C[1]); t.p(4, by, C[2]); t.p(5, by, C[3]); t.p(4, by + 1, C[3]); }
+      else { t.p(4, -3, C[1]); t.p(5, -2, C[2]); t.p(6, -2, C[3]); t.p(5, -1, C[3]); }
+      // 頭と太い嘴（ついばむ時は地面へ下がる）
+      const hx = flying ? -3 : pecking ? -3 : -2, hy = flying ? by - 1 : pecking ? -2 : -6;
+      t.rect(hx - 1, hy - 1, 2, 2, C[1]); t.p(hx, hy - 1, C[0]);
+      if (!flying) t.p(hx + (pecking ? 1 : 0), hy + 1, C[2]); // 首
+      t.p(hx - 2, hy, K[1]); t.p(hx - 3, hy + (pecking ? 1 : 0), K[2]);
+      if (warn) t.p(hx - 2, hy + 1, K[2]); // 開いた嘴
+      t.p(hx - 1, hy - 1, HORSE_EYE); // 白く濁って光る目
+      t.p(hx - 1, hy - 2, HORSE_GLOW);
+      if (!flying) {
+        // たたんだ翼（羽が抜けて骨がのぞく）と、細い脚
+        t.hl(0, 3, -4, C[1]); t.p(2, -3, Bn[2]); t.p(4, -2, C[3]);
+        t.p(0, -1, K[2]); t.p(2, -1, K[3]);
+        t.hl(-1, 0, 0, K[2]); t.p(2, 0, K[3]);
+      }
+      if (dive) { t.hl(-1, 3, by - 1, C[1]); t.p(2, by - 1, Bn[2]); t.p(4, by - 1, C[2]); } // すぼめた翼
+    });
+    if (flying && !dive) part(b, (t) => sideWing(t, dy, 157, false));
+    return;
+  }
+  // 正面・背面：翼を左右に広げる
+  const front = v === 0;
+  part(b, (t) => {
+    const by = flying ? -5 : -4;
+    if (flying) {
+      const span = dive ? 3 : 5;
+      crowWing(t, -1, by - 1, -1, flap, 161, span);
+      crowWing(t, 1, by - 1, 1, flap, 163, span);
+    }
+    t.ell(0, by, 1.6, flying ? 1.6 : 2.2, (x, y) => (y < by ? C[1] : hash(x, y, 165) < 0.2 ? C[3] : C[2]));
+    t.p(front ? 1 : -1, by + 1, front ? HORSE_FLESH[2] : Bn[2]); // 羽の抜けた所
+    // 尾（背面で見える）
+    if (!front) { t.p(0, by + 2, C[2]); t.p(-1, by + 3, C[3]); t.p(1, by + 3, C[3]); }
+    // 頭
+    const hy = pecking ? by + 1 : by - 2;
+    t.rect(-1, hy - 1, 2, 2, C[1]);
+    if (front) {
+      t.p(-1, hy - 1, HORSE_EYE); t.p(0, hy - 1, C[2]); // 片目だけ光る
+      t.p(0, hy + 1, K[1]); t.p(0, hy + 2, K[2]); // 嘴は手前へ
+      if (warn) t.p(-1, hy + 1, K[2]);
+    } else t.p(0, hy - 1, Bn[2]); // 後頭部の禿げた骨
+    if (!flying) { t.p(-1, -1, K[2]); t.p(1, -1, K[2]); t.p(-1, 0, K[2]); t.p(1, 0, K[2]); }
+  });
+}
+
 /** 吊られ屍の装い（屍者の装いを、首を吊られた肌の色にしたもの）。 */
 function hangG(): Garb {
   return { ...ZOMBIE_G, skin: HANG_SKIN, sleeve: HANG_SKIN, hair: ramp('#2a2626') };
@@ -2540,6 +2653,8 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
     drawHorse(b, v, pose, f);
   } else if (kind === 'dog') {
     drawDog(b, v, pose, f);
+  } else if (kind === 'crow') {
+    drawCrow(b, v, pose, f);
   } else if (kind === 'hanged') {
     const g = hangG();
     if (pose === 'down') lieDown(b, (s) => drawHuman(s, g, { ...RIG_ZOMBIE, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);

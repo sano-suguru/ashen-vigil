@@ -46,9 +46,11 @@ test('弔えなかった亡骸は翌晩その人の姿で起き上がり、騎�
   // 噛まれて感染していれば同じ晩に起き上がるので、感染していない亡骸にする（翌晩に起き上がる）。
   const c = g.corpses.find((o) => o.rid === v.id)!;
   c.infected = undefined; c.riseDay = g.clock.day + 1;
-  toDusk(g, { each });
-  toDawn(g, { each });
-  toDusk(g, { each });
+  // 屍喰い鴉についばまれると同じ晩に起き上がるので、この確かめでは鴉を寄せつけない（§28）。
+  const keepCrowsOff = () => { each(); c.bareT = 0; };
+  toDusk(g, { each: keepCrowsOff });
+  toDawn(g, { each: keepCrowsOff });
+  toDusk(g, { each: keepCrowsOff });
   const risen = g.undead.find((u) => u.rid === v.id);
   expect(risen).toBeDefined();
   expect(v.rest).toBe('risen');

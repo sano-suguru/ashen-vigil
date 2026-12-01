@@ -180,7 +180,7 @@ function swingHit(g: Game): void {
   const k = g.knight;
   let hitAny = false;
   for (const u of g.undead) {
-    if (u.hp <= 0 || u.hang) continue; // 吊られている屍は高すぎて斬れない
+    if (u.hp <= 0 || u.hang || (u.fly ?? 0) > 14) continue; // 吊られている屍・高く舞う鴉は高すぎて斬れない
     const d = dist(k.x, k.y, u.x, u.y);
     const reach = KNIGHT.attackRange + (u.kind === 'altarlord' ? 10 : 4);
     if (d > reach) continue;
@@ -303,7 +303,7 @@ function applyDamage(g: Game, dmg: number): void {
 
 let lastBy = 'zombie';
 const DEATH_BY: Record<string, string> = {
-  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた',
+  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた',
 };
 
 function knightDown(g: Game): void {
