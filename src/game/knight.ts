@@ -206,7 +206,8 @@ function swingHit(g: Game): void {
           u.staggerT = 2.4;
           u.winding = false;
           g.play('guard_break', u.x, u.y);
-          g.addFx({ kind: 'text', x: u.x, y: u.y, z: 30, life: 1, text: '構えが崩れた' });
+          // 構えが崩れた：割れる音と飛び散る火花、よろめく姿で見せる（文字では書かない）。
+          for (let i = 0; i < 3; i++) g.addFx({ kind: 'spark', x: u.x + g.rng.range(-6, 6), y: u.y + g.rng.range(-3, 3), z: g.rng.range(8, 18), life: 0.4 });
         } else g.play('block', u.x, u.y);
         continue;
       }

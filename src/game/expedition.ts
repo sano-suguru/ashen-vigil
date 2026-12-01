@@ -514,10 +514,15 @@ export function summonMinions(g: Game, lord: Undead): void {
   for (let i = 0; i < n; i++) {
     for (let t = 0; t < 8; t++) {
       const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(18, 34);
-      if (spawnAt(g, kind, lord.x + Math.cos(a) * d, lord.y + Math.sin(a) * d, s.id)) break;
+      const x = lord.x + Math.cos(a) * d, y = lord.y + Math.sin(a) * d;
+      if (spawnAt(g, kind, x, y, s.id)) {
+        // 呼ばれた屍が地面から這い出す土埃（文字では書かない）。
+        g.addFx({ kind: 'dust', x, y, z: 2, life: 0.9 });
+        g.addFx({ kind: 'dust', x: x + 4, y: y + 1, z: 6, life: 0.7 });
+        break;
+      }
     }
   }
-  g.addFx({ kind: 'text', x: lord.x, y: lord.y, z: 44, life: 1.6, text: '配下を呼んだ', color: '#b8c890' });
   g.play('undead_groan', lord.x, lord.y, 1.2);
 }
 

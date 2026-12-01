@@ -486,8 +486,9 @@ export function update(g: Game, dt: number): void {
       const near = (!gone(k) && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && !r.sworn && Math.abs(r.x - u.x) < 70 && dist(r.x, r.y, u.x, u.y) < 70);
       if (!near) { u.moving = false; continue; }
       u.lurk = false;
+      // 木の間から飛び出す：土埃とうめき声で見せる（文字では書かない）。
       g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 8, life: 0.6 });
-      g.addFx({ kind: 'text', x: u.x, y: u.y, z: 30, life: 1.2, text: '枝絡み', color: '#9aa870' });
+      g.addFx({ kind: 'dust', x: u.x + 6, y: u.y - 2, z: 14, life: 0.5 });
       g.play('undead_groan', u.x, u.y, 1.1);
       chooseTarget(g, u);
     }
