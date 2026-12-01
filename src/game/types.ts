@@ -38,6 +38,8 @@ export interface Building {
   ringLv?: number;
   /** 畑の育ち具合 0..1。 */
   growth?: number;
+  /** 新しい柵の線にかかる畑。次の刈り入れを済ませたら取り払う（設計書 §6）。 */
+  evict?: boolean;
   /** 中にいる住民。 */
   occupants: number[];
   /** 鍛冶場の段階（1..3）。 */

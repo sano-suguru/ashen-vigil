@@ -15,7 +15,7 @@ import * as Hero from './hero';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
 import * as Residents from './residents';
-import { repairCost } from './village';
+import { repairCost, afterHarvest } from './village';
 import * as Events from './events';
 import * as Oath from './oath';
 
@@ -69,6 +69,7 @@ function finishFarm(g: Game, b: Building | undefined, harvest: boolean): void {
     g.report(s, `${r.name}が畑を刈り入れた。（食料 +${amt}）`, 'good');
     Hero.mark(g, 'harvest');
     first(g, r, 'harvest', '初めて、自分の手で畑を刈り入れた。');
+    afterHarvest(g, b);
     return;
   }
   b.growth = Math.min(1, (b.growth ?? 0) + 0.07 * (1 + skill(r, 'farm') / 200));

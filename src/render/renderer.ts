@@ -799,6 +799,8 @@ export class Renderer {
     const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
     const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
     this.drawModel(def.model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE);
+    // 新しい柵の線にかかる畑：四隅に杭を打ち、縄を張る（設計書 §6）。
+    if (b.type === 'farm' && b.evict) this.ropeStakes(b);
     // 篝火と見張り台の炎。
     if ((b.type === 'brazier' || b.type === 'watchtower') && b.progress >= 1 && !b.broken && darkness(g.clock) > 0.05) {
       this.flame(b.x, b.y, b.type === 'brazier' ? 11 : 62, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
@@ -808,6 +810,21 @@ export class Renderer {
       const s = this.cam.toScreen(b.x, b.y, 6);
       this.bar(s.x, s.y, 18 * this.cam.zoom, b.hp / b.maxHp, '#7a3b2a', b.broken ? '#3a3633' : '#9c8040');
     }
+  }
+
+  /** 畑の四隅の杭と、杭のあいだの縄。 */
+  private ropeStakes(b: Building): void {
+    const ctx = this.ctx, z = this.cam.zoom;
+    const hw = b.w / 2 + 2, hd = b.d / 2 + 2;
+    const pts = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([dx, dy]) => this.cam.toScreen(b.x + dx, b.y + dy, 0));
+    ctx.strokeStyle = '#c8b27a';
+    ctx.lineWidth = Math.max(1, z * 0.6);
+    ctx.beginPath();
+    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y - 4 * z) : ctx.moveTo(p.x, p.y - 4 * z)));
+    ctx.closePath();
+    ctx.stroke();
+    ctx.fillStyle = '#5a4630';
+    for (const p of pts) ctx.fillRect(Math.round(p.x - z), Math.round(p.y - 6 * z), Math.ceil(2 * z), Math.ceil(6 * z));
   }
 
   /** 落とした物：口の開いた麻袋と、こぼれた鉄。 */

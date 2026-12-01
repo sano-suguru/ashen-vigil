@@ -1,20 +1,28 @@
 // 柵の輪：小さく始まり、手狭になると外へ広げる（設計書 §6）。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
-import type { Settlement } from '../../src/game/types';
+import type { Building, Settlement } from '../../src/game/types';
+import { seasonOf } from '../../src/game/time';
 import * as Village from '../../src/game/village';
 import { isWall } from '../../src/game/buildings';
 import { RING_RADII, FIELD_R } from '../../src/game/constants';
 import { ringLv, ringR, ringSegs, wallLv } from '../../src/game/ring';
 import { inRing } from '../../src/game/settlement';
 import { isOutsideFarm } from '../../src/game/expedition';
-import { newGame } from '../helpers/game';
+import { newGame, fencedOf } from '../helpers/game';
 
 /** いま建てている輪（広げている最中ならその輪）の柵を、残らず建て終える。 */
 function buildRing(g: Game, s: Settlement): void {
   for (let b = Village.plan(g, s, 'palisade'); b; b = Village.plan(g, s, 'palisade')) b.progress = 1;
 }
 
+/** 畑が柵（区画）にかかるか。 */
+const onWall = (f: Building, w: Building) => Math.abs(w.x - f.x) < f.w / 2 + 6 && Math.abs(w.y - f.y) < f.d / 2 + 6;
+/** 畑が半径 r の線をまたぐか（四隅の内と外が分かれる）。 */
+const straddles = (s: Settlement, f: Building, r: number) => {
+  const ds = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => Math.hypot(f.x + a * f.w / 2 - s.x, f.y + b * f.d / 2 - s.y));
+  return Math.min(...ds) < r + 4 && Math.max(...ds) > r - 4;
+};
 const walls = (g: Game, s: Settlement, lv: number) => g.bOf(s).filter((b) => isWall(b.type) && b.ring != null && wallLv(b, s) === lv);
 
 describe('柵の輪', () => {
@@ -35,6 +43,8 @@ describe('柵の輪', () => {
     const g = newGame();
     const s = g.home;
     buildRing(g, s);
+    // 新しい輪の線にかかる畑は、ここでは先に片づけておく（畑の扱いは下の確かめで）。
+    for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
     // 手狭でなければ広げない。
     Village.growRing(g, s);
     expect(s.ringGrow).toBeUndefined();
@@ -68,6 +78,94 @@ describe('柵の輪', () => {
     Village.growRing(g, s);
     expect(s.ringGrow).toBeUndefined();
   });
+
+  test('始まりからある柵の村の畑は、柵にかからない', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    expect(ringLv(s)).toBe(1);
+    const farms = g.bOf(s).filter((b) => b.type === 'farm');
+    expect(farms.length).toBeGreaterThan(0);
+    for (const f of farms) expect(walls(g, s, 1).some((w) => onWall(f, w))).toBe(false);
+  });
+
+  test('広げている間に作る畑は、新しい輪の線もまたがない', () => {
+    const g = newGame();
+    const s = g.home;
+    buildRing(g, s);
+    s.cramped = true;
+    Village.growRing(g, s);
+    for (let n = 0; n < 2; n++) {
+      const spot = Village.findSpot(g, s, 'farm')!;
+      expect(spot).toBeTruthy();
+      const f = g.addBuilding(s, 'farm', spot.x, spot.y, 0, true);
+      expect(straddles(s, f, ringR(s, 0))).toBe(false);
+      expect(straddles(s, f, ringR(s, 1))).toBe(false);
+    }
+  });
+
+  test('新しい柵の線にかかる畑は、刈り入れを済ませてから取り払い、その後で柵が立つ', () => {
+    const g = newGame();
+    const s = g.home;
+    buildRing(g, s);
+    for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
+    // 新しい輪（段1）の線の上に、実りかけの畑と、まだ耕していない畑を置く。
+    const p = g.ringPos(s, 3, 1), q = g.ringPos(s, 11, 1);
+    const farm = g.addBuilding(s, 'farm', p.x, p.y, 0, true);
+    farm.growth = 0.5;
+    const raw = g.addBuilding(s, 'farm', q.x, q.y, 0, false);
+    raw.supplied = true;
+    s.cramped = true;
+    const wood = s.stock.wood;
+    Village.growRing(g, s);
+    expect(s.ringGrow).toBe(1);
+    // 耕した畑には縄が張られ、耕していない畑は片づけられて資材が戻る。
+    expect(farm.evict).toBe(true);
+    expect(g.building(raw.id)).toBeUndefined();
+    expect(s.stock.wood).toBe(wood + 6);
+    // 畑のある区画を残して柵が立ち、輪はまだ閉じない。
+    buildRing(g, s);
+    expect(Village.ringComplete(g, s, false, 1)).toBe(false);
+    expect(Village.priorityBlocker(g, s, 'palisade')).toBe('柵の線にかかる畑の刈り入れを待っている');
+    Village.growRing(g, s);
+    expect(ringLv(s)).toBe(0);
+    // 代わりの畑を先に外へ作る（直す物は無い状態で）。
+    for (const o of g.bOf(s)) o.hp = o.maxHp;
+    const b = Village.chooseConstruction(g, s);
+    expect(b?.type).toBe('farm');
+    // 刈り入れを済ませると取り払い、木材の半分が戻る。
+    farm.growth = 1;
+    const w2 = s.stock.wood;
+    s.stock.food = 0;
+    Village.afterHarvest(g, farm);
+    expect(g.building(farm.id)).toBeUndefined();
+    expect(s.stock.wood).toBe(w2 + 3);
+    // 畑が無くなれば、残りの区画に柵が立ち、輪が閉じる。
+    buildRing(g, s);
+    Village.growRing(g, s);
+    expect(ringLv(s)).toBe(1);
+  });
+
+  test('冬に入ったら、柵の線にかかる畑は刈り入れを待たずに取り払う。荒らされた畑はすぐ片づける', () => {
+    const g = newGame();
+    const s = g.home;
+    buildRing(g, s);
+    const p = g.ringPos(s, 3, 1), q = g.ringPos(s, 19, 1);
+    const farm = g.addBuilding(s, 'farm', p.x, p.y, 0, true);
+    const ruined = g.addBuilding(s, 'farm', q.x, q.y, 0, true);
+    s.cramped = true;
+    Village.growRing(g, s);
+    expect(farm.evict).toBe(true);
+    expect(ruined.evict).toBe(true);
+    ruined.broken = true;
+    Village.growRing(g, s);
+    expect(g.building(ruined.id)).toBeUndefined();
+    expect(g.building(farm.id)).toBeDefined();
+    // 冬の夜明け。
+    while (seasonOf(g.clock.day) !== 3) g.clock.day++;
+    Village.onDawn(g);
+    expect(g.building(farm.id)).toBeUndefined();
+  });
+
 
   test('畑は柵の外（集落の田畑の内）にも作られ、そこは夜に荒らされる「柵の外の畑」に数えない', () => {
     const g = newGame();

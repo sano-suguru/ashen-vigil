@@ -646,6 +646,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
             t.phase = 2;
             const st = storeFor(g, r);
             if (st) { t.targetId = st.id; t.x = st.doorX; t.y = st.doorY; } else r.task = null;
+            Village.afterHarvest(g, b);
           }
         } else if (t.t >= 9) {
           // 穢れた地面の上の畑は実らない（設計書 §19）。

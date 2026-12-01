@@ -190,11 +190,11 @@ export function setupWorld(g: Game): void {
     g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true);
     g.addBuilding(s, 'well', s.x + 70, s.y + 40, 0, true);
     g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);
-    for (const t of ['house', 'house', 'house', 'storehouse', 'farm', 'farm', 'farm', 'brazier', 'brazier'] as BuildingType[]) done(Village.plan(g, s, t));
-    // 幾つもの夜を越えてきた村は、輪を一度広げている。
+    // 幾つもの夜を越えてきた村は、輪を一度広げている。建物は広げた輪に合わせて置く（畑が柵にかからないように）。
     s.ringLv = 1;
     s.gates = makeGates(s.x, s.y, 1);
     g.world.paintVillage(s.x, s.y, ringR(s) + 30);
+    for (const t of ['house', 'house', 'house', 'storehouse', 'farm', 'farm', 'farm', 'brazier', 'brazier'] as BuildingType[]) done(Village.plan(g, s, t));
     for (let i = 0; i < ringSegs(1); i++) done(Village.plan(g, s, 'palisade'));
     done(Village.plan(g, s, 'watchtower'));
     s.stock = { food: 40, wood: 30, stone: 20, iron: 4, herb: 2 };

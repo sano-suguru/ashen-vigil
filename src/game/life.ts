@@ -137,6 +137,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
       if (f.growth! >= 1) {
         f.growth = 0;
         s.stock.food += (seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * avgMul(adults.filter((r) => r.job === 'farmer'), 'farm');
+        Village.afterHarvest(g, f);
       } else if (!winter && !g.world.blightAt(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * 0.004 * Math.min(1, farmers / farms.length));
     }
   }
