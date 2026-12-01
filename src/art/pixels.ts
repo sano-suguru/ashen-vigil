@@ -1954,70 +1954,112 @@ function drawHorse(b: Buf, v: View, pose: UndeadPose, f: number): void {
   const fallen = pose === 'stagger'; // 柵に突っ込んで膝をつく
   const by = fallen ? 6 : gallop ? -1 : 0;
   if (v === 1) {
-    const legs = (far: boolean) => part(b, (t) => {
-      // 前脚 x=-7、後脚 x=7（遠い側は一つ後ろ）。歩き・駆け足で前後に振る。
-      for (const [x, hind] of [[far ? -6 : -8, false], [far ? 8 : 6, true]] as [number, boolean][]) {
-        let sw = 0, up = 0;
-        if (pose === 'walk') { const k = wrap(f + (hind ? 2 : 0) + (far ? 1 : 0), 4); sw = [-2, 0, 2, 0][k]; up = k === 1 ? 1 : 0; }
-        if (gallop) sw = hind ? (f === 1 ? 4 : -2) : (f === 1 ? -5 : 2);
-        if (fallen) { t.line(x, -12 + by, x - 3, -1, far ? H[3] : H[2]); continue; }
-        if (rear && !hind) { // 前脚を胸の前へ掻き上げる
-          t.line(x, -12, x - 3, -17, far ? H[3] : H[2]); t.line(x - 3, -17, x - 5, -15, far ? H[3] : H[2]);
-          t.p(x - 5, -14, HOOF);
-          continue;
-        }
-        const kx = x + Math.round(sw / 2) + (hind ? 1 : 0), ky = -6 - up;
-        t.line(x, -11 + by, kx, ky, far ? H[2] : H[1]);
-        t.line(x + 1, -11 + by, kx + 1, ky, far ? H[3] : H[2]);
-        t.line(kx, ky, x + sw, -1 - up, far ? H[3] : H[2]);
-        t.p(x + sw, -1 - up, HOOF); t.p(x + sw - 1, -1 - up, HOOF);
+    // 横向き（左向き）。馬の形の要：斜め下へ長く伸びる頭、付け根の太い首、胸の張り出し、
+    // 前脚の膝、後脚の太い腿と後ろへ折れる飛節、高い所から垂れる尾。
+    // 屍の印：顔の半分は頭蓋、外れかけた下顎、骨盤ののぞく尻、骨だけの前脚の脛、垂れた皮、背に残る矢。
+    const B = BONE;
+    const lift = rear ? -5 : 0; // 嘶くと前が持ち上がる
+    const tilt = (x: number) => Math.round(((9 - x) / 18) * lift);
+    const walkK = (ph: number) => wrap(f + ph, 4);
+    // 脚：付け根 → 膝（前）／飛節（後）→ 球節 → 蹄
+    const leg = (t: Buf, far: boolean, hind: boolean) => {
+      const C = far ? H[2] : H[1], D = far ? H[3] : H[2];
+      const x0 = hind ? (far ? 7 : 5) : (far ? -6 : -8);
+      let sw = 0, up = 0;
+      if (pose === 'walk') {
+        const k = walkK((hind ? 2 : 0) + (far ? 1 : 0));
+        sw = [-2, 0, 2, 0][k];
+        up = k === 1 ? 1 : 0;
+        if (hind && !far) up = 0; // 後脚の一本を引きずる
       }
-    });
-    legs(true);
+      if (gallop) sw = hind ? (f === 1 ? 5 : -2) : (f === 1 ? -6 : 2);
+      const y0 = -12 + by + tilt(x0);
+      if (fallen) { t.line(x0, y0, x0 - 3, -2, C); t.line(x0 - 3, -2, x0 + 1, -1, D); return; }
+      if (rear && !hind) {
+        // 前脚を胸の前へ掻き上げる
+        t.line(x0, y0, x0 - 3, y0 - 4, C); t.line(x0 - 3, y0 - 4, x0 - 5, y0 - 1, D); t.p(x0 - 5, y0, HOOF);
+        return;
+      }
+      if (hind) {
+        // 太い腿（3）→ 後ろへ折れる飛節 → 前へ戻る管 → 蹄
+        const hx = x0 + 2 + Math.round(sw / 3), hy = -6 - up;
+        for (let i = 0; i < 3; i++) t.line(x0 - 1 + i, y0, hx - 1 + Math.min(i, 1), hy, i === 0 ? (far ? H[1] : H[0]) : C);
+        t.line(hx, hy, x0 + sw, -1 - up, D);
+        t.p(x0 + sw, -1 - up, HOOF); t.p(x0 + sw - 1, -1 - up, HOOF);
+        return;
+      }
+      // 前脚：前腕（2）→ 膝 → 管（1）→ 蹄。近い前脚は、膝から下が骨だけ。
+      const kx = x0 + Math.round(sw / 2), ky = -6 - up;
+      t.line(x0, y0, kx, ky, C); t.line(x0 + 1, y0, kx + 1, ky, D);
+      const bone = !far;
+      t.line(kx, ky + 1, x0 + sw, -2 - up, bone ? B[1] : D);
+      t.p(kx, ky, bone ? B[0] : C); // 膝（骨がのぞく）
+      t.p(x0 + sw, -1 - up, HOOF); t.p(x0 + sw - 1, -1 - up, HOOF);
+    };
+    part(b, (t) => { leg(t, true, false); leg(t, true, true); });
     part(b, (t) => {
-      const lift = rear ? -4 : 0; // 前足を上げると胸が持ち上がる
-      // 胴：深い胸と樽のような腹、丸い尻（脚の長さと胴の厚みがほぼ同じ）
-      const top = (x: number) => Math.round((x <= -8 ? -19 + (x + 8) * -0 : x >= 8 ? -19 + (x - 8) : -20) + by + ((10 - x) / 20) * lift);
-      const bot = (x: number) => Math.round((x <= -8 ? -11 : x >= 8 ? -12 : x >= 2 ? -11 : -10) + by + ((10 - x) / 20) * lift);
-      for (let x = -11; x <= 10; x++) for (let y = top(x); y <= bot(x); y++) {
-        let c = y === top(x) ? H[0] : y >= bot(x) - 1 ? H[2] : x <= -10 ? H[0] : H[1];
-        if (hash(x, y, 93) < 0.05) c = H[3]; // 腐れた穴
+      // 胴：胸が前へ張り出し、き甲が高く、尻は丸く落ちる
+      const top = (x: number) => (x <= -8 ? -19 : x <= -5 ? -21 : x <= 4 ? -19 : x <= 7 ? -20 : x === 8 ? -19 : -17) + by + tilt(x);
+      const bot = (x: number) => (x <= -9 ? -14 : x <= -6 ? -11 : x <= 3 ? -10 : x <= 6 ? -12 : -14) + by + tilt(x);
+      for (let x = -10; x <= 9; x++) for (let y = top(x); y <= bot(x); y++) {
+        let c = y === top(x) ? H[0] : y >= bot(x) - 1 ? H[2] : x <= -9 ? H[0] : H[1];
+        if (hash(x, y, 93) < 0.05) c = H[3];
         t.p(x, y, c);
       }
-      // 落ちくぼんだ脇腹に、斜めの肋が淡く三本（皮の破れ目から骨がのぞく）
-      for (let x = -5; x <= 3; x++) for (let y = top(x) + 2; y <= bot(x) - 3; y++) t.p(x, y, H[3]);
-      for (const rx of [-4, -1, 2]) t.line(rx, top(rx) + 2, rx - 1, bot(rx) - 3, withA(R[2], 110)); // 暗がりに沈んだ骨（印に見えないよう淡く）
-      // 腐れた馬具：腹帯と、錆びた留め金
-      t.vl(-3, top(-3) + 1, bot(-3), HORSE_TACK);
-      t.p(-3, bot(-3) - 2, RUSTY[0]);
-      // 尾：ぼろぼろの毛が数本
-      const sw = pose === 'walk' ? f % 2 : 0;
-      t.line(11, -18 + by, 13 + sw, -9 + by, H[2]); t.p(12, -17 + by, H[1]); t.p(14 + sw, -10 + by, H[3]);
-      // 首：き甲（-6,-20）から頭へ弓なりに上がり、付け根は太い（胸 -11,-13 まで）。間を塗りつぶす。
-      const hx = rear ? -15 : gallop ? -20 : -17, hy = rear ? -33 : gallop ? -24 + by : -29 + by;
-      const crest0 = { x: -6, y: -20 + by + lift }, crest1 = { x: hx + 4, y: hy + 1 };
-      const throat0 = { x: -11, y: -13 + by + lift }, throat1 = { x: hx + 1, y: hy + 4 };
-      for (let y = Math.min(crest1.y, throat1.y); y <= throat0.y; y++) {
-        const fx = throat1.y === throat0.y ? throat0.x : throat1.x + ((throat0.x - throat1.x) * (y - throat1.y)) / (throat0.y - throat1.y);
-        const bx = y <= crest1.y ? crest1.x : y >= crest0.y ? crest0.x : crest1.x + ((crest0.x - crest1.x) * (y - crest1.y)) / (crest0.y - crest1.y);
-        if (y < throat1.y && y < crest1.y) continue;
+      // 落ちくぼんだ脇腹の肋（淡く）
+      for (let x = -4; x <= 2; x++) for (let y = top(x) + 2; y <= bot(x) - 3; y++) t.p(x, y, H[3]);
+      for (const rx of [-3, 0]) t.line(rx, top(rx) + 2, rx - 1, bot(rx) - 3, withA(R[2], 130));
+      // 尻の肉が抜けて、骨盤と腿の骨がのぞく
+      t.rect(5, top(5) + 1, 3, 3, H[3]);
+      t.p(6, top(6) + 1, B[1]); t.p(7, top(7) + 2, B[1]); t.p(5, top(5) + 3, B[2]); t.line(6, top(6) + 3, 6, bot(6) - 1, B[2]);
+      // 腹から裂けて垂れた皮（歩くと揺れる）
+      const flap = pose === 'walk' ? f % 2 : 0;
+      t.p(-1, bot(-1) + 1, H[2]); t.p(-1 + flap, bot(-1) + 2, H[3]); t.p(1, bot(1) + 1, H[3]);
+      // 腐れた腹帯と錆びた留め金
+      t.vl(-5, top(-5) + 1, bot(-5), HORSE_TACK); t.p(-5, bot(-5) - 2, RUSTY[0]);
+      // 背に残った古い矢（戦で死んだ馬）
+      // 一本は斜め後ろへ長く（白い矢羽）、もう一本は折れて短い
+      t.line(-1, top(-1), 3, top(-1) - 4, WOOD[2]); t.p(4, top(-1) - 5, withA(PALE, 170)); t.p(3, top(-1) - 5, withA(PALE, 110));
+      t.line(4, top(4), 5, top(4) - 2, WOOD[2]);
+      // 尾：尻の高い所から垂れる、ぼろぼろの毛
+      const sw = pose === 'walk' ? f % 2 : gallop ? 2 : 0;
+      t.line(9, top(9) - 1, 11 + sw, -9 + by, H[2]); t.line(10, top(9), 12 + sw, -10 + by, H[3]); t.p(11 + sw, -8 + by, H[3]);
+      // 首：き甲と胸から、頭へ弓なりに。付け根は太く、上へ細る。
+      const droop = pose === 'walk' || pose === 'guard' ? 2 : 0; // ふだんは頭を低く垂れる
+      const px = rear ? -13 : gallop ? -17 : -15, py = (rear ? -32 : gallop ? -25 : -28 + droop) + by; // 項（うなじ）
+      const crest0 = { x: -5, y: top(-5) }, throat0 = { x: -10, y: -14 + by + tilt(-10) };
+      const throat1 = { x: px + 1, y: py + 4 };
+      for (let y = py; y <= throat0.y; y++) {
+        const fx = y <= throat1.y ? px : throat1.x + ((throat0.x - throat1.x) * (y - throat1.y)) / (throat0.y - throat1.y);
+        const bx = y >= crest0.y ? crest0.x : px + 2 + ((crest0.x - px - 2) * (y - py)) / (crest0.y - py);
         const a0 = Math.round(Math.min(fx, bx)), a1 = Math.round(Math.max(fx, bx));
         for (let x = a0; x <= a1; x++) t.p(x, y, x === a1 ? H[0] : x === a0 ? H[2] : H[1]);
       }
-      // 頭：大きく長い。額から鼻面へ細まり、顎の線がはっきりする
-      t.rect(hx, hy, 5, 4, H[1]); t.hl(hx, hx + 4, hy, H[0]); t.hl(hx + 1, hx + 4, hy + 4, H[2]);
-      t.rect(hx - 4, hy + 2, 4, 3, H[1]); t.hl(hx - 4, hx - 1, hy + 2, H[0]); t.hl(hx - 4, hx - 1, hy + 4, H[2]); // 鼻面
-      t.p(hx - 4, hy + 4, SLIT); t.p(hx - 3, hy + 4, SLIT); // 開いた口
-      t.p(hx - 4, hy + 2, H[2]); // 鼻の穴
-      t.p(hx + 1, hy + 1, HORSE_EYE); t.p(hx + 2, hy + 1, H[3]); // 白く濁った目と落ちくぼんだ眼窩
-      t.p(hx + 4, hy - 1, H[1]); t.p(hx + 4, hy - 2, H[2]); t.p(hx + 3, hy - 1, H[2]); // 耳
-      t.vl(hx + 2, hy, hy + 4, HORSE_TACK); t.hl(hx - 2, hx + 1, hy + 3, HORSE_TACK); // 腐れた頭絡
-      t.p(hx + 2, hy + 2, RUSTY[1]);
-      // たてがみの名残：首の背に、抜け残った毛が数本
-      for (const i of [1, 3, 4]) { const x = Math.round(crest1.x + ((crest0.x - crest1.x) * i) / 5), y = Math.round(crest1.y + ((crest0.y - crest1.y) * i) / 5); t.p(x + 1, y - 1, H[3]); }
-      if (rear) { t.p(hx - 5, hy + 3, withA(PALE, 120)); t.p(hx - 6, hy + 2, withA(PALE, 80)); } // 嘶きの息
+      // 抜け残ったたてがみ
+      for (const i of [1, 2, 4]) { const x = Math.round(px + 2 + ((crest0.x - px - 2) * i) / 5), y = Math.round(py + ((crest0.y - py) * i) / 5); t.p(x + 1, y - 1, H[3]); }
+      // 頭：項から斜め下へ長く。額は広く、鼻面へ細まる。手前半分は皮が落ちて頭蓋。
+      const L = 8, dx = -0.72, dy = 0.7; // 頭の向き（左下）
+      for (let i = 0; i <= L; i++) {
+        const w = i < 3 ? 3 : i < 6 ? 2 : 2; // 額は広く、鼻面へ細まる
+        const cx = px + dx * i, cy = py + dy * i;
+        for (let j = 0; j <= w; j++) {
+          const x = Math.round(cx + 0.7 * j), y = Math.round(cy + 0.7 * j);
+          const skull = i >= 2 && i <= 6 && j <= 1; // 鼻筋から額にかけて骨が出る
+          t.p(x, y, skull ? (j === 0 ? B[0] : B[1]) : j === 0 ? H[0] : j === w ? H[2] : H[1]);
+        }
+      }
+      const ex = Math.round(px + dx * 2 + 0.7), ey = Math.round(py + dy * 2 + 0.7);
+      t.p(ex, ey, SLIT); t.p(ex + 1, ey, HORSE_EYE); // 眼窩と白く濁った目
+      t.p(Math.round(px + 1), py - 1, H[1]); t.p(Math.round(px + 2), py - 2, H[2]); // 耳（片方は千切れている）
+      // 外れかけた下顎：口元から少し離れて垂れ、歯がのぞく
+      const mx = Math.round(px + dx * L), my = Math.round(py + dy * L);
+      t.p(mx, my + 2, B[0]); t.p(mx + 1, my + 2, B[0]); // 上の歯
+      t.line(mx + 1, my + 4, mx + 5, my + 1, H[2]); t.p(mx + 2, my + 4, B[1]); // 下顎と歯
+      t.p(mx + 3, my + 4, withA(hex('#4a2620'), 220)); // 垂れる汁
+      t.line(mx + 4, my - 2, mx + 6, my, HORSE_TACK); // 腐れた頭絡
+      if (rear) { t.p(mx - 1, my + 1, withA(PALE, 130)); t.p(mx - 2, my, withA(PALE, 80)); } // 嘶きの息
     });
-    legs(false);
+    part(b, (t) => { leg(t, false, false); leg(t, false, true); });
     return;
   }
   // 正面・背面：幅の狭い胸（尻）と、四本の脚
@@ -2028,6 +2070,7 @@ function drawHorse(b: Buf, v: View, pose: UndeadPose, f: number): void {
       t.vl(x, top + by * 0, -1 - lift, back ? H[3] : H[2]);
       t.vl(x + (x < 0 ? 1 : -1) * 0, top, -1 - lift, back ? H[3] : H[2]);
       t.p(x, -1 - lift, HOOF);
+      if (x === -3 && v === 0) t.vl(x, -6, -2 - lift, BONE[1]); // 骨だけの脛
     }
   });
   part(b, (t) => {
@@ -2041,6 +2084,9 @@ function drawHorse(b: Buf, v: View, pose: UndeadPose, f: number): void {
       t.hl(-2, 0, -19 + by + lift * 2, SLIT); // 鼻面の先
       t.p(-3, -28 + by + lift * 2, H[2]); t.p(1, -28 + by + lift * 2, H[2]); // 耳
       t.hl(-2, 0, -22 + by + lift * 2, HORSE_TACK);
+      // 皮の落ちた鼻筋の骨と、のぞく歯（屍の印）
+      t.vl(-1, -26 + by + lift * 2, -21 + by + lift * 2, BONE[1]);
+      t.p(-2, -19 + by + lift * 2, BONE[0]); t.p(0, -19 + by + lift * 2, BONE[0]);
     } else {
       // 尻と、垂れたぼろぼろの尾。首の付け根と耳が少し見える
       t.vl(-1, -17 + by, -9 + by, H[3]); t.p(0, -9 + by, H[2]);
