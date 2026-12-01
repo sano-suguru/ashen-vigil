@@ -33,6 +33,8 @@ import * as Events from '../game/events';
 import { jobBoard } from '../interact';
 import { JOB_NAMES } from '../game/lines';
 
+/** UI の幅（UI の画素）がこれより狭ければ、HUD を狭い並びにする。1280 で今の並びのまま、1240 なら記録と下の欄がまだぶつからない。 */
+const NARROW_UI_W = 1240;
 const WEATHER_NAMES: Record<string, string> = { clear: '晴れ', cloudy: '曇り', rain: '雨', storm: '雷雨', snow: '雪', fog: '霧' };
 const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', rain: 'rain', storm: 'storm', snow: 'snow', fog: 'fog' };
 
@@ -208,6 +210,19 @@ export class UI {
   resize(): void {
     this.scale = uiScale();
     document.documentElement.style.setProperty('--s', String(this.scale));
+    // UI の幅（窓の幅 ÷ 拡大率）が狭い時は、記録と告知を下の欄にぶつからない並びにする（style.css の .narrow）。
+    document.documentElement.classList.toggle('narrow', window.innerWidth / this.scale < NARROW_UI_W);
+    this.fitTop();
+  }
+
+  /** 上の欄が二段に折り返した時、行の端に来た区切りの線を隠す。 */
+  private fitTop(): void {
+    const seps = [...this.top.querySelectorAll<HTMLElement>(':scope > .sep')];
+    for (const sp of seps) sp.style.display = '';
+    for (const sp of seps) {
+      const a = sp.previousElementSibling as HTMLElement | null, b = sp.nextElementSibling as HTMLElement | null;
+      if (a && b && a.offsetTop !== b.offsetTop) sp.style.display = 'none';
+    }
   }
 
   get blocking(): boolean {
@@ -334,6 +349,7 @@ export class UI {
     r('iron', s.iron, false);
     if (s.herb >= 1) r('herb', s.herb, false);
     this.top.append(when, sep(), wx, sep(), vil, sep(), res);
+    this.fitTop();
   }
 
   private pushLog(e: LogEntry): void {
