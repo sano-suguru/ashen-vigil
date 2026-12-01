@@ -17,7 +17,13 @@ function buildRing(g: Game, s: Settlement): void {
 }
 
 /** 畑が柵（区画）にかかるか。 */
-const onWall = (f: Building, w: Building) => Math.abs(w.x - f.x) < f.w / 2 + 6 && Math.abs(w.y - f.y) < f.d / 2 + 6;
+const onWall = (f: Building, w: Building) => {
+  for (let k = -4; k <= 4; k++) {
+    const x = w.x + Math.cos(w.rot) * (w.w / 2) * (k / 4), y = w.y + Math.sin(w.rot) * (w.w / 2) * (k / 4);
+    if (Math.abs(x - f.x) < f.w / 2 && Math.abs(y - f.y) < f.d / 2) return true;
+  }
+  return false;
+};
 /** 畑が半径 r の線をまたぐか（四隅の内と外が分かれる）。 */
 const straddles = (s: Settlement, f: Building, r: number) => {
   const ds = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => Math.hypot(f.x + a * f.w / 2 - s.x, f.y + b * f.d / 2 - s.y));
@@ -108,9 +114,10 @@ describe('柵の輪', () => {
     const s = g.home;
     buildRing(g, s);
     for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
-    // 新しい輪（段1）の線の上に、実りかけの畑と、まだ耕していない畑を置く。
+    // 新しい輪（段1）の線に、実りかけの畑（線のすぐ外に寄って、隅だけがかかる）と、まだ耕していない畑を置く。
     const p = g.ringPos(s, 3, 1), q = g.ringPos(s, 11, 1);
-    const farm = g.addBuilding(s, 'farm', p.x, p.y, 0, true);
+    const a = Math.atan2(p.y - s.y, p.x - s.x), off = 40;
+    const farm = g.addBuilding(s, 'farm', p.x + Math.cos(a) * off, p.y + Math.sin(a) * off, 0, true);
     farm.growth = 0.5;
     const raw = g.addBuilding(s, 'farm', q.x, q.y, 0, false);
     raw.supplied = true;
@@ -125,6 +132,8 @@ describe('柵の輪', () => {
     // 畑のある区画を残して柵が立ち、輪はまだ閉じない。
     buildRing(g, s);
     expect(Village.ringComplete(g, s, false, 1)).toBe(false);
+    // 隣の区画の柵も、畑にめり込まない。
+    expect(walls(g, s, 1).some((w) => onWall(farm, w))).toBe(false);
     expect(Village.priorityBlocker(g, s, 'palisade')).toBe('柵の線にかかる畑の刈り入れを待っている');
     Village.growRing(g, s);
     expect(ringLv(s)).toBe(0);
