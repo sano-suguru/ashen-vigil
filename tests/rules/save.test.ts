@@ -1,12 +1,14 @@
-// 保存と読み込み（設計書 §8・§19）：仕組みごとの保存・落ちた跡・直した橋・第4段階の保存（版 3）。
+// 保存と読み込み（設計書 §8・§19・§29）：仕組みごとの保存・落ちた跡・直した橋・保存の版（違う版は捨てる）。
 import { describe, expect, test } from 'vitest';
-import { Game, type SaveData } from '../../src/game/game';
+import { Game, loadSave, SAVE_VERSION } from '../../src/game/game';
+import { SAVE_KEY } from '../../src/game/constants';
+import * as Hero from '../../src/game/hero';
+import * as Oath from '../../src/game/oath';
 import * as Ex from '../../src/game/expedition';
 import * as Funeral from '../../src/game/funeral';
-import * as Miasma from '../../src/game/miasma';
 import * as Residents from '../../src/game/residents';
 import { findSpot } from '../../src/game/village';
-import { newGame, reload, run, teleport, killAll, breakAltar, finishCleanse, adultOf } from '../helpers/game';
+import { newGame, reload, run, teleport, killAll, breakAltar, adultOf, campOf } from '../helpers/game';
 
 describe('保存と読み込み', () => {
   test('浄化した場所・打った武具・漁った瓦礫・鍛冶場の段が残る', () => {
@@ -32,7 +34,7 @@ describe('保存と読み込み', () => {
 
   test('集落・場所・縛られた聖堂・住民・NPC の騎士が残り、落ちた集落の跡は廃村のまま', () => {
     const g = newGame();
-    const camp = g.settlements.find((s) => s !== g.home && s.knightId == null)!;
+    const camp = campOf(g);
     killAll(g, camp);
     teleport(g, 150, 150);
     run(g, 30);
@@ -77,7 +79,7 @@ describe('保存と読み込み', () => {
     expect(g2.settlements.every((s, i) => s.kind === g.settlements[i].kind)).toBe(true);
   });
 
-  test('亡骸・感染・穢れ・骨・世界の作り方の版が残る', () => {
+  test('亡骸・感染・穢れ・骨が残る', () => {
     // S5-82
     const g = newGame();
     const vs = adultOf(g, g.home)!;
@@ -93,78 +95,33 @@ describe('保存と読み込み', () => {
     expect(g2.siteState[sp.id].miasma).toBe(33);
     expect(g2.remains.length).toBe(g.remains.length);
     expect(g2.world.scorches.length).toBe(g.world.scorches.length);
-    expect(g2.world.genVersion).toBe(g.world.genVersion);
   });
 });
 
-describe('第4段階の保存（版 3）から読み込む', () => {
-  /** 今の保存から、第5段階で足した物を取り除いて、版 3 の保存を作る。 */
-  function oldSave(g: Game): SaveData {
-    const old = JSON.parse(JSON.stringify(g.save())) as SaveData & Record<string, unknown>;
-    old.version = 3;
-    for (const k of ['genVersion', 'corpses', 'remains', 'deeds', 'extraLore', 'missingRest', 'scorches', 'riverMode', 'incoming', 'fallSeen', 'bonesPlaced']) delete old[k];
-    for (const st of old.siteState) { delete st.miasma; delete st.calming; }
-    for (const b of old.buildings) if (b.type === 'graveplot' || b.type === 'ashstele') b.type = 'well';
-    old.buildings = old.buildings.filter((b) => b.type !== 'well' || b.maxHp >= 9000);
-    return old;
-  }
-
-  test('第4段階の作り方で世界を作り直し、どの集落にも墓地ができる', () => {
-    // S5-83
+describe('保存の版（§29：開発中は古い保存との互換を持たない）', () => {
+  test('保存には、いまの版が書かれる', () => {
     const g = newGame();
-    Residents.die(g, adultOf(g, g.home)!, '屍者に襲われた');
-    const from = new Game(g.world.seed, oldSave(g));
-    expect(from.world.genVersion).toBe(4);
-    expect(from.settlements.filter((s) => !s.fallen).every((s) => Funeral.graveplots(from, s).length > 0)).toBe(true);
-    expect(from.corpses).toHaveLength(0);
+    expect(g.save().version).toBe(SAVE_VERSION);
+    g.persist();
+    const got = loadSave();
+    expect(got.discarded).toBe(false);
+    expect(got.save?.seed).toBe(g.world.seed);
   });
 
-  test('浄化済みの場所は穢れ 0、それ以外は歴史どおりの濃さになり、骨が置かれる', () => {
-    // S5-84
+  test('版が違う保存は読まずに捨て、「新しい世界から始める」ことを知らせる', () => {
     const g = newGame();
-    const sp = g.world.sites.find((s) => s.kind === 'knightgrave')!;
-    breakAltar(g, sp);
-    finishCleanse(g, sp);
-    expect(sp.purified).toBe(true);
-    const from = new Game(g.world.seed, oldSave(g));
-    expect(from.world.sites.some((o) => o.purified)).toBe(true);
-    expect(from.world.sites.every((o) => (o.purified ? Miasma.miasma(from, o) === 0 : Miasma.miasma(from, o) >= 50))).toBe(true);
-    expect(from.remains.some((r) => r.rid === -1)).toBe(true);
+    const old = { ...g.save(), version: SAVE_VERSION - 1 };
+    localStorage.setItem(SAVE_KEY, JSON.stringify(old));
+    const got = loadSave();
+    expect(got.save).toBeNull();
+    expect(got.discarded).toBe(true);
+    expect(localStorage.getItem(SAVE_KEY)).toBeNull();
+    // 保存がなければ、捨てた知らせも出さない。
+    expect(loadSave()).toEqual({ save: null, discarded: false });
   });
 });
 
-describe('第5段階の保存（版 4）から読み込む（§26 H）', () => {
-  /** 今の保存から、第6段階で足した物（主人公の住民・一生の記録）を取り除いて、版 4 の保存を作る。 */
-  function v4Save(g: Game): SaveData {
-    const old = JSON.parse(JSON.stringify(g.save())) as SaveData & Record<string, unknown>;
-    old.version = 4;
-    const rid = old.knight.rid;
-    old.residents = old.residents.filter((r) => r.id !== rid);
-    delete old.knight.rid;
-    delete old.knight.sworn;
-    delete old.life;
-    delete old.lifeOver;
-    return old;
-  }
-
-  test('騎士は「生まれつき縛られた者」として、その世界の一生を続ける', () => {
-    const g = newGame();
-    run(g, 20);
-    const from = new Game(g.world.seed, v4Save(g));
-    const hero = from.resident(from.heroRid)!;
-    expect(hero).toBeDefined();
-    expect(hero.sworn).toBe(true);
-    expect(hero.birth).toBe('bound');
-    expect(hero.age).toBe(30);
-    expect(hero.sid).toBe(from.boundSid);
-    expect(from.knight.sworn).toBe(true);
-    expect(from.life.lives).toEqual([hero.id]);
-    // 集落の人数には数えない。
-    expect(from.rOf(from.home).includes(hero)).toBe(false);
-    run(from, 10);
-    expect(from.fallen).toBe(false);
-  });
-
+describe('主人公の保存（§26・§29）', () => {
   test('騎士でない主人公も、保存して読み込むと同じ人に乗り移ったまま', () => {
     const g = new Game(12345, undefined, { birth: 'hunter' });
     const r = g.resident(g.heroRid)!;
@@ -172,9 +129,22 @@ describe('第5段階の保存（版 4）から読み込む（§26 H）', () => {
     r.skills = { ...r.skills, hunt: 41 };
     const g2 = reload(g);
     expect(g2.heroRid).toBe(r.id);
-    expect(g2.knight.sworn).toBe(false);
+    expect(Hero.sworn(g2)).toBe(false);
     expect(g2.knight.hp).toBe(22);
     expect(g2.resident(r.id)!.skills!.hunt).toBe(41);
     expect(g2.life.peers).toEqual(g.life.peers);
+  });
+
+  test('騎士の誓い（聖堂の剣と鎧・信頼を失った日・誓った人数）が残る', () => {
+    const g = newGame();
+    const r = Hero.heroOf(g)!;
+    r.distrustUntil = g.clock.day + 5;
+    const g2 = reload(g);
+    const r2 = Hero.heroOf(g2)!;
+    expect(Hero.sworn(g2)).toBe(true);
+    expect(r2.oathGear).toEqual(r.oathGear);
+    expect(r2.distrustUntil).toBe(r.distrustUntil);
+    expect(g2.knight.gear).toEqual(g.knight.gear);
+    for (const s of g.settlements) expect(Oath.swornCount(g2, g2.settlements[s.id])).toBe(Oath.swornCount(g, s));
   });
 });

@@ -114,7 +114,7 @@ export function riteSpot(g: Game, s: Settlement, kind: RiteKind): { x: number; y
   return { x: (ch?.x ?? s.x) + 60, y: (ch?.y ?? s.y) + 10 };
 }
 
-/** 墓地を最初から持たせる（新しい集落と、古い保存の集落）。 */
+/** 墓地を最初から持たせる（世界の始まりの集落と、新しく開かれた集落）。 */
 export function ensureGraveplot(g: Game, s: Settlement): void {
   if (s.fallen || g.bOf(s).some((b) => b.type === 'graveplot')) return;
   const b = Village.plan(g, s, 'graveplot');

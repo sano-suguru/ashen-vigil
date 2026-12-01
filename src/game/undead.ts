@@ -589,7 +589,7 @@ function chargeHit(g: Game, u: Undead): boolean {
     return true;
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || dist(u.x, u.y, r.x, r.y) >= CHARGE.hit) continue;
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || dist(u.x, u.y, r.x, r.y) >= CHARGE.hit) continue;
     hurtResident(g, r, dmg, u.kind);
     // はね飛ばす（通れる所までだけ）
     const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
@@ -599,7 +599,7 @@ function chargeHit(g: Game, u: Undead): boolean {
     }
     return true;
   }
-  for (const n of g.npcs) if (!n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < CHARGE.hit) { hurtNpc(g, n, dmg); return true; }
+  for (const n of g.npcs) if (!n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < CHARGE.hit) { hurtNpc(g, n, dmg, u.kind); return true; }
   return false;
 }
 
@@ -631,7 +631,7 @@ function hangBehaviour(g: Game, u: Undead, dt: number): void {
   const k = g.knight;
   const near = (x: number, y: number) => Math.abs(x - u.x) < HANG.r && dist(x, y, u.x, u.y) < HANG.r;
   const someone = (!gone(k) && near(k.x, k.y))
-    || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && !r.sworn && near(r.x, r.y))
+    || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && near(r.x, r.y))
     || g.npcs.some((n) => !n.dead && !n.gone && near(n.x, n.y));
   if (!someone) return;
   u.dropT = HANG.warn;
@@ -649,11 +649,11 @@ export function drop(g: Game, u: Undead): void {
   const under = (x: number, y: number) => dist(x, y, u.x, u.y) < HANG.hit;
   if (!gone(k) && under(k.x, k.y) && k.invulnT <= 0) { hurtKnight(g, dmg, u.x, u.y - 1, 1, u.kind); hit = true; }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || !under(r.x, r.y)) continue;
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !under(r.x, r.y)) continue;
     hurtResident(g, r, dmg, u.kind);
     hit = true;
   }
-  for (const n of g.npcs) if (!n.dead && !n.gone && under(n.x, n.y)) { hurtNpc(g, n, dmg); hit = true; }
+  for (const n of g.npcs) if (!n.dead && !n.gone && under(n.x, n.y)) { hurtNpc(g, n, dmg, u.kind); hit = true; }
   g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 4, life: 0.7 });
   g.play('door_break', u.x, u.y, 0.5);
   if (!hit) {
@@ -729,7 +729,7 @@ export function update(g: Game, dt: number): void {
     if ((u.kind === 'skeleton' || u.kind === 'deadknight' || u.boss) && u.maxGuard > 0 && u.guard < u.maxGuard) u.guard = Math.min(u.maxGuard, u.guard + dt * 6);
     // 枝絡み：誰かが近づくまで木の間に潜む。
     if (u.lurk) {
-      const near = (!gone(k) && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && !r.sworn && Math.abs(r.x - u.x) < 70 && dist(r.x, r.y, u.x, u.y) < 70);
+      const near = (!gone(k) && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && Math.abs(r.x - u.x) < 70 && dist(r.x, r.y, u.x, u.y) < 70);
       if (!near) { u.moving = false; continue; }
       u.lurk = false;
       // 木の間から飛び出す：土埃とうめき声で見せる（文字では書かない）。
@@ -995,7 +995,7 @@ function chooseTarget(g: Game, u: Undead): void {
       if (d < bd) { bd = d; u.targetKind = 'npc'; u.targetId = n.id; }
     }
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || Math.abs(r.x - hx) > R || dist(r.x, r.y, hx, hy) > R) continue;
+      if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - hx) > R || dist(r.x, r.y, hx, hy) > R) continue;
       const d = dist(u.x, u.y, r.x, r.y);
       if (d < bd) { bd = d; u.targetKind = 'resident'; u.targetId = r.id; }
     }
@@ -1008,7 +1008,7 @@ function chooseTarget(g: Game, u: Undead): void {
     if (n) { u.targetKind = 'npc'; u.targetId = n.id; return; }
     let best: Resident | null = null, bd = 900;
     for (const r of g.residents) {
-      if (!r.alive || r.id === g.heroRid || r.sworn || Math.abs(r.x - u.x) > 900 || !preyOf(u, r)) continue;
+      if (!r.alive || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - u.x) > 900 || !preyOf(u, r)) continue;
       const d = dist(u.x, u.y, r.x, r.y) + (r.inside != null ? 40 : 0);
       if (d < bd) { bd = d; best = r; }
     }
@@ -1027,7 +1027,7 @@ function chooseTarget(g: Game, u: Undead): void {
     if (d < bestD) { bestD = d; kind = 'npc'; id = n.id; }
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || Math.abs(r.x - u.x) > 150 || !preyOf(u, r)) continue;
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - u.x) > 150 || !preyOf(u, r)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
     if (d < bestD) { bestD = d; kind = 'resident'; id = r.id; }
   }
@@ -1076,10 +1076,10 @@ function resolveAttack(g: Game, u: Undead): void {
     }
     for (const n of g.npcs) {
       if (n.dead || n.gone) continue;
-      if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3) hurtNpc(g, n, dmg);
+      if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3) hurtNpc(g, n, dmg, u.kind);
     }
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn) continue;
+      if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight') continue;
       if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3) hurtResident(g, r, dmg, u.kind);
     }
     return;
@@ -1092,7 +1092,7 @@ function resolveAttack(g: Game, u: Undead): void {
   }
   if (u.targetKind === 'npc') {
     const n = g.npc(u.targetId);
-    if (n && !n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < st.range + 6) hurtNpc(g, n, dmg);
+    if (n && !n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < st.range + 6) hurtNpc(g, n, dmg, u.kind);
     else g.play('swing', u.x, u.y, 0.5);
     return;
   }
@@ -1193,8 +1193,8 @@ export function updateGas(g: Game, dt: number): void {
     const k = g.knight;
     if (!k.dead && dist(k.x, k.y, c.x, c.y) < c.r) {
       k.slowT = Math.max(k.slowT ?? 0, 0.3);
-      // 騎士は不死なので感染しない。騎士でない主人公は住民と同じく感染することがある（§26 F）。
-      if (hero && !Hero.sworn(g) && hero.infectedDay == null && !c.hit.includes(hero.id)) {
+      // 主人公も住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
+      if (hero && hero.infectedDay == null && !c.hit.includes(hero.id)) {
         c.hit.push(hero.id);
         if (g.rng.chance(GAS.infect)) Funeral.infect(g, hero);
       }

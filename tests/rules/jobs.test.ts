@@ -8,7 +8,7 @@ import * as Miasma from '../../src/game/miasma';
 import * as Travel from '../../src/game/travel';
 import { rollRaid } from '../../src/game/undead';
 import { dayLen } from '../../src/game/time';
-import { newGame, run, toDay, jumpToDusk, noRaids, adultOf, addAdults, breakAltar } from '../helpers/game';
+import { newGame, run, toDay, jumpToDusk, noRaids, adultOf, addAdults, breakAltar, fencedOf, knightOf } from '../helpers/game';
 import type { Job } from '../../src/art/pixels';
 import { RING_R } from '../../src/game/constants';
 
@@ -105,8 +105,8 @@ describe('鐘つき', () => {
 describe('祓い手', () => {
   test('祓い手のいる集落の騎士は、主を弱らせて挑める。清めは司祭より強い', () => {
     const g = newGame();
-    const village = g.settlements.find((o) => g.npc(o.knightId))!;
-    const n = g.npc(village.knightId)!;
+    const village = fencedOf(g);
+    const n = knightOf(g, village)!;
     const before = Miasma.npcPower(g, village, n.gear);
     withJob(g, 'exorcist', village);
     expect(Miasma.npcPower(g, village, n.gear)).toBeGreaterThan(before);

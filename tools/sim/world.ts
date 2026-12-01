@@ -1,7 +1,7 @@
 // 第3段階：世界を画面なしで何日分も流し、集落が生まれる・育つ・人が行き来する・落ちる様子を日ごとに出す。
 // 使い方：npm run sim:world -- [種] [日数] [fight|idle|roam|away]
-//   fight：騎士は縛られた集落に近い敵へ向かって斬るだけの単純な自動操作で戦う（npm run sim と同じ）。
-//   idle：騎士は縛られた集落の中に立っているだけ。
+//   fight：主人公（誓いを立てた騎士）は自分の集落に近い敵へ向かって斬るだけの単純な自動操作で戦う（npm run sim と同じ）。
+//   idle：主人公は自分の集落の中に立っているだけ。
 //   roam：騎士は何日かごとに別の集落へ瞬間移動する（詳しさの切り替えが何度も起きる）。
 //   away：騎士は世界の隅に立ち、すべての集落を数字で進める。
 import { Game } from '../../src/game/game';
@@ -10,6 +10,7 @@ import { defenseOf } from '../../src/game/life';
 import type { KnightInput } from '../../src/game/knight';
 import * as Funeral from '../../src/game/funeral';
 import * as Miasma from '../../src/game/miasma';
+import * as Oath from '../../src/game/oath';
 import { STEP, place } from '../../tests/helpers/game';
 
 /** 縛られた集落に近い敵へ向かって斬るだけの、ごく単純な騎士。 */
@@ -44,8 +45,8 @@ let travelersMax = 0;
 function line(): void {
   const parts = g.settlements.map((s) => {
     if (s.fallen) return `${s.name}[廃村]`;
-    const npc = g.npc(s.knightId);
-    const k = s.id === g.boundSid ? '◆' : npc && !npc.gone ? '騎' : '';
+    const kn = Oath.knightsOf(g, s).length;
+    const k = `${s.id === g.boundSid ? '◆' : ''}${kn ? '騎'.repeat(kn) : ''}`;
     return `${k}${s.name}(${tier(g, s).name} ${g.rOf(s).length}人 食${Math.floor(s.stock.food)} 守${defenseOf(g, s).toFixed(0)}${g.detailed.has(s.id) ? ' 詳' : ''})`;
   });
   const trav = g.residents.filter((r) => r.alive && r.trip);
@@ -95,7 +96,7 @@ console.log(`浄化した場所：${g.world.sites.filter((s) => s.purified).map(
 console.log(`鎮まりかけの場所：${g.world.sites.filter((s) => Miasma.calming(g, s)).map((s) => `${s.name}(${Math.round(Miasma.miasma(g, s))})`).join('・') || 'なし'}`);
 console.log(`場所ごとの穢れ：${g.world.sites.map((s) => Math.round(Miasma.miasma(g, s))).join(' ')}　骨（名もない）${g.remains.filter((r) => r.rid < 0).length}`);
 const by = (k: string) => g.deeds.filter((d) => d.kind === k);
-console.log(`祭壇を砕いた：プレイヤー ${by('altar').filter((d) => !d.by).length}・NPC の騎士 ${by('altar').filter((d) => d.by).length}　司祭が清めた ${by('cleanse').length}・骨を弔った ${by('bones').length}`);
+console.log(`祭壇を砕いた：プレイヤー ${by('altar').filter((d) => !d.by).length}・NPC（騎士・見張り） ${by('altar').filter((d) => d.by).length}　司祭が清めた ${by('cleanse').length}・骨を弔った ${by('bones').length}`);
 const bl = g.world.sites.filter((s) => !s.purified).map((s) => Math.round(g.siteState[s.id].blight ?? 0));
 console.log(`穢れの広がり（祭壇からの半径）：${bl.join(' ')}`);
 console.log(`骨 ${g.remains.length}・焦げ跡 ${g.world.scorches.length}・弔いを待つ亡骸 ${g.corpses.length}・遊んでいる間の出来事 ${g.deeds.length}`);

@@ -3,9 +3,9 @@
 import { RING_R, RING_RADII, RING_SEGMENTS } from './constants';
 import type { Building, Gate, Settlement } from './types';
 
-/** いまの輪の段（0 が最も小さい）。段を持たない古い保存は、最も広い輪。 */
+/** いまの輪の段（0 が最も小さい）。 */
 export function ringLv(s: Settlement): number {
-  return s.ringLv ?? RING_RADII.length - 1;
+  return s.ringLv;
 }
 
 /** 輪の半径。 */

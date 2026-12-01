@@ -1,14 +1,11 @@
-// 届ける・案内・儀式（設計書 §5・§14）：ほかの集落に手渡しで納める・食料を受け取る・運べる量・聖堂を移す儀式・
+// 届ける・案内（設計書 §5・§14）：ほかの集落に手渡しで納める・食料を受け取る・運べる量・
 // 移り住みを頼む・流れ者に「ついて来い」と言う・連れていける人数。道を歩いて連れていく所は flows/escort.test.ts。
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Travel from '../../src/game/travel';
 import * as Jobs from '../../src/game/jobs';
 import { canReach } from '../../src/game/settlement';
-import { newGame, run, teleport, toDay, fieldSpot, moat, reload, adultOf } from '../helpers/game';
-
-const fencedOf = (g: ReturnType<typeof newGame>) => g.settlements.find((s) => s.knightId != null)!;
-const campOf = (g: ReturnType<typeof newGame>) => g.settlements.find((s) => s !== g.home && s.knightId == null)!;
+import { newGame, run, teleport, toDay, fieldSpot, moat, reload, adultOf, fencedOf, campOf } from '../helpers/game';
 
 describe('届ける', () => {
   test('縛られていない集落には自動では納めず、聖堂・倉庫で手渡しで納める', () => {
@@ -25,9 +22,9 @@ describe('届ける', () => {
     expect(Ex.load(g)).toBe(0);
   });
 
-  test('食料は縛られている集落の蓄えからだけ受け取れる', () => {
+  test('食料は自分の集落の蓄えからだけ受け取れる', () => {
     const g = newGame();
-    expect(Ex.takeFood(g, fencedOf(g), 5)).toMatch(/^縛られている/); // S3-23
+    expect(Ex.takeFood(g, fencedOf(g), 5)).toMatch(/^自分の集落/); // S3-23
     const hm = g.home;
     hm.stock.food = 20;
     Ex.takeFood(g, hm, 5);
@@ -46,20 +43,6 @@ describe('届ける', () => {
     expect(Ex.load(g)).toBe(10);
     expect(g.knight.carrying.food).toBe(3);
     expect(Ex.takeFood(g, hm, 5)).toMatch(/^これ以上/); // S3-26
-  });
-});
-
-describe('聖堂を移す儀式', () => {
-  test('騎士のいる聖堂では儀式ができず、騎士のいない聖堂では昼にでき、縛られる聖堂が移る', () => {
-    const g = newGame();
-    const vs = fencedOf(g), cs = campOf(g);
-    expect(Ex.riteBlocker(g, vs)).not.toBeNull(); // S3-27
-    toDay(g);
-    teleport(g, cs.x, cs.y + 40);
-    expect(Ex.riteBlocker(g, cs)).toBeNull(); // S3-28
-    Ex.startRite(g, cs);
-    run(g, Ex.RITE_TIME + 0.5);
-    expect(g.boundSid).toBe(cs.id); // S3-29
   });
 });
 

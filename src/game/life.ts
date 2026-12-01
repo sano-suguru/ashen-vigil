@@ -14,14 +14,15 @@ import * as Residents from './residents';
 import * as Npc from './npc';
 import { chapelOf, pickFoundingSpot, updateSeen, beaconNews, canReach } from './settlement';
 import { foldRaid } from './undead';
-import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE_WORK } from './expedition';
+import { forgeWork, smithy, SMITHY_UPGRADE_WORK } from './expedition';
 import { startTrip, spawnWanderer, flee } from './travel';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
 import { fledStory } from './records';
 import { workMul, animalMul } from './character';
 import { B_SWAMP } from '../world/terrain';
-import { avgMul } from './skills';
+import { avgMul, skill } from './skills';
+import { knightsOf } from './oath';
 import * as Jobs from './jobs';
 
 /** 一人ずつ動かす住民の、全体での目安（設計書 §14）。 */
@@ -121,12 +122,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
   for (const r of [...people]) {
     if (r.id === g.heroRid) continue;
     Residents.needs(g, r, dt);
-    if (!r.alive) continue;
-    if (!g.night && r.satiety < 45 && s.stock.food >= 1) {
-      s.stock.food -= 1;
-      r.satiety = Math.min(100, r.satiety + 55);
-      r.lastAte = g.clock.day;
-    }
+    if (r.alive) Residents.eatFromStock(g, r);
   }
   if (g.night || s.fallen) return;
   const adults = g.rOf(s).filter((r) => r.age >= 15);
@@ -202,20 +198,26 @@ function buildAbstract(g: Game, s: Settlement, b: Building, dt: number): void {
 
 // ---- 数字の襲撃 ----
 
+/** 守り手一人の値（§29）：2 ＋ 戦う÷30 ＋ 武具の段×0.5。騎士も見張りも、主人公も同じ式。 */
+export function guardValue(r: Resident | undefined, gear?: { sword: number; armor: number; shield: number }): number {
+  const lv = gear ? gear.sword + gear.armor + gear.shield : 0;
+  return 2 + skill(r, 'fight') / 30 + lv * 0.5;
+}
+
 /** 集落の守りの強さ（数字の襲撃で使う）。 */
 export function defenseOf(g: Game, s: Settlement): number {
   const own = g.bOf(s);
-  const watch = g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15 && r.hp > 30).length;
-  const sm = smithyTier(g, s);
   const ring = Village.ringComplete(g, s);
   const stone = Village.stoneCount(g, s);
   const towers = own.filter((b) => b.type === 'watchtower' && isStanding(b)).length;
   const braziers = own.filter((b) => b.type === 'brazier' && isStanding(b)).length;
-  const npc = g.npc(s.knightId);
   const adults = g.rOf(s).filter((r) => r.age >= 15).length;
-  let d = 2 + adults * 0.4 + watch * (sm >= 2 ? 3 : 2) + (ring ? 5 : 0) + (stone / ringSegs(ringLv(s))) * 10 + towers * 1.5 + braziers * 0.4;
-  if (npc && !npc.dead && !npc.gone) d += 9;
-  if (s.id === g.boundSid && !g.knight.dead) d += 6;
+  let d = 2 + adults * 0.4 + (ring ? 5 : 0) + (stone / ringSegs(ringLv(s))) * 10 + towers * 1.5 + braziers * 0.4;
+  // 守り手：見張りと騎士（§29：騎士も見張りと同じ「守り手の一人」として、技と武具で数える）。主人公も 15 歳以上なら一人に数える。
+  for (const r of g.rOf(s)) if (r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid) d += guardValue(r);
+  for (const n of knightsOf(g, s)) if (!n.dead) d += guardValue(Npc.residentOf(g, n), n.gear);
+  const hr = g.heroRid >= 0 ? g.resident(g.heroRid) : undefined;
+  if (s.id === g.boundSid && hr && hr.alive && hr.age >= 15 && !g.knight.dead) d += guardValue(hr, g.knight.gear);
   return d;
 }
 
@@ -256,19 +258,14 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     ch.broken = true;
     lines.push('聖堂が崩された');
   }
-  // 騎士が倒れることがある。
-  const npc = g.npc(s.knightId);
-  if (npc && !npc.dead && !npc.gone && excess > 8 && g.rng.chance(0.35)) {
-    npc.dead = true;
-    npc.downByDay = false;
-    npc.action = 'down';
-    lines.push(`騎士${npc.name}が倒れた`);
-  }
-  // 死者。見張りから倒れる。
+  // 死者。騎士から、次に見張りから倒れる（§29：群れと主に真っ先に立たされる）。
   // 鐘で早く籠もった集落は、死者が一人少ない（§26 G）。
-  const deaths = Math.max(0, Math.floor(excess / 9 + g.rng.next() * 0.7) - (s.belledDay === g.clock.day - 1 || s.belledDay === g.clock.day ? 1 : 0));
+  let deaths = Math.max(0, Math.floor(excess / 9 + g.rng.next() * 0.7) - (s.belledDay === g.clock.day - 1 || s.belledDay === g.clock.day ? 1 : 0));
+  // 大きな群れの夜は、騎士が倒れる見込みが上がる。
+  if (size === 'large' && deaths === 0 && knightsOf(g, s).length && excess > 4 && g.rng.chance(0.35)) deaths = 1;
   // 主人公の体は、その場にいる（数字の夜襲の的にはならない。§26）。
-  const pool = g.rOf(s).filter((r) => r.id !== g.heroRid).sort((a, b) => (a.job === 'watchman' ? -1 : 0) - (b.job === 'watchman' ? -1 : 0) || g.rng.next() - 0.5);
+  const front = (r: Resident) => (r.job === 'knight' ? 2 : r.job === 'watchman' ? 1 : 0);
+  const pool = g.rOf(s).filter((r) => r.id !== g.heroRid).sort((a, b) => front(b) - front(a) || g.rng.next() - 0.5);
   let victims: Resident[] = pool.slice(0, Math.min(deaths, pool.length));
   // 最後の夜：0〜2 人が逃げ延び、本物の流れ者になる（設計書 §19）。
   if (victims.length && victims.length >= pool.length) {
@@ -287,7 +284,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   if (lines.length || victims.length) g.report(s, text, 'bad', true);
   for (const r of victims) {
     if (!r.alive) continue;
-    Residents.die(g, r, r.job === 'watchman' ? '夜襲で持ち場を守って斃れた' : '夜襲で屍者に襲われた');
+    Residents.die(g, r, r.job === 'knight' ? '夜襲で真っ先に立ち、斃れた' : r.job === 'watchman' ? '夜襲で持ち場を守って斃れた' : '夜襲で屍者に襲われた');
   }
 }
 

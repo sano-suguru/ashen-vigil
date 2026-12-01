@@ -17,13 +17,13 @@ export const SKILL_UNLOCKS: Record<SkillId, [string, string]> = {
   farm: ['刈り入れが多くなる', '冬でも畑の世話ができる'],
   gather: ['一度に多く集める', '薬草が遠くからでも見分けられる'],
   hunt: ['獲物から多く肉を取る', '獣の居場所が地図に見える'],
-  build: ['自分で建てる・直すのが速い', '掲示板で次に建てる物を選べる'],
+  build: ['自分で建てる・直すのが速い', 'ほかの集落の掲示板でも次に建てる物を選べる'],
   smith: ['鍛冶場で自分で武具を打てる', '少ない鉄で打てる'],
   heal: ['薬草なしでも傷を診られる', '薬草で感染を治せる'],
   rite: ['担いできた亡骸を自分で弔える', '祭壇のない地を清められる'],
   fight: ['骸骨兵の構えを崩しやすい', '振りが続けて出しやすい'],
   carry: ['運べる量が 12 に', '運べる量が 15 に・4 人を連れていける'],
-  talk: ['ほかの集落の人にも頼み事ができる', '流れ者の迎え入れを決められる'],
+  talk: ['ほかの集落の人にも頼み事ができる', '流れ者の迎え入れを決められる（騎士は 40 で）'],
 };
 
 /** 職業ごとに伸びやすい技（1.5 倍）と伸びにくい技（0.6 倍）。 */
@@ -40,6 +40,7 @@ const JOB_APT: Partial<Record<Job, { up: SkillId[]; down: SkillId[] }>> = {
   peddler: { up: ['carry', 'talk'], down: ['farm'] },
   bellringer: { up: ['talk', 'rite'], down: ['hunt'] },
   exorcist: { up: ['rite', 'fight'], down: ['farm'] },
+  knight: { up: ['fight'], down: [] },
 };
 
 /** 生まれで伸びやすい技・伸びにくい技（§26 A）。 */
@@ -55,7 +56,6 @@ const BIRTH_APT: Partial<Record<BirthKind, { up: SkillId[]; down: SkillId[] }>> 
   infected: { up: ['heal'], down: ['talk'] },
   foundling: { up: ['rite', 'heal'], down: [] },
   scion: { up: ['fight'], down: [] },
-  bound: { up: ['fight'], down: ['farm'] },
 };
 
 /** 練習一秒あたりの伸び（倍率 1・技 0 の時）。 */
@@ -133,7 +133,6 @@ export function daily(g: Game): void {
       if (main) practice(g, r, main, YEAR_PRACTICE / 8);
       const j = JOB_APT[r.job];
       if (j) for (const id of j.up) if (id !== main) practice(g, r, id, YEAR_PRACTICE / 40);
-      if (r.sworn) practice(g, r, 'fight', YEAR_PRACTICE / 10);
     } else if (r.age >= 5) {
       const p = r.parents.map((id) => (id == null ? undefined : g.resident(id))).find((o) => o?.alive);
       const id = p ? JOB_SKILL[p.job] : undefined;
@@ -153,7 +152,7 @@ export function seed(r: Resident, id: SkillId, years: number): void {
 /** 職業ごとの主な技。 */
 export const JOB_SKILL: Partial<Record<Job, SkillId>> = {
   farmer: 'farm', gatherer: 'gather', hunter: 'hunt', carpenter: 'build', blacksmith: 'smith',
-  priest: 'rite', watchman: 'fight', gravekeeper: 'rite', herbalist: 'heal', peddler: 'carry', bellringer: 'talk', exorcist: 'rite',
+  priest: 'rite', watchman: 'fight', gravekeeper: 'rite', herbalist: 'heal', peddler: 'carry', bellringer: 'talk', exorcist: 'rite', knight: 'fight',
 };
 
 /** 始まりの住民に、年齢と職業から技を持たせる。 */

@@ -181,7 +181,9 @@ export function update(g: Game, dt: number): void {
   const evening = !g.night && g.clock.t > dl - 35;
   const hero = g.heroRid;
   for (const r of g.residents) {
-    if (!r.alive || r.trip || r.sid < 0 || r.sworn || r.id === hero || !g.detailed.has(r.sid)) continue;
+    if (!r.alive || r.trip || r.sid < 0 || r.id === hero || !g.detailed.has(r.sid)) continue;
+    // NPC の騎士は体（npc.ts）が動く。腹は減り、昼に蓄えから食べる（§29）。
+    if (r.job === 'knight') { needs(g, r, dt); if (r.alive) eatFromStock(g, r); continue; }
     needs(g, r, dt);
     if (!r.alive) continue;
     r.hurtT = Math.max(0, r.hurtT - dt);
@@ -229,6 +231,15 @@ export function lineFor(g: Game, r: Resident): string {
   g.lineBag.push(line);
   if (g.lineBag.length > 24) g.lineBag.shift();
   return line;
+}
+
+/** 昼に腹が減っていれば、集落の蓄えから食べる（遠くの集落の住民と、NPC の騎士）。 */
+export function eatFromStock(g: Game, r: Resident): void {
+  const s = sOf(g, r);
+  if (!s || g.night || r.satiety >= 45 || s.stock.food < 1) return;
+  s.stock.food -= 1;
+  r.satiety = Math.min(100, r.satiety + 55);
+  r.lastAte = g.clock.day;
 }
 
 export function needs(g: Game, r: Resident, dt: number): void {
@@ -1132,6 +1143,16 @@ export function evacuate(g: Game, b: Building): void {
 
 export function die(g: Game, r: Resident, cause: string, infected = false): void {
   if (!r.alive) return;
+  // NPC の騎士は、体（NpcKnight）の倒れた所に亡骸が残る。その体も、もう動かない（老衰・病・飢え・戦い。§29）。
+  const body = r.job === 'knight' ? g.npcs.find((o) => o.rid === r.id && !o.gone) : undefined;
+  if (body) {
+    r.x = body.x;
+    r.y = body.y;
+    body.gone = body.dead = true;
+    body.action = 'down';
+    body.duel = undefined;
+    body.assault = undefined;
+  }
   // 亡骸を残す（弔わなければ翌晩起き上がる。設計書 §19）。
   Funeral.addCorpse(g, r, infected || r.infectedDay != null);
   r.alive = false;
@@ -1155,6 +1176,7 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
     const o = g.resident(id);
     if (o && o.alive) g.note(o, `${r.name}を亡くした。`);
   }
+  if (body && s) s.knightGoneDay = g.clock.day;
   // 主人公の一生は、ここで完成する（§26 C）。
   if (Hero.isHero(g, r)) Hero.ended(g, r, cause);
   if (s) g.checkFall(s);
@@ -1322,8 +1344,8 @@ function setJob(g: Game, s: Settlement, r: Resident, j: Job): void {
 
 export function ageUp(g: Game): void {
   for (const r of g.residents) {
-    // 縛られた騎士は年を取らない（§5）。
-    if (!r.alive || r.sworn) continue;
+    // 騎士も年を取る（§29）。
+    if (!r.alive) continue;
     r.age += 1;
     Events.agedFirsts(g, r);
     if (Math.floor(r.age) === 15) {
@@ -1332,7 +1354,7 @@ export function ageUp(g: Game): void {
       r.look = { ...r.look, age: 'adult' };
     }
     if (Math.floor(r.age) === 55) r.look = { ...r.look, age: 'elder' };
-    if (r.age >= 62 && r.job !== 'none' && r.job !== 'priest' && r.id !== g.heroRid) {
+    if (r.age >= 62 && r.job !== 'none' && r.job !== 'priest' && r.job !== 'knight' && r.id !== g.heroRid) {
       g.note(r, '年老いて、務めを退いた。');
       r.job = 'none';
       r.look = { ...r.look, job: 'none' };

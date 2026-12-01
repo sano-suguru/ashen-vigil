@@ -23,10 +23,10 @@ interface TipDef {
 const TIPS: Record<TipId, TipDef> = {
   dusk: {
     prefer: 'watchman',
-    // 騎士でない主人公には、家に籠もることを教える（§26）。
+    // 騎士でない主人公には、家に籠もることを教える（§26）。騎士は夜に籠もらず守りに立つ（§29）。
     lines: (g) => commoner(g)
       ? ['日が傾いてきた。', '夜になれば、墓所や廃村から死者が来る。', '外にいたら、食われるぞ。', '家に戻って、戸を閉ざすんだ。']
-      : ['日が傾いてきた。', '夜になれば、墓所や廃村から死者が来る。', '夕方の見張りの言葉を聞いておけ。', '今夜が静かか、群れが来るか分かる。'],
+      : ['日が傾いてきた。', '騎士様は、夜も門に立つ誓いだ。', '夕方の見張りの言葉を聞いておけ。', '今夜が静かか、群れが来るか分かる。'],
     note: (g) => (commoner(g) ? '（夜、自分の家を F で調べる：戸を閉ざして朝を待つ）' : ''),
     still: (g) => !g.night,
   },
@@ -43,7 +43,7 @@ const TIPS: Record<TipId, TipDef> = {
     prefer: 'priest',
     lines: (g) => commoner(g)
       ? ['ひどい傷だ。', '食べて休めば、少しずつは塞がる。', 'だが急ぐなら、昼のうちに', '聖堂で司祭に診せなさい。']
-      : ['騎士様、ひどい傷です。', 'その傷は、放っておいても塞がりません。', '昼のうちに聖堂で司祭に診せるか、', '何か食べてください。'],
+      : ['騎士様、ひどい傷です。', '倒れれば、もう起き上がれません。', '食べて休めば少しずつ塞がりますが、', '急ぐなら、聖堂で司祭に診せてください。'],
     note: '（聖堂を F で調べる：司祭に傷を診てもらう）',
     still: (g) => !g.night && g.knight.hp < g.knight.maxHp,
   },
@@ -56,12 +56,12 @@ const TIPS: Record<TipId, TipDef> = {
     lines: ['穢れた祭壇を見たのですか。', 'あれがある限り、その地から死者が湧きます。', '祭壇の主を討ち、その日のうちに', '祭壇を砕けば、死者は湧かなくなります。'],
   },
   town: {
-    lines: (g) => ['ほかの集落の聖堂や倉庫には、', '運んだ鉄や食料を納められます。', '騎士のいない聖堂で儀式をすれば、', commoner(g) ? 'その聖堂に縛られた騎士にもなれます。' : 'そこに縛られ直すこともできます。'],
+    lines: (g) => ['ほかの集落の聖堂や倉庫には、', '運んだ鉄や食料を納められます。', '騎士の空きのある聖堂で誓いを立てれば、', commoner(g) ? 'その集落を守る騎士にもなれます。' : '仕える集落を移すこともできます。'],
   },
   // 第6段階（§26）。
   flow: {
     lines: (g) => [commoner(g) ? '暮らしに慣れたかい。' : '騎士様、穏やかな日ですね。', '落ち着いた昼には、家で', '何年かを過ごしてしまうこともできる。', 'その間のことには、立ち会えないけれど。'],
-    note: (g) => (commoner(g) ? '（自分の家を F で調べる：時を流す）' : '（縛られた聖堂を F で調べる：時を流す）'),
+    note: '（自分の家を F で調べる：時を流す）',
     still: (g) => !g.night,
   },
   work: {
@@ -72,7 +72,8 @@ const TIPS: Record<TipId, TipDef> = {
 
 /** 主人公が騎士でないか。 */
 function commoner(g: Game): boolean {
-  return g.knight.sworn === false;
+  const r = g.knight.rid != null ? g.resident(g.knight.rid) : undefined;
+  return r?.job !== 'knight';
 }
 
 /** 主人公の呼び方。 */
@@ -98,7 +99,7 @@ let restT = 0;
 
 function adultNear(g: Game, r: Resident): boolean {
   const k = g.knight;
-  return r.alive && r.age >= 15 && r.inside == null && r.sid >= 0 && r.id !== g.heroRid && !r.sworn && dist(r.x, r.y, k.x, k.y) < 170;
+  return r.alive && r.age >= 15 && r.inside == null && r.sid >= 0 && r.id !== g.heroRid && r.job !== 'knight' && dist(r.x, r.y, k.x, k.y) < 170;
 }
 
 /** 話し手：近くにいる、望む職業の人。いなければ近くの大人で一番近い人。 */
@@ -122,7 +123,7 @@ function want(g: Game, id: TipId): void {
 function detect(g: Game): void {
   const k = g.knight;
   const home = g.settlement(g.boundSid);
-  // 最初の夕方（縛られた集落の夕方の 35 秒）。
+  // 最初の夕方（主人公の集落の夕方の 35 秒）。
   if (!g.night && g.clock.t > dayLen(g.clock.day) - 35) want(g, 'dusk');
   // 最初の亡骸（騎士の集落か、騎士の近く）。
   if (g.corpses.some((c) => !c.knight && (c.sid === g.boundSid || dist(c.x, c.y, k.x, k.y) < 400))) want(g, 'corpse');

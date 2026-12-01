@@ -163,7 +163,7 @@ export function onDawn(g: Game): void {
     if (!r.alive) continue;
     if (r.infectedDay == null) { r.exiled = undefined; r.hidden = undefined; continue; }
     if (r.hidden && r.homeId != null) {
-      const mates = g.residents.filter((o) => o.alive && o !== r && o.homeId === r.homeId && o.infectedDay == null && !o.sworn);
+      const mates = g.residents.filter((o) => o.alive && o !== r && o.homeId === r.homeId && o.infectedDay == null);
       const rng = new Rng((g.world.seed ^ r.id * 131) + g.clock.day);
       if (mates.length && rng.chance(0.15)) {
         const o = mates[rng.int(0, mates.length - 1)];
@@ -211,7 +211,7 @@ export function agedFirsts(g: Game, r: Resident): void {
 /** 夜明け：主人公が柵の外で夜を越えた（初めての時だけ）。 */
 export function heroDawn(g: Game): void {
   const r = Hero.heroOf(g);
-  if (!r || !r.alive || g.flowing || g.knight.inside != null || Hero.sworn(g)) return;
+  if (!r || !r.alive || g.flowing || g.knight.inside != null) return;
   const s = g.settlement(r.sid);
   if (s && !inRing(s, g.knight.x, g.knight.y, 0)) first(g, r, 'nightout', '初めて、柵の外で夜を越えた。もう、夜の音を怖がらなかった。');
 }

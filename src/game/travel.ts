@@ -17,6 +17,7 @@ import * as Hero from './hero';
 import * as Jobs from './jobs';
 import { practice } from './skills';
 import { skill } from './skills';
+import { swornCount, isKnight, distrusted } from './oath';
 
 /** 一度に連れていける人数（設計書 §14）。 */
 export const FOLLOW_MAX = 3;
@@ -212,7 +213,7 @@ function peddlerArrive(g: Game, r: Resident, s: Settlement): void {
       t.kind = 'peddler';
       retarget(g, r, home);
       // 伝え聞いた様子は、家の集落の誰もが知る（主人公の集落なら、手帳の「知っている集落」に届く）。
-      if (home.id === g.boundSid) s.seen = { day: g.clock.day, pop: g.rOf(s).length, tier: '（行商人の話）' + (s.seen?.tier ?? ''), watch: 0, knight: !!g.npc(s.knightId), fallen: s.fallen };
+      if (home.id === g.boundSid) s.seen = { day: g.clock.day, pop: g.rOf(s).length, tier: '（行商人の話）' + (s.seen?.tier ?? ''), watch: 0, knight: swornCount(g, s) > 0, fallen: s.fallen };
     } else {
       join(g, r, s, `帰る集落を失い、${s.name}に住みついた。`);
     }
@@ -226,13 +227,21 @@ function peddlerArrive(g: Game, r: Resident, s: Settlement): void {
   r.job = 'peddler';
 }
 
-/** 主人公が、自分の集落の流れ者の迎え入れを決められるか（時が流れている間は住民が決める）。 */
+/**
+ * 主人公が、自分の集落の流れ者の迎え入れを決められるか（§29）：「話す」60 以上。騎士は敬われるので「話す」40 で。
+ * 誓いを破って信頼を失っている間と、時が流れている間は、住民が決める。
+ */
 export function heroDecides(g: Game): boolean {
   if (g.flowing || g.lifeOver) return false;
-  return Hero.sworn(g) || skill(Hero.heroOf(g), 'talk') >= 60;
+  const r = Hero.heroOf(g);
+  if (!r || distrusted(g, r)) return false;
+  return skill(r, 'talk') >= (isKnight(r) ? KNIGHT_TALK : 60);
 }
 
-/** 騎士が流れ者を迎え入れる（縛られている集落の門の外で）。 */
+/** 騎士が迎え入れを決められる「話す」の技（敬われる分、低い。§29）。 */
+export const KNIGHT_TALK = 40;
+
+/** 騎士が流れ者を迎え入れる（主人公の集落の門の外で）。 */
 export function acceptWanderer(g: Game, r: Resident): void {
   const s = g.settlement(r.trip?.waitAt);
   if (!s) return;
@@ -257,7 +266,7 @@ export function follow(g: Game, r: Resident, on: boolean): string {
   return on ? `${r.name}は騎士の後についてくる。（連れている人 ${followers(g).length}/${followMax(g)}）` : `${r.name}は一人で旅を続ける。`;
 }
 
-/** 縛られている集落の住民に、ほかの集落へ移り住んでくれと頼む。騎士が連れていく。 */
+/** 主人公の集落の住民に、ほかの集落へ移り住んでくれと頼む。騎士が連れていく。 */
 export function askToMove(g: Game, r: Resident, to: Settlement): string {
   if (followers(g).length >= followMax(g)) return `一度に連れていけるのは${followMax(g)}人までだ。`;
   const from = g.settlement(r.sid);
@@ -514,7 +523,7 @@ export function onDawn(g: Game): void {
   }
 }
 
-/** 前の世界・書き出した記録から来る人を、縛られている集落の門へ向かう流れ者として生む（設計書 §19）。 */
+/** 前の世界・書き出した記録から来る人を、主人公の集落の門へ向かう流れ者として生む（設計書 §19）。 */
 export function spawnLegacy(g: Game, rec: PersonRecord): Resident | null {
   const to = g.home && !g.home.fallen ? g.home : g.settlements.find((s) => !s.fallen);
   if (!to) return null;

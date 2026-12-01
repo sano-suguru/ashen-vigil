@@ -3,10 +3,13 @@ import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
 import * as Flow from '../../src/game/flow';
+import * as Npc from '../../src/game/npc';
+import * as Residents from '../../src/game/residents';
+import * as Oath from '../../src/game/oath';
 import { eraOf, setSeasonPlan } from '../../src/game/time';
 import { noRaids, toDay } from '../helpers/game';
 
-function atHome(birth: 'farmer' | 'bound' = 'farmer', age?: number): Game {
+function atHome(birth: 'farmer' | 'knight' = 'farmer', age?: number): Game {
   const g = new Game(12345, undefined, { birth });
   noRaids(g);
   const r = Hero.heroOf(g)!;
@@ -15,6 +18,8 @@ function atHome(birth: 'farmer' | 'bound' = 'farmer', age?: number): Game {
   // 結婚の申し出で止まらないように（申し出の確かめでは戻す）。
   g.life.proposalDay = 1e9;
   toDay(g);
+  // 家のない騎士には、家を一つ建てておく（騎士も自分の家で流す。§29）。
+  if (!Hero.restPlace(g)) { const s = g.settlement(r.sid)!; g.addBuilding(s, 'house', s.x + 90, s.y - 90, 0, true); r.homeId = null; Residents.assignHomes(g, s); }
   const p = Hero.restPlace(g)!;
   g.knight.x = p.x;
   g.knight.y = p.y;
@@ -38,10 +43,18 @@ describe('流せる条件（§26 D1）', () => {
     expect(Flow.blocker(g)).toContain('一年を自分で暮らす');
   });
 
-  test('騎士は縛られた聖堂で流す', () => {
-    const g = atHome('bound');
+  test('騎士も自分の家で流す。聖堂では流せない（§29）', () => {
+    const g = atHome('knight');
     expect(Flow.blocker(g)).toBeNull();
-    expect(Hero.restPlace(g)!.id).toBe(g.chapel!.id);
+    const home = Hero.restPlace(g)!;
+    expect(g.building(home.id)!.type).toBe('house');
+    g.knight.x = g.chapel!.doorX; g.knight.y = g.chapel!.doorY;
+    if (Math.hypot(g.knight.x - home.x, g.knight.y - home.y) > 70) expect(Flow.blocker(g)).toContain('家');
+  });
+
+  test('騎士も 56 歳を過ぎたら、一年ずつしか流せない（§29：騎士も年を取る）', () => {
+    const g = atHome('knight', 57);
+    expect(Flow.choices(g).map((c) => c.years)).toEqual([1]);
   });
 
   test('56 歳を過ぎたら、一年ずつしか流せない', () => {
@@ -113,13 +126,13 @@ describe('流れる（§26 D）', () => {
     expect(r.children).toContain(stop!.rid);
   });
 
-  test('自分の集落の騎士がいなくなると、儀式の機会で止まる（一度だけ）', () => {
+  test('自分の集落の騎士がいなくなり聖堂に空きができると、誓いの機会で止まる（一度だけ）', () => {
     const g = atHome('farmer', 20);
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
-    const n = g.npc(s.knightId) ?? g.npcs[0];
-    if (n.sid !== s.id) { n.sid = s.id; s.knightId = n.id; }
-    n.gone = true; n.dead = true; s.knightId = null; s.knightGoneDay = g.clock.day;
+    r.spouseId = null;
+    for (const n of Oath.knightsOf(g, s)) Npc.fall(g, n, '確かめのため');
+    s.knightGoneDay = g.clock.day;
     let f = Flow.run(g, 3);
     expect(f.stop?.kind).toBe('rite');
     g.life.flowDay = -99;

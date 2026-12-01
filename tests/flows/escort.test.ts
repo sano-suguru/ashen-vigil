@@ -2,12 +2,12 @@
 import { expect, test } from 'vitest';
 import * as Travel from '../../src/game/travel';
 import { dayLen } from '../../src/game/time';
-import { newGame, run, teleport, toDay, walker, fieldSpot } from '../helpers/game';
+import { newGame, run, teleport, toDay, walker, fieldSpot, fencedOf } from '../helpers/game';
 
 test('移り住みを頼んだ住民を、ほかの集落まで連れていくと、その集落の住民になる', () => {
   // S3-34
   const g = newGame();
-  const vs = g.settlements.find((s) => s.knightId != null)!;
+  const vs = fencedOf(g);
   toDay(g);
   const asked = g.rOf(g.home).find((r) => r.age >= 15)!;
   teleport(g, asked.x, asked.y + 10);

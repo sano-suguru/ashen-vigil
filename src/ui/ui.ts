@@ -32,6 +32,7 @@ import * as Flow from '../game/flow';
 import * as Events from '../game/events';
 import { jobBoard } from '../interact';
 import { JOB_NAMES } from '../game/lines';
+import * as Oath from '../game/oath';
 
 const WEATHER_NAMES: Record<string, string> = { clear: '晴れ', cloudy: '曇り', rain: '雨', storm: '雷雨', snow: '雪', fog: '霧' };
 const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', rain: 'rain', storm: 'storm', snow: 'snow', fog: 'fog' };
@@ -41,26 +42,25 @@ const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', r
 const GUIDE: [string, string][] = [
   ['暦', 'この地では、季節がひとつ巡るごとに年を一つ数える。年は芽吹き（春）・灼け（夏）・実り（秋）・凍て（冬）の順に巡り、人も年が変わるたびに一つ歳を取る。年は、疫病が始まった大崩れの年から数える。終わった年は、その年のいちばん大きな出来事で呼ばれる（年代記）。'],
   ['一生', 'あなたはこの世界に生まれた一人。生まれは選べない。死は一生の完成で、死ねば一生を振り返り、同じ世界の子・縁者・同じ集落の誰か・新しく生まれる誰かとして続ける。家族として続ければ、形見を受け継ぐ。'],
-  ['時を流す', '穏やかな昼に自分の家（騎士なら縛られた聖堂）で、数年を流せる。一年は二日。流れる間に起きることには立ち会えない。子の誕生・結婚の申し出・年齢の節目・騎士の儀式の機会・老いの最期では止まる。一度流したら、一年を自分で暮らすまで流せない。'],
+  ['時を流す', '穏やかな昼に自分の家で、数年を流せる。一年は二日。流れる間に起きることには立ち会えない。子の誕生・結婚の申し出・年齢の節目・誓いの機会・老いの最期では止まる。一度流したら、一年を自分で暮らすまで流せない。'],
   ['技', '耕す・集める・狩る・建てる・鍛える・治す・弔う・戦う・運ぶ・話す。手を動かすほど育ち、上がるほど伸びにくい。30 と 60 で、できることが増える（手帳の最初の頁）。'],
   ['働く', '畑・木・岩・建てかけの建物・仕留めた獣を F で調べると、自分で働ける。鍛える 30 で武具を自分で打ち、治す 30 で手当て、弔う 30 で亡骸を自分で弔える。'],
   ['務め', '15 歳で、家の仕事を継ぐか、別の務めか、旅か、修道院かを選ぶ。務めは掲示板で変えられる。墓守・薬師・行商人・鐘つき・祓い手は、それぞれ得る物と手放す物がある。'],
-  ['騎士になる', '騎士のいない聖堂で儀式を受ければ、縛られた不死の騎士になる。年を取らず、倒れても聖堂で目覚めるが、子を持てず、家族は年を取っていく。縛られた聖堂で縛めを解けば、また年を取る。'],
-  ['戦う', '攻撃・防御・回避はスタミナを使う。騎士でなければ、体力が尽きればその場で死ぬ。屍者に噛まれれば感染もする。武器と「戦う」の技で強さが違う。松明は闇を払い、死霊と凍え屍を弱らせるが、盾は持てない。骸骨兵と屍騎士は盾で身を守る。構えを崩せ。'],
-  ['食べる・休む', '騎士でなければ腹が減り、集落の中で蓄えから食べる。食べていれば傷は少しずつ癒える（騎士の傷は癒えない）。昼なら家か聖堂で夕方まで休める。騎士でなければ、夜は家に籠もって朝を待てる。'],
+  ['騎士になる', '騎士の空きのある聖堂で誓いを立てれば、その集落を守る騎士になる。聖堂の剣と鎧を授かり、「戦う」が伸びやすく、皆に敬われる。代わりに、結ばれず子を持たず、夜は籠もらず門に立つ。夜に集落を空けて被害が出れば信頼を失い、重ねれば誓いを解かれる。倒れれば、ほかの人と同じく最期になる。誓いは聖堂で解け（剣と鎧は返す）、ほかの聖堂で立て直せば仕える集落を移せる。'],
+  ['戦う', '攻撃・防御・回避はスタミナを使う。体力が尽きればその場で死ぬ（騎士も同じ）。屍者に噛まれれば感染もする。武器と「戦う」の技で強さが違う。松明は闇を払い、死霊と凍え屍を弱らせるが、盾は持てない。骸骨兵と屍騎士は盾で身を守る。構えを崩せ。'],
+  ['食べる・休む', '腹が減り、集落の中で蓄えから食べる。食べていれば傷は少しずつ癒える。昼なら家か聖堂で夕方まで休める。騎士でなければ、夜は家に籠もって朝を待てる。'],
   ['共に戦う', 'NPC の騎士は、集落へ死者を送ってくる祭壇に挑みに出る。そばにいれば、共に主と斬り合える。'],
   ['守る', '夜は墓所と廃村から死者が来る。夕方の見張りの言葉で、静かな夜か大きな群れかが分かる。見張りの持ち場は、見張りと話して左クリックで指す。'],
-  ['建てる', '掲示板で次に建てる物を一つだけ示せる。墓地が埋まりかけたら「墓地を広げる」を選べ（石 15）。'],
+  ['建てる', '自分の集落の掲示板で、次に建てる物を一つだけ示せる（15 歳から。ほかの集落では「建てる」60 で）。墓地が埋まりかけたら「墓地を広げる」を選べ（石 15）。'],
   ['鉄と武具', '廃村の瓦礫・灰の荒野の錆びた残骸・古戦場の武具の残骸から鉄を拾う。運べるのは鉄・食料・薬草を合わせて 10 まで。鍛冶場で鉄を払って頼むと、昼のうちに打ち上がる。'],
   ['穢れ', '穢れは、その土地にたまった弔われない死。黒い地面の広さで濃さが分かり、その上の畑は実らない。穢れが 50 以上の地には祭壇ができ、主と番人が出て、夜に死者が湧く。祭壇は夜ごとに穢れを育てる。'],
   ['浄化', '主を討ったその日のうちに祭壇を砕けば、穢れが 40 減り、死者は湧かなくなる（鎮まりかけ）。残りは骨を弔い（一つ 5）、司祭が清めて（5）、25 を切れば鎮まる。浄化した地は住民が資材を拾い、畑を作り、住み直せる。'],
-  ['皆で鎮める', '集落の司祭は、近くの祭壇のない地へ出向いて骨を弔い清める。騎士のいる集落では、その騎士が近くの弱い祭壇に挑む。誰が鎮めても、恵みは世界に効く。報いの武具や記録は祭壇の跡に残る。'],
+  ['皆で鎮める', '集落の司祭は、近くの祭壇のない地へ出向いて骨を弔い清める。騎士のいる集落では、その騎士が見張りを率いて近くの弱い祭壇に挑む。騎士がいなくても、「戦う」60 の見張りがいれば挑む。誰が鎮めても、恵みは世界に効く。報いの武具や記録は祭壇の跡に残る。'],
   ['弔い', '亡骸は司祭が運んで弔う。墓地に空きがあれば埋葬、なければ木材 10 で火葬。感染で死んだ者は必ず焼く。弔わなければ、死んだ後の最初の夜明けを越えた次の夕暮れに、その人の姿のまま起き上がる。'],
   ['担ぐ', '何も運んでいない時、亡骸を F で担げる。集落の墓地・灰の碑・聖堂のそばで F を押せば下ろし、そこで弔ってもらえる。'],
   ['感染', '屍者に噛まれた者は、約 4 割で感染する。感染した日から数えて三日目の夕暮れに死に、その夜のうちに起き上がる。司祭が薬草を使えば治る。薬草がなければ一度だけ一日延びる。'],
   ['再び穢れる', '弔われずに起き上がった死者は、1200 歩以内の地の穢れを 8 濃くする。集落が落ちれば、その跡は穢れて始まる。祭壇のない地も、穢れが 50 に戻れば祭壇ができる。近くに生きている集落があれば、穢れは日に 1 ずつ引く。'],
   ['運ぶ・案内', 'ほかの集落の聖堂か倉庫で、運んできた物を納められる。旅の者や移り住む者は「ついて来い」で 3 人まで連れていける。'],
-  ['聖堂を移す', '騎士のいない聖堂を調べて儀式を行えば、そこに縛られ直す。縛られた集落が落ちたら、次に倒れる前に別の聖堂へ。'],
   ['天候', '雨と嵐の夜は篝火と松明が弱る。霧の夜は見張りも兆しを掴みにくい。雪の日は足取りが重い。春と嵐の日は浅瀬が渡れず、冬は川が凍ってどこでも渡れる。'],
   ['変わり種', '沼の溺れ屍は斬ると泥を撒いて足を遅くする。灰の荒野の灰被りは倒れる時に灰を撒く。高地と冬の凍え屍は硬いが火に弱い。森の枝絡みは木の間で待ち伏せる。'],
   ['住民の助言', '初めての場面（夕方・亡骸・感染・深い傷・廃村・祭壇・ほかの集落）では、近くの住民が一度だけ教えてくれる。言葉はできごとにも残る。設定で切り替えられる。'],
@@ -302,7 +302,7 @@ export class UI {
     this.drawMinimap(g);
   }
 
-  /** 上部に出す集落：いまいる集落、外にいれば縛られている集落。 */
+  /** 上部に出す集落：いまいる集落、外にいれば主人公の集落。 */
   private hudSettlement(g: Game) {
     return settlementAt(g, g.knight.x, g.knight.y, 80) ?? g.home;
   }
@@ -597,7 +597,7 @@ export class UI {
 
   // ---- 住民手帳 ----
 
-  /** 手帳に載せる人：縛られている集落の住民（と、そこで亡くなった人）と、連れている人。 */
+  /** 手帳に載せる人：主人公の集落の住民（と、そこで亡くなった人）と、連れている人。 */
   private notebookPeople(g: Game): { living: Resident[]; dead: Resident[] } {
     const mine = (r: Resident) => r.sid === g.boundSid || !!r.trip?.follow;
     const living = g.residents.filter((r) => r.alive && mine(r)).sort((a, b) => b.age - a.age);
@@ -658,9 +658,9 @@ export class UI {
     };
     if (r) {
       const s = g.settlement(r.sid);
-      const role = Hero.sworn(g) ? `${g.home.name}の聖堂に縛られた騎士` : `${s?.name ?? '旅の空'}の${personLabel(r.age, r.job, r.sex)}`;
+      const role = Hero.sworn(g) ? `${g.home.name}の聖堂で誓いを立てた騎士` : `${s?.name ?? '旅の空'}の${personLabel(r.age, r.job, r.sex)}`;
       line('', `${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}・${role}。${Birth.birthName(r.birth)}。`, 'good');
-      if (!Hero.sworn(g)) line('', `満腹 ${Math.round(r.satiety)}　${r.infectedDay != null ? `感染している（あと${Funeral.infectionLeft(g, r)}日。薬草で治る）` : ''}${(r.stigmaUntil ?? -1) > g.clock.day ? '　周りから怖がられている' : ''}`);
+      line('', `満腹 ${Math.round(r.satiety)}　${r.infectedDay != null ? `感染している（あと${Funeral.infectionLeft(g, r)}日。薬草で治る）` : ''}${Oath.distrusted(g, r) ? '　誓いを破り、信頼を失っている' : (r.stigmaUntil ?? -1) > g.clock.day ? '　周りから怖がられている' : ''}`);
       box.appendChild(el('div', 'nb-head small', '技（30 と 60 で、できることが増える）'));
       for (const id of Skills.SKILLS) {
         const v = Skills.skill(r, id);
@@ -754,14 +754,16 @@ export class UI {
     const known = g.settlements.filter((s) => s.seen || s.id === g.boundSid).sort((a, b) => (a.id === g.boundSid ? -1 : 0) - (b.id === g.boundSid ? -1 : 0) || a.id - b.id);
     for (const s of known) {
       const seen = s.seen;
-      const npc = g.npc(s.knightId);
+      const knights = Oath.knightsOf(g, s).map((n) => n.name);
       const here = s.id === g.boundSid;
+      const hr = Hero.heroOf(g);
+      if (here && Hero.sworn(g) && hr) knights.unshift(`あなた（${hr.name}）`);
       const line = el('div', `chron-line ${seen?.fallen ? 'death' : here ? 'good' : 'info'}`);
       const name = `${here ? '◆' : ''}${s.name}`;
       let text: string;
       if (seen?.fallen) text = `廃村（${s.fallenDay ?? seen.day}日目に落ちた。${settlementAge(g, s)}）`;
-      else if (here && !s.fallen) text = `${tier(g, s).name}・住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士：あなた（縛られている聖堂）`;
-      else if (seen) text = `${seen.tier}・住民 ${seen.pop}人・見張り ${seen.watch}人・騎士：${seen.knight ? (npc && !npc.gone ? npc.name : 'いる') : 'いない'}　（${seen.day}日目に見た）`;
+      else if (here && !s.fallen) text = `${tier(g, s).name}・住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士：${knights.length ? knights.join('、') : 'いない'}（自分の集落）`;
+      else if (seen) text = `${seen.tier}・住民 ${seen.pop}人・見張り ${seen.watch}人・騎士：${seen.knight ? (knights.length ? knights.join('、') : 'いる') : 'いない'}　（${seen.day}日目に見た）`;
       else text = '';
       line.append(el('span', 'd small', name), el('span', '', text));
       box.appendChild(line);
@@ -1036,12 +1038,12 @@ export class UI {
     this.mode = first ? 'intro' : 'menu';
     const p = this.openPanel('howto');
     p.appendChild(el('h1', 'title', '灰の箱庭'));
-    p.appendChild(el('div', 'subtitle small', '― 灰の世界に生まれた一人の一生 ―'));
+    p.appendChild(el('div', 'subtitle small', '― 灰の世に生まれ、灰に還る ―'));
     const story = el('div', 'story parch');
     for (const t of [
       '死者が起き上がり、国は滅んだ。焼け残った聖堂のまわりに、生き残りたちが身を寄せている。',
       'あなたは、この世界に生まれた一人。どこの誰として生まれるかは、選べない。',
-      '畑を耕しても、旅に出ても、聖堂に縛られた不死の騎士になってもいい。死は一生の完成。死ねば一生を振り返り、同じ世界の別の誰かとして続ける。',
+      '畑を耕しても、旅に出ても、聖堂で誓いを立てて騎士になってもいい。騎士も不死ではない。死は一生の完成。死ねば一生を振り返り、同じ世界の別の誰かとして続ける。',
     ]) story.appendChild(el('p', '', t));
     if (this.worldIntro) story.appendChild(el('p', '', this.worldIntro));
     p.appendChild(story);
@@ -1211,9 +1213,9 @@ export class UI {
     const r = Hero.heroOf(g);
     const body = [
       '穏やかな今のうちに、数年を流す。流れる間は何もできず、家族の病や集落の陥落にも立ち会えない。',
-      '子の誕生・結婚の申し出・年齢の節目・騎士の儀式の機会・老いの最期では、必ず止まる。',
+      '子の誕生・結婚の申し出・年齢の節目・誓いの機会・老いの最期では、必ず止まる。',
     ];
-    if (r && r.age >= 56 && !r.sworn) body.push('（老いた身には、一年ずつしか流せない。）');
+    if (r && r.age >= 56) body.push('（老いた身には、一年ずつしか流せない。）');
     if (why) body.push(`（いまは流せない：${why}）`);
     const opts: DialogOption[] = Flow.choices(g).map((c) => ({ label: c.label, disabled: !!why, action: () => onFlow(c.years) }));
     opts.push({ label: 'やめる', action: () => this.closeModal() });

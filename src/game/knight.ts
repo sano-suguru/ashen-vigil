@@ -3,7 +3,6 @@ import type { Game } from './game';
 import type { Knight, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist } from '../core/math';
 import { friendlyPassable } from '../world/nav';
-import { chapelStanding } from './settlement';
 import { damageUndead, strikeByHero } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
@@ -49,7 +48,7 @@ export function createKnight(x: number, y: number): Knight {
     x, y, facing: Math.PI / 2, dir: 0, hp: 100, maxHp: 100, stamina: 100, maxStamina: 100,
     offhand: 'shield', action: 'none', actionT: 0, hitDone: false, blocking: false, staminaDelay: 0,
     invulnT: 0, dodgeVx: 0, dodgeVy: 0, moving: false, anim: 0, dead: false, eatCd: 0, healedDay: 0, carrying: {},
-    gear: { sword: 0, armor: 0, shield: 0 }, channel: null, downDay: 0, downByDay: false,
+    gear: { sword: 0, armor: 0, shield: 0 }, channel: null,
     relics: [], equip: { sword: null, armor: null, shield: null },
   };
 }
@@ -278,8 +277,8 @@ export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, b
     return;
   }
   applyDamage(g, dmg);
-  // 騎士でない者は、屍者に噛まれると住民と同じく感染することがある（§26 F）。
-  if (!k.dead && !Hero.sworn(g) && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) {
+  // 屍者に噛まれると、住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
+  if (!k.dead && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) {
     const r = Hero.heroOf(g);
     if (r) maybeInfect(g, r);
   }
@@ -308,64 +307,16 @@ const DEATH_BY: Record<string, string> = {
 
 function knightDown(g: Game): void {
   const k = g.knight;
-  // 騎士でない主人公は、その場で死ぬ（§26 F）。一生はここで完成する。
-  if (!Hero.sworn(g)) {
-    const r = Hero.heroOf(g);
-    if (r) { die(g, r, DEATH_BY[lastBy] ?? '倒れた'); return; }
-  }
+  // 主人公は、その場で死ぬ（§26 F。騎士も同じ。§29）。一生はここで完成する。
+  const r = Hero.heroOf(g);
+  if (r && r.alive) { die(g, r, DEATH_BY[lastBy] ?? '倒れた'); return; }
   k.dead = true;
   k.action = 'down';
   k.actionT = 0;
   k.blocking = false;
   k.channel = null;
-  k.downDay = g.clock.day;
-  k.downByDay = !g.night;
   dropCarried(g);
   if (k.corpse != null) lowerCorpse(g);
-  g.play('knight_down', k.x, k.y);
-  if (!chapelStanding(g, g.home)) {
-    g.endByChapel();
-    return;
-  }
-  g.banner = k.downByDay
-    ? { text: '騎士は倒れた', sub: '夕刻、鐘が騎士を呼び戻すまで、村は自らを守らねばならない。', t: 0 }
-    : { text: '騎士は倒れた', sub: '夜明けまで、村は自らを守らねばならない。', t: 0 };
-  g.addLog('騎士が倒れた。', 'death', true);
-}
-
-/** 夕刻。昼に倒れていれば聖堂で目覚める。 */
-export function onDusk(g: Game): void {
-  const k = g.knight;
-  if (!k.dead || !k.downByDay || g.lifeOver || !Hero.sworn(g)) return;
-  const chapel = g.chapel;
-  if (!chapel || !chapelStanding(g, g.home)) return;
-  wake(g, chapel, '夕刻の鐘が、騎士を呼び戻した。');
-}
-
-/** 夜明け。倒れていれば聖堂で目覚める。 */
-export function onDawn(g: Game): void {
-  const k = g.knight;
-  if (!k.dead || g.lifeOver || !Hero.sworn(g)) return;
-  const chapel = g.chapel;
-  if (g.home.fallen) { g.endByChapel(); return; }
-  if (!chapel || !chapelStanding(g, g.home)) {
-    g.addLog('聖堂は崩れたまま。騎士はまだ目覚めない。', 'bad');
-    return;
-  }
-  wake(g, chapel, '鐘の音が、騎士を呼び戻した。');
-}
-
-function wake(g: Game, chapel: { doorX: number; doorY: number }, sub: string): void {
-  const k = g.knight;
-  k.dead = false;
-  k.action = 'none';
-  k.hp = Math.round(k.maxHp * 0.5);
-  k.stamina = k.maxStamina;
-  k.x = chapel.doorX;
-  k.y = chapel.doorY + 6;
-  k.facing = Math.PI / 2;
-  g.addLog('騎士は聖堂で目覚めた。', 'info');
-  g.banner = { text: '目覚め', sub, t: 0 };
 }
 
 /** 食料を食べる（運んでいる食料があればそれを、なければ集落の蓄えから）。 */
