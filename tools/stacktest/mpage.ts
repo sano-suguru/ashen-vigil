@@ -201,6 +201,7 @@ export const ENTRIES: Record<string, Entry> = {
   wraith: undeadEntry('wraith', '亡霊', WR_POSES, (p, f, r) => wraith(p as never, f, r)),
   deer: animalEntry('deer', '鹿', '草を食む', { size: 1.3 }),
   rabbit: animalEntry('rabbit', '兎', '耳を伏せる'),
+  boar: animalEntry('boar', '猪', '鼻で掘る', { size: 1.15 }),
   hanged: {
     name: '吊られ屍',
     poses: [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]],

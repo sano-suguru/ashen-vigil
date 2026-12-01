@@ -1,7 +1,7 @@
 // 野の動物（鹿・兎・猪）を積み重ねで作り込む。見本は今のドット絵（pixels.ts の drawDeer・drawRabbit・drawBoar）。
 //   生きた獣なので腐れも光る目もない。目はドット絵と同じ暗い一点（倒れると、より暗い死んだ目）。
 // 姿：立つ 2（二つ目は草を食む・耳を伏せる・鼻で掘る）・歩き 4・走る 4・倒れ（横倒し）。
-import { Model, Part, add, lerp3, type Mat, type Ramp, type V3 } from './kit';
+import { Model, Part, add, lerp3, hsh, type Mat, type Ramp, type V3 } from './kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const PALE = 0xefe6d0, DEEP = 0x1a120e;
@@ -234,6 +234,77 @@ function buildHare(g: HareRig, r: number, dead: boolean): Model {
   return m;
 }
 
-// 猪は後で。
-function boar(pose: AnPose, f: number, r: number): Model { return deer(pose, f, r); }
-void BRISTLE; void SNOUT; void TUSK; void BOAR; void BOAR_D; void EAR_IN;
+// ───────────────────────── 猪 ─────────────────────────
+// 横から見て胴の長さ 12・頭を入れて 19、肩の高さ 12。肩が盛り上がり、尻へ低くなる。脚は短く太い。
+//   黒に近い焦げ茶の粗い毛並み（暗い毛が混じる）、肩から背へ逆立つたてがみ。細い尾。
+//   頭は肩から前下へ細る長い楔で、淡い鼻先と、反り上がる白い牙。暗い目、頭の上の小さな耳。
+//   立つの二つ目は鼻で地面を掘る（頭を下げる）。走るは脚を大きく振り、体が少し浮く。
+interface BoarRig { by: number; root: number; legs: [number, number, number, number]; up: [number, number, number, number] }
+function boar(pose: AnPose, f: number, r: number): Model {
+  if (pose === 'down') return onSide(buildBoar({ by: 0, root: 0.6, legs: [1.6, 0.6, -1.6, -0.6], up: [1.4, 1.8, 1.4, 1.8] }, r, true), 8, 12);
+  if (pose === 'walk') {
+    const ph = (o: number) => [-1, 0, 1, 0][(f + o) % 4] * 1.1, lift = (o: number) => ((f + o) % 4 === 1 ? 0.9 : 0);
+    return buildBoar({ by: 0, root: 0, legs: [ph(0), ph(2), ph(2), ph(0)], up: [lift(0), lift(2), lift(2), lift(0)] }, r, false);
+  }
+  if (pose === 'run') {
+    const fr = [-2, -1, 1, 1][f] * 1.2, hd = [2, 1, -1, -1][f] * 1.2, by = [0, 1, 1, 0][f];
+    return buildBoar({ by, root: 0, legs: [fr, fr * 0.6, hd, hd * 0.6], up: [by + (f === 1 ? 1 : 0), by, by + (f === 3 ? 1 : 0), by] }, r, false);
+  }
+  return buildBoar({ by: 0, root: pose === 'idle' && f === 1 ? 1 : 0, legs: [0, 0, 0, 0], up: [0, 0, 0, 0] }, r, false);
+}
+
+function buildBoar(g: BoarRig, r: number, dead: boolean): Model {
+  const m = new Model(r, MATS, 13, 16);
+  const by = g.by;
+  // 胴：肩の盛り上がり（y 1〜2 で高さ 12）から尻（高さ 9）へ低くなる。腹は平ら。
+  const topAt = (y: number) => 9.2 + Math.max(0, 1 - ((y - 1.6) / 4.6) ** 2) * 2.9 - Math.max(0, -y - 4) * 0.15;
+  const botAt = (y: number) => (y < -5 ? 5.0 + (-5 - y) * 0.5 : 4.8);
+  const half = (y: number) => 3.9 - Math.max(0, -y - 2) * 0.14;
+  const speck = (x: number, y: number, z: number) => (hsh(x, y, z, 71) < 0.18 ? BOAR_D : BOAR); // 粗い毛並み
+  m.fill(Part.Body, [-4, -9, 3], [4, 6, 14], (x, y, z0) => {
+    const z = z0 - by;
+    if (y > 5.0 || y < -7.6) return 0;
+    const t = topAt(y), b = botAt(y);
+    if (z > t || z < b) return 0;
+    const ez = ((z - (t + b) / 2) / ((t - b) / 2)) ** 2, ey = y > 3.4 ? ((y - 3.4) / 1.6) ** 2 : y < -6.0 ? ((y + 6.0) / 1.6) ** 2 : 0;
+    if ((x / half(y)) ** 2 + ez * 0.7 + ey > 1) return 0;
+    return speck(x, y, z);
+  });
+  // たてがみ：肩から背へ、背の筋に逆立つ毛の房。
+  for (let y = 3.6; y >= -3.6; y -= 1.2) {
+    const t = topAt(y) + by;
+    m.cap(Part.Body, [0, y, t - 0.4], [0, y - 0.6, t + 1.4 - Math.max(0, -y) * 0.15], 0.6, BRISTLE);
+  }
+  m.cap(Part.Extra, [0, -7.2, topAt(-7.2) + by - 0.8], [0, -8.0, topAt(-7.2) + by - 2.8], 0.4, BOAR_D); // 細い尾
+  // 脚：短く太い。前は y 3、後ろは y -4.6。
+  const lx = 2.3;
+  ([[-lx, 3.0], [lx, 3.0], [-lx, -4.6], [lx, -4.6]] as [number, number][]).forEach(([x, y], i) => {
+    const part = [Part.LegR, Part.LegL, Part.ItemR, Part.ItemL][i];
+    const top: V3 = [x, y, botAt(y) + 1.4 + by], foot: V3 = [x, y + g.legs[i], 0.6 + g.up[i]];
+    m.cap(part, top, foot, 0.95, BOAR);
+    m.box(part, foot[0] - 0.8, foot[1] - 0.6, foot[2] - 0.7, foot[0] + 0.8, foot[1] + 0.9, foot[2] + 0.1, HOOF);
+  });
+  // 頭：肩から前下へ細る楔。掘る時は下げる。
+  const dz = -g.root * 1.4 + by;
+  const hz = (y: number) => 9.0 + dz - (y - 4.4) * 0.48; // 頭の芯の高さ
+  m.fill(Part.Head, [-3, 4.0, 2], [3, 11.4, 13], (x, y, z) => {
+    if (y < 4.2 || y > 10.8) return 0;
+    const t = (y - 4.2) / 6.6, hw = 3.0 - t * 1.75, hh = 2.6 - t * 1.6, c = hz(y);
+    if ((x / hw) ** 2 + ((z - c) / hh) ** 2 > 1) return 0;
+    if (y > 10.2) return SNOUT; // 淡い鼻先
+    if (z < c - hh * 0.55) return BOAR_D; // 顎の下の陰
+    return speck(x, y, z);
+  });
+  const tipZ = hz(10.8);
+  for (const s of [-1, 1]) {
+    m.feature([s * 0.45, 10.9, tipZ], [0, 1, 0], NOSE); // 鼻の穴
+    // 牙：口の脇から外上へ反り上がる。
+    m.cap(Part.Extra, [s * 0.9, 9.2, tipZ - 0.6], [s * 1.5, 9.6, tipZ + 0.6], 0.42, TUSK, true);
+    m.cap(Part.Extra, [s * 1.5, 9.6, tipZ + 0.6], [s * 1.4, 9.2, tipZ + 1.6], 0.38, TUSK, true);
+    m.feature([s * 1.7, 7.2, hz(7.2) + 0.9], [s, 0.3, 0.2], dead ? DEAD : EYE);
+    // 耳：頭の上の後ろに小さく。
+    m.cap(Part.Head, [s * 1.5, 5.0, hz(5.0) + 1.8], [s * 2.1, 4.4, hz(5.0) + 3.1], 0.5, BOAR_D);
+  }
+  return m;
+}
+void EAR_IN;
