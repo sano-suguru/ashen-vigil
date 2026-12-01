@@ -1,0 +1,192 @@
+// 作り込んだ人物を一体ずつ見る画面（model.html?kind=skeleton）。
+//   ?view=sheet  すべての姿：今のドット絵 4 方向と、積み重ね 8 方向
+//   ?view=scene  ゲームと同じ拡大率で並べた場面（左がドット絵、右が積み重ね）
+//   ?view=spin   連番用（歩きながら回る）
+//   なし        回して見る（姿を選べる）
+import { bake, bakeTrail, type Model, type V3 } from './kit';
+import { skeleton, skTrail, SK_POSES } from './skeleton';
+import { undeadSprite, type Dir, type Sprite, type UndeadPose } from '../../src/art/pixels';
+import { SQ } from '../../src/render/stack';
+
+interface Entry {
+  name: string;
+  poses: [string, number][];
+  model: (pose: string, f: number, r: number) => Model;
+  sprite: (dir: Dir, pose: string, f: number) => Sprite;
+  /** 姿の名前（日本語）。 */
+  poseName: Record<string, string>;
+  /** 動きの跡（画面の上に描く）。 */
+  trail?: (pose: string, f: number) => { p: V3; w: number }[] | null;
+}
+
+const UNDEAD_POSE: Record<string, string> = { walk: '歩き', attack: '攻撃', guard: '構え', stagger: 'よろめき', down: '倒れ' };
+
+export const ENTRIES: Record<string, Entry> = {
+  skeleton: {
+    name: '骸骨兵',
+    poses: SK_POSES,
+    model: (p, f, r) => skeleton(p as never, f, r),
+    sprite: (d, p, f) => undeadSprite('skeleton', d, p as UndeadPose, f),
+    poseName: UNDEAD_POSE,
+    trail: (p, f) => skTrail(p as never, f),
+  },
+};
+
+const BG = '#16151a', GROUND = '#2b2a22', INK = '#d8ceb8', GOLD = '#c8a860', DIM = '#8a8478';
+const FONT = `'Hiragino Kaku Gothic ProN', 'Noto Sans JP', sans-serif`;
+type Ctx = CanvasRenderingContext2D;
+
+function shadow(ctx: Ctx, x: number, y: number, rx: number) {
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.beginPath(); ctx.ellipse(x, y, rx, rx * SQ, 0, 0, Math.PI * 2); ctx.fill();
+}
+function blit(ctx: Ctx, cv: HTMLCanvasElement, ax: number, ay: number, x: number, y: number, k: number) {
+  ctx.drawImage(cv, Math.round(x - ax * k), Math.round(y - ay * k), cv.width * k, cv.height * k);
+}
+function text(ctx: Ctx, t: string, x: number, y: number, col = INK, px = 16) {
+  ctx.font = `${px}px ${FONT}`; ctx.fillStyle = col; ctx.textBaseline = 'top'; ctx.fillText(t, x, y);
+}
+/** 立体の角度から、ゲームと同じ考えで 4 方向を選ぶ。 */
+export function dirOf(angle: number): Dir {
+  const vx = -Math.sin(angle), vy = Math.cos(angle);
+  return Math.abs(vx) > Math.abs(vy) ? (vx < 0 ? 1 : 2) : vy < 0 ? 3 : 0;
+}
+function drawStack(ctx: Ctx, e: Entry, kind: string, pose: string, f: number, angle: number, x: number, y: number, Z: number, r = 1) {
+  const b = bake(`${kind}:${pose}:${f}:${r}`, e.model(pose, f, r), angle);
+  blit(ctx, b.canvas, b.ax, b.ay, x, y, Z / b.ppu);
+  const tr = e.trail?.(pose, f);
+  if (tr) { const t = bakeTrail(`${kind}:${pose}:${f}`, tr, angle, r); blit(ctx, t.canvas, t.ax, t.ay, x, y, Z / t.ppu); }
+}
+function drawSprite(ctx: Ctx, e: Entry, pose: string, f: number, d: Dir, x: number, y: number, Z: number) {
+  const s = e.sprite(d, pose, f);
+  blit(ctx, s.canvas, s.ax, s.ay, x, y, Z);
+}
+
+function sheet(c: HTMLCanvasElement, kind: string, e: Entry) {
+  const Z = 4, colW = 26 * Z, rowH = 40 * Z, left = 130, top = 70, gap = 30;
+  const rows = e.poses.flatMap(([p, n]) => Array.from({ length: n }, (_, f) => [p, f] as const));
+  const W = left + 4 * colW + gap + 8 * colW + 10, H = top + rows.length * rowH + 10;
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = BG; ctx.fillRect(0, 0, W, H);
+  text(ctx, `${e.name}：すべての姿（同じ拡大率）`, 14, 14, GOLD, 20);
+  text(ctx, '今のドット絵（4 方向）', left, 46, DIM, 14);
+  text(ctx, '積み重ね（16 方向から 8 つ）', left + 4 * colW + gap, 46, DIM, 14);
+  rows.forEach(([p, f], i) => {
+    const y0 = top + i * rowH, by = y0 + rowH - 18;
+    ctx.fillStyle = i % 2 ? '#1b1a20' : BG; ctx.fillRect(0, y0, W, rowH);
+    const n = e.poses.find((q) => q[0] === p)![1];
+    text(ctx, `${e.poseName[p] ?? p}${n > 1 ? ` ${f + 1}` : ''}`, 14, y0 + rowH / 2 - 10);
+    let x = left + colW / 2;
+    for (const d of [0, 2, 3, 1] as Dir[]) { shadow(ctx, x, by, 5 * Z); drawSprite(ctx, e, p, f, d, x, by, Z); x += colW; }
+    x += gap;
+    for (let j = 0; j < 8; j++) { shadow(ctx, x, by, 5 * Z); drawStack(ctx, e, kind, p, f, (-j * Math.PI) / 4, x, by, Z); x += colW; }
+  });
+}
+
+/** ゲームと同じ拡大率（2.6 × 画面の倍率 2）で、いろいろな姿と向きを並べる。左がドット絵、右が積み重ね。 */
+function scene(c: HTMLCanvasElement, kind: string, e: Entry) {
+  const Z = 2.6 * 2, half = 620, H = 640;
+  c.width = half * 2 + 10; c.height = H;
+  const ctx = c.getContext('2d')!;
+  ctx.imageSmoothingEnabled = false;
+  ctx.fillStyle = BG; ctx.fillRect(0, 0, c.width, H);
+  const all = e.poses.flatMap(([p, n]) => Array.from({ length: n }, (_, f) => [p, f] as const));
+  const spots: [number, number, number][] = [[-70, -50, 0.4], [-20, -60, -0.7], [35, -45, 1.1], [75, -55, 2.6], [-80, 5, -1.3], [-30, 0, 0.2], [20, 10, -2.3], [70, 0, 1.8], [-50, 55, -0.5], [5, 60, 0.9], [60, 55, -0.2]];
+  for (let side = 0; side < 2; side++) {
+    const ox = side * (half + 10);
+    ctx.save(); ctx.beginPath(); ctx.rect(ox, 0, half, H); ctx.clip();
+    ctx.fillStyle = GROUND; ctx.fillRect(ox, 0, half, H);
+    for (let i = 0; i < 160; i++) {
+      const a = Math.sin(i * 12.9898) * 43758.5453, b = Math.sin(i * 78.233) * 12345.678;
+      ctx.fillStyle = i % 3 ? '#34322a' : '#24231d';
+      ctx.fillRect(ox + Math.floor((a - Math.floor(a)) * half / Z) * Z, Math.floor((b - Math.floor(b)) * H / Z) * Z, Z * 3, Z * 2);
+    }
+    const cx = ox + half / 2, cy = H / 2 + 90;
+    spots.map((s, i) => [s, all[i % all.length]] as const).sort((p, q) => p[0][1] - q[0][1]).forEach(([[wx, wy, ang], [p, f]]) => {
+      const x = cx + wx * Z * 0.7, y = cy + wy * Z * SQ * 1.3;
+      if (p !== 'down') shadow(ctx, x, y, 5 * Z);
+      if (side === 0) drawSprite(ctx, e, p, f, dirOf(ang), x, y, Z);
+      else drawStack(ctx, e, kind, p, f, ang, x, y, Z);
+    });
+    ctx.restore();
+    ctx.fillStyle = 'rgba(10,9,12,0.7)'; ctx.fillRect(ox, 0, half, 32);
+    text(ctx, side === 0 ? '今のドット絵（4 方向）' : '積み重ね（16 方向）', ox + 12, 8, GOLD, 16);
+  }
+}
+
+/** 連番用：左がドット絵、右が積み重ね。歩きながら一回り、続けて攻撃。 */
+function spin(c: HTMLCanvasElement, kind: string, e: Entry) {
+  const Z = 5, colW = 30 * Z, W = colW * 2, H = 38 * Z + 30;
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d')!;
+  (window as any).frameCount = 64;
+  (window as any).spinFrame = (i: number) => {
+    const angle = (-i / 64) * Math.PI * 2;
+    const atk = i % 16 >= 12; // 一回りの間に、ときどき振る
+    const pose = atk ? 'attack' : 'walk', f = atk ? Math.min(2, i % 16 - 12) : Math.floor(i / 2) & 3;
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = GROUND; ctx.fillRect(0, 0, W, H);
+    const y = 34 * Z;
+    ['今のドット絵', '積み重ね'].forEach((t, k) => {
+      const x = colW * (k + 0.5);
+      shadow(ctx, x, y, 5 * Z);
+      if (k === 0) drawSprite(ctx, e, pose, f, dirOf(angle), x, y, Z);
+      else drawStack(ctx, e, kind, pose, f, angle, x, y, Z);
+      ctx.textAlign = 'center'; text(ctx, t, x, y + 10, DIM, 13); ctx.textAlign = 'left';
+    });
+  };
+}
+
+function live(c: HTMLCanvasElement, kind: string, e: Entry) {
+  const ctx = c.getContext('2d')!;
+  const ui = document.getElementById('ui')!;
+  ui.innerHTML = `
+    <label>姿 <select id="pose">${e.poses.map(([p]) => `<option value="${p}">${e.poseName[p] ?? p}</option>`).join('')}</select></label>
+    <label><input id="fine" type="checkbox"> 倍の細かさ</label>
+    <label><input id="spin" type="checkbox" checked> 回す</label>
+    <label><input id="anim" type="checkbox" checked> 動かす</label>`;
+  const $ = (id: string) => document.getElementById(id) as HTMLInputElement;
+  let angle = 0.4, last = performance.now(), t = 0, drag: number | null = null;
+  c.addEventListener('pointerdown', (ev) => { drag = ev.clientX; $('spin').checked = false; });
+  addEventListener('pointerup', () => (drag = null));
+  addEventListener('pointermove', (ev) => { if (drag != null) { angle -= (ev.clientX - drag) * 0.012; drag = ev.clientX; } });
+  const frame = (now: number) => {
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if ($('spin').checked) angle -= dt * 0.5;
+    if ($('anim').checked) t += dt;
+    const pose = $('pose').value, n = e.poses.find((q) => q[0] === pose)![1];
+    const f = Math.floor(t * (pose === 'walk' ? 6 : 3)) % n;
+    const W = c.clientWidth, colW = W / 2;
+    const Z = Math.max(2, Math.min(8, Math.floor(colW / 26)));
+    const H = 38 * Z + 30;
+    const dpr = devicePixelRatio || 1;
+    if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); c.style.height = H + 'px'; }
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    ctx.fillStyle = GROUND; ctx.fillRect(0, 0, W, H);
+    const y = 34 * Z;
+    ['今のドット絵（4 方向）', '積み重ね'].forEach((label, k) => {
+      const x = Math.round(colW * (k + 0.5));
+      if (pose !== 'down') shadow(ctx, x, y, 5 * Z);
+      if (k === 0) drawSprite(ctx, e, pose, f, dirOf(angle), x, y, Z);
+      else drawStack(ctx, e, kind, pose, f, angle, x, y, Z, $('fine').checked ? 2 : 1);
+      ctx.font = `13px ${FONT}`; ctx.fillStyle = DIM; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillText(label, x, y + 10);
+      ctx.textAlign = 'left';
+    });
+    requestAnimationFrame(frame);
+  };
+  requestAnimationFrame(frame);
+}
+
+const q = new URLSearchParams(location.search);
+const view = q.get('view'), kind = q.get('kind') || (window as any).KIND || 'skeleton', entry = ENTRIES[kind];
+const c = document.getElementById('c') as HTMLCanvasElement;
+if (view === 'sheet') sheet(c, kind, entry);
+else if (view === 'scene') scene(c, kind, entry);
+else if (view === 'spin') spin(c, kind, entry);
+else live(c, kind, entry);
+if (view) { c.style.width = c.width + 'px'; document.getElementById('ui')?.remove(); document.querySelector('p')?.remove(); }
+(window as any).done = true;
