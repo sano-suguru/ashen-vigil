@@ -3,7 +3,7 @@
 import { Part, hsh, add, lerp3, type V3 } from './kit';
 import {
   SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
-  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE,
+  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET,
 } from './resmats';
 import type { Ctx, Rig, ResPose } from './resident3d';
 import type { Look } from './resmats';
@@ -351,6 +351,46 @@ function heroOff(c: Ctx): void {
     if (rr < 0.75) return IRON;
     return (Math.floor((u + 8) / 1.15) % 2) ? WOOD : ROPE_D;
   });
+}
+
+/**
+ * 起き上がった住民（ドット絵の risenSprite と、屍者の姿 undeadPose('zombie')）：背を深く曲げ（首から上を前へ）、
+ * 両腕を前へ伸ばす。道具は持たない。歩きは小さく、足を上げず、頭が上下する。
+ * 攻撃：両腕を振り上げる → 踏み込んで前の下へ打ち下ろす → 伸ばした腕に戻る。構え：両手を顔の前へ。
+ * よろめき：両腕が外へ開き、体が後ろへ反る（2 コマ目は膝が沈む）。
+ */
+export function rigRisen(l: Look, pose: string, f: number): Rig {
+  const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9;
+  r.bare = true; r.lean = 0.2; r.stoop = 1.4;
+  r.handR = [-2.3, 6.2, 15.4 + dz]; r.handL = [2.3, 6.0, 15.2 + dz];
+  switch (pose) {
+    case 'walk': {
+      const s = [1, 0, -1, 0][f];
+      r.stride = [s * 1.5, -s * 1.5]; r.bob = f % 2 ? 0.8 : 0;
+      r.handR = add(r.handR, [0, -s * 0.5, 0]); r.handL = add(r.handL, [0, s * 0.5, 0]);
+      break;
+    }
+    case 'attack':
+      if (f === 0) { r.handR = [-2.7, 3.2, 23.2 + dz]; r.handL = [2.7, 3.2, 23.2 + dz]; r.lean = 0.04; }
+      if (f === 1) { r.crouch = 1; r.lean = 0.36; r.stride = [2.4, -2]; r.bob = 0.8; r.handR = [-1.7, 8.0, 12.0 + dz]; r.handL = [1.7, 8.0, 12.0 + dz]; }
+      break;
+    case 'guard': r.crouch = 1; r.handR = [-1.2, 4.2, 19.0 + dz]; r.handL = [1.2, 4.2, 19.2 + dz]; break;
+    case 'stagger':
+      r.lean = -0.12 + f * 0.05; r.crouch = f; r.stoop = 0.6;
+      r.handR = [-5.6, 0.6, 16.4 + dz]; r.handL = [5.6, 1.2, 16.0 + dz];
+      break;
+    case 'down': r.lean = 0; r.stoop = 0; r.handR = [-3.9, 0.5, 12.0 + dz]; r.handL = [3.9, 0.4, 12.0 + dz]; r.noBasket = true; break;
+  }
+  return r;
+}
+
+/** 屍者の顔：片目だけ淡く光り（光る目は残す）、もう片方は暗い眼窩、その下に暗い口（ドット絵の屍者の顔）。 */
+export function risenFace(c: Ctx): void {
+  const { m, hc, g } = c;
+  const n = rotX([0, 1, 0], [0, 0, 0], g.lean);
+  m.feature(add(hc, [-0.85, 2.25, 0.05]), n, ZEYE);
+  m.feature(add(hc, [0.85, 2.25, 0.05]), n, SOCKET);
+  m.feature(add(hc, [0, 2.2, -1.25]), n, SOCKET);
 }
 
 // ---------------------------------------------------------------------------------------------

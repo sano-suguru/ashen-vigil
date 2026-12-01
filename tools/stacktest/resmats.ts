@@ -9,7 +9,7 @@ export const PANTS = [0x3a3029, 0x302e2c, 0x3a352b, 0x2c3038];
 const GREY_HAIR = 0xb9b4aa;
 
 export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'none';
-export interface Look { sex: 'm' | 'f'; age: 'adult' | 'child' | 'elder'; job: Job; hair: number; skin: number; cloth: number; sick?: boolean }
+export interface Look { sex: 'm' | 'f'; age: 'adult' | 'child' | 'elder'; job: Job; hair: number; skin: number; cloth: number; sick?: boolean; risen?: boolean }
 
 // 素材の番号（0 は空き）。
 export const SKIN = 1, SKIN_SH = 2, HAIR = 3, CLOTH = 4, CLOTH_D = 5, PANTS_M = 6, BOOTS = 7, BELT = 8, STRAW = 9, STRAW_D = 10, WOOD = 11, IRON = 12, BUCKLE = 14;
@@ -17,7 +17,7 @@ export const APRON = 15, APRON_D = 16, SCARF = 17, SCARF_D = 18, ROPE = 19, HERB
 // 務めの装い（採集人から先）。上着の色を務めの色に替える時は SHIRT・SHIRT_D を使う（CLOTH はいつも服の色）。
 export const SHIRT = 23, SHIRT_D = 24, ROPE_D = 25, HAIR_D = 26, IRON_D = 27, LEATHER = 28, LEATHER_D = 29, LINEN = 30, LINEN_D = 31;
 export const HOOD = 32, HOOD_D = 33, GOLD = 34, BRONZE = 35, HOT = 36, EMBER = 37, SMOKE = 38, STRING = 39, CAPE = 40, CAPE_D = 41;
-export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46, STICK_W = 47, SICK_SPOT = 48;
+export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46, STICK_W = 47, SICK_SPOT = 48, ZEYE = 49, BLOOD = 50, SOCKET = 51;
 
 /** 務めの装い。pixels.ts の lookGarb と同じ選び方。 */
 export interface Garb3 {
@@ -97,6 +97,9 @@ export function matsOf(l: Look): Mat[] {
     M[SKIN_SH] = { r: [pale(sh[0], 0), pale(sh[1], 1), pale(sh[2], 2), pale(sh[3], 3)] };
   }
   M[SICK_SPOT] = { r: ramp(0x5d6a4c, 0.15, 0.3) };
+  M[ZEYE] = { r: ramp(0xcdc68e), flat: 0xcdc68e, glow: true }; // 屍者の淡く光る目
+  M[SOCKET] = { r: ramp(0x2a1a14), flat: 0x2a1a14 }; // 暗い眼窩・口
+  M[BLOOD] = { r: ramp(0x4a2620, 0.15, 0.3) }; // 古い血の染み
   M[HAIR] = { r: ramp(hairC, 0.2, 0.32) };
   M[HAIR_D] = { r: ramp(mix(hairC, 0x1a120e, 0.25), 0.18, 0.3) }; // 髪の束の間・毛先
   M[CLOTH] = { r: ramp(CLOTHS[l.cloth % 6]) };
@@ -143,6 +146,13 @@ export function matsOf(l: Look): Mat[] {
   if (G.shirt != null) setPair(M, SHIRT, G.shirt, 0.22, 0.34);
   M[SHAWL] = { r: ramp(0x37333a, 0.2, 0.3) };
   M[SHAWL_D] = { r: ramp(mix(0x37333a, 0x1a120e, 0.3), 0.2, 0.3) };
+  if (l.risen) {
+    // 起き上がった住民（pixels.ts の risenSprite）：肌は屍者の肌へ 7 割、服は屍者のぼろの色へ 3 割 5 分寄せる。
+    const zs = ramp(0x7b8868, 0.2, 0.32), zr = ramp(0x57503f);
+    const to = (r: [number, number, number, number], z: number[], t: number) => r.map((c, i) => mix(c, z[i], t)) as [number, number, number, number];
+    M[SKIN] = { r: to(M[SKIN].r, zs, 0.7) }; M[SKIN_SH] = { r: to(M[SKIN_SH].r, zs, 0.7) };
+    for (const k of [CLOTH, CLOTH_D, SHIRT, SHIRT_D, APRON, APRON_D, HOOD, HOOD_D]) M[k] = { r: to(M[k].r, zr, 0.35) };
+  }
   return M;
 }
 /** 色の組（中の色と、縁・襞の暗い色）を素材の番号へ入れる。 */

@@ -10,7 +10,7 @@ import { knightSprite } from '../../src/art/knight';
 import { resident, corpse, RES_POSES, FARMER, HERBALIST, BOY } from './resident3d';
 import { LOOKS } from './reslooks';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroOff } from './hero3d';
-import { heroSprite, corpseSprite } from '../../src/art/pixels';
+import { heroSprite, corpseSprite, risenSprite } from '../../src/art/pixels';
 import type { Look } from './resmats';
 import { residentSprite, type ResidentPose } from '../../src/art/pixels';
 import type { KnightPose } from '../../src/art/pixels';
@@ -87,6 +87,14 @@ const corpseEntry: Entry = {
   flat: true,
 };
 
+const risenEntry = (name: string, look: Look): Entry => ({
+  name,
+  poses: [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]],
+  model: (p, f, r) => resident({ ...look, risen: true }, p as never, f, r),
+  sprite: (d, p, f) => risenSprite(look as never, d, p as UndeadPose, f),
+  poseName: UNDEAD_POSE,
+});
+
 export const ENTRIES: Record<string, Entry> = {
   skeleton: {
     name: '骸骨兵',
@@ -119,6 +127,7 @@ export const ENTRIES: Record<string, Entry> = {
   },
   ...Object.fromEntries(Object.entries(LOOKS).map(([k, [name, look]]) => [k, resEntry(name, look)])),
   corpse: corpseEntry,
+  risen: risenEntry('起き上がった屍者（農夫）', FARMER),
   hero: heroEntry('shield', '主人公（採集人・丸盾）'),
   'hero-torch': heroEntry('torch', '主人公（採集人・松明）'),
   knight: knightEntry('shield', '騎士'),

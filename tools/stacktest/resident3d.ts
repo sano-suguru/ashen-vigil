@@ -11,8 +11,8 @@
 //   働く：深くしゃがみ、両手を代わる代わる前の低い所へ伸ばす。攻撃：拳を胸へ引く → 右足を踏み込んで突く → 腕を下ろす。
 import { Model, Part, laid, hsh, add, lerp3, type V3 } from './kit';
 
-import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, matsOf, garbOf, type Look, type Garb3 } from './resmats';
-import { gearOf, headOf, rigJob, armMat, torsoOf, beltOf, girlHead } from './resgear';
+import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, matsOf, garbOf, type Look, type Garb3 } from './resmats';
+import { gearOf, headOf, rigJob, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead } from './resgear';
 export type { Look } from './resmats';
 
 export const FARMER: Look = { sex: 'm', age: 'adult', job: 'farmer', hair: 1, skin: 1, cloth: 0 };
@@ -55,6 +55,7 @@ export interface Rig {
 }
 
 function rigOf(l: Look, pose: ResPose, f: number): Rig {
+  if (l.risen) return rigRisen(l, pose, f);
   if (l.age === 'child') return rigChild(pose, f);
   if (l.age === 'adult' && l.job === 'herbalist') return rigHerb(pose, f);
   if (l.age === 'adult' && l.job === 'farmer') return rigFarmer(pose, f);
@@ -176,15 +177,35 @@ export function corpse(l: Look, r = 1): Model {
 
 const cache = new Map<string, Model>();
 export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
-  const key = `${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.sick ? 's' : ''}:${pose}:${f}:${r}`;
+  const key = `${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}:${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (!m) {
     // 倒れ：道具を体に沿わせた立ち姿を、仰向けに寝かせる（薬師の籠は下ろす）。
     m = pose === 'down' ? laid(build(l, downRig(l), r), 12) : build(l, rigOf(l, pose, f), r);
     if (l.sick) sickSpots(m);
+    if (l.risen) risenRot(m);
     cache.set(key, m);
   }
   return m;
+}
+
+/**
+ * 起き上がった住民の傷み：髪は抜けて地肌がのぞき（ドット絵：髪の 4 割を抜く）、服は破れて肌と古い血がのぞく
+ * （破れは胴の下半分と裾に寄せる。細かく散らすと迷彩のようなノイズになる。ドット絵と同じ考え）。
+ */
+function risenRot(m: Model): void {
+  let zlo = 1e9, zhi = 0;
+  for (let i = 0; i < m.mat.length; i++) if (m.mat[i] === CLOTH || m.mat[i] === SHIRT) { const z = Math.floor(i / (m.w * m.d)); zlo = Math.min(zlo, z); zhi = Math.max(zhi, z); }
+  const mid = zlo + (zhi - zlo) * 0.55;
+  for (let i = 0; i < m.mat.length; i++) {
+    const mt = m.mat[i];
+    const x = i % m.w, y = Math.floor(i / m.w) % m.d, z = Math.floor(i / (m.w * m.d));
+    if (mt === HAIR && hsh(x * 0.5, y * 0.5, z * 0.5, 7) < 0.35) m.mat[i] = SKIN;
+    if ((mt === CLOTH || mt === SHIRT) && z < mid) {
+      const h = hsh(x * 0.5, y * 0.5, z * 0.5, 5);
+      if (h < 0.12) m.mat[i] = SKIN; else if (h > 0.95) m.mat[i] = BLOOD;
+    }
+  }
 }
 
 /** 病の斑：肌のボクセルの 4 分の 1 ほどを灰緑の斑にする（ドット絵の sickRecolor と同じ割合）。 */
@@ -456,6 +477,7 @@ function build(l: Look, g: Rig, r: number): Model {
     });
   }
 
+  if (l.risen) risenFace(ctx);
   if (herb) {
     // 背の籠：肩の上から背の半ばまで。平たい楕円の筒で、口は少し広い。編み目は斜めの暗い筋、口の縁と底は暗い。
     // 口からは摘んだ薬草がのぞく。籠の負い紐は肩に掛かり、正面から肩の上に見える。
