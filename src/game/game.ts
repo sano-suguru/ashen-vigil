@@ -20,6 +20,7 @@ import { MALE_NAMES, FEMALE_NAMES } from './lines';
 import * as Village from './village';
 import * as Residents from './residents';
 import * as KnightSys from './knight';
+import * as Gate from './gate';
 import * as UndeadSys from './undead';
 import * as Wildlife from './wildlife';
 import * as Expedition from './expedition';
@@ -75,7 +76,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 8;
+export const SAVE_VERSION = 9;
 
 export interface SaveData {
   version: number;
@@ -229,6 +230,16 @@ export class Game {
   flowDirty = true;
   flowTimer = 0;
   navDirty = true;
+  /** 門の升目（門の建物 ID ごと。歩ける升目を作り直すたびに覚え直す。gate.ts）。 */
+  gateCells = new Map<number, number[]>();
+  /** 歩ける升目の上で、門が開いているか（門の建物 ID ごと）。 */
+  gateNavOpen = new Map<number, boolean>();
+  /** 夜などに、通る者のために少し開けている門と、閉めるまでの秒数。 */
+  gateAjar = new Map<number, number>();
+  /** 突き当たった者が、開けてもらうのを待っている門と、待った秒数。 */
+  gateKnock = new Map<number, number>();
+  /** 閉めたいが、門の中に誰かいて閉められずにいる門。 */
+  gatePending = new Set<number>();
   /** 住民一人ずつ動かしている集落。 */
   detailed = new Set<number>();
   detailT = 0;
@@ -542,6 +553,7 @@ export class Game {
       this.flowTimer = 0.8;
     }
 
+    Gate.update(this, dt);
     KnightSys.update(this, dt, input);
     Hero.update(this, dt);
     Funeral.update(this);
@@ -581,6 +593,7 @@ export class Game {
     UndeadSys.beginNight(this);
     Jobs.keepVigil(this);
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
+    Gate.onDusk(this);
     Residents.onDusk(this);
     Travel.onDusk(this);
     Npc.onDusk(this);
@@ -604,6 +617,7 @@ export class Game {
     Npc.armKnights(this);
     Npc.haulIron(this);
     Village.onDawn(this);
+    Gate.onDawn(this);
     Residents.onDawn(this);
     Travel.onDawn(this);
     if (seasonStart(this.clock.day)) {

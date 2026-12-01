@@ -61,9 +61,9 @@ const DX = [1, -1, 0, 0, 1, 1, -1, -1];
 const DY = [0, 0, 1, -1, 1, -1, 1, -1];
 const DC = [1, 1, 1, 1, 1.414, 1.414, 1.414, 1.414];
 
-/** 味方（住民・騎士）が通れるか。門は通れる。 */
+/** 味方（住民・騎士）が通れるか。開いている門（N_FREE）は通れ、閉じた門（N_GATE）は通れない（設計書 §31）。 */
 export function friendlyPassable(v: number): boolean {
-  return v === N_FREE || v === N_GATE;
+  return v === N_FREE;
 }
 
 /** 住民が通れるか。木や岩の間はすり抜ける。 */
@@ -121,9 +121,15 @@ export function sameLand(world: World, x0: number, y0: number, x1: number, y1: n
   return a < 0 || b < 0 || a === b;
 }
 
+/** 住民がいま立てる・踏み込めるか。閉じた門は通れない（突き当たれば開けてもらえる。game/gate.ts）。 */
 export function residentPassable(world: World, k: number): boolean {
   const v = world.nav[k];
-  return v === N_FREE || v === N_GATE || (v === N_BLOCK && world.propCell[k] >= 0 && world.navOwner[k] < 0);
+  return v === N_FREE || (v === N_BLOCK && world.propCell[k] >= 0 && world.navOwner[k] < 0);
+}
+
+/** 住民の道を引く時に通れるとみなすか。閉じた門も通れるとみなす（着けば見張りが開けて通すので、道は開け閉めに関わらない）。 */
+function residentPlannable(world: World, k: number): boolean {
+  return world.nav[k] === N_GATE || residentPassable(world, k);
 }
 
 // 道のりは桁の多い数でしまう。以前は桁の少ない数（Float32）で、丸めで値がわずかに上がると、同じ升目を
@@ -141,7 +147,7 @@ let curStamp = 1;
 export function findPath(world: World, sx: number, sy: number, tx: number, ty: number, allowOwner = -1, maxNodes = 30000): number[] | null {
   const start = world.cellOf(sx, sy);
   let goal = world.cellOf(tx, ty);
-  const ok = (k: number) => residentPassable(world, k) || (allowOwner >= 0 && world.navOwner[k] === allowOwner);
+  const ok = (k: number) => residentPlannable(world, k) || (allowOwner >= 0 && world.navOwner[k] === allowOwner);
   if (!ok(goal)) {
     // 近くの通れる格子を目的にする。
     let best = -1, bd = 1e9;

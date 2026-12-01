@@ -4,6 +4,7 @@ import type { Resident, Task, TaskKind, Building, Resource, Settlement } from '.
 import type { Job } from '../art/kinds';
 import { dist, angleDiff } from '../core/math';
 import { findPath, cellCenter, residentPassable } from '../world/nav';
+import * as Gate from './gate';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { chooseConstruction, repairCost } from './village';
 import { chapelOf } from './settlement';
@@ -57,10 +58,12 @@ export function canStand(g: Game, x: number, y: number): boolean {
   return residentPassable(g.world, g.world.cellOf(x, y));
 }
 
-export function moveFriendly(g: Game, r: Resident, dx: number, dy: number): void {
+export function moveFriendly(g: Game, r: Resident, dx: number, dy: number, dt = 0): void {
   const w = g.world;
   // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
   const trapped = !residentPassable(w, w.cellOf(r.x, r.y));
+  // 閉じた門に突き当たったら、開けてもらう（設計書 §31）。
+  if (dt > 0) Gate.knockAhead(g, r.x, r.y, dx, dy, dt);
   if (dx !== 0 && (trapped || residentPassable(w, w.cellOf(r.x + dx, r.y)))) r.x += dx;
   if (dy !== 0 && (trapped || residentPassable(w, w.cellOf(r.x, r.y + dy)))) r.y += dy;
 }
@@ -77,8 +80,11 @@ function keepPath(g: Game, pathFor: string | undefined, x: number, y: number, d:
   return dist(Number(p[0]), Number(p[1]), x, y) < Math.max(16, d / 4);
 }
 
-/** 目的地へ歩く。着いたら true。 */
-export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _allowOwner = -1, near = 4): boolean {
+/**
+ * 目的地へ歩く。着いたら true。
+ * knock：閉じた門に突き当たったら開けてもらう（既定）。夜に柵の外の敵へ向かう見張りは開けさせない（§31）。
+ */
+export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _allowOwner = -1, near = 4, knock = true): boolean {
   const d = dist(r.x, r.y, x, y);
   if (d <= near) {
     r.moving = false;
@@ -102,7 +108,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _
   const l = Math.hypot(dx, dy) || 1;
   const step = Math.min(sp, l);
   const ox = r.x, oy = r.y;
-  moveFriendly(g, r, (dx / l) * step, (dy / l) * step);
+  moveFriendly(g, r, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
   const moved = Math.hypot(r.x - ox, r.y - oy) > step * 0.4;
   if (!moved) {
     if (d < 14) {
@@ -1077,7 +1083,8 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
       }
       return true;
     }
-    if (fd > 26) walkTo(g, r, foe.x, foe.y, dt, -1, 24);
+    // 柵の外の敵のために門を開けさせはしない（槍は門越しに届く。§31）。
+    if (fd > 26) walkTo(g, r, foe.x, foe.y, dt, -1, 24, false);
     else {
       r.moving = false;
       faceToward(r, foe.x, foe.y);

@@ -8,7 +8,8 @@ import type { Game } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/types';
 import { Ground } from './ground';
 import { getBaked, SQ, BAKE } from './stack';
-import { BUILD_DEFS, isWall } from '../game/buildings';
+import { BUILD_DEFS, isWall, isGate } from '../game/buildings';
+import { gateLook } from '../game/gate';
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName } from '../game/funeral';
@@ -794,6 +795,7 @@ export class Renderer {
       variant = winter && gr < 0.05 ? 4 : gr >= 1 ? 3 : gr > 0.55 ? 2 : gr > 0.15 ? 1 : 0;
     }
     if (b.type === 'smithy') variant = Math.max(0, (b.tier ?? 1) - 1);
+    if (isGate(b.type)) variant = b.progress >= 1 ? gateLook(g, b) : 0;
     if (b.type === 'graveplot') variant = Math.min(6, b.graves?.length ?? 0);
     if (b.type === 'ashstele') variant = Math.min(3, Math.ceil((b.names?.length ?? 0) / 3));
     const ruin = b.broken ? 1 : b.progress >= 1 ? clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9 : 0;
