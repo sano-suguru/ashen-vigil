@@ -230,13 +230,14 @@ export function priorityBlocker(g: Game, s: Settlement, type: BuildingType): str
 /** 浄化した場所に畑を置く場所を探す（柵の外）。 */
 function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number } | null {
   const def = BUILD_DEFS.farm;
-  // 候補はどれも場所の中心から s.r * 0.8 以内なので、畑の範囲に届きうる物だけを先に選んでおく（世界中の物を毎回なめない）。
-  const reach = s.r * 0.8 + 1;
+  // 畑は人の背丈に合わせて大きいので、廃墟の間に収まらなければ場所の縁の外まで探す。
+  // 候補はどれも場所の中心から s.r * 1.4 以内なので、畑の範囲に届きうる物だけを先に選んでおく（世界中の物を毎回なめない）。
+  const reach = s.r * 1.4 + 1;
   const near = g.world.props.filter((p) => p.r > 0
     && Math.abs(p.x - s.x) < reach + def.w / 2 + p.r + 4
     && Math.abs(p.y - s.y) < reach + def.d / 2 + p.r + 4);
   for (let t = 0; t < 60; t++) {
-    const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 6) * 0.12);
+    const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 7) * 0.2);
     const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
     if (Math.hypot(x - s.altarX, y - s.altarY) < 40) continue;
     if (overlapsAny(g, st, x, y, def.w, def.d + 12, 10)) continue;
@@ -257,7 +258,7 @@ function planSiteFarm(g: Game, st: Settlement): Building | null {
     // 人が住み直した廃村は、その集落の土地。
     if (g.settlements.some((o) => !o.fallen && o !== st && dist(o.x, o.y, s.x, s.y) < RING_R + s.r)) continue;
     if (dist(st.x, st.y, s.x, s.y) < RING_R + s.r) continue;
-    const here = g.buildings.filter((b) => b.type === 'farm' && Math.hypot(b.x - s.x, b.y - s.y) < s.r + 40).length;
+    const here = g.buildings.filter((b) => b.type === 'farm' && Math.hypot(b.x - s.x, b.y - s.y) < s.r * 1.4 + 40).length;
     if (here >= 2) continue;
     const spot = findSiteSpot(g, st, s);
     if (spot) return g.addBuilding(st, 'farm', spot.x, spot.y, 0, false);

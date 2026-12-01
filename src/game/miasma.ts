@@ -207,7 +207,7 @@ export function raiseAltar(g: Game, s: Site): void {
   st.defiled = (st.defiled ?? 0) + 1;
   // 跡地の畑は荒れる。
   for (const b of g.buildings) {
-    if (b.type !== 'farm' || dist(b.x, b.y, s.x, s.y) > s.r + 40) continue;
+    if (b.type !== 'farm' || dist(b.x, b.y, s.x, s.y) > s.r * 1.4 + 40) continue; // 場所の縁の外に置いた畑も含む
     const owner = g.settlement(b.sid);
     if (owner && inRing(owner, b.x, b.y, 20)) continue;
     b.growth = 0;
