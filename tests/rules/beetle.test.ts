@@ -38,6 +38,18 @@ describe('墓虫', () => {
     expect(b.hp).toBeLessThan(hp - BEETLE.gnaw * 8);
   });
 
+  test('南から一匹で来た虫も、戸口に着けば土台をかじる', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    g.knight.x = g.home.x - 900; g.knight.y = g.home.y;
+    const b = g.bOf(g.home).find((o) => o.type === 'house' && o.progress >= 1)!;
+    UndeadSys.spawnSwarm(g, g.home, { x: b.doorX, y: b.doorY + 30 }, 1);
+    const hp = b.hp;
+    run(g, 6, { each: keepNight(g) });
+    expect(b.hp).toBeLessThan(hp);
+  });
+
   test('すぐそばの騎士には噛みつき、盾で構えていても受けられない', () => {
     const g = newGame();
     noRaids(g);

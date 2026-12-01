@@ -559,7 +559,7 @@ function beetleBehaviour(g: Game, u: Undead, dt: number): void {
     const nb = beetleTarget(g, u);
     if (nb) { u.targetKind = 'building'; u.targetId = nb.id; b = nb; } else { u.targetKind = 'none'; b = undefined; }
   }
-  if (b && buildingDist(u.x, u.y, b) < 5) {
+  if (b && buildingDist(u.x, u.y, b) < 8) { // 戸口（体の縁から 6）に着いた虫もかじれる
     u.moving = false;
     faceTo(u, b.x - u.x, b.y - u.y);
     if (damageBuilding(g, b, BEETLE.gnaw * dt)) { if (b.occupants.length) evacuate(g, b); u.targetKind = 'none'; }
