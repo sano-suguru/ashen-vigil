@@ -64,7 +64,7 @@ const TIPS: Record<TipId, TipDef> = {
     prefer: 'carpenter',
     lines: ['拾った物は、村まで持ち帰っておくれ。', '柵の内に入れば、鉄も薬草も木も石も', 'ひとりでに蓄えに納まる。', '食料だけは、倉庫か聖堂で手渡しだ。', 'ほかの集落なら、倉庫か聖堂で渡すといい。'],
     note: '（届け先の上に、運んでいる物の絵が浮かぶ）',
-    still: (g) => carrying(g),
+    still: (g) => carrying(g) && !g.home.fallen,
   },
   // 第6段階（§26）。
   flow: {
@@ -152,7 +152,8 @@ function detect(g: Game): void {
   if (g.clock.day >= 2 && !g.night && g.clock.t > 60 && g.clock.t < dayLen(g.clock.day) * 0.6) want(g, 'flow');
   if (commoner(g) && !g.night && g.clock.t > 40) want(g, 'work');
   // 初めて資源を拾った（§31）。
-  if (carrying(g)) want(g, 'carry');
+  // 家のない主人公（§30）には、柵に入れば納まる話は当てはまらないので言わない。
+  if (carrying(g) && !g.home.fallen) want(g, 'carry');
 }
 
 /** 毎 tick 呼ぶ。 */

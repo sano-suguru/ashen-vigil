@@ -119,13 +119,14 @@ describe('資源の届け先', () => {
     }
   });
 
-  test('食料だけなら、矢印はほかの集落の倉庫・聖堂へ向く（知らなければ自分の集落へ）', () => {
+  test('食料だけなら、矢印は自分の集落かほかの知っている集落の、一番近い倉庫・聖堂へ向く', () => {
     const g = newGame();
-    inField(g);
-    g.knight.carrying = { food: 3 };
-    expect(Marks.destinations(g).arrow?.sid).toBe(g.home.id);
     const vs = fencedOf(g);
     vs.seen = { day: 1, pop: 1, tier: '', watch: 0, knight: false, fallen: false } as typeof vs.seen;
+    g.knight.carrying = { food: 3 };
+    place(g, g.home.x + 300, g.home.y);
+    expect(Marks.destinations(g).arrow?.sid).toBe(g.home.id);
+    place(g, vs.x + 300, vs.y);
     expect(Marks.destinations(g).arrow?.sid).toBe(vs.id);
   });
 
@@ -248,6 +249,26 @@ describe('連れている人の届け先', () => {
     expect(gate[0].icons).toEqual(['people', 'iron']);
     expect(arrow).toBe(gate[0]);
   });
+
+  test('開拓者を連れていれば、新しい集落を開く地点に人の絵が出る', () => {
+    const g = newGame();
+    inField(g);
+    const r = g.rOf(g.home).find((o) => o.age >= 15)!;
+    Travel.startTrip(g, r, 'pioneer', undefined, g.knight.x + 900, g.knight.y, { follow: true });
+    const { marks, arrow } = Marks.destinations(g);
+    expect(marks).toHaveLength(1);
+    expect([marks[0].x, marks[0].y, marks[0].icons]).toEqual([g.knight.x + 900, g.knight.y, ['people']]);
+    expect(arrow).toBe(marks[0]);
+  });
+
+  test('行き先の決まっていない移り住む人は、出てきた集落も含めて一番近い集落へ', () => {
+    const g = newGame();
+    const r = g.rOf(g.home).find((o) => o.age >= 15)!;
+    Travel.startTrip(g, r, 'migrant', undefined, r.x, r.y, { follow: true });
+    r.x = g.home.x + 30; r.y = g.home.y;
+    expect(r.trip?.from).toBe(g.home.id);
+    expect(Marks.followerDest(g, r.id)?.id).toBe(g.home.id);
+  });
 });
 
 describe('初めて資源を拾った時の助言', () => {
@@ -271,6 +292,16 @@ describe('初めて資源を拾った時の助言', () => {
     const g = newGame();
     toDay(g);
     g.knight.carrying = { food: 5 };
+    run(g, 2);
+    expect(g.tipsPending).not.toContain('carry');
+    expect(g.tipsSeen).not.toContain('carry');
+  });
+
+  test('家のない主人公（自分の集落が落ちた）には言わない', () => {
+    const g = newGame();
+    toDay(g);
+    g.home.fallen = true;
+    g.knight.carrying = { wood: 2 };
     run(g, 2);
     expect(g.tipsPending).not.toContain('carry');
     expect(g.tipsSeen).not.toContain('carry');

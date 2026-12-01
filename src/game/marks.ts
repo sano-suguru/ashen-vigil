@@ -2,7 +2,7 @@
 // 運んでいる資源・担いでいる亡骸・連れている人を、どこへ持っていけば終わるかを返す。描くのは renderer。
 //   - 資源：納められる倉庫・聖堂。自分の集落では柵の門にも（柵に入れば食料のほかは納まる。柵のない集落では聖堂）。
 //   - 亡骸・骨：弔ってもらえる集落の墓地の入り口・灰の碑（どちらもなければ聖堂）。
-//   - 連れている人：行き先の集落の門（柵のない集落では聖堂）。
+//   - 連れている人：行き先の集落の門（柵のない集落では聖堂）。開拓者は新しい集落を開く地点。
 // 画面端の矢印は一つだけ、一番行くべき所に向ける（亡骸 → 連れている人 → 資源の順）。
 import type { Game } from './game';
 import type { Building, Settlement, Stock } from './types';
@@ -78,7 +78,8 @@ export function canDeliverAt(g: Game, b: Building): boolean {
   return b.sid !== g.boundSid || res.includes('food');
 }
 
-/** 連れている人の行き先の集落（決まっていなければ、出てきた集落のほかで一番近い集落）。 */
+/** 連れている人の行き先の集落（決まっていなければ、着けば住みつく集落のうち一番近い所。travel の joinsHere と同じ決まり：
+ *  移り住む人はどこでもよく、ほかの旅の人は出てきた集落のほか）。開拓者は集落でなく地点へ向かうので undefined。 */
 export function followerDest(g: Game, rid: number): Settlement | undefined {
   const r = g.resident(rid);
   const t = r?.trip;
@@ -90,7 +91,7 @@ export function followerDest(g: Game, rid: number): Settlement | undefined {
   if (t.kind === 'pioneer') return undefined;
   let best: Settlement | undefined, bd = Infinity;
   for (const s of g.settlements) {
-    if (s.fallen || s.id === t.from) continue;
+    if (s.fallen || (t.kind !== 'migrant' && s.id === t.from)) continue;
     const d = dist(r.x, r.y, s.x, s.y);
     if (d < bd) { bd = d; best = s; }
   }
@@ -136,9 +137,11 @@ export function destinations(g: Game): Destinations {
   let followArrow: Mark | null = null;
   for (const r of followers(g)) {
     const s = followerDest(g, r.id);
-    if (!s) continue;
-    const m = add({ ...entrance(g, s), icons: ['people'], sid: s.id, what: 'gate' });
-    followArrow ??= m;
+    // 開拓者は、新しい集落を開く地点の上に出す。
+    const m = s ? add({ ...entrance(g, s), icons: ['people'], sid: s.id, what: 'gate' })
+      : r.trip?.kind === 'pioneer' ? add({ x: r.trip.tx, y: r.trip.ty, z: 20, icons: ['people'], sid: -1, what: 'gate' })
+      : null;
+    if (m) followArrow ??= m;
   }
   arrow ??= followArrow;
 
@@ -147,7 +150,7 @@ export function destinations(g: Game): Destinations {
   if (res.length) {
     const nonFood = res.filter((r) => r !== 'food');
     let homeGate: Mark | null = null;
-    const homeStores: Mark[] = [], otherStores: Mark[] = [];
+    const stores: Mark[] = [];
     for (const s of g.settlements) {
       if (!known(g, s)) continue;
       const bound = s.id === g.boundSid;
@@ -157,11 +160,11 @@ export function destinations(g: Game): Destinations {
       for (const b of g.bOf(s)) {
         if (!canDeliverAt(g, b)) continue;
         const m = add({ x: b.x, y: b.y, z: Z[b.type]!, icons: bound ? ['food'] : [...res], sid: s.id, what: 'store' });
-        (bound ? homeStores : otherStores).push(m);
+        stores.push(m);
       }
     }
-    // 矢印：食料のほかを運んでいれば自分の集落の門へ。食料だけなら、ほかの集落の一番近い倉庫・聖堂へ（なければ自分の集落）。
-    const resArrow = homeGate ?? nearest(g, otherStores) ?? nearest(g, homeStores);
+    // 矢印：食料のほかを運んでいれば自分の集落の門へ。食料だけなら、一番近い倉庫・聖堂へ（自分の集落でも、ほかの集落でも）。
+    const resArrow = homeGate ?? nearest(g, stores);
     arrow ??= resArrow;
   }
   return { marks, arrow };

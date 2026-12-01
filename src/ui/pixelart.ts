@@ -319,22 +319,6 @@ const ICONS: Record<string, string[]> = {
   ],
 };
 
-export function iconURL(name: keyof typeof ICONS | string): string {
-  const rows = ICONS[name];
-  if (!rows) return '';
-  const w = Math.max(...rows.map((r) => r.length)), h = rows.length;
-  const [c, ctx] = canvas(w, h);
-  rows.forEach((row, y) => {
-    for (let x = 0; x < row.length; x++) {
-      const ch = row[x];
-      if (ch === '.') continue;
-      const col = PAL[ch] ?? (ch === 'K' ? '#3a3a44' : null);
-      if (col) px(ctx, x, y, col);
-    }
-  });
-  return c.toDataURL();
-}
-
 const iconCanvases = new Map<string, HTMLCanvasElement>();
 
 /** アイコンを 1 画素 = 1 単位の canvas で返す（画面の上の層に描く行き先の印で使う。§31）。 */
@@ -353,6 +337,10 @@ export function iconCanvas(name: string): HTMLCanvasElement | null {
   });
   iconCanvases.set(name, cv);
   return cv;
+}
+
+export function iconURL(name: keyof typeof ICONS | string): string {
+  return iconCanvas(name)?.toDataURL() ?? '';
 }
 
 export function iconSize(name: string): [number, number] {
