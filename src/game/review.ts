@@ -60,8 +60,9 @@ function titlesOf(g: Game, r: Resident): { id: string; text: string }[] {
   const m = (k: string) => Hero.marked(r, k);
   const birth = r.birth && r.birth !== 'legacy' ? BIRTHS[r.birth as Exclude<BirthKind, 'legacy'>] : undefined;
   if (birth && birth.rarity !== 'common') out.push({ id: `birth:${r.birth}`, text: `${birth.name}として生まれた` });
-  if (r.sworn || m('sworn')) out.push({ id: 'sworn', text: '聖堂に縛られた騎士として生きた' });
-  if (m('unbound')) out.push({ id: 'unbound', text: '縛めを解き、ふたたび年を取った' });
+  if (r.job === 'knight' || m('sworn')) out.push({ id: 'sworn', text: '聖堂で誓いを立て、騎士として生きた' });
+  if (m('unbound')) out.push({ id: 'unbound', text: '誓いを解き、ふたたび人の暮らしに戻った' });
+  if (m('oathBroken')) out.push({ id: 'oathBroken', text: '守るべき夜に、誓った集落を空けた' });
   if (m('altar')) out.push({ id: 'altar', text: `穢れた祭壇を${m('altar')}つ砕いた` });
   if (m('kills') >= 30) out.push({ id: 'kills30', text: `屍者を${m('kills')}体討った` });
   else if (m('kills') >= 10) out.push({ id: 'kills10', text: `屍者を${m('kills')}体討った` });
@@ -97,7 +98,7 @@ export function review(g: Game, r: Resident): Review {
   const dEra = eraOf(r.deathDay ?? g.clock.day);
   const death = r.alive ? `${Math.floor(r.age)}歳。まだ生きている。` : `${eraText(dEra, kanjiNum)}、${eraYearName(dEra)}（${r.deathDay}日目）、${Math.floor(r.age)}歳で死んだ。${r.deathCause ?? ''}。`;
   // 歩んだ道：大事な出来事を、古い順に。
-  const key = /初めて|結ばれ|生まれた|亡くした|騎士|移り住|開いた|務め|弔|討|落ち|逃げ延|感染|大人になった|旅|縛|形見|祖|預け|問い/;
+  const key = /初めて|結ばれ|生まれた|亡くした|騎士|移り住|開いた|務め|弔|討|落ち|逃げ延|感染|大人になった|旅|誓い|形見|祖|預け|問い/;
   const notes = r.record.filter((n) => key.test(n.text));
   const path = (notes.length > 18 ? [...notes.slice(0, 6), ...notes.slice(-12)] : notes).map((n) => ({ age: n.age ?? null, day: n.day, text: n.text }));
   const fam: string[] = [];
@@ -139,7 +140,7 @@ export interface Successor {
 }
 
 function usable(g: Game, o: Resident | undefined): o is Resident {
-  return !!o && o.alive && !o.sworn && o.age >= 10 && o.sid >= 0 && !g.settlement(o.sid)?.fallen && !o.trip;
+  return !!o && o.alive && o.age >= 10 && o.sid >= 0 && !g.settlement(o.sid)?.fallen && !o.trip;
 }
 
 /** 続けられる人（3〜5 人）。 */
@@ -187,10 +188,14 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
       equip: { ...kit.equip },
     };
     const names = kit.relics.map((id) => relicName(g, id));
+    // 騎士の聖堂の剣と鎧は、家族に形見として残る（§29）。
+    if (dead.oathGear && (dead.oathGear.sword != null || dead.oathGear.armor != null)) names.unshift('聖堂の剣と鎧');
     text = `${dead.name}の形見${names.length ? `（${names.join('・')}）` : ''}を受け継いだ。`;
     g.note(o, text);
     dead.kit = undefined;
   }
+  // 家族がいなければ、騎士の聖堂の剣と鎧は聖堂に返る（§29）。
+  if (!heir && dead.job === 'knight') g.addLog(`${dead.name}の剣と鎧は、${g.settlement(dead.sid)?.name ?? ''}の聖堂に返された。`, 'info');
   g.note(o, `${dead.name}の死の後、その歩みを継いだ。`);
   Hero.possess(g, o);
   g.lifeOver = null;

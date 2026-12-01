@@ -11,12 +11,12 @@ import * as Ex from '../../src/game/expedition';
 import { findSpot } from '../../src/game/village';
 import { noRaids, run, toDay, breakAltar } from '../helpers/game';
 
-function adult(job: Parameters<Game['makeResident']>[3] = 'farmer', birth: 'farmer' | 'bound' = 'farmer'): Game {
+function adult(job: Parameters<Game['makeResident']>[3] = 'farmer', birth: 'farmer' | 'knight' = 'farmer'): Game {
   const g = new Game(12345, undefined, { birth });
   noRaids(g);
   toDay(g);
   const r = Hero.heroOf(g)!;
-  if (birth !== 'bound') { r.age = 25; r.job = job; Hero.refreshBody(g); }
+  if (birth !== 'knight') { r.age = 25; r.job = job; Hero.refreshBody(g); }
   return g;
 }
 
@@ -166,30 +166,6 @@ describe('主人公の仕事（§26 E）', () => {
     expect(Ex.carryMax(g)).toBe(12);
     r.skills.carry = 61;
     expect(Ex.carryMax(g)).toBe(15);
-  });
-
-  test('儀式を受けて騎士になると、年を取らず、倒れても聖堂で目覚める。縛めを解けば、また年を取る', () => {
-    const g = adult();
-    const r = Hero.heroOf(g)!;
-    const s = g.settlement(r.sid)!;
-    const n = g.npc(s.knightId);
-    if (n) { n.gone = true; s.knightId = null; }
-    const ch = g.chapel!;
-    g.knight.x = ch.doorX; g.knight.y = ch.doorY + 10;
-    expect(Work.startSwear(g, s)).toBeNull();
-    finish(g);
-    expect(r.sworn).toBe(true);
-    expect(Hero.sworn(g)).toBe(true);
-    expect(g.knight.maxHp).toBe(100);
-    expect(g.rOf(s)).not.toContain(r);
-    const age = r.age;
-    Residents.ageUp(g);
-    expect(r.age).toBe(age);
-    expect(Work.startUnbind(g)).toBeNull();
-    finish(g);
-    expect(r.sworn).toBe(false);
-    expect(g.rOf(s)).toContain(r);
-    expect(Hero.marked(r, 'unbound')).toBe(1);
   });
 
   test('戦えば「戦う」が育ち、攻撃が強くなる', () => {

@@ -80,12 +80,4 @@ describe('柵の輪', () => {
     const farm = g.addBuilding(s, 'farm', spot.x, spot.y, 0, true);
     expect(isOutsideFarm(g, farm)).toBe(false);
   });
-
-  test('段を持たない古い保存の集落は、最も広い輪として扱う', () => {
-    const g = newGame();
-    const s = g.home;
-    delete s.ringLv;
-    expect(ringLv(s)).toBe(RING_RADII.length - 1);
-    expect(ringR(s)).toBe(RING_RADII[RING_RADII.length - 1]);
-  });
 });

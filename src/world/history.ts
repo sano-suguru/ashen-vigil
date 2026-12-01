@@ -57,8 +57,6 @@ export interface Town {
   order: number;
   /** 大崩れの何年目に落ちたか（1 から。満の紀年はこれより一つ少ない。§27）。 */
   year: number;
-  /** 生成の時に決めた季節。使わない（一年はひとつの季節なので、季節は年から決まる。§27）。古い保存のために残す。 */
-  season: number;
   cause: FallCause;
   /** 廃村になった場所 ID（プレイヤーの集落の町は -1）。 */
   siteId: number;
@@ -226,7 +224,7 @@ export function loreRecords(h: History): LoreRecord[] {
   const gk = h.knights.find((k) => k.fate === 'grave');
   if (gk) {
     const gt = townById(h, gk.town);
-    out.push({ id: 'knightgrave', title: `騎士${gk.name}の墓`, text: `${gk.title}${gk.name}は${gt?.name ?? '町'}の聖堂に縛られた騎士だった。町が落ちた夜、最後の住民を逃がすために門の前で倒れ、聖堂が崩れたため二度と目覚めなかった。人々は剣とともに葬った。その墓も、いまは穢れている。` });
+    out.push({ id: 'knightgrave', title: `騎士${gk.name}の墓`, text: `${gk.title}${gk.name}は${gt?.name ?? '町'}の聖堂で誓いを立てた騎士だった。町が落ちた夜、誓いのとおり最後の住民を逃がすために門の前に立ち、そこで倒れた。人々は剣とともに葬った。その墓も、いまは穢れている。` });
   }
   const mk = h.knights.find((k) => k.fate === 'missing');
   if (mk) {

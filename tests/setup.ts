@@ -29,10 +29,10 @@ vi.mock('../src/world/world', async (importOriginal) => {
   class World extends Real {
     // 派生クラスの constructor が物を返すと、それが new の結果になる（super は呼ばない）。
     // @ts-expect-error super を呼ばずに写しを返す
-    constructor(seed: number, genVersion?: number) {
-      const key = `${seed}:${genVersion ?? ''}`;
+    constructor(seed: number) {
+      const key = `${seed}`;
       let w = made.get(key);
-      if (!w) { w = new Real(seed, genVersion); made.set(key, deepClone(w)); return w; }
+      if (!w) { w = new Real(seed); made.set(key, deepClone(w)); return w; }
       return deepClone(w);
     }
   }

@@ -14,15 +14,16 @@ function commoner(seed = 12345): Game {
 }
 
 describe('乗り移り（§26）', () => {
-  test('生まれつき縛られた者（今までの騎士）は、集落の人数に数えず、年を取らない', () => {
+  test('騎士の主人公も集落の人数に数え、年を取る。体は見張りと同じ（§29）', () => {
     const g = newGame();
     const r = Hero.heroOf(g)!;
-    expect(r.sworn).toBe(true);
-    expect(g.rOf(g.home)).not.toContain(r);
+    expect(r.job).toBe('knight');
+    expect(g.rOf(g.home)).toContain(r);
     const age = r.age;
     Residents.ageUp(g);
-    expect(r.age).toBe(age);
-    expect(g.knight.maxHp).toBe(100);
+    expect(r.age).toBe(age + 1);
+    expect(g.knight.maxHp).toBe(70);
+    expect(g.knight.maxStamina).toBe(85);
   });
 
   test('乗り移った住民は、体の位置と傷に合わせて動き、住民の自動の動きはしない', () => {
@@ -59,24 +60,38 @@ describe('乗り移り（§26）', () => {
     expect(g.knight.dead).toBe(true);
   });
 
-  test('縛られた騎士は、倒れても聖堂で目覚める（今まで通り）', () => {
+  test('騎士の主人公も、倒れればその場で死ぬ。鐘が鳴っても聖堂では目覚めない（§29）', () => {
     const g = newGame();
+    const r = Hero.heroOf(g)!;
     knockDown(g);
-    expect(g.lifeOver).toBeNull();
+    expect(r.alive).toBe(false);
+    expect(g.lifeOver?.rid).toBe(r.id);
     jumpToDawn(g);
-    expect(g.knight.dead).toBe(false);
+    expect(g.knight.dead).toBe(true);
   });
 
-  test('騎士でない者は屍者に噛まれると感染することがある。騎士は感染しない', () => {
-    const g = commoner();
+  test('屍者に噛まれると感染することがある。騎士も同じ（§29）', () => {
+    for (const g of [commoner(), newGame()]) {
+      const r = Hero.heroOf(g)!;
+      g.knight.maxHp = 1e6; g.knight.hp = 1e6;
+      for (let i = 0; i < 40 && r.infectedDay == null; i++) { g.knight.invulnT = 0; hurtKnight(g, 1, g.knight.x + 5, g.knight.y, 1, 'zombie'); }
+      expect(r.infectedDay).not.toBeUndefined();
+    }
+  });
+
+  test('騎士の主人公も腹が減り、蓄えから食べる。食べなければ飢える（§29）', () => {
+    const g = newGame();
+    noRaids(g);
     const r = Hero.heroOf(g)!;
-    g.knight.maxHp = 1e6; g.knight.hp = 1e6;
-    for (let i = 0; i < 40 && r.infectedDay == null; i++) { g.knight.invulnT = 0; hurtKnight(g, 1, g.knight.x + 5, g.knight.y, 1, 'zombie'); }
-    expect(r.infectedDay).not.toBeUndefined();
-    const k = newGame();
-    const kr = Hero.heroOf(k)!;
-    for (let i = 0; i < 40; i++) { k.knight.invulnT = 0; hurtKnight(k, 1, k.knight.x + 5, k.knight.y, 1, 'zombie'); }
-    expect(kr.infectedDay).toBeUndefined();
+    r.satiety = 60;
+    g.home.stock.food = 0;
+    g.knight.carrying = {};
+    run(g, 30, { keepKnight: false });
+    expect(r.satiety).toBeLessThan(60);
+    g.home.stock.food = 20;
+    r.satiety = 39;
+    run(g, 2, { keepKnight: false });
+    expect(r.satiety).toBeGreaterThan(80);
   });
 
   test('騎士でない主人公は腹が減り、集落の中にいれば蓄えから食べる。食べていれば傷が少しずつ癒える', () => {
@@ -123,9 +138,11 @@ describe('乗り移り（§26）', () => {
     expect(g.knight.x).toBeCloseTo(other.x);
   });
 
-  test('戦いの強さ：騎士は今まで通り、子どもは棒でとても弱い', () => {
+  test('戦いの強さ：騎士の上乗せは見張りと同じ 1.15 倍。子どもは棒でとても弱い（§29）', () => {
     const g = newGame();
-    expect(Hero.attackMul(g)).toBeCloseTo(1, 5);
+    // 騎士・「戦う」25・剣：30 ×（剣 1.0）×（0.6 ＋ 25÷250）× 1.15。
+    expect(Hero.attackMul(g)).toBeCloseTo(0.7 * 1.15, 5);
+    expect(Hero.weaponOf(g).kind).toBe('sword');
     const c = commoner();
     expect(Hero.weaponOf(c).kind).toBe('stick');
     expect(Hero.attackMul(c)).toBeLessThan(0.3);

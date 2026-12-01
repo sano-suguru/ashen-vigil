@@ -21,7 +21,7 @@ import { drawAltarLord } from './lord';
 
 export type Dir = 0 | 1 | 2 | 3;
 export interface Sprite { canvas: HTMLCanvasElement; ax: number; ay: number }
-export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'none';
+export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'knight' | 'none';
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type KnightPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
 export type ResidentPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
@@ -1498,6 +1498,8 @@ function lookGarb(look: ResidentLook): { g: Garb; rig: Rig; job: Job } {
     case 'bellringer': g.capelet = BELL_CAPE; g.belt = ROPE; g.coil = true; break; // 肩のケープ・大きな鐘・腰の縄
     // 祓い手：外へ出て清める人。暗い上着とズボンに、膝までの灰の外套と頭巾、鎖の香炉（司祭の長衣・聖印とは別の形）。
     case 'exorcist': g.mantle = ASH_CLOAK; g.hat = 'hood'; g.hatR = ASH_CLOAK; g.shirt = CLOAK_BLACK; g.sleeve = ASH_CLOAK; g.skirt = undefined; g.belt = LEATHER; break;
+    // 騎士（§29）：ふだんの体は鎖の上着と兜。武具の絵は騎士の体（knight.ts の絵）で描く。
+    case 'knight': g.shirt = GAMB; g.sleeve = GAMB; g.quilt = true; g.hat = 'kettle'; g.skirt = undefined; g.belt = LEATHER; break;
     default: break;
   }
   let rig = child ? RIG_CHILD : elder ? RIG_ELDER : fem ? RIG_ADULT_F : RIG_ADULT;
@@ -1518,6 +1520,7 @@ function toolsOf(job: Job, elder: boolean): { R?: ItemKind; L?: ItemKind } {
     case 'peddler': return { R: 'stick' };
     case 'bellringer': return { R: 'bell' };
     case 'exorcist': return { R: 'censer' };
+    case 'knight': return { R: 'spear' };
     default: return elder && job === 'none' ? { R: 'stick' } : {};
   }
 }

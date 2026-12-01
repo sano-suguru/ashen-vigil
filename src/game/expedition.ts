@@ -1,5 +1,5 @@
 // 第2段階：遠征・鉄・鍛冶場・浄化。設計書 §5・§6・§7。第3段階で、運ぶ・届ける・儀式を足した（§14）。
-//   - 騎士は廃村の瓦礫を漁って鉄を運び（鉄と食料を合わせて最大 CARRY_MAX）、縛られている集落の柵の内側に入ると鉄を蓄えに納める。
+//   - 騎士は廃村の瓦礫を漁って鉄を運び（鉄と食料を合わせて最大 CARRY_MAX）、主人公の集落の柵の内側に入ると鉄を蓄えに納める。
 //   - ほかの集落には、聖堂か倉庫で手渡しで納める。
 //   - 倒れると運んでいた物をその場に落とす。拾いに戻れる。
 //   - 浄化していない場所には、昼も番人（アンデッド数体）がいる。祭壇に近づくと祭壇の主が現れる。
@@ -15,7 +15,7 @@ import type { UndeadKind } from '../art/pixels';
 import { dist } from '../core/math';
 import { FIELD_R } from './constants';
 import { isStanding } from './buildings';
-import { chapelOf, chapelStanding, inRing } from './settlement';
+import { inRing } from './settlement';
 import { N_FREE, IRON_PER_PILE } from '../world/world';
 import { variantFor, applyVariant } from './undead';
 import * as Miasma from './miasma';
@@ -33,7 +33,7 @@ export function carryMax(g: Game): number {
   return v >= 60 ? 15 : v >= 30 ? 12 : CARRY_MAX;
 }
 /** 聖堂を移す儀式にかかる秒。 */
-export const RITE_TIME = 6;
+
 /** 鍛冶屋が一つ打つのにかかる秒（昼の半分）。 */
 export const FORGE_TIME = 180;
 /** 祭壇を壊す・瓦礫を漁るのにかかる秒。 */
@@ -60,7 +60,7 @@ export interface GearDef {
 
 export const GEAR: Record<GearSlot, GearDef[]> = {
   sword: [
-    { name: '古い剣', tier: 0, iron: 0, dmg: 1, desc: '聖堂に縛られた時から携えている剣。' },
+    { name: '古い剣', tier: 0, iron: 0, dmg: 1, desc: '使い古した剣。' },
     { name: '鉄の剣', tier: 1, iron: 8, dmg: 1.25, desc: '攻撃 +25%。' },
     { name: '鍛えた長剣', tier: 3, iron: 15, dmg: 1.5, guardDmg: 1.4, desc: '攻撃 +50%。骸骨兵の構えを崩しやすい。' },
   ],
@@ -100,7 +100,11 @@ export function relicName(g: Game, id: RelicId): string {
 /** 武具の名前（いま使っている物）。 */
 export function gearName(g: Game, slot: GearSlot): string {
   const r = g.knight.equip?.[slot];
-  return r ? relicName(g, r) : GEAR[slot][g.knight.gear[slot]].name;
+  if (r) return relicName(g, r);
+  // 誓いで授かった聖堂の剣と鎧（§29）。
+  const hr = heroOfGame(g);
+  if (hr?.job === 'knight' && (slot === 'sword' || slot === 'armor') && hr.oathGear?.[slot] != null && g.knight.gear[slot] === 1) return slot === 'sword' ? '聖堂の剣' : '聖堂の鎧';
+  return GEAR[slot][g.knight.gear[slot]].name;
 }
 
 /** 特別な武具を手に入れる（すぐに持ち替える）。 */
@@ -236,7 +240,7 @@ export function pickDrop(g: Game, id: number): string {
   return `${RES_NAMES[d.res]}を拾った。（運んでいる物 ${carryText(g)}）`;
 }
 
-/** 縛られている集落の柵の内側に入ると、運んできた鉄と薬草を自動で納める（食料は手渡しだけ）。 */
+/** 主人公の集落の柵の内側に入ると、運んできた鉄と薬草を自動で納める（食料は手渡しだけ）。 */
 function depositIfHome(g: Game): void {
   const k = g.knight;
   if (k.dead || (!carried(g) && !k.carrying.herb && !k.carrying.wood && !k.carrying.stone)) return;
@@ -288,9 +292,9 @@ export function deliver(g: Game, s: Settlement): string {
   return `${s.name}の蓄えに納めた。（${parts.join('・')}）`;
 }
 
-/** 縛られている集落の蓄えから食料を受け取る。 */
+/** 主人公の集落の蓄えから食料を受け取る。 */
 export function takeFood(g: Game, s: Settlement, want: number): string {
-  if (s.id !== g.boundSid) return '縛られている集落の蓄えからしか受け取れない。';
+  if (s.id !== g.boundSid) return '自分の集落の蓄えからしか受け取れない。';
   if (g.knight.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   const room = carryMax(g) - load(g);
   if (room <= 0) return 'これ以上は持てない。';
@@ -400,45 +404,12 @@ function finishHerb(g: Game, i: number): void {
   g.toasts.push(`薬草を摘んだ。集落の蓄えに納めれば、司祭の治療がよく効く。（運んでいる物 ${carryText(g)}）`);
 }
 
-// ---- 聖堂を移す儀式 ----
-
-/** 儀式ができるか。できない理由を返す（できるなら null）。 */
-export function riteBlocker(g: Game, s: Settlement): string | null {
-  if (s.id === g.boundSid) return 'すでにこの聖堂に縛られている。';
-  if (s.fallen) return 'この聖堂は崩れている。';
-  const npc = g.npc(s.knightId);
-  if (npc && !npc.gone) return `この聖堂には騎士${npc.name}が縛られている。`;
-  if (!chapelStanding(g, s)) return '聖堂が壊れている。';
-  if (g.night) return '儀式は昼にしか行えない。';
-  return null;
-}
-
-export function startRite(g: Game, s: Settlement): void {
-  g.knight.channel = { kind: 'rite', id: s.id, t: 0, total: RITE_TIME };
-}
-
-function finishRite(g: Game, s: Settlement): void {
-  if (riteBlocker(g, s)) return;
-  const old = g.home;
-  g.boundSid = s.id;
-  s.priority = null;
-  g.play('bell_dawn');
-  g.shake = Math.max(g.shake, 0.3);
-  const ch = chapelOf(g, s);
-  if (ch) g.addFx({ kind: 'heal', x: ch.doorX, y: ch.doorY, z: 10, life: 2 });
-  g.addLog(`騎士は${s.name}の聖堂で儀式を行い、縛られ直した。${old.fallen ? '' : old.name + 'の聖堂には、もう騎士はいない。'}`, 'good', true);
-  g.banner = { text: '儀式', sub: `騎士は${s.name}の聖堂に縛られた。これからは、ここで目覚める。`, t: 0 };
-}
-
 function finishChannel(g: Game): void {
   const c = g.knight.channel!;
   g.knight.channel = null;
   if (c.kind === 'salvage') finishSalvage(g, c.id);
   else if (c.kind === 'herb') finishHerb(g, c.id);
-  else if (c.kind === 'rite') {
-    const s = g.settlement(c.id);
-    if (s) finishRite(g, s);
-  } else if (Work.finish(g, c)) {
+  else if (Work.finish(g, c)) {
     /* 住民の仕事（§26 E） */
   } else {
     const s = g.world.sites[c.id];
@@ -456,7 +427,7 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   }
   const prev = c.t;
   c.t += dt;
-  if (c.kind === 'rite') {
+  if (c.kind === 'swear' || c.kind === 'unbind') {
     if (Math.floor(prev / 1.5) !== Math.floor(c.t / 1.5)) g.play('heal', g.knight.x, g.knight.y, 0.5);
   } else if (c.kind !== 'herb' && Math.floor(prev / 0.6) !== Math.floor(c.t / 0.6)) g.play(c.kind === 'altar' ? 'wall_hit' : 'build', g.knight.x, g.knight.y, 0.5);
   if (c.t >= c.total) finishChannel(g);

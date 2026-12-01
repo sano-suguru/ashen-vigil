@@ -1,16 +1,19 @@
-// 騎士：倒れる・落とす・目覚める・歩み・運べる上限・作業（設計書 §5・§14・§17・§19）。
+// 騎士（主人公の体）：倒れる・落とす・歩み・運べる上限・作業（設計書 §5・§14・§17・§19・§29）。
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
 import { KNIGHT, priestHeal } from '../../src/game/knight';
-import { dayLen } from '../../src/game/time';
+import { dayLen, nightLen } from '../../src/game/time';
+import * as Hero from '../../src/game/hero';
 import { newGame, run, teleport, toDay, knockDown, nearestRuin, walk, fieldSpot } from '../helpers/game';
 
-describe('倒れる・目覚める', () => {
-  test('昼に倒れると、運んでいた物をその場に落とし、昼に倒れたと覚える', () => {
+describe('倒れる（§29：騎士も不死ではない）', () => {
+  test('昼に倒れると、運んでいた物をその場に落とし、騎士でもその一生が終わる', () => {
     const g = newGame();
     toDay(g);
+    const r = Hero.heroOf(g)!;
+    expect(r.job).toBe('knight');
     const ruin = nearestRuin(g);
     teleport(g, ruin.x - ruin.r - 60, ruin.y);
     g.undead = [];
@@ -22,10 +25,12 @@ describe('倒れる・目覚める', () => {
     expect(g.drops).toHaveLength(1);
     expect(g.drops[0].amt).toBe(Ex.CARRY_MAX);
     expect(Math.hypot(g.drops[0].x - x, g.drops[0].y - y)).toBeLessThan(40);
-    expect(g.knight.downByDay).toBe(true); // S2-09 昼に倒れたと覚えている
+    // 騎士も、その場で死ぬ（振り返りを待つ）。
+    expect(r.alive).toBe(false);
+    expect(g.lifeOver?.rid).toBe(r.id);
   });
 
-  test('昼に倒れると、その日の夕方に縛られた聖堂で目覚める', () => {
+  test('倒れた騎士は、夕方になっても聖堂で目覚めない', () => {
     const g = newGame();
     toDay(g);
     const ruin = nearestRuin(g);
@@ -33,30 +38,9 @@ describe('倒れる・目覚める', () => {
     g.undead = [];
     expect(knockDown(g)).toBe(true);
     const day = g.clock.day;
-    run(g, dayLen(day) + 5, { keepKnight: false, until: () => !g.knight.dead });
-    // S2-10 夕方に聖堂で目覚めた
-    expect(g.knight.dead).toBe(false);
-    expect(g.night).toBe(true);
-    expect(g.clock.day).toBe(day);
-    const ch = g.chapel!;
-    expect(Math.hypot(g.knight.x - ch.doorX, g.knight.y - ch.doorY)).toBeLessThan(30);
-  });
-
-  test('聖堂を移す儀式の後に倒れると、移った聖堂で目覚める', () => {
-    const g = newGame();
-    const camp = g.settlements.find((s) => s !== g.home && s.knightId == null)!;
-    toDay(g);
-    teleport(g, camp.x, camp.y + 40);
-    Ex.startRite(g, camp);
-    run(g, Ex.RITE_TIME + 0.5);
-    expect(g.boundSid).toBe(camp.id);
-    g.undead = [];
-    expect(knockDown(g)).toBe(true); // S3-30 倒れた
-    run(g, dayLen(g.clock.day) + 5, { keepKnight: false, until: () => !g.knight.dead });
-    // S3-31 移った聖堂で目覚める
-    const ch = g.chapel!;
-    expect(g.knight.dead).toBe(false);
-    expect(Math.hypot(g.knight.x - ch.doorX, g.knight.y - ch.doorY)).toBeLessThan(30);
+    run(g, dayLen(day) + nightLen(day) + 5, { keepKnight: false });
+    expect(g.knight.dead).toBe(true);
+    expect(Hero.heroOf(g)!.alive).toBe(false);
   });
 });
 
@@ -135,6 +119,7 @@ describe('傷を癒す', () => {
     // S4-25
     const g = newGame();
     g.home.stock.herb = 1;
+    g.knight.maxHp = 200;
     g.knight.hp = 10;
     g.knight.healedDay = 0;
     const msg = priestHeal(g, g.home);
@@ -146,6 +131,7 @@ describe('傷を癒す', () => {
     // S4-25（裏側）
     const g = newGame();
     g.home.stock.herb = 0;
+    g.knight.maxHp = 200;
     g.knight.hp = 10;
     g.knight.healedDay = 0;
     const msg = priestHeal(g, g.home);

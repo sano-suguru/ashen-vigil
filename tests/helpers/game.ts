@@ -8,6 +8,8 @@ import * as Ex from '../../src/game/expedition';
 import * as Miasma from '../../src/game/miasma';
 import * as Residents from '../../src/game/residents';
 import * as Places from '../../src/game/settlement';
+import * as Oath from '../../src/game/oath';
+import type { NpcKnight } from '../../src/game/types';
 import { findPath, cellCenter } from '../../src/world/nav';
 import { G_WATER } from '../../src/world/world';
 import { CELL } from '../../src/game/constants';
@@ -178,7 +180,22 @@ export function walker(g: Game, x: number, y: number, people: Resident[] = [], s
   };
 }
 
-/** 騎士を倒す（体力を 1 にして、そばに屍者を置く）。倒れたら屍者を片付ける。 */
+/** 集落の NPC の騎士（一人目）。 */
+export function knightOf(g: Game, s: Settlement): NpcKnight | undefined {
+  return Oath.knightsOf(g, s)[0];
+}
+
+/** NPC の騎士のいる集落（始まりの柵の村）。 */
+export function fencedOf(g: Game): Settlement {
+  return g.settlements.find((s) => s.id !== g.boundSid && Oath.knightsOf(g, s).length > 0)!;
+}
+
+/** 騎士のいない集落（主人公の集落を除く。始まりの野営地）。 */
+export function campOf(g: Game): Settlement {
+  return g.settlements.find((s) => s.id !== g.boundSid && Oath.knightsOf(g, s).length === 0)!;
+}
+
+/** 主人公を倒す（体力を 1 にして、そばに屍者を置く）。倒れたら屍者を片付ける。騎士でも、その場で死ぬ（§29）。 */
 export function knockDown(g: Game, leash = -1): boolean {
   g.knight.hp = 1;
   const z = g.spawnUndead('zombie', g.knight.x + 8, g.knight.y, leash);

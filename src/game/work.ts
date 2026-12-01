@@ -1,7 +1,7 @@
 // 主人公が、住民の仕事を自分でする（設計書 §26 E）。行いそのものが技を育てる。
 //   耕す（畑の世話・刈り入れ）・集める（木を伐る・石を割る）・狩る（獲物を捌く）・建てる（建てる・直す）・
 //   鍛える（自分で武具を打つ）・治す（手当て）・弔う（自分で弔う・清める）・墓守の見守り・鐘つきの鐘。
-//   儀式で騎士になる・縛めを解く（§26 B）もここ。どれも手を動かす作業（チャンネル）で、動くと止まる。
+//   誓いを立てる・立て直す・解く（§29）もここ。どれも手を動かす作業（チャンネル）で、動くと止まる。
 import type { Game } from './game';
 import type { Building, Settlement, Corpse, GearSlot, Resident, Site } from './types';
 import { dist } from '../core/math';
@@ -17,6 +17,7 @@ import * as Miasma from './miasma';
 import * as Residents from './residents';
 import { repairCost } from './village';
 import * as Events from './events';
+import * as Oath from './oath';
 
 export const WORK_TIME: Record<string, number> = {
   tend: 4, harvest: 5, chop: 5, mine: 5, butcher: 3, build: 5, forge: 30, tendwound: 4, bury: 8, cleanse: 8, keep: 4, bell: 3, unbind: 6, swear: 6,
@@ -390,19 +391,18 @@ function finishBell(g: Game, s: Settlement | undefined): void {
   g.addLog(`${r.name}が鐘を鳴らした。皆が戸口へ急ぐ。`, 'info');
 }
 
-// ---- 儀式で騎士になる・縛めを解く（§26 B・I） ----
+// ---- 誓いを立てる・立て直す・解く（§29） ----
 
-/** 騎士のいない聖堂で、儀式を受けて縛られた騎士になれるか。 */
+/** この聖堂で誓いを立てられるか（騎士なら、立て直して仕える集落を移せるか）。 */
 export function swearBlocker(g: Game, s: Settlement): string | null {
   const r = hero(g);
   if (!r) return '';
-  if (Hero.sworn(g)) return 'すでに縛られている';
-  if (r.age < 15) return '大人にならなければ、儀式は受けられない';
+  if (Oath.isKnight(r) && r.sid === s.id) return 'すでにこの聖堂に誓っている';
   if (s.fallen || !chapelStanding(g, s)) return '聖堂が壊れている';
-  const n = g.npc(s.knightId);
-  if (n && !n.gone) return `この聖堂には騎士${n.name}が縛られている`;
-  if (g.night) return '儀式は昼にしか行えない';
-  if (r.infectedDay != null) return '感染した身では、聖堂は受け入れない';
+  const why = Oath.swearerBlocker(g, r);
+  if (why) return why;
+  if (Oath.swornCount(g, s) >= Oath.oathCap(g, s)) return `この聖堂には、もう騎士の空きがない（${Oath.oathCap(g, s)}人まで）`;
+  if (g.night) return '誓いは昼にしか立てられない';
   return null;
 }
 
@@ -416,30 +416,46 @@ export function startSwear(g: Game, s: Settlement): string | null {
 function finishSwear(g: Game, s: Settlement | undefined): void {
   const r = hero(g);
   if (!r || !s || swearBlocker(g, s)) return;
-  r.sworn = true;
-  r.sid = s.id;
-  r.homeId = null;
-  g.knight.sworn = true;
+  const k = g.knight;
+  const old = Oath.isKnight(r) ? g.settlement(r.sid) : undefined;
+  if (old) {
+    // 誓いを立て直す：前の聖堂の剣と鎧は返し、新しい聖堂の物を授かる。住む集落も移る。
+    Oath.returnGear(k.gear, r.oathGear);
+    old.knightGoneDay = g.clock.day;
+  }
+  r.oathGear = Oath.grantGear(k.gear);
+  r.job = 'knight';
+  r.look = { ...r.look, job: 'knight' };
+  if (r.sid !== s.id) {
+    r.sid = s.id;
+    r.homeId = null;
+    Residents.assignHomes(g, s);
+  }
   g.boundSid = s.id;
-  s.priority = null;
+  s.oathDay = g.clock.day;
   g.residentsChanged();
   Hero.refreshBody(g);
-  g.knight.hp = g.knight.maxHp;
   Hero.mark(g, 'sworn');
-  g.note(r, `${s.name}の聖堂で儀式を受け、縛られた騎士となった。もう年を取らず、子を持つこともない。`);
   g.play('bell_dawn');
   g.shake = Math.max(g.shake, 0.3);
-  g.addLog(`${r.name}は${s.name}の聖堂で儀式を受け、縛られた騎士となった。`, 'good', true);
+  if (old) {
+    g.note(r, `${old.name}の誓いを解き、${s.name}の聖堂で誓いを立て直した。`);
+    g.addLog(`${r.name}は${s.name}の聖堂で誓いを立て直した。これからは${s.name}を守る。`, 'good', true);
+    g.banner = { text: '誓いを立て直す', sub: `${r.name}は、${s.name}に仕える騎士となった。`, t: 0 };
+    return;
+  }
+  g.note(r, `${s.name}の聖堂で誓いを立て、騎士となった。聖堂の剣と鎧を授かった。`);
+  g.addLog(`${r.name}は${s.name}の聖堂で誓いを立て、騎士となった。`, 'good', true);
   g.markYear(4, `${s.name}に騎士${r.name}が生まれた`);
-  g.banner = { text: '縛られた者', sub: `${r.name}は${s.name}の聖堂に縛られた。倒れても、鐘が鳴ればここで目覚める。`, t: 0 };
+  g.banner = { text: '誓い', sub: `${r.name}は聖堂の剣と鎧を授かった。夜は門に立ち、${s.name}を守る。`, t: 0 };
 }
 
-/** 縛めを解けるか（縛られた聖堂で）。 */
+/** 誓いを解けるか（誓った聖堂で、昼に）。 */
 export function unbindBlocker(g: Game): string | null {
-  if (!Hero.sworn(g)) return '縛られていない';
-  if (g.night) return '儀式は昼にしか行えない';
+  if (!Hero.sworn(g)) return '誓いを立てていない';
+  if (g.night) return '誓いは昼にしか解けない';
   const ch = chapelOf(g, g.home);
-  if (!ch || dist(g.knight.x, g.knight.y, ch.doorX, ch.doorY) > 90) return '縛られた聖堂でなければ解けない';
+  if (!ch || dist(g.knight.x, g.knight.y, ch.doorX, ch.doorY) > 90) return '誓った聖堂でなければ解けない';
   return null;
 }
 
@@ -454,17 +470,11 @@ function finishUnbind(g: Game): void {
   const r = hero(g);
   if (!r || unbindBlocker(g)) return;
   const s = g.home;
-  r.sworn = false;
-  r.sid = s.id;
-  g.knight.sworn = false;
-  g.residentsChanged();
-  Hero.refreshBody(g);
-  Residents.assignHomes(g, s);
+  Oath.release(g, r, s);
   Hero.mark(g, 'unbound');
-  g.note(r, `${s.name}の聖堂で縛めを解いた。今日から、また年を取る。`);
-  g.addLog(`${r.name}は縛めを解いた。${s.name}の聖堂に、もう騎士はいない。`, 'info', true);
-  g.banner = { text: '縛めを解く', sub: `${r.name}は、ふたたび年を取る身になった。倒れれば、もう目覚めない。`, t: 0 };
-  s.knightGoneDay = g.clock.day;
+  g.note(r, `${s.name}の聖堂で誓いを解いた。剣と鎧は聖堂に返した。`);
+  g.addLog(`${r.name}は誓いを解き、剣と鎧を${s.name}の聖堂に返した。`, 'info', true);
+  g.banner = { text: '誓いを解く', sub: `${r.name}は、ふたたび人の暮らしに戻った。`, t: 0 };
 }
 
 // ---- 仕上げ ----
@@ -493,7 +503,7 @@ export function finish(g: Game, c: NonNullable<Game['knight']['channel']>): bool
 /** 作業の名前（手を動かしている間の札）。 */
 export const WORK_NAMES: Record<string, string> = {
   tend: '畑の世話', harvest: '刈り入れ', chop: '木を伐る', mine: '石を割る', butcher: '獲物を捌く', build: '建てる', forge: '鉄を打つ',
-  tendwound: '手当て', bury: '弔い', cleanse: '清め', keep: '見守り', bell: '鐘', swear: '儀式', unbind: '縛めを解く',
+  tendwound: '手当て', bury: '弔い', cleanse: '清め', keep: '見守り', bell: '鐘', swear: '誓い', unbind: '誓いを解く',
 };
 
 /** 主人公がいる集落（いなければ自分の集落）。 */

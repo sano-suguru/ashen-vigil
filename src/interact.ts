@@ -4,7 +4,7 @@ import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight,
 import type { UI, DialogOption } from './ui/ui';
 import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall } from './game/buildings';
 import { priorityBlocker, canAfford, priorityCost, priorityName, tier } from './game/village';
-import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, takeFood, load, carryText, riteBlocker, startRite, carryMax, startHerb, lordName, forgeIron, gearName } from './game/expedition';
+import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, takeFood, load, carryText, carryMax, startHerb, lordName, forgeIron, gearName } from './game/expedition';
 import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
 import { personLabel } from './game/lines';
@@ -24,6 +24,7 @@ import { skill } from './game/skills';
 import { JOB_SKILL, SKILL_NAMES } from './game/skills';
 import type { Job } from './art/pixels';
 import { settlementAge } from './game/calendar';
+import * as Oath from './game/oath';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
@@ -138,15 +139,15 @@ function findTargetInner(g: Game): Target | null {
     if (d < bd) { bd = d; best = { kind: 'npc', n }; }
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || Math.abs(r.x - k.x) > 40) continue;
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - k.x) > 40) continue;
     // 門の外で待つ流れ者は、少し遠くからでも話せる。
     const reach = r.trip?.waitAt != null ? 34 : 26;
     const d = dist(k.x, k.y, r.x, r.y);
     if (d < reach && (best == null || d < bd)) { bd = d; best = { kind: 'resident', r }; }
   }
   if (best) return best;
-  // 木を伐る・石を割る（騎士でない主人公。§26 E）。
-  if (!Hero.sworn(g)) {
+  // 木を伐る・石を割る（§26 E）。
+  {
     bd = 18;
     for (let i = 0; i < g.world.props.length; i++) {
       const p = g.world.props[i];
@@ -463,15 +464,17 @@ function talkTraveler(g: Game, ui: UI, r: Resident): void {
 }
 
 const NPC_LINES = [
-  '「我らは聖堂に縛られた身。この村の灯が消えぬ限り、私は何度でも起き上がる」',
+  '「誓ったのは、この柵の内の者たちにだ。倒れれば、それまでの身だがな」',
   '「昼のうちに墓所の番人を減らしておけば、夜は少しは楽になる」',
-  '「あなたも縛られた者か。……互いに、長い夜だな」',
-  '「祭壇の主には、私一人では挑まぬ。それは、あなたのような者の役目だ」',
+  '「誓いを立ててから、夜を家で過ごしたことはない」',
+  '「祭壇の主には、見張りを連れて挑む。一人では勝てぬ相手だ」',
 ];
 
 function talkNpc(g: Game, ui: UI, n: NpcKnight): void {
   const s = g.settlement(n.sid);
-  const body = [`${s?.name ?? ''}の聖堂に縛られた騎士。`, g.rng.pick(NPC_LINES)];
+  const r = g.resident(n.rid ?? null);
+  const body = [`${s?.name ?? ''}の聖堂で誓いを立てた騎士。${r ? `${Math.floor(r.age)}歳。` : ''}`, g.rng.pick(NPC_LINES)];
+  if (r?.infectedDay != null) body.push('（傷が黒ずんでいる。噛まれたのだ）');
   if (n.hp < n.maxHp * 0.6) body.push('（深い傷を負っている）');
   ui.dialog(`騎士　${n.name}`, body, [{ label: '立ち去る', action: () => close(ui, g) }]);
 }
@@ -558,7 +561,7 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
     return;
   }
   const bound = s.id === g.boundSid;
-  if (b.type === 'noticeboard') return canDirect(g, s) ? priorityBoard(g, ui, s) : settlementBoard(g, ui, s);
+  if (b.type === 'noticeboard') return Oath.canDirect(g, s) ? priorityBoard(g, ui, s) : settlementBoard(g, ui, s);
   if (b.type === 'graveplot' || b.type === 'ashstele') {
     const body = Funeral.graveBody(g, b);
     if (!bound) body.unshift(`${s.name}の${def.name}。`);
@@ -623,23 +626,17 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
       note: priest ? '' : '（司祭が近くにいない）',
       action: () => { ui.toast(priestHeal(g, s)); close(ui, g); },
     });
-    if (Hero.sworn(g) && !bound) {
-      const why = riteBlocker(g, s);
-      opts.push({
-        label: 'この聖堂に縛られ直す儀式を行う',
-        disabled: !!why,
-        note: why ? `　― ${why}` : '（これからはここで目覚める）',
-        action: () => { startRite(g, s); close(ui, g); },
-      });
-    }
-    // 儀式を受けて騎士になる（§26 B・I）。縛めを解く。
-    if (!Hero.sworn(g)) {
-      const why = Work.swearBlocker(g, s);
-      const n = g.npc(s.knightId);
-      if (!(n && !n.gone)) opts.push({ label: '儀式を受け、この聖堂に縛られた騎士になる', disabled: !!why, note: why ? `　― ${why}` : '', action: () => swearDialog(g, ui, s) });
-    } else if (bound) {
+    // 誓いを立てる・立て直す・解く（§29）。
+    const hr0 = Hero.heroOf(g);
+    const knights = Oath.knightsOf(g, s).map((n) => n.name);
+    body.push(`誓った騎士：${knights.length || (Hero.sworn(g) && hr0?.sid === s.id) ? [...(Hero.sworn(g) && hr0?.sid === s.id ? [hr0.name] : []), ...knights].join('、') : 'いない'}（${Oath.oathCap(g, s)}人まで）`);
+    if (Hero.sworn(g) && hr0?.sid === s.id) {
       const why = Work.unbindBlocker(g);
-      opts.push({ label: '縛めを解く', disabled: !!why, note: why ? `　― ${why}` : '（ふたたび年を取る身になる）', action: () => unbindDialog(g, ui) });
+      opts.push({ label: '誓いを解く', disabled: !!why, note: why ? `　― ${why}` : '（剣と鎧は聖堂に返す）', action: () => unbindDialog(g, ui) });
+    } else if (hr0 && hr0.age >= 15) {
+      const why = Work.swearBlocker(g, s);
+      const label = Hero.sworn(g) ? 'この聖堂で誓いを立て直す' : '誓いを立て、この集落を守る騎士になる';
+      opts.push({ label, disabled: !!why, note: why ? `　― ${why}` : Hero.sworn(g) ? '（仕える集落を移す）' : '', action: () => swearDialog(g, ui, s) });
     }
     const hr = Hero.heroOf(g);
     if (hr?.job === 'bellringer' && hr.sid === s.id) {
@@ -649,11 +646,11 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
   }
   if ((b.type === 'chapel' || b.type === 'house') && usable) {
     const commoner = !Hero.sworn(g);
-    // 時を流す（§26 D）：自分の家か、騎士なら縛られた聖堂で。
+    // 時を流す（§26 D）：自分の家で（騎士も同じ。§29）。
     const place = Hero.restPlace(g);
     if (place && place.id === b.id) opts.push({ label: '時を流す……', note: '（数年が過ぎる。流れる間のことには立ち会えない）', action: () => hooks.flow() });
     if (g.night && commoner) {
-      // 騎士でなければ、夜は家に籠もって朝を待てる（騎士は夜に休めない）。
+      // 騎士でなければ、夜は家に籠もって朝を待てる（騎士は夜は籠もらず守りに立つ誓い。§29）。
       opts.push({ label: '戸を閉ざして朝を待つ', note: '（家が破られれば、外へ放り出される）', action: () => { ui.closeModal(); hooks.shelter(b.id); } });
     } else {
       opts.push({
@@ -668,37 +665,31 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
   ui.dialog(bound ? def.name : `${s.name}の${def.name}`, body, opts);
 }
 
-/** 儀式の前に、手放す物を確かめる（§22 の表：騎士になる）。 */
+/** 誓いの前に、得る物と手放す物を確かめる（§22 の表：騎士になる。§29）。 */
 function swearDialog(g: Game, ui: UI, s: Settlement): void {
-  const r = Hero.heroOf(g)!;
-  ui.dialog('縛られる儀式', [
-    `${s.name}の聖堂に、その身を縛る。`,
-    '得る物：倒れても、鐘が鳴ればこの聖堂で目覚める。年を取らず、強い体と剣を得る。',
-    `手放す物：もう子を持てない。家族は年を取り、あなたは取らない。聖堂が崩れれば、倒れた時がそのまま最期になる。${r.spouseId != null ? '連れ合いとは、もう同じ時を生きられない。' : ''}`,
+  const again = Hero.sworn(g);
+  ui.dialog(again ? '誓いを立て直す' : '誓い', again ? [
+    `${g.home.name}の誓いを解き、${s.name}の聖堂で誓いを立て直す。`,
+    `${g.home.name}の聖堂の剣と鎧は返し、${s.name}の聖堂の物を授かる。これからは${s.name}に住み、${s.name}を守る。`,
+  ] : [
+    `${s.name}の聖堂で、この集落を守る誓いを立てる。`,
+    '得る物：聖堂に伝わる剣と鎧。「戦う」が伸びやすくなる。皆に頼られ、敬われる。',
+    '手放す物：独り身を守り、結ばれることも子を持つこともない。夜は籠もらず、門に立つ。この集落を夜に空けて被害が出れば、信頼を失う。群れや主には、真っ先に立たされる。',
+    '倒れれば、ほかの人と同じく、それが最期になる。',
   ], [
-    { label: '儀式を受ける', action: () => { const w = Work.startSwear(g, s); if (w) ui.toast(w); close(ui, g); } },
+    { label: again ? '誓いを立て直す' : '誓いを立てる', action: () => { const w = Work.startSwear(g, s); if (w) ui.toast(w); close(ui, g); } },
     { label: 'やめる', action: () => close(ui, g) },
   ], 1);
 }
 
 function unbindDialog(g: Game, ui: UI): void {
-  ui.dialog('縛めを解く', [
-    '聖堂との縛めを解けば、ふたたび年を取る身になる。',
-    '倒れれば、もう目覚めない。この聖堂には、騎士がいなくなる。',
+  ui.dialog('誓いを解く', [
+    '誓いを解けば、ふたたび人の暮らしに戻る。結ばれることも、夜に家へ籠もることもできる。',
+    '聖堂の剣と鎧は返す。この集落の守り手は、一人減る。',
   ], [
-    { label: '縛めを解く', action: () => { const w = Work.startUnbind(g); if (w) ui.toast(w); close(ui, g); } },
+    { label: '誓いを解く', action: () => { const w = Work.startUnbind(g); if (w) ui.toast(w); close(ui, g); } },
     { label: 'やめる', action: () => close(ui, g) },
   ], 1);
-}
-
-/** 掲示板で次に建てる物を示せるか（§26 I）：縛られた騎士はその集落で。騎士でない大人は、NPC の騎士のいない自分の集落で（「建てる」60 なら騎士がいても）。 */
-function canDirect(g: Game, s: Settlement): boolean {
-  if (s.id !== g.boundSid) return false;
-  if (Hero.sworn(g)) return true;
-  const r = Hero.heroOf(g);
-  if (!r || r.age < 15 || r.sid !== s.id) return false;
-  const n = g.npc(s.knightId);
-  return !(n && !n.gone) || skill(r, 'build') >= 60;
 }
 
 /** 務めを選ぶ（騎士でない大人。§26 E）。 */
@@ -721,10 +712,12 @@ export function jobBoard(g: Game, ui: UI, after?: () => void): void {
 }
 
 function settlementBoard(g: Game, ui: UI, s: Settlement): void {
-  const npc = g.npc(s.knightId);
+  const knights = Oath.knightsOf(g, s).map((n) => n.name);
+  const hr0 = Hero.heroOf(g);
+  const why = hr0 && Oath.distrusted(g, hr0) ? '（誓いを破ったあなたの言葉には、いまは誰も耳を貸さない。）' : '（ほかの集落の掲示板で示すには、「建てる」60 が要る。）';
   const body = [
-    `${s.name}の掲示板。何を建てるかは、この集落の住民が決めている。（頼み事ができるのは、縛られている集落だけだ。）`,
-    `${tier(g, s).name}・住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士 ${npc && !npc.gone ? npc.name : 'いない'}`,
+    `${s.name}の掲示板。何を建てるかは、この集落の住民が決めている。${why}`,
+    `${tier(g, s).name}・住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士 ${knights.length ? knights.join('、') : 'いない'}`,
     `蓄え：食料 ${Math.floor(s.stock.food)}・木材 ${Math.floor(s.stock.wood)}・石 ${Math.floor(s.stock.stone)}・鉄 ${Math.floor(s.stock.iron)}・薬草 ${Math.floor(s.stock.herb)}`,
   ];
   const un = Funeral.unburiedText(g, s);

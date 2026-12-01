@@ -1,10 +1,9 @@
-// 通しの流れ：遠征 → 倒れて落とす → 拾って持ち帰る → 鍛冶場で剣を打つ → 祭壇の主を討つ → 浄化（設計書 §5・§20）。
+// 通しの流れ：遠征 → 落として拾う → 持ち帰る → 鍛冶場で剣を打つ → 祭壇の主を討つ → 浄化（設計書 §5・§20）。
 // 一つ一つの決まりは rules/ で確かめる。ここでは、それらが一続きに繋がっているかだけを見る。
 import { expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Miasma from '../../src/game/miasma';
-import { dayLen } from '../../src/game/time';
-import { newGame, run, teleport, toDay, guard, fighter, walk, knockDown, guardsOf, finishCleanse } from '../helpers/game';
+import { newGame, run, teleport, toDay, guard, fighter, walk, guardsOf, finishCleanse } from '../helpers/game';
 
 const STEP = 1 / 30;
 
@@ -29,11 +28,9 @@ test('遠征から浄化まで、一続きに進められる', () => {
   }
   expect(Ex.carried(g)).toBe(Ex.CARRY_MAX);
 
-  // 昼に倒れて鉄を落とし、夕方に目覚めて拾いに戻り、持ち帰って納める。
-  expect(knockDown(g, ruin.id) || knockDown(g)).toBe(true);
+  // 鉄を落とし、拾い直して持ち帰り、納める（倒れれば一生が終わるので、倒れて落とす所は rules/knight.test.ts で見る）。
+  Ex.dropCarried(g);
   expect(g.drops).toHaveLength(1);
-  run(g, dayLen(g.clock.day) + 5, { step: STEP, keepKnight: false, until: () => !g.knight.dead });
-  expect(g.knight.dead).toBe(false);
   teleport(g, g.drops[0].x, g.drops[0].y);
   Ex.pickDrop(g, g.drops[0].id);
   const iron0 = g.home.stock.iron;
@@ -47,6 +44,8 @@ test('遠征から浄化まで、一続きに進められる', () => {
   g.home.priority = 'smithy';
   run(g, 300, { ...defend(), until: () => !!Ex.smithy(g, g.home) });
   expect(Ex.hasBlacksmith(g, g.home)).toBe(true);
+  // 聖堂の剣を返した者として、鉄の剣を打ってもらう（鍛冶場で打つところまでを見るため）。
+  g.knight.gear.sword = 0;
   Ex.orderForge(g, g.home, 'sword', 1);
   expect(run(g, 900, { ...defend(), until: () => g.knight.gear.sword === 1 })).toBe(true);
 

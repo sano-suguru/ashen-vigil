@@ -15,6 +15,7 @@ import { Rng } from '../core/rng';
 import * as Village from './village';
 import * as Residents from './residents';
 import * as Npc from './npc';
+import { swornCount } from './oath';
 import * as Funeral from './funeral';
 import { altarUp, FALL_ADD } from './miasma';
 
@@ -70,13 +71,12 @@ export function updateSeen(g: Game): void {
 }
 
 function snapshot(g: Game, s: Settlement): NonNullable<Settlement['seen']> {
-  const npc = g.npc(s.knightId);
   return {
     day: g.clock.day,
     pop: s.fallen ? 0 : g.rOf(s).length,
     tier: s.fallen ? '廃村' : Village.tier(g, s).name,
     watch: s.fallen ? 0 : watchCount(g, s),
-    knight: s.id === g.boundSid || (!!npc && !npc.gone),
+    knight: swornCount(g, s) > 0,
     fallen: s.fallen,
   };
 }
@@ -104,7 +104,7 @@ function createSettlement(g: Game, name: string | null, x: number, y: number, fo
   const k = kind ?? kindFor(biome, leader);
   const s: Settlement = {
     id: g.settlements.length, name: name ?? makeName(g, rng, x, y, k, biome), x, y, kind: k, biome, gates: makeGates(x, y, 0), ringLv: 0, foundedDay, fallen: false,
-    stock: { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 }, priority: null, forge: null, knightId: null,
+    stock: { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 }, priority: null, forge: null,
     raid: null, raidsSurvived: 0, nextPioneerDay: foundedDay + 6, nextMigrantDay: foundedDay + 3,
   };
   g.settlements.push(s);
@@ -293,10 +293,6 @@ export function fall(g: Game, s: Settlement): void {
     b.broken = true;
     b.hp = 0;
   }
-  // 縛られた騎士は、崩れた聖堂ではもう目覚めない。
-  const npc = g.npc(s.knightId);
-  if (npc && !npc.gone) Npc.lose(g, npc, `${s.name}が落ち、聖堂は崩れた。騎士${npc.name}は、もう目覚めない。`);
-  s.knightId = null;
   // 跡は廃村になる。蓄えの鉄は瓦礫に埋もれる。
   const rng = new Rng(g.world.seed ^ (s.id * 104729 + g.clock.day));
   const site = g.world.addSite('ruin', `${s.name}の跡`, s.x, s.y, 150, rng);
@@ -317,8 +313,7 @@ export function fall(g: Game, s: Settlement): void {
   g.addLog(`${s.name}は落ちた。最後の灯が消え、跡は廃村となった。`, 'death', true);
   g.markYear(1, `${s.name}が落ちた`);
   if (s.id === g.boundSid) {
-    g.banner = { text: `${s.name}は落ちた`, sub: '縛られた聖堂は崩れた。次に倒れる前に、別の聖堂で儀式を行え。', t: 0 };
-    if (g.knight.dead) g.endByChapel();
+    g.banner = { text: `${s.name}は落ちた`, sub: '最後の灯が消えた。生き延びた者は、ほかの集落を頼るしかない。', t: 0 };
   }
   g.checkFall();
 }

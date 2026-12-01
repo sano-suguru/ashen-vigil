@@ -11,7 +11,8 @@ import { dist } from '../core/math';
 import { dayLen, nightLen, seasonStart, calendarText, eraOf, AGE_DAYS } from './time';
 import { MILESTONE_AGES } from './milestones';
 import { SKILLS, SKILL_NAMES, skill, practice, JOB_SKILL } from './skills';
-import { chapelOf, chapelStanding, nearestSettlement } from './settlement';
+import { chapelOf, nearestSettlement } from './settlement';
+import { isKnight, oathRoom, swearerBlocker } from './oath';
 import { tier } from './village';
 import { BUILD_DEFS, isStanding } from './buildings';
 import { Rng } from '../core/rng';
@@ -73,8 +74,8 @@ export function blocker(g: Game): string | null {
   if (!r || !r.alive || k.dead) return '倒れている。';
   if (g.night) return '夜は流せない。穏やかな昼に、家で。';
   const place = Hero.restPlace(g);
-  if (!place) return Hero.sworn(g) ? '縛られた聖堂がない。' : '帰る家がない。';
-  if (dist(k.x, k.y, place.x, place.y) > 70) return Hero.sworn(g) ? '縛られた聖堂でなければ流せない。' : '自分の家でなければ流せない。';
+  if (!place) return '帰る家がない。';
+  if (dist(k.x, k.y, place.x, place.y) > 70) return '自分の家でなければ流せない。';
   if (k.corpse != null) return '亡骸を担いでいる。';
   if (g.undead.some((u) => u.deadT <= 0 && u.burnT <= 0 && dist(u.x, u.y, k.x, k.y) < 600)) return '近くに死者がいる。';
   if (r.infectedDay != null) return '感染している。';
@@ -112,7 +113,7 @@ export function yearsToNext(g: Game): number {
 /** 流せる年数の選択肢（56 歳を過ぎたら 1 年だけ）。 */
 export function choices(g: Game): { label: string; years: number }[] {
   const r = Hero.heroOf(g);
-  if (r && r.age >= 56 && !r.sworn) return [{ label: '一年が過ぎる', years: 1 }];
+  if (r && r.age >= 56) return [{ label: '一年が過ぎる', years: 1 }];
   const nx = yearsToNext(g);
   const out = [{ label: '一年が過ぎる', years: 1 }, { label: '三年が過ぎる', years: 3 }, { label: '五年が過ぎる', years: 5 }];
   if (![1, 3, 5].includes(nx)) out.push({ label: `次の節目まで（${nx}年）`, years: nx });
@@ -213,10 +214,7 @@ function onDawn(g: Game, f: FlowState): void {
   if (main) practice(g, r, main, 150);
   // 自分の集落が落ちた（自分しか残っていない）：逃げ延びた一人として、近くの集落へ。
   const s = g.settlement(r.sid);
-  if (!Hero.sworn(g) && s && !s.fallen && g.rOf(s).filter((o) => o.id !== r.id).length === 0) flee(g, r, s, f);
-  if (Hero.sworn(g) && g.home.fallen && !f.stop) {
-    f.stop = { kind: 'rite', text: `${g.home.name}は落ち、縛られた聖堂は崩れた。次に倒れる前に、別の聖堂で儀式を行わねばならない。` };
-  }
+  if (s && !s.fallen && g.rOf(s).filter((o) => o.id !== r.id).length === 0) flee(g, r, s, f);
   if (f.stop) return;
   // 老いの最期：老衰の見込みが来たら（residents.ageUp が最期の日を決める）止めて、最期の一日を自分で迎える。
   if (g.life.lastDay === g.clock.day) { f.stop = { kind: 'oldage', text: `${r.name}の体は、もう長くはもたない。今日が最期の一日になるだろう。` }; return; }
@@ -227,11 +225,11 @@ function onDawn(g: Game, f: FlowState): void {
   // 子の誕生。
   const baby = r.children.map((id) => g.resident(id)).find((c) => c && c.alive && (c.bornDay ?? -1e9) > f.startDay && !f.snap.family.has(c.id));
   if (baby) { f.stop = { kind: 'birth', rid: baby.id, text: `子が生まれた。名は${baby.name}。` }; return; }
-  // 騎士の儀式の機会：自分の集落の騎士がいなくなった（§26 D）。
+  // 誓いの機会：自分の集落の騎士がいなくなり、聖堂に空きがある（§26 D・§29）。
   const riteKey = s ? `${s.id}:${s.knightGoneDay ?? 0}` : '';
-  if (!Hero.sworn(g) && r.age >= 15 && s && !s.fallen && chapelStanding(g, s) && !knightOf(g, s) && !(g.life.riteSeen ?? []).includes(riteKey)) {
+  if (!isKnight(r) && s && !s.fallen && oathRoom(g, s) && !swearerBlocker(g, r) && !(g.life.riteSeen ?? []).includes(riteKey)) {
     g.life.riteSeen = [...(g.life.riteSeen ?? []), riteKey];
-    f.stop = { kind: 'rite', text: `${s.name}の聖堂に、縛られた騎士がいなくなった。儀式を行えば、その聖堂に縛られる騎士になれる。` };
+    f.stop = { kind: 'rite', text: `${s.name}の聖堂に、仕える騎士の空きがある。誓いを立てれば、騎士としてこの集落を守れる。` };
     return;
   }
   // 結婚の申し出（年に一度ほど）。
@@ -239,10 +237,6 @@ function onDawn(g: Game, f: FlowState): void {
   if (prop) { g.life.proposalDay = g.clock.day; f.stop = { kind: 'proposal', rid: prop.id, text: `${prop.name}（${Math.floor(prop.age)}歳）が、連れ合いにと申し出てきた。` }; return; }
 }
 
-function knightOf(g: Game, s: Settlement): boolean {
-  const n = g.npc(s.knightId);
-  return !!n && !n.gone;
-}
 
 function childSkill(g: Game, r: Resident): SkillId | undefined {
   const p = r.parents.map((id) => (id == null ? undefined : g.resident(id))).find((o) => o?.alive);
@@ -273,7 +267,7 @@ function flee(g: Game, r: Resident, s: Settlement, f: FlowState): void {
 
 /** 結婚の申し出：同じ集落の、連れ合いのいない年の近い大人から（年に一度ほど）。§26 B。 */
 export function proposal(g: Game, r: Resident): Resident | undefined {
-  if (r.sworn || r.vow || r.spouseId != null || r.age < 17 || r.age > 50 || r.sid < 0) return undefined;
+  if (isKnight(r) || r.vow || r.spouseId != null || r.age < 17 || r.age > 50 || r.sid < 0) return undefined;
   // 三年（年齢）に一度ほど。断った後も、しばらくは来ない。
   if (g.clock.day < (g.life.proposalDay ?? -99) + 3 * yearDays(g)) return undefined;
   const rng = new Rng((g.world.seed ^ r.id * 40503) + g.clock.day * 31);
@@ -282,7 +276,7 @@ export function proposal(g: Game, r: Resident): Resident | undefined {
   if (!s) return undefined;
   // 墓守は避けられる（申し出が来にくい）。
   if (r.job === 'gravekeeper' && rng.chance(0.5)) return undefined;
-  const pool = g.rOf(s).filter((o) => o !== r && o.sex !== r.sex && o.spouseId == null && o.age >= 17 && Math.abs(o.age - r.age) < 12 && !o.sworn && !r.parents.includes(o.id) && !o.parents.some((p) => p != null && r.parents.includes(p)));
+  const pool = g.rOf(s).filter((o) => o !== r && o.sex !== r.sex && o.spouseId == null && o.age >= 17 && Math.abs(o.age - r.age) < 12 && !isKnight(o) && !r.parents.includes(o.id) && !o.parents.some((p) => p != null && r.parents.includes(p)));
   return pool.length ? pool[rng.int(0, pool.length - 1)] : undefined;
 }
 
@@ -362,8 +356,7 @@ export function newborn(g: Game, force?: Exclude<import('./types').BirthKind, 'l
   const dead = g.resident(g.lifeOver?.rid ?? null);
   const rng = new Rng((g.world.seed ^ 0x2f6e2b1) + g.clock.day * 7 + (dead?.id ?? 0));
   let kind = force ?? Birth.draw(g, rng, false);
-  // 生まれつき縛られた者は、生まれてすぐ騎士として立つ（15 歳の姿で）。
-  const r = Birth.realize(g, kind, kind === 'bound' ? 15 : 0, rng);
+  const r = Birth.realize(g, kind, 0, rng);
   if (dead && dead.kit && dead.kit.relics.length) {
     // 他人には形見は渡らない：祭壇の跡に返る……のではなく、亡骸と共に葬られる。
   }
@@ -402,7 +395,7 @@ export function marry(g: Game, r: Resident, o: Resident): void {
 
 /** 連れ合いに申し込めるか。 */
 export function canPropose(_g: Game, r: Resident, o: Resident): boolean {
-  if (r.sworn || o.sworn || r.vow || o.vow || r.spouseId != null || o.spouseId != null) return false;
+  if (isKnight(r) || isKnight(o) || r.vow || o.vow || r.spouseId != null || o.spouseId != null) return false;
   if (r.age < 17 || o.age < 17 || r.sex === o.sex || Math.abs(r.age - o.age) >= 15) return false;
   if (r.sid !== o.sid || o.trip || !o.alive) return false;
   if (r.parents.includes(o.id) || o.parents.includes(r.id)) return false;

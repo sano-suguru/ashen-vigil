@@ -690,7 +690,7 @@ export class Renderer {
 
     // 住民。
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || !inView(r.x, r.y)) continue;
+      if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !inView(r.x, r.y)) continue;
       list.push({ key: keyOf(r.x, r.y), draw: () => this.drawResident(g, r, ex) });
     }
 
@@ -982,9 +982,9 @@ export class Renderer {
     else if (k.moving) pose = 'walk';
     if (k.offhand === 'torch' && pose !== 'walk' && pose !== 'attack') frame = Math.floor(time * 8);
     if (k.channel && !k.dead) { pose = 'block'; frame = 0; }
-    // 騎士でない主人公は、その人の姿のまま（§26）。
+    // 騎士でない主人公は、その人の姿のまま（§26）。騎士は聖堂の剣と鎧の姿。
     const hr = g.resident(k.rid ?? null);
-    const sp = hr && k.sworn === false
+    const sp = hr && hr.job !== 'knight'
       ? heroSprite(hr.look, k.offhand, Hero.weaponOf(g).kind, this.cam.dirOf(k.facing), pose, frame, k.gear.armor, hr.infectedDay != null)
       : knightSprite(k.offhand, this.cam.dirOf(k.facing), pose, frame, k.gear);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;

@@ -124,8 +124,10 @@ export interface Resident {
   /** 司祭が最後に清めに出向いた日（§20）。 */
   cleanseDay?: number;
   // ---- 第6段階（設計書 §26） ----
-  /** 聖堂に縛られた騎士（集落の人数に数えない。仕事・結婚・夜襲の的から外れる）。 */
-  sworn?: boolean;
+  /** 誓いを立てた時に授かった聖堂の剣と鎧の、前の段（誓いを解く時に戻す。§29）。 */
+  oathGear?: { sword?: number; armor?: number };
+  /** 誓いを破って信頼を失っている日（この日まで。§29）。 */
+  distrustUntil?: number;
   /** 技 0..100。 */
   skills?: Partial<Record<SkillId, number>>;
   /** 生まれ（主人公として生まれた・選ばれた時）。 */
@@ -166,7 +168,7 @@ export type SkillId = 'farm' | 'gather' | 'hunt' | 'build' | 'smith' | 'heal' | 
 /** 何を大事にするか（節目の問いの答え。§26 K）。 */
 export type ValueId = 'family' | 'faith' | 'duty' | 'wander';
 /** 生まれ（設計書 §26 A）。 */
-export type BirthKind = 'farmer' | 'hunter' | 'gatherer' | 'carpenter' | 'priest' | 'apprentice' | 'pioneer' | 'orphan' | 'infected' | 'foundling' | 'scion' | 'bound' | 'legacy';
+export type BirthKind = 'farmer' | 'hunter' | 'gatherer' | 'carpenter' | 'priest' | 'apprentice' | 'pioneer' | 'orphan' | 'infected' | 'foundling' | 'scion' | 'legacy';
 
 /** 亡骸の行く末：埋葬・火葬・起き上がって討たれた・起き上がって崩れた（朝日・数字の夜）。 */
 export type RestKind = 'buried' | 'burned' | 'slain' | 'risen';
@@ -445,7 +447,7 @@ export interface Knight {
   dodgeVy: number;
   moving: boolean;
   anim: number;
-  /** 倒れて聖堂で目覚めるのを待っている。 */
+  /** 倒れた（一生が終わり、振り返りを待っている）。 */
   dead: boolean;
   eatCd: number;
   healedDay: number;
@@ -455,9 +457,6 @@ export interface Knight {
   gear: Gear;
   /** 手を動かしている作業（漁る・祭壇を壊す）。動くと止まる。 */
   channel: Channel | null;
-  /** 倒れた日と、昼に倒れたか（昼なら夕方に目覚める）。 */
-  downDay: number;
-  downByDay: boolean;
   /** 特別な場所で手に入れた武具と、いま使っている物（設計書 §17）。 */
   relics: RelicId[];
   equip: { sword: RelicId | null; armor: RelicId | null; shield: RelicId | null };
@@ -468,8 +467,6 @@ export interface Knight {
   // ---- 第6段階（設計書 §26）：主人公の体 ----
   /** 乗り移っている住民 ID。 */
   rid?: number;
-  /** 聖堂に縛られた騎士として生きている（不死・倒れても聖堂で目覚める）。 */
-  sworn?: boolean;
   /** 家の中で夜を明かしている（建物 ID）。 */
   inside?: number | null;
 }
@@ -484,7 +481,7 @@ export type GearSlot = keyof Gear;
 
 export interface Channel {
   /** 第6段階で、住民の仕事（§26 E）を足した：耕す・刈る・伐る・割る・捌く・建てる・打つ・手当て・弔う・清める・見守る・鐘。 */
-  kind: 'salvage' | 'altar' | 'rite' | 'herb' | 'tend' | 'harvest' | 'chop' | 'mine' | 'butcher' | 'build' | 'forge' | 'tendwound' | 'bury' | 'cleanse' | 'keep' | 'bell' | 'unbind' | 'swear';
+  kind: 'salvage' | 'altar' | 'herb' | 'tend' | 'harvest' | 'chop' | 'mine' | 'butcher' | 'build' | 'forge' | 'tendwound' | 'bury' | 'cleanse' | 'keep' | 'bell' | 'unbind' | 'swear';
   /** 打つ物（forge）。 */
   slot?: GearSlot;
   level?: number;
@@ -643,8 +640,8 @@ export interface Settlement {
   /** 集落の土地の種類。 */
   biome: number;
   gates: Gate[];
-  /** 柵の輪の段（RING_RADII の添え字）。古い保存には無く、その時は最も広い輪。 */
-  ringLv?: number;
+  /** 柵の輪の段（RING_RADII の添え字）。 */
+  ringLv: number;
   /** 外へ広げている最中の輪の段。 */
   ringGrow?: number;
   /** 建てたい物の置き場所が見つからなかった（輪を広げるきっかけ）。 */
@@ -655,12 +652,10 @@ export interface Settlement {
   /** 落ちた跡が廃村になった時の場所 ID。 */
   ruinSiteId?: number;
   stock: Stock;
-  /** 騎士が掲示板で選んだ、次に建てる物（縛られている集落のみ）。 */
+  /** 騎士が掲示板で選んだ、次に建てる物（主人公の集落のみ）。 */
   priority: BuildingType | null;
   /** 鍛冶屋が騎士のために打っている物。 */
   forge: ForgeOrder | null;
-  /** 縛られている NPC の騎士（いなければ null）。 */
-  knightId: number | null;
   /** 今夜の襲撃。 */
   raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean } | null;
   raidsSurvived: number;
@@ -677,7 +672,13 @@ export interface Settlement {
   belledDay?: number;
   /** 夜襲で人を失った日（§15 の 6：大きな被害の後は、しばらく襲撃が和らぐ）。 */
   lossDay?: number;
-  /** 縛られた騎士がいなくなった日（§26：儀式の機会）。 */
+  /** 夜に建物が破られた日（騎士が誓いを破ったかを確かめるのに使う。§29）。 */
+  harmDay?: number;
+  /** 最後に誰かがこの聖堂で誓いを立てた日（§29）。 */
+  oathDay?: number;
+  /** 騎士のいない集落の見張りが、最後に祭壇に挑んだ日（§29）。 */
+  watchAssaultDay?: number;
+  /** 騎士がいなくなった日（§26：誓いの機会）。 */
   knightGoneDay?: number;
 }
 
@@ -705,11 +706,11 @@ export interface FallRecord {
   peak: number;
 }
 
-/** 聖堂に縛られた NPC の騎士。設計書 §5・§14。 */
+/** NPC の騎士（聖堂で誓いを立てた住民の体）。設計書 §14・§29。 */
 export interface NpcKnight {
   id: number;
   name: string;
-  /** 縛られている集落。 */
+  /** 誓った集落。 */
   sid: number;
   x: number;
   y: number;
@@ -723,9 +724,9 @@ export interface NpcKnight {
   cooldown: number;
   anim: number;
   moving: boolean;
+  /** 倒れた（その場で死ぬ。§29：もう目覚めない）。 */
   dead: boolean;
-  downByDay: boolean;
-  /** 二度と戻らない。 */
+  /** 二度と戻らない（dead と同じ時に立つ）。 */
   gone: boolean;
   gear: Gear;
   /** 昼に番人を減らしに行く場所 ID（なければ -1）。 */
