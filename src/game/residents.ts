@@ -3,7 +3,7 @@ import type { Game } from './game';
 import type { Resident, Task, TaskKind, Building, Resource, Settlement } from './types';
 import type { Job } from '../art/kinds';
 import { dist, angleDiff } from '../core/math';
-import { findPath, cellCenter, residentPassable } from '../world/nav';
+import { findPath, cellCenter, residentPassable, standCell } from '../world/nav';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { chooseConstruction, repairCost } from './village';
 import { chapelOf } from './settlement';
@@ -77,17 +77,45 @@ function keepPath(g: Game, pathFor: string | undefined, x: number, y: number, d:
   return dist(Number(p[0]), Number(p[1]), x, y) < Math.max(16, d / 4);
 }
 
-/** 目的地へ歩く。着いたら true。 */
+/** これだけの秒数、行き先へ近づけなければ、その仕事を諦める（設計書 §31）。 */
+export const GIVE_UP_SEC = 12;
+
+/** 歩みの覚え（保存しない。読み込み直せば数え直す）。 */
+interface WalkMem {
+  task: Task | null;
+  tx: number;
+  ty: number;
+  /** これまでで一番近づいた距離と、一番短かった残りの道。 */
+  best: number;
+  bestLen: number;
+  /** 近づけないまま過ぎた秒数。 */
+  t: number;
+}
+const walkMem = new WeakMap<Resident, WalkMem>();
+
+/**
+ * 目的地へ歩く。着いたら true。
+ * 行き先が建物の中など立てない所なら、道探しが代わりに目指す近くの格子に入れば着いたとみなす。
+ * 長く（GIVE_UP_SEC 秒）近づけなければ、仕事を諦めて（r.task を空にして）false を返す。
+ * 建物や柵はすり抜けない。戸口に入る時は、近くの格子に着いた所で enter が戸口へ移す（設計書 §31）。
+ */
 export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _allowOwner = -1, near = 4): boolean {
   const d = dist(r.x, r.y, x, y);
   if (d <= near) {
     r.moving = false;
+    walkMem.delete(r);
     return true;
   }
-  const key = `${Math.round(x)},${Math.round(y)},${g.world.navVersion}`;
+  let m = walkMem.get(r);
+  if (!m || m.task !== r.task || dist(m.tx, m.ty, x, y) > 16) {
+    m = { task: r.task, tx: x, ty: y, best: d, bestLen: Infinity, t: 0 };
+    walkMem.set(r, m);
+  }
+  const w = g.world;
+  const key = `${Math.round(x)},${Math.round(y)},${w.navVersion}`;
   if (r.pathFor !== key && !keepPath(g, r.pathFor, x, y, d)) {
     r.pathFor = key;
-    const p = findPath(g.world, r.x, r.y, x, y);
+    const p = findPath(w, r.x, r.y, x, y);
     r.path = p ?? [];
     r.pathFail = p ? 0 : (r.pathFail ?? 0) + 1;
   }
@@ -97,7 +125,33 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _
     if (dist(r.x, r.y, c.x, c.y) < 3) r.path.shift();
     else { tx = c.x; ty = c.y; break; }
   }
-  const sp = speedOf(r) * dt * g.world.walkMul(r.x, r.y);
+  if (!r.path.length && !residentPassable(w, w.cellOf(x, y))) {
+    // 行き先は立てない所。代わりの格子に入っていれば着いた。
+    const k = w.cellOf(r.x, r.y);
+    if (k === standCell(w, x, y)) {
+      r.moving = false;
+      walkMem.delete(r);
+      return true;
+    }
+  }
+  // 近づいているか。残りの道が短くなるか、行き先に近づけば、進んでいる。
+  if (d < m.best - 2 || (r.path.length && r.path.length < m.bestLen)) {
+    m.best = Math.min(m.best, d);
+    if (r.path.length) m.bestLen = Math.min(m.bestLen, r.path.length);
+    m.t = 0;
+  } else {
+    m.t += dt;
+    if (m.t > GIVE_UP_SEC) {
+      walkMem.delete(r);
+      if (r.task === m.task) r.task = null;
+      r.path = [];
+      r.pathFor = '';
+      r.pathFail = 0;
+      r.moving = false;
+      return false;
+    }
+  }
+  const sp = speedOf(r) * dt * w.walkMul(r.x, r.y);
   const dx = tx - r.x, dy = ty - r.y;
   const l = Math.hypot(dx, dy) || 1;
   const step = Math.min(sp, l);
@@ -105,17 +159,13 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _
   moveFriendly(g, r, (dx / l) * step, (dy / l) * step);
   const moved = Math.hypot(r.x - ox, r.y - oy) > step * 0.4;
   if (!moved) {
-    if (d < 14) {
-      // 最後の一歩（扉の中など）は当たり判定なしで寄せる。
-      r.x += (dx / l) * step;
-      r.y += (dy / l) * step;
-    } else {
-      // 角に引っかかったら、いまの格子の中心へ寄ってから道を引き直す。
-      const c = cellCenter(g.world.cellOf(r.x, r.y));
-      const cx = c.x - r.x, cy = c.y - r.y, cl = Math.hypot(cx, cy);
-      if (cl > 0.5) { r.x += (cx / cl) * Math.min(step, cl); r.y += (cy / cl) * Math.min(step, cl); }
-      r.pathFor = '';
-    }
+    // 角に引っかかったら、いまの格子の中心へ寄ってから道を引き直す。
+    const c = cellCenter(w.cellOf(r.x, r.y));
+    const cx = c.x - r.x, cy = c.y - r.y, cl = Math.hypot(cx, cy);
+    if (cl > 0.5) { r.x += (cx / cl) * Math.min(step, cl); r.y += (cy / cl) * Math.min(step, cl); }
+    // 道が見つからなかった後は引き直さず、数えるだけにする（また見つからず、重いだけ）。
+    if (r.pathFail) r.pathFail++;
+    else r.pathFor = '';
   }
   r.moving = true;
   r.anim += dt * 6;
@@ -412,10 +462,24 @@ function pickDayTask(g: Game, r: Resident): void {
   // 子ども・老人・手の空いた者は、村の中をぶらつく。
   const home = g.building(r.homeId) ?? chapelOf(g, s);
   const cx = home ? home.doorX : s.x, cy = home ? home.doorY : s.y;
-  const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(10, r.age < 15 ? 90 : 60);
-  let x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
-  if (dist(x, y, s.x, s.y) > ringR(s) - 20) { x = s.x; y = s.y + 40; }
-  setTask(r, 'wander', x, y);
+  const far = r.age < 15 ? 90 : 60;
+  const p = standSpotNear(g, () => {
+    const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(10, far);
+    return { x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d };
+  }, (x, y) => dist(x, y, s.x, s.y) <= ringR(s) - 20) ?? { x: s.x, y: s.y + 40 };
+  setTask(r, 'wander', p.x, p.y);
+}
+
+/**
+ * うろつく行き先：pick で選んだ点のうち、人が立てる所（建物の中や柵の上でない所）。設計書 §31。
+ * 何度か選び直しても見つからなければ null。
+ */
+function standSpotNear(g: Game, pick: () => { x: number; y: number }, ok: (x: number, y: number) => boolean = () => true): { x: number; y: number } | null {
+  for (let i = 0; i < 8; i++) {
+    const p = pick();
+    if (canStand(g, p.x, p.y) && ok(p.x, p.y)) return p;
+  }
+  return null;
 }
 
 const warned = new Set<string>();
@@ -955,7 +1019,9 @@ function runUpgrade(g: Game, r: Resident, b: Building, dt: number): void {
 
 function idleFor(g: Game, r: Resident): void {
   const home = g.building(r.homeId) ?? chapelOf(g, sOf(g, r));
-  if (home) setTask(r, 'wander', home.doorX + g.rng.range(-20, 20), home.doorY + g.rng.range(5, 25));
+  if (!home) return;
+  const p = standSpotNear(g, () => ({ x: home.doorX + g.rng.range(-20, 20), y: home.doorY + g.rng.range(5, 25) })) ?? { x: home.doorX, y: home.doorY };
+  setTask(r, 'wander', p.x, p.y);
 }
 
 function carryHome(g: Game, r: Resident, dt: number): void {
