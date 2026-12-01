@@ -117,9 +117,10 @@ export function walk(g: Game, mx: number, my: number, aim?: { x: number; y: numb
   return { mx, my, aimX: aim?.x ?? g.knight.x + mx * 10, aimY: aim?.y ?? g.knight.y + my * 10, attack: false, block: false, dodge: false, swap: false };
 }
 
-/** 近くの敵（または target）へ向かって斬る入力を作る。瓦礫や木に引っかかったら横へよける。 */
+/** 近くの敵（または target）へ向かって斬る入力を作る。廃墟や岩に引っかかったら、横へ回り込む。
+ * （住民の道探しは物をすり抜けるので、騎士の回り込みには使えない。） */
 export function fighter(g: Game, target?: () => { x: number; y: number } | null, step = STEP): () => KnightInput {
-  const stuck = { t: 0, x: 0, y: 0, side: 0 };
+  const st = { clock: 0, check: 0, x: 0, y: 0, until: 0, side: 1 };
   return () => {
     const k = g.knight;
     let t = target?.() ?? null;
@@ -133,14 +134,20 @@ export function fighter(g: Game, target?: () => { x: number; y: number } | null,
     }
     if (!t) return idle(g);
     const dx = t.x - k.x, dy = t.y - k.y, l = Math.hypot(dx, dy);
-    stuck.t += step;
-    if (stuck.t > 1) {
-      if (l > 34 && Math.hypot(k.x - stuck.x, k.y - stuck.y) < 6) stuck.side = stuck.side ? 0 : 1.2;
-      else if (stuck.side) stuck.side = Math.max(0, stuck.side - 1);
-      stuck.t = 0; stuck.x = k.x; stuck.y = k.y;
+    st.clock += step;
+    if (st.clock - st.check > 1) {
+      // 一秒たっても動けていなければ、横へ 1.5 秒回り込む。回り込みの最中にまた詰まったら、反対の側へ。
+      if (l > 34 && Math.hypot(k.x - st.x, k.y - st.y) < 6) {
+        if (st.clock < st.until) st.side = -st.side;
+        st.until = st.clock + 1.5;
+      }
+      st.check = st.clock; st.x = k.x; st.y = k.y;
     }
     let mx = l > 24 ? dx / l : 0, my = l > 24 ? dy / l : 0;
-    if (stuck.side) [mx, my] = [mx * 0.3 - my, my * 0.3 + mx];
+    if (st.clock < st.until && l > 34) {
+      const [a, b] = [mx, my];
+      [mx, my] = [-b * st.side + a * 0.25, a * st.side + b * 0.25];
+    }
     return { mx, my, aimX: t.x, aimY: t.y, attack: l < 34 && k.stamina > 30, block: false, dodge: false, swap: false };
   };
 }

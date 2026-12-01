@@ -5,7 +5,8 @@
 import type { Game } from './game';
 import type { Settlement, RaidSize, Resident, Building } from './types';
 import { dist } from '../core/math';
-import { DETAIL_NEAR, DETAIL_FAR, MAX_SETTLEMENTS, RING_SEGMENTS } from './constants';
+import { DETAIL_NEAR, DETAIL_FAR, MAX_SETTLEMENTS } from './constants';
+import { ringLv, ringSegs } from './ring';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { seasonOf } from './time';
 import * as Village from './village';
@@ -212,7 +213,7 @@ export function defenseOf(g: Game, s: Settlement): number {
   const braziers = own.filter((b) => b.type === 'brazier' && isStanding(b)).length;
   const npc = g.npc(s.knightId);
   const adults = g.rOf(s).filter((r) => r.age >= 15).length;
-  let d = 2 + adults * 0.4 + watch * (sm >= 2 ? 3 : 2) + (ring ? 5 : 0) + (stone / RING_SEGMENTS) * 10 + towers * 1.5 + braziers * 0.4;
+  let d = 2 + adults * 0.4 + watch * (sm >= 2 ? 3 : 2) + (ring ? 5 : 0) + (stone / ringSegs(ringLv(s))) * 10 + towers * 1.5 + braziers * 0.4;
   if (npc && !npc.dead && !npc.gone) d += 9;
   if (s.id === g.boundSid && !g.knight.dead) d += 6;
   return d;

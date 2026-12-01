@@ -13,7 +13,7 @@ import { forgeMul } from './character';
 import { reveal } from './lore';
 import type { UndeadKind } from '../art/pixels';
 import { dist } from '../core/math';
-import { RING_R } from './constants';
+import { FIELD_R } from './constants';
 import { isStanding } from './buildings';
 import { chapelOf, chapelStanding, inRing } from './settlement';
 import { N_FREE, IRON_PER_PILE } from '../world/world';
@@ -595,7 +595,7 @@ export function onLordDown(g: Game, u: Undead): void {
 /** 柵の外の畑（浄化した場所に作った物）か。 */
 export function isOutsideFarm(g: Game, b: Building): boolean {
   const s = g.settlement(b.sid);
-  return b.type === 'farm' && !!s && dist(b.x, b.y, s.x, s.y) > RING_R + 20;
+  return b.type === 'farm' && !!s && dist(b.x, b.y, s.x, s.y) > FIELD_R;
 }
 
 /** 夜明け：昨夜その集落にアンデッドが来ていれば、柵の外の畑が荒らされることがある。 */

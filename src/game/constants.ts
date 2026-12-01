@@ -17,8 +17,14 @@ export const BUILDING_SCALE = 2.5;
 /** 木・岩などの物を描く倍率。 */
 export const PROP_SCALE: Record<string, number> = { tree: 1.35, stump: 1.35, rock: 1.3, bush: 1.2, gravestone: 1.3, ruin: 2.5, altar: 2.5, cliff: 1.5, herb: 1.2, landmark: 2.5, townmark: 2.5, wreck: 1.3 };
 
-export const RING_R = 250;
+/** 集落の土地の広さ（柵の輪が最も広がった時の半径）。世界の置き方はこれで決める。 */
+export const RING_R = 330;
+/** 柵の輪の段ごとの半径。小さく始まり、手狭になると外へ広げる（設計書 §6）。 */
+export const RING_RADII = [200, 265, 330];
+/** 最も広い輪の区画の数。 */
 export const RING_SEGMENTS = 32;
+/** 畑と墓地は、柵の外のこの広さまで（集落の田畑。ここまでは夜に荒らされない）。 */
+export const FIELD_R = RING_R + 80;
 
 /** 季節ごとの昼と夜の長さ（秒）。春・夏・秋・冬。 */
 export const DAY_LEN = [360, 420, 360, 240];

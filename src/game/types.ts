@@ -34,6 +34,8 @@ export interface Building {
   broken: boolean;
   /** 柵の輪の何番目か（壁のみ）。 */
   ring?: number;
+  /** 柵・石壁がどの段の輪の物か。 */
+  ringLv?: number;
   /** 畑の育ち具合 0..1。 */
   growth?: number;
   /** 中にいる住民。 */
@@ -592,6 +594,12 @@ export interface Settlement {
   /** 集落の土地の種類。 */
   biome: number;
   gates: Gate[];
+  /** 柵の輪の段（RING_RADII の添え字）。古い保存には無く、その時は最も広い輪。 */
+  ringLv?: number;
+  /** 外へ広げている最中の輪の段。 */
+  ringGrow?: number;
+  /** 建てたい物の置き場所が見つからなかった（輪を広げるきっかけ）。 */
+  cramped?: boolean;
   foundedDay: number;
   fallen: boolean;
   fallenDay?: number;

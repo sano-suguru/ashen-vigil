@@ -6,7 +6,8 @@
 // 集落の誕生・陥落で後から変わる地面と場所（廃村）は、Game が保存して読み込み時に描き直す。
 import { Rng, fbm, valueNoise } from '../core/rng';
 import { dist, segDist, clamp } from '../core/math';
-import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H, RING_R, RING_SEGMENTS } from '../game/constants';
+import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H, RING_R, RING_RADII, FIELD_R } from '../game/constants';
+import { makeGates as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch } from '../game/types';
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
 import { Terrain, TCELL, TW, TH, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
@@ -57,19 +58,9 @@ export const LANDMARKS: SpecialId[] = [...SPECIAL_IDS, 'knightgrave', 'origin'];
 export type GraveForm = 'rows' | 'grove' | 'sunken' | 'ossuary' | 'charred';
 
 /** 集落の門（東西に一つずつ）。 */
-export function makeGates(x: number, y: number): Gate[] {
-  const gates: Gate[] = [];
-  for (const target of [0, Math.PI]) {
-    let best = 0, bd = 1e9;
-    for (let i = 0; i < RING_SEGMENTS; i++) {
-      const a = ((i + 0.5) / RING_SEGMENTS) * Math.PI * 2;
-      const d = Math.abs(Math.atan2(Math.sin(a - target), Math.cos(a - target)));
-      if (d < bd) { bd = d; best = i; }
-    }
-    const a = ((best + 0.5) / RING_SEGMENTS) * Math.PI * 2;
-    gates.push({ ring: best, angle: a, x: x + Math.cos(a) * RING_R, y: y + Math.sin(a) * RING_R });
-  }
-  return gates;
+/** 集落の門（東西に一つずつ）。lv は柵の輪の段（既定は最も広い輪。道を引く時に使う）。 */
+export function makeGates(x: number, y: number, lv = RING_RADII.length - 1): Gate[] {
+  return ringGates(x, y, lv);
 }
 
 interface River {
@@ -551,7 +542,8 @@ export class World {
     const bTown = byBattle[0] ?? towns[0];
     const battleName = `${bTown.name}の${rng.pick(['野', '原', '平原'])}`;
     // 名のある騎士 2〜4 人（§18）：墓の騎士 1・戦死 1〜2・行方知れず 0〜1・町と共に倒れた 0〜1。それぞれ別の町を守っていた。
-    const knightCount = weighted(rng, [[2, 3], [3, 5], [4, 2]]);
+    // 人数は種だけで決める（地形や置き方の作りが変わっても、出やすさが崩れないように）。
+    const knightCount = weighted(new Rng(Math.imul(this.seed, 2654435761) ^ 0x6b1d7a3), [[2, 3], [3, 5], [4, 2]]);
     let fates: KnightFate[];
     if (this.genVersion >= 5) {
       // 第5段階：人数の出やすさ（§18）は変えず、3 人・4 人の世界には必ず行方知れずの騎士を出す（約 7 割。§20）。
@@ -1260,7 +1252,7 @@ export class World {
   /** 集落を開いた所：地面を村の土にし、輪の中の木や岩を片付ける。 */
   openSettlement(x: number, y: number): void {
     this.paintDisc(x, y, RING_R + 6, G_VILLAGE);
-    this.clearAround(x, y, RING_R + 12);
+    this.clearAround(x, y, FIELD_R + 12); // 柵の外の田畑の分も
   }
 
   /** 落ちた集落の跡：地面を灰にする。 */
