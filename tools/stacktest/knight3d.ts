@@ -276,3 +276,27 @@ function dot(a: V3, b: V3): number { return a[0] * b[0] + a[1] * b[1] + a[2] * b
 function cross(a: V3, b: V3): V3 { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
 function norm(v: V3): V3 { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
 function scale(v: V3, k: number): V3 { return [v[0] * k, v[1] * k, v[2] * k]; }
+
+/**
+ * 騎士の亡骸（ドット絵の knightCorpseSprite）：倒れの姿の立体を、亡骸の色（錆びた茶の鎧・色の抜けた陣羽織と飾り布・
+ * 茶ばんだ刃。knight.ts の CORPSE_PAL）に替える。色の灰への寄せ（#6c6a64 へ 2 割 2 分）は焼く時の tint。
+ */
+export function knightCorpse(r = 1): Model {
+  const key = `corpse:${r}`;
+  let m = cache.get(key);
+  if (!m) {
+    const src = knight('shield', 'down', 0, r);
+    const mats = MATS.slice();
+    mats[IRON] = { r: R(0x6c5a4c, 0x4a3c33, 0x352b25, 0x221c18) };
+    mats[IRON_HI] = { r: R(0x7a6656, 0x5a4a3e, 0x3e3229, 0x28201a) };
+    mats[TAB] = { r: R(0x4a3a34, 0x3a2e2a, 0x2a2220, 0x1c1715) }; // 盾の面・縁・十字は替えない（ドット絵も盾は騎士のまま）
+    mats[PLUME] = { r: R(0x6a5a50, 0x544840, 0x3e3530, 0x2a2420) };
+    mats[BLADE] = { r: R(0x8c7a66, 0x8c7a66, 0x6e5e4e, 0x4e4238) };
+    mats[BLADE_TIP] = { r: R(0x6e5e4e, 0x6e5e4e, 0x4e4238, 0x3a3029) };
+    m = new Model(src.r, mats, src.w / 2 / src.r, src.h / src.r);
+    m.mat.set(src.mat); m.thin.set(src.thin); m.part.set(src.part);
+    m.features.push(...src.features);
+    cache.set(key, m);
+  }
+  return m;
+}

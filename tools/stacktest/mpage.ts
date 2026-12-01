@@ -5,8 +5,8 @@
 //   なし        回して見る（姿を選べる）
 import { bake, bakeTrail, flameSprite, project, type Model, type V3 } from './kit';
 import { skeleton, skTrail, SK_POSES } from './skeleton';
-import { knight, knTrail, knFlame, KN_POSES, type Off } from './knight3d';
-import { knightSprite } from '../../src/art/knight';
+import { knight, knTrail, knFlame, knightCorpse, KN_POSES, type Off } from './knight3d';
+import { knightSprite, knightCorpseSprite } from '../../src/art/knight';
 import { resident, corpse, RES_POSES, FARMER, HERBALIST, BOY } from './resident3d';
 import { LOOKS } from './reslooks';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroOff } from './hero3d';
@@ -127,6 +127,15 @@ export const ENTRIES: Record<string, Entry> = {
   },
   ...Object.fromEntries(Object.entries(LOOKS).map(([k, [name, look]]) => [k, resEntry(name, look)])),
   corpse: corpseEntry,
+  'knight-corpse': {
+    name: '騎士の亡骸',
+    poses: [['down', 1]],
+    model: (_p, _f, r) => knightCorpse(r),
+    sprite: () => knightCorpseSprite(),
+    poseName: { down: '亡骸' },
+    tint: () => [0x6c6a64, 0.22, true],
+    flat: true,
+  },
   risen: risenEntry('起き上がった屍者（農夫）', FARMER),
   hero: heroEntry('shield', '主人公（採集人・丸盾）'),
   'hero-torch': heroEntry('torch', '主人公（採集人・松明）'),

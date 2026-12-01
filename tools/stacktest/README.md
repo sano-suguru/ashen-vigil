@@ -36,6 +36,7 @@
 | 派生 1：主人公（採集人・丸盾／松明） | `hero3d.ts` | https://claude.ai/artifact/G5AJ9EZPoj2yi5H2AgbrYK |
 | 派生 2：住民の亡骸（感染した亡骸を含む） | `resident3d.ts の corpse` | https://claude.ai/artifact/PPZ5BhGNCTWdqFMfCsQGuQ |
 | 派生 3：起き上がった屍者（農夫） | `resgear.ts の rigRisen` | https://claude.ai/artifact/FX4mxJi1vg9rTQdheRZZxA |
+| 派生 4：騎士の亡骸 | `knight3d.ts の knightCorpse` | https://claude.ai/artifact/QSv6qt77yryKvarTHmnsXz |
 
 ゴール（残りの人物すべて）を進めている途中。順番は：住民の務め（採集人・狩人・大工・鍛冶屋・司祭・見張り・墓守・行商人・鐘つき・祓い手）→ 老人の男・老人の女・女の子 → 住民から派生した絵（主人公・亡骸・起き上がった屍者・騎士の亡骸・病の色）→ アンデッド（屍者を作り直し、亡霊から鎧まで）→ 動物（鹿・兎・猪）→ 色の違いの見比べ。この表にない物を上から一体ずつ作る（この表が、どこまでできたかの正）。
 
