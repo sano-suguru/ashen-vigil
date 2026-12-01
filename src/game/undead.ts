@@ -389,8 +389,7 @@ function hangBehaviour(g: Game, u: Undead, dt: number): void {
     || g.npcs.some((n) => !n.dead && !n.gone && near(n.x, n.y));
   if (!someone) return;
   u.dropT = HANG.warn;
-  g.play('wall_hit', u.x, u.y, 0.35); // 縄がきしむ
-  g.addFx({ kind: 'text', x: u.x, y: u.y, z: 40, life: 0.9, text: 'きしむ…', color: '#9aa870' });
+  g.play('wall_hit', u.x, u.y, 0.35); // 縄がきしむ（予兆は音と、枝から落ちる土で見せる）
 }
 
 /** 落ちる：落ちた所の者に重い一撃。誰にも当たらなければ、しばらく起き上がれない。 */
@@ -412,8 +411,7 @@ export function drop(g: Game, u: Undead): void {
   g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 4, life: 0.7 });
   g.play('door_break', u.x, u.y, 0.5);
   if (!hit) {
-    u.staggerT = HANG.missDown; // 外れた：地に叩きつけられて起き上がれない
-    g.addFx({ kind: 'text', x: u.x, y: u.y, z: 26, life: 1, text: '落ちて、もがいている', color: '#9aa870' });
+    u.staggerT = HANG.missDown; // 外れた：地に叩きつけられて起き上がれない（崩れた姿勢でもがく）
   }
   chooseTarget(g, u);
 }
@@ -965,7 +963,9 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
       if (o.maxGuard > 0) o.guard = 0;
       o.rally = false;
     }
-    g.addFx({ kind: 'text', x: u.x, y: u.y, z: 34, life: 1.4, text: '旗が倒れた', color: '#c8a070' });
+    // 旗が倒れる：竿の倒れる音と土埃（まわりの者が足を止める姿で分かる）
+    g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 20, life: 0.8 });
+    g.play('skeleton_rattle', u.x, u.y, 0.9);
   }
   // 膨れ屍は、手で倒されると破れて瘴気を撒く。火（松明を持った騎士のとどめ・夜明けの光）なら焼け崩れる。
   if (u.kind === 'bloated' && byHand && !(byHero && heroFire)) burst(g, u.x, u.y);
