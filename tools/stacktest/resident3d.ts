@@ -11,7 +11,7 @@
 //   働く：深くしゃがみ、両手を代わる代わる前の低い所へ伸ばす。攻撃：拳を胸へ引く → 右足を踏み込んで突く → 腕を下ろす。
 import { Model, Part, laid, hsh, add, lerp3, type V3 } from './kit';
 
-import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, matsOf, garbOf, type Look, type Garb3 } from './resmats';
+import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, matsOf, garbOf, type Look, type Garb3 } from './resmats';
 import { gearOf, headOf, rigJob, armMat, torsoOf, beltOf } from './resgear';
 export type { Look } from './resmats';
 
@@ -185,6 +185,8 @@ function build(l: Look, g: Rig, r: number): Model {
   const G: Garb3 = garbOf(l);
   const fem = l.sex === 'f', kid = l.age === 'child', elder = l.age === 'elder', herb = l.job === 'herbalist' && !kid && !elder;
   const farmer = l.job === 'farmer' && !kid && !elder;
+  const wide = G.broad ? 1.15 : 1; // 鍛冶屋の厚い体（ドット絵：胴の幅が一段広い）
+  const SH = G.shirt != null ? SHIRT : CLOTH, SH_D = G.shirt != null ? SHIRT_D : CLOTH_D;
   const apr = herb || G.apron === 'short'; // 胸当てのある短い前掛け（薬師・大工）
   // 女の体は胴が一段短い（ドット絵の RIG_ADULT_F：胴 8・腕 7。脚と頭は男と同じ）。
   // 子どもは脚 6・胴 6（ドット絵の RIG_CHILD）。帯は腰のすぐ上。
@@ -287,10 +289,11 @@ function build(l: Look, g: Rig, r: number): Model {
       if (lz < belt) { const t = (belt - lz) / 3; hw = 3.2 + t * 0.7; hd = 1.8 + t * 0.5; }
       else if (lz > sho - 1.2) hw = 3.6 - (lz - (sho - 1.2)) * 0.8; // 肩は丸い
       else hw = 3.1 + (lz - belt) * 0.07;
+      hw *= wide; hd *= wide === 1 ? 1 : 1.08;
       if (Math.abs(lx) > hw || Math.abs(ly) > hd) return 0;
-      if (lz < hip - 2.2) return hsh(lx, 0, 0, 9) < 0.3 ? 0 : CLOTH_D; // 裾の縁（少し不揃い）
-      if (Math.abs(lx) < 0.5 && ly > 1 && lz > belt + 3) return CLOTH_D; // 胸の合わせ目
-      return CLOTH;
+      if (lz < hip - 2.2) return hsh(lx, 0, 0, 9) < 0.3 ? 0 : SH_D; // 裾の縁（少し不揃い）
+      if (Math.abs(lx) < 0.5 && ly > 1 && lz > belt + 3) return SH_D; // 胸の合わせ目
+      return SH;
     });
   }
   if (beltOf(ctx)) {
@@ -345,7 +348,7 @@ function build(l: Look, g: Rig, r: number): Model {
 
   // 腕：袖は上着の色、手は肌。肘は外へ少し張る。女の肩は細い。
   // 子どもの腕は細く短い（ドット絵：腕 5・太さ 1）。太さは 2 ボクセルを保つ。
-  const shx = kid ? 2.55 : fem ? 3.5 : 3.9;
+  const shx = (kid ? 2.55 : fem ? 3.5 : 3.9) * wide;
   const shz = sho - (kid ? 0.6 : 0.8);
   const shR = T([-shx, 0, shz]), shL = T([shx, 0, shz]);
   const SL = armMat(ctx);

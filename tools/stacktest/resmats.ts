@@ -36,6 +36,8 @@ export interface Garb3 {
   /** 前掛け：短い（胸から腰の下まで）・長い（膝まで。鍛冶屋）。色は apronCol。 */
   apron?: 'short' | 'long';
   apronCol?: number;
+  /** 肩幅の広い厚い体（鍛冶屋）。 */
+  broad?: boolean;
   /** 腰の道具袋（大工）。 */
   pouch?: boolean;
   /** 背の矢筒（狩人）。 */
@@ -54,6 +56,7 @@ export function garbOf(l: Look): Garb3 {
     case 'gatherer': g.sleeve = 'skin'; g.belt = 'rope'; g.coil = true; break; // むき出しの腕・肩に担ぐ斧・腰の縄
     case 'herbalist': g.belt = 'rope'; g.hat = 'scarf'; break;
     case 'carpenter': g.hat = 'cap'; g.hatCol = 0x867e69; g.apron = 'short'; g.apronCol = 0x867e69; g.pouch = true; break; // 布の頭巾・亜麻の前掛け・腰の道具袋
+    case 'blacksmith': g.sleeve = 'skin'; g.apron = 'long'; g.apronCol = 0x6a4a2f; g.broad = true; break; // 広い肩・膝までの革の前掛け・むき出しの腕
     case 'hunter': g.hat = 'hood'; g.hatCol = 0x4d5338; g.quiver = true; break; // 緑の頭巾・背の矢筒・左手の弓
     default: break;
   }
