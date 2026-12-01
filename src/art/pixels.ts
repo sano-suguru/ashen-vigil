@@ -319,7 +319,7 @@ interface Garb {
   /** 肩を覆う短いケープ（鐘つき）。 */
   capelet?: Ramp;
   /** 腹が膨れて張り出す（膨れ屍）。 */
-  belly?: boolean;
+  belly?: number;
   /** 腰に吊った薬草の束（薬師）。 */
   herbs?: boolean;
   hat: 'none' | 'straw' | 'hood' | 'cowl' | 'kettle' | 'horned' | 'cap' | 'scarf' | 'brim';
@@ -669,7 +669,7 @@ function drawTorso(t: Buf, g: Garb, r: Rig, v: View, ys: number, hipY: number, p
   for (let y = ys; y < hipY; y++) {
     // 肩はなで肩に（上の一段を細く）、腰へ絞る。
     // 膨れた腹：胴の下半分が横（横向きでは前）へ張り出す。くびれは作らない。
-    const bulge = g.belly ? Math.max(0, Math.round(3.4 * Math.sin(Math.PI * (0.5 + ((y - ys) / (hipY - ys) - 0.72) * 0.85)))) : 0; // いちばん張るのは腹（胴の下 3 割）
+    const bulge = g.belly ? Math.max(0, Math.round(g.belly * Math.sin(Math.PI * (0.5 + ((y - ys) / (hipY - ys) - 0.72) * 0.85)))) : 0; // いちばん張るのは腹（胴の下 3 割）
     const k = (g.belly ? 0 : waist(y)) - bulge + (r.tw >= 3 && v !== 1 && y === ys ? 1 : 0);
     // 横から見た曲がった背：上の三段を前へ出し、背中を丸く張り出させる。
     const hunch = v === 1 && r.stoop > 0 && y < ys + 3 ? r.stoop : 0;
@@ -1856,10 +1856,15 @@ const BLOAT_ARM = ramp('#4a5547', 0.2, 0.32); // 腕は胴より一段暗く（�
 const BLOAT_VEIN = hex('#3b4640');
 const BLOAT_SPOT = hex('#4f5a49');
 const BLOAT_RAG = ramp('#4a4438', 0.18, 0.3);
+const BLOAT_BRUISE = [hex('#4d4258'), hex('#3c4652'), hex('#5a4a4e')]; // 張った腹の、紫や青に変わった痣
+const BLOAT_SHINE = hex('#93a088'); // 張りつめた皮のてかり
+const BLOAT_SPLIT = hex('#24191a'); // 裂け目
+const BLOAT_OOZE = hex('#8f8236'); // 裂け目からにじむ汁
+const BLOAT_BOIL = hex('#c4be66'); // 膿んだ腫れ物
 const BLOAT_G: Garb = {
   // 腹は服が裂けて肌が出る（服の切れ端は肩と腰だけ）。
   skin: BLOAT, hair: ramp('#2e2a24'), hairStyle: 'short', shirt: BLOAT, sleeve: BLOAT_ARM, hand: BLOAT_ARM, pants: BLOAT_RAG, boots: ramp('#2a2520'),
-  belly: true, hat: 'none', face: 'zombie',
+  belly: 3.4, hat: 'none', face: 'zombie',
 };
 // 背丈 22：脚が短く、胴が太い。腕も膨れて太い。
 const RIG_BLOAT: Rig = { leg: 8, torso: 9, head: 5, neck: 1, tw: 4, hw: 2, armW: 2, legW: 3, armLen: 8, stoop: 0, k: 1.1 };
@@ -1876,7 +1881,8 @@ function drawBloated(b: Buf, _v: View, _pose: UndeadPose, _f: number): void {
 }
 
 /** 膨れた腹の黒ずんだ筋と斑（肌の色の上にだけ置く）。 */
-function bloatMarks(b: Buf, v: View): void {
+/** 膨れた腹：痣・てかり・裂け目からにじむ汁・膿んだ腫れ物（肌の色の上にだけ置く）。破れる寸前に見せる。 */
+function bloatMarks(b: Buf, v: View, f: number): void {
   const d = b.d, ox = b.ox, oy = b.oy;
   const isSkin = (x: number, y: number) => {
     const i = ((y + oy) * b.w + x + ox) * 4;
@@ -1888,11 +1894,34 @@ function bloatMarks(b: Buf, v: View): void {
     if (!isSkin(x, y) || (y === ys + 2 && hash(x, 3, 87) < 0.5) || (y === ys + 1 && hash(x, 4, 87) < 0.2)) continue;
     b.p(x, y, y === ys ? BLOAT_RAG[0] : BLOAT_RAG[1]);
   }
-  if (v === 3) return;
-  for (const [x, y, c] of [[-2, -12, BLOAT_VEIN], [-1, -11, BLOAT_VEIN], [-1, -10, BLOAT_VEIN], [2, -13, BLOAT_VEIN], [3, -12, BLOAT_VEIN], [-3, -9, BLOAT_SPOT], [1, -10, BLOAT_SPOT], [0, -12, BLOAT_SPOT]] as [number, number, Col][]) {
-    const xx = v === 1 ? x - 2 : x;
-    if (isSkin(xx, y)) b.p(xx, y, c);
+  const sx = v === 1 ? -2 : 0; // 横向きは腹が前（左）へ出る
+  // 痣：腹の肌にまだらに
+  for (let y = -15; y <= -8; y++) for (let x = -8; x <= 7; x++) {
+    if (!isSkin(x, y)) continue;
+    const h = hash(x, y, 89);
+    if (h < 0.2) b.p(x, y, BLOAT_BRUISE[Math.floor(h * 15) % 3]);
   }
+  if (v === 3) {
+    // 背中にも痣と、ひとつ腫れ物
+    if (isSkin(1, -12)) b.p(1, -12, BLOAT_BOIL);
+    return;
+  }
+  // てかり：張りつめた腹の上側
+  for (const [x, y] of [[-4, -14], [-3, -14], [-4, -13], [-2, -15]]) if (isSkin(x + sx, y)) b.p(x + sx, y, BLOAT_SHINE);
+  // 裂け目：腹を斜めに走り、縁から汁がにじむ。下へ一滴垂れる（歩くと伸び縮みする）。
+  const crack: [number, number][] = v === 1 ? [[-3, -14], [-3, -13], [-4, -12], [-4, -11], [-3, -10]] : [[-1, -14], [0, -13], [0, -12], [1, -11], [1, -10], [2, -9]];
+  for (const [x, y] of crack) if (isSkin(x, y)) { b.p(x, y, BLOAT_SPLIT); if (isSkin(x + 1, y)) b.p(x + 1, y, BLOAT_OOZE); }
+  const [ex, ey] = crack[crack.length - 1];
+  b.p(ex, ey + 1, BLOAT_OOZE);
+  if (f % 2 === 0) b.p(ex, ey + 2, withA(BLOAT_OOZE, 200));
+  // 膿んだ腫れ物（小さな明るい点に、暗い縁）
+  for (const [x, y] of v === 1 ? [[-3, -15], [-1, -11], [-4, -9]] : [[-4, -11], [3, -14], [4, -10], [-2, -9]]) {
+    if (!isSkin(x, y)) continue;
+    b.p(x, y, BLOAT_BOIL);
+    if (isSkin(x + 1, y + 1)) b.p(x + 1, y + 1, BLOAT_SPOT);
+  }
+  // 黒ずんだ筋
+  for (const [x, y] of [[-2, -12], [3, -12], [2, -13], [-3, -10]]) if (isSkin(x + sx, y)) b.p(x + sx, y, BLOAT_VEIN);
 }
 
 function drawBonePile(b: Buf): void {
@@ -1992,8 +2021,10 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
       // 腕は膨れて重く、だらりと下がる（掴みかかるのは攻撃の時だけ）。
       const ps = undeadPose('zombie', v, pose, f);
       if (pose === 'walk' || pose === 'idle' as UndeadPose) { ps.R = ps.L = 'hang'; ps.swing = [0, 0]; }
-      drawHuman(b, BLOAT_G, RIG_BLOAT, v, ps, dir === 2);
-      bloatMarks(b, v);
+      // 腹は歩くたびに脈打つように膨らむ（破れる寸前）。
+      const pulse = pose === 'walk' ? (f % 2 ? 0.8 : 0) : pose === 'attack' && f === 1 ? 1 : 0;
+      drawHuman(b, { ...BLOAT_G, belly: 3.4 + pulse }, RIG_BLOAT, v, ps, dir === 2);
+      bloatMarks(b, v, f);
     }
   } else if (lord) {
     drawAltarLord(b, dir, pose, f); // 専用の描き方（lord.ts）
