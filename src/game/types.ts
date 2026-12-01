@@ -223,8 +223,18 @@ export interface Deed {
   rid?: number;
   sid?: number;
   site?: number;
-  /** した人（NPC の騎士・司祭の名。プレイヤーの騎士なら無し）。 */
+  /** した人（NPC の騎士・司祭の名。主人公なら無し）。 */
   by?: string;
+  /** 主人公がした事なら、その時の主人公（住民の言葉で呼び方を分ける。§31）。 */
+  hero?: DeedHero;
+}
+
+/** 記録に残す、その時の主人公（§31）。 */
+export interface DeedHero {
+  rid: number;
+  name: string;
+  /** その時、誓いを立てた騎士だったか。 */
+  knight: boolean;
 }
 
 /** 骨（起き上がって討たれた者・陥落した集落の弔われなかった者）。調べると名前が分かる。 */

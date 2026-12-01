@@ -259,7 +259,7 @@ export function refuseWanderer(g: Game, r: Resident): void {
   moveOn(g, r, g.settlement(r.trip?.waitAt));
 }
 
-/** 案内する：騎士の後をついて歩かせる。 */
+/** 案内する：主人公の後をついて歩かせる。 */
 export function follow(g: Game, r: Resident, on: boolean): string {
   if (!r.trip) return '';
   if (on && followers(g).length >= followMax(g)) return `一度に連れていけるのは${followMax(g)}人までだ。`;
@@ -268,17 +268,17 @@ export function follow(g: Game, r: Resident, on: boolean): string {
   r.path = [];
   r.pathFor = '';
   if (!on) r.path = longPath(g, r.x, r.y, r.trip.tx, r.trip.ty);
-  return on ? `${r.name}は騎士の後についてくる。（連れている人 ${followers(g).length}/${followMax(g)}）` : `${r.name}は一人で旅を続ける。`;
+  return on ? `${r.name}は${Hero.heroCall(g)}の後についてくる。（連れている人 ${followers(g).length}/${followMax(g)}）` : `${r.name}は一人で旅を続ける。`;
 }
 
-/** 主人公の集落の住民に、ほかの集落へ移り住んでくれと頼む。騎士が連れていく。 */
+/** 主人公の集落の住民に、ほかの集落へ移り住んでくれと頼む。主人公が連れていく。 */
 export function askToMove(g: Game, r: Resident, to: Settlement): string {
   if (followers(g).length >= followMax(g)) return `一度に連れていけるのは${followMax(g)}人までだ。`;
   const from = g.settlement(r.sid);
   startTrip(g, r, 'migrant', to, to.x, to.y, { follow: true });
-  g.note(r, `騎士に頼まれ、${from?.name ?? ''}を発って${to.name}へ向かった。`);
-  g.addLog(`${r.name}が、${to.name}へ移り住むために${from?.name ?? '村'}を発った。騎士が連れていく。`, 'info', true);
-  return `${r.name}は${to.name}へ移り住む。騎士の後についてくる。（連れている人 ${followers(g).length}/${followMax(g)}）`;
+  g.note(r, `${Hero.heroCall(g)}に頼まれ、${from?.name ?? ''}を発って${to.name}へ向かった。`);
+  g.addLog(`${r.name}が、${to.name}へ移り住むために${from?.name ?? '村'}を発った。${Hero.heroCall(g)}が連れていく。`, 'info', true);
+  return `${r.name}は${to.name}へ移り住む。${Hero.heroCall(g)}の後についてくる。（連れている人 ${followers(g).length}/${followMax(g)}）`;
 }
 
 /** 流れ者の生まれた町を、くじ袋から引く（同じ町の生き残りばかりにしない）。 */
@@ -482,13 +482,13 @@ export function update(g: Game, dt: number): void {
     }
     if (t.follow) {
       if (k.dead || dist(r.x, r.y, k.x, k.y) > 600) {
-        g.addLog(`${r.name}は騎士を見失い、一人で旅を続ける。`, 'bad');
+        g.addLog(`${r.name}は${Hero.heroCall(g)}を見失い、一人で旅を続ける。`, 'bad');
         follow(g, r, false);
         continue;
       }
       const s = settlementAt(g, r.x, r.y, -20);
       if (s && joinsHere(r, s)) {
-        join(g, r, s, `騎士に連れられて${s.name}に着いた。`);
+        join(g, r, s, `${Hero.heroCall(g)}に連れられて${s.name}に着いた。`);
         g.toasts.push(`${r.name}が${s.name}の住民になった。`);
         continue;
       }

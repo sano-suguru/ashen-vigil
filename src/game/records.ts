@@ -3,7 +3,7 @@
 //   - 生き残りがいなければ、亡くなった人の一人が新しい世界の「古い記録」に言い伝えとして残る。
 //   - 記録は世界の外へ持ち出せる形（小さな JSON）。書き出し・読み込みができる。第9段階でそのままサーバーへ送る。
 import type { Game } from './game';
-import type { Resident, PersonRecord, Settlement, Deed } from './types';
+import type { Resident, PersonRecord, Settlement, Deed, DeedHero } from './types';
 import { RECORDS_KEY, RING_R, WORLD_W, WORLD_H } from './constants';
 import { JOB_NAMES, personLabel } from './lines';
 import { TRAITS } from '../world/traits';
@@ -210,6 +210,19 @@ export function eventStory(g: Game): string | null {
   return f.text;
 }
 
+/** 記録に残った主人公を、話しかけている今の主人公に向けて呼ぶ（§31）。今の主人公なら「騎士様」か「あんた」。 */
+function heroToYou(g: Game, h: DeedHero): string {
+  const now = g.knight.rid === h.rid;
+  if (h.knight) return now ? '騎士様' : `騎士${h.name}様`;
+  return now ? 'あんた' : h.name;
+}
+
+/** 噂で聞いた主人公（流れ者の身の上。§31）：騎士なら「騎士」、そうでなければ「○○という人」。 */
+function heroRumor(h: DeedHero | undefined): string {
+  if (!h) return '誰か';
+  return h.knight ? '騎士' : `${h.name}という人`;
+}
+
 function storyFacts(g: Game): { key: string; text: string }[] {
   const out: { key: string; text: string }[] = [];
   for (const d of g.deeds.slice(-40)) {
@@ -221,7 +234,7 @@ function storyFacts(g: Game): { key: string; text: string }[] {
         if (r && s) out.push({ key: `risen:${r.id}`, text: `${s.name}にいた頃、${r.name}が弔われないまま起き上がるのを見た。${d.day}日目の夜だった。あの顔のまま歩いていた。` });
         break;
       case 'slain':
-        if (r) out.push({ key: `slain:${r.id}`, text: `屍者になった${r.name}を、騎士が斬ったと聞いた。せめて、それで眠れたならいい。` });
+        if (r) out.push({ key: `slain:${r.id}`, text: `屍者になった${r.name}を、${heroRumor(d.hero)}が斬ったと聞いた。せめて、それで眠れたならいい。` });
         break;
       case 'fell':
         if (s) out.push({ key: `fell:${s.id}`, text: `${s.name}が落ちたのは${d.day}日目だった。${s.fallRecord?.last ? `最後まで残ったのは${s.fallRecord.last}だったそうだ。` : ''}私はその前の日に出ていた。` });
@@ -233,13 +246,13 @@ function storyFacts(g: Game): { key: string; text: string }[] {
         if (site) out.push({ key: `purified:${site.id}`, text: `${site.name}が鎮まったと聞いて、こっちへ歩いてきた。` });
         break;
       case 'altar':
-        if (site) out.push({ key: `altar:${site.id}:${d.day}`, text: d.by ? `騎士${d.by}様が、${site.name}の祭壇を一人で砕いたのを見た。` : `どこかの騎士が${site.name}の祭壇を砕いたと聞いた。` });
+        if (site) out.push({ key: `altar:${site.id}:${d.day}`, text: d.by ? `騎士${d.by}様が、${site.name}の祭壇を一人で砕いたのを見た。` : d.hero && !d.hero.knight ? `${d.hero.name}という人が${site.name}の祭壇を砕いたと聞いた。` : `どこかの騎士が${site.name}の祭壇を砕いたと聞いた。` });
         break;
       case 'bones':
         if (site && d.by) out.push({ key: `bones:${site.id}`, text: `${site.name}で、${d.by}が名もない骨を弔っていた。あの骨にも、名前はあったはずだ。` });
         break;
       case 'buried':
-        if (r && s) out.push({ key: `buried:${r.id}`, text: `${s.name}で、騎士が${r.name}の亡骸を担いで墓地まで運ぶのを見た。あんな騎士がいるなら、と思った。` });
+        if (r && s) out.push({ key: `buried:${r.id}`, text: `${s.name}で、${heroRumor(d.hero)}が${r.name}の亡骸を担いで墓地まで運ぶのを見た。あんな${d.hero?.knight === false ? '人' : '騎士'}がいるなら、と思った。` });
         break;
       case 'missing': {
         const mk = g.world.history.knights.find((k) => k.fate === 'missing');
@@ -277,12 +290,15 @@ export function memoryLines(g: Game, s: Settlement | undefined, speaker?: Reside
     if (r.rest === 'buried') out.push(`${r.name}の墓に、今朝も誰かが花を置いていた。`);
     if (r.rest === 'burned') out.push(`灰の碑に${r.name}の名が増えた。刻む音が、まだ耳に残ってる。`);
     if (r.rest === 'risen') out.push(`${r.name}が起き上がった夜のことは、忘れられない。あの子の顔のままだった。`);
-    if (r.rest === 'slain') out.push(`起き上がった${r.name}を、騎士様が斬ってくれた。……ありがとう、とは言えなかった。`);
+    if (r.rest === 'slain') {
+      const h = g.deeds.find((d) => d.kind === 'slain' && d.rid === r.id)?.hero;
+      out.push(h ? `起き上がった${r.name}を、${heroToYou(g, h)}が斬ってくれた。……ありがとう、とは言えなかった。` : `起き上がった${r.name}は、斬られて崩れた。……あれで眠れたのなら、いい。`);
+    }
   }
   for (const d of g.deeds.slice(-30)) {
     if (d.kind === 'buried' && d.sid === s.id) {
       const r = g.resident(d.rid ?? null);
-      if (r) out.push(`騎士様が${r.name}を担いで帰ってきてくれた。これで、あの人も眠れる。`);
+      if (r) out.push(`${d.hero ? heroToYou(g, d.hero) : '誰か'}が${r.name}を担いで帰ってきてくれた。これで、あの人も眠れる。`);
     }
     if (d.kind === 'fell' && d.sid !== s.id) {
       const o = g.settlement(d.sid ?? null);
