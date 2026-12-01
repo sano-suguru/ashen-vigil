@@ -177,12 +177,18 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
 /** 足場を調べる間隔。groundCheck は、これが升目（CELL）より細かいことを前提にする。 */
 const GROUND_STEP = 6;
 
-/** 足場の下に水や物（木・岩・廃墟）があるか。足場を GROUND_STEP おきに調べる。 */
-export function blockedGround(g: Game, x: number, y: number, w: number, d: number): boolean {
+/** 足場（中心 (x, y)・幅 w・奥行き d）の点を GROUND_STEP おきに調べ、どれか一点で hit が真なら真。 */
+function anyFootPoint(x: number, y: number, w: number, d: number, hit: (xx: number, yy: number) => boolean): boolean {
   for (let yy = y - d / 2; yy <= y + d / 2; yy += GROUND_STEP)
     for (let xx = x - w / 2; xx <= x + w / 2; xx += GROUND_STEP)
-      if (g.world.baseNav[g.world.cellOf(xx, yy)] !== 0) return true;
+      if (hit(xx, yy)) return true;
   return false;
+}
+
+/** 足場の下に水や物（木・岩・廃墟）があるか。 */
+export function blockedGround(g: Game, x: number, y: number, w: number, d: number): boolean {
+  const nav = g.world.baseNav;
+  return anyFootPoint(x, y, w, d, (xx, yy) => nav[g.world.cellOf(xx, yy)] !== 0);
 }
 
 /**
@@ -322,11 +328,10 @@ function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number 
     if (Math.hypot(x - s.altarX, y - s.altarY) < 40) continue;
     if (overlapsAny(g, st, x, y, def.w, def.d + 12, 10)) continue;
     if (g.buildings.some((b) => b.type === 'farm' && Math.abs(b.x - x) < def.w + 10 && Math.abs(b.y - y) < def.d + 20)) continue;
-    let blocked = false;
-    for (let yy = y - def.d / 2; yy <= y + def.d / 2 && !blocked; yy += 6)
-      for (let xx = x - def.w / 2; xx <= x + def.w / 2 && !blocked; xx += 6)
-        if (g.world.baseNav[g.world.cellOf(xx, yy)] !== 0 || near.some((p) => Math.hypot(p.x - xx, p.y - yy) < p.r + 4)) blocked = true;
-    if (!blocked) return { x, y };
+    if (blockedGround(g, x, y, def.w, def.d)) continue;
+    // 物（木・岩・廃墟）からは、少し間を空ける（片付けて隠した物も含む）。
+    if (anyFootPoint(x, y, def.w, def.d, (xx, yy) => near.some((p) => Math.hypot(p.x - xx, p.y - yy) < p.r + 4))) continue;
+    return { x, y };
   }
   return null;
 }
