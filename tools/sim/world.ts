@@ -9,6 +9,7 @@ import { Game } from '../../src/game/game';
 import { tier } from '../../src/game/village';
 import { defenseOf } from '../../src/game/life';
 import type { BodyInput } from '../../src/game/body';
+import { Rng } from '../../src/core/rng';
 import * as Funeral from '../../src/game/funeral';
 import * as Miasma from '../../src/game/miasma';
 import * as Oath from '../../src/game/oath';
@@ -27,7 +28,7 @@ function autoBody(): BodyInput | null {
   }
   if (best) {
     const dx = best.x - k.x, dy = best.y - k.y, l = Math.hypot(dx, dy);
-    return { mx: l > 24 ? dx / l : 0, my: l > 24 ? dy / l : 0, aimX: best.x, aimY: best.y, attack: l < 32 && Math.random() < 0.08, block: false, dodge: false, swap: false };
+    return { mx: l > 24 ? dx / l : 0, my: l > 24 ? dy / l : 0, aimX: best.x, aimY: best.y, attack: l < 32 && pilot.chance(0.08), block: false, dodge: false, swap: false };
   }
   const dx = h.x - k.x, dy = h.y + 30 - k.y, l = Math.hypot(dx, dy);
   return { mx: l > 20 ? dx / l : 0, my: l > 20 ? dy / l : 0, aimX: k.x, aimY: k.y + 1, attack: false, block: false, dodge: false, swap: false };
@@ -38,6 +39,8 @@ const seed = Number(args[0] ?? 12345);
 const days = Number(args[1] ?? 30);
 const mode = args[2] ?? 'fight';
 const g = new Game(seed);
+/** 自動操作の乱数。ゲームの g.rng とは別の種から作り、ゲームの成り行きを変えずに毎回同じ操作にする。 */
+const pilot = new Rng(seed ^ 0x5eed);
 const t0 = Date.now();
 let lastDay = 1;
 let maxDetailed = 0;
