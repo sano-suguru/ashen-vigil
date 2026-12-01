@@ -17,6 +17,7 @@
  */
 
 import { deadKnightSprite } from './knight';
+import { drawAltarLord } from './lord';
 
 export type Dir = 0 | 1 | 2 | 3;
 export interface Sprite { canvas: HTMLCanvasElement; ax: number; ay: number }
@@ -47,8 +48,8 @@ export const LOOK_COUNTS: { hair: number; skin: number; cloth: number } = { hair
 // Colour
 // ---------------------------------------------------------------------------------------------
 
-type Col = readonly [number, number, number, number];
-type Ramp = readonly [Col, Col, Col, Col]; // highlight, mid, shade, deep shade
+export type Col = readonly [number, number, number, number];
+export type Ramp = readonly [Col, Col, Col, Col]; // highlight, mid, shade, deep shade
 
 function hex(s: string, a = 255): Col {
   const n = parseInt(s.slice(1), 16);
@@ -60,7 +61,7 @@ function mix(a: Col, b: Col, t: number): Col {
     Math.round(a[2] + (b[2] - a[2]) * t), Math.round(a[3] + (b[3] - a[3]) * t),
   ];
 }
-const withA = (c: Col, a: number): Col => [c[0], c[1], c[2], Math.round(a)];
+export const withA = (c: Col, a: number): Col => [c[0], c[1], c[2], Math.round(a)];
 const DEEP = hex('#1a120e');
 const PALE = hex('#efe6d0');
 function rampOf(c: Col, hi = 0.22, lo = 0.34): Ramp {
@@ -93,7 +94,6 @@ const HOOD = ramp('#4d5338');
 const ROBE = ramp('#57544f', 0.25, 0.32);
 const GAMB = ramp('#6e6349', 0.2, 0.3);
 const LORD = ramp('#3d3b40', 0.25, 0.3);
-const LORD_RAG = ramp('#4c1f1b', 0.15, 0.3);
 const HORN = ramp('#6a5d4a', 0.3, 0.3);
 const EMBER = hex('#f08a40');
 const ZEYE = hex('#cdc68e');
@@ -122,7 +122,8 @@ const BRONZE = ramp('#9c7a3c', 0.3, 0.32);
 // Pixel buffer
 // ---------------------------------------------------------------------------------------------
 
-class Buf {
+/** 描く板（祭壇の主など、別の画面の描き手も使う）。 */
+export class Buf {
   readonly d: Uint8ClampedArray;
   ox = 0;
   oy = 0;
@@ -271,7 +272,7 @@ function part(b: Buf, fn: (t: Buf) => void, ol: Col | null = null): void {
   b.paste(t);
 }
 
-function hash(x: number, y: number, s = 0): number {
+export function hash(x: number, y: number, s = 0): number {
   let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1442695041)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
@@ -301,7 +302,6 @@ const RIG_ELDER: Rig = { ...RIG_ADULT, leg: 10, stoop: 1 };
 const RIG_ZOMBIE: Rig = { ...RIG_ADULT, stoop: 2 };
 // 骸骨兵 30（円錐の兜の先まで）：首の骨が見え、住民より細く高い。
 const RIG_SKEL: Rig = { leg: 13, torso: 10, head: 5, neck: 1, tw: 3, hw: 2, armW: 1, legW: 1, armLen: 10, stoop: 0, k: 1.3 };
-const RIG_LORD: Rig = { leg: 18, torso: 16, head: 9, tw: 6, hw: 4, armW: 3, legW: 3, armLen: 15, stoop: 0, k: 2 };
 
 interface Garb {
   skin: Ramp; hand?: Ramp; hair: Ramp | null; hairStyle: 'short' | 'long' | 'bald' | 'bun';
@@ -1349,7 +1349,7 @@ function drawArc(b: Buf, v: View, r: Rig, c: Col): void {
 }
 
 /** Render a figure standing (front view) and lay it on the ground, head left (or right). */
-function lieDown(b: Buf, drawStanding: (s: Buf) => void, headRight: boolean): void {
+export function lieDown(b: Buf, drawStanding: (s: Buf) => void, headRight: boolean): void {
   const s = b.like();
   drawStanding(s);
   let minX = s.w, maxX = -1, minY = s.h, maxY = -1;
@@ -1657,10 +1657,6 @@ const SKEL_G: Garb = {
   skin: BONE, hand: BONE, hair: null, hairStyle: 'short', shirt: BONE, sleeve: BONE, pants: BONE, boots: BONE,
   bones: true, hat: 'none', face: 'skull', eye: SK_EYE,
 };
-const LORD_G: Garb = {
-  skin: LORD, hand: LORD, hair: null, hairStyle: 'short', shirt: LORD, sleeve: LORD, pants: LORD, boots: rampOf(LORD[2]),
-  tabard: LORD_RAG, trim: RUSTY, cape: LORD_RAG, plate: true, torn: true, hat: 'horned', face: 'helm', eye: EMBER,
-};
 
 function undeadPose(kind: UndeadKind, v: View, pose: UndeadPose, f: number): Pose {
   const ps = basePose();
@@ -1703,22 +1699,6 @@ function undeadPose(kind: UndeadKind, v: View, pose: UndeadPose, f: number): Pos
       default: break;
     }
     return ps;
-  }
-  // altarlord: two-handed great blade
-  ps.itemR = 'greatblade';
-  switch (pose) {
-    case 'walk': walkCycle(ps, v, f, 3); break;
-    case 'attack':
-      ps.R = ps.L = (['raise', 'strike', 'chop'] as const)[f];
-      if (f === 1) { ps.arc = ARC_FOE; ps.crouch = 2; if (v === 1) { ps.stride = [-3, 3]; ps.headDx = -2; } }
-      if (f === 2) { ps.crouch = 2; if (v === 1) ps.stride = [-3, 3]; }
-      break;
-    case 'guard': ps.R = ps.L = 'guard'; ps.crouch = 1; break;
-    case 'stagger':
-      ps.R = 'out'; ps.L = 'out'; ps.headDx = v === 1 ? 2 : f === 0 ? -1 : 1; ps.headDy = f; ps.crouch = 1 + f;
-      if (v === 1) ps.stride = [2, -2];
-      break;
-    default: break;
   }
   return ps;
 }
@@ -1953,16 +1933,16 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
   const v: View = dir === 2 ? 1 : (dir as View);
   if (kind === 'wraith') {
     drawWraith(b, v, pose, f);
+  } else if (lord) {
+    drawAltarLord(b, dir, pose, f); // 専用の描き方（lord.ts）
   } else if (pose === 'down') {
     if (kind === 'skeleton') drawBonePile(b);
     else {
-      const g = lord ? LORD_G : ZOMBIE_G, rig = lord ? RIG_LORD : RIG_ZOMBIE;
-      if (lord) part(b, (t) => drawItem(t, 'greatblade', -12, 2, -4, 1, 'hang', basePose()));
-      lieDown(b, (s) => drawHuman(s, g, { ...rig, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);
+      lieDown(b, (s) => drawHuman(s, ZOMBIE_G, { ...RIG_ZOMBIE, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);
     }
   } else {
-    const g = lord ? LORD_G : kind === 'skeleton' ? SKEL_G : ZOMBIE_G;
-    const rig = lord ? RIG_LORD : kind === 'skeleton' ? RIG_SKEL : RIG_ZOMBIE;
+    const g = kind === 'skeleton' ? SKEL_G : ZOMBIE_G;
+    const rig = kind === 'skeleton' ? RIG_SKEL : RIG_ZOMBIE;
     drawHuman(b, g, rig, v, undeadPose(kind, v, pose, f), dir === 2);
   }
   if (dir === 2) b = b.flipped();
