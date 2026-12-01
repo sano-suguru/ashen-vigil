@@ -18,6 +18,7 @@ import * as Jobs from './jobs';
 import { practice } from './skills';
 import { skill } from './skills';
 import { swornCount, isKnight, distrusted } from './oath';
+import * as Miasma from './miasma';
 
 /** 一度に連れていける人数（設計書 §14）。 */
 export const FOLLOW_MAX = 3;
@@ -105,6 +106,9 @@ function moveOn(g: Game, r: Resident, not: Settlement | undefined): void {
   const t = r.trip!;
   t.waitAt = undefined;
   const others = g.settlements.filter((o) => !o.fallen && o !== not && dist(o.x, o.y, r.x, r.y) < 3000 && canReach(g, r.x, r.y, o));
+  // 生き残りの集落が一つもなければ、廃村に身を寄せる（§30）。
+  const ruin = !others.length && !g.settlements.some((o) => !o.fallen) ? pickRuin(g, r.x, r.y) : undefined;
+  if (ruin) { toRuin(g, r, ruin); return; }
   if (!others.length) {
     r.alive = false;
     r.deathDay = g.clock.day;
@@ -285,6 +289,26 @@ function drawTown(g: Game): Town | undefined {
   return towns.find((t) => t.id === id);
 }
 
+/** 流れ者の一人を作る：務めと身の上（設計書 §17・§19）。 */
+function makeWanderer(g: Game, x: number, y: number, minAge: number, maxAge: number, story?: string): Resident {
+  // 身の上は、始まる前の歴史のどの町から来たかで決める（くじ袋。設計書 §17）。
+  const town = drawTown(g);
+  const jobs: Job[] = ['farmer', 'gatherer', 'hunter', 'carpenter', 'watchman', 'priest', 'blacksmith'];
+  const byKind: Partial<Record<string, Job>> = { smith: 'blacksmith', abbey: 'priest', mill: 'farmer', market: 'farmer', charcoal: 'gatherer', quarry: 'gatherer', fort: 'watchman', inn: 'carpenter', ferry: 'hunter' };
+  const job = town && g.rng.chance(0.6) ? byKind[town.kind] ?? g.rng.pick(jobs) : g.rng.pick(jobs);
+  const r = g.makeResident(-1, g.rng.chance(0.5) ? 'm' : 'f', g.rng.int(minAge, maxAge), job, 'wanderer', x, y);
+  // 身の上：半分ほどは、遊んでいる間に起きたことから（設計書 §19）。残りは始まる前の歴史から。
+  const ev = story ?? (g.rng.chance(0.5) ? Records.eventStory(g) : null);
+  if (ev) {
+    if (town) g.note(r, `滅んだ${town.name}の生まれ。`);
+    g.note(r, `「${ev}」`);
+  } else if (town) {
+    g.note(r, `滅んだ${town.name}の生まれ。`);
+    g.note(r, `「${wandererStory(g.rng, g.world.history, town)}」`);
+  } else g.note(r, `「${g.rng.pick(WANDERER_STORIES)}」`);
+  return r;
+}
+
 /** 流れ者を世界のどこかに生む。 */
 export function spawnWanderer(g: Game): Resident | null {
   const living = g.settlements.filter((s) => !s.fallen);
@@ -299,21 +323,7 @@ export function spawnWanderer(g: Game): Resident | null {
     if (g.settlements.some((s) => !s.fallen && dist(s.x, s.y, x, y) < RING_R + 200)) continue;
     // 行き先の集落へ歩いて行ける所に生む（川向こうの、渡れない側には生まない）。
     if (!sameLand(g.world, x, y, to.x, to.y)) continue;
-    // 身の上は、始まる前の歴史のどの町から来たかで決める（くじ袋。設計書 §17）。
-    const town = drawTown(g);
-    const jobs: Job[] = ['farmer', 'gatherer', 'hunter', 'carpenter', 'watchman', 'priest', 'blacksmith'];
-    const byKind: Partial<Record<string, Job>> = { smith: 'blacksmith', abbey: 'priest', mill: 'farmer', market: 'farmer', charcoal: 'gatherer', quarry: 'gatherer', fort: 'watchman', inn: 'carpenter', ferry: 'hunter' };
-    const job = town && g.rng.chance(0.6) ? byKind[town.kind] ?? g.rng.pick(jobs) : g.rng.pick(jobs);
-    const r = g.makeResident(-1, g.rng.chance(0.5) ? 'm' : 'f', g.rng.int(17, 50), job, 'wanderer', x, y);
-    // 身の上：半分ほどは、遊んでいる間に起きたことから（設計書 §19）。残りは始まる前の歴史から。
-    const ev = g.rng.chance(0.5) ? Records.eventStory(g) : null;
-    if (ev) {
-      if (town) g.note(r, `滅んだ${town.name}の生まれ。`);
-      g.note(r, `「${ev}」`);
-    } else if (town) {
-      g.note(r, `滅んだ${town.name}の生まれ。`);
-      g.note(r, `「${wandererStory(g.rng, g.world.history, town)}」`);
-    } else g.note(r, `「${g.rng.pick(WANDERER_STORIES)}」`);
+    const r = makeWanderer(g, x, y, 17, 50);
     r.trip = { kind: 'wanderer', from: -1, to: to.id, tx: to.x, ty: to.y, day: g.clock.day };
     r.path = longPath(g, x, y, to.x, to.y);
     r.pathFor = 'trip';
@@ -435,6 +445,18 @@ export function update(g: Game, dt: number): void {
     if (r.sayT > 0) { r.sayT -= dt; if (r.sayT <= 0) r.sayText = null; }
     r.hurtT = Math.max(0, r.hurtT - dt);
     if (t.shelter != null) { r.state = 'inside'; continue; }
+    // 誰もいない世界の流れ者（§30）：廃村へ歩き、着いたらそこで待つ。
+    if (t.ruin != null) {
+      if (t.camp) { r.moving = false; r.state = 'idle'; continue; }
+      if (!roadOpen(g, r)) {
+        if (r.path.length) { advance(r, dt); r.state = 'walk'; }
+        else { r.moving = false; r.state = 'idle'; }
+        continue;
+      }
+      r.state = 'walk';
+      if (advance(r, dt)) camp(g, r);
+      continue;
+    }
     const near = dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR;
     // 夜：近くの集落の聖堂に逃げ込む（騎士の近くにいる時。遠くでは夕方に数字で決める）。
     if (g.night && near && t.waitAt == null) {
@@ -505,6 +527,13 @@ export function onDusk(g: Game): void {
       continue;
     }
     if (t.follow) continue;
+    // 廃村で待つ流れ者は、夜ごとに見込みで死ぬ（祭壇が立っていれば倍。§30）。騎士の近くでも同じ。
+    if (t.camp) {
+      const ruin = g.settlement(t.ruin);
+      const altar = !!ruin && ruinAltar(g, ruin);
+      if (g.rng.chance(altar ? CAMP_DEATH_ALTAR : CAMP_DEATH)) Residents.die(g, r, `${ruin?.name ?? '廃村'}の跡で、夜を越せなかった`);
+      continue;
+    }
     // 騎士の遠くを旅している者は、夜を越せないことがある。集落のそばなら身を寄せられる。
     if (dist(r.x, r.y, g.knight.x, g.knight.y) < DETAIL_NEAR) continue;
     const s = nearestSettlement(g, r.x, r.y);
@@ -526,7 +555,8 @@ export function onDawn(g: Game): void {
 /** 前の世界・書き出した記録から来る人を、主人公の集落の門へ向かう流れ者として生む（設計書 §19）。 */
 export function spawnLegacy(g: Game, rec: PersonRecord): Resident | null {
   const to = g.home && !g.home.fallen ? g.home : g.settlements.find((s) => !s.fallen);
-  if (!to) return null;
+  // 生き残りの集落がなければ、廃村へ向かう流れ者として来る（4 人の上限には数えない。§30）。
+  if (!to) return spawnToRuin(g, rec);
   const p = Records.nearGate(g, to);
   const r = Records.residentFrom(g, rec, p.x, p.y);
   r.trip = { kind: 'wanderer', from: -1, to: to.id, tx: to.x, ty: to.y, day: g.clock.day };
@@ -545,4 +575,187 @@ export function flee(g: Game, r: Resident, s: Settlement, story: string): void {
   startTrip(g, r, 'wanderer', to, to?.x ?? r.x, to?.y ?? r.y);
   r.trip!.from = -1;
   r.origin = 'wanderer';
+}
+
+// ---- 誰もいない世界の流れ者と住み直し（§30） ----
+
+/** 生き残りの集落が一つもない間、夜明けに流れ者が来る見込み（世界の性格の「流れ者の多さ」を掛ける）。 */
+export const EMPTY_WANDERER_CHANCE = 0.3;
+/** 廃村へ向かう・廃村で待つ流れ者の上限。 */
+export const RUIN_WANDERERS_MAX = 4;
+/** 住み直すのに要る、同じ廃村にそろった 15 歳以上の人数。 */
+export const RESETTLE_AT = 3;
+/** 廃村で待つ流れ者が、一晩に死ぬ見込み（祭壇が立っていれば ALTAR の方）。 */
+export const CAMP_DEATH = 0.1;
+export const CAMP_DEATH_ALTAR = 0.2;
+
+/** 身を寄せられる廃村（落ちた集落の跡）。同じ所にあとから集落ができた・また落ちた時は、新しい方だけ。 */
+export function ruinsOf(g: Game): Settlement[] {
+  return g.settlements.filter((s) => s.fallen && !g.settlements.some((o) => o.id > s.id && dist(o.x, o.y, s.x, s.y) < RING_R));
+}
+
+function ruinSite(g: Game, s: Settlement) {
+  return s.ruinSiteId != null ? g.world.sites[s.ruinSiteId] : undefined;
+}
+
+/** 廃村の跡の穢れ。 */
+function ruinMiasma(g: Game, s: Settlement): number {
+  const site = ruinSite(g, s);
+  return site ? Miasma.miasma(g, site) : 0;
+}
+
+/** 廃村の跡に祭壇が立っているか。 */
+export function ruinAltar(g: Game, s: Settlement): boolean {
+  const site = ruinSite(g, s);
+  return !!site && Miasma.altarUp(g, site);
+}
+
+/** 家のない主人公が、この廃村の中にいるか（住み直す仲間に数える）。 */
+function heroAt(g: Game, s: Settlement): Resident | undefined {
+  const r = Hero.heroOf(g);
+  if (!r || !r.alive || g.knight.dead || g.lifeOver || r.age < 15 || Hero.housed(g)) return undefined;
+  return dist(g.knight.x, g.knight.y, s.x, s.y) < RING_R ? r : undefined;
+}
+
+/** この廃村に向かっている・待っている流れ者。 */
+export function ruinGroup(g: Game, s: Settlement, campedOnly = false): Resident[] {
+  return g.residents.filter((r) => r.alive && r.trip?.ruin === s.id && (!campedOnly || r.trip.camp));
+}
+
+/** 流れ者が向かう廃村：誰かがいる所（多い方・近い方）。いなければ、たどり着ける中で穢れの一番薄い所。 */
+export function pickRuin(g: Game, x: number, y: number): Settlement | undefined {
+  const all = ruinsOf(g).filter((s) => sameLand(g.world, x, y, s.x, s.y));
+  const people = (s: Settlement) => ruinGroup(g, s).length + (heroAt(g, s) ? 1 : 0);
+  const busy = all.filter((s) => people(s) > 0).sort((a, b) => people(b) - people(a) || dist(x, y, a.x, a.y) - dist(x, y, b.x, b.y));
+  if (busy.length) return busy[0];
+  return all.sort((a, b) => ruinMiasma(g, a) - ruinMiasma(g, b) || dist(x, y, a.x, a.y) - dist(x, y, b.x, b.y))[0];
+}
+
+/** 廃村の手前、地図の端の側で歩ける所（流れ者が地図の外から来る所）。 */
+export function edgeSpot(g: Game, s: Settlement, far: number): { x: number; y: number } | null {
+  const edges = [
+    { dx: -1, dy: 0, d: s.x }, { dx: 1, dy: 0, d: WORLD_W - s.x },
+    { dx: 0, dy: -1, d: s.y }, { dx: 0, dy: 1, d: WORLD_H - s.y },
+  ].sort((a, b) => a.d - b.d);
+  for (const e of edges) {
+    for (let t = 0; t < 12; t++) {
+      const along = Math.min(far, e.d - 80) * (1 - t * 0.06);
+      if (along < RING_R + 60) break;
+      const side = (t % 2 ? -1 : 1) * t * 30;
+      const x = s.x + e.dx * along + (e.dx === 0 ? side : 0), y = s.y + e.dy * along + (e.dy === 0 ? side : 0);
+      if (x < 60 || y < 60 || x > WORLD_W - 60 || y > WORLD_H - 60) continue;
+      if (g.world.baseNav[g.world.cellOf(x, y)] !== 0) continue;
+      if (!sameLand(g.world, x, y, s.x, s.y)) continue;
+      return { x, y };
+    }
+  }
+  // 端の側に歩ける所がなければ、廃村のまわりのどこか。
+  for (let t = 0; t < 40; t++) {
+    const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(RING_R + 80, far);
+    const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d * 0.7;
+    if (x < 60 || y < 60 || x > WORLD_W - 60 || y > WORLD_H - 60) continue;
+    if (g.world.baseNav[g.world.cellOf(x, y)] !== 0 || !sameLand(g.world, x, y, s.x, s.y)) continue;
+    return { x, y };
+  }
+  return null;
+}
+
+/** 廃村へ向かう旅に出す。 */
+function toRuin(g: Game, r: Resident, s: Settlement): void {
+  r.sid = -1;
+  r.trip = { kind: 'wanderer', from: -1, to: -1, tx: s.x, ty: s.y, ruin: s.id, day: g.clock.day };
+  r.path = longPath(g, r.x, r.y, s.x, s.y);
+  r.pathFor = 'trip';
+  g.residentsChanged();
+}
+
+/** 滅びた土地へ来た理由（年代記の、いちばん新しい陥落から）。 */
+export function ruinStory(g: Game): string {
+  const last = g.settlements.filter((s) => s.fallen).sort((a, b) => (b.fallenDay ?? 0) - (a.fallenDay ?? 0))[0];
+  return last
+    ? `遠い土地で、${last.name}の灯が消えたと聞いた。この辺りには、もう誰も住んでいないという。それでも、屋根の跡くらいはあるだろうと思って来た。`
+    : 'この辺りには、もう誰も住んでいないという。それでも来た。';
+}
+
+/** 誰もいない世界に、地図の外から流れ者が一人来る（記録の人なら、その人として）。 */
+export function spawnToRuin(g: Game, rec?: PersonRecord): Resident | null {
+  const any = ruinsOf(g)[0];
+  if (!any) return null;
+  // まず、誰かがいる廃村・穢れの薄い廃村を選び、その手前の地図の端から来る。
+  const target = pickRuin(g, any.x, any.y) ?? any;
+  const spot = edgeSpot(g, target, 900);
+  if (!spot) return null;
+  const s = pickRuin(g, spot.x, spot.y) ?? target;
+  const r = rec ? Records.residentFrom(g, rec, spot.x, spot.y) : makeWanderer(g, spot.x, spot.y, 17, 50, g.rng.chance(0.5) ? ruinStory(g) : undefined);
+  toRuin(g, r, s);
+  if (rec) g.addLog(`遠い土地から、${r.name}という${JOB_NAMES[r.job] || '流れ者'}が、${s.name}の跡へ向かってくる。`, 'info', true);
+  else if (dist(spot.x, spot.y, g.knight.x, g.knight.y) < DETAIL_NEAR * 2) g.addLog(`地図の外から、流れ者の${r.name}が${s.name}の跡へ歩いてくる。`, 'info');
+  return r;
+}
+
+/** 廃村に着いた：そこで待つ。 */
+function camp(g: Game, r: Resident): void {
+  const t = r.trip!;
+  const s = g.settlement(t.ruin);
+  t.camp = true;
+  r.path = [];
+  r.moving = false;
+  r.x = t.tx + g.rng.range(-40, 40);
+  r.y = t.ty + g.rng.range(-10, 40);
+  g.note(r, `${s?.name ?? '廃村'}の跡に身を寄せた。`);
+  if (dist(r.x, r.y, g.knight.x, g.knight.y) < DETAIL_NEAR) g.addLog(`流れ者の${r.name}が、${s?.name ?? '廃村'}の跡に身を寄せた。`, 'info');
+}
+
+/** 廃村に人がそろった：その跡に住み直す（浄化していなくてもよい。§30）。 */
+export function resettle(g: Game, s: Settlement, group: Resident[]): Settlement {
+  const hero = group.find((r) => Hero.isHero(g, r));
+  const n = found(g, s.x, s.y, group, undefined, s.ruinSiteId, true);
+  n.stock = { food: 6 * group.length, wood: 20, stone: 0, iron: 0, herb: 0 };
+  if (hero) {
+    g.boundSid = n.id;
+    g.banner = { text: `${n.name}に住み直した`, sub: `${group.filter((r) => r !== hero).map((r) => r.name).join('と')}と共に、灰の中に火を焚いた。`, t: 0 };
+  }
+  return n;
+}
+
+/**
+ * 夜明け（§30）：
+ *   - 生き残りの集落があれば、廃村の流れ者はそこへ向かう。
+ *   - なければ、そろった廃村に住み直し、地図の外からまれに流れ者が来る。
+ */
+export function ruinDawn(g: Game): void {
+  const living = g.settlements.some((s) => !s.fallen);
+  const wanderers = g.residents.filter((r) => r.alive && r.trip?.ruin != null);
+  if (living) {
+    for (const r of wanderers) {
+      const to = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && canReach(g, r.x, r.y, o));
+      if (!to) continue;
+      const t = r.trip!;
+      t.ruin = undefined;
+      t.camp = undefined;
+      g.note(r, `${to.name}に灯がともったと聞き、そちらへ向かった。`);
+      retarget(g, r, to);
+    }
+    return;
+  }
+  for (const s of ruinsOf(g)) {
+    const group = ruinGroup(g, s, true).filter((r) => r.age >= 15);
+    const h = heroAt(g, s);
+    if (h) group.unshift(h);
+    if (group.length >= RESETTLE_AT) { resettle(g, s, group); return; }
+  }
+  if (g.clock.day >= 2 && wanderers.length < RUIN_WANDERERS_MAX && g.rng.chance(EMPTY_WANDERER_CHANCE * g.world.mods.wandererMul)) spawnToRuin(g);
+}
+
+/** 遠くから流れ着いた誰か（§30）：続けられる人がいない時に、主人公として始める大人の流れ者。 */
+export function drifter(g: Game): Resident {
+  const k = g.knight;
+  const ruins = ruinsOf(g).sort((a, b) => dist(a.x, a.y, k.x, k.y) - dist(b.x, b.y, k.x, k.y));
+  const s = ruins[0];
+  const spot = (s && edgeSpot(g, s, 520)) ?? { x: k.x, y: k.y };
+  const r = makeWanderer(g, spot.x, spot.y, 18, 40, ruinStory(g));
+  r.sid = -1;
+  g.note(r, `地図の外から、${s ? s.name + 'の跡の近くへ' : '滅びた土地へ'}ひとりで流れ着いた。`);
+  g.residentsChanged();
+  return r;
 }

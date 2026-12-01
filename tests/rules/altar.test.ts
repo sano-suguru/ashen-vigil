@@ -98,7 +98,7 @@ describe('浄化した後', () => {
     const before = { ...g.siteState[site.id] };
     const day0 = g.clock.day;
     let salvaging = false;
-    while (g.clock.day < day0 + 3 && !g.fallen) {
+    while (g.clock.day < day0 + 3) {
       run(g, 5, { each: () => guard(g) });
       if (g.residents.some((r) => r.alive && r.task?.kind === 'salvage')) salvaging = true;
     }
