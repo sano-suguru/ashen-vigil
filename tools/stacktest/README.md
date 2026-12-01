@@ -52,6 +52,7 @@
 | アンデッド 12：呪われた鐘 | `bell3d.ts` | https://claude.ai/artifact/YLhsBQtkFhJuowet9Ey9Na |
 | アンデッド 13：背骨の長虫（頭・節） | `worm3d.ts` | https://claude.ai/artifact/Kz4xPqVLtPeCEX61mTHrHM |
 | アンデッド 14：穢れの樹（樹・根） | `tree3d.ts` | https://claude.ai/artifact/9mcvhJwvmcwYCSv5xzu4Dk |
+| アンデッド 15：墓虫 | `beetle3d.ts` | https://claude.ai/artifact/EiUr4hnhiyb2uaMoQJeqw6 |
 
 ゴール（残りの人物すべて）を進めている途中。順番は：住民の務め（採集人・狩人・大工・鍛冶屋・司祭・見張り・墓守・行商人・鐘つき・祓い手）→ 老人の男・老人の女・女の子 → 住民から派生した絵（主人公・亡骸・起き上がった屍者・騎士の亡骸・病の色）→ アンデッド（屍者を作り直し、亡霊から鎧まで）→ 動物（鹿・兎・猪）→ 色の違いの見比べ。この表にない物を上から一体ずつ作る（この表が、どこまでできたかの正）。
 
