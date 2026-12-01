@@ -12,6 +12,7 @@ import { LOOKS } from './reslooks';
 import { wraith, WR_POSES } from './wraith3d';
 import { lord, ldTrail, LD_POSES } from './lord3d';
 import { bloated, BL_POSES } from './bloat3d';
+import { horse, HS_POSES } from './horse3d';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroOff } from './hero3d';
 import { heroSprite, corpseSprite, risenSprite } from '../../src/art/pixels';
 import type { Look } from './resmats';
@@ -153,6 +154,7 @@ export const ENTRIES: Record<string, Entry> = {
     { trail: (p, f) => knTrail(p as never, f), trailColor: 'rgba(236,230,210,0.6)' }),
   bloated: undeadEntry('bloated', '膨れ屍', BL_POSES, (p, f, r) => bloated(p as never, f, r)),
   banner: undeadEntry('banner', '旗持ち', SK_POSES, (p, f, r) => bannerSkel(p as never, f, r), { size: 1.25 }),
+  horse: undeadEntry('horse', '屍馬', HS_POSES, (p, f, r) => horse(p as never, f, r), { size: 1.35 }),
   wraith: undeadEntry('wraith', '亡霊', WR_POSES, (p, f, r) => wraith(p as never, f, r)),
   hanged: {
     name: '吊られ屍',
