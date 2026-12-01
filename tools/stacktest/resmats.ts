@@ -65,6 +65,7 @@ export function garbOf(l: Look): Garb3 {
     case 'blacksmith': g.sleeve = 'skin'; g.apron = 'long'; g.apronCol = 0x6a4a2f; g.broad = true; break; // 広い肩・膝までの革の前掛け・むき出しの腕
     case 'priest': g.robe = true; g.shirt = 0x57544f; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'cowl'; g.hatCol = 0x57544f; g.symbol = true; g.belt = 'rope'; break;
     case 'watchman': g.shirt = 0x6e6349; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break; // 綿入れ・鍋兜・槍
+    case 'gravekeeper': g.robe = true; g.shirt = 0x2e2b30; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'hood'; g.hatCol = 0x2e2b30; g.belt = 'rope'; break; // 黒い長衣と頭巾・鋤
     case 'hunter': g.hat = 'hood'; g.hatCol = 0x4d5338; g.quiver = true; break; // 緑の頭巾・背の矢筒・左手の弓
     default: break;
   }

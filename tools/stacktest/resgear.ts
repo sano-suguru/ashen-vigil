@@ -53,6 +53,7 @@ export function rigJob(l: Look, pose: ResPose, f: number): Rig {
     case 'blacksmith': return rigSmith(l, pose, f);
     case 'priest': return rigPriest(l, pose, f);
     case 'watchman': return rigWatch(l, pose, f);
+    case 'gravekeeper': return rigGrave(l, pose, f);
     default: return rest(l);
   }
 }
@@ -183,6 +184,19 @@ function rigWatch(l: Look, pose: ResPose, f: number): Rig {
       if (f === 2) guard();
       break;
     case 'down': r.handR = [-3.9, 0.6, 12.0 + dz]; r.tool = [0, 0.04, 1]; break;
+  }
+  return r;
+}
+
+/** 墓守：鋤はふだん右手で刃を上にして立てる（ドット絵の「杖のように持つ」）。働く・攻撃は振る道具の姿。 */
+function rigGrave(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9;
+  r.handR = [-3.9, 1.2, 12.4 + dz]; r.tool = [-0.04, 0.03, 1]; r.handL = [3.9, 0.8, 12.4 + dz];
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.7 : 0; break;
+    case 'walk': { const s = walk(r, l, f, false); r.stride = r.stride.map((v) => v * 0.8) as [number, number]; r.handR = add(r.handR, [0, -s * 0.5, 0]); break; }
+    case 'work': case 'attack': swing(r, pose, f, dz); break;
+    case 'down': r.handR = [-3.9, 0.6, 12.0 + dz]; r.tool = [0, 0.04, -1]; break;
   }
   return r;
 }
@@ -610,6 +624,7 @@ export function gearOf(c: Ctx): void {
     case 'carpenter': hammer(c, false); break;
     case 'blacksmith': hammer(c, true); tongs(c); break;
     case 'watchman': spear(c); break;
+    case 'gravekeeper': spade(c); break;
     default: break;
   }
 }
@@ -749,5 +764,29 @@ function spear(c: Ctx): void {
     // 細い所もボクセルの中心を外さないよう、半径は 0.72 より細くしない（尖りは先の段の数で出す）。
     const rad = u > 0 ? 1.15 * (1 - u / 1.85) + 0.1 : 1.15 * (1 - (-u / 1.85) ** 2);
     return w <= Math.max(0.72, rad) ? (u > -0.3 ? STEEL : IRON) : 0;
+  });
+}
+
+/**
+ * 鋤：長い木の柄と、先の平たい鉄の刃（幅は柄の 3 倍ほど、先は少し尖る。ドット絵：3×3 の刃と先の 1 画素）。
+ * 刃の面は振る向きに向ける（振り上げた時は前後、立てた時は前）。刃の厚みは 1.2 より厚く、明るい縁は片側だけ。
+ */
+function spade(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR;
+  const top = add(hd, scale(td, 6.6));
+  rod(c, Part.ItemR, add(hd, scale(td, -5.4)), top, WOOD);
+  let wd = cross(td, [0, 1, 0]);
+  if (Math.hypot(...wd) < 0.35) wd = [1, 0, 0];
+  wd = norm(wd);
+  const nd = norm(cross(td, wd));
+  const bc = add(top, scale(td, 1.9));
+  m.fill(Part.ItemR, add(bc, [-4, -4, -4]), add(bc, [4, 4, 4]), (x, y, z) => {
+    const d = sub([x, y, z], bc), u = dot(d, td), w = dot(d, wd), a = dot(d, nd);
+    if (Math.abs(a) > 0.62 || u < -1.7 || u > 2.1) return 0;
+    const hw = u > 1.1 ? 1.4 * (1 - (u - 1.1) / 1.2) : 1.4; // 先は少し尖る
+    if (Math.abs(w) > Math.max(0.5, hw)) return 0;
+    if (u < -1.2) return Math.abs(w) < 0.7 ? IRON_D : 0; // 柄を受ける首
+    return w < -hw + 0.55 ? STEEL : IRON;
   });
 }
