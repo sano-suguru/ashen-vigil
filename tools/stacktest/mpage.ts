@@ -11,6 +11,7 @@ import { resident, corpse, RES_POSES, FARMER, HERBALIST, BOY } from './resident3
 import { LOOKS } from './reslooks';
 import { wraith, WR_POSES } from './wraith3d';
 import { lord, ldTrail, LD_POSES } from './lord3d';
+import { bloated, BL_POSES } from './bloat3d';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroOff } from './hero3d';
 import { heroSprite, corpseSprite, risenSprite } from '../../src/art/pixels';
 import type { Look } from './resmats';
@@ -150,6 +151,7 @@ export const ENTRIES: Record<string, Entry> = {
   altarlord: undeadEntry('altarlord', '祭壇の主', LD_POSES, (p, f, r) => lord(p as never, f, r), { size: 1.45, trail: (p, f) => ldTrail(p as never, f) }),
   deadknight: undeadEntry('deadknight', '死せる騎士', [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 1], ['down', 1]], (p, f, r) => deadKnight(p as never, f, r),
     { trail: (p, f) => knTrail(p as never, f), trailColor: 'rgba(236,230,210,0.6)' }),
+  bloated: undeadEntry('bloated', '膨れ屍', BL_POSES, (p, f, r) => bloated(p as never, f, r)),
   wraith: undeadEntry('wraith', '亡霊', WR_POSES, (p, f, r) => wraith(p as never, f, r)),
   'knight-corpse': {
     name: '騎士の亡骸',
