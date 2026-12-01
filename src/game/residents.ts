@@ -20,6 +20,7 @@ import { altarUp } from './miasma';
 import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
 import * as Hero from './hero';
+import { swornCount } from './oath';
 import * as Jobs from './jobs';
 import * as Events from './events';
 import { yieldMul, practice, skill as skillOf, JOB_SKILL } from './skills';
@@ -273,12 +274,16 @@ export function lineFor(g: Game, r: Resident): string {
     const mem = pickFresh(g, memoryLines(g, sOf(g, r), r));
     if (mem) return mem;
   }
+  const s = sOf(g, r);
+  const hr = Hero.heroOf(g);
+  const knightHere = !!s && swornCount(g, s) > 0;
+  const hero = hr && hr !== r ? { call: Hero.sworn(g) ? '騎士様' : hr.name, outfights: Hero.sworn(g) || skillOf(hr, 'fight') > skillOf(r, 'fight') } : undefined;
   const line = pickLine(g.rng, {
     job: r.job, age: r.age, night: g.night, hungry: r.satiety < 30, hurt: r.hp < 50,
     grieving: r.record.some((n) => n.day >= g.clock.day - 2 && n.text.includes('亡くした')),
-    local: localLines(g, sOf(g, r)),
+    local: localLines(g, s), knightHere, hero,
   });
-  if (g.lineBag.includes(line)) return pickLine(g.rng, { job: r.job, age: r.age, night: g.night, hungry: false, hurt: false, grieving: false });
+  if (g.lineBag.includes(line)) return pickLine(g.rng, { job: r.job, age: r.age, night: g.night, hungry: false, hurt: false, grieving: false, knightHere, hero });
   g.lineBag.push(line);
   if (g.lineBag.length > 24) g.lineBag.shift();
   return line;
@@ -784,7 +789,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         g.addFx({ kind: 'spark', x: b.x + b.w * 0.1, y: b.y + b.d * 0.15, z: 8, life: 0.3 });
       }
       if (forgeWork(g, home, dt)) {
-        g.note(r, '騎士のために武具を打ち上げた。');
+        g.note(r, `${Hero.heroCall(g)}のために武具を打ち上げた。`);
         r.task = null;
       } else if (t.t > 40) r.task = null; // ときどき手を休めて食べに行けるように
       return;

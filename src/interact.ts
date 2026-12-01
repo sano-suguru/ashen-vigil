@@ -441,12 +441,12 @@ function talkTraveler(g: Game, ui: UI, r: Resident): void {
     body.push(to ? `「${to.name}に行けば、迎えてもらえるかもしれない」` : '「どこか、受け入れてくれる所を探している」');
   } else if (t.kind === 'migrant') {
     body.push(`${from ? from.name + 'から' : ''}${to ? to.name + 'へ' : ''}移り住む途中の${personLabel(r.age, r.job, r.sex)}。`);
-    body.push(t.follow ? '「騎士さま、遅れずについていきます」' : '「夜が来る前に着きたいものです」');
+    body.push(t.follow ? `「${Hero.sworn(g) ? '騎士さま' : 'あんた'}の後に、遅れずについていきます」` : '「夜が来る前に着きたいものです」');
   } else {
     body.push(`${from ? from.name + 'を発った' : ''}開拓者。新しい集落を開く土地へ向かっている。`);
     body.push('「火を焚ける場所が見つかれば、そこが新しい村になる」');
   }
-  if (t.follow) body.push('（騎士の後についてきている。目的の集落の柵の内側に入ると、その集落の住民になる。）');
+  if (t.follow) body.push(`（${Hero.heroCall(g)}の後についてきている。目的の集落の柵の内側に入ると、その集落の住民になる。）`);
   const opts: DialogOption[] = [];
   if (t.kind !== 'pioneer') {
     if (!t.follow) {
@@ -507,13 +507,13 @@ function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void 
   if (hero) Flow.talked(g, hero, r);
   const asks = (bound || skill(hero, 'talk') >= 30) && r.age >= 15;
   if (asks) {
-    // 頼む：ほかの集落へ移り住んでくれ（騎士が連れていく）。
+    // 頼む：ほかの集落へ移り住んでくれ（主人公が連れていく）。
     const known = g.settlements.filter((o) => !o.fallen && o.id !== s.id && o.seen && !o.seen.fallen);
     const full = followers(g).length >= followMax(g);
     opts.push({
       label: 'ほかの集落へ移り住んでくれ',
       disabled: !known.length || full,
-      note: !known.length ? '（ほかの集落をまだ知らない）' : full ? `（連れていけるのは${followMax(g)}人まで）` : '（騎士が連れていく）',
+      note: !known.length ? '（ほかの集落をまだ知らない）' : full ? `（連れていけるのは${followMax(g)}人まで）` : `（${Hero.heroCall(g)}が連れていく）`,
       action: () => askMove(g, ui, r, known),
     });
   }
@@ -539,7 +539,7 @@ function askMove(g: Game, ui: UI, r: Resident, known: Settlement[]): void {
     };
   });
   opts.push({ label: 'やめる', action: () => close(ui, g) });
-  ui.dialog(`${r.name}に頼む`, ['どの集落へ移り住んでもらうか。騎士が道中を連れていく。', '（目的の集落の柵の内側に入ると、その集落の住民になる。夜になれば近くの集落へ逃げ込む。）'], opts);
+  ui.dialog(`${r.name}に頼む`, [`どの集落へ移り住んでもらうか。${Hero.heroCall(g)}が道中を連れていく。`, '（目的の集落の柵の内側に入ると、その集落の住民になる。夜になれば近くの集落へ逃げ込む。）'], opts);
 }
 
 function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): void {
