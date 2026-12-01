@@ -40,6 +40,8 @@ export interface Garb3 {
   robe?: boolean;
   /** 胸の金の聖印（司祭）。 */
   symbol?: boolean;
+  /** 綿入れの刺し子（見張り）。 */
+  quilt?: boolean;
   /** 肩幅の広い厚い体（鍛冶屋）。 */
   broad?: boolean;
   /** 腰の道具袋（大工）。 */
@@ -62,6 +64,7 @@ export function garbOf(l: Look): Garb3 {
     case 'carpenter': g.hat = 'cap'; g.hatCol = 0x867e69; g.apron = 'short'; g.apronCol = 0x867e69; g.pouch = true; break; // 布の頭巾・亜麻の前掛け・腰の道具袋
     case 'blacksmith': g.sleeve = 'skin'; g.apron = 'long'; g.apronCol = 0x6a4a2f; g.broad = true; break; // 広い肩・膝までの革の前掛け・むき出しの腕
     case 'priest': g.robe = true; g.shirt = 0x57544f; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'cowl'; g.hatCol = 0x57544f; g.symbol = true; g.belt = 'rope'; break;
+    case 'watchman': g.shirt = 0x6e6349; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break; // 綿入れ・鍋兜・槍
     case 'hunter': g.hat = 'hood'; g.hatCol = 0x4d5338; g.quiver = true; break; // 緑の頭巾・背の矢筒・左手の弓
     default: break;
   }

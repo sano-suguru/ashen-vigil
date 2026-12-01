@@ -2,7 +2,7 @@
 // 農夫・薬師・男の子は resident3d.ts の中で作る（前に作った見た目を変えないため）。
 import { Part, hsh, add, lerp3, type V3 } from './kit';
 import {
-  SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
+  SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
   LEATHER, LEATHER_D, STRING, FEATHER, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD,
 } from './resmats';
 import type { Ctx, Rig, ResPose } from './resident3d';
@@ -52,6 +52,7 @@ export function rigJob(l: Look, pose: ResPose, f: number): Rig {
     case 'carpenter': return rigCarpenter(l, pose, f);
     case 'blacksmith': return rigSmith(l, pose, f);
     case 'priest': return rigPriest(l, pose, f);
+    case 'watchman': return rigWatch(l, pose, f);
     default: return rest(l);
   }
 }
@@ -163,6 +164,30 @@ function rigPriest(l: Look, pose: ResPose, f: number): Rig {
 }
 
 /**
+ * 見張り：槍はふだん右手で体の脇に立てる（石突きは地面の近く）。
+ * 働く：腰の脇で後ろへ引く（柄は水平）→ 斜め上へ立てて構える。攻撃：引く → 踏み込んで前へ突く → 構える。両手で持つ。
+ */
+function rigWatch(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9;
+  r.handR = [-4.0, 1.1, 12.4 + dz]; r.tool = [0, 0, 1];
+  const two = (hr: V3, td: V3, gap: number) => { r.handR = hr; r.tool = td; r.handL = add(hr, scale(norm(td), gap)); };
+  const pull = () => two([-2.6, -1.4, 13.0 + dz], [0.12, 1, 0.04], 4.2);
+  const guard = () => two([-1.6, 2.2, 13.2 + dz], [0.06, 0.38, 0.92], 4.0);
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.7 : 0; break;
+    case 'walk': { const s = walk(r, l, f, false); r.handR = add(r.handR, [0, -s * 0.5, 0]); break; }
+    case 'work': if (f === 0) pull(); else guard(); break;
+    case 'attack':
+      if (f === 0) { pull(); r.stride = [0.6, -0.6]; }
+      if (f === 1) { r.crouch = 1; r.lean = 0.14; r.stride = [2.4, -2]; two([-1.2, 3.0, 14.2 + dz], [0.04, 1, 0.02], 4.4); }
+      if (f === 2) guard();
+      break;
+    case 'down': r.handR = [-3.9, 0.6, 12.0 + dz]; r.tool = [0, 0.04, 1]; break;
+  }
+  return r;
+}
+
+/**
  * 狩人：弓は左手。ふだんは体の脇に縦に下げ、弓の背を外と前の間へ向ける（前へ向けると正面から一本の線、真横へ向けると先が脚に刺さる）。
  * 働く・攻撃の 1 は、左腕を前へ伸ばして弓を立て、右手で弦を胸まで引いて矢をつがえる（体は正面のまま。ドット絵と同じ）。
  * 働く 2：放った後、右手は胸の前。攻撃 2：放った右手が後ろへ抜ける。攻撃 3：両腕を下ろす。
@@ -207,6 +232,8 @@ export function armMat(c: Ctx): number {
 /** 務めの胴（長衣・スカートのない女の上着など）。作ったら true。 */
 export function torsoOf(c: Ctx): boolean {
   if (c.G.robe) { robe(c); return true; }
+  if (c.fem && !c.G.skirt && !c.kid) { tunicF(c); return true; }
+  if (c.G.quilt) { tunicF(c); return true; }
   return false;
 }
 
@@ -220,6 +247,34 @@ export function legSpan(c: Ctx, z: number, rad = 1.05): [number, number] {
     fr = Math.max(fr, y + rad); bk = Math.min(bk, y - rad);
   }
   return [fr, bk];
+}
+
+/**
+ * スカートをはかない女の上着（見張り・祓い手）と、綿入れ：男の上着と同じ形（肩から腰、帯の下に短い裾）を、
+ * 女は細めに（ドット絵の女の胴は男と同じ幅だが、立体では女の体つきに合わせる）。
+ * 綿入れは刺し子の点（ドット絵：一段おきの市松の暗い点）を、暗い一段の点の列で入れる。
+ */
+function tunicF(c: Ctx): void {
+  const { m, Ti, sho, belt, hip, fem, G } = c;
+  const k = fem ? 0.9 : 1, SH = G.shirt != null ? SHIRT : CLOTH, SHD = G.shirt != null ? SHIRT_D : CLOTH_D;
+  m.fill(Part.Body, [-5, -4, hip - 4], [5, 5, sho + 1.5], (x, y, z) => {
+    const [lx, ly, lz] = Ti(x, y, z);
+    if (lz > sho + 0.6 || lz < hip - 3) return 0;
+    let hw: number, hd = 1.6 * (fem ? 0.95 : 1);
+    if (lz < belt) { const t = (belt - lz) / 3; hw = 3.2 + t * 0.7; hd = 1.8 + t * 0.5; }
+    else if (lz > sho - 1.2) hw = 3.6 - (lz - (sho - 1.2)) * 0.8;
+    else hw = 3.0 + (lz - belt) * 0.08;
+    hw *= k;
+    if (Math.abs(lx) > hw || Math.abs(ly) > hd) return 0;
+    if (ly > 0.2 && lz > sho - 0.5 - Math.max(0, 0.6 - Math.abs(lx) * 0.5) && Math.abs(lx) < 1.5) return 0; // 襟ぐり
+    if (lz < hip - 2.2) return hsh(lx, 0, 0, 9) < 0.3 ? 0 : SHD;
+    if (G.quilt) {
+      const u = Math.abs(ly) > hd - 0.6 ? lx : ly * 1.3 + (lx > 0 ? 9 : 0); // 前後の面は横、脇の面は奥行きで数える
+      const row = Math.floor(lz / 1.25);
+      if (((lz / 1.25) % 1) < 0.42 && (((u / 1.25 + row * 0.5) % 1) + 1) % 1 < 0.5) return SHD;
+    }
+    return SH;
+  });
 }
 
 /**
@@ -271,8 +326,10 @@ export function beltOf(c: Ctx): boolean {
   if (isOld(l)) return false;
   // 帯の輪の大きさ：女はスカートの腰、男は上着の腰。
   const wd = G.broad ? 1.15 : 1;
-  const rx = (fem ? 2.95 : 3.45) * wd, ryF = (fem ? 2.12 : 1.95) * (G.broad ? 1.08 : 1), ryB = (fem ? 2.02 : 1.95) * (G.broad ? 1.08 : 1);
+  const rx = (fem ? 2.95 : 3.45) * wd;
+  let ryF = (fem ? 2.12 : 1.95) * (G.broad ? 1.08 : 1), ryB = (fem ? 2.02 : 1.95) * (G.broad ? 1.08 : 1);
   const at = belt + (fem ? 0.15 : 0.4);
+  if (fem && !G.skirt && !G.robe) { ryF = ryB = 1.82; } // スカートのない女の上着の腰
   if (G.belt === 'rope') {
     m.fill(Part.Body, [-5, -5, belt - 1], [5, 5, belt + 1.5], (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
@@ -392,7 +449,8 @@ function coil(c: Ctx, rx: number, at: number): void {
  */
 export function headOf(c: Ctx): void {
   const { m, G, hc } = c;
-  const hatless = G.hat === 'none' || G.hat === 'cap'; // 布の頭巾は髪の上にかぶる（下から髪がのぞく）
+  // 布の頭巾・鍋兜は髪の上にかぶる（下から髪がのぞく）。帽子は髪の後に重ねる。
+  const hatless = G.hat === 'none' || G.hat === 'cap' || G.hat === 'kettle';
   if (G.hat === 'hood' || G.hat === 'cowl') { hood(c, G.hat === 'cowl'); return; }
   const hairAt = (x: number, y: number, z: number): boolean => {
     const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2];
@@ -410,6 +468,7 @@ export function headOf(c: Ctx): void {
   m.ell(Part.Head, hc, 2.45, 2.45, 2.6, (x, y, z) => (hatless && hairAt(x, y, z) ? hairCol(x, y, z) : SKIN));
   if (G.hat === 'cap') cap(c);
   if (G.hair === 'long' && hatless) longHair(c);
+  if (G.hat === 'kettle') kettle(c); // 長い髪の上から兜をかぶせ直す
   // 髷：帽子のない頭は後ろの上、布の頭巾の下では襟足にのぞく。
   if (G.hair === 'bun' && hatless) m.ell(Part.Head, add(hc, G.hat === 'cap' ? [0, -2.4, -0.6] : [0, -2.45, 0.7]), 1.3, 1.15, 1.2, HAIR);
   m.ell(Part.Head, add(hc, [0, 2.38, -0.4]), 0.5, 0.5, 0.55, SKIN); // 鼻
@@ -427,6 +486,24 @@ function cap(c: Ctx): void {
     if (dz < e) return 0;
     return dz < e + 0.55 ? LINEN_D : HOOD;
   });
+}
+
+/**
+ * 鍋兜（見張り）：鉄の丸い鉢と、まわりに張り出した縁。鉢の頂の前に明るい点（ドット絵の鋲）。
+ * 縁は 1.2 より厚く（薄いと層の間が透ける）、見下ろしで顔を隠さないよう少し後ろへ傾ける。
+ */
+function kettle(c: Ctx): void {
+  const { m, hc } = c;
+  const tilt = 0.2, rim = hc[2] + 0.75;
+  m.fill(Part.Head, add(hc, [-5, -5, -1]), add(hc, [5, 5, 4]), (x, y, z) => {
+    const dx = x - hc[0], dy = y - hc[1], rr = Math.hypot(dx, dy);
+    const zz = z - dy * tilt;
+    if (rr <= 3.75 && zz >= rim - 0.62 && zz <= rim + 0.62 - Math.max(0, rr - 3.0) * 0.4) return rr > 3.2 ? IRON_D : IRON;
+    const dome = Math.sqrt(Math.max(0, 1 - (rr / 2.95) ** 2)) * 2.75;
+    if (zz > rim && zz <= rim + dome) return IRON;
+    return 0;
+  });
+  m.ell(Part.Head, add(hc, [0, 0.9, 3.25]), 0.5, 0.5, 0.45, STEEL); // 鋲
 }
 
 /**
@@ -508,12 +585,31 @@ function hood(c: Ctx, cowl: boolean): void {
 // 持ち物
 // ---------------------------------------------------------------------------------------------
 
+/**
+ * 細い棒（槍の柄など）。半径 0.6 の棒は、まっすぐ立てると軸がボクセルの中心の間に入って丸ごと消えることがある。
+ * 太くすると板に見えるので、半径 0.6 に、軸が通るボクセルを一列必ず足す（芯）。
+ */
+export function rod(c: Ctx, part: Part, a: V3, b: V3, col: number, rad = 0.6): void {
+  const { m } = c, r = m.r;
+  m.cap(part, a, b, rad, col, true);
+  const n = Math.ceil(Math.hypot(...sub(b, a)) * r * 2) + 1;
+  for (let i = 0; i <= n; i++) {
+    const p = lerp3(a, b, i / n);
+    const X = Math.floor(m.c + p[0] * r), Y = Math.floor(m.c + p[1] * r), Z = Math.floor(p[2] * r);
+    if (X < 0 || Y < 0 || Z < 0 || X >= m.w || Y >= m.d || Z >= m.h) continue;
+    const at = m.idx(X, Y, Z);
+    m.mat[at] = col; m.thin[at] = 1; m.part[at] = part;
+  }
+}
+// ---------------------------------------------------------------------------------------------
+
 export function gearOf(c: Ctx): void {
   switch (c.l.job) {
     case 'gatherer': axe(c); break;
     case 'hunter': quiver(c); bow(c); break;
     case 'carpenter': hammer(c, false); break;
     case 'blacksmith': hammer(c, true); tongs(c); break;
+    case 'watchman': spear(c); break;
     default: break;
   }
 }
@@ -630,4 +726,28 @@ function tongs(c: Ctx): void {
     m.cap(Part.ItemL, mid, add(tip, scale(side, sd * 0.75)), 0.5, IRON_D, true);
   }
   m.ell(Part.ItemL, add(tip, scale(td, 0.3)), 0.95, 0.95, 0.95, HOT);
+}
+
+/**
+ * 槍：長い木の柄（背丈を越える）と、先の木の葉の形の穂先（研いだ明るい鉄）、穂先の根元の小さな鍔。
+ * 穂先は細長い楕円の塊にして、どの向きからも尖りが見えるようにする。
+ */
+function spear(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR;
+  // 穂先は兜の縁より上へ出す（同じ灰色なので、重なると穂先が兜に溶ける）。
+  const butt = add(hd, scale(td, -9.4)), top = add(hd, scale(td, 12.6));
+  rod(c, Part.ItemR, butt, top, WOOD);
+  let px = cross(td, [0, 0, 1]);
+  if (Math.hypot(...px) < 0.3) px = [1, 0, 0];
+  px = norm(px);
+  m.cap(Part.ItemR, add(top, scale(px, -1.0)), add(top, scale(px, 1.0)), 0.45, IRON_D, true); // 鍔
+  const tc = add(top, scale(td, 1.7));
+  m.fill(Part.ItemR, add(tc, [-3, -3, -3]), add(tc, [3, 3, 3]), (x, y, z) => {
+    const d = sub([x, y, z], tc), u = dot(d, td), w = Math.hypot(...sub(d, scale(td, u)));
+    if (Math.abs(u) > 1.85) return 0;
+    // 細い所もボクセルの中心を外さないよう、半径は 0.72 より細くしない（尖りは先の段の数で出す）。
+    const rad = u > 0 ? 1.15 * (1 - u / 1.85) + 0.1 : 1.15 * (1 - (-u / 1.85) ** 2);
+    return w <= Math.max(0.72, rad) ? (u > -0.3 ? STEEL : IRON) : 0;
+  });
 }
