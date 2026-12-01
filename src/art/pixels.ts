@@ -16,7 +16,7 @@
  *   - Every function caches: identical arguments return the identical Sprite object.
  */
 
-import { deadKnightSprite, hollowArmorSprite } from './knight';
+import { deadKnightSprite } from './knight';
 import { drawAltarLord } from './lord';
 
 export type Dir = 0 | 1 | 2 | 3;
@@ -2901,6 +2901,129 @@ function drawBeetle(b: Buf, v: View, pose: UndeadPose, f: number): void {
   });
 }
 
+// 空の鎧（設計書 §28）：中身のない鎧の上半身だけが宙に浮く。兜・胸当て・肩当て・籠手・草摺が互いに離れて浮かび、
+// その隙間から、中に宿った霊の気が淡く漏れる。脚はなく、腰の下は霊気の尾になって消える。
+const HA = ramp('#5a5650', 0.26, 0.42); // 錆びた古い鉄
+const GH1 = hex('#c8f0dc', 210); // 霊気：明るい芯
+const GH2 = hex('#86c8b0', 130);
+const GH3 = hex('#5a9c8a', 70); // 霊気：薄い外側
+
+function drawHollowArmor(b: Buf, v: View, pose: UndeadPose, f: number): void {
+  const M = HA, R = RUSTY;
+  if (pose === 'down') {
+    // ばらばらに転がった鎧と、こぼれた灰（霊気は抜けている）
+    part(b, (t) => {
+      t.ell(-11, -3, 2.5, 2, (_x, y) => (y < -3 ? M[0] : M[1])); t.p(-12, -3, SLIT); // 兜
+      for (let x = -6; x <= 3; x++) t.vl(x, -4 + (x < -4 || x > 1 ? 1 : 0), -1, x === -1 ? M[0] : M[1]); // 胸当て
+      t.ell(6, -2, 2, 1.5, M[2]); t.ell(-16, -1, 2, 1.2, M[2]); // 肩当て
+      t.line(2, 0, 15, -3, IRON[1]); t.line(2, -1, 15, -4, IRON[0]); t.hl(1, 3, -1, M[2]); // 剣
+      for (const x of [-8, -3, 1, 5]) t.p(x, 0, hex('#a8a096'));
+    }, OUT);
+    return;
+  }
+  const broken = pose === 'stagger'; // 構えが尽きて崩れた：部品が落ちて重なり、霊気が弱まる
+  const k4 = wrap(f, 4);
+  const bob = pose === 'walk' ? [0, -1, -1, 0][k4] : 0;
+  const lift = broken ? 0 : 8 + bob; // 宙に浮く高さ
+  const gap = broken ? 0 : pose === 'walk' ? 2 + (k4 % 2) : 2; // 部品の間（息をするように開く）
+  const raise = pose === 'attack' && f === 0, swing = pose === 'attack' && f === 1;
+  const side = v === 1, back = v === 3;
+  const fauldB = -4 - lift, fauldT = fauldB - 3; // 草摺（二段）
+  const brB = fauldT - gap - 1, brT = brB - 9; // 胸当て
+  const hB = brT - gap - 1, hT = hB - 6; // 兜
+  // 胸当ての半幅（上は広く、腰へ絞る）
+  const BW = side ? [3, 3, 3, 3, 3, 3, 2, 2, 2, 2] : [6, 6, 6, 5, 5, 4, 4, 3, 3, 3];
+  const shX = side ? 2 : 7 + gap; // 肩当ての付け根
+  // 霊気：部品の後ろに満ちる淡い光と、腰の下でうねって消える長い尾（輪郭はつけない）
+  part(b, (t) => {
+    const a = broken ? 0.45 : 1;
+    const g = (c: Col) => withA(c, Math.round(c[3] * a));
+    t.ell(side ? 0 : 0, (hT + fauldB) / 2, side ? 5 : 8, (fauldB - hT) / 2 + 1, g(GH3));
+    const n = broken ? 2 : 10;
+    for (let i = 1; i <= n; i++) {
+      const w = Math.max(0, Math.round(3.5 * (1 - i / (n + 1))));
+      const sx = Math.round(Math.sin(i * 0.55 + k4 * 1.2) * (i / 4));
+      t.hl(sx - w, sx + w, fauldB + i, g(i < 4 ? GH2 : GH3));
+    }
+    if (!broken) {
+      for (const y of [brT - 1, brB + 1]) { t.hl(-4, 4, y, GH2); t.hl(-1, 1, y, GH1); } // 兜と胸、胸と草摺の間
+      if (gap > 2) { t.hl(-2, 2, brT - 2, GH2); t.hl(-2, 2, brB + 2, GH2); }
+      if (!side) for (const sg of [-1, 1]) t.vl(sg * (BW[0] + 1), brT - 1, brT + 2, GH1); // 肩の隙間
+    }
+  });
+  // 胴の部品：草摺・胸当て・兜
+  part(b, (t) => {
+    // 草摺：二段の板が、下ほど広がる
+    for (let y = fauldT; y <= fauldB; y++) {
+      const w = y < fauldT + 2 ? 3 : 4, o = side ? 1 : 0;
+      for (let x = -w + o; x <= w - o; x++) t.p(x, y, y === fauldT || y === fauldT + 2 ? M[1] : M[2]);
+    }
+    if (!side) for (let x = -3; x <= 3; x += 2) t.p(x, fauldB, M[3]);
+    // 胸当て：上は広い肩、腰へ絞る。中央の稜と錆。首元の開きから霊気がのぞく
+    for (let i = 0; i <= 9; i++) {
+      const y = brT + i, w = BW[i];
+      const x0 = side ? -w - (i > 1 && i < 6 ? 1 : 0) : -w, x1 = side ? w - 1 : w;
+      for (let x = x0; x <= x1; x++) {
+        let c = side ? (x <= x0 + 1 ? M[0] : x >= x1 ? M[2] : M[1]) : (x === 0 && !back ? M[0] : x < -1 ? M[1] : x > 1 ? M[2] : M[1]);
+        if (i === 0 && !side) c = M[0];
+        if (hash(x, y, 201) < 0.1) c = R[1];
+        t.p(x, y, c);
+      }
+    }
+    if (!side && !back) { t.hl(-1, 1, brT, SLIT); t.p(0, brT, GH1); } // 首元の開き
+    if (!side) t.hl(-BW[6], BW[6], brT + 6, M[3]); // 腹の板の継ぎ目
+    // 兜：上へ尖る。目の切れ込みに霊気の光
+    const HW = [1, 2, 2, 3, 3, 3, 3];
+    for (let i = 0; i <= 6; i++) {
+      const y = hT + i, w = HW[i];
+      for (let x = -w; x <= w; x++) {
+        const xx = x + (side ? -1 : 0);
+        t.p(xx, y, x === -w ? M[0] : x === w ? M[2] : M[1]);
+      }
+    }
+    t.p(side ? -1 : 0, hT - 1, M[1]); // 兜の頂
+    if (!back) {
+      const sy = hT + 3;
+      if (side) { t.hl(-4, -2, sy, SLIT); t.p(-3, sy, GH1); t.p(-4, sy + 2, SLIT); }
+      else { t.hl(-3, 3, sy, SLIT); t.p(-1, sy, GH1); t.p(1, sy, GH1); for (const x of [-1, 1]) t.p(x, sy + 2, SLIT); }
+    } else t.vl(0, hT, hB, M[2]);
+  }, OUT);
+  // 肩当て：大きく張り出し、胸から離れて浮く（二枚重ね）
+  part(b, (t) => {
+    const pad = (sg: number, near: boolean) => {
+      const x0 = sg * shX;
+      const rows = [3, 4, 4, 3];
+      rows.forEach((w, i) => {
+        const y = brT - 2 + i + (i === 3 ? 1 : 0);
+        for (let k = 0; k < w; k++) {
+          const x = x0 + sg * k - (sg < 0 ? 0 : 0);
+          t.p(x, y, i === 0 ? M[0] : k === w - 1 ? M[2] : near ? M[1] : M[2]);
+        }
+      });
+    };
+    if (side) pad(1, true); else { pad(-1, true); pad(1, false); }
+  }, OUT);
+  // 籠手と剣：腕はなく、籠手だけが宙で剣を握る。小手の一片が肩と籠手の間に浮く
+  part(b, (t) => {
+    const gx = raise ? (side ? -2 : -shX + 2) : swing ? (side ? -10 : -shX - 4) : side ? -6 : -shX - 1;
+    const gy = raise ? hT - 3 : swing ? brT + 2 : brT + 8;
+    if (!raise) t.rect(side ? -4 : -shX - 1, brT + 3, 2, 3, M[2]); // 小手
+    t.rect(gx - 1, gy, 3, 3, M[1]); t.hl(gx - 1, gx + 1, gy, M[0]); t.p(gx + 1, gy + 2, M[3]);
+    if (!side) { const ox = shX + 1; t.rect(ox, brT + 3, 2, 3, M[2]); t.rect(ox, brT + 7, 3, 2, M[2]); t.p(ox, brT + 9, M[3]); t.p(ox + 2, brT + 9, M[3]); } // もう片方の小手と、開いた籠手
+    // 長い剣：刃は二筋。鍔と柄頭
+    const [ex, ey] = raise ? [gx + 3, gy - 15] : swing ? [gx - 15, gy + 5] : [gx - 4, gy + 15];
+    t.line(gx, gy + 1, ex, ey, IRON[0]); t.line(gx + 1, gy + 1, ex + 1, ey, IRON[2]);
+    if (raise) t.hl(gx - 2, gx + 3, gy - 1, M[2]); else t.hl(gx - 2, gx + 2, gy + 3, M[2]); // 鍔
+    t.p(raise ? gx : gx + 1, raise ? gy + 3 : gy - 1, M[0]); // 柄頭
+  }, OUT);
+  // 部品の継ぎ目から、霊気の小さな筋が立ちのぼる（前に）
+  if (!broken) part(b, (t) => {
+    t.p(-1 + (k4 % 2), brT - 2 - gap, GH1);
+    t.p(shX + 1, brT - 3 - (k4 > 1 ? 1 : 0), GH2);
+    t.p(1, fauldB + 2 + (k4 % 2), GH1);
+  });
+}
+
 /** 吊られ屍の装い（屍者の装いを、首を吊られた肌の色にしたもの）。 */
 function hangG(): Garb {
   return { ...ZOMBIE_G, skin: HANG_SKIN, sleeve: HANG_SKIN, hair: ramp('#2a2626') };
@@ -3051,7 +3174,6 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
   const hit = undeadCache.get(key);
   if (hit) return hit;
   if (kind === 'deadknight') return deadKnightSprite(dir, pose, frame); // 騎士と同じ描き方（knight.ts）
-  if (kind === 'armor') return hollowArmorSprite(dir, pose, frame); // 空の鎧も騎士と同じ描き方（中身なし）
   if (kind === 'zombie' && variant) {
     let b = makeBuf(RW, RH, RAX, RAY);
     const v: View = dir === 2 ? 1 : (dir as View);
@@ -3088,6 +3210,8 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
     drawTree(b, v, pose, f);
   } else if (kind === 'beetle') {
     drawBeetle(b, v, pose, f);
+  } else if (kind === 'armor') {
+    drawHollowArmor(b, v, pose, f);
   } else if (kind === 'hanged') {
     const g = hangG();
     if (pose === 'down') lieDown(b, (s) => drawHuman(s, g, { ...RIG_ZOMBIE, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);
@@ -3122,7 +3246,7 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
     drawHuman(b, g, rig, v, undeadPose(kind, v, pose, f), dir === 2);
   }
   if (dir === 2) b = b.flipped();
-  if (kind === 'wraith') b.edge = false;
+  if (kind === 'wraith' || kind === 'armor') b.edge = false; // 霊気には輪郭をつけない（鎧の部品は部品ごとに輪郭）
   const s = b.sprite();
   undeadCache.set(key, s);
   return s;

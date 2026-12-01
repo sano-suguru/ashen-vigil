@@ -46,8 +46,6 @@ interface Pal {
   torn?: boolean;
   /** 屍騎士：盾は欠けて印が褪せ、羽根飾りは折れた根元だけ、鎧に錆の斑。 */
   dead?: boolean;
-  /** 空の鎧（設計書 §28）：中身がない。盾・マント・羽根飾りを持たず、兜の奥は真っ暗。 */
-  hollow?: boolean;
 }
 const IRONS: Ramp[] = [
   ramp('#5d626e', '#363944', '#25272e', '#17181d'), // 鉄
@@ -78,14 +76,6 @@ const DEAD_PAL: Pal = {
   blade: [hex('#8e8a80'), hex('#6a665e'), hex('#4c4943')], bladeLen: 11, mail: false,
   plume: ramp('#5a4440', '#45332f', '#332623', '#221a18'), cape: ramp('#2e2a26', '#221f1c', '#181614', '#100e0d'),
   eye: hex('#b8e0a0'), torn: true, dead: true,
-};
-/** 空の鎧：落ちた町の兵の、錆びた古い鎧。陣羽織は朽ちて鉄と同じ色に沈み、剣は欠けた古い長剣。 */
-const HOLLOW_PAL: Pal = {
-  ir: ramp('#625c54', '#3e3a35', '#2a2724', '#1a1817'),
-  tab: ramp('#3a3632', '#2c2926', '#201e1c', '#151413'),
-  blade: [hex('#86817a'), hex('#625e58'), hex('#45423e')], bladeLen: 12, mail: true,
-  plume: ramp('#3a3632', '#2c2926', '#201e1c', '#151413'), cape: ramp('#3a3632', '#2c2926', '#201e1c', '#151413'),
-  eye: hex('#050405'), torn: true, dead: true, hollow: true,
 };
 const RUST = [hex('#7a4a30'), hex('#5c3524')] as const;
 
@@ -432,7 +422,6 @@ function drawTorso(b: Buf, P: Pal, v: V, r: Rig): void {
 }
 
 function drawCape(b: Buf, P: Pal, v: V, r: Rig, f: number): void {
-  if (P.hollow) return; // 空の鎧にマントはない
   const o = r.bob, ys = SHO + o, CAPE = P.cape;
   // 裾は斜めに切れ、片側へなびく。屍騎士のマントは深く裂ける。
   const ragged = (x: number, y: number, bot: number) => (y > bot - 2 && (x * 7 + y + f) % 3 === 0) || (!!P.torn && y > bot - 6 && (x * 5 + y * 3) % 7 === 0);
@@ -468,7 +457,6 @@ function drawCape(b: Buf, P: Pal, v: V, r: Rig, f: number): void {
 }
 
 function drawPlume(b: Buf, P: Pal, v: V, r: Rig, f: number): void {
-  if (P.hollow) return;
   const PLUME = P.plume;
   // 兜の頂から流れる暗い赤の飾り布（頭の差し色）。
   const t = HELM_T + r.bob, w = f % 2;
@@ -519,7 +507,6 @@ function drawStanding(b: Buf, P: Pal, dir: Dir, off: Off, pose: KnightPose, f: n
   let flame: [number, number] | null = null;
   const sword = () => drawSword(b, P, r.hR[0] + 1, r.hR[1] + 1, r.sword, P.bladeLen + r.swordLen);
   const offhand = () => {
-    if (P.hollow) return; // 空の鎧は盾を持たない
     if (off === 'shield') drawShield(b, P, v, r.shield, r.hL[0], r.hL[1]);
     else flame = drawTorch(b, r.hL[0], r.hL[1]);
   };
@@ -660,50 +647,4 @@ export function deadKnightSprite(dir: Dir, pose: UndeadPose, frame: number): Spr
   const s = b.sprite();
   cache.set(key, s);
   return s;
-}
-
-/** 鎧の継ぎ目からこぼれる灰（空の鎧）：暗い鉄の画素の下の縁に、淡い灰を少し置く。 */
-function ashSpots(b: Buf, P: Pal): void {
-  const d = b.d;
-  const dark = (i: number) => d[i + 3] && d[i] === P.ir[2][0] && d[i + 1] === P.ir[2][1] && d[i + 2] === P.ir[2][2];
-  for (let y = 1; y < H - 1; y++) for (let x = 0; x < W; x++) {
-    const i = (y * W + x) * 4, below = ((y + 1) * W + x) * 4;
-    if (!dark(i) || d[below + 3]) continue;
-    if ((((x * 2654435761) ^ (y * 40503)) >>> 0) % 100 < 45) { d[below] = 168; d[below + 1] = 160; d[below + 2] = 150; d[below + 3] = 255; }
-  }
-}
-
-/** 空の鎧（設計書 §28）。姿勢はアンデッドの呼び方（崩れ＝膝をつく）。 */
-export function hollowArmorSprite(dir: Dir, pose: UndeadPose, frame: number): Sprite {
-  const kp: KnightPose = pose === 'guard' ? 'block' : pose === 'stagger' ? 'hurt' : pose;
-  const n = FRAME_COUNTS[kp] ?? 1;
-  const f = ((Math.trunc(frame) % n) + n) % n;
-  const key = `hollow|${dir}|${kp}|${f}`;
-  const hit = cache.get(key);
-  if (hit) return hit;
-  const b = new Buf();
-  if (kp === 'down') {
-    drawStanding(b, HOLLOW_PAL, 0, 'shield', 'idle', 0);
-    b.lay(dir === 2 || dir === 3);
-  } else {
-    drawStanding(b, HOLLOW_PAL, dir, 'shield', kp, f);
-    if (dir === 2) b.flip();
-    // 膝をつく：構えが尽きると、鎧が膝から崩れて沈む（脚の下半分が地に隠れる）。
-    if (pose === 'stagger') sink(b, 6);
-  }
-  rustSpots(b, HOLLOW_PAL);
-  ashSpots(b, HOLLOW_PAL);
-  b.outline();
-  const s = b.sprite();
-  cache.set(key, s);
-  return s;
-}
-
-/** 絵を n 画素だけ下へずらし、地面（AY）より下に出た所を消す（膝をついて沈んだ姿）。 */
-function sink(b: Buf, n: number): void {
-  const d = b.d;
-  for (let y = H - 1; y >= 0; y--) for (let x = 0; x < W; x++) {
-    const i = (y * W + x) * 4, src = y - n >= 0 ? ((y - n) * W + x) * 4 : -1;
-    for (let c = 0; c < 4; c++) d[i + c] = src >= 0 && y <= AY ? d[src + c] : 0;
-  }
 }
