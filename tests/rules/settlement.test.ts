@@ -34,14 +34,13 @@ describe('詳しさの切り替え（§14）', () => {
   test('はじめは近くの集落だけが一人ずつ動き、遠くの集落は住民が止まったまま数字で暮らしが進む', () => {
     const g = newGame();
     const vs = fenced(g), camp = campOf(g);
-    // S3-11
     expect(g.detailed.has(g.home.id)).toBe(true);
     expect(g.detailed.has(vs.id)).toBe(false);
     expect(g.detailed.has(camp.id)).toBe(false);
     const people = g.rOf(vs), p0 = pos(people), stock0 = { ...vs.stock };
     run(g, 20);
-    expect(pos(people)).toBe(p0); // S3-12
-    expect(vs.stock.wood !== stock0.wood || vs.stock.stone !== stock0.stone || vs.stock.food !== stock0.food).toBe(true); // S3-13
+    expect(pos(people)).toBe(p0);
+    expect(vs.stock.wood !== stock0.wood || vs.stock.stone !== stock0.stone || vs.stock.food !== stock0.food).toBe(true);
   });
 
   test('近づくと住民一人ずつ動き出し、離れた集落は数字に畳まれる。一人ずつ動かすのは 100 人まで', () => {
@@ -49,12 +48,11 @@ describe('詳しさの切り替え（§14）', () => {
     const vs = fenced(g);
     const people = g.rOf(vs);
     teleport(g, vs.x, vs.y + 80);
-    expect(g.detailed.has(vs.id)).toBe(true); // S3-14
-    expect(g.detailed.has(g.home.id)).toBe(false); // S3-15
+    expect(g.detailed.has(vs.id)).toBe(true);
+    expect(g.detailed.has(g.home.id)).toBe(false);
     const p0 = pos(people);
     run(g, 15);
-    expect(pos(people)).not.toBe(p0); // S3-16
-    // S3-17
+    expect(pos(people)).not.toBe(p0);
     const detailed = g.residents.filter((r) => r.alive && !r.trip && g.detailed.has(r.sid)).length;
     expect(detailed).toBeLessThanOrEqual(100);
   });
@@ -68,7 +66,7 @@ describe('NPC の騎士（§14）', () => {
     teleport(g, vs.x, vs.y + 80);
     jumpToDusk(g);
     expect(g.night).toBe(true);
-    expect(vs.raid).toBeTruthy(); // S3-18（書き換え：名前を「襲撃の計画が立つ」に正した）
+    expect(vs.raid).toBeTruthy();
     // 静かな夜にも確かめられるよう、輪のすぐ外に屍者を置く。
     let placed = 0;
     for (let a = 0; a < 6.3 && placed < 3; a += 0.3) {
@@ -80,12 +78,11 @@ describe('NPC の騎士（§14）', () => {
     let fought = false;
     const killed0 = g.stats.killed;
     run(g, 200, { each: () => { if (npc.action === 'attack') fought = true; }, until: () => fought && g.stats.killed > killed0 + 1 });
-    expect(fought).toBe(true); // S3-19
+    expect(fought).toBe(true);
     expect(g.stats.killed).toBeGreaterThan(killed0);
   });
 
   test('NPC の騎士は、昼に番人を減らしに出かける', () => {
-    // S3-20
     const g = newGame();
     const vs = fenced(g);
     const npc = knightOf(g, vs)!;
@@ -109,18 +106,15 @@ describe('開拓と移り住み（§14）', () => {
     const n0 = g.settlements.length;
     for (let d = 0; d < 6 && !g.residents.some((r) => r.alive && r.trip?.kind === 'pioneer'); d++) { fill(g, donor, 9); toDawn(g); }
     const pioneers = g.residents.filter((r) => r.alive && r.trip?.kind === 'pioneer');
-    // S3-38
     expect(pioneers.length).toBeGreaterThanOrEqual(2);
     expect(g.chronicle.some((e) => e.text.includes('開拓者として'))).toBe(true);
     for (const r of pioneers) skipTrip(r);
     run(g, 5, { until: () => g.settlements.length > n0 });
-    // S3-39
     expect(g.settlements.length).toBe(n0 + 1);
     expect(pioneers.every((r) => r.sid === g.settlements[n0].id)).toBe(true);
   });
 
   test('人の多い集落から少ない集落へ、住民が歩いて移り住む', () => {
-    // S3-40
     const g = newGame();
     away(g);
     const from = fenced(g);
@@ -137,7 +131,6 @@ describe('開拓と移り住み（§14）', () => {
   });
 
   test('資材と人のそろった集落は育つ（柵の輪が閉じる）', () => {
-    // S3-41
     const g = newGame();
     away(g);
     const camp = campOf(g);
@@ -156,11 +149,9 @@ describe('陥落と跡（§14・§19）', () => {
     const g = newGame();
     const s = campOf(g);
     killAll(g, s);
-    // S3-42
     expect(s.fallen).toBe(true);
     expect(s.ruinSiteId).not.toBeUndefined();
     const ruin = g.world.sites[s.ruinSiteId!];
-    // S3-43
     expect(ruin.kind).toBe('ruin');
     expect(ruin.purified).toBe(false);
     expect(g.world.piles.some((p) => p.siteId === ruin.id)).toBe(true);
@@ -174,22 +165,17 @@ describe('陥落と跡（§14・§19）', () => {
     const wanderers0 = g.residents.filter((r) => r.alive && r.trip?.kind === 'wanderer').length;
     for (let i = 0; i < 20 && !camp.fallen; i++) resolveRaid(g, camp, 400, 'large');
     const fled = g.residents.filter((r) => r.alive && r.record.some((n) => n.text.includes(`${camp.name}が落ちる最後の夜に逃げ延びた`)));
-    // S5-57
     expect(camp.fallen).toBe(true);
     expect(camp.fallRecord).toBeTruthy();
     expect(camp.fallRecord!.deaths + fled.length).toBeGreaterThanOrEqual(pop0 - 1);
-    // S5-58
     expect(fled.every((r) => r.trip?.kind === 'wanderer' && r.record.length > 2)).toBe(true);
     expect(g.residents.filter((r) => r.alive && r.trip?.kind === 'wanderer').length).toBeGreaterThanOrEqual(wanderers0 + fled.length);
-    // S5-59
     expect(g.world.sites.some((s) => s.name === `${camp.name}の跡`)).toBe(true);
     expect(g.corpses.some((c) => c.sid === camp.id)).toBe(true);
-    // S5-60
     expect(Records.memoryLines(g, g.home).some((l) => l.includes(camp.name))).toBe(true);
   });
 
   test('落ちた集落の亡骸は弔われずに起き上がる（遠くでは骨が残る）', () => {
-    // S5-61
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 40);
     const camp = campOf(g);
@@ -201,7 +187,6 @@ describe('陥落と跡（§14・§19）', () => {
   });
 
   test('浄化された廃村に開拓者が着くと、同じ名で住み直す', () => {
-    // S3-44
     const g = newGame();
     away(g);
     const fallen = campOf(g);
@@ -227,7 +212,6 @@ describe('陥落と跡（§14・§19）', () => {
 
 describe('世界は終わらない（§30）', () => {
   test('すべての集落が落ちても世界は続く：最後の集落が落ちた日を覚え、知らせを出す', () => {
-    // S3-47（§30 で置き換え）
     const g = newGame(12346);
     // 主人公の死の知らせは上書きしないので、ここでは主人公の死を待たずに確かめる。
     knockDown(g);
@@ -247,12 +231,11 @@ describe('世界は終わらない（§30）', () => {
     const g = newGame(12347);
     const hero = g.resident(g.heroRid)!;
     knockDown(g);
-    // S3-49（§26・§29 で置き換え）：騎士の主人公も、倒れれば一生が終わる。世界は終わらず、振り返りを待つ。
+    // 騎士の主人公も、倒れれば一生が終わる。世界は終わらず、振り返りを待つ。
     expect(g.emptySince).toBeNull();
     expect(hero.alive).toBe(false);
     expect(g.lifeOver?.rid).toBe(hero.id);
     killAll(g, g.home);
-    // S3-48
     expect(g.home.fallen).toBe(true);
     expect(g.emptySince).toBeNull();
   });
@@ -260,7 +243,6 @@ describe('世界は終わらない（§30）', () => {
 
 describe('集落の性格（§17）', () => {
   test('畑の村は畑の実りが多い', () => {
-    // S4-44
     const g = newGame();
     const farm = g.settlements.find((s) => s.kind === 'farm');
     expect(farm, '畑の村がない').toBeDefined();

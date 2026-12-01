@@ -84,7 +84,6 @@ export function longRunTests(title: string, seed: number, mode: 'away' | 'home',
 
   describe(`${title}（種 ${seed}・${days} 日）`, () => {
     test('何十日流しても壊れない（毎朝、数・位置・穢れ・集落の数を見る）', () => {
-      // S4-46（何日か流しても壊れない。3 日から延ばし、毎朝数を見る形にした）
       expect(r.g.clock.day).toBeGreaterThan(days);
       if (mode === 'home') expect(r.g.home.fallen).toBe(false);
       expect(r.problems).toEqual([]);

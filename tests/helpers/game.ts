@@ -16,7 +16,7 @@ import { CELL } from '../../src/game/constants';
 import { ringR } from '../../src/game/ring';
 import { dayLen, nightLen } from '../../src/game/time';
 
-/** 確かめで使う種（今までの check:stage* の既定と同じ）。 */
+/** 確かめで使う種。 */
 export const SEED = 12345;
 /** 一コマの長さ（秒）。 */
 export const STEP = 1 / 20;

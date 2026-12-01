@@ -6,7 +6,6 @@ import { newGame, run, teleport, toDay, toDawn, guard, fighter, nearestRuin, gua
 
 describe('瓦礫と番人', () => {
   test('瓦礫は廃村ごとに 6〜15 置かれ、プレイヤーの近くの廃村は多め', () => {
-    // S2-01
     const g = newGame();
     const ruinPiles = g.world.piles.filter((p) => g.world.sites[p.siteId]?.kind === 'ruin');
     const ruins = g.world.sites.filter((s) => s.kind === 'ruin');
@@ -24,14 +23,14 @@ describe('瓦礫と番人', () => {
     const ruin = g.world.sites.find((s) => s.kind === 'ruin')!;
     teleport(g, ruin.x - ruin.r - 60, ruin.y);
     run(g, 1);
-    expect(guardsOf(g, ruin).length).toBeGreaterThanOrEqual(2); // S2-02
+    expect(guardsOf(g, ruin).length).toBeGreaterThanOrEqual(2);
     const fight = fighter(g, undefined, 1 / 30);
     run(g, 60, { step: 1 / 30, input: () => { guard(g); return fight(); }, until: () => guardsOf(g, ruin).length === 0 });
-    expect(guardsOf(g, ruin)).toHaveLength(0); // S2-03
+    expect(guardsOf(g, ruin)).toHaveLength(0);
   });
 
   test('夜明けに崩れるのは夜の死者だけで、場所の番人は日の光でも崩れない', () => {
-    // S2-13（書き換え：夜が明けたことに加え、番人が残ることを見る）
+    // 夜が明けたことに加え、番人が残ることを見る。
     const g = newGame();
     const ruin = nearestRuin(g);
     run(g, 1200, { until: () => g.night });
@@ -49,7 +48,6 @@ describe('瓦礫と番人', () => {
 
 describe('漁る・拾う・納める', () => {
   test('漁った瓦礫の鉄が減る（運べる分だけ取る）', () => {
-    // S2-06
     const g = newGame();
     toDay(g);
     const ruin = nearestRuin(g);
@@ -72,7 +70,6 @@ describe('漁る・拾う・納める', () => {
   });
 
   test('落とした鉄は、その場で拾える', () => {
-    // S2-11
     const g = newGame();
     g.body.carrying = { iron: Ex.CARRY_MAX };
     Ex.dropCarried(g);
@@ -83,7 +80,6 @@ describe('漁る・拾う・納める', () => {
   });
 
   test('自分の集落の柵の内側に入ると、運んできた鉄を蓄えに納める', () => {
-    // S2-12
     const g = newGame();
     g.body.carrying = { iron: Ex.CARRY_MAX };
     const before = g.home.stock.iron;
@@ -94,7 +90,6 @@ describe('漁る・拾う・納める', () => {
   });
 
   test('自分の集落に入ると薬草を納める', () => {
-    // S4-24
     const g = newGame();
     g.body.carrying = { herb: 1 };
     const before = g.home.stock.herb;
@@ -110,19 +105,17 @@ describe('土地の残骸（§17）', () => {
     const g = newGame();
     toDay(g);
     const i = g.world.piles.findIndex((p) => p.kind === 'scrap');
-    expect(i).toBeGreaterThanOrEqual(0); // S4-26
+    expect(i).toBeGreaterThanOrEqual(0);
     const p = g.world.piles[i];
     teleport(g, p.x, p.y + 6);
     g.undead = [];
     expect(Ex.startSalvage(g, i)).toBeNull();
     run(g, Ex.SALVAGE_TIME + 0.3, { each: () => { g.undead = []; } });
-    // S4-27
     expect(Ex.carried(g)).toBe(2);
     expect(g.piles[i]).toBe(0);
   });
 
   test('古戦場に武具の残骸がある', () => {
-    // S4-28
     const g = newGame();
     expect(g.world.piles.some((p) => p.kind === 'arms')).toBe(true);
   });

@@ -27,7 +27,6 @@ function calmed(g: Game, m = 70): Site {
 
 describe('はじめの穢れ', () => {
   test('最初の濃さは歴史から（出どころ 100・特別な場所 70・騎士の墓 60・墓所 50・町の跡 60〜80）', () => {
-    // S5-23
     const g = newGame();
     const init = (k: string) => g.world.sites.filter((o) => o.kind === k && !o.purified).map((o) => M.initialMiasma(g, o));
     expect(init('origin').every((v) => v === 100)).toBe(true);
@@ -39,13 +38,11 @@ describe('はじめの穢れ', () => {
   });
 
   test('はじめはどの場所にも祭壇がある', () => {
-    // S5-24
     const g = newGame();
     expect(g.world.sites.every((o) => o.purified || M.altarUp(g, o))).toBe(true);
   });
 
   test('落ちた町の跡・墓所・古戦場に、名もない骨がある', () => {
-    // S5-25
     const g = newGame();
     expect(g.remains.filter((r) => r.rid === -1).length).toBeGreaterThanOrEqual(30);
     for (const o of g.world.sites.filter((s) => s.kind === 'ruin')) expect(M.bonesOf(g, o).length, o.name).toBeGreaterThanOrEqual(4);
@@ -54,7 +51,6 @@ describe('はじめの穢れ', () => {
 
 describe('増える・減る', () => {
   test('祭壇は夜ごとに穢れを育てる（+1）', () => {
-    // S5-26
     const g = newGame();
     const site = lonelyRuin(g);
     const m0 = M.miasma(g, site);
@@ -65,10 +61,8 @@ describe('増える・減る', () => {
   test('祭壇を砕くと −40 で境目より下へ下がり、穢れが残れば「鎮まりかけ」で、死者は湧かない', () => {
     const g = newGame();
     const site = calmed(g, 70);
-    // S5-27
     expect(M.calming(g, site)).toBe(true);
     expect(M.miasma(g, site)).toBe(30);
-    // S5-28
     expect(raidSites(g, g.home)).not.toContain(site);
     expect(g.undead.some((u) => u.leash === site.id && u.deadT <= 0 && u.burnT <= 0)).toBe(false);
   });
@@ -77,9 +71,9 @@ describe('増える・減る', () => {
     const g = newGame();
     const site = calmed(g, 70);
     M.onRise(g, site.x + 50, site.y);
-    expect(M.miasma(g, site)).toBe(38); // S5-29
+    expect(M.miasma(g, site)).toBe(38);
     M.onRise(g, site.x + 1400, site.y);
-    expect(M.miasma(g, site)).toBe(38); // S5-32
+    expect(M.miasma(g, site)).toBe(38);
   });
 
   test('祭壇のない場所が 50 に達すると、祭壇と主がまた戻り、跡地の畑は荒れる', () => {
@@ -87,11 +81,9 @@ describe('増える・減る', () => {
     const site = calmed(g, 70);
     const farm = g.addBuilding(g.home, 'farm', site.x + 30, site.y + 20, 0, true);
     while (M.calming(g, site)) M.onRise(g, site.x + 50, site.y);
-    // S5-30
     expect(M.altarUp(g, site)).toBe(true);
     expect(g.siteState[site.id].defiled ?? 0).toBe(1);
     expect(g.siteState[site.id].lordDownDay).toBe(0);
-    // S5-31
     expect(farm.broken).toBe(true);
     expect(farm.growth).toBe(0);
   });
@@ -103,9 +95,8 @@ describe('増える・減る', () => {
     const bone = M.bonesOf(g, site)[0];
     expect(bone).toBeDefined();
     M.buryBoneHere(g, bone, null);
-    expect(M.miasma(g, site)).toBe(m - 5); // S5-33
+    expect(M.miasma(g, site)).toBe(m - 5);
     for (let n = 0; n < 20 && M.calming(g, site); n++) M.cleanse(g, site, null);
-    // S5-34
     expect(site.purified).toBe(true);
     expect(M.calming(g, site)).toBe(false);
     expect(M.miasma(g, site)).toBeLessThan(M.CLEAN_BELOW);
@@ -113,7 +104,6 @@ describe('増える・減る', () => {
   });
 
   test('近くに生きている集落があれば、祭壇のない場所の穢れは一日 1 引く', () => {
-    // S5-35
     const g = newGame();
     const near = g.world.sites.find((o) => g.settlements.some((q) => !q.fallen && Math.hypot(q.x - o.x, q.y - o.y) < M.NEAR_R && Math.hypot(q.x - o.x, q.y - o.y) > 400))!;
     expect(near).toBeDefined();
@@ -143,11 +133,9 @@ describe('誰が浄化するか', () => {
     expect(target).toBe(site);
     const bones0 = M.bonesOf(g, site).length, m0 = M.miasma(g, site);
     const went = run(g, 300, { until: () => g.deeds.some((d) => d.kind === 'cleanse' && d.day === g.clock.day) });
-    // S5-36
     expect(went).toBe(true);
     expect(M.miasma(g, site)).toBeLessThan(m0);
     expect(M.bonesOf(g, site).length).toBeLessThanOrEqual(bones0);
-    // S5-37
     expect(g.deeds.some((d) => (d.kind === 'cleanse' || d.kind === 'bones') && d.site != null && M.altarUp(g, g.world.sites[d.site]))).toBe(false);
   });
 
@@ -167,8 +155,8 @@ describe('誰が浄化するか', () => {
       Npc.abstractAssault(g);
       broke = g.deeds.some((d) => d.kind === 'altar' && d.by === npc.name);
     }
-    expect(broke).toBe(true); // S5-38
-    expect(M.assaultTarget(g, other, 0.5)).toBeUndefined(); // S5-39
+    expect(broke).toBe(true);
+    expect(M.assaultTarget(g, other, 0.5)).toBeUndefined();
   });
 });
 
@@ -178,8 +166,7 @@ describe('黒い広がり', () => {
     const s = g.world.sites.find((o) => M.altarUp(g, o))!;
     Funeral.updateBlight(g);
     const r = s.r + 200 * M.miasma(g, s) / 100;
-    expect(Math.abs((g.siteState[s.id].blight ?? 0) - r)).toBeLessThanOrEqual(1); // S5-42
-    // S5-43
+    expect(Math.abs((g.siteState[s.id].blight ?? 0) - r)).toBeLessThanOrEqual(1);
     expect(g.world.blightAt(s.x + s.r + 200 * M.miasma(g, s) / 100 * 0.5, s.y)).toBe(true);
     expect(g.world.blightAt(s.x + s.r + 260, s.y)).toBe(false);
   });

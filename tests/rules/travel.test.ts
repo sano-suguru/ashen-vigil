@@ -14,21 +14,19 @@ describe('届ける', () => {
     teleport(g, vs.x, vs.y + 40);
     g.body.carrying = { iron: 6 };
     run(g, 1);
-    expect(g.body.carrying.iron).toBe(6); // S3-21
+    expect(g.body.carrying.iron).toBe(6);
     const iron0 = vs.stock.iron;
     Ex.deliver(g, vs);
-    // S3-22
     expect(vs.stock.iron).toBe(iron0 + 6);
     expect(Ex.load(g)).toBe(0);
   });
 
   test('食料は自分の集落の蓄えからだけ受け取れる', () => {
     const g = newGame();
-    expect(Ex.takeFood(g, fencedOf(g), 5)).toMatch(/^自分の集落/); // S3-23
+    expect(Ex.takeFood(g, fencedOf(g), 5)).toMatch(/^自分の集落/);
     const hm = g.home;
     hm.stock.food = 20;
     Ex.takeFood(g, hm, 5);
-    // S3-24
     expect(g.body.carrying.food).toBe(5);
     expect(hm.stock.food).toBe(15);
   });
@@ -39,16 +37,14 @@ describe('届ける', () => {
     hm.stock.food = 20;
     g.body.carrying = { iron: 7 };
     Ex.takeFood(g, hm, 5);
-    // S3-25
     expect(Ex.load(g)).toBe(10);
     expect(g.body.carrying.food).toBe(3);
-    expect(Ex.takeFood(g, hm, 5)).toMatch(/^これ以上/); // S3-26
+    expect(Ex.takeFood(g, hm, 5)).toMatch(/^これ以上/);
   });
 });
 
 describe('案内', () => {
   test('訪れた集落は覚えている', () => {
-    // S3-32
     const g = newGame();
     const vs = fencedOf(g);
     expect(vs.seen).toBeFalsy();
@@ -58,7 +54,6 @@ describe('案内', () => {
   });
 
   test('自分の集落の住民に、移り住みを頼める（主人公の後についてくる）', () => {
-    // S3-33
     const g = newGame();
     const vs = fencedOf(g);
     const asked = g.rOf(g.home).find((r) => r.age >= 15)!;
@@ -69,7 +64,6 @@ describe('案内', () => {
   });
 
   test('流れ者に「ついて来い」と言える', () => {
-    // S3-35
     const g = newGame();
     toDay(g);
     const spot = fieldSpot(g, g.home);
@@ -80,7 +74,7 @@ describe('案内', () => {
   });
 
   test('連れていけるのは 3 人までで、4 人目には断られる', () => {
-    // S3-37（書き換え：定数を見るだけでなく、4 人目が断られることを試す）
+    // 定数を見るだけでなく、4 人目が断られることを試す。
     const g = newGame();
     toDay(g);
     const spot = fieldSpot(g, g.home);

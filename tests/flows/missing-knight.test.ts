@@ -18,7 +18,6 @@ test('道半ばで起き上がった騎士：野営地の屍騎士を討ち、�
   const g = new Game(RISEN_SEED);
   expect(g.world.history.knights.find((k) => k.fate === 'missing')?.end).toBe('risen');
   const cp = g.world.camp!;
-  // S5-74
   expect(cp).toBeTruthy();
   expect(g.world.props.some((p) => p.kind === 'camp')).toBe(true);
   expect(g.world.lore.some((r) => r.id === 'missing:camp')).toBe(true);
@@ -26,10 +25,10 @@ test('道半ばで起き上がった騎士：野営地の屍騎士を討ち、�
   teleport(g, cp.x, cp.y + 60);
   run(g, 1);
   const dk = g.undead.find((u) => u.kind === 'deadknight');
-  expect(dk).toBeDefined(); // S5-75
+  expect(dk).toBeDefined();
   damageUndead(g, dk!, 9999, 0, 0);
   const kc = g.corpses.find((c) => c.knight);
-  expect(kc).toBeDefined(); // S5-76
+  expect(kc).toBeDefined();
   jumpToDawn(g);
   toDay(g);
   teleport(g, kc!.x, kc!.y);
@@ -38,11 +37,10 @@ test('道半ばで起き上がった騎士：野営地の屍騎士を討ち、�
   teleport(g, gp.x, gp.y + gp.d / 2 + 14);
   Funeral.lowerCorpse(g, g.home);
   run(g, 240, { until: () => g.missingRest });
-  // S5-77
   expect(g.missingRest).toBe(true);
   expect(g.loreSeen).toContain('missing:end');
   expect(g.body.relics).toContain('lostshield');
-  expect(Records.memoryLines(g, g.home).some((l) => l.includes('眠りにつかれた'))).toBe(true); // S5-78
+  expect(Records.memoryLines(g, g.home).some((l) => l.includes('眠りにつかれた'))).toBe(true);
 });
 
 test('出どころで息絶えた騎士：出どころは砕いても鎮まりかけで、清めて鎮めると祭壇の前に亡骸と日誌が見つかる', () => {
@@ -50,11 +48,9 @@ test('出どころで息絶えた騎士：出どころは砕いても鎮まり�
   expect(g.world.history.knights.find((k) => k.fate === 'missing')?.end).toBe('origin');
   const o = g.world.sites[g.world.history.originSiteId];
   breakAltar(g, o);
-  // S5-79
   expect(Miasma.calming(g, o)).toBe(true);
   expect(Miasma.miasma(g, o)).toBe(49);
   for (let n = 0; n < 20 && !o.purified; n++) Miasma.cleanse(g, o, null);
-  // S5-80
   expect(g.corpses.some((c) => c.knight && c.riseDay > 1e8)).toBe(true);
   expect(g.loreSeen).toContain('missing:journal');
 });
