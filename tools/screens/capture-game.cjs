@@ -918,8 +918,7 @@ async function gates(b, errs) {
     const [ux, uy] = window.__out;
     if (res) { if (res.inside != null) { const b = g.building(res.inside); if (b) b.occupants = b.occupants.filter((id) => id !== res.id); res.inside = null; } res.x = gate.x + ux * 12; res.y = gate.y + uy * 12; res.task = null; }
     g.knight.x = gate.x + ux * 40 + uy * 30; g.knight.y = gate.y + uy * 40 - ux * 30;
-    for (let i = 0; i < 20; i++) Gate.knock(g, gate.id, 1 / 30);
-    for (let i = 0; i < 8; i++) g.update(1 / 30, null);
+    for (let i = 0; i < 24; i++) { Gate.knock(g, gate.id); g.update(1 / 30, null); }
   });
   await p.waitForTimeout(300);
   if (await shot(p, 'f', '55_gate_ajar')) return;

@@ -9,6 +9,8 @@ import * as UndeadSys from '../../src/game/undead';
 import { isGate } from '../../src/game/buildings';
 import { findTarget, promptText, toggleGate } from '../../src/interact';
 import { N_FREE, N_GATE } from '../../src/world/world';
+import { cellCenter } from '../../src/world/nav';
+import * as Residents from '../../src/game/residents';
 import { ringR } from '../../src/game/ring';
 import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, reload, run, teleport, toDay, walk } from '../helpers/game';
 
@@ -251,7 +253,7 @@ describe('門の開け閉め（§31）', () => {
     run(g, 2);
     for (const r of g.rOf(s)) { r.alive = false; }
     g.residentsChanged();
-    for (let i = 0; i < 40; i++) Gate.knock(g, b.id, 1 / 20);
+    for (let i = 0; i < 40; i++) { Gate.knock(g, b.id); Gate.update(g, 1 / 20); }
     expect(g.gateAjar.has(b.id)).toBe(false);
     expect(cellsOf(g, b).every((v) => v === N_GATE)).toBe(true);
   });
@@ -269,5 +271,112 @@ describe('門の開け閉め（§31）', () => {
     const b2 = g2.building(b.id)!;
     expect(b2.open).toBe(false);
     expect(g2.gateCells.get(b2.id)!.every((k) => g2.world.nav[k] === N_GATE)).toBe(true);
+  });
+
+  test('動かない記録（NPC の騎士の住民の記録・数字で動かす集落の住民）が門の上にあっても、日暮れに門は閉まる', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    const rec = g.rOf(s).find((o) => o.job === 'knight')!;
+    expect(rec, '柵の村に NPC の騎士がいる').toBeTruthy();
+    const c = cellCenter(g.gateCells.get(b.id)![0]);
+    rec.x = c.x; rec.y = c.y; rec.inside = null;
+    jumpToDusk(g);
+    run(g, 1);
+    expect(cellsOf(g, b).every((v) => v === N_GATE)).toBe(true);
+  });
+
+  test('続いて通る者がいれば、少し開けた門は開けたまま（一人ずつ開け閉めしない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    jumpToDusk(g);
+    run(g, 2);
+    const people = addAdults(g, s, 2);
+    people.forEach((r, i) => { const p = side(s, b, 30 + i * 16); r.x = p.x; r.y = p.y; r.task = null; r.inside = null; });
+    let opens = 0, was = false;
+    run(g, 40, {
+      each: () => { const now = g.gateAjar.has(b.id); if (now && !was) opens++; was = now; },
+      until: () => people.every((r) => r.inside != null),
+    });
+    expect(people.every((r) => r.inside != null)).toBe(true);
+    expect(opens).toBe(1);
+  });
+
+  test('何人が同時に突き当たっても、開くまでの間は同じ（半秒ほど）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    jumpToDusk(g);
+    run(g, 2);
+    let frames = 0;
+    while (!g.gateAjar.has(b.id) && frames < 100) {
+      for (let i = 0; i < 4; i++) Gate.knock(g, b.id);
+      Gate.update(g, 1 / 20);
+      frames++;
+    }
+    expect(frames / 20).toBeGreaterThanOrEqual(Gate.KNOCK_DELAY - 0.06);
+  });
+
+  test('開けさせずに歩く者は、閉じた門の前で止まる（門を抜けず、道も引き直さない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    jumpToDusk(g);
+    run(g, 2);
+    const [r] = addAdults(g, s, 1);
+    const inn = side(s, b, -14);
+    r.x = inn.x; r.y = inn.y; r.task = null; r.inside = null;
+    const to = side(s, b, 8);
+    const keys = new Set<string>();
+    for (let i = 0; i < 60; i++) {
+      Residents.walkTo(g, r, to.x, to.y, 1 / 20, -1, 4, false);
+      if (i > 5) keys.add(r.pathFor ?? '');
+    }
+    expect(Math.hypot(r.x - s.x, r.y - s.y)).toBeLessThan(Math.hypot(b.x - s.x, b.y - s.y));
+    expect(keys.size, '道を引き直さない').toBe(1);
+    expect(g.gateAjar.has(b.id) || g.gateKnocked.has(b.id)).toBe(false);
+  });
+
+  test('住民が一人もいない集落の門は、日暮れに閉めない（夜に旅人が門の前で立ち尽くさない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    for (const r of g.rOf(s)) r.alive = false;
+    g.residentsChanged();
+    jumpToDusk(g);
+    run(g, 1);
+    expect(b.open).toBe(true);
+    expect(cellsOf(g, b).every((v) => v === N_FREE)).toBe(true);
+  });
+
+  test('閉め待ちの門の中に人がいるまま読み込み直しても、閉じ込めない（出てから閉まる）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    const [r] = addAdults(g, s, 1);
+    const c = cellCenter(g.gateCells.get(b.id)![0]);
+    r.x = c.x; r.y = c.y; r.task = null; r.inside = null;
+    Gate.setOpen(g, b, false);
+    expect(g.gatePending.has(b.id)).toBe(true);
+    const g2 = reload(g);
+    g2.update(1 / 20, null);
+    const r2 = g2.resident(r.id)!;
+    const k = g2.world.cellOf(r2.x, r2.y);
+    expect(g2.gateCells.get(b.id)!.includes(k), 'まだ門の中にいる').toBe(true);
+    expect(g2.world.nav[k]).toBe(N_FREE);
+    expect(g2.gatePending.has(b.id)).toBe(true);
   });
 });

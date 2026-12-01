@@ -111,7 +111,10 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, _
   const ox = r.x, oy = r.y;
   moveFriendly(g, r, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
   const moved = Math.hypot(r.x - ox, r.y - oy) > step * 0.4;
-  if (!moved) {
+  if (!moved && Gate.gateAhead(g, r.x, r.y, dx, dy)) {
+    // 閉じた門の前：開けてもらうのを待つ（開けさせない歩き方なら、ここで止まる）。門を当たり判定なしで抜けず、
+    // 道も引き直さない（道は閉じた門を通るので、引き直しても同じ道になる）。
+  } else if (!moved) {
     if (d < 14) {
       // 最後の一歩（扉の中など）は当たり判定なしで寄せる。
       r.x += (dx / l) * step;

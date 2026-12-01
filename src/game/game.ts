@@ -238,6 +238,8 @@ export class Game {
   gateAjar = new Map<number, number>();
   /** 突き当たった者が、開けてもらうのを待っている門と、待った秒数。 */
   gateKnock = new Map<number, number>();
+  /** このコマに、誰かが突き当たった門。 */
+  gateKnocked = new Set<number>();
   /** 閉めたいが、門の中に誰かいて閉められずにいる門。 */
   gatePending = new Set<number>();
   /** 住民一人ずつ動かしている集落。 */

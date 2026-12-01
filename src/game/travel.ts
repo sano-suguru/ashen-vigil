@@ -352,12 +352,10 @@ function advance(g: Game, r: Resident, dt: number): boolean {
     }
     const step = Math.min(budget, d);
     const dx = (px - r.x) / d, dy = (py - r.y) / d;
-    // 閉じた門の前では、開けてもらうまで待つ（設計書 §31）。
+    // 閉じた門の前では、開けてもらうまで待つ。少し開いた門は、通り終えるまで開けたままにしてもらう（設計書 §31）。
+    Gate.knockAhead(g, r.x, r.y, dx, dy, dt);
     const ahead = g.world.cellOf(r.x + dx * (step + 3), r.y + dy * (step + 3));
-    if (g.world.nav[ahead] === N_GATE && g.world.cellOf(r.x, r.y) !== ahead) {
-      Gate.knock(g, g.world.navOwner[ahead], dt);
-      break;
-    }
+    if (g.world.nav[ahead] === N_GATE && g.world.cellOf(r.x, r.y) !== ahead) break;
     r.x += dx * step;
     r.y += dy * step;
     budget -= step;

@@ -42,8 +42,15 @@ function occupied(g: Game, cells: number[]): boolean {
   const on = (x: number, y: number) => cells.includes(w.cellOf(x, y));
   const k = g.knight;
   if (!k.dead && k.inside == null && on(k.x, k.y)) return true;
-  for (const r of g.residents) if (r.alive && r.inside == null && on(r.x, r.y)) return true;
-  for (const n of g.npcs) if (!n.dead && on(n.x, n.y)) return true;
+  for (const r of g.residents) {
+    if (!r.alive || r.inside != null || !on(r.x, r.y)) continue;
+    // 体の位置が動かない記録は数えない：NPC の騎士の住民の記録（動くのは体の方）・匿われている人・主人公の住民の記録・
+    // 数字で動かす集落の住民（その場に止まったまま）。
+    if (r.job === 'knight' || r.hidden || r.id === g.heroRid) continue;
+    if (!r.trip && !g.detailed.has(r.sid)) continue;
+    return true;
+  }
+  for (const n of g.npcs) if (!n.dead && !n.gone && on(n.x, n.y)) return true;
   for (const u of g.undead) if (u.deadT <= 0 && on(u.x, u.y)) return true;
   for (const a of g.animals) if (on(a.x, a.y)) return true;
   return false;
@@ -99,7 +106,10 @@ export function afterRebuild(g: Game): void {
     const own = cells.filter((k) => w.navOwner[k] === id);
     g.gateCells.set(id, own);
     const b = g.building(id)!;
-    const open = g.gateNavOpen.get(id) ?? wantOpen(g, b);
+    // 覚えのない門（読み込み直した・直した・建ち上がった）を閉じて書く時、門の中に誰かいれば開けて書き、
+    // 出てから閉める（下の sync が閉め待ちにする）。
+    let open = g.gateNavOpen.get(id) ?? wantOpen(g, b);
+    if (!open && !g.gateNavOpen.has(id) && occupied(g, own)) open = true;
     g.gateNavOpen.set(id, open);
     for (const k of own) w.nav[k] = open ? N_FREE : N_GATE;
   }
@@ -119,38 +129,67 @@ export function setOpen(g: Game, b: Building, open: boolean): void {
 /**
  * 閉じた門に突き当たった（住民・旅人・NPC の騎士。毎コマ呼ぶ）。見張り（いなければ誰か）が閂を外し、少しだけ開けて通す。
  * 集落に生きている住民が一人もいなければ、開ける者はいない。
+ * 何人が同時に突き当たっても待つ時間は同じ（このコマに突き当たったことだけを覚え、待った時間は update が足す）。
  */
-export function knock(g: Game, id: number, dt: number): void {
+export function knock(g: Game, id: number): void {
   const b = g.building(id);
   if (!workingGate(b) || b.open) return;
-  const s = g.settlement(b.sid);
-  if (!s || s.fallen || !g.rOf(s).length) return;
-  const t = g.gateAjar.get(b.id);
-  if (t != null) { g.gateAjar.set(b.id, Math.max(t, AJAR_TIME * 0.5)); return; }
-  // 待った時間は、突き当たっている間だけ増える（update が毎コマ dt ずつ減らすので、2 倍ずつ足す）。
-  const w = (g.gateKnock.get(b.id) ?? 0) + dt * 2;
-  if (w < KNOCK_DELAY) { g.gateKnock.set(b.id, w); return; }
-  g.gateKnock.delete(b.id);
-  g.gateAjar.set(b.id, AJAR_TIME);
-  g.play('gate', b.x, b.y, 0.5);
-  sync(g, b);
+  if (!openable(g, b)) return;
+  if (g.gateAjar.has(b.id)) { hold(g, b.id); return; }
+  g.gateKnocked.add(b.id);
 }
 
-/** 一歩先（dx, dy の向き。少し先まで見る）が閉じた門なら、開けてもらう。 */
+/** その門を開けられる者がいるか（落ちていない集落に、生きている住民がいる）。 */
+function openable(g: Game, b: Building): boolean {
+  const s = g.settlement(b.sid);
+  return !!s && !s.fallen && g.rOf(s).length > 0;
+}
+
+/** 少し開けている門を、続いて通る者のために開けたままにする。 */
+function hold(g: Game, id: number): void {
+  const t = g.gateAjar.get(id);
+  if (t != null) g.gateAjar.set(id, Math.max(t, AJAR_TIME * 0.5));
+}
+
+/** 少し先（dx, dy の向き）が閉じた門か。閉じた門の前で足止めされている者は、道を引き直さない。 */
+export function gateAhead(g: Game, x: number, y: number, dx: number, dy: number): boolean {
+  const l = Math.hypot(dx, dy);
+  if (l < 1e-6) return false;
+  const w = g.world;
+  return w.nav[w.cellOf(x + (dx / l) * 3, y + (dy / l) * 3)] === N_GATE;
+}
+
+/**
+ * 歩く向きの少し先を見る：閉じた門なら開けてもらい、少し開けている門なら、通り終えるまで開けたままにしてもらう。
+ * dt が 0 なら何もしない（開けさせない歩き方）。
+ */
 export function knockAhead(g: Game, x: number, y: number, dx: number, dy: number, dt: number): void {
   const l = Math.hypot(dx, dy);
   if (l < 1e-6 || dt <= 0) return;
   const w = g.world;
-  const k = w.cellOf(x + (dx / l) * 3, y + (dy / l) * 3);
-  if (w.nav[k] === N_GATE) knock(g, w.navOwner[k], dt);
+  for (const d of [3, 8, 14]) {
+    const k = w.cellOf(x + (dx / l) * d, y + (dy / l) * d);
+    if (w.nav[k] === N_GATE) { knock(g, w.navOwner[k]); return; }
+    const id = w.navOwner[k];
+    if (id >= 0 && g.gateAjar.has(id)) { hold(g, id); return; }
+  }
 }
 
-/** 毎コマ：少し開けた門を閉める・閉め待ちの門を閉める。 */
+/** 毎コマ：突き当たられた門を開ける・少し開けた門を閉める・閉め待ちの門を閉める。 */
 export function update(g: Game, dt: number): void {
-  for (const [id, w] of g.gateKnock) {
-    if (w - dt <= 0) g.gateKnock.delete(id);
-    else g.gateKnock.set(id, w - dt);
+  // 前のコマに突き当たられた門は、待った時間が増える。突き当たる者がいなくなった門は、待ちを忘れる。
+  for (const id of [...g.gateKnock.keys()]) if (!g.gateKnocked.has(id)) g.gateKnock.delete(id);
+  for (const id of g.gateKnocked) {
+    const b = g.building(id);
+    const w = (g.gateKnock.get(id) ?? 0) + dt;
+    if (!workingGate(b) || b.open || g.gateAjar.has(id)) { g.gateKnock.delete(id); continue; }
+    if (w < KNOCK_DELAY) { g.gateKnock.set(id, w); continue; }
+    g.gateKnock.delete(id);
+    g.gateAjar.set(id, AJAR_TIME);
+    g.play('gate', b.x, b.y, 0.5);
+    sync(g, b);
   }
+  g.gateKnocked.clear();
   for (const [id, t] of g.gateAjar) {
     const b = g.building(id);
     if (!workingGate(b)) { g.gateAjar.delete(id); continue; }
@@ -175,10 +214,13 @@ export function onDawn(g: Game): void {
   }
 }
 
-/** 日暮れ：すべての門を閉める（門の中に誰かいれば、出るまで待つ）。 */
+/**
+ * 日暮れ：門を閉める（門の中に誰かいれば、出るまで待つ）。
+ * 閉める者も開ける者もいない集落（落ちた・住民が一人もいない）の門は、開いたまま（夜に旅人が通れずに立ち尽くさない）。
+ */
 export function onDusk(g: Game): void {
   for (const b of g.buildings) {
-    if (!isGate(b.type)) continue;
+    if (!isGate(b.type) || !openable(g, b)) continue;
     b.open = false;
     sync(g, b);
   }

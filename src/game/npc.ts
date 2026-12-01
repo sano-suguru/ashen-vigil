@@ -271,7 +271,8 @@ function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6,
   const dx = tx - n.x, dy = ty - n.y, l = Math.hypot(dx, dy) || 1;
   const step = Math.min(SPEED * dt, l);
   n.moving = move(g, n, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
-  if (!n.moving) n.pathFor = '';
+  // 閉じた門の前で止まっている時は、道を引き直さない（引き直しても同じ道になる）。
+  if (!n.moving && !Gate.gateAhead(g, n.x, n.y, dx, dy)) n.pathFor = '';
   n.facing = Math.atan2(dy, dx);
   n.anim += dt * 7;
   return false;
