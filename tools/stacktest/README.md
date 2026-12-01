@@ -57,3 +57,10 @@
 3. `capture.cjs` で sheet と scene を撮って、すべての姿を見る。
 4. `gif.cjs` と `mkpage.py` でページを作り、Artifact として公開してユーザーに見せる。
 5. 型の確かめ：`npx tsc --ignoreConfig --noEmit --strict --target es2022 --module esnext --moduleResolution bundler --lib es2022,dom --skipLibCheck tools/stacktest/mpage.ts`（tools はリポジトリの tsconfig に含まれていない）。
+
+## 移行したら消す物（ユーザーと決めたこと）
+
+全員を作り終え、ゲームに入れると決めて入れ終えたら、要らなくなった物はコードも文章も消す。設計書を書き換える時と、ドット絵の絵を消す時は、その都度ユーザーに確かめてから。
+
+- 消す：このフォルダの見比べの道具（`ref.html`・`mpage.ts`・`model.html`・`capture.cjs`・`gif.cjs`・`shot.cjs`・`mkpage.py`・`notes/`・この README）、最初の試しと古い屍者（`people.*`・`page.ts`・`zombie2.ts`・`zpage.ts`・`zombie.html`）、向きを数えた道具（`facing.ts`・`headings.*`）。今のドット絵の人物の絵（`src/art/pixels.ts` の住民・アンデッド・動物、`src/art/knight.ts`）。ドット絵の人物を前提にした文章（設計書 §12 の「4 方向の 2D ドット絵」など、`tools/README.md` の該当箇所）。
+- 残してゲームへ移す：`kit.ts` と一体ずつの立体（`src/art` や `src/render` へ）。描く向きを落ち着かせる `src/render/facing.ts` は 16 方向でも使う。
