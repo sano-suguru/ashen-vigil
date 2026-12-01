@@ -7,6 +7,8 @@ import { bake, bakeTrail, flameSprite, project, type Model, type V3 } from './ki
 import { skeleton, skTrail, SK_POSES } from './skeleton';
 import { knight, knTrail, knFlame, KN_POSES, type Off } from './knight3d';
 import { knightSprite } from '../../src/art/knight';
+import { resident, RES_POSES, FARMER } from './resident3d';
+import { residentSprite, type ResidentPose } from '../../src/art/pixels';
 import type { KnightPose } from '../../src/art/pixels';
 import { undeadSprite, type Dir, type Sprite, type UndeadPose } from '../../src/art/pixels';
 import { SQ } from '../../src/render/stack';
@@ -50,6 +52,13 @@ export const ENTRIES: Record<string, Entry> = {
     sprite: (d, p, f) => undeadSprite('skeleton', d, p as UndeadPose, f),
     poseName: UNDEAD_POSE,
     trail: (p, f) => skTrail(p as never, f),
+  },
+  farmer: {
+    name: '農夫（大人の男）',
+    poses: RES_POSES,
+    model: (p, f, r) => resident(FARMER, p as never, f, r),
+    sprite: (d, p, f) => residentSprite(FARMER, d, p as ResidentPose, f),
+    poseName: { idle: '立つ', walk: '歩き', work: '働く', attack: '攻撃', down: '倒れ' },
   },
   knight: knightEntry('shield', '騎士'),
   'knight-torch': knightEntry('torch', '騎士（松明）'),
