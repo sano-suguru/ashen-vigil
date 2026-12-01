@@ -57,6 +57,7 @@
 | 動物 1：鹿 | `animal3d.ts` | https://claude.ai/artifact/EYbhQMmvFC68JdCpHSswwV |
 | 動物 2：兎 | `animal3d.ts` | https://claude.ai/artifact/WkSABnkgXYDe24mQG8USw4 |
 | 動物 3：猪 | `animal3d.ts` | https://claude.ai/artifact/R9qe86hxEcsptfuGCuN1Ci |
+| 色の違い（住民の髪 6・肌 4・服 6） | `colors.ts` | https://claude.ai/artifact/TpGQ4u1yjp1p5brHHdeMPZ |
 
 ゴール（残りの人物すべて）を進めている途中。順番は：住民の務め（採集人・狩人・大工・鍛冶屋・司祭・見張り・墓守・行商人・鐘つき・祓い手）→ 老人の男・老人の女・女の子 → 住民から派生した絵（主人公・亡骸・起き上がった屍者・騎士の亡骸・病の色）→ アンデッド（屍者を作り直し、亡霊から鎧まで）→ 動物（鹿・兎・猪）→ 色の違いの見比べ。この表にない物を上から一体ずつ作る（この表が、どこまでできたかの正）。
 
@@ -77,6 +78,8 @@
 - `gif.cjs`：`node tools/stacktest/gif.cjs model:farmer spin` で連番を `out/farmer-spin/` に撮る（GIF は Python の PIL でまとめる）。
 - `shot.cjs`：一つの画面を撮る（`?view=big` の確かめ用）。
 - `mkpage.py`・`notes/`：一体ぶんのページを 1 枚の HTML にする。`python3 tools/stacktest/mkpage.py farmer 農夫 tools/stacktest/notes/farmer-notes.html` → `out/farmer-stack.html`。注記は `notes/<kind>-notes.html`（`<!--more-->` の前が冒頭、後ろが表の下。`{img:ファイル名}` で out/ の画像を埋め込む）。
+- `colors.ts`・`colors.html`・`mkcolors.py`：住民の色の違い（髪 6・肌 4・服 6）を選んで見比べる画面。`colors.html?view=hair|skin|cloth` で色ごとの表を撮り（`shot.cjs` で `out/colors-<色>.png`）、`python3 tools/stacktest/mkcolors.py tools/stacktest/notes/colors-notes.html` で `out/colors-stack.html` にする。
+- `animal3d.ts`：野の動物（鹿・兎・猪）。`ref.html?kind=deer` などで見本。
 - どれも先に `npm run dev`（ポート 5173）を起動しておく。`out/` は .gitignore。
 - そのほか：`people.ts`・`page.ts`（最初のざっとした試し）、`facing.ts`・`headings.*`（向きのちらつきを数えた道具）。
 
@@ -130,6 +133,7 @@
 - **首の長い獣は首を短めに、胴は太めに**（鹿）。見下ろしでは前にある物ほど上に描かれるので、本物の長さの首は後ろから見ると伸びて見える。本物の細い胴は正面と後ろから棒になる。
 - **角や枝は左右へ開かせる**。上へまっすぐ伸ばすと、正面からは短い点にしか見えない。
 - **細い二本の物（兎の耳）は、縁取りの分だけ離す**。一画素の隙間では縁取りの黒で一本の柱になる。
+- **色を替える所は、影・縁の色も選んだ色から作る**（髪の束の間・裾の縁・つばの影の顔）。決まった暗い色を使うと、色を替えた時に浮く。
 - **横向きのドット絵しか太さの手がかりがない獣も、正面の絵の幅に合わせる**（猪・鹿）。横の形だけ合わせると、正面と後ろから柱になる。
 
 ## 確かめたいこと（設計書にもドット絵にもなく、試しの中で決めたこと）
@@ -160,5 +164,5 @@
 
 全員を作り終え、ゲームに入れると決めて入れ終えたら、要らなくなった物はコードも文章も消す。設計書を書き換える時と、ドット絵の絵を消す時は、その都度ユーザーに確かめてから。
 
-- 消す：このフォルダの見比べの道具（`ref.html`・`mpage.ts`・`model.html`・`capture.cjs`・`gif.cjs`・`shot.cjs`・`mkpage.py`・`notes/`・この README）、最初の試しと古い屍者（`people.*`・`page.ts`・`zombie2.ts`・`zpage.ts`・`zombie.html`）、向きを数えた道具（`facing.ts`・`headings.*`）。今のドット絵の人物の絵（`src/art/pixels.ts` の住民・アンデッド・動物、`src/art/knight.ts`）。ドット絵の人物を前提にした文章（設計書 §12 の「4 方向の 2D ドット絵」など、`tools/README.md` の該当箇所）。
+- 消す：このフォルダの見比べの道具（`ref.html`・`mpage.ts`・`model.html`・`colors.ts`・`colors.html`・`mkcolors.py`・`capture.cjs`・`gif.cjs`・`shot.cjs`・`mkpage.py`・`notes/`・この README）、最初の試しと古い屍者（`people.*`・`page.ts`・`zombie2.ts`・`zpage.ts`・`zombie.html`）、向きを数えた道具（`facing.ts`・`headings.*`）。今のドット絵の人物の絵（`src/art/pixels.ts` の住民・アンデッド・動物、`src/art/knight.ts`）。ドット絵の人物を前提にした文章（設計書 §12 の「4 方向の 2D ドット絵」など、`tools/README.md` の該当箇所）。
 - 残してゲームへ移す：`kit.ts` と一体ずつの立体（`src/art` や `src/render` へ）。描く向きを落ち着かせる `src/render/facing.ts` は 16 方向でも使う。
