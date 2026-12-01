@@ -669,7 +669,7 @@ export interface Settlement {
   /** 鍛冶屋が騎士のために打っている物。 */
   forge: ForgeOrder | null;
   /** 今夜の襲撃。 */
-  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean } | null;
+  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number } | null;
   raidsSurvived: number;
   /** 次に開拓者・移り住む人を出せる日。 */
   nextPioneerDay: number;

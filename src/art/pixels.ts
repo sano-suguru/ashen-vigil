@@ -16,7 +16,7 @@
  *   - Every function caches: identical arguments return the identical Sprite object.
  */
 
-import { deadKnightSprite } from './knight';
+import { deadKnightSprite, hollowArmorSprite } from './knight';
 import { drawAltarLord } from './lord';
 
 export type Dir = 0 | 1 | 2 | 3;
@@ -25,7 +25,7 @@ export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' 
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type KnightPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
 export type ResidentPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
-export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell' | 'worm' | 'tree' | 'beetle';
+export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell' | 'worm' | 'tree' | 'beetle' | 'armor';
 /** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */
 export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';
 export type UndeadPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
@@ -3051,6 +3051,7 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
   const hit = undeadCache.get(key);
   if (hit) return hit;
   if (kind === 'deadknight') return deadKnightSprite(dir, pose, frame); // 騎士と同じ描き方（knight.ts）
+  if (kind === 'armor') return hollowArmorSprite(dir, pose, frame); // 空の鎧も騎士と同じ描き方（中身なし）
   if (kind === 'zombie' && variant) {
     let b = makeBuf(RW, RH, RAX, RAY);
     const v: View = dir === 2 ? 1 : (dir as View);
