@@ -882,13 +882,22 @@ export class Renderer {
   private drawUndead(u: Undead, time: number): void {
     const dead = u.deadT > 0;
     if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : 5);
+    if (!dead && u.rally) {
+      // 旗のそばで勢いづいた者：足元に赤い揺らめき（設計書 §28）。
+      const s0 = this.cam.toScreen(u.x, u.y), zz = this.cam.zoom, fl = 0.5 + 0.5 * Math.sin(time * 7 + u.id);
+      this.ctx.fillStyle = `rgba(190,48,32,${0.22 + 0.16 * fl})`;
+      this.ctx.beginPath();
+      this.ctx.ellipse(s0.x, s0.y, (7 + fl) * zz, (2.6 + fl * 0.4) * zz, 0, 0, Math.PI * 2);
+      this.ctx.fill();
+    }
     let pose: 'walk' | 'attack' | 'guard' | 'stagger' | 'down' = 'walk';
-    let frame = Math.floor(u.anim * (u.kind === 'zombie' ? 4 : 6));
+    let frame = Math.floor(u.anim * (u.kind === 'zombie' || u.kind === 'bloated' ? 4 : 6));
     if (dead) pose = 'down';
     else if (u.staggerT > 0) pose = 'stagger';
     else if (u.winding) { pose = 'attack'; frame = u.attackT < 0.6 * 0.8 ? 0 : 1; }
     else if (u.cooldown > 0.7 && !u.moving) { pose = 'attack'; frame = 2; }
     else if (u.kind === 'skeleton' && !u.moving && u.guard > 0) pose = 'guard';
+    if (!dead && u.hang) { pose = 'guard'; frame = 0; } // 吊られ屍：枝に吊られて力なく垂れる（設計書 §28）
     // 祭壇の主のなぎ払いの予兆：地面に赤い扇が満ちていく。
     if (!dead && u.kind === 'altarlord' && u.winding && u.sweepA != null) {
       const p = clamp(u.attackT / 1.0, 0, 1);
@@ -906,13 +915,14 @@ export class Renderer {
       ctx.fill();
     }
     const alpha = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
-    const z = u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : 0;
+    const z = u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : u.hang && !dead ? 12 + ((u.dropT ?? 0) > 0 ? Math.sin(time * 40) * 0.6 : 0) : 0;
     const boss = u.boss ? bossLook(u.boss) : null;
     const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
     let sp = rr ? risenSprite(rr.look, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame) : undeadSprite(u.kind, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame, u.variant);
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     // 枝絡みは、近づくまで木の影に紛れている。
-    this.drawSprite(sp, u.x, u.y, z, u.lurk ? alpha * 0.28 : alpha, u.hurtT > 0, boss?.scale ?? 1);
+    const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
+    this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, u.hurtT > 0, boss?.scale ?? 1);
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
     const top = z + spriteTop(sp) * (boss?.scale ?? 1) + 3;
     // 起き上がった住民と屍騎士の名札（設計書 §19）。
@@ -1083,6 +1093,19 @@ export class Renderer {
             ctx.fillStyle = `rgba(118,112,104,${a * 0.45})`;
             ctx.beginPath();
             ctx.ellipse(s.x + ox, s.y + oy - 6 * z, r * 0.7, r * 0.42, 0, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          break;
+        }
+        case 'gas': {
+          // 膨れ屍の瘴気：病んだ緑の靄が地面を這って広がり、ゆっくり薄れる（設計書 §28。半径 40）。
+          const r = (16 + Math.min(1, p * 6) * 26) * z;
+          const a = 0.6 * (1 - p * p);
+          for (let i = 0; i < 6; i++) {
+            const ox = Math.cos(i * 1.3 + time * 0.5) * r * 0.4, oy = Math.sin(i * 1.9 + time * 0.4) * r * 0.2;
+            ctx.fillStyle = `rgba(${96 + (i % 2) * 18},${118 + (i % 3) * 8},74,${a * 0.4})`;
+            ctx.beginPath();
+            ctx.ellipse(s.x + ox, s.y + oy - 4 * z, r * 0.62, r * 0.34, 0, 0, Math.PI * 2);
             ctx.fill();
           }
           break;

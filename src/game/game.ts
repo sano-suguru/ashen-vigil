@@ -40,7 +40,7 @@ import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
 
 export interface Fx {
-  kind: 'slash' | 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud';
+  kind: 'slash' | 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud' | 'gas';
   x: number;
   y: number;
   z: number;
@@ -233,6 +233,8 @@ export class Game {
   detailed = new Set<number>();
   detailT = 0;
   fx: Fx[] = [];
+  /** 膨れ屍が破れて広がった瘴気（設計書 §28）。hit は、もう感染の見込みを引いた住民。保存しない。 */
+  gas: { x: number; y: number; r: number; t: number; life: number; hit: number[] }[] = [];
   sfx: SfxEvent[] = [];
   /** 画面に出す通知（UI が拾う）。 */
   toasts: string[] = [];
@@ -552,6 +554,7 @@ export class Game {
     Travel.update(this, dt);
     Life.update(this, dt);
     UndeadSys.update(this, dt);
+    UndeadSys.updateGas(this, dt);
     Wildlife.update(this, dt);
     this.updateExplored();
     Lore.update(this, dt);

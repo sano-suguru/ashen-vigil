@@ -51,7 +51,22 @@ export const USTATS: Record<UndeadKind, UStat> = {
   altarlord: { name: '祭壇の主', hp: 420, guard: 0, speed: 18, dmg: 30, bdmg: 14, wind: 1.0, cd: 1.6, range: 30, cost: 8 },
   // 行方知れずの騎士の成れの果て（設計書 §19）。盾で構え、重く斬る。
   deadknight: { name: '屍騎士', hp: 300, guard: 90, speed: 22, dmg: 24, bdmg: 6, wind: 0.6, cd: 1.3, range: 24, cost: 8 },
+  // 膨れ屍（設計書 §28）：屍者より硬く遅く、柵や扉を押し破る力が強い。倒れると破れて瘴気を撒く。
+  bloated: { name: '膨れ屍', hp: 110, guard: 0, speed: 10, dmg: 12, bdmg: 7, wind: 0.9, cd: 1.3, range: 18, cost: 2 },
+  // 旗持ちの骸骨（設計書 §28）：自分は弱い。旗のまわりのアンデッドを勢いづかせる。
+  banner: { name: '旗持ちの骸骨', hp: 50, guard: 0, speed: 19, dmg: 6, bdmg: 2, wind: 0.6, cd: 1.4, range: 22, cost: 2 },
+  // 吊られ屍（設計書 §28）：森の木に吊られて待ち、真下に来た者へ落ちてくる。落ちた後は屍者と同じく歩く。
+  hanged: { name: '吊られ屍', hp: 60, guard: 0, speed: 13, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 1 },
 };
+
+/** 旗持ちの骸骨の旗（設計書 §28）：まわりのアンデッドが勢いづく。 */
+export const RALLY = { r: 90, speed: 1.2, dmg: 1.25, shaken: 1.5, keepBack: 40, flee: 70 };
+
+/** 吊られ屍（設計書 §28）：真下に来たら予兆の後に落ち、落ちた所の者に重い一撃。外れると起き上がれない。 */
+export const HANG = { r: 30, warn: 0.6, hit: 12, dmgMul: 2, missDown: 2 };
+
+/** 膨れ屍の瘴気（設計書 §28）。 */
+export const GAS = { r: 40, life: 8, infect: 0.4 };
 
 /** 変わり種の名前（設計書 §19）。 */
 export const VARIANT_NAMES: Record<UndeadVariant, string> = { drowned: '溺れ屍', ashen: '灰被り', frost: '凍え屍', thorn: '枝絡み' };
@@ -252,7 +267,14 @@ export function endNight(g: Game): string {
   return t;
 }
 
-function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): UndeadKind {
+/** 旗持ちの骸骨：骸骨兵の枠から、古戦場の群れでは 15%、ほかでは 5%。一つの群れに二体まで（設計書 §28）。 */
+export function promoteBanner(g: Game, raid: { banners?: number }, site: { biome?: number }, kind: UndeadKind): UndeadKind {
+  if (kind !== 'skeleton' || (raid.banners ?? 0) >= 2 || !g.rng.chance(site.biome === B_BATTLE ? 0.15 : 0.05)) return kind;
+  raid.banners = (raid.banners ?? 0) + 1;
+  return 'banner';
+}
+
+export function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): UndeadKind {
   const age = ageOf(g, s);
   const mods = g.world.mods;
   const r = g.rng.next();
@@ -262,6 +284,9 @@ function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): UndeadKin
   const pS = 0.25 * mods.skeletonMul * (site?.biome === B_BATTLE ? 2 : 1);
   if (age >= 6 - mods.earlyWraith && r < Math.min(0.6, pW)) return 'wraith';
   if (age >= 4 - mods.earlySkeleton && r < Math.min(0.85, Math.min(0.6, pW) + pS)) return 'skeleton';
+  // 膨れ屍：沼から来る群れでは屍者の枠の 2 割、ほかの土地でも 6 日目からまれに（設計書 §28）。
+  const pB = site?.biome === B_SWAMP ? 0.2 : age >= 6 ? 0.05 : 0;
+  if (pB > 0 && g.rng.chance(pB)) return 'bloated';
   return 'zombie';
 }
 
@@ -295,20 +320,23 @@ function updateSpawning(g: Game, dt: number): void {
     if (!sites.length) continue;
     const s = g.rng.pick(sites);
     let kind = spawnPlan(g, st, s);
+    kind = promoteBanner(g, raid, s, kind);
     if (USTATS[kind].cost > raid.budget - raid.spawned) kind = 'zombie';
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(0, s.r * 0.6);
     let x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
     if (kind !== 'wraith' && g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = s.x; y = s.y; }
+    // 吊られ屍：深い森から来る群れの、屍者の枠の 2 割。場所と集落の間の森の木に吊られて待つ（設計書 §28）。
+    const hangAt = kind === 'zombie' ? hangSpot(g, s, st) : null;
+    if (hangAt) { kind = 'hanged'; x = hangAt.x; y = hangAt.y; }
     let v: UndeadVariant | undefined = kind === 'zombie' ? variantFor(g, s.biome, x, y) : undefined;
     // 枝絡み：森の木の間で待ち伏せる（場所と集落の間の木のそば）。
     if (v === 'thorn') {
-      const f = g.rng.range(0.35, 0.7);
-      const px = s.x + (st.x - s.x) * f, py = s.y + (st.y - s.y) * f;
-      const tree = g.world.props.find((p) => p.kind === 'tree' && !p.hidden && p.amount > 0 && Math.abs(p.x - px) < 140 && Math.abs(p.y - py) < 140);
-      if (tree && g.world.nav[g.world.cellOf(tree.x + 10, tree.y + 6)] === N_FREE) { x = tree.x + 10; y = tree.y + 6; } else v = undefined;
+      const at = treeOnRoute(g, s, st);
+      if (at) { x = at.x; y = at.y; } else v = undefined;
     }
     const u = spawn(g, kind, x, y, s.id);
     u.sid = st.id;
+    if (hangAt) u.hang = true;
     applyVariant(g, u, v);
     raid.spawned += USTATS[kind].cost;
   }
@@ -329,7 +357,109 @@ export function foldRaid(g: Game, s: Settlement): void {
 
 // ---- 毎 tick ----
 
+/** 場所と集落の間の森の木のそば（吊られ屍・枝絡みが待つ所）。なければ null。 */
+export function treeOnRoute(g: Game, s: { x: number; y: number }, st: { x: number; y: number }): { x: number; y: number } | null {
+  const f = g.rng.range(0.35, 0.7);
+  const px = s.x + (st.x - s.x) * f, py = s.y + (st.y - s.y) * f;
+  const tree = g.world.props.find((p) => p.kind === 'tree' && !p.hidden && p.amount > 0 && Math.abs(p.x - px) < 140 && Math.abs(p.y - py) < 140);
+  if (!tree || g.world.nav[g.world.cellOf(tree.x + 10, tree.y + 6)] !== N_FREE) return null;
+  return { x: tree.x + 10, y: tree.y + 6 };
+}
+
+/** 吊られ屍にするか：深い森から来る群れの、屍者の枠の 2 割。吊る木がなければ屍者のまま（null）。 */
+export function hangSpot(g: Game, site: { x: number; y: number; biome?: number }, st: { x: number; y: number }): { x: number; y: number } | null {
+  if (site.biome !== B_FOREST || !g.rng.chance(0.2)) return null;
+  return treeOnRoute(g, site, st);
+}
+
+/** 吊られ屍の吊られている間：真下近くに誰かが来たら、きしむ予兆の後に落ちる。 */
+function hangBehaviour(g: Game, u: Undead, dt: number): void {
+  u.moving = false;
+  u.anim += dt;
+  if (u.dropT != null && u.dropT > 0) {
+    u.dropT -= dt;
+    if (g.rng.chance(dt * 10)) g.addFx({ kind: 'dust', x: u.x + g.rng.range(-4, 4), y: u.y, z: 30, life: 0.5 });
+    if (u.dropT <= 0) drop(g, u);
+    return;
+  }
+  const k = g.knight;
+  const near = (x: number, y: number) => Math.abs(x - u.x) < HANG.r && dist(x, y, u.x, u.y) < HANG.r;
+  const someone = (!gone(k) && near(k.x, k.y))
+    || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && !r.sworn && near(r.x, r.y))
+    || g.npcs.some((n) => !n.dead && !n.gone && near(n.x, n.y));
+  if (!someone) return;
+  u.dropT = HANG.warn;
+  g.play('wall_hit', u.x, u.y, 0.35); // 縄がきしむ（予兆は音と、枝から落ちる土で見せる）
+}
+
+/** 落ちる：落ちた所の者に重い一撃。誰にも当たらなければ、しばらく起き上がれない。 */
+export function drop(g: Game, u: Undead): void {
+  u.hang = false;
+  u.dropT = 0;
+  const st = USTATS[u.kind];
+  const dmg = st.dmg * HANG.dmgMul * (u.power ?? 1);
+  let hit = false;
+  const k = g.knight;
+  const under = (x: number, y: number) => dist(x, y, u.x, u.y) < HANG.hit;
+  if (!gone(k) && under(k.x, k.y) && k.invulnT <= 0) { hurtKnight(g, dmg, u.x, u.y - 1, 1, u.kind); hit = true; }
+  for (const r of g.residents) {
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.sworn || !under(r.x, r.y)) continue;
+    hurtResident(g, r, dmg, u.kind);
+    hit = true;
+  }
+  for (const n of g.npcs) if (!n.dead && !n.gone && under(n.x, n.y)) { hurtNpc(g, n, dmg); hit = true; }
+  g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 4, life: 0.7 });
+  g.play('door_break', u.x, u.y, 0.5);
+  if (!hit) {
+    u.staggerT = HANG.missDown; // 外れた：地に叩きつけられて起き上がれない（崩れた姿勢でもがく）
+  }
+  chooseTarget(g, u);
+}
+
+/** 主（祭壇の主・特別な場所の主・屍騎士のような一体きりの者）は旗で勢いづかない。 */
+function rallyable(u: Undead): boolean {
+  return u.kind !== 'altarlord' && u.kind !== 'deadknight' && !u.boss && u.leash == null;
+}
+
+/** 旗のまわりのアンデッドに、勢いづいているかの印を付け直す（設計書 §28）。 */
+export function updateRally(g: Game): void {
+  const banners = g.undead.filter((u) => u.kind === 'banner' && u.deadT <= 0 && u.burnT <= 0 && u.hp > 0);
+  for (const u of g.undead) {
+    if (!banners.length) { u.rally = false; continue; }
+    u.rally = u.deadT <= 0 && u.burnT <= 0 && rallyable(u) && banners.some((b) => b !== u && Math.abs(b.x - u.x) < RALLY.r && dist(b.x, b.y, u.x, u.y) < RALLY.r);
+  }
+}
+
+/** 旗持ちの骸骨の歩き方：騎士が近ければ下がる。仲間より集落に近ければ、仲間が追い越すまで待つ。動いた（止まった）なら true。 */
+function bannerHold(g: Game, u: Undead, dt: number, speed: number): boolean {
+  const k = g.knight;
+  if (!gone(k) && dist(u.x, u.y, k.x, k.y) < RALLY.flee) {
+    const dx = u.x - k.x, dy = u.y - k.y, l = Math.hypot(dx, dy) || 1;
+    moveUndead(g, u, (dx / l) * speed * dt, (dy / l) * speed * dt);
+    faceTo(u, k.x - u.x, k.y - u.y);
+    u.moving = true;
+    u.anim += dt;
+    return true;
+  }
+  const st = g.settlement(u.sid);
+  if (!st || st.fallen) return false;
+  let lead = Infinity;
+  for (const o of g.undead) {
+    if (o === u || o.kind === 'banner' || o.deadT > 0 || o.burnT > 0 || o.sid !== u.sid) continue;
+    if (Math.abs(o.x - u.x) > 300 || Math.abs(o.y - u.y) > 300) continue;
+    lead = Math.min(lead, dist(o.x, o.y, st.x, st.y));
+  }
+  if (lead === Infinity) return false; // 仲間がいなければ、ふつうに進む
+  if (dist(u.x, u.y, st.x, st.y) < lead + RALLY.keepBack) {
+    u.moving = false;
+    faceTo(u, st.x - u.x, st.y - u.y);
+    return true;
+  }
+  return false;
+}
+
 export function update(g: Game, dt: number): void {
+  updateRally(g);
   updateSpawning(g, dt);
   const k = g.knight;
   for (const u of g.undead) {
@@ -356,14 +486,20 @@ export function update(g: Game, dt: number): void {
       const near = (!gone(k) && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && !r.sworn && Math.abs(r.x - u.x) < 70 && dist(r.x, r.y, u.x, u.y) < 70);
       if (!near) { u.moving = false; continue; }
       u.lurk = false;
+      // 木の間から飛び出す：土埃とうめき声で見せる（文字では書かない）。
       g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 8, life: 0.6 });
-      g.addFx({ kind: 'text', x: u.x, y: u.y, z: 30, life: 1.2, text: '枝絡み', color: '#9aa870' });
+      g.addFx({ kind: 'dust', x: u.x + 6, y: u.y - 2, z: 14, life: 0.5 });
       g.play('undead_groan', u.x, u.y, 1.1);
       chooseTarget(g, u);
     }
 
+    // 吊られ屍：吊られている間は動かず、真下に誰かが来たら落ちてくる。
+    if (u.hang) { hangBehaviour(g, u, dt); continue; }
     // 沼では屍者も足を取られる（死霊は浮いているので遅くならない）。
     let speed = USTATS[u.kind].speed * (u.spd ?? 1) * (u.kind === 'wraith' ? 1 : g.world.walkMul(u.x, u.y));
+    if (u.rally) speed *= RALLY.speed;
+    // 旗持ちの骸骨は前に出ず、仲間の後ろに付く。騎士が近づくと下がる。
+    if (u.kind === 'banner' && u.leash == null && bannerHold(g, u, dt, speed)) continue;
     // 死霊は灯りの近くで弱る。
     if (u.kind === 'wraith') {
       const light = lightAt(g, u.x, u.y);
@@ -677,7 +813,7 @@ function resolveAttack(g: Game, u: Undead): void {
   u.winding = false;
   u.cooldown = st.cd;
   const k = g.knight;
-  const dmg = st.dmg * (u.power ?? 1);
+  const dmg = st.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1);
   if (u.kind === 'altarlord') {
     // なぎ払い：予備動作の始めに向いた方へ、広く。盾で受けるとスタミナを大きく削られる。
     const a = u.sweepA ?? 0;
@@ -701,7 +837,7 @@ function resolveAttack(g: Game, u: Undead): void {
   if (u.targetKind === 'knight' && !gone(k)) {
     if (dist(u.x, u.y, k.x, k.y) < st.range + 6) hurtKnight(g, dmg, u.x, u.y, 1, u.kind);
     else g.play('swing', u.x, u.y, 0.5);
-    if (u.kind === 'zombie' && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
+    if ((u.kind === 'zombie' || u.kind === 'bloated') && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
     return;
   }
   if (u.targetKind === 'npc') {
@@ -718,13 +854,13 @@ function resolveAttack(g: Game, u: Undead): void {
       if (!b) return;
       if (u.kind === 'wraith') {
         // 壁越しに、中の住民の命を啜る。
-        hurtResident(g, r, st.dmg * 0.6, u.kind);
+        hurtResident(g, r, st.dmg * 0.6 * (u.rally ? RALLY.dmg : 1), u.kind);
         g.play('wraith_shriek', u.x, u.y, 0.6);
       } else hitBuilding(g, u, b);
       return;
     }
     if (dist(u.x, u.y, r.x, r.y) < st.range + 6) {
-      hurtResident(g, r, st.dmg, u.kind);
+      hurtResident(g, r, dmg, u.kind);
       if (u.kind === 'wraith') g.play('wraith_shriek', u.x, u.y, 0.7);
     }
     return;
@@ -770,7 +906,7 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   if (u.deadT > 0) return;
   u.hp -= dmg;
   u.hurtT = 0.2;
-  if (u.kind === 'zombie') u.winding = false; // 屍者は怯む
+  if ((u.kind === 'zombie' || u.kind === 'hanged') && !u.rally) u.winding = false; // 屍者は怯む（旗のそばで勢いづいていれば怯まない）
   moveUndead(g, u, kx, ky);
   const bone = u.kind === 'skeleton';
   g.play(bone ? 'hit_bone' : 'hit_flesh', u.x, u.y);
@@ -778,14 +914,63 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   if (u.hp <= 0) kill(g, u, true);
 }
 
-/** 主人公の一太刀で倒したか（一生の印を数えるため）。 */
-let heroStrike = false;
-export function strikeByHero(on: boolean): void {
+/** 主人公の一太刀で倒したか（一生の印を数えるため）。fire は松明を持っての一太刀（膨れ屍が破れない）。 */
+let heroStrike = false, heroFire = false;
+export function strikeByHero(on: boolean, fire = false): void {
   heroStrike = on;
+  heroFire = on && fire;
+}
+
+/** 膨れ屍が破れて、瘴気が広がる（設計書 §28）。 */
+export function burst(g: Game, x: number, y: number): void {
+  g.gas.push({ x, y, r: GAS.r, t: 0, life: GAS.life, hit: [] });
+  g.addFx({ kind: 'gas', x, y, z: 4, life: GAS.life });
+  g.play('door_break', x, y, 0.5);
+}
+
+/** 瘴気：中にいる住民は一つの瘴気につき一度、感染の見込みを引く。騎士は中で足が遅くなる。 */
+export function updateGas(g: Game, dt: number): void {
+  if (!g.gas.length) return;
+  for (const c of g.gas) {
+    c.t += dt;
+    const hero = Hero.heroOf(g);
+    for (const r of g.residents) {
+      if (!r.alive || r === hero || r.inside != null || r.infectedDay != null || c.hit.includes(r.id)) continue;
+      if (Math.abs(r.x - c.x) > c.r || dist(r.x, r.y, c.x, c.y) > c.r) continue;
+      c.hit.push(r.id);
+      if (g.rng.chance(GAS.infect)) Funeral.infect(g, r);
+    }
+    const k = g.knight;
+    if (!k.dead && dist(k.x, k.y, c.x, c.y) < c.r) {
+      k.slowT = Math.max(k.slowT ?? 0, 0.3);
+      // 騎士は不死なので感染しない。騎士でない主人公は住民と同じく感染することがある（§26 F）。
+      if (hero && !Hero.sworn(g) && hero.infectedDay == null && !c.hit.includes(hero.id)) {
+        c.hit.push(hero.id);
+        if (g.rng.chance(GAS.infect)) Funeral.infect(g, hero);
+      }
+    }
+  }
+  g.gas = g.gas.filter((c) => c.t < c.life);
 }
 
 function kill(g: Game, u: Undead, byHand: boolean): void {
   const byHero = heroStrike;
+  // 旗持ちの骸骨が倒れると、勢いづいていた者が一度だけ足を止める（骸骨兵は構えも崩れる）。
+  if (u.kind === 'banner') {
+    for (const o of g.undead) {
+      if (o === u || !o.rally || o.deadT > 0 || dist(o.x, o.y, u.x, u.y) > RALLY.r) continue;
+      o.staggerT = Math.max(o.staggerT, RALLY.shaken);
+      o.winding = false;
+      if (o.maxGuard > 0) o.guard = 0;
+      o.rally = false;
+    }
+    // 旗が倒れる：竿の倒れる音と土埃（まわりの者が足を止める姿で分かる）
+    g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 20, life: 0.8 });
+    g.play('skeleton_rattle', u.x, u.y, 0.9);
+  }
+  // 膨れ屍は、手で倒されると破れて瘴気を撒く。火（松明を持った騎士のとどめ・夜明けの光）なら焼け崩れる。
+  if (u.kind === 'bloated' && byHand && !(byHero && heroFire)) burst(g, u.x, u.y);
+  else if (u.kind === 'bloated' && byHand) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 8, life: 1 });
   u.deadT = 0.01;
   u.hp = 0;
   u.winding = false;

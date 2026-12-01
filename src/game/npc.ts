@@ -249,7 +249,7 @@ function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6)
 function nearestFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean): Undead | null {
   let best: Undead | null = null, bd = 1e9;
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.burnT > 0) continue;
+    if (u.deadT > 0 || u.burnT > 0 || u.hang) continue; // 吊られている屍には届かない
     const dn = dist(u.x, u.y, n.x, n.y);
     const near = dn < (n.patrol >= 0 || n.duel != null ? 170 : 120) || (night && u.sid === s.id && dist(u.x, u.y, s.x, s.y) < RING_R + 160);
     if (!near) continue;
