@@ -6,6 +6,9 @@
 //   鍬はふだん右手で杖のように立てて持ち（刃は頭の上）、働く時は振り上げて地面へ打ち下ろす。
 // 二体目：大人の女の薬師（髪 1＝まとめ髪・肌 1・服 0）。女の体つき（胴が一段短く、肩と腰が細い）に、すねまでのスカート。
 //   三角巾（後ろへ三角に垂れる）・緑の前掛け（胸当てと腰から下の前）・縄の帯・右腰の薬草の束・背の籠・右手の鎌。
+// 三体目：男の子（髪 1＝短い髪・肌 1・服 0。務めなし）。背丈 16 のうち頭が 5（ドット絵の RIG_CHILD）。首はなく頭が肩に乗る。
+//   細い胴（大人の 3 分の 2 の幅）・腰までの短い上着（裾は広がらない）・革の帯・細い脚。帽子も道具もない。
+//   働く：深くしゃがみ、両手を代わる代わる前の低い所へ伸ばす。攻撃：拳を胸へ引く → 右足を踏み込んで突く → 腕を下ろす。
 import { Model, Part, laid, hsh, add, lerp3, ramp, mix, type Mat, type V3 } from './kit';
 
 // 色は pixels.ts と同じ。
@@ -14,9 +17,10 @@ const HAIRS = [0x3a2c24, 0x4a3524, 0x6c4a2c, 0x92744a, 0x7a3a24, 0x5c5249];
 const CLOTHS = [0x55443a, 0x3e4653, 0x474f36, 0x6a5838, 0x57322c, 0x6c6658];
 const PANTS = [0x3a3029, 0x302e2c, 0x3a352b, 0x2c3038];
 
-export interface Look { sex: 'm' | 'f'; age: 'adult'; job: 'farmer' | 'herbalist'; hair: number; skin: number; cloth: number }
+export interface Look { sex: 'm' | 'f'; age: 'adult' | 'child'; job: 'farmer' | 'herbalist' | 'none'; hair: number; skin: number; cloth: number }
 export const FARMER: Look = { sex: 'm', age: 'adult', job: 'farmer', hair: 1, skin: 1, cloth: 0 };
 export const HERBALIST: Look = { sex: 'f', age: 'adult', job: 'herbalist', hair: 1, skin: 1, cloth: 0 };
+export const BOY: Look = { sex: 'm', age: 'child', job: 'none', hair: 1, skin: 1, cloth: 0 };
 
 const SKIN = 1, SKIN_SH = 2, HAIR = 3, CLOTH = 4, CLOTH_D = 5, PANTS_M = 6, BOOTS = 7, BELT = 8, STRAW = 9, STRAW_D = 10, WOOD = 11, IRON = 12, BUCKLE = 14;
 const APRON = 15, APRON_D = 16, SCARF = 17, SCARF_D = 18, ROPE = 19, HERB = 20, HERB_L = 21, STEEL = 22;
@@ -66,7 +70,44 @@ interface Rig {
 }
 
 function rigOf(l: Look, pose: ResPose, f: number): Rig {
+  if (l.age === 'child') return rigChild(pose, f);
   return l.job === 'herbalist' ? rigHerb(pose, f) : rigFarmer(pose, f);
+}
+
+/**
+ * 子ども（務めなし・道具なし）。腰 6・肩 11.6（しゃがむと下がる）。手は肩から 4 ほど下（腰の帯の少し上）に下がる。
+ * 働く（ドット絵：深くしゃがみ、右手を前の低い所 → 右手は左へ払い、左手が前へ）：草をむしる・物を拾うような手。
+ * 攻撃（ドット絵：引く → 突く → 下ろす）：拳を胸の脇へ引き、右足を踏み込んで胸の高さへ突き出し、腕を下ろす。
+ */
+function rigChild(pose: ResPose, f: number): Rig {
+  const r: Rig = { crouch: 0, bob: 0, stride: [0, 0], lift: [0, 0], lean: 0, handR: [-2.75, 0.45, 7.3], handL: [2.75, 0.3, 7.3], tool: [0, 0, -1] };
+  switch (pose) {
+    case 'idle':
+      r.bob = f ? 0.6 : 0;
+      break;
+    case 'walk': {
+      // ドット絵は脚 6 に歩幅 3 と大きい。子どもの小走りらしく、腕も大きく振る（道具がないので両腕とも）。
+      const s = [1, 0, -1, 0][f];
+      r.stride = [s * 2.1, -s * 2.1];
+      r.lift = [f === 3 ? 0.9 : 0, f === 1 ? 0.9 : 0];
+      r.crouch = f % 2 ? -0.35 : 0;
+      r.handR = [-2.75, 0.45 - s * 1.7, 7.6 + Math.abs(s) * 0.3];
+      r.handL = [2.75, 0.3 + s * 1.7, 7.6 + Math.abs(s) * 0.3];
+      break;
+    }
+    case 'work':
+      // しゃがむ（腰 4）・前へ倒れる。片手を前の低い所へ、もう片手は下げるか払う。
+      r.crouch = 2; r.lean = 0.3;
+      if (f === 0) { r.handR = [-0.9, 5.0, 5.3]; r.handL = [2.8, 1.8, 5.3]; }
+      else { r.handR = [1.9, 3.9, 4.6]; r.handL = [0.4, 5.0, 5.4]; }
+      break;
+    case 'attack':
+      if (f === 0) { r.lean = -0.05; r.handR = [-2.3, -1.3, 9.9]; r.handL = [3.0, 0.9, 7.4]; }
+      if (f === 1) { r.crouch = 0.8; r.lean = 0.16; r.stride = [1.7, -1.4]; r.handR = [-0.9, 5.4, 9.6]; r.handL = [2.8, -1.0, 7.0]; }
+      if (f === 2) { r.lean = 0.05; r.stride = [0.6, -0.4]; r.handR = [-2.9, 1.1, 7.2]; }
+      break;
+  }
+  return r;
 }
 
 /**
@@ -133,7 +174,7 @@ function rigFarmer(pose: ResPose, f: number): Rig {
 
 const cache = new Map<string, Model>();
 export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
-  const key = `${l.sex}${l.job}${l.hair}${l.skin}${l.cloth}:${pose}:${f}:${r}`;
+  const key = `${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}:${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (!m) {
     // 倒れ：道具を体に沿わせた立ち姿を、仰向けに寝かせる（薬師の籠は下ろす）。
@@ -148,9 +189,10 @@ export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
 
 function build(l: Look, g: Rig, r: number): Model {
   const m = new Model(r, matsOf(l), 15, 32);
-  const fem = l.sex === 'f', herb = l.job === 'herbalist';
+  const fem = l.sex === 'f', herb = l.job === 'herbalist', kid = l.age === 'child';
   // 女の体は胴が一段短い（ドット絵の RIG_ADULT_F：胴 8・腕 7。脚と頭は男と同じ）。
-  const hip = 11 - g.crouch, belt = hip + 1, sho = hip + (fem ? 7.3 : 8.2);
+  // 子どもは脚 6・胴 6（ドット絵の RIG_CHILD）。帯は腰のすぐ上。
+  const hip = (kid ? 6 : 11) - g.crouch, belt = hip + (kid ? 0.55 : 1), sho = hip + (kid ? 5.6 : fem ? 7.3 : 8.2);
   const pivot: V3 = [0, 0, hip];
   // 胴の傾き（前へ倒す）。胴の中の点を世界へ・世界の点を胴の中へ。
   const T = (p: V3): V3 => rot(p, pivot, g.lean);
@@ -160,6 +202,19 @@ function build(l: Look, g: Rig, r: number): Model {
   const legs: [V3, V3, V3][] = [];
   for (const [i, side] of [[0, -1], [1, 1]] as const) {
     const part = i === 0 ? Part.LegR : Part.LegL;
+    if (kid) {
+      // 子どもの細い脚（ドット絵は 1 画素）。回しても点線にならないよう太さは 2 ボクセル（半径 0.85）に保ち、
+      // 細さは左右の脚の間を詰めて出す。腿とすねの長さを保って膝を前へ出す（深くしゃがんでも脚が縮まない）。
+      const top: V3 = [side * 0.8, 0, hip];
+      const foot: V3 = [side * 0.9, g.stride[i], 0.85 + g.lift[i]];
+      const mid = lerp3(top, foot, 0.5), half = Math.hypot(foot[1] - top[1], foot[2] - top[2]) / 2;
+      const knee = add(mid, [0, Math.max(0.35, Math.sqrt(Math.max(0, 2.7 * 2.7 - half * half))), 0]);
+      legs.push([top, knee, foot]);
+      m.cap(part, top, knee, 0.85, PANTS_M);
+      m.cap(part, knee, foot, 0.85, (_x, _y, z) => (z < foot[2] + 1.5 ? BOOTS : PANTS_M));
+      m.box(part, foot[0] - 0.85, foot[1] - 0.75, foot[2] - 0.85, foot[0] + 0.85, foot[1] + 1.5, foot[2] + 0.15, BOOTS);
+      continue;
+    }
     const top: V3 = [side * 1.0, 0, hip];
     const foot: V3 = [side * 1.2, g.stride[i], 1 + g.lift[i]];
     const knee = add(lerp3(top, foot, 0.5), [0, 0.6 + g.crouch * 1.2 + g.lift[i] * 1.2, 0]);
@@ -210,6 +265,20 @@ function build(l: Look, g: Rig, r: number): Model {
       if (bib && ly2 > hd - 0.4) return lz > sho - 1.7 ? APRON_D : APRON;
       return CLOTH;
     });
+  } else if (kid) {
+    // 子どもの上着：細い胴（ドット絵の胴幅 4 画素）で、くびれも裾の広がりもない。帯のすぐ下で終わり、裾の縁は暗い。
+    // 腹は少し丸く前へ（子どもの体つき）。首の前は丸く開け、首の付け根の肌を見せる（あごの下が髭のような影にならないように）。
+    m.fill(Part.Body, [-4, -4, hip - 2], [4, 4, sho + 1.5], (x, y, z) => {
+      const [lx, ly, lz] = Ti(x, y, z);
+      if (lz > sho + 0.5 || lz < hip - 0.9) return 0;
+      let hw: number, hd: number;
+      if (lz > sho - 1.0) { hw = 2.25 - (lz - (sho - 1.0)) * 0.75; hd = 1.4; } // 肩は丸い
+      else { const t = Math.max(0, Math.min(1, (lz - hip) / (sho - 1.0 - hip))); hw = 2.15 + t * 0.1; hd = 1.55 - t * 0.15; }
+      if ((lx / hw) ** 4 + (ly / (ly > 0 ? hd : 1.4)) ** 4 > 1) return 0; // 角の丸い四角
+      if (ly > 0.2 && lz > sho - 0.45 - Math.max(0, 0.5 - Math.abs(lx) * 0.45) && Math.abs(lx) < 1.3) return 0;
+      if (lz < hip - 0.35) return CLOTH_D; // 裾の縁
+      return CLOTH;
+    });
   } else {
     // 上着：肩から腰まで。帯の下は短い裾が少し広がり、縁は暗い。
     m.fill(Part.Body, [-5, -4, hip - 4], [5, 5, sho + 1.5], (x, y, z) => {
@@ -255,6 +324,14 @@ function build(l: Look, g: Rig, r: number): Model {
       if (dz > 2.6 && hsh(x, y, z, 3) < 0.35) return 0; // 葉先は不揃い
       return hsh(x, y, z, 5) < 0.35 ? HERB_L : HERB;
     });
+  } else if (kid) {
+    // 細い革の帯と留め金（ドット絵：帯の真ん中の一つ左に明るい金具）。
+    m.fill(Part.Body, [-4, -4, belt - 1], [4, 4, belt + 1], (x, y, z) => {
+      const [lx, ly, lz] = Ti(x, y, z);
+      if (Math.abs(lz - belt) > 0.45) return 0;
+      return (lx / 2.55) ** 2 + (ly / (ly > 0 ? 1.85 : 1.6)) ** 2 <= 1 ? BELT : 0;
+    });
+    m.feature(T([-0.6, 1.8, belt]), T2n([0, 1, 0], g.lean), BUCKLE);
   } else {
     // 革の帯と留め金。
     m.fill(Part.Body, [-5, -4, belt - 1], [5, 5, belt + 1.5], (x, y, z) => {
@@ -266,9 +343,18 @@ function build(l: Look, g: Rig, r: number): Model {
   }
 
   // 腕：袖は上着の色、手は肌。肘は外へ少し張る。女の肩は細い。
-  const shx = fem ? 3.5 : 3.9;
-  const shR = T([-shx, 0, sho - 0.8]), shL = T([shx, 0, sho - 0.8]);
+  // 子どもの腕は細く短い（ドット絵：腕 5・太さ 1）。太さは 2 ボクセルを保つ。
+  const shx = kid ? 2.55 : fem ? 3.5 : 3.9;
+  const shz = sho - (kid ? 0.6 : 0.8);
+  const shR = T([-shx, 0, shz]), shL = T([shx, 0, shz]);
   const arm = (part: Part, sh: V3, hand: V3, side: number) => {
+    if (kid) {
+      const elbow = add(lerp3(sh, hand, 0.5), [side * 0.3, -0.45, 0]);
+      m.cap(part, sh, elbow, 0.85, CLOTH);
+      m.cap(part, elbow, hand, 0.8, (_x, _y, _z, t) => (t > 0.75 ? SKIN : CLOTH));
+      m.ell(part, hand, 0.85, 0.85, 0.85, SKIN);
+      return;
+    }
     const elbow = add(lerp3(sh, hand, 0.5), [side * 0.5, -0.6, 0]);
     m.cap(part, sh, elbow, 1.0, CLOTH);
     m.cap(part, elbow, hand, 0.9, (_x, _y, _z, t) => (t > 0.78 ? SKIN : CLOTH));
@@ -276,6 +362,8 @@ function build(l: Look, g: Rig, r: number): Model {
   };
   arm(Part.ArmR, shR, g.handR, -1);
   arm(Part.ArmL, shL, g.handL, 1);
+
+  if (kid) { boyHead(m, g, T, sho); return m; }
 
   // 首・頭。
   const neck = T([0, fem ? 0.3 : 0.1, sho + (fem ? -0.2 : 0.4)]);
@@ -408,6 +496,31 @@ function build(l: Look, g: Rig, r: number): Model {
     return s1 > -0.3 && s1 < 3.2 && Math.abs(s2) <= 1.1 && Math.abs(s3) <= 0.55 ? IRON : 0;
   });
   return m;
+}
+
+/**
+ * 子どもの頭：首はなく、肩に乗る（ドット絵：頭の下の段が肩の段に重なる）。大きさは大人とほぼ同じ（背丈の約 3 分の 1）。
+ * 短い髪：頭の上と後ろ、耳の上の横を覆い、前は額に前髪が下りる（ドット絵の正面は上の 2 段が髪）。
+ * 帽子がないので、髪は頭より一回り外へ盛って形を作る（地肌と同じ大きさだと、見下ろしで頭が肌の玉に見える）。毛先は少し不揃い。
+ * 目は描かない。小さな鼻のふくらみだけ（横から見た向きが分かるように。ドット絵の横顔も鼻の 1 画素が出る）。
+ */
+function boyHead(m: Model, g: Rig, T: (p: V3) => V3, sho: number): void {
+  const neck = T([0, 0.25, sho - 0.4]);
+  m.cap(Part.Head, neck, add(neck, [0, 0, 1.1]), 0.8, SKIN);
+  m.ell(Part.Head, T([0, 0.65, sho - 0.15]), 1.1, 0.85, 0.65, SKIN); // 襟ぐりからのぞく首の付け根
+  const hc = add(T([0, 0.3, sho + 2.05]), [0, 0, -g.bob]);
+  // 髪の区分け：dy は前（+）・後ろ（-）、dz は上（+）。前の生え際は額の上、横は耳の上、後ろは襟足まで。
+  const hairAt = (x: number, y: number, z: number): boolean => {
+    const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2];
+    const ragged = hsh(x, y, z, 11) < 0.3 ? 0.3 : 0;
+    if (dz > 0.5 + ragged + Math.max(0, dy) * 0.28) return true; // 上と前髪（見下ろしでは頭の上が広く見えるので、前の生え際は高め）
+    if (dy < -0.55 && dz > -1.5 + ragged) return true; // 後ろ
+    if (Math.abs(dx) > 1.6 && dy < 0.6 && dz > -0.3 + ragged) return true; // 耳の上の横
+    return false;
+  };
+  m.ell(Part.Head, add(hc, [0, -0.15, 0.12]), 2.55, 2.6, 2.62, (x, y, z) => (hairAt(x, y, z) && y - hc[1] < 1.3 ? HAIR : 0));
+  m.ell(Part.Head, hc, 2.32, 2.32, 2.45, (x, y, z) => (hairAt(x, y, z) ? HAIR : SKIN));
+  m.ell(Part.Head, T([0, 0.3 + 2.25, sho + 1.75 - g.bob]), 0.5, 0.5, 0.55, SKIN); // 鼻
 }
 
 /** 刃の向きの元：柄に対して「前（+y）寄り、少し下」。柄がほぼ前を向く時は下。 */
