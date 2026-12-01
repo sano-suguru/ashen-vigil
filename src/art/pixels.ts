@@ -25,7 +25,7 @@ export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' 
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type KnightPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
 export type ResidentPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
-export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow';
+export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart';
 /** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */
 export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';
 export type UndeadPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
@@ -2479,6 +2479,134 @@ function drawCrow(b: Buf, v: View, pose: UndeadPose, f: number): void {
   });
 }
 
+// 死者の荷車（設計書 §28）：屍者二体が引く、古い木の荷車。荷台に亡骸が積み重なり、手足がはみ出して揺れる。
+// 板は腐れて黒ずみ、一枚抜けている。車輪は歪んで、鉄の輪は錆びている。長さ 36・高さ 20 ほど。
+const CART_WOOD = ramp('#4c3b2a', 0.22, 0.36);
+const CART_RAG = ramp('#4a4438', 0.2, 0.34);
+
+/** 荷台に積み重なった亡骸（横向き）。x0..x1 の荷台の上に、横たわった体が三つ重なる。 */
+function corpseHeap(t: Buf, x0: number, x1: number, top: number, f: number): void {
+  const S = ZSKIN, R = CART_RAG;
+  // 一体：布の胴（ぼろの濃淡）、灰緑の頭、少しだけ見える腕
+  const body = (bx0: number, bx1: number, y: number, headLeft: boolean, salt: number) => {
+    for (let x = bx0; x <= bx1; x++) {
+      t.p(x, y - 2, hash(x, salt, 185) < 0.3 ? R[0] : R[1]);
+      t.p(x, y - 1, hash(x, salt, 187) < 0.25 ? S[2] : R[2]);
+    }
+    const hx = headLeft ? bx0 - 2 : bx1 + 1;
+    t.rect(hx, y - 3, 2, 2, S[1]); t.p(hx + (headLeft ? 0 : 1), y - 3, S[0]);
+    t.p(headLeft ? hx - 1 : hx + 2, y - 2, S[2]); // 垂れた顎
+    t.p(hx + (headLeft ? 1 : 0), y - 2, SLIT); // 落ちくぼんだ目
+  };
+  body(x0 + 2, x0 + 11, top, true, 1);
+  body(x0 + 13, x1 - 1, top, false, 2);
+  body(x0 + 7, x0 + 17, top - 2, true, 3);
+  // 重なりの影
+  t.p(x0 + 12, top - 1, SLIT); t.p(x0 + 18, top - 3, SLIT);
+  // 荷台の横から垂れて揺れる腕
+  const sw = f % 2;
+  t.vl(x0 + 9, top, top + 4, S[2]); t.p(x0 + 9 + sw, top + 5, S[1]);
+  // 後ろからはみ出す足（裸足の足先）
+  t.line(x1, top - 2, x1 + 4, top - 1, R[2]); t.p(x1 + 5, top - 1, S[1]); t.p(x1 + 5, top - 2, S[2]);
+  // 上に突き出た、こわばった腕
+  t.line(x0 + 14, top - 4, x0 + 16, top - 7, S[2]); t.p(x0 + 17, top - 8, S[1]);
+}
+
+/** 歪んだ車輪（横から見た丸）。spin は輻（や）の回り具合。 */
+function cartWheel(t: Buf, cx: number, cy: number, r: number, spin: number, far: boolean): void {
+  const W = CART_WOOD, rim = far ? IRON[3] : IRON[2];
+  t.ell(cx, cy, r, r - 0.6, (x, y) => {
+    const d = Math.hypot(x - cx, (y - cy) * 1.1);
+    return d > r - 1.2 ? (hash(x, y, 175) < 0.25 ? RUSTY[2] : rim) : null;
+  });
+  for (let i = 0; i < 4; i++) {
+    const a = spin + (i * Math.PI) / 4;
+    t.line(Math.round(cx - Math.cos(a) * (r - 1)), Math.round(cy - Math.sin(a) * (r - 1)), Math.round(cx + Math.cos(a) * (r - 1)), Math.round(cy + Math.sin(a) * (r - 1)), far ? W[3] : W[2]);
+  }
+  t.p(cx, cy, far ? W[3] : W[1]);
+}
+
+function drawCart(b: Buf, v: View, pose: UndeadPose, f: number): void {
+  const W = CART_WOOD, S = ZSKIN;
+  const loaded = pose !== 'guard';
+  if (pose === 'down') {
+    // 壊れた荷車：傾いて崩れた荷台、外れた車輪、こぼれた骨
+    part(b, (t) => {
+      t.rect(-14, -6, 22, 4, W[2]); t.hl(-14, 7, -6, W[1]);
+      for (let x = -12; x <= 6; x += 4) t.vl(x, -5, -3, W[3]);
+      t.line(8, -6, 14, -2, W[2]); t.line(-14, -5, -22, -2, W[2]);
+      cartWheel(t, 12, -5, 5, 0.4, false);
+      for (const [x, y] of [[-8, -7], [-4, -8], [1, -7], [-2, -1], [4, -1]] as const) t.p(x, y, BONE[1]);
+      t.p(-6, -7, BONE[2]); t.p(3, -8, BONE[0]);
+    });
+    return;
+  }
+  const spin = (wrap(f, 4) * Math.PI) / 8;
+  if (v === 1) {
+    // 横向き（左向き＝引き手の方）
+    part(b, (t) => cartWheel(t, 3, -6, 6, spin + 0.2, true));
+    part(b, (t) => {
+      // 荷台：腐れた板。一枚抜けて、中の亡骸がのぞく
+      for (let y = -16; y <= -9; y++) for (let x = -15; x <= 14; x++) {
+        let c = y === -16 ? W[0] : y === -9 ? W[3] : (y + 16) % 3 === 0 ? W[2] : W[1];
+        if (hash(x, y, 177) < 0.08) c = W[3];
+        t.p(x, y, c);
+      }
+      for (const x of [-15, -5, 5, 14]) t.vl(x, -16, -9, W[2]); // 柱
+      t.hl(-2, 3, -13, loaded ? S[2] : SLIT); t.hl(-2, 3, -12, SLIT); // 抜けた板
+      // 轅：引き手の腰へ
+      t.line(-15, -12, -26, -11, W[1]); t.line(-15, -11, -26, -10, W[2]);
+      // 後ろの支え木
+      t.line(13, -9, 15, -2, W[2]);
+      if (loaded) corpseHeap(t, -13, 12, -16, f);
+      else { t.p(-8, -17, S[2]); t.p(6, -17, CART_RAG[2]); } // 空の荷台に残る布切れ
+    });
+    part(b, (t) => cartWheel(t, 0, -6, 6, spin, false));
+    return;
+  }
+  // 正面（v=0、こちらへ来る）・背面（v=3）：荷台の端の板と、左右の車輪
+  const front = v === 0;
+  part(b, (t) => {
+    for (const sx of [-1, 1]) {
+      // 車輪は横から見て細い楕円
+      // 車輪は斜め前から見えて、細い楕円になる（輪の内側に輻がのぞく）
+      t.ell(sx * 12, -6, 2.6, 6, (x, y) => (Math.abs(x - sx * 12) < 1.2 && Math.abs(y + 6) < 4.5 ? W[3] : y < -10 ? IRON[1] : hash(x, y, 189) < 0.2 ? RUSTY[2] : IRON[2]));
+      t.p(sx * 12, -6, W[1]);
+    }
+    t.hl(-10, 10, -6, W[3]); // 車軸
+    for (let y = -17; y <= -9; y++) for (let x = -11; x <= 11; x++) {
+      let c = y === -17 ? W[0] : y === -9 ? W[3] : (y + 17) % 3 === 0 ? W[2] : W[1];
+      if (hash(x, y, 179) < 0.08) c = W[3];
+      t.p(x, y, c);
+    }
+    t.vl(-11, -17, -9, W[2]); t.vl(11, -17, -9, W[2]); t.vl(0, -17, -9, W[2]);
+    if (front) {
+      // 轅：こちら（引き手）へ伸びる
+      t.line(-6, -9, -7, -2, W[1]); t.line(6, -9, 7, -2, W[1]);
+    }
+    if (loaded) {
+      // 端の板の上に盛り上がった亡骸
+      for (let x = -10; x <= 10; x++) {
+        const h = 3 + Math.round(1.6 * Math.cos(x * 0.3) + hash(x, 2, 181) * 1.5);
+        for (let y = -17 - h; y < -17; y++) {
+          const k = hash(x >> 1, y, 183);
+          t.p(x, y, y === -17 - h ? (k < 0.5 ? S[0] : CART_RAG[0]) : k < 0.4 ? S[1] : k < 0.75 ? CART_RAG[1] : CART_RAG[2]);
+        }
+      }
+      const sw = f % 2;
+      if (front) {
+        // 前の縁に垂れた頭と、腕
+        t.rect(-4, -18, 3, 3, S[1]); t.p(-3, -17, SLIT); t.p(-4, -16, SLIT);
+        t.vl(5, -17, -12, S[1]); t.p(5 + sw, -11, S[0]);
+      } else {
+        // 後ろからはみ出した二本の足
+        t.vl(-4, -17, -12, S[1]); t.p(-4, -11, S[2]);
+        t.vl(3, -17, -13, CART_RAG[1]); t.p(3 + sw, -12, S[1]);
+      }
+    }
+  });
+}
+
 /** 吊られ屍の装い（屍者の装いを、首を吊られた肌の色にしたもの）。 */
 function hangG(): Garb {
   return { ...ZOMBIE_G, skin: HANG_SKIN, sleeve: HANG_SKIN, hair: ramp('#2a2626') };
@@ -2645,7 +2773,7 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
     return s;
   }
   const lord = kind === 'altarlord';
-  let b = lord ? makeBuf(96, 92, 48, 76) : makeBuf(RW, RH, RAX, RAY);
+  let b = lord ? makeBuf(96, 92, 48, 76) : kind === 'cart' ? makeBuf(72, 44, 36, 34) : makeBuf(RW, RH, RAX, RAY);
   const v: View = dir === 2 ? 1 : (dir as View);
   if (kind === 'wraith') {
     drawWraith(b, v, pose, f);
@@ -2655,6 +2783,8 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
     drawDog(b, v, pose, f);
   } else if (kind === 'crow') {
     drawCrow(b, v, pose, f);
+  } else if (kind === 'cart') {
+    drawCart(b, v, pose, f);
   } else if (kind === 'hanged') {
     const g = hangG();
     if (pose === 'down') lieDown(b, (s) => drawHuman(s, g, { ...RIG_ZOMBIE, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);
