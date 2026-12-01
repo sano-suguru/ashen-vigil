@@ -33,6 +33,11 @@ export interface Garb3 {
   /** 頭巾・帽子の色。 */
   hatCol?: number;
   coil?: boolean;
+  /** 前掛け：短い（胸から腰の下まで）・長い（膝まで。鍛冶屋）。色は apronCol。 */
+  apron?: 'short' | 'long';
+  apronCol?: number;
+  /** 腰の道具袋（大工）。 */
+  pouch?: boolean;
   /** 背の矢筒（狩人）。 */
   quiver?: boolean;
 }
@@ -48,6 +53,7 @@ export function garbOf(l: Look): Garb3 {
     case 'farmer': g.hat = 'straw'; break;
     case 'gatherer': g.sleeve = 'skin'; g.belt = 'rope'; g.coil = true; break; // むき出しの腕・肩に担ぐ斧・腰の縄
     case 'herbalist': g.belt = 'rope'; g.hat = 'scarf'; break;
+    case 'carpenter': g.hat = 'cap'; g.hatCol = 0x867e69; g.apron = 'short'; g.apronCol = 0x867e69; g.pouch = true; break; // 布の頭巾・亜麻の前掛け・腰の道具袋
     case 'hunter': g.hat = 'hood'; g.hatCol = 0x4d5338; g.quiver = true; break; // 緑の頭巾・背の矢筒・左手の弓
     default: break;
   }
@@ -100,6 +106,7 @@ export function matsOf(l: Look): Mat[] {
   M[ROBE] = M[CLOTH]; M[ROBE_D] = M[CLOTH_D];
   const G = garbOf(l);
   if (G.hatCol != null) setPair(M, HOOD, G.hatCol, 0.22, 0.34);
+  if (G.apronCol != null) setPair(M, APRON, G.apronCol, 0.22, 0.34);
   if (G.shirt != null) setPair(M, SHIRT, G.shirt, 0.22, 0.34);
   M[SHAWL] = { r: ramp(0x37333a, 0.2, 0.3) };
   M[SHAWL_D] = { r: ramp(mix(0x37333a, 0x1a120e, 0.3), 0.2, 0.3) };

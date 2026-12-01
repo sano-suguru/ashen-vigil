@@ -185,6 +185,7 @@ function build(l: Look, g: Rig, r: number): Model {
   const G: Garb3 = garbOf(l);
   const fem = l.sex === 'f', kid = l.age === 'child', elder = l.age === 'elder', herb = l.job === 'herbalist' && !kid && !elder;
   const farmer = l.job === 'farmer' && !kid && !elder;
+  const apr = herb || G.apron === 'short'; // 胸当てのある短い前掛け（薬師・大工）
   // 女の体は胴が一段短い（ドット絵の RIG_ADULT_F：胴 8・腕 7。脚と頭は男と同じ）。
   // 子どもは脚 6・胴 6（ドット絵の RIG_CHILD）。帯は腰のすぐ上。
   const hip = (kid ? 6 : elder ? 10 : 11) - g.crouch, belt = hip + (kid ? 0.55 : 1), sho = hip + (kid ? 5.6 : fem ? 7.3 : 8.2);
@@ -239,7 +240,7 @@ function build(l: Look, g: Rig, r: number): Model {
       const t = Math.min(1, (belt - z) / (belt - hem)); // 0 腰 … 1 裾
       const hw = 2.75 + t * 1.85, base = 1.9 + t * 1.35, k = t * t;
       const hd = y >= 0 ? Math.max(base, base + (reachF - base) * k) : Math.max(base, base + (reachB - base) * k);
-      const apron = herb && z >= apBot && y > 0 && Math.abs(x) <= 2.15 + t * 0.6;
+      const apron = apr && z >= apBot && y > 0 && Math.abs(x) <= 2.15 + t * 0.6;
       const e = (x / hw) ** 2 + (y / (hd + (apron ? 0.6 : 0))) ** 2;
       if (e > 1) return 0;
       if (apron && (x / hw) ** 2 + (y / hd) ** 2 > 0.8) return z < apBot + 0.6 ? APRON_D : APRON;
@@ -256,7 +257,7 @@ function build(l: Look, g: Rig, r: number): Model {
       let hw: number, hd: number;
       if (lz > sho - 1.2) { hw = 3.25 - (lz - (sho - 1.2)) * 0.85; hd = 1.6; }
       else { const t = Math.max(0, (lz - belt) / (sho - 1.2 - belt)); hw = 2.45 + t * 0.7; hd = 1.45 + t * 0.25; }
-      const bib = herb && Math.abs(lx) <= 2.0 && lz <= sho - 1.3;
+      const bib = apr && Math.abs(lx) <= 2.0 && lz <= sho - 1.3;
       if (Math.abs(lx) > hw || ly2 < -hd || ly2 > hd + (bib ? 0.6 : 0)) return 0;
       // 丸い襟ぐり：首の前を少し開ける（閉じると、頭の下のくぼみが暗い影になり、髭のように見える）。
       if (ly2 > 0.2 && lz > sho - 0.5 - Math.max(0, 0.6 - Math.abs(lx) * 0.5) && Math.abs(lx) < 1.5) return 0;

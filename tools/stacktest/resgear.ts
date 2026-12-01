@@ -3,7 +3,7 @@
 import { Part, hsh, add, lerp3, type V3 } from './kit';
 import {
   SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
-  LEATHER, LEATHER_D, STRING, FEATHER, LINEN,
+  LEATHER, LEATHER_D, STRING, FEATHER, LINEN, LINEN_D, APRON_D,
 } from './resmats';
 import type { Ctx, Rig, ResPose } from './resident3d';
 import type { Look } from './resmats';
@@ -49,6 +49,7 @@ export function rigJob(l: Look, pose: ResPose, f: number): Rig {
   switch (l.job) {
     case 'gatherer': return rigGatherer(l, pose, f);
     case 'hunter': return rigHunter(l, pose, f);
+    case 'carpenter': return rigCarpenter(l, pose, f);
     default: return rest(l);
   }
 }
@@ -84,6 +85,35 @@ function rigGatherer(l: Look, pose: ResPose, f: number): Rig {
       if (f === 2) { r.lean = 0.12; r.stride = [1.8, -1.6]; r.handR = [1.4, 5, 11.2 + dz]; r.tool = [0.45, 0.55, -0.7]; }
       break;
     case 'down': r.handR = [-3.9, 0.5, 11.6 + dz]; r.tool = [0, 0.06, -1]; break;
+  }
+  return r;
+}
+
+/**
+ * 片手で振る道具（槌など）の、働く・攻撃の手と柄の向き。働く：振り上げる → 前の低い所へ打ち下ろす。
+ * 攻撃：振り上げる → 前へ振り出す（柄は水平） → 体の前を振り抜く。dz は肩の高さの違い（男は女より 0.9 高い）。
+ */
+function swing(r: Rig, pose: ResPose, f: number, dz: number): void {
+  const raise = () => { r.handR = [-3.5, -0.9, 23.0 + dz]; r.tool = [-0.4, -0.5, 0.77]; r.lean = -0.08; };
+  if (pose === 'work') {
+    if (f === 0) raise();
+    else { r.crouch = 1; r.lean = 0.16; r.handR = [-1.2, 4.4, 12.6 + dz]; r.tool = [0.06, 0.62, -0.78]; r.handL = add(r.handL, [0, 1.2, 0.3]); }
+  }
+  if (pose === 'attack') {
+    if (f === 0) { raise(); r.stride = [0.8, -0.8]; }
+    if (f === 1) { r.crouch = 1; r.lean = 0.12; r.stride = [2.4, -2]; r.handR = [-1.4, 5.6, 15.2 + dz]; r.tool = [0.05, 1, -0.05]; }
+    if (f === 2) { r.lean = 0.12; r.stride = [1.8, -1.6]; r.handR = [1.4, 5, 11.2 + dz]; r.tool = [0.45, 0.55, -0.7]; }
+  }
+}
+
+/** 大工：槌はふだん右手に下げる（頭は膝の高さ）。歩く時は両腕を振る。働く・攻撃は振る道具の姿。 */
+function rigCarpenter(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9;
+  r.tool = [-0.32, 0.2, -1]; // 下げた槌の頭は、スカートの外へ（体に沿わせると裾に隠れる）
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.7 : 0; break;
+    case 'walk': { const s = walk(r, l, f); r.tool = [-0.32, 0.2 - s * 0.35, -1]; break; }
+    case 'work': case 'attack': swing(r, pose, f, dz); break;
   }
   return r;
 }
@@ -162,8 +192,37 @@ export function beltOf(c: Ctx): boolean {
     m.feature(T([-1.2, ryF + 0.05, at]), rotX([0, 1, 0], [0, 0, 0], c.g.lean), BUCKLE);
   }
   if (G.coil) coil(c, rx, at);
+  if (G.apron === 'short') apronTies(c);
+  if (G.pouch) pouch(c, rx, at);
   return true;
 }
+/**
+ * 胸当てのある短い前掛けの紐（大工。薬師と同じ作り）：首に掛ける紐と、背中で交差して腰で結ぶ紐（結び目と垂れ）。
+ */
+function apronTies(c: Ctx): void {
+  const { m, T, sho, belt } = c;
+  for (const sd of [-1, 1]) {
+    m.cap(Part.Body, T([sd * 1.7, 2.0, sho - 1.4]), T([sd * 1.0, -0.4, sho + 0.9]), 0.45, APRON_D);
+    m.cap(Part.Body, T([sd * 2.5, -1.55, sho - 0.7]), T([-sd * 1.6, -1.5, belt + 0.7]), 0.45, APRON_D);
+  }
+  const tie = T([0, -2.0, belt + 0.2]);
+  m.ell(Part.Body, tie, 0.75, 0.55, 0.55, APRON_D);
+  m.cap(Part.Body, tie, T([-0.5, -2.3, belt - 1.9]), 0.45, APRON_D);
+  m.cap(Part.Body, tie, T([0.6, -2.2, belt - 1.6]), 0.45, APRON_D);
+}
+
+/** 腰の道具袋（左腰の前寄り）：革の袋とかぶせ蓋、口から道具の柄がのぞく。 */
+function pouch(c: Ctx, rx: number, at: number): void {
+  const { m, T, Ti } = c;
+  const cx = rx - 0.1, cy = 0.9;
+  m.fill(Part.ItemL, T([cx - 1.5, cy - 1.6, at - 3.2]).map((v) => v - 1.5) as V3, T([cx + 1.5, cy + 1.6, at + 0.6]).map((v) => v + 1.5) as V3, (x, y, z) => {
+    const [lx, ly, lz] = Ti(x, y, z);
+    if (Math.abs(lx - cx - 0.35) > 0.7 || Math.abs(ly - cy) > 1.15 || lz > at - 0.3 || lz < at - 2.8) return 0;
+    return lz > at - 1.0 ? LEATHER_D : LEATHER; // かぶせ蓋は暗い
+  });
+  m.cap(Part.ItemL, T([cx + 0.3, cy + 0.5, at - 0.5]), T([cx + 0.45, cy + 0.75, at + 1.0]), 0.5, WOOD, true); // 鑿の柄
+}
+
 function isOld(l: Look): boolean {
   return l.age !== 'elder' && (l.job === 'farmer' || l.job === 'herbalist' || (l.age === 'child' && l.sex === 'm'));
 }
@@ -196,7 +255,7 @@ function coil(c: Ctx, rx: number, at: number): void {
  */
 export function headOf(c: Ctx): void {
   const { m, G, hc } = c;
-  const hatless = G.hat === 'none';
+  const hatless = G.hat === 'none' || G.hat === 'cap'; // 布の頭巾は髪の上にかぶる（下から髪がのぞく）
   if (G.hat === 'hood' || G.hat === 'cowl') { hood(c, G.hat === 'cowl'); return; }
   const hairAt = (x: number, y: number, z: number): boolean => {
     const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2];
@@ -212,9 +271,25 @@ export function headOf(c: Ctx): void {
     m.ell(Part.Head, add(hc, [0, -0.18, 0.14]), 2.72, 2.78, 2.78, (x, y, z) => (hairAt(x, y, z) && y - hc[1] < 1.4 ? hairCol(x, y, z) : 0));
   }
   m.ell(Part.Head, hc, 2.45, 2.45, 2.6, (x, y, z) => (hatless && hairAt(x, y, z) ? hairCol(x, y, z) : SKIN));
+  if (G.hat === 'cap') cap(c);
   if (G.hair === 'long' && hatless) longHair(c);
-  if (G.hair === 'bun' && hatless) m.ell(Part.Head, add(hc, [0, -2.45, 0.7]), 1.3, 1.15, 1.25, HAIR);
+  // 髷：帽子のない頭は後ろの上、布の頭巾の下では襟足にのぞく。
+  if (G.hair === 'bun' && hatless) m.ell(Part.Head, add(hc, G.hat === 'cap' ? [0, -2.4, -0.6] : [0, -2.45, 0.7]), 1.3, 1.15, 1.2, HAIR);
   m.ell(Part.Head, add(hc, [0, 2.38, -0.4]), 0.5, 0.5, 0.55, SKIN); // 鼻
+}
+
+/**
+ * 布の頭巾（大工）：頭の上を覆い、耳の脇まで下りる明るい亜麻の布。前は額の上、後ろは頭の半ば。
+ * 下の縁の一回りは暗い一段（布の折り返し）。頭より一回り外に作り、下から髪がのぞく。
+ */
+function cap(c: Ctx): void {
+  const { m, hc } = c;
+  const edge = (dx: number, dy: number) => (Math.abs(dx) > 1.55 && dy < 1.0 ? -0.9 : dy > 0.8 ? 0.85 : 0.3 + Math.max(0, -dy) * 0.2); // 後ろは高めに止め、髪と髷を見せる
+  m.ell(Part.Head, add(hc, [0, -0.1, 0.18]), 2.92, 2.92, 2.95, (x, y, z) => {
+    const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2], e = edge(dx, dy);
+    if (dz < e) return 0;
+    return dz < e + 0.55 ? LINEN_D : HOOD;
+  });
 }
 
 /**
@@ -294,6 +369,7 @@ export function gearOf(c: Ctx): void {
   switch (c.l.job) {
     case 'gatherer': axe(c); break;
     case 'hunter': quiver(c); bow(c); break;
+    case 'carpenter': hammer(c, false); break;
     default: break;
   }
 }
@@ -371,4 +447,24 @@ function bow(c: Ctx): void {
     m.ell(Part.ItemR, tip, 0.55, 0.55, 0.55, STEEL);
     m.cap(Part.ItemR, add(nock, scale(dir, 0.3)), add(nock, scale(dir, 1.5)), 0.55, FEATHER);
   } else m.cap(Part.ItemL, a, b, 0.32, STRING, true);
+}
+
+/**
+ * 槌：短い木の柄と、柄に直角の太い鉄の頭（ドット絵：柄の先に 3×4 の鉄、打つ面は明るい）。
+ * 頭の向きは振る向き（振り上げた時は前後、前へ振り出した時は上下）。big は鍛冶屋の重い槌。
+ */
+function hammer(c: Ctx, big: boolean): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR, len = big ? 5.4 : 5.0;
+  m.cap(Part.ItemR, add(hd, scale(td, -1.2)), add(hd, scale(td, len + 0.6)), 0.6, WOOD, true);
+  let bd = cross(td, [1, 0, 0]);
+  if (Math.hypot(...bd) < 0.35) bd = cross(td, [0, 0, 1]);
+  bd = norm(bd);
+  const ac = norm(cross(td, bd)), top = add(hd, scale(td, len + 0.4));
+  const half = big ? 2.3 : 2.0, th = big ? 1.1 : 0.95;
+  m.fill(Part.ItemR, add(top, [-4, -4, -4]), add(top, [4, 4, 4]), (x, y, z) => {
+    const d = sub([x, y, z], top), u = dot(d, td), w = dot(d, bd), a = dot(d, ac);
+    if (Math.abs(u) > th || Math.abs(a) > th || w < -half * 0.75 || w > half) return 0;
+    return w > half - 0.5 ? IRON_D : w < -half * 0.75 + 0.5 ? IRON_D : IRON; // 打つ面の縁
+  });
 }
