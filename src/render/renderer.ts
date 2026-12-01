@@ -31,71 +31,8 @@ import { SteadyFacing } from './facing';
 import { destinations, type MarkIcon } from '../game/marks';
 import { iconCanvas } from '../ui/pixelart';
 
-export class Camera {
-  x = 0;
-  y = 0;
-  /** 0..7（45° 刻み）。 */
-  rotIndex = 0;
-  angle = 0;
-  zoom = 2.6;
-  w = 800;
-  h = 600;
-
-  rotate(d: number): void {
-    this.rotIndex = (this.rotIndex + d + 8) % 8;
-  }
-
-  update(dt: number, tx: number, ty: number): void {
-    this.x = lerp(this.x, tx, 1 - Math.exp(-dt * 8));
-    this.y = lerp(this.y, ty, 1 - Math.exp(-dt * 8));
-    const target = (this.rotIndex * Math.PI) / 4;
-    let d = target - this.angle;
-    while (d > Math.PI) d -= Math.PI * 2;
-    while (d < -Math.PI) d += Math.PI * 2;
-    this.angle += d * (1 - Math.exp(-dt * 14));
-    if (Math.abs(d) < 0.002) this.angle = target;
-  }
-
-  /** ワールド→画面。 */
-  toScreen(x: number, y: number, z = 0): { x: number; y: number } {
-    const c = Math.cos(this.angle), s = Math.sin(this.angle);
-    const dx = x - this.x, dy = y - this.y;
-    const rx = dx * c - dy * s, ry = dx * s + dy * c;
-    return { x: this.w / 2 + rx * this.zoom, y: this.h / 2 + ry * this.zoom * SQ - z * this.zoom };
-  }
-
-  /** 画面→ワールド（地面の高さ 0）。 */
-  toWorld(sx: number, sy: number): { x: number; y: number } {
-    const rx = (sx - this.w / 2) / this.zoom, ry = (sy - this.h / 2) / (this.zoom * SQ);
-    const c = Math.cos(this.angle), s = Math.sin(this.angle);
-    return { x: this.x + rx * c + ry * s, y: this.y - rx * s + ry * c };
-  }
-
-  /** 画面上の方向ベクトルをワールドの方向へ。 */
-  screenDirToWorld(dx: number, dy: number): { x: number; y: number } {
-    const c = Math.cos(this.angle), s = Math.sin(this.angle);
-    return { x: dx * c + dy * s, y: -dx * s + dy * c };
-  }
-
-  matrix(): number[] {
-    const c = Math.cos(this.angle), s = Math.sin(this.angle), z = this.zoom;
-    const a = z * c, b = z * SQ * s, cc = -z * s, d = z * SQ * c;
-    const e = this.w / 2 - (a * this.x + cc * this.y);
-    const f = this.h / 2 - (b * this.x + d * this.y);
-    return [a, b, cc, d, e, f];
-  }
-
-  /** 見えている範囲のワールド矩形。 */
-  viewRect(margin = 80): { x0: number; y0: number; x1: number; y1: number } {
-    const pts = [this.toWorld(0, 0), this.toWorld(this.w, 0), this.toWorld(0, this.h), this.toWorld(this.w, this.h)];
-    return {
-      x0: Math.min(...pts.map((p) => p.x)) - margin,
-      y0: Math.min(...pts.map((p) => p.y)) - margin,
-      x1: Math.max(...pts.map((p) => p.x)) + margin,
-      y1: Math.max(...pts.map((p) => p.y)) + margin,
-    };
-  }
-}
+export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
+import { Camera } from './camera';
 
 
 interface Drawable {
@@ -255,6 +192,7 @@ export class Renderer {
     this.lightCv.height = this.emisCv.height = Math.ceil(this.canvas.height / 2);
     this.cam.w = this.canvas.width;
     this.cam.h = this.canvas.height;
+    this.cam.fit(h);
     this.dark.width = Math.ceil(this.canvas.width / 2);
     this.dark.height = Math.ceil(this.canvas.height / 2);
   }
@@ -318,15 +256,13 @@ export class Renderer {
       this.drawWeather(g, dt);
       this.drawGlows(g, ex.time);
       this.buildLightMap(g, ex.time, dk);
-      const k = g.body;
-      const ks = cam.toScreen(k.dead && g.chapel ? g.chapel.x : k.x, k.dead && g.chapel ? g.chapel.y : k.y, 10);
       const taint = g.world.sites.filter((st) => altarUp(g, st)).map((st) => {
         const c = cam.toScreen(st.x, st.y);
         return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom };
       }).filter((t) => t.x > -t.r && t.y > -t.r && t.x < this.canvas.width + t.r && t.y < this.canvas.height + t.r);
       const rainy = g.weather === 'rain' || g.weather === 'storm';
       this.post!.render(this.canvas, this.lightCv, this.emisCv, {
-        dk, time: ex.time, focus: clamp(ks.y / this.canvas.height, 0.05, 0.95), dof: 0.7,
+        dk, time: ex.time,
         fog: (g.weather === 'fog' ? 2.4 : rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
         fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.ash * 0.7),
         camX: cam.x / 260, camY: (cam.y / 260) * SQ, taint, flash: g.lightning * 0.6,

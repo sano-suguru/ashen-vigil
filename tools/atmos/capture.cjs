@@ -16,25 +16,25 @@ const MODES = ['off', 'low', 'high'];
   const errs = [];
   p.on('pageerror', (e) => errs.push(e.message));
   p.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()); });
+  // 始まりの町の聖堂で誓いを立てた騎士の世界で撮る（shots:game と同じ始まり）。
   await p.goto(`${BASE}/`);
   await p.evaluate(() => { try { localStorage.clear(); } catch {} });
-  await p.reload();
-  await p.waitForSelector('.howto', { timeout: 30000 });
-  await p.keyboard.press('KeyF');
+  await p.goto(`${BASE}/?seed=12345&birth=knight`);
+  await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
   await p.waitForTimeout(500);
   await p.evaluate(async () => {
     window.__time = await import('/src/game/time.ts');
     const g = window.__av.game;
     window.__upd = g.update.bind(g);
     // 村を数日育てる（撮影用に主人公を守り、資材を足す）。
-    g.stock.wood += 120; g.stock.stone += 60; g.stock.food += 40;
+    g.home.stock.wood += 120; g.home.stock.stone += 60; g.home.stock.food += 40;
     let guard = 0;
     while (g.clock.day < 5 && guard++ < 200000) {
       g.update(1 / 30, null);
       g.body.hp = 100; g.body.dead = false;
       if (g.night) for (const u of g.undead) if (u.deadT <= 0 && Math.random() < 0.004) { u.hp = 0; u.deadT = 0.01; }
-      if (g.stock.wood < 30) g.stock.wood += 1;
-      if (g.stock.stone < 20) g.stock.stone += 0.5;
+      if (g.home.stock.wood < 30) g.home.stock.wood += 1;
+      if (g.home.stock.stone < 20) g.home.stock.stone += 0.5;
     }
     while (g.clock.t < 150) g.update(1 / 30, null);
     g.weather = 'clear'; g.banner = null;
@@ -57,7 +57,7 @@ const MODES = ['off', 'low', 'high'];
   await scene('1_day', () => {
     const { game: g, renderer: r } = window.__av;
     g.body.x = g.world.vx + 20; g.body.y = g.world.vy + 60; g.body.offhand = 'shield';
-    r.cam.zoom = 2.0; r.cam.rotIndex = 1; r.cam.angle = Math.PI / 4;
+    r.cam.fit(innerHeight); r.cam.rotIndex = 1; r.cam.angle = Math.PI / 4;
   });
   await scene('2_dusk', () => {
     const { game: g, renderer: r } = window.__av;
@@ -65,7 +65,7 @@ const MODES = ['off', 'low', 'high'];
     while (window.__time.darkness(g.clock) < 0.5 && n++ < 100000) { window.__upd(1 / 30, null); g.body.hp = 100; }
     g.undead.length = 0; g.banner = null;
     g.body.x = g.world.vx - 30; g.body.y = g.world.vy + 50; g.body.offhand = 'torch';
-    r.cam.zoom = 2.4; r.cam.rotIndex = 0; r.cam.angle = 0;
+    r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0;
   });
   await scene('3_night', () => {
     const { game: g, renderer: r } = window.__av;
@@ -73,11 +73,11 @@ const MODES = ['off', 'low', 'high'];
     while (window.__time.darkness(g.clock) < 0.98 && n++ < 100000) { window.__upd(1 / 30, null); g.body.hp = 100; }
     g.undead.length = 0; g.banner = null;
     g.body.x = g.world.vx; g.body.y = g.world.vy + 40; g.body.offhand = 'torch';
-    r.cam.zoom = 2.0; r.cam.rotIndex = 7; r.cam.angle = -Math.PI / 4;
+    r.cam.fit(innerHeight); r.cam.rotIndex = 7; r.cam.angle = -Math.PI / 4;
   });
   await scene('4_raid', () => {
     const { game: g, renderer: r } = window.__av;
-    const gate = g.world.gates[0];
+    const gate = g.home.gates[0];
     const ox = -Math.cos(gate.angle), oy = -Math.sin(gate.angle);
     const kx = gate.x + ox * 60, ky = gate.y + oy * 60;
     g.body.x = kx; g.body.y = ky; g.body.offhand = 'torch'; g.body.hp = 64;
@@ -86,7 +86,7 @@ const MODES = ['off', 'low', 'high'];
     mk('zombie', 24, 4); mk('zombie', 34, -22); mk('skeleton', 44, 20); mk('zombie', 62, -6); mk('zombie', 80, 26); mk('wraith', 20, -50);
     const z = g.undead[0];
     g.body.facing = Math.atan2(z.y - ky, z.x - kx);
-    r.cam.zoom = 3.0; r.cam.rotIndex = 0; r.cam.angle = 0;
+    r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0;
   });
 
   // 重さの目安：各段階で 4 秒間のフレーム間隔を測る（GPU のない環境では、段階どうしの比較にしか使えない）。

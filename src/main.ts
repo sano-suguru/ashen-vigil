@@ -329,7 +329,7 @@ function frame(dt: number): void {
   if (!paused) {
     if (input.wasPressed('KeyQ')) renderer.cam.rotate(1);
     if (input.wasPressed('KeyE')) renderer.cam.rotate(-1);
-    if (input.wheel) renderer.cam.zoom = clamp(renderer.cam.zoom - input.wheel * 0.2, 2.0, 3.6);
+    if (input.wheel) renderer.cam.zoomBy(input.wheel, window.innerHeight);
 
     if (game.resting) {
       // 夕方まで早送り。
