@@ -335,6 +335,26 @@ export function iconURL(name: keyof typeof ICONS | string): string {
   return c.toDataURL();
 }
 
+const iconCanvases = new Map<string, HTMLCanvasElement>();
+
+/** アイコンを 1 画素 = 1 単位の canvas で返す（画面の上の層に描く行き先の印で使う。§31）。 */
+export function iconCanvas(name: string): HTMLCanvasElement | null {
+  let c = iconCanvases.get(name);
+  if (c) return c;
+  const rows = ICONS[name];
+  if (!rows) return null;
+  const w = Math.max(...rows.map((r) => r.length)), h = rows.length;
+  const [cv, ctx] = canvas(w, h);
+  rows.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      const col = row[x] === '.' ? null : PAL[row[x]] ?? (row[x] === 'K' ? '#3a3a44' : null);
+      if (col) px(ctx, x, y, col);
+    }
+  });
+  iconCanvases.set(name, cv);
+  return cv;
+}
+
 export function iconSize(name: string): [number, number] {
   const rows = ICONS[name];
   return rows ? [Math.max(...rows.map((r) => r.length)), rows.length] : [0, 0];
