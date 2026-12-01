@@ -123,7 +123,7 @@ describe('初めての出来事と小さな日常（§26 K3）', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
-    g.knight.x = s.x; g.knight.y = s.y + 20;
+    g.body.x = s.x; g.body.y = s.y + 20;
     const ms = Events.moments(g, r);
     expect(ms.some((m) => m.value === 'family')).toBe(true);
     let n = 0;
@@ -143,10 +143,10 @@ describe('同じ季節の子（§26 K4）', () => {
     const r = Hero.heroOf(g)!;
     const p = g.resident(g.life.peers.find((id) => g.resident(id)!.sid !== r.sid)!)!;
     const ps = g.settlement(p.sid)!;
-    g.knight.x = ps.x; g.knight.y = ps.y;
+    g.body.x = ps.x; g.body.y = ps.y;
     run(g, 1.5);
     p.task = null; p.path = [];
-    g.knight.x = p.x; g.knight.y = p.y + 10;
+    g.body.x = p.x; g.body.y = p.y + 10;
     run(g, 1.2);
     expect(Hero.marked(r, 'peers')).toBe(1);
     expect(p.record.some((n) => n.text.includes(r.name))).toBe(true);

@@ -7,7 +7,7 @@ import type { Corpse, Undead } from '../../src/game/types';
 import * as UndeadSys from '../../src/game/undead';
 import * as Funeral from '../../src/game/funeral';
 import { USTATS, CROW } from '../../src/game/undead';
-import { KNIGHT } from '../../src/game/knight';
+import { BODY } from '../../src/game/body';
 import { newGame, run, addAdults, noRaids, toDay, toDusk } from '../helpers/game';
 
 /** 集落から離れた野に、弔われていない亡骸を置く（騎士は少し離れた所に）。 */
@@ -16,7 +16,7 @@ function bareCorpse(g: Game, dx = 900, dy = 0): Corpse {
   r.task = null; r.inside = null;
   r.x = g.home.x + dx; r.y = g.home.y + dy;
   r.alive = false;
-  g.knight.x = g.home.x + dx - 300; g.knight.y = g.home.y;
+  g.body.x = g.home.x + dx - 300; g.body.y = g.home.y;
   return Funeral.addCorpse(g, r, false);
 }
 
@@ -25,7 +25,7 @@ const crowsOf = (g: Game, c: Corpse): Undead[] => g.undead.filter((u) => u.kind 
 describe('屍喰い鴉', () => {
   test('一羽は弱く、騎士の一太刀で落ちる', () => {
     expect(USTATS.crow.hp).toBe(8);
-    expect(KNIGHT.damage).toBeGreaterThanOrEqual(USTATS.crow.hp);
+    expect(BODY.damage).toBeGreaterThanOrEqual(USTATS.crow.hp);
   });
 
   test('亡骸が 30 秒ほど野ざらしになると、昼でも三〜五羽の群れが降りてくる', () => {
@@ -128,7 +128,7 @@ describe('屍喰い鴉', () => {
     const c = bareCorpse(g);
     const flock = UndeadSys.spawnFlock(g, c, 4);
     run(g, 8);
-    UndeadSys.damageUndead(g, flock[0], KNIGHT.damage, 0, 0);
+    UndeadSys.damageUndead(g, flock[0], BODY.damage, 0, 0);
     expect(flock[0].deadT).toBeGreaterThan(0);
     const rest = flock.slice(1);
     expect(rest.every((u) => (u.scatterT ?? 0) > 0)).toBe(true);
@@ -146,7 +146,7 @@ describe('屍喰い鴉', () => {
     const c = bareCorpse(g);
     UndeadSys.spawnFlock(g, c, 4);
     run(g, 3);
-    g.knight.x = c.x; g.knight.y = c.y;
+    g.body.x = c.x; g.body.y = c.y;
     expect(Funeral.shoulder(g, c)).toBeNull();
     run(g, CROW.leave + 1);
     expect(crowsOf(g, c).length).toBe(0);

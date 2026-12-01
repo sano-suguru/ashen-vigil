@@ -1,6 +1,6 @@
 // 感染を数える（設計書 §20）：いくつもの種で世界を流し、一晩に何人感染し、何人治り、何人死んだかを数える。
 // 使い方：npm run sim:infection -- [日数] [種...]（省略時は 20 日・種 1〜6）
-//   騎士は縛られた集落の中に立っているだけ（戦わない）。感染は騎士の近くの実際の戦いと、遠くの集落の数字の夜襲の両方で起きる。
+//   騎士は自分の集落の中に立っているだけ（戦わない）。感染は騎士の近くの実際の戦いと、遠くの集落の数字の夜襲の両方で起きる。
 import { Game } from '../../src/game/game';
 import { B_SWAMP } from '../../src/world/terrain';
 import { dist } from '../../src/core/math';
@@ -23,7 +23,7 @@ for (const seed of seeds) {
   const popStart = pop();
   const homeId = g.home.id;
   while (g.clock.day <= days) {
-    g.knight.hp = g.knight.maxHp;
+    g.body.hp = g.body.maxHp;
     g.update(STEP, null);
     for (const r of g.residents) {
       if (!r.alive || r.infectedDay == null) continue;

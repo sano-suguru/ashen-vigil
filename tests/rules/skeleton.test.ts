@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Undead } from '../../src/game/types';
-import type { KnightInput } from '../../src/game/knight';
+import type { BodyInput } from '../../src/game/body';
 import * as UndeadSys from '../../src/game/undead';
 import { USTATS } from '../../src/game/undead';
 import { newGame, run, noRaids, toDay, jumpToDusk } from '../helpers/game';
@@ -13,7 +13,7 @@ import { newGame, run, noRaids, toDay, jumpToDusk } from '../helpers/game';
 function skeletonAt(g: Game): Undead {
   noRaids(g);
   toDay(g);
-  g.knight.x = g.home.x - 900; g.knight.y = g.home.y;
+  g.body.x = g.home.x - 900; g.body.y = g.home.y;
   return g.spawnUndead('skeleton', g.home.x + 900, g.home.y, -1);
 }
 
@@ -24,14 +24,14 @@ function skeletonAt(g: Game): Undead {
 function strikeFrom(heading: number, from: number): [number, number] {
   const g = newGame();
   const u = skeletonAt(g);
-  const k = g.knight;
+  const k = g.body;
   const sx = u.x, sy = u.y;
   k.x = sx + Math.cos(from) * 14; k.y = sy + Math.sin(from) * 14; k.facing = from + Math.PI;
   const hold = () => {
     u.burnT = 0; u.x = sx; u.y = sy; u.heading = heading;
     u.targetKind = 'none'; u.targetId = -1; u.cooldown = 9; u.winding = false; u.staggerT = 0;
   };
-  const input = (): KnightInput => ({ mx: 0, my: 0, aimX: sx, aimY: sy, attack: k.action !== 'attack', block: false, dodge: false, swap: false });
+  const input = (): BodyInput => ({ mx: 0, my: 0, aimX: sx, aimY: sy, attack: k.action !== 'attack', block: false, dodge: false, swap: false });
   run(g, 0.05, { input, each: hold });
   run(g, 1, { each: hold, until: () => k.action !== 'attack' });
   return [USTATS.skeleton.hp - u.hp, USTATS.skeleton.guard - u.guard];

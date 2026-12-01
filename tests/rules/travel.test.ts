@@ -8,13 +8,13 @@ import { canReach } from '../../src/game/settlement';
 import { newGame, run, teleport, toDay, fieldSpot, moat, reload, adultOf, fencedOf, campOf } from '../helpers/game';
 
 describe('届ける', () => {
-  test('縛られていない集落には自動では納めず、聖堂・倉庫で手渡しで納める', () => {
+  test('ほかの集落には自動では納めず、聖堂・倉庫で手渡しで納める', () => {
     const g = newGame();
     const vs = fencedOf(g);
     teleport(g, vs.x, vs.y + 40);
-    g.knight.carrying = { iron: 6 };
+    g.body.carrying = { iron: 6 };
     run(g, 1);
-    expect(g.knight.carrying.iron).toBe(6); // S3-21
+    expect(g.body.carrying.iron).toBe(6); // S3-21
     const iron0 = vs.stock.iron;
     Ex.deliver(g, vs);
     // S3-22
@@ -29,7 +29,7 @@ describe('届ける', () => {
     hm.stock.food = 20;
     Ex.takeFood(g, hm, 5);
     // S3-24
-    expect(g.knight.carrying.food).toBe(5);
+    expect(g.body.carrying.food).toBe(5);
     expect(hm.stock.food).toBe(15);
   });
 
@@ -37,11 +37,11 @@ describe('届ける', () => {
     const g = newGame();
     const hm = g.home;
     hm.stock.food = 20;
-    g.knight.carrying = { iron: 7 };
+    g.body.carrying = { iron: 7 };
     Ex.takeFood(g, hm, 5);
     // S3-25
     expect(Ex.load(g)).toBe(10);
-    expect(g.knight.carrying.food).toBe(3);
+    expect(g.body.carrying.food).toBe(3);
     expect(Ex.takeFood(g, hm, 5)).toMatch(/^これ以上/); // S3-26
   });
 });
@@ -57,7 +57,7 @@ describe('案内', () => {
     expect(vs.seen).toBeTruthy();
   });
 
-  test('縛られている集落の住民に、移り住みを頼める（騎士の後についてくる）', () => {
+  test('自分の集落の住民に、移り住みを頼める（騎士の後についてくる）', () => {
     // S3-33
     const g = newGame();
     const vs = fencedOf(g);
@@ -75,7 +75,7 @@ describe('案内', () => {
     const spot = fieldSpot(g, g.home);
     teleport(g, spot.x, spot.y);
     const w = Travel.spawnWanderer(g)!;
-    w.x = g.knight.x + 20; w.y = g.knight.y + 10; w.path = [];
+    w.x = g.body.x + 20; w.y = g.body.y + 10; w.path = [];
     expect(Travel.follow(g, w, true)).toContain('ついてくる');
   });
 
@@ -85,7 +85,7 @@ describe('案内', () => {
     toDay(g);
     const spot = fieldSpot(g, g.home);
     teleport(g, spot.x, spot.y);
-    const ws = [0, 1, 2, 3].map(() => { const w = Travel.spawnWanderer(g)!; w.x = g.knight.x + 20; w.y = g.knight.y + 10; w.path = []; return w; });
+    const ws = [0, 1, 2, 3].map(() => { const w = Travel.spawnWanderer(g)!; w.x = g.body.x + 20; w.y = g.body.y + 10; w.path = []; return w; });
     for (const w of ws.slice(0, 3)) expect(Travel.follow(g, w, true)).toContain('ついてくる');
     expect(Travel.FOLLOW_MAX).toBe(3);
     expect(Travel.follow(g, ws[3], true)).toContain('3人まで');

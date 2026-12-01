@@ -169,7 +169,7 @@ describe('陥落と跡（§14・§19）', () => {
   test('陥落した集落には最後の記録が残り、逃げ延びた人は流れ者になる。跡は元の名前の廃村になり、亡骸が残る', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 40);
-    const camp = g.settlements.find((s) => s.id !== g.boundSid && !s.fallen && g.rOf(s).length <= 4) ?? campOf(g);
+    const camp = g.settlements.find((s) => s.id !== g.homeSid && !s.fallen && g.rOf(s).length <= 4) ?? campOf(g);
     const pop0 = g.rOf(camp).length;
     const wanderers0 = g.residents.filter((r) => r.alive && r.trip?.kind === 'wanderer').length;
     for (let i = 0; i < 20 && !camp.fallen; i++) resolveRaid(g, camp, 400, 'large');

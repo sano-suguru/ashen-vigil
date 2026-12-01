@@ -155,7 +155,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
     }
   }
   if (by) g.note(by, `${name}を${kind === 'burial' ? '葬った' : '荼毘に付した'}。`);
-  const where = s.id === g.boundSid ? '' : `${s.name}で、`;
+  const where = s.id === g.homeSid ? '' : `${s.name}で、`;
   g.report(s, `${where}${c.bones ? name : name + 'の亡骸'}を${kind === 'burial' ? '墓地に葬った' : '荼毘に付し、灰の碑に名を刻んだ'}。`, 'info', !!c.byKnight || !!c.knight);
   // 骨を弔えば、元の場所の穢れが減る（§20）。
   if (c.bones) Miasma.boneLaid(g, c.site, name, c.byKnight ? Hero.heroCall(g) : by ? by.name : s.name + 'の者');
@@ -170,7 +170,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
 
 /** 亡骸を担ぐ。担げなければ理由を返す。 */
 export function shoulder(g: Game, c: Corpse): string | null {
-  const k = g.knight;
+  const k = g.body;
   if (k.corpse != null) return 'もう一人を担いでいる。';
   if (load(g) > 0) return '運んでいる物を納めてからでなければ、亡骸は担げない。';
   if (c.carrier != null && c.carrier !== -2) return null;
@@ -184,7 +184,7 @@ export function shoulder(g: Game, c: Corpse): string | null {
 
 /** 担いでいる亡骸を下ろす。集落の輪の中なら、その集落の弔いの場へ。 */
 export function lowerCorpse(g: Game, s?: Settlement): string {
-  const k = g.knight;
+  const k = g.body;
   const c = corpseOf(g, k.corpse);
   k.corpse = null;
   if (!c) return '';
@@ -207,7 +207,7 @@ export function lowerCorpse(g: Game, s?: Settlement): string {
 
 /** 毎 tick：運ばれている亡骸を運び手に付いて動かす。 */
 export function update(g: Game): void {
-  const k = g.knight;
+  const k = g.body;
   for (const c of g.corpses) {
     if (c.carrier == null) continue;
     if (c.carrier === -2) {
@@ -238,7 +238,7 @@ export function onDusk(g: Game, die: (r: Resident, cause: string) => void): void
 /** 亡骸が起き上がる（その人の姿と名前のまま）。 */
 export function rise(g: Game, c: Corpse): void {
   g.corpses = g.corpses.filter((o) => o !== c);
-  if (g.knight.corpse === c.id) g.knight.corpse = null;
+  if (g.body.corpse === c.id) g.body.corpse = null;
   if (c.knight) {
     // 行方知れずの騎士は、また野営地で起き上がる。
     return;
@@ -253,10 +253,10 @@ export function rise(g: Game, c: Corpse): void {
     const o = g.resident(id);
     if (o && o.alive) g.note(o, `${r.name}が屍者となって起き上がった。`);
   }
-  const where = s ? (s.id === g.boundSid ? '' : `${s.name}で、`) : '';
-  const near = dist(c.x, c.y, g.knight.x, g.knight.y) < 1100 || (!!s && g.detailed.has(s.id));
+  const where = s ? (s.id === g.homeSid ? '' : `${s.name}で、`) : '';
+  const near = dist(c.x, c.y, g.body.x, g.body.y) < 1100 || (!!s && g.detailed.has(s.id));
   const text = `${where}弔われなかった${r.name}が、屍者となって起き上がった。`;
-  if (near || s?.id === g.boundSid) g.addLog(text, 'bad', true);
+  if (near || s?.id === g.homeSid) g.addLog(text, 'bad', true);
   else g.addChronicle(text, 'bad');
   g.deeds.push({ kind: 'risen', day: g.clock.day, rid: r.id, sid: s?.id });
   Miasma.onRise(g, c.x, c.y);
@@ -296,7 +296,7 @@ export function infect(g: Game, r: Resident): void {
   r.infectedDay = g.clock.day;
   g.note(r, '屍者に噛まれ、傷が黒ずみはじめた。');
   const s = g.settlement(r.sid);
-  g.report(s, `${s && s.id !== g.boundSid ? s.name + 'の' : ''}${r.name}が噛まれ、感染した。三日目の夕暮れまでに司祭が治さなければ、死んで起き上がる。`, 'bad');
+  g.report(s, `${s && s.id !== g.homeSid ? s.name + 'の' : ''}${r.name}が噛まれ、感染した。三日目の夕暮れまでに司祭が治さなければ、死んで起き上がる。`, 'bad');
 }
 
 /** 感染の残り日数（今日を含めて、夕暮れが何回来たら死ぬか）。 */
@@ -315,7 +315,7 @@ export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident
     r.treatedDay = undefined;
     g.note(r, `${by ? by.name : '司祭'}が薬草を煎じ、感染を治した。`);
     if (r.id === g.heroRid) Hero.mark(g, 'cured');
-    g.report(s, `${s.id === g.boundSid ? '' : s.name + 'で、'}${by ? by.name : '司祭'}が薬草で${r.name}の感染を治した。（薬草 -1）`, 'good');
+    g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${by ? by.name : '司祭'}が薬草で${r.name}の感染を治した。（薬草 -1）`, 'good');
     return 'cured';
   }
   if (r.treatedDay != null) return 'none';

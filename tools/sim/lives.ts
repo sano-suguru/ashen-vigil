@@ -31,7 +31,7 @@ while (g.clock.day < days) {
   // 家のない主人公（流れ着いた誰か。§30）は時を流せないので、その場で一日暮らす。
   if (!Hero.housed(g)) { run(g, 600); if (g.clock.day - last >= 20) { last = g.clock.day; line(); } continue; }
   const place = Hero.restPlace(g);
-  if (place) { g.knight.x = place.x; g.knight.y = place.y; }
+  if (place) { g.body.x = place.x; g.body.y = place.y; }
   g.life.flowDay = -99;
   const d0 = g.clock.day, m0 = performance.now();
   const f = Flow.run(g, 5);

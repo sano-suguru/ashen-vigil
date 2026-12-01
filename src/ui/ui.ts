@@ -237,7 +237,7 @@ export class UI {
       this.hudT = 0.25;
       this.renderTop(g);
     }
-    const k = g.knight;
+    const k = g.body;
     const hpF = Math.max(0, k.hp / k.maxHp);
     // 減った分を白く残してから縮める。
     this.ghostHp = Math.max(hpF, this.ghostHp - dt * 0.4);
@@ -319,7 +319,7 @@ export class UI {
 
   /** 上部に出す集落：いまいる集落、外にいれば主人公の集落。家のない主人公（§30）が外にいれば、なし。 */
   private hudSettlement(g: Game) {
-    return settlementAt(g, g.knight.x, g.knight.y, 80) ?? (Hero.housed(g) ? g.home : undefined);
+    return settlementAt(g, g.body.x, g.body.y, 80) ?? (Hero.housed(g) ? g.home : undefined);
   }
 
   private renderTop(g: Game): void {
@@ -328,7 +328,7 @@ export class UI {
     const s = place?.stock ?? { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 };
     const t = place ? tier(g, place) : null;
     const pop = !place || place.fallen ? 0 : g.rOf(place).length;
-    const key = [c.day, clockText(c), g.weather, place?.id, place?.name, t?.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), Math.floor(s.herb), g.night, g.boundSid].join('|');
+    const key = [c.day, clockText(c), g.weather, place?.id, place?.name, t?.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), Math.floor(s.herb), g.night, g.homeSid].join('|');
     if (key === this.hudKey) return;
     this.hudKey = key;
     this.top.innerHTML = '';
@@ -344,7 +344,7 @@ export class UI {
       this.fitTop();
       return;
     }
-    vil.append(el('span', 'tier', `${place.id === g.boundSid ? '◆' : ''}${place.name}　${t.name}`), icon('people'), el('span', 'num', String(pop)));
+    vil.append(el('span', 'tier', `${place.id === g.homeSid ? '◆' : ''}${place.name}　${t.name}`), icon('people'), el('span', 'num', String(pop)));
     const res = el('div', 'grp');
     const r = (name: string, v: number, low: boolean) => {
       res.append(icon(name), el('span', `num${low ? ' low' : ''}`, String(Math.floor(v))));
@@ -445,31 +445,31 @@ export class UI {
     }
     // 知っている集落（訪れたことのある集落。落ちたら廃村の印）。
     for (const st of g.settlements) {
-      if (!st.seen && st.id !== g.boundSid) continue;
+      if (!st.seen && st.id !== g.homeSid) continue;
       const fallen = st.fallen && (st.seen?.fallen ?? false);
-      const col = fallen ? '#6a3020' : st.id === g.boundSid ? '#e0c070' : '#9c8040';
+      const col = fallen ? '#6a3020' : st.id === g.homeSid ? '#e0c070' : '#9c8040';
       ctx.fillStyle = col;
       const r = (RING_R * 240) / WORLD_W;
       for (let i = 0; i < 16; i++) {
         const a = (i / 16) * Math.PI * 2;
         ctx.fillRect(Math.round(st.x * sx + Math.cos(a) * r), Math.round(st.y * sy + Math.sin(a) * r), 1, 1);
       }
-      if (!fallen) dot(st.x, st.y, st.id === g.boundSid ? 3 : 2, st.id === g.boundSid ? '#f0e0a0' : '#c0b090');
+      if (!fallen) dot(st.x, st.y, st.id === g.homeSid ? 3 : 2, st.id === g.homeSid ? '#f0e0a0' : '#c0b090');
       else dot(st.x, st.y, 2, '#7a6a5e');
     }
     for (const u of g.undead) {
       if (u.deadT > 0 || !seen(u.x, u.y)) continue;
-      if (Math.hypot(u.x - g.knight.x, u.y - g.knight.y) > 600) continue;
+      if (Math.hypot(u.x - g.body.x, u.y - g.body.y) > 600) continue;
       dot(u.x, u.y, 2, '#c84030');
     }
     for (const r of followers(g)) dot(r.x, r.y, 2, '#e8dcc0');
     // 技で見えるようになる物（§26 E）：「集める」60 で近くの薬草、「狩る」60 で近くの獣。
     const hr = Hero.heroOf(g);
     if (Skills.skill(hr, 'gather') >= 60) {
-      for (const p of g.world.props) if (p.kind === 'herb' && p.amount > 0 && Math.abs(p.x - g.knight.x) < 900 && Math.abs(p.y - g.knight.y) < 900) dot(p.x, p.y, 1, '#8cc070');
+      for (const p of g.world.props) if (p.kind === 'herb' && p.amount > 0 && Math.abs(p.x - g.body.x) < 900 && Math.abs(p.y - g.body.y) < 900) dot(p.x, p.y, 1, '#8cc070');
     }
     if (Skills.skill(hr, 'hunt') >= 60) {
-      for (const a of g.animals) if (a.state !== 'down' && Math.hypot(a.x - g.knight.x, a.y - g.knight.y) < 1000) dot(a.x, a.y, 2, '#d0a070');
+      for (const a of g.animals) if (a.state !== 'down' && Math.hypot(a.x - g.body.x, a.y - g.body.y) < 1000) dot(a.x, a.y, 2, '#d0a070');
     }
     const tr = g.resident(this.tracked);
     if (tr && tr.alive) {
@@ -478,7 +478,7 @@ export class UI {
       const blink = Math.floor(performance.now() / 300) % 2 === 0;
       if (blink) dot(x, y, 4, '#e0c070');
     }
-    const k = g.knight;
+    const k = g.body;
     dot(k.x, k.y, 3, '#ffffff');
   }
 
@@ -621,7 +621,7 @@ export class UI {
 
   /** 手帳に載せる人：主人公の集落の住民（と、そこで亡くなった人）と、連れている人。 */
   private notebookPeople(g: Game): { living: Resident[]; dead: Resident[] } {
-    const mine = (r: Resident) => r.sid === g.boundSid || !!r.trip?.follow;
+    const mine = (r: Resident) => r.sid === g.homeSid || !!r.trip?.follow;
     const living = g.residents.filter((r) => r.alive && mine(r)).sort((a, b) => b.age - a.age);
     const dead = g.residents.filter((r) => !r.alive && mine(r)).sort((a, b) => (b.deathDay ?? 0) - (a.deathDay ?? 0));
     return { living, dead };
@@ -773,11 +773,11 @@ export class UI {
     const p = this.openPanel('notebook');
     p.appendChild(el('h2', '', '住民手帳　― 知っている集落'));
     const box = el('div', 'chron parch');
-    const known = g.settlements.filter((s) => s.seen || s.id === g.boundSid).sort((a, b) => (a.id === g.boundSid ? -1 : 0) - (b.id === g.boundSid ? -1 : 0) || a.id - b.id);
+    const known = g.settlements.filter((s) => s.seen || s.id === g.homeSid).sort((a, b) => (a.id === g.homeSid ? -1 : 0) - (b.id === g.homeSid ? -1 : 0) || a.id - b.id);
     for (const s of known) {
       const seen = s.seen;
       const knights = Oath.knightsOf(g, s).map((n) => n.name);
-      const here = s.id === g.boundSid;
+      const here = s.id === g.homeSid;
       const hr = Hero.heroOf(g);
       if (here && Hero.sworn(g) && hr) knights.unshift(`あなた（${hr.name}）`);
       const line = el('div', `chron-line ${seen?.fallen ? 'death' : here ? 'good' : 'info'}`);
@@ -940,7 +940,7 @@ export class UI {
     p.appendChild(this.optionList([
       { label: '再開する', action: () => this.closeModal() },
       { label: '世界の年代記', action: () => this.chronicle(g) },
-      ...(g.knight.relics.length ? [{ label: '武具を持ち替える', note: '（特別な場所で手に入れた物）', action: () => this.gearMenu(g) }] : []),
+      ...(g.body.relics.length ? [{ label: '武具を持ち替える', note: '（特別な場所で手に入れた物）', action: () => this.gearMenu(g) }] : []),
       { label: '遊び方', action: () => this.howto(false) },
       { label: '設定', action: () => this.settings(g) },
     ], 0));
@@ -956,7 +956,7 @@ export class UI {
     this.mode = 'menu';
     const p = this.openPanel('menu');
     p.appendChild(el('h2', '', '武具を持ち替える'));
-    const k = g.knight;
+    const k = g.body;
     p.appendChild(el('div', 'small', `いま：${(['sword', 'armor', 'shield'] as GearSlot[]).map((sl) => `${SLOT_NAMES[sl]} ${gearName(g, sl)}`).join('　')}`));
     const opts: DialogOption[] = [];
     for (const id of k.relics as RelicId[]) {

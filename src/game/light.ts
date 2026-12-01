@@ -1,7 +1,7 @@
 // 夜の灯り。描画（闇の穴）と、死霊が弱る判定の両方で使う。
 import type { Game } from './game';
 import { isStanding } from './buildings';
-import { lightRadius } from './knight';
+import { lightRadius } from './body';
 import { altarUp } from './miasma';
 
 export interface LightSource {
@@ -34,7 +34,7 @@ export function lightSources(g: Game): LightSource[] {
   if (cacheFrame === frame) return cache;
   cacheFrame = frame;
   const out: LightSource[] = [];
-  const k = g.knight;
+  const k = g.body;
   if (!k.dead) out.push({ x: k.x, y: k.y, z: 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch' });
   // 騎士の近く（画面と、その少し外）だけ。
   const near = (x: number, y: number) => Math.abs(x - k.x) < 1300 && Math.abs(y - k.y) < 1000;
