@@ -9,6 +9,8 @@ import { knight, knTrail, knFlame, KN_POSES, type Off } from './knight3d';
 import { knightSprite } from '../../src/art/knight';
 import { resident, RES_POSES, FARMER, HERBALIST, BOY } from './resident3d';
 import { LOOKS } from './reslooks';
+import { hero, heroTrail, heroFlame, HERO_POSES, type HeroOff } from './hero3d';
+import { heroSprite } from '../../src/art/pixels';
 import type { Look } from './resmats';
 import { residentSprite, type ResidentPose } from '../../src/art/pixels';
 import type { KnightPose } from '../../src/art/pixels';
@@ -55,6 +57,20 @@ const resEntry = (name: string, look: Look): Entry => ({
   poseName: RES_POSE,
 });
 
+const HERO_LOOK = LOOKS.gatherer[1];
+const HERO_POSE: Record<string, string> = { idle: '立つ', walk: '歩き', attack: '攻撃', block: '受ける', dodge: '身をかわす', hurt: '怯む', down: '倒れ' };
+const heroEntry = (off: HeroOff, name: string): Entry => ({
+  name,
+  poses: HERO_POSES,
+  model: (p, f, r) => hero(HERO_LOOK, off, p, f, r),
+  sprite: (d, p, f) => heroSprite(HERO_LOOK as never, off, 'tool', d, p as KnightPose, f),
+  poseName: HERO_POSE,
+  trail: (p, f) => heroTrail(HERO_LOOK, p, f),
+  flame: (p, f) => heroFlame(HERO_LOOK, off, p, f),
+  tint: (p) => (p === 'hurt' ? [0xc84a38, 0.16] : undefined),
+  trailColor: 'rgba(236,230,210,0.6)', // ドット絵の主人公の軌跡は騎士と同じ白
+});
+
 export const ENTRIES: Record<string, Entry> = {
   skeleton: {
     name: '骸骨兵',
@@ -86,6 +102,8 @@ export const ENTRIES: Record<string, Entry> = {
     poseName: RES_POSE,
   },
   ...Object.fromEntries(Object.entries(LOOKS).map(([k, [name, look]]) => [k, resEntry(name, look)])),
+  hero: heroEntry('shield', '主人公（採集人・丸盾）'),
+  'hero-torch': heroEntry('torch', '主人公（採集人・松明）'),
   knight: knightEntry('shield', '騎士'),
   'knight-torch': knightEntry('torch', '騎士（松明）'),
 };

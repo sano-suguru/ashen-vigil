@@ -285,6 +285,74 @@ function rigHunter(l: Look, pose: ResPose, f: number): Rig {
   return r;
 }
 
+/**
+ * 主人公（ドット絵の heroSprite：住民の姿のまま、手の物と左手の丸盾か松明で戦う。姿は騎士と同じ）。
+ * 立つ・歩きは右手の道具を下げ、丸盾は脇に面を外へ、松明は胸の前に掲げる。攻撃：振り上げる → 体の前を横に薙ぐ
+ * （軌跡は画面の上に描く） → 振り抜く。受ける：盾を体の前へ（松明の時は道具を斜めに立てて受ける）。
+ * 身をかわす：低くかがんだ歩き（ドット絵の回避は、歩きの 1 コマを 2 段かがめた物）。怯む：両腕が外へ跳ね、体が反る。
+ */
+export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: number): Rig {
+  const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9;
+  r.hero = off; r.tool = [-0.3, 0.2, -1]; r.shieldN = [0.85, 0.5, 0];
+  r.handL = off === 'torch' ? [3.0, 2.8, 15.6 + dz] : [4.0, 0.6, 12.6 + dz];
+  if (off === 'torch') r.toolL = [0.08, 0.08, 1];
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.7 : 0; break;
+    case 'walk': case 'dodge': {
+      const s = walk(r, l, pose === 'dodge' ? 0 : f, off === 'shield');
+      if (off === 'torch') r.handL = [3.0, 2.8, 15.6 + dz];
+      r.tool = [-0.3, 0.2 - s * 0.35, -1];
+      if (pose === 'dodge') { r.crouch = 2; r.lean = 0.25; r.bob = 0.4; r.handR = add(r.handR, [0, 1.5, 0]); r.handL = add(r.handL, [0, 1.2, -0.6]); }
+      break;
+    }
+    case 'attack':
+      if (f === 0) { r.handR = [-3.5, -0.9, 23.0 + dz]; r.tool = [-0.4, -0.5, 0.77]; r.lean = -0.08; r.stride = [0.8, -0.8]; }
+      if (f === 1) { r.crouch = 1; r.lean = 0.12; r.stride = [2.4, -2]; r.handR = [-0.4, 5.6, 13.8 + dz]; r.tool = [0.62, 0.78, -0.08]; }
+      if (f === 2) { r.lean = 0.1; r.stride = [2, -2]; r.handR = [2.2, 4.6, 11.6 + dz]; r.tool = [0.75, 0.25, -0.6]; }
+      break;
+    case 'block':
+      r.crouch = 1; r.stride = [1.2, -1.2];
+      if (off === 'shield') { r.handL = [1.1, 3.5, 15.2 + dz]; r.shieldN = [0.05, 1, 0]; }
+      else { r.handR = [-2.6, 2.8, 15.6 + dz]; r.tool = [0.5, 0.2, 0.84]; }
+      break;
+    case 'hurt':
+      r.crouch = 1; r.lean = -0.12;
+      r.handR = [-6.0, -0.6, 15.6 + dz]; r.tool = [-0.8, 0.1, -0.5];
+      if (off === 'shield') { r.handL = [5.8, -0.4, 15.6 + dz]; r.shieldN = [0.7, 0.3, 0.65]; }
+      break;
+    case 'down': r.handR = [-3.9, 0.5, 11.6 + dz]; r.tool = [0, 0.06, -1]; r.handL = [3.9, 0.6, 11.8 + dz]; r.shieldN = [0.2, 1, 0]; r.toolL = [0, 0.1, -1]; break;
+  }
+  return r;
+}
+
+/**
+ * 左手の物：丸盾（板を並べた木の面・鉄の縁と中央の鉄の鋲・右上が欠けた古い盾。裏は革の帯）か、松明の柄（炎は画面の上）。
+ * 盾は 1.2 より厚く。
+ */
+function heroOff(c: Ctx): void {
+  const { m, g } = c;
+  if (g.hero === 'torch') {
+    const up = norm(g.toolL ?? [0, 0, 1]), hd = g.handL;
+    rod(c, Part.ItemL, add(hd, scale(up, -1.6)), add(hd, scale(up, 3.2)), WOOD, 0.62);
+    m.cap(Part.ItemL, add(hd, scale(up, 3.0)), add(hd, scale(up, 4.0)), 0.75, LEATHER_D);
+    return;
+  }
+  const n = norm(g.shieldN ?? [1, 0, 0]);
+  let up = norm(cross(cross(n, [0, 0, 1]), n));
+  if (Math.hypot(...up) < 0.3) up = [0, 0, 1];
+  const side = cross(up, n);
+  const sc = add(g.handL, scale(n, 1.0));
+  m.fill(Part.ItemL, add(sc, [-5, -5, -5]), add(sc, [5, 5, 5]), (x, y, z) => {
+    const d = sub([x, y, z], sc), al = dot(d, n), u = dot(d, side), v = dot(d, up), rr = Math.hypot(u, v);
+    if (Math.abs(al) > 0.7 || rr > 3.6) return 0;
+    if (u > 1.7 && v > 1.7 && rr > 2.7) return 0; // 欠けた縁
+    if (al < -0.15) return Math.abs(v) < 0.45 || Math.abs(v - 1.6) < 0.4 ? LEATHER_D : WOOD; // 裏の革の帯
+    if (rr > 2.95) return IRON_D;
+    if (rr < 0.75) return IRON;
+    return (Math.floor((u + 8) / 1.15) % 2) ? WOOD : ROPE_D;
+  });
+}
+
 // ---------------------------------------------------------------------------------------------
 // 体の差し替え
 // ---------------------------------------------------------------------------------------------
@@ -791,6 +859,7 @@ export function rod(c: Ctx, part: Part, a: V3, b: V3, col: number, rad = 0.6): v
 // ---------------------------------------------------------------------------------------------
 
 export function gearOf(c: Ctx): void {
+  if (c.g.hero) heroOff(c);
   if (c.G.capelet) capelet(c, c.G.capelet);
   if (c.elder && c.l.job === 'none') { stick(c, c.g.reach); return; }
   switch (c.l.job) {

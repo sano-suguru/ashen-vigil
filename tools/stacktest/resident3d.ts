@@ -40,6 +40,10 @@ export interface Rig {
   belly?: V3;
   /** 道具の長さ（杖など、姿で持ち方が変わる物）。 */
   reach?: number;
+  /** 主人公（騎士でない住民が戦う姿）：左手に丸盾か松明。 */
+  hero?: 'shield' | 'torch';
+  /** 丸盾の面の向き（外側）。 */
+  shieldN?: V3;
   /** 弓を引いている。 */
   drawn?: boolean;
   /** 肘の位置（決めなければ肩と手の間から求める。肩に担ぐ時など）。 */
@@ -181,6 +185,9 @@ export interface Ctx {
   /** 頭の中心（頭を作ってから入る）。 */
   hc: V3;
 }
+
+/** 住民の体を、決めた姿で組む（主人公など、ほかの絵が使う）。 */
+export function buildRes(l: Look, g: Rig, r: number): Model { return build(l, g, r); }
 
 function build(l: Look, g: Rig, r: number): Model {
   const m = new Model(r, matsOf(l), 15, 32);
