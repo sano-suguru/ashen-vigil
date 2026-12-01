@@ -377,7 +377,7 @@ export class Renderer {
     const mixc = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t) as [number, number, number];
     const winter = seasonOf(g.clock.day) === 3;
     const day = winter ? [0.96, 0.98, 1.02] : [1, 0.99, 0.95];
-    const dusk = [0.92, 0.62, 0.46], night = [0.1, 0.12, 0.22];
+    const dusk = [0.92, 0.62, 0.46], night = [0.3, 0.35, 0.52];
     let c = dk < 0.45 ? mixc(day, dusk, dk / 0.45) : mixc(dusk, night, Math.min(1, (dk - 0.45) / 0.55));
     // 深い森は暗く、灰の荒野は昼も灰色にくすむ。
     if (this.atmo.dark > 0) c = mixc(c, [c[0] * 0.55, c[1] * 0.58, c[2] * 0.62], this.atmo.dark * (1 - dk));
