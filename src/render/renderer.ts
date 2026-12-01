@@ -9,7 +9,7 @@ import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/type
 import { Ground } from './ground';
 import { getBaked, SQ, BAKE } from './stack';
 import { BUILD_DEFS, isWall } from '../game/buildings';
-import { heroSprite, residentSprite, undeadSprite, animalSprite, corpseSprite, risenSprite, bonesSprite, type Dir, type Sprite } from '../art/pixels';
+import { heroSprite, residentSprite, undeadSprite, wormSegSprite, animalSprite, corpseSprite, risenSprite, bonesSprite, type Dir, type Sprite } from '../art/pixels';
 import { knightSprite, knightCorpseSprite } from '../art/knight';
 import { corpseName } from '../game/funeral';
 import { altarUp } from '../game/miasma';
@@ -882,6 +882,17 @@ export class Renderer {
 
   private drawUndead(u: Undead, time: number): void {
     const dead = u.deadT > 0;
+    // 背骨の長虫：尾から順に節を描き、最後に頭（設計書 §28）。節は左右にうねる。
+    if (u.segs) {
+      const a = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
+      for (let i = u.segs.length; i >= 1; i--) {
+        const p = u.segs[i - 1], q = i === 1 ? u : u.segs[i - 2];
+        const dx = q.x - p.x, dy = q.y - p.y, l = Math.hypot(dx, dy) || 1;
+        const w = dead ? 0 : Math.sin(time * 9 - i * 0.8 + u.id) * (u.moving ? 1.2 : 0.4);
+        if (!dead) this.shadow(p.x, p.y, 2.5, 0.25);
+        this.drawSprite(wormSegSprite(i, Math.floor(u.anim * 8), dead), p.x - (dy / l) * w, p.y + (dx / l) * w, 0, a, u.hurtT > 0);
+      }
+    }
     // 屍喰い鴉は、飛ぶ高さに応じて小さく薄い影を地面に落とす（設計書 §28）。
     if (!dead && u.kind === 'crow') this.shadow(u.x, u.y, 3, clamp(0.34 - (u.fly ?? 0) * 0.003, 0.14, 0.34));
     else if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : 5);
