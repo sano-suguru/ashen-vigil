@@ -17,7 +17,7 @@ import { FIELD_R } from './constants';
 import { isStanding } from './buildings';
 import { inRing } from './settlement';
 import { N_FREE, IRON_PER_PILE } from '../world/world';
-import { variantFor, applyVariant } from './undead';
+import { variantFor, applyVariant, hasTree, spawnTree } from './undead';
 import * as Miasma from './miasma';
 import { skill, practice } from './skills';
 import * as Work from './work';
@@ -513,7 +513,9 @@ function updateSites(g: Game): void {
     // 番人：近づいた日に一度だけ出る。前の日の番人は土に還る。
     if (dSite < s.r + 110 && st.guardDay !== day) {
       st.guardDay = day;
-      for (const u of g.undead) if (u.leash === s.id && u.kind !== 'altarlord' && u.deadT <= 0) u.deadT = 2.4;
+      for (const u of g.undead) if (u.leash === s.id && u.kind !== 'altarlord' && u.kind !== 'tree' && u.deadT <= 0) u.deadT = 2.4;
+      // 穢れの樹：場所のおよそ半分に一本。倒すまで、昼も夜も立っている（設計書 §28）。
+      if (hasTree(g, s) && !st.treeDown && !g.undead.some((u) => u.kind === 'tree' && u.leash === s.id && u.deadT <= 0)) spawnTree(g, s);
       const n = Math.min(5, 2 + Math.floor(day / 3)) + (s.special ? 1 : 0);
       const b = s.biome ?? -1;
       // 古戦場は骸骨兵が、沼は死霊が多い（設計書 §17）。

@@ -25,7 +25,7 @@ export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' 
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type KnightPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
 export type ResidentPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
-export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell' | 'worm';
+export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell' | 'worm' | 'tree';
 /** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */
 export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';
 export type UndeadPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
@@ -2757,6 +2757,95 @@ export function wormSegSprite(i: number, f: number, down = false): Sprite {
   return sp;
 }
 
+// 穢れの樹（設計書 §28）：根に死者を抱え込んだ、黒く枯れた大木。幹は捩じれ、裂け目から骨と腐れた手がのぞく。
+// 根元には亡骸が半ば呑まれ、枝には布切れが垂れる。高さ 48 ほど。
+const TREE_BARK = ramp('#3a302a', 0.2, 0.4);
+const TREE_SKIN = ramp('#5f6a52', 0.2, 0.34);
+
+function drawTree(b: Buf, v: View, pose: UndeadPose, f: number): void {
+  const W = TREE_BARK, Bn = BONE, S = TREE_SKIN, R = CART_RAG;
+  if (pose === 'down') {
+    // 倒れた樹：折れた切り株と、横たわる幹
+    part(b, (t) => {
+      t.rect(-4, -6, 8, 6, W[2]); t.hl(-4, 3, -6, W[0]); t.p(-2, -7, W[1]); t.p(2, -7, W[2]);
+      t.line(4, -3, 26, -1, W[1]); t.line(4, -2, 26, 0, W[2]); t.line(5, -4, 24, -2, W[2]);
+      t.line(16, -2, 20, -7, W[2]); t.line(22, -1, 27, -5, W[3]);
+      for (const x of [-8, -5, 8, 11]) t.p(x, 0, W[3]);
+    });
+    return;
+  }
+  const shake = pose === 'attack' ? (f % 2 ? 1 : -1) : 0; // 根を突き出す時、幹が震える
+  const sway = pose === 'walk' ? [0, 1, 0, -1][wrap(f, 4)] : 0; // 枝先がゆっくり揺れる
+  const mirror = v === 3 ? -1 : 1; // 背面は枝の向きを逆に
+  part(b, (t) => {
+    // 根：地を這って広がる
+    for (const [x1, y1] of [[-16, 1], [-11, 2], [12, 2], [17, 0], [-6, 2], [6, 3]] as const) {
+      t.line(shake, -2, x1 * mirror, y1, W[2]); t.line(shake, -3, Math.round(x1 * 0.7) * mirror, y1 - 1, W[1]);
+    }
+    // 根元に半ば呑まれた亡骸（布と灰緑の肌、片腕）
+    const cx = 7 * mirror;
+    t.hl(cx - 3, cx + 4, -1, R[1]); t.hl(cx - 2, cx + 3, -2, R[0]);
+    t.rect(cx + 4 * mirror, -3, 2, 2, S[1]); t.p(cx + 4 * mirror, -2, SLIT);
+    t.line(cx - 2, -2, cx - 5 * mirror, -5, S[2]); t.p(cx - 5 * mirror, -6, S[1]);
+  });
+  part(b, (t) => {
+    // 幹：根元は太く、上へ細りながら捩じれる
+    for (let y = -30; y <= -1; y++) {
+      const k = (y + 30) / 29; // 0 上 → 1 根元
+      const hw = Math.round(2 + 3 * k);
+      const cx = Math.round(Math.sin((y + 30) * 0.22) * 1.5) + shake;
+      for (let x = cx - hw; x <= cx + hw; x++) {
+        let c = x <= cx - hw + 1 ? W[0] : x >= cx + hw - 1 ? W[3] : W[1];
+        if ((x + y * 2) % 7 === 0) c = W[2]; // 捩じれた樹皮の筋
+        t.p(x, y, c);
+      }
+    }
+    // 裂け目：中に肋と頭蓋、腐れた手が外へ伸びる
+    const sx = shake;
+    for (let y = -19; y <= -9; y++) { const w = y < -16 || y > -11 ? 0 : 1; t.hl(sx - w, sx + w + 1, y, SLIT); }
+    t.p(sx, -15, Bn[1]); t.p(sx + 1, -15, Bn[1]); t.p(sx, -14, HORSE_GLOW); // 頭蓋と鈍く光る目
+    for (const y of [-12, -10]) { t.p(sx, y, Bn[2]); t.p(sx + 1, y, Bn[2]); } // 肋
+    t.line(sx + 2, -11, sx + 5, -8, S[1]); t.p(sx + 6, -8, S[0]); t.p(sx + 6, -7, S[2]); // 伸びる手
+    t.p(sx - 3, -22, Bn[2]); t.p(sx + 3, -5, Bn[3]); // 樹皮に埋もれた骨
+  });
+  part(b, (t) => {
+    // 枝：捩じれて、天へ爪のように広がる
+    const br: [number, number, number, number][] = [[0, -28, -14, -40], [-8, -36, -18, -44], [0, -29, 12, -42], [7, -37, 17, -47], [0, -30, 2, -48], [-12, -38, -9, -46]];
+    for (const [x0, y0, x1, y1] of br) {
+      const tip = x1 > 0 ? sway : -sway;
+      t.line((x0 + shake) * mirror, y0, (x1 + tip) * mirror, y1, W[x0 === 0 ? 1 : 2]);
+    }
+    t.line(shake, -28, shake, -32, W[1]);
+    // 枝から垂れる布切れ
+    for (const [x, y, n] of [[-14, -40, 5], [12, -42, 4]] as const) {
+      for (let i = 1; i <= n; i++) t.p((x + (i > 2 ? sway : 0)) * mirror, y + i, i % 2 ? R[1] : R[2]);
+    }
+  });
+}
+
+/** 穢れの樹の根の予兆（phase 0：盛り上がった土）と、突き出た根（phase 1）。 */
+export function rootSprite(phase: 0 | 1, f = 0): Sprite {
+  const key = `root|${phase}|${phase ? 0 : f % 2}`;
+  const hit = undeadCache.get(key);
+  if (hit) return hit;
+  const b = makeBuf(32, 32, 16, 28);
+  const W = ramp('#6a5644', 0.26, 0.4), D = ramp('#4a3c2c', 0.2, 0.36); // 土から出たばかりの根は、幹より明るい
+  part(b, (t) => {
+    // 盛り上がって割れる土
+    t.ell(0, -1, 7, 2, (_x, y) => (y < -1 ? D[0] : D[1]));
+    t.p(-1, -1, D[3]); t.p(2, -2, D[3]);
+    if (phase === 0) { t.p(-4 + (f % 2), -3, D[0]); t.p(4 - (f % 2), -3, D[1]); return; } // 跳ねる土
+    // 突き出た根：三本、先は鋭く
+    for (const [x0, x1, h] of [[-5, -8, 14], [-1, -1, 22], [3, 7, 16], [1, 3, 10]] as const) {
+      t.line(x0, 0, x1, -h, W[0]); t.line(x0 + 1, 0, x1 + 1, -h + 2, W[1]); t.line(x0 + 2, 0, x1 + 1, -h + 5, W[2]);
+      t.p(x1, -h - 1, BONE[0]); t.p(x1 + 1, -h, BONE[1]);
+    }
+  });
+  const sp = b.sprite();
+  undeadCache.set(key, sp);
+  return sp;
+}
+
 /** 吊られ屍の装い（屍者の装いを、首を吊られた肌の色にしたもの）。 */
 function hangG(): Garb {
   return { ...ZOMBIE_G, skin: HANG_SKIN, sleeve: HANG_SKIN, hair: ramp('#2a2626') };
@@ -2923,7 +3012,7 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
     return s;
   }
   const lord = kind === 'altarlord';
-  let b = lord ? makeBuf(96, 92, 48, 76) : kind === 'cart' ? makeBuf(72, 44, 36, 34) : makeBuf(RW, RH, RAX, RAY);
+  let b = lord ? makeBuf(96, 92, 48, 76) : kind === 'cart' ? makeBuf(72, 44, 36, 34) : kind === 'tree' ? makeBuf(72, 66, 36, 56) : makeBuf(RW, RH, RAX, RAY);
   const v: View = dir === 2 ? 1 : (dir as View);
   if (kind === 'wraith') {
     drawWraith(b, v, pose, f);
@@ -2939,6 +3028,8 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
     drawBell(b, v, pose, f);
   } else if (kind === 'worm') {
     drawWormHead(b, v, pose, f);
+  } else if (kind === 'tree') {
+    drawTree(b, v, pose, f);
   } else if (kind === 'hanged') {
     const g = hangG();
     if (pose === 'down') lieDown(b, (s) => drawHuman(s, g, { ...RIG_ZOMBIE, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);
