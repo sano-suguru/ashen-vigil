@@ -3,7 +3,9 @@
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Travel from '../../src/game/travel';
-import { newGame, run, teleport, toDay, fieldSpot } from '../helpers/game';
+import * as Jobs from '../../src/game/jobs';
+import { canReach } from '../../src/game/settlement';
+import { newGame, run, teleport, toDay, fieldSpot, moat, reload, adultOf } from '../helpers/game';
 
 const fencedOf = (g: ReturnType<typeof newGame>) => g.settlements.find((s) => s.knightId != null)!;
 const campOf = (g: ReturnType<typeof newGame>) => g.settlements.find((s) => s !== g.home && s.knightId == null)!;
@@ -106,5 +108,131 @@ describe('案内', () => {
     expect(Travel.follow(g, ws[3], true)).toContain('3人まで');
     expect(ws[3].trip?.follow).toBeFalsy();
     expect(Travel.askToMove(g, g.rOf(g.home).find((r) => r.age >= 15)!, fencedOf(g))).toContain('3人まで');
+  });
+});
+
+describe('川を渡れない旅（橋も浅瀬もない川向こうの集落）', () => {
+  /** 家の集落の大人を、行き先 to へ移り住む旅に出す。 */
+  const migrant = (g: ReturnType<typeof newGame>, to: ReturnType<typeof campOf>) => {
+    const r = adultOf(g, g.home)!;
+    Travel.startTrip(g, r, 'migrant', to, to.x, to.y);
+    return r;
+  };
+
+  test('堀で囲んだ集落へは歩いて行けず、川が凍れば行ける', () => {
+    const g = newGame();
+    const b = campOf(g);
+    expect(canReach(g, g.home.x, g.home.y, b)).toBe(true);
+    moat(g, b);
+    expect(canReach(g, g.home.x, g.home.y, b)).toBe(false);
+    g.world.setRiverMode('frozen');
+    expect(canReach(g, g.home.x, g.home.y, b)).toBe(true);
+  });
+
+  test('行商人は、歩いて行けない集落へは荷を運ばない', () => {
+    const g = newGame();
+    const b = campOf(g);
+    for (const s of g.settlements) s.stock.food = 999;
+    b.stock.food = 0;
+    expect(Jobs.tradePlan(g, g.home)?.to).toBe(b);
+    moat(g, b);
+    expect(Jobs.tradePlan(g, g.home)?.to).not.toBe(b);
+  });
+
+  test('生まれた流れ者は、どれも行き先の集落へ歩いて行ける所にいる', () => {
+    const g = newGame();
+    moat(g, campOf(g));
+    let n = 0;
+    for (let i = 0; i < 40; i++) {
+      const w = Travel.spawnWanderer(g);
+      if (!w) continue;
+      n++;
+      expect(canReach(g, w.x, w.y, g.settlement(w.trip!.to)!)).toBe(true);
+    }
+    expect(n).toBeGreaterThan(10);
+  });
+
+  test('追い返された流れ者は、歩いて行けない集落を次の行き先に選ばない', () => {
+    const g = newGame();
+    const b = campOf(g);
+    moat(g, b);
+    const w = Travel.spawnWanderer(g)!;
+    w.x = g.home.x + 300; w.y = g.home.y;
+    for (let i = 0; i < 20; i++) {
+      w.trip!.waitAt = g.home.id;
+      Travel.refuseWanderer(g, w);
+      expect(w.alive).toBe(true);
+      expect(w.trip!.to).not.toBe(b.id);
+    }
+  });
+
+  test('旅の途中で行き先へ渡れなくなった人は、水をすり抜けずに岸で待ち、川が凍ればまた歩き出す', () => {
+    const g = newGame();
+    toDay(g);
+    const b = campOf(g);
+    const r = migrant(g, b);
+    run(g, 1);
+    expect(r.trip!.stuck).toBeUndefined();
+    const inner = moat(g, b);
+    run(g, 30);
+    expect(r.trip!.stuck).toBe(g.clock.day);
+    expect(r.trip!.to).toBe(b.id);
+    // 堀の外側にとどまる（以前は道が空になると、行き先へまっすぐ水の上を歩いた）。
+    expect(Math.hypot(r.x - b.x, r.y - b.y)).toBeGreaterThan(inner);
+    expect(r.record.some((n) => n.text.includes('川を渡れずに足止め'))).toBe(true);
+    // 夜明けに川の様子が変わる時と同じく、通り道を作り直させる。
+    g.world.setRiverMode('frozen');
+    g.navDirty = true;
+    run(g, 0.2);
+    expect(r.trip!.stuck).toBeUndefined();
+    expect(r.path.length).toBeGreaterThan(0);
+  });
+
+  test(`${Travel.WAIT_DAYS} 日待っても渡れなければ、行ける別の集落へ行き先を変える`, () => {
+    const g = newGame();
+    toDay(g);
+    const b = campOf(g);
+    moat(g, b);
+    const r = migrant(g, b);
+    run(g, 0.2);
+    expect(r.trip!.stuck).toBe(g.clock.day);
+    r.trip!.stuck = g.clock.day - Travel.WAIT_DAYS;
+    run(g, 0.2);
+    expect(r.alive).toBe(true);
+    expect(r.trip!.stuck).toBeUndefined();
+    expect(r.trip!.to).not.toBe(b.id);
+    expect(canReach(g, r.x, r.y, g.settlement(r.trip!.to)!)).toBe(true);
+  });
+
+  test('荷を届けに行く途中で足止めされた行商人は、待ちくたびれたら荷を持って家へ戻る', () => {
+    const g = newGame();
+    toDay(g);
+    const b = campOf(g);
+    moat(g, b);
+    const r = adultOf(g, g.home)!;
+    Travel.startTrip(g, r, 'peddler', b, b.x, b.y);
+    r.carrying = { res: 'food', amt: 10 };
+    run(g, 0.2);
+    r.trip!.stuck = g.clock.day - Travel.WAIT_DAYS;
+    run(g, 0.2);
+    expect(r.trip!.kind).toBe('peddler');
+    expect(r.trip!.back).toBe(true);
+    expect(r.trip!.to).toBe(g.home.id);
+    expect(r.carrying).toEqual({ res: 'food', amt: 10 });
+  });
+
+  test('読み込んだ保存でも、渡れない行き先へ向かう旅人は岸で待つ', () => {
+    const g = newGame();
+    toDay(g);
+    const b = campOf(g);
+    const r = migrant(g, b);
+    moat(g, b);
+    const g2 = reload(g);
+    const inner = moat(g2, g2.settlement(b.id)!);
+    const r2 = g2.resident(r.id)!;
+    run(g2, 30);
+    expect(r2.trip!.stuck).toBe(g2.clock.day);
+    // 岸までは歩くが、堀は越えない。
+    expect(Math.hypot(r2.x - b.x, r2.y - b.y)).toBeGreaterThan(inner);
   });
 });

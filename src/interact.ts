@@ -16,7 +16,7 @@ import { dist } from './core/math';
 import { lineFor } from './game/residents';
 import * as Funeral from './game/funeral';
 import * as Miasma from './game/miasma';
-import { settlementAt } from './game/settlement';
+import { settlementAt, canReach } from './game/settlement';
 import * as Hero from './game/hero';
 import * as Work from './game/work';
 import * as Flow from './game/flow';
@@ -525,11 +525,16 @@ function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void 
 }
 
 function askMove(g: Game, ui: UI, r: Resident, known: Settlement[]): void {
-  const opts: DialogOption[] = known.map((o) => ({
-    label: `${o.name}へ`,
-    note: `　${o.seen!.tier}・${o.seen!.pop}人（${o.seen!.day}日目に見た）・ここから${Math.round(dist(r.x, r.y, o.x, o.y) / 100) * 100}歩ほど`,
-    action: () => { ui.toast(askToMove(g, r, o)); close(ui, g); },
-  }));
+  const opts: DialogOption[] = known.map((o) => {
+    // 騎士も歩いて行けない集落（川向こう）は、理由を添えて選べないようにする。
+    const cut = !canReach(g, r.x, r.y, o);
+    return {
+      label: `${o.name}へ`,
+      disabled: cut,
+      note: cut ? '　（今は川を渡れない）' : `　${o.seen!.tier}・${o.seen!.pop}人（${o.seen!.day}日目に見た）・ここから${Math.round(dist(r.x, r.y, o.x, o.y) / 100) * 100}歩ほど`,
+      action: () => { ui.toast(askToMove(g, r, o)); close(ui, g); },
+    };
+  });
   opts.push({ label: 'やめる', action: () => close(ui, g) });
   ui.dialog(`${r.name}に頼む`, ['どの集落へ移り住んでもらうか。騎士が道中を連れていく。', '（目的の集落の柵の内側に入ると、その集落の住民になる。夜になれば近くの集落へ逃げ込む。）'], opts);
 }

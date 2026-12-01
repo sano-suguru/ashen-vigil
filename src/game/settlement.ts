@@ -51,6 +51,11 @@ export function nearestSettlement(g: Game, x: number, y: number, ok: (s: Settlem
   return best;
 }
 
+/** その地点から集落まで、今の川の様子で歩いて行けるか（橋と浅瀬は渡れる。増水した浅瀬は渡れず、凍った川はどこでも渡れる）。 */
+export function canReach(g: Game, x: number, y: number, s: Settlement): boolean {
+  return sameLand(g.world, x, y, s.x, s.y);
+}
+
 export function watchCount(g: Game, s: Settlement): number {
   return g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15).length;
 }
