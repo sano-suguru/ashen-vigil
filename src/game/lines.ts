@@ -36,12 +36,19 @@ export function personLabel(age: number, job: Job, sex: 'm' | 'f'): string {
   return JOB_NAMES[job];
 }
 
+/** 集落の騎士についての言葉。その集落に騎士がいる時だけ言う（§31）。 */
+const KNIGHT_HERE_LINE = '騎士様がいなければ、とうに終わっていた。';
+/** 主人公が戦えることを前提にした見張りの言葉。主人公が騎士か、「戦う」がその見張りより高い時だけ言う（§31）。 */
+const SPEAR_LINE = '槍はあんたほど上手くは振れないがね。';
+/** 子ども・老人が主人公にせがむ言葉。{you} を主人公の呼び方に替える（§31）。 */
+const TALES_LINE = '{you}、外の話を聞かせて。';
+
 const COMMON_DAY = [
   '今日も鐘が鳴った。まだ生きてる。',
   '井戸の水が冷たい。昔と変わらないのはそれだけだ。',
   '日が高いうちに、できることをしておかないと。',
   '昨日の夜の音が、まだ耳に残ってる。',
-  '騎士様がいなければ、とうに終わっていた。',
+  KNIGHT_HERE_LINE,
   '空が灰色だ。灰が降ってたあの年を思い出す。',
   '前は市が立つ日があったんだよ。信じられるかい。',
   '腹が減った。でも、文句を言える身でもない。',
@@ -60,14 +67,14 @@ const JOB_LINES: Record<Job, string[]> = {
   carpenter: ['釘が足りない。木の楔で間に合わせる。', '壊されたら、また建てる。それだけだ。', '柵はまだ薄い。'],
   blacksmith: ['鉄があれば、もっと打てるのに。', '火は絶やさない。'],
   priest: ['弔いを忘れてはならぬ。死者は待ってはくれぬ。', '主よ、この小さな灯を守りたまえ。', '傷を見せなさい。'],
-  watchman: ['持ち場を離れるわけにはいかない。', '槍はあんたほど上手くは振れないがね。', '今夜も長くなる。'],
+  watchman: ['持ち場を離れるわけにはいかない。', SPEAR_LINE, '今夜も長くなる。'],
   gravekeeper: ['墓は眠る者の家だ。荒れていては、眠れまい。', '土の下の者たちとは、もう長い付き合いだ。', '皆、わしを避けて通る。それでいい。'],
   herbalist: ['沼の葉は苦いほど効く。', 'この葉を煎じれば、もう一人救える。', '霧の朝は摘みに出ない。帰り道が分からなくなる。'],
   peddler: ['向こうの村は塩が足りない。こっちは木が余ってる。', '道の上で夜を迎えるのが、一番怖い。', '次に戻る時、皆が生きていればいいが。'],
   bellringer: ['鐘が鳴れば、皆が戸を閉める。それが私の務めだ。', '鳴らせば、死者にも聞こえる。分かっていても鳴らす。', '縄の手触りで、明日の天気が分かる。'],
   exorcist: ['穢れは触れた者に移る。だから祓い手は長生きしない。', '骨の声を聞け。弔ってほしいと言っている。', '香の煙が絶えぬうちに。'],
   knight: ['誓ったのは、この柵の内の者たちにだ。', '夜は長い。だが、立っているのが務めだ。', '剣は聖堂からの預かり物だ。'],
-  none: ['騎士様、外の話を聞かせて。', 'お母さんが、柵に近づくなって。', '膝が痛む。年だねえ。'],
+  none: [TALES_LINE, 'お母さんが、柵に近づくなって。', '膝が痛む。年だねえ。'],
 };
 
 export interface LineContext {
@@ -79,6 +86,30 @@ export interface LineContext {
   grieving: boolean;
   /** その集落ならではの言葉（土地・性格・近くの歴史。設計書 §17）。 */
   local?: string[];
+  /** 話し手の集落に騎士がいるか（主人公が誓っていれば主人公も数える）。 */
+  knightHere?: boolean;
+  /** 話しかけている主人公（§31）。無ければ、主人公に触れる言葉は言わない。 */
+  hero?: {
+    /** 住民が呼びかける時の呼び方（騎士なら「騎士様」、そうでなければ名前）。 */
+    call: string;
+    /** 騎士か、「戦う」が話し手より高いか。 */
+    outfights: boolean;
+  };
+}
+
+/** その場で言える言葉だけに絞り、主人公の呼び方を入れる（§31）。 */
+function usable(list: string[], c: LineContext): string[] {
+  const out: string[] = [];
+  for (const line of list) {
+    if (line === KNIGHT_HERE_LINE && !c.knightHere) continue;
+    if (line === SPEAR_LINE && !c.hero?.outfights) continue;
+    if (line === TALES_LINE) {
+      if (c.hero) out.push(line.replace('{you}', c.hero.call));
+      continue;
+    }
+    out.push(line);
+  }
+  return out;
 }
 
 export function pickLine(rng: Rng, c: LineContext): string {
@@ -87,8 +118,11 @@ export function pickLine(rng: Rng, c: LineContext): string {
   if (c.hungry && rng.chance(0.6)) return rng.pick(HUNGRY);
   if (c.grieving && rng.chance(0.5)) return rng.pick(GRIEF);
   if (c.local?.length && rng.chance(0.35)) return rng.pick(c.local);
-  if (rng.chance(0.5)) return rng.pick(JOB_LINES[c.age < 15 || c.age >= 60 ? 'none' : c.job]);
-  return rng.pick(COMMON_DAY);
+  if (rng.chance(0.5)) {
+    const job = usable(JOB_LINES[c.age < 15 || c.age >= 60 ? 'none' : c.job], c);
+    if (job.length) return rng.pick(job);
+  }
+  return rng.pick(usable(COMMON_DAY, c));
 }
 
 /** 流れ者の身の上。 */

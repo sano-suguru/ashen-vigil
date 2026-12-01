@@ -6,7 +6,7 @@
 //   - 浄化していない祭壇の周りは日ごとに黒く広がり（穢れの広がり）、浄化すると引いていく。
 //   - 焦げた地面（火葬の跡・壊れた建物・陥落した集落の灰）は、日がたつと草が戻る。
 import type { Game } from './game';
-import type { Corpse, Resident, Settlement, Building, Site } from './types';
+import type { Corpse, Resident, Settlement, Building, Site, DeedHero } from './types';
 import { dist } from '../core/math';
 import { BUILD_DEFS, GRAVE_SLOTS, isStanding } from './buildings';
 import { RING_R, RAID_RANGE } from './constants';
@@ -158,8 +158,8 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   const where = s.id === g.boundSid ? '' : `${s.name}で、`;
   g.report(s, `${where}${c.bones ? name : name + 'の亡骸'}を${kind === 'burial' ? '墓地に葬った' : '荼毘に付し、灰の碑に名を刻んだ'}。`, 'info', !!c.byKnight || !!c.knight);
   // 骨を弔えば、元の場所の穢れが減る（§20）。
-  if (c.bones) Miasma.boneLaid(g, c.site, name, c.byKnight ? '騎士' : by ? by.name : s.name + 'の者');
-  if (c.byKnight && r) g.deeds.push({ kind: 'buried', day: g.clock.day, rid: r.id, sid: s.id });
+  if (c.bones) Miasma.boneLaid(g, c.site, name, c.byKnight ? Hero.heroCall(g) : by ? by.name : s.name + 'の者');
+  if (c.byKnight && r) g.deeds.push({ kind: 'buried', day: g.clock.day, rid: r.id, sid: s.id, hero: Hero.stamp(g) });
   if (c.byKnight) Hero.mark(g, 'carried');
   if (c.knight) missingLaidToRest(g, s);
   if (g.detailed.has(s.id)) g.play('heal', c.x, c.y, 0.4);
@@ -436,13 +436,21 @@ function softCause(c: string): string {
   return c;
 }
 
+/** 起き上がった住民を討った主人公（記録が残っていれば。§31）。 */
+export function slainBy(g: Game, r: Resident): DeedHero | undefined {
+  return g.deeds.find((d) => d.kind === 'slain' && d.rid === r.id)?.hero;
+}
+
 /** 亡骸の行く末を一言で（手帳・骨を調べた時）。 */
 export function restText(g: Game, r: Resident): string {
   const s = g.settlement(r.restSid);
   switch (r.rest) {
     case 'buried': return `${s ? s.name + 'の' : ''}墓地に眠る。`;
     case 'burned': return `荼毘に付され、${s ? s.name + 'の' : ''}灰の碑に名が刻まれた。`;
-    case 'slain': return '屍者となり、騎士に討たれた。';
+    case 'slain': {
+      const h = slainBy(g, r);
+      return h ? `屍者となり、${h.knight ? '騎士' : ''}${h.name}に討たれた。` : '屍者となり、討たれた。';
+    }
     case 'risen': return '弔われず、屍者となって起き上がった。';
     default: return g.corpses.some((c) => c.rid === r.id) ? 'まだ弔われていない。' : '';
   }
@@ -458,7 +466,7 @@ function missingLaidToRest(g: Game, s: Settlement): void {
   g.missingRest = true;
   const tn = h.towns.find((t) => t.id === mk.town)?.name ?? '町';
   const text = mk.end === 'risen'
-    ? `${mk.title}${mk.name}は、${tn}を発ってから${h.yearsAgo - 1}年あまり、最期の野営地のまわりを彷徨っていた。騎士に討たれ、ようやく${s.name}の墓地に眠った。欠けた鞘の主の盾は、討った者が受け継いだ。`
+    ? `${mk.title}${mk.name}は、${tn}を発ってから${h.yearsAgo - 1}年あまり、最期の野営地のまわりを彷徨っていた。${Hero.sworn(g) ? '騎士' : ''}${Hero.heroOf(g)?.name ?? ''}に討たれ、ようやく${s.name}の墓地に眠った。欠けた鞘の主の盾は、討った者が受け継いだ。`
     : `${mk.title}${mk.name}は、${h.originName}の祭壇を己の刃で抑えたまま息絶えていた。亡骸は${s.name}に運ばれ、弔われた。死者の勢いは、また少し衰えた。`;
   g.extraLore.push({ id: 'missing:end', title: `騎士${mk.name}の最期`, text });
   reveal(g, 'missing:end');

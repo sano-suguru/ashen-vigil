@@ -138,7 +138,7 @@ export function breakAltar(g: Game, s: Site, by: string | null): void {
   g.play('bell_dawn', s.altarX, s.altarY);
   g.shake = Math.max(g.shake, 0.4);
   g.addFx({ kind: 'heal', x: s.altarX, y: s.altarY, z: 10, life: 2 });
-  g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by ?? undefined });
+  g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by ?? undefined, hero: by ? undefined : Hero.stamp(g) });
   if (!by) Hero.mark(g, 'altar');
   const near = dist(s.x, s.y, g.knight.x, g.knight.y) < s.r + 400;
   if (by) g.report(nearestLiving(g, s), `騎士${by}が、${s.name}の祭壇を砕いた。`, 'good', true);
