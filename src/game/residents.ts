@@ -11,7 +11,7 @@ import { chapelOf } from './settlement';
 import { dayLen, seasonOf } from './time';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
-import { damageUndead, USTATS, strikeArmor } from './undead';
+import { damageUndead, strikeArmor } from './undead';
 import { RING_R } from './constants';
 import { ringLv, ringR, wallLv } from './ring';
 import * as Village from './village';
@@ -1499,4 +1499,3 @@ function regrowTrees(g: Game): void {
 }
 
 void angleDiff;
-void USTATS;
