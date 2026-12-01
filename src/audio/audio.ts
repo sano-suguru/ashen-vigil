@@ -47,6 +47,7 @@ export type SfxName =
   | 'heal'
   | 'torch_swap'
   | 'crow_caw'
+  | 'bell_toll'
   | 'wings';
 
 export interface PlayOpts {
@@ -770,6 +771,15 @@ export class AudioEngine {
         this.tone(v, { type: 'sine', f0: 392 * r, f1: 440 * r, dur: 1.2, gain: 0.12, attack: 0.25 });
         this.tone(v, { type: 'sine', f0: 587 * r, f1: 660 * r, dur: 1.1, gain: 0.07, attack: 0.3 });
         this.noise(v, { dur: 0.8, type: 'bandpass', f0: 1500 * r, f1: 3000, q: 3, gain: 0.05, attack: 0.3 });
+        break;
+      }
+      case 'bell_toll': {
+        // 弔い鐘：ひびの入った古い鐘の、鈍く長い音（濁った唸りが残る）。
+        const v = this.voice(bus, o, rv(0.8), lp || 2200);
+        this.bell(v, 0, 82 * r, 5, 0.55);
+        this.tone(v, { type: 'sine', f0: 41 * r, f1: 39 * r, dur: 3.5, gain: 0.3, attack: 0.05 });
+        this.tone(v, { type: 'triangle', f0: 82 * r * 2.37, f1: 82 * r * 2.3, dur: 2.2, gain: 0.05, attack: 0.02, vibrato: [3.1, 6] });
+        this.noise(v, { dur: 0.08, type: 'bandpass', f0: 900 * r, q: 2, gain: 0.25, attack: 0.002 });
         break;
       }
       case 'crow_caw': {
