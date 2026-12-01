@@ -891,13 +891,18 @@ export class Renderer {
       this.ctx.fill();
     }
     let pose: 'walk' | 'attack' | 'guard' | 'stagger' | 'down' = 'walk';
-    let frame = Math.floor(u.anim * (u.kind === 'zombie' || u.kind === 'bloated' ? 4 : 6));
+    let frame = Math.floor(u.anim * (u.kind === 'zombie' || u.kind === 'bloated' ? 4 : u.kind === 'dog' ? 9 : 6));
     if (dead) pose = 'down';
     else if (u.staggerT > 0) pose = 'stagger';
     else if (u.winding) { pose = 'attack'; frame = u.attackT < 0.6 * 0.8 ? 0 : 1; }
     else if (u.cooldown > 0.7 && !u.moving) { pose = 'attack'; frame = 2; }
     else if (u.kind === 'skeleton' && !u.moving && u.guard > 0) pose = 'guard';
     if (!dead && u.hang) { pose = 'guard'; frame = 0; } // 吊られ屍：枝に吊られて力なく垂れる（設計書 §28）
+    // 屍犬：身を沈める予兆、跳ぶ姿（設計書 §28）
+    if (!dead && u.kind === 'dog' && u.staggerT <= 0) {
+      if ((u.crouchT ?? 0) > 0) { pose = 'attack'; frame = 0; }
+      else if ((u.leapT ?? 0) > 0) { pose = 'attack'; frame = 1; }
+    }
     // 屍馬：嘶く予兆は前足を上げた姿、突進は駆け足（設計書 §28）
     if (!dead && u.kind === 'horse' && u.staggerT <= 0) {
       if ((u.rearT ?? 0) > 0) { pose = 'attack'; frame = 0; }

@@ -352,6 +352,15 @@ export interface Undead {
   dashY?: number;
   restT?: number;
   chargeCd?: number;
+  /** 屍犬の群れ（設計書 §28）：pack は群れの番号、packN は群れの最初の数、slot は獲物のまわりの受け持ちの向き（ラジアン）、
+   * crouchT は身を沈める予兆の残り、leapT は跳ぶ残り、flankT は回り込みに使った時間、flee は逃げている。 */
+  pack?: number;
+  packN?: number;
+  slot?: number;
+  crouchT?: number;
+  leapT?: number;
+  flankT?: number;
+  flee?: number;
   /** 祭壇の主：配下を呼んだか。 */
   summoned?: boolean;
   /** 祭壇の主：なぎ払いの向き（予備動作の始めに決める）。 */
@@ -627,7 +636,7 @@ export interface Settlement {
   /** 縛られている NPC の騎士（いなければ null）。 */
   knightId: number | null;
   /** 今夜の襲撃。 */
-  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number } | null;
+  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number } | null;
   raidsSurvived: number;
   /** 次に開拓者・移り住む人を出せる日。 */
   nextPioneerDay: number;
