@@ -15,7 +15,7 @@ const PANTS = [0x3a3029, 0x302e2c, 0x3a352b, 0x2c3038];
 export interface Look { sex: 'm' | 'f'; age: 'adult'; job: 'farmer'; hair: number; skin: number; cloth: number }
 export const FARMER: Look = { sex: 'm', age: 'adult', job: 'farmer', hair: 1, skin: 1, cloth: 0 };
 
-const SKIN = 1, SKIN_SH = 2, HAIR = 3, CLOTH = 4, CLOTH_D = 5, PANTS_M = 6, BOOTS = 7, BELT = 8, STRAW = 9, STRAW_D = 10, WOOD = 11, IRON = 12, EYE = 13, BUCKLE = 14;
+const SKIN = 1, SKIN_SH = 2, HAIR = 3, CLOTH = 4, CLOTH_D = 5, PANTS_M = 6, BOOTS = 7, BELT = 8, STRAW = 9, STRAW_D = 10, WOOD = 11, IRON = 12, BUCKLE = 14;
 
 function matsOf(l: Look): Mat[] {
   const M: Mat[] = [];
@@ -33,7 +33,6 @@ function matsOf(l: Look): Mat[] {
   M[STRAW_D] = { r: ramp(0x8c7646, 0.2, 0.3) };
   M[WOOD] = { r: ramp(0x7a5a37) };
   M[IRON] = { r: ramp(0x686a70, 0.3, 0.36) };
-  M[EYE] = { r: ramp(0x2a1a14), flat: 0x2a1a14 };
   return M;
 }
 
@@ -152,9 +151,7 @@ function build(l: Look, g: Rig, r: number): Model {
     if (z > hc[2] + 0.5 && y > hc[1] - 0.2) return SKIN_SH; // つばの影
     return SKIN;
   });
-  const fy = hc[1] + 2.4;
-  m.feature([hc[0] - 1.5, fy, hc[2] - 0.2], [0, 1, 0], EYE);
-  m.feature([hc[0] + 1.5, fy, hc[2] - 0.2], [0, 1, 0], EYE);
+  // 目は描かない（この大きさでは目の 1 画素がかえって顔を硬くする。顔は肌の色とつばの影で見せる）。
 
   // 麦わら帽子：低い山と、広くて縁の少し垂れるつば。編み目は明るさの斑。山の付け根は暗い。
   // 見下ろしの角度だと、水平なつばは顔を隠してしまう（ドット絵はほぼ真横から描くので、つばは一本の線）。
