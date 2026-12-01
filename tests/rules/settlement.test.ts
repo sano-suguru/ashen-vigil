@@ -9,11 +9,10 @@ import { resolveRaid } from '../../src/game/life';
 import { tier } from '../../src/game/village';
 import { workMul } from '../../src/game/character';
 import { RING_R } from '../../src/game/constants';
-import { newGame, run, teleport, toDusk, toDawn, jumpToDusk, jumpToDawn, killAll, knockDown } from '../helpers/game';
+import { newGame, run, teleport, toDusk, toDawn, jumpToDusk, jumpToDawn, killAll, knockDown, fencedOf, campOf, knightOf } from '../helpers/game';
 
 const pos = (rs: Resident[]) => rs.map((r) => `${r.x.toFixed(1)},${r.y.toFixed(1)}`).join('|');
-const fenced = (g: Game) => g.settlements.find((s) => s.knightId != null)!;
-const campOf = (g: Game) => g.settlements.find((s) => s !== g.home && s.knightId == null)!;
+const fenced = (g: Game) => fencedOf(g);
 /** 騎士を世界の隅に立たせ、すべての集落を数字で進める。 */
 const away = (g: Game) => teleport(g, 150, 150);
 
@@ -65,7 +64,7 @@ describe('NPC の騎士（§14）', () => {
   test('夜になると、騎士の近くの集落に襲撃の計画が立ち、NPC の騎士が戦う', () => {
     const g = newGame();
     const vs = fenced(g);
-    const npc = g.npc(vs.knightId)!;
+    const npc = knightOf(g, vs)!;
     teleport(g, vs.x, vs.y + 80);
     jumpToDusk(g);
     expect(g.night).toBe(true);
@@ -89,7 +88,7 @@ describe('NPC の騎士（§14）', () => {
     // S3-20
     const g = newGame();
     const vs = fenced(g);
-    const npc = g.npc(vs.knightId)!;
+    const npc = knightOf(g, vs)!;
     teleport(g, vs.x, vs.y + 80);
     jumpToDawn(g);
     npc.assaultDay = g.clock.day; // 祭壇に挑む日ではない（挑む方は rules/miasma.test.ts）
@@ -235,18 +234,18 @@ describe('世界の終わり（§3）', () => {
     expect(g.fallen).toBe(true);
   });
 
-  test('縛られた集落が落ちても、すぐには終わらず、聖堂が崩れたまま倒れたら、その騎士の一生が終わる（世界は続く。§26 C）', () => {
+  test('主人公が倒れても世界は続く。主人公の集落が落ちても、ほかの集落があれば世界は終わらない（§26 C・§29）', () => {
     const g = newGame(12347);
+    const hero = g.resident(g.heroRid)!;
+    knockDown(g);
+    // S3-49（§26・§29 で置き換え）：騎士の主人公も、倒れれば一生が終わる。世界は終わらず、振り返りを待つ。
+    expect(g.fallen).toBe(false);
+    expect(hero.alive).toBe(false);
+    expect(g.lifeOver?.rid).toBe(hero.id);
     killAll(g, g.home);
     // S3-48
     expect(g.home.fallen).toBe(true);
     expect(g.fallen).toBe(false);
-    const hero = g.resident(g.heroRid)!;
-    knockDown(g);
-    // S3-49（§26 で置き換え）：世界は終わらず、主人公が死んで振り返りを待つ。
-    expect(g.fallen).toBe(false);
-    expect(hero.alive).toBe(false);
-    expect(g.lifeOver?.rid).toBe(hero.id);
   });
 });
 

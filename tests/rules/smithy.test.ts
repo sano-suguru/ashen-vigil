@@ -44,6 +44,7 @@ describe('鍛冶場を建てる', () => {
 describe('武具を頼む', () => {
   test('一段目では鉄の剣を頼めて、鎖帷子は頼めない', () => {
     const g = newGame();
+    g.knight.gear = { sword: 0, armor: 0, shield: 0 }; // 聖堂の剣と鎧を持たない者として
     buildSmithy(g, g.home);
     g.home.stock.iron = 80;
     expect(Ex.forgeBlocker(g, g.home, 'sword', 1)).toBeNull(); // S2-16
@@ -53,6 +54,7 @@ describe('武具を頼む', () => {
   test('頼んだ鉄の剣は、鍛冶屋が働くと打ち上がる', () => {
     // S2-18
     const g = newGame();
+    g.knight.gear = { sword: 0, armor: 0, shield: 0 }; // 聖堂の剣と鎧を持たない者として
     buildSmithy(g, g.home);
     g.home.stock.iron = 80;
     Ex.orderForge(g, g.home, 'sword', 1);

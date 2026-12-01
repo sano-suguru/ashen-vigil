@@ -5,7 +5,7 @@ import { tier } from '../../src/game/village';
 import { Ground } from '../../src/render/ground';
 import { WORLD_W, WORLD_H, GRID_W, GRID_H } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
-import { newGame, run, teleport } from '../helpers/game';
+import { newGame, run, teleport, fencedOf, campOf, knightOf } from '../helpers/game';
 
 describe('世界のはじまり', () => {
   test('地図は 6144×3072', () => {
@@ -16,14 +16,14 @@ describe('世界のはじまり', () => {
 
   test('集落が三つで始まる：プレイヤーの集落（住民 4 人）・騎士のいる柵の村・騎士のいない野営地', () => {
     const g = newGame();
-    const village = g.settlements.find((s) => s.knightId != null);
-    const camp = g.settlements.find((s) => s !== g.home && s.knightId == null);
+    const village = fencedOf(g);
+    const camp = campOf(g);
     // S3-02
     expect(g.settlements).toHaveLength(3);
     expect(village).toBeDefined();
     expect(camp).toBeDefined();
-    expect(g.rOf(g.home)).toHaveLength(4); // S3-03
-    expect(g.npc(village!.knightId)).toBeTruthy(); // S3-04
+    expect(g.rOf(g.home).filter((r) => r.id !== g.heroRid)).toHaveLength(4); // S3-03（主人公の騎士も住民の一人。§29）
+    expect(knightOf(g, village!)).toBeTruthy(); // S3-04
     expect(tier(g, village!).index).toBeGreaterThanOrEqual(1); // S3-05
     // S3-07
     const gaps = g.settlements.flatMap((a, i) => g.settlements.slice(i + 1).map((b) => Math.hypot(a.x - b.x, a.y - b.y)));
@@ -58,8 +58,8 @@ describe('重さ対策（§14）', () => {
 
   test('アンデッドの進路は集落の周りだけを計算し、遠くの集落の流れ場は作らない', () => {
     const g = newGame();
-    const village = g.settlements.find((s) => s.knightId != null)!;
-    const camp = g.settlements.find((s) => s !== g.home && s.knightId == null)!;
+    const village = fencedOf(g);
+    const camp = campOf(g);
     g.clock.t = dayLen(1) + 10;
     g.flowDirty = true;
     run(g, 1);

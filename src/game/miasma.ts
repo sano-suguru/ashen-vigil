@@ -74,7 +74,7 @@ export function initialMiasma(g: Game, s: Site): number {
   return m;
 }
 
-/** 穢れの数を持たない場所に、最初の濃さを入れる（新しい世界・古い保存）。 */
+/** 新しい世界の場所に、最初の穢れの濃さを入れる。 */
 export function initAll(g: Game): void {
   for (const s of g.world.sites) {
     const st = g.siteState[s.id];

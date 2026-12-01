@@ -19,6 +19,7 @@ import * as Funeral from './funeral';
 import * as Lore from './lore';
 import { AGE_DAYS, eraOf, eraText, eraYearName } from './time';
 import * as Calendar from './calendar';
+import * as Oath from './oath';
 
 export type Rarity = 'common' | 'uncommon' | 'rare';
 
@@ -43,12 +44,10 @@ export const BIRTHS: Record<Exclude<BirthKind, 'legacy'>, BirthDef> = {
   infected: { name: '感染者の子', rarity: 'uncommon', hard: '厳しい', desc: '親が噛まれた。周りの目が冷たい。' },
   foundling: { name: '修道院の捨て子', rarity: 'uncommon', hard: 'ふつう', desc: '聖堂の戸口に置かれていた。司祭に育てられた。' },
   scion: { name: '名のある騎士の末裔', rarity: 'rare', hard: 'ふつう', desc: '歴史に名を残した騎士の血を引く。' },
-  bound: { name: '生まれつき縛られた者', rarity: 'rare', hard: '楽', desc: '最初から聖堂に縛られた、不死の騎士。' },
 };
 
-/** 出やすさ（§26 A）：よくある 6・たまに 3・まれ 1。生まれつき縛られた者は約 2%。 */
+/** 出やすさ（§26 A）：よくある 6・たまに 3・まれ 1。 */
 function weightOf(k: Exclude<BirthKind, 'legacy'>): number {
-  if (k === 'bound') return 0.8;
   return BIRTHS[k].rarity === 'common' ? 6 : BIRTHS[k].rarity === 'uncommon' ? 3 : 1;
 }
 
@@ -64,7 +63,6 @@ export function available(g: Game, k: Exclude<BirthKind, 'legacy'>): boolean {
   if (k === 'foundling') return live.some((s) => s.kind === 'abbey' && priestOf(g, s));
   if (k === 'pioneer') return live.some((s) => isCamp(g, s));
   if (k === 'priest') return live.some((s) => priestOf(g, s));
-  if (k === 'bound') return live.some((s) => !g.npc(s.knightId) || g.npc(s.knightId)!.gone);
   if (k === 'scion') return g.world.history.knights.length > 0;
   return true;
 }
@@ -128,7 +126,7 @@ function addAdult(g: Game, s: Settlement, sex: 'm' | 'f', job: Job, age: number)
 
 /** その集落の、job の親を一組（いなければ作る）。both なら両親がそろう。 */
 function parentsIn(g: Game, s: Settlement, job: Job, both: boolean, childAge: number): [Resident, Resident | null] {
-  const fits = (r: Resident) => r.age >= childAge + 17 && r.age <= childAge + 42 && !r.sworn;
+  const fits = (r: Resident) => r.age >= childAge + 17 && r.age <= childAge + 42 && r.job !== 'knight';
   const adults = g.rOf(s).filter((r) => r.age >= 15);
   // 夫婦で、どちらかが job の人。
   for (const a of adults) {
@@ -192,16 +190,6 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
   };
   const homeTown = h.towns.find((t) => t.home);
   switch (kind) {
-    case 'bound': {
-      const s = g.settlements.find((o) => !o.fallen && (!g.npc(o.knightId) || g.npc(o.knightId)!.gone)) ?? g.home;
-      const p = at(s);
-      g.knight.x = p.x;
-      g.knight.y = p.y;
-      g.boundSid = s.id;
-      r = Hero.createBound(g, s, 15, `${s.name}の聖堂で、生まれつき縛られた者として目覚めた。`);
-      r.bornDay = g.clock.day;
-      return r;
-    }
     case 'priest': {
       const s = g.settlements.filter((o) => !o.fallen && priestOf(g, o))[0];
       const pr = priestOf(g, s)!;
@@ -219,7 +207,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       // 鍛冶屋に預けられた（親は亡くなった）。
       let smith = g.rOf(s).find((o) => o.job === 'blacksmith');
       if (!smith) {
-        smith = g.rOf(s).find((o) => o.age >= 25 && (o.job === 'gatherer' || o.job === 'farmer') && !o.sworn) ?? addAdult(g, s, 'm', 'gatherer', 36);
+        smith = g.rOf(s).find((o) => o.age >= 25 && (o.job === 'gatherer' || o.job === 'farmer')) ?? addAdult(g, s, 'm', 'gatherer', 36);
         smith.job = 'blacksmith';
         smith.look = { ...smith.look, job: 'blacksmith' };
         Skills.seed(smith, 'smith', 6);
@@ -329,10 +317,7 @@ export function birthScene(g: Game, r: Resident): { title: string; lines: string
   const lines: string[] = [];
   const now = eraOf(g.clock.day), era = Calendar.bornEra(g, r);
   const yearsAgo = Math.max(0, now - era);
-  if (r.birth === 'bound') {
-    lines.push(`${s?.name ?? '崩れた聖堂'}の聖堂で、鐘の音とともに目を開けた。いつ、誰から生まれたのか、覚えていない。`);
-    lines.push('ただ、この聖堂に縛られていることだけは分かる。倒れても、鐘が鳴れば、ここで目覚める。');
-  } else {
+  {
     const when = yearsAgo > 0 ? `いまから${kanjiNum(yearsAgo)}年前、${Calendar.yearLabel(g, era, kanjiNum, '、')}。` : `${eraText(era, kanjiNum)}、${eraYearName(era)}。世界の${g.clock.day}日目。`;
     lines.push(when);
     const place = s ? `${s.name}（${BIOME_NAMES[s.biome] ?? ''}の${KIND_NAMES[s.kind]}）` : 'どこかの集落';
@@ -397,19 +382,16 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
 
 // ---- 世界の一日目に生まれを置く ----
 
-/** 新しい世界の最初の一生（§26 A・B）。10 歳で一日目を迎える（生まれつき縛られた者は 15 歳の騎士）。 */
+/** 新しい世界の最初の一生（§26 A・B）。10 歳で一日目を迎える。 */
 export function beginWorld(g: Game, birth: BirthKind | 'lottery', first: boolean): Resident {
   const rng = new Rng(g.world.seed ^ 0x51ed27a3);
   const kind = (birth === 'lottery' ? draw(g, rng, first) : birth === 'legacy' ? 'farmer' : birth) as Exclude<BirthKind, 'legacy'>;
-  // 主人公が騎士でなければ、最後まで持ちこたえた町の聖堂には、縛られた騎士がいる（§26）。
-  if (kind !== 'bound') {
-    const home = g.settlements[0];
-    if (home && !g.npc(home.knightId)) Npc.create(g, home);
-  }
-  const r = realize(g, kind, kind === 'bound' ? 15 : 10, rng);
+  // 最後まで持ちこたえた町の聖堂には、誓いを立てた騎士がいる（§26）。
+  const home = g.settlements[0];
+  if (home && !Oath.knightsOf(g, home).length) Npc.create(g, home);
+  const r = realize(g, kind, 10, rng);
   for (const s of childhood(g, r)) r.record.push({ day: 1, age: s.age, text: s.text });
   Hero.possess(g, r);
-  if (Hero.sworn(g)) g.boundSid = r.sid;
   g.life = { lives: [r.id], flowDay: -99, peers: [], since: g.clock.day };
   pickPeers(g, r);
   return r;
@@ -423,9 +405,9 @@ export function pickPeers(g: Game, r: Resident): void {
   const others = g.settlements.filter((s) => !s.fallen && s.id !== r.sid);
   for (const s of [...others, g.settlement(r.sid)].filter((s): s is Settlement => !!s)) {
     if (peers.length >= 3) break;
-    let c = g.rOf(s).find((o) => o !== r && !o.sworn && Math.abs((o.bornDay ?? -1e9) - born) <= yd / 4 + 0.5 && !peers.includes(o));
+    let c = g.rOf(s).find((o) => o !== r && !Oath.isKnight(o) && Math.abs((o.bornDay ?? -1e9) - born) <= yd / 4 + 0.5 && !peers.includes(o));
     if (!c && r.age > 0 && s.id !== r.sid) {
-      const mom = g.rOf(s).find((o) => o.sex === 'f' && o.age >= r.age + 17 && o.age <= r.age + 40 && o.spouseId != null && !o.sworn);
+      const mom = g.rOf(s).find((o) => o.sex === 'f' && o.age >= r.age + 17 && o.age <= r.age + 40 && o.spouseId != null);
       if (mom) {
         const dad = g.resident(mom.spouseId);
         c = child(g, s, g.rng.chance(0.5) ? 'm' : 'f', r.age, [dad ?? null, mom], mom.x, mom.y);
@@ -445,3 +427,28 @@ export function birthName(k: BirthKind | undefined): string {
   if (k === 'legacy') return '前の世界から来た人';
   return BIRTHS[k].name;
 }
+
+/**
+ * 開発と確かめの既定の始まり：始まりの町の聖堂で誓いを立てた、身寄りのない大人の騎士（§29）。
+ * 生まれのくじには無い（遊ぶ時は、いつもくじで生まれる）。世界の成り行き（g.rng）を変えないよう、自分のくじで決める。
+ */
+export function startKnight(g: Game): Resident {
+  const s = g.settlements[0];
+  const rng = new Rng(g.world.seed ^ 0x6b1d2f37);
+  const sex = rng.chance(0.75) ? 'm' : 'f';
+  const used = new Set(g.residents.filter((o) => o.alive).map((o) => o.name));
+  const pool = (sex === 'm' ? MALE_NAMES : FEMALE_NAMES).filter((n) => !used.has(n));
+  const k = g.knight;
+  const r = g.makeResident(s.id, sex, 25, 'knight', 'founder', k.x, k.y, rng.pick(pool.length ? pool : MALE_NAMES), rng);
+  r.skills = { ...r.skills, fight: 25 };
+  // 誓う前のことは、年齢の問いとしてはもう過ぎた物として。
+  r.answers = [5, 15].map((x) => ({ age: x, q: '', a: '（覚えていない）' }));
+  g.note(r, `${s.name}の焼け残った聖堂で誓いを立て、騎士となった。`);
+  Residents.assignHomes(g, s);
+  Hero.possess(g, r, false);
+  r.oathGear = Oath.grantGear(k.gear);
+  g.boundSid = s.id;
+  g.life = { lives: [r.id], flowDay: -99, peers: [], since: g.clock.day };
+  return r;
+}
+

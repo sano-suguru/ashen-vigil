@@ -30,9 +30,9 @@ export function yearLabel(g: Game, era: number, num: (n: number) => string = Str
   return `${eraText(era, num)}${sep}${eraYearName(era)}${title ? `――${title}年` : ''}`;
 }
 
-/** その人の生まれた年の紀年。年を取るのは年が変わる時だけなので、いまの年齢から逆に数える（縛られた騎士は年を取らないので、生まれた日から）。 */
+/** その人の生まれた年の紀年。年を取るのは年が変わる時だけなので、いまの年齢から逆に数える。 */
 export function bornEra(g: Game, r: Resident): number {
-  if (r.sworn || r.bornDay == null) return eraOf(r.bornDay ?? g.clock.day);
+  if (r.bornDay == null) return eraOf(g.clock.day);
   return eraOf(g.clock.day) - Math.floor(r.age);
 }
 

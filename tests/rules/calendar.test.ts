@@ -44,7 +44,7 @@ describe('紀年と年の名前（§27）', () => {
   test('年が変わると、皆が一つ年を取り、記録に「大崩れから◯年、灼けの年が来た」と残る', () => {
     const g = newGame();
     noRaids(g);
-    const r = g.residents.find((o) => o.alive && !o.sworn)!;
+    const r = g.residents.find((o) => o.alive)!;
     const age = r.age;
     jumpToDawn(g);
     jumpToDawn(g);
@@ -106,9 +106,9 @@ describe('年の出来事の名前（§27）', () => {
     const founders = addAdults(g, from, 2);
     const s = Places.found(g, from.x + 1500, from.y, founders, from);
     expect(g.yearMarks.some((m) => m.rank === 3 && m.text === `${s.name}が開かれた`)).toBe(true);
-    // NPC の騎士がもう目覚めない時。
+    // NPC の騎士が倒れた時。
     const npc = g.npcs.find((n) => !n.gone)!;
-    Npc.lose(g, npc, `騎士${npc.name}は、もう目覚めない。`);
+    Npc.fall(g, npc, '確かめのため', `騎士${npc.name}が倒れた。`);
     expect(g.yearMarks.some((m) => m.rank === 4 && m.text === `騎士${npc.name}が倒れた`)).toBe(true);
   });
 
@@ -123,14 +123,11 @@ describe('年の出来事の名前（§27）', () => {
     expect(g.yearMarks.some((m) => m.rank === 5 && m.text === `${s.name}で、一夜に三人が死んだ` && m.day === g.clock.day - 1)).toBe(true);
   });
 
-  test('出来事の候補は保存され、古い保存（候補なし）も読める', () => {
+  test('出来事の候補は保存される', () => {
     const g = newGame();
     g.markYear(2, '黒い井戸の祭壇が砕かれた');
-    expect(reload(g).yearMarks).toEqual(g.yearMarks);
-    const save = JSON.parse(JSON.stringify(g.save()));
-    delete save.yearMarks;
-    const g2 = new Game(save.seed, save);
-    expect(g2.yearMarks).toEqual([]);
+    const g2 = reload(g);
+    expect(g2.yearMarks).toEqual(g.yearMarks);
     expect(calendarText(g2.clock.day)).toContain('芽吹きの年');
   });
 });

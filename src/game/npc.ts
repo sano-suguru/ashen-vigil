@@ -1,4 +1,5 @@
-// NPC の騎士。聖堂ごとに 0〜1 人。夜は自分の集落を守り、昼は集落の近くの番人を減らしに行く。設計書 §5・§14。
+// NPC の騎士（聖堂で誓いを立てた住民。§29）。夜は自分の集落を守り、昼は集落の近くの番人を減らしに行く。設計書 §14・§26・§29。
+// 一つの聖堂に誓える人数は oath.ts。倒れればその場で死に、年を取り、腹が減り、病む（住民と同じ）。
 // 騎士の近くの集落（住民一人ずつ動かしている集落）にいる時だけ動く。遠くでは、集落の守りの数字に効く（life.ts）。
 import type { Game } from './game';
 import type { NpcKnight, Settlement, Undead } from './types';
@@ -6,16 +7,18 @@ import { dist, angleDiff } from '../core/math';
 import { findPath, cellCenter, residentPassable } from '../world/nav';
 import { dayLen } from './time';
 import { RING_R } from './constants';
-import { chapelOf, chapelStanding } from './settlement';
+import { chapelOf } from './settlement';
 import { damageUndead } from './undead';
 import { altarUp } from './miasma';
 import * as Miasma from './miasma';
 import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME } from './expedition';
-import type { Resident, GearSlot } from './types';
+import type { Resident, GearSlot, Gear } from './types';
 import { Rng } from '../core/rng';
 import { RAID_RANGE, DETAIL_FAR } from './constants';
 import { forgeMul } from './character';
-import { practice } from './skills';
+import { practice, skill as skillOf } from './skills';
+import { maybeInfect } from './funeral';
+import { CHAPEL_GEAR, knightsOf, oathRoom, swornCount, swearerBlocker } from './oath';
 import * as Residents from './residents';
 import * as Hero from './hero';
 
@@ -25,31 +28,32 @@ const DAMAGE = 34;
 const REACH = 30;
 
 /**
- * 騎士を縛る。from を渡せば、その住民が儀式を受けて騎士になる（§26 I）。渡さなければ、始まる前から縛られていた騎士
+ * 騎士が誓いを立てる。from を渡せば、その住民が誓って騎士になる（§26 I・§29）。渡さなければ、世界の始まる前から誓っていた騎士
  * （名前と身の上を持つ住民として作る。世界の成り行きを変えないよう、自分のくじで）。
  */
-export function create(g: Game, s: Settlement, from?: Resident): NpcKnight {
+export function create(g: Game, s: Settlement, from?: Resident, gear?: Gear): NpcKnight {
   const used = new Set([...g.npcs.map((n) => n.name), ...g.residents.filter((r) => r.alive).map((r) => r.name)]);
   const name = from?.name ?? NAMES.find((n) => !used.has(n)) ?? NAMES[g.npcs.length % NAMES.length];
   const ch = chapelOf(g, s);
   let r = from;
   if (!r) {
     const rng = new Rng((g.world.seed ^ 0x3c6ef372) + g.npcs.length * 977);
-    r = g.makeResident(s.id, rng.chance(0.7) ? 'm' : 'f', rng.int(24, 40), 'none', 'founder', s.x, s.y, name, rng);
-    g.note(r, `${s.name}の聖堂に縛られた騎士。縛られる前のことは、ほとんど語らない。`);
+    r = g.makeResident(s.id, rng.chance(0.7) ? 'm' : 'f', rng.int(24, 40), 'knight', 'founder', s.x, s.y, name, rng);
+    g.note(r, `${s.name}の聖堂で誓いを立てた騎士。誓う前のことは、ほとんど語らない。`);
     r.skills = { ...r.skills, fight: rng.int(25, 40) };
   }
-  r.sworn = true;
-  r.homeId = null;
+  r.job = 'knight';
+  r.look = { ...r.look, job: 'knight' };
+  r.task = null;
   g.residentsChanged();
+  const body = 70;
   const n: NpcKnight = {
     id: g.id(), name, sid: s.id, x: ch ? ch.doorX : s.x, y: ch ? ch.doorY + 10 : s.y, facing: Math.PI / 2, dir: 0,
-    hp: 100, maxHp: 100, action: 'none', actionT: 0, hitDone: false, cooldown: 0, anim: 0, moving: false,
-    dead: false, downByDay: false, gone: false, gear: { sword: from ? 0 : 1, armor: from ? 0 : 1, shield: 0 }, patrol: -1, patrolDay: 0, pathFor: '', path: [], healedDay: 0,
+    hp: body, maxHp: body, action: 'none', actionT: 0, hitDone: false, cooldown: 0, anim: 0, moving: false,
+    dead: false, gone: false, gear: gear ? { ...gear } : { sword: CHAPEL_GEAR.sword, armor: CHAPEL_GEAR.armor, shield: 0 }, patrol: -1, patrolDay: 0, pathFor: '', path: [], healedDay: 0,
     rid: r.id,
   };
   g.npcs.push(n);
-  s.knightId = n.id;
   return n;
 }
 
@@ -58,79 +62,47 @@ export function residentOf(g: Game, n: NpcKnight): Resident | undefined {
   return n.rid == null ? undefined : g.resident(n.rid);
 }
 
-/** 二度と戻らない。 */
-export function lose(g: Game, n: NpcKnight, text: string): void {
+/** 騎士が死ぬ（体が倒れ、住民の一生も終わる。亡骸は倒れた所に）。 */
+export function fall(g: Game, n: NpcKnight, cause: string, text?: string): void {
   if (n.gone) return;
-  n.gone = true;
-  n.dead = true;
+  const s = g.settlement(n.sid);
+  if (text) g.report(s, text, 'death', true);
+  g.markYear(4, `騎士${n.name}が倒れた`);
+  const r = residentOf(g, n);
+  if (r && r.alive) Residents.die(g, r, cause);
+  n.gone = n.dead = true;
   n.action = 'down';
   n.duel = undefined;
-  const s = g.settlement(n.sid);
-  if (s && s.knightId === n.id) { s.knightId = null; s.knightGoneDay = g.clock.day; }
-  g.report(s, text, 'death', true);
-  g.markYear(4, `騎士${n.name}が倒れた`);
-  // 縛られていた人の一生も、ここで終わる（亡骸は倒れた所に）。
-  const r = residentOf(g, n);
-  if (r && r.alive) {
-    r.x = n.x;
-    r.y = n.y;
-    Residents.die(g, r, '縛られた聖堂が崩れ、もう目覚めなかった');
-  }
+  n.assault = undefined;
+  if (s) s.knightGoneDay = g.clock.day;
 }
 
-export function hurtNpc(g: Game, n: NpcKnight, dmg: number): void {
+export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void {
   if (n.dead || n.gone) return;
-  n.hp = Math.max(0, n.hp - dmg * 0.8);
+  n.hp = Math.max(0, n.hp - dmg * (GEAR.armor[n.gear.armor]?.take ?? 1));
   if (n.action !== 'attack') { n.action = 'hurt'; n.actionT = 0; }
   g.play('hurt', n.x, n.y, 0.6);
   g.addFx({ kind: 'blood', x: n.x, y: n.y, z: 10, life: 0.5 });
-  if (n.hp <= 0) down(g, n);
+  // 屍者に噛まれれば、住民と同じく感染することがある（§29）。
+  const r = residentOf(g, n);
+  if (r && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) maybeInfect(g, r);
+  if (n.hp <= 0) {
+    g.play('knight_down', n.x, n.y, 0.8);
+    const s = g.settlement(n.sid);
+    fall(g, n, DEATH_BY[by] ?? '戦いの中で倒れた', `${s?.name ?? ''}の騎士${n.name}が倒れた。もう起き上がらない。`);
+  }
 }
 
-function down(g: Game, n: NpcKnight): void {
-  n.dead = true;
-  n.action = 'down';
-  n.actionT = 0;
-  n.downByDay = !g.night;
-  n.patrol = -1;
-  g.play('knight_down', n.x, n.y, 0.8);
-  const s = g.settlement(n.sid);
-  if (!chapelStanding(g, s)) {
-    lose(g, n, `騎士${n.name}が倒れた。${s?.name ?? ''}の聖堂は崩れており、もう目覚めることはない。`);
-    return;
-  }
-  g.report(s, `${s!.name}の騎士${n.name}が倒れた。`, 'bad', true);
-}
-
-function wake(g: Game, n: NpcKnight): void {
-  const s = g.settlement(n.sid);
-  if (!s || s.fallen) { lose(g, n, `騎士${n.name}は、もう目覚めない。`); return; }
-  if (!chapelStanding(g, s)) {
-    lose(g, n, `${s.name}の聖堂は崩れたまま。騎士${n.name}は、もう目覚めない。`);
-    return;
-  }
-  const ch = chapelOf(g, s)!;
-  n.dead = false;
-  n.action = 'none';
-  n.hp = Math.round(n.maxHp * 0.5);
-  n.x = ch.doorX;
-  n.y = ch.doorY + 8;
-  n.path = [];
-  n.pathFor = '';
-  g.report(s, `${s.name}の騎士${n.name}が、聖堂で目覚めた。`, 'info');
-}
+const DEATH_BY: Record<string, string> = {
+  zombie: '屍者に襲われ、騎士として斃れた', skeleton: '骸骨兵に斬られ、騎士として斃れた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた',
+};
 
 export function onDusk(g: Game): void {
-  for (const n of g.npcs) {
-    n.patrol = -1;
-    if (n.dead && !n.gone && n.downByDay) wake(g, n);
-  }
+  for (const n of g.npcs) n.patrol = -1;
 }
 
 export function onDawn(g: Game): void {
   for (const n of g.npcs) {
-    if (n.gone) continue;
-    if (n.dead) wake(g, n);
     if (n.dead || n.gone) continue;
     n.assault = undefined;
     // 司祭がいれば傷を診てもらう。
@@ -142,10 +114,14 @@ export function onDawn(g: Game): void {
   }
 }
 
-/** 祭壇に挑めるか（数日に一度・傷が浅い・聖堂が立っている。§20）。 */
+/** 祭壇に挑めるか（数日に一度・傷が浅い。§20）。 */
 function readyToAssault(g: Game, n: NpcKnight, s: Settlement): boolean {
-  if (n.dead || n.gone || n.hp < n.maxHp * 0.8 || g.clock.day - (n.assaultDay ?? -99) < 3 || !chapelStanding(g, s)) return false;
-  // 留守にしてよいか（§26 J）：前の夜に人を失ったばかり・感染者がいる時は出ない。
+  if (n.dead || n.gone || n.hp < n.maxHp * 0.8 || g.clock.day - (n.assaultDay ?? -99) < 3) return false;
+  return canLeave(g, s);
+}
+
+/** 留守にしてよいか（§26 J）：前の夜に人を失ったばかり・感染者がいる時は出ない。 */
+function canLeave(g: Game, s: Settlement): boolean {
   if (s.lossDay != null && g.clock.day - s.lossDay <= 1) return false;
   if (g.rOf(s).some((r) => r.infectedDay != null)) return false;
   return true;
@@ -162,10 +138,9 @@ function powerOf(g: Game, n: NpcKnight, s: Settlement): number {
   return Miasma.npcPower(g, s, n.gear, n);
 }
 
-/** 祭壇の主との戦いを数字で決める。勝てば祭壇を砕き、負ければ倒れる。 */
+/** 祭壇の主との戦いを数字で決める。勝てば祭壇を砕く。負ければ半ば（LOSS_DEATH）は斃れ、残りは深手を負って戻る（§29）。 */
 function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./types').Site): void {
   n.assault = undefined;
-  const lord = lordName(g, st);
   const escort = escortOf(g, s);
   const win = Miasma.assaultWins(g, powerOf(g, n, s), st);
   // 連れていった見張りは、負ければ 4 人に 1 人、勝っても 20 人に 1 人が戻らない。
@@ -180,10 +155,62 @@ function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./type
     g.addFx({ kind: 'slash', x: n.x, y: n.y, z: 10, life: 0.4, angle: n.facing });
     Miasma.breakAltar(g, st, n.name);
     if (r) g.note(r, `${st.name}の祭壇を砕いた。${escort.length ? `見張りの${escort.map((w) => w.name).join('と')}が共にいた。` : ''}`);
+  } else lostAssault(g, n, s, st);
+}
+
+/** 祭壇の主に負けた：半ば（LOSS_DEATH）は斃れ、残りは深手を負って戻る（§29：もう聖堂では目覚めない）。 */
+export function lostAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./types').Site): void {
+  const lord = lordName(g, st);
+  if (g.rng.chance(LOSS_DEATH)) {
+    fall(g, n, `${st.name}の${lord}に挑み、斃れた`, `${s.name}の騎士${n.name}は、${st.name}の${lord}に挑み、斃れた。`);
   } else {
-    g.report(s, `${s.name}の騎士${n.name}は、${st.name}の${lord}に敗れた。`, 'bad', true);
-    n.hp = 0;
-    down(g, n);
+    g.report(s, `${s.name}の騎士${n.name}は、${st.name}の${lord}に敗れ、深手を負って戻った。`, 'bad', true);
+    n.hp = Math.round(n.maxHp * 0.2);
+  }
+}
+
+/** 負けた時に斃れる見込み（§29 で作る時に決めた。残りは深手で戻る）。 */
+export const LOSS_DEATH = 0.5;
+/** 見張りが率いて祭壇に挑める「戦う」の技（§29：騎士のいない集落）。 */
+export const WATCH_LEAD = 60;
+
+/** 騎士のいない集落で、祭壇に挑む見張り（「戦う」60 以上で一番強い者）。 */
+export function watchLeader(g: Game, s: Settlement): Resident | undefined {
+  return g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15 && r.hp > 60 && r.id !== g.heroRid && skillOf(r, 'fight') >= WATCH_LEAD)
+    .sort((a, b) => skillOf(b, 'fight') - skillOf(a, 'fight'))[0];
+}
+
+/**
+ * 騎士のいない集落の見張りが、ほかの見張りを率いて祭壇に挑む（§29）。騎士の剣と鎧がない分、一段弱く数える。
+ * 近くの集落でも数字だけで決める。負ければ率いた見張りは半ば斃れる。
+ */
+export function watchAssault(g: Game): void {
+  for (const s of g.settlements) {
+    if (s.fallen || knightsOf(g, s).length || swornCount(g, s) > 0) continue;
+    if (g.clock.day - (s.watchAssaultDay ?? -99) < 3 || !canLeave(g, s)) continue;
+    const lead = watchLeader(g, s);
+    if (!lead) continue;
+    const others = escortOf(g, s).filter((w) => w !== lead).slice(0, 2);
+    const power = Miasma.npcPower(g, s, { sword: 0, armor: 0, shield: 0 }, { rid: lead.id, escort: others.length });
+    const st = Miasma.assaultTarget(g, s, power);
+    if (!st || g.rng.chance(0.4)) continue;
+    s.watchAssaultDay = g.clock.day;
+    const lord = lordName(g, st);
+    const win = Miasma.assaultWins(g, power, st);
+    for (const w of others) {
+      practice(g, w, 'fight', 120);
+      if (g.rng.chance(win ? 0.05 : 0.25)) Residents.die(g, w, `見張りの${lead.name}と${st.name}の祭壇に挑み、斃れた`);
+    }
+    practice(g, lead, 'fight', 200);
+    if (win) {
+      Miasma.breakAltar(g, st, lead.name);
+      g.note(lead, `見張りを率いて、${st.name}の祭壇を砕いた。`);
+    } else if (g.rng.chance(LOSS_DEATH)) {
+      Residents.die(g, lead, `見張りを率いて${st.name}の${lord}に挑み、斃れた`);
+    } else {
+      g.report(s, `${s.name}の見張り${lead.name}は、${st.name}の${lord}に敗れ、深手を負って戻った。`, 'bad', true);
+      lead.hp = 30;
+    }
   }
 }
 
@@ -201,16 +228,17 @@ export function abstractAssault(g: Game): void {
 
 /** 集落が住民一人ずつ動き出した時：騎士を聖堂の前に置く。 */
 export function unfold(g: Game, s: Settlement): void {
-  const n = g.npc(s.knightId);
-  if (!n || n.dead || n.gone) return;
   const ch = chapelOf(g, s);
   if (!ch) return;
-  n.x = ch.doorX + g.rng.range(-10, 10);
-  n.y = ch.doorY + 12;
-  n.patrol = -1;
-  n.path = [];
-  n.pathFor = '';
-  n.action = 'none';
+  for (const n of knightsOf(g, s)) {
+    if (n.dead) continue;
+    n.x = ch.doorX + g.rng.range(-10, 10);
+    n.y = ch.doorY + 12;
+    n.patrol = -1;
+    n.path = [];
+    n.pathFor = '';
+    n.action = 'none';
+  }
 }
 
 function move(g: Game, n: NpcKnight, dx: number, dy: number): boolean {
@@ -307,7 +335,9 @@ export function update(g: Game, dt: number): void {
     }
     const night = g.night;
     const ch = chapelOf(g, s);
-    const home = ch ? { x: ch.doorX + 14, y: ch.doorY + 16 } : { x: s.x, y: s.y };
+    // 同じ聖堂の騎士が何人もいれば、少しずつ離れて立つ（§29）。
+    const slot = knightsOf(g, s).indexOf(n);
+    const home = ch ? { x: ch.doorX + 14 - slot * 22, y: ch.doorY + 16 + slot * 4 } : { x: s.x, y: s.y };
     // 深手なら聖堂の前に退く。
     if (n.hp < 28) {
       n.patrol = -1;
@@ -439,28 +469,25 @@ function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
 
 // ---- 夜明け：儀式・武具・鉄（§26 I・J） ----
 
-/** 騎士のいない集落で、戦う技の高い独り身の大人が、まれに自分から儀式を受ける（§26 I）。 */
+/** 聖堂に空きのある集落で、戦う技の高い独り身の大人が、まれに自分から誓いを立てる（§26 I・§29）。 */
 export function ritual(g: Game): void {
   for (const s of g.settlements) {
-    if (s.fallen || !chapelStanding(g, s)) continue;
-    const n = g.npc(s.knightId);
-    if (n && !n.gone) continue;
-    if (s.id === g.boundSid && Hero.sworn(g)) continue;
-    const since = s.knightGoneDay ?? s.foundedDay;
+    if (s.fallen || !oathRoom(g, s)) continue;
+    const since = Math.max(s.knightGoneDay ?? s.foundedDay, s.oathDay ?? -99);
     if (g.clock.day - since < 2) continue;
     const pop = g.rOf(s).length;
     if (pop < 6) continue;
-    const cands = g.rOf(s).filter((r) => r.age >= 18 && r.age <= 45 && r.id !== g.heroRid && !r.vow && r.infectedDay == null
-      && (r.spouseId == null || !g.resident(r.spouseId)?.alive) && r.children.every((c) => (g.resident(c)?.age ?? 99) >= 15))
-      .sort((a, b) => (b.skills?.fight ?? 0) - (a.skills?.fight ?? 0));
+    const cands = g.rOf(s).filter((r) => r.age >= 18 && r.age <= 45 && r.id !== g.heroRid && r.job !== 'knight' && !swearerBlocker(g, r))
+      .sort((a, b) => skillOf(b, 'fight') - skillOf(a, 'fight'));
     const r = cands[0];
-    if (!r || (r.skills?.fight ?? 0) < 30 && r.job !== 'watchman') continue;
+    if (!r || skillOf(r, 'fight') < 30 && r.job !== 'watchman') continue;
     if (!g.rng.chance(0.15)) continue;
     const k = create(g, s, r);
-    g.note(r, `${s.name}の聖堂で儀式を受け、縛られた騎士となった。`);
-    g.report(s, `${s.name}の${r.name}が聖堂で儀式を受け、縛られた騎士${k.name}となった。`, 'good', true);
+    s.oathDay = g.clock.day;
+    g.note(r, `${s.name}の聖堂で誓いを立て、騎士となった。`);
+    g.report(s, `${s.name}の${r.name}が聖堂で誓いを立て、騎士${k.name}となった。`, 'good', true);
     g.markYear(4, `${s.name}に騎士${k.name}が生まれた`);
-    unfold(g, s);
+    if (g.detailed.has(s.id)) unfold(g, s);
   }
 }
 
@@ -470,8 +497,8 @@ export function armKnights(g: Game): void {
     if (n.gone) continue;
     const s = g.settlement(n.sid);
     if (!s || s.fallen || s.forge || !smithy(g, s) || !hasBlacksmith(g, s)) continue;
-    // 主人公の頼みを待たせないよう、主人公が縛られた集落では打たない。
-    if (s.id === g.boundSid && Hero.sworn(g)) continue;
+    // 主人公の頼みを待たせないよう、主人公の集落では打たない。
+    if (s.id === g.boundSid) continue;
     const tier = smithy(g, s)?.tier ?? 1;
     for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
       const level = n.gear[slot] + 1;

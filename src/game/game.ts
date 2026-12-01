@@ -2,7 +2,7 @@
 // 世界にはいくつもの集落があり（設計書 §3）、騎士の近くの集落だけを住民一人ずつ動かす（詳しさの切り替え）。
 import { Rng } from '../core/rng';
 import { dist } from '../core/math';
-import { World, GEN_VERSION } from '../world/world';
+import { World } from '../world/world';
 import { FlowField } from '../world/nav';
 import { SAVE_KEY, EXPLORE_W, EXPLORE_H, EXPLORE_CELL } from './constants';
 import { ringLv, ringR, segAngle } from './ring';
@@ -35,6 +35,7 @@ import * as Hero from './hero';
 import * as Skills from './skills';
 import * as Jobs from './jobs';
 import * as Events from './events';
+import * as Oath from './oath';
 import { IRON_PER_PILE } from '../world/world';
 import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
@@ -60,8 +61,8 @@ export interface SfxEvent {
 
 /** 新しい世界の始め方（設計書 §26）。 */
 export interface GameOpts {
-  /** 主人公の生まれ。'lottery' でくじを引く。省略時は「生まれつき縛られた者」（今までの騎士と同じ始まり）。 */
-  birth?: BirthKind | 'lottery';
+  /** 主人公の生まれ。'lottery' でくじを引く。省略時と 'knight' は、始まりの町で誓いを立てた大人の騎士（開発と確かめの既定。§29）。 */
+  birth?: BirthKind | 'lottery' | 'knight';
   /** その世界で初めての一生（穏やかな生まれだけを引く。§26 A）。 */
   first?: boolean;
 }
@@ -73,12 +74,12 @@ export interface LifeOver {
   cause: string;
 }
 
+/** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
+export const SAVE_VERSION = 6;
+
 export interface SaveData {
-  /** 3 = 第4段階、4 = 第5段階（設計書 §19）、5 = 第6段階（§26）。 */
-  version: 3 | 4 | 5;
+  version: number;
   seed: number;
-  /** 世界の作り方の版（なければ第4段階の 4）。 */
-  genVersion?: number;
   clock: Clock;
   rng: number;
   nextId: number;
@@ -108,28 +109,23 @@ export interface SaveData {
   loreSeen: string[];
   sighted: number[];
   townBag: number[];
-  // ---- 第5段階（設計書 §19） ----
-  corpses?: Corpse[];
-  remains?: Remains[];
-  deeds?: Deed[];
-  extraLore?: LoreRecord[];
-  missingRest?: boolean;
-  scorches?: Scorch[];
-  riverMode?: World['riverMode'];
+  corpses: Corpse[];
+  remains: Remains[];
+  deeds: Deed[];
+  extraLore: LoreRecord[];
+  missingRest: boolean;
+  scorches: Scorch[];
+  riverMode: World['riverMode'];
   /** 前の世界から来る人物（まだ門に着いていない）。 */
-  incoming?: PersonRecord[];
+  incoming: PersonRecord[];
   /** この世界の記録で開いた頁（陥落した集落の ID）。 */
-  fallSeen?: number[];
-  /** 名もない骨を置いた（§20）。 */
-  bonesPlaced?: boolean;
+  fallSeen: number[];
   /** 住民の助言（§21）：もう聞いた場面と、言う機会を待っている場面。 */
-  tipsSeen?: string[];
-  tipsPending?: string[];
-  // ---- 第6段階（設計書 §26） ----
-  lifeOver?: LifeOver | null;
-  life?: LifeState;
-  // ---- 暦（設計書 §27） ----
-  yearMarks?: YearMark[];
+  tipsSeen: string[];
+  tipsPending: string[];
+  lifeOver: LifeOver | null;
+  life: LifeState;
+  yearMarks: YearMark[];
 }
 
 /** 一生と一生をまたいで覚えること（§26）。 */
@@ -142,7 +138,9 @@ export interface LifeState {
   peers: number[];
   /** 主人公の一生が始まった日（乗り移った日）。 */
   since: number;
-  /** 儀式の機会で止めた（集落と、騎士がいなくなった日）。 */
+  /** 騎士の主人公が、誓った集落を遠く離れて過ごした夜（その夜の日。§29）。 */
+  awayNight?: number;
+  /** 誓いの機会で止めた（集落と、騎士がいなくなった日）。 */
   riteSeen?: string[];
   /** 最後に結婚の申し出が来た日。 */
   proposalDay?: number;
@@ -160,7 +158,7 @@ export class Game {
   clock: Clock = { day: 1, t: 0 };
   nextId = 1;
   settlements: Settlement[] = [];
-  /** プレイヤーの騎士が縛られている集落。 */
+  /** プレイヤーの騎士が主人公の集落。 */
   boundSid = 0;
   buildings: Building[] = [];
   residents: Resident[] = [];
@@ -257,7 +255,7 @@ export class Game {
 
   constructor(seed: number, save?: SaveData, opts: GameOpts = {}) {
     Tips.reset();
-    this.world = new World(seed, save ? save.genVersion ?? 4 : GEN_VERSION);
+    this.world = new World(seed);
     const w = this.world.mods.winterDays;
     setSeasonPlan([2, 2, 2, w]);
     setEraBase(this.world.history.yearsAgo);
@@ -283,10 +281,9 @@ export class Game {
 
   /** 新しい世界の、最初の一生を始める（§26 A）。 */
   private beginLife(opts: GameOpts): void {
-    const birth = opts.birth ?? 'bound';
-    if (birth === 'bound') {
-      const r = Hero.createBound(this, this.home, 15, `${this.home.name}の焼け残った聖堂で、縛られた騎士として目覚めた。`);
-      this.life = { lives: [r.id], flowDay: -99, peers: [], since: this.clock.day };
+    const birth = opts.birth ?? 'knight';
+    if (birth === 'knight') {
+      Birth.startKnight(this);
       return;
     }
     Birth.beginWorld(this, birth, !!opts.first);
@@ -294,7 +291,7 @@ export class Game {
 
   // ---- 集落・建物・住民の引き方 ----
 
-  /** 縛られている集落。 */
+  /** 主人公の集落。 */
   get home(): Settlement {
     return this.settlements[this.boundSid];
   }
@@ -303,12 +300,12 @@ export class Game {
     return id == null || id < 0 ? undefined : this.settlements[id];
   }
 
-  /** 縛られている集落の聖堂。 */
+  /** 主人公の集落の聖堂。 */
   get chapel(): Building | undefined {
     return Places.chapelOf(this, this.home);
   }
 
-  /** 縛られている集落の、生きている住民。 */
+  /** 主人公の集落の、生きている住民。 */
   get living(): Resident[] {
     return this.rOf(this.home);
   }
@@ -332,7 +329,7 @@ export class Game {
     if (this.rDirty) {
       this.rBySid.clear();
       for (const r of this.residents) {
-        if (!r.alive || r.sid < 0 || r.trip || r.sworn) continue;
+        if (!r.alive || r.sid < 0 || r.trip) continue;
         let l = this.rBySid.get(r.sid);
         if (!l) this.rBySid.set(r.sid, (l = []));
         l.push(r);
@@ -585,7 +582,6 @@ export class Game {
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
     Residents.onDusk(this);
     Travel.onDusk(this);
-    KnightSys.onDusk(this);
     Npc.onDusk(this);
     Hero.onDusk(this);
   }
@@ -599,9 +595,10 @@ export class Game {
     const n = this.duskDead >= 0 ? this.ownDead() - this.duskDead : 0;
     if (own && n >= 3) this.markYear(5, `${own.name}で、一夜に${kanjiNum(n)}人が死んだ`, this.clock.day - 1);
     this.duskDead = -1;
-    KnightSys.onDawn(this);
+    Oath.onDawn(this);
     Npc.onDawn(this);
     Npc.abstractAssault(this);
+    Npc.watchAssault(this);
     Npc.ritual(this);
     Npc.armKnights(this);
     Npc.haulIron(this);
@@ -688,15 +685,6 @@ export class Game {
     }
   }
 
-  /** 縛られた騎士が倒れたまま、聖堂も崩れていた：その一生は終わる（§26 C。世界は続く）。 */
-  endByChapel(): void {
-    const r = Hero.heroOf(this);
-    if (!r || !r.alive || this.fallen) return;
-    this.addLog('聖堂は崩れ、騎士はもう目覚めない。', 'death', true);
-    this.markYear(4, `騎士${r.name}が倒れた`);
-    Residents.die(this, r, '聖堂は崩れ、もう目覚めなかった');
-  }
-
   nearestStore(s: Settlement, x: number, y: number): Building | undefined {
     let best: Building | undefined, bd = 1e9;
     for (const b of this.bOf(s)) {
@@ -711,9 +699,8 @@ export class Game {
 
   save(): SaveData {
     return {
-      version: 5,
+      version: SAVE_VERSION,
       seed: this.world.seed,
-      genVersion: this.world.genVersion,
       clock: { ...this.clock },
       rng: this.rng.state,
       nextId: this.nextId,
@@ -752,7 +739,6 @@ export class Game {
       riverMode: this.world.riverMode,
       incoming: this.incoming,
       fallSeen: this.fallSeen,
-      bonesPlaced: true,
       tipsSeen: this.tipsSeen,
       tipsPending: this.tipsPending,
       lifeOver: this.lifeOver,
@@ -791,9 +777,7 @@ export class Game {
     this.bDirty = this.rDirty = true;
     this.undead = s.undead;
     this.animals = s.animals;
-    this.knight = { ...KnightSys.createKnight(0, 0), ...s.knight };
-    this.knight.gear = { ...KnightSys.createKnight(0, 0).gear, ...this.knight.gear };
-    this.knight.equip = { ...KnightSys.createKnight(0, 0).equip, ...this.knight.equip };
+    this.knight = s.knight;
     this.log = s.log;
     this.chronicle = s.chronicle;
     this.weather = s.weather;
@@ -801,50 +785,38 @@ export class Game {
     decodeBits(s.explored, this.explored);
     this.fallen = s.fallen;
     this.stats = s.stats;
-    this.piles = this.world.piles.map((p, i) => s.piles[i] ?? p.iron ?? IRON_PER_PILE);
-    this.drops = s.drops ?? [];
-    this.siteState = this.world.sites.map((_, i) => s.siteState[i] ?? { wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 });
+    this.piles = s.piles;
+    this.drops = s.drops;
+    this.siteState = s.siteState;
     this.nextFoundDay = s.nextFoundDay;
-    this.loreSeen = s.loreSeen ?? [];
-    this.sighted = s.sighted ?? [];
-    this.townBag = s.townBag ?? [];
+    this.loreSeen = s.loreSeen;
+    this.sighted = s.sighted;
+    this.townBag = s.townBag;
     // 浄化した崩れた大橋は渡れるまま。
     const bb = this.world.brokenBridge;
     if (bb && this.world.sites[bb.siteId]?.purified) this.world.repairBridge();
-    // ---- 第5段階（第4段階の保存には無いので補う。設計書 §19） ----
-    this.corpses = s.corpses ?? [];
-    this.remains = s.remains ?? [];
-    this.deeds = s.deeds ?? [];
-    this.extraLore = s.extraLore ?? [];
-    this.missingRest = s.missingRest ?? false;
-    this.incoming = s.incoming ?? [];
-    this.fallSeen = s.fallSeen ?? [];
-    this.yearMarks = s.yearMarks ?? [];
-    this.tipsSeen = (s.tipsSeen ?? []) as Tips.TipId[];
-    this.tipsPending = (s.tipsPending ?? []) as Tips.TipId[];
-    this.world.scorches = s.scorches ?? [];
+    this.corpses = s.corpses;
+    this.remains = s.remains;
+    this.deeds = s.deeds;
+    this.extraLore = s.extraLore;
+    this.missingRest = s.missingRest;
+    this.incoming = s.incoming;
+    this.fallSeen = s.fallSeen;
+    this.yearMarks = s.yearMarks;
+    this.tipsSeen = s.tipsSeen as Tips.TipId[];
+    this.tipsPending = s.tipsPending as Tips.TipId[];
+    this.world.scorches = s.scorches;
     this.knight.corpse = null;
     for (const c of this.corpses) if (c.carrier != null) c.carrier = undefined;
-    if (s.version === 3) this.addLog('（第5段階：死者は弔わなければ起き上がる。集落に墓地ができた。）', 'info');
-    // 穢れの数（§20）：浄化済みの場所は 0、それ以外は歴史どおりの濃さ。骨は一度だけ置く。
-    Miasma.initAll(this);
-    if (!s.bonesPlaced) Miasma.placeBones(this);
-    for (const st of this.settlements) Funeral.ensureGraveplot(this, st);
-    this.world.riverMode = s.riverMode ?? 'normal';
+    this.world.riverMode = s.riverMode;
     this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
     this.world.rebuildBaseNav();
     Funeral.updateBlight(this, false);
     this.world.groundDirty.length = 0;
-    // ---- 第6段階（§26 H）：第5段階までの騎士は「生まれつき縛られた者」として、その世界の一生を続ける ----
-    this.lifeOver = s.lifeOver ?? null;
-    if (s.life) this.life = s.life;
+    this.lifeOver = s.lifeOver;
+    this.life = s.life;
     // 家に籠もったまま閉じられた：外に出して始める。
     if (this.knight.inside != null) Hero.unshelter(this);
-    if (this.knight.rid == null || !this.resident(this.knight.rid)) {
-      const r = Hero.createBound(this, this.home, 30, `${this.home.name}の聖堂に縛られた騎士。いつから縛られているのか、もう覚えていない。`);
-      this.life = { lives: [r.id], flowDay: -99, peers: [], since: this.clock.day };
-      this.addLog('（第6段階：あなたは、この世界に生まれた一人になった。騎士は生き方の一つ。）', 'info');
-    }
   }
 
   persist(): void {
@@ -872,14 +844,19 @@ function decodeBits(s: string, out: Uint8Array): void {
   }
 }
 
-export function loadSave(): SaveData | null {
+/**
+ * 保存を読む。版が違う保存は読まずに捨てる（§29：開発中は古い保存との互換を持たない）。
+ * discarded が真なら、捨てた保存があった（「新しい世界から始める」と一言出す）。
+ */
+export function loadSave(): { save: SaveData | null; discarded: boolean } {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return null;
+    if (!raw) return { save: null, discarded: false };
     const s = JSON.parse(raw) as SaveData;
-    // 第4段階（3）の保存も読み込む（設計書 §19）。
-    return s.version === 3 || s.version === 4 || s.version === 5 ? s : null;
+    if (s.version === SAVE_VERSION) return { save: s, discarded: false };
+    localStorage.removeItem(SAVE_KEY);
+    return { save: null, discarded: true };
   } catch {
-    return null;
+    return { save: null, discarded: false };
   }
 }

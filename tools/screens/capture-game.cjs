@@ -16,11 +16,12 @@ const LIGHT = ARGS.includes('--light') || process.env.SHOTS_LIGHT === '1';
 const SCALE = LIGHT ? 1 : 2;
 const PICK = ARGS.filter((a) => !a.startsWith('--'));
 const want = (n) => !PICK.length || PICK.some((t) => n.startsWith(t) || n.includes(t));
-// 部分ごとの場面（撮る順）。a：タイトルから新しく始める・b：縛られた騎士の世界・c：第6段階の騎士でない主人公の世界。
+// 部分ごとの場面（撮る順）。a：タイトルから新しく始める・b：誓いを立てた騎士の世界・c：第6段階の騎士でない主人公の世界・d：誓いと騎士の死（§29）。
 const PARTS = {
   a: ['01_title', '34_birth', '35_childhood'],
   b: ['02_village_day', '03_dialog', '04_notebook', '05_night_raid', '06_village_night', '07_ruin_salvage', '08_altar_lord', '09_smithy', '10_purified', '11_other_village', '12_escort', '13_settlements', '14_rite', '15_special_place', '16_legend', '17_old_records', '18_funeral', '19_epitaphs', '20_carry_corpse', '21_infected', '22_risen', '23_blight', '24_fallen_ruin', '25_fall_record', '26_variants_deadknight', '27_fog', '28_frozen_river', '29_world_record', '30_guide', '32_priest_cleansing', '33_altar_ruin', '31_world_end'],
   c: ['36_commoner_child', '37_self_page', '38_work_farm', '39_flow_menu', '40_flowing', '41_years_later', '42_new_jobs', '43_life_review'],
+  d: ['44_oath', '45_sworn_knight', '46_knight_death', '47_knight_review'],
 };
 const need = (part) => PARTS[part].some(want);
 const done = [];
@@ -46,6 +47,7 @@ async function shot(p, part, name) {
     await p.close();
   }
   if (need('c')) await sixth(b, errs);
+  if (need('d')) await oath(b, errs);
   console.log(`撮った場面 ${done.length}（${LIGHT ? '1 倍・確かめ用' : '2 倍'}）：${done.join('・') || 'なし'}`);
   console.log(errs.join('\n') || 'no errors');
   await b.close();
@@ -69,10 +71,10 @@ async function partA(p) {
   if (await shot(p, 'a', '35_childhood')) return;
 }
 
-/** 第1〜第5段階の場面（生まれつき縛られた騎士の世界）。 */
+/** 第1〜第5段階の場面（始まりの町で誓いを立てた騎士の世界）。 */
 async function partB(p) {
-  // ここからの第5段階までの場面は、今までと同じ「縛られた騎士」の世界で撮る。
-  await p.goto(`${BASE}/?seed=12345&birth=bound`);
+  // ここからの第5段階までの場面は、始まりの町の聖堂で誓いを立てた騎士の世界で撮る（開発と確かめの既定の始まり。§29）。
+  await p.goto(`${BASE}/?seed=12345&birth=knight`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
   await p.waitForTimeout(500);
   // 数日進めて村を育てる（撮影用に騎士を守り、資材を少し足す）。
@@ -82,7 +84,7 @@ async function partB(p) {
     let guard = 0;
     while (g.clock.day < 5 && guard++ < 200000) {
       g.update(1 / 30, null);
-      g.knight.hp = 100; g.knight.dead = false;
+      g.knight.hp = g.knight.maxHp; g.knight.dead = false;
       if (g.night) for (const u of g.undead) if (u.deadT <= 0 && Math.random() < 0.004) { u.hp = 0; u.deadT = 0.01; }
       if (g.home.stock.wood < 30) g.home.stock.wood += 1;
       if (g.home.stock.stone < 20) g.home.stock.stone += 0.5;
@@ -123,7 +125,7 @@ async function partB(p) {
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     const dl = [360, 420, 360, 240][Math.floor((g.clock.day - 1) / 2) % 4];
-    while (g.clock.t < dl + 70) { g.update(1 / 30, null); g.knight.hp = 100; }
+    while (g.clock.t < dl + 70) { g.update(1 / 30, null); g.knight.hp = g.knight.maxHp; }
     g.banner = null;
     const gate = g.home.gates[0];
     const gb = g.buildings.find((b) => b.ring === gate.ring);
@@ -247,12 +249,12 @@ async function partB(p) {
     while (g.night) g.update(1 / 30, null);
     while (g.clock.t < 100) g.update(1 / 30, null);
     g.weather = 'clear'; g.banner = null;
-    const v = g.settlements.find((s) => s.knightId != null && !s.fallen) ?? g.settlements[1];
+    const n = g.npcs.find((o) => !o.gone && g.settlement(o.sid) && !g.settlement(o.sid).fallen);
+    const v = n ? g.settlement(n.sid) : g.settlements[1];
     window.__vil = v.id;
     g.knight.x = v.x + 40; g.knight.y = v.y + 70; g.knight.offhand = 'shield';
     for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
     for (let i = 0; i < 30 * 8; i++) g.update(1 / 30, null);
-    const n = g.npc(v.knightId);
     if (n) { n.x = g.knight.x + 24; n.y = g.knight.y - 6; n.patrol = -1; }
     r.cam.zoom = 2.2; r.cam.rotIndex = 0; r.cam.angle = 0; r.cam.x = v.x + 20; r.cam.y = v.y + 30;
   });
@@ -280,11 +282,11 @@ async function partB(p) {
   await p.waitForTimeout(800);
   if (await shot(p, 'b', '13_settlements')) return;
   await p.keyboard.press('Escape');
-  // 14. 騎士のいない聖堂で、縛られ直す儀式
+  // 14. 騎士のいない聖堂で、誓いを立て直す（仕える集落を移す。§29）
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     for (const x of g.residents) if (x.trip && x.trip.follow) { x.trip.follow = false; }
-    const c = g.settlements.find((s) => !s.fallen && s.id !== g.boundSid && s.knightId == null);
+    const c = g.settlements.find((s) => !s.fallen && s.id !== g.boundSid && !g.npcs.some((n) => !n.gone && n.sid === s.id));
     const ch = g.buildings.find((b) => b.type === 'chapel' && b.sid === c.id);
     g.knight.x = ch.doorX; g.knight.y = ch.doorY + 4;
     for (let i = 0; i < 4; i++) { g.detailT = 0; g.update(1 / 30, null); }
@@ -433,7 +435,7 @@ async function partB(p) {
     const { game: g, renderer: r } = window.__av;
     const h = g.home;
     const dl = [360, 420, 360, 240][Math.floor((g.clock.day - 1) / 2) % 4];
-    while (g.clock.t < dl + 50) { g.update(1 / 30, null); g.knight.hp = 100; }
+    while (g.clock.t < dl + 50) { g.update(1 / 30, null); g.knight.hp = g.knight.maxHp; }
     g.banner = null; g.undead.length = 0;
     const dead = g.residents.filter((x) => !x.alive).slice(-3);
     const house = g.buildings.find((b) => b.type === 'house' && b.sid === h.id) ?? g.chapel;
@@ -468,7 +470,7 @@ async function partB(p) {
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
     const life = await import('/src/game/life.ts');
-    const v = g.settlements.find((s) => !s.fallen && s.id !== g.boundSid && s.knightId == null) ?? g.settlements.find((s) => !s.fallen && s.id !== g.boundSid);
+    const v = g.settlements.find((s) => !s.fallen && s.id !== g.boundSid && !g.npcs.some((n) => !n.gone && n.sid === s.id)) ?? g.settlements.find((s) => !s.fallen && s.id !== g.boundSid);
     let n = 0;
     while (!v.fallen && n++ < 30) life.resolveRaid(g, v, 500, 'large');
     for (const c of g.corpses.filter((o) => o.sid === v.id)) { window.__fu.rise(g, c); }
@@ -498,7 +500,7 @@ async function partB(p) {
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     const dl = [360, 420, 360, 240][Math.floor((g.clock.day - 1) / 2) % 4];
-    while (g.clock.t < dl + 40) { g.update(1 / 30, null); g.knight.hp = 100; }
+    while (g.clock.t < dl + 40) { g.update(1 / 30, null); g.knight.hp = g.knight.maxHp; }
     g.banner = null; g.undead.length = 0;
     const cx = g.world.camp ? g.world.camp.x : g.knight.x, cy = g.world.camp ? g.world.camp.y : g.knight.y;
     g.knight.x = cx; g.knight.y = cy + 60; g.knight.offhand = 'torch'; g.knight.facing = -Math.PI / 2;
@@ -549,7 +551,7 @@ async function partB(p) {
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;
     const M = window.__mi ?? (window.__mi = await import('/src/game/miasma.ts'));
-    g.knight.dead = false; g.knight.hp = 100; g.knight.action = 'none'; g.knight.corpse = null;
+    g.knight.dead = false; g.knight.hp = g.knight.maxHp; g.knight.action = 'none'; g.knight.corpse = null;
     while (g.night) g.update(1 / 30, null);
     while (g.clock.t < 90) g.update(1 / 30, null);
     g.clock.day = 5; g.weather = 'cloudy'; g.applyWeather(); g.banner = null; g.undead.length = 0;
@@ -583,7 +585,7 @@ async function partB(p) {
   await p.keyboard.press('Escape');
   await p.evaluate(() => { window.__av.game.update = window.__upd10; });
   // 31. 世界の終わり：次の世界へ引き継ぐ人を選ぶ
-  await p.evaluate(() => { const g = window.__av.game; g.fallen = true; g.addLog('聖堂は崩れ、騎士はもう目覚めない。', 'death', true); window.__av.ui.fallen(g); });
+  await p.evaluate(() => { const g = window.__av.game; g.fallen = true; g.addLog('最後の灯が消えた。', 'death', true); window.__av.ui.fallen(g); });
   await p.waitForTimeout(1200);
   if (await shot(p, 'b', '31_world_end')) return;
 }
@@ -669,12 +671,91 @@ async function sixth(b, errs) {
   if (await shot(p, 'c', '42_new_jobs')) return;
   await p.evaluate(() => { window.__av.game.update = window.__upd6; });
   // 43. 一生の振り返り
-  await p.evaluate(() => { const g = window.__av.game; g.endByChapel(); });
+  await p.evaluate(async () => { const g = window.__av.game; const R = await import('/src/game/residents.ts'); R.die(g, g.resident(g.knight.rid), '老衰'); });
   // 倒れてから 3 秒（ゲームの時間）で振り返りが開く。撮影は重く、こま数が少ないので、待たずに開く。
   await p.waitForTimeout(3000);
   await p.evaluate(() => { if (!document.querySelector('.review')) window.__av.review(); });
   await p.waitForSelector('.review', { timeout: 30000 });
   await p.waitForTimeout(900);
   if (await shot(p, 'c', '43_life_review')) return;
+  await p.close();
+}
+
+/** 第6段階の手直し（§29）の場面：聖堂で誓いを立てる・誓った騎士・騎士の死・騎士の一生の振り返り。 */
+async function oath(b, errs) {
+  const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: SCALE });
+  p.on('pageerror', (e) => errs.push('d: ' + e.message));
+  await p.goto(`${BASE}/?seed=4242&birth=hunter`);
+  await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
+  await p.waitForTimeout(600);
+  // 44. 大人になった主人公が、自分の集落の聖堂で誓いを立てる（得る物と手放す物）
+  await p.evaluate(async () => {
+    const { game: g, renderer: r } = window.__av;
+    const H = await import('/src/game/hero.ts');
+    const O = await import('/src/game/oath.ts');
+    const N = await import('/src/game/npc.ts');
+    while (g.clock.t < 120) g.update(1 / 30, null);
+    g.weather = 'clear'; g.applyWeather(); g.banner = null;
+    const h = g.resident(g.knight.rid);
+    h.age = 22; h.job = 'hunter'; h.spouseId = null; h.look = { ...h.look, age: 'adult', job: 'hunter' }; H.refreshBody(g);
+    h.answers = [5, 15].map((a) => ({ age: a, q: '', a: '' }));
+    h.skills = { ...h.skills, fight: 34 };
+    const s = g.settlement(h.sid);
+    for (const n of O.knightsOf(g, s)) N.fall(g, n, '撮影のため');
+    const ch = g.bOf(s).find((b) => b.type === 'chapel');
+    g.knight.x = ch.doorX; g.knight.y = ch.doorY + 4;
+    window.__updD = g.update; g.update = () => {};
+    for (const x of g.residents) if (x.alive && x.id !== h.id && Math.hypot(x.x - ch.doorX, x.y - ch.doorY) < 60) { x.x += 90; x.y += 40; x.task = null; x.sayText = null; }
+    r.cam.zoom = 3.0; r.cam.x = ch.x; r.cam.y = ch.y + 30;
+  });
+  await p.waitForTimeout(600);
+  await p.keyboard.press('KeyF');
+  await p.waitForTimeout(1200);
+  // 聖堂の「誓いを立て、この集落を守る騎士になる」まで選びを動かし、F で誓いの画面を開く。
+  for (let i = 0; i < 12; i++) {
+    const at = await p.evaluate(() => (document.querySelector('.opt.sel, .opt.cur, .opt.active')?.textContent ?? ''));
+    if (at.includes('誓いを立て')) break;
+    await p.keyboard.press('KeyS'); await p.waitForTimeout(120);
+  }
+  await p.keyboard.press('KeyF');
+  await p.waitForTimeout(5000); // 本文が一文字ずつ出るのを待つ
+  if (await shot(p, 'd', '44_oath')) return;
+  // 45. 誓いを立てた騎士（聖堂の剣と鎧の姿）と、手帳の「あなた」の頁
+  await p.keyboard.press('Escape');
+  await p.evaluate(async () => {
+    const { game: g, renderer: r } = window.__av;
+    g.update = window.__updD;
+    const W = await import('/src/game/work.ts');
+    const s = g.settlement(g.resident(g.knight.rid).sid);
+    W.startSwear(g, s);
+    for (let i = 0; i < 30 * 8; i++) g.update(1 / 30, null);
+    g.banner = null;
+    r.cam.zoom = 3.4; r.cam.x = g.knight.x; r.cam.y = g.knight.y;
+    window.__av.ui.self(g);
+  });
+  await p.waitForTimeout(1500);
+  if (await shot(p, 'd', '45_sworn_knight')) return;
+  await p.keyboard.press('Escape');
+  // 46. 騎士の死：夜の門で屍者に倒される（もう聖堂では目覚めない）
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    const s = g.settlement(g.resident(g.knight.rid).sid);
+    const gate = s.gates[0];
+    g.knight.x = gate.x - Math.cos(gate.angle) * 40; g.knight.y = gate.y - Math.sin(gate.angle) * 40;
+    g.knight.hp = 1;
+    for (let i = 0; i < 3; i++) g.spawnUndead('zombie', g.knight.x + 12 + i * 8, g.knight.y + (i - 1) * 10, -1);
+    let n = 0;
+    while (!g.knight.dead && n++ < 30 * 20) g.update(1 / 30, null);
+    for (let i = 0; i < 20; i++) g.update(1 / 30, null);
+    r.cam.zoom = 3.0; r.cam.x = g.knight.x; r.cam.y = g.knight.y;
+  });
+  await p.waitForTimeout(1200);
+  if (await shot(p, 'd', '46_knight_death')) return;
+  // 47. 騎士として生きた一生の振り返り
+  await p.waitForTimeout(3000);
+  await p.evaluate(() => { if (!document.querySelector('.review')) window.__av.review(); });
+  await p.waitForSelector('.review', { timeout: 30000 });
+  await p.waitForTimeout(900);
+  if (await shot(p, 'd', '47_knight_review')) return;
   await p.close();
 }

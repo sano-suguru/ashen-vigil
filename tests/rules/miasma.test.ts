@@ -8,7 +8,7 @@ import * as M from '../../src/game/miasma';
 import * as Npc from '../../src/game/npc';
 import * as Funeral from '../../src/game/funeral';
 import { raidSites } from '../../src/game/undead';
-import { newGame, run, teleport, toDay, toDawn, breakAltar } from '../helpers/game';
+import { newGame, run, teleport, toDay, toDawn, breakAltar, fencedOf, knightOf } from '../helpers/game';
 
 /** 生きている集落から 400 より離れた、祭壇のある廃村（縛られた集落に近い順）。 */
 function lonelyRuin(g: Game): Site {
@@ -152,16 +152,18 @@ describe('誰が浄化するか', () => {
   });
 
   test('NPC の騎士は、近くの弱い祭壇に挑んで砕き（負けることもある）、自分より強い主には挑まない', () => {
+    // 負けて斃れた時は、確かめのために同じ騎士をもう一度立たせる（斃れることの確かめは oath.test.ts）。
     const g = newGame();
-    const other = g.settlements.find((o) => !o.fallen && o.knightId != null && o.id !== g.boundSid)!;
-    const npc = g.npc(other.knightId)!;
+    const other = fencedOf(g);
+    const npc = knightOf(g, other)!;
     const weak = g.world.sites.filter((o) => M.altarUp(g, o) && Math.hypot(o.x - other.x, o.y - other.y) < M.REACH_R).sort((a, b) => M.lordPower(g, a) - M.lordPower(g, b))[0];
     expect(weak).toBeDefined();
     npc.gear = { sword: 2, armor: 2, shield: 1 };
     teleport(g, 150, 150);
     let broke = false;
     for (let tries = 0; !broke && tries < 30; tries++) {
-      npc.assaultDay = -99; npc.hp = npc.maxHp; npc.dead = false;
+      npc.assaultDay = -99; npc.hp = npc.maxHp;
+      if (npc.gone) { const r = Npc.residentOf(g, npc)!; r.alive = true; r.job = 'knight'; npc.gone = npc.dead = false; g.residentsChanged(); }
       Npc.abstractAssault(g);
       broke = g.deeds.some((d) => d.kind === 'altar' && d.by === npc.name);
     }

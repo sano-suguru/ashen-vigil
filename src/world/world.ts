@@ -22,13 +22,6 @@ export const G_SWAMP = 9, G_WASTE = 10, G_ROCK = 11, G_BATTLE = 12, G_FIELD = 13
 /** 格子の通行状態。 */
 export const N_FREE = 0, N_BLOCK = 1, N_BUILDING = 2, N_WALL = 3, N_GATE = 4;
 
-/**
- * 世界の作り方の版（設計書 §19）。保存に記し、読み込む時はその版の作り方で世界を作り直す。
- *   4：第4段階（行方知れずの騎士は約 3 割）
- *   5：第5段階（行方知れずの騎士を約 7 割に）
- */
-export const GEN_VERSION = 5;
-
 /** 川の様子（設計書 §19）：ふだん・増水（浅瀬が渡れない）・凍結（どこでも渡れる）。 */
 export type RiverMode = 'normal' | 'flood' | 'frozen';
 /** 焦げた地面に草が戻りきるまでの日数。 */
@@ -101,7 +94,7 @@ export class World {
   readonly piles: Pile[] = [];
   /** 最初からある集落の位置（0 番がプレイヤーの集落）。 */
   readonly starts: { x: number; y: number; biome: Biome }[] = [];
-  /** プレイヤーが最初に縛られた集落の位置（祭壇の強さの基準。設計書 §7）。 */
+  /** プレイヤーが最初に主人公の集落の位置（祭壇の強さの基準。設計書 §7）。 */
   readonly vx: number;
   readonly vy: number;
   readonly rivers: River[] = [];
@@ -126,8 +119,6 @@ export class World {
   /** 地面の絵を焼き直す範囲（描画が拾う）。 */
   groundDirty: { x0: number; y0: number; x1: number; y1: number }[] = [];
   private roads: { x: number; y: number }[][] = [];
-  /** 作り方の版。 */
-  readonly genVersion: number;
   /** 川の様子（Game が毎朝決める）。 */
   riverMode: RiverMode = 'normal';
   /** 雪で歩みが重い（Game が毎朝決める）。 */
@@ -143,9 +134,8 @@ export class World {
   /** 浄化で直した崩れた大橋の格子（再び穢れたら元に戻す）。 */
   private bridgeCells: number[] = [];
 
-  constructor(seed: number, genVersion = GEN_VERSION) {
+  constructor(seed: number) {
     this.seed = seed;
-    this.genVersion = genVersion;
     const rng = new Rng(seed);
     this.ground = new Uint8Array(GRID_W * GRID_H);
     this.baseNav = new Uint8Array(GRID_W * GRID_H);
@@ -414,7 +404,7 @@ export class World {
     const mkTown = (x: number, y: number, home: boolean, biome: Biome): Town => {
       const kind = townKindFor(rng, biome, this.riverDist(x, y) < 450, usedKinds);
       usedKinds.push(kind);
-      const t: Town = { id: towns.length, name: names.pop()!, kind, x, y, biome, order: 0, year: 0, season: 0, cause: 'horde', siteId: -1, home };
+      const t: Town = { id: towns.length, name: names.pop()!, kind, x, y, biome, order: 0, year: 0, cause: 'horde', siteId: -1, home };
       towns.push(t);
       return t;
     };
@@ -516,14 +506,13 @@ export class World {
       prev = si;
       t.order = i + 1;
       t.year = Math.floor(si / 4) + 1;
-      t.season = si % 4;
       t.cause = causeFor(rng, t.biome, t.order, collapse);
     });
     const yearsAgo = Math.max(span + 5, 9 + rng.int(0, 5));
     // プレイヤーの集落の町は、始まりの前の夜（冬の終わり）に落ちた。
     const home = towns[0];
     order.push(home);
-    home.order = order.length; home.year = yearsAgo; home.season = 3; home.cause = 'horde';
+    home.order = order.length; home.year = yearsAgo; home.cause = 'horde';
     // 大きな戦い：出どころとプレイヤーの集落の間で、死者の群れを迎え撃った野。
     // 町の跡には重ねない（町の土地が後から古戦場に変わらないように）。
     const battleR = this.mods.battleR;
@@ -548,12 +537,9 @@ export class World {
     // 名のある騎士 2〜4 人（§18）：墓の騎士 1・戦死 1〜2・行方知れず 0〜1・町と共に倒れた 0〜1。それぞれ別の町を守っていた。
     // 人数は種だけで決める（地形や置き方の作りが変わっても、出やすさが崩れないように）。
     const knightCount = weighted(new Rng(Math.imul(this.seed, 2654435761) ^ 0x6b1d7a3), [[2, 3], [3, 5], [4, 2]]);
-    let fates: KnightFate[];
-    if (this.genVersion >= 5) {
-      // 第5段階：人数の出やすさ（§18）は変えず、3 人・4 人の世界には必ず行方知れずの騎士を出す（約 7 割。§20）。
-      const missing = knightCount >= 3;
-      fates = ['battle', 'grave', ...(missing ? (['missing'] as KnightFate[]) : []), ...rng.shuffle<KnightFate>(['battle', 'fell']).slice(0, knightCount - 2 - (missing ? 1 : 0))];
-    } else fates = ['battle', 'grave', ...rng.shuffle<KnightFate>(['battle', 'missing', 'fell']).slice(0, knightCount - 2)];
+    // 人数の出やすさ（§18）は変えず、3 人・4 人の世界には必ず行方知れずの騎士を出す（約 7 割。§20）。
+    const missing = knightCount >= 3;
+    const fates: KnightFate[] = ['battle', 'grave', ...(missing ? (['missing'] as KnightFate[]) : []), ...rng.shuffle<KnightFate>(['battle', 'fell']).slice(0, knightCount - 2 - (missing ? 1 : 0))];
     const kn = rng.shuffle([...KNIGHT_NAMES]);
     const usedTitles = new Set<string>();
     const usedTowns = new Set<number>();

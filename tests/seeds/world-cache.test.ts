@@ -7,10 +7,10 @@ import { Game } from '../../src/game/game';
 
 const RealWorld = (WorldMod as unknown as { RealWorld: typeof WorldMod.World }).RealWorld;
 
-test.each([[12345, undefined], [1, undefined], [2, 4]] as const)('種 %i（作り方 %s）：写しは作り直した世界と同じ中身と形を持つ', (seed, gen) => {
-  new WorldMod.World(seed, gen); // 作り置きを作る
-  const copy = new WorldMod.World(seed, gen);
-  const fresh = new RealWorld(seed, gen);
+test.each([12345, 1, 2])('種 %i：写しは作り直した世界と同じ中身と形を持つ', (seed) => {
+  new WorldMod.World(seed); // 作り置きを作る
+  const copy = new WorldMod.World(seed);
+  const fresh = new RealWorld(seed);
   expect(Object.getPrototypeOf(copy)).toBe(Object.getPrototypeOf(fresh));
   expect(Object.getPrototypeOf(copy.terrain)).toBe(Object.getPrototypeOf(fresh.terrain));
   expect(copy).toStrictEqual(fresh);

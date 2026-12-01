@@ -160,7 +160,8 @@ function lifeBanner(g: Game): void {
 function boot(): void {
   // 開発時だけ：?seed=N で、その種の新しい世界を開く（並べる試しの道具が使う）。
   const devSeed = import.meta.env.DEV ? new URLSearchParams(location.search).get('seed') : null;
-  const save = devSeed != null ? null : loadSave();
+  const loaded = devSeed != null ? { save: null, discarded: false } : loadSave();
+  const save = loaded.save;
   if (devSeed != null) {
     const b = new URLSearchParams(location.search).get('birth');
     game = new Game(Number(devSeed), undefined, b ? { birth: b as never } : {});
@@ -174,8 +175,10 @@ function boot(): void {
   loading.remove();
   if (save) {
     started = true;
-    game.banner = { text: `${game.clock.day}日目`, sub: '鐘の音が、騎士を呼び戻した。', t: 0 };
+    game.banner = { text: `${game.clock.day}日目`, sub: '鐘の音が、ふたたび一日を告げる。', t: 0 };
   } else {
+    // 版の違う保存は捨てた（§29：開発中は古い保存との互換を持たない）。
+    if (loaded.discarded) ui.toast('世界の作りが変わったので、新しい世界から始める。');
     ui.worldIntro = worldIntro(game);
     ui.howto(true, () => ui.birth(game, () => {
       started = true;

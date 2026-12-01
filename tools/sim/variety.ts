@@ -111,18 +111,17 @@ for (const seed of seeds.slice(0, 8)) {
     const f = Flow.run(g, 5);
     if (f.stop?.kind === 'milestone') {
       Milestones.answer(g, r, Milestones.questionFor(g, r, f.stop.age!), (seed + f.stop.age!) % 3);
-      if (f.stop.age === 15 && !r.sworn) { const cs = Events.pathChoices(g, r); Events.choosePath(g, r, cs[seed % cs.length]); if (r.job === 'none') Flow.setHeroJob(g, 'gatherer'); }
+      if (f.stop.age === 15 && r.job !== 'knight') { const cs = Events.pathChoices(g, r); Events.choosePath(g, r, cs[seed % cs.length]); if (r.job === 'none') Flow.setHeroJob(g, 'gatherer'); }
     }
     if (f.stop?.kind === 'proposal') Flow.marry(g, r, g.resident(f.stop.rid!)!);
     if (f.stop?.kind === 'oldage') { while (r.alive && g.clock.day <= (g.life.lastDay ?? g.clock.day)) g.update(5, null); }
-    if (r.sworn) break;
   }
   livesN++;
-  bump(jobs, r.sworn ? '騎士' : JOB_NAMES[r.job] || '村人');
+  bump(jobs, JOB_NAMES[r.job] || '村人');
   const rv = Review.review(g, r);
   for (const t of rv.titles) bump(titles, t.text.replace(/[0-9０-９]+/g, '◯'));
   if (!r.alive) { bump(causes, r.deathCause ?? '?'); ages.push(Math.floor(r.age)); }
-  lifeRows.push(`| ${seed} | ${Birth.birthName(r.birth)} | ${r.sworn ? '騎士' : JOB_NAMES[r.job] || '村人'} | ${r.alive ? `${Math.floor(r.age)}歳で生きている` : `${Math.floor(r.age)}歳・${r.deathCause}`} | ${rv.titles.map((t) => t.text).join('・') || '-'} |`);
+  lifeRows.push(`| ${seed} | ${Birth.birthName(r.birth)} | ${JOB_NAMES[r.job] || '村人'} | ${r.alive ? `${Math.floor(r.age)}歳で生きている` : `${Math.floor(r.age)}歳・${r.deathCause}`} | ${rv.titles.map((t) => t.text).join('・') || '-'} |`);
 }
 tally('一生の終わりの務め', jobs, livesN);
 tally('珍しい経歴', titles, livesN);

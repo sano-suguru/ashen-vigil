@@ -22,7 +22,7 @@ export interface BuildDef {
 }
 
 export const BUILD_DEFS: Record<BuildingType, BuildDef> = {
-  chapel: { name: '聖堂', model: 'chapel', w: 56, d: 40, maxHp: 1000, cost: { wood: 20, stone: 20 }, work: 90, capacity: 8, desc: '騎士が縛られた場所。騎士はここで目覚め、司祭が傷を癒す。壊れている間に騎士が倒れれば、もう目覚めない。' },
+  chapel: { name: '聖堂', model: 'chapel', w: 56, d: 40, maxHp: 1000, cost: { wood: 20, stone: 20 }, work: 90, capacity: 8, desc: '騎士が誓いを立てる場所。司祭が傷を癒し、亡骸を弔う。' },
   house: { name: '家', model: 'house', w: 30, d: 24, maxHp: 220, cost: { wood: 18, stone: 4 }, work: 50, capacity: 4, choosable: true, desc: '4人まで住める。家と食料が足りれば子が生まれる。' },
   storehouse: { name: '倉庫', model: 'storehouse', w: 32, d: 24, maxHp: 260, cost: { wood: 18, stone: 8 }, work: 55, choosable: true, desc: '資材と食料を蓄える。石壁を築くには倉庫が要る。' },
   well: { name: '井戸', model: 'well', w: 12, d: 12, maxHp: 9999, cost: {}, work: 10, desc: '村の水場。' },

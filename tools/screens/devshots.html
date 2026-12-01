@@ -238,7 +238,7 @@ if (view === 'stack') {
     for (const st of g.settlements) {
       ctx.strokeStyle = GOLD; ctx.lineWidth = 2;
       ctx.beginPath(); ctx.arc(x0 + st.x * k, y0 + st.y * k, 250 * k, 0, Math.PI * 2); ctx.stroke();
-      text(`${st.id === g.boundSid ? '◆' : ''}${st.name}${st.knightId != null ? '（騎士）' : ''}`, x0 + st.x * k + 10, y0 + st.y * k - 7, GOLD);
+      text(`${st.id === g.boundSid ? '◆' : ''}${st.name}${g.npcs.some((n) => !n.gone && n.sid === st.id) ? '（騎士）' : ''}`, x0 + st.x * k + 10, y0 + st.y * k - 7, GOLD);
     }
     text(`seed ${seed}`, x0 + 6, y0 + 4, INK);
   });

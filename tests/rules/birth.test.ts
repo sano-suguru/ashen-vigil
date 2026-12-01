@@ -4,6 +4,7 @@ import { Game } from '../../src/game/game';
 import { Rng } from '../../src/core/rng';
 import * as Birth from '../../src/game/birth';
 import * as Hero from '../../src/game/hero';
+import * as Oath from '../../src/game/oath';
 import type { BirthKind } from '../../src/game/types';
 import { SEED, run, toDusk } from '../helpers/game';
 
@@ -23,19 +24,13 @@ describe('生まれ（§26 A）', () => {
     expect(g.knight.rid).toBe(r.id);
     const s = g.settlement(r.sid)!;
     expect(s && !s.fallen).toBe(true);
-    if (kind === 'bound') {
-      expect(Hero.sworn(g)).toBe(true);
-      expect(r.age).toBe(15);
-      expect(g.boundSid).toBe(r.sid);
-    } else {
-      expect(Hero.sworn(g)).toBe(false);
-      expect(r.age).toBe(10);
-      expect(g.knight.maxHp).toBe(40);
-      // 主人公が騎士でなければ、最初の集落には縛られた騎士がいる。
-      expect(g.npc(g.settlements[0].knightId)).toBeDefined();
-      // 幼いころの物語が記録に残る。
-      expect(r.record.some((n) => n.text.includes('初めて歩いた'))).toBe(true);
-    }
+    expect(Hero.sworn(g)).toBe(false);
+    expect(r.age).toBe(10);
+    expect(g.knight.maxHp).toBe(40);
+    // 最初の集落には、誓いを立てた騎士がいる。
+    expect(Oath.knightsOf(g, g.settlements[0]).length).toBeGreaterThan(0);
+    // 幼いころの物語が記録に残る。
+    expect(r.record.some((n) => n.text.includes('初めて歩いた'))).toBe(true);
     // 一日を越せる（壊れない）。
     run(g, 60);
     expect(g.fallen).toBe(false);
@@ -89,7 +84,7 @@ describe('生まれ（§26 A）', () => {
   });
 
   test('最初の一生は穏やかな生まれだけを引く。くじは偏りを持って、まれな生まれも出る', () => {
-    const g = born('bound');
+    const g = born('farmer');
     const firsts = new Set<string>(), any = new Map<string, number>();
     const rng = new Rng(9);
     for (let i = 0; i < 400; i++) firsts.add(Birth.draw(g, rng, true));
@@ -99,6 +94,17 @@ describe('生まれ（§26 A）', () => {
     // よくある生まれは、たまにの生まれより出やすい。
     expect(any.get('farmer')!).toBeGreaterThan(any.get('orphan')! * 1.4);
     expect(any.get('scion') ?? 0).toBeGreaterThan(0);
+  });
+
+  test('生まれのくじに「生まれつき縛られた者」はない。くじで最初から騎士として生まれることはない（§29）', () => {
+    expect(Object.keys(Birth.BIRTHS)).not.toContain('bound');
+    const g = born('farmer');
+    const rng = new Rng(3);
+    for (let i = 0; i < 500; i++) {
+      const k = Birth.draw(g, rng, false);
+      expect(k).not.toBe('bound');
+    }
+    for (const seed of [1, 2, 3]) expect(Hero.sworn(born('lottery', seed))).toBe(false);
   });
 
   test('同じ季節の子を、ほかの集落から選ぶ', () => {

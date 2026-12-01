@@ -1,18 +1,19 @@
 // 主人公（設計書 §26）。世界に生まれた一人に「乗り移って」動かす。
 //   - 名前・家族・記録・年齢・技は乗り移った住民の物。体（位置・体力・スタミナ・武具・運ぶ物）は g.knight を主人公の体として使う。
 //   - 乗り移った住民は、住民の自動の動き・仕事の割り当て・夜襲の的から外す（体の方が狙われる）。
-//   - 聖堂に縛られた騎士（sworn）は今までの騎士と同じ決まり。騎士でなければ、倒れればその場で死ぬ。
+//   - 騎士（聖堂で誓いを立てた者。§29）も、ほかの人と同じく倒れればその場で死に、年を取り、腹が減り、病む。
 import type { Game } from './game';
 import type { Resident, Settlement, Kit } from './types';
-import { Rng } from '../core/rng';
-import { MALE_NAMES, FEMALE_NAMES } from './lines';
 import { skill } from './skills';
-import { chapelOf, nearestSettlement, inRing } from './settlement';
-import { seasonOf, AGE_DAYS } from './time';
+import { nearestSettlement, inRing } from './settlement';
+import { isKnight, AWAY_RANGE } from './oath';
+import { dist } from '../core/math';
+import { seasonOf } from './time';
 import { winterHunger } from './character';
 import { die } from './residents';
 import { dropCarried } from './expedition';
 import { lowerCorpse } from './funeral';
+import * as Npc from './npc';
 
 
 
@@ -26,17 +27,16 @@ export function isHero(g: Game, r: Resident): boolean {
   return r.id === g.knight.rid;
 }
 
-/** 聖堂に縛られた騎士として生きているか。 */
+/** 聖堂で誓いを立てた騎士として生きているか（§29）。 */
 export function sworn(g: Game): boolean {
-  return g.knight.sworn !== false;
+  return isKnight(heroOf(g));
 }
 
-/** 体の大きさ（§26 F）：子ども 40・大人 60・見張り 70・騎士 100。 */
-export function bodyOf(r: Resident, isSworn: boolean): { hp: number; stamina: number } {
-  if (isSworn) return { hp: 100, stamina: 100 };
+/** 体の大きさ（§26 F・§29）：子ども 40・大人 60・見張りと騎士 70。 */
+export function bodyOf(r: Resident): { hp: number; stamina: number } {
   if (r.age < 15) return { hp: 40, stamina: 60 };
   if (r.age >= 60) return { hp: 50, stamina: 65 };
-  if (r.job === 'watchman') return { hp: 70, stamina: 85 };
+  if (r.job === 'watchman' || r.job === 'knight') return { hp: 70, stamina: 85 };
   return { hp: 60, stamina: 80 };
 }
 
@@ -46,18 +46,18 @@ export type WeaponKind = 'stick' | 'tool' | 'spear' | 'sword';
 export function weaponOf(g: Game): { kind: WeaponKind; mul: number } {
   const k = g.knight;
   const r = heroOf(g);
-  if (sworn(g) || k.gear.sword > 0 || k.equip.sword) return { kind: 'sword', mul: 1 };
+  if (k.gear.sword > 0 || k.equip.sword) return { kind: 'sword', mul: 1 };
   if (!r || r.age < 15) return { kind: 'stick', mul: 0.4 };
   if (r.job === 'watchman') return { kind: 'spear', mul: 0.8 };
   if (r.job === 'none' || r.job === 'priest' || r.job === 'bellringer' || r.age >= 62) return { kind: 'stick', mul: 0.5 };
   return { kind: 'tool', mul: 0.7 };
 }
 
-/** 攻撃の倍率（剣の出来は別に掛ける）。騎士で「戦う」25 の時にちょうど 1（今までの騎士と同じ強さ）。 */
+/** 攻撃の倍率（剣の出来は別に掛ける）。見張りと騎士は 1.15（§29：騎士の上乗せは見張りと同じ）。 */
 export function attackMul(g: Game): number {
   const r = heroOf(g);
   const f = 0.6 + skill(r, 'fight') / 250;
-  const role = sworn(g) ? 1 / 0.7 : r?.job === 'watchman' ? 1.15 : 1;
+  const role = r?.job === 'watchman' || r?.job === 'knight' ? 1.15 : 1;
   return weaponOf(g).mul * f * role;
 }
 
@@ -80,10 +80,22 @@ export function stashKit(g: Game, r: Resident): void {
 export function possess(g: Game, r: Resident, place = true): void {
   const k = g.knight;
   const old = heroOf(g);
-  if (old && old !== r && old.alive) stashKit(g, old);
+  if (old && old !== r && old.alive) {
+    stashKit(g, old);
+    // 生きたまま離れた騎士は、NPC の騎士の体で動き続ける（§29）。
+    if (old.job === 'knight') { const s = g.settlement(old.sid); if (s && !s.fallen) Npc.create(g, s, old, old.kit?.gear); }
+  }
+  // NPC の騎士に乗り移る：その体（位置・武具）を引き継ぐ。
+  const npcBody = r.job === 'knight' ? g.npcs.find((n) => n.rid === r.id && !n.gone) : undefined;
+  if (npcBody) {
+    r.kit = { gear: { ...npcBody.gear }, relics: [], equip: { sword: null, armor: null, shield: null } };
+    r.oathGear = r.oathGear ?? { sword: 0, armor: 0 };
+    r.x = npcBody.x;
+    r.y = npcBody.y;
+    g.npcs = g.npcs.filter((n) => n !== npcBody);
+  }
   k.rid = r.id;
-  k.sworn = !!r.sworn;
-  const body = bodyOf(r, k.sworn);
+  const body = bodyOf(r);
   const kit = r.kit ?? defaultKit();
   k.gear = { ...kit.gear };
   k.relics = [...kit.relics];
@@ -116,16 +128,16 @@ export function possess(g: Game, r: Resident, place = true): void {
   r.task = null;
   r.path = [];
   r.sayText = null;
-  if (!k.sworn && r.sid >= 0) g.boundSid = r.sid;
+  if (r.sid >= 0) g.boundSid = r.sid;
   g.residentsChanged();
 }
 
-/** 身体の大きさを、年齢と務めに合わせ直す（年を取った・務めが変わった・縛られた）。 */
+/** 身体の大きさを、年齢と務めに合わせ直す（年を取った・務めが変わった・誓った）。 */
 export function refreshBody(g: Game): void {
   const r = heroOf(g);
   if (!r) return;
   const k = g.knight;
-  const body = bodyOf(r, sworn(g));
+  const body = bodyOf(r);
   if (body.hp === k.maxHp && body.stamina === k.maxStamina) return;
   const f = k.maxHp > 0 ? k.hp / k.maxHp : 1;
   k.maxHp = body.hp;
@@ -134,32 +146,7 @@ export function refreshBody(g: Game): void {
   k.stamina = Math.min(k.stamina, body.stamina);
 }
 
-/**
- * 縛られた騎士として生まれた主人公を作る（§26 A「生まれつき縛られた者」・第5段階までの保存の騎士）。
- * 世界の成り行き（g.rng）を変えないよう、自分のくじで名前と見た目を決める。
- */
-export function createBound(g: Game, s: Settlement, age: number, note: string): Resident {
-  const rng = new Rng(g.world.seed ^ 0x6b1d2f37);
-  const sex = rng.chance(0.75) ? 'm' : 'f';
-  const used = new Set(g.residents.filter((o) => o.alive).map((o) => o.name));
-  const pool = (sex === 'm' ? MALE_NAMES : FEMALE_NAMES).filter((n) => !used.has(n));
-  const k = g.knight;
-  const r = g.makeResident(s.id, sex, age, 'none', 'founder', k.x, k.y, rng.pick(pool.length ? pool : MALE_NAMES), rng);
-  r.sworn = true;
-  r.birth = 'bound';
-  r.bornDay = g.clock.day - age * AGE_DAYS;
-  r.hp = 100;
-  r.skills = { ...r.skills, fight: 25 };
-  // 縛られる前のことは、覚えていない（年齢の問いは、もう過ぎた物として）。
-  r.answers = [5, 15, 30, 45, 60].filter((x) => x <= age).map((x) => ({ age: x, q: '', a: '（覚えていない）' }));
-  g.note(r, note);
-  k.rid = r.id;
-  k.sworn = true;
-  g.residentsChanged();
-  return r;
-}
-
-/** 毎コマ：住民の記録の方を、体に合わせる。騎士でない主人公は腹が減り、食べていれば少しずつ傷が癒える。 */
+/** 毎コマ：住民の記録の方を、体に合わせる。主人公は腹が減り、食べていれば少しずつ傷が癒える（騎士も同じ。§29）。 */
 export function update(g: Game, dt: number): void {
   const k = g.knight;
   const r = heroOf(g);
@@ -172,10 +159,15 @@ export function update(g: Game, dt: number): void {
   r.moving = k.moving;
   r.anim = k.anim;
   r.hp = Math.max(0, (k.hp / Math.max(1, k.maxHp)) * 100);
-  if (!sworn(g) && r.sid >= 0 && r.sid !== g.boundSid && !g.settlement(r.sid)?.fallen) g.boundSid = r.sid;
+  if (r.sid >= 0 && r.sid !== g.boundSid && !g.settlement(r.sid)?.fallen) g.boundSid = r.sid;
   noticeT -= dt;
   if (noticeT <= 0) { noticeT = 1; notice(g, r); }
-  if (sworn(g) || k.dead) { r.satiety = 100; return; }
+  if (k.dead) return;
+  // 騎士が夜に誓った集落を遠く離れている（§29：誓いを破ったかを、夜明けに確かめる）。
+  if (isKnight(r) && g.night && !g.flowing) {
+    const s = g.settlement(r.sid);
+    if (s && !s.fallen && dist(k.x, k.y, s.x, s.y) > AWAY_RANGE) g.life.awayNight = g.clock.day;
+  }
   // 腹が減る（住民と同じ速さ。家の中で夜を明かす間は半分）。
   const inside = k.inside != null;
   const cold = seasonOf(g.clock.day) === 3 ? winterHunger(g.settlement(r.sid)) : 1;
@@ -186,7 +178,7 @@ export function update(g: Game, dt: number): void {
     k.hp -= dt * 0.035 * (k.maxHp / 100);
     if (k.hp <= 0) { k.hp = 0; diedOf(g, r, '飢え'); return; }
   } else if (r.satiety > 30 && k.hp < k.maxHp && !k.dead) {
-    // 騎士でない者は、食べていれば少しずつ傷が癒える（騎士は自然には癒えない。§5）。
+    // 食べていれば、少しずつ傷が癒える。
     k.hp = Math.min(k.maxHp, k.hp + dt * (inside ? 0.025 : 0.012) * (k.maxHp / 100));
   }
 }
@@ -209,21 +201,17 @@ function diedOf(g: Game, r: Resident, cause: string): void {
   die(g, r, cause);
 }
 
-/** いまの「自分の集落」（騎士なら縛られている集落、そうでなければ住んでいる集落）。落ちていれば近くの集落。 */
+/** いまの「自分の集落」（住んでいる集落。騎士は誓った集落に住む）。落ちていれば近くの集落。 */
 export function homeOf(g: Game): Settlement | undefined {
   const r = heroOf(g);
-  const s = g.settlement(sworn(g) ? g.boundSid : r?.sid ?? g.boundSid);
+  const s = g.settlement(r?.sid ?? g.boundSid);
   if (s && !s.fallen) return s;
   return nearestSettlement(g, g.knight.x, g.knight.y);
 }
 
-/** 主人公の家（休む・夜を明かす・時を流す所）。騎士なら縛られた聖堂。 */
+/** 主人公の家（休む・夜を明かす・時を流す所。騎士も自分の家。§29）。 */
 export function restPlace(g: Game): { x: number; y: number; id: number } | undefined {
   const r = heroOf(g);
-  if (sworn(g)) {
-    const ch = chapelOf(g, g.home);
-    return ch ? { x: ch.doorX, y: ch.doorY, id: ch.id } : undefined;
-  }
   const h = g.building(r?.homeId ?? null);
   return h ? { x: h.doorX, y: h.doorY, id: h.id } : undefined;
 }
@@ -239,8 +227,6 @@ export function ended(g: Game, r: Resident, cause: string): void {
     k.actionT = 0;
     k.blocking = false;
     k.channel = null;
-    k.downDay = g.clock.day;
-    k.downByDay = !g.night;
   }
   if (k.inside != null) {
     const b = g.building(k.inside);
