@@ -57,7 +57,7 @@ describe('案内', () => {
     expect(vs.seen).toBeTruthy();
   });
 
-  test('自分の集落の住民に、移り住みを頼める（騎士の後についてくる）', () => {
+  test('自分の集落の住民に、移り住みを頼める（主人公の後についてくる）', () => {
     // S3-33
     const g = newGame();
     const vs = fencedOf(g);

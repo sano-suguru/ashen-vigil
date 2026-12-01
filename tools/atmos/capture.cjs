@@ -26,7 +26,7 @@ const MODES = ['off', 'low', 'high'];
     window.__time = await import('/src/game/time.ts');
     const g = window.__av.game;
     window.__upd = g.update.bind(g);
-    // 村を数日育てる（撮影用に騎士を守り、資材を足す）。
+    // 村を数日育てる（撮影用に主人公を守り、資材を足す）。
     g.stock.wood += 120; g.stock.stone += 60; g.stock.food += 40;
     let guard = 0;
     while (g.clock.day < 5 && guard++ < 200000) {

@@ -532,7 +532,7 @@ function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void 
 
 function askMove(g: Game, ui: UI, r: Resident, known: Settlement[]): void {
   const opts: DialogOption[] = known.map((o) => {
-    // 騎士も歩いて行けない集落（川向こう）は、理由を添えて選べないようにする。
+    // 主人公も歩いて行けない集落（川向こう）は、理由を添えて選べないようにする。
     const cut = !canReach(g, r.x, r.y, o);
     return {
       label: `${o.name}へ`,

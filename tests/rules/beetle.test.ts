@@ -1,5 +1,5 @@
 // 墓虫（設計書 §28）：墓所の土から湧く大きな甲虫の群れ。人より建物を狙い、土台をかじる。噛みつきは盾で受けられない。
-// 一匹は一太刀で潰れ、騎士の一振りは届く所の虫をまとめて潰す。墓が多いのに墓守のいない集落では、夜に墓地から湧く。
+// 一匹は一太刀で潰れ、主人公の一振りは届く所の虫をまとめて潰す。墓が多いのに墓守のいない集落では、夜に墓地から湧く。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building } from '../../src/game/types';
@@ -14,7 +14,7 @@ import { newGame, run, addAdults, noRaids, toDay } from '../helpers/game';
 const keepNight = (g: Game) => () => { for (const u of g.undead) u.burnT = 0; };
 const beetles = (g: Game) => g.undead.filter((u) => u.kind === 'beetle' && u.deadT <= 0);
 
-/** 集落の建物（家など、柵でない物）のそばに群れを出す（騎士は遠くへ）。 */
+/** 集落の建物（家など、柵でない物）のそばに群れを出す（主人公は遠くへ）。 */
 function swarmAtHouse(g: Game, n = 8): { b: Building } {
   noRaids(g);
   toDay(g);
@@ -38,7 +38,7 @@ describe('墓虫', () => {
     expect(b.hp).toBeLessThan(hp - BEETLE.gnaw * 8);
   });
 
-  test('すぐそばの騎士には噛みつき、盾で構えていても受けられない', () => {
+  test('すぐそばの主人公には噛みつき、盾で構えていても受けられない', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -64,7 +64,7 @@ describe('墓虫', () => {
     expect(r.infectedDay).toBeUndefined();
   });
 
-  test('騎士の一振りは、届く所の虫をまとめて潰す', () => {
+  test('主人公の一振りは、届く所の虫をまとめて潰す', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);

@@ -7,7 +7,7 @@ export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog';
 export interface AmbientState {
   night: number; // 0 = 昼, 1 = 深夜
   weather: Weather;
-  /** 騎士のいる土地の種類（world/terrain の B_*）。土地ごとの環境音に使う（設計書 §19）。 */
+  /** 主人公のいる土地の種類（world/terrain の B_*）。土地ごとの環境音に使う（設計書 §19）。 */
   biome?: number;
   /** 冬か（凍えた静けさ）。 */
   winter?: boolean;

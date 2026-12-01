@@ -10,7 +10,7 @@ import { USTATS, CROW } from '../../src/game/undead';
 import { BODY } from '../../src/game/body';
 import { newGame, run, addAdults, noRaids, toDay, toDusk } from '../helpers/game';
 
-/** 集落から離れた野に、弔われていない亡骸を置く（騎士は少し離れた所に）。 */
+/** 集落から離れた野に、弔われていない亡骸を置く（主人公は少し離れた所に）。 */
 function bareCorpse(g: Game, dx = 900, dy = 0): Corpse {
   const [r] = addAdults(g, g.home, 1);
   r.task = null; r.inside = null;
@@ -23,7 +23,7 @@ function bareCorpse(g: Game, dx = 900, dy = 0): Corpse {
 const crowsOf = (g: Game, c: Corpse): Undead[] => g.undead.filter((u) => u.kind === 'crow' && u.flock === c.id && u.deadT <= 0);
 
 describe('屍喰い鴉', () => {
-  test('一羽は弱く、騎士の一太刀で落ちる', () => {
+  test('一羽は弱く、主人公の一太刀で落ちる', () => {
     expect(USTATS.crow.hp).toBe(8);
     expect(BODY.damage).toBeGreaterThanOrEqual(USTATS.crow.hp);
   });

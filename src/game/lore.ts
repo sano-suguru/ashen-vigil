@@ -22,7 +22,7 @@ export function reveal(g: Game, id: string, quiet = false): boolean {
 
 let visitT = 0;
 
-/** 騎士の居場所から、訪ねた場所と見えた目印を拾う（毎 tick 呼ぶが、間引いて調べる）。 */
+/** 主人公の居場所から、訪ねた場所と見えた目印を拾う（毎 tick 呼ぶが、間引いて調べる）。 */
 export function update(g: Game, dt: number): void {
   visitT -= dt;
   if (visitT > 0) return;

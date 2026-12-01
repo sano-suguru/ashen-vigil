@@ -429,7 +429,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (started) return started;
   const waiting = own.find((b) => b.progress < 1);
   if (g.night) return null;
-  // 騎士の選んだ優先。
+  // 主人公の選んだ優先。
   if (s.priority && !priorityBlocker(g, s, s.priority) && canAfford(g, s, s.priority)) {
     const sm = s.priority === 'smithy' ? smithyOf(g, s) : undefined;
     if (sm) {

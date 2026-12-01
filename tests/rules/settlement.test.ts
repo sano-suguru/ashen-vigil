@@ -13,7 +13,7 @@ import { newGame, run, teleport, toDusk, toDawn, jumpToDusk, jumpToDawn, killAll
 
 const pos = (rs: Resident[]) => rs.map((r) => `${r.x.toFixed(1)},${r.y.toFixed(1)}`).join('|');
 const fenced = (g: Game) => fencedOf(g);
-/** 騎士を世界の隅に立たせ、すべての集落を数字で進める。 */
+/** 主人公を世界の隅に立たせ、すべての集落を数字で進める。 */
 const away = (g: Game) => teleport(g, 150, 150);
 
 /** 集落の人数を n 人以上にし、食料に余裕を持たせる。 */
@@ -61,7 +61,7 @@ describe('詳しさの切り替え（§14）', () => {
 });
 
 describe('NPC の騎士（§14）', () => {
-  test('夜になると、騎士の近くの集落に襲撃の計画が立ち、NPC の騎士が戦う', () => {
+  test('夜になると、主人公の近くの集落に襲撃の計画が立ち、NPC の騎士が戦う', () => {
     const g = newGame();
     const vs = fenced(g);
     const npc = knightOf(g, vs)!;

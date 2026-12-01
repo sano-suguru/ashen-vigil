@@ -275,7 +275,7 @@ export function bonesOf(g: Game, s: Site): Remains[] {
   return g.remains.filter((r) => r.site === s.id);
 }
 
-/** 骨を弔った（司祭がその場で・騎士が運んで墓地で）。その場所の穢れが減る。 */
+/** 骨を弔った（司祭がその場で・主人公が運んで墓地で）。その場所の穢れが減る。 */
 export function boneLaid(g: Game, site: number | undefined, name: string, who: string): void {
   const s = site != null ? g.world.sites[site] : undefined;
   g.deeds.push({ kind: 'bones', day: g.clock.day, site, by: who });

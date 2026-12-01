@@ -11,7 +11,7 @@ import { newGame, run, noRaids, toDay } from '../helpers/game';
 
 const keepNight = (g: Game) => () => { for (const u of g.undead) u.burnT = 0; };
 
-/** 集落の外の、柵から d 離れた空き地に荷車を出す（騎士は反対側の遠くに）。地面は自分で平らにする。 */
+/** 集落の外の、柵から d 離れた空き地に荷車を出す（主人公は反対側の遠くに）。地面は自分で平らにする。 */
 function cartAt(g: Game, d = 200): Undead {
   noRaids(g);
   toDay(g);
@@ -89,7 +89,7 @@ describe('死者の荷車', () => {
     expect(ps.every((p) => p.hitch == null)).toBe(true);
   });
 
-  test('荷車は騎士がそばにいても攻撃しない', () => {
+  test('荷車は主人公がそばにいても攻撃しない', () => {
     const g = newGame();
     const c = cartAt(g);
     for (const p of pullersOf(g, c)) UndeadSys.damageUndead(g, p, 999, 0, 0);
@@ -99,7 +99,7 @@ describe('死者の荷車', () => {
     expect(g.body.hp).toBe(hp);
   });
 
-  test('松明を持った騎士の一撃は、盾の時の倍効く', () => {
+  test('松明を持った主人公の一撃は、盾の時の倍効く', () => {
     const hit = (offhand: 'shield' | 'torch') => {
       const g = newGame();
       const c = cartAt(g);

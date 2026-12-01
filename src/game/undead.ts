@@ -1,5 +1,5 @@
 // アンデッド。設計書 §7。夜ごとに墓所と廃村から湧き、近くの集落を襲う。
-// 騎士の近くの集落（住民一人ずつ動かしている集落）にだけ実際に湧く。遠くの集落の襲撃は数字で決める（life.ts）。
+// 主人公の近くの集落（住民一人ずつ動かしている集落）にだけ実際に湧く。遠くの集落の襲撃は数字で決める（life.ts）。
 import type { Game } from './game';
 import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight, Corpse } from './types';
 import type { UndeadKind, UndeadVariant } from '../art/kinds';
@@ -79,7 +79,7 @@ export const USTATS: Record<UndeadKind, UStat> = {
 };
 
 /** 死者の荷車（設計書 §28）。stop は柵からこれだけ手前で止まる、load は積んだ亡骸の数、drop は一体を降ろす秒、rise は降ろされた亡骸が
- * うごめいてから起き上がるまでの秒、reach は荷車の中心から引き手までの間、torch は松明を持った騎士の一撃の倍率、push は空の荷車が柵を押す一秒あたりの傷。 */
+ * うごめいてから起き上がるまでの秒、reach は荷車の中心から引き手までの間、torch は松明を持った主人公の一撃の倍率、push は空の荷車が柵を押す一秒あたりの傷。 */
 export const CART = { stop: 60, load: 4, drop: 4, rise: 2, reach: 24, torch: 2, push: 4, chance: 0.04, from: 6 };
 
 /** 弔い鐘（設計書 §28）。chance はその夜に出る見込み、from は集落が何日目から、near・far は柵から外へ置く間、every は鳴る間、
@@ -91,7 +91,7 @@ export const BELL = { chance: 0.1, from: 7, near: 250, far: 350, every: 20, warn
 export const WORM = { segs: 10, gap: 4, segHp: 8, minSplit: 6, end: 3, head: 2, headMul: 2, chance: 0.1, from: 5, max: 2 };
 
 /** 穢れの樹（設計書 §28）。share は樹のある場所の割合、r は根の届く半径、warn は根が突き出る前の予兆、every は根の間、
- * hold は根に当たった騎士が足を取られる秒、spike は根が当たる幅、torch は松明の一撃の倍率、burn・burnDmg は幹に移った火の秒と傷、bones はこぼれる骨の数。 */
+ * hold は根に当たった主人公が足を取られる秒、spike は根が当たる幅、torch は松明の一撃の倍率、burn・burnDmg は幹に移った火の秒と傷、bones はこぼれる骨の数。 */
 export const TREE = { share: 0.5, r: 60, warn: 0.8, every: 2, hold: 1, spike: 10, torch: 2, burn: 5, burnDmg: 20, bones: 3 };
 
 /** 墓虫（設計書 §28）。chance は墓所の群れの屍者の枠が群れになる見込み、from は何日目から、max は一つの襲撃の群れの数、
@@ -105,7 +105,7 @@ export const ARMOR = { chance: 0.08, from: 6, max: 1, through: 0.1, down: 3, bro
 /** 屍喰い鴉（設計書 §28）。wait は亡骸が野ざらしになってから群れが降りてくるまでの秒、flocks は一つの集落のまわりの群れの数の上限、
  * r は亡骸のまわりの、人を襲う半径、warn は急降下の前に舞い上がる予兆、dive は急降下の速さ、hit は一撃、cd は次の急降下までの秒、
  * scatter は斬られた時に群れが散って舞う秒、rot は亡骸が傷むまでにかかる、ついばむ鴉一羽あたりの秒、leave は飛び去るのにかかる秒、
- * near はこれより騎士に近い亡骸（か住民一人ずつ動かしている集落の亡骸）にだけ降りてくる。 */
+ * near はこれより主人公に近い亡骸（か住民一人ずつ動かしている集落の亡骸）にだけ降りてくる。 */
 export const CROW = { wait: 30, flocks: 3, min: 3, max: 5, r: 70, warn: 0.35, dive: 120, hit: 4, cd: [2.5, 5] as const, scatter: 3, high: 44, rot: 40, leave: 4, near: 1100 };
 
 /** 旗持ちの骸骨の旗（設計書 §28）：まわりのアンデッドが勢いづく。 */
@@ -281,7 +281,7 @@ export function beginNight(g: Game): void {
     if (s.fallen) { s.raid = null; continue; }
     const { budget, size } = rollRaid(g, s);
     s.raid = { budget, spawned: 0, size };
-    // 夕方に見張りが兆しを知らせる（騎士の近くの集落だけ）。
+    // 夕方に見張りが兆しを知らせる（主人公の近くの集落だけ）。
     // 鐘の恵みがあれば見張りがいなくても鐘が知らせ、深い森の集落では見張りが掴みそこねることがある（設計書 §17）。
     const bell = blessed(g, s, 'bell');
     // 霧の夜も、見張りは兆しを掴みにくい（設計書 §19）。
@@ -306,7 +306,7 @@ export function endNight(g: Game): string {
   for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.leash == null && u.kind !== 'crow') u.burnT = 0.01; // 屍喰い鴉は日の光でも崩れない
   const killed = g.stats.killed - killedAtDusk;
   const deaths = g.stats.deaths - deathsAtDusk;
-  // 騎士の遠くの集落は、今夜の襲撃を数字で決める。
+  // 主人公から遠くの集落は、今夜の襲撃を数字で決める。
   for (const s of g.settlements) {
     const raid = s.raid;
     s.raid = null;
@@ -1067,7 +1067,7 @@ export function spawnPack(g: Game, st: { id: number }, site: { x: number; y: num
   return out;
 }
 
-/** 屍犬の的（騎士・住民）の位置。 */
+/** 屍犬の的（主人公・住民）の位置。 */
 function dogTarget(g: Game, u: Undead): { x: number; y: number; body: boolean; r?: Resident } | null {
   if (u.targetKind === 'body' && !gone(g.body)) return { x: g.body.x, y: g.body.y, body: true };
   if (u.targetKind === 'resident') {
@@ -1132,7 +1132,7 @@ function dogBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
   }
   const t = dogTarget(g, u);
   if (!t) return false; // 的がなければ、ふつうに集落へ向かう
-  // 火を怖がる：灯りの中に入らず、松明を持った騎士には近づかない。
+  // 火を怖がる：灯りの中に入らず、松明を持った主人公には近づかない。
   const k = g.body;
   const torch = !gone(k) && k.offhand === 'torch' && dist(u.x, u.y, k.x, k.y) < PACK.torchKeep;
   if (lightAt(g, u.x, u.y) > PACK.light || torch) {
@@ -1182,7 +1182,7 @@ function clearLine(g: Game, ax: number, ay: number, bx: number, by: number): boo
   return true;
 }
 
-/** 屍馬の突進の的（騎士か住民）。 */
+/** 屍馬の突進の的（主人公か住民）。 */
 function chargeTarget(g: Game, u: Undead): { x: number; y: number } | null {
   if (u.targetKind === 'body' && !gone(g.body)) return g.body;
   if (u.targetKind === 'resident') {
@@ -1211,7 +1211,7 @@ function horseBehaviour(g: Game, u: Undead, dt: number): boolean {
     u.anim += dt * 2;
     const step = USTATS.horse.speed * CHARGE.speed * dt * (u.rally ? RALLY.speed : 1);
     const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
-    // 当たる：通り道の騎士・住民に重い一撃（一度だけで止まる）。
+    // 当たる：通り道の主人公・住民に重い一撃（一度だけで止まる）。
     if (chargeHit(g, u)) { u.dashT = 0; u.restT = CHARGE.rest; u.chargeCd = CHARGE.cd; return true; }
     const nx = u.x + dx * (step + 4), ny = u.y + dy * (step + 4);
     const k = g.world.cellOf(nx, ny);
@@ -1342,7 +1342,7 @@ export function updateRally(g: Game): void {
   }
 }
 
-/** 旗持ちの骸骨の歩き方：騎士が近ければ下がる。仲間より集落に近ければ、仲間が追い越すまで待つ。動いた（止まった）なら true。 */
+/** 旗持ちの骸骨の歩き方：主人公が近ければ下がる。仲間より集落に近ければ、仲間が追い越すまで待つ。動いた（止まった）なら true。 */
 function bannerHold(g: Game, u: Undead, dt: number, speed: number): boolean {
   const k = g.body;
   if (!gone(k) && dist(u.x, u.y, k.x, k.y) < RALLY.flee) {
@@ -1427,7 +1427,7 @@ export function update(g: Game, dt: number): void {
     if (u.rally) speed *= RALLY.speed;
     // 屍犬：群れで回り込み、身を沈めて飛びかかる。火を怖がり、群れが半分倒れると逃げる。
     if (u.kind === 'dog' && dogBehaviour(g, u, dt, speed)) continue;
-    // 旗持ちの骸骨は前に出ず、仲間の後ろに付く。騎士が近づくと下がる。
+    // 旗持ちの骸骨は前に出ず、仲間の後ろに付く。主人公が近づくと下がる。
     if (u.kind === 'banner' && u.leash == null && bannerHold(g, u, dt, speed)) continue;
     // 死霊は灯りの近くで弱る。
     if (u.kind === 'wraith') {
@@ -1558,7 +1558,7 @@ export function update(g: Game, dt: number): void {
   g.undead = g.undead.filter((u) => u.deadT < 2.5);
 }
 
-/** 行方知れずの騎士の最期の野営地：夜、騎士が近づくと屍騎士が起き上がる（設計書 §19）。 */
+/** 行方知れずの騎士の最期の野営地：夜、主人公が近づくと屍騎士が起き上がる（設計書 §19）。 */
 let campNight = -1;
 function updateCamp(g: Game): void {
   const camp = g.world.camp;
@@ -1662,7 +1662,7 @@ function preyOf(u: Undead, r: Resident): boolean {
 function chooseTarget(g: Game, u: Undead): void {
   const k = g.body;
   if (u.leash != null || u.anchor) {
-    // 番人は、持ち場に入った騎士と住民だけを狙う。
+    // 番人は、持ち場に入った主人公と住民だけを狙う。
     const home = homeOf(g, u);
     if (!home) return;
     const { hx, hy, R, lord } = home;
@@ -1883,7 +1883,7 @@ export function burst(g: Game, x: number, y: number): void {
   g.play('door_break', x, y, 0.5);
 }
 
-/** 瘴気：中にいる住民は一つの瘴気につき一度、感染の見込みを引く。騎士は中で足が遅くなる。 */
+/** 瘴気：中にいる住民は一つの瘴気につき一度、感染の見込みを引く。主人公は中で足が遅くなる。 */
 export function updateGas(g: Game, dt: number): void {
   if (!g.gas.length) return;
   for (const c of g.gas) {
@@ -1923,7 +1923,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 20, life: 0.8 });
     g.play('skeleton_rattle', u.x, u.y, 0.9);
   }
-  // 膨れ屍は、手で倒されると破れて瘴気を撒く。火（松明を持った騎士のとどめ・夜明けの光）なら焼け崩れる。
+  // 膨れ屍は、手で倒されると破れて瘴気を撒く。火（松明を持った主人公のとどめ・夜明けの光）なら焼け崩れる。
   if (u.kind === 'bloated' && byHand && !(byHero && heroFire)) burst(g, u.x, u.y);
   else if (u.kind === 'bloated' && byHand) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 8, life: 1 });
   // 空の鎧：手で倒すと、ばらばらに崩れて灰が散り、鉄くずが残る（夜明けに崩れた時は残らない）。

@@ -3,8 +3,8 @@
 // 使い方：npm run sim:world -- [種] [日数] [fight|idle|roam|away]
 //   fight：主人公（誓いを立てた騎士）は自分の集落に近い敵へ向かって斬るだけの単純な自動操作で戦う（npm run sim と同じ）。
 //   idle：主人公は自分の集落の中に立っているだけ。
-//   roam：騎士は何日かごとに別の集落へ瞬間移動する（詳しさの切り替えが何度も起きる）。
-//   away：騎士は世界の隅に立ち、すべての集落を数字で進める。
+//   roam：主人公は何日かごとに別の集落へ瞬間移動する（詳しさの切り替えが何度も起きる）。
+//   away：主人公は世界の隅に立ち、すべての集落を数字で進める。
 import { Game } from '../../src/game/game';
 import { tier } from '../../src/game/village';
 import { defenseOf } from '../../src/game/life';
@@ -14,7 +14,7 @@ import * as Miasma from '../../src/game/miasma';
 import * as Oath from '../../src/game/oath';
 import { STEP, place } from '../../tests/helpers/game';
 
-/** 自分の集落に近い敵へ向かって斬るだけの、ごく単純な騎士。 */
+/** 自分の集落に近い敵へ向かって斬るだけの、ごく単純な主人公の自動操作。 */
 function autoBody(): BodyInput | null {
   const k = g.body;
   if (mode !== 'fight' || k.dead) return null;

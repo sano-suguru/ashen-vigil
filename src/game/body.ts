@@ -229,7 +229,7 @@ function swingHit(g: Game): void {
     if (u.segs) strikeWorm(g, u, dmg, node);
     else damageUndead(g, u, dmg, Math.cos(a) * 10, Math.sin(a) * 10);
     strikeByHero(false);
-    // 溺れ屍は斬られると泥を撒き、騎士の足を少し遅くする。
+    // 溺れ屍は斬られると泥を撒き、主人公の足を少し遅くする。
     if (u.variant === 'drowned') {
       k.slowT = 2.2;
       g.addFx({ kind: 'mud', x: k.x, y: k.y, z: 4, life: 0.8 });
@@ -268,7 +268,7 @@ function undeadFacing(u: Undead, fallback: number): number {
   return u.targetKind !== 'none' ? fallback : u.heading;
 }
 
-/** 騎士が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。 */
+/** 主人公が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。 */
 export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false): void {
   const k = g.body;
   // 時が流れている間、主人公は死なない（§26 D）。

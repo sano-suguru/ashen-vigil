@@ -1,5 +1,5 @@
 // 屍犬（設計書 §28）：一匹は弱く速い。三〜四匹の群れで回り込み、身を沈める予兆の後に飛びかかる。
-// 火を怖がり（灯りに入らず、松明の騎士に近づかない）、群れの半分が倒れると残りは逃げる。
+// 火を怖がり（灯りに入らず、松明を持つ主人公に近づかない）、群れの半分が倒れると残りは逃げる。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import * as UndeadSys from '../../src/game/undead';
@@ -7,7 +7,7 @@ import { USTATS, PACK } from '../../src/game/undead';
 import { B_BATTLE, B_FARM } from '../../src/world/terrain';
 import { newGame, run, noRaids, toDusk } from '../helpers/game';
 
-/** 夜の、集落から離れたひらけた所に騎士を立たせ、少し離れた所に群れを出す。 */
+/** 夜の、集落から離れたひらけた所に主人公を立たせ、少し離れた所に群れを出す。 */
 function packNearBody(g: Game, n: number, offhand: 'shield' | 'torch' = 'shield'): ReturnType<typeof UndeadSys.spawnPack> {
   noRaids(g);
   toDusk(g);
@@ -24,7 +24,7 @@ function packNearBody(g: Game, n: number, offhand: 'shield' | 'torch' = 'shield'
   return pack;
 }
 
-/** 群れが的を見失わないように、毎コマ的を騎士に保つ（ほかの者を狙わせない）。 */
+/** 群れが的を見失わないように、毎コマ的を主人公に保つ（ほかの者を狙わせない）。 */
 const holdTarget = (g: Game) => () => { for (const u of g.undead) { u.burnT = 0; if (u.kind === 'dog' && u.flee == null) u.targetKind = 'body'; } };
 
 describe('屍犬', () => {
@@ -40,7 +40,7 @@ describe('屍犬', () => {
     expect(new Set(pack.map((u) => u.slot)).size).toBe(4);
   });
 
-  test('群れは騎士のまわりへ回り込む（正面からだけ来ない）', () => {
+  test('群れは主人公のまわりへ回り込む（正面からだけ来ない）', () => {
     const g = newGame();
     const pack = packNearBody(g, 4);
     const kx = g.body.x, ky = g.body.y;
@@ -62,7 +62,7 @@ describe('屍犬', () => {
     expect(g.body.hp).toBeLessThan(hp);
   });
 
-  test('松明を持った騎士には近づかず、間をあけてうかがう', () => {
+  test('松明を持った主人公には近づかず、間をあけてうかがう', () => {
     const g = newGame();
     const pack = packNearBody(g, 3, 'torch');
     const kx = g.body.x, ky = g.body.y;

@@ -9,7 +9,7 @@ import * as UndeadSys from '../../src/game/undead';
 import { USTATS } from '../../src/game/undead';
 import { newGame, run, noRaids, toDay, jumpToDusk } from '../helpers/game';
 
-/** 集落から離れた所に骸骨兵を一体置く（騎士は遠くへ）。 */
+/** 集落から離れた所に骸骨兵を一体置く（主人公は遠くへ）。 */
 function skeletonAt(g: Game): Undead {
   noRaids(g);
   toDay(g);
@@ -18,7 +18,7 @@ function skeletonAt(g: Game): Undead {
 }
 
 /**
- * 誰も狙っていない骸骨兵（動きの向き heading）を、騎士が角度 from の側から一度斬る。
+ * 誰も狙っていない骸骨兵（動きの向き heading）を、主人公が角度 from の側から一度斬る。
  * 斬り終えた時の [体力の減り, 構えの減り] を返す。
  */
 function strikeFrom(heading: number, from: number): [number, number] {

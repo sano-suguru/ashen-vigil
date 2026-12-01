@@ -27,7 +27,7 @@ describe('天候', () => {
   test('雨の日は篝火・松明の照らす範囲が 0.75 倍', () => {
     // S5-47
     const g = newGame();
-    g.addBuilding(g.home, 'brazier', g.body.x + 30, g.body.y, 0, true); // 騎士のそばに篝火を一つ置く
+    g.addBuilding(g.home, 'brazier', g.body.x + 30, g.body.y, 0, true); // 主人公のそばに篝火を一つ置く
     g.weather = 'clear'; nextLightFrame();
     const lit0 = lightSources(g).filter((l) => l.fire).map((l) => l.r);
     g.weather = 'rain'; nextLightFrame();

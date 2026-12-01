@@ -11,7 +11,7 @@ import { newGame, run, addAdults, noRaids, toDay } from '../helpers/game';
 
 const keepNight = (g: Game) => () => { for (const u of g.undead) u.burnT = 0; };
 
-/** 集落から離れた所を平らにして、長虫を一体（東向きに尾をのばして）出す。騎士は遠くへ。 */
+/** 集落から離れた所を平らにして、長虫を一体（東向きに尾をのばして）出す。主人公は遠くへ。 */
 function wormAt(g: Game): Undead {
   noRaids(g);
   toDay(g);
@@ -102,7 +102,7 @@ describe('背骨の長虫', () => {
     expect(USTATS.worm.hp - u.hp).toBe(10 * WORM.headMul);
   });
 
-  test('騎士が胴の真ん中を斬ると、長虫は二つに分かれる', () => {
+  test('主人公が胴の真ん中を斬ると、長虫は二つに分かれる', () => {
     const g = newGame();
     const u = wormAt(g);
     const mid = UndeadSys.wormNode(u, 5);

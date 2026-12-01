@@ -11,7 +11,7 @@ import { newGame, run, noRaids, toDay } from '../helpers/game';
 
 const keepNight = (g: Game) => () => { for (const u of g.undead) u.burnT = 0; };
 
-/** 集落から離れた所に空の鎧を一体置く（騎士は遠くへ）。 */
+/** 集落から離れた所に空の鎧を一体置く（主人公は遠くへ）。 */
 function armorAt(g: Game): Undead {
   noRaids(g);
   toDay(g);
@@ -56,11 +56,11 @@ describe('空の鎧', () => {
     expect(u.guard).toBe(USTATS.armor.guard);
   });
 
-  test('騎士が横や後ろから斬っても、構えで受ける（盾の骸骨兵と違い、回り込んでも通らない）', () => {
+  test('主人公が横や後ろから斬っても、構えで受ける（盾の骸骨兵と違い、回り込んでも通らない）', () => {
     const g = newGame();
     const u = armorAt(g);
     const k = g.body;
-    u.heading = Math.PI / 2; // 騎士と反対の南を向かせ、騎士は背の側（北）から斬る
+    u.heading = Math.PI / 2; // 主人公と反対の南を向かせ、主人公は背の側（北）から斬る
     k.x = u.x; k.y = u.y - 14; k.facing = Math.PI / 2;
     u.staggerT = 0;
     const input = (): BodyInput => ({ mx: 0, my: 0, aimX: u.x, aimY: u.y, attack: k.action !== 'attack', block: false, dodge: false, swap: false });

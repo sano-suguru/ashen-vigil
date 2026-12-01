@@ -133,9 +133,9 @@ function detect(g: Game): void {
   const home = g.settlement(g.homeSid);
   // 最初の夕方（主人公の集落の夕方の 35 秒）。
   if (!g.night && g.clock.t > dayLen(g.clock.day) - 35) want(g, 'dusk');
-  // 最初の亡骸（騎士の集落か、騎士の近く）。
+  // 最初の亡骸（主人公の集落か、主人公の近く）。
   if (g.corpses.some((c) => !c.knight && (c.sid === g.homeSid || dist(c.x, c.y, k.x, k.y) < 400))) want(g, 'corpse');
-  // 初めての感染（騎士の集落の住民）。
+  // 初めての感染（主人公の集落の住民）。
   if (home && g.rOf(home).some((r) => r.alive && r.infectedDay != null)) want(g, 'bite');
   // 傷を負ったまま朝を迎えた（夜明けから、昼の 3 割までに体力が 6 割を切っていたら）。
   if (!g.night && !k.dead && g.clock.t < dayLen(g.clock.day) * 0.3 && k.hp < k.maxHp * 0.6) want(g, 'wound');

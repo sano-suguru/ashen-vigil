@@ -1,5 +1,5 @@
-// 確かめの共通の下ごしらえ。世界を作る・時を進める・騎士を動かす・状態を用意する。
-// 騎士の操作は、瞬間移動と単純な自動操作で代わりに行う（遊びやすさではなく、仕組みが繋がっているかを見る）。
+// 確かめの共通の下ごしらえ。世界を作る・時を進める・主人公を動かす・状態を用意する。
+// 主人公の操作は、瞬間移動と単純な自動操作で代わりに行う（遊びやすさではなく、仕組みが繋がっているかを見る）。
 // 画面なしの道具（tools/sim）からも使える。
 import { Game, type SaveData } from '../../src/game/game';
 import type { BodyInput } from '../../src/game/body';
@@ -32,13 +32,13 @@ export function reload(g: Game): Game {
 }
 
 export interface RunOpts {
-  /** 騎士の操作。省略時は何もしない。 */
+  /** 主人公の操作。省略時は何もしない。 */
   input?: () => BodyInput | null;
   /** 真になったら止める。 */
   until?: () => boolean;
   /** 毎コマ、進める前に行う手当て。 */
   each?: () => void;
-  /** 騎士の体力を毎コマ満たす（倒れないように）。既定は true。 */
+  /** 主人公の体力を毎コマ満たす（倒れないように）。既定は true。 */
   keepKnight?: boolean;
   step?: number;
 }
@@ -56,7 +56,7 @@ export function run(g: Game, sec: number, opts: RunOpts = {}): boolean {
   return !!opts.until?.();
 }
 
-/** 騎士を (x, y) へ瞬間移動し、近くの集落の詳しさを切り替える。 */
+/** 主人公を (x, y) へ瞬間移動し、近くの集落の詳しさを切り替える。 */
 export function teleport(g: Game, x: number, y: number): void {
   g.body.x = x;
   g.body.y = y;
@@ -65,7 +65,7 @@ export function teleport(g: Game, x: number, y: number): void {
   g.update(STEP, null);
 }
 
-/** 騎士を (x, y) へ置くだけ（時を進めない）。 */
+/** 主人公を (x, y) へ置くだけ（時を進めない）。 */
 export function place(g: Game, x: number, y: number): void {
   g.body.x = x;
   g.body.y = y;
@@ -105,7 +105,7 @@ export function jumpToDawn(g: Game, opts: Omit<RunOpts, 'until'> = {}): void {
   run(g, 5, { ...opts, until: () => g.clock.day > d });
 }
 
-/** 騎士と村を守る（試しの途中で倒れたり陥落したりしないように）。夜の襲撃は村に着く前に崩す。 */
+/** 主人公と村を守る（試しの途中で倒れたり陥落したりしないように）。夜の襲撃は村に着く前に崩す。 */
 export function guard(g: Game, s: Settlement = g.home): void {
   g.body.hp = g.body.maxHp;
   for (const u of g.undead) if (u.leash == null && u.deadT <= 0 && Math.hypot(u.x - s.x, u.y - s.y) < 420) u.deadT = 2.4;
@@ -123,7 +123,7 @@ export function walk(g: Game, mx: number, my: number, aim?: { x: number; y: numb
 }
 
 /** 近くの敵（または target）へ向かって斬る入力を作る。廃墟や岩に引っかかったら、横へ回り込む。
- * （住民の道探しは物をすり抜けるので、騎士の回り込みには使えない。） */
+ * （住民の道探しは物をすり抜けるので、主人公の回り込みには使えない。） */
 export function fighter(g: Game, target?: () => { x: number; y: number } | null, step = STEP): () => BodyInput {
   const st = { clock: 0, check: 0, x: 0, y: 0, until: 0, side: 1 };
   return () => {
@@ -157,7 +157,7 @@ export function fighter(g: Game, target?: () => { x: number; y: number } | null,
   };
 }
 
-/** 目的地へ道を探して歩く入力（騎士は経路の上を当たり判定なしで動く）。連れている人が遅れたら待つ。 */
+/** 目的地へ道を探して歩く入力（主人公は経路の上を当たり判定なしで動く）。連れている人が遅れたら待つ。 */
 export function walker(g: Game, x: number, y: number, people: Resident[] = [], step = STEP): () => BodyInput | null {
   let path: number[] | null = null;
   return () => {
@@ -267,7 +267,7 @@ export function guardsOf(g: Game, site: Site): Undead[] {
   return g.undead.filter((u) => u.leash === site.id && u.deadT <= 0 && u.burnT <= 0 && u.kind !== 'altarlord');
 }
 
-/** 主を討った日にして、騎士が祭壇を砕く（Ex.purify）。主との戦いは省く。 */
+/** 主を討った日にして、主人公が祭壇を砕く（Ex.purify）。主との戦いは省く。 */
 export function breakAltar(g: Game, s: Site): void {
   g.siteState[s.id].lordDownDay = g.clock.day;
   g.undead = g.undead.filter((u) => u.leash !== s.id);
@@ -281,7 +281,7 @@ export function finishCleanse(g: Game, s: Site): void {
   for (let n = 0; n < 20 && Miasma.calming(g, s); n++) Miasma.cleanse(g, s, null);
 }
 
-/** 祭壇の主を起こして討ち、祭壇を壊し、清めで浄化まで仕上げる（騎士の剣の強さは試しの道具が肩代わりする）。 */
+/** 祭壇の主を起こして討ち、祭壇を壊し、清めで浄化まで仕上げる（主人公の剣の強さは試しの道具が肩代わりする）。 */
 export function cleanse(g: Game, s: Site): { name: string; boss: string | undefined } {
   while (g.night) run(g, 5);
   g.siteState[s.id].guardDay = g.clock.day;

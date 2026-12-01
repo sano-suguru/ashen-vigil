@@ -8,7 +8,7 @@ import type { BodyInput } from '../../src/game/body';
 const args = process.argv.slice(2);
 const seed = Number(args[0] ?? 12345);
 const days = Number(args[1] ?? 6);
-/** fight：騎士が単純な自動操作で戦う。idle：騎士は何もしない。 */
+/** fight：主人公が単純な自動操作で戦う。idle：主人公は何もしない。 */
 const mode = args[2] ?? 'fight';
 
 const g = new Game(seed);
@@ -17,7 +17,7 @@ const step = 1 / 30;
 let lastDay = 1;
 let maxUndead = 0;
 
-/** 村に近い敵へ向かって斬るだけの、ごく単純な騎士。回復・防御・回避はしない。 */
+/** 村に近い敵へ向かって斬るだけの、ごく単純な主人公の自動操作。回復・防御・回避はしない。 */
 function autoBody(): BodyInput | null {
   const k = g.body;
   if (mode !== 'fight' || k.dead) return null;
@@ -43,7 +43,7 @@ while (g.clock.day <= days) {
     const built: Record<string, number> = {};
     for (const b of g.bOf(g.home)) if (b.progress >= 1) built[BUILD_DEFS[b.type].name] = (built[BUILD_DEFS[b.type].name] ?? 0) + 1;
     const stock = Object.fromEntries(Object.entries(g.home.stock).map(([k, v]) => [k, Math.floor(v)]));
-    console.log(`${g.clock.day}日目  住民${g.living.length}人  ${JSON.stringify(stock)}  騎士 体力${Math.round(g.body.hp)}${g.body.dead ? '（倒れている）' : ''}  昨夜の敵 最大${maxUndead}  討伐累計${g.stats.killed}  ${tier(g, g.home).name}`);
+    console.log(`${g.clock.day}日目  住民${g.living.length}人  ${JSON.stringify(stock)}  主人公 体力${Math.round(g.body.hp)}${g.body.dead ? '（倒れている）' : ''}  昨夜の敵 最大${maxUndead}  討伐累計${g.stats.killed}  ${tier(g, g.home).name}`);
     console.log(`  建物 ${JSON.stringify(built)}  建設中 ${g.bOf(g.home).filter((b) => b.progress < 1).map((b) => BUILD_DEFS[b.type].name).join('、') || 'なし'}`);
     console.log(`  住民 ${g.living.map((r) => `${r.name}(${r.job},${Math.floor(r.age)}歳,健康${Math.round(r.hp)},満腹${Math.round(r.satiety)})`).join(' ')}`);
     maxUndead = 0;

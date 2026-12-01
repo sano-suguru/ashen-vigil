@@ -1,5 +1,5 @@
-// 旅：開拓者・移り住む人・流れ者が、集落の外を歩いて行き来する。騎士は案内・護衛できる。設計書 §3・§5・§14。
-// 旅人は、騎士の近くでは経路の上を一歩ずつ歩き、遠くでは同じ経路を数字で進む（描かないだけで、歩く速さは同じ）。
+// 旅：開拓者・移り住む人・流れ者が、集落の外を歩いて行き来する。主人公は案内・護衛できる。設計書 §3・§5・§14。
+// 旅人は、主人公の近くでは経路の上を一歩ずつ歩き、遠くでは同じ経路を数字で進む（描かないだけで、歩く速さは同じ）。
 import type { Game } from './game';
 import type { Resident, Settlement, Trip, TripKind, PersonRecord } from './types';
 import { dist } from '../core/math';
@@ -95,7 +95,7 @@ export function join(g: Game, r: Resident, s: Settlement, how: string): void {
   else g.addChronicle(text, 'good');
 }
 
-/** 行き先の集落が受け入れるか（騎士のいない集落では住民が決める。設計書 §6）。 */
+/** 行き先の集落が受け入れるか（主人公が決めない集落では住民が決める。設計書 §6）。 */
 function residentsAccept(g: Game, s: Settlement): boolean {
   const pop = g.rOf(s).length;
   return s.stock.food >= pop * 2 && (housingCapacity(g, s) > pop || pop < 6);
@@ -245,7 +245,7 @@ export function heroDecides(g: Game): boolean {
 /** 騎士が迎え入れを決められる「話す」の技（敬われる分、低い。§29）。 */
 export const KNIGHT_TALK = 40;
 
-/** 騎士が流れ者を迎え入れる（主人公の集落の門の外で）。 */
+/** 主人公が流れ者を迎え入れる（主人公の集落の門の外で）。 */
 export function acceptWanderer(g: Game, r: Resident): void {
   const s = g.settlement(r.trip?.waitAt);
   if (!s) return;
@@ -459,7 +459,7 @@ export function update(g: Game, dt: number): void {
       continue;
     }
     const near = dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR;
-    // 夜：近くの集落の聖堂に逃げ込む（騎士の近くにいる時。遠くでは夕方に数字で決める）。
+    // 夜：近くの集落の聖堂に逃げ込む（主人公の近くにいる時。遠くでは夕方に数字で決める）。
     if (g.night && near && t.waitAt == null) {
       const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && canReach(g, r.x, r.y, o));
       const ch = s ? chapelOf(g, s) : undefined;
@@ -486,7 +486,7 @@ export function update(g: Game, dt: number): void {
         continue;
       }
       const d = dist(r.x, r.y, k.x, k.y);
-      // 騎士の後ろに、一人ずつ少しずらして並ぶ。
+      // 主人公の後ろに、一人ずつ少しずらして並ぶ。
       const idx = followers(g).indexOf(r);
       const spot = 24 + idx * 14;
       if (d > spot + 4) {
@@ -528,14 +528,14 @@ export function onDusk(g: Game): void {
       continue;
     }
     if (t.follow) continue;
-    // 廃村で待つ流れ者は、夜ごとに見込みで死ぬ（祭壇が立っていれば倍。§30）。騎士の近くでも同じ。
+    // 廃村で待つ流れ者は、夜ごとに見込みで死ぬ（祭壇が立っていれば倍。§30）。主人公の近くでも同じ。
     if (t.camp) {
       const ruin = g.settlement(t.ruin);
       const altar = !!ruin && ruinAltar(g, ruin);
       if (g.rng.chance(altar ? CAMP_DEATH_ALTAR : CAMP_DEATH)) Residents.die(g, r, `${ruin?.name ?? '廃村'}の跡で、夜を越せなかった`);
       continue;
     }
-    // 騎士の遠くを旅している者は、夜を越せないことがある。集落のそばなら身を寄せられる。
+    // 主人公から遠くを旅している者は、夜を越せないことがある。集落のそばなら身を寄せられる。
     if (dist(r.x, r.y, g.body.x, g.body.y) < DETAIL_NEAR) continue;
     const s = nearestSettlement(g, r.x, r.y);
     if (s && dist(r.x, r.y, s.x, s.y) < RING_R + 300) continue;

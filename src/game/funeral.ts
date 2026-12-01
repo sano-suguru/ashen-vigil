@@ -166,7 +166,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   return true;
 }
 
-// ---- 騎士が担ぐ ----
+// ---- 主人公が担ぐ ----
 
 /** 亡骸を担ぐ。担げなければ理由を返す。 */
 export function shoulder(g: Game, c: Corpse): string | null {

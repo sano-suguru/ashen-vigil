@@ -151,7 +151,7 @@ export class Renderer {
   private dctx: CanvasRenderingContext2D;
   private particles: Particle[] = [];
   private motes: Mote[] = [];
-  /** 騎士のいる土地の空気（なめらかに移り変わる）：霧の濃さ・暗さ・灰の舞い。設計書 §17。 */
+  /** 主人公のいる土地の空気（なめらかに移り変わる）：霧の濃さ・暗さ・灰の舞い。設計書 §17。 */
   private atmo = { fog: 1, dark: 0, ash: 0, green: 0 };
   private dpr = 1;
   /** UI の拡大率（整数）。画面内の文字と枠もこれに合わせる。 */
@@ -357,7 +357,7 @@ export class Renderer {
     cam.zoom = zoom0;
   }
 
-  /** 騎士のいる土地の空気を、ゆっくり移り変わらせる。 */
+  /** 主人公のいる土地の空気を、ゆっくり移り変わらせる。 */
   private updateAtmo(g: Game, dt: number): void {
     const k = g.body;
     const b = g.world.biomeAt(k.x, k.y);
@@ -400,7 +400,7 @@ export class Renderer {
     lc.globalCompositeOperation = 'lighter';
     this.frameLights.forEach((l, i) => {
       // 火は夜だけ効く。穢れの光は昼もうっすら。
-      // 騎士の灯りは騎士自身を白く飛ばさないよう控えめに。
+      // 主人公の灯りは主人公自身を白く飛ばさないよう控えめに。
       const k = (l.color && !l.fire ? Math.max(0.35, dk) : dk) * (i === 0 && !g.body.dead ? 0.85 : 1.1) * 0.5;
       if (k <= 0.01) return;
       const s = cam.toScreen(l.x, l.y, 0);
@@ -440,7 +440,7 @@ export class Renderer {
       const s = cam.toScreen(l.x, l.y, l.z + 4);
       blob(s.x * sc, s.y * sc, cam.zoom * sc * (7 + Math.sin(time * 13 + i) * 1.2), `rgba(255,200,120,${0.8 * dk})`);
     });
-    // 騎士の松明。
+    // 主人公の松明。
     const k = g.body;
     if (!k.dead && k.offhand === 'torch' && dk > 0.05) {
       const s = cam.toScreen(k.x, k.y, 24); // 胸の高さに掲げた松明の炎
@@ -637,7 +637,7 @@ export class Renderer {
       const angle = cam.angle + (fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot);
       const sc = PROP_SCALE[name] ?? 1;
       const key = keyOf(p.x, p.y);
-      // 騎士の手前にあって騎士を隠す木や廃墟・目印は、透かして見せる。
+      // 主人公の手前にあって主人公を隠す木や廃墟・目印は、透かして見せる。
       let alpha = 1;
       if ((p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump' && key > kKey) {
         const ps = cam.toScreen(p.x, p.y);
@@ -662,7 +662,7 @@ export class Renderer {
       list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel(model, spent ? 1 : 0, p.x, p.y, cam.angle + i * 1.3, 0, 1, 1, 1.4) });
     });
 
-    // 騎士が落とした物（麻袋と鉄）。
+    // 地面に落ちている物（麻袋と鉄）。
     for (const d of g.drops) {
       if (!inView(d.x, d.y)) continue;
       list.push({ key: keyOf(d.x, d.y), draw: () => this.drawDrop(d.x, d.y, ex.time) });
@@ -734,7 +734,7 @@ export class Renderer {
       });
     }
 
-    // 騎士。
+    // 主人公の体。
     const k = g.body;
     if (inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
       list.push({ key: keyOf(k.x, k.y), draw: () => this.drawBody(g, ex.time) });

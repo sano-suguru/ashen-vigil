@@ -1,4 +1,4 @@
-// 経路探索。住民と騎士は A*、アンデッドは流れ場（Dijkstra）で村へ向かう。
+// 経路探索。住民と NPC の騎士は A*、アンデッドは流れ場（Dijkstra）で村へ向かう。
 import { CELL, GRID_W, GRID_H } from '../game/constants';
 import { World, N_FREE, N_BLOCK, N_BUILDING, N_WALL, N_GATE } from './world';
 
@@ -61,7 +61,7 @@ const DX = [1, -1, 0, 0, 1, 1, -1, -1];
 const DY = [0, 0, 1, -1, 1, -1, 1, -1];
 const DC = [1, 1, 1, 1, 1.414, 1.414, 1.414, 1.414];
 
-/** 味方（住民・騎士）が通れるか。門は通れる。 */
+/** 味方（住民・主人公）が通れるか。門は通れる。 */
 export function friendlyPassable(v: number): boolean {
   return v === N_FREE || v === N_GATE;
 }

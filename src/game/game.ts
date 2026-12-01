@@ -1,5 +1,5 @@
 // ゲーム全体の状態と、1 tick の進行。
-// 世界にはいくつもの集落があり（設計書 §3）、騎士の近くの集落だけを住民一人ずつ動かす（詳しさの切り替え）。
+// 世界にはいくつもの集落があり（設計書 §3）、主人公の近くの集落だけを住民一人ずつ動かす（詳しさの切り替え）。
 import { Rng } from '../core/rng';
 import { dist } from '../core/math';
 import { World } from '../world/world';
@@ -178,7 +178,7 @@ export class Game {
   stats = { killed: 0, deaths: 0, births: 0 };
   /** 瓦礫ごとの、残っている鉄。 */
   piles: number[] = [];
-  /** 騎士が倒れて落とした物。 */
+  /** 地面に落ちている物（主人公が倒れて落とした物・空の鎧の鉄くずなど）。 */
   drops: Drop[] = [];
   /** 場所ごとの状態。 */
   siteState: SiteState[] = [];
@@ -242,7 +242,7 @@ export class Game {
   newLog: LogEntry[] = [];
   shake = 0;
   lightning = 0;
-  /** 騎士が倒れた直後などの演出用。 */
+  /** 主人公が倒れた直後などの演出用。 */
   banner: { text: string; sub: string; t: number } | null = null;
   /** 休息による早送り中（夕方まで休む・家で朝まで籠もる。§26）。 */
   resting: false | 'dusk' | 'dawn' = false;
@@ -468,7 +468,7 @@ export class Game {
     this.chronicle.push({ day: this.clock.day, time: this.timeText(), text, kind });
   }
 
-  /** 集落の出来事を記す。騎士が近くにいる集落はできごとに出し、遠くの集落は年代記にだけ残す。 */
+  /** 集落の出来事を記す。主人公が近くにいる集落はできごとに出し、遠くの集落は年代記にだけ残す。 */
   report(s: Settlement | undefined, text: string, kind: LogEntry['kind'] = 'info', chronicle = false): void {
     if (!s || this.detailed.has(s.id) || s.id === this.homeSid) this.addLog(text, kind, chronicle);
     else if (chronicle) this.addChronicle(text, kind);

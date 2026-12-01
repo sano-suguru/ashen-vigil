@@ -10,7 +10,7 @@ import { newGame, run, noRaids, toDay } from '../helpers/game';
 
 const keepNight = (g: Game) => () => { for (const u of g.undead) u.burnT = 0; };
 
-/** 集落から東へ 900 の所を墓所として、鐘を出す（騎士は西の遠くに）。 */
+/** 集落から東へ 900 の所を墓所として、鐘を出す（主人公は西の遠くに）。 */
 function bellOut(g: Game): Undead {
   noRaids(g);
   toDay(g);

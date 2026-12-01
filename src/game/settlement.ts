@@ -61,7 +61,7 @@ export function watchCount(g: Game, s: Settlement): number {
   return g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15).length;
 }
 
-/** 騎士がいる集落の様子を覚える（集落の一覧に出す）。 */
+/** 主人公がいる集落の様子を覚える（集落の一覧に出す）。 */
 export function updateSeen(g: Game): void {
   const k = g.body;
   for (const s of g.settlements) {

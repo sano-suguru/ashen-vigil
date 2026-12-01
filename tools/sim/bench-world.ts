@@ -12,7 +12,7 @@ const mem0 = process.memoryUsage().heapUsed;
 let a = t();
 const g = new Game(12345);
 const genMs = t() - a;
-// 地面：騎士のまわりの一画面分（およそ 1400×900）を焼く時間と、塊の数。
+// 地面：主人公のまわりの一画面分（およそ 1400×900）を焼く時間と、塊の数。
 a = t();
 const ground = new Ground(g.world);
 const k = g.body;
