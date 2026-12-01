@@ -4,7 +4,7 @@
 //        npm run shots:sizes -- 960x540 1100x650 （大きさを選ぶ）
 //        npm run shots:sizes -- --hud           （HUD だけ。窓は撮らない）
 //        npm run shots:sizes -- day night commoner （場面を選ぶ。省けばすべて）
-// 場面：day＝縛られた騎士の昼（HUD と窓）・night＝縛られた騎士の夜（松明）・commoner＝騎士でない主人公の昼（空腹・感染。HUD と手帳）。
+// 場面：day＝誓った騎士の昼（HUD と窓）・night＝誓った騎士の夜（松明）・commoner＝騎士でない主人公の昼（空腹・感染。HUD と手帳）。
 // 見比べやすいよう、記録を 4 行・告知・運んでいる物を出した、HUD が一番混んだ状態で撮る。
 const { chromium } = require('playwright');
 const fs = require('fs');
@@ -56,7 +56,7 @@ async function busy(p, hungry = false) {
   await p.evaluate((hungry) => {
     const { game: g, ui } = window.__av;
     // 空腹を見せる時は食べ物を持たせない（持っていると自分で食べて空腹が消える）。
-    g.knight.carrying.iron = 3; g.knight.carrying.food = hungry ? 0 : 2; g.knight.carrying.wood = 4;
+    g.body.carrying.iron = 3; g.body.carrying.food = hungry ? 0 : 2; g.body.carrying.wood = 4;
     if (g.home.stock.herb < 1) g.home.stock.herb = 12; // 上の欄に薬草の数も出して、横に長くする
     g.addLog('夜が明けた。アンデッドは崩れ、灰になった。', 'info');
     g.addLog('ヨハンが畑で麦を刈り入れた。蓄えに食べ物が増えた。', 'good');
@@ -95,7 +95,7 @@ async function busy(p, hungry = false) {
   await b.close();
 })();
 
-/** 縛られた騎士の世界を開き、昼（t=150）まで進める（撮影のため騎士を守る）。 */
+/** 誓った騎士の世界を開き、昼（t=150）まで進める（撮影のため騎士を守る）。 */
 async function openBound(p) {
   await p.goto(`${BASE}/?seed=12345&birth=bound`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
@@ -103,7 +103,7 @@ async function openBound(p) {
   await p.evaluate(() => {
     const g = window.__av.game;
     let guard = 0;
-    while (g.clock.t < 150 && guard++ < 200000) { g.update(1 / 30, null); g.knight.hp = 100; g.knight.dead = false; }
+    while (g.clock.t < 150 && guard++ < 200000) { g.update(1 / 30, null); g.body.hp = 100; g.body.dead = false; }
     g.weather = 'clear'; g.banner = null;
   });
 }
@@ -113,9 +113,9 @@ async function toNight(p) {
   await p.evaluate(() => {
     const g = window.__av.game;
     let guard = 0;
-    while (!g.night && guard++ < 200000) { g.update(1 / 30, null); g.knight.hp = g.knight.maxHp; g.knight.dead = false; }
+    while (!g.night && guard++ < 200000) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; g.body.dead = false; }
     // 夜が始まって少し経ち、アンデッドが寄ってくるころまで。
-    for (let i = 0; i < 30 * 40; i++) { g.update(1 / 30, null); g.knight.hp = g.knight.maxHp; g.knight.dead = false; }
+    for (let i = 0; i < 30 * 40; i++) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; g.body.dead = false; }
     g.banner = null;
   });
 }
@@ -126,7 +126,7 @@ async function makeCommoner(p) {
   await p.evaluate(async () => {
     const g = window.__av.game;
     const H = await import('/src/game/hero.ts');
-    const h = g.resident(g.knight.rid);
+    const h = g.resident(g.body.rid);
     h.age = 24; h.job = 'farmer'; h.look = { ...h.look, age: 'adult', job: 'farmer' }; H.refreshBody(g);
     setInterval(() => { h.satiety = 20; if (h.infectedDay == null) h.infectedDay = g.clock.day; }, 30);
   });
@@ -141,7 +141,7 @@ const SETUP = {
     await p.waitForTimeout(600);
     await p.evaluate(() => {
       const g = window.__av.game;
-      while (g.clock.t < 150) { g.update(1 / 30, null); g.knight.hp = g.knight.maxHp; }
+      while (g.clock.t < 150) { g.update(1 / 30, null); g.body.hp = g.body.maxHp; }
       g.weather = 'clear'; g.applyWeather(); g.banner = null;
     });
     await makeCommoner(p);
@@ -158,8 +158,8 @@ const SHOOT = {
       const { game: g, renderer: r } = window.__av;
       const res = g.residents.find((x) => x.alive && x.inside == null && x.age >= 15) ?? g.residents[0];
       res.task = null; res.moving = false;
-      g.knight.x = res.x - 14; g.knight.y = res.y + 10;
-      r.cam.x = g.knight.x; r.cam.y = g.knight.y;
+      g.body.x = res.x - 14; g.body.y = res.y + 10;
+      r.cam.x = g.body.x; r.cam.y = g.body.y;
     });
     await p.waitForTimeout(300);
     await p.keyboard.press('KeyF');
@@ -193,7 +193,7 @@ const SHOOT = {
     await p.waitForTimeout(200);
   },
   night: async (p, take) => {
-    await p.evaluate(() => { const g = window.__av.game; g.knight.offhand = 'torch'; });
+    await p.evaluate(() => { const g = window.__av.game; g.body.offhand = 'torch'; });
     await busy(p);
     await take('night_hud');
   },

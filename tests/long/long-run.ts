@@ -7,9 +7,9 @@
 //   次に建てる物を選ぶ 1 回（場所をすべて浄化した状態でも） 20 ms（1.7 ms）
 //   1 日（600 秒）分の進行                                  4 秒（0.9〜1.1 秒）
 //   一番重い 1 コマ（1/20 秒分の進行。夜明け・夕暮れ以外）      500 ms（30〜90 ms）
-//   一番重い 1 コマ（夜明け・夕暮れの切り替わり）               500 ms（縛られた集落 60〜70 ms・世界の隅 180〜190 ms）
+//   一番重い 1 コマ（夜明け・夕暮れの切り替わり）               500 ms（自分の集落 60〜70 ms・世界の隅 180〜190 ms）
 //     ※ 以前は旅の人の長い道探し一回に 0.5 秒ほどかかり、超えていた（道探しの丸めの不具合。tests/rules/path.test.ts）。
-//     ※ 縛られた集落にいる時の重いコマ（100〜200 ms）は、ほぼすべてアンデッドの進路の計算だった。テストの中でだけ
+//     ※ 自分の集落にいる時の重いコマ（100〜200 ms）は、ほぼすべてアンデッドの進路の計算だった。テストの中でだけ
 //       ほかのファイルの値を読むのが遅く、ゲームの 10 倍ほどかかっていた（ゲームでは 10〜16 ms。src/world/nav.ts）。
 //   世界を作る                                              2 秒（0.5 秒）
 //   30 日後の保存データの大きさ                              1 MB（166 KB）
@@ -55,7 +55,7 @@ interface Run {
 /**
  * 騎士を決まった所に置いたまま days 日流す確かめを並べる。
  *   away：騎士は世界の隅にいて、すべての集落を数字で進める。
- *   home：騎士は縛られた集落を守り、住民は一人ずつ暮らす。
+ *   home：騎士は自分の集落を守り、住民は一人ずつ暮らす。
  */
 export function longRunTests(title: string, seed: number, mode: 'away' | 'home', days: number): void {
   let r: Run;
@@ -64,7 +64,7 @@ export function longRunTests(title: string, seed: number, mode: 'away' | 'home',
     const problems: string[] = [];
     let maxTick = 0, maxTurn = 0, maxDay = 0, dayStart = now(), warm = 0;
     while (g.clock.day <= days) {
-      if (mode === 'home') { g.knight.x = g.home.x; g.knight.y = g.home.y + 30; guard(g); } else { g.knight.x = 150; g.knight.y = 150; g.knight.hp = g.knight.maxHp; }
+      if (mode === 'home') { g.body.x = g.home.x; g.body.y = g.home.y + 30; guard(g); } else { g.body.x = 150; g.body.y = 150; g.body.hp = g.body.maxHp; }
       const night = g.night, day = g.clock.day;
       const t = now();
       g.update(STEP, null);

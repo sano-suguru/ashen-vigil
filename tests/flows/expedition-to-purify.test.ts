@@ -45,9 +45,9 @@ test('遠征から浄化まで、一続きに進められる', () => {
   run(g, 300, { ...defend(), until: () => !!Ex.smithy(g, g.home) });
   expect(Ex.hasBlacksmith(g, g.home)).toBe(true);
   // 聖堂の剣を返した者として、鉄の剣を打ってもらう（鍛冶場で打つところまでを見るため）。
-  g.knight.gear.sword = 0;
+  g.body.gear.sword = 0;
   Ex.orderForge(g, g.home, 'sword', 1);
-  expect(run(g, 900, { ...defend(), until: () => g.knight.gear.sword === 1 })).toBe(true);
+  expect(run(g, 900, { ...defend(), until: () => g.body.gear.sword === 1 })).toBe(true);
 
   // 剣を手に祭壇の主を討ち、祭壇を砕いて、浄化まで仕上げる。
   while (g.night) run(g, 5, defend());

@@ -9,12 +9,12 @@ import { cellCenter } from '../world/nav';
 import { isStanding, isWall, BUILD_DEFS } from './buildings';
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
-import { hurtKnight } from './knight';
+import { hurtBody } from './body';
 import * as Hero from './hero';
-import type { Knight } from './types';
+import type { Body } from './types';
 
 /** 主人公の体が狙えない（倒れている・家の中で夜を明かしている）。 */
-function gone(k: Knight): boolean {
+function gone(k: Body): boolean {
   return k.dead || k.inside != null;
 }
 import { hurtResident, evacuate } from './residents';
@@ -286,13 +286,13 @@ export function beginNight(g: Game): void {
     const bell = blessed(g, s, 'bell');
     // 霧の夜も、見張りは兆しを掴みにくい（設計書 §19）。
     const blind = (s.biome === B_FOREST || g.weather === 'fog') && !bell && s.belledDay !== g.clock.day && g.rng.chance(0.5);
-    if (budget > 0 && (g.detailed.has(s.id) || s.id === g.boundSid) && blind && s.id === g.boundSid) {
+    if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && blind && s.id === g.homeSid) {
       if (size !== 'normal') g.addLog(g.weather === 'fog' ? '霧が濃い。見張りにも、何が来るのか見えない。' : '森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
-    } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.boundSid) && size !== 'normal') {
-      g.report(s, `${s.id === g.boundSid ? '' : s.name + 'で、'}引き上げた鐘が、ひとりでに低く鳴った。${size === 'large' ? '今夜は群れで来る。' : '今夜は静かだろう。'}`, size === 'large' ? 'bad' : 'info');
-    } else if (budget > 0 && (g.detailed.has(s.id) || s.id === g.boundSid) && OMEN[size].length && g.rOf(s).some((r) => r.job === 'watchman')) {
-      g.report(s, `${s.id === g.boundSid ? '' : s.name + 'で、'}${g.rng.pick(OMEN[size])}`, size === 'large' ? 'bad' : 'info');
-    } else if (budget > 0 && s.id === g.boundSid && size === 'large') g.addLog('墓所の方角から、腐臭を乗せた風が吹いてくる。', 'bad');
+    } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.homeSid) && size !== 'normal') {
+      g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}引き上げた鐘が、ひとりでに低く鳴った。${size === 'large' ? '今夜は群れで来る。' : '今夜は静かだろう。'}`, size === 'large' ? 'bad' : 'info');
+    } else if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && OMEN[size].length && g.rOf(s).some((r) => r.job === 'watchman')) {
+      g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${g.rng.pick(OMEN[size])}`, size === 'large' ? 'bad' : 'info');
+    } else if (budget > 0 && s.id === g.homeSid && size === 'large') g.addLog('墓所の方角から、腐臭を乗せた風が吹いてくる。', 'bad');
   }
   const home = g.home;
   const age = ageOf(g, home);
@@ -519,8 +519,8 @@ export function spawnSwarm(g: Game, st: { id: number }, at: { x: number; y: numb
 
 /** 墓虫が噛みつく相手（すぐそばの者）。 */
 function beetlePrey(g: Game, u: Undead): { x: number; y: number; hit: () => void } | null {
-  const k = g.knight;
-  if (!gone(k) && dist(u.x, u.y, k.x, k.y) < BEETLE.bite) return { x: k.x, y: k.y, hit: () => hurtKnight(g, USTATS.beetle.dmg, u.x, u.y, 1, 'beetle', true) };
+  const k = g.body;
+  if (!gone(k) && dist(u.x, u.y, k.x, k.y) < BEETLE.bite) return { x: k.x, y: k.y, hit: () => hurtBody(g, USTATS.beetle.dmg, u.x, u.y, 1, 'beetle', true) };
   for (const n of g.npcs) if (!n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < BEETLE.bite) return { x: n.x, y: n.y, hit: () => hurtNpc(g, n, USTATS.beetle.dmg) };
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - u.x) > BEETLE.bite) continue;
@@ -618,7 +618,7 @@ export function spawnTree(g: Game, s: { id: number; x: number; y: number; r: num
 /** 根の狙い：根の届く所にいる生きた者のうち、幹に一番近い者。 */
 function rootPrey(g: Game, u: Undead): { x: number; y: number } | null {
   let best: { x: number; y: number } | null = null, bd = TREE.r;
-  const k = g.knight;
+  const k = g.body;
   const take = (x: number, y: number) => { const d = dist(u.x, u.y, x, y); if (d < bd) { bd = d; best = { x, y }; } };
   if (!gone(k)) take(k.x, k.y);
   for (const n of g.npcs) if (!n.dead && !n.gone) take(n.x, n.y);
@@ -643,12 +643,12 @@ function treeBehaviour(g: Game, u: Undead, dt: number): void {
     if (u.rootWarn > 0) return;
     u.rootWarn = undefined;
     u.spikeT = 0.5;
-    const x = u.rootX!, y = u.rootY!, k = g.knight;
+    const x = u.rootX!, y = u.rootY!, k = g.body;
     g.play('hit_bone', x, y, 0.8);
     g.addFx({ kind: 'dust', x, y, z: 4, life: 0.5 });
     if (!gone(k) && dist(k.x, k.y, x, y) < TREE.spike) {
       const hp = k.hp;
-      hurtKnight(g, USTATS.tree.dmg, x, y, 1, 'tree', true); // 下から来るので盾では受けられない
+      hurtBody(g, USTATS.tree.dmg, x, y, 1, 'tree', true); // 下から来るので盾では受けられない
       if (k.hp < hp && !k.dead) { k.action = 'stagger'; k.actionT = 0.9 - TREE.hold; } // 足を取られる
     }
     for (const n of g.npcs) if (!n.dead && !n.gone && dist(n.x, n.y, x, y) < TREE.spike) hurtNpc(g, n, USTATS.tree.dmg);
@@ -914,7 +914,7 @@ function liveCrow(u: Undead): boolean {
 /** 毎 tick：野ざらしの亡骸を数え、30 秒たてば鴉の群れが降りてくる。一つの集落のまわりに群れは三つまで。 */
 export function updateCrows(g: Game, dt: number): void {
   if (!g.corpses.length) return;
-  const k = g.knight;
+  const k = g.body;
   for (const c of g.corpses) {
     if (crowShy(c)) { c.bareT = 0; continue; }
     if (!g.detailed.has(c.sid) && dist(c.x, c.y, k.x, k.y) > CROW.near) continue;
@@ -948,13 +948,13 @@ export function spawnFlock(g: Game, c: Corpse, n: number): Undead[] {
 /** 鴉の獲物：亡骸のまわり（半径 70）にいる生きた者のうち、鴉に一番近い者。 */
 function crowPrey(g: Game, u: Undead, c: Corpse): { x: number; y: number; hit: () => void } | null {
   let best: { x: number; y: number; hit: () => void } | null = null, bd = 1e9;
-  const k = g.knight;
+  const k = g.body;
   const take = (x: number, y: number, hit: () => void) => {
     if (Math.abs(x - c.x) > CROW.r || dist(x, y, c.x, c.y) > CROW.r) return;
     const d = dist(u.x, u.y, x, y);
     if (d < bd) { bd = d; best = { x, y, hit }; }
   };
-  if (!gone(k)) take(k.x, k.y, () => hurtKnight(g, CROW.hit, u.x, u.y, 1, 'crow'));
+  if (!gone(k)) take(k.x, k.y, () => hurtBody(g, CROW.hit, u.x, u.y, 1, 'crow'));
   for (const n of g.npcs) if (!n.dead && !n.gone) take(n.x, n.y, () => hurtNpc(g, n, CROW.hit, 'crow'));
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight') continue;
@@ -1068,11 +1068,11 @@ export function spawnPack(g: Game, st: { id: number }, site: { x: number; y: num
 }
 
 /** 屍犬の的（騎士・住民）の位置。 */
-function dogTarget(g: Game, u: Undead): { x: number; y: number; knight: boolean; r?: Resident } | null {
-  if (u.targetKind === 'knight' && !gone(g.knight)) return { x: g.knight.x, y: g.knight.y, knight: true };
+function dogTarget(g: Game, u: Undead): { x: number; y: number; body: boolean; r?: Resident } | null {
+  if (u.targetKind === 'body' && !gone(g.body)) return { x: g.body.x, y: g.body.y, body: true };
   if (u.targetKind === 'resident') {
     const r = g.resident(u.targetId);
-    if (r && r.alive && r.inside == null) return { x: r.x, y: r.y, knight: false, r };
+    if (r && r.alive && r.inside == null) return { x: r.x, y: r.y, body: false, r };
   }
   return null;
 }
@@ -1091,7 +1091,7 @@ function dogBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
   // 群れが半分倒れたら、残りは逃げ出して闇へ去る。
   if (u.flee != null) {
     u.flee += dt;
-    const k = g.knight, st = g.settlement(u.sid);
+    const k = g.body, st = g.settlement(u.sid);
     const from = st ?? k;
     const dx = u.x - from.x, dy = u.y - from.y, l = Math.hypot(dx, dy) || 1;
     step(u.x + (dx / l) * 50, u.y + (dy / l) * 50, speed * 1.2);
@@ -1114,7 +1114,7 @@ function dogBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
     u.moving = true;
     if (t && dist(u.x, u.y, t.x, t.y) < PACK.bite) {
       const dmg = USTATS.dog.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1);
-      if (t.knight) hurtKnight(g, dmg, u.x, u.y, 1, u.kind);
+      if (t.body) hurtBody(g, dmg, u.x, u.y, 1, u.kind);
       else if (t.r) hurtResident(g, t.r, dmg, u.kind);
       u.leapT = 0;
       u.cooldown = USTATS.dog.cd;
@@ -1133,7 +1133,7 @@ function dogBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
   const t = dogTarget(g, u);
   if (!t) return false; // 的がなければ、ふつうに集落へ向かう
   // 火を怖がる：灯りの中に入らず、松明を持った騎士には近づかない。
-  const k = g.knight;
+  const k = g.body;
   const torch = !gone(k) && k.offhand === 'torch' && dist(u.x, u.y, k.x, k.y) < PACK.torchKeep;
   if (lightAt(g, u.x, u.y) > PACK.light || torch) {
     const fx = torch ? k.x : t.x, fy = torch ? k.y : t.y;
@@ -1184,7 +1184,7 @@ function clearLine(g: Game, ax: number, ay: number, bx: number, by: number): boo
 
 /** 屍馬の突進の的（騎士か住民）。 */
 function chargeTarget(g: Game, u: Undead): { x: number; y: number } | null {
-  if (u.targetKind === 'knight' && !gone(g.knight)) return g.knight;
+  if (u.targetKind === 'body' && !gone(g.body)) return g.body;
   if (u.targetKind === 'resident') {
     const r = g.resident(u.targetId);
     if (r && r.alive && r.inside == null) return r;
@@ -1248,10 +1248,10 @@ function horseBehaviour(g: Game, u: Undead, dt: number): boolean {
 /** 突進が誰かに当たったか。当たれば傷を与え、住民ははね飛ばす。 */
 function chargeHit(g: Game, u: Undead): boolean {
   const dmg = USTATS.horse.dmg * CHARGE.dmgMul * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1);
-  const k = g.knight;
+  const k = g.body;
   if (!gone(k) && dist(u.x, u.y, k.x, k.y) < CHARGE.hit) {
     if (k.invulnT > 0) return false; // 回避の最中はすり抜ける
-    hurtKnight(g, dmg, u.x, u.y, CHARGE.blockMul, u.kind);
+    hurtBody(g, dmg, u.x, u.y, CHARGE.blockMul, u.kind);
     return true;
   }
   for (const r of g.residents) {
@@ -1294,7 +1294,7 @@ function hangBehaviour(g: Game, u: Undead, dt: number): void {
     if (u.dropT <= 0) drop(g, u);
     return;
   }
-  const k = g.knight;
+  const k = g.body;
   const near = (x: number, y: number) => Math.abs(x - u.x) < HANG.r && dist(x, y, u.x, u.y) < HANG.r;
   const someone = (!gone(k) && near(k.x, k.y))
     || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && near(r.x, r.y))
@@ -1311,9 +1311,9 @@ export function drop(g: Game, u: Undead): void {
   const st = USTATS[u.kind];
   const dmg = st.dmg * HANG.dmgMul * (u.power ?? 1);
   let hit = false;
-  const k = g.knight;
+  const k = g.body;
   const under = (x: number, y: number) => dist(x, y, u.x, u.y) < HANG.hit;
-  if (!gone(k) && under(k.x, k.y) && k.invulnT <= 0) { hurtKnight(g, dmg, u.x, u.y - 1, 1, u.kind); hit = true; }
+  if (!gone(k) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind); hit = true; }
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !under(r.x, r.y)) continue;
     hurtResident(g, r, dmg, u.kind);
@@ -1344,7 +1344,7 @@ export function updateRally(g: Game): void {
 
 /** 旗持ちの骸骨の歩き方：騎士が近ければ下がる。仲間より集落に近ければ、仲間が追い越すまで待つ。動いた（止まった）なら true。 */
 function bannerHold(g: Game, u: Undead, dt: number, speed: number): boolean {
-  const k = g.knight;
+  const k = g.body;
   if (!gone(k) && dist(u.x, u.y, k.x, k.y) < RALLY.flee) {
     const dx = u.x - k.x, dy = u.y - k.y, l = Math.hypot(dx, dy) || 1;
     moveUndead(g, u, (dx / l) * speed * dt, (dy / l) * speed * dt);
@@ -1374,7 +1374,7 @@ export function update(g: Game, dt: number): void {
   updateRally(g);
   updateSpawning(g, dt);
   updateCrows(g, dt);
-  const k = g.knight;
+  const k = g.body;
   for (const u of g.undead) {
     if (u.deadT > 0) {
       u.deadT += dt;
@@ -1467,7 +1467,7 @@ export function update(g: Game, dt: number): void {
     }
 
     let tx: number | null = null, ty: number | null = null, inRange = false;
-    if (u.targetKind === 'knight' && !gone(k)) {
+    if (u.targetKind === 'body' && !gone(k)) {
       tx = k.x; ty = k.y;
       inRange = dist(u.x, u.y, k.x, k.y) < USTATS[u.kind].range;
     } else if (u.targetKind === 'npc') {
@@ -1563,7 +1563,7 @@ let campNight = -1;
 function updateCamp(g: Game): void {
   const camp = g.world.camp;
   if (!camp || !g.night || g.missingRest || campNight === g.clock.day) return;
-  const k = g.knight;
+  const k = g.body;
   if (gone(k) || dist(k.x, k.y, camp.x, camp.y) > 300) return;
   if (g.corpses.some((c) => c.knight) || g.undead.some((u) => u.kind === 'deadknight' && u.deadT <= 0)) return;
   campNight = g.clock.day;
@@ -1621,8 +1621,8 @@ function guardBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean 
   if (!home) return false;
   const { hx, hy, R } = home;
   const lord = u.kind === 'altarlord' || u.kind === 'deadknight';
-  const k = g.knight;
-  if (u.targetKind === 'knight' && (gone(k) || dist(k.x, k.y, hx, hy) > R + 30)) u.targetKind = 'none';
+  const k = g.body;
+  if (u.targetKind === 'body' && (gone(k) || dist(k.x, k.y, hx, hy) > R + 30)) u.targetKind = 'none';
   if (u.targetKind === 'npc') {
     const n = g.npc(u.targetId);
     if (!n || n.dead || n.gone || dist(n.x, n.y, hx, hy) > R + 30) u.targetKind = 'none';
@@ -1660,7 +1660,7 @@ function preyOf(u: Undead, r: Resident): boolean {
 }
 
 function chooseTarget(g: Game, u: Undead): void {
-  const k = g.knight;
+  const k = g.body;
   if (u.leash != null || u.anchor) {
     // 番人は、持ち場に入った騎士と住民だけを狙う。
     const home = homeOf(g, u);
@@ -1670,7 +1670,7 @@ function chooseTarget(g: Game, u: Undead): void {
     let bd = lord ? 200 : 150;
     if (!gone(k) && dist(k.x, k.y, hx, hy) < R) {
       const d = dist(u.x, u.y, k.x, k.y);
-      if (d < bd) { bd = d; u.targetKind = 'knight'; }
+      if (d < bd) { bd = d; u.targetKind = 'body'; }
     }
     for (const n of g.npcs) {
       if (n.dead || n.gone || dist(n.x, n.y, hx, hy) > R) continue;
@@ -1686,7 +1686,7 @@ function chooseTarget(g: Game, u: Undead): void {
   }
   // 死霊は住民を狙う（壁を抜けて家の中まで）。
   if (u.kind === 'wraith') {
-    if (!gone(k) && dist(u.x, u.y, k.x, k.y) < 26) { u.targetKind = 'knight'; return; }
+    if (!gone(k) && dist(u.x, u.y, k.x, k.y) < 26) { u.targetKind = 'body'; return; }
     const n = nearNpc(g, u, 26);
     if (n) { u.targetKind = 'npc'; u.targetId = n.id; return; }
     let best: Resident | null = null, bd = 900;
@@ -1696,13 +1696,13 @@ function chooseTarget(g: Game, u: Undead): void {
       if (d < bd) { bd = d; best = r; }
     }
     if (best) { u.targetKind = 'resident'; u.targetId = best.id; }
-    else if (!gone(k)) u.targetKind = 'knight';
+    else if (!gone(k)) u.targetKind = 'body';
     return;
   }
   let bestD = 150, kind: Undead['targetKind'] = 'none', id = -1;
   if (!gone(k)) {
     const d = dist(u.x, u.y, k.x, k.y);
-    if (d < bestD) { bestD = d; kind = 'knight'; }
+    if (d < bestD) { bestD = d; kind = 'body'; }
   }
   for (const n of g.npcs) {
     if (n.dead || n.gone) continue;
@@ -1745,7 +1745,7 @@ function resolveAttack(g: Game, u: Undead): void {
   const st = USTATS[u.kind];
   u.winding = false;
   u.cooldown = st.cd;
-  const k = g.knight;
+  const k = g.body;
   const dmg = st.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1);
   if (u.kind === 'altarlord') {
     // なぎ払い：予備動作の始めに向いた方へ、広く。盾で受けるとスタミナを大きく削られる。
@@ -1755,7 +1755,7 @@ function resolveAttack(g: Game, u: Undead): void {
     g.shake = Math.max(g.shake, 0.3);
     if (!gone(k)) {
       const d = dist(u.x, u.y, k.x, k.y);
-      if (d < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(k.y - u.y, k.x - u.x))) < 1.3) hurtKnight(g, dmg, u.x, u.y, 2.2, u.kind);
+      if (d < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(k.y - u.y, k.x - u.x))) < 1.3) hurtBody(g, dmg, u.x, u.y, 2.2, u.kind);
     }
     for (const n of g.npcs) {
       if (n.dead || n.gone) continue;
@@ -1767,8 +1767,8 @@ function resolveAttack(g: Game, u: Undead): void {
     }
     return;
   }
-  if (u.targetKind === 'knight' && !gone(k)) {
-    if (dist(u.x, u.y, k.x, k.y) < st.range + 6) hurtKnight(g, dmg, u.x, u.y, 1, u.kind, u.kind === 'worm');
+  if (u.targetKind === 'body' && !gone(k)) {
+    if (dist(u.x, u.y, k.x, k.y) < st.range + 6) hurtBody(g, dmg, u.x, u.y, 1, u.kind, u.kind === 'worm');
     else g.play('swing', u.x, u.y, 0.5);
     if ((u.kind === 'zombie' || u.kind === 'bloated') && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
     return;
@@ -1895,7 +1895,7 @@ export function updateGas(g: Game, dt: number): void {
       c.hit.push(r.id);
       if (g.rng.chance(GAS.infect)) Funeral.infect(g, r);
     }
-    const k = g.knight;
+    const k = g.body;
     if (!k.dead && dist(k.x, k.y, c.x, c.y) < c.r) {
       k.slowT = Math.max(k.slowT ?? 0, 0.3);
       // 主人公も住民と同じく感染することがある（§26 F。騎士も同じ。§29）。

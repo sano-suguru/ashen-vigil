@@ -79,7 +79,7 @@ export function ringBells(g: Game): void {
     if (!ringer) continue;
     s.belledDay = g.clock.day;
     practice(g, ringer, 'talk', 20);
-    if (s.id === g.boundSid || g.detailed.has(s.id)) {
+    if (s.id === g.homeSid || g.detailed.has(s.id)) {
       g.play('bell_dusk');
       g.report(s, `鐘つき${ringer.name}が鐘を鳴らした。皆が戸口へ急ぐ。`, 'info');
     }

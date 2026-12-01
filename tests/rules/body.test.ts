@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
-import { KNIGHT, priestHeal } from '../../src/game/knight';
+import { BODY, priestHeal } from '../../src/game/body';
 import { dayLen, nightLen } from '../../src/game/time';
 import * as Hero from '../../src/game/hero';
 import { newGame, run, teleport, toDay, knockDown, nearestRuin, walk, fieldSpot } from '../helpers/game';
@@ -17,8 +17,8 @@ describe('倒れる（§29：騎士も不死ではない）', () => {
     const ruin = nearestRuin(g);
     teleport(g, ruin.x - ruin.r - 60, ruin.y);
     g.undead = [];
-    g.knight.carrying = { iron: Ex.CARRY_MAX };
-    const x = g.knight.x, y = g.knight.y;
+    g.body.carrying = { iron: Ex.CARRY_MAX };
+    const x = g.body.x, y = g.body.y;
     expect(knockDown(g)).toBe(true); // S2-07 倒れた
     // S2-08 運んでいた鉄を落とした
     expect(Ex.carried(g)).toBe(0);
@@ -39,7 +39,7 @@ describe('倒れる（§29：騎士も不死ではない）', () => {
     expect(knockDown(g)).toBe(true);
     const day = g.clock.day;
     run(g, dayLen(day) + nightLen(day) + 5, { keepKnight: false });
-    expect(g.knight.dead).toBe(true);
+    expect(g.body.dead).toBe(true);
     expect(Hero.heroOf(g)!.alive).toBe(false);
   });
 });
@@ -56,11 +56,11 @@ describe('歩み', () => {
     }
     expect(spot, '沼の地面が見つからない').not.toBeNull();
     teleport(g, spot!.x, spot!.y);
-    const x0 = g.knight.x;
+    const x0 = g.body.x;
     run(g, 0.5, { input: () => walk(g, 1, 0) });
-    const moved = g.knight.x - x0;
+    const moved = g.body.x - x0;
     expect(moved).toBeGreaterThan(0);
-    expect(moved).toBeLessThan(KNIGHT.speed * 0.5 * 0.85);
+    expect(moved).toBeLessThan(BODY.speed * 0.5 * 0.85);
   });
 });
 
@@ -93,7 +93,7 @@ describe('運ぶ・作業', () => {
     g.undead = [];
     expect(Ex.startHerb(g, i)).toBeNull();
     run(g, Ex.HERB_TIME + 0.3, { each: () => { g.undead = []; } });
-    expect(g.knight.carrying.herb ?? 0).toBe(1);
+    expect(g.body.carrying.herb ?? 0).toBe(1);
   });
 
   test('亡骸を担いでいる間は、ほかの物を拾えない', () => {
@@ -119,11 +119,11 @@ describe('傷を癒す', () => {
     // S4-25
     const g = newGame();
     g.home.stock.herb = 1;
-    g.knight.maxHp = 200;
-    g.knight.hp = 10;
-    g.knight.healedDay = 0;
+    g.body.maxHp = 200;
+    g.body.hp = 10;
+    g.body.healedDay = 0;
     const msg = priestHeal(g, g.home);
-    expect(g.knight.hp).toBeGreaterThan(70);
+    expect(g.body.hp).toBeGreaterThan(70);
     expect(msg).toContain('薬草');
   });
 
@@ -131,11 +131,11 @@ describe('傷を癒す', () => {
     // S4-25（裏側）
     const g = newGame();
     g.home.stock.herb = 0;
-    g.knight.maxHp = 200;
-    g.knight.hp = 10;
-    g.knight.healedDay = 0;
+    g.body.maxHp = 200;
+    g.body.hp = 10;
+    g.body.healedDay = 0;
     const msg = priestHeal(g, g.home);
-    expect(g.knight.hp).toBeLessThanOrEqual(70);
+    expect(g.body.hp).toBeLessThanOrEqual(70);
     expect(msg).not.toContain('薬草');
   });
 });

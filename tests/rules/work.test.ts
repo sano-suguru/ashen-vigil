@@ -22,7 +22,7 @@ function adult(job: Parameters<Game['makeResident']>[3] = 'farmer', birth: 'farm
 
 /** 作業を終わるまで進める（動かずに）。 */
 function finish(g: Game): void {
-  run(g, (g.knight.channel?.total ?? 0) + 0.3);
+  run(g, (g.body.channel?.total ?? 0) + 0.3);
 }
 
 describe('主人公の仕事（§26 E）', () => {
@@ -52,15 +52,15 @@ describe('主人公の仕事（§26 E）', () => {
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
     const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600);
-    g.knight.x = g.world.props[i].x; g.knight.y = g.world.props[i].y + 10;
+    g.body.x = g.world.props[i].x; g.body.y = g.world.props[i].y + 10;
     expect(Work.startGather(g, i)).toBeNull();
     finish(g);
-    expect(g.knight.carrying.wood).toBeGreaterThan(0);
+    expect(g.body.carrying.wood).toBeGreaterThan(0);
     const wood = s.stock.wood;
-    g.knight.x = s.x; g.knight.y = s.y + 30;
+    g.body.x = s.x; g.body.y = s.y + 30;
     run(g, 0.5);
     expect(s.stock.wood).toBeGreaterThan(wood);
-    expect(g.knight.carrying.wood ?? 0).toBe(0);
+    expect(g.body.carrying.wood ?? 0).toBe(0);
   });
 
   test('仕留めた獲物を捌くと食料になり、「狩る」が育つ', () => {
@@ -70,7 +70,7 @@ describe('主人公の仕事（§26 E）', () => {
     a.state = 'down';
     expect(Work.startButcher(g, a.id)).toBeNull();
     finish(g);
-    expect(g.knight.carrying.food).toBeGreaterThan(0);
+    expect(g.body.carrying.food).toBeGreaterThan(0);
     expect(Skills.skill(r, 'hunt')).toBeGreaterThan(0);
     expect(g.animals.includes(a)).toBe(false);
   });
@@ -103,7 +103,7 @@ describe('主人公の仕事（§26 E）', () => {
     r.skills = { ...r.skills, smith: 35 };
     expect(Work.startForge(g, s, 'sword', 1)).toBeNull();
     finish(g);
-    expect(g.knight.gear.sword).toBe(1);
+    expect(g.body.gear.sword).toBe(1);
     expect(s.stock.iron).toBe(20 - Ex.forgeIron(s, 'sword', 1));
     r.skills.smith = 65;
     expect(Work.selfIron(g, s, 'armor', 1)).toBeLessThan(Ex.forgeIron(s, 'armor', 1));
@@ -176,6 +176,6 @@ describe('主人公の仕事（§26 E）', () => {
     r.skills.fight = 80;
     expect(Hero.attackMul(g)).toBeGreaterThan(weak * 1.3);
     expect(Hero.weaponOf(g).kind).toBe('spear');
-    expect(g.knight.maxHp).toBe(70);
+    expect(g.body.maxHp).toBe(70);
   });
 });

@@ -9,7 +9,7 @@ import { newGame, run, addAdults, noRaids, toDay } from '../helpers/game';
 
 /** 集落から離れた空き地に、吊られた屍を一体置く（騎士は遠くへ）。 */
 function hangingAt(g: Game): ReturnType<Game['spawnUndead']> {
-  g.knight.x = g.home.x - 900; g.knight.y = g.home.y;
+  g.body.x = g.home.x - 900; g.body.y = g.home.y;
   const u = g.spawnUndead('hanged', g.home.x + 500, g.home.y, -1);
   u.sid = g.home.id;
   u.hang = true;
@@ -53,11 +53,11 @@ describe('吊られ屍', () => {
   test('騎士が回避でよけると一撃は当たらず、落ちた屍は 2 秒起き上がれない', () => {
     const g = newGame();
     const u = hangingAt(g);
-    g.knight.x = u.x + 3; g.knight.y = u.y;
-    const hp = g.knight.hp;
-    g.knight.invulnT = 0.3; // 回避の最中
+    g.body.x = u.x + 3; g.body.y = u.y;
+    const hp = g.body.hp;
+    g.body.invulnT = 0.3; // 回避の最中
     UndeadSys.drop(g, u);
-    expect(g.knight.hp).toBe(hp);
+    expect(g.body.hp).toBe(hp);
     expect(u.hang).toBe(false);
     expect(u.staggerT).toBeGreaterThanOrEqual(HANG.missDown);
   });
@@ -65,10 +65,10 @@ describe('吊られ屍', () => {
   test('よけなければ騎士に当たる', () => {
     const g = newGame();
     const u = hangingAt(g);
-    g.knight.x = u.x + 3; g.knight.y = u.y; g.knight.invulnT = 0;
-    const hp = g.knight.hp;
+    g.body.x = u.x + 3; g.body.y = u.y; g.body.invulnT = 0;
+    const hp = g.body.hp;
     UndeadSys.drop(g, u);
-    expect(g.knight.hp).toBeLessThan(hp);
+    expect(g.body.hp).toBeLessThan(hp);
     expect(u.staggerT).toBe(0);
   });
 

@@ -15,7 +15,7 @@ for (const seed of seeds) {
   const ms = Date.now() - t0;
   console.log(`\n■ 種 ${seed}（${ms}ms）　${w.traits.map((t) => TRAITS[t].name).join('・')}`);
   console.log(`  土地：${w.terrain.shares().map((v, i) => `${BIOME_NAMES[i]} ${Math.round(v * 100)}%`).join('　')}　川 ${w.rivers.length}本`);
-  for (const s of g.settlements) console.log(`  集落：${s.name}（${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome]}）${s.id === g.boundSid ? '◆' : ''}`);
+  for (const s of g.settlements) console.log(`  集落：${s.name}（${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome]}）${s.id === g.homeSid ? '◆' : ''}`);
   const h = w.history;
   console.log(`  歴史：${h.yearsAgo}年前、${h.originName}から。崩れ方：${COLLAPSE_NAMES[h.collapse]}（${h.span}年）。戦い：${h.battle.name}　騎士：${h.knights.map((k) => `${k.title}${k.name}（${k.fate}）`).join('、')}`);
   for (const t of h.towns.slice().sort((a, b) => a.order - b.order)) console.log(`    ${t.order}. ${t.name}（${TOWN_KIND_NAMES[t.kind]}・${BIOME_NAMES[t.biome]}）${whenText(t)} ${t.cause}${t.home ? ' ←プレイヤーの集落' : ''}`);

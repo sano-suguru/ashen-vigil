@@ -48,7 +48,7 @@ function passable(g: Game, x: number, y: number): boolean {
 }
 
 export function update(g: Game, dt: number): void {
-  const k = g.knight;
+  const k = g.body;
   // 立っているアンデッドの位置（順番はそのまま。逃げる向きの足し合わせの順を変えないため）。
   const ux: number[] = [], uy: number[] = [];
   for (const u of g.undead) if (u.deadT <= 0) { ux.push(u.x); uy.push(u.y); }

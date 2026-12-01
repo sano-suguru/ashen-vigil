@@ -18,7 +18,7 @@ describe('保存と読み込み', () => {
     g.siteState[site.id].miasma = 60;
     breakAltar(g, site);
     expect(site.purified).toBe(true);
-    g.knight.gear.sword = 1;
+    g.body.gear.sword = 1;
     const pileI = g.world.piles.findIndex((p) => p.siteId === site.id);
     g.piles[pileI] = 0;
     const spot = findSpot(g, g.home, 'smithy')!;
@@ -27,12 +27,12 @@ describe('保存と読み込み', () => {
     b.tier = 2;
     const g2 = reload(g);
     expect(g2.world.sites[site.id].purified).toBe(true);
-    expect(g2.knight.gear.sword).toBe(1);
+    expect(g2.body.gear.sword).toBe(1);
     expect(g2.piles[pileI]).toBe(0);
     expect(Ex.smithyTier(g2, g2.home)).toBe(2);
   });
 
-  test('集落・場所・縛られた聖堂・住民・NPC の騎士が残り、落ちた集落の跡は廃村のまま', () => {
+  test('集落・場所・自分の集落の聖堂・住民・NPC の騎士が残り、落ちた集落の跡は廃村のまま', () => {
     const g = newGame();
     const camp = campOf(g);
     killAll(g, camp);
@@ -42,7 +42,7 @@ describe('保存と読み込み', () => {
     // S3-45
     expect(g2.settlements.length).toBe(g.settlements.length);
     expect(g2.world.sites.length).toBe(g.world.sites.length);
-    expect(g2.boundSid).toBe(g.boundSid);
+    expect(g2.homeSid).toBe(g.homeSid);
     expect(g2.residents.length).toBe(g.residents.length);
     expect(g2.npcs.length).toBe(g.npcs.length);
     // S3-46
@@ -75,7 +75,7 @@ describe('保存と読み込み', () => {
     const g2 = reload(g);
     expect(g2.loreSeen.length).toBe(g.loreSeen.length);
     expect(g2.sighted.length).toBe(g.sighted.length);
-    expect(g2.knight.relics).toEqual(g.knight.relics);
+    expect(g2.body.relics).toEqual(g.body.relics);
     expect(g2.settlements.every((s, i) => s.kind === g.settlements[i].kind)).toBe(true);
   });
 
@@ -125,12 +125,12 @@ describe('主人公の保存（§26・§29）', () => {
   test('騎士でない主人公も、保存して読み込むと同じ人に乗り移ったまま', () => {
     const g = new Game(12345, undefined, { birth: 'hunter' });
     const r = g.resident(g.heroRid)!;
-    g.knight.hp = 22;
+    g.body.hp = 22;
     r.skills = { ...r.skills, hunt: 41 };
     const g2 = reload(g);
     expect(g2.heroRid).toBe(r.id);
     expect(Hero.sworn(g2)).toBe(false);
-    expect(g2.knight.hp).toBe(22);
+    expect(g2.body.hp).toBe(22);
     expect(g2.resident(r.id)!.skills!.hunt).toBe(41);
     expect(g2.life.peers).toEqual(g.life.peers);
   });
@@ -144,7 +144,7 @@ describe('主人公の保存（§26・§29）', () => {
     expect(Hero.sworn(g2)).toBe(true);
     expect(r2.oathGear).toEqual(r.oathGear);
     expect(r2.distrustUntil).toBe(r.distrustUntil);
-    expect(g2.knight.gear).toEqual(g.knight.gear);
+    expect(g2.body.gear).toEqual(g.body.gear);
     for (const s of g.settlements) expect(Oath.swornCount(g2, g2.settlements[s.id])).toBe(Oath.swornCount(g, s));
   });
 });

@@ -201,7 +201,7 @@ describe('案内の文と助言（§31）', () => {
     const g2 = village();
     knight(g2);
     const other2 = g2.settlements.find((s) => s.id !== g2.home.id && !s.fallen)!;
-    const r2 = g2.rOf(g2.home).find((o) => o.age >= 15 && o.id !== g2.knight.rid)!;
+    const r2 = g2.rOf(g2.home).find((o) => o.age >= 15 && o.id !== g2.body.rid)!;
     expect(askToMove(g2, r2, other2)).toContain('騎士の後についてくる');
   });
 

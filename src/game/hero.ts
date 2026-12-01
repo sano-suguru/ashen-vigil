@@ -1,5 +1,5 @@
 // 主人公（設計書 §26）。世界に生まれた一人に「乗り移って」動かす。
-//   - 名前・家族・記録・年齢・技は乗り移った住民の物。体（位置・体力・スタミナ・武具・運ぶ物）は g.knight を主人公の体として使う。
+//   - 名前・家族・記録・年齢・技は乗り移った住民の物。体（位置・体力・スタミナ・武具・運ぶ物）は g.body を主人公の体として使う。
 //   - 乗り移った住民は、住民の自動の動き・仕事の割り当て・夜襲の的から外す（体の方が狙われる）。
 //   - 騎士（聖堂で誓いを立てた者。§29）も、ほかの人と同じく倒れればその場で死に、年を取り、腹が減り、病む。
 import type { Game } from './game';
@@ -19,12 +19,12 @@ import * as Npc from './npc';
 
 /** 乗り移っている住民。 */
 export function heroOf(g: Game): Resident | undefined {
-  const id = g.knight.rid;
+  const id = g.body.rid;
   return id == null ? undefined : g.resident(id);
 }
 
 export function isHero(g: Game, r: Resident): boolean {
-  return r.id === g.knight.rid;
+  return r.id === g.body.rid;
 }
 
 /** 主人公に家（住んでいる、落ちていない集落）があるか。ない主人公は、住み直す仲間に数え、時を流せない（§30）。 */
@@ -36,12 +36,12 @@ export function housed(g: Game): boolean {
 
 /** 家のない主人公が、生き残りの集落の柵の中に入った：その集落に身を寄せ、住民になる（§30）。 */
 function settleIn(g: Game, r: Resident): void {
-  const k = g.knight;
+  const k = g.body;
   const s = settlementAt(g, k.x, k.y, -20);
   if (!s) return;
   r.sid = s.id;
   r.homeId = null;
-  g.boundSid = s.id;
+  g.homeSid = s.id;
   g.residentsChanged();
   assignHomes(g, s);
   assignJobs(g, s);
@@ -84,7 +84,7 @@ export type WeaponKind = 'stick' | 'tool' | 'spear' | 'sword';
 
 /** 手にしている物（§26 F）：棒 0.4・仕事道具 0.7・槍 0.8・剣 1.0。 */
 export function weaponOf(g: Game): { kind: WeaponKind; mul: number } {
-  const k = g.knight;
+  const k = g.body;
   const r = heroOf(g);
   if (k.gear.sword > 0 || k.equip.sword) return { kind: 'sword', mul: 1 };
   if (!r || r.age < 15) return { kind: 'stick', mul: 0.4 };
@@ -112,13 +112,13 @@ function defaultKit(): Kit {
 
 /** 主人公が身に着けている物を、その人の持ち物として覚えておく（乗り移りを離れる時）。 */
 export function stashKit(g: Game, r: Resident): void {
-  const k = g.knight;
+  const k = g.body;
   r.kit = { gear: { ...k.gear }, relics: [...k.relics], equip: { ...k.equip } };
 }
 
 /** 住民に乗り移る。place なら体をその人の位置に置く。 */
 export function possess(g: Game, r: Resident, place = true): void {
-  const k = g.knight;
+  const k = g.body;
   const old = heroOf(g);
   if (old && old !== r && old.alive) {
     stashKit(g, old);
@@ -168,7 +168,7 @@ export function possess(g: Game, r: Resident, place = true): void {
   r.task = null;
   r.path = [];
   r.sayText = null;
-  if (r.sid >= 0) g.boundSid = r.sid;
+  if (r.sid >= 0) g.homeSid = r.sid;
   g.residentsChanged();
 }
 
@@ -176,7 +176,7 @@ export function possess(g: Game, r: Resident, place = true): void {
 export function refreshBody(g: Game): void {
   const r = heroOf(g);
   if (!r) return;
-  const k = g.knight;
+  const k = g.body;
   const body = bodyOf(r);
   if (body.hp === k.maxHp && body.stamina === k.maxStamina) return;
   const f = k.maxHp > 0 ? k.hp / k.maxHp : 1;
@@ -188,7 +188,7 @@ export function refreshBody(g: Game): void {
 
 /** 毎コマ：住民の記録の方を、体に合わせる。主人公は腹が減り、食べていれば少しずつ傷が癒える（騎士も同じ。§29）。 */
 export function update(g: Game, dt: number): void {
-  const k = g.knight;
+  const k = g.body;
   const r = heroOf(g);
   if (!r || !r.alive) return;
   checkShelter(g);
@@ -199,7 +199,7 @@ export function update(g: Game, dt: number): void {
   r.moving = k.moving;
   r.anim = k.anim;
   r.hp = Math.max(0, (k.hp / Math.max(1, k.maxHp)) * 100);
-  if (r.sid >= 0 && r.sid !== g.boundSid && !g.settlement(r.sid)?.fallen) g.boundSid = r.sid;
+  if (r.sid >= 0 && r.sid !== g.homeSid && !g.settlement(r.sid)?.fallen) g.homeSid = r.sid;
   noticeT -= dt;
   if (noticeT <= 0) { noticeT = 1; notice(g, r); }
   if (k.dead) return;
@@ -226,7 +226,7 @@ export function update(g: Game, dt: number): void {
 
 /** 自分の集落の中にいて、蓄えに食料があれば、勝手に食べる（運んでいる食料でもよい）。 */
 function autoEat(g: Game, r: Resident): void {
-  const k = g.knight;
+  const k = g.body;
   if ((k.carrying.food ?? 0) >= 1) {
     k.carrying.food! -= 1;
   } else {
@@ -245,9 +245,9 @@ function diedOf(g: Game, r: Resident, cause: string): void {
 /** いまの「自分の集落」（住んでいる集落。騎士は誓った集落に住む）。落ちていれば近くの集落。 */
 export function homeOf(g: Game): Settlement | undefined {
   const r = heroOf(g);
-  const s = g.settlement(r?.sid ?? g.boundSid);
+  const s = g.settlement(r?.sid ?? g.homeSid);
   if (s && !s.fallen) return s;
-  return nearestSettlement(g, g.knight.x, g.knight.y);
+  return nearestSettlement(g, g.body.x, g.body.y);
 }
 
 /** 主人公の家（休む・夜を明かす・時を流す所。騎士も自分の家。§29）。 */
@@ -260,7 +260,7 @@ export function restPlace(g: Game): { x: number; y: number; id: number } | undef
 
 /** 主人公が死んだ（residents.die から）。体を倒し、運んでいた物を落とし、振り返りを待つ（§26 C）。 */
 export function ended(g: Game, r: Resident, cause: string): void {
-  const k = g.knight;
+  const k = g.body;
   stashKit(g, r);
   if (!k.dead) {
     k.dead = true;
@@ -285,7 +285,7 @@ export function ended(g: Game, r: Resident, cause: string): void {
 
 /** 家に籠もる（夜は朝まで）。 */
 export function shelter(g: Game, buildingId: number): void {
-  const k = g.knight;
+  const k = g.body;
   const r = heroOf(g);
   const b = g.building(buildingId);
   if (!r || !b) return;
@@ -299,7 +299,7 @@ export function shelter(g: Game, buildingId: number): void {
 
 /** 家から出る（朝になった・家が破られた）。 */
 export function unshelter(g: Game): void {
-  const k = g.knight;
+  const k = g.body;
   if (k.inside == null) return;
   const b = g.building(k.inside);
   const r = heroOf(g);
@@ -315,7 +315,7 @@ export function unshelter(g: Game): void {
 
 /** 籠もっている家が破られたら、外へ放り出される。 */
 export function checkShelter(g: Game): void {
-  const k = g.knight;
+  const k = g.body;
   if (k.inside == null) return;
   const b = g.building(k.inside);
   if (!b || b.broken || b.hp <= 0) {
@@ -342,7 +342,7 @@ export function marked(r: Resident, key: string): number {
 let noticeT = 0;
 /** 一秒ごと：初めて訪ねた集落、同じ季節に生まれた者との出会いを覚える。 */
 function notice(g: Game, r: Resident): void {
-  const k = g.knight;
+  const k = g.body;
   if (k.dead) return;
   const s = g.settlements.find((o) => !o.fallen && inRing(o, k.x, k.y, 20));
   if (s && !marked(r, `v${s.id}`)) {
