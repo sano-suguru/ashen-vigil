@@ -332,7 +332,8 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
   }
   if (!r.task || (r.task.kind !== 'home' && r.task.kind !== 'flee')) {
     const s = shelterOf(g, r);
-    if (!s) return;
+    // 籠もる所がなければ、その場に留まる（歩く姿のまま止まらない）。
+    if (!s) { r.moving = false; r.state = 'idle'; return; }
     setTask(r, 'home', s.doorX, s.doorY, s.id);
   }
   const t = r.task!;

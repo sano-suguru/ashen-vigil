@@ -2,7 +2,7 @@
 // 長く近づけなければ諦める・建物や柵をすり抜けない・戸口には入れる・うろつく行き先は立てる所から選ぶ。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
-import type { Resident } from '../../src/game/types';
+import type { Resident, Task } from '../../src/game/types';
 import { GRID_W, CELL } from '../../src/game/constants';
 import { residentPassable, standCell, N_BUILDING } from '../../src/world/nav';
 import { isStanding } from '../../src/game/buildings';
@@ -184,9 +184,10 @@ describe('人の歩き方（§31）', () => {
       r.satiety = 100;
       r.inside = null;
       g.update(STEP, null);
-      if (r.task?.kind === 'wander') {
+      const t = r.task as Task | null;
+      if (t?.kind === 'wander') {
         n++;
-        if (!Residents.canStand(g, r.task.x, r.task.y)) bad++;
+        if (!Residents.canStand(g, t.x, t.y)) bad++;
         r.task = null;
       }
     }
