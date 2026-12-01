@@ -26,6 +26,7 @@ import type { ModelName } from '../art/models';
 import { pileLeft, load, carryMax } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
 import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
+import { SteadyFacing } from './facing';
 
 export class Camera {
   x = 0;
@@ -176,6 +177,10 @@ export class Renderer {
   private frameLights: LightSource[] = [];
   private frameDk = 0;
   private game: Game | null = null;
+  /** 描く向きを落ち着かせる（斜めに歩く時の、左と背中の細かな行き来を抑える）。 */
+  private facing = new SteadyFacing();
+  /** 今の描画の時刻（秒）。 */
+  private now = 0;
   private lastTime = 0;
   /** fps の表示。 */
   showFps = false;
@@ -277,6 +282,7 @@ export class Renderer {
     cam.y += sy / cam.zoom;
     const realDt = Math.min(0.05, Math.max(0, ex.time - this.lastTime));
     this.lastTime = ex.time;
+    this.now = ex.time;
     let dk = darkness(g.clock);
     if (g.weather === 'storm') dk = Math.min(1, dk + 0.08);
     this.frameDk = dk;
@@ -725,7 +731,9 @@ export class Renderer {
         draw: () => {
           if (a.state !== 'down') this.shadow(a.x, a.y, a.kind === 'rabbit' ? 3 : 6, 0.25);
           const pose = a.state === 'down' ? 'down' : a.state;
-          this.drawSprite(animalSprite(a.kind, cam.dirOf(DIR_ANGLE[a.dir]), pose, Math.floor(a.anim)), a.x, a.y);
+          const frame = Math.floor(a.anim);
+          const dir = this.facing.dir(a, a.dir, pose === 'walk' || pose === 'run', frame, this.now);
+          this.drawSprite(animalSprite(a.kind, cam.dirOf(DIR_ANGLE[dir]), pose, frame), a.x, a.y);
         },
       });
     }
@@ -862,7 +870,8 @@ export class Renderer {
     this.shadow(r.x, r.y, r.age < 15 ? 3.5 : 5);
     const pose = r.state === 'fight' && r.attackT > 0 ? 'attack' : r.state === 'work' ? 'work' : r.moving ? 'walk' : 'idle';
     const frame = pose === 'attack' ? Math.min(2, Math.floor(r.attackT / 0.15)) : Math.floor(r.anim);
-    this.drawSprite(residentSprite(r.look, this.cam.dirOf(DIR_ANGLE[r.dir]), pose, frame, r.infectedDay != null), r.x, r.y, 0, 1, r.hurtT > 0);
+    const dir = this.facing.dir(r, r.dir, pose === 'walk', frame, ex.time);
+    this.drawSprite(residentSprite(r.look, this.cam.dirOf(DIR_ANGLE[dir]), pose, frame, r.infectedDay != null), r.x, r.y, 0, 1, r.hurtT > 0);
     // 頭上の物は頭の上から積む（大人・子ども・老人で背丈が違う）：運ぶ荷 → 体力 → 見守りの印。
     let zt = residentTopOf(r) + 3;
     if (r.carrying) {
@@ -965,7 +974,8 @@ export class Renderer {
     const z = u.kind === 'crow' && !dead ? (u.fly ?? 0) : u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : u.hang && !dead ? 12 + ((u.dropT ?? 0) > 0 ? Math.sin(time * 40) * 0.6 : 0) : 0;
     const boss = u.boss ? bossLook(u.boss) : null;
     const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
-    let sp = rr ? risenSprite(rr.look, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame) : undeadSprite(u.kind, this.cam.dirOf(DIR_ANGLE[u.dir]), pose, frame, u.variant);
+    const dir = this.cam.dirOf(DIR_ANGLE[this.facing.dir(u, u.dir, pose === 'walk' && u.moving && !dead, frame, time)]);
+    let sp = rr ? risenSprite(rr.look, dir, pose, frame) : undeadSprite(u.kind, dir, pose, frame, u.variant);
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる

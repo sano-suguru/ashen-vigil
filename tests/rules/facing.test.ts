@@ -1,0 +1,80 @@
+// 描く向きを落ち着かせる（src/render/facing.ts）。
+// 流れ場に沿って斜めに歩くと、動きはほぼ 45°（4 方向のちょうど境目）になり、ときどき 1 コマだけ跳ねる。
+// 規則の向き（u.dir）はそのまま変わってよいが、描く向きが左と背中を細かく行き来してはいけない。
+import { describe, expect, test } from 'vitest';
+import type { Dir } from '../../src/art/pixels';
+import { steadyDir, FACE_HOLD, type FaceState } from '../../src/render/facing';
+import * as UndeadSys from '../../src/game/undead';
+import { newGame, run, noRaids, jumpToDusk, STEP } from '../helpers/game';
+
+/** 向きの並びを描く向きへ通す。frameOf(t) は歩きのコマ。返すのは描く向きの並び。 */
+function shown(dirs: Dir[], dt: number, walking = true, frameOf = (t: number) => Math.floor(t * 4)): Dir[] {
+  let st: FaceState | undefined;
+  return dirs.map((d, i) => (st = steadyDir(st, d, walking, frameOf(i * dt), i * dt)).dir);
+}
+
+/** 切り替わりの回数と、そのうち 0.5 秒以内に元の向きへ戻った回数。 */
+function flips(seq: Dir[], dt: number): { switches: number; back: number } {
+  let switches = 0, back = 0, prev = -1, lastT = -1e9;
+  for (let i = 1; i < seq.length; i++) {
+    if (seq[i] === seq[i - 1]) continue;
+    switches++;
+    if (seq[i] === prev && i * dt - lastT < 0.5) back++;
+    prev = seq[i - 1];
+    lastT = i * dt;
+  }
+  return { switches, back };
+}
+
+describe('描く向き', () => {
+  const dt = 1 / 60;
+
+  test('斜めに歩いて 1 コマだけ向きが跳ねても、描く向きは変わらない', () => {
+    // 左（1）へ歩きながら、0.3 秒ごとに 1 コマだけ背中（3）へ跳ねる。5 秒。
+    const dirs = Array.from({ length: 300 }, (_, i) => (i % 18 === 9 ? 3 : 1) as Dir);
+    expect(flips(dirs, dt).back).toBeGreaterThan(10);
+    const out = shown(dirs, dt);
+    expect(flips(out, dt).switches).toBe(0);
+    expect(out.every((d) => d === 1)).toBe(true);
+  });
+
+  test('本当に向きを変えたら、少し遅れて描く向きも変わる', () => {
+    // 1 秒で左から背中へ向きを変える。歩きのコマが変わらなくても FACE_HOLD 秒で追いつく。
+    const dirs = Array.from({ length: 180 }, (_, i) => (i < 60 ? 1 : 3) as Dir);
+    for (const frameOf of [(t: number) => Math.floor(t * 4), () => 0]) {
+      const out = shown(dirs, dt, true, frameOf);
+      const at = out.indexOf(3);
+      expect(at).toBeGreaterThan(60);
+      expect((at - 60) * dt).toBeLessThanOrEqual(FACE_HOLD + dt);
+      expect(out.slice(at).every((d) => d === 3)).toBe(true);
+    }
+  });
+
+  test('歩いていない時（立ち止まる・攻撃する）は、すぐその向きになる', () => {
+    const dirs: Dir[] = [1, 1, 3, 3, 2];
+    expect(shown(dirs, dt, false)).toEqual(dirs);
+  });
+
+  test('夜に集落へ斜めに歩いてくる屍者でも、描く向きはすぐには戻らない', () => {
+    const g = newGame();
+    noRaids(g);
+    jumpToDusk(g);
+    // 集落の斜め（北西）に屍者を置き、歩かせる（書いた時は、u.dir は 12 秒で 10 回切り替わり、5 回すぐ戻っていた）。
+    const u = UndeadSys.spawn(g, 'zombie', g.home.x - 330, g.home.y - 330, -1);
+    u.sid = g.home.id;
+    const raw: Dir[] = [], out: Dir[] = [];
+    let st: FaceState | undefined, t = 0;
+    run(g, 12, {
+      each: () => {
+        t += STEP;
+        if (u.deadT > 0 || !u.moving) return;
+        raw.push(u.dir);
+        st = steadyDir(st, u.dir, true, Math.floor(u.anim * 4), t);
+        out.push(st.dir);
+      },
+    });
+    expect(out.length).toBeGreaterThan(60);
+    expect(flips(out, STEP).back).toBe(0);
+    expect(flips(out, STEP).switches).toBeLessThanOrEqual(flips(raw, STEP).switches);
+  });
+});
