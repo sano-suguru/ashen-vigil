@@ -10,8 +10,8 @@ const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const PALE = 0xefe6d0, DEEP = 0x1a120e;
 const mx = (a: number, b: number, t: number) => { const ch = (s: number) => Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t); return (ch(16) << 16) | (ch(8) << 8) | ch(0); };
 const rp = (c: number, hi = 0.22, lo = 0.34): Ramp => [mx(c, PALE, hi), c, mx(c, DEEP, lo), mx(c, DEEP, 0.6)];
-const HIDE = 1, BONE = 2, FLESH = 3, EYE = 4, TACK = 5, ROT1 = 6, ROT2 = 7, ROT3 = 8, ROT4 = 9, HOLE = 10, RUST = 11, FEATHER = 12, SHAFT = 13, SLIT = 14, HOOF = 15;
-const MATS: Mat[] = [];
+export const HIDE = 1, BONE = 2, FLESH = 3, EYE = 4, TACK = 5, ROT1 = 6, ROT2 = 7, ROT3 = 8, ROT4 = 9, HOLE = 10, RUST = 11, FEATHER = 12, SHAFT = 13, SLIT = 14, HOOF = 15;
+export const MATS: Mat[] = [];
 MATS[HIDE] = { r: rp(0x363234, 0.24, 0.34) };
 MATS[BONE] = { r: rp(0xa59c82, 0.28, 0.34) };
 MATS[FLESH] = { r: rp(0x6e2a24, 0.18, 0.32) };
@@ -27,6 +27,8 @@ MATS[FEATHER] = { r: rp(0xd8d0b8, 0.2, 0.3) };
 MATS[SHAFT] = { r: rp(0x5e452a) };
 MATS[SLIT] = { r: R(0x0e0a08, 0x0e0a08, 0x0e0a08, 0x0e0a08), flat: 0x0e0a08 };
 MATS[HOOF] = { r: rp(0x2a2522, 0.2, 0.3) };
+export const GUM = 16;
+MATS[GUM] = { r: rp(0x7a3a34, 0.18, 0.3) }; // 屍犬のむき出しの歯茎
 
 export type HsPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
 export const HS_POSES: [HsPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
@@ -211,7 +213,7 @@ function build(g: Rig, r: number, f: number): Model {
 }
 
 /** 皮の腐れの斑（灰緑・紫・茶）と小さな穴。part の皮のボクセルだけ。 */
-function rot(m: Model, part: Part): void {
+export function rot(m: Model, part: Part): void {
   const r = m.r;
   for (let i = 0; i < m.mat.length; i++) {
     if (m.mat[i] !== HIDE || m.part[i] !== part) continue;
@@ -223,8 +225,8 @@ function rot(m: Model, part: Part): void {
 }
 
 /** 横倒し：右の脇腹（-x）を上へ、左を地に。脚は横へ投げ出される。 */
-function onSide(src: Model): Model {
-  const out = new Model(src.r, MATS, src.w / 2 / src.r, 14);
+export function onSide(src: Model): Model {
+  const out = new Model(src.r, src.mats, src.w / 2 / src.r, 14);
   let xmax = -1;
   for (let k = 0; k < src.h; k++) for (let j = 0; j < src.d; j++) for (let i = 0; i < src.w; i++) if (src.mat[src.idx(i, j, k)]) xmax = Math.max(xmax, i);
   const zc = Math.round(9 * src.r);
