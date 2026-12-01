@@ -852,18 +852,22 @@ export class Renderer {
     const pose = r.state === 'fight' && r.attackT > 0 ? 'attack' : r.state === 'work' ? 'work' : r.moving ? 'walk' : 'idle';
     const frame = pose === 'attack' ? Math.min(2, Math.floor(r.attackT / 0.15)) : Math.floor(r.anim);
     this.drawSprite(residentSprite(r.look, this.cam.dirOf(DIR_ANGLE[r.dir]), pose, frame, r.infectedDay != null), r.x, r.y, 0, 1, r.hurtT > 0);
+    // 頭上の物は頭の上から積む（大人・子ども・老人で背丈が違う）：運ぶ荷 → 体力 → 見守りの印。
+    let zt = residentTopOf(r) + 3;
     if (r.carrying) {
-      const s = this.cam.toScreen(r.x, r.y, 33);
+      const s = this.cam.toScreen(r.x, r.y, zt + 1);
+      zt += 6;
       const col = r.carrying.res === 'wood' ? '#7a5a3a' : r.carrying.res === 'stone' ? '#8a8a84' : '#9c8040';
       this.ctx.fillStyle = col;
       this.ctx.fillRect(s.x - 2.5 * this.cam.zoom, s.y - 2.5 * this.cam.zoom, 5 * this.cam.zoom, 4 * this.cam.zoom);
     }
     if (r.hp < 60) {
-      const s = this.cam.toScreen(r.x, r.y, 35);
+      const s = this.cam.toScreen(r.x, r.y, zt);
+      zt += 3;
       this.bar(s.x, s.y, 10 * this.cam.zoom, r.hp / 100, '#7a3b2a', '#a85a40');
     }
     if (ex.tracked === r.id) {
-      const s = this.cam.toScreen(r.x, r.y, 39);
+      const s = this.cam.toScreen(r.x, r.y, zt + 1);
       const ctx = this.ctx, z = this.cam.zoom;
       ctx.fillStyle = '#c8a860';
       ctx.beginPath();
@@ -1155,7 +1159,7 @@ export class Renderer {
     for (const r of g.residents) {
       if (!r.alive || !r.sayText || r.inside != null) continue;
       if (r.sayT < 0.25) continue;
-      const s = cam.toScreen(r.x, r.y, 37);
+      const s = cam.toScreen(r.x, r.y, residentTopOf(r) + 6);
       const tw = Math.ceil(ctx.measureText(r.sayText).width);
       const w = tw + 10 * u, h = 20 * u;
       const bx = Math.round(s.x - w / 2);
@@ -1368,6 +1372,10 @@ export class Renderer {
 /** 特別な場所の祭壇の主の見た目。 */
 /** 絵の足元から、いちばん上の描かれた点までの高さ（ドット）。絵ごとに一度だけ数える。 */
 const topCache = new WeakMap<HTMLCanvasElement, number>();
+/** 住民の頭の高さ。立ち姿の絵で測る（振り上げた道具でコマごとに跳ねないように）。 */
+function residentTopOf(r: Resident): number {
+  return spriteTop(residentSprite(r.look, 0, 'idle', 0, r.infectedDay != null));
+}
 function spriteTop(sp: Sprite): number {
   const hit = topCache.get(sp.canvas);
   if (hit != null) return hit;
