@@ -9,7 +9,7 @@ export const PANTS = [0x3a3029, 0x302e2c, 0x3a352b, 0x2c3038];
 const GREY_HAIR = 0xb9b4aa;
 
 export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'none';
-export interface Look { sex: 'm' | 'f'; age: 'adult' | 'child' | 'elder'; job: Job; hair: number; skin: number; cloth: number; sick?: boolean; risen?: boolean }
+export interface Look { sex: 'm' | 'f'; age: 'adult' | 'child' | 'elder'; job: Job; hair: number; skin: number; cloth: number; sick?: boolean; risen?: boolean; zombie?: boolean }
 
 // 素材の番号（0 は空き）。
 export const SKIN = 1, SKIN_SH = 2, HAIR = 3, CLOTH = 4, CLOTH_D = 5, PANTS_M = 6, BOOTS = 7, BELT = 8, STRAW = 9, STRAW_D = 10, WOOD = 11, IRON = 12, BUCKLE = 14;
@@ -28,7 +28,7 @@ export interface Garb3 {
   skirt: boolean;
   hair: 'short' | 'long' | 'bun' | 'bald';
   beard: boolean;
-  belt: 'leather' | 'rope';
+  belt: 'leather' | 'rope' | 'none';
   hat: 'straw' | 'scarf' | 'hood' | 'cowl' | 'cap' | 'kettle' | 'brim' | 'none';
   /** 頭巾・帽子の色。 */
   hatCol?: number;
@@ -64,6 +64,7 @@ export function garbOf(l: Look): Garb3 {
     hair: fem ? (l.hair % 2 === 0 ? 'long' : 'bun') : elder && l.hair % 2 === 0 ? 'bald' : 'short',
   };
   if (elder && fem) g.capelet = SHAWL; // 老いた女は肩掛け
+  if (l.zombie) { g.sleeve = 'skin'; g.belt = 'none'; g.skirt = false; return g; } // 屍者（pixels.ts の ZOMBIE_G）：むき出しの腕・帯なし
   switch (job) {
     case 'farmer': g.hat = 'straw'; break;
     case 'gatherer': g.sleeve = 'skin'; g.belt = 'rope'; g.coil = true; break; // むき出しの腕・肩に担ぐ斧・腰の縄
@@ -146,6 +147,14 @@ export function matsOf(l: Look): Mat[] {
   if (G.shirt != null) setPair(M, SHIRT, G.shirt, 0.22, 0.34);
   M[SHAWL] = { r: ramp(0x37333a, 0.2, 0.3) };
   M[SHAWL_D] = { r: ramp(mix(0x37333a, 0x1a120e, 0.3), 0.2, 0.3) };
+  if (l.zombie) {
+    // 屍者（pixels.ts の ZOMBIE_G）：灰緑の肌・暗い髪・ぼろの上着・暗いズボンと長靴。
+    M[SKIN] = { r: ramp(0x7b8868, 0.2, 0.32) }; M[SKIN_SH] = { r: ramp(mix(0x7b8868, 0x1a120e, 0.3), 0.15, 0.3) };
+    M[HAIR] = { r: ramp(0x3a3129) }; M[HAIR_D] = { r: ramp(mix(0x3a3129, 0x1a120e, 0.25)) };
+    M[CLOTH] = { r: ramp(0x57503f) }; M[CLOTH_D] = { r: ramp(mix(0x57503f, 0x1a120e, 0.18)) };
+    M[PANTS_M] = { r: ramp(0x433f39) }; M[BOOTS] = { r: ramp(0x352c26) };
+    M[SHIRT] = M[CLOTH]; M[SHIRT_D] = M[CLOTH_D];
+  }
   if (l.risen) {
     // 起き上がった住民（pixels.ts の risenSprite）：肌は屍者の肌へ 7 割、服は屍者のぼろの色へ 3 割 5 分寄せる。
     const zs = ramp(0x7b8868, 0.2, 0.32), zr = ramp(0x57503f);

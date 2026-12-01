@@ -87,6 +87,8 @@ const corpseEntry: Entry = {
   flat: true,
 };
 
+// 屍者：大人の男の体に、屍者の色・起き上がった者の傷み・屍者の姿（pixels.ts の ZOMBIE_G・RIG_ZOMBIE）。
+const ZOMBIE: Look = { sex: 'm', age: 'adult', job: 'none', hair: 0, skin: 0, cloth: 0, zombie: true, risen: true };
 const risenEntry = (name: string, look: Look): Entry => ({
   name,
   poses: [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]],
@@ -127,6 +129,13 @@ export const ENTRIES: Record<string, Entry> = {
   },
   ...Object.fromEntries(Object.entries(LOOKS).map(([k, [name, look]]) => [k, resEntry(name, look)])),
   corpse: corpseEntry,
+  zombie: {
+    name: '屍者',
+    poses: [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]],
+    model: (p, f, r) => resident(ZOMBIE, p as never, f, r),
+    sprite: (d, p, f) => undeadSprite('zombie', d, p as UndeadPose, f),
+    poseName: UNDEAD_POSE,
+  },
   'knight-corpse': {
     name: '騎士の亡骸',
     poses: [['down', 1]],

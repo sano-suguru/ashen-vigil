@@ -575,6 +575,7 @@ function robe(c: Ctx): void {
 export function beltOf(c: Ctx): boolean {
   const { m, l, T, Ti, belt, fem, G } = c;
   if (isOld(l)) return false;
+  if (G.belt === 'none') return true;
   // 帯の輪の大きさ：女はスカートの腰、男は上着の腰。
   if (c.kid) {
     // 子どもの細い革の帯と留め金（男の子と同じ）。
