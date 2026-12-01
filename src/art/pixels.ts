@@ -25,7 +25,7 @@ export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' 
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type KnightPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
 export type ResidentPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
-export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart';
+export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell';
 /** 土地ごとの変わり種（設計書 §19）：溺れ屍・灰被り・凍え屍・枝絡み。 */
 export type UndeadVariant = 'drowned' | 'ashen' | 'frost' | 'thorn';
 export type UndeadPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
@@ -2607,6 +2607,69 @@ function drawCart(b: Buf, v: View, pose: UndeadPose, f: number): void {
   });
 }
 
+// 弔い鐘（設計書 §28）：墓所の小さな鐘楼から落ちた古い鐘が、朽ちた木の櫓に吊られている。綱はなく、舌がひとりでに揺れる。
+// 鐘は錆びて緑青を吹き、口の縁は欠け、ひびが一本走る。足元には骨が散る。高さ 34 ほど。
+const BELL_METAL = ramp('#55634f', 0.26, 0.4);
+const BELL_RUST = ramp('#6a4630', 0.2, 0.34);
+
+function drawBell(b: Buf, v: View, pose: UndeadPose, f: number): void {
+  const W = CART_WOOD, M = BELL_METAL, Bn = BONE;
+  if (pose === 'down') {
+    // 崩れ落ちた櫓と、割れて横倒しの鐘
+    part(b, (t) => {
+      t.line(-14, -2, 6, -4, W[2]); t.line(-6, -1, 13, -3, W[1]); t.line(-10, -3, -2, -9, W[2]);
+      t.ell(2, -5, 5, 4, (x, y) => (x === 1 || (x === 3 && y < -5) ? SLIT : y < -6 ? M[0] : hash(x, y, 191) < 0.25 ? BELL_RUST[1] : M[1]));
+      t.vl(7, -8, -2, M[2]); // 口の縁
+      for (const [x, y] of [[-12, 0], [-8, 1], [10, 0], [12, -1]] as const) t.p(x, y, Bn[1]);
+    });
+    return;
+  }
+  // 揺れ：予兆の間、吊り元を軸に左右へ
+  const ang = pose === 'attack' ? [-0.28, 0, 0.28, 0][wrap(f, 4)] : 0;
+  const side = v === 1;
+  const px = side ? 5 : 12; // 柱の開き（横からは狭く見える）
+  part(b, (t) => {
+    // 奥の柱（横向きの時だけ、もう一組が暗く見える）
+    if (side) { t.line(-px + 2, 0, -2, -31, W[3]); t.line(px + 2, 0, 4, -31, W[3]); }
+    // 櫓：開いた二本の柱と、梁。腐れて黒ずみ、ささくれている
+    const tx = side ? 3 : 5;
+    t.line(-px - 3, 0, -tx, -31, W[2]); t.line(-px - 2, 0, -tx + 1, -31, W[1]);
+    t.line(px + 3, 0, tx, -31, W[2]); t.line(px + 2, 0, tx - 1, -31, W[1]);
+    t.hl(-tx - 3, tx + 3, -32, W[0]); t.hl(-tx - 3, tx + 3, -31, W[2]); t.p(-tx - 4, -32, W[3]); t.p(tx + 4, -31, W[3]);
+    if (!side) t.line(-px + 1, -10, px - 1, -10, W[3]); // 貫き
+    // 足元に散る骨と、黒ずんだ土
+    for (const [x, y] of [[-10, 0], [-6, 1], [7, 0], [11, 1], [3, 2]] as const) t.p(x, y, Bn[hash(x, y, 193) < 0.5 ? 1 : 2]);
+    t.p(-7, 0, Bn[0]); t.p(8, -1, Bn[2]);
+  });
+  part(b, (t) => {
+    // 鐘：吊り元（0, -30）を軸に揺れる。上はすぼまり、口は広がる
+    const ox = 0, oy = -30;
+    const at = (x: number, y: number, c: Col) => {
+      const dy = y - oy;
+      t.p(Math.round(ox + x * Math.cos(ang) - dy * Math.sin(ang)), Math.round(oy + x * Math.sin(ang) + dy * Math.cos(ang)), c);
+    };
+    // 鐘の形：丸い頭、まっすぐな胴、口で広がる（上から一行ずつの半幅）
+    const HW = [2, 3, 4, 4, 4, 4, 4, 4, 5, 5, 6, 7, 7];
+    for (let i = 0; i < HW.length; i++) {
+      const y = -29 + i, hw = HW[i];
+      for (let x = -hw; x <= hw; x++) {
+        let c = x <= -hw + 1 ? M[0] : x >= hw - 1 ? M[2] : M[1];
+        if (i === 0 && Math.abs(x) === hw) c = M[2];
+        if (i === 8) c = x <= -hw + 1 ? M[0] : M[0]; // 胴の帯（明るい筋）
+        if (i !== 8 && hash(x, y, 195) < 0.12) c = BELL_RUST[1]; // 錆
+        if (i === HW.length - 1) c = Math.abs(x) <= hw - 1 ? (x === 2 ? SLIT : M[3]) : M[2]; // 口の縁（一か所欠ける）
+        at(x, y, c);
+      }
+    }
+    at(0, -30, IRON[2]); at(-1, -30, IRON[3]); at(1, -30, IRON[3]); // 吊り金具
+    for (let y = -27; y <= -21; y++) at(Math.round((y + 27) * 0.4) - 1, y, SLIT); // 一本のひび
+    // 舌：口の下にのぞき、鐘より遅れて揺れる
+    const tx = Math.round(Math.sin(-ang * 1.6) * 3);
+    t.p(tx, -16, IRON[2]); t.p(tx, -15, IRON[3]);
+    at(-2, -26, HORSE_GLOW); // 鈍い照り（緑がかって光る）
+  });
+}
+
 /** 吊られ屍の装い（屍者の装いを、首を吊られた肌の色にしたもの）。 */
 function hangG(): Garb {
   return { ...ZOMBIE_G, skin: HANG_SKIN, sleeve: HANG_SKIN, hair: ramp('#2a2626') };
@@ -2785,6 +2848,8 @@ export function undeadSprite(kind: UndeadKind, dir: Dir, pose: UndeadPose, frame
     drawCrow(b, v, pose, f);
   } else if (kind === 'cart') {
     drawCart(b, v, pose, f);
+  } else if (kind === 'bell') {
+    drawBell(b, v, pose, f);
   } else if (kind === 'hanged') {
     const g = hangG();
     if (pose === 'down') lieDown(b, (s) => drawHuman(s, g, { ...RIG_ZOMBIE, stoop: 0 }, 0, basePose(), false), dir === 2 || dir === 3);
