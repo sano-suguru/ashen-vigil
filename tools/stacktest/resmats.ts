@@ -17,7 +17,7 @@ export const APRON = 15, APRON_D = 16, SCARF = 17, SCARF_D = 18, ROPE = 19, HERB
 // 務めの装い（採集人から先）。上着の色を務めの色に替える時は SHIRT・SHIRT_D を使う（CLOTH はいつも服の色）。
 export const SHIRT = 23, SHIRT_D = 24, ROPE_D = 25, HAIR_D = 26, IRON_D = 27, LEATHER = 28, LEATHER_D = 29, LINEN = 30, LINEN_D = 31;
 export const HOOD = 32, HOOD_D = 33, GOLD = 34, BRONZE = 35, HOT = 36, EMBER = 37, SMOKE = 38, STRING = 39, CAPE = 40, CAPE_D = 41;
-export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46;
+export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46, STICK_W = 47;
 
 /** 務めの装い。pixels.ts の lookGarb と同じ選び方。 */
 export interface Garb3 {
@@ -46,6 +46,8 @@ export interface Garb3 {
   broad?: boolean;
   /** 腰の道具袋（大工）。 */
   pouch?: boolean;
+  /** 背負子（行商人）。 */
+  pack?: boolean;
   /** 背の矢筒（狩人）。 */
   quiver?: boolean;
 }
@@ -66,6 +68,7 @@ export function garbOf(l: Look): Garb3 {
     case 'priest': g.robe = true; g.shirt = 0x57544f; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'cowl'; g.hatCol = 0x57544f; g.symbol = true; g.belt = 'rope'; break;
     case 'watchman': g.shirt = 0x6e6349; g.sleeve = 'shirt'; g.quilt = true; g.hat = 'kettle'; g.skirt = false; break; // 綿入れ・鍋兜・槍
     case 'gravekeeper': g.robe = true; g.shirt = 0x2e2b30; g.sleeve = 'shirt'; g.skirt = false; g.hat = 'hood'; g.hatCol = 0x2e2b30; g.belt = 'rope'; break; // 黒い長衣と頭巾・鋤
+    case 'peddler': g.pack = true; g.hat = 'brim'; g.hatCol = 0x3b3a37; break; // 平たいつばの旅の帽子・背負子・杖
     case 'hunter': g.hat = 'hood'; g.hatCol = 0x4d5338; g.quiver = true; break; // 緑の頭巾・背の矢筒・左手の弓
     default: break;
   }
@@ -110,6 +113,7 @@ export function matsOf(l: Look): Mat[] {
   M[EMBER] = { r: ramp(0xf08a40), flat: 0xf08a40, glow: true }; // 香炉の火
   M[SMOKE] = { r: ramp(0xc8c4b8), dither: true };
   M[STRING] = { r: ramp(0xd8d0b8, 0.2, 0.25) }; // 弓の弦
+  M[STICK_W] = { r: ramp(mix(0x7a5a37, 0xefe6d0, 0.18)) }; // 杖：服に埋もれないよう明るい木
   M[FEATHER] = { r: ramp(0xb8b0a0, 0.2, 0.3) }; // 矢羽
   // 上着の色：務めの色があればそれ、なければ服の色。
   M[SHIRT] = M[CLOTH]; M[SHIRT_D] = M[CLOTH_D];
