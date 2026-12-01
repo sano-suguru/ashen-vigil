@@ -322,7 +322,7 @@ export class Renderer {
       }).filter((t) => t.x > -t.r && t.y > -t.r && t.x < this.canvas.width + t.r && t.y < this.canvas.height + t.r);
       const rainy = g.weather === 'rain' || g.weather === 'storm';
       this.post!.render(this.canvas, this.lightCv, this.emisCv, {
-        dk, time: ex.time, focus: clamp(ks.y / this.canvas.height, 0.05, 0.95), dof: 1,
+        dk, time: ex.time, focus: clamp(ks.y / this.canvas.height, 0.05, 0.95), dof: 0.7,
         fog: (g.weather === 'fog' ? 2.4 : rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
         fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.ash * 0.7),
         camX: cam.x / 260, camY: (cam.y / 260) * SQ, taint, flash: g.lightning * 0.6,
@@ -377,7 +377,7 @@ export class Renderer {
     const mixc = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t) as [number, number, number];
     const winter = seasonOf(g.clock.day) === 3;
     const day = winter ? [0.96, 0.98, 1.02] : [1, 0.99, 0.95];
-    const dusk = [0.92, 0.62, 0.46], night = [0.1, 0.12, 0.22];
+    const dusk = [0.92, 0.62, 0.46], night = [0.3, 0.35, 0.52];
     let c = dk < 0.45 ? mixc(day, dusk, dk / 0.45) : mixc(dusk, night, Math.min(1, (dk - 0.45) / 0.55));
     // 深い森は暗く、灰の荒野は昼も灰色にくすむ。
     if (this.atmo.dark > 0) c = mixc(c, [c[0] * 0.55, c[1] * 0.58, c[2] * 0.62], this.atmo.dark * (1 - dk));
@@ -1422,7 +1422,7 @@ export class Renderer {
     const sc = W / this.canvas.width;
     dc.globalCompositeOperation = 'source-over';
     dc.clearRect(0, 0, W, H);
-    dc.fillStyle = `rgba(6,7,13,${dk * 0.94})`;
+    dc.fillStyle = `rgba(4,8,26,${dk * 0.8})`;
     dc.fillRect(0, 0, W, H);
     dc.globalCompositeOperation = 'destination-out';
     const lights = lightSources(g);

@@ -66,7 +66,7 @@ const FS: Record<string, string> = {
       vec2 sv = vec2(uv.x, 1. - uv.y);
       vec2 px = sv * res;
       // 被写界深度：騎士の高さから上下に離れるほど、ぼかした絵へ寄せる。
-      float coc = smoothstep(0.12, 0.44, abs(sv.y - focus)) * dof;
+      float coc = smoothstep(0.22, 0.6, abs(sv.y - focus)) * dof;
       vec3 sharp = texture2D(scene, uv).rgb * (texture2D(light, uv).rgb * 2.0 + flash) + texture2D(emis, uv).rgb;
       vec3 c = mix(sharp, texture2D(soft, uv).rgb, coc);
       // 光のにじみ。
