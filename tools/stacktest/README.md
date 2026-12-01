@@ -18,8 +18,9 @@
 | 骸骨兵 | `skeleton.ts` | https://claude.ai/artifact/McZ9GSjTSvkFk4N4QqMPmA |
 | 騎士（盾・松明） | `knight3d.ts` | https://claude.ai/artifact/Cqkb3qi9XGYzp8S3hERShU |
 | 住民 1：大人の男の農夫 | `resident3d.ts` | https://claude.ai/artifact/Ec68MVnPvb21CSrpa8tGcw |
+| 住民 2：大人の女の薬師 | `resident3d.ts` | https://claude.ai/artifact/FQhChd91GGzdxievn7hHmv |
 
-次は住民 2：女（薬師）。`resident3d.ts` の体の組み立て（脚・上着・帯・腕・首・頭・髪）に、務めごとの帽子・道具・前掛けを足していく形にしてある。
+次は住民 3（子ども）の予定。ユーザーが薬師を確かめてから。`resident3d.ts` の体の組み立て（脚・上着・帯・腕・首・頭・髪。女はスカートと細い体）に、務めごとの帽子・道具・前掛けを足していく形にしてある。務めごとの姿は `rigOf` から務めの関数（`rigFarmer`・`rigHerb`）へ分ける。
 
 ## ファイル
 
@@ -32,7 +33,7 @@
   - `?view=spin`：連番用（歩いて回り、ときどき振る）
   - `?view=big&pose=idle&f=0`：一つの姿を大きく（作り込みの確かめ用）
 - `ref.html`：今のドット絵の見本を、すべての姿 × 4 方向で大きく並べる（`?kind=skeleton`・`?kind=knight`・`?kind=res&job=farmer&sex=m&age=adult` など）。作り込む前にまずこれで見本を見る。
-- `capture.cjs`：`node tools/stacktest/capture.cjs model:farmer sheet scene` で `out/farmer-sheet.png` などを撮る。
+- `capture.cjs`：`node tools/stacktest/capture.cjs model:farmer sheet scene` で `out/farmer-sheet.png` などを撮る。体の組み立てを変えたら、前に作った住民の sheet を変える前と撮り比べ、一画素も変わっていないことを確かめる（`git stash` で前の物を撮れる）。
 - `gif.cjs`：`node tools/stacktest/gif.cjs model:farmer spin` で連番を `out/farmer-spin/` に撮る（GIF は Python の PIL でまとめる）。
 - `shot.cjs`：一つの画面を撮る（`?view=big` の確かめ用）。
 - `mkpage.py`・`notes/`：一体ぶんのページを 1 枚の HTML にする。`python3 tools/stacktest/mkpage.py farmer 農夫 tools/stacktest/notes/farmer-notes.html` → `out/farmer-stack.html`。注記は `notes/<kind>-notes.html`（`<!--more-->` の前が冒頭、後ろが表の下。`{img:ファイル名}` で out/ の画像を埋め込む）。
@@ -49,6 +50,14 @@
 - **見下ろしの角度に合わせて、ドット絵の誇張を立体で置き直す**：盾は少し前へ向けて大きめに、麦わら帽子は少し後ろへ傾けて顔をのぞかせる。ドット絵はほぼ目の高さから描いているが、積み重ねは建物と同じ見下ろし。
 - **倒れ**は立ち姿を `laid` で仰向けに寝かせる。剣や鍬は体に沿わせてから寝かせる（斜めのままだと突き出す）。
 - 怯みの赤みは `bake` の `tint`、軌跡の色は `ENTRIES` の `trailColor`。
+- **刃の面は寝かせる**（鎌のような曲がった刃）。立てた刃は多くの向きから厚みの塊にしか見えない。見下ろしでは、寝た形はどの向きからも形が読める。下げて持つ時だけは、面を前と外の間へ向ける。
+- **穴のある形（三日月の刃など）は `thin`（細い物の拾い方）にしない**。外れた画素まで拾うので、穴が埋まって塊になる。柄のような棒だけ `thin` にする。
+- **首元のくぼみは暗い陰になる**。頭が胴にじかに乗ると、あごの下が髭のように見える。襟ぐりを開けて首の付け根の肌を見せる（ドット絵の首の陰と同じ肌の暗い一段に近くなる）。
+- **頭の物と背の物の色が、背中から見て一本につながらないように**。三角巾の垂れと籠の薬草が続くと、背中に顔があるように見えた。垂れは短く、背の物の色は真ん中を避ける。
+- **頭巾・三角巾は頭の半ばまで**。深くかぶせると、見下ろしでは頭がまるごと布の塊になる。下に髪をのぞかせる。
+- **スカートの裾は、前へ出た脚に合わせて前後へ伸ばす**（脚が布を突き抜けないように）。
+- **背負った物は、倒れでは下ろす**。背負ったまま寝かせると、その上に体が乗り上げる。
+- 腰や手の小物どうし（薬草の束と下げた鎌など）は、ドット絵で重なっていても、立体では少しずらす。くっつくと一つの塊になる。
 
 ## 確かめ方
 

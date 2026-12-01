@@ -7,7 +7,7 @@ import { bake, bakeTrail, flameSprite, project, type Model, type V3 } from './ki
 import { skeleton, skTrail, SK_POSES } from './skeleton';
 import { knight, knTrail, knFlame, KN_POSES, type Off } from './knight3d';
 import { knightSprite } from '../../src/art/knight';
-import { resident, RES_POSES, FARMER } from './resident3d';
+import { resident, RES_POSES, FARMER, HERBALIST } from './resident3d';
 import { residentSprite, type ResidentPose } from '../../src/art/pixels';
 import type { KnightPose } from '../../src/art/pixels';
 import { undeadSprite, type Dir, type Sprite, type UndeadPose } from '../../src/art/pixels';
@@ -32,6 +32,7 @@ interface Entry {
 
 const UNDEAD_POSE: Record<string, string> = { walk: '歩き', attack: '攻撃', guard: '構え', stagger: 'よろめき', down: '倒れ' };
 const KNIGHT_POSE: Record<string, string> = { idle: '立つ', walk: '歩き', attack: '攻撃', block: '受ける', dodge: '転がる', hurt: '怯む', down: '倒れ' };
+const RES_POSE: Record<string, string> = { idle: '立つ', walk: '歩き', work: '働く', attack: '攻撃', down: '倒れ' };
 const knightEntry = (off: Off, name: string): Entry => ({
   name,
   poses: KN_POSES,
@@ -58,7 +59,14 @@ export const ENTRIES: Record<string, Entry> = {
     poses: RES_POSES,
     model: (p, f, r) => resident(FARMER, p as never, f, r),
     sprite: (d, p, f) => residentSprite(FARMER, d, p as ResidentPose, f),
-    poseName: { idle: '立つ', walk: '歩き', work: '働く', attack: '攻撃', down: '倒れ' },
+    poseName: RES_POSE,
+  },
+  herbalist: {
+    name: '薬師（大人の女）',
+    poses: RES_POSES,
+    model: (p, f, r) => resident(HERBALIST, p as never, f, r),
+    sprite: (d, p, f) => residentSprite(HERBALIST, d, p as ResidentPose, f),
+    poseName: RES_POSE,
   },
   knight: knightEntry('shield', '騎士'),
   'knight-torch': knightEntry('torch', '騎士（松明）'),
