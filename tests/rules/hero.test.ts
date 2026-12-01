@@ -5,7 +5,7 @@ import * as Hero from '../../src/game/hero';
 import * as Residents from '../../src/game/residents';
 import { hurtKnight } from '../../src/game/knight';
 import { isStanding } from '../../src/game/buildings';
-import { newGame, run, jumpToDusk, jumpToDawn, knockDown, addAdults, noRaids } from '../helpers/game';
+import { newGame, run, jumpToDusk, jumpToDawn, knockDown, addAdults, noRaids, fieldSpot, teleport } from '../helpers/game';
 
 function commoner(seed = 12345): Game {
   const g = new Game(seed, undefined, { birth: 'farmer' });
@@ -49,12 +49,14 @@ describe('乗り移り（§26）', () => {
   test('騎士でない主人公は、倒れればその場で死に、亡骸が残り、一生の振り返りを待つ。世界は続く', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
+    // 見張りや騎士が屍者を先に倒さないよう、集落を離れた野で。
+    const p = fieldSpot(g, g.settlement(r.sid)!);
+    teleport(g, p.x, p.y);
     knockDown(g);
     expect(r.alive).toBe(false);
     expect(r.deathCause).toBe('屍者に襲われた');
     expect(g.lifeOver?.rid).toBe(r.id);
     expect(g.corpses.some((c) => c.rid === r.id)).toBe(true);
-    expect(g.fallen).toBe(false);
     // 鐘が鳴っても目覚めない。
     jumpToDawn(g);
     expect(g.knight.dead).toBe(true);

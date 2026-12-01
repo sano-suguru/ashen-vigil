@@ -190,11 +190,11 @@ export function setupWorld(g: Game): void {
     g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true);
     g.addBuilding(s, 'well', s.x + 70, s.y + 40, 0, true);
     g.addBuilding(s, 'noticeboard', s.x - 62, s.y + 20, 0, true);
-    for (const t of ['house', 'house', 'house', 'storehouse', 'farm', 'farm', 'farm', 'brazier', 'brazier'] as BuildingType[]) done(Village.plan(g, s, t));
-    // 幾つもの夜を越えてきた村は、輪を一度広げている。
+    // 幾つもの夜を越えてきた村は、輪を一度広げている。建物は広げた輪に合わせて置く（畑が柵にかからないように）。
     s.ringLv = 1;
     s.gates = makeGates(s.x, s.y, 1);
     g.world.paintVillage(s.x, s.y, ringR(s) + 30);
+    for (const t of ['house', 'house', 'house', 'storehouse', 'farm', 'farm', 'farm', 'brazier', 'brazier'] as BuildingType[]) done(Village.plan(g, s, t));
     for (let i = 0; i < ringSegs(1); i++) done(Village.plan(g, s, 'palisade'));
     done(Village.plan(g, s, 'watchtower'));
     s.stock = { food: 40, wood: 30, stone: 20, iron: 4, herb: 2 };
@@ -222,8 +222,11 @@ export function setupWorld(g: Game): void {
   g.navDirty = true;
 }
 
-/** 集落を開く（開拓者が着いた）。浄化した廃村なら、そこに住み直す。 */
-export function found(g: Game, x: number, y: number, founders: Resident[], from: Settlement | undefined, siteId?: number): Settlement {
+/**
+ * 集落を開く（開拓者が着いた）。浄化した廃村なら、そこに住み直す。
+ * drifters：誰もいない世界で、廃村に集まった流れ者が住み直す（浄化していなくてもよい。§30）。
+ */
+export function found(g: Game, x: number, y: number, founders: Resident[], from: Settlement | undefined, siteId?: number, drifters = false): Settlement {
   const rng = new Rng((g.world.seed ^ g.clock.day * 7919) + g.settlements.length);
   // 落ちた集落の跡なら、同じ名で住み直す。
   const old = g.settlements.find((o) => o.fallen && dist(o.x, o.y, x, y) < RING_R);
@@ -254,14 +257,21 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
   Residents.assignJobs(g, s);
   Residents.assignHomes(g, s);
   const who = founders[0]?.name ?? '開拓者';
-  const text = old
+  const text = drifters
+    ? `流れ者の${who}たちが、${name}の跡に身を寄せ合い、住み直した。`
+    : old
     ? `${who}たちが${from ? from.name + 'を発ち、' : ''}浄化された${name}の跡に戻り、住み直した。`
     : `${who}たちが${from ? from.name + 'を発ち、' : ''}新しい土地に${name}を開いた。`;
   g.report(s, text, 'good', true);
   g.markYear(3, old ? `${name}に人が戻った` : `${name}が開かれた`);
-  if (siteId != null) g.addChronicle(`${g.world.sites[siteId]?.name ?? '廃村'}に、再び人の火がともった。`, 'good');
+  if (siteId != null && !drifters) g.addChronicle(`${g.world.sites[siteId]?.name ?? '廃村'}に、再び人の火がともった。`, 'good');
   g.navDirty = true;
   g.flowDirty = true;
+  // 生き残りの集落が、また一つできた（§30）。
+  if (g.emptySince != null) {
+    g.addChronicle(`灯の消えた土地に、${name}の火がともった。${g.clock.day - g.emptySince}日ぶりの灯だった。`, 'good');
+    g.emptySince = null;
+  }
   return s;
 }
 

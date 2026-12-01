@@ -807,6 +807,8 @@ export class Renderer {
     const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
     const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
     this.drawModel(def.model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE);
+    // 新しい柵の線にかかる畑：四隅に杭を打ち、縄を張る（設計書 §6）。
+    if (b.type === 'farm' && b.evict) this.ropeStakes(b);
     // 篝火と見張り台の炎。
     if ((b.type === 'brazier' || b.type === 'watchtower') && b.progress >= 1 && !b.broken && darkness(g.clock) > 0.05) {
       this.flame(b.x, b.y, b.type === 'brazier' ? 11 : 62, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
@@ -815,6 +817,36 @@ export class Renderer {
     if (b.progress >= 1 && b.hp < b.maxHp && b.maxHp < 9000 && Math.hypot(g.knight.x - b.x, g.knight.y - b.y) < 140) {
       const s = this.cam.toScreen(b.x, b.y, 6);
       this.bar(s.x, s.y, 18 * this.cam.zoom, b.hp / b.maxHp, '#7a3b2a', b.broken ? '#3a3633' : '#9c8040');
+    }
+  }
+
+  /** 畑の周りに打った杭と、杭のあいだにたるませて張った縄。 */
+  private ropeStakes(b: Building): void {
+    const ctx = this.ctx, z = this.cam.zoom;
+    const hw = b.w / 2 + 3, hd = b.d / 2 + 3;
+    // 四隅と、長い辺の真ん中に杭。
+    const ring = [[-hw, -hd], [0, -hd], [hw, -hd], [hw, hd], [0, hd], [-hw, hd]];
+    const pts = ring.map(([dx, dy]) => this.cam.toScreen(b.x + dx, b.y + dy, 0));
+    const top = 7 * z, tie = 5 * z;
+    // 縄（杭の上の方に結び、あいだでたるむ）。
+    ctx.strokeStyle = '#8f8160';
+    ctx.lineWidth = Math.max(1, z * 0.7);
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], c = pts[(i + 1) % pts.length];
+      ctx.moveTo(a.x, a.y - tie);
+      ctx.quadraticCurveTo((a.x + c.x) / 2, (a.y + c.y) / 2 - tie + 3 * z, c.x, c.y - tie);
+    }
+    ctx.stroke();
+    // 杭。
+    for (const p of pts) {
+      const x = Math.round(p.x - z), y = Math.round(p.y - top), w = Math.max(2, Math.ceil(2 * z)), h = Math.ceil(top);
+      ctx.fillStyle = '#3e3022';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#8a7350';
+      ctx.fillRect(x, y, Math.max(1, Math.ceil(z)), h);
+      ctx.fillStyle = '#b39a6c';
+      ctx.fillRect(x, y, w, Math.max(1, Math.ceil(z)));
     }
   }
 
@@ -914,7 +946,7 @@ export class Renderer {
     }
     // 屍喰い鴉は、飛ぶ高さに応じて小さく薄い影を地面に落とす（設計書 §28）。
     if (!dead && u.kind === 'crow') this.shadow(u.x, u.y, 3, clamp(0.34 - (u.fly ?? 0) * 0.003, 0.14, 0.34));
-    else if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : u.kind === 'tree' ? 16 : 5);
+    else if (!dead && u.kind !== 'wraith') this.shadow(u.x, u.y, u.kind === 'altarlord' ? 9 : u.kind === 'cart' ? 14 : u.kind === 'bell' ? 13 : u.kind === 'tree' ? 16 : u.kind === 'beetle' ? 2.5 : 5);
     if (!dead && u.rally) {
       // 旗のそばで勢いづいた者：足元に赤い揺らめき（設計書 §28）。
       const s0 = this.cam.toScreen(u.x, u.y), zz = this.cam.zoom, fl = 0.5 + 0.5 * Math.sin(time * 7 + u.id);
@@ -944,6 +976,13 @@ export class Renderer {
     // 死者の荷車：積んでいる間は車輪が回る姿、空になれば空の荷台（設計書 §28）。荷車から降ろされた亡骸は、起き上がるまで地に伏せてうごめく。
     if (!dead && u.kind === 'cart') { pose = (u.load ?? 0) > 0 ? 'walk' : 'guard'; frame = u.moving ? Math.floor(u.anim * 4) : 0; }
     if (!dead && u.rising) { pose = 'down'; frame = 0; }
+    // 墓虫：這う時は脚が動き、噛む時と建物をかじる時は顎を開く（設計書 §28）。
+    if (!dead && u.kind === 'beetle') {
+      if (u.attackT > 0) { pose = 'attack'; frame = 1; }
+      else if (u.moving) { pose = 'walk'; frame = Math.floor(time * 14 + u.id); }
+      else if (u.targetKind === 'building') { pose = 'attack'; frame = Math.floor(time * 8 + u.id); }
+      else { pose = 'walk'; frame = 0; }
+    }
     // 穢れの樹：ふだんは枝先がゆっくり揺れ、根を突き出す予兆の間は幹が震える（設計書 §28）。
     if (!dead && u.kind === 'tree') { if (u.rootWarn != null) { pose = 'attack'; frame = Math.floor(time * 20); } else { pose = 'walk'; frame = Math.floor(time * 1.2 + u.id); } }
     // 弔い鐘：ふだんは静かに吊られ、鳴る前の 2 秒は大きく揺れる（設計書 §28）。
@@ -996,7 +1035,7 @@ export class Renderer {
       const s = this.cam.toScreen(u.x, u.y, top);
       this.bar(s.x, s.y, (u.kind === 'altarlord' || u.kind === 'cart' || u.kind === 'bell' || u.kind === 'tree' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80');
     }
-    if (!dead && (u.kind === 'skeleton' || u.kind === 'deadknight') && u.guard < u.maxGuard) {
+    if (!dead && (u.kind === 'skeleton' || u.kind === 'deadknight' || u.kind === 'armor') && u.guard < u.maxGuard) {
       const s = this.cam.toScreen(u.x, u.y, top + 3);
       this.bar(s.x, s.y, 10 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
     }

@@ -5,12 +5,12 @@
 import type { Game } from './game';
 import type { Resident, Settlement, Kit } from './types';
 import { skill } from './skills';
-import { nearestSettlement, inRing } from './settlement';
+import { nearestSettlement, inRing, settlementAt } from './settlement';
 import { isKnight, AWAY_RANGE } from './oath';
 import { dist } from '../core/math';
 import { seasonOf } from './time';
 import { winterHunger } from './character';
-import { die } from './residents';
+import { die, assignHomes, assignJobs } from './residents';
 import { dropCarried } from './expedition';
 import { lowerCorpse } from './funeral';
 import * as Npc from './npc';
@@ -25,6 +25,28 @@ export function heroOf(g: Game): Resident | undefined {
 
 export function isHero(g: Game, r: Resident): boolean {
   return r.id === g.knight.rid;
+}
+
+/** 主人公に家（住んでいる、落ちていない集落）があるか。ない主人公は、住み直す仲間に数え、時を流せない（§30）。 */
+export function housed(g: Game): boolean {
+  const r = heroOf(g);
+  const s = r ? g.settlement(r.sid) : undefined;
+  return !!s && !s.fallen;
+}
+
+/** 家のない主人公が、生き残りの集落の柵の中に入った：その集落に身を寄せ、住民になる（§30）。 */
+function settleIn(g: Game, r: Resident): void {
+  const k = g.knight;
+  const s = settlementAt(g, k.x, k.y, -20);
+  if (!s) return;
+  r.sid = s.id;
+  r.homeId = null;
+  g.boundSid = s.id;
+  g.residentsChanged();
+  assignHomes(g, s);
+  assignJobs(g, s);
+  g.note(r, `${s.name}に身を寄せ、住民になった。`);
+  g.addLog(`${r.name}は${s.name}に身を寄せ、住民になった。`, 'good', true);
 }
 
 /** 聖堂で誓いを立てた騎士として生きているか（§29）。 */
@@ -163,6 +185,7 @@ export function update(g: Game, dt: number): void {
   noticeT -= dt;
   if (noticeT <= 0) { noticeT = 1; notice(g, r); }
   if (k.dead) return;
+  if (!g.flowing && !housed(g)) settleIn(g, r);
   // 騎士が夜に誓った集落を遠く離れている（§29：誓いを破ったかを、夜明けに確かめる）。
   if (isKnight(r) && g.night && !g.flowing) {
     const s = g.settlement(r.sid);

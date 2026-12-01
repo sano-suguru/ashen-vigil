@@ -11,8 +11,9 @@ import { BIRTHS, birthName } from './birth';
 import { MILESTONE_AGES } from './milestones';
 import * as Hero from './hero';
 import { yearLabel, bornEra } from './calendar';
-import { eraOf, eraText, eraYearName } from './time';
+import { eraOf, eraText, eraYearName, dayLen } from './time';
 import { kanjiNum } from '../world/history';
+import * as Travel from './travel';
 
 export interface Title {
   id: string;
@@ -132,8 +133,8 @@ export function review(g: Game, r: Resident): Review {
 // ---- 誰として続けるか ----
 
 export interface Successor {
-  kind: 'child' | 'kin' | 'neighbor' | 'newborn';
-  /** 住民 ID（新しく生まれる誰かは -1）。 */
+  kind: 'child' | 'kin' | 'neighbor' | 'newborn' | 'drifter';
+  /** 住民 ID（新しく生まれる誰か・流れ着いた誰かは -1）。 */
   rid: number;
   label: string;
   note: string;
@@ -165,6 +166,8 @@ export function successors(g: Game, r: Resident): Successor[] {
   const pool = s ? g.rOf(s).filter((o) => usable(g, o) && !seen.has(o.id) && o.age >= 15) : [];
   if (pool.length) add('neighbor', pool[(r.id * 7) % pool.length], `${s!.name}`);
   if (g.settlements.some((o) => !o.fallen)) out.push({ kind: 'newborn', rid: -1, label: 'この世界で新しく生まれる誰か', note: '生まれのくじを引く。幼いころは時が流れる' });
+  // 続けられる人が誰もいない：遠くから流れ着いた誰かとして続ける（§30）。
+  if (!out.length) out.push({ kind: 'drifter', rid: -1, label: '遠くから流れ着いた誰か', note: '滅びた土地に、ひとりで来た大人の流れ者' });
   return out;
 }
 
@@ -203,6 +206,28 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
   g.life.since = g.clock.day;
   g.addLog(`${o.name}として、一生が続く。`, 'info', true);
   return text;
+}
+
+/** 流れ着いた誰かが持ってくる食べ物（家がないので、しばらくはこれで食いつなぐ）。 */
+export const DRIFTER_FOOD = 4;
+
+/**
+ * 遠くから流れ着いた誰かとして続ける（§30）。生まれのくじは引かない。他人なので形見は受け継がない。
+ * 夜や夕方なら、次の朝まで時を進めてから着く（最初の夜にすぐ倒れないよう、一日分の明るさを渡す）。
+ */
+export function continueAsDrifter(g: Game, dead: Resident): Resident {
+  if (g.night || g.clock.t > dayLen(g.clock.day) / 2) g.passNight();
+  const o = Travel.drifter(g);
+  if (dead.job === 'knight') g.addLog(`${dead.name}の剣と鎧は、弔う者もないまま野に残された。`, 'info');
+  g.note(o, `${dead.name}の死の後、その土地に流れ着いた。`);
+  Hero.possess(g, o);
+  g.knight.carrying = { food: DRIFTER_FOOD };
+  g.lifeOver = null;
+  g.life.lives.push(o.id);
+  g.life.since = g.clock.day;
+  g.addLog(`${o.name}として、一生が続く。遠くから、この滅びた土地へ流れ着いた。`, 'info', true);
+  g.banner = { text: '流れ着いた', sub: `${o.name}は、灯の消えた土地にひとりで立っている。`, t: 0 };
+  return o;
 }
 
 /** 経歴の「この世界で◯人目」の言い方。 */

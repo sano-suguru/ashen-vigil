@@ -16,12 +16,13 @@ const LIGHT = ARGS.includes('--light') || process.env.SHOTS_LIGHT === '1';
 const SCALE = LIGHT ? 1 : 2;
 const PICK = ARGS.filter((a) => !a.startsWith('--'));
 const want = (n) => !PICK.length || PICK.some((t) => n.startsWith(t) || n.includes(t));
-// 部分ごとの場面（撮る順）。a：タイトルから新しく始める・b：誓いを立てた騎士の世界・c：第6段階の騎士でない主人公の世界・d：誓いと騎士の死（§29）。
+// 部分ごとの場面（撮る順）。a：タイトルから新しく始める・b：誓いを立てた騎士の世界・c：第6段階の騎士でない主人公の世界・d：誓いと騎士の死（§29）・e：誰もいない世界（§30）。
 const PARTS = {
   a: ['01_title', '34_birth', '35_childhood'],
-  b: ['02_village_day', '03_dialog', '04_notebook', '05_night_raid', '06_village_night', '07_ruin_salvage', '08_altar_lord', '09_smithy', '10_purified', '11_other_village', '12_escort', '13_settlements', '14_rite', '15_special_place', '16_legend', '17_old_records', '18_funeral', '19_epitaphs', '20_carry_corpse', '21_infected', '22_risen', '23_blight', '24_fallen_ruin', '25_fall_record', '26_variants_deadknight', '27_fog', '28_frozen_river', '29_world_record', '30_guide', '32_priest_cleansing', '33_altar_ruin', '31_world_end'],
+  b: ['02_village_day', '03_dialog', '04_notebook', '05_night_raid', '06_village_night', '07_ruin_salvage', '08_altar_lord', '09_smithy', '10_purified', '11_other_village', '12_escort', '13_settlements', '14_rite', '15_special_place', '16_legend', '17_old_records', '18_funeral', '19_epitaphs', '20_carry_corpse', '21_infected', '22_risen', '23_blight', '24_fallen_ruin', '25_fall_record', '26_variants_deadknight', '27_fog', '28_frozen_river', '29_world_record', '30_guide', '32_priest_cleansing', '33_altar_ruin', '31_close_world'],
   c: ['36_commoner_child', '37_self_page', '38_work_farm', '39_flow_menu', '40_flowing', '41_years_later', '42_new_jobs', '43_life_review'],
   d: ['44_oath', '45_sworn_knight', '46_knight_death', '47_knight_review'],
+  e: ['48_all_fallen', '49_ruin_camp', '50_resettled', '51_drifter_choice', '52_drifter_start'],
 };
 const need = (part) => PARTS[part].some(want);
 const done = [];
@@ -48,6 +49,7 @@ async function shot(p, part, name) {
   }
   if (need('c')) await sixth(b, errs);
   if (need('d')) await oath(b, errs);
+  if (need('e')) await emptyWorld(b, errs);
   console.log(`撮った場面 ${done.length}（${LIGHT ? '1 倍・確かめ用' : '2 倍'}）：${done.join('・') || 'なし'}`);
   console.log(errs.join('\n') || 'no errors');
   await b.close();
@@ -584,10 +586,10 @@ async function partB(p) {
   if (await shot(p, 'b', '33_altar_ruin')) return;
   await p.keyboard.press('Escape');
   await p.evaluate(() => { window.__av.game.update = window.__upd10; });
-  // 31. 世界の終わり：次の世界へ引き継ぐ人を選ぶ
-  await p.evaluate(() => { const g = window.__av.game; g.fallen = true; g.addLog('最後の灯が消えた。', 'death', true); window.__av.ui.fallen(g); });
+  // 31. この世界を閉じる：次の世界へ引き継ぐ人を選ぶ（§30：世界が閉じるのは、自分で選んだ時だけ）
+  await p.evaluate(() => { window.__av.ui.closeWorld(window.__av.game); });
   await p.waitForTimeout(1200);
-  if (await shot(p, 'b', '31_world_end')) return;
+  if (await shot(p, 'b', '31_close_world')) return;
 }
 
 /** 第6段階（§26）の場面：騎士でない主人公の暮らし・手帳・仕事・時を流す・新しい職業・共に戦う・振り返り。 */
@@ -757,5 +759,99 @@ async function oath(b, errs) {
   await p.waitForSelector('.review', { timeout: 30000 });
   await p.waitForTimeout(900);
   if (await shot(p, 'd', '47_knight_review')) return;
+  await p.close();
+}
+
+/** 誰もいない世界（§30）：すべて落ちても世界は続く・廃村に身を寄せる流れ者・住み直し・遠くから流れ着いた誰か。 */
+async function emptyWorld(b, errs) {
+  const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: SCALE });
+  p.on('pageerror', (e) => errs.push('e: ' + e.message));
+  await p.goto(`${BASE}/?seed=12345`);
+  await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
+  await p.waitForTimeout(600);
+  // 48. 生き残りの集落が、すべて落ちた（主人公は家を失って、落ちた集落の跡に立っている）
+  await p.evaluate(async () => {
+    const { game: g, renderer: r } = window.__av;
+    const R = await import('/src/game/residents.ts');
+    while (g.clock.t < 90) g.update(1 / 30, null);
+    g.weather = 'cloudy'; g.applyWeather();
+    const h = g.resident(g.knight.rid);
+    const home = g.settlement(h.sid);
+    h.sid = -1; h.homeId = null; g.residentsChanged();
+    for (const s of g.settlements) for (const o of [...g.rOf(s)]) R.die(g, o, '撮影のため');
+    for (const o of g.residents) if (o.alive && o.trip) R.die(g, o, '撮影のため');
+    g.npcs = [];
+    g.corpses = [];
+    for (const u of g.undead) u.deadT = 2.4;
+    g.knight.x = home.x + 20; g.knight.y = home.y + 40;
+    window.__ruin = home.id;
+    for (let i = 0; i < 30; i++) g.update(1 / 30, null);
+    // 跡に残った屍者は、撮る間だけ遠ざける。
+    g.undead = g.undead.filter((u) => Math.hypot(u.x - home.x, u.y - home.y) > 700);
+    g.knight.hp = g.knight.maxHp;
+    for (const o of g.residents) if (o.id === g.knight.rid) o.infectedDay = null;
+    r.cam.zoom = 2.6; r.cam.x = home.x; r.cam.y = home.y + 20;
+  });
+  await p.waitForTimeout(1500);
+  if (await shot(p, 'e', '48_all_fallen')) return;
+  // 49. 廃村に身を寄せた流れ者（地図の外から来て、跡で待っている）
+  await p.evaluate(async () => {
+    const { game: g, renderer: r } = window.__av;
+    const T = await import('/src/game/travel.ts');
+    g.banner = null;
+    const s = g.settlement(window.__ruin);
+    for (let i = 0; i < 2; i++) {
+      const w = T.spawnToRuin(g);
+      const t = w.trip;
+      t.ruin = s.id; t.tx = s.x; t.ty = s.y; t.camp = true; w.path = [];
+      w.x = s.x - 30 + i * 26; w.y = s.y + 52 + i * 6; w.age = 28 + i * 9;
+    }
+    g.knight.x = s.x + 26; g.knight.y = s.y + 50;
+    for (let i = 0; i < 20; i++) g.update(1 / 30, null);
+    g.undead = g.undead.filter((u) => Math.hypot(u.x - s.x, u.y - s.y) > 700);
+    r.cam.zoom = 3.4; r.cam.x = s.x; r.cam.y = s.y + 45;
+  });
+  await p.waitForTimeout(1200);
+  if (await shot(p, 'e', '49_ruin_camp')) return;
+  // 50. 三人そろった夜明けに、跡に住み直す
+  await p.evaluate(async () => {
+    const { game: g, renderer: r } = window.__av;
+    const Ti = await import('/src/game/time.ts');
+    g.world.mods.wandererMul = 0;
+    const d = g.clock.day;
+    g.clock.t = Ti.dayLen(d) + Ti.nightLen(d) - 0.05;
+    let n = 0;
+    while (g.clock.day === d && n++ < 200) g.update(1 / 30, null);
+    for (let i = 0; i < 60; i++) g.update(1 / 30, null);
+    const s = g.settlement(g.boundSid);
+    r.cam.zoom = 2.8; r.cam.x = s.x; r.cam.y = s.y + 10;
+  });
+  await p.waitForTimeout(1500);
+  if (await shot(p, 'e', '50_resettled')) return;
+  // 51. 主人公が死に、続けられる人が誰もいない：遠くから流れ着いた誰か
+  await p.evaluate(async () => {
+    const { game: g } = window.__av;
+    const R = await import('/src/game/residents.ts');
+    for (const s of g.settlements) for (const o of [...g.rOf(s)]) if (o.id !== g.knight.rid) R.die(g, o, '撮影のため');
+    for (const o of g.residents) if (o.alive && o.trip) R.die(g, o, '撮影のため');
+    R.die(g, g.resident(g.knight.rid), '屍者に襲われた');
+  });
+  await p.waitForTimeout(3000);
+  await p.evaluate(() => { if (!document.querySelector('.review')) window.__av.review(); });
+  await p.waitForSelector('.review', { timeout: 30000 });
+  // 振り返りの一番下（続ける人の一覧）を見せる。
+  await p.evaluate(() => { const el = document.querySelector('.review'); if (el) el.scrollTop = el.scrollHeight; });
+  await p.waitForTimeout(900);
+  if (await shot(p, 'e', '51_drifter_choice')) return;
+  // 52. 流れ着いた誰かとして始まる（朝、廃村の手前に立つ）
+  await p.keyboard.press('KeyF');
+  await p.waitForTimeout(400);
+  await p.evaluate(() => {
+    const { game: g, renderer: r } = window.__av;
+    for (let i = 0; i < 30; i++) g.update(1 / 30, null);
+    r.cam.zoom = 3.0; r.cam.x = g.knight.x; r.cam.y = g.knight.y - 30;
+  });
+  await p.waitForTimeout(1200);
+  if (await shot(p, 'e', '52_drifter_start')) return;
   await p.close();
 }

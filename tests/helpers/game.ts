@@ -227,6 +227,22 @@ export function killAll(g: Game, s: Settlement): void {
   for (const r of [...g.rOf(s)]) Residents.die(g, r, '確かめのため');
 }
 
+/**
+ * 誰もいない世界にする（§30）：すべての集落の住民と旅人を死なせ、どの集落も落とす。
+ * keepHero なら主人公だけは生かし、家のない身（住んでいた集落が落ちた）にする。でなければ主人公も死ぬ（振り返りを待つ）。
+ */
+export function emptyWorld(g: Game, keepHero = false): void {
+  const hero = g.resident(g.heroRid);
+  if (keepHero && hero) {
+    hero.sid = -1;
+    hero.homeId = null;
+    g.residentsChanged();
+  } else if (hero?.alive) Residents.die(g, hero, '確かめのため');
+  for (const s of g.settlements) killAll(g, s);
+  for (const r of g.residents) if (r.alive && r.trip) Residents.die(g, r, '確かめのため');
+  g.npcs = [];
+}
+
 /** (cx, cy) から半径 r の円の上で、人が立てる所を探す。 */
 export function standSpot(g: Game, cx: number, cy: number, r: number, ok: (x: number, y: number) => boolean = () => true): { x: number; y: number } | null {
   for (let a = 0; a < 6.3; a += 0.1) {

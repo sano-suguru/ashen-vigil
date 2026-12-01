@@ -38,6 +38,8 @@ export interface Building {
   ringLv?: number;
   /** 畑の育ち具合 0..1。 */
   growth?: number;
+  /** 新しい柵の線にかかる畑。次の刈り入れを済ませたら取り払う（設計書 §6）。 */
+  evict?: boolean;
   /** 中にいる住民。 */
   occupants: number[];
   /** 鍛冶場の段階（1..3）。 */
@@ -294,6 +296,10 @@ export interface Trip {
   guarded?: boolean;
   /** 川を渡れずに足止めされた日（水が引くか凍るのを待っている）。 */
   stuck?: number;
+  /** 誰もいない世界の流れ者が向かう・身を寄せている廃村（落ちた集落の ID。§30）。 */
+  ruin?: number;
+  /** 廃村に着いて、そこで待っている。 */
+  camp?: boolean;
 }
 
 export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite' | 'cleanse';
@@ -669,7 +675,7 @@ export interface Settlement {
   /** 鍛冶屋が騎士のために打っている物。 */
   forge: ForgeOrder | null;
   /** 今夜の襲撃。 */
-  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number } | null;
+  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number } | null;
   raidsSurvived: number;
   /** 次に開拓者・移り住む人を出せる日。 */
   nextPioneerDay: number;

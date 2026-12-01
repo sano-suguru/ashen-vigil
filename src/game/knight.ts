@@ -3,7 +3,7 @@ import type { Game } from './game';
 import type { Knight, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist } from '../core/math';
 import { friendlyPassable } from '../world/nav';
-import { damageUndead, strikeByHero, CART, TREE, nearestNode, wormNode, strikeWorm } from './undead';
+import { damageUndead, strikeByHero, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
@@ -198,6 +198,13 @@ function swingHit(g: Game): void {
     // 凍え屍は火に弱い（設計書 §19）。
     if (u.variant === 'frost') dmg *= k.offhand === 'torch' ? 1.6 : 0.8;
     if (u.kind === 'wraith') dmg *= sw.wraith ?? 1;
+    // 空の鎧：どこから斬っても構えで受け、構えが尽きて膝をついた間は倍で通る（設計書 §28）。
+    if (u.kind === 'armor') {
+      strikeByHero(true, k.offhand === 'torch');
+      strikeArmor(g, u, dmg, sw.guardDmg ?? 1);
+      strikeByHero(false);
+      continue;
+    }
     // 骸骨兵は正面からの攻撃を盾で受ける。
     if ((u.kind === 'skeleton' || u.kind === 'deadknight' || (u.boss && u.maxGuard > 0)) && u.guard > 0 && u.staggerT <= 0) {
       const facingToKnight = Math.atan2(k.y - u.y, k.x - u.x);
@@ -264,7 +271,7 @@ function undeadFacing(u: Undead, fallback: number): number {
 export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false): void {
   const k = g.knight;
   // 時が流れている間、主人公は死なない（§26 D）。
-  if (k.dead || k.inside != null || k.invulnT > 0 || g.fallen || g.flowing) return;
+  if (k.dead || k.inside != null || k.invulnT > 0 || g.flowing) return;
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
@@ -309,7 +316,7 @@ function applyDamage(g: Game, dmg: number): void {
 
 let lastBy = 'zombie';
 const DEATH_BY: Record<string, string> = {
-  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた', worm: '背骨の長虫に噛まれた', tree: '穢れの樹の根に貫かれた',
+  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた', worm: '背骨の長虫に噛まれた', tree: '穢れの樹の根に貫かれた', beetle: '墓虫に食われた', armor: '空の鎧に斬られた',
 };
 
 function knightDown(g: Game): void {

@@ -75,7 +75,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 6;
+export const SAVE_VERSION = 7;
 
 export interface SaveData {
   version: number;
@@ -100,7 +100,8 @@ export interface SaveData {
   sites: boolean[];
   extraSites: Site[];
   extraPiles: Pile[];
-  fallen: boolean;
+  /** 最後の集落が落ちた日（生き残りの集落が一つもない間だけ。§30）。 */
+  emptySince: number | null;
   stats: { killed: number; deaths: number; births: number };
   piles: number[];
   drops: Drop[];
@@ -172,7 +173,8 @@ export class Game {
   weatherDay = 1;
   /** ミニマップの踏破（32 単位ごと）。 */
   explored: Uint8Array;
-  fallen = false;
+  /** 最後の集落が落ちた日。生き残りの集落が一つもない間だけ持つ（世界は終わらない。§30）。 */
+  emptySince: number | null = null;
   stats = { killed: 0, deaths: 0, births: 0 };
   /** 瓦礫ごとの、残っている鉄。 */
   piles: number[] = [];
@@ -511,7 +513,6 @@ export class Game {
 
   /** 1 tick 進める。dt は秒。 */
   update(dt: number, input: KnightSys.KnightInput | null): void {
-    if (this.fallen) return;
     const wasNight = this.night;
     const prevDay = this.clock.day;
     this.clock.t += dt;
@@ -675,14 +676,38 @@ export class Game {
     return this.explored[cx + cy * EXPLORE_W] === 1;
   }
 
-  /** 住民が全員死んだ集落は陥落する。すべての集落が落ちたら世界は終わる。 */
+  /**
+   * 住民が全員死んだ集落は陥落する。すべての集落が落ちても世界は終わらない（§30）。
+   * 最後の集落が落ちた日を覚え、大きな知らせを出して、そのまま続ける。
+   */
   checkFall(s?: Settlement): void {
     if (s && !s.fallen && this.rOf(s).length === 0) Places.fall(this, s);
-    if (this.fallen) return;
+    if (this.emptySince != null) return;
     if (this.settlements.every((o) => o.fallen) && !this.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')) {
-      this.fallen = true;
+      this.emptySince = this.clock.day;
       this.addLog('生き残りの集落は、すべて落ちた。この世界に、灯はもうない。', 'death', true);
+      // 主人公の死の知らせは上書きしない（振り返りの前に、自分の死を見せる）。
+      if (!this.lifeOver) this.banner = { text: '生き残りの集落は、すべて落ちた', sub: 'それでも世界は続く。', t: 0 };
     }
+  }
+
+  /** 生き残りの集落が一つもないか。 */
+  get empty(): boolean {
+    return this.emptySince != null;
+  }
+
+  /**
+   * 次の夜明けまで時を進める（遠くから流れ着いた誰かが、朝に着くため。§30）。
+   * 夜の間の暮らしは進めず、夕暮れと夜明けの切り替わりだけを走らせる。
+   */
+  passNight(): void {
+    if (!this.night) {
+      this.clock.t = dayLen(this.clock.day);
+      this.onDusk();
+    }
+    this.clock.t = 0;
+    this.clock.day++;
+    this.onDawn();
   }
 
   nearestStore(s: Settlement, x: number, y: number): Building | undefined {
@@ -721,7 +746,7 @@ export class Game {
       sites: this.world.sites.slice(0, this.world.genSiteCount).map((s) => s.purified),
       extraSites: this.world.sites.slice(this.world.genSiteCount),
       extraPiles: this.world.piles.slice(this.world.genPileCount),
-      fallen: this.fallen,
+      emptySince: this.emptySince,
       stats: this.stats,
       piles: this.piles,
       drops: this.drops,
@@ -783,7 +808,7 @@ export class Game {
     this.weather = s.weather;
     this.weatherDay = s.weatherDay;
     decodeBits(s.explored, this.explored);
-    this.fallen = s.fallen;
+    this.emptySince = s.emptySince;
     this.stats = s.stats;
     this.piles = s.piles;
     this.drops = s.drops;

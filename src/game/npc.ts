@@ -8,7 +8,7 @@ import { findPath, cellCenter, residentPassable } from '../world/nav';
 import { dayLen } from './time';
 import { RING_R } from './constants';
 import { chapelOf } from './settlement';
-import { damageUndead } from './undead';
+import { damageUndead, strikeArmor } from './undead';
 import { altarUp } from './miasma';
 import * as Miasma from './miasma';
 import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME } from './expedition';
@@ -291,6 +291,7 @@ function nearestFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean): Undea
 function swing(g: Game, n: NpcKnight, u: Undead): void {
   const a = Math.atan2(u.y - n.y, u.x - n.x);
   if (dist(n.x, n.y, u.x, u.y) > REACH + 6) { g.play('swing', n.x, n.y, 0.4); return; }
+  if (u.kind === 'armor') { strikeArmor(g, u, DAMAGE); return; } // 空の鎧（設計書 §28）
   if (u.kind === 'skeleton' && u.guard > 0 && u.staggerT <= 0) {
     u.guard -= DAMAGE;
     g.play('block', u.x, u.y, 0.6);

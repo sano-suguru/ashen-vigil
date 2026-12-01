@@ -15,7 +15,7 @@ import * as Npc from './npc';
 import { chapelOf, pickFoundingSpot, updateSeen, beaconNews, canReach } from './settlement';
 import { foldRaid } from './undead';
 import { forgeWork, smithy, SMITHY_UPGRADE_WORK } from './expedition';
-import { startTrip, spawnWanderer, flee } from './travel';
+import { startTrip, spawnWanderer, flee, ruinDawn } from './travel';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
 import { fledStory } from './records';
@@ -137,6 +137,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
       if (f.growth! >= 1) {
         f.growth = 0;
         s.stock.food += (seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * avgMul(adults.filter((r) => r.job === 'farmer'), 'farm');
+        Village.afterHarvest(g, f);
       } else if (!winter && !g.world.blightAt(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * 0.004 * Math.min(1, farmers / farms.length));
     }
   }
@@ -298,7 +299,9 @@ export function onDawn(g: Game): void {
   }
   const wanderers = g.residents.filter((r) => r.alive && r.trip?.kind === 'wanderer').length;
   beaconNews(g);
-  if (g.clock.day >= 2 && wanderers < 4 && g.rng.chance(0.45 * g.world.mods.wandererMul)) spawnWanderer(g);
+  // 誰もいない世界の流れ者と住み直し（§30）。生き残りの集落があれば、今までの流れ者。
+  ruinDawn(g);
+  if (g.clock.day >= 2 && wanderers < 4 && g.settlements.some((s) => !s.fallen) && g.rng.chance(0.45 * g.world.mods.wandererMul)) spawnWanderer(g);
   updateSeen(g);
 }
 

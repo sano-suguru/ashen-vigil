@@ -22,7 +22,7 @@ for (const seed of seeds) {
   const pop = () => g.residents.filter((r) => r.alive).length;
   const popStart = pop();
   const homeId = g.home.id;
-  while (g.clock.day <= days && !g.fallen) {
+  while (g.clock.day <= days) {
     g.knight.hp = g.knight.maxHp;
     g.update(STEP, null);
     for (const r of g.residents) {

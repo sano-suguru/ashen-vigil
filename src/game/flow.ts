@@ -74,7 +74,8 @@ export function blocker(g: Game): string | null {
   if (!r || !r.alive || k.dead) return '倒れている。';
   if (g.night) return '夜は流せない。穏やかな昼に、家で。';
   const place = Hero.restPlace(g);
-  if (!place) return '帰る家がない。';
+  // 家のない主人公（住んでいた集落が落ちた・流れ着いた）は流せない（§30）。
+  if (!place || !Hero.housed(g)) return '帰る家がない。';
   if (dist(k.x, k.y, place.x, place.y) > 70) return '自分の家でなければ流せない。';
   if (k.corpse != null) return '亡骸を担いでいる。';
   if (g.undead.some((u) => u.deadT <= 0 && u.burnT <= 0 && dist(u.x, u.y, k.x, k.y) < 600)) return '近くに死者がいる。';
@@ -174,7 +175,7 @@ export function step(g: Game, budgetMs = 12): boolean {
     collect(g, f);
     if (g.clock.day !== day) onDawn(g, f);
     else if (!wasNight && g.night) onDusk(g, f);
-    if (f.stop || f.left <= 0 || g.fallen) {
+    if (f.stop || f.left <= 0) {
       finish(g, f);
       return true;
     }
