@@ -46,6 +46,7 @@ function walk(r: Rig, l: Look, f: number, swingR = true): number {
 }
 
 export function rigJob(l: Look, pose: ResPose, f: number): Rig {
+  if (l.age === 'elder') return rigElder(l, pose, f);
   switch (l.job) {
     case 'gatherer': return rigGatherer(l, pose, f);
     case 'hunter': return rigHunter(l, pose, f);
@@ -228,6 +229,30 @@ function rigBell(l: Look, pose: ResPose, f: number): Rig {
     case 'idle': r.bob = f ? 0.7 : 0; break;
     case 'walk': { const s = walk(r, l, f); r.tool = [-0.45, 0.25 - s * 0.4, -1]; break; }
     case 'work': case 'attack': swing(r, pose, f, dz); break;
+  }
+  return r;
+}
+
+/**
+ * 老人：背が曲がり（胴を少し前へ倒し、頭をさらに前へ出す）、杖を体の前に突く（ドット絵：杖を持つ手を前へ 2 出す）。
+ * 歩幅は小さい（ドット絵の歩きの振れ幅 1）。働く・攻撃は、杖の中ほどを握って振る。
+ */
+function rigElder(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l), fem = l.sex === 'f', dz = -1.0 + (fem ? -0.0 : 0.9); // 脚が 1 短い
+  r.lean = 0.13; r.stoop = 0.9;
+  r.handR = [-3.4, 3.4, 11.6 + dz]; r.tool = [-0.08, 0.22, -1]; r.reach = 11.0;
+  r.handL = fem ? [3.6, 0.9, 11.4 + dz] : [4.0, 0.8, 11.5 + dz];
+  switch (pose) {
+    case 'idle': r.bob = f ? 0.6 : 0; break;
+    case 'walk': {
+      const s = [1, 0, -1, 0][f];
+      r.stride = [s * 1.3, -s * 1.3]; r.lift = [f === 3 ? 0.6 : 0, f === 1 ? 0.6 : 0];
+      r.handL = add(r.handL, [0, s * 0.9, 0]);
+      r.handR = add(r.handR, [0, -s * 0.6, 0.2]); r.tool = [-0.08, 0.22 + s * 0.12, -1];
+      break;
+    }
+    case 'work': case 'attack': swing(r, pose, f, dz); r.lean += 0.06; r.reach = 7.4; break;
+    case 'down': r.handR = [-3.9, 0.6, 11.0 + dz]; r.tool = [0, 0.04, -1]; r.reach = 9; r.lean = 0; r.stoop = 0; break;
   }
   return r;
 }
@@ -507,7 +532,7 @@ export function headOf(c: Ctx): void {
     return false;
   };
   const hairCol = (x: number, _y: number, z: number) => (hsh(x * 1.3, 0, z * 0.4, 13) < 0.22 ? HAIR_D : HAIR);
-  if (hatless && G.hair !== 'bald') {
+  if (hatless) {
     m.ell(Part.Head, add(hc, [0, -0.18, 0.14]), 2.72, 2.78, 2.78, (x, y, z) => (hairAt(x, y, z) && y - hc[1] < 1.4 ? hairCol(x, y, z) : 0));
   }
   m.ell(Part.Head, hc, 2.45, 2.45, 2.6, (x, y, z) => (hatless && hairAt(x, y, z) ? hairCol(x, y, z) : SKIN));
@@ -518,6 +543,21 @@ export function headOf(c: Ctx): void {
   // 髷：帽子のない頭は後ろの上、布の頭巾の下では襟足にのぞく。
   if (G.hair === 'bun' && hatless) m.ell(Part.Head, add(hc, G.hat === 'cap' ? [0, -2.4, -0.6] : [0, -2.45, 0.7]), 1.3, 1.15, 1.2, HAIR);
   m.ell(Part.Head, add(hc, [0, 2.38, -0.4]), 0.5, 0.5, 0.55, SKIN); // 鼻
+  if (G.beard) beard(c);
+}
+
+/**
+ * 髭（老人の男）：顔の下半分を覆い、顎の下へ一段垂れる（ドット絵：目の 2 段下から顎の 1 段下まで）。
+ * 口の所は肌の暗い一段を残さない（この大きさでは口が穴に見える）。毛先は少し不揃い。
+ */
+function beard(c: Ctx): void {
+  const { m, hc } = c;
+  m.ell(Part.Head, add(hc, [0, 1.25, -1.55]), 2.05, 1.5, 1.75, (x, y, z) => {
+    const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2];
+    if (dy < 0.35 || dz > -0.55 + Math.abs(dx) * 0.12) return 0;
+    if (dz < -2.9 - (Math.abs(dx) < 0.9 ? 0.6 : 0) + (hsh(x, y, z, 23) < 0.3 ? 0.4 : 0)) return 0;
+    return hsh(x * 1.5, 0, z, 29) < 0.2 ? HAIR_D : HAIR;
+  });
 }
 
 /**
@@ -669,6 +709,7 @@ export function rod(c: Ctx, part: Part, a: V3, b: V3, col: number, rad = 0.6): v
 
 export function gearOf(c: Ctx): void {
   if (c.G.capelet) capelet(c, c.G.capelet);
+  if (c.elder && c.l.job === 'none') { stick(c, c.g.reach); return; }
   switch (c.l.job) {
     case 'gatherer': axe(c); break;
     case 'hunter': quiver(c); bow(c); break;
