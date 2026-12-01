@@ -35,7 +35,7 @@ function autoKnight(): KnightInput | null {
   return { mx: l > 20 ? dx / l : 0, my: l > 20 ? dy / l : 0, aimX: k.x, aimY: k.y + 1, attack: false, block: false, dodge: false, swap: false };
 }
 
-while (g.clock.day <= days && !g.fallen) {
+while (g.clock.day <= days) {
   g.update(step, autoKnight());
   maxUndead = Math.max(maxUndead, g.undead.length);
   if (g.clock.day !== lastDay) {
@@ -51,4 +51,4 @@ while (g.clock.day <= days && !g.fallen) {
 }
 console.log('--- 年代記 ---');
 for (const e of g.chronicle) console.log(`${e.day}日目 ${e.text}`);
-console.log(`陥落: ${g.fallen ? 'した' : 'していない'}　処理時間 ${Date.now() - t0}ms　保存データ ${JSON.stringify(g.save()).length}バイト`);
+console.log(`生き残りの集落：${g.emptySince != null ? `なし（${g.emptySince}日目から）` : 'ある'}　処理時間 ${Date.now() - t0}ms　保存データ ${JSON.stringify(g.save()).length}バイト`);

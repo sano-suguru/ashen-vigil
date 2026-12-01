@@ -17,14 +17,16 @@ describe.each([777, 4242])('時を流し続ける（種 %i）', (seed) => {
     const g = new Game(seed, undefined, { birth: 'farmer' });
     let worst = 0, flowDays = 0, flowMs = 0, lives = 1;
     const problems: string[] = [];
-    while (g.clock.day < 120 && !g.fallen) {
+    while (g.clock.day < 120) {
       const r = Hero.heroOf(g)!;
       if (!r.alive) {
         const c = Review.successors(g, r)[0];
-        if (c.kind === 'newborn') { Flow.newborn(g); Flow.run(g, 10, true); } else Review.continueAs(g, r, g.resident(c.rid)!);
+        if (c.kind === 'newborn') { Flow.newborn(g); Flow.run(g, 10, true); } else if (c.kind === 'drifter') Review.continueAsDrifter(g, r); else Review.continueAs(g, r, g.resident(c.rid)!);
         lives++;
         continue;
       }
+      // 家のない主人公（流れ着いた誰か。§30）は時を流せないので、その場で一日暮らす。
+      if (!Hero.housed(g)) { run(g, 600); continue; }
       const p = Hero.restPlace(g);
       if (p) { g.knight.x = p.x; g.knight.y = p.y; }
       g.life.flowDay = -99;

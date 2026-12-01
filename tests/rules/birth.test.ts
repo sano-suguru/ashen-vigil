@@ -33,7 +33,7 @@ describe('生まれ（§26 A）', () => {
     expect(r.record.some((n) => n.text.includes('初めて歩いた'))).toBe(true);
     // 一日を越せる（壊れない）。
     run(g, 60);
-    expect(g.fallen).toBe(false);
+    expect(g.settlements.some((s) => !s.fallen)).toBe(true);
   });
 
   test('両親がそろう生まれは、その集落の夫婦の子になる', () => {
@@ -121,6 +121,6 @@ describe('生まれ（§26 A）', () => {
   test('くじを引いた世界も、夜を越せる', () => {
     const g = born('lottery', SEED + 7, true);
     toDusk(g);
-    expect(g.fallen).toBe(false);
+    expect(g.settlements.some((s) => !s.fallen)).toBe(true);
   });
 });

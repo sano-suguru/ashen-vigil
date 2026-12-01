@@ -134,7 +134,7 @@ export class UI {
   private opts: { el: HTMLElement; opt: DialogOption }[] = [];
   private cursor = 0;
   /** 開いている画面の種類。 */
-  mode: 'none' | 'dialog' | 'notebook' | 'menu' | 'intro' | 'fallen' = 'none';
+  mode: 'none' | 'dialog' | 'notebook' | 'menu' | 'intro' | 'closing' = 'none';
   /** 住民手帳の頁（住民・集落）。 */
   notebookPage: 'self' | 'people' | 'places' | 'lore' | 'world' | 'guide' = 'people';
   /** 始まりの画面に出す、この世界の一言（性格）。 */
@@ -317,18 +317,18 @@ export class UI {
     this.drawMinimap(g);
   }
 
-  /** 上部に出す集落：いまいる集落、外にいれば主人公の集落。 */
+  /** 上部に出す集落：いまいる集落、外にいれば主人公の集落。家のない主人公（§30）が外にいれば、なし。 */
   private hudSettlement(g: Game) {
-    return settlementAt(g, g.knight.x, g.knight.y, 80) ?? g.home;
+    return settlementAt(g, g.knight.x, g.knight.y, 80) ?? (Hero.housed(g) ? g.home : undefined);
   }
 
   private renderTop(g: Game): void {
     const c = g.clock;
     const place = this.hudSettlement(g);
-    const s = place.stock;
-    const t = tier(g, place);
-    const pop = place.fallen ? 0 : g.rOf(place).length;
-    const key = [c.day, clockText(c), g.weather, place.id, place.name, t.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), Math.floor(s.herb), g.night, g.boundSid].join('|');
+    const s = place?.stock ?? { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 };
+    const t = place ? tier(g, place) : null;
+    const pop = !place || place.fallen ? 0 : g.rOf(place).length;
+    const key = [c.day, clockText(c), g.weather, place?.id, place?.name, t?.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), Math.floor(s.herb), g.night, g.boundSid].join('|');
     if (key === this.hudKey) return;
     this.hudKey = key;
     this.top.innerHTML = '';
@@ -338,6 +338,12 @@ export class UI {
     const wx = el('div', 'grp');
     wx.append(icon(WEATHER_ICON[g.weather]), el('span', '', WEATHER_NAMES[g.weather]));
     const vil = el('div', 'grp');
+    if (!place || !t) {
+      vil.append(el('span', 'tier', '家はない（流れ者）'));
+      this.top.append(when, sep(), wx, sep(), vil);
+      this.fitTop();
+      return;
+    }
     vil.append(el('span', 'tier', `${place.id === g.boundSid ? '◆' : ''}${place.name}　${t.name}`), icon('people'), el('span', 'num', String(pop)));
     const res = el('div', 'grp');
     const r = (name: string, v: number, low: boolean) => {
@@ -479,7 +485,7 @@ export class UI {
   // ---- 窓 ----
 
   closeModal(): void {
-    if (this.mode === 'intro' || this.mode === 'fallen') return;
+    if (this.mode === 'intro' || this.mode === 'closing') return;
     this.modal.innerHTML = '';
     this.modal.classList.remove('open');
     this.mode = 'none';
@@ -939,9 +945,10 @@ export class UI {
       { label: '設定', action: () => this.settings(g) },
     ], 0));
     const home = g.home;
-    const t = tier(g, home);
     const living = g.settlements.filter((s) => !s.fallen).length;
-    p.appendChild(el('div', 'hint small', `${home.name}（${t.name}）　${home.raidsSurvived}夜を越えた　討った数 ${g.stats.killed}　生き残りの集落 ${living}`));
+    // 家のない主人公（住んでいた集落が落ちた・流れ着いた。§30）。
+    const where = Hero.housed(g) ? `${home.name}（${tier(g, home).name}）　${home.raidsSurvived}夜を越えた` : '家はない（流れ者）';
+    p.appendChild(el('div', 'hint small', `${where}　討った数 ${g.stats.killed}　生き残りの集落 ${living}${g.emptySince != null ? `（灯が消えて${g.clock.day - g.emptySince}日）` : ''}`));
   }
 
   /** 武具の持ち替え：特別な場所で手に入れた物と、鍛冶場の物（設計書 §17）。 */
@@ -1372,7 +1379,7 @@ export class UI {
       label: 'この世界を閉じる',
       note: '　（人物の記録を一人選んで、新しい世界へ）',
       action: () => this.dialog('この世界を閉じる', ['この世界の集落も、住民も、年代記も、もう見ることはない。', '本当に閉じるか。'], [
-        { label: '閉じる', action: () => { this.mode = 'none'; this.fallen(g, true); } },
+        { label: '閉じる', action: () => { this.mode = 'none'; this.closeWorld(g); } },
         { label: 'やめる', action: () => this.lifeReview(g, onPick) },
       ]),
     });
@@ -1380,13 +1387,13 @@ export class UI {
     p.appendChild(el('div', 'hint small', 'W/S：選ぶ　F/Space：決める'));
   }
 
-  fallen(g: Game, closing = false): void {
-    if (this.mode === 'fallen') return;
-    this.mode = 'fallen';
-    const p = this.openPanel('fallen');
-    p.appendChild(el('h1', 'title', closing ? '世界を閉じる' : '陥落'));
-    const last = g.chronicle[g.chronicle.length - 1];
-    p.appendChild(el('p', 'center', closing ? 'この世界の灯は、まだ消えていない。だが、あなたはここで目を閉じる。' : last?.text ?? '村は滅んだ。'));
+  /** この世界を閉じる（§30：世界が閉じるのは、主人公が自分で選んだ時だけ）。人物の記録を一人選んで、新しい世界へ。 */
+  closeWorld(g: Game): void {
+    if (this.mode === 'closing') return;
+    this.mode = 'closing';
+    const p = this.openPanel('closing');
+    p.appendChild(el('h1', 'title', '世界を閉じる'));
+    p.appendChild(el('p', 'center', g.emptySince != null ? 'この世界の灯は、もう消えている。それでも世界は続く。だが、あなたはここで目を閉じる。' : 'この世界の灯は、まだ消えていない。だが、あなたはここで目を閉じる。'));
     p.appendChild(el('p', 'center small', `${g.clock.day}日目。${g.stats.killed}体の死者を討った。生まれた子は${g.stats.births}人、失った命は${g.stats.deaths}人。集落は${g.settlements.length}を数えた。`));
     // 人物の記録の引き継ぎ（設計書 §19）：最後まで生きていた人から一人を選ぶ。
     const cands = Records.endCandidates(g);

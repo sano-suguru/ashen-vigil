@@ -258,7 +258,7 @@ function undeadFacing(u: Undead, fallback: number): number {
 export function hurtKnight(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie'): void {
   const k = g.knight;
   // 時が流れている間、主人公は死なない（§26 D）。
-  if (k.dead || k.inside != null || k.invulnT > 0 || g.fallen || g.flowing) return;
+  if (k.dead || k.inside != null || k.invulnT > 0 || g.flowing) return;
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);

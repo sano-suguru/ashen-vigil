@@ -104,7 +104,7 @@ let livesN = 0;
 for (const seed of seeds.slice(0, 8)) {
   const g = new Game(seed, undefined, { birth: 'lottery' });
   const r = Hero.heroOf(g)!;
-  for (let guard = 0; guard < 40 && r.alive && !g.fallen; guard++) {
+  for (let guard = 0; guard < 40 && r.alive; guard++) {
     const p = Hero.restPlace(g);
     if (p) { g.knight.x = p.x; g.knight.y = p.y; }
     g.life.flowDay = -99;

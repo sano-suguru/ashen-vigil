@@ -39,7 +39,6 @@ let game: Game;
 let started = false;
 let placing: Resident | null = null;
 let saveT = 0;
-let fallT = 0;
 let lifeT = 0;
 
 /** 時を流し始める（§26 D）。画面は毎コマ少しずつ進める。 */
@@ -76,6 +75,14 @@ function pickSuccessor(c: Review.Successor): void {
   const dead = game.resident(game.lifeOver?.rid ?? null);
   if (!dead) return;
   ui.startLifeQuiet();
+  if (c.kind === 'drifter') {
+    Review.continueAsDrifter(game, dead);
+    ui.tracked = null;
+    lifeT = 0;
+    game.play('bell_dawn');
+    game.persist();
+    return;
+  }
   if (c.kind === 'newborn') {
     Flow.newborn(game);
     lifeT = 0;
@@ -210,7 +217,6 @@ function newWorld(): void {
   ui.resetWorld();
   ui.closeModal();
   placing = null;
-  fallT = 0;
   started = false;
   ui.worldIntro = worldIntro(game);
   ui.birth(game, () => {
@@ -244,7 +250,7 @@ input.onKey = (code) => {
   if (code === 'Escape') {
     if (placing) { placing = null; ui.toast('持ち場の指示をやめた。'); return true; }
     if (ui.mode === 'none') { ui.menu(game); game.play('ui_open'); }
-    else if (ui.mode !== 'fallen' && ui.mode !== 'intro') { ui.closeModal(); game.play('ui_close'); }
+    else if (ui.mode !== 'closing' && ui.mode !== 'intro') { ui.closeModal(); game.play('ui_close'); }
     return true;
   }
   if (code === 'Tab') {
@@ -329,7 +335,7 @@ function frame(dt: number): void {
       const until = game.resting;
       for (let i = 0; i < 360 && game.resting; i++) {
         game.update(1 / 30, null);
-        if (game.fallen || game.lifeOver) game.resting = false;
+        if (game.lifeOver) game.resting = false;
         else if (until === 'dusk' && (game.night || game.clock.t >= duskTime(game.clock.day))) game.resting = false;
         else if (until === 'dawn' && !game.night) game.resting = false;
       }
@@ -412,7 +418,7 @@ function frame(dt: number): void {
   }
 
   // 一生の終わり（§26 C）：振り返り、誰として続けるかを選ぶ。
-  if (game.lifeOver && !game.fallen) {
+  if (game.lifeOver) {
     if (lifeT === 0) game.persist();
     lifeT += dt;
     if (lifeT > 3 && (ui.mode === 'none' || ui.mode === 'dialog' || ui.mode === 'notebook' || ui.mode === 'menu')) {
@@ -421,16 +427,9 @@ function frame(dt: number): void {
     }
   } else lifeT = 0;
 
-  // 陥落。
-  if (game.fallen) {
-    if (fallT === 0) game.persist();
-    fallT += dt;
-    if (fallT > 3) ui.fallen(game);
-  }
-
   // 自動保存。
   saveT += dt;
-  if (saveT > 15 && !game.fallen && !game.flowing) {
+  if (saveT > 15 && !game.flowing && ui.mode !== 'closing') {
     saveT = 0;
     game.persist();
   }
@@ -452,7 +451,7 @@ function onResize(): void {
 }
 window.addEventListener('resize', onResize);
 onResize();
-const saveNow = () => { if (game && started && !game.fallen && !game.flowing) game.persist(); };
+const saveNow = () => { if (game && started && !game.flowing && ui.mode !== 'closing') game.persist(); };
 window.addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 
