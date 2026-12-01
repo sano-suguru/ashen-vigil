@@ -812,19 +812,34 @@ export class Renderer {
     }
   }
 
-  /** 畑の四隅の杭と、杭のあいだの縄。 */
+  /** 畑の周りに打った杭と、杭のあいだにたるませて張った縄。 */
   private ropeStakes(b: Building): void {
     const ctx = this.ctx, z = this.cam.zoom;
-    const hw = b.w / 2 + 2, hd = b.d / 2 + 2;
-    const pts = [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]].map(([dx, dy]) => this.cam.toScreen(b.x + dx, b.y + dy, 0));
-    ctx.strokeStyle = '#c8b27a';
-    ctx.lineWidth = Math.max(1, z * 0.6);
+    const hw = b.w / 2 + 3, hd = b.d / 2 + 3;
+    // 四隅と、長い辺の真ん中に杭。
+    const ring = [[-hw, -hd], [0, -hd], [hw, -hd], [hw, hd], [0, hd], [-hw, hd]];
+    const pts = ring.map(([dx, dy]) => this.cam.toScreen(b.x + dx, b.y + dy, 0));
+    const top = 7 * z, tie = 5 * z;
+    // 縄（杭の上の方に結び、あいだでたるむ）。
+    ctx.strokeStyle = '#8f8160';
+    ctx.lineWidth = Math.max(1, z * 0.7);
     ctx.beginPath();
-    pts.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y - 4 * z) : ctx.moveTo(p.x, p.y - 4 * z)));
-    ctx.closePath();
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i], c = pts[(i + 1) % pts.length];
+      ctx.moveTo(a.x, a.y - tie);
+      ctx.quadraticCurveTo((a.x + c.x) / 2, (a.y + c.y) / 2 - tie + 3 * z, c.x, c.y - tie);
+    }
     ctx.stroke();
-    ctx.fillStyle = '#5a4630';
-    for (const p of pts) ctx.fillRect(Math.round(p.x - z), Math.round(p.y - 6 * z), Math.ceil(2 * z), Math.ceil(6 * z));
+    // 杭。
+    for (const p of pts) {
+      const x = Math.round(p.x - z), y = Math.round(p.y - top), w = Math.max(2, Math.ceil(2 * z)), h = Math.ceil(top);
+      ctx.fillStyle = '#3e3022';
+      ctx.fillRect(x, y, w, h);
+      ctx.fillStyle = '#8a7350';
+      ctx.fillRect(x, y, Math.max(1, Math.ceil(z)), h);
+      ctx.fillStyle = '#b39a6c';
+      ctx.fillRect(x, y, w, Math.max(1, Math.ceil(z)));
+    }
   }
 
   /** 落とした物：口の開いた麻袋と、こぼれた鉄。 */
