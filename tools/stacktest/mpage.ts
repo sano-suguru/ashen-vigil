@@ -154,6 +154,14 @@ export const ENTRIES: Record<string, Entry> = {
   bloated: undeadEntry('bloated', '膨れ屍', BL_POSES, (p, f, r) => bloated(p as never, f, r)),
   banner: undeadEntry('banner', '旗持ち', SK_POSES, (p, f, r) => bannerSkel(p as never, f, r), { size: 1.25 }),
   wraith: undeadEntry('wraith', '亡霊', WR_POSES, (p, f, r) => wraith(p as never, f, r)),
+  hanged: {
+    name: '吊られ屍',
+    poses: [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]],
+    model: (p, f, r) => resident({ ...ZOMBIE, hanged: true }, p as never, f, r),
+    sprite: (d, p, f) => undeadSprite('hanged', d, p as UndeadPose, f),
+    poseName: { ...UNDEAD_POSE, guard: '吊られる' },
+    size: 1.2,
+  },
   'knight-corpse': {
     name: '騎士の亡骸',
     poses: [['down', 1]],

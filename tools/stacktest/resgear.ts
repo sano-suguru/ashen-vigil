@@ -374,7 +374,13 @@ export function rigRisen(l: Look, pose: string, f: number): Rig {
       if (f === 0) { r.handR = [-2.7, 3.2, 23.2 + dz]; r.handL = [2.7, 3.2, 23.2 + dz]; r.lean = 0.04; }
       if (f === 1) { r.crouch = 1; r.lean = 0.36; r.stride = [2.4, -2]; r.bob = 0.8; r.handR = [-1.7, 8.0, 12.0 + dz]; r.handL = [1.7, 8.0, 12.0 + dz]; }
       break;
-    case 'guard': r.crouch = 1; r.handR = [-1.2, 4.2, 19.0 + dz]; r.handL = [1.2, 4.2, 19.2 + dz]; break;
+    case 'guard':
+      if (l.hanged) { // 吊られている：腕は力なく垂れ、頭が傾き、脚はそろってつま先が下を向く
+        r.lean = 0; r.stoop = 0; r.bob = 0.8; r.headDx = 0.9; r.dangle = true;
+        r.handR = [-3.9, 0.3, 11.6 + dz]; r.handL = [3.9, 0.3, 11.6 + dz];
+        break;
+      }
+      r.crouch = 1; r.handR = [-1.2, 4.2, 19.0 + dz]; r.handL = [1.2, 4.2, 19.2 + dz]; break;
     case 'stagger':
       r.lean = -0.12 + f * 0.05; r.crouch = f; r.stoop = 0.6;
       r.handR = [-5.6, 0.6, 16.4 + dz]; r.handL = [5.6, 1.2, 16.0 + dz];
@@ -382,6 +388,28 @@ export function rigRisen(l: Look, pose: string, f: number): Rig {
     case 'down': r.lean = 0; r.stoop = 0; r.handR = [-3.9, 0.5, 12.0 + dz]; r.handL = [3.9, 0.4, 12.0 + dz]; r.noBasket = true; break;
   }
   return r;
+}
+
+/**
+ * 吊られ屍の首の縄：首に巻いた輪と結び目。吊られている間は結び目から真上へ（体の上の外まで）まっすぐ伸び、
+ * 落ちた後は切れた端が胸へ垂れて揺れる（ドット絵の noose）。
+ */
+function noose(c: Ctx): void {
+  const { m, T, sho, g, hc } = c;
+  const nz = sho + 1.0;
+  m.fill(Part.Extra, [-3, -3, nz - 1], [3, 3, nz + 1], (x, y, z) => {
+    const [lx, ly, lz] = c.Ti(x, y, z);
+    const rr = Math.hypot(lx, ly - 0.1);
+    return Math.abs(lz - nz) < 0.5 && rr < 1.7 && rr > 0.9 ? ROPE : 0;
+  });
+  const knot = T([1.2, 0.6, nz + 0.4]);
+  m.ell(Part.Extra, knot, 0.65, 0.65, 0.65, ROPE);
+  if (g.dangle) rod(c, Part.Extra, add(knot, [0.2, -0.2, 0.5]), [hc[0] + 1.6, hc[1] - 0.3, 45.5], ROPE, 0.55);
+  else {
+    const sw = (g.bob > 0 ? 1 : 0) * 0.5;
+    m.cap(Part.Extra, knot, add(knot, [0.2 + sw, 0.5, -1.4]), 0.45, ROPE);
+    m.cap(Part.Extra, add(knot, [0.2 + sw, 0.5, -1.4]), add(knot, [0.5 + sw, 0.7, -2.8]), 0.45, ROPE_D);
+  }
 }
 
 /** 屍者の顔：片目だけ淡く光り（光る目は残す）、もう片方は暗い眼窩、その下に暗い口（ドット絵の屍者の顔）。 */
@@ -900,6 +928,7 @@ export function rod(c: Ctx, part: Part, a: V3, b: V3, col: number, rad = 0.6): v
 // ---------------------------------------------------------------------------------------------
 
 export function gearOf(c: Ctx): void {
+  if (c.l.hanged) noose(c);
   if (c.g.hero) heroOff(c);
   if (c.G.capelet) capelet(c, c.G.capelet);
   if (c.g.bare) { if (c.l.job === 'peddler' && !c.g.noBasket) pack(c); if (c.l.job === 'exorcist') mantle(c); if (c.l.job === 'hunter') quiver(c); return; } // 亡骸は手の物を持たない（背の物・外套は残す）

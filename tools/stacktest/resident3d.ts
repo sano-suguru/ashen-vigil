@@ -46,6 +46,10 @@ export interface Rig {
   shieldN?: V3;
   /** 手の物を持たない（亡骸。帽子や背の物は残す）。 */
   bare?: boolean;
+  /** 宙に吊られている（脚をそろえ、つま先が下を向く）。 */
+  dangle?: boolean;
+  /** 頭を横へ傾ける量（吊られ屍）。 */
+  headDx?: number;
   /** 弓を引いている。 */
   drawn?: boolean;
   /** 肘の位置（決めなければ肩と手の間から求める。肩に担ぐ時など）。 */
@@ -177,7 +181,7 @@ export function corpse(l: Look, r = 1): Model {
 
 const cache = new Map<string, Model>();
 export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
-  const key = `${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}:${pose}:${f}:${r}`;
+  const key = `${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}:${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (!m) {
     // 倒れ：道具を体に沿わせた立ち姿を、仰向けに寝かせる（薬師の籠は下ろす）。
@@ -242,7 +246,7 @@ export interface Ctx {
 export function buildRes(l: Look, g: Rig, r: number): Model { return build(l, g, r); }
 
 function build(l: Look, g: Rig, r: number): Model {
-  const m = new Model(r, matsOf(l), 15, 32);
+  const m = new Model(r, matsOf(l), 15, g.dangle ? 46 : 32); // 吊られている時は、縄を高く伸ばすため背の高い箱
   const G: Garb3 = garbOf(l);
   const fem = l.sex === 'f', kid = l.age === 'child', elder = l.age === 'elder', herb = l.job === 'herbalist' && !kid && !elder;
   const farmer = l.job === 'farmer' && !kid && !elder;
@@ -276,12 +280,14 @@ function build(l: Look, g: Rig, r: number): Model {
       continue;
     }
     const top: V3 = [side * 1.0, 0, hip];
-    const foot: V3 = [side * 1.2, g.stride[i], 1 + g.lift[i]];
-    const knee = add(lerp3(top, foot, 0.5), [0, 0.6 + g.crouch * 1.2 + g.lift[i] * 1.2, 0]);
+    const foot: V3 = g.dangle ? [side * 0.95, 0.2, 1.6] : [side * 1.2, g.stride[i], 1 + g.lift[i]];
+    const knee = add(lerp3(top, foot, 0.5), [0, g.dangle ? 0.15 : 0.6 + g.crouch * 1.2 + g.lift[i] * 1.2, 0]);
     legs.push([top, knee, foot]);
     m.cap(part, top, knee, 1.0, PANTS_M);
     m.cap(part, knee, foot, 0.95, (_x, _y, z) => (z < foot[2] + 2.2 ? BOOTS : PANTS_M));
-    m.box(part, foot[0] - 1, foot[1] - 0.9, foot[2] - 1, foot[0] + 1, foot[1] + 1.9, foot[2] + 0.2, BOOTS);
+    // 宙に吊られている時は、力の抜けた足先が下を向く（ドット絵の dangle）。
+    if (g.dangle) m.box(part, foot[0] - 1, foot[1] - 0.8, foot[2] - 1.6, foot[0] + 1, foot[1] + 1.0, foot[2] + 0.2, BOOTS);
+    else m.box(part, foot[0] - 1, foot[1] - 0.9, foot[2] - 1, foot[0] + 1, foot[1] + 1.9, foot[2] + 0.2, BOOTS);
   }
 
   if (torsoOf(ctx)) {
@@ -434,7 +440,7 @@ function build(l: Look, g: Rig, r: number): Model {
 
   // 首・頭。
   const neck = T([0, fem ? 0.3 : 0.1, sho + (fem ? -0.2 : 0.4)]);
-  const hc = add(T([0, 0.3 + (g.stoop ?? 0), sho + 3.2 - (g.stoop ?? 0) * 0.35]), [0, 0, -g.bob]);
+  const hc = add(T([0, 0.3 + (g.stoop ?? 0), sho + 3.2 - (g.stoop ?? 0) * 0.35]), [g.headDx ?? 0, 0, -g.bob]);
   ctx.hc = hc;
   m.cap(Part.Head, neck, add(neck, [0, 0, 1.2]), 0.85, SKIN);
   // 襟ぐりからのぞく首の付け根（胴着の内側の暗い穴を見せない）。
