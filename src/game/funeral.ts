@@ -69,7 +69,7 @@ export function corpsesOf(g: Game, s: Settlement): Corpse[] {
   const ch = chapelOf(g, s);
   const cx = ch?.x ?? s.x, cy = ch?.y ?? s.y;
   return g.corpses
-    .filter((c) => c.sid === s.id && c.carrier !== -2 && dist(c.x, c.y, s.x, s.y) < RING_R + 520)
+    .filter((c) => c.sid === s.id && c.carrier !== BODY_CARRIER && dist(c.x, c.y, s.x, s.y) < RING_R + 520)
     .sort((a, b) => a.riseDay - b.riseDay || dist(a.x, a.y, cx, cy) - dist(b.x, b.y, cx, cy));
 }
 
@@ -156,11 +156,11 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   }
   if (by) g.note(by, `${name}を${kind === 'burial' ? '葬った' : '荼毘に付した'}。`);
   const where = s.id === g.homeSid ? '' : `${s.name}で、`;
-  g.report(s, `${where}${c.bones ? name : name + 'の亡骸'}を${kind === 'burial' ? '墓地に葬った' : '荼毘に付し、灰の碑に名を刻んだ'}。`, 'info', !!c.byKnight || !!c.knight);
+  g.report(s, `${where}${c.bones ? name : name + 'の亡骸'}を${kind === 'burial' ? '墓地に葬った' : '荼毘に付し、灰の碑に名を刻んだ'}。`, 'info', !!c.byBody || !!c.knight);
   // 骨を弔えば、元の場所の穢れが減る（§20）。
-  if (c.bones) Miasma.boneLaid(g, c.site, name, c.byKnight ? Hero.heroCall(g) : by ? by.name : s.name + 'の者');
-  if (c.byKnight && r) g.deeds.push({ kind: 'buried', day: g.clock.day, rid: r.id, sid: s.id, hero: Hero.stamp(g) });
-  if (c.byKnight) Hero.mark(g, 'carried');
+  if (c.bones) Miasma.boneLaid(g, c.site, name, c.byBody ? Hero.heroCall(g) : by ? by.name : s.name + 'の者');
+  if (c.byBody && r) g.deeds.push({ kind: 'buried', day: g.clock.day, rid: r.id, sid: s.id, hero: Hero.stamp(g) });
+  if (c.byBody) Hero.mark(g, 'carried');
   if (c.knight) missingLaidToRest(g, s);
   if (g.detailed.has(s.id)) g.play('heal', c.x, c.y, 0.4);
   return true;
@@ -168,14 +168,17 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
 
 // ---- 主人公が担ぐ ----
 
+/** 亡骸の carrier に入れる、主人公が運んでいる印（住民 ID の代わり）。 */
+export const BODY_CARRIER = -2;
+
 /** 亡骸を担ぐ。担げなければ理由を返す。 */
 export function shoulder(g: Game, c: Corpse): string | null {
   const k = g.body;
   if (k.corpse != null) return 'もう一人を担いでいる。';
   if (load(g) > 0) return '運んでいる物を納めてからでなければ、亡骸は担げない。';
-  if (c.carrier != null && c.carrier !== -2) return null;
+  if (c.carrier != null && c.carrier !== BODY_CARRIER) return null;
   k.corpse = c.id;
-  c.carrier = -2;
+  c.carrier = BODY_CARRIER;
   c.staged = false;
   c.work = 0;
   g.play('pick_up', c.x, c.y);
@@ -193,7 +196,7 @@ export function lowerCorpse(g: Game, s?: Settlement): string {
   c.y = k.y + 4;
   if (s && !s.fallen) {
     c.sid = s.id;
-    c.byKnight = true;
+    c.byBody = true;
     const kind = riteKind(g, s, c, g.rOf(s).some((r) => r.job === 'priest' && r.age >= 15)) ?? 'burial';
     const p = riteSpot(g, s, kind);
     c.x = p.x; c.y = p.y;
@@ -210,7 +213,7 @@ export function update(g: Game): void {
   const k = g.body;
   for (const c of g.corpses) {
     if (c.carrier == null) continue;
-    if (c.carrier === -2) {
+    if (c.carrier === BODY_CARRIER) {
       if (k.dead || k.corpse !== c.id) { c.carrier = undefined; if (k.corpse === c.id) k.corpse = null; continue; }
       c.x = k.x; c.y = k.y;
       continue;
@@ -231,7 +234,7 @@ export function onDusk(g: Game, die: (r: Resident, cause: string) => void): void
     if (day >= r.infectedDay + 2) die(r, '感染に蝕まれた');
   }
   // 運び手は夜には運ばない。
-  for (const c of g.corpses) if (c.carrier != null && c.carrier !== -2) c.carrier = undefined;
+  for (const c of g.corpses) if (c.carrier != null && c.carrier !== BODY_CARRIER) c.carrier = undefined;
   for (const c of [...g.corpses]) if (c.riseDay <= day) rise(g, c);
 }
 

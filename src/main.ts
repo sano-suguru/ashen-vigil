@@ -271,7 +271,7 @@ ui.onClose = () => input.clear();
 function startRest(): void {
   if (game.night) return;
   game.resting = 'dusk';
-  game.addLog(`${Hero.heroOf(game)?.name ?? '騎士'}は腰を下ろし、夕刻を待った。`, 'info');
+  game.addLog(`${Hero.heroOf(game)?.name ?? 'あなた'}は腰を下ろし、夕刻を待った。`, 'info');
 }
 
 /** 家で朝まで籠もる（騎士でない主人公。夜だけ）。 */

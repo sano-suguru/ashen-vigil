@@ -190,7 +190,7 @@ export interface Corpse {
   riseDay: number;
   /** 感染で死んだ（必ず火葬）。 */
   infected?: boolean;
-  /** 運んでいる住民 ID（主人公は -2）。 */
+  /** 運んでいる住民 ID（主人公が運んでいれば BODY_CARRIER。funeral.ts）。 */
   carrier?: number;
   /** 墓守が見守って、起き上がりを一晩遅らせた（一人一度。§26 G）。 */
   kept?: boolean;
@@ -201,7 +201,7 @@ export interface Corpse {
   /** 行方知れずの騎士の亡骸。 */
   knight?: boolean;
   /** 主人公が運んできた（住民の言葉に出る）。 */
-  byKnight?: boolean;
+  byBody?: boolean;
   /** 骨（起き上がらない。弔うと、元の場所の穢れが減る。§20）。 */
   bones?: boolean;
   /** 野ざらしの秒（屍喰い鴉が降りてくるまで。設計書 §28）と、ついばまれた秒（鴉一羽につき）。rotted はついばまれて傷んだ。 */

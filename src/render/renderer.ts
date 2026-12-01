@@ -11,7 +11,7 @@ import { getBaked, SQ, BAKE } from './stack';
 import { BUILD_DEFS, isWall } from '../game/buildings';
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
-import { corpseName } from '../game/funeral';
+import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { altarUp } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
@@ -677,7 +677,7 @@ export class Renderer {
     // 亡骸（運ばれている物は運び手の肩に）。
     for (const c of g.corpses) {
       if (!inView(c.x, c.y)) continue;
-      if (c.carrier === -2 && (kn.dead || kn.corpse !== c.id)) continue;
+      if (c.carrier === BODY_CARRIER && (kn.dead || kn.corpse !== c.id)) continue;
       const carried = c.carrier != null;
       list.push({ key: keyOf(c.x, c.y) + (carried ? 1 : -1), draw: () => this.drawCorpse(g, c, carried, ex.time) });
     }
