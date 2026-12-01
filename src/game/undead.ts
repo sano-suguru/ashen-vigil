@@ -6,7 +6,7 @@ import type { UndeadKind, UndeadVariant } from '../art/kinds';
 import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE, N_WALL, N_GATE } from '../world/world';
 import { cellCenter } from '../world/nav';
-import { isStanding, isWall, BUILD_DEFS } from './buildings';
+import { isStanding, isWall, BUILD_DEFS, bodyDist } from './buildings';
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
 import { hurtBody } from './body';
@@ -559,7 +559,7 @@ function beetleBehaviour(g: Game, u: Undead, dt: number): void {
     const nb = beetleTarget(g, u);
     if (nb) { u.targetKind = 'building'; u.targetId = nb.id; b = nb; } else { u.targetKind = 'none'; b = undefined; }
   }
-  if (b && buildingDist(u.x, u.y, b) < 5) {
+  if (b && buildingDist(u.x, u.y, b) < 8) { // 戸口（体の縁から 6）に着いた虫もかじれる
     u.moving = false;
     faceTo(u, b.x - u.x, b.y - u.y);
     if (damageBuilding(g, b, BEETLE.gnaw * dt)) { if (b.occupants.length) evacuate(g, b); u.targetKind = 'none'; }
@@ -1582,8 +1582,7 @@ function buildingDist(x: number, y: number, b: Building): number {
     const ca = Math.cos(b.rot), sa = Math.sin(b.rot), h = b.w / 2;
     return segDist(x, y, b.x - ca * h, b.y - sa * h, b.x + ca * h, b.y + sa * h) - b.d / 2;
   }
-  const dx = Math.max(0, Math.abs(x - b.x) - b.w / 2), dy = Math.max(0, Math.abs(y - b.y) - b.d / 2);
-  return Math.hypot(dx, dy);
+  return bodyDist(b, x, y);
 }
 
 function faceTo(u: Undead, dx: number, dy: number): void {
