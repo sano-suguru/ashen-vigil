@@ -18,7 +18,7 @@ import { SPECIALS, SPECIAL_IDS, RARITY_WEIGHT, type SpecialId } from './specials
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_;
 
-export const G_GRASS = 0, G_ROAD = 1, G_FOREST = 2, G_WATER = 3, G_GRAVE = 4, G_ASH = 5, G_VILLAGE = 6, G_FORD = 7, G_BRIDGE = 8;
+export const G_GRASS = 0, G_ROAD = 1, G_FOREST = 2, G_WATER = 3, G_GRAVE = 4, G_RUIN = 5, G_VILLAGE = 6, G_FORD = 7, G_BRIDGE = 8;
 /** 第4段階の土地の地面。沼・灰の荒野・岩場・古戦場・古い畑の跡。 */
 export const G_SWAMP = 9, G_WASTE = 10, G_ROCK = 11, G_BATTLE = 12, G_FIELD = 13;
 
@@ -685,7 +685,7 @@ export class World {
     this.groundDirty.push({ x0: x - r - 24, y0: y - r - 24, x1: x + r + 24, y1: y + r + 24 });
   }
 
-  /** 陥落した集落の灰を、草の地面に戻す（浄化して日がたった）。 */
+  /** 陥落した集落の荒れた跡を、元の土地の地面に戻す（浄化して日がたった）。 */
   regreen(x: number, y: number, r: number): void {
     const BASE: Record<number, number> = { [B_FARM]: G_GRASS, [B_FOREST]: G_FOREST, [B_SWAMP]: G_SWAMP, [B_ASH]: G_WASTE, [B_HIGH]: G_ROCK, [B_BATTLE]: G_BATTLE };
     const x0 = Math.max(0, Math.floor((x - r) / CELL)), x1 = Math.min(GRID_W - 1, Math.ceil((x + r) / CELL));
@@ -693,7 +693,7 @@ export class World {
     for (let gy = y0; gy <= y1; gy++)
       for (let gx = x0; gx <= x1; gx++) {
         const k = gx + gy * GRID_W;
-        if (this.ground[k] !== G_ASH) continue;
+        if (this.ground[k] !== G_RUIN) continue;
         if (dist(gx * CELL + CELL / 2, gy * CELL + CELL / 2, x, y) > r) continue;
         this.ground[k] = BASE[this.terrain.biome[k]] ?? G_GRASS;
       }
@@ -998,7 +998,7 @@ export class World {
           if (Math.abs(x - s.x) > s.r * 1.2 || Math.abs(y - s.y) > s.r * 1.2) continue;
           const ds = dist(x, y, s.x, s.y);
           const edge = s.r * (0.85 + valueNoise(x / 40, y / 40, this.seed + s.id) * 0.3);
-          if (ds < edge) g = s.kind === 'graveyard' || s.kind === 'knightgrave' ? G_GRAVE : s.kind === 'special' && b !== B_ASH ? (b === B_SWAMP ? G_SWAMP : G_GRAVE) : G_ASH;
+          if (ds < edge) g = s.kind === 'graveyard' || s.kind === 'knightgrave' ? G_GRAVE : s.kind === 'special' && b !== B_ASH ? (b === B_SWAMP ? G_SWAMP : G_GRAVE) : G_RUIN;
         }
         this.ground[gx + gy * GRID_W] = g;
       }
@@ -1015,7 +1015,7 @@ export class World {
             if (segDist(x, y, a.x, a.y, b.x, b.y) < 9) {
               const k = gx + gy * GRID_W;
               const cur = this.ground[k];
-              if (cur !== G_VILLAGE && cur !== G_GRAVE && cur !== G_ASH) this.ground[k] = G_ROAD;
+              if (cur !== G_VILLAGE && cur !== G_GRAVE && cur !== G_RUIN) this.ground[k] = G_ROAD;
             }
           }
         // 川と交わる所は橋（崩れた大橋のそばは除く）。
@@ -1327,9 +1327,9 @@ export class World {
     this.clearAround(x, y, FIELD_R + 12, true); // 柵の外の田畑の分も（縁は不揃いに）
   }
 
-  /** 落ちた集落の跡：地面を灰にする。 */
+  /** 落ちた集落の跡：地面を踏み荒らされた荒れ地にする。 */
   burnSettlement(x: number, y: number): void {
-    this.paintDisc(x, y, RING_R * 0.6, G_ASH, true);
+    this.paintDisc(x, y, RING_R * 0.6, G_RUIN, true);
   }
 
   private paintDisc(x: number, y: number, r: number, g: number, ragged = false): void {

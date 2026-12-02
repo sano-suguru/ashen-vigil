@@ -2,11 +2,16 @@
  * ドット絵の UI。
  * --s は UI の拡大率（整数）。寸法はすべて「UI の 1 画素 × --s」で書き、文字も枠も同じ升目にそろえる。
  * 文字：本文は JFドット東雲明朝14（14px の整数倍）、小さな数字や注記は美咲明朝（8px の整数倍）。
- * 色は灰・錆・くすんだ金に絞る。
+ * 色は鈍色・錆・くすんだ金に絞る。
  */
 @font-face {
   font-family: 'Shinonome';
   src: url('./assets/fonts/shinonome-min14.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: 'CinzelDeco';
+  src: url('./assets/fonts/cinzel-decorative-700.woff2') format('woff2');
   font-display: block;
 }
 @font-face {
@@ -244,6 +249,8 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .panel.howto { width: calc(var(--s) * 440px); }
 .title { text-align: center; font-size: calc(var(--fs) * 2) !important; line-height: calc(var(--lh) * 2); color: #eadcbc !important;
   letter-spacing: calc(var(--s) * 8px); text-shadow: calc(var(--s) * 2px) calc(var(--s) * 2px) 0 #050405; }
+.logo { display: flex; justify-content: center; min-height: calc(var(--s) * 64px); }
+.logo canvas { image-rendering: pixelated; }
 .subtitle { text-align: center; color: var(--text-dim); margin-bottom: calc(var(--s) * 4px); }
 .story { padding: calc(var(--s) * 3px) calc(var(--s) * 5px); }
 .story p { margin: 0 0 calc(var(--s) * 3px); }

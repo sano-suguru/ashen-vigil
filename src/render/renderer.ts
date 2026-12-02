@@ -105,7 +105,7 @@ export class Renderer {
   private particles: Particle[] = [];
   private motes: Mote[] = [];
   /** 主人公のいる土地の空気（なめらかに移り変わる）：霧の濃さ・暗さ・灰の舞い。設計書 §17。 */
-  private atmo = { fog: 1, dark: 0, ash: 0, green: 0 };
+  private atmo = { fog: 1, dark: 0, ash: 0, green: 0, haze: 0 };
   private dpr = 1;
   /** UI の拡大率（整数）。画面内の文字と枠もこれに合わせる。 */
   uiScale = 2;
@@ -320,7 +320,7 @@ export class Renderer {
       this.post!.render(this.canvas, this.lightCv, this.emisCv, this.nrmCv, {
         dk, time: ex.time, mini: cam.miniature() * MINI_MAX, amb: this.frameAmb, lights: this.shadeLights,
         fog: (g.weather === 'fog' ? 2.4 : rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
-        fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.ash * 0.7),
+        fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.haze * 0.7),
         camX: cam.x / 260, camY: (cam.y / 260) * SQ, taint, flash: g.lightning * 0.6,
         // 月の光：晴れた夜に強く、曇り・霧の夜は弱く、雨・嵐・雪の夜はない。深い森では木々に遮られて弱い。
         moon: dk * (g.weather === 'clear' ? 1 : g.weather === 'cloudy' ? 0.35 : g.weather === 'fog' ? 0.3 : 0) * (1 - this.atmo.dark),
@@ -363,14 +363,14 @@ export class Renderer {
   private updateAtmo(g: Game, dt: number): void {
     const k = g.body;
     const b = g.world.biomeAt(k.x, k.y);
-    const want = { fog: 1, dark: 0, ash: 0, green: 0 };
+    const want = { fog: 1, dark: 0, ash: 0, green: 0, haze: 0 };
     if (b === B_SWAMP) { want.fog = 1.8; want.green = 0.6; }
     else if (b === B_FOREST) { want.dark = 0.28; want.fog = 1.1; }
-    else if (b === B_ASH) { want.ash = 1; want.dark = 0.2; want.fog = 1.35; }
+    else if (b === B_ASH) { want.ash = 1; want.haze = 1; want.dark = 0.2; want.fog = 1.35; }
     else if (b === B_HIGH) want.fog = 0.75;
-    else if (b === B_BATTLE) { want.fog = 1.15; want.ash = 0.3; }
+    else if (b === B_BATTLE) { want.fog = 1.15; want.haze = 0.3; } // 古戦場は霧が少し灰色がかるだけで、灰は降らない
     const t = Math.min(1, dt * 0.6);
-    for (const key of ['fog', 'dark', 'ash', 'green'] as const) this.atmo[key] += (want[key] - this.atmo[key]) * t;
+    for (const key of ['fog', 'dark', 'ash', 'green', 'haze'] as const) this.atmo[key] += (want[key] - this.atmo[key]) * t;
   }
 
   // ---- 灯り・光る物・漂う粒（仕上げを使う時） ----
@@ -485,8 +485,9 @@ export class Renderer {
     }
     const area = (view.x1 - view.x0) * (view.y1 - view.y0);
     const wet = g.weather === 'rain' || g.weather === 'storm' || g.weather === 'snow';
-    const ashy = this.atmo.ash > 0.05 || g.world.mods.ashAlways;
-    const ashWant = (wet && !ashy ? 0 : area / (low ? 2200 : 1100)) * (1 + this.atmo.ash * 3);
+    // 灰が降るのは、灰の荒野（主人公のいる土地の空気で、入ると降り始める）と「灰の降り続く世界」だけ。雨や雪の日も降る。
+    const ashK = g.world.mods.ashAlways ? 1 + this.atmo.ash * 3 : this.atmo.ash > 0.05 ? this.atmo.ash * 4 : 0;
+    const ashWant = ashK * area / (low ? 2200 : 1100);
     // 焼けた館と狼煙の砦は、いつも煙を吐いている。
     for (const st of g.world.sites) {
       if (st.special !== 'manor' && st.special !== 'beacon') continue;

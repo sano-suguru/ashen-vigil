@@ -1,7 +1,7 @@
 // 地面に散らす飾りの小物（草むら・石・骨。設計書 §10）。当たらず、調べられず、保存もしない。
 // 置き場所の候補は世界の種と座標だけで決まり、何を置くか（置かないか）は、その時の地面・建物・穢れ・焦げ跡で毎回決める。
-// こうして、集落が建てば消え、陥落して灰になれば骨や石に変わり、穢れれば草が枯れて見える。
-import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_GRAVE, G_ASH, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, N_FREE, N_BUILDING, N_WALL, N_GATE } from '../world/world';
+// こうして、集落が建てば消え、陥落して荒れ地になれば骨や石に変わり、穢れれば草が枯れて見える。
+import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, N_FREE, N_BUILDING, N_WALL, N_GATE } from '../world/world';
 import { CELL, GRID_W, GRID_H } from '../game/constants';
 import { hash2 } from '../core/rng';
 
@@ -29,7 +29,7 @@ const ODDS: Record<number, [number, number, number]> = {
   [G_ROAD]: [0, 0.03, 0],
   [G_GRAVE]: [0.25, 0.1, 0.12],
   [G_BATTLE]: [0.15, 0.12, 0.2],
-  [G_ASH]: [0, 0.15, 0.1],
+  [G_RUIN]: [0, 0.15, 0.1],
   [G_WASTE]: [0, 0.2, 0.08],
   [G_ROCK]: [0.08, 0.45, 0],
   // 集落の中は壁ぎわと隅だけ（下の決まり）。

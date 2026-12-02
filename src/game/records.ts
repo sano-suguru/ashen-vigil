@@ -68,7 +68,7 @@ function notableEvents(g: Game, r: Resident): string[] {
 export function validate(raw: unknown): PersonRecord | string {
   if (!raw || typeof raw !== 'object') return '記録の形をしていない。';
   const r = raw as Partial<PersonRecord>;
-  if (r.format !== 'ashen-vigil/person') return '灰の箱庭の人物の記録ではない。';
+  if (r.format !== 'ashen-vigil/person') return 'Lychgate の人物の記録ではない。';
   if (r.v !== 1) return `この版（${String(r.v)}）の記録は読めない。`;
   if (typeof r.name !== 'string' || !r.name || r.name.length > 16) return '名前が読めない。';
   if (r.sex !== 'm' && r.sex !== 'f') return '性別が読めない。';
