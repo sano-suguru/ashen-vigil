@@ -49,7 +49,8 @@ export type SfxName =
   | 'torch_swap'
   | 'crow_caw'
   | 'bell_toll'
-  | 'wings';
+  | 'wings'
+  | 'howl';
 
 export interface PlayOpts {
   volume?: number;
@@ -801,6 +802,19 @@ export class AudioEngine {
           this.tone(v, { start: s0, type: 'sawtooth', f0: 720 * r, f1: 520 * r, dur: 0.22, gain: 0.07, attack: 0.012, vibrato: [34, 30] });
           this.noise(v, { start: s0, dur: 0.22, type: 'bandpass', f0: 1500 * r, f1: 950 * r, q: 3, gain: 0.24, attack: 0.012 });
         }
+        break;
+      }
+      case 'howl': {
+        // 人狼の遠吠え：低く始まって長く上がり、震えながら下がる。喉の唸りが混じる（設計書 §28）。
+        const v = this.voice(bus, o, rv(0.7), lp || 3000);
+        const d = rand(2.0, 2.6);
+        const up = d * 0.55;
+        this.tone(v, { type: 'sawtooth', f0: 260 * r, f1: 520 * r, dur: up, gain: 0.07, attack: 0.25, vibrato: [5.2, 14] });
+        this.tone(v, { type: 'sine', f0: 262 * r, f1: 525 * r, dur: up, gain: 0.22, attack: 0.25, vibrato: [5.2, 14] });
+        this.tone(v, { start: up * 0.95, type: 'sawtooth', f0: 520 * r, f1: 300 * r, dur: d - up, gain: 0.07, attack: 0.03, vibrato: [6.5, 20] });
+        this.tone(v, { start: up * 0.95, type: 'sine', f0: 525 * r, f1: 305 * r, dur: d - up, gain: 0.22, attack: 0.03, vibrato: [6.5, 20] });
+        this.noise(v, { dur: d * 0.9, type: 'bandpass', f0: 700 * r, f1: 1300 * r, f2: 600, q: 6, gain: 0.18, attack: 0.3 });
+        this.tone(v, { type: 'square', f0: 70 * r, f1: 60 * r, dur: 0.5, gain: 0.05, attack: 0.02 });
         break;
       }
       case 'wings': {

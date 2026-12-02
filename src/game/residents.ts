@@ -25,6 +25,7 @@ import { swornCount } from './oath';
 import * as Jobs from './jobs';
 import * as Events from './events';
 import { yieldMul, practice, skill as skillOf, JOB_SKILL } from './skills';
+import * as Werewolf from './werewolf';
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -265,6 +266,9 @@ export function update(g: Game, dt: number): void {
   const hero = g.heroRid;
   for (const r of g.residents) {
     if (!r.alive || r.trip || r.sid < 0 || r.id === hero || !g.detailed.has(r.sid)) continue;
+    // 獣の姿で外にいる人狼は、獣の体（undead.ts）が動く。夜明けに倒れて眠っている間は動かない（werewolf.ts。設計書 §28）。
+    if (r.beast != null) continue;
+    if (r.slumberT != null) { needs(g, r, dt); r.state = 'sleep'; continue; }
     // NPC の騎士は体（npc.ts）が動く。腹は減り、昼に蓄えから食べる（§29）。
     if (r.job === 'knight') { needs(g, r, dt); if (r.alive) eatFromStock(g, r); continue; }
     needs(g, r, dt);
@@ -301,6 +305,9 @@ export function update(g: Game, dt: number): void {
 /** 住民の一言：感染・実際に起きたこと（くじ袋）・その時の様子から（設計書 §19）。 */
 export function lineFor(g: Game, r: Resident): string {
   if (!g.night && r.infectedDay != null && g.rng.chance(0.6)) return pickFresh(g, SICK_LINES) ?? g.rng.pick(SICK_LINES);
+  // 人狼の兆し：呪われた本人のつぶやきと、泥だらけで戻った者・内から破られた戸の噂（設計書 §28）。
+  const wolf = Werewolf.lineFor(g, r);
+  if (wolf) return wolf;
   if (!g.night && g.rng.chance(0.4)) {
     const mem = pickFresh(g, memoryLines(g, sOf(g, r), r));
     if (mem) return mem;
@@ -332,14 +339,16 @@ export function eatFromStock(g: Game, r: Resident): void {
 export function needs(g: Game, r: Resident, dt: number): void {
   const inside = r.inside != null;
   const cold = seasonOf(g.clock.day) === 3 ? winterHunger(sOf(g, r)) : 1;
-  r.satiety = Math.max(0, r.satiety - dt * (100 / 600) * (inside && g.night ? 0.5 : 1) * cold);
+  // 人狼の呪いを受けた者は、よく食べ、傷の治りが速い（設計書 §28）。
+  const wolf = r.curseDay != null;
+  r.satiety = Math.max(0, r.satiety - dt * (100 / 600) * (inside && g.night ? 0.5 : 1) * cold * (wolf ? Werewolf.WOLF.eat : 1));
   if (inside && g.night) r.energy = Math.min(100, r.energy + dt * 0.4);
   else r.energy = Math.max(0, r.energy - dt * (100 / 700));
   if (r.satiety <= 0) {
     r.hp -= dt * 0.035;
     if (r.hp <= 0) die(g, r, '飢え');
   } else if (r.satiety > 30 && r.hp < 100) {
-    r.hp = Math.min(100, r.hp + dt * (inside ? 0.025 : 0.012));
+    r.hp = Math.min(100, r.hp + dt * (inside ? 0.025 : 0.012) * (wolf ? Werewolf.WOLF.heal : 1));
   }
 }
 
@@ -1219,11 +1228,13 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
   g.addFx({ kind: 'blood', x: r.x, y: r.y, z: 8, life: 0.5 });
   g.play('hurt', r.x, r.y, 0.6);
   if (r.hp <= 0) {
-    die(g, r, by === 'wraith' ? '死霊に命を啜られた' : by === 'skeleton' ? '骸骨兵に斬られた' : by === 'deadknight' ? '屍騎士に斬られた' : by === 'crow' ? '屍喰い鴉につつかれた' : by === 'worm' ? '背骨の長虫に噛まれた' : by === 'tree' ? '穢れの樹の根に貫かれた' : by === 'beetle' ? '墓虫に食われた' : by === 'armor' ? '空の鎧に斬られた' : '屍者に襲われた');
+    die(g, r, by === 'wraith' ? '死霊に命を啜られた' : by === 'skeleton' ? '骸骨兵に斬られた' : by === 'deadknight' ? '屍騎士に斬られた' : by === 'crow' ? '屍喰い鴉につつかれた' : by === 'worm' ? '背骨の長虫に噛まれた' : by === 'tree' ? '穢れの樹の根に貫かれた' : by === 'beetle' ? '墓虫に食われた' : by === 'armor' ? '空の鎧に斬られた' : by === 'werewolf' ? '獣に裂かれた' : '屍者に襲われた');
     return;
   }
   // 屍者に噛まれると、4 割で感染する（骸骨兵・死霊では感染しない。設計書 §19）。
   if (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog') Funeral.maybeInfect(g, r); // 膨れ屍・吊られ屍も屍者の仲間（噛まれると感染する）
+  // 獣の姿の人狼に裂かれると、3 割で呪われる（屍者の感染とは別。設計書 §28）。
+  if (by === 'werewolf') Werewolf.maybeCurse(g, r);
   if (r.inside == null && r.job !== 'watchman') flee(g, r);
 }
 

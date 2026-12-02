@@ -54,6 +54,8 @@ export interface Building {
   graves?: number[];
   /** 灰の碑に名を刻まれた人（住民 ID）。 */
   names?: number[];
+  /** 戸が内から破られた日（人狼が家の中で獣になって出ていった。設計書 §28）。 */
+  clawedDay?: number;
 }
 
 export type ResidentState =
@@ -160,6 +162,24 @@ export interface Resident {
   lineage?: string;
   /** 身に着けた物（主人公として使った武具。乗り移る時に体へ移す）。 */
   kit?: Kit;
+  // ---- 人狼（設計書 §28） ----
+  /** 人狼の呪いを受けた日。治れば消える。屍者の感染と違い、手帳には出さない。 */
+  curseDay?: number;
+  /** 初めて獣になった日（これより後は、もう治らない）。 */
+  turnedDay?: number;
+  /** 最後に獣になった夜（その日）。一晩に一度だけ変わる。 */
+  beastDay?: number;
+  /** 獣の姿で外にいる（その獣のアンデッド ID）。その間、人の体はどこにもいない（inside は PROWLING）。 */
+  beast?: number;
+  /** 夜明けに人へ戻り、その場に倒れて眠っている残りの秒。 */
+  slumberT?: number;
+  /** 獣になった夜の翌朝、泥と血に汚れて戻った日。 */
+  muddyDay?: number;
+  /** 人狼だと知られた日（夜明けに倒れて眠っている所を見られた・祓い手に見抜かれた・獣の姿で討たれた）。 */
+  exposedDay?: number;
+  /** 人狼と疑われて、集落を追い出された日（濡れ衣のこともある）と、追い出した集落（どれにも、もう迎えられない）。 */
+  banishedDay?: number;
+  banishedFrom?: number[];
 }
 
 /** 身に着けた物（人ごとに持つ）。 */
@@ -437,6 +457,18 @@ export interface Undead {
   lurk?: boolean;
   /** 場所ではなく地点に縛られた番人（行方知れずの騎士の野営地）。 */
   anchor?: { x: number; y: number; r: number };
+  /** 人狼（設計書 §28）：wolf は人の姿の住民 ID、scar は火で負った癒えない傷、retreat は闇へ退いて癒えている、
+   * backT は一撃の後に下がる残り、hopWarn は柵を跳ぶ前に身を沈める残り、hopT は柵を跳び越える残り、
+   * prowlX・prowlY は獲物のいない時にうろつく先、victims はこの夜に襲った者の名前。 */
+  wolf?: number;
+  scar?: number;
+  retreat?: boolean;
+  backT?: number;
+  hopWarn?: number;
+  hopT?: number;
+  prowlX?: number;
+  prowlY?: number;
+  victims?: string[];
 }
 
 export interface Animal {
@@ -731,6 +763,8 @@ export interface Settlement {
   watchAssaultDay?: number;
   /** 騎士がいなくなった日（§26：誓いの機会）。 */
   knightGoneDay?: number;
+  /** 最後に人狼が人を襲った夜（その日。噂のもと。設計書 §28）。 */
+  wolfDay?: number;
 }
 
 /** その年の名前の候補になる出来事（設計書 §27）。年ごとに rank が一番小さく、早い物が名前になる。 */

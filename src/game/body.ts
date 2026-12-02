@@ -8,6 +8,7 @@ import { damageUndead, strikeByHero, CART, TREE, nearestNode, wormNode, strikeWo
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
+import * as Werewolf from './werewolf';
 import * as Hero from './hero';
 import { practice } from './skills';
 import { die } from './residents';
@@ -297,6 +298,8 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
     const r = Hero.heroOf(g);
     if (r) maybeInfect(g, r);
   }
+  // 獣の姿の人狼に裂かれると、住民と同じく 3 割で呪われる（設計書 §28）。
+  if (!k.dead && by === 'werewolf') Werewolf.maybeCurse(g, Hero.heroOf(g));
   if (k.action !== 'dodge' && !k.dead) {
     k.action = 'hurt';
     k.actionT = 0;
@@ -317,7 +320,7 @@ function applyDamage(g: Game, dmg: number): void {
 
 let lastBy = 'zombie';
 const DEATH_BY: Record<string, string> = {
-  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた', worm: '背骨の長虫に噛まれた', tree: '穢れの樹の根に貫かれた', beetle: '墓虫に食われた', armor: '空の鎧に斬られた',
+  zombie: '屍者に襲われた', skeleton: '骸骨兵に斬られた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', crow: '屍喰い鴉につつかれた', worm: '背骨の長虫に噛まれた', tree: '穢れの樹の根に貫かれた', beetle: '墓虫に食われた', armor: '空の鎧に斬られた', werewolf: '獣に裂かれた',
 };
 
 function bodyDown(g: Game): void {
@@ -360,6 +363,9 @@ export function priestHeal(g: Game, s?: Settlement): string {
     if (res === 'cured') return '司祭が薬草を煎じ、黒ずんだ傷に当てた。感染が引いていく。（薬草 -1）';
     if (res === 'delayed') return '「薬草がない……祈りで一日だけ遅らせた。沼で薬草を摘んでくるのだ。」';
   }
+  // 獣の呪いも、初めて変わる前なら、司祭が薬草で祓う（設計書 §28）。
+  const wolf = Werewolf.heroCure(g, s);
+  if (wolf) return wolf;
   if (k.hp >= k.maxHp) return '「あなたに癒すべき傷はない。」';
   k.healedDay = g.clock.day;
   const herb = !!s && s.stock.herb >= 1;

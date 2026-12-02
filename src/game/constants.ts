@@ -51,3 +51,6 @@ export const RAID_RANGE = 1000;
 /** 保存の置き場所（中身の版は game.ts の SAVE_VERSION で見る）。 */
 export const SAVE_KEY = 'lychgate-save';
 export const RECORDS_KEY = 'lychgate-records';
+
+/** 住民の inside に入れる印：獣の姿で外にいる人狼（人の体はどこにもいない。設計書 §28）。建物 ID は正の数なので重ならない。 */
+export const PROWLING = -9;

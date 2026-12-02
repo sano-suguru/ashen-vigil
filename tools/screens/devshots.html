@@ -241,6 +241,25 @@ if (view === 'stack') {
   for (let v = 0; v <= 6; v++) drawBaked('graveplot', v, 0.6, 110 + v * 200, 780, 1.6);
   for (let v = 0; v <= 3; v++) drawBaked('ashstele', v, 0.6, 140 + v * 200, 1080, 2.4);
   drawBaked('camp', 0, 0.6, 1100, 1080, 2.4);
+} else if (view === 'werewolf') {
+  // 人狼（設計書 §28）：騎士・住民と並べた背丈、姿ごとの 4 つの向き、夜明けに倒れて眠る人の姿。
+  const z = 5;
+  size(1480, 1300);
+  text('人狼（十三体目）：背丈の比べ（騎士・住民・屍犬）と、姿ごとの向き（前・左・右・後ろ）', 24, 18, GOLD, 2);
+  const put = (sp, x, y) => ctx.drawImage(sp.canvas, x - sp.ax * z, y - sp.ay * z, sp.canvas.width * z, sp.canvas.height * z);
+  const look = { sex: 'm', age: 'adult', job: 'hunter', hair: 2, skin: 1, cloth: 3 };
+  put(knightSprite('shield', 0, 'idle', 0), 90, 270);
+  put(residentSprite(look, 0, 'idle', 0), 220, 270);
+  put(undeadSprite('dog', 2, 'walk', 0), 360, 270);
+  put(undeadSprite('werewolf', 0, 'walk', 0), 520, 270);
+  put(undeadSprite('werewolf', 2, 'walk', 1), 680, 270);
+  put(residentSprite(look, 0, 'down', 0), 900, 270);
+  text('騎士・住民・屍犬・人狼（前・右）・夜明けに倒れて眠る人', 24, 300);
+  const poses = [['walk', 0], ['walk', 2], ['attack', 0], ['attack', 1], ['attack', 2], ['guard', 0], ['stagger', 0], ['down', 0]];
+  poses.forEach(([p, f], i) => {
+    text(`${p}${f}`, 40 + i * 175, 340, DIM);
+    for (let d = 0; d < 4; d++) put(undeadSprite('werewolf', d, p, f), 90 + i * 175, 540 + d * 220);
+  });
 } else if (view === 'map') {
   const seeds = [20241, 777, 4242];
   const k = 760 / WORLD_W, mh = WORLD_H * k;

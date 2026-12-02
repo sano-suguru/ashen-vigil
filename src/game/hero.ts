@@ -14,6 +14,8 @@ import { die, assignHomes, assignJobs } from './residents';
 import { dropCarried } from './expedition';
 import { lowerCorpse } from './funeral';
 import * as Npc from './npc';
+import { PROWLING } from './constants';
+import { WOLF } from './werewolf';
 
 
 
@@ -213,7 +215,9 @@ export function update(g: Game, dt: number): void {
   // 腹が減る（住民と同じ速さ。家の中で夜を明かす間は半分）。
   const inside = k.inside != null;
   const cold = seasonOf(g.clock.day) === 3 ? winterHunger(g.settlement(r.sid)) : 1;
-  r.satiety = Math.max(0, r.satiety - dt * (100 / 600) * (inside && g.night ? 0.5 : 1) * cold);
+  // 獣の呪いを受けていれば、住民と同じく、よく食べ、傷の治りが速い（設計書 §28）。
+  const wolf = r.curseDay != null;
+  r.satiety = Math.max(0, r.satiety - dt * (100 / 600) * (inside && g.night ? 0.5 : 1) * cold * (wolf ? WOLF.eat : 1));
   if (r.satiety < 40) autoEat(g, r);
   if (g.flowing) r.satiety = Math.max(r.satiety, 30);
   if (r.satiety <= 0) {
@@ -221,7 +225,7 @@ export function update(g: Game, dt: number): void {
     if (k.hp <= 0) { k.hp = 0; diedOf(g, r, '飢え'); return; }
   } else if (r.satiety > 30 && k.hp < k.maxHp && !k.dead) {
     // 食べていれば、少しずつ傷が癒える。
-    k.hp = Math.min(k.maxHp, k.hp + dt * (inside ? 0.025 : 0.012) * (k.maxHp / 100));
+    k.hp = Math.min(k.maxHp, k.hp + dt * (inside ? 0.025 : 0.012) * (k.maxHp / 100) * (wolf ? WOLF.heal : 1));
   }
 }
 
@@ -317,7 +321,7 @@ export function unshelter(g: Game): void {
 /** 籠もっている家が破られたら、外へ放り出される。 */
 export function checkShelter(g: Game): void {
   const k = g.body;
-  if (k.inside == null) return;
+  if (k.inside == null || k.inside === PROWLING) return; // 獣の姿で外にいる（設計書 §28）は家に籠もっていない
   const b = g.building(k.inside);
   if (!b || b.broken || b.hp <= 0) {
     unshelter(g);

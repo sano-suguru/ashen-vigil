@@ -27,6 +27,8 @@ import type { Job } from './art/kinds';
 import { settlementAge } from './game/calendar';
 import * as Oath from './game/oath';
 import * as Gate from './game/gate';
+import * as Werewolf from './game/werewolf';
+import { heroDecides } from './game/travel';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
@@ -443,6 +445,9 @@ function talkWanderer(g: Game, ui: UI, r: Resident): void {
   ui.dialog(`流れ者　${r.name}`, [
     `${JOB_NAMES[r.job] || '働き手'}だという、${Math.floor(r.age)}歳の${r.sex === 'm' ? '男' : '女'}。`,
     storyOf(r),
+    // 呪われた流れ者は、腕の噛み傷を布で隠している（呪われていない者が巻いていることもある。設計書 §28）。
+    ...(Werewolf.bandaged(g, r) ? ['（腕に、汚れた布をきつく巻いている）'] : []),
+    ...(r.banishedFrom?.includes(s.id) ? ['（かつて人狼と疑われ、この集落を追い出された者だ）'] : []),
     `受け入れれば働き手が増えるが、食い扶持も増える。（${s.name}の食料 ${Math.floor(s.stock.food)}・住民 ${pop}人）`,
   ], [
     { label: '村に迎え入れる', action: () => { acceptWanderer(g, r); close(ui, g); } },
@@ -544,9 +549,14 @@ function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void 
       action: () => askMove(g, ui, r, known),
     });
   }
+  // 人狼と疑い、追い出す：主人公が迎え入れを決められる自分の集落で（濡れ衣かもしれない。設計書 §28）。
+  if (bound && heroDecides(g) && r.age >= 15 && r.id !== g.heroRid && r.job !== 'knight') {
+    opts.push({ label: '人狼と疑い、追い出す', note: r.exposedDay != null ? '（皆が追い出せと迫っている）' : '（濡れ衣かもしれない）', action: () => { ui.toast(Werewolf.banish(g, r, true)); close(ui, g); } });
+  }
   opts.push({ label: '住民手帳で見る', disabled: !bound, action: () => ui.notebook(g, r.id) });
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
   const status: string[] = [];
+  if (r.exposedDay != null && r.curseDay != null) status.push('人狼だと知られている');
   if (r.hp < 50) status.push('傷を負っている');
   if (r.infectedDay != null) status.push(`感染している（${Funeral.infectionLeft(g, r) <= 1 ? '今日の夕暮れに死ぬ' : `あと${Funeral.infectionLeft(g, r)}日`}。司祭と薬草で治る）`);
   if (r.satiety < 30) status.push('飢えている');

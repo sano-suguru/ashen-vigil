@@ -21,6 +21,7 @@ import * as Hero from './game/hero';
 import * as Review from './game/review';
 import * as Flow from './game/flow';
 import * as Events from './game/events';
+import * as Werewolf from './game/werewolf';
 
 const app = document.getElementById('app')!;
 const canvas = document.createElement('canvas');
@@ -346,7 +347,8 @@ function frame(dt: number): void {
       if (!game.resting) {
         game.sfx.length = 0;
         if (until === 'dusk') game.addLog('夕刻。西の空が灰色に沈んでいく。', 'info');
-        else { Hero.unshelter(game); game.addLog('夜が明けた。閂を外した。', 'info'); }
+        // 獣の姿で夜を過ごした主人公は、野で目を覚ます（設計書 §28。werewolf.ts が知らせる）。
+        else if (!Werewolf.takeWoke()) { Hero.unshelter(game); if (!game.night && !game.lifeOver) game.addLog('夜が明けた。閂を外した。', 'info'); }
       }
     } else {
       const inp = bodyInput();

@@ -382,7 +382,8 @@ export function deadKnight(pose: DkPose, f: number, r = 1): Model {
   m.features.push(...src.features);
   if (kp !== 'down') {
     m.cap(Part.Extra, [0, -1.3, helmB + 5.5], [0.4, -1.9, helmB + 4.2], 0.6, PLUME); // 一房だけ垂れた残り
-    for (const x of [-1.5, 1.5]) m.feature([x, 2.3, helmB + 3], [0, 1, 0], DK_EYE);
+    // 目の光は焼く時の 1 画素だけ（兜に塗ると、向きの判定を通らず、斜め後ろから兜の後ろに光って見えた）。
+    for (const x of [-1.5, 1.5]) m.feature([x, 2.3, helmB + 3], [0, 1, 0], DK_EYE, false);
   }
   if (kp === 'down') { const d = laid(m, 14); cache.set(key, d); return d; }
   cache.set(key, m);

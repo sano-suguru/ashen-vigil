@@ -80,6 +80,8 @@ export function blocker(g: Game): string | null {
   if (k.corpse != null) return '亡骸を担いでいる。';
   if (g.undead.some((u) => u.deadT <= 0 && u.burnT <= 0 && dist(u.x, u.y, k.x, k.y) < 600)) return '近くに死者がいる。';
   if (r.infectedDay != null) return '感染している。';
+  // 獣の呪いを受けている間は流せない（何の傷かは言わない。設計書 §28）。
+  if (r.curseDay != null) return '裂かれた傷が疼いて、落ち着かない。';
   if (familyOf(g, r).some((o) => o.alive && o.infectedDay != null)) return '家族が感染している。';
   const s = g.settlement(r.sid);
   if (s && g.corpses.some((c) => c.sid === s.id && !c.bones)) return '弔いを待つ亡骸がある。';
