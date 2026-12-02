@@ -643,7 +643,7 @@ export class Renderer {
       for (let cx = Math.floor((view.x0 - 10) / DC); cx <= Math.floor((view.x1 + 10) / DC); cx++) decorIn(g.world, cx, cy, this.decor);
     for (const d of this.decor) {
       if (!inView(d.x, d.y, 10)) continue;
-      list.push({ key: keyOf(d.x, d.y), draw: () => this.drawModel(d.name, d.variant, d.x, d.y, cam.angle + d.rot, 0, 1, 1, 1) });
+      list.push({ key: keyOf(d.x, d.y), draw: () => this.drawModel(d.name, d.variant, d.x, d.y, cam.angle + d.rot, 0, 1, 1, 1, false, true) });
     }
     g.world.caches.forEach((c, i) => {
       if (!inView(c.x, c.y, 12) || !cacheShown(g, i)) return;
@@ -782,7 +782,8 @@ export class Renderer {
   }
 
   /** see が真なら、主人公にかかる所を丸く抜いて描く（人物の手前にあって人物を隠す物）。 */
-  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false): void {
+  /** flat：面の向きの絵を描かない（地面に散らした小さな飾り。下の地面と同じ上向きで照らす。描く回数を半分にする）。 */
+  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
     if (this.prefetchNow) {
       // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。
@@ -803,7 +804,7 @@ export class Renderer {
       this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, h);
       return;
     }
-    this.drawNormal(b.normal, dx, dy, dw, dh, alpha);
+    if (!flat) this.drawNormal(b.normal, dx, dy, dw, dh, alpha);
     if (alpha < 1) ctx.globalAlpha = alpha;
     ctx.drawImage(b.canvas, dx, dy, dw, dh);
     if (alpha < 1) ctx.globalAlpha = 1;
