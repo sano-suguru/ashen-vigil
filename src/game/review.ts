@@ -15,7 +15,7 @@ import { eraOf, eraText, eraYearName, dayLen } from './time';
 import { kanjiNum } from '../world/history';
 import * as Travel from './travel';
 import { stageOn } from './village';
-import { stageName } from '../world/names';
+import { stageNameOf } from './peak';
 
 export interface Title {
   id: string;
@@ -99,7 +99,7 @@ function grewWith(g: Game, r: Resident): string {
   const from = stageOn(s, Math.max(r.bornDay ?? 0, s.foundedDay));
   const to = stageOn(s, r.deathDay ?? g.clock.day);
   if (to <= from) return '';
-  return `${from === 0 ? '柵もない' : ''}${stageName(s.kind, from)}だった${s.name}が、${stageName(s.kind, to)}になるまで生きた。`;
+  return `${from === 0 ? '柵もない' : ''}${stageNameOf(s, from)}だった${s.name}が、${stageNameOf(s, to)}になるまで生きた。`;
 }
 
 /** 振り返りを作る。経歴の数え（この世界で何人目か）もここで記録する。 */

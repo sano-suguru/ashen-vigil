@@ -798,7 +798,7 @@ export class UI {
         const sub = el('div', 'chron-line info');
         // 段階は札にせず、文の中の言葉として書く（§32）。ほかの集落は、最後に見た時の段階。
         const now = here ? tier(g, s).index : seen?.stage ?? 0;
-        sub.append(el('span', 'd small', ''), el('span', 'small', `${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome] ?? ''}・${settlementAge(g, s, true)}。${stageLine(s, now)}。`));
+        sub.append(el('span', 'd small', ''), el('span', 'small', `${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome] ?? ''}・${settlementAge(g, s, true)}。${stageLine(s, now)}。${now >= 3 && s.peak ? `${s.peak.why}。${s.peak.honor ? `${s.peak.honor}の名をとって、そう呼ぶ。` : ''}` : ''}`));
         box.appendChild(sub);
         // 守って倒れた騎士（聖堂の前の剣は三本までだが、手帳には皆を残す。§32）。
         if (s.swords.length) {

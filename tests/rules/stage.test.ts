@@ -291,7 +291,7 @@ describe('積もる物の手直し（レビューの指摘）', () => {
     const s = fencedOf(g);
     const k = g.rOf(s).find((r) => r.job === 'knight')!;
     expect(g.night).toBe(false);
-    Keepsakes.knightFell(g, k, '門');
+    Keepsakes.defenderFell(g, k, '門');
     Residents.die(g, k, '夜襲で真っ先に立ち、斃れた');
     expect(s.swords.map((w) => [w.name, w.where])).toEqual([[k.name, '門']]);
   });

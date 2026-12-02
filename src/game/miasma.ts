@@ -17,7 +17,7 @@ import { reveal } from './lore';
 import * as Hero from './hero';
 import { skill } from './skills';
 import { JOB_NAMES } from './lines';
-import { tally } from './tally';
+import { tally, work } from './tally';
 
 export const MIASMA_MAX = 100;
 /** これ以上で祭壇ができる。 */
@@ -327,6 +327,7 @@ export function buryBoneHere(g: Game, r: Remains, by: Resident | null): void {
 export function cleanse(g: Game, s: Site, by: Resident | null): void {
   add(g, s, -CLEANSE_SUB);
   g.deeds.push({ kind: 'cleanse', day: g.clock.day, site: s.id, by: by?.name });
+  if (by) work(by, 'cleanse');
   if (by) g.note(by, `${s.name}へ出向いて清めた。`);
 }
 

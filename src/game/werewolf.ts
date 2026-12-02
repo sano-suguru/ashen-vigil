@@ -106,7 +106,7 @@ export function cure(g: Game, s: Settlement, r: Resident, by: Resident | null): 
   if (s.stock.herb < cost) return false;
   s.stock.herb -= cost;
   r.curseDay = undefined;
-  tally(s, 'heals');
+  tally(s, 'heals', 1, by ?? g.rOf(s).find((o) => o.job === 'priest' && o.age >= 15));
   // 治れば、もう獣ではない（また呪われても、知られていない所から始まる）。
   r.exposedDay = undefined;
   g.note(r, `${by ? by.name : '司祭'}が薬草を煎じ、獣の呪いを祓った。`);

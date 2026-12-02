@@ -14,7 +14,7 @@ import { SKILLS, SKILL_NAMES, skill, practice, JOB_SKILL } from './skills';
 import { chapelOf, nearestSettlement } from './settlement';
 import { isKnight, oathRoom, swearerBlocker } from './oath';
 import { tier } from './village';
-import { stageName } from '../world/names';
+import { stageNameOf } from './peak';
 import { BUILD_DEFS, isStanding } from './buildings';
 import { Rng } from '../core/rng';
 import * as Hero from './hero';
@@ -329,7 +329,7 @@ export function summary(g: Game, f: FlowState): { title: string; lines: string[]
     const pop = g.rOf(s).length;
     const t = tier(g, s);
     // 段階の名前は文の中の言葉として使う（§32）。
-    const grew = s0.sid === s.id && s0.stage >= 0 && t.index > s0.stage ? `。${stageName(s.kind, s0.stage)}だった${s.name}が、${t.name}になった` : '';
+    const grew = s0.sid === s.id && s0.stage >= 0 && t.index > s0.stage ? `。${stageNameOf(s, s0.stage)}だった${s.name}が、${t.name}になった` : '';
     lines.push(`${s.name}：住民 ${s0.sid === s.id ? `${s0.pop}人 → ` : ''}${pop}人${grew}。`);
     const added: string[] = [];
     for (const b of g.bOf(s)) {

@@ -17,20 +17,23 @@ export const LAMP_MAX = 4;
 const RIBBON_AT = [1, 3, 6];
 
 /**
- * 守って倒れた騎士を覚える：夜に、自分の集落の柵のそば（輪から 150 以内）で倒れた騎士。
+ * 守って倒れた人を覚える：夜に、自分の集落の柵のそば（輪から 150 以内）で倒れた騎士と見張り。
+ * 騎士は聖堂の前に剣が立つ。見張りは剣を立てないが、砦の頂に名を冠する人になる（§32）。
  * at を渡せば（数字で決まる夜襲。夜明けに決まるので、もう夜ではない）、時刻と場所は見ずに、その場所で倒れたとする。
  */
-export function knightFell(g: Game, r: Resident, at?: string): void {
-  if (!isKnight(r)) return;
+export function defenderFell(g: Game, r: Resident, at?: string): void {
+  const knight = isKnight(r);
+  if (!knight && r.job !== 'watchman') return;
   const s = g.settlement(r.sid);
-  if (!s || s.fallen || s.swords.some((w) => w.rid === r.id)) return;
+  if (!s || s.fallen || s.swords.some((w) => w.rid === r.id) || s.watchFell?.some((w) => w.rid === r.id)) return;
   let where = at;
   if (!where) {
     if (!g.night || !inRing(s, r.x, r.y, 150)) return;
     const atGate = s.gates.some((gt) => dist(gt.x, gt.y, r.x, r.y) < 70);
     where = atGate ? '門' : inRing(s, r.x, r.y) ? '柵の内' : '柵の外';
   }
-  s.swords.push({ rid: r.id, name: r.name, day: g.clock.day, where });
+  if (knight) s.swords.push({ rid: r.id, name: r.name, day: g.clock.day, where });
+  else (s.watchFell ??= []).push({ rid: r.id, name: r.name, day: g.clock.day });
 }
 
 /** 剣に刻まれた言葉（「ガランの剣　四十日目の夜、門で倒れた」）。 */

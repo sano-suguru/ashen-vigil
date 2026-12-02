@@ -13,7 +13,7 @@ import { chapelOf } from './settlement';
 import { KIND_LAYOUT } from './character';
 import { scorch } from './funeral';
 import { altarUp } from './miasma';
-import { stageName } from '../world/names';
+import { stageNameOf } from './peak';
 import type { Stock, Site, Settlement } from './types';
 // 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
@@ -97,7 +97,7 @@ export function stoneCount(g: Game, s: Settlement): number {
 export function tier(g: Game, s: Settlement): Tier {
   if (s.fallen) return { index: -1, name: '廃村' };
   const index = tierIndex(g, s);
-  return { index, name: stageName(s.kind, index) };
+  return { index, name: stageNameOf(s, index) };
 }
 
 function tierIndex(g: Game, s: Settlement): number {
@@ -136,16 +136,16 @@ export function stageOn(s: Settlement, day: number): number {
 /** 手帳の集落の頁の一文（「開墾地から始まり、いまは石垣の郷」）。now を渡せば、その段階を「いま」とする。 */
 export function stageLine(s: Settlement, now: number): string {
   const first = s.stages[0]?.i ?? now;
-  const nowName = stageName(s.kind, now);
-  return first < now ? `${stageName(s.kind, first)}から始まり、いまは${nowName}` : `いまは${nowName}`;
+  const nowName = stageNameOf(s, now);
+  return first < now ? `${stageNameOf(s, first)}から始まり、いまは${nowName}` : `いまは${nowName}`;
 }
 
 /** 段階が上がった時の知らせ（名札ではなく、起きたことの文。§32）。 */
 export function stageRiseText(s: Settlement, from: number, to: number): { head: string; body: string } {
-  const prev = stageName(s.kind, from), next = stageName(s.kind, to);
-  const what = to >= 3 ? '石の壁が輪を巡った' : to === 2 ? '石垣が立ち始めた' : '柵が巡った';
-  const body = to >= 3 ? `${prev}だった所は、いまでは${next}と呼ばれる。` : `${prev}だった所が、${next}と呼べるほどになった。`;
-  return { head: `${s.name}に、${what}`, body };
+  const prev = stageNameOf(s, from), next = stageNameOf(s, to);
+  const what = to >= 3 ? `${next}と呼ばれるようになった` : to === 2 ? '石垣が立ち始めた' : '柵が巡った';
+  const body = to >= 3 ? `${prev}だった所は、いまでは${next}と呼ばれる。${s.peak ? `${s.peak.why}。` : ''}${s.peak?.honor ? `${s.peak.honor}の名をとって、そう呼ぶ。` : ''}` : `${prev}だった所が、${next}と呼べるほどになった。`;
+  return { head: to >= 3 ? `${s.name}は、${what}` : `${s.name}に、${what}`, body: to >= 3 ? `石の壁が輪を巡った。${body}` : body };
 }
 
 // ---- 建設計画 ----

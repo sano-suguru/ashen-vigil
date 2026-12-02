@@ -29,6 +29,7 @@ import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
+import { choosePeak } from './peak';
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -756,7 +757,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
             const harvest = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm') * sickMul(r) * yieldMul(r, 'farm'));
             b.growth = 0;
             r.carrying = { res: 'food', amt: harvest };
-            tally(home, 'harvest', harvest);
+            tally(home, 'harvest', harvest, r);
             Events.first(g, r, 'harvest', '初めて、自分の畑を刈り入れた。');
             g.report(home, `${r.name}が畑を刈り入れた。（食料 +${harvest}）`, 'good');
             t.phase = 2;
@@ -1129,6 +1130,8 @@ export function completed(g: Game, b: Building, r: Resident | null): void {
   if (b.type === 'smithy') { b.tier = 1; assignJobs(g, s); }
   // 段階が上がった：名札でなく、起きたことの文で知らせる（§32）。
   if (rose != null) {
+    // 四の段：頂を一度だけ決める（§32）。
+    if (rose >= 3) choosePeak(g, s);
     const t = Village.stageRiseText(s, Math.max(0, before), rose);
     g.report(s, `${t.head}。${t.body}`, 'good', true);
     if (s.id === g.homeSid) g.banner = { text: t.head, sub: t.body, t: 0 };
@@ -1286,8 +1289,8 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
     body.duel = undefined;
     body.assault = undefined;
   }
-  // 集落を守って倒れた騎士は、聖堂の前に剣が立つ（§32）。NPC の騎士は、体の倒れた所で見る。
-  Keepsakes.knightFell(g, r);
+  // 集落を守って倒れた騎士は、聖堂の前に剣が立つ（見張りは砦の頂の名に残る。§32）。NPC の騎士は、体の倒れた所で見る。
+  Keepsakes.defenderFell(g, r);
   // 亡骸を残す（弔わなければ翌晩起き上がる。設計書 §19）。
   Funeral.addCorpse(g, r, infected || r.infectedDay != null);
   r.alive = false;

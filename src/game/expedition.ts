@@ -176,7 +176,7 @@ export function forgeWork(g: Game, s: Settlement, dt: number): boolean {
   if (f.t < f.total) return false;
   const def = GEAR[f.slot][f.level];
   s.forge = null;
-  tally(s, 'forged');
+  tally(s, 'forged', 1, g.rOf(s).find((r) => r.job === 'blacksmith' && r.age >= 15));
   // NPC の騎士のための武具（§26 J）。
   if (f.npc != null) {
     const n = g.npc(f.npc);

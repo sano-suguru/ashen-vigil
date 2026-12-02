@@ -66,7 +66,7 @@ function finishFarm(g: Game, b: Building | undefined, harvest: boolean): void {
     const amt = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * yieldMul(r, 'farm') * bonus);
     b.growth = 0;
     s.stock.food += amt;
-    tally(s, 'harvest', amt);
+    tally(s, 'harvest', amt, r);
     practice(g, r, 'farm', 60);
     g.addFx({ kind: 'text', x: b.x, y: b.y, z: 20, life: 1.4, text: `食料 +${amt}` });
     g.report(s, `${r.name}が畑を刈り入れた。（食料 +${amt}）`, 'good');
@@ -268,7 +268,7 @@ function finishTend(g: Game, o: Resident | undefined): void {
     else g.settlement(o.sid)!.stock.herb -= 1;
     o.infectedDay = undefined;
     o.treatedDay = undefined;
-    tally(g.settlement(o.sid), 'heals');
+    tally(g.settlement(o.sid), 'heals', 1, r);
     g.note(o, `${r.name}が薬草を煎じ、感染を治した。`);
     g.addLog(`${r.name}が薬草で${o.name}の感染を治した。`, 'good', true);
     Hero.mark(g, 'healed');

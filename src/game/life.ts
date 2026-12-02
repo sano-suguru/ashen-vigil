@@ -143,7 +143,9 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
         f.growth = 0;
         const amt = (seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * avgMul(adults.filter((r) => r.job === 'farmer'), 'farm');
         s.stock.food += amt;
-        tally(s, 'harvest', amt);
+        // 数字で進める集落の刈り入れは、農夫に日替わりで数える。
+        const fs = adults.filter((r) => r.job === 'farmer');
+        tally(s, 'harvest', amt, fs.length ? fs[g.clock.day % fs.length] : null);
         Village.afterHarvest(g, f);
       } else if (!winter && !g.world.blightAt(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * 0.004 * Math.min(1, farmers / farms.length));
     }
@@ -292,8 +294,8 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   if (lines.length || victims.length) g.report(s, text, 'bad', true);
   for (const r of victims) {
     if (!r.alive) continue;
-    // 数字の夜襲は夜明けに決まる（もう夜ではない）。騎士は門で真っ先に立って倒れたので、剣を立てる（§32）。
-    Keepsakes.knightFell(g, r, '門');
+    // 数字の夜襲は夜明けに決まる（もう夜ではない）。騎士と見張りは門で真っ先に立って倒れた（§32）。
+    Keepsakes.defenderFell(g, r, '門');
     Residents.die(g, r, r.job === 'knight' ? '夜襲で真っ先に立ち、斃れた' : r.job === 'watchman' ? '夜襲で持ち場を守って斃れた' : '夜襲で屍者に襲われた');
   }
 }

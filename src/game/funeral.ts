@@ -124,6 +124,11 @@ export function ensureGraveplot(g: Game, s: Settlement): void {
 }
 
 /** 弔いを終える。できなければ false。 */
+/** 集落の司祭（弔い・治療を数字で進める時に、働きを数える人）。 */
+function priestOf(g: Game, s: Settlement): Resident | undefined {
+  return g.rOf(s).find((r) => r.job === 'priest' && r.age >= 15);
+}
+
 export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | null): boolean {
   const priest = !!by && by.job === 'priest' || (!by && g.rOf(s).some((r) => r.job === 'priest' && r.age >= 15));
   const kind = riteKind(g, s, c, priest);
@@ -147,7 +152,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
     g.play('torch_swap', p.x, p.y, 0.6);
   }
   g.corpses = g.corpses.filter((o) => o !== c);
-  tally(s, kind === 'burial' ? 'burials' : 'cremations');
+  tally(s, kind === 'burial' ? 'burials' : 'cremations', 1, by ?? priestOf(g, s));
   if (r) {
     r.rest = kind === 'burial' ? 'buried' : 'burned';
     r.restDay = g.clock.day;
@@ -318,7 +323,7 @@ export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident
   if (s.stock.herb >= cost) {
     s.stock.herb -= cost;
     r.infectedDay = undefined;
-    tally(s, 'heals');
+    tally(s, 'heals', 1, by ?? priestOf(g, s));
     r.treatedDay = undefined;
     g.note(r, `${by ? by.name : '司祭'}が薬草を煎じ、感染を治した。`);
     if (r.id === g.heroRid) Hero.mark(g, 'cured');

@@ -79,6 +79,8 @@ export interface Resident {
   name: string;
   /** 家の名（「粉挽き」「葦沼」「ハルデ」。親から子へ受け継ぐ。設計書 §32）。 */
   house: string;
+  /** 人ごとの働き（弔った・治した・刈り入れた・打った・清めた数。頂に名を冠する人を選ぶ。§32。game/tally.ts）。 */
+  work?: Partial<Record<import('./tally').WorkKey, number>>;
   sex: 'm' | 'f';
   /** 年齢（歳）。年が変わるたび（一年はひとつの季節。§27）に 1 増える。 */
   age: number;
@@ -759,6 +761,10 @@ export interface Settlement {
   tally: Partial<Record<import('./tally').TallyKey, number>>;
   /** 守って倒れた騎士（聖堂の前に剣が立つ。§32。game/keepsakes.ts）。 */
   swords: { rid: number; name: string; day: number; where: string }[];
+  /** 夜に集落を守って倒れた見張り（剣は立てないが、砦の頂に名を冠する人になる。§32）。 */
+  watchFell?: { rid: number; name: string; day: number }[];
+  /** 頂（四の段に届いた時に一度だけ決まる。§32。game/peak.ts）。 */
+  peak?: { role: import('./peak').PeakRole; base: string; name: string; why: string; honor?: string; day: number };
   /** 鐘を鳴らして越えた夜の数（鐘楼に祈りの帯を結ぶ。§32）。 */
   bellNights: number;
   /** 夕暮れに鐘が鳴った日（朝や昼に鳴らした鐘は、鐘で越えた夜に数えない）。 */
