@@ -34,6 +34,8 @@ import { iconCanvas } from '../ui/pixelart';
 export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 /** 箱庭のぼかしの、いちばん引いた時の強さ（画面の上端でぼかした絵をどれだけ混ぜるか）。 */
 const MINI_MAX = 0.9;
+/** 面の向きで照らす灯りの数の上限（仕上げに渡す。強い物から）。post.ts の MAX_LIGHTS と同じ。 */
+const MAX_SHADE_LIGHTS = 16;
 import { Camera } from './camera';
 
 
@@ -103,6 +105,17 @@ export class Renderer {
   private lightCv: HTMLCanvasElement;
   private lctx: CanvasRenderingContext2D;
   private emisCv: HTMLCanvasElement;
+  /** 面の向きの絵（場面の半分の細かさ。場面と同じ順に描く）。仕上げで、灯りに向いた面だけを照らす（post.ts）。 */
+  private nrmCv: HTMLCanvasElement;
+  private nctx: CanvasRenderingContext2D;
+  /** この 1 コマで面の向きの絵も描くか（仕上げを使う時だけ）。 */
+  private normalsOn = false;
+  /** 人物の面の向きの絵（姿の形に、手前やや上を向いた向きを塗った物）。 */
+  private spriteNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+  /** この 1 コマの、面の向きで照らす灯り（画面の画素で：位置 x・y、高さ、半径、強さ）。 */
+  private shadeLights: number[] = [];
+  /** この 1 コマの、灯りのない所の明るさ（灯りの地図と同じく半分にした値）。 */
+  private frameAmb: [number, number, number] = [0.5, 0.5, 0.5];
   private ectx: CanvasRenderingContext2D;
   /** 文字の層に後で描く物（体力の棒など）。 */
   private deferred: (() => void)[] = [];
@@ -138,6 +151,8 @@ export class Renderer {
     this.lctx = this.lightCv.getContext('2d')!;
     this.emisCv = document.createElement('canvas');
     this.ectx = this.emisCv.getContext('2d')!;
+    this.nrmCv = document.createElement('canvas');
+    this.nctx = this.nrmCv.getContext('2d')!;
     let post: Post | null = null;
     try { post = Post.create(); } catch { post = null; }
     this.post = post;
@@ -190,6 +205,9 @@ export class Renderer {
       c.style.width = `${w}px`;
       c.style.height = `${h}px`;
     }
+    // 面の向きの絵は半分の細かさ（毎コマ GPU へ渡す量を 4 分の 1 に）。
+    this.nrmCv.width = Math.ceil(this.canvas.width / 2);
+    this.nrmCv.height = Math.ceil(this.canvas.height / 2);
     this.lightCv.width = this.emisCv.width = Math.ceil(this.canvas.width / 2);
     this.lightCv.height = this.emisCv.height = Math.ceil(this.canvas.height / 2);
     this.cam.w = this.canvas.width;
@@ -231,6 +249,16 @@ export class Renderer {
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#0c0d0f';
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    // 面の向きの絵：地面は上向き。物と人物は描くたびに上から重ねる。
+    this.normalsOn = post;
+    if (post) {
+      this.nctx.setTransform(1, 0, 0, 1, 0, 0);
+      this.nctx.globalAlpha = 1;
+      this.nctx.fillStyle = 'rgb(128,128,255)';
+      this.nctx.fillRect(0, 0, this.nrmCv.width, this.nrmCv.height);
+      this.nctx.imageSmoothingEnabled = false;
+      this.nctx.setTransform(0.5, 0, 0, 0.5, 0, 0); // 場面の座標で描く
+    }
     const view = cam.viewRect(120);
     this.ground?.draw(ctx, cam.matrix(), view);
 
@@ -250,6 +278,7 @@ export class Renderer {
     list.sort((a, b) => a.key - b.key);
     for (const d of list) d.draw();
     this.drawFx(g, ex.time);
+    this.normalsOn = false;
 
     // 天候と灯り。
     if (post) {
@@ -263,8 +292,8 @@ export class Renderer {
         return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom };
       }).filter((t) => t.x > -t.r && t.y > -t.r && t.x < this.canvas.width + t.r && t.y < this.canvas.height + t.r);
       const rainy = g.weather === 'rain' || g.weather === 'storm';
-      this.post!.render(this.canvas, this.lightCv, this.emisCv, {
-        dk, time: ex.time, mini: cam.miniature() * MINI_MAX,
+      this.post!.render(this.canvas, this.lightCv, this.emisCv, this.nrmCv, {
+        dk, time: ex.time, mini: cam.miniature() * MINI_MAX, amb: this.frameAmb, lights: this.shadeLights,
         fog: (g.weather === 'fog' ? 2.4 : rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
         fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.ash * 0.7),
         camX: cam.x / 260, camY: (cam.y / 260) * SQ, taint, flash: g.lightning * 0.6,
@@ -320,7 +349,7 @@ export class Renderer {
     const mixc = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t) as [number, number, number];
     const winter = seasonOf(g.clock.day) === 3;
     const day = winter ? [0.96, 0.98, 1.02] : [1, 0.99, 0.95];
-    const dusk = [0.92, 0.62, 0.46], night = [0.3, 0.35, 0.52];
+    const dusk = [0.92, 0.62, 0.46], night = [0.17, 0.2, 0.33];
     let c = dk < 0.45 ? mixc(day, dusk, dk / 0.45) : mixc(dusk, night, Math.min(1, (dk - 0.45) / 0.55));
     // 深い森は暗く、灰の荒野は昼も灰色にくすむ。
     if (this.atmo.dark > 0) c = mixc(c, [c[0] * 0.55, c[1] * 0.58, c[2] * 0.62], this.atmo.dark * (1 - dk));
@@ -336,6 +365,8 @@ export class Renderer {
     const cam = this.cam, lc = this.lctx, W = this.lightCv.width, H = this.lightCv.height;
     const sc = W / this.canvas.width;
     const amb = this.ambient(g, dk);
+    this.frameAmb = [amb[0] * 0.5, amb[1] * 0.5, amb[2] * 0.5];
+    const shade: { v: number[]; w: number }[] = [];
     lc.globalCompositeOperation = 'source-over';
     lc.fillStyle = rgbCss(amb, 0.5);
     lc.fillRect(0, 0, W, H);
@@ -351,12 +382,17 @@ export class Renderer {
       const cx = s.x * sc, cy = s.y * sc - l.z * cam.zoom * sc * 0.3;
       if (cx < -r || cy < -r || cx > W + r || cy > H + r) return;
       const col = l.color ?? mixRgb([0.55, 0.62, 0.82], [1.0, 0.64, 0.32], l.warm);
+      // 面の向きで照らす灯り（画面の画素で。地面の位置と、地面からの高さ）。
+      const big = r / sc;
+      shade.push({ v: [s.x, s.y, (l.z + 4) * cam.zoom, big, k * (col[0] + col[1] + col[2])], w: k * big });
       lc.save();
       lc.translate(cx, cy);
       lc.scale(1, 0.62);
       const grd = lc.createRadialGradient(0, 0, 0, 0, 0, r);
-      grd.addColorStop(0, rgbCss(col, k));
-      grd.addColorStop(0.35, rgbCss(col, k * 0.62));
+      // 灯りの輪：芯は強く、縁へ向かって早めに落とし、輪の外はほぼ闇（参考にした暗い見下ろしの絵のように）。
+      grd.addColorStop(0, rgbCss(col, k * 1.15));
+      grd.addColorStop(0.3, rgbCss(col, k * 0.7));
+      grd.addColorStop(0.65, rgbCss(col, k * 0.2));
       grd.addColorStop(1, 'rgba(0,0,0,0)');
       lc.fillStyle = grd;
       lc.beginPath();
@@ -364,6 +400,8 @@ export class Renderer {
       lc.fill();
       lc.restore();
     });
+    shade.sort((p, q) => q.w - p.w);
+    this.shadeLights = shade.slice(0, MAX_SHADE_LIGHTS).flatMap((p) => p.v);
   }
 
   /** 光る物：火の芯・穢れた祭壇の刻印。 */
@@ -726,6 +764,7 @@ export class Renderer {
     const dx = Math.round(s.x - b.ax * k), dy = Math.round(s.y - b.ay * k), dw = b.canvas.width * k, dh = b.canvas.height * k;
     ctx.imageSmoothingEnabled = false;
     const h = this.hole;
+    this.drawNormal(b.normal, dx, dy, dw, dh, alpha);
     if (see && h && h.x + h.r > dx && h.x - h.r < dx + dw && h.y + h.r > dy && h.y - h.r < dy + dh) {
       this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, h);
       return;
@@ -733,6 +772,31 @@ export class Renderer {
     if (alpha < 1) ctx.globalAlpha = alpha;
     ctx.drawImage(b.canvas, dx, dy, dw, dh);
     if (alpha < 1) ctx.globalAlpha = 1;
+  }
+
+  /** 面の向きの絵に、物の形を同じ所へ描く（場面に描く時だけ。上に重なった物の向きで上書きされる）。 */
+  private drawNormal(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha = 1): void {
+    if (!this.normalsOn || this.ctx !== this.sctx) return;
+    const n = this.nctx;
+    if (alpha < 1) n.globalAlpha = alpha;
+    n.drawImage(src, dx, dy, dw, dh);
+    if (alpha < 1) n.globalAlpha = 1;
+  }
+
+  /** 人物の面の向きの絵：姿の形を、手前やや上を向いた向きで塗る（灯りが手前にあれば照らされ、奥にあれば影になる）。 */
+  private spriteNormal(src: HTMLCanvasElement): HTMLCanvasElement {
+    let c = this.spriteNormals.get(src);
+    if (c) return c;
+    c = document.createElement('canvas');
+    c.width = src.width;
+    c.height = src.height;
+    const x = c.getContext('2d')!;
+    x.drawImage(src, 0, 0);
+    x.globalCompositeOperation = 'source-in';
+    x.fillStyle = 'rgb(128,232,200)'; // 手前 0.82・上 0.57 ほど
+    x.fillRect(0, 0, c.width, c.height);
+    this.spriteNormals.set(src, c);
+    return c;
   }
 
   /** 絵を下書きの canvas に描き、穴の所を薄く抜いてから場面へ写す。穴の縁はぼかし、真ん中も少し残して物の形が分かるようにする。 */
@@ -860,6 +924,7 @@ export class Renderer {
     ctx.imageSmoothingEnabled = false;
     if (alpha < 1) ctx.globalAlpha = alpha;
     const dx = Math.round(s.x - sp.ax * k), dy = Math.round(s.y - sp.ay * k);
+    if (this.normalsOn) this.drawNormal(this.spriteNormal(sp.canvas), dx, dy, sp.canvas.width * k, sp.canvas.height * k, alpha);
     ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
     if (flash) {
       ctx.globalCompositeOperation = 'lighter';

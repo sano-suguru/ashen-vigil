@@ -12,6 +12,11 @@ export const ANGLE_STEPS = 16;
 
 export interface Baked {
   canvas: HTMLCanvasElement;
+  /**
+   * 面の向きの絵（canvas と同じ大きさ）。画素ごとに面の向きを色にして入れる（R：画面の右、G：手前、B：上。-1..1 を 0..255 に）。
+   * 仕上げで、灯りに向いた面だけを照らすのに使う（post.ts）。
+   */
+  normal: HTMLCanvasElement;
   /** 地面の中心が来る画素位置。 */
   ax: number;
   ay: number;
@@ -85,7 +90,9 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   // （層ごとの小さな canvas を書き換えて drawImage で重ねる方式は、環境によって
   //   書き換え前の古い絵が重ねられ、上の層が同じ絵の繰り返しになることがあった。）
   const td = new Uint32Array(m.w * m.d), sd = new Uint32Array(m.w * m.d);
-  const od = new Uint8ClampedArray(W * H * 4);
+  const sn = new Uint32Array(m.w * m.d), tn = new Uint32Array(m.w * m.d);
+  const od = new Uint8ClampedArray(W * H * 4), nd = new Uint8ClampedArray(W * H * 4);
+  const n32 = new Uint32Array(nd.buffer);
 
   const present = (x: number, y: number, z: number): number => {
     if (z >= topZ || z >= keepH) return 0;
@@ -148,6 +155,8 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     return n;
   };
 
+  // 隣のボクセル（モデルの外は空）。
+  const near = (x: number, y: number, z: number): number => (x >= 0 && y >= 0 && x < m.w && y < m.d ? present(x, y, z) : 0);
   for (let z = 0; z < Math.min(topZ, keepH); z++) {
     td.fill(0);
     sd.fill(0);
@@ -170,6 +179,9 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         // 画素列にそのまま書ける並び（下位から R・G・B・A）。A=255 なので 0（なし）と区別できる。
         td[i] = rgba(shade(col, (covered ? 0.82 : 1.06) * ground));
         sd[i] = rgba(shade(col, 0.66 * ground));
+        sn[i] = sideNormal(x, y, z, c, s, near);
+        // 上に積まれたボクセルの上面は、壁の途中の 1 行なので、上でなく側面の向きにする（上向きにすると層ごとの縞になる）。
+        tn[i] = covered ? sn[i] : N_UP;
       }
     if (!any) continue;
     const n = mapLayer(td, lift(z));
@@ -179,7 +191,9 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
       if (!detail) {
         for (let j = 0; j < n; j++) {
           const o = mapDst[j] - shift;
-          if (o >= 0) o32[o] = src[mapSrc[j]];
+          if (o < 0) continue;
+          o32[o] = src[mapSrc[j]];
+          n32[o] = top ? tn[mapSrc[j]] : sn[mapSrc[j]];
         }
         continue;
       }
@@ -188,13 +202,21 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         if (o < 0) continue;
         const si = mapSrc[j], sub = mapSub[j], vx = si % m.w, vy = (si / m.w) | 0;
         o32[o] = mulRgba(src[si], fineShade(vx, vy, z, sub & 15, (sub >> 4) & 15, k, top, (sub >> 8) & 1, thick));
+        n32[o] = top ? tn[si] : sn[si];
       }
     }
   }
   const img = ctx.createImageData(W, H);
   img.data.set(od);
   ctx.putImageData(img, 0, 0);
-  return { canvas: out, ax, ay, h: topZ };
+  const nrm = document.createElement('canvas');
+  nrm.width = W;
+  nrm.height = H;
+  const nctx = nrm.getContext('2d')!;
+  const nimg = nctx.createImageData(W, H);
+  nimg.data.set(nd);
+  nctx.putImageData(nimg, 0, 0);
+  return { canvas: out, normal: nrm, ax, ay, h: topZ };
 }
 
 /**
@@ -213,6 +235,32 @@ function fineShade(x: number, y: number, z: number, su: number, sv: number, k: n
     else if (edge && ((x + y + z) & 1) === 0 && hash3(x, y, z * 3 + 5) < 0.5) f *= 0.86;
   }
   return f;
+}
+
+/** 面の向き（画面の右・手前・上、-1..1）を、面の向きの絵の 1 画素（RGBA）にする。 */
+export function packNormal(x: number, y: number, z: number): number {
+  const q = (v: number) => Math.max(0, Math.min(255, Math.round((v * 0.5 + 0.5) * 255)));
+  return ((255 << 24) | (q(z) << 16) | (q(y) << 8) | q(x)) >>> 0;
+}
+
+/** 上を向いた面。 */
+const N_UP = packNormal(0, 0, 1);
+
+/**
+ * 側面の向き：隣（東西南北）が空いている向きを足し、モデルの回り（c, s）で画面の向きへ回す。
+ * 側面は画面に見えている所なので、奥を向いた答えは手前へ寄せる。少し上も向かせる（角が丸く見えるよう）。
+ */
+function sideNormal(x: number, y: number, z: number, c: number, s: number, present: (x: number, y: number, z: number) => number): number {
+  let nx = 0, ny = 0;
+  if (!present(x + 1, y, z)) nx++;
+  if (!present(x - 1, y, z)) nx--;
+  if (!present(x, y + 1, z)) ny++;
+  if (!present(x, y - 1, z)) ny--;
+  let sx = nx * c - ny * s, sy = nx * s + ny * c;
+  if (sx === 0 && sy === 0) sy = 1;
+  sy = Math.max(sy, 0.35);
+  const l = Math.hypot(sx, sy, 0.25);
+  return packNormal(sx / l, sy / l, 0.25 / l);
 }
 
 /** 画素列の 32 ビット RGBA の明るさを f 倍にする（A はそのまま）。 */
