@@ -250,7 +250,7 @@ function plaster(x: number, y: number, z: number, zBase: number, s: number): num
 }
 
 function timberC(x: number, y: number, z: number): number {
-  return jit(pick(C.timber, x, y, z), x, y, z, 0.06);
+  return withMat(jit(pick(C.timber, x, y, z), x, y, z, 0.06), MAT.beam);
 }
 
 function woodC(x: number, y: number, z: number, pal: number[] = C.wood): number {

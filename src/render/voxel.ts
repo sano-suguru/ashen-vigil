@@ -4,7 +4,7 @@
 // 色の上位 7 ビット（25..31）には素材（模様の描き方）を入れられる（withMat）。焼く時に素材ごとの模様を描く（stack.ts）。
 
 /** 素材。焼く時に、ボクセルより細かい「形のある模様」を描く（設計書 §10）。0 は素材なし。 */
-export const MAT = { stone: 1, board: 2, slate: 3, shingle: 4, thatch: 5 } as const;
+export const MAT = { stone: 1, board: 2, slate: 3, shingle: 4, thatch: 5, beam: 6 } as const;
 
 /** 色に素材を付ける。 */
 export function withMat(c: number, mat: number): number {

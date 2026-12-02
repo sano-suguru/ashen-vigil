@@ -26,7 +26,13 @@ export interface Baked {
 
 const models = new Map<string, VoxelModel>();
 const baked = new Map<string, Baked>();
-const MAX_BAKED = 900;
+// 見えている物に加えて、隣の向き（カメラを回した時に通る 4 つ）も先に焼いて持つので、多めに。
+const MAX_BAKED = 2400;
+/** 先に焼く物の待ち行列（鍵 → 焼き方）。 */
+const pending = new Map<string, () => void>();
+const MAX_PENDING = 600;
+/** これまでに焼いた数（確かめの道具が、回した直後に焼いた数を数えるのに使う）。 */
+export let bakeCount = 0;
 
 export function model(name: ModelName, variant: number): VoxelModel {
   const key = `${name}:${variant}`;
@@ -51,7 +57,7 @@ export function getBaked(name: ModelName, variant: number, angle: number, ruin =
   const ai = angleIndex(angle);
   const rq = ruin >= 0.95 ? 4 : Math.min(3, Math.floor(ruin * 4));
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
-  const key = `${name}:${variant}:${ai}:${rq}:${cq}:${scale}`;
+  const key = bakedKey(name, variant, ai, ruin, cut, scale);
   let b = baked.get(key);
   if (b) {
     baked.delete(key);
@@ -59,9 +65,38 @@ export function getBaked(name: ModelName, variant: number, angle: number, ruin =
     return b;
   }
   b = bake(model(name, variant), (ai / ANGLE_STEPS) * Math.PI * 2, rq / 4, cq / 8, scale);
+  bakeCount++;
   baked.set(key, b);
   if (baked.size > MAX_BAKED) baked.delete(baked.keys().next().value!);
   return b;
+}
+
+function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number): string {
+  const rq = ruin >= 0.95 ? 4 : Math.min(3, Math.floor(ruin * 4));
+  const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
+  return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}`;
+}
+
+/**
+ * 先に焼いておく物として覚える（カメラを回した直後に、焼くのが重なって引っかからないように）。
+ * 実際に焼くのは bakeIdle で、時間の余った時に少しずつ。
+ */
+export function prefetchBaked(name: ModelName, variant: number, angle: number, ruin = 0, cut = 1, scale = 1): void {
+  const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale);
+  if (baked.has(key) || pending.has(key) || pending.size >= MAX_PENDING) return;
+  pending.set(key, () => {
+    if (!baked.has(key)) getBaked(name, variant, angle, ruin, cut, scale);
+  });
+}
+
+/** 先に焼く物を、budgetMs ミリ秒まで焼く。 */
+export function bakeIdle(budgetMs: number): void {
+  const t0 = performance.now();
+  for (const [key, fn] of pending) {
+    if (performance.now() - t0 >= budgetMs) break;
+    pending.delete(key);
+    fn();
+  }
 }
 
 /** res：1 ボクセルを何画素で焼くか（ボクセルの大きさ＝ワールドの単位数）。 */
@@ -208,12 +243,19 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         const i = x + y * m.w;
         const mat = detail ? matOf(v) : 0;
         // 屋根の段の側面は、壁でなく屋根の面の続き（段の下の影は模様で描く）。
-        const roofy = mat === MAT.slate || mat === MAT.shingle || mat === MAT.thatch;
+        const roofy = roofMat(mat);
         mt[i] = mat;
         if (mat) {
           const ex = (near(x + 1, y, z) ? 0 : 1) - (near(x - 1, y, z) ? 0 : 1);
           const ey = (near(x, y + 1, z) ? 0 : 1) - (near(x, y - 1, z) ? 0 : 1);
           along[i] = Math.abs(ex) > Math.abs(ey) ? 1 : 0;
+          if (mat === MAT.beam) {
+            // 柱（縦）か梁（横）か：上下に柱・梁が続けば縦、壁に沿って続けば横。
+            const isB = (v2: number): boolean => v2 !== 0 && matOf(v2) === MAT.beam;
+            const vert = isB(near(x, y, z + 1)) || (z > 0 && isB(near(x, y, z - 1)));
+            const horiz = along[i] ? isB(near(x, y + 1, z)) || isB(near(x, y - 1, z)) : isB(near(x + 1, y, z)) || isB(near(x - 1, y, z));
+            if (horiz && !vert) along[i] |= 4;
+          }
         }
         // 画素列にそのまま書ける並び（下位から R・G・B・A）。A=255 なので 0（なし）と区別できる。
         td[i] = rgba(shade(col, (covered ? 0.82 : 1.06) * ground));
@@ -258,11 +300,11 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         }
         // 素材の模様は、上の層に塗りつぶされずに残った画素だけ、あとでまとめて描く（下の繰り返し）。ここでは要る値を覚えておく。
         const face = top && !cov[si];
-        const ay = along[si] === 1;
+        const ay = (along[si] & 1) === 1;
         o32[o] = src[si];
         dMat[o] = mat;
-        dFlag[o] = (face ? 1 : 0) | (ay ? 2 : 0) | (top ? 4 : 0);
-        if (mat === MAT.stone || mat === MAT.board) {
+        dFlag[o] = (face ? 1 : 0) | (ay ? 2 : 0) | (top ? 4 : 0) | (along[si] & 4 ? 8 : 0);
+        if (mat === MAT.stone || mat === MAT.board || mat === MAT.beam) {
           // 上を向いた面は面の上の 2 軸、側面は壁に沿った横と高さ。
           dU[o] = Math.floor((face ? lx : ay ? ly : lx) * res);
           dV[o] = face ? Math.floor(-ly * res) : lz;
@@ -271,7 +313,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
           dV[o] = k;
         }
         dVox[o] = vx | (vy << 10) | (z << 20);
-        dShade[o] = (top ? (cov[si] ? 0.82 : 1.06) : mat === MAT.stone || mat === MAT.board ? 0.66 : ROOF_SIDE) * ground;
+        dShade[o] = (top ? (cov[si] ? 0.82 : 1.06) : roofMat(mat) ? ROOF_SIDE : 0.66) * ground;
         dUp[o] = su[si];
       }
     }
@@ -284,6 +326,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     const vp = dVox[o], vx = vp & 1023, vy = (vp >> 10) & 1023, z = vp >> 20;
     if (mat === MAT.stone) stonePat(dU[o], dV[o]);
     else if (mat === MAT.board) boardPat(dU[o], dV[o]);
+    else if (mat === MAT.beam) beamPat(dU[o], dV[o], (fl & 8) === 0);
     else roofPat(dU[o], z, dV[o], face, mat);
     let base = o32[o];
     if (PCU === PCU) {
@@ -335,6 +378,11 @@ function fineShade(x: number, y: number, z: number, su: number, sv: number, k: n
     else if (edge && ((x + y + z) & 1) === 0 && hash3(x, y, z * 3 + 5) < 0.5) f *= 0.86;
   }
   return f;
+}
+
+/** 屋根の素材か。 */
+function roofMat(mat: number): boolean {
+  return mat === MAT.slate || mat === MAT.shingle || mat === MAT.thatch;
 }
 
 /** 屋根の段の側面の明るさ（壁の側面は 0.66）。 */
@@ -416,14 +464,30 @@ function boardPat(U: number, V: number): void {
 }
 
 /**
+ * 柱・梁：材の向き（vertical：縦の柱）に沿った木目の筋と、ところどころの干割れ。
+ * 材は 1 ボクセルの太さなので、中心で色はそろえない。
+ */
+function beamPat(U: number, V: number, vertical: boolean): void {
+  const c = vertical ? U : V, a = vertical ? V : U;
+  let f = 0.88 + 0.18 * hash3(c, 0, 71);
+  if (hash3(c, 0, 72) < 0.18 && hash3(c, Math.floor(a / 6), 73) < 0.6) f *= 0.72;
+  PF = f;
+  PUP = false;
+  PCU = NaN;
+  PCV = NaN;
+}
+
+/**
  * 屋根：段（ボクセルの一段）ごとに、下の縁に暗い影、上を向いた面に明るい縁。
  * スレートと板葺きは段ごとにずらした継ぎ目で一枚ずつ分け、茅は縦の藁の筋と、影の縁から垂れる房。
+ * 規則的な縞に見えないよう、段ごとに明るさを揺らし、ところどころにずれた瓦（暗い一枚）と垂れた瓦（影が一行長い）を混ぜる。
  * k は段の側面の下からの行、face は上を向いた面か。
  */
 function roofPat(U: number, z: number, k: number, face: boolean, mat: number): void {
   PUP = false;
+  const course = 0.93 + 0.12 * hash3(z, 0, 64);
   if (mat === MAT.thatch) {
-    let f = 0.88 + 0.2 * hash3(U, z, 61);
+    let f = (0.88 + 0.2 * hash3(U, z, 61)) * course;
     if (face) f *= 1.1;
     else if (k === 0) f *= 0.52;
     else if (k === 1 && hash3(U, z, 62) < 0.35) f *= 0.72;
@@ -434,9 +498,11 @@ function roofPat(U: number, z: number, k: number, face: boolean, mat: number): v
   }
   const TW = mat === MAT.slate ? 5 : 3, off = z & 1 ? TW >> 1 : 0;
   const t = Math.floor((U + off) / TW), du = U + off - t * TW;
-  let f = 0.9 + 0.2 * hash3(t, z, 63);
-  if (!face && k === 0) f = 0.5;
+  let f = (0.9 + 0.2 * hash3(t, z, 63)) * course;
+  const odd = hash3(t, z, 65);
+  if (!face && (k === 0 || (k === 1 && odd > 0.88))) f = 0.5;
   else {
+    if (odd < 0.06) f *= 0.64;
     if (du === 0) f *= 0.7;
     else if (du === 1) f *= 1.06;
     if (face) f *= 1.12;

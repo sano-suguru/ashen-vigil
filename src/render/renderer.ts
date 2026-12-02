@@ -7,7 +7,7 @@
 import type { Game } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/types';
 import { Ground } from './ground';
-import { getBaked, SQ } from './stack';
+import { getBaked, prefetchBaked, bakeIdle, SQ, ANGLE_STEPS } from './stack';
 import { BUILD_DEFS, isWall, isGate } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import type { Sprite } from '../art/kinds';
@@ -131,6 +131,8 @@ export class Renderer {
   /** 今の描画の時刻（秒）。 */
   private now = 0;
   private lastTime = 0;
+  /** カメラが回っていない（向きが 45° の刻みに止まっている）か。止まっている間だけ隣の向きを先に焼く。 */
+  private camStill = false;
   /** fps の表示。 */
   showFps = false;
   private fpsT = 0;
@@ -229,6 +231,7 @@ export class Renderer {
     this.ctx = this.sctx;
     this.deferred.length = 0;
     const ctx = this.ctx, cam = this.cam;
+    this.camStill = Math.abs(cam.angle - (cam.rotIndex * Math.PI) / 4) < 1e-6;
     const zoom0 = cam.zoom;
     cam.zoom = zoom0 * this.dpr;
     clampCam(cam);
@@ -322,6 +325,8 @@ export class Renderer {
     this.drawTracker(g, ex);
     this.drawFps(performance.now() - t0, realDt);
     this.ctx = this.sctx;
+    // カメラが止まっている間に、回した時に要る向きの絵を少しずつ焼く（1 コマに 3ms まで）。
+    if (this.camStill) bakeIdle(3);
 
     cam.x -= sx / cam.zoom;
     cam.y -= sy / cam.zoom;
@@ -757,6 +762,11 @@ export class Renderer {
   /** see が真なら、主人公にかかる所を丸く抜いて描く（人物の手前にあって人物を隠す物）。 */
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
+    if (this.camStill) {
+      // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。
+      const step = (Math.PI * 2) / ANGLE_STEPS;
+      for (const d of [-1, 1, -2, 2]) prefetchBaked(name, variant, angle + d * step, ruin, cut, scale);
+    }
     const s = this.cam.toScreen(x, y);
     // 焼いた絵の 1 画素はワールドの 1 単位なので、人物と同じ倍率で描く。
     const k = this.cam.zoom;
