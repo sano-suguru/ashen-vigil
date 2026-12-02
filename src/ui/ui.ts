@@ -1060,7 +1060,7 @@ export class UI {
   howto(first: boolean, onStart?: () => void): void {
     this.mode = first ? 'intro' : 'menu';
     const p = this.openPanel('howto');
-    p.appendChild(el('h1', 'title', '灰の箱庭'));
+    p.appendChild(el('h1', 'title', 'Lychgate'));
     p.appendChild(el('div', 'subtitle small', '― 灰の世に生まれ、灰に還る ―'));
     const story = el('div', 'story parch');
     for (const t of [
