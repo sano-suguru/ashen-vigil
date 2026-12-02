@@ -37,6 +37,8 @@ export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 const MINI_MAX = 0.9;
 /** 面の向きで照らす灯りの数の上限（仕上げに渡す。強い物から）。post.ts の MAX_LIGHTS と同じ。 */
 const MAX_SHADE_LIGHTS = 16;
+/** 灯りの輪の強さ（重なった所で足さなくなった分、一つひとつの火のまわりを強める。ユーザーと案を見比べて決めた）。 */
+const LIGHT_GAIN = 1.3;
 import { Camera } from './camera';
 
 
@@ -381,14 +383,16 @@ export class Renderer {
     const amb = this.ambient(g, dk);
     this.frameAmb = [amb[0] * 0.5, amb[1] * 0.5, amb[2] * 0.5];
     const shade: { v: number[]; w: number }[] = [];
+    // 灯りどうしは足さず、重なった所は明るい方を取る（足すと、灯りの多い村の中が一面に照らされ、輪の間の闇が消えた）。
+    // 灯りだけを黒の上に重ねてから、最後に灯りのない所の明るさを足す（灯りは夜の暗さの上に乗る。置き換えると弱い灯りが暗くなる）。
     lc.globalCompositeOperation = 'source-over';
-    lc.fillStyle = rgbCss(amb, 0.5);
+    lc.fillStyle = '#000';
     lc.fillRect(0, 0, W, H);
-    lc.globalCompositeOperation = 'lighter';
+    lc.globalCompositeOperation = 'lighten';
     this.frameLights.forEach((l, i) => {
       // 火は夜だけ効く。穢れの光は昼もうっすら。
       // 主人公の灯りは主人公自身を白く飛ばさないよう控えめに。
-      const k = (l.color && !l.fire && !l.night ? Math.max(0.35, dk) : dk) * (i === 0 && !g.body.dead ? 0.85 : 1.1) * 0.5;
+      const k = (l.color && !l.fire && !l.night ? Math.max(0.35, dk) : dk) * (i === 0 && !g.body.dead ? 0.85 : 1.1) * 0.5 * LIGHT_GAIN;
       if (k <= 0.01) return;
       const s = cam.toScreen(l.x, l.y, 0);
       const fl = 1 + Math.sin(time * 11 + i * 2.1) * 0.06 * l.flicker + Math.sin(time * 23 + i) * 0.03 * l.flicker;
@@ -414,6 +418,10 @@ export class Renderer {
       lc.fill();
       lc.restore();
     });
+    lc.globalCompositeOperation = 'lighter';
+    lc.fillStyle = rgbCss(amb, 0.5);
+    lc.fillRect(0, 0, W, H);
+    lc.globalCompositeOperation = 'source-over';
     shade.sort((p, q) => q.w - p.w);
     this.shadeLights = shade.slice(0, MAX_SHADE_LIGHTS).flatMap((p) => p.v);
   }
