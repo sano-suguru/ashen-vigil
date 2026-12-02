@@ -35,10 +35,10 @@ npm run test:all       # 型チェック＋多くの種（tests/seeds）・長�
 
 ## 仕組みの大きな形
 
-- `src/game/`（状態とシミュレーション）と `src/world/`（世界の生成・歩行格子・経路）は画面なしで動く。ブラウザに触れるのは保存の `localStorage` と記録の書き出しだけで、テストでは `tests/setup.ts` が代わりを用意する。だから Vitest と `tools/sim` が node で走る。描画（`src/render/`）・UI（`src/ui/`）・音（`src/audio/`）はこの境目の外に置き、`Game` を読むだけにする。
+- `src/game/`（状態とシミュレーション）と `src/world/`（世界の生成・歩行格子・経路）は画面なしで動く。ブラウザにしかない物に触れるのは、保存と人物の記録の `localStorage` と、記録の書き出し（`document`）だけで、テストでは `tests/setup.ts` が、`tools/sim` では `tools/sim/run.mjs` が代わりを用意する。だから Vitest と `tools/sim` が node で走る。描画（`src/render/`）・UI（`src/ui/`）・音（`src/audio/`）はこの境目の外に置き、`Game` を読むだけにする。
 - 状態はすべて `Game`（`src/game/game.ts`）が持つ。仕組みはクラスではなく `Game` を受け取る関数の集まり（`Residents.update(game, dt)`・`Funeral.onDawn(game)` など）で、`Game.update` と `onDusk`・`onDawn` から決まった順に呼ばれる。新しい仕組みはそこにつなぐ。
 - 詳しさの切り替え（`src/game/life.ts`）：主人公の近くの集落だけ住民を一人ずつ動かし（`residents.ts`）、遠くの集落は数字で進める。時が流れる間（`flow.ts`）はすべての集落を数字で進める。一人ずつの規則は遠くの集落では走らない。
-- ゲームと世界の偶然は、すべて種から決まる `Rng`（`src/core/rng.ts`）で振る（`Math.random` を使うのは音だけ）。同じ種なら同じ世界・同じ `sim` の出力になる。世界の生成は §15・§17 の「原因から結果」の順（`src/world/world.ts` の頭に書いてある）。
+- ゲームと世界の偶然は、すべて種から決まる `Rng`（`src/core/rng.ts`）で振る（`src/game`・`src/world` では `Math.random` を使わない。使うのは音・描画の揺れと粒・新しい世界の種を選ぶ所だけ）。同じ種なら同じ世界・同じ `sim` の出力になる。世界の生成は §15・§17 の「原因から結果」の順（`src/world/world.ts` の頭に書いてある）。
 - 保存は `Game.save()`。保存の形を変えたら `game.ts` の `SAVE_VERSION` を一つ上げる。版が違う保存は読み込み時に捨てる。開発中は古い保存との互換を持たず、古い保存を読むための補いのコードは書かない（設計書 §29）。
 
 ## PR
