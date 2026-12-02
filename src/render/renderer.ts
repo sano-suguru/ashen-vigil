@@ -65,7 +65,7 @@ interface Mote {
   vz: number;
   life: number;
   max: number;
-  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'wisp';
+  kind: 'ember' | 'ash' | 'dust' | 'smoke';
 }
 
 /** 画面の効果：高・低（軽くする）・切（第1段階の描き方）。 */
@@ -96,8 +96,6 @@ export class Renderer {
   private dctx: CanvasRenderingContext2D;
   private particles: Particle[] = [];
   private motes: Mote[] = [];
-  /** 死霊ごとの前のコマの位置（光の粒を、動きと逆へ流すため）。 */
-  private wispPrev = new Map<number, { x: number; y: number }>();
   /** 主人公のいる土地の空気（なめらかに移り変わる）：霧の濃さ・暗さ・灰の舞い。設計書 §17。 */
   private atmo = { fog: 1, dark: 0, ash: 0, green: 0 };
   private dpr = 1;
@@ -470,25 +468,6 @@ export class Renderer {
       if (l.x < view.x0 - 40 || l.x > view.x1 + 40 || l.y < view.y0 - 40 || l.y > view.y1 + 40) continue;
       if (rng() < dt * (low ? 4 : 9)) this.motes.push({ x: l.x + (rng() - 0.5) * 4, y: l.y + (rng() - 0.5) * 4, z: l.z + 6, vx: (rng() - 0.5) * 6, vy: (rng() - 0.5) * 6, vz: 14 + rng() * 18, life: 0, max: 1.2 + rng() * 1.6, kind: 'ember' });
     }
-    // 死霊の光の粒：胴と袖口から、淡い青紫の小さな粒がにじみ出て、ゆっくり漂いながら薄れる（夜だけ。地面すれすれからは出さない）。
-    const WS = (globalThis as unknown as { __ws?: { rate: number; life: number; vz: number; drift: number; sleeve: number; trail: number } }).__ws ?? { rate: 6, life: 2, vz: 4, drift: 3, sleeve: 0.4, trail: 0.4 };
-    if (dk > 0.05 && WS.rate > 0)
-      for (const u of g.undead) {
-        if (u.kind !== 'wraith' || u.deadT > 0 || u.x < view.x0 - 40 || u.x > view.x1 + 40 || u.y < view.y0 - 40 || u.y > view.y1 + 40) continue;
-        const prev = this.wispPrev.get(u.id);
-        const mvx = prev && dt > 0 ? (u.x - prev.x) / dt : 0, mvy = prev && dt > 0 ? (u.y - prev.y) / dt : 0;
-        if (this.wispPrev.size > 300) this.wispPrev.clear();
-        this.wispPrev.set(u.id, { x: u.x, y: u.y });
-        if (rng() >= dt * WS.rate * (low ? 0.5 : 1)) continue;
-        const float = 3 + Math.sin(time * 3 + u.id) * 1.5;
-        const sleeve = rng() < WS.sleeve;
-        const a = rng() * Math.PI * 2, r = sleeve ? 5 + rng() * 2 : 2 + rng() * 3;
-        this.motes.push({
-          x: u.x + Math.cos(a) * r, y: u.y + Math.sin(a) * r * 0.6, z: float + (sleeve ? 14 + rng() * 5 : 6 + rng() * 9),
-          vx: (rng() - 0.5) * WS.drift * 2 - mvx * WS.trail, vy: (rng() - 0.5) * WS.drift * 2 - mvy * WS.trail, vz: WS.vz * (0.6 + rng() * 0.8),
-          life: 0, max: WS.life * (0.7 + rng() * 0.6), kind: 'wisp',
-        });
-      }
     const area = (view.x1 - view.x0) * (view.y1 - view.y0);
     const wet = g.weather === 'rain' || g.weather === 'storm' || g.weather === 'snow';
     const ashy = this.atmo.ash > 0.05 || g.world.mods.ashAlways;
@@ -518,12 +497,7 @@ export class Renderer {
       this.motes[n++] = m;
       const s = cam.toScreen(m.x, m.y, m.z);
       const fade = Math.min(1, m.life / 0.6, (m.max - m.life) / 1.2);
-      if (m.kind === 'wisp') {
-        const WA = (globalThis as unknown as { __ws?: { alpha: number } }).__ws?.alpha ?? 0.7;
-        const a = fade * WA * (0.7 + 0.3 * Math.sin(time * 4 + m.max * 23)) * Math.min(1, dk * 1.5);
-        e.fillStyle = `rgba(170,150,255,${a * 0.8})`;
-        e.fillRect(s.x * esc - z * esc * 0.5, s.y * esc - z * esc * 0.5, z * esc, z * esc);
-      } else if (m.kind === 'ember') {
+      if (m.kind === 'ember') {
         const a = fade * (0.6 + 0.4 * Math.sin(time * 20 + m.max * 30));
         e.fillStyle = `rgba(255,${150 + Math.round(70 * (1 - m.life / m.max))},70,${a})`;
         e.fillRect(s.x * esc - z * esc * 0.5, s.y * esc - z * esc * 0.5, z * esc, z * esc);
