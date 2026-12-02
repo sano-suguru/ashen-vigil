@@ -3,7 +3,7 @@ import type { Game } from './game';
 import type { Resident, Task, TaskKind, Building, Resource, Settlement } from './types';
 import type { Job } from '../art/kinds';
 import { dist, angleDiff } from '../core/math';
-import { findPath, cellCenter, residentPassable, standCell } from '../world/nav';
+import { findPath, cellCenter, residentPassable, standCell, wallBetween } from '../world/nav';
 import * as Gate from './gate';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { chooseConstruction, repairCost } from './village';
@@ -1171,7 +1171,8 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     const dp = dist(u.x, u.y, post.x, post.y);
     if (dp > 95) continue;
     const d = dist(u.x, u.y, r.x, r.y);
-    if (d < fd) { fd = d; foe = u; }
+    // 柵・石壁・閉じた門の向こうの敵には槍が届かない。見張りは門を開けさせて打って出はせず、内で待つ（§31）。
+    if (d < fd && !wallBetween(g.world, r.x, r.y, u.x, u.y)) { fd = d; foe = u; }
   }
   if (foe) {
     r.state = 'fight';
@@ -1180,7 +1181,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
       if (r.attackT >= 0.45) {
         r.attackT = 0;
         r.cooldown = 1.25;
-        if (dist(r.x, r.y, foe.x, foe.y) < 32) {
+        if (dist(r.x, r.y, foe.x, foe.y) < 32 && !wallBetween(g.world, r.x, r.y, foe.x, foe.y)) {
           const a = Math.atan2(foe.y - r.y, foe.x - r.x);
           if (foe.kind === 'armor') strikeArmor(g, foe, spearDmg(g, home, r));
           else if (foe.kind === 'skeleton' && foe.guard > 0 && foe.staggerT <= 0) {
@@ -1193,7 +1194,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
       }
       return true;
     }
-    // 柵の外の敵のために門を開けさせはしない（槍は門越しに届く。§31）。
+    // 柵の外の敵のために門を開けさせはしない（§31）。
     if (fd > 26) walkTo(g, r, foe.x, foe.y, dt, 24, false);
     else {
       r.moving = false;

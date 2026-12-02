@@ -1,5 +1,7 @@
 // 人物の種類と見た目の型（積み重ねの立体と、ゲームの規則が共に使う）。
 export type Dir = 0 | 1 | 2 | 3;
+/** 門の戸が動いている途中の絵の数（開け放つ・少し開ける、それぞれ。art/models.ts の門と game/gate.ts の gateLook）。 */
+export const GATE_FRAMES = 6;
 /** 描く絵：画像と、足元（地面の中心）が来る画素位置。 */
 export interface Sprite { canvas: HTMLCanvasElement; ax: number; ay: number }
 export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'knight' | 'none';

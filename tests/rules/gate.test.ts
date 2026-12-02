@@ -12,7 +12,7 @@ import { N_FREE, N_GATE } from '../../src/world/world';
 import { cellCenter } from '../../src/world/nav';
 import * as Residents from '../../src/game/residents';
 import { ringR } from '../../src/game/ring';
-import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, reload, run, teleport, toDay, walk } from '../helpers/game';
+import { addAdults, fencedOf, knightOf, jumpToDawn, jumpToDusk, newGame, noRaids, reload, run, teleport, toDay, walk } from '../helpers/game';
 
 /** 柵の村と、その建ち上がった門。主人公をそばに置いて、住民一人ずつ動かす集落にする。 */
 function gateOf(g: Game): { s: Settlement; b: Building } {
@@ -55,6 +55,32 @@ describe('門の開け閉め（§31）', () => {
     expect(cellsOf(g, b).every((v) => v === N_GATE)).toBe(true);
     jumpToDawn(g);
     expect(b.open).toBe(true);
+    // 門は重く、開き切るまでは通れない。
+    expect(cellsOf(g, b).every((v) => v === N_GATE), '開け始めはまだ通れない').toBe(true);
+    run(g, Gate.SWING.open.open + 0.2);
+    expect(cellsOf(g, b).every((v) => v === N_FREE)).toBe(true);
+  });
+
+  test('戸は時間をかけて動く：開ける途中・閉める途中の絵があり、閉め始めたらもう通れない', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    expect(Gate.gateLook(g, b)).toBe(2);
+    Gate.setOpen(g, b, false);
+    expect(cellsOf(g, b).every((v) => v === N_GATE), '閉め始めたら通れない').toBe(true);
+    run(g, Gate.SWING.open.shut / 2);
+    const mid = Gate.gateLook(g, b);
+    expect(mid, '閉める途中の絵').toBeGreaterThanOrEqual(3);
+    run(g, Gate.SWING.open.shut);
+    expect(Gate.gateLook(g, b)).toBe(0);
+    Gate.setOpen(g, b, true);
+    run(g, Gate.SWING.open.open / 2);
+    expect(Gate.gateLook(g, b), '開ける途中の絵').toBeGreaterThanOrEqual(3);
+    expect(cellsOf(g, b).every((v) => v === N_GATE), '開き切るまで通れない').toBe(true);
+    run(g, Gate.SWING.open.open);
+    expect(Gate.gateLook(g, b)).toBe(2);
     expect(cellsOf(g, b).every((v) => v === N_FREE)).toBe(true);
   });
 
@@ -96,7 +122,7 @@ describe('門の開け閉め（§31）', () => {
     expect(Math.hypot(g.body.x - s.x, g.body.y - s.y)).toBeGreaterThan(ringR(s));
   });
 
-  test('門の前の F は「門を開ける／閉める」。夜に開ければ、閉めるまでアンデッドも通れる', () => {
+  test('門の前の F は、内からは「門を開ける／閉める」。夜に開ければ、閉めるまでアンデッドも通れる', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -104,9 +130,9 @@ describe('門の開け閉め（§31）', () => {
     away(g, s);
     jumpToDusk(g);
     run(g, 2);
-    // 門の外に立つ。
-    const out = side(s, b, 9);
-    g.body.x = out.x; g.body.y = out.y;
+    // 門の内に立つ。
+    const inn = side(s, b, -9);
+    g.body.x = inn.x; g.body.y = inn.y;
     const t = findTarget(g);
     expect(t?.kind).toBe('gate');
     expect(promptText(t!, g).text).toBe('F：門を開ける');
@@ -117,6 +143,7 @@ describe('門の開け閉め（§31）', () => {
     const shut = g.flows.get(s.id)!.costAt(g.world, probe.x, probe.y);
     expect(toggleGate(g, b)).toContain('闇の者も');
     expect(b.open).toBe(true);
+    run(g, Gate.SWING.open.open + 0.1);
     expect(cellsOf(g, b).every((v) => v === N_FREE)).toBe(true);
     expect(promptText(findTarget(g)!, g).text).toBe('F：門を閉める');
     UndeadSys.computeFlow(g, s);
@@ -137,6 +164,50 @@ describe('門の開け閉め（§31）', () => {
     Gate.setOpen(g, b, false);
     run(g, 0.2);
     expect(cellsOf(g, b).every((v) => v === N_GATE)).toBe(true);
+  });
+
+  test('夜、閉じた門の外からは開けられず、叩いて見張りに少しだけ開けてもらう', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    jumpToDusk(g);
+    run(g, 2);
+    const out = side(s, b, 9);
+    g.body.x = out.x; g.body.y = out.y;
+    const t = findTarget(g);
+    expect(t?.kind).toBe('gate');
+    expect(promptText(t!, g).text).toBe('F：門を叩く');
+    expect(toggleGate(g, b)).toContain('叩いた');
+    expect(b.open, '門は開け放たれない').toBe(false);
+    // 閂を外し、片戸が開き切るまでは通れない。
+    run(g, Gate.KNOCK_DELAY + Gate.SWING.ajar.open - 0.2);
+    expect(cellsOf(g, b).every((v) => v === N_GATE)).toBe(true);
+    run(g, 0.4);
+    expect(g.gateAjar.has(b.id)).toBe(true);
+    expect(cellsOf(g, b).every((v) => v === N_FREE)).toBe(true);
+    // 歩いて入れる。通ったら閉まる。
+    const dx = s.x - b.x, dy = s.y - b.y, l = Math.hypot(dx, dy);
+    run(g, 1.5, { input: () => walk(g, dx / l, dy / l) });
+    expect(Math.hypot(g.body.x - s.x, g.body.y - s.y)).toBeLessThan(ringR(s) - 8);
+    run(g, Gate.CALL_AJAR_TIME + 2);
+    expect(cellsOf(g, b).every((v) => v === N_GATE), '通った後は閉まる').toBe(true);
+  });
+
+  test('住民が一人もいない集落の閉じた門は、外からも開けられる（閂を掛ける者がいない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    Gate.setOpen(g, b, false);
+    for (const r of g.rOf(s)) r.alive = false;
+    g.residentsChanged();
+    run(g, 2);
+    const out = side(s, b, 9);
+    g.body.x = out.x; g.body.y = out.y;
+    expect(promptText(findTarget(g)!, g).text).toBe('F：門を開ける');
   });
 
   test('門の中に誰かいる間は閉まらず、出たら閉まる', () => {
@@ -221,7 +292,7 @@ describe('門の開け閉め（§31）', () => {
     expect(reached).toBe(true);
   });
 
-  test('夜の見張りは、柵の外の敵のために門を開けさせない（門越しに槍で突く）', () => {
+  test('夜の見張りは、柵の外の敵のために門を開けさせない（門越しには槍も届かない）', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -241,6 +312,36 @@ describe('門の開け閉め（§31）', () => {
     run(g, 4, { each: () => { if (g.gateAjar.has(b.id) || g.gateKnock.has(b.id)) opened = true; } });
     expect(opened).toBe(false);
     expect(Math.hypot(r.x - s.x, r.y - s.y)).toBeLessThan(ringR(s));
+    expect(u.hp, '閉じた門越しには当たらない').toBe(1e6);
+  });
+
+  test('夜の NPC の騎士は、柵の外の敵に門を開けさせて打って出る（門越しには斬らない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    jumpToDusk(g);
+    run(g, 2);
+    const n = knightOf(g, s)!;
+    const inn = side(s, b, -20);
+    n.x = inn.x; n.y = inn.y; n.path = []; n.pathFor = '';
+    const p = side(s, b, 40);
+    const u = g.spawnUndead('zombie', p.x, p.y, -1);
+    u.sid = s.id;
+    u.hp = 1e6;
+    let opened = false, hitThrough = false;
+    const hp0 = u.hp;
+    run(g, 10, {
+      each: () => {
+        if (g.gateAjar.has(b.id)) opened = true;
+        if (!opened && u.hp < hp0) hitThrough = true;
+      },
+      until: () => u.hp < hp0,
+    });
+    expect(opened, '門を開けさせた').toBe(true);
+    expect(hitThrough, '閉じた門越しには斬らない').toBe(false);
+    expect(u.hp, '開けた門から出て斬り合った').toBeLessThan(hp0);
   });
 
   test('住民が一人もいない集落の門は、誰も開けない', () => {
