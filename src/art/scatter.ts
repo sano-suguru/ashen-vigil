@@ -125,3 +125,229 @@ export function crate(v: number): VoxelModel {
   }
   return m;
 }
+
+// ---- 場面の小物（設計書 §15 の置き場所の決まり 2）----
+// どれも飾り（当たらず、調べられず、保存もしない）。調べられる壺・木箱と紛れないよう、倒れた・壊れた・打ちつけた姿にする。
+
+/** 場面の小物の並び（relic の変わり種の番号）。 */
+export const RELIC = {
+  remains: 0, // 倒れた騎士の骸（錆びた鎖帷子）
+  sword: 1, // 折れた剣
+  helm: 2, // 錆びた兜（横倒し）
+  crow: 3, // とまった鴉（羽を畳んで動かない）
+  potspill: 4, // ひっくり返った壺とこぼれた穀物
+  barricade: 5, // 戸口に積んで釘で打ちつけた木箱
+  spear: 6, // 折れた槍
+  cart: 7, // 倒れた荷車
+  wheel: 8, // 外れた車輪
+  sack: 9, // 裂けた麻袋
+  bouquet: 10, // 枯れた花束
+  candles: 11, // 燃え尽きた蝋燭
+  flowers: 12, // 花の咲いた草むら
+} as const;
+export type RelicName = keyof typeof RELIC;
+export const RELIC_COUNT = 13;
+
+const RUST = [0x6a3a28, 0x5a3424, 0x74452e, 0x4e3a30];
+const GRAIN = [0x8a7a52, 0x7e6e48, 0x94845a];
+const SACK = [0x6e5e44, 0x64553e, 0x76654a];
+const PETAL = [0xb8b49a, 0xa8a08a, 0xc4bca0, 0x9a8aa0];
+const WAX = [0x9a9078, 0x8a8268];
+
+function rust(x: number, y: number, z: number, s: number): number {
+  return hh(x, y, z, s) < 0.45 ? jit(pick(RUST, x, y, s), x, y, z, 0.08) : jit(C.iron, x, y, z, 0.1, s);
+}
+
+export function relic(v: number): VoxelModel {
+  switch (v) {
+    case RELIC.remains: return remains();
+    case RELIC.sword: return brokenSword();
+    case RELIC.helm: return helm();
+    case RELIC.crow: return crow();
+    case RELIC.potspill: return potSpill();
+    case RELIC.barricade: return barricade();
+    case RELIC.spear: return brokenSpear();
+    case RELIC.cart: return cart();
+    case RELIC.wheel: return wheel(true);
+    case RELIC.sack: return sack();
+    case RELIC.bouquet: return bouquet();
+    case RELIC.candles: return candles();
+    default: return flowers();
+  }
+}
+
+/** 仰向けに倒れた騎士の骸：鎖帷子の胴と腕と脚の骨、頭の骨。 */
+function remains(): VoxelModel {
+  const m = new VoxelModel(22, 12, 4);
+  const s = 810;
+  const bone = (x: number, y: number, z: number): number => jit(C.bone, x, y, z, 0.08, s);
+  m.ell(4, 6, 1, 2, 2.2, 1.6, bone); // 頭
+  m.put(5, 5, 2, 0x2a2622); m.put(5, 7, 2, 0x2a2622);
+  m.box(7, 3, 0, 13, 9, 1, (x, y, z) => ((x + y) % 2 === 0 ? rust(x, y, z, s) : shade(rust(x, y, z, s), 0.8))); // 鎖帷子
+  m.beam([8, 2, 0], [12, 0, 0], 0.5, bone); // 腕
+  m.beam([8, 10, 0], [11, 11, 0], 0.5, bone);
+  m.beam([14, 4, 0], [20, 3, 0], 0.5, bone); // 脚
+  m.beam([14, 8, 0], [19, 10, 0], 0.5, bone);
+  return m;
+}
+
+/** 折れた剣：柄と短い刃、少し離れて切っ先。 */
+function brokenSword(): VoxelModel {
+  const m = new VoxelModel(16, 8, 2);
+  const s = 820;
+  m.box(1, 3, 0, 3, 3, 0, C.leather); // 柄
+  m.box(4, 1, 0, 4, 5, 0, (x, y, z) => rust(x, y, z, s)); // 鍔
+  m.box(5, 3, 0, 9, 3, 0, (x, y, z) => (x === 9 ? shade(C.iron, 1.2) : rust(x, y, z, s))); // 折れた刃
+  m.box(12, 5, 0, 15, 5, 0, (x, y, z) => rust(x, y, z, s + 1)); // 切っ先
+  return m;
+}
+
+/** 錆びた兜（横倒し）：丸い鉢と、のぞき穴の暗い帯。 */
+function helm(): VoxelModel {
+  const m = new VoxelModel(8, 8, 6);
+  const s = 830;
+  m.ell(4, 4, 2, 3, 3.2, 2.6, (x, y, z) => (y >= 6 ? 0 : rust(x, y, z, s)));
+  for (let x = 2; x <= 5; x++) m.put(x, 6, 2, 0x1e1a18);
+  m.put(4, 1, 5, shade(C.iron, 0.8)); // 鶏冠の名残
+  return m;
+}
+
+/** とまった鴉：羽を畳み、首をすくめて動かない（屍喰い鴉と紛れないよう、目を光らせない）。背に鈍い艶。 */
+function crow(): VoxelModel {
+  const m = new VoxelModel(9, 6, 7);
+  const black = (x: number, y: number, z: number): number => (z >= 3 && y <= 2 ? jit(0x3a3c46, x, y, z, 0.08, 840) : jit(0x1c1c20, x, y, z, 0.1, 840));
+  m.ell(4, 3, 2.4, 2.6, 1.7, 1.7, black); // 胴
+  m.ell(6.6, 3, 4.6, 1.2, 1.1, 1.1, black); // 頭
+  m.put(8, 3, 4, 0x5a544a); // くちばし
+  m.box(0, 3, 2, 1, 3, 3, black); // 尾
+  m.put(4, 2, 0, 0x4a443a); m.put(4, 4, 0, 0x4a443a); // 脚
+  return m;
+}
+
+/** ひっくり返った壺：横倒しで口を外へ向け、口が欠け、穀物がこぼれている。 */
+function potSpill(): VoxelModel {
+  const m = new VoxelModel(18, 10, 7);
+  const s = 850;
+  const prof = [2.0, 2.6, 3.0, 3.2, 3.2, 3.0, 2.6, 2.1, 1.7, 2.0];
+  prof.forEach((r, i) => {
+    const x = 1 + i;
+    m.ell(x, 5, r, 0.6, r, r, (xx, yy, zz) => {
+      if (i === prof.length - 1 && hh(yy, zz, 0, s) < 0.35) return 0;
+      let c = pick(CLAY, yy, zz, s);
+      if (i === 4) c = shade(c, 0.78); // 胴の帯
+      return jit(c, xx, yy, zz, 0.05);
+    });
+  });
+  m.ell(10.4, 5, 2, 0.6, 1.2, 1.2, 0x140f0c); // 口の中（暗く）
+  for (let i = 0; i < 18; i++) m.put(11 + hh(i, 0, 0, s) * 6, 2 + hh(i, 1, 0, s) * 6, 0, pick(GRAIN, i, 0, s));
+  return m;
+}
+
+/** 戸口に積んで板を打ちつけた木箱（二段）。調べられる木箱より大きく、斜めの板と釘で一つにまとまっている。 */
+function barricade(): VoxelModel {
+  const m = new VoxelModel(18, 8, 12);
+  const s = 860;
+  const board = (x: number, y: number, z: number): number => {
+    const c = pick(C.wood, (x >> 1) + z, Math.floor(z / 2), s);
+    return jit(z % 2 === 0 ? shade(c, 0.8) : c, x, y, z, 0.06);
+  };
+  const boxAt = (x0: number, z0: number, w: number, h: number) => m.box(x0, 2, z0, x0 + w, 6, z0 + h, (x, y, z) => (x === x0 || x === x0 + w || z === z0 + h ? jit(C.timber[2], x, y, z, 0.06) : board(x, y, z)));
+  boxAt(1, 0, 6, 5);
+  boxAt(9, 0, 6, 5);
+  boxAt(4, 6, 7, 4);
+  // 斜めに打ちつけた板と釘
+  m.beam([0, 7, 1], [16, 7, 10], 0.6, (x, y, z) => jit(0x6a5038, x, y, z, 0.06));
+  for (const [x, z] of [[2, 2], [8, 5], [14, 9]]) m.put(x, 8, z, shade(C.iron, 1.4));
+  return m;
+}
+
+/** 折れた槍：長い柄の半ばで折れ、穂先のついた方が少し離れて落ちている。 */
+function brokenSpear(): VoxelModel {
+  const m = new VoxelModel(24, 6, 2);
+  const s = 870;
+  m.beam([1, 2, 0], [12, 3, 0], 0.4, (x, y, z) => jit(C.wood[0], x, y, z, 0.08));
+  m.put(12, 3, 1, shade(C.wood[2], 1.2)); // 折れ口
+  m.beam([15, 4, 0], [20, 4, 0], 0.4, (x, y, z) => jit(C.wood[1], x, y, z, 0.08));
+  m.box(21, 3, 0, 23, 5, 0, (x, y, z) => rust(x, y, z, s));
+  return m;
+}
+
+/** 車輪：外れて横倒し（lying）。 */
+function wheel(lying: boolean): VoxelModel {
+  const m = new VoxelModel(11, 11, lying ? 2 : 11);
+  const s = 880;
+  for (let a = 0; a < Math.PI * 2; a += 0.12) {
+    const x = 5 + Math.cos(a) * 4.5, y = 5 + Math.sin(a) * 4.5;
+    m.put(x, y, 0, jit(pick(C.wood, Math.round(a * 3), 0, s), x, y, 0, 0.08));
+  }
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2;
+    m.beam([5, 5, 0], [5 + Math.cos(a) * 4.2, 5 + Math.sin(a) * 4.2, 0], 0.3, (x, y, z) => jit(C.wood[3], x, y, z, 0.08));
+  }
+  m.put(5, 5, 1, C.iron);
+  return m;
+}
+
+/** 倒れた荷車：横倒しの荷台（板の間に隙間）、立ったままの車輪と、地面に上を向いた轅。 */
+function cart(): VoxelModel {
+  const m = new VoxelModel(28, 16, 12);
+  const s = 890;
+  const board = (x: number, y: number, z: number): number => jit(pick(C.wood, x >> 1, z, s), x, y, z, 0.07);
+  // 横倒しの荷台：底板が北に立ち、側板（すのこ）が地面と上に。開いた側を手前に向ける。
+  m.box(3, 3, 0, 18, 3, 8, (x, y, z) => (z % 3 === 2 || hh(x, z, 0, s) < 0.06 ? 0 : board(x, y, z)));
+  for (const z of [0, 8]) m.box(3, 4, z, 18, 9, z, (x, y, zz) => (x % 4 === 1 ? 0 : board(x, y, zz)));
+  m.box(3, 4, 0, 3, 9, 8, (x, y, z) => jit(C.timber[1], x, y, z, 0.06));
+  m.box(18, 4, 0, 18, 9, 8, (x, y, z) => jit(C.timber[1], x, y, z, 0.06));
+  // 立った車輪（手前、軸で荷台につながる）
+  for (let a = 0; a < Math.PI * 2; a += 0.1) { m.put(10 + Math.cos(a) * 5, 12, 5 + Math.sin(a) * 5, shade(C.iron, 1.3)); m.put(10 + Math.cos(a) * 4.2, 12, 5 + Math.sin(a) * 4.2, jit(0x8a7050, a * 3, 0, 0, 0.08)); }
+  for (let k = 0; k < 6; k++) { const a = (k / 6) * Math.PI * 2; m.beam([10, 12, 5], [10 + Math.cos(a) * 4, 12, 5 + Math.sin(a) * 4], 0.3, (x, y, z) => jit(0x7a6244, x, y, z, 0.08)); }
+  m.put(10, 12, 5, C.iron);
+  m.beam([10, 9, 5], [10, 12, 5], 0.4, C.timber[0]);
+  // 轅（地面から斜めに）
+  m.beam([18, 6, 1], [27, 8, 5], 0.5, (x, y, z) => jit(C.timber[1], x, y, z, 0.06));
+  m.beam([18, 9, 1], [26, 13, 4], 0.5, (x, y, z) => jit(C.timber[1], x, y, z, 0.06));
+  return m;
+}
+
+/** 裂けた麻袋と、こぼれた中身。 */
+function sack(): VoxelModel {
+  const m = new VoxelModel(11, 8, 4);
+  const s = 900;
+  m.ell(4, 4, 1.2, 3.2, 2.4, 1.6, (x, y, z) => jit(pick(SACK, x, y, s), x, y, z, 0.06));
+  m.put(7, 4, 1, 0x2a241c);
+  for (let i = 0; i < 8; i++) m.put(7 + hh(i, 0, 0, s) * 3.5, 2 + hh(i, 1, 0, s) * 4, 0, pick(GRAIN, i, 0, s));
+  return m;
+}
+
+/** 枯れた花束：麻紐で束ねた茎と、色の抜けた花。 */
+function bouquet(): VoxelModel {
+  const m = new VoxelModel(9, 5, 3);
+  const s = 910;
+  for (let i = 0; i < 5; i++) m.beam([1, 2, 0], [6, 1 + i * 0.6, 0], 0.3, (x, y, z) => jit(DRY[i % 4], x, y, z, 0.06));
+  m.put(3, 2, 1, C.rope);
+  for (let i = 0; i < 5; i++) m.put(6 + hh(i, 0, 0, s) * 2, 0.5 + i * 0.8, 1, shade(pick(PETAL, i, 0, s), 0.7));
+  return m;
+}
+
+/** 燃え尽きた蝋燭（二、三本と垂れた蝋）。 */
+function candles(): VoxelModel {
+  const m = new VoxelModel(6, 5, 5);
+  const s = 920;
+  for (const [x, y, h] of [[1, 1, 3], [3, 2, 2], [4, 4, 1]]) {
+    for (let z = 0; z <= h; z++) m.put(x, y, z, jit(pick(WAX, x, z, s), x, y, z, 0.05));
+    m.put(x, y, h + 1, 0x1e1a16); // 黒い芯
+    m.put(x + 1, y, 0, shade(WAX[0], 0.9)); // 垂れた蝋
+  }
+  return m;
+}
+
+/** 花の咲いた草むら：青い草に、白と淡い紫の小さな花。 */
+function flowers(): VoxelModel {
+  const m = tuft(1);
+  const s = 930;
+  for (let i = 0; i < 7; i++) {
+    const x = 1.5 + hh(i, 0, 0, s) * 6, y = 1.5 + hh(i, 1, 0, s) * 6, z = 3 + Math.floor(hh(i, 2, 0, s) * 3);
+    m.put(x, y, z, pick(PETAL, i, 0, s));
+  }
+  return m;
+}

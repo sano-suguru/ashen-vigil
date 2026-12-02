@@ -234,27 +234,54 @@ function nearestLiving(g: Game, s: Site): Settlement | undefined {
 
 // ---- 骨 ----
 
-/** 名もない骨を置く（落ちた町の跡・古戦場・墓所。§20）。 */
+/**
+ * 名もない骨を置く（落ちた町の跡・古戦場・墓所。§20）。何が起きたかが読めるよう、町の跡では戸口の前・広場・祭壇のまわりに、
+ * 墓所では墓石のそばに寄せ、古戦場では真ん中ほど濃くする（設計書 §15 の置き場所の決まり 1）。
+ */
 export function placeBones(g: Game): void {
   const rng = g.rng;
-  const put = (siteId: number, cx: number, cy: number, r: number, n: number, town?: number) => {
+  const free = (x: number, y: number) => g.world.baseNav[g.world.cellOf(x, y)] === 0;
+  const push = (siteId: number, x: number, y: number, town?: number) => g.remains.push({ id: g.id(), rid: -1, x, y, site: siteId, town });
+  const put = (siteId: number, cx: number, cy: number, r: number, n: number, town?: number, center = false) => {
     let placed = 0;
     for (let t = 0; t < n * 12 && placed < n; t++) {
-      const a = rng.range(0, Math.PI * 2), d = rng.range(r * 0.15, r * 0.85);
+      const a = rng.range(0, Math.PI * 2), d = center ? r * 0.85 * Math.min(rng.range(0, 1), rng.range(0, 1)) : rng.range(r * 0.15, r * 0.85);
       const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
-      if (g.world.baseNav[g.world.cellOf(x, y)] !== 0) continue;
-      g.remains.push({ id: g.id(), rid: -1, x, y, site: siteId, town });
+      if (!free(x, y)) continue;
+      push(siteId, x, y, town);
       placed++;
     }
   };
+  /** 錨のまわりに寄せて n 本置き、置けなかった数を返す。 */
+  const nearAnchors = (siteId: number, spots: { x: number; y: number; dir: number; front: boolean; w: number }[], n: number, town?: number): number => {
+    let left = n;
+    const sum = spots.reduce((a, o) => a + o.w, 0);
+    for (let t = 0; t < n * 12 && left > 0 && sum > 0; t++) {
+      let r = rng.range(0, sum), sp = spots[0];
+      for (const o of spots) { r -= o.w; if (r <= 0) { sp = o; break; } }
+      const a = sp.front ? sp.dir + rng.range(-0.6, 0.6) : rng.range(0, Math.PI * 2), d = sp.front ? rng.range(6, 16) : rng.range(14, 34);
+      const x = sp.x + Math.cos(a) * d, y = sp.y + Math.sin(a) * d;
+      if (!free(x, y)) continue;
+      push(siteId, x, y, town);
+      left--;
+    }
+    return left;
+  };
   for (const s of g.world.sites.slice(0, g.world.genSiteCount)) {
     if (s.purified) continue;
-    if (s.kind === 'ruin') put(s.id, s.x, s.y, s.r, rng.int(6, 10), s.town);
-    else if (s.kind === 'graveyard') put(s.id, s.x, s.y, s.r, 4, s.town);
+    if (s.kind === 'ruin') {
+      const n = rng.int(6, 10);
+      const spots = g.world.anchors.filter((a) => a.site === s.id && (a.kind === 'door' || a.kind === 'square' || a.kind === 'altar'))
+        .map((a) => ({ x: a.x, y: a.y, dir: a.dir, front: a.kind === 'door', w: a.kind === 'door' ? 1 : 2 }));
+      put(s.id, s.x, s.y, s.r, spots.length ? nearAnchors(s.id, spots, n, s.town) : n, s.town);
+    } else if (s.kind === 'graveyard') {
+      const spots = g.world.props.filter((p) => p.kind === 'gravestone' && dist(p.x, p.y, s.x, s.y) < s.r).map((p) => ({ x: p.x, y: p.y, dir: 0, front: false, w: 1 }));
+      put(s.id, s.x, s.y, s.r, spots.length ? nearAnchors(s.id, spots, 4, s.town) : 4, s.town);
+    }
   }
   const b = g.world.history.battle;
   const near = g.world.sites.slice().sort((p, q) => dist(p.x, p.y, b.x, b.y) - dist(q.x, q.y, b.x, b.y))[0];
-  if (near) put(near.id, b.x, b.y, b.r * 0.7, 10, b.town);
+  if (near) put(near.id, b.x, b.y, b.r * 0.7, 10, b.town, true);
 }
 
 /** 骨がどの場所の物か（近くの場所）。 */

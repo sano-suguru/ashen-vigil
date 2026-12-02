@@ -1,0 +1,334 @@
+// 町の跡の骨組み（設計書 §15「置き場所の決まり」の 1）。生前の町の形から、大きい物から順に決める：
+//   入ってくる道 → 本通り（と、町によっては横の通り）→ 広場と聖堂の跡（祭壇はここに立つ）→ 町の目印 →
+//   通りに沿った家の区画（戸口は通りへ向く）→ 家の跡の瓦礫の置き場所。
+// 骨は戸口・広場・祭壇のまわりに寄せる（錨として返し、場面と地面の小物が使う）。
+import { Rng } from '../core/rng';
+import type { TownKind } from './history';
+import { type Anchor, type Seg, segDistance } from './place';
+
+/** 崩れた家の当たりの半径と、区画の決まり（崩れた家のモデルはおよそ 75×65）。 */
+export const HOUSE_R = 30;
+const LOT_OFF = 47; // 通りの中心から家の中心まで
+const LOT_GAP = 80; // 通りに沿った家の間隔
+/** 通りの半分の幅（地面を踏み固めた色に塗る）。 */
+export const STREET_HALF = 8;
+
+export interface Lot {
+  x: number;
+  y: number;
+  /** 戸口の向き（家から通りへ）。 */
+  door: number;
+  /** 家が立っているか（立っていなければ焼け落ちた跡で、瓦礫の山になる）。 */
+  house: boolean;
+}
+
+export interface TownPlan {
+  siteId: number;
+  kind: TownKind;
+  streets: Seg[];
+  square: { x: number; y: number; r: number };
+  /** 市の立つ広場（市の町だけ。通りの交わる所）。 */
+  market: { x: number; y: number; r: number } | null;
+  /** 聖堂の跡（修道院の町では、修道院の目印がここに立つ）。door は広場へ向く。 */
+  chapel: { x: number; y: number; door: number };
+  altar: { x: number; y: number };
+  /** 町の目印の置き場所と向き。 */
+  mark: { x: number; y: number; rot: number };
+  lots: Lot[];
+  /** 瓦礫の置き場所の候補（よい順）。 */
+  pileSpots: { x: number; y: number }[];
+  /** 場面と小物を寄せる錨（戸口・広場・祭壇・聖堂・壁ぎわ・通り）。 */
+  anchors: Anchor[];
+}
+
+export interface TownEnv {
+  /** 水（川）の縁までの距離（負なら水の中）。 */
+  water(x: number, y: number): number;
+  /** 高さ。 */
+  height(x: number, y: number): number;
+}
+
+const TAU = Math.PI * 2;
+/** 向き φ へ戸口を向ける時の、モデルの回転（モデルの戸口は南を向いて作ってある）。 */
+export const doorRot = (phi: number): number => phi - Math.PI / 2;
+
+/**
+ * 町の跡の骨組みを作る。entry は入ってくる道の向き（中心から見て）、far は祭壇を置く奥の向き。
+ */
+export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, cy: number, R: number, entry: number, env: TownEnv): TownPlan {
+  const dir = (a: number, d: number, x = cx, y = cy) => ({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d });
+  const far = entry + Math.PI;
+  // 本通り：入口 → 中心（少し曲がる）→ 広場。
+  const bend = rng.range(-0.12, 0.12) * R;
+  const E = dir(entry, R * 1.02);
+  const M = { x: cx - Math.sin(entry) * bend, y: cy + Math.cos(entry) * bend };
+  const sqR = rng.range(28, 34);
+  const Q = dir(far + rng.range(-0.25, 0.25), R * 0.38);
+  const streets: Seg[] = [
+    { ax: E.x, ay: E.y, bx: M.x, by: M.y },
+    { ax: M.x, ay: M.y, bx: Q.x, by: Q.y },
+  ];
+  // 横の通り：市と宿場はかならず十字、ほかは半分ほど。水車と渡し場は川へ向かう。
+  let cross: number | null = null;
+  if (kind === 'market' || kind === 'inn' || rng.chance(0.5)) cross = entry + Math.PI / 2 + rng.range(-0.3, 0.3);
+  if (kind === 'mill' || kind === 'ferry') {
+    const w = riverward(cx, cy, R, env);
+    if (w) cross = w.a;
+  }
+  let market: TownPlan['market'] = null;
+  if (cross != null) {
+    const both = kind === 'market' || kind === 'inn' || rng.chance(0.4);
+    const L1 = R * rng.range(0.7, 0.85), L0 = both ? R * rng.range(0.55, 0.8) : 0;
+    const A = dir(cross, L1, M.x, M.y), B = dir(cross + Math.PI, L0, M.x, M.y);
+    streets.push({ ax: B.x, ay: B.y, bx: A.x, by: A.y });
+    if (kind === 'market') market = { x: M.x, y: M.y, r: rng.range(30, 36) };
+  }
+  // 聖堂の跡：広場の奥。祭壇は広場の中、聖堂の前。
+  const cd = sqR + 30;
+  const chapel = { ...dir(far + rng.range(-0.2, 0.2), cd, Q.x, Q.y), door: 0 };
+  chapel.door = Math.atan2(Q.y - chapel.y, Q.x - chapel.x);
+  const altar = dir(chapel.door + Math.PI, sqR * 0.35, Q.x, Q.y);
+  // 町の目印。
+  const mark = offStreet(markSpot(rng, kind, cx, cy, R, entry, M, chapel, market, streets, env), kind, cx, cy, R, chapel, streets, env);
+  const square = { x: Q.x, y: Q.y, r: sqR };
+  const anchors: Anchor[] = [
+    { kind: 'square', x: Q.x, y: Q.y, dir: entry, r: 0, site: siteId },
+    { kind: 'altar', x: altar.x, y: altar.y, dir: chapel.door, r: 10, site: siteId },
+    { kind: 'chapel', x: chapel.x, y: chapel.y, dir: chapel.door, r: HOUSE_R, site: siteId },
+  ];
+  if (market) anchors.push({ kind: 'square', x: market.x, y: market.y, dir: entry, r: 0, site: siteId });
+  // 区画：通りに沿って両側に。
+  const blocked = (x: number, y: number, m: number): boolean => {
+    if ((x - cx) ** 2 + (y - cy) ** 2 > (R * 0.95 - m * 0.4) ** 2) return true;
+    if (env.water(x, y) < m) return true;
+    if (Math.hypot(x - Q.x, y - Q.y) < sqR + m) return true;
+    if (market && Math.hypot(x - market.x, y - market.y) < market.r + m) return true;
+    if (Math.hypot(x - chapel.x, y - chapel.y) < HOUSE_R + 20 + m) return true;
+    if (Math.hypot(x - altar.x, y - altar.y) < 40 + m) return true;
+    if (Math.hypot(x - mark.x, y - mark.y) < 66 + m) return true;
+    for (const s of streets) if (segDistance(x, y, s) < STREET_HALF + m) return true;
+    return false;
+  };
+  const cand: Lot[] = [];
+  const faced = new Set<Lot>();
+  const tryLot = (x: number, y: number, gap: number): Lot | null => {
+    if (blocked(x, y, 26)) return null;
+    if (cand.some((o) => Math.hypot(o.x - x, o.y - y) < gap * 0.85)) return null;
+    const l = { x, y, door: 0, house: true };
+    cand.push(l);
+    return l;
+  };
+  // 広場に面した家（戸口は広場へ）。
+  for (let a = rng.range(0, TAU), k = 0; k < 7; k++, a += TAU / 7) {
+    const l = tryLot(Q.x + Math.cos(a) * (sqR + 44), Q.y + Math.sin(a) * (sqR + 44), LOT_GAP);
+    if (l) { l.door = Math.atan2(Q.y - l.y, Q.x - l.x); faced.add(l); }
+  }
+  // 通りに面した列と、その裏の列（裏の列は半分ほど）。区画が少なければ、間隔を詰めてもう一度。
+  for (const [gap, back] of [[LOT_GAP, 0.5], [LOT_GAP * 0.9, 1]] as const) {
+    if (gap !== LOT_GAP && cand.length >= 5) break;
+    for (const s of streets) {
+      const len = Math.hypot(s.bx - s.ax, s.by - s.ay);
+      if (len < 20) continue;
+      const ux = (s.bx - s.ax) / len, uy = (s.by - s.ay) / len;
+      for (const [side, off, p] of [[1, LOT_OFF, 1], [-1, LOT_OFF, 1], [1, LOT_OFF + 74, back], [-1, LOT_OFF + 74, back]]) {
+        for (let t = rng.range(10, 40); t < len; t += gap * rng.range(0.95, 1.1)) {
+          if (!rng.chance(p)) continue;
+          tryLot(s.ax + ux * t - uy * off * side, s.ay + uy * t + ux * off * side, gap);
+        }
+      }
+    }
+  }
+  // 戸口は、いちばん近い通りの点へ向ける（広場に面した家は広場へ）。
+  for (const l of cand) {
+    if (faced.has(l)) continue;
+    let bd = 1e9, bx = l.x, by = l.y;
+    for (const s of streets) {
+      const p = closest(l.x, l.y, s);
+      const d = Math.hypot(p.x - l.x, p.y - l.y);
+      if (d < bd) { bd = d; bx = p.x; by = p.y; }
+    }
+    l.door = Math.atan2(by - l.y, bx - l.x);
+  }
+  // 区画の三割ほど（少なくとも一つ）は焼け落ちた跡。町の真ん中ほど家が残りやすい。
+  const far2 = new Map(cand.map((l) => [l, Math.hypot(l.x - cx, l.y - cy) + rng.range(-50, 50)]));
+  cand.sort((a, b) => far2.get(a)! - far2.get(b)!);
+  const burned = cand.length >= 3 ? Math.max(1, Math.round(cand.length * rng.range(0.22, 0.38))) : 0;
+  cand.forEach((l, i) => (l.house = i < cand.length - burned));
+  const lots = cand;
+  // 瓦礫の置き場所：焼け落ちた区画の真ん中と、そのまわり → 立っている家の脇（壁ぎわ。戸口の前は空ける）→ 通りの上。
+  const pileSpots: { x: number; y: number }[] = [];
+  for (const l of lots.filter((o) => !o.house)) {
+    pileSpots.push({ x: l.x, y: l.y });
+    for (let k = 0; k < 2; k++) {
+      const a = rng.range(0, TAU), d = rng.range(18, 30);
+      pileSpots.push({ x: l.x + Math.cos(a) * d, y: l.y + Math.sin(a) * d });
+    }
+  }
+  for (const l of lots.filter((o) => o.house)) {
+    for (const s of [1, -1]) {
+      const a = l.door + s * Math.PI / 2;
+      pileSpots.push({ x: l.x + Math.cos(a) * 52 + Math.cos(l.door) * rng.range(-10, 14), y: l.y + Math.sin(a) * 52 + Math.sin(l.door) * rng.range(-10, 14) });
+    }
+  }
+  for (const l of lots.filter((o) => o.house)) {
+    // 家の裏（通りから見えない側）。
+    const a = l.door + Math.PI;
+    pileSpots.push({ x: l.x + Math.cos(a) * 46 + rng.range(-12, 12), y: l.y + Math.sin(a) * 46 + rng.range(-12, 12) });
+  }
+  // 通りの縁（崩れた壁が通りへ倒れ込んだ跡）。区画のある所ほど先に。
+  const edge: { x: number; y: number; w: number }[] = [];
+  for (const s of streets) {
+    const len = Math.hypot(s.bx - s.ax, s.by - s.ay);
+    if (len < 1) continue;
+    const ux = (s.bx - s.ax) / len, uy = (s.by - s.ay) / len;
+    for (let t = 12; t < len - 8; t += 20) {
+      const side = rng.chance(0.5) ? 1 : -1, off = rng.range(10, 20) * side;
+      const x = s.ax + ux * t - uy * off, y = s.ay + uy * t + ux * off;
+      const nearLot = Math.min(...lots.map((l) => Math.hypot(l.x - x, l.y - y)), 999);
+      edge.push({ x, y, w: nearLot + rng.range(0, 30) });
+    }
+  }
+  edge.sort((a, b) => a.w - b.w);
+  for (const e of edge) pileSpots.push({ x: e.x, y: e.y });
+  // 錨：戸口（前は通りへ）、家の壁ぎわ、焼け落ちた区画、通り。
+  for (const l of lots) {
+    if (l.house) {
+      anchors.push({ kind: 'door', x: l.x + Math.cos(l.door) * 24, y: l.y + Math.sin(l.door) * 24, dir: l.door, r: 4, site: siteId });
+      const s = rng.chance(0.5) ? 1 : -1, a = l.door + s * Math.PI / 2;
+      anchors.push({ kind: 'wall', x: l.x + Math.cos(a) * 36, y: l.y + Math.sin(a) * 36, dir: a, r: 2, site: siteId });
+    } else anchors.push({ kind: 'wall', x: l.x, y: l.y, dir: l.door, r: 16, site: siteId });
+  }
+  // 通りの脇（前は通りから離れる向き）。
+  for (const s of streets) {
+    const a = Math.atan2(s.by - s.ay, s.bx - s.ax), side = rng.chance(0.5) ? 1 : -1, n = a + side * Math.PI / 2;
+    const t = rng.range(0.3, 0.7), x = s.ax + (s.bx - s.ax) * t + Math.cos(n) * (STREET_HALF + 4), y = s.ay + (s.by - s.ay) * t + Math.sin(n) * (STREET_HALF + 4);
+    anchors.push({ kind: 'road', x, y, dir: n, r: 0, site: siteId });
+  }
+  return { siteId, kind, streets, square, market, chapel, altar, mark, lots, pileSpots, anchors };
+}
+
+function closest(x: number, y: number, s: Seg): { x: number; y: number } {
+  const dx = s.bx - s.ax, dy = s.by - s.ay;
+  const l2 = dx * dx + dy * dy;
+  const t = l2 ? Math.max(0, Math.min(1, ((x - s.ax) * dx + (y - s.ay) * dy) / l2)) : 0;
+  return { x: s.ax + dx * t, y: s.ay + dy * t };
+}
+
+/** 町から川の見える向きと、最初に水に当たる遠さ（町の円の中か、すぐ外に川があれば）。 */
+function riverward(cx: number, cy: number, R: number, env: TownEnv): { a: number; d: number } | null {
+  let best: { a: number; d: number } | null = null;
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * TAU;
+    for (let d = R * 0.3; d <= R * 1.25; d += 16) {
+      const w = env.water(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
+      if (w < 0 && (!best || d < best.d)) best = { a, d };
+      if (w < 0) break;
+    }
+  }
+  return best;
+}
+
+/** 目印の体（26）が通りに掛かるか。 */
+const MARK_R = 26;
+const onStreet = (x: number, y: number, streets: Seg[]) => streets.some((s) => segDistance(x, y, s) < MARK_R + STREET_HALF + 4);
+
+/**
+ * 目印が通りに掛かったら、町の中心のまわりに少しずつ回して、通りから離れた所へ寄せる（通りを塞がないように）。
+ * 市（通りの交わる広場）と修道院（聖堂の跡）は、そこに立つ物なので動かさない。
+ */
+function offStreet(m: { x: number; y: number; rot: number }, kind: TownKind, cx: number, cy: number, R: number, chapel: TownPlan['chapel'], streets: Seg[], env: TownEnv): { x: number; y: number; rot: number } {
+  if (kind === 'market' || kind === 'abbey' || !onStreet(m.x, m.y, streets)) return m;
+  const a0 = Math.atan2(m.y - cy, m.x - cx), d0 = Math.min(Math.hypot(m.x - cx, m.y - cy), R * 0.8);
+  for (let k = 1; k <= 12; k++) {
+    for (const sg of [1, -1]) {
+      for (const d of [d0, d0 + 20, d0 - 20]) {
+        const a = a0 + sg * k * 0.18, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+        if (d > R * 0.9 || onStreet(x, y, streets) || env.water(x, y) < MARK_R) continue;
+        if (Math.hypot(x - chapel.x, y - chapel.y) < 70) continue;
+        // 向きは、いちばん近い通りへ正面を向ける。
+        let bd = 1e9, phi = 0;
+        for (const s of streets) { const p = closest(x, y, s); const dd = Math.hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; phi = Math.atan2(p.y - y, p.x - x); } }
+        return { x, y, rot: doorRot(phi) };
+      }
+    }
+  }
+  return m;
+}
+
+/** 町の目印の置き場所（その種類らしい所。§15 の置き場所の決まり 1）。 */
+function markSpot(
+  rng: Rng, kind: TownKind, cx: number, cy: number, R: number, entry: number,
+  M: { x: number; y: number }, chapel: TownPlan['chapel'], market: TownPlan['market'], streets: Seg[], env: TownEnv,
+): { x: number; y: number; rot: number } {
+  const facing = (x: number, y: number) => {
+    // いちばん近い通りへ正面を向ける。
+    let bd = 1e9, phi = 0;
+    for (const s of streets) {
+      const p = closest(x, y, s);
+      const d = Math.hypot(p.x - x, p.y - y);
+      if (d < bd) { bd = d; phi = Math.atan2(p.y - y, p.x - x); }
+    }
+    return doorRot(phi);
+  };
+  const side = rng.chance(0.5) ? 1 : -1;
+  const perp = entry + side * Math.PI / 2;
+  const at = (a: number, d: number, x = cx, y = cy) => ({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d });
+  switch (kind) {
+    case 'mill':
+    case 'ferry': {
+      // 川べり：川の縁から少し陸へ。
+      // 最初に水に当たった所から町の中心へ戻り、川の手前の岸に置く（向こう岸には置かない）。
+      const w = riverward(cx, cy, R, env);
+      if (w) {
+        for (let d = w.d; d >= R * 0.2; d -= 8) {
+          const p = at(w.a, d);
+          const e = env.water(p.x, p.y);
+          if (e >= 26) return { ...p, rot: doorRot(w.a + Math.PI) };
+        }
+      }
+      // 川がなければ、町の外れのいちばん低い所（水の集まる所）。
+      let best = at(perp, R * 0.75), bh = 1e9;
+      for (let i = 0; i < 12; i++) {
+        const a = i * (TAU / 12);
+        const p = at(a, R * 0.75);
+        if (Math.hypot(p.x - chapel.x, p.y - chapel.y) < 90) continue;
+        const h = env.height(p.x, p.y);
+        if (h < bh) { bh = h; best = p; }
+      }
+      return { ...best, rot: facing(best.x, best.y) };
+    }
+    case 'inn': {
+      // 通りの入口の脇。
+      const p = at(entry, R * 0.72);
+      const q = at(perp, 56, p.x, p.y);
+      return { ...q, rot: facing(q.x, q.y) };
+    }
+    case 'market':
+      return market ? { x: market.x, y: market.y, rot: rng.range(-0.3, 0.3) } : { x: M.x, y: M.y, rot: rng.range(-0.3, 0.3) };
+    case 'smith': {
+      // 通りの真ん中あたり（炉の煙が町の中心に立つ）。
+      const q = at(perp, 58, M.x, M.y);
+      return { ...q, rot: facing(q.x, q.y) };
+    }
+    case 'abbey':
+      return { x: chapel.x, y: chapel.y, rot: doorRot(chapel.door) };
+    case 'fort': {
+      // 高い所で、町の外れ。
+      let best = at(perp, R * 0.72), bh = -1e9;
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * TAU;
+        if (Math.abs(Math.atan2(Math.sin(a - entry), Math.cos(a - entry))) < 0.6) continue; // 入口は塞がない
+        const p = at(a, R * 0.74);
+        if (Math.hypot(p.x - chapel.x, p.y - chapel.y) < 100) continue;
+        const h = env.height(p.x, p.y) + rng.range(0, 0.01);
+        if (h > bh) { bh = h; best = p; }
+      }
+      return { ...best, rot: facing(best.x, best.y) };
+    }
+    default: {
+      // 石切り場・炭焼き：町の外れ（入口と聖堂から離れた脇）。
+      const p = at(perp + rng.range(-0.3, 0.3), R * 0.78);
+      return { ...p, rot: rng.range(-0.3, 0.3) };
+    }
+  }
+}

@@ -133,7 +133,10 @@ describe('川を渡れない旅（橋も浅瀬もない川向こうの集落）'
     const g = newGame();
     const b = campOf(g);
     moat(g, b);
-    const w = Travel.spawnWanderer(g)!;
+    // 行き先がくじで堀の中の集落になると生まれないので、生まれるまで引き直す。
+    let w = Travel.spawnWanderer(g);
+    for (let i = 0; i < 20 && !w; i++) w = Travel.spawnWanderer(g);
+    if (!w) throw new Error('流れ者が生まれない');
     w.x = g.home.x + 300; w.y = g.home.y;
     for (let i = 0; i < 20; i++) {
       w.trip!.waitAt = g.home.id;

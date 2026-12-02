@@ -1,0 +1,140 @@
+// 町の跡の骨組み（設計書 §15「置き場所の決まり」の 1）：通り・広場・聖堂の跡・通りに沿った家・家の跡の瓦礫・その種類らしい所の目印。
+import { describe, expect, test } from 'vitest';
+import { World, G_ROAD, RUIN_CHAPEL, TOWN_KINDS } from '../../src/world/world';
+import { segDistance } from '../../src/world/place';
+import { HOUSE_R, doorRot } from '../../src/world/town';
+import { CELL, GRID_W } from '../../src/game/constants';
+
+const worlds = [12345, 7, 99].map((sd) => new World(sd));
+const towns = worlds.flatMap((w) => w.towns.map((t) => ({ w, t, s: w.sites[t.siteId] })));
+const streetDist = (t: (typeof towns)[number]['t'], x: number, y: number) => Math.min(...t.streets.map((st) => segDistance(x, y, st)));
+
+describe('町の跡の骨組み', () => {
+  test('どの町の跡にも骨組みがあり、祭壇は奥の広場（聖堂の跡の前）に立つ', () => {
+    expect(towns.length).toBeGreaterThanOrEqual(6);
+    for (const { t, s } of towns) {
+      expect(Math.hypot(s.altarX - t.square.x, s.altarY - t.square.y)).toBeLessThan(t.square.r);
+      expect(Math.hypot(t.chapel.x - t.square.x, t.chapel.y - t.square.y)).toBeLessThan(t.square.r + 40);
+    }
+  });
+
+  test('家は通りに沿って立ち、戸口は通りへ向く。通りと広場の上には立たない', () => {
+    for (const { w, t, s } of towns) {
+      const houses = w.props.filter((p) => p.kind === 'ruin' && p.variant !== RUIN_CHAPEL && Math.hypot(p.x - s.x, p.y - s.y) < s.r);
+      expect(houses.length).toBeGreaterThanOrEqual(3);
+      for (const h of houses) {
+        const d = streetDist(t, h.x, h.y);
+        expect(d).toBeGreaterThan(HOUSE_R);
+        expect(d).toBeLessThan(140);
+        expect(Math.hypot(h.x - t.square.x, h.y - t.square.y)).toBeGreaterThan(t.square.r + HOUSE_R);
+        // 戸口の向きの一歩先は、家の中心より通りか広場に近い。
+        const phi = (h.rot ?? 0) + Math.PI / 2;
+        const reach = (x: number, y: number) => Math.min(streetDist(t, x, y), Math.hypot(x - t.square.x, y - t.square.y) - t.square.r);
+        expect(reach(h.x + Math.cos(phi) * 20, h.y + Math.sin(phi) * 20)).toBeLessThan(reach(h.x, h.y));
+      }
+      expect(t.lots.filter((l) => l.house).every((l) => houses.some((h) => h.x === l.x && h.y === l.y && h.rot === doorRot(l.door)))).toBe(true);
+    }
+  });
+
+  test('通りと広場は踏み固められた道の地面', () => {
+    for (const { w, t } of towns) {
+      const st = t.streets[1];
+      const mx = (st.ax + st.bx) / 2, my = (st.ay + st.by) / 2;
+      expect(w.ground[Math.floor(mx / CELL) + Math.floor(my / CELL) * GRID_W]).toBe(G_ROAD);
+      expect(w.ground[Math.floor(t.square.x / CELL) + Math.floor(t.square.y / CELL) * GRID_W]).toBe(G_ROAD);
+    }
+  });
+
+  test('瓦礫は家の跡・家の脇・通りの縁に寄り、祭壇の主が起きる距離より外', () => {
+    for (const { w, t, s } of towns) {
+      const piles = w.piles.filter((p) => p.siteId === s.id);
+      expect(piles.length).toBeGreaterThan(0);
+      for (const p of piles) {
+        expect(Math.hypot(p.x - s.altarX, p.y - s.altarY)).toBeGreaterThanOrEqual(100);
+        const nearLot = Math.min(...t.lots.map((l) => Math.hypot(l.x - p.x, l.y - p.y)));
+        expect(nearLot < 100 || streetDist(t, p.x, p.y) < 50).toBe(true);
+      }
+    }
+  });
+
+  test('町の目印はその種類らしい所に立つ（修道院は聖堂の跡、市は通りの交わる広場、宿屋は入口の脇）', () => {
+    for (const { w, t, s } of towns) {
+      const m = w.props.find((p) => p.kind === 'townmark' && Math.hypot(p.x - s.x, p.y - s.y) < s.r && p.variant < TOWN_KINDS.length)!;
+      expect(TOWN_KINDS[m.variant]).toBe(t.kind);
+      if (t.kind === 'abbey') {
+        expect(Math.hypot(m.x - t.chapel.x, m.y - t.chapel.y)).toBeLessThan(1);
+        expect(w.props.some((p) => p.kind === 'ruin' && p.variant === RUIN_CHAPEL && Math.hypot(p.x - s.x, p.y - s.y) < s.r)).toBe(false);
+      } else expect(w.props.some((p) => p.kind === 'ruin' && p.variant === RUIN_CHAPEL && Math.hypot(p.x - t.chapel.x, p.y - t.chapel.y) < 1)).toBe(true);
+      if (t.kind === 'market') expect(t.market && Math.hypot(m.x - t.market.x, m.y - t.market.y) < 1).toBe(true);
+      if (t.kind === 'inn') expect(Math.hypot(m.x - t.streets[0].ax, m.y - t.streets[0].ay)).toBeLessThan(s.r * 0.6);
+      if (t.kind === 'mill' || t.kind === 'ferry') {
+        // 町のそばに川があれば、川べり。
+        let river = false;
+        for (let a = 0; a < 6.28 && !river; a += 0.26) for (let d = 0; d < s.r * 1.2; d += 16) { const rv = w.riverAt(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d); if (rv.d < rv.w) river = true; }
+        if (river) { const rv = w.riverAt(m.x, m.y); expect(rv.d - rv.w).toBeLessThan(80); }
+      }
+    }
+  });
+
+  test('町の目印は通りを塞がない（市と修道院を除く）。水車と渡し場は川の手前の岸に立つ', () => {
+    for (const { w, t, s } of towns) {
+      const m = w.props.find((p) => p.kind === 'townmark' && Math.hypot(p.x - s.x, p.y - s.y) < s.r * 1.1 && p.variant < TOWN_KINDS.length)!;
+      if (t.kind !== 'market' && t.kind !== 'abbey') for (const st of t.streets) expect(segDistance(m.x, m.y, st)).toBeGreaterThanOrEqual(26 + 8);
+      if (t.kind === 'mill' || t.kind === 'ferry') {
+        // 町の中心から目印までの間に、水はない（向こう岸ではない）。
+        for (let k = 0; k <= 20; k++) { const x = s.x + (m.x - s.x) * (k / 20), y = s.y + (m.y - s.y) * (k / 20); const rv = w.riverAt(x, y); expect(rv.d).toBeGreaterThanOrEqual(rv.w); }
+      }
+    }
+  });
+
+  test('町の跡の壺・木箱は通りの上に置かない', () => {
+    for (const { w, t, s } of towns) {
+      for (const c of w.caches) {
+        if (Math.hypot(c.x - s.x, c.y - s.y) > s.r * 1.2) continue;
+        expect(w.groundAt(c.x, c.y)).not.toBe(G_ROAD);
+        for (const st of t.streets) expect(segDistance(c.x, c.y, st)).toBeGreaterThanOrEqual(8);
+      }
+    }
+  });
+
+  test('骨組みの錨（戸口・広場・祭壇）がある', () => {
+    for (const { w, s } of towns) {
+      const a = w.anchors.filter((o) => o.site === s.id);
+      for (const k of ['door', 'square', 'altar', 'chapel'] as const) expect(a.some((o) => o.kind === k)).toBe(true);
+    }
+  });
+});
+
+describe('町の跡の名もない骨（§20）', () => {
+  test('戸口の前・広場・祭壇のまわりに寄る（何が起きたかが読めるように）', async () => {
+    const { newGame } = await import('../helpers/game');
+    const g = newGame();
+    let n = 0;
+    for (const t of g.world.towns) {
+      const a = g.world.anchors.filter((o) => o.site === t.siteId && (o.kind === 'door' || o.kind === 'square' || o.kind === 'altar'));
+      for (const r of g.remains.filter((o) => o.site === t.siteId && o.rid === -1)) {
+        expect(a.some((o) => Math.hypot(o.x - r.x, o.y - r.y) < 40)).toBe(true);
+        n++;
+      }
+    }
+    expect(n).toBeGreaterThan(10);
+  });
+});
+
+describe('落ちた集落の跡の瓦礫', () => {
+  test('崩れた家の脇に寄る（場所の円より外の家でも）', async () => {
+    const { newGame, run } = await import('../helpers/game');
+    const Places = await import('../../src/game/settlement');
+    const { isWall, isGate, bodyRect } = await import('../../src/game/buildings');
+    const g = newGame();
+    run(g, 0.1);
+    const s = g.home;
+    const before = g.world.piles.length;
+    Places.fall(g, s);
+    const houses = g.bOf(s).filter((b) => b.broken && !isWall(b.type) && !isGate(b.type));
+    const added = g.world.piles.slice(before);
+    expect(added.length).toBeGreaterThan(0);
+    const beside = added.filter((p) => houses.some((b) => { const r = bodyRect(b); return Math.hypot(Math.max(r.x0 - p.x, 0, p.x - r.x1), Math.max(r.y0 - p.y, 0, p.y - r.y1)) < 40; }));
+    expect(beside.length / added.length).toBeGreaterThan(0.6);
+  });
+});

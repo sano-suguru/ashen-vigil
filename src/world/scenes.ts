@@ -1,0 +1,126 @@
+// 場面の設計図（設計書 §15「置き場所の決まり」の 2）：役目を持った物の組を、錨のそばに関係の条件で組ごと置く。
+// どの場面を置くかは、その場所の歴史と土地から選び（fit）、重みつきのくじ袋で同じ場面を続けない。
+// 場面の物はどれも飾り（当たらず、調べられず、保存もしない）。種から毎回同じに決まる。
+import { Rng } from '../core/rng';
+import type { FallCause } from './history';
+import { RARITY_W, WeightedBag, placeBlueprint, type Anchor, type Blueprint } from './place';
+
+/** 場面の物：場面の小物（relic）か、骨のかけら（bonebits）。 */
+export type SceneThing = 'remains' | 'sword' | 'helm' | 'crow' | 'potspill' | 'barricade' | 'spear' | 'cart' | 'wheel' | 'sack' | 'bouquet' | 'candles' | 'flowers' | 'bones';
+
+/** 場面を選ぶ時に見る、その場所のこと。 */
+export interface SceneCtx {
+  where: 'town' | 'grave' | 'road' | 'battle' | 'water' | 'altar';
+  /** 町が落ちた理由（町の跡だけ）。 */
+  cause?: FallCause;
+  /** 町を守っていた名のある騎士が、そこで倒れたか。 */
+  knightFell?: boolean;
+}
+
+export type SceneId = 'fallenKnight' | 'fled' | 'lastStand' | 'cart' | 'offering' | 'flowers';
+
+export const SCENES: readonly Blueprint<SceneThing, SceneCtx>[] = [
+  {
+    // 倒れた騎士：骸・折れた剣・錆びた兜・とまった鴉。町を守った騎士が倒れた跡と、古戦場に多い。
+    id: 'fallenKnight', rarity: 'uncommon', anchors: ['door', 'road', 'fork', 'field'], clear: 34,
+    parts: [
+      { item: 'remains', rel: 'front', d: [4, 10], n: [1, 1] },
+      { item: 'sword', rel: 'around', d: [14, 22], n: [1, 1] },
+      { item: 'helm', rel: 'around', d: [12, 22], n: [1, 1] },
+      { item: 'crow', rel: 'front', d: [2, 16], n: [1, 2], optional: true },
+    ],
+    fit: (c) => (c.where === 'battle' ? 3 : c.where === 'town' ? (c.knightFell ? 4 : 0.5) : c.where === 'road' ? 0.4 : 0),
+  },
+  {
+    // 逃げ遅れた者：戸口の前の骨と、ひっくり返った壺。疫病と死者の群れで落ちた町に多い。
+    id: 'fled', rarity: 'common', anchors: ['door'], clear: 26,
+    parts: [
+      { item: 'bones', rel: 'front', d: [4, 10], n: [1, 1] },
+      { item: 'potspill', rel: 'beside', d: [8, 16], n: [1, 1] },
+    ],
+    fit: (c) => (c.where !== 'town' ? 0 : c.cause === 'plague' || c.cause === 'horde' ? 1.5 : 1),
+  },
+  {
+    // 最後の守り：戸口に積んで打ちつけた木箱と、折れた槍。死者の群れと火で落ちた町に多い。
+    id: 'lastStand', rarity: 'uncommon', anchors: ['door'], clear: 30,
+    parts: [
+      { item: 'barricade', rel: 'front', d: [2, 5], n: [1, 1] },
+      { item: 'spear', rel: 'front', d: [16, 24], n: [1, 1] },
+      { item: 'bones', rel: 'front', d: [18, 26], n: [0, 1], optional: true },
+    ],
+    fit: (c) => (c.where !== 'town' ? 0 : c.cause === 'horde' || c.cause === 'fire' ? 2 : 0.6),
+  },
+  {
+    // 倒れた荷車：車輪と、裂けた麻袋。道ばたと、飢えと見捨てで空になった町に多い。
+    id: 'cart', rarity: 'common', anchors: ['fork', 'road'], clear: 34,
+    parts: [
+      { item: 'cart', rel: 'front', d: [10, 14], n: [1, 1] },
+      { item: 'wheel', rel: 'around', d: [16, 26], n: [1, 1] },
+      { item: 'sack', rel: 'front', d: [18, 30], n: [1, 3] },
+    ],
+    fit: (c) => (c.where === 'road' ? 1 : c.where === 'town' ? (c.cause === 'famine' || c.cause === 'abandoned' ? 1.5 : 0.4) : 0),
+  },
+  {
+    // 手向けの跡：墓石の前の枯れた花束と、燃え尽きた蝋燭。
+    id: 'offering', rarity: 'common', anchors: ['grave'], clear: 18,
+    parts: [
+      { item: 'bouquet', rel: 'front', d: [2, 5], n: [1, 1] },
+      { item: 'candles', rel: 'front', d: [3, 8], n: [1, 2] },
+    ],
+    fit: (c) => (c.where === 'grave' ? 1 : 0),
+  },
+  {
+    // 花の咲いた草むら：水辺と、浄めた祭壇のまわりにまれに。
+    id: 'flowers', rarity: 'rare', anchors: ['water', 'altar'], clear: 24,
+    parts: [{ item: 'flowers', rel: 'around', d: [4, 20], n: [3, 6] }],
+    fit: (c) => (c.where === 'water' || c.where === 'altar' ? 1 : 0),
+  },
+];
+
+export interface SceneItem {
+  thing: SceneThing;
+  x: number;
+  y: number;
+  rot: number;
+  scene: string;
+  /** どの場所の場面か（なければ -1）。 */
+  site: number;
+  /** その場所を浄めた後だけ見える（浄めた祭壇のまわりの花）。 */
+  purified?: boolean;
+}
+
+export interface PlacedScene {
+  id: string;
+  x: number;
+  y: number;
+  clear: number;
+  site: number;
+}
+
+/**
+ * 錨の群れに、場面を n 個まで置く。場面は重みつきのくじ袋から、その場所に合う物（fit × よくある・たまに・まれ）を引く。
+ * 一つの錨には一つの場面だけ。ok(x, y) が false の所には物を置かない。
+ */
+export function placeScenes(
+  rng: Rng, bag: WeightedBag<Blueprint<SceneThing, SceneCtx>>, anchors: readonly Anchor[], ctx: SceneCtx, n: number,
+  ok: (x: number, y: number, thing: SceneThing) => boolean, out: SceneItem[], placed: PlacedScene[], purified = false,
+): number {
+  let made = 0;
+  // 手前（南）を向いた錨を先に使う（回していないカメラで、場面が家の陰に隠れないように）。
+  const free = rng.shuffle(anchors.slice()).sort((a, b) => (Math.sin(b.dir) > -0.3 ? 1 : 0) - (Math.sin(a.dir) > -0.3 ? 1 : 0));
+  for (let tries = 0; made < n && tries < n * 4 && free.length; tries++) {
+    const bp = bag.draw(SCENES, (b) => (b.anchors.some((k) => free.some((a) => a.kind === k)) ? RARITY_W[b.rarity] * (b.fit?.(ctx) ?? 1) : 0));
+    if (!bp) break;
+    const ai = free.findIndex((a) => bp.anchors.includes(a.kind));
+    if (ai < 0) continue;
+    const a = free.splice(ai, 1)[0];
+    // ほかの場面の空ける範囲には重ねない。
+    if (placed.some((p) => Math.hypot(p.x - a.x, p.y - a.y) < p.clear + bp.clear * 0.5)) continue;
+    const items = placeBlueprint(bp as Blueprint<SceneThing, never>, a, rng, ok);
+    if (!items) continue;
+    for (const it of items) out.push({ thing: it.item, x: it.x, y: it.y, rot: it.rot, scene: bp.id, site: a.site, ...(purified ? { purified: true } : {}) });
+    placed.push({ id: bp.id, x: a.x, y: a.y, clear: bp.clear, site: a.site });
+    made++;
+  }
+  return made;
+}

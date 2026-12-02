@@ -51,7 +51,9 @@ describe('主人公の仕事（§26 E）', () => {
     const g = adult('gatherer');
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
-    const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600);
+    // 場所（墓所・町の跡など）の外の、そばに立てる木。
+    const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
+      && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x, p.y + 10));
     g.body.x = g.world.props[i].x; g.body.y = g.world.props[i].y + 10;
     expect(Work.startGather(g, i)).toBeNull();
     finish(g);
