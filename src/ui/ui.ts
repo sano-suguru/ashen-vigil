@@ -7,7 +7,7 @@ import type { Game } from '../game/game';
 import type { Resident, LogEntry } from '../game/types';
 import { clockText, phaseName, calendarText, eraOf } from '../game/time';
 import { yearLabel, settlementAge } from '../game/calendar';
-import { tier } from '../game/village';
+import { tier, stageLine } from '../game/village';
 import { personLabel } from '../game/lines';
 import { BUILD_DEFS } from '../game/buildings';
 import { WORLD_W, WORLD_H, GRID_W, EXPLORE_W, EXPLORE_H, RING_R, PROWLING } from '../game/constants';
@@ -349,7 +349,7 @@ export class UI {
       this.fitTop();
       return;
     }
-    vil.append(el('span', 'tier', `${place.id === g.homeSid ? '◆' : ''}${place.name}　${t.name}`), icon('people'), el('span', 'num', String(pop)));
+    vil.append(el('span', 'tier', `${place.id === g.homeSid ? '◆' : ''}${place.name}`), icon('people'), el('span', 'num', String(pop)));
     const res = el('div', 'grp');
     const r = (name: string, v: number, low: boolean) => {
       res.append(icon(name), el('span', `num${low ? ' low' : ''}`, String(Math.floor(v))));
@@ -789,14 +789,16 @@ export class UI {
       const name = `${here ? '◆' : ''}${s.name}`;
       let text: string;
       if (seen?.fallen) text = `廃村（${s.fallenDay ?? seen.day}日目に落ちた。${settlementAge(g, s)}）`;
-      else if (here && !s.fallen) text = `${tier(g, s).name}・住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士：${knights.length ? knights.join('、') : 'いない'}（自分の集落）`;
-      else if (seen) text = `${seen.tier}・住民 ${seen.pop}人・見張り ${seen.watch}人・騎士：${seen.knight ? (knights.length ? knights.join('、') : 'いる') : 'いない'}　（${seen.day}日目に見た）`;
+      else if (here && !s.fallen) text = `住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士：${knights.length ? knights.join('、') : 'いない'}（自分の集落）`;
+      else if (seen) text = `住民 ${seen.pop}人・見張り ${seen.watch}人・騎士：${seen.knight ? (knights.length ? knights.join('、') : 'いる') : 'いない'}　（${seen.day}日目に${seen.heard ? '行商人から聞いた' : '見た'}）`;
       else text = '';
       line.append(el('span', 'd small', name), el('span', '', text));
       box.appendChild(line);
       if (!seen?.fallen) {
         const sub = el('div', 'chron-line info');
-        sub.append(el('span', 'd small', ''), el('span', 'small', `${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome] ?? ''}・${settlementAge(g, s, true)}`));
+        // 段階は札にせず、文の中の言葉として書く（§32）。ほかの集落は、最後に見た時の段階。
+        const now = here ? tier(g, s).index : seen?.stage ?? 0;
+        sub.append(el('span', 'd small', ''), el('span', 'small', `${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome] ?? ''}・${settlementAge(g, s, true)}。${stageLine(s, now)}。`));
         box.appendChild(sub);
       }
     }
@@ -952,7 +954,7 @@ export class UI {
     const home = g.home;
     const living = g.settlements.filter((s) => !s.fallen).length;
     // 家のない主人公（住んでいた集落が落ちた・流れ着いた。§30）。
-    const where = Hero.housed(g) ? `${home.name}（${tier(g, home).name}）　${home.raidsSurvived}夜を越えた` : '家はない（流れ者）';
+    const where = Hero.housed(g) ? `${home.name}　${home.raidsSurvived}夜を越えた` : '家はない（流れ者）';
     p.appendChild(el('div', 'hint small', `${where}　討った数 ${g.stats.killed}　生き残りの集落 ${living}${g.emptySince != null ? `（灯が消えて${g.clock.day - g.emptySince}日）` : ''}`));
   }
 

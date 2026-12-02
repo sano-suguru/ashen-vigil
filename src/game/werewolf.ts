@@ -22,6 +22,7 @@ import { startTrip, heroDecides, followers, follow } from './travel';
 import { lowerCorpse } from './funeral';
 import { nearestSettlement, chapelOf } from './settlement';
 import { personLabel } from './lines';
+import { tally } from './tally';
 
 export const WOLF = {
   /** 獣の姿に傷を負わされた時に呪われる見込み。 */
@@ -105,6 +106,7 @@ export function cure(g: Game, s: Settlement, r: Resident, by: Resident | null): 
   if (s.stock.herb < cost) return false;
   s.stock.herb -= cost;
   r.curseDay = undefined;
+  tally(s, 'heals');
   // 治れば、もう獣ではない（また呪われても、知られていない所から始まる）。
   r.exposedDay = undefined;
   g.note(r, `${by ? by.name : '司祭'}が薬草を煎じ、獣の呪いを祓った。`);

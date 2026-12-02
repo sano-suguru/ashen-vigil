@@ -3,7 +3,7 @@ import type { Game } from './game/game';
 import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight, Settlement, Corpse, Remains } from './game/types';
 import type { UI, DialogOption } from './ui/ui';
 import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall, bodyDist } from './game/buildings';
-import { priorityBlocker, canAfford, priorityCost, priorityName, tier } from './game/village';
+import { priorityBlocker, canAfford, priorityCost, priorityName } from './game/village';
 import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, startHerb, lordName, forgeIron, gearName, cacheShown, openCache } from './game/expedition';
 import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
@@ -572,7 +572,7 @@ function askMove(g: Game, ui: UI, r: Resident, known: Settlement[]): void {
     return {
       label: `${o.name}へ`,
       disabled: cut,
-      note: cut ? '　（今は川を渡れない）' : `　${o.seen!.tier}・${o.seen!.pop}人（${o.seen!.day}日目に見た）・ここから${Math.round(dist(r.x, r.y, o.x, o.y) / 100) * 100}歩ほど`,
+      note: cut ? '　（今は川を渡れない）' : `　${o.seen!.pop}人（${o.seen!.day}日目に${o.seen!.heard ? '聞いた' : '見た'}）・ここから${Math.round(dist(r.x, r.y, o.x, o.y) / 100) * 100}歩ほど`,
       action: () => { ui.toast(askToMove(g, r, o)); close(ui, g); },
     };
   });
@@ -756,7 +756,7 @@ function settlementBoard(g: Game, ui: UI, s: Settlement): void {
   const why = hr0 && Oath.distrusted(g, hr0) ? '（誓いを破ったあなたの言葉には、いまは誰も耳を貸さない。）' : '（ほかの集落の掲示板で示すには、「建てる」60 が要る。）';
   const body = [
     `${s.name}の掲示板。何を建てるかは、この集落の住民が決めている。${why}`,
-    `${tier(g, s).name}・住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士 ${knights.length ? knights.join('、') : 'いない'}`,
+    `住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士 ${knights.length ? knights.join('、') : 'いない'}`,
     `蓄え：食料 ${Math.floor(s.stock.food)}・木材 ${Math.floor(s.stock.wood)}・石 ${Math.floor(s.stock.stone)}・鉄 ${Math.floor(s.stock.iron)}・薬草 ${Math.floor(s.stock.herb)}`,
   ];
   const un = Funeral.unburiedText(g, s);

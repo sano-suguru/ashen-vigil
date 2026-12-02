@@ -14,6 +14,8 @@ import { yearLabel, bornEra } from './calendar';
 import { eraOf, eraText, eraYearName, dayLen } from './time';
 import { kanjiNum } from '../world/history';
 import * as Travel from './travel';
+import { stageOn } from './village';
+import { stageName } from '../world/names';
 
 export interface Title {
   id: string;
@@ -90,6 +92,16 @@ function titlesOf(g: Game, r: Resident): { id: string; text: string }[] {
   return out;
 }
 
+/** 暮らした集落が、その人の一生の間に育っていれば一文にする（「柵もない開墾地だった麦の里が、石垣の郷になるまで生きた」。§32）。 */
+function grewWith(g: Game, r: Resident): string {
+  const s = g.settlement(r.sid) ?? g.settlement(r.restSid);
+  if (!s || !s.stages.length) return '';
+  const from = stageOn(s, Math.max(r.bornDay ?? 0, s.foundedDay));
+  const to = stageOn(s, r.deathDay ?? g.clock.day);
+  if (to <= from) return '';
+  return `${from === 0 ? '柵もない' : ''}${stageName(s.kind, from)}だった${s.name}が、${stageName(s.kind, to)}になるまで生きた。`;
+}
+
 /** 振り返りを作る。経歴の数え（この世界で何人目か）もここで記録する。 */
 export function review(g: Game, r: Resident): Review {
   const birth = r.birth ? birthName(r.birth) : '';
@@ -97,7 +109,7 @@ export function review(g: Game, r: Resident): Review {
   const head = `${birth ? birth + '。' : ''}${s ? s.name + 'の' : ''}${personLabel(r.age, r.job, r.sex)}・${r.sex === 'm' ? '男' : '女'}`;
   const born = `${yearLabel(g, bornEra(g, r), kanjiNum, '、')}に生まれた。`;
   const dEra = eraOf(r.deathDay ?? g.clock.day);
-  const death = r.alive ? `${Math.floor(r.age)}歳。まだ生きている。` : `${eraText(dEra, kanjiNum)}、${eraYearName(dEra)}（${r.deathDay}日目）、${Math.floor(r.age)}歳で死んだ。${r.deathCause ?? ''}。`;
+  const death = (r.alive ? `${Math.floor(r.age)}歳。まだ生きている。` : `${eraText(dEra, kanjiNum)}、${eraYearName(dEra)}（${r.deathDay}日目）、${Math.floor(r.age)}歳で死んだ。${r.deathCause ?? ''}。`) + grewWith(g, r);
   // 歩んだ道：大事な出来事を、古い順に。
   const key = /初めて|結ばれ|生まれた|亡くした|騎士|移り住|開いた|務め|弔|討|落ち|逃げ延|感染|大人になった|旅|誓い|形見|祖|預け|問い/;
   const notes = r.record.filter((n) => key.test(n.text));

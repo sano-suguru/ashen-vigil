@@ -27,6 +27,7 @@ import * as Events from './events';
 import { yieldMul, practice, skill as skillOf, JOB_SKILL } from './skills';
 import * as Kin from './kin';
 import * as Werewolf from './werewolf';
+import { tally } from './tally';
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -754,6 +755,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
             const harvest = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm') * sickMul(r) * yieldMul(r, 'farm'));
             b.growth = 0;
             r.carrying = { res: 'food', amt: harvest };
+            tally(home, 'harvest', harvest);
             Events.first(g, r, 'harvest', '初めて、自分の畑を刈り入れた。');
             g.report(home, `${r.name}が畑を刈り入れた。（食料 +${harvest}）`, 'good');
             t.phase = 2;
@@ -1110,24 +1112,24 @@ export function completed(g: Game, b: Building, r: Resident | null): void {
   const s = g.settlement(b.sid)!;
   const name = BUILD_DEFS[b.type].name;
   const where = s.id === g.homeSid ? '' : `${s.name}で`;
+  // これまでに届いた段階（建て直しで同じ段階に戻っても、二度は知らせない。§32）。
+  const before = Village.stageReached(s);
   // 石壁が完成したら、元の柵を取り除く。
-  // 建つ前の段階（この建物を数えずに）。
-  b.progress = 0.999;
-  const before = Village.tier(g, s).index;
-  b.progress = 1;
   if ((b.type === 'stonewall' || b.type === 'stonewall_gate') && b.ring != null) {
     for (const o of g.bOf(s).filter((o) => o.ring === b.ring && o !== b && isWall(o.type) && wallLv(o, s) === wallLv(b, s))) g.removeBuilding(o);
   }
+  const rose = Village.noteStage(g, s);
   const minor = b.type === 'palisade' || b.type === 'stonewall' || b.type === 'brazier' || b.type === 'farm';
   if (!minor && r) g.report(s, `${where}${r.name}が${name}を建てた。`, 'good', true);
-  else if ((b.type === 'palisade' || b.type === 'stonewall') && Village.ringComplete(g, s, b.type === 'stonewall', wallLv(b, s)) && wallLv(b, s) === ringLv(s)) g.report(s, `${where}${name}の輪が閉じた。`, 'good', true);
+  else if (rose == null && (b.type === 'palisade' || b.type === 'stonewall') && Village.ringComplete(g, s, b.type === 'stonewall', wallLv(b, s)) && wallLv(b, s) === ringLv(s)) g.report(s, `${where}${name}の輪が閉じた。`, 'good', true);
   if (r) g.note(r, `${name}を建てた。`);
   if (b.type === 'house') assignHomes(g, s);
   if (b.type === 'smithy') { b.tier = 1; assignJobs(g, s); }
-  const t = Village.tier(g, s);
-  if (t.index > before) {
-    g.report(s, `${s.name}は「${t.name}」となった。`, 'good', true);
-    if (s.id === g.homeSid) g.banner = { text: t.name, sub: '村は、また少し持ちこたえる力を得た。', t: 0 };
+  // 段階が上がった：名札でなく、起きたことの文で知らせる（§32）。
+  if (rose != null) {
+    const t = Village.stageRiseText(s, Math.max(0, before), rose);
+    g.report(s, `${t.head}。${t.body}`, 'good', true);
+    if (s.id === g.homeSid) g.banner = { text: t.head, sub: t.body, t: 0 };
   }
 }
 
@@ -1267,6 +1269,11 @@ export function evacuate(g: Game, b: Building): void {
 
 export function die(g: Game, r: Resident, cause: string, infected = false): void {
   if (!r.alive) return;
+  // 開拓の道中で倒れた：仲間は、着いた地にその名を付ける（§32）。
+  const tr = r.trip;
+  if (tr?.kind === 'pioneer') {
+    for (const o of g.residents) if (o !== r && o.alive && o.trip?.kind === 'pioneer' && o.trip.tx === tr.tx && o.trip.ty === tr.ty) o.trip.mourn ??= r.name;
+  }
   // NPC の騎士は、体（NpcKnight）の倒れた所に亡骸が残る。その体も、もう動かない（老衰・病・飢え・戦い。§29）。
   const body = r.job === 'knight' ? g.npcs.find((o) => o.rid === r.id && !o.gone) : undefined;
   if (body) {
@@ -1460,6 +1467,7 @@ export function assignJobs(g: Game, s: Settlement): void {
 
 function setJob(g: Game, s: Settlement, r: Resident, j: Job): void {
   if (r.job === j) return;
+  if (j === 'priest') tally(s, 'priests');
   r.job = j;
   r.look = { ...r.look, job: j };
   r.task = null;

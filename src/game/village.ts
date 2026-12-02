@@ -13,6 +13,7 @@ import { chapelOf } from './settlement';
 import { KIND_LAYOUT } from './character';
 import { scorch } from './funeral';
 import { altarUp } from './miasma';
+import { stageName } from '../world/names';
 import type { Stock, Site, Settlement } from './types';
 // 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
@@ -89,18 +90,62 @@ export function stoneCount(g: Game, s: Settlement): number {
   return g.bOf(s).filter((b) => (b.type === 'stonewall' || b.type === 'stonewall_gate') && b.progress >= 1 && wallLv(b, s) === ringLv(s)).length;
 }
 
-/** 集落の段階：野営地 → 柵の村 → 石の砦 → 城塞都市（設計書 §3）。 */
+/**
+ * 集落の段階（設計書 §32）：一の段（小屋）→ 二の段（柵の輪が閉じた）→ 三の段（石壁が輪の半分・見張り台 2）→ 四の段（頂）。
+ * 名前は性格ごとに違う（world/names.ts の STAGE_NAMES）。段階は札にせず、文の中の言葉として使う。
+ */
 export function tier(g: Game, s: Settlement): Tier {
   if (s.fallen) return { index: -1, name: '廃村' };
+  const index = tierIndex(g, s);
+  return { index, name: stageName(s.kind, index) };
+}
+
+function tierIndex(g: Game, s: Settlement): number {
   const bs = g.bOf(s);
   const houses = bs.filter((b) => b.type === 'house' && b.progress >= 1).length;
   const towers = bs.filter((b) => b.type === 'watchtower' && b.progress >= 1).length;
   const stone = stoneCount(g, s);
   const segs = ringSegs(ringLv(s));
-  if (stone >= segs && houses >= 8 && towers >= 3) return { index: 3, name: '城塞都市' };
-  if (stone >= segs / 2 && towers >= 2) return { index: 2, name: '石の砦' };
-  if (ringComplete(g, s)) return { index: 1, name: '柵の村' };
-  return { index: 0, name: '野営地' };
+  if (stone >= segs && houses >= 8 && towers >= 3) return 3;
+  if (stone >= segs / 2 && towers >= 2) return 2;
+  if (ringComplete(g, s)) return 1;
+  return 0;
+}
+
+/** これまでに届いた一番高い段階（段階の移り変わりの記録から）。 */
+export function stageReached(s: Settlement): number {
+  return s.stages.length ? s.stages[s.stages.length - 1].i : -1;
+}
+
+/** 段階が上がっていれば記録に足し、上がった段階を返す（上がっていなければ null）。 */
+export function noteStage(g: Game, s: Settlement): number | null {
+  if (s.fallen) return null;
+  const i = tierIndex(g, s);
+  if (s.stages.length && i <= stageReached(s)) return null;
+  s.stages.push({ day: g.clock.day, i });
+  return i;
+}
+
+/** ある日の段階（記録から）。記録より前なら始まりの段階。 */
+export function stageOn(s: Settlement, day: number): number {
+  let i = s.stages[0]?.i ?? 0;
+  for (const e of s.stages) if (e.day <= day) i = e.i;
+  return i;
+}
+
+/** 手帳の集落の頁の一文（「開墾地から始まり、いまは石垣の郷」）。now を渡せば、その段階を「いま」とする。 */
+export function stageLine(s: Settlement, now: number): string {
+  const first = s.stages[0]?.i ?? now;
+  const nowName = stageName(s.kind, now);
+  return first < now ? `${stageName(s.kind, first)}から始まり、いまは${nowName}` : `いまは${nowName}`;
+}
+
+/** 段階が上がった時の知らせ（名札ではなく、起きたことの文。§32）。 */
+export function stageRiseText(s: Settlement, from: number, to: number): { head: string; body: string } {
+  const prev = stageName(s.kind, from), next = stageName(s.kind, to);
+  const what = to >= 3 ? '石の壁が輪を巡った' : to === 2 ? '石垣が立ち始めた' : '柵が巡った';
+  const body = to >= 3 ? `${prev}だった所は、いまでは${next}と呼ばれる。` : `${prev}だった所が、${next}と呼べるほどになった。`;
+  return { head: `${s.name}に、${what}`, body };
 }
 
 // ---- 建設計画 ----

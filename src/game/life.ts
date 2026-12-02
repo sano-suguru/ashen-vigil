@@ -25,6 +25,7 @@ import { avgMul, skill } from './skills';
 import { knightsOf } from './oath';
 import * as Jobs from './jobs';
 import * as Werewolf from './werewolf';
+import { tally } from './tally';
 
 /** 一人ずつ動かす住民の、全体での目安（設計書 §14）。 */
 const DETAIL_CAP = 100;
@@ -139,7 +140,9 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     for (const f of farms) {
       if (f.growth! >= 1) {
         f.growth = 0;
-        s.stock.food += (seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * avgMul(adults.filter((r) => r.job === 'farmer'), 'farm');
+        const amt = (seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * avgMul(adults.filter((r) => r.job === 'farmer'), 'farm');
+        s.stock.food += amt;
+        tally(s, 'harvest', amt);
         Village.afterHarvest(g, f);
       } else if (!winter && !g.world.blightAt(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * 0.004 * Math.min(1, farmers / farms.length));
     }

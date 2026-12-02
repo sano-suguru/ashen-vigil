@@ -27,19 +27,55 @@ export const PLACE_PREFIX: Record<Biome, string[]> = {
 
 export type SettlementKind = 'farm' | 'hunter' | 'stilt' | 'ironcamp' | 'stonefort' | 'abbey' | 'woodcut';
 
+/** 集落の性格の名前。手帳の集落の頁にだけ出す（段階の名前が性格を言うので、名前の札には並べない。§32）。 */
 export const KIND_NAMES: Record<SettlementKind, string> = {
-  farm: '畑の村', hunter: '狩人の里', stilt: '高床の村', ironcamp: '鉄掘りの野営地', stonefort: '石造りの砦村', abbey: '修道院の村', woodcut: '木こりの村',
+  farm: '畑の村', hunter: '狩人の里', stilt: '高床の村', ironcamp: '鉄掘りの里', stonefort: '石切りの里', abbey: '修道院の村', woodcut: '木こりの村',
 };
 
+/** 集落の名前の尾。段階の名前（小屋・砦・僧院など）と紛れる言葉は使わない（§32）。 */
 export const KIND_SUFFIX: Record<SettlementKind, string[]> = {
   farm: ['村', 'の里', '畑'],
-  hunter: ['の狩り小屋', 'の里', '谷'],
-  stilt: ['の高床', 'の杭村', 'の里'],
-  ironcamp: ['の野営地', 'の鉄小屋', '掘り'],
-  stonefort: ['の石砦', 'の砦村', '城'],
-  abbey: ['の僧院', '修道院', 'の祈り村'],
-  woodcut: ['の杣', 'の木こり村', '小屋'],
+  hunter: ['の里', '谷', 'の狩場'],
+  stilt: ['の杭村', 'の里', '浦'],
+  ironcamp: ['掘り', 'の里', '窪'],
+  stonefort: ['の石切り', 'の里', '岩屋'],
+  abbey: ['の祈り村', 'の鐘', 'の里'],
+  woodcut: ['の杣', 'の木こり村', 'の里'],
 };
+
+/**
+ * 段階の名前（一の段・二の段・三の段）。性格ごとに手で書く（§32）。
+ * 名前の札には出さず、文の中の言葉として使う（「開墾地から始まり、いまは石垣の郷」）。
+ */
+export const STAGE_NAMES: Record<SettlementKind, readonly [string, string, string]> = {
+  farm: ['開墾地', '垣の村', '石垣の郷'],
+  hunter: ['狩り小屋', '柵の里', '物見の里'],
+  stilt: ['杭の小屋', '高床の里', '石杭の村'],
+  ironcamp: ['鉄掘りの野営地', '鉄小屋の囲い', '鉄の砦'],
+  stonefort: ['石積み小屋', '石垣の里', '石の砦'],
+  abbey: ['庵', '祈りの家', '僧院'],
+  woodcut: ['杣小屋', '木柵の里', '木と石の里'],
+};
+
+/**
+ * 四の段（頂）の候補。どれになるかは歴史で決める（§32 の 3）。
+ * 頂の選び方を作るまでは、一つ目の候補を四の段の名前として使う。
+ */
+export const PEAK_NAMES: Record<SettlementKind, readonly string[]> = {
+  farm: ['穀倉の町', '宿場町', '墓守の郷'],
+  hunter: ['狩人の砦', '毛皮の宿場', '灰の郷'],
+  stilt: ['施療の水郷', '水上の砦', '灰の水郷'],
+  ironcamp: ['鍛冶の町', '鉄の城塞', '灰の町'],
+  stonefort: ['城塞', '石の宿場', '墓丘の郷'],
+  abbey: ['大修道院', '施療院', '墓守の僧院'],
+  woodcut: ['木組みの城砦', '杣の宿場', '灰の郷'],
+};
+
+/** 段階の名前（0〜3）。 */
+export function stageName(kind: SettlementKind, index: number): string {
+  if (index >= 3) return PEAK_NAMES[kind][0];
+  return STAGE_NAMES[kind][Math.max(0, index)];
+}
 
 /** 集落の名前を作る。土地の頭と性格の尾。すでに使った頭は避ける。 */
 export function settlementName(rng: Rng, biome: Biome, kind: SettlementKind, used: Set<string>): string {

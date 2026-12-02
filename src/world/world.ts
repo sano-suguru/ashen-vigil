@@ -381,7 +381,7 @@ export class World {
   }
 
   private genStarts(rng: Rng): void {
-    // ほかに二つ（騎士のいる柵の村・騎士のいない野営地）。設計書 §14。
+    // ほかに二つ（騎士のいる、柵の輪が閉じた集落・騎士のいない小屋だけの集落）。設計書 §14。
     // プレイヤーの集落とは別の土地を選び、最初の旅で違いが見えるようにする（§17）。
     const spread = this.mods.startSpread;
     for (let n = 0; n < 2; n++) {

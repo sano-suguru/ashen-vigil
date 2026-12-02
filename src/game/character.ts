@@ -5,7 +5,7 @@ import type { Settlement } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../world/terrain';
-import type { SettlementKind } from '../world/names';
+import { stageName, type SettlementKind } from '../world/names';
 import type { BlessingId } from '../world/specials';
 import { townYearName, type TownKind } from '../world/history';
 
@@ -160,5 +160,11 @@ export function localLines(g: Game, s: Settlement | undefined): string[] {
   if (fk && ft) out.push(`${ft.name}が落ちた夜、騎士${fk.name}様は聖堂の前から退かなかったそうだ。`);
   const home = h.towns.find((t) => t.home);
   if (home && dist(home.x, home.y, s.x, s.y) < 300) out.push(`${home.name}の鐘は、昔は町じゅうに響いてたんだ。`);
+  // 段階の名前は、人の言葉の中で使う（§32）。自分の集落が育っていれば、それを。近くの集落が育っていれば、その噂を。
+  const reached = (o: Settlement) => o.stages.at(-1)?.i ?? 0;
+  const now = reached(s), first = s.stages[0]?.i ?? now;
+  if (now > first) out.push(`${stageName(s.kind, first)}だった頃を思えば、ここも${stageName(s.kind, now)}と呼べるようになった。`);
+  const near = g.settlements.filter((o) => o !== s && !o.fallen && reached(o) >= 1).sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
+  if (near) out.push(`${near.name}は、もう${stageName(near.kind, reached(near))}と呼べるほどだそうだ。`);
   return out;
 }
