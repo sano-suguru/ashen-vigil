@@ -109,21 +109,33 @@ function build(g: Rig): Model {
   // 首。
   m.cap(Part.Body, g.chest, g.head, 2.6, fur);
   // 頭：狼の頭蓋と、前へ伸びる鼻面。耳が立つ。
-  const h = g.head, sn = g.snout;
-  m.ell(Part.Head, h, 2.9, 3.0, 2.7, fur);
-  const tip: V3 = [h[0] + sn[0] * 5.4, h[1] + sn[1] * 5.4, h[2] + sn[2] * 5.4 - 0.6];
-  m.cap(Part.Head, [h[0], h[1] + sn[1] * 1.2, h[2] - 0.4], tip, 1.5, fur);
-  // 下顎（口を開けると下がる）と牙。
-  const jaw: V3 = [tip[0], tip[1] - 0.6, tip[2] - 1.4 - g.mouth * 1.6];
-  m.cap(Part.Head, [h[0], h[1] + sn[1] * 1.4, h[2] - 1.6], jaw, 1.0, FUR2);
-  if (g.mouth) m.cap(Part.Head, [h[0], h[1] + sn[1] * 2, h[2] - 1.2], [tip[0], tip[1] - 0.8, tip[2] - 1.2], 0.7, MOUTH);
+  // 鼻面・顎・口・牙・耳・目は、頭の向き（前 f・上 hu・横 x）で置く。うつむく・のけぞる姿でも、顔の形が崩れない。
+  const h = g.head, HR: V3 = [2.9, 3.0, 2.7];
+  m.ell(Part.Head, h, HR[0], HR[1], HR[2], fur);
+  const fl = Math.hypot(g.snout[0], g.snout[1], g.snout[2]) || 1;
+  const f: V3 = [g.snout[0] / fl, g.snout[1] / fl, g.snout[2] / fl];
+  const ul = Math.hypot(-f[0] * f[2], -f[1] * f[2], 1 - f[2] * f[2]) || 1;
+  const hu: V3 = [-f[0] * f[2] / ul, -f[1] * f[2] / ul, (1 - f[2] * f[2]) / ul];
+  /** 頭の中心から、前へ a・上へ b・横（右が -）へ c。 */
+  const at = (a: number, b: number, c: number): V3 => [h[0] + f[0] * a + hu[0] * b + c, h[1] + f[1] * a + hu[1] * b, h[2] + f[2] * a + hu[2] * b];
+  const tip = at(5.4, -0.5, 0);
+  m.cap(Part.Head, at(1.2, -0.4, 0), tip, 1.5, fur);
+  // 下顎（口を開けると下がる）。口の中は鼻面と顎の間に収め、外から見えるのは開いた隙間だけにする。
+  m.cap(Part.Head, at(1.4, -1.6, 0), at(5.1, -1.9 - g.mouth * 1.4, 0), 1.0, FUR2);
+  if (g.mouth) m.cap(Part.Head, at(2.4, -1.4, 0), at(4.8, -1.5 - g.mouth * 0.7, 0), 0.6, MOUTH);
   for (const sx of [-0.9, 0.9]) {
-    m.cap(Part.Head, [tip[0] + sx, tip[1] - 0.6, tip[2] - 0.6], [tip[0] + sx, tip[1] - 0.6, tip[2] - 1.6 - g.mouth * 0.4], 0.35, TOOTH, true);
-    m.cap(Part.Head, [h[0] + sx * 1.6, h[1] - 0.6, h[2] + 2.0], [h[0] + sx * 2.2, h[1] - 1.4, h[2] + 4.8], 0.8, (_x, _y, _z, t) => (t > 0.5 ? FUR2 : FUR));
+    m.cap(Part.Head, at(5.0, -1.0, sx), at(5.0, -1.9 - g.mouth * 0.4, sx), 0.35, TOOTH, true);
+    m.cap(Part.Head, at(-0.6, 2.0, sx * 1.8), at(-1.4, 4.8, sx * 2.4), 0.8, (_x, _y, _z, t) => (t > 0.5 ? FUR2 : FUR));
   }
-  m.feature([tip[0], tip[1] + 0.4, tip[2] + 0.2], [0, 1, 0.2], NOSE);
-  m.feature([h[0] - 1.4, h[1] + 2.2, h[2] + 0.9], [-0.3, 1, 0.2], EYE);
-  m.feature([h[0] + 1.4, h[1] + 2.2, h[2] + 0.9], [0.3, 1, 0.2], EYE);
+  m.feature(at(5.9, -0.2, 0), f, NOSE);
+  // 目：頭蓋の表面ちょうど（埋めると、塗ったボクセルと焼く時に置き直す画素がずれて、片目が二つに割れる）。
+  // 向きは斜め前：正面からは両目、真横からは片目が見え、後ろからは見えない。表面には塗らず、焼く時の 1 画素だけにする。
+  for (const sx of [-1, 1]) {
+    const d: V3 = [f[0] * 0.62 + hu[0] * 0.36 + sx * 0.5, f[1] * 0.62 + hu[1] * 0.36, f[2] * 0.62 + hu[2] * 0.36];
+    const k = 1 / Math.sqrt((d[0] / HR[0]) ** 2 + (d[1] / HR[1]) ** 2 + (d[2] / HR[2]) ** 2);
+    const p: V3 = [h[0] + d[0] * k, h[1] + d[1] * k, h[2] + d[2] * k];
+    m.feature(p, [f[0] * 0.7 + sx * 0.7, f[1] * 0.7, f[2] * 0.7 + 0.1], EYE, false);
+  }
   // 腕：肩から肘、手首へ。長く、手先に鉤爪。
   const shoulders: [V3, V3] = [[g.chest[0] - 4.6, g.chest[1] - 0.4, g.chest[2] - 0.6], [g.chest[0] + 4.6, g.chest[1] - 0.4, g.chest[2] - 0.6]];
   for (let i = 0; i < 2; i++) {
