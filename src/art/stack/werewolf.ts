@@ -1,0 +1,167 @@
+// 人狼（設計書 §28 の十三体目）を積み重ねで作る。昼は住民として暮らす人が、夜に獣になった姿。背丈は 34 ほど（騎士より高い）。
+//   後ろ脚で立つが、背を丸めて前へ大きくかがむ。脚は獣の脚（膝が前、踵が後ろへ折れ、つま先で立つ）。
+//   毛は黒に近い灰茶で、胸と腹は少し明るい。長い腕の先に骨色の鉤爪。狼の頭で、耳が立ち、口が裂けて牙がのぞく。
+//   目は屍者の白い濁りではなく、生きた獣の琥珀色に光る（アンデッドとの違い）。腰に人だった時の服の切れ端が残る。
+// 姿：歩き 4（前かがみで大股）・攻撃 3（身を沈める → 跳ぶ → 裂く）・構え（かがんで構える）・よろめき 2（頭がのけぞる）・倒れ（横倒し）。
+import { Model, Part, hsh, laid, ramp, type Mat, type V3 } from './kit';
+
+export type WwPose = 'walk' | 'attack' | 'guard' | 'stagger' | 'down';
+export const WW_POSES: [WwPose, number][] = [['walk', 4], ['attack', 3], ['guard', 1], ['stagger', 2], ['down', 1]];
+
+const FUR = 1, FUR2 = 2, BELLY = 3, CLAW = 4, EYE = 5, MOUTH = 6, TOOTH = 7, RAG = 8, NOSE = 9, PAD = 10;
+const MATS: Mat[] = [];
+MATS[FUR] = { r: ramp(0x3b342e, 0.24, 0.34) };
+MATS[FUR2] = { r: ramp(0x4c433a, 0.22, 0.34) };
+MATS[BELLY] = { r: ramp(0x6a5c4c, 0.22, 0.32) };
+MATS[CLAW] = { r: ramp(0xb7ab90, 0.26, 0.34) };
+MATS[EYE] = { r: [0xf0b848, 0xf0b848, 0xf0b848, 0xf0b848], flat: 0xf0b848, glow: true };
+MATS[MOUTH] = { r: ramp(0x5c1e1a, 0.18, 0.3) };
+MATS[TOOTH] = { r: ramp(0xe4dcc4, 0.2, 0.3) };
+MATS[RAG] = { r: ramp(0x55463a, 0.2, 0.32) };
+MATS[NOSE] = { r: [0x141012, 0x141012, 0x141012, 0x141012], flat: 0x141012 };
+MATS[PAD] = { r: ramp(0x2a2422, 0.2, 0.3) };
+
+/** 骨組み：腰・肩・頭の位置と、手足の先。x は右（こちらから見て左）が -。 */
+interface Rig {
+  hip: V3; chest: V3; head: V3;
+  /** 頭の向き（鼻面の伸びる向き）。 */
+  snout: V3;
+  /** 足先（右・左）と、膝の前への出（右・左）。 */
+  feet: [V3, V3];
+  knee: [number, number];
+  /** 手先（右・左）。 */
+  hands: [V3, V3];
+  mouth: number;
+  tail: number;
+}
+
+function rigOf(pose: WwPose, f: number): Rig {
+  const base: Rig = {
+    hip: [0, -1.5, 15.5], chest: [0, 4.5, 25], head: [0, 8.6, 28.6], snout: [0, 0.92, -0.1],
+    feet: [[-3, 0.5, 0.6], [3, 0.5, 0.6]], knee: [3.2, 3.2], hands: [[-5.6, 6.5, 10], [5.6, 6.5, 10]], mouth: 0, tail: 0,
+  };
+  switch (pose) {
+    case 'walk': {
+      const s = [1, 0, -1, 0][f] * 4.2, up = [0, 1.6, 0, 1.6][f], bob = f % 2 ? -0.5 : 0;
+      return {
+        ...base, hip: [0, -1.5, 15.5 + bob], chest: [0, 4.8, 24.6 + bob], head: [0, 9.0, 28.0 + bob],
+        feet: [[-3, 0.5 + s, 0.6 + (f === 1 ? up : 0)], [3, 0.5 - s, 0.6 + (f === 3 ? up : 0)]],
+        // 腕は脚と逆に振る（右脚が前なら左腕が前）。
+        hands: [[-5.8, 6 - s * 0.8, 10.5], [5.8, 6 + s * 0.8, 10.5]], tail: f % 2,
+      };
+    }
+    case 'attack':
+      // 身を沈める：腰を落とし、腕を後ろへ引く。
+      if (f === 0) return { ...base, hip: [0, -2.5, 11.5], chest: [0, 3.5, 19.5], head: [0, 8.0, 21.5], snout: [0, 0.95, -0.25], feet: [[-3.4, 1.5, 0.6], [3.4, -1, 0.6]], knee: [5, 5], hands: [[-5.8, -0.5, 9], [5.8, -0.5, 9]] };
+      // 跳ぶ：体を前へ伸ばし、腕を前へ突き出す。
+      if (f === 1) return { ...base, hip: [0, -2, 15.5], chest: [0, 6.5, 22], head: [0, 11.5, 23.5], snout: [0, 0.96, -0.2], feet: [[-3, -5.5, 4], [3, -4, 3]], knee: [1.5, 1.5], hands: [[-4.8, 13.5, 21], [4.8, 13.5, 20]], mouth: 1, tail: 1 };
+      // 裂く：右の鉤爪を振り下ろした後。
+      return { ...base, hip: [0, -1, 14.5], chest: [0, 5.5, 23], head: [0, 9.8, 25.6], snout: [0, 0.94, -0.28], feet: [[-3.2, 2.5, 0.6], [3.2, -1.5, 0.6]], hands: [[-3.5, 12, 8.5], [6, 4, 15]], mouth: 1 };
+    case 'guard':
+      return { ...base, hip: [0, -2, 13.5], chest: [0, 4.2, 22.4], head: [0, 8.4, 25.6], hands: [[-6.2, 7.5, 13], [6.2, 7.5, 13]], knee: [4.2, 4.2], mouth: 1 };
+    case 'stagger':
+      return { ...base, hip: [0, -2.2, 15], chest: [0, 2.6, 25.5], head: [0, 4.6, 30.4 + f * 0.6], snout: [0, 0.55, 0.8], hands: [[-7, 3, 14], [7, 2, 13 + f]], mouth: 1 };
+    default:
+      return base;
+  }
+}
+
+const cache = new Map<string, Model>();
+export function werewolf(pose: WwPose, f: number): Model {
+  const key = `${pose}:${f}`;
+  let m = cache.get(key);
+  if (!m) {
+    m = pose === 'down' ? laid(build(rigOf('guard', 0)), 14) : build(rigOf(pose, f));
+    cache.set(key, m);
+  }
+  return m;
+}
+
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mid = (a: V3, b: V3, t = 0.5): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+function build(g: Rig): Model {
+  const m = new Model(1, MATS, 15, 40);
+  const fur = (x: number, y: number, z: number) => (hsh(x, y, z, 3) < 0.22 ? FUR2 : FUR);
+  // 胴：腰から胸へ前に傾いた太い胴。胸と腹は明るい毛。肩は盛り上がる。
+  const up = sub(g.chest, g.hip), len = Math.hypot(up[0], up[1], up[2]);
+  const n: V3 = [up[0] / len, up[1] / len, up[2] / len];
+  m.fill(Part.Body, [-7, g.hip[1] - 7, g.hip[2] - 6], [7, g.chest[1] + 7, g.chest[2] + 6], (x, y, z) => {
+    const p = sub([x, y, z], g.hip);
+    const t = (p[0] * n[0] + p[1] * n[1] + p[2] * n[2]) / len;
+    if (t < -0.12 || t > 1.08) return 0;
+    const c = mid(g.hip, g.chest, Math.max(0, Math.min(1, t)));
+    const q = sub([x, y, z], c);
+    // 胴の断面：左右に広く、肩の方ほど太い。腰はくびれる。
+    const half = 3.4 + t * 2.6, depth = 2.8 + t * 1.6;
+    // 前（腹側）の向き：胴の向きに垂直で、+y の側。
+    const fy = -n[2], fz = n[1];
+    const front = q[1] * fy + q[2] * fz;
+    if ((q[0] / half) ** 2 + (front / depth) ** 2 > 1) return 0;
+    if (front > depth * 0.45 && Math.abs(q[0]) < half * 0.6) return BELLY;
+    return fur(x, y, z);
+  });
+  // 首の後ろの逆立った毛（肩の上のたてがみ）。
+  for (let i = 0; i < 5; i++) {
+    const p = mid(g.chest, g.head, 0.15 + i * 0.12);
+    m.cap(Part.Body, [p[0] + (i % 2 ? 1 : -1) * 0.8, p[1] - 2.2, p[2] + 1.2], [p[0], p[1] - 3.6, p[2] + 3.2 + (i % 2)], 0.7, FUR2);
+  }
+  // 首。
+  m.cap(Part.Body, g.chest, g.head, 2.6, fur);
+  // 頭：狼の頭蓋と、前へ伸びる鼻面。耳が立つ。
+  const h = g.head, sn = g.snout;
+  m.ell(Part.Head, h, 2.9, 3.0, 2.7, fur);
+  const tip: V3 = [h[0] + sn[0] * 5.4, h[1] + sn[1] * 5.4, h[2] + sn[2] * 5.4 - 0.6];
+  m.cap(Part.Head, [h[0], h[1] + sn[1] * 1.2, h[2] - 0.4], tip, 1.5, fur);
+  // 下顎（口を開けると下がる）と牙。
+  const jaw: V3 = [tip[0], tip[1] - 0.6, tip[2] - 1.4 - g.mouth * 1.6];
+  m.cap(Part.Head, [h[0], h[1] + sn[1] * 1.4, h[2] - 1.6], jaw, 1.0, FUR2);
+  if (g.mouth) m.cap(Part.Head, [h[0], h[1] + sn[1] * 2, h[2] - 1.2], [tip[0], tip[1] - 0.8, tip[2] - 1.2], 0.7, MOUTH);
+  for (const sx of [-0.9, 0.9]) {
+    m.cap(Part.Head, [tip[0] + sx, tip[1] - 0.6, tip[2] - 0.6], [tip[0] + sx, tip[1] - 0.6, tip[2] - 1.6 - g.mouth * 0.4], 0.35, TOOTH, true);
+    m.cap(Part.Head, [h[0] + sx * 1.6, h[1] - 0.6, h[2] + 2.0], [h[0] + sx * 2.2, h[1] - 1.4, h[2] + 4.8], 0.8, (_x, _y, _z, t) => (t > 0.5 ? FUR2 : FUR));
+  }
+  m.feature([tip[0], tip[1] + 0.4, tip[2] + 0.2], [0, 1, 0.2], NOSE);
+  m.feature([h[0] - 1.4, h[1] + 2.2, h[2] + 0.9], [-0.3, 1, 0.2], EYE);
+  m.feature([h[0] + 1.4, h[1] + 2.2, h[2] + 0.9], [0.3, 1, 0.2], EYE);
+  // 腕：肩から肘、手首へ。長く、手先に鉤爪。
+  const shoulders: [V3, V3] = [[g.chest[0] - 4.6, g.chest[1] - 0.4, g.chest[2] - 0.6], [g.chest[0] + 4.6, g.chest[1] - 0.4, g.chest[2] - 0.6]];
+  for (let i = 0; i < 2; i++) {
+    const sh = shoulders[i], hd = g.hands[i], part = i === 0 ? Part.ArmR : Part.ArmL;
+    const el: V3 = [mid(sh, hd)[0] + (i === 0 ? -1.2 : 1.2), mid(sh, hd)[1] - 1.6, mid(sh, hd)[2] + 0.6];
+    m.cap(part, sh, el, 1.9, fur);
+    m.cap(part, el, hd, 1.4, fur);
+    m.ell(part, hd, 1.5, 1.5, 1.3, PAD);
+    // 鉤爪：手の向き（肘から手へ）の先へ、三本。
+    const d = sub(hd, el), dl = Math.hypot(d[0], d[1], d[2]) || 1;
+    for (const o of [-0.8, 0, 0.8]) {
+      const b: V3 = [hd[0] + o, hd[1] + (d[1] / dl) * 1.2, hd[2] + (d[2] / dl) * 1.2];
+      m.cap(part, b, [b[0] + (d[0] / dl) * 2.2, b[1] + (d[1] / dl) * 2.2 + 0.6, b[2] + (d[2] / dl) * 2.2 - 0.8], 0.35, CLAW, true);
+    }
+  }
+  // 脚：腰から膝（前へ）、踵（後ろへ）、つま先。
+  for (let i = 0; i < 2; i++) {
+    const hip: V3 = [g.hip[0] + (i === 0 ? -2.8 : 2.8), g.hip[1], g.hip[2] - 1];
+    const ft = g.feet[i], part = i === 0 ? Part.LegR : Part.LegL;
+    const knee: V3 = [mid(hip, ft)[0], mid(hip, ft)[1] + g.knee[i], hip[2] - (hip[2] - ft[2]) * 0.42];
+    const hock: V3 = [ft[0], ft[1] - 2.6, ft[2] + 4.2];
+    m.cap(part, hip, knee, 2.6, fur);
+    m.cap(part, knee, hock, 1.7, fur);
+    m.cap(part, hock, [ft[0], ft[1] + 1.2, ft[2]], 1.2, FUR2);
+    m.ell(part, [ft[0], ft[1] + 1.6, ft[2]], 1.4, 2.0, 0.8, PAD);
+    for (const o of [-0.7, 0.7]) m.cap(part, [ft[0] + o, ft[1] + 3.2, ft[2]], [ft[0] + o, ft[1] + 4.4, ft[2] - 0.4], 0.35, CLAW, true);
+  }
+  // 腰に残った人の服の切れ端（裂けた布が垂れる）。
+  m.fill(Part.Extra, [g.hip[0] - 4.4, g.hip[1] - 4, g.hip[2] - 4], [g.hip[0] + 4.4, g.hip[1] + 4, g.hip[2] + 0.6], (x, y, z) => {
+    const q = sub([x, y, z], g.hip);
+    const r = Math.hypot(q[0] / 4.1, q[1] / 3.4);
+    if (r > 1 || r < 0.78) return 0;
+    // 裾はぎざぎざに裂けている。
+    const cut = -3.6 + hsh(x, y, 0, 11) * 2.4;
+    return q[2] < cut ? 0 : RAG;
+  });
+  // 尾：腰の後ろから垂れる。
+  const tb: V3 = [g.hip[0], g.hip[1] - 3.2, g.hip[2] - 0.5];
+  m.cap(Part.Extra, tb, [tb[0] + (g.tail ? 1.2 : -0.8), tb[1] - 4.8, tb[2] - 5.5], 1.3, fur);
+  return m;
+}
