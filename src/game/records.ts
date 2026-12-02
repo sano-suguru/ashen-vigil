@@ -36,7 +36,7 @@ export function checksum(r: Omit<PersonRecord, 'check'>): string {
 export function makeRecord(g: Game, r: Resident): PersonRecord {
   const s = g.settlement(r.sid) ?? g.settlement(r.restSid) ?? g.settlement(r.trip?.from);
   const base: Omit<PersonRecord, 'check'> = {
-    format: 'ashen-vigil/person',
+    format: 'lychgate/person',
     v: 1,
     name: r.name,
     sex: r.sex,
@@ -68,7 +68,7 @@ function notableEvents(g: Game, r: Resident): string[] {
 export function validate(raw: unknown): PersonRecord | string {
   if (!raw || typeof raw !== 'object') return '記録の形をしていない。';
   const r = raw as Partial<PersonRecord>;
-  if (r.format !== 'ashen-vigil/person') return 'Lychgate の人物の記録ではない。';
+  if (r.format !== 'lychgate/person') return 'Lychgate の人物の記録ではない。';
   if (r.v !== 1) return `この版（${String(r.v)}）の記録は読めない。`;
   if (typeof r.name !== 'string' || !r.name || r.name.length > 16) return '名前が読めない。';
   if (r.sex !== 'm' && r.sex !== 'f') return '性別が読めない。';

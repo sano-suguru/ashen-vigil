@@ -124,6 +124,19 @@ if (view === 'stack') {
     drawBaked(n, v, 0.6, x, y, big ? 0.62 : n === 'farm' || n === 'graveplot' ? 0.75 : 0.95);
     text(`${n}${MODEL_VARIANTS[n] > 1 ? ':' + v : ''}`, x - cw / 2 + 8, y + 12, DIM);
   });
+} else if (view === 'place') {
+  // 置き場所の作り直し（設計書 §15）：場面の小物と聖堂の跡。人物の背丈（騎士 30）と並べる。
+  const RL = ['倒れた騎士の骸', '折れた剣', '錆びた兜', 'とまった鴉', 'ひっくり返った壺', '打ちつけた木箱', '折れた槍', '倒れた荷車', '外れた車輪', '裂けた麻袋', '枯れた花束', '燃え尽きた蝋燭', '花の咲いた草むら'];
+  const items = RL.map((l, v) => ['relic', v, l, 4]);
+  items.push(['bonebits', 0, '骨', 4], ['pot', 0, '調べられる壺', 4], ['crate', 0, '調べられる木箱', 4], ['ruin', 5, '聖堂の跡', 1.2]);
+  const cols = 6, cw = 250, ch = 230;
+  size(cols * cw + 40, Math.ceil(items.length / cols) * ch + 90);
+  text('場面の小物（4 倍）と聖堂の跡', 20, 18, GOLD, 2);
+  items.forEach(([n, v, l, sc], i) => {
+    const x = 20 + (i % cols) * cw + cw / 2, y = 90 + Math.floor(i / cols) * ch + ch - 50;
+    drawBaked(n, v, 0.6, x, y, sc);
+    text(l, x - cw / 2 + 8, y + 22, DIM);
+  });
 } else if (view === 'stage4') {
   // 第4段階：特別な場所と歴史の場所の目印・町の目印・土地の物・集落の性格ごとの家。
   const LM = ['鐘の沈んだ修道院', '処刑場の丘', '崩れた大橋', '巨人の骨の谷', '灯りの消えない礼拝堂', '焼けた領主の館', '千の剣の野', '首吊りの巨木', '石切り場の奈落', '星見の塔', '沈んだ宿場', '狼煙の砦', '騎士の墓', '疫病の出どころ'];

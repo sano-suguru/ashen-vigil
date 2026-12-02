@@ -4,7 +4,7 @@ import type { Building, Resident, Settlement, BuildingType } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { RING_R, RING_RADII, RAID_RANGE } from './constants';
-import { isStanding, isWall, isGate } from './buildings';
+import { isStanding, isWall, isGate, bodyRect } from './buildings';
 import { IRON_PER_PILE } from '../world/world';
 import { sameLand } from '../world/nav';
 import { makeGates, ringR, ringSegs } from './ring';
@@ -309,7 +309,13 @@ export function fall(g: Game, s: Settlement): void {
   // 陥落の跡は穢れて始まる（§20）。
   const pileCount = Math.max(3, Math.min(10, 3 + Math.floor(s.stock.iron / IRON_PER_PILE)));
   const before = g.world.piles.length;
-  g.world.placePiles(rng, site, pileCount);
+  // 瓦礫は崩れた家の脇（壁ぎわ）に寄せる（設計書 §15 の置き場所の決まり 1）。
+  const spots: { x: number; y: number }[] = [];
+  for (const b of rng.shuffle(g.bOf(s).filter((o) => o.broken && !isWall(o.type) && !isGate(o.type)))) {
+    const r = bodyRect(b), side = rng.chance(0.5) ? 1 : -1;
+    spots.push({ x: side > 0 ? r.x1 + 14 : r.x0 - 14, y: (r.y0 + r.y1) / 2 + rng.range(-6, 6) });
+  }
+  g.world.placePiles(rng, site, pileCount, 'rubble', undefined, spots);
   for (let i = before; i < g.world.piles.length; i++) g.piles.push(IRON_PER_PILE);
   // 崩れた家のそばに、残された壺と木箱（設計書 §10）。
   for (const b of g.bOf(s)) {

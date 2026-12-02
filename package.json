@@ -1,5 +1,5 @@
 {
-  "name": "ashen-vigil",
+  "name": "lychgate",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -20,6 +20,7 @@
     "shots:sizes": "node tools/screens/capture-sizes.cjs",
     "shots:atmos": "node tools/atmos/capture.cjs",
     "shots:compare": "node tools/compare/capture.cjs",
+    "shots:place": "node tools/screens/capture-place.cjs",
     "sim:world": "node tools/sim/run.mjs --world",
     "sim:worlds": "node tools/sim/run.mjs --worlds",
     "sim:variety": "node tools/sim/run.mjs --variety",
