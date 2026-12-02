@@ -28,7 +28,7 @@ canvas.className = 'view';
 app.appendChild(canvas);
 const loading = document.createElement('div');
 loading.className = 'loading';
-loading.textContent = '灰の中から世界を起こしている……';
+loading.textContent = '世界を起こしている……';
 app.appendChild(loading);
 
 const renderer = new Renderer(canvas);

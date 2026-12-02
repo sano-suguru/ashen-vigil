@@ -15,3 +15,9 @@
   > These fonts are free softwares.
   > Unlimited permission is granted to use, copy, and distribute it, with or without modification, either commercially and noncommercially.
   > THESE FONTS ARE PROVIDED "AS IS" WITHOUT WARRANTY.
+
+## cinzel-decorative-700.woff2 — Cinzel Decorative Bold
+
+- Copyright 2012 Natanael Gama（Reserved Font Name 'Cinzel'。配布元は Fontsource の `@fontsource/cinzel-decorative` 5.3.0 のラテン文字の woff2）
+- タイトル画面の題名だけに使う。予約フォント名があるので、絞り込みや改変はせず、配布元のファイルをそのまま同梱している。
+- ライセンス：SIL Open Font License 1.1（全文は `OFL-cinzel-decorative.txt`）

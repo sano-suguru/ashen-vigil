@@ -257,7 +257,7 @@ export interface Scorch {
   r: number;
   /** 経った日（雨の日は二日分）。REGROW_DAYS で草が戻りきる。 */
   age: number;
-  /** 陥落した集落の灰が、浄化で緑に戻っていく所。 */
+  /** 陥落した集落の荒れた跡が、浄化で緑に戻っていく所。 */
   regrow?: boolean;
 }
 

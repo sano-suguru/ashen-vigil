@@ -11,7 +11,7 @@ import { tier } from '../game/village';
 import { personLabel } from '../game/lines';
 import { BUILD_DEFS } from '../game/buildings';
 import { WORLD_W, WORLD_H, GRID_W, EXPLORE_W, EXPLORE_H, RING_R } from '../game/constants';
-import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_FOREST, G_GRAVE, G_ASH, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
+import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_FOREST, G_GRAVE, G_RUIN, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
 import { iconURL, iconSize, installPixelArt, uiScale } from './pixelart';
 import { TRAITS } from '../world/traits';
 import { KIND_NAMES } from '../world/names';
@@ -33,6 +33,7 @@ import * as Events from '../game/events';
 import { jobBoard } from '../interact';
 import { JOB_NAMES } from '../game/lines';
 import * as Oath from '../game/oath';
+import { makeLogo } from './logo';
 
 /** UI の幅（UI の画素）がこれより狭ければ、HUD を狭い並びにする。1280 で今の並びのまま、1240 なら記録と下の欄がまだぶつからない。 */
 const NARROW_UI_W = 1240;
@@ -391,7 +392,7 @@ export class UI {
         else if (gr === G_ROAD) col = [104, 96, 78];
         else if (gr === G_FOREST) col = [48, 56, 42];
         else if (gr === G_GRAVE) col = [84, 78, 70];
-        else if (gr === G_ASH) col = [58, 54, 52];
+        else if (gr === G_RUIN) col = [64, 56, 46];
         else if (gr === G_SWAMP) col = [52, 62, 52];
         else if (gr === G_WASTE) col = [40, 37, 35];
         else if (gr === G_ROCK) col = [96, 94, 86];
@@ -1060,13 +1061,13 @@ export class UI {
   howto(first: boolean, onStart?: () => void): void {
     this.mode = first ? 'intro' : 'menu';
     const p = this.openPanel('howto');
-    p.appendChild(el('h1', 'title', '灰の箱庭'));
+    p.appendChild(makeLogo());
     p.appendChild(el('div', 'subtitle small', '― 灰の世に生まれ、灰に還る ―'));
     const story = el('div', 'story parch');
     for (const t of [
       '死者が起き上がり、国は滅んだ。焼け残った聖堂のまわりに、生き残りたちが身を寄せている。',
       'あなたは、この世界に生まれた一人。どこの誰として生まれるかは、選べない。',
-      '畑を耕しても、旅に出ても、聖堂で誓いを立てて騎士になってもいい。騎士も不死ではない。死は一生の完成。死ねば一生を振り返り、同じ世界の別の誰かとして続ける。',
+      '畑を耕しても、旅に出ても、聖堂で誓いを立てて騎士になってもいい。死は一生の完成。死ねば一生を振り返り、同じ世界の別の誰かとして続ける。',
     ]) story.appendChild(el('p', '', t));
     if (this.worldIntro) story.appendChild(el('p', '', this.worldIntro));
     p.appendChild(story);

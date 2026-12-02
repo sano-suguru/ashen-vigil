@@ -5,7 +5,7 @@
 // 区画（CHUNK 四方）ごとに、初めて要った時に一度だけ作って持っておく（世界を作る重さに響かないように）。
 // 何を見せるか（見せないか）は、その時の地面・建物・穢れ・焦げ跡で毎回決める。集落が建てば消え、焦げ跡では草が消え、穢れれば枯れる。
 // 生きている集落の中は、建物・柵の際の空いた所だけに置く（人の通る所は踏み固められている）。
-import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_FORD, G_BRIDGE, G_GRAVE, G_ASH, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, N_FREE, N_BUILDING, N_WALL, N_GATE } from '../world/world';
+import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_FORD, G_BRIDGE, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, N_FREE, N_BUILDING, N_WALL, N_GATE } from '../world/world';
 import { CELL, GRID_W, GRID_H, RING_R, WORLD_W, WORLD_H } from '../game/constants';
 import { Rng, hash2 } from '../core/rng';
 import { growCluster, density, near, Clearing, type Growth, type Layer, type Swell } from '../world/place';
@@ -48,7 +48,7 @@ const BASE: Record<number, [number, number, number]> = {
   [G_FIELD]: [0.06, 0.03, 0],
   [G_GRAVE]: [0.1, 0.05, 0.08],
   [G_BATTLE]: [0.05, 0.06, 0.1],
-  [G_ASH]: [0, 0.08, 0.04],
+  [G_RUIN]: [0, 0.08, 0.04],
   [G_WASTE]: [0, 0.15, 0.04],
   [G_ROCK]: [0.04, 0.3, 0],
 };
@@ -235,7 +235,7 @@ function show(world: World, name: DecorName, v: number, x: number, y: number, ro
   out.push({ name, variant, x, y, rot });
 }
 
-/** 生きている集落の中の、建物・柵の際の草むらと石。落ちて灰になった集落の跡の、まばらな石と骨。 */
+/** 生きている集落の中の、建物・柵の際の草むらと石。落ちて荒れ地になった集落の跡の、まばらな石と骨。 */
 const VILLAGE_PER_CELL = 6;
 function villageIn(world: World, cx: number, cy: number, out: Decor[]): void {
   const seed = world.seed + 7001;
@@ -251,8 +251,8 @@ function villageIn(world: World, cx: number, cy: number, out: Decor[]): void {
     if (g === G_VILLAGE) {
       if (!byWall(world, gx, gy)) continue;
       name = r < 0.5 ? 'tuft' : r < 0.7 ? 'stones' : null;
-    } else if (g === G_ASH && fallenAt(world, x, y)) {
-      // 落ちて灰になった集落の跡：まばらな石と骨。
+    } else if (g === G_RUIN && fallenAt(world, x, y)) {
+      // 落ちて荒れ地になった集落の跡：まばらな石と骨。
       name = r < 0.08 ? 'stones' : r < 0.13 ? 'bonebits' : null;
     }
     if (!name) continue;
