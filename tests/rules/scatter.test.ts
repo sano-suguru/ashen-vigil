@@ -1,16 +1,17 @@
 // 地面に散らす飾り（草むら・石・骨）：置き場所は種と座標で決まり、集落の中は建物・柵の際だけ、焦げ跡では草が消え、穢れた地面では枯れる（設計書 §10）。
+// 野では原因の層と群れで置き、道と見るべき所のまわりは空ける（設計書 §15 の置き場所の決まり 3〜5）。
 import { describe, expect, test } from 'vitest';
-import { decorIn, DECOR_CELL, type Decor } from '../../src/render/scatter';
-import { G_VILLAGE, N_FREE, N_BUILDING, N_WALL, N_GATE } from '../../src/world/world';
+import { decorIn, DECOR_CELL, DECOR_LEVELS, type Decor, type DecorLevel } from '../../src/render/scatter';
+import { World, G_VILLAGE, G_ROAD, N_FREE, N_BUILDING, N_WALL, N_GATE } from '../../src/world/world';
 import { CELL, GRID_W } from '../../src/game/constants';
 import { newGame, run } from '../helpers/game';
 import type { Game } from '../../src/game/game';
 
 /** 中心のまわり（r 以内）の升目の飾りをすべて集める。 */
-function around(g: Game, x: number, y: number, r: number): Decor[] {
+function around(g: Game | { world: World }, x: number, y: number, r: number, lv?: DecorLevel): Decor[] {
   const out: Decor[] = [];
   for (let cy = Math.floor((y - r) / DECOR_CELL); cy <= Math.floor((y + r) / DECOR_CELL); cy++)
-    for (let cx = Math.floor((x - r) / DECOR_CELL); cx <= Math.floor((x + r) / DECOR_CELL); cx++) decorIn(g.world, cx, cy, out);
+    for (let cx = Math.floor((x - r) / DECOR_CELL); cx <= Math.floor((x + r) / DECOR_CELL); cx++) decorIn(g.world, cx, cy, out, lv);
   return out;
 }
 const cellOf = (d: { x: number; y: number }) => Math.floor(d.x / CELL) + Math.floor(d.y / CELL) * GRID_W;
@@ -77,5 +78,71 @@ describe('飾りの置き場所', () => {
     expect(after.length).toBeLessThan(before.length);
     for (const d of after) if (g.world.blightAt(d.x, d.y)) expect(d.variant).toBeGreaterThanOrEqual(4);
     expect(after.some((d) => d.variant >= 4)).toBe(true);
+  });
+});
+
+describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）', () => {
+  const w = new World(12345);
+  const W = { world: w };
+  const big = around(W, w.vx + 700, w.vy + 300, 900);
+
+  test('一様に散らさず、群れになる（近くの飾りまでの距離が、一様に散らした時よりずっと短い）', () => {
+    expect(big.length).toBeGreaterThan(100);
+    let sum = 0;
+    for (const d of big) {
+      let best = 1e9;
+      for (const e of big) if (e !== d) best = Math.min(best, Math.hypot(e.x - d.x, e.y - d.y));
+      sum += best;
+    }
+    const mean = sum / big.length;
+    // 一様に散らした時の近くの物までの平均の距離は 0.5 / √(密度)。
+    const uniform = 0.5 / Math.sqrt(big.length / (1800 * 1800));
+    expect(mean).toBeLessThan(uniform * 0.5);
+  });
+
+  test('何もない所がある（空の升目が、同じ数を一様に散らした時よりずっと多い）', () => {
+    const C = 60, side = Math.ceil(1800 / C), cells = new Set<string>();
+    for (const d of big) cells.add(`${Math.floor(d.x / C)},${Math.floor(d.y / C)}`);
+    const empty = 1 - cells.size / (side * side);
+    const uniformEmpty = Math.exp(-big.length / (side * side));
+    expect(empty).toBeGreaterThan(Math.min(0.9, uniformEmpty * 2));
+    expect(empty).toBeGreaterThan(0.5);
+  });
+
+  test('道の上と、祭壇・瓦礫・壺・場面のまわりには置かない', () => {
+    const all = w.sites.flatMap((s) => around(W, s.x, s.y, s.r + 60));
+    for (const d of [...big, ...all]) {
+      expect(w.groundAt(d.x, d.y)).not.toBe(G_ROAD);
+      for (const s of w.sites) expect(Math.hypot(s.altarX - d.x, s.altarY - d.y)).toBeGreaterThanOrEqual(40);
+      for (const p of w.piles) expect(Math.hypot(p.x - d.x, p.y - d.y)).toBeGreaterThanOrEqual(20);
+      for (const c of w.caches) expect(Math.hypot(c.x - d.x, c.y - d.y)).toBeGreaterThanOrEqual(14);
+      for (const sc of w.scenes) expect(Math.hypot(sc.x - d.x, sc.y - d.y)).toBeGreaterThanOrEqual(sc.clear);
+    }
+  });
+
+  test('骨は戦いと死のあった所に濃い（古戦場の真ん中の方が、野より多い）', () => {
+    const b = w.history.battle;
+    const inBattle = around(W, b.x, b.y, b.r * 0.5).filter((d) => d.name === 'bonebits').length;
+    const field = big.filter((d) => d.name === 'bonebits').length;
+    expect(inBattle / (b.r * b.r * 0.25)).toBeGreaterThan((field / (900 * 900)) * 3);
+  });
+
+  test('草むらは水辺と木の根元に寄る', () => {
+    const tufts = big.filter((d) => d.name === 'tuft');
+    const near = (d: Decor) => { const rv = w.riverAt(d.x, d.y); if (rv.d - rv.w < 70) return true; return w.props.some((p) => p.kind === 'tree' && Math.abs(p.x - d.x) < 26 && Math.hypot(p.x - d.x, p.y - d.y) < 26); };
+    // 同じ広さの一様な点と比べる。
+    let rnd = 0;
+    for (let i = 0; i < 400; i++) { const x = w.vx - 200 + ((i * 7919) % 1800), y = w.vy - 600 + ((i * 104729) % 1800); if (near({ x, y } as Decor)) rnd++; }
+    expect(tufts.filter(near).length / tufts.length).toBeGreaterThan(rnd / 400);
+  });
+
+  test('濃さの案は a・b・c の順に多く、どれも前の置き方（升目ごとに 6 つの候補）より少ない', () => {
+    const n = (lv: DecorLevel) => around(W, w.vx + 700, w.vy + 300, 500, lv).length;
+    const [a, b, c] = (['a', 'b', 'c'] as const).map(n);
+    expect(a).toBeLessThan(b);
+    expect(b).toBeLessThan(c);
+    expect(Object.keys(DECOR_LEVELS)).toEqual(['a', 'b', 'c']);
+    // 前は 48 四方に候補 6 つのうち半分ほど（1000 四方で 1000 を超えていた）。
+    expect(c).toBeLessThan(800);
   });
 });

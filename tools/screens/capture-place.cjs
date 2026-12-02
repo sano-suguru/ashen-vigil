@@ -44,7 +44,7 @@ const FRAME = Number(opt('--frame', '0.12'));
       out.push({ name: 'field', x: fx, y: fy, winter: false });
       // 場面の寄り（種類ごとに一つ。浄めた祭壇の花は浄めて撮る）。
       for (const id of ['fallenKnight', 'fled', 'lastStand', 'cart', 'offering', 'flowers']) {
-        const sc = g.world.scenes.find((o) => o.id === id);
+        const sc = (g.world.scenes ?? []).find((o) => o.id === id);
         if (sc) out.push({ name: `scene_${id}`, x: sc.x, y: sc.y, winter: false, site: sc.site >= 0 ? sc.site : undefined, frame: 0.15, hero: 60 });
       }
       out.push({ name: 'village_winter', x: g.world.vx + 10, y: g.world.vy + 40, winter: true });
