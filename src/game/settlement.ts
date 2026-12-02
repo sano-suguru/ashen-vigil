@@ -4,7 +4,7 @@ import type { Building, Resident, Settlement, BuildingType } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { RING_R, RING_RADII, RAID_RANGE } from './constants';
-import { isStanding, isWall } from './buildings';
+import { isStanding, isWall, isGate } from './buildings';
 import { IRON_PER_PILE } from '../world/world';
 import { sameLand } from '../world/nav';
 import { makeGates, ringR, ringSegs } from './ring';
@@ -311,6 +311,13 @@ export function fall(g: Game, s: Settlement): void {
   const before = g.world.piles.length;
   g.world.placePiles(rng, site, pileCount);
   for (let i = before; i < g.world.piles.length; i++) g.piles.push(IRON_PER_PILE);
+  // 崩れた家のそばに、残された壺と木箱（設計書 §10）。
+  for (const b of g.bOf(s)) {
+    if (!b.broken || isWall(b.type) || isGate(b.type) || !rng.chance(0.6)) continue;
+    const a = rng.range(0, Math.PI * 2), d = rng.range(22, 34);
+    const n = g.world.placeCaches(rng, b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, rng.int(1, 2), true);
+    for (let i = 0; i < n; i++) g.cacheOpen.push(false);
+  }
   g.siteState.push({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0, miasma: FALL_ADD });
   s.ruinSiteId = site.id;
   s.stock = { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 };

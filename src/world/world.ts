@@ -109,6 +109,7 @@ export class World {
   readonly genPropCount: number;
   readonly genSiteCount: number;
   readonly genPileCount: number;
+  readonly genCacheCount: number;
   /** 地形と物から決まる通行状態（建物を除く）。 */
   readonly baseNav: Uint8Array;
   /** 建物を含めた通行状態。 */
@@ -193,6 +194,7 @@ export class World {
     this.genPropCount = this.props.length;
     this.genSiteCount = this.sites.length;
     this.genPileCount = this.piles.length;
+    this.genCacheCount = this.caches.length;
     this.rebuildBaseNav();
   }
 
@@ -853,22 +855,8 @@ export class World {
    * 中身は半分ほどが空、残りは壺なら食料・木箱なら木材が 1〜3。
    */
   private genCaches(rng: Rng): void {
-    const put = (x: number, y: number): boolean => {
-      if (!this.freeSpot(x, y, 8)) return false;
-      if (this.caches.some((c) => Math.abs(c.x - x) < 9 && Math.abs(c.y - y) < 9)) return false;
-      if (this.piles.some((p) => dist(p.x, p.y, x, y) < 16)) return false;
-      if (this.sites.some((s) => dist(x, y, s.altarX, s.altarY) < 40)) return false;
-      const kind = rng.chance(0.55) ? 'pot' : 'crate';
-      const full = rng.chance(0.5);
-      this.caches.push({ x, y, kind, res: full ? (kind === 'pot' ? 'food' : 'wood') : null, amt: full ? rng.int(1, 3) : 0 });
-      return true;
-    };
-    // 寄せて置く（二つ三つ並ぶ）。
     const cluster = (x: number, y: number, n: number): void => {
-      for (let i = 0, t = 0; i < n && t < 20; t++) {
-        const a = rng.range(0, Math.PI * 2), d = i === 0 ? 0 : rng.range(6, 12);
-        if (put(x + Math.cos(a) * d, y + Math.sin(a) * d)) i++;
-      }
+      this.placeCaches(rng, x, y, n);
     };
     for (const s of this.sites) {
       if (s.kind !== 'ruin') continue;
@@ -896,6 +884,35 @@ export class World {
         cluster(x, y, rng.int(1, 2));
       }
     }
+  }
+
+  /**
+   * 壺・木箱を (x, y) のまわりに n 個まで寄せて置き、置いた数を返す。
+   * inTown：落ちた集落の跡に置く時（集落のそばを避ける決まりを外し、建物と柵を避ける）。
+   */
+  placeCaches(rng: Rng, x: number, y: number, n: number, inTown = false): number {
+    const put = (x: number, y: number): boolean => {
+      if (inTown) {
+        const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL);
+        if (gx < 1 || gy < 1 || gx >= GRID_W - 1 || gy >= GRID_H - 1 || this.nav[gx + gy * GRID_W] !== N_FREE) return false;
+        const rv = this.riverAt(x, y);
+        if (rv.d < rv.w + 10) return false;
+      } else if (!this.freeSpot(x, y, 8)) return false;
+      if (this.caches.some((c) => Math.abs(c.x - x) < 9 && Math.abs(c.y - y) < 9)) return false;
+      if (this.piles.some((p) => dist(p.x, p.y, x, y) < 16)) return false;
+      if (this.sites.some((s) => dist(x, y, s.altarX, s.altarY) < 40)) return false;
+      const kind = rng.chance(0.55) ? 'pot' : 'crate';
+      const full = rng.chance(0.5);
+      this.caches.push({ x, y, kind, res: full ? (kind === 'pot' ? 'food' : 'wood') : null, amt: full ? rng.int(1, 3) : 0 });
+      return true;
+    };
+    // 寄せて置く（二つ三つ並ぶ）。
+    let placed = 0;
+    for (let t = 0; placed < n && t < 20; t++) {
+      const a = rng.range(0, Math.PI * 2), d = placed === 0 && t < 4 ? 0 : rng.range(6, 12);
+      if (put(x + Math.cos(a) * d, y + Math.sin(a) * d)) placed++;
+    }
+    return placed;
   }
 
   /** 物を置ける空き地か（水・集落・物から離れている）。 */

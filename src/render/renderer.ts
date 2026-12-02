@@ -134,6 +134,9 @@ export class Renderer {
   private lastTime = 0;
   /** カメラが回っていない（向きが 45° の刻みに止まっている）か。止まっている間だけ隣の向きを先に焼く。 */
   private camStill = false;
+  /** このコマで、先に焼く物を積むか。 */
+  private prefetchNow = false;
+  private frameNo = 0;
   /** このコマの飾りの小物（使い回す）。 */
   private decor: Decor[] = [];
   /** fps の表示。 */
@@ -235,6 +238,7 @@ export class Renderer {
     this.deferred.length = 0;
     const ctx = this.ctx, cam = this.cam;
     this.camStill = Math.abs(cam.angle - (cam.rotIndex * Math.PI) / 4) < 1e-6;
+    this.prefetchNow = this.camStill && this.frameNo++ % 20 === 0;
     const zoom0 = cam.zoom;
     cam.zoom = zoom0 * this.dpr;
     clampCam(cam);
@@ -780,8 +784,9 @@ export class Renderer {
   /** see が真なら、主人公にかかる所を丸く抜いて描く（人物の手前にあって人物を隠す物）。 */
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
-    if (this.camStill) {
+    if (this.prefetchNow) {
       // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。
+      // 積むのは 20 コマに 1 度（描く物は多いので、毎コマ鍵を作らない。待ち行列は重なりを省く）。
       const step = (Math.PI * 2) / ANGLE_STEPS;
       for (const d of [-1, 1, -2, 2]) prefetchBaked(name, variant, angle + d * step, ruin, cut, scale);
     }

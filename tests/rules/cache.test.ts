@@ -2,7 +2,9 @@
 import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import { findTarget } from '../../src/interact';
-import { newGame, reload, teleport } from '../helpers/game';
+import * as Places from '../../src/game/settlement';
+import { isWall, isGate } from '../../src/game/buildings';
+import { newGame, reload, teleport, run } from '../helpers/game';
 import type { Game } from '../../src/game/game';
 
 const fullIdx = (g: Game, kind: 'pot' | 'crate') => g.world.caches.findIndex((c, i) => c.kind === kind && c.res && Ex.cacheShown(g, i));
@@ -105,5 +107,28 @@ describe('調べる', () => {
     expect(Ex.cacheShown(g, i)).toBe(false);
     expect(Ex.openCache(g, i)).toBe('');
     s.x = ox; s.y = oy;
+  });
+});
+
+describe('落ちた集落の跡', () => {
+  test('集落が落ちると、崩れた家のそばに壺・木箱が残り、調べられ、保存して読み込んでも残る', () => {
+    const g = newGame();
+    run(g, 0.1);
+    const s = g.home;
+    const houses = g.bOf(s).filter((b) => !isWall(b.type) && !isGate(b.type) && b.progress >= 1);
+    expect(houses.length).toBeGreaterThan(0);
+    const before = g.world.caches.length;
+    Places.fall(g, s);
+    const added = g.world.caches.slice(before);
+    expect(added.length).toBeGreaterThan(0);
+    expect(g.cacheOpen).toHaveLength(g.world.caches.length);
+    for (const c of added) expect(Math.min(...houses.map((b) => Math.hypot(c.x - b.x, c.y - b.y)))).toBeLessThan(50);
+    const i = before + added.findIndex((c) => c.res);
+    expect(Ex.cacheShown(g, i)).toBe(true);
+    Ex.openCache(g, i);
+    const h = reload(g);
+    expect(h.world.caches.slice(before)).toEqual(added);
+    expect(h.cacheOpen[i]).toBe(true);
+    expect(h.cacheOpen.filter(Boolean)).toHaveLength(1);
   });
 });
