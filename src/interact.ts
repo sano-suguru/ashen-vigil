@@ -4,7 +4,7 @@ import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight,
 import type { UI, DialogOption } from './ui/ui';
 import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall, bodyDist } from './game/buildings';
 import { priorityBlocker, canAfford, priorityCost, priorityName, tier } from './game/village';
-import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, startHerb, lordName, forgeIron, gearName } from './game/expedition';
+import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, startHerb, lordName, forgeIron, gearName, cacheShown, openCache } from './game/expedition';
 import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
 import { personLabel } from './game/lines';
@@ -35,6 +35,7 @@ export type Target =
   | { kind: 'gate'; b: Building }
   | { kind: 'drop'; d: Drop }
   | { kind: 'pile'; i: number; x: number; y: number }
+  | { kind: 'cache'; i: number; x: number; y: number }
   | { kind: 'altar'; s: Site }
   | { kind: 'herb'; i: number; x: number; y: number }
   | { kind: 'place'; s: Site; x: number; y: number }
@@ -68,7 +69,7 @@ export function findTarget(g: Game): Target | null {
   if (k.corpse != null) {
     const s = settlementAt(g, k.x, k.y, 10);
     const rite = !!s && g.bOf(s).some((b) => (b.type === 'graveplot' || b.type === 'ashstele' || b.type === 'chapel') && buildingReach(k, b) < 50);
-    if (rite || !t || t.kind === 'building' || t.kind === 'gate' || t.kind === 'drop' || t.kind === 'pile' || t.kind === 'herb') return { kind: 'lower', s: rite ? s : undefined };
+    if (rite || !t || t.kind === 'building' || t.kind === 'gate' || t.kind === 'drop' || t.kind === 'pile' || t.kind === 'cache' || t.kind === 'herb') return { kind: 'lower', s: rite ? s : undefined };
   }
   return t;
 }
@@ -86,6 +87,13 @@ function findTargetInner(g: Game): Target | null {
     if (Math.abs(p.x - k.x) > 30 || pileLeft(g, i) <= 0) return;
     const dd = dist(k.x, k.y, p.x, p.y);
     if (dd < bd) { bd = dd; best = { kind: 'pile', i, x: p.x, y: p.y }; }
+  });
+  // 壺・木箱は瓦礫より小さいので、少し近くまで寄ってから。瓦礫と近い時は近い方。
+  bd = Math.min(bd, 16);
+  g.world.caches.forEach((c, i) => {
+    if (g.cacheOpen[i] || Math.abs(c.x - k.x) > 20 || Math.abs(c.y - k.y) > 20) return;
+    const dd = dist(k.x, k.y, c.x, c.y);
+    if (dd < bd && cacheShown(g, i)) { bd = dd; best = { kind: 'cache', i, x: c.x, y: c.y }; }
   });
   if (best) return best;
   for (const s of g.world.sites) {
@@ -181,6 +189,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
     const k = g.world.piles[t.i]?.kind;
     return { x: t.x, y: t.y, z: 18, text: k === 'scrap' ? 'F：錆びた残骸を漁る' : k === 'arms' ? 'F：武具の残骸を漁る' : 'F：瓦礫を漁る' };
   }
+  if (t.kind === 'cache') return { x: t.x, y: t.y, z: 12, text: g.world.caches[t.i]?.kind === 'pot' ? 'F：壺を調べる' : 'F：木箱を調べる' };
   if (t.kind === 'herb') return { x: t.x, y: t.y, z: 10, text: 'F：薬草を摘む' };
   if (t.kind === 'carcass') return { x: t.x, y: t.y, z: 12, text: 'F：獲物を捌く' };
   if (t.kind === 'gather') return { x: t.x, y: t.y, z: 24, text: t.rock ? 'F：石を割る' : 'F：木を伐る' };
@@ -212,6 +221,7 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
     if (why) ui.toast(why);
     return;
   }
+  if (t.kind === 'cache') { const msg = openCache(g, t.i); if (msg) ui.toast(msg); return; }
   if (t.kind === 'altar') return inspectAltar(g, ui, t.s);
   if (t.kind === 'herb') {
     const why = startHerb(g, t.i);

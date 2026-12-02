@@ -1,0 +1,109 @@
+// 壺と木箱：町の跡と道ばたに置かれ、調べると少しの食料か木材が出るか空で、一度きり（設計書 §10）。
+import { describe, expect, test } from 'vitest';
+import * as Ex from '../../src/game/expedition';
+import { findTarget } from '../../src/interact';
+import { newGame, reload, teleport } from '../helpers/game';
+import type { Game } from '../../src/game/game';
+
+const fullIdx = (g: Game, kind: 'pot' | 'crate') => g.world.caches.findIndex((c, i) => c.kind === kind && c.res && Ex.cacheShown(g, i));
+const emptyIdx = (g: Game) => g.world.caches.findIndex((c, i) => !c.res && Ex.cacheShown(g, i));
+
+describe('壺と木箱の置き場所', () => {
+  test('町の跡の崩れた家のそばと道ばたにあり、集落の柵の中と祭壇のそばにはない', () => {
+    const g = newGame();
+    const cs = g.world.caches;
+    expect(cs.length).toBeGreaterThan(10);
+    const ruins = g.world.sites.filter((s) => s.kind === 'ruin');
+    const inRuin = cs.filter((c) => ruins.some((s) => Math.hypot(c.x - s.x, c.y - s.y) < s.r + 40));
+    expect(inRuin.length).toBeGreaterThan(0);
+    expect(cs.length - inRuin.length).toBeGreaterThan(0); // 道ばた
+    for (const c of cs) {
+      expect(Math.hypot(c.x - g.home.x, c.y - g.home.y)).toBeGreaterThan(260);
+      for (const s of g.world.sites) expect(Math.hypot(c.x - s.altarX, c.y - s.altarY)).toBeGreaterThanOrEqual(40);
+    }
+  });
+
+  test('中身は壺なら食料・木箱なら木材が 1〜3、空のものもある', () => {
+    const g = newGame();
+    for (const c of g.world.caches) {
+      if (c.res) {
+        expect(c.res).toBe(c.kind === 'pot' ? 'food' : 'wood');
+        expect(c.amt).toBeGreaterThanOrEqual(1);
+        expect(c.amt).toBeLessThanOrEqual(3);
+      } else expect(c.amt).toBe(0);
+    }
+    expect(g.world.caches.some((c) => !c.res)).toBe(true);
+    expect(g.world.caches.some((c) => c.res)).toBe(true);
+  });
+
+  test('同じ種の世界なら同じ所に同じ中身', () => {
+    const a = newGame(), b = newGame();
+    expect(a.world.caches).toEqual(b.world.caches);
+  });
+});
+
+describe('調べる', () => {
+  test('近づくと F で調べる対象になり、中身が運ぶ物に入って、一度きり', () => {
+    const g = newGame();
+    const i = fullIdx(g, 'pot');
+    const c = g.world.caches[i];
+    teleport(g, c.x + 4, c.y);
+    const t = findTarget(g);
+    expect(t?.kind).toBe('cache');
+    const before = g.body.carrying.food ?? 0;
+    expect(Ex.openCache(g, i)).toContain('食料');
+    expect(g.body.carrying.food).toBe(before + c.amt);
+    expect(g.cacheOpen[i]).toBe(true);
+    // もう一度は調べられず、対象にもならない。
+    expect(Ex.openCache(g, i)).toBe('');
+    const t2 = findTarget(g);
+    expect(t2?.kind === 'cache' && t2.i === i).toBe(false);
+  });
+
+  test('木箱からは木材が出る', () => {
+    const g = newGame();
+    const i = fullIdx(g, 'crate');
+    Ex.openCache(g, i);
+    expect(g.body.carrying.wood).toBe(g.world.caches[i].amt);
+  });
+
+  test('空の物は空と知らせ、調べた印は残る', () => {
+    const g = newGame();
+    const i = emptyIdx(g);
+    expect(Ex.openCache(g, i)).toContain('空');
+    expect(g.cacheOpen[i]).toBe(true);
+  });
+
+  test('持てない時と亡骸を担いでいる時は開けない（調べた印も付かない）', () => {
+    const g = newGame();
+    const i = fullIdx(g, 'pot');
+    g.body.carrying.iron = Ex.carryMax(g);
+    expect(Ex.openCache(g, i)).toContain('持てない');
+    expect(g.cacheOpen[i]).toBe(false);
+    g.body.carrying.iron = 0;
+    g.body.corpse = 1;
+    expect(Ex.openCache(g, i)).toContain('亡骸');
+    expect(g.cacheOpen[i]).toBe(false);
+  });
+
+  test('調べた印は保存して読み込んでも残る', () => {
+    const g = newGame();
+    const i = fullIdx(g, 'crate');
+    Ex.openCache(g, i);
+    const h = reload(g);
+    expect(h.cacheOpen[i]).toBe(true);
+    expect(h.cacheOpen.filter(Boolean)).toHaveLength(1);
+  });
+
+  test('あとから建った集落の柵の中に呑まれた物は、見えず調べられない', () => {
+    const g = newGame();
+    const i = fullIdx(g, 'pot');
+    const c = g.world.caches[i];
+    const s = g.home;
+    const ox = s.x, oy = s.y;
+    s.x = c.x; s.y = c.y;
+    expect(Ex.cacheShown(g, i)).toBe(false);
+    expect(Ex.openCache(g, i)).toBe('');
+    s.x = ox; s.y = oy;
+  });
+});

@@ -8,6 +8,7 @@ import type { Game } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/types';
 import { Ground } from './ground';
 import { getBaked, prefetchBaked, bakeIdle, SQ, ANGLE_STEPS } from './stack';
+import { decorIn, DECOR_CELL, type Decor } from './scatter';
 import { BUILD_DEFS, isWall, isGate } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import type { Sprite } from '../art/kinds';
@@ -24,7 +25,7 @@ import { bellSwinging } from '../game/undead';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
-import { pileLeft, load, carryMax } from '../game/expedition';
+import { pileLeft, load, carryMax, cacheShown } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
 import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 import { SteadyFacing } from './facing';
@@ -133,6 +134,8 @@ export class Renderer {
   private lastTime = 0;
   /** カメラが回っていない（向きが 45° の刻みに止まっている）か。止まっている間だけ隣の向きを先に焼く。 */
   private camStill = false;
+  /** このコマの飾りの小物（使い回す）。 */
+  private decor: Decor[] = [];
   /** fps の表示。 */
   showFps = false;
   private fpsT = 0;
@@ -628,6 +631,21 @@ export class Renderer {
       const see = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump' && key > kKey;
       list.push({ key, draw: () => this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc, see) });
     }
+
+    // 地面に散らした飾り（草むら・石・骨）と、調べられる壺・木箱（設計書 §10）。
+    const DC = DECOR_CELL;
+    this.decor.length = 0;
+    for (let cy = Math.floor((view.y0 - 10) / DC); cy <= Math.floor((view.y1 + 10) / DC); cy++)
+      for (let cx = Math.floor((view.x0 - 10) / DC); cx <= Math.floor((view.x1 + 10) / DC); cx++) decorIn(g.world, cx, cy, this.decor);
+    for (const d of this.decor) {
+      if (!inView(d.x, d.y, 10)) continue;
+      list.push({ key: keyOf(d.x, d.y), draw: () => this.drawModel(d.name, d.variant, d.x, d.y, cam.angle + d.rot, 0, 1, 1, 1) });
+    }
+    g.world.caches.forEach((c, i) => {
+      if (!inView(c.x, c.y, 12) || !cacheShown(g, i)) return;
+      const rot = (i * 2.399) % (Math.PI * 2);
+      list.push({ key: keyOf(c.x, c.y), draw: () => this.drawModel(c.kind, g.cacheOpen[i] ? 1 : 0, c.x, c.y, cam.angle + rot, 0, 1, 1, 1) });
+    });
 
     // 穢れた祭壇。
     for (const s of g.world.sites) {

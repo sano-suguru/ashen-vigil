@@ -592,6 +592,16 @@ export interface Pile {
   iron?: number;
 }
 
+/** 調べられる壺・木箱（町の跡の崩れた家のそばと、道ばた）。設計書 §10。 */
+export interface Cache {
+  x: number;
+  y: number;
+  kind: 'pot' | 'crate';
+  /** 中身（なければ空）。壺は食料、木箱は木材。 */
+  res: 'food' | 'wood' | null;
+  amt: number;
+}
+
 /** 墓所・廃村・特別な場所・名のある騎士の墓・疫病の出どころ。設計書 §17。 */
 export type SiteKind = 'graveyard' | 'ruin' | 'special' | 'knightgrave' | 'origin';
 

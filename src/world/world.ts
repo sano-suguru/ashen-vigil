@@ -8,7 +8,7 @@ import { Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_ } from '../game/constants';
 import { makeGates as ringGates } from '../game/ring';
-import type { Prop, Site, Pile, Gate, SiteKind, Scorch } from '../game/types';
+import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
 import { Terrain, TCELL, TW, TH, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
 import { TOWN_NAMES, KNIGHT_NAMES } from './names';
@@ -95,6 +95,8 @@ export class World {
   readonly sites: Site[] = [];
   /** 廃村の瓦礫。 */
   readonly piles: Pile[] = [];
+  /** 調べられる壺・木箱（世界の種から決まる。調べたかは Game.cacheOpen）。 */
+  readonly caches: Cache[] = [];
   /** 最初からある集落の位置（0 番がプレイヤーの集落）。 */
   readonly starts: { x: number; y: number; biome: Biome }[] = [];
   /** プレイヤーが最初に主人公の集落の位置（祭壇の強さの基準。設計書 §7）。 */
@@ -180,6 +182,8 @@ export class World {
     this.paintGround(this.roads);
     this.genProps(rng, this.roads);
     this.genPiles(new Rng(seed ^ 0x77e15a));
+    // 壺と木箱。ほかの生成に影響しないよう、別のくじで。
+    this.genCaches(new Rng(seed ^ 0x2c0f3e));
     // 7. 行方知れずの騎士の結末と、最期の野営地（設計書 §19）。ほかの生成に影響しないよう、別のくじで。
     this.genMissingEnd(new Rng(seed ^ 0x6d15c4));
     this.lore.push(...missingLore(this.history));
@@ -840,6 +844,56 @@ export class World {
         if (this.piles.some((p) => dist(p.x, p.y, x, y) < (kind === 'arms' ? 40 : 140))) continue;
         this.piles.push({ siteId: -1, x, y, kind, iron: IRON_PER_SCRAP });
         placed++;
+      }
+    }
+  }
+
+  /**
+   * 調べられる壺・木箱（設計書 §10）。町の跡では崩れた家のそばに寄せて、道ばたにはまれに。
+   * 中身は半分ほどが空、残りは壺なら食料・木箱なら木材が 1〜3。
+   */
+  private genCaches(rng: Rng): void {
+    const put = (x: number, y: number): boolean => {
+      if (!this.freeSpot(x, y, 8)) return false;
+      if (this.caches.some((c) => Math.abs(c.x - x) < 9 && Math.abs(c.y - y) < 9)) return false;
+      if (this.piles.some((p) => dist(p.x, p.y, x, y) < 16)) return false;
+      if (this.sites.some((s) => dist(x, y, s.altarX, s.altarY) < 40)) return false;
+      const kind = rng.chance(0.55) ? 'pot' : 'crate';
+      const full = rng.chance(0.5);
+      this.caches.push({ x, y, kind, res: full ? (kind === 'pot' ? 'food' : 'wood') : null, amt: full ? rng.int(1, 3) : 0 });
+      return true;
+    };
+    // 寄せて置く（二つ三つ並ぶ）。
+    const cluster = (x: number, y: number, n: number): void => {
+      for (let i = 0, t = 0; i < n && t < 20; t++) {
+        const a = rng.range(0, Math.PI * 2), d = i === 0 ? 0 : rng.range(6, 12);
+        if (put(x + Math.cos(a) * d, y + Math.sin(a) * d)) i++;
+      }
+    };
+    for (const s of this.sites) {
+      if (s.kind !== 'ruin') continue;
+      const houses = this.props.filter((p) => p.kind === 'ruin' && dist(p.x, p.y, s.x, s.y) < s.r);
+      for (const h of houses) {
+        const n = rng.int(1, 2);
+        for (let i = 0; i < n; i++) {
+          const a = rng.range(0, Math.PI * 2), d = rng.range(h.r + 6, h.r + 22);
+          cluster(h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, rng.int(1, 3));
+        }
+      }
+    }
+    // 道ばた：道の 700 ほどごとに一か所、道の脇に。
+    for (const road of this.roads) {
+      let acc = rng.range(0, 700);
+      for (let i = 1; i < road.length; i++) {
+        const a = road[i - 1], b = road[i], len = dist(a.x, a.y, b.x, b.y);
+        acc += len;
+        if (acc < 700 || len < 1) continue;
+        acc = 0;
+        const t = rng.range(0, 1), side = rng.chance(0.5) ? 1 : -1, off = rng.range(16, 26);
+        const nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
+        const x = a.x + (b.x - a.x) * t + nx * off * side, y = a.y + (b.y - a.y) * t + ny * off * side;
+        if (this.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 30)) continue;
+        cluster(x, y, rng.int(1, 2));
       }
     }
   }

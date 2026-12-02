@@ -76,7 +76,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 12;
 
 export interface SaveData {
   version: number;
@@ -105,6 +105,8 @@ export interface SaveData {
   emptySince: number | null;
   stats: { killed: number; deaths: number; births: number };
   piles: number[];
+  /** 調べた壺・木箱の番号。 */
+  opened: number[];
   drops: Drop[];
   siteState: SiteState[];
   nextFoundDay: number;
@@ -179,6 +181,8 @@ export class Game {
   stats = { killed: 0, deaths: 0, births: 0 };
   /** 瓦礫ごとの、残っている鉄。 */
   piles: number[] = [];
+  /** 壺・木箱ごとの、調べたか（world.caches と同じ並び）。 */
+  cacheOpen: boolean[] = [];
   /** 地面に落ちている物（主人公が倒れて落とした物・空の鎧の鉄くずなど）。 */
   drops: Drop[] = [];
   /** 場所ごとの状態。 */
@@ -278,6 +282,7 @@ export class Game {
     this.explored = new Uint8Array(EXPLORE_W * EXPLORE_H);
     this.body = BodySys.createBody(this.world.vx, this.world.vy + 30);
     this.piles = this.world.piles.map((p) => p.iron ?? IRON_PER_PILE);
+    this.cacheOpen = this.world.caches.map(() => false);
     this.siteState = this.world.sites.map(() => ({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 }));
     if (save) this.load(save);
     else this.setupNew(opts);
@@ -765,6 +770,7 @@ export class Game {
       emptySince: this.emptySince,
       stats: this.stats,
       piles: this.piles,
+      opened: this.cacheOpen.flatMap((o, i) => (o ? [i] : [])),
       drops: this.drops,
       siteState: this.siteState,
       nextFoundDay: this.nextFoundDay,
@@ -827,6 +833,7 @@ export class Game {
     this.emptySince = s.emptySince;
     this.stats = s.stats;
     this.piles = s.piles;
+    for (const i of s.opened) if (i < this.cacheOpen.length) this.cacheOpen[i] = true;
     this.drops = s.drops;
     this.siteState = s.siteState;
     this.nextFoundDay = s.nextFoundDay;
