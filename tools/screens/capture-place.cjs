@@ -42,6 +42,11 @@ const FRAME = Number(opt('--frame', '0.12'));
         if (g.world.groundAt(x, y) === 0 && !g.world.sites.some((s) => Math.hypot(s.x - x, s.y - y) < s.r + 150)) { fx = x; fy = y; break; }
       }
       out.push({ name: 'field', x: fx, y: fy, winter: false });
+      // 場面の寄り（種類ごとに一つ。浄めた祭壇の花は浄めて撮る）。
+      for (const id of ['fallenKnight', 'fled', 'lastStand', 'cart', 'offering', 'flowers']) {
+        const sc = g.world.scenes.find((o) => o.id === id);
+        if (sc) out.push({ name: `scene_${id}`, x: sc.x, y: sc.y, winter: false, site: sc.site >= 0 ? sc.site : undefined, frame: 0.15, hero: 60 });
+      }
       out.push({ name: 'village_winter', x: g.world.vx + 10, y: g.world.vy + 40, winter: true });
       return out;
     });
@@ -76,14 +81,19 @@ const FRAME = Number(opt('--frame', '0.12'));
           if (sc.winter) g.clock.day = 7;
           g.weather = sc.winter ? 'snow' : 'clear'; g.applyWeather();
           g.banner = null;
-          g.body.x = sc.x; g.body.y = sc.y;
-          r.cam.frame = FRAME; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0;
+          g.body.x = sc.x + (sc.hero ?? 0); g.body.y = sc.y + (sc.hero ?? 0) * 1.6;
+          r.cam.frame = sc.frame ?? FRAME; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0;
           r.cam.x = sc.x; r.cam.y = sc.y - 10;
           g.update(1 / 30, null);
           g.undead.length = 0;
         }, { sc, lv, FRAME });
         await p.waitForTimeout(900);
         await p.screenshot({ path: path.join(OUT, `${name}.png`) });
+        // 場面の寄りは、場面の画面の上の位置を書き残す（切り出して並べるため）。
+        if (sc.name.startsWith('scene_')) {
+          const at = await p.evaluate(({ x, y }) => { const r = window.__av.renderer; const q = r.cam.toScreen(x, y); const k = innerWidth / r.canvas.width; return { x: q.x * k, y: q.y * k }; }, { x: sc.x, y: sc.y });
+          fs.writeFileSync(path.join(OUT, `${name}.json`), JSON.stringify(at));
+        }
         done.push(name);
       }
     }

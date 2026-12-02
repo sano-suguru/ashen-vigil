@@ -193,12 +193,17 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   // 錨：戸口（前は通りへ）、家の壁ぎわ、焼け落ちた区画、通り。
   for (const l of lots) {
     if (l.house) {
-      anchors.push({ kind: 'door', x: l.x + Math.cos(l.door) * 30, y: l.y + Math.sin(l.door) * 30, dir: l.door, r: 4, site: siteId });
+      anchors.push({ kind: 'door', x: l.x + Math.cos(l.door) * 24, y: l.y + Math.sin(l.door) * 24, dir: l.door, r: 4, site: siteId });
       const s = rng.chance(0.5) ? 1 : -1, a = l.door + s * Math.PI / 2;
       anchors.push({ kind: 'wall', x: l.x + Math.cos(a) * 36, y: l.y + Math.sin(a) * 36, dir: a, r: 2, site: siteId });
     } else anchors.push({ kind: 'wall', x: l.x, y: l.y, dir: l.door, r: 16, site: siteId });
   }
-  for (const s of streets) anchors.push({ kind: 'road', x: (s.ax + s.bx) / 2, y: (s.ay + s.by) / 2, dir: Math.atan2(s.by - s.ay, s.bx - s.ax), r: 0, site: siteId });
+  // 通りの脇（前は通りから離れる向き）。
+  for (const s of streets) {
+    const a = Math.atan2(s.by - s.ay, s.bx - s.ax), side = rng.chance(0.5) ? 1 : -1, n = a + side * Math.PI / 2;
+    const t = rng.range(0.3, 0.7), x = s.ax + (s.bx - s.ax) * t + Math.cos(n) * (STREET_HALF + 4), y = s.ay + (s.by - s.ay) * t + Math.sin(n) * (STREET_HALF + 4);
+    anchors.push({ kind: 'road', x, y, dir: n, r: 0, site: siteId });
+  }
   return { siteId, kind, streets, square, market, chapel, altar, mark, lots, pileSpots, anchors };
 }
 

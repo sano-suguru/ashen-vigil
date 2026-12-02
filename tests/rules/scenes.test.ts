@@ -1,0 +1,74 @@
+// 場面の設計図（設計書 §15「置き場所の決まり」の 2）：倒れた騎士・逃げ遅れた者・最後の守り・倒れた荷車・手向けの跡・花の咲いた草むら。
+// 錨のそばに組ごと置き、場所の歴史と土地から選び、通り道には置かない。
+import { describe, expect, test } from 'vitest';
+import { World, G_ROAD } from '../../src/world/world';
+import { SCENES, type SceneCtx } from '../../src/world/scenes';
+import { CELL, GRID_W } from '../../src/game/constants';
+
+const worlds = [12345, 7, 99].map((sd) => new World(sd));
+const fit = (id: string, c: SceneCtx) => SCENES.find((b) => b.id === id)!.fit!(c);
+
+describe('場面の選び方', () => {
+  test('場所に合わない場面は選ばない（墓所に荷車、道ばたに手向け、町の外に逃げ遅れた者を置かない）', () => {
+    expect(fit('cart', { where: 'grave' })).toBe(0);
+    expect(fit('offering', { where: 'road' })).toBe(0);
+    expect(fit('fled', { where: 'battle' })).toBe(0);
+    expect(fit('lastStand', { where: 'road' })).toBe(0);
+  });
+
+  test('町の歴史で選びやすさが変わる（守った騎士が倒れた町に倒れた騎士、死者の群れの町に最後の守り）', () => {
+    expect(fit('fallenKnight', { where: 'town', knightFell: true })).toBeGreaterThan(fit('fallenKnight', { where: 'town', knightFell: false }));
+    expect(fit('lastStand', { where: 'town', cause: 'horde' })).toBeGreaterThan(fit('lastStand', { where: 'town', cause: 'famine' }));
+    expect(fit('cart', { where: 'town', cause: 'famine' })).toBeGreaterThan(fit('cart', { where: 'town', cause: 'horde' }));
+  });
+
+  test('花の咲いた草むらはまれな物', () => {
+    expect(SCENES.find((b) => b.id === 'flowers')!.rarity).toBe('rare');
+  });
+});
+
+describe('場面の置き場所', () => {
+  test('同じ種なら同じ場面が同じ所に出る', () => {
+    expect(new World(7).sceneItems).toEqual(worlds[1].sceneItems);
+  });
+
+  test('どの町の跡にも場面があり、通りと広場（道の地面）と家の中には置かない', () => {
+    for (const w of worlds) {
+      for (const t of w.towns) expect(w.scenes.some((s) => s.site === t.siteId)).toBe(true);
+      for (const it of w.sceneItems) {
+        expect(w.ground[Math.floor(it.x / CELL) + Math.floor(it.y / CELL) * GRID_W]).not.toBe(G_ROAD);
+        for (const p of w.props) if (p.kind === 'ruin' && !p.hidden) expect(Math.hypot(p.x - it.x, p.y - it.y)).toBeGreaterThanOrEqual(20);
+      }
+    }
+  });
+
+  test('手向けの跡は墓石の前に、逃げ遅れた者と最後の守りは戸口の前に', () => {
+    for (const w of worlds) {
+      for (const it of w.sceneItems.filter((o) => o.scene === 'offering')) {
+        expect(w.props.some((p) => p.kind === 'gravestone' && Math.hypot(p.x - it.x, p.y - it.y) < 14)).toBe(true);
+      }
+      for (const it of w.sceneItems.filter((o) => o.scene === 'fled' || o.scene === 'lastStand')) {
+        expect(w.anchors.some((a) => a.kind === 'door' && Math.hypot(a.x - it.x, a.y - it.y) < 36)).toBe(true);
+      }
+    }
+  });
+
+  test('場面どうしは重ならず、浄めた後だけ見える花は祭壇のまわりにある', () => {
+    for (const w of worlds) {
+      const sc = w.scenes;
+      for (let i = 0; i < sc.length; i++) for (let j = i + 1; j < sc.length; j++) expect(Math.hypot(sc[i].x - sc[j].x, sc[i].y - sc[j].y)).toBeGreaterThan(Math.min(sc[i].clear, sc[j].clear) * 0.5);
+      const pf = w.sceneItems.filter((o) => o.purified);
+      expect(pf.length).toBeGreaterThan(0);
+      for (const it of pf) {
+        expect(it.thing).toBe('flowers');
+        const s = w.sites[it.site];
+        expect(Math.hypot(s.altarX - it.x, s.altarY - it.y)).toBeLessThan(40);
+      }
+    }
+  });
+
+  test('六つの場面が、いくつもの世界のどこかに出る', () => {
+    const ids = new Set(worlds.flatMap((w) => w.scenes.map((s) => s.id)));
+    for (const b of SCENES) expect(ids.has(b.id)).toBe(true);
+  });
+});

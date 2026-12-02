@@ -83,3 +83,19 @@ describe('町の跡の骨組み', () => {
     }
   });
 });
+
+describe('町の跡の名もない骨（§20）', () => {
+  test('戸口の前・広場・祭壇のまわりに寄る（何が起きたかが読めるように）', async () => {
+    const { newGame } = await import('../helpers/game');
+    const g = newGame();
+    let n = 0;
+    for (const t of g.world.towns) {
+      const a = g.world.anchors.filter((o) => o.site === t.siteId && (o.kind === 'door' || o.kind === 'square' || o.kind === 'altar'));
+      for (const r of g.remains.filter((o) => o.site === t.siteId && o.rid === -1)) {
+        expect(a.some((o) => Math.hypot(o.x - r.x, o.y - r.y) < 40)).toBe(true);
+        n++;
+      }
+    }
+    expect(n).toBeGreaterThan(10);
+  });
+});

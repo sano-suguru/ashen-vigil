@@ -9,6 +9,8 @@ import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/type
 import { Ground } from './ground';
 import { getBaked, prefetchBaked, bakeIdle, SQ, ANGLE_STEPS } from './stack';
 import { decorIn, DECOR_CELL, type Decor } from './scatter';
+import { G_VILLAGE, N_BUILDING, N_WALL } from '../world/world';
+import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import type { Sprite } from '../art/kinds';
@@ -714,12 +716,25 @@ export class Renderer {
     // 地面に散らした飾り（草むら・石・骨）と、調べられる壺・木箱（設計書 §10）。
     const DC = DECOR_CELL;
     this.decor.length = 0;
-    for (let cy = Math.floor((view.y0 - 10) / DC); cy <= Math.floor((view.y1 + 10) / DC); cy++)
-      for (let cx = Math.floor((view.x0 - 10) / DC); cx <= Math.floor((view.x1 + 10) / DC); cx++) decorIn(g.world, cx, cy, this.decor);
+    // 開発中の見比べ用：window.__decorLevel = 'off' で地面の小物を描かない（tools/screens/capture-place.cjs）。
+    const decorOff = import.meta.env.DEV && (globalThis as { __decorLevel?: string }).__decorLevel === 'off';
+    if (!decorOff)
+      for (let cy = Math.floor((view.y0 - 10) / DC); cy <= Math.floor((view.y1 + 10) / DC); cy++)
+        for (let cx = Math.floor((view.x0 - 10) / DC); cx <= Math.floor((view.x1 + 10) / DC); cx++) decorIn(g.world, cx, cy, this.decor);
     for (const d of this.decor) {
       if (!inView(d.x, d.y, 10)) continue;
       list.push({ key: keyOf(d.x, d.y), draw: () => this.drawModel(d.name, d.variant, d.x, d.y, cam.angle + d.rot, 0, 1, 1, 1, false, true) });
     }
+    // 場面の物（倒れた騎士・逃げ遅れた者など。設計書 §15 の置き場所の決まり 2）。集落が建った所と、浄める前の花は見せない。
+    g.world.sceneItems.forEach((it, i) => {
+      if (!inView(it.x, it.y, 20)) return;
+      if (it.purified && !g.world.sites[it.site]?.purified) return;
+      const gi = g.world.cellOf(it.x, it.y);
+      if (g.world.ground[gi] === G_VILLAGE || g.world.nav[gi] === N_BUILDING || g.world.nav[gi] === N_WALL) return;
+      const name: ModelName = it.thing === 'bones' ? 'bonebits' : 'relic';
+      const variant = it.thing === 'bones' ? i % 3 : RELIC[it.thing];
+      list.push({ key: keyOf(it.x, it.y), draw: () => this.drawModel(name, variant, it.x, it.y, cam.angle + it.rot, 0, 1, 1, 1, false, true) });
+    });
     g.world.caches.forEach((c, i) => {
       if (!inView(c.x, c.y, 12) || !cacheShown(g, i)) return;
       const rot = (i * 2.399) % (Math.PI * 2);

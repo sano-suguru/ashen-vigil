@@ -4,7 +4,7 @@
 // 壊れた姿・焼けた姿は描画側で作るので、ここでは無傷の姿だけを組む。
 
 import { VoxelModel, hash3, shade, pick, MAT, withMat } from '../render/voxel';
-import { tuft, stones, bonebits, pot, crate as crateModel } from './scatter';
+import { tuft, stones, bonebits, pot, crate as crateModel, relic, RELIC_COUNT } from './scatter';
 import { cliff, herb, landmark, townmark, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
 export type ModelName =
@@ -43,7 +43,8 @@ export type ModelName =
   | 'stones'
   | 'bonebits'
   | 'pot'
-  | 'crate';
+  | 'crate'
+  | 'relic';
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   chapel: 1,
@@ -82,6 +83,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   bonebits: 3,
   pot: 2,
   crate: 2,
+  relic: RELIC_COUNT,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -125,6 +127,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'bonebits': return bonebits(v);
     case 'pot': return pot(v);
     case 'crate': return crateModel(v);
+    case 'relic': return relic(v);
   }
   return new VoxelModel(1, 1, 1);
 }

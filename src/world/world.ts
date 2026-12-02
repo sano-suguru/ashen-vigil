@@ -15,7 +15,8 @@ import { TOWN_NAMES, KNIGHT_NAMES } from './names';
 import { townKindFor, causeFor, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
 import { SPECIALS, SPECIAL_IDS, RARITY_WEIGHT, type SpecialId } from './specials';
 import { planTown, doorRot, HOUSE_R, STREET_HALF, type TownPlan } from './town';
-import { segDistance, type Anchor } from './place';
+import { segDistance, WeightedBag, type Anchor, type Blueprint } from './place';
+import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
 // 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_;
@@ -105,6 +106,9 @@ export class World {
   readonly towns: TownPlan[] = [];
   /** 場面と小物を寄せる錨（戸口・広場・祭壇など）。種から決まり、保存しない。 */
   readonly anchors: Anchor[] = [];
+  /** 場面（倒れた騎士・逃げ遅れた者など）の物と、置いた場面。種から決まり、保存しない（設計書 §15 の置き場所の決まり 2）。 */
+  readonly sceneItems: SceneItem[] = [];
+  readonly scenes: PlacedScene[] = [];
   /** 最初からある集落の位置（0 番がプレイヤーの集落）。 */
   readonly starts: { x: number; y: number; biome: Biome }[] = [];
   /** プレイヤーが最初に主人公の集落の位置（祭壇の強さの基準。設計書 §7）。 */
@@ -195,6 +199,8 @@ export class World {
     this.genPiles(new Rng(seed ^ 0x77e15a));
     // 壺と木箱。ほかの生成に影響しないよう、別のくじで。
     this.genCaches(new Rng(seed ^ 0x2c0f3e));
+    // 場面。ほかの生成に影響しないよう、別のくじで。
+    this.genScenes(new Rng(seed ^ 0x5ce4e5));
     // 7. 行方知れずの騎士の結末と、最期の野営地（設計書 §19）。ほかの生成に影響しないよう、別のくじで。
     this.genMissingEnd(new Rng(seed ^ 0x6d15c4));
     this.lore.push(...missingLore(this.history));
@@ -937,6 +943,85 @@ export class World {
         if (this.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 30)) continue;
         cluster(x, y, rng.int(1, 2));
       }
+    }
+  }
+
+  /**
+   * 場面を置く（設計書 §15 の置き場所の決まり 2）。町の跡は戸口と通りの脇、墓所は墓石の前、古戦場は野、道ばた、
+   * 水辺と浄めた祭壇のまわり（花）。どの場面かは場所の歴史と土地から、重みつきのくじ袋で選ぶ。
+   */
+  private genScenes(rng: Rng): void {
+    const bag = new WeightedBag<Blueprint<SceneThing, SceneCtx>>(rng);
+    const out = this.sceneItems, placed = this.scenes;
+    const near = (x: number, y: number, m: number) => this.props.filter((p) => !p.hidden && Math.abs(p.x - x) < m + 30 && Math.abs(p.y - y) < m + 30);
+    const ok = (x: number, y: number): boolean => {
+      if (x < 20 || y < 20 || x > WORLD_W - 20 || y > WORLD_H - 20) return false;
+      const g = this.groundAt(x, y);
+      if (g === G_ROAD || g === G_WATER || g === G_FORD || g === G_BRIDGE) return false;
+      const rv = this.riverAt(x, y);
+      if (rv.d < rv.w + 6) return false;
+      if (this.starts.some((s) => dist(x, y, s.x, s.y) < RING_R + 40)) return false;
+      for (const p of near(x, y, 4)) {
+        const d = dist(x, y, p.x, p.y);
+        if (p.kind === 'ruin' ? d < 20 : p.r > 0 && d < p.r + 3) return false;
+      }
+      if (this.piles.some((p) => Math.abs(p.x - x) < 14 && dist(p.x, p.y, x, y) < 14)) return false;
+      if (this.caches.some((c) => Math.abs(c.x - x) < 10 && dist(c.x, c.y, x, y) < 10)) return false;
+      if (this.sites.some((s) => Math.abs(s.altarX - x) < 12 && dist(s.altarX, s.altarY, x, y) < 12)) return false;
+      return true;
+    };
+    // 町の跡：戸口と通りの脇に 2〜3。
+    for (const t of this.towns) {
+      const tw = this.history.towns.find((o) => o.siteId === t.siteId);
+      const ctx: SceneCtx = { where: 'town', cause: tw?.cause, knightFell: !!tw && this.history.knights.some((k) => k.town === tw.id && k.fate === 'fell') };
+      placeScenes(rng, bag, t.anchors.filter((a) => a.kind === 'door' || a.kind === 'road'), ctx, rng.int(2, 3), ok, out, placed);
+    }
+    // 墓所と名のある騎士の墓：墓石の前に 1〜2（前は墓石の正面。描く向きと同じ決まりで求める）。
+    for (const s of this.sites) {
+      if (s.kind !== 'graveyard' && s.kind !== 'knightgrave') continue;
+      const graves: Anchor[] = [];
+      this.props.forEach((p, i) => {
+        if (p.kind !== 'gravestone' || dist(p.x, p.y, s.x, s.y) > s.r * 1.1) return;
+        graves.push({ kind: 'grave', x: p.x, y: p.y, dir: ((i * 2.399) % (Math.PI * 2)) * 0.2 + Math.PI / 2, r: 3, site: s.id });
+      });
+      placeScenes(rng, bag, graves, { where: 'grave' }, rng.int(1, 2), ok, out, placed);
+    }
+    // 古戦場：野に 2〜3。
+    const bt = this.history.battle, field: Anchor[] = [];
+    for (let i = 0; i < 10; i++) {
+      const a = rng.range(0, Math.PI * 2), d = rng.range(0, bt.r * 0.8);
+      field.push({ kind: 'field', x: bt.x + Math.cos(a) * d, y: bt.y + Math.sin(a) * d, dir: rng.range(0, Math.PI * 2), r: 0, site: -1 });
+    }
+    placeScenes(rng, bag, field, { where: 'battle' }, rng.int(2, 3), ok, out, placed);
+    // 道ばた：道の 600 ほどごとの脇に、三割ほど。
+    for (const road of this.roads) {
+      let acc = rng.range(0, 600);
+      for (let i = 1; i < road.length; i++) {
+        const a = road[i - 1], b = road[i], len = dist(a.x, a.y, b.x, b.y);
+        acc += len;
+        if (acc < 600 || len < 1) continue;
+        acc = 0;
+        if (!rng.chance(0.3)) continue;
+        const side = rng.chance(0.5) ? 1 : -1, n = Math.atan2(b.y - a.y, b.x - a.x) + side * Math.PI / 2;
+        const x = (a.x + b.x) / 2 + Math.cos(n) * 16, y = (a.y + b.y) / 2 + Math.sin(n) * 16;
+        if (this.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 40)) continue;
+        placeScenes(rng, bag, [{ kind: 'fork', x, y, dir: n, r: 0, site: -1 }], { where: 'road' }, 1, ok, out, placed);
+      }
+    }
+    // 水辺：まれに花。
+    for (const r of this.rivers) {
+      for (let i = 4; i < r.pts.length - 4; i += 6) {
+        if (!rng.chance(0.05)) continue;
+        const p = r.pts[i], side = rng.chance(0.5) ? 1 : -1, w = this.riverAt(p.x, p.y).w;
+        const x = p.x + side * (w + 20), y = p.y;
+        if (this.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 40)) continue;
+        placeScenes(rng, bag, [{ kind: 'water', x, y, dir: side > 0 ? 0 : Math.PI, r: 0, site: -1 }], { where: 'water' }, 1, ok, out, placed);
+      }
+    }
+    // 浄めた祭壇のまわり：四割ほどの場所に、浄めた後だけ見える花。
+    for (const s of this.sites) {
+      if (!rng.chance(0.4)) continue;
+      placeScenes(rng, bag, [{ kind: 'altar', x: s.altarX, y: s.altarY, dir: 0, r: 10, site: s.id }], { where: 'altar' }, 1, ok, out, placed, true);
     }
   }
 

@@ -25,7 +25,8 @@ export type AnchorKind =
   | 'road' // 道（通り）の途中
   | 'water' // 水辺（前＝水から離れる向き）
   | 'tree' // 木の根元
-  | 'rock'; // 岩・崖の足元
+  | 'rock' // 岩・崖の足元
+  | 'field'; // 野の一点（古戦場など）
 
 export interface Anchor {
   kind: AnchorKind;
