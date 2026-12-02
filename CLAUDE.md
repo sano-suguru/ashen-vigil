@@ -1,11 +1,46 @@
-# ashen-vigil（Lychgate・リッチゲート）
+# CLAUDE.md
 
-- ゲーム仕様の正は `docs/DESIGN.md`。そこに書かれていないことを決める必要が出たら、推測で埋めずにユーザーに確認する。
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+# Lychgate（リッチゲート）
+
+自律して生きる集落の中で一生を生きる、ブラウザゲーム。TypeScript + Vite。ゲームエンジンは使わず、場面は Canvas 2D、仕上げだけ WebGL を手で書く。Node は 26 以上（`.nvmrc`）。
+
+## 決め方
+
+- ゲーム仕様の正は `docs/DESIGN.md`。そこに書かれていないことを決める必要が出たら、推測で埋めずにユーザーに確認する（未決の一覧は §13）。
+- 段階ごとにユーザーが遊んで確かめてから次の段階へ進む（段階は §11）。
+- UI・文章はすべて日本語。
 - 世界に物を置く・数や種類や場所をくじで決める時は（見た目の小物や描画の作業でも）、設計書 §15（意味のあるランダム）に従う。完全なランダムや一様な散らし方にしない。
 - `reference/hakoniwa-original/` は友人のゲームのビルド成果物。読むだけで編集しない。コードはコピーせず、方式を移植して書き直す。DESIGN.md §2 の「使わないもの」は一切流用しない。
-- UI・文章はすべて日本語。
-- 段階ごとにユーザーが遊んで確かめてから次の段階へ進む。
-- 確かめは Vitest のテスト（`tests/`）。作業の途中は `npm test`（規則の確かめと通しの流れ）を何度でも回す。変更を終えたら、コミットや PR の前に `npm run test:all`（型チェックと、多くの種・長く流す確かめ・重さの上限まですべて）で確かめる。一部だけなら `npm test -- funeral` のようにファイル名で絞る。
-- 規則を変えたら、その仕組みのテスト（`tests/rules/<仕組み>.test.ts`）を一緒に直す。新しい確かめは、必要な状態を自分で作ってから試し、世界の成り行きを待たない。下ごしらえは `tests/helpers/game.ts` にある物を使う。
-- `sim:*` は数字を並べて見る道具で、通る・通らないはない。釣り合いを見たい時だけ回す。道具とテストの詳しい使い方は `tools/README.md`。
-- 開発中は、古い保存との互換を持たない。保存の形を変えたら保存の版を一つ上げ、古い保存は捨てて新しい世界から始める。古い保存を読むための補いのコードは書かない（設計書 §29）。
+
+## コマンド
+
+```bash
+npm run dev            # 開発サーバー。?seed=N で種、?birth=farmer で生まれを選べる。window.__av で状態に触れる
+npm test               # 規則の確かめ（tests/rules）と通しの流れ（tests/flows）。作業の途中に何度でも
+npm test -- funeral    # ファイル名で絞る
+npm test -- -t 感染     # テストの名前で絞る
+npm run test:all       # 型チェック＋多くの種（tests/seeds）・長く流す確かめと重さの上限（tests/long）まですべて
+```
+
+- 変更を終えたら、コミットや PR の前に `npm run test:all` で確かめる。リンターはない。
+- `sim:*`・`bench:world` は数字を並べて見る道具で、通る・通らないはない。釣り合いを見たい時だけ回す。`shots:*` は先に `npm run dev` が要る。道具とテストの詳しい使い方は `tools/README.md`。
+
+## テストを書く時
+
+- 規則を変えたら、その仕組みのテスト（`tests/rules/<仕組み>.test.ts`）を一緒に直す。
+- 新しい確かめは、必要な状態を自分で作ってから試し、世界の成り行きを待たない。下ごしらえは `tests/helpers/game.ts` にある物を使う。
+- 重い繰り返しの中で、ほかのファイルから読み込んだ値や関数を直接使わない。Vitest は読み込んだ値を使うたびに問い合わせる形に書き換えるので、ゲームより何倍も遅くなり、重さの確かめが狂う。ファイルの頭で手元の値に写しておく（`src/world/world.ts` の `WORLD_W as WORLD_W_` のような形）。
+
+## 仕組みの大きな形
+
+- `src/game/`（状態とシミュレーション）と `src/world/`（世界の生成・歩行格子・経路）は画面なしで動く。ブラウザにしかない物に触れるのは、保存と人物の記録の `localStorage` と、記録の書き出し（`document`）だけで、テストでは `tests/setup.ts` が、`tools/sim` では `tools/sim/run.mjs` が代わりを用意する。だから Vitest と `tools/sim` が node で走る。描画（`src/render/`）・UI（`src/ui/`）・音（`src/audio/`）はこの境目の外に置き、`Game` を読むだけにする。
+- 状態はすべて `Game`（`src/game/game.ts`）が持つ。仕組みはクラスではなく `Game` を受け取る関数の集まり（`Residents.update(game, dt)`・`Funeral.onDawn(game)` など）で、`Game.update` と `onDusk`・`onDawn` から決まった順に呼ばれる。新しい仕組みはそこにつなぐ。
+- 詳しさの切り替え（`src/game/life.ts`）：主人公の近くの集落だけ住民を一人ずつ動かし（`residents.ts`）、遠くの集落は数字で進める。時が流れる間（`flow.ts`）はすべての集落を数字で進める。一人ずつの規則は遠くの集落では走らない。
+- ゲームと世界の偶然は、すべて種から決まる `Rng`（`src/core/rng.ts`）で振る（`src/game`・`src/world` では `Math.random` を使わない。使うのは音・描画の揺れと粒・新しい世界の種を選ぶ所だけ）。同じ種なら同じ世界・同じ `sim` の出力になる。世界の生成は §15・§17 の「原因から結果」の順（`src/world/world.ts` の頭に書いてある）。
+- 保存は `Game.save()`。保存の形を変えたら `game.ts` の `SAVE_VERSION` を一つ上げる。版が違う保存は読み込み時に捨てる。開発中は古い保存との互換を持たず、古い保存を読むための補いのコードは書かない（設計書 §29）。
+
+## PR
+
+`.github/pull_request_template.md` の見出し（目的・変更・検証・懸念）に沿って書く。確かめていないことを、確かめたかのように書かない。`main` に push すると GitHub Pages に公開される。
