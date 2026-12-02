@@ -1,11 +1,18 @@
 // 仕上げ（後処理）。Canvas 2D で描いた場面の絵を WebGL に渡し、
-// 灯り・光のにじみ・霧・色調・周辺の暗さを一度にかける。被写界深度（ぼかし）は今は使わない（設計書 §10）。
+// 灯り・光のにじみ・箱庭のぼかし・霧・色調・周辺の暗さを一度にかける。
+// 箱庭のぼかしは、カメラを引いた時だけ画面の奥（上）にかける（設計書 §10）。
 // WebGL が使えない環境では作られず、描画はいまの Canvas 2D だけの方式に戻る（renderer.ts）。
 
 export interface PostParams {
   /** 闇の濃さ 0..1。 */
   dk: number;
   time: number;
+  /** 箱庭のぼかしの強さ 0..1（引くほど強い。0 ならぼかした絵を作らない）。 */
+  mini: number;
+  /** 灯りのない所の明るさ（灯りの地図と同じく半分にした値）。灯りの地図からこれを引いた分を、灯りの光とみなす。 */
+  amb: [number, number, number];
+  /** 面の向きで照らす灯り。1 つにつき 5 つの数（画面の画素で x・y、高さ、半径、強さ）。最大 MAX_LIGHTS。 */
+  lights: number[];
   /** 霧の濃さの倍率。 */
   fog: number;
   /** 霧の色（昼）。夜は青へ寄せる。 */
@@ -20,6 +27,8 @@ export interface PostParams {
 }
 
 const MAX_TAINT = 6;
+/** 面の向きで照らす灯りの数（renderer.ts の MAX_SHADE_LIGHTS と同じ）。 */
+const MAX_LIGHTS = 16;
 
 const VS = `attribute vec2 p; varying vec2 uv; void main(){ uv = p*0.5+0.5; gl_Position = vec4(p,0.,1.); }`;
 
@@ -30,6 +39,28 @@ const FS: Record<string, string> = {
     void main(){
       vec3 c = lt(uv + vec2(-px.x, -px.y)) + lt(uv + vec2(px.x, -px.y)) + lt(uv + vec2(-px.x, px.y)) + lt(uv + px);
       gl_FragColor = vec4(c * 0.25, 1.);
+    }`,
+  // 灯りの向き：近くの灯り（画面の画素で位置・高さ・半径・強さ）へ向かう向きを、近さと強さで重ねる。
+  // 場所だけで決まりなめらかに変わるので、縮めた絵で求める。RGB に向き（-1..1 を 0..1）、A に強さがあるか。
+  ldir: `precision mediump float; varying vec2 uv; uniform vec2 res;
+    uniform vec3 la[${MAX_LIGHTS}];
+    uniform vec3 lb[${MAX_LIGHTS}];
+    void main(){
+      // 距離は画面の高さを 1 とした尺度で測る（画素のままだと 2 乗が mediump の範囲を超える GPU がある）。
+      float u = 1. / res.y;
+      vec2 px = vec2(uv.x, 1. - uv.y) * res * u;
+      vec3 D = vec3(0.);
+      for (int i = 0; i < ${MAX_LIGHTS}; i++) {
+        vec3 a = la[i] * u, b = lb[i];
+        if (b.y <= 0.) continue;
+        vec2 d = a.xy - px;
+        vec2 g = vec2(d.x, d.y * 2.);
+        float fall = clamp(1. - length(g) / (b.x * u), 0., 1.);
+        if (fall <= 0.) continue;
+        D += normalize(vec3(g, a.z)) * fall * fall * b.y;
+      }
+      float m = length(D);
+      gl_FragColor = m > 0.0001 ? vec4(D / m * 0.5 + 0.5, clamp(m * 8., 0., 1.)) : vec4(0.5, 0.5, 0.5, 0.);
     }`,
   // 明るい所だけを取り出して縮める（にじみの元）。
   bright: `precision mediump float; varying vec2 uv; uniform sampler2D src; uniform vec2 px;
@@ -49,8 +80,9 @@ const FS: Record<string, string> = {
       gl_FragColor = vec4(c, 1.);
     }`,
   final: `precision mediump float; varying vec2 uv;
-    uniform sampler2D scene, light, emis, bloom;
-    uniform float dk, time, fogK, flash;
+    uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir;
+    uniform float mini, dk, time, fogK, flash;
+    uniform vec3 amb;
     uniform vec3 fogDay;
     uniform vec2 camOff, res;
     uniform vec3 taint[${MAX_TAINT}];
@@ -58,10 +90,33 @@ const FS: Record<string, string> = {
     float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
       return mix(mix(h(i), h(i+vec2(1.,0.)), f.x), mix(h(i+vec2(0.,1.)), h(i+vec2(1.,1.)), f.x), f.y); }
     float fbm(vec2 p){ float v = 0., a = 0.5; for(int i=0;i<4;i++){ v += n(p)*a; p *= 2.03; a *= 0.5; } return v; }
+    // 人物の画素か：面の向きの絵で、人物だけに塗る向き（renderer.ts の spriteNormal。積み重ねの絵では出ない値）。
+    bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && abs(n.z - 0.8) < 0.03; }
     void main(){
       vec2 sv = vec2(uv.x, 1. - uv.y);
       vec2 px = sv * res;
-      vec3 c = texture2D(scene, uv).rgb * (texture2D(light, uv).rgb * 2.0 + flash) + texture2D(emis, uv).rgb;
+      // 面の向きで照らす：灯りの地図のうち、灯りのない所の明るさを超えた分（灯りの光）を、
+      // 近くの灯りへ向いた面ほど強く、背を向けた面ほど弱くする。地面と屋根の上は中くらい。
+      vec3 lm = texture2D(light, uv).rgb;
+      vec3 N = texture2D(nrm, uv).rgb * 2. - 1.;
+      // 灯りの向き（縮めた絵で先に求めてある：ldir）。
+      vec4 ld = texture2D(ldir, uv);
+      vec3 D = ld.a > 0.01 ? normalize(ld.rgb * 2. - 1.) : vec3(0.);
+      float face = 1.;
+      if (ld.a > 0.01) face = mix(0.28, 1.55, clamp(dot(N, D) * 0.6 + 0.45, 0., 1.));
+      vec3 lit = amb + max(lm - amb, 0.) * face;
+      // 人物の縁の光：人物の画素で、灯りの側（夜は月の側＝左上も）の隣が人物でなければ、縁として明るくする。
+      if (isFigure(N)) {
+        vec2 step = 1. / res;
+        if (ld.a > 0.01 && length(D.xy) > 0.0001) {
+          vec2 sd = normalize(vec2(D.x, D.y * 0.5));
+          if (!isFigure(texture2D(nrm, uv + vec2(sd.x, -sd.y) * step * 3.).rgb * 2. - 1.)) lit += max(lm - amb, 0.) * 1.4;
+        }
+        if (!isFigure(texture2D(nrm, uv + vec2(-1., 1.) * step * 3.).rgb * 2. - 1.)) lit += vec3(0.16, 0.2, 0.32) * dk;
+      }
+      vec3 c = texture2D(scene, uv).rgb * (lit * 2.0 + flash) + texture2D(emis, uv).rgb;
+      // 箱庭のぼかし：画面の奥（上）ほど、ぼかした絵へ寄せる。画面の高さの 4 割より下（主人公のいる真ん中から手前）はぼかさない。
+      if (mini > 0.) c = mix(c, texture2D(soft, uv).rgb, smoothstep(0.42, 0.04, sv.y) * mini);
       // 光のにじみ。
       c += texture2D(bloom, uv).rgb * (0.5 + 0.6 * dk);
       // 霧：地面に貼り付いて流れる雲の模様。奥（画面の上）ほど濃い。
@@ -106,7 +161,7 @@ export class Post {
   private gl: WebGLRenderingContext;
   private progs: Record<string, WebGLProgram> = {};
   private locs = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
-  private tex: Record<'scene' | 'light' | 'emis', WebGLTexture>;
+  private tex: Record<'scene' | 'light' | 'emis' | 'nrm', WebGLTexture>;
   private targets: Record<string, Target> = {};
   /** 軽くする（にじみを、より粗い絵から作る）。 */
   lowQuality = false;
@@ -130,7 +185,7 @@ export class Post {
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     for (const [k, src] of Object.entries(FS)) this.progs[k] = this.program(src);
-    this.tex = { scene: this.newTex(), light: this.newTex(), emis: this.newTex() };
+    this.tex = { scene: this.newTex(), light: this.newTex(), emis: this.newTex(), nrm: this.newTex() };
   }
 
   private program(fs: string): WebGLProgram {
@@ -208,7 +263,7 @@ export class Post {
   }
 
   /** scene（場面）に light（灯りの地図）と emis（光る物）をかけて、この canvas に描く。 */
-  render(scene: HTMLCanvasElement, light: HTMLCanvasElement, emis: HTMLCanvasElement, p: PostParams): void {
+  render(scene: HTMLCanvasElement, light: HTMLCanvasElement, emis: HTMLCanvasElement, nrm: HTMLCanvasElement, p: PostParams): void {
     const gl = this.gl, W = scene.width, H = scene.height;
     if (this.canvas.width !== W || this.canvas.height !== H) {
       this.canvas.width = W;
@@ -218,11 +273,20 @@ export class Post {
     this.upload(this.tex.scene, scene);
     this.upload(this.tex.light, light);
     this.upload(this.tex.emis, emis);
+    this.upload(this.tex.nrm, nrm);
     // にじみ：灯りをかけながら縮めた版から明るい所を取り出し、さらに縮めて広くぼかす。
     const q = this.lowQuality ? 8 : 4;
     const w4 = Math.ceil(W / q), h4 = Math.ceil(H / q);
-    const s2 = this.target('s2', w4, h4);
+    const s1 = this.target('s1', w4, h4), s2 = this.target('s2', w4, h4);
     const inputs = { scene: this.tex.scene, light: this.tex.light, emis: this.tex.emis };
+    // 箱庭のぼかし用：灯りをかけながら縮め、2 回ぼかす（引いていない時は作らない）。
+    if (p.mini > 0) {
+      this.pass('lit', s1, inputs, { flash: p.flash, px: [0.25 / w4, 0.25 / h4] });
+      for (let i = 0; i < 2; i++) {
+        this.pass('blur', s2, { src: s1.tex }, { dir: [1 / w4, 0] });
+        this.pass('blur', s1, { src: s2.tex }, { dir: [0, 1 / h4] });
+      }
+    }
     const w8 = Math.ceil(W / (q * 2)), h8 = Math.ceil(H / (q * 2));
     const b1 = this.target('b1', w8, h8), b2 = this.target('b2', w8, h8);
     this.pass('lit', s2, inputs, { flash: p.flash, px: [0.25 / w4, 0.25 / h4] });
@@ -236,8 +300,17 @@ export class Post {
       const t = p.taint[i];
       taint.push(t ? t.x : 0, t ? t.y : 0, t ? t.r : 0);
     }
-    this.pass('final', null, { ...inputs, bloom: b1.tex }, {
-      flash: p.flash, dk: p.dk, time: p.time % 1000, fogK: p.fog,
+    const la: number[] = [], lb: number[] = [];
+    for (let i = 0; i < MAX_LIGHTS; i++) {
+      const o = i * 5, have = o + 4 < p.lights.length;
+      la.push(have ? p.lights[o] : 0, have ? p.lights[o + 1] : 0, have ? p.lights[o + 2] : 0);
+      lb.push(have ? p.lights[o + 3] : 1, have ? p.lights[o + 4] : 0, 0);
+    }
+    const ld = this.target('ld', w4, h4);
+    this.pass('ldir', ld, {}, { res: [W, H], la, lb });
+    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ld.tex }, {
+      amb: p.amb,
+      flash: p.flash, mini: p.mini, dk: p.dk, time: p.time % 1000, fogK: p.fog,
       fogDay: p.fogDay, camOff: [p.camX, p.camY], res: [W, H], taint,
     });
   }
