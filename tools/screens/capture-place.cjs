@@ -2,7 +2,7 @@
 // 先に npm run dev を起動しておく。出力は tools/screens/out/place/。窓は 1920×1080 の等倍が既定（SHOTS_SIZE で変えられる）。
 // 使い方：npm run shots:place                       （種 12345・7・99 の町の跡と、冬の村・野原）
 //        npm run shots:place -- --seeds 3,4 ruin    （種を選ぶ・場面の名前の一部で絞る）
-//        npm run shots:place -- --decor a,b,c       （地面の小物の濃さの案を並べて撮る。名前の末尾に案が付く）
+//        npm run shots:place -- --decor on,off      （地面の小物を描いた姿と消した姿を並べて撮る。名前の末尾に付く）
 const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
@@ -87,7 +87,7 @@ const FRAME = Number(opt('--frame', '0.12'));
         if (!want(name)) continue;
         await p.evaluate(({ sc, lv, FRAME }) => {
           const { game: g, renderer: r } = window.__av;
-          if (lv) window.__decorLevel = lv;
+          window.__decorLevel = lv === 'off' ? 'off' : undefined;
           // 町の跡は浄めた姿で撮る（穢れの暗さと番人で、置き方が読めなくならないように）。
           if (sc.site != null) {
             const s = g.world.sites[sc.site];

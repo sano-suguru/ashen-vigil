@@ -28,14 +28,11 @@ const CHUNK = 256;
 /** 群れが種の点から広がる遠さの上限（区画の縁をまたぐ分）。 */
 const REACH = 48;
 
-/** 濃さの案（設計書 §15 の置き場所の決まり。見比べてユーザーが選ぶ）。seeds：区画ごとの種の点の数、grow：群れの大きさの倍率。 */
-export const DECOR_LEVELS = {
-  a: { seeds: 26, grow: 0.9 },
-  b: { seeds: 44, grow: 1.1 },
-  c: { seeds: 54, grow: 1.2 },
-} as const;
-export type DecorLevel = keyof typeof DECOR_LEVELS;
-export const DECOR_DEFAULT: DecorLevel = 'b';
+/**
+ * 濃さ（設計書 §15 の置き場所の決まり。前の置き方のおよそ 1/2。三つの案を見比べてユーザーが選んだ）。
+ * seeds：区画ごとの種の点の数、grow：群れの大きさの倍率。
+ */
+export const DECOR_DENSITY = { seeds: 44, grow: 1.1 } as const;
 
 const NAMES: DecorName[] = ['tuft', 'stones', 'bonebits'];
 const GROW: Growth[] = [
@@ -68,7 +65,7 @@ class Field {
   readonly cells = new Map<number, Item[]>();
   private propBins: Map<number, number[]> | null = null;
   private clear: Clearing | null = null;
-  constructor(readonly world: World, readonly level: DecorLevel) {}
+  constructor(readonly world: World) {}
 
   /** 物を粗い升目（64）に入れる（原因の層を引くため）。 */
   private props(): Map<number, number[]> {
@@ -114,7 +111,7 @@ class Field {
     const key = qx * 4096 + qy;
     if (this.done.has(key)) return;
     this.done.add(key);
-    const w = this.world, lv = DECOR_LEVELS[this.level];
+    const w = this.world, lv = DECOR_DENSITY;
     const rng = new Rng(((w.seed * 7919) ^ (qx * 92821 + qy * 68917) ^ 0x5ca7) >>> 0);
     const focus = this.focus();
     const battle = w.history.battle;
@@ -192,15 +189,14 @@ class Field {
 
 const fields = new WeakMap<World, Field>();
 
-/** いまの濃さの案（開発中は window.__decorLevel で切り替えられる。'off' は描かない）。 */
-export function decorLevel(): DecorLevel | 'off' {
-  const v = (globalThis as { __decorLevel?: string }).__decorLevel;
-  return v === 'a' || v === 'b' || v === 'c' || v === 'off' ? v : DECOR_DEFAULT;
+/** 開発中の見比べ用に、地面の飾りを描かないか（window.__decorLevel = 'off'。tools/screens/capture-place.cjs）。 */
+export function decorOff(): boolean {
+  return (globalThis as { __decorLevel?: string }).__decorLevel === 'off';
 }
 
-function fieldOf(world: World, level: DecorLevel): Field {
+function fieldOf(world: World): Field {
   let f = fields.get(world);
-  if (!f || f.level !== level) fields.set(world, (f = new Field(world, level)));
+  if (!f) fields.set(world, (f = new Field(world)));
   return f;
 }
 
@@ -210,9 +206,8 @@ function fieldOf(world: World, level: DecorLevel): Field {
  * 生きている集落の中（村の地面）では、建物・柵の際（2 升以内）の空いた所だけに置き、門のそば・開けた真ん中・道には置かない。
  * 壺・木箱・骨は置かない（調べられる壺・木箱と紛れないように）。
  */
-export function decorIn(world: World, cx: number, cy: number, out: Decor[], level: DecorLevel | 'off' = decorLevel()): void {
-  if (level === 'off') return;
-  const f = fieldOf(world, level);
+export function decorIn(world: World, cx: number, cy: number, out: Decor[]): void {
+  const f = fieldOf(world);
   const x0 = cx * DECOR_CELL, y0 = cy * DECOR_CELL;
   for (let qy = Math.floor((y0 - REACH) / CHUNK); qy <= Math.floor((y0 + DECOR_CELL + REACH) / CHUNK); qy++)
     for (let qx = Math.floor((x0 - REACH) / CHUNK); qx <= Math.floor((x0 + DECOR_CELL + REACH) / CHUNK); qx++) f.build(qx, qy);

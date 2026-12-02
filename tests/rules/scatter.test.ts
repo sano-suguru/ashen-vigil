@@ -1,17 +1,17 @@
 // 地面に散らす飾り（草むら・石・骨）：置き場所は種と座標で決まり、集落の中は建物・柵の際だけ、焦げ跡では草が消え、穢れた地面では枯れる（設計書 §10）。
 // 野では原因の層と群れで置き、道と見るべき所のまわりは空ける（設計書 §15 の置き場所の決まり 3〜5）。
 import { describe, expect, test } from 'vitest';
-import { decorIn, DECOR_CELL, DECOR_LEVELS, type Decor, type DecorLevel } from '../../src/render/scatter';
+import { decorIn, DECOR_CELL, type Decor } from '../../src/render/scatter';
 import { World, G_VILLAGE, G_ROAD, N_FREE, N_BUILDING, N_WALL, N_GATE } from '../../src/world/world';
 import { CELL, GRID_W } from '../../src/game/constants';
 import { newGame, run } from '../helpers/game';
 import type { Game } from '../../src/game/game';
 
 /** 中心のまわり（r 以内）の升目の飾りをすべて集める。 */
-function around(g: Game | { world: World }, x: number, y: number, r: number, lv?: DecorLevel): Decor[] {
+function around(g: Game | { world: World }, x: number, y: number, r: number): Decor[] {
   const out: Decor[] = [];
   for (let cy = Math.floor((y - r) / DECOR_CELL); cy <= Math.floor((y + r) / DECOR_CELL); cy++)
-    for (let cx = Math.floor((x - r) / DECOR_CELL); cx <= Math.floor((x + r) / DECOR_CELL); cx++) decorIn(g.world, cx, cy, out, lv);
+    for (let cx = Math.floor((x - r) / DECOR_CELL); cx <= Math.floor((x + r) / DECOR_CELL); cx++) decorIn(g.world, cx, cy, out);
   return out;
 }
 const cellOf = (d: { x: number; y: number }) => Math.floor(d.x / CELL) + Math.floor(d.y / CELL) * GRID_W;
@@ -136,13 +136,8 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
     expect(tufts.filter(near).length / tufts.length).toBeGreaterThan(rnd / 400);
   });
 
-  test('濃さの案は a・b・c の順に多く、どれも前の置き方（升目ごとに 6 つの候補）より少ない', () => {
-    const n = (lv: DecorLevel) => around(W, w.vx + 700, w.vy + 300, 500, lv).length;
-    const [a, b, c] = (['a', 'b', 'c'] as const).map(n);
-    expect(a).toBeLessThan(b);
-    expect(b).toBeLessThan(c);
-    expect(Object.keys(DECOR_LEVELS)).toEqual(['a', 'b', 'c']);
-    // 前は 48 四方に候補 6 つのうち半分ほど（1000 四方で 1000 を超えていた）。
-    expect(c).toBeLessThan(800);
+  test('前の置き方（48 四方に候補 6 つのうち半分ほど）より少ない', () => {
+    // 前は 1000 四方で 1000 を超えていた。いまはそのおよそ半分。
+    expect(around(W, w.vx + 700, w.vy + 300, 500).length).toBeLessThan(700);
   });
 });

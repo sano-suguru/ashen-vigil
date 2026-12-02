@@ -8,7 +8,7 @@ import type { Game } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/types';
 import { Ground } from './ground';
 import { getBaked, prefetchBaked, bakeIdle, SQ, ANGLE_STEPS } from './stack';
-import { decorIn, decorLevel, DECOR_CELL, DECOR_DEFAULT, type Decor } from './scatter';
+import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL } from '../world/world';
 import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate } from '../game/buildings';
@@ -716,10 +716,10 @@ export class Renderer {
     // 地面に散らした飾り（草むら・石・骨）と、調べられる壺・木箱（設計書 §10）。
     const DC = DECOR_CELL;
     this.decor.length = 0;
-    // 濃さの案は開発中だけ window.__decorLevel（a・b・c・off）で切り替えられる（tools/screens/capture-place.cjs）。
-    const lv = import.meta.env.DEV ? decorLevel() : DECOR_DEFAULT;
-    for (let cy = Math.floor((view.y0 - 10) / DC); cy <= Math.floor((view.y1 + 10) / DC); cy++)
-      for (let cx = Math.floor((view.x0 - 10) / DC); cx <= Math.floor((view.x1 + 10) / DC); cx++) decorIn(g.world, cx, cy, this.decor, lv);
+    // 開発中の見比べ用：window.__decorLevel = 'off' で地面の飾りを描かない（tools/screens/capture-place.cjs）。
+    if (!(import.meta.env.DEV && decorOff()))
+      for (let cy = Math.floor((view.y0 - 10) / DC); cy <= Math.floor((view.y1 + 10) / DC); cy++)
+        for (let cx = Math.floor((view.x0 - 10) / DC); cx <= Math.floor((view.x1 + 10) / DC); cx++) decorIn(g.world, cx, cy, this.decor);
     for (const d of this.decor) {
       if (!inView(d.x, d.y, 10)) continue;
       list.push({ key: keyOf(d.x, d.y), draw: () => this.drawModel(d.name, d.variant, d.x, d.y, cam.angle + d.rot, 0, 1, 1, 1, false, true) });
