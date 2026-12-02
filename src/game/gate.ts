@@ -2,28 +2,62 @@
 // 門は夜明けに開き、日暮れに閉まる。開いている門の升目は誰でも通れる（N_FREE。アンデッドも）。
 // 閉じた門の升目は N_GATE：住民も主人公も通れず、アンデッドには壊さないと通れない物。
 // 夜に門を通りたい住民・旅人・NPC の騎士が閉じた門に突き当たると、見張り（いなければ誰か）が少しだけ開けて通し、
-// 通ったらすぐ閉める（少し開いている間は、近くのアンデッドも通れる）。
+// 通ったらすぐ閉める（少し開いている間は、近くのアンデッドも通れる）。主人公は門の外からは叩いて開けてもらう。
+// 門は重く、戸は時間をかけて動く（g.gateSwing）。開き切るまでは通れず、閉め始めたらもう通れない。
 // 開け閉めでは歩ける升目を作り直さず、門の升目だけを書き換える。
 import type { Game } from './game';
 import type { Building } from './types';
 import { isGate } from './buildings';
 import { N_FREE, N_GATE } from '../world/world';
+import { GATE_FRAMES } from '../art/kinds';
 
 /** 突き当たった者のために少し開けておく秒数（通り抜けるのに足りるだけ）。 */
 export const AJAR_TIME = 1.6;
 /** 突き当たってから開くまでの秒数（見張りが閂を外すまで）。 */
 export const KNOCK_DELAY = 0.5;
+/** 主人公が外から叩いた時に開けておく秒数（叩いてから歩いて通るので、住民より長い）。 */
+export const CALL_AJAR_TIME = 3;
+/**
+ * 戸が動く秒数：開ける（閂を外してから開き切るまで）・閉める（動き始めてから戸が合わさるまで）。
+ * open は両開きに開け放つ、ajar は片戸だけを少し開ける。音（audio.ts の gate_*）の長さと揃える。
+ */
+export const SWING = { open: { open: 1.5, shut: 1.3 }, ajar: { open: 0.9, shut: 0.7 } };
+/** 少し開けた片戸の振れが、開け放った時の振れのどれだけか（絵の角度 0.62 と 1.45 から）。 */
+const AJAR_OF_OPEN = 0.43;
 
 /** 門として開け閉めできる（建ち上がっていて、壊れていない）か。 */
 export function workingGate(b: Building | undefined): b is Building {
   return !!b && isGate(b.type) && b.progress >= 1 && !b.broken;
 }
 
-/** 門が今どう見えるか：0 閉じている・1 少し開いている（通す間）・2 開いている。 */
-export function gateLook(g: Game, b: Building): 0 | 1 | 2 {
+/** 戸が動いている途中の絵の数（開け放つ・少し開ける、それぞれ）。 */
+const SWING_FRAMES = GATE_FRAMES;
+
+/**
+ * 門の絵の番号：0 閉じている・1 少し開いている（通す間）・2 開いている。
+ * 3 から SWING_FRAMES 枚は開け放つ途中、その後の SWING_FRAMES 枚は片戸を少し開ける途中（戸の振れの小さい順）。
+ */
+export function gateLook(g: Game, b: Building): number {
   if (b.broken) return 0;
-  if (b.open) return 2;
-  return g.gateAjar.has(b.id) || g.gateNavOpen.get(b.id) ? 1 : 0;
+  const sw = g.gateSwing.get(b.id);
+  if (!sw || sw.t <= 0) return 0;
+  if (sw.t >= 1) return sw.kind === 'open' ? 2 : 1;
+  const i = Math.min(SWING_FRAMES - 1, Math.floor(sw.t * SWING_FRAMES));
+  return 3 + (sw.kind === 'open' ? 0 : SWING_FRAMES) + i;
+}
+
+/** 戸の動き（なければ閉じて止まっている）。 */
+function swingOf(g: Game, b: Building): { kind: 'open' | 'ajar'; t: number } {
+  let sw = g.gateSwing.get(b.id);
+  // 覚えのない門は、通れるなら開き切っている。
+  if (!sw) { sw = { kind: b.open ? 'open' : 'ajar', t: g.gateNavOpen.get(b.id) ? 1 : 0 }; g.gateSwing.set(b.id, sw); }
+  return sw;
+}
+
+/** 開けたい形に、戸の動きの種類を合わせる（少し開けた戸を開け放つ・閉まりかけた戸をまた少し開ける）。 */
+function retarget(b: Building, sw: { kind: 'open' | 'ajar'; t: number }): void {
+  if (b.open && sw.kind === 'ajar') { sw.kind = 'open'; sw.t *= AJAR_OF_OPEN; }
+  else if (!b.open && sw.kind === 'open' && sw.t <= AJAR_OF_OPEN) { sw.kind = 'ajar'; sw.t /= AJAR_OF_OPEN; }
 }
 
 /** 開けておきたいか（開いている、または通すために少し開けている）。 */
@@ -76,13 +110,29 @@ export function sync(g: Game, b: Building): void {
   const now = g.gateNavOpen.get(b.id);
   if (want) {
     g.gatePending.delete(b.id);
-    if (now !== true) write(g, b, true);
+    const sw = swingOf(g, b);
+    retarget(b, sw);
+    if (now === true) return;
+    // 開き切ってから通れる。戸が閉じて止まっていたなら、閂を外して開け始める。
+    if (sw.t >= 1) { write(g, b, true); return; }
+    if (sw.t <= 0 && !g.gateOpening.has(b.id)) g.play(sw.kind === 'open' ? 'gate_open' : 'gate_ajar', b.x, b.y);
+    g.gateOpening.add(b.id);
     return;
   }
-  if (now === false) { g.gatePending.delete(b.id); return; }
+  if (now === false) {
+    g.gatePending.delete(b.id);
+    // 開き切る前に閉めた：戸は開きかけから合わさる（升目はまだ閉じたまま）。
+    const sw = g.gateSwing.get(b.id);
+    if (g.gateOpening.delete(b.id) && sw && sw.t > 0) g.play(sw.kind === 'open' ? 'gate_shut' : 'gate_latch', b.x, b.y);
+    return;
+  }
+  g.gateOpening.delete(b.id);
   if (occupied(g, g.gateCells.get(b.id)!)) { g.gatePending.add(b.id); return; }
   g.gatePending.delete(b.id);
   write(g, b, false);
+  // 閉め始めたらもう通れない。戸は時間をかけて合わさる（合わさる響きは音の終わりに入っている）。
+  const sw = g.gateSwing.get(b.id);
+  if (sw && sw.t > 0) g.play(sw.kind === 'open' ? 'gate_shut' : 'gate_latch', b.x, b.y);
 }
 
 /** 歩ける升目を作り直す間：門の升目を覚える（village.ts の rebuildNav から）。 */
@@ -112,10 +162,15 @@ export function afterRebuild(g: Game): void {
     if (!open && !g.gateNavOpen.has(id) && occupied(g, own)) open = true;
     g.gateNavOpen.set(id, open);
     for (const k of own) w.nav[k] = open ? N_FREE : N_GATE;
+    // 覚えのない開いた門（読み込み直した）は、戸も開き切っている。
+    if (open && !g.gateSwing.has(id)) g.gateSwing.set(id, { kind: b.open ? 'open' : 'ajar', t: 1 });
   }
   for (const id of [...g.gateNavOpen.keys()]) if (!g.gateCells.has(id)) g.gateNavOpen.delete(id);
   for (const id of [...g.gateAjar.keys()]) if (!g.gateCells.has(id)) g.gateAjar.delete(id);
   for (const id of [...g.gatePending]) if (!g.gateCells.has(id)) g.gatePending.delete(id);
+  for (const id of [...g.gateSwing.keys()]) if (!g.gateCells.has(id)) g.gateSwing.delete(id);
+  for (const id of [...g.gateOpening]) if (!g.gateCells.has(id)) g.gateOpening.delete(id);
+  for (const id of [...g.gateCall.keys()]) if (!g.gateCells.has(id)) g.gateCall.delete(id);
   for (const id of g.gateCells.keys()) sync(g, g.building(id)!);
 }
 
@@ -124,6 +179,31 @@ export function setOpen(g: Game, b: Building, open: boolean): void {
   b.open = open;
   if (!open) g.gateAjar.delete(b.id);
   sync(g, b);
+}
+
+/** (x, y) が門の外側（集落の中心から見て門より遠い側）か。 */
+export function outside(g: Game, b: Building, x: number, y: number): boolean {
+  const s = g.settlement(b.sid);
+  if (!s) return false;
+  const ox = b.x - s.x, oy = b.y - s.y, l = Math.hypot(ox, oy) || 1;
+  return (x - b.x) * ox / l + (y - b.y) * oy / l > 0;
+}
+
+/**
+ * 主人公が閉じた門を外から叩く（F）。中に住民がいれば、見張り（いなければ誰か）が閂を外して少し開け、通したら閉める。
+ * 返り値：開けてもらえるか（集落に開ける者がいるか）。
+ */
+export function call(g: Game, b: Building): boolean {
+  if (!workingGate(b) || b.open) return false;
+  if (!openable(g, b)) return false;
+  if (g.gateAjar.has(b.id)) { g.gateAjar.set(b.id, Math.max(g.gateAjar.get(b.id)!, CALL_AJAR_TIME)); return true; }
+  if (!g.gateCall.has(b.id)) g.gateCall.set(b.id, KNOCK_DELAY);
+  return true;
+}
+
+/** 主人公が門を叩いて、開けてもらうのを待っているか。 */
+export function called(g: Game, b: Building): boolean {
+  return g.gateCall.has(b.id);
 }
 
 /**
@@ -140,7 +220,7 @@ export function knock(g: Game, id: number): void {
 }
 
 /** その門を開けられる者がいるか（落ちていない集落に、生きている住民がいる）。 */
-function openable(g: Game, b: Building): boolean {
+export function openable(g: Game, b: Building): boolean {
   const s = g.settlement(b.sid);
   return !!s && !s.fallen && g.rOf(s).length > 0;
 }
@@ -186,16 +266,41 @@ export function update(g: Game, dt: number): void {
     if (w < KNOCK_DELAY) { g.gateKnock.set(id, w); continue; }
     g.gateKnock.delete(id);
     g.gateAjar.set(id, AJAR_TIME);
-    g.play('gate', b.x, b.y, 0.5);
     sync(g, b);
   }
   g.gateKnocked.clear();
+  // 主人公が外から叩いた門：閂を外すまで待ってから、少し開ける。
+  for (const [id, t] of g.gateCall) {
+    const b = g.building(id);
+    if (!workingGate(b) || b.open || !openable(g, b)) { g.gateCall.delete(id); continue; }
+    if (t - dt > 0) { g.gateCall.set(id, t - dt); continue; }
+    g.gateCall.delete(id);
+    g.gateAjar.set(id, Math.max(g.gateAjar.get(id) ?? 0, CALL_AJAR_TIME));
+    sync(g, b);
+  }
+  // 少し開けている門：開き切って通れるようになってから、閉めるまでの時を数える。
   for (const [id, t] of g.gateAjar) {
     const b = g.building(id);
     if (!workingGate(b)) { g.gateAjar.delete(id); continue; }
+    if (!passableNow(g, b)) continue;
     if (t - dt > 0) { g.gateAjar.set(id, t - dt); continue; }
     g.gateAjar.delete(id);
     sync(g, b);
+  }
+  // 戸を動かす：開けたい（または閉め待ちで開いたまま）なら開く方へ、閉めたなら合わさる方へ。
+  for (const [id, sw] of g.gateSwing) {
+    const b = g.building(id);
+    if (!b || b.broken || !g.gateCells.has(id)) { g.gateSwing.delete(id); g.gateOpening.delete(id); continue; }
+    const up = wantOpen(g, b) || g.gateNavOpen.get(id) === true;
+    const time = SWING[sw.kind][up ? 'open' : 'shut'];
+    if (up) {
+      if (sw.t >= 1) continue;
+      sw.t = Math.min(1, sw.t + dt / time);
+      if (sw.t >= 1) { g.gateOpening.delete(id); sync(g, b); }
+    } else {
+      sw.t -= dt / time;
+      if (sw.t <= 0) g.gateSwing.delete(id);
+    }
   }
   for (const id of [...g.gatePending]) {
     const b = g.building(id);

@@ -30,7 +30,10 @@ export type SfxName =
   | 'bell_dusk'
   | 'bell_alarm'
   | 'door_break'
-  | 'gate'
+  | 'gate_open'
+  | 'gate_ajar'
+  | 'gate_shut'
+  | 'gate_latch'
   | 'wall_hit'
   | 'build'
   | 'chop'
@@ -667,13 +670,36 @@ export class AudioEngine {
         }
         break;
       }
-      case 'gate': {
-        // 門の開け閉め：蝶番の軋みと、戸が止まる鈍い音。
-        const v = this.voice(bus, o, rv(0.2), lp);
-        this.tone(v, { type: 'sawtooth', f0: 150 * r, f1: 230 * r, dur: 0.5, gain: 0.08, attack: 0.06, vibrato: [11, 9] });
-        this.noise(v, { dur: 0.45, type: 'bandpass', f0: 900 * r, f1: 1300 * r, q: 6, gain: 0.12, attack: 0.05 });
-        this.tone(v, { start: 0.46, type: 'sine', f0: 95 * r, f1: 40, dur: 0.25, gain: 0.55, attack: 0.003 });
-        this.noise(v, { start: 0.46, dur: 0.1, type: 'lowpass', f0: 600, f1: 150, q: 1, gain: 0.4, attack: 0.002 });
+      case 'gate_open':
+      case 'gate_ajar':
+      case 'gate_shut':
+      case 'gate_latch': {
+        // 門の開け閉め（§31）：重い戸が蝶番を軋ませてゆっくり動く。開ける時は閂を外す音から、閉める時は戸が合わさる
+        // 鈍い響きと閂を落とす音で終わる。戸が動く長さは gate.ts の SWING と揃える（両開きは長く、片戸だけは短い）。
+        const opening = name === 'gate_open' || name === 'gate_ajar';
+        const dur = name === 'gate_open' || name === 'gate_shut' ? 1.3 : 0.7;
+        const v = this.voice(bus, o, rv(0.3), lp);
+        const clank = (at: number, g: number): void => {
+          this.tone(v, { start: at, type: 'triangle', f0: 520 * r, f1: 380 * r, dur: 0.09, gain: 0.22 * g, attack: 0.001 });
+          this.noise(v, { start: at, dur: 0.05, type: 'bandpass', f0: 2400 * r, q: 4, gain: 0.35 * g, attack: 0.001 });
+          this.tone(v, { start: at, type: 'sine', f0: 120 * r, f1: 70, dur: 0.12, gain: 0.35 * g, attack: 0.002 });
+        };
+        const s0 = opening ? 0.22 : 0;
+        if (opening) clank(0, 1); // 閂を外す
+        // 低い軋み：ゆっくり揺れる鋸歯の唸りと、擦れる木の音。
+        this.tone(v, { start: s0, type: 'sawtooth', f0: 62 * r, f1: 88 * r, dur, gain: 0.1, attack: dur * 0.25, vibrato: [4.5, 6] });
+        this.tone(v, { start: s0 + dur * 0.15, type: 'sawtooth', f0: 170 * r, f1: 140 * r, dur: dur * 0.6, gain: 0.04, attack: dur * 0.2, vibrato: [9, 12] });
+        this.noise(v, { start: s0, dur, type: 'bandpass', f0: 380 * r, f1: 620 * r, q: 5, gain: 0.16, attack: dur * 0.3 });
+        if (opening) {
+          // 開き切って止まる、柔らかな当たり。
+          this.tone(v, { start: s0 + dur, type: 'sine', f0: 80 * r, f1: 45, dur: 0.2, gain: 0.25, attack: 0.004 });
+        } else {
+          // 戸が合わさる重い響き、続いて閂を落とす。
+          this.tone(v, { start: dur, type: 'sine', f0: 72 * r, f1: 28, dur: 0.55, gain: 1.0, attack: 0.003 });
+          this.noise(v, { start: dur, dur: 0.18, type: 'lowpass', f0: 700, f1: 120, q: 1, gain: 0.7, attack: 0.002 });
+          this.noise(v, { start: dur + 0.01, dur: 0.08, type: 'bandpass', f0: 1200 * r, f1: 500, q: 2, gain: 0.3, attack: 0.001 });
+          clank(dur + 0.32, 0.8);
+        }
         break;
       }
       case 'door_break':

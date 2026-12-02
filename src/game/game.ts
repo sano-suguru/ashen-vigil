@@ -254,6 +254,12 @@ export class Game {
   gateKnocked = new Set<number>();
   /** 閉めたいが、門の中に誰かいて閉められずにいる門。 */
   gatePending = new Set<number>();
+  /** 門の戸の動き（門の建物 ID ごと。kind は開け放つか片戸を少し開けるか、t は 0 閉じている〜1 開き切った。gate.ts）。 */
+  gateSwing = new Map<number, { kind: 'open' | 'ajar'; t: number }>();
+  /** 開け始めて、まだ開き切っていない門。 */
+  gateOpening = new Set<number>();
+  /** 主人公が外から叩いた門と、閂を外して開けるまでの残りの秒数。 */
+  gateCall = new Map<number, number>();
   /** 住民一人ずつ動かしている集落。 */
   detailed = new Set<number>();
   detailT = 0;

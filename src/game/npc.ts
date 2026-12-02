@@ -4,7 +4,7 @@
 import type { Game } from './game';
 import type { NpcKnight, Settlement, Undead } from './types';
 import { dist, angleDiff } from '../core/math';
-import { findPath, cellCenter, residentPassable } from '../world/nav';
+import { findPath, cellCenter, residentPassable, wallBetween } from '../world/nav';
 import * as Gate from './gate';
 import { dayLen } from './time';
 import { RING_R } from './constants';
@@ -297,7 +297,7 @@ function nearestFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean): Undea
 
 function swing(g: Game, n: NpcKnight, u: Undead): void {
   const a = Math.atan2(u.y - n.y, u.x - n.x);
-  if (dist(n.x, n.y, u.x, u.y) > REACH + 6) { g.play('swing', n.x, n.y, 0.4); return; }
+  if (dist(n.x, n.y, u.x, u.y) > REACH + 6 || wallBetween(g.world, n.x, n.y, u.x, u.y)) { g.play('swing', n.x, n.y, 0.4); return; }
   if (u.kind === 'armor') { strikeArmor(g, u, DAMAGE); return; } // 空の鎧（設計書 §28）
   if (u.kind === 'skeleton' && u.guard > 0 && u.staggerT <= 0) {
     u.guard -= DAMAGE;
@@ -332,7 +332,7 @@ export function update(g: Game, dt: number): void {
       if (n.action === 'attack') {
         if (!n.hitDone && n.actionT >= 0.28) {
           n.hitDone = true;
-          const u = g.undead.find((o) => o.deadT <= 0 && o.burnT <= 0 && dist(o.x, o.y, n.x, n.y) < REACH + 8 && Math.abs(angleDiff(n.facing, Math.atan2(o.y - n.y, o.x - n.x))) < 1.2);
+          const u = g.undead.find((o) => o.deadT <= 0 && o.burnT <= 0 && dist(o.x, o.y, n.x, n.y) < REACH + 8 && Math.abs(angleDiff(n.facing, Math.atan2(o.y - n.y, o.x - n.x))) < 1.2 && !wallBetween(g.world, n.x, n.y, o.x, o.y));
           if (u) swing(g, n, u);
         }
         if (n.actionT >= 0.7) n.action = 'none';
@@ -355,8 +355,10 @@ export function update(g: Game, dt: number): void {
     const foe = nearestFoe(g, n, s, night);
     if (foe) {
       const d = dist(n.x, n.y, foe.x, foe.y);
-      // 夜は、柵の外の敵のために門を開けさせはしない（§31）。
-      if (d > REACH - 4) walk(g, n, foe.x, foe.y, dt, REACH - 6, !night);
+      // 柵の外の敵には、門を開けさせて打って出る（見張りが少し開けて通し、すぐ閉める。§31）。
+      // 柵・石壁・閉じた門越しには剣が届かないので、門を回って敵のそばまで行く。
+      const walled = wallBetween(g.world, n.x, n.y, foe.x, foe.y);
+      if (d > REACH - 4 || walled) walk(g, n, foe.x, foe.y, dt, walled ? 4 : REACH - 6);
       else {
         n.moving = false;
         n.facing = Math.atan2(foe.y - n.y, foe.x - n.x);

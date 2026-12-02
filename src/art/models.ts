@@ -3,6 +3,7 @@
 // 柵・石壁・門は x 方向に伸びる（向きは描画側で回す）。扉や窓は主に +y（南）面。
 // 壊れた姿・焼けた姿は描画側で作るので、ここでは無傷の姿だけを組む。
 
+import { GATE_FRAMES } from './kinds';
 import { VoxelModel, hash3, shade, pick, MAT, withMat } from '../render/voxel';
 import { CHAPEL_LAMPS } from '../game/constants';
 import { tuft, stones, bonebits, pot, crate as crateModel, relic, RELIC_COUNT } from './scatter';
@@ -55,9 +56,9 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   well: 1,
   farm: 5,
   palisade: 2,
-  palisade_gate: 3,
+  palisade_gate: 3 + GATE_FRAMES * 2,
   stonewall: 2,
-  stonewall_gate: 3,
+  stonewall_gate: 3 + GATE_FRAMES * 2,
   watchtower: 1,
   brazier: 1,
   noticeboard: 1,
@@ -1237,8 +1238,19 @@ function swungLeaf(m: VoxelModel, hx: number, hy: number, dir: 1 | -1, angle: nu
   }
 }
 
-/** 門の見た目：0 閉じている・1 少し開いている（夜に人を通す間）・2 開いている（昼）。 */
-type GateLook = 0 | 1 | 2;
+/**
+ * 門の見た目：0 閉じている・1 少し開いている（夜に人を通す間）・2 開いている（昼）。
+ * 3 から GATE_FRAMES 枚は開け放つ途中、続く GATE_FRAMES 枚は片戸を少し開ける途中（戸の振れの小さい順。game/gate.ts の gateLook）。
+ * 戸の振れ（左・右の角度）を返す。閉じていれば null。
+ */
+function gateAngles(look: number, fullL: number, fullR: number, ajarR: number): [number, number] | null {
+  if (look === 0) return null;
+  if (look === 1) return [0.02, ajarR];
+  if (look === 2) return [fullL, fullR];
+  const i = look - 3;
+  const f = ((i % GATE_FRAMES) + 1) / (GATE_FRAMES + 1);
+  return i < GATE_FRAMES ? [Math.max(0.02, fullL * f), Math.max(0.02, fullR * f)] : [0.02, Math.max(0.02, ajarR * f)];
+}
 
 function palisadeGate(look: number): VoxelModel {
   let m = new VoxelModel(32, 6, 19);
@@ -1271,8 +1283,7 @@ function palisadeGate(look: number): VoxelModel {
       if (z === 2 || z === 7 || z === 12) c = ironC(x, 3, z);
       return c;
     };
-    const lg = look as GateLook;
-    const aL = lg === 2 ? Math.PI * 0.44 : 0.02, aR = lg === 2 ? Math.PI * 0.46 : 0.62;
+    const [aL, aR] = gateAngles(look, Math.PI * 0.44, Math.PI * 0.46, 0.62)!;
     swungLeaf(m, 6.6, 2.5 + off, 1, aL, 8.8, () => 13, (t, z) => leafC(t, z, -1));
     swungLeaf(m, 25.4, 2.5 + off, -1, aR, 8.8, () => 13, (t, z) => leafC(t, z, 1));
     return m;
@@ -1433,8 +1444,7 @@ function stonewallGate(look: number): VoxelModel {
       if ((z === 6 || z === 12) && x % 2 === 0) c = C.ironDark;
       return c;
     };
-    const lg = look as GateLook;
-    const aL = lg === 2 ? Math.PI * 0.45 : 0.02, aR = lg === 2 ? Math.PI * 0.47 : 0.66;
+    const [aL, aR] = gateAngles(look, Math.PI * 0.45, Math.PI * 0.47, 0.66)!;
     swungLeaf(m, 8.6, 4 + off, 1, aL, 6.8, (t) => Math.floor(archTop(9 + t)), (t, z) => leafC(9 + Math.round(t), z));
     swungLeaf(m, 22.4, 4 + off, -1, aR, 6.8, (t) => Math.floor(archTop(22 - t)), (t, z) => leafC(22 - Math.round(t), z));
   }

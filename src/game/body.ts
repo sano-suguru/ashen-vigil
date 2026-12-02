@@ -3,7 +3,7 @@
 import type { Game } from './game';
 import type { Body, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist } from '../core/math';
-import { friendlyPassable } from '../world/nav';
+import { friendlyPassable, wallBetween } from '../world/nav';
 import { damageUndead, strikeByHero, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
@@ -191,6 +191,8 @@ function swingHit(g: Game): void {
     if (d > reach) continue;
     const a = Math.atan2(at.y - k.y, at.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > BODY.attackArc) continue;
+    // 柵・石壁・閉じた門の向こうには当たらない（§31）。
+    if (wallBetween(g.world, k.x, k.y, at.x, at.y)) continue;
     hitAny = true;
     const sw = gearDef(k, 'sword');
     let dmg = BODY.damage * (sw.dmg ?? 1) * Hero.attackMul(g);

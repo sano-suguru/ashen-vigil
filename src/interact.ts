@@ -213,7 +213,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
     const what = r.trip?.waitAt != null ? '流れ者' : r.trip ? TRIP_NAMES[r.trip.kind] : '';
     return { x: r.x, y: r.y, z: 30, text: `F：${what ? what + 'の' : ''}${r.name}と話す` };
   }
-  if (t.kind === 'gate') return { x: t.b.x, y: t.b.y, z: 24, text: t.b.open ? 'F：門を閉める' : 'F：門を開ける' };
+  if (t.kind === 'gate') return { x: t.b.x, y: t.b.y, z: 24, text: t.b.open ? 'F：門を閉める' : mustKnock(g, t.b) ? 'F：門を叩く' : 'F：門を開ける' };
   // 運んでいる間に、納められる倉庫・聖堂へ近づいたら、何ができるかの言葉にする（§31）。
   if (canDeliverAt(g, t.b)) return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}に納める` };
   return { x: t.b.x, y: t.b.y, z: 20, text: `F：${BUILD_DEFS[t.b.type].name}を調べる` };
@@ -257,11 +257,25 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
   return inspectBuilding(g, ui, t.b, hooks);
 }
 
-/** 門を開ける・閉める（§31）。夜に開ければ、閉めるまでアンデッドも通れる。 */
+/**
+ * 閉じた門を、主人公が開けずに叩くか（§31）：門の外にいて、中に開ける者がいる時。閂は内側にあるので、外からは開けられない。
+ * 落ちた・住民が一人もいない集落の門は、閂を掛ける者もいないので、外からも開けられる。
+ */
+export function mustKnock(g: Game, b: Building): boolean {
+  if (b.open) return false;
+  return Gate.openable(g, b) && Gate.outside(g, b, g.body.x, g.body.y);
+}
+
+/** 門を開ける・閉める・叩く（§31）。夜に開ければ、閉めるまでアンデッドも通れる。 */
 export function toggleGate(g: Game, b: Building): string {
+  if (mustKnock(g, b)) {
+    if (Gate.passableNow(g, b)) { Gate.call(g, b); return '門は少し開いている。通るまで開けておいてくれる。'; }
+    if (Gate.called(g, b)) return '門の内で、閂の外れる音がする。';
+    g.play('wall_hit', b.x, b.y, 0.5);
+    return Gate.call(g, b) ? '門を叩いた。見張りが閂を外し、少しだけ開けて通してくれる。' : '門を叩いた。応える者はいない。';
+  }
   const open = !b.open;
   Gate.setOpen(g, b, open);
-  g.play('gate', b.x, b.y);
   if (open) return g.night ? '門を開けた。閉めるまで、闇の者も入ってこられる。' : '門を開けた。';
   return Gate.passableNow(g, b) ? '門を閉める。門の中の者が出たら閉まる。' : '門を閉めた。';
 }

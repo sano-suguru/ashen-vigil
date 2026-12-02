@@ -5,7 +5,9 @@ import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight, Corps
 import type { UndeadKind, UndeadVariant } from '../art/kinds';
 import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE, N_WALL, N_GATE } from '../world/world';
-import { cellCenter } from '../world/nav';
+import { cellCenter, wallBetween as wallBetween_ } from '../world/nav';
+/** 毎コマ一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
+const wallBetween = wallBetween_;
 import { isStanding, isWall, BUILD_DEFS, bodyDist } from './buildings';
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
@@ -532,11 +534,11 @@ export function spawnSwarm(g: Game, st: { id: number }, at: { x: number; y: numb
 /** 墓虫が噛みつく相手（すぐそばの者）。 */
 function beetlePrey(g: Game, u: Undead): { x: number; y: number; hit: () => void } | null {
   const k = g.body;
-  if (!gone(k) && dist(u.x, u.y, k.x, k.y) < BEETLE.bite) return { x: k.x, y: k.y, hit: () => hurtBody(g, USTATS.beetle.dmg, u.x, u.y, 1, 'beetle', true) };
-  for (const n of g.npcs) if (!n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < BEETLE.bite) return { x: n.x, y: n.y, hit: () => hurtNpc(g, n, USTATS.beetle.dmg) };
+  if (!gone(k) && dist(u.x, u.y, k.x, k.y) < BEETLE.bite && reaches(g, u, k.x, k.y)) return { x: k.x, y: k.y, hit: () => hurtBody(g, USTATS.beetle.dmg, u.x, u.y, 1, 'beetle', true) };
+  for (const n of g.npcs) if (!n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < BEETLE.bite && reaches(g, u, n.x, n.y)) return { x: n.x, y: n.y, hit: () => hurtNpc(g, n, USTATS.beetle.dmg) };
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - u.x) > BEETLE.bite) continue;
-    if (dist(u.x, u.y, r.x, r.y) < BEETLE.bite) return { x: r.x, y: r.y, hit: () => hurtResident(g, r, USTATS.beetle.dmg, 'beetle') }; // 噛んでも感染しない
+    if (dist(u.x, u.y, r.x, r.y) < BEETLE.bite && reaches(g, u, r.x, r.y)) return { x: r.x, y: r.y, hit: () => hurtResident(g, r, USTATS.beetle.dmg, 'beetle') }; // 噛んでも感染しない
   }
   return null;
 }
@@ -1124,7 +1126,7 @@ function dogBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
     const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
     moveUndead(g, u, dx * PACK.leapSpeed * dt, dy * PACK.leapSpeed * dt);
     u.moving = true;
-    if (t && dist(u.x, u.y, t.x, t.y) < PACK.bite) {
+    if (t && dist(u.x, u.y, t.x, t.y) < PACK.bite && reaches(g, u, t.x, t.y)) {
       const dmg = USTATS.dog.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1);
       if (t.body) hurtBody(g, dmg, u.x, u.y, 1, u.kind);
       else if (t.r) hurtResident(g, t.r, dmg, u.kind);
@@ -1309,7 +1311,7 @@ function wolfBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
     moveUndead(g, u, (u.dashX ?? 0) * BEAST.leapSpeed * dt, (u.dashY ?? 0) * BEAST.leapSpeed * dt);
     u.moving = true;
     const t = wolfPrey(g, u);
-    if (t && dist(u.x, u.y, t.x, t.y) < BEAST.bite) {
+    if (t && dist(u.x, u.y, t.x, t.y) < BEAST.bite && reaches(g, u, t.x, t.y)) {
       t.hit(USTATS.werewolf.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1));
       if (t.name && !(u.victims ?? []).includes(t.name)) (u.victims ??= []).push(t.name);
       const st = g.settlement(u.sid);
@@ -1461,13 +1463,13 @@ function horseBehaviour(g: Game, u: Undead, dt: number): boolean {
 function chargeHit(g: Game, u: Undead): boolean {
   const dmg = USTATS.horse.dmg * CHARGE.dmgMul * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1);
   const k = g.body;
-  if (!gone(k) && dist(u.x, u.y, k.x, k.y) < CHARGE.hit) {
+  if (!gone(k) && dist(u.x, u.y, k.x, k.y) < CHARGE.hit && reaches(g, u, k.x, k.y)) {
     if (k.invulnT > 0) return false; // 回避の最中はすり抜ける
     hurtBody(g, dmg, u.x, u.y, CHARGE.blockMul, u.kind);
     return true;
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || dist(u.x, u.y, r.x, r.y) >= CHARGE.hit) continue;
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || dist(u.x, u.y, r.x, r.y) >= CHARGE.hit || !reaches(g, u, r.x, r.y)) continue;
     hurtResident(g, r, dmg, u.kind);
     // はね飛ばす（通れる所までだけ）
     const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
@@ -1477,7 +1479,7 @@ function chargeHit(g: Game, u: Undead): boolean {
     }
     return true;
   }
-  for (const n of g.npcs) if (!n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < CHARGE.hit) { hurtNpc(g, n, dmg, u.kind); return true; }
+  for (const n of g.npcs) if (!n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < CHARGE.hit && reaches(g, u, n.x, n.y)) { hurtNpc(g, n, dmg, u.kind); return true; }
   return false;
 }
 
@@ -1683,12 +1685,12 @@ export function update(g: Game, dt: number): void {
     let tx: number | null = null, ty: number | null = null, inRange = false;
     if (u.targetKind === 'body' && !gone(k)) {
       tx = k.x; ty = k.y;
-      inRange = dist(u.x, u.y, k.x, k.y) < USTATS[u.kind].range;
+      inRange = dist(u.x, u.y, k.x, k.y) < USTATS[u.kind].range && reaches(g, u, k.x, k.y);
     } else if (u.targetKind === 'npc') {
       const n = g.npc(u.targetId);
       if (n && !n.dead && !n.gone) {
         tx = n.x; ty = n.y;
-        inRange = dist(u.x, u.y, n.x, n.y) < USTATS[u.kind].range;
+        inRange = dist(u.x, u.y, n.x, n.y) < USTATS[u.kind].range && reaches(g, u, n.x, n.y);
       } else u.targetKind = 'none';
     } else if (u.targetKind === 'resident') {
       const r = g.resident(u.targetId);
@@ -1698,7 +1700,7 @@ export function update(g: Game, dt: number): void {
           if (b) { tx = b.doorX; ty = b.doorY; inRange = dist(u.x, u.y, b.doorX, b.doorY) < 16; }
         } else {
           tx = r.x; ty = r.y;
-          inRange = dist(u.x, u.y, r.x, r.y) < USTATS[u.kind].range;
+          inRange = dist(u.x, u.y, r.x, r.y) < USTATS[u.kind].range && reaches(g, u, r.x, r.y);
         }
       } else u.targetKind = 'none';
     } else if (u.targetKind === 'building') {
@@ -1955,6 +1957,11 @@ function nearNpc(g: Game, u: Undead, r: number): NpcKnight | undefined {
   return g.npcs.find((n) => !n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < r);
 }
 
+/** 柵・石壁・閉じた門の向こうには、爪も刃も届かない（§31）。死霊だけは壁を抜けて命を啜る。 */
+function reaches(g: Game, u: Undead, x: number, y: number): boolean {
+  return u.kind === 'wraith' || !wallBetween(g.world, u.x, u.y, x, y);
+}
+
 function resolveAttack(g: Game, u: Undead): void {
   const st = USTATS[u.kind];
   u.winding = false;
@@ -1969,27 +1976,27 @@ function resolveAttack(g: Game, u: Undead): void {
     g.shake = Math.max(g.shake, 0.3);
     if (!gone(k)) {
       const d = dist(u.x, u.y, k.x, k.y);
-      if (d < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(k.y - u.y, k.x - u.x))) < 1.3) hurtBody(g, dmg, u.x, u.y, 2.2, u.kind);
+      if (d < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(k.y - u.y, k.x - u.x))) < 1.3 && reaches(g, u, k.x, k.y)) hurtBody(g, dmg, u.x, u.y, 2.2, u.kind);
     }
     for (const n of g.npcs) {
       if (n.dead || n.gone) continue;
-      if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3) hurtNpc(g, n, dmg, u.kind);
+      if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3 && reaches(g, u, n.x, n.y)) hurtNpc(g, n, dmg, u.kind);
     }
     for (const r of g.residents) {
       if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight') continue;
-      if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3) hurtResident(g, r, dmg, u.kind);
+      if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3 && reaches(g, u, r.x, r.y)) hurtResident(g, r, dmg, u.kind);
     }
     return;
   }
   if (u.targetKind === 'body' && !gone(k)) {
-    if (dist(u.x, u.y, k.x, k.y) < st.range + 6) hurtBody(g, dmg, u.x, u.y, 1, u.kind, u.kind === 'worm');
+    if (dist(u.x, u.y, k.x, k.y) < st.range + 6 && reaches(g, u, k.x, k.y)) hurtBody(g, dmg, u.x, u.y, 1, u.kind, u.kind === 'worm');
     else g.play('swing', u.x, u.y, 0.5);
     if ((u.kind === 'zombie' || u.kind === 'bloated') && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
     return;
   }
   if (u.targetKind === 'npc') {
     const n = g.npc(u.targetId);
-    if (n && !n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < st.range + 6) hurtNpc(g, n, dmg, u.kind);
+    if (n && !n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < st.range + 6 && reaches(g, u, n.x, n.y)) hurtNpc(g, n, dmg, u.kind);
     else g.play('swing', u.x, u.y, 0.5);
     return;
   }
@@ -2006,7 +2013,7 @@ function resolveAttack(g: Game, u: Undead): void {
       } else hitBuilding(g, u, b);
       return;
     }
-    if (dist(u.x, u.y, r.x, r.y) < st.range + 6) {
+    if (dist(u.x, u.y, r.x, r.y) < st.range + 6 && reaches(g, u, r.x, r.y)) {
       hurtResident(g, r, dmg, u.kind);
       if (u.kind === 'wraith') g.play('wraith_shriek', u.x, u.y, 0.7);
     }
