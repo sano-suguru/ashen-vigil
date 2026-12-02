@@ -82,6 +82,10 @@ describe('調べる', () => {
     g.body.carrying.iron = Ex.carryMax(g);
     expect(Ex.openCache(g, i)).toContain('持てない');
     expect(g.cacheOpen[i]).toBe(false);
+    // 中身の一部しか持てない時も開けない（残りを失わないように）。
+    g.body.carrying.iron = Ex.carryMax(g) - g.world.caches[i].amt + 1;
+    expect(Ex.openCache(g, i)).toContain('持てない');
+    expect(g.cacheOpen[i]).toBe(false);
     g.body.carrying.iron = 0;
     g.body.corpse = 1;
     expect(Ex.openCache(g, i)).toContain('亡骸');

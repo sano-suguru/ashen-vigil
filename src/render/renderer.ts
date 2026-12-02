@@ -635,9 +635,10 @@ export class Renderer {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
     const s = this.cam.toScreen(x, y), k = this.cam.zoom;
     const [shx, shy] = this.frameSun.shadow;
-    // 絵の (px, py) → 画面：足元の行 ay より上の画素ほど、影の向きへ遠くへ。
+    // 絵の (px, py) → 画面：足元の行 ay より上の画素ほど、影の向きへ遠くへ。足元より下（手前の土台）は、日の側へ伸びないよう描かない。
     sc.setTransform(k, 0, -shx, -shy, s.x - k * b.ax + shx * b.ay, s.y + shy * b.ay);
-    sc.drawImage(silhouetteOf(b.canvas), 0, 0);
+    const rows = Math.min(b.canvas.height, Math.ceil(b.ay));
+    if (rows > 0) sc.drawImage(silhouetteOf(b.canvas), 0, 0, b.canvas.width, rows, 0, 0, b.canvas.width, rows);
   }
 
   private shadow(x: number, y: number, r: number, alpha = 0.3): void {

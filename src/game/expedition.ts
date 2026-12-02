@@ -407,9 +407,9 @@ export function openCache(g: Game, i: number): string {
   const what = c.kind === 'pot' ? '壺' : '木箱';
   if (c.res) {
     if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
-    const room = carryMax(g) - load(g);
-    if (room <= 0) return `これ以上は持てない。（${carryText(g)}）`;
-    const take = Math.min(room, c.amt);
+    // 中身を全部持てる時だけ開ける（一度開けたら戻らないので、持ちきれない分を失わないように）。
+    if (carryMax(g) - load(g) < c.amt) return `これ以上は持てない。（${carryText(g)}）`;
+    const take = c.amt;
     g.cacheOpen[i] = true;
     g.body.carrying[c.res] = (g.body.carrying[c.res] ?? 0) + take;
     g.play('pick_up', c.x, c.y);

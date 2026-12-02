@@ -20,7 +20,7 @@ export interface LightSource {
   color?: [number, number, number];
   /** 火か（火の粉と、ゆらぐ影を出す）。 */
   fire?: boolean;
-  /** 夜だけ光る色の灯り（死者の冷たい光・色ガラス）。色の灯りは、ふつうは昼もうっすら光る。 */
+  /** 夜だけ光る色の灯り（祈りの金色・色ガラス・浄めた祭壇・鍛冶場）。色の灯りは、付けなければ昼もうっすら光る（穢れた祭壇）。 */
   night?: boolean;
 }
 
@@ -50,13 +50,15 @@ export function lightSources(g: Game): LightSource[] {
     if (!isStanding(b) || !near(b.x, b.y)) continue;
     if (b.type === 'brazier') out.push({ x: b.x, y: b.y, z: 12, r: 115, flicker: 1, warm: 1, power: 1, fire: true });
     else if (b.type === 'watchtower') out.push({ x: b.x, y: b.y, z: 60, r: 140, flicker: 0.8, warm: 1, power: 0.8, fire: true });
-    else if (b.type === 'smithy') out.push({ x: b.x + b.w * 0.28, y: b.y + b.d * 0.1, z: 10, r: g.settlement(b.sid)?.forge ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: !!g.settlement(b.sid)?.forge });
+    else if (b.type === 'smithy') out.push({ x: b.x + b.w * 0.28, y: b.y + b.d * 0.1, z: 10, r: g.settlement(b.sid)?.forge ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: !!g.settlement(b.sid)?.forge, night: true });
     else if (b.type === 'chapel') {
-      out.push({ x: b.doorX, y: b.doorY - 6, z: 14, r: 105, flicker: 0.4, warm: 0.8, power: 0.7, color: PRAYER });
-      // 色ガラスの窓から落ちる赤と青（死霊は弱らない）。
+      out.push({ x: b.doorX, y: b.doorY - 6, z: 14, r: 105, flicker: 0.4, warm: 0.8, power: 0.7, color: PRAYER, night: true });
+      // 色ガラスの窓から落ちる赤と青（死霊は弱らない）。窓は戸口の両脇の壁なので、建物の向き（中心から戸口への向き）に合わせて置く。
       if (g.night) {
-        out.push({ x: b.x - b.w * 0.42, y: b.y + b.d * 0.15, z: 16, r: 46, flicker: 0.2, warm: 0, power: 0, color: [0.85, 0.28, 0.24], night: true });
-        out.push({ x: b.x + b.w * 0.42, y: b.y + b.d * 0.15, z: 16, r: 46, flicker: 0.2, warm: 0, power: 0, color: [0.3, 0.42, 0.95], night: true });
+        const fx = b.doorX - b.x, fy = b.doorY - b.y, fl = Math.hypot(fx, fy) || 1;
+        const ux = fx / fl, uy = fy / fl, half = (Math.abs(ux) < Math.abs(uy) ? b.w : b.d) * 0.42;
+        for (const [side, color] of [[-1, [0.85, 0.28, 0.24]], [1, [0.3, 0.42, 0.95]]] as const)
+          out.push({ x: b.x - uy * half * side + ux * fl * 0.3, y: b.y + ux * half * side + uy * fl * 0.3, z: 16, r: 46, flicker: 0.2, warm: 0, power: 0, color: [...color] as [number, number, number], night: true });
       }
     }
     else if ((b.type === 'house' || b.type === 'storehouse') && b.occupants.length > 0) out.push({ x: b.doorX, y: b.doorY - 8, z: 12, r: 62, flicker: 0.3, warm: 0.9, power: 0.35 });
@@ -74,12 +76,12 @@ export function lightSources(g: Game): LightSource[] {
   for (const s of g.world.sites) {
     if (!near(s.altarX, s.altarY)) continue;
     if (altarUp(g, s)) out.push({ x: s.altarX, y: s.altarY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35] });
-    else if (s.purified) out.push({ x: s.altarX, y: s.altarY, z: 10, r: 70, flicker: 0.15, warm: 0, power: 0, color: CLEANSED });
+    else if (s.purified) out.push({ x: s.altarX, y: s.altarY, z: 10, r: 70, flicker: 0.15, warm: 0, power: 0, color: CLEANSED, night: true });
   }
   // 特別な場所の灯り：消えない礼拝堂の窓、狼煙、沈んだ宿場の篝火、燻る館（設計書 §17）。
   for (const s of g.world.sites) {
     if (!s.special || !near(s.x, s.y)) continue;
-    if (s.special === 'lamp') out.push({ x: s.x, y: s.y + 10, z: 20, r: 170, flicker: 0.3, warm: 1, power: 0.9, color: PRAYER });
+    if (s.special === 'lamp') out.push({ x: s.x, y: s.y + 10, z: 20, r: 170, flicker: 0.3, warm: 1, power: 0.9, color: PRAYER, night: true });
     else if (s.special === 'beacon') out.push({ x: s.x, y: s.y, z: 76, r: 160, flicker: 1, warm: 1, power: 0.6, fire: true });
     else if (s.special === 'inn') out.push({ x: s.x + 30, y: s.y + 24, z: 10, r: 110, flicker: 1, warm: 1, power: 0.7, fire: true });
     else if (s.special === 'manor') out.push({ x: s.x + 10, y: s.y - 10, z: 6, r: 120, flicker: 0.8, warm: 1, power: 0.3, color: [1, 0.45, 0.2], fire: true });

@@ -27,7 +27,8 @@ export interface Baked {
 const models = new Map<string, VoxelModel>();
 const baked = new Map<string, Baked>();
 // 見えている物に加えて、隣の向き（カメラを回した時に通る 4 つ）も先に焼いて持つので、多めに。
-const MAX_BAKED = 2400;
+// ただし大きな建物の絵は 1 枚で数百 KB になるので、増やしすぎない（見えている物 300 種 × 5 向きほど）。
+const MAX_BAKED = 1600;
 /** 先に焼く物の待ち行列（鍵 → 焼き方）。 */
 const pending = new Map<string, () => void>();
 const MAX_PENDING = 600;

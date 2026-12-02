@@ -20,6 +20,15 @@ describe('死者は光の源にならない', () => {
 });
 
 describe('祈りと浄めの灯り', () => {
+  test('聖堂・浄めた祭壇・鍛冶場の色の灯りは、夜だけ光る（昼は光らない）', () => {
+    const g = newGame();
+    run(g, 0.1);
+    const ch = g.bOf(g.home).find((b) => b.type === 'chapel')!;
+    expect(fresh(g).find((o) => o.x === ch.doorX && o.y === ch.doorY - 6)!.night).toBe(true);
+    const sm = g.bOf(g.home).find((b) => b.type === 'smithy');
+    if (sm) for (const o of fresh(g)) if (Math.hypot(o.x - sm.x, o.y - sm.y) < sm.w) expect(o.night).toBe(true);
+  });
+
   test('聖堂の灯りは金色で、夜は色ガラスの赤と青が両脇に落ちる（死霊は弱らない）', () => {
     const g = newGame();
     run(g, 0.1);
