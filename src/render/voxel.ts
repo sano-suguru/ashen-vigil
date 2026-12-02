@@ -7,8 +7,6 @@ export class VoxelModel {
   readonly d: number;
   readonly h: number;
   readonly vox: Uint32Array;
-  /** 1 ボクセルを細かく割った数（1 なら割っていない。2 なら縦横高さを 2 つずつに割った細かいモデル）。 */
-  fine = 1;
   /** 窓の灯りや炎など、夜に光らせたい位置（モデル座標）。 */
   lights: { x: number; y: number; z: number; radius: number }[] = [];
 
@@ -92,13 +90,8 @@ export class VoxelModel {
 
 export type ColorFn = number | ((x: number, y: number, z: number) => number);
 
-/** 決定的なハッシュ（0..1）。模様のばらつきに使う。色の塩（setColorSalt）が 0 でない時は、塩ごとに違う値になる。 */
+/** 決定的なハッシュ（0..1）。模様のばらつきに使う。 */
 export function hash3(x: number, y: number, z: number): number {
-  return hash3Plain(x + salt * 7919, y + salt * 104729, z + salt * 1299709);
-}
-
-/** 色の塩に関わらない決定的なハッシュ（0..1）。大きな模様（値ノイズ）のように、細かいモデルでも塩で変えたくない所に使う。 */
-export function hash3Plain(x: number, y: number, z: number): number {
   let h = (x * 374761393 + y * 668265263 + z * 2147483647) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   h ^= h >>> 16;
@@ -111,27 +104,6 @@ export function shade(color: number, f: number): number {
   const g = Math.min(255, Math.max(0, Math.round(((color >> 8) & 255) * f)));
   const b = Math.min(255, Math.max(0, Math.round((color & 255) * f)));
   return (r << 16) | (g << 8) | b;
-}
-
-/**
- * 色のばらつきの塩（0 なら普段どおり）。細かいモデルを作る時、同じモデルを塩を変えて 8 回組み、
- * 細かく割ったボクセルごとに違う組の色を使う（stack.ts）。hash3（と、それを使う pick・models.ts の hh・jit）に効く。
- * 形は塩 0 の組だけから取るので、塩でハッシュが変わっても形は変わらない。
- */
-let salt = 0;
-export function setColorSalt(s: number): void {
-  salt = s;
-}
-export function colorSalt(): number {
-  return salt;
-}
-
-/**
- * 塩 k の組が受け持つ、細かく割ったボクセルの位置（元のボクセルの中で 0 か 0.5 ずれた所）。
- * なめらかな大きな模様（models.ts の値ノイズ）をこの位置で読むと、模様は途切れずに 2 倍の細かさになる。
- */
-export function saltOffset(): readonly [number, number, number] {
-  return [(salt & 1) * 0.5, ((salt >> 1) & 1) * 0.5, ((salt >> 2) & 1) * 0.5];
 }
 
 /** パレットからハッシュで1色選ぶ。 */
