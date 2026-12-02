@@ -11,6 +11,7 @@ import * as Werewolf from '../../src/game/werewolf';
 import { WOLF } from '../../src/game/werewolf';
 import * as Residents from '../../src/game/residents';
 import * as Flow from '../../src/game/flow';
+import * as Funeral from '../../src/game/funeral';
 import { PROWLING } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
 import { ringR } from '../../src/game/ring';
@@ -202,6 +203,76 @@ describe('人狼：変わる夜と戻る朝', () => {
     expect(Werewolf.takeWoke()).toBe(true);
   });
 
+  test('戸を破った傷で家が壊れたら、同じ家にいた者は逃げ出す', () => {
+    const g = newGame();
+    const r = cursedTonight(g);
+    jumpToDusk(g);
+    const home = Residents.shelterOf(g, r)!;
+    const mate = g.makeResident(g.home.id, 'f', 30, 'farmer', 'founder', home.doorX, home.doorY);
+    Residents.enter(g, r, home);
+    Residents.enter(g, mate, home);
+    home.hp = WOLF.door - 1;
+    toTurn(g);
+    expect(home.broken).toBe(true);
+    expect(mate.inside).not.toBe(home.id);
+  });
+
+  test('主人公が獣になる時、担いでいた亡骸は下ろす', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const hero = g.resident(g.heroRid)!;
+    hero.curseDay = g.clock.day - (WOLF.first - 1);
+    const dead = addAdults(g, g.home, 1)[0];
+    dead.x = g.body.x + 4; dead.y = g.body.y;
+    Residents.die(g, dead, '確かめのため');
+    const c = g.corpses.find((o) => o.rid === dead.id)!;
+    Funeral.shoulder(g, c);
+    expect(g.body.corpse).toBe(c.id);
+    toTurn(g);
+    expect(beastOf(g, hero)).toBeTruthy();
+    expect(g.body.corpse).toBeNull();
+    expect(c.carrier).toBeUndefined();
+  });
+
+  test('主人公が獣の夜に集落が数字に畳まれても、主人公は人に戻り、次の変わる夜にまた獣になる', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const hero = g.resident(g.heroRid)!;
+    hero.curseDay = g.clock.day - (WOLF.first - 1);
+    toTurn(g);
+    beastOf(g, hero);
+    Werewolf.fold(g, g.settlement(hero.sid)!);
+    expect(hero.beast).toBeUndefined();
+    expect(g.body.inside).toBeNull();
+    expect(Werewolf.turnsOn(hero, g.clock.day + 2)).toBe(true);
+  });
+
+  test('人の姿が別の理由で死んだ獣は消える', () => {
+    const g = newGame();
+    const r = cursedTonight(g);
+    toTurn(g);
+    const u = beastOf(g, r);
+    Residents.die(g, r, '飢え');
+    run(g, 0.1);
+    expect(g.undead.includes(u)).toBe(false);
+  });
+
+  test('死霊は、獣の姿で外にいる人狼の人の体を狙わない', () => {
+    const g = newGame();
+    const r = cursedTonight(g);
+    toTurn(g);
+    beastOf(g, r);
+    for (const o of g.residents) if (o !== r) o.alive = false;
+    g.residentsChanged();
+    const w = g.spawnUndead('wraith', r.x + 30, r.y, -1);
+    w.sid = r.sid;
+    g.body.x = r.x + 3000;
+    run(g, 1);
+    expect(w.targetKind === 'resident' && w.targetId === r.id).toBe(false);
+  });
+
   test('獣の姿のまま保存して読み込むと、人へ戻して始める', () => {
     const g = newGame();
     const r = cursedTonight(g);
@@ -242,6 +313,33 @@ describe('人狼：治す・追い出す', () => {
     jumpToDawn(g);
     expect(r.curseDay).toBeUndefined();
     expect(g.home.stock.herb).toBeLessThan(3);
+  });
+
+  test('治ったら、正体が知られた印も消える（また呪われても、知られていない所から始まる）', () => {
+    const g = newGame();
+    const s0 = g.home;
+    const r = adultOf(g, s0)!;
+    r.curseDay = g.clock.day;
+    r.exposedDay = g.clock.day;
+    s0.stock.herb = 5;
+    expect(Werewolf.cure(g, s0, r, null)).toBe(true);
+    expect(r.exposedDay).toBeUndefined();
+  });
+
+  test('追い出した集落は、その者を門で追い返し、行き先にも選ばせない', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s0 = g.settlements.find((o) => o.id !== g.homeSid && !o.fallen)!;
+    const r = adultOf(g, s0)!;
+    Werewolf.banish(g, r, false);
+    expect(r.banishedFrom).toContain(s0.id);
+    // 追い出した集落の柵の内へ、その集落を行き先として着かせる。
+    r.trip!.to = s0.id; r.trip!.tx = s0.x; r.trip!.ty = s0.y;
+    r.x = s0.x; r.y = s0.y + 20; r.path = [];
+    run(g, 0.2);
+    expect(r.sid).toBe(-1);
+    expect(r.trip?.to).not.toBe(s0.id);
   });
 
   test('一度でも変わったら、もう治らない', () => {

@@ -18,7 +18,8 @@ import { spawn } from './undead';
 import * as Residents from './residents';
 import * as Hero from './hero';
 import * as Jobs from './jobs';
-import { startTrip, heroDecides } from './travel';
+import { startTrip, heroDecides, followers, follow } from './travel';
+import { lowerCorpse } from './funeral';
 import { nearestSettlement, chapelOf } from './settlement';
 import { personLabel } from './lines';
 
@@ -104,6 +105,8 @@ export function cure(g: Game, s: Settlement, r: Resident, by: Resident | null): 
   if (s.stock.herb < cost) return false;
   s.stock.herb -= cost;
   r.curseDay = undefined;
+  // 治れば、もう獣ではない（また呪われても、知られていない所から始まる）。
+  r.exposedDay = undefined;
   g.note(r, `${by ? by.name : '司祭'}が薬草を煎じ、獣の呪いを祓った。`);
   g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${by ? by.name : '司祭'}が薬草で${r.name}の呪いを祓った。（薬草 -1）`, 'good', true);
   return true;
@@ -136,6 +139,10 @@ export function update(g: Game, dt: number): void {
       if (!cursed(r) || r.beast != null || r.beastDay === g.clock.day || !turnsOn(r, g.clock.day)) continue;
       if (!here(g, r)) continue; // 遠くの集落・旅の途中は、夜明けに数字で決める
       turn(g, r);
+    }
+    // 人の姿が別の理由（飢えなど）で死んだ獣は消える。
+    if (g.undead.some((u) => u.kind === 'werewolf' && u.deadT <= 0 && !personOf(g, u)?.alive)) {
+      g.undead = g.undead.filter((u) => !(u.kind === 'werewolf' && u.deadT <= 0 && !personOf(g, u)?.alive));
     }
     // 主人公が獣になっている間は、画面が獣を映す。
     const hero = Hero.heroOf(g);
@@ -205,6 +212,9 @@ export function turn(g: Game, r: Resident): Undead {
   g.addFx({ kind: 'dust', x, y, z: 8, life: 0.6 });
   if (isHero) {
     // 主人公は、変わる夜を自分では操れない。画面が暗くなり、夜明けに目を覚ます。
+    // 担いでいた亡骸は下ろし、連れていた人は放す（獣の後をついて歩かせない）。
+    if (k.corpse != null) lowerCorpse(g);
+    for (const o of followers(g)) follow(g, o, false);
     k.inside = PROWLING;
     k.channel = null;
     k.moving = false;
@@ -218,7 +228,8 @@ export function turn(g: Game, r: Resident): Undead {
 /** 戸が内から破られる（家に傷・印が残る。朝、住民の噂になる）。 */
 function clawDoor(g: Game, b: Building): void {
   b.clawedDay = g.clock.day;
-  if (isStanding(b)) damageBuilding(g, b, WOLF.door);
+  // 戸を破った傷で家が壊れたら、中の者は逃げ出す（屍者に破られた時と同じ）。
+  if (isStanding(b) && damageBuilding(g, b, WOLF.door) && b.occupants.length) Residents.evacuate(g, b);
   g.play('door_break', b.doorX, b.doorY, 0.9);
 }
 
@@ -409,8 +420,9 @@ export function fold(g: Game, s: Settlement): void {
     if (u.kind !== 'werewolf' || u.deadT > 0 || u.sid !== s.id) continue;
     const r = personOf(g, u);
     u.deadT = 9;
-    if (!r || !r.alive || r.id === g.heroRid) continue;
+    if (!r || !r.alive) continue;
     unturn(g, r, u, false);
+    if (r.id === g.heroRid) continue; // 主人公は獣のいた所で人に戻る（家には入れない）
     const home = Residents.shelterOf(g, r, s);
     if (home) Residents.enter(g, r, home);
   }

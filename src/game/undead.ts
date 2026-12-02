@@ -22,7 +22,7 @@ import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
 import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
 import { FlowField } from '../world/nav';
-import { WORLD_W, WORLD_H, RAID_RANGE, RING_R } from './constants';
+import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, PROWLING } from './constants';
 import { hurtNpc } from './npc';
 import { resolveRaid } from './life';
 import { blessed } from './character';
@@ -1902,7 +1902,8 @@ function chooseTarget(g: Game, u: Undead): void {
     if (n) { u.targetKind = 'npc'; u.targetId = n.id; return; }
     let best: Resident | null = null, bd = 900;
     for (const r of g.residents) {
-      if (!r.alive || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - u.x) > 900 || !preyOf(u, r)) continue;
+      // 獣の姿で外にいる人狼（人の体はどこにもいない）は狙えない。
+      if (!r.alive || r.id === g.heroRid || r.job === 'knight' || r.inside === PROWLING || Math.abs(r.x - u.x) > 900 || !preyOf(u, r)) continue;
       const d = dist(u.x, u.y, r.x, r.y) + (r.inside != null ? 40 : 0);
       if (d < bd) { bd = d; best = r; }
     }
