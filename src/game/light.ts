@@ -78,11 +78,11 @@ export function lightSources(g: Game): LightSource[] {
     if (altarUp(g, s)) out.push({ x: s.altarX, y: s.altarY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35] });
     else if (s.purified) out.push({ x: s.altarX, y: s.altarY, z: 10, r: 70, flicker: 0.15, warm: 0, power: 0, color: CLEANSED });
   }
-  // 死霊のまとう青紫の光（夜だけ。死霊自身を弱らせはしない）。闇の中で、火の外にいる死霊の居場所が色で分かる。
+  // 死霊のまとう青紫の光：輪郭が光り（描画側）、足元の地面をごく弱く照らす（夜だけ。死霊自身を弱らせはしない）。
   if (g.night)
     for (const u of g.undead) {
       if (u.kind !== 'wraith' || u.deadT > 0 || !near(u.x, u.y)) continue;
-      out.push({ x: u.x, y: u.y, z: 18, r: 48, flicker: 0.3, warm: 0, power: 0, color: SPIRIT, night: true });
+      out.push({ x: u.x, y: u.y, z: 18, r: 26, flicker: 0.3, warm: 0, power: 0, color: SPIRIT, night: true });
     }
   // 特別な場所の灯り：消えない礼拝堂の窓、狼煙、沈んだ宿場の篝火、燻る館（設計書 §17）。
   for (const s of g.world.sites) {

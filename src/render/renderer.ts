@@ -37,8 +37,6 @@ export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 const MINI_MAX = 0.9;
 /** 面の向きで照らす灯りの数の上限（仕上げに渡す。強い物から）。post.ts の MAX_LIGHTS と同じ。 */
 const MAX_SHADE_LIGHTS = 16;
-/** 目が冷たく光る死者と、目の高さ（設計書 §10）。 */
-const EYE_Z: Partial<Record<string, number>> = { skeleton: 27, deadknight: 27, altarlord: 38 };
 import { Camera } from './camera';
 
 
@@ -122,6 +120,8 @@ export class Renderer {
   private ectx: CanvasRenderingContext2D;
   /** 文字の層に後で描く物（体力の棒など）。 */
   private deferred: (() => void)[] = [];
+  /** このコマの、光る層へあとで重ねる絵（人物の光る画素と、死霊の輪郭の光）。 */
+  private emits: { c: HTMLCanvasElement; x: number; y: number; w: number; h: number; a: number; rim: boolean }[] = [];
   /** 今のフレームの灯り（ゆらぐ影に使う）。 */
   private frameLights: LightSource[] = [];
   /** 主人公を隠す物に開ける丸い穴（画面の座標）。この一コマで穴を開けない時は null。 */
@@ -238,6 +238,7 @@ export class Renderer {
     nextLightFrame();
     this.ctx = this.sctx;
     this.deferred.length = 0;
+    this.emits.length = 0;
     const ctx = this.ctx, cam = this.cam;
     this.camStill = Math.abs(cam.angle - (cam.rotIndex * Math.PI) / 4) < 1e-6;
     this.prefetchNow = this.camStill && this.frameNo++ % 20 === 0;
@@ -442,22 +443,14 @@ export class Renderer {
       const s = cam.toScreen(k.x, k.y, 24); // 胸の高さに掲げた松明の炎
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 5, `rgba(255,190,110,${0.55 * dk})`);
     }
-    // 死者の冷たい光：骸骨兵・屍騎士・祭壇の主は目が青白く光り、死霊は体がぼんやり青紫に光る（夜ほど強い）。
-    if (dk > 0.05) {
-      const view = cam.viewRect(20);
-      for (const u of g.undead) {
-        if (u.deadT > 0 || u.x < view.x0 || u.x > view.x1 || u.y < view.y0 || u.y > view.y1) continue;
-        const eye = EYE_Z[u.kind];
-        if (eye) {
-          const s = cam.toScreen(u.x, u.y, eye);
-          blob(s.x * sc, s.y * sc, cam.zoom * sc * 1.3, `rgba(170,215,255,${0.6 * dk})`);
-        } else if (u.kind === 'wraith') {
-          const s = cam.toScreen(u.x, u.y, 16);
-          const pulse = 0.85 + 0.15 * Math.sin(time * 2.3 + u.id);
-          blob(s.x * sc, s.y * sc, cam.zoom * sc * 11, `rgba(120,100,255,${0.24 * dk * pulse})`);
-        }
-      }
+    // 人物の光る画素（目など。モデルの元の色のまま）と、死霊の輪郭の光（設計書 §10）。夜ほど強い。
+    for (const em of this.emits) {
+      const a = em.a * (em.rim ? dk * (0.8 + 0.2 * Math.sin(time * 2.3 + em.x * 0.01)) : 0.3 + 0.7 * dk);
+      if (a <= 0.01) continue;
+      e.globalAlpha = Math.min(1, a);
+      e.drawImage(em.c, em.x * sc, em.y * sc, em.w * sc, em.h * sc);
     }
+    e.globalAlpha = 1;
     for (const st of g.world.sites) {
       if (!altarUp(g, st)) continue;
       const s = cam.toScreen(st.altarX, st.altarY, 10);
@@ -976,7 +969,8 @@ export class Renderer {
     ctx.fillRect(s.x - zz, s.y - 3 * size * zz, zz * 2, 3 * size * zz);
   }
 
-  private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash = false, scale = 1): void {
+  /** rim：輪郭を光らせる色（死霊）。光る画素（目など）と輪郭の光は、光る層へあとで重ねる（drawGlows）。 */
+  private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash = false, scale = 1, rim: [number, number, number] | null = null): void {
     const s = this.cam.toScreen(x, y, z);
     const k = this.cam.zoom * scale;
     const ctx = this.ctx;
@@ -985,6 +979,11 @@ export class Renderer {
     const dx = Math.round(s.x - sp.ax * k), dy = Math.round(s.y - sp.ay * k);
     if (this.normalsOn) this.drawNormal(this.spriteNormal(sp.canvas), dx, dy, sp.canvas.width * k, sp.canvas.height * k, alpha);
     ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
+    if (this.usingPost && ctx === this.sctx) {
+      const w = sp.canvas.width * k, h = sp.canvas.height * k;
+      if (sp.glow) this.emits.push({ c: sp.glow, x: dx, y: dy, w, h, a: alpha, rim: false });
+      if (rim) this.emits.push({ c: rimOf(sp.canvas, rim), x: dx, y: dy, w, h, a: alpha, rim: true });
+    }
     if (flash) {
       ctx.globalCompositeOperation = 'lighter';
       ctx.globalAlpha = 0.5;
@@ -1116,7 +1115,7 @@ export class Renderer {
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
-    this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, u.hurtT > 0, boss?.scale ?? 1);
+    this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, u.hurtT > 0, boss?.scale ?? 1, u.kind === 'wraith' && !dead ? SPIRIT_RIM : null);
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
     const top = z + spriteTop(sp) * (boss?.scale ?? 1) + 3;
     // 起き上がった住民と屍騎士の名札（設計書 §19）。
@@ -1695,9 +1694,35 @@ function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glo
     if (glow && lum > 150) { d[i] = glow[0]; d[i + 1] = glow[1]; d[i + 2] = glow[2]; }
   }
   ctx.putImageData(img, 0, 0);
-  const out: Sprite = { canvas: c, ax: sp.ax, ay: sp.ay };
+  const out: Sprite = { canvas: c, ax: sp.ax, ay: sp.ay, glow: sp.glow };
   m.set(key, out);
   return out;
+}
+
+/** 死霊の輪郭の光の色（青紫）。 */
+const SPIRIT_RIM: [number, number, number] = [150, 128, 255];
+const rims = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+/** 絵の輪郭（外側の縁取りの一周）だけを color で塗った絵。光る層に重ねて、形の縁を光らせる。 */
+function rimOf(src: HTMLCanvasElement, color: [number, number, number]): HTMLCanvasElement {
+  let c = rims.get(src);
+  if (c) return c;
+  const W = src.width, H = src.height;
+  const d = src.getContext('2d')!.getImageData(0, 0, W, H).data;
+  c = document.createElement('canvas');
+  c.width = W; c.height = H;
+  const ctx = c.getContext('2d')!;
+  const img = ctx.createImageData(W, H);
+  const o = img.data;
+  const on = (x: number, y: number) => x >= 0 && y >= 0 && x < W && y < H && d[(x + y * W) * 4 + 3] > 0;
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      if (!on(x, y) || (on(x - 1, y) && on(x + 1, y) && on(x, y - 1) && on(x, y + 1))) continue;
+      const i = (x + y * W) * 4;
+      o[i] = color[0]; o[i + 1] = color[1]; o[i + 2] = color[2]; o[i + 3] = 255;
+    }
+  ctx.putImageData(img, 0, 0);
+  rims.set(src, c);
+  return c;
 }
 
 function paused(dt: number): boolean {

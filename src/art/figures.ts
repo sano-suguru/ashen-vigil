@@ -83,7 +83,7 @@ function figure(base: string, step: number, make: (a: number) => Layer[]): Sprit
 
 /** 何枚かの絵を、足元を揃えて 1 枚にまとめる（足元は最初の絵の原点）。 */
 function compose(layers: Layer[]): Sprite {
-  if (layers.length === 1) return { canvas: layers[0].b.canvas, ax: layers[0].b.ax, ay: layers[0].b.ay };
+  if (layers.length === 1) return { canvas: layers[0].b.canvas, ax: layers[0].b.ax, ay: layers[0].b.ay, glow: layers[0].b.glow };
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const { b, dx, dy } of layers) {
     x0 = Math.min(x0, dx - b.ax); y0 = Math.min(y0, dy - b.ay);
@@ -94,7 +94,15 @@ function compose(layers: Layer[]): Sprite {
   const ctx = cv.getContext('2d')!;
   ctx.imageSmoothingEnabled = false;
   for (const { b, dx, dy } of layers) ctx.drawImage(b.canvas, Math.round(dx - b.ax - x0), Math.round(dy - b.ay - y0));
-  return { canvas: cv, ax: -x0, ay: -y0 };
+  // 光る画素の絵も同じようにまとめる（光る物を持つ層があれば）。
+  let glow: HTMLCanvasElement | undefined;
+  if (layers.some((l) => l.b.glow)) {
+    glow = document.createElement('canvas');
+    glow.width = cv.width; glow.height = cv.height;
+    const gctx = glow.getContext('2d')!;
+    for (const { b, dx, dy } of layers) if (b.glow) gctx.drawImage(b.glow, Math.round(dx - b.ax - x0), Math.round(dy - b.ay - y0));
+  }
+  return { canvas: cv, ax: -x0, ay: -y0, glow };
 }
 
 /** 立体ひとつ（と、軌跡・炎）の層。 */

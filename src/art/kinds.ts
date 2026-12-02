@@ -1,7 +1,7 @@
 // 人物の種類と見た目の型（積み重ねの立体と、ゲームの規則が共に使う）。
 export type Dir = 0 | 1 | 2 | 3;
-/** 描く絵：画像と、足元（地面の中心）が来る画素位置。 */
-export interface Sprite { canvas: HTMLCanvasElement; ax: number; ay: number }
+/** 描く絵：画像と、足元（地面の中心）が来る画素位置。glow は光る画素（目など）だけの絵で、canvas と同じ大きさ。描く時に光る層へ重ねる。 */
+export interface Sprite { canvas: HTMLCanvasElement; ax: number; ay: number; glow?: HTMLCanvasElement }
 export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'knight' | 'none';
 export interface ResidentLook { sex: 'm' | 'f'; age: 'child' | 'adult' | 'elder'; job: Job; hair: number; skin: number; cloth: number }
 export type UndeadKind = 'zombie' | 'skeleton' | 'wraith' | 'altarlord' | 'deadknight' | 'bloated' | 'banner' | 'hanged' | 'horse' | 'dog' | 'crow' | 'cart' | 'bell' | 'worm' | 'tree' | 'beetle' | 'armor';
