@@ -8,7 +8,7 @@
 import type { Game } from './game';
 import type { Corpse, Resident, Settlement, Building, Site, DeedHero } from './types';
 import { dist } from '../core/math';
-import { BUILD_DEFS, GRAVE_SLOTS, isStanding } from './buildings';
+import { BUILD_DEFS, isStanding } from './buildings';
 import { RING_R, RAID_RANGE } from './constants';
 import { REGROW_DAYS } from '../world/world';
 import { JOB_NAMES, personLabel } from './lines';
@@ -23,6 +23,7 @@ import { B_SWAMP } from '../world/terrain';
 import * as Miasma from './miasma';
 import { fullName } from './kin';
 import { tally } from './tally';
+import { graveSlots, burnWood, riseDelay } from './peak';
 
 /** 司祭が一人を弔うのにかかる秒（司祭がいなければ倍）。 */
 export const RITE_SECONDS = 8;
@@ -59,7 +60,7 @@ export function addCorpse(g: Game, r: Resident, infected: boolean): Corpse {
     id: g.id(), rid: r.id, x: b ? b.doorX + g.rng.range(-6, 6) : r.x, y: b ? b.doorY + 4 : r.y,
     sid: s ? s.id : -1,
     // 死んだ後の最初の夜明けを越えた、次の夕暮れ（夜に死んでも昼に死んでも「次の日の夕暮れ」）。
-    riseDay: infected ? g.clock.day : g.clock.day + 1,
+    riseDay: (infected ? g.clock.day : g.clock.day + 1) + riseDelay(s, infected),
     infected: infected || undefined,
   };
   g.corpses.push(c);
@@ -83,11 +84,11 @@ export function graveplots(g: Game, s: Settlement): Building[] {
 
 /** 空きのある墓地（なければ undefined）。 */
 export function freePlot(g: Game, s: Settlement): Building | undefined {
-  return graveplots(g, s).find((b) => (b.graves?.length ?? 0) < GRAVE_SLOTS);
+  return graveplots(g, s).find((b) => (b.graves?.length ?? 0) < graveSlots(s));
 }
 
 export function freeSlots(g: Game, s: Settlement): number {
-  return graveplots(g, s).reduce((n, b) => n + Math.max(0, GRAVE_SLOTS - (b.graves?.length ?? 0)), 0);
+  return graveplots(g, s).reduce((n, b) => n + Math.max(0, graveSlots(s) - (b.graves?.length ?? 0)), 0);
 }
 
 export function ashStele(g: Game, s: Settlement): Building | undefined {
@@ -96,7 +97,7 @@ export function ashStele(g: Game, s: Settlement): Building | undefined {
 
 /** 埋葬か火葬か（司祭の判断）。どちらもできなければ null。 */
 export function riteKind(g: Game, s: Settlement, c: Corpse, priest: boolean): RiteKind | null {
-  const wood = s.stock.wood >= BURN_WOOD;
+  const wood = s.stock.wood >= burnWood(s);
   if (c.infected) return wood ? 'cremation' : null;
   if (priest && freePlot(g, s)) return 'burial';
   return wood ? 'cremation' : null;
@@ -139,7 +140,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
     const gp = freePlot(g, s)!;
     (gp.graves ??= []).push(c.knight ? -1 : c.bones && c.rid < 0 ? -2 : c.rid);
   } else {
-    s.stock.wood -= BURN_WOOD;
+    s.stock.wood -= burnWood(s);
     let st = ashStele(g, s);
     if (!st) {
       st = Village.plan(g, s, 'ashstele') ?? undefined;
@@ -517,7 +518,7 @@ export function graveBody(g: Game, b: Building): string[] {
     const names = (b.names ?? []).map(nameOf).filter(Boolean);
     return [BUILD_DEFS.ashstele.desc, names.length ? `刻まれた名：${names.join('、')}` : 'まだ名は刻まれていない。'];
   }
-  const out = [BUILD_DEFS.graveplot.desc, `区画：${(b.graves ?? []).length}/${GRAVE_SLOTS}`];
+  const out = [BUILD_DEFS.graveplot.desc, `区画：${(b.graves ?? []).length}/${graveSlots(g.settlement(b.sid))}`];
   for (const id of b.graves ?? []) out.push(`† ${epitaph(g, id)}`);
   if (!(b.graves ?? []).length) out.push('まだ誰も眠っていない。');
   return out;

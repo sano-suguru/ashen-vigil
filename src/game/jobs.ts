@@ -17,6 +17,7 @@ import * as Miasma from './miasma';
 import { practice } from './skills';
 import * as Keepsakes from './keepsakes';
 import { die } from './residents';
+import { roleOf, PEAK_FX } from './peak';
 
 /** その集落の、主人公ではない、その務めの大人。 */
 export function workers(g: Game, s: Settlement, job: Job): Resident[] {
@@ -97,7 +98,8 @@ export function belled(g: Game, s: Settlement | undefined): boolean {
 
 /** 感染を治すのに要る薬草（薬師がいれば半分。§26 G）。 */
 export function herbCost(g: Game, s: Settlement): number {
-  return has(g, s, 'herbalist') ? 0.5 : 1;
+  // 施療の頂は、治療がよく効き、薬草が長持ちする（§32）。
+  return (has(g, s, 'herbalist') ? 0.5 : 1) * (roleOf(s) === 'healing' ? PEAK_FX.healHerb : 1);
 }
 
 /** 数字で進める集落の薬師：遠くの沼で薬草を摘み、ときどき帰らない。 */

@@ -20,6 +20,7 @@ import * as Funeral from './funeral';
 import * as Residents from './residents';
 import * as Jobs from './jobs';
 import { Rng } from '../core/rng';
+import { sickSpread } from './peak';
 
 // ---- 年齢の問い ----
 
@@ -165,7 +166,8 @@ export function onDawn(g: Game): void {
     if (r.hidden && r.homeId != null) {
       const mates = g.residents.filter((o) => o.alive && o !== r && o.homeId === r.homeId && o.infectedDay == null);
       const rng = new Rng((g.world.seed ^ r.id * 131) + g.clock.day);
-      if (mates.length && rng.chance(0.15)) {
+      // 穀倉の頂は病が広がりやすく、灰の頂は匿われた感染者から移りにくい（§32）。
+      if (mates.length && rng.chance(0.15 * sickSpread(g.settlement(r.sid)))) {
         const o = mates[rng.int(0, mates.length - 1)];
         Funeral.infect(g, o);
         g.note(o, `匿っていた${r.name}から、感染が移った。`);

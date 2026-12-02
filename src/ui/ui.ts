@@ -8,6 +8,7 @@ import type { Resident, LogEntry } from '../game/types';
 import { clockText, phaseName, calendarText, eraOf } from '../game/time';
 import { yearLabel, settlementAge } from '../game/calendar';
 import { tier, stageLine } from '../game/village';
+import { ROLE_DESC } from '../game/peak';
 import { personLabel } from '../game/lines';
 import { BUILD_DEFS } from '../game/buildings';
 import { WORLD_W, WORLD_H, GRID_W, EXPLORE_W, EXPLORE_H, RING_R, PROWLING } from '../game/constants';
@@ -60,7 +61,7 @@ const GUIDE: [string, string][] = [
   ['穢れ', '穢れは、その土地にたまった弔われない死。黒い地面の広さで濃さが分かり、その上の畑は実らない。穢れが 50 以上の地には祭壇ができ、主と番人が出て、夜に死者が湧く。祭壇は夜ごとに穢れを育てる。'],
   ['浄化', '主を討ったその日のうちに祭壇を砕けば、穢れが 40 減り、死者は湧かなくなる（鎮まりかけ）。残りは骨を弔い（一つ 5）、司祭が清めて（5）、25 を切れば鎮まる。浄化した地は住民が資材を拾い、畑を作り、住み直せる。'],
   ['皆で鎮める', '集落の司祭は、近くの祭壇のない地へ出向いて骨を弔い清める。騎士のいる集落では、その騎士が見張りを率いて近くの弱い祭壇に挑む。騎士がいなくても、「戦う」60 の見張りがいれば挑む。誰が鎮めても、恵みは世界に効く。報いの武具や記録は祭壇の跡に残る。'],
-  ['弔い', '亡骸は司祭が運んで弔う。墓地に空きがあれば埋葬、なければ木材 10 で火葬。感染で死んだ者は必ず焼く。弔わなければ、死んだ後の最初の夜明けを越えた次の夕暮れに、その人の姿のまま起き上がる。'],
+  ['弔い', '亡骸は司祭が運んで弔う。墓地に空きがあれば埋葬、なければ木材 10（灰の郷などでは 15）で火葬。感染で死んだ者は必ず焼く。弔わなければ、死んだ後の最初の夜明けを越えた次の夕暮れに、その人の姿のまま起き上がる。'],
   ['担ぐ', '何も運んでいない時、亡骸を F で担げる。集落の墓地・灰の碑・聖堂のそばで F を押せば下ろし、そこで弔ってもらえる。'],
   ['感染', '屍者に噛まれた者は、約 4 割で感染する。感染した日から数えて三日目の夕暮れに死に、その夜のうちに起き上がる。司祭が薬草を使えば治る。薬草がなければ一度だけ一日延びる。'],
   ['再び穢れる', '弔われずに起き上がった死者は、1200 歩以内の地の穢れを 8 濃くする。集落が落ちれば、その跡は穢れて始まる。祭壇のない地も、穢れが 50 に戻れば祭壇ができる。近くに生きている集落があれば、穢れは日に 1 ずつ引く。'],
@@ -798,7 +799,7 @@ export class UI {
         const sub = el('div', 'chron-line info');
         // 段階は札にせず、文の中の言葉として書く（§32）。ほかの集落は、最後に見た時の段階。
         const now = here ? tier(g, s).index : seen?.stage ?? 0;
-        sub.append(el('span', 'd small', ''), el('span', 'small', `${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome] ?? ''}・${settlementAge(g, s, true)}。${stageLine(s, now)}。${now >= 3 && s.peak ? `${s.peak.why}。${s.peak.honor ? `${s.peak.honor}の名をとって、そう呼ぶ。` : ''}` : ''}`));
+        sub.append(el('span', 'd small', ''), el('span', 'small', `${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome] ?? ''}・${settlementAge(g, s, true)}。${stageLine(s, now)}。${now >= 3 && s.peak ? `${s.peak.why}。${s.peak.honor ? `${s.peak.honor}の名をとって、そう呼ぶ。` : ''}${ROLE_DESC[s.peak.role]}。` : ''}`));
         box.appendChild(sub);
         // 守って倒れた騎士（聖堂の前の剣は三本までだが、手帳には皆を残す。§32）。
         if (s.swords.length) {

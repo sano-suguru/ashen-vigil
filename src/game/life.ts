@@ -12,10 +12,10 @@ import { seasonOf } from './time';
 import * as Village from './village';
 import * as Residents from './residents';
 import * as Npc from './npc';
-import { chapelOf, pickFoundingSpot, updateSeen, beaconNews, canReach } from './settlement';
+import { chapelOf, pickFoundingSpot, updateSeen, beaconNews, innNews, canReach } from './settlement';
 import { foldRaid } from './undead';
 import { forgeWork, smithy, SMITHY_UPGRADE_WORK } from './expedition';
-import { startTrip, spawnWanderer, flee, ruinDawn } from './travel';
+import { startTrip, spawnWanderer, flee, ruinDawn, join } from './travel';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
 import { fledStory } from './records';
@@ -27,6 +27,8 @@ import * as Jobs from './jobs';
 import * as Werewolf from './werewolf';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
+import { sickSpread } from './peak';
+import * as Peak from './peak';
 
 /** 一人ずつ動かす住民の、全体での目安（設計書 §14）。 */
 const DETAIL_CAP = 100;
@@ -289,7 +291,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     if (!victims.length) g.checkFall(s);
   }
   // 生き残った者のうち、噛まれた者は感染することがある。
-  for (const r of pool) if (!victims.includes(r) && r.alive && !r.trip && g.rng.chance(Math.min(0.25, excess * 0.02))) Funeral.infect(g, r);
+  for (const r of pool) if (!victims.includes(r) && r.alive && !r.trip && g.rng.chance(Math.min(0.25, excess * 0.02) * sickSpread(s))) Funeral.infect(g, r);
   const text = `${s.name}が${size === 'large' ? '死者の大きな群れに襲われた' : '夜襲を受けた'}。${lines.join('、')}${lines.length ? '。' : ''}${victims.length ? `${victims.length}人が死んだ。` : ''}`;
   if (lines.length || victims.length) g.report(s, text, 'bad', true);
   for (const r of victims) {
@@ -310,6 +312,9 @@ export function onDawn(g: Game): void {
   }
   const wanderers = g.residents.filter((r) => r.alive && r.trip?.kind === 'wanderer').length;
   beaconNews(g);
+  innNews(g);
+  // 頂が近くの集落に及ぼすこと（§32）：穀倉の食料・墓守が引き受ける亡骸・施療へ運ばれる病人。
+  Peak.onDawn(g, (r, to, how) => join(g, r, to, how), (r) => Funeral.infect(g, r));
   // 誰もいない世界の流れ者と住み直し（§30）。生き残りの集落があれば、今までの流れ者。
   ruinDawn(g);
   if (g.clock.day >= 2 && wanderers < 4 && g.settlements.some((s) => !s.fallen) && g.rng.chance(0.45 * g.world.mods.wandererMul)) spawnWanderer(g);

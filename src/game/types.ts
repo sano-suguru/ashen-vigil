@@ -52,6 +52,8 @@ export interface Building {
   doorY: number;
   /** 破られて建て直した壁（継ぎはぎが残る。§32）。 */
   patched?: boolean;
+  /** 砦の頂で硬くした壁（二度は硬くしない。§32）。 */
+  hard?: boolean;
   /** 墓地に眠る人（住民 ID）。設計書 §19。 */
   graves?: number[];
   /** 灰の碑に名を刻まれた人（住民 ID）。 */

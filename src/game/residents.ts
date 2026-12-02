@@ -29,7 +29,7 @@ import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
-import { choosePeak } from './peak';
+import { choosePeak, roleOf, PEAK_FX, applyPeak } from './peak';
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -1131,7 +1131,7 @@ export function completed(g: Game, b: Building, r: Resident | null): void {
   // 段階が上がった：名札でなく、起きたことの文で知らせる（§32）。
   if (rose != null) {
     // 四の段：頂を一度だけ決める（§32）。
-    if (rose >= 3) choosePeak(g, s);
+    if (rose >= 3) { choosePeak(g, s); applyPeak(g, s); }
     const t = Village.stageRiseText(s, Math.max(0, before), rose);
     g.report(s, `${t.head}。${t.body}`, 'good', true);
     if (s.id === g.homeSid) g.banner = { text: t.head, sub: t.body, t: 0 };
@@ -1410,7 +1410,7 @@ export function births(g: Game, s: Settlement): void {
     const m = g.resident(f.spouseId);
     if (!m || !m.alive) continue;
     if (f.children.some((c) => { const ch = g.resident(c); return ch && ch.age < 2; })) continue;
-    if (!g.rng.chance(0.4)) continue;
+    if (!g.rng.chance(roleOf(s) === 'granary' ? PEAK_FX.granaryBirth : 0.4)) continue; // 穀倉の頂は人が増えやすい（§32）
     const sex = g.rng.chance(0.5) ? 'm' : 'f';
     const home = g.building(f.homeId);
     const baby = g.makeResident(s.id, sex, 0, 'none', 'born', home ? home.doorX : f.x, home ? home.doorY : f.y);
@@ -1439,6 +1439,9 @@ export function assignJobs(g: Game, s: Settlement): void {
     if (count('carpenter') < 1) return 'carpenter';
     // 集落の得意な仕事（設計書 §17）。
     const sp = KIND_JOB[s.kind];
+    // 頂（§32）：大修道院は司祭が多く育ち、砦は見張りに人を多く取られる。
+    if (roleOf(s) === 'abbey' && n >= 5 && count('priest') < PEAK_FX.abbeyPriests) return 'priest';
+    if (roleOf(s) === 'fort' && n >= 4 && count('watchman') < Math.floor(n / 3) + 1) return 'watchman';
     if (sp === 'priest' && n >= 6 && count('priest') < 2) return 'priest';
     if (sp === 'hunter' && n >= 3 && count('hunter') < Math.max(1, Math.floor(n / 4))) return 'hunter';
     if (sp === 'farmer' && n >= 4 && count('farmer') < Math.ceil(n / 3)) return 'farmer';

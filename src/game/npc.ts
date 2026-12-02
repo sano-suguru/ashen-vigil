@@ -23,6 +23,7 @@ import { CHAPEL_GEAR, knightsOf, oathRoom, swornCount, swearerBlocker } from './
 import * as Residents from './residents';
 import * as Hero from './hero';
 import * as Werewolf from './werewolf';
+import * as Peak from './peak';
 
 const NAMES = ['ヴァルト', 'ラーデグンデ', 'ゼーバルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
@@ -504,7 +505,10 @@ export function ritual(g: Game): void {
 export function armKnights(g: Game): void {
   for (const n of g.npcs) {
     if (n.gone) continue;
-    const s = g.settlement(n.sid);
+    const own = g.settlement(n.sid);
+    if (!own || own.fallen) continue;
+    // 自分の集落に鍛冶場がなければ、近くの鍛冶の町に頼みに行く（§32）。
+    const s = smithy(g, own) && hasBlacksmith(g, own) ? own : Peak.forgeTownFor(g, own);
     if (!s || s.fallen || s.forge || !smithy(g, s) || !hasBlacksmith(g, s)) continue;
     // 主人公の頼みを待たせないよう、主人公の集落では打たない。
     if (s.id === g.homeSid) continue;
@@ -517,7 +521,7 @@ export function armKnights(g: Game): void {
       if (s.stock.iron < iron + 6) continue;
       s.stock.iron -= iron;
       s.forge = { npc: n.id, slot, level, t: 0, total: Math.round(FORGE_TIME * forgeMul(s).time) };
-      g.report(s, `${s.name}の鍛冶屋が、騎士${n.name}の${def.name}を打ち始めた。`, 'info');
+      g.report(s, s === own ? `${s.name}の鍛冶屋が、騎士${n.name}の${def.name}を打ち始めた。` : `${own.name}の騎士${n.name}が${s.name}の鍛冶屋を訪ね、${def.name}を頼んだ。`, 'info');
       break;
     }
   }

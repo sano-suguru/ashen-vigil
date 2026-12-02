@@ -23,6 +23,8 @@ import * as Miasma from './miasma';
 import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import { tally } from './tally';
+import * as Peak from './peak';
+import { infect } from './funeral';
 
 /** 一度に連れていける人数（設計書 §14）。 */
 export const FOLLOW_MAX = 3;
@@ -77,6 +79,11 @@ function retarget(g: Game, r: Resident, to: Settlement): void {
 export function join(g: Game, r: Resident, s: Settlement, how: string): void {
   const t = r.trip;
   if (t && t.kind !== 'pioneer') tally(s, 'joined');
+  // 宿場の頂の代償：感染した流れ者や、呪われた者も紛れ込む（§32）。
+  if (t?.kind === 'wanderer' && Peak.roleOf(s) === 'inn' && r.alive) {
+    if (r.infectedDay == null && g.rng.chance(Peak.PEAK_FX.innSick)) infect(g, r);
+    else if (g.rng.chance(Peak.PEAK_FX.innCurse)) Werewolf.curse(g, r);
+  }
   Residents.leave(g, r);
   r.sid = s.id;
   r.trip = null;
@@ -329,7 +336,12 @@ function makeWanderer(g: Game, x: number, y: number, minAge: number, maxAge: num
 export function spawnWanderer(g: Game): Resident | null {
   const living = g.settlements.filter((s) => !s.fallen);
   if (!living.length) return null;
-  const to = g.rng.pick(living);
+  // 宿場の頂は、流れ者がよく目指す（§32）。
+  const ws = living.map((s) => Peak.wanderWeight(s));
+  let pick = g.rng.next() * ws.reduce((a, b) => a + b, 0);
+  let ti = 0;
+  while (ti < living.length - 1 && (pick -= ws[ti]) > 0) ti++;
+  const to = living[ti];
   for (let t = 0; t < 30; t++) {
     const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(900, 1700);
     const x = to.x + Math.cos(a) * d, y = to.y + Math.sin(a) * d * 0.7;

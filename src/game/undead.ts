@@ -33,6 +33,7 @@ import * as Funeral from './funeral';
 import { altarUp } from './miasma';
 import * as Werewolf from './werewolf';
 import * as Keepsakes from './keepsakes';
+import * as Peak from './peak';
 
 interface UStat {
   name: string;
@@ -272,10 +273,15 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   // 鐘の音は死者も寄せる（§26 G）。
   if (s.belledDay === g.clock.day) mul *= 1.1;
   // 前の晩か昨晩に人を失った集落には、大きな群れは来ず、襲撃も和らぐ（§15 の 6：緊張と休みの波）。
+  // 頂（§32）：砦は小さな群れが寄りつかない代わりに、来る時は大きな群れ。鍛冶の夜の炉の火は死者を寄せる。
+  const role = Peak.roleOf(s);
+  let quiet = pQuiet;
+  if (role === 'fort' && age > 2) { quiet = Peak.PEAK_FX.fortQuiet; large *= Peak.PEAK_FX.fortLarge; }
+  if (role === 'forge') mul *= Peak.PEAK_FX.forgeRaid;
   if (s.lossDay != null && g.clock.day - s.lossDay <= 1) { mul *= 0.6; large = 0; }
-  large = Math.min(0.4, large);
+  large = Math.min(role === 'fort' ? 0.5 : 0.4, large);
   const r = g.rng.next();
-  const size: RaidSize = r < large ? 'large' : r < large + pQuiet ? 'quiet' : 'normal';
+  const size: RaidSize = r < large ? 'large' : r < large + quiet ? 'quiet' : 'normal';
   return { budget: Math.floor(base * popF * SIZE_MUL[size] * mul), size };
 }
 
@@ -348,6 +354,8 @@ export function spawnPlan(g: Game, s: Settlement, site?: { biome?: number }): Un
   // 沼から来る群れには死霊が、古戦場から来る群れには骸骨兵が多い。灯りの恵みがあれば死霊は入りにくい（設計書 §17）。
   let pW = 0.2 * mods.wraithMul * (site?.biome === B_SWAMP ? 1.8 : 1);
   if (blessed(g, s, 'lamp')) pW *= 0.15;
+  // 大修道院には、穢れに惹かれる死霊が多く来る（§32）。
+  if (Peak.roleOf(s) === 'abbey') pW *= Peak.PEAK_FX.abbeyWraith;
   const pS = 0.25 * mods.skeletonMul * (site?.biome === B_BATTLE ? 2 : 1);
   if (age >= 6 - mods.earlyWraith && r < Math.min(0.6, pW)) return 'wraith';
   if (age >= 4 - mods.earlySkeleton && r < Math.min(0.85, Math.min(0.6, pW) + pS)) return 'skeleton';

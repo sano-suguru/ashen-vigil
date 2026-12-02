@@ -18,6 +18,7 @@ import * as Npc from './npc';
 import { swornCount } from './oath';
 import * as Funeral from './funeral';
 import { altarUp, FALL_ADD } from './miasma';
+import { roleOf } from './peak';
 
 export function chapelOf(g: Game, s: Settlement | undefined): Building | undefined {
   if (!s) return undefined;
@@ -86,6 +87,13 @@ export function beaconNews(g: Game): void {
   for (const s of g.settlements) {
     if (blessed(g, s, 'beacon', BEACON_R)) s.seen = snapshot(g, s);
   }
+}
+
+/** 宿場の頂の恵み：主人公の暮らす集落が宿場なら、旅人の話で、遠くの集落の様子が毎朝手帳に届く（§32）。 */
+export function innNews(g: Game): void {
+  const home = g.settlement(g.homeSid);
+  if (!home || home.fallen || roleOf(home) !== 'inn') return;
+  for (const s of g.settlements) if (s !== home && (s.seen || !s.fallen)) s.seen = { ...snapshot(g, s), heard: true };
 }
 
 /** 滅んだ町の名を借りる近さ（町の跡のすぐそば。§32）。 */

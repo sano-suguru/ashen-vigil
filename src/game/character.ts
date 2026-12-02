@@ -6,7 +6,7 @@ import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../world/terrain';
 import type { SettlementKind } from '../world/names';
-import { stageNameOf } from './peak';
+import { stageNameOf, roleOf, PEAK_FX, farmMul, ROLE_LINES } from './peak';
 import type { BlessingId } from '../world/specials';
 import { townYearName, type TownKind } from '../world/history';
 
@@ -97,6 +97,8 @@ export function workMul(g: Game, s: Settlement, w: Work): number {
       if (b === B_ASH) m *= 0.5;
       if (s.kind === 'farm') m *= 1.3;
       m *= mods.farmMul;
+      // 灰の頂は煤で、大修道院は人手が足りず、実りが少し落ちる（§32）。
+      m *= farmMul(s);
       break;
     case 'wood':
       if (b === B_FOREST) m *= 1.2;
@@ -127,12 +129,16 @@ export function workMul(g: Game, s: Settlement, w: Work): number {
 
 /** 冬に食べる量の倍率（高地は冬が厳しい）。 */
 export function winterHunger(s: Settlement | undefined): number {
-  return s && s.biome === B_HIGH ? 1.4 : 1;
+  // 穀倉の頂は、蓄えが冬に減りにくい（§32）。
+  return (s && s.biome === B_HIGH ? 1.4 : 1) * (roleOf(s) === 'granary' ? PEAK_FX.granaryWinter : 1);
 }
 
 /** 鍛冶の早さと鉄の倍率（鉄掘りの野営地は鍛冶が得意）。 */
 export function forgeMul(s: Settlement): { time: number; iron: number } {
-  return s.kind === 'ironcamp' ? { time: 1 / 1.3, iron: 0.8 } : { time: 1, iron: 1 };
+  const k = s.kind === 'ironcamp' ? { time: 1 / 1.3, iron: 0.8 } : { time: 1, iron: 1 };
+  // 鍛冶の頂は、少ない鉄で早く打つ（§32）。
+  if (roleOf(s) === 'forge') return { time: k.time * PEAK_FX.forgeTime, iron: k.iron * PEAK_FX.forgeIron };
+  return k;
 }
 
 /** 動物の多さ（土地と世界の性格と恵み）。 */
@@ -167,5 +173,8 @@ export function localLines(g: Game, s: Settlement | undefined): string[] {
   if (now > first) out.push(`${stageNameOf(s, first)}だった頃を思えば、ここも${stageNameOf(s, now)}と呼べるようになった。`);
   const near = g.settlements.filter((o) => o !== s && !o.fallen && reached(o) > (o.stages[0]?.i ?? 0)).sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
   if (near) out.push(`${near.name}は、もう${stageNameOf(near, reached(near))}と呼べるほどだそうだ。`);
+  // 頂の集落の言葉（§32）。
+  const role = roleOf(s);
+  if (role) out.push(...ROLE_LINES[role]);
   return out;
 }

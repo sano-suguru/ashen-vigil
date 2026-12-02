@@ -18,6 +18,7 @@ import * as Hero from './hero';
 import { skill } from './skills';
 import { JOB_NAMES } from './lines';
 import { tally, work } from './tally';
+import { roleOf, PEAK_FX } from './peak';
 
 export const MIASMA_MAX = 100;
 /** これ以上で祭壇ができる。 */
@@ -336,7 +337,7 @@ export function cleanse(g: Game, s: Site, by: Resident | null): void {
 /** 司祭が出向く場所：集落から 900 以内で、祭壇がなく、穢れが残る場所（濃い順）。 */
 export function cleanseTarget(g: Game, s: Settlement, except: Set<number> = new Set()): Site | undefined {
   return g.world.sites
-    .filter((o) => !altarUp(g, o) && !except.has(o.id) && miasma(g, o) > 0 && !owned(g, o) && dist(o.x, o.y, s.x, s.y) < REACH_R)
+    .filter((o) => !altarUp(g, o) && !except.has(o.id) && miasma(g, o) > 0 && !owned(g, o) && dist(o.x, o.y, s.x, s.y) < REACH_R * (roleOf(s) === 'abbey' ? PEAK_FX.abbeyReach : 1))
     .sort((a, b) => miasma(g, b) + bonesOf(g, b).length * 3 - (miasma(g, a) + bonesOf(g, a).length * 3))[0];
 }
 
@@ -347,7 +348,8 @@ export function abstractCleanse(g: Game, s: Settlement): void {
   if (!priests.length || g.clock.t < 60) return;
   s.cleanseDay = g.clock.day;
   const used = new Set<number>();
-  for (const p of priests.slice(0, 2)) {
+  // 大修道院の司祭は、より多く出向く（§32）。
+  for (const p of priests.slice(0, roleOf(s) === 'abbey' ? PEAK_FX.abbeyPriests : 2)) {
     const site = cleanseTarget(g, s, used);
     if (!site) break;
     used.add(site.id);

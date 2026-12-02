@@ -42,6 +42,7 @@ import * as Werewolf from './werewolf';
 import { IRON_PER_PILE } from '../world/world';
 import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
+import * as Peak from './peak';
 
 export interface Fx {
   kind: 'slash' | 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud' | 'gas';
@@ -78,7 +79,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 
 export interface SaveData {
   version: number;
@@ -446,6 +447,8 @@ export class Game {
       ring, occupants: [], doorX: x, doorY: y + def.d / 2 + 6,
     };
     if (type === 'farm') b.growth = 0;
+    // 砦の頂の壁は硬い（§32）。
+    Peak.hardenWall(s, b);
     if (isWall(type)) {
       b.doorX = x;
       b.doorY = y;
