@@ -9,7 +9,7 @@ import * as UndeadSys from '../../src/game/undead';
 import { isGate } from '../../src/game/buildings';
 import { findTarget, promptText, toggleGate } from '../../src/interact';
 import { N_FREE, N_GATE } from '../../src/world/world';
-import { cellCenter } from '../../src/world/nav';
+import { cellCenter, wallBetween } from '../../src/world/nav';
 import * as Residents from '../../src/game/residents';
 import { ringR } from '../../src/game/ring';
 import { addAdults, fencedOf, knightOf, jumpToDawn, jumpToDusk, newGame, noRaids, reload, run, teleport, toDay, walk } from '../helpers/game';
@@ -332,10 +332,13 @@ describe('門の開け閉め（§31）', () => {
     u.hp = 1e6;
     let opened = false, hitThrough = false;
     const hp0 = u.hp;
+    let last = u.hp;
     run(g, 10, {
       each: () => {
         if (g.gateAjar.has(b.id)) opened = true;
-        if (!opened && u.hp < hp0) hitThrough = true;
+        // 傷を負ったこのコマに、騎士と屍者の間に柵か閉じた門があれば、壁越しに斬ったことになる。
+        if (u.hp < last && wallBetween(g.world, n.x, n.y, u.x, u.y)) hitThrough = true;
+        last = u.hp;
       },
       until: () => u.hp < hp0,
     });

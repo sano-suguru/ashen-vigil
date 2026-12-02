@@ -263,18 +263,16 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
  */
 export function mustKnock(g: Game, b: Building): boolean {
   if (b.open) return false;
-  const s = g.settlement(b.sid);
-  if (!s || s.fallen || g.rOf(s).length === 0) return false;
-  return Gate.outside(g, b, g.body.x, g.body.y);
+  return Gate.openable(g, b) && Gate.outside(g, b, g.body.x, g.body.y);
 }
 
 /** 門を開ける・閉める・叩く（§31）。夜に開ければ、閉めるまでアンデッドも通れる。 */
 export function toggleGate(g: Game, b: Building): string {
   if (mustKnock(g, b)) {
-    if (Gate.passableNow(g, b) || Gate.called(g, b)) { Gate.call(g, b); return '門の内で、閂の外れる音がする。'; }
+    if (Gate.passableNow(g, b)) { Gate.call(g, b); return '門は少し開いている。通るまで開けておいてくれる。'; }
+    if (Gate.called(g, b)) return '門の内で、閂の外れる音がする。';
     g.play('wall_hit', b.x, b.y, 0.5);
-    Gate.call(g, b);
-    return '門を叩いた。見張りが閂を外し、少しだけ開けて通してくれる。';
+    return Gate.call(g, b) ? '門を叩いた。見張りが閂を外し、少しだけ開けて通してくれる。' : '門を叩いた。応える者はいない。';
   }
   const open = !b.open;
   Gate.setOpen(g, b, open);

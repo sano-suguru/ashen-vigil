@@ -119,8 +119,14 @@ export function sync(g: Game, b: Building): void {
     g.gateOpening.add(b.id);
     return;
   }
+  if (now === false) {
+    g.gatePending.delete(b.id);
+    // 開き切る前に閉めた：戸は開きかけから合わさる（升目はまだ閉じたまま）。
+    const sw = g.gateSwing.get(b.id);
+    if (g.gateOpening.delete(b.id) && sw && sw.t > 0) g.play(sw.kind === 'open' ? 'gate_shut' : 'gate_latch', b.x, b.y);
+    return;
+  }
   g.gateOpening.delete(b.id);
-  if (now === false) { g.gatePending.delete(b.id); return; }
   if (occupied(g, g.gateCells.get(b.id)!)) { g.gatePending.add(b.id); return; }
   g.gatePending.delete(b.id);
   write(g, b, false);
@@ -214,7 +220,7 @@ export function knock(g: Game, id: number): void {
 }
 
 /** その門を開けられる者がいるか（落ちていない集落に、生きている住民がいる）。 */
-function openable(g: Game, b: Building): boolean {
+export function openable(g: Game, b: Building): boolean {
   const s = g.settlement(b.sid);
   return !!s && !s.fallen && g.rOf(s).length > 0;
 }

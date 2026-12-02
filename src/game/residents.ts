@@ -3,7 +3,9 @@ import type { Game } from './game';
 import type { Resident, Task, TaskKind, Building, Resource, Settlement } from './types';
 import type { Job } from '../art/kinds';
 import { dist, angleDiff } from '../core/math';
-import { findPath, cellCenter, residentPassable, standCell, wallBetween } from '../world/nav';
+import { findPath, cellCenter, residentPassable, standCell, wallBetween as wallBetween_ } from '../world/nav';
+/** 見張りが毎コマ近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
+const wallBetween = wallBetween_;
 import * as Gate from './gate';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { chooseConstruction, repairCost } from './village';

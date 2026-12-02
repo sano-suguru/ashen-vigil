@@ -5,7 +5,9 @@ import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight, Corps
 import type { UndeadKind, UndeadVariant } from '../art/kinds';
 import { dist, segDist, angleDiff } from '../core/math';
 import { N_FREE, N_WALL, N_GATE } from '../world/world';
-import { cellCenter, wallBetween } from '../world/nav';
+import { cellCenter, wallBetween as wallBetween_ } from '../world/nav';
+/** 毎コマ一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
+const wallBetween = wallBetween_;
 import { isStanding, isWall, BUILD_DEFS, bodyDist } from './buildings';
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
