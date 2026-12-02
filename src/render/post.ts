@@ -29,6 +29,8 @@ export interface PostParams {
   /** 太陽へ向かう向き（画面の右・手前・上）と、面の向きで明暗をつける強さ（昼ほど強い。0 ならかけない）。 */
   sun: [number, number, number];
   sunK: number;
+  /** 昼の色調の強さ 0..1（昼ほど強く、夜は 0）。寒暖を分け、明暗を締める。 */
+  grade: number;
 }
 
 const MAX_TAINT = 6;
@@ -86,7 +88,7 @@ const FS: Record<string, string> = {
     }`,
   final: `precision mediump float; varying vec2 uv;
     uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir;
-    uniform float mini, dk, time, fogK, flash, moon, sunK;
+    uniform float mini, dk, time, fogK, flash, moon, sunK, grade;
     uniform vec3 sun;
     uniform vec3 amb;
     uniform vec3 fogDay;
@@ -157,6 +159,12 @@ const FS: Record<string, string> = {
       float l = dot(c, vec3(0.299, 0.587, 0.114));
       c = mix(vec3(l), c, 0.86);
       c += mix(vec3(-0.01, 0.01, 0.05), vec3(0.03, 0.012, -0.03), smoothstep(0.1, 0.7, l)) * (0.5 + 0.6 * dk);
+      // 昼の色調（灰茶色に濁った昼を絞る）：暗い所と日陰は青緑へ、明るい所と日向は暖色へ分け、明暗を締める。
+      if (grade > 0.) {
+        float gl = dot(c, vec3(0.299, 0.587, 0.114));
+        c *= mix(vec3(1.), mix(vec3(0.86, 0.97, 1.1), vec3(1.08, 1.0, 0.84), smoothstep(0.15, 0.6, gl)), grade);
+        c = max(mix(c, (c - 0.5) * 1.18 + 0.48, grade), 0.);
+      }
       c = c / (1. + max(c - 1., 0.));
       c = mix(c, c * c * (3. - 2. * c), 0.22);
       // 周辺を暗く。ごく薄い粒。
@@ -328,7 +336,7 @@ export class Post {
     this.pass('ldir', ld, {}, { res: [W, H], la, lb });
     this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ld.tex }, {
       amb: p.amb,
-      flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, mini: p.mini, dk: p.dk, time: p.time % 1000, fogK: p.fog,
+      flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, mini: p.mini, dk: p.dk, time: p.time % 1000, fogK: p.fog,
       fogDay: p.fogDay, camOff: [p.camX, p.camY], res: [W, H], taint,
     });
   }
