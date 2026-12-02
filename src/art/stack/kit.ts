@@ -26,7 +26,7 @@ export interface Mat {
   r: Ramp;
   /** 光の当たり方によらない色（目・暗い穴）。 */
   flat?: number;
-  /** 光る（夜でも暗くならない物。焼いた絵の glow に入り、描く時に光る層へ重ねる。目など）。 */
+  /** 光る（夜でも暗くならない物。今は flat と同じ扱い）。 */
   glow?: boolean;
   /** 半ば透ける（市松の網目で描く。振りの軌跡など）。 */
   dither?: boolean;
@@ -166,8 +166,7 @@ export const lerp3 = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t,
 // 焼き込み
 // ---------------------------------------------------------------------------------------------
 
-/** glow：光る材質の画素だけの絵（canvas と同じ大きさ。なければ省く）。 */
-export interface Baked { canvas: HTMLCanvasElement; ax: number; ay: number; ppu: number; glow?: HTMLCanvasElement }
+export interface Baked { canvas: HTMLCanvasElement; ax: number; ay: number; ppu: number }
 const bcache = new Map<string, Baked>();
 /** 焼いた絵を覚えておく数（ゲームでは 16 方向 × 姿 × 人物の種類ぶん要る）。 */
 const MAX_BAKED = 3000;
@@ -186,8 +185,6 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
   const col = new Uint32Array(W * H);
   const dep = new Float32Array(W * H).fill(-1e9);
   const idx = new Int32Array(W * H).fill(-1);
-  // 光る材質の画素か（目など。描く時に光る層へ重ねる）。
-  const glowPx = new Uint8Array(W * H);
   const L = norm([-0.62, 0.3, 0.72]);
   const lm: V3 = [L[0] * c + L[1] * s, -L[0] * s + L[1] * c, L[2]];
   const cosE = Math.sqrt(1 - SQ * SQ);
@@ -239,7 +236,6 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
         const vv = (mx + 0.5 - hw) * s + (my + 0.5 - hd) * c;
         const p = X + Y * W;
         col[p] = lit[at]; dep[p] = (vv * cosE + (z + 0.5) * SQ) / m.r; idx[p] = at;
-        glowPx[p] = m.mats[m.mat[at]].glow ? 1 : 0;
       }
     }
   }
@@ -255,7 +251,6 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
     if (dep[p] - fd > 1.2) continue;
     const def = m.mats[f.mat];
     col[p] = rgba(def.flat ?? def.r[3]);
-    glowPx[p] = def.glow ? 1 : 0;
   }
 
   // 内側の線：別の部位が手前にある境目の、奥側の画素を深い陰にする。
@@ -300,18 +295,7 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
   const img = ctx.createImageData(W, H);
   img.data.set(new Uint8ClampedArray(col.buffer));
   ctx.putImageData(img, 0, 0);
-  const b: Baked = { canvas: cv, ax, ay, ppu: m.r };
-  if (glowPx.some((v) => v === 1)) {
-    const gc = new Uint32Array(W * H);
-    for (let i = 0; i < gc.length; i++) if (glowPx[i] && col[i]) gc[i] = col[i];
-    const gcv = document.createElement('canvas');
-    gcv.width = W; gcv.height = H;
-    const gctx = gcv.getContext('2d')!;
-    const gimg = gctx.createImageData(W, H);
-    gimg.data.set(new Uint8ClampedArray(gc.buffer));
-    gctx.putImageData(gimg, 0, 0);
-    b.glow = gcv;
-  }
+  const b = { canvas: cv, ax, ay, ppu: m.r };
   bcache.set(ck, b);
   if (bcache.size > MAX_BAKED) bcache.delete(bcache.keys().next().value!); // いちばん長く使っていない物を捨てる
   return b;
