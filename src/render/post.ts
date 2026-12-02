@@ -26,6 +26,9 @@ export interface PostParams {
   flash: number;
   /** 月の光の強さ 0..1（晴れた夜ほど強い）。左上を向いた面だけを薄い青で照らす。 */
   moon: number;
+  /** 太陽へ向かう向き（画面の右・手前・上）と、面の向きで明暗をつける強さ（昼ほど強い。0 ならかけない）。 */
+  sun: [number, number, number];
+  sunK: number;
 }
 
 const MAX_TAINT = 6;
@@ -83,7 +86,8 @@ const FS: Record<string, string> = {
     }`,
   final: `precision mediump float; varying vec2 uv;
     uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir;
-    uniform float mini, dk, time, fogK, flash, moon;
+    uniform float mini, dk, time, fogK, flash, moon, sunK;
+    uniform vec3 sun;
     uniform vec3 amb;
     uniform vec3 fogDay;
     uniform vec2 camOff, res;
@@ -112,6 +116,12 @@ const FS: Record<string, string> = {
       if (moon > 0. && !isFigure(N)) {
         vec3 M = vec3(-0.85, 0., 0.52);
         lit += vec3(0.16, 0.21, 0.42) * max(dot(N, M) - M.z * N.z, 0.) * moon;
+      }
+      // 昼の光：日に向いた面は明るく、背を向けた面は暗く空の青みに（地面と同じ向きの所は変えない）。人物は絵に光が描いてあるのでかけない。
+      if (sunK > 0. && !isFigure(N)) {
+        float ds = dot(N, sun) - sun.z * N.z;
+        lit *= 1. + sunK * ds * (ds > 0. ? 1. : 0.6);
+        if (ds < 0.) lit *= mix(vec3(1.), vec3(0.86, 0.93, 1.08), clamp(-ds * sunK * 1.6, 0., 1.));
       }
       // 人物の縁の光：人物の画素で、灯りの側（夜は月の側＝左上も）の隣が人物でなければ、縁として明るくする。
       if (isFigure(N)) {
@@ -318,7 +328,7 @@ export class Post {
     this.pass('ldir', ld, {}, { res: [W, H], la, lb });
     this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ld.tex }, {
       amb: p.amb,
-      flash: p.flash, moon: p.moon, mini: p.mini, dk: p.dk, time: p.time % 1000, fogK: p.fog,
+      flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, mini: p.mini, dk: p.dk, time: p.time % 1000, fogK: p.fog,
       fogDay: p.fogDay, camOff: [p.camX, p.camY], res: [W, H], taint,
     });
   }
