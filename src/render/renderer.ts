@@ -37,8 +37,6 @@ export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 const MINI_MAX = 0.9;
 /** 面の向きで照らす灯りの数の上限（仕上げに渡す。強い物から）。post.ts の MAX_LIGHTS と同じ。 */
 const MAX_SHADE_LIGHTS = 16;
-/** 目が冷たく光る死者と、目の高さ（設計書 §10）。 */
-const EYE_Z: Partial<Record<string, number>> = { skeleton: 27, deadknight: 27, altarlord: 38 };
 import { Camera } from './camera';
 
 
@@ -441,22 +439,6 @@ export class Renderer {
     if (!k.dead && k.offhand === 'torch' && dk > 0.05) {
       const s = cam.toScreen(k.x, k.y, 24); // 胸の高さに掲げた松明の炎
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 5, `rgba(255,190,110,${0.55 * dk})`);
-    }
-    // 死者の冷たい光：骸骨兵・屍騎士・祭壇の主は目が青白く光り、死霊は体がぼんやり青紫に光る（夜ほど強い）。
-    if (dk > 0.05) {
-      const view = cam.viewRect(20);
-      for (const u of g.undead) {
-        if (u.deadT > 0 || u.x < view.x0 || u.x > view.x1 || u.y < view.y0 || u.y > view.y1) continue;
-        const eye = EYE_Z[u.kind];
-        if (eye) {
-          const s = cam.toScreen(u.x, u.y, eye);
-          blob(s.x * sc, s.y * sc, cam.zoom * sc * 1.3, `rgba(170,215,255,${0.6 * dk})`);
-        } else if (u.kind === 'wraith') {
-          const s = cam.toScreen(u.x, u.y, 16);
-          const pulse = 0.85 + 0.15 * Math.sin(time * 2.3 + u.id);
-          blob(s.x * sc, s.y * sc, cam.zoom * sc * 11, `rgba(120,100,255,${0.24 * dk * pulse})`);
-        }
-      }
     }
     for (const st of g.world.sites) {
       if (!altarUp(g, st)) continue;

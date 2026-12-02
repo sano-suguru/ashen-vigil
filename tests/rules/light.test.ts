@@ -1,12 +1,12 @@
-// 灯りの色：暖色は人の火（死霊を弱らせる）、寒色と異様な色は死者と穢れ（弱らせない）。設計書 §10。
+// 灯りの色：色は光る物ごとに選び、死霊を弱らせるかも光る物ごとに決める。設計書 §10。
 import { describe, expect, test } from 'vitest';
 import { lightSources, lightAt, nextLightFrame } from '../../src/game/light';
-import { newGame, run, toDusk, toDay, emptyWorld } from '../helpers/game';
+import { newGame, run, toDusk, emptyWorld } from '../helpers/game';
 
 const fresh = (g: Parameters<typeof lightSources>[0]) => { nextLightFrame(); return lightSources(g); };
 
-describe('死者の冷たい光', () => {
-  test('死霊は夜だけ青紫に光り、その光は死霊を弱らせない', () => {
+describe('死者は光の源にならない', () => {
+  test('夜の死霊は灯りを出さない（ユーザーと決めた：光らせない方が自然だった）', () => {
     const g = newGame();
     emptyWorld(g, true);
     toDusk(g);
@@ -14,18 +14,8 @@ describe('死者の冷たい光', () => {
     const x = g.home.x + 900, y = g.home.y;
     const w = g.spawnUndead('wraith', x, y, 0);
     g.body.x = x + 300; g.body.y = y;
-    const l = fresh(g).find((o) => o.x === w.x && o.y === w.y);
-    expect(l).toBeDefined();
-    expect(l!.power).toBe(0);
-    expect(l!.color![2]).toBeGreaterThan(l!.color![0]); // 青が勝つ
+    expect(fresh(g).some((o) => Math.hypot(o.x - w.x, o.y - w.y) < 1)).toBe(false);
     expect(lightAt(g, w.x, w.y)).toBe(0);
-  });
-
-  test('昼の死霊は光らない', () => {
-    const g = newGame();
-    toDay(g);
-    const w = g.spawnUndead('wraith', g.home.x + 900, g.home.y, 0);
-    expect(fresh(g).some((o) => o.x === w.x && o.y === w.y)).toBe(false);
   });
 });
 

@@ -24,11 +24,9 @@ export interface LightSource {
   night?: boolean;
 }
 
-// 灯りの色（設計書 §10）：暖色は人の火（守り）、寒色と異様な色は死者と穢れ。祈りの灯りは金色。
+// 灯りの色（設計書 §10）：色は光る物ごとに選ぶ。人の火は橙、祈りの灯りは金色、浄めた祭壇は青白。
 /** 聖堂と消えない礼拝堂の、蝋燭の金色。 */
 const PRAYER: [number, number, number] = [1, 0.8, 0.42];
-/** 死霊のまとう青紫の光。 */
-const SPIRIT: [number, number, number] = [0.5, 0.42, 1];
 /** 浄めた祭壇に残る、静かな青白い光。 */
 const CLEANSED: [number, number, number] = [0.66, 0.82, 1];
 
@@ -78,12 +76,6 @@ export function lightSources(g: Game): LightSource[] {
     if (altarUp(g, s)) out.push({ x: s.altarX, y: s.altarY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35] });
     else if (s.purified) out.push({ x: s.altarX, y: s.altarY, z: 10, r: 70, flicker: 0.15, warm: 0, power: 0, color: CLEANSED });
   }
-  // 死霊のまとう青紫の光（夜だけ。死霊自身を弱らせはしない）。闇の中で、火の外にいる死霊の居場所が色で分かる。
-  if (g.night)
-    for (const u of g.undead) {
-      if (u.kind !== 'wraith' || u.deadT > 0 || !near(u.x, u.y)) continue;
-      out.push({ x: u.x, y: u.y, z: 18, r: 48, flicker: 0.3, warm: 0, power: 0, color: SPIRIT, night: true });
-    }
   // 特別な場所の灯り：消えない礼拝堂の窓、狼煙、沈んだ宿場の篝火、燻る館（設計書 §17）。
   for (const s of g.world.sites) {
     if (!s.special || !near(s.x, s.y)) continue;
