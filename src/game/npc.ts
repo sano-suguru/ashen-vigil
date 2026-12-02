@@ -23,7 +23,7 @@ import { CHAPEL_GEAR, knightsOf, oathRoom, swornCount, swearerBlocker } from './
 import * as Residents from './residents';
 import * as Hero from './hero';
 
-const NAMES = ['ヴァルト', 'ギーゼラ', 'エックハルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
+const NAMES = ['ヴァルト', 'ラーデグンデ', 'エックハルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
 const DAMAGE = 34;
 const REACH = 30;

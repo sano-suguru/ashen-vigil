@@ -17,6 +17,7 @@ import { BUILD_DEFS, isWall, bodyRect } from './buildings';
 import type { SfxName } from '../audio/audio';
 import { LOOK_COUNTS, type Job } from '../art/kinds';
 import { MALE_NAMES, FEMALE_NAMES } from './lines';
+import * as Kin from './kin';
 import * as Village from './village';
 import * as Residents from './residents';
 import * as BodySys from './body';
@@ -76,7 +77,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 14;
+export const SAVE_VERSION = 15;
 
 export interface SaveData {
   version: number;
@@ -401,6 +402,7 @@ export class Game {
       id: this.id(),
       sid,
       name: name ?? rng.pick(pool.length ? pool : sex === 'm' ? MALE_NAMES : FEMALE_NAMES),
+      house: '',
       sex,
       age,
       job: age < 15 ? 'none' : job,
@@ -420,6 +422,8 @@ export class Game {
       postX: null, postY: null, cooldown: 0, attackT: 0, hurtT: 0,
       sayText: null, sayT: 0, thinkT: rng.range(0, 2), lastAte: 0, bornDay: this.clock.day - Math.round(age * AGE_DAYS),
     };
+    // 家の名（§32）。子は生まれた所で親の家の名に置き換える。
+    r.house = Kin.newHouse(this, r);
     // 年齢と務めの分だけ、技が身についている（§26 E）。
     Skills.seedFromLife(r);
     this.residents.push(r);

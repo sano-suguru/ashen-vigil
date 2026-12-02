@@ -73,6 +73,8 @@ export interface Resident {
   /** 旅（開拓・移り住み・流れ者）。 */
   trip?: Trip | null;
   name: string;
+  /** 家の名（「粉挽き」「葦沼」「ハルデ」。親から子へ受け継ぐ。設計書 §32）。 */
+  house: string;
   sex: 'm' | 'f';
   /** 年齢（歳）。年が変わるたび（一年はひとつの季節。§27）に 1 増える。 */
   age: number;
@@ -264,8 +266,10 @@ export interface Scorch {
 /** 世界の外へ持ち出せる、人物の記録（設計書 §8・§19）。第9段階でサーバーへ送る形。 */
 export interface PersonRecord {
   format: 'ashen-vigil/person';
-  v: 1;
+  v: 2;
   name: string;
+  /** 家の名（§32）。 */
+  house: string;
   sex: 'm' | 'f';
   age: number;
   job: Job;

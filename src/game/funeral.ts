@@ -21,6 +21,7 @@ import * as Hero from './hero';
 import * as Jobs from './jobs';
 import { B_SWAMP } from '../world/terrain';
 import * as Miasma from './miasma';
+import { fullName } from './kin';
 
 /** 司祭が一人を弔うのにかかる秒（司祭がいなければ倍）。 */
 export const RITE_SECONDS = 8;
@@ -409,7 +410,7 @@ export function abstractRites(g: Game, s: Settlement, dt: number): void {
 
 // ---- 墓碑 ----
 
-/** 墓碑の一行（「エルザ　畑を耕した人　12日目　屍者に襲われて」）。 */
+/** 墓碑の一行（「粉挽きのエルザ　畑を耕した人　12日目　屍者に襲われて」）。 */
 export function epitaph(g: Game, id: number): string {
   if (id === -2) return '名もない者たち　骨となって見つかり、ここに葬られた';
   if (id === -1) {
@@ -418,7 +419,7 @@ export function epitaph(g: Game, id: number): string {
   }
   const r = g.resident(id);
   if (!r) return '名の消えた墓';
-  return `${r.name}　${WORK_OF[r.age < 15 ? 'child' : r.job] ?? personLabel(r.age, r.job, r.sex)}　${r.deathDay ?? '?'}日目　${softCause(r.deathCause ?? '')}`;
+  return `${fullName(r)}　${WORK_OF[r.age < 15 ? 'child' : r.job] ?? personLabel(r.age, r.job, r.sex)}　${r.deathDay ?? '?'}日目　${softCause(r.deathCause ?? '')}`;
 }
 
 const WORK_OF: Record<string, string> = {

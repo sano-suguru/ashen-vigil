@@ -27,6 +27,7 @@ import type { Job } from './art/kinds';
 import { settlementAge } from './game/calendar';
 import * as Oath from './game/oath';
 import * as Gate from './game/gate';
+import * as Kin from './game/kin';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
@@ -440,7 +441,7 @@ function storyOf(r: Resident): string {
 function talkWanderer(g: Game, ui: UI, r: Resident): void {
   const s = g.settlement(r.trip?.waitAt)!;
   const pop = g.rOf(s).length;
-  ui.dialog(`流れ者　${r.name}`, [
+  ui.dialog(`流れ者　${Kin.fullName(r)}`, [
     `${JOB_NAMES[r.job] || '働き手'}だという、${Math.floor(r.age)}歳の${r.sex === 'm' ? '男' : '女'}。`,
     storyOf(r),
     `受け入れれば働き手が増えるが、食い扶持も増える。（${s.name}の食料 ${Math.floor(s.stock.food)}・住民 ${pop}人）`,
@@ -487,7 +488,7 @@ function talkTraveler(g: Game, ui: UI, r: Resident): void {
     } else opts.push({ label: '一人で行け', action: () => { ui.toast(follow(g, r, false)); close(ui, g); } });
   }
   opts.push({ label: '立ち去る', action: () => close(ui, g) });
-  ui.dialog(`${TRIP_NAMES[t.kind]}　${r.name}`, body, opts);
+  ui.dialog(`${TRIP_NAMES[t.kind]}　${Kin.fullName(r)}`, body, opts);
 }
 
 const NPC_LINES = [
@@ -551,7 +552,7 @@ function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void 
   if (r.infectedDay != null) status.push(`感染している（${Funeral.infectionLeft(g, r) <= 1 ? '今日の夕暮れに死ぬ' : `あと${Funeral.infectionLeft(g, r)}日`}。司祭と薬草で治る）`);
   if (r.satiety < 30) status.push('飢えている');
   const where = bound ? '' : `${s.name}の`;
-  ui.dialog(`${r.name}　${where}${personLabel(r.age, r.job, r.sex)}・${Math.floor(r.age)}歳`, [`「${line}」`, ...(status.length ? [`（${status.join('・')}）`] : []), ...(asks ? [] : ['（頼み事ができるのは、自分の集落の住民だけだ。「話す」が 30 になれば、ほかの集落でも頼める。）'])], opts);
+  ui.dialog(`${Kin.fullName(r)}　${where}${personLabel(r.age, r.job, r.sex)}・${Math.floor(r.age)}歳`, [`「${line}」`, ...(status.length ? [`（${status.join('・')}）`] : []), ...(asks ? [] : ['（頼み事ができるのは、自分の集落の住民だけだ。「話す」が 30 になれば、ほかの集落でも頼める。）'])], opts);
 }
 
 function askMove(g: Game, ui: UI, r: Resident, known: Settlement[]): void {

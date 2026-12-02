@@ -7,6 +7,7 @@ import type { Resident, Settlement, BirthKind } from './types';
 import type { Job } from '../art/kinds';
 import { Rng } from '../core/rng';
 import { JOB_NAMES, MALE_NAMES, FEMALE_NAMES } from './lines';
+import * as Kin from './kin';
 import { chapelOf } from './settlement';
 import { kanjiNum, causeShort, TOWN_KIND_NAMES } from '../world/history';
 import { BIOME_NAMES } from '../world/terrain';
@@ -162,6 +163,7 @@ function child(g: Game, s: Settlement | null, sex: 'm' | 'f', age: number, paren
   const mother = [p0, p1].find((p) => p?.sex === 'f') ?? null;
   r.parents = [father?.id ?? null, mother?.id ?? null];
   for (const p of [father, mother]) if (p) p.children.push(r.id);
+  Kin.inherit(father, mother, r);
   r.bornDay = g.clock.day - Math.round(age * yearDays(g));
   if (p0?.homeId != null) r.homeId = p0.homeId;
   const names = [father, mother].filter((p): p is Resident => !!p).map((p) => p.name);
@@ -215,6 +217,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       }
       const town = h.towns.filter((t) => !t.home).sort((a, b) => b.year - a.year)[0];
       const f = ghost(g, 'm', age + 26, 'gatherer', Math.max(1, age - 6), town ? `${town.name}${causeShort(town.cause)}死んだ` : '疫病で死んだ', s);
+      if (town) f.house = town.name;
       const m = ghost(g, 'f', age + 24, 'farmer', Math.max(1, age - 6), f.deathCause!, s);
       f.spouseId = m.id; m.spouseId = f.id;
       r = child(g, s, sex, age, [f, m], p.x, p.y);
@@ -236,6 +239,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       const cause = town ? `${town.name}${causeShort(town.cause)}死んだ` : '疫病で死んだ';
       const yearsAgo = Math.max(0.5, age - 7);
       const f = ghost(g, 'm', age + 27, 'hunter', yearsAgo, cause, s);
+      if (town) f.house = town.name;
       const m = ghost(g, 'f', age + 25, 'gatherer', yearsAgo, cause, s);
       f.spouseId = m.id; m.spouseId = f.id;
       // 門の外から歩いてきて、迎えられた。

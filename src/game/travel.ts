@@ -20,6 +20,7 @@ import { practice } from './skills';
 import { skill } from './skills';
 import { swornCount, isKnight, distrusted } from './oath';
 import * as Miasma from './miasma';
+import * as Kin from './kin';
 
 /** 一度に連れていける人数（設計書 §14）。 */
 export const FOLLOW_MAX = 3;
@@ -298,6 +299,8 @@ function makeWanderer(g: Game, x: number, y: number, minAge: number, maxAge: num
   const byKind: Partial<Record<string, Job>> = { smith: 'blacksmith', abbey: 'priest', mill: 'farmer', market: 'farmer', charcoal: 'gatherer', quarry: 'gatherer', fort: 'watchman', inn: 'carpenter', ferry: 'hunter' };
   const job = town && g.rng.chance(0.6) ? byKind[town.kind] ?? g.rng.pick(jobs) : g.rng.pick(jobs);
   const r = g.makeResident(-1, g.rng.chance(0.5) ? 'm' : 'f', g.rng.int(minAge, maxAge), job, 'wanderer', x, y);
+  // 滅んだ町の生まれは、半分ほどがその町の名で呼ばれる（§32）。
+  if (town) Kin.fromTown(g, r, town.name, 0.5);
   // 身の上：半分ほどは、遊んでいる間に起きたことから（設計書 §19）。残りは始まる前の歴史から。
   const ev = story ?? (g.rng.chance(0.5) ? Records.eventStory(g) : null);
   if (ev) {
