@@ -800,6 +800,12 @@ export class UI {
         const now = here ? tier(g, s).index : seen?.stage ?? 0;
         sub.append(el('span', 'd small', ''), el('span', 'small', `${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome] ?? ''}・${settlementAge(g, s, true)}。${stageLine(s, now)}。`));
         box.appendChild(sub);
+        // 守って倒れた騎士（聖堂の前の剣は三本までだが、手帳には皆を残す。§32）。
+        if (s.swords.length) {
+          const fell = el('div', 'chron-line info');
+          fell.append(el('span', 'd small', ''), el('span', 'small', `守って倒れた騎士：${s.swords.map((w) => `${w.name}（${w.day}日目）`).join('、')}`));
+          box.appendChild(fell);
+        }
       }
     }
     if (!known.length) box.appendChild(el('p', '', 'まだどの集落も訪れていない。'));

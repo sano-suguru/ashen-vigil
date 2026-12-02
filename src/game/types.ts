@@ -50,6 +50,8 @@ export interface Building {
   upgrade?: { to: number; progress: number; supplied: boolean };
   doorX: number;
   doorY: number;
+  /** 破られて建て直した壁（継ぎはぎが残る。§32）。 */
+  patched?: boolean;
   /** 墓地に眠る人（住民 ID）。設計書 §19。 */
   graves?: number[];
   /** 灰の碑に名を刻まれた人（住民 ID）。 */
@@ -755,6 +757,10 @@ export interface Settlement {
   stages: { day: number; i: number }[];
   /** 頂を決める記録（埋葬・火葬・治療・迎えた人・収穫・鍛冶・清めた祭壇・司祭。§32。game/tally.ts）。 */
   tally: Partial<Record<import('./tally').TallyKey, number>>;
+  /** 守って倒れた騎士（聖堂の前に剣が立つ。§32。game/keepsakes.ts）。 */
+  swords: { rid: number; name: string; day: number; where: string }[];
+  /** 鐘を鳴らして越えた夜の数（鐘楼に祈りの帯を結ぶ。§32）。 */
+  bellNights: number;
   /** 次に開拓者・移り住む人を出せる日。 */
   nextPioneerDay: number;
   nextMigrantDay: number;

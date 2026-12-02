@@ -19,6 +19,7 @@ import { repairCost, afterHarvest } from './village';
 import * as Events from './events';
 import * as Oath from './oath';
 import { tally } from './tally';
+import * as Keepsakes from './keepsakes';
 
 export const WORK_TIME: Record<string, number> = {
   tend: 4, harvest: 5, chop: 5, mine: 5, butcher: 3, build: 5, forge: 30, tendwound: 4, bury: 8, cleanse: 8, keep: 4, bell: 3, unbind: 6, swear: 6,
@@ -190,7 +191,7 @@ function finishBuild(g: Game, b: Building | undefined): void {
     if (s.stock.wood < c) return;
     s.stock.wood -= c;
     b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * WORK_TIME.build * m * 1.5);
-    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; g.report(s, `${r.name}が${BUILD_DEFS[b.type].name}を直した。`, 'good'); }
+    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); g.report(s, `${r.name}が${BUILD_DEFS[b.type].name}を直した。`, 'good'); }
   }
   practice(g, r, 'build', 50);
   g.play('build', b.x, b.y, 0.5);

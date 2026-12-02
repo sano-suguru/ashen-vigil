@@ -28,6 +28,7 @@ import { yieldMul, practice, skill as skillOf, JOB_SKILL } from './skills';
 import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import { tally } from './tally';
+import * as Keepsakes from './keepsakes';
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -893,6 +894,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           if (b.broken) {
             b.broken = false;
             g.navDirty = true;
+            Keepsakes.patched(b);
             g.report(home, `${r.name}が${BUILD_DEFS[b.type].name}を直した。`, 'good');
           }
           r.task = null;
@@ -1269,6 +1271,8 @@ export function evacuate(g: Game, b: Building): void {
 
 export function die(g: Game, r: Resident, cause: string, infected = false): void {
   if (!r.alive) return;
+  // 集落を守って倒れた騎士は、聖堂の前に剣が立つ（§32）。
+  Keepsakes.knightFell(g, r);
   // 開拓の道中で倒れた：仲間は、着いた地にその名を付ける（§32）。
   const tr = r.trip;
   if (tr?.kind === 'pioneer') {

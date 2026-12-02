@@ -32,6 +32,7 @@ import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
 import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 import { SteadyFacing } from './facing';
 import { destinations, type MarkIcon } from '../game/marks';
+import * as Keepsakes from '../game/keepsakes';
 import { iconCanvas } from '../ui/pixelart';
 
 export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
@@ -782,6 +783,16 @@ export class Renderer {
       const key = keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0);
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
       list.push({ key, draw: () => this.drawBuilding(g, b, ex.time, see), shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
+    }
+
+    // 集落を守って倒れた騎士の剣（聖堂の前。§32）。
+    for (const s of g.settlements) {
+      if (s.fallen || !s.swords.length || !inView(s.x, s.y, 400)) continue;
+      Keepsakes.swordSpots(g, s).forEach((p, i) => {
+        if (!inView(p.x, p.y, 20)) return;
+        const rot = 0.25 - i * 0.2;
+        list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel('keepsword', 0, p.x, p.y, cam.angle + rot, 0, 1, 1, SWORD_SCALE), shadow: () => this.castShadow('keepsword', 0, p.x, p.y, cam.angle + rot, 0, 1, SWORD_SCALE) });
+      });
     }
 
     // 住民。
@@ -1765,6 +1776,9 @@ function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glo
   return out;
 }
 
+/** 聖堂の前に立つ剣の大きさ（人の背丈の三分の二ほど。聖堂の古い墓石に紛れないように）。 */
+const SWORD_SCALE = 2.2;
+
 /** 建物の描き方（モデル・姿・傷み・建設の進み・透け）。描く時と、影を落とす時で同じ物を使う。 */
 function buildingLook(g: Game, b: Building): { model: ModelName; variant: number; ruin: number; cut: number; alpha: number } {
   const def = BUILD_DEFS[b.type];
@@ -1777,7 +1791,10 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
   if (b.type === 'smithy') variant = Math.max(0, (b.tier ?? 1) - 1);
   if (isGate(b.type)) variant = b.progress >= 1 ? gateLook(g, b) : 0;
   if (b.type === 'graveplot') variant = Math.min(6, b.graves?.length ?? 0);
-  if (b.type === 'ashstele') variant = Math.min(3, Math.ceil((b.names?.length ?? 0) / 3));
+  if (b.type === 'ashstele') variant = Keepsakes.steleLevel(b.names?.length ?? 0);
+  // 積もる物（§32）：聖堂の祈りの帯と灯、建て直した壁の継ぎはぎ。
+  if (b.type === 'chapel') variant = Keepsakes.chapelLook(g.settlement(b.sid));
+  if (b.type === 'palisade' || b.type === 'stonewall') variant = b.patched ? 1 : 0;
   const ruin = b.broken ? 1 : b.progress >= 1 ? clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9 : 0;
   const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
   const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;

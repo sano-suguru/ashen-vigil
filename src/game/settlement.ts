@@ -140,7 +140,7 @@ function createSettlement(g: Game, name: string | null, x: number, y: number, fo
   const s: Settlement = {
     id: g.settlements.length, name: name ?? makeName(g, rng, x, y, k, biome, honor), x, y, kind: k, biome, gates: makeGates(x, y, 0), ringLv: 0, foundedDay, fallen: false,
     stock: { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 }, priority: null, forge: null,
-    raid: null, raidsSurvived: 0, stages: [], tally: {}, nextPioneerDay: foundedDay + 6, nextMigrantDay: foundedDay + 3,
+    raid: null, raidsSurvived: 0, stages: [], tally: {}, swords: [], bellNights: 0, nextPioneerDay: foundedDay + 6, nextMigrantDay: foundedDay + 3,
   };
   g.settlements.push(s);
   g.world.openSettlement(x, y);

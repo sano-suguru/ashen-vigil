@@ -26,6 +26,7 @@ import { knightsOf } from './oath';
 import * as Jobs from './jobs';
 import * as Werewolf from './werewolf';
 import { tally } from './tally';
+import * as Keepsakes from './keepsakes';
 
 /** 一人ずつ動かす住民の、全体での目安（設計書 §14）。 */
 const DETAIL_CAP = 100;
@@ -195,7 +196,7 @@ function buildAbstract(g: Game, s: Settlement, b: Building, dt: number): void {
   if (b.progress >= 1) {
     if (!Residents.payFor(g, s, b, null)) return;
     b.hp = b.maxHp;
-    if (b.broken) { b.broken = false; g.navDirty = true; }
+    if (b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); }
     return;
   }
   if (!Residents.payFor(g, s, b, null)) return;
