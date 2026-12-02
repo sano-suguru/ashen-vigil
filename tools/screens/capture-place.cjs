@@ -42,6 +42,25 @@ const FRAME = Number(opt('--frame', '0.12'));
         if (g.world.groundAt(x, y) === 0 && !g.world.sites.some((s) => Math.hypot(s.x - x, s.y - y) < s.r + 150)) { fx = x; fy = y; break; }
       }
       out.push({ name: 'field', x: fx, y: fy, winter: false });
+      // 小物の多い所：水辺・森の際・古戦場・崖のある高地（集落と場所から離れた、いちばん近い所）。
+      const W = g.world;
+      const away = (x, y) => !W.sites.some((s) => Math.hypot(s.x - x, s.y - y) < s.r + 120) && !W.starts.some((s) => Math.hypot(s.x - x, s.y - y) < 500) && x > 300 && y > 300 && x < 6144 - 300 && y < 3072 - 300;
+      const nearest = (test) => {
+        for (let d = 300; d < 3000; d += 60)
+          for (let k = 0; k < 24; k++) {
+            const a = (k / 24) * Math.PI * 2 + d * 0.01, x = W.vx + Math.cos(a) * d, y = W.vy + Math.sin(a) * d;
+            if (away(x, y) && test(x, y)) return { x, y };
+          }
+        return null;
+      };
+      const water = nearest((x, y) => { const rv = W.riverAt(x, y); return rv.d - rv.w > 25 && rv.d - rv.w < 60 && W.groundAt(x, y) !== 1; });
+      if (water) out.push({ name: 'water', ...water, winter: false });
+      const edge = nearest((x, y) => W.groundAt(x, y) === 0 && [[90, 0], [-90, 0], [0, 70], [0, -70]].some(([dx, dy]) => W.groundAt(x + dx, y + dy) === 2));
+      if (edge) out.push({ name: 'forest_edge', ...edge, winter: false });
+      const b = W.history.battle;
+      out.push({ name: 'battle', x: b.x, y: b.y, winter: false });
+      const cliff = W.props.filter((p) => p.kind === 'cliff' && away(p.x, p.y)).sort((p, q) => Math.hypot(p.x - W.vx, p.y - W.vy) - Math.hypot(q.x - W.vx, q.y - W.vy))[0];
+      if (cliff) out.push({ name: 'highland', x: cliff.x, y: cliff.y + 40, winter: false });
       // 場面の寄り（種類ごとに一つ。浄めた祭壇の花は浄めて撮る）。
       for (const id of ['fallenKnight', 'fled', 'lastStand', 'cart', 'offering', 'flowers']) {
         const sc = (g.world.scenes ?? []).find((o) => o.id === id);
