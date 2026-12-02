@@ -325,7 +325,7 @@ export class Renderer {
         // 月の光：晴れた夜に強く、曇り・霧の夜は弱く、雨・嵐・雪の夜はない。深い森では木々に遮られて弱い。
         moon: dk * (g.weather === 'clear' ? 1 : g.weather === 'cloudy' ? 0.35 : g.weather === 'fog' ? 0.3 : 0) * (1 - this.atmo.dark),
         sun: this.frameSun.screen, sunK: this.frameSun.k * SUN_TUNE.face,
-        grade: 1 - dk,
+        grade: 1 - dk, gradeWarm: season === 3 ? 0 : 1,
       });
     } else {
       this.drawWeather(g, dt);
