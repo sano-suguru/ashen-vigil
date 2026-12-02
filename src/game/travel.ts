@@ -8,7 +8,7 @@ import * as Gate from './gate';
 import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H } from './constants';
 import { personLabel, JOB_NAMES, WANDERER_STORIES } from './lines';
 import { chapelOf, inRing, settlementAt, nearestSettlement, found, roomFor, canReach } from './settlement';
-import { housingCapacity } from './village';
+import { housingCapacity, tier } from './village';
 import { isStanding } from './buildings';
 import * as Residents from './residents';
 import type { Job } from '../art/kinds';
@@ -22,6 +22,7 @@ import { swornCount, isKnight, distrusted } from './oath';
 import * as Miasma from './miasma';
 import * as Kin from './kin';
 import * as Werewolf from './werewolf';
+import { tally } from './tally';
 
 /** 一度に連れていける人数（設計書 §14）。 */
 export const FOLLOW_MAX = 3;
@@ -75,6 +76,7 @@ function retarget(g: Game, r: Resident, to: Settlement): void {
 /** 集落の住民になる。 */
 export function join(g: Game, r: Resident, s: Settlement, how: string): void {
   const t = r.trip;
+  if (t && t.kind !== 'pioneer') tally(s, 'joined');
   Residents.leave(g, r);
   r.sid = s.id;
   r.trip = null;
@@ -229,7 +231,7 @@ function peddlerArrive(g: Game, r: Resident, s: Settlement): void {
       t.kind = 'peddler';
       retarget(g, r, home);
       // 伝え聞いた様子は、家の集落の誰もが知る（主人公の集落なら、手帳の「知っている集落」に届く）。
-      if (home.id === g.homeSid) s.seen = { day: g.clock.day, pop: g.rOf(s).length, tier: '（行商人の話）' + (s.seen?.tier ?? ''), watch: 0, knight: swornCount(g, s) > 0, fallen: s.fallen };
+      if (home.id === g.homeSid) s.seen = { day: g.clock.day, pop: g.rOf(s).length, stage: s.fallen ? -1 : tier(g, s).index, heard: true, watch: 0, knight: swornCount(g, s) > 0, fallen: s.fallen };
     } else {
       join(g, r, s, `帰る集落を失い、${s.name}に住みついた。`);
     }

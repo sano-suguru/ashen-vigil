@@ -15,6 +15,7 @@ import { chapelStanding, canReach } from './settlement';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
 import { practice } from './skills';
+import * as Keepsakes from './keepsakes';
 import { die } from './residents';
 
 /** その集落の、主人公ではない、その務めの大人。 */
@@ -78,6 +79,7 @@ export function ringBells(g: Game): void {
     const ringer = workers(g, s, 'bellringer')[0];
     if (!ringer) continue;
     s.belledDay = g.clock.day;
+    Keepsakes.rang(g, s);
     practice(g, ringer, 'talk', 20);
     if (s.id === g.homeSid || g.detailed.has(s.id)) {
       g.play('bell_dusk');

@@ -14,6 +14,7 @@ import { SKILLS, SKILL_NAMES, skill, practice, JOB_SKILL } from './skills';
 import { chapelOf, nearestSettlement } from './settlement';
 import { isKnight, oathRoom, swearerBlocker } from './oath';
 import { tier } from './village';
+import { stageName } from '../world/names';
 import { BUILD_DEFS, isStanding } from './buildings';
 import { Rng } from '../core/rng';
 import * as Hero from './hero';
@@ -42,7 +43,8 @@ interface Snap {
   family: Map<number, { name: string; alive: boolean; rel: string }>;
   sid: number;
   pop: number;
-  tier: string;
+  /** 時が流れる前の段階（§32）。落ちていれば -1。 */
+  stage: number;
   buildings: Map<string, number>;
   skills: Record<string, number>;
   settlements: Map<number, { name: string; fallen: boolean }>;
@@ -141,7 +143,7 @@ function snap(g: Game, r: Resident): Snap {
   const skills: Record<string, number> = {};
   for (const id of SKILLS) skills[id] = skill(r, id);
   return {
-    day: g.clock.day, age: r.age, family, sid: r.sid, pop: s && !s.fallen ? g.rOf(s).length : 0, tier: s && !s.fallen ? tier(g, s).name : '廃村', buildings, skills,
+    day: g.clock.day, age: r.age, family, sid: r.sid, pop: s && !s.fallen ? g.rOf(s).length : 0, stage: s && !s.fallen ? tier(g, s).index : -1, buildings, skills,
     settlements: new Map(g.settlements.map((o) => [o.id, { name: o.name, fallen: o.fallen }])),
     purified: new Set(g.world.sites.filter((o) => o.purified).map((o) => o.id)),
   };
@@ -325,8 +327,10 @@ export function summary(g: Game, f: FlowState): { title: string; lines: string[]
   if (s && s.id !== s0.sid) lines.push(`いまは${s.name}で暮らしている。`);
   if (s && !s.fallen) {
     const pop = g.rOf(s).length;
-    const t = tier(g, s).name;
-    lines.push(`${s.name}：住民 ${s0.sid === s.id ? `${s0.pop}人 → ` : ''}${pop}人${t !== s0.tier && s0.sid === s.id ? `。「${t}」になった` : ''}。`);
+    const t = tier(g, s);
+    // 段階の名前は文の中の言葉として使う（§32）。
+    const grew = s0.sid === s.id && s0.stage >= 0 && t.index > s0.stage ? `。${stageName(s.kind, s0.stage)}だった${s.name}が、${t.name}になった` : '';
+    lines.push(`${s.name}：住民 ${s0.sid === s.id ? `${s0.pop}人 → ` : ''}${pop}人${grew}。`);
     const added: string[] = [];
     for (const b of g.bOf(s)) {
       if (b.progress < 1 || !isStanding(b) || b.type === 'palisade' || b.type === 'stonewall') continue;

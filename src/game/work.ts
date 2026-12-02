@@ -18,6 +18,8 @@ import * as Residents from './residents';
 import { repairCost, afterHarvest } from './village';
 import * as Events from './events';
 import * as Oath from './oath';
+import { tally } from './tally';
+import * as Keepsakes from './keepsakes';
 
 export const WORK_TIME: Record<string, number> = {
   tend: 4, harvest: 5, chop: 5, mine: 5, butcher: 3, build: 5, forge: 30, tendwound: 4, bury: 8, cleanse: 8, keep: 4, bell: 3, unbind: 6, swear: 6,
@@ -64,6 +66,7 @@ function finishFarm(g: Game, b: Building | undefined, harvest: boolean): void {
     const amt = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * yieldMul(r, 'farm') * bonus);
     b.growth = 0;
     s.stock.food += amt;
+    tally(s, 'harvest', amt);
     practice(g, r, 'farm', 60);
     g.addFx({ kind: 'text', x: b.x, y: b.y, z: 20, life: 1.4, text: `食料 +${amt}` });
     g.report(s, `${r.name}が畑を刈り入れた。（食料 +${amt}）`, 'good');
@@ -188,7 +191,7 @@ function finishBuild(g: Game, b: Building | undefined): void {
     if (s.stock.wood < c) return;
     s.stock.wood -= c;
     b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * WORK_TIME.build * m * 1.5);
-    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; g.report(s, `${r.name}が${BUILD_DEFS[b.type].name}を直した。`, 'good'); }
+    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); g.report(s, `${r.name}が${BUILD_DEFS[b.type].name}を直した。`, 'good'); }
   }
   practice(g, r, 'build', 50);
   g.play('build', b.x, b.y, 0.5);
@@ -265,6 +268,7 @@ function finishTend(g: Game, o: Resident | undefined): void {
     else g.settlement(o.sid)!.stock.herb -= 1;
     o.infectedDay = undefined;
     o.treatedDay = undefined;
+    tally(g.settlement(o.sid), 'heals');
     g.note(o, `${r.name}が薬草を煎じ、感染を治した。`);
     g.addLog(`${r.name}が薬草で${o.name}の感染を治した。`, 'good', true);
     Hero.mark(g, 'healed');
@@ -387,6 +391,7 @@ function finishBell(g: Game, s: Settlement | undefined): void {
   const r = hero(g);
   if (!r || !s || bellBlocker(g, s)) return;
   s.belledDay = g.clock.day;
+  Keepsakes.rang(g, s);
   practice(g, r, 'talk', 30);
   g.play('bell_dusk');
   g.addLog(`${r.name}が鐘を鳴らした。皆が戸口へ急ぐ。`, 'info');

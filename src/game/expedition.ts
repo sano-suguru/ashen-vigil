@@ -23,6 +23,7 @@ import { skill, practice } from './skills';
 import * as Work from './work';
 import * as Jobs from './jobs';
 import { heroOf as heroOfGame, mark as heroMark } from './hero';
+import { tally } from './tally';
 
 /** 運べる量の基本（鉄・食料・薬草・木材・石を合わせて）。 */
 export const CARRY_MAX = 10;
@@ -175,6 +176,7 @@ export function forgeWork(g: Game, s: Settlement, dt: number): boolean {
   if (f.t < f.total) return false;
   const def = GEAR[f.slot][f.level];
   s.forge = null;
+  tally(s, 'forged');
   // NPC の騎士のための武具（§26 J）。
   if (f.npc != null) {
     const n = g.npc(f.npc);
