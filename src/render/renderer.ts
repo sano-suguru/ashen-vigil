@@ -470,7 +470,7 @@ export class Renderer {
       if (l.x < view.x0 - 40 || l.x > view.x1 + 40 || l.y < view.y0 - 40 || l.y > view.y1 + 40) continue;
       if (rng() < dt * (low ? 4 : 9)) this.motes.push({ x: l.x + (rng() - 0.5) * 4, y: l.y + (rng() - 0.5) * 4, z: l.z + 6, vx: (rng() - 0.5) * 6, vy: (rng() - 0.5) * 6, vz: 14 + rng() * 18, life: 0, max: 1.2 + rng() * 1.6, kind: 'ember' });
     }
-    // 死霊の光の粒：裾と袖口から、白に近い淡い青紫の小さな粒がにじみ出て、ゆっくり漂いながら薄れる（夜だけ）。
+    // 死霊の光の粒：胴と袖口から、淡い青紫の小さな粒がにじみ出て、ゆっくり漂いながら薄れる（夜だけ。地面すれすれからは出さない）。
     const WS = (globalThis as unknown as { __ws?: { rate: number; life: number; vz: number; drift: number; sleeve: number; trail: number } }).__ws ?? { rate: 6, life: 2, vz: 4, drift: 3, sleeve: 0.4, trail: 0.4 };
     if (dk > 0.05 && WS.rate > 0)
       for (const u of g.undead) {
@@ -484,7 +484,7 @@ export class Renderer {
         const sleeve = rng() < WS.sleeve;
         const a = rng() * Math.PI * 2, r = sleeve ? 5 + rng() * 2 : 2 + rng() * 3;
         this.motes.push({
-          x: u.x + Math.cos(a) * r, y: u.y + Math.sin(a) * r * 0.6, z: float + (sleeve ? 13 + rng() * 5 : 1 + rng() * 6),
+          x: u.x + Math.cos(a) * r, y: u.y + Math.sin(a) * r * 0.6, z: float + (sleeve ? 14 + rng() * 5 : 6 + rng() * 9),
           vx: (rng() - 0.5) * WS.drift * 2 - mvx * WS.trail, vy: (rng() - 0.5) * WS.drift * 2 - mvy * WS.trail, vz: WS.vz * (0.6 + rng() * 0.8),
           life: 0, max: WS.life * (0.7 + rng() * 0.6), kind: 'wisp',
         });
@@ -521,7 +521,7 @@ export class Renderer {
       if (m.kind === 'wisp') {
         const WA = (globalThis as unknown as { __ws?: { alpha: number } }).__ws?.alpha ?? 0.7;
         const a = fade * WA * (0.7 + 0.3 * Math.sin(time * 4 + m.max * 23)) * Math.min(1, dk * 1.5);
-        e.fillStyle = `rgba(214,206,255,${a})`;
+        e.fillStyle = `rgba(170,150,255,${a * 0.8})`;
         e.fillRect(s.x * esc - z * esc * 0.5, s.y * esc - z * esc * 0.5, z * esc, z * esc);
       } else if (m.kind === 'ember') {
         const a = fade * (0.6 + 0.4 * Math.sin(time * 20 + m.max * 30));
