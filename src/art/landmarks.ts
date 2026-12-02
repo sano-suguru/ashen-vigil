@@ -1,7 +1,7 @@
 // 第4段階（設計書 §17）のボクセルモデル：特別な場所と歴史の場所の目印、滅んだ町の目印、
 // 土地の種類ごとの物（崖・薬草・葦・焼けた木・古戦場の残骸）、集落の性格ごとの家。
 // どれも遠くから見分けがつくよう、形の輪郭（高さ・傾き・横への広がり）を変えてある。
-import { VoxelModel, shade, pick } from '../render/voxel';
+import { VoxelModel, shade, pick, MAT, withMat } from '../render/voxel';
 import {
   C, hh, jit, mix, vn, rng, masonry, walls, roof, roofColor, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, chimney,
   barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, sootStone, deadTree, buildHouseBody, type HouseSpec,
@@ -19,7 +19,7 @@ const BANNER = [0x6a2a24, 0x5a2420, 0x74302a];
 function stoneC(x: number, y: number, z: number, s = 0): number {
   let c = jit(pick(C.stone, x >> 1, z >> 1, s), x, y, z, 0.06);
   if (vn(x, y, z, 3, s) > 0.7) c = mix(c, pick(C.moss, x, y, z), 0.5);
-  return c;
+  return withMat(c, MAT.stone);
 }
 function boneC(x: number, y: number, z: number): number {
   let c = jit(C.bone, x, y, z, 0.08);

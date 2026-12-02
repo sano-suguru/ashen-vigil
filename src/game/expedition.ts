@@ -390,6 +390,36 @@ function finishSalvage(g: Game, i: number): void {
   if (site && g.world.piles.every((q, j) => q.siteId !== p.siteId || g.piles[j] <= 0)) g.addLog(`${site.name}の鉄は掘り尽くした。`, 'info', true);
 }
 
+// ---- 壺と木箱（設計書 §10） ----
+
+/** 壺・木箱が見えているか（あとから建った集落の柵の中に呑まれたものは、片付けられて無い）。 */
+export function cacheShown(g: Game, i: number): boolean {
+  const c = g.world.caches[i];
+  if (!c) return false;
+  for (const s of g.settlements) if (!s.fallen && inRing(s, c.x, c.y, 10)) return false;
+  return true;
+}
+
+/** 壺・木箱を調べる。中身があれば運ぶ物に入れる。一度調べたら壊れた姿で残り、戻らない。返すのは知らせの一言。 */
+export function openCache(g: Game, i: number): string {
+  const c = g.world.caches[i];
+  if (!c || g.cacheOpen[i] || !cacheShown(g, i)) return '';
+  const what = c.kind === 'pot' ? '壺' : '木箱';
+  if (c.res) {
+    if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
+    // 中身を全部持てる時だけ開ける（一度開けたら戻らないので、持ちきれない分を失わないように）。
+    if (carryMax(g) - load(g) < c.amt) return `これ以上は持てない。（${carryText(g)}）`;
+    const take = c.amt;
+    g.cacheOpen[i] = true;
+    g.body.carrying[c.res] = (g.body.carrying[c.res] ?? 0) + take;
+    g.play('pick_up', c.x, c.y);
+    g.addFx({ kind: 'text', x: c.x, y: c.y, z: 12, life: 1.4, text: `${RES_NAMES[c.res]} +${take}` });
+    return `${what}の中に${RES_NAMES[c.res]}が残っていた。（運んでいる物 ${carryText(g)}）`;
+  }
+  g.cacheOpen[i] = true;
+  return `${what}は空だった。`;
+}
+
 // ---- 祭壇 ----
 
 /** 祭壇を壊せるか（主を倒した日のうち）。 */

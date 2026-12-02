@@ -10,7 +10,7 @@ import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, clockText, seasonOf, s
 import * as Lore from './lore';
 import * as Tips from './tips';
 import type { BirthKind } from './types';
-import type { Building, BuildingType, Resident, Undead, Animal, Body, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Corpse, Remains, Deed, Scorch, PersonRecord, YearMark } from './types';
+import type { Building, BuildingType, Resident, Undead, Animal, Body, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Cache, Corpse, Remains, Deed, Scorch, PersonRecord, YearMark } from './types';
 import { kanjiNum, type LoreRecord } from '../world/history';
 import type { UndeadKind } from '../art/kinds';
 import { BUILD_DEFS, isWall, bodyRect } from './buildings';
@@ -76,7 +76,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 11;
+export const SAVE_VERSION = 13;
 
 export interface SaveData {
   version: number;
@@ -101,10 +101,14 @@ export interface SaveData {
   sites: boolean[];
   extraSites: Site[];
   extraPiles: Pile[];
+  /** 遊んでいる間に増えた壺・木箱（落ちた集落の跡）。 */
+  extraCaches: Cache[];
   /** 最後の集落が落ちた日（生き残りの集落が一つもない間だけ。§30）。 */
   emptySince: number | null;
   stats: { killed: number; deaths: number; births: number };
   piles: number[];
+  /** 調べた壺・木箱の番号。 */
+  opened: number[];
   drops: Drop[];
   siteState: SiteState[];
   nextFoundDay: number;
@@ -179,6 +183,8 @@ export class Game {
   stats = { killed: 0, deaths: 0, births: 0 };
   /** 瓦礫ごとの、残っている鉄。 */
   piles: number[] = [];
+  /** 壺・木箱ごとの、調べたか（world.caches と同じ並び）。 */
+  cacheOpen: boolean[] = [];
   /** 地面に落ちている物（主人公が倒れて落とした物・空の鎧の鉄くずなど）。 */
   drops: Drop[] = [];
   /** 場所ごとの状態。 */
@@ -278,6 +284,7 @@ export class Game {
     this.explored = new Uint8Array(EXPLORE_W * EXPLORE_H);
     this.body = BodySys.createBody(this.world.vx, this.world.vy + 30);
     this.piles = this.world.piles.map((p) => p.iron ?? IRON_PER_PILE);
+    this.cacheOpen = this.world.caches.map(() => false);
     this.siteState = this.world.sites.map(() => ({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 }));
     if (save) this.load(save);
     else this.setupNew(opts);
@@ -762,9 +769,11 @@ export class Game {
       sites: this.world.sites.slice(0, this.world.genSiteCount).map((s) => s.purified),
       extraSites: this.world.sites.slice(this.world.genSiteCount),
       extraPiles: this.world.piles.slice(this.world.genPileCount),
+      extraCaches: this.world.caches.slice(this.world.genCacheCount),
       emptySince: this.emptySince,
       stats: this.stats,
       piles: this.piles,
+      opened: this.cacheOpen.flatMap((o, i) => (o ? [i] : [])),
       drops: this.drops,
       siteState: this.siteState,
       nextFoundDay: this.nextFoundDay,
@@ -800,6 +809,7 @@ export class Game {
     });
     for (const st of s.extraSites) this.world.sites.push(st);
     for (const p of s.extraPiles) this.world.piles.push(p);
+    for (const c of s.extraCaches) { this.world.caches.push(c); this.cacheOpen.push(false); }
     s.sites.forEach((p, i) => { if (this.world.sites[i]) this.world.sites[i].purified = p; });
     this.settlements = s.settlements;
     this.homeSid = s.homeSid;
@@ -827,6 +837,7 @@ export class Game {
     this.emptySince = s.emptySince;
     this.stats = s.stats;
     this.piles = s.piles;
+    for (const i of s.opened) if (i < this.cacheOpen.length) this.cacheOpen[i] = true;
     this.drops = s.drops;
     this.siteState = s.siteState;
     this.nextFoundDay = s.nextFoundDay;

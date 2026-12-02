@@ -8,7 +8,7 @@ import { Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_ } from '../game/constants';
 import { makeGates as ringGates } from '../game/ring';
-import type { Prop, Site, Pile, Gate, SiteKind, Scorch } from '../game/types';
+import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
 import { Terrain, TCELL, TW, TH, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
 import { TOWN_NAMES, KNIGHT_NAMES } from './names';
@@ -95,6 +95,8 @@ export class World {
   readonly sites: Site[] = [];
   /** 廃村の瓦礫。 */
   readonly piles: Pile[] = [];
+  /** 調べられる壺・木箱（世界の種から決まる。調べたかは Game.cacheOpen）。 */
+  readonly caches: Cache[] = [];
   /** 最初からある集落の位置（0 番がプレイヤーの集落）。 */
   readonly starts: { x: number; y: number; biome: Biome }[] = [];
   /** プレイヤーが最初に主人公の集落の位置（祭壇の強さの基準。設計書 §7）。 */
@@ -107,6 +109,7 @@ export class World {
   readonly genPropCount: number;
   readonly genSiteCount: number;
   readonly genPileCount: number;
+  readonly genCacheCount: number;
   /** 地形と物から決まる通行状態（建物を除く）。 */
   readonly baseNav: Uint8Array;
   /** 建物を含めた通行状態。 */
@@ -180,6 +183,8 @@ export class World {
     this.paintGround(this.roads);
     this.genProps(rng, this.roads);
     this.genPiles(new Rng(seed ^ 0x77e15a));
+    // 壺と木箱。ほかの生成に影響しないよう、別のくじで。
+    this.genCaches(new Rng(seed ^ 0x2c0f3e));
     // 7. 行方知れずの騎士の結末と、最期の野営地（設計書 §19）。ほかの生成に影響しないよう、別のくじで。
     this.genMissingEnd(new Rng(seed ^ 0x6d15c4));
     this.lore.push(...missingLore(this.history));
@@ -189,6 +194,7 @@ export class World {
     this.genPropCount = this.props.length;
     this.genSiteCount = this.sites.length;
     this.genPileCount = this.piles.length;
+    this.genCacheCount = this.caches.length;
     this.rebuildBaseNav();
   }
 
@@ -842,6 +848,71 @@ export class World {
         placed++;
       }
     }
+  }
+
+  /**
+   * 調べられる壺・木箱（設計書 §10）。町の跡では崩れた家のそばに寄せて、道ばたにはまれに。
+   * 中身は半分ほどが空、残りは壺なら食料・木箱なら木材が 1〜3。
+   */
+  private genCaches(rng: Rng): void {
+    const cluster = (x: number, y: number, n: number): void => {
+      this.placeCaches(rng, x, y, n);
+    };
+    for (const s of this.sites) {
+      if (s.kind !== 'ruin') continue;
+      const houses = this.props.filter((p) => p.kind === 'ruin' && dist(p.x, p.y, s.x, s.y) < s.r);
+      for (const h of houses) {
+        const n = rng.int(1, 2);
+        for (let i = 0; i < n; i++) {
+          const a = rng.range(0, Math.PI * 2), d = rng.range(h.r + 6, h.r + 22);
+          cluster(h.x + Math.cos(a) * d, h.y + Math.sin(a) * d, rng.int(1, 3));
+        }
+      }
+    }
+    // 道ばた：道の 700 ほどごとに一か所、道の脇に。
+    for (const road of this.roads) {
+      let acc = rng.range(0, 700);
+      for (let i = 1; i < road.length; i++) {
+        const a = road[i - 1], b = road[i], len = dist(a.x, a.y, b.x, b.y);
+        acc += len;
+        if (acc < 700 || len < 1) continue;
+        acc = 0;
+        const t = rng.range(0, 1), side = rng.chance(0.5) ? 1 : -1, off = rng.range(16, 26);
+        const nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
+        const x = a.x + (b.x - a.x) * t + nx * off * side, y = a.y + (b.y - a.y) * t + ny * off * side;
+        if (this.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 30)) continue;
+        cluster(x, y, rng.int(1, 2));
+      }
+    }
+  }
+
+  /**
+   * 壺・木箱を (x, y) のまわりに n 個まで寄せて置き、置いた数を返す。
+   * inTown：落ちた集落の跡に置く時（集落のそばを避ける決まりを外し、建物と柵を避ける）。
+   */
+  placeCaches(rng: Rng, x: number, y: number, n: number, inTown = false): number {
+    const put = (x: number, y: number): boolean => {
+      if (inTown) {
+        const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL);
+        if (gx < 1 || gy < 1 || gx >= GRID_W - 1 || gy >= GRID_H - 1 || this.nav[gx + gy * GRID_W] !== N_FREE) return false;
+        const rv = this.riverAt(x, y);
+        if (rv.d < rv.w + 10) return false;
+      } else if (!this.freeSpot(x, y, 8)) return false;
+      if (this.caches.some((c) => Math.abs(c.x - x) < 9 && Math.abs(c.y - y) < 9)) return false;
+      if (this.piles.some((p) => dist(p.x, p.y, x, y) < 16)) return false;
+      if (this.sites.some((s) => dist(x, y, s.altarX, s.altarY) < 40)) return false;
+      const kind = rng.chance(0.55) ? 'pot' : 'crate';
+      const full = rng.chance(0.5);
+      this.caches.push({ x, y, kind, res: full ? (kind === 'pot' ? 'food' : 'wood') : null, amt: full ? rng.int(1, 3) : 0 });
+      return true;
+    };
+    // 寄せて置く（二つ三つ並ぶ）。
+    let placed = 0;
+    for (let t = 0; placed < n && t < 20; t++) {
+      const a = rng.range(0, Math.PI * 2), d = placed === 0 && t < 4 ? 0 : rng.range(6, 12);
+      if (put(x + Math.cos(a) * d, y + Math.sin(a) * d)) placed++;
+    }
+    return placed;
   }
 
   /** 物を置ける空き地か（水・集落・物から離れている）。 */

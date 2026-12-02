@@ -2,6 +2,7 @@
 import './style.css';
 import { Game, loadSave } from './game/game';
 import { Renderer } from './render/renderer';
+import { bakeCount } from './render/stack';
 import { UI } from './ui/ui';
 import { Input } from './input';
 import { AudioEngine } from './audio/audio';
@@ -206,6 +207,8 @@ if (import.meta.env.DEV) {
     flowMenu() { hooks.flow(); },
     birth() { ui.birth(game, () => { started = true; }); },
     review() { ui.lifeReview(game, pickSuccessor); },
+    /** これまでに積み重ねの絵を焼いた数（カメラを回した時の焼き直しを数える）。 */
+    get bakeCount() { return bakeCount; },
   };
 }
 

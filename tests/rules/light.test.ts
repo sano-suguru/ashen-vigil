@@ -1,0 +1,62 @@
+// 灯りの色：色は光る物ごとに選び、死霊を弱らせるかも光る物ごとに決める。設計書 §10。
+import { describe, expect, test } from 'vitest';
+import { lightSources, lightAt, nextLightFrame } from '../../src/game/light';
+import { newGame, run, toDusk, emptyWorld } from '../helpers/game';
+
+const fresh = (g: Parameters<typeof lightSources>[0]) => { nextLightFrame(); return lightSources(g); };
+
+describe('死者は光の源にならない', () => {
+  test('夜の死霊は灯りを出さない（ユーザーと決めた：光らせない方が自然だった）', () => {
+    const g = newGame();
+    emptyWorld(g, true);
+    toDusk(g);
+    run(g, 120, { until: () => g.night });
+    const x = g.home.x + 900, y = g.home.y;
+    const w = g.spawnUndead('wraith', x, y, 0);
+    g.body.x = x + 300; g.body.y = y;
+    expect(fresh(g).some((o) => Math.hypot(o.x - w.x, o.y - w.y) < 1)).toBe(false);
+    expect(lightAt(g, w.x, w.y)).toBe(0);
+  });
+});
+
+describe('祈りと浄めの灯り', () => {
+  test('聖堂・浄めた祭壇・鍛冶場の色の灯りは、夜だけ光る（昼は光らない）', () => {
+    const g = newGame();
+    run(g, 0.1);
+    const ch = g.bOf(g.home).find((b) => b.type === 'chapel')!;
+    expect(fresh(g).find((o) => o.x === ch.doorX && o.y === ch.doorY - 6)!.night).toBe(true);
+    const sm = g.bOf(g.home).find((b) => b.type === 'smithy');
+    if (sm) for (const o of fresh(g)) if (Math.hypot(o.x - sm.x, o.y - sm.y) < sm.w) expect(o.night).toBe(true);
+  });
+
+  test('聖堂の灯りは金色で、夜は色ガラスの赤と青が両脇に落ちる（死霊は弱らない）', () => {
+    const g = newGame();
+    run(g, 0.1);
+    const ch = g.bOf(g.home).find((b) => b.type === 'chapel')!;
+    toDusk(g);
+    run(g, 120, { until: () => g.night });
+    const ls = fresh(g);
+    const main = ls.find((o) => o.x === ch.doorX && o.y === ch.doorY - 6)!;
+    expect(main.color![0]).toBeGreaterThan(main.color![2]); // 金色（赤と緑が勝つ）
+    expect(main.power).toBeGreaterThan(0);
+    const glass = ls.filter((o) => o.night && o.power === 0 && Math.hypot(o.x - ch.x, o.y - ch.y) < ch.w);
+    expect(glass).toHaveLength(2);
+    expect(glass.some((o) => o.color![0] > o.color![2])).toBe(true);
+    expect(glass.some((o) => o.color![2] > o.color![0])).toBe(true);
+  });
+
+  test('浄めた祭壇には青白い光が残り、穢れた祭壇は病んだ緑', () => {
+    const g = newGame();
+    const s = g.world.sites.find((o) => o.kind === 'ruin')!;
+    g.body.x = s.altarX + 100; g.body.y = s.altarY;
+    const sick = fresh(g).find((o) => o.x === s.altarX && o.y === s.altarY)!;
+    expect(sick.color![1]).toBeGreaterThan(sick.color![2]);
+    s.purified = true;
+    const st = g.siteState[s.id];
+    st.miasma = 0;
+    const clean = fresh(g).find((o) => o.x === s.altarX && o.y === s.altarY);
+    expect(clean).toBeDefined();
+    expect(clean!.color![2]).toBeGreaterThan(clean!.color![0]);
+    expect(clean!.power).toBe(0);
+  });
+});

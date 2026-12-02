@@ -7,7 +7,8 @@
 import type { Game } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/types';
 import { Ground } from './ground';
-import { getBaked, SQ } from './stack';
+import { getBaked, prefetchBaked, bakeIdle, SQ, ANGLE_STEPS } from './stack';
+import { decorIn, DECOR_CELL, type Decor } from './scatter';
 import { BUILD_DEFS, isWall, isGate } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import type { Sprite } from '../art/kinds';
@@ -24,7 +25,7 @@ import { bellSwinging } from '../game/undead';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
-import { pileLeft, load, carryMax } from '../game/expedition';
+import { pileLeft, load, carryMax, cacheShown } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
 import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 import { SteadyFacing } from './facing';
@@ -36,12 +37,22 @@ export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 const MINI_MAX = 0.9;
 /** 面の向きで照らす灯りの数の上限（仕上げに渡す。強い物から）。post.ts の MAX_LIGHTS と同じ。 */
 const MAX_SHADE_LIGHTS = 16;
+/** 太陽へ向かう向き（世界。x 東・y 南）：西南西。回していないカメラで画面の左手前から照らし、見えている面に日が当たり、影は右奥へ落ちる。 */
+const SUN_DIR = (() => { const l = Math.hypot(0.75, 0.45); return [-0.75 / l, 0.45 / l] as const; })();
+/** 太陽の高さ（地平からの角度）。 */
+const SUN_ELEV = (40 * Math.PI) / 180;
+/** 昼の光の強さ：face 面の向きでの明暗、sh 影の濃さ、len 影の長さの倍率（ユーザーと案を見比べて決めた）。 */
+const SUN_TUNE = { face: 0.5, sh: 0.35, len: 1 };
+/** 灯りの輪の強さ（重なった所で足さなくなった分、一つひとつの火のまわりを強める。ユーザーと案を見比べて決めた）。 */
+const LIGHT_GAIN = 1.3;
 import { Camera } from './camera';
 
 
 interface Drawable {
   key: number;
   draw: () => void;
+  /** 昼に地面へ落とす影を描く（影の絵へ。建物・木・岩など）。 */
+  shadow?: () => void;
 }
 
 interface Particle {
@@ -131,6 +142,17 @@ export class Renderer {
   /** 今の描画の時刻（秒）。 */
   private now = 0;
   private lastTime = 0;
+  /** カメラが回っていない（向きが 45° の刻みに止まっている）か。止まっている間だけ隣の向きを先に焼く。 */
+  private camStill = false;
+  /** 昼の影の絵と、このコマの太陽。 */
+  private shadowCv: HTMLCanvasElement | null = null;
+  private shadowCtx: CanvasRenderingContext2D | null = null;
+  private frameSun: { k: number; screen: [number, number, number]; shadow: [number, number] } = { k: 0, screen: [0, 0, 1], shadow: [0, 0] };
+  /** このコマで、先に焼く物を積むか。 */
+  private prefetchNow = false;
+  private frameNo = 0;
+  /** このコマの飾りの小物（使い回す）。 */
+  private decor: Decor[] = [];
   /** fps の表示。 */
   showFps = false;
   private fpsT = 0;
@@ -229,6 +251,8 @@ export class Renderer {
     this.ctx = this.sctx;
     this.deferred.length = 0;
     const ctx = this.ctx, cam = this.cam;
+    this.camStill = Math.abs(cam.angle - (cam.rotIndex * Math.PI) / 4) < 1e-6;
+    this.prefetchNow = this.camStill && this.frameNo++ % 20 === 0;
     const zoom0 = cam.zoom;
     cam.zoom = zoom0 * this.dpr;
     clampCam(cam);
@@ -276,6 +300,7 @@ export class Renderer {
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
     list.sort((a, b) => a.key - b.key);
+    this.drawSunShadows(g, list, dk);
     for (const d of list) d.draw();
     this.drawFx(g, ex.time);
     this.normalsOn = false;
@@ -297,6 +322,10 @@ export class Renderer {
         fog: (g.weather === 'fog' ? 2.4 : rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
         fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.ash * 0.7),
         camX: cam.x / 260, camY: (cam.y / 260) * SQ, taint, flash: g.lightning * 0.6,
+        // 月の光：晴れた夜に強く、曇り・霧の夜は弱く、雨・嵐・雪の夜はない。深い森では木々に遮られて弱い。
+        moon: dk * (g.weather === 'clear' ? 1 : g.weather === 'cloudy' ? 0.35 : g.weather === 'fog' ? 0.3 : 0) * (1 - this.atmo.dark),
+        sun: this.frameSun.screen, sunK: this.frameSun.k * SUN_TUNE.face,
+        grade: 1 - dk,
       });
     } else {
       this.drawWeather(g, dt);
@@ -322,6 +351,8 @@ export class Renderer {
     this.drawTracker(g, ex);
     this.drawFps(performance.now() - t0, realDt);
     this.ctx = this.sctx;
+    // カメラが止まっている間に、回した時に要る向きの絵を少しずつ焼く（1 コマに 3ms まで）。
+    if (this.camStill) bakeIdle(3);
 
     cam.x -= sx / cam.zoom;
     cam.y -= sy / cam.zoom;
@@ -367,14 +398,16 @@ export class Renderer {
     const amb = this.ambient(g, dk);
     this.frameAmb = [amb[0] * 0.5, amb[1] * 0.5, amb[2] * 0.5];
     const shade: { v: number[]; w: number }[] = [];
+    // 灯りどうしは足さず、重なった所は明るい方を取る（足すと、灯りの多い村の中が一面に照らされ、輪の間の闇が消えた）。
+    // 灯りだけを黒の上に重ねてから、最後に灯りのない所の明るさを足す（灯りは夜の暗さの上に乗る。置き換えると弱い灯りが暗くなる）。
     lc.globalCompositeOperation = 'source-over';
-    lc.fillStyle = rgbCss(amb, 0.5);
+    lc.fillStyle = '#000';
     lc.fillRect(0, 0, W, H);
-    lc.globalCompositeOperation = 'lighter';
+    lc.globalCompositeOperation = 'lighten';
     this.frameLights.forEach((l, i) => {
       // 火は夜だけ効く。穢れの光は昼もうっすら。
       // 主人公の灯りは主人公自身を白く飛ばさないよう控えめに。
-      const k = (l.color && !l.fire ? Math.max(0.35, dk) : dk) * (i === 0 && !g.body.dead ? 0.85 : 1.1) * 0.5;
+      const k = (l.color && !l.fire && !l.night ? Math.max(0.35, dk) : dk) * (i === 0 && !g.body.dead ? 0.85 : 1.1) * 0.5 * LIGHT_GAIN;
       if (k <= 0.01) return;
       const s = cam.toScreen(l.x, l.y, 0);
       const fl = 1 + Math.sin(time * 11 + i * 2.1) * 0.06 * l.flicker + Math.sin(time * 23 + i) * 0.03 * l.flicker;
@@ -400,6 +433,10 @@ export class Renderer {
       lc.fill();
       lc.restore();
     });
+    lc.globalCompositeOperation = 'lighter';
+    lc.fillStyle = rgbCss(amb, 0.5);
+    lc.fillRect(0, 0, W, H);
+    lc.globalCompositeOperation = 'source-over';
     shade.sort((p, q) => q.w - p.w);
     this.shadeLights = shade.slice(0, MAX_SHADE_LIGHTS).flatMap((p) => p.v);
   }
@@ -555,6 +592,55 @@ export class Renderer {
     }
   }
 
+  /** 太陽の向き・強さ（昼の光。設計書 §10）。太陽は世界に決まった向きにあり、カメラを回すと照らされる面と影の向きも回る。 */
+  private sunState(g: Game, dk: number): { k: number; screen: [number, number, number]; shadow: [number, number] } {
+    const T = SUN_TUNE;
+    const w = g.weather;
+    const wk = w === 'clear' ? 1 : w === 'cloudy' ? 0.5 : w === 'fog' ? 0.3 : w === 'snow' ? 0.4 : 0.2;
+    const k = Math.max(0, 1 - dk * 1.6) * wk * (1 - this.atmo.dark * 0.6);
+    const c = Math.cos(this.cam.angle), s = Math.sin(this.cam.angle);
+    const ce = Math.cos(SUN_ELEV), se = Math.sin(SUN_ELEV);
+    // 太陽へ向かう向き（世界）を画面の向きへ回す。x は画面の右、y は手前。
+    const sx = SUN_DIR[0] * c - SUN_DIR[1] * s, sy = SUN_DIR[0] * s + SUN_DIR[1] * c;
+    // 影：高さ 1 あたりに地面へ伸びる長さ（画面の画素。縦は SQ でつぶれる）。
+    const len = (T.len / Math.tan(SUN_ELEV)) * this.cam.zoom;
+    return { k, screen: [sx * ce, sy * ce, se], shadow: [-sx * len, -sy * len * SQ] };
+  }
+
+  /** 昼、建物・木・岩などの影を地面に落とす。影どうしは影の絵にまとめて描いてから一度だけ重ねる（重なっても二重に濃くならない）。 */
+  private drawSunShadows(g: Game, list: Drawable[], dk: number): void {
+    const T = SUN_TUNE;
+    const sun = this.sunState(g, dk);
+    this.frameSun = sun;
+    if (sun.k <= 0.02 || T.sh <= 0) return;
+    const cv = (this.shadowCv ??= document.createElement('canvas'));
+    if (cv.width !== this.canvas.width || cv.height !== this.canvas.height) { cv.width = this.canvas.width; cv.height = this.canvas.height; }
+    const sc = cv.getContext('2d')!;
+    sc.setTransform(1, 0, 0, 1, 0, 0);
+    sc.clearRect(0, 0, cv.width, cv.height);
+    sc.imageSmoothingEnabled = false;
+    this.shadowCtx = sc;
+    for (const d of list) d.shadow?.();
+    sc.setTransform(1, 0, 0, 1, 0, 0);
+    const ctx = this.ctx;
+    ctx.globalAlpha = T.sh * sun.k;
+    ctx.drawImage(cv, 0, 0);
+    ctx.globalAlpha = 1;
+  }
+
+  /** 焼いた絵の形を、日と反対の向きへ地面に倒して影の絵に描く（絵の高さを、影の長さへ写す）。 */
+  private castShadow(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, scale: number, alpha = 1): void {
+    const sc = this.shadowCtx;
+    if (!sc || alpha < 0.5) return;
+    const b = getBaked(name, variant, angle, ruin, cut, scale);
+    const s = this.cam.toScreen(x, y), k = this.cam.zoom;
+    const [shx, shy] = this.frameSun.shadow;
+    // 絵の (px, py) → 画面：足元の行 ay より上の画素ほど、影の向きへ遠くへ。足元より下（手前の土台）は、日の側へ伸びないよう描かない。
+    sc.setTransform(k, 0, -shx, -shy, s.x - k * b.ax + shx * b.ay, s.y + shy * b.ay);
+    const rows = Math.min(b.canvas.height, Math.ceil(b.ay));
+    if (rows > 0) sc.drawImage(silhouetteOf(b.canvas), 0, 0, b.canvas.width, rows, 0, 0, b.canvas.width, rows);
+  }
+
   private shadow(x: number, y: number, r: number, alpha = 0.3): void {
     const s = this.cam.toScreen(x, y);
     const ctx = this.ctx;
@@ -621,8 +707,24 @@ export class Renderer {
       const key = keyOf(p.x, p.y);
       // 主人公の手前にあって人物を隠す木や廃墟・目印は、人物の周りを丸く抜いて見せる。
       const see = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump' && key > kKey;
-      list.push({ key, draw: () => this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc, see) });
+      const casts = p.kind !== 'herb' && p.kind !== 'camp';
+      list.push({ key, draw: () => this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc, see), shadow: casts ? () => this.castShadow(name, variant, p.x, p.y, angle, 0, 1, sc) : undefined });
     }
+
+    // 地面に散らした飾り（草むら・石・骨）と、調べられる壺・木箱（設計書 §10）。
+    const DC = DECOR_CELL;
+    this.decor.length = 0;
+    for (let cy = Math.floor((view.y0 - 10) / DC); cy <= Math.floor((view.y1 + 10) / DC); cy++)
+      for (let cx = Math.floor((view.x0 - 10) / DC); cx <= Math.floor((view.x1 + 10) / DC); cx++) decorIn(g.world, cx, cy, this.decor);
+    for (const d of this.decor) {
+      if (!inView(d.x, d.y, 10)) continue;
+      list.push({ key: keyOf(d.x, d.y), draw: () => this.drawModel(d.name, d.variant, d.x, d.y, cam.angle + d.rot, 0, 1, 1, 1, false, true) });
+    }
+    g.world.caches.forEach((c, i) => {
+      if (!inView(c.x, c.y, 12) || !cacheShown(g, i)) return;
+      const rot = (i * 2.399) % (Math.PI * 2);
+      list.push({ key: keyOf(c.x, c.y), draw: () => this.drawModel(c.kind, g.cacheOpen[i] ? 1 : 0, c.x, c.y, cam.angle + rot, 0, 1, 1, 1) });
+    });
 
     // 穢れた祭壇。
     for (const s of g.world.sites) {
@@ -664,7 +766,7 @@ export class Renderer {
       if (b.progress <= 0 && isWall(b.type)) continue;
       const key = keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0);
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
-      list.push({ key, draw: () => this.drawBuilding(g, b, ex.time, see) });
+      list.push({ key, draw: () => this.drawBuilding(g, b, ex.time, see), shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
     }
 
     // 住民。
@@ -755,8 +857,15 @@ export class Renderer {
   }
 
   /** see が真なら、主人公にかかる所を丸く抜いて描く（人物の手前にあって人物を隠す物）。 */
-  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false): void {
+  /** flat：面の向きの絵を描かない（地面に散らした小さな飾り。下の地面と同じ上向きで照らす。描く回数を半分にする）。 */
+  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
+    if (this.prefetchNow) {
+      // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。
+      // 積むのは 20 コマに 1 度（描く物は多いので、毎コマ鍵を作らない。待ち行列は重なりを省く）。
+      const step = (Math.PI * 2) / ANGLE_STEPS;
+      for (const d of [-1, 1, -2, 2]) prefetchBaked(name, variant, angle + d * step, ruin, cut, scale);
+    }
     const s = this.cam.toScreen(x, y);
     // 焼いた絵の 1 画素はワールドの 1 単位なので、人物と同じ倍率で描く。
     const k = this.cam.zoom;
@@ -770,7 +879,7 @@ export class Renderer {
       this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, h);
       return;
     }
-    this.drawNormal(b.normal, dx, dy, dw, dh, alpha);
+    if (!flat) this.drawNormal(b.normal, dx, dy, dw, dh, alpha);
     if (alpha < 1) ctx.globalAlpha = alpha;
     ctx.drawImage(b.canvas, dx, dy, dw, dh);
     if (alpha < 1) ctx.globalAlpha = 1;
@@ -833,21 +942,8 @@ export class Renderer {
   }
 
   private drawBuilding(g: Game, b: Building, time: number, see = false): void {
-    const def = BUILD_DEFS[b.type];
-    let variant = b.variant;
-    if (b.type === 'farm') {
-      const winter = seasonOf(g.clock.day) === 3;
-      const gr = b.growth ?? 0;
-      variant = winter && gr < 0.05 ? 4 : gr >= 1 ? 3 : gr > 0.55 ? 2 : gr > 0.15 ? 1 : 0;
-    }
-    if (b.type === 'smithy') variant = Math.max(0, (b.tier ?? 1) - 1);
-    if (isGate(b.type)) variant = b.progress >= 1 ? gateLook(g, b) : 0;
-    if (b.type === 'graveplot') variant = Math.min(6, b.graves?.length ?? 0);
-    if (b.type === 'ashstele') variant = Math.min(3, Math.ceil((b.names?.length ?? 0) / 3));
-    const ruin = b.broken ? 1 : b.progress >= 1 ? clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9 : 0;
-    const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
-    const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
-    this.drawModel(def.model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see);
+    const { model, variant, ruin, cut, alpha } = buildingLook(g, b);
+    this.drawModel(model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see);
     // 新しい柵の線にかかる畑：四隅に杭を打ち、縄を張る（設計書 §6）。
     if (b.type === 'farm' && b.evict) this.ropeStakes(b);
     // 篝火と見張り台の炎。
@@ -1644,6 +1740,41 @@ function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glo
   const out: Sprite = { canvas: c, ax: sp.ax, ay: sp.ay };
   m.set(key, out);
   return out;
+}
+
+/** 建物の描き方（モデル・姿・傷み・建設の進み・透け）。描く時と、影を落とす時で同じ物を使う。 */
+function buildingLook(g: Game, b: Building): { model: ModelName; variant: number; ruin: number; cut: number; alpha: number } {
+  const def = BUILD_DEFS[b.type];
+  let variant = b.variant;
+  if (b.type === 'farm') {
+    const winter = seasonOf(g.clock.day) === 3;
+    const gr = b.growth ?? 0;
+    variant = winter && gr < 0.05 ? 4 : gr >= 1 ? 3 : gr > 0.55 ? 2 : gr > 0.15 ? 1 : 0;
+  }
+  if (b.type === 'smithy') variant = Math.max(0, (b.tier ?? 1) - 1);
+  if (isGate(b.type)) variant = b.progress >= 1 ? gateLook(g, b) : 0;
+  if (b.type === 'graveplot') variant = Math.min(6, b.graves?.length ?? 0);
+  if (b.type === 'ashstele') variant = Math.min(3, Math.ceil((b.names?.length ?? 0) / 3));
+  const ruin = b.broken ? 1 : b.progress >= 1 ? clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9 : 0;
+  const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
+  const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
+  return { model: def.model as ModelName, variant, ruin, cut, alpha };
+}
+
+const silhouettes = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+/** 絵の形だけを黒で塗った絵（影に使う）。 */
+function silhouetteOf(src: HTMLCanvasElement): HTMLCanvasElement {
+  let c = silhouettes.get(src);
+  if (c) return c;
+  c = document.createElement('canvas');
+  c.width = src.width; c.height = src.height;
+  const x = c.getContext('2d')!;
+  x.drawImage(src, 0, 0);
+  x.globalCompositeOperation = 'source-in';
+  x.fillStyle = '#000';
+  x.fillRect(0, 0, c.width, c.height);
+  silhouettes.set(src, c);
+  return c;
 }
 
 function paused(dt: number): boolean {

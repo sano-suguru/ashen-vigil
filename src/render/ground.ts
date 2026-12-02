@@ -7,6 +7,76 @@ import { hash2, valueNoise } from '../core/rng';
 export const CHUNK = 256;
 
 type RGB = [number, number, number];
+/** 草の房が生える地面と、その濃さ（6 ドット四方に一つ置く割合）。 */
+const TUFT_DENSITY: Record<number, number> = { [G_GRASS]: 0.42, [G_FOREST]: 0.5, [G_VILLAGE]: 0.16, [G_SWAMP]: 0.36, [G_GRAVE]: 0.18, [G_BATTLE]: 0.12, [G_FIELD]: 0.08 };
+const TUFT_GROUND = new Set(Object.keys(TUFT_DENSITY).map(Number));
+/** 小石が転がる地面と、その濃さ（9 ドット四方に一つ置く割合）。 */
+const PEBBLE_DENSITY: Record<number, number> = {
+  [G_ROAD]: 0.4, [G_VILLAGE]: 0.22, [G_GRASS]: 0.05, [G_FOREST]: 0.05, [G_ROCK]: 0.5, [G_WASTE]: 0.3, [G_BATTLE]: 0.25, [G_GRAVE]: 0.2, [G_ASH]: 0.25, [G_FIELD]: 0.1, [G_SWAMP]: 0.06,
+};
+/** 草の房の形（4×3。2 は葉の明るい所、1 は葉、-1 は根元の影）。 */
+const TUFTS = [
+  [[0, 2, 0, 2], [2, 1, 0, 1], [0, -1, -1, 0]],
+  [[2, 0, 2, 0], [1, 2, 1, 0], [-1, -1, -1, 0]],
+  [[0, 2, 0, 0], [2, 1, 2, 0], [-1, -1, -1, -1]],
+];
+const TUFT_F = [1, 1.18, 1.36];
+
+/**
+ * 地面の 1 ドットにかける明るさの倍率（1 なら何もない）。
+ * でたらめなむらではなく、形のある小さな物を、格子ごとに一つまで置いて描く：草の房（葉の筋と根元の影）、小石（明るい上の縁・暗い下の縁・下に落ちる影）。
+ */
+function microShape(g: number, x: number, y: number, seed: number): number {
+  const td = TUFT_DENSITY[g];
+  if (td) {
+    const ci = Math.floor(x / 6), cj = Math.floor(y / 6);
+    const hc = hash2(ci, cj, seed + 101);
+    if (hc < td) {
+      const ox = ci * 6 + ((hash2(ci, cj, seed + 102) * 3) | 0), oy = cj * 6 + ((hash2(ci, cj, seed + 103) * 4) | 0);
+      const lx = x - ox, ly = y - oy;
+      if (lx >= 0 && lx < 4 && ly >= 0 && ly < 3) {
+        const v = TUFTS[((hc / td) * 3) | 0][ly][lx];
+        if (v > 0) return TUFT_F[v];
+        if (v < 0) return 0.72;
+      }
+    }
+  }
+  const pd = PEBBLE_DENSITY[g];
+  if (pd) {
+    const ci = Math.floor(x / 9), cj = Math.floor(y / 9);
+    const hc = hash2(ci, cj, seed + 111);
+    if (hc < pd) {
+      const w = hc < pd * 0.5 ? 3 : 2;
+      const ox = ci * 9 + ((hash2(ci, cj, seed + 112) * 5) | 0), oy = cj * 9 + ((hash2(ci, cj, seed + 113) * 5) | 0);
+      const lx = x - ox, ly = y - oy;
+      if (lx >= 0 && lx <= w && ly >= 0 && ly <= 2) {
+        if (ly === 2) return lx === 0 ? 1 : 0.62; // 下に落ちる影（右へずれる）
+        if (lx === w) return ly === 0 ? 1 : 0.7; // 右の縁の影
+        return ly === 0 ? 1.34 : 1.08; // 上の縁は明るく
+      }
+    }
+  }
+  return 1;
+}
+
+/** 細かい割れ目（なめらかなノイズの等高線を細かい大きさで取る。画面をまたぐ大きなうねりにならないように）。 */
+function crack(x: number, y: number, seed: number): boolean {
+  return Math.abs(valueNoise(x / 5, y / 5, seed) - 0.5) < 0.026;
+}
+
+/** 灰の吹きだまり：格子ごとに一つ、横に長い短い筋（1 明るい・-1 その下の影・0 なし）。 */
+function ashDrift(x: number, y: number, seed: number): number {
+  const ci = Math.floor(x / 10), cj = Math.floor(y / 7);
+  if (hash2(ci, cj, seed + 121) > 0.3) return 0;
+  const len = 2 + ((hash2(ci, cj, seed + 122) * 4) | 0);
+  const ox = ci * 10 + ((hash2(ci, cj, seed + 123) * (10 - len)) | 0), oy = cj * 7 + ((hash2(ci, cj, seed + 124) * 5) | 0);
+  const lx = x - ox, ly = y - oy;
+  if (lx < 0 || lx >= len) return 0;
+  if (ly === 0 && lx > 0 && lx < len - 1) return 1;
+  if (ly === 1) return lx === 0 || lx === len - 1 ? 1 : -1;
+  return 0;
+}
+
 const PAL: Record<number, RGB[]> = {
   [G_GRASS]: [[74, 82, 58], [80, 88, 62], [68, 76, 54], [88, 92, 66], [62, 70, 50]],
   [G_FOREST]: [[52, 60, 44], [58, 64, 46], [46, 54, 40], [64, 66, 48]],
@@ -102,11 +172,17 @@ export class Ground {
         const gy = Math.min(GRID_H - 1, Math.max(0, Math.floor(jy / CELL)));
         const g = world.ground[gx + gy * GRID_W];
         const pal = PAL[g] ?? PAL[G_GRASS];
-        const low = valueNoise(x / 37, y / 37, seed + 5);
-        let col = pal[Math.floor((h * 0.55 + low * 0.45) * pal.length) % pal.length];
-        let r = col[0], gg = col[1], b = col[2];
-        const m = 0.86 + valueNoise(x / 140, y / 140, seed + 9) * 0.22;
+        // 色の濃淡は小さな斑（数ドット）で。大きなうねりは弱く残すだけ（画面いっぱいの模様に見えないように）。
+        // 色は土地の色の間をなめらかに移り（色の段の境目で迷彩の斑に見えないように）、小さな斑とごく弱い粒で揺らす。
+        const ci = valueNoise(x / 23, y / 23, seed + 5) * (pal.length - 1), c0 = Math.floor(ci), ct = ci - c0;
+        let col = pal[c0];
+        const c1 = pal[Math.min(pal.length - 1, c0 + 1)];
+        let r = col[0] + (c1[0] - col[0]) * ct, gg = col[1] + (c1[1] - col[1]) * ct, b = col[2] + (c1[2] - col[2]) * ct;
+        const m = (0.95 + valueNoise(x / 140, y / 140, seed + 9) * 0.08) * (0.94 + valueNoise(x / 6, y / 6, seed + 7) * 0.12) * (0.98 + h * 0.04);
         r *= m; gg *= m; b *= m;
+        // 形のある細かい模様：草の房と小石（明るい上の縁と、下に落ちる影）。
+        const f = microShape(g, x, y, seed);
+        if (f !== 1) { r *= f; gg *= f; b *= f; if (f > 1 && TUFT_GROUND.has(g)) { gg += 4; b -= 3; } }
         if (g === G_WATER || g === G_FORD) {
           // 岸に近いほど明るく、流れの筋。
           const rv = world.riverAt(x, y), rd = rv.d, w = rv.w;
@@ -127,15 +203,15 @@ export class Ground {
           if (pud > 0.7) { const t = Math.min(1, (pud - 0.7) * 8); r = r * (1 - t) + 30 * t; gg = gg * (1 - t) + 42 * t; b = b * (1 - t) + 44 * t; if (h > 0.9 && t > 0.8) { r += 18; gg += 22; b += 22; } }
         }
         if (g === G_WASTE) {
-          // 灰の筋と、ところどころの燠火の赤。
-          const st = Math.sin((x + y * 0.4) * 0.12 + valueNoise(x / 30, y / 30, seed + 41) * 8);
-          if (st > 0.85) { r += 22; gg += 20; b += 18; }
+          // 風で寄った灰の吹きだまり（短い明るい筋と、その下の影）と、ところどころの燠火の赤。
+          const a = ashDrift(x, y, seed);
+          if (a > 0) { r += 20; gg += 18; b += 16; } else if (a < 0) { r *= 0.8; gg *= 0.8; b *= 0.8; }
           if (h > 0.996) { r = 120; gg = 50; b = 26; }
         }
         if (g === G_ROCK) {
-          // 岩の割れ目。
-          const cr = valueNoise(x / 12, y / 12, seed + 51);
-          if (Math.abs(cr - 0.5) < 0.03) { r *= 0.7; gg *= 0.7; b *= 0.72; }
+          // 岩の細かい割れ目。割れ目のすぐ上（奥）の縁は明るく、割れ目に段があるように見せる。
+          if (crack(x, y, seed + 51)) { r *= 0.66; gg *= 0.66; b *= 0.7; }
+          else if (crack(x, y + 1, seed + 51)) { r *= 1.12; gg *= 1.12; b *= 1.1; }
           if (h > 0.985) { r += 14; gg += 14; b += 12; }
         }
         if (g === G_BATTLE) {
@@ -169,7 +245,7 @@ export class Ground {
             const k = 0.72 * t;
             r = r * (1 - k) + 26 * k; gg = gg * (1 - k) + 24 * k; b = b * (1 - k) + 28 * k;
             if (edge - dd < 5) { r += 14; gg += 20; b += 4; }
-            if (Math.abs(valueNoise(x / 16, y / 16, seed + 93) - 0.5) < 0.022) { r = r * 0.6 + 52 * 0.4; gg = gg * 0.6 + 30 * 0.4; b = b * 0.6 + 50 * 0.4; }
+            if (crack(x, y, seed + 93)) { r = r * 0.6 + 52 * 0.4; gg = gg * 0.6 + 30 * 0.4; b = b * 0.6 + 50 * 0.4; }
             break;
           }
           for (const sc of scorches) {

@@ -1,6 +1,20 @@
 // ボクセルモデル。スプライトスタッキングの元データ。
 // 1ボクセル = ワールドの1単位。x は東、y は南、z は上。
 // 色は 0xRRGGBB。0 は空。
+// 色の上位 7 ビット（25..31）には素材（模様の描き方）を入れられる（withMat）。焼く時に素材ごとの模様を描く（stack.ts）。
+
+/** 素材。焼く時に、ボクセルより細かい「形のある模様」を描く（設計書 §10）。0 は素材なし。 */
+export const MAT = { stone: 1, board: 2, slate: 3, shingle: 4, thatch: 5, beam: 6 } as const;
+
+/** 色に素材を付ける。 */
+export function withMat(c: number, mat: number): number {
+  return ((c & 0xffffff) | (mat << 25)) >>> 0;
+}
+
+/** ボクセルの値（または色）の素材。 */
+export function matOf(v: number): number {
+  return v >>> 25;
+}
 
 export class VoxelModel {
   readonly w: number;
@@ -37,7 +51,7 @@ export class VoxelModel {
     x = Math.round(x);
     y = Math.round(y);
     z = Math.round(z);
-    if (this.inside(x, y, z)) this.vox[this.idx(x, y, z)] = color === 0 ? 0 : (color & 0xffffff) | 0x1000000;
+    if (this.inside(x, y, z)) this.vox[this.idx(x, y, z)] = color === 0 ? 0 : (color & 0xfeffffff) | 0x1000000;
   }
 
   /** 直方体を塗る（両端を含む）。color は数値か、座標から色を返す関数。 */
@@ -98,12 +112,12 @@ export function hash3(x: number, y: number, z: number): number {
   return (h >>> 0) / 4294967295;
 }
 
-/** 色を明るく/暗くする。f > 1 で明るく。 */
+/** 色を明るく/暗くする。f > 1 で明るく。素材はそのまま残す。 */
 export function shade(color: number, f: number): number {
   const r = Math.min(255, Math.max(0, Math.round(((color >> 16) & 255) * f)));
   const g = Math.min(255, Math.max(0, Math.round(((color >> 8) & 255) * f)));
   const b = Math.min(255, Math.max(0, Math.round((color & 255) * f)));
-  return (r << 16) | (g << 8) | b;
+  return ((r << 16) | (g << 8) | b | (color & 0xfe000000)) >>> 0;
 }
 
 /** パレットからハッシュで1色選ぶ。 */
