@@ -37,6 +37,8 @@ export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 const MINI_MAX = 0.9;
 /** 面の向きで照らす灯りの数の上限（仕上げに渡す。強い物から）。post.ts の MAX_LIGHTS と同じ。 */
 const MAX_SHADE_LIGHTS = 16;
+/** 目が冷たく光る死者と、目の高さ（設計書 §10）。 */
+const EYE_Z: Partial<Record<string, number>> = { skeleton: 27, deadknight: 27, altarlord: 38 };
 import { Camera } from './camera';
 
 
@@ -307,6 +309,8 @@ export class Renderer {
         fog: (g.weather === 'fog' ? 2.4 : rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
         fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.ash * 0.7),
         camX: cam.x / 260, camY: (cam.y / 260) * SQ, taint, flash: g.lightning * 0.6,
+        // 月の光：晴れた夜に強く、曇り・霧の夜は弱く、雨・嵐・雪の夜はない。深い森では木々に遮られて弱い。
+        moon: dk * (g.weather === 'clear' ? 1 : g.weather === 'cloudy' ? 0.35 : g.weather === 'fog' ? 0.3 : 0) * (1 - this.atmo.dark),
       });
     } else {
       this.drawWeather(g, dt);
@@ -386,7 +390,7 @@ export class Renderer {
     this.frameLights.forEach((l, i) => {
       // 火は夜だけ効く。穢れの光は昼もうっすら。
       // 主人公の灯りは主人公自身を白く飛ばさないよう控えめに。
-      const k = (l.color && !l.fire ? Math.max(0.35, dk) : dk) * (i === 0 && !g.body.dead ? 0.85 : 1.1) * 0.5;
+      const k = (l.color && !l.fire && !l.night ? Math.max(0.35, dk) : dk) * (i === 0 && !g.body.dead ? 0.85 : 1.1) * 0.5;
       if (k <= 0.01) return;
       const s = cam.toScreen(l.x, l.y, 0);
       const fl = 1 + Math.sin(time * 11 + i * 2.1) * 0.06 * l.flicker + Math.sin(time * 23 + i) * 0.03 * l.flicker;
@@ -437,6 +441,22 @@ export class Renderer {
     if (!k.dead && k.offhand === 'torch' && dk > 0.05) {
       const s = cam.toScreen(k.x, k.y, 24); // 胸の高さに掲げた松明の炎
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 5, `rgba(255,190,110,${0.55 * dk})`);
+    }
+    // 死者の冷たい光：骸骨兵・屍騎士・祭壇の主は目が青白く光り、死霊は体がぼんやり青紫に光る（夜ほど強い）。
+    if (dk > 0.05) {
+      const view = cam.viewRect(20);
+      for (const u of g.undead) {
+        if (u.deadT > 0 || u.x < view.x0 || u.x > view.x1 || u.y < view.y0 || u.y > view.y1) continue;
+        const eye = EYE_Z[u.kind];
+        if (eye) {
+          const s = cam.toScreen(u.x, u.y, eye);
+          blob(s.x * sc, s.y * sc, cam.zoom * sc * 1.3, `rgba(170,215,255,${0.6 * dk})`);
+        } else if (u.kind === 'wraith') {
+          const s = cam.toScreen(u.x, u.y, 16);
+          const pulse = 0.85 + 0.15 * Math.sin(time * 2.3 + u.id);
+          blob(s.x * sc, s.y * sc, cam.zoom * sc * 11, `rgba(120,100,255,${0.24 * dk * pulse})`);
+        }
+      }
     }
     for (const st of g.world.sites) {
       if (!altarUp(g, st)) continue;

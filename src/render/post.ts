@@ -24,6 +24,8 @@ export interface PostParams {
   taint: { x: number; y: number; r: number }[];
   /** 雷の閃き 0..1。 */
   flash: number;
+  /** 月の光の強さ 0..1（晴れた夜ほど強い）。左上を向いた面だけを薄い青で照らす。 */
+  moon: number;
 }
 
 const MAX_TAINT = 6;
@@ -81,7 +83,7 @@ const FS: Record<string, string> = {
     }`,
   final: `precision mediump float; varying vec2 uv;
     uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir;
-    uniform float mini, dk, time, fogK, flash;
+    uniform float mini, dk, time, fogK, flash, moon;
     uniform vec3 amb;
     uniform vec3 fogDay;
     uniform vec2 camOff, res;
@@ -105,6 +107,12 @@ const FS: Record<string, string> = {
       float face = 1.;
       if (ld.a > 0.01) face = mix(0.28, 1.55, clamp(dot(N, D) * 0.6 + 0.45, 0., 1.));
       vec3 lit = amb + max(lm - amb, 0.) * face;
+      // 月の光：左の空から。地面より月へ向いた面（建物・柵の左を向いた面、左へ傾いた屋根）だけを薄い青で照らす。
+      // 地面と上を向いた面には足さない（闇の深さは変えず、火の橙と月の青が一つの建物の上でぶつかるように）。
+      if (moon > 0. && !isFigure(N)) {
+        vec3 M = vec3(-0.85, 0., 0.52);
+        lit += vec3(0.16, 0.21, 0.42) * max(dot(N, M) - M.z * N.z, 0.) * moon;
+      }
       // 人物の縁の光：人物の画素で、灯りの側（夜は月の側＝左上も）の隣が人物でなければ、縁として明るくする。
       if (isFigure(N)) {
         vec2 step = 1. / res;
@@ -310,7 +318,7 @@ export class Post {
     this.pass('ldir', ld, {}, { res: [W, H], la, lb });
     this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ld.tex }, {
       amb: p.amb,
-      flash: p.flash, mini: p.mini, dk: p.dk, time: p.time % 1000, fogK: p.fog,
+      flash: p.flash, moon: p.moon, mini: p.mini, dk: p.dk, time: p.time % 1000, fogK: p.fog,
       fogDay: p.fogDay, camOff: [p.camX, p.camY], res: [W, H], taint,
     });
   }
