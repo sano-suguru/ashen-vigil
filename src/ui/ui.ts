@@ -10,7 +10,7 @@ import { yearLabel, settlementAge } from '../game/calendar';
 import { tier } from '../game/village';
 import { personLabel } from '../game/lines';
 import { BUILD_DEFS } from '../game/buildings';
-import { WORLD_W, WORLD_H, GRID_W, EXPLORE_W, EXPLORE_H, RING_R } from '../game/constants';
+import { WORLD_W, WORLD_H, GRID_W, EXPLORE_W, EXPLORE_H, RING_R, PROWLING } from '../game/constants';
 import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_FOREST, G_GRAVE, G_RUIN, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
 import { iconURL, iconSize, installPixelArt, uiScale } from './pixelart';
 import { TRAITS } from '../world/traits';
@@ -315,6 +315,9 @@ export class UI {
       this.toastEl.style.opacity = this.toastT > 0.3 ? '1' : '0';
     }
     this.restEl.style.opacity = g.resting ? '1' : '0';
+    // 獣の姿で夜を過ごしている主人公（設計書 §28）：休んでいるのではない。
+    const restText = g.body.inside === PROWLING ? '……' : '休んでいる……';
+    if (this.restEl.textContent !== restText) this.restEl.textContent = restText;
     this.updateTyping(dt);
     this.drawMinimap(g);
   }

@@ -23,7 +23,7 @@ import { Post } from './post';
 import { BODY } from '../game/body';
 import * as Hero from '../game/hero';
 import { postOf } from '../game/residents';
-import { bellSwinging } from '../game/undead';
+import { bellSwinging, BEAST } from '../game/undead';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
@@ -1053,7 +1053,8 @@ export class Renderer {
 
   private drawResident(g: Game, r: Resident, ex: RenderExtras): void {
     this.shadow(r.x, r.y, r.age < 15 ? 3.5 : 5);
-    const pose = r.state === 'fight' && r.attackT > 0 ? 'attack' : r.state === 'work' ? 'work' : r.moving ? 'walk' : 'idle';
+    // 夜明けに人へ戻った人狼は、その場に倒れて眠っている（設計書 §28）。
+    const pose = r.slumberT != null ? 'down' : r.state === 'fight' && r.attackT > 0 ? 'attack' : r.state === 'work' ? 'work' : r.moving ? 'walk' : 'idle';
     const frame = pose === 'attack' ? Math.min(2, Math.floor(r.attackT / 0.15)) : Math.floor(r.anim);
     const st = this.facing.step(r, worldStep(r.heading), pose === 'walk', frame, ex.time);
     this.drawSprite(residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null), r.x, r.y, 0, 1, r.hurtT > 0);
@@ -1109,7 +1110,7 @@ export class Renderer {
       this.ctx.fill();
     }
     let pose: 'walk' | 'attack' | 'guard' | 'stagger' | 'down' = 'walk';
-    let frame = Math.floor(u.anim * (u.kind === 'zombie' || u.kind === 'bloated' ? 4 : u.kind === 'dog' ? 9 : 6));
+    let frame = Math.floor(u.anim * (u.kind === 'zombie' || u.kind === 'bloated' ? 4 : u.kind === 'dog' || u.kind === 'werewolf' ? 8 : 6));
     if (dead) pose = 'down';
     else if (u.staggerT > 0) pose = 'stagger';
     else if (u.winding) { pose = 'attack'; frame = u.attackT < 0.6 * 0.8 ? 0 : 1; }
@@ -1120,6 +1121,13 @@ export class Renderer {
     if (!dead && u.kind === 'dog' && u.staggerT <= 0) {
       if ((u.crouchT ?? 0) > 0) { pose = 'attack'; frame = 0; }
       else if ((u.leapT ?? 0) > 0) { pose = 'attack'; frame = 1; }
+    }
+    // 人狼：身を沈める予兆（飛びかかり・柵を跳ぶ前）、跳ぶ姿、一撃の後、闇で癒えている間はかがんで構える（設計書 §28）
+    if (!dead && u.kind === 'werewolf' && u.staggerT <= 0) {
+      if ((u.crouchT ?? 0) > 0 || (u.hopWarn ?? 0) > 0) { pose = 'attack'; frame = 0; }
+      else if ((u.leapT ?? 0) > 0 || (u.hopT ?? 0) > 0) { pose = 'attack'; frame = 1; }
+      else if ((u.backT ?? 0) > 0) { pose = 'attack'; frame = 2; }
+      else if (!u.moving) { pose = 'guard'; frame = 0; }
     }
     // 屍馬：嘶く予兆は前足を上げた姿、突進は駆け足（設計書 §28）
     if (!dead && u.kind === 'horse' && u.staggerT <= 0) {
@@ -1163,7 +1171,7 @@ export class Renderer {
       ctx.fill();
     }
     const alpha = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
-    const z = u.kind === 'crow' && !dead ? (u.fly ?? 0) : u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : u.hang && !dead ? 12 + ((u.dropT ?? 0) > 0 ? Math.sin(time * 40) * 0.6 : 0) : 0;
+    const z = u.kind === 'werewolf' && !dead && (u.hopT ?? 0) > 0 ? Math.sin((1 - u.hopT! / BEAST.hop) * Math.PI) * 14 : u.kind === 'crow' && !dead ? (u.fly ?? 0) : u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : u.hang && !dead ? 12 + ((u.dropT ?? 0) > 0 ? Math.sin(time * 40) * 0.6 : 0) : 0;
     const boss = u.boss ? bossLook(u.boss) : null;
     const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
     const walking = pose === 'walk' && u.moving && !dead;

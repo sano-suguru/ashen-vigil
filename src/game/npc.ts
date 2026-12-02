@@ -22,6 +22,7 @@ import { maybeInfect } from './funeral';
 import { CHAPEL_GEAR, knightsOf, oathRoom, swornCount, swearerBlocker } from './oath';
 import * as Residents from './residents';
 import * as Hero from './hero';
+import * as Werewolf from './werewolf';
 
 const NAMES = ['ヴァルト', 'ラーデグンデ', 'エックハルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
@@ -87,6 +88,8 @@ export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void
   // 屍者に噛まれれば、住民と同じく感染することがある（§29）。
   const r = residentOf(g, n);
   if (r && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) maybeInfect(g, r);
+  // 獣の姿の人狼に裂かれると、3 割で呪われる（設計書 §28）。
+  if (r && by === 'werewolf') Werewolf.maybeCurse(g, r);
   if (n.hp <= 0) {
     g.play('knight_down', n.x, n.y, 0.8);
     const s = g.settlement(n.sid);
@@ -95,7 +98,7 @@ export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void
 }
 
 const DEATH_BY: Record<string, string> = {
-  zombie: '屍者に襲われ、騎士として斃れた', skeleton: '骸骨兵に斬られ、騎士として斃れた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた',
+  zombie: '屍者に襲われ、騎士として斃れた', skeleton: '骸骨兵に斬られ、騎士として斃れた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', werewolf: '獣に裂かれ、騎士として斃れた',
 };
 
 export function onDusk(g: Game): void {

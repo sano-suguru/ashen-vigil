@@ -21,6 +21,7 @@ import { wormHead, wormSeg, WM_POSES, SEG_POSES } from './stack/worm';
 import { tree, root, TR_POSES, ROOT_POSES } from './stack/tree';
 import { beetle, BT_POSES } from './stack/beetle';
 import { armor, AR_POSES } from './stack/armor';
+import { werewolf, WW_POSES } from './stack/werewolf';
 import { animal, AN_POSES } from './stack/animal';
 import { angleIndex, ANGLE_STEPS } from '../render/stack';
 import type { Sprite, ResidentLook, UndeadKind, UndeadVariant, AnimalKind } from './kinds';
@@ -190,6 +191,7 @@ const UNDEAD: Record<UndeadKind, UndeadDef> = {
   tree: { poses: TR_POSES, model: (p, f) => tree(p as never, f) },
   beetle: { poses: BT_POSES, model: (p, f) => beetle(p as never, f) },
   armor: { poses: AR_POSES, model: (p, f) => armor(p as never, f) },
+  werewolf: { poses: WW_POSES, model: (p, f) => werewolf(p as never, f) },
 };
 
 /** アンデッド一体（変わり種は屍者だけ）。 */

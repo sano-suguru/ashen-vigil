@@ -21,6 +21,7 @@ import { skill } from './skills';
 import { swornCount, isKnight, distrusted } from './oath';
 import * as Miasma from './miasma';
 import * as Kin from './kin';
+import * as Werewolf from './werewolf';
 
 /** 一度に連れていける人数（設計書 §14）。 */
 export const FOLLOW_MAX = 3;
@@ -107,7 +108,10 @@ function residentsAccept(g: Game, s: Settlement): boolean {
 function moveOn(g: Game, r: Resident, not: Settlement | undefined): void {
   const t = r.trip!;
   t.waitAt = undefined;
-  const others = g.settlements.filter((o) => !o.fallen && o !== not && dist(o.x, o.y, r.x, r.y) < 3000 && canReach(g, r.x, r.y, o));
+  const near = g.settlements.filter((o) => !o.fallen && o !== not && dist(o.x, o.y, r.x, r.y) < 3000 && canReach(g, r.x, r.y, o));
+  // 人狼と疑われて追い出された集落へは、ほかに行く先があれば向かわない（設計書 §28）。
+  const open = near.filter((o) => !r.banishedFrom?.includes(o.id));
+  const others = open.length ? open : near;
   // 生き残りの集落が一つもなければ、廃村に身を寄せる（§30）。
   const ruin = !others.length && !g.settlements.some((o) => !o.fallen) ? pickRuin(g, r.x, r.y) : undefined;
   if (ruin) { toRuin(g, r, ruin); return; }
@@ -156,6 +160,12 @@ function arrive(g: Game, r: Resident): void {
     return;
   }
   if (t.kind === 'peddler') { peddlerArrive(g, r, s); return; }
+  // 人狼と疑って追い出した者は、住民が門の外で追い返す（主人公が決める集落では、主人公が決める。設計書 §28）。
+  if (r.banishedFrom?.includes(s.id) && !(s.id === g.homeSid && heroDecides(g))) {
+    g.report(s, `${s.name}の住民は、かつて人狼として追い出した${r.name}を、門の外で追い返した。`, 'bad');
+    moveOn(g, r, s);
+    return;
+  }
   // 流れ者：主人公の集落では、主人公が決められる時（騎士か、「話す」60 以上。§26 I）は門の外で待つ。ほかは住民が決める。
   if (s.id === g.homeSid && heroDecides(g)) {
     if (t.waitAt == null) {
@@ -328,6 +338,8 @@ export function spawnWanderer(g: Game): Resident | null {
     // 行き先の集落へ歩いて行ける所に生む（川向こうの、渡れない側には生まない）。
     if (!sameLand(g.world, x, y, to.x, to.y)) continue;
     const r = makeWanderer(g, x, y, 17, 50);
+    // 呪われた流れ者（傷を隠して門に来る。設計書 §28）。
+    Werewolf.maybeCursedWanderer(g, r);
     r.trip = { kind: 'wanderer', from: -1, to: to.id, tx: to.x, ty: to.y, day: g.clock.day };
     r.path = longPath(g, x, y, to.x, to.y);
     r.pathFor = 'trip';

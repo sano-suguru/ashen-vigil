@@ -22,7 +22,7 @@ import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
 import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
 import { FlowField } from '../world/nav';
-import { WORLD_W, WORLD_H, RAID_RANGE, RING_R } from './constants';
+import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, PROWLING } from './constants';
 import { hurtNpc } from './npc';
 import { resolveRaid } from './life';
 import { blessed } from './character';
@@ -31,6 +31,7 @@ import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH, B_FARM } from '../world/ter
 import { seasonOf } from './time';
 import * as Funeral from './funeral';
 import { altarUp } from './miasma';
+import * as Werewolf from './werewolf';
 
 interface UStat {
   name: string;
@@ -76,7 +77,14 @@ export const USTATS: Record<UndeadKind, UStat> = {
   // 空の鎧（設計書 §28）：中身のない古い鎧。構えで受けて傷がほとんど通らない。構えが尽きると膝をつく。
   armor: { name: '空の鎧', hp: 120, guard: 100, speed: 15, dmg: 20, bdmg: 5, wind: 0.9, cd: 1.6, range: 22, cost: 3 },
   crow: { name: '屍喰い鴉', hp: 8, guard: 0, speed: 60, dmg: 4, bdmg: 0, wind: 0.3, cd: 3, range: 8, cost: 1 },
+  // 人狼（設計書 §28）：昼は住民、夜に獣になる。柵を跳び越え、一撃離脱で裂く。傷を負うと闇へ退いて癒える。襲撃の枠は使わない。
+  werewolf: { name: '人狼', hp: 140, guard: 0, speed: 26, dmg: 16, bdmg: 0, wind: 0.5, cd: 1.1, range: 18, cost: 0 },
 };
+
+/** 人狼の獣の姿（設計書 §28）。hopWarn は柵を跳ぶ前に身を沈める秒、hop は跳ぶ秒、hopLen は跳ぶ長さ、crouch・leap・leapSpeed・lunge・bite は飛びかかり、
+ * back は一撃の後に下がる秒、retreat は退く体力の割合、regen は闇の中で 1 秒に癒える量、healed は戻ってくる癒え方、dark・far は退いて癒える闇の暗さと、人からの遠さ、
+ * hunt は獲物を探す広さ、crowd は獲物のそばの人を数える広さ（一人でいる者を好む）。 */
+export const BEAST = { hopWarn: 0.5, hop: 0.45, hopLen: 30, crouch: 0.5, leap: 0.3, leapSpeed: 170, lunge: 46, bite: 14, back: 0.9, retreat: 0.5, regen: 4, healed: 0.9, dark: 0.12, far: 120, hunt: 260, crowd: 50 };
 
 /** 死者の荷車（設計書 §28）。stop は柵からこれだけ手前で止まる、load は積んだ亡骸の数、drop は一体を降ろす秒、rise は降ろされた亡骸が
  * うごめいてから起き上がるまでの秒、reach は荷車の中心から引き手までの間、torch は松明を持った主人公の一撃の倍率、push は空の荷車が柵を押す一秒あたりの傷。 */
@@ -305,7 +313,7 @@ export function beginNight(g: Game): void {
 
 export function endNight(g: Game): string {
   // 夜明けに崩れる。場所の番人（祭壇の主とその配下を含む）は昼も残る。
-  for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.leash == null && u.kind !== 'crow') u.burnT = 0.01; // 屍喰い鴉は日の光でも崩れない
+  for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.leash == null && u.kind !== 'crow' && u.kind !== 'werewolf') u.burnT = 0.01; // 屍喰い鴉は日の光でも崩れない。人狼は人へ戻る（werewolf.ts）
   const killed = g.stats.killed - killedAtDusk;
   const deaths = g.stats.deaths - deathsAtDusk;
   // 主人公から遠くの集落は、今夜の襲撃を数字で決める。
@@ -445,7 +453,7 @@ export function foldRaid(g: Game, s: Settlement): void {
   if (!s.raid) return;
   let back = 0;
   for (const u of g.undead) {
-    if (u.sid !== s.id || u.leash != null || u.deadT > 0 || u.burnT > 0) continue;
+    if (u.sid !== s.id || u.leash != null || u.deadT > 0 || u.burnT > 0 || u.kind === 'werewolf') continue;
     back += USTATS[u.kind].cost;
     u.deadT = 2.5;
   }
@@ -1165,6 +1173,206 @@ function dogBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
   return true;
 }
 
+// ---- 人狼の獣の姿（設計書 §28） ----
+
+interface WolfPrey { x: number; y: number; name: string; hit: (dmg: number) => void }
+
+/** 人狼の獲物：狙っている者（主人公・NPC の騎士・外にいる住民）。いなくなっていれば null。 */
+function wolfPrey(g: Game, u: Undead): WolfPrey | null {
+  const k = g.body;
+  if (u.targetKind === 'body' && !gone(k)) {
+    const hr = Hero.heroOf(g);
+    return { x: k.x, y: k.y, name: hr?.name ?? '', hit: (d) => hurtBody(g, d, u.x, u.y, 1, 'werewolf') };
+  }
+  if (u.targetKind === 'npc') {
+    const n = g.npc(u.targetId);
+    if (n && !n.dead && !n.gone) return { x: n.x, y: n.y, name: `騎士${n.name}`, hit: (d) => hurtNpc(g, n, d, 'werewolf') };
+  }
+  if (u.targetKind === 'resident') {
+    const r = g.resident(u.targetId);
+    if (r && r.alive && r.inside == null) return { x: r.x, y: r.y, name: r.name, hit: (d) => hurtResident(g, r, d, 'werewolf') };
+  }
+  return null;
+}
+
+/** まわりに何人いるか（獲物が一人でいるかを見る）。 */
+function crowdAt(g: Game, x: number, y: number, not: unknown): number {
+  let n = 0;
+  const k = g.body;
+  if (!gone(k) && k !== not && dist(x, y, k.x, k.y) < BEAST.crowd) n++;
+  for (const o of g.npcs) if (!o.dead && !o.gone && o !== not && dist(x, y, o.x, o.y) < BEAST.crowd) n++;
+  for (const r of g.residents) if (r.alive && r.inside == null && r !== not && r.id !== g.heroRid && r.job !== 'knight' && Math.abs(r.x - x) < BEAST.crowd && dist(x, y, r.x, r.y) < BEAST.crowd) n++;
+  return n;
+}
+
+/** 獲物を選ぶ：近く（BEAST.hunt）の生きた者のうち、一人でいる者ほど選ぶ。建物の中の者は狙わない。 */
+function chooseWolfPrey(g: Game, u: Undead): void {
+  const k = g.body;
+  let best = Infinity, kind: Undead['targetKind'] = 'none', id = -1;
+  const score = (x: number, y: number, who: unknown) => dist(u.x, u.y, x, y) + crowdAt(g, x, y, who) * 60;
+  if (!gone(k) && dist(u.x, u.y, k.x, k.y) < BEAST.hunt) { const s = score(k.x, k.y, k); if (s < best) { best = s; kind = 'body'; } }
+  for (const n of g.npcs) {
+    if (n.dead || n.gone || dist(u.x, u.y, n.x, n.y) > BEAST.hunt) continue;
+    const s = score(n.x, n.y, n);
+    if (s < best) { best = s; kind = 'npc'; id = n.id; }
+  }
+  for (const r of g.residents) {
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || r.id === u.wolf || !preyOf(u, r)) continue;
+    if (Math.abs(r.x - u.x) > BEAST.hunt || dist(u.x, u.y, r.x, r.y) > BEAST.hunt) continue;
+    const s = score(r.x, r.y, r);
+    if (s < best) { best = s; kind = 'resident'; id = r.id; }
+  }
+  u.targetKind = kind;
+  u.targetId = id;
+}
+
+/** 人狼を一歩進める。木戸の柵（石壁でない柵）に阻まれたら、身を沈めてから跳び越える。 */
+function wolfStep(g: Game, u: Undead, tx: number, ty: number, sp: number, dt: number): void {
+  const dx = tx - u.x, dy = ty - u.y, l = Math.hypot(dx, dy);
+  if (l < 0.5) { u.moving = false; return; }
+  const m = Math.min(l, sp * dt), ux = dx / l, uy = dy / l;
+  const moved = moveUndead(g, u, ux * m, uy * m);
+  faceTo(u, dx, dy);
+  u.moving = moved;
+  u.anim += dt;
+  if (moved && passable(g, u, u.x + ux * 6, u.y + uy * 6)) { u.stuckT = Math.max(0, u.stuckT - dt); return; }
+  u.stuckT += dt;
+  const wall = blockingWall(g, u.x + ux * 8, u.y + uy * 8);
+  if (wall && (wall.type === 'palisade' || wall.type === 'palisade_gate')) {
+    u.hopWarn = BEAST.hopWarn;
+    u.dashX = ux; u.dashY = uy;
+    u.stuckT = 0;
+  }
+}
+
+/** 獲物のいない時：集落の柵の内をうろつく（住民は家の中なので、外にいる者を探す）。 */
+function wolfProwl(g: Game, u: Undead, dt: number, speed: number): void {
+  const st = g.settlement(u.sid);
+  const far = u.prowlX == null || dist(u.x, u.y, u.prowlX, u.prowlY ?? u.y) < 12 || u.stuckT > 1.5;
+  if (far) {
+    const cx = st && !st.fallen ? st.x : u.x, cy = st && !st.fallen ? st.y : u.y, R = st && !st.fallen ? ringR(st) * 0.85 : 120;
+    for (let i = 0; i < 8; i++) {
+      const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(20, R);
+      const x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+      if (passable(g, u, x, y)) { u.prowlX = x; u.prowlY = y; break; }
+    }
+    u.stuckT = 0;
+  }
+  if (u.prowlX != null) wolfStep(g, u, u.prowlX, u.prowlY ?? u.y, speed * 0.7, dt);
+}
+
+/** 退く先から見た、いちばん近い脅し（主人公・NPC の騎士・見張り）。なければ集落の真ん中（灯りの元）。 */
+function wolfThreat(g: Game, u: Undead): { x: number; y: number; d: number } | null {
+  let best: { x: number; y: number; d: number } | null = null;
+  const k = g.body;
+  const take = (x: number, y: number) => { const d = dist(u.x, u.y, x, y); if (!best || d < best.d) best = { x, y, d }; };
+  if (!gone(k)) take(k.x, k.y);
+  for (const n of g.npcs) if (!n.dead && !n.gone) take(n.x, n.y);
+  for (const r of g.residents) if (r.alive && r.inside == null && r.job === 'watchman' && r.age >= 15 && Math.abs(r.x - u.x) < 400) take(r.x, r.y);
+  if (best) return best;
+  const st = g.settlement(u.sid);
+  return st && !st.fallen ? { x: st.x, y: st.y, d: dist(u.x, u.y, st.x, st.y) } : null;
+}
+
+/** 人狼の獣の姿を動かす。柵を跳ぶ・飛びかかる・下がる・退いて癒える・うろつく。 */
+function wolfBehaviour(g: Game, u: Undead, dt: number, speed: number): void {
+  // 柵を跳び越えている：壁を無視してまっすぐ進む。降りた所が通れなければ、通れる所まで進む（なければ戻る）。
+  if ((u.hopT ?? 0) > 0) {
+    u.hopT! -= dt;
+    const v = BEAST.hopLen / BEAST.hop, ux = u.dashX ?? 0, uy = u.dashY ?? 0;
+    const nx = u.x + ux * v * dt, ny = u.y + uy * v * dt;
+    if (nx > 8 && ny > 8 && nx < WORLD_W - 8 && ny < WORLD_H - 8) { u.x = nx; u.y = ny; }
+    u.moving = true;
+    u.anim += dt;
+    if (u.hopT! <= 0) {
+      u.hopT = 0;
+      if (!passable(g, u, u.x, u.y)) {
+        let ok = false;
+        for (let s = 4; s <= 24 && !ok; s += 4) if (passable(g, u, u.x + ux * s, u.y + uy * s)) { u.x += ux * s; u.y += uy * s; ok = true; }
+        if (!ok) { u.x -= ux * BEAST.hopLen; u.y -= uy * BEAST.hopLen; }
+      }
+      u.prowlX = undefined;
+    }
+    return;
+  }
+  if ((u.hopWarn ?? 0) > 0) {
+    u.hopWarn! -= dt;
+    u.moving = false;
+    if (u.hopWarn! <= 0) { u.hopWarn = 0; u.hopT = BEAST.hop; g.play('dodge', u.x, u.y, 0.7); }
+    return;
+  }
+  // 跳びかかっている：まっすぐ跳び、当たれば裂いて、下がる。
+  if ((u.leapT ?? 0) > 0) {
+    u.leapT! -= dt;
+    moveUndead(g, u, (u.dashX ?? 0) * BEAST.leapSpeed * dt, (u.dashY ?? 0) * BEAST.leapSpeed * dt);
+    u.moving = true;
+    const t = wolfPrey(g, u);
+    if (t && dist(u.x, u.y, t.x, t.y) < BEAST.bite) {
+      t.hit(USTATS.werewolf.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1));
+      if (t.name && !(u.victims ?? []).includes(t.name)) (u.victims ??= []).push(t.name);
+      const st = g.settlement(u.sid);
+      if (st) st.wolfDay = g.clock.day;
+      u.leapT = 0;
+      u.backT = BEAST.back;
+      u.cooldown = USTATS.werewolf.cd;
+    }
+    if (u.leapT! <= 0) { u.leapT = 0; u.cooldown = Math.max(u.cooldown, USTATS.werewolf.cd); }
+    return;
+  }
+  // 身を沈めている（飛びかかる予兆）。
+  if ((u.crouchT ?? 0) > 0) {
+    u.crouchT! -= dt;
+    u.moving = false;
+    if (u.crouchT! <= 0) { u.crouchT = 0; u.leapT = BEAST.leap; }
+    return;
+  }
+  // 退いて癒える：体力が半分を切ったら、灯りのない、人から遠い所へ退き、癒えてから戻る。火の傷の分は癒えない。
+  const cap = u.maxHp - (u.scar ?? 0);
+  if (!u.retreat && u.hp < u.maxHp * BEAST.retreat && cap - u.hp > 10) { u.retreat = true; u.backT = 0; u.targetKind = 'none'; }
+  if (u.retreat) {
+    const th = wolfThreat(g, u);
+    if (lightAt(g, u.x, u.y) < BEAST.dark && (!th || th.d > BEAST.far)) {
+      u.moving = false;
+      u.hp = Math.min(cap, u.hp + BEAST.regen * dt);
+      if (u.hp >= cap * BEAST.healed) u.retreat = false;
+      return;
+    }
+    const fx = th ? th.x : u.x - 1, fy = th ? th.y : u.y;
+    const dx = u.x - fx, dy = u.y - fy, l = Math.hypot(dx, dy) || 1;
+    wolfStep(g, u, u.x + (dx / l) * 40, u.y + (dy / l) * 40, speed * 1.15, dt);
+    if (u.stuckT > 1) { const a = g.rng.range(0, Math.PI * 2); wolfStep(g, u, u.x + Math.cos(a) * 30, u.y + Math.sin(a) * 30, speed, dt); }
+    return;
+  }
+  if (!wolfPrey(g, u) || g.rng.chance(dt * 2)) chooseWolfPrey(g, u);
+  const t = wolfPrey(g, u);
+  // 一撃の後は、獲物から下がる。
+  if ((u.backT ?? 0) > 0) {
+    u.backT! -= dt;
+    if (t) {
+      const dx = u.x - t.x, dy = u.y - t.y, l = Math.hypot(dx, dy) || 1;
+      wolfStep(g, u, u.x + (dx / l) * 20, u.y + (dy / l) * 20, speed, dt);
+      faceTo(u, t.x - u.x, t.y - u.y);
+    }
+    return;
+  }
+  if (!t) { wolfProwl(g, u, dt, speed); return; }
+  const d = dist(u.x, u.y, t.x, t.y);
+  if (d < BEAST.lunge + 10 && u.cooldown <= 0 && clearLine(g, u.x, u.y, t.x, t.y)) {
+    const l = d || 1;
+    u.dashX = (t.x - u.x) / l; u.dashY = (t.y - u.y) / l;
+    faceTo(u, t.x - u.x, t.y - u.y);
+    u.crouchT = BEAST.crouch;
+    return;
+  }
+  // 次の一撃まで間合いの外を回る。
+  if (u.cooldown > 0 && d < BEAST.lunge + 6) {
+    const a = Math.atan2(u.y - t.y, u.x - t.x) + 0.9;
+    wolfStep(g, u, t.x + Math.cos(a) * (BEAST.lunge + 4), t.y + Math.sin(a) * (BEAST.lunge + 4), speed * 0.8, dt);
+    return;
+  }
+  wolfStep(g, u, t.x, t.y, speed, dt);
+}
+
 /** 屍馬：古戦場と農地から来る群れの、屍者の枠の 8%。6 日目から。一つの群れに三体まで（設計書 §28）。 */
 export function promoteHorse(g: Game, raid: { horses?: number }, site: { biome?: number }, age: number, kind: UndeadKind): UndeadKind {
   if (kind !== 'zombie' || age < 6 || (raid.horses ?? 0) >= 3) return kind;
@@ -1429,6 +1637,8 @@ export function update(g: Game, dt: number): void {
     if (u.rally) speed *= RALLY.speed;
     // 屍犬：群れで回り込み、身を沈めて飛びかかる。火を怖がり、群れが半分倒れると逃げる。
     if (u.kind === 'dog' && dogBehaviour(g, u, dt, speed)) continue;
+    // 人狼：一人でいる者を狙い、柵を跳び越え、一撃離脱で裂く。傷を負うと闇へ退いて癒える。
+    if (u.kind === 'werewolf') { wolfBehaviour(g, u, dt, speed); continue; }
     // 旗持ちの骸骨は前に出ず、仲間の後ろに付く。主人公が近づくと下がる。
     if (u.kind === 'banner' && u.leash == null && bannerHold(g, u, dt, speed)) continue;
     // 死霊は灯りの近くで弱る。
@@ -1692,7 +1902,8 @@ function chooseTarget(g: Game, u: Undead): void {
     if (n) { u.targetKind = 'npc'; u.targetId = n.id; return; }
     let best: Resident | null = null, bd = 900;
     for (const r of g.residents) {
-      if (!r.alive || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - u.x) > 900 || !preyOf(u, r)) continue;
+      // 獣の姿で外にいる人狼（人の体はどこにもいない）は狙えない。
+      if (!r.alive || r.id === g.heroRid || r.job === 'knight' || r.inside === PROWLING || Math.abs(r.x - u.x) > 900 || !preyOf(u, r)) continue;
       const d = dist(u.x, u.y, r.x, r.y) + (r.inside != null ? 40 : 0);
       if (d < bd) { bd = d; best = r; }
     }
@@ -1863,6 +2074,11 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
     if (u.hp <= 0) kill(g, u, true);
     return;
   }
+  // 人狼：松明を持った主人公の一撃で負った傷は、闇へ退いても癒えない（設計書 §28）。
+  if (u.kind === 'werewolf' && heroStrike && heroFire) {
+    u.scar = Math.min(u.maxHp, (u.scar ?? 0) + dmg);
+    g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 14, life: 0.7 });
+  }
   moveUndead(g, u, kx, ky);
   const bone = u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
   g.play(bone ? 'hit_bone' : 'hit_flesh', u.x, u.y);
@@ -1976,6 +2192,8 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
   u.deadT = 0.01;
   u.hp = 0;
   u.winding = false;
+  // 人狼：獣が倒れると人の姿に戻り、その人の亡骸が残る（獣の姿は残らない）。
+  if (u.kind === 'werewolf') { u.deadT = 2.5; Werewolf.slain(g, u); }
   if (u.kind === 'altarlord' && u.leash != null) onLordDown(g, u);
   // 起き上がった住民：崩れて骨が残り、それで終わり（設計書 §19）。
   if (u.rid != null) {

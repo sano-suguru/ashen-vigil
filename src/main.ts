@@ -21,6 +21,7 @@ import * as Hero from './game/hero';
 import * as Review from './game/review';
 import * as Flow from './game/flow';
 import * as Events from './game/events';
+import * as Werewolf from './game/werewolf';
 
 const app = document.getElementById('app')!;
 const canvas = document.createElement('canvas');
@@ -104,38 +105,38 @@ let acc = 0;
 const STEP = 1 / 60;
 
 try {
-  ui.volume = Number(localStorage.getItem('ashen-vigil-volume') ?? '0.6');
+  ui.volume = Number(localStorage.getItem('lychgate-volume') ?? '0.6');
 } catch { /* なし */ }
 audio.setVolume(ui.volume);
 ui.onVolume = (v) => {
   audio.setVolume(v);
-  try { localStorage.setItem('ashen-vigil-volume', String(v)); } catch { /* なし */ }
+  try { localStorage.setItem('lychgate-volume', String(v)); } catch { /* なし */ }
 };
 input.onGesture = () => audio.unlock();
 
 // 画面の効果（光・にじみ・箱庭のぼかし・霧）と fps の表示。URL に ?fps を付けても fps が出る。
 ui.fxAvailable = !!renderer.post;
 try {
-  const fx = localStorage.getItem('ashen-vigil-fx');
+  const fx = localStorage.getItem('lychgate-fx');
   if (fx === 'high' || fx === 'low' || fx === 'off') ui.fxLevel = fx;
-  ui.showFps = localStorage.getItem('ashen-vigil-fps') === '1';
-  tipSettings.on = localStorage.getItem('ashen-vigil-tips') !== '0';
+  ui.showFps = localStorage.getItem('lychgate-fps') === '1';
+  tipSettings.on = localStorage.getItem('lychgate-tips') !== '0';
 } catch { /* なし */ }
 if (/[?&]fps/.test(location.search)) ui.showFps = true;
 renderer.setFx(ui.fxAvailable ? (ui.fxLevel as 'high' | 'low' | 'off') : 'off');
 renderer.showFps = ui.showFps;
 ui.onFx = (level) => {
   renderer.setFx(level as 'high' | 'low' | 'off');
-  try { localStorage.setItem('ashen-vigil-fx', level); } catch { /* なし */ }
+  try { localStorage.setItem('lychgate-fx', level); } catch { /* なし */ }
 };
 ui.tipsOn = tipSettings.on;
 ui.onTips = (on) => {
   tipSettings.on = on;
-  try { localStorage.setItem('ashen-vigil-tips', on ? '1' : '0'); } catch { /* なし */ }
+  try { localStorage.setItem('lychgate-tips', on ? '1' : '0'); } catch { /* なし */ }
 };
 ui.onFps = (on) => {
   renderer.showFps = on;
-  try { localStorage.setItem('ashen-vigil-fps', on ? '1' : '0'); } catch { /* なし */ }
+  try { localStorage.setItem('lychgate-fps', on ? '1' : '0'); } catch { /* なし */ }
 };
 
 /** 始まりの画面の、この世界の一言（性格と、滅びの始まり）。 */
@@ -155,7 +156,7 @@ function newGame(seed: number): Game {
   try { first = localStorage.getItem(LIVED_KEY) !== '1'; localStorage.setItem(LIVED_KEY, '1'); } catch { /* なし */ }
   return new Game(seed, undefined, { birth: 'lottery', first });
 }
-const LIVED_KEY = 'ashen-vigil-lived';
+const LIVED_KEY = 'lychgate-lived';
 
 /** 一生の始まりの一言。 */
 function lifeBanner(g: Game): void {
@@ -346,7 +347,8 @@ function frame(dt: number): void {
       if (!game.resting) {
         game.sfx.length = 0;
         if (until === 'dusk') game.addLog('夕刻。西の空が灰色に沈んでいく。', 'info');
-        else { Hero.unshelter(game); game.addLog('夜が明けた。閂を外した。', 'info'); }
+        // 獣の姿で夜を過ごした主人公は、野で目を覚ます（設計書 §28。werewolf.ts が知らせる）。
+        else if (!Werewolf.takeWoke()) { Hero.unshelter(game); if (!game.night && !game.lifeOver) game.addLog('夜が明けた。閂を外した。', 'info'); }
       }
     } else {
       const inp = bodyInput();

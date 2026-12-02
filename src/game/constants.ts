@@ -48,6 +48,9 @@ export const MAX_SETTLEMENTS = 8;
 /** 夜の襲撃で、集落を襲いに来る墓所・廃村の遠さ。 */
 export const RAID_RANGE = 1000;
 
-/** 保存の置き場所（名前は第6段階のまま。中身の版は game.ts の SAVE_VERSION で見る）。 */
-export const SAVE_KEY = 'ashen-vigil-save-v5';
-export const RECORDS_KEY = 'ashen-vigil-records-v1';
+/** 保存の置き場所（中身の版は game.ts の SAVE_VERSION で見る）。 */
+export const SAVE_KEY = 'lychgate-save';
+export const RECORDS_KEY = 'lychgate-records';
+
+/** 住民の inside に入れる印：獣の姿で外にいる人狼（人の体はどこにもいない。設計書 §28）。建物 ID は正の数なので重ならない。 */
+export const PROWLING = -9;

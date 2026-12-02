@@ -38,6 +38,7 @@ import * as Skills from './skills';
 import * as Jobs from './jobs';
 import * as Events from './events';
 import * as Oath from './oath';
+import * as Werewolf from './werewolf';
 import { IRON_PER_PILE } from '../world/world';
 import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
@@ -77,7 +78,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 15;
+export const SAVE_VERSION = 16;
 
 export interface SaveData {
   version: number;
@@ -133,6 +134,8 @@ export interface SaveData {
   lifeOver: LifeOver | null;
   life: LifeState;
   yearMarks: YearMark[];
+  /** 世界に呪われた者が最後にいた日（呪われた流れ者の間隔。設計書 §28）。 */
+  wolfFree: number;
 }
 
 /** 一生と一生をまたいで覚えること（§26）。 */
@@ -221,6 +224,8 @@ export class Game {
   life: LifeState = { lives: [], flowDay: -99, peers: [], since: 1 };
   /** 年に名前を付ける出来事（§27）。 */
   yearMarks: YearMark[] = [];
+  /** 世界に呪われた者が最後にいた日（呪われた者のいない日が続くと、呪われた流れ者が来やすくなる。設計書 §28）。 */
+  wolfFree = 1;
   /** 夕暮れの時点で、自分の集落で死んでいた人の数（一夜の死者を数える。保存しない）。 */
   private duskDead = -1;
   /** 時が流れている（§26 D。保存しない）。 */
@@ -576,6 +581,7 @@ export class Game {
     Residents.update(this, dt);
     Travel.update(this, dt);
     Life.update(this, dt);
+    Werewolf.update(this, dt);
     UndeadSys.update(this, dt);
     UndeadSys.updateGas(this, dt);
     Wildlife.update(this, dt);
@@ -616,6 +622,8 @@ export class Game {
   private onDawn(): void {
     this.play('bell_dawn');
     const lost = UndeadSys.endNight(this);
+    // 人狼は人へ戻り、その場に倒れて眠る（設計書 §28）。
+    Werewolf.onDawn(this);
     this.addLog(`夜が明けた。${this.clock.day}日目の朝。${lost}`, 'good', true);
     // 自分の集落で、一夜に三人以上が死んだ：その年の名前の候補（§27）。
     const own = this.settlement(this.homeSid);
@@ -798,6 +806,7 @@ export class Game {
       lifeOver: this.lifeOver,
       life: this.life,
       yearMarks: this.yearMarks,
+      wolfFree: this.wolfFree,
     };
   }
 
@@ -871,6 +880,9 @@ export class Game {
     this.world.groundDirty.length = 0;
     this.lifeOver = s.lifeOver;
     this.life = s.life;
+    this.wolfFree = s.wolfFree;
+    // 獣の姿のまま閉じられた：人へ戻して始める（設計書 §28）。
+    Werewolf.onLoad(this);
     // 家に籠もったまま閉じられた：外に出して始める。
     if (this.body.inside != null) Hero.unshelter(this);
   }

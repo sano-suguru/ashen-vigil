@@ -24,6 +24,7 @@ import { B_SWAMP } from '../world/terrain';
 import { avgMul, skill } from './skills';
 import { knightsOf } from './oath';
 import * as Jobs from './jobs';
+import * as Werewolf from './werewolf';
 
 /** 一人ずつ動かす住民の、全体での目安（設計書 §14）。 */
 const DETAIL_CAP = 100;
@@ -69,6 +70,8 @@ export function updateDetail(g: Game, force: boolean): void {
 /** 数字に畳む。 */
 function fold(g: Game, s: Settlement): void {
   g.detailed.delete(s.id);
+  // 外にいる人狼は、人の姿に戻って家へ帰る（設計書 §28）。
+  Werewolf.fold(g, s);
   foldRaid(g, s);
   for (const r of g.rOf(s)) {
     if (r.carrying) Residents.deposit(g, r);

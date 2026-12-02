@@ -107,10 +107,12 @@ export class Model {
   }
   /**
    * 目鼻：立体の表面にも塗り、点としても覚えておく（見えている向きなら必ず 1 画素置く）。
-   * 表面は n の向きから探す。
+   * 表面は n の向きから探す。paint を false にすると表面には塗らず、焼く時に置き直す 1 画素だけにする
+   * （塗ったボクセルは向きと隠れの判定を通らないので、後ろから見えたり、置き直す画素と並んで目が二つに割れたりする）。
    */
-  feature(p: V3, n: V3, mat: number): void {
+  feature(p: V3, n: V3, mat: number, paint = true): void {
     this.features.push({ p, n, mat });
+    if (!paint) return;
     const r = this.r;
     for (let s = 3; s >= -3; s -= 0.5) {
       const x = p[0] + n[0] * s, y = p[1] + n[1] * s, z = p[2] + n[2] * s;
