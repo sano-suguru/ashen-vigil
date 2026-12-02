@@ -73,7 +73,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   if (kind === 'market' || kind === 'inn' || rng.chance(0.5)) cross = entry + Math.PI / 2 + rng.range(-0.3, 0.3);
   if (kind === 'mill' || kind === 'ferry') {
     const w = riverward(cx, cy, R, env);
-    if (w != null) cross = w;
+    if (w) cross = w.a;
   }
   let market: TownPlan['market'] = null;
   if (cross != null) {
@@ -89,7 +89,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   chapel.door = Math.atan2(Q.y - chapel.y, Q.x - chapel.x);
   const altar = dir(chapel.door + Math.PI, sqR * 0.35, Q.x, Q.y);
   // 町の目印。
-  const mark = markSpot(rng, kind, cx, cy, R, entry, M, chapel, market, streets, env);
+  const mark = offStreet(markSpot(rng, kind, cx, cy, R, entry, M, chapel, market, streets, env), kind, cx, cy, R, chapel, streets, env);
   const square = { x: Q.x, y: Q.y, r: sqR };
   const anchors: Anchor[] = [
     { kind: 'square', x: Q.x, y: Q.y, dir: entry, r: 0, site: siteId },
@@ -214,18 +214,45 @@ function closest(x: number, y: number, s: Seg): { x: number; y: number } {
   return { x: s.ax + dx * t, y: s.ay + dy * t };
 }
 
-/** 町から川の見える向き（町の円の中か、すぐ外に川があれば）。 */
-function riverward(cx: number, cy: number, R: number, env: TownEnv): number | null {
-  let best: number | null = null, bd = 1e9;
+/** 町から川の見える向きと、最初に水に当たる遠さ（町の円の中か、すぐ外に川があれば）。 */
+function riverward(cx: number, cy: number, R: number, env: TownEnv): { a: number; d: number } | null {
+  let best: { a: number; d: number } | null = null;
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * TAU;
     for (let d = R * 0.3; d <= R * 1.25; d += 16) {
       const w = env.water(cx + Math.cos(a) * d, cy + Math.sin(a) * d);
-      if (w < 0 && d < bd) { bd = d; best = a; }
+      if (w < 0 && (!best || d < best.d)) best = { a, d };
       if (w < 0) break;
     }
   }
   return best;
+}
+
+/** 目印の体（26）が通りに掛かるか。 */
+const MARK_R = 26;
+const onStreet = (x: number, y: number, streets: Seg[]) => streets.some((s) => segDistance(x, y, s) < MARK_R + STREET_HALF + 4);
+
+/**
+ * 目印が通りに掛かったら、町の中心のまわりに少しずつ回して、通りから離れた所へ寄せる（通りを塞がないように）。
+ * 市（通りの交わる広場）と修道院（聖堂の跡）は、そこに立つ物なので動かさない。
+ */
+function offStreet(m: { x: number; y: number; rot: number }, kind: TownKind, cx: number, cy: number, R: number, chapel: TownPlan['chapel'], streets: Seg[], env: TownEnv): { x: number; y: number; rot: number } {
+  if (kind === 'market' || kind === 'abbey' || !onStreet(m.x, m.y, streets)) return m;
+  const a0 = Math.atan2(m.y - cy, m.x - cx), d0 = Math.min(Math.hypot(m.x - cx, m.y - cy), R * 0.8);
+  for (let k = 1; k <= 12; k++) {
+    for (const sg of [1, -1]) {
+      for (const d of [d0, d0 + 20, d0 - 20]) {
+        const a = a0 + sg * k * 0.18, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d;
+        if (d > R * 0.9 || onStreet(x, y, streets) || env.water(x, y) < MARK_R) continue;
+        if (Math.hypot(x - chapel.x, y - chapel.y) < 70) continue;
+        // 向きは、いちばん近い通りへ正面を向ける。
+        let bd = 1e9, phi = 0;
+        for (const s of streets) { const p = closest(x, y, s); const dd = Math.hypot(p.x - x, p.y - y); if (dd < bd) { bd = dd; phi = Math.atan2(p.y - y, p.x - x); } }
+        return { x, y, rot: doorRot(phi) };
+      }
+    }
+  }
+  return m;
 }
 
 /** 町の目印の置き場所（その種類らしい所。§15 の置き場所の決まり 1）。 */
@@ -250,12 +277,13 @@ function markSpot(
     case 'mill':
     case 'ferry': {
       // 川べり：川の縁から少し陸へ。
+      // 最初に水に当たった所から町の中心へ戻り、川の手前の岸に置く（向こう岸には置かない）。
       const w = riverward(cx, cy, R, env);
-      if (w != null) {
-        for (let d = R * 1.1; d >= R * 0.3; d -= 8) {
-          const p = at(w, d);
+      if (w) {
+        for (let d = w.d; d >= R * 0.2; d -= 8) {
+          const p = at(w.a, d);
           const e = env.water(p.x, p.y);
-          if (e >= 26) return { ...p, rot: doorRot(w + Math.PI) };
+          if (e >= 26) return { ...p, rot: doorRot(w.a + Math.PI) };
         }
       }
       // 川がなければ、町の外れのいちばん低い所（水の集まる所）。

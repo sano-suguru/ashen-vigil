@@ -15,7 +15,7 @@ import { TOWN_NAMES, KNIGHT_NAMES } from './names';
 import { townKindFor, causeFor, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
 import { SPECIALS, SPECIAL_IDS, RARITY_WEIGHT, type SpecialId } from './specials';
 import { planTown, doorRot, HOUSE_R, STREET_HALF, type TownPlan } from './town';
-import { segDistance, WeightedBag, type Anchor, type Blueprint } from './place';
+import { segDistance, growCluster, WeightedBag, type Anchor, type Blueprint } from './place';
 import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
 // 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
@@ -911,13 +911,14 @@ export class World {
    * 中身は半分ほどが空、残りは壺なら食料・木箱なら木材が 1〜3。
    */
   private genCaches(rng: Rng): void {
-    const cluster = (x: number, y: number, n: number): void => {
-      this.placeCaches(rng, x, y, n);
+    const cluster = (x: number, y: number, n: number, avoid?: (x: number, y: number) => boolean): void => {
+      this.placeCaches(rng, x, y, n, false, avoid);
     };
     for (const s of this.sites) {
       if (s.kind !== 'ruin') continue;
       // 崩れた家の脇か裏の壁ぎわに寄せる（戸口の前と通りは空ける）。
       const plan = this.towns.find((t) => t.siteId === s.id);
+      const onStreet = (x: number, y: number) => this.groundAt(x, y) === G_ROAD || !!plan?.streets.some((st) => segDistance(x, y, st) < STREET_HALF + 6);
       for (const l of plan?.lots ?? []) {
         if (!l.house) continue;
         const n = rng.int(1, 2);
@@ -925,7 +926,7 @@ export class World {
         for (let i = 0; i < n; i++) {
           const a = l.door + sides[i], d = sides[i] === Math.PI ? rng.range(36, 42) : rng.range(42, 48);
           const along = rng.range(-14, 14);
-          cluster(l.x + Math.cos(a) * d - Math.sin(a) * along, l.y + Math.sin(a) * d + Math.cos(a) * along, rng.int(1, 3));
+          cluster(l.x + Math.cos(a) * d - Math.sin(a) * along, l.y + Math.sin(a) * d + Math.cos(a) * along, rng.int(1, 3), onStreet);
         }
       }
     }
@@ -1027,10 +1028,11 @@ export class World {
 
   /**
    * 壺・木箱を (x, y) のまわりに n 個まで寄せて置き、置いた数を返す。
-   * inTown：落ちた集落の跡に置く時（集落のそばを避ける決まりを外し、建物と柵を避ける）。
+   * inTown：落ちた集落の跡に置く時（集落のそばを避ける決まりを外し、建物と柵を避ける）。avoid：ほかに置かない所（町の跡の通りなど）。
    */
-  placeCaches(rng: Rng, x: number, y: number, n: number, inTown = false): number {
+  placeCaches(rng: Rng, x: number, y: number, n: number, inTown = false, avoid?: (x: number, y: number) => boolean): number {
     const put = (x: number, y: number): boolean => {
+      if (avoid?.(x, y)) return false;
       if (inTown) {
         const gx = Math.floor(x / CELL), gy = Math.floor(y / CELL);
         if (gx < 1 || gy < 1 || gx >= GRID_W - 1 || gy >= GRID_H - 1 || this.nav[gx + gy * GRID_W] !== N_FREE) return false;
@@ -1070,8 +1072,9 @@ export class World {
    */
   placePiles(rng: Rng, s: Site, count: number, kind: Pile['kind'] = 'rubble', iron?: number, spots?: readonly { x: number; y: number }[]): number {
     let placed = 0;
-    const tryAt = (x: number, y: number): boolean => {
-      if (dist(x, y, s.altarX, s.altarY) < 100 || dist(x, y, s.x, s.y) > s.r * 0.95) return false;
+    // reach：場所の中心からどこまで置くか（呼び手が渡した候補は、場所の円より外の崩れた家の脇でもよい）。
+    const tryAt = (x: number, y: number, reach = s.r * 0.95): boolean => {
+      if (dist(x, y, s.altarX, s.altarY) < 100 || dist(x, y, s.x, s.y) > reach) return false;
       const rv = this.riverAt(x, y);
       if (rv.d < rv.w + 10) return false;
       if (this.props.some((p) => !p.hidden && Math.abs(p.x - x) < 60 && Math.abs(p.y - y) < 60 && dist(p.x, p.y, x, y) < (p.kind === 'ruin' || p.kind === 'townmark' || p.kind === 'landmark' ? 46 : p.r + 8))) return false;
@@ -1083,12 +1086,12 @@ export class World {
     if (spots?.length) {
       for (const p of spots) {
         if (placed >= count) break;
-        tryAt(p.x, p.y);
+        tryAt(p.x, p.y, Infinity);
       }
       // 足りなければ、候補のまわりに寄せる（場所の円のどこかには散らさない）。
       for (let t = 0; t < 800 && placed < count; t++) {
         const p = spots[rng.int(0, Math.min(spots.length, 12 + t) - 1)], a = rng.range(0, Math.PI * 2), d = rng.range(12, 34);
-        tryAt(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d);
+        tryAt(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, Math.max(s.r * 0.95, dist(p.x, p.y, s.x, s.y)));
       }
     }
     for (let t = 0; t < 400 && placed < count; t++) {
@@ -1328,13 +1331,13 @@ export class World {
             if (!l.house) continue;
             addProp({ kind: 'ruin', variant: b === B_HIGH ? rng.pick([1, 3]) : b === B_SWAMP ? rng.pick([0, 4]) : rng.int(0, 2), x: l.x, y: l.y, r: HOUSE_R, amount: 0, rot: doorRot(l.door) });
           }
-          // 木は町の外れと、焼け落ちた区画の奥に（通りと広場には生えない）。
-          for (let i = 0; i < 8; i++) {
-            const a = rng.range(0, Math.PI * 2), d = rng.range(s.r * 0.92, s.r * 1.25);
-            const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-            if (plan.streets.some((st) => segDistance(x, y, st) < 30)) continue;
-            if (dist(x, y, plan.mark.x, plan.mark.y) < 60) continue;
-            tree(x, y, b === B_ASH ? 7 : rng.int(5, 6));
+          // 木は町の外れに、入口と反対の側から林のように群れて生える（通りと広場には生えない。§15 の 4）。
+          const entry = Math.atan2(plan.streets[0].ay - s.y, plan.streets[0].ax - s.x);
+          for (let g = 0; g < 2; g++) {
+            const a = entry + Math.PI + rng.range(-1.2, 1.2), d = s.r * rng.range(1.0, 1.15);
+            const grove = growCluster(rng, s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, { step: 22, p0: 0.8, decay: 0.55, gens: 3, branch: 2, max: 5 }, (x, y) =>
+              dist(x, y, s.x, s.y) > s.r * 0.88 && !plan.streets.some((st) => segDistance(x, y, st) < 30) && dist(x, y, plan.mark.x, plan.mark.y) >= 60);
+            for (const p of grove) tree(p.x, p.y, b === B_ASH ? 7 : rng.int(5, 6));
           }
           for (const l of plan.lots) {
             if (l.house || !rng.chance(0.4)) continue;

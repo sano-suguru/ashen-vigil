@@ -76,6 +76,27 @@ describe('町の跡の骨組み', () => {
     }
   });
 
+  test('町の目印は通りを塞がない（市と修道院を除く）。水車と渡し場は川の手前の岸に立つ', () => {
+    for (const { w, t, s } of towns) {
+      const m = w.props.find((p) => p.kind === 'townmark' && Math.hypot(p.x - s.x, p.y - s.y) < s.r * 1.1 && p.variant < TOWN_KINDS.length)!;
+      if (t.kind !== 'market' && t.kind !== 'abbey') for (const st of t.streets) expect(segDistance(m.x, m.y, st)).toBeGreaterThanOrEqual(26 + 8);
+      if (t.kind === 'mill' || t.kind === 'ferry') {
+        // 町の中心から目印までの間に、水はない（向こう岸ではない）。
+        for (let k = 0; k <= 20; k++) { const x = s.x + (m.x - s.x) * (k / 20), y = s.y + (m.y - s.y) * (k / 20); const rv = w.riverAt(x, y); expect(rv.d).toBeGreaterThanOrEqual(rv.w); }
+      }
+    }
+  });
+
+  test('町の跡の壺・木箱は通りの上に置かない', () => {
+    for (const { w, t, s } of towns) {
+      for (const c of w.caches) {
+        if (Math.hypot(c.x - s.x, c.y - s.y) > s.r * 1.2) continue;
+        expect(w.groundAt(c.x, c.y)).not.toBe(G_ROAD);
+        for (const st of t.streets) expect(segDistance(c.x, c.y, st)).toBeGreaterThanOrEqual(8);
+      }
+    }
+  });
+
   test('骨組みの錨（戸口・広場・祭壇）がある', () => {
     for (const { w, s } of towns) {
       const a = w.anchors.filter((o) => o.site === s.id);
@@ -97,5 +118,23 @@ describe('町の跡の名もない骨（§20）', () => {
       }
     }
     expect(n).toBeGreaterThan(10);
+  });
+});
+
+describe('落ちた集落の跡の瓦礫', () => {
+  test('崩れた家の脇に寄る（場所の円より外の家でも）', async () => {
+    const { newGame, run } = await import('../helpers/game');
+    const Places = await import('../../src/game/settlement');
+    const { isWall, isGate, bodyRect } = await import('../../src/game/buildings');
+    const g = newGame();
+    run(g, 0.1);
+    const s = g.home;
+    const before = g.world.piles.length;
+    Places.fall(g, s);
+    const houses = g.bOf(s).filter((b) => b.broken && !isWall(b.type) && !isGate(b.type));
+    const added = g.world.piles.slice(before);
+    expect(added.length).toBeGreaterThan(0);
+    const beside = added.filter((p) => houses.some((b) => { const r = bodyRect(b); return Math.hypot(Math.max(r.x0 - p.x, 0, p.x - r.x1), Math.max(r.y0 - p.y, 0, p.y - r.y1)) < 40; }));
+    expect(beside.length / added.length).toBeGreaterThan(0.6);
   });
 });

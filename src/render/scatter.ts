@@ -217,9 +217,25 @@ export function decorIn(world: World, cx: number, cy: number, out: Decor[]): voi
     const g = world.ground[gi];
     if (g === G_VILLAGE || g === G_ROAD || g === G_WATER) continue;
     if (it.cls === 0 && !GRASSY.has(g)) continue;
+    if (nearLater(world, it.x, it.y)) continue;
     show(world, it.name, it.variant, it.x, it.y, it.rot, out);
   }
   villageIn(world, cx, cy, out);
+}
+
+/**
+ * 遊んでいる間に増えた瓦礫（20）・壺と木箱（14）のまわりか（区画は一度作ったら持っておくので、あとから増えた物は描く時に避ける）。
+ */
+function nearLater(world: World, x: number, y: number): boolean {
+  for (let i = world.genPileCount; i < world.piles.length; i++) {
+    const p = world.piles[i];
+    if (Math.abs(p.x - x) < 20 && Math.hypot(p.x - x, p.y - y) < 20) return true;
+  }
+  for (let i = world.genCacheCount; i < world.caches.length; i++) {
+    const c = world.caches[i];
+    if (Math.abs(c.x - x) < 14 && Math.hypot(c.x - x, c.y - y) < 14) return true;
+  }
+  return false;
 }
 
 /** 草むらは焦げ跡で消え、穢れた地面では半分ほどが枯れ落ちて残りは枯れた色。石・骨はそのまま。 */
