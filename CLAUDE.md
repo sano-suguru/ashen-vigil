@@ -2,9 +2,9 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-# ashen-vigil（Lychgate・リッチゲート）
+# Lychgate（リッチゲート）
 
-自律して生きる集落の中で一生を生きる、ブラウザゲーム。TypeScript + Vite。ゲームエンジンは使わず、場面は Canvas 2D、仕上げだけ WebGL を手で書く。Node は 26 以上（`.nvmrc`）。
+自律して生きる集落の中で一生を生きる、ブラウザゲーム。TypeScript + Vite。ゲームエンジンは使わず、場面は Canvas 2D、仕上げだけ WebGL を手で書く。Node は 26 以上（`.nvmrc`）。リポジトリ名と保存の鍵（`ashen-vigil-…`）は内部の名前なので、題名に合わせて変えない（設計書 §1）。
 
 ## 決め方
 
