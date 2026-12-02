@@ -3,7 +3,7 @@
 // 柵・石壁・門は x 方向に伸びる（向きは描画側で回す）。扉や窓は主に +y（南）面。
 // 壊れた姿・焼けた姿は描画側で作るので、ここでは無傷の姿だけを組む。
 
-import { VoxelModel, hash3, shade, pick } from '../render/voxel';
+import { VoxelModel, hash3, shade, pick, MAT, withMat } from '../render/voxel';
 import { cliff, herb, landmark, townmark, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
 export type ModelName =
@@ -165,8 +165,10 @@ function jit(c: number, x: number, y: number, z: number, a = 0.06, s = 0): numbe
   return shade(c, 1 + (hh(x, y, z, s) - 0.5) * 2 * a);
 }
 
+/** 2 色を混ぜる。a の素材はそのまま残す。 */
 function mix(a: number, b: number, t: number): number {
   t = Math.max(0, Math.min(1, t));
+  if (a >>> 25) return withMat(mix(a & 0xffffff, b, t), a >>> 25);
   const r = ((a >> 16) & 255) * (1 - t) + ((b >> 16) & 255) * t;
   const g = ((a >> 8) & 255) * (1 - t) + ((b >> 8) & 255) * t;
   const bl = (a & 255) * (1 - t) + (b & 255) * t;
@@ -226,7 +228,7 @@ function masonry(u: number, z: number, s: number, x: number, y: number, opt: { m
   }
   const soot = opt.soot ?? 0;
   if (soot > 0 && hh(u, 0, s, 9) < 0.35) c = shade(c, 1 - soot * (0.4 + hh(u, 1, s) * 0.5));
-  return c;
+  return withMat(c, MAT.stone);
 }
 
 /** 縦板。u ごとに板が変わる。 */
@@ -234,7 +236,7 @@ function boards(u: number, z: number, s: number, x: number, y: number, pal: numb
   let c = pick(pal, u, 0, s);
   if (hh(u, z, s, 4) < 0.04) c = shade(c, 0.7); // 節
   if (z < 2) c = mix(c, C.soil[1], 0.35);
-  return jit(c, x, y, z, 0.05, s);
+  return withMat(jit(c, x, y, z, 0.05, s), MAT.board);
 }
 
 /** 漆喰。下の方は泥はね、ところどころ染み。 */
@@ -432,7 +434,7 @@ function roofColor(kind: RoofKind, s: number, mossy = 0.5): RoofSpec['color'] {
       const n = vn(x, y, 0, kind === 'thatch' ? 5 : 3.5, s + 21);
       if (n > 0.74 - mossy * 0.18 && d < maxD - 1) c = mix(c, pick(C.moss, x, y, z), kind === 'thatch' ? 0.55 : 0.45);
     }
-    return c;
+    return withMat(c, kind === 'slate' ? MAT.slate : kind === 'shingle' ? MAT.shingle : MAT.thatch);
   };
 }
 
@@ -569,7 +571,7 @@ function buildHouseBody(m: VoxelModel, s: HouseSpec): RoofInfo {
   if (s.style === 'timber') wall = timberWall(s, s.base, wallH);
   else if (s.style === 'stone')
     wall = (u, z, len, _f, x, y) => {
-      if (u === 0 || u === len) return jit(pick(Math.floor(z / 2) % 2 ? C.stoneLight : C.stone, z >> 1, 0, s.seed), x, y, z, 0.05);
+      if (u === 0 || u === len) return withMat(jit(pick(Math.floor(z / 2) % 2 ? C.stoneLight : C.stone, z >> 1, 0, s.seed), x, y, z, 0.05), MAT.stone);
       return masonry(u, z, s.seed, x, y, { moss: 0.6, soot: 0.12 });
     };
   else
@@ -688,7 +690,7 @@ function house(v: number): VoxelModel {
   // 一階は石、張り出した二階が木骨
   const g = { x0: 6, y0: 6, x1: 21, y1: 20 };
   walls(m, g.x0, g.y0, g.x1, g.y1, 0, 8, (u, z, len, _f, x, y) => {
-    if (u === 0 || u === len) return jit(pick(Math.floor(z / 2) % 2 ? C.stoneLight : C.stone, z >> 1, 0, 3), x, y, z, 0.05);
+    if (u === 0 || u === len) return withMat(jit(pick(Math.floor(z / 2) % 2 ? C.stoneLight : C.stone, z >> 1, 0, 3), x, y, z, 0.05), MAT.stone);
     return masonry(u, z, s.seed, x, y, { moss: 0.7 });
   });
   // 根太の持ち送り

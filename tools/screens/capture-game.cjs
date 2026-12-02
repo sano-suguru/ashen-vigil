@@ -15,6 +15,8 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
 const ARGS = process.argv.slice(2);
 const LIGHT = ARGS.includes('--light') || process.env.SHOTS_LIGHT === '1';
 const SCALE = LIGHT ? 1 : 2;
+// 窓の大きさ（SHOTS_SIZE=1920x1080 で変えられる。見た目を等倍で比べる時に）。
+const [VW, VH] = (process.env.SHOTS_SIZE || '1600x900').split('x').map(Number);
 const PICK = ARGS.filter((a) => !a.startsWith('--'));
 const want = (n) => !PICK.length || PICK.some((t) => n.startsWith(t) || n.includes(t));
 // 部分ごとの場面（撮る順）。a：タイトルから新しく始める・b：誓いを立てた騎士の世界・c：第6段階の騎士でない主人公の世界・d：誓いと騎士の死（§29）・e：誰もいない世界（§30）・f：門の開け閉め（§31）。
@@ -42,7 +44,7 @@ async function shot(p, part, name) {
   const b = await chromium.launch();
   const errs = [];
   if (need('a') || need('b')) {
-    const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: SCALE });
+    const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
     p.on('pageerror', (e) => errs.push(e.message));
     if (need('a')) await partA(p);
     if (need('b')) await partB(p);
@@ -597,7 +599,7 @@ async function partB(p) {
 
 /** 第6段階（§26）の場面：騎士でない主人公の暮らし・手帳・仕事・時を流す・新しい職業・共に戦う・振り返り。 */
 async function sixth(b, errs) {
-  const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: SCALE });
+  const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
   p.on('pageerror', (e) => errs.push('6: ' + e.message));
   await p.goto(`${BASE}/?seed=777&birth=farmer`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
@@ -688,7 +690,7 @@ async function sixth(b, errs) {
 
 /** 第6段階の手直し（§29）の場面：聖堂で誓いを立てる・誓った騎士・騎士の死・騎士の一生の振り返り。 */
 async function oath(b, errs) {
-  const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: SCALE });
+  const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
   p.on('pageerror', (e) => errs.push('d: ' + e.message));
   await p.goto(`${BASE}/?seed=4242&birth=hunter`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
@@ -767,7 +769,7 @@ async function oath(b, errs) {
 
 /** 誰もいない世界（§30）：すべて落ちても世界は続く・廃村に身を寄せる流れ者・住み直し・遠くから流れ着いた誰か。 */
 async function emptyWorld(b, errs) {
-  const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: SCALE });
+  const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
   p.on('pageerror', (e) => errs.push('e: ' + e.message));
   await p.goto(`${BASE}/?seed=12345`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
@@ -861,7 +863,7 @@ async function emptyWorld(b, errs) {
 
 /** 門の開け閉め（§31）：昼に開いた木の門・夜に閉じた門・夜に人を通すため少し開けた門・石の門の昼と夜。 */
 async function gates(b, errs) {
-  const p = await b.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: SCALE });
+  const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
   p.on('pageerror', (e) => errs.push('f: ' + e.message));
   await p.goto(`${BASE}/?seed=12345&birth=knight`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
