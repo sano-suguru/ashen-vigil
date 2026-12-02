@@ -33,6 +33,7 @@ import * as Events from '../game/events';
 import { jobBoard } from '../interact';
 import { JOB_NAMES } from '../game/lines';
 import * as Oath from '../game/oath';
+import { makeLogo } from './logo';
 
 /** UI の幅（UI の画素）がこれより狭ければ、HUD を狭い並びにする。1280 で今の並びのまま、1240 なら記録と下の欄がまだぶつからない。 */
 const NARROW_UI_W = 1240;
@@ -1060,7 +1061,7 @@ export class UI {
   howto(first: boolean, onStart?: () => void): void {
     this.mode = first ? 'intro' : 'menu';
     const p = this.openPanel('howto');
-    p.appendChild(el('h1', 'title', 'Lychgate'));
+    p.appendChild(makeLogo());
     p.appendChild(el('div', 'subtitle small', '― 灰の世に生まれ、灰に還る ―'));
     const story = el('div', 'story parch');
     for (const t of [
