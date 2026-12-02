@@ -1,0 +1,95 @@
+// 置き場所の見比べ（設計書 §15「置き場所の決まり」）：同じ場面（町の跡・冬の村・野原）を、同じ寄せと時刻で撮る。
+// 先に npm run dev を起動しておく。出力は tools/screens/out/place/。窓は 1920×1080 の等倍が既定（SHOTS_SIZE で変えられる）。
+// 使い方：npm run shots:place                       （種 12345・7・99 の町の跡と、冬の村・野原）
+//        npm run shots:place -- --seeds 3,4 ruin    （種を選ぶ・場面の名前の一部で絞る）
+//        npm run shots:place -- --decor a,b,c       （地面の小物の濃さの案を並べて撮る。名前の末尾に案が付く）
+const { chromium } = require('playwright');
+const fs = require('fs');
+const path = require('path');
+const OUT = path.join(__dirname, 'out', 'place');
+fs.mkdirSync(OUT, { recursive: true });
+const BASE = process.env.BASE_URL || 'http://localhost:5173';
+const ARGS = process.argv.slice(2);
+const opt = (k, d) => { const i = ARGS.indexOf(k); return i >= 0 ? ARGS[i + 1] : d; };
+const SEEDS = opt('--seeds', '12345,7,99').split(',').map(Number);
+const DECOR = opt('--decor', '').split(',').filter(Boolean);
+const PICK = ARGS.filter((a, i) => !a.startsWith('--') && !ARGS[i - 1]?.startsWith('--'));
+const want = (n) => !PICK.length || PICK.some((t) => n.includes(t));
+const [VW, VH] = (process.env.SHOTS_SIZE || '1920x1080').split('x').map(Number);
+const FRAME = Number(opt('--frame', '0.12'));
+
+(async () => {
+  const b = await chromium.launch();
+  const errs = [];
+  const done = [];
+  for (const seed of SEEDS) {
+    const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: 1 });
+    p.on('pageerror', (e) => errs.push(e.message));
+    await p.goto(`${BASE}/?seed=${seed}&birth=knight`);
+    await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
+    await p.waitForTimeout(300);
+    const scenes = await p.evaluate(() => {
+      const g = window.__av.game;
+      const out = [];
+      // 町の跡：いちばん近い二つ。
+      const ruins = g.world.sites.filter((s) => s.kind === 'ruin').sort((a, b) => Math.hypot(a.x - g.world.vx, a.y - g.world.vy) - Math.hypot(b.x - g.world.vx, b.y - g.world.vy));
+      ruins.slice(0, 2).forEach((s, i) => out.push({ name: `ruin${i}`, x: s.x, y: s.y + 20, winter: false, site: s.id }));
+      // 野原：集落から少し離れた、草地の多い所。
+      let fx = g.world.vx + 520, fy = g.world.vy + 160;
+      for (let t = 0; t < 200; t++) {
+        const a = t * 2.4, d = 500 + (t % 7) * 80;
+        const x = g.world.vx + Math.cos(a) * d, y = g.world.vy + Math.sin(a) * d;
+        if (g.world.groundAt(x, y) === 0 && !g.world.sites.some((s) => Math.hypot(s.x - x, s.y - y) < s.r + 150)) { fx = x; fy = y; break; }
+      }
+      out.push({ name: 'field', x: fx, y: fy, winter: false });
+      out.push({ name: 'village_winter', x: g.world.vx + 10, y: g.world.vy + 40, winter: true });
+      return out;
+    });
+    // 村を少し育ててから撮る（冬の村の建物のため）。
+    await p.evaluate(() => {
+      const g = window.__av.game;
+      g.home.stock.wood += 120; g.home.stock.stone += 60; g.home.stock.food += 40;
+      let guard = 0;
+      while (g.clock.day < 3 && guard++ < 100000) {
+        g.update(1 / 30, null);
+        g.body.hp = g.body.maxHp; g.body.dead = false;
+        if (g.night) for (const u of g.undead) { u.hp = 0; u.deadT = 0.01; }
+      }
+      while (g.clock.t < 140) g.update(1 / 30, null);
+    });
+    for (const sc of scenes) {
+      for (const lv of DECOR.length ? DECOR : ['']) {
+        const name = `${seed}_${sc.name}${lv ? '_' + lv : ''}`;
+        if (!want(name)) continue;
+        await p.evaluate(({ sc, lv, FRAME }) => {
+          const { game: g, renderer: r } = window.__av;
+          if (lv) window.__decorLevel = lv;
+          // 町の跡は浄めた姿で撮る（穢れの暗さと番人で、置き方が読めなくならないように）。
+          if (sc.site != null) {
+            const s = g.world.sites[sc.site];
+            s.purified = true;
+            if (g.siteState[sc.site]) g.siteState[sc.site].miasma = 0;
+            g.world.blights = g.world.blights.filter((b) => b.site !== sc.site);
+          }
+          g.undead.length = 0;
+          // 冬は 7 日目（冬の季節）の雪の日。冬の場面は最後に撮る。
+          if (sc.winter) g.clock.day = 7;
+          g.weather = sc.winter ? 'snow' : 'clear'; g.applyWeather();
+          g.banner = null;
+          g.body.x = sc.x; g.body.y = sc.y;
+          r.cam.frame = FRAME; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0;
+          r.cam.x = sc.x; r.cam.y = sc.y - 10;
+          g.update(1 / 30, null);
+          g.undead.length = 0;
+        }, { sc, lv, FRAME });
+        await p.waitForTimeout(900);
+        await p.screenshot({ path: path.join(OUT, `${name}.png`) });
+        done.push(name);
+      }
+    }
+    await p.close();
+  }
+  console.log(`撮った場面 ${done.length}：${done.join('・')}`);
+  console.log(errs.join('\n') || 'no errors');
+  await b.close();
+})();

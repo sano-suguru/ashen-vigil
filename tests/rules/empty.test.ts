@@ -9,6 +9,7 @@ import * as Hero from '../../src/game/hero';
 import * as Flow from '../../src/game/flow';
 import * as Miasma from '../../src/game/miasma';
 import * as Records from '../../src/game/records';
+import * as Residents from '../../src/game/residents';
 import { RING_R, WORLD_W, WORLD_H } from '../../src/game/constants';
 import { newGame, reload, run, jumpToDawn, jumpToDusk, emptyWorld, place, knockDown } from '../helpers/game';
 
@@ -93,7 +94,8 @@ describe('誰もいない世界の流れ者（§30）', () => {
     expect(spy.mock.calls.some(([p]) => p === Travel.EMPTY_WANDERER_CHANCE)).toBe(true);
     spy.mockRestore();
     g.world.mods.wandererMul = 100;
-    // 住み直さないよう、廃村をばらばらにして 4 人置く。
+    // 最初の夜明けで来た流れ者は帰しておき、住み直さないよう、廃村をばらばらにして 4 人置く。
+    for (const r of g.residents) if (r.alive && r.trip?.ruin != null) Residents.die(g, r, '確かめのため');
     const ruins = Travel.ruinsOf(g);
     for (let i = 0; i < Travel.RUIN_WANDERERS_MAX; i++) campAt(g, ruins[i % ruins.length], 1).forEach((r) => { r.age = 10; });
     for (let d = 0; d < 3; d++) jumpToDawn(g);

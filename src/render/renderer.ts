@@ -701,7 +701,7 @@ export class Renderer {
       if (p.kind === 'herb' && p.amount <= 0) continue;
       if (p.kind === 'stump') { name = 'stump'; variant = 0; }
       const rot = (i * 2.399) % (Math.PI * 2);
-      const fixed = p.kind === 'cliff' || p.kind === 'landmark' || p.kind === 'townmark';
+      const fixed = p.kind === 'cliff' || p.kind === 'landmark' || p.kind === 'townmark' || (p.kind === 'ruin' && p.rot != null);
       const angle = cam.angle + (fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot);
       const sc = PROP_SCALE[name] ?? 1;
       const key = keyOf(p.x, p.y);

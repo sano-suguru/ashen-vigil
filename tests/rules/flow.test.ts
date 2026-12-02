@@ -67,6 +67,8 @@ describe('流れる（§26 D）', () => {
   test('三年を流すと、三季節が過ぎて三つ年を取り、家から出て戻る。流れる間のことは「◯年後」にまとまる', () => {
     const g = atHome('farmer', 20);
     const r = Hero.heroOf(g)!;
+    // 誓いの機会（村の騎士が倒れた時）と結婚の申し出で止まらないよう、修道院の誓いを立てた身にしておく。
+    r.vow = true;
     const age = r.age;
     const f = Flow.run(g, 3);
     expect(f.stop).toBeNull();

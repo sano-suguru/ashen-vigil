@@ -67,7 +67,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   stump: 2,
   bush: 4,
   gravestone: 7,
-  ruin: 5,
+  ruin: 6,
   altar: 1,
   rubble: 2,
   cliff: 3,

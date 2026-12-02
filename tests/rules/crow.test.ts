@@ -6,6 +6,7 @@ import type { Game } from '../../src/game/game';
 import type { Corpse, Undead } from '../../src/game/types';
 import * as UndeadSys from '../../src/game/undead';
 import * as Funeral from '../../src/game/funeral';
+import * as Residents from '../../src/game/residents';
 import { USTATS, CROW } from '../../src/game/undead';
 import { BODY } from '../../src/game/body';
 import { newGame, run, addAdults, noRaids, toDay, toDusk } from '../helpers/game';
@@ -14,9 +15,14 @@ import { newGame, run, addAdults, noRaids, toDay, toDusk } from '../helpers/game
 function bareCorpse(g: Game, dx = 900, dy = 0): Corpse {
   const [r] = addAdults(g, g.home, 1);
   r.task = null; r.inside = null;
-  r.x = g.home.x + dx; r.y = g.home.y + dy;
+  // 野の、場所（町の跡・墓所など）の外で、人が立てる所（亡骸とそのまわり 40）に置く。
+  let x = g.home.x + dx;
+  const y = g.home.y + dy;
+  const clear = (x: number) => !g.world.sites.some((s) => Math.hypot(s.x - x, s.y - y) < s.r + 60) && [0, 30, -30].every((o) => Residents.canStand(g, x + o, y));
+  for (let k = 0; k < 40 && !clear(x); k++) x += 40;
+  r.x = x; r.y = y;
   r.alive = false;
-  g.body.x = g.home.x + dx - 300; g.body.y = g.home.y;
+  g.body.x = x - 300; g.body.y = g.home.y;
   return Funeral.addCorpse(g, r, false);
 }
 
@@ -93,7 +99,8 @@ describe('屍喰い鴉', () => {
     const c = bareCorpse(g);
     // 一撃の強さを一コマの減りで測るので、鴉は一羽にする（群れだと二羽が同じコマにつつくことがある）。
     const flock = UndeadSys.spawnFlock(g, c, 1);
-    for (const u of flock) u.cooldown = 0;
+    // 舞い降りてくる遠さはくじで決まるので、亡骸の上まで来た所から始める。
+    for (const u of flock) { u.cooldown = 0; u.x = c.x; u.y = c.y - 20; }
     const [r] = addAdults(g, g.home, 1);
     r.hp = 100;
     let worst = 0, last = 100;

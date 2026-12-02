@@ -773,8 +773,9 @@ export function graveExtra(v: number): VoxelModel {
   return m;
 }
 
-/** 高地の石の廃屋（3）と、腐った高床の廃屋（4）。 */
+/** 高地の石の廃屋（3）と、腐った高床の廃屋（4）と、町の跡の聖堂の跡（5）。 */
 export function ruinExtra(v: number): VoxelModel {
+  if (v === 5) return chapelRuin();
   const m = new VoxelModel(30, 26, 18);
   const S = 6200 + v;
   if (v === 3) {
@@ -791,6 +792,54 @@ export function ruinExtra(v: number): VoxelModel {
   for (let x = 5; x <= 24; x++) for (let y = 5; y <= 20; y++) if (hh(x, y, 0, S) < 0.45) m.put(x, y, 6, woodC(x, y, 6, C.woodGrey));
   charBeam(m, [5, 5, 7], [20, 18, 1], 0.5);
   reeds(m, 40, S);
+  return m;
+}
+
+
+/**
+ * 町の跡の聖堂の跡（設計書 §15 の置き場所の決まり 1）：南（戸口）を広場に向けた細長い身廊と、北の丸い後陣。
+ * 正面の妻壁だけが高く焼け残り、尖った戸口の上が欠けている。横の壁は低く崩れ、細い窓の跡が並ぶ。
+ * 中には落ちた鐘と瓦礫。
+ */
+function chapelRuin(): VoxelModel {
+  const m = new VoxelModel(30, 30, 26);
+  const S = 6290;
+  const x0 = 8, x1 = 21, y0 = 9, y1 = 27;
+  // 身廊の床（煤けた敷石）
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) m.put(x, y, 0, jit(hh(x, y, 0, S) < 0.3 ? shade(C.stone[0], 0.6) : shade(pick(C.stone, x, y, S), 0.75), x, y, 0, 0.06));
+  walls(m, x0, y0, x1, y1, 0, 22, (u, z, len, face, x, y) => {
+    if (face === 'n') return 0; // 北は後陣へ開く
+    if (face === 's') {
+      // 正面の妻壁：三角に高く、尖った戸口。上の左が欠けている。
+      const mid = (x1 - x0) / 2, k = Math.abs(u - mid);
+      const top = 22 - k * 1.3 - (u < mid - 2 && u > 1 ? 6 + Math.floor(vn(u, 1, 0, 2, S) * 4) : 0);
+      if (z > top) return 0;
+      if (k <= 2 && z <= 7 + (2 - k)) return 0; // 尖った戸口
+      if (k <= 1 && z >= 13 && z <= 15) return 0; // 丸窓の跡
+      return masonry(u, z, S, x, y, { soot: 0.5 });
+    }
+    // 横の壁：低く崩れ、ところどころ窓の跡が残る。
+    const top = 4 + Math.floor(vn(u, face.charCodeAt(0), 0, 3, S) * 9) + (u > len - 4 ? 5 : 0);
+    if (z > top) return 0;
+    if (u % 5 === 2 && z >= 5 && z <= 9) return 0;
+    return masonry(u, z, S, x, y, { soot: 0.35, moss: 0.4 });
+  });
+  // 後陣（北の丸い壁）。半分ほど崩れている。
+  const ax = (x0 + x1) / 2, ay = y0;
+  for (let a = 0; a <= Math.PI; a += 0.06) {
+    const x = Math.round(ax + Math.cos(a) * 6.5), y = Math.round(ay - Math.sin(a) * 6.5);
+    const top = 3 + Math.floor(vn(Math.round(a * 10), 7, 0, 3, S) * 10);
+    for (let z = 0; z <= top; z++) m.put(x, y, z, masonry(Math.round(a * 12), z, S, x, y, { soot: 0.3, moss: 0.5 }));
+  }
+  for (let y = ay - 6; y <= ay; y++) for (let x = x0 + 1; x < x1; x++) if (Math.hypot(x - ax, y - ay) < 6) m.put(x, y, 0, shade(pick(C.stone, x, y, S), 0.7));
+  // 落ちた鐘（傾いて半ば埋もれている）
+  m.ell(17, 21, 2, 2.6, 2.6, 2.6, (x, y, z) => (z > 4 ? 0 : jit(hh(x, y, z, S) < 0.3 ? mix(C.bronze, 0x3e5a48, 0.5) : C.bronze, x, y, z, 0.08)));
+  m.put(17, 21, 5, shade(C.bronze, 0.7));
+  // 瓦礫と落ちた梁
+  rubble(m, 11, 14, 3, 4, 3, S, 0.4);
+  rubble(m, 19, 11, 2, 2, 2, S + 1, 0.4);
+  rubble(m, 4, 22, 3, 2, 2, S + 2, 0.2);
+  charBeam(m, [x0 + 1, 16, 9], [x1 - 2, 22, 0], 0.6);
   return m;
 }
 

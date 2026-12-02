@@ -76,6 +76,7 @@ npm run shots:game -- --light 41 43     # 組み合わせてもよい
 | `npm run shots:sizes` | 窓の大きさを変えた HUD・窓。引数で大きさ（`960x540`）・`--hud`・場面（`day`・`night`・`commoner`）を選べる。HUD の欄どうしの重なりと、はみ出しも出す | `tools/screens/out/sizes/` |
 | `npm run shots:atmos` | 同じ場面を「画面の効果」の 3 段階（切・低・高）で並べたものと、重さの目安。Pillow が要る | `tools/atmos/out/` |
 | `npm run shots:compare -- 1,2,3` | 種ごとの地図と実際の画面を並べ、世界の見分けがつくかを見る（設計書 §15 の「並べる試し」）。Pillow が要る | `tools/compare/out/` |
+| `npm run shots:place` | 置き場所の見比べ（設計書 §15 の置き場所の決まり）。町の跡（浄めた姿）・野原・冬の村を 1920×1080 の等倍で同じ寄せと時刻で撮る。`--seeds 3,4`・`--frame 0.09`・場面の名前の一部（`ruin`）で絞れる | `tools/screens/out/place/` |
 
 - `shots:atmos` の重さは、GPU のない環境ではソフトウェアで描くため、段階どうしの比較にしか使えない。実際の fps は、URL に `?fps` を付けて確かめる。
 
