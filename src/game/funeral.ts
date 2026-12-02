@@ -500,7 +500,13 @@ export function unburiedText(g: Game, s: Settlement): string {
 /** 墓地・灰の碑を調べた時の本文。 */
 export function graveBody(g: Game, b: Building): string[] {
   if (b.type === 'ashstele') {
-    const names = (b.names ?? []).map((id) => (id === -1 ? epitaph(g, -1).split('　')[0] : id === -2 ? '名もない者' : g.resident(id)?.name ?? '')).filter(Boolean);
+    const nameOf = (id: number): string => {
+      if (id === -1) return epitaph(g, -1).split('　')[0];
+      if (id === -2) return '名もない者';
+      const o = g.resident(id);
+      return o ? fullName(o) : '';
+    };
+    const names = (b.names ?? []).map(nameOf).filter(Boolean);
     return [BUILD_DEFS.ashstele.desc, names.length ? `刻まれた名：${names.join('、')}` : 'まだ名は刻まれていない。'];
   }
   const out = [BUILD_DEFS.graveplot.desc, `区画：${(b.graves ?? []).length}/${GRAVE_SLOTS}`];

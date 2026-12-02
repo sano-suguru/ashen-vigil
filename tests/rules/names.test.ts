@@ -5,7 +5,10 @@ import { KNIGHT_NAMES, TOWN_NAMES } from '../../src/world/names';
 import * as Kin from '../../src/game/kin';
 import * as Records from '../../src/game/records';
 import * as Funeral from '../../src/game/funeral';
-import { newGame, reload } from '../helpers/game';
+import { Game } from '../../src/game/game';
+import * as Hero from '../../src/game/hero';
+import * as Residents from '../../src/game/residents';
+import { SEED, newGame, reload } from '../helpers/game';
 
 describe('名前の一覧（§32）', () => {
   test('男女それぞれ 80 個以上あり、重なりがない', () => {
@@ -44,10 +47,30 @@ describe('家の名（§32）', () => {
     expect(b.house).toBe('葦沼');
   });
 
-  test('始まりの世界の親子は、同じ家の名で繋がっている', () => {
+  test('生まれのくじで夫婦の子に生まれた主人公は、父の家の名を受け継ぐ', () => {
+    const g = new Game(SEED, undefined, { birth: 'farmer' });
+    const r = Hero.heroOf(g)!;
+    const father = g.resident(r.parents[0])!;
+    expect(father, '父がいない').toBeDefined();
+    expect(r.house).toBe(father.house);
+  });
+
+  test('暮らしの中で生まれた子は、父の家の名を受け継ぐ', () => {
     const g = newGame();
-    const kids = g.residents.filter((r) => r.parents[0] != null && g.resident(r.parents[0])?.house);
-    for (const c of kids) expect(c.house).toBe(g.resident(c.parents[0])!.house);
+    const s = g.settlements[0];
+    const father = g.makeResident(s.id, 'm', 30, 'farmer', 'founder', s.x, s.y);
+    const mother = g.makeResident(s.id, 'f', 28, 'gatherer', 'founder', s.x, s.y);
+    father.house = '粉挽き';
+    mother.house = '葦沼';
+    father.spouseId = mother.id;
+    mother.spouseId = father.id;
+    // 家を十分に建て、食料を満たす（生まれる条件を整える）。
+    for (let i = 0; i < 12; i++) g.addBuilding(s, 'house', s.x + 2000 + i * 80, s.y + 2000, 0, true);
+    s.stock.food = 9999;
+    const kidsBefore = mother.children.length;
+    for (let i = 0; i < 200 && mother.children.length === kidsBefore; i++) Residents.births(g, s);
+    expect(mother.children.length, '子が生まれなかった').toBeGreaterThan(kidsBefore);
+    expect(g.resident(mother.children.at(-1)!)!.house).toBe('粉挽き');
   });
 
   test('家の名は、仕事か土地の材料から作る', () => {
@@ -56,7 +79,7 @@ describe('家の名（§32）', () => {
     for (const r of g.residents) expect(words.has(r.house), `${r.name}：${r.house}`).toBe(true);
   });
 
-  test('人物の札と墓碑には「家の名の名」と出す', () => {
+  test('人物の札・墓碑・灰の碑には「家の名の名」と出す', () => {
     const g = newGame();
     const s = g.settlements[0];
     const r = g.makeResident(s.id, 'f', 40, 'farmer', 'founder', s.x, s.y);
@@ -66,6 +89,9 @@ describe('家の名（§32）', () => {
     r.deathDay = 3;
     r.deathCause = '屍者に襲われて死んだ';
     expect(Funeral.epitaph(g, r.id).startsWith(`粉挽きの${r.name}　`)).toBe(true);
+    const stele = g.addBuilding(s, 'ashstele', s.x + 2000, s.y + 2000, 0, true);
+    stele.names = [r.id];
+    expect(Funeral.graveBody(g, stele).join('')).toContain(`粉挽きの${r.name}`);
   });
 
   test('保存して読み込んでも家の名は残る', () => {

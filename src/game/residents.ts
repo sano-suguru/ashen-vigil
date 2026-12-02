@@ -1386,7 +1386,7 @@ function marriages(g: Game, s: Settlement): void {
   }
 }
 
-function births(g: Game, s: Settlement): void {
+export function births(g: Game, s: Settlement): void {
   const living = g.rOf(s);
   const cap = g.bOf(s).filter((b) => b.type === 'house' && b.progress >= 1 && !b.broken).length * BUILD_DEFS.house.capacity!;
   if (cap <= living.length) return;

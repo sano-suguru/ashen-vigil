@@ -24,7 +24,7 @@ import * as Residents from './residents';
 import * as Hero from './hero';
 import * as Werewolf from './werewolf';
 
-const NAMES = ['ヴァルト', 'ラーデグンデ', 'エックハルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
+const NAMES = ['ヴァルト', 'ラーデグンデ', 'ゼーバルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
 const DAMAGE = 34;
 const REACH = 30;

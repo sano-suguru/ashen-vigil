@@ -239,7 +239,8 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       const cause = town ? `${town.name}${causeShort(town.cause)}死んだ` : '疫病で死んだ';
       const yearsAgo = Math.max(0.5, age - 7);
       const f = ghost(g, 'm', age + 27, 'hunter', yearsAgo, cause, s);
-      if (town) f.house = town.name;
+      // 生まれの町の名で呼ぶのは、よそへ出た家だけ（始まりの集落の町なら、そこに暮らす家なので付けない）。
+      if (town && !town.home) f.house = town.name;
       const m = ghost(g, 'f', age + 25, 'gatherer', yearsAgo, cause, s);
       f.spouseId = m.id; m.spouseId = f.id;
       // 門の外から歩いてきて、迎えられた。
