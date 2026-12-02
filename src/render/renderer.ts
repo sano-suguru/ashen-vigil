@@ -764,11 +764,13 @@ export class Renderer {
     const dx = Math.round(s.x - b.ax * k), dy = Math.round(s.y - b.ay * k), dw = b.canvas.width * k, dh = b.canvas.height * k;
     ctx.imageSmoothingEnabled = false;
     const h = this.hole;
-    this.drawNormal(b.normal, dx, dy, dw, dh, alpha);
     if (see && h && h.x + h.r > dx && h.x - h.r < dx + dw && h.y + h.r > dy && h.y - h.r < dy + dh) {
+      // 面の向きは、穴の中を書かない（穴から見える主人公の向きを残し、主人公として照らす）。
+      if (this.normalsOn && this.ctx === this.sctx) this.drawHoled(b.normal, dx, dy, dw, dh, alpha, h, this.nctx, true);
       this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, h);
       return;
     }
+    this.drawNormal(b.normal, dx, dy, dw, dh, alpha);
     if (alpha < 1) ctx.globalAlpha = alpha;
     ctx.drawImage(b.canvas, dx, dy, dw, dh);
     if (alpha < 1) ctx.globalAlpha = 1;
@@ -793,14 +795,16 @@ export class Renderer {
     const x = c.getContext('2d')!;
     x.drawImage(src, 0, 0);
     x.globalCompositeOperation = 'source-in';
-    x.fillStyle = 'rgb(128,232,200)'; // 手前 0.82・上 0.57 ほど
+    // 手前 0.6・上 0.8 ほど。積み重ねの絵の面の向き（側面は上が 0.58 まで、上面は真上）とは重ならない値にして、
+    // 仕上げで「人物の画素」を見分ける目印にもする（post.ts の isFigure）。
+    x.fillStyle = 'rgb(128,204,230)';
     x.fillRect(0, 0, c.width, c.height);
     this.spriteNormals.set(src, c);
     return c;
   }
 
   /** 絵を下書きの canvas に描き、穴の所を薄く抜いてから場面へ写す。穴の縁はぼかし、真ん中も少し残して物の形が分かるようにする。 */
-  private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, h: { x: number; y: number; r: number }): void {
+  private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, h: { x: number; y: number; r: number }, out: CanvasRenderingContext2D = this.ctx, clear = false): void {
     const ox = Math.floor(dx), oy = Math.floor(dy);
     const W = Math.ceil(dx + dw) - ox, H = Math.ceil(dy + dh) - oy;
     if (W <= 0 || H <= 0) return;
@@ -818,13 +822,14 @@ export class Renderer {
     c.globalCompositeOperation = 'destination-out';
     const hx = h.x - ox, hy = h.y - oy;
     const grad = c.createRadialGradient(hx, hy, 0, hx, hy, h.r);
-    grad.addColorStop(0, 'rgba(0,0,0,0.75)');
-    grad.addColorStop(0.55, 'rgba(0,0,0,0.75)');
+    // clear なら穴の中をすっかり抜く（面の向きの絵に使う）。
+    grad.addColorStop(0, clear ? 'rgba(0,0,0,1)' : 'rgba(0,0,0,0.75)');
+    grad.addColorStop(clear ? 0.8 : 0.55, clear ? 'rgba(0,0,0,1)' : 'rgba(0,0,0,0.75)');
     grad.addColorStop(1, 'rgba(0,0,0,0)');
     c.fillStyle = grad;
     c.fillRect(hx - h.r, hy - h.r, h.r * 2, h.r * 2);
     c.globalCompositeOperation = 'source-over';
-    this.ctx.drawImage(cv, 0, 0, W, H, ox, oy, W, H);
+    out.drawImage(cv, 0, 0, W, H, ox, oy, W, H);
   }
 
   private drawBuilding(g: Game, b: Building, time: number, see = false): void {

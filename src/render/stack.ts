@@ -91,6 +91,8 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   //   書き換え前の古い絵が重ねられ、上の層が同じ絵の繰り返しになることがあった。）
   const td = new Uint32Array(m.w * m.d), sd = new Uint32Array(m.w * m.d);
   const sn = new Uint32Array(m.w * m.d), tn = new Uint32Array(m.w * m.d);
+  // 上にボクセルが積まれているか（厚みが 1 画素の層では、上が塞がった所は側面の色で描く）。
+  const cov = new Uint8Array(m.w * m.d);
   const od = new Uint8ClampedArray(W * H * 4), nd = new Uint8ClampedArray(W * H * 4);
   const n32 = new Uint32Array(nd.buffer);
 
@@ -160,6 +162,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   for (let z = 0; z < Math.min(topZ, keepH); z++) {
     td.fill(0);
     sd.fill(0);
+    cov.fill(0);
     let any = false;
     const ground = 0.8 + 0.2 * Math.min(1, z / 6);
     for (let y = 0; y < m.d; y++)
@@ -182,18 +185,23 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
         sn[i] = sideNormal(x, y, z, c, s, near);
         // 上に積まれたボクセルの上面は、壁の途中の 1 行なので、上でなく側面の向きにする（上向きにすると層ごとの縞になる）。
         tn[i] = covered ? sn[i] : N_UP;
+        cov[i] = covered ? 1 : 0;
       }
     if (!any) continue;
     const n = mapLayer(td, lift(z));
     const thick = Math.max(1, lift(z + 1) - lift(z));
     for (let k = 0; k < thick; k++) {
       const top = k === thick - 1, src = top ? td : sd, shift = k * W;
+      // 厚みが 1 画素の層（1 ボクセルを 2 画素未満で焼くモデルでは多い）は上面の行しかないので、
+      // 上が塞がった所（壁の途中）は側面の色と向きで描き、側面の陰がなくならないようにする。
+      const thin = thick === 1;
       if (!detail) {
         for (let j = 0; j < n; j++) {
           const o = mapDst[j] - shift;
           if (o < 0) continue;
-          o32[o] = src[mapSrc[j]];
-          n32[o] = top ? tn[mapSrc[j]] : sn[mapSrc[j]];
+          const si = mapSrc[j], side = !top || (thin && cov[si] === 1);
+          o32[o] = side ? sd[si] : td[si];
+          n32[o] = side ? sn[si] : tn[si];
         }
         continue;
       }
@@ -286,9 +294,4 @@ function noise3(x: number, y: number, z: number, seed: number): number {
     l(l(h(xi, yi, zi + 1), h(xi + 1, yi, zi + 1), u), l(h(xi, yi + 1, zi + 1), h(xi + 1, yi + 1, zi + 1), u), v),
     w,
   );
-}
-
-/** 事前に焼いておく（読み込み時のカクつきを減らす）。 */
-export function prewarm(names: [ModelName, number][], angle: number): void {
-  for (const [n, v] of names) getBaked(n, v, angle);
 }

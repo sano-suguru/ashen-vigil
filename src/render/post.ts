@@ -46,14 +46,16 @@ const FS: Record<string, string> = {
     uniform vec3 la[${MAX_LIGHTS}];
     uniform vec3 lb[${MAX_LIGHTS}];
     void main(){
-      vec2 px = vec2(uv.x, 1. - uv.y) * res;
+      // 距離は画面の高さを 1 とした尺度で測る（画素のままだと 2 乗が mediump の範囲を超える GPU がある）。
+      float u = 1. / res.y;
+      vec2 px = vec2(uv.x, 1. - uv.y) * res * u;
       vec3 D = vec3(0.);
       for (int i = 0; i < ${MAX_LIGHTS}; i++) {
-        vec3 a = la[i], b = lb[i];
+        vec3 a = la[i] * u, b = lb[i];
         if (b.y <= 0.) continue;
         vec2 d = a.xy - px;
         vec2 g = vec2(d.x, d.y * 2.);
-        float fall = clamp(1. - length(g) / b.x, 0., 1.);
+        float fall = clamp(1. - length(g) / (b.x * u), 0., 1.);
         if (fall <= 0.) continue;
         D += normalize(vec3(g, a.z)) * fall * fall * b.y;
       }
@@ -88,8 +90,8 @@ const FS: Record<string, string> = {
     float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
       return mix(mix(h(i), h(i+vec2(1.,0.)), f.x), mix(h(i+vec2(0.,1.)), h(i+vec2(1.,1.)), f.x), f.y); }
     float fbm(vec2 p){ float v = 0., a = 0.5; for(int i=0;i<4;i++){ v += n(p)*a; p *= 2.03; a *= 0.5; } return v; }
-    // 人物の画素か：面の向きの絵で、人物だけに塗る向き（renderer.ts の spriteNormal）。
-    bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.82) < 0.03 && abs(n.z - 0.57) < 0.03; }
+    // 人物の画素か：面の向きの絵で、人物だけに塗る向き（renderer.ts の spriteNormal。積み重ねの絵では出ない値）。
+    bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && abs(n.z - 0.8) < 0.03; }
     void main(){
       vec2 sv = vec2(uv.x, 1. - uv.y);
       vec2 px = sv * res;
@@ -113,7 +115,7 @@ const FS: Record<string, string> = {
         if (!isFigure(texture2D(nrm, uv + vec2(-1., 1.) * step * 3.).rgb * 2. - 1.)) lit += vec3(0.16, 0.2, 0.32) * dk;
       }
       vec3 c = texture2D(scene, uv).rgb * (lit * 2.0 + flash) + texture2D(emis, uv).rgb;
-      // 箱庭のぼかし：画面の奥（上）ほど、ぼかした絵へ寄せる。手前（下）と主人公のまわりはぼかさない。
+      // 箱庭のぼかし：画面の奥（上）ほど、ぼかした絵へ寄せる。画面の高さの 4 割より下（主人公のいる真ん中から手前）はぼかさない。
       if (mini > 0.) c = mix(c, texture2D(soft, uv).rgb, smoothstep(0.42, 0.04, sv.y) * mini);
       // 光のにじみ。
       c += texture2D(bloom, uv).rgb * (0.5 + 0.6 * dk);
