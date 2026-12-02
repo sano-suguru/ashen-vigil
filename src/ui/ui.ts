@@ -32,6 +32,7 @@ import * as Flow from '../game/flow';
 import * as Events from '../game/events';
 import { jobBoard } from '../interact';
 import { JOB_NAMES } from '../game/lines';
+import * as Kin from '../game/kin';
 import * as Oath from '../game/oath';
 import { makeLogo } from './logo';
 
@@ -675,7 +676,7 @@ export class UI {
     this.notebookPage = 'self';
     const r = Hero.heroOf(g);
     const p = this.openPanel('notebook');
-    p.appendChild(el('h2', '', `住民手帳　― ${r ? r.name : 'あなた'}`));
+    p.appendChild(el('h2', '', `住民手帳　― ${r ? Kin.fullName(r) : 'あなた'}`));
     const box = el('div', 'chron parch');
     const line = (d: string, text: string, cls = 'info') => {
       const l = el('div', `chron-line ${cls}`);
@@ -871,7 +872,7 @@ export class UI {
   }
 
   private renderPerson(g: Game, r: Resident, d: HTMLElement): void {
-    d.appendChild(el('h3', '', r.name));
+    d.appendChild(el('h3', '', Kin.fullName(r)));
     const sub = r.alive
       ? `${personLabel(r.age, r.job, r.sex)}・${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}`
       : `${r.deathDay}日目に死去・享年${Math.floor(r.age)}`;

@@ -25,6 +25,7 @@ import { swornCount } from './oath';
 import * as Jobs from './jobs';
 import * as Events from './events';
 import { yieldMul, practice, skill as skillOf, JOB_SKILL } from './skills';
+import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 
 /** 住民の集落（旅の途中なら undefined）。 */
@@ -1385,7 +1386,7 @@ function marriages(g: Game, s: Settlement): void {
   }
 }
 
-function births(g: Game, s: Settlement): void {
+export function births(g: Game, s: Settlement): void {
   const living = g.rOf(s);
   const cap = g.bOf(s).filter((b) => b.type === 'house' && b.progress >= 1 && !b.broken).length * BUILD_DEFS.house.capacity!;
   if (cap <= living.length) return;
@@ -1400,6 +1401,7 @@ function births(g: Game, s: Settlement): void {
     const home = g.building(f.homeId);
     const baby = g.makeResident(s.id, sex, 0, 'none', 'born', home ? home.doorX : f.x, home ? home.doorY : f.y);
     baby.parents = [m.id, f.id];
+    Kin.inherit(m, f, baby);
     baby.homeId = f.homeId;
     f.children.push(baby.id);
     m.children.push(baby.id);

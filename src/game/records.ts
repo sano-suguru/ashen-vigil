@@ -23,7 +23,7 @@ interface Bequest {
 
 /** 中身の確かめ（書き換えや壊れを見分けるための、簡単な指紋）。 */
 export function checksum(r: Omit<PersonRecord, 'check'>): string {
-  const body = JSON.stringify([r.format, r.v, r.name, r.sex, r.age, r.job, r.look, r.world, r.events, r.death ?? null]);
+  const body = JSON.stringify([r.format, r.v, r.name, r.house, r.sex, r.age, r.job, r.look, r.world, r.events, r.death ?? null]);
   let h = 2166136261;
   for (let i = 0; i < body.length; i++) {
     h ^= body.charCodeAt(i);
@@ -37,8 +37,9 @@ export function makeRecord(g: Game, r: Resident): PersonRecord {
   const s = g.settlement(r.sid) ?? g.settlement(r.restSid) ?? g.settlement(r.trip?.from);
   const base: Omit<PersonRecord, 'check'> = {
     format: 'lychgate/person',
-    v: 1,
+    v: 2,
     name: r.name,
+    house: r.house,
     sex: r.sex,
     age: Math.floor(r.age),
     job: r.job,
@@ -69,8 +70,9 @@ export function validate(raw: unknown): PersonRecord | string {
   if (!raw || typeof raw !== 'object') return '記録の形をしていない。';
   const r = raw as Partial<PersonRecord>;
   if (r.format !== 'lychgate/person') return 'Lychgate の人物の記録ではない。';
-  if (r.v !== 1) return `この版（${String(r.v)}）の記録は読めない。`;
+  if (r.v !== 2) return `この版（${String(r.v)}）の記録は読めない。`;
   if (typeof r.name !== 'string' || !r.name || r.name.length > 16) return '名前が読めない。';
+  if (typeof r.house !== 'string' || r.house.length > 16) return '家の名が読めない。';
   if (r.sex !== 'm' && r.sex !== 'f') return '性別が読めない。';
   if (typeof r.age !== 'number' || r.age < 0 || r.age > 99) return '年齢が読めない。';
   if (!JOBS.includes(r.job as Job)) return '職業が読めない。';
@@ -186,6 +188,7 @@ export function legacyStory(rec: PersonRecord): string {
 /** 記録の人を住民の形にする。 */
 export function residentFrom(g: Game, rec: PersonRecord, x: number, y: number): Resident {
   const r = g.makeResident(-1, rec.sex, Math.max(15, Math.min(70, rec.age)), rec.job === 'none' ? 'gatherer' : rec.job, 'wanderer', x, y, rec.name);
+  r.house = rec.house;
   r.look = { ...r.look, hair: wrapN(rec.look.hair, LOOK_COUNTS.hair), skin: wrapN(rec.look.skin, LOOK_COUNTS.skin), cloth: wrapN(rec.look.cloth, LOOK_COUNTS.cloth) };
   r.legacy = rec;
   g.note(r, `遠い土地、${rec.world.settlement}から来た。`);

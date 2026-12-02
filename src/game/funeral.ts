@@ -21,6 +21,7 @@ import * as Hero from './hero';
 import * as Jobs from './jobs';
 import { B_SWAMP } from '../world/terrain';
 import * as Miasma from './miasma';
+import { fullName } from './kin';
 
 /** 司祭が一人を弔うのにかかる秒（司祭がいなければ倍）。 */
 export const RITE_SECONDS = 8;
@@ -409,7 +410,7 @@ export function abstractRites(g: Game, s: Settlement, dt: number): void {
 
 // ---- 墓碑 ----
 
-/** 墓碑の一行（「エルザ　畑を耕した人　12日目　屍者に襲われて」）。 */
+/** 墓碑の一行（「粉挽きのエルザ　畑を耕した人　12日目　屍者に襲われて」）。 */
 export function epitaph(g: Game, id: number): string {
   if (id === -2) return '名もない者たち　骨となって見つかり、ここに葬られた';
   if (id === -1) {
@@ -418,7 +419,7 @@ export function epitaph(g: Game, id: number): string {
   }
   const r = g.resident(id);
   if (!r) return '名の消えた墓';
-  return `${r.name}　${WORK_OF[r.age < 15 ? 'child' : r.job] ?? personLabel(r.age, r.job, r.sex)}　${r.deathDay ?? '?'}日目　${softCause(r.deathCause ?? '')}`;
+  return `${fullName(r)}　${WORK_OF[r.age < 15 ? 'child' : r.job] ?? personLabel(r.age, r.job, r.sex)}　${r.deathDay ?? '?'}日目　${softCause(r.deathCause ?? '')}`;
 }
 
 const WORK_OF: Record<string, string> = {
@@ -499,7 +500,13 @@ export function unburiedText(g: Game, s: Settlement): string {
 /** 墓地・灰の碑を調べた時の本文。 */
 export function graveBody(g: Game, b: Building): string[] {
   if (b.type === 'ashstele') {
-    const names = (b.names ?? []).map((id) => (id === -1 ? epitaph(g, -1).split('　')[0] : id === -2 ? '名もない者' : g.resident(id)?.name ?? '')).filter(Boolean);
+    const nameOf = (id: number): string => {
+      if (id === -1) return epitaph(g, -1).split('　')[0];
+      if (id === -2) return '名もない者';
+      const o = g.resident(id);
+      return o ? fullName(o) : '';
+    };
+    const names = (b.names ?? []).map(nameOf).filter(Boolean);
     return [BUILD_DEFS.ashstele.desc, names.length ? `刻まれた名：${names.join('、')}` : 'まだ名は刻まれていない。'];
   }
   const out = [BUILD_DEFS.graveplot.desc, `区画：${(b.graves ?? []).length}/${GRAVE_SLOTS}`];
