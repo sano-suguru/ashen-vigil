@@ -7,6 +7,7 @@ import { chapelOf, inRing } from './settlement';
 import { isKnight } from './oath';
 import { tallyOf } from './tally';
 import { dist } from '../core/math';
+import { dayLen } from './time';
 
 /** 聖堂の前に立てる剣の数の上限（古い物から並べ、上限を超えた分は手帳の記録だけに残す）。 */
 export const SWORD_MAX = 3;
@@ -15,13 +16,20 @@ export const LAMP_MAX = 4;
 /** 祈りの帯の段（鐘で越えた夜の数で、1・3・6 夜から一段ずつ増える）。 */
 const RIBBON_AT = [1, 3, 6];
 
-/** 守って倒れた騎士を覚える：夜に、自分の集落の柵のそば（輪から 150 以内）で倒れた騎士。 */
-export function knightFell(g: Game, r: Resident): void {
-  if (!g.night || !isKnight(r)) return;
+/**
+ * 守って倒れた騎士を覚える：夜に、自分の集落の柵のそば（輪から 150 以内）で倒れた騎士。
+ * at を渡せば（数字で決まる夜襲。夜明けに決まるので、もう夜ではない）、時刻と場所は見ずに、その場所で倒れたとする。
+ */
+export function knightFell(g: Game, r: Resident, at?: string): void {
+  if (!isKnight(r)) return;
   const s = g.settlement(r.sid);
-  if (!s || s.fallen || !inRing(s, r.x, r.y, 150)) return;
-  const atGate = s.gates.some((gt) => dist(gt.x, gt.y, r.x, r.y) < 70);
-  const where = atGate ? '門' : inRing(s, r.x, r.y) ? '柵の内' : '柵の外';
+  if (!s || s.fallen || s.swords.some((w) => w.rid === r.id)) return;
+  let where = at;
+  if (!where) {
+    if (!g.night || !inRing(s, r.x, r.y, 150)) return;
+    const atGate = s.gates.some((gt) => dist(gt.x, gt.y, r.x, r.y) < 70);
+    where = atGate ? '門' : inRing(s, r.x, r.y) ? '柵の内' : '柵の外';
+  }
   s.swords.push({ rid: r.id, name: r.name, day: g.clock.day, where });
 }
 
@@ -38,9 +46,19 @@ export function swordSpots(g: Game, s: Settlement): { x: number; y: number; sw: 
   return s.swords.slice(0, SWORD_MAX).map((sw, i) => ({ x: ch.doorX + offs[i][0], y: ch.doorY + offs[i][1], sw }));
 }
 
-/** 夜明けに：昨日の夕暮れに鐘が鳴り、夜を越えたなら、鐘で越えた夜に数える。 */
+/** 夕暮れの鐘か（日暮れの少し前から夜まで。鐘つきが鳴らす頃。jobs.ts の ringBells と同じ）。 */
+export function duskBell(g: Game): boolean {
+  return g.night || g.clock.t >= dayLen(g.clock.day) - 75;
+}
+
+/** 鐘が鳴った：夕暮れの鐘なら、その日を覚える。 */
+export function rang(g: Game, s: Settlement): void {
+  if (duskBell(g)) s.duskBellDay = g.clock.day;
+}
+
+/** 夜明けに：昨日の夕暮れに鐘が鳴り、夜を越えたなら、鐘で越えた夜に数える（朝や昼に鳴らした鐘は数えない）。 */
 export function bellNight(g: Game, s: Settlement): void {
-  if (s.belledDay != null && s.belledDay >= g.clock.day - 1) s.bellNights++;
+  if (s.duskBellDay != null && s.duskBellDay >= g.clock.day - 1) s.bellNights++;
 }
 
 /** 祈りの帯の段（0〜3）。 */

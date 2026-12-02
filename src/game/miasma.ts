@@ -157,9 +157,10 @@ export function finishPurify(g: Game, s: Site): void {
   const st = g.siteState[s.id];
   s.purified = true;
   st.calming = false;
-  tally(nearestLiving(g, s), 'cleansed');
   if (!st.everPurified) {
     st.everPurified = true;
+    // 鎮まった祭壇は一つにつき一度だけ数える（穢れて鎮まり直しても、灯は増えない。§32）。
+    tally(nearestLiving(g, s), 'cleansed');
     st.wood = s.kind === 'ruin' ? 60 : 20;
     st.stone = s.kind === 'ruin' ? 80 : 40;
   }

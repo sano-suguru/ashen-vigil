@@ -761,6 +761,8 @@ export interface Settlement {
   swords: { rid: number; name: string; day: number; where: string }[];
   /** 鐘を鳴らして越えた夜の数（鐘楼に祈りの帯を結ぶ。§32）。 */
   bellNights: number;
+  /** 夕暮れに鐘が鳴った日（朝や昼に鳴らした鐘は、鐘で越えた夜に数えない）。 */
+  duskBellDay?: number;
   /** 次に開拓者・移り住む人を出せる日。 */
   nextPioneerDay: number;
   nextMigrantDay: number;

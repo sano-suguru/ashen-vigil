@@ -4,6 +4,7 @@
 // 壊れた姿・焼けた姿は描画側で作るので、ここでは無傷の姿だけを組む。
 
 import { VoxelModel, hash3, shade, pick, MAT, withMat } from '../render/voxel';
+import { CHAPEL_LAMPS } from '../game/constants';
 import { tuft, stones, bonebits, pot, crate as crateModel, relic, RELIC_COUNT } from './scatter';
 import { cliff, herb, landmark, townmark, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
@@ -937,9 +938,8 @@ function chapelKeepsakes(m: VoxelModel, ribbons: number, lamps: number, tx0: num
     m.put(x, y, 27, 0x8a7c62); // 結び目
   });
   // 灯：塔の扉の両脇、それから身廊の控え壁に。鉄の腕から吊り、夜に灯る。
-  const spots: [number, number][] = [[tx0 + 2, ty1 + 2], [tx1 - 2, ty1 + 2], [31, 32], [17, 32]];
-  for (let i = 0; i < Math.min(lamps, spots.length); i++) {
-    const [x, y] = spots[i];
+  for (let i = 0; i < Math.min(lamps, CHAPEL_LAMPS.length); i++) {
+    const [x, y] = CHAPEL_LAMPS[i];
     m.put(x, y - 1, 12, C.iron); // 腕
     m.put(x, y, 12, C.iron);
     m.box(x, y, 8, x, y, 11, (_xx, _yy, z) => (z === 8 || z === 11 ? C.iron : 0xffc860));
@@ -1734,7 +1734,6 @@ function graveplot(v: number): VoxelModel {
   return m;
 }
 
-/** 灰の碑（火葬した人の名を刻む石）。v は名の多さ（0..3）。 */
 /** 灰の碑。v は刻まれた名の多さの段（0〜6）。名が増えるほど、石を継ぎ足して高くなる（§32）。 */
 function ashStele(v: number): VoxelModel {
   const m = new VoxelModel(12, 8, 26);

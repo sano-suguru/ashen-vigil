@@ -292,6 +292,8 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   if (lines.length || victims.length) g.report(s, text, 'bad', true);
   for (const r of victims) {
     if (!r.alive) continue;
+    // 数字の夜襲は夜明けに決まる（もう夜ではない）。騎士は門で真っ先に立って倒れたので、剣を立てる（§32）。
+    Keepsakes.knightFell(g, r, '門');
     Residents.die(g, r, r.job === 'knight' ? '夜襲で真っ先に立ち、斃れた' : r.job === 'watchman' ? '夜襲で持ち場を守って斃れた' : '夜襲で屍者に襲われた');
   }
 }

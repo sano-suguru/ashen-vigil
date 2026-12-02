@@ -1271,8 +1271,6 @@ export function evacuate(g: Game, b: Building): void {
 
 export function die(g: Game, r: Resident, cause: string, infected = false): void {
   if (!r.alive) return;
-  // 集落を守って倒れた騎士は、聖堂の前に剣が立つ（§32）。
-  Keepsakes.knightFell(g, r);
   // 開拓の道中で倒れた：仲間は、着いた地にその名を付ける（§32）。
   const tr = r.trip;
   if (tr?.kind === 'pioneer') {
@@ -1288,6 +1286,8 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
     body.duel = undefined;
     body.assault = undefined;
   }
+  // 集落を守って倒れた騎士は、聖堂の前に剣が立つ（§32）。NPC の騎士は、体の倒れた所で見る。
+  Keepsakes.knightFell(g, r);
   // 亡骸を残す（弔わなければ翌晩起き上がる。設計書 §19）。
   Funeral.addCorpse(g, r, infected || r.infectedDay != null);
   r.alive = false;

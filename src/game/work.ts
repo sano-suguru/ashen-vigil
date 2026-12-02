@@ -391,6 +391,7 @@ function finishBell(g: Game, s: Settlement | undefined): void {
   const r = hero(g);
   if (!r || !s || bellBlocker(g, s)) return;
   s.belledDay = g.clock.day;
+  Keepsakes.rang(g, s);
   practice(g, r, 'talk', 30);
   g.play('bell_dusk');
   g.addLog(`${r.name}が鐘を鳴らした。皆が戸口へ急ぐ。`, 'info');

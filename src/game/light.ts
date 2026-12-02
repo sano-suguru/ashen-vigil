@@ -4,6 +4,7 @@ import { isStanding } from './buildings';
 import { lightRadius } from './body';
 import { altarUp } from './miasma';
 import { lampCount } from './keepsakes';
+import { CHAPEL_LAMPS, CHAPEL_MODEL, BUILDING_SCALE } from './constants';
 
 export interface LightSource {
   x: number;
@@ -61,10 +62,13 @@ export function lightSources(g: Game): LightSource[] {
         for (const [side, color] of [[-1, [0.85, 0.28, 0.24]], [1, [0.3, 0.42, 0.95]]] as const)
           out.push({ x: b.x - uy * half * side + ux * fl * 0.3, y: b.y + ux * half * side + uy * fl * 0.3, z: 16, r: 46, flicker: 0.2, warm: 0, power: 0, color: [...color] as [number, number, number], night: true });
       }
-      // 鎮まった祭壇の数だけ掛けた灯（§32。models.ts の聖堂の灯と同じ並び：扉の両脇、それから身廊の控え壁）。
+      // 鎮まった祭壇の数だけ掛けた灯（§32）。絵の灯と同じ所（模型の位置を、建物の中心からの向きと大きさに直す）。
       const lamps = lampCount(g.settlement(b.sid));
-      const dx = Math.cos(b.rot), dy = Math.sin(b.rot);
-      [-5, 5, -37, -72].slice(0, lamps).forEach((off) => out.push({ x: b.doorX + dx * off, y: b.doorY - 4 + dy * off, z: 24, r: 44, flicker: 0.5, warm: 0.9, power: 0.4, color: PRAYER, night: true }));
+      const c = Math.cos(b.rot), sn = Math.sin(b.rot);
+      for (const [mx, my] of CHAPEL_LAMPS.slice(0, lamps)) {
+        const ox = (mx + 0.5 - CHAPEL_MODEL.w / 2) * BUILDING_SCALE, oy = (my + 0.5 - CHAPEL_MODEL.d / 2) * BUILDING_SCALE;
+        out.push({ x: b.x + c * ox - sn * oy, y: b.y + sn * ox + c * oy, z: 24, r: 44, flicker: 0.5, warm: 0.9, power: 0.4, color: PRAYER, night: true });
+      }
     }
     else if ((b.type === 'house' || b.type === 'storehouse') && b.occupants.length > 0) out.push({ x: b.doorX, y: b.doorY - 8, z: 12, r: 62, flicker: 0.3, warm: 0.9, power: 0.35 });
   }

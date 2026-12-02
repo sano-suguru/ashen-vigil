@@ -209,7 +209,10 @@ describe('中心の建物に積もる物（§32）', () => {
     expect(k, '騎士がいない').toBeDefined();
     jumpToDusk(g);
     expect(g.night).toBe(true);
-    k.x = s.gates[0].x; k.y = s.gates[0].y;
+    // NPC の騎士は体（NpcKnight）の倒れた所で見る。住民の記録の位置は古いまま（遠く）にしておく。
+    const body = g.npcs.find((n) => n.rid === k.id)!;
+    body.x = s.gates[0].x; body.y = s.gates[0].y;
+    k.x = s.x + 2000; k.y = s.y;
     Residents.die(g, k, '屍者に襲われた');
     expect(s.swords.map((w) => w.name)).toEqual([k.name]);
     expect(s.swords[0].where).toBe('門');
@@ -242,11 +245,11 @@ describe('中心の建物に積もる物（§32）', () => {
     const Keepsakes = await import('../../src/game/keepsakes');
     const g = newGame();
     const s = fencedOf(g);
-    s.belledDay = g.clock.day - 1;
+    s.duskBellDay = g.clock.day - 1;
     Keepsakes.bellNight(g, s);
     expect(s.bellNights).toBe(1);
     expect(Keepsakes.ribbonLevel(s)).toBe(1);
-    s.belledDay = g.clock.day - 5;
+    s.duskBellDay = g.clock.day - 5;
     Keepsakes.bellNight(g, s);
     expect(s.bellNights).toBe(1);
     for (const [n, lv] of [[2, 1], [3, 2], [5, 2], [6, 3], [20, 3]]) { s.bellNights = n; expect(Keepsakes.ribbonLevel(s), `${n}夜`).toBe(lv); }
@@ -278,5 +281,68 @@ describe('中心の建物に積もる物（§32）', () => {
   test('灰の碑は刻まれた名が増えるほど段が上がる（1・4・9・16・25・36 人）', async () => {
     const Keepsakes = await import('../../src/game/keepsakes');
     expect([0, 1, 3, 4, 8, 9, 15, 16, 24, 25, 35, 36, 80].map(Keepsakes.steleLevel)).toEqual([0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6]);
+  });
+});
+
+describe('積もる物の手直し（レビューの指摘）', () => {
+  test('数字で決まる夜襲（夜明けに決まる）で倒れた騎士にも、門で倒れた剣が立つ。二度は立たない', async () => {
+    const Keepsakes = await import('../../src/game/keepsakes');
+    const g = newGame();
+    const s = fencedOf(g);
+    const k = g.rOf(s).find((r) => r.job === 'knight')!;
+    expect(g.night).toBe(false);
+    Keepsakes.knightFell(g, k, '門');
+    Residents.die(g, k, '夜襲で真っ先に立ち、斃れた');
+    expect(s.swords.map((w) => [w.name, w.where])).toEqual([[k.name, '門']]);
+  });
+
+  test('同じ祭壇が穢れて鎮まり直しても、灯は一つのまま', () => {
+    const g = newGame();
+    const site = nearestRuin(g);
+    const near = g.settlements.filter((o) => !o.fallen).sort((a, b) => Math.hypot(a.x - site.x, a.y - site.y) - Math.hypot(b.x - site.x, b.y - site.y))[0];
+    Miasma.finishPurify(g, site);
+    site.purified = false;
+    Miasma.finishPurify(g, site);
+    expect(tallyOf(near, 'cleansed')).toBe(1);
+  });
+
+  test('朝や昼に鳴らした鐘は、鐘で越えた夜に数えない（夕暮れの鐘だけ）', async () => {
+    const Keepsakes = await import('../../src/game/keepsakes');
+    const g = newGame();
+    const s = fencedOf(g);
+    // 昼に鳴らした：夕暮れの鐘としては覚えない。
+    expect(Keepsakes.duskBell(g)).toBe(false);
+    Keepsakes.rang(g, s);
+    expect(s.duskBellDay).toBeUndefined();
+    Keepsakes.bellNight(g, s);
+    expect(s.bellNights).toBe(0);
+    // 夕暮れに鳴らした：覚えて、夜を越えれば数える。
+    jumpToDusk(g);
+    Keepsakes.rang(g, s);
+    expect(s.duskBellDay).toBe(g.clock.day);
+    Keepsakes.bellNight(g, s);
+    expect(s.bellNights).toBe(1);
+  });
+
+  test('聖堂の灯の夜の灯りは、絵の灯と同じく聖堂の上にある', async () => {
+    const { lightSources, nextLightFrame } = await import('../../src/game/light');
+    const g = newGame();
+    const s = g.home;
+    s.tally.cleansed = 4;
+    const ch = g.bOf(s).find((b) => b.type === 'chapel')!;
+    teleport(g, ch.x, ch.y + 80);
+    nextLightFrame();
+    const lamps = lightSources(g).filter((l) => l.r === 44 && Math.abs(l.x - ch.x) < 200 && Math.abs(l.y - ch.y) < 200);
+    expect(lamps.length).toBe(4);
+    for (const l of lamps) {
+      expect(Math.abs(l.x - ch.x)).toBeLessThanOrEqual(ch.w / 2);
+      expect(Math.abs(l.y - ch.y)).toBeLessThanOrEqual(ch.d / 2);
+    }
+  });
+
+  test('始まりから二の段の集落は、育ったとは噂しない', () => {
+    const g = newGame();
+    const f = fencedOf(g);
+    expect(localLines(g, g.home).some((t) => t.includes(`${f.name}は、もう`))).toBe(false);
   });
 });
