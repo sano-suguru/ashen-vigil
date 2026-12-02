@@ -45,6 +45,8 @@ function gold(t: number): [number, number, number] {
 export function makeLogo(): HTMLElement {
   const holder = document.createElement('div');
   holder.className = 'logo';
+  holder.setAttribute('role', 'img');
+  holder.setAttribute('aria-label', 'Lychgate');
   if (typeof document.fonts === 'undefined') return holder;
   void document.fonts.load(FONT, TEXT).then(() => {
     const c = drawLogo();
@@ -63,9 +65,10 @@ function drawLogo(): HTMLCanvasElement | null {
   // 1. 文字を描いて 0/1 に割る
   x.font = FONT;
   x.letterSpacing = '4px';
+  const spacing = x.letterSpacing === '4px' ? 4 : 0; // 字間に非対応のブラウザでは 0
   x.textBaseline = 'alphabetic';
   x.fillStyle = '#fff';
-  const tw = Math.round(x.measureText(TEXT).width - 4);
+  const tw = Math.round(x.measureText(TEXT).width - spacing); // 最後の字の後ろの字間は数えない
   const base = 54, textTop = base - 22; // textTop は大文字の上端（色の濃淡の起点）
   x.fillText(TEXT, Math.round((W - tw) / 2), base);
   const src = x.getImageData(0, 0, W, H).data;
