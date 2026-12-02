@@ -368,7 +368,7 @@ export class Renderer {
     else if (b === B_FOREST) { want.dark = 0.28; want.fog = 1.1; }
     else if (b === B_ASH) { want.ash = 1; want.dark = 0.2; want.fog = 1.35; }
     else if (b === B_HIGH) want.fog = 0.75;
-    else if (b === B_BATTLE) { want.fog = 1.15; want.ash = 0.3; }
+    else if (b === B_BATTLE) want.fog = 1.15;
     const t = Math.min(1, dt * 0.6);
     for (const key of ['fog', 'dark', 'ash', 'green'] as const) this.atmo[key] += (want[key] - this.atmo[key]) * t;
   }
@@ -485,8 +485,9 @@ export class Renderer {
     }
     const area = (view.x1 - view.x0) * (view.y1 - view.y0);
     const wet = g.weather === 'rain' || g.weather === 'storm' || g.weather === 'snow';
-    const ashy = this.atmo.ash > 0.05 || g.world.mods.ashAlways;
-    const ashWant = (wet && !ashy ? 0 : area / (low ? 2200 : 1100)) * (1 + this.atmo.ash * 3);
+    // 灰が降るのは、灰の荒野（主人公のいる土地の空気で、入ると降り始める）と「灰の降り続く世界」だけ。雨や雪の日も降る。
+    const ashK = g.world.mods.ashAlways ? 1 + this.atmo.ash * 3 : this.atmo.ash > 0.05 ? this.atmo.ash * 4 : 0;
+    const ashWant = ashK * area / (low ? 2200 : 1100);
     // 焼けた館と狼煙の砦は、いつも煙を吐いている。
     for (const st of g.world.sites) {
       if (st.special !== 'manor' && st.special !== 'beacon') continue;

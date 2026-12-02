@@ -4,7 +4,7 @@
 //   - 弔われずに起き上がった死者は、近くの浄化した場所に「穢れの溜まり」を積む。5 に達すると再び穢れる。
 //   - 噛まれた住民は 4 割で感染し、3 日目の夕暮れに死んで、その夜のうちに起き上がる。司祭と薬草で治る。
 //   - 浄化していない祭壇の周りは日ごとに黒く広がり（穢れの広がり）、浄化すると引いていく。
-//   - 焦げた地面（火葬の跡・壊れた建物・陥落した集落の灰）は、日がたつと草が戻る。
+//   - 焦げた地面（火葬の跡・壊れた建物・陥落した集落の荒れた跡）は、日がたつと草が戻る。
 import type { Game } from './game';
 import type { Corpse, Resident, Settlement, Building, Site, DeedHero } from './types';
 import { dist } from '../core/math';
@@ -383,7 +383,7 @@ function ageScorches(g: Game): void {
   w.scorches = w.scorches.filter((s) => s.age < REGROW_DAYS);
 }
 
-/** 陥落した集落の跡を浄化した：灰に少しずつ緑が戻る。 */
+/** 陥落した集落の跡を浄化した：荒れた跡に少しずつ緑が戻る。 */
 export function startRegrow(g: Game, site: Site): void {
   const s = g.settlements.find((o) => o.fallen && o.ruinSiteId === site.id);
   if (!s) return;

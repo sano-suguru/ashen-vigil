@@ -1,6 +1,6 @@
 // 地面。地形を 1 単位 1 画素で焼き、256 四方の塊に分けて描く。
 // 世界全体を始めに焼くと重いので、見えている所（と少し先）だけを必要な時に焼き、遠い塊は捨てる。
-import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_ASH, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
+import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_RUIN, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
 import { hash2, valueNoise } from '../core/rng';
 
@@ -12,7 +12,7 @@ const TUFT_DENSITY: Record<number, number> = { [G_GRASS]: 0.42, [G_FOREST]: 0.5,
 const TUFT_GROUND = new Set(Object.keys(TUFT_DENSITY).map(Number));
 /** 小石が転がる地面と、その濃さ（9 ドット四方に一つ置く割合）。 */
 const PEBBLE_DENSITY: Record<number, number> = {
-  [G_ROAD]: 0.4, [G_VILLAGE]: 0.22, [G_GRASS]: 0.05, [G_FOREST]: 0.05, [G_ROCK]: 0.5, [G_WASTE]: 0.3, [G_BATTLE]: 0.25, [G_GRAVE]: 0.2, [G_ASH]: 0.25, [G_FIELD]: 0.1, [G_SWAMP]: 0.06,
+  [G_ROAD]: 0.4, [G_VILLAGE]: 0.22, [G_GRASS]: 0.05, [G_FOREST]: 0.05, [G_ROCK]: 0.5, [G_WASTE]: 0.3, [G_BATTLE]: 0.25, [G_GRAVE]: 0.2, [G_RUIN]: 0.25, [G_FIELD]: 0.1, [G_SWAMP]: 0.06,
 };
 /** 草の房の形（4×3。2 は葉の明るい所、1 は葉、-1 は根元の影）。 */
 const TUFTS = [
@@ -83,7 +83,8 @@ const PAL: Record<number, RGB[]> = {
   [G_ROAD]: [[104, 96, 80], [96, 88, 74], [112, 104, 86], [90, 84, 70]],
   [G_WATER]: [[38, 50, 58], [42, 56, 64], [34, 46, 54]],
   [G_GRAVE]: [[78, 74, 64], [72, 68, 58], [84, 80, 68], [66, 64, 56]],
-  [G_ASH]: [[62, 58, 54], [56, 52, 50], [70, 64, 58], [50, 48, 46]],
+  // 廃村と落ちた集落の跡：踏み荒らされた暗い土（灰ではない）。瓦礫の欠片と焦げの点は下で足す。
+  [G_RUIN]: [[70, 61, 49], [63, 55, 45], [77, 67, 53], [57, 51, 43]],
   [G_VILLAGE]: [[96, 88, 70], [88, 84, 64], [80, 84, 62], [102, 94, 74], [76, 80, 58]],
   [G_FORD]: [[62, 72, 74], [70, 78, 78], [56, 66, 70]],
   [G_BRIDGE]: [[92, 72, 52], [84, 66, 48], [100, 78, 56]],
@@ -197,6 +198,10 @@ export class Ground {
           else if (h < 0.012) { r *= 0.7; gg *= 0.75; b *= 0.7; }
         }
         if (g === G_GRAVE && h > 0.97) { r += 20; gg += 18; b += 16; } // 骨片
+        if (g === G_RUIN) {
+          if (h > 0.975) { r += 30; gg += 28; b += 24; } // 石と漆喰の欠片
+          else if (h < 0.015) { r *= 0.55; gg *= 0.55; b *= 0.56; } // 焦げた木の欠片
+        }
         if (g === G_SWAMP) {
           // 水たまりと、泥の濃淡。
           const pud = valueNoise(x / 22, y / 22, seed + 31);
