@@ -5,6 +5,7 @@
 
 import { GATE_FRAMES } from './kinds';
 import { VoxelModel, hash3, shade, pick, MAT, withMat } from '../render/voxel';
+import { CHAPEL_LAMPS } from '../game/constants';
 import { tuft, stones, bonebits, pot, crate as crateModel, relic, RELIC_COUNT } from './scatter';
 import { cliff, herb, landmark, townmark, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
@@ -45,24 +46,25 @@ export type ModelName =
   | 'bonebits'
   | 'pot'
   | 'crate'
-  | 'relic';
+  | 'relic'
+  | 'keepsword';
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
-  chapel: 1,
+  chapel: 20,
   house: 7,
   storehouse: 1,
   well: 1,
   farm: 5,
-  palisade: 1,
+  palisade: 2,
   palisade_gate: 3 + GATE_FRAMES * 2,
-  stonewall: 1,
+  stonewall: 2,
   stonewall_gate: 3 + GATE_FRAMES * 2,
   watchtower: 1,
   brazier: 1,
   noticeboard: 1,
   smithy: 3,
   graveplot: 7,
-  ashstele: 4,
+  ashstele: 7,
   camp: 1,
   tree: 8,
   rock: 4,
@@ -85,6 +87,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   pot: 2,
   crate: 2,
   relic: RELIC_COUNT,
+  keepsword: 1,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -92,14 +95,14 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
   const n = MODEL_VARIANTS[name] ?? 1;
   const v = ((Math.trunc(variant) % n) + n) % n;
   switch (name) {
-    case 'chapel': return chapel();
+    case 'chapel': return chapel(v);
     case 'house': return v >= 4 ? houseExtra(v) : house(v);
     case 'storehouse': return storehouse();
     case 'well': return well();
     case 'farm': return farm(v);
-    case 'palisade': return palisade();
+    case 'palisade': return palisade(v);
     case 'palisade_gate': return palisadeGate(v);
-    case 'stonewall': return stonewall();
+    case 'stonewall': return stonewall(v);
     case 'stonewall_gate': return stonewallGate(v);
     case 'watchtower': return watchtower();
     case 'brazier': return brazier();
@@ -129,6 +132,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'pot': return pot(v);
     case 'crate': return crateModel(v);
     case 'relic': return relic(v);
+    case 'keepsword': return keepSword();
   }
   return new VoxelModel(1, 1, 1);
 }
@@ -746,7 +750,10 @@ function house(v: number): VoxelModel {
 // 聖堂
 // ---------------------------------------------------------------------------
 
-function chapel(): VoxelModel {
+/**
+ * 聖堂。v は積もる物（設計書 §32。game/keepsakes.ts の chapelLook）：v % 4 が鐘楼の祈りの帯の段、Math.floor(v / 4) が掛けた灯の数。
+ */
+function chapel(v = 0): VoxelModel {
   const m = new VoxelModel(56, 40, 64);
   const S = 101;
   const nx0 = 8, nx1 = 39, ny0 = 11, ny1 = 29, wallH = 17;
@@ -906,7 +913,39 @@ function chapel(): VoxelModel {
     m.box(gx, gy + 1, 0, gx + 2, gy + 2, 0, C.soil[1]);
   }
   mossTops(m, 0.1, S + 30, 0, 0, m.w - 1, m.d - 1);
+  chapelKeepsakes(m, v % 4, Math.floor(v / 4), tx0, tx1, ty0, ty1);
   return m;
+}
+
+/**
+ * 聖堂に積もる物（§32）。鐘で越えた夜の祈りの帯（鐘楼の開口の下に垂らす白い布）と、鎮まった祭壇の数だけの灯（鉄の腕に吊った角灯）。
+ * 聖堂の形そのものは変えず、外側に足すだけにする（様式・頂の形は第7段階で作るため）。
+ */
+function chapelKeepsakes(m: VoxelModel, ribbons: number, lamps: number, tx0: number, tx1: number, ty0: number, ty1: number): void {
+  // 祈りの帯：段ごとに、南面の開口の下へ一本ずつ、三段目は東面にも。
+  const cloth = (i: number, k: number) => shade(i % 2 ? 0xe2d8c0 : 0xd6ccb2, 1 - k * 0.025);
+  const strips: [number, number, 'y' | 'x'][] = [];
+  if (ribbons >= 1) strips.push([tx0 + 3, ty1 + 1, 'y']);
+  if (ribbons >= 2) strips.push([tx0 + 8, ty1 + 1, 'y']);
+  if (ribbons >= 3) strips.push([tx1 + 1, ty0 + 3, 'x'], [tx1 + 1, ty0 + 8, 'x']);
+  strips.forEach(([x, y], i) => {
+    const len = 6 + (i % 2);
+    for (let k = 0; k < len; k++) {
+      const sway = k >= len - 2 ? (i % 2 ? 1 : -1) : 0; // 裾だけ風に揺れる
+      const px = strips[i][2] === 'y' ? x + sway : x;
+      const py = strips[i][2] === 'x' ? y + sway : y;
+      m.put(px, py, 26 - k, cloth(i, k));
+    }
+    m.put(x, y, 27, 0x8a7c62); // 結び目
+  });
+  // 灯：塔の扉の両脇、それから身廊の控え壁に。鉄の腕から吊り、夜に灯る。
+  for (let i = 0; i < Math.min(lamps, CHAPEL_LAMPS.length); i++) {
+    const [x, y] = CHAPEL_LAMPS[i];
+    m.put(x, y - 1, 12, C.iron); // 腕
+    m.put(x, y, 12, C.iron);
+    m.box(x, y, 8, x, y, 11, (_xx, _yy, z) => (z === 8 || z === 11 ? C.iron : 0xffc860));
+    m.light(x + 0.5, y + 0.5, 9.5, 30);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -1134,7 +1173,8 @@ function stake(m: VoxelModel, cx: number, cy: number, top: number, r: number, s:
   m.put(Math.round(cx), Math.round(cy), top, 0x766652);
 }
 
-function palisade(): VoxelModel {
+/** 柵。v = 1 は破られて建て直した継ぎはぎ（新しい白っぽい杭と、縛り直した縄。§32）。 */
+function palisade(v = 0): VoxelModel {
   const m = new VoxelModel(32, 4, 15);
   const S = 501;
   for (let i = 0; i < 16; i++) {
@@ -1149,6 +1189,17 @@ function palisade(): VoxelModel {
   }
   // 外側には縄の縛り
   for (let x = 1; x < 32; x += 2) { m.put(x, 0, 7, shade(C.rope, 0.75)); m.put(x, 0, 8, shade(C.rope, 0.65)); }
+  if (v === 1) {
+    // 継ぎはぎ：真ん中の数本を、皮を剥いだばかりの白っぽい杭に替え、縄を縛り直す。
+    for (const i of [6, 7, 9]) {
+      const cx = 0.75 + i * 2;
+      const t = 10 + (i % 2);
+      m.cyl(cx, 1.5, 0, 14, 1.3, () => 0);
+      m.cyl(cx, 1.5, 0, t - 2, 1.15, (x, y, z) => jit(z < 2 ? mix(0x9a8466, C.soil[0], 0.4) : 0x9a8466, x, y, z, 0.06, i));
+      m.cyl(cx, 1.5, t - 1, t - 1, 0.7, (x, y, z) => jit(0xb09a7a, x, y, z, 0.05));
+    }
+    for (let x = 11; x <= 20; x++) { m.put(x, 0, 6, 0xb8a47a); m.put(x, 0, 10, 0xb8a47a); }
+  }
   return m;
 }
 
@@ -1282,7 +1333,8 @@ function crenels(m: VoxelModel, x0: number, x1: number, ys: number[], zWalk: num
   }
 }
 
-function stonewall(): VoxelModel {
+/** 石壁。v = 1 は破られて建て直した継ぎはぎ（色の違う新しい石と、木の当て板。§32）。 */
+function stonewall(v = 0): VoxelModel {
   const m = new VoxelModel(32, 6, 20);
   const S = 601;
   // 末広がりの根石
@@ -1301,6 +1353,18 @@ function stonewall(): VoxelModel {
   // 根元の草と苔
   mossTops(m, 0.2, S + 4);
   for (let x = 0; x < 32; x++) for (const y of [0, 5]) if (hh(x, y, 2, S) < 0.3) m.put(x, y, 2, jit(pick(C.moss, x, y, 2), x, y, 2, 0.1));
+  if (v === 1) {
+    // 継ぎはぎ：崩れた所を、苔も煤もない明るい石で積み直し、木の当て板で押さえる。
+    for (let x = 10; x <= 21; x++)
+      for (let z = 3; z <= 14; z++) {
+        const edge = Math.abs(x - 15.5) + Math.abs(z - 8.5) * 0.7;
+        if (edge > 7 + hh(x, z, 1, S) * 1.5) continue;
+        // 同じ積み方の目地で、苔も煤もない明るい石。
+        for (const y of [1, 4]) m.put(x, y, z, shade(wallStone(x + 3, y, z + 1, S + 9), 1.32));
+      }
+    // 木の当て板（両面に）。
+    for (const x of [12, 19]) for (const y of [0, 5]) m.box(x, y, 3, x, y, 13, (xx, yy, z) => woodC(xx, yy, z, C.timber));
+  }
   return m;
 }
 
@@ -1680,23 +1744,52 @@ function graveplot(v: number): VoxelModel {
   return m;
 }
 
-/** 灰の碑（火葬した人の名を刻む石）。v は名の多さ（0..3）。 */
+/** 灰の碑。v は刻まれた名の多さの段（0〜6）。名が増えるほど、石を継ぎ足して高くなる（§32）。 */
 function ashStele(v: number): VoxelModel {
-  const m = new VoxelModel(12, 8, 14);
+  const m = new VoxelModel(12, 8, 26);
   const S = 1101;
+  // 継ぎ足した石の段（四段目から一段ごとに 3 高くなる）。
+  const extra = Math.max(0, v - 3) * 3;
+  const top = 11 + extra;
   // 煤けた台石と、焼き場の黒い跡。
   for (let y = 0; y < m.d; y++) for (let x = 0; x < m.w; x++) m.put(x, y, 0, jit(pick(C.char, x, y, S), x, y, 0, 0.1));
   m.box(2, 2, 1, 9, 5, 1, (x, y, z) => jit(pick(C.stoneDark, x, y, z), x, y, z, 0.05));
-  m.box(4, 3, 2, 7, 4, 11, (x, y, z) => masonry(x, z, S, x, y, { soot: 0.5 }));
-  m.box(4, 3, 12, 7, 4, 12, (x, y, z) => jit(C.stoneLight[0], x, y, z, 0.05));
+  m.box(4, 3, 2, 7, 4, top, (x, y, z) => masonry(x, z, S, x, y, { soot: z > 11 ? 0.2 : 0.5 }));
+  // 継ぎ目（新しい石は煤が薄い）。
+  for (let z = 12; z <= top; z += 3) m.box(4, 3, z, 7, 4, z, (x, y, zz) => jit(C.stoneDark[1], x, y, zz, 0.05));
+  m.box(4, 3, top + 1, 7, 4, top + 1, (x, y, z) => jit(C.stoneLight[0], x, y, z, 0.05));
   // 刻まれた名（南の面に、明るい刻み）。
-  const rows = Math.min(3, v) * 3;
+  const rows = Math.min(3, v) * 3 + extra;
   for (let r = 0; r < rows; r++) {
-    const z = 10 - r;
+    const z = top - 1 - r;
+    if (z < 2) break;
     for (let x = 4; x <= 7; x++) if (hh(x, r, 3, S) < 0.6) m.put(x, 5, z, 0x8e887a);
   }
   // 灰の小山
   m.put(1, 6, 1, C.ash[0]); m.put(2, 6, 1, C.ash[1]); m.put(10, 1, 1, C.ash[2]);
+  return m;
+}
+
+/** 集落を守って倒れた騎士の剣（聖堂の前に立てる。§32）：小石を積んだ根元に、切っ先を地に刺した剣と、結んだ布。 */
+function keepSword(): VoxelModel {
+  const m = new VoxelModel(10, 8, 18);
+  const S = 1151;
+  // 根元の小石の山
+  for (let y = 1; y <= 6; y++)
+    for (let x = 2; x <= 7; x++) {
+      const d = Math.hypot(x - 4.5, y - 3.5);
+      if (d > 2.8) continue;
+      m.put(x, y, 0, jit(pick(C.stone, x, y, S), x, y, 0, 0.08));
+      if (d < 1.8) m.put(x, y, 1, jit(pick(C.stoneLight, x, y, S), x, y, 1, 0.08));
+    }
+  // 刃（少し曇った鋼）と、樋の暗い筋
+  m.box(4, 3, 2, 5, 3, 12, (x, _y, z) => jit(x === 4 ? 0xc4c4cc : 0x9a9aa4, x, 3, z, 0.04));
+  // 鍔・柄・柄頭
+  m.box(2, 3, 13, 7, 3, 13, C.iron);
+  m.box(4, 3, 14, 5, 3, 16, C.leather);
+  m.put(4, 3, 17, C.bronze); m.put(5, 3, 17, C.bronze);
+  // 鍔に結んだ布（色あせた赤）
+  m.put(6, 4, 12, 0x6a3a32); m.put(6, 4, 11, 0x5c3229); m.put(7, 4, 10, 0x4f2c25);
   return m;
 }
 

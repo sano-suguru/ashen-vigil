@@ -122,7 +122,7 @@ describe('資源の届け先', () => {
   test('食料だけなら、矢印は自分の集落かほかの知っている集落の、一番近い倉庫・聖堂へ向く', () => {
     const g = newGame();
     const vs = fencedOf(g);
-    vs.seen = { day: 1, pop: 1, tier: '', watch: 0, knight: false, fallen: false } as typeof vs.seen;
+    vs.seen = { day: 1, pop: 1, stage: 0, watch: 0, knight: false, fallen: false } as typeof vs.seen;
     g.body.carrying = { food: 3 };
     place(g, g.home.x + 300, g.home.y);
     expect(Marks.destinations(g).arrow?.sid).toBe(g.home.id);
@@ -242,7 +242,7 @@ describe('連れている人の届け先', () => {
     Travel.startTrip(g, r, 'migrant', g.home, g.home.x, g.home.y, { follow: true });
     const vs = fencedOf(g);
     g.body.carrying = { iron: 1 };
-    vs.seen = { day: 1, pop: 1, tier: '', watch: 0, knight: false, fallen: false } as typeof vs.seen;
+    vs.seen = { day: 1, pop: 1, stage: 0, watch: 0, knight: false, fallen: false } as typeof vs.seen;
     const { marks, arrow } = Marks.destinations(g);
     const gate = marks.filter((m) => m.what === 'gate');
     expect(gate).toHaveLength(1);

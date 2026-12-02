@@ -32,6 +32,7 @@ import { seasonOf } from './time';
 import * as Funeral from './funeral';
 import { altarUp } from './miasma';
 import * as Werewolf from './werewolf';
+import * as Keepsakes from './keepsakes';
 
 interface UStat {
   name: string;
@@ -325,6 +326,7 @@ export function endNight(g: Game): string {
     if (left > 0) resolveRaid(g, s, left, raid.size);
     if (s.fallen) continue;
     s.raidsSurvived++;
+    Keepsakes.bellNight(g, s);
     trampleOutsideFarms(g, s, raid.budget);
   }
   let t = `昨夜は${killed}体を討った。`;

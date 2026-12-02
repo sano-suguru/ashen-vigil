@@ -9,7 +9,7 @@ const BASE = process.env.BASE_URL || 'http://localhost:5173';
 (async () => {
   const b = await chromium.launch();
   const errs = [];
-  for (const view of ['stack', 'models', 'place', 'stage4', 'stage5', 'stage6', 'damage', 'sprites', 'werewolf', 'map', 'flow']) {
+  for (const view of (process.argv[2] ? process.argv[2].split(',') : ['stack', 'models', 'keepsakes', 'place', 'stage4', 'stage5', 'stage6', 'damage', 'sprites', 'werewolf', 'map', 'flow'])) {
     const p = await b.newPage({ viewport: { width: 1600, height: 1000 }, deviceScaleFactor: 2 });
     p.on('pageerror', (e) => errs.push(view + ': ' + e.message));
     p.on('console', (m) => { if (m.type() === 'error') errs.push(view + ': ' + m.text()); });

@@ -50,6 +50,8 @@ export interface Building {
   upgrade?: { to: number; progress: number; supplied: boolean };
   doorX: number;
   doorY: number;
+  /** 破られて建て直した壁（継ぎはぎが残る。§32）。 */
+  patched?: boolean;
   /** 墓地に眠る人（住民 ID）。設計書 §19。 */
   graves?: number[];
   /** 灰の碑に名を刻まれた人（住民 ID）。 */
@@ -330,6 +332,8 @@ export interface Trip {
   day: number;
   /** 行商人：荷を届けて、家へ戻る途中（§26 G）。 */
   back?: boolean;
+  /** 開拓：道中で倒れた仲間の名（着いた地に、その名を付ける。§32）。 */
+  mourn?: string;
   /** 行商人と連れ立って歩く（道中の夜に襲われにくい）。 */
   guarded?: boolean;
   /** 川を渡れずに足止めされた日（水が引くか凍るのを待っている）。 */
@@ -710,7 +714,10 @@ export type RaidSize = 'quiet' | 'normal' | 'large';
 export interface SettlementSeen {
   day: number;
   pop: number;
-  tier: string;
+  /** 見た時の段階（0〜3。§32）。 */
+  stage: number;
+  /** 行商人から伝え聞いた様子（自分では見ていない）。 */
+  heard?: boolean;
   watch: number;
   knight: boolean;
   fallen: boolean;
@@ -746,6 +753,16 @@ export interface Settlement {
   /** 今夜の襲撃。 */
   raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number } | null;
   raidsSurvived: number;
+  /** 段階の移り変わり（届いた日と段階。上がった時だけ足す。§32）。始まりの段階が先頭。 */
+  stages: { day: number; i: number }[];
+  /** 頂を決める記録（埋葬・火葬・治療・迎えた人・収穫・鍛冶・清めた祭壇・司祭。§32。game/tally.ts）。 */
+  tally: Partial<Record<import('./tally').TallyKey, number>>;
+  /** 守って倒れた騎士（聖堂の前に剣が立つ。§32。game/keepsakes.ts）。 */
+  swords: { rid: number; name: string; day: number; where: string }[];
+  /** 鐘を鳴らして越えた夜の数（鐘楼に祈りの帯を結ぶ。§32）。 */
+  bellNights: number;
+  /** 夕暮れに鐘が鳴った日（朝や昼に鳴らした鐘は、鐘で越えた夜に数えない）。 */
+  duskBellDay?: number;
   /** 次に開拓者・移り住む人を出せる日。 */
   nextPioneerDay: number;
   nextMigrantDay: number;

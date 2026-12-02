@@ -72,7 +72,7 @@ npm run shots:game -- --light 41 43     # 組み合わせてもよい
 | コマンド | 撮るもの | 出力 |
 |---|---|---|
 | `npm run shots:game` | 人に見せるためのゲーム画面 | `tools/screens/out/game/` |
-| `npm run shots:dev` | 開発中の様子（スプライトスタッキング・モデル一覧・人物・地図・アンデッドの経路など）。描いているのは `tools/screens/devshots.html` | `tools/screens/out/dev/` |
+| `npm run shots:dev` | 開発中の様子（スプライトスタッキング・モデル一覧・積もる物・人物・地図・アンデッドの経路など）。描いているのは `tools/screens/devshots.html` | `tools/screens/out/dev/` |
 | `npm run shots:sizes` | 窓の大きさを変えた HUD・窓。引数で大きさ（`960x540`）・`--hud`・場面（`day`・`night`・`commoner`）を選べる。HUD の欄どうしの重なりと、はみ出しも出す | `tools/screens/out/sizes/` |
 | `npm run shots:atmos` | 同じ場面を「画面の効果」の 3 段階（切・低・高）で並べたものと、重さの目安。Pillow が要る | `tools/atmos/out/` |
 | `npm run shots:compare -- 1,2,3` | 種ごとの地図と実際の画面を並べ、世界の見分けがつくかを見る（設計書 §15 の「並べる試し」）。Pillow が要る | `tools/compare/out/` |

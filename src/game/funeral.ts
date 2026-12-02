@@ -22,6 +22,7 @@ import * as Jobs from './jobs';
 import { B_SWAMP } from '../world/terrain';
 import * as Miasma from './miasma';
 import { fullName } from './kin';
+import { tally } from './tally';
 
 /** 司祭が一人を弔うのにかかる秒（司祭がいなければ倍）。 */
 export const RITE_SECONDS = 8;
@@ -146,6 +147,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
     g.play('torch_swap', p.x, p.y, 0.6);
   }
   g.corpses = g.corpses.filter((o) => o !== c);
+  tally(s, kind === 'burial' ? 'burials' : 'cremations');
   if (r) {
     r.rest = kind === 'burial' ? 'buried' : 'burned';
     r.restDay = g.clock.day;
@@ -316,6 +318,7 @@ export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident
   if (s.stock.herb >= cost) {
     s.stock.herb -= cost;
     r.infectedDay = undefined;
+    tally(s, 'heals');
     r.treatedDay = undefined;
     g.note(r, `${by ? by.name : '司祭'}が薬草を煎じ、感染を治した。`);
     if (r.id === g.heroRid) Hero.mark(g, 'cured');

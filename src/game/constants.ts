@@ -54,3 +54,11 @@ export const RECORDS_KEY = 'lychgate-records';
 
 /** 住民の inside に入れる印：獣の姿で外にいる人狼（人の体はどこにもいない。設計書 §28）。建物 ID は正の数なので重ならない。 */
 export const PROWLING = -9;
+
+/**
+ * 聖堂の模型（56×40 ボクセル）に掛ける灯の位置（模型の x・y。§32）。塔の扉の両脇、それから身廊の控え壁。
+ * 絵（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
+ */
+export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [50, 28], [31, 32], [17, 32]];
+/** 聖堂の模型の大きさ（ボクセル）。 */
+export const CHAPEL_MODEL = { w: 56, d: 40 } as const;

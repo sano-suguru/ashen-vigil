@@ -8,7 +8,7 @@ import { isStanding, isWall, isGate, bodyRect } from './buildings';
 import { IRON_PER_PILE } from '../world/world';
 import { sameLand } from '../world/nav';
 import { makeGates, ringR, ringSegs } from './ring';
-import { settlementName, type SettlementKind } from '../world/names';
+import { settlementName, KIND_SUFFIX, type SettlementKind } from '../world/names';
 import { kindFor, homeKindFor, KIND_JOB, blessed, BEACON_R } from './character';
 import type { Biome } from '../world/terrain';
 import { Rng } from '../core/rng';
@@ -74,7 +74,7 @@ function snapshot(g: Game, s: Settlement): NonNullable<Settlement['seen']> {
   return {
     day: g.clock.day,
     pop: s.fallen ? 0 : g.rOf(s).length,
-    tier: s.fallen ? '廃村' : Village.tier(g, s).name,
+    stage: s.fallen ? -1 : Village.tier(g, s).index,
     watch: s.fallen ? 0 : watchCount(g, s),
     knight: swornCount(g, s) > 0,
     fallen: s.fallen,
@@ -88,24 +88,59 @@ export function beaconNews(g: Game): void {
   }
 }
 
-/** 土地と性格から名前を作る（設計書 §17）。歴史の町の跡なら、その町の名を受け継ぐ。 */
-function makeName(g: Game, rng: Rng, x: number, y: number, kind: SettlementKind, biome: Biome): string {
+/** 滅んだ町の名を借りる近さ（町の跡のすぐそば。§32）。 */
+export const NEAR_TOWN = 1100;
+/** 近くの滅んだ町の名を借りる見込み（和語の名前が多いままにする）。 */
+const NEAR_TOWN_CHANCE = 0.4;
+
+/**
+ * 名前を作る（設計書 §17・§32）。歴史の町の跡なら、その町の名を受け継ぐ。
+ * 新しい集落は和語の名前（土地の頭と性格の尾）。カタカナが入るのは本当の事実がある時だけ：
+ * 開いた人の名（honor）と、すぐそばの滅んだ町の名（「ハルデ外れの里」）。
+ */
+export function makeName(g: Game, rng: Rng, x: number, y: number, kind: SettlementKind, biome: Biome, honor?: string): string {
   const used = new Set(g.settlements.map((s) => s.name));
   const town = g.world.history.towns.find((t) => dist(t.x, t.y, x, y) < RING_R + 60);
   if (town) {
     const name = town.home && !used.has(town.name) ? town.name : `新${town.name}`;
     if (!used.has(name)) return name;
   }
+  const tails = rng.shuffle([...KIND_SUFFIX[kind]]);
+  if (honor) {
+    for (const t of tails) if (!used.has(honor + t)) return honor + t;
+  }
+  const near = g.world.history.towns.filter((t) => dist(t.x, t.y, x, y) < NEAR_TOWN).sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y))[0];
+  if (near && rng.chance(NEAR_TOWN_CHANCE)) {
+    // 「ハルデ外れの里」のように「の」で始まる尾だけを使う（「ハルデ外れ窪」は読みにくい）。
+    const no = tails.filter((t) => t.startsWith('の'));
+    for (const t of no.length ? no : ['の里']) if (!used.has(`${near.name}外れ${t}`)) return `${near.name}外れ${t}`;
+  }
   return settlementName(rng, biome, kind, used);
 }
 
-function createSettlement(g: Game, name: string | null, x: number, y: number, foundedDay: number, leader: Job | null, rng: Rng, kind?: SettlementKind): Settlement {
+/** 家族が多い（子と孫が 3 人以上生きている）開拓者は、慕われた人として集落に名を残すことがある（§32）。 */
+const HONOR_KIN = 3;
+const HONOR_CHANCE = 0.5;
+
+/** 開いた人の名を付けるなら、その名と理由（道中で倒れた仲間・慕われた開拓者）。 */
+function honorOf(g: Game, rng: Rng, founders: Resident[]): { name: string; why: string } | undefined {
+  const mourn = founders.find((r) => r.trip?.mourn)?.trip?.mourn;
+  if (mourn) return { name: mourn, why: `道中で倒れた${mourn}の名を、この地に付けた。` };
+  const lead = founders[0];
+  if (!lead) return undefined;
+  const kids = lead.children.map((id) => g.resident(id)).filter((o): o is Resident => !!o);
+  const kin = [...kids, ...kids.flatMap((k) => k.children.map((id) => g.resident(id)))].filter((o) => o?.alive).length;
+  if (kin >= HONOR_KIN && rng.chance(HONOR_CHANCE)) return { name: lead.name, why: `慕われた${lead.name}の名を、この地に付けた。` };
+  return undefined;
+}
+
+function createSettlement(g: Game, name: string | null, x: number, y: number, foundedDay: number, leader: Job | null, rng: Rng, kind?: SettlementKind, honor?: string): Settlement {
   const biome = g.world.terrain.biomeAround(x, y, RING_R);
   const k = kind ?? kindFor(biome, leader);
   const s: Settlement = {
-    id: g.settlements.length, name: name ?? makeName(g, rng, x, y, k, biome), x, y, kind: k, biome, gates: makeGates(x, y, 0), ringLv: 0, foundedDay, fallen: false,
+    id: g.settlements.length, name: name ?? makeName(g, rng, x, y, k, biome, honor), x, y, kind: k, biome, gates: makeGates(x, y, 0), ringLv: 0, foundedDay, fallen: false,
     stock: { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 }, priority: null, forge: null,
-    raid: null, raidsSurvived: 0, nextPioneerDay: foundedDay + 6, nextMigrantDay: foundedDay + 3,
+    raid: null, raidsSurvived: 0, stages: [], tally: {}, swords: [], bellNights: 0, nextPioneerDay: foundedDay + 6, nextMigrantDay: foundedDay + 3,
   };
   g.settlements.push(s);
   g.world.openSettlement(x, y);
@@ -183,7 +218,7 @@ export function setupWorld(g: Game): void {
   }
   g.homeSid = s0.id;
 
-  // 騎士のいる「柵の村」（住民 10 人ほど）。
+  // 騎士のいる、柵の輪が閉じた集落（二の段。住民 10 人ほど）。
   if (others[0]) {
     const s = createSettlement(g, null, others[0].x, others[0].y, -9, null, rng);
     s.raidsSurvived = 10;
@@ -205,7 +240,7 @@ export function setupWorld(g: Game): void {
     Npc.create(g, s);
     Residents.assignHomes(g, s);
   }
-  // 騎士のいない「野営地」（住民 3 人ほど）。
+  // 騎士のいない、小屋だけの集落（一の段。住民 3 人ほど）。
   if (others[1]) {
     const s = createSettlement(g, null, others[1].x, others[1].y, 1, null, rng);
     const ch = g.addBuilding(s, 'chapel', s.x, s.y - 45, 0, true);
@@ -217,8 +252,11 @@ export function setupWorld(g: Game): void {
     people(g, s, ['priest', 'carpenter', s.kind === 'hunter' ? 'hunter' : 'farmer'], `焼けた${fledFrom(g, s)}から逃れ、ここに火を焚いた。`);
     Residents.assignHomes(g, s);
   }
-  // どの集落も、聖堂のそばに墓地を最初から持つ（設計書 §19）。
-  for (const s of g.settlements) Funeral.ensureGraveplot(g, s);
+  // どの集落も、聖堂のそばに墓地を最初から持つ（設計書 §19）。始まりの段階を記録する（§32）。
+  for (const s of g.settlements) {
+    Funeral.ensureGraveplot(g, s);
+    s.stages = [{ day: s.foundedDay, i: Village.tier(g, s).index }];
+  }
   g.navDirty = true;
 }
 
@@ -236,8 +274,10 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
     for (const b of g.buildings.filter((b) => b.sid === old.id)) g.removeBuilding(b);
   }
   const leader = founders[0]?.job ?? null;
-  const s = createSettlement(g, old ? old.name : null, x, y, g.clock.day, leader, rng);
+  const honor = old ? undefined : honorOf(g, rng, founders);
+  const s = createSettlement(g, old ? old.name : null, x, y, g.clock.day, leader, rng, undefined, honor?.name);
   const name = s.name;
+  const honored = !!honor && name.startsWith(honor.name);
   const ch = g.addBuilding(s, 'chapel', x, y - 45, 0, true);
   ch.hp = Math.round(ch.maxHp * 0.4);
   g.addBuilding(s, 'noticeboard', x - 62, y + 20, 0, true);
@@ -245,6 +285,7 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
   // 最初に畑を一面、耕すつもりで縄を張る。墓地は最初から（設計書 §19）。
   Funeral.ensureGraveplot(g, s);
   Village.plan(g, s, 'farm');
+  s.stages = [{ day: g.clock.day, i: 0 }];
   for (const r of founders) {
     r.sid = s.id;
     r.trip = null;
@@ -261,7 +302,7 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
     ? `流れ者の${who}たちが、${name}の跡に身を寄せ合い、住み直した。`
     : old
     ? `${who}たちが${from ? from.name + 'を発ち、' : ''}浄化された${name}の跡に戻り、住み直した。`
-    : `${who}たちが${from ? from.name + 'を発ち、' : ''}新しい土地に${name}を開いた。`;
+    : `${who}たちが${from ? from.name + 'を発ち、' : ''}新しい土地に${name}を開いた。${honored ? honor!.why : ''}`;
   g.report(s, text, 'good', true);
   g.markYear(3, old ? `${name}に人が戻った` : `${name}が開かれた`);
   if (siteId != null && !drifters) g.addChronicle(`${g.world.sites[siteId]?.name ?? '廃村'}に、再び人の火がともった。`, 'good');

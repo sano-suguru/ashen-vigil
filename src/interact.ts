@@ -3,7 +3,7 @@ import type { Game } from './game/game';
 import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight, Settlement, Corpse, Remains } from './game/types';
 import type { UI, DialogOption } from './ui/ui';
 import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall, bodyDist } from './game/buildings';
-import { priorityBlocker, canAfford, priorityCost, priorityName, tier } from './game/village';
+import { priorityBlocker, canAfford, priorityCost, priorityName } from './game/village';
 import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pickDrop, pileLeft, smithyTier, startBreakAltar, startSalvage, hasBlacksmith, SMITHY_UPGRADE, deliver, deliverText, takeFood, load, carryText, carryMax, startHerb, lordName, forgeIron, gearName, cacheShown, openCache } from './game/expedition';
 import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
@@ -28,6 +28,7 @@ import { settlementAge } from './game/calendar';
 import * as Oath from './game/oath';
 import * as Gate from './game/gate';
 import * as Kin from './game/kin';
+import * as Keepsakes from './game/keepsakes';
 import * as Werewolf from './game/werewolf';
 import { heroDecides } from './game/travel';
 
@@ -46,6 +47,7 @@ export type Target =
   | { kind: 'remains'; r: Remains }
   | { kind: 'lower'; s?: Settlement }
   | { kind: 'camp'; x: number; y: number }
+  | { kind: 'sword'; s: Settlement; i: number; x: number; y: number }
   | { kind: 'carcass'; id: number; x: number; y: number }
   | { kind: 'gather'; i: number; x: number; y: number; rock: boolean };
 
@@ -120,6 +122,12 @@ function findTargetInner(g: Game): Target | null {
   if (best) return best;
   const camp = g.world.camp;
   if (camp && dist(k.x, k.y, camp.x, camp.y) < 34) return { kind: 'camp', x: camp.x, y: camp.y };
+  // 聖堂の前に立つ、守って倒れた騎士の剣（§32）。
+  for (const s of g.settlements) {
+    if (!s.swords.length || dist(k.x, k.y, s.x, s.y) > 400) continue;
+    const spots = Keepsakes.swordSpots(g, s);
+    for (let i = 0; i < spots.length; i++) if (dist(k.x, k.y, spots[i].x, spots[i].y) < 20) return { kind: 'sword', s, i, x: spots[i].x, y: spots[i].y };
+  }
   // 薬草（沼地）。
   bd = 16;
   for (let i = 0; i < g.world.props.length; i++) {
@@ -187,6 +195,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
   if (t.kind === 'corpse') return { x: t.c.x, y: t.c.y, z: 12, text: t.c.bones ? `F：${Funeral.corpseName(g, t.c)}を調べる` : `F：${Funeral.corpseName(g, t.c)}の亡骸を調べる` };
   if (t.kind === 'remains') return { x: t.r.x, y: t.r.y, z: 10, text: `F：骨を調べる` };
   if (t.kind === 'camp') return { x: t.x, y: t.y, z: 20, text: 'F：野営の跡を調べる' };
+  if (t.kind === 'sword') return { x: t.x, y: t.y, z: 22, text: 'F：地に立つ剣を調べる' };
   if (t.kind === 'lower') return { x: g.body.x, y: g.body.y, z: 34, text: t.s ? `F：亡骸を下ろす（${t.s.name}で弔ってもらう）` : 'F：亡骸を下ろす' };
   if (t.kind === 'pile') {
     const k = g.world.piles[t.i]?.kind;
@@ -216,6 +225,12 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
   if (t.kind === 'corpse') return inspectCorpse(g, ui, t.c);
   if (t.kind === 'remains') return inspectRemains(g, ui, t.r);
   if (t.kind === 'camp') return inspectCamp(g, ui);
+  if (t.kind === 'sword') {
+    const sw = t.s.swords[t.i];
+    if (!sw) return;
+    ui.dialog(`${sw.name}の剣`, [Keepsakes.swordText(sw), `${t.s.name}の者が、聖堂の前に立てた。`], [{ label: '立ち去る', action: () => close(ui, g) }]);
+    return;
+  }
   if (t.kind === 'lower') return lowerChoice(g, ui, t.s);
   if (t.kind === 'carcass') { const why = Work.startButcher(g, t.id); if (why) ui.toast(why); return; }
   if (t.kind === 'gather') { const why = Work.startGather(g, t.i); if (why) ui.toast(why); return; }
@@ -588,7 +603,7 @@ function askMove(g: Game, ui: UI, r: Resident, known: Settlement[]): void {
     return {
       label: `${o.name}へ`,
       disabled: cut,
-      note: cut ? '　（今は川を渡れない）' : `　${o.seen!.tier}・${o.seen!.pop}人（${o.seen!.day}日目に見た）・ここから${Math.round(dist(r.x, r.y, o.x, o.y) / 100) * 100}歩ほど`,
+      note: cut ? '　（今は川を渡れない）' : `　${o.seen!.pop}人（${o.seen!.day}日目に${o.seen!.heard ? '聞いた' : '見た'}）・ここから${Math.round(dist(r.x, r.y, o.x, o.y) / 100) * 100}歩ほど`,
       action: () => { ui.toast(askToMove(g, r, o)); close(ui, g); },
     };
   });
@@ -772,7 +787,7 @@ function settlementBoard(g: Game, ui: UI, s: Settlement): void {
   const why = hr0 && Oath.distrusted(g, hr0) ? '（誓いを破ったあなたの言葉には、いまは誰も耳を貸さない。）' : '（ほかの集落の掲示板で示すには、「建てる」60 が要る。）';
   const body = [
     `${s.name}の掲示板。何を建てるかは、この集落の住民が決めている。${why}`,
-    `${tier(g, s).name}・住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士 ${knights.length ? knights.join('、') : 'いない'}`,
+    `住民 ${g.rOf(s).length}人・見張り ${watchCount(g, s)}人・騎士 ${knights.length ? knights.join('、') : 'いない'}`,
     `蓄え：食料 ${Math.floor(s.stock.food)}・木材 ${Math.floor(s.stock.wood)}・石 ${Math.floor(s.stock.stone)}・鉄 ${Math.floor(s.stock.iron)}・薬草 ${Math.floor(s.stock.herb)}`,
   ];
   const un = Funeral.unburiedText(g, s);
