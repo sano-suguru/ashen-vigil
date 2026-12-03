@@ -6,7 +6,7 @@
 // 集落の誕生・陥落で後から変わる地面と場所（廃村）は、Game が保存して読み込み時に描き直す。
 import { Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
-import { footprint, eachFootCell } from '../game/footprint';
+import { footprint as footprint_, eachFootCell as eachFootCell_ } from '../game/footprint';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_ } from '../game/constants';
 import { makeGates as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
@@ -20,6 +20,7 @@ import { segDistance, growCluster, WeightedBag, type Anchor, type Blueprint } fr
 import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
 // 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
+const footprint = footprint_, eachFootCell = eachFootCell_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_;
 
 export const G_GRASS = 0, G_ROAD = 1, G_FOREST = 2, G_WATER = 3, G_GRAVE = 4, G_RUIN = 5, G_VILLAGE = 6, G_FORD = 7, G_BRIDGE = 8;
@@ -1550,6 +1551,9 @@ export class World {
     s.altarY = y + Math.sin(a) * r * 0.5;
     s.biome = this.terrain.biomeAround(x, y, r);
     this.sites.push(s);
+    // 後から足した祭壇も、作り直しを待たずに塞ぐ（読み込み直した時と同じ升目にする）。
+    this.blockAltar(s);
+    this.baseVersion++;
     return s;
   }
 
@@ -1590,8 +1594,10 @@ export class World {
       // 崖は住民もすり抜けられない（木や岩とは違い、物の番号を付けない）。
       const solid = p.kind === 'cliff';
       const mark = (k: number) => {
+        // 崖・水など、もう住民も通れない升目には物の番号を付けない（付けると住民がすり抜け、物を取ると穴が開く）。
+        if (solid) this.propCell[k] = -1;
+        else if (this.baseNav[k] !== N_BLOCK || this.propCell[k] >= 0) this.propCell[k] = i;
         this.baseNav[k] = N_BLOCK;
-        if (!solid) this.propCell[k] = i;
       };
       // 木は幹の丸、岩と墓石は丸（採る・寄る的の大きさ）。それ以外は丸を使わない。
       if (p.kind === 'tree' || p.kind === 'rock' || p.kind === 'gravestone') {
@@ -1606,8 +1612,16 @@ export class World {
       const f = p.kind === 'tree' ? null : footprint(`${p.kind}:${p.variant}`);
       if (f) eachFootCell(f, p.x, p.y, propRot(p, i), mark);
     });
-    // 場所の祭壇（壊した後も台は残る）。住民もすり抜けない。
-    for (const s of this.sites) eachFootCell(footprint('altar:0')!, s.altarX, s.altarY, 0, (k) => { this.baseNav[k] = N_BLOCK; });
+    for (const s of this.sites) this.blockAltar(s);
+  }
+
+  /** 場所の祭壇（壊した後も台は残る）。住民もすり抜けない（物の番号を外す）。 */
+  private blockAltar(s: Site): void {
+    eachFootCell(footprint('altar:0')!, s.altarX, s.altarY, 0, (k) => {
+      this.baseNav[k] = N_BLOCK;
+      this.propCell[k] = -1;
+      if (this.navOwner[k] < 0) this.nav[k] = N_BLOCK;
+    });
   }
 
   /** 物を取り除いた後に、その周りの通行状態だけを直す。 */

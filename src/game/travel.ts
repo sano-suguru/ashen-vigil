@@ -351,10 +351,10 @@ export function spawnWanderer(g: Game): Resident | null {
   return null;
 }
 
-/** 経路の上を進む（経路は通れる升目をつなぐので、当たり判定なしでたどる）。着いたら true。 */
 /** 旅人ごとに、道を引き直した時の地面の版（保存しない）。同じ地面のうちは何度も引き直さない。 */
 const replannedAt = new WeakMap<Resident, number>();
 
+/** 経路の上を進む（経路は通れる升目をつなぐので、当たり判定なしでたどる）。着いたら true。 */
 function advance(g: Game, r: Resident, dt: number): boolean {
   const t = r.trip!;
   const w = g.world;
@@ -378,13 +378,24 @@ function advance(g: Game, r: Resident, dt: number): boolean {
     const here = w.cellOf(r.x, r.y);
     const ahead = w.cellOf(r.x + dx * (step + 3), r.y + dy * (step + 3));
     if (w.nav[ahead] === N_GATE && here !== ahead) break;
-    // 道を引いた後に建った建物や柵には入らない（設計書 §31）。地面が変わってから初めてなら道を引き直し、
-    // 引き直しても塞がっていれば、ここで止まる。足元が塞がっている（建物に押し込まれた）時は、出られるように歩かせる。
+    // 道を引いた後に建った建物や柵には入らない（設計書 §31）。地面が変わってから初めてなら道を引き直す。
+    // 引き直しても塞がっていれば（道が見つからず、まっすぐ歩いている時など）、x か y の通れる方だけ進んで壁に沿い、
+    // どちらも塞がっていれば止まる。足元が塞がっている（建物に押し込まれた）時は、出られるように歩かせる。
     const next = w.cellOf(r.x + dx * step, r.y + dy * step);
-    if (next !== here && residentPassable(w, here) && !residentPassable(w, next) && w.nav[next] !== N_GATE) {
-      if (replannedAt.get(r) === w.navVersion) break;
-      replannedAt.set(r, w.navVersion);
-      r.path = longPath(g, r.x, r.y, t.tx, t.ty);
+    const open = (k: number) => residentPassable(w, k) || w.nav[k] === N_GATE;
+    if (next !== here && residentPassable(w, here) && !open(next)) {
+      if (replannedAt.get(r) !== w.navVersion) {
+        replannedAt.set(r, w.navVersion);
+        r.path = longPath(g, r.x, r.y, t.tx, t.ty);
+        continue;
+      }
+      const sx = open(w.cellOf(r.x + dx * step, r.y)) ? dx * step : 0;
+      const sy = !sx && open(w.cellOf(r.x, r.y + dy * step)) ? dy * step : 0;
+      if (!sx && !sy) break;
+      r.x += sx;
+      r.y += sy;
+      budget -= step;
+      moved = true;
       continue;
     }
     r.x += dx * step;

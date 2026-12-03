@@ -14,6 +14,7 @@ import { friendlyPassable, residentPassable } from '../../src/world/nav';
 import { hasStair, stairOf } from '../../src/game/watch';
 import * as Village from '../../src/game/village';
 import { newGame, fieldSpot } from '../helpers/game';
+import { Rng } from '../../src/core/rng';
 
 /** 野に、物も水もない平らな所を作る（半径 r）。 */
 function clearField(g: Game, r = 160): { x: number; y: number } {
@@ -141,6 +142,39 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵と升目
     let near = false;
     for (let a = 0; a < 6.3; a += 0.3) if (friendlyPassable(w.nav[w.cellOf(s.altarX + Math.cos(a) * 28, s.altarY + Math.sin(a) * 28)])) near = true;
     expect(near).toBe(true);
+  });
+
+  test('後から足した場所（落ちた集落の跡）の祭壇も、読み込み直す前から塞ぐ。物と重なっても住民はすり抜けない', () => {
+    const g = newGame();
+    const w = g.world;
+    const at = clearField(g);
+    w.rebuildBaseNav();
+    // 祭壇の上に重なる岩（物の番号が付く升目）。
+    w.props.push({ kind: 'rock', variant: 0, x: at.x, y: at.y, r: 6, amount: 4 });
+    w.rebuildBaseNav();
+    const s = w.addSite('ruin', '跡', at.x, at.y, 0, new Rng(1));
+    const k = w.cellOf(s.altarX, s.altarY);
+    expect(w.baseNav[k]).toBe(N_BLOCK);
+    expect(residentPassable(w, k)).toBe(false);
+    w.rebuildBaseNav();
+    expect(residentPassable(w, k), '作り直した後も同じ').toBe(false);
+  });
+
+  test('崖に重なる岩は、崖の升目に物の番号を付けない（住民がすり抜けず、岩を取っても穴が開かない）', () => {
+    const g = newGame();
+    const w = g.world;
+    const at = clearField(g);
+    w.props.push({ kind: 'cliff', variant: 0, x: at.x, y: at.y, r: 9, amount: 0, rot: 0 });
+    w.props.push({ kind: 'rock', variant: 0, x: at.x, y: at.y, r: 6, amount: 4 });
+    const i = w.props.length - 1;
+    w.rebuildBaseNav();
+    Village.rebuildNav(g);
+    const k = w.cellOf(at.x, at.y);
+    expect(w.baseNav[k]).toBe(N_BLOCK);
+    expect(residentPassable(w, k)).toBe(false);
+    w.props[i].amount = 0;
+    w.clearProp(i);
+    expect(w.baseNav[k], '岩を取っても崖は残る').toBe(N_BLOCK);
   });
 
   test('石壁の内側の石段は、膝より高い所を壁として塞ぎ、低い登り口は通れる', () => {

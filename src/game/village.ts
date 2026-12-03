@@ -2,8 +2,8 @@
 import type { Game } from './game';
 import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
-import { BUILD_DEFS, isWall, isGate, isStanding, bodyFootKey } from './buildings';
-import { footprint, eachFootCell } from './footprint';
+import { BUILD_DEFS, isWall, isGate, isStanding, bodyFootKey as bodyFootKey_ } from './buildings';
+import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
 import { ringLv, ringR, ringSegs, segAngle, wallLv, isGateSeg, makeGates, onRing, TOWER_INSET } from './ring';
 import { N_BUILDING, N_WALL } from '../world/world';
@@ -20,6 +20,7 @@ import type { Stock, Site, Settlement } from './types';
 // 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
+const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_;
 
 /** 歩行格子を地形＋建物から作り直す。 */
 export function rebuildNav(g: Game): void {
