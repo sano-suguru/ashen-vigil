@@ -6,9 +6,9 @@ import type { Game } from './game';
 import { RING_R as RING_R_ } from './constants';
 import { dist as dist_ } from '../core/math';
 import { seasonOf } from './time';
-import { regrowBlocked } from './residents';
+import { regrowBlocked as regrowBlocked_, regrowCovered as regrowCovered_ } from './residents';
 
-const RING_R = RING_R_, dist = dist_;
+const RING_R = RING_R_, dist = dist_, regrowBlocked = regrowBlocked_, regrowCovered = regrowCovered_;
 
 /** 切り株から若木が生える見込み（夜明けごと）。 */
 const SPROUT = 0.05;
@@ -43,9 +43,12 @@ function growTrees(g: Game): void {
       p.kind = 'tree';
       p.amount = 0;
       p.grow = SAPLING;
-      p.variant = g.rng.int(0, 4);
+      p.variant = regrowVariant(g, p.variant);
       sprouted = true;
-    } else if (p.kind === 'tree' && p.grow != null && p.grow < 1 && !winter) {
+    } else if (p.kind === 'tree' && p.grow != null && p.grow < 1) {
+      // 若木の上に建物が建った・柵の輪が広がった：若木は片付けられた（描かず、もう生えない）。
+      if (regrowCovered(g, p.x, p.y, p.r)) { p.hidden = true; continue; }
+      if (winter) continue;
       const next = Math.min(1, p.grow + GROW_PER_DAY);
       if (next < 1) { p.grow = next; continue; }
       // 育ちきった木は、また道を塞ぐ。その間に建物が建った・輪が広がった・人や獣が立っている所では、育ちきるのを待つ。
@@ -60,6 +63,13 @@ function growTrees(g: Game): void {
     g.world.rebuildBaseNav();
     g.navDirty = true;
   }
+}
+
+/** 生え直す木の姿：切られた木と同じ仲間（広葉樹・針葉樹・枯れ木）から選ぶ。焼けた木の跡からは枯れ木が生える。 */
+function regrowVariant(g: Game, was: number): number {
+  if (was <= 2) return g.rng.int(0, 2);
+  if (was <= 4) return g.rng.int(3, 4);
+  return g.rng.int(5, 6);
 }
 
 /** 数字で進める集落は、採った木材の分だけ、集落に近い育ちきった木から切る。 */

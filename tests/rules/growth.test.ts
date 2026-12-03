@@ -86,6 +86,31 @@ describe('木は切り株から生えて育つ', () => {
     for (let k = 0; k < 200; k++) Growth.onDawn(g);
     expect(p.kind).toBe('stump');
   });
+  test('若木の上に建物が建つと、若木は片付けられる（建物を突き抜けて描かれ続けない）', () => {
+    const g = newGame();
+    const p = g.world.props[farTree(g)];
+    p.amount = 0;
+    p.grow = 0.5;
+    g.addBuilding(g.home, 'farm', p.x, p.y, 0, false);
+    Growth.onDawn(g);
+    expect(p.hidden).toBe(true);
+  });
+
+  test('生え直す木は、切られた木と同じ仲間（広葉樹・針葉樹・枯れ木。焼けた木の跡には枯れ木）', () => {
+    const g = newGame();
+    notWinter(g);
+    const fam = (v: number) => (v <= 2 ? 'broad' : v <= 4 ? 'conifer' : 'dead');
+    for (const was of [1, 4, 6, 7]) {
+      const p = g.world.props[farTree(g)];
+      p.kind = 'stump';
+      p.amount = 0;
+      p.variant = was;
+      for (let k = 0; k < 400 && p.kind === 'stump'; k++) Growth.onDawn(g);
+      expect(p.kind).toBe('tree');
+      expect(fam(p.variant)).toBe(fam(Math.min(was, 6)));
+      p.hidden = true; // 次の木を選ぶため
+    }
+  });
 });
 
 describe('数字で進める集落も、採った木材の分だけ木を切る', () => {
@@ -177,6 +202,17 @@ describe('季節の木と雪（見た目）', () => {
         }
     expect(snowed / tops).toBeGreaterThan(0.6);
     expect(snowed / tops).toBeLessThan(0.98);
+  });
+
+  test('燃えている炭には雪が積もらない', () => {
+    const m = buildModel('brazier', 0);
+    const before = Uint32Array.from(m.vox);
+    snowCover(m, 3);
+    const hot = new Set([0x6e2e1a, 0x9a4a22]);
+    let kept = 0, lost = 0;
+    for (let i = 0; i < before.length; i++) if (hot.has(before[i] & 0xffffff)) { if (m.vox[i] === before[i]) kept++; else lost++; }
+    expect(lost).toBe(0);
+    expect(kept).toBeGreaterThan(0);
   });
 });
 

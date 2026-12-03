@@ -63,7 +63,13 @@ function startInterlude(): void {
  * しばらくゆっくりにし、Space を押している間は速く、飛ばすと残りを急いで流す（流れた結果は変わらない）。
  */
 const LAPSE = { daysPerSec: 1, fast: 5, slow: 0.2, slowFor: 3.5, budget: 14, skipBudget: 200 };
-let lapse: { credit: number; slowT: number; skip: boolean; last: number; x: number; y: number; frame: number; frame0: number } | null = null;
+let lapse: { credit: number; slowT: number; skip: boolean; last: number; x: number; y: number; r: number; frame0: number } | null = null;
+
+/** 早送りで映す円（半径 r）が、いまの窓の縦にも横にも収まる寄せ具合（cam.frame の値。窓の大きさが変わっても毎コマ測り直す）。 */
+function lapseFrame(r: number): number {
+  const zoom = 0.92 * Math.min(window.innerWidth / (2 * r), window.innerHeight / (2 * r * SQ));
+  return (zoom * 30) / window.innerHeight;
+}
 
 function beginLapse(years: number): void {
   Flow.startBetween(game, years);
@@ -73,9 +79,7 @@ function beginLapse(years: number): void {
   let r = RING_R;
   if (s) for (const b of game.bOf(s)) r = Math.max(r, dist(cx, cy, b.x, b.y) + 30);
   const cam = renderer.cam;
-  // 円が画面の縦にも横にも収まる寄せ具合（cam.zoom は CSS 画素あたりなので、窓の大きさで測る）。
-  const zoom = 0.92 * Math.min(window.innerWidth / (2 * r), window.innerHeight / (2 * r * SQ));
-  lapse = { credit: 0, slowT: 0, skip: false, last: performance.now(), x: cx, y: cy, frame: (zoom * 30) / window.innerHeight, frame0: cam.frame };
+  lapse = { credit: 0, slowT: 0, skip: false, last: performance.now(), x: cx, y: cy, r, frame0: cam.frame };
   ui.timelapse();
 }
 
@@ -415,7 +419,7 @@ function frame(dt: number): void {
   if (lapse) {
     // 早送りの間は、亡くなった人の集落を引きの絵で（寄せ具合も、ゆっくり引いていく）。
     const cam = renderer.cam;
-    cam.frame += (lapse.frame - cam.frame) * (1 - Math.exp(-dt * 1.5));
+    cam.frame += (lapseFrame(lapse.r) - cam.frame) * (1 - Math.exp(-dt * 1.5));
     cam.fit(window.innerHeight);
     cam.x += (lapse.x - cam.x) * (1 - Math.exp(-dt * 1.5));
     cam.y += (lapse.y - cam.y) * (1 - Math.exp(-dt * 1.5));

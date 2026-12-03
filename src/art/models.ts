@@ -1890,7 +1890,11 @@ export function snowCover(m: VoxelModel, seed: number): void {
   for (let y = 0; y < m.d; y++)
     for (let x = 0; x < m.w; x++) {
       for (let z = m.h - 1; z >= 0; z--) {
-        if (!m.get(x, y, z)) continue;
+        const v = m.get(x, y, z);
+        if (!v) continue;
+        // 燃えている炭（篝火・焚き火・鍛冶の炉）には積もらない。
+        const rgb = v & 0xffffff;
+        if (rgb === C.ember || rgb === C.emberHot) break;
         // 風で吹き溜まる所と、吹き払われる所（一様に塗らない）。
         if (hh(x, y, 0, seed) < 0.2 + (vn(x, y, 0, 3, seed) - 0.5) * 0.3) break;
         const c = mix(0xd4d8dc, 0xb8c0cc, hh(x, y, z, seed + 1) * 0.6);
