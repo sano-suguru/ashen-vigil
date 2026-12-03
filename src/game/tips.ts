@@ -5,10 +5,10 @@ import type { Game } from './game';
 import type { Resident } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
-import { dayLen } from './time';
+import { dayLen, seasonEnd } from './time';
 import { sworn, youCall } from './hero';
 
-export type TipId = 'dusk' | 'corpse' | 'bite' | 'wound' | 'ruin' | 'altar' | 'town' | 'work' | 'carry';
+export type TipId = 'dusk' | 'corpse' | 'bite' | 'wound' | 'ruin' | 'altar' | 'town' | 'work' | 'carry' | 'horde';
 
 interface TipDef {
   /** 話してほしい人の職業（近くにいなければ、近くの大人なら誰でも）。 */
@@ -27,7 +27,7 @@ const TIPS: Record<TipId, TipDef> = {
     // 騎士でない主人公には、家に籠もることを教える（§26）。騎士は夜に籠もらず守りに立つ（§29）。
     lines: (g) => commoner(g)
       ? ['日が傾いてきた。', '夜になれば、墓所や廃村から死者が来る。', '外にいたら、食われるぞ。', '家に戻って、戸を閉ざすんだ。']
-      : ['日が傾いてきた。', '騎士様は、夜も門に立つ誓いだ。', '夕方の見張りの言葉を聞いておけ。', '今夜が静かか、群れが来るか分かる。'],
+      : ['日が傾いてきた。', '騎士様は、夜も門に立つ誓いだ。', '夕方の見張りの言葉を聞いておけ。', '今夜が静かか、騒がしいか分かる。'],
     note: (g) => (commoner(g) ? '（夜、自分の家を F で調べる：戸を閉ざして朝を待つ）' : ''),
     still: (g) => !g.night,
   },
@@ -65,6 +65,18 @@ const TIPS: Record<TipId, TipDef> = {
     lines: ['拾った物は、村まで持ち帰っておくれ。', '柵の内に入れば、鉄も薬草も木も石も', 'ひとりでに蓄えに納まる。', '食料だけは、倉庫か聖堂で手渡しだ。', 'ほかの集落なら、倉庫か聖堂で渡すといい。'],
     note: '（届け先の上に、運んでいる物の絵が浮かぶ）',
     still: (g) => carrying(g) && !g.home.fallen,
+  },
+  // 季節の終わりの大群（§33 の 29）：画面上部の印の意味を、初めての時だけ住民が教える。
+  horde: {
+    prefer: 'watchman',
+    lines: (g) => [
+      seasonEnd(g.clock.day) ? '今夜は季節の変わり目だ。' : '明日の晩は季節の変わり目だ。',
+      '季節の終わりの晩には、死者が群れて来る。',
+      '冬の終わりの晩が、いちばん多い。',
+      '柵を直して、火を絶やさないことだ。',
+    ],
+    note: '（画面上部の印は季節の日。最後の菱形の日の夜に、群れが来る）',
+    still: (g) => !g.night && (seasonEnd(g.clock.day) || seasonEnd(g.clock.day + 1)),
   },
   // 第6段階（§26）。
   work: {
@@ -128,6 +140,8 @@ function detect(g: Game): void {
   const home = g.settlement(g.homeSid);
   // 最初の夕方（主人公の集落の夕方の 35 秒）。
   if (!g.night && g.clock.t > dayLen(g.clock.day) - 35) want(g, 'dusk');
+  // 初めての季節の終わりの大群の、前の日か当日の昼。
+  if (!g.night && g.clock.t > 30 && (seasonEnd(g.clock.day) || seasonEnd(g.clock.day + 1))) want(g, 'horde');
   // 最初の亡骸（主人公の集落か、主人公の近く）。
   if (g.corpses.some((c) => !c.knight && (c.sid === g.homeSid || dist(c.x, c.y, k.x, k.y) < 400))) want(g, 'corpse');
   // 初めての感染（主人公の集落の住民）。

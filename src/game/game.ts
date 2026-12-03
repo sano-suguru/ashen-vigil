@@ -78,7 +78,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 19;
+export const SAVE_VERSION = 20;
 
 export interface SaveData {
   version: number;
@@ -158,6 +158,8 @@ export interface LifeState {
   proposal?: number;
   /** 老いの最期の日（この日の夕暮れに息を引き取る）。 */
   lastDay?: number;
+  /** 初めて遊ぶ人の世界か（最初の季節の終わりの大群を抑える。§33 の 30）。 */
+  gentle?: boolean;
   /** 珍しい経歴が、この世界で何人に出たか。 */
   titles?: Record<string, number>;
   /** 振り返りで経歴を数え終えた人。 */
@@ -323,6 +325,7 @@ export class Game {
       return;
     }
     Birth.beginWorld(this, birth, !!opts.first);
+    if (opts.first) this.life.gentle = true;
   }
 
   // ---- 集落・建物・住民の引き方 ----

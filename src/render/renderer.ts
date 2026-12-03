@@ -17,7 +17,7 @@ import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { altarUp } from '../game/miasma';
-import { darkness, seasonOf } from '../game/time';
+import { darkness, seasonOf, hordeGloom } from '../game/time';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
 import { Post } from './post';
 import { BODY } from '../game/body';
@@ -420,6 +420,9 @@ export class Renderer {
     if (w === 'rain') c = mixc(c, [0.62, 0.66, 0.72], 0.3 * (1 - dk));
     if (w === 'storm') c = mixc(c, [0.5, 0.54, 0.62], 0.4 * (1 - dk));
     if (w === 'fog') c = mixc(c, [0.78, 0.8, 0.8], 0.3 * (1 - dk));
+    // 季節の終わりの大群の日は、午後から日の色が沈む（§33 の 29）。
+    const gloom = hordeGloom(g.clock);
+    if (gloom > 0) c = mixc(c, [0.72, 0.6, 0.58], 0.28 * gloom * (1 - dk));
     return c;
   }
 
@@ -1125,7 +1128,8 @@ export class Renderer {
     // 新しい柵の線にかかる畑：四隅に杭を打ち、縄を張る（設計書 §6）。
     if (b.type === 'farm' && b.evict) this.ropeStakes(b);
     // 篝火と見張り台の炎。
-    if ((b.type === 'brazier' || b.type === 'watchtower') && b.progress >= 1 && !b.broken && darkness(g.clock) > 0.05) {
+    if ((b.type === 'brazier' || b.type === 'watchtower') && b.progress >= 1 && !b.broken && (darkness(g.clock) > 0.05 || hordeGloom(g.clock) > 0)) {
+      // 季節の終わりの大群の日は、午後から篝火を灯す（§33 の 29）。
       this.flame(b.x, b.y, b.type === 'brazier' ? 11 : 62, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
     }
     // 傷んだ建物の体力（近くにいる時だけ）。

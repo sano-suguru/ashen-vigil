@@ -714,7 +714,7 @@ export interface Gate {
   y: number;
 }
 
-export type RaidSize = 'quiet' | 'normal' | 'large';
+export type RaidSize = 'quiet' | 'normal' | 'noisy' | 'horde';
 
 /** 集落が主人公に最後に見られた時の様子（集落の一覧に出す）。 */
 export interface SettlementSeen {

@@ -10,10 +10,10 @@ import * as Gate from './gate';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { chooseConstruction, repairCost } from './village';
 import { chapelOf } from './settlement';
-import { dayLen, seasonOf, seasonDays } from './time';
+import { dayLen, seasonOf, seasonDays, seasonEnd } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
-import { pickLine, JOB_NAMES, personLabel } from './lines';
+import { pickLine, JOB_NAMES, personLabel, type LineContext } from './lines';
 import { damageUndead, strikeArmor } from './undead';
 import { RING_R, OLD_AGE_MIN, OLD_AGE_MAX } from './constants';
 import { ringLv, ringR, wallLv } from './ring';
@@ -266,9 +266,14 @@ export function say(_g: Game, r: Resident, text: string): void {
 
 // ---- 毎 tick ----
 
+/** 大群の日に、子どもが家に入り始める時刻（昼の長さに対する割合）。 */
+const HORDE_AFTERNOON = 0.6;
+
 export function update(g: Game, dt: number): void {
   const dl = dayLen(g.clock.day);
   const evening = !g.night && g.clock.t > dl - 35;
+  // 季節の終わりの大群の日は、午後から子どもを家に入れ、見張りは早めに持ち場へ、大人も早めに籠もる（§33 の 29）。
+  const horde = !g.night && seasonEnd(g.clock.day);
   const hero = g.heroRid;
   for (const r of g.residents) {
     if (!r.alive || r.trip || r.sid < 0 || r.id === hero || !g.detailed.has(r.sid)) continue;
@@ -296,7 +301,8 @@ export function update(g: Game, dt: number): void {
     }
 
     // 鐘つきが鐘を鳴らした集落では、皆が早めに籠もる（§26 G）。
-    const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70);
+    const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70)
+      || (horde && g.clock.t > (r.age < 15 ? dl * HORDE_AFTERNOON : r.job === 'watchman' ? dl - 100 : dl - 70));
     if (r.job === 'watchman' && r.age >= 15) {
       if (watchman(g, r, dt, ev)) continue;
     }
@@ -325,12 +331,20 @@ export function lineFor(g: Game, r: Resident): string {
   const line = pickLine(g.rng, {
     job: r.job, age: r.age, night: g.night, hungry: r.satiety < 30, hurt: r.hp < 50,
     grieving: r.record.some((n) => n.day >= g.clock.day - 2 && n.text.includes('亡くした')),
-    local: localLines(g, s), knightHere, hero, grey: r.greyDay != null,
+    local: localLines(g, s), knightHere, hero, grey: r.greyDay != null, horde: hordeTalk(g),
   });
   if (g.lineBag.includes(line)) return pickLine(g.rng, { job: r.job, age: r.age, night: g.night, hungry: false, hurt: false, grieving: false, knightHere, hero });
   g.lineBag.push(line);
   if (g.lineBag.length > 24) g.lineBag.shift();
   return line;
+}
+
+/** 季節の終わりの大群が明日の晩か今夜か（住民の言葉に使う。§33 の 29）。 */
+export function hordeTalk(g: Game): LineContext['horde'] {
+  const d = g.clock.day;
+  if (seasonEnd(d)) return { when: 'tonight', winter: seasonOf(d) === 3 };
+  if (!g.night && seasonEnd(d + 1)) return { when: 'tomorrow', winter: seasonOf(d + 1) === 3 };
+  return undefined;
 }
 
 /** 昼に腹が減っていれば、集落の蓄えから食べる（遠くの集落の住民と、NPC の騎士）。 */

@@ -40,7 +40,7 @@ export interface WorldMods {
   battleR: number;
   graves: number;
   raidMul: number;
-  largeMul: number;
+  noisyMul: number;
   wraithMul: number;
   skeletonMul: number;
   /** 死霊・骸骨兵が出はじめる日の早まり。 */
@@ -63,7 +63,7 @@ export interface WorldMods {
 export function modsOf(traits: TraitId[]): WorldMods {
   const m: WorldMods = {
     highShare: 0, swampShare: 0, ashShare: 0, forestShare: 0, rivers: 2, battleR: 430, graves: 4,
-    raidMul: 1, largeMul: 1, wraithMul: 1, skeletonMul: 1, earlyWraith: 0, earlySkeleton: 0,
+    raidMul: 1, noisyMul: 1, wraithMul: 1, skeletonMul: 1, earlyWraith: 0, earlySkeleton: 0,
     farmMul: 1, animalMul: 1, fogMul: 1, wandererMul: 1, startSpread: 1, scrapMul: 1, winterDays: DAYS_PER_SEASON, ashAlways: false, fords: 7,
   };
   for (const t of traits) {
@@ -75,7 +75,7 @@ export function modsOf(traits: TraitId[]): WorldMods {
       case 'ashfall': m.ashShare += 0.1; m.scrapMul *= 1.2; m.farmMul *= 0.85; m.ashAlways = true; m.swampShare -= 0.03; break;
       case 'legion': m.battleR = 640; m.skeletonMul *= 1.6; m.earlySkeleton = 2; break;
       case 'water': m.rivers = 3; m.swampShare += 0.04; m.ashShare -= 0.04; m.fords = 11; break;
-      case 'quiet': m.raidMul *= 0.8; m.largeMul *= 0.5; m.wandererMul *= 0.5; m.startSpread = 1.25; break;
+      case 'quiet': m.raidMul *= 0.8; m.noisyMul *= 0.5; m.wandererMul *= 0.5; m.startSpread = 1.25; break;
     }
   }
   return m;
