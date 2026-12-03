@@ -15,7 +15,7 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, strikeWith } from './undead';
-import { RING_R, OLD_AGE_MIN, OLD_AGE_MAX, CELL } from './constants';
+import { RING_R, OLD_AGE_MIN, OLD_AGE_MAX } from './constants';
 import { footprint } from './footprint';
 import { ringLv, ringR, wallLv } from './ring';
 import * as Village from './village';
@@ -638,6 +638,9 @@ function gatherTask(g: Game, r: Resident): boolean {
   return true;
 }
 
+/** 採りに行く木・岩を選ぶ時に、立つ所を確かめる数（近い順）。 */
+const GATHER_TRIES = 16;
+
 /** 木を切る・岩を割る時に、幹や岩の縁からどれだけ離れて立てるか（斧や鶴嘴が届く）。 */
 const GATHER_REACH = 12;
 
@@ -700,6 +703,8 @@ function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb', range
   });
   near.sort((a, b) => a.d - b.d);
   // 木と岩は、そばに立つ所があり、そこへ歩いて行ける物だけ（まわりを木に囲まれた木・木の輪の中の木は採れない）。
+  // 近い順に、決まった数だけ確かめる（深い森で、囲まれた木を延々と調べない）。
+  if (kind !== 'herb' && near.length > GATHER_TRIES) near.length = GATHER_TRIES;
   for (const c of near) {
     if (kind === 'herb') return c.i;
     const at = gatherSpot(g, c.i);
@@ -708,12 +713,26 @@ function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb', range
   return null;
 }
 
+/** 倒れた獲物を拾える距離（立つ所の真ん中から獲物まで）。 */
+const PICKUP_REACH = 14;
+
+/** 倒れた獲物を拾う時に立つ所：獲物のそばの立てる所。手の届くそばに立てる所がなければ null。 */
+function pickupSpot(g: Game, x: number, y: number): { x: number; y: number } | null {
+  const k = standCell(g.world, x, y);
+  if (k < 0) return null;
+  if (k === g.world.cellOf(x, y)) return { x, y };
+  const c = cellCenter(k);
+  return dist(c.x, c.y, x, y) <= PICKUP_REACH ? c : null;
+}
+
 function pickAnimal(g: Game, r: Resident) {
   const home = sOf(g, r)!;
   let best = null as Game['animals'][number] | null, bd = 700;
   const taken = new Set(g.residents.filter((o) => o !== r && o.alive && o.task?.kind === 'hunt').map((o) => o.task!.targetId));
   for (const a of g.animals) {
     if (taken.has(a.id)) continue;
+    // 倒れたまま拾えない所（水の中・幹の奥）にある獲物は選ばない。
+    if (a.state === 'down' && !pickupSpot(g, a.x, a.y)) continue;
     const d = dist(a.x, a.y, home.x, home.y);
     if (d < bd) { bd = d; best = a; }
   }
@@ -849,7 +868,10 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (!an) { r.task = null; return; }
       if (an.state === 'down') {
         // 倒れた獲物が木の幹や水際に掛かっていれば、そばの立てる所まで歩いて拾う（設計書 §31）。
-        if (walkToSpot(g, r, an.x, an.y, dt, 6)) {
+        // 手の届くそばに立てる所がなければ、拾いに行けない。
+        const at = pickupSpot(g, an.x, an.y);
+        if (!at) { r.task = null; return; }
+        if (walkTo(g, r, at.x, at.y, dt, 6)) {
           const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt') * yieldMul(r, 'hunt'));
           Events.first(g, r, 'hunt', '初めて、自分の矢で獲物を仕留めた。');
           g.animals = g.animals.filter((a) => a !== an);
@@ -1913,11 +1935,24 @@ export function lastDays(g: Game): void {
   }
 }
 
-/** 丸（幹）の升目のどれかに、建物・柵が建っているか。 */
-function underBuilding(g: Game, x: number, y: number, r: number): boolean {
-  const w = g.world;
-  for (let yy = y - r; yy <= y + r; yy += CELL / 2)
-    for (let xx = x - r; xx <= x + r; xx += CELL / 2) if (w.navOwner[w.cellOf(xx, yy)] >= 0) return true;
+/**
+ * 切り株から木が生え直せないか（設計書 §31「住民も物をすり抜けない」）。幹は誰もすり抜けないので、
+ * 建物（建てかけ・畑・壊れた物も）の上・生きている集落の柵の輪の内（広げている輪も）・人の立っている所には生やさない。
+ */
+function regrowBlocked(g: Game, x: number, y: number, r: number): boolean {
+  for (const b of g.buildings) {
+    const m = Math.hypot(b.w, b.d) / 2 + r;
+    if (Math.abs(b.x - x) < m && Math.abs(b.y - y) < m && dist(b.x, b.y, x, y) < m) return true;
+  }
+  for (const s of g.settlements) {
+    if (s.fallen) continue;
+    const rr = Math.max(ringR(s), s.ringGrow != null ? ringR(s, s.ringGrow) : 0) + 24;
+    if (dist(s.x, s.y, x, y) < rr) return true;
+  }
+  const near = (px: number, py: number) => Math.abs(px - x) < r + 8 && Math.abs(py - y) < r + 8;
+  if (near(g.body.x, g.body.y)) return true;
+  for (const o of g.residents) if (o.alive && o.inside == null && near(o.x, o.y)) return true;
+  for (const a of g.animals) if (near(a.x, a.y)) return true;
   return false;
 }
 
@@ -1925,8 +1960,7 @@ function regrowTrees(g: Game): void {
   let changed = false;
   g.world.props.forEach((p) => {
     if (p.kind === 'herb' && p.amount <= 0 && g.rng.chance(0.12)) p.amount = 2;
-    // 切り株の上に建物が建っていれば生えない（幹が建物や柵の中に立ち、戸口や通り道を塞がないように）。
-    if (p.kind === 'stump' && !p.hidden && g.rng.chance(0.05) && !underBuilding(g, p.x, p.y, p.r)) {
+    if (p.kind === 'stump' && !p.hidden && g.rng.chance(0.05) && !regrowBlocked(g, p.x, p.y, p.r)) {
       p.kind = 'tree';
       p.amount = 3;
       p.variant = g.rng.int(0, 4);

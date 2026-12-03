@@ -365,22 +365,53 @@ describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
     expect(r.carrying?.res).toBe('food');
   });
 
-  test('建物の下になった切り株からは、木が生え直さない（野の切り株は生え直す）', () => {
+  test('切り株は、建物（建てかけ・畑も）の上・柵の輪の内・人の立つ所では生え直さない（野の切り株は生え直す）', () => {
     const g = newGame();
     const w = g.world;
-    const house = g.bOf(g.home).find((b) => b.type === 'house' && isStanding(b))!;
+    const { gx, gy } = openCell(g, 24);
+    const c = at(gx, gy);
+    const blocked: number[] = [], field: number[] = [];
+    const stump = (x: number, y: number, list: number[]) => { w.props.push({ kind: 'stump', variant: 0, x, y, r: 4, amount: 0 }); list.push(w.props.length - 1); };
+    // 建てかけの畑（歩ける建物で、歩ける升目の上では建物の印がない）。
+    const farm = g.addBuilding(g.home, 'farm', c.x - 60, c.y - 60, 0, false);
+    expect(farm.progress).toBeLessThan(1);
+    // 人が立っている所。
+    const r = someone(g);
+    r.x = c.x + 60; r.y = c.y - 60;
+    for (let i = 0; i < 20; i++) {
+      stump(farm.x + (i % 5) * 3 - 6, farm.y + ((i / 5) | 0) * 3 - 6, blocked);
+      stump(g.home.x + (i % 5) * 20 - 40, g.home.y + 60 + ((i / 5) | 0) * 20, blocked); // 柵の輪の内
+      stump(r.x + (i % 3) - 1, r.y + ((i / 3) | 0) % 3 - 1, blocked);
+      stump(c.x + (i % 5) * 14 - 28, c.y + 40 + ((i / 5) | 0) * 14, field);
+    }
+    for (let d = 0; d < 30; d++) {
+      r.x = c.x + 60; r.y = c.y - 60;
+      Residents.onDawn(g);
+    }
+    expect(field.some((i) => w.props[i].kind === 'tree'), '野の切り株は生え直す').toBe(true);
+    expect(blocked.filter((i) => w.props[i].kind === 'tree').map((i) => `${w.props[i].x | 0},${w.props[i].y | 0}`), '生え直さない').toEqual([]);
+  });
+
+  test('拾える所に立てない倒れた獲物（深い水の中など）は、拾いに行かない', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
     const { gx, gy } = openCell(g, 20);
     const c = at(gx, gy);
-    const under: number[] = [], field: number[] = [];
-    for (let i = 0; i < 40; i++) {
-      w.props.push({ kind: 'stump', variant: 0, x: house.x + (i % 5) - 2, y: house.y + ((i / 5) | 0) - 4, r: 4, amount: 0 });
-      under.push(w.props.length - 1);
-      w.props.push({ kind: 'stump', variant: 0, x: c.x + (i % 8) * 14 - 56, y: c.y + ((i / 8) | 0) * 14 - 28, r: 4, amount: 0 });
-      field.push(w.props.length - 1);
-    }
-    for (let d = 0; d < 20; d++) Residents.onDawn(g);
-    expect(field.some((i) => w.props[i].kind === 'tree'), '野の切り株は生え直す').toBe(true);
-    expect(under.filter((i) => w.props[i].kind === 'tree'), '建物の下は生え直さない').toEqual([]);
+    // 獲物のまわり 5 升を、誰も立てない所にする。
+    const w = g.world;
+    for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) { const k = gx + x + (gy + y) * GRID_W; w.baseNav[k] = 1; w.nav[k] = 1; }
+    w.baseVersion++;
+    w.navVersion++;
+    const an = { id: g.id(), kind: 'rabbit' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    g.animals.push(an);
+    const r = someone(g);
+    const from = at(gx + 9, gy);
+    r.x = from.x; r.y = from.y;
+    const task = Residents.setTask(g, r, 'hunt', an.x, an.y, an.id);
+    let t = 0;
+    for (; t < 5 && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(r.task, 'すぐに諦める（12 秒歩き続けない）').not.toBe(task);
   });
 
   test('まわりをすべて木に囲まれた木は、立つ所がないので採りに行かない', () => {

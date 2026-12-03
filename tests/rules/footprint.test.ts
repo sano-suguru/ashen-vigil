@@ -106,6 +106,37 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵と升目
     expect(far, '丸の外にも建物の形がある').toBeGreaterThan(20);
   });
 
+  test('重なって立つ木の片方を切っても、残った木の幹の升目は塞がったまま', () => {
+    // 升目には物の番号を一つしか持てず、以前は後から置いた木を取ると、前の木の幹にも穴が開いた。
+    const g = newGame();
+    const w = g.world;
+    const at = clearField(g);
+    w.props.push({ kind: 'tree', variant: 0, x: at.x, y: at.y, r: 4, amount: 3 });
+    const a = w.props.length - 1;
+    w.props.push({ kind: 'tree', variant: 0, x: at.x + 6, y: at.y, r: 4, amount: 3 });
+    const b = w.props.length - 1;
+    w.rebuildBaseNav();
+    Village.rebuildNav(g);
+    const trunk = (i: number) => {
+      const p = w.props[i], out = new Set<number>();
+      for (let y = p.y - p.r; y <= p.y + p.r; y += CELL / 2)
+        for (let x = p.x - p.r; x <= p.x + p.r; x += CELL / 2) if (Math.hypot(x - p.x, y - p.y) <= p.r) out.add(w.cellOf(x, y));
+      return out;
+    };
+    const shared = [...trunk(a)].filter((k) => trunk(b).has(k));
+    expect(shared.length, '幹の升目が重なっている').toBeGreaterThan(0);
+    w.props[b].amount = 0;
+    w.clearProp(b);
+    for (const k of trunk(a)) {
+      expect(w.baseNav[k]).toBe(N_BLOCK);
+      expect(residentPassable(w, k), '残った木はすり抜けない').toBe(false);
+    }
+    // 残った木を切れば、どちらの升目も開く。
+    w.props[a].amount = 0;
+    w.clearProp(a);
+    for (const k of [...trunk(a), ...trunk(b)]) expect(residentPassable(w, k)).toBe(true);
+  });
+
   test('木は今までどおり幹の丸だけ、岩は丸に加えて大岩の形も塞ぐ。住民も木と岩をすり抜けない', () => {
     const g = newGame();
     const w = g.world;
