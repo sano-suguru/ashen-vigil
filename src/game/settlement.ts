@@ -18,6 +18,7 @@ import * as Npc from './npc';
 import { swornCount } from './oath';
 import * as Funeral from './funeral';
 import { altarUp, FALL_ADD } from './miasma';
+import { townLabel } from '../world/history';
 
 export function chapelOf(g: Game, s: Settlement | undefined): Building | undefined {
   if (!s) return undefined;
@@ -102,7 +103,9 @@ export function makeName(g: Game, rng: Rng, x: number, y: number, kind: Settleme
   const used = new Set(g.settlements.map((s) => s.name));
   const town = g.world.history.towns.find((t) => dist(t.x, t.y, x, y) < RING_R + 60);
   if (town) {
-    const name = town.home && !used.has(town.name) ? town.name : `新${town.name}`;
+    // 始まりの集落は、落ちた町の呼び名をそのまま継ぐ（種類つき。「ノルト宿場」。名前だけだと人の名と見分けにくい）。
+    const label = townLabel(town);
+    const name = town.home && !used.has(label) ? label : `新${town.name}`;
     if (!used.has(name)) return name;
   }
   const tails = rng.shuffle([...KIND_SUFFIX[kind]]);
@@ -155,7 +158,7 @@ function done(b: Building | null): Building | null {
 function people(g: Game, s: Settlement, jobs: Job[], note: string): Resident[] {
   const out: Resident[] = [];
   for (const job of jobs) {
-    const age = job === 'none' ? g.rng.int(6, 13) : job === 'priest' ? g.rng.int(44, 58) : g.rng.int(18, 42);
+    const age = job === 'none' ? g.rng.int(6, 13) : job === 'priest' ? g.rng.int(30, 38) : g.rng.int(18, 36);
     const r = g.makeResident(s.id, g.rng.chance(0.5) ? 'm' : 'f', age, job, 'founder', s.x + g.rng.range(-50, 50), s.y + 30 + g.rng.range(-20, 30));
     g.note(r, note);
     out.push(r);
@@ -176,7 +179,7 @@ function people(g: Game, s: Settlement, jobs: Job[], note: string): Resident[] {
 /** 最初の集落の住民が逃れてきた町（歴史の、近くの滅んだ町）。 */
 function fledFrom(g: Game, s: Settlement): string {
   const t = g.world.history.towns.filter((o) => !o.home).sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
-  return t?.name ?? '村';
+  return t ? townLabel(t) : '村';
 }
 
 /** 最初の世界：プレイヤーの集落と、ほかに二つ（設計書 §6・§14）。 */
@@ -202,7 +205,7 @@ export function setupWorld(g: Game): void {
   const jobs: Job[] = ['priest', 'farmer', 'carpenter', s0.kind === 'hunter' ? 'hunter' : 'gatherer'];
   const sexes: ('m' | 'f')[] = g.rng.chance(0.5) ? ['m', 'f', 'm', 'f'] : ['f', 'm', 'f', 'm'];
   const founders = jobs.map((job, i) => {
-    const age = job === 'priest' ? g.rng.int(48, 58) : g.rng.int(19, 40);
+    const age = job === 'priest' ? g.rng.int(32, 38) : g.rng.int(19, 36);
     return g.makeResident(s0.id, sexes[i], age, job, 'founder', vx + g.rng.range(-40, 40), vy + 40 + g.rng.range(-10, 20));
   });
   const [a, b] = [founders[1], founders[2]];
@@ -233,7 +236,7 @@ export function setupWorld(g: Game): void {
     for (let i = 0; i < ringSegs(1); i++) done(Village.plan(g, s, 'palisade'));
     done(Village.plan(g, s, 'watchtower'));
     s.stock = { food: 40, wood: 30, stone: 20, iron: 4, herb: 2 };
-    s.arrows = 30; // 見張り台の射手の矢（§33）
+    s.arrows = 30; // 見張り台の射手の矢（§35）
     const jobs: Job[] = ['priest', 'carpenter', 'farmer', 'farmer', 'gatherer', 'gatherer', 'hunter', 'watchman', 'watchman', 'none'];
     const sp = KIND_JOB[s.kind];
     if (sp !== 'blacksmith' && sp !== 'gatherer') jobs[5] = sp;

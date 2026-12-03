@@ -10,11 +10,12 @@ import * as Gate from './gate';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { chooseConstruction, repairCost } from './village';
 import { chapelOf } from './settlement';
-import { dayLen, seasonOf } from './time';
+import { dayLen, seasonOf, seasonDays } from './time';
+import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor } from './undead';
-import { RING_R } from './constants';
+import { RING_R, OLD_AGE_MIN, OLD_AGE_MAX } from './constants';
 import { ringLv, ringR, wallLv } from './ring';
 import * as Village from './village';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
@@ -38,11 +39,11 @@ export function sOf(g: Game, r: Resident): Settlement | undefined {
   return r.sid >= 0 ? g.settlement(r.sid) : undefined;
 }
 
-const SPEED = { adult: 30, child: 27, elder: 22 };
+const SPEED = { adult: 30, child: 27 };
 const WORK_RANGE = 460;
 
 function speedOf(r: Resident): number {
-  const base = r.age < 15 ? SPEED.child : r.age >= 60 ? SPEED.elder : SPEED.adult;
+  const base = r.age < 15 ? SPEED.child : SPEED.adult;
   const hurt = r.hp < 40 ? 0.7 : 1;
   // 感染すると歩みが少し遅い（設計書 §19）。
   const sick = r.infectedDay != null ? 0.85 : 1;
@@ -301,7 +302,7 @@ export function update(g: Game, dt: number): void {
     if (r.job === 'watchman' && r.age >= 15) {
       if (watchman(g, r, dt, ev)) continue;
     }
-    // 夜番（§33）：日暮れの鐘から持ち場へ。昨夜の夜番は朝のうち眠る。夜番を終えた者は、高い所から降りてから。
+    // 夜番（§35）：日暮れの鐘から持ち場へ。昨夜の夜番は朝のうち眠る。夜番を終えた者は、高い所から降りてから。
     if ((g.night || ev) && nightWatch(g, r, dt)) continue;
     if (g.watchPerch.size && climbDown(g, r, dt)) continue;
     if (!g.night && !ev && sleepAfterWatch(g, r, dt)) continue;
@@ -330,7 +331,7 @@ export function lineFor(g: Game, r: Resident): string {
   const line = pickLine(g.rng, {
     job: r.job, age: r.age, night: g.night, hungry: r.satiety < 30, hurt: r.hp < 50,
     grieving: r.record.some((n) => n.day >= g.clock.day - 2 && n.text.includes('亡くした')),
-    local: localLines(g, s), knightHere, hero,
+    local: localLines(g, s), knightHere, hero, grey: r.greyDay != null,
   });
   if (g.lineBag.includes(line)) return pickLine(g.rng, { job: r.job, age: r.age, night: g.night, hungry: false, hurt: false, grieving: false, knightHere, hero });
   g.lineBag.push(line);
@@ -446,7 +447,7 @@ function pickDayTask(g: Game, r: Resident): void {
       if (salvageTask(g, r)) return;
       break;
     case 'hunter': {
-      // 射手の矢が少なければ、狩りより先に矢を作る（§33）。
+      // 射手の矢が少なければ、狩りより先に矢を作る（§35）。
       if (Watch.wantsArrows(g, s, true) && fletchTask(g, r, s)) return;
       const an = pickAnimal(g, r);
       if (an) { setTask(g, r, 'hunt', an.x, an.y, an.id); return; }
@@ -850,7 +851,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       return;
     }
     case 'fletch': {
-      // 狩人が倉（なければ家）の戸口で、木材から矢を作る（§33）。
+      // 狩人が倉（なければ家）の戸口で、木材から矢を作る（§35）。
       const b = g.building(t.targetId);
       if (!b || !isStanding(b) || g.night || home.stock.wood < 1 || (home.arrows ?? 0) >= Watch.ARROW_CAP) { r.task = null; return; }
       if (t.phase === 0) {
@@ -1209,7 +1210,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
 
 /**
  * 夜の守り手（見張り・夜番）が、持ち場（警鐘の間は破れ目）の近くの敵と戦う。戦っていれば true。
- * 見張り台・石壁の上に登り切っていれば、そこから弓で射る（§33）。登り降りの間は戦わない。
+ * 見張り台・石壁の上に登り切っていれば、そこから弓で射る（§35）。登り降りの間は戦わない。
  * 地面では、柵・石壁・閉じた門の向こうの敵には届かない。柵の外の敵のために門を開けさせはしない（打って出るのは騎士だけ。§31）。
  */
 function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }, dmg: number): boolean {
@@ -1261,14 +1262,14 @@ function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number)
   } else damageUndead(g, foe, dmg, Math.cos(a) * 5, Math.sin(a) * 5);
 }
 
-/** 弓を引き絞る秒数と、射た後の間。矢の外れる割合（§33）。 */
+/** 弓を引き絞る秒数と、射た後の間。矢の外れる割合（§35）。 */
 const BOW_DRAW = 0.6, BOW_CD = 1.3, BOW_MISS = 0.2;
 /** 石を落とす：構える秒数・次までの間・外れる割合・強さ（槍の一突きの何倍か）。 */
 const DROP_WIND = 0.5, DROP_CD = 1.6, DROP_MISS = 0.1, DROP_DMG = 1.5;
 
 /**
  * 高い所から戦う。射ていれば（構えている間も）true。
- * 矢があれば弓で射る（一本ずつ減る）。尽きたら、柵・壁の足元に取りついた敵へ石を落とす（集落の石を一つずつ使う。§33）。
+ * 矢があれば弓で射る（一本ずつ減る）。尽きたら、柵・壁の足元に取りついた敵へ石を落とす（集落の石を一つずつ使う。§35）。
  */
 function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perch, dmg: number): boolean {
   const bow = (home.arrows ?? 0) >= 1;
@@ -1328,13 +1329,13 @@ function backOff(g: Game, r: Resident, foe: { x: number; y: number }, dt: number
 }
 
 /**
- * 持ち場（警鐘の間は破れ目）に立つ。持ち場に着けば、上がれる所（見張り台・石段）に登る（§33）。
+ * 持ち場（警鐘の間は破れ目）に立つ。持ち場に着けば、上がれる所（見張り台・石段）に登る（§35）。
  * 高い所にいる者は、警鐘の破れ目が射て届く所なら降りずに射続け、届かなければ降りて駆けつける。
  */
 function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }): void {
   const alarm = Watch.alarmOf(g, home);
   const e = g.watchPerch.get(r.id);
-  // 矢も石も尽きたら、上にいても打つ手がないので、降りて地面で守る（§33）。
+  // 矢も石も尽きたら、上にいても打つ手がないので、降りて地面で守る（§35）。
   const armed = Watch.armed(home);
   if (e) {
     r.moving = false;
@@ -1367,7 +1368,7 @@ function climbDown(g: Game, r: Resident, dt: number): boolean {
   return true;
 }
 
-/** 夜番の一突き（§33）：手にしている物（仕事道具・棒）で、見張りの槍より弱い。 */
+/** 夜番の一突き（§35）：手にしている物（仕事道具・棒）で、見張りの槍より弱い。 */
 function watchDmg(g: Game, s: Settlement, r: Resident): number {
   const tool = r.job !== 'none';
   return spearDmg(g, s, r) * (tool ? 0.875 : 0.625) * (smithyTier(g, s) >= 2 ? 14 / 21 : 1);
@@ -1379,7 +1380,7 @@ const NIGHT_PATCH = 0.5;
 const patching = new WeakMap<Resident, { id: number; owed: number }>();
 
 /**
- * 夜番の大工が、傷んだ柵・門を内側から少しずつ直す（§33）。木材を使う。壊れ切った物は直さず、近くに敵がいる間は直さない。
+ * 夜番の大工が、傷んだ柵・門を内側から少しずつ直す（§35）。木材を使う。壊れ切った物は直さず、近くに敵がいる間は直さない。
  * 直していれば true。
  */
 function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: number; y: number }): boolean {
@@ -1425,7 +1426,7 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
 const WATCH_RETREAT = 60;
 
 /**
- * 夜番（§33）：今夜の夜番なら、柵の持ち場に立つ。持ち場の近くの敵と戦い、警鐘が鳴れば破れ目へ駆けつける。
+ * 夜番（§35）：今夜の夜番なら、柵の持ち場に立つ。持ち場の近くの敵と戦い、警鐘が鳴れば破れ目へ駆けつける。
  * 大工は、敵のいない間に傷んだ柵を継ぎはぎする。夜番でなければ false。
  */
 function nightWatch(g: Game, r: Resident, dt: number): boolean {
@@ -1447,7 +1448,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   return true;
 }
 
-/** 昨夜の夜番は、朝のうち眠る（見張りの朝と同じ。§33）。眠っていれば true。 */
+/** 昨夜の夜番は、朝のうち眠る（見張りの朝と同じ。§35）。眠っていれば true。 */
 function sleepAfterWatch(g: Game, r: Resident, dt: number): boolean {
   if (r.job === 'watchman' || !Watch.watchedLastNight(g, r) || g.clock.t >= dayLen(g.clock.day) * 0.4) return false;
   if (r.inside != null) { r.state = 'inside'; return true; }
@@ -1488,7 +1489,7 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
 
 // ---- 被害と死 ----
 
-/** 見張り台・石壁の上にも届く敵（空を舞う鴉と、宙を漂う死霊）。ほかの爪・牙・刃・根は下から届かない（§33）。 */
+/** 見張り台・石壁の上にも届く敵（空を舞う鴉と、宙を漂う死霊）。ほかの爪・牙・刃・根は下から届かない（§35）。 */
 const REACH_ALOFT = new Set(['crow', 'wraith']);
 
 export function hurtResident(g: Game, r: Resident, dmg: number, by: string): void {
@@ -1646,12 +1647,13 @@ export function assignHomes(g: Game, s: Settlement): void {
 }
 
 function marriages(g: Game, s: Settlement): void {
-  const single = (r: Resident) => r.spouseId == null && r.age >= 17 && r.age <= 52 && r.id !== g.heroRid && !r.vow;
+  const single = (r: Resident) => r.spouseId == null && r.age >= 17 && r.age <= 36 && !isOld(r) && r.id !== g.heroRid && !r.vow;
   const men = g.rOf(s).filter((r) => r.sex === 'm' && single(r));
   const women = g.rOf(s).filter((r) => r.sex === 'f' && single(r));
   for (const m of g.rng.shuffle(men)) {
     const w = women.find((w) => Math.abs(w.age - m.age) < 14 && !w.parents.some((p) => p != null && m.parents.includes(p)));
-    if (!w || !g.rng.chance(0.4)) continue;
+    // 一年は二十日（§33）。一年あたりの結ばれやすさを前と同じに保つため、一夜ごとの見込みは小さい。
+    if (!w || !g.rng.chance(0.05)) continue;
     // 墓守は皆に少し避けられる（§26 G）。
     if ((m.job === 'gravekeeper' || w.job === 'gravekeeper') && g.rng.chance(0.5)) continue;
     m.spouseId = w.id;
@@ -1669,11 +1671,12 @@ export function births(g: Game, s: Settlement): void {
   if (cap <= living.length) return;
   if (s.stock.food < living.length * 2) return;
   for (const f of living) {
-    if (f.sex !== 'f' || f.age < 17 || f.age > 44) continue;
+    if (f.sex !== 'f' || f.age < 17 || f.age > 36 || isOld(f)) continue;
     const m = g.resident(f.spouseId);
     if (!m || !m.alive) continue;
     if (f.children.some((c) => { const ch = g.resident(c); return ch && ch.age < 2; })) continue;
-    if (!g.rng.chance(0.4)) continue;
+    // 一年は二十日（§33）。一夜ごとの見込みは、一年あたりで前と釣り合うように小さくする。
+    if (!g.rng.chance(0.05)) continue;
     const sex = g.rng.chance(0.5) ? 'm' : 'f';
     const home = g.building(f.homeId);
     const baby = g.makeResident(s.id, sex, 0, 'none', 'born', home ? home.doorX : f.x, home ? home.doorY : f.y);
@@ -1718,7 +1721,7 @@ export function assignJobs(g: Game, s: Settlement): void {
   };
   const smithyUp = !!smithy(g, s);
   for (const r of adults) {
-    if (r.job === 'none' && r.age < 62 && r.id !== g.heroRid) {
+    if (r.job === 'none' && r.id !== g.heroRid) {
       const j = want();
       setJob(g, s, r, j);
     }
@@ -1756,20 +1759,62 @@ export function ageUp(g: Game): void {
       if (r.sid === g.homeSid) g.addLog(`${r.name}が大人になった。`, 'good', true);
       r.look = { ...r.look, age: 'adult' };
     }
-    if (Math.floor(r.age) === 55) r.look = { ...r.look, age: 'elder' };
-    if (r.age >= 62 && r.job !== 'none' && r.job !== 'priest' && r.job !== 'knight' && r.id !== g.heroRid) {
-      g.note(r, '年老いて、務めを退いた。');
-      r.job = 'none';
-      r.look = { ...r.look, job: 'none' };
-    }
-    if (r.age >= 56 && g.rng.chance((r.age - 55) * 0.03)) {
-      // 主人公は、最期の一日を自分で迎える（§26 D）。
-      if (r.id === g.heroRid) Hero.lastDay(g);
-      else die(g, r, '老衰');
-    }
   }
   Hero.refreshBody(g);
   for (const s of g.settlements) if (!s.fallen) assignJobs(g, s);
+}
+
+// ---- 老いと最期の季節（設計書 §33 の 15・18） ----
+//   老いは衰えではなく、終わりの知らせ。体は最後まで衰えない（体力・スタミナ・手にする物・務めは変わらない）。
+//   その人ごとのくじで決まる年（38〜42 歳）と季節に、髪が一夜で白くなる。その季節が最期の季節になり、
+//   季節のうちのどこかの日の夕暮れに息を引き取る。
+
+/** その人の老いが来る年齢と季節（その人ごとのくじ。世界の成り行きを変えないよう、自分のくじで決める）。 */
+export function oldAgeOf(g: Game, r: Resident): { age: number; season: number } {
+  const rng = new Rng((g.world.seed ^ Math.imul(r.id + 1, 0x2c9277b5)) >>> 0);
+  // 一様にしない（§15）：二つのくじの平均で、真ん中（40 歳）あたりが出やすい山なりにする。
+  const age = Math.round((rng.int(OLD_AGE_MIN, OLD_AGE_MAX) + rng.int(OLD_AGE_MIN, OLD_AGE_MAX)) / 2), season = rng.int(0, 3);
+  return { age: r.oldAge ?? age, season };
+}
+
+/** 老いが来ているか（髪が白い。最期の季節にいる）。 */
+export function isOld(r: Resident): boolean {
+  return r.greyDay != null;
+}
+
+/** 季節の変わり目（夜明け）：老いが来る人の髪が白くなり、最期の日が決まる。 */
+export function seasonTurn(g: Game): void {
+  const day = g.clock.day;
+  const season = seasonOf(day);
+  const len = seasonDays(day);
+  for (const r of g.residents) {
+    if (!r.alive || r.greyDay != null) continue;
+    const o = oldAgeOf(g, r);
+    const age = Math.floor(r.age);
+    if (age < o.age || (age === o.age && season < o.season)) continue;
+    r.greyDay = day;
+    // 最期の日は、この季節の二日目から最後の日のどれか（その朝に分かる）。
+    const rng = new Rng((g.world.seed ^ Math.imul(r.id + 7, 0x165667b1)) + day);
+    r.endDay = day + rng.int(1, Math.max(1, len - 1));
+    r.look = { ...r.look, grey: true };
+    g.note(r, 'ある朝、目を覚ますと髪が白くなっていた。');
+    if (r.id === g.heroRid) {
+      g.banner = { text: '老い', sub: `${r.name}の髪は、一夜にして白くなっていた。この季節が、最期の季節になるだろう。`, t: 0 };
+      g.addLog(`${r.name}の髪が、一夜にして白くなった。この季節が、最期の季節になるだろう。`, 'info', true);
+    } else if (r.sid === g.homeSid) {
+      g.addLog(`${r.name}の髪が、一夜にして白くなった。`, 'info');
+    }
+  }
+}
+
+/** 夜明け：最期の日を迎えた人。主人公はその日の夕暮れに自分の足で息を引き取る（§26）。住民はその日のうちに。 */
+export function lastDays(g: Game): void {
+  const day = g.clock.day;
+  for (const r of g.residents) {
+    if (!r.alive || r.endDay == null || r.endDay > day) continue;
+    if (r.id === g.heroRid) Hero.lastDay(g);
+    else die(g, r, '老衰');
+  }
 }
 
 function regrowTrees(g: Game): void {

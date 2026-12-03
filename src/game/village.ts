@@ -189,7 +189,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
   const blocked = groundCheck(g, vx - land - def.w / 2, vy - land - def.d / 2, vx + land + def.w / 2, vy + land + def.d / 2);
   for (let y = vy - land; y <= vy + land; y += step)
     for (let x = vx - land; x <= vx + land; x += step) {
-      // 見張り台は輪へ向けて建てるので、柵に向く面の距離で測る（柵の内側にぴったり接する。§33）。
+      // 見張り台は輪へ向けて建てるので、柵に向く面の距離で測る（柵の内側にぴったり接する。§35）。
       const reach = type === 'watchtower' ? dist(x, y, vx, vy) + TOWER_INSET - 1 : Math.hypot(Math.abs(x - vx) + def.w / 2, Math.abs(y - vy) + def.d / 2);
       if (reach > land - (type === 'watchtower' ? 0 : 16)) continue;
       // 畑と墓地は柵をまたがない（内側に収まるか、外側に出るか）。
@@ -414,7 +414,7 @@ export function plan(g: Game, s: Settlement, type: BuildingType): Building | nul
   }
   const spot = findSpot(g, s, type);
   if (!spot) return null;
-  // 見張り台は梯子（模型の南面）を集落の真ん中へ向ける（§33）。
+  // 見張り台は梯子（模型の南面）を集落の真ん中へ向ける（§35）。
   const rot = type === 'watchtower' ? Math.atan2(spot.y - s.y, spot.x - s.x) + Math.PI / 2 : 0;
   return g.addBuilding(s, type, spot.x, spot.y, rot, false);
 }
@@ -561,7 +561,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const houses = housingCapacity(g, s);
   const farms = own.filter((b) => b.type === 'farm' && !b.evict).length;
   const evicted = own.some((b) => b.type === 'farm' && b.evict);
-  // 今の輪に接した見張り台だけを数える（輪を広げたら、新しい輪に接して建て直す。§33）。
+  // 今の輪に接した見張り台だけを数える（輪を広げたら、新しい輪に接して建て直す。§35）。
   const towers = own.filter((b) => b.type === 'watchtower' && onRing(s, b)).length;
   const braziers = own.filter((b) => b.type === 'brazier').length;
   const store = own.some((b) => b.type === 'storehouse');
@@ -663,7 +663,7 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
     // 壊れた家のまわりに焦げ跡が残る（日がたつと草が戻る。設計書 §19）。
     if (!isWall(b.type)) scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     g.shake = Math.max(g.shake, 0.4);
-    // 夜に破られたら、警鐘を鳴らす（設計書 §33）。
+    // 夜に破られたら、警鐘を鳴らす（設計書 §35）。
     Watch.onBroken(g, b);
     return true;
   }

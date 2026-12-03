@@ -7,7 +7,8 @@ import { dist } from '../core/math';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../world/terrain';
 import { stageName, type SettlementKind } from '../world/names';
 import type { BlessingId } from '../world/specials';
-import { townYearName, type TownKind } from '../world/history';
+import { townEra, townLabel, kanjiNum, type TownKind } from '../world/history';
+import { eraText } from './time';
 
 /** 集落の性格を、土地と開いた人の職業から決める。 */
 export function kindFor(biome: Biome, leader: Job | null): SettlementKind {
@@ -150,16 +151,16 @@ export function localLines(g: Game, s: Settlement | undefined): string[] {
   const out = [...KIND_LINES[s.kind], ...(BIOME_LINES[s.biome] ?? [])];
   const h = g.world.history;
   const town = h.towns.filter((t) => !t.home).sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
-  if (town) out.push(`${town.name}が落ちたのは、${townYearName(h, town)}だったそうだ。`, `${town.name}の跡には、まだ死者がうろついてる。`);
+  if (town) out.push(`${townLabel(town)}が落ちたのは、${eraText(townEra(town), kanjiNum)}のことだそうだ。`, `${townLabel(town)}の跡には、まだ死者がうろついてる。`);
   const bk = h.knights.find((k) => k.fate === 'battle');
   if (bk) out.push(`${h.battle.name}で、騎士${bk.name}様が倒れたと聞いた。`);
   const mk = h.knights.find((k) => k.fate === 'missing');
   if (mk) out.push(`騎士${mk.name}様は、まだどこかで生きておられるのかね。`);
   const fk = h.knights.find((k) => k.fate === 'fell');
   const ft = fk && h.towns.find((t) => t.id === fk.town);
-  if (fk && ft) out.push(`${ft.name}が落ちた夜、騎士${fk.name}様は聖堂の前から退かなかったそうだ。`);
+  if (fk && ft) out.push(`${townLabel(ft)}が落ちた夜、騎士${fk.name}様は聖堂の前から退かなかったそうだ。`);
   const home = h.towns.find((t) => t.home);
-  if (home && dist(home.x, home.y, s.x, s.y) < 300) out.push(`${home.name}の鐘は、昔は町じゅうに響いてたんだ。`);
+  if (home && dist(home.x, home.y, s.x, s.y) < 300) out.push(`${townLabel(home)}の鐘は、昔は町じゅうに響いてたんだ。`);
   // 段階の名前は、人の言葉の中で使う（§32）。自分の集落が育っていれば、それを。近くの集落が始まりより育っていれば、その噂を。
   const reached = (o: Settlement) => o.stages.at(-1)?.i ?? 0;
   const now = reached(s), first = s.stages[0]?.i ?? now;

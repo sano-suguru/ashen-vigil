@@ -30,10 +30,13 @@ export const FIELD_R = RING_R + 80;
 export const DAY_LEN = [360, 420, 360, 240];
 export const NIGHT_LEN = [240, 180, 240, 360];
 export const SEASON_NAMES = ['春', '夏', '秋', '冬'];
-/** 四つの年の名前（設計書 §27）。一年はひとつの季節で、芽吹き＝春・灼け＝夏・実り＝秋・凍て＝冬。 */
-export const YEAR_NAMES = ['芽吹き', '灼け', '実り', '凍て'];
-/** 1季節は2日。 */
-export const DAYS_PER_SEASON = 2;
+/** 一つの季節は 5 日。一年は春夏秋冬の四季で 20 日（設計書 §33 の 3・12）。 */
+export const DAYS_PER_SEASON = 5;
+/** 世界の性格「長い冬」の冬の日数（§33 の 35）。 */
+export const LONG_WINTER_DAYS = 8;
+/** 老いが来る年齢の幅（その人ごとのくじ）。老いが来た季節が最期の季節になる（§33 の 15・18）。 */
+export const OLD_AGE_MIN = 38;
+export const OLD_AGE_MAX = 42;
 
 /** ミニマップの踏破の升目（32 単位ごと）。 */
 export const EXPLORE_CELL = 32;

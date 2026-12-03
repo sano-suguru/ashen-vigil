@@ -25,6 +25,21 @@ function calmed(g: Game, m = 70): Site {
   return site;
 }
 
+import { townLabel } from '../../src/world/history';
+
+describe('名もない骨の呼び名（人の名と町の名を見分ける）', () => {
+  test('町の跡では場所の名が町を名指すので繰り返さず、よそでは町を種類つきで添える', () => {
+    const g = newGame();
+    const t = g.world.history.towns.find((o) => !o.home)!;
+    const ruin = g.world.sites.find((s) => s.kind === 'ruin' && s.town === t.id)!;
+    const other = g.world.sites.find((s) => s.town !== t.id)!;
+    expect(ruin.name.startsWith(townLabel(t))).toBe(true); // 地図の跡の名は、文の中の呼び名に「跡」を付けた物
+    expect(M.boneName(g, { rid: -1, town: t.id }, ruin)).toBe('名もない骨');
+    expect(M.boneName(g, { rid: -1, town: t.id }, other)).toBe(`${townLabel(t)}の名もない骨`);
+    expect(M.boneName(g, { rid: -1, town: t.id })).toBe(`${townLabel(t)}の名もない骨`);
+  });
+});
+
 describe('はじめの穢れ', () => {
   test('最初の濃さは歴史から（出どころ 100・特別な場所 70・騎士の墓 60・墓所 50・町の跡 60〜80）', () => {
     const g = newGame();

@@ -140,13 +140,29 @@ describe('乗り移り（§26）', () => {
     expect(g.body.x).toBeCloseTo(other.x);
   });
 
-  test('戦いの強さ：騎士の上乗せは見張りと同じ 1.15 倍。子どもは棒でとても弱い（§29）', () => {
+  test('乗り移ると、前の人の最期の日と答えていない申し出は持ち越さない', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    g.life.lastDay = g.clock.day;
+    g.life.proposal = r.id;
+    const other = g.rOf(g.settlement(r.sid)!).find((o) => o.age >= 15 && o !== r)!;
+    Hero.possess(g, other);
+    expect(g.life.lastDay).toBeUndefined();
+    expect(g.life.proposal).toBeUndefined();
+    jumpToDusk(g);
+    expect(other.alive).toBe(true);
+  });
+
+  test('戦いの強さ：騎士の上乗せは見張りと同じ 1.15 倍。務めのない人は棒で弱い（§29）', () => {
     const g = newGame();
     // 騎士・「戦う」25・剣：30 ×（剣 1.0）×（0.6 ＋ 25÷250）× 1.15。
     expect(Hero.attackMul(g)).toBeCloseTo(0.7 * 1.15, 5);
     expect(Hero.weaponOf(g).kind).toBe('sword');
     const c = commoner();
+    const h = Hero.heroOf(c)!;
+    h.job = 'none';
+    h.skills = { ...h.skills, fight: 0 };
     expect(Hero.weaponOf(c).kind).toBe('stick');
-    expect(Hero.attackMul(c)).toBeLessThan(0.3);
+    expect(Hero.attackMul(c)).toBeLessThan(0.4);
   });
 });

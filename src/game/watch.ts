@@ -1,4 +1,4 @@
-// 住民の夜の守り（設計書 §33）：夜番の割り当てと持ち場、高い所（見張り台・石壁の上）、警鐘。
+// 住民の夜の守り（設計書 §35）：夜番の割り当てと持ち場、高い所（見張り台・石壁の上）、警鐘。
 // 夜番の動き（持ち場に立つ・戦う・継ぎはぎ）は residents.ts。どれも住民一人ずつ動かしている集落の中だけで、
 // 数字で進める集落の夜襲（life.ts）は変えない。割り当て・警鐘は保存しない（読み込み直したら、その場で選び直す）。
 import type { Game } from './game';
@@ -26,7 +26,7 @@ function fenced(g: Game, s: Settlement): boolean {
 
 /** 夜番に立てる人（15〜59 歳・感染していない・体力が半分以上・主人公でない。見張り・騎士・司祭・鐘つきは立たない）。 */
 export function canWatch(g: Game, r: Resident): boolean {
-  if (!r.alive || r.trip || r.id === g.heroRid || r.age < 15 || r.age >= 60) return false;
+  if (!r.alive || r.trip || r.id === g.heroRid || r.age < 15) return false; // 白髪の人も立つ（老いても体は衰えず、務めを退かない。§33）
   if (r.job === 'watchman' || r.job === 'knight' || r.job === 'priest' || r.job === 'bellringer') return false;
   if (r.infectedDay != null || r.exiled != null || r.hidden || r.beast != null || r.slumberT != null) return false;
   return r.hp >= 50;
@@ -66,7 +66,7 @@ export function watchedLastNight(g: Game, r: Resident): boolean {
   return g.watchServed.get(r.id)?.last === g.clock.day - 1;
 }
 
-/** 集落が蓄える矢の上限と、狩人が矢作りを狩りより先にする数（§33）。 */
+/** 集落が蓄える矢の上限と、狩人が矢作りを狩りより先にする数（§35）。 */
 export const ARROW_CAP = 60, ARROW_LOW = 20;
 /** 木材 1 から作る矢の数と、その手間（秒）。 */
 export const ARROWS_PER_WOOD = 10, FLETCH_TIME = 8;
@@ -239,7 +239,7 @@ export function poseOf(g: Game, r: Resident): Pt | null {
 
 /**
  * 持ち場に着いた住民を、高い所へ登らせる（上がれる所なら）。毎コマ呼ぶ。登り切っていれば true。
- * 登っている間は射られず、下から襲われる（§33）。
+ * 登っている間は射られず、下から襲われる（§35）。
  */
 export function climb(g: Game, s: Settlement, r: Resident, post: { x: number; y: number }, dt: number): boolean {
   let e = g.watchPerch.get(r.id);
@@ -272,7 +272,7 @@ export function alarmOf(g: Game, s: Settlement): { x: number; y: number } | null
 }
 
 /**
- * 警鐘を鳴らす（設計書 §33）：柵・門・家が破られた時、柵の内に敵が入った時。鐘つき（いなければ見張り）が鳴らす。
+ * 警鐘を鳴らす（設計書 §35）：柵・門・家が破られた時、柵の内に敵が入った時。鐘つき（いなければ見張り）が鳴らす。
  * 夜番と騎士は破れ目へ駆けつけ、近くの家の子ども・老人は聖堂へ移る。鳴っている間は、駆けつける所を新しい破れ目に移す。
  */
 export function raise(g: Game, s: Settlement, x: number, y: number): void {
@@ -285,13 +285,13 @@ export function raise(g: Game, s: Settlement, x: number, y: number): void {
   const ringer = g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15);
   if (ringer) { ringer.sayText = g.rng.pick(ALARM_LINES); ringer.sayT = 4; }
   g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で'}警鐘が鳴った。夜番が破れ目へ駆けつける。`, 'bad');
-  // 破れ目の近くの家にいる子ども・老人を、聖堂へ移す。
+  // 破れ目の近くの家にいる子どもを、聖堂へ移す（白髪の人は体が衰えないので移さない。§33）。
   if (ch && isStanding(ch)) {
     for (const b of g.bOf(s)) {
       if (b === ch || b.type !== 'house' || !b.occupants.length || dist(b.x, b.y, x, y) > ALARM_SHELTER_R) continue;
       for (const id of [...b.occupants]) {
         const r = g.resident(id);
-        if (!r || !(r.age < 15 || r.age >= 60)) continue;
+        if (!r || r.age >= 15) continue;
         g.watchMove.push({ rid: r.id, to: ch.id });
       }
     }

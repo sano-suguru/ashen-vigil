@@ -1,9 +1,9 @@
-// 暦（設計書 §27）：一年はひとつの季節。四つの年が巡り、紀年は「大崩れから◯年」。年の出来事の名前・集落の数え方。
+// 暦（設計書 §27・§33）：一年は春夏秋冬の四季で、季節は 5 日。紀年は「大崩れから◯年」。年の出来事の名前・集落の数え方。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
-import { eraOf, eraText, eraYearName, yearName, calendarText, setSeasonPlan, seasonStart } from '../../src/game/time';
+import { eraOf, eraText, seasonName, calendarText, setSeasonPlan, seasonStart, yearStart, dayOf, seasonDays, dayArc, phaseName } from '../../src/game/time';
 import { yearTitle, yearLabel, settlementAge, bornEra } from '../../src/game/calendar';
-import { whenText, townYearName, townEra, loreRecords, kanjiNum } from '../../src/world/history';
+import { whenText, townEra, loreRecords, kanjiNum, townLabel } from '../../src/world/history';
 import * as Npc from '../../src/game/npc';
 import * as Places from '../../src/game/settlement';
 import * as Residents from '../../src/game/residents';
@@ -12,16 +12,25 @@ import * as Birth from '../../src/game/birth';
 import * as Review from '../../src/game/review';
 import { newGame, reload, noRaids, addAdults, jumpToDawn, jumpToDusk, nearestRuin, breakAltar } from '../helpers/game';
 
-describe('紀年と年の名前（§27）', () => {
-  test('世界の一日目は「大崩れから（歴史の◯年前）年」の芽吹きの年。二日ごとに年が変わり、四つの年が巡る', () => {
+describe('紀年と季節（§27・§33）', () => {
+  test('世界の一日目は「大崩れから（歴史の◯年前）年」の春。季節は 5 日で、四季で一年（20 日）', () => {
     const g = newGame();
     const base = g.world.history.yearsAgo;
     expect(eraOf(1)).toBe(base);
-    expect(calendarText(1)).toBe(`大崩れから${base}年・芽吹きの年`);
-    expect([1, 3, 5, 7, 9].map(yearName)).toEqual(['芽吹きの年', '灼けの年', '実りの年', '凍ての年', '芽吹きの年']);
-    expect([1, 2, 3, 9].map(eraOf)).toEqual([base, base, base + 1, base + 4]);
-    expect(eraYearName(base + 6)).toBe('実りの年');
-    expect(eraYearName(base - 1)).toBe('凍ての年');
+    expect(calendarText(1)).toBe(`大崩れから${base}年・春`);
+    expect([1, 6, 11, 16, 21].map(seasonName)).toEqual(['春', '夏', '秋', '冬', '春']);
+    expect([1, 20, 21, 41].map(eraOf)).toEqual([base, base, base + 1, base + 2]);
+    expect([1, 6, 21].map(yearStart)).toEqual([true, false, true]);
+    expect([1, 5, 6].map(dayOf)).toEqual([1, 5, 1]);
+    expect(seasonDays(1)).toBe(5);
+  });
+
+  test('一日のうちの位置は、日の弧（昼と夜それぞれ 0〜1）と時間帯の名前で表す', () => {
+    const g = newGame();
+    expect(dayArc(g.clock)).toEqual({ night: false, at: 0 });
+    jumpToDusk(g);
+    expect(dayArc(g.clock).night).toBe(true);
+    expect(typeof phaseName(g.clock)).toBe('string');
   });
 
   test('疫病が始まった年は「大崩れの年」、それより前は「大崩れの◯年前」', () => {
@@ -30,41 +39,39 @@ describe('紀年と年の名前（§27）', () => {
     expect(eraText(-5)).toBe('大崩れの5年前');
   });
 
-  test('長い冬の世界では、凍ての年が三日続く', () => {
+  test('長い冬の世界では、冬が 8 日続く', () => {
     const g = newGame();
-    setSeasonPlan([2, 2, 2, 3]);
+    setSeasonPlan([5, 5, 5, 8]);
     const base = g.world.history.yearsAgo;
-    expect([7, 8, 9].map(yearName)).toEqual(['凍ての年', '凍ての年', '凍ての年']);
-    expect(yearName(10)).toBe('芽吹きの年');
-    expect(eraOf(10)).toBe(base + 4);
-    expect(seasonStart(10)).toBe(true);
-    setSeasonPlan([2, 2, 2, 2]);
+    expect([16, 20, 23].map(seasonName)).toEqual(['冬', '冬', '冬']);
+    expect(seasonDays(16)).toBe(8);
+    expect(seasonName(24)).toBe('春');
+    expect(eraOf(24)).toBe(base + 1);
+    expect(seasonStart(24)).toBe(true);
+    setSeasonPlan([5, 5, 5, 5]);
   });
 
-  test('年が変わると、皆が一つ年を取り、記録に「大崩れから◯年、灼けの年が来た」と残る', () => {
+  test('季節が変わると記録に残り、年が変わると皆が一つ年を取って「大崩れから◯年、春が来た」と残る', () => {
     const g = newGame();
     noRaids(g);
     const r = g.residents.find((o) => o.alive)!;
     const age = r.age;
-    jumpToDawn(g);
-    jumpToDawn(g);
-    expect(g.clock.day).toBe(3);
+    while (g.clock.day < 6) jumpToDawn(g);
+    expect(r.age).toBe(age);
+    expect(g.chronicle.some((e) => e.text.startsWith('夏が来た。'))).toBe(true);
+    while (g.clock.day < 21) jumpToDawn(g);
     expect(r.age).toBe(age + 1);
-    expect(g.chronicle.some((e) => e.text.startsWith(`大崩れから${g.world.history.yearsAgo + 1}年、灼けの年が来た。`))).toBe(true);
+    expect(g.chronicle.some((e) => e.text.startsWith(`大崩れから${g.world.history.yearsAgo + 1}年、春が来た。`))).toBe(true);
   });
 });
 
 describe('始まる前の歴史の年（§27）', () => {
-  test('町が落ちた年の名前は年から決まり、最後の町は始まりの前の凍ての年に落ちた', () => {
+  test('町が落ちた年は紀年で語られ、最後の町は始まりの前の年に落ちた', () => {
     const g = newGame();
     const h = g.world.history;
     const home = h.towns.find((t) => t.home)!;
     expect(townEra(home)).toBe(h.yearsAgo - 1);
-    expect(townYearName(h, home)).toBe('凍ての年');
-    for (const t of h.towns) {
-      expect(townYearName(h, t)).toBe(eraYearName(townEra(t)));
-      expect(whenText(h, t)).toContain(townYearName(h, t));
-    }
+    for (const t of h.towns) expect(whenText(h, t)).toBe(eraText(townEra(t), kanjiNum));
     const t = h.towns.find((o) => !o.home)!;
     expect(loreRecords(h).find((o) => o.id === `town:${t.id}`)!.text).toContain(whenText(h, t));
   });
@@ -78,19 +85,21 @@ describe('年の出来事の名前（§27）', () => {
     g.markYear(3, '黒沢が開かれた');
     g.markYear(3, '石丘が開かれた', g.clock.day + 1);
     expect(yearTitle(g, era)).toBeUndefined();
-    g.clock.day += 2;
+    g.clock.day += 20;
     expect(yearTitle(g, era)).toBe('黒沢が開かれた');
     g.markYear(1, '黒沢が落ちた', g.clock.day - 1);
     expect(yearTitle(g, era)).toBe('黒沢が落ちた');
-    expect(yearLabel(g, era)).toBe(`${eraText(era)}・${eraYearName(era)}――黒沢が落ちた年`);
+    expect(yearLabel(g, era)).toBe(`${eraText(era)}――黒沢が落ちた年`);
     expect(yearTitle(g, era + 1)).toBeUndefined();
   });
 
-  test('始まる前の年は、その年に落ちた町で呼ばれる', () => {
+  test('始まる前の年は、その年に落ちた町で呼ばれる（人の名と分かれるよう、町の種類を添える）', () => {
     const g = newGame();
     const t = g.world.history.towns.find((o) => !o.home)!;
     const first = g.world.history.towns.filter((o) => o.year === t.year).sort((a, b) => a.order - b.order)[0];
-    expect(yearTitle(g, townEra(t))).toBe(`${first.name}が落ちた`);
+    expect(yearTitle(g, townEra(t))).toBe(`${townLabel(first)}が落ちた`);
+    expect(townLabel(first)).not.toBe(first.name);
+    expect(townLabel(first).startsWith(first.name)).toBe(true);
   });
 
   test('集落が落ちる・祭壇が砕かれる・集落が開かれる・騎士が永く倒れると、年の名前の候補が残る', () => {
@@ -128,7 +137,7 @@ describe('年の出来事の名前（§27）', () => {
     g.markYear(2, '黒い井戸の祭壇が砕かれた');
     const g2 = reload(g);
     expect(g2.yearMarks).toEqual(g.yearMarks);
-    expect(calendarText(g2.clock.day)).toContain('芽吹きの年');
+    expect(calendarText(g2.clock.day)).toContain('春');
   });
 });
 
@@ -139,10 +148,12 @@ describe('集落の数え方（§27）', () => {
     const home = g.home;
     expect(settlementAge(g, home)).toBe('今年開かれた');
     g.clock.day += 10;
+    expect(settlementAge(g, home)).toBe('今年開かれた');
+    g.clock.day += 90;
     expect(settlementAge(g, home)).toBe('開かれて五年');
-    g.clock.day += 26;
+    g.clock.day += 260;
     expect(settlementAge(g, home)).toBe('開かれて十八年');
-    g.clock.day -= 26;
+    g.clock.day -= 260;
     const camp = g.settlements[2] ?? g.settlements[1];
     Places.fall(g, camp);
     expect(settlementAge(g, camp)).toBe(`開かれて${kanjiNum(eraOf(g.clock.day) - eraOf(camp.foundedDay))}年で落ちた`);
@@ -158,9 +169,9 @@ describe('生まれた年（§27）', () => {
     const r = Hero.heroOf(g)!;
     expect(bornEra(g, r)).toBe(eraOf(g.clock.day) - Math.floor(r.age));
     const scene = Birth.birthScene(g, r);
-    expect(scene.lines[0]).toContain(`いまから十年前、${eraText(bornEra(g, r), kanjiNum)}`);
+    expect(scene.lines[0]).toContain(`いまから${kanjiNum(Math.floor(r.age))}年前、${eraText(bornEra(g, r), kanjiNum)}`);
     const rv = Review.review(g, r);
-    expect(rv.born).toContain(eraYearName(bornEra(g, r)));
+    expect(rv.born).toContain(eraText(bornEra(g, r), kanjiNum));
     expect(rv.born.endsWith('に生まれた。')).toBe(true);
   });
 });

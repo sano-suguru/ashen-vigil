@@ -187,7 +187,7 @@ export function legacyStory(rec: PersonRecord): string {
 
 /** 記録の人を住民の形にする。 */
 export function residentFrom(g: Game, rec: PersonRecord, x: number, y: number): Resident {
-  const r = g.makeResident(-1, rec.sex, Math.max(15, Math.min(70, rec.age)), rec.job === 'none' ? 'gatherer' : rec.job, 'wanderer', x, y, rec.name);
+  const r = g.makeResident(-1, rec.sex, Math.max(15, Math.min(37, rec.age)), rec.job === 'none' ? 'gatherer' : rec.job, 'wanderer', x, y, rec.name);
   r.house = rec.house;
   r.look = { ...r.look, hair: wrapN(rec.look.hair, LOOK_COUNTS.hair), skin: wrapN(rec.look.skin, LOOK_COUNTS.skin), cloth: wrapN(rec.look.cloth, LOOK_COUNTS.cloth) };
   r.legacy = rec;
@@ -288,7 +288,7 @@ export function memoryLines(g: Game, s: Settlement | undefined, speaker?: Reside
   // 同じ集落で亡くなった人（最近の）。
   const dead = g.residents.filter((r) => !r.alive && (r.restSid === s.id || r.sid === s.id) && (r.deathDay ?? 0) >= day - 8).slice(-4);
   for (const r of dead) {
-    const key = r.age < 15 ? 'none' : r.age >= 60 ? 'elder' : r.job;
+    const key = r.age < 15 ? 'none' : r.greyDay != null ? 'elder' : r.job;
     out.push(`${r.name}が死んでから、${EMPTY_AFTER[key] ?? '何かが足りない'}。`);
     if (r.rest === 'buried') out.push(`${r.name}の墓に、今朝も誰かが花を置いていた。`);
     if (r.rest === 'burned') out.push(`灰の碑に${r.name}の名が増えた。刻む音が、まだ耳に残ってる。`);

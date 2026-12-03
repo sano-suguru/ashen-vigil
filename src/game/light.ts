@@ -81,7 +81,7 @@ export function lightSources(g: Game): LightSource[] {
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !near(r.x, r.y)) continue;
     if (r.trip) continue;
-    // 見張りと、夜の夜番（§33）は松明を持つ。高い所に上がっていれば、そこで灯る。
+    // 見張りと、夜の夜番（§35）は松明を持つ。高い所に上がっていれば、そこで灯る。
     if (r.job === 'watchman' || (g.night && onWatch(g, r))) {
       const p = poseOf(g, r);
       out.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true });

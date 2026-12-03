@@ -315,7 +315,7 @@ export function onDawn(g: Game): void {
 }
 
 function canLeave(g: Game, s: Settlement, r: Resident): boolean {
-  if (r.age < 15 || r.age > 45 || r.trip || r.inside != null && g.night || r.id === g.heroRid) return false;
+  if (r.age < 15 || r.greyDay != null || r.trip || r.inside != null && g.night || r.id === g.heroRid) return false;
   const adults = g.rOf(s).filter((o) => o.age >= 15);
   // 欠かせない役目の最後の一人は残る。
   for (const j of ['priest', 'carpenter'] as const) if (r.job === j && adults.filter((o) => o.job === j).length <= 1) return false;

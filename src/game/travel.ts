@@ -12,7 +12,7 @@ import { housingCapacity, tier } from './village';
 import { isStanding } from './buildings';
 import * as Residents from './residents';
 import type { Job } from '../art/kinds';
-import { wandererStory, type Town } from '../world/history';
+import { wandererStory, townLabel, type Town } from '../world/history';
 import * as Records from './records';
 import * as Hero from './hero';
 import * as Jobs from './jobs';
@@ -312,7 +312,7 @@ function makeWanderer(g: Game, x: number, y: number, minAge: number, maxAge: num
   const job = town && g.rng.chance(0.6) ? byKind[town.kind] ?? g.rng.pick(jobs) : g.rng.pick(jobs);
   const r = g.makeResident(-1, g.rng.chance(0.5) ? 'm' : 'f', g.rng.int(minAge, maxAge), job, 'wanderer', x, y);
   // 滅んだ町の生まれは、半分ほどがその町の名で呼ばれる（§32）。
-  if (town) Kin.fromTown(g, r, town.name, 0.5);
+  if (town) Kin.fromTown(g, r, townLabel(town), 0.5);
   // 身の上：半分ほどは、遊んでいる間に起きたことから（設計書 §19）。残りは始まる前の歴史から。
   const ev = story ?? (g.rng.chance(0.5) ? Records.eventStory(g) : null);
   if (ev) {
@@ -339,7 +339,7 @@ export function spawnWanderer(g: Game): Resident | null {
     if (g.settlements.some((s) => !s.fallen && dist(s.x, s.y, x, y) < RING_R + 200)) continue;
     // 行き先の集落へ歩いて行ける所に生む（川向こうの、渡れない側には生まない）。
     if (!sameLand(g.world, x, y, to.x, to.y)) continue;
-    const r = makeWanderer(g, x, y, 17, 50);
+    const r = makeWanderer(g, x, y, 17, 37);
     // 呪われた流れ者（傷を隠して門に来る。設計書 §28）。
     Werewolf.maybeCursedWanderer(g, r);
     r.trip = { kind: 'wanderer', from: -1, to: to.id, tx: to.x, ty: to.y, day: g.clock.day };
@@ -354,7 +354,7 @@ export function spawnWanderer(g: Game): Resident | null {
 /** 経路の上を進む（経路は通れる升目をつなぐので、当たり判定なしでたどる）。着いたら true。 */
 function advance(g: Game, r: Resident, dt: number): boolean {
   const t = r.trip!;
-  let budget = SPEED * dt * (r.age >= 60 ? 0.75 : r.age < 15 ? 0.9 : 1);
+  let budget = SPEED * dt * (r.age < 15 ? 0.9 : 1);
   let moved = false;
   while (budget > 0.01) {
     let px: number, py: number;
@@ -709,7 +709,7 @@ export function spawnToRuin(g: Game, rec?: PersonRecord): Resident | null {
   const spot = edgeSpot(g, target, 900);
   if (!spot) return null;
   const s = pickRuin(g, spot.x, spot.y) ?? target;
-  const r = rec ? Records.residentFrom(g, rec, spot.x, spot.y) : makeWanderer(g, spot.x, spot.y, 17, 50, g.rng.chance(0.5) ? ruinStory(g) : undefined);
+  const r = rec ? Records.residentFrom(g, rec, spot.x, spot.y) : makeWanderer(g, spot.x, spot.y, 17, 37, g.rng.chance(0.5) ? ruinStory(g) : undefined);
   toRuin(g, r, s);
   if (rec) g.addLog(`遠い土地から、${r.name}という${JOB_NAMES[r.job] || '流れ者'}が、${s.name}の跡へ向かってくる。`, 'info', true);
   else if (dist(spot.x, spot.y, g.body.x, g.body.y) < DETAIL_NEAR * 2) g.addLog(`地図の外から、流れ者の${r.name}が${s.name}の跡へ歩いてくる。`, 'info');
@@ -776,7 +776,7 @@ export function drifter(g: Game): Resident {
   const ruins = ruinsOf(g).sort((a, b) => dist(a.x, a.y, k.x, k.y) - dist(b.x, b.y, k.x, k.y));
   const s = ruins[0];
   const spot = (s && edgeSpot(g, s, 520)) ?? { x: k.x, y: k.y };
-  const r = makeWanderer(g, spot.x, spot.y, 18, 40, ruinStory(g));
+  const r = makeWanderer(g, spot.x, spot.y, 18, 37, ruinStory(g));
   r.sid = -1;
   g.note(r, `地図の外から、${s ? s.name + 'の跡の近くへ' : '滅びた土地へ'}ひとりで流れ着いた。`);
   g.residentsChanged();

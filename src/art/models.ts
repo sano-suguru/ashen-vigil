@@ -1371,7 +1371,7 @@ function stonewall(v = 0): VoxelModel {
   return m;
 }
 
-/** 石壁の内側に沿って上る石段（一枚おきの石壁に付く。設計書 §33）。+x へ上り、端で壁の上の通路の高さになる。 */
+/** 石壁の内側に沿って上る石段（一枚おきの石壁に付く。設計書 §35）。+x へ上り、端で壁の上の通路の高さになる。 */
 function wallStair(): VoxelModel {
   const m = new VoxelModel(16, 3, 16);
   const S = 611;
@@ -1504,7 +1504,7 @@ function watchtower(): VoxelModel {
   for (const [x, y] of [[7, 1], [8, 1], [1, 7], [1, 8], [14, 7], [14, 8]]) for (let z = pz + 3; z <= pz + 4; z++) m.put(x, y, z, 0);
   // 南面は梯子の口
   for (let x = 6; x <= 9; x++) for (let z = pz + 1; z <= pz + 3; z++) m.put(x, 14, z, 0);
-  // 屋根はない（夜に台の上の射手が見えるように。設計書 §33）。警鐘は、梯子の口の脇に立てた柱から腕木で吊る。
+  // 屋根はない（夜に台の上の射手が見えるように。設計書 §35）。警鐘は、梯子の口の脇に立てた柱から腕木で吊る。
   m.box(12, 13, pz + 1, 12, 13, pz + 11, C.timber[0]);
   m.box(9, 13, pz + 11, 12, 13, pz + 11, C.timber[1]);
   m.box(10, 13, pz + 9, 10, 13, pz + 10, C.iron);

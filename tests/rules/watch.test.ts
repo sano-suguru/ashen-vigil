@@ -1,4 +1,4 @@
-// 住民の夜の守り（設計書 §33）：夜番の割り当てと交代、見張り台・石段から登って弓で射る、警鐘、大工の継ぎはぎ、夜番の朝。
+// 住民の夜の守り（設計書 §35）：夜番の割り当てと交代、見張り台・石段から登って弓で射る、警鐘、大工の継ぎはぎ、夜番の朝。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, Resident, Settlement } from '../../src/game/types';
@@ -39,7 +39,7 @@ function setDuty(g: Game, s: Settlement, rs: Resident[]): void {
   g.watchDuty.set(s.id, { day: g.clock.day, rids: rs.map((r) => r.id) });
 }
 
-describe('夜番の割り当て（§33）', () => {
+describe('夜番の割り当て（§35）', () => {
   test('柵の村では、輪の段に応じた数から見張りを引いた数の大人が夜番に立つ', () => {
     const g = newGame();
     const s = village(g);
@@ -63,12 +63,12 @@ describe('夜番の割り当て（§33）', () => {
     for (const id of second) expect(first).not.toContain(id);
   });
 
-  test('子ども・老人・感染した人・見張りは夜番に立たない', () => {
+  test('子ども・感染した人・見張りは夜番に立たない。白髪の人は立つ（§33：老いても体は衰えない）', () => {
     const g = newGame();
     const s = village(g);
     const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
     expect(Watch.canWatch(g, { ...r, age: 12 })).toBe(false);
-    expect(Watch.canWatch(g, { ...r, age: 64 })).toBe(false);
+    expect(Watch.canWatch(g, { ...r, age: 40, greyDay: 1 })).toBe(true);
     expect(Watch.canWatch(g, { ...r, infectedDay: 1 })).toBe(false);
     expect(Watch.canWatch(g, { ...r, job: 'watchman' })).toBe(false);
   });
@@ -94,7 +94,7 @@ function dummy(g: Game, at: { x: number; y: number }): Game['undead'][number] {
   return u;
 }
 
-describe('高い所から（§33）', () => {
+describe('高い所から（§35）', () => {
   test('見張り台は柵の内側にぴったり接して建ち、梯子は集落の真ん中を向く', () => {
     const g = newGame();
     const s = village(g);
@@ -220,7 +220,7 @@ function standXY(g: Game, p: { x: number; y: number }): [number, number] {
   return [c.x, c.y];
 }
 
-describe('矢と石（§33）', () => {
+describe('矢と石（§35）', () => {
   test('射るたびに集落の矢が一本ずつ減る', () => {
     const g = newGame();
     const s = village(g);
@@ -287,7 +287,7 @@ describe('矢と石（§33）', () => {
   });
 });
 
-describe('高い所にいる者を襲う敵（§33）', () => {
+describe('高い所にいる者を襲う敵（§35）', () => {
   /** 見張り台の上に立った夜番。 */
   function perched(g: Game): { s: Settlement; r: Resident } {
     const s = village(g);
@@ -324,7 +324,7 @@ describe('高い所にいる者を襲う敵（§33）', () => {
   });
 });
 
-describe('警鐘（§33）', () => {
+describe('警鐘（§35）', () => {
   test('夜に柵が破られると警鐘が鳴り、夜番は破れ目へ駆けつけ、近くの家の子どもは聖堂へ移る', () => {
     const g = newGame();
     const s = village(g);
@@ -362,7 +362,7 @@ describe('警鐘（§33）', () => {
   });
 });
 
-describe('大工の継ぎはぎと、夜番の朝（§33）', () => {
+describe('大工の継ぎはぎと、夜番の朝（§35）', () => {
   test('夜番の大工は、傷んだ柵を内側から直し、木材を使う', () => {
     const g = newGame();
     const s = village(g);

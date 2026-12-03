@@ -42,11 +42,12 @@ describe('技の育ち方（§26 E）', () => {
     expect(Skills.skill(a, 'build')).toBeCloseTo(Skills.skill(b, 'build'), 5);
   });
 
-  test('子どもは伸びやすく、老いると伸びにくい。職業と生まれで伸びやすい技・伸びにくい技がある', () => {
+  test('子どもは伸びやすい。老いても伸びにくくはならない（§33 の 18）。職業と生まれで伸びやすい技・伸びにくい技がある', () => {
     const g = newGame();
-    const child = fresh(g, 'none', 10), adult = fresh(g, 'none', 30), elder = fresh(g, 'none', 60);
+    const child = fresh(g, 'none', 10), adult = fresh(g, 'none', 30), old = fresh(g, 'none', 41);
+    old.greyDay = g.clock.day;
     expect(Skills.aptitude(child, 'farm')).toBeGreaterThan(Skills.aptitude(adult, 'farm'));
-    expect(Skills.aptitude(elder, 'farm')).toBeLessThan(Skills.aptitude(adult, 'farm'));
+    expect(Skills.aptitude(old, 'farm')).toBe(Skills.aptitude(adult, 'farm'));
     const smith = fresh(g, 'blacksmith');
     expect(Skills.aptitude(smith, 'smith')).toBeGreaterThan(Skills.aptitude(smith, 'talk'));
     smith.birth = 'apprentice';

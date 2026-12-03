@@ -1,6 +1,7 @@
 // 人生の節目と小さな出来事（設計書 §26 K）。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
+import type { Resident } from '../../src/game/types';
 import * as Hero from '../../src/game/hero';
 import * as Events from '../../src/game/events';
 import * as Milestones from '../../src/game/milestones';
@@ -14,6 +15,19 @@ function commoner(birth: 'farmer' | 'apprentice' = 'farmer'): Game {
   noRaids(g);
   toDay(g);
   return g;
+}
+
+/** 主人公の生きている親（大人で始まる人生では親がもう亡くなっていることがあるので、いなければ同じ家に加える）。 */
+function livingParent(g: Game): Resident {
+  const r = Hero.heroOf(g)!;
+  const p = r.parents.map((id) => g.resident(id)).find((o) => o?.alive);
+  if (p) return p;
+  const m = g.makeResident(r.sid, 'f', Math.min(39, Math.floor(r.age) + 18), 'farmer', 'founder', r.x, r.y);
+  m.children.push(r.id);
+  r.parents = [r.parents[0], m.id];
+  m.homeId = r.homeId;
+  g.residentsChanged();
+  return m;
 }
 
 describe('年齢の問い（§26 K1）', () => {
@@ -67,7 +81,7 @@ describe('感染した家族を匿うか（§26 K2）', () => {
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
     s.stock.herb = 0;
-    const mom = r.parents.map((id) => g.resident(id)).find((p) => p?.alive)!;
+    const mom = livingParent(g);
     Funeral.infect(g, mom);
     const other = g.rOf(s).find((o) => o !== r && o !== mom && !Events.isFamilyOf(g, r, o) && o.age >= 15)!;
     Funeral.infect(g, other);
@@ -83,7 +97,7 @@ describe('感染した家族を匿うか（§26 K2）', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
-    const mom = r.parents.map((id) => g.resident(id)).find((p) => p?.alive)!;
+    const mom = livingParent(g);
     Funeral.infect(g, mom);
     Events.exile(g, mom);
     run(g, 0.1);
@@ -92,8 +106,7 @@ describe('感染した家族を匿うか（§26 K2）', () => {
     expect(mom.alive ? mom.exiled : 1).not.toBeUndefined();
     // 匿う：何日かのうちに、同じ家の誰かに移る。
     const g2 = commoner();
-    const r2 = Hero.heroOf(g2)!;
-    const m2 = r2.parents.map((id) => g2.resident(id)).find((p) => p?.alive)!;
+    const m2 = livingParent(g2);
     Funeral.infect(g2, m2);
     m2.hidden = true;
     let spread = false;

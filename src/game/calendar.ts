@@ -1,11 +1,11 @@
-// 暦（設計書 §27）。一年はひとつの季節で、芽吹き・灼け・実り・凍ての四つの年が巡る。紀年は「大崩れから◯年」。
+// 暦（設計書 §27・§33）。一年は春夏秋冬の四季。紀年は「大崩れから◯年」。
 //   - 年の名前：その年に起きたいちばん大きな出来事で、年に名前を付ける（「灰原村が落ちた年」）。終わった年だけ。
 //   - 集落の数え方：画面上部の紀年とは別に、集落ごとに「開かれて◯年」を文の中で言う。
 // 日と季節の計算そのものは time.ts。ここは Game（出来事・歴史・集落）を見て言葉を作る。
 import type { Game } from './game';
 import type { Resident, Settlement } from './types';
-import { eraOf, eraText, eraYearName } from './time';
-import { kanjiNum } from '../world/history';
+import { eraOf, eraText } from './time';
+import { kanjiNum, townLabel } from '../world/history';
 
 /** その年の出来事の名前（「灰原村が落ちた」）。まだ終わっていない年と、何も起きなかった年は undefined。 */
 export function yearTitle(g: Game, era: number): string | undefined {
@@ -19,15 +19,15 @@ export function yearTitle(g: Game, era: number): string | undefined {
   // 始まる前の歴史の年：その年に落ちた町（落ちた順の早い物）。歴史の「大崩れの◯年目」は満の紀年の一つ後。
   if (era < eraOf(1)) {
     const t = g.world.history.towns.filter((o) => o.year - 1 === era).sort((a, b) => a.order - b.order)[0];
-    if (t) return `${t.name}が落ちた`;
+    if (t) return `${townLabel(t)}が落ちた`;
   }
   return undefined;
 }
 
-/** 紀年・年の名前・出来事の名前（「大崩れから二年、凍ての年――灰原村が落ちた年」）。num は数字の書き方。 */
-export function yearLabel(g: Game, era: number, num: (n: number) => string = String, sep = '・'): string {
+/** 紀年と出来事の名前（「大崩れから二年――灰原村が落ちた年」）。num は数字の書き方。 */
+export function yearLabel(g: Game, era: number, num: (n: number) => string = String): string {
   const title = yearTitle(g, era);
-  return `${eraText(era, num)}${sep}${eraYearName(era)}${title ? `――${title}年` : ''}`;
+  return `${eraText(era, num)}${title ? `――${title}年` : ''}`;
 }
 
 /** その人の生まれた年の紀年。年を取るのは年が変わる時だけなので、いまの年齢から逆に数える。 */

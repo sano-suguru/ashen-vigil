@@ -1,4 +1,5 @@
 // 世界の性格（設計書 §16・§17）。世界ごとに一つ（3 割の見込みで二つ）引く。
+import { DAYS_PER_SEASON, LONG_WINTER_DAYS } from '../game/constants';
 // 性格は地形づくりの最初に効かせ、土地の広さと数字の両方を変える（§15 の 1・5：原因から結果を作る）。
 import type { Rng } from '../core/rng';
 
@@ -63,11 +64,11 @@ export function modsOf(traits: TraitId[]): WorldMods {
   const m: WorldMods = {
     highShare: 0, swampShare: 0, ashShare: 0, forestShare: 0, rivers: 2, battleR: 430, graves: 4,
     raidMul: 1, largeMul: 1, wraithMul: 1, skeletonMul: 1, earlyWraith: 0, earlySkeleton: 0,
-    farmMul: 1, animalMul: 1, fogMul: 1, wandererMul: 1, startSpread: 1, scrapMul: 1, winterDays: 2, ashAlways: false, fords: 7,
+    farmMul: 1, animalMul: 1, fogMul: 1, wandererMul: 1, startSpread: 1, scrapMul: 1, winterDays: DAYS_PER_SEASON, ashAlways: false, fords: 7,
   };
   for (const t of traits) {
     switch (t) {
-      case 'longwinter': m.highShare += 0.08; m.winterDays = 3; break;
+      case 'longwinter': m.highShare += 0.08; m.winterDays = LONG_WINTER_DAYS; break;
       case 'fog': m.swampShare += 0.07; m.fogMul *= 1.6; m.wraithMul *= 1.3; break;
       case 'wraiths': m.wraithMul *= 2; m.earlyWraith = 3; break;
       case 'rich': m.farmMul *= 1.3; m.animalMul *= 1.5; m.raidMul *= 1.2; m.graves = 6; break;

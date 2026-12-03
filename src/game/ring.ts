@@ -34,7 +34,7 @@ export function wallLv(b: Building, s: Settlement): number {
   return b.ringLv ?? ringLv(s);
 }
 
-/** 見張り台の真ん中から柵の線までの距離（柵の内側にぴったり接して建てる。設計書 §33）。 */
+/** 見張り台の真ん中から柵の線までの距離（柵の内側にぴったり接して建てる。設計書 §35）。 */
 export const TOWER_INSET = 28;
 
 /** 今の輪に接した見張り台か（輪を広げた後の古い見張り台は、灯りとして残るだけ）。 */

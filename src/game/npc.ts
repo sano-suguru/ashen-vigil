@@ -41,7 +41,7 @@ export function create(g: Game, s: Settlement, from?: Resident, gear?: Gear): Np
   let r = from;
   if (!r) {
     const rng = new Rng((g.world.seed ^ 0x3c6ef372) + g.npcs.length * 977);
-    r = g.makeResident(s.id, rng.chance(0.7) ? 'm' : 'f', rng.int(24, 40), 'knight', 'founder', s.x, s.y, name, rng);
+    r = g.makeResident(s.id, rng.chance(0.7) ? 'm' : 'f', rng.int(22, 35), 'knight', 'founder', s.x, s.y, name, rng);
     g.note(r, `${s.name}の聖堂で誓いを立てた騎士。誓う前のことは、ほとんど語らない。`);
     r.skills = { ...r.skills, fight: rng.int(25, 40) };
   }
@@ -473,7 +473,7 @@ export function update(g: Game, dt: number): void {
         continue;
       }
     }
-    // 警鐘が鳴っていれば、破れ目へ駆けつける（§33）。
+    // 警鐘が鳴っていれば、破れ目へ駆けつける（§35）。
     const alarm = night ? Watch.alarmOf(g, s) : null;
     if (alarm) { walk(g, n, alarm.x, alarm.y, dt, 20); continue; }
     // 聖堂の前で番をする。
@@ -533,7 +533,7 @@ export function ritual(g: Game): void {
     if (g.clock.day - since < 2) continue;
     const pop = g.rOf(s).length;
     if (pop < 6) continue;
-    const cands = g.rOf(s).filter((r) => r.age >= 18 && r.age <= 45 && r.id !== g.heroRid && r.job !== 'knight' && !swearerBlocker(g, r))
+    const cands = g.rOf(s).filter((r) => r.age >= 18 && r.age <= 36 && r.greyDay == null && r.id !== g.heroRid && r.job !== 'knight' && !swearerBlocker(g, r))
       .sort((a, b) => skillOf(b, 'fight') - skillOf(a, 'fight'));
     const r = cands[0];
     if (!r || skillOf(r, 'fight') < 30 && r.job !== 'watchman') continue;
