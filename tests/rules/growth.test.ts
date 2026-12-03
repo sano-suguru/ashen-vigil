@@ -67,6 +67,25 @@ describe('木は切り株から生えて育つ', () => {
     expect(q.variant).toBe(2);
     expect(q.amount).toBe(0);
   });
+  test('生え直して育ちきった木を住民が切ると、読み込んでも切り株のまま', () => {
+    const g = newGame();
+    const i = farTree(g);
+    const p = g.world.props[i];
+    p.grow = 1;
+    p.variant = 1;
+    p.kind = 'stump'; // 住民が切った時と同じ（grow は残る）
+    p.amount = 0;
+    const b = reload(g);
+    expect(b.world.props[i].kind).toBe('stump');
+  });
+
+  test('建物の上・生きている集落の柵の輪の内では、切り株から若木が生えない', () => {
+    const g = newGame();
+    g.world.props.push({ kind: 'stump', variant: 0, x: g.home.x + 20, y: g.home.y + 40, r: 4, amount: 0 });
+    const p = g.world.props[g.world.props.length - 1];
+    for (let k = 0; k < 200; k++) Growth.onDawn(g);
+    expect(p.kind).toBe('stump');
+  });
 });
 
 describe('数字で進める集落も、採った木材の分だけ木を切る', () => {

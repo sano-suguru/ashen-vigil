@@ -9,6 +9,8 @@ import { isWall, isGate } from '../../src/game/buildings';
 import * as Gate from '../../src/game/gate';
 import * as Village from '../../src/game/village';
 import { newGame, run, addAdults, noRaids, toDay } from '../helpers/game';
+import { CELL } from '../../src/game/constants';
+import { friendlyPassable } from '../../src/world/nav';
 
 const keepNight = (g: Game) => () => { for (const u of g.undead) u.burnT = 0; };
 
@@ -82,6 +84,25 @@ describe('屍馬', () => {
     expect(100 - r.hp).toBeGreaterThanOrEqual(USTATS.horse.dmg * CHARGE.dmgMul * 0.9);
     expect(r.x - x0).toBeGreaterThan(8);
     expect(r.infectedDay).toBeUndefined();
+  });
+
+  test('はね飛ばされた住民は、柵の手前で止まり、柵の向こうへは飛ばない', () => {
+    const g = newGame();
+    const u = horseFacingBody(g, 100);
+    g.body.x = g.home.x - 900;
+    // 屍馬の前に、南北に立つ柵を一枚立てる（升目の境に線が来るようにして、厚さ一升目の柵にする）。
+    const wx = Math.floor((u.x + 24) / CELL) * CELL + CELL / 2;
+    const w = g.addBuilding(g.home, 'palisade', wx, u.y, Math.PI / 2, true);
+    Village.rebuildNav(g);
+    const [r] = addAdults(g, g.home, 1);
+    r.x = wx - 9; r.y = u.y; r.task = null; r.hp = 100;
+    u.x = r.x - 6;
+    expect(friendlyPassable(g.world.nav[g.world.cellOf(r.x, r.y)])).toBe(true);
+    u.dashX = 1; u.dashY = 0; u.dashT = CHARGE.time;
+    UndeadSys.update(g, 1 / 30);
+    expect(r.hp).toBeLessThan(100);
+    expect(r.x, '柵の手前にいる').toBeLessThan(w.x);
+    expect(friendlyPassable(g.world.nav[g.world.cellOf(r.x, r.y)])).toBe(true);
   });
 
   test('突進のまま柵に突っ込むと、柵に大きな傷を与え、自分は倒れて 2.5 秒起き上がれない', () => {

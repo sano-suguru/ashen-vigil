@@ -4,7 +4,7 @@
 //   長く明るい剣（金の鍔）・凧形の盾（明るい縁・暗い赤の面・金の十字）。夜は盾の代わりに松明。
 //   背丈は飾り布まで 30（兜 24..28・肩 22・腰 15・帯 14・脚 0..12）。
 // 姿：立つ 2・歩き 4・攻撃 3（振りかぶる・横に薙ぐ＋軌跡・振り抜く）・受ける・転がる・怯む（赤み）・倒れ（仰向け）。
-import { Model, Part, laid, hsh, add, lerp3, mix, type Mat, type Ramp, type V3 } from './kit';
+import { Model, Part, laid, hsh, add, lerp3, mix, swingTrail, type Mat, type Ramp, type V3 } from './kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const IRON = 1, IRON_HI = 2, TAB = 3, CAPE = 4, PLUME = 5, GOLD = 6, BLADE = 7, BLADE_TIP = 8, SLIT = 9, RIM = 10, FIELD = 11, WOOD = 12, LEATHER = 13, RIVET = 14, BELT = 15;
@@ -43,7 +43,7 @@ interface Rig {
   sway: number;
 }
 
-function rigOf(off: Off, pose: KnPose, f: number): Rig {
+export function rigOf(off: Off, pose: KnPose, f: number): Rig {
   const r: Rig = {
     bob: 0, stride: [0, 0], lift: [0, 0],
     handR: [-4.8, 1, 13.5], sword: [-0.3, 0.42, -0.86],
@@ -85,17 +85,14 @@ function rigOf(off: Off, pose: KnPose, f: number): Rig {
   return r;
 }
 
-/** 攻撃 2 コマ目の軌跡：右の脇から、体の前を水平に左へ薙ぐ（少し下がる）。 */
+/**
+ * 攻撃 2 コマ目の軌跡：振りかぶった姿（1 コマ目）から打つ姿（2 コマ目）まで、剣先が通った跡。
+ * 前は体の前を水平に薙ぐ決まった形で、剣の動き（頭の上から前へ振り下ろす）と合っていなかった（設計書 §38）。
+ */
 export function knTrail(pose: KnPose, f: number): { p: V3; w: number }[] | null {
   if (pose !== 'attack' || f !== 1) return null;
-  const c: V3 = [0, 0.8, 15];
-  const e1 = norm([-1, 0.05, 0.18]), e2 = norm([0, 1, -0.12]);
-  const out: { p: V3; w: number }[] = [];
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24, a = t * 2.9, th = 0.7 + 2.6 * Math.sin(t * Math.PI), rr = 9.6 - th / 2;
-    out.push({ p: add(c, add(scale(e1, Math.cos(a) * rr), scale(e2, Math.sin(a) * rr))), w: th });
-  }
-  return out;
+  const a = rigOf('shield', 'attack', 0), b = rigOf('shield', 'attack', 1);
+  return swingTrail(a.handR, a.sword, b.handR, b.sword, 12.6, 3.8);
 }
 
 /** 松明の炎の根元（立体の座標）。 */

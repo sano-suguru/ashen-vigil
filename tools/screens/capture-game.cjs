@@ -152,7 +152,6 @@ async function partB(p) {
     g.body.x = kx; g.body.y = ky;
     g.body.facing = Math.atan2(z.y - ky, z.x - kx);
     g.body.action = 'attack'; g.body.actionT = 0.3; g.body.hitDone = true;
-    g.addFx({ kind: 'slash', x: kx, y: ky, z: 10, life: 0.6, angle: g.body.facing });
     g.addFx({ kind: 'blood', x: z.x, y: z.y, z: 10, life: 0.8 });
     r.cam.frame = 0.093; r.cam.fit(innerHeight); r.cam.x = kx - ox * 20; r.cam.y = ky - oy * 20;
   });

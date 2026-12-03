@@ -130,8 +130,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   out.height = H;
   const ctx = out.getContext('2d')!;
 
-  const rubble = ruin >= 0.95;
-  const keepH = rubble ? Math.max(2, Math.floor(m.h * 0.28)) : m.h;
+  const keepH = keptHeight(m, ruin);
   // 層の色（上面と側面）。ブラウザの描画を通さず、自前で 1 枚の画素列に組み立てる。
   // （層ごとの小さな canvas を書き換えて drawImage で重ねる方式は、環境によって
   //   書き換え前の古い絵が重ねられ、上の層が同じ絵の繰り返しになることがあった。）
@@ -146,22 +145,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   const od = new Uint8ClampedArray(W * H * 4), nd = new Uint8ClampedArray(W * H * 4);
   const n32 = new Uint32Array(nd.buffer);
 
-  const present = (x: number, y: number, z: number): number => {
-    if (z >= topZ || z >= keepH) return 0;
-    const v = m.vox[m.idx(x, y, z)];
-    if (!v) return 0;
-    if (ruin > 0) {
-      const hz = z / m.h;
-      if (rubble) {
-        if (hash3(x, y, z * 7 + 3) < 0.3) return 0;
-      } else {
-        // 崩れは塊で起きる。上ほど崩れやすい。
-        const n = noise3(x / 6, y / 6, z / 5, 11);
-        if (n < ruin * (0.15 + 0.75 * hz * hz) - 0.05) return 0;
-      }
-    }
-    return v;
-  };
+  const present = presence(m, ruin, topZ, keepH);
 
   // 層の画像（m.w × m.d）を、回して縦につぶし、off 画素だけ持ち上げて置く。最も近い画素を取る。
   // 画面 (X, Y) から層の座標へ：変換 [a c; b d] の逆。
@@ -374,6 +358,200 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
 }
 
 /**
+ * 昼の影の絵。ボクセルの柱ごとに、日と反対の向きへ倒した形を、焼いた絵と同じ細かさ（1 画素 ＝ ワールドの 1 単位）で地面に描く。
+ * 物の本当の足元と高さから作るので、斜めに長い壁や柵でも影が根元から離れず、見えている屋根や壁の上の面を高さに数えて伸びすぎることもない。
+ * 画素の升目は焼いた絵の升目にそろえる（影の縁と物の縁が、絵の画素の途中でずれない）。
+ * 縁の 1 画素は、根元に近い所と遠い所に分けて覚え、遠い所や曇りの日に縁をやわらげる（canvas に渡す濃さ）。
+ */
+export interface Shadow {
+  /** 縁の濃さ（根元に近い所 nearA・遠い所 farA。1 で中と同じ）で塗った影の絵。濃さが前と同じなら塗り直さない。 */
+  canvas(nearA: number, farA: number): HTMLCanvasElement;
+  /** 地面の中心が来る画素位置。 */
+  ax: number;
+  ay: number;
+}
+
+const shadows = new Map<string, Shadow>();
+// 物の絵と同じだけ持つ（隣の向きも先に作るので、少ないと見えている物の影を追い出して作り直し続ける）。
+const MAX_SHADOWS = MAX_BAKED;
+/** 先に作る影が、待ち行列に入れてよい数（物の絵を先に焼く分を残す。影は物より先に描くので、先に積まれる）。 */
+const MAX_PENDING_SHADOWS = MAX_PENDING / 2;
+/** 縁のうち、根元からこの画素数より遠い所を「遠い縁」とする。 */
+const RIM_FAR = 10;
+/** 影の画素の種類：なし・中・根元に近い縁・遠い縁。 */
+const S_NONE = 0, S_CORE = 1, S_NEAR = 2, S_FAR = 3;
+
+/**
+ * 影の絵を返す。sunIdx は日の向き（画面の上での向き。カメラの向きの刻み）を表す鍵で、(ux, uy) はその時の、高さ 1 あたりに影が地面へ伸びる量（寄せ具合 1 の画面の画素）。
+ */
+export function getShadow(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): Shadow {
+  const ai = angleIndex(angle);
+  const key = shadowKey(name, variant, ai, ruin, cut, scale, sunIdx, ux, uy);
+  let sh = shadows.get(key);
+  if (sh) {
+    shadows.delete(key);
+    shadows.set(key, sh);
+    return sh;
+  }
+  const rq = ruin >= 0.95 ? 4 : Math.min(3, Math.floor(ruin * 4));
+  const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
+  sh = buildShadow(model(name, variant, false), (ai / ANGLE_STEPS) * Math.PI * 2, rq / 4, cq / 8, scale, ux, uy);
+  shadows.set(key, sh);
+  if (shadows.size > MAX_SHADOWS) shadows.delete(shadows.keys().next().value!);
+  return sh;
+}
+
+/** 影の鍵：物の絵の鍵に、日の向きの刻みと影の伸び（長さの倍率を変えれば作り直す）を足す。雪は色だけで形を変えないので、鍵に入れない。 */
+function shadowKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): string {
+  return `${bakedKey(name, variant, ai, ruin, cut, scale).replace(/:s$/, '')}:${(sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS}:${ux.toFixed(3)}:${uy.toFixed(3)}`;
+}
+
+/** 影の絵を先に作っておく物として覚える（prefetchBaked と同じく、時間の余った時に bakeIdle で作る）。 */
+export function prefetchShadow(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): void {
+  const key = shadowKey(name, variant, angleIndex(angle), ruin, cut, scale, sunIdx, ux, uy);
+  if (shadows.has(key) || pending.has(key) || pending.size >= MAX_PENDING_SHADOWS) return;
+  pending.set(key, () => {
+    if (!shadows.has(key)) getShadow(name, variant, angle, ruin, cut, scale, sunIdx, ux, uy);
+  });
+}
+
+function buildShadow(m: VoxelModel, angle: number, ruin: number, cut: number, res: number, ux: number, uy: number): Shadow {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  const a = c * res, b = s * res * SQ, cc = -s * res, d = c * res * SQ;
+  const hw = m.w / 2, hd = m.d / 2;
+  const topZ = Math.max(1, Math.ceil(m.h * cut)), keepH = keptHeight(m, ruin);
+  const present = presence(m, ruin, topZ, keepH);
+  const zTop = Math.min(topZ, keepH);
+  // 柱の中の、ボクセルが続く区間ごとに、底の四角から上の四角まで日と反対へ掃いた形（凸の六角形）を集める。
+  const polys: number[][] = [], bases: number[][] = [];
+  let minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
+  const pts: number[] = [];
+  for (let y = 0; y < m.d; y++)
+    for (let x = 0; x < m.w; x++) {
+      let z = 0;
+      while (z < zTop) {
+        if (!present(x, y, z)) { z++; continue; }
+        const z0 = z;
+        while (z < zTop && present(x, y, z)) z++;
+        pts.length = 0;
+        for (const [X, Y] of [[x, y], [x + 1, y], [x + 1, y + 1], [x, y + 1]]) {
+          const gx = a * (X - hw) + cc * (Y - hd), gy = b * (X - hw) + d * (Y - hd);
+          for (const h of [z0, z]) {
+            const px = gx + ux * h * res, py = gy + uy * h * res;
+            pts.push(px, py);
+            minx = Math.min(minx, px); maxx = Math.max(maxx, px); miny = Math.min(miny, py); maxy = Math.max(maxy, py);
+          }
+        }
+        polys.push(hull(pts));
+        if (z0 === 0) bases.push([pts[0], pts[1], pts[4], pts[5], pts[8], pts[9], pts[12], pts[13]]);
+      }
+    }
+  if (!polys.length) { minx = maxx = miny = maxy = 0; }
+  // 焼いた絵の中心の画素位置（bake と同じ求め方）の端数にそろえ、影の画素を絵の画素と同じ升目に置く。
+  let bminx = Infinity, bminy = Infinity;
+  for (const [x, y] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) {
+    bminx = Math.min(bminx, (x * c - y * s) * res);
+    bminy = Math.min(bminy, (x * s + y * c) * res * SQ);
+  }
+  const fx = -bminx - Math.floor(-bminx), fy = -bminy - Math.floor(-bminy);
+  const ax = Math.ceil(-minx + 2 - fx) + fx, ay = Math.ceil(-miny + 2 - fy) + fy;
+  const W = Math.ceil(ax + maxx) + 2, H = Math.ceil(ay + maxy) + 2;
+  // 凸の多角形を、画素の中心が中に入る所だけ塗る（canvas に塗って読み戻すより速い）。
+  const fill = (list: number[][]): Uint8Array => {
+    const out = new Uint8Array(W * H);
+    for (const p of list) {
+      const n = p.length;
+      let y0 = Infinity, y1 = -Infinity;
+      for (let i = 1; i < n; i += 2) { y0 = Math.min(y0, p[i]); y1 = Math.max(y1, p[i]); }
+      const r0 = Math.max(0, Math.ceil(y0 + ay - 0.5)), r1 = Math.min(H - 1, Math.floor(y1 + ay - 0.5));
+      for (let r = r0; r <= r1; r++) {
+        const yc = r + 0.5 - ay;
+        let xl = Infinity, xr = -Infinity;
+        for (let i = 0; i < n; i += 2) {
+          const xa = p[i], ya = p[i + 1], xb = p[(i + 2) % n], yb = p[(i + 3) % n];
+          if ((ya <= yc && yb >= yc) || (yb <= yc && ya >= yc)) {
+            const x = ya === yb ? Math.min(xa, xb) : xa + ((yc - ya) / (yb - ya)) * (xb - xa);
+            const x2 = ya === yb ? Math.max(xa, xb) : x;
+            xl = Math.min(xl, x); xr = Math.max(xr, x2);
+          }
+        }
+        const c0 = Math.max(0, Math.ceil(xl + ax - 0.5)), c1 = Math.min(W - 1, Math.floor(xr + ax - 0.5));
+        if (c0 <= c1) out.fill(1, r * W + c0, r * W + c1 + 1);
+      }
+    }
+    return out;
+  };
+  const mask = fill(polys), base = fill(bases);
+  // 根元からの近さ（影の中を 8 方向にたどった画素数）。
+  const dist = new Int32Array(W * H).fill(1 << 30);
+  const queue = new Int32Array(W * H);
+  let qh = 0, qt = 0;
+  for (let i = 0; i < W * H; i++) if (base[i] && mask[i]) { dist[i] = 0; queue[qt++] = i; }
+  while (qh < qt) {
+    const i = queue[qh++], x = i % W, y = (i / W) | 0;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = nx + ny * W;
+        if (!mask[j] || dist[j] <= dist[i] + 1) continue;
+        dist[j] = dist[i] + 1;
+        queue[qt++] = j;
+      }
+  }
+  // 画素ごとの種類（中・根元に近い縁・遠い縁）。
+  const at = (x: number, y: number): number => (x >= 0 && y >= 0 && x < W && y < H ? mask[x + y * W] : 0);
+  const kind = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    if (!mask[i]) continue;
+    const px = i % W, py = (i / W) | 0;
+    const rim = !at(px + 1, py) || !at(px - 1, py) || !at(px, py + 1) || !at(px, py - 1);
+    kind[i] = !rim ? S_CORE : dist[i] <= RIM_FAR ? S_NEAR : S_FAR;
+  }
+  // 塗った絵は一枚だけ持ち、縁の濃さが変わった時（天気が変わった時など）だけ塗り直す。
+  let cv: HTMLCanvasElement | null = null, painted = '';
+  return {
+    canvas(nearA, farA) {
+      const qn = Math.round(Math.max(0, Math.min(1, nearA)) * 255), qf = Math.round(Math.max(0, Math.min(1, farA)) * 255);
+      const pk = `${qn}:${qf}`;
+      if (cv && painted === pk) return cv;
+      if (!cv) { cv = document.createElement('canvas'); cv.width = W; cv.height = H; }
+      const x = cv.getContext('2d')!;
+      const img = x.createImageData(W, H), o = new Uint32Array(img.data.buffer);
+      const alpha = [0, 255, qn, qf];
+      for (let i = 0; i < W * H; i++) if (kind[i] !== S_NONE) o[i] = (alpha[kind[i]] << 24) >>> 0;
+      x.putImageData(img, 0, 0);
+      painted = pk;
+      return cv;
+    },
+    ax, ay,
+  };
+}
+
+/** 点の並び（x, y, x, y, …）を囲む凸包（向きはそろえる。重ねて塗っても打ち消し合わない）。 */
+function hull(p: number[]): number[] {
+  const idx: number[] = [];
+  for (let i = 0; i < p.length; i += 2) idx.push(i);
+  idx.sort((i, j) => p[i] - p[j] || p[i + 1] - p[j + 1]);
+  const cross = (o: number, a: number, b: number): number => (p[a] - p[o]) * (p[b + 1] - p[o + 1]) - (p[a + 1] - p[o + 1]) * (p[b] - p[o]);
+  const lo: number[] = [], up: number[] = [];
+  for (const i of idx) {
+    while (lo.length >= 2 && cross(lo[lo.length - 2], lo[lo.length - 1], i) <= 0) lo.pop();
+    lo.push(i);
+  }
+  for (let k = idx.length - 1; k >= 0; k--) {
+    const i = idx[k];
+    while (up.length >= 2 && cross(up[up.length - 2], up[up.length - 1], i) <= 0) up.pop();
+    up.push(i);
+  }
+  lo.pop();
+  up.pop();
+  const out: number[] = [];
+  for (const i of lo.concat(up)) out.push(p[i], p[i + 1]);
+  return out;
+}
+
+/**
  * ボクセルの中の 1 画素の明るさの倍率（建物など、1 ボクセルを 2 画素以上で焼くモデルだけ）。
  * 模様はモデルの座標に結びつけるので、カメラを回しても同じ所に同じ模様が出る。
  * - 細かい升目ごとのわずかなむら（石の肌・木目）。
@@ -548,6 +726,32 @@ function sideNormal(x: number, y: number, z: number, c: number, s: number, prese
   sy = Math.max(sy, 0.35);
   const l = Math.hypot(sx, sy, up);
   return packNormal(sx / l, sy / l, up / l);
+}
+
+/** 傷みで残る高さ（瓦礫は低く崩れる）。 */
+function keptHeight(m: VoxelModel, ruin: number): number {
+  return ruin >= 0.95 ? Math.max(2, Math.floor(m.h * 0.28)) : m.h;
+}
+
+/** そのボクセルが、傷み・建設の進み具合を踏まえて残っているか（焼く時と、影を作る時で同じ物を使う）。 */
+function presence(m: VoxelModel, ruin: number, topZ: number, keepH: number): (x: number, y: number, z: number) => number {
+  const rubble = ruin >= 0.95;
+  return (x, y, z) => {
+    if (z >= topZ || z >= keepH) return 0;
+    const v = m.vox[m.idx(x, y, z)];
+    if (!v) return 0;
+    if (ruin > 0) {
+      const hz = z / m.h;
+      if (rubble) {
+        if (hash3(x, y, z * 7 + 3) < 0.3) return 0;
+      } else {
+        // 崩れは塊で起きる。上ほど崩れやすい。
+        const n = noise3(x / 6, y / 6, z / 5, 11);
+        if (n < ruin * (0.15 + 0.75 * hz * hz) - 0.05) return 0;
+      }
+    }
+    return v;
+  };
 }
 
 /** 画素列の 32 ビット RGBA の明るさを f 倍にする（A はそのまま）。 */

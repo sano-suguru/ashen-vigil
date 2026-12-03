@@ -9,7 +9,7 @@
 // 三体目：男の子（髪 1＝短い髪・肌 1・服 0。務めなし）。背丈 16 のうち頭が 5（ドット絵の RIG_CHILD）。首はなく頭が肩に乗る。
 //   細い胴（大人の 3 分の 2 の幅）・腰までの短い上着（裾は広がらない）・革の帯・細い脚。帽子も道具もない。
 //   働く：深くしゃがみ、両手を代わる代わる前の低い所へ伸ばす。攻撃：拳を胸へ引く → 右足を踏み込んで突く → 腕を下ろす。
-import { Model, Part, laid, hsh, add, lerp3, type V3 } from './kit';
+import { Model, Part, laid, hsh, add, lerp3, thrustTrail, type V3 } from './kit';
 
 import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, FROST, ASH, WET, TWIG, TWIG_G, matsOf, garbOf, type Look, type Garb3 } from './resmats';
 import { gearOf, holdGear, rigHold, headOf, rigJob, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
@@ -60,6 +60,8 @@ export interface Rig {
   elbowR?: V3; elbowL?: V3;
   /** 曲がった背（老人）：首から上を前へ出す量。 */
   stoop?: number;
+  /** 槍を突いている（主人公の槍は、構えていない時は穂先を上へ立てるが、突く間は寝かせたまま）。 */
+  thrust?: boolean;
   /** 両手で持った石の真ん中（矢が尽きて落とす石。§36）。 */
   stone?: V3;
 }
@@ -120,6 +122,7 @@ export function resTrail(l: Look, pose: ResPose, f: number): { p: V3; w: number 
   const len = tipLen(l);
   if (len <= 0) return null;
   const a = rigOf(l, pose, f - 1), b = rigOf(l, pose, f);
+  if (b.thrust) return thrustTrail(b.handR, b.tool, len);
   const out: { p: V3; w: number }[] = [];
   for (let i = 0; i <= 12; i++) {
     const t = i / 12, r = between(a, b, t);
@@ -251,7 +254,7 @@ export function corpse(l: Look, r = 1): Model {
 
 const cache = new Map<string, Model>();
 export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
-  const key = `${l.hold ?? ''}${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}${l.armor ?? ''}${l.variant ?? ''}:${pose}:${f}:${r}`;
+  const key = `${l.hold ?? ''}${l.aim ?? ''}${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}${l.armor ?? ''}${l.variant ?? ''}:${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (!m) {
     // 倒れ：道具を体に沿わせた立ち姿を、仰向けに寝かせる（薬師の籠は下ろす）。

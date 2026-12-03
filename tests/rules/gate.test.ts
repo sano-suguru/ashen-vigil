@@ -7,8 +7,9 @@ import * as Events from '../../src/game/events';
 import * as Travel from '../../src/game/travel';
 import * as UndeadSys from '../../src/game/undead';
 import { isGate } from '../../src/game/buildings';
+import { CELL, GRID_W } from '../../src/game/constants';
 import { findTarget, promptText, toggleGate } from '../../src/interact';
-import { N_FREE, N_GATE } from '../../src/world/world';
+import { N_FREE, N_GATE, N_WALL } from '../../src/world/world';
 import { cellCenter, wallBetween } from '../../src/world/nav';
 import * as Residents from '../../src/game/residents';
 import { ringR } from '../../src/game/ring';
@@ -105,6 +106,59 @@ describe('門の開け閉め（§31）', () => {
     const dx = s.x - b.x, dy = s.y - b.y, l = Math.hypot(dx, dy);
     run(g, 1.5, { input: () => walk(g, dx / l, dy / l) });
     expect(Math.hypot(g.body.x - s.x, g.body.y - s.y)).toBeLessThan(ringR(s) - 8);
+  });
+
+  test('開いた門でも、通れるのは戸の幅だけ。両脇の門柱のあたりは柵と同じく通れない', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    const w = g.world;
+    const door = g.gateCells.get(b.id)!;
+    expect(door.length, '戸の升目がある').toBeGreaterThan(0);
+    expect(door.every((k) => w.nav[k] === N_FREE)).toBe(true);
+    // 門の升目のうち戸でない所（門柱）は、開いていても塞がっている。
+    const posts: number[] = [];
+    for (let k = 0; k < w.navOwner.length; k++) if (w.navOwner[k] === b.id && !door.includes(k)) posts.push(k);
+    expect(posts.length, '門柱の升目がある').toBeGreaterThan(0);
+    expect(posts.every((k) => w.nav[k] === N_WALL)).toBe(true);
+    // 門柱の升目へ外からまっすぐ（升目の並びに沿って）歩いても、そこで止まる。
+    let nx = -Math.sin(b.rot), ny = Math.cos(b.rot);
+    if (nx * (s.x - b.x) + ny * (s.y - b.y) < 0) { nx = -nx; ny = -ny; }
+    const sx = Math.abs(nx) >= Math.abs(ny) ? Math.sign(nx) : 0, sy = sx === 0 ? Math.sign(ny) : 0;
+    const step = sx + sy * GRID_W;
+    const post = posts.find((k) => w.nav[k - step] === N_FREE && w.nav[k - 2 * step] === N_FREE)!;
+    expect(post, '外から歩いて当たれる門柱').toBeDefined();
+    const pc = cellCenter(post);
+    g.body.x = pc.x - sx * 2 * CELL; g.body.y = pc.y - sy * 2 * CELL;
+    run(g, 1.5, { input: () => walk(g, sx, sy) });
+    expect(w.cellOf(g.body.x, g.body.y), '門柱の手前で止まる').toBe(post - step);
+    // 戸の升目なら通れる。
+    const through = door.find((k) => w.nav[k - step] === N_FREE && w.nav[k + step] === N_FREE);
+    expect(through, '前後が空いた戸の升目').toBeDefined();
+    const dc = cellCenter(through!);
+    g.body.x = dc.x - sx * 2 * CELL; g.body.y = dc.y - sy * 2 * CELL;
+    run(g, 1.5, { input: () => walk(g, sx, sy) });
+    expect((g.body.x - dc.x) * sx + (g.body.y - dc.y) * sy, '戸を抜けて内に入る').toBeGreaterThan(CELL);
+  });
+
+  test('開いた門の門柱に突き当たったアンデッドは、門をかじらない。閉じた門ならかじる', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    const w = g.world;
+    const door = g.gateCells.get(b.id)!;
+    let post = -1;
+    for (let k = 0; k < w.navOwner.length && post < 0; k++) if (w.navOwner[k] === b.id && !door.includes(k)) post = k;
+    expect(post, '門柱の升目がある').toBeGreaterThanOrEqual(0);
+    const pc = cellCenter(post);
+    expect(UndeadSys.blockingWall(g, pc.x, pc.y), '開いた門').toBeNull();
+    Gate.setOpen(g, b, false);
+    expect(UndeadSys.blockingWall(g, pc.x, pc.y), '閉じた門').toBe(b);
+    expect(UndeadSys.blockingWall(g, cellCenter(door[0]).x, cellCenter(door[0]).y), '閉じた戸').toBe(b);
   });
 
   test('夜の閉じた門は、主人公も通れない', () => {

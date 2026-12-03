@@ -6,6 +6,7 @@ import type { Game } from './game';
 import { RING_R as RING_R_ } from './constants';
 import { dist as dist_ } from '../core/math';
 import { seasonOf } from './time';
+import { regrowBlocked } from './residents';
 
 const RING_R = RING_R_, dist = dist_;
 
@@ -37,15 +38,21 @@ function growTrees(g: Game): void {
   for (const p of g.world.props) {
     if (p.hidden) continue;
     if (p.kind === 'stump') {
-      if (!g.rng.chance(SPROUT)) continue;
+      // 建物・生きている集落の柵の輪の内には生やさない（residents.ts の regrowBlocked。§31）。
+      if (!g.rng.chance(SPROUT) || regrowBlocked(g, p.x, p.y, p.r)) continue;
       p.kind = 'tree';
       p.amount = 0;
       p.grow = SAPLING;
       p.variant = g.rng.int(0, 4);
       sprouted = true;
     } else if (p.kind === 'tree' && p.grow != null && p.grow < 1 && !winter) {
-      p.grow = Math.min(1, p.grow + GROW_PER_DAY);
-      if (p.grow >= 1) { p.amount = TREE_AMOUNT; sprouted = true; } // 育ちきった木は、また道を塞ぐ
+      const next = Math.min(1, p.grow + GROW_PER_DAY);
+      if (next < 1) { p.grow = next; continue; }
+      // 育ちきった木は、また道を塞ぐ。その間に建物が建った・輪が広がった・人や獣が立っている所では、育ちきるのを待つ。
+      if (regrowBlocked(g, p.x, p.y, p.r)) continue;
+      p.grow = 1;
+      p.amount = TREE_AMOUNT;
+      sprouted = true;
     }
   }
   // 若木は通れる（amount が 0）。生えた時と育ちきった時に、歩ける所を作り直す。

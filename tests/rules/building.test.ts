@@ -4,7 +4,8 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, BuildingType } from '../../src/game/types';
 import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
-import { BUILD_DEFS, BODY_VOX, BODY_MIN_Z, bodyRect, bodyDist, isWall } from '../../src/game/buildings';
+import { BUILD_DEFS, BODY_VOX, BODY_MIN_Z, bodyRect, bodyDist, isWall, bodyFootKey } from '../../src/game/buildings';
+import { footprint } from '../../src/game/footprint';
 import { CELL, GRID_W } from '../../src/game/constants';
 import { N_FREE, N_BUILDING, friendlyPassable } from '../../src/world/nav';
 import * as Village from '../../src/game/village';
@@ -12,13 +13,13 @@ import { moveFriendly } from '../../src/game/body';
 import { newGame, fieldSpot, place } from '../helpers/game';
 
 /** 野に平らな空き地を作り、そこに完成した建物を一つ建てる。 */
-function buildIn(g: Game, type: BuildingType, variant = 0): Building {
+function buildIn(g: Game, type: BuildingType, variant = 0, rot = 0): Building {
   const p = fieldSpot(g, g.home);
   const x = Math.round(p.x / CELL) * CELL + 3, y = Math.round(p.y / CELL) * CELL + 5; // マス目からずらして置く
   const w = g.world;
   for (let gy = Math.floor((y - 120) / CELL); gy <= Math.floor((y + 120) / CELL); gy++)
     for (let gx = Math.floor((x - 120) / CELL); gx <= Math.floor((x + 120) / CELL); gx++) w.baseNav[gx + gy * GRID_W] = N_FREE;
-  const b = g.addBuilding(g.home, type, x, y, 0, true);
+  const b = g.addBuilding(g.home, type, x, y, rot, true);
   b.variant = variant;
   Village.rebuildNav(g);
   return b;
@@ -51,26 +52,44 @@ describe('建物の体', () => {
     }
   });
 
-  test('家は、中心が体に入るマスだけを塞ぎ、敷地の余白（小物の置き場）は通れる', () => {
+  test('家・聖堂・見張り台は、真ん中が模型の膝より高い所の上にある升目だけを、向きに合わせて塞ぐ', () => {
     const g = newGame();
     const w = g.world;
-    for (let v = 0; v < MODEL_VARIANTS.house; v++) {
-      const b = buildIn(g, 'house', v);
-      const r = bodyRect(b);
+    const cases: [BuildingType, number, number][] = [];
+    for (let v = 0; v < MODEL_VARIANTS.house; v++) cases.push(['house', v, 0]);
+    cases.push(['chapel', 0, 0], ['storehouse', 0, 0], ['watchtower', 0, 0], ['watchtower', 0, 0.7], ['watchtower', 0, -1.31]);
+    for (const [type, v, rot] of cases) {
+      const b = buildIn(g, type, v, rot);
+      const f = footprint(bodyFootKey(b))!;
+      const ca = Math.cos(rot), sa = Math.sin(rot);
       let blocked = 0, freeInLot = 0;
-      for (let gy = Math.floor((b.y - b.d / 2) / CELL) - 1; gy <= Math.floor((b.y + b.d / 2) / CELL) + 1; gy++)
-        for (let gx = Math.floor((b.x - b.w / 2) / CELL) - 1; gx <= Math.floor((b.x + b.w / 2) / CELL) + 1; gx++) {
+      const R = Math.ceil(f.reach / CELL) + 2;
+      for (let gy = Math.floor(b.y / CELL) - R; gy <= Math.floor(b.y / CELL) + R; gy++)
+        for (let gx = Math.floor(b.x / CELL) - R; gx <= Math.floor(b.x / CELL) + R; gx++) {
           const c = cellCenter(gx, gy);
-          const inBody = c.x >= r.x0 && c.x < r.x1 && c.y >= r.y0 && c.y < r.y1;
+          const dx = c.x - b.x, dy = c.y - b.y;
+          const lx = Math.floor((dx * ca + dy * sa) / f.s + f.w / 2), ly = Math.floor((-dx * sa + dy * ca) / f.s + f.d / 2);
+          const tall = lx >= 0 && ly >= 0 && lx < f.w && ly < f.d && f.bits[lx + ly * f.w] === 1;
           const k = gx + gy * GRID_W;
-          expect(w.nav[k] === N_BUILDING && w.navOwner[k] === b.id, `型${v} (${gx},${gy})`).toBe(inBody);
-          if (inBody) blocked++;
-          else if (Math.abs(c.x - b.x) < b.w / 2 && Math.abs(c.y - b.y) < b.d / 2) freeInLot++;
+          expect(w.nav[k] === N_BUILDING && w.navOwner[k] === b.id, `${type}${v} 向き${rot} (${gx},${gy})`).toBe(tall);
+          if (tall) blocked++;
+          else if (Math.abs(dx) < b.w / 2 && Math.abs(dy) < b.d / 2) freeInLot++;
         }
-      expect(blocked, `型${v}は塞ぐ`).toBeGreaterThan(0);
-      expect(freeInLot, `型${v}は敷地の中に通れる余白がある`).toBeGreaterThan(0);
+      expect(blocked, `${type}${v}は塞ぐ`).toBeGreaterThan(0);
+      if (type === 'house') expect(freeInLot, `型${v}は敷地の中に通れる余白がある`).toBeGreaterThan(0);
       g.removeBuilding(b);
     }
+  });
+
+  test('聖堂の後陣の脇の隅（外枠の内だが、絵は空いている所）は通れる', () => {
+    const g = newGame();
+    const b = buildIn(g, 'chapel');
+    const r = bodyRect(b);
+    // 外枠の右上の隅（後陣の北の脇）。
+    const k = g.world.cellOf(r.x1 - 6, r.y0 + 5);
+    expect(friendlyPassable(g.world.nav[k])).toBe(true);
+    // 真ん中は塞がる。
+    expect(g.world.nav[g.world.cellOf(b.x, b.y)]).toBe(N_BUILDING);
   });
 
   test('小さな体（灰の碑）でも一マスは塞ぐ', () => {

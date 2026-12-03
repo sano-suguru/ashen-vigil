@@ -63,6 +63,12 @@ export const BODY_VOX: Partial<Record<ModelName, readonly (readonly [number, num
   ashstele: [[12, 8, 4, 3, 8, 6]],
 };
 
+/** 歩ける升目で塞ぐ体の形の名前（footprint.ts）：家は型ごと、ほかは型を通して重ねた一つ。 */
+export function bodyFootKey(b: Pick<Building, 'type' | 'variant'>): string {
+  const m = BUILD_DEFS[b.type].model;
+  return m === 'house' ? `house:${Math.max(0, Math.min(6, b.variant ?? 0))}` : m;
+}
+
 /** 体の高さの境目（模型のマス）。これより低い物には当たらない。 */
 export const BODY_MIN_Z = 4;
 
@@ -85,7 +91,8 @@ export function bodyDist(b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'd' | 'var
 export function isWall(t: BuildingType): boolean {
   return t === 'palisade' || t === 'palisade_gate' || t === 'stonewall' || t === 'stonewall_gate';
 }
-export function isGate(t: BuildingType): boolean {
+export type GateType = 'palisade_gate' | 'stonewall_gate';
+export function isGate(t: BuildingType): t is GateType {
   return t === 'palisade_gate' || t === 'stonewall_gate';
 }
 export function isDone(b: Building): boolean {
