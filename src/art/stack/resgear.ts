@@ -266,7 +266,7 @@ function rigHunter(l: Look, pose: ResPose, f: number): Rig {
   const r = rest(l);
   r.handL = [4.6, 0.4, 12.2]; r.toolL = [0, 0, 1]; r.belly = [1, 0.3, 0]; // 弓の背は外（少し前）へ。正面からも弧が見える
   const aim = () => {
-    r.handL = [1.5, 7.0, 17.3]; r.toolL = [0.12, 0, 1]; r.belly = [0, 1, 0];
+    r.handL = [2.4, 6.7, 17.3]; r.toolL = norm([0.5, 0, 1]); r.belly = [0.45, 1, 0]; // 弓を外へ傾けて構える（正面と背中から見ても、弓が体に重ならない）
     r.handR = [-0.6, 1.9, 17.8]; r.elbowR = [-4.5, -0.3, 18.2];
   };
   switch (pose) {
@@ -1081,11 +1081,11 @@ export function rigHold(l: Look, pose: ResPose, f: number): Rig {
   }
   if (h === 'bow') {
     const aim = () => {
-      r.handL = [1.5, 7.0, 17.3]; r.toolL = [0.12, 0, 1]; r.belly = [0, 1, 0];
+      r.handL = [2.4, 6.7, 17.3]; r.toolL = norm([0.5, 0, 1]); r.belly = [0.45, 1, 0]; // 弓を外へ傾けて構える（正面と背中から見ても、弓が体に重ならない）
       r.handR = [-0.6, 1.9, 17.8]; r.elbowR = [-4.5, -0.3, 18.2];
     };
     if (pose === 'attack' || pose === 'work') {
-      if (f === 0) { r.handL = [2.6, 5.4, 16.4]; r.toolL = norm([0.1, 0.05, 1]); r.belly = [0.2, 1, 0]; r.handR = [0.2, 5.0, 16.6]; } // つがえる
+      if (f === 0) { r.handL = [3.0, 5.2, 16.4]; r.toolL = norm([0.4, 0.05, 1]); r.belly = [0.45, 1, 0]; r.handR = [0.2, 5.0, 16.6]; } // つがえる
       if (f === 1) { aim(); r.drawn = true; r.lean = -0.04; } // 引き絞る
       if (f === 2) { aim(); r.handR = [-3.0, -2.2, 18.4]; r.elbowR = [-4.8, 0.4, 16.8]; } // 放つ
       if (f === 3) { r.handL = [3.4, 4.0, 15.0]; r.toolL = norm([0.1, 0.2, 1]); r.belly = [0.5, 1, 0]; r.handR = [-4.0, 0.6, 13.6]; }

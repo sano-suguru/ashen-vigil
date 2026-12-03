@@ -788,7 +788,7 @@ export class AudioEngine {
       case 'thrust': {
         // 槍の突き：振りより短く鋭い、空気を裂く音。
         const v = this.voice(bus, o, rv(0.06), lp);
-        this.noise(v, { dur: 0.12, type: 'bandpass', f0: 900 * r, f1: 3400 * r, q: 2.2, gain: 0.5, attack: 0.03 });
+        this.noise(v, { dur: 0.12, type: 'bandpass', f0: 900 * r, f1: 3400 * r, q: 2.2, gain: 1.3, attack: 0.03 });
         break;
       }
       case 'heave': {
@@ -801,8 +801,8 @@ export class AudioEngine {
       case 'claw': {
         // 屍の爪が空を掻く：刃の風切りより低く、布と腐った肉の擦れるこもった音。
         const v = this.voice(bus, o, rv(0.06), lp);
-        this.noise(v, { dur: 0.2, type: 'lowpass', f0: 900 * r, f1: 260, q: 1.2, gain: 0.45, attack: 0.05 });
-        this.noise(v, { start: 0.04, dur: 0.1, type: 'bandpass', f0: 420 * r, q: 2.5, gain: 0.2, attack: 0.02 });
+        this.noise(v, { dur: 0.2, type: 'lowpass', f0: 900 * r, f1: 260, q: 1.2, gain: 1.0, attack: 0.05 });
+        this.noise(v, { start: 0.04, dur: 0.1, type: 'bandpass', f0: 420 * r, q: 2.5, gain: 0.45, attack: 0.02 });
         break;
       }
       case 'creak': {
