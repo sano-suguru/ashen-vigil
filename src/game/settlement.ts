@@ -18,6 +18,7 @@ import * as Npc from './npc';
 import { swornCount } from './oath';
 import * as Funeral from './funeral';
 import { altarUp, FALL_ADD } from './miasma';
+import { townLabel } from '../world/history';
 
 export function chapelOf(g: Game, s: Settlement | undefined): Building | undefined {
   if (!s) return undefined;
@@ -102,7 +103,9 @@ export function makeName(g: Game, rng: Rng, x: number, y: number, kind: Settleme
   const used = new Set(g.settlements.map((s) => s.name));
   const town = g.world.history.towns.find((t) => dist(t.x, t.y, x, y) < RING_R + 60);
   if (town) {
-    const name = town.home && !used.has(town.name) ? town.name : `新${town.name}`;
+    // 始まりの集落は、落ちた町の呼び名をそのまま継ぐ（種類つき。「ノルト宿場」。名前だけだと人の名と見分けにくい）。
+    const label = townLabel(town);
+    const name = town.home && !used.has(label) ? label : `新${town.name}`;
     if (!used.has(name)) return name;
   }
   const tails = rng.shuffle([...KIND_SUFFIX[kind]]);
@@ -176,7 +179,7 @@ function people(g: Game, s: Settlement, jobs: Job[], note: string): Resident[] {
 /** 最初の集落の住民が逃れてきた町（歴史の、近くの滅んだ町）。 */
 function fledFrom(g: Game, s: Settlement): string {
   const t = g.world.history.towns.filter((o) => !o.home).sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
-  return t?.name ?? '村';
+  return t ? townLabel(t) : '村';
 }
 
 /** 最初の世界：プレイヤーの集落と、ほかに二つ（設計書 §6・§14）。 */

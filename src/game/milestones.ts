@@ -5,6 +5,7 @@
 //   5 歳の問いは、これまでの歩み（birth.childhood）の中で答える。
 import type { Game } from './game';
 import type { Resident, ValueId } from './types';
+import { townLabel } from '../world/history';
 
 export const MILESTONE_AGES = [5, 15, 30];
 
@@ -40,7 +41,7 @@ export function questionFor(g: Game, r: Resident, age: number): Question {
       ch.push({ label: '朝と夕べの、聖堂の鐘の音', value: 'faith' });
       ch.push({ label: '柵の外を、何かが歩く夜の音', value: 'duty' });
       const t = g.world.history.towns.find((o) => !o.home);
-      ch.push({ label: `遠くに見えた、${t ? t.name + 'の' : '落ちた町の'}煙`, value: 'wander' });
+      ch.push({ label: `遠くに見えた、${t ? townLabel(t) + 'の' : '落ちた町の'}煙`, value: 'wander' });
       return { age, q: 'いちばん古い記憶は？', choices: ch };
     }
     case 15:

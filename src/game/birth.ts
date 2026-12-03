@@ -10,7 +10,7 @@ import { Rng } from '../core/rng';
 import { JOB_NAMES, MALE_NAMES, FEMALE_NAMES } from './lines';
 import * as Kin from './kin';
 import { chapelOf } from './settlement';
-import { kanjiNum, causeShort, TOWN_KIND_NAMES } from '../world/history';
+import { kanjiNum, causeShort, townLabel } from '../world/history';
 import { BIOME_NAMES } from '../world/terrain';
 import { KIND_NAMES } from '../world/names';
 import * as Npc from './npc';
@@ -239,7 +239,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       const pr = priestOf(g, s)!;
       const p = at(s);
       // もう一人の親は、町が落ちた頃に亡くなっている。
-      const other = ghost(g, pr.sex === 'm' ? 'f' : 'm', Math.max(25, pr.age - 12), 'none', Math.max(1, age - 2), homeTown ? `${homeTown.name}${causeShort(homeTown.cause)}死んだ` : '疫病で死んだ', s);
+      const other = ghost(g, pr.sex === 'm' ? 'f' : 'm', Math.max(25, pr.age - 12), 'none', Math.max(1, age - 2), homeTown ? `${townLabel(homeTown)}で、${causeShort(homeTown.cause)}死んだ` : '疫病で死んだ', s);
       other.spouseId = pr.id;
       if (pr.spouseId == null) pr.spouseId = other.id;
       r = child(g, s, sex, age, [pr, other], p.x, p.y);
@@ -260,8 +260,8 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       const town = h.towns.filter((t) => !t.home).sort((a, b) => b.year - a.year)[0];
       // 六つの頃に親を亡くした（亡くなった時の親の年で作る）。
       const ya = Math.max(1, age - 6), was = age - ya;
-      const f = ghost(g, 'm', was + 26, 'gatherer', ya, town ? `${town.name}${causeShort(town.cause)}死んだ` : '疫病で死んだ', s);
-      if (town) f.house = town.name;
+      const f = ghost(g, 'm', was + 26, 'gatherer', ya, town ? `${townLabel(town)}で、${causeShort(town.cause)}死んだ` : '疫病で死んだ', s);
+      if (town) f.house = townLabel(town);
       const m = ghost(g, 'f', was + 24, 'farmer', ya, f.deathCause!, s);
       f.spouseId = m.id; m.spouseId = f.id;
       r = child(g, s, sex, age, [f, m], p.x, p.y);
@@ -280,11 +280,11 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
     case 'orphan': {
       const s = settledPlace(g, rng);
       const town = h.towns.filter((t) => !t.home).sort((a, b) => b.year - a.year)[rng.int(0, 1)] ?? homeTown;
-      const cause = town ? `${town.name}${causeShort(town.cause)}死んだ` : '疫病で死んだ';
+      const cause = town ? `${townLabel(town)}で、${causeShort(town.cause)}死んだ` : '疫病で死んだ';
       const yearsAgo = Math.max(0.5, age - 7), was = age - yearsAgo;
       const f = ghost(g, 'm', was + 27, 'hunter', yearsAgo, cause, s);
       // 生まれの町の名で呼ぶのは、よそへ出た家だけ（始まりの集落の町なら、そこに暮らす家なので付けない）。
-      if (town && !town.home) f.house = town.name;
+      if (town && !town.home) f.house = townLabel(town);
       const m = ghost(g, 'f', was + 25, 'gatherer', yearsAgo, cause, s);
       f.spouseId = m.id; m.spouseId = f.id;
       // 門の外から歩いてきて、迎えられた。
@@ -451,9 +451,9 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
     byAge.set(a, [...(byAge.get(a) ?? []), t]);
   }
   for (const [a, ts] of byAge) {
-    if (a >= 15) { out.push({ age: a, text: `${ts.slice(0, 3).map((t) => t.name).join('、')}が落ちた。` }); continue; }
-    if (ts.length === 1) out.push({ age: a, text: `${ts[0].name}（${TOWN_KIND_NAMES[ts[0].kind]}）が${causeShort(ts[0].cause)}落ちた、と大人たちが囁いていた。` });
-    else out.push({ age: a, text: `${ts.slice(0, 3).map((t) => t.name).join('、')}${ts.length > 3 ? `ほか${kanjiNum(ts.length - 3)}つ` : ''}の町が落ちた年。大人たちは、夜ごとに声をひそめていた。` });
+    if (a >= 15) { out.push({ age: a, text: `${ts.slice(0, 3).map(townLabel).join('、')}が落ちた。` }); continue; }
+    if (ts.length === 1) out.push({ age: a, text: `${townLabel(ts[0])}が${causeShort(ts[0].cause)}落ちた、と大人たちが囁いていた。` });
+    else out.push({ age: a, text: `${ts.slice(0, 3).map(townLabel).join('、')}${ts.length > 3 ? `ほか${kanjiNum(ts.length - 3)}つ` : ''}が落ちた年。大人たちは、夜ごとに声をひそめていた。` });
   }
   // 親の死（始まる前の歴史）。
   for (const p of [f, m]) {
@@ -490,7 +490,7 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
     case 'foundling': out.push({ age: 3, text: '聖堂の鐘の綱に、初めて手が届いた。' }); break;
   }
   const home = h.towns.find((t) => t.home);
-  if (home && years >= 2 && now <= 1) out.push({ age: years, text: `昨夜、最後まで持ちこたえていた${home.name}が落ちた。` });
+  if (home && years >= 2 && now <= 1) out.push({ age: years, text: `昨夜、最後まで持ちこたえていた${townLabel(home)}が落ちた。` });
   out.sort((a, b) => a.age - b.age);
   return out;
 }

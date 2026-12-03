@@ -325,7 +325,7 @@ export function lineFor(g: Game, r: Resident): string {
   const line = pickLine(g.rng, {
     job: r.job, age: r.age, night: g.night, hungry: r.satiety < 30, hurt: r.hp < 50,
     grieving: r.record.some((n) => n.day >= g.clock.day - 2 && n.text.includes('亡くした')),
-    local: localLines(g, s), knightHere, hero,
+    local: localLines(g, s), knightHere, hero, grey: r.greyDay != null,
   });
   if (g.lineBag.includes(line)) return pickLine(g.rng, { job: r.job, age: r.age, night: g.night, hungry: false, hurt: false, grieving: false, knightHere, hero });
   g.lineBag.push(line);
