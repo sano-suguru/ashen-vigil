@@ -10,7 +10,7 @@ import { Rng } from '../core/rng';
 import { JOB_NAMES, MALE_NAMES, FEMALE_NAMES } from './lines';
 import * as Kin from './kin';
 import { chapelOf } from './settlement';
-import { kanjiNum, causeShort, townLabel, TOWN_KIND_NAMES } from '../world/history';
+import { kanjiNum, causeShort, townLabel } from '../world/history';
 import { BIOME_NAMES } from '../world/terrain';
 import { KIND_NAMES } from '../world/names';
 import * as Npc from './npc';
@@ -452,7 +452,7 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
   }
   for (const [a, ts] of byAge) {
     if (a >= 15) { out.push({ age: a, text: `${ts.slice(0, 3).map(townLabel).join('、')}が落ちた。` }); continue; }
-    if (ts.length === 1) out.push({ age: a, text: `${townLabel(ts[0])}（${TOWN_KIND_NAMES[ts[0].kind]}）が${causeShort(ts[0].cause)}落ちた、と大人たちが囁いていた。` });
+    if (ts.length === 1) out.push({ age: a, text: `${townLabel(ts[0])}が${causeShort(ts[0].cause)}落ちた、と大人たちが囁いていた。` });
     else out.push({ age: a, text: `${ts.slice(0, 3).map(townLabel).join('、')}${ts.length > 3 ? `ほか${kanjiNum(ts.length - 3)}つ` : ''}が落ちた年。大人たちは、夜ごとに声をひそめていた。` });
   }
   // 親の死（始まる前の歴史）。

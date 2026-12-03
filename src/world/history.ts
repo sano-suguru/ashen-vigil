@@ -202,12 +202,12 @@ export function loreRecords(h: History): LoreRecord[] {
   });
   for (const t of order) {
     if (t.home) {
-      out.push({ id: `town:${t.id}`, title: t.name, text: `${t.name}は${TOWN_KIND_NAMES[t.kind]}だった。${TOWN_KIND_DESC[t.kind]}。ほかの町がすべて落ちた後も${kanjiNum(h.yearsAgo - h.span)}年、聖堂の鐘とともに持ちこたえたが、始まりの前の夜に落ちた。聖堂だけが焼け残った。` });
+      out.push({ id: `town:${t.id}`, title: townLabel(t), text: `${townLabel(t)}は${TOWN_KIND_NAMES[t.kind]}だった。${TOWN_KIND_DESC[t.kind]}。ほかの町がすべて落ちた後も${kanjiNum(h.yearsAgo - h.span)}年、聖堂の鐘とともに持ちこたえたが、始まりの前の夜に落ちた。聖堂だけが焼け残った。` });
       continue;
     }
     const kn = h.knights.find((k) => k.town === t.id);
     const knText = kn ? (kn.fate === 'battle' ? `町を守っていた騎士${kn.name}は、${h.battle.name}の戦いに出たまま戻らなかった。` : kn.fate === 'grave' ? `騎士${kn.name}は最後までこの町を守り、近くに葬られた。` : kn.fate === 'fell' ? `町を守っていた${kn.title}${kn.name}は、門が破られた夜、聖堂の前で最後まで剣を振るい、町と共に倒れた。亡骸も剣も、見つかっていない。` : `町を守っていた騎士${kn.name}は、落ちる前の夜に姿を消した。どこへ向かったのか、誰も知らない。`) : '';
-    out.push({ id: `town:${t.id}`, title: t.name, text: `${t.name}は${TOWN_KIND_NAMES[t.kind]}だった。${TOWN_KIND_DESC[t.kind]}。${whenText(h, t)}、${CAUSE_DESC[t.cause]}。落ちたのは${t.order}番目だった。${knText}` });
+    out.push({ id: `town:${t.id}`, title: townLabel(t), text: `${townLabel(t)}は${TOWN_KIND_NAMES[t.kind]}だった。${TOWN_KIND_DESC[t.kind]}。${whenText(h, t)}、${CAUSE_DESC[t.cause]}。落ちたのは${t.order}番目だった。${knText}` });
   }
   const bks = h.knights.filter((k) => k.fate === 'battle');
   if (bks.length) {

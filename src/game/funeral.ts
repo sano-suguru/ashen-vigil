@@ -23,6 +23,13 @@ import { B_SWAMP } from '../world/terrain';
 import * as Miasma from './miasma';
 import { fullName } from './kin';
 import { tally } from './tally';
+import { townLabel } from '../world/history';
+
+/** 歴史の町の呼び名（種類つき。見つからなければ空）。 */
+function townOf(g: Game, id: number): string {
+  const t = g.world.history.towns.find((o) => o.id === id);
+  return t ? townLabel(t) : '';
+}
 
 /** 司祭が一人を弔うのにかかる秒（司祭がいなければ倍）。 */
 export const RITE_SECONDS = 8;
@@ -418,7 +425,7 @@ export function epitaph(g: Game, id: number): string {
   if (id === -2) return '名もない者たち　骨となって見つかり、ここに葬られた';
   if (id === -1) {
     const mk = g.world.history.knights.find((k) => k.fate === 'missing');
-    return mk ? `${mk.title}${mk.name}　${g.world.history.towns.find((t) => t.id === mk.town)?.name ?? ''}の騎士　長い放浪の果てに` : '名もない騎士';
+    return mk ? `${mk.title}${mk.name}　${townOf(g, mk.town)}の騎士　長い放浪の果てに` : '名もない騎士';
   }
   const r = g.resident(id);
   if (!r) return '名の消えた墓';
