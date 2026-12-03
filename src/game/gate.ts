@@ -11,6 +11,12 @@ import { isGate } from './buildings';
 import { N_FREE, N_GATE } from '../world/world';
 import { GATE_FRAMES } from '../art/kinds';
 
+/**
+ * 戸の通り口の半幅（門の真ん中から、門の向きに）。中心がこの内にある升目だけが開け閉めされ、外は柵と同じく塞がる。
+ * 木の門は二本の門柱の間（模型の x 6〜26）、石の門はアーチの内（模型の x 9〜22）。
+ */
+export const DOOR_HALF = { palisade_gate: 10, stonewall_gate: 7 } as const;
+
 /** 突き当たった者のために少し開けておく秒数（通り抜けるのに足りるだけ）。 */
 export const AJAR_TIME = 1.6;
 /** 突き当たってから開くまでの秒数（見張りが閂を外すまで）。 */
