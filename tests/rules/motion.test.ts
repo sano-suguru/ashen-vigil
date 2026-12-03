@@ -137,3 +137,45 @@ describe('攻撃の姿', () => {
     expect([0.1, 0.3, 0.5, 1].map((s) => Motion.attackFrame(at(0, s), 'stone'))).toEqual([1, 2, 3, -1]);
   });
 });
+
+describe('剣の弧（騎士・主人公）', () => {
+  // 剣の跡は、振りかぶった剣先から打つ姿の剣先までを通る（前は体の前を水平に薙ぐ決まった形と、地面の扇だった）。
+  const near = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const tip = (h: number[], d: number[], len: number) => { const l = Math.hypot(d[0], d[1], d[2]); return h.map((v, i) => v + (d[i] / l) * len); };
+
+  test('騎士の弧は、振りかぶった剣先で始まり、打つ姿の剣先で終わる', async () => {
+    const { knTrail, rigOf } = await import('../../src/art/stack/knight');
+    const tr = knTrail('attack', 1)!;
+    const a = rigOf('shield', 'attack', 0), b = rigOf('shield', 'attack', 1);
+    expect(near(tr[0].p, tip(a.handR, a.sword, 12.6))).toBeLessThan(0.01);
+    expect(near(tr[tr.length - 1].p, tip(b.handR, b.sword, 12.6))).toBeLessThan(0.01);
+    // 剣先は手からいつも同じ長さ（刃を回して振る）。弧は頭の上から前へ下りる。
+    expect(tr[0].p[2]).toBeGreaterThan(tr[tr.length - 1].p[2] + 10);
+    expect(knTrail('attack', 0)).toBeNull();
+    expect(knTrail('attack', 2)).toBeNull();
+  });
+
+  test('主人公の弧も、手の物の先が通った所（剣は 9.6、槍は 12.6 の長さ）', async () => {
+    const { heroTrail } = await import('../../src/art/stack/hero');
+    const { rigHero } = await import('../../src/art/stack/resgear');
+    const l = { sex: 'm', age: 'adult', job: 'gatherer', hair: 0, skin: 0, cloth: 0 } as never;
+    const b = rigHero(l, 'shield', 'attack', 1);
+    for (const [w, len] of [['sword', 9.6], ['spear', 12.6]] as const) {
+      const tr = heroTrail(l, 'shield', w, 'attack', 1)!;
+      expect(near(tr[tr.length - 1].p, tip(b.handR, b.tool, len))).toBeLessThan(0.01);
+    }
+  });
+
+  test('主人公が剣を振っても、地面の扇は出さない（当てた時の閃きだけ）', () => {
+    const g = newGame();
+    noRaids(g);
+    const k = g.body;
+    const u = g.spawnUndead('zombie', k.x + 20 * Math.cos(k.facing), k.y + 20 * Math.sin(k.facing), -1);
+    u.hp = 1e5;
+    const kinds = new Set<string>();
+    k.action = 'attack'; k.actionT = 0; k.hitDone = false;
+    for (let i = 0; i < 30; i++) { g.update(1 / 30, null); for (const f of g.fx) kinds.add(f.kind); }
+    expect(kinds.has('impact')).toBe(true);
+    expect([...kinds].some((x) => x === 'slash')).toBe(false);
+  });
+});

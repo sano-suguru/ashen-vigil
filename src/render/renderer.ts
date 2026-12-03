@@ -1499,22 +1499,6 @@ export class Renderer {
       const p = f.t / f.life;
       const s = cam.toScreen(f.x, f.y, f.z);
       switch (f.kind) {
-        case 'slash': {
-          // 剣の弧（地面に沿った扇）。
-          const a0 = f.angle! - BODY.attackArc, a1 = f.angle! + BODY.attackArc;
-          ctx.strokeStyle = `rgba(226,222,206,${0.75 * (1 - p)})`;
-          ctx.lineWidth = 2.2 * z;
-          ctx.beginPath();
-          for (let i = 0; i <= 12; i++) {
-            const a = lerp(a0, a1, i / 12);
-            const r = BODY.attackRange * (0.75 + 0.2 * Math.sin((i / 12) * Math.PI));
-            const q = cam.toScreen(f.x + Math.cos(a) * r, f.y + Math.sin(a) * r, 10);
-            if (i === 0) ctx.moveTo(q.x, q.y);
-            else ctx.lineTo(q.x, q.y);
-          }
-          ctx.stroke();
-          break;
-        }
         case 'sweep': {
           // 祭壇の主のなぎ払い（赤黒い広い弧）。
           const a0 = f.angle! - 1.3, a1 = f.angle! + 1.3;

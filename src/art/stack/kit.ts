@@ -304,6 +304,26 @@ export function bake(key: string, m: Model, angle: number, tint?: [number, numbe
 }
 
 /**
+ * 振った物の先の跡（立体の座標）：溜めの姿（手 h0・向き d0）から打つ姿（手 h1・向き d1）まで、刃の向きを球面でなめらかに回し、
+ * 手はまっすぐ動かして、長さ len の先が通った所を並べる。跡は打つ姿の刃先で終わる（剣とつながって見える）。
+ * 太さは振り始めが細く、振り切る手前で最も太い（速さの見せ方）。
+ */
+export function swingTrail(h0: V3, d0: V3, h1: V3, d1: V3, len: number, wMax: number, n = 16): { p: V3; w: number }[] {
+  const a = norm(d0), b = norm(d1);
+  const cos = Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2]));
+  const om = Math.acos(cos), so = Math.sin(om);
+  const out: { p: V3; w: number }[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const ka = so < 1e-4 ? 1 - t : Math.sin((1 - t) * om) / so, kb = so < 1e-4 ? t : Math.sin(t * om) / so;
+    const d: V3 = [a[0] * ka + b[0] * kb, a[1] * ka + b[1] * kb, a[2] * ka + b[2] * kb];
+    const h: V3 = [h0[0] + (h1[0] - h0[0]) * t, h0[1] + (h1[1] - h0[1]) * t, h0[2] + (h1[2] - h0[2]) * t];
+    out.push({ p: [h[0] + d[0] * len, h[1] + d[1] * len, h[2] + d[2] * len], w: 0.4 + wMax * Math.sin(t * Math.PI * 0.85) * t });
+  }
+  return out;
+}
+
+/**
  * 動きの跡（振りの軌跡など）を、画面の上の太さつきの線として焼く。立体と同じ原点・同じ 1 単位＝ppu 画素。
  * 半ば透ける一色（ドット絵の ARC_FOE と同じ色）で、縁取りはしない。
  */

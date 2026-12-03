@@ -150,7 +150,7 @@ export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, ste
   const f = wrap(frame, frames(HERO_POSES, pose)), phase = off === 'torch' ? wrap(frame, 4) : 0;
   const name = `hero:${lookKey(l)}:${off}:${weapon}:${pose}:${f}`;
   return figure(`${name}:${phase}`, step, (a) => layers(name, hero(l, off, pose, f, 1, weapon), a, {
-    tint: pose === 'hurt' ? HURT : undefined, trail: heroTrail(l, pose, f), arc: KNIGHT_ARC, flame: heroFlame(l, off, pose, f), phase,
+    tint: pose === 'hurt' ? HURT : undefined, trail: heroTrail(l, off, weapon, pose, f), arc: KNIGHT_ARC, flame: heroFlame(l, off, pose, f), phase,
   }));
 }
 

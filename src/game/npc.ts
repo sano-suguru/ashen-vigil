@@ -157,7 +157,7 @@ function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./type
   if (r) practice(g, r, 'fight', 200);
   if (win) {
     n.hp = Math.max(20, n.hp - g.rng.range(20, 45));
-    g.addFx({ kind: 'slash', x: n.x, y: n.y, z: 10, life: 0.4, angle: n.facing });
+    g.addFx({ kind: 'impact', x: n.x, y: n.y, z: 12, life: 0.3 });
     Miasma.breakAltar(g, st, n.name);
     if (r) g.note(r, `${st.name}の祭壇を砕いた。${escort.length ? `見張りの${escort.map((w) => w.name).join('と')}が共にいた。` : ''}`);
   } else lostAssault(g, n, s, st);
@@ -336,7 +336,6 @@ function swing(g: Game, n: NpcKnight, u: Undead): void {
     return;
   }
   damageUndead(g, u, DAMAGE, Math.cos(a) * 8, Math.sin(a) * 8);
-  g.addFx({ kind: 'slash', x: n.x, y: n.y, z: 10, life: 0.18, angle: a });
 }
 
 export function update(g: Game, dt: number): void {

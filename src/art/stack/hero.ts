@@ -1,6 +1,6 @@
 // 主人公（騎士でない住民が戦う姿。ドット絵の heroSprite）を積み重ねで作る。体と道具は住民の組み立て（resident.ts・
 // resgear.ts）のまま、姿は騎士と同じ（立つ 2・歩き 4・攻撃 3・受ける・身をかわす・怯む・倒れ）。左手に丸盾か松明。
-import { laid, add, type Model, type V3 } from './kit';
+import { laid, add, swingTrail, type Model, type V3 } from './kit';
 import { buildRes, sickSpots } from './resident';
 import { rigHero } from './resgear';
 import type { Look } from './resmats';
@@ -22,18 +22,29 @@ export function hero(l: Look, off: HeroOff, pose: string, f: number, r = 1, weap
   return m;
 }
 
-/** 攻撃 2 コマ目の軌跡：右の脇から、体の前を水平に左へ薙ぐ（騎士の軌跡を住民の背丈に合わせて小さく）。 */
-export function heroTrail(l: Look, pose: string, f: number): { p: V3; w: number }[] | null {
+/**
+ * 攻撃 2 コマ目の軌跡：振りかぶった姿から打つ姿まで、手の物の先が通った跡（騎士と同じ考え。設計書 §38）。
+ * 長さは手の物ごと（剣・槍・棒・務めの道具）。
+ */
+export function heroTrail(l: Look, off: HeroOff, weapon: HeroWeapon, pose: string, f: number): { p: V3; w: number }[] | null {
   if (pose !== 'attack' || f !== 1) return null;
-  const c: V3 = [0, 0.8, l.sex === 'f' ? 12.6 : 13.4];
-  const n = (v: V3): V3 => { const k = Math.hypot(...v); return [v[0] / k, v[1] / k, v[2] / k]; };
-  const e1 = n([-1, 0.05, 0.18]), e2 = n([0, 1, -0.12]);
-  const out: { p: V3; w: number }[] = [];
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24, a = t * 2.9, th = 0.6 + 2.2 * Math.sin(t * Math.PI), rr = 8.2 - th / 2;
-    out.push({ p: add(c, add(e1.map((v) => v * Math.cos(a) * rr) as V3, e2.map((v) => v * Math.sin(a) * rr) as V3)), w: th });
+  const a = rigHero(l, off, 'attack', 0), b = rigHero(l, off, 'attack', 1);
+  return swingTrail(a.handR, a.tool, b.handR, b.tool, heroTip(l, weapon), 3.2);
+}
+
+/** 主人公の手の物の先までの長さ（resgear の heroGear で描く物と同じ）。 */
+function heroTip(l: Look, weapon: HeroWeapon): number {
+  if (weapon === 'sword') return 9.6;
+  if (weapon === 'spear') return 12.6;
+  if (weapon === 'stick' || l.age === 'child') return 9;
+  switch (l.job) {
+    case 'watchman': case 'knight': return 12.6;
+    case 'farmer': case 'gravekeeper': return 8;
+    case 'carpenter': case 'blacksmith': return 5.6;
+    case 'herbalist': case 'bellringer': case 'exorcist': return 4.5;
+    case 'peddler': return 9;
+    default: return 6;
   }
-  return out;
 }
 
 /** 松明の炎の根元。 */

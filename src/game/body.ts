@@ -257,7 +257,6 @@ function swingHit(g: Game): void {
       an.t = 3;
     }
   }
-  g.addFx({ kind: 'slash', x: k.x, y: k.y, z: 10, life: 0.18, angle: k.facing });
   if (hitAny) {
     g.shake = Math.max(g.shake, 0.15);
     // 戦うほど「戦う」の技が育つ（§26 E）。
