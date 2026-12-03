@@ -61,9 +61,9 @@ const SUN_DIR = (() => { const l = Math.hypot(0.75, 0.45); return [-0.75 / l, 0.
 const SUN_ELEV = (40 * Math.PI) / 180;
 /**
  * 昼の光の強さ：face 面の向きでの明暗、sh 影の濃さ、len 影の長さの倍率（ユーザーと案を見比べて決めた）。
- * 影の縁の 1 画素のやわらげ方：farSoft 根元から遠い縁を薄くする量、cloudSoft 晴れでない日に縁を薄くする量（0 で硬いまま、1 で縁を消す）。
+ * 影の縁の 1 画素のやわらげ方：farSoft 根元から遠い縁を薄くする量、cloudSoft 晴れでない日に縁を薄くする量（0 で硬いまま、1 で縁を消す。ユーザーと案を見比べて決めた）。
  */
-const SUN_TUNE = { face: 0.5, sh: 0.35, len: 1, farSoft: 0, cloudSoft: 0 };
+const SUN_TUNE = { face: 0.5, sh: 0.35, len: 1, farSoft: 0.6, cloudSoft: 0.8 };
 /** 灯りの輪の強さ（重なった所で足さなくなった分、一つひとつの火のまわりを強める。ユーザーと案を見比べて決めた）。 */
 const LIGHT_GAIN = 1.3;
 import { Camera } from './camera';
