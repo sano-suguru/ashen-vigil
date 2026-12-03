@@ -1509,7 +1509,8 @@ export function ageUp(g: Game): void {
 /** その人の老いが来る年齢と季節（その人ごとのくじ。世界の成り行きを変えないよう、自分のくじで決める）。 */
 export function oldAgeOf(g: Game, r: Resident): { age: number; season: number } {
   const rng = new Rng((g.world.seed ^ Math.imul(r.id + 1, 0x2c9277b5)) >>> 0);
-  const age = rng.int(OLD_AGE_MIN, OLD_AGE_MAX), season = rng.int(0, 3);
+  // 一様にしない（§15）：二つのくじの平均で、真ん中（40 歳）あたりが出やすい山なりにする。
+  const age = Math.round((rng.int(OLD_AGE_MIN, OLD_AGE_MAX) + rng.int(OLD_AGE_MIN, OLD_AGE_MAX)) / 2), season = rng.int(0, 3);
   return { age: r.oldAge ?? age, season };
 }
 

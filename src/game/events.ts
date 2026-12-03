@@ -213,14 +213,15 @@ export function agedFirsts(g: Game, r: Resident): void {
 /** 夜明け：主人公が柵の外で夜を越えた（初めての時だけ）。 */
 export function heroDawn(g: Game): void {
   const r = Hero.heroOf(g);
-  if (!r || !r.alive || g.flowing || g.body.inside != null) return;
-  const s = g.settlement(r.sid);
-  if (s && !inRing(s, g.body.x, g.body.y, 0)) first(g, r, 'nightout', '初めて、柵の外で夜を越えた。もう、夜の音を怖がらなかった。');
-  // 結婚の申し出（§26 B）。時を流さなくなったので、遊ぶ中で朝に来る（§33 の 1・25）。
+  if (!r || !r.alive || g.flowing) return;
+  // 結婚の申し出（§26 B）。時を流さなくなったので、遊ぶ中で朝に来る（§33 の 1・25）。家で朝を待っていても来る。
   if (g.life.proposal == null) {
     const p = Flow.proposal(g, r);
     if (p) { g.life.proposalDay = g.clock.day; g.life.proposal = p.id; }
   }
+  if (g.body.inside != null) return;
+  const s = g.settlement(r.sid);
+  if (s && !inRing(s, g.body.x, g.body.y, 0)) first(g, r, 'nightout', '初めて、柵の外で夜を越えた。もう、夜の音を怖がらなかった。');
 }
 
 /** まだ答えていない結婚の申し出（申し出た人がまだ申し出られる時だけ）。 */
@@ -228,7 +229,7 @@ export function pendingProposal(g: Game): Resident | undefined {
   const id = g.life.proposal;
   if (id == null) return undefined;
   const r = Hero.heroOf(g), o = g.resident(id);
-  if (!r || !o || !o.alive || o.spouseId != null || r.spouseId != null || o.sid !== r.sid) { g.life.proposal = undefined; return undefined; }
+  if (!r || !o || !o.alive || o.sex === r.sex || o.spouseId != null || r.spouseId != null || o.sid !== r.sid) { g.life.proposal = undefined; return undefined; }
   return o;
 }
 

@@ -1132,8 +1132,8 @@ export class UI {
 
   // ---- 生まれ（設計書 §26 A・B） ----
 
-  /** 生まれた場面：土地・集落・家族・生まれた時を一枚で。続けて幼いころを辿る。 */
-  birth(g: Game, onStart: () => void, onChildhood?: () => void): void {
+  /** 生まれた場面：土地・集落・家族・生まれた時を一枚で。続けて、これまでの歩みを辿る。 */
+  birth(g: Game, onStart: () => void): void {
     const r = Hero.heroOf(g);
     if (!r) { onStart(); return; }
     this.mode = 'intro';
@@ -1151,11 +1151,9 @@ export class UI {
     p.appendChild(story);
     const row = el('div', 'start-row');
     const young = Birth.childhood(g, r);
-    row.appendChild(this.optionList([onChildhood && r.age < 10
-      ? { label: '幼いころが流れる', action: () => { this.startLifeQuiet(); onChildhood(); } }
-      : young.length
-        ? { label: '幼いころを辿る', action: () => this.childhoodScreen(g, onStart) }
-        : { label: '目を開ける', action: () => this.startLife(onStart) }], 0));
+    row.appendChild(this.optionList([young.length
+      ? { label: 'これまでを辿る', action: () => this.childhoodScreen(g, onStart) }
+      : { label: '目を開ける', action: () => this.startLife(onStart) }], 0));
     p.appendChild(row);
     this.startTyping(typed);
   }

@@ -303,7 +303,8 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       const sick = b && b.sex === 'f' ? b : a;
       Funeral.infect(g, sick);
       g.note(sick, '夜の畑で、屍者に噛まれた。');
-      r.stigmaUntil = g.clock.day + 3 * yearDays(g);
+      // 周りの目が冷たいのは、始まりの数日（親が三日目の夕暮れに死ぬか治るまでと、その少し後）。日数で数える。
+      r.stigmaUntil = g.clock.day + 6;
       break;
     }
     case 'foundling': {

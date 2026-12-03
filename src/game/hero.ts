@@ -136,6 +136,8 @@ export function possess(g: Game, r: Resident, place = true): void {
     g.npcs = g.npcs.filter((n) => n !== npcBody);
   }
   k.rid = r.id;
+  // 前の主人公の最期の日と、答えていない申し出は持ち越さない（新しい主人公の最期の日は residents.lastDays が決め直す）。
+  if (old !== r) { g.life.lastDay = undefined; g.life.proposal = undefined; }
   const body = bodyOf(r);
   const kit = r.kit ?? defaultKit();
   k.gear = { ...kit.gear };
