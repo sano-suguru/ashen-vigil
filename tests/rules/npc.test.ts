@@ -56,6 +56,42 @@ describe('NPC の騎士も、名前と身の上を持つ住民（§26 I）', () 
   });
 });
 
+describe('騎士の傷の癒え方（§39）', () => {
+  test('騎士の傷も、腹が満ちていれば少しずつ癒える（司祭がいなくても）', () => {
+    const g = newGame();
+    noRaids(g);
+    const { s, n } = village(g);
+    for (const r of g.rOf(s)) if (r.job === 'priest') r.job = 'farmer';
+    Npc.residentOf(g, n)!.satiety = 100;
+    n.hp = 40;
+    run(g, 60);
+    expect(n.hp).toBeGreaterThan(40);
+  });
+
+  test('深手で聖堂の前に退いた騎士は、家に籠もった夜と同じ速さで癒える', () => {
+    const g = newGame();
+    noRaids(g);
+    const { s, n } = village(g);
+    for (const r of g.rOf(s)) if (r.job === 'priest') r.job = 'farmer';
+    jumpToDusk(g);
+    n.hp = 10;
+    const d = g.clock.day;
+    run(g, 1200, { each: () => { Npc.residentOf(g, n)!.satiety = 100; }, until: () => g.clock.day > d });
+    // 聖堂まで歩く間は外の速さなので、一晩の 3 割（21）より少し少ない。
+    expect(n.hp).toBeGreaterThan(10 + 0.25 * n.maxHp);
+  });
+
+  test('昼に、司祭が傷ついた騎士を診る', () => {
+    const g = newGame();
+    noRaids(g);
+    const { s, n } = village(g);
+    teleport(g, s.x, s.y + 60);
+    toDay(g);
+    n.hp = 30;
+    expect(run(g, 120, { until: () => n.hp > 30 + 0.3 * n.maxHp })).toBe(true);
+  });
+});
+
 describe('儀式で騎士になる住民（§26 I）', () => {
   test('騎士のいない集落では、戦う技の高い独り身の大人が、まれに自分から誓いを立てる', () => {
     const g = newGame();

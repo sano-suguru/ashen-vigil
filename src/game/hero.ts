@@ -8,7 +8,7 @@ import { skill } from './skills';
 import { nearestSettlement, inRing, settlementAt } from './settlement';
 import { isKnight, AWAY_RANGE } from './oath';
 import { dist } from '../core/math';
-import { seasonOf } from './time';
+import { seasonOf, mendRate } from './time';
 import { winterHunger } from './character';
 import { die, assignHomes, assignJobs } from './residents';
 import { dropCarried } from './expedition';
@@ -226,7 +226,7 @@ export function update(g: Game, dt: number): void {
     if (k.hp <= 0) { k.hp = 0; diedOf(g, r, '飢え'); return; }
   } else if (r.satiety > 30 && k.hp < k.maxHp && !k.dead) {
     // 食べていれば、少しずつ傷が癒える。
-    k.hp = Math.min(k.maxHp, k.hp + dt * (inside ? 0.025 : 0.012) * (k.maxHp / 100) * (wolf ? WOLF.heal : 1));
+    k.hp = Math.min(k.maxHp, k.hp + dt * k.maxHp * mendRate(g.clock.day, g.night, inside) * (wolf ? WOLF.heal : 1));
   }
 }
 

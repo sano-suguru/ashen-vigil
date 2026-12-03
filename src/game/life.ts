@@ -181,6 +181,8 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     if (sick) Funeral.treatInfection(g, s, sick, null);
     const hurt = g.rOf(s).filter((r) => r.hp < 70).sort((a, b) => a.hp - b.hp)[0];
     if (hurt) hurt.hp = Math.min(100, hurt.hp + 4 * dt * workMul(g, s, 'heal'));
+    // 騎士の体の傷も診る（§39）。
+    for (const n of knightsOf(g, s)) if (!n.dead && n.hp < n.maxHp * 0.7) n.hp = Math.min(n.maxHp, n.hp + 0.04 * n.maxHp * dt * workMul(g, s, 'heal'));
   }
   // 亡骸を弔う。司祭は近くの祭壇のない場所へ清めに出向く（§20）。
   Funeral.abstractRites(g, s, dt);

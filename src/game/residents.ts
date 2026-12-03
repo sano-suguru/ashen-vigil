@@ -6,11 +6,12 @@ import { dist, angleDiff } from '../core/math';
 import { findPath, cellCenter, residentPassable, standCell, sameLand, wallBetween as wallBetween_ } from '../world/nav';
 /** 見張りが毎コマ近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
+const mendRate = mendRate_;
 import * as Gate from './gate';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { chooseConstruction, repairCost } from './village';
 import { chapelOf } from './settlement';
-import { dayLen, seasonOf, seasonDays } from './time';
+import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
@@ -386,7 +387,7 @@ export function needs(g: Game, r: Resident, dt: number): void {
     r.hp -= dt * 0.035;
     if (r.hp <= 0) die(g, r, '飢え');
   } else if (r.satiety > 30 && r.hp < 100) {
-    r.hp = Math.min(100, r.hp + dt * (inside ? 0.025 : 0.012) * (wolf ? Werewolf.WOLF.heal : 1));
+    r.hp = Math.min(100, r.hp + dt * 100 * mendRate(g.clock.day, g.night, inside) * (wolf ? Werewolf.WOLF.heal : 1));
   }
 }
 
@@ -535,10 +536,18 @@ function pickDayTask(g: Game, r: Resident): void {
       if (corpseTask(g, r, true)) return;
       // 近くの祭壇のない場所へ出向いて、骨を弔い清める（§20）。
       if (cleanseTask(g, r)) return;
-      const hurt = g.rOf(s).filter((o) => o.id !== r.id && o.hp < 70 && o.inside == null && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
-      if (hurt.length) {
-        const o = hurt.sort((a, b) => a.hp - b.hp)[0];
-        setTask(g, r, 'heal', o.x, o.y, o.id);
+      // 傷を診る：体力が 7 割を切った住民と騎士（騎士は体で測る。§39）。いちばん深い傷から。
+      let best: { id: number; x: number; y: number; f: number } | null = null;
+      for (const o of g.rOf(s)) {
+        if (o.id === r.id || o.job === 'knight' || o.hp >= 70 || o.inside != null || dist(o.x, o.y, s.x, s.y) >= RING_R + 40) continue;
+        if (!best || o.hp / 100 < best.f) best = { id: o.id, x: o.x, y: o.y, f: o.hp / 100 };
+      }
+      for (const n of g.npcs) {
+        if (n.sid !== s.id || n.rid == null || n.dead || n.gone || n.assault != null || n.hp >= n.maxHp * 0.7 || dist(n.x, n.y, s.x, s.y) >= RING_R + 40) continue;
+        if (!best || n.hp / n.maxHp < best.f) best = { id: n.rid, x: n.x, y: n.y, f: n.hp / n.maxHp };
+      }
+      if (best) {
+        setTask(g, r, 'heal', best.x, best.y, best.id);
         return;
       }
       const ch = chapelOf(g, s);
@@ -1038,19 +1047,26 @@ function runTask(g: Game, r: Resident, dt: number): void {
     case 'heal': {
       const o = g.resident(t.targetId);
       if (!o || !o.alive || o.inside != null) { r.task = null; return; }
+      // 騎士は体（npc.ts）が動いているので、体の所へ行き、体の傷を診る（§39）。
+      const kb = o.job === 'knight' ? g.npcs.find((n) => n.rid === o.id && !n.gone && !n.dead) : undefined;
+      if (o.job === 'knight' && !kb) { r.task = null; return; }
+      const ox = kb ? kb.x : o.x, oy = kb ? kb.y : o.y;
       if (t.phase === 0) {
-        if (walkTo(g, r, o.x, o.y, dt, 10)) { t.phase = 1; t.t = 0; }
-        else if (dist(t.x, t.y, o.x, o.y) > 20) { t.x = o.x; t.y = o.y; r.pathFor = ''; }
+        if (walkTo(g, r, ox, oy, dt, 10)) { t.phase = 1; t.t = 0; }
+        else if (dist(t.x, t.y, ox, oy) > 20) { t.x = ox; t.y = oy; r.pathFor = ''; }
         return;
       }
+      // 騎士が歩み去ったら、追い直す。
+      if (kb && dist(r.x, r.y, ox, oy) > 24) { t.phase = 0; t.x = ox; t.y = oy; r.pathFor = ''; return; }
       r.state = 'work';
       r.moving = false;
       t.t += dt;
       if (t.t >= 4) {
         if (o.infectedDay != null) Funeral.treatInfection(g, home, o, r);
+        else if (kb) kb.hp = Math.min(kb.maxHp, kb.hp + 0.4 * kb.maxHp * yieldMul(r, 'heal'));
         else o.hp = Math.min(100, o.hp + 40 * yieldMul(r, 'heal'));
-        g.addFx({ kind: 'heal', x: o.x, y: o.y, z: 10, life: 1 });
-        g.play('heal', o.x, o.y, 0.5);
+        g.addFx({ kind: 'heal', x: ox, y: oy, z: 10, life: 1 });
+        g.play('heal', ox, oy, 0.5);
         r.task = null;
       }
       return;
