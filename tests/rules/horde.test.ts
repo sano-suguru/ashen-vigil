@@ -55,6 +55,25 @@ describe('季節の終わりの大群（§33 の 13・14）', () => {
     expect(Object.keys(r.sizes).sort()).toEqual(['normal', 'quiet', 'restless']);
   });
 
+  test('騒がしい夜は 15% まで、静かな夜は 2 割ほど（前の「大きな群れ」の半分ほど。§33 の 14）', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    g.clock.day = midDay(31);
+    s.lossDay = undefined;
+    const r = rolls(g, s, 3000);
+    expect((r.sizes.restless ?? 0) / 3000).toBeLessThan(0.18);
+    expect((r.sizes.quiet ?? 0) / 3000).toBeGreaterThan(0.16);
+    expect((r.sizes.quiet ?? 0) / 3000).toBeLessThan(0.24);
+  });
+
+  test('大群の前の晩は、騒がしい夜は来ない（二晩続けて山場にしない）', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    s.lossDay = undefined;
+    g.clock.day = lastOf(1, 31) - 1;
+    expect(rolls(g, s, 1000).sizes.restless ?? 0).toBe(0);
+  });
+
   test('一年の最後の夜（冬の終わり）がいちばん大きい', () => {
     const g = newGame();
     const s = fencedOf(g);
@@ -160,6 +179,48 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     };
     expect(heads(midDay())).toBe(false);
     expect(heads(lastOf(1))).toBe(true);
+  });
+
+  test('大群の夜は、夕方の見張りの知らせを出さない（言葉と午後の様子で伝える）', () => {
+    const g = newGame();
+    const s = g.home;
+    teleport(g, s.x, s.y + 40);
+    const [w] = addAdults(g, s, 1);
+    w.job = 'watchman';
+    g.clock.day = lastOf(1);
+    const before = g.log.length;
+    Undead.beginNight(g);
+    expect(s.raid?.size).toBe('horde');
+    expect(g.log.slice(before).some((e) => e.text.includes('群れ') || e.text.includes('ざわめ'))).toBe(false);
+  });
+
+  test('大群の夜が明けた朝は「群れの夜を越えた」と出る', () => {
+    const g = newGame();
+    g.clock.day = lastOf(1) + 1;
+    g.home.raid = { budget: 10, spawned: 10, size: 'horde' };
+    expect(Undead.endNight(g)).toContain('群れの夜を越えた。');
+    g.home.raid = { budget: 10, spawned: 10, size: 'normal' };
+    expect(Undead.endNight(g)).toContain('昨夜は');
+  });
+
+  test('大群の日は、大人も早めに籠もる（ふつうの日の同じ時刻はまだ昼の暮らし）', () => {
+    const g = newGame();
+    const s = g.home;
+    teleport(g, s.x, s.y + 40);
+    const [w, a] = addAdults(g, s, 2);
+    w.job = 'watchman';
+    a.job = 'farmer';
+    g.residentsChanged();
+    const evening = (r: typeof w, day: number, before: number) => {
+      g.clock.day = day;
+      g.clock.t = dayLen(day) - before;
+      r.task = null; r.inside = null;
+      Residents.update(g, 0.05);
+      const kind = (r.task as { kind: string } | null)?.kind;
+      return kind === 'home' || kind === 'flee' || kind === 'post' || r.inside != null;
+    };
+    expect(evening(a, midDay(), 60)).toBe(false);
+    expect(evening(a, lastOf(1), 60)).toBe(true);
   });
 
   test('一人ずつ戦った大群の夜も、年代記に残る', () => {
