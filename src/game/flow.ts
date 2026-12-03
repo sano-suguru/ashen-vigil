@@ -1,14 +1,14 @@
-// 時が流れる（設計書 §26 D）。人生の節目に、穏やかな時に自分の家で「数年が過ぎる」を選ぶ。
+// 時が流れる（設計書 §26 D）。一人の人生の中で年を飛ばすことはやめた（§33 の 1）。ここに残るのは、数年を流す仕組みそのもの
+//   （確かめと道具が使う。人生と人生の間の早送り（§33 の 7・20）の土台になる）と、結婚の申し出・申し込み・務めの決まり。
 //   - 流れる間は、どの集落も数字で進める（詳しさの切り替えで、すべてを畳む）。主人公は自分の家に籠もっている（騎士も同じ。§29）。
 //   - 代償：流れる間に起きることに立ち会えない。親の死・集落の陥落・夜襲の被害は止めずに、後でまとめて知る。
 //   - 自分の人生の分かれ目（子の誕生・結婚の申し出・年齢の問い・騎士の儀式の機会・老いの最期）では必ず止めて見せる。
 //   - 流れる間、主人公は死なない。自分の集落が落ちたら、逃げ延びた一人として近くの集落で戻る。
 import type { Game } from './game';
-import type { Resident, Settlement, SkillId } from './types';
+import type { Resident, Settlement } from './types';
 import type { Job } from '../art/kinds';
 import { JOB_NAMES } from './lines';
-import { dist } from '../core/math';
-import { dayLen, nightLen, seasonStart, calendarText, eraOf, AGE_DAYS } from './time';
+import { dayLen, nightLen, yearStart, calendarText, eraOf, AGE_DAYS } from './time';
 import { MILESTONE_AGES } from './milestones';
 import { SKILLS, SKILL_NAMES, skill, practice, JOB_SKILL } from './skills';
 import { chapelOf, nearestSettlement } from './settlement';
@@ -19,12 +19,9 @@ import { BUILD_DEFS, isStanding } from './buildings';
 import { Rng } from '../core/rng';
 import * as Hero from './hero';
 import * as Residents from './residents';
-import * as Birth from './birth';
 
 /** 流れる間の一コマの長さ（秒）。遠くの集落を数字で進める間隔と同じ。 */
 const FLOW_DT = 5;
-/** 一度に流せる最長の年数。 */
-export const FLOW_MAX = 10;
 
 export type StopKind = 'milestone' | 'birth' | 'proposal' | 'rite' | 'oldage' | 'infected';
 
@@ -56,8 +53,6 @@ export interface FlowState {
   left: number;
   years: number;
   startDay: number;
-  /** 子どものころを流している（新しく生まれた主人公）。答える問いは 5 歳だけ。 */
-  childhood?: boolean;
   /** 流れる間に起きたこと（一行ずつ流す）。 */
   lines: { day: number; text: string }[];
   /** 止まった理由（あれば）。 */
@@ -65,30 +60,6 @@ export interface FlowState {
   done: boolean;
   chronicleAt: number;
   snap: Snap;
-}
-
-// ---- 流せるか ----
-
-/** 流せない理由（流せるなら null）。§26 D1。 */
-export function blocker(g: Game): string | null {
-  const k = g.body;
-  const r = Hero.heroOf(g);
-  if (!r || !r.alive || k.dead) return '倒れている。';
-  if (g.night) return '夜は流せない。穏やかな昼に、家で。';
-  const place = Hero.restPlace(g);
-  // 家のない主人公（住んでいた集落が落ちた・流れ着いた）は流せない（§30）。
-  if (!place || !Hero.housed(g)) return '帰る家がない。';
-  if (dist(k.x, k.y, place.x, place.y) > 70) return '自分の家でなければ流せない。';
-  if (k.corpse != null) return '亡骸を担いでいる。';
-  if (g.undead.some((u) => u.deadT <= 0 && u.burnT <= 0 && dist(u.x, u.y, k.x, k.y) < 600)) return '近くに死者がいる。';
-  if (r.infectedDay != null) return '感染している。';
-  // 獣の呪いを受けている間は流せない（何の傷かは言わない。設計書 §28）。
-  if (r.curseDay != null) return '裂かれた傷が疼いて、落ち着かない。';
-  if (familyOf(g, r).some((o) => o.alive && o.infectedDay != null)) return '家族が感染している。';
-  const s = g.settlement(r.sid);
-  if (s && g.corpses.some((c) => c.sid === s.id && !c.bones)) return '弔いを待つ亡骸がある。';
-  if (g.clock.day < g.life.flowDay + 2) return `一年を自分で暮らすまでは流せない（${g.life.flowDay + 2}日目から）。`;
-  return null;
 }
 
 function familyOf(g: Game, r: Resident): Resident[] {
@@ -100,30 +71,6 @@ function familyOf(g: Game, r: Resident): Resident[] {
 /** 一年のふつうの日数（日数で決める待ち時間のため）。流す年数そのものは、年が変わった回数で数える（§27）。 */
 function yearDays(_g: Game): number {
   return AGE_DAYS;
-}
-
-/** 次の節目まで（年）。主人公の年齢の問い、子が大人になる年。最長 10 年。 */
-export function yearsToNext(g: Game): number {
-  const r = Hero.heroOf(g);
-  if (!r) return 1;
-  let best = FLOW_MAX;
-  for (const a of MILESTONE_AGES) if (a > r.age) { best = Math.min(best, a - Math.floor(r.age)); break; }
-  for (const id of r.children) {
-    const c = g.resident(id);
-    if (c?.alive && c.age < 15) best = Math.min(best, 15 - Math.floor(c.age));
-  }
-  return Math.max(1, Math.min(FLOW_MAX, best));
-}
-
-/** 流せる年数の選択肢（56 歳を過ぎたら 1 年だけ）。 */
-export function choices(g: Game): { label: string; years: number }[] {
-  const r = Hero.heroOf(g);
-  if (r && r.age >= 56) return [{ label: '一年が過ぎる', years: 1 }];
-  const nx = yearsToNext(g);
-  const out = [{ label: '一年が過ぎる', years: 1 }, { label: '三年が過ぎる', years: 3 }, { label: '五年が過ぎる', years: 5 }];
-  if (![1, 3, 5].includes(nx)) out.push({ label: `次の節目まで（${nx}年）`, years: nx });
-  else out.push({ label: `次の節目まで（${nx}年）`, years: nx });
-  return out;
 }
 
 // ---- 流す ----
@@ -150,13 +97,13 @@ function snap(g: Game, r: Resident): Snap {
 }
 
 /** 流し始める。主人公は自分の家に籠もる（騎士も同じ。§29）。 */
-export function start(g: Game, years: number, childhood = false): FlowState {
+export function start(g: Game, years: number): FlowState {
   const r = Hero.heroOf(g)!;
   const place = Hero.restPlace(g);
   if (place) Hero.shelter(g, place.id);
   g.flowing = {
     left: Math.max(1, Math.round(years)),
-    years, startDay: g.clock.day, childhood, lines: [], stop: null, done: false,
+    years, startDay: g.clock.day, lines: [], stop: null, done: false,
     chronicleAt: g.chronicle.length, snap: snap(g, r),
   };
   g.life.flowDay = g.clock.day;
@@ -188,8 +135,8 @@ export function step(g: Game, budgetMs = 12): boolean {
 }
 
 /** 止まるまで一気に流す（確かめと道具のため）。 */
-export function run(g: Game, years: number, childhood = false): FlowState {
-  const f = start(g, years, childhood);
+export function run(g: Game, years: number): FlowState {
+  const f = start(g, years);
   while (!step(g, 1e9)) { /* 進める */ }
   return f;
 }
@@ -213,20 +160,19 @@ function onDusk(g: Game, f: FlowState): void {
 function onDawn(g: Game, f: FlowState): void {
   const r = Hero.heroOf(g);
   if (!r) return;
-  if (seasonStart(g.clock.day)) f.left--;
+  if (yearStart(g.clock.day)) f.left--;
   // 流れる間も、その時の仕事の技は少しずつ育つ（§26 E）。
-  const main = r.age < 15 ? childSkill(g, r) : JOB_SKILL[r.job];
+  const main = JOB_SKILL[r.job];
   if (main) practice(g, r, main, 150);
   // 自分の集落が落ちた（自分しか残っていない）：逃げ延びた一人として、近くの集落へ。
   const s = g.settlement(r.sid);
   if (s && !s.fallen && g.rOf(s).filter((o) => o.id !== r.id).length === 0) flee(g, r, s, f);
   if (f.stop) return;
-  // 老いの最期：老衰の見込みが来たら（residents.ageUp が最期の日を決める）止めて、最期の一日を自分で迎える。
+  // 老いの最期：最期の日が来たら（residents.lastDays が決める）止めて、最期の一日を自分で迎える。
   if (g.life.lastDay === g.clock.day) { f.stop = { kind: 'oldage', text: `${r.name}の体は、もう長くはもたない。今日が最期の一日になるだろう。` }; return; }
   // 年齢の問い。
-  const pending = MILESTONE_AGES.find((a) => r.age >= a && !(r.answers ?? []).some((x) => x.age === a) && (!f.childhood || a === 5) && a > f.snap.age - 0.01);
+  const pending = MILESTONE_AGES.find((a) => r.age >= a && !(r.answers ?? []).some((x) => x.age === a) && a > f.snap.age - 0.01);
   if (pending != null) { f.stop = { kind: 'milestone', age: pending, text: `${r.name}は${pending}歳になった。` }; return; }
-  if (f.childhood) return;
   // 子の誕生。
   const baby = r.children.map((id) => g.resident(id)).find((c) => c && c.alive && (c.bornDay ?? -1e9) > f.startDay && !f.snap.family.has(c.id));
   if (baby) { f.stop = { kind: 'birth', rid: baby.id, text: `子が生まれた。名は${baby.name}。` }; return; }
@@ -237,16 +183,11 @@ function onDawn(g: Game, f: FlowState): void {
     f.stop = { kind: 'rite', text: `${s.name}の聖堂に、仕える騎士の空きがある。誓いを立てれば、騎士としてこの集落を守れる。` };
     return;
   }
-  // 結婚の申し出（年に一度ほど）。
+  // 結婚の申し出。
   const prop = proposal(g, r);
   if (prop) { g.life.proposalDay = g.clock.day; f.stop = { kind: 'proposal', rid: prop.id, text: `${prop.name}（${Math.floor(prop.age)}歳）が、連れ合いにと申し出てきた。` }; return; }
 }
 
-
-function childSkill(g: Game, r: Resident): SkillId | undefined {
-  const p = r.parents.map((id) => (id == null ? undefined : g.resident(id))).find((o) => o?.alive);
-  return p ? JOB_SKILL[p.job] : undefined;
-}
 
 function flee(g: Game, r: Resident, s: Settlement, f: FlowState): void {
   const to = nearestSettlement(g, s.x, s.y, (o) => !o.fallen && o !== s);
@@ -270,9 +211,9 @@ function flee(g: Game, r: Resident, s: Settlement, f: FlowState): void {
   g.checkFall(s);
 }
 
-/** 結婚の申し出：同じ集落の、連れ合いのいない年の近い大人から（年に一度ほど）。§26 B。 */
+/** 結婚の申し出：同じ集落の、連れ合いのいない年の近い大人から（三年に一度ほど。一年は二十日なので六十日に一度ほど。§33 の 35）。§26 B。 */
 export function proposal(g: Game, r: Resident): Resident | undefined {
-  if (isKnight(r) || r.vow || r.spouseId != null || r.age < 17 || r.age > 50 || r.sid < 0) return undefined;
+  if (isKnight(r) || r.vow || r.spouseId != null || r.age < 17 || r.greyDay != null || r.sid < 0) return undefined;
   // 三年（年齢）に一度ほど。断った後も、しばらくは来ない。
   if (g.clock.day < (g.life.proposalDay ?? -99) + 3 * yearDays(g)) return undefined;
   const rng = new Rng((g.world.seed ^ r.id * 40503) + g.clock.day * 31);
@@ -281,7 +222,7 @@ export function proposal(g: Game, r: Resident): Resident | undefined {
   if (!s) return undefined;
   // 墓守は避けられる（申し出が来にくい）。
   if (r.job === 'gravekeeper' && rng.chance(0.5)) return undefined;
-  const pool = g.rOf(s).filter((o) => o !== r && o.sex !== r.sex && o.spouseId == null && o.age >= 17 && Math.abs(o.age - r.age) < 12 && !isKnight(o) && !r.parents.includes(o.id) && !o.parents.some((p) => p != null && r.parents.includes(p)));
+  const pool = g.rOf(s).filter((o) => o !== r && o.sex !== r.sex && o.spouseId == null && o.age >= 17 && o.greyDay == null && Math.abs(o.age - r.age) < 12 && !isKnight(o) && !r.parents.includes(o.id) && !o.parents.some((p) => p != null && r.parents.includes(p)));
   return pool.length ? pool[rng.int(0, pool.length - 1)] : undefined;
 }
 
@@ -354,37 +295,6 @@ export function summary(g: Game, f: FlowState): { title: string; lines: string[]
 
 export function stopTitle(k: StopKind): string {
   return { milestone: '節目', birth: '子の誕生', proposal: '結婚の申し出', rite: '聖堂', oldage: '最期の日', infected: '感染' }[k];
-}
-
-// ---- 新しく生まれる誰か（§26 C ④） ----
-
-/** いまの世界で、生まれのくじを引いて赤子として生まれる。幼いころは、時が流れる（画面が流す）。 */
-export function newborn(g: Game, force?: Exclude<import('./types').BirthKind, 'legacy'>): Resident {
-  const dead = g.resident(g.lifeOver?.rid ?? null);
-  const rng = new Rng((g.world.seed ^ 0x2f6e2b1) + g.clock.day * 7 + (dead?.id ?? 0));
-  let kind = force ?? Birth.draw(g, rng, false);
-  const r = Birth.realize(g, kind, 0, rng);
-  if (dead && dead.kit && dead.kit.relics.length) {
-    // 他人には形見は渡らない：祭壇の跡に返る……のではなく、亡骸と共に葬られる。
-  }
-  Hero.possess(g, r);
-  g.lifeOver = null;
-  g.life.lives.push(r.id);
-  g.life.since = g.clock.day;
-  g.life.lastDay = undefined;
-  Birth.pickPeers(g, r);
-  g.addLog(`${g.settlement(r.sid)?.name ?? ''}で、${r.name}が生まれた。`, 'good', true);
-  kind = r.birth as typeof kind;
-  void kind;
-  return r;
-}
-
-/** 赤子の主人公の幼いころを流す（10 歳まで。5 歳で問いに止まる）。 */
-export function startChildhood(g: Game): FlowState | null {
-  const r = Hero.heroOf(g);
-  if (!r || r.age >= 10) return null;
-  const years = 10 - Math.floor(r.age);
-  return start(g, years, true);
 }
 
 /** 結ばれる（結婚の申し出を受けた・話して申し込んだ）。 */

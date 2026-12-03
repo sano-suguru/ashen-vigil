@@ -77,7 +77,6 @@ export function stamp(g: Game): DeedHero | undefined {
 /** 体の大きさ（§26 F・§29）：子ども 40・大人 60・見張りと騎士 70。 */
 export function bodyOf(r: Resident): { hp: number; stamina: number } {
   if (r.age < 15) return { hp: 40, stamina: 60 };
-  if (r.age >= 60) return { hp: 50, stamina: 65 };
   if (r.job === 'watchman' || r.job === 'knight') return { hp: 70, stamina: 85 };
   return { hp: 60, stamina: 80 };
 }
@@ -91,7 +90,7 @@ export function weaponOf(g: Game): { kind: WeaponKind; mul: number } {
   if (k.gear.sword > 0 || k.equip.sword) return { kind: 'sword', mul: 1 };
   if (!r || r.age < 15) return { kind: 'stick', mul: 0.4 };
   if (r.job === 'watchman') return { kind: 'spear', mul: 0.8 };
-  if (r.job === 'none' || r.job === 'priest' || r.job === 'bellringer' || r.age >= 62) return { kind: 'stick', mul: 0.5 };
+  if (r.job === 'none' || r.job === 'priest' || r.job === 'bellringer') return { kind: 'stick', mul: 0.5 };
   return { kind: 'tool', mul: 0.7 };
 }
 
@@ -371,8 +370,9 @@ export function lastDay(g: Game): void {
   const r = heroOf(g);
   if (!r || g.life.lastDay != null) return;
   g.life.lastDay = g.clock.day;
-  g.note(r, '体が言うことを聞かなくなった。今日が最期の一日になるだろう。');
-  g.banner = { text: '最期の一日', sub: `${r.name}の体は、もう長くはもたない。日が沈む時、静かに目を閉じるだろう。`, t: 0 };
+  // 体は最後まで衰えない（§33 の 18）。終わりは、知らせとしてだけ来る。
+  g.note(r, '目を覚ますと、今日が最期の一日になると分かっていた。');
+  g.banner = { text: '最期の一日', sub: `${r.name}は、今日が最期の一日になると知っている。日が沈む時、静かに目を閉じるだろう。`, t: 0 };
 }
 
 /** 夕暮れ：最期の日なら、息を引き取る。 */

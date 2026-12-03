@@ -183,7 +183,7 @@ export function corpse(l: Look, r = 1): Model {
 
 const cache = new Map<string, Model>();
 export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
-  const key = `${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}${l.armor ?? ''}${l.variant ?? ''}:${pose}:${f}:${r}`;
+  const key = `${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}${l.armor ?? ''}${l.variant ?? ''}:${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (!m) {
     // 倒れ：道具を体に沿わせた立ち姿を、仰向けに寝かせる（薬師の籠は下ろす）。

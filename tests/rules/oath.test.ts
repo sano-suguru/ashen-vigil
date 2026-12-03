@@ -24,6 +24,8 @@ function commoner(): Game {
   r.age = 25;
   r.job = 'farmer';
   r.spouseId = null;
+  // 生まれのくじで与えられた家族（§33 の 25）は外しておく（幼い子がいると誓えない）。
+  r.children = [];
   Hero.refreshBody(g);
   const s = g.settlement(r.sid)!;
   for (const n of Oath.knightsOf(g, s)) Npc.fall(g, n, '確かめのため');
@@ -382,7 +384,8 @@ describe('掲示板と流れ者の迎え入れ（§29）', () => {
     const r = Hero.heroOf(g)!;
     const own = g.settlement(r.sid)!;
     const other = g.settlements.find((o) => o.id !== own.id)!;
-    expect(Oath.canDirect(g, own)).toBe(false); // 10 歳
+    r.age = 14;
+    expect(Oath.canDirect(g, own)).toBe(false);
     r.age = 15;
     expect(Oath.canDirect(g, own)).toBe(true);
     expect(Oath.canDirect(g, other)).toBe(false);

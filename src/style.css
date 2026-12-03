@@ -109,6 +109,19 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .hud-top .sep { width: var(--u); align-self: stretch; background: #3a3638; margin: var(--u) 0; }
 .hud-top .day { color: var(--text); }
 .hud-top .time { color: var(--gold); }
+.hud-top .pips { display: inline-flex; align-items: center; gap: calc(var(--s) * 3px); margin-left: calc(var(--s) * 2px); }
+.hud-top .pip { width: calc(var(--s) * 7px); height: calc(var(--s) * 7px); border-radius: 50%; border: var(--u) solid #8a8070; box-sizing: border-box; }
+.hud-top .pip.past { background: #8a8070; }
+.hud-top .pip.now { border-color: var(--gold); background: var(--gold); }
+/* 季節の最後の日（大群の夜）だけ、形を変える（菱形）。 */
+.hud-top .pip.last { border-radius: 0; transform: rotate(45deg) scale(0.9); border-color: #b0563e; }
+.hud-top .pip.last.past { background: #b0563e; }
+.hud-top .pip.last.now { background: var(--blood); border-color: var(--blood); }
+.hud-top .vsep { width: var(--u); height: calc(var(--s) * 10px); background: #3a3638; }
+.hud-top .arc { display: inline-flex; color: #a89c84; }
+.hud-top .arc svg { width: calc(var(--s) * 26px); height: calc(var(--s) * 15px); }
+.hud-top .arc .orb { fill: var(--gold); }
+.hud-top .arc.night .orb { fill: #c8cfe0; }
 .hud-top .tier { color: var(--gold); }
 .hud-top .num { color: var(--text); min-width: calc(var(--s) * 14px); }
 .hud-top .num.low { color: var(--blood); }

@@ -152,6 +152,12 @@ export interface Resident {
   answers?: { age: number; q: string; a: string }[];
   /** 周りから怖がられている（感染者の子。この日まで）。 */
   stigmaUntil?: number;
+  /** 老いが来て、髪が一夜で白くなった日（設計書 §33 の 18）。この季節が最期の季節。 */
+  greyDay?: number;
+  /** 老いが来る年（くじの年より上に置き直した時だけ。生まれのくじで、もう老いの頃を越えた年を引いた主人公）。 */
+  oldAge?: number;
+  /** 最期の日（老いが来た季節のうちのどこか）。この日の夕暮れに息を引き取る。 */
+  endDay?: number;
   /** 感染して、集落の外へ出された日（§26 K）。 */
   exiled?: number;
   /** 感染を匿われている（§26 K）。 */

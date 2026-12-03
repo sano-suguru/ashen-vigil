@@ -7,7 +7,8 @@ import { dist } from '../core/math';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from '../world/terrain';
 import { stageName, type SettlementKind } from '../world/names';
 import type { BlessingId } from '../world/specials';
-import { townYearName, type TownKind } from '../world/history';
+import { townEra, kanjiNum, type TownKind } from '../world/history';
+import { eraText } from './time';
 
 /** 集落の性格を、土地と開いた人の職業から決める。 */
 export function kindFor(biome: Biome, leader: Job | null): SettlementKind {
@@ -150,7 +151,7 @@ export function localLines(g: Game, s: Settlement | undefined): string[] {
   const out = [...KIND_LINES[s.kind], ...(BIOME_LINES[s.biome] ?? [])];
   const h = g.world.history;
   const town = h.towns.filter((t) => !t.home).sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
-  if (town) out.push(`${town.name}が落ちたのは、${townYearName(h, town)}だったそうだ。`, `${town.name}の跡には、まだ死者がうろついてる。`);
+  if (town) out.push(`${town.name}が落ちたのは、${eraText(townEra(town), kanjiNum)}のことだそうだ。`, `${town.name}の跡には、まだ死者がうろついてる。`);
   const bk = h.knights.find((k) => k.fate === 'battle');
   if (bk) out.push(`${h.battle.name}で、騎士${bk.name}様が倒れたと聞いた。`);
   const mk = h.knights.find((k) => k.fate === 'missing');

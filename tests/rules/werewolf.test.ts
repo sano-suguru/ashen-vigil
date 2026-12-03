@@ -3,14 +3,12 @@
 // 獣の姿（一人でいる者を狙う・柵を跳ぶ・闇へ退いて癒える・火の傷は癒えない・討たれると人の亡骸になる）を確かめる。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
-import * as Hero from '../../src/game/hero';
 import type { Resident, Undead } from '../../src/game/types';
 import * as UndeadSys from '../../src/game/undead';
 import { USTATS, BEAST } from '../../src/game/undead';
 import * as Werewolf from '../../src/game/werewolf';
 import { WOLF } from '../../src/game/werewolf';
 import * as Residents from '../../src/game/residents';
-import * as Flow from '../../src/game/flow';
 import * as Funeral from '../../src/game/funeral';
 import { PROWLING } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
@@ -283,19 +281,6 @@ describe('人狼：変わる夜と戻る朝', () => {
     expect(g2.undead.some((u) => u.kind === 'werewolf')).toBe(false);
     expect(r2.inside).not.toBe(PROWLING);
     expect(r2.beast).toBeUndefined();
-  });
-
-  test('呪われている間は「時が流れる」を使えない', () => {
-    const g = new Game(12345, undefined, { birth: 'farmer' });
-    noRaids(g);
-    toDay(g);
-    const hero = Hero.heroOf(g)!;
-    hero.answers = [5, 15, 30, 45, 60].filter((a) => a <= hero.age).map((a) => ({ age: a, q: '', a: '' }));
-    const p = Hero.restPlace(g)!;
-    g.body.x = p.x; g.body.y = p.y;
-    expect(Flow.blocker(g)).toBeNull();
-    hero.curseDay = g.clock.day;
-    expect(Flow.blocker(g)).toContain('傷');
   });
 });
 

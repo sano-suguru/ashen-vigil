@@ -4,9 +4,9 @@ import { Rng } from '../core/rng';
 import { dist } from '../core/math';
 import { World } from '../world/world';
 import { FlowField } from '../world/nav';
-import { SAVE_KEY, EXPLORE_W, EXPLORE_H, EXPLORE_CELL } from './constants';
+import { SAVE_KEY, EXPLORE_W, EXPLORE_H, EXPLORE_CELL, DAYS_PER_SEASON } from './constants';
 import { ringLv, ringR, segAngle } from './ring';
-import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, clockText, seasonOf, seasonStart, setSeasonPlan, setEraBase, eraOf, eraText, yearName } from './time';
+import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonStart, yearStart, setSeasonPlan, setEraBase, eraOf, eraText } from './time';
 import * as Lore from './lore';
 import * as Tips from './tips';
 import type { BirthKind } from './types';
@@ -78,7 +78,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 
 export interface SaveData {
   version: number;
@@ -142,7 +142,7 @@ export interface SaveData {
 export interface LifeState {
   /** この世界で生きた主人公（住民 ID。古い順）。 */
   lives: number[];
-  /** 最後に時を流した日（次に流せるのは一年＝二日の後）。 */
+  /** 最後に時を流した日（流す仕組みは確かめと道具だけが使う）。 */
   flowDay: number;
   /** 同じ季節の子（住民 ID）。 */
   peers: number[];
@@ -154,6 +154,8 @@ export interface LifeState {
   riteSeen?: string[];
   /** 最後に結婚の申し出が来た日。 */
   proposalDay?: number;
+  /** まだ答えていない結婚の申し出（申し出た住民 ID）。 */
+  proposal?: number;
   /** 老いの最期の日（この日の夕暮れに息を引き取る）。 */
   lastDay?: number;
   /** 珍しい経歴が、この世界で何人に出たか。 */
@@ -290,7 +292,7 @@ export class Game {
     Tips.reset();
     this.world = new World(seed);
     const w = this.world.mods.winterDays;
-    setSeasonPlan([2, 2, 2, w]);
+    setSeasonPlan([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w]);
     setEraBase(this.world.history.yearsAgo);
     this.rng = new Rng(seed ^ 0x5bd1e995);
     this.explored = new Uint8Array(EXPLORE_W * EXPLORE_H);
@@ -382,8 +384,9 @@ export class Game {
     return isNight(this.clock);
   }
 
+  /** 記録に添える時間帯（「朝」「夕暮れ」）。数字の時刻は出さない（§33 の 28）。 */
   timeText(): string {
-    return clockText(this.clock);
+    return phaseName(this.clock);
   }
 
   // ---- 新しい世界 ----
@@ -419,7 +422,7 @@ export class Game {
       job: age < 15 ? 'none' : job,
       look: {
         sex,
-        age: age < 15 ? 'child' : age >= 55 ? 'elder' : 'adult',
+        age: age < 15 ? 'child' : 'adult',
         job: age < 15 ? 'none' : job,
         hair: rng.int(0, LOOK_COUNTS.hair - 1),
         skin: rng.int(0, LOOK_COUNTS.skin - 1),
@@ -648,12 +651,16 @@ export class Game {
     Residents.onDawn(this);
     Travel.onDawn(this);
     if (seasonStart(this.clock.day)) {
-      // 年の変わり目（一年はひとつの季節。§27）。
-      Residents.ageUp(this);
+      // 季節の変わり目。年は春に変わり、人は一つ年を取る（§33 の 3）。
+      if (yearStart(this.clock.day)) Residents.ageUp(this);
       const s = seasonOf(this.clock.day);
+      const name = ['春', '夏', '秋', '冬'][s];
       const msg = ['土が緩む。', '夜が短い。', '刈り入れの時だ。', '畑は凍り、夜が長くなる。'][s];
-      this.addLog(`${eraText(eraOf(this.clock.day))}、${yearName(this.clock.day)}が来た。${msg}`, 'info', true);
+      this.addLog(`${yearStart(this.clock.day) ? `${eraText(eraOf(this.clock.day))}、` : ''}${name}が来た。${msg}`, 'info', true);
+      // 老いが来る人と、最期の季節（§33 の 18）。
+      Residents.seasonTurn(this);
     }
+    Residents.lastDays(this);
     Life.onDawn(this);
     Travel.peddle(this);
     Skills.daily(this);

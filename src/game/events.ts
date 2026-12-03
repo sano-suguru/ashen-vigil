@@ -19,6 +19,7 @@ import * as Hero from './hero';
 import * as Funeral from './funeral';
 import * as Residents from './residents';
 import * as Jobs from './jobs';
+import * as Flow from './flow';
 import { Rng } from '../core/rng';
 
 // ---- 年齢の問い ----
@@ -163,7 +164,8 @@ export function onDawn(g: Game): void {
     if (!r.alive) continue;
     if (r.infectedDay == null) { r.exiled = undefined; r.hidden = undefined; continue; }
     if (r.hidden && r.homeId != null) {
-      const mates = g.residents.filter((o) => o.alive && o !== r && o.homeId === r.homeId && o.infectedDay == null);
+      // 時が流れる間、主人公は家に籠もって死なない（flow.ts）。
+      const mates = g.residents.filter((o) => o.alive && o !== r && o.homeId === r.homeId && o.infectedDay == null && !(g.flowing && o.id === g.heroRid));
       const rng = new Rng((g.world.seed ^ r.id * 131) + g.clock.day);
       if (mates.length && rng.chance(0.15)) {
         const o = mates[rng.int(0, mates.length - 1)];
@@ -214,6 +216,29 @@ export function heroDawn(g: Game): void {
   if (!r || !r.alive || g.flowing || g.body.inside != null) return;
   const s = g.settlement(r.sid);
   if (s && !inRing(s, g.body.x, g.body.y, 0)) first(g, r, 'nightout', '初めて、柵の外で夜を越えた。もう、夜の音を怖がらなかった。');
+  // 結婚の申し出（§26 B）。時を流さなくなったので、遊ぶ中で朝に来る（§33 の 1・25）。
+  if (g.life.proposal == null) {
+    const p = Flow.proposal(g, r);
+    if (p) { g.life.proposalDay = g.clock.day; g.life.proposal = p.id; }
+  }
+}
+
+/** まだ答えていない結婚の申し出（申し出た人がまだ申し出られる時だけ）。 */
+export function pendingProposal(g: Game): Resident | undefined {
+  const id = g.life.proposal;
+  if (id == null) return undefined;
+  const r = Hero.heroOf(g), o = g.resident(id);
+  if (!r || !o || !o.alive || o.spouseId != null || r.spouseId != null || o.sid !== r.sid) { g.life.proposal = undefined; return undefined; }
+  return o;
+}
+
+/** 申し出に答える。 */
+export function answerProposal(g: Game, accept: boolean): void {
+  const r = Hero.heroOf(g), o = pendingProposal(g);
+  g.life.proposal = undefined;
+  if (!r || !o) return;
+  if (accept) Flow.marry(g, r, o);
+  else g.note(r, `${o.name}の申し出を断った。`);
 }
 
 // ---- 小さな日常の出来事 ----
@@ -244,7 +269,7 @@ export function moments(g: Game, r: Resident): Moment[] {
   if (r.age < 15) for (const p of parents.filter((o) => o.alive && o.job !== 'none')) {
     out.push({ value: 'family', text: `${p.sex === 'f' ? '母' : '父'}の${p.name}が、${JOB_NAMES[p.job]}の手ほどきをしてくれた。`, grow: [JOB_SKILL[p.job] ?? 'gather', 30] });
   }
-  for (const p of parents.filter((o) => o.alive && o.age >= 50)) out.push({ value: 'family', text: `${p.sex === 'f' ? '母' : '父'}の${p.name}の手が、去年より細くなっていた。` });
+  for (const p of parents.filter((o) => o.alive && o.greyDay != null)) out.push({ value: 'family', text: `${p.sex === 'f' ? '母' : '父'}の${p.name}の髪は、もう真っ白だった。` });
   for (const d of lost) out.push({ value: 'faith', text: `${d.name}の墓に、誰かが野の花を供えていた。`, grow: ['rite', 10] });
   out.push({ value: 'faith', text: '夕べの鐘の音が、今日はやけに澄んで聞こえた。' });
   const watch = s ? g.rOf(s).find((o) => o.job === 'watchman' && o !== r && o.age >= 15) : undefined;

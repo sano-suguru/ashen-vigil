@@ -11,7 +11,7 @@ import { BIRTHS, birthName } from './birth';
 import { MILESTONE_AGES } from './milestones';
 import * as Hero from './hero';
 import { yearLabel, bornEra } from './calendar';
-import { eraOf, eraText, eraYearName, dayLen } from './time';
+import { eraOf, eraText, seasonName, dayLen } from './time';
 import { kanjiNum } from '../world/history';
 import * as Travel from './travel';
 import { stageOn } from './village';
@@ -77,7 +77,7 @@ function titlesOf(g: Game, r: Resident): { id: string; text: string }[] {
   if (m('escort') >= 3) out.push({ id: 'escort', text: `${m('escort')}人を別の集落へ導いた` });
   if (m('forged')) out.push({ id: 'forged', text: '自分の手で武具を打った' });
   if (m('peers')) out.push({ id: 'peers', text: '同じ季節に生まれた者と、旅の途中で出会った' });
-  if (r.age >= 65) out.push({ id: 'old', text: `${Math.floor(r.age)}の歳まで生きた` });
+  if (r.greyDay != null && r.deathCause?.includes('老衰')) out.push({ id: 'old', text: `${Math.floor(r.age)}の歳で天寿を全うした` });
   if (r.age < 15) out.push({ id: 'young', text: '大人になる前に、一生を終えた' });
   const { kids, grand } = descendants(g, r);
   if (kids.length + grand.length >= 6) out.push({ id: 'clan', text: `子と孫、あわせて${kids.length + grand.length}人に囲まれた` });
@@ -107,9 +107,9 @@ export function review(g: Game, r: Resident): Review {
   const birth = r.birth ? birthName(r.birth) : '';
   const s = g.settlement(r.sid);
   const head = `${birth ? birth + '。' : ''}${s ? s.name + 'の' : ''}${personLabel(r.age, r.job, r.sex)}・${r.sex === 'm' ? '男' : '女'}`;
-  const born = `${yearLabel(g, bornEra(g, r), kanjiNum, '、')}に生まれた。`;
+  const born = `${yearLabel(g, bornEra(g, r), kanjiNum)}に生まれた。`;
   const dEra = eraOf(r.deathDay ?? g.clock.day);
-  const death = (r.alive ? `${Math.floor(r.age)}歳。まだ生きている。` : `${eraText(dEra, kanjiNum)}、${eraYearName(dEra)}（${r.deathDay}日目）、${Math.floor(r.age)}歳で死んだ。${r.deathCause ?? ''}。`) + grewWith(g, r);
+  const death = (r.alive ? `${Math.floor(r.age)}歳。まだ生きている。` : `${eraText(dEra, kanjiNum)}の${seasonName(r.deathDay ?? g.clock.day)}（${r.deathDay}日目）、${Math.floor(r.age)}歳で死んだ。${r.deathCause ?? ''}。`) + grewWith(g, r);
   // 歩んだ道：大事な出来事を、古い順に。
   const key = /初めて|結ばれ|生まれた|亡くした|騎士|移り住|開いた|務め|弔|討|落ち|逃げ延|感染|大人になった|旅|誓い|形見|祖|預け|問い/;
   const notes = r.record.filter((n) => key.test(n.text));
@@ -145,7 +145,7 @@ export function review(g: Game, r: Resident): Review {
 // ---- 誰として続けるか ----
 
 export interface Successor {
-  kind: 'child' | 'kin' | 'neighbor' | 'newborn' | 'drifter';
+  kind: 'child' | 'kin' | 'neighbor' | 'lottery' | 'drifter';
   /** 住民 ID（新しく生まれる誰か・流れ着いた誰かは -1）。 */
   rid: number;
   label: string;
@@ -153,7 +153,7 @@ export interface Successor {
 }
 
 function usable(g: Game, o: Resident | undefined): o is Resident {
-  return !!o && o.alive && o.age >= 10 && o.sid >= 0 && !g.settlement(o.sid)?.fallen && !o.trip;
+  return !!o && o.alive && o.age >= 15 && o.sid >= 0 && !g.settlement(o.sid)?.fallen && !o.trip;
 }
 
 /** 続けられる人（3〜5 人）。 */
@@ -177,7 +177,7 @@ export function successors(g: Game, r: Resident): Successor[] {
   const s = g.settlement(r.sid);
   const pool = s ? g.rOf(s).filter((o) => usable(g, o) && !seen.has(o.id) && o.age >= 15) : [];
   if (pool.length) add('neighbor', pool[(r.id * 7) % pool.length], `${s!.name}`);
-  if (g.settlements.some((o) => !o.fallen)) out.push({ kind: 'newborn', rid: -1, label: 'この世界で新しく生まれる誰か', note: '生まれのくじを引く。幼いころは時が流れる' });
+  if (g.settlements.some((o) => !o.fallen)) out.push({ kind: 'lottery', rid: -1, label: '生まれのくじを引く誰か', note: 'この世界のどこかの集落の、15〜40歳の誰か' });
   // 続けられる人が誰もいない：遠くから流れ着いた誰かとして続ける（§30）。
   if (!out.length) out.push({ kind: 'drifter', rid: -1, label: '遠くから流れ着いた誰か', note: '滅びた土地に、ひとりで来た大人の流れ者' });
   return out;

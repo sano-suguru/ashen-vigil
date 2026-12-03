@@ -6,7 +6,6 @@ import type { Resident, Settlement } from '../../src/game/types';
 import * as Travel from '../../src/game/travel';
 import * as Review from '../../src/game/review';
 import * as Hero from '../../src/game/hero';
-import * as Flow from '../../src/game/flow';
 import * as Miasma from '../../src/game/miasma';
 import * as Records from '../../src/game/records';
 import * as Residents from '../../src/game/residents';
@@ -256,9 +255,8 @@ describe('遠くから流れ着いた誰か（§30）', () => {
     const near = Travel.ruinsOf(g).some((s) => Math.hypot(s.x - g.body.x, s.y - g.body.y) < 600);
     expect(near).toBe(true);
     expect(g.body.carrying.food).toBe(Review.DRIFTER_FOOD);
-    // 他人なので、形見は受け継がない。家がないので、時は流せない。
+    // 他人なので、形見は受け継がない。
     expect(g.body.relics).toEqual([]);
-    expect(Flow.blocker(g)).toBe('帰る家がない。');
     expect(g.life.lives).toContain(o.id);
     expect(o.record.some((n) => n.text.includes('流れ着いた'))).toBe(true);
   });
@@ -269,7 +267,7 @@ describe('遠くから流れ着いた誰か（§30）', () => {
     knockDown(g);
     expect(dead.alive).toBe(false);
     const cands = Review.successors(g, dead);
-    expect(cands.some((c) => c.kind === 'newborn')).toBe(true);
+    expect(cands.some((c) => c.kind === 'lottery')).toBe(true);
     expect(cands.some((c) => c.kind === 'drifter')).toBe(false);
   });
 

@@ -5,8 +5,11 @@ import * as Hero from '../../src/game/hero';
 import * as Review from '../../src/game/review';
 import * as Flow from '../../src/game/flow';
 import * as Residents from '../../src/game/residents';
+import * as Birth from '../../src/game/birth';
+import { Rng } from '../../src/core/rng';
+import { seasonOf, seasonStart, seasonDays, dayOf } from '../../src/game/time';
 import { hurtBody } from '../../src/game/body';
-import { noRaids, jumpToDusk, toDawn } from '../helpers/game';
+import { noRaids, jumpToDusk, jumpToDawn, toDawn } from '../helpers/game';
 
 /** 主人公を屍者の一撃で倒す（騎士でなければ、その場で死ぬ）。 */
 function knockDown(g: Game): void {
@@ -61,14 +64,14 @@ describe('一生の振り返り（§26 C）', () => {
     expect(g.life.titles!['birth:orphan']).toBe(1);
   });
 
-  test('続ける人：子・縁者・同じ集落の誰か・新しく生まれる誰か', () => {
+  test('続ける人：子・縁者・同じ集落の誰か・生まれのくじを引く誰か', () => {
     const g = commoner();
     const { r, kid } = grownWithFamily(g);
     knockDown(g);
     const c = Review.successors(g, r);
     expect(c[0]).toMatchObject({ kind: 'child', rid: kid.id });
     expect(c.some((x) => x.kind === 'neighbor')).toBe(true);
-    expect(c[c.length - 1].kind).toBe('newborn');
+    expect(c[c.length - 1].kind).toBe('lottery');
     expect(c.length).toBeGreaterThanOrEqual(3);
     expect(c.length).toBeLessThanOrEqual(5);
   });
@@ -101,35 +104,103 @@ describe('一生の振り返り（§26 C）', () => {
     expect(g.body.gear.sword).toBe(0);
   });
 
-  test('新しく生まれる誰か：いまの世界の集落に赤子として生まれ、幼いころが流れて 10 歳になる', () => {
+  test('生まれのくじを引く誰か：いまの世界の集落の、15〜40 歳の誰かになる。時は流れない（§33 の 23）', () => {
     const g = commoner();
-    const r = Hero.heroOf(g)!;
     knockDown(g);
-    const baby = Flow.newborn(g, 'farmer');
-    expect(baby.age).toBe(0);
-    expect(g.heroRid).toBe(baby.id);
+    const day = g.clock.day;
+    const o = Birth.lotteryLife(g, 'farmer');
+    expect(o.age).toBeGreaterThanOrEqual(15);
+    expect(o.age).toBeLessThanOrEqual(40);
+    expect(g.heroRid).toBe(o.id);
     expect(g.lifeOver).toBeNull();
-    let f = Flow.run(g, 10, true);
-    // 5 歳の問いで止まる。
-    expect(f.stop?.kind).toBe('milestone');
-    expect(f.stop?.age).toBe(5);
-    baby.answers = [{ age: 5, q: '', a: '' }];
-    f = Flow.run(g, f.left, true);
-    expect(Math.floor(baby.age)).toBe(10);
-    expect(baby.record.some((n) => n.text.includes('生まれた'))).toBe(true);
-    void r;
+    expect(g.clock.day).toBe(day);
+    expect(g.flowing).toBeNull();
+    expect(o.record.some((n) => n.text.includes('生まれた'))).toBe(true);
+  });
+});
+
+describe('寿命：白髪と最期の季節（§33 の 15・18）', () => {
+  test('老いは 38〜42 歳のどこかで来る（人ごとのくじ。季節も決まっている）', () => {
+    const g = commoner();
+    const ages = new Set<number>();
+    for (const r of g.residents) { const o = Residents.oldAgeOf(g, r); ages.add(o.age); expect(o.season).toBeGreaterThanOrEqual(0); expect(o.season).toBeLessThanOrEqual(3); }
+    expect(Math.min(...ages)).toBeGreaterThanOrEqual(38);
+    expect(Math.max(...ages)).toBeLessThanOrEqual(42);
   });
 
-  test('老いの最期：老衰が来ると、その日の夕暮れに息を引き取る（自分で迎える）', () => {
+  test('老いの季節が来た朝、髪が一夜で白くなり、その季節のうちに最期の日が来て、夕暮れに自分の足で息を引き取る。体は衰えない', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
-    r.age = 70;
-    Hero.lastDay(g);
+    r.age = 45;
+    const body = Hero.bodyOf(r);
+    while (!seasonStart(g.clock.day + 1)) jumpToDawn(g);
+    expect(r.greyDay).toBeUndefined();
+    jumpToDawn(g);
+    expect(r.greyDay).toBe(g.clock.day);
+    expect(r.look.grey).toBe(true);
+    expect(r.endDay!).toBeGreaterThan(g.clock.day);
+    expect(r.endDay!).toBeLessThanOrEqual(g.clock.day + seasonDays(g.clock.day) - dayOf(g.clock.day));
+    expect(r.record.some((n) => n.text.includes('髪が白く'))).toBe(true);
+    expect(Hero.bodyOf(r)).toEqual(body);
+    const season = seasonOf(g.clock.day);
+    while (g.clock.day < r.endDay!) jumpToDawn(g);
+    expect(g.life.lastDay).toBe(g.clock.day);
+    expect(seasonOf(g.clock.day)).toBe(season);
     expect(r.alive).toBe(true);
     jumpToDusk(g);
     expect(r.alive).toBe(false);
     expect(r.deathCause).toBe('老衰');
     expect(g.lifeOver?.rid).toBe(r.id);
+  });
+
+  test('住民も同じ：白髪になってもその季節の最期まで務めを続け、最期の日の朝に老衰で亡くなる', () => {
+    const g = commoner();
+    const r = g.residents.find((o) => o.alive && o.id !== g.heroRid && o.job !== 'none' && o.job !== 'knight')!;
+    r.age = 45;
+    const job = r.job;
+    while (!seasonStart(g.clock.day)) jumpToDawn(g);
+    if (r.greyDay == null) jumpToDawn(g);
+    while (!seasonStart(g.clock.day)) jumpToDawn(g);
+    expect(r.greyDay).toBeDefined();
+    expect(r.job).toBe(job);
+    while (r.alive && g.clock.day <= r.endDay!) jumpToDawn(g);
+    expect(r.alive).toBe(false);
+    expect(r.deathCause).toBe('老衰');
+    expect(r.deathDay).toBe(r.endDay);
+  });
+});
+
+describe('生まれのくじの年齢（§33 の 21）', () => {
+  test('最初の一生は 18〜25 歳。ふだんは 15〜40 歳で、若い方が出やすい。親がそばにいて成り立つ生まれは 15〜19 歳', () => {
+    const rng = new Rng(7);
+    const first = Array.from({ length: 300 }, () => Birth.drawAge(rng, true, 'farmer'));
+    expect(Math.min(...first)).toBeGreaterThanOrEqual(18);
+    expect(Math.max(...first)).toBeLessThanOrEqual(25);
+    const all = Array.from({ length: 3000 }, () => Birth.drawAge(rng, false, 'farmer'));
+    expect(Math.min(...all)).toBe(15);
+    expect(Math.max(...all)).toBe(40);
+    const young = all.filter((a) => a <= 24).length / all.length, old = all.filter((a) => a >= 35).length / all.length;
+    expect(young).toBeGreaterThan(0.4);
+    expect(young).toBeLessThan(0.5);
+    expect(old).toBeGreaterThan(0.15);
+    expect(old).toBeLessThan(0.25);
+    for (let i = 0; i < 100; i++) expect(Birth.drawAge(rng, false, 'infected')).toBeLessThanOrEqual(19);
+  });
+
+  test('大人で始まる人生は務めを持ち、親の年を越えていれば親はもう亡くなっている。老いの頃を越えた年では始まらない', () => {
+    for (let seed = 1; seed <= 6; seed++) {
+      const g = new Game(seed, undefined, { birth: 'farmer' });
+      const r = Hero.heroOf(g)!;
+      expect(r.age).toBeGreaterThanOrEqual(15);
+      expect(r.age).toBeLessThanOrEqual(40);
+      expect(r.look.age).toBe('adult');
+      if (r.age >= 16) expect(r.job).not.toBe('none');
+      expect(Residents.oldAgeOf(g, r).age).toBeGreaterThan(r.age);
+      for (const id of r.parents) {
+        const p = g.resident(id);
+        if (p && p.alive) expect(p.age).toBeLessThanOrEqual(39);
+      }
+    }
   });
 
   test('世界は終わらない：生き残りがいなくなっても進み続け、続ける人は「遠くから流れ着いた誰か」だけになる（§30）', () => {

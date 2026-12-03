@@ -10,11 +10,12 @@ import * as Gate from './gate';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { chooseConstruction, repairCost } from './village';
 import { chapelOf } from './settlement';
-import { dayLen, seasonOf } from './time';
+import { dayLen, seasonOf, seasonDays } from './time';
+import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor } from './undead';
-import { RING_R } from './constants';
+import { RING_R, OLD_AGE_MIN, OLD_AGE_MAX } from './constants';
 import { ringLv, ringR, wallLv } from './ring';
 import * as Village from './village';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
@@ -37,11 +38,11 @@ export function sOf(g: Game, r: Resident): Settlement | undefined {
   return r.sid >= 0 ? g.settlement(r.sid) : undefined;
 }
 
-const SPEED = { adult: 30, child: 27, elder: 22 };
+const SPEED = { adult: 30, child: 27 };
 const WORK_RANGE = 460;
 
 function speedOf(r: Resident): number {
-  const base = r.age < 15 ? SPEED.child : r.age >= 60 ? SPEED.elder : SPEED.adult;
+  const base = r.age < 15 ? SPEED.child : SPEED.adult;
   const hurt = r.hp < 40 ? 0.7 : 1;
   // 感染すると歩みが少し遅い（設計書 §19）。
   const sick = r.infectedDay != null ? 0.85 : 1;
@@ -1383,12 +1384,13 @@ export function assignHomes(g: Game, s: Settlement): void {
 }
 
 function marriages(g: Game, s: Settlement): void {
-  const single = (r: Resident) => r.spouseId == null && r.age >= 17 && r.age <= 52 && r.id !== g.heroRid && !r.vow;
+  const single = (r: Resident) => r.spouseId == null && r.age >= 17 && r.age <= 36 && !isOld(r) && r.id !== g.heroRid && !r.vow;
   const men = g.rOf(s).filter((r) => r.sex === 'm' && single(r));
   const women = g.rOf(s).filter((r) => r.sex === 'f' && single(r));
   for (const m of g.rng.shuffle(men)) {
     const w = women.find((w) => Math.abs(w.age - m.age) < 14 && !w.parents.some((p) => p != null && m.parents.includes(p)));
-    if (!w || !g.rng.chance(0.4)) continue;
+    // 一年は二十日（§33）。一年あたりの結ばれやすさを前と同じに保つため、一夜ごとの見込みは小さい。
+    if (!w || !g.rng.chance(0.05)) continue;
     // 墓守は皆に少し避けられる（§26 G）。
     if ((m.job === 'gravekeeper' || w.job === 'gravekeeper') && g.rng.chance(0.5)) continue;
     m.spouseId = w.id;
@@ -1406,11 +1408,12 @@ export function births(g: Game, s: Settlement): void {
   if (cap <= living.length) return;
   if (s.stock.food < living.length * 2) return;
   for (const f of living) {
-    if (f.sex !== 'f' || f.age < 17 || f.age > 44) continue;
+    if (f.sex !== 'f' || f.age < 17 || f.age > 36 || isOld(f)) continue;
     const m = g.resident(f.spouseId);
     if (!m || !m.alive) continue;
     if (f.children.some((c) => { const ch = g.resident(c); return ch && ch.age < 2; })) continue;
-    if (!g.rng.chance(0.4)) continue;
+    // 一年は二十日（§33）。一夜ごとの見込みは、一年あたりで前と釣り合うように小さくする。
+    if (!g.rng.chance(0.05)) continue;
     const sex = g.rng.chance(0.5) ? 'm' : 'f';
     const home = g.building(f.homeId);
     const baby = g.makeResident(s.id, sex, 0, 'none', 'born', home ? home.doorX : f.x, home ? home.doorY : f.y);
@@ -1455,7 +1458,7 @@ export function assignJobs(g: Game, s: Settlement): void {
   };
   const smithyUp = !!smithy(g, s);
   for (const r of adults) {
-    if (r.job === 'none' && r.age < 62 && r.id !== g.heroRid) {
+    if (r.job === 'none' && r.id !== g.heroRid) {
       const j = want();
       setJob(g, s, r, j);
     }
@@ -1493,20 +1496,61 @@ export function ageUp(g: Game): void {
       if (r.sid === g.homeSid) g.addLog(`${r.name}が大人になった。`, 'good', true);
       r.look = { ...r.look, age: 'adult' };
     }
-    if (Math.floor(r.age) === 55) r.look = { ...r.look, age: 'elder' };
-    if (r.age >= 62 && r.job !== 'none' && r.job !== 'priest' && r.job !== 'knight' && r.id !== g.heroRid) {
-      g.note(r, '年老いて、務めを退いた。');
-      r.job = 'none';
-      r.look = { ...r.look, job: 'none' };
-    }
-    if (r.age >= 56 && g.rng.chance((r.age - 55) * 0.03)) {
-      // 主人公は、最期の一日を自分で迎える（§26 D）。
-      if (r.id === g.heroRid) Hero.lastDay(g);
-      else die(g, r, '老衰');
-    }
   }
   Hero.refreshBody(g);
   for (const s of g.settlements) if (!s.fallen) assignJobs(g, s);
+}
+
+// ---- 老いと最期の季節（設計書 §33 の 15・18） ----
+//   老いは衰えではなく、終わりの知らせ。体は最後まで衰えない（体力・スタミナ・手にする物・務めは変わらない）。
+//   その人ごとのくじで決まる年（38〜42 歳）と季節に、髪が一夜で白くなる。その季節が最期の季節になり、
+//   季節のうちのどこかの日の夕暮れに息を引き取る。
+
+/** その人の老いが来る年齢と季節（その人ごとのくじ。世界の成り行きを変えないよう、自分のくじで決める）。 */
+export function oldAgeOf(g: Game, r: Resident): { age: number; season: number } {
+  const rng = new Rng((g.world.seed ^ Math.imul(r.id + 1, 0x2c9277b5)) >>> 0);
+  const age = rng.int(OLD_AGE_MIN, OLD_AGE_MAX), season = rng.int(0, 3);
+  return { age: r.oldAge ?? age, season };
+}
+
+/** 老いが来ているか（髪が白い。最期の季節にいる）。 */
+export function isOld(r: Resident): boolean {
+  return r.greyDay != null;
+}
+
+/** 季節の変わり目（夜明け）：老いが来る人の髪が白くなり、最期の日が決まる。 */
+export function seasonTurn(g: Game): void {
+  const day = g.clock.day;
+  const season = seasonOf(day);
+  const len = seasonDays(day);
+  for (const r of g.residents) {
+    if (!r.alive || r.greyDay != null) continue;
+    const o = oldAgeOf(g, r);
+    const age = Math.floor(r.age);
+    if (age < o.age || (age === o.age && season < o.season)) continue;
+    r.greyDay = day;
+    // 最期の日は、この季節の二日目から最後の日のどれか（その朝に分かる）。
+    const rng = new Rng((g.world.seed ^ Math.imul(r.id + 7, 0x165667b1)) + day);
+    r.endDay = day + rng.int(1, Math.max(1, len - 1));
+    r.look = { ...r.look, grey: true };
+    g.note(r, 'ある朝、目を覚ますと髪が白くなっていた。');
+    if (r.id === g.heroRid) {
+      g.banner = { text: '老い', sub: `${r.name}の髪は、一夜にして白くなっていた。この季節が、最期の季節になるだろう。`, t: 0 };
+      g.addLog(`${r.name}の髪が、一夜にして白くなった。この季節が、最期の季節になるだろう。`, 'info', true);
+    } else if (r.sid === g.homeSid) {
+      g.addLog(`${r.name}の髪が、一夜にして白くなった。`, 'info');
+    }
+  }
+}
+
+/** 夜明け：最期の日を迎えた人。主人公はその日の夕暮れに自分の足で息を引き取る（§26）。住民はその日のうちに。 */
+export function lastDays(g: Game): void {
+  const day = g.clock.day;
+  for (const r of g.residents) {
+    if (!r.alive || r.endDay == null || r.endDay > day) continue;
+    if (r.id === g.heroRid) Hero.lastDay(g);
+    else die(g, r, '老衰');
+  }
 }
 
 function regrowTrees(g: Game): void {

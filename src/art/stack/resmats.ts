@@ -7,12 +7,16 @@ export const HAIRS = [0x3a2c24, 0x4a3524, 0x6c4a2c, 0x92744a, 0x7a3a24, 0x5c5249
 export const CLOTHS = [0x55443a, 0x3e4653, 0x474f36, 0x6a5838, 0x57322c, 0x6c6658];
 export const PANTS = [0x3a3029, 0x302e2c, 0x3a352b, 0x2c3038];
 const GREY_HAIR = 0xb9b4aa;
+/** 老いが来た人の、一夜で白くなった髪。 */
+const WHITE_HAIR = 0xd8d4cc;
 /** 主人公の鎧の色（ドット絵の MAIL・PLATE）。 */
 const MAIL_C = 0x5d636d, PLATE_C = 0x8b9098;
 
 export type Job = 'farmer' | 'gatherer' | 'hunter' | 'carpenter' | 'blacksmith' | 'priest' | 'watchman' | 'gravekeeper' | 'herbalist' | 'peddler' | 'bellringer' | 'exorcist' | 'knight' | 'none';
 export interface Look {
   sex: 'm' | 'f'; age: 'adult' | 'child' | 'elder'; job: Job; hair: number; skin: number; cloth: number;
+  /** 老いが来て髪が白い（§33 の 18）。姿と務めの装いはそのまま、髪の色だけが変わる。 */
+  grey?: boolean;
   sick?: boolean; risen?: boolean; zombie?: boolean; hanged?: boolean;
   /** 屍者の変わり種（設計書 §19。ドット絵の VARIANT_G）：溺れ屍・灰被り・凍え屍・枝絡み。 */
   variant?: 'drowned' | 'ashen' | 'frost' | 'thorn';
@@ -107,7 +111,7 @@ const VARIANTS: Record<NonNullable<Look['variant']>, { skin: number; hi: number;
 export function matsOf(l: Look): Mat[] {
   const M: Mat[] = [];
   const skin = SKINS[l.skin % 4];
-  const hairC = l.age === 'elder' ? mix(HAIRS[l.hair % 6], GREY_HAIR, 0.7) : HAIRS[l.hair % 6];
+  const hairC = l.grey ? mix(HAIRS[l.hair % 6], WHITE_HAIR, 0.82) : l.age === 'elder' ? mix(HAIRS[l.hair % 6], GREY_HAIR, 0.7) : HAIRS[l.hair % 6];
   M[SKIN] = { r: ramp(skin, 0.2, 0.3) };
   M[SKIN_SH] = { r: ramp(mix(skin, 0x1a120e, 0.3), 0.15, 0.3) }; // つばの影に入った顔
   if (l.sick) {
