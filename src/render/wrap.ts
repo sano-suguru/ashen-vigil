@@ -1,11 +1,15 @@
 // 吹き出しの台詞の折り返し。長い台詞が横に一本の帯にならないよう、幅の上限で行を分ける。
 // 区切りは句点・読点の後ろを優先し、一つの文が上限を超える時だけ、字数でなるべく均等に切る。
-// 行の頭に句読点・閉じ括弧・小さい仮名・長音を置かない（行末に残す）。
+// 行の頭に句読点・閉じ括弧・小さい仮名・長音を置かない（行末に残す）。行の終わりに開き括弧を置かない。
 
 /** 行の頭に置かない字。 */
 const NO_HEAD = new Set('、。，．！？」』）〉》】ー～…っゃゅょぁぃぅぇぉッャュョァィゥェォ'.split(''));
 /** この字の後ろで切ってよい（文や句の区切り）。 */
 const BREAK_AFTER = new Set('、。！？'.split(''));
+/** 閉じ括弧（句点の後ろに続けば、その後ろを区切りにする）。 */
+const CLOSE = new Set('」』）〉》】'.split(''));
+/** 行の終わりに置かない字（開き括弧）。 */
+const NO_TAIL = new Set('「『（〈《【'.split(''));
 
 /**
  * text を、一行の幅が maxW 以内になるよう行に分ける。
@@ -21,7 +25,8 @@ export function wrapLines(text: string, maxW: number, widthOf: (ch: string) => n
   let s = 0, w = 0;
   for (let i = 0; i < chars.length; i++) {
     w += ws[i];
-    const end = i === chars.length - 1 || (BREAK_AFTER.has(chars[i]) && !NO_HEAD.has(chars[i + 1]));
+    const stop = BREAK_AFTER.has(chars[i]) || (CLOSE.has(chars[i]) && i > 0 && (BREAK_AFTER.has(chars[i - 1]) || CLOSE.has(chars[i - 1])));
+    const end = i === chars.length - 1 || (stop && !NO_HEAD.has(chars[i + 1]));
     if (end) { chunks.push({ s, e: i + 1, w }); s = i + 1; w = 0; }
   }
   // 塊を詰める。収まらない塊は、それだけを均等に切る。
@@ -55,7 +60,7 @@ const PARTICLE = new Set('がはをにへでとのもて'.split(''));
 
 /** chars[j] の前で切る時の、切れ目の悪さ。行の頭に置けない字なら切れない。 */
 function cutCost(chars: string[], j: number): number {
-  if (NO_HEAD.has(chars[j])) return Infinity;
+  if (NO_HEAD.has(chars[j]) || NO_TAIL.has(chars[j - 1])) return Infinity;
   const a = kind(chars[j - 1]), b = kind(chars[j]);
   if (a === 0 && b !== 0) return PARTICLE.has(chars[j - 1]) ? 0 : 3; // 助詞の後ろで言葉が始まる所。助詞でなければ送り仮名かもしれない（渡し|場）
   if (a === 0 && PARTICLE.has(chars[j - 1])) return 2; // 助詞の後ろだが、次も仮名
