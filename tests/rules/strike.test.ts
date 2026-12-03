@@ -65,6 +65,21 @@ describe('当たりの手応え（§38）', () => {
     expect(u.kbX).toBeUndefined(); // 止まった
   });
 
+  test('止めの一撃でも、亡骸は打たれた向きへ滑り、打たれた光は引く（倒れた後も白いままにならない）', () => {
+    const g = hero('farmer');
+    const k = g.body;
+    k.facing = 0; k.stamina = 100;
+    const u = g.spawnUndead('zombie', k.x + 20, k.y, -1);
+    u.hp = 1;
+    const x0 = u.x;
+    k.action = 'attack'; k.actionT = BODY.attackHit - 0.01; k.hitDone = false;
+    g.update(1 / 30, null);
+    expect(u.deadT).toBeGreaterThan(0);
+    for (let i = 0; i < 12; i++) g.update(1 / 30, null);
+    expect(u.x).toBeGreaterThan(x0 + 4);
+    expect(u.hurtT).toBe(0);
+  });
+
   test('当たりの閃きは当たり方で形を変える：剣・道具は斬る、槍は突く。血は打った向きへ飛び、地面に跡が残る', () => {
     for (const [job, style] of [['farmer', 'cut'], ['watchman', 'pierce']] as const) {
       const g = hero(job);

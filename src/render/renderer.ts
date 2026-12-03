@@ -1413,7 +1413,7 @@ export class Renderer {
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
-    this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, u.hurtT / 0.2, boss?.scale ?? 1);
+    this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1); // 倒れた者は白で覆わない
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
     const top = z + spriteTop(sp) * (boss?.scale ?? 1) + 3;
     // 起き上がった住民と屍騎士の名札（設計書 §19）。
@@ -1453,6 +1453,8 @@ export class Renderer {
     const hr = g.resident(k.rid ?? null);
     const wk = hr && hr.job !== 'knight' ? Hero.weaponOf(g).kind : 'sword';
     const aim = pose === 'attack' && wk === 'spear' ? Motion.aimAt(g, k.x, k.y, k.facing, BODY.spearRange + 4) : undefined;
+    // 騎士でない主人公は、攻撃の終わりに引き戻すコマ（3）がある（槍は突き切った姿から立ち姿へつなぐ。§38）。
+    if (pose === 'attack' && frame === 2 && hr && hr.job !== 'knight' && k.actionT > BODY.attackEnd - 0.14) frame = 3;
     const sp = hr && hr.job !== 'knight'
       ? heroFigure(hr.look, k.offhand, wk, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear.armor, hr.infectedDay != null, aim)
       : knightFigure(k.offhand, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear);

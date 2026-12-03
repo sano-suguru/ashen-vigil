@@ -172,8 +172,9 @@ describe('剣の弧（騎士・主人公）', () => {
     const kinds = new Set<string>();
     k.action = 'attack'; k.actionT = 0; k.hitDone = false;
     for (let i = 0; i < 30; i++) { g.update(1 / 30, null); for (const f of g.fx) kinds.add(f.kind); }
-    expect(kinds.has('impact')).toBe(true);
-    expect([...kinds].some((x) => x === 'slash')).toBe(false);
+    // 一撃で出るのは、当たりの閃き・血・地面の血の跡だけ（主人公の足元に描く物はない）。
+    expect([...kinds].sort()).toEqual(['blood', 'impact', 'stain']);
+    expect(g.fx.every((f) => f.x !== k.x || f.y !== k.y)).toBe(true);
   });
 });
 

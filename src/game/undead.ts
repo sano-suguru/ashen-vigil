@@ -1625,19 +1625,20 @@ export function update(g: Game, dt: number): void {
   updateCrows(g, dt);
   const k = g.body;
   for (const u of g.undead) {
-    if (u.deadT > 0) {
-      u.deadT += dt;
-      continue;
-    }
+    // 打たれた光と押し戻しは、倒れた後も続ける（止めの一撃でも亡骸が打たれた向きへ滑り、光は引く。§38）。
     u.hurtT = Math.max(0, u.hurtT - dt);
-    u.cooldown = Math.max(0, u.cooldown - dt);
-    // 押し戻し：残りの多くを始めの数コマで滑り、0.2 秒ほどで止まる（§38）。
+    // 押し戻し：残りの多くを始めの数コマで滑り、0.2 秒ほどで止まる。
     if (u.kbX != null || u.kbY != null) {
       const f = 1 - Math.exp(-dt * 22), mx = (u.kbX ?? 0) * f, my = (u.kbY ?? 0) * f;
       moveUndead(g, u, mx, my);
       u.kbX = (u.kbX ?? 0) - mx; u.kbY = (u.kbY ?? 0) - my;
       if (Math.abs(u.kbX) + Math.abs(u.kbY) < 0.15) { delete u.kbX; delete u.kbY; }
     }
+    if (u.deadT > 0) {
+      u.deadT += dt;
+      continue;
+    }
+    u.cooldown = Math.max(0, u.cooldown - dt);
     // 墓虫は夜明けに土に潜って消える（焼け崩れない）。
     if (u.burnT > 0 && u.kind === 'beetle') { g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 1, life: 0.6 }); u.deadT = 3; continue; }
     if (u.burnT > 0) {

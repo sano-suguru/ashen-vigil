@@ -203,6 +203,12 @@ export function thrustRig(r: Rig, f: number, dz: number, aim: number): void {
     r.lean = -0.1; r.stride = [0.4, -1.0]; r.elbowR = [-5.4, -2.6, 14.6 + dz];
     return;
   }
+  if (f === 3) {
+    // 引き戻す：手を胸の前へ戻し、穂先を立て始める（突き切った姿から立ち姿へつなぐ）。
+    two([-2.6, 1.0, 13.0 + dz], [0.06, 0.62, 0.78], 4.0);
+    r.lean = 0.04; r.stride = [1.2, -1.0];
+    return;
+  }
   const ext = f === 1 ? 7.6 : 6.6;
   two([-1.0, -1.2 + ext, 13.6 + dz + zA], [0.03, 1, pitch], 4.8);
   r.crouch = aim < 0 ? 2.0 : 1.2; r.lean = aim < 0 ? 0.26 : 0.18; r.stride = [3.2, -2.4];
@@ -325,7 +331,7 @@ export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: numbe
       if (weapon === 'spear' || (weapon === 'tool' && (l.job === 'watchman' || l.job === 'knight'))) { const hl = r.handL; thrustRig(r, f, dz, l.aim ?? 0); if (off === 'torch') r.handL = add(hl, [0, f ? 1.2 : -0.6, 0]); break; } // 松明は左手のまま、槍は片手で突く
       if (f === 0) { r.handR = [-3.5, -0.9, 23.0 + dz]; r.tool = [-0.4, -0.5, 0.77]; r.lean = -0.08; r.stride = [0.8, -0.8]; }
       if (f === 1) { r.crouch = 1; r.lean = 0.12; r.stride = [2.4, -2]; r.handR = [-0.4, 5.6, 13.8 + dz]; r.tool = [0.62, 0.78, -0.08]; }
-      if (f === 2) { r.lean = 0.1; r.stride = [2, -2]; r.handR = [2.2, 4.6, 11.6 + dz]; r.tool = [0.75, 0.25, -0.6]; }
+      if (f >= 2) { r.lean = 0.1; r.stride = [2, -2]; r.handR = [2.2, 4.6, 11.6 + dz]; r.tool = [0.75, 0.25, -0.6]; } // 3（戻り）は振り抜いた姿のまま
       break;
     case 'block':
       r.crouch = 1; r.stride = [1.2, -1.2];

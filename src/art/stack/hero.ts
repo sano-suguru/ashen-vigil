@@ -6,7 +6,7 @@ import { rigHero } from './resgear';
 import type { Look } from './resmats';
 
 export type HeroOff = 'shield' | 'torch';
-export const HERO_POSES: [string, number][] = [['idle', 2], ['walk', 4], ['attack', 3], ['block', 1], ['dodge', 1], ['hurt', 1], ['down', 1]];
+export const HERO_POSES: [string, number][] = [['idle', 2], ['walk', 4], ['attack', 4], ['block', 1], ['dodge', 1], ['hurt', 1], ['down', 1]];
 
 const cache = new Map<string, Model>();
 export type HeroWeapon = 'sword' | 'spear' | 'stick' | 'tool';

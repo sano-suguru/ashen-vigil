@@ -77,7 +77,7 @@ export function aimAt(g: Game, x: number, y: number, heading: number, reach: num
   let best: Game['undead'][number] | null = null, bd = reach;
   const c = Math.cos(heading), s = Math.sin(heading);
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.hp <= 0) continue;
+    if (u.deadT > 0 || u.hp <= 0 || u.burnT > 0 || u.lurk || u.hang) continue; // 突けない相手（焼け崩れる・潜む・吊られた屍）は見ない
     const dx = u.x - x, dy = u.y - y, d = Math.hypot(dx, dy);
     if (d >= bd || dx * c + dy * s < d * 0.7) continue; // 前のおよそ 45 度の内
     bd = d; best = u;
