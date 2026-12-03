@@ -7,11 +7,13 @@
 import type { Game } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/types';
 import { Ground } from './ground';
-import { getBaked, getShadow, prefetchBaked, prefetchShadow, bakeIdle, angleIndex, SQ, ANGLE_STEPS } from './stack';
+import { getBaked, getShadow, prefetchBaked, prefetchShadow, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
+import { treeVariant } from '../art/models';
+import { emptyWear, growScale } from '../game/growth';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL, propRot } from '../world/world';
 import { RELIC } from '../art/scatter';
-import { BUILD_DEFS, isWall, isGate } from '../game/buildings';
+import { BUILD_DEFS, isWall, isGate, isStanding } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
 import { poseOf, hasStair, stairOf } from '../game/watch';
@@ -104,7 +106,7 @@ interface Mote {
   vz: number;
   life: number;
   max: number;
-  kind: 'ember' | 'ash' | 'dust' | 'smoke';
+  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth';
 }
 
 /** 画面の効果：高・低（軽くする）・切（第1段階の描き方）。 */
@@ -292,6 +294,8 @@ export class Renderer {
 
   render(g: Game, dt: number, ex: RenderExtras): void {
     beginFrame(); // 積み重ねの絵を新しく焼くのは、1 コマにいくつまで
+    // 冬は、どの物にも雪を積もらせて焼く（§33 の 32）。
+    setSnow(seasonOf(g.clock.day) === 3);
     const t0 = performance.now();
     this.game = g;
     nextLightFrame();
@@ -548,6 +552,20 @@ export class Renderer {
       const top = st.special === 'beacon' ? 78 : 92;
       if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: st.x + (st.special === 'manor' ? 9 : 0) + (rng() - 0.5) * 6, y: st.y - (st.special === 'manor' ? 9 : 0), z: top, vx: 5 + rng() * 4, vy: -1, vz: 9 + rng() * 6, life: 0, max: 7 + rng() * 5, kind: 'smoke' });
     }
+    // 人の住む家の煙突から、煙が上る（§33 の 32。人影を描かない早送りの景色でも、人の暮らしが見える）。
+    const lived = new Set<number>();
+    for (const r of g.residents) if (r.alive && r.homeId != null) lived.add(r.homeId);
+    for (const b of g.buildings) {
+      if (b.type !== 'house' || !lived.has(b.id) || !isStanding(b) || b.progress < 1) continue;
+      if (b.x < view.x0 - 60 || b.x > view.x1 + 60 || b.y < view.y0 - 60 || b.y > view.y1 + 60) continue;
+      if (rng() >= dt * (low ? 1.5 : 3)) continue;
+      const md = stackModel('house', b.variant, false);
+      const ch = md.chimneys[0];
+      if (!ch) continue;
+      const c = Math.cos(b.rot), sn = Math.sin(b.rot);
+      const ox = (ch.x + 0.5 - md.w / 2) * BUILDING_SCALE, oy = (ch.y + 0.5 - md.d / 2) * BUILDING_SCALE;
+      this.motes.push({ x: b.x + c * ox - sn * oy, y: b.y + sn * ox + c * oy, z: ch.z * BUILDING_SCALE, vx: 2 + rng() * 2, vy: -0.5, vz: 6 + rng() * 4, life: 0, max: 4 + rng() * 3, kind: 'hearth' });
+    }
     const dustWant = dk < 0.3 && !wet ? area / (low ? 6000 : 3000) : 0;
     let ash = 0, dust = 0;
     for (const m of this.motes) { if (m.kind === 'ash') ash++; else if (m.kind === 'dust') dust++; }
@@ -583,6 +601,13 @@ export class Renderer {
         }
         e.fillStyle = `rgba(255,${gch},70,${a})`;
         e.fillRect(ex - z * esc * 0.5, ey - z * esc * 0.5, z * esc, z * esc);
+      } else if (m.kind === 'hearth') {
+        // 炉の煙：館の煙より細く、淡い（暗い地面の上でも見えるように）。
+        const t = m.life / m.max, rad = (1.8 + t * 6) * z;
+        ctx.fillStyle = `rgba(${165 + t * 30},${162 + t * 30},${158 + t * 30},${0.5 * fade * (1 - t * 0.7)})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, rad, 0, Math.PI * 2);
+        ctx.fill();
       } else if (m.kind === 'smoke') {
         const t = m.life / m.max, rad = (2 + t * 9) * z;
         ctx.fillStyle = `rgba(${60 + t * 30},${58 + t * 30},${56 + t * 30},${0.45 * fade * (1 - t * 0.6)})`;
@@ -774,6 +799,7 @@ export class Renderer {
     // 人物の体の真ん中を中心に、人物と周りの敵が見える大きさの穴。
     this.hole = kn.inside != null ? null : { x: kScr.x, y: kScr.y - 9 * cam.zoom, r: 26 * cam.zoom };
     // 物（木・岩・墓石・廃墟）。
+    const season = seasonOf(g.clock.day);
     const props = g.world.props;
     for (let i = 0; i < props.length; i++) {
       const p = props[i];
@@ -783,15 +809,19 @@ export class Renderer {
       let name: ModelName = p.kind as ModelName;
       let variant = p.variant;
       if (p.hidden) continue;
-      if (p.kind === 'tree' && p.amount <= 0) { name = 'stump'; variant = 0; }
+      // 切り株から生え直した若木は、育ちに応じて小さく描く（§33 の 32）。
+      const young = p.kind === 'tree' && p.grow != null && p.grow < 1;
+      if (p.kind === 'tree' && p.amount <= 0 && !young) { name = 'stump'; variant = 0; }
       // 穢れた地面の上の木は枯れて見える（設計書 §19）。
       else if (p.kind === 'tree' && g.world.blights.length && g.world.blightAt(p.x, p.y)) variant = 7;
+      // 広葉樹は季節の姿（春の若葉と花・夏・秋の紅葉・冬の裸の枝）。
+      else if (p.kind === 'tree') variant = treeVariant(variant, season);
       if (p.kind === 'rock' && p.amount <= 0) continue;
       if (p.kind === 'herb' && p.amount <= 0) continue;
       if (p.kind === 'stump') { name = 'stump'; variant = 0; }
       // 向きは歩ける升目で塞ぐ形と同じ（world.ts の propRot）。
       const angle = cam.angle + propRot(p, i);
-      const sc = PROP_SCALE[name] ?? 1;
+      const sc = (PROP_SCALE[name] ?? 1) * (p.kind === 'tree' ? growScale(p.grow) : 1);
       const key = keyOf(p.x, p.y);
       // 人物を隠しうる背の高い物。手前にあって主人公を隠す物は、主人公の周りを丸く抜いて見せる。
       const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump';
@@ -894,9 +924,11 @@ export class Renderer {
       });
     }
 
+    // 人生と人生の間の早送りの景色では、どの集落も数字で進めていて人は動かないので、人影・獣・屍者は描かない（§33 の 32）。
+    const lapsing = !!g.flowing?.between;
     // 住民。
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !inView(r.x, r.y)) continue;
+      if (lapsing || !r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !inView(r.x, r.y)) continue;
       // 見張り台・石壁の上（登り降りの途中も）の者は、上っている建物より後に描く（§36）。
       // 登っている途中は自分の位置で前後を決める（梯子・石段が奥にあれば、台や壁に隠れる）。
       const pr = poseOf(g, r);
@@ -908,14 +940,14 @@ export class Renderer {
 
     // NPC の騎士。
     for (const n of g.npcs) {
-      if (n.gone || !inView(n.x, n.y)) continue;
+      if (lapsing || n.gone || !inView(n.x, n.y)) continue;
       if (n.dead && n.actionT > 6) continue;
       list.push({ key: keyOf(n.x, n.y), draw: () => { this.figTint = n.dead ? null : XRAY_ALLY; this.drawNpc(g, n, ex.time); this.figTint = null; } });
     }
 
     // アンデッド。
     for (const u of g.undead) {
-      if (!inView(u.x, u.y)) continue;
+      if (lapsing || !inView(u.x, u.y)) continue;
       // 倒れかけの者と、木の影に潜む枝絡み（近づくまで紛れている。設計書 §28）は輪郭を出さない。
       list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = u.deadT > 0 || u.lurk ? null : XRAY_FOE; this.drawUndead(u, ex.time); this.figTint = null; } });
     }
@@ -933,7 +965,7 @@ export class Renderer {
 
     // 動物。
     for (const a of g.animals) {
-      if (!inView(a.x, a.y)) continue;
+      if (lapsing || !inView(a.x, a.y)) continue;
       list.push({
         key: keyOf(a.x, a.y),
         draw: () => {
@@ -968,8 +1000,8 @@ export class Renderer {
       this.ctx.ellipse(s.x, s.y, 9 * this.cam.zoom, 4 * this.cam.zoom, 0, 0, Math.PI * 2);
       this.ctx.fill();
     }
-    // 近くでは名札（誰の亡骸か）。
-    if (!carried && Math.hypot(g.body.x - c.x, g.body.y - c.y) < 90) {
+    // 近くでは名札（誰の亡骸か）。早送りの景色には出さない（文字は下の行だけ）。
+    if (!carried && !g.flowing?.between && Math.hypot(g.body.x - c.x, g.body.y - c.y) < 90) {
       const name = corpseName(g, c);
       this.deferred.push(() => this.labelAt(c.x, c.y, 16, c.bones ? name : `${name}の亡骸`, '#c8c0a8'));
     }
@@ -1817,7 +1849,7 @@ export class Renderer {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     for (const r of g.residents) {
-      if (!r.alive || !r.sayText || r.inside != null) continue;
+      if (g.flowing?.between || !r.alive || !r.sayText || r.inside != null) continue;
       if (r.sayT < 0.25) continue;
       const s = cam.toScreen(r.x, r.y, residentTopOf(r) + 6);
       const lines = this.bubbleLines(r.sayText);
@@ -2206,7 +2238,8 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
   // 積もる物（§32）：聖堂の祈りの帯と灯、建て直した壁の継ぎはぎ。
   if (b.type === 'chapel') variant = Keepsakes.chapelLook(g.settlement(b.sid));
   if (b.type === 'palisade' || b.type === 'stonewall') variant = b.patched ? 1 : 0;
-  const ruin = b.broken ? 1 : b.progress >= 1 ? clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9 : 0;
+  // 住む人がいなくなった家は、空いた日の分だけ傷んで見える（§33 の 32）。
+  const ruin = b.broken ? 1 : b.progress >= 1 ? Math.max(clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9, b.type === 'house' ? emptyWear(b.emptyDays) : 0) : 0;
   const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
   const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
   return { model: def.model as ModelName, variant, ruin, cut, alpha };

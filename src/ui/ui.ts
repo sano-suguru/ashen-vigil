@@ -6,7 +6,7 @@ import { settlementAt, watchCount } from '../game/settlement';
 import { followers, followMax } from '../game/travel';
 import type { Game } from '../game/game';
 import type { Resident, LogEntry } from '../game/types';
-import { phaseName, eraOf, eraText, seasonName, seasonDays, dayOf, dayArc, calendarText, type Clock } from '../game/time';
+import { phaseName, eraOf, eraText, seasonName, seasonDays, dayOf, dayArc, type Clock } from '../game/time';
 import { yearLabel, settlementAge } from '../game/calendar';
 import { tier, stageLine } from '../game/village';
 import { personLabel } from '../game/lines';
@@ -160,10 +160,13 @@ export class UI {
   /** 始まりの画面に出す、この世界の一言（性格）。 */
   worldIntro: string | null = null;
   tracked: number | null = null;
-  /** 人生と人生の間に流れている間の頁（§33 の 20）。 */
-  private flowBox: HTMLElement | null = null;
-  private flowCal: HTMLElement | null = null;
+  /** 人生と人生の間の早送りの景色（§33 の 32）：画面の下に重ねる年代記の行。 */
+  private lapseEl: HTMLElement;
+  private lapseLines: HTMLElement;
+  private lapseHint: HTMLElement;
   private flowShown = 0;
+  /** 早送りを飛ばす（「飛ばす」を押した・Enter）。 */
+  onLapseSkip: (() => void) | null = null;
   private notebookSel: number | null = null;
   private notebookGame: Game | null = null;
   onNewWorld: (() => void) | null = null;
@@ -225,6 +228,12 @@ export class UI {
     this.restEl = el('div', 'resting', '休んでいる……');
     this.root.appendChild(this.restEl);
 
+    this.lapseEl = el('div', 'lapse');
+    this.lapseLines = el('div', 'lapse-lines');
+    this.lapseHint = el('div', 'lapse-hint small');
+    this.lapseEl.append(this.lapseLines, this.lapseHint);
+    this.root.appendChild(this.lapseEl);
+
     this.modal = el('div', 'modal');
     this.root.appendChild(this.modal);
     this.resize();
@@ -256,6 +265,8 @@ export class UI {
   // ---- 毎フレーム ----
 
   update(g: Game, dt: number): void {
+    // 一生が終わってから続ける人を選ぶまで、下の欄（亡くなった人の体と持ち物）は隠す。
+    this.root.classList.toggle('over', !!g.lifeOver);
     this.hudT -= dt;
     if (this.hudT <= 0) {
       this.hudT = 0.25;
@@ -1370,31 +1381,50 @@ export class UI {
     p.appendChild(el('div', 'hint small', 'W/S：選ぶ　F/Space：決める'));
   }
 
-  /** 人生と人生の間に時が流れている間の頁：年代記の行を一行ずつ重ねる（§33 の 7。景色を見せるタイムラプスは後で作る）。 */
-  interlude(g: Game): void {
+  /**
+   * 人生と人生の間の早送りの景色を始める（§33 の 32）。景色を隠さないよう頁は開かず、画面の下に年代記の行を重ね、
+   * 下の欄・記録・地図を隠す（亡くなった人の欄も消える）。画面上部の暦は残す。
+   */
+  timelapse(): void {
+    // 振り返りの頁を閉じる（intro の間は closeModal が閉じないので、ここで直に）。
+    this.modal.innerHTML = '';
+    this.modal.classList.remove('open');
+    this.opts = [];
     this.mode = 'intro';
-    const p = this.openPanel('notebook flow');
-    p.appendChild(el('h2', '', '時が流れる……'));
-    this.flowBox = el('div', 'chron parch');
+    this.root.classList.add('lapsing');
+    this.lapseLines.innerHTML = '';
     this.flowShown = 0;
-    p.appendChild(this.flowBox);
-    this.flowCal = el('p', 'center small', '');
-    p.appendChild(this.flowCal);
-    this.interludeTick(g);
+    this.lapseHint.innerHTML = '';
+    const skip = el('span', 'lapse-skip', '飛ばす');
+    skip.addEventListener('click', () => this.onLapseSkip?.());
+    this.lapseHint.append(el('span', '', 'Space：押している間、速く　Enter：'), skip);
   }
 
-  /** 流れる間、毎コマ呼ぶ：新しく流れた行を足し、いまの暦を出す。 */
-  interludeTick(g: Game): void {
+  /** 早送りの間、毎コマ呼ぶ：新しく流れた行を足す。大きな出来事の行が来たら、その種類を返す（ゆっくりにするため）。 */
+  timelapseTick(g: Game): Flow.FlowLine['big'] | null {
     const f = g.flowing;
-    if (!f || !this.flowBox) return;
+    if (!f) return null;
+    let big: Flow.FlowLine['big'] | null = null;
     for (; this.flowShown < f.lines.length; this.flowShown++) {
       const e = f.lines[this.flowShown];
-      const l = el('div', 'chron-line info');
-      l.append(el('span', 'd small', `${eraOf(e.day)}年${seasonName(e.day)}`), el('span', '', e.text));
-      this.flowBox.appendChild(l);
+      const l = el('div', `lapse-line${e.big ? ` big ${e.big}` : ''}`);
+      l.append(el('span', 'd', `${eraOf(e.day)}年${seasonName(e.day)}`), el('span', '', e.text));
+      this.lapseLines.appendChild(l);
+      if (e.big && big !== 'death' && big !== 'fall') big = e.big;
     }
-    while (this.flowBox.children.length > 14) this.flowBox.firstChild!.remove();
-    if (this.flowCal) this.flowCal.textContent = calendarText(g.clock.day);
+    while (this.lapseLines.children.length > 5) this.lapseLines.firstChild!.remove();
+    return big;
+  }
+
+  /** 飛ばしている間の知らせ。 */
+  timelapseSkipping(): void {
+    this.lapseHint.textContent = '時を急いでいる……';
+  }
+
+  /** 早送りの景色を終える。 */
+  timelapseEnd(): void {
+    this.root.classList.remove('lapsing');
+    this.lapseLines.innerHTML = '';
   }
 
   /** この世界を閉じる（§30：世界が閉じるのは、主人公が自分で選んだ時だけ）。人物の記録を一人選んで、新しい世界へ。 */

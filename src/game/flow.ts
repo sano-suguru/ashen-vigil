@@ -48,13 +48,20 @@ interface Snap {
   purified: Set<number>;
 }
 
+/** 流れる間に起きたことの一行。big は、早送りの景色でゆっくりにして読ませる大きな出来事（家族の死・子の誕生・集落の陥落。§33 の 32）。 */
+export interface FlowLine {
+  day: number;
+  text: string;
+  big?: 'death' | 'birth' | 'fall';
+}
+
 export interface FlowState {
   /** 流し終えるまでに残っている年（年が変わるたびに一つ減る。§27）。 */
   left: number;
   years: number;
   startDay: number;
   /** 流れる間に起きたこと（一行ずつ流す）。 */
-  lines: { day: number; text: string }[];
+  lines: FlowLine[];
   /** 止まった理由（あれば）。 */
   stop: Stop | null;
   done: boolean;
@@ -62,6 +69,9 @@ export interface FlowState {
   snap: Snap;
   /** 人生と人生の間の流れか（§33 の 20）。主人公はもういないので、止まらずに流し切る。 */
   between?: boolean;
+  /** 人生と人生の間：もう行にした家族の死と誕生（住民の番号）と、亡くなった人の集落の陥落。 */
+  told?: number[];
+  homeFell?: boolean;
 }
 
 /** 人生と人生の間に流れた時の結び（保存に残し、読み込み直した後も続ける人を選ぶ前に見せる）。 */
@@ -184,6 +194,33 @@ export function step(g: Game, budgetMs = 12): boolean {
   return false;
 }
 
+/**
+ * 早送りの景色の速さで進める（§33 の 32）：世界の時を、およそ gameSec 秒ぶんだけ（budgetMs の内で）進め、進めた秒を返す。
+ * 一コマの長さは世界の状態だけで決まる（step と同じ）ので、画面の速さが変わっても、流れた結果は同じになる。
+ */
+export function advance(g: Game, budgetMs: number, gameSec: number): number {
+  const f = g.flowing;
+  if (!f || f.done) return 0;
+  const t0 = performance.now();
+  let spent = 0;
+  while (spent < gameSec && performance.now() - t0 < budgetMs) {
+    const day = g.clock.day;
+    const wasNight = g.night;
+    const left = (g.night ? dayLen(day) + nightLen(day) : dayLen(day)) - g.clock.t;
+    const dt = Math.max(0.05, Math.min(FLOW_DT, left + 0.01));
+    g.update(dt, null);
+    spent += dt;
+    collect(g, f);
+    if (g.clock.day !== day) onDawn(g, f);
+    else if (!wasNight && g.night) onDusk(g, f);
+    if (f.stop || f.left <= 0) {
+      finish(g, f);
+      break;
+    }
+  }
+  return spent;
+}
+
 /** 止まるまで一気に流す（確かめと道具のため）。 */
 export function run(g: Game, years: number): FlowState {
   const f = start(g, years);
@@ -199,8 +236,40 @@ function collect(g: Game, f: FlowState): void {
     f.lines.push({ day: e.day, text: e.text });
   }
   f.chronicleAt = g.chronicle.length;
+  if (f.between) tellFamily(g, f);
   if (f.lines.length > 400) f.lines.splice(0, f.lines.length - 400);
   void r;
+}
+
+/** 人生と人生の間：亡くなった人の家族の死と、家族に生まれた子、亡くなった人の集落の陥落を、起きた時に大きな行にする。 */
+function tellFamily(g: Game, f: FlowState): void {
+  const told = (f.told ??= []);
+  for (const [id, was] of f.snap.family) {
+    if (!was.alive || told.includes(id)) continue;
+    const o = g.resident(id);
+    if (!o || o.alive) continue;
+    told.push(id);
+    f.lines.push({ day: g.clock.day, text: `${was.rel}の${was.name}が死んだ。${o.deathCause ? `${o.deathCause}。` : ''}`, big: 'death' });
+  }
+  const dead = g.resident(g.lifeOver?.rid ?? null);
+  if (dead) {
+    for (const cid of dead.children) {
+      const c = g.resident(cid);
+      if (!c) continue;
+      for (const gc of c.children) {
+        if (f.snap.family.has(gc) || told.includes(gc)) continue;
+        const o = g.resident(gc);
+        if (!o || (o.bornDay ?? -1e9) <= f.snap.day) continue;
+        told.push(gc);
+        f.lines.push({ day: g.clock.day, text: `${c.name}に子が生まれた。${o.name}と名づけられた。（${dead.name}の孫）`, big: 'birth' });
+      }
+    }
+  }
+  const home = g.settlement(f.snap.sid);
+  if (home && home.fallen && f.snap.stage >= 0 && !f.homeFell) {
+    f.homeFell = true;
+    f.lines.push({ day: g.clock.day, text: `${home.name}が落ちた。`, big: 'fall' });
+  }
 }
 
 function onDusk(g: Game, f: FlowState): void {
@@ -391,9 +460,11 @@ export function betweenSummary(g: Game, f: FlowState): InterludeResult {
     else if (!home.fallen) lines.push(`${home.name}：住民 ${s0.pop}人 → ${g.rOf(home).length}人。`);
   }
   // 世界。
-  const fell = g.settlements.filter((o) => o.id !== s0.sid && o.fallen && s0.settlements.get(o.id) && !s0.settlements.get(o.id)!.fallen).map((o) => o.name);
-  const born = g.settlements.filter((o) => !s0.settlements.has(o.id) && !o.fallen).map((o) => o.name);
-  const pur = g.world.sites.filter((o) => o.purified && !s0.purified.has(o.id)).map((o) => o.name);
+  // 同じ名の場所がいくつもある（開かれてすぐ落ちた集落の跡など）時は、一度だけ並べる。
+  const uniq = (xs: string[]): string[] => [...new Set(xs)];
+  const fell = uniq(g.settlements.filter((o) => o.id !== s0.sid && o.fallen && s0.settlements.get(o.id) && !s0.settlements.get(o.id)!.fallen).map((o) => o.name));
+  const born = uniq(g.settlements.filter((o) => !s0.settlements.has(o.id) && !o.fallen).map((o) => o.name));
+  const pur = uniq(g.world.sites.filter((o) => o.purified && !s0.purified.has(o.id)).map((o) => o.name));
   if (fell.length) lines.push(`落ちた集落：${fell.join('、')}。`);
   if (born.length) lines.push(`新しく開かれた集落：${born.join('、')}。`);
   if (pur.length) lines.push(`鎮まった地：${pur.join('、')}。`);

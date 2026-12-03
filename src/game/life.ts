@@ -158,7 +158,12 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     // 沼のそばの集落は薬草も摘む。
     if (s.stock.herb < 8 && i === 0 && (s.biome === B_SWAMP || s.kind === 'stilt')) s.stock.herb += 0.004 * dt * workMul(g, s, 'herb');
     if (s.stock.stone * ratio < s.stock.wood) s.stock.stone += 0.13 * dt * workMul(g, s, 'stone');
-    else s.stock.wood += 0.22 * dt * workMul(g, s, 'wood');
+    else {
+      const w = 0.22 * dt * workMul(g, s, 'wood');
+      s.stock.wood += w;
+      // 採った分は、夜明けに集落の近くの木を切り株にする（growth.ts。早送りの景色で森の縁が退いていく）。
+      s.woodCut = (s.woodCut ?? 0) + w;
+    }
   }
   // 大工（資材を運ぶ・歩く手間の分だけ、一人ずつ動く時より遅い）。
   const carps = adults.filter((r) => r.job === 'carpenter');
