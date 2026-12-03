@@ -1158,12 +1158,12 @@ export class UI {
     this.startTyping(typed);
   }
 
-  /** 幼いころ：本当に起きたことを、年ごとに。5 歳の問いを挟む（§26 K）。 */
+  /** これまで：生まれてから今の年まで、本当に起きたことを年ごとに。5 歳の問いを挟む（§26 K）。 */
   private childhoodScreen(g: Game, onStart: () => void, answered = false): void {
     const r = Hero.heroOf(g)!;
     this.mode = 'intro';
     const p = this.openPanel('howto birth');
-    p.appendChild(el('h1', 'title', '幼いころ'));
+    p.appendChild(el('h1', 'title', 'これまで'));
     const box = el('div', 'chron parch');
     const lines = Birth.childhood(g, r);
     const upto = answered ? lines : lines.filter((l) => l.age < 5);
