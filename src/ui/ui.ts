@@ -1390,7 +1390,7 @@ export class UI {
     for (; this.flowShown < f.lines.length; this.flowShown++) {
       const e = f.lines[this.flowShown];
       const l = el('div', 'chron-line info');
-      l.append(el('span', 'd small', `${e.day}日目`), el('span', '', e.text));
+      l.append(el('span', 'd small', `${eraOf(e.day)}年${seasonName(e.day)}`), el('span', '', e.text));
       this.flowBox.appendChild(l);
     }
     while (this.flowBox.children.length > 14) this.flowBox.firstChild!.remove();

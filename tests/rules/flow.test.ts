@@ -231,24 +231,48 @@ describe('人生と人生の間（§33 の 7・20）', () => {
     expect(Review.successors(g, dead).some((c) => c.rid === kid.id)).toBe(false);
     Flow.runBetween(g, 5);
     const res = Flow.endBetween(g)!;
-    if (kid.alive) {
-      expect(kid.age).toBeGreaterThanOrEqual(10);
-      expect(res.lines.some((l) => l.includes(`娘の${kid.name}`))).toBe(true);
-    } else expect(res.lines.some((l) => l.includes(`娘の${kid.name}が死んだ`))).toBe(true);
+    // 子が生き延びるかは世界の成り行きなので、どちらでも消息が一行ある。
+    expect(res.lines.some((l) => l.includes(`娘の${kid.name}`))).toBe(true);
+  });
+
+  test('家族の消息：幼い子の年と居場所・移った人・死んだ人（死因が無くても文が崩れない）', () => {
+    const { g, kid } = diedWithChild();
+    const dead = g.resident(g.lifeOver!.rid)!;
+    const s = g.settlement(dead.sid)!;
+    const other = g.settlements.find((o) => o.id !== s.id && !o.fallen)!;
+    // よその集落で暮らしていた息子（動いていないので「移った」とは言わない）と、家にいた息子（よそへ移る）。
+    const away = g.makeResident(other.id, 'm', 20, 'farmer', 'born', other.x, other.y);
+    const mover = g.makeResident(s.id, 'm', 18, 'farmer', 'born', s.x, s.y);
+    const lost = g.makeResident(s.id, 'm', 16, 'farmer', 'born', s.x, s.y);
+    for (const o of [away, mover, lost]) { o.parents = [dead.sex === 'm' ? dead.id : null, dead.sex === 'f' ? dead.id : null] as never; dead.children.push(o.id); }
+    g.residentsChanged();
+    Flow.startBetween(g, 4);
+    kid.age = 11;
+    mover.sid = other.id;
+    lost.alive = false;
+    lost.deathCause = undefined;
+    g.flowing!.done = true;
+    const res = Flow.endBetween(g)!;
+    expect(res.lines).toContain(`娘の${kid.name}は11歳になった。${s.name}で暮らしている。`);
+    expect(res.lines).toContain(`息子の${mover.name}は、${other.name}へ移った。`);
+    expect(res.lines.some((l) => l.includes(away.name))).toBe(false);
+    expect(res.lines).toContain(`息子の${lost.name}が死んだ。`);
   });
 
   test('流れ終えて続ける人を選ぶと、人生の間の時の記録は消える', () => {
     const { g, dead } = diedWithChild();
-    Flow.runBetween(g, 3);
+    Flow.startBetween(g, 3);
+    g.flowing!.done = true;
     Flow.endBetween(g);
-    const c = Review.successors(g, dead).find((o) => o.rid >= 0);
-    if (!c) return;
+    expect(g.life.interlude?.done).toBeTruthy();
+    const c = Review.successors(g, dead).find((o) => o.rid >= 0)!;
+    expect(c).toBeTruthy();
     Review.continueAs(g, dead, g.resident(c.rid)!);
     expect(g.lifeOver).toBeNull();
     expect(g.life.interlude).toBeUndefined();
   });
 
-  test('流す前に保存して読み込み直しても、同じ流れになる（途中で閉じたら、次に開いた時に一気に流す）', () => {
+  test('流す前に保存して読み込み直しても、同じ流れになる（途中で閉じたら、次に開いた時に流す前からもう一度流す）', () => {
     const a = diedWithChild();
     a.g.life.interlude = { years: 4 };
     const b = reload(a.g);

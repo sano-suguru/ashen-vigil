@@ -424,15 +424,12 @@ function frame(dt: number): void {
     lifeT += dt;
     if (lifeT > 3 && !game.flowing && (ui.mode === 'none' || ui.mode === 'dialog' || ui.mode === 'notebook' || ui.mode === 'menu')) {
       ui.closeModal();
-      // 時を流す途中で閉じられていた：流した後まで一気に進める。
+      // 時を流す途中で閉じられていた：流す前の状態から、同じ年数をもう一度流す（一つのコマで流し切ると画面が長く固まるので、毎コマ少しずつ）。
       const pending = game.life.interlude;
       if (pending && !pending.done) {
-        Flow.runBetween(game, pending.years);
-        Flow.endBetween(game);
-        game.sfx.length = 0;
-        game.persist();
-      }
-      ui.lifeReview(game, pickSuccessor, startInterlude);
+        Flow.startBetween(game, pending.years);
+        ui.interlude(game);
+      } else ui.lifeReview(game, pickSuccessor, startInterlude);
     }
   } else lifeT = 0;
 

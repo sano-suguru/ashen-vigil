@@ -37,7 +37,7 @@ export interface Stop {
 interface Snap {
   day: number;
   age: number;
-  family: Map<number, { name: string; alive: boolean; rel: string; age: number; spouse: number | null }>;
+  family: Map<number, { name: string; alive: boolean; rel: string; age: number; spouse: number | null; sid: number }>;
   sid: number;
   pop: number;
   /** 時が流れる前の段階（§32）。落ちていれば -1。 */
@@ -91,14 +91,14 @@ function yearDays(_g: Game): number {
 
 function snap(g: Game, r: Resident): Snap {
   const s = g.settlement(r.sid);
-  const family = new Map<number, { name: string; alive: boolean; rel: string; age: number; spouse: number | null }>();
+  const family = new Map<number, { name: string; alive: boolean; rel: string; age: number; spouse: number | null; sid: number }>();
   const relOf = (o: Resident): string => {
     if (r.parents.includes(o.id)) return o.sex === 'm' ? '父' : '母';
     if (o.id === r.spouseId) return o.sex === 'm' ? '夫' : '妻';
     if (r.children.includes(o.id)) return o.sex === 'm' ? '息子' : '娘';
     return '孫';
   };
-  for (const o of familyOf(g, r)) family.set(o.id, { name: o.name, alive: o.alive, rel: relOf(o), age: o.age, spouse: o.spouseId });
+  for (const o of familyOf(g, r)) family.set(o.id, { name: o.name, alive: o.alive, rel: relOf(o), age: o.age, spouse: o.spouseId, sid: o.sid });
   const buildings = new Map<string, number>();
   if (s) for (const b of g.bOf(s)) if (b.progress >= 1 && isStanding(b) && b.type !== 'palisade' && b.type !== 'stonewall') buildings.set(b.type, (buildings.get(b.type) ?? 0) + 1);
   const skills: Record<string, number> = {};
@@ -369,12 +369,12 @@ export function betweenSummary(g: Game, f: FlowState): InterludeResult {
     const o = g.resident(id);
     if (!o || !was.alive) continue;
     const who = `${was.rel}の${was.name}`;
-    if (!o.alive) { lines.push(`${who}が死んだ。${o.deathCause ?? ''}。`); continue; }
+    if (!o.alive) { lines.push(`${who}が死んだ。${o.deathCause ? `${o.deathCause}。` : ''}`); continue; }
     const sp = o.spouseId != null && o.spouseId !== was.spouse ? g.resident(o.spouseId) : undefined;
     if (sp && o.spouseId !== dead.id) lines.push(`${who}が、${sp.name}と結ばれた。`);
     if (was.age < 15 && o.age >= 15) lines.push(`${who}が大人になった。${Math.floor(o.age)}歳。`);
     else if (o.age < 15) lines.push(`${who}は${Math.floor(o.age)}歳になった。${o.sid >= 0 ? `${g.settlement(o.sid)?.name ?? ''}で暮らしている。` : ''}`);
-    if (o.sid !== s0.sid && o.sid >= 0 && o.age >= 15 && g.settlement(o.sid)) lines.push(`${who}は、いまは${g.settlement(o.sid)!.name}にいる。`);
+    if (o.sid !== was.sid && o.sid >= 0 && o.age >= 15 && g.settlement(o.sid)) lines.push(`${who}は、${g.settlement(o.sid)!.name}へ移った。`);
   }
   // 新しく生まれた孫。
   for (const id of dead.children) {
