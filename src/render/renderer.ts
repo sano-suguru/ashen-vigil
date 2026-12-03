@@ -33,6 +33,7 @@ import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef }
 import { SteadyFacing } from './facing';
 import { destinations, type MarkIcon } from '../game/marks';
 import * as Keepsakes from '../game/keepsakes';
+import { hordeEvening, hordeFires } from '../game/horde';
 import { iconCanvas } from '../ui/pixelart';
 import { wrapLines } from './wrap';
 
@@ -294,6 +295,8 @@ export class Renderer {
     this.now = ex.time;
     let dk = darkness(g.clock);
     if (g.weather === 'storm') dk = Math.min(1, dk + 0.08);
+    // 大群の日の夕暮れは、空が沈む（§33 の 29）。
+    if (hordeEvening(g) && dk > 0.01) dk = Math.min(1, dk + 0.08);
     this.frameDk = dk;
     this.frameLights = lightSources(g);
     const post = this.usingPost;
@@ -829,6 +832,12 @@ export class Renderer {
       // 建て始める前の薄い下書きは人物が透けて見えるので、隠す物にしない。
       const occ = !BUILD_DEFS[b.type].walkable && b.progress > 0;
       list.push({ key, draw: () => { this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false; }, shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
+    }
+
+    // 大群の日の午後から夜明けまで、門の内側に足した篝火（§33 の 29）。
+    if (hordeEvening(g)) for (const p of hordeFires(g)) {
+      if (!inView(p.x, p.y, 30)) continue;
+      list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel('brazier', 0, p.x, p.y, cam.angle, 0, 1, 1, BUILDING_SCALE), shadow: () => this.castShadow('brazier', 0, p.x, p.y, cam.angle, 0, 1, BUILDING_SCALE) });
     }
 
     // 集落を守って倒れた騎士の剣（聖堂の前。§32）。
@@ -1829,6 +1838,8 @@ export class Renderer {
   private drawDarkness(g: Game, time: number): void {
     let dk = darkness(g.clock);
     if (g.weather === 'storm') dk = Math.min(1, dk + 0.08);
+    // 大群の日の夕暮れは、空が沈む（§33 の 29）。
+    if (hordeEvening(g) && dk > 0.01) dk = Math.min(1, dk + 0.08);
     if (dk <= 0.01) return;
     const dc = this.dctx, cam = this.cam;
     const W = this.dark.width, H = this.dark.height;

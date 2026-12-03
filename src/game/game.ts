@@ -78,7 +78,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 19;
+export const SAVE_VERSION = 20;
 
 export interface SaveData {
   version: number;
@@ -148,6 +148,8 @@ export interface LifeState {
   peers: number[];
   /** 主人公の一生が始まった日（乗り移った日）。 */
   since: number;
+  /** 初めて遊ぶ人の、穏やかな最初の一生で始まった世界か（最初の季節の大群を抑える。§33 の 30）。 */
+  gentle?: boolean;
   /** 騎士の主人公が、誓った集落を遠く離れて過ごした夜（その夜の日。§29）。 */
   awayNight?: number;
   /** 誓いの機会で止めた（集落と、騎士がいなくなった日）。 */

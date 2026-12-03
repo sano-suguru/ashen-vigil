@@ -17,6 +17,7 @@ import * as Miasma from './miasma';
 import { practice } from './skills';
 import * as Keepsakes from './keepsakes';
 import { die } from './residents';
+import { hordeDay, HORDE_WARN } from './horde';
 
 /** その集落の、主人公ではない、その務めの大人。 */
 export function workers(g: Game, s: Settlement, job: Job): Resident[] {
@@ -73,7 +74,9 @@ export function keepVigil(g: Game): void {
 export function ringBells(g: Game): void {
   if (g.night) return;
   const dl = dayLen(g.clock.day);
-  if (g.clock.t < dl - 75) return;
+  // 大群の日は、午後のうちに早鐘を打つ（§33 の 29）。
+  const horde = hordeDay(g);
+  if (g.clock.t < dl - (horde ? HORDE_WARN : 75)) return;
   for (const s of g.settlements) {
     if (s.fallen || s.belledDay === g.clock.day || !chapelStanding(g, s)) continue;
     const ringer = workers(g, s, 'bellringer')[0];
@@ -83,7 +86,8 @@ export function ringBells(g: Game): void {
     practice(g, ringer, 'talk', 20);
     if (s.id === g.homeSid || g.detailed.has(s.id)) {
       g.play('bell_dusk');
-      g.report(s, `鐘つき${ringer.name}が鐘を鳴らした。皆が戸口へ急ぐ。`, 'info');
+      if (horde) g.play('bell_dusk', undefined, undefined, 0.7);
+      g.report(s, horde ? `鐘つき${ringer.name}が、いつもより早く、早鐘を打ち続けた。皆が薪を運び、子どもを家に入れる。` : `鐘つき${ringer.name}が鐘を鳴らした。皆が戸口へ急ぐ。`, horde ? 'bad' : 'info');
     }
   }
 }
