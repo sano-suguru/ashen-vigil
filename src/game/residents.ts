@@ -32,7 +32,7 @@ import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
-import { hordeEvening, hordeLines } from './horde';
+import { hordeDay, hordeEvening, hordeLines } from './horde';
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -272,6 +272,8 @@ export function update(g: Game, dt: number): void {
   const evening = !g.night && g.clock.t > dl - 35;
   // 大群の日の午後（子どもを家に入れる。§33 の 29）。繰り返しの前に一度だけ見る。
   const hordeEve = hordeEvening(g);
+  // 大群の日は、見張りは日暮れの 100 秒前に持ち場へ、大人は 70 秒前に籠もり始める（鐘を鳴らした日と同じ早さ）。
+  const hordeToday = !g.night && hordeDay(g);
   const hero = g.heroRid;
   for (const r of g.residents) {
     if (!r.alive || r.trip || r.sid < 0 || r.id === hero || !g.detailed.has(r.sid)) continue;
@@ -299,7 +301,8 @@ export function update(g: Game, dt: number): void {
     }
 
     // 鐘つきが鐘を鳴らした集落では、皆が早めに籠もる（§26 G）。大群の日は、午後のうちに子どもを家に入れる（§33 の 29）。
-    const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70) || (r.age < 15 && hordeEve);
+    const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70) || (r.age < 15 && hordeEve)
+      || (hordeToday && g.clock.t > dl - (r.job === 'watchman' ? 100 : 70));
     if (r.job === 'watchman' && r.age >= 15) {
       if (watchman(g, r, dt, ev)) continue;
     }
