@@ -7,6 +7,7 @@ import { GRID_W, CELL } from '../../src/game/constants';
 import { residentPassable, standCell, cellCenter, N_BUILDING } from '../../src/world/nav';
 import { isStanding } from '../../src/game/buildings';
 import * as Residents from '../../src/game/residents';
+import * as Growth from '../../src/game/growth';
 import * as Village from '../../src/game/village';
 import { newGame, teleport, toDay, standSpot, fieldSpot, STEP } from '../helpers/game';
 
@@ -386,7 +387,7 @@ describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
     }
     for (let d = 0; d < 30; d++) {
       r.x = c.x + 60; r.y = c.y - 60;
-      Residents.onDawn(g);
+      Growth.onDawn(g); // 切り株から若木が生えるのは growth.ts
     }
     expect(field.some((i) => w.props[i].kind === 'tree'), '野の切り株は生え直す').toBe(true);
     expect(blocked.filter((i) => w.props[i].kind === 'tree').map((i) => `${w.props[i].x | 0},${w.props[i].y | 0}`), '生え直さない').toEqual([]);

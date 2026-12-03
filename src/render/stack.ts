@@ -1,7 +1,7 @@
 // スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の画像に焼き込む。
 // 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。
 import { VoxelModel, hash3, shade, matOf, MAT } from './voxel';
-import { buildModel, type ModelName } from '../art/models';
+import { buildModel, snowCover, type ModelName } from '../art/models';
 
 /** 画面の縦のつぶれ（見下ろしの角度）。 */
 export const SQ = 0.5;
@@ -35,11 +35,18 @@ const MAX_PENDING = 600;
 /** これまでに焼いた数（確かめの道具が、回した直後に焼いた数を数えるのに使う）。 */
 export let bakeCount = 0;
 
-export function model(name: ModelName, variant: number): VoxelModel {
-  const key = `${name}:${variant}`;
+/** 冬の間は、どの物にも上に雪を積もらせて焼く（§33 の 32。renderer が毎コマ決める）。 */
+let snow = false;
+export function setSnow(on: boolean): void {
+  snow = on;
+}
+
+export function model(name: ModelName, variant: number, snowy = snow): VoxelModel {
+  const key = `${name}:${variant}${snowy ? ':s' : ''}`;
   let m = models.get(key);
   if (!m) {
     m = buildModel(name, variant);
+    if (snowy) snowCover(m, name.length * 131 + variant);
     models.set(key, m);
   }
   return m;
@@ -65,7 +72,7 @@ export function getBaked(name: ModelName, variant: number, angle: number, ruin =
     baked.set(key, b);
     return b;
   }
-  b = bake(model(name, variant), (ai / ANGLE_STEPS) * Math.PI * 2, rq / 4, cq / 8, scale);
+  b = bake(model(name, variant, snow), (ai / ANGLE_STEPS) * Math.PI * 2, rq / 4, cq / 8, scale);
   bakeCount++;
   baked.set(key, b);
   if (baked.size > MAX_BAKED) baked.delete(baked.keys().next().value!);
@@ -75,7 +82,7 @@ export function getBaked(name: ModelName, variant: number, angle: number, ruin =
 function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number): string {
   const rq = ruin >= 0.95 ? 4 : Math.min(3, Math.floor(ruin * 4));
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
-  return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}`;
+  return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}${snow ? ':s' : ''}`;
 }
 
 /**
@@ -85,8 +92,11 @@ function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cu
 export function prefetchBaked(name: ModelName, variant: number, angle: number, ruin = 0, cut = 1, scale = 1): void {
   const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale);
   if (baked.has(key) || pending.has(key) || pending.size >= MAX_PENDING) return;
+  const snowy = snow;
   pending.set(key, () => {
-    if (!baked.has(key)) getBaked(name, variant, angle, ruin, cut, scale);
+    if (baked.has(key)) return;
+    // 積んだ時と焼く時で冬かどうかが変わっていれば、焼かない（違う絵を同じ鍵で持たないように）。
+    if (snowy === snow) getBaked(name, variant, angle, ruin, cut, scale);
   });
 }
 
@@ -385,15 +395,15 @@ export function getShadow(name: ModelName, variant: number, angle: number, ruin:
   }
   const rq = ruin >= 0.95 ? 4 : Math.min(3, Math.floor(ruin * 4));
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
-  sh = buildShadow(model(name, variant), (ai / ANGLE_STEPS) * Math.PI * 2, rq / 4, cq / 8, scale, ux, uy);
+  sh = buildShadow(model(name, variant, false), (ai / ANGLE_STEPS) * Math.PI * 2, rq / 4, cq / 8, scale, ux, uy);
   shadows.set(key, sh);
   if (shadows.size > MAX_SHADOWS) shadows.delete(shadows.keys().next().value!);
   return sh;
 }
 
-/** 影の鍵：物の絵の鍵に、日の向きの刻みと影の伸び（長さの倍率を変えれば作り直す）を足す。 */
+/** 影の鍵：物の絵の鍵に、日の向きの刻みと影の伸び（長さの倍率を変えれば作り直す）を足す。雪は色だけで形を変えないので、鍵に入れない。 */
 function shadowKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): string {
-  return `${bakedKey(name, variant, ai, ruin, cut, scale)}:${(sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS}:${ux.toFixed(3)}:${uy.toFixed(3)}`;
+  return `${bakedKey(name, variant, ai, ruin, cut, scale).replace(/:s$/, '')}:${(sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS}:${ux.toFixed(3)}:${uy.toFixed(3)}`;
 }
 
 /** 影の絵を先に作っておく物として覚える（prefetchBaked と同じく、時間の余った時に bakeIdle で作る）。 */

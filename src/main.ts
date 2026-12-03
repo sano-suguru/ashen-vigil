@@ -7,9 +7,10 @@ import { UI } from './ui/ui';
 import { Input } from './input';
 import { AudioEngine } from './audio/audio';
 import { findTarget, promptText, interact, type Target } from './interact';
-import { duskTime, darkness, seasonOf } from './game/time';
+import { duskTime, darkness, seasonOf, dayLen, nightLen } from './game/time';
 import { threatNear } from './game/undead';
 import { clamp, dist } from './core/math';
+import { SQ } from './render/stack';
 import { SAVE_KEY } from './game/constants';
 import { tipSettings } from './game/tips';
 import type { Resident } from './game/types';
@@ -54,8 +55,38 @@ function startInterlude(): void {
   const years = Flow.betweenYears(game, dead.id);
   game.life.interlude = { years };
   game.persist();
+  beginLapse(years);
+}
+
+/**
+ * 早送りの景色（§33 の 32）。速さは一日 1 秒ほど。大きな出来事（家族の死・子の誕生・集落の陥落）の行では
+ * しばらくゆっくりにし、Space を押している間は速く、飛ばすと残りを急いで流す（流れた結果は変わらない）。
+ */
+const LAPSE = { daysPerSec: 1, fast: 5, slow: 0.2, slowFor: 3.5, budget: 14, skipBudget: 200 };
+let lapse: { credit: number; slowT: number; skip: boolean; last: number; x: number; y: number; r: number; frame0: number } | null = null;
+
+/** 早送りで映す円（半径 r）が、いまの窓の縦にも横にも収まる寄せ具合（cam.frame の値。窓の大きさが変わっても毎コマ測り直す）。 */
+function lapseFrame(r: number): number {
+  const zoom = 0.92 * Math.min(window.innerWidth / (2 * r), window.innerHeight / (2 * r * SQ));
+  return (zoom * 30) / window.innerHeight;
+}
+
+function beginLapse(years: number): void {
   Flow.startBetween(game, years);
-  ui.interlude(game);
+  // 亡くなった人の集落を、家と墓地が入る引きの絵で映す（落ちていても、その場所を映したまま）。
+  const s = game.settlement(game.flowing!.snap.sid);
+  const cx = s ? s.x : game.body.x, cy = s ? s.y : game.body.y;
+  let r = RING_R;
+  if (s) for (const b of game.bOf(s)) r = Math.max(r, dist(cx, cy, b.x, b.y) + 30);
+  const cam = renderer.cam;
+  lapse = { credit: 0, slowT: 0, skip: false, last: performance.now(), x: cx, y: cy, r, frame0: cam.frame };
+  ui.timelapse();
+}
+
+function endLapse(): void {
+  if (lapse) { renderer.cam.frame = lapse.frame0; renderer.cam.fit(window.innerHeight); }
+  lapse = null;
+  ui.timelapseEnd();
 }
 
 /** 振り返りの後、選んだ人として続ける。 */
@@ -194,6 +225,8 @@ if (import.meta.env.DEV) {
     /** 第6段階の場面を開く（撮影の道具が使う）。 */
     birth() { ui.birth(game, () => { started = true; }); },
     review() { ui.lifeReview(game, pickSuccessor, startInterlude); },
+    /** 早送りの景色の状態（確かめの道具が速さを測る）。 */
+    get lapse() { return lapse; },
     /** これまでに積み重ねの絵を焼いた数（カメラを回した時の焼き直しを数える）。 */
     get bakeCount() { return bakeCount; },
   };
@@ -216,6 +249,7 @@ function newWorld(): void {
   });
 }
 ui.onNewWorld = newWorld;
+ui.onLapseSkip = () => { if (lapse && !lapse.skip) { lapse.skip = true; ui.timelapseSkipping(); } };
 
 function screenToWorld(cx: number, cy: number): { x: number; y: number } {
   const cam = renderer.cam;
@@ -228,6 +262,11 @@ function screenToWorld(cx: number, cy: number): { x: number; y: number } {
 
 // ---- キー（UI が開いている時の扱い） ----
 input.onKey = (code) => {
+  // 早送りの景色の間：Space は押している間速く（ゲームへ渡す）、Enter で飛ばす。
+  if (lapse) {
+    if (code === 'Enter') { ui.onLapseSkip?.(); return true; }
+    return code !== 'Space';
+  }
   // 開始画面・陥落画面は、始まる前でも操作できる。
   const menuLike = ui.mode !== 'none';
   if (menuLike) {
@@ -377,7 +416,14 @@ function frame(dt: number): void {
   const ch = game.chapel;
   const fx = k.dead && k.action !== 'down' && ch ? ch.x : k.x;
   const fy = k.dead && k.action !== 'down' && ch ? ch.y : k.y;
-  renderer.cam.update(dt, fx, fy);
+  if (lapse) {
+    // 早送りの間は、亡くなった人の集落を引きの絵で（寄せ具合も、ゆっくり引いていく）。
+    const cam = renderer.cam;
+    cam.frame += (lapseFrame(lapse.r) - cam.frame) * (1 - Math.exp(-dt * 1.5));
+    cam.fit(window.innerHeight);
+    cam.x += (lapse.x - cam.x) * (1 - Math.exp(-dt * 1.5));
+    cam.y += (lapse.y - cam.y) * (1 - Math.exp(-dt * 1.5));
+  } else renderer.cam.update(dt, fx, fy);
 
   let prompt = null;
   if (target && !paused && !game.resting) {
@@ -385,7 +431,7 @@ function frame(dt: number): void {
     prompt = p;
   }
   const placingAt = placing ? screenToWorld(input.mouseX, input.mouseY) : null;
-  renderer.render(game, paused ? 0 : dt, { prompt, tracked: ui.tracked, placing: placingAt, time });
+  renderer.render(game, paused && !lapse ? 0 : dt, { prompt, tracked: ui.tracked, placing: placingAt, time });
   ui.update(game, dt);
 
   // 音。
@@ -418,12 +464,31 @@ function frame(dt: number): void {
     }
   }
 
-  // 人生と人生の間に時が流れている（§33 の 20）：画面が止まらないよう、毎コマ少しずつ進める。
-  if (game.flowing?.between) {
-    if (!game.flowing.done) Flow.step(game, 12);
-    ui.interludeTick(game);
+  // 人生と人生の間に時が流れている（§33 の 20・32）：景色を見せながら、一日 1 秒ほどで進める。
+  if (game.flowing?.between && lapse) {
+    const f = game.flowing;
+    // 一コマの長さは 0.05 秒で切られている（loop）ので、遅い機械でも一日 1 秒になるよう、本当に過ぎた時間で測る。
+    const now = performance.now();
+    const realDt = Math.min(0.25, (now - lapse.last) / 1000);
+    lapse.last = now;
+    if (!f.done) {
+      if (lapse.skip) Flow.advance(game, LAPSE.skipBudget, Infinity);
+      else {
+        const speed = lapse.slowT > 0 ? LAPSE.slow : input.isDown('Space') ? LAPSE.fast : LAPSE.daysPerSec;
+        const day = game.clock.day;
+        // 借りが溜まりすぎない（重い機械で遅れても、後で一度に走らない）よう、一コマぶんの上限を置く。
+        const daySec = dayLen(day) + nightLen(day);
+        lapse.credit = Math.min(lapse.credit + realDt * speed * daySec, daySec * 0.5);
+        if (lapse.credit > 0) lapse.credit -= Flow.advance(game, LAPSE.budget, lapse.credit);
+      }
+    }
+    const big = ui.timelapseTick(game);
+    // 大きな出来事の行が来たら、溜まった分も捨てて、すぐにゆっくりにする。
+    if (big && !lapse.skip) { lapse.slowT = LAPSE.slowFor; lapse.credit = 0; }
+    lapse.slowT = Math.max(0, lapse.slowT - realDt);
     const res = Flow.endBetween(game);
     if (res) {
+      endLapse();
       game.sfx.length = 0;
       game.persist();
       ui.successorList(game, pickSuccessor, startInterlude, res);
@@ -438,10 +503,8 @@ function frame(dt: number): void {
       ui.closeModal();
       // 時を流す途中で閉じられていた：流す前の状態から、同じ年数をもう一度流す（一つのコマで流し切ると画面が長く固まるので、毎コマ少しずつ）。
       const pending = game.life.interlude;
-      if (pending && !pending.done) {
-        Flow.startBetween(game, pending.years);
-        ui.interlude(game);
-      } else ui.lifeReview(game, pickSuccessor, startInterlude);
+      if (pending && !pending.done) beginLapse(pending.years);
+      else ui.lifeReview(game, pickSuccessor, startInterlude);
     }
   } else lifeT = 0;
 

@@ -1,0 +1,218 @@
+// 世界に時の流れが見える物（§33 の 32）：切り株から生えて育つ木・数字で進める集落の木切り・空き家・季節の木と雪。
+import { describe, expect, test } from 'vitest';
+import * as Growth from '../../src/game/growth';
+import { buildModel, snowCover, treeVariant } from '../../src/art/models';
+import { RING_R } from '../../src/game/constants';
+import * as Life from '../../src/game/life';
+import { newGame, reload } from '../helpers/game';
+import { seasonOf } from '../../src/game/time';
+import type { Game } from '../../src/game/game';
+
+/** 集落から遠い、育ちきった木を一本。 */
+function farTree(g: Game): number {
+  return g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && g.settlements.every((s) => Math.hypot(p.x - s.x, p.y - s.y) > RING_R + 600));
+}
+
+/** 春の夜明けの直前まで（冬は木が育たないので、確かめを季節に振り回されないように）。 */
+function notWinter(g: Game): void {
+  while (seasonOf(g.clock.day) === 3 || seasonOf(g.clock.day + 1) === 3) g.clock.day++;
+}
+
+describe('木は切り株から生えて育つ', () => {
+  test('切り株に若木が生え、育つ間は切れず、育ちきるとまた切れる', () => {
+    const g = newGame();
+    notWinter(g);
+    const i = farTree(g);
+    const p = g.world.props[i];
+    p.kind = 'stump';
+    p.amount = 0;
+    g.world.clearProp(i);
+    // 生えるまで夜明けを重ねる（見込みは一日 5%）。
+    for (let k = 0; k < 400 && p.kind === 'stump'; k++) Growth.onDawn(g);
+    expect(p.kind).toBe('tree');
+    expect(p.amount).toBe(0);
+    expect(p.grow).toBeGreaterThan(0);
+    expect(p.grow).toBeLessThan(0.3);
+    expect(Growth.growScale(p.grow)).toBeLessThan(0.5);
+    const g0 = p.grow!;
+    Growth.onDawn(g);
+    expect(p.grow).toBeCloseTo(g0 + 1 / 30, 5);
+    for (let k = 0; k < 40 && p.grow! < 1; k++) Growth.onDawn(g);
+    expect(p.grow).toBe(1);
+    expect(p.amount).toBe(3);
+    expect(Growth.growScale(p.grow)).toBe(1);
+  });
+
+  test('冬は育たない', () => {
+    const g = newGame();
+    while (seasonOf(g.clock.day) !== 3) g.clock.day++;
+    const p = g.world.props[farTree(g)];
+    p.amount = 0;
+    p.grow = 0.5;
+    Growth.onDawn(g);
+    expect(p.grow).toBe(0.5);
+  });
+
+  test('生え直した木は、保存して読み込んでも同じ育ちと姿', () => {
+    const g = newGame();
+    const i = farTree(g);
+    const p = g.world.props[i];
+    p.amount = 0;
+    p.grow = 0.4;
+    p.variant = 2;
+    const b = reload(g);
+    const q = b.world.props[i];
+    expect(q.kind).toBe('tree');
+    expect(q.grow).toBe(0.4);
+    expect(q.variant).toBe(2);
+    expect(q.amount).toBe(0);
+  });
+  test('生え直して育ちきった木を住民が切ると、読み込んでも切り株のまま', () => {
+    const g = newGame();
+    const i = farTree(g);
+    const p = g.world.props[i];
+    p.grow = 1;
+    p.variant = 1;
+    p.kind = 'stump'; // 住民が切った時と同じ（grow は残る）
+    p.amount = 0;
+    const b = reload(g);
+    expect(b.world.props[i].kind).toBe('stump');
+  });
+
+  test('建物の上・生きている集落の柵の輪の内では、切り株から若木が生えない', () => {
+    const g = newGame();
+    g.world.props.push({ kind: 'stump', variant: 0, x: g.home.x + 20, y: g.home.y + 40, r: 4, amount: 0 });
+    const p = g.world.props[g.world.props.length - 1];
+    for (let k = 0; k < 200; k++) Growth.onDawn(g);
+    expect(p.kind).toBe('stump');
+  });
+  test('若木の上に建物が建つと、若木は片付けられる（建物を突き抜けて描かれ続けない）', () => {
+    const g = newGame();
+    const p = g.world.props[farTree(g)];
+    p.amount = 0;
+    p.grow = 0.5;
+    g.addBuilding(g.home, 'farm', p.x, p.y, 0, false);
+    Growth.onDawn(g);
+    expect(p.hidden).toBe(true);
+  });
+
+  test('生え直す木は、切られた木と同じ仲間（広葉樹・針葉樹・枯れ木。焼けた木の跡には枯れ木）', () => {
+    const g = newGame();
+    notWinter(g);
+    const fam = (v: number) => (v <= 2 ? 'broad' : v <= 4 ? 'conifer' : 'dead');
+    for (const was of [1, 4, 6, 7]) {
+      const p = g.world.props[farTree(g)];
+      p.kind = 'stump';
+      p.amount = 0;
+      p.variant = was;
+      for (let k = 0; k < 400 && p.kind === 'stump'; k++) Growth.onDawn(g);
+      expect(p.kind).toBe('tree');
+      expect(fam(p.variant)).toBe(fam(Math.min(was, 6)));
+      p.hidden = true; // 次の木を選ぶため
+    }
+  });
+});
+
+describe('数字で進める集落も、採った木材の分だけ木を切る', () => {
+  test('一本 15 の木材で、集落にいちばん近い育ちきった木を切り株にする（一日 2 本まで）', () => {
+    const g = newGame();
+    const s = g.settlements.find((o) => !o.fallen && !g.detailed.has(o.id))!;
+    const near = (): number[] => g.world.props
+      .map((p, i) => ({ p, i, d: Math.hypot(p.x - s.x, p.y - s.y) }))
+      .filter((o) => o.p.kind === 'tree' && o.p.amount > 0 && !o.p.hidden && o.d < RING_R + 320)
+      .sort((a, b) => a.d - b.d).map((o) => o.i);
+    const before = near();
+    expect(before.length).toBeGreaterThan(3);
+    s.woodCut = Growth.WOOD_PER_TREE * 5;
+    Growth.onDawn(g);
+    expect(g.world.props[before[0]].kind).toBe('stump');
+    expect(g.world.props[before[1]].kind).toBe('stump');
+    expect(g.world.props[before[2]].kind).toBe('tree');
+    // 切れる分を溜めすぎない。
+    expect(s.woodCut).toBeLessThanOrEqual(Growth.WOOD_PER_TREE);
+  });
+
+  test('主人公の近くで一人ずつ動かしている集落では切らない（住民が実際に切る）', () => {
+    const g = newGame();
+    const s = g.home;
+    expect(g.detailed.has(s.id)).toBe(true);
+    const trees = g.world.props.filter((p) => p.kind === 'tree' && p.amount > 0).length;
+    s.woodCut = Growth.WOOD_PER_TREE * 5;
+    Growth.onDawn(g);
+    expect(g.world.props.filter((p) => p.kind === 'tree' && p.amount > 0).length).toBe(trees);
+  });
+
+  test('数字で進める時の採集が、切る分として溜まる', () => {
+    const g = newGame();
+    const s = g.settlements.find((o) => !o.fallen && !g.detailed.has(o.id) && g.rOf(o).some((r) => r.age >= 15))!;
+    const r = g.rOf(s).find((o) => o.age >= 15)!;
+    r.job = 'gatherer';
+    s.stock.stone = 9999; // 石は足りている：木を採る
+    s.woodCut = 0;
+    g.clock.t = 1; // 昼
+    Life.abstractTick(g, s, 10);
+    expect(s.woodCut).toBeGreaterThan(0);
+  });
+});
+
+describe('空き家', () => {
+  test('住む人がいなくなった家は、夜明けごとに空き家の日を数え、傷んで見える', () => {
+    const g = newGame();
+    const h = g.bOf(g.home).find((b) => b.type === 'house' && b.progress >= 1)!;
+    for (const r of g.residents) if (r.homeId === h.id) r.homeId = null;
+    Growth.onDawn(g);
+    expect(h.emptyDays).toBe(1);
+    expect(Growth.emptyWear(h.emptyDays)).toBe(0);
+    for (let k = 0; k < 14; k++) Growth.onDawn(g);
+    expect(h.emptyDays).toBe(15);
+    expect(Growth.emptyWear(h.emptyDays)).toBeCloseTo(0.6, 5);
+    // また人が住めば、数え直す。
+    const r = g.rOf(g.home).find((o) => o.alive)!;
+    r.homeId = h.id;
+    Growth.onDawn(g);
+    expect(h.emptyDays).toBeUndefined();
+  });
+});
+
+describe('季節の木と雪（見た目）', () => {
+  const count = (m: ReturnType<typeof buildModel>): number => m.vox.reduce((n, v) => n + (v ? 1 : 0), 0);
+  test('広葉樹は季節ごとに姿が違い、冬は葉を落とす。針葉樹・枯れ木は季節で変わらない', () => {
+    expect(treeVariant(0, 1)).not.toBe(treeVariant(0, 2));
+    expect(treeVariant(3, 0)).toBe(3);
+    expect(treeVariant(5, 3)).toBe(5);
+    expect(treeVariant(7, 2)).toBe(7);
+    const summer = count(buildModel('tree', treeVariant(1, 1)));
+    const winter = count(buildModel('tree', treeVariant(1, 3)));
+    expect(winter).toBeLessThan(summer * 0.5);
+  });
+
+  test('雪は上を向いた面に積もり、ところどころ地が覗く（一様に塗らない。§15）', () => {
+    const m = buildModel('house', 0);
+    const before = Uint32Array.from(m.vox);
+    snowCover(m, 7);
+    let tops = 0, snowed = 0;
+    for (let y = 0; y < m.d; y++)
+      for (let x = 0; x < m.w; x++)
+        for (let z = m.h - 1; z >= 0; z--) {
+          const i = m.idx(x, y, z);
+          if (!before[i]) continue;
+          tops++;
+          if (before[i] !== m.vox[i]) snowed++;
+          break;
+        }
+    expect(snowed / tops).toBeGreaterThan(0.6);
+    expect(snowed / tops).toBeLessThan(0.98);
+  });
+
+  test('燃えている炭には雪が積もらない', () => {
+    const m = buildModel('brazier', 0);
+    const before = Uint32Array.from(m.vox);
+    snowCover(m, 3);
+    const hot = new Set([0x6e2e1a, 0x9a4a22]);
+    let kept = 0, lost = 0;
+    for (let i = 0; i < before.length; i++) if (hot.has(before[i] & 0xffffff)) { if (m.vox[i] === before[i]) kept++; else lost++; }
+    expect(lost).toBe(0);
+    expect(kept).toBeGreaterThan(0);
+  });
+});
+
