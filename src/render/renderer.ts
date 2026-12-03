@@ -472,7 +472,7 @@ export class Renderer {
       if (!altarUp(g, st)) continue;
       const s = cam.toScreen(st.altarX, st.altarY, 10);
       const pulse = 0.5 + 0.5 * Math.sin(time * 1.7 + st.id);
-      blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3), '150,190,90', 0.18 + 0.22 * pulse * Math.max(0.4, dk));
+      blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3), '150,190,90', (0.4 + 0.45 * pulse) * Math.max(0.5, dk));
     }
     e.globalCompositeOperation = 'source-over';
   }
