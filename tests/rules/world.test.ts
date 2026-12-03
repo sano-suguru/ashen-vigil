@@ -6,6 +6,7 @@ import { Ground } from '../../src/render/ground';
 import { WORLD_W, WORLD_H, GRID_W, GRID_H } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
 import { newGame, run, teleport, fencedOf, campOf, knightOf } from '../helpers/game';
+import { townLabel } from '../../src/world/history';
 
 describe('世界のはじまり', () => {
   test('地図は 6144×3072', () => {
@@ -34,11 +35,11 @@ describe('世界のはじまり', () => {
     expect([5, 6, 7]).toContain(g.world.sites.filter((s) => s.kind === 'ruin').length);
   });
 
-  test('集落は性格を持ち、名前は重ならず、プレイヤーの集落は最後に落ちた町の名を受け継ぐ', () => {
+  test('集落は性格を持ち、名前は重ならず、プレイヤーの集落は最後に落ちた町の呼び名（種類つき）を受け継ぐ', () => {
     const g = newGame();
     expect(g.settlements.every((s) => !!s.kind)).toBe(true);
     expect(new Set(g.settlements.map((s) => s.name)).size).toBe(g.settlements.length);
-    expect(g.home.name).toBe(g.world.history.towns.find((t) => t.home)?.name);
+    expect(g.home.name).toBe(townLabel(g.world.history.towns.find((t) => t.home)!));
   });
 });
 

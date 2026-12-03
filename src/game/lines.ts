@@ -73,6 +73,8 @@ const COMMON_DAY = [
 const COMMON_NIGHT = ['扉に閂を。早く。', '灯りを絶やすな。', '…聞こえる。外を何かが歩いてる。', '朝まで、朝までだ。'];
 const HUNGRY = ['腹が鳴って眠れない。', '蓄えはあとどれだけある？', 'パンの匂いを忘れそうだ。'];
 const HURT = ['傷が熱い。', '司祭様に診てもらわないと。', '腕が上がらない…'];
+/** 髪が白くなった人（最期の季節。§33）。体の衰えは語らず、残りの日を思う。 */
+const GREY = ['髪が白くなった。この季節が、最後の季節になるだろう。', '若い者に、教えられることは教えておかないと。', 'あと幾つ、朝を迎えられるかね。', '思えば、短いようで長かった。'];
 const GRIEF = ['あいつの分まで生きる。そう決めた。', '墓に花を。せめてそれくらいは。', '昨日まで隣にいたのに。'];
 
 const JOB_LINES: Record<Job, string[]> = {
@@ -89,7 +91,7 @@ const JOB_LINES: Record<Job, string[]> = {
   bellringer: ['鐘が鳴れば、皆が戸を閉める。それが私の務めだ。', '鳴らせば、死者にも聞こえる。分かっていても鳴らす。', '縄の手触りで、明日の天気が分かる。'],
   exorcist: ['穢れは触れた者に移る。だから祓い手は長生きしない。', '骨の声を聞け。弔ってほしいと言っている。', '香の煙が絶えぬうちに。'],
   knight: ['誓ったのは、この柵の内の者たちにだ。', '夜は長い。だが、立っているのが務めだ。', '剣は聖堂からの預かり物だ。'],
-  none: [TALES_LINE, 'お母さんが、柵に近づくなって。', '膝が痛む。年だねえ。'],
+  none: [TALES_LINE, 'お母さんが、柵に近づくなって。'],
 };
 
 export interface LineContext {
@@ -99,6 +101,8 @@ export interface LineContext {
   hungry: boolean;
   hurt: boolean;
   grieving: boolean;
+  /** 髪が白くなっているか（最期の季節。§33）。 */
+  grey?: boolean;
   /** その集落ならではの言葉（土地・性格・近くの歴史。設計書 §17）。 */
   local?: string[];
   /** 話し手の集落に騎士がいるか（主人公が誓っていれば主人公も数える）。 */
@@ -132,6 +136,7 @@ export function pickLine(rng: Rng, c: LineContext): string {
   if (c.hurt && rng.chance(0.6)) return rng.pick(HURT);
   if (c.hungry && rng.chance(0.6)) return rng.pick(HUNGRY);
   if (c.grieving && rng.chance(0.5)) return rng.pick(GRIEF);
+  if (c.grey && rng.chance(0.4)) return rng.pick(GREY);
   if (c.local?.length && rng.chance(0.35)) return rng.pick(c.local);
   if (rng.chance(0.5)) {
     const job = usable(JOB_LINES[c.age < 15 ? 'none' : c.job], c);

@@ -1153,17 +1153,17 @@ export class UI {
     const young = Birth.childhood(g, r);
     row.appendChild(this.optionList([young.length
       ? { label: 'これまでを辿る', action: () => this.childhoodScreen(g, onStart) }
-      : { label: '目を開ける', action: () => this.startLife(onStart) }], 0));
+      : { label: '今日を生きる', action: () => this.startLife(onStart) }], 0));
     p.appendChild(row);
     this.startTyping(typed);
   }
 
-  /** 幼いころ：本当に起きたことを、年ごとに。5 歳の問いを挟む（§26 K）。 */
+  /** これまで：生まれてから今の年まで、本当に起きたことを年ごとに。5 歳の問いを挟む（§26 K）。 */
   private childhoodScreen(g: Game, onStart: () => void, answered = false): void {
     const r = Hero.heroOf(g)!;
     this.mode = 'intro';
     const p = this.openPanel('howto birth');
-    p.appendChild(el('h1', 'title', '幼いころ'));
+    p.appendChild(el('h1', 'title', 'これまで'));
     const box = el('div', 'chron parch');
     const lines = Birth.childhood(g, r);
     const upto = answered ? lines : lines.filter((l) => l.age < 5);
@@ -1182,7 +1182,7 @@ export class UI {
       p.appendChild(el('p', 'center', `五つの年。${q.q}`));
       row.appendChild(this.optionList(q.choices.map((c, i) => ({ label: c.label, action: () => { Milestones.answer(g, r, q, i); this.childhoodScreen(g, onStart, true); } })), 0));
     } else {
-      row.appendChild(this.optionList([{ label: `${Math.floor(r.age)}の年、目を開ける`, action: () => this.startLife(onStart) }], 0));
+      row.appendChild(this.optionList([{ label: '今日を生きる', action: () => this.startLife(onStart) }], 0));
     }
     p.appendChild(row);
     this.startTyping(typed);

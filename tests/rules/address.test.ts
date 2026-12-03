@@ -64,6 +64,15 @@ describe('住民のつぶやき（§31）', () => {
     expect(lines({ ...base, hero: { call: 'ハインツ', outfights: true } })).toContain(SPEAR);
   });
 
+  test('白髪の人だけが最期の季節を思う言葉を言う。体の衰え（「膝が痛む」）は誰も語らない（§33 の 18）', () => {
+    const GREY = '髪が白くなった。この季節が、最後の季節になるだろう。';
+    expect(lines({ ...base })).not.toContain(GREY);
+    expect(lines({ ...base, grey: true })).toContain(GREY);
+    for (const c of [base, { ...base, job: 'none' as const, age: 8 }, { ...base, job: 'none' as const, age: 30, grey: true }]) {
+      expect([...lines(c)].some((l) => l.includes('膝が痛む'))).toBe(false);
+    }
+  });
+
   test('子どもは主人公に合わせて呼ぶ（騎士なら「騎士様」、そうでなければ名前）', () => {
     const child = { ...base, job: 'none' as const, age: 8 };
     const plain = lines({ ...child, hero: { call: 'ハインツ', outfights: false } });

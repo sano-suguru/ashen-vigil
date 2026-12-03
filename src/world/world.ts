@@ -12,7 +12,7 @@ import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/ty
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
 import { Terrain, TCELL, TW, TH, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
 import { TOWN_NAMES, KNIGHT_NAMES } from './names';
-import { townKindFor, causeFor, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
+import { townLabel, townKindFor, causeFor, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
 import { SPECIALS, SPECIAL_IDS, RARITY_WEIGHT, type SpecialId } from './specials';
 import { planTown, doorRot, HOUSE_R, STREET_HALF, type TownPlan } from './town';
 import { segDistance, growCluster, WeightedBag, type Anchor, type Blueprint } from './place';
@@ -622,7 +622,7 @@ export class World {
         if (dist(x, y, bx, by) < battleR + 80) continue;
         const b = this.terrain.biomeAround(x, y, 80);
         const form = graveName(b);
-        this.addGenSite('graveyard', `${tw.name}の${form}`, x, y, 80, { town: tw.id });
+        this.addGenSite('graveyard', `${townLabel(tw)}の${form}`, x, y, 80, { town: tw.id });
         break;
       }
     }
@@ -769,7 +769,7 @@ export class World {
       // 近くの滅んだ町と、名のある騎士から言い伝えを組み立てる。
       const tw = this.history.towns.slice().sort((a, b) => dist(a.x, a.y, x, y) - dist(b.x, b.y, x, y))[0];
       const bk = this.history.knights.find((k) => k.fate === 'battle')!;
-      const fill = (s: string) => s.replace(/\{town\}/g, tw.name).replace(/\{knight\}/g, bk.name);
+      const fill = (s: string) => s.replace(/\{town\}/g, townLabel(tw)).replace(/\{knight\}/g, bk.name);
       const s = this.addGenSite('special', def.name, x, y, r, { special: id, town: tw.id });
       this.siteLore.set(s.id, { lore: fill(def.lore), after: fill(def.after), boss: def.boss.name });
       if (river) {
@@ -1632,8 +1632,7 @@ function graveName(b: Biome): string {
 
 /** 廃村の名前：町の種類から。 */
 function ruinName(t: Town): string {
-  const tail: Partial<Record<TownKind, string>> = { inn: '宿場跡', fort: '砦跡', abbey: '修道院跡', mill: '水車村跡', quarry: '石切り村跡', ferry: '渡し場跡', market: '市場町跡', smith: '鍛冶村跡', charcoal: '炭焼き村跡' };
-  return `${t.name}${tail[t.kind] ?? '村跡'}`;
+  return `${townLabel(t)}跡`;
 }
 
 /** 重みつきで一つ引く。 */

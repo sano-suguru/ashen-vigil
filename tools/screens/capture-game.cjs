@@ -60,7 +60,7 @@ async function shot(p, part, name) {
   await b.close();
 })();
 
-/** タイトル・生まれ・幼いころ（新しく始める）。 */
+/** タイトル・生まれ・これまで（新しく始める）。 */
 async function partA(p) {
   await p.goto(`${BASE}/`);
   await p.evaluate(() => { try { localStorage.clear(); } catch {} });
@@ -68,7 +68,7 @@ async function partA(p) {
   await p.waitForSelector('.howto', { timeout: 30000 });
   await p.waitForTimeout(800);
   if (await shot(p, 'a', '01_title')) return;
-  // 34・35. 生まれと幼いころ（第6段階 §26）
+  // 34・35. 生まれとこれまで（第6段階 §26）
   await p.keyboard.press('KeyF');
   await p.waitForSelector('.birth', { timeout: 30000 });
   await p.waitForTimeout(2500);

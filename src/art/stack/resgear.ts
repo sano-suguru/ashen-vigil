@@ -741,7 +741,7 @@ export function headOf(c: Ctx): void {
   const { m, G, hc } = c;
   // 布の頭巾・鍋兜は髪の上にかぶる（下から髪がのぞく）。帽子は髪の後に重ねる。
   const hatless = G.hat === 'none' || G.hat === 'cap' || G.hat === 'kettle' || G.hat === 'brim';
-  if (G.hat === 'hood' || G.hat === 'cowl') { hood(c, G.hat === 'cowl'); return; }
+  if (G.hat === 'hood' || G.hat === 'cowl') { hood(c, G.hat === 'cowl'); greyHead(c); return; }
   const hairAt = (x: number, y: number, z: number): boolean => {
     const dx = x - hc[0], dy = y - hc[1], dz = z - hc[2];
     const rag = hsh(x, y, z, 11) < 0.3 ? 0.3 : 0;
@@ -764,6 +764,30 @@ export function headOf(c: Ctx): void {
   if (G.hair === 'bun' && hatless) m.ell(Part.Head, add(hc, G.hat === 'cap' ? [0, -2.4, -0.6] : [0, -2.45, 0.7]), 1.3, 1.15, 1.2, HAIR);
   m.ell(Part.Head, add(hc, [0, 2.38, -0.4]), 0.5, 0.5, 0.55, SKIN); // 鼻
   if (G.beard) beard(c);
+  greyHead(c);
+}
+
+/**
+ * 白髪の人（§33 の 18）：帽子や頭巾で髪が隠れても白髪と分かるよう、顔のまわりに白い髪をのぞかせる。
+ * 頭巾の下では額の窓の上に前髪、ほかは帽子のつばの下のこめかみ（鬢）。男は白い髭も生える。務めの装いは変えない。
+ */
+export function greyHead(c: Ctx): void {
+  const { m, G, hc, l } = c;
+  if (!l.grey) return;
+  const hairCol = (x: number, _y: number, z: number) => (hsh(x * 1.3, 0, z * 0.4, 31) < 0.2 ? HAIR_D : HAIR);
+  if (G.hat === 'hood' || G.hat === 'cowl') {
+    const cowl = G.hat === 'cowl', w = cowl ? 1.35 : 1.65;
+    m.ell(Part.Head, add(hc, [0, 2.1, cowl ? 0.1 : 0.45]), w, 0.6, 0.5, hairCol); // 窓の上の前髪
+    // 女は窓の両脇から顎へ下りる房も（髭のない顔でも白髪と分かるように）。
+    if (c.fem) for (const sd of [-1, 1]) m.ell(Part.Head, add(hc, [sd * (w - 0.25), 2.0, -1.0]), 0.5, 0.55, 1.35, hairCol);
+  } else {
+    // こめかみの鬢。女は顔の両脇を顎の下まで下りる房にする。
+    for (const sd of [-1, 1]) {
+      if (c.fem) m.ell(Part.Head, add(hc, [sd * 2.1, 1.1, -1.0]), 0.7, 0.9, 1.75, hairCol);
+      else m.ell(Part.Head, add(hc, [sd * 2.2, 1.0, -0.35]), 0.6, 0.85, 1.05, hairCol);
+    }
+  }
+  if (!c.fem && !G.beard) beard(c);
 }
 
 /**
