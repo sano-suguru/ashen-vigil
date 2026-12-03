@@ -48,7 +48,8 @@ export function familyJob(g: Game, r: Resident): Job | undefined {
   if (r.birth === 'apprentice') return 'blacksmith';
   if (r.birth === 'foundling') return 'priest';
   const ps = r.parents.map((id) => (id == null ? undefined : g.resident(id))).filter((p): p is Resident => !!p);
-  const p = ps.find((o) => o.alive && o.job !== 'none') ?? ps.find((o) => o.job !== 'none');
+  // 「農夫の子」のような生まれなら、その仕事の親の家の仕事を継ぐ（父か母かによらない）。
+  const p = ps.find((o) => o.alive && o.job === (r.birth as string)) ?? ps.find((o) => o.alive && o.job !== 'none') ?? ps.find((o) => o.job !== 'none');
   return p?.job;
 }
 

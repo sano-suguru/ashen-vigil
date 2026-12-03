@@ -1,11 +1,12 @@
 // 画面の文字と枠（DOM）。ドット絵の枠・アイコン・▶カーソルで、ゲームらしい手触りにする。
 // 上部の時刻と資源、下部の体力、できごと、ミニマップ、手帳、メニュー、対話。
 import { carryMax, load } from '../game/expedition';
+import * as Watch from '../game/watch';
 import { settlementAt, watchCount } from '../game/settlement';
 import { followers, followMax } from '../game/travel';
 import type { Game } from '../game/game';
 import type { Resident, LogEntry } from '../game/types';
-import { phaseName, eraOf, eraText, seasonName, seasonDays, dayOf, dayArc, type Clock } from '../game/time';
+import { phaseName, eraOf, eraText, seasonName, seasonDays, dayOf, dayArc, calendarText, type Clock } from '../game/time';
 import { yearLabel, settlementAge } from '../game/calendar';
 import { tier, stageLine } from '../game/village';
 import { personLabel } from '../game/lines';
@@ -27,6 +28,7 @@ import * as Hero from '../game/hero';
 import * as Birth from '../game/birth';
 import * as Milestones from '../game/milestones';
 import * as Review from '../game/review';
+import type * as Flow from '../game/flow';
 import * as Skills from '../game/skills';
 import * as Events from '../game/events';
 import { jobBoard } from '../interact';
@@ -43,7 +45,7 @@ const WEATHER_ICON: Record<string, string> = { clear: 'sun', cloudy: 'cloudy', r
 /** 遊び方の画面の心得（第1〜第5段階の行動）。 */
 /** 手帳の手引き（Tab で開く最後の頁）。 */
 const GUIDE: [string, string][] = [
-  ['暦', '一年は春・夏・秋・冬と巡り、季節はおよそ五日で移る。人は年が変わるたびに一つ歳を取る。年は、疫病が始まった大崩れの年から数える。終わった年は、その年のいちばん大きな出来事で呼ばれる（年代記）。画面の上の印は、いまの季節の日。塗られた印が過ぎた日。'],
+  ['暦', '一年は春・夏・秋・冬と巡り、季節はおよそ五日で移る。人は年が変わるたびに一つ歳を取る。年は、疫病が始まった大崩れの年から数える。終わった年は、その年のいちばん大きな出来事で呼ばれる（年代記）。画面の上の印は、いまの季節の日。塗られた印が過ぎた日。最後の菱形の日の夜は、死者が群れて来る（冬の終わりの晩がいちばん多い）。'],
   ['一生', 'あなたはこの世界に生きる一人。生まれも年も選べない。死は一生の完成で、死ねば一生を振り返り、同じ世界の子・縁者・同じ集落の誰か・生まれのくじを引く誰かとして続ける。家族として続ければ、形見を受け継ぐ。大崩れの後、この地で四十を越えて生きる者は少ない。'],
   ['技', '耕す・集める・狩る・建てる・鍛える・治す・弔う・戦う・運ぶ・話す。手を動かすほど育ち、上がるほど伸びにくい。30 と 60 で、できることが増える（手帳の最初の頁）。'],
   ['働く', '畑・木・岩・建てかけの建物・仕留めた獣を F で調べると、自分で働ける。鍛える 30 で武具を自分で打ち、治す 30 で手当て、弔う 30 で亡骸を自分で弔える。'],
@@ -158,6 +160,10 @@ export class UI {
   /** 始まりの画面に出す、この世界の一言（性格）。 */
   worldIntro: string | null = null;
   tracked: number | null = null;
+  /** 人生と人生の間に流れている間の頁（§33 の 20）。 */
+  private flowBox: HTMLElement | null = null;
+  private flowCal: HTMLElement | null = null;
+  private flowShown = 0;
   private notebookSel: number | null = null;
   private notebookGame: Game | null = null;
   onNewWorld: (() => void) | null = null;
@@ -350,7 +356,7 @@ export class UI {
     const t = place ? tier(g, place) : null;
     const pop = !place || place.fallen ? 0 : g.rOf(place).length;
     const arc = dayArc(c);
-    const key = [c.day, Math.floor(arc.at * 24), phaseName(c), g.weather, place?.id, place?.name, t?.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), Math.floor(s.herb), g.night, g.homeSid].join('|');
+    const key = [c.day, Math.floor(arc.at * 24), phaseName(c), g.weather, place?.id, place?.name, t?.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), Math.floor(s.herb), place?.arrows ?? 0, g.night, g.homeSid].join('|');
     if (key === this.hudKey) return;
     this.hudKey = key;
     this.top.innerHTML = '';
@@ -377,6 +383,8 @@ export class UI {
     r('stone', s.stone, false);
     r('iron', s.iron, false);
     if (s.herb >= 1) r('herb', s.herb, false);
+    // 見張り台・石段のある集落は、射手の矢の数も（尽きかけたら赤く。§36）。
+    if (Watch.hasPerch(g, place) || (place.arrows ?? 0) > 0) r('arrow', place.arrows ?? 0, (place.arrows ?? 0) < Watch.ARROW_LOW);
     this.top.append(when, sep(), wx, sep(), vil, sep(), res);
     this.fitTop();
   }
@@ -1276,10 +1284,12 @@ export class UI {
   // ---- 一生の振り返り（設計書 §26 C） ----
 
   /** 一生の振り返り：点数はつけず、歩んだ道・家族・問いと答え・技・珍しい経歴・同じ季節の子。続けて、誰として続けるかを選ぶ。 */
-  lifeReview(g: Game, onPick: (s: Review.Successor) => void): void {
+  lifeReview(g: Game, onPick: (s: Review.Successor) => void, onFlow: () => void): void {
     const over = g.lifeOver;
     const r = over ? g.resident(over.rid) : undefined;
     if (!r) return;
+    // 人生と人生の間の時をもう流し終えていれば（読み込み直した時）、続ける人を選ぶ所から（§33 の 20）。
+    if (g.life.interlude?.done) { this.successorList(g, onPick, onFlow, g.life.interlude.done); return; }
     this.mode = 'intro';
     const p = this.openPanel('notebook review');
     const rv = Review.review(g, r);
@@ -1312,18 +1322,79 @@ export class UI {
       for (const t of rv.peers) line('', t);
     }
     p.appendChild(box);
-    p.appendChild(el('p', 'center small', '世界は続く。誰として、この先を生きるか。'));
-    const opts: DialogOption[] = Review.successors(g, r).map((c) => ({ label: c.label, note: `　${c.note}`, action: () => onPick(c) }));
-    opts.push({
+    p.appendChild(el('p', 'center small', '世界は続く。'));
+    // 時を流す（ふつう）か、すぐに続けるか（§33 の 20）。
+    const opts: DialogOption[] = [
+      { label: '時を流す', note: '　（何年かが過ぎた後の世界で、続ける人を選ぶ）', action: onFlow },
+      { label: '時を流さず、すぐに続ける', note: '　（いまの顔ぶれから、続ける人を選ぶ）', action: () => this.successorList(g, onPick, onFlow, null) },
+      this.closeWorldOption(g, () => this.lifeReview(g, onPick, onFlow)),
+    ];
+    p.appendChild(this.optionList(opts, 0));
+    p.appendChild(el('div', 'hint small', 'W/S：選ぶ　F/Space：決める'));
+  }
+
+  /** 「この世界を閉じる」の選び（確かめてから閉じる）。 */
+  private closeWorldOption(g: Game, back: () => void): DialogOption {
+    return {
       label: 'この世界を閉じる',
       note: '　（人物の記録を一人選んで、新しい世界へ）',
       action: () => this.dialog('この世界を閉じる', ['この世界の集落も、住民も、年代記も、もう見ることはない。', '本当に閉じるか。'], [
         { label: '閉じる', action: () => { this.mode = 'none'; this.closeWorld(g); } },
-        { label: 'やめる', action: () => this.lifeReview(g, onPick) },
+        { label: 'やめる', action: back },
       ]),
-    });
+    };
+  }
+
+  /** 続ける人を選ぶ。時を流した後なら、「◯年後……」の結び（家族の消息・集落・世界）を先に見せる（§33 の 7・20）。 */
+  successorList(g: Game, onPick: (s: Review.Successor) => void, onFlow: () => void, after: Flow.InterludeResult | null): void {
+    const r = g.resident(g.lifeOver?.rid ?? null);
+    if (!r) return;
+    this.mode = 'intro';
+    const p = this.openPanel('notebook review');
+    p.appendChild(el('h2', '', after ? after.title : '誰として続けるか'));
+    if (after) {
+      const box = el('div', 'chron parch');
+      for (const t of after.lines) {
+        const l = el('div', `chron-line ${t.includes('死んだ') || t.includes('落ちた') ? 'death' : 'info'}`);
+        l.append(el('span', 'd small', ''), el('span', '', t));
+        box.appendChild(l);
+      }
+      p.appendChild(box);
+    }
+    p.appendChild(el('p', 'center small', '世界は続く。誰として、この先を生きるか。'));
+    const opts: DialogOption[] = Review.successors(g, r).map((c) => ({ label: c.label, note: `　${c.note}`, action: () => onPick(c) }));
+    // すぐに続ける時は、振り返りに戻って時を流すこともできる。
+    if (!after) opts.push({ label: '戻る', note: '　（振り返りへ）', action: () => this.lifeReview(g, onPick, onFlow) });
+    opts.push(this.closeWorldOption(g, () => this.successorList(g, onPick, onFlow, after)));
     p.appendChild(this.optionList(opts, 0));
     p.appendChild(el('div', 'hint small', 'W/S：選ぶ　F/Space：決める'));
+  }
+
+  /** 人生と人生の間に時が流れている間の頁：年代記の行を一行ずつ重ねる（§33 の 7。景色を見せるタイムラプスは後で作る）。 */
+  interlude(g: Game): void {
+    this.mode = 'intro';
+    const p = this.openPanel('notebook flow');
+    p.appendChild(el('h2', '', '時が流れる……'));
+    this.flowBox = el('div', 'chron parch');
+    this.flowShown = 0;
+    p.appendChild(this.flowBox);
+    this.flowCal = el('p', 'center small', '');
+    p.appendChild(this.flowCal);
+    this.interludeTick(g);
+  }
+
+  /** 流れる間、毎コマ呼ぶ：新しく流れた行を足し、いまの暦を出す。 */
+  interludeTick(g: Game): void {
+    const f = g.flowing;
+    if (!f || !this.flowBox) return;
+    for (; this.flowShown < f.lines.length; this.flowShown++) {
+      const e = f.lines[this.flowShown];
+      const l = el('div', 'chron-line info');
+      l.append(el('span', 'd small', `${eraOf(e.day)}年${seasonName(e.day)}`), el('span', '', e.text));
+      this.flowBox.appendChild(l);
+    }
+    while (this.flowBox.children.length > 14) this.flowBox.firstChild!.remove();
+    if (this.flowCal) this.flowCal.textContent = calendarText(g.clock.day);
   }
 
   /** この世界を閉じる（§30：世界が閉じるのは、主人公が自分で選んだ時だけ）。人物の記録を一人選んで、新しい世界へ。 */

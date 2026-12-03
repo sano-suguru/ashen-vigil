@@ -114,6 +114,8 @@ export interface Resident {
   postY: number | null;
   cooldown: number;
   attackT: number;
+  /** 一突きを当てた・矢を放った・石を落としてからの秒数（振り抜く姿を描くため。motion.ts）。 */
+  strikeT?: number;
   hurtT: number;
   sayText: string | null;
   sayT: number;
@@ -350,7 +352,7 @@ export interface Trip {
   camp?: boolean;
 }
 
-export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite' | 'cleanse';
+export type TaskKind = 'chop' | 'mine' | 'farm' | 'build' | 'hunt' | 'heal' | 'guard' | 'wander' | 'home' | 'eat' | 'flee' | 'pray' | 'sleep' | 'forge' | 'salvage' | 'haul' | 'rite' | 'cleanse' | 'fletch';
 
 export interface Task {
   kind: TaskKind;
@@ -756,6 +758,8 @@ export interface Settlement {
   /** 落ちた跡が廃村になった時の場所 ID。 */
   ruinSiteId?: number;
   stock: Stock;
+  /** 見張り台・石壁の上から射る矢の数（狩人が昼に木材から作る。§36）。資材とは別に数え、交易や運搬はしない。 */
+  arrows?: number;
   /** 主人公が掲示板で選んだ、次に建てる物（主人公の集落のみ）。 */
   priority: BuildingType | null;
   /** 鍛冶屋が打っている物（主人公の頼んだ物か、NPC の騎士の物）。 */

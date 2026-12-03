@@ -22,6 +22,7 @@ import * as Village from './village';
 import * as Residents from './residents';
 import * as BodySys from './body';
 import * as Gate from './gate';
+import * as Watch from './watch';
 import * as UndeadSys from './undead';
 import * as Wildlife from './wildlife';
 import * as Expedition from './expedition';
@@ -44,7 +45,7 @@ import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
 
 export interface Fx {
-  kind: 'slash' | 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud' | 'gas';
+  kind: 'slash' | 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact';
   x: number;
   y: number;
   z: number;
@@ -53,6 +54,10 @@ export interface Fx {
   angle?: number;
   text?: string;
   color?: string;
+  /** 矢・落とす石の行き先（kind が 'arrow'・'stone' の時。x・y・z から飛ぶ）。 */
+  tx?: number;
+  ty?: number;
+  tz?: number;
 }
 
 export interface SfxEvent {
@@ -78,7 +83,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 20;
+export const SAVE_VERSION = 22;
 
 export interface SaveData {
   version: number;
@@ -150,6 +155,8 @@ export interface LifeState {
   since: number;
   /** 初めて遊ぶ人の、穏やかな最初の一生で始まった世界か（最初の季節の大群を抑える。§33 の 30）。 */
   gentle?: boolean;
+  /** 人生と人生の間の時（§33 の 20）。流す前に保存し、流し終えたら結びを残す。続ける人を選んだら消す。 */
+  interlude?: import('./flow').Interlude;
   /** 騎士の主人公が、誓った集落を遠く離れて過ごした夜（その夜の日。§29）。 */
   awayNight?: number;
   /** 誓いの機会で止めた（集落と、騎士がいなくなった日）。 */
@@ -264,6 +271,19 @@ export class Game {
   gateOpening = new Set<number>();
   /** 主人公が外から叩いた門と、閂を外して開けるまでの残りの秒数。 */
   gateCall = new Map<number, number>();
+  /** 夜番（集落ごと。その夜の日付と、選んだ住民。watch.ts。保存しない）。 */
+  watchDuty = new Map<number, { day: number; rids: number[] }>();
+  /** 住民ごとの、夜番に立った回数と最後に立った夜（交代のため。保存しない）。 */
+  watchServed = new Map<number, { n: number; last: number }>();
+  /** 集落ごとの、前の夜に破られた柵の場所（夜番の持ち場に加える）。 */
+  watchBreach = new Map<number, { x: number; y: number }>();
+  /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。 */
+  watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number }>();
+  /** 警鐘が鳴っている集落と、駆けつける所・敵がいなくなってからの秒数。 */
+  watchAlarm = new Map<number, { x: number; y: number; quiet: number }>();
+  /** 警鐘で聖堂へ移す子ども・老人。 */
+  watchMove: { rid: number; to: number }[] = [];
+  watchT = 0;
   /** 住民一人ずつ動かしている集落。 */
   detailed = new Set<number>();
   detailT = 0;
@@ -302,9 +322,9 @@ export class Game {
     this.piles = this.world.piles.map((p) => p.iron ?? IRON_PER_PILE);
     this.cacheOpen = this.world.caches.map(() => false);
     this.siteState = this.world.sites.map(() => ({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 }));
-    if (save) this.load(save);
+    // 新しい世界は setupNew の中で歩ける升目を作り終えている（一日目の朝の置き方に要る）。
+    if (save) { this.load(save); this.navDirty = true; }
     else this.setupNew(opts);
-    this.navDirty = true;
     Life.updateDetail(this, true);
   }
 
@@ -408,6 +428,10 @@ export class Game {
     Miasma.initAll(this);
     Miasma.placeBones(this);
     Funeral.updateBlight(this, false);
+    // 一日目の朝の様子（設計書 §6）。立てる場所を正しく見るため、先に歩ける升目を作っておく。
+    Village.rebuildNav(this);
+    this.navDirty = false;
+    Residents.openingScene(this);
     Records.arriveFromPast(this);
   }
 
@@ -460,6 +484,11 @@ export class Game {
     if (isWall(type)) {
       b.doorX = x;
       b.doorY = y;
+    } else if (type === 'watchtower') {
+      // 見張り台の梯子の下（模型の南面を、向き rot に回した側。§36）。
+      const r = bodyRect(b).y1 + 6 - y;
+      b.doorX = x - Math.sin(rot) * r;
+      b.doorY = y + Math.cos(rot) * r;
     } else if (!def.walkable) b.doorY = bodyRect(b).y1 + 6; // 戸口は体（壁と軒）の南の縁の外
     this.buildings.push(b);
     this.bIndex.set(b.id, b);
@@ -583,6 +612,7 @@ export class Game {
     }
 
     Gate.update(this, dt);
+    Watch.update(this, dt);
     BodySys.update(this, dt, input);
     Hero.update(this, dt);
     Funeral.update(this);
@@ -650,6 +680,7 @@ export class Game {
     Npc.haulIron(this);
     Village.onDawn(this);
     Gate.onDawn(this);
+    Watch.onDawn(this);
     Residents.onDawn(this);
     Travel.onDawn(this);
     if (seasonStart(this.clock.day)) {

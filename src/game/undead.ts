@@ -8,6 +8,7 @@ import { N_FREE, N_WALL, N_GATE } from '../world/world';
 import { cellCenter, wallBetween as wallBetween_ } from '../world/nav';
 /** 毎コマ一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
+const perchOf = perchOf_;
 import { isStanding, isWall, BUILD_DEFS, bodyDist } from './buildings';
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
@@ -20,6 +21,7 @@ function gone(k: Body): boolean {
   return k.dead || k.inside != null;
 }
 import { hurtResident, evacuate } from './residents';
+import { perchOf as perchOf_ } from './watch';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
 import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
@@ -253,6 +255,8 @@ export function growth(age: number): number {
 const SIZE_MUL: Record<Exclude<RaidSize, 'horde'>, number> = { quiet: 0.5, normal: 1, restless: 1.3 };
 /** 季節の終わりの大群の倍率（一年の最後の夜はもっと大きい）。最初の一生の最初の大群は、ふつうより少し強い程度に抑える（§33 の 30）。 */
 export const HORDE = { season: 1.6, yearEnd: 2.0, first: 1.3, young: 6, afterLoss: 0.6, bell: 0.8 } as const;
+/** 夜ごとの揺らぎ（§33 の 14 と「B を作った」）。騒がしい夜の見込みは、3% に近くの浄化していない場所一つにつき 1.5% を足し、15% まで。静かな夜は 2 割。 */
+const RESTLESS = { base: 0.03, perSite: 0.015, max: 0.15, quiet: 0.2 } as const;
 
 /** 季節の終わりの大群の倍率（その夜が季節の最後の夜の時）。 */
 export function hordeMul(g: Game, s: Settlement): number {
@@ -271,7 +275,8 @@ export function hordeMul(g: Game, s: Settlement): number {
 
 /**
  * 今夜の襲撃の強さ（アンデッドの数の目安。屍者 1・骸骨兵と死霊 2）。設計書 §7・§14。
- * 生き延びた日数と近くの浄化していない場所の数で増え、夜ごとに静かな夜・大きな群れのばらつきがある。
+ * 生き延びた日数と近くの浄化していない場所の数で増える。季節の最後の夜は必ず大群が来て（§33 の 13）、
+ * ほかの夜は静かな夜・ふつう・騒がしい夜の小さな揺らぎがある（§33 の 14）。
  */
 export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSize } {
   const near = raidSites(g, s).length;
@@ -282,9 +287,9 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   const base = 2 + growth(age) + near * 0.5;
   const pop = g.rOf(s).length;
   const popF = Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075));
-  // 騒がしい夜の見込み（前の「大きな群れ」の見込みと同じ育ち方。§33 の 14）。
-  const pRestless = age <= 2 ? 0 : Math.min(0.3, 0.03 + 0.025 * near + 0.006 * pop);
-  const pQuiet = age <= 2 ? 0 : 0.3;
+  // 騒がしい夜の見込み（§33 の 14）。季節の終わりの大群が主役になるよう、前の「大きな群れ」の半分ほどにする。
+  const pRestless = age <= 2 ? 0 : Math.min(RESTLESS.max, RESTLESS.base + RESTLESS.perSite * near);
+  const pQuiet = age <= 2 ? 0 : RESTLESS.quiet;
   // 世界の性格・疫病の出どころ・鐘の恵み（設計書 §17）。
   const mods = g.world.mods;
   let mul = mods.raidMul * (originCleansed(g) ? 0.85 : 1);
@@ -296,6 +301,8 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   if (seasonEnd(g.clock.day)) return { budget: Math.floor(base * popF * hordeMul(g, s) * mul), size: 'horde' };
   // 前の晩か昨晩に人を失った集落には、騒がしい夜は来ず、襲撃も和らぐ（§15 の 6：緊張と休みの波）。
   if (s.lossDay != null && g.clock.day - s.lossDay <= 1) { mul *= 0.6; restless = 0; }
+  // 大群の前の晩も、騒がしい夜は来ない（二晩続けて山場にすると、予告の意味が薄れる）。
+  if (seasonEnd(g.clock.day + 1)) restless = 0;
   restless = Math.min(0.4, restless);
   const r = g.rng.next();
   const size: Exclude<RaidSize, 'horde'> = r < restless ? 'restless' : r < restless + pQuiet ? 'quiet' : 'normal';
@@ -306,7 +313,8 @@ const OMEN: Record<RaidSize, string[]> = {
   quiet: ['見張りが言う。「今夜の風は凪いでいる。静かな夜になりそうだ」', '墓所の方角が、妙に静まり返っている。'],
   normal: [],
   restless: ['見張りが言う。「墓所の方がざわついている。今夜は少し多いぞ」', '遠くで鴉が飛び立った。今夜は騒がしくなりそうだ。'],
-  horde: ['見張りが叫ぶ。「来るぞ！　季節の変わり目だ、群れで来る！」', '墓所の方角から、腐臭を乗せた風が吹いてくる。死者がざわめいている。'],
+  // 大群は夕方の知らせを出さない。前の日からの住民の言葉と、当日の午後の世界の様子で伝える（§33 の 29）。
+  horde: [],
 };
 
 export function beginNight(g: Game): void {
@@ -324,11 +332,11 @@ export function beginNight(g: Game): void {
     const blind = size !== 'horde' && (s.biome === B_FOREST || g.weather === 'fog') && !bell && s.belledDay !== g.clock.day && g.rng.chance(0.5);
     if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && blind && s.id === g.homeSid) {
       if (size !== 'normal') g.addLog(g.weather === 'fog' ? '霧が濃い。見張りにも、何が来るのか見えない。' : '森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
-    } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.homeSid) && size !== 'normal') {
-      g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}引き上げた鐘が、ひとりでに低く鳴った。${size === 'horde' ? '今夜は群れで来る。' : size === 'restless' ? '今夜は騒がしい。' : '今夜は静かだろう。'}`, size === 'horde' || size === 'restless' ? 'bad' : 'info');
+    } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.homeSid) && (size === 'quiet' || size === 'restless')) {
+      g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}引き上げた鐘が、ひとりでに低く鳴った。${size === 'restless' ? '今夜は騒がしい。' : '今夜は静かだろう。'}`, size === 'restless' ? 'bad' : 'info');
     } else if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && OMEN[size].length && g.rOf(s).some((r) => r.job === 'watchman')) {
       g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${g.rng.pick(OMEN[size])}`, size === 'quiet' ? 'info' : 'bad');
-    } else if (budget > 0 && s.id === g.homeSid && size === 'horde') g.addLog('墓所の方角から、腐臭を乗せた風が吹いてくる。死者がざわめいている。', 'bad');
+    }
   }
   const home = g.home;
   const age = ageOf(g, home);
@@ -342,6 +350,8 @@ export function endNight(g: Game): string {
   for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.leash == null && u.kind !== 'crow' && u.kind !== 'werewolf') u.burnT = 0.01; // 屍喰い鴉は日の光でも崩れない。人狼は人へ戻る（werewolf.ts）
   const killed = g.stats.killed - killedAtDusk;
   const deaths = g.stats.deaths - deathsAtDusk;
+  // 明けた夜が季節の終わりの夜だったか（夜明けには日が変わっている）。集落が落ちていても、夜で決める。
+  const horde = seasonEnd(g.clock.day - 1);
   // 主人公から遠くの集落は、今夜の襲撃を数字で決める。
   for (const s of g.settlements) {
     const raid = s.raid;
@@ -356,7 +366,7 @@ export function endNight(g: Game): string {
     Keepsakes.bellNight(g, s);
     trampleOutsideFarms(g, s, raid.budget);
   }
-  let t = `昨夜は${killed}体を討った。`;
+  let t = horde ? `群れの夜を越えた。${killed}体を討った。` : `昨夜は${killed}体を討った。`;
   if (deaths > 0) t += `${deaths}人が死んだ。`;
   return t;
 }
@@ -934,7 +944,7 @@ function cartBehaviour(g: Game, u: Undead, dt: number): void {
       if (wall && (u.load ?? 0) === 0) damageBuilding(g, wall, CART.push * dt);
     } else u.stuckT = Math.max(0, u.stuckT - dt * 0.5);
   }
-  if (u.moving && g.rng.chance(dt * 0.5)) g.play('wall_hit', u.x, u.y, 0.15); // 車輪のきしみ
+  if (u.moving && g.rng.chance(dt * 0.5)) g.play('creak', u.x, u.y, 0.2); // 車輪のきしみ
   harness(g, u);
 }
 
@@ -1540,7 +1550,7 @@ function hangBehaviour(g: Game, u: Undead, dt: number): void {
     || g.npcs.some((n) => !n.dead && !n.gone && near(n.x, n.y));
   if (!someone) return;
   u.dropT = HANG.warn;
-  g.play('wall_hit', u.x, u.y, 0.35); // 縄がきしむ（予兆は音と、枝から落ちる土で見せる）
+  g.play('creak', u.x, u.y, 0.4); // 縄がきしむ（予兆は音と、枝から落ちる土で見せる）
 }
 
 /** 落ちる：落ちた所の者に重い一撃。誰にも当たらなければ、しばらく起き上がれない。 */
@@ -1918,7 +1928,7 @@ function chooseTarget(g: Game, u: Undead): void {
       if (d < bd) { bd = d; u.targetKind = 'npc'; u.targetId = n.id; }
     }
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - hx) > R || dist(r.x, r.y, hx, hy) > R) continue;
+      if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - hx) > R || dist(r.x, r.y, hx, hy) > R || perchOf(g, r)) continue;
       const d = dist(u.x, u.y, r.x, r.y);
       if (d < bd) { bd = d; u.targetKind = 'resident'; u.targetId = r.id; }
     }
@@ -1951,7 +1961,7 @@ function chooseTarget(g: Game, u: Undead): void {
     if (d < bestD) { bestD = d; kind = 'npc'; id = n.id; }
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - u.x) > 150 || !preyOf(u, r)) continue;
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - u.x) > 150 || !preyOf(u, r) || perchOf(g, r)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
     if (d < bestD) { bestD = d; kind = 'resident'; id = r.id; }
   }
@@ -2015,14 +2025,14 @@ function resolveAttack(g: Game, u: Undead): void {
   }
   if (u.targetKind === 'body' && !gone(k)) {
     if (dist(u.x, u.y, k.x, k.y) < st.range + 6 && reaches(g, u, k.x, k.y)) hurtBody(g, dmg, u.x, u.y, 1, u.kind, u.kind === 'worm');
-    else g.play('swing', u.x, u.y, 0.5);
+    else g.play(u.kind === 'skeleton' || u.kind === 'deadknight' ? 'swing' : 'claw', u.x, u.y, 0.5);
     if ((u.kind === 'zombie' || u.kind === 'bloated') && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
     return;
   }
   if (u.targetKind === 'npc') {
     const n = g.npc(u.targetId);
     if (n && !n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < st.range + 6 && reaches(g, u, n.x, n.y)) hurtNpc(g, n, dmg, u.kind);
-    else g.play('swing', u.x, u.y, 0.5);
+    else g.play(u.kind === 'skeleton' || u.kind === 'deadknight' ? 'swing' : 'claw', u.x, u.y, 0.5);
     return;
   }
   if (u.targetKind === 'resident') {
@@ -2117,6 +2127,7 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   const bone = u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
   g.play(bone ? 'hit_bone' : 'hit_flesh', u.x, u.y);
   g.addFx({ kind: bone ? 'spark' : 'blood', x: u.x, y: u.y, z: 10, life: 0.5 });
+  g.addFx({ kind: 'impact', x: u.x, y: u.y, z: 12, life: 0.16 });
   if (u.hp <= 0) kill(g, u, true);
 }
 

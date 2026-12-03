@@ -203,6 +203,30 @@ if (view === 'stack') {
   put(animalSprite('deer', 1, 'walk', 1), 1060, 880);
   put(animalSprite('boar', 2, 'run', 1), 1220, 880);
   put(animalSprite('rabbit', 1, 'idle', 0), 1360, 880);
+} else if (view === 'motions') {
+  // 動きの一覧：務めごとに、働く・攻撃（と、高い所の弓・石、木を切る・石を割る）のコマを斜め前から並べる。
+  const { RES_POSES } = await import('/src/art/stack/resident.ts');
+  const q = new URLSearchParams(location.search);
+  const z = Number(q.get('z') ?? 3), W = 30 * z + 2, H = 34 * z + 2, step = Number(q.get('step') ?? 2);
+  const only = q.get('cols'), pick = q.get('jobs');
+  const jobs0 = ['farmer', 'gatherer', 'hunter', 'carpenter', 'blacksmith', 'priest', 'watchman', 'gravekeeper', 'herbalist', 'peddler', 'bellringer', 'exorcist', 'none'];
+  const jobs = pick ? jobs0.filter((j) => pick.split(',').includes(j)) : jobs0;
+  const extra = [];
+  for (const h of ['axe', 'pick', 'hammer']) for (let f = 0; f < 4; f++) extra.push(['work', f, { label: h, hold: h }]);
+  for (const h of ['bow', 'stone']) for (let f = 0; f < 4; f++) extra.push(['attack', f, { label: h, hold: h }]);
+  const cols = [];
+  for (const [p, n] of RES_POSES) if (p === 'work' || p === 'attack') for (let f = 0; f < n; f++) cols.push([p, f, {}]);
+  for (const e of extra) cols.push(e);
+  if (only) for (let i = cols.length - 1; i >= 0; i--) if (!only.split(',').some((k) => (cols[i][2].label ?? cols[i][0]).startsWith(k))) cols.splice(i, 1);
+  size(160 + cols.length * W, 80 + (jobs.length + 1) * H);
+  text(`住民の動き（角度 ${step}）`, 24, 14, GOLD, 2);
+  cols.forEach(([p, f, o], i) => text(`${o.label ?? p} ${f}`, 160 + i * W, 56, DIM));
+  const put = (sp, x, y) => ctx.drawImage(sp.canvas, x - sp.ax * z, y - sp.ay * z, sp.canvas.width * z, sp.canvas.height * z);
+  jobs.forEach((j, row) => {
+    const look = { sex: row % 2 ? 'f' : 'm', age: j === 'none' ? 'child' : 'adult', job: j, hair: row % 6, skin: row % 4, cloth: row % 6 };
+    text(j, 16, 80 + row * H + 50);
+    cols.forEach(([p, f, o], i) => put(F.residentFigure(look, step, p, f, false, o.hold), 160 + i * W + W / 2, 80 + row * H + H - 10));
+  });
 } else if (view === 'stage6') {
   // 第6段階：足した職業（墓守・薬師・行商人・鐘つき・祓い手）と、騎士でない主人公の戦う姿（§26）。
   const z = 4;

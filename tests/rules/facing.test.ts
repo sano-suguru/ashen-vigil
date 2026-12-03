@@ -117,10 +117,11 @@ describe('16 方向の描く向き', () => {
     noRaids(g);
     let checked = 0;
     for (let i = 0; i < 300 && checked < 30; i++) {
-      const before = g.residents.map((r) => [r.x, r.y]);
+      // 家から出た瞬間は、戸口の前へ移されるだけなので数えない。
+      const before = g.residents.map((r) => [r.x, r.y, r.inside == null ? 0 : 1]);
       run(g, 0.1);
       g.residents.forEach((r, j) => {
-        if (!r.alive || r.inside != null || !before[j]) return;
+        if (!r.alive || r.inside != null || !before[j] || before[j][2]) return;
         const dx = r.x - before[j][0], dy = r.y - before[j][1];
         if (Math.hypot(dx, dy) < 1.5) return;
         const d = r.heading - Math.atan2(dy, dx);
