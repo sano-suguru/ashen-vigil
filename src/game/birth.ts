@@ -507,7 +507,7 @@ export function beginWorld(g: Game, birth: BirthKind | 'lottery', first: boolean
   const r = realize(g, kind, drawAge(rng, first, kind), rng);
   for (const s of childhood(g, r)) r.record.push({ day: g.clock.day, age: s.age, text: s.text });
   Hero.possess(g, r);
-  g.life = { lives: [r.id], flowDay: -99, peers: [], since: g.clock.day };
+  g.life = { lives: [r.id], flowDay: -99, peers: [], since: g.clock.day, gentle: first || undefined };
   pickPeers(g, r);
   return r;
 }

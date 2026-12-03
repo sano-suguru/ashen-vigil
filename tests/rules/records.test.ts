@@ -76,7 +76,7 @@ describe('流れ者の身の上', () => {
   test('遊んでいる間に起きたこと（集落の陥落など）からも作られる', () => {
     const g = newGame();
     const camp = g.settlements.find((s) => s.id !== g.homeSid && !s.fallen && g.rOf(s).length <= 4)!;
-    for (let i = 0; i < 20 && !camp.fallen; i++) resolveRaid(g, camp, 400, 'large');
+    for (let i = 0; i < 20 && !camp.fallen; i++) resolveRaid(g, camp, 400, 'horde');
     expect(camp.fallen).toBe(true);
     let story: string | null = null;
     for (let i = 0; i < 20 && !story; i++) story = Records.eventStory(g);

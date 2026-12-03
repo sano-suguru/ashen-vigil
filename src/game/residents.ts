@@ -32,6 +32,7 @@ import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
+import { hordeEvening, hordeLines } from './horde';
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -295,8 +296,8 @@ export function update(g: Game, dt: number): void {
       if (near && !busy) say(g, r, lineFor(g, r));
     }
 
-    // 鐘つきが鐘を鳴らした集落では、皆が早めに籠もる（§26 G）。
-    const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70);
+    // 鐘つきが鐘を鳴らした集落では、皆が早めに籠もる（§26 G）。大群の日は、午後のうちに子どもを家に入れる（§33 の 29）。
+    const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70) || (r.age < 15 && hordeEvening(g));
     if (r.job === 'watchman' && r.age >= 15) {
       if (watchman(g, r, dt, ev)) continue;
     }
@@ -314,6 +315,9 @@ export function lineFor(g: Game, r: Resident): string {
   // 人狼の兆し：呪われた本人のつぶやきと、泥だらけで戻った者・内から破られた戸の噂（設計書 §28）。
   const wolf = Werewolf.lineFor(g, r);
   if (wolf) return wolf;
+  // 季節の終わりの大群：前の日と当日は、皆がそれを話す（§33 の 29）。
+  const horde = hordeLines(g);
+  if (horde.length && g.rng.chance(0.5)) return pickFresh(g, horde) ?? g.rng.pick(horde);
   if (!g.night && g.rng.chance(0.4)) {
     const mem = pickFresh(g, memoryLines(g, sOf(g, r), r));
     if (mem) return mem;
