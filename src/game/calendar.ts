@@ -5,7 +5,7 @@
 import type { Game } from './game';
 import type { Resident, Settlement } from './types';
 import { eraOf, eraText } from './time';
-import { kanjiNum } from '../world/history';
+import { kanjiNum, townLabel } from '../world/history';
 
 /** その年の出来事の名前（「灰原村が落ちた」）。まだ終わっていない年と、何も起きなかった年は undefined。 */
 export function yearTitle(g: Game, era: number): string | undefined {
@@ -19,7 +19,7 @@ export function yearTitle(g: Game, era: number): string | undefined {
   // 始まる前の歴史の年：その年に落ちた町（落ちた順の早い物）。歴史の「大崩れの◯年目」は満の紀年の一つ後。
   if (era < eraOf(1)) {
     const t = g.world.history.towns.filter((o) => o.year - 1 === era).sort((a, b) => a.order - b.order)[0];
-    if (t) return `${t.name}が落ちた`;
+    if (t) return `${townLabel(t)}が落ちた`;
   }
   return undefined;
 }

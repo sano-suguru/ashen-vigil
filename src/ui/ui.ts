@@ -1153,7 +1153,7 @@ export class UI {
     const young = Birth.childhood(g, r);
     row.appendChild(this.optionList([young.length
       ? { label: 'これまでを辿る', action: () => this.childhoodScreen(g, onStart) }
-      : { label: '目を開ける', action: () => this.startLife(onStart) }], 0));
+      : { label: '今日を生きる', action: () => this.startLife(onStart) }], 0));
     p.appendChild(row);
     this.startTyping(typed);
   }
@@ -1182,7 +1182,7 @@ export class UI {
       p.appendChild(el('p', 'center', `五つの年。${q.q}`));
       row.appendChild(this.optionList(q.choices.map((c, i) => ({ label: c.label, action: () => { Milestones.answer(g, r, q, i); this.childhoodScreen(g, onStart, true); } })), 0));
     } else {
-      row.appendChild(this.optionList([{ label: `${Math.floor(r.age)}の年、目を開ける`, action: () => this.startLife(onStart) }], 0));
+      row.appendChild(this.optionList([{ label: '今日を生きる', action: () => this.startLife(onStart) }], 0));
     }
     p.appendChild(row);
     this.startTyping(typed);

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { eraOf, eraText, seasonName, calendarText, setSeasonPlan, seasonStart, yearStart, dayOf, seasonDays, dayArc, phaseName } from '../../src/game/time';
 import { yearTitle, yearLabel, settlementAge, bornEra } from '../../src/game/calendar';
-import { whenText, townEra, loreRecords, kanjiNum } from '../../src/world/history';
+import { whenText, townEra, loreRecords, kanjiNum, townLabel } from '../../src/world/history';
 import * as Npc from '../../src/game/npc';
 import * as Places from '../../src/game/settlement';
 import * as Residents from '../../src/game/residents';
@@ -93,11 +93,13 @@ describe('年の出来事の名前（§27）', () => {
     expect(yearTitle(g, era + 1)).toBeUndefined();
   });
 
-  test('始まる前の年は、その年に落ちた町で呼ばれる', () => {
+  test('始まる前の年は、その年に落ちた町で呼ばれる（人の名と分かれるよう、町の種類を添える）', () => {
     const g = newGame();
     const t = g.world.history.towns.find((o) => !o.home)!;
     const first = g.world.history.towns.filter((o) => o.year === t.year).sort((a, b) => a.order - b.order)[0];
-    expect(yearTitle(g, townEra(t))).toBe(`${first.name}が落ちた`);
+    expect(yearTitle(g, townEra(t))).toBe(`${townLabel(first)}が落ちた`);
+    expect(townLabel(first)).not.toBe(first.name);
+    expect(townLabel(first).startsWith(first.name)).toBe(true);
   });
 
   test('集落が落ちる・祭壇が砕かれる・集落が開かれる・騎士が永く倒れると、年の名前の候補が残る', () => {

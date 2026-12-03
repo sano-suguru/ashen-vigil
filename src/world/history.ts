@@ -198,7 +198,7 @@ export function loreRecords(h: History): LoreRecord[] {
   const first = order[0];
   out.push({
     id: 'start', title: '大崩れ',
-    text: `${h.yearsAgo}年前、${h.originName}から疫病が広がった。死んだ者は起き上がり、生きている者を襲った。最初に${first.name}が、次いで${order[1]?.name ?? '近くの町'}が落ちた。${collapseText(h)}ただ${home.name}だけが、聖堂の灯を守って持ちこたえていた――昨夜までは。`,
+    text: `${h.yearsAgo}年前、${h.originName}から疫病が広がった。死んだ者は起き上がり、生きている者を襲った。最初に${townLabel(first)}が、次いで${order[1] ? townLabel(order[1]) : '近くの町'}が落ちた。${collapseText(h)}ただ${townLabel(home)}だけが、聖堂の灯を守って持ちこたえていた――昨夜までは。`,
   });
   for (const t of order) {
     if (t.home) {
@@ -213,19 +213,19 @@ export function loreRecords(h: History): LoreRecord[] {
   if (bks.length) {
     const bt = townById(h, h.battle.town);
     const lead = bks.length > 1 ? `${joinNames(bks.map((k) => k.title + k.name))}が並んで先頭に立ち、そして二人とも倒れた。` : `${bks[0].title}${bks[0].name}が先頭に立ち、そして倒れた。`;
-    out.push({ id: 'battle', title: h.battle.name, text: `${bt ? bt.name + 'を救うため、' : ''}騎士たちは兵を集め、${h.battle.name}で死者の群れを迎え撃った。${lead}兵は誰も帰らず、弔う者もないまま、剣だけが野に残った。` });
+    out.push({ id: 'battle', title: h.battle.name, text: `${bt ? townLabel(bt) + 'を救うため、' : ''}騎士たちは兵を集め、${h.battle.name}で死者の群れを迎え撃った。${lead}兵は誰も帰らず、弔う者もないまま、剣だけが野に残った。` });
   }
   const gk = h.knights.find((k) => k.fate === 'grave');
   if (gk) {
     const gt = townById(h, gk.town);
-    out.push({ id: 'knightgrave', title: `騎士${gk.name}の墓`, text: `${gk.title}${gk.name}は${gt?.name ?? '町'}の聖堂で誓いを立てた騎士だった。町が落ちた夜、誓いのとおり最後の住民を逃がすために門の前に立ち、そこで倒れた。人々は剣とともに葬った。その墓も、いまは穢れている。` });
+    out.push({ id: 'knightgrave', title: `騎士${gk.name}の墓`, text: `${gk.title}${gk.name}は${gt ? townLabel(gt) : '町'}の聖堂で誓いを立てた騎士だった。町が落ちた夜、誓いのとおり最後の住民を逃がすために門の前に立ち、そこで倒れた。人々は剣とともに葬った。その墓も、いまは穢れている。` });
   }
   const mk = h.knights.find((k) => k.fate === 'missing');
   if (mk) {
     const mt = townById(h, mk.town);
-    out.push({ id: 'missing', title: `騎士${mk.name}の行方`, text: `${mk.title}${mk.name}は${mt?.name ?? '町'}の騎士だった。町が落ちる前の夜、「出どころを断つ」と言い残して${h.originName}の方へ発った。それきり、誰も姿を見ていない。` });
+    out.push({ id: 'missing', title: `騎士${mk.name}の行方`, text: `${mk.title}${mk.name}は${mt ? townLabel(mt) : '町'}の騎士だった。町が落ちる前の夜、「出どころを断つ」と言い残して${h.originName}の方へ発った。それきり、誰も姿を見ていない。` });
   }
-  out.push({ id: 'origin', title: h.originName, text: `疫病はここから始まった。${first.name}の者が最初に病を持ち帰った。この地の穢れを断てば、世界の死者の勢いもいくらか衰えるだろう。` });
+  out.push({ id: 'origin', title: h.originName, text: `疫病はここから始まった。${townLabel(first)}の者が最初に病を持ち帰った。この地の穢れを断てば、世界の死者の勢いもいくらか衰えるだろう。` });
   return out;
 }
 
@@ -234,7 +234,7 @@ export function missingLore(h: History): LoreRecord[] {
   const mk = h.knights.find((k) => k.fate === 'missing');
   if (!mk || !mk.end) return [];
   const mt = townById(h, mk.town);
-  const tn = mt?.name ?? '町';
+  const tn = mt ? townLabel(mt) : '町';
   if (mk.end === 'risen') {
     return [{
       id: 'missing:camp', title: `騎士${mk.name}の日誌`,
@@ -252,12 +252,13 @@ export function wandererStory(rng: Rng, h: History, t: Town): string {
   const kn = h.knights.find((k) => k.town === t.id);
   const when = whenText(h, t);
   const parts: string[] = [];
+  const tn = townLabel(t);
   switch (t.cause) {
-    case 'plague': parts.push(rng.pick([`${t.name}の生まれだ。${when}、熱の出た者から順に、起き上がった。`, `${t.name}で薬草を売っていた。疫病には何も効かなかった。`])); break;
-    case 'horde': parts.push(rng.pick([`${t.name}の門が破られた夜、私は井戸に隠れて朝を待った。`, `${t.name}から来た。${when}、群れが門を破った。数えるのはやめた。`])); break;
-    case 'fire': parts.push(rng.pick([`${t.name}が燃えた夜を覚えてる。死者を焼く火が、町まで焼いた。`, `${t.name}の灰を、まだ服に付けて歩いてる気がする。`])); break;
-    case 'famine': parts.push(rng.pick([`${t.name}では、死者より先に飢えが来た。${when}のことだった。`, `${t.name}の蔵は空だった。外の畑には、もう出られなかった。`])); break;
-    case 'abandoned': parts.push(rng.pick([`${t.name}は、みんなで捨てた。振り返った者はいなかった。`, `${t.name}を出た時は二十人いた。いまは私だけだ。`])); break;
+    case 'plague': parts.push(rng.pick([`${tn}の生まれだ。${when}、熱の出た者から順に、起き上がった。`, `${tn}で薬草を売っていた。疫病には何も効かなかった。`])); break;
+    case 'horde': parts.push(rng.pick([`${tn}の門が破られた夜、私は井戸に隠れて朝を待った。`, `${tn}から来た。${when}、群れが門を破った。数えるのはやめた。`])); break;
+    case 'fire': parts.push(rng.pick([`${tn}が燃えた夜を覚えてる。死者を焼く火が、町まで焼いた。`, `${tn}の灰を、まだ服に付けて歩いてる気がする。`])); break;
+    case 'famine': parts.push(rng.pick([`${tn}では、死者より先に飢えが来た。${when}のことだった。`, `${tn}の蔵は空だった。外の畑には、もう出られなかった。`])); break;
+    case 'abandoned': parts.push(rng.pick([`${tn}は、みんなで捨てた。振り返った者はいなかった。`, `${tn}を出た時は二十人いた。いまは私だけだ。`])); break;
   }
   if (t.kind === 'smith') parts.push('親方の打った剣は、あの騎士たちが持っていった。');
   if (t.kind === 'mill') parts.push('水車の音が、いまも耳から離れない。');
@@ -279,6 +280,17 @@ export function collapseText(h: History): string {
     case 'waves': return `一度は収まったかに見えた。だが静かな年の後、死者は前より多く戻り、${n}年目までに${kanjiNum(ruins)}つの町が落ちた。`;
     case 'road': return `死者は街道をたどるように、隣の町へ、また隣の町へと広がり、${n}年のうちに街道の町はすべて灰になった。`;
   }
+}
+
+/** 町の種類ごとの呼び名（廃村の名前は、これに「跡」を付けた物）。 */
+const TOWN_TAIL: Record<TownKind, string> = { inn: '宿場', fort: '砦', abbey: '修道院', mill: '水車村', quarry: '石切り村', ferry: '渡し場', market: '市場町', smith: '鍛冶村', charcoal: '炭焼き村' };
+
+/**
+ * 文の中で、始まる前の歴史の町を呼ぶ時の名前（「シュタイン修道院」「フェルス砦」）。
+ * 町の名も人の名も同じ響きの名前なので、文の中では名前だけで呼ばず、必ず種類を添える。地図の跡の名前（「〜跡」）とそろえる。
+ */
+export function townLabel(t: Pick<Town, 'name' | 'kind'>): string {
+  return `${t.name}${TOWN_TAIL[t.kind]}`;
 }
 
 export function causeShort(c: FallCause): string {
