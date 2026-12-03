@@ -43,6 +43,16 @@ export function broken(g: Game): string[] {
   return bad;
 }
 
+/**
+ * 世界の隅の主人公を、感染で死なせない。家に匿われた感染者は、離れた所にいる主人公にも移ることがあり（events.ts の onDawn）、
+ * 主人公が倒れると詳しさが聖堂のまわりへ移って、「すべての集落を数字で進める」確かめではなくなる
+ * （種 1 では 12 日目に移って 15 日目に倒れ、聖堂の集落の籠城を一人ずつ流していた）。
+ */
+function keepAway(g: Game): void {
+  const h = g.residents.find((r) => r.id === g.heroRid);
+  if (h) h.infectedDay = undefined;
+}
+
 interface Run {
   g: Game;
   /** 毎朝見つけた、壊れている所（日ごと）。 */
@@ -64,7 +74,7 @@ export function longRunTests(title: string, seed: number, mode: 'away' | 'home',
     const problems: string[] = [];
     let maxTick = 0, maxTurn = 0, maxDay = 0, dayStart = now(), warm = 0;
     while (g.clock.day <= days) {
-      if (mode === 'home') { g.body.x = g.home.x; g.body.y = g.home.y + 30; guard(g); } else { g.body.x = 150; g.body.y = 150; g.body.hp = g.body.maxHp; }
+      if (mode === 'home') { g.body.x = g.home.x; g.body.y = g.home.y + 30; guard(g); } else { g.body.x = 150; g.body.y = 150; g.body.hp = g.body.maxHp; keepAway(g); }
       const night = g.night, day = g.clock.day;
       const t = now();
       g.update(STEP, null);
@@ -86,6 +96,8 @@ export function longRunTests(title: string, seed: number, mode: 'away' | 'home',
     test('何十日流しても壊れない（毎朝、数・位置・穢れ・集落の数を見る）', () => {
       expect(r.g.clock.day).toBeGreaterThan(days);
       if (mode === 'home') expect(r.g.home.fallen).toBe(false);
+      // 隅の主人公が倒れると、詳しさが聖堂のまわりへ移り、数字で進める確かめではなくなる。
+      else expect(r.g.body.dead).toBe(false);
       expect(r.problems).toEqual([]);
     });
 
