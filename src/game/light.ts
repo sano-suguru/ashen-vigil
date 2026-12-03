@@ -42,6 +42,17 @@ export function nextLightFrame(): void {
   frame++;
 }
 
+let livedFrame = -1;
+let lived = new Set<number>();
+/** 人の住む家（住民の家の番号）。コマごとに一度だけ数える。 */
+function livedIn(g: Game): Set<number> {
+  if (livedFrame === frame) return lived;
+  livedFrame = frame;
+  lived = new Set();
+  for (const r of g.residents) if (r.alive && r.homeId != null) lived.add(r.homeId);
+  return lived;
+}
+
 export function lightSources(g: Game): LightSource[] {
   if (cacheFrame === frame) return cache;
   cacheFrame = frame;
@@ -72,7 +83,12 @@ export function lightSources(g: Game): LightSource[] {
         out.push({ x: b.x + c * ox - sn * oy, y: b.y + sn * ox + c * oy, z: 24, r: 44, flicker: 0.5, warm: 0.9, power: 0.4, color: PRAYER, night: true });
       }
     }
-    else if ((b.type === 'house' || b.type === 'storehouse') && b.occupants.length > 0) out.push({ x: b.doorX, y: b.doorY - 8, z: 12, r: 62, flicker: 0.3, warm: 0.9, power: 0.35 });
+    // 家の灯り：中に人がいる家。数字で進めている集落（早送りの間も）は、人の住む家に灯す（§33 の 32）。
+    else if ((b.type === 'house' || b.type === 'storehouse') && (b.occupants.length > 0 || (b.type === 'house' && !g.detailed.has(b.sid) && livedIn(g).has(b.id)))) {
+      // 早送りの間は引いた眺めなので、灯りを大きく強く（人影のない景色で、人の住む家が分かるように）。
+      const far = !!g.flowing?.between;
+      out.push({ x: b.doorX, y: b.doorY - 8, z: 12, r: far ? 90 : 62, flicker: 0.3, warm: 0.9, power: far ? 0.75 : 0.35 });
+    }
   }
   // 大群の日の午後から夜明けまで、門の内側に篝火を足す（§33 の 29）。
   if (hordeEvening(g)) for (const p of hordeFires(g)) if (near(p.x, p.y)) out.push({ x: p.x, y: p.y, z: 12, r: 110, flicker: 1, warm: 1, power: 0.9, fire: true });

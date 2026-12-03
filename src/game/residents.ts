@@ -1965,7 +1965,17 @@ export function lastDays(g: Game): void {
  * 切り株から木が生え直せないか（設計書 §31「住民も物をすり抜けない」）。幹は誰もすり抜けないので、
  * 建物（建てかけ・畑・壊れた物も）の上・生きている集落の柵の輪の内（広げている輪も）・人の立っている所には生やさない。
  */
-function regrowBlocked(g: Game, x: number, y: number, r: number): boolean {
+export function regrowBlocked(g: Game, x: number, y: number, r: number): boolean {
+  if (regrowCovered(g, x, y, r)) return true;
+  const near = (px: number, py: number) => Math.abs(px - x) < r + 8 && Math.abs(py - y) < r + 8;
+  if (near(g.body.x, g.body.y)) return true;
+  for (const o of g.residents) if (o.alive && o.inside == null && near(o.x, o.y)) return true;
+  for (const a of g.animals) if (near(a.x, a.y)) return true;
+  return false;
+}
+
+/** 建物（建てかけ・畑・壊れた物も）の上か、生きている集落の柵の輪の内（広げている輪も）か。木はそこに生えず、若木もそこでは育たない。 */
+export function regrowCovered(g: Game, x: number, y: number, r: number): boolean {
   for (const b of g.buildings) {
     const m = Math.hypot(b.w, b.d) / 2 + r;
     if (Math.abs(b.x - x) < m && Math.abs(b.y - y) < m && dist(b.x, b.y, x, y) < m) return true;
@@ -1975,28 +1985,12 @@ function regrowBlocked(g: Game, x: number, y: number, r: number): boolean {
     const rr = Math.max(ringR(s), s.ringGrow != null ? ringR(s, s.ringGrow) : 0) + 24;
     if (dist(s.x, s.y, x, y) < rr) return true;
   }
-  const near = (px: number, py: number) => Math.abs(px - x) < r + 8 && Math.abs(py - y) < r + 8;
-  if (near(g.body.x, g.body.y)) return true;
-  for (const o of g.residents) if (o.alive && o.inside == null && near(o.x, o.y)) return true;
-  for (const a of g.animals) if (near(a.x, a.y)) return true;
   return false;
 }
 
 function regrowTrees(g: Game): void {
-  let changed = false;
-  g.world.props.forEach((p) => {
-    if (p.kind === 'herb' && p.amount <= 0 && g.rng.chance(0.12)) p.amount = 2;
-    if (p.kind === 'stump' && !p.hidden && g.rng.chance(0.05) && !regrowBlocked(g, p.x, p.y, p.r)) {
-      p.kind = 'tree';
-      p.amount = 3;
-      p.variant = g.rng.int(0, 4);
-      changed = true;
-    }
-  });
-  if (changed) {
-    g.world.rebuildBaseNav();
-    g.navDirty = true;
-  }
+  // 薬草は生え直す。木は切り株から若木が生えて育つ（growth.ts。生やせない所は regrowBlocked で確かめる）。
+  for (const p of g.world.props) if (p.kind === 'herb' && p.amount <= 0 && g.rng.chance(0.12)) p.amount = 2;
 }
 
 void angleDiff;
