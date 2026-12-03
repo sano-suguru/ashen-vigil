@@ -2,7 +2,8 @@
 import type { Game } from './game';
 import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
-import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from './buildings';
+import { BUILD_DEFS, isWall, isGate, isStanding, bodyFootKey } from './buildings';
+import { footprint, eachFootCell } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
 import { ringLv, ringR, ringSegs, segAngle, wallLv, isGateSeg, makeGates, onRing, TOWER_INSET } from './ring';
 import { N_BUILDING, N_WALL } from '../world/world';
@@ -53,20 +54,25 @@ export function rebuildNav(g: Game): void {
         }
       // 門は、開け閉めの状態で書く（開いていれば誰でも通れる。gate.ts）。
       if (gate) Gate.register(g, b, cells);
+      // 石壁の内側の石段（一枚おき。§36）：段の膝より高い所は壁の一部として塞ぐ。低い登り口は通れる。
+      if (Watch.hasStair(b)) {
+        const st = Watch.stairOf(b).mid;
+        eachFootCell(footprint('wallstair')!, st.x, st.y, b.rot, (k) => { w.nav[k] = N_WALL; w.navOwner[k] = b.id; });
+      }
       continue;
     }
-    // 体（壁と軒）に中心が入るマスを塞ぐ。敷地の余白や膝より低い小物は通れる。壊れた家も瓦礫として塞ぐ。
-    const r = bodyRect(b);
-    const x0 = Math.ceil(r.x0 / CELL - 0.5), x1 = Math.ceil(r.x1 / CELL - 0.5) - 1;
-    const y0 = Math.ceil(r.y0 / CELL - 0.5), y1 = Math.ceil(r.y1 / CELL - 0.5) - 1;
-    const block = (gx: number, gy: number) => {
-      if (gx < 0 || gy < 0 || gx >= GRID_W || gy >= GRID_H) return;
-      const k = gx + gy * GRID_W;
+    // 体（壁と軒）：模型の膝より高い所の上に真ん中がある升目を、向きに合わせて塞ぐ（footprint.ts）。
+    // 敷地の余白や膝より低い小物は通れる。壊れた家も瓦礫として塞ぐ。
+    const block = (k: number) => {
       w.nav[k] = N_BUILDING;
       w.navOwner[k] = b.id;
     };
-    if (x0 > x1 || y0 > y1) block(Math.floor(b.x / CELL), Math.floor(b.y / CELL)); // 小さな体でも一マスは塞ぐ
-    else for (let gy = y0; gy <= y1; gy++) for (let gx = x0; gx <= x1; gx++) block(gx, gy);
+    const foot = footprint(bodyFootKey(b));
+    if (!foot || eachFootCell(foot, b.x, b.y, b.rot, block) === 0) {
+      // 小さな体でも一マスは塞ぐ
+      const gx = Math.floor(b.x / CELL), gy = Math.floor(b.y / CELL);
+      if (gx >= 0 && gy >= 0 && gx < GRID_W && gy < GRID_H) block(gx + gy * GRID_W);
+    }
   }
   Gate.afterRebuild(g);
   w.navVersion++;
