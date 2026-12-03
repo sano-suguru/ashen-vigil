@@ -8,6 +8,7 @@
 //   - 浄化するのはプレイヤーだけでない。住民の司祭が骨を弔い清め、NPC の騎士が弱い祭壇に挑む。
 import type { Game } from './game';
 import type { Site, Settlement, Remains, Resident } from './types';
+import { townLabel } from '../world/history';
 import { dist } from '../core/math';
 import { RING_R, RAID_RANGE } from './constants';
 import { inRing } from './settlement';
@@ -292,12 +293,17 @@ export function siteOfPoint(g: Game, x: number, y: number): Site | undefined {
   return g.world.sites.find((s) => dist(s.x, s.y, x, y) < s.r + 60);
 }
 
-/** 骨の名前。 */
-export function boneName(g: Game, r: Remains): string {
+/**
+ * 骨の名前。名もない骨は、生まれた町を種類つきで添える（「シュタイン修道院の名もない骨」）。
+ * at（骨のある場所）を渡し、それがその町の跡や墓所なら、場所の名がもう町を名指しているので町を繰り返さない
+ * （「シュタイン修道院跡の名もない骨」。場所の名と並べて書く所で使う）。
+ */
+export function boneName(g: Game, r: Pick<Remains, 'rid' | 'town'>, at?: Site): string {
   const res = g.resident(r.rid);
   if (res) return `${res.name}の骨`;
   const t = g.world.history.towns.find((o) => o.id === r.town);
-  return t ? `${t.name}の名もない骨` : '名もない骨';
+  if (!t || at?.town === t.id) return '名もない骨';
+  return `${townLabel(t)}の名もない骨`;
 }
 
 /** その場所の骨。 */
@@ -306,8 +312,9 @@ export function bonesOf(g: Game, s: Site): Remains[] {
 }
 
 /** 骨を弔った（司祭がその場で・主人公が運んで墓地で）。その場所の穢れが減る。 */
-export function boneLaid(g: Game, site: number | undefined, name: string, who: string): void {
+export function boneLaid(g: Game, site: number | undefined, bone: Pick<Remains, 'rid' | 'town'>, who: string): void {
   const s = site != null ? g.world.sites[site] : undefined;
+  const name = boneName(g, bone, s);
   g.deeds.push({ kind: 'bones', day: g.clock.day, site, by: who });
   if (s) {
     add(g, s, -BONE_SUB);
@@ -320,7 +327,7 @@ export function buryBoneHere(g: Game, r: Remains, by: Resident | null): void {
   g.remains = g.remains.filter((o) => o !== r);
   const res = g.resident(r.rid);
   if (res) { res.rest = 'buried'; res.restDay = g.clock.day; }
-  boneLaid(g, r.site, boneName(g, r), by ? `司祭${by.name}` : '司祭');
+  boneLaid(g, r.site, r, by ? `司祭${by.name}` : '司祭');
 }
 
 /** 司祭がその場で清める。 */

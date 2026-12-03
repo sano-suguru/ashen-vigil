@@ -261,7 +261,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       // 六つの頃に親を亡くした（亡くなった時の親の年で作る）。
       const ya = Math.max(1, age - 6), was = age - ya;
       const f = ghost(g, 'm', was + 26, 'gatherer', ya, town ? `${townLabel(town)}で、${causeShort(town.cause)}死んだ` : '疫病で死んだ', s);
-      if (town) f.house = town.name;
+      if (town) f.house = townLabel(town);
       const m = ghost(g, 'f', was + 24, 'farmer', ya, f.deathCause!, s);
       f.spouseId = m.id; m.spouseId = f.id;
       r = child(g, s, sex, age, [f, m], p.x, p.y);
@@ -284,7 +284,7 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       const yearsAgo = Math.max(0.5, age - 7), was = age - yearsAgo;
       const f = ghost(g, 'm', was + 27, 'hunter', yearsAgo, cause, s);
       // 生まれの町の名で呼ぶのは、よそへ出た家だけ（始まりの集落の町なら、そこに暮らす家なので付けない）。
-      if (town && !town.home) f.house = town.name;
+      if (town && !town.home) f.house = townLabel(town);
       const m = ghost(g, 'f', was + 25, 'gatherer', yearsAgo, cause, s);
       f.spouseId = m.id; m.spouseId = f.id;
       // 門の外から歩いてきて、迎えられた。

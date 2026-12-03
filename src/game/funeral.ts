@@ -43,7 +43,7 @@ export function corpseOf(g: Game, id: number | null | undefined): Corpse | undef
 
 /** 亡骸の名前（行方知れずの騎士は「騎士◯◯」）。 */
 export function corpseName(g: Game, c: Corpse): string {
-  if (c.bones) return Miasma.boneName(g, { id: c.id, rid: c.rid, x: c.x, y: c.y, site: c.site, town: c.town });
+  if (c.bones) return Miasma.boneName(g, { rid: c.rid, town: c.town });
   if (c.knight) {
     const mk = g.world.history.knights.find((k) => k.fate === 'missing');
     return mk ? `騎士${mk.name}` : '名もない騎士';
@@ -161,7 +161,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   const where = s.id === g.homeSid ? '' : `${s.name}で、`;
   g.report(s, `${where}${c.bones ? name : name + 'の亡骸'}を${kind === 'burial' ? '墓地に葬った' : '荼毘に付し、灰の碑に名を刻んだ'}。`, 'info', !!c.byBody || !!c.knight);
   // 骨を弔えば、元の場所の穢れが減る（§20）。
-  if (c.bones) Miasma.boneLaid(g, c.site, name, c.byBody ? Hero.heroCall(g) : by ? by.name : s.name + 'の者');
+  if (c.bones) Miasma.boneLaid(g, c.site, { rid: c.rid, town: c.town }, c.byBody ? Hero.heroCall(g) : by ? by.name : s.name + 'の者');
   if (c.byBody && r) g.deeds.push({ kind: 'buried', day: g.clock.day, rid: r.id, sid: s.id, hero: Hero.stamp(g) });
   if (c.byBody) Hero.mark(g, 'carried');
   if (c.knight) missingLaidToRest(g, s);

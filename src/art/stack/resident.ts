@@ -12,7 +12,7 @@
 import { Model, Part, laid, hsh, add, lerp3, type V3 } from './kit';
 
 import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, FROST, ASH, WET, TWIG, TWIG_G, matsOf, garbOf, type Look, type Garb3 } from './resmats';
-import { gearOf, headOf, rigJob, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead } from './resgear';
+import { gearOf, headOf, rigJob, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
 export type { Look } from './resmats';
 
 export const FARMER: Look = { sex: 'm', age: 'adult', job: 'farmer', hair: 1, skin: 1, cloth: 0 };
@@ -519,6 +519,7 @@ function build(l: Look, g: Rig, r: number): Model {
     });
   }
 
+  if (herb || farmer) greyHead(ctx); // 三角巾・麦わら帽子の下の白髪（帽子のない頭と頭巾は headOf の中で）
   if (l.risen) risenFace(ctx);
   if (herb) {
     // 背の籠：肩の上から背の半ばまで。平たい楕円の筒で、口は少し広い。編み目は斜めの暗い筋、口の縁と底は暗い。

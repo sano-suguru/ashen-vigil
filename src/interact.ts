@@ -1,6 +1,7 @@
 // F キー：調べる・拾う・話す。近くの対象を選び、対話を開く。
 import type { Game } from './game/game';
 import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight, Settlement, Corpse, Remains } from './game/types';
+import { townLabel } from './world/history';
 import type { UI, DialogOption } from './ui/ui';
 import { BUILD_DEFS, CHOOSABLE, costText, isStanding, isWall, bodyDist } from './game/buildings';
 import { priorityBlocker, canAfford, priorityCost, priorityName } from './game/village';
@@ -323,7 +324,7 @@ function inspectCorpse(g: Game, ui: UI, c: Corpse): void {
 function inspectRemains(g: Game, ui: UI, rm: Remains): void {
   const r = g.resident(rm.rid);
   const t = g.world.history.towns.find((o) => o.id === rm.town);
-  const body = r ? [`${r.name}の骨。${personLabel(r.age, r.job, r.sex)}だった。${r.deathDay}日目に死んだ。`, Funeral.restText(g, r) || '弔われないまま、ここで崩れた。'] : [t ? `${t.name}が落ちた頃の、名もない骨。誰にも弔われなかった。` : '誰の骨か、もう分からない。'];
+  const body = r ? [`${r.name}の骨。${personLabel(r.age, r.job, r.sex)}だった。${r.deathDay}日目に死んだ。`, Funeral.restText(g, r) || '弔われないまま、ここで崩れた。'] : [t ? `${townLabel(t)}が落ちた頃の、名もない骨。誰にも弔われなかった。` : '誰の骨か、もう分からない。'];
   const site = rm.site != null ? g.world.sites[rm.site] : undefined;
   if (site) body.push(`（弔えば、${site.name}の穢れが ${Miasma.BONE_SUB} 減る。司祭もここへ来て弔える。）`);
   const why = g.body.corpse != null ? 'もう一人を担いでいる' : load(g) > 0 ? '運んでいる物を納めてから' : '';

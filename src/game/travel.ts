@@ -12,7 +12,7 @@ import { housingCapacity, tier } from './village';
 import { isStanding } from './buildings';
 import * as Residents from './residents';
 import type { Job } from '../art/kinds';
-import { wandererStory, type Town } from '../world/history';
+import { wandererStory, townLabel, type Town } from '../world/history';
 import * as Records from './records';
 import * as Hero from './hero';
 import * as Jobs from './jobs';
@@ -312,7 +312,7 @@ function makeWanderer(g: Game, x: number, y: number, minAge: number, maxAge: num
   const job = town && g.rng.chance(0.6) ? byKind[town.kind] ?? g.rng.pick(jobs) : g.rng.pick(jobs);
   const r = g.makeResident(-1, g.rng.chance(0.5) ? 'm' : 'f', g.rng.int(minAge, maxAge), job, 'wanderer', x, y);
   // 滅んだ町の生まれは、半分ほどがその町の名で呼ばれる（§32）。
-  if (town) Kin.fromTown(g, r, town.name, 0.5);
+  if (town) Kin.fromTown(g, r, townLabel(town), 0.5);
   // 身の上：半分ほどは、遊んでいる間に起きたことから（設計書 §19）。残りは始まる前の歴史から。
   const ev = story ?? (g.rng.chance(0.5) ? Records.eventStory(g) : null);
   if (ev) {

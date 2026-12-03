@@ -622,7 +622,7 @@ export class World {
         if (dist(x, y, bx, by) < battleR + 80) continue;
         const b = this.terrain.biomeAround(x, y, 80);
         const form = graveName(b);
-        this.addGenSite('graveyard', `${tw.name}の${form}`, x, y, 80, { town: tw.id });
+        this.addGenSite('graveyard', `${townLabel(tw)}の${form}`, x, y, 80, { town: tw.id });
         break;
       }
     }
