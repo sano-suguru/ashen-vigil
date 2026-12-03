@@ -152,26 +152,18 @@ export class Renderer {
   /** 主人公を隠す物に開ける丸い穴（画面の座標）。この一コマで穴を開けない時は null。 */
   private hole: { x: number; y: number; r: number } | null = null;
   private holeCv: HTMLCanvasElement | null = null;
-  /** 物の裏に隠れた人物の輪郭（設計書 §10）。figAll は人物の形をすべて、figVis はそこから後に描いた背の高い物の形を消した残り。差が隠れた所。 */
-  private figAll: HTMLCanvasElement | null = null;
-  private figVis: HTMLCanvasElement | null = null;
-  private figAllCtx: CanvasRenderingContext2D | null = null;
-  private figVisCtx: CanvasRenderingContext2D | null = null;
-  private figEdge: HTMLCanvasElement | null = null;
+  /** 物の裏に隠れた人物の輪郭（設計書 §10）。このコマで描いた人物（輪郭を出す者）と、その後に描いた背の高い物で人物にかかった物。 */
+  private figs: XrayFig[] = [];
+  private occs: XrayOcc[] = [];
+  /** 一人分の隠れた所を作る小さな下書き。書き換えた canvas を別の canvas へ写すのは重いので、写すのは一人一回だけにする。 */
+  private xcv: { cv: OffscreenCanvas | HTMLCanvasElement; x: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D; off: boolean } | null = null;
   /** いま描いている人物の輪郭の色（輪郭を出さない時は null）と、それが主人公か。 */
   private figTint: string | null = null;
   private figHero = false;
   /** いま描いている物が、人物を隠す背の高い物か。 */
   private occluding = false;
-  /** このコマで描いた人物の四角（左・上・右・下を並べる）。隠す物がかかるかを手早く見る。 */
-  private figRects: number[] = [];
-  /** このコマで隠れた人物の四角を合わせた範囲（左・上・右・下）と、下書きを消す範囲（前のコマに人物を描いた所）。 */
-  private hidBox = [0, 0, 0, 0];
-  private hidAny = false;
-  private figBox = [0, 0, 0, 0];
-  /** 主人公の姿（主人公の所は塗らず縁だけにするため）。 */
-  private heroFig: { src: HTMLCanvasElement; dx: number; dy: number; dw: number; dh: number } | null = null;
-  private tinted = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
+  /** 姿ごとの輪郭の絵（色と、主人公か＝塗らないかで分ける）。 */
+  private xraySprites = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
   private frameDk = 0;
   private game: Game | null = null;
   /** 描く向きを落ち着かせる（斜めに歩く時の、左と背中の細かな行き来を抑える）。 */
@@ -994,113 +986,102 @@ export class Renderer {
   }
 
   // ---- 物の裏の人物（設計書 §10） ----
-  // 人物は描くたびに、その形を色で塗って figAll と figVis の両方に描く。その後に描いた背の高い物は、figVis から自分の形を消す。
-  // 描く順は奥から手前なので、消えた所が「人物より手前の物に隠れた所」。最後に差を取り、文字の層に輪郭と薄い塗りで描く。
+  // 人物を描くたびにその姿を覚え、その後に描いた背の高い物のうち人物の四角にかかる物も覚える。描く順は奥から手前なので、
+  // 人物より後に描いた物が「人物より手前の物」。最後に一人ずつ、姿と手前の物の形が重なる所（隠れた所）を小さな下書きで作り、
+  // 文字の層に輪郭と薄い塗りで描く。
 
   private beginXray(): void {
-    const W = this.canvas.width, H = this.canvas.height;
-    if (!this.figAll) {
-      this.figAll = document.createElement('canvas');
-      this.figVis = document.createElement('canvas');
-      this.figAllCtx = this.figAll.getContext('2d')!;
-      this.figVisCtx = this.figVis.getContext('2d')!;
-    }
-    const fb = this.figBox;
-    for (const [c, x] of [[this.figAll, this.figAllCtx!], [this.figVis!, this.figVisCtx!]] as const) {
-      if (c.width !== W || c.height !== H) {
-        c.width = W;
-        c.height = H;
-        fb[0] = 0; fb[1] = 0; fb[2] = W; fb[3] = H;
-      }
-      x.imageSmoothingEnabled = false;
-      // 前のコマに人物を描いた所だけを消す。
-      if (fb[2] > fb[0]) x.clearRect(fb[0], fb[1], fb[2] - fb[0], fb[3] - fb[1]);
-    }
-    fb[0] = fb[1] = Infinity;
-    fb[2] = fb[3] = -Infinity;
-    this.figRects.length = 0;
-    this.hidAny = false;
-    this.heroFig = null;
+    this.figs.length = 0;
+    this.occs.length = 0;
   }
 
-  /** 姿の形を一色で塗った絵（姿ごと・色ごとに一度だけ作る）。 */
-  private tint(src: HTMLCanvasElement, col: string): HTMLCanvasElement {
-    let m = this.tinted.get(src);
-    if (!m) this.tinted.set(src, (m = new Map()));
-    let c = m.get(col);
+  /** 姿の輪郭の絵（姿ごと・色ごとに一度だけ作る）：姿の外側の縁を XRAY_EDGE、中を XRAY_FILL の濃さで一色に塗る（edgeOnly なら縁だけ）。
+   * 姿の res 倍の細かさで作り、まわりに 1 画素の余白を付ける（縁は姿の画素の 1/res の太さ）。 */
+  private xraySprite(src: HTMLCanvasElement, col: string, edgeOnly: boolean, res: number): HTMLCanvasElement {
+    let m = this.xraySprites.get(src);
+    if (!m) this.xraySprites.set(src, (m = new Map()));
+    const key = `${col}/${edgeOnly ? 'e' : 'f'}/${res}`;
+    let c = m.get(key);
     if (c) return c;
-    c = document.createElement('canvas');
-    c.width = src.width;
-    c.height = src.height;
-    const x = c.getContext('2d')!;
-    x.drawImage(src, 0, 0);
-    x.globalCompositeOperation = 'source-in';
-    x.fillStyle = col;
-    x.fillRect(0, 0, c.width, c.height);
-    m.set(col, c);
+    const W = src.width * res + 2, H = src.height * res + 2;
+    const mk = () => { const v = document.createElement('canvas'); v.width = W; v.height = H; const x = v.getContext('2d')!; x.imageSmoothingEnabled = false; return { v, x }; };
+    // 姿の形を一色で。
+    const shape = mk();
+    shape.x.drawImage(src, 1, 1, src.width * res, src.height * res);
+    shape.x.globalCompositeOperation = 'source-in';
+    shape.x.fillStyle = col;
+    shape.x.fillRect(0, 0, W, H);
+    // 縁：形を上下左右にずらして重ね、形そのものを抜いた外側。
+    const edge = mk();
+    for (const [ox, oy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) edge.x.drawImage(shape.v, ox, oy);
+    edge.x.globalCompositeOperation = 'destination-out';
+    edge.x.drawImage(shape.v, 0, 0);
+    const out = mk();
+    if (!edgeOnly) { out.x.globalAlpha = XRAY_FILL; out.x.drawImage(shape.v, 0, 0); }
+    out.x.globalAlpha = XRAY_EDGE;
+    out.x.drawImage(edge.v, 0, 0);
+    c = out.v;
+    m.set(key, c);
     return c;
   }
 
   private xrayFigure(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number): void {
-    const t = this.tint(src, this.figTint!);
-    this.figAllCtx!.drawImage(t, dx, dy, dw, dh);
-    this.figVisCtx!.drawImage(t, dx, dy, dw, dh);
-    this.figRects.push(dx, dy, dx + dw, dy + dh);
-    const fb = this.figBox;
-    fb[0] = Math.min(fb[0], Math.floor(dx)); fb[1] = Math.min(fb[1], Math.floor(dy));
-    fb[2] = Math.max(fb[2], Math.ceil(dx + dw)); fb[3] = Math.max(fb[3], Math.ceil(dy + dh));
-    if (this.figHero) this.heroFig = { src, dx, dy, dw, dh };
+    // 縁は姿の画素の半分の太さにする。ただし画面で 1 画素より細くなる（小さく描いている）時は、姿の 1 画素の太さにする（細すぎると間引かれて途切れる）。
+    const res = dw / src.width >= 2 ? 2 : 1;
+    // 輪郭の絵の余白の分だけ広げた四角で覚える。
+    const px = dw / src.width / res, py = dh / src.height / res;
+    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, res, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false });
   }
 
   private xrayOcclude(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number): void {
-    const r = this.figRects, hb = this.hidBox;
+    const f = this.figs;
     let hit = false;
-    for (let i = 0; i < r.length; i += 4) {
-      if (r[i] >= dx + dw || r[i + 2] <= dx || r[i + 1] >= dy + dh || r[i + 3] <= dy) continue;
-      if (!this.hidAny) { hb[0] = r[i]; hb[1] = r[i + 1]; hb[2] = r[i + 2]; hb[3] = r[i + 3]; this.hidAny = true; }
-      else { hb[0] = Math.min(hb[0], r[i]); hb[1] = Math.min(hb[1], r[i + 1]); hb[2] = Math.max(hb[2], r[i + 2]); hb[3] = Math.max(hb[3], r[i + 3]); }
+    for (let i = 0; i < f.length; i++) {
+      const p = f[i];
+      if (p.x0 >= dx + dw || p.x1 <= dx || p.y0 >= dy + dh || p.y1 <= dy) continue;
+      p.hit = true;
       hit = true;
     }
-    if (!hit) return;
-    const v = this.figVisCtx!;
-    v.globalCompositeOperation = 'destination-out';
-    v.drawImage(src, dx, dy, dw, dh);
-    v.globalCompositeOperation = 'source-over';
+    // この物は、ここまでに描いた人物（figs の前から upto 人）だけを隠す。
+    if (hit) this.occs.push({ src, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: f.length });
   }
 
-  /** 隠れた所を、文字の層に輪郭と薄い塗りで描く。隠れた人物のいないコマは何もしない。 */
+  /** 隠れた所を、文字の層に描く。隠す物のかかった人物だけを一人ずつ：下書きに手前の物の形を描き、その形の所だけ輪郭の絵を残して写す。 */
   private endXray(o: CanvasRenderingContext2D): void {
-    if (!this.hidAny) return;
-    // 輪郭の太さ（姿の画素の半分ほど）。範囲はその分だけ広げ、画面の中に収める。
-    const w = Math.max(1, Math.round(this.cam.zoom * 0.5));
-    const hb = this.hidBox;
-    const x0 = Math.max(0, Math.floor(hb[0]) - w), y0 = Math.max(0, Math.floor(hb[1]) - w);
-    const x1 = Math.min(this.canvas.width, Math.ceil(hb[2]) + w), y1 = Math.min(this.canvas.height, Math.ceil(hb[3]) + w);
-    const W = x1 - x0, H = y1 - y0;
-    if (W <= 0 || H <= 0) return;
-    const all = this.figAll!, a = this.figAllCtx!;
-    a.globalCompositeOperation = 'destination-out';
-    a.drawImage(this.figVis!, x0, y0, W, H, x0, y0, W, H);
-    // 輪郭：隠れた形を上下左右にずらして重ね、形そのものを抜いた外側の縁。
-    const e = (this.figEdge ??= document.createElement('canvas'));
-    if (e.width < W || e.height < H) { e.width = Math.max(e.width, W); e.height = Math.max(e.height, H); }
-    const x = e.getContext('2d')!;
-    x.imageSmoothingEnabled = false;
-    x.clearRect(0, 0, W, H);
-    for (const [ox, oy] of [[w, 0], [-w, 0], [0, w], [0, -w]]) x.drawImage(all, x0, y0, W, H, ox, oy, W, H);
-    x.globalCompositeOperation = 'destination-out';
-    x.drawImage(all, x0, y0, W, H, 0, 0, W, H);
-    x.globalCompositeOperation = 'source-over';
-    // 塗り：主人公の所は塗らない（穴から本当の姿が見えている。縁だけで居場所を示す）。
-    const hf = this.heroFig;
-    if (hf) a.drawImage(hf.src, hf.dx, hf.dy, hf.dw, hf.dh);
-    a.globalCompositeOperation = 'source-over';
-    // 夜は暗さに合わせて弱める（闇の中で光って見えないように）。
-    const dim = 1 - XRAY_NIGHT_DIM * this.frameDk;
-    o.globalAlpha = XRAY_FILL * dim;
-    o.drawImage(all, x0, y0, W, H, x0, y0, W, H);
-    o.globalAlpha = XRAY_EDGE * dim;
-    o.drawImage(e, 0, 0, W, H, x0, y0, W, H);
+    const f = this.figs, oc = this.occs;
+    if (!oc.length) return;
+    // 下書きは OffscreenCanvas（中身を ImageBitmap に移して写せる）。2D で使えないブラウザでは普通の canvas をそのまま写す。
+    const xc = (this.xcv ??= xrayCanvas());
+    const { cv, x, off } = xc;
+    o.globalAlpha = 1 - XRAY_NIGHT_DIM * this.frameDk; // 夜は暗さに合わせて弱める（闇の中で光って見えないように）
+    for (let i = 0; i < f.length; i++) {
+      const p = f[i];
+      if (!p.hit) continue;
+      const ox = Math.floor(p.x0), oy = Math.floor(p.y0);
+      const W = Math.ceil(p.x1) - ox, H = Math.ceil(p.y1) - oy;
+      // 大きさを一人ごとに合わせる（合わせると中身も空になる）。
+      cv.width = W;
+      cv.height = H;
+      x.imageSmoothingEnabled = false;
+      // 手前の物の形（この人物より後に描いた物）。
+      let any = false;
+      for (const q of oc) {
+        if (q.upto <= i || q.x0 >= p.x1 || q.x1 <= p.x0 || q.y0 >= p.y1 || q.y1 <= p.y0) continue;
+        x.drawImage(q.src, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
+        any = true;
+      }
+      if (!any) continue;
+      // その形の所だけ、輪郭の絵を残す（主人公は縁だけ：穴から本当の姿が見えている）。
+      x.globalCompositeOperation = 'source-in';
+      x.drawImage(this.xraySprite(p.src, p.tint, p.hero, p.res), p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
+      x.globalCompositeOperation = 'source-over';
+      // 写し直しを起こさないよう、下書きの中身を ImageBitmap に移してから写す。
+      if (off) {
+        const bm = (cv as OffscreenCanvas).transferToImageBitmap();
+        o.drawImage(bm, ox, oy);
+        bm.close();
+      } else o.drawImage(cv, 0, 0, W, H, ox, oy, W, H);
+    }
     o.globalAlpha = 1;
   }
 
@@ -2035,4 +2016,19 @@ export function clampCam(cam: Camera): void {
   const hx = rx * c + ry * s + 2, hy = rx * s + ry * c + 2;
   cam.x = hx * 2 >= WORLD_W ? WORLD_W / 2 : clamp(cam.x, hx, WORLD_W - hx);
   cam.y = hy * 2 >= WORLD_H ? WORLD_H / 2 : clamp(cam.y, hy, WORLD_H - hy);
+}
+
+/** 輪郭を出す人物の、このコマの姿と画面の四角。hit は背の高い物がかかったか。 */
+type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; res: number; x0: number; y0: number; x1: number; y1: number; hit: boolean };
+/** 人物にかかった背の高い物の絵と画面の四角。upto はこの物より前に描いた人物の数（その人物たちだけを隠す）。 */
+type XrayOcc = { src: HTMLCanvasElement; x0: number; y0: number; x1: number; y1: number; upto: number };
+/** 隠れた所を作る下書き。OffscreenCanvas が 2D で使えればそれを（Safari 16.3 までは OffscreenCanvas はあっても 2D を返さない）、なければ普通の canvas。 */
+function xrayCanvas(): { cv: OffscreenCanvas | HTMLCanvasElement; x: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D; off: boolean } {
+  if (typeof OffscreenCanvas !== 'undefined') {
+    const cv = new OffscreenCanvas(1, 1);
+    const x = cv.getContext('2d');
+    if (x) return { cv, x, off: true };
+  }
+  const cv = document.createElement('canvas');
+  return { cv, x: cv.getContext('2d')!, off: false };
 }
