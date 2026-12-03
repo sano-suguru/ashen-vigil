@@ -5,10 +5,10 @@ import type { Game } from './game';
 import type { Resident } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
-import { dayLen } from './time';
+import { dayLen, seasonEnd } from './time';
 import { sworn, youCall } from './hero';
 
-export type TipId = 'dusk' | 'corpse' | 'bite' | 'wound' | 'ruin' | 'altar' | 'town' | 'work' | 'carry';
+export type TipId = 'dusk' | 'corpse' | 'bite' | 'wound' | 'ruin' | 'altar' | 'town' | 'work' | 'carry' | 'horde';
 
 interface TipDef {
   /** 話してほしい人の職業（近くにいなければ、近くの大人なら誰でも）。 */
@@ -65,6 +65,13 @@ const TIPS: Record<TipId, TipDef> = {
     lines: ['拾った物は、村まで持ち帰っておくれ。', '柵の内に入れば、鉄も薬草も木も石も', 'ひとりでに蓄えに納まる。', '食料だけは、倉庫か聖堂で手渡しだ。', 'ほかの集落なら、倉庫か聖堂で渡すといい。'],
     note: '（届け先の上に、運んでいる物の絵が浮かぶ）',
     still: (g) => carrying(g) && !g.home.fallen,
+  },
+  // 季節の終わりの大群（§33 の 29）：初めての大群の前の日か当日に、暦の印の意味と一緒に一度だけ。
+  horde: {
+    prefer: 'watchman',
+    lines: ['季節の変わり目を、覚えておきな。', '季節の最後の晩には、', '死者が群れで来る。毎季節、必ずだ。', 'それまでに柵を直し、薪と薬草を蓄えておけ。'],
+    note: '（画面上部の印は季節の日。最後の赤い菱形が、季節の終わりの晩）',
+    still: (g) => !g.night,
   },
   // 第6段階（§26）。
   work: {
@@ -128,6 +135,8 @@ function detect(g: Game): void {
   const home = g.settlement(g.homeSid);
   // 最初の夕方（主人公の集落の夕方の 35 秒）。
   if (!g.night && g.clock.t > dayLen(g.clock.day) - 35) want(g, 'dusk');
+  // 初めての大群の前の日か当日（昼のうち）。
+  if (!g.night && (seasonEnd(g.clock.day) || seasonEnd(g.clock.day + 1))) want(g, 'horde');
   // 最初の亡骸（主人公の集落か、主人公の近く）。
   if (g.corpses.some((c) => !c.knight && (c.sid === g.homeSid || dist(c.x, c.y, k.x, k.y) < 400))) want(g, 'corpse');
   // 初めての感染（主人公の集落の住民）。

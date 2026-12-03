@@ -163,7 +163,7 @@ describe('陥落と跡（§14・§19）', () => {
     const camp = g.settlements.find((s) => s.id !== g.homeSid && !s.fallen && g.rOf(s).length <= 4) ?? campOf(g);
     const pop0 = g.rOf(camp).length;
     const wanderers0 = g.residents.filter((r) => r.alive && r.trip?.kind === 'wanderer').length;
-    for (let i = 0; i < 20 && !camp.fallen; i++) resolveRaid(g, camp, 400, 'large');
+    for (let i = 0; i < 20 && !camp.fallen; i++) resolveRaid(g, camp, 400, 'horde');
     const fled = g.residents.filter((r) => r.alive && r.record.some((n) => n.text.includes(`${camp.name}が落ちる最後の夜に逃げ延びた`)));
     expect(camp.fallen).toBe(true);
     expect(camp.fallRecord).toBeTruthy();
@@ -179,7 +179,7 @@ describe('陥落と跡（§14・§19）', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 40);
     const camp = campOf(g);
-    for (let i = 0; i < 20 && !camp.fallen; i++) resolveRaid(g, camp, 400, 'large');
+    for (let i = 0; i < 20 && !camp.fallen; i++) resolveRaid(g, camp, 400, 'horde');
     expect(g.corpses.some((c) => c.sid === camp.id)).toBe(true);
     toDusk(g); toDawn(g); toDusk(g);
     expect(g.corpses.some((c) => c.sid === camp.id)).toBe(false);

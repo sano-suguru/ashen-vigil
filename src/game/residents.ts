@@ -34,6 +34,7 @@ import * as Watch from './watch';
 import * as Motion from './motion';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
+import { hordeEvening, hordeLines } from './horde';
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -272,6 +273,8 @@ export function update(g: Game, dt: number): void {
   if (g.watchMove.length) moveForAlarm(g);
   const dl = dayLen(g.clock.day);
   const evening = !g.night && g.clock.t > dl - 35;
+  // 大群の日の午後（子どもを家に入れる。§33 の 29）。繰り返しの前に一度だけ見る。
+  const hordeEve = hordeEvening(g);
   const hero = g.heroRid;
   for (const r of g.residents) {
     if (!r.alive || r.trip || r.sid < 0 || r.id === hero || !g.detailed.has(r.sid)) continue;
@@ -299,12 +302,12 @@ export function update(g: Game, dt: number): void {
       if (near && !busy) say(g, r, lineFor(g, r));
     }
 
-    // 鐘つきが鐘を鳴らした集落では、皆が早めに籠もる（§26 G）。
-    const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70);
+    // 鐘つきが鐘を鳴らした集落では、皆が早めに籠もる（§26 G）。大群の日は、午後のうちに子どもを家に入れる（§33 の 29）。
+    const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70) || (r.age < 15 && hordeEve);
     if (r.job === 'watchman' && r.age >= 15) {
       if (watchman(g, r, dt, ev)) continue;
     }
-    // 夜番（§35）：日暮れの鐘から持ち場へ。昨夜の夜番は朝のうち眠る。夜番を終えた者は、高い所から降りてから。
+    // 夜番（§36）：日暮れの鐘から持ち場へ。昨夜の夜番は朝のうち眠る。夜番を終えた者は、高い所から降りてから。
     if ((g.night || ev) && nightWatch(g, r, dt)) continue;
     if (g.watchPerch.size && climbDown(g, r, dt)) continue;
     if (!g.night && !ev && sleepAfterWatch(g, r, dt)) continue;
@@ -322,6 +325,9 @@ export function lineFor(g: Game, r: Resident): string {
   // 人狼の兆し：呪われた本人のつぶやきと、泥だらけで戻った者・内から破られた戸の噂（設計書 §28）。
   const wolf = Werewolf.lineFor(g, r);
   if (wolf) return wolf;
+  // 季節の終わりの大群：前の日と当日は、皆がそれを話す（§33 の 29）。
+  const horde = hordeLines(g);
+  if (horde.length && g.rng.chance(0.5)) return pickFresh(g, horde) ?? g.rng.pick(horde);
   if (!g.night && g.rng.chance(0.4)) {
     const mem = pickFresh(g, memoryLines(g, sOf(g, r), r));
     if (mem) return mem;
@@ -449,7 +455,7 @@ function pickDayTask(g: Game, r: Resident): void {
       if (salvageTask(g, r)) return;
       break;
     case 'hunter': {
-      // 射手の矢が少なければ、狩りより先に矢を作る（§35）。
+      // 射手の矢が少なければ、狩りより先に矢を作る（§36）。
       if (Watch.wantsArrows(g, s, true) && fletchTask(g, r, s)) return;
       const an = pickAnimal(g, r);
       if (an) { setTask(g, r, 'hunt', an.x, an.y, an.id); return; }
@@ -861,7 +867,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       return;
     }
     case 'fletch': {
-      // 狩人が倉（なければ家）の戸口で、木材から矢を作る（§35）。
+      // 狩人が倉（なければ家）の戸口で、木材から矢を作る（§36）。
       const b = g.building(t.targetId);
       if (!b || !isStanding(b) || g.night || home.stock.wood < 1 || (home.arrows ?? 0) >= Watch.ARROW_CAP) { r.task = null; return; }
       if (t.phase === 0) {
@@ -1220,7 +1226,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
 
 /**
  * 夜の守り手（見張り・夜番）が、持ち場（警鐘の間は破れ目）の近くの敵と戦う。戦っていれば true。
- * 見張り台・石壁の上に登り切っていれば、そこから弓で射る（§35）。登り降りの間は戦わない。
+ * 見張り台・石壁の上に登り切っていれば、そこから弓で射る（§36）。登り降りの間は戦わない。
  * 地面では、柵・石壁・閉じた門の向こうの敵には届かない。柵の外の敵のために門を開けさせはしない（打って出るのは騎士だけ。§31）。
  */
 function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }, dmg: number): boolean {
@@ -1276,14 +1282,14 @@ function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number)
   } else damageUndead(g, foe, dmg, Math.cos(a) * 5, Math.sin(a) * 5);
 }
 
-/** 弓を引き絞る秒数と、射た後の間。矢の外れる割合（§35）。 */
+/** 弓を引き絞る秒数と、射た後の間。矢の外れる割合（§36）。 */
 const BOW_DRAW = Motion.BOW_DRAW, BOW_CD = 1.3, BOW_MISS = 0.2;
 /** 石を落とす：構える秒数・次までの間・外れる割合・強さ（槍の一突きの何倍か）。 */
 const DROP_WIND = Motion.DROP_WIND, DROP_CD = 1.6, DROP_MISS = 0.1, DROP_DMG = 1.5;
 
 /**
  * 高い所から戦う。射ていれば（構えている間も）true。
- * 矢があれば弓で射る（一本ずつ減る）。尽きたら、柵・壁の足元に取りついた敵へ石を落とす（集落の石を一つずつ使う。§35）。
+ * 矢があれば弓で射る（一本ずつ減る）。尽きたら、柵・壁の足元に取りついた敵へ石を落とす（集落の石を一つずつ使う。§36）。
  */
 function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perch, dmg: number): boolean {
   const bow = (home.arrows ?? 0) >= 1;
@@ -1343,13 +1349,13 @@ function backOff(g: Game, r: Resident, foe: { x: number; y: number }, dt: number
 }
 
 /**
- * 持ち場（警鐘の間は破れ目）に立つ。持ち場に着けば、上がれる所（見張り台・石段）に登る（§35）。
+ * 持ち場（警鐘の間は破れ目）に立つ。持ち場に着けば、上がれる所（見張り台・石段）に登る（§36）。
  * 高い所にいる者は、警鐘の破れ目が射て届く所なら降りずに射続け、届かなければ降りて駆けつける。
  */
 function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }): void {
   const alarm = Watch.alarmOf(g, home);
   const e = g.watchPerch.get(r.id);
-  // 矢も石も尽きたら、上にいても打つ手がないので、降りて地面で守る（§35）。
+  // 矢も石も尽きたら、上にいても打つ手がないので、降りて地面で守る（§36）。
   const armed = Watch.armed(home);
   if (e) {
     r.moving = false;
@@ -1382,7 +1388,7 @@ function climbDown(g: Game, r: Resident, dt: number): boolean {
   return true;
 }
 
-/** 夜番の一突き（§35）：手にしている物（仕事道具・棒）で、見張りの槍より弱い。 */
+/** 夜番の一突き（§36）：手にしている物（仕事道具・棒）で、見張りの槍より弱い。 */
 function watchDmg(g: Game, s: Settlement, r: Resident): number {
   const tool = r.job !== 'none';
   return spearDmg(g, s, r) * (tool ? 0.875 : 0.625) * (smithyTier(g, s) >= 2 ? 14 / 21 : 1);
@@ -1394,7 +1400,7 @@ const NIGHT_PATCH = 0.5;
 const patching = new WeakMap<Resident, { id: number; owed: number }>();
 
 /**
- * 夜番の大工が、傷んだ柵・門を内側から少しずつ直す（§35）。木材を使う。壊れ切った物は直さず、近くに敵がいる間は直さない。
+ * 夜番の大工が、傷んだ柵・門を内側から少しずつ直す（§36）。木材を使う。壊れ切った物は直さず、近くに敵がいる間は直さない。
  * 直していれば true。
  */
 function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: number; y: number }): boolean {
@@ -1440,7 +1446,7 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
 const WATCH_RETREAT = 60;
 
 /**
- * 夜番（§35）：今夜の夜番なら、柵の持ち場に立つ。持ち場の近くの敵と戦い、警鐘が鳴れば破れ目へ駆けつける。
+ * 夜番（§36）：今夜の夜番なら、柵の持ち場に立つ。持ち場の近くの敵と戦い、警鐘が鳴れば破れ目へ駆けつける。
  * 大工は、敵のいない間に傷んだ柵を継ぎはぎする。夜番でなければ false。
  */
 function nightWatch(g: Game, r: Resident, dt: number): boolean {
@@ -1462,7 +1468,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   return true;
 }
 
-/** 昨夜の夜番は、朝のうち眠る（見張りの朝と同じ。§35）。眠っていれば true。 */
+/** 昨夜の夜番は、朝のうち眠る（見張りの朝と同じ。§36）。眠っていれば true。 */
 function sleepAfterWatch(g: Game, r: Resident, dt: number): boolean {
   if (r.job === 'watchman' || !Watch.watchedLastNight(g, r) || g.clock.t >= dayLen(g.clock.day) * 0.4) return false;
   if (r.inside != null) { r.state = 'inside'; return true; }
@@ -1492,6 +1498,41 @@ function fletchTask(g: Game, r: Resident, s: Settlement): boolean {
   return true;
 }
 
+/**
+ * 世界の一日目の朝の様子（設計書 §6）。全員が同じ点から一斉に歩き出さないよう、始まる前の夜の続きとして置く。
+ *   - 一日目に開かれた集落（逃れてきた生き残り）：一夜を越した家・聖堂の中から始まり、朝の出る時刻のずれで少しずつ外へ出る。
+ *   - それより前からある集落：暮らしはもう回っている。昼の仕事を決め、その持ち場に着いたところから始まる。夜番は眠っている。
+ * 主人公と騎士は除く（主人公は生まれの場所に、騎士は体が動く）。
+ */
+export function openingScene(g: Game): void {
+  const hero = g.heroRid;
+  for (const s of g.settlements) {
+    if (s.fallen) continue;
+    const settled = s.foundedDay < g.clock.day;
+    for (const r of g.rOf(s)) {
+      if (r.id === hero || r.job === 'knight' || r.inside != null) continue;
+      if (!settled || (r.job === 'watchman' && r.age >= 15)) {
+        const b = shelterOf(g, r, s);
+        if (b) enter(g, r, b);
+        continue;
+      }
+      pickDayTask(g, r);
+      const t = r.task;
+      if (!t) continue;
+      let { x, y } = t;
+      // 狩りは、獲物の上ではなく、少し手前で忍び寄っているところから。
+      if (t.kind === 'hunt') {
+        const d = dist(x, y, s.x, s.y);
+        if (d > 1) { const k = Math.min(1, 50 / d); x += (s.x - x) * k; y += (s.y - y) * k; }
+      }
+      const p = standPoint(g, x, y);
+      r.x = p.x;
+      r.y = p.y;
+      r.moving = false;
+    }
+  }
+}
+
 export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: number } {
   if (r.postX != null && r.postY != null) return { x: r.postX, y: r.postY };
   const watchmen = g.rOf(s).filter((o) => o.job === 'watchman');
@@ -1503,7 +1544,7 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
 
 // ---- 被害と死 ----
 
-/** 見張り台・石壁の上にも届く敵（空を舞う鴉と、宙を漂う死霊）。ほかの爪・牙・刃・根は下から届かない（§35）。 */
+/** 見張り台・石壁の上にも届く敵（空を舞う鴉と、宙を漂う死霊）。ほかの爪・牙・刃・根は下から届かない（§36）。 */
 const REACH_ALOFT = new Set(['crow', 'wraith']);
 
 export function hurtResident(g: Game, r: Resident, dmg: number, by: string): void {

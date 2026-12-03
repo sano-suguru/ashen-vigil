@@ -473,7 +473,7 @@ export function update(g: Game, dt: number): void {
         continue;
       }
     }
-    // 警鐘が鳴っていれば、破れ目へ駆けつける（§35）。
+    // 警鐘が鳴っていれば、破れ目へ駆けつける（§36）。
     const alarm = night ? Watch.alarmOf(g, s) : null;
     if (alarm) { walk(g, n, alarm.x, alarm.y, dt, 20); continue; }
     // 聖堂の前で番をする。

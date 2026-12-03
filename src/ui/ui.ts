@@ -378,7 +378,7 @@ export class UI {
     r('stone', s.stone, false);
     r('iron', s.iron, false);
     if (s.herb >= 1) r('herb', s.herb, false);
-    // 見張り台・石段のある集落は、射手の矢の数も（尽きかけたら赤く。§35）。
+    // 見張り台・石段のある集落は、射手の矢の数も（尽きかけたら赤く。§36）。
     if (Watch.hasPerch(g, place) || (place.arrows ?? 0) > 0) r('arrow', place.arrows ?? 0, (place.arrows ?? 0) < Watch.ARROW_LOW);
     this.top.append(when, sep(), wx, sep(), vil, sep(), res);
     this.fitTop();

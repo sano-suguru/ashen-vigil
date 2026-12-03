@@ -8,7 +8,7 @@ import { dist } from '../core/math';
 import { DETAIL_NEAR, DETAIL_FAR, MAX_SETTLEMENTS } from './constants';
 import { ringLv, ringSegs } from './ring';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
-import { seasonOf } from './time';
+import { seasonOf, seasonName } from './time';
 import * as Village from './village';
 import * as Residents from './residents';
 import * as Npc from './npc';
@@ -269,8 +269,9 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   // 死者。騎士から、次に見張りから倒れる（§29：群れと主に真っ先に立たされる）。
   // 鐘で早く籠もった集落は、死者が一人少ない（§26 G）。
   let deaths = Math.max(0, Math.floor(excess / 9 + g.rng.next() * 0.7) - (s.belledDay === g.clock.day - 1 || s.belledDay === g.clock.day ? 1 : 0));
-  // 大きな群れの夜は、騎士が倒れる見込みが上がる。
-  if (size === 'large' && deaths === 0 && knightsOf(g, s).length && excess > 4 && g.rng.chance(0.35)) deaths = 1;
+  // 大群の夜は、騎士が倒れる見込みが上がる。
+  // 大群は季節ごとに必ず来るので、前のまれな「大きな群れ」（35%）より見込みを下げる（§33 の 13）。
+  if (size === 'horde' && deaths === 0 && knightsOf(g, s).length && excess > 4 && g.rng.chance(0.12)) deaths = 1;
   // 主人公の体は、その場にいる（数字の夜襲の的にはならない。§26）。
   const front = (r: Resident) => (r.job === 'knight' ? 2 : r.job === 'watchman' ? 1 : 0);
   const pool = g.rOf(s).filter((r) => r.id !== g.heroRid).sort((a, b) => front(b) - front(a) || g.rng.next() - 0.5);
@@ -288,7 +289,8 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   }
   // 生き残った者のうち、噛まれた者は感染することがある。
   for (const r of pool) if (!victims.includes(r) && r.alive && !r.trip && g.rng.chance(Math.min(0.25, excess * 0.02))) Funeral.infect(g, r);
-  const text = `${s.name}が${size === 'large' ? '死者の大きな群れに襲われた' : '夜襲を受けた'}。${lines.join('、')}${lines.length ? '。' : ''}${victims.length ? `${victims.length}人が死んだ。` : ''}`;
+  // 大群は「季節の終わりの晩」と、ふつうの言葉で書く（決まった呼び名は作らない。§33 の 29）。
+  const text = `${size === 'horde' ? `${seasonName(g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた` : `${s.name}が夜襲を受けた`}。${lines.join('、')}${lines.length ? '。' : ''}${victims.length ? `${victims.length}人が死んだ。` : ''}`;
   if (lines.length || victims.length) g.report(s, text, 'bad', true);
   for (const r of victims) {
     if (!r.alive) continue;

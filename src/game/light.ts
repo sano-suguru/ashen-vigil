@@ -6,6 +6,7 @@ import { altarUp } from './miasma';
 import { onWatch, poseOf } from './watch';
 import { lampCount } from './keepsakes';
 import { CHAPEL_LAMPS, CHAPEL_MODEL, BUILDING_SCALE } from './constants';
+import { hordeEvening, hordeFires } from './horde';
 
 export interface LightSource {
   x: number;
@@ -73,6 +74,8 @@ export function lightSources(g: Game): LightSource[] {
     }
     else if ((b.type === 'house' || b.type === 'storehouse') && b.occupants.length > 0) out.push({ x: b.doorX, y: b.doorY - 8, z: 12, r: 62, flicker: 0.3, warm: 0.9, power: 0.35 });
   }
+  // 大群の日の午後から夜明けまで、門の内側に篝火を足す（§33 の 29）。
+  if (hordeEvening(g)) for (const p of hordeFires(g)) if (near(p.x, p.y)) out.push({ x: p.x, y: p.y, z: 12, r: 110, flicker: 1, warm: 1, power: 0.9, fire: true });
   for (const n of g.npcs) {
     if (n.dead || n.gone || !near(n.x, n.y)) continue;
     // NPC の騎士は夜に松明を持つ。
@@ -81,7 +84,7 @@ export function lightSources(g: Game): LightSource[] {
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !near(r.x, r.y)) continue;
     if (r.trip) continue;
-    // 見張りと、夜の夜番（§35）は松明を持つ。高い所に上がっていれば、そこで灯る。
+    // 見張りと、夜の夜番（§36）は松明を持つ。高い所に上がっていれば、そこで灯る。
     if (r.job === 'watchman' || (g.night && onWatch(g, r))) {
       const p = poseOf(g, r);
       out.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true });

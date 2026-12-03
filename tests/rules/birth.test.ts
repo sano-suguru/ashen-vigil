@@ -5,6 +5,7 @@ import { Rng } from '../../src/core/rng';
 import * as Birth from '../../src/game/birth';
 import * as Hero from '../../src/game/hero';
 import * as Oath from '../../src/game/oath';
+import * as Events from '../../src/game/events';
 import type { BirthKind } from '../../src/game/types';
 import { SEED, run, toDusk } from '../helpers/game';
 
@@ -59,6 +60,20 @@ describe('生まれ（§26 A）', () => {
       }
       expect(old.record.some((n) => n.text.includes('生まれた'))).toBe(true);
     }
+  });
+
+  test('「農夫の子」は、農夫の親が母の側でも農夫の家の仕事を継ぐ', () => {
+    const g = born('farmer');
+    const s = g.settlements[0];
+    const dad = g.makeResident(s.id, 'm', 40, 'gatherer', 'founder', s.x, s.y);
+    const mom = g.makeResident(s.id, 'f', 38, 'farmer', 'founder', s.x, s.y);
+    const kid = g.makeResident(s.id, 'f', 16, 'none', 'born', s.x, s.y);
+    kid.parents = [dad.id, mom.id];
+    kid.birth = 'farmer';
+    expect(Events.familyJob(g, kid)).toBe('farmer');
+    // 生まれの名がなければ、これまで通り生きている父の仕事。
+    kid.birth = undefined;
+    expect(Events.familyJob(g, kid)).toBe('gatherer');
   });
 
   test('孤児・徒弟の親は始まる前の歴史で亡くなっていて、亡骸は残らない', () => {

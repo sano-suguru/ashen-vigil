@@ -1,4 +1,4 @@
-// 住民の夜の守り（設計書 §35）：夜番の割り当てと持ち場、高い所（見張り台・石壁の上）、警鐘。
+// 住民の夜の守り（設計書 §36）：夜番の割り当てと持ち場、高い所（見張り台・石壁の上）、警鐘。
 // 夜番の動き（持ち場に立つ・戦う・継ぎはぎ）は residents.ts。どれも住民一人ずつ動かしている集落の中だけで、
 // 数字で進める集落の夜襲（life.ts）は変えない。割り当て・警鐘は保存しない（読み込み直したら、その場で選び直す）。
 import type { Game } from './game';
@@ -66,7 +66,7 @@ export function watchedLastNight(g: Game, r: Resident): boolean {
   return g.watchServed.get(r.id)?.last === g.clock.day - 1;
 }
 
-/** 集落が蓄える矢の上限と、狩人が矢作りを狩りより先にする数（§35）。 */
+/** 集落が蓄える矢の上限と、狩人が矢作りを狩りより先にする数（§36）。 */
 export const ARROW_CAP = 60, ARROW_LOW = 20;
 /** 木材 1 から作る矢の数と、その手間（秒）。 */
 export const ARROWS_PER_WOOD = 10, FLETCH_TIME = 8;
@@ -239,7 +239,7 @@ export function poseOf(g: Game, r: Resident): Pt | null {
 
 /**
  * 持ち場に着いた住民を、高い所へ登らせる（上がれる所なら）。毎コマ呼ぶ。登り切っていれば true。
- * 登っている間は射られず、下から襲われる（§35）。
+ * 登っている間は射られず、下から襲われる（§36）。
  */
 export function climb(g: Game, s: Settlement, r: Resident, post: { x: number; y: number }, dt: number): boolean {
   let e = g.watchPerch.get(r.id);
@@ -272,7 +272,7 @@ export function alarmOf(g: Game, s: Settlement): { x: number; y: number } | null
 }
 
 /**
- * 警鐘を鳴らす（設計書 §35）：柵・門・家が破られた時、柵の内に敵が入った時。鐘つき（いなければ見張り）が鳴らす。
+ * 警鐘を鳴らす（設計書 §36）：柵・門・家が破られた時、柵の内に敵が入った時。鐘つき（いなければ見張り）が鳴らす。
  * 夜番と騎士は破れ目へ駆けつけ、近くの家の子ども・老人は聖堂へ移る。鳴っている間は、駆けつける所を新しい破れ目に移す。
  */
 export function raise(g: Game, s: Settlement, x: number, y: number): void {

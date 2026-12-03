@@ -716,7 +716,11 @@ export interface Gate {
   y: number;
 }
 
-export type RaidSize = 'quiet' | 'normal' | 'large';
+/**
+ * 夜襲の大きさ（設計書 §33 の 13・14）：静かな夜・ふつう・騒がしい夜は夜ごとの小さな揺らぎ。
+ * 大群（horde）は季節の最後の夜にだけ必ず来る（一年の最後の夜がいちばん大きい）。
+ */
+export type RaidSize = 'quiet' | 'normal' | 'restless' | 'horde';
 
 /** 集落が主人公に最後に見られた時の様子（集落の一覧に出す）。 */
 export interface SettlementSeen {
@@ -754,7 +758,7 @@ export interface Settlement {
   /** 落ちた跡が廃村になった時の場所 ID。 */
   ruinSiteId?: number;
   stock: Stock;
-  /** 見張り台・石壁の上から射る矢の数（狩人が昼に木材から作る。§35）。資材とは別に数え、交易や運搬はしない。 */
+  /** 見張り台・石壁の上から射る矢の数（狩人が昼に木材から作る。§36）。資材とは別に数え、交易や運搬はしない。 */
   arrows?: number;
   /** 主人公が掲示板で選んだ、次に建てる物（主人公の集落のみ）。 */
   priority: BuildingType | null;
