@@ -448,9 +448,11 @@ export class Renderer {
   private drawGlows(g: Game, time: number): void {
     const cam = this.cam, e = this.ectx, sc = this.emisCv.width / this.canvas.width, dk = this.frameDk;
     e.globalCompositeOperation = 'lighter';
-    const blob = (x: number, y: number, r: number, c: string) => {
+    // 芯は強く、縁へ向かって柔らかく落とす（透けぐあいがそのまま光の強さになる）。
+    const blob = (x: number, y: number, r: number, rgb: string, a: number) => {
       const grd = e.createRadialGradient(x, y, 0, x, y, r);
-      grd.addColorStop(0, c);
+      grd.addColorStop(0, `rgba(${rgb},${a})`);
+      grd.addColorStop(0.3, `rgba(${rgb},${a * 0.45})`);
       grd.addColorStop(1, 'rgba(0,0,0,0)');
       e.fillStyle = grd;
       e.fillRect(x - r, y - r, r * 2, r * 2);
@@ -458,19 +460,19 @@ export class Renderer {
     this.frameLights.forEach((l, i) => {
       if (!l.fire || dk <= 0.05 || l === this.frameLights[0]) return;
       const s = cam.toScreen(l.x, l.y, l.z + 4);
-      blob(s.x * sc, s.y * sc, cam.zoom * sc * (7 + Math.sin(time * 13 + i) * 1.2), `rgba(255,200,120,${0.8 * dk})`);
+      blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + Math.sin(time * 13 + i) * 1.2), '255,200,120', dk);
     });
     // 主人公の松明。
     const k = g.body;
     if (!k.dead && k.offhand === 'torch' && dk > 0.05) {
       const s = cam.toScreen(k.x, k.y, 24); // 胸の高さに掲げた松明の炎
-      blob(s.x * sc, s.y * sc, cam.zoom * sc * 5, `rgba(255,190,110,${0.55 * dk})`);
+      blob(s.x * sc, s.y * sc, cam.zoom * sc * 6, '255,190,110', 0.75 * dk);
     }
     for (const st of g.world.sites) {
       if (!altarUp(g, st)) continue;
       const s = cam.toScreen(st.altarX, st.altarY, 10);
       const pulse = 0.5 + 0.5 * Math.sin(time * 1.7 + st.id);
-      blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3), `rgba(150,190,90,${0.18 + 0.22 * pulse * Math.max(0.4, dk)})`);
+      blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3), '150,190,90', 0.18 + 0.22 * pulse * Math.max(0.4, dk));
     }
     e.globalCompositeOperation = 'source-over';
   }
@@ -517,9 +519,19 @@ export class Renderer {
       const s = cam.toScreen(m.x, m.y, m.z);
       const fade = Math.min(1, m.life / 0.6, (m.max - m.life) / 1.2);
       if (m.kind === 'ember') {
-        const a = fade * (0.6 + 0.4 * Math.sin(time * 20 + m.max * 30));
-        e.fillStyle = `rgba(255,${150 + Math.round(70 * (1 - m.life / m.max))},70,${a})`;
-        e.fillRect(s.x * esc - z * esc * 0.5, s.y * esc - z * esc * 0.5, z * esc, z * esc);
+        // 芯の点と、そのまわりの淡い光の輪。瞬きと消えかけは透けぐあいで表す。
+        // 火の粉は寿命が短いので、ほかの粒の消え方（0.6 秒で現れ 1.2 秒で消える）では明るくなる前に消えてしまう。すぐ灯り、後半で消えていく。
+        const ef = Math.min(1, m.life / 0.12, (m.max - m.life) / (m.max * 0.6));
+        const a = ef * (0.7 + 0.3 * Math.sin(time * 20 + m.max * 30));
+        const gch = 150 + Math.round(70 * (1 - m.life / m.max));
+        const ex = s.x * esc, ey = s.y * esc, hr = z * esc * 2.2;
+        const halo = e.createRadialGradient(ex, ey, 0, ex, ey, hr);
+        halo.addColorStop(0, `rgba(255,${gch - 30},50,${0.35 * a})`);
+        halo.addColorStop(1, 'rgba(255,120,40,0)');
+        e.fillStyle = halo;
+        e.fillRect(ex - hr, ey - hr, hr * 2, hr * 2);
+        e.fillStyle = `rgba(255,${gch},70,${a})`;
+        e.fillRect(ex - z * esc * 0.5, ey - z * esc * 0.5, z * esc, z * esc);
       } else if (m.kind === 'smoke') {
         const t = m.life / m.max, rad = (2 + t * 9) * z;
         ctx.fillStyle = `rgba(${60 + t * 30},${58 + t * 30},${56 + t * 30},${0.45 * fade * (1 - t * 0.6)})`;
