@@ -302,9 +302,9 @@ export class Game {
     this.piles = this.world.piles.map((p) => p.iron ?? IRON_PER_PILE);
     this.cacheOpen = this.world.caches.map(() => false);
     this.siteState = this.world.sites.map(() => ({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 }));
-    if (save) this.load(save);
+    // 新しい世界は setupNew の中で歩ける升目を作り終えている（一日目の朝の置き方に要る）。
+    if (save) { this.load(save); this.navDirty = true; }
     else this.setupNew(opts);
-    this.navDirty = true;
     Life.updateDetail(this, true);
   }
 
@@ -408,6 +408,10 @@ export class Game {
     Miasma.initAll(this);
     Miasma.placeBones(this);
     Funeral.updateBlight(this, false);
+    // 一日目の朝の様子（設計書 §6）。立てる場所を正しく見るため、先に歩ける升目を作っておく。
+    Village.rebuildNav(this);
+    this.navDirty = false;
+    Residents.openingScene(this);
     Records.arriveFromPast(this);
   }
 
