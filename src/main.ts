@@ -20,6 +20,7 @@ import { TRAITS } from './world/traits';
 import * as Hero from './game/hero';
 import * as Birth from './game/birth';
 import * as Review from './game/review';
+import * as Flow from './game/flow';
 import * as Events from './game/events';
 import * as Werewolf from './game/werewolf';
 
@@ -42,6 +43,20 @@ let started = false;
 let placing: Resident | null = null;
 let saveT = 0;
 let lifeT = 0;
+
+/**
+ * 振り返りの後、時を流す（§33 の 7・20）。流す前の状態を保存しておき、途中で閉じられたら、
+ * 次に開いた時に流した後まで一気に進めて、続ける人を選ぶ所から始める。
+ */
+function startInterlude(): void {
+  const dead = game.resident(game.lifeOver?.rid ?? null);
+  if (!dead) return;
+  const years = Flow.betweenYears(game, dead.id);
+  game.life.interlude = { years };
+  game.persist();
+  Flow.startBetween(game, years);
+  ui.interlude(game);
+}
 
 /** 振り返りの後、選んだ人として続ける。 */
 function pickSuccessor(c: Review.Successor): void {
@@ -178,7 +193,7 @@ if (import.meta.env.DEV) {
     setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); return game; },
     /** 第6段階の場面を開く（撮影の道具が使う）。 */
     birth() { ui.birth(game, () => { started = true; }); },
-    review() { ui.lifeReview(game, pickSuccessor); },
+    review() { ui.lifeReview(game, pickSuccessor, startInterlude); },
     /** これまでに積み重ねの絵を焼いた数（カメラを回した時の焼き直しを数える）。 */
     get bakeCount() { return bakeCount; },
   };
@@ -402,13 +417,30 @@ function frame(dt: number): void {
     }
   }
 
+  // 人生と人生の間に時が流れている（§33 の 20）：画面が止まらないよう、毎コマ少しずつ進める。
+  if (game.flowing?.between) {
+    if (!game.flowing.done) Flow.step(game, 12);
+    ui.interludeTick(game);
+    const res = Flow.endBetween(game);
+    if (res) {
+      game.sfx.length = 0;
+      game.persist();
+      ui.successorList(game, pickSuccessor, startInterlude, res);
+    }
+  }
+
   // 一生の終わり（§26 C）：振り返り、誰として続けるかを選ぶ。
   if (game.lifeOver) {
-    if (lifeT === 0) game.persist();
+    if (lifeT === 0 && !game.flowing) game.persist();
     lifeT += dt;
-    if (lifeT > 3 && (ui.mode === 'none' || ui.mode === 'dialog' || ui.mode === 'notebook' || ui.mode === 'menu')) {
+    if (lifeT > 3 && !game.flowing && (ui.mode === 'none' || ui.mode === 'dialog' || ui.mode === 'notebook' || ui.mode === 'menu')) {
       ui.closeModal();
-      ui.lifeReview(game, pickSuccessor);
+      // 時を流す途中で閉じられていた：流す前の状態から、同じ年数をもう一度流す（一つのコマで流し切ると画面が長く固まるので、毎コマ少しずつ）。
+      const pending = game.life.interlude;
+      if (pending && !pending.done) {
+        Flow.startBetween(game, pending.years);
+        ui.interlude(game);
+      } else ui.lifeReview(game, pickSuccessor, startInterlude);
     }
   } else lifeT = 0;
 

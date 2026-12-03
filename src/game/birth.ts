@@ -521,6 +521,7 @@ export function lotteryLife(g: Game, force?: Exclude<BirthKind, 'legacy'>): Resi
   for (const s of childhood(g, r)) r.record.push({ day: g.clock.day, age: s.age, text: s.text });
   Hero.possess(g, r);
   g.lifeOver = null;
+  g.life.interlude = undefined;
   g.life.lives.push(r.id);
   g.life.since = g.clock.day;
   g.life.lastDay = undefined;
