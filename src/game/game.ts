@@ -45,7 +45,7 @@ import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
 
 export interface Fx {
-  kind: 'slash' | 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow';
+  kind: 'slash' | 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone';
   x: number;
   y: number;
   z: number;
@@ -54,7 +54,7 @@ export interface Fx {
   angle?: number;
   text?: string;
   color?: string;
-  /** 矢の行き先（kind が 'arrow' の時。x・y・z から飛ぶ）。 */
+  /** 矢・落とす石の行き先（kind が 'arrow'・'stone' の時。x・y・z から飛ぶ）。 */
   tx?: number;
   ty?: number;
   tz?: number;
@@ -83,7 +83,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 18;
+export const SAVE_VERSION = 19;
 
 export interface SaveData {
   version: number;

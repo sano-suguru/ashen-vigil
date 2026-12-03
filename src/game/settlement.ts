@@ -233,6 +233,7 @@ export function setupWorld(g: Game): void {
     for (let i = 0; i < ringSegs(1); i++) done(Village.plan(g, s, 'palisade'));
     done(Village.plan(g, s, 'watchtower'));
     s.stock = { food: 40, wood: 30, stone: 20, iron: 4, herb: 2 };
+    s.arrows = 30; // 見張り台の射手の矢（§33）
     const jobs: Job[] = ['priest', 'carpenter', 'farmer', 'farmer', 'gatherer', 'gatherer', 'hunter', 'watchman', 'watchman', 'none'];
     const sp = KIND_JOB[s.kind];
     if (sp !== 'blacksmith' && sp !== 'gatherer') jobs[5] = sp;

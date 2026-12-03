@@ -10,7 +10,7 @@ import { damageBuilding } from '../../src/game/village';
 import * as Watch from '../../src/game/watch';
 import * as Residents from '../../src/game/residents';
 import { dayLen } from '../../src/game/time';
-import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport } from '../helpers/game';
+import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
 
 /** 主人公のそばの（住民を一人ずつ動かす）柵の村。大人を足し（五人目からは見張りが混じる）、夜の襲撃は止める。 */
 function village(g: Game, adults = 4): Settlement {
@@ -219,6 +219,73 @@ function standXY(g: Game, p: { x: number; y: number }): [number, number] {
   const c = cellCenter(k);
   return [c.x, c.y];
 }
+
+describe('矢と石（§33）', () => {
+  test('射るたびに集落の矢が一本ずつ減る', () => {
+    const g = newGame();
+    const s = village(g);
+    const { tower } = atTower(g, s);
+    s.arrows = 30;
+    const out = side(s, tower, 100);
+    const u = dummy(g, out);
+    run(g, 8, { each: () => { u.x = out.x; u.y = out.y; } });
+    expect(s.arrows).toBeLessThan(30);
+    expect(s.arrows).toBeGreaterThan(20);
+  });
+
+  test('矢が尽きたら、足元に取りついた敵へ石を落とし、集落の石が減る。遠くの敵には届かない', () => {
+    const g = newGame();
+    const s = village(g);
+    const { r, tower } = atTower(g, s);
+    s.arrows = 0;
+    s.stock.stone = 20;
+    run(g, Watch.LADDER_TIME + 0.5);
+    const p = Watch.perchOf(g, r)!;
+    expect(p).not.toBeNull();
+    // 遠くの敵には石は届かない。
+    const far = side(s, tower, 100);
+    const uf = dummy(g, far);
+    run(g, 4, { each: () => { uf.x = far.x; uf.y = far.y; } });
+    expect(uf.hp).toBe(1e6);
+    expect(s.stock.stone).toBe(20);
+    // 柵の足元の敵には落とす。
+    const foot = side(s, tower, 34);
+    expect(Math.hypot(foot.x - p.x, foot.y - p.y)).toBeLessThan(Watch.DROP_REACH);
+    const un = dummy(g, foot);
+    run(g, 6, { each: () => { un.x = foot.x; un.y = foot.y; uf.x = far.x; uf.y = far.y; } });
+    expect(un.hp).toBeLessThan(1e6);
+    expect(s.stock.stone).toBeLessThan(20);
+    expect(g.fx.some((f) => f.kind === 'arrow')).toBe(false);
+  });
+
+  test('矢も石も尽きたら、高い所から降りて地面で守る', () => {
+    const g = newGame();
+    const s = village(g);
+    const { r } = atTower(g, s);
+    run(g, Watch.LADDER_TIME + 0.5);
+    expect(Watch.perchOf(g, r)).not.toBeNull();
+    s.arrows = 0;
+    s.stock.stone = 0;
+    run(g, Watch.LADDER_TIME + 1, { each: () => { s.stock.stone = 0; } });
+    expect(Watch.aloft(g, r)).toBe(false);
+  });
+
+  test('狩人は、見張り台のある集落の矢が少なければ、昼に木材から矢を作る', () => {
+    const g = newGame();
+    const s = village(g);
+    const hunter = g.rOf(s).find((o) => o.job === 'hunter' && o.age >= 15)!;
+    expect(hunter, '柵の村に狩人がいる').toBeTruthy();
+    s.arrows = 0;
+    s.stock.wood = 30;
+    expect(Watch.wantsArrows(g, s, true)).toBe(true);
+    toDay(g);
+    s.arrows = 0;
+    s.stock.wood = 30;
+    run(g, 60, { until: () => (s.arrows ?? 0) >= Watch.ARROWS_PER_WOOD });
+    expect(s.arrows).toBeGreaterThanOrEqual(Watch.ARROWS_PER_WOOD);
+    expect(s.stock.wood).toBeLessThan(30);
+  });
+});
 
 describe('高い所にいる者を襲う敵（§33）', () => {
   /** 見張り台の上に立った夜番。 */

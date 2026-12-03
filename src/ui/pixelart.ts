@@ -180,6 +180,15 @@ const ICONS: Record<string, string[]> = {
     '..kVvVk..',
     '...kkk...',
   ],
+  arrow: [
+    '......kk.',
+    '.....kwk.',
+    '....kssk.',
+    '...kbk...',
+    '..kbk....',
+    'kkbk.....',
+    'kYkk.....',
+  ],
   iron: [
     '...kkkkk.',
     '..kssssSk',

@@ -66,6 +66,31 @@ export function watchedLastNight(g: Game, r: Resident): boolean {
   return g.watchServed.get(r.id)?.last === g.clock.day - 1;
 }
 
+/** 集落が蓄える矢の上限と、狩人が矢作りを狩りより先にする数（§33）。 */
+export const ARROW_CAP = 60, ARROW_LOW = 20;
+/** 木材 1 から作る矢の数と、その手間（秒）。 */
+export const ARROWS_PER_WOOD = 10, FLETCH_TIME = 8;
+/** 遠くの（数字で進める）集落で、狩人一人が一日に作る矢。 */
+const FLETCH_PER_DAY = 20;
+
+/** 矢が尽きた後、真下へ石を落として届く広さ（立つ所から。柵・壁の足元に取りついた敵）。 */
+export const DROP_REACH = 40;
+
+/** 上で打つ手があるか（矢か、落とす石が残っているか）。 */
+export function armed(s: Settlement): boolean {
+  return (s.arrows ?? 0) >= 1 || s.stock.stone >= 1;
+}
+
+/** 集落に、射手の上がる所（今の輪に接した見張り台・石段）があるか。 */
+export function hasPerch(g: Game, s: Settlement): boolean {
+  return g.bOf(s).some((b) => isStanding(b) && ((b.type === 'watchtower' && onRing(s, b)) || hasStair(b)));
+}
+
+/** 狩人が矢を作るべきか（上がる所があり、木材があり、矢が上限より少ない）。urgent なら狩りより先に。 */
+export function wantsArrows(g: Game, s: Settlement, urgent: boolean): boolean {
+  return s.stock.wood >= 1 && (s.arrows ?? 0) < (urgent ? ARROW_LOW : ARROW_CAP) && hasPerch(g, s);
+}
+
 /** 見張り台の上から射て届く広さ（台の上の立つ所から）。 */
 export const TOWER_REACH = 130;
 /** 石壁の上から射て届く広さ（壁の上の立つ所から）。 */
@@ -81,7 +106,13 @@ interface Pt { x: number; y: number; z: number }
  * 高い所：登り口（地面）→ 登り切った所 → 立つ所（射る所）の三点と、届く広さ・登る秒数。
  * 立つ所の x・y・z が、射る所と描く所。
  */
-export interface Perch { x: number; y: number; z: number; reach: number; time: number; foot: Pt; top: Pt; /** 上っている建物（描く順に使う） */ bid: number }
+export interface Perch {
+  x: number; y: number; z: number; reach: number; time: number; foot: Pt; top: Pt;
+  /** 上っている建物（描く順に使う） */
+  bid: number;
+  /** 立つ者の体が胸壁に隠れる高さ（床から。描く時に使う） */
+  cover: number;
+}
 
 /** 石段の付いた石壁か（輪の区画の一枚おき。門には付かない）。描く時にも使う。 */
 export function hasStair(b: Building): boolean {
@@ -166,7 +197,7 @@ export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | n
     const z = TOWER_Z * S;
     return {
       x: b.x - (ix / l) * 6, y: b.y - (iy / l) * 6, z, reach: TOWER_REACH, time: LADDER_TIME,
-      foot: { x: p.x, y: p.y, z: 0 }, top: { x: b.x + (ix / l) * 15, y: b.y + (iy / l) * 15, z }, bid: b.id,
+      foot: { x: p.x, y: p.y, z: 0 }, top: { x: b.x + (ix / l) * 15, y: b.y + (iy / l) * 15, z }, bid: b.id, cover: 4 * S - 1,
     };
   }
   for (const b of g.bOf(s)) {
@@ -175,7 +206,7 @@ export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | n
     const f = standAt(g, st.foot.x, st.foot.y);
     if (dist(f.x, f.y, x, y) >= 8) continue;
     const z = WALL_Z * S;
-    return { x: b.x, y: b.y, z, reach: WALL_REACH, time: STAIR_TIME, foot: { x: f.x, y: f.y, z: 0 }, top: { x: st.top.x, y: st.top.y, z }, bid: b.id };
+    return { x: b.x, y: b.y, z, reach: WALL_REACH, time: STAIR_TIME, foot: { x: f.x, y: f.y, z: 0 }, top: { x: st.top.x, y: st.top.y, z }, bid: b.id, cover: 3 * S - 1.5 };
   }
   return null;
 }
@@ -313,6 +344,15 @@ export function onBroken(g: Game, b: Building): void {
 /** 夜明け：警鐘を止める。 */
 export function onDawn(g: Game): void {
   g.watchAlarm.clear();
+  // 遠くの（数字で進める）集落では、狩人が昼のうちに作る矢を、夜明けにまとめて足す。
+  for (const s of g.settlements) {
+    if (s.fallen || g.detailed.has(s.id) || !hasPerch(g, s)) continue;
+    const hunters = g.rOf(s).filter((r) => r.job === 'hunter' && r.age >= 15).length;
+    const n = Math.min(ARROW_CAP - (s.arrows ?? 0), hunters * FLETCH_PER_DAY, Math.floor(s.stock.wood) * ARROWS_PER_WOOD);
+    if (n <= 0) continue;
+    s.arrows = (s.arrows ?? 0) + n;
+    s.stock.wood -= Math.ceil(n / ARROWS_PER_WOOD);
+  }
   // 高い所の者は、朝に自分で降りる（residents.ts）。死んだ者だけ外す。
   for (const id of [...g.watchPerch.keys()]) if (!g.resident(id)?.alive) g.watchPerch.delete(id);
   g.watchMove.length = 0;

@@ -806,9 +806,11 @@ export class Renderer {
     for (const r of g.residents) {
       if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !inView(r.x, r.y)) continue;
       // 見張り台・石壁の上（登り降りの途中も）の者は、上っている建物より後に描く（§33）。
+      // 登っている途中は自分の位置で前後を決める（梯子・石段が奥にあれば、台や壁に隠れる）。
       const pr = poseOf(g, r);
-      const on = pr ? g.building(g.watchPerch.get(r.id)!.perch.bid) : undefined;
-      const key = pr ? Math.max(keyOf(pr.x, pr.y), on ? keyOf(on.x, on.y) : -Infinity) + 1 : keyOf(r.x, r.y);
+      const pe = pr ? g.watchPerch.get(r.id) : undefined;
+      const on = pe && pe.h >= 0.85 ? g.building(pe.perch.bid) : undefined;
+      const key = pr ? Math.max(keyOf(pr.x, pr.y), on ? keyOf(on.x, on.y) + 1 : -Infinity) : keyOf(r.x, r.y);
       list.push({ key, draw: () => this.drawResident(g, r, ex) });
     }
 
@@ -1082,7 +1084,15 @@ export class Renderer {
       const pose = climbing ? 'walk' : r.state === 'fight' && r.attackT > 0 ? 'attack' : 'idle';
       const frame = pose === 'attack' ? Math.min(2, Math.floor(r.attackT / 0.2)) : climbing ? Math.floor(ex.time * 6) : 0;
       const st = this.facing.step(r, worldStep(r.heading), climbing, frame, ex.time);
-      this.drawSprite(residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null), pr.x, pr.y, pr.z, 1, r.hurtT > 0);
+      const sp = residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null);
+      if (e && e.h >= 0.85) {
+        // 台・壁の上では、胸壁より下の体を描かない（胸壁の内に立っているように見せる）。
+        const cut = this.cam.toScreen(pr.x, pr.y, pr.z + e.perch.cover).y;
+        const cs = this.normalsOn ? [this.ctx, this.nctx] : [this.ctx];
+        for (const c of cs) { c.save(); c.beginPath(); c.rect(-1e5, -1e5, 2e5, cut + 1e5); c.clip(); }
+        this.drawSprite(sp, pr.x, pr.y, pr.z, 1, r.hurtT > 0);
+        for (const c of cs) c.restore();
+      } else this.drawSprite(sp, pr.x, pr.y, pr.z, 1, r.hurtT > 0);
       return;
     }
     this.shadow(r.x, r.y, r.age < 15 ? 3.5 : 5);
@@ -1426,6 +1436,18 @@ export class Renderer {
           ctx.moveTo(b.x, b.y);
           ctx.lineTo(a.x, a.y);
           ctx.stroke();
+          break;
+        }
+        case 'stone': {
+          // 高い所から落とした石（§33）：放り出して落ち、地面で少し転がって消える。
+          const fl = Math.min(1, p / 0.7);
+          const x = lerp(f.x, f.tx!, Math.min(1, fl * 1.4)), y = lerp(f.y, f.ty!, Math.min(1, fl * 1.4));
+          const h = lerp(f.z, f.tz!, fl * fl);
+          const q = cam.toScreen(x, y, h);
+          ctx.fillStyle = `rgba(120,116,108,${p < 0.7 ? 1 : (1 - p) / 0.3})`;
+          ctx.fillRect(q.x - 1.5 * z, q.y - 1.5 * z, 3 * z, 3 * z);
+          ctx.fillStyle = `rgba(70,66,60,${p < 0.7 ? 1 : (1 - p) / 0.3})`;
+          ctx.fillRect(q.x - 1.5 * z, q.y + 0.5 * z, 3 * z, z);
           break;
         }
         case 'heal':

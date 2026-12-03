@@ -446,8 +446,11 @@ function pickDayTask(g: Game, r: Resident): void {
       if (salvageTask(g, r)) return;
       break;
     case 'hunter': {
+      // 射手の矢が少なければ、狩りより先に矢を作る（§33）。
+      if (Watch.wantsArrows(g, s, true) && fletchTask(g, r, s)) return;
       const an = pickAnimal(g, r);
       if (an) { setTask(g, r, 'hunt', an.x, an.y, an.id); return; }
+      if (Watch.wantsArrows(g, s, false) && fletchTask(g, r, s)) return;
       if (gatherTask(g, r)) return;
       break;
     }
@@ -846,6 +849,27 @@ function runTask(g: Game, r: Resident, dt: number): void {
       } else if (t.t > 40) r.task = null; // ときどき手を休めて食べに行けるように
       return;
     }
+    case 'fletch': {
+      // 狩人が倉（なければ家）の戸口で、木材から矢を作る（§33）。
+      const b = g.building(t.targetId);
+      if (!b || !isStanding(b) || g.night || home.stock.wood < 1 || (home.arrows ?? 0) >= Watch.ARROW_CAP) { r.task = null; return; }
+      if (t.phase === 0) {
+        if (walkToDoor(g, r, b, dt, 8)) { t.phase = 1; t.t = 0; }
+        return;
+      }
+      r.state = 'work';
+      r.moving = false;
+      r.anim += dt * 2;
+      const prev = t.t;
+      t.t += dt;
+      if (Math.floor(prev / Watch.FLETCH_TIME) !== Math.floor(t.t / Watch.FLETCH_TIME)) {
+        home.stock.wood -= 1;
+        home.arrows = Math.min(Watch.ARROW_CAP, (home.arrows ?? 0) + Watch.ARROWS_PER_WOOD);
+        practice(g, r, 'hunt', 1);
+      }
+      if (t.t > 40) r.task = null; // ときどき手を休めて食べに行けるように
+      return;
+    }
     case 'salvage': {
       const s = g.world.sites[t.targetId];
       const st = g.siteState[t.targetId];
@@ -1191,7 +1215,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
 function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }, dmg: number): boolean {
   if (Watch.aloft(g, r)) {
     const p = Watch.perchOf(g, r);
-    return p ? shoot(g, r, dt, p, dmg) : false;
+    return p ? shoot(g, r, dt, home, p, dmg) : false;
   }
   const alarm = Watch.alarmOf(g, home);
   const at = alarm ?? post;
@@ -1239,10 +1263,18 @@ function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number)
 
 /** 弓を引き絞る秒数と、射た後の間。矢の外れる割合（§33）。 */
 const BOW_DRAW = 0.6, BOW_CD = 1.3, BOW_MISS = 0.2;
+/** 石を落とす：構える秒数・次までの間・外れる割合・強さ（槍の一突きの何倍か）。 */
+const DROP_WIND = 0.5, DROP_CD = 1.6, DROP_MISS = 0.1, DROP_DMG = 1.5;
 
-/** 高い所から、届く敵を弓で射る。射ていれば（引き絞っている間も）true。矢は数えない。 */
-function shoot(g: Game, r: Resident, dt: number, p: Watch.Perch, dmg: number): boolean {
-  let foe = null as Game['undead'][number] | null, fd = p.reach;
+/**
+ * 高い所から戦う。射ていれば（構えている間も）true。
+ * 矢があれば弓で射る（一本ずつ減る）。尽きたら、柵・壁の足元に取りついた敵へ石を落とす（集落の石を一つずつ使う。§33）。
+ */
+function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perch, dmg: number): boolean {
+  const bow = (home.arrows ?? 0) >= 1;
+  if (!bow && home.stock.stone < 1) { r.attackT = 0; return false; }
+  const reach = bow ? p.reach : Watch.DROP_REACH;
+  let foe = null as Game['undead'][number] | null, fd = reach;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || u.hang || (u.fly ?? 0) > 10) continue;
     const d = dist(u.x, u.y, p.x, p.y);
@@ -1254,16 +1286,24 @@ function shoot(g: Game, r: Resident, dt: number, p: Watch.Perch, dmg: number): b
   faceToward(r, foe.x, foe.y);
   if (r.attackT > 0) {
     r.attackT += dt;
-    if (r.attackT >= BOW_DRAW) {
+    if (r.attackT >= (bow ? BOW_DRAW : DROP_WIND)) {
       r.attackT = 0;
-      r.cooldown = BOW_CD;
-      const hit = !g.rng.chance(BOW_MISS);
-      // 外れた矢は、敵の脇の地面に刺さる。
+      r.cooldown = bow ? BOW_CD : DROP_CD;
+      const hit = !g.rng.chance(bow ? BOW_MISS : DROP_MISS);
+      // 外れた矢・石は、敵の脇の地面に落ちる。
       const tx = hit ? foe.x : foe.x + g.rng.range(-14, 14), ty = hit ? foe.y : foe.y + g.rng.range(-14, 14);
-      g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: hit ? 8 : 0, life: 0.12 + fd / 420 });
-      g.play('bow', p.x, p.y, 0.45);
+      if (bow) {
+        home.arrows = (home.arrows ?? 0) - 1;
+        g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: hit ? 8 : 0, life: 0.12 + fd / 420 });
+        g.play('bow', p.x, p.y, 0.45);
+      } else {
+        home.stock.stone -= 1;
+        g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: hit ? 10 : 0, life: 0.45 });
+        g.play('swing', p.x, p.y, 0.3);
+        if (hit) g.play('hit_bone', foe.x, foe.y, 0.6);
+      }
       if (hit) {
-        strikeFoe(g, foe, dmg, Math.atan2(foe.y - p.y, foe.x - p.x));
+        strikeFoe(g, foe, bow ? dmg : dmg * DROP_DMG, Math.atan2(foe.y - p.y, foe.x - p.x));
         practice(g, r, 'fight', 1);
       }
     }
@@ -1294,9 +1334,11 @@ function backOff(g: Game, r: Resident, foe: { x: number; y: number }, dt: number
 function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }): void {
   const alarm = Watch.alarmOf(g, home);
   const e = g.watchPerch.get(r.id);
+  // 矢も石も尽きたら、上にいても打つ手がないので、降りて地面で守る（§33）。
+  const armed = Watch.armed(home);
   if (e) {
     r.moving = false;
-    if (!alarm || dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.reach) {
+    if (armed && (!alarm || dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.reach)) {
       Watch.climb(g, home, r, e.at, dt);
       r.state = 'idle';
       if (e.h >= 1) { const dx = e.perch.x - home.x, dy = e.perch.y - home.y; faceToward(r, e.perch.x + dx, e.perch.y + dy); }
@@ -1312,7 +1354,7 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     r.moving = false;
     const dx = at.x - home.x, dy = at.y - home.y;
     faceToward(r, at.x + dx, at.y + dy);
-    if (!alarm) Watch.climb(g, home, r, at, dt);
+    if (!alarm && armed) Watch.climb(g, home, r, at, dt);
   }
 }
 
@@ -1425,6 +1467,14 @@ function moveForAlarm(g: Game): void {
     setTask(g, r, 'flee', to.doorX, to.doorY, to.id);
   }
   g.watchMove.length = 0;
+}
+
+/** 矢を作りに、倉（なければ自分の家）の戸口へ行く。行く所がなければ false。 */
+function fletchTask(g: Game, r: Resident, s: Settlement): boolean {
+  const b = g.bOf(s).find((o) => o.type === 'storehouse' && isStanding(o)) ?? (r.homeId != null ? g.building(r.homeId) : undefined);
+  if (!b || !isStanding(b)) return false;
+  setTask(g, r, 'fletch', b.doorX, b.doorY, b.id);
+  return true;
 }
 
 export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: number } {
