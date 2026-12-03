@@ -159,14 +159,14 @@ export function hide(g: Game, r: Resident, byHero: boolean): void {
   }
 }
 
-/** 家にいるか：旅の途中でなく、主人公なら家に籠もっているか自分の集落の中にいる。 */
+/**
+ * 同じ屋根の下で夜を明かしたか：住民は旅の途中でなければ家で眠る。主人公は、自分で家に籠もった時だけ
+ * （騎士は夜は籠もらず守りに立つので、匿った家族からは移らない。移る所は目に見えないので、自分で選んだ時だけにする）。
+ */
 function atHome(g: Game, o: Resident): boolean {
   if (o.trip) return false;
   if (o.id !== g.heroRid) return true;
-  if (g.flowing) return false;
-  if (g.body.inside === o.homeId) return true;
-  const s = g.settlement(o.sid);
-  return !!s && g.body.inside == null && inRing(s, g.body.x, g.body.y);
+  return !g.flowing && g.body.inside === o.homeId;
 }
 
 /** 夜明け：匿われた感染者は、同じ家の誰かに移すことがある。外の小屋の者は、夜に襲われることがある（数字の夜）。 */
@@ -175,8 +175,7 @@ export function onDawn(g: Game): void {
     if (!r.alive) continue;
     if (r.infectedDay == null) { r.exiled = undefined; r.hidden = undefined; continue; }
     if (r.hidden && r.homeId != null) {
-      // 移るのは、同じ屋根の下にいる人だけ（旅の途中の人や、家から遠く離れた主人公には移らない。
-      // 移る所は目に見えないので、離れた所で急に病むと理由が分からない）。時が流れる間、主人公は家に籠もって死なない（flow.ts）。
+      // 移るのは、同じ屋根の下で夜を明かした人だけ（atHome）。時が流れる間、主人公は家に籠もって死なない（flow.ts）。
       const mates = g.residents.filter((o) => o.alive && o !== r && o.homeId === r.homeId && o.infectedDay == null && atHome(g, o));
       const rng = new Rng((g.world.seed ^ r.id * 131) + g.clock.day);
       if (mates.length && rng.chance(0.15)) {

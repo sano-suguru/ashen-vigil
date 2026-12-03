@@ -121,7 +121,7 @@ describe('感染した家族を匿うか（§26 K2）', () => {
     void s;
   });
 
-  test('匿われた感染者から移るのは、同じ屋根の下にいる人だけ。家から遠く離れた主人公や旅の途中の人には移らない', () => {
+  test('匿われた感染者から移るのは、同じ屋根の下で夜を明かした人だけ。家に籠もらない主人公や旅の途中の人には移らない', () => {
     const g = commoner();
     const hero = Hero.heroOf(g)!;
     const s = g.settlement(hero.sid)!;
@@ -149,8 +149,12 @@ describe('感染した家族を匿うか（§26 K2）', () => {
     mate.homeId = m.homeId;
     mate.trip = { kind: 'peddler', from: s.id, to: -1, tx: s.x + 2000, ty: s.y } as Resident['trip'];
     expect(dawns(60) || mate.infectedDay != null).toBe(false);
-    // 自分の集落に戻れば、いずれ移る。
+    // 自分の集落の中にいても、家に籠もらなければ移らない（騎士は夜も籠もらず守りに立つ）。
     g.body.x = s.x; g.body.y = s.y;
+    expect(inRing(s, g.body.x, g.body.y)).toBe(true);
+    expect(dawns(60)).toBe(false);
+    // 家に籠もって夜を明かせば、いずれ移る。
+    g.body.inside = hero.homeId;
     expect(dawns(60)).toBe(true);
   });
 });
