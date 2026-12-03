@@ -38,6 +38,14 @@ import { iconCanvas } from '../ui/pixelart';
 export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 /** 箱庭のぼかしの、いちばん引いた時の強さ（画面の上端でぼかした絵をどれだけ混ぜるか）。 */
 const MINI_MAX = 0.9;
+/** 物の裏に隠れた人物の輪郭の色（設計書 §10）：自分・味方（住民と騎士）・敵の三つ。どの背景の上でも読めるように選び、UI の色には合わせない。 */
+const XRAY_HERO = 'rgb(150,190,220)';
+const XRAY_ALLY = 'rgb(220,206,170)';
+const XRAY_FOE = 'rgb(200,70,60)';
+/** 輪郭と塗りの濃さ。夜は暗さ（0〜1）に応じて、最も暗い時にこの割合だけ弱める。 */
+const XRAY_EDGE = 0.85;
+const XRAY_FILL = 0.22;
+const XRAY_NIGHT_DIM = 0.45;
 /** 面の向きで照らす灯りの数の上限（仕上げに渡す。強い物から）。post.ts の MAX_LIGHTS と同じ。 */
 const MAX_SHADE_LIGHTS = 16;
 /** 太陽へ向かう向き（世界。x 東・y 南）：西南西。回していないカメラで画面の左手前から照らし、見えている面に日が当たり、影は右奥へ落ちる。 */
@@ -138,17 +146,25 @@ export class Renderer {
   /** 主人公を隠す物に開ける丸い穴（画面の座標）。この一コマで穴を開けない時は null。 */
   private hole: { x: number; y: number; r: number } | null = null;
   private holeCv: HTMLCanvasElement | null = null;
-  /** 物の裏に隠れた人物のシルエット（試作）。figAll は人物の形をすべて、figVis はその後に描いた物で消した残り。 */
+  /** 物の裏に隠れた人物の輪郭（設計書 §10）。figAll は人物の形をすべて、figVis はそこから後に描いた背の高い物の形を消した残り。差が隠れた所。 */
   private figAll: HTMLCanvasElement | null = null;
   private figVis: HTMLCanvasElement | null = null;
   private figAllCtx: CanvasRenderingContext2D | null = null;
   private figVisCtx: CanvasRenderingContext2D | null = null;
-  /** いま描いている人物のシルエットの色（人物でない時は null）。 */
+  private figEdge: HTMLCanvasElement | null = null;
+  /** いま描いている人物の輪郭の色（輪郭を出さない時は null）と、それが主人公か。 */
   private figTint: string | null = null;
-  /** いま描いている物が人物を隠しうる背の高い物か。 */
+  private figHero = false;
+  /** いま描いている物が、人物を隠す背の高い物か。 */
   private occluding = false;
-  /** このコマで描いた人物の四角（隠す物がかかるかを手早く見る）。 */
+  /** このコマで描いた人物の四角（左・上・右・下を並べる）。隠す物がかかるかを手早く見る。 */
   private figRects: number[] = [];
+  /** このコマで隠れた人物の四角を合わせた範囲（左・上・右・下）と、下書きを消す範囲（前のコマに人物を描いた所）。 */
+  private hidBox = [0, 0, 0, 0];
+  private hidAny = false;
+  private figBox = [0, 0, 0, 0];
+  /** 主人公の姿（主人公の所は塗らず縁だけにするため）。 */
+  private heroFig: { src: HTMLCanvasElement; dx: number; dy: number; dw: number; dh: number } | null = null;
   private tinted = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
   private frameDk = 0;
   private game: Game | null = null;
@@ -738,10 +754,10 @@ export class Renderer {
       const angle = cam.angle + (fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot);
       const sc = PROP_SCALE[name] ?? 1;
       const key = keyOf(p.x, p.y);
-      // 主人公の手前にあって人物を隠す木や廃墟・目印は、人物の周りを丸く抜いて見せる。
-      const see = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump' && key > kKey;
-      const casts = p.kind !== 'herb' && p.kind !== 'camp';
+      // 人物を隠しうる背の高い物。手前にあって主人公を隠す物は、主人公の周りを丸く抜いて見せる。
       const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump';
+      const see = occ && key > kKey;
+      const casts = p.kind !== 'herb' && p.kind !== 'camp';
       list.push({ key, draw: () => { this.occluding = occ; this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc, see); this.occluding = false; }, shadow: casts ? () => this.castShadow(name, variant, p.x, p.y, angle, 0, 1, sc) : undefined });
     }
 
@@ -829,20 +845,20 @@ export class Renderer {
     // 住民。
     for (const r of g.residents) {
       if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !inView(r.x, r.y)) continue;
-      list.push({ key: keyOf(r.x, r.y), draw: () => { this.figTint = xrayTint('resident'); this.drawResident(g, r, ex); this.figTint = null; } });
+      list.push({ key: keyOf(r.x, r.y), draw: () => { this.figTint = XRAY_ALLY; this.drawResident(g, r, ex); this.figTint = null; } });
     }
 
     // NPC の騎士。
     for (const n of g.npcs) {
       if (n.gone || !inView(n.x, n.y)) continue;
       if (n.dead && n.actionT > 6) continue;
-      list.push({ key: keyOf(n.x, n.y), draw: () => { this.figTint = n.dead ? null : xrayTint('npc'); this.drawNpc(g, n, ex.time); this.figTint = null; } });
+      list.push({ key: keyOf(n.x, n.y), draw: () => { this.figTint = n.dead ? null : XRAY_ALLY; this.drawNpc(g, n, ex.time); this.figTint = null; } });
     }
 
     // アンデッド。
     for (const u of g.undead) {
       if (!inView(u.x, u.y)) continue;
-      list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = u.deadT > 0 || !this.xrayLit(u.x, u.y) ? null : xrayTint('undead'); this.drawUndead(u, ex.time); this.figTint = null; } });
+      list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = u.deadT > 0 ? null : XRAY_FOE; this.drawUndead(u, ex.time); this.figTint = null; } });
     }
     // 穢れの樹の根：狙われた者の足元から突き出るので、その者より手前に描く（設計書 §28）。
     for (const u of g.undead) {
@@ -874,7 +890,7 @@ export class Renderer {
     // 主人公の体。
     const k = g.body;
     if (inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
-      list.push({ key: keyOf(k.x, k.y), draw: () => { this.figTint = xrayTint('hero'); this.figHero = true; this.drawBody(g, ex.time); this.figTint = null; this.figHero = false; } });
+      list.push({ key: keyOf(k.x, k.y), draw: () => { this.figTint = XRAY_HERO; this.figHero = true; this.drawBody(g, ex.time); this.figTint = null; this.figHero = false; } });
     }
   }
 
@@ -929,7 +945,7 @@ export class Renderer {
     const ctx = this.ctx;
     const dx = Math.round(s.x - b.ax * k), dy = Math.round(s.y - b.ay * k), dw = b.canvas.width * k, dh = b.canvas.height * k;
     ctx.imageSmoothingEnabled = false;
-    if (this.occluding && ctx === this.sctx) this.xrayOcclude(b.canvas, dx, dy, dw, dh, see ? this.hole : null);
+    if (this.occluding && ctx === this.sctx) this.xrayOcclude(b.canvas, dx, dy, dw, dh);
     const h = this.hole;
     if (see && h && h.x + h.r > dx && h.x - h.r < dx + dw && h.y + h.r > dy && h.y - h.r < dy + dh) {
       // 面の向きは、穴の中を書かない（穴から見える主人公の向きを残し、主人公として照らす）。
@@ -969,11 +985,11 @@ export class Renderer {
     return c;
   }
 
-  // ---- 物の裏の人物（試作） ----
+  // ---- 物の裏の人物（設計書 §10） ----
+  // 人物は描くたびに、その形を色で塗って figAll と figVis の両方に描く。その後に描いた背の高い物は、figVis から自分の形を消す。
+  // 描く順は奥から手前なので、消えた所が「人物より手前の物に隠れた所」。最後に差を取り、文字の層に輪郭と薄い塗りで描く。
 
   private beginXray(): void {
-    this.figRects.length = 0;
-    this.heroFig = null;
     const W = this.canvas.width, H = this.canvas.height;
     if (!this.figAll) {
       this.figAll = document.createElement('canvas');
@@ -981,16 +997,25 @@ export class Renderer {
       this.figAllCtx = this.figAll.getContext('2d')!;
       this.figVisCtx = this.figVis.getContext('2d')!;
     }
+    const fb = this.figBox;
     for (const [c, x] of [[this.figAll, this.figAllCtx!], [this.figVis!, this.figVisCtx!]] as const) {
-      if (c.width !== W || c.height !== H) { c.width = W; c.height = H; }
-      x.setTransform(1, 0, 0, 1, 0, 0);
-      x.globalCompositeOperation = 'source-over';
-      x.globalAlpha = 1;
+      if (c.width !== W || c.height !== H) {
+        c.width = W;
+        c.height = H;
+        fb[0] = 0; fb[1] = 0; fb[2] = W; fb[3] = H;
+      }
       x.imageSmoothingEnabled = false;
-      x.clearRect(0, 0, W, H);
+      // 前のコマに人物を描いた所だけを消す。
+      if (fb[2] > fb[0]) x.clearRect(fb[0], fb[1], fb[2] - fb[0], fb[3] - fb[1]);
     }
+    fb[0] = fb[1] = Infinity;
+    fb[2] = fb[3] = -Infinity;
+    this.figRects.length = 0;
+    this.hidAny = false;
+    this.heroFig = null;
   }
 
+  /** 姿の形を一色で塗った絵（姿ごと・色ごとに一度だけ作る）。 */
   private tint(src: HTMLCanvasElement, col: string): HTMLCanvasElement {
     let m = this.tinted.get(src);
     if (!m) this.tinted.set(src, (m = new Map()));
@@ -1013,80 +1038,63 @@ export class Renderer {
     this.figAllCtx!.drawImage(t, dx, dy, dw, dh);
     this.figVisCtx!.drawImage(t, dx, dy, dw, dh);
     this.figRects.push(dx, dy, dx + dw, dy + dh);
+    const fb = this.figBox;
+    fb[0] = Math.min(fb[0], Math.floor(dx)); fb[1] = Math.min(fb[1], Math.floor(dy));
+    fb[2] = Math.max(fb[2], Math.ceil(dx + dw)); fb[3] = Math.max(fb[3], Math.ceil(dy + dh));
     if (this.figHero) this.heroFig = { src, dx, dy, dw, dh };
   }
-  /** いま描いているのが主人公か（主人公は穴で見せるので、塗らずに縁だけ）。 */
-  private figHero = false;
-  private heroFig: { src: HTMLCanvasElement; dx: number; dy: number; dw: number; dh: number } | null = null;
 
-  private xrayOcclude(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, hole: { x: number; y: number; r: number } | null): void {
-    const r = this.figRects;
+  private xrayOcclude(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number): void {
+    const r = this.figRects, hb = this.hidBox;
     let hit = false;
-    for (let i = 0; i < r.length; i += 4) if (r[i] < dx + dw && r[i + 2] > dx && r[i + 1] < dy + dh && r[i + 3] > dy) { hit = true; break; }
+    for (let i = 0; i < r.length; i += 4) {
+      if (r[i] >= dx + dw || r[i + 2] <= dx || r[i + 1] >= dy + dh || r[i + 3] <= dy) continue;
+      if (!this.hidAny) { hb[0] = r[i]; hb[1] = r[i + 1]; hb[2] = r[i + 2]; hb[3] = r[i + 3]; this.hidAny = true; }
+      else { hb[0] = Math.min(hb[0], r[i]); hb[1] = Math.min(hb[1], r[i + 1]); hb[2] = Math.max(hb[2], r[i + 2]); hb[3] = Math.max(hb[3], r[i + 3]); }
+      hit = true;
+    }
     if (!hit) return;
     const v = this.figVisCtx!;
     v.globalCompositeOperation = 'destination-out';
     v.drawImage(src, dx, dy, dw, dh);
     v.globalCompositeOperation = 'source-over';
-    // 主人公の穴の所は物が抜けて見えるので、消した分を戻す（穴の中は人物がそのまま見える）。
-    if (hole && xrayCfg().hole) {
-      v.save();
-      v.beginPath();
-      v.arc(hole.x, hole.y, hole.r * 0.6, 0, Math.PI * 2);
-      v.clip();
-      v.globalCompositeOperation = 'destination-over';
-      v.drawImage(this.figAll!, 0, 0);
-      v.restore();
-    }
   }
 
-  private xrayLit(x: number, y: number): boolean {
-    const c = xrayCfg();
-    if (c.undead !== 'lit' || this.frameDk < 0.3) return c.undead !== 'off';
-    for (const l of this.frameLights) if (Math.hypot(l.x - x, l.y - y) < l.r * 0.8) return true;
-    return Math.hypot(this.game!.body.x - x, this.game!.body.y - y) < 70;
-  }
-
+  /** 隠れた所を、文字の層に輪郭と薄い塗りで描く。隠れた人物のいないコマは何もしない。 */
   private endXray(o: CanvasRenderingContext2D): void {
-    if (!this.figRects.length) return;
-    const a = this.figAllCtx!;
-    a.globalCompositeOperation = 'destination-out';
-    a.drawImage(this.figVis!, 0, 0);
-    a.globalCompositeOperation = 'source-over';
-    const c = xrayCfg();
-    // 夜は弱める（灯りの外で光って見えないように）。
-    const dim = 1 - c.nightDim * this.frameDk;
-    if (c.style === 'fill') {
-      o.globalAlpha = c.alpha * dim;
-      o.drawImage(this.figAll!, 0, 0);
-      o.globalAlpha = 1;
-      return;
-    }
-    // 輪郭：隠れた形を上下左右にずらして重ね、形そのものを抜いた外側の縁。中は薄く塗る。
-    const e = (this.xrayEdge ??= document.createElement('canvas'));
-    if (e.width !== this.figAll!.width || e.height !== this.figAll!.height) { e.width = this.figAll!.width; e.height = this.figAll!.height; }
-    const x = e.getContext('2d')!;
-    x.clearRect(0, 0, e.width, e.height);
+    if (!this.hidAny) return;
+    // 輪郭の太さ（姿の画素の半分ほど）。範囲はその分だけ広げ、画面の中に収める。
     const w = Math.max(1, Math.round(this.cam.zoom * 0.5));
-    for (const [ox, oy] of [[w, 0], [-w, 0], [0, w], [0, -w]]) x.drawImage(this.figAll!, ox, oy);
+    const hb = this.hidBox;
+    const x0 = Math.max(0, Math.floor(hb[0]) - w), y0 = Math.max(0, Math.floor(hb[1]) - w);
+    const x1 = Math.min(this.canvas.width, Math.ceil(hb[2]) + w), y1 = Math.min(this.canvas.height, Math.ceil(hb[3]) + w);
+    const W = x1 - x0, H = y1 - y0;
+    if (W <= 0 || H <= 0) return;
+    const all = this.figAll!, a = this.figAllCtx!;
+    a.globalCompositeOperation = 'destination-out';
+    a.drawImage(this.figVis!, x0, y0, W, H, x0, y0, W, H);
+    // 輪郭：隠れた形を上下左右にずらして重ね、形そのものを抜いた外側の縁。
+    const e = (this.figEdge ??= document.createElement('canvas'));
+    if (e.width < W || e.height < H) { e.width = Math.max(e.width, W); e.height = Math.max(e.height, H); }
+    const x = e.getContext('2d')!;
+    x.imageSmoothingEnabled = false;
+    x.clearRect(0, 0, W, H);
+    for (const [ox, oy] of [[w, 0], [-w, 0], [0, w], [0, -w]]) x.drawImage(all, x0, y0, W, H, ox, oy, W, H);
     x.globalCompositeOperation = 'destination-out';
-    x.drawImage(this.figAll!, 0, 0);
+    x.drawImage(all, x0, y0, W, H, 0, 0, W, H);
     x.globalCompositeOperation = 'source-over';
-    // 塗り：主人公の所は塗らない（穴から本当の姿が見えている）。
+    // 塗り：主人公の所は塗らない（穴から本当の姿が見えている。縁だけで居場所を示す）。
     const hf = this.heroFig;
-    if (hf) {
-      const a = this.figAllCtx!;
-      a.globalCompositeOperation = 'destination-out';
-      a.drawImage(hf.src, hf.dx, hf.dy, hf.dw, hf.dh);
-      a.globalCompositeOperation = 'source-over';
-    }
-    o.globalAlpha = c.fillAlpha * dim;
-    o.drawImage(this.figAll!, 0, 0);
-    o.globalAlpha = c.alpha * dim;
-    o.drawImage(e, 0, 0);
+    if (hf) a.drawImage(hf.src, hf.dx, hf.dy, hf.dw, hf.dh);
+    a.globalCompositeOperation = 'source-over';
+    // 夜は暗さに合わせて弱める（闇の中で光って見えないように）。
+    const dim = 1 - XRAY_NIGHT_DIM * this.frameDk;
+    o.globalAlpha = XRAY_FILL * dim;
+    o.drawImage(all, x0, y0, W, H, x0, y0, W, H);
+    o.globalAlpha = XRAY_EDGE * dim;
+    o.drawImage(e, 0, 0, W, H, x0, y0, W, H);
     o.globalAlpha = 1;
   }
-  private xrayEdge: HTMLCanvasElement | null = null;
 
   /** 絵を下書きの canvas に描き、穴の所を薄く抜いてから場面へ写す。穴の縁はぼかし、真ん中も少し残して物の形が分かるようにする。 */
   private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, h: { x: number; y: number; r: number }, out: CanvasRenderingContext2D = this.ctx, clear = false): void {
@@ -1998,18 +2006,4 @@ export function clampCam(cam: Camera): void {
   const hx = rx * c + ry * s + 2, hy = rx * s + ry * c + 2;
   cam.x = hx * 2 >= WORLD_W ? WORLD_W / 2 : clamp(cam.x, hx, WORLD_W - hx);
   cam.y = hy * 2 >= WORLD_H ? WORLD_H / 2 : clamp(cam.y, hy, WORLD_H - hy);
-}
-
-/** 物の裏の人物の見せ方（試作。開発中は window.__xray で切り替える）。 */
-type XrayCfg = { on: boolean; hero: boolean; hole: boolean; undead: 'all' | 'lit' | 'off'; alpha: number; style: 'fill' | 'outline'; fillAlpha: number; nightDim: number };
-function xrayCfg(): XrayCfg {
-  const d: XrayCfg = { on: true, hero: false, hole: true, undead: 'all', alpha: 0.6, style: 'fill', fillAlpha: 0.2, nightDim: 0 };
-  const w = (globalThis as { __xray?: Partial<XrayCfg> }).__xray;
-  return w ? { ...d, ...w } : d;
-}
-function xrayTint(kind: 'resident' | 'npc' | 'undead' | 'hero'): string | null {
-  const c = xrayCfg();
-  if (!c.on) return null;
-  if (kind === 'hero') return c.hero ? 'rgb(150,190,220)' : null;
-  return kind === 'undead' ? 'rgb(200,70,60)' : kind === 'npc' ? 'rgb(150,190,220)' : 'rgb(220,206,170)';
 }
