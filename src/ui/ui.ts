@@ -1,6 +1,7 @@
 // 画面の文字と枠（DOM）。ドット絵の枠・アイコン・▶カーソルで、ゲームらしい手触りにする。
 // 上部の時刻と資源、下部の体力、できごと、ミニマップ、手帳、メニュー、対話。
 import { carryMax, load } from '../game/expedition';
+import * as Watch from '../game/watch';
 import { settlementAt, watchCount } from '../game/settlement';
 import { followers, followMax } from '../game/travel';
 import type { Game } from '../game/game';
@@ -355,7 +356,7 @@ export class UI {
     const t = place ? tier(g, place) : null;
     const pop = !place || place.fallen ? 0 : g.rOf(place).length;
     const arc = dayArc(c);
-    const key = [c.day, Math.floor(arc.at * 24), phaseName(c), g.weather, place?.id, place?.name, t?.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), Math.floor(s.herb), g.night, g.homeSid].join('|');
+    const key = [c.day, Math.floor(arc.at * 24), phaseName(c), g.weather, place?.id, place?.name, t?.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), Math.floor(s.herb), place?.arrows ?? 0, g.night, g.homeSid].join('|');
     if (key === this.hudKey) return;
     this.hudKey = key;
     this.top.innerHTML = '';
@@ -382,6 +383,8 @@ export class UI {
     r('stone', s.stone, false);
     r('iron', s.iron, false);
     if (s.herb >= 1) r('herb', s.herb, false);
+    // 見張り台・石段のある集落は、射手の矢の数も（尽きかけたら赤く。§36）。
+    if (Watch.hasPerch(g, place) || (place.arrows ?? 0) > 0) r('arrow', place.arrows ?? 0, (place.arrows ?? 0) < Watch.ARROW_LOW);
     this.top.append(when, sep(), wx, sep(), vil, sep(), res);
     this.fitTop();
   }

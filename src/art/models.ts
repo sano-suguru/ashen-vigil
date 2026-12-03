@@ -19,6 +19,7 @@ export type ModelName =
   | 'palisade_gate'
   | 'stonewall'
   | 'stonewall_gate'
+  | 'wallstair'
   | 'watchtower'
   | 'brazier'
   | 'noticeboard'
@@ -59,6 +60,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   palisade_gate: 3 + GATE_FRAMES * 2,
   stonewall: 2,
   stonewall_gate: 3 + GATE_FRAMES * 2,
+  wallstair: 1,
   watchtower: 1,
   brazier: 1,
   noticeboard: 1,
@@ -104,6 +106,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'palisade_gate': return palisadeGate(v);
     case 'stonewall': return stonewall(v);
     case 'stonewall_gate': return stonewallGate(v);
+    case 'wallstair': return wallStair();
     case 'watchtower': return watchtower();
     case 'brazier': return brazier();
     case 'noticeboard': return noticeboard();
@@ -1368,6 +1371,19 @@ function stonewall(v = 0): VoxelModel {
   return m;
 }
 
+/** 石壁の内側に沿って上る石段（一枚おきの石壁に付く。設計書 §36）。+x へ上り、端で壁の上の通路の高さになる。 */
+function wallStair(): VoxelModel {
+  const m = new VoxelModel(16, 3, 16);
+  const S = 611;
+  for (let x = 0; x < 16; x++) {
+    const top = Math.min(15, x + 1);
+    m.box(x, 0, 0, x, 2, top - 1, (xx, y, z) => masonry(xx + y, z, S, xx, y, { moss: z < 3 ? 1 : 0, dark: true }));
+    // 踏み面は明るい板石。
+    m.box(x, 0, top, x, 2, top, (xx, y, z) => jit(pick(C.stoneLight, xx >> 1, y, S), xx, y, z, 0.05));
+  }
+  return m;
+}
+
 function stonewallGate(look: number): VoxelModel {
   let m = new VoxelModel(32, 8, 27);
   const S = 611;
@@ -1488,14 +1504,11 @@ function watchtower(): VoxelModel {
   for (const [x, y] of [[7, 1], [8, 1], [1, 7], [1, 8], [14, 7], [14, 8]]) for (let z = pz + 3; z <= pz + 4; z++) m.put(x, y, z, 0);
   // 南面は梯子の口
   for (let x = 6; x <= 9; x++) for (let z = pz + 1; z <= pz + 3; z++) m.put(x, 14, z, 0);
-  // 屋根の柱と屋根
-  for (const [x, y] of [[1, 1], [14, 1], [1, 14], [14, 14]]) m.box(x, y, pz + 1, x, y, pz + 9, C.timber[0]);
-  const rs: RoofSpec = { x0: 0, y0: 0, x1: 15, y1: 15, z0: pz + 9, axis: 'x', slope: 0.8, hip: 1, color: roofColor('shingle', S, 0.5) };
-  const ri = roof(m, rs);
-  m.box(7, 7, ri.top(7, 7) + 1, 8, 8, ri.top(7, 7) + 1, C.timber[0]);
-  // 警鐘
-  m.ell(7.5, 7.5, pz + 7, 1.6, 1.6, 1.6, (x, y, z) => jit(C.bronze, x, y, z, 0.08));
-  m.box(7, 7, pz + 9, 8, 8, ri.top(7, 7) - 2, C.timber[1]);
+  // 屋根はない（夜に台の上の射手が見えるように。設計書 §36）。警鐘は、梯子の口の脇に立てた柱から腕木で吊る。
+  m.box(12, 13, pz + 1, 12, 13, pz + 11, C.timber[0]);
+  m.box(9, 13, pz + 11, 12, 13, pz + 11, C.timber[1]);
+  m.box(10, 13, pz + 9, 10, 13, pz + 10, C.iron);
+  m.ell(10, 12.5, pz + 7.5, 1.4, 1.4, 1.5, (x, y, z) => jit(C.bronze, x, y, z, 0.08));
   // 灯り（火皿）
   m.box(3, 3, pz + 1, 4, 4, pz + 2, C.iron);
   m.put(3, 3, pz + 3, C.ember);

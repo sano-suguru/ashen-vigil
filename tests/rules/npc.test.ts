@@ -7,7 +7,10 @@ import * as Ex from '../../src/game/expedition';
 import * as Residents from '../../src/game/residents';
 import { findSpot } from '../../src/game/village';
 import * as Oath from '../../src/game/oath';
-import { newGame, run, toDay, addAdults, noRaids, breakAltar, fencedOf, campOf, knightOf } from '../helpers/game';
+import { newGame, run, toDay, addAdults, noRaids, breakAltar, fencedOf, campOf, knightOf, jumpToDusk, teleport } from '../helpers/game';
+import { N_BLOCK } from '../../src/world/world';
+import { cellCenter, standCell } from '../../src/world/nav';
+import { CELL } from '../../src/game/constants';
 
 function village(g: Game) {
   const s = fencedOf(g);
@@ -203,5 +206,39 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     void s;
     run(g, 4);
     expect(Ex.lordOf(g, st.id)).toBeDefined();
+  });
+});
+
+describe('NPC の騎士は、近づけない敵を諦める（§31）', () => {
+  /** 夜の柵の村。 */
+  function night(g: Game) {
+    const { s, n } = village(g);
+    noRaids(g);
+    toDay(g);
+    teleport(g, s.x, s.y);
+    jumpToDusk(g);
+    run(g, 2);
+    g.body.x = s.x; g.body.y = s.y;
+    return { s, n };
+  }
+
+  test('道はあっても突き当たって歩けない敵は、しばらくで諦める（門を待つ間より長く）', () => {
+    const g = newGame();
+    const { s, n } = night(g);
+    // 敵を、歩けない升目で囲む（人は届かない。敵は動かない）。
+    const ux = s.x, uy = s.y - 60;
+    for (let y = uy - 24; y <= uy + 24; y += CELL)
+      for (let x = ux - 24; x <= ux + 24; x += CELL) {
+        g.world.nav[g.world.cellOf(x, y)] = N_BLOCK;
+      }
+    const u = g.spawnUndead('zombie', ux, uy, -1);
+    u.sid = s.id; u.hp = 1e6; u.spd = 0;
+    const p = cellCenter(standCell(g.world, s.x + 56, uy));
+    n.x = p.x; n.y = p.y; n.path = []; n.pathFor = '';
+    let gave = -1;
+    const t0 = g.clock.t;
+    run(g, Npc.CHASE_STUCK + 6, { each: () => { u.x = ux; u.y = uy; }, until: () => { if (Npc.gaveUpOn(n, u.id)) gave = g.clock.t - t0; return gave >= 0; } });
+    expect(gave, '諦めた').toBeGreaterThan(2);
+    expect(gave).toBeLessThan(Npc.CHASE_STUCK + 4);
   });
 });

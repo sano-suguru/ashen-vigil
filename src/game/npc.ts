@@ -23,6 +23,7 @@ import { CHAPEL_GEAR, knightsOf, oathRoom, swornCount, swearerBlocker } from './
 import * as Residents from './residents';
 import * as Hero from './hero';
 import * as Werewolf from './werewolf';
+import * as Watch from './watch';
 
 const NAMES = ['ヴァルト', 'ラーデグンデ', 'ゼーバルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
@@ -256,6 +257,27 @@ function move(g: Game, n: NpcKnight, dx: number, dy: number, dt: number): boolea
   return n.x !== ox || n.y !== oy;
 }
 
+/** 追っても近づけない敵を諦める（設計書 §31）：道が見つからない時はすぐ、近づけないまま CHASE_STUCK 秒たった時。 */
+export const CHASE_STUCK = 6;
+/** 諦めた敵を、追う相手に選ばない秒数。 */
+export const CHASE_SKIP = 20;
+/**
+ * 追う歩みの覚え（保存しない。読み込み直せば数え直す）：道が見つからなかったか・一番近づいた距離と一番短かった残りの道・
+ * 近づけずにいる秒数・追っている敵・諦めた敵と残りの秒数。
+ */
+interface ChaseMem { noPath: boolean; best: number; bestLen: number; t: number; foe: number; skip: Map<number, number> }
+const chaseMem = new WeakMap<NpcKnight, ChaseMem>();
+function chaseOf(n: NpcKnight): ChaseMem {
+  let m = chaseMem.get(n);
+  if (!m) { m = { noPath: false, best: Infinity, bestLen: Infinity, t: 0, foe: -1, skip: new Map() }; chaseMem.set(n, m); }
+  return m;
+}
+
+/** 騎士がその敵を、近づけずに諦めているか。 */
+export function gaveUpOn(n: NpcKnight, id: number): boolean {
+  return !!chaseMem.get(n)?.skip.has(id);
+}
+
 /** 目的地へ歩く。着いたら true。 */
 function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6, knock = true): boolean {
   const d = dist(n.x, n.y, x, y);
@@ -263,7 +285,13 @@ function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6,
   const key = `${Math.round(x / 16)},${Math.round(y / 16)},${g.world.navVersion}`;
   if (n.pathFor !== key) {
     n.pathFor = key;
-    n.path = findPath(g.world, n.x, n.y, x, y, -1, 20000) ?? [];
+    const p = findPath(g.world, n.x, n.y, x, y, -1, 20000);
+    n.path = p ?? [];
+    // 立っている升目が歩けない（建物に押し込まれた）時は道が引けないだけなので、道がないとは数えない（まっすぐ歩いて出る）。
+    const cm = chaseOf(n);
+    cm.noPath = !p && residentPassable(g.world, g.world.cellOf(n.x, n.y));
+    cm.bestLen = Infinity; // 引き直した道の長さから、進みを測り直す
+
   }
   let tx = x, ty = y;
   while (n.path.length) {
@@ -290,6 +318,8 @@ function nearestFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean): Undea
     if (!near) continue;
     // 祭壇の主には挑まない（主人公と共に挑んでいる時だけ斬り合う。§26 J）。
     if (u.kind === 'altarlord' && !(n.duel != null && u.leash === n.duel)) continue;
+    // 近づけずに諦めた敵は、しばらく追わない。
+    if (chaseMem.get(n)?.skip.has(u.id)) continue;
     if (dn < bd) { bd = dn; best = u; }
   }
   return best;
@@ -326,6 +356,8 @@ export function update(g: Game, dt: number): void {
       }
     }
     if (n.dead) { n.actionT += dt; continue; }
+    const cm = chaseOf(n);
+    for (const [id, t] of cm.skip) { if (t - dt > 0) cm.skip.set(id, t - dt); else cm.skip.delete(id); }
     n.cooldown = Math.max(0, n.cooldown - dt);
     if (n.action !== 'none') {
       n.actionT += dt;
@@ -358,7 +390,17 @@ export function update(g: Game, dt: number): void {
       // 柵の外の敵には、門を開けさせて打って出る（見張りが少し開けて通し、すぐ閉める。§31）。
       // 柵・石壁・閉じた門越しには剣が届かないので、門を回って敵のそばまで行く。
       const walled = wallBetween(g.world, n.x, n.y, foe.x, foe.y);
-      if (d > REACH - 4 || walled) walk(g, n, foe.x, foe.y, dt, walled ? 4 : REACH - 6);
+      if (d > REACH - 4 || walled) {
+        if (cm.foe !== foe.id) { cm.foe = foe.id; cm.best = d; cm.bestLen = Infinity; cm.t = 0; cm.noPath = false; }
+        walk(g, n, foe.x, foe.y, dt, walled ? 4 : REACH - 6);
+        // 近づけない敵（道がない・柵や建物に突き当たったまま近づけない）は諦めて、ほかの敵か持ち場へ向かう。
+        // 敵に近づくか、残りの道が短くなれば進んでいる（門へ回り込む間は敵から離れても、道は短くなる）。
+        // 門が開くのを待つ間（半秒と戸の動く間）は進まないが、CHASE_STUCK より短い。
+        const len = n.path.length;
+        if (d < cm.best - 2 || (len > 0 && len < cm.bestLen)) { cm.best = Math.min(cm.best, d); if (len > 0) cm.bestLen = Math.min(cm.bestLen, len); cm.t = 0; }
+        else cm.t += dt;
+        if (cm.noPath || cm.t > CHASE_STUCK) { cm.skip.set(foe.id, CHASE_SKIP); cm.foe = -1; cm.t = 0; n.path = []; n.pathFor = ''; }
+      }
       else {
         n.moving = false;
         n.facing = Math.atan2(foe.y - n.y, foe.x - n.x);
@@ -431,6 +473,9 @@ export function update(g: Game, dt: number): void {
         continue;
       }
     }
+    // 警鐘が鳴っていれば、破れ目へ駆けつける（§36）。
+    const alarm = night ? Watch.alarmOf(g, s) : null;
+    if (alarm) { walk(g, n, alarm.x, alarm.y, dt, 20); continue; }
     // 聖堂の前で番をする。
     if (walk(g, n, home.x, home.y, dt, 10)) n.facing = Math.PI / 2;
   }

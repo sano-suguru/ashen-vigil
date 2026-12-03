@@ -13,6 +13,8 @@ import { G_VILLAGE, N_BUILDING, N_WALL } from '../world/world';
 import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate } from '../game/buildings';
 import { gateLook } from '../game/gate';
+import * as Motion from '../game/motion';
+import { poseOf, hasStair, stairOf } from '../game/watch';
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
@@ -832,6 +834,12 @@ export class Renderer {
       // 建て始める前の薄い下書きは人物が透けて見えるので、隠す物にしない。
       const occ = !BUILD_DEFS[b.type].walkable && b.progress > 0;
       list.push({ key, draw: () => { this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false; }, shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
+      // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
+      if (b.progress >= 1 && hasStair(b)) {
+        const st = stairOf(b).mid;
+        const ruin = b.broken ? 1 : buildingLook(g, b).ruin;
+        list.push({ key: keyOf(st.x, st.y), draw: () => this.drawModel('wallstair', 0, st.x, st.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false) });
+      }
     }
 
     // 大群の日の午後から夜明けまで、門の内側に足した篝火（§33 の 29）。
@@ -853,7 +861,13 @@ export class Renderer {
     // 住民。
     for (const r of g.residents) {
       if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !inView(r.x, r.y)) continue;
-      list.push({ key: keyOf(r.x, r.y), draw: () => { this.figTint = XRAY_ALLY; this.drawResident(g, r, ex); this.figTint = null; } });
+      // 見張り台・石壁の上（登り降りの途中も）の者は、上っている建物より後に描く（§36）。
+      // 登っている途中は自分の位置で前後を決める（梯子・石段が奥にあれば、台や壁に隠れる）。
+      const pr = poseOf(g, r);
+      const pe = pr ? g.watchPerch.get(r.id) : undefined;
+      const on = pe && pe.h >= 0.85 ? g.building(pe.perch.bid) : undefined;
+      const key = pr ? Math.max(keyOf(pr.x, pr.y), on ? keyOf(on.x, on.y) + 1 : -Infinity) : keyOf(r.x, r.y);
+      list.push({ key, draw: () => { this.figTint = XRAY_ALLY; this.drawResident(g, r, ex); this.figTint = null; } });
     }
 
     // NPC の騎士。
@@ -1225,12 +1239,37 @@ export class Renderer {
   }
 
   private drawResident(g: Game, r: Resident, ex: RenderExtras): void {
+    // 見張り台・石壁の上に上がっている守り手は、そこに描く。梯子・石段を登り降りしている間は、その途中に（§36）。
+    const pr = poseOf(g, r);
+    if (pr) {
+      const e = g.watchPerch.get(r.id);
+      const climbing = !!e && e.h < 1;
+      // 上では弓（矢が尽きたら石）を持つ。つがえる → 引き絞る → 放つ → 下ろす（石は 持ち上げる → 投げ下ろす）。
+      const hold = Motion.holdOf(g, r);
+      const af = climbing ? -1 : Motion.attackFrame(r, hold);
+      const pose = climbing ? 'walk' : af >= 0 ? 'attack' : 'idle';
+      const frame = af >= 0 ? af : climbing ? Math.floor(ex.time * 6) : 0;
+      const st = this.facing.step(r, worldStep(r.heading), climbing, frame, ex.time);
+      const sp = residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, climbing ? undefined : hold);
+      if (e && e.h >= 0.85) {
+        // 台・壁の上では、胸壁より下の体を描かない（胸壁の内に立っているように見せる）。
+        const cut = this.cam.toScreen(pr.x, pr.y, pr.z + e.perch.cover).y;
+        const cs = this.normalsOn ? [this.ctx, this.nctx] : [this.ctx];
+        for (const c of cs) { c.save(); c.beginPath(); c.rect(-1e5, -1e5, 2e5, cut + 1e5); c.clip(); }
+        this.drawSprite(sp, pr.x, pr.y, pr.z, 1, r.hurtT > 0);
+        for (const c of cs) c.restore();
+      } else this.drawSprite(sp, pr.x, pr.y, pr.z, 1, r.hurtT > 0);
+      return;
+    }
     this.shadow(r.x, r.y, r.age < 15 ? 3.5 : 5);
     // 夜明けに人へ戻った人狼は、その場に倒れて眠っている（設計書 §28）。
-    const pose = r.slumberT != null ? 'down' : r.state === 'fight' && r.attackT > 0 ? 'attack' : r.state === 'work' ? 'work' : r.moving ? 'walk' : 'idle';
-    const frame = pose === 'attack' ? Math.min(2, Math.floor(r.attackT / 0.15)) : Math.floor(r.anim);
+    // 攻撃：溜め → 打つ → 振り抜く → 戻る。働く：振り上げる途中 → 振り上げ切る → 打つ → 跳ね返り（打つ瞬間に音と木屑。motion.ts）。
+    const hold = r.slumberT != null ? undefined : Motion.holdOf(g, r);
+    const af = r.slumberT == null && r.state === 'fight' ? Motion.attackFrame(r) : -1;
+    const pose = r.slumberT != null ? 'down' : af >= 0 ? 'attack' : r.state === 'work' ? 'work' : r.moving ? 'walk' : 'idle';
+    const frame = pose === 'attack' ? af : pose === 'work' ? Motion.workFrame(r.anim) : Math.floor(r.anim);
     const st = this.facing.step(r, worldStep(r.heading), pose === 'walk', frame, ex.time);
-    this.drawSprite(residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null), r.x, r.y, 0, 1, r.hurtT > 0);
+    this.drawSprite(residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, hold), r.x, r.y, 0, 1, r.hurtT > 0);
     // 頭上の物は頭の上から積む（大人・子ども・老人で背丈が違う）：運ぶ荷 → 体力 → 見守りの印。
     let zt = residentTopOf(r) + 3;
     if (r.carrying) {
@@ -1551,6 +1590,69 @@ export class Renderer {
             ctx.fillRect(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.5 - (1 - p) * 6 * z, z * 1.6, z * 1.6);
           }
           break;
+        case 'arrow': {
+          // 高い所から射た矢（§36）：放物線を描いて飛び、行き先に着いたら少し刺さったまま残る。
+          const fl = Math.min(1, p / 0.8);
+          const at = (q: number) => {
+            const x = lerp(f.x, f.tx!, q), y = lerp(f.y, f.ty!, q);
+            const h = lerp(f.z, f.tz!, q) + Math.sin(q * Math.PI) * 10;
+            return cam.toScreen(x, y, h);
+          };
+          const a = at(fl), b = at(Math.max(0, fl - 0.08));
+          ctx.strokeStyle = `rgba(214,196,150,${p < 0.8 ? 0.95 : (1 - p) * 5})`;
+          ctx.lineWidth = Math.max(1, 0.9 * z);
+          ctx.beginPath();
+          ctx.moveTo(b.x, b.y);
+          ctx.lineTo(a.x, a.y);
+          ctx.stroke();
+          break;
+        }
+        case 'chips': {
+          // 斧・つるはし・鍬が打った所から飛ぶ木屑・石片・土くれ：打った人の方へ跳ね、放物線を描いて落ちる。
+          const col = f.color === 'wood' ? [176, 138, 92] : f.color === 'soil' ? [92, 74, 54] : [150, 146, 136];
+          const base = f.angle ?? 0;
+          for (let i = 0; i < 7; i++) {
+            const h = Math.sin(i * 12.9898 + f.x * 0.37 + f.y * 0.11) * 43758.5453;
+            const u = h - Math.floor(h);
+            const a = base + (u - 0.5) * 2.2, sp = 7 + u * 9;
+            const up = 9 + ((i * 7) % 5) * 2.5;
+            const hz = f.z + up * p - 30 * p * p;
+            if (hz < 0) continue;
+            const q = cam.toScreen(f.x + Math.cos(a) * sp * p, f.y + Math.sin(a) * sp * p, hz);
+            const sz = (i % 3 === 0 ? 1.6 : 1) * z;
+            ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${p < 0.7 ? 1 : (1 - p) / 0.3})`;
+            ctx.fillRect(q.x - sz / 2, q.y - sz / 2, sz, sz);
+          }
+          if (f.color !== 'soil') {
+            // 打った所の小さな白い閃き（最初の一瞬）。
+            if (p < 0.15) { const q = cam.toScreen(f.x, f.y, f.z); ctx.fillStyle = `rgba(250,240,220,${1 - p / 0.15})`; ctx.fillRect(q.x - z, q.y - z, 2 * z, 2 * z); }
+          } else {
+            ctx.fillStyle = `rgba(92,74,54,${0.3 * (1 - p)})`;
+            ctx.beginPath(); ctx.ellipse(s.x, s.y, (2 + p * 6) * z, (1 + p * 3) * z, 0, 0, Math.PI * 2); ctx.fill();
+          }
+          break;
+        }
+        case 'impact': {
+          // 一撃が当たった瞬間の光：十字に伸びて消える白い閃き（どの武器でも。打撃の手応えを見せる）。
+          const k = 1 - p, len = (3 + p * 7) * z;
+          ctx.fillStyle = `rgba(255,246,226,${0.95 * k})`;
+          ctx.fillRect(s.x - len, s.y - 0.5 * z, len * 2, z);
+          ctx.fillRect(s.x - 0.5 * z, s.y - len * 0.7, z, len * 1.4);
+          if (p < 0.4) { ctx.fillStyle = `rgba(255,255,255,${1 - p / 0.4})`; ctx.fillRect(s.x - 1.5 * z, s.y - 1.5 * z, 3 * z, 3 * z); }
+          break;
+        }
+        case 'stone': {
+          // 高い所から落とした石（§36）：放り出して落ち、地面で少し転がって消える。
+          const fl = Math.min(1, p / 0.7);
+          const x = lerp(f.x, f.tx!, Math.min(1, fl * 1.4)), y = lerp(f.y, f.ty!, Math.min(1, fl * 1.4));
+          const h = lerp(f.z, f.tz!, fl * fl);
+          const q = cam.toScreen(x, y, h);
+          ctx.fillStyle = `rgba(120,116,108,${p < 0.7 ? 1 : (1 - p) / 0.3})`;
+          ctx.fillRect(q.x - 1.5 * z, q.y - 1.5 * z, 3 * z, 3 * z);
+          ctx.fillStyle = `rgba(70,66,60,${p < 0.7 ? 1 : (1 - p) / 0.3})`;
+          ctx.fillRect(q.x - 1.5 * z, q.y + 0.5 * z, 3 * z, z);
+          break;
+        }
         case 'heal':
           for (let i = 0; i < 6; i++) {
             const a = i * 1.05 + time;
