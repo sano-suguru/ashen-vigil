@@ -8,7 +8,8 @@ import * as Residents from '../../src/game/residents';
 import * as Oath from '../../src/game/oath';
 import * as Events from '../../src/game/events';
 import { eraOf, setSeasonPlan } from '../../src/game/time';
-import { noRaids, toDay, jumpToDawn } from '../helpers/game';
+import { noRaids, toDay, jumpToDawn, reload } from '../helpers/game';
+import * as Review from '../../src/game/review';
 
 function atHome(birth: 'farmer' | 'knight' = 'farmer', age?: number): Game {
   const g = new Game(12345, undefined, { birth });
@@ -182,5 +183,78 @@ describe('流れる（§26 D）', () => {
     g.life.proposal = o.id;
     Events.answerProposal(g, true);
     expect(r.spouseId).toBe(o.id);
+  });
+});
+
+describe('人生と人生の間（§33 の 7・20）', () => {
+  /** 主人公に幼い娘を持たせてから死なせる。 */
+  function diedWithChild(seed = 12345): { g: Game; dead: ReturnType<typeof Hero.heroOf> & object; kid: ReturnType<Game['makeResident']> } {
+    const g = new Game(seed, undefined, { birth: 'farmer' });
+    const dead = Hero.heroOf(g)!;
+    dead.age = 30;
+    const s = g.settlement(dead.sid)!;
+    const kid = g.makeResident(s.id, 'f', 6, 'none', 'born', s.x + 20, s.y + 40);
+    kid.parents = [dead.sex === 'm' ? dead.id : null, dead.sex === 'f' ? dead.id : null] as never;
+    dead.children = [...dead.children, kid.id];
+    Residents.assignHomes(g, s);
+    g.residentsChanged();
+    Residents.die(g, dead, 'テストで');
+    return { g, dead, kid };
+  }
+
+  test('流れる年は 3〜8 年で、4〜5 年が出やすい（一様にしない。§15）', () => {
+    const g = new Game(12345, undefined, { birth: 'farmer' });
+    const count = new Map<number, number>();
+    for (let id = 0; id < 2000; id++) { const y = Flow.betweenYears(g, id); count.set(y, (count.get(y) ?? 0) + 1); }
+    expect([...count.keys()].sort()).toEqual([3, 4, 5, 6, 7, 8]);
+    const top = [...count.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([y]) => y).sort();
+    expect(top).toEqual([4, 5]);
+  });
+
+  test('死んだ後に時を流すと、その年数が過ぎ、主人公なしで止まらずに流れ切る。結びは保存に残る', () => {
+    const { g, dead } = diedWithChild();
+    expect(g.lifeOver?.rid).toBe(dead.id);
+    const day0 = g.clock.day;
+    Flow.runBetween(g, 4);
+    expect(eraOf(g.clock.day) - eraOf(day0)).toBe(4);
+    const res = Flow.endBetween(g)!;
+    expect(res.title).toBe('4年後……');
+    expect(res.lines[0]).toContain(`${dead.name}の死から、4年が過ぎた。`);
+    expect(g.flowing).toBeNull();
+    expect(g.life.interlude?.done?.title).toBe('4年後……');
+    // まだ続ける人は選んでいない。
+    expect(g.lifeOver?.rid).toBe(dead.id);
+  });
+
+  test('幼くて続ける人に選べない子の消息を伝え、流れた後の顔ぶれで続ける人を選ぶ', () => {
+    const { g, dead, kid } = diedWithChild();
+    expect(Review.successors(g, dead).some((c) => c.rid === kid.id)).toBe(false);
+    Flow.runBetween(g, 5);
+    const res = Flow.endBetween(g)!;
+    if (kid.alive) {
+      expect(kid.age).toBeGreaterThanOrEqual(10);
+      expect(res.lines.some((l) => l.includes(`娘の${kid.name}`))).toBe(true);
+    } else expect(res.lines.some((l) => l.includes(`娘の${kid.name}が死んだ`))).toBe(true);
+  });
+
+  test('流れ終えて続ける人を選ぶと、人生の間の時の記録は消える', () => {
+    const { g, dead } = diedWithChild();
+    Flow.runBetween(g, 3);
+    Flow.endBetween(g);
+    const c = Review.successors(g, dead).find((o) => o.rid >= 0);
+    if (!c) return;
+    Review.continueAs(g, dead, g.resident(c.rid)!);
+    expect(g.lifeOver).toBeNull();
+    expect(g.life.interlude).toBeUndefined();
+  });
+
+  test('流す前に保存して読み込み直しても、同じ流れになる（途中で閉じたら、次に開いた時に一気に流す）', () => {
+    const a = diedWithChild();
+    a.g.life.interlude = { years: 4 };
+    const b = reload(a.g);
+    expect(b.life.interlude).toEqual({ years: 4 });
+    Flow.runBetween(a.g, 4);
+    Flow.runBetween(b, 4);
+    expect(Flow.endBetween(b)).toEqual(Flow.endBetween(a.g));
   });
 });

@@ -37,7 +37,7 @@ export interface Stop {
 interface Snap {
   day: number;
   age: number;
-  family: Map<number, { name: string; alive: boolean; rel: string }>;
+  family: Map<number, { name: string; alive: boolean; rel: string; age: number; spouse: number | null }>;
   sid: number;
   pop: number;
   /** 時が流れる前の段階（§32）。落ちていれば -1。 */
@@ -60,6 +60,20 @@ export interface FlowState {
   done: boolean;
   chronicleAt: number;
   snap: Snap;
+  /** 人生と人生の間の流れか（§33 の 20）。主人公はもういないので、止まらずに流し切る。 */
+  between?: boolean;
+}
+
+/** 人生と人生の間に流れた時の結び（保存に残し、読み込み直した後も続ける人を選ぶ前に見せる）。 */
+export interface InterludeResult {
+  title: string;
+  lines: string[];
+}
+
+/** 人生と人生の間の時（g.life.interlude に保存する）。done が無いうちは、流す前の状態のまま保存されている。 */
+export interface Interlude {
+  years: number;
+  done?: InterludeResult;
 }
 
 function familyOf(g: Game, r: Resident): Resident[] {
@@ -77,14 +91,14 @@ function yearDays(_g: Game): number {
 
 function snap(g: Game, r: Resident): Snap {
   const s = g.settlement(r.sid);
-  const family = new Map<number, { name: string; alive: boolean; rel: string }>();
+  const family = new Map<number, { name: string; alive: boolean; rel: string; age: number; spouse: number | null }>();
   const relOf = (o: Resident): string => {
     if (r.parents.includes(o.id)) return o.sex === 'm' ? '父' : '母';
     if (o.id === r.spouseId) return o.sex === 'm' ? '夫' : '妻';
     if (r.children.includes(o.id)) return o.sex === 'm' ? '息子' : '娘';
     return '孫';
   };
-  for (const o of familyOf(g, r)) family.set(o.id, { name: o.name, alive: o.alive, rel: relOf(o) });
+  for (const o of familyOf(g, r)) family.set(o.id, { name: o.name, alive: o.alive, rel: relOf(o), age: o.age, spouse: o.spouseId });
   const buildings = new Map<string, number>();
   if (s) for (const b of g.bOf(s)) if (b.progress >= 1 && isStanding(b) && b.type !== 'palisade' && b.type !== 'stonewall') buildings.set(b.type, (buildings.get(b.type) ?? 0) + 1);
   const skills: Record<string, number> = {};
@@ -94,6 +108,42 @@ function snap(g: Game, r: Resident): Snap {
     settlements: new Map(g.settlements.map((o) => [o.id, { name: o.name, fallen: o.fallen }])),
     purified: new Set(g.world.sites.filter((o) => o.purified).map((o) => o.id)),
   };
+}
+
+/**
+ * 人生と人生の間に流れる年数（§33 の 20）：3〜8 年、4〜5 年が出やすい（§15：一様にしない）。
+ * 亡くなった人と世界の種から決まる（同じ死なら同じ年数）。
+ */
+const BETWEEN_YEARS: [number, number][] = [[3, 12], [4, 25], [5, 25], [6, 17], [7, 12], [8, 9]];
+export function betweenYears(g: Game, deadRid: number): number {
+  const rng = new Rng((g.world.seed ^ (deadRid * 7919)) + g.clock.day * 131);
+  let x = rng.next() * BETWEEN_YEARS.reduce((n, [, w]) => n + w, 0);
+  for (const [y, w] of BETWEEN_YEARS) if ((x -= w) < 0) return y;
+  return 5;
+}
+
+/**
+ * 人生と人生の間に時を流し始める（§33 の 7・20）。主人公はもう死んでいるので、家に籠もらず、止まらずに流し切る。
+ * 流れる間はどの集落も数字で進める（life.ts）。流れる行には年代記を拾い、終わりに亡くなった人の家族の消息をまとめる。
+ */
+export function startBetween(g: Game, years: number): FlowState {
+  const dead = g.resident(g.lifeOver?.rid ?? null)!;
+  g.flowing = {
+    left: Math.max(1, Math.round(years)),
+    years, startDay: g.clock.day, lines: [], stop: null, done: false,
+    chronicleAt: g.chronicle.length, snap: snap(g, dead), between: true,
+  };
+  g.life.flowDay = g.clock.day;
+  g.resting = false;
+  g.undead = g.undead.filter((u) => u.leash != null);
+  return g.flowing;
+}
+
+/** 人生と人生の間の時を、止まらずに一気に流す（読み込み直した時と、確かめのため）。 */
+export function runBetween(g: Game, years: number): FlowState {
+  const f = startBetween(g, years);
+  while (!step(g, 1e9)) { /* 進める */ }
+  return f;
 }
 
 /** 流し始める。主人公は自分の家に籠もる（騎士も同じ。§29）。 */
@@ -158,6 +208,11 @@ function onDusk(g: Game, f: FlowState): void {
 }
 
 function onDawn(g: Game, f: FlowState): void {
+  // 人生と人生の間は、主人公がいないので、年を数えるだけ（§33 の 20）。
+  if (f.between) {
+    if (yearStart(g.clock.day)) f.left--;
+    return;
+  }
   const r = Hero.heroOf(g);
   if (!r) return;
   if (yearStart(g.clock.day)) f.left--;
@@ -228,6 +283,10 @@ export function proposal(g: Game, r: Resident): Resident | undefined {
 
 function finish(g: Game, f: FlowState): void {
   f.done = true;
+  if (f.between) {
+    if (!g.night && g.clock.t < 25) g.clock.t = 25;
+    return;
+  }
   const r = Hero.heroOf(g);
   if (!f.stop && r) {
     // 止まらずに流し終えた：昼の初めで戻る。
@@ -291,6 +350,64 @@ export function summary(g: Game, f: FlowState): { title: string; lines: string[]
   if (born.length) lines.push(`新しく開かれた集落：${born.join('、')}。`);
   if (pur.length) lines.push(`鎮まった地：${pur.join('、')}。`);
   return { title: f.stop ? `${yText}後……（${stopTitle(f.stop.kind)}）` : `${yText}後……`, lines };
+}
+
+/**
+ * 人生と人生の間に流れた時の結び（§33 の 7・20）：「◯年後……」と、亡くなった人の家族の消息・集落・世界。
+ * 幼くてまだ続ける人に選べない子の消息も、ここで伝える（次の人生の中で出会うことがある）。
+ */
+export function betweenSummary(g: Game, f: FlowState): InterludeResult {
+  const dead = g.resident(g.lifeOver?.rid ?? null);
+  const s0 = f.snap;
+  const years = Math.max(0, eraOf(g.clock.day) - eraOf(s0.day));
+  const yText = years >= 1 ? `${years}年` : `${g.clock.day - s0.day}日`;
+  const lines: string[] = [];
+  if (!dead) return { title: `${yText}後……`, lines };
+  lines.push(`${dead.name}の死から、${yText}が過ぎた。いまは${calendarText(g.clock.day).replace('・', '、')}。`);
+  // 家族の消息。
+  for (const [id, was] of s0.family) {
+    const o = g.resident(id);
+    if (!o || !was.alive) continue;
+    const who = `${was.rel}の${was.name}`;
+    if (!o.alive) { lines.push(`${who}が死んだ。${o.deathCause ?? ''}。`); continue; }
+    const sp = o.spouseId != null && o.spouseId !== was.spouse ? g.resident(o.spouseId) : undefined;
+    if (sp && o.spouseId !== dead.id) lines.push(`${who}が、${sp.name}と結ばれた。`);
+    if (was.age < 15 && o.age >= 15) lines.push(`${who}が大人になった。${Math.floor(o.age)}歳。`);
+    else if (o.age < 15) lines.push(`${who}は${Math.floor(o.age)}歳になった。${o.sid >= 0 ? `${g.settlement(o.sid)?.name ?? ''}で暮らしている。` : ''}`);
+    if (o.sid !== s0.sid && o.sid >= 0 && o.age >= 15 && g.settlement(o.sid)) lines.push(`${who}は、いまは${g.settlement(o.sid)!.name}にいる。`);
+  }
+  // 新しく生まれた孫。
+  for (const id of dead.children) {
+    for (const gc of g.resident(id)?.children ?? []) {
+      const o = g.resident(gc);
+      if (!o || s0.family.has(o.id) || (o.bornDay ?? -1e9) <= s0.day) continue;
+      lines.push(`孫の${o.name}が生まれた。${o.alive ? '' : `だが、${o.deathCause ?? '幼くして'}死んだ。`}`);
+    }
+  }
+  // 亡くなった人の集落。
+  const home = g.settlement(s0.sid);
+  if (home) {
+    if (home.fallen && s0.stage >= 0) lines.push(`${home.name}は落ちた。`);
+    else if (!home.fallen) lines.push(`${home.name}：住民 ${s0.pop}人 → ${g.rOf(home).length}人。`);
+  }
+  // 世界。
+  const fell = g.settlements.filter((o) => o.id !== s0.sid && o.fallen && s0.settlements.get(o.id) && !s0.settlements.get(o.id)!.fallen).map((o) => o.name);
+  const born = g.settlements.filter((o) => !s0.settlements.has(o.id) && !o.fallen).map((o) => o.name);
+  const pur = g.world.sites.filter((o) => o.purified && !s0.purified.has(o.id)).map((o) => o.name);
+  if (fell.length) lines.push(`落ちた集落：${fell.join('、')}。`);
+  if (born.length) lines.push(`新しく開かれた集落：${born.join('、')}。`);
+  if (pur.length) lines.push(`鎮まった地：${pur.join('、')}。`);
+  return { title: `${yText}後……`, lines };
+}
+
+/** 人生と人生の間の流れを終える：結びを保存に残し、流れを閉じる。 */
+export function endBetween(g: Game): InterludeResult | null {
+  const f = g.flowing;
+  if (!f?.between || !f.done) return null;
+  const res = betweenSummary(g, f);
+  g.life.interlude = { years: f.years, done: res };
+  g.flowing = null;
+  return res;
 }
 
 export function stopTitle(k: StopKind): string {
