@@ -52,6 +52,10 @@
 - `sim:world` の操作：`fight` は主人公が村に近い敵を斬るだけ、`idle` は立っているだけ、`roam` は 3 日ごとに別の集落へ移る（詳しさの切り替えが何度も起きる）、`away` は世界の隅にいてすべての集落を数字で進める。
 - どの `sim:*` も、同じ種なら処理時間を除いて毎回同じ出力になる（`fight` の自動操作もゲームとは別の種の乱数で決める）。
 
+## 模型の上から見た形の表（`gen:footprints`）
+
+建物と地形の物は、模型の膝より高い所の形で歩ける升目を塞ぐ（設計書 §31「絵と升目」）。形はゲームの側が描画の側を読み込まずに済むよう、表（`src/game/footprint-data.ts`）にしまってある。模型を作り直して `tests/rules/footprint.test.ts` が食い違いを知らせたら、`npm run gen:footprints` で表を作り直す。
+
 ## スクリーンショット（`shots:*`）
 
 先に `npm run dev` で開発サーバーを起動しておく。Playwright が要る（`require('playwright')` で読み込める環境）。開発サーバーが別の場所なら `BASE_URL=http://localhost:5174 npm run shots:game` のように指定する。

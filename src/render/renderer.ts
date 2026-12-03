@@ -9,7 +9,7 @@ import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/type
 import { Ground } from './ground';
 import { getBaked, prefetchBaked, bakeIdle, SQ, ANGLE_STEPS } from './stack';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { G_VILLAGE, N_BUILDING, N_WALL } from '../world/world';
+import { G_VILLAGE, N_BUILDING, N_WALL, propRot } from '../world/world';
 import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate } from '../game/buildings';
 import { gateLook } from '../game/gate';
@@ -765,9 +765,8 @@ export class Renderer {
       if (p.kind === 'rock' && p.amount <= 0) continue;
       if (p.kind === 'herb' && p.amount <= 0) continue;
       if (p.kind === 'stump') { name = 'stump'; variant = 0; }
-      const rot = (i * 2.399) % (Math.PI * 2);
-      const fixed = p.kind === 'cliff' || p.kind === 'landmark' || p.kind === 'townmark' || (p.kind === 'ruin' && p.rot != null);
-      const angle = cam.angle + (fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot);
+      // 向きは歩ける升目で塞ぐ形と同じ（world.ts の propRot）。
+      const angle = cam.angle + propRot(p, i);
       const sc = PROP_SCALE[name] ?? 1;
       const key = keyOf(p.x, p.y);
       // 人物を隠しうる背の高い物。手前にあって主人公を隠す物は、主人公の周りを丸く抜いて見せる。

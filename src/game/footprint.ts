@@ -1,0 +1,88 @@
+// 模型の上から見た形（足あと）。歩ける升目で物を塞ぐ形に使う（設計書 §31「絵と升目」）。
+// 膝より高い所（地面から 10 単位以上の高さに何かある柱）だけを形に入れ、低い土台・瓦礫・草は通れる。
+// 描画の側（src/art）を読み込まずに済むよう、模型から作った形を表（footprint-data.ts）にしまっておく。
+// 模型を作り直したら tests/rules/footprint.test.ts が食い違いを知らせ、FOOTPRINT_WRITE=1 で表を書き直せる。
+import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from './constants';
+import { FOOTPRINT_DATA } from './footprint-data';
+// 確かめ（Vitest）で繰り返しの中の読み込んだ値が遅くならないよう、手元に写す（CLAUDE.md）。
+const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
+
+/** この高さ（ワールドの単位）より上に何かある柱を、塞ぐ形に入れる。建物の体（模型の 4 段 × 2.5）と同じ。 */
+export const FOOT_MIN_H = 10;
+
+export interface Footprint {
+  /** 模型の幅・奥行き（模型のマス）。 */
+  w: number;
+  d: number;
+  /** 模型のマス一つのワールドでの大きさ。 */
+  s: number;
+  /** w × d の、膝より高い柱か（行ごと、x が先）。 */
+  bits: Uint8Array;
+  /** 真ん中から形の端までの最も遠い距離（ワールドの単位）。 */
+  reach: number;
+}
+
+const cache = new Map<string, Footprint | null>();
+
+/** 表の文字列（base64 のビット列）を形に戻す。 */
+function decode(w: number, d: number, s: number, b64: string): Footprint {
+  const raw = atob(b64);
+  const bits = new Uint8Array(w * d);
+  let reach = 0;
+  for (let i = 0; i < w * d; i++) {
+    if (!((raw.charCodeAt(i >> 3) >> (i & 7)) & 1)) continue;
+    bits[i] = 1;
+    const x = (i % w) + 0.5 - w / 2, y = Math.floor(i / w) + 0.5 - d / 2;
+    reach = Math.max(reach, (Math.hypot(x, y) + 0.71) * s);
+  }
+  return { w, d, s, bits, reach };
+}
+
+/** 形の名前：家は型ごと（`house:2`）、ほかの建物は型を通した一つ（`chapel`）、地形の物は型ごと（`ruin:3`）。 */
+export function footprint(key: string): Footprint | null {
+  let f = cache.get(key);
+  if (f !== undefined) return f;
+  const e = FOOTPRINT_DATA[key];
+  f = e ? decode(e[0], e[1], e[2], e[3]) : null;
+  cache.set(key, f);
+  return f;
+}
+
+/**
+ * (x, y) に向き rot で置いた形が覆う升目を、一つずつ渡す。升目の真ん中が膝より高い柱の上にある升目だけ
+ * （建物の体と同じ決まり。升目より細い物は、升目の真ん中にかかった時だけ塞ぐ）。渡した数を返す。
+ */
+export function eachFootCell(f: Footprint, x: number, y: number, rot: number, each: (k: number) => void): number {
+  const ca = Math.cos(rot), sa = Math.sin(rot);
+  const R = f.reach + CELL;
+  const gx0 = Math.max(0, Math.floor((x - R) / CELL)), gx1 = Math.min(GRID_W - 1, Math.floor((x + R) / CELL));
+  const gy0 = Math.max(0, Math.floor((y - R) / CELL)), gy1 = Math.min(GRID_H - 1, Math.floor((y + R) / CELL));
+  const w = f.w, d = f.d, s = f.s, bits = f.bits;
+  let n = 0;
+  for (let gy = gy0; gy <= gy1; gy++)
+    for (let gx = gx0; gx <= gx1; gx++) {
+      const wx = gx * CELL + CELL / 2 - x, wy = gy * CELL + CELL / 2 - y;
+      // 模型は rot だけ回して描く（render/stack.ts）。升目の真ん中を模型の座標へ戻す。
+      const lx = Math.floor((wx * ca + wy * sa) / s + w / 2), ly = Math.floor((-wx * sa + wy * ca) / s + d / 2);
+      if (lx < 0 || ly < 0 || lx >= w || ly >= d || !bits[lx + ly * w]) continue;
+      each(gx + gy * GRID_W);
+      n++;
+    }
+  return n;
+}
+
+/**
+ * 表に入れる形：[形の名前, 模型の名前, 型（いくつかなら重ねた形）, 模型のマス一つの大きさ]。
+ * 建物は BUILDING_SCALE、地形の物は PROP_SCALE（constants.ts）で描くのと同じ大きさ。
+ */
+export function footSources(): [string, string, number[], number][] {
+  const range = (n: number) => Array.from({ length: n }, (_, i) => i);
+  const B = 2.5;
+  const out: [string, string, number[], number][] = [];
+  for (let v = 0; v < 7; v++) out.push([`house:${v}`, 'house', [v], B]);
+  for (const [m, n] of [['chapel', 20], ['storehouse', 1], ['well', 1], ['watchtower', 1], ['brazier', 1], ['noticeboard', 1], ['smithy', 3], ['ashstele', 7], ['wallstair', 1]] as const)
+    out.push([m, m, range(n), B]);
+  for (const [m, n, s] of [['rock', 4, 1.3], ['gravestone', 7, 1.3], ['cliff', 3, 1.5], ['ruin', 6, 2.5], ['landmark', 14, 2.5], ['townmark', 10, 2.5], ['camp', 1, 1], ['altar', 1, 2.5]] as const)
+    for (let v = 0; v < n; v++) out.push([`${m}:${v}`, m, [v], s]);
+  return out;
+}
