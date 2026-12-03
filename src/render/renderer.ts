@@ -525,11 +525,14 @@ export class Renderer {
         const a = ef * (0.7 + 0.3 * Math.sin(time * 20 + m.max * 30));
         const gch = 150 + Math.round(70 * (1 - m.life / m.max));
         const ex = s.x * esc, ey = s.y * esc, hr = z * esc * 2.2;
-        const halo = e.createRadialGradient(ex, ey, 0, ex, ey, hr);
-        halo.addColorStop(0, `rgba(255,${gch - 30},50,${0.35 * a})`);
-        halo.addColorStop(1, 'rgba(255,120,40,0)');
-        e.fillStyle = halo;
-        e.fillRect(ex - hr, ey - hr, hr * 2, hr * 2);
+        // 光の輪は火の粉ごとに毎コマ作るので、効果が低の時は描かない（芯の点だけ）。
+        if (!low) {
+          const halo = e.createRadialGradient(ex, ey, 0, ex, ey, hr);
+          halo.addColorStop(0, `rgba(255,${gch - 30},50,${0.35 * a})`);
+          halo.addColorStop(1, 'rgba(255,120,40,0)');
+          e.fillStyle = halo;
+          e.fillRect(ex - hr, ey - hr, hr * 2, hr * 2);
+        }
         e.fillStyle = `rgba(255,${gch},70,${a})`;
         e.fillRect(ex - z * esc * 0.5, ey - z * esc * 0.5, z * esc, z * esc);
       } else if (m.kind === 'smoke') {
@@ -973,10 +976,10 @@ export class Renderer {
     c.globalCompositeOperation = 'destination-out';
     const hx = h.x - ox, hy = h.y - oy;
     const grad = c.createRadialGradient(hx, hy, 0, hx, hy, h.r);
-    // clear なら穴の中をすっかり抜き、縁で切る（面の向きの絵に使う）。
+    // clear なら穴の中をすっかり抜き、縁で切る（面の向きの絵に使う）。切る所は、色の絵で半分より多く抜ける所の外縁（0.75 から 0 へ落ちる途中の 0.5、半径の 0.7）。
     grad.addColorStop(0, clear ? 'rgba(0,0,0,1)' : 'rgba(0,0,0,0.75)');
-    grad.addColorStop(clear ? 0.8 : 0.55, clear ? 'rgba(0,0,0,1)' : 'rgba(0,0,0,0.75)');
-    grad.addColorStop(clear ? 0.8 : 1, 'rgba(0,0,0,0)');
+    grad.addColorStop(clear ? 0.7 : 0.55, clear ? 'rgba(0,0,0,1)' : 'rgba(0,0,0,0.75)');
+    grad.addColorStop(clear ? 0.7 : 1, 'rgba(0,0,0,0)');
     c.fillStyle = grad;
     c.fillRect(hx - h.r, hy - h.r, h.r * 2, h.r * 2);
     c.globalCompositeOperation = 'source-over';
