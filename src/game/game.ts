@@ -44,8 +44,11 @@ import { IRON_PER_PILE } from '../world/world';
 import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
 
+/** 当たり方（当たりの閃きの形を分ける。§38）。 */
+export type Strike = 'cut' | 'pierce' | 'blunt';
+
 export interface Fx {
-  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact';
+  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain';
   x: number;
   y: number;
   z: number;
@@ -54,6 +57,8 @@ export interface Fx {
   angle?: number;
   text?: string;
   color?: string;
+  /** 当たりの閃きの形（§38）：斬る（剣・斧）・突く（槍・矢）・打つ（棒・槌・石）。 */
+  style?: Strike;
   /** 矢・落とす石の行き先（kind が 'arrow'・'stone' の時。x・y・z から飛ぶ）。 */
   tx?: number;
   ty?: number;
@@ -83,7 +88,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 21;
+export const SAVE_VERSION = 22;
 
 export interface SaveData {
   version: number;
@@ -294,6 +299,8 @@ export class Game {
   /** 新しい記録（UI が拾う）。 */
   newLog: LogEntry[] = [];
   shake = 0;
+  /** ヒットストップ（主人公の一撃が当たった瞬間に、画面の進みを止める秒。§38）。描く側（main.ts）が使い、シミュレーションは止めない。保存しない。 */
+  hitStop = 0;
   lightning = 0;
   /** 主人公が倒れた直後などの演出用。 */
   banner: { text: string; sub: string; t: number } | null = null;

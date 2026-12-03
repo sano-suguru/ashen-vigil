@@ -1,6 +1,6 @@
 // 主人公（騎士でない住民が戦う姿。ドット絵の heroSprite）を積み重ねで作る。体と道具は住民の組み立て（resident.ts・
 // resgear.ts）のまま、姿は騎士と同じ（立つ 2・歩き 4・攻撃 3・受ける・身をかわす・怯む・倒れ）。左手に丸盾か松明。
-import { laid, add, swingTrail, type Model, type V3 } from './kit';
+import { laid, add, swingTrail, thrustTrail, type Model, type V3 } from './kit';
 import { buildRes, sickSpots } from './resident';
 import { rigHero } from './resgear';
 import type { Look } from './resmats';
@@ -14,7 +14,7 @@ export function hero(l: Look, off: HeroOff, pose: string, f: number, r = 1, weap
   const key = `${JSON.stringify(l)}:${off}:${pose}:${f}:${r}:${weapon}`;
   let m = cache.get(key);
   if (!m) {
-    m = pose === 'down' ? laid(buildRes(l, { ...rigHero(l, off, 'down', 0), weapon }, r), 12) : buildRes(l, { ...rigHero(l, off, pose, f), weapon }, r);
+    m = pose === 'down' ? laid(buildRes(l, { ...rigHero(l, off, 'down', 0), weapon }, r), 12) : buildRes(l, { ...rigHero(l, off, pose, f, weapon), weapon }, r);
     if (l.sick) sickSpots(m);
     if (cache.size > 400) cache.delete(cache.keys().next().value!);
     cache.set(key, m);
@@ -28,7 +28,8 @@ export function hero(l: Look, off: HeroOff, pose: string, f: number, r = 1, weap
  */
 export function heroTrail(l: Look, off: HeroOff, weapon: HeroWeapon, pose: string, f: number): { p: V3; w: number }[] | null {
   if (pose !== 'attack' || f !== 1) return null;
-  const a = rigHero(l, off, 'attack', 0), b = rigHero(l, off, 'attack', 1);
+  const a = rigHero(l, off, 'attack', 0, weapon), b = rigHero(l, off, 'attack', 1, weapon);
+  if (b.thrust) return thrustTrail(b.handR, b.tool, heroTip(l, weapon));
   return swingTrail(a.handR, a.tool, b.handR, b.tool, heroTip(l, weapon), 3.2);
 }
 
@@ -48,8 +49,8 @@ function heroTip(l: Look, weapon: HeroWeapon): number {
 }
 
 /** 松明の炎の根元。 */
-export function heroFlame(l: Look, off: HeroOff, pose: string, f: number): V3 | null {
+export function heroFlame(l: Look, off: HeroOff, pose: string, f: number, weapon?: HeroWeapon): V3 | null {
   if (off !== 'torch' || pose === 'down') return null;
-  const g = rigHero(l, off, pose, f);
+  const g = rigHero(l, off, pose, f, weapon);
   return add(g.handL, [0, 0.2, 4.4]);
 }

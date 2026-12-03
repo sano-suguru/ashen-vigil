@@ -130,27 +130,27 @@ export function knightCorpseFigure(step: number): Sprite {
 // 住民
 // ---------------------------------------------------------------------------------------------
 
-const lookKey = (l: Look) => `${l.sex}${l.age}${l.job}${l.hair}.${l.skin}.${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.armor ?? ''}`;
+const lookKey = (l: Look) => `${l.sex}${l.age}${l.job}${l.hair}.${l.skin}.${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.armor ?? ''}${l.aim ?? ''}`;
 const toLook = (l: ResidentLook, extra: Partial<Look> = {}): Look => ({ sex: l.sex, age: l.age, job: l.job, hair: l.hair, skin: l.skin, cloth: l.cloth, ...(l.grey ? { grey: true } : {}), ...extra });
 
 // 住民の振りの軌跡は、騎士より淡く（手にしているのは武器でなく務めの道具）。
 const RES_ARC = 'rgba(232,224,204,0.5)';
 
 /** 住民（立つ・歩き・働く・攻撃・倒れ）。感染していれば病の色。hold は務めの道具の代わりに手にする物（斧・つるはし・槌・弓・石）。 */
-export function residentFigure(look: ResidentLook, step: number, pose: 'idle' | 'walk' | 'work' | 'attack' | 'down', frame: number, sick = false, hold?: Hold): Sprite {
-  const extra: Partial<Look> = { ...(sick ? { sick: true } : {}), ...(hold && look.age !== 'child' ? { hold } : {}) };
+export function residentFigure(look: ResidentLook, step: number, pose: 'idle' | 'walk' | 'work' | 'attack' | 'down', frame: number, sick = false, hold?: Hold, aim?: -1 | 1): Sprite {
+  const extra: Partial<Look> = { ...(sick ? { sick: true } : {}), ...(hold && look.age !== 'child' ? { hold } : {}), ...(aim && pose === 'attack' ? { aim } : {}) };
   const l = toLook(look, extra), f = wrap(frame, frames(RES_POSES, pose));
   const name = `res:${l.hold ?? ''}${lookKey(l)}:${pose}:${f}`;
   return figure(name, step, (a) => layers(name, resident(l, pose, f), a, { trail: resTrail(l, pose, f), arc: RES_ARC }));
 }
 
 /** 騎士でない主人公（住民の姿のまま、右手の物と左手の丸盾か松明。鍛冶場の鎧は服の上に）。 */
-export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, step: number, pose: KnPose, frame: number, armorTier = 0, sick = false): Sprite {
-  const l = toLook(look, { ...(sick ? { sick: true } : {}), ...(armorTier > 0 ? { armor: Math.min(2, armorTier) } : {}) });
+export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, step: number, pose: KnPose, frame: number, armorTier = 0, sick = false, aim?: -1 | 1): Sprite {
+  const l = toLook(look, { ...(sick ? { sick: true } : {}), ...(armorTier > 0 ? { armor: Math.min(2, armorTier) } : {}), ...(aim && pose === 'attack' ? { aim } : {}) });
   const f = wrap(frame, frames(HERO_POSES, pose)), phase = off === 'torch' ? wrap(frame, 4) : 0;
   const name = `hero:${lookKey(l)}:${off}:${weapon}:${pose}:${f}`;
   return figure(`${name}:${phase}`, step, (a) => layers(name, hero(l, off, pose, f, 1, weapon), a, {
-    tint: pose === 'hurt' ? HURT : undefined, trail: heroTrail(l, off, weapon, pose, f), arc: KNIGHT_ARC, flame: heroFlame(l, off, pose, f), phase,
+    tint: pose === 'hurt' ? HURT : undefined, trail: heroTrail(l, off, weapon, pose, f), arc: KNIGHT_ARC, flame: heroFlame(l, off, pose, f, weapon), phase,
   }));
 }
 

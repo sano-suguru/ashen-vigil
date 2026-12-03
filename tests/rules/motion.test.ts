@@ -155,17 +155,14 @@ describe('剣の弧（騎士・主人公）', () => {
     expect(knTrail('attack', 2)).toBeNull();
   });
 
-  test('主人公の弧も、手の物の先が通った所（剣は 9.6、槍は 12.6 の長さ）', async () => {
+  test('主人公の剣の弧は、打つ姿の剣先（9.6 の長さ）で終わる', async () => {
     const { heroTrail } = await import('../../src/art/stack/hero');
     const { rigHero } = await import('../../src/art/stack/resgear');
     const l = { sex: 'm', age: 'adult', job: 'gatherer', hair: 0, skin: 0, cloth: 0 } as never;
-    const b = rigHero(l, 'shield', 'attack', 1);
-    for (const [w, len] of [['sword', 9.6], ['spear', 12.6]] as const) {
-      const tr = heroTrail(l, 'shield', w, 'attack', 1)!;
-      expect(near(tr[tr.length - 1].p, tip(b.handR, b.tool, len))).toBeLessThan(0.01);
-    }
+    const b = rigHero(l, 'shield', 'attack', 1, 'sword');
+    const tr = heroTrail(l, 'shield', 'sword', 'attack', 1)!;
+    expect(near(tr[tr.length - 1].p, tip(b.handR, b.tool, 9.6))).toBeLessThan(0.01);
   });
-
   test('主人公が剣を振っても、地面の扇は出さない（当てた時の閃きだけ）', () => {
     const g = newGame();
     noRaids(g);
@@ -177,5 +174,59 @@ describe('剣の弧（騎士・主人公）', () => {
     for (let i = 0; i < 30; i++) { g.update(1 / 30, null); for (const f of g.fx) kinds.add(f.kind); }
     expect(kinds.has('impact')).toBe(true);
     expect([...kinds].some((x) => x === 'slash')).toBe(false);
+  });
+});
+
+describe('槍の突き（§38）', () => {
+  const near = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
+  const tip = (h: number[], d: number[], len: number) => { const l = Math.hypot(d[0], d[1], d[2]); return h.map((v, i) => v + (d[i] / l) * len); };
+  const watch = { sex: 'm', age: 'adult', job: 'watchman', hair: 0, skin: 0, cloth: 0 } as const;
+
+  test('見張りの突き：溜めで大きく引き、突く姿では腕を伸ばし切る。突き切った姿を少し残す', async () => {
+    const { thrustRig } = await import('../../src/art/stack/resgear');
+    const at = (f: number, aim = 0) => { const r = { handR: [0, 0, 0], handL: [0, 0, 0], tool: [0, 0, 1], crouch: 0, bob: 0, lean: 0, stride: [0, 0], lift: [0, 0] } as never as Parameters<typeof thrustRig>[0]; thrustRig(r, f, 0.9, aim); return r; };
+    const pull = at(0), hit = at(1), hold = at(2);
+    expect(hit.handR[1] - pull.handR[1]).toBeGreaterThan(8); // 前へ大きく踏み出す
+    expect(hold.handR[1]).toBeGreaterThan(pull.handR[1] + 6); // 突き切った姿のまま
+    expect(hit.handR[1]).toBeGreaterThan(hold.handR[1]);
+    // 穂先は前へ向いたまま（立てない）。
+    expect(hit.tool[1]).toBeGreaterThan(0.85);
+  });
+
+  test('低い敵へは斜め下、宙の鴉へは斜め上へ突く（当たりの決まりは変えない）', async () => {
+    const { thrustRig } = await import('../../src/art/stack/resgear');
+    const at = (aim: number) => { const r = { handR: [0, 0, 0], handL: [0, 0, 0], tool: [0, 0, 1], crouch: 0, bob: 0, lean: 0, stride: [0, 0], lift: [0, 0] } as never as Parameters<typeof thrustRig>[0]; thrustRig(r, 1, 0.9, aim); return r; };
+    expect(at(-1).tool[2]).toBeLessThan(-0.3);
+    expect(at(1).tool[2]).toBeGreaterThan(0.3);
+    expect(Math.abs(at(0).tool[2])).toBeLessThan(0.1);
+  });
+
+  test('狙う高さは、前にいるいちばん近い敵で決まる（犬・甲虫・地を這う虫は低い。舞う鴉は高い）', () => {
+    const g = newGame();
+    noRaids(g);
+    g.undead.length = 0;
+    const x = g.body.x, y = g.body.y;
+    expect(Motion.aimAt(g, x, y, 0, 40)).toBeUndefined();
+    const dog = g.spawnUndead('dog', x + 20, y, -1);
+    expect(Motion.aimAt(g, x, y, 0, 40)).toBe(-1);
+    expect(Motion.aimAt(g, x, y, Math.PI, 40)).toBeUndefined(); // 背の方の敵は見ない
+    dog.x = x + 35;
+    const z = g.spawnUndead('zombie', x + 15, y, -1);
+    expect(Motion.aimAt(g, x, y, 0, 40)).toBeUndefined();
+    z.x = x + 60;
+    const crow = g.spawnUndead('crow', x + 10, y, -1);
+    crow.fly = 8;
+    expect(Motion.aimAt(g, x, y, 0, 40)).toBe(1);
+  });
+
+  test('槍を持った主人公も、剣のように振り下ろさず突く（跡は穂先の先へ伸びる筋）', async () => {
+    const { heroTrail } = await import('../../src/art/stack/hero');
+    const { rigHero } = await import('../../src/art/stack/resgear');
+    const b = rigHero(watch as never, 'shield', 'attack', 1, 'spear');
+    expect(b.thrust).toBe(true);
+    const tr = heroTrail(watch as never, 'shield', 'spear', 'attack', 1)!;
+    const end = tr[tr.length - 1].p;
+    expect(near(end, tip(b.handR, b.tool, 12.6))).toBeGreaterThan(4); // 穂先より先まで
+    expect(end[1]).toBeGreaterThan(b.handR[1] + 12.6);
   });
 });

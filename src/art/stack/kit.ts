@@ -324,6 +324,19 @@ export function swingTrail(h0: V3, d0: V3, h1: V3, d1: V3, len: number, wMax: nu
 }
 
 /**
+ * 突きの跡（立体の座標）：穂先の先へ短く鋭く伸びる筋（槍は柄に沿ってまっすぐ動くので、弧では柄に隠れて見えない）。
+ * 穂先のすぐ前が最も太く、先へ細くなる。柄の上にも少し重ねて、穂先とつながって見えるようにする。
+ */
+export function thrustTrail(hand: V3, dir: V3, len: number): { p: V3; w: number }[] {
+  const d = norm(dir), out: { p: V3; w: number }[] = [];
+  for (let i = 0; i <= 8; i++) {
+    const t = i / 8, s = len - 5 + t * 11;
+    out.push({ p: [hand[0] + d[0] * s, hand[1] + d[1] * s, hand[2] + d[2] * s], w: 0.3 + 2.2 * Math.sin(Math.min(1, t * 1.6) * Math.PI * 0.5) * (1 - t) });
+  }
+  return out;
+}
+
+/**
  * 動きの跡（振りの軌跡など）を、画面の上の太さつきの線として焼く。立体と同じ原点・同じ 1 単位＝ppu 画素。
  * 半ば透ける一色（ドット絵の ARC_FOE と同じ色）で、縁取りはしない。
  */
