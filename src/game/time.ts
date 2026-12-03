@@ -112,17 +112,6 @@ export function darkness(c: Clock): number {
   return 1;
 }
 
-/**
- * 季節の終わりの大群の日の午後の沈み（0..1。§33 の 29）。昼の 6 割から夕暮れの始まりにかけて強まる。
- * 篝火を早く灯し、空の色を沈ませるのに使う（描画が読む）。
- */
-export function hordeGloom(c: Clock): number {
-  if (!seasonEnd(c.day)) return 0;
-  const dl = dayLen(c.day), from = dl * 0.6, to = dl - 40;
-  if (c.t >= dl + nightLen(c.day) || c.t < from) return 0;
-  return clamp((c.t - from) / (to - from), 0, 1);
-}
-
 /** 夕方（休んで進める先）。 */
 export function duskTime(day: number): number {
   return dayLen(day) - 40;

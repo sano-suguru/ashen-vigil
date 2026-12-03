@@ -17,7 +17,7 @@ import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { altarUp } from '../game/miasma';
-import { darkness, seasonOf, hordeGloom } from '../game/time';
+import { darkness, seasonOf } from '../game/time';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
 import { Post } from './post';
 import { BODY } from '../game/body';
@@ -33,6 +33,7 @@ import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef }
 import { SteadyFacing } from './facing';
 import { destinations, type MarkIcon } from '../game/marks';
 import * as Keepsakes from '../game/keepsakes';
+import { hordeEvening, hordeFires } from '../game/horde';
 import { iconCanvas } from '../ui/pixelart';
 import { wrapLines } from './wrap';
 
@@ -294,6 +295,8 @@ export class Renderer {
     this.now = ex.time;
     let dk = darkness(g.clock);
     if (g.weather === 'storm') dk = Math.min(1, dk + 0.08);
+    // 大群の日の夕暮れは、空が沈む（§33 の 29）。
+    if (hordeEvening(g) && dk > 0.01) dk = Math.min(1, dk + 0.08);
     this.frameDk = dk;
     this.frameLights = lightSources(g);
     const post = this.usingPost;
@@ -420,9 +423,6 @@ export class Renderer {
     if (w === 'rain') c = mixc(c, [0.62, 0.66, 0.72], 0.3 * (1 - dk));
     if (w === 'storm') c = mixc(c, [0.5, 0.54, 0.62], 0.4 * (1 - dk));
     if (w === 'fog') c = mixc(c, [0.78, 0.8, 0.8], 0.3 * (1 - dk));
-    // 季節の終わりの大群の日は、午後から日の色が沈む（§33 の 29）。
-    const gloom = hordeGloom(g.clock);
-    if (gloom > 0) c = mixc(c, [0.72, 0.6, 0.58], 0.28 * gloom * (1 - dk));
     return c;
   }
 
@@ -834,6 +834,12 @@ export class Renderer {
       list.push({ key, draw: () => { this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false; }, shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
     }
 
+    // 大群の日の午後から夜明けまで、門の内側に足した篝火（§33 の 29）。
+    if (hordeEvening(g)) for (const p of hordeFires(g)) {
+      if (!inView(p.x, p.y, 30)) continue;
+      list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel('brazier', 0, p.x, p.y, cam.angle, 0, 1, 1, BUILDING_SCALE), shadow: () => this.castShadow('brazier', 0, p.x, p.y, cam.angle, 0, 1, BUILDING_SCALE) });
+    }
+
     // 集落を守って倒れた騎士の剣（聖堂の前。§32）。
     for (const s of g.settlements) {
       if (s.fallen || !s.swords.length || !inView(s.x, s.y, 400)) continue;
@@ -1128,8 +1134,7 @@ export class Renderer {
     // 新しい柵の線にかかる畑：四隅に杭を打ち、縄を張る（設計書 §6）。
     if (b.type === 'farm' && b.evict) this.ropeStakes(b);
     // 篝火と見張り台の炎。
-    if ((b.type === 'brazier' || b.type === 'watchtower') && b.progress >= 1 && !b.broken && (darkness(g.clock) > 0.05 || hordeGloom(g.clock) > 0)) {
-      // 季節の終わりの大群の日は、午後から篝火を灯す（§33 の 29）。
+    if ((b.type === 'brazier' || b.type === 'watchtower') && b.progress >= 1 && !b.broken && darkness(g.clock) > 0.05) {
       this.flame(b.x, b.y, b.type === 'brazier' ? 11 : 62, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
     }
     // 傷んだ建物の体力（近くにいる時だけ）。
@@ -1833,6 +1838,8 @@ export class Renderer {
   private drawDarkness(g: Game, time: number): void {
     let dk = darkness(g.clock);
     if (g.weather === 'storm') dk = Math.min(1, dk + 0.08);
+    // 大群の日の夕暮れは、空が沈む（§33 の 29）。
+    if (hordeEvening(g) && dk > 0.01) dk = Math.min(1, dk + 0.08);
     if (dk <= 0.01) return;
     const dc = this.dctx, cam = this.cam;
     const W = this.dark.width, H = this.dark.height;

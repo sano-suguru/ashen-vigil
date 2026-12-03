@@ -116,9 +116,12 @@ describe('流れる（§26 D）', () => {
     s.knightGoneDay = g.clock.day;
     let f = Flow.run(g, 1);
     expect(f.stop?.kind).toBe('rite');
+    const first = s.knightGoneDay;
     g.life.flowDay = -99;
     f = Flow.run(g, 1);
-    expect(f.stop?.kind).not.toBe('rite');
+    // 同じ機会では二度止まらない（流れる間に別の騎士が誓って倒れれば、それは新しい機会なので止まってよい）。
+    if (f.stop?.kind === 'rite') expect(s.knightGoneDay).not.toBe(first);
+    expect(new Set(g.life.riteSeen).size).toBe(g.life.riteSeen!.length);
   });
 
   test('自分しか残っていない集落は、流れる間に落ち、主人公は近くの集落へ逃げ延びる', () => {

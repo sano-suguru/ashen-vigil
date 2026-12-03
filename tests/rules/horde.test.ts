@@ -1,131 +1,188 @@
-// 季節の終わりの大群（設計書 §33 の 13・14・29・30・36）。
-import { describe, it, expect } from 'vitest';
-import { Game } from '../../src/game/game';
-import { newGame, reload } from '../helpers/game';
-import { rollRaid, hordeMul, hordeNight, HORDE } from '../../src/game/undead';
-import { seasonEnd, seasonOf, dayLen, hordeGloom } from '../../src/game/time';
-import { hordeTalk } from '../../src/game/residents';
-import { pickLine, type LineContext } from '../../src/game/lines';
-import { Rng } from '../../src/core/rng';
+// 季節の終わりの大群（設計書 §33 の B）：季節の最後の夜に必ず大群が来て、一年の最後の夜がいちばん大きい。
+// 夜ごとの揺らぎは小さく（静かな夜・ふつう・騒がしい夜）、大群は住民の言葉と当日の午後の世界の様子で伝える。
+import { describe, expect, test } from 'vitest';
+import type { Game } from '../../src/game/game';
+import type { Settlement } from '../../src/game/types';
+import * as Undead from '../../src/game/undead';
+import * as Horde from '../../src/game/horde';
+import * as Jobs from '../../src/game/jobs';
+import * as Tips from '../../src/game/tips';
+import { resolveRaid } from '../../src/game/life';
+import { seasonEnd, seasonOf, dayLen } from '../../src/game/time';
+import * as Residents from '../../src/game/residents';
+import * as Keepsakes from '../../src/game/keepsakes';
+import { newGame, fencedOf, addAdults, teleport } from '../helpers/game';
 
-/** from 日目から数えて、条件に合う最初の日。 */
-function firstDay(from: number, ok: (d: number) => boolean): number {
-  let d = from;
-  while (!ok(d)) d++;
-  return d;
+/** 条件に合う最初の日（世界によって冬の長さが違うので、暦の関数から探す）。 */
+function dayWhere(ok: (day: number) => boolean, from = 21): number {
+  for (let d = from; d < from + 200; d++) if (ok(d)) return d;
+  throw new Error('見つからない');
 }
+/** 季節の終わりの日・季節の途中の日。 */
+const lastOf = (season: number, from = 21) => dayWhere((d) => seasonEnd(d) && seasonOf(d) === season, from);
+const midDay = (from = 21) => dayWhere((d) => !seasonEnd(d) && !seasonEnd(d + 1), from);
 
-/** 同じ日を何度も振り、大きさごとの回数と予算を数える。 */
-function rolls(g: Game, day: number, n = 400) {
-  g.clock.day = day;
-  const count: Record<string, number> = {};
-  const budgets: number[] = [];
+/** 何度も引いて、大きさごとの回数と予算の平均を数える。 */
+function rolls(g: Game, s: Settlement, n = 400): { sizes: Record<string, number>; budget: number } {
+  const sizes: Record<string, number> = {};
+  let budget = 0;
   for (let i = 0; i < n; i++) {
-    const r = rollRaid(g, g.home);
-    count[r.size] = (count[r.size] ?? 0) + 1;
-    budgets.push(r.budget);
+    const r = Undead.rollRaid(g, s);
+    sizes[r.size] = (sizes[r.size] ?? 0) + 1;
+    budget += r.budget;
   }
-  return { count, budgets };
+  return { sizes, budget: budget / n };
 }
 
-describe('季節の終わりの大群', () => {
-  it('季節の最後の夜は、必ず大群が来る。冬の終わり（年越し）がいちばん大きい', () => {
+describe('季節の終わりの大群（§33 の 13・14）', () => {
+  test('季節の最後の夜は必ず大群で、ほかの夜には大群は来ない', () => {
     const g = newGame();
-    const end = firstDay(20, (d) => seasonEnd(d) && seasonOf(d) !== 3);
-    const winterEnd = firstDay(20, (d) => seasonEnd(d) && seasonOf(d) === 3);
-    expect(hordeNight(end)).toBe(true);
-    expect(rolls(g, end).count).toEqual({ horde: 400 });
-    expect(hordeMul(g, end)).toBe(HORDE.mul);
-    expect(hordeMul(g, winterEnd)).toBe(HORDE.winter);
-    expect(HORDE.winter).toBeGreaterThan(HORDE.mul);
-    expect(hordeMul(g, end - 1)).toBe(0);
+    const s = fencedOf(g);
+    g.clock.day = midDay();
+    const plain = rolls(g, s);
+    expect(plain.sizes.horde ?? 0).toBe(0);
+    g.clock.day = lastOf(1);
+    const horde = rolls(g, s, 50);
+    expect(horde.sizes.horde).toBe(50);
+    expect(horde.budget).toBeGreaterThan(plain.budget * 1.3);
   });
 
-  it('ほかの夜は、静かな夜・ふつう・騒がしい夜の小さな揺らぎ。騒がしい夜は 15% まで', () => {
+  test('夜ごとの揺らぎは、静かな夜・ふつう・騒がしい夜だけ（前の「大きな群れ」はない）', () => {
     const g = newGame();
-    const mid = firstDay(20, (d) => !seasonEnd(d) && !seasonEnd(d + 1));
-    const { count } = rolls(g, mid, 2000);
-    expect(count.horde ?? 0).toBe(0);
-    expect(count.noisy ?? 0).toBeGreaterThan(0);
-    expect((count.noisy ?? 0) / 2000).toBeLessThan(0.19);
-    expect((count.quiet ?? 0) / 2000).toBeGreaterThan(0.14);
-    expect((count.quiet ?? 0) / 2000).toBeLessThan(0.26);
+    const s = fencedOf(g);
+    g.clock.day = midDay(31);
+    const r = rolls(g, s);
+    expect(Object.keys(r.sizes).sort()).toEqual(['normal', 'quiet', 'restless']);
   });
 
-  it('大群の前の晩と、人を失った直後には、騒がしい夜は来ない', () => {
+  test('一年の最後の夜（冬の終わり）がいちばん大きい', () => {
     const g = newGame();
-    const eve = firstDay(20, (d) => seasonEnd(d + 1));
-    expect(rolls(g, eve, 1000).count.noisy ?? 0).toBe(0);
-    const mid = firstDay(20, (d) => !seasonEnd(d) && !seasonEnd(d + 1));
-    g.home.lossDay = mid;
-    expect(rolls(g, mid, 1000).count.noisy ?? 0).toBe(0);
+    const s = fencedOf(g);
+    s.foundedDay = -100;
+    g.clock.day = lastOf(1);
+    const summer = Undead.hordeMul(g, s);
+    g.clock.day = lastOf(3);
+    expect(Undead.hordeMul(g, s)).toBeGreaterThan(summer);
   });
 
-  it('人を失った直後でも大群は来る。来なくはならず、弱まる', () => {
+  test('最初の一生の最初の大群と、開いたばかりの集落の大群は、ふつうより少し強い程度に抑える', () => {
     const g = newGame();
-    const end = firstDay(20, (d) => seasonEnd(d));
-    const full = rolls(g, end, 1).budgets[0];
-    g.home.lossDay = end - 1;
-    const r = rolls(g, end, 1);
-    expect(r.count).toEqual({ horde: 1 });
-    expect(full).toBeGreaterThan(0);
-    expect(r.budgets[0]).toBeLessThan(full);
-    expect(r.budgets[0]).toBeGreaterThan(0);
+    const s = fencedOf(g);
+    s.foundedDay = -100;
+    g.clock.day = dayWhere(seasonEnd, 1);
+    g.life.gentle = true;
+    expect(Undead.hordeMul(g, s)).toBe(Undead.HORDE.first);
+    g.life.gentle = false;
+    expect(Undead.hordeMul(g, s)).toBe(Undead.HORDE.season);
+    s.foundedDay = g.clock.day - 2;
+    expect(Undead.hordeMul(g, s)).toBe(Undead.HORDE.first);
   });
 
-  it('初めて遊ぶ人の世界では、最初の大群（5 日目）だけを抑える。二度目からはふつう', () => {
-    const g = new Game(12345, undefined, { birth: 'lottery', first: true });
-    expect(g.life.gentle).toBe(true);
-    const first = firstDay(1, (d) => seasonEnd(d));
-    const second = firstDay(first + 1, (d) => seasonEnd(d));
-    expect(first).toBe(5);
-    expect(hordeMul(g, first)).toBe(HORDE.gentle);
-    expect(hordeMul(g, second)).toBe(HORDE.mul);
-    // 保存して読み込んでも覚えている。
-    expect(reload(g).life.gentle).toBe(true);
-    // 二度目からの世界は、最初の大群もふつう。
-    const g2 = new Game(12345, undefined, { birth: 'lottery' });
-    expect(g2.life.gentle).toBeFalsy();
-    expect(hordeMul(g2, first)).toBe(HORDE.mul);
+  test('人を失った直後は、大群は来るが弱まる', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    s.foundedDay = -100;
+    g.clock.day = lastOf(1);
+    const full = Undead.hordeMul(g, s);
+    s.lossDay = g.clock.day - 1;
+    expect(Undead.hordeMul(g, s)).toBeLessThan(full);
+    expect(Undead.hordeMul(g, s)).toBeGreaterThanOrEqual(1);
+  });
+
+  test('数字で決まる大群の夜は、年代記に「季節の終わりの晩」とふつうの言葉で残る', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    // 夜襲は夜明けに決まるので、季節の終わりの日の翌日に。
+    g.clock.day = lastOf(1) + 1;
+    resolveRaid(g, s, 400, 'horde');
+    expect(g.chronicle.some((e) => e.text.includes('夏の終わりの晩、死者の群れが'))).toBe(true);
   });
 });
 
-describe('大群が来ることを、世界の中から伝える', () => {
-  it('前の日の昼は「明日の晩」、当日は「今夜」の言葉になる', () => {
+describe('大群を世界の中から伝える（§33 の 29）', () => {
+  test('前の日と当日は、住民が大群のことを話す', () => {
     const g = newGame();
-    const end = firstDay(20, (d) => seasonEnd(d) && seasonOf(d) !== 3);
-    g.clock.day = end - 1;
-    g.clock.t = 50;
-    expect(hordeTalk(g)).toEqual({ when: 'tomorrow', winter: false });
-    g.clock.day = end;
-    expect(hordeTalk(g)).toEqual({ when: 'tonight', winter: false });
-    g.clock.day = end + 1;
-    expect(hordeTalk(g)).toBeUndefined();
-    const winterEnd = firstDay(20, (d) => seasonEnd(d) && seasonOf(d) === 3);
-    g.clock.day = winterEnd;
-    expect(hordeTalk(g)?.winter).toBe(true);
+    const last = lastOf(1);
+    g.clock.day = last - 1;
+    expect(Horde.hordeLines(g)).toEqual(Horde.HORDE_LINES.eve);
+    g.clock.day = last;
+    expect(Horde.hordeLines(g)).toEqual(Horde.HORDE_LINES.day);
+    g.clock.day = midDay();
+    expect(Horde.hordeLines(g)).toEqual([]);
   });
 
-  it('住民は、大群の前の日と当日に、群れのことを話す', () => {
-    const rng = new Rng(7);
-    const base: LineContext = { job: 'farmer', age: 30, night: false, hungry: false, hurt: false, grieving: false };
-    const said = (c: LineContext) => {
-      const out = new Set<string>();
-      for (let i = 0; i < 300; i++) out.add(pickLine(rng, c));
-      return [...out];
+  test('大群の日の午後から、門の内側に篝火を足す（住民のいる集落の門ごとに）', () => {
+    const g = newGame();
+    g.clock.day = lastOf(1);
+    g.clock.t = 10;
+    expect(Horde.hordeEvening(g)).toBe(false);
+    g.clock.t = dayLen(g.clock.day) - Horde.HORDE_WARN + 1;
+    expect(Horde.hordeEvening(g)).toBe(true);
+    const gates = g.settlements.filter((s) => !s.fallen && g.rOf(s).length).reduce((n, s) => n + s.gates.length, 0);
+    expect(Horde.hordeFires(g).length).toBe(gates);
+  });
+
+  test('大群の日は、鐘つきがいつもより早く早鐘を打つ', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    const [b] = addAdults(g, s, 1);
+    b.job = 'bellringer';
+    const early = (day: number) => { g.clock.day = day; g.clock.t = dayLen(day) - 120; s.belledDay = undefined; Jobs.ringBells(g); return s.belledDay === day; };
+    expect(early(midDay())).toBe(false);
+    expect(early(lastOf(1))).toBe(true);
+  });
+
+  test('初めての大群の前の日に、住民の助言で季節の終わりの晩を教える', () => {
+    const g = newGame();
+    g.tipsSeen = [];
+    g.tipsPending = [];
+    g.clock.day = dayWhere((d) => seasonEnd(d + 1), 1);
+    g.clock.t = 30;
+    Tips.update(g, 1);
+    expect(g.tipsPending.includes('horde') || g.tipsSeen.includes('horde')).toBe(true);
+  });
+
+  test('大群の日の午後は、子どもが家に向かう（ふつうの日の同じ時刻は外にいる）', () => {
+    const g = newGame();
+    const s = g.home;
+    teleport(g, s.x, s.y + 40);
+    addAdults(g, s, 2);
+    const kid = g.makeResident(s.id, 'f', 8, 'none', 'born', s.x + 30, s.y + 60);
+    Residents.assignHomes(g, s);
+    g.residentsChanged();
+    const heads = (day: number) => {
+      g.clock.day = day;
+      g.clock.t = dayLen(day) - Horde.HORDE_WARN + 20;
+      kid.task = null; kid.inside = null;
+      Residents.update(g, 0.05);
+      const kind = (kid.task as { kind: string } | null)?.kind;
+      return kind === 'home' || kind === 'flee' || kid.inside != null;
     };
-    expect(said({ ...base, horde: { when: 'tomorrow', winter: false } })).toContain('明日の晩は、また奴らが群れて来る。');
-    expect(said({ ...base, horde: { when: 'tonight', winter: false } })).toContain('今夜は来るぞ。火を絶やすな。');
-    expect(said({ ...base, horde: { when: 'tonight', winter: true } })).toContain('今夜を越えれば、春が来る。');
-    expect(said(base)).not.toContain('今夜は来るぞ。火を絶やすな。');
+    expect(heads(midDay())).toBe(false);
+    expect(heads(lastOf(1))).toBe(true);
   });
 
-  it('大群の日は、午後から日の色が沈み始める（篝火を早く灯す）。ほかの日と朝は沈まない', () => {
-    const end = firstDay(20, (d) => seasonEnd(d));
-    const dl = dayLen(end);
-    expect(hordeGloom({ day: end, t: 20 } as never)).toBe(0);
-    expect(hordeGloom({ day: end, t: dl * 0.7 } as never)).toBeGreaterThan(0);
-    expect(hordeGloom({ day: end, t: dl - 40 } as never)).toBe(1);
-    expect(hordeGloom({ day: end - 1, t: dl * 0.7 } as never)).toBe(0);
+  test('一人ずつ戦った大群の夜も、年代記に残る', () => {
+    const g = newGame();
+    const s = g.home;
+    g.clock.day = lastOf(1) + 1;
+    s.raid = { budget: 10, spawned: 10, size: 'horde' };
+    Undead.endNight(g);
+    expect(g.chronicle.some((e) => e.text.includes(`夏の終わりの晩、死者の群れが${s.name}に押し寄せた`))).toBe(true);
+  });
+
+  test('大群の日の早鐘も、鐘で越えた夜に数える（祈りの帯が増える）', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    const [b] = addAdults(g, s, 1);
+    b.job = 'bellringer';
+    const day = lastOf(1);
+    g.clock.day = day;
+    g.clock.t = dayLen(day) - Horde.HORDE_WARN + 5;
+    Jobs.ringBells(g);
+    expect(s.duskBellDay).toBe(day);
+    g.clock.day = day + 1;
+    Keepsakes.bellNight(g, s);
+    expect(s.bellNights).toBe(1);
   });
 });

@@ -75,12 +75,6 @@ const HUNGRY = ['腹が鳴って眠れない。', '蓄えはあとどれだけ�
 const HURT = ['傷が熱い。', '司祭様に診てもらわないと。', '腕が上がらない…'];
 /** 髪が白くなった人（最期の季節。§33）。体の衰えは語らず、残りの日を思う。 */
 const GREY = ['髪が白くなった。この季節が、最後の季節になるだろう。', '若い者に、教えられることは教えておかないと。', 'あと幾つ、朝を迎えられるかね。', '思えば、短いようで長かった。'];
-/** 季節の終わりの大群の前の日・当日の言葉（§33 の 29）。決まった呼び名は作らず、ふつうの言葉で言う。 */
-const HORDE_TOMORROW = ['明日の晩は、また奴らが群れて来る。', '季節の変わり目だ。今のうちに柵を見ておかないと。', '明日の晩までに、薪を積んでおかないとな。'];
-const HORDE_TOMORROW_WINTER = ['冬の終わりの晩が来る。一年でいちばん多く来る晩だ。', '明日の晩を越えれば、春だ。越えられればな。'];
-const HORDE_TODAY = ['今夜は来るぞ。火を絶やすな。', '日が落ちる前に、皆を家に入れないと。', '季節の変わり目には、死者がざわめく。昔からそう言う。'];
-const HORDE_TODAY_WINTER = ['今夜を越えれば、春が来る。', '冬の終わりの晩だ。今夜は長くなる。'];
-const HORDE_NIGHT = ['群れが来る。持ちこたえろ。', '火を、火を絶やすな。', '朝まで、朝までだ。'];
 const GRIEF = ['あいつの分まで生きる。そう決めた。', '墓に花を。せめてそれくらいは。', '昨日まで隣にいたのに。'];
 
 const JOB_LINES: Record<Job, string[]> = {
@@ -109,8 +103,6 @@ export interface LineContext {
   grieving: boolean;
   /** 髪が白くなっているか（最期の季節。§33）。 */
   grey?: boolean;
-  /** 季節の終わりの大群が明日の晩か今夜か（§33 の 29）。winter は冬の終わり（年越し）の晩。 */
-  horde?: { when: 'tomorrow' | 'tonight'; winter: boolean };
   /** その集落ならではの言葉（土地・性格・近くの歴史。設計書 §17）。 */
   local?: string[];
   /** 話し手の集落に騎士がいるか（主人公が誓っていれば主人公も数える）。 */
@@ -140,12 +132,7 @@ function usable(list: string[], c: LineContext): string[] {
 }
 
 export function pickLine(rng: Rng, c: LineContext): string {
-  if (c.night) return rng.pick(c.horde?.when === 'tonight' && rng.chance(0.6) ? HORDE_NIGHT : COMMON_NIGHT);
-  if (c.horde && rng.chance(c.horde.when === 'tonight' ? 0.6 : 0.4)) {
-    const today = c.horde.when === 'tonight';
-    const winter = c.horde.winter && rng.chance(0.5);
-    return rng.pick(today ? (winter ? HORDE_TODAY_WINTER : HORDE_TODAY) : (winter ? HORDE_TOMORROW_WINTER : HORDE_TOMORROW));
-  }
+  if (c.night) return rng.pick(COMMON_NIGHT);
   if (c.hurt && rng.chance(0.6)) return rng.pick(HURT);
   if (c.hungry && rng.chance(0.6)) return rng.pick(HUNGRY);
   if (c.grieving && rng.chance(0.5)) return rng.pick(GRIEF);

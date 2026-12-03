@@ -10,10 +10,10 @@ import * as Gate from './gate';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { chooseConstruction, repairCost } from './village';
 import { chapelOf } from './settlement';
-import { dayLen, seasonOf, seasonDays, seasonEnd } from './time';
+import { dayLen, seasonOf, seasonDays } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
-import { pickLine, JOB_NAMES, personLabel, type LineContext } from './lines';
+import { pickLine, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor } from './undead';
 import { RING_R, OLD_AGE_MIN, OLD_AGE_MAX } from './constants';
 import { ringLv, ringR, wallLv } from './ring';
@@ -32,6 +32,7 @@ import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
+import { hordeEvening, hordeLines } from './horde';
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -266,14 +267,11 @@ export function say(_g: Game, r: Resident, text: string): void {
 
 // ---- 毎 tick ----
 
-/** 大群の日に、子どもが家に入り始める時刻（昼の長さに対する割合）。 */
-const HORDE_AFTERNOON = 0.6;
-
 export function update(g: Game, dt: number): void {
   const dl = dayLen(g.clock.day);
   const evening = !g.night && g.clock.t > dl - 35;
-  // 季節の終わりの大群の日は、午後から子どもを家に入れ、見張りは早めに持ち場へ、大人も早めに籠もる（§33 の 29）。
-  const horde = !g.night && seasonEnd(g.clock.day);
+  // 大群の日の午後（子どもを家に入れる。§33 の 29）。繰り返しの前に一度だけ見る。
+  const hordeEve = hordeEvening(g);
   const hero = g.heroRid;
   for (const r of g.residents) {
     if (!r.alive || r.trip || r.sid < 0 || r.id === hero || !g.detailed.has(r.sid)) continue;
@@ -300,9 +298,8 @@ export function update(g: Game, dt: number): void {
       if (near && !busy) say(g, r, lineFor(g, r));
     }
 
-    // 鐘つきが鐘を鳴らした集落では、皆が早めに籠もる（§26 G）。
-    const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70)
-      || (horde && g.clock.t > (r.age < 15 ? dl * HORDE_AFTERNOON : r.job === 'watchman' ? dl - 100 : dl - 70));
+    // 鐘つきが鐘を鳴らした集落では、皆が早めに籠もる（§26 G）。大群の日は、午後のうちに子どもを家に入れる（§33 の 29）。
+    const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70) || (r.age < 15 && hordeEve);
     if (r.job === 'watchman' && r.age >= 15) {
       if (watchman(g, r, dt, ev)) continue;
     }
@@ -320,6 +317,9 @@ export function lineFor(g: Game, r: Resident): string {
   // 人狼の兆し：呪われた本人のつぶやきと、泥だらけで戻った者・内から破られた戸の噂（設計書 §28）。
   const wolf = Werewolf.lineFor(g, r);
   if (wolf) return wolf;
+  // 季節の終わりの大群：前の日と当日は、皆がそれを話す（§33 の 29）。
+  const horde = hordeLines(g);
+  if (horde.length && g.rng.chance(0.5)) return pickFresh(g, horde) ?? g.rng.pick(horde);
   if (!g.night && g.rng.chance(0.4)) {
     const mem = pickFresh(g, memoryLines(g, sOf(g, r), r));
     if (mem) return mem;
@@ -331,20 +331,12 @@ export function lineFor(g: Game, r: Resident): string {
   const line = pickLine(g.rng, {
     job: r.job, age: r.age, night: g.night, hungry: r.satiety < 30, hurt: r.hp < 50,
     grieving: r.record.some((n) => n.day >= g.clock.day - 2 && n.text.includes('亡くした')),
-    local: localLines(g, s), knightHere, hero, grey: r.greyDay != null, horde: hordeTalk(g),
+    local: localLines(g, s), knightHere, hero, grey: r.greyDay != null,
   });
   if (g.lineBag.includes(line)) return pickLine(g.rng, { job: r.job, age: r.age, night: g.night, hungry: false, hurt: false, grieving: false, knightHere, hero });
   g.lineBag.push(line);
   if (g.lineBag.length > 24) g.lineBag.shift();
   return line;
-}
-
-/** 季節の終わりの大群が明日の晩か今夜か（住民の言葉に使う。§33 の 29）。 */
-export function hordeTalk(g: Game): LineContext['horde'] {
-  const d = g.clock.day;
-  if (seasonEnd(d)) return { when: 'tonight', winter: seasonOf(d) === 3 };
-  if (!g.night && seasonEnd(d + 1)) return { when: 'tomorrow', winter: seasonOf(d + 1) === 3 };
-  return undefined;
 }
 
 /** 昼に腹が減っていれば、集落の蓄えから食べる（遠くの集落の住民と、NPC の騎士）。 */
@@ -1231,6 +1223,41 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     faceToward(r, post.x + dx, post.y + dy);
   }
   return true;
+}
+
+/**
+ * 世界の一日目の朝の様子（設計書 §6）。全員が同じ点から一斉に歩き出さないよう、始まる前の夜の続きとして置く。
+ *   - 一日目に開かれた集落（逃れてきた生き残り）：一夜を越した家・聖堂の中から始まり、朝の出る時刻のずれで少しずつ外へ出る。
+ *   - それより前からある集落：暮らしはもう回っている。昼の仕事を決め、その持ち場に着いたところから始まる。夜番は眠っている。
+ * 主人公と騎士は除く（主人公は生まれの場所に、騎士は体が動く）。
+ */
+export function openingScene(g: Game): void {
+  const hero = g.heroRid;
+  for (const s of g.settlements) {
+    if (s.fallen) continue;
+    const settled = s.foundedDay < g.clock.day;
+    for (const r of g.rOf(s)) {
+      if (r.id === hero || r.job === 'knight' || r.inside != null) continue;
+      if (!settled || (r.job === 'watchman' && r.age >= 15)) {
+        const b = shelterOf(g, r, s);
+        if (b) enter(g, r, b);
+        continue;
+      }
+      pickDayTask(g, r);
+      const t = r.task;
+      if (!t) continue;
+      let { x, y } = t;
+      // 狩りは、獲物の上ではなく、少し手前で忍び寄っているところから。
+      if (t.kind === 'hunt') {
+        const d = dist(x, y, s.x, s.y);
+        if (d > 1) { const k = Math.min(1, 50 / d); x += (s.x - x) * k; y += (s.y - y) * k; }
+      }
+      const p = standPoint(g, x, y);
+      r.x = p.x;
+      r.y = p.y;
+      r.moving = false;
+    }
+  }
 }
 
 export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: number } {

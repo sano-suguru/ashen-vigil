@@ -148,6 +148,8 @@ export interface LifeState {
   peers: number[];
   /** 主人公の一生が始まった日（乗り移った日）。 */
   since: number;
+  /** 初めて遊ぶ人の、穏やかな最初の一生で始まった世界か（最初の季節の大群を抑える。§33 の 30）。 */
+  gentle?: boolean;
   /** 騎士の主人公が、誓った集落を遠く離れて過ごした夜（その夜の日。§29）。 */
   awayNight?: number;
   /** 誓いの機会で止めた（集落と、騎士がいなくなった日）。 */
@@ -158,8 +160,6 @@ export interface LifeState {
   proposal?: number;
   /** 老いの最期の日（この日の夕暮れに息を引き取る）。 */
   lastDay?: number;
-  /** 初めて遊ぶ人の世界か（最初の季節の終わりの大群を抑える。§33 の 30）。 */
-  gentle?: boolean;
   /** 珍しい経歴が、この世界で何人に出たか。 */
   titles?: Record<string, number>;
   /** 振り返りで経歴を数え終えた人。 */
@@ -302,9 +302,9 @@ export class Game {
     this.piles = this.world.piles.map((p) => p.iron ?? IRON_PER_PILE);
     this.cacheOpen = this.world.caches.map(() => false);
     this.siteState = this.world.sites.map(() => ({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 }));
-    if (save) this.load(save);
+    // 新しい世界は setupNew の中で歩ける升目を作り終えている（一日目の朝の置き方に要る）。
+    if (save) { this.load(save); this.navDirty = true; }
     else this.setupNew(opts);
-    this.navDirty = true;
     Life.updateDetail(this, true);
   }
 
@@ -325,7 +325,6 @@ export class Game {
       return;
     }
     Birth.beginWorld(this, birth, !!opts.first);
-    if (opts.first) this.life.gentle = true;
   }
 
   // ---- 集落・建物・住民の引き方 ----
@@ -409,6 +408,10 @@ export class Game {
     Miasma.initAll(this);
     Miasma.placeBones(this);
     Funeral.updateBlight(this, false);
+    // 一日目の朝の様子（設計書 §6）。立てる場所を正しく見るため、先に歩ける升目を作っておく。
+    Village.rebuildNav(this);
+    this.navDirty = false;
+    Residents.openingScene(this);
     Records.arriveFromPast(this);
   }
 

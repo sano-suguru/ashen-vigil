@@ -27,7 +27,7 @@ const TIPS: Record<TipId, TipDef> = {
     // 騎士でない主人公には、家に籠もることを教える（§26）。騎士は夜に籠もらず守りに立つ（§29）。
     lines: (g) => commoner(g)
       ? ['日が傾いてきた。', '夜になれば、墓所や廃村から死者が来る。', '外にいたら、食われるぞ。', '家に戻って、戸を閉ざすんだ。']
-      : ['日が傾いてきた。', '騎士様は、夜も門に立つ誓いだ。', '夕方の見張りの言葉を聞いておけ。', '今夜が静かか、騒がしいか分かる。'],
+      : ['日が傾いてきた。', '騎士様は、夜も門に立つ誓いだ。', '夕方の見張りの言葉を聞いておけ。', '今夜が静かか、群れが来るか分かる。'],
     note: (g) => (commoner(g) ? '（夜、自分の家を F で調べる：戸を閉ざして朝を待つ）' : ''),
     still: (g) => !g.night,
   },
@@ -66,17 +66,12 @@ const TIPS: Record<TipId, TipDef> = {
     note: '（届け先の上に、運んでいる物の絵が浮かぶ）',
     still: (g) => carrying(g) && !g.home.fallen,
   },
-  // 季節の終わりの大群（§33 の 29）：画面上部の印の意味を、初めての時だけ住民が教える。
+  // 季節の終わりの大群（§33 の 29）：初めての大群の前の日か当日に、暦の印の意味と一緒に一度だけ。
   horde: {
     prefer: 'watchman',
-    lines: (g) => [
-      seasonEnd(g.clock.day) ? '今夜は季節の変わり目だ。' : '明日の晩は季節の変わり目だ。',
-      '季節の終わりの晩には、死者が群れて来る。',
-      '冬の終わりの晩が、いちばん多い。',
-      '柵を直して、火を絶やさないことだ。',
-    ],
-    note: '（画面上部の印は季節の日。最後の菱形の日の夜に、群れが来る）',
-    still: (g) => !g.night && (seasonEnd(g.clock.day) || seasonEnd(g.clock.day + 1)),
+    lines: ['季節の変わり目を、覚えておきな。', '季節の最後の晩には、', '死者が群れで来る。毎季節、必ずだ。', 'それまでに柵を直し、薪と薬草を蓄えておけ。'],
+    note: '（画面上部の印は季節の日。最後の赤い菱形が、季節の終わりの晩）',
+    still: (g) => !g.night,
   },
   // 第6段階（§26）。
   work: {
@@ -140,8 +135,8 @@ function detect(g: Game): void {
   const home = g.settlement(g.homeSid);
   // 最初の夕方（主人公の集落の夕方の 35 秒）。
   if (!g.night && g.clock.t > dayLen(g.clock.day) - 35) want(g, 'dusk');
-  // 初めての季節の終わりの大群の、前の日か当日の昼。
-  if (!g.night && g.clock.t > 30 && (seasonEnd(g.clock.day) || seasonEnd(g.clock.day + 1))) want(g, 'horde');
+  // 初めての大群の前の日か当日（昼のうち）。
+  if (!g.night && (seasonEnd(g.clock.day) || seasonEnd(g.clock.day + 1))) want(g, 'horde');
   // 最初の亡骸（主人公の集落か、主人公の近く）。
   if (g.corpses.some((c) => !c.knight && (c.sid === g.homeSid || dist(c.x, c.y, k.x, k.y) < 400))) want(g, 'corpse');
   // 初めての感染（主人公の集落の住民）。
