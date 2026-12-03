@@ -9,7 +9,8 @@ import { cellCenter, wallBetween as wallBetween_ } from '../world/nav';
 /** 毎コマ一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
 const perchOf = perchOf_;
-import { isStanding, isWall, BUILD_DEFS, bodyDist } from './buildings';
+import { passableNow } from './gate';
+import { isStanding, isWall, isGate, BUILD_DEFS, bodyDist } from './buildings';
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
 import { hurtBody } from './body';
@@ -176,11 +177,14 @@ function moveUndead(g: Game, u: Undead, dx: number, dy: number): boolean {
 }
 
 /** 道を塞いでいる壁（なければ null）。 */
-function blockingWall(g: Game, x: number, y: number): Building | null {
+export function blockingWall(g: Game, x: number, y: number): Building | null {
   const k = g.world.cellOf(x, y);
   const v = g.world.nav[k];
   if (v !== N_WALL && v !== N_GATE) return null;
-  return g.building(g.world.navOwner[k]) ?? null;
+  const b = g.building(g.world.navOwner[k]);
+  // 開いた門の両脇の門柱に突き当たっても、門はかじらない（戸から入れる）。
+  if (b && v === N_WALL && isGate(b.type) && passableNow(g, b)) return null;
+  return b ?? null;
 }
 
 /** 流れ場の窓の半径（襲いに来る場所の遠さより少し広く）。 */

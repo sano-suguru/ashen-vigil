@@ -85,7 +85,8 @@ export function bodyDist(b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'd' | 'var
 export function isWall(t: BuildingType): boolean {
   return t === 'palisade' || t === 'palisade_gate' || t === 'stonewall' || t === 'stonewall_gate';
 }
-export function isGate(t: BuildingType): boolean {
+export type GateType = 'palisade_gate' | 'stonewall_gate';
+export function isGate(t: BuildingType): t is GateType {
   return t === 'palisade_gate' || t === 'stonewall_gate';
 }
 export function isDone(b: Building): boolean {
