@@ -4,7 +4,8 @@ import { World } from '../../src/world/world';
 import { TRAITS, type TraitId } from '../../src/world/traits';
 import { BIOME_NAMES, B_FARM, B_FOREST, B_SWAMP, B_HIGH, type Biome } from '../../src/world/terrain';
 import { SPECIALS, type SpecialId } from '../../src/world/specials';
-import { findPath } from '../../src/world/nav';
+import { findPath, standCell, cellCenter, sameLand } from '../../src/world/nav';
+import { RING_R } from '../../src/game/constants';
 import type { Site } from '../../src/game/types';
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -125,6 +126,38 @@ describe.each(SEEDS)('種 %i', (sd) => {
       if (!p) unreachable.push('name' in t ? (t as Site).name : '集落');
     }
     expect(unreachable).toEqual([]);
+  });
+
+  test('道の上に木が生えていない（幹は誰もすり抜けないので、道を塞ぐ。§31「絵と升目」）', () => {
+    const w = world(sd);
+    const roads = (w as unknown as { roads: { x: number; y: number }[][] }).roads;
+    const on = new Set<number>();
+    for (const rd of roads)
+      for (let i = 0; i + 1 < rd.length; i++) {
+        const a = rd[i], b = rd[i + 1], n = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / 4);
+        for (let j = 0; j <= n; j++) {
+          const k = w.cellOf(a.x + ((b.x - a.x) * j) / n, a.y + ((b.y - a.y) * j) / n);
+          const p = w.propCell[k] >= 0 ? w.props[w.propCell[k]] : null;
+          if (p && p.kind === 'tree') on.add(w.propCell[k]);
+        }
+      }
+    expect([...on].map((i) => `${w.props[i].x | 0},${w.props[i].y | 0}`)).toEqual([]);
+  });
+
+  test('最初の集落のまわりの木と岩は、そばに立てて、集落から歩いて行ける', () => {
+    const w = world(sd);
+    for (const st of w.starts) {
+      let ok = 0, bad = 0;
+      for (const p of w.props) {
+        if ((p.kind !== 'tree' && p.kind !== 'rock') || p.hidden || Math.abs(p.x - st.x) > 460 || Math.abs(p.y - st.y) > 460) continue;
+        const k = standCell(w, p.x, p.y);
+        const c = k >= 0 ? cellCenter(k) : null;
+        if (c && Math.hypot(c.x - p.x, c.y - p.y) <= p.r + 16 && sameLand(w, c.x, c.y, st.x, st.y + RING_R + 20)) ok++;
+        else bad++;
+      }
+      expect(ok).toBeGreaterThan(20);
+      expect(bad / (ok + bad)).toBeLessThan(0.05);
+    }
   });
 });
 

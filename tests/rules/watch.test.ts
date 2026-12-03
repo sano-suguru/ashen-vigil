@@ -10,6 +10,7 @@ import { damageBuilding } from '../../src/game/village';
 import * as Watch from '../../src/game/watch';
 import * as Residents from '../../src/game/residents';
 import { dayLen } from '../../src/game/time';
+import { GRID_W } from '../../src/game/constants';
 import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
 
 /** 主人公のそばの（住民を一人ずつ動かす）柵の村。大人を足し（五人目からは見張りが混じる）、夜の襲撃は止める。 */
@@ -379,6 +380,35 @@ describe('大工の継ぎはぎと、夜番の朝（§36）', () => {
     run(g, 20);
     expect(b.hp).toBeGreaterThan(hp0);
     expect(s.stock.wood).toBeLessThan(50);
+  });
+
+  test('内側の立つ所へ着けない柵（家と柵の間の隙間など）は、諦めたらその夜はほかの柵を直す', () => {
+    // 以前は着けない柵へ一晩じゅう向かい直し、12 秒ごとに諦め続けた。
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const r = g.rOf(s).find((o) => o.job === 'carpenter' && Watch.canWatch(g, o))!;
+    setDuty(g, s, [r]);
+    s.stock.wood = 50;
+    const post = Watch.postOf(g, s, r);
+    const fences = g.bOf(s).filter((b) => isWall(b.type) && !isGate(b.type) && b.progress >= 1 && !b.broken)
+      .sort((a, b) => Math.hypot(a.x - post.x, a.y - post.y) - Math.hypot(b.x - post.x, b.y - post.y));
+    const a = fences[0], b = fences.find((o) => Math.hypot(o.x - a.x, o.y - a.y) > 80)!;
+    a.hp = a.maxHp * 0.3;
+    b.hp = b.maxHp * 0.3;
+    // a の内側の立つ所を、建物の升目の囲いで閉じる（囲いの中は空いているが、外からは入れない）。
+    const w = g.world, c = side(s, a, -14), k0 = w.cellOf(c.x, c.y), gx = k0 % GRID_W, gy = (k0 / GRID_W) | 0;
+    for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) {
+      const k = gx + x + (gy + y) * GRID_W;
+      if (Math.max(Math.abs(x), Math.abs(y)) === 3) w.nav[k] = 2;
+      else if (w.nav[k] !== 0 && w.navOwner[k] < 0) w.nav[k] = 0;
+    }
+    w.navVersion++;
+    const p = side(s, a, -60);
+    r.x = p.x; r.y = p.y;
+    const hp0 = b.hp;
+    run(g, 60, { until: () => b.hp > hp0 });
+    expect(b.hp, 'ほかの柵を直した').toBeGreaterThan(hp0);
   });
 
   test('壊れ切った柵は、夜には直さない', () => {

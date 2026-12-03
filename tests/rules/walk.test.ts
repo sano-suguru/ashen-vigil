@@ -4,9 +4,10 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident, Task } from '../../src/game/types';
 import { GRID_W, CELL } from '../../src/game/constants';
-import { residentPassable, standCell, N_BUILDING } from '../../src/world/nav';
+import { residentPassable, standCell, cellCenter, N_BUILDING } from '../../src/world/nav';
 import { isStanding } from '../../src/game/buildings';
 import * as Residents from '../../src/game/residents';
+import * as Village from '../../src/game/village';
 import { newGame, teleport, toDay, standSpot, fieldSpot, STEP } from '../helpers/game';
 
 /** 主人公でない、集落の大人を一人。外に出して、腹を満たしておく。 */
@@ -17,18 +18,27 @@ function someone(g: Game): Resident {
   return r;
 }
 
-/** 野で、まわり（半径 rad 格子）がすべて人の通れる格子の、真ん中の格子。 */
+/**
+ * 野で、まわり（半径 rad 格子）がすべて人の通れる格子の、真ん中の格子。木や岩は誰も通れないので、
+ * 木と岩のほかは開けた所を探し、そこの木と岩を片付ける。
+ */
 function openCell(g: Game, rad = 14): { gx: number; gy: number } {
   const w = g.world;
   const f = fieldSpot(g, g.home, 700);
   const fx = Math.floor(f.x / CELL), fy = Math.floor(f.y / CELL);
+  const open = (k: number) => residentPassable(w, k) || (w.navOwner[k] < 0 && w.propCell[k] >= 0 && ['tree', 'rock'].includes(w.props[w.propCell[k]].kind));
   for (let r = 0; r < 60; r++)
     for (let dy = -r; dy <= r; dy++)
       for (let dx = -r; dx <= r; dx++) {
         const gx = fx + dx, gy = fy + dy;
         let ok = true;
-        for (let y = -rad; y <= rad && ok; y++) for (let x = -rad; x <= rad && ok; x++) ok = residentPassable(w, gx + x + (gy + y) * GRID_W);
-        if (ok) return { gx, gy };
+        for (let y = -rad; y <= rad && ok; y++) for (let x = -rad; x <= rad && ok; x++) ok = open(gx + x + (gy + y) * GRID_W);
+        if (!ok) continue;
+        const cx = gx * CELL, cy = gy * CELL, m = (rad + 2) * CELL;
+        for (const p of w.props) if ((p.kind === 'tree' || p.kind === 'rock') && Math.abs(p.x - cx) < m && Math.abs(p.y - cy) < m) p.hidden = true;
+        w.rebuildBaseNav();
+        Village.rebuildNav(g);
+        return { gx, gy };
       }
   throw new Error('開けた野が見つからない');
 }
@@ -269,5 +279,153 @@ describe('人の歩き方（§31）', () => {
       if (task.phase === 0) { steps++; expect(task.paid, '着く前は払わない').toBeFalsy(); }
     }
     expect(steps).toBeGreaterThan(0);
+  });
+});
+
+describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
+  /** 木を一本立てて、歩ける升目を作り直す。物の番号を返す。 */
+  function addTree(g: Game, x: number, y: number): number {
+    g.world.props.push({ kind: 'tree', variant: 0, x, y, r: 4, amount: 3 });
+    g.world.rebuildBaseNav();
+    Village.rebuildNav(g);
+    return g.world.props.length - 1;
+  }
+
+  test('住民は木の並びをすり抜けず、回り込んで向こうへ着く', () => {
+    // 以前は、住民だけが木・岩・廃墟などの物の間をすり抜けていた（主人公・アンデッド・獣は当たる）。
+    const g = newGame();
+    const { gx, gy } = openCell(g, 20);
+    const c = at(gx, gy);
+    for (let y = -48; y <= 48; y += 6) addTree(g, c.x, c.y + y);
+    expect(residentPassable(g.world, g.world.cellOf(c.x, c.y)), '幹の升目は住民も通れない').toBe(false);
+    const r = someone(g);
+    const from = at(gx - 4, gy);
+    r.x = from.x; r.y = from.y;
+    const goal = at(gx + 4, gy);
+    Residents.setTask(g, r, 'wander', goal.x, goal.y);
+    const res = walkFor(g, r, goal.x, goal.y, 20);
+    expect(res.passedWall, '木をすり抜けない').toBe(false);
+    expect(res.end).toBe('arrived');
+  });
+
+  test('木を切る人は、手前が塞がっていれば、幹のそばの空いた側に立って切る', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g, 20);
+    const c = at(gx, gy);
+    // 左右と手前（南）に木。切る木の向こう（北）だけが空いている。
+    const i = addTree(g, c.x, c.y);
+    for (const [dx, dy] of [[-14, 0], [14, 0], [0, 14], [-14, 14], [14, 14]]) addTree(g, c.x + dx, c.y + dy);
+    const spot = Residents.gatherSpot(g, i)!;
+    expect(spot, '立つ所がある').not.toBeNull();
+    expect(Residents.canStand(g, spot.x, spot.y)).toBe(true);
+    expect(spot.y, '空いた北側に立つ').toBeLessThan(c.y);
+    expect(Math.hypot(spot.x - c.x, spot.y - c.y), '斧の届く所').toBeLessThan(4 + 12 + 0.01);
+    const r = someone(g);
+    const from = at(gx - 6, gy - 6);
+    r.x = from.x; r.y = from.y;
+    r.carrying = null as Resident['carrying'];
+    const task = Residents.setTask(g, r, 'chop', spot.x, spot.y, i);
+    let passedWall = false, worked = false;
+    for (let t = 0; t < 30 && r.task === task && !r.carrying; t += STEP) {
+      r.satiety = 100;
+      g.update(STEP, null);
+      if (!residentPassable(g.world, g.world.cellOf(r.x, r.y))) passedWall = true;
+      if (task.phase === 1) worked = true;
+    }
+    expect(passedWall, '木をすり抜けない').toBe(false);
+    expect(worked, '切り始めた').toBe(true);
+    expect(r.carrying?.res).toBe('wood');
+  });
+
+  test('木の幹に掛かって倒れた獲物は、そばの立てる所から拾う（届かずに諦め続けない）', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g, 20);
+    const c = at(gx, gy);
+    addTree(g, c.x, c.y);
+    // 獲物は幹の升目の下の端に倒れている。一番近い立てる升目（上）からは、幹の升目をまたいで 6 より遠い。
+    const w = g.world;
+    const an = { id: g.id(), kind: 'rabbit' as const, x: c.x + 5, y: c.y + 3.5, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    g.animals.push(an);
+    expect(residentPassable(w, w.cellOf(an.x, an.y))).toBe(false);
+    const k = standCell(w, an.x, an.y);
+    expect(Math.abs(cellCenter(k).y - an.y), '立つ升目から 6 より遠い').toBeGreaterThan(6);
+    const r = someone(g);
+    const from = at(gx + 1, gy - 6);
+    r.x = from.x; r.y = from.y;
+    r.carrying = null as Resident['carrying'];
+    const task = Residents.setTask(g, r, 'hunt', an.x, an.y, an.id);
+    for (let t = 0; t < 20 && r.task === task && !r.carrying; t += STEP) {
+      r.satiety = 100;
+      g.update(STEP, null);
+    }
+    expect(r.carrying?.res).toBe('food');
+  });
+
+  test('切り株は、建物（建てかけ・畑も）の上・柵の輪の内・人の立つ所では生え直さない（野の切り株は生え直す）', () => {
+    const g = newGame();
+    const w = g.world;
+    const { gx, gy } = openCell(g, 24);
+    const c = at(gx, gy);
+    const blocked: number[] = [], field: number[] = [];
+    const stump = (x: number, y: number, list: number[]) => { w.props.push({ kind: 'stump', variant: 0, x, y, r: 4, amount: 0 }); list.push(w.props.length - 1); };
+    // 建てかけの畑（歩ける建物で、歩ける升目の上では建物の印がない）。
+    const farm = g.addBuilding(g.home, 'farm', c.x - 60, c.y - 60, 0, false);
+    expect(farm.progress).toBeLessThan(1);
+    // 人が立っている所。
+    const r = someone(g);
+    r.x = c.x + 60; r.y = c.y - 60;
+    for (let i = 0; i < 20; i++) {
+      stump(farm.x + (i % 5) * 3 - 6, farm.y + ((i / 5) | 0) * 3 - 6, blocked);
+      stump(g.home.x + (i % 5) * 20 - 40, g.home.y + 60 + ((i / 5) | 0) * 20, blocked); // 柵の輪の内
+      stump(r.x + (i % 3) - 1, r.y + ((i / 3) | 0) % 3 - 1, blocked);
+      stump(c.x + (i % 5) * 14 - 28, c.y + 40 + ((i / 5) | 0) * 14, field);
+    }
+    for (let d = 0; d < 30; d++) {
+      r.x = c.x + 60; r.y = c.y - 60;
+      Residents.onDawn(g);
+    }
+    expect(field.some((i) => w.props[i].kind === 'tree'), '野の切り株は生え直す').toBe(true);
+    expect(blocked.filter((i) => w.props[i].kind === 'tree').map((i) => `${w.props[i].x | 0},${w.props[i].y | 0}`), '生え直さない').toEqual([]);
+  });
+
+  test('拾える所に立てない倒れた獲物（深い水の中など）は、拾いに行かない', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g, 20);
+    const c = at(gx, gy);
+    // 獲物のまわり 5 升を、誰も立てない所にする。
+    const w = g.world;
+    for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) { const k = gx + x + (gy + y) * GRID_W; w.baseNav[k] = 1; w.nav[k] = 1; }
+    w.baseVersion++;
+    w.navVersion++;
+    const an = { id: g.id(), kind: 'rabbit' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    g.animals.push(an);
+    const r = someone(g);
+    const from = at(gx + 9, gy);
+    r.x = from.x; r.y = from.y;
+    const task = Residents.setTask(g, r, 'hunt', an.x, an.y, an.id);
+    let t = 0;
+    for (; t < 5 && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(r.task, 'すぐに諦める（12 秒歩き続けない）').not.toBe(task);
+  });
+
+  test('まわりをすべて木に囲まれた木は、立つ所がないので採りに行かない', () => {
+    const g = newGame();
+    const { gx, gy } = openCell(g, 20);
+    const c = at(gx, gy);
+    // 14 ずつ（木どうしの一番狭い間）の 3×3 に並べると、真ん中の木のまわりの升目はすべて幹で塞がる。
+    let mid = -1;
+    for (let dy = -14; dy <= 14; dy += 14) for (let dx = -14; dx <= 14; dx += 14) {
+      const i = addTree(g, c.x + dx, c.y + dy);
+      if (!dx && !dy) mid = i;
+    }
+    expect(Residents.gatherSpot(g, mid)).toBeNull();
+    // 角の木は外側から切れる。
+    expect(Residents.gatherSpot(g, mid - 4)).not.toBeNull();
   });
 });

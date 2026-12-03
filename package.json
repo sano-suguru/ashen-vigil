@@ -26,6 +26,7 @@
     "sim:variety": "node tools/sim/run.mjs --variety",
     "sim:infection": "node tools/sim/run.mjs --infection",
     "sim:lives": "node tools/sim/run.mjs --lives",
+    "sim:walk": "node tools/sim/run.mjs --walk",
     "gen:footprints": "node tools/sim/run.mjs --footprints",
     "bench:world": "node tools/sim/bench-world.mjs"
   },
