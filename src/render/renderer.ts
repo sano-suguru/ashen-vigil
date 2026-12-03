@@ -923,13 +923,12 @@ export class Renderer {
     if (alpha < 1) ctx.globalAlpha = 1;
   }
 
-  /** 面の向きの絵に、物の形を同じ所へ描く（場面に描く時だけ。上に重なった物の向きで上書きされる）。 */
+  /** 面の向きの絵に、物の形を同じ所へ描く（場面に描く時だけ。上に重なった物の向きで上書きされる）。
+   * 向きは透けぐあいで混ぜない。混ぜると下の向きとの間の、どちらでもない向きになり、人物の目印（post.ts の isFigure）も外れて、
+   * 避けている間の主人公（0.7）に日と月の光がかかり縁の光が消える。半分より濃ければ物の向き、薄ければ下の向きのまま。 */
   private drawNormal(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha = 1): void {
-    if (!this.normalsOn || this.ctx !== this.sctx) return;
-    const n = this.nctx;
-    if (alpha < 1) n.globalAlpha = alpha;
-    n.drawImage(src, dx, dy, dw, dh);
-    if (alpha < 1) n.globalAlpha = 1;
+    if (!this.normalsOn || this.ctx !== this.sctx || alpha < 0.5) return;
+    this.nctx.drawImage(src, dx, dy, dw, dh);
   }
 
   /** 人物の面の向きの絵：姿の形を、手前やや上を向いた向きで塗る（灯りが手前にあれば照らされ、奥にあれば影になる）。 */
@@ -955,6 +954,11 @@ export class Renderer {
     const ox = Math.floor(dx), oy = Math.floor(dy);
     const W = Math.ceil(dx + dw) - ox, H = Math.ceil(dy + dh) - oy;
     if (W <= 0 || H <= 0) return;
+    // 面の向きの絵（clear）は混ぜない（drawNormal と同じ）：薄い物は描かず、濃い物は透けぐあいなしで描き、穴の縁もぼかさない。
+    if (clear) {
+      if (alpha < 0.5) return;
+      alpha = 1;
+    }
     const cv = (this.holeCv ??= document.createElement('canvas'));
     if (cv.width < W || cv.height < H) {
       cv.width = Math.max(cv.width, W);
@@ -969,10 +973,10 @@ export class Renderer {
     c.globalCompositeOperation = 'destination-out';
     const hx = h.x - ox, hy = h.y - oy;
     const grad = c.createRadialGradient(hx, hy, 0, hx, hy, h.r);
-    // clear なら穴の中をすっかり抜く（面の向きの絵に使う）。
+    // clear なら穴の中をすっかり抜き、縁で切る（面の向きの絵に使う）。
     grad.addColorStop(0, clear ? 'rgba(0,0,0,1)' : 'rgba(0,0,0,0.75)');
     grad.addColorStop(clear ? 0.8 : 0.55, clear ? 'rgba(0,0,0,1)' : 'rgba(0,0,0,0.75)');
-    grad.addColorStop(1, 'rgba(0,0,0,0)');
+    grad.addColorStop(clear ? 0.8 : 1, 'rgba(0,0,0,0)');
     c.fillStyle = grad;
     c.fillRect(hx - h.r, hy - h.r, h.r * 2, h.r * 2);
     c.globalCompositeOperation = 'source-over';
