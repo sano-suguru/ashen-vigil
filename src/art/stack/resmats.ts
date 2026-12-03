@@ -22,7 +22,13 @@ export interface Look {
   variant?: 'drowned' | 'ashen' | 'frost' | 'thorn';
   /** 鍛冶場で打った鎧（主人公）：1 は鎖帷子、2 は板金。服の上に見え、前掛けと長衣は外す（ドット絵の heroSprite と同じ）。 */
   armor?: number;
+  /**
+   * 務めの道具の代わりに手にする物（どの務めでも）：木を切る斧・石を割るつるはし・建てる槌、
+   * 見張り台・石壁の上の弓と、矢が尽きた時に落とす石（設計書 §35）。
+   */
+  hold?: Hold;
 }
+export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone';
 
 // 素材の番号（0 は空き）。
 export const SKIN = 1, SKIN_SH = 2, HAIR = 3, CLOTH = 4, CLOTH_D = 5, PANTS_M = 6, BOOTS = 7, BELT = 8, STRAW = 9, STRAW_D = 10, WOOD = 11, IRON = 12, BUCKLE = 14;

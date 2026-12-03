@@ -12,15 +12,17 @@
 import { Model, Part, laid, hsh, add, lerp3, type V3 } from './kit';
 
 import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, FROST, ASH, WET, TWIG, TWIG_G, matsOf, garbOf, type Look, type Garb3 } from './resmats';
-import { gearOf, headOf, rigJob, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
-export type { Look } from './resmats';
+import { gearOf, holdGear, rigHold, headOf, rigJob, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
+export type { Look, Hold } from './resmats';
 
 export const FARMER: Look = { sex: 'm', age: 'adult', job: 'farmer', hair: 1, skin: 1, cloth: 0 };
 export const HERBALIST: Look = { sex: 'f', age: 'adult', job: 'herbalist', hair: 1, skin: 1, cloth: 0 };
 export const BOY: Look = { sex: 'm', age: 'child', job: 'none', hair: 1, skin: 1, cloth: 0 };
 
 export type ResPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
-export const RES_POSES: [ResPose, number][] = [['idle', 2], ['walk', 4], ['work', 2], ['attack', 3], ['down', 1]];
+// 働く・攻撃は 4 コマ。働く：振り上げる途中 → 振り上げ切る（溜め） → 打つ → 跳ね返り。攻撃：溜め → 打つ → 振り抜く → 戻る。
+// 務めごとの姿は 2 コマ（働く）・3 コマ（攻撃）で作ってあり、足りないコマは前後の姿の間を取って作る（rigOf）。
+export const RES_POSES: [ResPose, number][] = [['idle', 2], ['walk', 4], ['work', 4], ['attack', 4], ['down', 1]];
 
 export interface Rig {
   crouch: number;
@@ -58,10 +60,76 @@ export interface Rig {
   elbowR?: V3; elbowL?: V3;
   /** 曲がった背（老人）：首から上を前へ出す量。 */
   stoop?: number;
+  /** 両手で持った石の真ん中（矢が尽きて落とす石。§35）。 */
+  stone?: V3;
 }
 
 function rigOf(l: Look, pose: ResPose, f: number): Rig {
   if (l.risen) return rigRisen(l, pose, f);
+  if (l.hold && l.age !== 'child') return rigHold(l, pose, f);
+  if (pose === 'work') {
+    // 0 振り上げる途中（打った姿から振り上げた姿への半ば）・1 振り上げ切る・2 打つ・3 打った後の跳ね返り。
+    const up = rigBase(l, 'work', 0), down = rigBase(l, 'work', 1);
+    return f === 0 ? between(down, up, 0.5) : f === 1 ? up : f === 2 ? down : between(down, up, 0.2);
+  }
+  if (pose === 'attack' && f === 3) return between(rigBase(l, 'attack', 2), rigBase(l, 'idle', 0), 0.5);
+  return rigBase(l, pose, f);
+}
+
+/** 二つの姿の間（t＝0 で a、1 で b）。手と道具の向きは間を取り、向きは長さをそろえ直す。 */
+export function between(a: Rig, b: Rig, t: number): Rig {
+  const L = (x: number, y: number) => x + (y - x) * t;
+  const V = (x: V3, y: V3): V3 => [L(x[0], y[0]), L(x[1], y[1]), L(x[2], y[2])];
+  const D = (x: V3, y: V3): V3 => { const v = V(x, y), n = Math.hypot(v[0], v[1], v[2]); return n < 0.25 ? (t < 0.5 ? x : y) : [v[0] / n, v[1] / n, v[2] / n]; };
+  const near = t < 0.5 ? a : b;
+  return {
+    ...near,
+    crouch: L(a.crouch, b.crouch), bob: L(a.bob, b.bob), lean: L(a.lean, b.lean),
+    stride: [L(a.stride[0], b.stride[0]), L(a.stride[1], b.stride[1])], lift: [L(a.lift[0], b.lift[0]), L(a.lift[1], b.lift[1])],
+    handR: V(a.handR, b.handR), handL: V(a.handL, b.handL), tool: D(a.tool, b.tool),
+    toolL: a.toolL && b.toolL ? D(a.toolL, b.toolL) : near.toolL,
+    belly: a.belly && b.belly ? D(a.belly, b.belly) : near.belly,
+    elbowR: a.elbowR && b.elbowR ? V(a.elbowR, b.elbowR) : near.elbowR,
+    elbowL: a.elbowL && b.elbowL ? V(a.elbowL, b.elbowL) : near.elbowL,
+    reach: a.reach != null && b.reach != null ? L(a.reach, b.reach) : near.reach,
+  };
+}
+
+/** 道具の先の長さ（振りの軌跡を描くため）。弓・素手は軌跡を描かない。 */
+function tipLen(l: Look): number {
+  if (l.hold) return l.hold === 'axe' || l.hold === 'pick' ? 7.5 : l.hold === 'hammer' ? 5.6 : 0;
+  if (l.age === 'child') return 0;
+  switch (l.job) {
+    case 'watchman': return 13;
+    case 'hunter': case 'priest': return 0;
+    case 'farmer': case 'gravekeeper': return 8;
+    case 'herbalist': case 'bellringer': case 'exorcist': return 4.5;
+    case 'peddler': return 7;
+    default: return 6;
+  }
+}
+
+/**
+ * 振りの軌跡（立体の座標）：攻撃の「打つ」コマと、斧・つるはし・槌で打つコマに、溜めの姿から打つ姿までの道具の先の跡を描く。
+ * この大きさでは道具そのものの動きが読みにくいので、跡で振った向きと速さを見せる（騎士・主人公の剣の弧と同じ考え）。
+ */
+export function resTrail(l: Look, pose: ResPose, f: number): { p: V3; w: number }[] | null {
+  if (l.risen) return null;
+  const strike = (pose === 'attack' && f === 1) || (pose === 'work' && f === 2 && !!l.hold && l.hold !== 'bow' && l.hold !== 'stone');
+  if (!strike) return null;
+  const len = tipLen(l);
+  if (len <= 0) return null;
+  const a = rigOf(l, pose, f - 1), b = rigOf(l, pose, f);
+  const out: { p: V3; w: number }[] = [];
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12, r = between(a, b, t);
+    const tip = add(r.handR, [r.tool[0] * len * (r.reach ? r.reach / 9 : 1), r.tool[1] * len, r.tool[2] * len]);
+    out.push({ p: tip, w: 0.5 + 2.2 * Math.sin(t * Math.PI) * t });
+  }
+  return out;
+}
+
+function rigBase(l: Look, pose: ResPose, f: number): Rig {
   if (l.age === 'child') return rigChild(pose, f);
   if (l.age === 'adult' && l.job === 'herbalist') return rigHerb(pose, f);
   if (l.age === 'adult' && l.job === 'farmer') return rigFarmer(pose, f);
@@ -183,7 +251,7 @@ export function corpse(l: Look, r = 1): Model {
 
 const cache = new Map<string, Model>();
 export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
-  const key = `${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}${l.armor ?? ''}${l.variant ?? ''}:${pose}:${f}:${r}`;
+  const key = `${l.hold ?? ''}${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}${l.armor ?? ''}${l.variant ?? ''}:${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (!m) {
     // 倒れ：道具を体に沿わせた立ち姿を、仰向けに寝かせる（薬師の籠は下ろす）。
@@ -553,6 +621,7 @@ function build(l: Look, g: Rig, r: number): Model {
     }
     if (g.hero) gearOf(ctx); // 主人公：左手の丸盾か松明（右手は務めの道具のまま、ほかの武器ならそれ）
     if (g.bare || (g.hero && g.weapon && g.weapon !== 'tool')) return m;
+    if (l.hold) { holdGear(ctx); return m; }
     // 鎌：短い柄と、大きな三日月の刃。刃は柄の先から前へ伸び、内へ曲がる。内側の研いだ縁は明るい。
     const td = norm(g.tool), hd = g.handR;
     m.cap(Part.ItemR, add(hd, scale(td, -0.9)), add(hd, scale(td, 2.4)), 0.6, WOOD, true);
@@ -604,6 +673,7 @@ function build(l: Look, g: Rig, r: number): Model {
 
   if (g.hero) gearOf(ctx);
   if (g.bare || (g.hero && g.weapon && g.weapon !== 'tool')) return m;
+  if (l.hold) { holdGear(ctx); return m; }
   // 鍬：長い木の柄。先の鉄の刃は柄と直角に、刃先を前（使う人の側）へ向ける。
   const td = norm(g.tool);
   const a = add(g.handR, scale(td, -5)), b = add(g.handR, scale(td, 8.2));

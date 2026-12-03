@@ -38,6 +38,14 @@ export type SfxName =
   | 'wall_hit'
   | 'build'
   | 'chop'
+  | 'mine'
+  | 'hammer'
+  | 'anvil'
+  | 'hoe'
+  | 'thrust'
+  | 'heave'
+  | 'claw'
+  | 'creak'
   | 'pick_up'
   | 'ui_open'
   | 'ui_close'
@@ -735,10 +743,74 @@ export class AudioEngine {
         break;
       }
       case 'chop': {
+        // 斧が幹に食い込む：硬く短い木の「コッ」（木の胴鳴り）と、繊維の裂ける細かい音。
         const v = this.voice(bus, o, rv(0.15), lp);
-        this.tone(v, { type: 'sine', f0: 190 * r, f1: 85, dur: 0.14, gain: 0.85, attack: 0.002 });
-        this.tone(v, { type: 'sine', f0: 620 * r, f1: 480, dur: 0.05, gain: 0.3, attack: 0.001 });
-        this.noise(v, { dur: 0.07, type: 'bandpass', f0: 1300 * r, q: 2, gain: 0.55, attack: 0.001 });
+        this.tone(v, { type: 'sine', f0: 170 * r, f1: 80, dur: 0.12, gain: 0.8, attack: 0.002 });
+        this.tone(v, { type: 'triangle', f0: 430 * r, f1: 390 * r, dur: 0.07, gain: 0.35, attack: 0.001 });
+        this.noise(v, { dur: 0.06, type: 'bandpass', f0: 950 * r, q: 3.5, gain: 0.6, attack: 0.001 });
+        for (let i = 0; i < 3; i++) this.noise(v, { start: 0.02 + rand(0, 0.08), dur: 0.02, type: 'bandpass', f0: rand(2200, 3800), q: 5, gain: rand(0.1, 0.22), attack: 0.001 });
+        break;
+      }
+      case 'mine': {
+        // つるはしが石を打つ：高く鋭い「カン」と、こぼれる石くずの粒。
+        const v = this.voice(bus, o, rv(0.18), lp);
+        this.clang(v, 0, 2100 * r, 0.16, 0.32);
+        this.noise(v, { dur: 0.03, type: 'highpass', f0: 3800, q: 0.7, gain: 0.45, attack: 0.001 });
+        this.tone(v, { type: 'sine', f0: 130 * r, f1: 60, dur: 0.08, gain: 0.45, attack: 0.002 });
+        for (let i = 0; i < 4; i++) this.noise(v, { start: 0.04 + rand(0, 0.16), dur: 0.03, type: 'lowpass', f0: rand(700, 1400), q: 1.2, gain: rand(0.12, 0.25), attack: 0.002 });
+        break;
+      }
+      case 'hammer': {
+        // 槌で釘と木を打つ：小さな金の「チッ」と、板の鳴る鈍い音。
+        const v = this.voice(bus, o, rv(0.15), lp);
+        this.tone(v, { type: 'triangle', f0: 980 * r, f1: 860 * r, dur: 0.04, gain: 0.22, attack: 0.001 });
+        this.noise(v, { dur: 0.025, type: 'bandpass', f0: 1700 * r, q: 3, gain: 0.35, attack: 0.001 });
+        this.tone(v, { type: 'sine', f0: 220 * r, f1: 110, dur: 0.1, gain: 0.55, attack: 0.002 });
+        break;
+      }
+      case 'anvil': {
+        // 鍛冶の槌が金床を打つ：澄んだ金の響きが尾を引く。
+        const v = this.voice(bus, o, rv(0.3), lp);
+        this.clang(v, 0, 1250 * r, 0.9, 0.42);
+        this.clang(v, 0.002, 1870 * r, 0.55, 0.2);
+        this.noise(v, { dur: 0.02, type: 'highpass', f0: 5000, q: 0.7, gain: 0.4, attack: 0.001 });
+        this.tone(v, { type: 'sine', f0: 180 * r, f1: 90, dur: 0.1, gain: 0.35, attack: 0.002 });
+        break;
+      }
+      case 'hoe': {
+        // 鍬が土に入る：こもった鈍い音と、ざらつく土の音。
+        const v = this.voice(bus, o, rv(0.08), lp);
+        this.noise(v, { dur: 0.13, type: 'lowpass', f0: 320 * r, f1: 120, q: 0.8, gain: 0.55, attack: 0.003, brown: true });
+        this.tone(v, { type: 'sine', f0: 95 * r, f1: 50, dur: 0.1, gain: 0.3, attack: 0.003 });
+        this.noise(v, { start: 0.02, dur: 0.06, type: 'bandpass', f0: 1800 * r, q: 1.5, gain: 0.12, attack: 0.004 });
+        break;
+      }
+      case 'thrust': {
+        // 槍の突き：振りより短く鋭い、空気を裂く音。
+        const v = this.voice(bus, o, rv(0.06), lp);
+        this.noise(v, { dur: 0.12, type: 'bandpass', f0: 900 * r, f1: 3400 * r, q: 2.2, gain: 0.5, attack: 0.03 });
+        break;
+      }
+      case 'heave': {
+        // 重い石を投げ下ろす：息を吐く短い音と、重い物が空を切る低い音。
+        const v = this.voice(bus, o, rv(0.08), lp);
+        this.noise(v, { dur: 0.2, type: 'bandpass', f0: 520 * r, f1: 320 * r, q: 3, gain: 0.22, attack: 0.03 });
+        this.noise(v, { start: 0.05, dur: 0.28, type: 'lowpass', f0: 1100 * r, f1: 280, q: 0.8, gain: 0.3, attack: 0.06 });
+        break;
+      }
+      case 'claw': {
+        // 屍の爪が空を掻く：刃の風切りより低く、布と腐った肉の擦れるこもった音。
+        const v = this.voice(bus, o, rv(0.06), lp);
+        this.noise(v, { dur: 0.2, type: 'lowpass', f0: 900 * r, f1: 260, q: 1.2, gain: 0.45, attack: 0.05 });
+        this.noise(v, { start: 0.04, dur: 0.1, type: 'bandpass', f0: 420 * r, q: 2.5, gain: 0.2, attack: 0.02 });
+        break;
+      }
+      case 'creak': {
+        // 木と縄のきしみ：低くうねる軋り。
+        const v = this.voice(bus, o, rv(0.2), lp);
+        const d = rand(0.35, 0.6);
+        this.tone(v, { type: 'sawtooth', f0: 210 * r, f1: 150 * r, dur: d, gain: 0.06, attack: d * 0.3, vibrato: [11, 18] });
+        this.noise(v, { dur: d, type: 'bandpass', f0: 700 * r, f1: 520 * r, q: 7, gain: 0.14, attack: d * 0.3 });
         break;
       }
       case 'pick_up': {

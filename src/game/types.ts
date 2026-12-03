@@ -114,6 +114,8 @@ export interface Resident {
   postY: number | null;
   cooldown: number;
   attackT: number;
+  /** 一突きを当てた・矢を放った・石を落としてからの秒数（振り抜く姿を描くため。motion.ts）。 */
+  strikeT?: number;
   hurtT: number;
   sayText: string | null;
   sayT: number;

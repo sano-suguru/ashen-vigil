@@ -31,6 +31,7 @@ import { yieldMul, practice, skill as skillOf, JOB_SKILL } from './skills';
 import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
+import * as Motion from './motion';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
 
@@ -283,6 +284,7 @@ export function update(g: Game, dt: number): void {
     if (!r.alive) continue;
     r.hurtT = Math.max(0, r.hurtT - dt);
     r.cooldown = Math.max(0, r.cooldown - dt);
+    if (r.strikeT != null && r.strikeT < 9) r.strikeT += dt;
     if (r.sayT > 0) {
       r.sayT -= dt;
       if (r.sayT <= 0) r.sayText = null;
@@ -731,9 +733,13 @@ function runTask(g: Game, r: Resident, dt: number): void {
         r.moving = false;
         r.anim += dt * 3;
         faceToward(r, p.x, p.y);
-        const prev = t.t;
         t.t += dt;
-        if (Math.floor(prev / 0.9) !== Math.floor(t.t / 0.9)) g.play(t.kind === 'chop' ? 'chop' : 'build', p.x, p.y, 0.5);
+        // 打つ瞬間（描く姿の「打つ」コマ）に、音と木屑・石片（薬草を摘む時は音だけ小さく）。
+        if (Motion.beatHit(r.anim - dt * 3, r.anim)) {
+          const herb = p.kind === 'herb';
+          g.play(herb ? 'pick_up' : t.kind === 'chop' ? 'chop' : 'mine', p.x, p.y, herb ? 0.25 : 0.5);
+          if (!herb) g.addFx({ kind: 'chips', x: p.x, y: p.y, z: t.kind === 'chop' ? 9 : 4, life: 0.55, color: t.kind === 'chop' ? 'wood' : 'stone', angle: Math.atan2(r.y - p.y, r.x - p.x) });
+        }
         if (t.t >= 5.5) {
           p.amount--;
           const gm = yieldMul(r, 'gather');
@@ -763,6 +769,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
         r.moving = false;
         r.anim += dt * 2.5;
         t.t += dt;
+        // 鍬が土に入る瞬間（描く姿の「打つ」コマ）に、土を打つ鈍い音と土くれ。
+        if (Motion.beatHit(r.anim - dt * 2.5, r.anim)) {
+          g.play('hoe', r.x, r.y, 0.3);
+          g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 7, y: r.y + Math.sin(r.heading) * 7, z: 1, life: 0.45, color: 'soil', angle: r.heading + Math.PI });
+        }
         if (b.growth! >= 1) {
           if (t.t >= 6) {
             const harvest = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm') * sickMul(r) * yieldMul(r, 'farm'));
@@ -838,10 +849,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
       r.moving = false;
       r.anim += dt * 3;
       faceToward(r, b.x, b.y);
-      const prev = t.t;
       t.t += dt;
-      if (Math.floor(prev / 0.8) !== Math.floor(t.t / 0.8)) {
-        g.play('block', b.x, b.y, 0.35);
+      if (Motion.beatHit(r.anim - dt * 3, r.anim)) {
+        g.play('anvil', b.x, b.y, 0.35);
         g.addFx({ kind: 'spark', x: b.x + b.w * 0.1, y: b.y + b.d * 0.15, z: 8, life: 0.3 });
       }
       if (forgeWork(g, home, dt)) {
@@ -884,9 +894,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
       r.state = 'work';
       r.moving = false;
       r.anim += dt * 3;
-      const prev = t.t;
       t.t += dt;
-      if (Math.floor(prev / 0.9) !== Math.floor(t.t / 0.9)) g.play('build', r.x, r.y, 0.4);
+      if (Motion.beatHit(r.anim - dt * 3, r.anim)) {
+        g.play('mine', r.x, r.y, 0.4);
+        g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 8, y: r.y + Math.sin(r.heading) * 8, z: 3, life: 0.5, color: 'stone', angle: r.heading + Math.PI });
+      }
       if (t.t >= 6) {
         const stone = st.stone > 0 && (st.wood <= 0 || home.stock.stone * 1.4 < home.stock.wood || g.rng.chance(0.5));
         const amt = stone ? Math.min(4, st.stone) : Math.min(5, st.wood);
@@ -917,9 +929,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
       r.anim += dt * 3;
       faceToward(r, b.x, b.y);
       const work = BUILD_DEFS[b.type].work;
-      const prev = t.t;
       t.t += dt;
-      if (Math.floor(prev / 0.7) !== Math.floor(t.t / 0.7)) g.play('build', b.x, b.y, 0.45);
+      if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
       if (repairing) {
         b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * dt);
         if (b.hp >= b.maxHp) {
@@ -1091,9 +1102,8 @@ function runUpgrade(g: Game, r: Resident, b: Building, dt: number): void {
   r.moving = false;
   r.anim += dt * 3;
   faceToward(r, b.x, b.y);
-  const prev = t.t;
   t.t += dt;
-  if (Math.floor(prev / 0.7) !== Math.floor(t.t / 0.7)) g.play('build', b.x, b.y, 0.45);
+  if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
   up.progress = Math.min(1, up.progress + dt / SMITHY_UPGRADE_WORK);
   if (up.progress >= 1) {
     b.tier = up.to;
@@ -1231,9 +1241,13 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   if (!foe) { r.attackT = 0; return false; }
   r.state = 'fight';
   if (r.attackT > 0) {
+    const was = r.attackT;
     r.attackT += dt;
-    if (r.attackT >= 0.45) {
+    // 風を切る音は、溜めの後に振り出す瞬間に（溜めの始めではなく）。
+    if (was < Motion.MELEE_WIND && r.attackT >= Motion.MELEE_WIND) g.play(r.job === 'watchman' ? 'thrust' : 'swing', r.x, r.y, 0.4);
+    if (r.attackT >= Motion.MELEE_HIT) {
       r.attackT = 0;
+      r.strikeT = 0;
       r.cooldown = 1.25;
       if (dist(r.x, r.y, foe.x, foe.y) < 32 && !wallBetween(g.world, r.x, r.y, foe.x, foe.y)) {
         strikeFoe(g, foe, dmg, Math.atan2(foe.y - r.y, foe.x - r.x));
@@ -1247,7 +1261,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   else {
     r.moving = false;
     faceToward(r, foe.x, foe.y);
-    if (r.cooldown <= 0) { r.attackT = 0.001; g.play('swing', r.x, r.y, 0.4); }
+    if (r.cooldown <= 0) r.attackT = 0.001;
   }
   return true;
 }
@@ -1263,9 +1277,9 @@ function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number)
 }
 
 /** 弓を引き絞る秒数と、射た後の間。矢の外れる割合（§35）。 */
-const BOW_DRAW = 0.6, BOW_CD = 1.3, BOW_MISS = 0.2;
+const BOW_DRAW = Motion.BOW_DRAW, BOW_CD = 1.3, BOW_MISS = 0.2;
 /** 石を落とす：構える秒数・次までの間・外れる割合・強さ（槍の一突きの何倍か）。 */
-const DROP_WIND = 0.5, DROP_CD = 1.6, DROP_MISS = 0.1, DROP_DMG = 1.5;
+const DROP_WIND = Motion.DROP_WIND, DROP_CD = 1.6, DROP_MISS = 0.1, DROP_DMG = 1.5;
 
 /**
  * 高い所から戦う。射ていれば（構えている間も）true。
@@ -1289,6 +1303,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
     r.attackT += dt;
     if (r.attackT >= (bow ? BOW_DRAW : DROP_WIND)) {
       r.attackT = 0;
+      r.strikeT = 0;
       r.cooldown = bow ? BOW_CD : DROP_CD;
       const hit = !g.rng.chance(bow ? BOW_MISS : DROP_MISS);
       // 外れた矢・石は、敵の脇の地面に落ちる。
@@ -1300,8 +1315,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       } else {
         home.stock.stone -= 1;
         g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: hit ? 10 : 0, life: 0.45 });
-        g.play('swing', p.x, p.y, 0.3);
-        if (hit) g.play('hit_bone', foe.x, foe.y, 0.6);
+        g.play('heave', p.x, p.y, 0.4);
       }
       if (hit) {
         strikeFoe(g, foe, bow ? dmg : dmg * DROP_DMG, Math.atan2(foe.y - p.y, foe.x - p.x));
@@ -1417,7 +1431,7 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
   // 直した分だけ木材を払う（昼の直しと同じ割合：満ちるまで直すと、建てる資材の半分）。
   m!.owed += (gain / b.maxHp) * ((def.cost.wood ?? 0) + (def.cost.stone ?? 0)) * 0.5;
   while (m!.owed >= 1 && s.stock.wood >= 1) { s.stock.wood -= 1; m!.owed -= 1; }
-  if (Math.floor((r.anim - dt * 3) / 2.1) !== Math.floor(r.anim / 2.1)) g.play('build', b.x, b.y, 0.35);
+  if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.35);
   if (b.hp >= b.maxHp) { b.hp = b.maxHp; patching.delete(r); }
   return true;
 }

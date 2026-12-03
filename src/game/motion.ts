@@ -1,0 +1,68 @@
+// 住民の動きの拍子（描く姿のコマと、打つ音・木屑が出る瞬間をそろえる）。ゲームの規則には響かない。
+// 働く：振り上げる途中 → 振り上げ切る（溜め） → 打つ → 跳ね返り を、拍子ひとつ（r.anim で BEAT）で回す。打つ瞬間に音と木屑・石片を出す。
+// 攻撃：溜め → 打つ（ここで当たる） → 振り抜く → 戻る。当たった後の姿は r.strikeT（当てて・放ってからの秒数）で決める。
+import type { Game } from './game';
+import type { Resident } from './types';
+
+/** 手にする物（描く時に、務めの道具の代わりに持たせる。art の Hold と同じ）。 */
+export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone';
+
+/** 働く拍子ひとつの長さ（r.anim の単位。木を切る・石を割る時は r.anim が 1 秒に 3 進むので、0.8 秒に一振り）。 */
+export const BEAT = 2.4;
+/** 拍子の中で打つ所（0〜1）。ここで「打つ」のコマに入り、音と木屑が出る。 */
+const HIT_AT = 0.55;
+
+/** 働く姿のコマ（0 振り上げる途中・1 振り上げ切る・2 打つ・3 跳ね返り）。溜めを長く、打つのは一瞬。 */
+export function workFrame(anim: number): number {
+  const p = (((anim / BEAT) % 1) + 1) % 1;
+  return p < 0.25 ? 0 : p < HIT_AT ? 1 : p < 0.68 ? 2 : 3;
+}
+
+/** prev から now へ進む間に、打つ瞬間を越えたか。 */
+export function beatHit(prev: number, now: number): boolean {
+  return Math.floor(prev / BEAT - HIT_AT) !== Math.floor(now / BEAT - HIT_AT);
+}
+
+/** 地面での一突き・一振り：溜めの秒数と、当たるまでの秒数（residents.ts の夜番・見張りの攻撃）。 */
+export const MELEE_WIND = 0.3, MELEE_HIT = 0.45;
+/** 弓を引き絞る秒数・石を持ち上げる秒数（residents.ts の shoot と同じ）。 */
+export const BOW_DRAW = 0.6, DROP_WIND = 0.5;
+
+/**
+ * 攻撃の姿のコマ。攻撃していなければ -1。
+ * 地面：溜め（0）→ 打つ（1）→ 当てた後に振り抜く（2）→ 戻る（3）。弓：つがえる（0）→ 引き絞る（1）→ 放つ（2）→ 下ろす（3）。
+ * 石：持ち上げる（0）→ 投げ下ろす（1）→ 振り下ろし切る（2）→ 戻る（3）。
+ */
+export function attackFrame(r: Resident, hold?: Hold): number {
+  const s = r.strikeT ?? 9;
+  if (hold === 'bow') {
+    if (r.attackT > 0) return r.attackT < BOW_DRAW * 0.3 ? 0 : 1;
+    return s < 0.22 ? 2 : s < 0.45 ? 3 : -1;
+  }
+  if (hold === 'stone') {
+    if (r.attackT > 0) return 0;
+    return s < 0.18 ? 1 : s < 0.38 ? 2 : s < 0.6 ? 3 : -1;
+  }
+  if (r.attackT > 0) return r.attackT < MELEE_WIND ? 0 : 1;
+  return s < 0.12 ? 2 : s < 0.3 ? 3 : -1;
+}
+
+/**
+ * 手にする物。見張り台・石壁の上（登り切った所）では弓、矢が尽きたら石。木を切る間は斧、石を割る・瓦礫から拾う間はつるはし、
+ * 建てる間は槌（どの務めでも）。運んで帰る途中は、務めの道具に戻す。子どもは持ち替えない。
+ */
+export function holdOf(g: Game, r: Resident): Hold | undefined {
+  if (r.age < 15) return undefined;
+  const pe = g.watchPerch.get(r.id);
+  if (pe && pe.h >= 0.85) {
+    const s = g.settlement(r.sid);
+    if (!s) return undefined;
+    return (s.arrows ?? 0) >= 1 ? 'bow' : s.stock.stone >= 1 ? 'stone' : undefined;
+  }
+  const t = r.task;
+  if (!t || t.phase >= 2) return undefined;
+  if (t.kind === 'chop') return g.world.props[t.targetId]?.kind === 'tree' ? 'axe' : undefined;
+  if (t.kind === 'mine' || t.kind === 'salvage') return 'pick';
+  if (t.kind === 'build') return 'hammer';
+  return undefined;
+}

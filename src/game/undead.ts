@@ -911,7 +911,7 @@ function cartBehaviour(g: Game, u: Undead, dt: number): void {
       if (wall && (u.load ?? 0) === 0) damageBuilding(g, wall, CART.push * dt);
     } else u.stuckT = Math.max(0, u.stuckT - dt * 0.5);
   }
-  if (u.moving && g.rng.chance(dt * 0.5)) g.play('wall_hit', u.x, u.y, 0.15); // 車輪のきしみ
+  if (u.moving && g.rng.chance(dt * 0.5)) g.play('creak', u.x, u.y, 0.2); // 車輪のきしみ
   harness(g, u);
 }
 
@@ -1517,7 +1517,7 @@ function hangBehaviour(g: Game, u: Undead, dt: number): void {
     || g.npcs.some((n) => !n.dead && !n.gone && near(n.x, n.y));
   if (!someone) return;
   u.dropT = HANG.warn;
-  g.play('wall_hit', u.x, u.y, 0.35); // 縄がきしむ（予兆は音と、枝から落ちる土で見せる）
+  g.play('creak', u.x, u.y, 0.4); // 縄がきしむ（予兆は音と、枝から落ちる土で見せる）
 }
 
 /** 落ちる：落ちた所の者に重い一撃。誰にも当たらなければ、しばらく起き上がれない。 */
@@ -1992,14 +1992,14 @@ function resolveAttack(g: Game, u: Undead): void {
   }
   if (u.targetKind === 'body' && !gone(k)) {
     if (dist(u.x, u.y, k.x, k.y) < st.range + 6 && reaches(g, u, k.x, k.y)) hurtBody(g, dmg, u.x, u.y, 1, u.kind, u.kind === 'worm');
-    else g.play('swing', u.x, u.y, 0.5);
+    else g.play(u.kind === 'skeleton' || u.kind === 'deadknight' ? 'swing' : 'claw', u.x, u.y, 0.5);
     if ((u.kind === 'zombie' || u.kind === 'bloated') && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
     return;
   }
   if (u.targetKind === 'npc') {
     const n = g.npc(u.targetId);
     if (n && !n.dead && !n.gone && dist(u.x, u.y, n.x, n.y) < st.range + 6 && reaches(g, u, n.x, n.y)) hurtNpc(g, n, dmg, u.kind);
-    else g.play('swing', u.x, u.y, 0.5);
+    else g.play(u.kind === 'skeleton' || u.kind === 'deadknight' ? 'swing' : 'claw', u.x, u.y, 0.5);
     return;
   }
   if (u.targetKind === 'resident') {
@@ -2094,6 +2094,7 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   const bone = u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
   g.play(bone ? 'hit_bone' : 'hit_flesh', u.x, u.y);
   g.addFx({ kind: bone ? 'spark' : 'blood', x: u.x, y: u.y, z: 10, life: 0.5 });
+  g.addFx({ kind: 'impact', x: u.x, y: u.y, z: 12, life: 0.16 });
   if (u.hp <= 0) kill(g, u, true);
 }
 
