@@ -68,7 +68,8 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   graveplot: 7,
   ashstele: 7,
   camp: 1,
-  tree: 8,
+  // 0..7 は基の姿（季節なし）。8.. は広葉樹の季節の姿（8 + 基 + 季節 × 8。treeVariant）。
+  tree: 40,
   rock: 4,
   stump: 2,
   bush: 4,
@@ -114,7 +115,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'graveplot': return graveplot(v);
     case 'ashstele': return ashStele(v);
     case 'camp': return knightCamp();
-    case 'tree': return v === 7 ? charredTree() : tree(v);
+    case 'tree': return v >= 8 ? broadleaf((v - 8) & 7, (v - 8) >> 3) : v === 7 ? charredTree() : tree(v);
     case 'rock': return v === 3 ? crag() : rock(v);
     case 'stump': return stump(v);
     case 'bush': return v >= 2 ? reedBush(v) : bush(v);
@@ -161,6 +162,8 @@ const C = {
   ash: [0x4e4a45, 0x57524c, 0x46423e, 0x3f3b37],
   leaf: [0x2f3a26, 0x36422b, 0x3d4a30, 0x2b3523, 0x44502f, 0x324028],
   autumn: [0x5e3a24, 0x684028, 0x56402a, 0x6c4a2e, 0x4e3220],
+  // 秋の木の、明るめの紅葉（黄・赤・橙。暗い色の世界に浮かない程度に）。
+  autumnBright: [0x8a6428, 0x7a3a22, 0x946a30, 0x6e3220, 0x8a5226, 0x7c5a26],
   conifer: [0x1f2b22, 0x243328, 0x2a3a2d, 0x1c271f, 0x30402f],
   bark: [0x3b3129, 0x342b24, 0x433830, 0x2f2620],
   deadBark: [0x4a4540, 0x3f3b37, 0x55504a, 0x5d5751],
@@ -467,6 +470,7 @@ function roofColor(kind: RoofKind, s: number, mossy = 0.5): RoofSpec['color'] {
 
 /** 煙突。屋根の上 3 まで伸ばす。 */
 function chimney(m: VoxelModel, x0: number, y0: number, x1: number, y1: number, zFrom: number, zTop: number, s: number): void {
+  m.chimneys.push({ x: (x0 + x1) / 2, y: (y0 + y1) / 2, z: zTop + 2 });
   m.box(x0, y0, zFrom, x1, y1, zTop, (x, y, z) => {
     let c = masonry(x + y, z, s, x, y, { moss: 0.2 });
     if (z > zTop - 4) c = mix(c, C.char[0], (z - (zTop - 4)) / 5);
@@ -1873,7 +1877,30 @@ function foliage(m: VoxelModel, cx: number, cy: number, cz: number, rx: number, 
       }
 }
 
-function broadleaf(v: number): VoxelModel {
+/**
+ * 季節の木の姿（§33 の 32）：広葉樹だけ、春は明るい若葉と花、夏は濃い緑、秋は紅葉、冬は裸の枝になる。
+ * 針葉樹・枯れ木・焼けた木は季節で変わらない（冬の雪は、どの物にも焼く時に積もらせる。snowCover）。
+ */
+export function treeVariant(base: number, season: number): number {
+  return base <= 2 ? 8 + base + season * 8 : base;
+}
+
+/** 冬：上を向いた面に雪を積もらせる（ところどころ地が覗く）。どの物にも、焼く前に掛ける（stack.ts）。 */
+export function snowCover(m: VoxelModel, seed: number): void {
+  for (let y = 0; y < m.d; y++)
+    for (let x = 0; x < m.w; x++) {
+      for (let z = m.h - 1; z >= 0; z--) {
+        if (!m.get(x, y, z)) continue;
+        // 風で吹き溜まる所と、吹き払われる所（一様に塗らない）。
+        if (hh(x, y, 0, seed) < 0.2 + (vn(x, y, 0, 3, seed) - 0.5) * 0.3) break;
+        const c = mix(0xd4d8dc, 0xb8c0cc, hh(x, y, z, seed + 1) * 0.6);
+        m.put(x, y, z, c);
+        break;
+      }
+    }
+}
+
+function broadleaf(v: number, season = -1): VoxelModel {
   const size = [[22, 22, 34], [24, 24, 38], [20, 20, 30]][v];
   const m = new VoxelModel(size[0], size[1], size[2]);
   const R = rng(1100 + v * 17);
@@ -1893,10 +1920,17 @@ function broadleaf(v: number): VoxelModel {
     const a = i * 1.26 + R();
     m.beam([cx, cy, 1.5], [cx + Math.cos(a) * 3.6, cy + Math.sin(a) * 3.6, 0], 0.7, barkC);
   }
-  const autumn = [0.08, 0.5, 0.18][v];
+  // 季節なし（-1）は前からの姿。春は紅葉なし、夏は少し、秋はほとんどが紅葉。
+  const autumn = season === 0 ? 0 : season === 1 ? 0.03 : season === 2 ? 0.8 : [0.08, 0.5, 0.18][v];
   const leafC = (x: number, y: number, z: number, t: number): number => {
     const n = vn(x, y, z, 4, S + 7);
-    let c = n < autumn ? pick(C.autumn, x, y, z) : pick(C.leaf, x, y, z);
+    let c = n < autumn ? pick(season === 2 ? C.autumnBright : C.autumn, x, y, z) : pick(C.leaf, x, y, z);
+    // 春：明るい若葉と、木によって淡い花。
+    if (season === 0) {
+      c = mix(c, 0x6a7a38, 0.32);
+      // 花をつけるのは、三つの姿のうち一つだけ（森が一面に白くならないように）。
+      if (v === 0 && hh(x, y, z, S + 9) < 0.09) c = hh(x, y, z, S + 10) < 0.5 ? 0xb39598 : 0xbcaea4;
+    }
     c = shade(c, 0.85 + (t + 1) * 0.12);
     if (n > 0.85) c = shade(c, 0.85);
     return jit(c, x, y, z, 0.06);
@@ -1914,6 +1948,16 @@ function broadleaf(v: number): VoxelModel {
     blobs.push([end, 3.6 + R() * 1.8]);
   }
   blobs.push([[top[0], top[1], size[2] - 8], 6]);
+  if (season === 3) {
+    // 冬：葉を落とした裸の枝。枝先から細い小枝を広げる。
+    for (const [p] of blobs) {
+      for (let i = 0; i < 3; i++) {
+        const a = R() * Math.PI * 2;
+        m.beam(p, [p[0] + Math.cos(a) * 3.2, p[1] + Math.sin(a) * 3.2, p[2] + 1 + R() * 2.5], 0.45, barkC);
+      }
+    }
+    return m;
+  }
   for (const [p, r] of blobs) foliage(m, p[0], p[1], p[2], r * 1.25, r * 1.25, r * 0.95, leafC, S);
   foliage(m, top[0], top[1], trunkH + 6, maxR + 1.5, maxR + 1.5, 6.5, leafC, S + 3);
   return m;

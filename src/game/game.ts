@@ -20,6 +20,7 @@ import { MALE_NAMES, FEMALE_NAMES } from './lines';
 import * as Kin from './kin';
 import * as Village from './village';
 import * as Residents from './residents';
+import * as Growth from './growth';
 import * as BodySys from './body';
 import * as Gate from './gate';
 import * as Watch from './watch';
@@ -83,7 +84,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 22;
+export const SAVE_VERSION = 23;
 
 export interface SaveData {
   version: number;
@@ -92,6 +93,8 @@ export interface SaveData {
   rng: number;
   nextId: number;
   props: number[];
+  /** 切り株から生え直した木：[物の番号, 育ち, 姿]。 */
+  regrown: [number, number, number][];
   settlements: Settlement[];
   homeSid: number;
   buildings: Building[];
@@ -682,6 +685,7 @@ export class Game {
     Gate.onDawn(this);
     Watch.onDawn(this);
     Residents.onDawn(this);
+    Growth.onDawn(this);
     Travel.onDawn(this);
     if (seasonStart(this.clock.day)) {
       // 季節の変わり目。年は春に変わり、人は一つ年を取る（§33 の 3）。
@@ -811,6 +815,8 @@ export class Game {
       rng: this.rng.state,
       nextId: this.nextId,
       props: this.world.props.map((p) => p.amount),
+      // 生え直した木（育ちと姿。切り株から生えたので、世界を作り直した時の姿とは違う）。
+      regrown: this.world.props.flatMap((p, i) => (p.grow != null ? [[i, p.grow, p.variant] as [number, number, number]] : [])),
       settlements: this.settlements,
       homeSid: this.homeSid,
       buildings: this.buildings,
@@ -866,6 +872,13 @@ export class Game {
       p.amount = a;
       if ((p.kind === 'tree') && a <= 0) p.kind = 'stump';
     });
+    for (const [i, grow, variant] of s.regrown) {
+      const p = this.world.props[i];
+      if (!p) continue;
+      p.kind = 'tree';
+      p.grow = grow;
+      p.variant = variant;
+    }
     for (const st of s.extraSites) this.world.sites.push(st);
     for (const p of s.extraPiles) this.world.piles.push(p);
     for (const c of s.extraCaches) { this.world.caches.push(c); this.cacheOpen.push(false); }

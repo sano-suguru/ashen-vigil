@@ -1,0 +1,106 @@
+// 世界に時の流れが見える物（§33 の 32。人生と人生の間の早送りで、景色が移り変わるように）。
+// - 木：切り株から若木が生え、何季節もかけて育ち、育ちきるとまた切れる。
+// - 数字で進める集落も、採った木材の分だけ、集落に近い木から実際に切る（森の縁が集落から退いていく）。
+// - 家：住む人がいなくなった家は、夜明けごとに空き家の日を数える（描く時に傷んで見せる）。
+import type { Game } from './game';
+import { RING_R as RING_R_ } from './constants';
+import { dist as dist_ } from '../core/math';
+import { seasonOf } from './time';
+
+const RING_R = RING_R_, dist = dist_;
+
+/** 切り株から若木が生える見込み（夜明けごと）。 */
+const SPROUT = 0.05;
+/** 生えたばかりの若木の育ち。 */
+const SAPLING = 0.12;
+/** 一日に育つ分（冬は育たない）。若木から育ちきるまで 30 日ほど（一年半）。 */
+const GROW_PER_DAY = 1 / 30;
+/** 数字で進める集落が、木を一本切るのに当たる木材（一人ずつ動く時と同じ：3 回切って 5 ずつ）。 */
+export const WOOD_PER_TREE = 15;
+/** 数字で進める集落が一日に切る木の数の上限。 */
+const FELL_PER_DAY = 2;
+/** 数字で進める集落が木を切る範囲（集落の真ん中から）。輪の内の木は開く時に片付けてある。 */
+const FELL_R = RING_R + 320;
+/** 木の数（若木・育ちきった木の amount）。 */
+const TREE_AMOUNT = 3;
+
+export function onDawn(g: Game): void {
+  growTrees(g);
+  fellAbstract(g);
+  countEmptyHouses(g);
+}
+
+/** 切り株から若木が生え、若木が育つ。 */
+function growTrees(g: Game): void {
+  const winter = seasonOf(g.clock.day) === 3;
+  let sprouted = false;
+  for (const p of g.world.props) {
+    if (p.hidden) continue;
+    if (p.kind === 'stump') {
+      if (!g.rng.chance(SPROUT)) continue;
+      p.kind = 'tree';
+      p.amount = 0;
+      p.grow = SAPLING;
+      p.variant = g.rng.int(0, 4);
+      sprouted = true;
+    } else if (p.kind === 'tree' && p.grow != null && p.grow < 1 && !winter) {
+      p.grow = Math.min(1, p.grow + GROW_PER_DAY);
+      if (p.grow >= 1) { p.amount = TREE_AMOUNT; sprouted = true; } // 育ちきった木は、また道を塞ぐ
+    }
+  }
+  // 若木は通れる（amount が 0）。生えた時と育ちきった時に、歩ける所を作り直す。
+  if (sprouted) {
+    g.world.rebuildBaseNav();
+    g.navDirty = true;
+  }
+}
+
+/** 数字で進める集落は、採った木材の分だけ、集落に近い育ちきった木から切る。 */
+function fellAbstract(g: Game): void {
+  for (const s of g.settlements) {
+    if (s.fallen || g.detailed.has(s.id) || (s.woodCut ?? 0) < WOOD_PER_TREE) continue;
+    let n = Math.min(FELL_PER_DAY, Math.floor((s.woodCut ?? 0) / WOOD_PER_TREE));
+    s.woodCut = (s.woodCut ?? 0) - n * WOOD_PER_TREE;
+    // 溜めすぎない（切れる木がない間に採った分を、後でまとめて切らない）。
+    s.woodCut = Math.min(s.woodCut, WOOD_PER_TREE);
+    while (n-- > 0) {
+      let best = -1, bd = FELL_R;
+      const props = g.world.props;
+      for (let i = 0; i < props.length; i++) {
+        const p = props[i];
+        if (p.kind !== 'tree' || p.amount <= 0 || p.hidden) continue;
+        if (Math.abs(p.x - s.x) > FELL_R || Math.abs(p.y - s.y) > FELL_R) continue;
+        const d = dist(p.x, p.y, s.x, s.y);
+        if (d < bd) { bd = d; best = i; }
+      }
+      if (best < 0) break;
+      const p = props[best];
+      p.amount = 0;
+      p.kind = 'stump';
+      p.grow = undefined;
+      g.world.clearProp(best);
+    }
+  }
+}
+
+/** 住む人のいない家の、空き家の日を数える。 */
+function countEmptyHouses(g: Game): void {
+  const lived = new Set<number>();
+  for (const r of g.residents) if (r.alive && r.homeId != null) lived.add(r.homeId);
+  for (const b of g.buildings) {
+    if (b.type !== 'house') continue;
+    if (lived.has(b.id) || b.progress < 1) b.emptyDays = undefined;
+    else b.emptyDays = (b.emptyDays ?? 0) + 1;
+  }
+}
+
+/** 空き家の傷み（描く時の傷みに足す。0..0.6）。空いて 3 日から少しずつ、15 日ほどで崩れかけに見える。 */
+export function emptyWear(days: number | undefined): number {
+  return days == null || days < 3 ? 0 : Math.min(0.6, (days - 2) * 0.05);
+}
+
+/** 若木・若い木の大きさ（描く時の倍率。焼き込みの数を抑えるため 4 段に）。 */
+export function growScale(grow: number | undefined): number {
+  if (grow == null || grow >= 1) return 1;
+  return grow < 0.3 ? 0.32 : grow < 0.55 ? 0.5 : grow < 0.8 ? 0.68 : 0.85;
+}

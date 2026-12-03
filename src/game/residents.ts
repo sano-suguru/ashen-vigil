@@ -1876,20 +1876,8 @@ export function lastDays(g: Game): void {
 }
 
 function regrowTrees(g: Game): void {
-  let changed = false;
-  g.world.props.forEach((p) => {
-    if (p.kind === 'herb' && p.amount <= 0 && g.rng.chance(0.12)) p.amount = 2;
-    if (p.kind === 'stump' && !p.hidden && g.rng.chance(0.05)) {
-      p.kind = 'tree';
-      p.amount = 3;
-      p.variant = g.rng.int(0, 4);
-      changed = true;
-    }
-  });
-  if (changed) {
-    g.world.rebuildBaseNav();
-    g.navDirty = true;
-  }
+  // 薬草は生え直す。木は切り株から若木が生えて育つ（growth.ts）。
+  for (const p of g.world.props) if (p.kind === 'herb' && p.amount <= 0 && g.rng.chance(0.12)) p.amount = 2;
 }
 
 void angleDiff;

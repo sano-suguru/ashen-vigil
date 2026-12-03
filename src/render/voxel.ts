@@ -23,6 +23,8 @@ export class VoxelModel {
   readonly vox: Uint32Array;
   /** 窓の灯りや炎など、夜に光らせたい位置（モデル座標）。 */
   lights: { x: number; y: number; z: number; radius: number }[] = [];
+  /** 煙突の口（モデル座標）。人の住む家から煙を出す（§33 の 32）。 */
+  chimneys: { x: number; y: number; z: number }[] = [];
 
   constructor(w: number, d: number, h: number) {
     this.w = w;

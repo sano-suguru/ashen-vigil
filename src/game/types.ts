@@ -44,6 +44,8 @@ export interface Building {
   evict?: boolean;
   /** 中にいる住民。 */
   occupants: number[];
+  /** 家に住む人がいなくなってからの夜明けの数（空き家が傷んで見える。growth.ts）。 */
+  emptyDays?: number;
   /** 鍛冶場の段階（1..3）。 */
   tier?: number;
   /** 増築中（鍛冶場）。to は増築後の段階。 */
@@ -686,6 +688,8 @@ export interface Prop {
   hidden?: boolean;
   /** 向き（崖など、向きのある物）。 */
   rot?: number;
+  /** 切り株から生え直した木の育ち（0..1。1 で育ちきり、また切れる）。育つ間は amount が 0（切れない）。 */
+  grow?: number;
 }
 
 export interface LogEntry {
@@ -738,6 +742,8 @@ export interface SettlementSeen {
 /** 生き残りの集落。どれも聖堂を中心にする。設計書 §3・§14。 */
 export interface Settlement {
   id: number;
+  /** 数字で進める間に採った木材の、まだ木を切った形にしていない分（growth.ts が木を切り株にする）。 */
+  woodCut?: number;
   name: string;
   x: number;
   y: number;
