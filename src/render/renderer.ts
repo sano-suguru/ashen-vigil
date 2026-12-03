@@ -828,7 +828,8 @@ export class Renderer {
       if (b.progress <= 0 && isWall(b.type)) continue;
       const key = keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0);
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
-      const occ = !BUILD_DEFS[b.type].walkable;
+      // 建て始める前の薄い下書きは人物が透けて見えるので、隠す物にしない。
+      const occ = !BUILD_DEFS[b.type].walkable && b.progress > 0;
       list.push({ key, draw: () => { this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false; }, shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
     }
 
@@ -858,7 +859,8 @@ export class Renderer {
     // アンデッド。
     for (const u of g.undead) {
       if (!inView(u.x, u.y)) continue;
-      list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = u.deadT > 0 ? null : XRAY_FOE; this.drawUndead(u, ex.time); this.figTint = null; } });
+      // 倒れかけの者と、木の影に潜む枝絡み（近づくまで紛れている。設計書 §28）は輪郭を出さない。
+      list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = u.deadT > 0 || u.lurk ? null : XRAY_FOE; this.drawUndead(u, ex.time); this.figTint = null; } });
     }
     // 穢れの樹の根：狙われた者の足元から突き出るので、その者より手前に描く（設計書 §28）。
     for (const u of g.undead) {
