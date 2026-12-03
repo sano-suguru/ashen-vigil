@@ -160,12 +160,10 @@ export function forgeIron(s: Settlement, slot: GearSlot, level: number): number 
   return Math.round(GEAR[slot][level].iron * forgeMul(s).iron);
 }
 
-export function orderForge(g: Game, s: Settlement, slot: GearSlot, level: number): void {
-  const def = GEAR[slot][level];
+export function orderForge(_g: Game, s: Settlement, slot: GearSlot, level: number): void {
   const iron = forgeIron(s, slot, level);
   s.stock.iron -= iron;
   s.forge = { slot, level, t: 0, total: Math.round(FORGE_TIME * forgeMul(s).time) };
-  g.addLog(`${s.id === g.homeSid ? '' : s.name + 'の'}鍛冶屋に${def.name}を頼んだ。（鉄 -${iron}）`, 'info');
 }
 
 /** 鍛冶屋が働いた分だけ進める。打ち上がったら true。 */
@@ -272,7 +270,6 @@ function depositIfHome(g: Game): void {
   }
   trimGifts(g);
   g.play('pick_up', k.x, k.y);
-  g.addLog(`持ち帰った物を村の蓄えに納めた。（${parts.join('・')}）`, 'good');
   g.addFx({ kind: 'text', x: k.x, y: k.y, z: 34, life: 1.4, text: parts.join(' ') });
 }
 
@@ -346,7 +343,7 @@ export function deliver(g: Game, s: Settlement): string {
     }
   }
   g.play('pick_up', g.body.x, g.body.y);
-  g.addLog(`${s.name}の蓄えに、運んできた物を納めた。（${parts.join('・')}）`, 'good', s.id !== g.homeSid);
+  if (s.id !== g.homeSid) g.addChronicle(`${s.name}の蓄えに、運んできた物を納めた。（${parts.join('・')}）`, 'good');
   g.addFx({ kind: 'text', x: g.body.x, y: g.body.y, z: 34, life: 1.4, text: parts.join(' ') });
   return `${s.name}の蓄えに納めた。（${parts.join('・')}）`;
 }

@@ -184,7 +184,6 @@ function arrive(g: Game, r: Resident): void {
   }
   if (residentsAccept(g, s)) join(g, r, s, `流れ者として${s.name}に迎えられた。`);
   else {
-    if (g.detailed.has(s.id)) g.report(s, `${s.name}の住民は、流れ者の${r.name}を迎え入れなかった。`, 'info');
     moveOn(g, r, s);
   }
 }
@@ -204,13 +203,10 @@ export function peddle(g: Game): void {
       s.stock[plan.res] -= plan.amt;
       startTrip(g, r, 'peddler', plan.to, plan.to.x, plan.to.y);
       r.carrying = { res: plan.res, amt: plan.amt };
-      g.report(s, `行商人${r.name}が、${RES_NAME[plan.res]}を背負って${plan.to.name}へ発った。`, 'info');
       for (const o of g.residents) if (o.alive && o.trip?.kind === 'migrant' && o.trip.from === s.id && o.trip.to === plan.to.id) o.trip.guarded = true;
     }
   }
 }
-
-const RES_NAME: Record<string, string> = { food: '食料', wood: '木材', stone: '石', iron: '鉄', herb: '薬草' };
 
 function peddlerArrive(g: Game, r: Resident, s: Settlement): void {
   const t = r.trip!;
@@ -222,7 +218,6 @@ function peddlerArrive(g: Game, r: Resident, s: Settlement): void {
     const back = c ? Jobs.gift(g, s, c.res, c.amt) : null;
     if (back) s.stock[back.res] -= back.amt;
     r.carrying = back;
-    g.report(s, `行商人${r.name}が${home ? home.name + 'から' : ''}${c ? RES_NAME[c.res] + ' ' + c.amt + 'を' : ''}運んできた。${back ? `礼に${RES_NAME[back.res]} ${back.amt}を受け取った。` : ''}`, 'good');
     practice(g, r, 'carry', 80);
     practice(g, r, 'talk', 30);
     g.note(r, `${s.name}へ荷を運んだ。`);
@@ -464,7 +459,6 @@ function stopAtBank(g: Game, r: Resident): void {
   else r.path = [];
   const dest = t.to >= 0 ? g.settlement(t.to)?.name ?? '行き先' : '行き先';
   g.note(r, `${dest}へ向かう途中、川を渡れずに足止めされた。`);
-  if (dist(r.x, r.y, g.body.x, g.body.y) < DETAIL_NEAR) g.addLog(`${TRIP_NAMES[t.kind]}の${r.name}が、川を渡れずに足止めされている。`, 'info');
 }
 
 /** 待っても渡れなかった：行ける別の集落へ行き先を変える。どこにもなければ出てきた集落へ戻り、それもなければ闇へ去る。 */
@@ -742,7 +736,6 @@ export function spawnToRuin(g: Game, rec?: PersonRecord): Resident | null {
   const r = rec ? Records.residentFrom(g, rec, spot.x, spot.y) : makeWanderer(g, spot.x, spot.y, 17, 37, g.rng.chance(0.5) ? ruinStory(g) : undefined);
   toRuin(g, r, s);
   if (rec) g.addLog(`遠い土地から、${r.name}という${JOB_NAMES[r.job] || '流れ者'}が、${s.name}の跡へ向かってくる。`, 'info', true);
-  else if (dist(spot.x, spot.y, g.body.x, g.body.y) < DETAIL_NEAR * 2) g.addLog(`地図の外から、流れ者の${r.name}が${s.name}の跡へ歩いてくる。`, 'info');
   return r;
 }
 
@@ -756,7 +749,6 @@ function camp(g: Game, r: Resident): void {
   r.x = t.tx + g.rng.range(-40, 40);
   r.y = t.ty + g.rng.range(-10, 40);
   g.note(r, `${s?.name ?? '廃村'}の跡に身を寄せた。`);
-  if (dist(r.x, r.y, g.body.x, g.body.y) < DETAIL_NEAR) g.addLog(`流れ者の${r.name}が、${s?.name ?? '廃村'}の跡に身を寄せた。`, 'info');
 }
 
 /** 廃村に人がそろった：その跡に住み直す（浄化していなくてもよい。§30）。 */

@@ -166,9 +166,10 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   }
   if (by) g.note(by, `${name}を${kind === 'burial' ? '葬った' : '荼毘に付した'}。`);
   const where = s.id === g.homeSid ? '' : `${s.name}で、`;
-  g.report(s, `${where}${c.bones ? name : name + 'の亡骸'}を${kind === 'burial' ? '墓地に葬った' : '荼毘に付し、灰の碑に名を刻んだ'}。`, 'info', !!c.byBody || !!c.knight);
+  // 主人公が運んだ亡骸と騎士の弔いだけを年代記に残す。できごとには出さない（墓標と灰の碑で見える）。
+  if (c.byBody || c.knight) g.addChronicle(`${where}${c.bones ? name : name + 'の亡骸'}を${kind === 'burial' ? '墓地に葬った' : '荼毘に付し、灰の碑に名を刻んだ'}。`, 'info');
   // 骨を弔えば、元の場所の穢れが減る（§20）。
-  if (c.bones) Miasma.boneLaid(g, c.site, { rid: c.rid, town: c.town }, c.byBody ? Hero.heroCall(g) : by ? by.name : s.name + 'の者');
+  if (c.bones) Miasma.boneLaid(g, c.site, c.byBody ? Hero.heroCall(g) : by ? by.name : s.name + 'の者');
   if (c.byBody && r) g.deeds.push({ kind: 'buried', day: g.clock.day, rid: r.id, sid: s.id, hero: Hero.stamp(g) });
   if (c.byBody) Hero.mark(g, 'carried');
   if (c.knight) missingLaidToRest(g, s);
@@ -212,7 +213,6 @@ export function lowerCorpse(g: Game, s?: Settlement): string {
     c.x = p.x; c.y = p.y;
     c.staged = true;
     const name = corpseName(g, c);
-    g.addLog(`${name}の亡骸を、${s.name}の${kind === 'burial' ? '墓地' : '焼き場'}に下ろした。`, 'info');
     return `${name}の亡骸を下ろした。${s.name}の${g.rOf(s).some((r) => r.job === 'priest') ? '司祭' : '者たち'}が弔うだろう。`;
   }
   return `${corpseName(g, c)}の亡骸を下ろした。`;

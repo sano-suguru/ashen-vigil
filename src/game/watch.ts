@@ -284,7 +284,6 @@ export function raise(g: Game, s: Settlement, x: number, y: number): void {
   g.play('bell_alarm', ch?.x ?? s.x, ch?.y ?? s.y, 0.9);
   const ringer = g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15);
   if (ringer) { ringer.sayText = g.rng.pick(ALARM_LINES); ringer.sayT = 4; }
-  g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で'}警鐘が鳴った。夜番が破れ目へ駆けつける。`, 'bad');
   // 破れ目の近くの家にいる子どもを、聖堂へ移す（白髪の人は体が衰えないので移さない。§33）。
   if (ch && isStanding(ch)) {
     for (const b of g.bOf(s)) {

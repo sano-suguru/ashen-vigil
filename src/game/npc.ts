@@ -440,7 +440,6 @@ export function update(g: Game, dt: number): void {
         n.assault = target.id;
         n.assaultDay = g.clock.day;
         n.patrol = -1;
-        g.report(s, `${s.name}の騎士${n.name}が、${target.name}の祭壇に挑みに出た。`, 'info');
         // 主人公が近くにいれば、ついて行ける（§26 J）。
         if (dist(n.x, n.y, g.body.x, g.body.y) < 400 && !g.body.dead) {
           g.toasts.push(`騎士${n.name}が${target.name}の祭壇に挑みに出る。後を追えば、共に戦える。`);
@@ -481,7 +480,6 @@ export function update(g: Game, dt: number): void {
       const late = night || g.clock.t > dl * 0.62;
       const guards = g.undead.some((u) => u.leash === st.id && u.kind !== 'altarlord' && u.deadT <= 0 && u.burnT <= 0);
       if (late || !altarUp(g, st) || (g.siteState[st.id].guardDay === g.clock.day && !guards)) {
-        if (!late && altarUp(g, st)) g.report(s, `${s.name}の騎士${n.name}が、${st.name}の番人を討ち払った。`, 'good');
         n.patrol = -1;
       } else {
         // 祭壇には近づかず、場所の手前の縁まで行く。
@@ -582,7 +580,6 @@ export function armKnights(g: Game): void {
       if (s.stock.iron < iron + 6) continue;
       s.stock.iron -= iron;
       s.forge = { npc: n.id, slot, level, t: 0, total: Math.round(FORGE_TIME * forgeMul(s).time) };
-      g.report(s, `${s.name}の鍛冶屋が、騎士${n.name}の${def.name}を打ち始めた。`, 'info');
       break;
     }
   }
@@ -606,6 +603,5 @@ export function haulIron(g: Game): void {
     const got = 10 - take;
     if (got <= 0) continue;
     s.stock.iron += got;
-    g.report(s, `騎士${n.name}が、${site.name}から鉄を${got}持ち帰った。`, 'good');
   }
 }

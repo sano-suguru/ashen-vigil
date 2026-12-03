@@ -300,8 +300,6 @@ ui.onClose = () => input.clear();
 function startRest(): void {
   if (game.night) return;
   game.resting = 'dusk';
-  // 記録での呼び方は §31（騎士なら「騎士」、そうでなければ名前）。主人公がいない時だけ「あなた」。
-  game.addLog(`${Hero.heroOf(game) ? Hero.heroCall(game) : 'あなた'}は腰を下ろし、夕刻を待った。`, 'info');
 }
 
 /** 家で朝まで籠もる（騎士でない主人公。夜だけ）。 */
@@ -309,7 +307,6 @@ function startShelter(buildingId: number): void {
   if (!game.night) return;
   Hero.shelter(game, buildingId);
   game.resting = 'dawn';
-  game.addLog('戸に閂をかけ、朝を待った。', 'info');
 }
 
 const hooks = {
@@ -369,9 +366,8 @@ function frame(dt: number): void {
       }
       if (!game.resting) {
         game.sfx.length = 0;
-        if (until === 'dusk') game.addLog('夕刻。西の空が灰色に沈んでいく。', 'info');
         // 獣の姿で夜を過ごした主人公は、野で目を覚ます（設計書 §28。werewolf.ts が知らせる）。
-        else if (!Werewolf.takeWoke()) { Hero.unshelter(game); if (!game.night && !game.lifeOver) game.addLog('夜が明けた。閂を外した。', 'info'); }
+        if (until !== 'dusk' && !Werewolf.takeWoke()) Hero.unshelter(game);
       }
     } else {
       const inp = bodyInput();
