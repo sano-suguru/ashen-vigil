@@ -1,10 +1,8 @@
-import { DAY_LEN, NIGHT_LEN, DAYS_PER_SEASON, SEASON_NAMES, YEAR_NAMES } from './constants';
+import { DAY_LEN, NIGHT_LEN, DAYS_PER_SEASON, SEASON_NAMES } from './constants';
 import { clamp } from '../core/math';
 
-/** 一年のふつうの日数。一年はひとつの季節（§27）。日数で決める待ち時間（申し出の間隔など）は、長い冬の世界でもこれで数える。 */
-export const AGE_DAYS = DAYS_PER_SEASON;
-
-export { YEAR_NAMES };
+/** 一年のふつうの日数。一年は春夏秋冬の四季（設計書 §33 の 3）。日数で決める待ち時間（申し出の間隔など）は、長い冬の世界でもこれで数える。 */
+export const AGE_DAYS = DAYS_PER_SEASON * 4;
 
 export interface Clock {
   /** 1 から始まる日数。 */
@@ -13,7 +11,7 @@ export interface Clock {
   t: number;
 }
 
-/** 季節ごとの日数（春・夏・秋・冬）。世界の性格「長い冬」では冬が 3 日（設計書 §17）。 */
+/** 季節ごとの日数（春・夏・秋・冬）。世界の性格「長い冬」では冬が長い（設計書 §17・§33 の 35）。 */
 let plan = [DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON];
 let yearLen = DAYS_PER_SEASON * 4;
 
@@ -22,7 +20,7 @@ export function setSeasonPlan(days: number[]): void {
   yearLen = plan.reduce((a, b) => a + b, 0);
 }
 
-/** 世界の一日目の紀年（大崩れから何年か。始まる前の歴史の「◯年前」）。§27。 */
+/** 世界の一日目の紀年（大崩れから何年か。始まる前の歴史の「◯年前」）。§27。世界の一日目は春の一日目。 */
 let eraBase = 0;
 
 export function setEraBase(yearsAgo: number): void {
@@ -50,24 +48,31 @@ export function seasonStart(day: number): boolean {
 export function seasonName(day: number): string {
   return SEASON_NAMES[seasonOf(day)];
 }
-/** 世界の一日目から、年が何度変わったか（一年＝一季節。§27）。一日目より前は負。 */
+/** その日の季節の日数（長い冬の世界では冬だけ長い）。 */
+export function seasonDays(day: number): number {
+  return plan[seasonOf(day)];
+}
+
+/** その日が季節の最後の日か（その夜が、季節の終わりの夜）。 */
+export function seasonEnd(day: number): boolean {
+  const l = locate(day);
+  return l.inSeason === plan[l.season] - 1;
+}
+
+/** その日が年の始まり（春の一日目）か。年はここで変わり、人は一つ年を取る。 */
+export function yearStart(day: number): boolean {
+  const l = locate(day);
+  return l.season === 0 && l.inSeason === 0;
+}
+
+/** 世界の一日目から、年が何度変わったか（一年＝四季）。一日目より前は負。 */
 export function yearsSinceStart(day: number): number {
-  return Math.floor((day - 1) / yearLen) * 4 + locate(day).season;
+  return Math.floor((day - 1) / yearLen);
 }
 
 /** その日の紀年（大崩れから何年か。満で数え、疫病が始まった年が 0）。§27。 */
 export function eraOf(day: number): number {
   return eraBase + yearsSinceStart(day);
-}
-
-/** 紀年の年の名前（「灼けの年」）。世界の一日目が芽吹きの年になるよう巡る。 */
-export function eraYearName(era: number): string {
-  return `${YEAR_NAMES[(((era - eraBase) % 4) + 4) % 4]}の年`;
-}
-
-/** その日の年の名前（「灼けの年」）。 */
-export function yearName(day: number): string {
-  return `${YEAR_NAMES[seasonOf(day)]}の年`;
 }
 
 /** 紀年を言葉に（「大崩れから14年」「大崩れの年」「大崩れの5年前」）。num で数字の書き方を変える（文の中は漢数字）。 */
@@ -77,9 +82,9 @@ export function eraText(era: number, num: (n: number) => string = String): strin
   return `大崩れの${num(-era)}年前`;
 }
 
-/** 紀年と年の名前（「大崩れから14年・灼けの年」）。 */
+/** 紀年と季節（「大崩れから14年・春」）。 */
 export function calendarText(day: number): string {
-  return `${eraText(eraOf(day))}・${yearName(day)}`;
+  return `${eraText(eraOf(day))}・${seasonName(day)}`;
 }
 export function dayLen(day: number): number {
   return DAY_LEN[seasonOf(day)];
@@ -112,15 +117,11 @@ export function duskTime(day: number): number {
   return dayLen(day) - 40;
 }
 
-/** 表示用の時刻。夜明け=6:00、日没=18:00 として昼と夜をそれぞれ伸縮する。 */
-export function clockText(c: Clock): string {
+/** 昼と夜の中のどこにいるか（0..1。昼は夜明けから日没まで、夜は日没から夜明けまで）。画面上部の日の弧に使う（§33 の 28。数字の時刻は出さない）。 */
+export function dayArc(c: Clock): { night: boolean; at: number } {
   const dl = dayLen(c.day), nl = nightLen(c.day);
-  let hours: number;
-  if (c.t < dl) hours = 6 + (c.t / dl) * 12;
-  else hours = 18 + ((c.t - dl) / nl) * 12;
-  hours %= 24;
-  const h = Math.floor(hours), m = Math.floor((hours - h) * 60);
-  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  if (c.t < dl) return { night: false, at: clamp(c.t / dl, 0, 1) };
+  return { night: true, at: clamp((c.t - dl) / nl, 0, 1) };
 }
 
 export function phaseName(c: Clock): string {

@@ -1,16 +1,18 @@
-// 長く流す確かめ：時が流れる（設計書 §26 D）。一生をまたいで何十日も流しても壊れず、重さの上限を超えない。
+// 長く流す確かめ：時が流れる仕組み（設計書 §26 D。人生の中では使わなくなったが、道具と人生の間の早送りの土台。§33）。
+//   一生をまたいで何十日も流しても壊れず、重さの上限を超えない。
 //   重さの上限：流す一日あたり 1.5 秒（決めた時の値 30〜170 ms。人口の多い世界ほど重い）。
-//              五年（10 日）を一度に流す 15 秒（決めた時の値 0.3〜1.7 秒）。
+//              一年（20 日。§33）を一度に流す 30 秒（一日あたりの上限の 20 日分）。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Flow from '../../src/game/flow';
+import * as Birth from '../../src/game/birth';
 import * as Hero from '../../src/game/hero';
 import * as Review from '../../src/game/review';
 import * as Milestones from '../../src/game/milestones';
 import { broken } from './long-run';
 import { jumpToDusk, run } from '../helpers/game';
 
-const LIMIT = { flowDayMs: 1500, fiveYearsMs: 15000 };
+const LIMIT = { flowDayMs: 1500, oneYearMs: 30000 };
 
 describe.each([777, 4242])('時を流し続ける（種 %i）', (seed) => {
   test('一生をまたいで 120 日流しても壊れず、重さの上限を超えない', () => {
@@ -21,7 +23,7 @@ describe.each([777, 4242])('時を流し続ける（種 %i）', (seed) => {
       const r = Hero.heroOf(g)!;
       if (!r.alive) {
         const c = Review.successors(g, r)[0];
-        if (c.kind === 'newborn') { Flow.newborn(g); Flow.run(g, 10, true); } else if (c.kind === 'drifter') Review.continueAsDrifter(g, r); else Review.continueAs(g, r, g.resident(c.rid)!);
+        if (c.kind === 'lottery') Birth.lotteryLife(g); else if (c.kind === 'drifter') Review.continueAsDrifter(g, r); else Review.continueAs(g, r, g.resident(c.rid)!);
         lives++;
         continue;
       }
@@ -31,7 +33,7 @@ describe.each([777, 4242])('時を流し続ける（種 %i）', (seed) => {
       if (p) { g.body.x = p.x; g.body.y = p.y; }
       g.life.flowDay = -99;
       const d0 = g.clock.day, t0 = performance.now();
-      const f = Flow.run(g, 5);
+      const f = Flow.run(g, 1);
       const ms = performance.now() - t0;
       flowMs += ms;
       flowDays += g.clock.day - d0;
@@ -45,6 +47,6 @@ describe.each([777, 4242])('時を流し続ける（種 %i）', (seed) => {
     expect(problems).toEqual([]);
     expect(lives).toBeGreaterThanOrEqual(1);
     expect(flowMs / Math.max(1, flowDays)).toBeLessThan(LIMIT.flowDayMs);
-    expect(worst).toBeLessThan(LIMIT.fiveYearsMs);
+    expect(worst).toBeLessThan(LIMIT.oneYearMs);
   });
 });

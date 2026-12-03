@@ -54,7 +54,6 @@ export type Target =
 export interface InteractHooks {
   rest: () => void;
   shelter: (buildingId: number) => void;
-  flow: () => void;
   beginPlacing: (r: Resident) => void;
 }
 
@@ -714,9 +713,6 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
   }
   if ((b.type === 'chapel' || b.type === 'house') && usable) {
     const commoner = !Hero.sworn(g);
-    // 時を流す（§26 D）：自分の家で（騎士も同じ。§29）。
-    const place = Hero.restPlace(g);
-    if (place && place.id === b.id) opts.push({ label: '時を流す……', note: '（数年が過ぎる。流れる間のことには立ち会えない）', action: () => hooks.flow() });
     if (g.night && commoner) {
       // 騎士でなければ、夜は家に籠もって朝を待てる（騎士は夜は籠もらず守りに立つ誓い。§29）。
       opts.push({ label: '戸を閉ざして朝を待つ', note: '（家が破られれば、外へ放り出される）', action: () => { ui.closeModal(); hooks.shelter(b.id); } });

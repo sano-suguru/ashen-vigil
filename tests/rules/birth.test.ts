@@ -25,8 +25,10 @@ describe('生まれ（§26 A）', () => {
     const s = g.settlement(r.sid)!;
     expect(s && !s.fallen).toBe(true);
     expect(Hero.sworn(g)).toBe(false);
-    expect(r.age).toBe(10);
-    expect(g.body.maxHp).toBe(40);
+    // 年齢もくじ（§33 の 21）。子どもとして始まる人生はない。
+    expect(r.age).toBeGreaterThanOrEqual(15);
+    expect(r.age).toBeLessThanOrEqual(['priest', 'pioneer', 'infected'].includes(kind) ? 19 : 40);
+    expect(g.body.maxHp).toBe(60);
     // 最初の集落には、誓いを立てた騎士がいる。
     expect(Oath.knightsOf(g, g.settlements[0]).length).toBeGreaterThan(0);
     // 幼いころの物語が記録に残る。
@@ -36,16 +38,26 @@ describe('生まれ（§26 A）', () => {
     expect(g.settlements.some((s) => !s.fallen)).toBe(true);
   });
 
-  test('両親がそろう生まれは、その集落の夫婦の子になる', () => {
+  test('両親がそろう生まれは、若ければその集落の夫婦の子になる。親が生きていられない年なら、両親はもう亡くなっている', () => {
     for (const kind of Birth.GENTLE) {
       const g = born(kind);
-      const r = Hero.heroOf(g)!;
-      const [f, m] = r.parents.map((id) => g.resident(id));
+      const young = Birth.realize(g, kind as 'farmer', 16, new Rng(5));
+      const [f, m] = young.parents.map((id) => g.resident(id));
       expect(f?.alive && m?.alive, `${kind}：両親がそろっていない`).toBe(true);
-      expect(f!.sid).toBe(r.sid);
+      expect(f!.sid).toBe(young.sid);
       expect(f!.spouseId).toBe(m!.id);
-      expect(f!.children).toContain(r.id);
+      expect(f!.children).toContain(young.id);
       expect([f!.job, m!.job]).toContain(kind);
+      expect(young.job).toBe(kind);
+      const old = Birth.realize(g, kind as 'farmer', 34, new Rng(6));
+      const ps = old.parents.map((id) => g.resident(id)).filter((p) => !!p);
+      expect(ps.length).toBe(2);
+      for (const p of ps) {
+        expect(p!.alive).toBe(false);
+        expect(p!.deathDay!).toBeLessThan(g.clock.day);
+        expect(p!.age).toBeLessThanOrEqual(42);
+      }
+      expect(old.record.some((n) => n.text.includes('生まれた'))).toBe(true);
     }
   });
 

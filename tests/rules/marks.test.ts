@@ -275,7 +275,7 @@ describe('初めて資源を拾った時の助言', () => {
   test('野で拾った物を運んでいれば、近くの住民が一度だけ納め方を教える', () => {
     const g = newGame();
     toDay(g);
-    g.tipsSeen = ['dusk', 'corpse', 'bite', 'wound', 'ruin', 'altar', 'town', 'flow', 'work'];
+    g.tipsSeen = ['dusk', 'corpse', 'bite', 'wound', 'ruin', 'altar', 'town', 'work'];
     g.body.carrying = { wood: 2 };
     // 村の中では柵で納まってしまうので、柵のすぐ外で、住民を一人そばに立たせる。
     const gt = g.home.gates[0];

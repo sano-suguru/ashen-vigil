@@ -3,6 +3,7 @@
 //   世界がどれくらい続くか（集落の数・人口）と、一日あたりの重さを見る。通る・通らないはない。
 import { Game } from '../../src/game/game';
 import * as Flow from '../../src/game/flow';
+import * as Birth from '../../src/game/birth';
 import * as Hero from '../../src/game/hero';
 import * as Review from '../../src/game/review';
 import * as Milestones from '../../src/game/milestones';
@@ -24,7 +25,7 @@ while (g.clock.day < days) {
   if (!r.alive) {
     const c = Review.successors(g, r)[0];
     if (!c) break;
-    if (c.kind === 'newborn') { Flow.newborn(g); Flow.run(g, 10, true); } else if (c.kind === 'drifter') Review.continueAsDrifter(g, r); else Review.continueAs(g, r, g.resident(c.rid)!);
+    if (c.kind === 'lottery') Birth.lotteryLife(g); else if (c.kind === 'drifter') Review.continueAsDrifter(g, r); else Review.continueAs(g, r, g.resident(c.rid)!);
     lives++;
     continue;
   }

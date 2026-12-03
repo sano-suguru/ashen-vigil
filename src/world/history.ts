@@ -3,7 +3,6 @@
 // 生成は world.ts が地形の上で行い（町は水と畑に向いた所に置く）、ここには型と文の組み立てを置く。
 import type { Rng } from '../core/rng';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, type Biome } from './terrain';
-import { YEAR_NAMES } from '../game/constants';
 import { eraText } from '../game/time';
 
 export type TownKind = 'mill' | 'inn' | 'smith' | 'market' | 'abbey' | 'fort' | 'quarry' | 'charcoal' | 'ferry';
@@ -139,14 +138,9 @@ export function townEra(t: Town): number {
   return t.year - 1;
 }
 
-/** 町が落ちた年の名前（「凍ての年」）。世界の一日目（紀年 yearsAgo）が芽吹きの年になるよう巡る（§27）。 */
-export function townYearName(h: History, t: Town): string {
-  return `${YEAR_NAMES[(((townEra(t) - h.yearsAgo) % 4) + 4) % 4]}の年`;
-}
-
-/** 町が落ちた時（「大崩れから二年、凍ての年」）。 */
-export function whenText(h: History, t: Town): string {
-  return `${eraText(townEra(t), kanjiNum)}、${townYearName(h, t)}`;
+/** 町が落ちた時（「大崩れから二年」）。 */
+export function whenText(_h: History, t: Town): string {
+  return eraText(townEra(t), kanjiNum);
 }
 
 /** 疫病の出どころの名前の候補（出どころの土地ごと。§18）。 */
@@ -262,7 +256,7 @@ export function wandererStory(rng: Rng, h: History, t: Town): string {
     case 'plague': parts.push(rng.pick([`${t.name}の生まれだ。${when}、熱の出た者から順に、起き上がった。`, `${t.name}で薬草を売っていた。疫病には何も効かなかった。`])); break;
     case 'horde': parts.push(rng.pick([`${t.name}の門が破られた夜、私は井戸に隠れて朝を待った。`, `${t.name}から来た。${when}、群れが門を破った。数えるのはやめた。`])); break;
     case 'fire': parts.push(rng.pick([`${t.name}が燃えた夜を覚えてる。死者を焼く火が、町まで焼いた。`, `${t.name}の灰を、まだ服に付けて歩いてる気がする。`])); break;
-    case 'famine': parts.push(rng.pick([`${t.name}では、死者より先に飢えが来た。${townYearName(h, t)}だった。`, `${t.name}の蔵は空だった。外の畑には、もう出られなかった。`])); break;
+    case 'famine': parts.push(rng.pick([`${t.name}では、死者より先に飢えが来た。${when}のことだった。`, `${t.name}の蔵は空だった。外の畑には、もう出られなかった。`])); break;
     case 'abandoned': parts.push(rng.pick([`${t.name}は、みんなで捨てた。振り返った者はいなかった。`, `${t.name}を出た時は二十人いた。いまは私だけだ。`])); break;
   }
   if (t.kind === 'smith') parts.push('親方の打った剣は、あの騎士たちが持っていった。');

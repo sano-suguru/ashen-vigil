@@ -18,8 +18,8 @@ import { clampToWorld } from './game/body';
 import { WORLD_W, WORLD_H, RING_R } from './game/constants';
 import { TRAITS } from './world/traits';
 import * as Hero from './game/hero';
+import * as Birth from './game/birth';
 import * as Review from './game/review';
-import * as Flow from './game/flow';
 import * as Events from './game/events';
 import * as Werewolf from './game/werewolf';
 
@@ -43,35 +43,6 @@ let placing: Resident | null = null;
 let saveT = 0;
 let lifeT = 0;
 
-/** 時を流し始める（§26 D）。画面は毎コマ少しずつ進める。 */
-function beginFlow(years: number, childhood = false): void {
-  ui.startLifeQuiet();
-  Flow.start(game, years, childhood);
-  ui.flowScreen(game);
-}
-
-/** 流れている間：毎コマ少しずつ進め、終わったら「◯年後……」を見せる。 */
-function flowFrame(): void {
-  const f = game.flowing;
-  if (!f) return;
-  if (!f.done) {
-    Flow.step(game, 14);
-    ui.flowTick(game);
-    if (f.done) {
-      game.sfx.length = 0;
-      ui.flowEnd(game, (again) => {
-        const ch = !!game.flowing?.childhood;
-        game.flowing = null;
-        ui.startLifeQuiet();
-        if (again > 0) { beginFlow(again, ch); return; }
-        if (ch) lifeBanner(game);
-        input.clear();
-        game.persist();
-      });
-    }
-  }
-}
-
 /** 振り返りの後、選んだ人として続ける。 */
 function pickSuccessor(c: Review.Successor): void {
   const dead = game.resident(game.lifeOver?.rid ?? null);
@@ -85,10 +56,10 @@ function pickSuccessor(c: Review.Successor): void {
     game.persist();
     return;
   }
-  if (c.kind === 'newborn') {
-    Flow.newborn(game);
+  if (c.kind === 'lottery') {
+    Birth.lotteryLife(game);
     lifeT = 0;
-    ui.birth(game, () => { lifeBanner(game); game.persist(); }, () => beginFlow(10 - Math.floor(Hero.heroOf(game)!.age), true));
+    ui.birth(game, () => { lifeBanner(game); game.persist(); });
     return;
   }
   const o = game.resident(c.rid);
@@ -204,8 +175,6 @@ if (import.meta.env.DEV) {
     /** 別の種の世界に切り替える（並べる試し用）。 */
     setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); return game; },
     /** 第6段階の場面を開く（撮影の道具が使う）。 */
-    flow(years: number) { beginFlow(years); },
-    flowMenu() { hooks.flow(); },
     birth() { ui.birth(game, () => { started = true; }); },
     review() { ui.lifeReview(game, pickSuccessor); },
     /** これまでに積み重ねの絵を焼いた数（カメラを回した時の焼き直しを数える）。 */
@@ -290,7 +259,6 @@ function startShelter(buildingId: number): void {
 const hooks = {
   rest: startRest,
   shelter: startShelter,
-  flow: () => ui.flowMenu(game, (years) => beginFlow(years)),
   beginPlacing: (r: Resident) => {
     placing = r;
     ui.toast(`${r.name}の持ち場を左クリックで指せ。（Esc でやめる）`);
@@ -327,7 +295,6 @@ function frame(dt: number): void {
     renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
     return;
   }
-  flowFrame();
   const paused = ui.blocking || document.hidden;
 
   if (!paused) {
@@ -417,6 +384,7 @@ function frame(dt: number): void {
   if (started && ui.mode === 'none' && !game.flowing && !game.lifeOver && !game.resting) {
     const age = Events.pendingMilestone(game);
     if (age != null) ui.milestone(game, age, () => input.clear());
+    else if (Events.pendingProposal(game)) ui.proposalChoice(game, () => input.clear());
     else if (game.pendingHide.length) {
       const id = game.pendingHide.shift()!;
       ui.hideChoice(game, id, () => input.clear());

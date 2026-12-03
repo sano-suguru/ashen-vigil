@@ -19,7 +19,7 @@ describe('天候', () => {
   test('霧の日がある', () => {
     const g = newGame();
     let fogs = 0;
-    for (let i = 0; i < 200; i++) { g.clock.day = 1 + (i % 8); g.rollWeather(); if (g.weather === 'fog') fogs++; }
+    for (let i = 0; i < 200; i++) { g.clock.day = 1 + (i % 20); g.rollWeather(); if (g.weather === 'fog') fogs++; }
     expect(fogs).toBeGreaterThan(4);
   });
 
@@ -45,7 +45,7 @@ describe('川', () => {
   test('冬は川が凍り、どこでも歩いて渡れる', () => {
     const g = newGame();
     const { water } = riverCells(g);
-    g.clock.day = 7; g.weather = 'cloudy'; g.applyWeather();
+    g.clock.day = 16; g.weather = 'cloudy'; g.applyWeather();
     expect(g.world.riverMode).toBe('frozen');
     expect(g.world.baseNav[water]).not.toBe(N_BLOCK);
   });
@@ -61,7 +61,7 @@ describe('川', () => {
   test('ふだんは浅瀬が渡れ、川は渡れない', () => {
     const g = newGame();
     const { water, ford } = riverCells(g);
-    g.clock.day = 3; g.weather = 'clear'; g.applyWeather();
+    g.clock.day = 8; g.weather = 'clear'; g.applyWeather();
     expect(g.world.riverMode).toBe('normal');
     expect(g.world.baseNav[water]).toBe(N_BLOCK);
     if (ford >= 0) expect(g.world.baseNav[ford]).not.toBe(N_BLOCK);
@@ -69,18 +69,19 @@ describe('川', () => {
 });
 
 describe('季節', () => {
-  test('長い冬の世界では冬が3日', () => {
+  test('長い冬の世界では冬が 8 日', () => {
     newGame();
-    setSeasonPlan([2, 2, 2, 3]);
-    expect(seasonOf(7)).toBe(3);
-    expect(seasonOf(9)).toBe(3);
-    expect(seasonOf(10)).toBe(0);
+    setSeasonPlan([5, 5, 5, 8]);
+    expect(seasonOf(16)).toBe(3);
+    expect(seasonOf(23)).toBe(3);
+    expect(seasonOf(24)).toBe(0);
+    setSeasonPlan([5, 5, 5, 5]);
   });
 });
 
 describe('アンデッドの変わり種', () => {
   const count = (g: Game, b: number, winter = false) => {
-    g.clock.day = winter ? 7 : 3;
+    g.clock.day = winter ? 16 : 8;
     const m = new Map<string, number>();
     for (let i = 0; i < 300; i++) { const v = variantFor(g, b, 0, 0) ?? 'なし'; m.set(v, (m.get(v) ?? 0) + 1); }
     return m;

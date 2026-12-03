@@ -79,7 +79,7 @@ export function skill(r: Resident | undefined, id: SkillId): number {
 
 /** 伸び方の倍率。 */
 export function aptitude(r: Resident, id: SkillId): number {
-  let m = r.age < 15 ? 1.5 : r.age >= 55 ? 0.7 : 1;
+  let m = r.age < 15 ? 1.5 : 1;
   const j = JOB_APT[r.job];
   if (j?.up.includes(id)) m *= 1.5;
   else if (j?.down.includes(id)) m *= 0.6;

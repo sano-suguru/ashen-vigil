@@ -8,7 +8,7 @@ import { dist } from '../core/math';
 import { dayLen } from './time';
 import { sworn, youCall } from './hero';
 
-export type TipId = 'dusk' | 'corpse' | 'bite' | 'wound' | 'ruin' | 'altar' | 'town' | 'flow' | 'work' | 'carry';
+export type TipId = 'dusk' | 'corpse' | 'bite' | 'wound' | 'ruin' | 'altar' | 'town' | 'work' | 'carry';
 
 interface TipDef {
   /** 話してほしい人の職業（近くにいなければ、近くの大人なら誰でも）。 */
@@ -67,11 +67,6 @@ const TIPS: Record<TipId, TipDef> = {
     still: (g) => carrying(g) && !g.home.fallen,
   },
   // 第6段階（§26）。
-  flow: {
-    lines: (g) => [commoner(g) ? '暮らしに慣れたかい。' : '騎士様、穏やかな日ですね。', '落ち着いた昼には、家で', '何年かを過ごしてしまうこともできる。', 'その間のことには、立ち会えないけれど。'],
-    note: '（自分の家を F で調べる：時を流す）',
-    still: (g) => !g.night,
-  },
   work: {
     lines: ['手が空いているなら、手伝っておくれ。', '畑の世話でも、薪割りでもいい。', '手を動かせば、腕は上がる。', '上がるほど、上がりにくくなるがね。'],
     note: '（畑・木・岩・建てかけの建物を F で調べる。技は手帳の最初の頁で見られる）',
@@ -148,8 +143,7 @@ function detect(g: Game): void {
   }
   // ほかの集落を初めて知った。
   if (g.settlements.some((s) => s.id !== g.homeSid && s.seen && !s.fallen)) want(g, 'town');
-  // 第6段階：時を流せる（二日目の昼から）・住民の仕事を手伝える（騎士でない大人・子）。
-  if (g.clock.day >= 2 && !g.night && g.clock.t > 60 && g.clock.t < dayLen(g.clock.day) * 0.6) want(g, 'flow');
+  // 第6段階：住民の仕事を手伝える（騎士でない大人）。
   if (commoner(g) && !g.night && g.clock.t > 40) want(g, 'work');
   // 初めて資源を拾った（§31）。
   // 家のない主人公（§30）には、柵に入れば納まる話は当てはまらないので言わない。

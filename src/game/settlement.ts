@@ -155,7 +155,7 @@ function done(b: Building | null): Building | null {
 function people(g: Game, s: Settlement, jobs: Job[], note: string): Resident[] {
   const out: Resident[] = [];
   for (const job of jobs) {
-    const age = job === 'none' ? g.rng.int(6, 13) : job === 'priest' ? g.rng.int(44, 58) : g.rng.int(18, 42);
+    const age = job === 'none' ? g.rng.int(6, 13) : job === 'priest' ? g.rng.int(30, 38) : g.rng.int(18, 36);
     const r = g.makeResident(s.id, g.rng.chance(0.5) ? 'm' : 'f', age, job, 'founder', s.x + g.rng.range(-50, 50), s.y + 30 + g.rng.range(-20, 30));
     g.note(r, note);
     out.push(r);
@@ -202,7 +202,7 @@ export function setupWorld(g: Game): void {
   const jobs: Job[] = ['priest', 'farmer', 'carpenter', s0.kind === 'hunter' ? 'hunter' : 'gatherer'];
   const sexes: ('m' | 'f')[] = g.rng.chance(0.5) ? ['m', 'f', 'm', 'f'] : ['f', 'm', 'f', 'm'];
   const founders = jobs.map((job, i) => {
-    const age = job === 'priest' ? g.rng.int(48, 58) : g.rng.int(19, 40);
+    const age = job === 'priest' ? g.rng.int(32, 38) : g.rng.int(19, 36);
     return g.makeResident(s0.id, sexes[i], age, job, 'founder', vx + g.rng.range(-40, 40), vy + 40 + g.rng.range(-10, 20));
   });
   const [a, b] = [founders[1], founders[2]];

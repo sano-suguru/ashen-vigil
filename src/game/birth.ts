@@ -1,7 +1,8 @@
 // 生まれのくじ（設計書 §26 A）。新しく始めるたびに、世界のどこかの集落の誰かとして生まれる。
 //   - 親・集落は、その世界にいる人と集落から選ぶ（いなければ、その集落の暮らしに加える。架空の物語だけで終わらせない）。
-//   - 新しい世界の最初の一生は「始まる前の歴史」の中で生まれ、十の年に世界の一日目を迎える（幼いころは物語として流れる）。
-//   - 死んだ後に「新しく生まれる誰か」を選ぶと、いまの世界で赤子として生まれ、幼いころは時が流れる（flow.ts）。
+//   - 年齢もくじで決まる（15〜40 歳。最初の一生は 18〜25 歳。設計書 §33 の 21）。子どもとして遊ぶ人生はない。
+//   - 新しい世界の最初の一生は「始まる前の歴史」の中で生まれ、その年齢で世界の一日目を迎える（幼いころは物語として見せる）。
+//   - 死んだ後に「生まれのくじを引く誰か」を選ぶと、いまの世界のどこかの集落の、くじの年齢の誰かになる。
 import type { Game } from './game';
 import type { Resident, Settlement, BirthKind } from './types';
 import type { Job } from '../art/kinds';
@@ -18,7 +19,9 @@ import * as Residents from './residents';
 import * as Skills from './skills';
 import * as Funeral from './funeral';
 import * as Lore from './lore';
-import { AGE_DAYS, eraOf, eraText, eraYearName } from './time';
+import { AGE_DAYS, eraOf, eraText, seasonName } from './time';
+import { OLD_AGE_MIN } from './constants';
+import * as Events from './events';
 import * as Calendar from './calendar';
 import * as Oath from './oath';
 
@@ -51,6 +54,23 @@ export const BIRTHS: Record<Exclude<BirthKind, 'legacy'>, BirthDef> = {
 function weightOf(k: Exclude<BirthKind, 'legacy'>): number {
   return BIRTHS[k].rarity === 'common' ? 6 : BIRTHS[k].rarity === 'uncommon' ? 3 : 1;
 }
+
+/** 生きている親や育ての親がそばにいて初めて成り立つ生まれ。若い年齢（15〜19 歳）だけで引く。 */
+const YOUNG: BirthKind[] = ['priest', 'pioneer', 'infected', 'foundling'];
+
+/**
+ * くじの年齢（設計書 §33 の 21）。一様にせず、15〜24 歳 45%・25〜34 歳 35%・35〜40 歳 20%。
+ * 最初の一生（初めて遊ぶ人）は 18〜25 歳。親がそばにいて成り立つ生まれは 15〜19 歳。
+ */
+export function drawAge(rng: Rng, first: boolean, kind: BirthKind): number {
+  if (YOUNG.includes(kind)) return rng.int(15, 19);
+  if (first) return rng.int(18, 25);
+  const x = rng.next();
+  return x < 0.45 ? rng.int(15, 24) : x < 0.8 ? rng.int(25, 34) : rng.int(35, 40);
+}
+
+/** 親が生きていられる年の上限（老いが来る頃。これより上の親は、もう亡くなっている）。 */
+const PARENT_ALIVE_MAX = OLD_AGE_MIN + 1;
 
 /** 最初の一生で引ける、穏やかな生まれ（よくある・両親がそろう）。 */
 export const GENTLE: BirthKind[] = ['farmer', 'hunter', 'gatherer', 'carpenter'];
@@ -102,7 +122,7 @@ function ghost(g: Game, sex: 'm' | 'f', age: number, job: Job, yearsAgo: number,
   const r = g.makeResident(-1, sex, age, job, 'founder', near.x, near.y);
   r.alive = false;
   r.hp = 0;
-  r.deathDay = 1 - Math.round(yearsAgo * yearDays(g));
+  r.deathDay = g.clock.day - Math.round(yearsAgo * yearDays(g));
   r.deathCause = cause;
   r.rest = 'burned';
   r.bornDay = r.deathDay - age * yearDays(g);
@@ -125,9 +145,31 @@ function addAdult(g: Game, s: Settlement, sex: 'm' | 'f', job: Job, age: number)
   return r;
 }
 
-/** その集落の、job の親を一組（いなければ作る）。both なら両親がそろう。 */
+/**
+ * もう亡くなった両親（大人になった子の親）。亡くなった年と訳は、その親の年から決める
+ * （老いの頃を越えていれば老衰、そうでなければ、この世界でよくある死に方）。
+ */
+function lostParents(g: Game, s: Settlement, job: Job, childAge: number): [Resident, Resident] {
+  const gap = g.rng.int(18, 26);
+  // 子が 8〜(今の年 - 1) 歳の頃に亡くなった。
+  const at = g.rng.int(Math.min(8, childAge - 1), childAge - 1);
+  const yearsAgo = childAge - at;
+  const age = Math.min(42, at + gap);
+  const cause = age >= OLD_AGE_MIN ? '老衰で死んだ' : g.rng.pick(['疫病で死んだ', '夜の襲撃で死んだ', '冬を越せずに死んだ', '噛まれて死んだ']);
+  const a = ghost(g, g.rng.chance(0.5) ? 'm' : 'f', age, job, yearsAgo, cause, s);
+  // もう一人は、少し前か後に。
+  const yb = Math.max(0.5, yearsAgo + g.rng.int(-3, 3));
+  const ageB = Math.max(18, Math.min(42, age + g.rng.int(-3, 3) - (yb - yearsAgo)));
+  const causeB = ageB >= OLD_AGE_MIN ? '老衰で死んだ' : g.rng.pick(['疫病で死んだ', '夜の襲撃で死んだ', '冬を越せずに死んだ']);
+  const b = ghost(g, a.sex === 'm' ? 'f' : 'm', ageB, job === 'farmer' ? 'gatherer' : 'farmer', yb, causeB, s);
+  a.spouseId = b.id; b.spouseId = a.id;
+  return [a, b];
+}
+
+/** その集落の、job の親を一組（いなければ作る）。both なら両親がそろう。親が生きていられない年の子なら、もう亡くなった両親。 */
 function parentsIn(g: Game, s: Settlement, job: Job, both: boolean, childAge: number): [Resident, Resident | null] {
-  const fits = (r: Resident) => r.age >= childAge + 17 && r.age <= childAge + 42 && r.job !== 'knight';
+  if (childAge + 17 > PARENT_ALIVE_MAX) return lostParents(g, s, job, childAge);
+  const fits = (r: Resident) => r.age >= childAge + 17 && r.age <= PARENT_ALIVE_MAX && r.job !== 'knight';
   const adults = g.rOf(s).filter((r) => r.age >= 15);
   // 夫婦で、どちらかが job の人。
   for (const a of adults) {
@@ -137,15 +179,15 @@ function parentsIn(g: Game, s: Settlement, job: Job, both: boolean, childAge: nu
   }
   const single = adults.find((a) => a.job === job && fits(a) && a.spouseId == null);
   if (single && both) {
-    const sp = addAdult(g, s, single.sex === 'm' ? 'f' : 'm', single.sex === 'm' ? 'gatherer' : 'farmer', Math.max(childAge + 18, single.age + g.rng.int(-4, 4)));
+    const sp = addAdult(g, s, single.sex === 'm' ? 'f' : 'm', single.sex === 'm' ? 'gatherer' : 'farmer', Math.min(PARENT_ALIVE_MAX, Math.max(childAge + 17, single.age + g.rng.int(-4, 4))));
     marry(g, single, sp);
     return [single, sp];
   }
   if (single) return [single, null];
-  const age = childAge + g.rng.int(20, 32);
+  const age = g.rng.int(childAge + 17, Math.max(childAge + 17, Math.min(PARENT_ALIVE_MAX, childAge + 30)));
   const a = addAdult(g, s, g.rng.chance(0.5) ? 'm' : 'f', job, age);
   if (!both) return [a, null];
-  const b = addAdult(g, s, a.sex === 'm' ? 'f' : 'm', job === 'farmer' ? 'gatherer' : 'farmer', age + g.rng.int(-4, 3));
+  const b = addAdult(g, s, a.sex === 'm' ? 'f' : 'm', job === 'farmer' ? 'gatherer' : 'farmer', Math.max(childAge + 17, Math.min(PARENT_ALIVE_MAX, age + g.rng.int(-4, 3))));
   marry(g, a, b);
   return [a, b];
 }
@@ -216,9 +258,11 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
         g.note(smith, '鍛冶の町で炉に立っていた。いまは鉄を待っている。');
       }
       const town = h.towns.filter((t) => !t.home).sort((a, b) => b.year - a.year)[0];
-      const f = ghost(g, 'm', age + 26, 'gatherer', Math.max(1, age - 6), town ? `${town.name}${causeShort(town.cause)}死んだ` : '疫病で死んだ', s);
+      // 六つの頃に親を亡くした（亡くなった時の親の年で作る）。
+      const ya = Math.max(1, age - 6), was = age - ya;
+      const f = ghost(g, 'm', was + 26, 'gatherer', ya, town ? `${town.name}${causeShort(town.cause)}死んだ` : '疫病で死んだ', s);
       if (town) f.house = town.name;
-      const m = ghost(g, 'f', age + 24, 'farmer', Math.max(1, age - 6), f.deathCause!, s);
+      const m = ghost(g, 'f', was + 24, 'farmer', ya, f.deathCause!, s);
       f.spouseId = m.id; m.spouseId = f.id;
       r = child(g, s, sex, age, [f, m], p.x, p.y);
       r.homeId = smith.homeId;
@@ -237,11 +281,11 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       const s = settledPlace(g, rng);
       const town = h.towns.filter((t) => !t.home).sort((a, b) => b.year - a.year)[rng.int(0, 1)] ?? homeTown;
       const cause = town ? `${town.name}${causeShort(town.cause)}死んだ` : '疫病で死んだ';
-      const yearsAgo = Math.max(0.5, age - 7);
-      const f = ghost(g, 'm', age + 27, 'hunter', yearsAgo, cause, s);
+      const yearsAgo = Math.max(0.5, age - 7), was = age - yearsAgo;
+      const f = ghost(g, 'm', was + 27, 'hunter', yearsAgo, cause, s);
       // 生まれの町の名で呼ぶのは、よそへ出た家だけ（始まりの集落の町なら、そこに暮らす家なので付けない）。
       if (town && !town.home) f.house = town.name;
-      const m = ghost(g, 'f', age + 25, 'gatherer', yearsAgo, cause, s);
+      const m = ghost(g, 'f', was + 25, 'gatherer', yearsAgo, cause, s);
       f.spouseId = m.id; m.spouseId = f.id;
       // 門の外から歩いてきて、迎えられた。
       const gate = s.gates[rng.int(0, s.gates.length - 1)];
@@ -259,7 +303,8 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
       const sick = b && b.sex === 'f' ? b : a;
       Funeral.infect(g, sick);
       g.note(sick, '夜の畑で、屍者に噛まれた。');
-      r.stigmaUntil = g.clock.day + 3 * yearDays(g);
+      // 周りの目が冷たいのは、始まりの数日（親が三日目の夕暮れに死ぬか治るまでと、その少し後）。日数で数える。
+      r.stigmaUntil = g.clock.day + 6;
       break;
     }
     case 'foundling': {
@@ -293,6 +338,16 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
     }
   }
   r.birth = kind;
+  // 老いが来るのは、少なくとも一年は先（もう老いの頃を越えた年で始まる人生は作らない。§33 の 21）。
+  if (Residents.oldAgeOf(g, r).age <= age) r.oldAge = Math.floor(age) + 1;
+  if (age >= 16) {
+    // 大人として始まる：家の仕事をしてきた（15 歳ちょうどなら、成人の節目で分かれ道を選ぶ。§33 の 22）。
+    const j = Events.familyJob(g, r) ?? 'gatherer';
+    r.job = j;
+    r.look = { ...r.look, job: j };
+    Skills.seedFromLife(r);
+    if (age >= 22) family(g, r, rng);
+  }
   if (age > 0) {
     // 幼いころに覚えたこと：家の仕事を手伝ってきた。
     const job = (g.resident(r.parents[0])?.alive ? g.resident(r.parents[0]) : g.resident(r.parents[1]))?.job;
@@ -305,6 +360,41 @@ export function realize(g: Game, kind: Exclude<BirthKind, 'legacy'>, age: number
   if (s) Residents.assignHomes(g, s);
   g.residentsChanged();
   return r;
+}
+
+/**
+ * 大人で生まれた人生の家族（§33 の 25：家族は自分で作るより先に、生まれのくじで与えられる）。
+ * 年の近い連れ合いと、年に応じた子。連れ合いを先に亡くしていることもある。
+ */
+function family(g: Game, r: Resident, rng: Rng): void {
+  const s = g.settlement(r.sid);
+  if (!s || r.vow || r.spouseId != null) return;
+  // 22 歳で半分ほど、30 歳を越えるとたいてい結ばれている。
+  if (!rng.chance(Math.min(0.85, 0.45 + (r.age - 22) * 0.05))) return;
+  const sex = r.sex === 'm' ? 'f' : 'm';
+  const sAge = Math.max(18, Math.min(PARENT_ALIVE_MAX, r.age + rng.int(-4, 4)));
+  // 連れ合いは、その集落にいる連れ合いのいない人か、新しく加える人。
+  let sp = g.rOf(s).find((o) => o.sex === sex && o.spouseId == null && o.id !== r.id && !o.vow && o.job !== 'knight' && Math.abs(o.age - r.age) <= 6 && !r.parents.includes(o.id));
+  const widowed = rng.chance(0.2);
+  if (!sp) {
+    sp = widowed
+      ? ghost(g, sex, Math.max(18, sAge - rng.int(1, 5)), rng.pick(['farmer', 'gatherer', 'hunter'] as Job[]), rng.int(1, 5), rng.pick(['疫病で死んだ', '夜の襲撃で死んだ', '産褥で死んだ', '冬を越せずに死んだ']), s)
+      : addAdult(g, s, sex, rng.pick(['farmer', 'gatherer', 'hunter', 'carpenter'] as Job[]), sAge);
+  }
+  r.spouseId = sp.id;
+  sp.spouseId = r.id;
+  g.note(r, sp.alive ? `${sp.name}と夫婦である。` : `連れ合いの${sp.name}を亡くした。`);
+  // 子：結ばれてからの年に応じて 0〜3 人。
+  const years = Math.max(0, Math.floor(r.age) - 20);
+  const n = Math.min(3, years <= 1 ? 0 : rng.int(years >= 8 ? 1 : 0, years >= 6 ? 3 : 2));
+  const father = r.sex === 'm' ? r : sp, mother = r.sex === 'f' ? r : sp;
+  const ages: number[] = [];
+  for (let i = 0; i < n; i++) ages.push(rng.int(0, Math.max(0, years - 1)));
+  for (const a of ages.sort((x, y) => y - x)) {
+    // 亡くした連れ合いの子は、連れ合いが亡くなる前に生まれた子だけ。
+    if (!sp.alive && sp.deathDay != null && g.clock.day - a * yearDays(g) > sp.deathDay) continue;
+    child(g, s, rng.chance(0.5) ? 'm' : 'f', a, [father, mother], r.x + rng.range(-20, 20), r.y + rng.range(-10, 10));
+  }
 }
 
 // ---- 幼いころの物語 ----
@@ -323,7 +413,7 @@ export function birthScene(g: Game, r: Resident): { title: string; lines: string
   const now = eraOf(g.clock.day), era = Calendar.bornEra(g, r);
   const yearsAgo = Math.max(0, now - era);
   {
-    const when = yearsAgo > 0 ? `いまから${kanjiNum(yearsAgo)}年前、${Calendar.yearLabel(g, era, kanjiNum, '、')}。` : `${eraText(era, kanjiNum)}、${eraYearName(era)}。世界の${g.clock.day}日目。`;
+    const when = yearsAgo > 0 ? `いまから${kanjiNum(yearsAgo)}年前、${Calendar.yearLabel(g, era, kanjiNum)}。` : `${eraText(era, kanjiNum)}の${seasonName(g.clock.day)}。世界の${g.clock.day}日目。`;
     lines.push(when);
     const place = s ? `${s.name}（${BIOME_NAMES[s.biome] ?? ''}の${KIND_NAMES[s.kind]}）` : 'どこかの集落';
     const parents = [f, m].filter((p): p is Resident => !!p);
@@ -337,12 +427,18 @@ export function birthScene(g: Game, r: Resident): { title: string; lines: string
   return { title: def.name, lines };
 }
 
-/** 幼いころ（生まれてから、一日目を迎えるまで）の物語。本当に起きたこと（歴史の町の陥落・兄弟の誕生）から作る。 */
+/**
+ * これまでの歩み（生まれてから、この人生が始まるまで）の物語。本当に起きたこと（歴史の町の陥落・親の死・兄弟と子の誕生）から作る。
+ * 人生はもう 15〜40 歳から始まるので、新しく時を流さず、過ぎた時として見せる（§33 の 31）。
+ */
 export function childhood(g: Game, r: Resident): StoryLine[] {
   const out: StoryLine[] = [];
   const h = g.world.history;
-  const years = Math.max(0, Math.round((g.clock.day - (r.bornDay ?? g.clock.day)) / yearDays(g)));
+  const now = g.clock.day;
+  const years = Math.max(0, Math.round((now - (r.bornDay ?? now)) / yearDays(g)));
   if (years <= 0) return out;
+  // 歴史の年は世界の一日目から数えているので、いまとの差を足す。
+  const since = eraOf(now) - eraOf(1);
   const f = g.resident(r.parents[0]), m = g.resident(r.parents[1]);
   const call = m?.alive ? '母さん' : f?.alive ? '父さん' : '鐘';
   out.push({ age: 1, text: '初めて歩いた。' });
@@ -350,18 +446,19 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
   // 本当に起きたこと：町が落ちていく。
   const byAge = new Map<number, typeof h.towns>();
   for (const t of h.towns.filter((o) => !o.home).sort((a, b) => a.order - b.order)) {
-    const a = years - (h.yearsAgo - t.year);
+    const a = years - (h.yearsAgo - t.year) - since;
     if (a < 1 || a >= years) continue;
     byAge.set(a, [...(byAge.get(a) ?? []), t]);
   }
   for (const [a, ts] of byAge) {
+    if (a >= 15) { out.push({ age: a, text: `${ts.slice(0, 3).map((t) => t.name).join('、')}が落ちた。` }); continue; }
     if (ts.length === 1) out.push({ age: a, text: `${ts[0].name}（${TOWN_KIND_NAMES[ts[0].kind]}）が${causeShort(ts[0].cause)}落ちた、と大人たちが囁いていた。` });
     else out.push({ age: a, text: `${ts.slice(0, 3).map((t) => t.name).join('、')}${ts.length > 3 ? `ほか${kanjiNum(ts.length - 3)}つ` : ''}の町が落ちた年。大人たちは、夜ごとに声をひそめていた。` });
   }
   // 親の死（始まる前の歴史）。
   for (const p of [f, m]) {
-    if (!p || p.alive || p.deathDay == null || p.deathDay > 1) continue;
-    const a = years - Math.round((1 - p.deathDay) / yearDays(g));
+    if (!p || p.alive || p.deathDay == null || p.deathDay > now) continue;
+    const a = years - Math.round((now - p.deathDay) / yearDays(g));
     if (a >= 0 && a < years) out.push({ age: Math.max(1, a), text: `${p.sex === 'm' ? '父' : '母'}の${p.name}が死んだ。${p.deathCause ?? ''}。` });
   }
   // 兄弟の誕生。
@@ -371,8 +468,21 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
     const a = Math.round(years - sib.age);
     if (a >= 1 && a < years) out.push({ age: a, text: `${sib.sex === 'm' ? '弟' : '妹'}の${sib.name}が生まれた。` });
   }
+  // 大人になってから（大人で始まる人生）。
+  if (years >= 16) {
+    out.push({ age: 15, text: '大人になった。' });
+    if (r.job !== 'none') out.push({ age: 15, text: `${JOB_NAMES[r.job]}の務めについた。` });
+    const sp = g.resident(r.spouseId);
+    if (sp) {
+      const kids = r.children.map((id) => g.resident(id)).filter((c): c is Resident => !!c);
+      const first = kids.reduce((m, c) => Math.max(m, c.age), 0);
+      out.push({ age: Math.max(16, Math.min(years - 1, Math.floor(years - first - 1))), text: `${sp.name}と結ばれた。` });
+      if (!sp.alive && sp.deathDay != null) out.push({ age: Math.max(16, years - Math.round((now - sp.deathDay) / yearDays(g))), text: `連れ合いの${sp.name}が死んだ。${sp.deathCause ?? ''}。` });
+      for (const c of kids) out.push({ age: Math.max(16, Math.round(years - c.age)), text: `${c.sex === 'm' ? '息子' : '娘'}の${c.name}が生まれた。` });
+    }
+  }
   switch (r.birth) {
-    case 'apprentice': out.push({ age: Math.max(3, years - 3), text: '鍛冶屋に預けられた。炉の火が怖くて、毎晩泣いた。' }); break;
+    case 'apprentice': out.push({ age: Math.min(6, years), text: '鍛冶屋に預けられた。炉の火が怖くて、毎晩泣いた。' }); break;
     case 'pioneer': out.push({ age: years - 1, text: '一家は火を焚ける土地を探して歩いた。新しい野営地には、まだ柵もない。' }); break;
     case 'orphan': out.push({ age: years, text: 'ひとりで歩き、灯りの見える門を叩いた。' }); break;
     case 'infected': out.push({ age: years, text: '昨夜、親が屍者に噛まれた。皆が、こちらを見ないようにしている。' }); break;
@@ -380,25 +490,42 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
     case 'foundling': out.push({ age: 3, text: '聖堂の鐘の綱に、初めて手が届いた。' }); break;
   }
   const home = h.towns.find((t) => t.home);
-  if (home && years >= 2) out.push({ age: years, text: `昨夜、最後まで持ちこたえていた${home.name}が落ちた。` });
+  if (home && years >= 2 && now <= 1) out.push({ age: years, text: `昨夜、最後まで持ちこたえていた${home.name}が落ちた。` });
   out.sort((a, b) => a.age - b.age);
   return out;
 }
 
 // ---- 世界の一日目に生まれを置く ----
 
-/** 新しい世界の最初の一生（§26 A・B）。10 歳で一日目を迎える。 */
+/** 新しい世界の最初の一生（§26 A・B）。くじの年齢（最初の一生は 18〜25 歳）で一日目を迎える。 */
 export function beginWorld(g: Game, birth: BirthKind | 'lottery', first: boolean): Resident {
   const rng = new Rng(g.world.seed ^ 0x51ed27a3);
   const kind = (birth === 'lottery' ? draw(g, rng, first) : birth === 'legacy' ? 'farmer' : birth) as Exclude<BirthKind, 'legacy'>;
   // 最後まで持ちこたえた町の聖堂には、誓いを立てた騎士がいる（§26）。
   const home = g.settlements[0];
   if (home && !Oath.knightsOf(g, home).length) Npc.create(g, home);
-  const r = realize(g, kind, 10, rng);
-  for (const s of childhood(g, r)) r.record.push({ day: 1, age: s.age, text: s.text });
+  const r = realize(g, kind, drawAge(rng, first, kind), rng);
+  for (const s of childhood(g, r)) r.record.push({ day: g.clock.day, age: s.age, text: s.text });
   Hero.possess(g, r);
   g.life = { lives: [r.id], flowDay: -99, peers: [], since: g.clock.day };
   pickPeers(g, r);
+  return r;
+}
+
+/** 死んだ後に「生まれのくじを引く誰か」を選んだ：いまの世界のどこかの集落の、くじの年齢の誰かになる（§33 の 23）。 */
+export function lotteryLife(g: Game, force?: Exclude<BirthKind, 'legacy'>): Resident {
+  const dead = g.resident(g.lifeOver?.rid ?? null);
+  const rng = new Rng((g.world.seed ^ 0x2f6e2b1) + g.clock.day * 7 + (dead?.id ?? 0));
+  const kind = force ?? draw(g, rng, false);
+  const r = realize(g, kind, drawAge(rng, false, kind), rng);
+  for (const s of childhood(g, r)) r.record.push({ day: g.clock.day, age: s.age, text: s.text });
+  Hero.possess(g, r);
+  g.lifeOver = null;
+  g.life.lives.push(r.id);
+  g.life.since = g.clock.day;
+  g.life.lastDay = undefined;
+  pickPeers(g, r);
+  g.addLog(`${g.settlement(r.sid)?.name ?? ''}の${r.name}として、一生が始まる。`, 'good', true);
   return r;
 }
 
@@ -413,12 +540,16 @@ export function pickPeers(g: Game, r: Resident): void {
     let c = g.rOf(s).find((o) => o !== r && !Oath.isKnight(o) && Math.abs((o.bornDay ?? -1e9) - born) <= yd / 4 + 0.5 && !peers.includes(o));
     if (!c && r.age > 0 && s.id !== r.sid) {
       const mom = g.rOf(s).find((o) => o.sex === 'f' && o.age >= r.age + 17 && o.age <= r.age + 40 && o.spouseId != null);
+      const sex = g.rng.chance(0.5) ? 'm' : 'f';
       if (mom) {
         const dad = g.resident(mom.spouseId);
-        c = child(g, s, g.rng.chance(0.5) ? 'm' : 'f', r.age, [dad ?? null, mom], mom.x, mom.y);
-        c.bornDay = born;
-        Residents.assignHomes(g, s);
+        c = child(g, s, sex, r.age, [dad ?? null, mom], mom.x, mom.y);
+      } else {
+        // 親がもういない年なら、その集落で暮らしてきた同い年の大人として。
+        c = addAdult(g, s, sex, g.rng.pick(['farmer', 'gatherer', 'hunter'] as Job[]), r.age);
       }
+      c.bornDay = born;
+      Residents.assignHomes(g, s);
     }
     if (c) { c.bornDay = born; peers.push(c); }
   }

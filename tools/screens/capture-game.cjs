@@ -23,7 +23,7 @@ const want = (n) => !PICK.length || PICK.some((t) => n.startsWith(t) || n.includ
 const PARTS = {
   a: ['01_title', '34_birth', '35_childhood'],
   b: ['02_village_day', '03_dialog', '04_notebook', '05_night_raid', '06_village_night', '07_ruin_salvage', '08_altar_lord', '09_smithy', '10_purified', '11_other_village', '12_escort', '13_settlements', '14_rite', '15_special_place', '16_legend', '17_old_records', '18_funeral', '19_epitaphs', '20_carry_corpse', '21_infected', '22_risen', '23_blight', '24_fallen_ruin', '25_fall_record', '26_variants_deadknight', '27_fog', '28_frozen_river', '29_world_record', '30_guide', '32_priest_cleansing', '33_altar_ruin', '31_close_world'],
-  c: ['36_commoner_child', '37_self_page', '38_work_farm', '39_flow_menu', '40_flowing', '41_years_later', '42_new_jobs', '43_life_review'],
+  c: ['36_commoner', '37_self_page', '38_work_farm', '39_proposal', '42_new_jobs', '43_life_review'],
   d: ['44_oath', '45_sworn_knight', '46_knight_death', '47_knight_review'],
   e: ['48_all_fallen', '49_ruin_camp', '50_resettled', '51_drifter_choice', '52_drifter_start'],
   f: ['53_gate_day', '54_gate_night', '55_gate_ajar', '56_stone_gate_day', '57_stone_gate_night'],
@@ -597,14 +597,14 @@ async function partB(p) {
   if (await shot(p, 'b', '31_close_world')) return;
 }
 
-/** 第6段階（§26）の場面：騎士でない主人公の暮らし・手帳・仕事・時を流す・新しい職業・共に戦う・振り返り。 */
+/** 第6段階（§26）の場面：騎士でない主人公の暮らし・手帳・仕事・結婚の申し出・新しい職業・振り返り。 */
 async function sixth(b, errs) {
   const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
   p.on('pageerror', (e) => errs.push('6: ' + e.message));
   await p.goto(`${BASE}/?seed=777&birth=farmer`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
   await p.waitForTimeout(600);
-  // 36. 騎士でない主人公（10 歳）の昼の集落
+  // 36. 騎士でない主人公（くじの年齢の大人）の昼の集落
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     while (g.clock.t < 120) g.update(1 / 30, null);
@@ -613,7 +613,7 @@ async function sixth(b, errs) {
     r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.x = k.x; r.cam.y = k.y;
   });
   await p.waitForTimeout(1500);
-  if (await shot(p, 'c', '36_commoner_child')) return;
+  if (await shot(p, 'c', '36_commoner')) return;
   // 37. 手帳「あなた」の頁
   await p.evaluate(() => { const r = window.__av.game.resident(window.__av.game.body.rid); r.skills = { ...r.skills, farm: 34, gather: 12, talk: 18 }; window.__av.ui.self(window.__av.game); });
   await p.waitForTimeout(1200);
@@ -636,32 +636,18 @@ async function sixth(b, errs) {
   });
   await p.waitForTimeout(1500);
   if (await shot(p, 'c', '38_work_farm')) return;
-  // 39〜41. 時を流す（選ぶ・流れている・◯年後）
+  // 39. 結婚の申し出（遊ぶ中で朝に来る。§33 の 25）
   await p.evaluate(() => {
     const g = window.__av.game;
     g.body.channel = null;
     const h = g.resident(g.body.rid);
-    const home = g.building(h.homeId);
-    g.body.x = home.doorX; g.body.y = home.doorY + 4;
-    g.life.flowDay = -99;
-    window.__av.flowMenu();
+    h.spouseId = null;
+    const o = g.rOf(g.settlement(h.sid)).find((x) => x.sex !== h.sex && x.age >= 17 && x.spouseId == null && x.id !== h.id);
+    if (o) g.life.proposal = o.id;
   });
-  await p.waitForTimeout(2500);
-  if (await shot(p, 'c', '39_flow_menu')) return;
-  await p.keyboard.press('Escape');
-  await p.evaluate(() => window.__av.flow(5));
-  await p.waitForTimeout(900);
-  if (await shot(p, 'c', '40_flowing')) return;
-  await p.waitForFunction(() => window.__av.game.flowing && window.__av.game.flowing.done, null, { timeout: 60000 });
-  await p.waitForTimeout(2500);
-  if (await shot(p, 'c', '41_years_later')) return;
-  // 止まった所（結婚の申し出など）で F を押すと、残りの年が続けて流れることがある。流れ終えて区切りの画面が出るたびに F で進め、
-  // 流れが本当に終わるまで待つ（待たずに次を撮ると、新しい職業や振り返りの上に「時が流れる」の画面が重なる）。
-  for (let i = 0; i < 240 && await p.evaluate(() => !!window.__av.game.flowing); i++) {
-    if (await p.evaluate(() => window.__av.game.flowing.done)) { await p.keyboard.press('KeyF'); await p.waitForTimeout(400); }
-    else await p.waitForTimeout(500);
-  }
-  if (await p.evaluate(() => !!window.__av.game.flowing)) errs.push('6: 時が流れる画面が閉じなかった');
+  await p.waitForTimeout(2000);
+  if (await shot(p, 'c', '39_proposal')) return;
+  await p.evaluate(() => { window.__av.game.life.proposal = undefined; window.__av.ui.closeModal(); });
   // 42. 新しい職業の住民（墓守・薬師・行商人・鐘つき・祓い手）
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;

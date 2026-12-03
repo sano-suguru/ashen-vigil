@@ -47,7 +47,7 @@ export const JOB_NAMES: Record<Job, string> = {
 
 export function personLabel(age: number, job: Job, sex: 'm' | 'f'): string {
   if (age < 15) return sex === 'm' ? '少年' : '少女';
-  if (job === 'none') return age >= 55 ? '老人' : '村人';
+  if (job === 'none') return '村人';
   return JOB_NAMES[job];
 }
 
@@ -134,7 +134,7 @@ export function pickLine(rng: Rng, c: LineContext): string {
   if (c.grieving && rng.chance(0.5)) return rng.pick(GRIEF);
   if (c.local?.length && rng.chance(0.35)) return rng.pick(c.local);
   if (rng.chance(0.5)) {
-    const job = usable(JOB_LINES[c.age < 15 || c.age >= 60 ? 'none' : c.job], c);
+    const job = usable(JOB_LINES[c.age < 15 ? 'none' : c.job], c);
     if (job.length) return rng.pick(job);
   }
   return rng.pick(usable(COMMON_DAY, c));
