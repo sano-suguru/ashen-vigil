@@ -8,6 +8,7 @@ import { N_FREE, N_WALL, N_GATE } from '../world/world';
 import { cellCenter, wallBetween as wallBetween_ } from '../world/nav';
 /** 毎コマ一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
+const perchOf = perchOf_;
 import { isStanding, isWall, BUILD_DEFS, bodyDist } from './buildings';
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
@@ -20,6 +21,7 @@ function gone(k: Body): boolean {
   return k.dead || k.inside != null;
 }
 import { hurtResident, evacuate } from './residents';
+import { perchOf as perchOf_ } from './watch';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
 import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
@@ -1893,7 +1895,7 @@ function chooseTarget(g: Game, u: Undead): void {
       if (d < bd) { bd = d; u.targetKind = 'npc'; u.targetId = n.id; }
     }
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - hx) > R || dist(r.x, r.y, hx, hy) > R) continue;
+      if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - hx) > R || dist(r.x, r.y, hx, hy) > R || perchOf(g, r)) continue;
       const d = dist(u.x, u.y, r.x, r.y);
       if (d < bd) { bd = d; u.targetKind = 'resident'; u.targetId = r.id; }
     }
@@ -1926,7 +1928,7 @@ function chooseTarget(g: Game, u: Undead): void {
     if (d < bestD) { bestD = d; kind = 'npc'; id = n.id; }
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - u.x) > 150 || !preyOf(u, r)) continue;
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - u.x) > 150 || !preyOf(u, r) || perchOf(g, r)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
     if (d < bestD) { bestD = d; kind = 'resident'; id = r.id; }
   }

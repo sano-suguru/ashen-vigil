@@ -7,6 +7,7 @@ import { ringLv } from '../../src/game/ring';
 import { chapelOf } from '../../src/game/settlement';
 import { damageBuilding } from '../../src/game/village';
 import * as Watch from '../../src/game/watch';
+import * as Residents from '../../src/game/residents';
 import { dayLen } from '../../src/game/time';
 import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport } from '../helpers/game';
 
@@ -109,6 +110,43 @@ describe('高い所から（§33）', () => {
     const hp0 = u.hp;
     run(g, 6, { each: () => { u.x = out.x; u.y = out.y; r.x = inn.x; r.y = inn.y; } });
     expect(u.hp).toBe(hp0);
+  });
+});
+
+describe('高い所にいる者を襲う敵（§33）', () => {
+  /** 見張り台の上に立った夜番。 */
+  function perched(g: Game): { s: Settlement; r: Resident } {
+    const s = village(g);
+    jumpToDusk(g);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
+    setDuty(g, s, [r]);
+    const post = Watch.postOf(g, s, r);
+    r.x = post.x; r.y = post.y;
+    run(g, 3);
+    expect(Watch.perchOf(g, r)).not.toBeNull();
+    return { s, r };
+  }
+
+  test('柵の内に入った屍者に足元まで来られても、見張り台の上は噛まれない', () => {
+    const g = newGame();
+    const { r } = perched(g);
+    const u = g.spawnUndead('zombie', r.x + 10, r.y, -1);
+    u.hp = 1e6;
+    const hp0 = r.hp;
+    run(g, 10, { each: () => { u.x = r.x + 10; u.y = r.y; } });
+    expect(r.hp).toBe(hp0);
+    expect(r.infectedDay).toBeUndefined();
+  });
+
+  test('鴉は見張り台の上にも届く', () => {
+    const g = newGame();
+    const { r } = perched(g);
+    const hp0 = r.hp;
+    Residents.hurtResident(g, r, 4, 'crow');
+    expect(r.hp).toBeLessThan(hp0);
+    const hp1 = r.hp;
+    Residents.hurtResident(g, r, 12, 'zombie');
+    expect(r.hp).toBe(hp1);
   });
 });
 
