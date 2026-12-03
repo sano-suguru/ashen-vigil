@@ -390,6 +390,7 @@ function frame(dt: number): void {
     weather: game.weather,
     biome: game.world.biomeAt(k.x, k.y),
     winter: seasonOf(game.clock.day) === 3,
+    dawn: game.clock.t < 60 ? 1 - game.clock.t / 60 : 0,
     threat: threatNear(game, k.x, k.y),
     indoors: !!game.resting || ui.mode === 'menu' || ui.mode === 'notebook',
     paused: document.hidden,
