@@ -1,0 +1,28 @@
+# PR ごとの確かめ：型チェックと速いテスト（規則の確かめと通しの流れ）。
+# main の保護（ルールセット）がこの「check」を必須にし、main より遅れた PR はマージできない。
+# 重さの上限の確かめ（tests/long）は GitHub の機械の速さで落ちるおそれがあるので、ここでは走らせない（手元の npm run test:all で見る）。
+name: Check
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
