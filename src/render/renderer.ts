@@ -34,6 +34,7 @@ import { SteadyFacing } from './facing';
 import { destinations, type MarkIcon } from '../game/marks';
 import * as Keepsakes from '../game/keepsakes';
 import { iconCanvas } from '../ui/pixelart';
+import { wrapLines } from './wrap';
 
 export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 /** 箱庭のぼかしの、いちばん引いた時の強さ（画面の上端でぼかした絵をどれだけ混ぜるか）。 */
@@ -48,6 +49,9 @@ const XRAY_FILL = 0.22;
 const XRAY_NIGHT_DIM = 0.45;
 /** 面の向きで照らす灯りの数の上限（仕上げに渡す。強い物から）。post.ts の MAX_LIGHTS と同じ。 */
 const MAX_SHADE_LIGHTS = 16;
+/** 吹き出しの一行の字数の上限（全角）と、行の送り（UI の 1 倍の px）。 */
+const BUBBLE_COLS = 16;
+const BUBBLE_LH = 16;
 /** 太陽へ向かう向き（世界。x 東・y 南）：西南西。回していないカメラで画面の左手前から照らし、見えている面に日が当たり、影は右奥へ落ちる。 */
 const SUN_DIR = (() => { const l = Math.hypot(0.75, 0.45); return [-0.75 / l, 0.45 / l] as const; })();
 /** 太陽の高さ（地平からの角度）。 */
@@ -109,6 +113,8 @@ export class Renderer {
   ctx: CanvasRenderingContext2D;
   private sctx: CanvasRenderingContext2D;
   private octx: CanvasRenderingContext2D;
+  /** 吹き出しの台詞を行に分けた物（台詞と細かさごと）。 */
+  private bubbleCache = new Map<string, string[]>();
   readonly cam = new Camera();
   ground: Ground | null = null;
   private dark: HTMLCanvasElement;
@@ -1620,8 +1626,10 @@ export class Renderer {
       if (!r.alive || !r.sayText || r.inside != null) continue;
       if (r.sayT < 0.25) continue;
       const s = cam.toScreen(r.x, r.y, residentTopOf(r) + 6);
-      const tw = Math.ceil(ctx.measureText(r.sayText).width);
-      const w = tw + 10 * u, h = 20 * u;
+      const lines = this.bubbleLines(r.sayText);
+      let tw = 0;
+      for (const l of lines) tw = Math.max(tw, Math.ceil(ctx.measureText(l).width));
+      const w = tw + 10 * u, h = lines.length * BUBBLE_LH * u + (20 - BUBBLE_LH) * u;
       const bx = Math.round(s.x - w / 2);
       let by = Math.round(s.y - h - 4 * u);
       if (ps) {
@@ -1639,8 +1647,27 @@ export class Renderer {
       ctx.fillRect(tx - 2 * u, by + h - 2 * u, 4 * u, 2 * u);
       ctx.fillRect(tx - u, by + h, 2 * u, u);
       ctx.fillStyle = '#2a1f16';
-      ctx.fillText(r.sayText, bx + 5 * u, by + 3 * u);
+      for (let i = 0; i < lines.length; i++) ctx.fillText(lines[i], bx + 5 * u, by + 3 * u + i * BUBBLE_LH * u);
     }
+  }
+
+  /** 吹き出しの台詞を行に分ける（全角 BUBBLE_COLS 字まで）。同じ台詞は毎コマ測り直さない。 */
+  private bubbleLines(text: string): string[] {
+    const key = `${this.up}|${text}`;
+    let lines = this.bubbleCache.get(key);
+    if (!lines) {
+      const ctx = this.ctx;
+      const widths = new Map<string, number>();
+      const widthOf = (ch: string) => {
+        let v = widths.get(ch);
+        if (v == null) { v = ctx.measureText(ch).width; widths.set(ch, v); }
+        return v;
+      };
+      lines = wrapLines(text, widthOf('あ') * BUBBLE_COLS + 0.5, widthOf);
+      if (this.bubbleCache.size > 64) this.bubbleCache.clear();
+      this.bubbleCache.set(key, lines);
+    }
+    return lines;
   }
 
   private drawPrompt(ex: RenderExtras): void {
