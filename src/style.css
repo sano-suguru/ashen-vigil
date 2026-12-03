@@ -331,3 +331,26 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .sk-row { display: grid; grid-template-columns: calc(var(--s) * 72px) calc(var(--s) * 80px) 1fr; align-items: center; gap: calc(var(--s) * 6px); }
 .sk-row .nb-bar { width: 100%; }
 .sk-row .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--text-dim); }
+
+/* ---- 人生と人生の間の早送りの景色（§33 の 32） ----
+ * 景色を隠さないよう、頁は開かず、画面の下に年代記の行を重ねる。下の欄・記録・地図・告知は隠す。 */
+.lapsing .hud-bottom, .lapsing .log, .lapsing .minimap, .lapsing .toast { display: none; }
+/* 一生が終わってから続ける人を選ぶまで、下の欄は隠す（ui.ts の update で .over を付ける）。 */
+.over .hud-bottom { display: none; }
+.lapse {
+  display: none; position: absolute; left: 50%; bottom: calc(var(--s) * 10px); transform: translateX(-50%);
+  width: calc(var(--s) * 460px); max-width: calc(100% - var(--s) * 16px);
+  text-shadow: var(--shadow); color: var(--text);
+}
+.lapsing .lapse { display: block; }
+.lapse-lines { display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(var(--lh) * 5); }
+.lapse-line { display: flex; gap: calc(var(--s) * 6px); }
+.lapse-line .d { color: var(--text-dim); flex: none; width: calc(var(--s) * 44px); text-align: right; }
+/* 古い行ほど薄く。 */
+.lapse-line:nth-last-child(5) { opacity: 0.3; }
+.lapse-line:nth-last-child(4) { opacity: 0.5; }
+.lapse-line:nth-last-child(3) { opacity: 0.75; }
+.lapse-line.big.death, .lapse-line.big.fall { color: #e09878; }
+.lapse-line.big.birth { color: #e0cc90; }
+.lapse-hint { margin-top: calc(var(--s) * 4px); text-align: center; color: var(--text-dim); }
+.lapse-skip { color: var(--gold, #c8a860); cursor: pointer; pointer-events: auto; text-decoration: underline; }

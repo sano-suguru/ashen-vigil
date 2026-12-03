@@ -858,9 +858,11 @@ export class Renderer {
       });
     }
 
+    // 人生と人生の間の早送りの景色では、どの集落も数字で進めていて人は動かないので、人影・獣・屍者は描かない（§33 の 32）。
+    const lapsing = !!g.flowing?.between;
     // 住民。
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !inView(r.x, r.y)) continue;
+      if (lapsing || !r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !inView(r.x, r.y)) continue;
       // 見張り台・石壁の上（登り降りの途中も）の者は、上っている建物より後に描く（§36）。
       // 登っている途中は自分の位置で前後を決める（梯子・石段が奥にあれば、台や壁に隠れる）。
       const pr = poseOf(g, r);
@@ -872,14 +874,14 @@ export class Renderer {
 
     // NPC の騎士。
     for (const n of g.npcs) {
-      if (n.gone || !inView(n.x, n.y)) continue;
+      if (lapsing || n.gone || !inView(n.x, n.y)) continue;
       if (n.dead && n.actionT > 6) continue;
       list.push({ key: keyOf(n.x, n.y), draw: () => { this.figTint = n.dead ? null : XRAY_ALLY; this.drawNpc(g, n, ex.time); this.figTint = null; } });
     }
 
     // アンデッド。
     for (const u of g.undead) {
-      if (!inView(u.x, u.y)) continue;
+      if (lapsing || !inView(u.x, u.y)) continue;
       // 倒れかけの者と、木の影に潜む枝絡み（近づくまで紛れている。設計書 §28）は輪郭を出さない。
       list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = u.deadT > 0 || u.lurk ? null : XRAY_FOE; this.drawUndead(u, ex.time); this.figTint = null; } });
     }
@@ -897,7 +899,7 @@ export class Renderer {
 
     // 動物。
     for (const a of g.animals) {
-      if (!inView(a.x, a.y)) continue;
+      if (lapsing || !inView(a.x, a.y)) continue;
       list.push({
         key: keyOf(a.x, a.y),
         draw: () => {
@@ -1715,7 +1717,7 @@ export class Renderer {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
     for (const r of g.residents) {
-      if (!r.alive || !r.sayText || r.inside != null) continue;
+      if (g.flowing?.between || !r.alive || !r.sayText || r.inside != null) continue;
       if (r.sayT < 0.25) continue;
       const s = cam.toScreen(r.x, r.y, residentTopOf(r) + 6);
       const lines = this.bubbleLines(r.sayText);
