@@ -300,7 +300,11 @@ export class Post {
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     this.upload(this.tex.scene, scene);
     this.upload(this.tex.light, light);
+    // 光る物は、色に透けぐあいを掛けた形で受け取る（シェーダーは rgb を足すだけなので）。
+    // 掛けずに渡すと、ブラウザが透けぐあいで割り戻した色が届き、消えかけの火の粉も光の縁も最も明るい色のまま足される。
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     this.upload(this.tex.emis, emis);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     this.upload(this.tex.nrm, nrm);
     // にじみ：灯りをかけながら縮めた版から明るい所を取り出し、さらに縮めて広くぼかす。
     const q = this.lowQuality ? 8 : 4;
