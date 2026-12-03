@@ -270,6 +270,8 @@ export function say(_g: Game, r: Resident, text: string): void {
 export function update(g: Game, dt: number): void {
   const dl = dayLen(g.clock.day);
   const evening = !g.night && g.clock.t > dl - 35;
+  // 大群の日の午後（子どもを家に入れる。§33 の 29）。繰り返しの前に一度だけ見る。
+  const hordeEve = hordeEvening(g);
   const hero = g.heroRid;
   for (const r of g.residents) {
     if (!r.alive || r.trip || r.sid < 0 || r.id === hero || !g.detailed.has(r.sid)) continue;
@@ -297,7 +299,7 @@ export function update(g: Game, dt: number): void {
     }
 
     // 鐘つきが鐘を鳴らした集落では、皆が早めに籠もる（§26 G）。大群の日は、午後のうちに子どもを家に入れる（§33 の 29）。
-    const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70) || (r.age < 15 && hordeEvening(g));
+    const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70) || (r.age < 15 && hordeEve);
     if (r.job === 'watchman' && r.age >= 15) {
       if (watchman(g, r, dt, ev)) continue;
     }

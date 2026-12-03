@@ -249,8 +249,8 @@ export function growth(age: number): number {
   return 18.5 + 4 * (1 - Math.exp(-(age - 40) / 60));
 }
 
-/** 夜襲の大きさの倍率。大群の倍率は季節で変わる（hordeMul）。 */
-const SIZE_MUL: Record<RaidSize, number> = { quiet: 0.5, normal: 1, restless: 1.3, horde: 1 };
+/** 夜ごとの揺らぎの倍率。大群（horde）はここに入れず、季節で変わる hordeMul で決める。 */
+const SIZE_MUL: Record<Exclude<RaidSize, 'horde'>, number> = { quiet: 0.5, normal: 1, restless: 1.3 };
 /** 季節の終わりの大群の倍率（一年の最後の夜はもっと大きい）。最初の一生の最初の大群は、ふつうより少し強い程度に抑える（§33 の 30）。 */
 export const HORDE = { season: 1.6, yearEnd: 2.0, first: 1.3, young: 6, afterLoss: 0.6, bell: 0.8 } as const;
 
@@ -298,7 +298,7 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   if (s.lossDay != null && g.clock.day - s.lossDay <= 1) { mul *= 0.6; restless = 0; }
   restless = Math.min(0.4, restless);
   const r = g.rng.next();
-  const size: RaidSize = r < restless ? 'restless' : r < restless + pQuiet ? 'quiet' : 'normal';
+  const size: Exclude<RaidSize, 'horde'> = r < restless ? 'restless' : r < restless + pQuiet ? 'quiet' : 'normal';
   return { budget: Math.floor(base * popF * SIZE_MUL[size] * mul), size };
 }
 
@@ -320,7 +320,8 @@ export function beginNight(g: Game): void {
     // 鐘の恵みがあれば見張りがいなくても鐘が知らせ、深い森の集落では見張りが掴みそこねることがある（設計書 §17）。
     const bell = blessed(g, s, 'bell');
     // 霧の夜も、見張りは兆しを掴みにくい（設計書 §19）。
-    const blind = (s.biome === B_FOREST || g.weather === 'fog') && !bell && s.belledDay !== g.clock.day && g.rng.chance(0.5);
+    // 季節の終わりの大群は前もって分かっているので、見えなくても見張りが取り違えることはない（§33 の 13）。
+    const blind = size !== 'horde' && (s.biome === B_FOREST || g.weather === 'fog') && !bell && s.belledDay !== g.clock.day && g.rng.chance(0.5);
     if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && blind && s.id === g.homeSid) {
       if (size !== 'normal') g.addLog(g.weather === 'fog' ? '霧が濃い。見張りにも、何が来るのか見えない。' : '森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
     } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.homeSid) && size !== 'normal') {

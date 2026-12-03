@@ -9,7 +9,9 @@ import * as Jobs from '../../src/game/jobs';
 import * as Tips from '../../src/game/tips';
 import { resolveRaid } from '../../src/game/life';
 import { seasonEnd, seasonOf, dayLen } from '../../src/game/time';
-import { newGame, fencedOf, addAdults } from '../helpers/game';
+import * as Residents from '../../src/game/residents';
+import * as Keepsakes from '../../src/game/keepsakes';
+import { newGame, fencedOf, addAdults, teleport } from '../helpers/game';
 
 /** 条件に合う最初の日（世界によって冬の長さが違うので、暦の関数から探す）。 */
 function dayWhere(ok: (day: number) => boolean, from = 21): number {
@@ -138,5 +140,49 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     g.clock.t = 30;
     Tips.update(g, 1);
     expect(g.tipsPending.includes('horde') || g.tipsSeen.includes('horde')).toBe(true);
+  });
+
+  test('大群の日の午後は、子どもが家に向かう（ふつうの日の同じ時刻は外にいる）', () => {
+    const g = newGame();
+    const s = g.home;
+    teleport(g, s.x, s.y + 40);
+    addAdults(g, s, 2);
+    const kid = g.makeResident(s.id, 'f', 8, 'none', 'born', s.x + 30, s.y + 60);
+    Residents.assignHomes(g, s);
+    g.residentsChanged();
+    const heads = (day: number) => {
+      g.clock.day = day;
+      g.clock.t = dayLen(day) - Horde.HORDE_WARN + 20;
+      kid.task = null; kid.inside = null;
+      Residents.update(g, 0.05);
+      const kind = (kid.task as { kind: string } | null)?.kind;
+      return kind === 'home' || kind === 'flee' || kid.inside != null;
+    };
+    expect(heads(midDay())).toBe(false);
+    expect(heads(lastOf(1))).toBe(true);
+  });
+
+  test('一人ずつ戦った大群の夜も、年代記に残る', () => {
+    const g = newGame();
+    const s = g.home;
+    g.clock.day = lastOf(1) + 1;
+    s.raid = { budget: 10, spawned: 10, size: 'horde' };
+    Undead.endNight(g);
+    expect(g.chronicle.some((e) => e.text.includes(`夏の終わりの晩、死者の群れが${s.name}に押し寄せた`))).toBe(true);
+  });
+
+  test('大群の日の早鐘も、鐘で越えた夜に数える（祈りの帯が増える）', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    const [b] = addAdults(g, s, 1);
+    b.job = 'bellringer';
+    const day = lastOf(1);
+    g.clock.day = day;
+    g.clock.t = dayLen(day) - Horde.HORDE_WARN + 5;
+    Jobs.ringBells(g);
+    expect(s.duskBellDay).toBe(day);
+    g.clock.day = day + 1;
+    Keepsakes.bellNight(g, s);
+    expect(s.bellNights).toBe(1);
   });
 });
