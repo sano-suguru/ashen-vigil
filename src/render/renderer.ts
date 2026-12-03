@@ -7,7 +7,7 @@
 import type { Game } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/types';
 import { Ground } from './ground';
-import { getBaked, prefetchBaked, bakeIdle, SQ, ANGLE_STEPS } from './stack';
+import { getBaked, getShadow, prefetchBaked, prefetchShadow, bakeIdle, angleIndex, SQ, ANGLE_STEPS } from './stack';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL } from '../world/world';
 import { RELIC } from '../art/scatter';
@@ -59,12 +59,25 @@ const BUBBLE_LH = 16;
 const SUN_DIR = (() => { const l = Math.hypot(0.75, 0.45); return [-0.75 / l, 0.45 / l] as const; })();
 /** 太陽の高さ（地平からの角度）。 */
 const SUN_ELEV = (40 * Math.PI) / 180;
-/** 昼の光の強さ：face 面の向きでの明暗、sh 影の濃さ、len 影の長さの倍率（ユーザーと案を見比べて決めた）。 */
-const SUN_TUNE = { face: 0.5, sh: 0.35, len: 1 };
+/**
+ * 昼の光の強さ：face 面の向きでの明暗、sh 影の濃さ、len 影の長さの倍率（ユーザーと案を見比べて決めた）。
+ * 影の縁の 1 画素のやわらげ方：farSoft 根元から遠い縁を薄くする量、cloudSoft 晴れでない日に縁を薄くする量（0 で硬いまま、1 で縁を消す）。
+ */
+const SUN_TUNE = { face: 0.5, sh: 0.35, len: 1, farSoft: 0, cloudSoft: 0 };
 /** 灯りの輪の強さ（重なった所で足さなくなった分、一つひとつの火のまわりを強める。ユーザーと案を見比べて決めた）。 */
 const LIGHT_GAIN = 1.3;
 import { Camera } from './camera';
 
+
+/** このコマの日：k 強さ、screen 画面の上での日の向き、idx・unit 影の向きの刻みと高さ 1 あたりの影の伸び、nearA・farA 影の縁（根元に近い所・遠い所）の濃さ。 */
+interface SunState {
+  k: number;
+  screen: [number, number, number];
+  idx: number;
+  unit: [number, number];
+  nearA: number;
+  farA: number;
+}
 
 interface Drawable {
   key: number;
@@ -179,7 +192,9 @@ export class Renderer {
   /** 昼の影の絵と、このコマの太陽。 */
   private shadowCv: HTMLCanvasElement | null = null;
   private shadowCtx: CanvasRenderingContext2D | null = null;
-  private frameSun: { k: number; screen: [number, number, number]; shadow: [number, number] } = { k: 0, screen: [0, 0, 1], shadow: [0, 0] };
+  private frameSun: SunState = { k: 0, screen: [0, 0, 1], idx: 0, unit: [0, 0], nearA: 1, farA: 1 };
+  /** 昼の光の強さ（見比べの道具が書き換える）。 */
+  readonly sunTune = SUN_TUNE;
   /** このコマで、先に焼く物を積むか。 */
   private prefetchNow = false;
   private frameNo = 0;
@@ -658,7 +673,7 @@ export class Renderer {
   }
 
   /** 太陽の向き・強さ（昼の光。設計書 §10）。太陽は世界に決まった向きにあり、カメラを回すと照らされる面と影の向きも回る。 */
-  private sunState(g: Game, dk: number): { k: number; screen: [number, number, number]; shadow: [number, number] } {
+  private sunState(g: Game, dk: number): SunState {
     const T = SUN_TUNE;
     const w = g.weather;
     const wk = w === 'clear' ? 1 : w === 'cloudy' ? 0.5 : w === 'fog' ? 0.3 : w === 'snow' ? 0.4 : 0.2;
@@ -667,9 +682,12 @@ export class Renderer {
     const ce = Math.cos(SUN_ELEV), se = Math.sin(SUN_ELEV);
     // 太陽へ向かう向き（世界）を画面の向きへ回す。x は画面の右、y は手前。
     const sx = SUN_DIR[0] * c - SUN_DIR[1] * s, sy = SUN_DIR[0] * s + SUN_DIR[1] * c;
-    // 影：高さ 1 あたりに地面へ伸びる長さ（画面の画素。縦は SQ でつぶれる）。
-    const len = (T.len / Math.tan(SUN_ELEV)) * this.cam.zoom;
-    return { k, screen: [sx * ce, sy * ce, se], shadow: [-sx * len, -sy * len * SQ] };
+    // 影：高さ 1 あたりに地面へ伸びる長さ（寄せ具合 1 の画面の画素。縦は SQ でつぶれる）。
+    // 影の絵は向きごとに作って覚えるので、日の向きは物の絵と同じ刻みにそろえる。
+    const idx = angleIndex(this.cam.angle);
+    // 晴れでない日ほど、影の縁をやわらげる。
+    const ws = T.cloudSoft * Math.min(1, (1 - wk) / 0.8);
+    return { k, screen: [sx * ce, sy * ce, se], idx, unit: sunUnit(idx), nearA: 1 - ws, farA: 1 - Math.max(ws, T.farSoft) };
   }
 
   /** 昼、建物・木・岩などの影を地面に落とす。影どうしは影の絵にまとめて描いてから一度だけ重ねる（重なっても二重に濃くならない）。 */
@@ -693,17 +711,31 @@ export class Renderer {
     ctx.globalAlpha = 1;
   }
 
-  /** 焼いた絵の形を、日と反対の向きへ地面に倒して影の絵に描く（絵の高さを、影の長さへ写す）。 */
+  /** 物のボクセルから作った影の絵を、物の絵と同じ細かさで影の絵に描く（stack.ts の getShadow）。 */
   private castShadow(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, scale: number, alpha = 1): void {
     const sc = this.shadowCtx;
     if (!sc || alpha < 0.5) return;
-    const b = getBaked(name, variant, angle, ruin, cut, scale);
+    const sun = this.frameSun;
+    const sh = getShadow(name, variant, angle, ruin, cut, scale, sun.idx, sun.unit[0], sun.unit[1]);
+    if (this.prefetchNow) {
+      // カメラを回すと、物の向きと日の向きが同じ刻みだけずれる。その組を先に作っておく（drawModel の先に焼くのと同じ）。
+      const step = (Math.PI * 2) / ANGLE_STEPS;
+      for (const d of [-1, 1, -2, 2]) {
+        const [ux, uy] = sunUnit(sun.idx + d);
+        prefetchShadow(name, variant, angle + d * step, ruin, cut, scale, sun.idx + d, ux, uy);
+      }
+    }
     const s = this.cam.toScreen(x, y), k = this.cam.zoom;
-    const [shx, shy] = this.frameSun.shadow;
-    // 絵の (px, py) → 画面：足元の行 ay より上の画素ほど、影の向きへ遠くへ。足元より下（手前の土台）は、日の側へ伸びないよう描かない。
-    sc.setTransform(k, 0, -shx, -shy, s.x - k * b.ax + shx * b.ay, s.y + shy * b.ay);
-    const rows = Math.min(b.canvas.height, Math.ceil(b.ay));
-    if (rows > 0) sc.drawImage(silhouetteOf(b.canvas), 0, 0, b.canvas.width, rows, 0, 0, b.canvas.width, rows);
+    const dx = Math.round(s.x - sh.ax * k), dy = Math.round(s.y - sh.ay * k), dw = sh.full.width * k, dh = sh.full.height * k;
+    if (sun.nearA >= 1 && sun.farA >= 1) {
+      sc.drawImage(sh.full, dx, dy, dw, dh);
+      return;
+    }
+    const pt = sh.parts();
+    sc.drawImage(pt.core, dx, dy, dw, dh);
+    if (sun.nearA > 0) { sc.globalAlpha = sun.nearA; sc.drawImage(pt.rimNear, dx, dy, dw, dh); }
+    if (sun.farA > 0) { sc.globalAlpha = sun.farA; sc.drawImage(pt.rimFar, dx, dy, dw, dh); }
+    sc.globalAlpha = 1;
   }
 
   private shadow(x: number, y: number, r: number, alpha = 0.3): void {
@@ -2189,20 +2221,12 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
   return { model: def.model as ModelName, variant, ruin, cut, alpha };
 }
 
-const silhouettes = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
-/** 絵の形だけを黒で塗った絵（影に使う）。 */
-function silhouetteOf(src: HTMLCanvasElement): HTMLCanvasElement {
-  let c = silhouettes.get(src);
-  if (c) return c;
-  c = document.createElement('canvas');
-  c.width = src.width; c.height = src.height;
-  const x = c.getContext('2d')!;
-  x.drawImage(src, 0, 0);
-  x.globalCompositeOperation = 'source-in';
-  x.fillStyle = '#000';
-  x.fillRect(0, 0, c.width, c.height);
-  silhouettes.set(src, c);
-  return c;
+/** カメラの向きの刻み idx の時、高さ 1 あたりに影が地面へ伸びる量（寄せ具合 1 の画面の画素。縦は SQ でつぶれる）。 */
+function sunUnit(idx: number): [number, number] {
+  const qa = (idx / ANGLE_STEPS) * Math.PI * 2, qc = Math.cos(qa), qs = Math.sin(qa);
+  const qx = SUN_DIR[0] * qc - SUN_DIR[1] * qs, qy = SUN_DIR[0] * qs + SUN_DIR[1] * qc;
+  const len = SUN_TUNE.len / Math.tan(SUN_ELEV);
+  return [-qx * len, -qy * len * SQ];
 }
 
 function paused(dt: number): boolean {
