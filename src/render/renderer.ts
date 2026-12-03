@@ -726,16 +726,8 @@ export class Renderer {
       }
     }
     const s = this.cam.toScreen(x, y), k = this.cam.zoom;
-    const dx = Math.round(s.x - sh.ax * k), dy = Math.round(s.y - sh.ay * k), dw = sh.full.width * k, dh = sh.full.height * k;
-    if (sun.nearA >= 1 && sun.farA >= 1) {
-      sc.drawImage(sh.full, dx, dy, dw, dh);
-      return;
-    }
-    const pt = sh.parts();
-    sc.drawImage(pt.core, dx, dy, dw, dh);
-    if (sun.nearA > 0) { sc.globalAlpha = sun.nearA; sc.drawImage(pt.rimNear, dx, dy, dw, dh); }
-    if (sun.farA > 0) { sc.globalAlpha = sun.farA; sc.drawImage(pt.rimFar, dx, dy, dw, dh); }
-    sc.globalAlpha = 1;
+    const cv = sh.canvas(sun.nearA, sun.farA);
+    sc.drawImage(cv, Math.round(s.x - sh.ax * k), Math.round(s.y - sh.ay * k), cv.width * k, cv.height * k);
   }
 
   private shadow(x: number, y: number, r: number, alpha = 0.3): void {

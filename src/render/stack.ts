@@ -350,29 +350,33 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
 /**
  * 昼の影の絵。ボクセルの柱ごとに、日と反対の向きへ倒した形を、焼いた絵と同じ細かさ（1 画素 ＝ ワールドの 1 単位）で地面に描く。
  * 物の本当の足元と高さから作るので、斜めに長い壁や柵でも影が根元から離れず、見えている屋根や壁の上の面を高さに数えて伸びすぎることもない。
- * 縁の 1 画素は、根元に近い所（rimNear）と遠い所（rimFar）に分けて持ち、遠い所や曇りの日に縁をやわらげるのに使う。
+ * 画素の升目は焼いた絵の升目にそろえる（影の縁と物の縁が、絵の画素の途中でずれない）。
+ * 縁の 1 画素は、根元に近い所と遠い所に分けて覚え、遠い所や曇りの日に縁をやわらげる（canvas に渡す濃さ）。
  */
 export interface Shadow {
-  /** 影の全部（縁をやわらげない時に 1 枚で描く）。 */
-  full: HTMLCanvasElement;
-  /** 縁を分けた絵（core 縁の 1 画素を除いた中・rimNear・rimFar）。縁をやわらげる時に初めて作る。 */
-  parts(): { core: HTMLCanvasElement; rimNear: HTMLCanvasElement; rimFar: HTMLCanvasElement };
+  /** 縁の濃さ（根元に近い所 nearA・遠い所 farA。1 で中と同じ）で塗った影の絵。濃さが前と同じなら塗り直さない。 */
+  canvas(nearA: number, farA: number): HTMLCanvasElement;
   /** 地面の中心が来る画素位置。 */
   ax: number;
   ay: number;
 }
 
 const shadows = new Map<string, Shadow>();
-const MAX_SHADOWS = 800;
+// 物の絵と同じだけ持つ（隣の向きも先に作るので、少ないと見えている物の影を追い出して作り直し続ける）。
+const MAX_SHADOWS = MAX_BAKED;
+/** 先に作る影が、待ち行列に入れてよい数（物の絵を先に焼く分を残す。影は物より先に描くので、先に積まれる）。 */
+const MAX_PENDING_SHADOWS = MAX_PENDING / 2;
 /** 縁のうち、根元からこの画素数より遠い所を「遠い縁」とする。 */
 const RIM_FAR = 10;
+/** 影の画素の種類：なし・中・根元に近い縁・遠い縁。 */
+const S_NONE = 0, S_CORE = 1, S_NEAR = 2, S_FAR = 3;
 
 /**
  * 影の絵を返す。sunIdx は日の向き（画面の上での向き。カメラの向きの刻み）を表す鍵で、(ux, uy) はその時の、高さ 1 あたりに影が地面へ伸びる量（寄せ具合 1 の画面の画素）。
  */
 export function getShadow(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): Shadow {
   const ai = angleIndex(angle);
-  const key = shadowKey(name, variant, ai, ruin, cut, scale, sunIdx);
+  const key = shadowKey(name, variant, ai, ruin, cut, scale, sunIdx, ux, uy);
   let sh = shadows.get(key);
   if (sh) {
     shadows.delete(key);
@@ -387,14 +391,15 @@ export function getShadow(name: ModelName, variant: number, angle: number, ruin:
   return sh;
 }
 
-function shadowKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number, sunIdx: number): string {
-  return `${bakedKey(name, variant, ai, ruin, cut, scale)}:${(sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS}`;
+/** 影の鍵：物の絵の鍵に、日の向きの刻みと影の伸び（長さの倍率を変えれば作り直す）を足す。 */
+function shadowKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): string {
+  return `${bakedKey(name, variant, ai, ruin, cut, scale)}:${(sunIdx % ANGLE_STEPS + ANGLE_STEPS) % ANGLE_STEPS}:${ux.toFixed(3)}:${uy.toFixed(3)}`;
 }
 
 /** 影の絵を先に作っておく物として覚える（prefetchBaked と同じく、時間の余った時に bakeIdle で作る）。 */
 export function prefetchShadow(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): void {
-  const key = shadowKey(name, variant, angleIndex(angle), ruin, cut, scale, sunIdx);
-  if (shadows.has(key) || pending.has(key) || pending.size >= MAX_PENDING) return;
+  const key = shadowKey(name, variant, angleIndex(angle), ruin, cut, scale, sunIdx, ux, uy);
+  if (shadows.has(key) || pending.has(key) || pending.size >= MAX_PENDING_SHADOWS) return;
   pending.set(key, () => {
     if (!shadows.has(key)) getShadow(name, variant, angle, ruin, cut, scale, sunIdx, ux, uy);
   });
@@ -409,7 +414,7 @@ function buildShadow(m: VoxelModel, angle: number, ruin: number, cut: number, re
   const zTop = Math.min(topZ, keepH);
   // 柱の中の、ボクセルが続く区間ごとに、底の四角から上の四角まで日と反対へ掃いた形（凸の六角形）を集める。
   const polys: number[][] = [], bases: number[][] = [];
-  let minx = 0, maxx = 0, miny = 0, maxy = 0;
+  let minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
   const pts: number[] = [];
   for (let y = 0; y < m.d; y++)
     for (let x = 0; x < m.w; x++) {
@@ -431,8 +436,16 @@ function buildShadow(m: VoxelModel, angle: number, ruin: number, cut: number, re
         if (z0 === 0) bases.push([pts[0], pts[1], pts[4], pts[5], pts[8], pts[9], pts[12], pts[13]]);
       }
     }
-  const W = Math.ceil(maxx - minx) + 4, H = Math.ceil(maxy - miny) + 4;
-  const ax = -minx + 2, ay = -miny + 2;
+  if (!polys.length) { minx = maxx = miny = maxy = 0; }
+  // 焼いた絵の中心の画素位置（bake と同じ求め方）の端数にそろえ、影の画素を絵の画素と同じ升目に置く。
+  let bminx = Infinity, bminy = Infinity;
+  for (const [x, y] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) {
+    bminx = Math.min(bminx, (x * c - y * s) * res);
+    bminy = Math.min(bminy, (x * s + y * c) * res * SQ);
+  }
+  const fx = -bminx - Math.floor(-bminx), fy = -bminy - Math.floor(-bminy);
+  const ax = Math.ceil(-minx + 2 - fx) + fx, ay = Math.ceil(-miny + 2 - fy) + fy;
+  const W = Math.ceil(ax + maxx) + 2, H = Math.ceil(ay + maxy) + 2;
   // 凸の多角形を、画素の中心が中に入る所だけ塗る（canvas に塗って読み戻すより速い）。
   const fill = (list: number[][]): Uint8Array => {
     const out = new Uint8Array(W * H);
@@ -453,58 +466,56 @@ function buildShadow(m: VoxelModel, angle: number, ruin: number, cut: number, re
           }
         }
         const c0 = Math.max(0, Math.ceil(xl + ax - 0.5)), c1 = Math.min(W - 1, Math.floor(xr + ax - 0.5));
-        out.fill(1, r * W + c0, r * W + c1 + 1);
+        if (c0 <= c1) out.fill(1, r * W + c0, r * W + c1 + 1);
       }
     }
     return out;
   };
-  const mask = fill(polys);
+  const mask = fill(polys), base = fill(bases);
+  // 根元からの近さ（影の中を 8 方向にたどった画素数）。
+  const dist = new Int32Array(W * H).fill(1 << 30);
+  const queue = new Int32Array(W * H);
+  let qh = 0, qt = 0;
+  for (let i = 0; i < W * H; i++) if (base[i] && mask[i]) { dist[i] = 0; queue[qt++] = i; }
+  while (qh < qt) {
+    const i = queue[qh++], x = i % W, y = (i / W) | 0;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const nx = x + dx, ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = nx + ny * W;
+        if (!mask[j] || dist[j] <= dist[i] + 1) continue;
+        dist[j] = dist[i] + 1;
+        queue[qt++] = j;
+      }
+  }
+  // 画素ごとの種類（中・根元に近い縁・遠い縁）。
   const at = (x: number, y: number): number => (x >= 0 && y >= 0 && x < W && y < H ? mask[x + y * W] : 0);
-  const make = (keep: (i: number) => boolean): HTMLCanvasElement => {
-    const cv = document.createElement('canvas');
-    cv.width = W; cv.height = H;
-    const x = cv.getContext('2d')!;
-    const img = x.createImageData(W, H), o = new Uint32Array(img.data.buffer);
-    for (let i = 0; i < W * H; i++) if (mask[i] && keep(i)) o[i] = 0xff000000;
-    x.putImageData(img, 0, 0);
-    return cv;
-  };
-  let parts: ReturnType<Shadow['parts']> | null = null;
+  const kind = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    if (!mask[i]) continue;
+    const px = i % W, py = (i / W) | 0;
+    const rim = !at(px + 1, py) || !at(px - 1, py) || !at(px, py + 1) || !at(px, py - 1);
+    kind[i] = !rim ? S_CORE : dist[i] <= RIM_FAR ? S_NEAR : S_FAR;
+  }
+  // 塗った絵は一枚だけ持ち、縁の濃さが変わった時（天気が変わった時など）だけ塗り直す。
+  let cv: HTMLCanvasElement | null = null, painted = '';
   return {
-    full: make(() => true),
-    parts: () => (parts ??= splitRim()),
+    canvas(nearA, farA) {
+      const qn = Math.round(Math.max(0, Math.min(1, nearA)) * 255), qf = Math.round(Math.max(0, Math.min(1, farA)) * 255);
+      const pk = `${qn}:${qf}`;
+      if (cv && painted === pk) return cv;
+      if (!cv) { cv = document.createElement('canvas'); cv.width = W; cv.height = H; }
+      const x = cv.getContext('2d')!;
+      const img = x.createImageData(W, H), o = new Uint32Array(img.data.buffer);
+      const alpha = [0, 255, qn, qf];
+      for (let i = 0; i < W * H; i++) if (kind[i] !== S_NONE) o[i] = (alpha[kind[i]] << 24) >>> 0;
+      x.putImageData(img, 0, 0);
+      painted = pk;
+      return cv;
+    },
     ax, ay,
   };
-
-  function splitRim(): ReturnType<Shadow['parts']> {
-    const base = fill(bases);
-    // 根元からの近さ（影の中を 8 方向にたどった画素数）。
-    const dist = new Int32Array(W * H).fill(1 << 30);
-    const queue = new Int32Array(W * H);
-    let qh = 0, qt = 0;
-    for (let i = 0; i < W * H; i++) if (base[i] && mask[i]) { dist[i] = 0; queue[qt++] = i; }
-    while (qh < qt) {
-      const i = queue[qh++], x = i % W, y = (i / W) | 0;
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dx = -1; dx <= 1; dx++) {
-          const nx = x + dx, ny = y + dy;
-          if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
-          const j = nx + ny * W;
-          if (!mask[j] || dist[j] <= dist[i] + 1) continue;
-          dist[j] = dist[i] + 1;
-          queue[qt++] = j;
-        }
-    }
-    const rim = (i: number): boolean => {
-      const px = i % W, py = (i / W) | 0;
-      return !at(px + 1, py) || !at(px - 1, py) || !at(px, py + 1) || !at(px, py - 1);
-    };
-    return {
-      core: make((i) => !rim(i)),
-      rimNear: make((i) => rim(i) && dist[i] <= RIM_FAR),
-      rimFar: make((i) => rim(i) && dist[i] > RIM_FAR),
-    };
-  }
 }
 
 /** 点の並び（x, y, x, y, …）を囲む凸包（向きはそろえる。重ねて塗っても打ち消し合わない）。 */
