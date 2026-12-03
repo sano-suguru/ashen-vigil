@@ -281,4 +281,38 @@ describe('人生と人生の間（§33 の 7・20）', () => {
     Flow.runBetween(b, 4);
     expect(Flow.endBetween(b)).toEqual(Flow.endBetween(a.g));
   });
+
+  test('早送りの景色の速さで刻んで進めても、一息に流した時と同じ結果になる（§33 の 32）', () => {
+    const a = diedWithChild();
+    const b = reload(a.g);
+    Flow.runBetween(a.g, 3);
+    Flow.startBetween(b, 3);
+    // 一コマぶんずつ（世界の時で 30〜400 秒、ばらばらに）進める。
+    let k = 0;
+    while (!b.flowing!.done) Flow.advance(b, 1e9, 30 + ((k++ * 97) % 370));
+    expect(Flow.endBetween(b)).toEqual(Flow.endBetween(a.g));
+  });
+
+  test('流れる間に家族が死ぬと、その時に大きな行として流れる（ゆっくりにして読ませる）', () => {
+    const { g, kid } = diedWithChild();
+    Flow.startBetween(g, 3);
+    Flow.advance(g, 1e9, 10);
+    expect(g.flowing!.lines.some((l) => l.big)).toBe(false);
+    Residents.die(g, kid, '冬の病で');
+    Flow.advance(g, 1e9, 10);
+    const big = g.flowing!.lines.filter((l) => l.big);
+    expect(big).toEqual([expect.objectContaining({ text: `娘の${kid.name}が死んだ。冬の病で。`, big: 'death' })]);
+    // 二度は流さない。
+    Flow.advance(g, 1e9, 10);
+    expect(g.flowing!.lines.filter((l) => l.big).length).toBe(1);
+  });
+
+  test('流れる間に亡くなった人の集落が落ちると、その時に大きな行として流れる', () => {
+    const { g, dead } = diedWithChild();
+    const s = g.settlement(dead.sid)!;
+    Flow.startBetween(g, 3);
+    s.fallen = true;
+    Flow.advance(g, 1e9, 10);
+    expect(g.flowing!.lines.filter((l) => l.big === 'fall').map((l) => l.text)).toEqual([`${s.name}が落ちた。`]);
+  });
 });

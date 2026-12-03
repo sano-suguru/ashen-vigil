@@ -62,7 +62,7 @@ function startInterlude(): void {
  * 早送りの景色（§33 の 32）。速さは一日 1 秒ほど。大きな出来事（家族の死・子の誕生・集落の陥落）の行では
  * しばらくゆっくりにし、Space を押している間は速く、飛ばすと残りを急いで流す（流れた結果は変わらない）。
  */
-const LAPSE = { daysPerSec: 1, fast: 5, slow: 0.2, slowFor: 2.5, budget: 14, skipBudget: 200 };
+const LAPSE = { daysPerSec: 1, fast: 5, slow: 0.2, slowFor: 3.5, budget: 14, skipBudget: 200 };
 let lapse: { credit: number; slowT: number; skip: boolean; last: number; x: number; y: number; frame: number; frame0: number } | null = null;
 
 function beginLapse(years: number): void {
