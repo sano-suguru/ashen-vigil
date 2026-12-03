@@ -34,6 +34,14 @@ export function wallLv(b: Building, s: Settlement): number {
   return b.ringLv ?? ringLv(s);
 }
 
+/** 見張り台の真ん中から柵の線までの距離（柵の内側にぴったり接して建てる。設計書 §33）。 */
+export const TOWER_INSET = 28;
+
+/** 今の輪に接した見張り台か（輪を広げた後の古い見張り台は、灯りとして残るだけ）。 */
+export function onRing(s: Settlement, b: Pick<Building, 'x' | 'y'>): boolean {
+  return Math.abs(Math.hypot(b.x - s.x, b.y - s.y) - (ringR(s) - TOWER_INSET)) < 16;
+}
+
 /** 区画 i が門か（門は東西の向きで決まり、輪が広がっても同じ向きに開く）。 */
 export function isGateSeg(s: Settlement, i: number, lv: number): boolean {
   return s.gates.some((gt) => segAt(gt.angle, lv) === i);

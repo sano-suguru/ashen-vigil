@@ -301,8 +301,9 @@ export function update(g: Game, dt: number): void {
     if (r.job === 'watchman' && r.age >= 15) {
       if (watchman(g, r, dt, ev)) continue;
     }
-    // 夜番（§33）：日暮れの鐘から持ち場へ。昨夜の夜番は朝のうち眠る。
+    // 夜番（§33）：日暮れの鐘から持ち場へ。昨夜の夜番は朝のうち眠る。夜番を終えた者は、高い所から降りてから。
     if ((g.night || ev) && nightWatch(g, r, dt)) continue;
+    if (g.watchPerch.size && climbDown(g, r, dt)) continue;
     if (!g.night && !ev && sleepAfterWatch(g, r, dt)) continue;
     if (g.night || ev) {
       nightBehaviour(g, r, dt);
@@ -1152,6 +1153,7 @@ function spearDmg(g: Game, s: Settlement | undefined, r?: Resident): number {
 function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   const onDuty = g.night || evening;
   if (!onDuty) {
+    if (climbDown(g, r, dt)) return true;
     // 朝は眠り、昼過ぎから持ち場の近くで過ごす。
     if (g.clock.t < dayLen(g.clock.day) * 0.4) {
       if (r.inside == null) {
@@ -1166,7 +1168,8 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   if (r.inside != null) leave(g, r);
   const home = sOf(g, r)!;
   if (r.hp < 30) {
-    // 深手を負ったら聖堂へ退く。
+    // 深手を負ったら聖堂へ退く。高い所にいれば、まず降りる。
+    if (climbDown(g, r, dt)) return true;
     const ch = chapelOf(g, home);
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s) {
@@ -1182,22 +1185,23 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
 
 /**
  * 夜の守り手（見張り・夜番）が、持ち場（警鐘の間は破れ目）の近くの敵と戦う。戦っていれば true。
- * 柵・石壁・閉じた門の向こうの敵には届かない。見張り台・石壁の上に立っていれば、上から柵の外へも届く（§33）。
- * 柵の外の敵のために門を開けさせはしない（打って出るのは騎士だけ。§31）。
+ * 見張り台・石壁の上に登り切っていれば、そこから弓で射る（§33）。登り降りの間は戦わない。
+ * 地面では、柵・石壁・閉じた門の向こうの敵には届かない。柵の外の敵のために門を開けさせはしない（打って出るのは騎士だけ。§31）。
  */
 function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }, dmg: number): boolean {
+  if (Watch.aloft(g, r)) {
+    const p = Watch.perchOf(g, r);
+    return p ? shoot(g, r, dt, p, dmg) : false;
+  }
   const alarm = Watch.alarmOf(g, home);
   const at = alarm ?? post;
-  const perch = Watch.perchOf(g, r);
-  let foe = null as Game['undead'][number] | null, fd = 1e9, high = false;
+  let foe = null as Game['undead'][number] | null, fd = 1e9;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || u.hang || (u.fly ?? 0) > 10) continue; // 吊られている屍・高く舞う鴉には届かない
     if (dist(u.x, u.y, at.x, at.y) > Watch.POST_R) continue;
-    const up = !!perch && dist(perch.x, perch.y, u.x, u.y) < perch.reach;
-    if (!up && wallBetween(g.world, r.x, r.y, u.x, u.y)) continue;
-    // 上から届く敵を先に狙う（持ち場を降りずに済む）。
-    const d = dist(u.x, u.y, r.x, r.y) - (up ? 1000 : 0);
-    if (d < fd) { fd = d; foe = u; high = up; }
+    if (wallBetween(g.world, r.x, r.y, u.x, u.y)) continue;
+    const d = dist(u.x, u.y, r.x, r.y);
+    if (d < fd) { fd = d; foe = u; }
   }
   if (!foe) { r.attackT = 0; return false; }
   r.state = 'fight';
@@ -1206,28 +1210,66 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     if (r.attackT >= 0.45) {
       r.attackT = 0;
       r.cooldown = 1.25;
-      const p = Watch.perchOf(g, r);
-      const reach = p ? dist(p.x, p.y, foe.x, foe.y) < p.reach : dist(r.x, r.y, foe.x, foe.y) < 32 && !wallBetween(g.world, r.x, r.y, foe.x, foe.y);
-      if (reach) {
-        const a = Math.atan2(foe.y - r.y, foe.x - r.x);
-        if (foe.kind === 'armor') strikeArmor(g, foe, dmg);
-        else if (foe.kind === 'skeleton' && foe.guard > 0 && foe.staggerT <= 0) {
-          foe.guard -= dmg;
-          g.play('block', foe.x, foe.y, 0.6);
-          if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = 2; g.play('guard_break', foe.x, foe.y); }
-        } else damageUndead(g, foe, dmg, Math.cos(a) * 5, Math.sin(a) * 5);
+      if (dist(r.x, r.y, foe.x, foe.y) < 32 && !wallBetween(g.world, r.x, r.y, foe.x, foe.y)) {
+        strikeFoe(g, foe, dmg, Math.atan2(foe.y - r.y, foe.x - r.x));
         practice(g, r, 'fight', 1);
       }
     }
     return true;
   }
-  if (!high && fd > SPEAR_FAR) walkTo(g, r, foe.x, foe.y, dt, SPEAR_FAR - 4, false);
-  else if (!high && fd < SPEAR_NEAR && r.cooldown > 0 && backOff(g, r, foe, dt)) { /* 槍の間合いまで下がる */ }
+  if (fd > SPEAR_FAR) walkTo(g, r, foe.x, foe.y, dt, SPEAR_FAR - 4, false);
+  else if (fd < SPEAR_NEAR && r.cooldown > 0 && backOff(g, r, foe, dt)) { /* 槍の間合いまで下がる */ }
   else {
     r.moving = false;
     faceToward(r, foe.x, foe.y);
     if (r.cooldown <= 0) { r.attackT = 0.001; g.play('swing', r.x, r.y, 0.4); }
   }
+  return true;
+}
+
+/** 槍の一突き・矢の一本が敵に当たる（骸骨兵は盾で受け、空の鎧は鎧で受ける）。 */
+function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number): void {
+  if (foe.kind === 'armor') strikeArmor(g, foe, dmg);
+  else if (foe.kind === 'skeleton' && foe.guard > 0 && foe.staggerT <= 0) {
+    foe.guard -= dmg;
+    g.play('block', foe.x, foe.y, 0.6);
+    if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = 2; g.play('guard_break', foe.x, foe.y); }
+  } else damageUndead(g, foe, dmg, Math.cos(a) * 5, Math.sin(a) * 5);
+}
+
+/** 弓を引き絞る秒数と、射た後の間。矢の外れる割合（§33）。 */
+const BOW_DRAW = 0.6, BOW_CD = 1.3, BOW_MISS = 0.2;
+
+/** 高い所から、届く敵を弓で射る。射ていれば（引き絞っている間も）true。矢は数えない。 */
+function shoot(g: Game, r: Resident, dt: number, p: Watch.Perch, dmg: number): boolean {
+  let foe = null as Game['undead'][number] | null, fd = p.reach;
+  for (const u of g.undead) {
+    if (u.deadT > 0 || u.burnT > 0 || u.hang || (u.fly ?? 0) > 10) continue;
+    const d = dist(u.x, u.y, p.x, p.y);
+    if (d < fd) { fd = d; foe = u; }
+  }
+  if (!foe) { r.attackT = 0; return false; }
+  r.state = 'fight';
+  r.moving = false;
+  faceToward(r, foe.x, foe.y);
+  if (r.attackT > 0) {
+    r.attackT += dt;
+    if (r.attackT >= BOW_DRAW) {
+      r.attackT = 0;
+      r.cooldown = BOW_CD;
+      const hit = !g.rng.chance(BOW_MISS);
+      // 外れた矢は、敵の脇の地面に刺さる。
+      const tx = hit ? foe.x : foe.x + g.rng.range(-14, 14), ty = hit ? foe.y : foe.y + g.rng.range(-14, 14);
+      g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: hit ? 8 : 0, life: 0.12 + fd / 420 });
+      g.play('bow', p.x, p.y, 0.45);
+      if (hit) {
+        strikeFoe(g, foe, dmg, Math.atan2(foe.y - p.y, foe.x - p.x));
+        practice(g, r, 'fight', 1);
+      }
+    }
+    return true;
+  }
+  if (r.cooldown <= 0) r.attackT = 0.001;
   return true;
 }
 
@@ -1245,17 +1287,42 @@ function backOff(g: Game, r: Resident, foe: { x: number; y: number }, dt: number
   return true;
 }
 
-/** 持ち場（警鐘の間は破れ目）に立つ。持ち場に着けば、上がれる所（見張り台・石壁）に上がる（§33）。 */
+/**
+ * 持ち場（警鐘の間は破れ目）に立つ。持ち場に着けば、上がれる所（見張り台・石段）に登る（§33）。
+ * 高い所にいる者は、警鐘の破れ目が射て届く所なら降りずに射続け、届かなければ降りて駆けつける。
+ */
 function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }): void {
   const alarm = Watch.alarmOf(g, home);
+  const e = g.watchPerch.get(r.id);
+  if (e) {
+    r.moving = false;
+    if (!alarm || dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.reach) {
+      Watch.climb(g, home, r, e.at, dt);
+      r.state = 'idle';
+      if (e.h >= 1) { const dx = e.perch.x - home.x, dy = e.perch.y - home.y; faceToward(r, e.perch.x + dx, e.perch.y + dy); }
+    } else {
+      r.state = 'idle';
+      Watch.descend(g, r, dt);
+    }
+    return;
+  }
   const at = alarm ? standPoint(g, alarm.x, alarm.y) : post;
   if (walkToSpot(g, r, at.x, at.y, dt, alarm ? 16 : 5)) {
     r.state = 'idle';
     r.moving = false;
     const dx = at.x - home.x, dy = at.y - home.y;
     faceToward(r, at.x + dx, at.y + dy);
-    if (!alarm) Watch.settle(g, home, r, at);
+    if (!alarm) Watch.climb(g, home, r, at, dt);
   }
+}
+
+/** 高い所にいれば降りる（持ち場を離れる前に）。降りている途中なら true。 */
+function climbDown(g: Game, r: Resident, dt: number): boolean {
+  if (!Watch.descend(g, r, dt)) return false;
+  r.moving = false;
+  r.state = 'idle';
+  r.attackT = 0;
+  return true;
 }
 
 /** 夜番の一突き（§33）：手にしている物（仕事道具・棒）で、見張りの槍より弱い。 */
@@ -1292,6 +1359,7 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
     m = { id: b.id, owed: 0 };
     patching.set(r, m);
   }
+  if (climbDown(g, r, dt)) return true;
   // 柵の内側に立つ。
   const ox = b.x - s.x, oy = b.y - s.y, l = Math.hypot(ox, oy) || 1;
   const spot = standPoint(g, b.x - (ox / l) * 14, b.y - (oy / l) * 14);
@@ -1323,7 +1391,8 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   if (!home || !Watch.onWatch(g, r)) return false;
   if (r.inside != null) leave(g, r);
   if (r.hp < WATCH_RETREAT) {
-    // 傷を負ったら聖堂へ退く。戦い慣れていないので、見張りより早く退く。
+    // 傷を負ったら聖堂へ退く。戦い慣れていないので、見張りより早く退く。高い所にいれば、まず降りる。
+    if (climbDown(g, r, dt)) return true;
     const ch = chapelOf(g, home);
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s && walkToDoor(g, r, s, dt, 5)) enter(g, r, s);

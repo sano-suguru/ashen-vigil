@@ -45,7 +45,7 @@ import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
 
 export interface Fx {
-  kind: 'slash' | 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud' | 'gas';
+  kind: 'slash' | 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow';
   x: number;
   y: number;
   z: number;
@@ -54,6 +54,10 @@ export interface Fx {
   angle?: number;
   text?: string;
   color?: string;
+  /** 矢の行き先（kind が 'arrow' の時。x・y・z から飛ぶ）。 */
+  tx?: number;
+  ty?: number;
+  tz?: number;
 }
 
 export interface SfxEvent {
@@ -268,7 +272,7 @@ export class Game {
   /** 集落ごとの、前の夜に破られた柵の場所（夜番の持ち場に加える）。 */
   watchBreach = new Map<number, { x: number; y: number }>();
   /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。 */
-  watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch }>();
+  watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number }>();
   /** 警鐘が鳴っている集落と、駆けつける所・敵がいなくなってからの秒数。 */
   watchAlarm = new Map<number, { x: number; y: number; quiet: number }>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
@@ -469,6 +473,11 @@ export class Game {
     if (isWall(type)) {
       b.doorX = x;
       b.doorY = y;
+    } else if (type === 'watchtower') {
+      // 見張り台の梯子の下（模型の南面を、向き rot に回した側。§33）。
+      const r = bodyRect(b).y1 + 6 - y;
+      b.doorX = x - Math.sin(rot) * r;
+      b.doorY = y + Math.cos(rot) * r;
     } else if (!def.walkable) b.doorY = bodyRect(b).y1 + 6; // 戸口は体（壁と軒）の南の縁の外
     this.buildings.push(b);
     this.bIndex.set(b.id, b);

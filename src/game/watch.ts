@@ -5,26 +5,19 @@ import type { Game } from './game';
 import type { Building, Resident, Settlement } from './types';
 import { dist } from '../core/math';
 import { isStanding, isWall } from './buildings';
-import { ringLv, ringR } from './ring';
+import { ringLv, ringR, onRing } from './ring';
 import { chapelOf } from './settlement';
 import { standCell, cellCenter, residentPassable } from '../world/nav';
 import { BUILDING_SCALE } from './constants';
 
 /** 持ち場の数（見張りを含む）。輪の段ごと。 */
 export const POSTS = [2, 3, 4];
-/** 見張り台の上から届く広さ（台の真ん中から）。 */
-export const TOWER_REACH = 80;
-/** 石壁の上から届く広さ（立っている所から）。 */
-export const WALL_REACH = 42;
 /** 柵の内に敵がいなくなってから、警鐘を止めるまでの秒数。 */
 export const ALARM_QUIET = 10;
 /** 警鐘の時、聖堂へ移る子ども・老人の家の広さ（破れ目から）。 */
 export const ALARM_SHELTER_R = 140;
 /** 夜番が持ち場から戦いに出る広さ（見張りと同じ）。 */
 export const POST_R = 95;
-
-/** 高い所：描く位置と高さ、攻撃が届く広さ（そこから）。 */
-export interface Perch { x: number; y: number; z: number; reach: number }
 
 /** 集落に、立ち上がった柵・石壁があるか（夜番を立てる柵があるか）。 */
 function fenced(g: Game, s: Settlement): boolean {
@@ -73,29 +66,85 @@ export function watchedLastNight(g: Game, r: Resident): boolean {
   return g.watchServed.get(r.id)?.last === g.clock.day - 1;
 }
 
-/** 輪の上の、向き a の持ち場（柵の内側）。 */
-function ringPost(g: Game, s: Settlement, a: number): { x: number; y: number } {
-  const R = ringR(s) - 22;
-  const x = s.x + Math.cos(a) * R, y = s.y + Math.sin(a) * R;
-  if (residentPassable(g.world, g.world.cellOf(x, y))) return { x, y };
-  const k = standCell(g.world, x, y);
+/** 見張り台の上から射て届く広さ（台の上の立つ所から）。 */
+export const TOWER_REACH = 130;
+/** 石壁の上から射て届く広さ（壁の上の立つ所から）。 */
+export const WALL_REACH = 100;
+/** 梯子・石段を登り切る（降り切る）までの秒数。 */
+export const LADDER_TIME = 1.6;
+export const STAIR_TIME = 1.2;
+/** 見張り台の床・石壁の通路の高さ（模型のマス）。 */
+const TOWER_Z = 29, WALL_Z = 15;
+
+interface Pt { x: number; y: number; z: number }
+/**
+ * 高い所：登り口（地面）→ 登り切った所 → 立つ所（射る所）の三点と、届く広さ・登る秒数。
+ * 立つ所の x・y・z が、射る所と描く所。
+ */
+export interface Perch { x: number; y: number; z: number; reach: number; time: number; foot: Pt; top: Pt; /** 上っている建物（描く順に使う） */ bid: number }
+
+/** 石段の付いた石壁か（輪の区画の一枚おき。門には付かない）。描く時にも使う。 */
+export function hasStair(b: Building): boolean {
+  return b.type === 'stonewall' && b.ring != null && b.ring % 2 === 0;
+}
+
+/** 石段の形（描く時と、登る道筋に使う）：壁の内側に沿って、区画の端から真ん中へ上る。 */
+export function stairOf(b: Building): { foot: { x: number; y: number }; top: { x: number; y: number }; mid: { x: number; y: number } } {
+  const S = BUILDING_SCALE;
+  const ax = Math.cos(b.rot), ay = Math.sin(b.rot);
+  // 模型の +y の向き（輪の内側。柵・石壁は rot が「向き + 90°」で置かれる）。
+  const nx = -Math.sin(b.rot), ny = Math.cos(b.rot);
+  const off = 4.5 * S;
+  return {
+    foot: { x: b.x - ax * 17 * S + nx * off, y: b.y - ay * 17 * S + ny * off },
+    top: { x: b.x + nx * off, y: b.y + ny * off },
+    mid: { x: b.x - ax * 8 * S + nx * off, y: b.y - ay * 8 * S + ny * off },
+  };
+}
+
+/** 地面の点を、住民の立てる升目の真ん中に寄せる。 */
+function standAt(g: Game, x: number, y: number): { x: number; y: number } {
+  const k = residentPassable(g.world, g.world.cellOf(x, y)) ? g.world.cellOf(x, y) : standCell(g.world, x, y);
   return k >= 0 ? cellCenter(k) : { x, y };
 }
 
-/** 見張り台の立つ所（戸口の前）。 */
+/** 見張り台の梯子の下（戸口）。 */
 function towerSpot(g: Game, b: Building): { x: number; y: number } {
-  const k = residentPassable(g.world, g.world.cellOf(b.doorX, b.doorY)) ? g.world.cellOf(b.doorX, b.doorY) : standCell(g.world, b.doorX, b.doorY);
-  return k >= 0 ? cellCenter(k) : { x: b.doorX, y: b.doorY };
+  return standAt(g, b.doorX, b.doorY);
+}
+
+/** 今の輪に接した、立っている見張り台（夜番が上がる所）。 */
+function towers(g: Game, s: Settlement): Building[] {
+  return g.bOf(s).filter((b) => b.type === 'watchtower' && isStanding(b) && onRing(s, b));
+}
+
+/** (x, y) にいちばん近い石段の下（石壁の輪で、近くに石段があれば）。 */
+function nearStair(g: Game, s: Settlement, x: number, y: number): { x: number; y: number } | null {
+  let best: { x: number; y: number } | null = null, bd = 140;
+  for (const b of g.bOf(s)) {
+    if (!hasStair(b) || !isStanding(b)) continue;
+    const f = stairOf(b).foot;
+    const d = dist(f.x, f.y, x, y);
+    if (d < bd) { bd = d; best = standAt(g, f.x, f.y); }
+  }
+  return best;
+}
+
+/** 輪の上の、向き a の持ち場（柵の内側）。石壁の輪なら、いちばん近い石段の下。 */
+function ringPost(g: Game, s: Settlement, a: number): { x: number; y: number } {
+  const R = ringR(s) - 22;
+  const x = s.x + Math.cos(a) * R, y = s.y + Math.sin(a) * R;
+  return nearStair(g, s, x, y) ?? standAt(g, x, y);
 }
 
 /**
- * 夜番の持ち場の順：見張り台の上 → 前の夜に破られた所 → 門と門の間を等分した所（門の内側は見張りの持ち場）。
+ * 夜番の持ち場の順：見張り台の梯子の下 → 前の夜に破られた所 → 門と門の間を等分した所（門の内側は見張りの持ち場）。
  * i 番目の夜番の持ち場を返す。
  */
 export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: number } {
   const i = Math.max(0, dutyOf(g, s).indexOf(r.id));
   const posts: { x: number; y: number }[] = [];
-  for (const b of g.bOf(s)) if (b.type === 'watchtower' && isStanding(b)) posts.push(towerSpot(g, b));
+  for (const b of towers(g, s)) posts.push(towerSpot(g, b));
   const br = g.watchBreach.get(s.id);
   if (br) posts.push(ringPost(g, s, Math.atan2(br.y - s.y, br.x - s.x)));
   const g0 = s.gates[0]?.angle ?? 0;
@@ -104,42 +153,85 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
 }
 
 /**
- * (x, y) に立つ者が、高い所に上がれるか：見張り台の戸口の前なら台の上、石壁（門も）のすぐ内側なら壁の上の通路。
- * 丸太の柵には上がる所がない。
+ * (x, y) に立つ者が、そこから高い所に上がれるか：今の輪に接した見張り台の梯子の下なら台の上、石段の下なら石壁の上。
+ * 丸太の柵と門には上がる所がない。
  */
 export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | null {
-  let wall: Perch | null = null, wd = 1e9;
-  for (const b of g.bOf(s)) {
-    if (!isStanding(b)) continue;
-    if (b.type === 'watchtower') {
-      const p = towerSpot(g, b);
-      if (dist(p.x, p.y, x, y) < 8) return { x: b.x, y: b.y, z: 29 * BUILDING_SCALE, reach: TOWER_REACH };
-      continue;
-    }
-    if (b.type !== 'stonewall' && b.type !== 'stonewall_gate') continue;
-    // 壁の線へいちばん近い点。
-    const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
-    const t = Math.max(-b.w / 2, Math.min(b.w / 2, (x - b.x) * ca + (y - b.y) * sa));
-    const px = b.x + ca * t, py = b.y + sa * t;
-    const d = dist(px, py, x, y);
-    if (d < 26 && d < wd) { wd = d; wall = { x: px, y: py, z: (b.type === 'stonewall_gate' ? 21 : 15) * BUILDING_SCALE, reach: WALL_REACH }; }
+  const S = BUILDING_SCALE;
+  for (const b of towers(g, s)) {
+    const p = towerSpot(g, b);
+    if (dist(p.x, p.y, x, y) >= 8) continue;
+    // 梯子は戸口の側の縁。立つ所は台の真ん中より少し柵寄り（胸壁越しに外を見る）。
+    const ix = b.doorX - b.x, iy = b.doorY - b.y, l = Math.hypot(ix, iy) || 1;
+    const z = TOWER_Z * S;
+    return {
+      x: b.x - (ix / l) * 6, y: b.y - (iy / l) * 6, z, reach: TOWER_REACH, time: LADDER_TIME,
+      foot: { x: p.x, y: p.y, z: 0 }, top: { x: b.x + (ix / l) * 15, y: b.y + (iy / l) * 15, z }, bid: b.id,
+    };
   }
-  return wall;
+  for (const b of g.bOf(s)) {
+    if (!hasStair(b) || !isStanding(b)) continue;
+    const st = stairOf(b);
+    const f = standAt(g, st.foot.x, st.foot.y);
+    if (dist(f.x, f.y, x, y) >= 8) continue;
+    const z = WALL_Z * S;
+    return { x: b.x, y: b.y, z, reach: WALL_REACH, time: STAIR_TIME, foot: { x: f.x, y: f.y, z: 0 }, top: { x: st.top.x, y: st.top.y, z }, bid: b.id };
+  }
+  return null;
 }
 
-/** 住民がいま高い所に立っているか（持ち場に着いて立ち止まっている間）。描く時と、戦う時に使う。 */
+/** 登り切って、高い所に立っているか。立っていればその高い所。射る時・襲われる時に使う。 */
 export function perchOf(g: Game, r: Resident): Perch | null {
-  if (!g.night || r.inside != null || r.moving || r.sid < 0) return null;
-  const p = g.watchPerch.get(r.id);
-  if (!p) return null;
-  return dist(p.at.x, p.at.y, r.x, r.y) < 6 ? p.perch : null;
+  if (r.inside != null) return null;
+  const e = g.watchPerch.get(r.id);
+  return e && e.h >= 1 ? e.perch : null;
 }
 
-/** 持ち場に着いた住民を、高い所に上げる（上がれる所なら）。持ち場を離れたら下ろす。 */
-export function settle(g: Game, s: Settlement, r: Resident, post: { x: number; y: number }): void {
-  const p = perchAt(g, s, post.x, post.y);
-  if (p) g.watchPerch.set(r.id, { at: post, perch: p });
-  else g.watchPerch.delete(r.id);
+/** 高い所にいるか（登りかけ・降りかけも含む）。 */
+export function aloft(g: Game, r: Resident): boolean {
+  return g.watchPerch.has(r.id);
+}
+
+/** 登り降りの途中を含めて、描く所（地面にいれば null）。 */
+export function poseOf(g: Game, r: Resident): Pt | null {
+  const e = g.watchPerch.get(r.id);
+  if (!e || r.inside != null) return null;
+  const p = e.perch, h = Math.max(0, Math.min(1, e.h));
+  const k = 0.85;
+  if (h <= k) {
+    const t = h / k;
+    return { x: p.foot.x + (p.top.x - p.foot.x) * t, y: p.foot.y + (p.top.y - p.foot.y) * t, z: p.top.z * t };
+  }
+  const t = (h - k) / (1 - k);
+  return { x: p.top.x + (p.x - p.top.x) * t, y: p.top.y + (p.y - p.top.y) * t, z: p.z };
+}
+
+/**
+ * 持ち場に着いた住民を、高い所へ登らせる（上がれる所なら）。毎コマ呼ぶ。登り切っていれば true。
+ * 登っている間は射られず、下から襲われる（§33）。
+ */
+export function climb(g: Game, s: Settlement, r: Resident, post: { x: number; y: number }, dt: number): boolean {
+  let e = g.watchPerch.get(r.id);
+  if (!e) {
+    const p = perchAt(g, s, post.x, post.y);
+    if (!p) return false;
+    e = { at: post, perch: p, h: 0 };
+    g.watchPerch.set(r.id, e);
+  }
+  r.x = e.at.x; r.y = e.at.y;
+  e.h = Math.min(1, e.h + dt / e.perch.time);
+  return e.h >= 1;
+}
+
+/** 高い所から降りる。降りている途中なら true（その場で動かない）。降り切れば地面の登り口に立つ。 */
+export function descend(g: Game, r: Resident, dt: number): boolean {
+  const e = g.watchPerch.get(r.id);
+  if (!e) return false;
+  e.h -= dt / e.perch.time;
+  r.x = e.at.x; r.y = e.at.y;
+  if (e.h > 0) return true;
+  g.watchPerch.delete(r.id);
+  return false;
 }
 
 /** 警鐘が鳴っている集落なら、駆けつける所。 */
@@ -218,9 +310,10 @@ export function onBroken(g: Game, b: Building): void {
   if (isWall(b.type) || b.type === 'house' || b.type === 'chapel') raise(g, s, b.x, b.y);
 }
 
-/** 夜明け：警鐘を止め、高い所から下ろす。 */
+/** 夜明け：警鐘を止める。 */
 export function onDawn(g: Game): void {
   g.watchAlarm.clear();
-  g.watchPerch.clear();
+  // 高い所の者は、朝に自分で降りる（residents.ts）。死んだ者だけ外す。
+  for (const id of [...g.watchPerch.keys()]) if (!g.resident(id)?.alive) g.watchPerch.delete(id);
   g.watchMove.length = 0;
 }

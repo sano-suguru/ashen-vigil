@@ -3,7 +3,7 @@ import type { Game } from './game';
 import { isStanding } from './buildings';
 import { lightRadius } from './body';
 import { altarUp } from './miasma';
-import { onWatch, perchOf } from './watch';
+import { onWatch, poseOf } from './watch';
 import { lampCount } from './keepsakes';
 import { CHAPEL_LAMPS, CHAPEL_MODEL, BUILDING_SCALE } from './constants';
 
@@ -83,7 +83,7 @@ export function lightSources(g: Game): LightSource[] {
     if (r.trip) continue;
     // 見張りと、夜の夜番（§33）は松明を持つ。高い所に上がっていれば、そこで灯る。
     if (r.job === 'watchman' || (g.night && onWatch(g, r))) {
-      const p = g.night ? perchOf(g, r) : null;
+      const p = poseOf(g, r);
       out.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true });
     }
   }

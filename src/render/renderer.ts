@@ -13,7 +13,7 @@ import { G_VILLAGE, N_BUILDING, N_WALL } from '../world/world';
 import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate } from '../game/buildings';
 import { gateLook } from '../game/gate';
-import { perchOf } from '../game/watch';
+import { poseOf, hasStair, stairOf } from '../game/watch';
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
@@ -784,6 +784,12 @@ export class Renderer {
       const key = keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0);
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
       list.push({ key, draw: () => this.drawBuilding(g, b, ex.time, see), shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
+      // 一枚おきの石壁の内側の石段（§33）。壁が崩れれば石段も崩れる。
+      if (b.progress >= 1 && hasStair(b)) {
+        const st = stairOf(b).mid;
+        const ruin = b.broken ? 1 : buildingLook(g, b).ruin;
+        list.push({ key: keyOf(st.x, st.y), draw: () => this.drawModel('wallstair', 0, st.x, st.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false) });
+      }
     }
 
     // 集落を守って倒れた騎士の剣（聖堂の前。§32）。
@@ -799,8 +805,11 @@ export class Renderer {
     // 住民。
     for (const r of g.residents) {
       if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !inView(r.x, r.y)) continue;
-      const pr = perchOf(g, r);
-      list.push({ key: pr ? keyOf(pr.x, pr.y) + 1 : keyOf(r.x, r.y), draw: () => this.drawResident(g, r, ex) });
+      // 見張り台・石壁の上（登り降りの途中も）の者は、上っている建物より後に描く（§33）。
+      const pr = poseOf(g, r);
+      const on = pr ? g.building(g.watchPerch.get(r.id)!.perch.bid) : undefined;
+      const key = pr ? Math.max(keyOf(pr.x, pr.y), on ? keyOf(on.x, on.y) : -Infinity) + 1 : keyOf(r.x, r.y);
+      list.push({ key, draw: () => this.drawResident(g, r, ex) });
     }
 
     // NPC の騎士。
@@ -1065,12 +1074,14 @@ export class Renderer {
   }
 
   private drawResident(g: Game, r: Resident, ex: RenderExtras): void {
-    // 見張り台・石壁の上に上がっている守り手は、そこに描く（§33）。
-    const pr = perchOf(g, r);
+    // 見張り台・石壁の上に上がっている守り手は、そこに描く。梯子・石段を登り降りしている間は、その途中に（§33）。
+    const pr = poseOf(g, r);
     if (pr) {
-      const pose = r.state === 'fight' && r.attackT > 0 ? 'attack' : 'idle';
-      const frame = pose === 'attack' ? Math.min(2, Math.floor(r.attackT / 0.15)) : 0;
-      const st = this.facing.step(r, worldStep(r.heading), false, frame, ex.time);
+      const e = g.watchPerch.get(r.id);
+      const climbing = !!e && e.h < 1;
+      const pose = climbing ? 'walk' : r.state === 'fight' && r.attackT > 0 ? 'attack' : 'idle';
+      const frame = pose === 'attack' ? Math.min(2, Math.floor(r.attackT / 0.2)) : climbing ? Math.floor(ex.time * 6) : 0;
+      const st = this.facing.step(r, worldStep(r.heading), climbing, frame, ex.time);
       this.drawSprite(residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null), pr.x, pr.y, pr.z, 1, r.hurtT > 0);
       return;
     }
@@ -1400,6 +1411,23 @@ export class Renderer {
             ctx.fillRect(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.5 - (1 - p) * 6 * z, z * 1.6, z * 1.6);
           }
           break;
+        case 'arrow': {
+          // 高い所から射た矢（§33）：放物線を描いて飛び、行き先に着いたら少し刺さったまま残る。
+          const fl = Math.min(1, p / 0.8);
+          const at = (q: number) => {
+            const x = lerp(f.x, f.tx!, q), y = lerp(f.y, f.ty!, q);
+            const h = lerp(f.z, f.tz!, q) + Math.sin(q * Math.PI) * 10;
+            return cam.toScreen(x, y, h);
+          };
+          const a = at(fl), b = at(Math.max(0, fl - 0.08));
+          ctx.strokeStyle = `rgba(214,196,150,${p < 0.8 ? 0.95 : (1 - p) * 5})`;
+          ctx.lineWidth = Math.max(1, 0.9 * z);
+          ctx.beginPath();
+          ctx.moveTo(b.x, b.y);
+          ctx.lineTo(a.x, a.y);
+          ctx.stroke();
+          break;
+        }
         case 'heal':
           for (let i = 0; i < 6; i++) {
             const a = i * 1.05 + time;

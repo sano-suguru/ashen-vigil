@@ -1,9 +1,10 @@
-// 住民の夜の守り（設計書 §33）：夜番の割り当てと交代、高い所から届く攻撃、警鐘、大工の継ぎはぎ、夜番の朝。
+// 住民の夜の守り（設計書 §33）：夜番の割り当てと交代、見張り台・石段から登って弓で射る、警鐘、大工の継ぎはぎ、夜番の朝。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, Resident, Settlement } from '../../src/game/types';
 import { isGate, isWall } from '../../src/game/buildings';
-import { ringLv } from '../../src/game/ring';
+import { ringLv, ringR, TOWER_INSET } from '../../src/game/ring';
+import { cellCenter, residentPassable, standCell } from '../../src/world/nav';
 import { chapelOf } from '../../src/game/settlement';
 import { damageBuilding } from '../../src/game/village';
 import * as Watch from '../../src/game/watch';
@@ -73,25 +74,125 @@ describe('夜番の割り当て（§33）', () => {
   });
 });
 
+/** 今夜の夜番を一人決め、その持ち場（見張り台の梯子の下）に立たせる。 */
+function atTower(g: Game, s: Settlement): { r: Resident; tower: Building } {
+  const tower = g.bOf(s).find((b) => b.type === 'watchtower')!;
+  expect(tower, '柵の村に見張り台がある').toBeTruthy();
+  jumpToDusk(g);
+  const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
+  setDuty(g, s, [r]);
+  const post = Watch.postOf(g, s, r);
+  expect(Watch.perchAt(g, s, post.x, post.y)?.reach).toBe(Watch.TOWER_REACH);
+  r.x = post.x; r.y = post.y;
+  return { r, tower };
+}
+
+/** 動かない、倒れない屍者。 */
+function dummy(g: Game, at: { x: number; y: number }): Game['undead'][number] {
+  const u = g.spawnUndead('zombie', at.x, at.y, -1);
+  u.hp = 1e6; u.spd = 0;
+  return u;
+}
+
 describe('高い所から（§33）', () => {
-  test('見張り台の上の夜番は、柵の外の屍者に届く', () => {
+  test('見張り台は柵の内側にぴったり接して建ち、梯子は集落の真ん中を向く', () => {
     const g = newGame();
     const s = village(g);
     const tower = g.bOf(s).find((b) => b.type === 'watchtower')!;
-    expect(tower, '柵の村に見張り台がある').toBeTruthy();
+    expect(Math.hypot(tower.x - s.x, tower.y - s.y)).toBeCloseTo(ringR(s) - TOWER_INSET, -1);
+    expect(Math.hypot(tower.doorX - s.x, tower.doorY - s.y)).toBeLessThan(Math.hypot(tower.x - s.x, tower.y - s.y) - 15);
+  });
+
+  test('見張り台の上の夜番は、柵の外の屍者を弓で射る（槍の届かない遠くまで）', () => {
+    const g = newGame();
+    const s = village(g);
+    const { r, tower } = atTower(g, s);
+    const out = side(s, tower, 100);
+    const u = dummy(g, out);
+    const hp0 = u.hp;
+    let arrows = 0;
+    run(g, 8, { each: () => { u.x = out.x; u.y = out.y; if (g.fx.some((f) => f.kind === 'arrow')) arrows++; } });
+    expect(Watch.perchOf(g, r)).not.toBeNull();
+    expect(arrows).toBeGreaterThan(0);
+    expect(u.hp).toBeLessThan(hp0);
+  });
+
+  test('梯子を登るには時間がかかり、登っている間は射らず、下から噛まれる', () => {
+    const g = newGame();
+    const s = village(g);
+    const { r, tower } = atTower(g, s);
+    const u = dummy(g, side(s, tower, 100));
+    const hp0 = u.hp;
+    run(g, Watch.LADDER_TIME * 0.5);
+    expect(Watch.aloft(g, r)).toBe(true);
+    expect(Watch.perchOf(g, r)).toBeNull();
+    expect(Watch.poseOf(g, r)!.z).toBeGreaterThan(0);
+    expect(u.hp).toBe(hp0);
+    const h0 = r.hp;
+    Residents.hurtResident(g, r, 5, 'zombie');
+    expect(r.hp).toBeLessThan(h0);
+    run(g, Watch.LADDER_TIME);
+    expect(Watch.perchOf(g, r)).not.toBeNull();
+  });
+
+  test('夜が明けると、梯子を時間をかけて降りてから家へ帰る', () => {
+    const g = newGame();
+    const s = village(g);
+    const { r } = atTower(g, s);
+    run(g, Watch.LADDER_TIME + 1);
+    expect(Watch.perchOf(g, r)).not.toBeNull();
+    const at = { x: r.x, y: r.y };
+    jumpToDawn(g);
+    expect(Watch.aloft(g, r)).toBe(true);
+    run(g, Watch.LADDER_TIME + 0.5);
+    expect(Watch.aloft(g, r)).toBe(false);
+    expect(Math.hypot(r.x - at.x, r.y - at.y) < 8 || r.inside != null || r.task?.kind === 'home').toBe(true);
+  });
+
+  test('射て届かない所で警鐘が鳴れば、降りて駆けつける。届く所なら降りずに射る', () => {
+    const g = newGame();
+    const s = village(g);
+    const { r, tower } = atTower(g, s);
+    run(g, Watch.LADDER_TIME + 1);
+    const p = Watch.perchOf(g, r)!;
+    // 届く所の警鐘。
+    const nearBy = side(s, tower, -60);
+    g.watchAlarm.set(s.id, { x: nearBy.x, y: nearBy.y, quiet: 0 });
+    run(g, 1);
+    expect(Watch.perchOf(g, r)).not.toBeNull();
+    // 輪の向こう側の警鐘。
+    const far = { x: 2 * s.x - p.x, y: 2 * s.y - p.y };
+    g.watchAlarm.set(s.id, { x: far.x, y: far.y, quiet: 0 });
+    run(g, Watch.LADDER_TIME + 4, { each: () => { const a = g.watchAlarm.get(s.id); if (a) a.quiet = 0; else g.watchAlarm.set(s.id, { x: far.x, y: far.y, quiet: 0 }); } });
+    expect(Watch.aloft(g, r)).toBe(false);
+    expect(Math.hypot(r.x - p.x, r.y - p.y)).toBeGreaterThan(30);
+  });
+
+  test('石壁は一枚おきに石段があり、石段から上がった者は石壁の上から射る', () => {
+    const g = newGame();
+    const s = village(g);
+    // 確かめのため、柵の一枚（区画の番号が偶数）を石壁に建て替える。
+    const b = g.bOf(s).find((o) => o.type === 'palisade' && o.ring != null && o.ring % 2 === 0 && o.progress >= 1)!;
+    b.type = 'stonewall';
+    g.navDirty = true;
+    run(g, 0.2);
+    expect(Watch.hasStair(b)).toBe(true);
+    const foot = Watch.stairOf(b).foot;
+    const perch = Watch.perchAt(g, s, ...standXY(g, foot));
+    expect(perch?.reach).toBe(Watch.WALL_REACH);
     jumpToDusk(g);
     const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
     setDuty(g, s, [r]);
+    // 持ち場を石段の下にする（石段から遠い持ち場を消し、破られた所としてこの壁を覚えさせる）。
+    for (const t of g.bOf(s).filter((o) => o.type === 'watchtower')) t.broken = true;
+    g.watchBreach.set(s.id, { x: b.x, y: b.y });
     const post = Watch.postOf(g, s, r);
-    expect(Watch.perchAt(g, s, post.x, post.y)?.reach).toBe(Watch.TOWER_REACH);
+    expect(Watch.perchAt(g, s, post.x, post.y)?.reach).toBe(Watch.WALL_REACH);
     r.x = post.x; r.y = post.y;
-    // 見張り台の向きの、柵のすぐ外。
-    const out = side(s, tower, 56);
-    const u = g.spawnUndead('zombie', out.x, out.y, -1);
-    u.hp = 1e6; u.spd = 0;
+    const u = dummy(g, side(s, b, 60));
     const hp0 = u.hp;
-    run(g, 6, { each: () => { u.x = out.x; u.y = out.y; } });
-    expect(Watch.perchOf(g, r)).not.toBeNull();
+    run(g, 8, { each: () => { const o = side(s, b, 60); u.x = o.x; u.y = o.y; } });
+    expect(Watch.perchOf(g, r)?.z).toBeGreaterThan(0);
     expect(u.hp).toBeLessThan(hp0);
   });
 
@@ -105,13 +206,19 @@ describe('高い所から（§33）', () => {
     const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
     setDuty(g, s, [r]);
     const out = side(s, b, 16);
-    const u = g.spawnUndead('zombie', out.x, out.y, -1);
-    u.hp = 1e6; u.spd = 0;
+    const u = dummy(g, out);
     const hp0 = u.hp;
     run(g, 6, { each: () => { u.x = out.x; u.y = out.y; r.x = inn.x; r.y = inn.y; } });
     expect(u.hp).toBe(hp0);
   });
 });
+
+/** 地面の点を、住民の立てる升目の真ん中に寄せる（perchAt に渡す形）。 */
+function standXY(g: Game, p: { x: number; y: number }): [number, number] {
+  const k = residentPassable(g.world, g.world.cellOf(p.x, p.y)) ? g.world.cellOf(p.x, p.y) : standCell(g.world, p.x, p.y);
+  const c = cellCenter(k);
+  return [c.x, c.y];
+}
 
 describe('高い所にいる者を襲う敵（§33）', () => {
   /** 見張り台の上に立った夜番。 */

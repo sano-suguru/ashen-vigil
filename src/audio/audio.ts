@@ -18,6 +18,7 @@ export interface AmbientState {
 
 export type SfxName =
   | 'swing'
+  | 'bow'
   | 'hit_flesh'
   | 'hit_bone'
   | 'block'
@@ -584,6 +585,13 @@ export class AudioEngine {
         const d = rand(0.18, 0.26);
         this.noise(v, { dur: d, type: 'bandpass', f0: 500 * r, f1: 2600 * r, f2: 700 * r, q: 1.4, gain: 0.55, attack: d * 0.45 });
         this.noise(v, { dur: d, type: 'lowpass', f0: 300, f1: 600, q: 0.7, gain: 0.25, attack: d * 0.5 });
+        break;
+      }
+      case 'bow': {
+        // 弦の鳴り（短く低い弾き）と、矢が風を切る音。
+        const v = this.voice(bus, o, rv(0.1), lp);
+        this.tone(v, { type: 'triangle', f0: 190 * r, f1: 120 * r, dur: 0.14, gain: 0.45, attack: 0.002 });
+        this.noise(v, { start: 0.02, dur: 0.22, type: 'bandpass', f0: 2400 * r, f1: 900 * r, q: 2.2, gain: 0.3, attack: 0.04 });
         break;
       }
       case 'hit_flesh': {

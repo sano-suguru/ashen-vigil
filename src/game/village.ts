@@ -4,7 +4,7 @@ import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from './buildings';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
-import { ringLv, ringR, ringSegs, segAngle, wallLv, isGateSeg, makeGates } from './ring';
+import { ringLv, ringR, ringSegs, segAngle, wallLv, isGateSeg, makeGates, onRing, TOWER_INSET } from './ring';
 import { N_BUILDING, N_WALL } from '../world/world';
 import * as Gate from './gate';
 import { dist as dist_, segDist as segDist_, angleDiff as angleDiff_ } from '../core/math';
@@ -189,8 +189,9 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
   const blocked = groundCheck(g, vx - land - def.w / 2, vy - land - def.d / 2, vx + land + def.w / 2, vy + land + def.d / 2);
   for (let y = vy - land; y <= vy + land; y += step)
     for (let x = vx - land; x <= vx + land; x += step) {
-      const reach = Math.hypot(Math.abs(x - vx) + def.w / 2, Math.abs(y - vy) + def.d / 2);
-      if (reach > land - 16) continue;
+      // 見張り台は輪へ向けて建てるので、柵に向く面の距離で測る（柵の内側にぴったり接する。§33）。
+      const reach = type === 'watchtower' ? dist(x, y, vx, vy) + TOWER_INSET - 1 : Math.hypot(Math.abs(x - vx) + def.w / 2, Math.abs(y - vy) + def.d / 2);
+      if (reach > land - (type === 'watchtower' ? 0 : 16)) continue;
       // 畑と墓地は柵をまたがない（内側に収まるか、外側に出るか）。
       if (field && lines.some((L) => reach > L - 16 && dist(x, y, vx, vy) - Math.hypot(def.w, def.d) / 2 < L + 12)) continue;
       if (overlapsAny(g, s, x, y, def.w, def.d + 12, margin, own)) continue;
@@ -199,7 +200,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
       // 種類ごとの好み。
       let score = dist(x, y, vx, vy);
       if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - Math.min(outer + 75, FIELD_R - 70)); // 柵のすぐ外の田畑
-      if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (R - 36)) * 2 + nearestTowerPenalty(g, s, x, y);
+      if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (R - TOWER_INSET)) * 2 + nearestTowerPenalty(g, s, x, y);
       if (type === 'brazier') score = Math.abs(dist(x, y, vx, vy) - (R - 42)) + nearestOfType(g, s, 'brazier', x, y);
       // 墓地は聖堂の裏手（北）に、灰の碑は墓地の脇に（設計書 §19）。
       // 墓地は聖堂の脇（東か西）に。聖堂の真裏だと屋根に隠れて見えない。
@@ -280,7 +281,7 @@ function clampCell(v: number, n: number): number {
 
 function nearestTowerPenalty(g: Game, s: Settlement, x: number, y: number): number {
   let p = 0;
-  for (const b of g.bOf(s)) if (b.type === 'watchtower') p += Math.max(0, 280 - dist(x, y, b.x, b.y)) * 3;
+  for (const b of g.bOf(s)) if (b.type === 'watchtower' && onRing(s, b)) p += Math.max(0, 280 - dist(x, y, b.x, b.y)) * 3;
   return p;
 }
 function nearestOfType(g: Game, s: Settlement, t: BuildingType, x: number, y: number): number {
@@ -413,7 +414,9 @@ export function plan(g: Game, s: Settlement, type: BuildingType): Building | nul
   }
   const spot = findSpot(g, s, type);
   if (!spot) return null;
-  return g.addBuilding(s, type, spot.x, spot.y, 0, false);
+  // 見張り台は梯子（模型の南面）を集落の真ん中へ向ける（§33）。
+  const rot = type === 'watchtower' ? Math.atan2(spot.y - s.y, spot.x - s.x) + Math.PI / 2 : 0;
+  return g.addBuilding(s, type, spot.x, spot.y, rot, false);
 }
 
 export function housingCapacity(g: Game, s: Settlement): number {
@@ -558,7 +561,8 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const houses = housingCapacity(g, s);
   const farms = own.filter((b) => b.type === 'farm' && !b.evict).length;
   const evicted = own.some((b) => b.type === 'farm' && b.evict);
-  const towers = own.filter((b) => b.type === 'watchtower').length;
+  // 今の輪に接した見張り台だけを数える（輪を広げたら、新しい輪に接して建て直す。§33）。
+  const towers = own.filter((b) => b.type === 'watchtower' && onRing(s, b)).length;
   const braziers = own.filter((b) => b.type === 'brazier').length;
   const store = own.some((b) => b.type === 'storehouse');
   const ring = ringComplete(g, s);
