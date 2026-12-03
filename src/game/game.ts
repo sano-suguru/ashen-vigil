@@ -408,6 +408,10 @@ export class Game {
     Miasma.initAll(this);
     Miasma.placeBones(this);
     Funeral.updateBlight(this, false);
+    // 一日目の朝の様子（設計書 §6）。立てる場所を正しく見るため、先に歩ける升目を作っておく。
+    Village.rebuildNav(this);
+    this.navDirty = false;
+    Residents.openingScene(this);
     Records.arriveFromPast(this);
   }
 

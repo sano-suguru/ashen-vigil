@@ -1225,6 +1225,41 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   return true;
 }
 
+/**
+ * 世界の一日目の朝の様子（設計書 §6）。全員が同じ点から一斉に歩き出さないよう、始まる前の夜の続きとして置く。
+ *   - 一日目に開かれた集落（逃れてきた生き残り）：一夜を越した家・聖堂の中から始まり、朝の出る時刻のずれで少しずつ外へ出る。
+ *   - それより前からある集落：暮らしはもう回っている。昼の仕事を決め、その持ち場に着いたところから始まる。夜番は眠っている。
+ * 主人公と騎士は除く（主人公は生まれの場所に、騎士は体が動く）。
+ */
+export function openingScene(g: Game): void {
+  const hero = g.heroRid;
+  for (const s of g.settlements) {
+    if (s.fallen) continue;
+    const settled = s.foundedDay < g.clock.day;
+    for (const r of g.rOf(s)) {
+      if (r.id === hero || r.job === 'knight' || r.inside != null) continue;
+      if (!settled || (r.job === 'watchman' && r.age >= 15)) {
+        const b = shelterOf(g, r, s);
+        if (b) enter(g, r, b);
+        continue;
+      }
+      pickDayTask(g, r);
+      const t = r.task;
+      if (!t) continue;
+      let { x, y } = t;
+      // 狩りは、獲物の上ではなく、少し手前で忍び寄っているところから。
+      if (t.kind === 'hunt') {
+        const d = dist(x, y, s.x, s.y);
+        if (d > 1) { const k = Math.min(1, 50 / d); x += (s.x - x) * k; y += (s.y - y) * k; }
+      }
+      const p = standPoint(g, x, y);
+      r.x = p.x;
+      r.y = p.y;
+      r.moving = false;
+    }
+  }
+}
+
 export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: number } {
   if (r.postX != null && r.postY != null) return { x: r.postX, y: r.postY };
   const watchmen = g.rOf(s).filter((o) => o.job === 'watchman');
