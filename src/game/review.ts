@@ -214,6 +214,7 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
   g.note(o, `${dead.name}の死の後、その歩みを継いだ。`);
   Hero.possess(g, o);
   g.lifeOver = null;
+  g.life.interlude = undefined;
   g.life.lives.push(o.id);
   g.life.since = g.clock.day;
   g.addLog(`${o.name}として、一生が続く。`, 'info', true);
@@ -236,6 +237,7 @@ export function continueAsDrifter(g: Game, dead: Resident): Resident {
   g.body.carrying = { food: DRIFTER_FOOD };
   g.body.gifts = undefined;
   g.lifeOver = null;
+  g.life.interlude = undefined;
   g.life.lives.push(o.id);
   g.life.since = g.clock.day;
   g.addLog(`${o.name}として、一生が続く。遠くから、この滅びた土地へ流れ着いた。`, 'info', true);
