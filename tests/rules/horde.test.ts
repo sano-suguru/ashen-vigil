@@ -11,6 +11,7 @@ import { resolveRaid } from '../../src/game/life';
 import { seasonEnd, seasonOf, dayLen } from '../../src/game/time';
 import * as Residents from '../../src/game/residents';
 import * as Keepsakes from '../../src/game/keepsakes';
+import { blessed } from '../../src/game/character';
 import { newGame, fencedOf, addAdults, teleport } from '../helpers/game';
 
 /** 条件に合う最初の日（世界によって冬の長さが違うので、暦の関数から探す）。 */
@@ -194,13 +195,50 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     expect(g.log.slice(before).some((e) => e.text.includes('群れ') || e.text.includes('ざわめ'))).toBe(false);
   });
 
-  test('大群の夜が明けた朝は「群れの夜を越えた」と出る', () => {
+  test('鐘の恵みのある集落でも、大群の夜は夕方の知らせを出さない', () => {
+    const g = newGame();
+    const s = g.home;
+    teleport(g, s.x, s.y + 40);
+    // 鐘の恵み：浄化した「沈んだ鐘」の場所が集落の近くにある（character.ts の blessed）。
+    const site = g.world.sites.find((o) => o.kind === 'graveyard') ?? g.world.sites[0];
+    site.special = 'bell';
+    site.purified = true;
+    site.x = s.x + 200;
+    site.y = s.y;
+    expect(blessed(g, s, 'bell')).toBe(true);
+    g.clock.day = lastOf(1);
+    const before = g.log.length;
+    Undead.beginNight(g);
+    expect(g.log.slice(before).some((e) => e.text.includes('鐘が、ひとりでに'))).toBe(false);
+  });
+
+  test('大群の夜が明けた朝は「群れの夜を越えた」と出る（自分の集落が落ちていても）', () => {
     const g = newGame();
     g.clock.day = lastOf(1) + 1;
-    g.home.raid = { budget: 10, spawned: 10, size: 'horde' };
+    g.home.raid = null;
     expect(Undead.endNight(g)).toContain('群れの夜を越えた。');
-    g.home.raid = { budget: 10, spawned: 10, size: 'normal' };
+    g.clock.day = midDay() + 1;
     expect(Undead.endNight(g)).toContain('昨夜は');
+  });
+
+  test('大群の日は、見張りが日暮れの 100 秒前に持ち場へ出る（ふつうの日の同じ時刻は昼の暮らし）', () => {
+    const g = newGame();
+    const s = g.home;
+    teleport(g, s.x, s.y + 40);
+    const [w] = addAdults(g, s, 1);
+    w.job = 'watchman';
+    g.residentsChanged();
+    const out = (day: number) => {
+      g.clock.day = day;
+      g.clock.t = dayLen(day) - 90;
+      const home = g.buildings.find((b) => b.id === w.homeId)!;
+      w.task = null; w.inside = home.id; w.hp = 100;
+      Residents.update(g, 0.05);
+      // 持ち場の務め（watchman）は昼の仕事を取らずに家を出る。昼の暮らしなら昼の仕事（歩き回るなど）を取る。
+      return w.inside == null && w.task == null;
+    };
+    expect(out(midDay())).toBe(false);
+    expect(out(lastOf(1))).toBe(true);
   });
 
   test('大群の日は、大人も早めに籠もる（ふつうの日の同じ時刻はまだ昼の暮らし）', () => {

@@ -253,7 +253,7 @@ export function growth(age: number): number {
 const SIZE_MUL: Record<Exclude<RaidSize, 'horde'>, number> = { quiet: 0.5, normal: 1, restless: 1.3 };
 /** 季節の終わりの大群の倍率（一年の最後の夜はもっと大きい）。最初の一生の最初の大群は、ふつうより少し強い程度に抑える（§33 の 30）。 */
 export const HORDE = { season: 1.6, yearEnd: 2.0, first: 1.3, young: 6, afterLoss: 0.6, bell: 0.8 } as const;
-/** 夜ごとの揺らぎ（§33 の 14・36）。騒がしい夜の見込みは、3% に近くの浄化していない場所一つにつき 1.5% を足し、15% まで。静かな夜は 2 割。 */
+/** 夜ごとの揺らぎ（§33 の 14 と「B を作った」）。騒がしい夜の見込みは、3% に近くの浄化していない場所一つにつき 1.5% を足し、15% まで。静かな夜は 2 割。 */
 const RESTLESS = { base: 0.03, perSite: 0.015, max: 0.15, quiet: 0.2 } as const;
 
 /** 季節の終わりの大群の倍率（その夜が季節の最後の夜の時）。 */
@@ -348,7 +348,8 @@ export function endNight(g: Game): string {
   for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.leash == null && u.kind !== 'crow' && u.kind !== 'werewolf') u.burnT = 0.01; // 屍喰い鴉は日の光でも崩れない。人狼は人へ戻る（werewolf.ts）
   const killed = g.stats.killed - killedAtDusk;
   const deaths = g.stats.deaths - deathsAtDusk;
-  const horde = g.home.raid?.size === 'horde';
+  // 明けた夜が季節の終わりの夜だったか（夜明けには日が変わっている）。集落が落ちていても、夜で決める。
+  const horde = seasonEnd(g.clock.day - 1);
   // 主人公から遠くの集落は、今夜の襲撃を数字で決める。
   for (const s of g.settlements) {
     const raid = s.raid;
