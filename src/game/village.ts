@@ -35,7 +35,7 @@ export function rebuildNav(g: Game): void {
       const gate = isGate(b.type);
       const cells: number[] = [];
       // 門で開け閉めするのは戸の幅だけ。両脇の門柱・杭・石積みは柵と同じく通れない。
-      const door = gate ? Gate.DOOR_HALF[b.type as 'palisade_gate' | 'stonewall_gate'] : 0;
+      const door = isGate(b.type) ? Gate.DOOR_HALF[b.type] : 0;
       const half = b.w / 2 + 2;
       const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
       const ax = b.x - ca * half, ay = b.y - sa * half, bx = b.x + ca * half, by = b.y + sa * half;

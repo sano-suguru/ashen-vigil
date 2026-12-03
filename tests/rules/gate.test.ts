@@ -135,10 +135,30 @@ describe('門の開け閉め（§31）', () => {
     run(g, 1.5, { input: () => walk(g, sx, sy) });
     expect(w.cellOf(g.body.x, g.body.y), '門柱の手前で止まる').toBe(post - step);
     // 戸の升目なら通れる。
-    const dc = cellCenter(door.find((k) => w.nav[k - step] === N_FREE && w.nav[k + step] === N_FREE)!);
+    const through = door.find((k) => w.nav[k - step] === N_FREE && w.nav[k + step] === N_FREE);
+    expect(through, '前後が空いた戸の升目').toBeDefined();
+    const dc = cellCenter(through!);
     g.body.x = dc.x - sx * 2 * CELL; g.body.y = dc.y - sy * 2 * CELL;
     run(g, 1.5, { input: () => walk(g, sx, sy) });
     expect((g.body.x - dc.x) * sx + (g.body.y - dc.y) * sy, '戸を抜けて内に入る').toBeGreaterThan(CELL);
+  });
+
+  test('開いた門の門柱に突き当たったアンデッドは、門をかじらない。閉じた門ならかじる', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    const w = g.world;
+    const door = g.gateCells.get(b.id)!;
+    let post = -1;
+    for (let k = 0; k < w.navOwner.length && post < 0; k++) if (w.navOwner[k] === b.id && !door.includes(k)) post = k;
+    expect(post, '門柱の升目がある').toBeGreaterThanOrEqual(0);
+    const pc = cellCenter(post);
+    expect(UndeadSys.blockingWall(g, pc.x, pc.y), '開いた門').toBeNull();
+    Gate.setOpen(g, b, false);
+    expect(UndeadSys.blockingWall(g, pc.x, pc.y), '閉じた門').toBe(b);
+    expect(UndeadSys.blockingWall(g, cellCenter(door[0]).x, cellCenter(door[0]).y), '閉じた戸').toBe(b);
   });
 
   test('夜の閉じた門は、主人公も通れない', () => {
