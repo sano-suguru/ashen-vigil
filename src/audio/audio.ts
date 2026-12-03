@@ -11,6 +11,8 @@ export interface AmbientState {
   biome?: number;
   /** 冬か（凍えた静けさ）。 */
   winter?: boolean;
+  /** 夜明けの合唱の強さ 0..1（夜が明けた時に 1、1 分かけて 0）。 */
+  dawn?: number;
   threat: number; // 0..1
   indoors: boolean;
   paused: boolean;
@@ -137,6 +139,14 @@ export class AudioEngine {
   private landTimer = rand(2, 5);
   private land2Timer = rand(4, 9);
   private dripTimer = rand(1, 3);
+  // 鳥と虫の波：鳴く 20〜60 秒と黙る 10〜40 秒を交互に（設計書 §19）。
+  private birdOn = Math.random() < 0.5;
+  private birdWave = rand(5, 30);
+  private bugOn = Math.random() < 0.5;
+  private bugWave = rand(5, 30);
+  /** 虫が鳴く度合い 0..1。脅威が中くらいから減り、強いで 0（5 秒ほどかけて）。 */
+  private bugHush = 1;
+  private dawn = 0;
 
   constructor() {
     // AudioContext はユーザー操作（unlock）まで作らない
@@ -395,6 +405,8 @@ export class AudioEngine {
     }
 
     if (this.activeVoices >= MAX_VOICES) return;
+    this.waves(dt, threat);
+    this.dawn = clamp(Number(state.dawn) || 0, 0, 1);
     if (!state.indoors) this.landAmbience(dt, state.biome ?? -1, night, weather, !!state.winter);
 
     // 嵐の雷
@@ -438,11 +450,36 @@ export class AudioEngine {
     }
   }
 
+  /** 鳥と虫の波を進め、脅威で虫を黙らせる（設計書 §19）。 */
+  private waves(dt: number, threat: number): void {
+    this.birdWave -= dt;
+    if (this.birdWave <= 0) { this.birdOn = !this.birdOn; this.birdWave = this.birdOn ? rand(20, 60) : rand(10, 40); }
+    this.bugWave -= dt;
+    if (this.bugWave <= 0) { this.bugOn = !this.bugOn; this.bugWave = this.bugOn ? rand(20, 60) : rand(10, 40); }
+    const target = threat <= 0.4 ? 1 : threat >= 0.8 ? 0 : 1 - (threat - 0.4) / 0.4;
+    this.bugHush += (target - this.bugHush) * Math.min(1, dt * 0.45);
+    if (this.bugHush < 0.02) this.bugHush = 0;
+  }
+
+  /** 鳥が鳴くか。夜明けの合唱の間は波に関わらず鳴き、間隔を詰める。黙っている間は短く待って見直す。 */
+  private birdSings(interval: number): boolean {
+    if (this.dawn > 0) { this.landTimer = interval / (1 + 3 * this.dawn); return true; }
+    if (!this.birdOn) { this.landTimer = rand(1, 3); return false; }
+    this.landTimer = interval;
+    return true;
+  }
+
+  /** 虫が鳴くか。黙る波の間はまばらに（2 割ほど）、脅威が強いほど鳴かない。 */
+  private bugSings(): boolean {
+    return Math.random() < this.bugHush * (this.bugOn ? 1 : 0.2);
+  }
+
   /**
    * 土地と天候の環境音（設計書 §19）。短い音を間をあけて鳴らす。
    *   沼：蛙の声・泡・夜の虫　森：鳥（昼）・梟（夜）・葉擦れ　荒野：燠の爆ぜる音・乾いた低い風
    *   高地：岩笛のような風・遠い落石　古戦場：錆びた金属の触れ合う音・鴉　農地：雲雀（昼）・こおろぎ（夜）
    *   霧：滴の音　雨：軒の滴
+   * 鳥と虫は波をつけ、夜明けは鳥が賑やかに、脅威が強いと虫が黙る（waves）。
    */
   private landAmbience(dt: number, biome: number, night: number, weather: Weather, winter: boolean): void {
     const wet = weather === 'rain' || weather === 'storm';
@@ -471,7 +508,7 @@ export class AudioEngine {
         }
         case 1: { // 森：鳥（昼）・梟（夜）
           if (day && !winter) {
-            this.landTimer = rand(2, 6);
+            if (!this.birdSings(rand(2, 6))) break;
             const v = this.voice(amb, { volume: rand(0.04, 0.08) * quiet, pan: rand(-1, 1) }, 0.5);
             const f = rand(2600, 3800), n = 2 + Math.floor(rand(0, 4));
             for (let i = 0; i < n; i++) this.tone(v, { start: i * rand(0.09, 0.16), type: 'sine', f0: f * rand(0.9, 1.1), f1: f * rand(1.15, 1.4), dur: 0.07, gain: 0.4, attack: 0.004 });
@@ -505,12 +542,13 @@ export class AudioEngine {
         }
         case 0: { // 農地：雲雀（昼）・こおろぎ（夜）
           if (day && !winter) {
-            this.landTimer = rand(4, 9);
+            if (!this.birdSings(rand(4, 9))) break;
             const v = this.voice(amb, { volume: rand(0.03, 0.05) * quiet, pan: rand(-1, 1) }, 0.6);
             const f = rand(3200, 4200);
             for (let i = 0; i < 6; i++) this.tone(v, { start: i * 0.07, type: 'sine', f0: f * rand(0.85, 1.15), f1: f * rand(0.9, 1.3), dur: 0.05, gain: 0.35, attack: 0.003 });
           } else if (!day && !winter) {
             this.landTimer = rand(0.8, 2);
+            if (!this.bugSings()) break;
             const v = this.voice(amb, { volume: rand(0.025, 0.045), pan: rand(-1, 1) }, 0.3);
             for (let i = 0; i < 3; i++) this.tone(v, { start: i * 0.06, type: 'sine', f0: 4400, dur: 0.035, gain: 0.4, attack: 0.002 });
           } else this.landTimer = rand(4, 8);
@@ -526,7 +564,7 @@ export class AudioEngine {
         // 沼の泡と、夜の虫の羽音。
         const v = this.voice(amb, { volume: 0.05, pan: rand(-1, 1) }, 0.3, 900);
         this.tone(v, { type: 'sine', f0: rand(70, 110), f1: rand(160, 220), dur: 0.12, gain: 0.5, attack: 0.01 });
-        if (night > 0.4) this.noise(v, { start: 0.2, dur: rand(1.5, 3), type: 'bandpass', f0: rand(3800, 5200), q: 12, gain: 0.25, attack: 0.6 });
+        if (night > 0.4 && this.bugSings()) this.noise(v, { start: 0.2, dur: rand(1.5, 3), type: 'bandpass', f0: rand(3800, 5200), q: 12, gain: 0.25, attack: 0.6 });
       } else if (biome === 1 && this.gust > 0.5) {
         // 森の葉擦れ。
         const v = this.voice(amb, { volume: 0.06 * this.gust, pan: rand(-1, 1) }, 0.3);
