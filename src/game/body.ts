@@ -4,7 +4,7 @@ import type { Game } from './game';
 import type { Body, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist } from '../core/math';
 import { friendlyPassable, wallBetween } from '../world/nav';
-import { damageUndead, strikeByHero, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor } from './undead';
+import { damageUndead, strikeByHero, strikeWith, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
@@ -37,6 +37,9 @@ export const BODY = {
   attackEnd: 0.64,
   attackRange: 34,
   attackArc: 1.05,
+  /** 槍（見張り生まれの主人公）は突く：幅を狭く（左右 26 度ほど）、少し遠くまで届く（§38）。 */
+  spearRange: 44,
+  spearArc: 0.45,
   damage: 30,
   dodgeTime: 0.4,
   dodgeSpeed: 175,
@@ -138,7 +141,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     k.staminaDelay = 0.8;
     const ax = inp.aimX - k.x, ay = inp.aimY - k.y;
     if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
-    g.play('swing', k.x, k.y);
+    g.play(Hero.weaponOf(g).kind === 'spear' ? 'thrust' : 'swing', k.x, k.y);
   }
 
   // 回避。
@@ -180,6 +183,10 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
 function swingHit(g: Game): void {
   const k = g.body;
   let hitAny = false;
+  const wk = Hero.weaponOf(g).kind, spear = wk === 'spear';
+  // 騎士・剣・務めの道具は斬る、槍は突く、棒は打つ（当たりの閃きの形。§38）。
+  strikeWith(spear ? 'pierce' : wk === 'stick' ? 'blunt' : 'cut');
+  const range = spear ? BODY.spearRange : BODY.attackRange, arc = spear ? BODY.spearArc : BODY.attackArc;
   // 斬って分かれた長虫の後ろ半分を、同じ一振りでまた斬らないように、振った時のアンデッドだけを見る。
   for (const u of [...g.undead]) {
     if (u.hp <= 0 || u.hang || (u.fly ?? 0) > 14) continue; // 吊られている屍・高く舞う鴉は高すぎて斬れない
@@ -187,10 +194,10 @@ function swingHit(g: Game): void {
     const node = u.segs ? nearestNode(u, k.x + Math.cos(k.facing) * 10, k.y + Math.sin(k.facing) * 10) : 0;
     const at = u.segs ? wormNode(u, node) : u;
     const d = dist(k.x, k.y, at.x, at.y);
-    const reach = BODY.attackRange + (u.kind === 'altarlord' || u.kind === 'tree' ? 10 : 4);
+    const reach = range + (u.kind === 'altarlord' || u.kind === 'tree' ? 10 : 4);
     if (d > reach) continue;
     const a = Math.atan2(at.y - k.y, at.x - k.x);
-    if (d > 8 && Math.abs(angleDiff(k.facing, a)) > BODY.attackArc) continue;
+    if (d > 8 && Math.abs(angleDiff(k.facing, a)) > arc) continue;
     // 柵・石壁・閉じた門の向こうには当たらない（§31）。
     if (wallBetween(g.world, k.x, k.y, at.x, at.y)) continue;
     hitAny = true;
@@ -242,9 +249,9 @@ function swingHit(g: Game): void {
   for (const an of g.animals) {
     if (an.state === 'down') continue;
     const d = dist(k.x, k.y, an.x, an.y);
-    if (d > BODY.attackRange) continue;
+    if (d > range) continue;
     const a = Math.atan2(an.y - k.y, an.x - k.x);
-    if (d > 8 && Math.abs(angleDiff(k.facing, a)) > BODY.attackArc) continue;
+    if (d > 8 && Math.abs(angleDiff(k.facing, a)) > arc) continue;
     an.hp -= BODY.damage * (gearDef(k, 'sword').dmg ?? 1) * Hero.attackMul(g);
     onHuntHit(g);
     hitAny = true;
@@ -257,9 +264,11 @@ function swingHit(g: Game): void {
       an.t = 3;
     }
   }
-  g.addFx({ kind: 'slash', x: k.x, y: k.y, z: 10, life: 0.18, angle: k.facing });
+  strikeWith('cut');
   if (hitAny) {
     g.shake = Math.max(g.shake, 0.15);
+    // 当たった瞬間、画面の進みをわずかに止める（主人公の一撃だけ。住民・騎士の一撃では止めない。§38）。
+    g.hitStop = Math.max(g.hitStop, 0.06);
     // 戦うほど「戦う」の技が育つ（§26 E）。
     const r = Hero.heroOf(g);
     if (r) practice(g, r, 'fight', 1.2);

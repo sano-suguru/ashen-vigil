@@ -1,6 +1,6 @@
 // アンデッド。設計書 §7。夜ごとに墓所と廃村から湧き、近くの集落を襲う。
 // 主人公の近くの集落（住民一人ずつ動かしている集落）にだけ実際に湧く。遠くの集落の襲撃は数字で決める（life.ts）。
-import type { Game } from './game';
+import type { Game, Strike } from './game';
 import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight, Corpse } from './types';
 import type { UndeadKind, UndeadVariant } from '../art/kinds';
 import { dist, segDist, angleDiff } from '../core/math';
@@ -1625,11 +1625,19 @@ export function update(g: Game, dt: number): void {
   updateCrows(g, dt);
   const k = g.body;
   for (const u of g.undead) {
+    // 打たれた光と押し戻しは、倒れた後も続ける（止めの一撃でも亡骸が打たれた向きへ滑り、光は引く。§38）。
+    u.hurtT = Math.max(0, u.hurtT - dt);
+    // 押し戻し：残りの多くを始めの数コマで滑り、0.2 秒ほどで止まる。
+    if (u.kbX != null || u.kbY != null) {
+      const f = 1 - Math.exp(-dt * 22), mx = (u.kbX ?? 0) * f, my = (u.kbY ?? 0) * f;
+      moveUndead(g, u, mx, my);
+      u.kbX = (u.kbX ?? 0) - mx; u.kbY = (u.kbY ?? 0) - my;
+      if (Math.abs(u.kbX) + Math.abs(u.kbY) < 0.15) { delete u.kbX; delete u.kbY; }
+    }
     if (u.deadT > 0) {
       u.deadT += dt;
       continue;
     }
-    u.hurtT = Math.max(0, u.hurtT - dt);
     u.cooldown = Math.max(0, u.cooldown - dt);
     // 墓虫は夜明けに土に潜って消える（焼け崩れない）。
     if (u.burnT > 0 && u.kind === 'beetle') { g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 1, life: 0.6 }); u.deadT = 3; continue; }
@@ -2123,13 +2131,21 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
     u.scar = Math.min(u.maxHp, (u.scar ?? 0) + dmg);
     g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 14, life: 0.7 });
   }
-  moveUndead(g, u, kx, ky);
+  // 押し戻しは一度に動かさず、打たれた向きへ数コマかけて滑らせる（§38）。
+  if (kx || ky) { u.kbX = (u.kbX ?? 0) + kx; u.kbY = (u.kbY ?? 0) + ky; }
   const bone = u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
   g.play(bone ? 'hit_bone' : 'hit_flesh', u.x, u.y);
-  g.addFx({ kind: bone ? 'spark' : 'blood', x: u.x, y: u.y, z: 10, life: 0.5 });
-  g.addFx({ kind: 'impact', x: u.x, y: u.y, z: 12, life: 0.16 });
+  // 血・骨の火花は、打った向きの先へ飛ぶ。血の幾粒かは地面に落ちて少し残る。閃きは当たり方で形を変える（§38）。
+  const angle = kx || ky ? Math.atan2(ky, kx) : undefined;
+  g.addFx({ kind: bone ? 'spark' : 'blood', x: u.x, y: u.y, z: 10, life: 0.5, angle });
+  if (!bone && angle != null) g.addFx({ kind: 'stain', x: u.x, y: u.y, z: 0, life: 3.5, angle });
+  g.addFx({ kind: 'impact', x: u.x, y: u.y, z: 12, life: 0.2, angle, style: strikeStyle });
   if (u.hp <= 0) kill(g, u, true);
 }
+
+/** 今の一撃の当たり方（閃きの形。打つ側が damageUndead の前に決め、後で戻す。§38）。 */
+let strikeStyle: Strike = 'cut';
+export function strikeWith(style: Strike): void { strikeStyle = style; }
 
 /** 主人公の一太刀で倒したか（一生の印を数えるため）。fire は松明を持っての一太刀（膨れ屍が破れない）。 */
 let heroStrike = false, heroFire = false;

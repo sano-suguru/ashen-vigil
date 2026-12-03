@@ -1,5 +1,5 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
-import type { Game } from './game';
+import type { Game, Strike } from './game';
 import type { Resident, Task, TaskKind, Building, Resource, Settlement } from './types';
 import type { Job } from '../art/kinds';
 import { dist, angleDiff } from '../core/math';
@@ -14,7 +14,7 @@ import { dayLen, seasonOf, seasonDays } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
-import { damageUndead, strikeArmor } from './undead';
+import { damageUndead, strikeArmor, strikeWith } from './undead';
 import { RING_R, OLD_AGE_MIN, OLD_AGE_MAX } from './constants';
 import { ringLv, ringR, wallLv } from './ring';
 import * as Village from './village';
@@ -1259,7 +1259,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
       r.strikeT = 0;
       r.cooldown = 1.25;
       if (dist(r.x, r.y, foe.x, foe.y) < 32 && !wallBetween(g.world, r.x, r.y, foe.x, foe.y)) {
-        strikeFoe(g, foe, dmg, Math.atan2(foe.y - r.y, foe.x - r.x));
+        strikeFoe(g, foe, dmg, Math.atan2(foe.y - r.y, foe.x - r.x), r.job === 'watchman' ? 'pierce' : 'blunt');
         practice(g, r, 'fight', 1);
       }
     }
@@ -1276,13 +1276,13 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
 }
 
 /** 槍の一突き・矢の一本が敵に当たる（骸骨兵は盾で受け、空の鎧は鎧で受ける）。 */
-function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number): void {
+function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number, style: Strike): void {
   if (foe.kind === 'armor') strikeArmor(g, foe, dmg);
   else if (foe.kind === 'skeleton' && foe.guard > 0 && foe.staggerT <= 0) {
     foe.guard -= dmg;
     g.play('block', foe.x, foe.y, 0.6);
     if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = 2; g.play('guard_break', foe.x, foe.y); }
-  } else damageUndead(g, foe, dmg, Math.cos(a) * 5, Math.sin(a) * 5);
+  } else { strikeWith(style); damageUndead(g, foe, dmg, Math.cos(a) * 5, Math.sin(a) * 5); strikeWith('cut'); }
 }
 
 /** 弓を引き絞る秒数と、射た後の間。矢の外れる割合（§36）。 */
@@ -1327,7 +1327,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
         g.play('heave', p.x, p.y, 0.4);
       }
       if (hit) {
-        strikeFoe(g, foe, bow ? dmg : dmg * DROP_DMG, Math.atan2(foe.y - p.y, foe.x - p.x));
+        strikeFoe(g, foe, bow ? dmg : dmg * DROP_DMG, Math.atan2(foe.y - p.y, foe.x - p.x), bow ? 'pierce' : 'blunt');
         practice(g, r, 'fight', 1);
       }
     }

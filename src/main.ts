@@ -88,6 +88,8 @@ function pickSuccessor(c: Review.Successor): void {
 }
 let time = 0;
 let acc = 0;
+/** ヒットストップの間に押された攻撃・身かわし・持ち替え（§38）。 */
+let held = { attack: false, dodge: false, swap: false };
 const STEP = 1 / 60;
 
 try {
@@ -345,12 +347,21 @@ function frame(dt: number): void {
           placing = null;
         }
       }
-      acc += dt;
-      let first = true;
-      while (acc >= STEP) {
-        game.update(STEP, first ? inp : { ...inp, attack: false, dodge: false, swap: false });
-        first = false;
-        acc -= STEP;
+      // ヒットストップ（§38）：主人公の一撃が当たった瞬間、世界の進みをわずかに止める。止まっている間に押した攻撃・身かわしは、動き出す時に使う。
+      if (game.hitStop > 0) {
+        game.hitStop -= dt;
+        held = { attack: held.attack || inp.attack, dodge: held.dodge || inp.dodge, swap: held.swap || inp.swap };
+      } else {
+        acc += dt;
+        let first = true;
+        while (acc >= STEP) {
+          const now = first ? { ...inp, attack: inp.attack || held.attack, dodge: inp.dodge || held.dodge, swap: inp.swap || held.swap } : { ...inp, attack: false, dodge: false, swap: false };
+          game.update(STEP, now);
+          if (first) held = { attack: false, dodge: false, swap: false };
+          first = false;
+          acc -= STEP;
+          if (game.hitStop > 0) { acc = 0; break; } // 当たったコマで止める
+        }
       }
       clampToWorld(game.body, WORLD_W, WORLD_H);
       target = findTarget(game);

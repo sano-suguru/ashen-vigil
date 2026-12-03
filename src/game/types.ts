@@ -392,6 +392,8 @@ export interface Undead {
   anim: number;
   moving: boolean;
   hurtT: number;
+  /** 押し戻しの残り（打たれた向きへ、数コマかけて滑る。§38）。 */
+  kbX?: number; kbY?: number;
   siteId: number;
   /** 襲いに向かっている集落（番人は -1）。 */
   sid: number;

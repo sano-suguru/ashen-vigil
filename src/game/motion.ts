@@ -66,3 +66,24 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
   if (t.kind === 'build') return 'hammer';
   return undefined;
 }
+
+/** 地を這う・背の低い敵（槍は斜め下へ突く。§38）。 */
+const LOW = new Set(['dog', 'beetle', 'worm']);
+/**
+ * 槍を突く高さ（§38。描くためだけで、当たりの決まりは変えない）：(x, y) から向き heading の前、reach 以内でいちばん近い敵が、
+ * 低い敵なら -1（斜め下）、宙を舞う鴉なら 1（斜め上）、ほかは undefined（胸の高さで水平）。
+ */
+export function aimAt(g: Game, x: number, y: number, heading: number, reach: number): -1 | 1 | undefined {
+  let best: Game['undead'][number] | null = null, bd = reach;
+  const c = Math.cos(heading), s = Math.sin(heading);
+  for (const u of g.undead) {
+    if (u.deadT > 0 || u.hp <= 0 || u.burnT > 0 || u.lurk || u.hang) continue; // 突けない相手（焼け崩れる・潜む・吊られた屍）は見ない
+    const dx = u.x - x, dy = u.y - y, d = Math.hypot(dx, dy);
+    if (d >= bd || dx * c + dy * s < d * 0.7) continue; // 前のおよそ 45 度の内
+    bd = d; best = u;
+  }
+  if (!best) return undefined;
+  if (LOW.has(best.kind)) return -1;
+  if (best.kind === 'crow' && (best.fly ?? 0) > 3) return 1;
+  return undefined;
+}

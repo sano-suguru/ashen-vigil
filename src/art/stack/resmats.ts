@@ -27,6 +27,8 @@ export interface Look {
    * 見張り台・石壁の上の弓と、矢が尽きた時に落とす石（設計書 §36）。
    */
   hold?: Hold;
+  /** 槍を突く高さ（§38）：-1 は低い敵へ斜め下、1 は宙の敵へ斜め上。決めなければ胸の高さで水平に。 */
+  aim?: -1 | 1;
 }
 export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone';
 

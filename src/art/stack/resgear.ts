@@ -182,14 +182,36 @@ function rigWatch(l: Look, pose: ResPose, f: number): Rig {
     case 'idle': r.bob = f ? 0.7 : 0; break;
     case 'walk': { const s = walk(r, l, f, false); r.handR = add(r.handR, [0, -s * 0.5, 0]); break; }
     case 'work': if (f === 0) pull(); else guard(); break;
-    case 'attack':
-      if (f === 0) { pull(); r.stride = [0.6, -0.6]; }
-      if (f === 1) { r.crouch = 1; r.lean = 0.14; r.stride = [2.4, -2]; two([-1.2, 3.0, 14.2 + dz], [0.04, 1, 0.02], 4.4); }
-      if (f === 2) guard();
-      break;
+    case 'attack': thrustRig(r, f, dz, l.aim ?? 0); break;
     case 'down': r.handR = [-3.9, 0.6, 12.0 + dz]; r.tool = [0, 0.04, 1]; break;
   }
   return r;
+}
+
+/**
+ * 槍の突き（見張りの住民と、槍を持った主人公。§38）：
+ * 0 溜め（両手を右の腰まで大きく引き、体を後ろへひねる） → 1 突く（大きく踏み込み、腕を伸ばし切る。ここで当たる）
+ * → 2 突き切った姿を少し残す（わずかに引く）。戻りは 2 と立ち姿の間（rigOf）。
+ * aim は狙う相手の高さ：-1 は低い敵（犬・甲虫・地を這う虫）へ斜め下、1 は宙の鴉へ斜め上。
+ */
+export function thrustRig(r: Rig, f: number, dz: number, aim: number): void {
+  const two = (hr: V3, td: V3, gap: number) => { r.handR = hr; r.tool = norm(td); r.handL = add(hr, scale(r.tool, gap)); };
+  const pitch = aim < 0 ? -0.5 : aim > 0 ? 0.55 : 0.02, zA = aim < 0 ? -1.8 : aim > 0 ? 1.6 : 0;
+  r.thrust = true;
+  if (f === 0) {
+    two([-3.4, -4.2, 12.6 + dz + zA * 0.4], [0.1, 1, pitch * 0.6], 4.0);
+    r.lean = -0.1; r.stride = [0.4, -1.0]; r.elbowR = [-5.4, -2.6, 14.6 + dz];
+    return;
+  }
+  if (f === 3) {
+    // 引き戻す：手を胸の前へ戻し、穂先を立て始める（突き切った姿から立ち姿へつなぐ）。
+    two([-2.6, 1.0, 13.0 + dz], [0.06, 0.62, 0.78], 4.0);
+    r.lean = 0.04; r.stride = [1.2, -1.0];
+    return;
+  }
+  const ext = f === 1 ? 7.6 : 6.6;
+  two([-1.0, -1.2 + ext, 13.6 + dz + zA], [0.03, 1, pitch], 4.8);
+  r.crouch = aim < 0 ? 2.0 : 1.2; r.lean = aim < 0 ? 0.26 : 0.18; r.stride = [3.2, -2.4];
 }
 
 /** 墓守：鋤はふだん右手で刃を上にして立てる（ドット絵の「杖のように持つ」）。働く・攻撃は振る道具の姿。 */
@@ -291,7 +313,7 @@ function rigHunter(l: Look, pose: ResPose, f: number): Rig {
  * （軌跡は画面の上に描く） → 振り抜く。受ける：盾を体の前へ（松明の時は道具を斜めに立てて受ける）。
  * 身をかわす：低くかがんだ歩き（ドット絵の回避は、歩きの 1 コマを 2 段かがめた物）。怯む：両腕が外へ跳ね、体が反る。
  */
-export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: number): Rig {
+export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: number, weapon?: string): Rig {
   const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9;
   r.hero = off; r.tool = [-0.3, 0.2, -1]; r.shieldN = [0.85, 0.5, 0];
   r.handL = off === 'torch' ? [3.0, 2.8, 15.6 + dz] : [4.0, 0.6, 12.6 + dz];
@@ -306,9 +328,10 @@ export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: numbe
       break;
     }
     case 'attack':
+      if (weapon === 'spear' || (weapon === 'tool' && (l.job === 'watchman' || l.job === 'knight'))) { const hl = r.handL; thrustRig(r, f, dz, l.aim ?? 0); if (off === 'torch') r.handL = add(hl, [0, f ? 1.2 : -0.6, 0]); break; } // 松明は左手のまま、槍は片手で突く
       if (f === 0) { r.handR = [-3.5, -0.9, 23.0 + dz]; r.tool = [-0.4, -0.5, 0.77]; r.lean = -0.08; r.stride = [0.8, -0.8]; }
       if (f === 1) { r.crouch = 1; r.lean = 0.12; r.stride = [2.4, -2]; r.handR = [-0.4, 5.6, 13.8 + dz]; r.tool = [0.62, 0.78, -0.08]; }
-      if (f === 2) { r.lean = 0.1; r.stride = [2, -2]; r.handR = [2.2, 4.6, 11.6 + dz]; r.tool = [0.75, 0.25, -0.6]; }
+      if (f >= 2) { r.lean = 0.1; r.stride = [2, -2]; r.handR = [2.2, 4.6, 11.6 + dz]; r.tool = [0.75, 0.25, -0.6]; } // 3（戻り）は振り抜いた姿のまま
       break;
     case 'block':
       r.crouch = 1; r.stride = [1.2, -1.2];
@@ -1116,7 +1139,7 @@ function heroGear(c: Ctx): void {
   if (w === 'spear' || (w === 'tool' && (job === 'watchman' || job === 'knight'))) {
     // 構えていない時は、槍は穂先を上へ立てて持つ（ドット絵の staff）。
     const g = c.g, td = g.tool;
-    if (td[2] < 0) g.tool = [-td[0] * 0.2, -td[1] * 0.2, -td[2]];
+    if (td[2] < 0 && !g.thrust) g.tool = [-td[0] * 0.2, -td[1] * 0.2, -td[2]];
     spear(c);
     g.tool = td;
     return;
