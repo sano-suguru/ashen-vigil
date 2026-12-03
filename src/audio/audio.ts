@@ -413,9 +413,10 @@ export class AudioEngine {
       this.droneGain!.gain.setTargetAtTime(dr * dr * 0.16 * (0.4 + 0.6 * night), t, 1.2);
     }
 
-    if (this.activeVoices >= MAX_VOICES) return;
+    // 波と虫の静まりは、声が埋まっている間（大きな戦い）も進める。
     this.waves(dt, threat);
     this.dawn = clamp(Number(state.dawn) || 0, 0, 1);
+    if (this.activeVoices >= MAX_VOICES) return;
     if (!state.indoors) this.landAmbience(dt, state.biome ?? -1, night, weather, !!state.winter);
 
     // 嵐の雷
@@ -466,7 +467,7 @@ export class AudioEngine {
     this.bugWave -= dt;
     if (this.bugWave <= 0) { this.bugOn = !this.bugOn; this.bugWave = this.bugOn ? rand(20, 60) : rand(10, 40); }
     const target = threat <= 0.4 ? 1 : threat >= 0.8 ? 0 : 1 - (threat - 0.4) / 0.4;
-    this.bugHush += (target - this.bugHush) * Math.min(1, dt * 0.45);
+    this.bugHush += (target - this.bugHush) * Math.min(1, dt * 0.8);
     if (this.bugHush < 0.02) this.bugHush = 0;
   }
 
