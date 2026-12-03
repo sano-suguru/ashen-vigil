@@ -23,6 +23,7 @@ import { CHAPEL_GEAR, knightsOf, oathRoom, swornCount, swearerBlocker } from './
 import * as Residents from './residents';
 import * as Hero from './hero';
 import * as Werewolf from './werewolf';
+import * as Watch from './watch';
 
 const NAMES = ['ヴァルト', 'ラーデグンデ', 'ゼーバルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
@@ -472,6 +473,9 @@ export function update(g: Game, dt: number): void {
         continue;
       }
     }
+    // 警鐘が鳴っていれば、破れ目へ駆けつける（§33）。
+    const alarm = night ? Watch.alarmOf(g, s) : null;
+    if (alarm) { walk(g, n, alarm.x, alarm.y, dt, 20); continue; }
     // 聖堂の前で番をする。
     if (walk(g, n, home.x, home.y, dt, 10)) n.facing = Math.PI / 2;
   }

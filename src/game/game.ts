@@ -22,6 +22,7 @@ import * as Village from './village';
 import * as Residents from './residents';
 import * as BodySys from './body';
 import * as Gate from './gate';
+import * as Watch from './watch';
 import * as UndeadSys from './undead';
 import * as Wildlife from './wildlife';
 import * as Expedition from './expedition';
@@ -260,6 +261,19 @@ export class Game {
   gateOpening = new Set<number>();
   /** 主人公が外から叩いた門と、閂を外して開けるまでの残りの秒数。 */
   gateCall = new Map<number, number>();
+  /** 夜番（集落ごと。その夜の日付と、選んだ住民。watch.ts。保存しない）。 */
+  watchDuty = new Map<number, { day: number; rids: number[] }>();
+  /** 住民ごとの、夜番に立った回数と最後に立った夜（交代のため。保存しない）。 */
+  watchServed = new Map<number, { n: number; last: number }>();
+  /** 集落ごとの、前の夜に破られた柵の場所（夜番の持ち場に加える）。 */
+  watchBreach = new Map<number, { x: number; y: number }>();
+  /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。 */
+  watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch }>();
+  /** 警鐘が鳴っている集落と、駆けつける所・敵がいなくなってからの秒数。 */
+  watchAlarm = new Map<number, { x: number; y: number; quiet: number }>();
+  /** 警鐘で聖堂へ移す子ども・老人。 */
+  watchMove: { rid: number; to: number }[] = [];
+  watchT = 0;
   /** 住民一人ずつ動かしている集落。 */
   detailed = new Set<number>();
   detailT = 0;
@@ -578,6 +592,7 @@ export class Game {
     }
 
     Gate.update(this, dt);
+    Watch.update(this, dt);
     BodySys.update(this, dt, input);
     Hero.update(this, dt);
     Funeral.update(this);
@@ -645,6 +660,7 @@ export class Game {
     Npc.haulIron(this);
     Village.onDawn(this);
     Gate.onDawn(this);
+    Watch.onDawn(this);
     Residents.onDawn(this);
     Travel.onDawn(this);
     if (seasonStart(this.clock.day)) {

@@ -3,6 +3,7 @@ import type { Game } from './game';
 import { isStanding } from './buildings';
 import { lightRadius } from './body';
 import { altarUp } from './miasma';
+import { onWatch, perchOf } from './watch';
 import { lampCount } from './keepsakes';
 import { CHAPEL_LAMPS, CHAPEL_MODEL, BUILDING_SCALE } from './constants';
 
@@ -79,7 +80,12 @@ export function lightSources(g: Game): LightSource[] {
   }
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !near(r.x, r.y)) continue;
-    if (r.job === 'watchman' && !r.trip) out.push({ x: r.x, y: r.y, z: 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true });
+    if (r.trip) continue;
+    // 見張りと、夜の夜番（§33）は松明を持つ。高い所に上がっていれば、そこで灯る。
+    if (r.job === 'watchman' || (g.night && onWatch(g, r))) {
+      const p = g.night ? perchOf(g, r) : null;
+      out.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true });
+    }
   }
   // 穢れた祭壇の病んだ光と、浄めた祭壇の青白い光（どちらも死霊は弱らない）。
   for (const s of g.world.sites) {

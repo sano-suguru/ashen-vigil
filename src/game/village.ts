@@ -1,5 +1,6 @@
 // 村：歩行格子の再構築、建設計画、畑の生育、村の段階。
 import type { Game } from './game';
+import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from './buildings';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
@@ -658,6 +659,8 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
     // 壊れた家のまわりに焦げ跡が残る（日がたつと草が戻る。設計書 §19）。
     if (!isWall(b.type)) scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     g.shake = Math.max(g.shake, 0.4);
+    // 夜に破られたら、警鐘を鳴らす（設計書 §33）。
+    Watch.onBroken(g, b);
     return true;
   }
   return false;

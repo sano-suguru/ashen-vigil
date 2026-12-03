@@ -13,6 +13,7 @@ import { G_VILLAGE, N_BUILDING, N_WALL } from '../world/world';
 import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate } from '../game/buildings';
 import { gateLook } from '../game/gate';
+import { perchOf } from '../game/watch';
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
@@ -798,7 +799,8 @@ export class Renderer {
     // 住民。
     for (const r of g.residents) {
       if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !inView(r.x, r.y)) continue;
-      list.push({ key: keyOf(r.x, r.y), draw: () => this.drawResident(g, r, ex) });
+      const pr = perchOf(g, r);
+      list.push({ key: pr ? keyOf(pr.x, pr.y) + 1 : keyOf(r.x, r.y), draw: () => this.drawResident(g, r, ex) });
     }
 
     // NPC の騎士。
@@ -1063,6 +1065,15 @@ export class Renderer {
   }
 
   private drawResident(g: Game, r: Resident, ex: RenderExtras): void {
+    // 見張り台・石壁の上に上がっている守り手は、そこに描く（§33）。
+    const pr = perchOf(g, r);
+    if (pr) {
+      const pose = r.state === 'fight' && r.attackT > 0 ? 'attack' : 'idle';
+      const frame = pose === 'attack' ? Math.min(2, Math.floor(r.attackT / 0.15)) : 0;
+      const st = this.facing.step(r, worldStep(r.heading), false, frame, ex.time);
+      this.drawSprite(residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null), pr.x, pr.y, pr.z, 1, r.hurtT > 0);
+      return;
+    }
     this.shadow(r.x, r.y, r.age < 15 ? 3.5 : 5);
     // 夜明けに人へ戻った人狼は、その場に倒れて眠っている（設計書 §28）。
     const pose = r.slumberT != null ? 'down' : r.state === 'fight' && r.attackT > 0 ? 'attack' : r.state === 'work' ? 'work' : r.moving ? 'walk' : 'idle';
