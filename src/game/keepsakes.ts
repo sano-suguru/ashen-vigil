@@ -8,6 +8,7 @@ import { isKnight } from './oath';
 import { tallyOf } from './tally';
 import { dist } from '../core/math';
 import { dayLen } from './time';
+import { hordeDay, HORDE_WARN } from './horde';
 
 /** 聖堂の前に立てる剣の数の上限（古い物から並べ、上限を超えた分は手帳の記録だけに残す）。 */
 export const SWORD_MAX = 3;
@@ -46,9 +47,9 @@ export function swordSpots(g: Game, s: Settlement): { x: number; y: number; sw: 
   return s.swords.slice(0, SWORD_MAX).map((sw, i) => ({ x: ch.doorX + offs[i][0], y: ch.doorY + offs[i][1], sw }));
 }
 
-/** 夕暮れの鐘か（日暮れの少し前から夜まで。鐘つきが鳴らす頃。jobs.ts の ringBells と同じ）。 */
+/** 夕暮れの鐘か（日暮れの少し前から夜まで。鐘つきが鳴らす頃。jobs.ts の ringBells と同じ。大群の日は早鐘を早く打つので、その分早くから）。 */
 export function duskBell(g: Game): boolean {
-  return g.night || g.clock.t >= dayLen(g.clock.day) - 75;
+  return g.night || g.clock.t >= dayLen(g.clock.day) - (hordeDay(g) ? HORDE_WARN : 75);
 }
 
 /** 鐘が鳴った：夕暮れの鐘なら、その日を覚える。 */

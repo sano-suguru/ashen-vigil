@@ -714,7 +714,11 @@ export interface Gate {
   y: number;
 }
 
-export type RaidSize = 'quiet' | 'normal' | 'large';
+/**
+ * 夜襲の大きさ（設計書 §33 の 13・14）：静かな夜・ふつう・騒がしい夜は夜ごとの小さな揺らぎ。
+ * 大群（horde）は季節の最後の夜にだけ必ず来る（一年の最後の夜がいちばん大きい）。
+ */
+export type RaidSize = 'quiet' | 'normal' | 'restless' | 'horde';
 
 /** 集落が主人公に最後に見られた時の様子（集落の一覧に出す）。 */
 export interface SettlementSeen {
