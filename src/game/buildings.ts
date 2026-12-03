@@ -63,6 +63,12 @@ export const BODY_VOX: Partial<Record<ModelName, readonly (readonly [number, num
   ashstele: [[12, 8, 4, 3, 8, 6]],
 };
 
+/** 歩ける升目で塞ぐ体の形の名前（footprint.ts）：家は型ごと、ほかは型を通して重ねた一つ。 */
+export function bodyFootKey(b: Pick<Building, 'type' | 'variant'>): string {
+  const m = BUILD_DEFS[b.type].model;
+  return m === 'house' ? `house:${Math.max(0, Math.min(6, b.variant ?? 0))}` : m;
+}
+
 /** 体の高さの境目（模型のマス）。これより低い物には当たらない。 */
 export const BODY_MIN_Z = 4;
 

@@ -1510,11 +1510,13 @@ function chargeHit(g: Game, u: Undead): boolean {
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || dist(u.x, u.y, r.x, r.y) >= CHARGE.hit || !reaches(g, u, r.x, r.y)) continue;
     hurtResident(g, r, dmg, u.kind);
-    // はね飛ばす（通れる所までだけ）
+    // はね飛ばす（通れる所までだけ）。手前から一歩ずつ進め、柵や建物に当たったらそこで止める（向こうへ飛び越さない）。
     const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
-    for (let s = CHARGE.knock; s > 0; s -= 4) {
-      const x = r.x + dx * s, y = r.y + dy * s;
-      if (g.world.nav[g.world.cellOf(x, y)] === N_FREE) { r.x = x; r.y = y; break; }
+    const x0 = r.x, y0 = r.y;
+    for (let s = 4; s <= CHARGE.knock; s += 4) {
+      const x = x0 + dx * s, y = y0 + dy * s;
+      if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE) break;
+      r.x = x; r.y = y;
     }
     return true;
   }

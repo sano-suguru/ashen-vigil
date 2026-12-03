@@ -6,6 +6,7 @@
 // 集落の誕生・陥落で後から変わる地面と場所（廃村）は、Game が保存して読み込み時に描き直す。
 import { Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
+import { footprint as footprint_, eachFootCell as eachFootCell_ } from '../game/footprint';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_ } from '../game/constants';
 import { makeGates as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
@@ -19,6 +20,7 @@ import { segDistance, growCluster, WeightedBag, type Anchor, type Blueprint } fr
 import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
 // 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
+const footprint = footprint_, eachFootCell = eachFootCell_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_;
 
 export const G_GRASS = 0, G_ROAD = 1, G_FOREST = 2, G_WATER = 3, G_GRAVE = 4, G_RUIN = 5, G_VILLAGE = 6, G_FORD = 7, G_BRIDGE = 8;
@@ -1549,6 +1551,9 @@ export class World {
     s.altarY = y + Math.sin(a) * r * 0.5;
     s.biome = this.terrain.biomeAround(x, y, r);
     this.sites.push(s);
+    // 後から足した祭壇も、作り直しを待たずに塞ぐ（読み込み直した時と同じ升目にする）。
+    this.blockAltar(s);
+    this.baseVersion++;
     return s;
   }
 
@@ -1586,23 +1591,44 @@ export class World {
     this.props.forEach((p, i) => {
       if (p.r <= 0 || p.hidden) return;
       if ((p.kind === 'tree' || p.kind === 'rock') && p.amount <= 0) return;
-      const rr = p.r;
       // 崖は住民もすり抜けられない（木や岩とは違い、物の番号を付けない）。
       const solid = p.kind === 'cliff';
-      for (let y = p.y - rr; y <= p.y + rr; y += CELL / 2)
-        for (let x = p.x - rr; x <= p.x + rr; x += CELL / 2) {
-          if (dist(x, y, p.x, p.y) > rr) continue;
-          const k = this.cellOf(x, y);
-          this.baseNav[k] = N_BLOCK;
-          if (!solid) this.propCell[k] = i;
-        }
+      const mark = (k: number) => {
+        // 崖・水など、もう住民も通れない升目には物の番号を付けない（付けると住民がすり抜け、物を取ると穴が開く）。
+        if (solid) this.propCell[k] = -1;
+        else if (this.baseNav[k] !== N_BLOCK || this.propCell[k] >= 0) this.propCell[k] = i;
+        this.baseNav[k] = N_BLOCK;
+      };
+      // 木は幹の丸、岩と墓石は丸（採る・寄る的の大きさ）。それ以外は丸を使わない。
+      if (p.kind === 'tree' || p.kind === 'rock' || p.kind === 'gravestone') {
+        const rr = p.r;
+        for (let y = p.y - rr; y <= p.y + rr; y += CELL / 2)
+          for (let x = p.x - rr; x <= p.x + rr; x += CELL / 2) {
+            if (dist(x, y, p.x, p.y) > rr) continue;
+            mark(this.cellOf(x, y));
+          }
+      }
+      // 木のほかは、模型の膝より高い所も塞ぐ（向きも絵と同じ。設計書 §31「絵と升目」）。
+      const f = p.kind === 'tree' ? null : footprint(`${p.kind}:${p.variant}`);
+      if (f) eachFootCell(f, p.x, p.y, propRot(p, i), mark);
+    });
+    for (const s of this.sites) this.blockAltar(s);
+  }
+
+  /** 場所の祭壇（壊した後も台は残る）。住民もすり抜けない（物の番号を外す）。 */
+  private blockAltar(s: Site): void {
+    eachFootCell(footprint('altar:0')!, s.altarX, s.altarY, 0, (k) => {
+      this.baseNav[k] = N_BLOCK;
+      this.propCell[k] = -1;
+      if (this.navOwner[k] < 0) this.nav[k] = N_BLOCK;
     });
   }
 
   /** 物を取り除いた後に、その周りの通行状態だけを直す。 */
   clearProp(i: number): void {
     const p = this.props[i];
-    const rr = p.r;
+    const f = p.kind === 'tree' ? null : footprint(`${p.kind}:${p.variant}`);
+    const rr = Math.max(p.r, f ? f.reach : 0);
     for (let y = p.y - rr - CELL; y <= p.y + rr + CELL; y += CELL / 2)
       for (let x = p.x - rr - CELL; x <= p.x + rr + CELL; x += CELL / 2) {
         const k = this.cellOf(x, y);
@@ -1645,4 +1671,14 @@ function weighted<T>(rng: Rng, items: readonly (readonly [T, number])[]): T {
     if (r <= 0) return v;
   }
   return items[items.length - 1][0];
+}
+
+/**
+ * 物を描く向き（render/renderer.ts と同じ）：崖・目印・町の印と、向きを持つ廃墟は決まった向き、
+ * 廃墟と墓石は少しだけ、ほかは物の番号から散らした向き。
+ */
+export function propRot(p: Prop, i: number): number {
+  const fixed = p.kind === 'cliff' || p.kind === 'landmark' || p.kind === 'townmark' || (p.kind === 'ruin' && p.rot != null);
+  const rot = (i * 2.399) % (Math.PI * 2);
+  return fixed ? p.rot ?? 0 : p.kind === 'ruin' || p.kind === 'gravestone' ? rot * 0.2 : rot;
 }

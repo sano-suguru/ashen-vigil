@@ -4,7 +4,10 @@ import { describe, expect, test } from 'vitest';
 import * as Ex from '../../src/game/expedition';
 import * as Travel from '../../src/game/travel';
 import * as Jobs from '../../src/game/jobs';
-import { canReach } from '../../src/game/settlement';
+import { canReach, inRing } from '../../src/game/settlement';
+import * as Village from '../../src/game/village';
+import { cellCenter } from '../../src/world/nav';
+import { CELL, GRID_W } from '../../src/game/constants';
 import { newGame, run, teleport, toDay, fieldSpot, moat, reload, adultOf, fencedOf, campOf } from '../helpers/game';
 
 describe('届ける', () => {
@@ -166,6 +169,28 @@ describe('川を渡れない旅（橋も浅瀬もない川向こうの集落）'
     run(g, 0.2);
     expect(r.trip!.stuck).toBeUndefined();
     expect(r.path.length).toBeGreaterThan(0);
+  });
+
+  test('旅の途中で道の上に建った家はすり抜けず、回り道をする', () => {
+    const g = newGame();
+    toDay(g);
+    const b = campOf(g);
+    const r = migrant(g, b);
+    run(g, 1);
+    // 道の先（集落の外の野）に家を建てる。
+    const w = g.world;
+    const at = r.path.findIndex((k, i) => i > 30 && !inRing(g.home, cellCenter(k).x, cellCenter(k).y, 60));
+    expect(at).toBeGreaterThan(0);
+    const c = cellCenter(r.path[at]);
+    for (let gy = Math.floor((c.y - 60) / CELL); gy <= Math.floor((c.y + 60) / CELL); gy++)
+      for (let gx = Math.floor((c.x - 60) / CELL); gx <= Math.floor((c.x + 60) / CELL); gx++) w.baseNav[gx + gy * GRID_W] = 0;
+    const h = g.addBuilding(g.home, 'house', c.x, c.y, 0, true);
+    Village.rebuildNav(g);
+    expect(r.path.some((k) => w.navOwner[k] === h.id), '引いてあった道は家を通る').toBe(true);
+    let inside = 0;
+    run(g, 40, { each: () => { if (w.navOwner[w.cellOf(r.x, r.y)] === h.id) inside++; } });
+    expect(inside, '家の中を歩かない').toBe(0);
+    expect(Math.hypot(r.x - c.x, r.y - c.y), '家の先へ進んでいる').toBeGreaterThan(40);
   });
 
   test(`${Travel.WAIT_DAYS} 日待っても渡れなければ、行ける別の集落へ行き先を変える`, () => {

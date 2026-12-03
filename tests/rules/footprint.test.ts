@@ -1,0 +1,201 @@
+// 模型の上から見た形（足あと）の表が、いまの模型と合っているか（設計書 §31「絵と升目」）。
+// 模型を作り直して食い違ったら、npm run gen:footprints で表（src/game/footprint-data.ts）を作り直す。
+import { describe, expect, test } from 'vitest';
+import { MODEL_VARIANTS, type ModelName } from '../../src/art/models';
+import { BUILDING_SCALE, PROP_SCALE } from '../../src/game/constants';
+import { footSources, footprint } from '../../src/game/footprint';
+import { FOOTPRINT_DATA } from '../../src/game/footprint-data';
+import { footprintTable } from '../helpers/footprint';
+import type { Game } from '../../src/game/game';
+import type { Prop } from '../../src/game/types';
+import { CELL, GRID_W } from '../../src/game/constants';
+import { G_GRASS, N_BLOCK, N_WALL, propRot } from '../../src/world/world';
+import { friendlyPassable, residentPassable } from '../../src/world/nav';
+import { hasStair, stairOf } from '../../src/game/watch';
+import * as Village from '../../src/game/village';
+import { newGame, fieldSpot } from '../helpers/game';
+import { Rng } from '../../src/core/rng';
+
+/** 野に、物も水もない平らな所を作る（半径 r）。 */
+function clearField(g: Game, r = 160): { x: number; y: number } {
+  const p = fieldSpot(g, g.home, 700);
+  const w = g.world;
+  for (const q of w.props) if (Math.hypot(q.x - p.x, q.y - p.y) < r + 120) q.hidden = true;
+  for (const s of w.sites) if (Math.hypot(s.altarX - p.x, s.altarY - p.y) < r + 80) { s.altarX += 4000; s.altarY += 0; }
+  for (let gy = Math.floor((p.y - r) / CELL); gy <= Math.floor((p.y + r) / CELL); gy++)
+    for (let gx = Math.floor((p.x - r) / CELL); gx <= Math.floor((p.x + r) / CELL); gx++) w.ground[gx + gy * GRID_W] = G_GRASS;
+  return { x: Math.round(p.x / CELL) * CELL + 3, y: Math.round(p.y / CELL) * CELL + 5 };
+}
+
+/** 升目の真ん中が、形の膝より高い所の上にあるか。 */
+function overTall(key: string, x: number, y: number, rot: number, k: number): boolean {
+  const f = footprint(key)!;
+  const dx = (k % GRID_W) * CELL + CELL / 2 - x, dy = Math.floor(k / GRID_W) * CELL + CELL / 2 - y;
+  const ca = Math.cos(rot), sa = Math.sin(rot);
+  const lx = Math.floor((dx * ca + dy * sa) / f.s + f.w / 2), ly = Math.floor((-dx * sa + dy * ca) / f.s + f.d / 2);
+  return lx >= 0 && ly >= 0 && lx < f.w && ly < f.d && f.bits[lx + ly * f.w] === 1;
+}
+
+describe('模型の上から見た形', () => {
+  test('表は模型から作った形と同じ（食い違ったら npm run gen:footprints）', () => {
+    const want = footprintTable();
+    expect(Object.keys(FOOTPRINT_DATA).sort()).toEqual(Object.keys(want).sort());
+    for (const [k, v] of Object.entries(want)) {
+      expect(v, `${k} の型は同じ大きさ`).not.toBeNull();
+      expect([...FOOTPRINT_DATA[k]], k).toEqual(v);
+    }
+  });
+
+  test('表の型の数と大きさは、描く時と同じ', () => {
+    for (const [key, model, variants, s] of footSources()) {
+      const name = model as ModelName;
+      expect(Math.max(...variants), key).toBeLessThan(MODEL_VARIANTS[name]);
+      expect(s, key).toBe(key.includes(':') && name !== 'house' ? PROP_SCALE[name] ?? 1 : BUILDING_SCALE);
+    }
+    // 型を通して一つの形にした建物は、すべての型を重ねている。
+    for (const [key, model, variants] of footSources()) if (!key.includes(':')) expect(variants.length, key).toBe(MODEL_VARIANTS[model as ModelName]);
+  });
+
+  test('形は戻せて、真ん中から端までの距離がわかる', () => {
+    const f = footprint('chapel')!;
+    expect(f.w).toBe(56);
+    expect(f.bits.some((b) => b)).toBe(true);
+    expect(f.reach).toBeGreaterThan(50);
+    expect(footprint('nothing')).toBeNull();
+  });
+});
+
+describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵と升目」）', () => {
+  test('廃墟・目印・町の印・崖・野営地は、真ん中が膝より高い所の上にある升目だけを、描く向きで塞ぐ', () => {
+    const g = newGame();
+    const w = g.world;
+    const at = clearField(g);
+    const kinds: [Prop['kind'], number, number][] = [['ruin', 6, 30], ['landmark', 14, 30], ['townmark', 10, 26], ['cliff', 3, 9], ['camp', 1, 10]];
+    for (const [kind, n, r] of kinds)
+      for (let v = 0; v < n; v++) {
+        if (kind === 'landmark' && v === 2) continue; // 大橋は川の上にかかる物で、当たりがない（r = 0）
+        const p: Prop = { kind, variant: v, x: at.x, y: at.y, r, amount: 0, rot: 0.6 };
+        w.props.push(p);
+        const i = w.props.length - 1;
+        w.rebuildBaseNav();
+        const rot = propRot(p, i);
+        const R = Math.ceil(footprint(`${kind}:${v}`)!.reach / CELL) + 2;
+        for (let gy = Math.floor(at.y / CELL) - R; gy <= Math.floor(at.y / CELL) + R; gy++)
+          for (let gx = Math.floor(at.x / CELL) - R; gx <= Math.floor(at.x / CELL) + R; gx++) {
+            const k = gx + gy * GRID_W;
+            expect(w.baseNav[k] === N_BLOCK, `${kind}${v} (${gx},${gy})`).toBe(overTall(`${kind}:${v}`, at.x, at.y, rot, k));
+          }
+        w.props.pop();
+      }
+  });
+
+  test('宿屋の跡は、建物の形いっぱいに塞ぐ（以前は真ん中の丸 r = 30 だけを塞ぎ、壁の辺りをすり抜けた）', () => {
+    const g = newGame();
+    const w = g.world;
+    const at = clearField(g);
+    w.props.push({ kind: 'landmark', variant: 10, x: at.x, y: at.y, r: 30, amount: 0, rot: 0 });
+    w.rebuildBaseNav();
+    Village.rebuildNav(g);
+    let far = 0;
+    for (let gy = Math.floor(at.y / CELL) - 16; gy <= Math.floor(at.y / CELL) + 16; gy++)
+      for (let gx = Math.floor(at.x / CELL) - 16; gx <= Math.floor(at.x / CELL) + 16; gx++) {
+        const k = gx + gy * GRID_W;
+        const d = Math.hypot(gx * CELL + CELL / 2 - at.x, gy * CELL + CELL / 2 - at.y);
+        if (d > 40 && overTall('landmark:10', at.x, at.y, 0, k)) { far++; expect(friendlyPassable(w.nav[k])).toBe(false); }
+      }
+    expect(far, '丸の外にも建物の形がある').toBeGreaterThan(20);
+  });
+
+  test('木は今までどおり幹の丸だけ、岩は丸に加えて大岩の形も塞ぐ。住民は木と岩の間をすり抜ける', () => {
+    const g = newGame();
+    const w = g.world;
+    const at = clearField(g);
+    w.props.push({ kind: 'rock', variant: 3, x: at.x, y: at.y, r: 6, amount: 4 });
+    const i = w.props.length - 1;
+    w.rebuildBaseNav();
+    Village.rebuildNav(g);
+    const rot = propRot(w.props[i], i);
+    let tall = 0;
+    for (let k0 = w.cellOf(at.x - 40, at.y - 40), gy = 0; gy < 11; gy++)
+      for (let gx = 0; gx < 11; gx++) {
+        const k = k0 + gx + gy * GRID_W;
+        if (!overTall('rock:3', at.x, at.y, rot, k)) continue;
+        tall++;
+        expect(w.baseNav[k]).toBe(N_BLOCK);
+        expect(residentPassable(w, k), '住民はすり抜ける').toBe(true);
+      }
+    expect(tall).toBeGreaterThan(0);
+    // 岩を採り尽くして取り除くと、形の分も通れるようになる。
+    w.props[i].amount = 0;
+    w.clearProp(i);
+    for (let k0 = w.cellOf(at.x - 40, at.y - 40), gy = 0; gy < 11; gy++)
+      for (let gx = 0; gx < 11; gx++) expect(w.baseNav[k0 + gx + gy * GRID_W]).toBe(0);
+  });
+
+  test('場所の祭壇は、住民も主人公もすり抜けない。調べられる距離には立てる', () => {
+    const g = newGame();
+    const w = g.world;
+    const s = w.sites[0];
+    const k = w.cellOf(s.altarX, s.altarY);
+    expect(w.baseNav[k]).toBe(N_BLOCK);
+    expect(residentPassable(w, k)).toBe(false);
+    let near = false;
+    for (let a = 0; a < 6.3; a += 0.3) if (friendlyPassable(w.nav[w.cellOf(s.altarX + Math.cos(a) * 28, s.altarY + Math.sin(a) * 28)])) near = true;
+    expect(near).toBe(true);
+  });
+
+  test('後から足した場所（落ちた集落の跡）の祭壇も、読み込み直す前から塞ぐ。物と重なっても住民はすり抜けない', () => {
+    const g = newGame();
+    const w = g.world;
+    const at = clearField(g);
+    w.rebuildBaseNav();
+    // 祭壇の上に重なる岩（物の番号が付く升目）。
+    w.props.push({ kind: 'rock', variant: 0, x: at.x, y: at.y, r: 6, amount: 4 });
+    w.rebuildBaseNav();
+    const s = w.addSite('ruin', '跡', at.x, at.y, 0, new Rng(1));
+    const k = w.cellOf(s.altarX, s.altarY);
+    expect(w.baseNav[k]).toBe(N_BLOCK);
+    expect(residentPassable(w, k)).toBe(false);
+    w.rebuildBaseNav();
+    expect(residentPassable(w, k), '作り直した後も同じ').toBe(false);
+  });
+
+  test('崖に重なる岩は、崖の升目に物の番号を付けない（住民がすり抜けず、岩を取っても穴が開かない）', () => {
+    const g = newGame();
+    const w = g.world;
+    const at = clearField(g);
+    w.props.push({ kind: 'cliff', variant: 0, x: at.x, y: at.y, r: 9, amount: 0, rot: 0 });
+    w.props.push({ kind: 'rock', variant: 0, x: at.x, y: at.y, r: 6, amount: 4 });
+    const i = w.props.length - 1;
+    w.rebuildBaseNav();
+    Village.rebuildNav(g);
+    const k = w.cellOf(at.x, at.y);
+    expect(w.baseNav[k]).toBe(N_BLOCK);
+    expect(residentPassable(w, k)).toBe(false);
+    w.props[i].amount = 0;
+    w.clearProp(i);
+    expect(w.baseNav[k], '岩を取っても崖は残る').toBe(N_BLOCK);
+  });
+
+  test('石壁の内側の石段は、膝より高い所を壁として塞ぎ、低い登り口は通れる', () => {
+    const g = newGame();
+    const w = g.world;
+    const at = clearField(g);
+    w.rebuildBaseNav();
+    const b = g.addBuilding(g.home, 'stonewall', at.x, at.y, 0.3, true, 0);
+    expect(hasStair(b)).toBe(true);
+    Village.rebuildNav(g);
+    const st = stairOf(b);
+    let n = 0;
+    for (let gy = Math.floor(at.y / CELL) - 8; gy <= Math.floor(at.y / CELL) + 8; gy++)
+      for (let gx = Math.floor(at.x / CELL) - 8; gx <= Math.floor(at.x / CELL) + 8; gx++) {
+        const k = gx + gy * GRID_W;
+        if (!overTall('wallstair', st.mid.x, st.mid.y, b.rot, k)) continue;
+        n++;
+        expect(w.nav[k]).toBe(N_WALL);
+        expect(w.navOwner[k]).toBe(b.id);
+      }
+    expect(n).toBeGreaterThan(2);
+    expect(residentPassable(w, w.cellOf(st.foot.x, st.foot.y)), '登り口').toBe(true);
+  });
+});

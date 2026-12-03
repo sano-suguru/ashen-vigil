@@ -3,7 +3,7 @@
 import type { Game } from './game';
 import type { Resident, Settlement, Trip, TripKind, PersonRecord } from './types';
 import { dist } from '../core/math';
-import { findPath, cellCenter, sameLand, N_GATE } from '../world/nav';
+import { findPath, cellCenter, sameLand, residentPassable, N_GATE } from '../world/nav';
 import * as Gate from './gate';
 import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H } from './constants';
 import { personLabel, JOB_NAMES, WANDERER_STORIES } from './lines';
@@ -351,9 +351,13 @@ export function spawnWanderer(g: Game): Resident | null {
   return null;
 }
 
+/** 旅人ごとに、道を引き直した時の地面の版（保存しない）。同じ地面のうちは何度も引き直さない。 */
+const replannedAt = new WeakMap<Resident, number>();
+
 /** 経路の上を進む（経路は通れる升目をつなぐので、当たり判定なしでたどる）。着いたら true。 */
 function advance(g: Game, r: Resident, dt: number): boolean {
   const t = r.trip!;
+  const w = g.world;
   let budget = SPEED * dt * (r.age < 15 ? 0.9 : 1);
   let moved = false;
   while (budget > 0.01) {
@@ -371,8 +375,29 @@ function advance(g: Game, r: Resident, dt: number): boolean {
     const dx = (px - r.x) / d, dy = (py - r.y) / d;
     // 閉じた門の前では、開けてもらうまで待つ。少し開いた門は、通り終えるまで開けたままにしてもらう（設計書 §31）。
     Gate.knockAhead(g, r.x, r.y, dx, dy, dt);
-    const ahead = g.world.cellOf(r.x + dx * (step + 3), r.y + dy * (step + 3));
-    if (g.world.nav[ahead] === N_GATE && g.world.cellOf(r.x, r.y) !== ahead) break;
+    const here = w.cellOf(r.x, r.y);
+    const ahead = w.cellOf(r.x + dx * (step + 3), r.y + dy * (step + 3));
+    if (w.nav[ahead] === N_GATE && here !== ahead) break;
+    // 道を引いた後に建った建物や柵には入らない（設計書 §31）。地面が変わってから初めてなら道を引き直す。
+    // 引き直しても塞がっていれば（道が見つからず、まっすぐ歩いている時など）、x か y の通れる方だけ進んで壁に沿い、
+    // どちらも塞がっていれば止まる。足元が塞がっている（建物に押し込まれた）時は、出られるように歩かせる。
+    const next = w.cellOf(r.x + dx * step, r.y + dy * step);
+    const open = (k: number) => residentPassable(w, k) || w.nav[k] === N_GATE;
+    if (next !== here && residentPassable(w, here) && !open(next)) {
+      if (replannedAt.get(r) !== w.navVersion) {
+        replannedAt.set(r, w.navVersion);
+        r.path = longPath(g, r.x, r.y, t.tx, t.ty);
+        continue;
+      }
+      const sx = open(w.cellOf(r.x + dx * step, r.y)) ? dx * step : 0;
+      const sy = !sx && open(w.cellOf(r.x, r.y + dy * step)) ? dy * step : 0;
+      if (!sx && !sy) break;
+      r.x += sx;
+      r.y += sy;
+      budget -= step;
+      moved = true;
+      continue;
+    }
     r.x += dx * step;
     r.y += dy * step;
     budget -= step;

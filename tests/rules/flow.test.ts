@@ -97,6 +97,8 @@ describe('流れる（§26 D）', () => {
     // 獣の呪いを受けた人がいると、夜に家族が裂かれることがある（§28）。この確かめでは外しておく。
     for (const o of g.residents) o.curseDay = undefined;
     (g.world.mods as { wandererMul: number }).wandererMul = 0;
+    // 連れ合いが開拓者として発つと子は生まれないので、この確かめでは開拓者を出さない。
+    g.nextFoundDay = 1e9;
     Flow.marry(g, r, sp);
     s.stock.food += 500;
     for (let i = 0; i < 4; i++) g.addBuilding(s, 'house', s.x + 60 * i - 90, s.y - 120, 0, true);
@@ -255,7 +257,8 @@ describe('人生と人生の間（§33 の 7・20）', () => {
     const res = Flow.endBetween(g)!;
     expect(res.lines).toContain(`娘の${kid.name}は11歳になった。${s.name}で暮らしている。`);
     expect(res.lines).toContain(`息子の${mover.name}は、${other.name}へ移った。`);
-    expect(res.lines.some((l) => l.includes(away.name))).toBe(false);
+    // 名前はくじなので、亡くなった親と同じ名のこともある。息子としての消息がないことを見る。
+    expect(res.lines.some((l) => l.includes(`息子の${away.name}`))).toBe(false);
     expect(res.lines).toContain(`息子の${lost.name}が死んだ。`);
   });
 
