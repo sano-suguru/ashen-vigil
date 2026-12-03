@@ -3,7 +3,7 @@
 import { Part, hsh, add, lerp3, type V3 } from './kit';
 import {
   SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
-  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET,
+  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET, ASH,
 } from './resmats';
 import type { Ctx, Rig, ResPose } from './resident';
 import type { Look } from './resmats';
@@ -266,7 +266,7 @@ function rigHunter(l: Look, pose: ResPose, f: number): Rig {
   const r = rest(l);
   r.handL = [4.6, 0.4, 12.2]; r.toolL = [0, 0, 1]; r.belly = [1, 0.3, 0]; // 弓の背は外（少し前）へ。正面からも弧が見える
   const aim = () => {
-    r.handL = [1.5, 7.0, 17.3]; r.toolL = [0.12, 0, 1]; r.belly = [0, 1, 0];
+    r.handL = [2.4, 6.7, 17.3]; r.toolL = norm([0.5, 0, 1]); r.belly = [0.45, 1, 0]; // 弓を外へ傾けて構える（正面と背中から見ても、弓が体に重ならない）
     r.handR = [-0.6, 1.9, 17.8]; r.elbowR = [-4.5, -0.3, 18.2];
   };
   switch (pose) {
@@ -956,6 +956,13 @@ export function gearOf(c: Ctx): void {
   if (c.g.hero) heroOff(c);
   if (c.G.capelet) capelet(c, c.G.capelet);
   if (c.g.hero) { heroGear(c); return; }
+  if (c.l.hold && !c.g.bare) {
+    // 持ち替えても背の物と外套は残す（務めの手の道具だけを替える）。
+    if (c.l.job === 'peddler' && !c.g.noBasket) pack(c);
+    if (c.l.job === 'exorcist') mantle(c);
+    holdGear(c);
+    return;
+  }
   if (c.g.bare) { if (c.l.job === 'peddler' && !c.g.noBasket) pack(c); if (c.l.job === 'exorcist') mantle(c); if (c.l.job === 'hunter') quiver(c); return; } // 亡骸は手の物を持たない（背の物・外套は残す）
   if (c.elder && c.l.job === 'none') { stick(c, c.g.reach); return; }
   switch (c.l.job) {
@@ -970,6 +977,127 @@ export function gearOf(c: Ctx): void {
     case 'exorcist': mantle(c); censer(c); break;
     default: break;
   }
+}
+
+/** 持ち替えた物（Look.hold）。狩人でなくても、弓を持てば矢筒を負う。 */
+export function holdGear(c: Ctx): void {
+  switch (c.l.hold) {
+    case 'axe': axe(c); break;
+    case 'pick': pickaxe(c); break;
+    case 'hammer': hammer(c, false); break;
+    case 'bow': quiver(c); bow(c); break;
+    case 'stone': if (c.g.stone) heldStone(c, c.g.stone); break;
+  }
+  if (c.l.job === 'hunter' && c.l.hold !== 'bow') quiver(c);
+}
+
+/**
+ * つるはし：長い木の柄と、柄に直角の弓なりの鉄の頭。片側は尖り、片側は平たい（石を割る・こじる）。
+ * 頭の向きは振る向き（振り上げた時は前後、打ち下ろした時は上下）。
+ */
+function pickaxe(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR, len = 7.2;
+  m.cap(Part.ItemR, add(hd, scale(td, -2.4)), add(hd, scale(td, len + 0.5)), 0.6, WOOD, true);
+  // 振る面（柄と、体の前後の向きが作る面）の中で、柄に直角な向き。
+  let bd = cross(td, [1, 0, 0]);
+  if (Math.hypot(...bd) < 0.35) bd = cross(td, [0, 0, 1]);
+  bd = norm(bd);
+  if (dot(bd, [0, 1, 0.2]) < 0) bd = scale(bd, -1); // 尖った側を前（振る向き）へ
+  const top = add(hd, scale(td, len)), N = 10;
+  const at = (w: number): V3 => add(top, add(scale(bd, w), scale(td, -0.16 * w * w))); // 両端が柄の方へ垂れる
+  for (let i = 0; i < N; i++) {
+    const w0 = -2.6 + (5.9 * i) / N, w1 = -2.6 + (5.9 * (i + 1)) / N, mid = (w0 + w1) / 2;
+    const rad = mid > 0 ? 0.85 - mid * 0.12 : 0.85;
+    m.cap(Part.ItemR, at(w0), at(w1), Math.max(0.6, rad), mid > 2.4 ? STEEL : IRON, true);
+  }
+  m.ell(Part.ItemR, top, 0.95, 0.95, 0.95, IRON_D); // 柄を受ける目
+}
+
+/** 両手で持った石（灰色の荒い塊）。 */
+function heldStone(c: Ctx, p: V3): void {
+  c.m.fill(Part.ItemR, add(p, [-3, -3, -3]), add(p, [3, 3, 3]), (x, y, z) => {
+    const dx = x - p[0], dy = y - p[1], dz = z - p[2];
+    if ((dx / 2.3) ** 2 + (dy / 2.1) ** 2 + (dz / 1.9) ** 2 > 1 + (hsh(x, y, z, 41) - 0.5) * 0.5) return 0;
+    return dz > 0.6 ? ASH : IRON_D;
+  });
+}
+
+// ---------------------------------------------------------------------------------------------
+// 持ち替えた物の姿（どの務めでも同じ）
+// ---------------------------------------------------------------------------------------------
+
+/**
+ * 持ち替えた物の姿。立つ・歩く：斧・つるはしは右肩に担ぎ、槌は右手に下げ、弓は左手に下げ、石は腹の前に抱える。
+ * 働く（4 コマ）：振り上げる途中 → 振り上げ切る → 打つ → 跳ね返り。斧は幹を腰の高さで横から、つるはしは足元の石へ上から打つ。
+ * 攻撃（4 コマ）：弓は つがえる → 引き絞る → 放つ（右手が後ろへ抜ける） → 下ろす。石は 頭の上へ持ち上げる → 投げ下ろす
+ * （手を離れた石は描かない） → 振り下ろし切る → 戻る。斧・つるはし・槌は振る道具の攻撃の姿。
+ */
+export function rigHold(l: Look, pose: ResPose, f: number): Rig {
+  const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9, h = l.hold!;
+  // 両手で柄を握る：右手は頭の側、左手は柄の尻の側（gap だけ下）。
+  const grip = (hr: V3, td: V3, gap: number) => { r.handR = hr; r.tool = norm(td); r.handL = add(hr, scale(r.tool, -gap)); };
+  const shoulder = () => { r.handR = [-2.0, 2.0, 15.0 + dz]; r.elbowR = [-4.0, 0.6, 13.2 + dz]; r.tool = [-0.42, -0.38, 0.82]; };
+  if (pose === 'idle' || pose === 'walk' || pose === 'down') {
+    if (h === 'axe' || h === 'pick') shoulder();
+    if (h === 'hammer') r.tool = [-0.32, 0.2, -1];
+    if (h === 'bow') { r.handL = [4.6, 0.4, 12.2]; r.toolL = [0, 0, 1]; r.belly = [1, 0.3, 0]; }
+    if (h === 'stone') { r.handR = [-2.3, 2.5, 13.2 + dz]; r.handL = [2.3, 2.5, 13.2 + dz]; r.stone = [0, 3.0, 13.8 + dz]; }
+    if (pose === 'walk') {
+      const s = walk(r, l, f, h === 'hammer');
+      if (h === 'stone') r.handL = add(r.handL, [0, -s * 1.8, -0.2]); // 両手で抱えたまま
+      if (h === 'axe' || h === 'pick') r.handR = add(r.handR, [0, 0, Math.abs(s) * 0.15]);
+    }
+    if (pose === 'idle') r.bob = f ? 0.7 : 0;
+    return r;
+  }
+  if (h === 'axe') {
+    if (pose === 'work') {
+      if (f === 0) grip([-3.4, 0.4, 16.5 + dz], [-0.55, -0.3, 0.78], 3.2);
+      if (f === 1) { grip([-3.8, -1.6, 21.5 + dz], [-0.25, -0.7, 0.67], 3.2); r.lean = -0.12; r.stride = [0.6, -0.8]; }
+      if (f === 2) { grip([-0.4, 4.8, 14.2 + dz], [0.3, 1, -0.06], 3.4); r.lean = 0.2; r.crouch = 1; r.stride = [2.2, -1.6]; }
+      if (f === 3) { grip([-1.4, 3.8, 15.0 + dz], [0.05, 0.85, 0.5], 3.4); r.lean = 0.1; r.crouch = 0.6; r.stride = [1.6, -1.2]; }
+      return r;
+    }
+  }
+  if (h === 'pick') {
+    if (pose === 'work') {
+      if (f === 0) grip([-2.4, 1.4, 17.0 + dz], [-0.2, 0.15, 1], 3.2);
+      if (f === 1) { grip([-1.6, -0.8, 24.0 + dz], [-0.1, -0.75, 0.66], 3.2); r.lean = -0.14; r.stride = [0.6, -0.8]; }
+      if (f === 2) { grip([-0.8, 5.6, 11.2 + dz], [0.05, 0.6, -0.8], 3.4); r.lean = 0.34; r.crouch = 1.7; r.stride = [2.4, -1.8]; }
+      if (f === 3) { grip([-1.2, 4.6, 13.2 + dz], [0, 0.9, -0.35], 3.4); r.lean = 0.24; r.crouch = 1.1; r.stride = [2, -1.5]; }
+      return r;
+    }
+  }
+  if (h === 'axe' || h === 'pick' || h === 'hammer') {
+    // 槌の働く姿と、持ち替えた道具での攻撃は、片手で振る道具の姿（4 コマにする）。
+    const fr = pose === 'work' ? [1, 0, 1, 1][f] : [0, 1, 2, 2][f];
+    swing(r, pose, fr, dz);
+    if (pose === 'work' && f === 0) { r.handR = add(r.handR, [0.6, 1.4, -4.5]); r.tool = norm(add(r.tool, [0, 0.6, 0.4])); }
+    if (pose === 'work' && f === 3) { r.handR = add(r.handR, [0, -0.6, 1.4]); r.tool = norm(add(r.tool, [0, 0, 0.5])); }
+    if (pose === 'attack' && f === 3) { r.handR = [-3.6, 1.6, 13.5 + dz]; r.tool = [0, 0.6, -0.8]; r.lean = 0.04; }
+    if (h !== 'hammer' && pose === 'attack') r.handL = add(r.handR, scale(norm(r.tool), -3.2));
+    return r;
+  }
+  if (h === 'bow') {
+    const aim = () => {
+      r.handL = [2.4, 6.7, 17.3]; r.toolL = norm([0.5, 0, 1]); r.belly = [0.45, 1, 0]; // 弓を外へ傾けて構える（正面と背中から見ても、弓が体に重ならない）
+      r.handR = [-0.6, 1.9, 17.8]; r.elbowR = [-4.5, -0.3, 18.2];
+    };
+    if (pose === 'attack' || pose === 'work') {
+      if (f === 0) { r.handL = [3.0, 5.2, 16.4]; r.toolL = norm([0.4, 0.05, 1]); r.belly = [0.45, 1, 0]; r.handR = [0.2, 5.0, 16.6]; } // つがえる
+      if (f === 1) { aim(); r.drawn = true; r.lean = -0.04; } // 引き絞る
+      if (f === 2) { aim(); r.handR = [-3.0, -2.2, 18.4]; r.elbowR = [-4.8, 0.4, 16.8]; } // 放つ
+      if (f === 3) { r.handL = [3.4, 4.0, 15.0]; r.toolL = norm([0.1, 0.2, 1]); r.belly = [0.5, 1, 0]; r.handR = [-4.0, 0.6, 13.6]; }
+    }
+    return r;
+  }
+  // 石：持ち上げる → 投げ下ろす → 振り下ろし切る → 戻る。
+  if (f === 0) { r.handR = [-1.9, 0.2, 23.4 + dz]; r.handL = [1.9, 0.2, 23.4 + dz]; r.stone = [0, 0.2, 25.0 + dz]; r.lean = -0.12; r.elbowR = [-4.2, 0.2, 20.5 + dz]; r.elbowL = [4.2, 0.2, 20.5 + dz]; }
+  if (f === 1) { r.handR = [-1.7, 5.8, 15.6 + dz]; r.handL = [1.7, 5.8, 15.6 + dz]; r.lean = 0.26; r.crouch = 0.5; }
+  if (f === 2) { r.handR = [-1.9, 5.2, 12.6 + dz]; r.handL = [1.9, 5.2, 12.6 + dz]; r.lean = 0.32; r.crouch = 0.8; }
+  if (f === 3) { r.handR = [-3.2, 2.6, 13.4 + dz]; r.handL = [3.2, 2.6, 13.4 + dz]; r.lean = 0.12; }
+  return r;
 }
 
 /**
@@ -1079,7 +1207,7 @@ function bow(c: Ctx): void {
   const N = 12;
   for (let i = 0; i < N; i++) {
     const t0 = -1 + (2 * i) / N, t1 = -1 + (2 * (i + 1)) / N;
-    m.cap(Part.ItemL, at(t0), at(t1), 0.74 - Math.abs((t0 + t1) / 2) * 0.2, WOOD, true);
+    m.cap(Part.ItemL, at(t0), at(t1), 0.74 - Math.abs((t0 + t1) / 2) * 0.2, STICK_W, true); // 服に埋もれないよう明るい木
   }
   const a = at(-1), b = at(1);
   if (g.drawn) {

@@ -1,0 +1,139 @@
+// 住民の動きの拍子（src/game/motion.ts）：描く姿のコマと、打つ音・木屑が出る瞬間がそろうこと。持ち替える物。攻撃の姿のコマ。
+import { describe, expect, test } from 'vitest';
+import type { Game } from '../../src/game/game';
+import type { Resident, Settlement } from '../../src/game/types';
+import * as Motion from '../../src/game/motion';
+import * as Watch from '../../src/game/watch';
+import { addAdults, fencedOf, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
+
+function village(g: Game): Settlement {
+  noRaids(g);
+  const s = fencedOf(g);
+  addAdults(g, s, 4);
+  teleport(g, s.x, s.y);
+  run(g, 1);
+  return s;
+}
+
+/** 集落のいちばん近い木（か岩）の前に立たせ、切る（割る）仕事の最中にする。 */
+function atWork(g: Game, s: Settlement, r: Resident, kind: 'chop' | 'mine'): number {
+  const want = kind === 'chop' ? 'tree' : 'rock';
+  let best = -1, bd = 1e9;
+  g.world.props.forEach((p, i) => {
+    if (p.kind !== want || p.amount <= 0) return;
+    const d = Math.hypot(p.x - s.x, p.y - s.y);
+    if (d < bd) { bd = d; best = i; }
+  });
+  const p = g.world.props[best];
+  r.inside = null;
+  r.task = { kind, phase: 1, t: 0, targetId: best, x: p.x, y: p.y + 6 };
+  r.x = p.x; r.y = p.y + 7;
+  return best;
+}
+
+describe('働く拍子', () => {
+  test('打つ瞬間（音と木屑が出る所）は、いつも「打つ」コマに入る所', () => {
+    let hits = 0;
+    for (let a = 0; a < Motion.BEAT * 6; a += 0.01) {
+      if (!Motion.beatHit(a, a + 0.01)) continue;
+      hits++;
+      expect(Motion.workFrame(a)).toBe(1); // 打つ直前は振り上げ切った姿
+      expect(Motion.workFrame(a + 0.01)).toBe(2); // 打った時は打つ姿
+    }
+    expect(hits).toBe(6);
+  });
+
+  test('溜め（振り上げる途中・振り上げ切る）は長く、打つ姿は短い', () => {
+    const n = [0, 0, 0, 0];
+    for (let a = 0; a < Motion.BEAT; a += 0.001) n[Motion.workFrame(a)]++;
+    expect(n[0] + n[1]).toBeGreaterThan(n[2] * 3);
+    expect(n[2]).toBeGreaterThan(0);
+  });
+
+  test('木を切る住民は、一振りごとに斧の音と木屑を出す（0.8 秒に一振り）', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'priest')!;
+    const tree = g.world.props[atWork(g, s, r, 'chop')];
+    g.sfx.length = 0;
+    const chips = new Set<object>();
+    for (let i = 0; i < 30 * 4; i++) {
+      g.update(1 / 30, null);
+      for (const f of g.fx) if (f.kind === 'chips' && f.x === tree.x && f.y === tree.y) chips.add(f);
+      if (r.task?.kind !== 'chop' || r.task.phase !== 1) break;
+    }
+    const chops = g.sfx.filter((e) => e.name === 'chop' && e.x === tree.x && e.y === tree.y).length;
+    expect(chops).toBeGreaterThanOrEqual(4);
+    expect(chops).toBeLessThanOrEqual(6);
+    expect(chips.size).toBe(chops);
+  });
+
+  test('石を割る住民は、つるはしの音（金槌の音の使い回しではない）', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'priest')!;
+    atWork(g, s, r, 'mine');
+    g.sfx.length = 0;
+    for (let i = 0; i < 30 * 3; i++) g.update(1 / 30, null);
+    expect(g.sfx.some((e) => e.name === 'mine')).toBe(true);
+    expect(g.sfx.some((e) => e.name === 'build')).toBe(false);
+  });
+});
+
+describe('持ち替える物', () => {
+  test('木を切る間は斧、石を割る間はつるはし、運んで帰る間は務めの道具に戻す。子どもは持ち替えない', () => {
+    const g = newGame();
+    const s = village(g);
+    const r = g.rOf(s).find((o) => o.age >= 18)!;
+    atWork(g, s, r, 'chop');
+    expect(Motion.holdOf(g, r)).toBe('axe');
+    atWork(g, s, r, 'mine');
+    expect(Motion.holdOf(g, r)).toBe('pick');
+    r.task!.phase = 2;
+    expect(Motion.holdOf(g, r)).toBeUndefined();
+    r.task = { kind: 'build', phase: 1, t: 0, targetId: g.bOf(s)[0].id, x: r.x, y: r.y };
+    expect(Motion.holdOf(g, r)).toBe('hammer');
+    const kid = { ...r, age: 10 };
+    expect(Motion.holdOf(g, kid)).toBeUndefined();
+  });
+
+  test('見張り台の上では弓、矢が尽きたら石、石も尽きたら何も持たない', () => {
+    const g = newGame();
+    const s = village(g);
+    const tower = g.bOf(s).find((b) => b.type === 'watchtower')!;
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
+    r.task = null;
+    const perch = Watch.perchAt(g, s, tower.doorX, tower.doorY) ?? Watch.perchAt(g, s, tower.x, tower.y);
+    expect(perch).toBeTruthy();
+    g.watchPerch.set(r.id, { at: { x: tower.doorX, y: tower.doorY }, perch: perch!, h: 0.5 });
+    s.arrows = 10;
+    expect(Motion.holdOf(g, r)).toBeUndefined(); // 登っている途中
+    g.watchPerch.get(r.id)!.h = 1;
+    expect(Motion.holdOf(g, r)).toBe('bow');
+    s.arrows = 0; s.stock.stone = 5;
+    expect(Motion.holdOf(g, r)).toBe('stone');
+    s.stock.stone = 0;
+    expect(Motion.holdOf(g, r)).toBeUndefined();
+  });
+});
+
+describe('攻撃の姿', () => {
+  const at = (attackT: number, strikeT?: number) => ({ attackT, strikeT } as Resident);
+  test('地面：溜め → 打つ → 当てた後に振り抜く → 戻る → 攻撃でない', () => {
+    expect(Motion.attackFrame(at(0.1))).toBe(0);
+    expect(Motion.attackFrame(at(Motion.MELEE_WIND + 0.05))).toBe(1);
+    expect(Motion.attackFrame(at(0, 0.05))).toBe(2);
+    expect(Motion.attackFrame(at(0, 0.2))).toBe(3);
+    expect(Motion.attackFrame(at(0, 1))).toBe(-1);
+    expect(Motion.attackFrame(at(0))).toBe(-1);
+  });
+
+  test('弓：つがえる → 引き絞る → 放つ → 下ろす。石：持ち上げる → 投げ下ろす → 振り下ろし切る → 戻る', () => {
+    expect([0.05, 0.4].map((a) => Motion.attackFrame(at(a), 'bow'))).toEqual([0, 1]);
+    expect([0.1, 0.3, 1].map((s) => Motion.attackFrame(at(0, s), 'bow'))).toEqual([2, 3, -1]);
+    expect(Motion.attackFrame(at(0.2), 'stone')).toBe(0);
+    expect([0.1, 0.3, 0.5, 1].map((s) => Motion.attackFrame(at(0, s), 'stone'))).toEqual([1, 2, 3, -1]);
+  });
+});

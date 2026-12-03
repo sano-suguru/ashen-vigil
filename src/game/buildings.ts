@@ -56,7 +56,7 @@ export const BODY_VOX: Partial<Record<ModelName, readonly (readonly [number, num
   house: [[30, 24, 2, 3, 29, 22], [28, 26, 3, 3, 26, 24], [34, 22, 2, 3, 32, 20], [28, 26, 3, 3, 25, 24], [28, 24, 3, 3, 25, 21], [28, 26, 3, 1, 26, 25], [28, 24, 3, 3, 26, 21]],
   storehouse: [[32, 24, 2, 1, 31, 22]],
   well: [[12, 12, 0, 1, 12, 11]],
-  watchtower: [[16, 16, 0, 0, 16, 16]],
+  watchtower: [[16, 16, 1, 1, 15, 16]],
   brazier: [[9, 9, 0, 0, 9, 9]],
   noticeboard: [[12, 4, 0, 0, 12, 4]],
   smithy: [[34, 26, 0, 0, 34, 25]],

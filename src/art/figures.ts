@@ -6,7 +6,7 @@
 import { bake, bakeTrail, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
 import { skeleton, skTrail, bannerSkel, bones, SK_POSES } from './stack/skeleton';
 import { knight, knTrail, knFlame, knightCorpse, deadKnight, KN_POSES, type KnPose, type Off, type KnGear } from './stack/knight';
-import { resident, corpse, RES_POSES } from './stack/resident';
+import { resident, corpse, resTrail, RES_POSES, type Hold } from './stack/resident';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
 import type { Look } from './stack/resmats';
 import { wraith, WR_POSES } from './stack/wraith';
@@ -133,11 +133,15 @@ export function knightCorpseFigure(step: number): Sprite {
 const lookKey = (l: Look) => `${l.sex}${l.age}${l.job}${l.hair}.${l.skin}.${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.armor ?? ''}`;
 const toLook = (l: ResidentLook, extra: Partial<Look> = {}): Look => ({ sex: l.sex, age: l.age, job: l.job, hair: l.hair, skin: l.skin, cloth: l.cloth, ...(l.grey ? { grey: true } : {}), ...extra });
 
-/** 住民（立つ・歩き・働く・攻撃・倒れ）。感染していれば病の色。 */
-export function residentFigure(look: ResidentLook, step: number, pose: 'idle' | 'walk' | 'work' | 'attack' | 'down', frame: number, sick = false): Sprite {
-  const l = toLook(look, sick ? { sick: true } : {}), f = wrap(frame, frames(RES_POSES, pose));
-  const name = `res:${lookKey(l)}:${pose}:${f}`;
-  return figure(name, step, (a) => layers(name, resident(l, pose, f), a));
+// 住民の振りの軌跡は、騎士より淡く（手にしているのは武器でなく務めの道具）。
+const RES_ARC = 'rgba(232,224,204,0.5)';
+
+/** 住民（立つ・歩き・働く・攻撃・倒れ）。感染していれば病の色。hold は務めの道具の代わりに手にする物（斧・つるはし・槌・弓・石）。 */
+export function residentFigure(look: ResidentLook, step: number, pose: 'idle' | 'walk' | 'work' | 'attack' | 'down', frame: number, sick = false, hold?: Hold): Sprite {
+  const extra: Partial<Look> = { ...(sick ? { sick: true } : {}), ...(hold && look.age !== 'child' ? { hold } : {}) };
+  const l = toLook(look, extra), f = wrap(frame, frames(RES_POSES, pose));
+  const name = `res:${l.hold ?? ''}${lookKey(l)}:${pose}:${f}`;
+  return figure(name, step, (a) => layers(name, resident(l, pose, f), a, { trail: resTrail(l, pose, f), arc: RES_ARC }));
 }
 
 /** 騎士でない主人公（住民の姿のまま、右手の物と左手の丸盾か松明。鍛冶場の鎧は服の上に）。 */
