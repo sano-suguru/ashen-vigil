@@ -1,11 +1,15 @@
 // 住民と旅人の歩みを数える：仕事を諦めた回数・立ち往生・旅人が着いたか・木と石を採った回数・重さ。
+// 成り行きのずれ（一つ変わると、その後の出来事がすべて変わる）に左右されにくい数字として、
+// 木・岩を採る一往復の時間（木まで歩く・切る・倉へ運ぶ）と、昼に資材が足りずに建てられずに待った時間の割合も出す。
 // 歩ける升目の決まり（設計書 §31「絵と升目」）を変えた時に、前と後で比べるための道具。
 // 使い方：npm run sim:walk -- [日数] [種…]（6 日・1 2 3 7 42 12345）
 //   種を並べると、前の種の覚え（ファイルの中の値）が残って成り行きが変わる。前後を比べる時は種ごとに別に走らせる。
 //   主人公は 2 日ごとに別の集落へ瞬間移動して立っている（いくつもの集落の住民を一人ずつ動かすため）。
 import { Game } from '../../src/game/game';
 import { giveUps } from '../../src/game/residents';
-import type { Resident, Trip } from '../../src/game/types';
+import { canAfford } from '../../src/game/village';
+import { BUILD_DEFS } from '../../src/game/buildings';
+import type { Resident, Task, Trip } from '../../src/game/types';
 import { STEP, place } from '../../tests/helpers/game';
 
 const args = process.argv.slice(2).map(Number);
@@ -28,9 +32,48 @@ for (const seed of seeds) {
   let lastDay = 1;
   let amount = g.world.props.reduce((n, p) => n + ((p.kind === 'tree' || p.kind === 'rock') ? p.amount : 0), 0);
   let taken = 0;
+  // 採る一往復：仕事を受けた時・切り始めた時・運び始めた時。
+  const gathers = new Map<Resident, { task: Task; start: number; p1?: number; p2?: number }>();
+  let now = 0, done = 0, quit = 0, walkS = 0, workS = 0, carryS = 0;
+  // 資材待ち：一人ずつ動かしている集落の昼の秒数と、そのうち資材が足りずに建てられずに待った秒数（うち木材が足りない）。
+  let dayS = 0, waitS = 0, woodS = 0, tick = 0;
   while (g.clock.day <= days) {
     g.body.hp = g.body.maxHp;
     g.update(STEP, null);
+    now += STEP;
+    for (const r of g.residents) {
+      const run = gathers.get(r);
+      const t = r.alive && !r.trip ? r.task : null;
+      if (run && run.task !== t) {
+        if (run.p2 != null && r.alive && !r.carrying) {
+          done++; walkS += run.p1! - run.start; workS += run.p2 - run.p1!; carryS += now - run.p2;
+        } else quit++;
+        gathers.delete(r);
+      }
+      if (!t || (t.kind !== 'chop' && t.kind !== 'mine') || !g.detailed.has(r.sid)) continue;
+      const cur = gathers.get(r);
+      if (!cur) {
+        // 薬草を摘むのも chop なので除く。始まりを見た仕事だけ数える。
+        const p = g.world.props[t.targetId];
+        if (t.phase === 0 && p && (p.kind === 'tree' || p.kind === 'rock')) gathers.set(r, { task: t, start: now });
+        continue;
+      }
+      if (t.phase >= 1 && cur.p1 == null) cur.p1 = now;
+      if (t.phase >= 2 && cur.p2 == null) cur.p2 = now;
+    }
+    if (++tick % 20 === 0 && !g.night) {
+      for (const s of g.settlements) {
+        if (s.fallen || !g.detailed.has(s.id)) continue;
+        dayS += 1;
+        const own = g.bOf(s);
+        // 村の建て方（village.ts の chooseConstruction）と同じ見方：手を付けられる計画がなく、資材の揃わない計画が待っている。
+        if (own.some((b) => b.upgrade || (b.progress < 1 && (b.supplied || canAfford(g, s, b.type))))) continue;
+        const wait = own.find((b) => b.progress < 1 && !b.supplied);
+        if (!wait) continue;
+        waitS += 1;
+        if ((BUILD_DEFS[wait.type].cost.wood ?? 0) > s.stock.wood) woodS += 1;
+      }
+    }
     for (const r of g.residents) {
       if (!r.alive) {
         still.delete(r);
@@ -67,7 +110,13 @@ for (const seed of seeds) {
   const gu = Object.values(giveUps).reduce((a, b) => a + b, 0);
   const by = Object.entries(giveUps).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}${v}`).join(' ');
   const ms = Date.now() - t0;
+  const avg = (v: number) => (done ? v / done : 0).toFixed(1);
+  const pct = (v: number) => (dayS ? (v / dayS) * 100 : 0).toFixed(0);
   console.log(`種 ${seed}: 諦め ${gu}（${by || 'なし'}）  住民の立ち往生 ${stuckR}  旅：出た ${started}・終えた ${ended}・途中で死んだ ${died}・旅を変えた ${changed}・川で足止め ${bank}・立ち往生 ${stuckT}  採った木と石 ${taken}  生きている ${g.residents.filter((r) => r.alive).length}人  ${ms}ms`);
+  console.log(`  採る一往復 ${done} 回（途中でやめた ${quit}）：歩く ${avg(walkS)} 秒・切る ${avg(workS)} 秒・運ぶ ${avg(carryS)} 秒・計 ${avg(walkS + workS + carryS)} 秒  資材待ち 昼の ${pct(waitS)}%（うち木材 ${pct(woodS)}%・見た昼 ${dayS} 秒）`);
   add('諦め', gu); add('採伐の諦め', (giveUps.chop ?? 0) + (giveUps.mine ?? 0)); add('住民の立ち往生', stuckR); add('旅：出た', started); add('旅：終えた', ended); add('旅：死んだ', died); add('旅：変えた', changed); add('川で足止め', bank); add('旅人の立ち往生', stuckT); add('採った木と石', taken); add('ms', ms);
+  add('一往復', done); add('途中でやめた', quit); add('歩く秒', walkS); add('切る秒', workS); add('運ぶ秒', carryS); add('昼', dayS); add('資材待ち', waitS); add('木材待ち', woodS);
 }
-console.log(`合計：${Object.entries(sum).map(([k, v]) => `${k} ${v}`).join('・')}`);
+console.log(`合計：${Object.entries(sum).map(([k, v]) => `${k} ${Math.round(v)}`).join('・')}`);
+const n = sum['一往復'] || 1, d = sum['昼'] || 1;
+console.log(`採る一往復の平均：歩く ${(sum['歩く秒'] / n).toFixed(1)} 秒・切る ${(sum['切る秒'] / n).toFixed(1)} 秒・運ぶ ${(sum['運ぶ秒'] / n).toFixed(1)} 秒・計 ${((sum['歩く秒'] + sum['切る秒'] + sum['運ぶ秒']) / n).toFixed(1)} 秒（${sum['一往復']} 回）  資材待ち 昼の ${((sum['資材待ち'] / d) * 100).toFixed(1)}%（うち木材 ${((sum['木材待ち'] / d) * 100).toFixed(1)}%）`);
