@@ -85,22 +85,23 @@ function landLabels(world: World): Int32Array {
   const n = GRID_W * GRID_H;
   const lab = landOf && landOf.length === n ? landOf : new Int32Array(n);
   lab.fill(-1);
-  const base = world.baseNav;
+  // 読み込んだ値は手元に写す（全升目を回る繰り返しのため。CLAUDE.md）。
+  const base = world.baseNav, FREE = N_FREE, W = GRID_W;
   const stack = new Int32Array(n);
   const sizes: number[] = [];
   let id = 0;
   for (let k0 = 0; k0 < n; k0++) {
-    if (lab[k0] >= 0 || base[k0] !== N_FREE) continue;
+    if (lab[k0] >= 0 || base[k0] !== FREE) continue;
     let sp = 0, size = 0;
     stack[sp++] = k0;
     lab[k0] = id;
     while (sp) {
-      const k = stack[--sp], x = k % GRID_W;
+      const k = stack[--sp], x = k % W;
       size++;
-      if (x > 0 && lab[k - 1] < 0 && base[k - 1] === N_FREE) { lab[k - 1] = id; stack[sp++] = k - 1; }
-      if (x < GRID_W - 1 && lab[k + 1] < 0 && base[k + 1] === N_FREE) { lab[k + 1] = id; stack[sp++] = k + 1; }
-      if (k >= GRID_W && lab[k - GRID_W] < 0 && base[k - GRID_W] === N_FREE) { lab[k - GRID_W] = id; stack[sp++] = k - GRID_W; }
-      if (k + GRID_W < n && lab[k + GRID_W] < 0 && base[k + GRID_W] === N_FREE) { lab[k + GRID_W] = id; stack[sp++] = k + GRID_W; }
+      if (x > 0 && lab[k - 1] < 0 && base[k - 1] === FREE) { lab[k - 1] = id; stack[sp++] = k - 1; }
+      if (x < W - 1 && lab[k + 1] < 0 && base[k + 1] === FREE) { lab[k + 1] = id; stack[sp++] = k + 1; }
+      if (k >= W && lab[k - W] < 0 && base[k - W] === FREE) { lab[k - W] = id; stack[sp++] = k - W; }
+      if (k + W < n && lab[k + W] < 0 && base[k + W] === FREE) { lab[k + W] = id; stack[sp++] = k + W; }
     }
     sizes.push(size);
     id++;

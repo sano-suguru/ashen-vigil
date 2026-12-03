@@ -450,7 +450,12 @@ function roadOpen(g: Game, r: Resident): boolean {
   return false;
 }
 
-/** 足止めされた：渡れない所の手前（岸）まで経路を切り詰めて、そこで待つ。 */
+/**
+ * 足止めされた：渡れない所の手前（岸）まで経路を切り詰めて、そこで待つ。
+ * 陸のつながりは木や岩などの物でも切れるが（設計書 §31「住民も物をすり抜けない」）、物で切れて足止めされることはないとみて、
+ * 知らせは川のものだけにしている：最初の世界では集落と場所は物で切り離されず（tests/seeds/worldgen.test.ts）、
+ * 木は元の切り株にしか生え直さず、集落の輪の内や人の立つ所では生え直さない。
+ */
 function stopAtBank(g: Game, r: Resident): void {
   const t = r.trip!, w = g.world;
   t.stuck = g.clock.day;

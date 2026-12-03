@@ -23,7 +23,7 @@ for (const seed of seeds) {
   const g = new Game(seed);
   const still = new Map<Resident, { x: number; y: number; t: number; counted: boolean }>();
   const trips = new Map<Resident, Trip>();
-  let stuckR = 0, stuckT = 0, started = 0, ended = 0, bank = 0;
+  let stuckR = 0, stuckT = 0, started = 0, ended = 0, died = 0, changed = 0, bank = 0;
   const bankSeen = new WeakSet<Trip>();
   let lastDay = 1;
   let amount = g.world.props.reduce((n, p) => n + ((p.kind === 'tree' || p.kind === 'rock') ? p.amount : 0), 0);
@@ -32,11 +32,15 @@ for (const seed of seeds) {
     g.body.hp = g.body.maxHp;
     g.update(STEP, null);
     for (const r of g.residents) {
-      if (!r.alive) { still.delete(r); continue; }
+      if (!r.alive) {
+        still.delete(r);
+        if (trips.delete(r)) died++;
+        continue;
+      }
       const t = r.trip;
-      // 旅
+      // 旅：出た（旅を始めた人）・終えた（住みつく・着いて帰るなど、生きて旅を終えた）・死んだ・旅を変えた（旅の途中で別の旅に移った。出たには数え直さない）。
       const was = trips.get(r);
-      if (t && t !== was) { trips.set(r, t); started++; }
+      if (t && t !== was) { trips.set(r, t); if (was) changed++; else started++; }
       if (!t && was) { trips.delete(r); ended++; }
       if (t?.stuck != null && !bankSeen.has(t)) { bankSeen.add(t); bank++; }
       // 立ち往生：歩く姿のまま、1 より動かない時間。門の前で開けてもらうのを待つ間も入るが、2 秒ほどで終わる。
@@ -47,7 +51,6 @@ for (const seed of seeds) {
       s.t += STEP;
       if (s.t >= STUCK_SEC && !s.counted) { s.counted = true; if (t) stuckT++; else stuckR++; }
     }
-    for (const r of trips.keys()) if (!r.alive) trips.delete(r);
     if (g.clock.day !== lastDay) {
       lastDay = g.clock.day;
       // 夜明けに木が生え直すので、その日の減りだけを数える。
@@ -64,7 +67,7 @@ for (const seed of seeds) {
   const gu = Object.values(giveUps).reduce((a, b) => a + b, 0);
   const by = Object.entries(giveUps).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}${v}`).join(' ');
   const ms = Date.now() - t0;
-  console.log(`種 ${seed}: 諦め ${gu}（${by || 'なし'}）  住民の立ち往生 ${stuckR}  旅：出た ${started}・終えた ${ended}・川で足止め ${bank}・立ち往生 ${stuckT}  採った木と石 ${taken}  生きている ${g.residents.filter((r) => r.alive).length}人  ${ms}ms`);
-  add('諦め', gu); add('採伐の諦め', (giveUps.chop ?? 0) + (giveUps.mine ?? 0)); add('住民の立ち往生', stuckR); add('旅：出た', started); add('旅：終えた', ended); add('川で足止め', bank); add('旅人の立ち往生', stuckT); add('採った木と石', taken); add('ms', ms);
+  console.log(`種 ${seed}: 諦め ${gu}（${by || 'なし'}）  住民の立ち往生 ${stuckR}  旅：出た ${started}・終えた ${ended}・途中で死んだ ${died}・旅を変えた ${changed}・川で足止め ${bank}・立ち往生 ${stuckT}  採った木と石 ${taken}  生きている ${g.residents.filter((r) => r.alive).length}人  ${ms}ms`);
+  add('諦め', gu); add('採伐の諦め', (giveUps.chop ?? 0) + (giveUps.mine ?? 0)); add('住民の立ち往生', stuckR); add('旅：出た', started); add('旅：終えた', ended); add('旅：死んだ', died); add('旅：変えた', changed); add('川で足止め', bank); add('旅人の立ち往生', stuckT); add('採った木と石', taken); add('ms', ms);
 }
 console.log(`合計：${Object.entries(sum).map(([k, v]) => `${k} ${v}`).join('・')}`);

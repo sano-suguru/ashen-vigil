@@ -102,6 +102,14 @@ export const GIVE_UP_SEC = 12;
 /** 諦めた歩みの数（仕事の種類ごと。仕事のない歩みは「なし」）。数字を見る道具（tools/sim/walk.ts）のためだけに数え、ゲームは読まない。 */
 export const giveUps: Record<string, number> = {};
 
+/** walkTo が諦めた住民（仕事のない歩みで諦めたかを、呼ぶ側が知るため。tookGiveUp で読んで消す）。 */
+const gaveUp = new WeakSet<Resident>();
+
+/** 直前の walkTo が、近づけずに諦めたか（読んだら消す）。 */
+function tookGiveUp(r: Resident): boolean {
+  return gaveUp.delete(r);
+}
+
 /** 歩みの覚え（保存しない。読み込み直せば数え直す）。 */
 interface WalkMem {
   task: Task | null;
@@ -187,6 +195,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     if (m.t > GIVE_UP_SEC) {
       const kind = m.task?.kind ?? 'なし';
       giveUps[kind] = (giveUps[kind] ?? 0) + 1;
+      gaveUp.add(r);
       walkMem.delete(r);
       if (r.task === m.task) r.task = null;
       r.path = [];
@@ -638,8 +647,9 @@ function gatherTask(g: Game, r: Resident): boolean {
   return true;
 }
 
-/** 採りに行く木・岩を選ぶ時に、立つ所を確かめる数（近い順）。 */
-const GATHER_TRIES = 16;
+/** 立つ所のない木・岩（世界ごと、地面の版ごと。保存しない）。 */
+const noSpot = new WeakMap<object, Set<number>>();
+const noSpotVer = new WeakMap<object, number>();
 
 /** 木を切る・岩を割る時に、幹や岩の縁からどれだけ離れて立てるか（斧や鶴嘴が届く）。 */
 const GATHER_REACH = 12;
@@ -703,12 +713,16 @@ function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb', range
   });
   near.sort((a, b) => a.d - b.d);
   // 木と岩は、そばに立つ所があり、そこへ歩いて行ける物だけ（まわりを木に囲まれた木・木の輪の中の木は採れない）。
-  // 近い順に、決まった数だけ確かめる（深い森で、囲まれた木を延々と調べない）。
-  if (kind !== 'herb' && near.length > GATHER_TRIES) near.length = GATHER_TRIES;
+  // 立つ所のない物は地面の版ごとに覚え、深い森で、囲まれた木を何度も調べ直さない。
+  const w = g.world;
+  if (noSpotVer.get(w) !== w.baseVersion) { noSpotVer.set(w, w.baseVersion); noSpot.set(w, new Set()); }
+  const none = noSpot.get(w)!;
   for (const c of near) {
     if (kind === 'herb') return c.i;
+    if (none.has(c.i)) continue;
     const at = gatherSpot(g, c.i);
-    if (at && sameLand(g.world, r.x, r.y, at.x, at.y)) return c.i;
+    if (!at) { none.add(c.i); continue; }
+    if (sameLand(w, r.x, r.y, at.x, at.y)) return c.i;
   }
   return null;
 }
@@ -1461,6 +1475,11 @@ function watchDmg(g: Game, s: Settlement, r: Resident): number {
 const NIGHT_PATCH = 0.5;
 /** 継ぎはぎしている柵（住民ごと。保存しない）と、払いかけの木材。 */
 const patching = new WeakMap<Resident, { id: number; owed: number }>();
+/**
+ * 歩いて着けなかった柵（住民ごと・その夜だけ。保存しない）。家が柵に寄って建ち、柵の内側の立つ所が
+ * 建物と柵の間の小さな隙間になると着けない。同じ柵へ一晩じゅう向かい直さないよう、その夜は選ばない。
+ */
+const patchSkip = new WeakMap<Resident, { day: number; ids: Set<number> }>();
 
 /**
  * 夜番の大工が、傷んだ柵・門を内側から少しずつ直す（§36）。木材を使う。壊れ切った物は直さず、近くに敵がいる間は直さない。
@@ -1470,6 +1489,8 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
   if (s.stock.wood < 1) return false;
   const ok = (b: Building | undefined): b is Building => !!b && b.sid === s.id && isWall(b.type) && b.progress >= 1 && !b.broken && b.hp < b.maxHp
     && !g.undead.some((u) => u.deadT <= 0 && u.burnT <= 0 && Math.abs(u.x - b.x) < 60 && dist(u.x, u.y, b.x, b.y) < 60);
+  let skip = patchSkip.get(r);
+  if (!skip || skip.day !== g.clock.day) { skip = { day: g.clock.day, ids: new Set() }; patchSkip.set(r, skip); }
   let m = patching.get(r);
   let b = m ? g.building(m.id) : undefined;
   if (!ok(b)) {
@@ -1477,7 +1498,7 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
     b = undefined;
     let bd = Infinity;
     for (const o of g.bOf(s)) {
-      if (!ok(o)) continue;
+      if (!ok(o) || skip.ids.has(o.id)) continue;
       const d = dist(o.x, o.y, post.x, post.y);
       if (d < bd) { bd = d; b = o; }
     }
@@ -1489,7 +1510,12 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
   // 柵の内側に立つ。
   const ox = b.x - s.x, oy = b.y - s.y, l = Math.hypot(ox, oy) || 1;
   const spot = standPoint(g, b.x - (ox / l) * 14, b.y - (oy / l) * 14);
-  if (!walkToSpot(g, r, spot.x, spot.y, dt, 6)) return true;
+  tookGiveUp(r);
+  if (!walkToSpot(g, r, spot.x, spot.y, dt, 6)) {
+    // 近づけずに諦めたら、その夜はこの柵を選ばない。
+    if (tookGiveUp(r)) { skip.ids.add(b.id); patching.delete(r); }
+    return true;
+  }
   r.state = 'work';
   r.moving = false;
   r.anim += dt * 3;
