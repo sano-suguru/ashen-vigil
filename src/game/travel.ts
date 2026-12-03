@@ -454,7 +454,7 @@ function roadOpen(g: Game, r: Resident): boolean {
 function stopAtBank(g: Game, r: Resident): void {
   const t = r.trip!, w = g.world;
   t.stuck = g.clock.day;
-  const cut = r.path.findIndex((k) => w.baseNav[k] !== 0 && w.propCell[k] < 0);
+  const cut = r.path.findIndex((k) => w.baseNav[k] !== 0);
   if (cut >= 0) r.path = r.path.slice(0, cut);
   else r.path = [];
   const dest = t.to >= 0 ? g.settlement(t.to)?.name ?? '行き先' : '行き先';

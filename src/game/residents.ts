@@ -3,7 +3,7 @@ import type { Game, Strike } from './game';
 import type { Resident, Task, TaskKind, Building, Resource, Settlement } from './types';
 import type { Job } from '../art/kinds';
 import { dist, angleDiff } from '../core/math';
-import { findPath, cellCenter, residentPassable, standCell, wallBetween as wallBetween_ } from '../world/nav';
+import { findPath, cellCenter, residentPassable, standCell, sameLand, wallBetween as wallBetween_ } from '../world/nav';
 /** 見張りが毎コマ近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
 import * as Gate from './gate';
@@ -15,7 +15,8 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, strikeWith } from './undead';
-import { RING_R, OLD_AGE_MIN, OLD_AGE_MAX } from './constants';
+import { RING_R, OLD_AGE_MIN, OLD_AGE_MAX, CELL } from './constants';
+import { footprint } from './footprint';
 import { ringLv, ringR, wallLv } from './ring';
 import * as Village from './village';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
@@ -98,6 +99,9 @@ function keepPath(g: Game, pathFor: string | undefined, x: number, y: number, d:
 /** これだけの秒数、行き先へ近づけなければ、その仕事を諦める（設計書 §31）。 */
 export const GIVE_UP_SEC = 12;
 
+/** 諦めた歩みの数（仕事の種類ごと。仕事のない歩みは「なし」）。数字を見る道具（tools/sim/walk.ts）のためだけに数え、ゲームは読まない。 */
+export const giveUps: Record<string, number> = {};
+
 /** 歩みの覚え（保存しない。読み込み直せば数え直す）。 */
 interface WalkMem {
   task: Task | null;
@@ -118,8 +122,8 @@ const walkMem = new WeakMap<Resident, WalkMem>();
  * そばに立てる所がなければ (x, y) のまま（歩いても着けず、時間切れで諦める）。設計書 §31。
  */
 export function standPoint(g: Game, x: number, y: number): { x: number; y: number } {
-  if (canStand(g, x, y)) return { x, y };
   const k = standCell(g.world, x, y);
+  if (k === g.world.cellOf(x, y)) return { x, y };
   return k >= 0 ? cellCenter(k) : { x, y };
 }
 
@@ -181,6 +185,8 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   } else {
     m.t += dt;
     if (m.t > GIVE_UP_SEC) {
+      const kind = m.task?.kind ?? 'なし';
+      giveUps[kind] = (giveUps[kind] ?? 0) + 1;
       walkMem.delete(r);
       if (r.task === m.task) r.task = null;
       r.path = [];
@@ -627,8 +633,32 @@ function gatherTask(g: Game, r: Resident): boolean {
   const idx = nearestProp(g, r, kind) ?? nearestProp(g, r, kind === 'rock' ? 'tree' : 'rock');
   if (idx == null) return false;
   const p = g.world.props[idx];
-  setTask(g, r, p.kind === 'rock' ? 'mine' : 'chop', p.x, p.y + 6, idx);
+  const at = gatherSpot(g, idx)!;
+  setTask(g, r, p.kind === 'rock' ? 'mine' : 'chop', at.x, at.y, idx);
   return true;
+}
+
+/** 木を切る・岩を割る時に、幹や岩の縁からどれだけ離れて立てるか（斧や鶴嘴が届く）。 */
+const GATHER_REACH = 12;
+
+/**
+ * 木・岩を採る時に立つ所：幹・岩のそばの、人の立てる所。ふつうは手前（南）に立ち、手前が塞がっていれば
+ * 幹のまわりで一番近い立てる升目の真ん中。木は誰もすり抜けないので、混んだ林の奥で、まわりを木に囲まれた木は
+ * 立つ所がなく null（採りに行かない。設計書 §31「絵と升目」）。
+ */
+export function gatherSpot(g: Game, i: number): { x: number; y: number } | null {
+  const w = g.world, p = w.props[i];
+  const f = p.kind === 'rock' ? footprint(`rock:${p.variant}`) : null;
+  const reach = Math.max(p.r, f ? f.reach : 0) + GATHER_REACH;
+  const front = { x: p.x, y: p.y + 6 };
+  for (const q of [front, p]) {
+    const k = standCell(w, q.x, q.y);
+    if (k < 0) continue;
+    if (k === w.cellOf(q.x, q.y)) return { x: q.x, y: q.y };
+    const c = cellCenter(k);
+    if (dist(c.x, c.y, p.x, p.y) <= reach) return c;
+  }
+  return null;
 }
 
 /** 浄化した場所から資材を回収する（木と石。鉄は主人公と NPC の騎士だけが持ち帰る）。 */
@@ -658,17 +688,24 @@ function salvageTask(g: Game, r: Resident): boolean {
 function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb', range = WORK_RANGE): number | null {
   const home = sOf(g, r)!;
   const taken = new Set(g.rOf(home).filter((o) => o !== r && (o.task?.kind === 'chop' || o.task?.kind === 'mine')).map((o) => o.task!.targetId));
-  let best: number | null = null, bd = range;
   const { x: vx, y: vy } = home;
+  const near: { i: number; d: number }[] = [];
   g.world.props.forEach((p, i) => {
     if (p.kind !== kind || p.amount <= 0 || p.hidden || taken.has(i)) return;
     if (Math.abs(p.x - vx) > range || Math.abs(p.y - vy) > range) return;
     // 墓所や廃村には近づかない。
     if (g.world.sites.some((s) => altarUp(g, s) && dist(p.x, p.y, s.x, s.y) < s.r + 60)) return;
     const d = dist(p.x, p.y, vx, vy);
-    if (d < bd) { bd = d; best = i; }
+    if (d < range) near.push({ i, d });
   });
-  return best;
+  near.sort((a, b) => a.d - b.d);
+  // 木と岩は、そばに立つ所があり、そこへ歩いて行ける物だけ（まわりを木に囲まれた木・木の輪の中の木は採れない）。
+  for (const c of near) {
+    if (kind === 'herb') return c.i;
+    const at = gatherSpot(g, c.i);
+    if (at && sameLand(g.world, r.x, r.y, at.x, at.y)) return c.i;
+  }
+  return null;
 }
 
 function pickAnimal(g: Game, r: Resident) {
@@ -811,7 +848,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
       const an = g.animals.find((a) => a.id === t.targetId);
       if (!an) { r.task = null; return; }
       if (an.state === 'down') {
-        if (walkTo(g, r, an.x, an.y, dt, 6)) {
+        // 倒れた獲物が木の幹や水際に掛かっていれば、そばの立てる所まで歩いて拾う（設計書 §31）。
+        if (walkToSpot(g, r, an.x, an.y, dt, 6)) {
           const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt') * yieldMul(r, 'hunt'));
           Events.first(g, r, 'hunt', '初めて、自分の矢で獲物を仕留めた。');
           g.animals = g.animals.filter((a) => a !== an);
@@ -1875,11 +1913,20 @@ export function lastDays(g: Game): void {
   }
 }
 
+/** 丸（幹）の升目のどれかに、建物・柵が建っているか。 */
+function underBuilding(g: Game, x: number, y: number, r: number): boolean {
+  const w = g.world;
+  for (let yy = y - r; yy <= y + r; yy += CELL / 2)
+    for (let xx = x - r; xx <= x + r; xx += CELL / 2) if (w.navOwner[w.cellOf(xx, yy)] >= 0) return true;
+  return false;
+}
+
 function regrowTrees(g: Game): void {
   let changed = false;
   g.world.props.forEach((p) => {
     if (p.kind === 'herb' && p.amount <= 0 && g.rng.chance(0.12)) p.amount = 2;
-    if (p.kind === 'stump' && !p.hidden && g.rng.chance(0.05)) {
+    // 切り株の上に建物が建っていれば生えない（幹が建物や柵の中に立ち、戸口や通り道を塞がないように）。
+    if (p.kind === 'stump' && !p.hidden && g.rng.chance(0.05) && !underBuilding(g, p.x, p.y, p.r)) {
       p.kind = 'tree';
       p.amount = 3;
       p.variant = g.rng.int(0, 4);

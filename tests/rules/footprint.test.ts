@@ -106,7 +106,7 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵と升目
     expect(far, '丸の外にも建物の形がある').toBeGreaterThan(20);
   });
 
-  test('木は今までどおり幹の丸だけ、岩は丸に加えて大岩の形も塞ぐ。住民は木と岩の間をすり抜ける', () => {
+  test('木は今までどおり幹の丸だけ、岩は丸に加えて大岩の形も塞ぐ。住民も木と岩をすり抜けない', () => {
     const g = newGame();
     const w = g.world;
     const at = clearField(g);
@@ -122,7 +122,7 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵と升目
         if (!overTall('rock:3', at.x, at.y, rot, k)) continue;
         tall++;
         expect(w.baseNav[k]).toBe(N_BLOCK);
-        expect(residentPassable(w, k), '住民はすり抜ける').toBe(true);
+        expect(residentPassable(w, k), '住民もすり抜けない').toBe(false);
       }
     expect(tall).toBeGreaterThan(0);
     // 岩を採り尽くして取り除くと、形の分も通れるようになる。

@@ -5,8 +5,9 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
 import { GRID_W, GRID_H, CELL, RAID_RANGE } from '../../src/game/constants';
-import { findPath, residentPassable, cellCenter, FlowField, N_BUILDING, N_BLOCK, N_WALL, N_GATE, sameLand } from '../../src/world/nav';
+import { findPath, residentPassable, cellCenter, standCell, FlowField, N_BUILDING, N_BLOCK, N_WALL, N_GATE, sameLand } from '../../src/world/nav';
 import * as Residents from '../../src/game/residents';
+import * as Village from '../../src/game/village';
 import { newGame, teleport, toDay, standSpot, adultOf, STEP } from '../helpers/game';
 
 /** (gx, gy) の格子から右下へ探して、住民が通れる格子。 */
@@ -183,5 +184,56 @@ describe('陸のつながり', () => {
     const t = performance.now();
     expect(findPath(w, sx, sy, cx, cy, -1, 400000)).toBeNull();
     expect(performance.now() - t).toBeLessThan(50);
+  });
+
+  /** 集落から離れた所に、物も水もない平らな所を作り、そのまわりに木の輪を立てる（輪の中は木で囲まれた空き地）。 */
+  function grove(g: Game, rr: number): { cx: number; cy: number; ring: number[] } {
+    const w = g.world;
+    const cx = g.home.x + 900, cy = g.home.y;
+    for (const p of w.props) if (Math.hypot(p.x - cx, p.y - cy) < rr + 140) p.hidden = true;
+    for (let y = cy - rr - 60; y <= cy + rr + 60; y += CELL / 2)
+      for (let x = cx - rr - 60; x <= cx + rr + 60; x += CELL / 2) w.ground[w.cellOf(x, y)] = 0;
+    const ring: number[] = [];
+    for (let a = 0; a < Math.PI * 2; a += 5 / rr) {
+      w.props.push({ kind: 'tree', variant: 0, x: cx + Math.cos(a) * rr, y: cy + Math.sin(a) * rr, r: 4, amount: 3 });
+      ring.push(w.props.length - 1);
+    }
+    w.rebuildBaseNav();
+    Village.rebuildNav(g);
+    return { cx, cy, ring };
+  }
+
+  test('木の輪に囲まれた空き地へは、歩いて行けない（物も陸を切る）。木を一本切れば行ける', () => {
+    // 以前は、陸のつながりで木や岩を通れる物と数え、住民の道も木をすり抜けていた。
+    const g = newGame();
+    const w = g.world;
+    const { cx, cy, ring } = grove(g, 60);
+    const sx = g.home.gates[0].x + 60, sy = g.home.gates[0].y;
+    expect(sameLand(w, sx, sy, cx, cy)).toBe(false);
+    expect(findPath(w, sx, sy, cx, cy, -1, 400000)).toBeNull();
+    // 輪の外は同じ陸。
+    expect(sameLand(w, sx, sy, cx + 120, cy)).toBe(true);
+    // 西の木を何本か切る（取り除く）と、道ができる。
+    for (const i of ring.filter((i) => w.props[i].x < cx - 50)) { w.props[i].amount = 0; w.clearProp(i); }
+    expect(sameLand(w, sx, sy, cx, cy)).toBe(true);
+    expect(findPath(w, sx, sy, cx, cy, -1, 400000)).not.toBeNull();
+  });
+
+  test('木の幹の間の小さな隙間は、立つ所にも陸の代わりにも選ばない', () => {
+    const g = newGame();
+    const w = g.world;
+    // 小さな木の輪（中の空き地は数升）。
+    const { cx, cy } = grove(g, 14);
+    const inner = w.cellOf(cx, cy);
+    expect(w.baseNav[inner]).toBe(0);
+    expect(residentPassable(w, inner)).toBe(true);
+    // 隙間を指しても、立つ所は輪の外になる。
+    const k = standCell(w, cx, cy);
+    expect(k).toBeGreaterThanOrEqual(0);
+    const c = cellCenter(k);
+    expect(Math.hypot(c.x - cx, c.y - cy), '輪の外').toBeGreaterThan(14);
+    // 木の上の点の陸は、隙間ではなく外の陸で見る。
+    const sx = g.home.gates[0].x + 60, sy = g.home.gates[0].y;
+    expect(sameLand(w, sx, sy, cx + 14, cy)).toBe(true);
   });
 });

@@ -69,38 +69,50 @@ export function friendlyPassable(v: number): boolean {
   return v === N_FREE;
 }
 
-/** 住民が通れるか。木や岩の間はすり抜ける。 */
 // ---- 陸のつながり ----
-// 水・崖・世界の端で切られた陸の塊に番号を振る（建物は数えない。建物は通れない所を増やすだけなので、
-// 塊が違えば、建物がどうであっても行けない）。届かない所への道探しが地図全体をなめて重くならないように。
+// 水・崖・世界の端・物（木・岩・廃墟など）で切られた陸の塊に番号を振る（建物は数えない。建物は通れない所を
+// 増やすだけなので、塊が違えば、建物がどうであっても行けない）。届かない所への道探しが地図全体をなめて重くならないように。
+// 物も、住民・主人公・獣・アンデッドの誰もすり抜けないので、塊を切る（設計書 §31「絵と升目」）。
 let landOf: Int32Array | null = null;
+/** 塊ごとの升目の数。 */
+let landSize: Int32Array | null = null;
 let landWorld: World | null = null, landVer = -1;
+/** これより小さな塊は「木の幹の間の小さな隙間」とみなし、立つ所に選ばない（入っても出られない）。 */
+const POCKET = 16;
 
 function landLabels(world: World): Int32Array {
   if (landOf && landWorld === world && landVer === world.baseVersion) return landOf;
   const n = GRID_W * GRID_H;
   const lab = landOf && landOf.length === n ? landOf : new Int32Array(n);
   lab.fill(-1);
-  const open = (k: number) => world.baseNav[k] === N_FREE || (world.baseNav[k] === N_BLOCK && world.propCell[k] >= 0);
+  const base = world.baseNav;
   const stack = new Int32Array(n);
+  const sizes: number[] = [];
   let id = 0;
   for (let k0 = 0; k0 < n; k0++) {
-    if (lab[k0] >= 0 || !open(k0)) continue;
-    let sp = 0;
+    if (lab[k0] >= 0 || base[k0] !== N_FREE) continue;
+    let sp = 0, size = 0;
     stack[sp++] = k0;
     lab[k0] = id;
     while (sp) {
       const k = stack[--sp], x = k % GRID_W;
-      for (const j of [x > 0 ? k - 1 : -1, x < GRID_W - 1 ? k + 1 : -1, k - GRID_W, k + GRID_W]) {
-        if (j < 0 || j >= n || lab[j] >= 0 || !open(j)) continue;
-        lab[j] = id;
-        stack[sp++] = j;
-      }
+      size++;
+      if (x > 0 && lab[k - 1] < 0 && base[k - 1] === N_FREE) { lab[k - 1] = id; stack[sp++] = k - 1; }
+      if (x < GRID_W - 1 && lab[k + 1] < 0 && base[k + 1] === N_FREE) { lab[k + 1] = id; stack[sp++] = k + 1; }
+      if (k >= GRID_W && lab[k - GRID_W] < 0 && base[k - GRID_W] === N_FREE) { lab[k - GRID_W] = id; stack[sp++] = k - GRID_W; }
+      if (k + GRID_W < n && lab[k + GRID_W] < 0 && base[k + GRID_W] === N_FREE) { lab[k + GRID_W] = id; stack[sp++] = k + GRID_W; }
     }
+    sizes.push(size);
     id++;
   }
-  landOf = lab; landWorld = world; landVer = world.baseVersion;
+  landOf = lab; landSize = Int32Array.from(sizes); landWorld = world; landVer = world.baseVersion;
   return lab;
+}
+
+/** 升目が、物の間の小さな隙間（入れば出られない）か。 */
+function inPocket(world: World, k: number): boolean {
+  const l = landLabels(world)[k];
+  return l >= 0 && landSize![l] < POCKET;
 }
 
 /** 二つの地点が同じ陸の塊にあるか（どちらかが塊の外、たとえば水の上なら、近くの陸で見る）。 */
@@ -109,6 +121,7 @@ export function sameLand(world: World, x0: number, y0: number, x1: number, y1: n
   const at = (x: number, y: number): number => {
     const k = world.cellOf(x, y);
     if (lab[k] >= 0) return lab[k];
+    // 近くの陸で見る。物の間の小さな隙間は、その近くの広い陸の代わりにしない。
     const gx = k % GRID_W, gy = (k / GRID_W) | 0;
     for (let r = 1; r < 8; r++)
       for (let dy = -r; dy <= r; dy++)
@@ -116,7 +129,7 @@ export function sameLand(world: World, x0: number, y0: number, x1: number, y1: n
           const xx = gx + dx, yy = gy + dy;
           if (xx < 0 || yy < 0 || xx >= GRID_W || yy >= GRID_H) continue;
           const v = lab[xx + yy * GRID_W];
-          if (v >= 0) return v;
+          if (v >= 0 && landSize![v] >= POCKET) return v;
         }
     return -1;
   };
@@ -143,10 +156,12 @@ export function wallBetween(world: World, x0: number, y0: number, x1: number, y1
   return false;
 }
 
-/** 住民がいま立てる・踏み込めるか。閉じた門は通れない（突き当たれば開けてもらえる。game/gate.ts）。 */
+/**
+ * 住民がいま立てる・踏み込めるか。主人公と同じく、建物・柵・閉じた門・木・岩・廃墟などの物は通れない
+ * （閉じた門は突き当たれば開けてもらえる。game/gate.ts。設計書 §31「絵と升目」）。
+ */
 export function residentPassable(world: World, k: number): boolean {
-  const v = world.nav[k];
-  return v === N_FREE || (v === N_BLOCK && world.propCell[k] >= 0 && world.navOwner[k] < 0);
+  return world.nav[k] === N_FREE;
 }
 
 /** 住民の道を引く時に通れるとみなすか。閉じた門も通れるとみなす（着けば見張りが開けて通すので、道は開け閉めに関わらない）。 */
@@ -167,7 +182,8 @@ let curStamp = 1;
  */
 export function standCell(world: World, tx: number, ty: number, allowOwner = -1): number {
   const goal = world.cellOf(tx, ty);
-  const ok = (k: number) => residentPassable(world, k) || (allowOwner >= 0 && world.navOwner[k] === allowOwner);
+  // 木の幹の間の小さな隙間は、立てても出入りできないので選ばない。
+  const ok = (k: number) => (residentPassable(world, k) && !inPocket(world, k)) || (allowOwner >= 0 && world.navOwner[k] === allowOwner);
   if (ok(goal)) return goal;
   let best = -1, bd = 1e9;
   const gx0 = goal % GRID_W, gy0 = (goal / GRID_W) | 0;

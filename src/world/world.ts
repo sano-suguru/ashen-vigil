@@ -130,7 +130,7 @@ export class World {
   readonly nav: Uint8Array;
   /** 格子ごとの建物 ID（-1 はなし）。 */
   readonly navOwner: Int32Array;
-  /** 格子ごとの物の番号（-1 はなし）。 */
+  /** 格子ごとの、その升目を塞いでいる物の番号（-1 はなし）。物を取り除いた時に、その物の升目だけを開け直すのに使う。 */
   readonly propCell: Int32Array;
   /** 建物の配置が変わるたびに増える。 */
   navVersion = 0;
@@ -1312,6 +1312,9 @@ export class World {
       return false;
     };
     const tree = (x: number, y: number, variant: number) => addProp({ kind: 'tree', variant, x, y, r: 4, amount: 3 });
+    // 場所のまわりの木は、場所へ入る道の上には生えない（幹は誰もすり抜けないので、道を塞ぐ。設計書 §31「絵と升目」）。
+    // くじは呼ぶ側で引き終えているので、生やさなくてもくじの並びは変わらない。
+    const siteTree = (x: number, y: number, variant: number) => { if (!onRoad(x, y, 14)) tree(x, y, variant); };
     const ring = (s: Site, n: number, d0: number, d1: number, f: (x: number, y: number, i: number) => void) => {
       for (let i = 0; i < n; i++) {
         const a = rng.range(0, Math.PI * 2), d = rng.range(s.r * d0, s.r * d1);
@@ -1321,7 +1324,7 @@ export class World {
     // 場所の中身。
     for (const s of this.sites) {
       const b = s.biome ?? B_FARM;
-      if (s.kind === 'graveyard') this.graveContents(rng, s, b as Biome, addProp, tree);
+      if (s.kind === 'graveyard') this.graveContents(rng, s, b as Biome, addProp, siteTree);
       else if (s.kind === 'ruin') {
         // 町の跡：骨組み（town.ts）のとおりに、目印・聖堂の跡・通りに沿った崩れた家を置く。
         const tw = this.history.towns.find((t) => t.id === s.town);
@@ -1339,25 +1342,25 @@ export class World {
             const a = entry + Math.PI + rng.range(-1.2, 1.2), d = s.r * rng.range(1.0, 1.15);
             const grove = growCluster(rng, s.x + Math.cos(a) * d, s.y + Math.sin(a) * d, { step: 22, p0: 0.8, decay: 0.55, gens: 3, branch: 2, max: 5 }, (x, y) =>
               dist(x, y, s.x, s.y) > s.r * 0.88 && !plan.streets.some((st) => segDistance(x, y, st) < 30) && dist(x, y, plan.mark.x, plan.mark.y) >= 60);
-            for (const p of grove) tree(p.x, p.y, b === B_ASH ? 7 : rng.int(5, 6));
+            for (const p of grove) siteTree(p.x, p.y, b === B_ASH ? 7 : rng.int(5, 6));
           }
           for (const l of plan.lots) {
             if (l.house || !rng.chance(0.4)) continue;
             const x = l.x - Math.cos(l.door) * 26 + rng.range(-8, 8), y = l.y - Math.sin(l.door) * 26 + rng.range(-8, 8);
-            tree(x, y, b === B_ASH ? 7 : rng.int(5, 7));
+            siteTree(x, y, b === B_ASH ? 7 : rng.int(5, 7));
           }
           continue;
         }
-        ring(s, 6, 0.4, 1.2, (x, y) => tree(x, y, b === B_ASH ? 7 : rng.int(5, 6)));
+        ring(s, 6, 0.4, 1.2, (x, y) => siteTree(x, y, b === B_ASH ? 7 : rng.int(5, 6)));
       } else {
         // 特別な場所・歴史の場所：中心に目印。
         const v = LANDMARKS.indexOf(s.special!);
         const big = s.special === 'giant' || s.special === 'quarry' || s.special === 'swords' ? 43 : s.special === 'bridge' ? 0 : 30;
         addProp({ kind: 'landmark', variant: v, x: s.x, y: s.y, r: big, amount: 0 });
         if (s.special === 'swords') ring(s, 26, 0.2, 0.95, (x, y) => { if (dist(x, y, s.altarX, s.altarY) > 30 && dist(x, y, s.x, s.y) > 34) addProp({ kind: 'wreck', variant: rng.int(0, 2), x, y, r: 0, amount: 0 }); });
-        else if (s.special === 'origin') ring(s, 10, 0.5, 1.1, (x, y) => tree(x, y, rng.int(5, 6)));
+        else if (s.special === 'origin') ring(s, 10, 0.5, 1.1, (x, y) => siteTree(x, y, rng.int(5, 6)));
         else if (s.special === 'knightgrave') ring(s, 8, 0.4, 0.8, (x, y) => { if (dist(x, y, s.altarX, s.altarY) > 26 && dist(x, y, s.x, s.y) > 26) addProp({ kind: 'gravestone', variant: rng.int(0, 3), x, y, r: 3, amount: 0 }); });
-        else if (s.special !== 'bridge') ring(s, 5, 0.6, 1.2, (x, y) => tree(x, y, b === B_ASH ? 7 : rng.int(5, 6)));
+        else if (s.special !== 'bridge') ring(s, 5, 0.6, 1.2, (x, y) => siteTree(x, y, b === B_ASH ? 7 : rng.int(5, 6)));
       }
     }
     const nearSite = (x: number, y: number, m: number) => this.sites.some((s) => Math.abs(x - s.x) < s.r + m && dist(x, y, s.x, s.y) < s.r + m);
@@ -1591,10 +1594,10 @@ export class World {
     this.props.forEach((p, i) => {
       if (p.r <= 0 || p.hidden) return;
       if ((p.kind === 'tree' || p.kind === 'rock') && p.amount <= 0) return;
-      // 崖は住民もすり抜けられない（木や岩とは違い、物の番号を付けない）。
+      // 崖は取り除けないので、物の番号を付けない（重なった木を取っても、崖の升目は開かない）。
       const solid = p.kind === 'cliff';
       const mark = (k: number) => {
-        // 崖・水など、もう住民も通れない升目には物の番号を付けない（付けると住民がすり抜け、物を取ると穴が開く）。
+        // 崖・水など、ほかの理由でも塞がっている升目には物の番号を付けない（付けると、物を取った時に穴が開く）。
         if (solid) this.propCell[k] = -1;
         else if (this.baseNav[k] !== N_BLOCK || this.propCell[k] >= 0) this.propCell[k] = i;
         this.baseNav[k] = N_BLOCK;
@@ -1615,7 +1618,7 @@ export class World {
     for (const s of this.sites) this.blockAltar(s);
   }
 
-  /** 場所の祭壇（壊した後も台は残る）。住民もすり抜けない（物の番号を外す）。 */
+  /** 場所の祭壇（壊した後も台は残る）。重なった物を取っても開かないよう、物の番号を外す。 */
   private blockAltar(s: Site): void {
     eachFootCell(footprint('altar:0')!, s.altarX, s.altarY, 0, (k) => {
       this.baseNav[k] = N_BLOCK;
