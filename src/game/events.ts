@@ -159,14 +159,25 @@ export function hide(g: Game, r: Resident, byHero: boolean): void {
   }
 }
 
+/**
+ * 家 homeId の屋根の下で夜を明かしたか。住民は、旅の途中でも、夜に守りに立つ務め（騎士・見張り）でもなければ家で眠る。
+ * 主人公は、その家に自分で籠もった時だけ（自分の家でなくても。騎士の主人公は夜は籠もらず守りに立つ）。
+ * 移る所は目に見えないので、自分で選んで同じ屋根の下にいた時だけおそれがあるようにする。時が流れる間、主人公は家に籠もって死なない（flow.ts）。
+ */
+function sharedRoof(g: Game, o: Resident, homeId: number): boolean {
+  if (o.id === g.heroRid) return !g.flowing && g.body.inside === homeId;
+  return o.homeId === homeId && !o.trip && o.job !== 'knight' && o.job !== 'watchman';
+}
+
 /** 夜明け：匿われた感染者は、同じ家の誰かに移すことがある。外の小屋の者は、夜に襲われることがある（数字の夜）。 */
 export function onDawn(g: Game): void {
   for (const r of g.residents) {
     if (!r.alive) continue;
     if (r.infectedDay == null) { r.exiled = undefined; r.hidden = undefined; continue; }
     if (r.hidden && r.homeId != null) {
-      // 時が流れる間、主人公は家に籠もって死なない（flow.ts）。
-      const mates = g.residents.filter((o) => o.alive && o !== r && o.homeId === r.homeId && o.infectedDay == null && !(g.flowing && o.id === g.heroRid));
+      // 移るのは、同じ屋根の下で夜を明かした人だけ（sharedRoof）。
+      const homeId = r.homeId;
+      const mates = g.residents.filter((o) => o.alive && o !== r && o.infectedDay == null && sharedRoof(g, o, homeId));
       const rng = new Rng((g.world.seed ^ r.id * 131) + g.clock.day);
       if (mates.length && rng.chance(0.15)) {
         const o = mates[rng.int(0, mates.length - 1)];

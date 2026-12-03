@@ -9,6 +9,7 @@ import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
 import * as Flow from '../../src/game/flow';
 import { noRaids, toDay, jumpToDawn, run } from '../helpers/game';
+import { inRing } from '../../src/game/settlement';
 
 function commoner(birth: 'farmer' | 'apprentice' = 'farmer'): Game {
   const g = new Game(12345, undefined, { birth });
@@ -118,6 +119,78 @@ describe('感染した家族を匿うか（§26 K2）', () => {
     }
     expect(spread).toBe(true);
     void s;
+  });
+
+  test('匿われた感染者から移るのは、同じ屋根の下で夜を明かした人だけ。家に籠もらない主人公や旅の途中の人には移らない', () => {
+    const g = commoner();
+    const hero = Hero.heroOf(g)!;
+    const s = g.settlement(hero.sid)!;
+    const m = livingParent(g);
+    Funeral.infect(g, m);
+    m.hidden = true;
+    // 主人公とだけ同じ家にする（ほかの人に移って、主人公が選ばれないことがないように）。
+    for (const o of g.residents) if (o !== m && o !== hero && o.homeId === m.homeId) o.homeId = -1;
+    hero.homeId = m.homeId;
+    const dawns = (n: number): boolean => {
+      for (let d = 0; d < n; d++) {
+        g.clock.day++;
+        Events.onDawn(g);
+        m.infectedDay = g.clock.day;
+        if (hero.infectedDay != null) return true;
+      }
+      return false;
+    };
+    // 家から遠い：何十日たっても移らない。
+    g.body.x = s.x + 2000; g.body.y = s.y;
+    expect(inRing(s, g.body.x, g.body.y)).toBe(false);
+    expect(dawns(60)).toBe(false);
+    // 旅の途中の住民にも移らない。
+    const mate = g.makeResident(s.id, 'm', 30, 'farmer', 'born', s.x, s.y);
+    mate.homeId = m.homeId;
+    mate.trip = { kind: 'peddler', from: s.id, to: -1, tx: s.x + 2000, ty: s.y } as Resident['trip'];
+    expect(dawns(60) || mate.infectedDay != null).toBe(false);
+    // 自分の集落の中にいても、家に籠もらなければ移らない（夜も籠もらず守りに立つ騎士の主人公と同じ形）。
+    g.body.x = s.x; g.body.y = s.y;
+    expect(inRing(s, g.body.x, g.body.y)).toBe(true);
+    expect(dawns(60)).toBe(false);
+    // 時が流れる間は、家に籠もっていても移らない（flow.ts）。
+    g.body.inside = hero.homeId;
+    g.flowing = {} as Game['flowing'];
+    expect(dawns(60)).toBe(false);
+    g.flowing = null;
+    // 家に籠もって夜を明かせば、いずれ移る。
+    expect(dawns(60)).toBe(true);
+  });
+
+  test('よその家でも、匿われた感染者と同じ屋根の下に籠もれば移る。夜に守りに立つ見張りと騎士には移らない', () => {
+    const g = commoner();
+    const hero = Hero.heroOf(g)!;
+    const s = g.settlement(hero.sid)!;
+    const sick = g.makeResident(s.id, 'f', 40, 'farmer', 'born', s.x, s.y);
+    const other = g.buildings.find((b) => b.sid === s.id && b.type === 'house' && b.id !== hero.homeId)!;
+    sick.homeId = other.id;
+    for (const o of g.residents) if (o !== sick && o !== hero && o.homeId === other.id) o.homeId = -1;
+    Funeral.infect(g, sick);
+    sick.hidden = true;
+    const watch = g.makeResident(s.id, 'm', 30, 'watchman', 'born', s.x, s.y);
+    const knight = g.makeResident(s.id, 'm', 30, 'knight', 'born', s.x, s.y);
+    watch.homeId = knight.homeId = other.id;
+    const dawns = (n: number): boolean => {
+      for (let d = 0; d < n; d++) {
+        g.clock.day++;
+        Events.onDawn(g);
+        sick.infectedDay = g.clock.day;
+        if (hero.infectedDay != null) return true;
+      }
+      return false;
+    };
+    // 見張りと騎士しかいない家：何十日たっても移らない（主人公は自分の家にいる）。
+    expect(hero.homeId).not.toBe(other.id);
+    expect(dawns(60)).toBe(false);
+    expect(watch.infectedDay ?? knight.infectedDay).toBeUndefined();
+    // 主人公がその家に籠もれば、いずれ移る。
+    g.body.inside = other.id;
+    expect(dawns(60)).toBe(true);
   });
 });
 
