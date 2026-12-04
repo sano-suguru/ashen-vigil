@@ -218,6 +218,8 @@ if (view === 'stack') {
   for (const [lab, aim] of [['low', -1], ['high', 1]]) for (let f = 0; f < 4; f++) extra.push(['attack', f, { label: lab, aim }]);
   // 手当て・深手・包帯（§40）。
   for (let f = 0; f < 4; f++) extra.push(['work', f, { label: 'tend', hold: 'tend' }]);
+  // 矢を作る（小刀で矢柄を削る）。
+  for (let f = 0; f < 4; f++) extra.push(['work', f, { label: 'knife', hold: 'knife' }]);
   extra.push(['idle', 0, { label: 'stand' }]);
   extra.push(['idle', 0, { label: 'hurt', mark: { hurt: true } }]);
   for (let f = 0; f < 4; f++) extra.push(['walk', f, { label: 'hurt', mark: { hurt: true } }]);
