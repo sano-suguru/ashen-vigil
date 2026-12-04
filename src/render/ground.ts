@@ -7,14 +7,17 @@ import { B_ASH } from '../world/terrain';
 
 export const CHUNK = 256;
 
-/** 穢れの黒い地面が、縁から内へこれだけ入ると濃くなりきる。 */
-const BLACK_W = 50;
+/** 穢れた土は、縁から内へこれだけの幅で切り替わる（その間は点の粗さでまぜる）。 */
+const EDGE_W = 8;
+/** 穢れた土の色（病んだ紫黒。灰の荒野の土と見分けられるように）と、その上で枯れた草の房の色。 */
+const BL_PAL: RGB[] = [[38, 33, 39], [33, 29, 35], [44, 38, 44], [30, 26, 32]];
+const WITHER: RGB = [76, 66, 54];
 /** 穢れの縁のすぐ外の、枯れかけた草の帯の幅のいちばん広い所と、黄ばんだ草の色・まぜる強さ。 */
 const BAND_MAX = 30;
 const DRY: RGB = [118, 108, 62];
 const DRY_K = 0.42;
-/** 黒い地面の縁の内側で、下の草が黄ばんで見える深さ。 */
-const DRY_IN = 18;
+/** 穢れた土の縁の内側（まだ土が切り替わりきらない所）で、下の草が黄ばんで見える深さ。 */
+const DRY_IN = EDGE_W;
 
 type RGB = [number, number, number];
 /** 草の房が生える地面と、その濃さ（6 ドット四方に一つ置く割合）。 */
@@ -301,7 +304,7 @@ export class Ground {
         const pal = PAL[g] ?? PAL[G_GRASS];
         // 色の濃淡は小さな斑（数ドット）で。大きなうねりは弱く残すだけ（画面いっぱいの模様に見えないように）。
         // 色は土地の色の間をなめらかに移り（色の段の境目で迷彩の斑に見えないように）、小さな斑とごく弱い粒で揺らす。
-        const ci = valueNoise(x / 23, y / 23, seed + 5) * (pal.length - 1), c0 = Math.floor(ci), ct = ci - c0;
+        const cn = valueNoise(x / 23, y / 23, seed + 5), ci = cn * (pal.length - 1), c0 = Math.floor(ci), ct = ci - c0;
         let col = pal[c0];
         const c1 = pal[Math.min(pal.length - 1, c0 + 1)];
         let r = col[0] + (c1[0] - col[0]) * ct, gg = col[1] + (c1[1] - col[1]) * ct, b = col[2] + (c1[2] - col[2]) * ct;
@@ -390,8 +393,8 @@ export class Ground {
             if (Math.abs(dx) > bl.reach || Math.abs(dy) > bl.reach) continue;
             const dd = Math.sqrt(dx * dx + dy * dy);
             if (dd < bl.inner) continue; // 場所の地面（下の揺れた内側の縁より、必ず内）
-            // 縁からの深さ（正なら内）。黒さが濃くなりきる所より内と、草の帯より外では、細かいノイズを振らずに済ませる。
-            const depth = blightDepth(x, y, bl, seed, -BAND_MAX, BLACK_W);
+            // 縁からの深さ（正なら内）。穢れた土に切り替わりきる所より内と、草の帯より外では、細かいノイズを振らずに済ませる。
+            const depth = blightDepth(x, y, bl, seed, -BAND_MAX, EDGE_W);
             if (depth <= -BAND_MAX) continue;
             // 内側（場所の地面は黒くしない）の縁も、外側と同じく揺らす。きれいな円にしない。
             // 揺らすのは外へだけ（場所の地面に穢れを入れない）。
@@ -399,7 +402,7 @@ export class Ground {
             if (dd < inner) continue;
             // 枯れかけた草の帯：穢れが草を枯らしながら広がっている。黒い地面のすぐ外の草地が黄ばみ、外へ行くほど元の草の色に戻る。
             // 帯の幅は場所ごとに揺れ、ところどころ途切れる。草の生える地面だけ（灰・岩・道・瓦礫の地面には出さない）。
-            // 黒い地面の縁の内側も、薄く黒い所は下の草が黄ばんでいる（縁で色が切れないように）。
+            // 穢れた土の縁の内側で、土の間に残った草も黄ばんでいる。
             if (!dried && TUFT_GROUND.has(g) && depth < DRY_IN) {
               dried = true;
               let q: number;
@@ -415,14 +418,20 @@ export class Ground {
               }
             }
             if (depth <= 0) continue; // 帯だけ。ほかの穢れの内かもしれないので続けて見る。
-            // 内側の縁から 0 で始めて内へ向かって濃くし、段の間は画素ごとにまぜて点の粗さで崩す（段差をくっきり見せない）。
-            const fade = Math.floor(Math.min(1, (dd - inner) / 34) * 4 + h) / 4;
-            if (fade <= 0) continue;
-            // 黒く病んだ地面：縁ほど薄く、紫黒の筋。
-            const t = Math.min(1, depth / BLACK_W) * Math.min(1, fade);
-            const k = 0.72 * t;
-            r = r * (1 - k) + 26 * k; gg = gg * (1 - k) + 24 * k; b = b * (1 - k) + 28 * k;
-            if (crack(x, y, seed + 93)) { r = r * 0.6 + 52 * 0.4; gg = gg * 0.6 + 30 * 0.4; b = b * 0.6 + 50 * 0.4; }
+            // 穢れた土：草地の上に黒を重ねるのではなく、土そのものを病んだ紫黒の土に置き換える（灰の荒野の土と見分けられる色）。
+            // 外側の縁は EDGE_W、内側の縁（場所の地面）は 34 の幅で切り替わり、その間は小さな塊ごとにまぜて点の粗さで崩す（影のようにぼかさない）。
+            const p = Math.min(1, depth / EDGE_W) * Math.min(1, (dd - inner) / 34);
+            if (valueNoise(x / 2.5, y / 2.5, seed + 199) * 0.6 + h * 0.4 >= p) continue;
+            const si = cn * (BL_PAL.length - 1), s0 = Math.floor(si), st = si - s0;
+            const sa = BL_PAL[s0], sb = BL_PAL[Math.min(BL_PAL.length - 1, s0 + 1)];
+            // 腐って湿ったように黒ずんだ所と、乾いて白っぽくなった所のむら（土が一様に塗られて見えないように）。
+            const rot = valueNoise(x / 13, y / 13, seed + 201);
+            const sm = m * (rot < 0.32 ? 0.78 : rot > 0.7 ? 1.12 : 1);
+            r = (sa[0] + (sb[0] - sa[0]) * st) * sm; gg = (sa[1] + (sb[1] - sa[1]) * st) * sm; b = (sa[2] + (sb[2] - sa[2]) * st) * sm;
+            // 草の生えていた地面では、草の房は枯れて色の抜けた房として残る。小石と房の根元の影は土の上にそのまま。
+            if (f > 1 && TUFT_GROUND.has(g)) { r = WITHER[0] * (f - 0.2); gg = WITHER[1] * (f - 0.2); b = WITHER[2] * (f - 0.2); }
+            else if (f !== 1) { r *= f; gg *= f; b *= f; }
+            if (crack(x, y, seed + 93)) { r = r * 0.5 + 62 * 0.5; gg = gg * 0.5 + 34 * 0.5; b = b * 0.5 + 58 * 0.5; }
             break;
           }
           for (const sc of scorches) {
