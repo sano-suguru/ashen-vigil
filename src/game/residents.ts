@@ -1073,6 +1073,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
       r.state = 'work';
       r.moving = false;
       r.anim += dt * 2;
+      // 小刀を引き切る瞬間（描く姿の「削る」コマ）に、木を削る小さな音と削り屑。
+      if (Motion.beatHit(r.anim - dt * 2, r.anim)) {
+        g.play('whittle', r.x, r.y, 0.22);
+        g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 3, y: r.y + Math.sin(r.heading) * 3, z: 8, life: 0.4, color: 'shaving', angle: r.heading - Math.PI / 2 });
+      }
       const prev = t.t;
       t.t += dt;
       if (Math.floor(prev / Watch.FLETCH_TIME) !== Math.floor(t.t / Watch.FLETCH_TIME)) {

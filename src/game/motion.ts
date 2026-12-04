@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Resident } from './types';
 
 /** 手にする物（描く時に、務めの道具の代わりに持たせる。art の Hold と同じ）。 */
-export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend';
+export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife';
 
 /** 働く拍子ひとつの長さ（r.anim の単位。木を切る・石を割る時は r.anim が 1 秒に 3 進むので、0.8 秒に一振り）。 */
 export const BEAT = 2.4;
@@ -70,7 +70,7 @@ export function attackFrame(r: Resident, hold?: Hold): number {
 
 /**
  * 手にする物。見張り台・石壁の上（登り切った所）では弓、矢が尽きたら石。木を切る間は斧、石を割る・瓦礫から拾う間はつるはし、
- * 建てる間は槌（どの務めでも）。運んで帰る途中は、務めの道具に戻す。子どもは持ち替えない。
+ * 建てる間は槌（どの務めでも）、矢を作る間は小刀と矢柄。運んで帰る途中は、務めの道具に戻す。子どもは持ち替えない。
  */
 export function holdOf(g: Game, r: Resident): Hold | undefined {
   if (r.age < 15) return undefined;
@@ -87,6 +87,8 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
   if (t.kind === 'build') return 'hammer';
   // 手当て：相手のそばで、両手をかざす（§40）。
   if (t.kind === 'heal' && t.phase === 1) return 'tend';
+  // 矢を作る：しゃがんで、左手の矢柄を右手の小刀で削る。
+  if (t.kind === 'fletch' && t.phase === 1) return 'knife';
   return undefined;
 }
 

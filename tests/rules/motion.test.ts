@@ -119,6 +119,35 @@ describe('持ち替える物', () => {
   });
 });
 
+describe('矢を作る姿', () => {
+  test('狩人は戸口でしゃがみ、小刀で矢柄を削る。引き切るたびに削る音と削り屑。歩いて向かう間は持ち替えない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
+    r.job = 'hunter'; r.inside = null;
+    const b = g.bOf(s).find((o) => o.progress >= 1 && !o.broken)!;
+    s.stock.wood = 20; s.arrows = 0;
+    r.task = { kind: 'fletch', phase: 0, t: 0, targetId: b.id, x: b.doorX, y: b.doorY };
+    expect(Motion.holdOf(g, r)).toBeUndefined();
+    r.x = b.doorX; r.y = b.doorY + 2;
+    r.task.phase = 1;
+    expect(Motion.holdOf(g, r)).toBe('knife');
+    g.sfx.length = 0;
+    const shavings = new Set<object>();
+    for (let i = 0; i < 30 * 5; i++) {
+      g.update(1 / 30, null);
+      for (const f of g.fx) if (f.kind === 'chips' && f.color === 'shaving') shavings.add(f);
+      if (r.task?.kind !== 'fletch') break;
+    }
+    // 1.2 秒に一削り（r.anim が 1 秒に 2 進む）。
+    const cuts = g.sfx.filter((e) => e.name === 'whittle' && e.x === r.x && e.y === r.y).length;
+    expect(cuts).toBeGreaterThanOrEqual(3);
+    expect(cuts).toBeLessThanOrEqual(5);
+    expect(shavings.size).toBe(cuts);
+  });
+});
+
 describe('攻撃の姿', () => {
   const at = (attackT: number, strikeT?: number) => ({ attackT, strikeT } as Resident);
   test('地面：溜め → 打つ → 当てた後に振り抜く → 戻る → 攻撃でない', () => {

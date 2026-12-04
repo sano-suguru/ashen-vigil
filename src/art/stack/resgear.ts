@@ -1013,6 +1013,7 @@ export function holdGear(c: Ctx): void {
     case 'bow': quiver(c); bow(c); break;
     case 'stone': if (c.g.stone) heldStone(c, c.g.stone); break;
     case 'tend': break; // 手当ては素手
+    case 'knife': arrowShaft(c); knife(c); break;
   }
   if (c.l.job === 'hunter' && c.l.hold !== 'bow') quiver(c);
 }
@@ -1038,6 +1039,22 @@ function pickaxe(c: Ctx): void {
     m.cap(Part.ItemR, at(w0), at(w1), Math.max(0.6, rad), mid > 2.4 ? STEEL : IRON, true);
   }
   m.ell(Part.ItemR, top, 0.95, 0.95, 0.95, IRON_D); // 柄を受ける目
+}
+
+/** 削りかけの矢柄：左手に横たえた細い木の棒。手の後ろの端に矢羽根。 */
+function arrowShaft(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.toolL ?? [-1, 0, 0]), hd = g.handL;
+  m.cap(Part.ItemL, add(hd, scale(td, -1.6)), add(hd, scale(td, 6.2)), 0.36, STICK_W, true);
+  m.cap(Part.ItemL, add(hd, scale(td, -2.6)), add(hd, scale(td, -1.2)), 0.5, FEATHER);
+}
+
+/** 小刀：右手に握る短い柄と、矢柄へ当てる小さな刃。 */
+function knife(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR;
+  m.cap(Part.ItemR, add(hd, scale(td, -0.9)), add(hd, scale(td, 0.4)), 0.42, LEATHER_D, true);
+  m.cap(Part.ItemR, add(hd, scale(td, 0.5)), add(hd, scale(td, 1.9)), 0.36, STEEL, true);
 }
 
 /** 両手で持った石（灰色の荒い塊）。 */
@@ -1073,6 +1090,16 @@ export function rigHold(l: Look, pose: ResPose, f: number): Rig {
       r.lean = 0.18; r.crouch = 0.6; r.stride = [1.2, -0.8];
     } else if (pose === 'walk') walk(r, l, f, false);
     else if (pose === 'idle') r.bob = f ? 0.7 : 0;
+    return r;
+  }
+  if (h === 'knife' && (pose === 'work' || pose === 'attack')) {
+    // 矢を作る：しゃがんで前へかがみ、左手で矢柄を体の前に横たえて持ち、右手の小刀で手元から先へ削る。
+    // 0 刃を当てる → 1 押し当てる → 2 先まで引き切る（ここで削り屑） → 3 刃を浮かせて戻す。
+    r.crouch = 2.2; r.lean = 0.3; r.stride = [0.9, -0.7];
+    r.handL = [1.9, 4.6, 11.0 + dz]; r.toolL = norm([-1, 0.35, 0.12]); r.elbowL = [3.7, 2.0, 12.0 + dz];
+    const s = [1.4, 1.7, 4.6, 2.9][f], lift = [0.55, 0.35, 0.4, 1.3][f];
+    r.handR = add(add(r.handL, scale(r.toolL, s)), [0, 0.35, lift]);
+    r.tool = norm([-0.35, 0.45, -0.8]);
     return r;
   }
   if (pose === 'idle' || pose === 'walk' || pose === 'down') {
