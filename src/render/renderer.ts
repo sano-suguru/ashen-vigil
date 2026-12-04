@@ -405,7 +405,11 @@ export class Renderer {
       const taint = g.world.sites.filter((st) => altarUp(g, st)).map((st) => {
         const c = cam.toScreen(st.x, st.y);
         return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom };
-      }).filter((t) => t.x > -t.r && t.y > -t.r && t.x < this.canvas.width + t.r && t.y < this.canvas.height + t.r);
+      }).filter((t) => {
+        // 霧の縁は揺れて楕円の 1.75 倍まで出る（post.ts）。横は半径、縦は 0.62 倍の楕円。
+        const mx = t.r * 1.75, my = t.r * 1.75 * 0.62;
+        return t.x > -mx && t.y > -my && t.x < this.canvas.width + mx && t.y < this.canvas.height + my;
+      });
       const rainy = g.weather === 'rain' || g.weather === 'storm';
       this.post!.render(this.canvas, this.lightCv, this.emisCv, this.nrmCv, {
         dk, time: ex.time, mini: cam.miniature() * MINI_MAX, amb: this.frameAmb, lights: this.shadeLights,
