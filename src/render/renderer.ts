@@ -1391,7 +1391,7 @@ export class Renderer {
       const pose = climbing ? 'walk' : af >= 0 ? 'attack' : 'idle';
       const frame = af >= 0 ? af : climbing ? Math.floor(ex.time * 6) : 0;
       const st = this.facing.step(r, worldStep(r.heading), climbing, frame, ex.time);
-      const sp = residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, climbing ? undefined : hold, undefined, { bandage: g.bandaged.get(r.id) === g.clock.day });
+      const sp = residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, climbing ? undefined : hold, undefined, { hurt: r.hp < 40, bandage: g.bandaged.get(r.id) === g.clock.day });
       if (e && e.h >= 0.85) {
         // 台・壁の上では、胸壁より下の体を描かない（胸壁の内に立っているように見せる）。
         const cut = this.cam.toScreen(pr.x, pr.y, pr.z + e.perch.cover).y;

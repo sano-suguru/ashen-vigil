@@ -285,13 +285,13 @@ export class Game {
   watchServed = new Map<number, { n: number; last: number }>();
   /** 集落ごとの、前の夜に破られた柵の場所（夜番の持ち場に加える）。 */
   watchBreach = new Map<number, { x: number; y: number }>();
-  /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。 */
   /** 夜の手当てを受けた夜（住民 ID → 日。一人一晩に一度。§40）。保存しない。 */
   nightTended = new Map<number, number>();
   /** 包帯を巻いた日（住民 ID → 日。次の夜明けまで巻いた姿。§40）。保存しない。 */
   bandaged = new Map<number, number>();
   /** 夜の聖堂で手当てしている時刻（聖堂の建物 ID → 日×1e4＋秒。窓の灯を強める。§40）。保存しない。 */
   chapelTend = new Map<number, number>();
+  /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。 */
   watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number }>();
   /** 警鐘が鳴っている集落と、駆けつける所・敵がいなくなってからの秒数。 */
   watchAlarm = new Map<number, { x: number; y: number; quiet: number }>();

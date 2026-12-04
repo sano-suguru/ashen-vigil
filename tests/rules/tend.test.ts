@@ -52,7 +52,7 @@ describe('司祭の手当て（§40）', () => {
     expect(g.bandaged.get(o.id)).toBe(g.clock.day);
   });
 
-  test('相手に 20 秒たっても着かなければ、手当てをやめる', () => {
+  test('相手との間が 20 秒縮まらなければ手当てをやめ、しばらくはその相手を選び直さない', () => {
     const g = newGame();
     const s = village(g);
     toDay(g);
@@ -64,6 +64,14 @@ describe('司祭の手当て（§40）', () => {
     // 相手を司祭から遠ざけ続ける。
     run(g, 22, { each: () => { o.x = p.x + 300; o.y = p.y; } });
     expect(p.task).not.toBe(task);
+    // 諦めた直後は、相手がそばへ戻ってきても、その相手を診に行かない。
+    o.x = s.x + 10; o.y = s.y + 10; o.task = null;
+    const ch = chapelOf(g, s)!;
+    p.x = ch.doorX; p.y = ch.doorY + 8; p.pathFor = '';
+    p.task = { kind: 'pray', phase: 0, t: 0, targetId: ch.id, x: ch.doorX, y: ch.doorY + 8 };
+    let again = false;
+    run(g, 5, { each: () => { o.x = s.x + 10; o.y = s.y + 10; if (p.task?.kind === 'heal' && p.task.targetId === o.id) again = true; } });
+    expect(again).toBe(false);
   });
 });
 
