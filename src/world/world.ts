@@ -26,6 +26,12 @@ const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, cl
 export const G_GRASS = 0, G_ROAD = 1, G_FOREST = 2, G_WATER = 3, G_GRAVE = 4, G_RUIN = 5, G_VILLAGE = 6, G_FORD = 7, G_BRIDGE = 8;
 /** 第4段階の土地の地面。沼・灰の荒野・岩場・古戦場・古い畑の跡。 */
 export const G_SWAMP = 9, G_WASTE = 10, G_ROCK = 11, G_BATTLE = 12, G_FIELD = 13;
+/** 農地のうち、この値を超える所が古い畑の跡になる（fieldNoise）。 */
+export const FIELD_AT = 0.6;
+/** 古い畑の跡の広がりを決めるノイズ（0..1）。地面の描画も、畝を畑の縁で薄れさせるのに同じ値を使う。 */
+export function fieldNoise(x: number, y: number, seed: number): number {
+  return fbm(x / 260, y / 260, seed + 33, 3);
+}
 
 /** 格子の通行状態。 */
 export const N_FREE = 0, N_BLOCK = 1, N_BUILDING = 2, N_WALL = 3, N_GATE = 4;
@@ -1173,8 +1179,7 @@ export class World {
         let g = BASE[b] ?? G_GRASS;
         // 農地には、捨てられた畑の跡と、ところどころの林。
         if (b === B_FARM) {
-          const f = fbm(x / 260, y / 260, this.seed + 33, 3);
-          if (f > 0.6) g = G_FIELD;
+          if (fieldNoise(x, y, this.seed) > FIELD_AT) g = G_FIELD;
           else if (fbm(x / 300, y / 300, this.seed + 21, 3) > 0.66) g = G_FOREST;
         }
         if (b === B_FOREST && fbm(x / 200, y / 200, this.seed + 25, 3) < 0.3) g = G_GRASS; // 森の中の空き地
