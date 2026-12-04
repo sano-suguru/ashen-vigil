@@ -89,3 +89,21 @@ export function aimAt(g: Game, x: number, y: number, heading: number, reach: num
   if (best.kind === 'crow' && (best.fly ?? 0) > 3) return 1;
   return undefined;
 }
+
+/**
+ * いま手当てしている所（§40。描くためだけ）：手当てする者のいる所 (x, y)、受ける者の体 (px, py)、手当ての経った秒 t。
+ * 近くに敵がいて待っている間（t が 0）は数えない。
+ */
+export function tendings(g: Game): { x: number; y: number; px: number; py: number; t: number }[] {
+  const out: { x: number; y: number; px: number; py: number; t: number }[] = [];
+  for (const r of g.living) {
+    const t = r.task;
+    if (!t || t.kind !== 'heal' || t.phase !== 1 || t.t <= 0 || r.inside != null) continue;
+    const o = g.resident(t.targetId);
+    if (!o) continue;
+    const kb = o.job === 'knight' ? g.npcs.find((n) => n.rid === o.id && !n.gone && !n.dead) : undefined;
+    out.push({ x: r.x, y: r.y, px: kb ? kb.x : o.x, py: kb ? kb.y : o.y, t: t.t });
+  }
+  return out;
+}
+

@@ -7,6 +7,7 @@ import { onWatch, poseOf } from './watch';
 import { lampCount } from './keepsakes';
 import { CHAPEL_LAMPS, CHAPEL_MODEL, BUILDING_SCALE } from './constants';
 import { hordeEvening, hordeFires } from './horde';
+import { tendings } from './motion';
 
 export interface LightSource {
   x: number;
@@ -67,13 +68,15 @@ export function lightSources(g: Game): LightSource[] {
     else if (b.type === 'watchtower') out.push({ x: b.x, y: b.y, z: 60, r: 140, flicker: 0.8, warm: 1, power: 0.8, fire: true });
     else if (b.type === 'smithy') out.push({ x: b.x + b.w * 0.28, y: b.y + b.d * 0.1, z: 10, r: g.settlement(b.sid)?.forge ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: !!g.settlement(b.sid)?.forge, night: true });
     else if (b.type === 'chapel') {
-      out.push({ x: b.doorX, y: b.doorY - 6, z: 14, r: 105, flicker: 0.4, warm: 0.8, power: 0.7, color: PRAYER, night: true });
+      // 夜の聖堂で手当てしている間は、窓と戸口の灯が強まって揺らぐ（中で手当てしていると外から分かるように。§40）。
+      const tend = g.clock.day * 1e4 + g.clock.t - (g.chapelTend.get(b.id) ?? -1e9) < 0.5;
+      out.push({ x: b.doorX, y: b.doorY - 6, z: 14, r: tend ? 130 : 105, flicker: tend ? 0.9 : 0.4, warm: 0.8, power: 0.7, color: PRAYER, night: true });
       // 色ガラスの窓から落ちる赤と青（死霊は弱らない）。窓は戸口の両脇の壁なので、建物の向き（中心から戸口への向き）に合わせて置く。
       if (g.night) {
         const fx = b.doorX - b.x, fy = b.doorY - b.y, fl = Math.hypot(fx, fy) || 1;
         const ux = fx / fl, uy = fy / fl, half = (Math.abs(ux) < Math.abs(uy) ? b.w : b.d) * 0.42;
         for (const [side, color] of [[-1, [0.85, 0.28, 0.24]], [1, [0.3, 0.42, 0.95]]] as const)
-          out.push({ x: b.x - uy * half * side + ux * fl * 0.3, y: b.y + ux * half * side + uy * fl * 0.3, z: 16, r: 46, flicker: 0.2, warm: 0, power: 0, color: [...color] as [number, number, number], night: true });
+          out.push({ x: b.x - uy * half * side + ux * fl * 0.3, y: b.y + ux * half * side + uy * fl * 0.3, z: 16, r: tend ? 60 : 46, flicker: tend ? 0.7 : 0.2, warm: 0, power: 0, color: [...color] as [number, number, number], night: true });
       }
       // 鎮まった祭壇の数だけ掛けた灯（§32）。絵の灯と同じ所（模型の位置を、建物の中心からの向きと大きさに直す）。
       const lamps = lampCount(g.settlement(b.sid));
@@ -105,6 +108,11 @@ export function lightSources(g: Game): LightSource[] {
       const p = poseOf(g, r);
       out.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true });
     }
+  }
+  // 手当ての光（§40）：かざした手から受ける者へかけて、祈りの金色が淡く灯る。灯り始めは小さく、0.6 秒で満ちる。死霊は弱らない。
+  for (const t of tendings(g)) {
+    if (!near(t.x, t.y)) continue;
+    out.push({ x: t.x + (t.px - t.x) * 0.6, y: t.y + (t.py - t.y) * 0.6, z: 13, r: 22 + 18 * Math.min(1, t.t / 0.6), flicker: 0.35, warm: 0.8, power: 0, color: PRAYER });
   }
   // 穢れた祭壇の病んだ光と、浄めた祭壇の青白い光（どちらも死霊は弱らない）。
   for (const s of g.world.sites) {

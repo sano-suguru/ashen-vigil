@@ -440,6 +440,9 @@ function nightPriest(g: Game, r: Resident, dt: number): boolean {
   }
   if (!o) { tending.delete(r); return true; }
   const t = (tending.get(r) ?? 0) + dt;
+  g.chapelTend.set(ch.id, nowOf(g));
+  // 手当ての間、静かな祈りの音（弔い・清めと同じく 2 秒ごと）。
+  if (Math.floor((t - dt) / 2) !== Math.floor(t / 2)) g.play('heal', ch.doorX, ch.doorY, 0.2);
   if (t < TEND_SECONDS) { tending.set(r, t); return true; }
   tending.delete(r);
   tended.set(o.id, day);
@@ -515,7 +518,7 @@ const HEAL_CHASE = 20;
 const chaseT = new WeakMap<Task, number>();
 /** 手当てを受けている者（住民・騎士の体）：手当てする者の居場所と、立ち止まっている時刻の終わり（§40）。保存しない。 */
 const held = new WeakMap<object, { x: number; y: number; until: number }>();
-function nowOf(g: Game): number { return g.clock.day * 1e4 + g.clock.t; }
+export function nowOf(g: Game): number { return g.clock.day * 1e4 + g.clock.t; }
 /** 手当てを受けて立ち止まっていれば、手当てする者の居場所（そちらを向く）。 */
 export function heldBy(g: Game, who: object): { x: number; y: number } | null {
   const h = held.get(who);
@@ -1152,7 +1155,10 @@ function runTask(g: Game, r: Resident, dt: number): void {
       // 近くに敵がいる間は、手当てを始めずに待つ。いなければ、相手は立ち止まってこちらを向く（§40）。
       if (g.undead.some((u) => u.deadT <= 0 && u.hp > 0 && dist(u.x, u.y, ox, oy) < 60)) { t.t = 0; return; }
       held.set(kb ?? o, { x: r.x, y: r.y, until: nowOf(g) + 0.3 });
+      const prev = t.t;
       t.t += dt;
+      // 手当ての間、静かな祈りの音（弔い・清めと同じく 2 秒ごと。§40）。
+      if (Math.floor(prev / 2) !== Math.floor(t.t / 2)) g.play('heal', ox, oy, 0.25);
       if (t.t >= 4) {
         if (o.infectedDay != null) Funeral.treatInfection(g, home, o, r);
         else if (kb) kb.hp = Math.min(kb.maxHp, kb.hp + 0.4 * kb.maxHp * yieldMul(r, 'heal'));

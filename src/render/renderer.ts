@@ -109,7 +109,7 @@ interface Mote {
   vz: number;
   life: number;
   max: number;
-  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth';
+  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth' | 'mend';
 }
 
 /** 画面の効果：高・低（軽くする）・切（第1段階の描き方）。 */
@@ -366,6 +366,7 @@ export class Renderer {
     if (post) {
       this.ectx.clearRect(0, 0, this.emisCv.width, this.emisCv.height);
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt);
+      this.emitFx(g, ex.time);
       this.drawWeather(g, dt);
       this.drawGlows(g, ex.time);
       this.buildLightMap(g, ex.time, dk);
@@ -543,6 +544,11 @@ export class Renderer {
       if (l.x < view.x0 - 40 || l.x > view.x1 + 40 || l.y < view.y0 - 40 || l.y > view.y1 + 40) continue;
       if (rng() < dt * (low ? 4 : 9)) this.motes.push({ x: l.x + (rng() - 0.5) * 4, y: l.y + (rng() - 0.5) * 4, z: l.z + 6, vx: (rng() - 0.5) * 6, vy: (rng() - 0.5) * 6, vz: 14 + rng() * 18, life: 0, max: 1.2 + rng() * 1.6, kind: 'ember' });
     }
+    // 手当ての光の粒（§40）：受ける者の体から、金の粒がゆっくり少しずつ昇る。
+    for (const t of Motion.tendings(g)) {
+      if (t.px < view.x0 - 40 || t.px > view.x1 + 40 || t.py < view.y0 - 40 || t.py > view.y1 + 40) continue;
+      if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: t.px + (rng() - 0.5) * 7, y: t.py + (rng() - 0.5) * 4, z: 4 + rng() * 10, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 2, vz: 7 + rng() * 5, life: 0, max: 1.3 + rng() * 0.9, kind: 'mend' });
+    }
     const area = (view.x1 - view.x0) * (view.y1 - view.y0);
     const wet = g.weather === 'rain' || g.weather === 'storm' || g.weather === 'snow';
     // 灰が降るのは、灰の荒野（主人公のいる土地の空気で、入ると降り始める）と「灰の降り続く世界」だけ。雨や雪の日も降る。
@@ -603,6 +609,20 @@ export class Renderer {
           e.fillRect(ex - hr, ey - hr, hr * 2, hr * 2);
         }
         e.fillStyle = `rgba(255,${gch},70,${a})`;
+        e.fillRect(ex - z * esc * 0.5, ey - z * esc * 0.5, z * esc, z * esc);
+      } else if (m.kind === 'mend') {
+        // 手当ての金の粒：火の粉と同じく光る物の層へ透けぐあい付きで描く（仕上げで足される）。火の粉より穏やかに灯り、ゆっくり消える。
+        const ef = Math.min(1, m.life / 0.35, (m.max - m.life) / (m.max * 0.5));
+        const a = ef * (0.75 + 0.25 * Math.sin(time * 6 + m.max * 20));
+        const ex = s.x * esc, ey = s.y * esc, hr = z * esc * 2.4;
+        if (!low) {
+          const halo = e.createRadialGradient(ex, ey, 0, ex, ey, hr);
+          halo.addColorStop(0, `rgba(255,214,130,${0.3 * a})`);
+          halo.addColorStop(1, 'rgba(255,200,110,0)');
+          e.fillStyle = halo;
+          e.fillRect(ex - hr, ey - hr, hr * 2, hr * 2);
+        }
+        e.fillStyle = `rgba(255,226,150,${a})`;
         e.fillRect(ex - z * esc * 0.5, ey - z * esc * 0.5, z * esc, z * esc);
       } else if (m.kind === 'hearth') {
         // 炉の煙：館の煙より細く、淡い（暗い地面の上でも見えるように）。
@@ -1811,6 +1831,23 @@ export class Renderer {
             ctx.fillRect(s.x + Math.cos(a) * 8 * z, s.y - p * 16 * z + Math.sin(a) * 3 * z, z, z);
           }
           break;
+      }
+    }
+  }
+
+  /**
+   * 光る物の層に重ねる演出：手当てを終えた金の粒（drawFx で場面に描いた粒と同じ所）を、
+   * 火の粉と同じく透けぐあい付きで描いて淡く光らせる（§40）。光る物の層を空けた後に呼ぶ。
+   */
+  private emitFx(g: Game, time: number): void {
+    const cam = this.cam, z = cam.zoom, e = this.ectx, esc = this.emisCv.width / this.canvas.width;
+    for (const f of g.fx) {
+      if (f.kind !== 'heal') continue;
+      const p = f.t / f.life, s = cam.toScreen(f.x, f.y, f.z);
+      e.fillStyle = `rgba(255,220,140,${0.8 * (1 - p)})`;
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.05 + time;
+        e.fillRect((s.x + Math.cos(a) * 8 * z) * esc, (s.y - p * 16 * z + Math.sin(a) * 3 * z) * esc, Math.max(1, z * esc), Math.max(1, z * esc));
       }
     }
   }
