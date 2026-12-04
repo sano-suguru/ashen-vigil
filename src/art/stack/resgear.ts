@@ -281,8 +281,8 @@ function rigElder(l: Look, pose: ResPose, f: number): Rig {
 
 /**
  * 狩人：弓は左手。ふだんは体の脇に縦に下げ、弓の背を外と前の間へ向ける（前へ向けると正面から一本の線、真横へ向けると先が脚に刺さる）。
- * 働く・攻撃の 1 は、左腕を前へ伸ばして弓を立て、右手で弦を胸まで引いて矢をつがえる（体は正面のまま。ドット絵と同じ）。
- * 働く 2：放った後、右手は胸の前。攻撃 2：放った右手が後ろへ抜ける。攻撃 3：両腕を下ろす。
+ * 引き絞る姿は、左腕を前へ伸ばして弓を立て、右手で弦を胸まで引く（体は正面のまま。ドット絵と同じ）。
+ * 働く（狩り。4 コマ）：弓を上げて矢をつがえる → 引き絞る → 放つ → 弓を下ろす。攻撃：引き絞る → 放った右手が後ろへ抜ける → 両腕を下ろす。
  */
 function rigHunter(l: Look, pose: ResPose, f: number): Rig {
   const r = rest(l);
@@ -295,9 +295,11 @@ function rigHunter(l: Look, pose: ResPose, f: number): Rig {
     case 'idle': r.bob = f ? 0.7 : 0; break;
     case 'walk': walk(r, l, f); break;
     case 'work':
-      aim();
-      if (f === 0) r.drawn = true;
-      else { r.handR = [-1.0, 2.3, 16.4]; r.elbowR = undefined; }
+      // 狩り：0 弓を上げて矢をつがえる → 1 引き絞って狙う → 2 放つ（右手が後ろへ抜ける） → 3 弓を下ろす。
+      if (f === 0) { r.handL = [3.0, 5.2, 16.4]; r.toolL = norm([0.4, 0.05, 1]); r.belly = [0.45, 1, 0]; r.handR = [0.2, 5.0, 16.6]; }
+      if (f === 1) { aim(); r.drawn = true; r.lean = -0.04; }
+      if (f === 2) { aim(); r.handR = [-2.7, -1.7, 18.0]; r.elbowR = [-4.6, 0.6, 16.4]; }
+      if (f === 3) { r.handL = [3.4, 4.0, 15.0]; r.toolL = norm([0.1, 0.2, 1]); r.belly = [0.5, 1, 0]; r.handR = [-4.0, 0.6, 13.6]; }
       break;
     case 'attack':
       if (f === 0) { aim(); r.drawn = true; }

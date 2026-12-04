@@ -982,6 +982,13 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (t.phase === 2) { carryHome(g, r, dt); return; }
       const an = g.animals.find((a) => a.id === t.targetId);
       if (!an) { r.task = null; return; }
+      // 射た後は、放った手が抜けて弓を下ろすまで、その場に立つ（描く姿のため。Motion.huntFrame）。
+      if (t.phase === 1 && (t.n ?? 0) > 0 && t.t < Motion.HUNT_FOLLOW) {
+        r.state = 'work';
+        r.moving = false;
+        t.t += dt;
+        return;
+      }
       if (an.state === 'down') {
         // 倒れた獲物が木の幹や水際に掛かっていれば、そばの立てる所まで歩いて拾う（設計書 §31）。
         // 手の届くそばに立てる所がなければ、拾いに行けない。
@@ -1000,8 +1007,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
       }
       const d = dist(r.x, r.y, an.x, an.y);
       if (d > 70 || t.phase === 0) {
-        if (d <= 70) { t.phase = 1; t.t = 0; }
+        if (d <= 70) { t.phase = 1; t.t = 0; t.n = 0; }
         else {
+          t.phase = 0;
           walkTo(g, r, an.x, an.y, dt, 60);
           t.t += dt;
           if (t.t > 40) r.task = null;
@@ -1012,14 +1020,23 @@ function runTask(g: Game, r: Resident, dt: number): void {
       r.moving = false;
       faceToward(r, an.x, an.y);
       t.t += dt;
-      if (t.t >= 2.2) {
+      // 弓を上げる → 引き絞って狙う → 放つ（Motion.huntFrame）。放つ瞬間に弦の音と矢。
+      if (t.t >= Motion.HUNT_SHOT) {
         t.t = 0;
-        if (g.rng.chance(0.6)) {
+        t.n = (t.n ?? 0) + 1;
+        const hit = g.rng.chance(0.6);
+        // 外れた矢は、獲物の脇の少し向こうに落ちる（左右は射た数で振り分け、偶然を使わない）。
+        const a = Math.atan2(an.y - r.y, an.x - r.x), side = t.n % 2 ? 1 : -1;
+        const tx = hit ? an.x : an.x + Math.cos(a) * 12 + Math.cos(a + Math.PI / 2) * 9 * side;
+        const ty = hit ? an.y : an.y + Math.sin(a) * 12 + Math.sin(a + Math.PI / 2) * 9 * side;
+        g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 14, tx, ty, tz: hit ? 5 : 0, life: 0.12 + d / 420 });
+        g.play('bow', r.x, r.y, 0.35);
+        if (hit) {
           an.hp -= 40;
           g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 5, life: 0.5 });
           if (an.hp <= 0) { an.state = 'down'; an.t = 0; }
-          else { an.state = 'run'; an.t = 3; t.phase = 0; }
-        } else { an.state = 'run'; an.t = 2; t.phase = 0; }
+          else { an.state = 'run'; an.t = 3; }
+        } else { an.state = 'run'; an.t = 2; }
       }
       return;
     }

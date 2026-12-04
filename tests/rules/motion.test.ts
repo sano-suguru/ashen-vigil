@@ -138,6 +138,49 @@ describe('攻撃の姿', () => {
   });
 });
 
+describe('狩りの姿', () => {
+  test('弓を上げる → 引き絞って狙う → 放つ → 弓を下ろす。初めの一矢は放つ姿から始めない', () => {
+    expect([0.1, 0.9, 1.5, 2.1].map((t) => Motion.huntFrame({ t, n: 0 }))).toEqual([0, 0, 1, 1]);
+    expect([0.1, 0.4, 0.9, 1.5].map((t) => Motion.huntFrame({ t, n: 1 }))).toEqual([2, 3, 0, 1]);
+  });
+
+  test('狩人は獲物の前で姿を変えながら射る。放つたびに弦の音と矢が出て、放った後は弓を下ろすまでその場に立つ', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
+    r.job = 'hunter'; r.inside = null;
+    r.x = s.x + 30; r.y = s.y + 30;
+    const an = { id: g.id(), kind: 'deer' as const, x: r.x + 40, y: r.y, dir: 0 as const, heading: 0, hp: 999, vx: 0, vy: 0, state: 'idle' as const, t: 99, anim: 0, homeX: r.x + 40, homeY: r.y };
+    g.animals.push(an);
+    r.task = { kind: 'hunt', phase: 1, t: 0, n: 0, targetId: an.id, x: an.x, y: an.y };
+    g.sfx.length = 0;
+    const frames = new Set<number>();
+    const arrows = new Set<object>();
+    let shots = 0, stood = true;
+    for (let i = 0; i < 30 * 6; i++) {
+      const n0 = r.task?.n ?? 0;
+      g.update(1 / 30, null);
+      if (r.task?.kind !== 'hunt') break;
+      if (r.state === 'work') frames.add(Motion.workFrameOf(r));
+      for (const f of g.fx) if (f.kind === 'arrow') arrows.add(f);
+      if ((r.task.n ?? 0) > n0) {
+        shots++;
+        // 射た直後：獲物は逃げ出しても、狩人は放った姿のまま
+        g.update(1 / 30, null);
+        if (r.state !== 'work' || Motion.workFrameOf(r) !== 2) stood = false;
+        // 次の矢を見るため、獲物を元の所へ戻して立たせる
+        an.x = r.x + 40; an.y = r.y; an.state = 'idle'; an.t = 99; an.hp = 999;
+      }
+    }
+    expect(shots).toBeGreaterThanOrEqual(2);
+    expect([...frames].sort()).toEqual([0, 1, 2, 3]);
+    expect(g.sfx.filter((e) => e.name === 'bow' && e.x === r.x && e.y === r.y).length).toBe(shots);
+    expect([...arrows].filter((f) => (f as { x: number }).x === r.x).length).toBe(shots);
+    expect(stood).toBe(true);
+  });
+});
+
 describe('剣の弧（騎士・主人公）', () => {
   // 剣の跡は、振りかぶった剣先から打つ姿の剣先までを通る（前は体の前を水平に薙ぐ決まった形と、地面の扇だった）。
   const near = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
