@@ -131,6 +131,16 @@ ui.onVolume = (v) => {
   audio.setVolume(v);
   try { localStorage.setItem('lychgate-volume', String(v)); } catch { /* なし */ }
 };
+// 音楽の音量は環境音・効果音と分ける（設計書 §35）。
+try {
+  const mv = localStorage.getItem('lychgate-music');
+  if (mv != null && Number.isFinite(Number(mv))) ui.musicVolume = clamp(Number(mv), 0, 1);
+} catch { /* なし */ }
+audio.setMusicVolume(ui.musicVolume);
+ui.onMusicVolume = (v) => {
+  audio.setMusicVolume(v);
+  try { localStorage.setItem('lychgate-music', String(v)); } catch { /* なし */ }
+};
 input.onGesture = () => audio.unlock();
 
 // 画面の効果（光・にじみ・箱庭のぼかし・霧）と fps の表示。URL に ?fps を付けても fps が出る。
@@ -218,7 +228,7 @@ function boot(): void {
 // 開発時のみ：テストから状態を触れるようにする。
 if (import.meta.env.DEV) {
   (window as unknown as { __av: unknown }).__av = {
-    get game() { return game; }, renderer, ui,
+    get game() { return game; }, renderer, ui, audio,
 
     /** 別の種の世界に切り替える（並べる試し用）。 */
     setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); return game; },
@@ -445,10 +455,24 @@ function frame(dt: number): void {
     biome: game.world.biomeAt(k.x, k.y),
     winter: seasonOf(game.clock.day) === 3,
     dawn: game.clock.t < 60 ? 1 - game.clock.t / 60 : 0,
+    dayT: game.clock.t,
+    dayLen: dayLen(game.clock.day),
     threat: threatNear(game, k.x, k.y),
-    indoors: !!game.resting || ui.mode === 'menu' || ui.mode === 'notebook',
+    indoors: !!game.resting || (ui.mode === 'menu' && ui.panel !== 'settings') || ui.mode === 'notebook',
     paused: document.hidden,
+    // 主人公の死と、時が流れる間は重いうねりを鳴らさない（§35。悲しみの場面に恐怖の音は混ぜない）。
+    calm: !!game.lifeOver || !!game.flowing,
   }, dt);
+  // 音楽：遊んでいる間だけ、時刻に合わせて鳴らす（題字・時が流れる間・一生の終わり・眠っている間は黙る）。
+  audio.updateMusic({
+    on: started && !game.flowing && !game.lifeOver && !game.resting,
+    paused: document.hidden,
+    day: game.clock.day,
+    t: game.clock.t,
+    dayLen: dayLen(game.clock.day),
+    nightLen: nightLen(game.clock.day),
+    season: seasonOf(game.clock.day),
+  });
 
   // 年齢の問いと、感染した家族を匿うか（§26 K）。
   if (started && ui.mode === 'none' && !game.flowing && !game.lifeOver && !game.resting) {
