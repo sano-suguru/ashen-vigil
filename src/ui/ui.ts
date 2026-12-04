@@ -11,15 +11,14 @@ import { yearLabel, settlementAge } from '../game/calendar';
 import { tier, stageLine } from '../game/village';
 import { personLabel } from '../game/lines';
 import { BUILD_DEFS } from '../game/buildings';
-import { WORLD_W, WORLD_H, GRID_W, EXPLORE_W, EXPLORE_H, RING_R, PROWLING } from '../game/constants';
-import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_FOREST, G_GRAVE, G_RUIN, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
+import { PROWLING } from '../game/constants';
 import { iconURL, iconSize, installPixelArt, uiScale } from './pixelart';
 import { TRAITS } from '../world/traits';
 import { KIND_NAMES } from '../world/names';
 import { BIOME_NAMES } from '../world/terrain';
 import { RELICS, type RelicId } from '../world/specials';
 import { GEAR, SLOT_NAMES, gearName, relicName, equipRelic } from '../game/expedition';
-import { starMap } from '../game/lore';
+import { buildGround, drawMinimap, drawFullMap } from './map';
 import * as Funeral from '../game/funeral';
 import * as Records from '../game/records';
 import * as Miasma from '../game/miasma';
@@ -68,7 +67,7 @@ const GUIDE: [string, string][] = [
   ['天候', '雨と嵐の夜は篝火と松明が弱る。霧の夜は見張りも兆しを掴みにくい。雪の日は足取りが重い。春と嵐の日は浅瀬が渡れず、冬は川が凍ってどこでも渡れる。'],
   ['変わり種', '沼の溺れ屍は斬ると泥を撒いて足を遅くする。灰の荒野の灰被りは倒れる時に灰を撒く。高地と冬の凍え屍は硬いが火に弱い。森の枝絡みは木の間で待ち伏せる。'],
   ['住民の助言', '初めての場面（夕方・亡骸・感染・深い傷・廃村・祭壇・ほかの集落）では、近くの住民が一度だけ教えてくれる。言葉はできごとにも残る。設定で切り替えられる。'],
-  ['手帳', '頁は、住民・知っている集落・古い記録・この世界の記録・手引き。陥落した集落の跡を調べれば、その最後が記録に残る。'],
+  ['手帳', '頁は、住民・知っている集落・地図・古い記録・この世界の記録・手引き。陥落した集落の跡を調べれば、その最後が記録に残る。'],
   ['人物の記録', '住民の頁から、その人の記録を書き出し・読み込みできる。読み込んだ人は流れ者として門に来る。世界が終わる時に選んだ一人は、次の世界へ引き継がれる。'],
 ];
 
@@ -156,7 +155,7 @@ export class UI {
   /** 開いている画面の種類。 */
   mode: 'none' | 'dialog' | 'notebook' | 'menu' | 'intro' | 'closing' = 'none';
   /** 住民手帳の頁（住民・集落）。 */
-  notebookPage: 'self' | 'people' | 'places' | 'lore' | 'world' | 'guide' = 'people';
+  notebookPage: 'self' | 'people' | 'places' | 'map' | 'lore' | 'world' | 'guide' = 'people';
   /** 始まりの画面に出す、この世界の一言（性格）。 */
   worldIntro: string | null = null;
   tracked: number | null = null;
@@ -421,114 +420,16 @@ export class UI {
     this.toastEl.style.opacity = '1';
   }
 
-  // ---- ミニマップ（主人公が踏み入れた所だけ） ----
-
-  private buildMiniBase(g: Game): void {
-    const c = document.createElement('canvas');
-    c.width = 240;
-    c.height = 120;
-    const ctx = c.getContext('2d')!;
-    const img = ctx.createImageData(240, 120);
-    const sx = WORLD_W / 240, sy = WORLD_H / 120;
-    for (let y = 0; y < 120; y++)
-      for (let x = 0; x < 240; x++) {
-        const gx = Math.floor((x * sx) / 8), gy = Math.floor((y * sy) / 8);
-        const gr = g.world.ground[gx + gy * GRID_W];
-        let col = [70, 74, 56];
-        if (gr === G_WATER) col = [36, 48, 56];
-        else if (gr === G_FORD || gr === G_BRIDGE) col = [80, 76, 64];
-        else if (gr === G_ROAD) col = [104, 96, 78];
-        else if (gr === G_FOREST) col = [48, 56, 42];
-        else if (gr === G_GRAVE) col = [84, 78, 70];
-        else if (gr === G_RUIN) col = [64, 56, 46];
-        else if (gr === G_SWAMP) col = [52, 62, 52];
-        else if (gr === G_WASTE) col = [40, 37, 35];
-        else if (gr === G_ROCK) col = [96, 94, 86];
-        else if (gr === G_BATTLE) col = [84, 70, 54];
-        else if (gr === G_FIELD) col = [90, 86, 60];
-        const i = (x + y * 240) * 4;
-        img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 255;
-      }
-    ctx.putImageData(img, 0, 0);
-    this.miniBase = c;
-  }
-
   resetWorld(): void {
     this.miniBase = null;
     this.hudKey = '';
     this.logBox.innerHTML = '';
   }
+  // ---- ミニマップ（主人公のまわりの、踏み入れた所だけ。§42） ----
 
   private drawMinimap(g: Game): void {
-    if (!this.miniBase) this.buildMiniBase(g);
-    const ctx = this.mini.getContext('2d')!;
-    ctx.imageSmoothingEnabled = false;
-    ctx.fillStyle = '#121114';
-    ctx.fillRect(0, 0, 240, 120);
-    ctx.save();
-    ctx.beginPath();
-    const cw = 240 / EXPLORE_W, chh = 120 / EXPLORE_H;
-    for (let y = 0; y < EXPLORE_H; y++)
-      for (let x = 0; x < EXPLORE_W; x++) if (g.explored[x + y * EXPLORE_W]) ctx.rect(x * cw, y * chh, cw + 0.05, chh + 0.05);
-    ctx.clip();
-    ctx.drawImage(this.miniBase!, 0, 0);
-    ctx.restore();
-    const sx = 240 / WORLD_W, sy = 120 / WORLD_H;
-    const seen = (x: number, y: number) => g.seen(x, y);
-    const dot = (x: number, y: number, s: number, col: string) => {
-      ctx.fillStyle = col;
-      ctx.fillRect(Math.round(x * sx - s / 2), Math.round(y * sy - s / 2), s, s);
-    };
-    const stars = starMap(g);
-    for (const s of g.world.sites) {
-      const landmark = s.special != null && g.sighted.includes(s.id);
-      if (!seen(s.x, s.y) && !landmark && !stars) continue;
-      if (s.special) {
-        // 目印は遠くからでも見える（★）。
-        const col = s.purified ? '#c8a860' : s.kind === 'origin' ? '#a0d060' : '#e0b060';
-        dot(s.x, s.y, 2, col);
-        dot(s.x - 2, s.y, 1, col); dot(s.x + 2, s.y, 1, col); dot(s.x, s.y - 2, 1, col); dot(s.x, s.y + 2, 1, col);
-        continue;
-      }
-      dot(s.x, s.y, 4, s.purified ? '#c8a860' : Miasma.calming(g, s) ? '#8e9070' : s.kind === 'graveyard' ? '#a4a89c' : '#7a6a5e');
-    }
-    // 知っている集落（訪れたことのある集落。落ちたら廃村の印）。
-    for (const st of g.settlements) {
-      if (!st.seen && st.id !== g.homeSid) continue;
-      const fallen = st.fallen && (st.seen?.fallen ?? false);
-      const col = fallen ? '#6a3020' : st.id === g.homeSid ? '#e0c070' : '#9c8040';
-      ctx.fillStyle = col;
-      const r = (RING_R * 240) / WORLD_W;
-      for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * Math.PI * 2;
-        ctx.fillRect(Math.round(st.x * sx + Math.cos(a) * r), Math.round(st.y * sy + Math.sin(a) * r), 1, 1);
-      }
-      if (!fallen) dot(st.x, st.y, st.id === g.homeSid ? 3 : 2, st.id === g.homeSid ? '#f0e0a0' : '#c0b090');
-      else dot(st.x, st.y, 2, '#7a6a5e');
-    }
-    for (const u of g.undead) {
-      if (u.deadT > 0 || !seen(u.x, u.y)) continue;
-      if (Math.hypot(u.x - g.body.x, u.y - g.body.y) > 600) continue;
-      dot(u.x, u.y, 2, '#c84030');
-    }
-    for (const r of followers(g)) dot(r.x, r.y, 2, '#e8dcc0');
-    // 技で見えるようになる物（§26 E）：「集める」60 で近くの薬草、「狩る」60 で近くの獣。
-    const hr = Hero.heroOf(g);
-    if (Skills.skill(hr, 'gather') >= 60) {
-      for (const p of g.world.props) if (p.kind === 'herb' && p.amount > 0 && Math.abs(p.x - g.body.x) < 900 && Math.abs(p.y - g.body.y) < 900) dot(p.x, p.y, 1, '#8cc070');
-    }
-    if (Skills.skill(hr, 'hunt') >= 60) {
-      for (const a of g.animals) if (a.state !== 'down' && Math.hypot(a.x - g.body.x, a.y - g.body.y) < 1000) dot(a.x, a.y, 2, '#d0a070');
-    }
-    const tr = g.resident(this.tracked);
-    if (tr && tr.alive) {
-      const b = tr.inside != null ? g.building(tr.inside) : null;
-      const x = b ? b.x : tr.x, y = b ? b.y : tr.y;
-      const blink = Math.floor(performance.now() / 300) % 2 === 0;
-      if (blink) dot(x, y, 4, '#e0c070');
-    }
-    const k = g.body;
-    dot(k.x, k.y, 3, '#ffffff');
+    if (!this.miniBase) this.miniBase = buildGround(g);
+    drawMinimap(this.mini.getContext('2d')!, g, this.miniBase, this.tracked);
   }
 
   // ---- 窓 ----
@@ -855,6 +756,23 @@ export class UI {
     if (!known.length) box.appendChild(el('p', '', 'まだどの集落も訪れていない。'));
     p.appendChild(box);
     p.appendChild(el('div', 'small', '数字は最後に訪れた時のもの。いまはもっと増えているかもしれないし、落ちているかもしれない。'));
+    p.appendChild(this.optionList([{ label: '地図の頁へ', action: () => this.mapPage(g) }, { label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
+    p.appendChild(el('div', 'hint small', 'Tab：地図の頁　Esc：閉じる'));
+  }
+
+  /** 住民手帳の「地図」の頁：歩いた所だけを、その広さに合わせた縮尺で（§42）。 */
+  mapPage(g: Game): void {
+    this.mode = 'notebook';
+    this.notebookPage = 'map';
+    const p = this.openPanel('notebook');
+    p.appendChild(el('h2', '', '住民手帳　― 地図'));
+    const c = el('canvas', 'nb-map');
+    c.width = 560;
+    c.height = 280;
+    if (!this.miniBase) this.miniBase = buildGround(g);
+    drawFullMap(c.getContext('2d')!, g, this.miniBase, this.tracked);
+    p.appendChild(c);
+    p.appendChild(el('div', 'small', '歩いた所だけが描かれている。遠くまで歩くほど、地図は広がっていく。'));
     p.appendChild(this.optionList([{ label: '古い記録の頁へ', action: () => this.lore(g) }, { label: '住民の頁へ', action: () => this.notebook(g) }, { label: '閉じる', action: () => this.closeModal() }], 0));
     p.appendChild(el('div', 'hint small', 'Tab：古い記録の頁　Esc：閉じる'));
   }
