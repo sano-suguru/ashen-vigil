@@ -42,3 +42,48 @@ export function pickGroan(list: readonly GroanSource[], rnd: () => number = Math
   for (const s of list) { r -= 1 / s.d; if (r <= 0) return s; }
   return list[list.length - 1];
 }
+
+/** 近づいてくる亡者の足音の種類。 */
+export type StepSound = 'shuffle' | 'bone_step' | 'armor_step';
+
+/** 近づいてくる亡者の一体：足音の種類・拍子（秒）・音量と、左右・遠さ。 */
+export interface Approacher {
+  id: number;
+  sound: StepSound;
+  every: number;
+  volume: number;
+  pan: number;
+  d: number;
+}
+
+/**
+ * 足音を立てる亡者と、その足音（設計書 §37「近づく亡者の足音」）。屍者は足を引きずり、膨れ屍はもっと遅く重く、
+ * 骸骨は骨が鳴り、屍騎士は鎧が鳴る。死霊は浮いているので音がない。獣・鴉・荷車などは今の音のまま。
+ */
+const STEPPERS: Partial<Record<string, { sound: StepSound; every: number; volume: number }>> = {
+  zombie: { sound: 'shuffle', every: 1.1, volume: 0.28 },
+  bloated: { sound: 'shuffle', every: 1.5, volume: 0.34 },
+  skeleton: { sound: 'bone_step', every: 0.5, volume: 0.35 },
+  banner: { sound: 'bone_step', every: 0.55, volume: 0.35 },
+  deadknight: { sound: 'armor_step', every: 0.55, volume: 0.55 },
+};
+/** 足音を鳴らす遠さ。これより近いと攻撃の音に任せ、遠いと鳴らさない。 */
+export const STEP_NEAR = 60, STEP_FAR = 350;
+/** 足音を鳴らすのは、近い順にこの数まで（襲撃で何十体も歩く夜に、足音の塊にしない）。 */
+export const MAX_STEPPERS = 2;
+
+/** 主人公の方へ歩いてくる亡者のうち、近い MAX_STEPPERS 体の足音。 */
+export function approachers(undead: readonly Undead[], x: number, y: number, panOf: (x: number, y: number) => number): Approacher[] {
+  const out: Approacher[] = [];
+  for (const u of undead) {
+    const st = STEPPERS[u.kind];
+    if (!st || !u.moving || u.deadT > 0 || u.burnT > 0 || u.lurk || u.hang || u.rising) continue;
+    const d = Math.hypot(u.x - x, u.y - y);
+    if (d < STEP_NEAR || d > STEP_FAR) continue;
+    // こちらへ向かって歩いている（向きと、主人公への向きの差が 60 度より小さい）。
+    if (Math.cos(u.heading - Math.atan2(y - u.y, x - u.x)) < 0.5) continue;
+    out.push({ id: u.id, sound: st.sound, every: st.every, volume: st.volume, pan: panOf(u.x, u.y), d });
+  }
+  out.sort((a, b) => a.d - b.d);
+  return out.length > MAX_STEPPERS ? out.slice(0, MAX_STEPPERS) : out;
+}
