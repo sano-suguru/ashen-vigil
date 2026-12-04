@@ -316,22 +316,29 @@ export class Music {
     this.wetVol.gain.setTargetAtTime(v, t, 0.05);
   }
 
+  /**
+   * 録音を読む。はじめにハープ・リコーダー・チェロ（タイトルの一曲と時刻の音楽の土台。約 1.4MB）だけを読んで鳴らし始め、
+   * 残り（強く弾いたハープ・ビブラート・ピチカート・ヴィオラ・オルガン）は後から読む。読み終わるまでは同じ楽器の別の組で鳴らす（note()）。
+   */
   private async load(): Promise<void> {
-    const jobs = Object.entries(SAMPLE_URLS).map(async ([path, url]) => {
+    const files = Object.entries(SAMPLE_URLS).flatMap(([path, url]) => {
       const m = /\/([a-zA-Z]+)_([A-G]s?\d)(?:_\d)?\.mp3$/.exec(path);
-      if (!m || !(SETS as readonly string[]).includes(m[1])) return;
+      return m && (SETS as readonly string[]).includes(m[1]) ? [{ set: m[1] as SetName, k: midi(m[2]), url }] : [];
+    });
+    const read = (list: typeof files) => Promise.all(list.map(async ({ set, k, url }) => {
       try {
-        const ab = await (await fetch(url)).arrayBuffer();
-        const b = await this.ctx.decodeAudioData(ab);
-        const set = this.buf[m[1] as SetName], k = midi(m[2]);
-        set.set(k, [...(set.get(k) ?? []), b]);
+        const b = await this.ctx.decodeAudioData(await (await fetch(url)).arrayBuffer());
+        const bank = this.buf[set];
+        bank.set(k, [...(bank.get(k) ?? []), b]);
       } catch {
         // 一音読めなくても、ほかの音で鳴らす（近い音の高さを変えて使う。組ごと読めなければ代わりの組。note()）。
       }
-    });
-    await Promise.all(jobs);
+    }));
+    const first = (s: SetName) => s === 'harp' || s === 'recorder' || s === 'cello';
+    await read(files.filter((f) => first(f.set)));
     // 旋律の三つの楽器がそろって読めた時だけ鳴らす（読めなければ旋律は鳴らさない。環境音と効果音はそのまま）。
     this.loaded = this.buf.harp.size > 0 && this.buf.recorder.size > 0 && this.buf.cello.size > 0;
+    await read(files.filter((f) => !first(f.set)));
   }
 
   update(s: MusicState): void {

@@ -482,7 +482,7 @@ function frame(dt: number): void {
     threat: threatNear(game, k.x, k.y),
     // 夜のうめき声は、闇の中にいる本物の亡者から（§37）。昼は数えない。
     groans: night > 0.45 ? groanSources(game.undead, k.x, k.y, lightRadius(k), panOf) : [],
-    indoors: !!game.resting || (ui.mode === 'menu' && ui.panel !== 'settings') || ui.mode === 'notebook',
+    indoors: !!game.resting || (ui.mode === 'menu' && !ui.panel.startsWith('settings')) || ui.mode === 'notebook',
     paused: document.hidden,
     // 主人公の死と、時が流れる間は重いうねりを鳴らさない（§35。悲しみの場面に恐怖の音は混ぜない）。
     calm: !!game.lifeOver || !!game.flowing,
