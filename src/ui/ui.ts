@@ -447,7 +447,7 @@ export class UI {
     this.onClose?.();
   }
 
-  /** 開いている頁（設定を開いている間は音をこもらせない。音量を確かめられるように）。 */
+  /** 開いている頁（設定とクレジットを開いている間は音をこもらせない。音量を確かめられるように）。 */
   panel = '';
 
   private openPanel(cls: string): HTMLElement {
@@ -1059,7 +1059,7 @@ export class UI {
       ]],
       ['文字', [
         ['JFドット東雲明朝14', 'パブリックドメイン', '東雲ビットマップフォント・自家製フォント工房'],
-        ['美咲明朝', 'フリー', 'Num Kadoma'],
+        ['美咲明朝', '自由に利用可', 'Num Kadoma'],
         ['Cinzel Decorative', 'SIL OFL 1.1', 'Natanael Gama'],
       ]],
     ];
