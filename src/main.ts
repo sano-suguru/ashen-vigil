@@ -268,7 +268,7 @@ async function build(seed: number, resume: boolean, make: (world: World) => Game
   renderer.cam.y = at.y;
   // 地図は灰に沈み、主人公が始まる所の灯だけが残る。
   const sinkDelay = beat();
-  map?.sink(g.body.x, g.body.y, sinkDelay);
+  map?.sink(at.x, at.y, sinkDelay);
   if (!resume) Loading.say(LAST_LINE, sinkDelay, true);
   const closeAt = performance.now() + sinkDelay + SINK_HOLD;
   await step('light');
@@ -472,7 +472,8 @@ function frame(dt: number): void {
     audio.updateMusic(musicState());
     return;
   }
-  const paused = ui.blocking || document.hidden;
+  // 起動の画面が覆っている間（続きから始めて、薄れ終えるまで）は、時を進めない（操作できないまま襲われないように）。
+  const paused = ui.blocking || document.hidden || Loading.isOpen();
 
   if (!paused) {
     if (input.wasPressed('KeyQ')) renderer.cam.rotate(1);
@@ -673,9 +674,15 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveN
 Promise.all([document.fonts.load('28px Shinonome'), document.fonts.load('16px Misaki')]).catch(() => undefined)
   .then(() => boot())
   .then(() => requestAnimationFrame((t) => {
-    last = t;
-    loop(t);
-    // 閉じる時は、題名と添え書きが遊び方の画面の題名の所へ動いて重なる（続きからの時は、全体が薄れる）。
-    Loading.finish(closeAt, { logo: document.querySelector<HTMLElement>('.howto .logo'), sub: document.querySelector<HTMLElement>('.howto .subtitle') });
+    try {
+      last = t;
+      loop(t);
+      // 閉じる時は、題名と添え書きが遊び方の画面の題名の所へ動いて重なる（続きからの時は、全体が薄れる）。
+      Loading.finish(closeAt, { logo: document.querySelector<HTMLElement>('.howto .logo'), sub: document.querySelector<HTMLElement>('.howto .subtitle') });
+    } catch (e) {
+      // 最初のコマで落ちた時も、起動の画面のまま黙って止まらず、そう伝える。
+      Loading.fail();
+      throw e;
+    }
   }))
   .catch((e: unknown) => { Loading.fail(); throw e; });

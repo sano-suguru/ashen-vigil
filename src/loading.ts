@@ -13,6 +13,8 @@ if (logo && !logo.firstChild) logo.appendChild(makeLogo());
 
 let shown = 0;
 let first = true;
+/** 作れなかった（fail）。それからは、キーを止めない（読み込み直しのキーを効かせるため）。 */
+let failed = false;
 
 // 閉じ終えた時（root を外した時）に満ちる。閉じた後に見せたい知らせ（古い保存を捨てた等）は、これを待つ。
 let markClosed: () => void = () => undefined;
@@ -26,8 +28,16 @@ function close(): void {
 // 下の画面（input.ts）より先に受けるため、捕まえる側（capture）で聞く。
 for (const type of ['keydown', 'mousedown', 'click', 'wheel'] as const) {
   window.addEventListener(type, (e) => {
-    if (root?.isConnected) { e.stopImmediatePropagation(); if (type === 'keydown') e.preventDefault(); }
+    if (!root?.isConnected || failed) return;
+    e.stopImmediatePropagation();
+    // ブラウザのキー（F5・Ctrl+R など）は止めない。止めるのは、画面を動かす Tab と Space だけ。
+    if (e instanceof KeyboardEvent && (e.code === 'Tab' || e.code === 'Space')) e.preventDefault();
   }, { capture: true });
+}
+
+/** 起動の画面がまだ覆っているか（覆っている間は、下でゲームの時を進めない）。 */
+export function isOpen(): boolean {
+  return !!root?.isConnected;
 }
 
 /**
@@ -59,6 +69,7 @@ export function progress(f: number): void {
 
 /** 作れなかった時：止まったまま待たせず、そう伝える。 */
 export function fail(): void {
+  failed = true;
   lines?.replaceChildren();
   first = false;
   say('世界を起こせなかった。読み込み直してほしい。', 0, true);
@@ -68,8 +79,17 @@ export function fail(): void {
 /** 語りを描いてもらう（次の段の重い作業の前に、一度画面に出す）。 */
 export function paint(): Promise<void> {
   // 裏に回ったタブでは requestAnimationFrame が止まるので、描かずに次へ進む（世界を作るのを止めない）。
-  if (document.hidden) return new Promise((r) => setTimeout(r, 0));
-  return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
+  // 裏のタブでは setTimeout が 1 秒ほどに間引かれるので、間引かれない MessageChannel で次へ回す。
+  if (document.hidden) return yieldNow();
+  return new Promise((r) => requestAnimationFrame(() => r(yieldNow())));
+}
+
+function yieldNow(): Promise<void> {
+  return new Promise((r) => {
+    const ch = new MessageChannel();
+    ch.port1.onmessage = () => { ch.port1.close(); r(); };
+    ch.port2.postMessage(0);
+  });
 }
 
 /** 起動の画面を閉じる時の行き先：遊び方の画面の題名の絵と添え書き（続きからの時はない）。 */

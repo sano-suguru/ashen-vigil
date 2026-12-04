@@ -66,6 +66,8 @@ async function partA(p) {
   await p.evaluate(() => { try { localStorage.clear(); } catch {} });
   await p.reload();
   await p.waitForSelector('.howto', { timeout: 30000 });
+  // 起動の画面が閉じるまでは、キーが下の画面へ届かず、写真にも覆いが写る。
+  await p.waitForSelector('#loading', { state: 'detached', timeout: 30000 });
   await p.waitForTimeout(800);
   if (await shot(p, 'a', '01_title')) return;
   // 34・35. 生まれとこれまで（第6段階 §26）
