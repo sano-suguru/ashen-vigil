@@ -383,8 +383,8 @@ export function updateBlight(g: Game, _step = false): void {
     const prev = st.blight ?? s.r;
     const r = Math.round(Miasma.blightRadius(g, s));
     st.blight = r;
-    // 縁は半径の BLIGHT_REACH 倍まで揺れ、そのすぐ外に枯れかけた草の帯（30 まで）が出るので、そこまで焼き直す。
-    if (r !== prev) w.dirty(s.x, s.y, Math.max(r, prev) * BLIGHT_REACH + 30);
+    // 縁は半径の BLIGHT_REACH 倍まで揺れ、そのすぐ外に枯れかけた草の帯（40 まで）が出るので、そこまで焼き直す。
+    if (r !== prev) w.dirty(s.x, s.y, Math.max(r, prev) * BLIGHT_REACH + 40);
     if (Miasma.miasma(g, s) > 0) w.blights.push({ x: s.x, y: s.y, r, site: s.id });
   }
 }

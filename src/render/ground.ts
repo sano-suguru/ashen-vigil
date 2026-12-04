@@ -7,8 +7,11 @@ import { B_ASH } from '../world/terrain';
 
 export const CHUNK = 256;
 
-/** 穢れた土は、縁から内へこれだけの幅で切り替わる（その間は点の粗さでまぜる）。 */
-const EDGE_W = 8;
+/**
+ * 穢れた土と草地が混ざり合う帯の、縁から片側の幅。縁の外には小さな穢れのしみが散り（縁に近いほど多い）、縁の内には枯れかけた草の島が残る（奥ほど少ない）。
+ * 色はくっきりした塊のまま、塊の多い少ないで移り変わる（影のようにぼかさない）。
+ */
+const FRINGE = 22;
 /** 穢れた土の色（病んだ紫黒。灰の荒野の土と見分けられるように）と、その上で枯れた草の房の色。 */
 const BL_PAL: RGB[] = [[38, 33, 39], [33, 29, 35], [44, 38, 44], [30, 26, 32]];
 const WITHER: RGB = [76, 66, 54];
@@ -16,11 +19,9 @@ const WITHER: RGB = [76, 66, 54];
 // 名残の地面では、その地面の色を少し残す（踏み固められた土の色。草地の色は残さない）。形はその地面の境のままくっきり。
 const REMNANT: Record<number, number> = { [G_ROAD]: 0.42, [G_VILLAGE]: 0.36, [G_GRAVE]: 0.3, [G_RUIN]: 0.2, [G_BATTLE]: 0.18 };
 /** 穢れの縁のすぐ外の、枯れかけた草の帯の幅のいちばん広い所と、黄ばんだ草の色・まぜる強さ。 */
-const BAND_MAX = 30;
-const DRY: RGB = [118, 108, 62];
-const DRY_K = 0.42;
-/** 穢れた土の縁の内側（まだ土が切り替わりきらない所）で、下の草が黄ばんで見える深さ。 */
-const DRY_IN = EDGE_W;
+const BAND_MAX = 40;
+const DRY: RGB = [120, 108, 60];
+const DRY_K = 0.5;
 
 type RGB = [number, number, number];
 /** 草の房が生える地面と、その濃さ（6 ドット四方に一つ置く割合）。 */
@@ -286,7 +287,7 @@ export class Ground {
       .filter((b) => hit({ x: b.x, y: b.y, r: b.r * BLIGHT_REACH + BAND_MAX }))
       .map((b) => ({ ...b, reach: b.r * BLIGHT_REACH + BAND_MAX }));
     // 穢れの入らない所の縁は、決まった半径から SAFE_OUT まで外へ揺れる。
-    const safe = world.blightSafe.filter((z) => hit({ x: z.x, y: z.y, r: z.r + SAFE_OUT + 20 }));
+    const safe = world.blightSafe.filter((z) => hit({ x: z.x, y: z.y, r: z.r + SAFE_OUT + 30 }));
     const scorches = world.scorches.filter(hit);
     const frozen = world.riverMode === 'frozen', flood = world.riverMode === 'flood';
     // 畑の跡のゆっくり変わる値の表は、塊の中で初めて畑の跡のドットを描く時に作る。
@@ -392,7 +393,7 @@ export class Ground {
         // 穢れの入らない所からの距離（負なら内）。縁は揺れているので、穢れた土はその縁でも千切れた形で切れる。
         let sd = Infinity;
         for (const z of safe) {
-          const reach = z.r + SAFE_OUT + 20;
+          const reach = z.r + SAFE_OUT + 30;
           if (Math.abs(x - z.x) < reach && Math.abs(y - z.y) < reach) sd = Math.min(sd, safeDepth(x, y, z, seed));
         }
         const isSafe = sd < 0;
@@ -404,19 +405,19 @@ export class Ground {
             if (Math.abs(dx) > bl.reach || Math.abs(dy) > bl.reach) continue;
             // 縁からの深さ（正なら内）。穢れた土に切り替わりきる所より内と、草の帯より外では、細かいノイズを振らずに済ませる。
             // 穢れの入らない所の縁でも、穢れの縁と同じく点の粗さで切り替える（その縁の外の帯は、穢れの入らない所に出るので描かない）。
-            const own = blightDepth(x, y, bl, seed, -BAND_MAX, EDGE_W);
+            const own = blightDepth(x, y, bl, seed, -BAND_MAX, FRINGE);
             const depth = own > 0 ? Math.min(own, sd) : own;
             if (depth <= -BAND_MAX) continue;
             // 枯れかけた草の帯：穢れが草を枯らしながら広がっている。黒い地面のすぐ外の草地が黄ばみ、外へ行くほど元の草の色に戻る。
             // 帯の幅は場所ごとに揺れ、ところどころ途切れる。草の生える地面だけ（灰・岩・道・瓦礫の地面には出さない）。
-            // 穢れた土の縁の内側で、土の間に残った草も黄ばんでいる。
-            if (!dried && TUFT_GROUND.has(g) && depth < DRY_IN) {
+            // 縁の内に残った枯れかけた草の島は、すっかり黄ばんでいる。
+            if (!dried && TUFT_GROUND.has(g) && depth < FRINGE) {
               dried = true;
               let q: number;
-              if (depth >= 0) q = 1 - depth / DRY_IN;
+              if (depth >= 0) q = 1;
               else {
                 const gap = valueNoise(x / 46, y / 46, seed + 198);
-                const w = (4 + valueNoise(x / 70, y / 70, seed + 197) * (BAND_MAX - 4)) * Math.min(1, Math.max(0, (gap - 0.22) / 0.14));
+                const w = (12 + valueNoise(x / 70, y / 70, seed + 197) * (BAND_MAX - 12)) * Math.min(1, Math.max(0, (gap - 0.16) / 0.14));
                 q = w > 0 ? 1 - -depth / w + (h - 0.5) * 0.3 : 0;
               }
               if (q > 0) {
@@ -424,12 +425,12 @@ export class Ground {
                 r = r * (1 - k) + DRY[0] * k; gg = gg * (1 - k) + DRY[1] * k; b = b * (1 - k) + DRY[2] * k;
               }
             }
-            if (depth <= 0) continue; // 帯だけ。ほかの穢れの内かもしれないので続けて見る。
+            if (depth <= -FRINGE) continue; // 帯だけ。ほかの穢れの内かもしれないので続けて見る。
             // 穢れた土：草地の上に黒を重ねるのではなく、土そのものを病んだ紫黒の土に置き換える（灰の荒野の土と見分けられる色）。
             // 穢れは祭壇から湧くので、場所の真ん中まで穢れた土にする（くり抜かない）。
-            // 縁は EDGE_W の幅で切り替わり、その間は小さな塊ごとにまぜて点の粗さで崩す（影のようにぼかさない）。
-            const p = Math.min(1, depth / EDGE_W);
-            if (valueNoise(x / 2.5, y / 2.5, seed + 199) * 0.6 + h * 0.4 >= p) continue;
+            // 縁の前後 FRINGE は、小さな塊ごとに穢れた土か草地かを選び、塊の多い少ないで移り変わる（影のようにぼかさない）。
+            const p = (depth + FRINGE) / (2 * FRINGE) * 1.1 - 0.05;
+            if (valueNoise(x / 4, y / 4, seed + 199) * 0.75 + h * 0.25 >= p) continue;
             const si = cn * (BL_PAL.length - 1), s0 = Math.floor(si), st = si - s0;
             const or = r, og = gg, ob = b; // 元の地面の色（名残に使う）
             const sa = BL_PAL[s0], sb = BL_PAL[Math.min(BL_PAL.length - 1, s0 + 1)];
