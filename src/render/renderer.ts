@@ -289,6 +289,17 @@ export class Renderer {
     this.cam.y = g.body.y;
   }
 
+  /** 起動の画面で、最初のコマに見える地面を前もって焼く（render と同じ見え方で範囲を決める）。 */
+  *warm(): Generator<{ done: number; total: number }> {
+    if (!this.ground) return;
+    const cam = this.cam, zoom0 = cam.zoom;
+    cam.zoom = zoom0 * this.dpr;
+    clampCam(cam);
+    const view = cam.viewRect(120);
+    cam.zoom = zoom0;
+    yield* this.ground.warm(view);
+  }
+
   resize(): void {
     // 「低」では高解像度の画面でも 1 倍で描く（描く量と、絵を GPU に渡す量が 4 分の 1 になる）。
     this.dpr = Math.min(this.fx === 'low' ? 1 : 2, window.devicePixelRatio || 1);
