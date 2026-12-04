@@ -5,7 +5,7 @@
 //      WebGL が使えない時と「画面の効果：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
 //   3. 画面の上の文字（overlay）：吹き出し・調べる札・体力の棒・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game } from '../game/game';
-import type { Building, Resident, Undead, NpcKnight, Corpse } from '../game/types';
+import type { Building, Resident, Undead, NpcKnight, Corpse, Site } from '../game/types';
 import { Ground } from './ground';
 import { getBaked, getShadow, prefetchBaked, prefetchShadow, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
@@ -70,6 +70,7 @@ const SUN_TUNE = { face: 0.5, sh: 0.35, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 }
 /** 灯りの輪の強さ（重なった所で足さなくなった分、一つひとつの火のまわりを強める。ユーザーと案を見比べて決めた）。 */
 const LIGHT_GAIN = 1.3;
 import { Camera } from './camera';
+import { SmokeField } from './smoke';
 
 
 /** このコマの日：k 強さ、screen 画面の上での日の向き、idx・unit 影の向きの刻みと高さ 1 あたりの影の伸び、nearA・farA 影の縁（根元に近い所・遠い所）の濃さ。 */
@@ -184,6 +185,11 @@ export class Renderer {
   /** 姿ごとの輪郭の絵（色と、主人公か＝塗らないかで分ける）。 */
   private xraySprites = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
   private frameDk = 0;
+  /** 煙を点の粗さで描く格子。 */
+  private smoke = new SmokeField();
+  /** 特別な場所ごとの、煙の出る所（ventOf）。世界を作り直すと場所の番号が変わるので、世界ごとに持つ。 */
+  private vents = new Map<number, { x: number; y: number; z: number }>();
+  private ventsWorld: unknown = null;
   private game: Game | null = null;
   /** 描く向きを落ち着かせる（斜めに歩く時の、左と背中の細かな行き来を抑える）。 */
   private facing = new SteadyFacing();
@@ -533,15 +539,44 @@ export class Renderer {
     e.globalCompositeOperation = 'source-over';
   }
 
+  /** 特別な場所の目印の、煙の出る所（世界の位置と高さ）。模型の灯りの位置を、目印の大きさと向きで世界に写す。 */
+  private ventOf(g: Game, st: Site): { x: number; y: number; z: number } {
+    if (this.ventsWorld !== g.world) { this.vents.clear(); this.ventsWorld = g.world; }
+    let v = this.vents.get(st.id);
+    if (!v) {
+      const props = g.world.props;
+      const i = props.findIndex((p) => p.kind === 'landmark' && p.x === st.x && p.y === st.y);
+      const md = i >= 0 ? stackModel('landmark', props[i].variant, false) : null;
+      const lt = md?.lights[0];
+      if (!md || !lt) v = { x: st.x, y: st.y, z: 60 };
+      else {
+        const sc = PROP_SCALE.landmark, rot = propRot(props[i], i);
+        const ox = (lt.x + 0.5 - md.w / 2) * sc, oy = (lt.y + 0.5 - md.d / 2) * sc;
+        const c = Math.cos(rot), sn = Math.sin(rot);
+        v = { x: st.x + c * ox - sn * oy, y: st.y + sn * ox + c * oy, z: lt.z * sc };
+      }
+      this.vents.set(st.id, v);
+    }
+    return v;
+  }
+
   /** 火の粉（光る物の層）、灰と昼の塵（場面）を動かして描く。 */
   private stepMotes(g: Game, time: number, dt: number): void {
     const cam = this.cam, dk = this.frameDk;
     const view = cam.viewRect(0);
     const rng = Math.random;
     const low = this.fx === 'low';
+    const W = this.canvas.width, H = this.canvas.height;
+    // 画面の上で、高さ z0 から z1 までの柱が窓（と margin 画素の外まわり）にかかるか。
+    // 煙は高く上るので、根元が画面の外でも柱の上の方は見える。地面の位置だけで決めない。
+    const columnSeen = (x: number, y: number, z0: number, z1: number, margin: number): boolean => {
+      const a = cam.toScreen(x, y, z0), b = cam.toScreen(x, y, z1);
+      return a.x > -margin && a.x < W + margin && Math.min(a.y, b.y) < H + margin && Math.max(a.y, b.y) > -margin;
+    };
+    // 火の粉も、高い所の火（狼煙台など）は根元が画面の外でも見えるので、画面の上の位置で決める。
     if (dk > 0.05) for (const l of this.frameLights) {
       if (!l.fire) continue;
-      if (l.x < view.x0 - 40 || l.x > view.x1 + 40 || l.y < view.y0 - 40 || l.y > view.y1 + 40) continue;
+      if (!columnSeen(l.x, l.y, l.z + 60, l.z, 40 * cam.zoom)) continue;
       if (rng() < dt * (low ? 4 : 9)) this.motes.push({ x: l.x + (rng() - 0.5) * 4, y: l.y + (rng() - 0.5) * 4, z: l.z + 6, vx: (rng() - 0.5) * 6, vy: (rng() - 0.5) * 6, vz: 14 + rng() * 18, life: 0, max: 1.2 + rng() * 1.6, kind: 'ember' });
     }
     const area = (view.x1 - view.x0) * (view.y1 - view.y0);
@@ -549,38 +584,43 @@ export class Renderer {
     // 灰が降るのは、灰の荒野（主人公のいる土地の空気で、入ると降り始める）と「灰の降り続く世界」だけ。雨や雪の日も降る。
     const ashK = g.world.mods.ashAlways ? 1 + this.atmo.ash * 3 : this.atmo.ash > 0.05 ? this.atmo.ash * 4 : 0;
     const ashWant = ashK * area / (low ? 2200 : 1100);
-    // 焼けた館と狼煙の砦は、いつも煙を吐いている。
+    // 焼けた館と狼煙の砦は、いつも煙を吐いている。煙は目印の模型の火の所（館は塔の上、砦は狼煙台）から上る。
     for (const st of g.world.sites) {
       if (st.special !== 'manor' && st.special !== 'beacon') continue;
-      if (st.x < view.x0 - 300 || st.x > view.x1 + 300 || st.y < view.y0 - 300 || st.y > view.y1 + 300) continue;
-      const top = st.special === 'beacon' ? 78 : 92;
-      if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: st.x + (st.special === 'manor' ? 9 : 0) + (rng() - 0.5) * 6, y: st.y - (st.special === 'manor' ? 9 : 0), z: top, vx: 5 + rng() * 4, vy: -1, vz: 9 + rng() * 6, life: 0, max: 7 + rng() * 5, kind: 'smoke' });
+      const v = this.ventOf(g, st);
+      // 煙は横へ流れて広がる（寿命のうちに 110 ほど流れ、半径 11 まで広がる）。画面の少し外の煙も、流れ込んでくるように出しておく。
+      if (!columnSeen(v.x, v.y, v.z + 260, v.z, 125 * cam.zoom)) continue;
+      if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: v.x + (rng() - 0.5) * 6, y: v.y + (rng() - 0.5) * 3, z: v.z, vx: 5 + rng() * 4, vy: -1, vz: 9 + rng() * 6, life: 0, max: 7 + rng() * 5, kind: 'smoke' });
     }
     // 人の住む家の煙突から、煙が上る（§33 の 32。人影を描かない早送りの景色でも、人の暮らしが見える）。
     const lived = new Set<number>();
     for (const r of g.residents) if (r.alive && r.homeId != null) lived.add(r.homeId);
     for (const b of g.buildings) {
       if (b.type !== 'house' || !lived.has(b.id) || !isStanding(b) || b.progress < 1) continue;
-      if (b.x < view.x0 - 60 || b.x > view.x1 + 60 || b.y < view.y0 - 60 || b.y > view.y1 + 60) continue;
-      if (rng() >= dt * (low ? 1.5 : 3)) continue;
+      if (rng() >= dt * (low ? 2.5 : 5)) continue;
       const md = stackModel('house', b.variant, false);
       const ch = md.chimneys[0];
       if (!ch) continue;
       const c = Math.cos(b.rot), sn = Math.sin(b.rot);
       const ox = (ch.x + 0.5 - md.w / 2) * BUILDING_SCALE, oy = (ch.y + 0.5 - md.d / 2) * BUILDING_SCALE;
-      this.motes.push({ x: b.x + c * ox - sn * oy, y: b.y + sn * ox + c * oy, z: ch.z * BUILDING_SCALE, vx: 2 + rng() * 2, vy: -0.5, vz: 6 + rng() * 4, life: 0, max: 4 + rng() * 3, kind: 'hearth' });
+      const vx = b.x + c * ox - sn * oy, vy = b.y + sn * ox + c * oy, vz = ch.z * BUILDING_SCALE;
+      // 炉の煙は寿命のうちに 30 ほど流れ、半径 7 まで広がる。
+      if (!columnSeen(vx, vy, vz + 80, vz, 40 * cam.zoom)) continue;
+      this.motes.push({ x: vx, y: vy, z: vz, vx: 2 + rng() * 2, vy: -0.5, vz: 6 + rng() * 4, life: 0, max: 5 + rng() * 3, kind: 'hearth' });
     }
     // 鍛冶場が武具を打っている間は、煙突から濃い煙が上る（昼でも遠目に分かる。設計書 §40）。
     for (const b of g.buildings) {
       if (b.type !== 'smithy' || !isStanding(b) || b.progress < 1 || !g.settlement(b.sid)?.forge) continue;
-      if (b.x < view.x0 - 200 || b.x > view.x1 + 200 || b.y < view.y0 - 200 || b.y > view.y1 + 200) continue;
       if (rng() >= dt * (low ? 6 : 12)) continue;
       const md = stackModel('smithy', b.variant, false);
       const ch = md.chimneys[0];
       if (!ch) continue;
       const c = Math.cos(b.rot), sn = Math.sin(b.rot);
       const ox = (ch.x + 0.5 - md.w / 2) * BUILDING_SCALE, oy = (ch.y + 0.5 - md.d / 2) * BUILDING_SCALE;
-      this.motes.push({ x: b.x + c * ox - sn * oy, y: b.y + sn * ox + c * oy, z: ch.z * BUILDING_SCALE, vx: 3 + rng() * 3, vy: -0.5, vz: 10 + rng() * 6, life: 0, max: 5 + rng() * 4, kind: 'forge' });
+      const vx = b.x + c * ox - sn * oy, vy = b.y + sn * ox + c * oy, vz = ch.z * BUILDING_SCALE;
+      // 寿命のうちに 40 ほど流れ、半径 11 まで広がる。根元が画面の外でも、上る煙は見えるので画面の上の位置で決める。
+      if (!columnSeen(vx, vy, vz + 120, vz, 60 * cam.zoom)) continue;
+      this.motes.push({ x: vx, y: vy, z: vz, vx: 3 + rng() * 3, vy: -0.5, vz: 10 + rng() * 6, life: 0, max: 5 + rng() * 4, kind: 'forge' });
     }
     const dustWant = dk < 0.3 && !wet ? area / (low ? 6000 : 3000) : 0;
     let ash = 0, dust = 0;
@@ -589,6 +629,12 @@ export class Renderer {
     for (; ash < ashWant; ash++) this.motes.push({ x: rx(), y: ry(), z: 40 + rng() * 120, vx: 4 + rng() * 4, vy: 2, vz: -(5 + rng() * 6), life: rng() * 4, max: 14 + rng() * 10, kind: 'ash' });
     for (; dust < dustWant; dust++) this.motes.push({ x: rx(), y: ry(), z: 6 + rng() * 30, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 3, vz: (rng() - 0.5) * 2, life: rng() * 5, max: 6 + rng() * 6, kind: 'dust' });
     const z = cam.zoom, esc = this.emisCv.width / this.canvas.width, ctx = this.sctx, e = this.ectx;
+    // 煙は格子に足し込んでから、点の粗さで描く（smoke.ts）。ます目は建物の積み木の半分ほど。
+    const origin = cam.toScreen(0, 0);
+    this.smoke.begin(Math.max(2, Math.round(z * 1.25)), origin.x, origin.y, W, H);
+    // 夜は灯りの計算（光の地図）でも暗くなるので、ここでは少しだけ沈める（沈めすぎると夜の煙が消える）。
+    const hearthK = 1 - dk * 0.2, hearthA = 1 - dk * 0.15, smokeK = 1 - dk * 0.15;
+    const pad = 60 * z;
     let n = 0;
     for (const m of this.motes) {
       m.life += dt;
@@ -596,9 +642,13 @@ export class Renderer {
       m.y += m.vy * dt;
       m.z += m.vz * dt;
       if (m.life > m.max || m.z < 0) continue;
-      if (m.x < view.x0 - 60 || m.x > view.x1 + 60 || m.y < view.y0 - 60 || m.y > view.y1 + 60) continue;
-      this.motes[n++] = m;
       const s = cam.toScreen(m.x, m.y, m.z);
+      if (m.kind === 'smoke' || m.kind === 'hearth' || m.kind === 'ember' || m.kind === 'forge') {
+        // 煙と火の粉は画面の上の位置で消す（地面の位置で消すと、根元が外にある高い煙や火の粉が出たそばから消える）。
+        const pd = m.kind === 'smoke' ? pad * 2.2 : pad; // 焼け跡の煙は、出す時と同じだけ画面の外まで持つ
+        if (s.x < -pd || s.x > W + pd || s.y < -pd || s.y > H + pd) continue;
+      } else if (m.x < view.x0 - 60 || m.x > view.x1 + 60 || m.y < view.y0 - 60 || m.y > view.y1 + 60) continue;
+      this.motes[n++] = m;
       const fade = Math.min(1, m.life / 0.6, (m.max - m.life) / 1.2);
       if (m.kind === 'ember') {
         // 芯の点と、そのまわりの淡い光の輪。瞬きと消えかけは透けぐあいで表す。
@@ -618,26 +668,19 @@ export class Renderer {
         e.fillStyle = `rgba(255,${gch},70,${a})`;
         e.fillRect(ex - z * esc * 0.5, ey - z * esc * 0.5, z * esc, z * esc);
       } else if (m.kind === 'hearth') {
-        // 炉の煙：館の煙より細く、淡い（暗い地面の上でも見えるように）。
-        const t = m.life / m.max, rad = (1.8 + t * 6) * z;
-        ctx.fillStyle = `rgba(${165 + t * 30},${162 + t * 30},${158 + t * 30},${0.5 * fade * (1 - t * 0.7)})`;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, rad, 0, Math.PI * 2);
-        ctx.fill();
+        // 炉の煙：館の煙より細く、淡い。上るほど広がって薄れる。
+        const t = m.life / m.max, k = hearthK * (1 + t * 0.12);
+        this.smoke.splat(s.x, s.y, (1.8 + t * 5.5) * z, 1.1 * fade * hearthA * (1 - t * 0.7), 168 * k, 164 * k, 156 * k);
       } else if (m.kind === 'forge') {
-        // 鍛冶場の煙：炉で焚く炭の、明るい灰色の太い煙（暗い屋根や夜の空でも見える）。
-        const t = m.life / m.max, rad = (3 + t * 11) * z;
-        const v = 150 - t * 30;
-        ctx.fillStyle = `rgba(${v},${v - 4},${v - 10},${0.5 * fade * (1 - t * 0.5)})`;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, rad, 0, Math.PI * 2);
-        ctx.fill();
+        // 鍛冶場の煙：炉で焚く炭の、炉の煙より太く濃い灰色（暗い屋根や夜の空でも見える。§40）。夜は根元を炉の火が照らす。
+        const t = m.life / m.max, k = smokeK * (0.9 + t * 0.2);
+        const glow = dk > 0.05 && t < 0.25 ? (1 - t / 0.25) * dk * 0.6 : 0;
+        this.smoke.splat(s.x, s.y, (2.5 + t * 9) * z, 1.3 * fade * (1 - t * 0.5), 150 * k, 146 * k, 140 * k, glow);
       } else if (m.kind === 'smoke') {
-        const t = m.life / m.max, rad = (2 + t * 9) * z;
-        ctx.fillStyle = `rgba(${60 + t * 30},${58 + t * 30},${56 + t * 30},${0.45 * fade * (1 - t * 0.6)})`;
-        ctx.beginPath();
-        ctx.arc(s.x, s.y, rad, 0, Math.PI * 2);
-        ctx.fill();
+        // 焼け跡の煙：焼けた黒い地面の上でも見えるよう、地面より明るい灰色。根元は煤けて暗く、夜は下から火に照らされる。
+        const t = m.life / m.max, k = smokeK * (0.78 + t * 0.32);
+        const glow = dk > 0.05 && t < 0.3 ? (1 - t / 0.3) * dk : 0;
+        this.smoke.splat(s.x, s.y, (2 + t * 9) * z, 1.0 * fade * (1 - t * 0.5), 156 * k, 150 * k, 142 * k, glow);
       } else if (m.kind === 'ash') {
         ctx.fillStyle = `rgba(196,190,182,${0.55 * fade})`;
         ctx.fillRect(s.x, s.y, z * 0.8, z * 0.8);
@@ -647,6 +690,7 @@ export class Renderer {
       }
     }
     this.motes.length = n;
+    this.smoke.draw(ctx, e, esc);
   }
 
   private drawFps(ms: number, dt: number): void {
