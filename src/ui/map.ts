@@ -9,7 +9,7 @@ import { starMap } from '../game/lore';
 import * as Miasma from '../game/miasma';
 import * as Hero from '../game/hero';
 import * as Skills from '../game/skills';
-import { Atlas, PX as A_PX, D as A_D, AW, AH } from './atlas';
+import { Atlas, PX as A_PX, D as A_D, AW, AH, shadeOf, level } from './atlas';
 
 /** 地図の下地（まだ踏んでいない所）の色。真っ黒にせず、枠の鉄に合う灰の積もったような暗い灰茶にする。 */
 export const MAP_BG = '#1d1a16';
@@ -23,7 +23,7 @@ const FADE_W = 18;
 /** 霧の縁の点描に使う 4×4 の閾値（ドット絵らしく、なめらかなぼかしにしない）。 */
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
-/** 地面の色（格子 1 つにつき RGB）。世界ごとに一度だけ作る。 */
+/** 地面の色（格子 1 つにつき RGB）。世界ごとに一度だけ作る。水の上でない所は、起動の画面の地図と同じ三段の明るさで陰をつける。 */
 export interface Ground {
   rgb: Uint8Array; fog: Float32Array; fogKey: number; heroCell: number;
   /** 手帳の地図に使う、世界全体のドット絵（AW×AH の RGBA）。手帳の地図を初めて開いた時に作る。 */
@@ -32,6 +32,11 @@ export interface Ground {
 
 export function buildGround(g: Game): Ground {
   const rgb = new Uint8Array(GRID_W * GRID_H * 3);
+  // 高さは格子ごとに一度だけ測る。坂の向きは、起動の画面の地図と同じく北西へ 32 単位（格子 4 つ）の所と比べる。
+  const terrain = g.world.terrain, step = A_PX / CELL;
+  const h = new Float32Array(GRID_W * GRID_H);
+  for (let gy = 0; gy < GRID_H; gy++)
+    for (let gx = 0; gx < GRID_W; gx++) h[gx + gy * GRID_W] = terrain.hAt((gx + 0.5) * CELL, (gy + 0.5) * CELL);
   for (let i = 0; i < GRID_W * GRID_H; i++) {
     const gr = g.world.ground[i];
     let col = [70, 74, 56];
@@ -46,7 +51,12 @@ export function buildGround(g: Game): Ground {
     else if (gr === G_ROCK) col = [96, 94, 86];
     else if (gr === G_BATTLE) col = [84, 70, 54];
     else if (gr === G_FIELD) col = [90, 86, 60];
-    rgb[i * 3] = col[0]; rgb[i * 3 + 1] = col[1]; rgb[i * 3 + 2] = col[2];
+    if (gr !== G_WATER && gr !== G_FORD && gr !== G_BRIDGE) {
+      const gx = i % GRID_W, gy = (i - gx) / GRID_W;
+      const t = level(shadeOf(h[i], h[Math.max(0, gx - step) + Math.max(0, gy - step) * GRID_W]));
+      col = [col[0] * t, col[1] * t, col[2] * t];
+    }
+    rgb[i * 3] = Math.min(255, col[0]); rgb[i * 3 + 1] = Math.min(255, col[1]); rgb[i * 3 + 2] = Math.min(255, col[2]);
   }
   return { rgb, fog: new Float32Array(EXPLORE_W * EXPLORE_H), fogKey: -1, heroCell: -1, atlas: null };
 }

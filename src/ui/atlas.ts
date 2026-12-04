@@ -27,6 +27,11 @@ const EMBER: RGB = [118, 64, 46];
 
 export const mul = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
 
+/** 地形の明るさ：高さ `h` と、北西へ 1 升（32 単位）の所の高さ `nw` から。高い所は明るく、北西に向いた坂は明るく、南東に向いた坂は暗く。 */
+export const shadeOf = (h: number, nw: number): number => 0.9 + h * 0.55 + (h - nw) * 9;
+/** 明るさを三段に分ける（段の境はくっきり。等高線の地図のように）。ミニマップの地面も同じ段を使う（src/ui/map.ts）。 */
+export const level = (s: number): number => (s < 0.97 ? 0.84 : s < 1.13 ? 1 : 1.14);
+
 /** 世界から地図の升目ごとの値を取り出したもの。値は使う時に一度だけ作る（起動の画面では、世界を作る段に合わせて）。 */
 export class Atlas {
   private shade: Float32Array | null = null;
@@ -56,7 +61,6 @@ export class Atlas {
       const i = (x + y * W) * 4;
       d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
     };
-    const level = (s: number) => (s < 0.97 ? 0.84 : s < 1.13 ? 1 : 1.14);
     const biomeAt = (cx: number, cy: number) => (biome && cx >= 0 && cy >= 0 && cx < FW && cy < FH ? biome[cx + cy * FW] : -1);
     // 下地：升目ごとに一色（明るさ三段）。川は真ん中の列に、ところどころ光の筋。
     for (let cy = 0; cy < FH; cy++)
@@ -146,9 +150,7 @@ export class Atlas {
     for (let y = 0; y < FH; y++)
       for (let x = 0; x < FW; x++) {
         const i = x + y * FW;
-        const nw = h[Math.max(0, x - 1) + Math.max(0, y - 1) * FW];
-        // 高い所は明るく、北西に向いた坂は明るく、南東に向いた坂は暗く。
-        s[i] = 0.9 + h[i] * 0.55 + (h[i] - nw) * 9;
+        s[i] = shadeOf(h[i], h[Math.max(0, x - 1) + Math.max(0, y - 1) * FW]);
       }
     return s;
   }
