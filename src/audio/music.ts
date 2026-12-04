@@ -1,12 +1,16 @@
 // 音楽（設計書 §35）。ほとんど鳴らない音楽：時刻だけで性格を変え、一節鳴らしたら長く黙る。
-// 旋律の楽器（ハープ・テナーリコーダー・チェロ）だけ CC0 の短い録音を使い（src/assets/music/LICENSE.md）、
+// 旋律の楽器（ハープ・テナーリコーダー・チェロ・ヴィオラ・ルネサンスオルガン）だけ CC0 の短い録音を使い（src/assets/music/LICENSE.md）、
 // 夕暮れの低いドローンは発振器で作る。夜の重いうねりは世界の層なので audio.ts の環境音の側にある。
 // 節回しのくじは音の側なので Math.random でよい（CLAUDE.md）。
 
 const SAMPLE_URLS = import.meta.glob('../assets/music/*.mp3', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 
-type Ins = 'harp' | 'recorder' | 'cello';
-type Note = [number | null, number]; // [MIDI の音（null は休み）, 拍]
+/** 鳴らす楽器。録音の組（強さ・奏法の違い）は note() が選ぶ。pizz はチェロのピチカート。 */
+type Ins = 'harp' | 'recorder' | 'cello' | 'pizz' | 'viola' | 'organ';
+/** 録音の組（ファイル名の頭）。harpF は強く弾いたハープ、recorderV はビブラートを付けて伸ばしたリコーダー。 */
+const SETS = ['harp', 'harpF', 'recorder', 'recorderV', 'cello', 'celloP', 'viola', 'organ'] as const;
+type SetName = (typeof SETS)[number];
+export type Note = [number | null, number]; // [MIDI の音（null は休み）, 拍]
 
 export type MusicAction = 'dawnHarp' | 'dayPhrase' | 'duskPhrase' | 'nightFrag' | 'nightLow';
 export interface MusicEvent {
@@ -56,33 +60,128 @@ const N = (s: string): Note[] => s.split(' ').map((x) => {
   const [n, b] = x.split(':');
   return [n === '-' ? null : midi(n), Number(b)];
 });
-// 一節＝問いの行（A で終わる）＋答えの行（D で終わる）。続けて同じ行は使わない。
+// 旋法（D を主音にした音の集まり。12 で割った余り）。長調の終止は使わない（§35）。
+export const DORIAN = [2, 4, 5, 7, 9, 11, 0];
+export const AEOLIAN = [2, 4, 5, 7, 9, 10, 0];
+export const PHRYGIAN = [2, 3, 5, 7, 9, 10, 0];
+
+// 時刻ごとに別の材料を持つ（同じ主題を時刻の音楽に使い回さない。主題は人生の出来事だけ）。
+// 一節＝問いの行（主音以外で終わる）＋答えの行（D で終わる）。続けて同じ行は使わない。
+// 夜明け：ハープだけ、高めで上がっていく明るい行（ドリア。B の音が明るさ）。
+const DAWN_ASK = [
+  N('D5:.5 E5:.5 F5:.5 A5:1.5 G5:.5 F5:.5 E5:1 D5:1 A4:2'),
+  N('A4:.5 D5:.5 E5:.5 A5:2 G5:1 E5:1 D5:1 E5:2'),
+  N('F5:1 E5:.5 D5:.5 A4:1 B4:.5 C5:.5 D5:1.5 E5:.5 A4:2'),
+  N('D5:1 A5:1.5 G5:.5 F5:1 E5:.5 F5:.5 G5:1 A5:2'),
+  N('C5:.5 D5:.5 F5:1 E5:.5 D5:.5 B4:1 C5:1 A4:2'),
+];
+const DAWN_ANS = [
+  N('G5:1 F5:.5 E5:.5 D5:1 C5:1 A4:1 B4:.5 C5:.5 D5:3'),
+  N('A5:1 G5:.5 F5:.5 E5:1.5 D5:.5 C5:1 E5:1 D5:3'),
+  N('F5:.5 E5:.5 D5:1 B4:1 A4:1 C5:1.5 E5:.5 D5:3'),
+  N('E5:1 D5:.5 C5:.5 A4:1 G4:1 A4:.5 B4:.5 C5:1 D5:3'),
+];
+// 昼：歩くような拍の行（ドリア）。リコーダーかハープ。
 const ASK = [
   N('A4:1.5 D5:1 C5:.5 A4:1 G4:1 A4:3'),
   N('D5:1.5 E5:.5 D5:1 C5:1 A4:1.5 G4:.5 A4:3'),
   N('A4:1 C5:1 D5:2 C5:.5 A4:.5 G4:1 A4:3'),
   N('E5:1.5 D5:.5 C5:1 A4:1 C5:1 D5:.5 C5:.5 A4:3'),
+  N('G4:1 A4:.5 B4:.5 C5:1 A4:1 G4:.5 F4:.5 E4:1 A4:3'),
+  N('D5:1 C5:.5 A4:.5 G4:1 A4:1.5 C5:.5 D5:1 A4:3'),
 ];
 const ANS = [
   N('F4:1 G4:.5 A4:.5 C5:1.5 B4:.5 A4:1 G4:1 E4:1 D4:3'),
   N('C5:1 A4:1 G4:1 F4:.5 E4:.5 D4:1 E4:1 D4:3'),
   N('D4:1 E4:.5 F4:.5 G4:1 A4:2 G4:.5 F4:.5 E4:1 D4:3'),
   N('G4:1.5 A4:.5 C5:1 B4:.5 A4:.5 G4:1 E4:1 F4:1 D4:3'),
+  N('A4:1.5 G4:.5 F4:1 E4:1 G4:1 F4:.5 E4:.5 D4:3'),
+  N('C5:1 D5:.5 C5:.5 A4:1 F4:1 G4:1.5 E4:.5 D4:3'),
+];
+// 夕暮れ：ゆっくり長い音の行（エオリア。B♭ で少し暗い）。リコーダーは長い音にビブラートが付く。
+const DUSK_ASK = [
+  N('A4:1.5 As4:.5 A4:1 G4:1 F4:1.5 G4:.5 A4:3'),
+  N('D5:2 C5:1 As4:1 A4:1.5 G4:.5 A4:3'),
+  N('F4:1 G4:1 A4:2 C5:1 As4:.5 A4:.5 G4:3'),
+  N('C5:1.5 D5:.5 C5:1 A4:1 G4:1 F4:1 E4:3'),
+  N('A4:1 C5:1 D5:1.5 C5:.5 As4:1 A4:1 G4:1 A4:2'),
+];
+const DUSK_ANS = [
+  N('F4:1.5 G4:.5 A4:1 G4:1 F4:1 E4:1 D4:3'),
+  N('As4:1 A4:1 G4:1 F4:.5 G4:.5 E4:2 D4:3'),
+  N('A4:1 F4:1 G4:1.5 F4:.5 E4:1 C4:1 D4:3'),
+  N('G4:1 As4:1 A4:1 G4:.5 F4:.5 E4:1 F4:1 D4:3'),
+];
+// 夜：低いハープの欠片（フリギア。E♭ の半音で暗く）。
+const NIGHT_FRAG = [
+  N('D4:1.5 Ds4:.5 D4:1 C4:1 A3:3'),
+  N('A3:1 As3:1 A3:1 G3:.5 F3:.5 G3:1 A3:3'),
+  N('F4:1 Ds4:1 D4:2 -:1 A3:3'),
+  N('G4:1.5 F4:.5 Ds4:1 D4:3'),
+  N('C4:1 D4:1 Ds4:1.5 D4:.5 C4:1 D4:3'),
+  N('A4:1 G4:.5 F4:.5 Ds4:1 D4:1 C4:1 D4:3'),
+];
+// 弔いの哀歌の後半：ヴィオラがフリギアで泣く（チェロの主題に応える）。
+const LAMENT = [
+  N('F4:1.5 Ds4:.5 D4:1 C4:1 D4:1 F4:1 Ds4:2 D4:3'),
+  N('A4:1 G4:1 F4:1.5 Ds4:.5 D4:1 C4:1 D4:3'),
 ];
 const BEAT = 0.82;
 const CHORDS = [['D3', 'A3', 'D4', 'F4'], ['C3', 'G3', 'C4', 'E4'], ['D3', 'A3', 'D4', 'F4'], ['A2', 'E3', 'A3', 'C4']].map((c) => c.map(midi));
+const DUSK_CHORDS = [['D3', 'A3', 'D4', 'F4'], ['As2', 'F3', 'As3', 'D4'], ['C3', 'G3', 'C4', 'E4'], ['A2', 'E3', 'A3', 'C4']].map((c) => c.map(midi));
 // 夜の低い一音は、重いうねり（150Hz より下）の上に出るよう F3〜E4 に置く。
 const LOW = ['D4', 'A3', 'F3', 'E4', 'C4', 'G3'].map(midi);
-const AUTUMN_ROOTS = ['D3', 'C3', 'D3', 'A2'].map(midi);
-// 主人公の主題（はじめは全員が同じ。§35）と、継ぐ人の主題（前半を受け継ぐ）。
+// 主人公の主題（はじめは全員が同じ。§35）と、継ぐ人の主題（前半を受け継ぐ）。人生の出来事とタイトルだけで鳴らす。
 const MOTIF = N('A4:1 D5:1.5 C5:.5 A4:1 G4:1 D4:3');
 const HEIR = N('A4:1 D5:1.5 E5:.5 D5:1 A4:1 C5:1 A4:3');
 
-const pickOther = (n: number, last: number) => {
-  let i: number;
-  do i = Math.floor(Math.random() * n); while (n > 1 && i === last);
-  return i;
-};
+const oct = (ph: Note[], d: number, k = 1): Note[] => ph.map(([m, b]): Note => [m === null ? null : m + d, b * k]);
+/** 旋法の中で m より上（dir 1）か下（-1）の、いちばん近い音。 */
+function stepIn(m: number, dir: 1 | -1, mode: number[]): number {
+  let x = m + dir;
+  while (!mode.includes(((x % 12) + 12) % 12)) x += dir;
+  return x;
+}
+
+/**
+ * 行の変奏（同じ行でも鳴らすたびに少し違う）。くじで 0〜2 個を選ぶ：
+ * 付点（1・1 を 1.5・0.5 に）・長い音の終わりの回り音・三度の跳躍を経過音で埋める・最後の音を長く伸ばす。
+ * 拍の合計は最後を伸ばした時だけ変わる。最後の音（行の終わりの音）の高さは変えない。旋法の外の音は足さない。
+ */
+export function vary(ph: Note[], mode: number[], rnd: () => number = Math.random): Note[] {
+  let out = ph.map((n): Note => [n[0], n[1]]);
+  const kinds = [0, 1, 2, 3].filter(() => rnd() < 0.4).slice(0, 2);
+  for (const k of kinds) {
+    const last = out.length - 1;
+    const idx = (ok: (i: number) => boolean) => {
+      const c = out.map((_, i) => i).filter((i) => i < last && ok(i));
+      return c.length ? c[Math.floor(rnd() * c.length)] : -1;
+    };
+    if (k === 0) {
+      const i = idx((i) => out[i][1] === 1 && out[i + 1][1] === 1 && out[i][0] !== null && i + 1 < last);
+      if (i >= 0) { out[i][1] = 1.5; out[i + 1][1] = 0.5; }
+    } else if (k === 1) {
+      const i = idx((i) => out[i][1] >= 1.5 && out[i][0] !== null);
+      if (i >= 0) {
+        const [m, b] = out[i] as [number, number];
+        out.splice(i, 1, [m, b - 0.5], [stepIn(m, 1, mode), 0.25], [m, 0.25]);
+      }
+    } else if (k === 2) {
+      const i = idx((i) => {
+        const a = out[i][0], c = out[i + 1][0];
+        return a !== null && c !== null && out[i][1] >= 1 && Math.abs(c - a) >= 3 && Math.abs(c - a) <= 4;
+      });
+      if (i >= 0) {
+        const [m, b] = out[i] as [number, number];
+        const dir = (out[i + 1][0]! > m ? 1 : -1) as 1 | -1;
+        out.splice(i, 1, [m, b - 0.5], [stepIn(m, dir, mode), 0.5]);
+      }
+    } else {
+      out = out.map((n, i): Note => (i === last ? [n[0], n[1] + 1] : n));
+    }
+  }
+  return out;
+}
 
 export interface MusicState {
   /** 遊び始めたか（題字の間は何も鳴らさない）。 */
@@ -117,13 +216,14 @@ export class Music {
   private titleUntil = 0;
   private wasStarted = false;
   private lastDrone = -1;
-  private readonly buf: Record<Ins, Map<number, AudioBuffer>> = { harp: new Map(), recorder: new Map(), cello: new Map() };
+  /** 録音の組ごとに、音（MIDI）→ 録音（同じ音を弾き直した録音があれば複数）。 */
+  private readonly buf = Object.fromEntries(SETS.map((k) => [k, new Map<number, AudioBuffer[]>()])) as Record<SetName, Map<number, AudioBuffer[]>>;
   private loaded = false;
   private planDayNo = -1;
   private events: MusicEvent[] = [];
   private busyUntil = 0;
-  private lastAsk = -1;
-  private lastAns = -1;
+  /** 材料の行ごとに、前に使った行（続けて同じ行を使わない）。 */
+  private readonly last = new Map<Note[][], number>();
   private wasOn = false;
   private readonly wetVol: GainNode;
   private lastOn: boolean | null = null;
@@ -218,11 +318,12 @@ export class Music {
 
   private async load(): Promise<void> {
     const jobs = Object.entries(SAMPLE_URLS).map(async ([path, url]) => {
-      const m = /\/(harp|recorder|cello)_([A-G]s?\d)\.mp3$/.exec(path);
-      if (!m) return;
+      const m = /\/([a-zA-Z]+)_([A-G]s?\d)(?:_\d)?\.mp3$/.exec(path);
+      if (!m || !(SETS as readonly string[]).includes(m[1])) return;
       const ab = await (await fetch(url)).arrayBuffer();
       const b = await this.ctx.decodeAudioData(ab);
-      this.buf[m[1] as Ins].set(midi(m[2]), b);
+      const set = this.buf[m[1] as SetName], k = midi(m[2]);
+      set.set(k, [...(set.get(k) ?? []), b]);
     });
     try {
       await Promise.all(jobs);
@@ -299,8 +400,9 @@ export class Music {
     if (s.between) {
       if (now >= this.nextFrag && now >= this.busyUntil) {
         const n = 3 + Math.floor(Math.random() * 2);
-        const frag = MOTIF.slice(0, n).map(([m, b]): Note => [m, b * 1.5]);
-        this.busyUntil = this.phrase('harp', now + 0.1, frag, 0.5, Math.random() * 1.2 - 0.6);
+        const frag = oct(MOTIF.slice(0, n), 0, 1.5);
+        const ins: Ins = Math.random() < 0.7 ? 'harp' : 'recorder';
+        this.busyUntil = this.phrase(ins, now + 0.1, frag, ins === 'harp' ? 0.5 : 0.45, Math.random() * 1.2 - 0.6);
         this.nextFrag = this.busyUntil + 6 + Math.random() * 8;
       }
     } else this.nextFrag = now + 4;
@@ -324,15 +426,17 @@ export class Music {
   }
 
   /**
-   * 主人公とつながりのある人の弔い：低い弔いの鐘を二つ、そのあと哀歌（主題をチェロで低くゆっくり）。
-   * 持続音を下に敷き、鳴り終わったあとも少し黙らせる。
+   * 主人公とつながりのある人の弔い：低い弔いの鐘を二つ、そのあと哀歌。チェロが主題を低くゆっくり弾き、
+   * ヴィオラがフリギアの行で応える（チェロは D を低く伸ばして支える）。持続音を下に敷き、鳴り終わったあとも少し黙らせる。
    */
   private lament(t: number): number {
     this.bell(t, hz(midi('D3')), 0.9);
     this.bell(t + 4.3, hz(midi('D3')), 0.8);
     let x = t + 8;
-    x = this.phrase('cello', x, MOTIF.map(([m, b]): Note => [m === null ? null : m - 12, b * 1.6]), 0.85);
-    x = this.phrase('cello', x + BEAT * 2, ANS[0].map(([m, b]): Note => [m === null ? null : m - 12, b * 1.3]), 0.8);
+    x = this.phrase('cello', x, oct(MOTIF, -12, 1.6), 0.85);
+    const y = x + BEAT * 2;
+    x = this.phrase('viola', y, vary(oct(this.pick(LAMENT), 0, 1.3), PHRYGIAN), 0.75, 0.15);
+    for (let z = y; z < x; z += 5) this.note('cello', z, midi('D3'), Math.min(5.4, x - z + 1), 0.4, -0.15);
     this.lamentUntil = x + 4;
     return x + 20;
   }
@@ -340,7 +444,7 @@ export class Music {
   /** 継ぐ人として始まる時：新しい主題の一節（ハープ、続いてリコーダーが五度下で応える。録音した音域 C4 より下に出ない）。 */
   private heir(t: number): number {
     this.phrase('harp', t, HEIR, 0.6);
-    return this.phrase('recorder', t + BEAT * 8.5, HEIR.map(([m, b]): Note => [m === null ? null : m - 7, b]), 0.5) + 10;
+    return this.phrase('recorder', t + BEAT * 8.5, oct(HEIR, -7), 0.5) + 10;
   }
 
   /**
@@ -348,11 +452,11 @@ export class Music {
    * 鐘 → ハープの主題 → リコーダーの節とハープの伴奏 → チェロの哀歌 → 主題が最後の一音の手前で止まる。1 分ほど。
    */
   private title(t: number): number {
-    const slow = (ph: Note[], k: number, oct = 0): Note[] => ph.map(([m, b]): Note => [m === null ? null : m + oct, b * k]);
+    const slow = (ph: Note[], k: number, d = 0): Note[] => oct(ph, d, k);
     this.bell(t, hz(midi('D3')), 0.7);
     this.bell(t + 4.3, hz(midi('A2')), 0.6);
     let x = this.phrase('harp', t + 9, slow(MOTIF, 1.3), 0.6, -0.2);
-    x = this.withArp(x + BEAT * 2, 0.35, (st) => this.phrase('recorder', this.phrase('recorder', st, ASK[0], 0.65) + BEAT, ANS[1], 0.65), 6);
+    x = this.withArp(x + BEAT * 2, 0.35, CHORDS, (st: number) => this.phrase('recorder', this.phrase('recorder', st, ASK[0], 0.65) + BEAT, ANS[1], 0.65), 6);
     x = this.phrase('cello', x + BEAT * 3, slow(MOTIF, 1.6, -12), 0.8);
     return this.phrase('harp', x + BEAT * 4, slow(MOTIF, 1.3), 0.55, 0.2, true) + 6;
   }
@@ -379,45 +483,110 @@ export class Music {
     }
   }
 
-  /** 出来事を鳴らし、鳴り終わる時刻を返す。 */
+  /** 材料から一つ選ぶ（続けて同じ行は使わない）。 */
+  private pick(pool: Note[][]): Note[] {
+    let i: number;
+    const l = this.last.get(pool) ?? -1;
+    do i = Math.floor(Math.random() * pool.length); while (pool.length > 1 && i === l);
+    this.last.set(pool, i);
+    return pool[i];
+  }
+
+  /**
+   * 出来事を鳴らし、鳴り終わる時刻を返す。時刻ごとに性格を変える（§35）：
+   * 夜明けはハープだけの高い行、昼は歩く拍の行（ハープだけ・リコーダーとハープの分散和音・リコーダーとチェロのピチカート）、
+   * 夕暮れはエオリアでゆっくり（秋はチェロとヴィオラが加わり、冬はハープとオルガン）、夜はフリギアの低い欠片と低い一音。
+   */
   private act(a: MusicAction, season: number, t: number): number {
     const winter = season === 3;
     switch (a) {
       case 'dawnHarp':
-        return this.tune('harp', t, 0.6, -0.2);
-      case 'dayPhrase':
-        if (winter || Math.random() < 0.5) return this.tune('harp', t, 0.55);
-        return this.withArp(t, 0.28, (x) => this.tune('recorder', x, 0.65), 3);
+        return this.line('harp', t, DAWN_ASK, DAWN_ANS, DORIAN, 0.65, -0.2, 0.95);
+      case 'dayPhrase': {
+        const r = Math.random();
+        if (winter || r < 0.35) return this.line('harp', t, ASK, ANS, DORIAN, 0.55, 0);
+        if (r < 0.7) return this.withArp(t, 0.28, CHORDS, (x) => this.line('recorder', x, ASK, ANS, DORIAN, 0.65, 0.1), 3);
+        // リコーダーの下をチェロのピチカートが歩く。
+        const e = this.line('recorder', t + BEAT * 3, ASK, ANS, DORIAN, 0.65, 0.1);
+        this.walk(t, Math.ceil((e - t) / (BEAT * 6)), 0.5);
+        return e;
+      }
       case 'duskPhrase': {
-        const e = this.withArp(t, 0.42, (x) => (winter ? this.tune('harp', x, 0.7) : this.tune('recorder', x, 0.75)), 6);
+        const k = 1.15; // 夕暮れは少しゆっくり
+        const e = this.withArp(t, 0.4, DUSK_CHORDS, (x) => this.line(winter ? 'harp' : 'recorder', x, DUSK_ASK, DUSK_ANS, AEOLIAN, winter ? 0.7 : 0.75, 0.1, k), 6, k);
         if (season === 2) {
+          // 秋：チェロが根音を、ヴィオラが三度を長く伸ばす。
           let x = t;
-          for (const r of AUTUMN_ROOTS) { this.note('cello', x, r, BEAT * 5.5, 0.45, 0.25); x += BEAT * 6; }
+          for (const c of DUSK_CHORDS) {
+            this.note('cello', x, c[0], BEAT * 5.5 * k, 0.45, -0.25);
+            this.note('viola', x, c[3], BEAT * 5.5 * k, 0.3, 0.3);
+            x += BEAT * 6 * k;
+          }
+        }
+        if (winter) {
+          // 冬：オルガンが静かに和音を伸ばす。
+          let x = t;
+          while (x < e - 1) {
+            for (const c of DUSK_CHORDS) {
+              if (x >= e - 1) break;
+              for (const m of c.slice(1)) this.note('organ', x, m, BEAT * 5.8 * k, 0.3, 0);
+              x += BEAT * 6 * k;
+            }
+          }
         }
         return e;
       }
-      case 'nightFrag': {
-        const q = ASK[Math.floor(Math.random() * ASK.length)].slice(0, 4).map(([m, b]): Note => [m, b * 1.4]);
-        return this.phrase('harp', t, q, 0.4, 0.3);
-      }
-      case 'nightLow':
-        this.note('cello', t, LOW[Math.floor(Math.random() * LOW.length)], BEAT * 4, 0.7, 0);
+      case 'nightFrag':
+        return this.phrase('harp', t, vary(oct(this.pick(NIGHT_FRAG), 0, 1.4), PHRYGIAN), 0.42, 0.3);
+      case 'nightLow': {
+        const m = LOW[Math.floor(Math.random() * LOW.length)];
+        const r = Math.random();
+        if (winter && r < 0.5) {
+          // 冬の夜：オルガンの空虚五度。
+          this.note('organ', t, midi('D4'), BEAT * 6, 0.4, 0);
+          this.note('organ', t, midi('A4'), BEAT * 6, 0.32, 0);
+          return t + BEAT * 6;
+        }
+        if (r < 0.35) {
+          // ピチカートで二つ（五度下へ）。遠くで弦をはじいたように。
+          this.note('pizz', t, m, BEAT * 2, 0.6, -0.2);
+          this.note('pizz', t + BEAT * 2.5, Math.max(m - 7, midi('F3')), BEAT * 2, 0.5, -0.2);
+          return t + BEAT * 5;
+        }
+        if (r < 0.55) {
+          this.note('viola', t, m, BEAT * 4, 0.55, 0.2);
+          return t + BEAT * 4;
+        }
+        this.note('cello', t, m, BEAT * 4, 0.7, 0);
         return t + BEAT * 4;
+      }
     }
   }
 
   /** 旋律の前にハープの分散和音を lead 拍置き、旋律の終わりまで伴奏する。 */
-  private withArp(t: number, vel: number, melody: (start: number) => number, lead: number): number {
-    const e = melody(t + BEAT * lead);
-    this.arp(t, Math.ceil((e - t) / (BEAT * 6)), vel);
+  private withArp(t: number, vel: number, chords: number[][], melody: (start: number) => number, lead: number, k = 1): number {
+    const e = melody(t + BEAT * lead * k);
+    this.arp(t, Math.ceil((e - t) / (BEAT * 6 * k)), vel, chords, k);
     return e;
   }
 
-  private tune(ins: Ins, t: number, vel: number, pan = 0): number {
-    this.lastAsk = pickOther(ASK.length, this.lastAsk);
-    this.lastAns = pickOther(ANS.length, this.lastAns);
-    const e = this.phrase(ins, t, ASK[this.lastAsk], vel, pan);
-    return this.phrase(ins, e + BEAT, ANS[this.lastAns], vel, pan);
+  /** 問いの行と答えの行を材料から選び、変奏して鳴らす。k は拍の長さの倍率（大きいほどゆっくり）。 */
+  private line(ins: Ins, t: number, ask: Note[][], ans: Note[][], mode: number[], vel: number, pan: number, k = 1): number {
+    const e = this.phrase(ins, t, vary(oct(this.pick(ask), 0, k), mode), vel, pan);
+    return this.phrase(ins, e + BEAT * k, vary(oct(this.pick(ans), 0, k), mode), vel * 0.95, pan);
+  }
+
+  /** チェロのピチカートが一小節（6 拍）に三つ、根音・五度・根音と歩く。 */
+  private walk(t: number, bars: number, vel: number): void {
+    let x = t;
+    for (let b = 0; b < bars; b++) {
+      const c = CHORDS[b % 4];
+      const root = c[0] < midi('C3') ? c[0] + 12 : c[0];
+      for (const [m, v] of [[root, 1], [root + 7, 0.75], [root, 0.85]] as const) {
+        this.note('pizz', x, m, BEAT * 1.8, vel * v * (0.9 + Math.random() * 0.15), -0.3);
+        x += BEAT * 2;
+      }
+    }
   }
 
   /** 節を鳴らし、終わる時刻を返す。cut は最後の一音の手前で止める（主人公の死）。 */
@@ -433,38 +602,50 @@ export class Music {
     return x;
   }
 
-  private arp(t: number, bars: number, vel: number): void {
+  private arp(t: number, bars: number, vel: number, chords: number[][], k = 1): void {
     let x = t;
     for (let b = 0; b < bars; b++) {
-      const c = CHORDS[b % 4];
-      for (const i of [0, 1, 2, 3, 2, 1]) {
-        this.note('harp', x, c[i], BEAT * 1.2, vel * (i === 0 ? 1 : 0.7), -0.25);
-        x += BEAT;
+      const c = chords[b % 4];
+      // 小節ごとに上がり方を少し変える（いつも同じ六つの音にしない）。
+      const shape = [[0, 1, 2, 3, 2, 1], [0, 2, 1, 3, 2, 1], [0, 1, 2, 3, 1, 2], [0, 1, 3, 2, 1, 2]][Math.floor(Math.random() * 4)];
+      for (const i of shape) {
+        this.note('harp', x, c[i], BEAT * 1.2 * k, vel * (i === 0 ? 1 : 0.7) * (0.9 + Math.random() * 0.2), -0.25);
+        x += BEAT * k;
       }
     }
   }
 
-  /** 録音の一番近い音を、再生の速さで高さを合わせて鳴らす。 */
+  /**
+   * 録音の一番近い音を、再生の速さで高さを合わせて鳴らす。録音の組は楽器と強さ・長さで選ぶ：
+   * ハープは強い音を強く弾いた録音に、リコーダーは長い音をビブラートを付けた録音にする。
+   * 同じ音を弾き直した録音があればくじで選び、高さもごくわずかに揺らす（同じ音が同じに聞こえないように）。
+   */
   private note(ins: Ins, t: number, m: number, dur: number, vel: number, pan: number): void {
-    const set = this.buf[ins];
+    const set: SetName =
+      ins === 'harp' ? (vel >= 0.6 ? 'harpF' : 'harp')
+      : ins === 'recorder' ? (dur >= BEAT * 1.8 ? 'recorderV' : 'recorder')
+      : ins === 'pizz' ? 'celloP' : ins;
+    const bank = this.buf[set];
     let best = -1, bd = 99;
-    for (const k of set.keys()) {
+    for (const k of bank.keys()) {
       const d = Math.abs(k - m);
       if (d < bd) { bd = d; best = k; }
     }
     if (best < 0) return;
+    const takes = bank.get(best)!;
     const ctx = this.ctx;
-    const [gainK, att, maxDur] = ins === 'harp' ? [0.9, 0.01, 99] : ins === 'recorder' ? [0.75, 0.08, 99] : [0.32, 0.15, 5.5];
+    // [音量の倍率, 立ち上がり, いちばん長く鳴らす秒, 消え方]。録音ごとの大きさの違いはここで揃える（測って決めた）。
+    const [gainK, att, maxDur, rel] = P[set];
     dur = Math.min(dur, maxDur);
     const v = vel * gainK;
     const s = ctx.createBufferSource();
-    s.buffer = set.get(best)!;
-    s.playbackRate.value = 2 ** ((m - best) / 12);
+    s.buffer = takes[Math.floor(Math.random() * takes.length)];
+    s.playbackRate.value = 2 ** ((m - best) / 12 + (Math.random() - 0.5) * 0.004);
     const g = ctx.createGain();
     g.gain.setValueAtTime(0, t);
     g.gain.linearRampToValueAtTime(v, t + att);
     g.gain.setValueAtTime(v, t + Math.max(att, dur - 0.05));
-    g.gain.setTargetAtTime(0, t + dur, ins === 'harp' ? 0.9 : 0.25);
+    g.gain.setTargetAtTime(0, t + dur, rel);
     const p = ctx.createStereoPanner();
     p.pan.value = pan;
     s.connect(g);
@@ -474,3 +655,14 @@ export class Music {
     s.stop(t + dur + 3);
   }
 }
+
+const P: Record<SetName, [number, number, number, number]> = {
+  harp: [0.9, 0.01, 99, 0.9],
+  harpF: [0.95, 0.01, 99, 0.9],
+  recorder: [0.75, 0.08, 99, 0.25],
+  recorderV: [0.56, 0.08, 99, 0.25],
+  cello: [0.32, 0.15, 5.5, 0.25],
+  celloP: [0.5, 0.005, 2.4, 0.3],
+  viola: [0.8, 0.2, 5.5, 0.3],
+  organ: [0.22, 0.06, 6.5, 0.4],
+};
