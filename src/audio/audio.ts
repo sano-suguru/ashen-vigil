@@ -1,6 +1,8 @@
-// 音響エンジン：音声ファイルは使わず、すべて WebAudio で合成する。
-// 環境音（風・雨・雷・遠くの鐘・夜のうめき・緊張のドローン）と効果音を扱う。
+// 音響エンジン：環境音と効果音は音声ファイルを使わず、すべて WebAudio で合成する（音楽の旋律の楽器だけ録音。music.ts）。
+// 環境音（風・雨・雷・遠くの鐘・夜のうめき・夜の重いうねり）と効果音を扱う。音楽は music.ts。
 // unlock() 前や AudioContext が無い環境では、すべての呼び出しが何もしない。
+
+import { DUSK_LEAD, Music, type MusicState } from './music';
 
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog';
 
@@ -13,6 +15,11 @@ export interface AmbientState {
   winter?: boolean;
   /** 夜明けの合唱の強さ 0..1（夜が明けた時に 1、1 分かけて 0）。 */
   dawn?: number;
+  /** その日の時刻（秒。夜明けが 0）と昼の長さ。重いうねりの出入りに使う。 */
+  dayT?: number;
+  dayLen?: number;
+  /** 主人公の死・時が流れる間。重いうねりを止める。 */
+  calm?: boolean;
   threat: number; // 0..1
   indoors: boolean;
   paused: boolean;
@@ -118,6 +125,7 @@ export class AudioEngine {
   private sfxBus: GainNode | null = null;
   private ambBus: GainNode | null = null; // 一時停止フェード
   private ambMuffle: BiquadFilterNode | null = null; // 屋内のこもり
+  private musicWetMuffle: BiquadFilterNode | null = null; // 音楽の残響の送りも同じようにこもらせる
   private reverbIn: GainNode | null = null;
 
   private noiseBuf: AudioBuffer | null = null;
@@ -132,6 +140,10 @@ export class AudioEngine {
   private rainLowGain: GainNode | null = null;
   private droneGain: GainNode | null = null;
   private droneFilter: BiquadFilterNode | null = null;
+  private droneSwell: GainNode | null = null;
+  private breathTimer = 0;
+  private musicEngine: Music | null = null;
+  private musicVolume = 0.7;
 
   private activeVoices = 0;
   private activeGroans = 0;
@@ -182,6 +194,19 @@ export class AudioEngine {
       this.failed = true;
       this.ctx = null;
     }
+  }
+
+  /** 音楽の音量（環境音・効果音と分ける。0 で切る。設計書 §35）。 */
+  setMusicVolume(v: number): void {
+    this.musicVolume = clamp(Number.isFinite(v) ? v : 0.7, 0, 1);
+    this.musicEngine?.setVolume(this.musicVolume);
+  }
+
+  /** 音楽を時刻に合わせて進める（毎フレーム）。 */
+  updateMusic(state: MusicState): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.musicEngine || ctx.state !== 'running') return;
+    this.musicEngine.update(state);
   }
 
   setVolume(master: number): void {
@@ -296,38 +321,76 @@ export class AudioEngine {
     this.rainLowGain.connect(this.ambBus);
     rainLow.start(t);
 
-    // 緊張のドローン：うなる低音（わずかにずらした2本＋5度上）
+    // 夜の重いうねり（設計書 §35）：150Hz より下の低い音が、息をするように膨らんでは引く。
+    // 雑音は混ぜない（マイクに息を吹きかけた音に聞こえた）。音程のある低い音を少しずらして、うなりで揺らす。
     this.droneFilter = ctx.createBiquadFilter();
     this.droneFilter.type = 'lowpass';
-    this.droneFilter.frequency.value = 180;
-    this.droneFilter.Q.value = 2;
+    this.droneFilter.frequency.value = 100;
+    this.droneFilter.Q.value = 0.7;
+    // 小さなスピーカーでも少し聞こえるよう、なだらかに歪ませて倍音を足す。
+    const shaper = ctx.createWaveShaper();
+    const curve = new Float32Array(1024);
+    for (let i = 0; i < curve.length; i++) curve[i] = Math.tanh(2.2 * (i / 511.5 - 1));
+    shaper.curve = curve;
+    const post = ctx.createBiquadFilter();
+    post.type = 'lowpass';
+    post.frequency.value = 420;
+    this.droneSwell = ctx.createGain();
+    this.droneSwell.gain.value = 0.2;
     this.droneGain = ctx.createGain();
     this.droneGain.gain.value = 0;
-    this.droneFilter.connect(this.droneGain);
+    this.droneFilter.connect(shaper);
+    shaper.connect(post);
+    post.connect(this.droneSwell);
+    this.droneSwell.connect(this.droneGain);
     this.droneGain.connect(this.ambBus);
-    const droneFreqs: Array<[number, OscillatorType, number]> = [
-      [41.2, 'sawtooth', 0.5],
-      [41.7, 'sawtooth', 0.5],
-      [61.8, 'triangle', 0.35],
+    // D1・D2・A1 と、少しずらした D2 の鋸歯（D は鐘と音楽の主音）。
+    const droneVoices: Array<[number, OscillatorType, number, number]> = [
+      [36.71, 'sine', 0.7, 0],
+      [73.42, 'sine', 0.5, 0],
+      [55.0, 'triangle', 0.22, 0],
+      [73.42, 'sawtooth', 0.11, -6],
+      [73.42, 'sawtooth', 0.11, 6],
+      [110.0, 'sawtooth', 0.04, 3],
     ];
-    for (const [f, type, g] of droneFreqs) {
+    for (const [f, type, g, dt] of droneVoices) {
       const o = ctx.createOscillator();
       o.type = type;
       o.frequency.value = f;
+      o.detune.value = dt;
       const og = ctx.createGain();
       og.gain.value = g;
       o.connect(og);
       og.connect(this.droneFilter);
       o.start(t);
     }
-    // ドローンのフィルタをゆっくり揺らす
-    const lfo = ctx.createOscillator();
-    lfo.frequency.value = 0.07;
-    const lfoAmt = ctx.createGain();
-    lfoAmt.gain.value = 60;
-    lfo.connect(lfoAmt);
-    lfoAmt.connect(this.droneFilter.frequency);
-    lfo.start(t);
+
+    this.musicWetMuffle = ctx.createBiquadFilter();
+    this.musicWetMuffle.type = 'lowpass';
+    this.musicWetMuffle.frequency.value = 18000;
+    this.musicWetMuffle.connect(this.reverbIn);
+    this.musicEngine = new Music(ctx, this.ambMuffle, this.musicWetMuffle, this.musicVolume);
+  }
+
+  /**
+   * 重いうねりの一息：脅威が弱い時は約 2.5 秒ごとに浅く、夜襲が近い時は約 1.2 秒ごとに深く膨らむ。
+   * 間隔は毎回少しずつ変える。返り値は次の一息までの秒。
+   */
+  private breathe(threat: number): number {
+    const t = this.ctx!.currentTime;
+    const P = (2.8 - 1.6 * threat) * rand(0.8, 1.2);
+    const depth = 0.3 + 0.6 * threat;
+    const rise = P * rand(0.5, 0.65);
+    const sw = this.droneSwell!.gain, f = this.droneFilter!.frequency;
+    sw.cancelScheduledValues(t);
+    sw.setValueAtTime(sw.value, t);
+    sw.linearRampToValueAtTime(0.15 + depth, t + rise);
+    sw.linearRampToValueAtTime(0.15, t + P);
+    f.cancelScheduledValues(t);
+    f.setValueAtTime(f.value, t);
+    f.linearRampToValueAtTime(110 + 90 * depth, t + rise);
+    f.linearRampToValueAtTime(100, t + P);
+    return P;
   }
 
   private loopNoise(buf: AudioBuffer): AudioBufferSourceNode {
@@ -372,7 +435,9 @@ export class AudioEngine {
 
     // 一時停止／屋内。霧の日は音がこもる（設計書 §19）。
     this.ambBus.gain.setTargetAtTime(state.paused ? 0 : state.indoors ? 0.45 : 1, t, state.paused ? 0.12 : 0.6);
-    this.ambMuffle!.frequency.setTargetAtTime(state.indoors ? 550 : weather === 'fog' ? 2600 : weather === 'snow' ? 6000 : 18000, t, 0.8);
+    const muffle = state.indoors ? 550 : weather === 'fog' ? 2600 : weather === 'snow' ? 6000 : 18000;
+    this.ambMuffle!.frequency.setTargetAtTime(muffle, t, 0.8);
+    this.musicWetMuffle!.frequency.setTargetAtTime(muffle, t, 0.8);
     if (state.paused) return;
 
     // 突風のランダムウォーク
@@ -409,10 +474,15 @@ export class AudioEngine {
       this.rainGain!.gain.setTargetAtTime(rainAmt * 0.11, t, 1.5);
       this.rainLowGain!.gain.setTargetAtTime(rainAmt * 0.12, t, 1.5);
 
-      const dr = clamp((threat - 0.45) / 0.55, 0, 1);
-      this.droneGain!.gain.setTargetAtTime(dr * dr * 0.16 * (0.4 + 0.6 * night), t, 1.2);
+      // 重いうねりは夜に全面に出て、夕暮れはかすかに始まるだけ。昼・夜明けには鳴らさない。30 秒ほどかけて出入りする。
+      const dl = state.dayLen, dt0 = state.dayT;
+      const dusk = dl != null && dt0 != null ? dt0 >= dl - DUSK_LEAD && dt0 < dl : false;
+      const deep = dl != null && dt0 != null ? dt0 >= dl : night > 0.7;
+      this.droneGain!.gain.setTargetAtTime(state.calm ? 0 : deep ? 0.25 : dusk ? 0.1 : 0, t, state.calm ? 1.5 : 10);
     }
 
+    this.breathTimer -= dt;
+    if (this.breathTimer <= 0) this.breathTimer = this.breathe(threat);
     // 波と虫の静まりは、声が埋まっている間（大きな戦い）も進める。
     this.waves(dt, threat);
     this.dawn = clamp(Number(state.dawn) || 0, 0, 1);
