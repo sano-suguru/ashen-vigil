@@ -112,6 +112,10 @@ export class Music {
   /** 弔いの持続音を止める時刻。 */
   private lamentUntil = 0;
   private nextFrag = 0;
+  /** タイトルの一曲：次に鳴らし始める時刻と、鳴り終わる時刻。 */
+  private titleNext = 0;
+  private titleUntil = 0;
+  private wasStarted = false;
   private lastDrone = -1;
   private readonly buf: Record<Ins, Map<number, AudioBuffer>> = { harp: new Map(), recorder: new Map(), cello: new Map() };
   private loaded = false;
@@ -182,10 +186,10 @@ export class Music {
   }
 
   /** 鳴っている節を短く消して、新しい層に替える。 */
-  private cutLayer(): void {
+  private cutLayer(tau = 0.12): void {
     const old = this.layer, t = this.ctx.currentTime;
-    old.gain.setTargetAtTime(0, t, 0.12);
-    setTimeout(() => old.disconnect(), 3000);
+    old.gain.setTargetAtTime(0, t, tau);
+    setTimeout(() => old.disconnect(), 3000 + tau * 6000);
     this.layer = this.newLayer();
   }
 
@@ -231,7 +235,14 @@ export class Music {
   update(s: MusicState): void {
     const ctx = this.ctx;
     const now = ctx.currentTime;
-    const on = s.started && !s.paused;
+    // 題字の間はタイトルの一曲だけを鳴らす。遊び始めたら、その一曲を 2 秒ほどで消して時刻の音楽へ移る。
+    const on = !s.paused;
+    if (s.started && !this.wasStarted && now < this.titleUntil) {
+      this.cutLayer(0.7);
+      this.titleUntil = 0;
+      this.busyUntil = now + 4;
+    }
+    this.wasStarted = s.started;
     if (on !== this.lastOn) {
       this.lastOn = on;
       this.bus.gain.setTargetAtTime(on ? 1 : 0, now, on ? 1.5 : 0.4);
@@ -240,7 +251,8 @@ export class Music {
     // 低い持続音：夕暮れ・弔いの間・人生と人生の間の早送り。出入りは 30 秒ほどかけてゆっくり（弔いは少し早く）。
     const dusk = s.time && s.t >= s.dayLen - DUSK_LEAD && s.t < s.dayLen;
     const lament = now < this.lamentUntil;
-    const drone = lament ? 0.45 : s.between ? 0.3 : dusk ? 0.3 : 0;
+    const title = !s.started && now < this.titleUntil;
+    const drone = lament ? 0.45 : s.between || title ? 0.3 : s.started && dusk ? 0.3 : 0;
     if (drone !== this.lastDrone) {
       this.lastDrone = drone;
       this.duskDrone.gain.setTargetAtTime(drone, now, lament ? 3 : 10);
@@ -259,6 +271,17 @@ export class Music {
       this.wasOn = false;
       return;
     }
+    // 題字の間：タイトルの一曲を鳴らし、鳴り終わったら 1 分ほど黙ってからもう一度。
+    if (!s.started) {
+      if (now >= this.titleNext) {
+        this.titleUntil = this.title(now + 1.5);
+        this.titleNext = this.titleUntil + 60;
+      }
+      for (const e of this.events) if (e.t <= s.t) e.done = true;
+      this.wasOn = false;
+      return;
+    }
+    this.titleNext = 0;
     // 人生の出来事は、前の一節が鳴り終わってから（曲の途中で切り替えない）。
     if (this.pending.length && now >= this.busyUntil) {
       const k = this.pending.shift()!;
@@ -310,6 +333,20 @@ export class Music {
   private heir(t: number): number {
     this.phrase('harp', t, HEIR, 0.6);
     return this.phrase('recorder', t + BEAT * 8.5, HEIR.map(([m, b]): Note => [m === null ? null : m - 7, b]), 0.5) + 10;
+  }
+
+  /**
+   * タイトルの一曲（§35 の例外：一曲として仕上げる。編成は小さいまま）。一生をなぞる：
+   * 鐘 → ハープの主題 → リコーダーの節とハープの伴奏 → チェロの哀歌 → 主題が最後の一音の手前で止まる。1 分ほど。
+   */
+  private title(t: number): number {
+    const slow = (ph: Note[], k: number, oct = 0): Note[] => ph.map(([m, b]): Note => [m === null ? null : m + oct, b * k]);
+    this.bell(t, hz(midi('D3')), 0.7);
+    this.bell(t + 4.3, hz(midi('A2')), 0.6);
+    let x = this.phrase('harp', t + 9, slow(MOTIF, 1.3), 0.6, -0.2);
+    x = this.withArp(x + BEAT * 2, 0.35, (st) => this.phrase('recorder', this.phrase('recorder', st, ASK[0], 0.65) + BEAT, ANS[1], 0.65), 6);
+    x = this.phrase('cello', x + BEAT * 3, slow(MOTIF, 1.6, -12), 0.8);
+    return this.phrase('harp', x + BEAT * 4, slow(MOTIF, 1.3), 0.55, 0.2, true) + 6;
   }
 
   /** 弔いの鐘（部分音を重ねた低い鐘）。 */
