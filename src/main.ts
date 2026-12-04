@@ -373,7 +373,8 @@ function frame(dt: number): void {
   if (!started) {
     renderer.cam.update(dt, game.body.x, game.body.y);
     renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
-    // 題字の間はタイトルの一曲だけ（§35）。
+    // 題字の間はタイトルの一曲だけ（§35）。前の世界の環境音（風・夜のうねり・虫）は消す。
+    audio.update({ night: 0, weather: 'clear', threat: 0, indoors: false, paused: true }, dt);
     audio.updateMusic(musicState());
     return;
   }

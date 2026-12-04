@@ -242,6 +242,14 @@ export class Music {
       this.titleUntil = 0;
       this.busyUntil = now + 4;
     }
+    // 題字に戻った（新しい世界）：鳴っている節も待っている知らせも断ち、消え切ってからタイトルの一曲を始める。
+    if (!s.started && this.wasStarted) {
+      this.cutLayer(0.7);
+      this.pending = [];
+      this.busyUntil = 0;
+      this.lamentUntil = 0;
+      this.titleNext = now + 3;
+    }
     this.wasStarted = s.started;
     if (on !== this.lastOn) {
       this.lastOn = on;
@@ -271,11 +279,11 @@ export class Music {
       this.wasOn = false;
       return;
     }
-    // 題字の間：タイトルの一曲を鳴らし、鳴り終わったら 1 分ほど黙ってからもう一度。
+    // 題字の間：タイトルの一曲を一度だけ鳴らす（曲を繰り返し流さない。§35）。あとは黙る。
     if (!s.started) {
       if (now >= this.titleNext) {
         this.titleUntil = this.title(now + 1.5);
-        this.titleNext = this.titleUntil + 60;
+        this.titleNext = Infinity;
       }
       for (const e of this.events) if (e.t <= s.t) e.done = true;
       this.wasOn = false;
