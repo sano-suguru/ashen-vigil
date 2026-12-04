@@ -340,9 +340,10 @@ export class Game {
   private bDirty = true;
   private rDirty = true;
 
-  constructor(seed: number, save?: SaveData, opts: GameOpts = {}) {
+  /** `world` は、起動の画面が段ごとに作り終えた同じ種の世界（なければここで作る）。 */
+  constructor(seed: number, save?: SaveData, opts: GameOpts = {}, world?: World) {
     Tips.reset();
-    this.world = new World(seed);
+    this.world = world ?? new World(seed);
     const w = this.world.mods.winterDays;
     setSeasonPlan([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w]);
     setEraBase(this.world.history.yearsAgo);

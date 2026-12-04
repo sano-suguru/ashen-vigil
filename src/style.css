@@ -4,21 +4,7 @@
  * 文字：本文は JFドット東雲明朝14（14px の整数倍）、小さな数字や注記は美咲明朝（8px の整数倍）。
  * 色は鈍色・錆・くすんだ金に絞る。
  */
-@font-face {
-  font-family: 'Shinonome';
-  src: url('./assets/fonts/shinonome-min14.woff2') format('woff2');
-  font-display: block;
-}
-@font-face {
-  font-family: 'CinzelDeco';
-  src: url('./assets/fonts/cinzel-decorative-700.woff2') format('woff2');
-  font-display: block;
-}
-@font-face {
-  font-family: 'Misaki';
-  src: url('./assets/fonts/misaki-mincho.woff2') format('woff2');
-  font-display: block;
-}
+/* 文字の形（@font-face）は、起動の画面と共通なので src/loading.css で決める。 */
 
 :root {
   --s: 2;
@@ -58,11 +44,6 @@ canvas.view { position: absolute; inset: 0; display: block; cursor: var(--crossh
 img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-block; }
 .small { color: var(--text-dim); }
 .parch .small { color: var(--ink-soft); }
-
-.loading {
-  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  color: var(--text-dim); letter-spacing: var(--u);
-}
 
 /* ---- 枠 ---- */
 .iron {

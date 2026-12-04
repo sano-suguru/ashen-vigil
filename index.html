@@ -4,9 +4,20 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Lychgate</title>
+    <!-- 起動の画面は、大きなスクリプトを読み終える前から出す（src/loading.css・src/loading.ts）。 -->
+    <link rel="stylesheet" href="/src/loading.css" />
   </head>
   <body>
-    <div id="app"></div>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="app">
+      <div id="loading" class="loading" role="status" aria-live="polite">
+        <div class="loading-body">
+          <div class="loading-logo" aria-label="Lychgate"></div>
+          <div class="loading-sub">― 灰の世に生まれ、灰に還る ―</div>
+          <div class="loading-lines"><div class="loading-line">灰の下で、世界が目を覚ます……</div></div>
+          <div class="loading-bar"><div class="loading-fill"></div></div>
+        </div>
+      </div>
+    </div>
+    <script type="module" src="/src/loading.ts"></script>
   </body>
 </html>

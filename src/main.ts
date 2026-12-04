@@ -1,4 +1,4 @@
-// 入口。ゲームの組み立てと、毎フレームの進行。
+// ゲームの本体：組み立てと、毎フレームの進行。入口の src/loading.ts が、起動の画面を出してから読む。
 import './style.css';
 import { Game, loadSave } from './game/game';
 import { Renderer } from './render/renderer';
@@ -26,15 +26,13 @@ import * as Review from './game/review';
 import * as Flow from './game/flow';
 import * as Events from './game/events';
 import * as Werewolf from './game/werewolf';
+import { World, type WorldStage } from './world/world';
+import * as Loading from './loading';
 
 const app = document.getElementById('app')!;
 const canvas = document.createElement('canvas');
 canvas.className = 'view';
 app.appendChild(canvas);
-const loading = document.createElement('div');
-loading.className = 'loading';
-loading.textContent = '世界を起こしている……';
-app.appendChild(loading);
 
 const renderer = new Renderer(canvas);
 const ui = new UI(app);
@@ -182,10 +180,10 @@ function newSeed(): number {
 }
 
 /** 生まれのくじを引いて、新しい世界を作る。初めて遊ぶ人の最初の一生は、穏やかな生まれだけ（設計書 §26 A）。 */
-function newGame(seed: number): Game {
+function newGame(seed: number, world?: World): Game {
   let first = true;
   try { first = localStorage.getItem(LIVED_KEY) !== '1'; localStorage.setItem(LIVED_KEY, '1'); } catch { /* なし */ }
-  return new Game(seed, undefined, { birth: 'lottery', first });
+  return new Game(seed, undefined, { birth: 'lottery', first }, world);
 }
 const LIVED_KEY = 'lychgate-lived';
 
@@ -197,22 +195,73 @@ function lifeBanner(g: Game): void {
   g.play('bell_dawn');
 }
 
-function boot(): void {
+/**
+ * 起動の画面の語り（世界を作る段の順。§17 の「原因から結果」）と、その段に入る時の進み具合。
+ * 進み具合は、段ごとにかかる時を測って割り振った（世界を作るのが 6 割、最初のコマに見える地面を焼くのが 3 割ほど、残りが最初のコマ）。
+ */
+const STAGES: Record<WorldStage | 'people' | 'light' | 'lamp', [string, number]> = {
+  land: ['大地が盛り上がり、谷が刻まれる……', 0.04],
+  rivers: ['川が、低い所をたどって流れる……', 0.1],
+  biomes: ['森と沼と荒野が、それぞれの地を得る……', 0.12],
+  settle: ['生き残りたちが、聖堂のまわりに身を寄せる……', 0.22],
+  history: ['町が興り、やがて滅ぶ……', 0.28],
+  roads: ['人の行き来が、道を踏み固める……', 0.34],
+  things: ['木々が茂り、廃墟に物が残される……', 0.46],
+  dead: ['死者が、眠りの浅い所で身じろぐ……', 0.56],
+  people: ['人々が、一日目の朝を待つ……', 0.6],
+  light: ['朝の光が、地を照らす……', 0.68],
+  // 最初のコマ（見える物の絵を焼くので重い）。
+  lamp: ['聖堂に、灯がともる……', 0.94],
+};
+/** 保存から続ける時の語り（世界はもう知っているので、一行だけ）。 */
+const RESUME_LINE = '眠っていた世界を、ふたたび起こす……';
+
+/**
+ * 世界を作り、最初のコマに見える地面を焼く。段ごとに語りを描き直す（画面が固まって見えないように）。
+ * 返した後、最初のコマを描き終えたら、起動の画面を消す（下の Promise の流れ）。
+ * 作る物と順は、一気に作る時と同じ（同じ種なら同じ世界）。
+ */
+async function build(seed: number, resume: boolean, make: (world: World) => Game): Promise<Game> {
+  const step = async (key: keyof typeof STAGES) => {
+    if (!resume) Loading.say(STAGES[key][0]);
+    Loading.progress(STAGES[key][1]);
+    await Loading.paint();
+  };
+  if (resume) Loading.say(RESUME_LINE);
+  const world = new World(seed, true);
+  for (const stage of world.build()) await step(stage);
+  await step('people');
+  const g = make(world);
+  renderer.setWorld(g);
+  await step('light');
+  // 地面の塊は一つずつ焼き、50ms ほどたまるごとに画面を描き直す。
+  const from = STAGES.light[1], to = STAGES.lamp[1];
+  let t = performance.now();
+  for (const { done, total } of renderer.warm()) {
+    if (performance.now() - t < 50) continue;
+    Loading.progress(from + (to - from) * (done / total));
+    await Loading.paint();
+    t = performance.now();
+  }
+  await step('lamp');
+  return g;
+}
+
+async function boot(): Promise<void> {
   // 開発時だけ：?seed=N で、その種の新しい世界を開く（並べる試しの道具が使う）。
   const devSeed = import.meta.env.DEV ? new URLSearchParams(location.search).get('seed') : null;
-  const loaded = devSeed != null ? { save: null, discarded: false } : loadSave();
-  const save = loaded.save;
   if (devSeed != null) {
     const b = new URLSearchParams(location.search).get('birth');
     game = new Game(Number(devSeed), undefined, b ? { birth: b as never } : {});
     renderer.setWorld(game);
-    loading.remove();
+    Loading.dismiss();
     started = true;
     return;
   }
-  game = save ? new Game(save.seed, save) : newGame(newSeed());
-  renderer.setWorld(game);
-  loading.remove();
+  const loaded = loadSave();
+  const save = loaded.save;
+  const seed = save ? save.seed : newSeed();
+  game = await build(seed, !!save, (world) => (save ? new Game(seed, save, {}, world) : newGame(seed, world)));
   if (save) {
     started = true;
     game.banner = { text: `${game.clock.day}日目`, sub: '鐘の音が、ふたたび一日を告げる。', t: 0 };
@@ -578,7 +627,8 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveN
 
 // フォントの読み込みを少し待ってから世界を作る（重い処理の前に文字を出すため）。
 // ドットのフォントを読み込んでから世界を作る（画面内の文字にも使うため）。
-Promise.all([document.fonts.load('28px Shinonome'), document.fonts.load('16px Misaki')]).catch(() => undefined).then(() => {
-  boot();
-  requestAnimationFrame((t) => { last = t; loop(t); });
-});
+// 最初のコマ（見える物の絵を焼くので重い）は起動の画面の下で描き、描き終えてから起動の画面を消す。
+Promise.all([document.fonts.load('28px Shinonome'), document.fonts.load('16px Misaki')]).catch(() => undefined)
+  .then(() => boot())
+  .then(() => requestAnimationFrame((t) => { last = t; loop(t); Loading.finish(); }))
+  .catch((e: unknown) => { Loading.fail(); throw e; });

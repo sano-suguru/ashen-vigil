@@ -1,0 +1,80 @@
+/*
+ * 起動の画面と文字。index.html から直に読むので、大きなスクリプトを読み終える前に効く。
+ * 文字の形（@font-face）はゲームの UI と共通なので、ここで決める（style.css は決めない）。
+ * 寸法は UI と同じく「1 画素 × 拡大率」。拡大率はまだ UI が決めていないので、窓の大きさから同じ決め方で選ぶ（ui/pixelart.ts の uiScale）。
+ */
+@font-face {
+  font-family: 'Shinonome';
+  src: url('./assets/fonts/shinonome-min14.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: 'CinzelDeco';
+  src: url('./assets/fonts/cinzel-decorative-700.woff2') format('woff2');
+  font-display: block;
+}
+@font-face {
+  font-family: 'Misaki';
+  src: url('./assets/fonts/misaki-mincho.woff2') format('woff2');
+  font-display: block;
+}
+
+html, body { margin: 0; height: 100%; background: #0c0d0f; overflow: hidden; }
+#app { position: fixed; inset: 0; }
+
+.loading {
+  --ls: 1;
+  --lu: calc(var(--ls) * 1px);
+  position: absolute; inset: 0; z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+  background: #0c0d0f;
+  color: #d8ceb8;
+  font-family: 'Shinonome', monospace;
+  font-size: calc(var(--ls) * 14px);
+  line-height: calc(var(--ls) * 16px);
+  -webkit-font-smoothing: none;
+  text-rendering: optimizeSpeed;
+  user-select: none;
+  cursor: default;
+  transition: opacity 0.5s ease-out;
+}
+@media (min-width: 1800px) and (min-height: 1040px) { .loading { --ls: 2; } }
+@media (min-width: 2700px) and (min-height: 1560px) { .loading { --ls: 3; } }
+@media (min-width: 3600px) and (min-height: 2080px) { .loading { --ls: 4; } }
+.loading.gone { opacity: 0; pointer-events: none; }
+
+.loading-body { display: flex; flex-direction: column; align-items: center; margin-top: calc(var(--lu) * -24); }
+/* 題名の絵（src/ui/logo.ts）を、描けるまで同じ大きさで空けておく（出た時に下の行が動かないように）。 */
+.loading-logo { width: calc(var(--lu) * 240); height: calc(var(--lu) * 64); }
+.loading-logo .logo { display: block; width: 100%; height: 100%; min-height: 0; }
+/* 絵は UI の拡大率で大きさを決めて描かれるので、ここでは起動の画面の拡大率に合わせ直す。 */
+.loading-logo canvas { display: block; width: 100% !important; height: 100% !important; image-rendering: pixelated; animation: loading-in 0.8s ease-out both; }
+.loading-sub { color: #8a8478; margin-top: calc(var(--lu) * 4); }
+
+/* 語り：いまの一行と、その前の二行（古いほど薄い）。下から積み上がる。 */
+.loading-lines {
+  display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
+  height: calc(var(--ls) * 16px * 3); margin-top: calc(var(--lu) * 28);
+  white-space: nowrap;
+}
+.loading-line { color: #d8ceb8; animation: loading-in 0.6s ease-out both; }
+.loading-line.old { color: #8a8478; opacity: 0.6; animation: none; }
+.loading-line.older { color: #8a8478; opacity: 0.25; animation: none; }
+.loading-line.fail { color: #c86048; }
+
+/* 進み具合：細い一本の罫。くすんだ金で満ちていく。 */
+.loading-bar {
+  width: calc(var(--lu) * 160); height: calc(var(--lu) * 2); margin-top: calc(var(--lu) * 12);
+  background: #2a2622; box-shadow: 0 0 0 var(--lu) #050405;
+}
+.loading-fill { width: 0; height: 100%; background: #9c8040; transition: width 0.25s linear; }
+/* 本体を読んでいる間（まだ進み具合を測れない）は、罫がゆっくり明滅する（止まって見えないように）。 */
+.loading:not(.going) .loading-bar { animation: loading-breathe 1.6s ease-in-out infinite alternate; }
+@keyframes loading-breathe { from { opacity: 0.35; } to { opacity: 1; } }
+
+@keyframes loading-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .loading, .loading-fill { transition: none; }
+  .loading-line, .loading-logo canvas, .loading:not(.going) .loading-bar { animation: none; }
+}
