@@ -1,6 +1,6 @@
 // 地面。地形を 1 単位 1 画素で焼き、256 四方の塊に分けて描く。
 // 世界全体を始めに焼くと重いので、見えている所（と少し先）だけを必要な時に焼き、遠い塊は捨てる。
-import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_RUIN, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
+import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_RUIN, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, FIELD_AT, fieldNoise } from '../world/world';
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
 import { hash2, valueNoise } from '../core/rng';
 import { B_ASH } from '../world/terrain';
@@ -78,6 +78,38 @@ function ashDrift(x: number, y: number, seed: number): number {
   return 0;
 }
 
+/** 畑の区画の大きさ（ゆがめた格子の一辺）。 */
+const PLOT = 150;
+/**
+ * 古い畑の跡の畝：その 1 ドットの明るさの倍率。畦（区画の境の耕さない細い帯）なら 0。
+ * 畑は区画ごとに耕す向きと畝の幅が違い、捨てられてから崩れた所・草に埋もれた所があり、畑の縁ほど畝が薄れる。
+ * 向きは 45° の倍数から 14〜31° ずらす。カメラは 45° ずつ回るので、どの向きから見ても畝が画面の真横・真縦に並ばない
+ * （真横に同じ間隔で並ぶと、画面の走査線や描画の乱れに見える）。
+ */
+function furrow(x: number, y: number, seed: number): number {
+  // 区画は、少しゆがめた格子で分ける（境が定規で引いたように真っ直ぐにならないように）。
+  const wx = x + (valueNoise(x / 110, y / 110, seed + 141) - 0.5) * 28;
+  const wy = y + (valueNoise(x / 110, y / 110, seed + 142) - 0.5) * 28;
+  const pi = Math.floor(wx / PLOT), pj = Math.floor(wy / PLOT);
+  const edge = Math.min(wx - pi * PLOT, (pi + 1) * PLOT - wx, wy - pj * PLOT, (pj + 1) * PLOT - wy);
+  if (edge < 2.5) return 0;
+  const ang = (((hash2(pi, pj, seed + 151) * 4) | 0) * 45 + 14 + hash2(pi, pj, seed + 152) * 17) * (Math.PI / 180);
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const along = -x * s + y * c;
+  // 畝は少し波打ち、幅は区画ごとに 7〜10。
+  const u = x * c + y * s + (valueNoise(along / 46, pi * 13 + pj * 7, seed + 153) - 0.5) * 5;
+  const period = 7 + hash2(pi, pj, seed + 154) * 3;
+  const t = u / period - Math.floor(u / period);
+  // 崩れ具合：大きなむらと、草に埋もれて畝の消えた小さな斑。畑の縁（耕すのをやめた所）ほど薄い。
+  let k = 0.4 + valueNoise(x / 54, y / 54, seed + 155) * 0.6;
+  if (valueNoise(x / 16, y / 16, seed + 156) < 0.28) k *= 0.25;
+  k *= Math.min(1, Math.max(0, (fieldNoise(x, y, seed) - FIELD_AT) / 0.05));
+  // 盛り上がった背は明るく、溝は暗く（暗い線だけにすると凹凸に見えず、縞に見える）。
+  if (t < 0.3) return 1 + 0.07 * k;
+  if (t > 0.5 && t < 0.82) return 1 - 0.15 * k;
+  return 1;
+}
+
 const PAL: Record<number, RGB[]> = {
   [G_GRASS]: [[74, 82, 58], [80, 88, 62], [68, 76, 54], [88, 92, 66], [62, 70, 50]],
   [G_FOREST]: [[52, 60, 44], [58, 64, 46], [46, 54, 40], [64, 66, 48]],
@@ -94,7 +126,8 @@ const PAL: Record<number, RGB[]> = {
   [G_WASTE]: [[44, 40, 38], [38, 35, 34], [50, 45, 42], [34, 31, 30]],
   [G_ROCK]: [[96, 94, 86], [88, 86, 80], [104, 100, 92], [80, 80, 76], [92, 90, 78]],
   [G_BATTLE]: [[86, 74, 58], [78, 68, 54], [92, 80, 62], [72, 62, 50]],
-  [G_FIELD]: [[92, 86, 60], [84, 80, 56], [98, 90, 64], [78, 74, 52]],
+  // 古い畑の跡：草地より茶色い、乾いた土。
+  [G_FIELD]: [[96, 84, 60], [88, 77, 56], [102, 90, 64], [82, 72, 53]],
 };
 
 /** 覚えておく塊の数（256 四方 × 4 バイト = 1 塊 256KB）。 */
@@ -229,7 +262,11 @@ export class Ground {
           if (h > 0.985) { r += 40; gg += 36; b += 30; } // 骨
           else if (h < 0.012) { r = 110; gg = 56; b = 36; } // 錆
         }
-        if (g === G_FIELD && (y + Math.floor(valueNoise(x / 80, 0, seed) * 6)) % 6 < 2) { r *= 0.82; gg *= 0.8; b *= 0.78; } // 畝の跡
+        if (g === G_FIELD) {
+          const fw = furrow(x, y, seed);
+          if (fw === 0) { r = r * 0.9 + 74 * 0.1; gg = gg * 0.9 + 84 * 0.1; b = b * 0.9 + 58 * 0.1; } // 畦は草地の色に寄せる
+          else if (fw !== 1) { r *= fw; gg *= fw; b *= fw; }
+        }
         const wet = g === G_WATER || g === G_FORD;
         if (wet && frozen) {
           // 凍った川：青白い氷と、ひびの筋。
