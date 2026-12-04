@@ -104,8 +104,8 @@ function fieldLowTable(x0: number, y0: number, seed: number): Float32Array {
   for (let j = 0; j < LOW_N; j++)
     for (let i = 0; i < LOW_N; i++) {
       const x = x0 + i * LOW_STEP, y = y0 + j * LOW_STEP, o = (i + j * LOW_N) * 4;
-      t[o] = (valueNoise(x / 110, y / 110, seed + 141) - 0.5) * 28;
-      t[o + 1] = (valueNoise(x / 110, y / 110, seed + 142) - 0.5) * 28;
+      t[o] = (valueNoise(x / 110, y / 110, seed + 161) - 0.5) * 28;
+      t[o + 1] = (valueNoise(x / 110, y / 110, seed + 162) - 0.5) * 28;
       t[o + 2] = (0.5 + valueNoise(x / 60, y / 60, seed + 155) * 0.5)
         * Math.min(1, Math.max(0, (valueNoise(x / 26, y / 26, seed + 156) - 0.12) * 3))
         * Math.min(1, Math.max(0, (fieldNoise(x, y, seed) - FIELD_AT) / 0.06));
@@ -131,7 +131,7 @@ const BALK = 2;
 /**
  * 大崩れの前に耕され、十年あまり捨てられた畑の跡の起伏：畝の背なら正、溝なら負（-1..1）、畦なら BALK 以上。
  * 細い畝はもう崩れて草に覆われ、残っているのは幅の広いゆるい起伏だけ。それも崩れ方にむらがあり、畑の縁ほど消えている。
- * 大きな塊ごとに主に耕した向きがあり、区画はその向きか、直角の向き（少ない）に耕してある。区画の列は耕した向きに長く伸びる。
+ * 大きな塊ごとに主に耕した向きがあり、区画はその向きか、直角の向き（少ない）に耕してある。区画は畝の線に沿って細長く伸びる。
  * 塊の主な向きは 45° の倍数から 14〜31° ずらし、区画ごとに ±3° 傾ける（合わせて 11〜34°）。カメラは 45° ずつ回るので、
  * どの向きから見ても起伏が画面の真横・真縦に並ばない（真横に同じ間隔で並ぶと、画面の走査線や描画の乱れに見える）。
  */
@@ -140,12 +140,13 @@ function fieldRidge(x: number, y: number, seed: number, lo: FieldLow): number {
   const wx = x + lo.ox, wy = y + lo.oy;
   const si = Math.floor(wx / SB), sj = Math.floor(wy / SB);
   const sbEdge = Math.min(wx - si * SB, (si + 1) * SB - wx, wy - sj * SB, (sj + 1) * SB - wy);
-  // 塊の主な向き（45° の倍数から 14〜31° ずらす）。区画の列は、その向きに近い方の軸に沿って並べる（畝に沿って細長い区画になる）。
+  // 塊の主な向き（45° の倍数から 14〜31° ずらす）。区画の列は、畝の線に近い方の軸に沿って並べる（畝に沿って細長い区画になる）。
   // 塊・列・区画ごとに決まる値は、変わった時だけ計算し直す。
   if (si !== lo.si || sj !== lo.sj) {
     lo.si = si; lo.sj = sj; lo.rk = NaN;
     lo.base = ((hash2(si, sj, seed + 151) * 4) | 0) * 45 + 14 + hash2(si, sj, seed + 152) * 17;
-    lo.vert = lo.base % 180 > 45 && lo.base % 180 < 135;
+    // 畝の線は耕す向き（base）と直角に走るので、base が横に近ければ畝は縦に近く、区画の列は縦に長く伸ばす。
+    lo.vert = !(lo.base % 180 > 45 && lo.base % 180 < 135);
   }
   const base = lo.base, vert = lo.vert;
   // 列に沿う向きを a、列を横切る向きを b とする。
@@ -171,7 +172,7 @@ function fieldRidge(x: number, y: number, seed: number, lo: FieldLow): number {
     const ang = (base + (hash2(pi, pj, seed + 148) < 0.3 ? 90 : 0) + (hash2(pi, pj, seed + 149) - 0.5) * 6) * (Math.PI / 180);
     lo.pi = pi; lo.pj = pj; lo.c = Math.cos(ang); lo.s = Math.sin(ang);
     // 起伏の幅は 14〜20 で、中ほどが多い。
-    lo.period = 14 + (hash2(pi, pj, seed + 154) + hash2(pi, pj, seed + 155)) * 3;
+    lo.period = 14 + (hash2(pi, pj, seed + 154) + hash2(pi, pj, seed + 158)) * 3;
   }
   const c = lo.c, s = lo.s, period = lo.period;
   const along = -x * s + y * c;
