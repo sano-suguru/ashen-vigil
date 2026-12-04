@@ -477,9 +477,10 @@ export class AudioEngine {
       this.windLow!.frequency.setTargetAtTime(snow ? 700 : 1200 + 900 * g, t, 0.5);
       this.windPan!.pan.setTargetAtTime(Math.sin(t * 0.07) * 0.5, t, 1);
 
+      // 雨音は背景で一番大きいが、仕事や戦いの音を埋めない強さに（設計書 §37「雨音の強さ」）。
       const rainAmt = storm ? 1 : rain ? 0.6 : 0;
-      this.rainGain!.gain.setTargetAtTime(rainAmt * 0.11, t, 1.5);
-      this.rainLowGain!.gain.setTargetAtTime(rainAmt * 0.12, t, 1.5);
+      this.rainGain!.gain.setTargetAtTime(rainAmt * 0.045, t, 1.5);
+      this.rainLowGain!.gain.setTargetAtTime(rainAmt * 0.05, t, 1.5);
 
       // 重いうねりは夜に全面に出て、夕暮れはかすかに始まるだけ。昼・夜明けには鳴らさない。30 秒ほどかけて出入りする。
       const dl = state.dayLen, dt0 = state.dayT;
