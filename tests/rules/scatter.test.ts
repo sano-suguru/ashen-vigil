@@ -2,7 +2,7 @@
 // 野では原因の層と群れで置き、道と見るべき所のまわりは空ける（設計書 §15 の置き場所の決まり 3〜5）。
 import { describe, expect, test } from 'vitest';
 import { decorIn, DECOR_CELL, type Decor } from '../../src/render/scatter';
-import { World, G_VILLAGE, G_ROAD, N_FREE, N_BUILDING, N_WALL, N_GATE } from '../../src/world/world';
+import { World, G_VILLAGE, G_ROAD, N_FREE, N_BUILDING, N_WALL, N_GATE, scorchEdge } from '../../src/world/world';
 import { CELL, GRID_W } from '../../src/game/constants';
 import { newGame, run } from '../helpers/game';
 import type { Game } from '../../src/game/game';
@@ -66,6 +66,25 @@ describe('飾りの置き場所', () => {
     expect(has()).toBe(false);
     sc.age = 99;
     expect(has()).toBe(true);
+  });
+
+  test('焦げ跡で草むらが消えるかは、地面の絵と同じ揺れた縁で決まる', () => {
+    const g = newGame();
+    const cx = g.home.x + 600, cy = g.home.y + 200;
+    const before = around(g, cx, cy, 300).filter((d) => d.name === 'tuft');
+    const sc = { x: cx, y: cy, r: 120, age: 0 };
+    g.world.scorches.push(sc);
+    const after = new Set(around(g, cx, cy, 300).map((d) => `${d.x},${d.y}`));
+    let beyondR = 0, insideR = 0;
+    for (const d of before) {
+      const dd = Math.hypot(d.x - cx, d.y - cy);
+      const burnt = dd < scorchEdge(d.x, d.y, sc, g.world.seed);
+      expect(after.has(`${d.x},${d.y}`)).toBe(!burnt);
+      if (burnt && dd > sc.r) beyondR++;
+      if (!burnt && dd < sc.r) insideR++;
+    }
+    // 縁は円ではない：半径の外で消える草も、内で残る草もある。
+    expect(beyondR + insideR).toBeGreaterThan(0);
   });
 
   test('穢れた地面の上の草むらは、半分ほどが消え、残りは枯れた姿', () => {

@@ -7,7 +7,9 @@ import { WORLD_W, WORLD_H, GRID_W, GRID_H } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
 import { newGame, run, teleport, fencedOf, campOf, knightOf } from '../helpers/game';
 import { townLabel } from '../../src/world/history';
-import { World } from '../../src/world/world';
+import { World, G_RUIN, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, RAGGED_OUT } from '../../src/world/world';
+import { valueNoise } from '../../src/core/rng';
+import { CELL, RING_R } from '../../src/game/constants';
 
 describe('世界のはじまり', () => {
   test('地図は 6144×3072', () => {
@@ -121,5 +123,36 @@ describe('古い記録と目印（§17）', () => {
     teleport(g, sp.x + 900, sp.y);
     run(g, 1);
     expect(g.sighted).toContain(sp.id);
+  });
+});
+
+describe('縁をぼかして塗る円（集落の土・落ちた集落の跡）', () => {
+  test('縁が外へ揺れた所まで塗り、格子の四角で直線に切れない。焼き直す範囲も揺れた縁のいちばん外まで', () => {
+    const g = newGame();
+    const w = g.world;
+    // 落ちた集落の跡（半径 198）と、柵の輪を広げた時の村の土（半径 360）。
+    const cases: [number, number, (x: number, y: number) => void][] = [
+      [RING_R * 0.6, G_RUIN, (x, y) => w.burnSettlement(x, y)],
+      [360, G_VILLAGE, (x, y) => w.paintVillage(x, y, 360)],
+    ];
+    // 前は、中心から縦か横に 半径＋20 より外の格子を見ていなかった。そこに縁が揺れ出る所を数える。
+    let beyond = 0;
+    for (const [r, gnd, paint] of cases)
+      for (let i = 0; i < 4; i++) {
+        const R = r * RAGGED_OUT, x = 900 + i * 1400, y = i % 2 ? 1000 : 2000;
+        w.groundDirty.length = 0;
+        paint(x, y);
+        for (let gy = Math.floor((y - R - CELL) / CELL); gy <= Math.floor((y + R + CELL) / CELL); gy++)
+          for (let gx = Math.floor((x - R - CELL) / CELL); gx <= Math.floor((x + R + CELL) / CELL); gx++) {
+            const k = gx + gy * GRID_W, px = gx * CELL + CELL / 2, py = gy * CELL + CELL / 2;
+            const edge = r * (0.85 + valueNoise(px / 40, py / 40, w.seed + 77) * (RAGGED_OUT - 0.85));
+            const wet = w.ground[k] === G_WATER || w.ground[k] === G_FORD || w.ground[k] === G_BRIDGE;
+            if (Math.hypot(px - x, py - y) >= edge || wet) continue;
+            expect(w.ground[k]).toBe(gnd);
+            if (Math.max(Math.abs(px - x), Math.abs(py - y)) > r + 20 + CELL) beyond++;
+          }
+        expect(w.groundDirty.some((d) => d.x0 <= x - R && d.x1 >= x + R && d.y0 <= y - R && d.y1 >= y + R)).toBe(true);
+      }
+    expect(beyond).toBeGreaterThan(0);
   });
 });
