@@ -184,6 +184,8 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   if (c.byBody) Hero.mark(g, 'carried');
   if (c.knight) missingLaidToRest(g, s);
   if (g.detailed.has(s.id)) g.play('heal', c.x, c.y, 0.4);
+  // 主人公とつながりのある人の弔いにだけ、哀歌を鳴らす（ふつうの住民には鳴らさない。§35）。
+  if (r && g.detailed.has(s.id) && !g.flowing && !g.resting && !g.lifeOver && Hero.tiedToHero(g, r)) g.music.push('lament');
   return true;
 }
 

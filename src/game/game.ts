@@ -66,6 +66,9 @@ export interface Fx {
   tz?: number;
 }
 
+/** 音楽に知らせる人生の出来事（設計書 §35。音の側が拾う。保存しない）。 */
+export type MusicCue = 'lament' | 'death' | 'heir';
+
 export interface SfxEvent {
   name: SfxName;
   x: number | null;
@@ -314,6 +317,8 @@ export class Game {
   /** 揺れている聖堂の鐘（集落 ID → 鳴り始めてからの秒・打つ数・ひとりでに鳴ったか）。見せるだけの物で、保存しない（設計書 §41）。 */
   bells = new Map<number, { t: number; strikes: number; cold: boolean; next?: { strikes: number; cold: boolean } }>();
   sfx: SfxEvent[] = [];
+  /** 音楽に知らせる人生の出来事（主人公とつながりのある人の弔い・主人公の死・継ぐ人として始まる時）。音の側が拾う。 */
+  music: MusicCue[] = [];
   /** 画面に出す通知（UI が拾う）。 */
   toasts: string[] = [];
   /** 新しい記録（UI が拾う）。 */
