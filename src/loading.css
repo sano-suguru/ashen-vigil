@@ -53,7 +53,14 @@ html, body { margin: 0; height: 100%; background: #0c0d0f; overflow: hidden; }
 
 /* 育つ地図（src/ui/loadmap.ts）。地図と、残る灯を重ねる。描き足した画素は、その場でふわっと現れる。 */
 .loading-map { position: relative; width: calc(var(--lu) * 256); height: calc(var(--lu) * 128); margin-top: calc(var(--lu) * 16); }
+/* 窓（.loading-map）の下で、世界全体の地図の板（.loading-map-pan）が動く。窓は地図の 128×64 画素、板は 192×96 画素。 */
+.loading-map { overflow: hidden; }
 .loading-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.loading-map-pan {
+  position: absolute; left: 0; top: 0; width: 150%; height: 150%;
+  transform: translate(calc(var(--lu) * -2 * var(--mx, 32)), calc(var(--lu) * -2 * var(--my, 16)));
+  transition: transform 1.4s cubic-bezier(0.4, 0, 0.2, 1);
+}
 /* 現れる動きは始まる前だけに効かせる（終わった後は、灰に沈む時の薄れを効かせるため）。 */
 .loading-map-base { animation: loading-in 0.5s ease-out backwards; transition: opacity 1.2s ease-in; }
 .loading-map-base.settled { animation: none; }
@@ -90,5 +97,5 @@ html, body { margin: 0; height: 100%; background: #0c0d0f; overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .loading, .loading-fill { transition: none; }
   .loading-line, .loading-logo canvas, .loading:not(.going) .loading-bar, .loading-map canvas { animation: none !important; }
-  .loading-map canvas { transition: none; }
+  .loading-map canvas, .loading-map-pan { transition: none; }
 }
