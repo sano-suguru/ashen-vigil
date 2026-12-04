@@ -84,7 +84,7 @@ export function attackFrame(r: Resident, hold?: Hold): number {
 
 /**
  * 手にする物。見張り台・石壁の上（登り切った所）では弓、矢が尽きたら石。木を切る間は斧、石を割る・瓦礫から拾う間はつるはし、
- * 建てる間は槌（どの務めでも）、司祭のいない弔いでは手を合わせ、薬草を摘む間は素手（薬師は鎌のまま）、矢を作る間は小刀と矢柄。運んで帰る途中は、務めの道具に戻す。子どもは持ち替えない。
+ * 建てる間は槌（どの務めでも）、司祭のいない弔いと、墓地・聖堂で祈る間は手を合わせ、薬草を摘む間は素手（薬師は鎌のまま）、矢を作る間は小刀と矢柄。運んで帰る途中は、務めの道具に戻す。子どもは持ち替えない。
  */
 export function holdOf(g: Game, r: Resident): Hold | undefined {
   if (r.age < 15) return undefined;
@@ -107,6 +107,8 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
   if (t.kind === 'heal' && t.phase === 1) return 'tend';
   // 司祭のいない集落で弔う者は、亡骸の前に片膝をつき、手を合わせて祈る（司祭は司祭の祈りの姿のまま）。
   if (t.kind === 'rite' && t.phase === 1 && r.job !== 'priest') return 'pray';
+  // 墓守が墓地で、祓い手が聖堂の前で祈る時も、着いてからは同じ姿（t.t は着いてからの秒数）。
+  if (t.kind === 'pray' && t.t > 0) return 'pray';
   // 矢を作る：しゃがんで、左手の矢柄を右手の小刀で削る。
   if (t.kind === 'fletch' && t.phase === 1) return 'knife';
   return undefined;

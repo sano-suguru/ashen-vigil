@@ -878,7 +878,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
       return;
     case 'pray':
       if (walkTo(g, r, t.x, t.y, dt)) {
-        r.state = 'idle';
+        // 着いたら、墓地・聖堂へ向かって片膝をつき、手を合わせて祈る（Motion.holdOf の 'pray'）。
+        r.state = 'work';
+        r.moving = false;
         r.dir = 3;
         r.heading = -Math.PI / 2;
         const prev = t.t;
