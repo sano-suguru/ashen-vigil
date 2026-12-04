@@ -10,10 +10,10 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p worker",
     "test": "vitest run --project fast",
     "test:slow": "vitest run --project slow",
-    "test:all": "tsc --noEmit && vitest run",
+    "test:all": "npm run typecheck && vitest run",
     "sim": "node tools/sim/run.mjs",
     "shots:dev": "node tools/screens/capture-dev.cjs",
     "shots:game": "node tools/screens/capture-game.cjs",
@@ -31,6 +31,7 @@
     "bench:world": "node tools/sim/bench-world.mjs"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261202.1",
     "esbuild": "0.28.2",
     "typescript": "7.0.2",
     "vite": "8.4.0",

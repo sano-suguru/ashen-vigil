@@ -5,7 +5,7 @@
 
 interface Env {
   STAGING_KEY?: string;
-  ASSETS: { fetch(request: Request): Promise<Response> };
+  ASSETS: Fetcher;
 }
 
 const COOKIE = 'lychgate_key';
