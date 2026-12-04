@@ -296,7 +296,8 @@ input.onKey = (code) => {
     if (ui.mode === 'none') { ui.self(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'self') { ui.notebook(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'people') { ui.places(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'places') { ui.lore(game); game.play('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'places') { ui.mapPage(game); game.play('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'map') { ui.lore(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'lore') { ui.worldRecord(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'world') { ui.guide(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook') { ui.closeModal(); game.play('ui_close'); }

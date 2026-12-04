@@ -1,0 +1,259 @@
+// 地図を描く（設計書 §42）。ミニマップは主人公のまわりだけ、手帳の地図は歩いた所の広さに合わせた縮尺で描く。
+// どちらも踏んだ所だけを描き、世界の端も枠も描かない（世界全体の大きさが分からないように）。
+import { followers } from '../game/travel';
+import type { Game } from '../game/game';
+import { GRID_W, GRID_H, CELL, EXPLORE_W, EXPLORE_H, EXPLORE_CELL, RING_R } from '../game/constants';
+import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_FOREST, G_GRAVE, G_RUIN, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
+import { starMap } from '../game/lore';
+import * as Miasma from '../game/miasma';
+import * as Hero from '../game/hero';
+import * as Skills from '../game/skills';
+
+/** 地図の下地（まだ踏んでいない所）の色。真っ黒にせず、枠の鉄に合う灰の積もったような暗い灰茶にする。 */
+export const MAP_BG = '#1d1a16';
+const BG = [29, 26, 22];
+/** ミニマップの 1 画素が表す広さ（地面の格子 1 つ）。240×120 で、画面のおよそ 4 倍の広さが見える。 */
+export const MINI_UNIT = CELL;
+/** 手帳の地図の、いちばん寄せた時に描く横の広さ（歩き始めでも、ミニマップより少し広く）。 */
+const MAP_MIN_SPAN = 2400;
+/** 縁を下地の色へ溶かす帯の幅（画素）。 */
+const FADE_W = 18;
+/** 霧の縁の点描に使う 4×4 の閾値（ドット絵らしく、なめらかなぼかしにしない）。 */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
+
+/** 地面の色（格子 1 つにつき RGB）。世界ごとに一度だけ作る。 */
+export interface Ground { rgb: Uint8Array; fog: Float32Array; fogKey: number; heroCell: number }
+
+export function buildGround(g: Game): Ground {
+  const rgb = new Uint8Array(GRID_W * GRID_H * 3);
+  for (let i = 0; i < GRID_W * GRID_H; i++) {
+    const gr = g.world.ground[i];
+    let col = [70, 74, 56];
+    if (gr === G_WATER) col = [36, 48, 56];
+    else if (gr === G_FORD || gr === G_BRIDGE) col = [80, 76, 64];
+    else if (gr === G_ROAD) col = [104, 96, 78];
+    else if (gr === G_FOREST) col = [48, 56, 42];
+    else if (gr === G_GRAVE) col = [84, 78, 70];
+    else if (gr === G_RUIN) col = [64, 56, 46];
+    else if (gr === G_SWAMP) col = [52, 62, 52];
+    else if (gr === G_WASTE) col = [40, 37, 35];
+    else if (gr === G_ROCK) col = [96, 94, 86];
+    else if (gr === G_BATTLE) col = [84, 70, 54];
+    else if (gr === G_FIELD) col = [90, 86, 60];
+    rgb[i * 3] = col[0]; rgb[i * 3 + 1] = col[1]; rgb[i * 3 + 2] = col[2];
+  }
+  return { rgb, fog: new Float32Array(EXPLORE_W * EXPLORE_H), fogKey: -1, heroCell: -1 };
+}
+
+/** 踏んだ所を 3 度ならした濃さ（0..1）。踏んだ所の縁が、霧の中へ溶けていくように。踏んだ所が増えた時だけ作り直す。 */
+function fogField(g: Game, gd: Ground): Float32Array {
+  // 踏んだ所は主人公のまわりにしか増えないので、主人公が同じマスにいる間は数え直さない。
+  const cell = Math.floor(g.body.x / EXPLORE_CELL) + Math.floor(g.body.y / EXPLORE_CELL) * EXPLORE_W;
+  if (cell === gd.heroCell && gd.fogKey >= 0) return gd.fog;
+  gd.heroCell = cell;
+  let key = 0;
+  for (let i = 0; i < g.explored.length; i++) key += g.explored[i];
+  if (key === gd.fogKey) return gd.fog;
+  gd.fogKey = key;
+  const W = EXPLORE_W, H = EXPLORE_H;
+  let a = new Float32Array(W * H), t = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) a[i] = g.explored[i];
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        let sum = 0;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const X = x + dx, Y = y + dy;
+            if (X >= 0 && Y >= 0 && X < W && Y < H) sum += a[X + Y * W];
+          }
+        t[x + y * W] = sum / 9;
+      }
+    [a, t] = [t, a];
+  }
+  gd.fog = a;
+  return a;
+}
+
+/** 描く先ごとに使い回す画素の入れ物（毎フレーム作らない）。 */
+const images = new WeakMap<HTMLCanvasElement, ImageData>();
+
+/** 世界の (x0, y0) を左上に、1 単位を k 画素で、w×h の中に描く。 */
+interface View { x0: number; y0: number; k: number; w: number; h: number }
+
+/** 地面を描く。踏んだ所ははっきり、その縁は暗くなりながら点描で霧へ溶け、その先は下地の色。 */
+function drawGround(ctx: CanvasRenderingContext2D, g: Game, gd: Ground, v: View, anchor: 'world' | 'screen'): void {
+  const fog = fogField(g, gd);
+  let img = images.get(ctx.canvas);
+  if (!img || img.width !== v.w || img.height !== v.h) images.set(ctx.canvas, (img = ctx.createImageData(v.w, v.h)));
+  const d = img.data, rgb = gd.rgb, W = EXPLORE_W, H = EXPLORE_H;
+  for (let py = 0; py < v.h; py++) {
+    const wy = v.y0 + (py + 0.5) / v.k;
+    const fy = wy / EXPLORE_CELL - 0.5;
+    const iy = Math.floor(fy), ty = fy - iy;
+    const gy = Math.floor(wy / CELL);
+    for (let px = 0; px < v.w; px++) {
+      const o = (px + py * v.w) * 4;
+      const wx = v.x0 + (px + 0.5) / v.k;
+      const fx = wx / EXPLORE_CELL - 0.5;
+      const ix = Math.floor(fx), tx = fx - ix;
+      // ならした濃さを、まわりの 4 つのマスから混ぜる（世界の外は 0）。
+      const inX0 = ix >= 0 && ix < W, inX1 = ix + 1 >= 0 && ix + 1 < W, inY0 = iy >= 0 && iy < H, inY1 = iy + 1 >= 0 && iy + 1 < H;
+      const f00 = inX0 && inY0 ? fog[ix + iy * W] : 0, f10 = inX1 && inY0 ? fog[ix + 1 + iy * W] : 0;
+      const f01 = inX0 && inY1 ? fog[ix + (iy + 1) * W] : 0, f11 = inX1 && inY1 ? fog[ix + 1 + (iy + 1) * W] : 0;
+      const f = (f00 * (1 - tx) + f10 * tx) * (1 - ty) + (f01 * (1 - tx) + f11 * tx) * ty;
+      const b = Math.min(1, Math.max(0, (f - 0.04) / 0.56));
+      const gx = Math.floor(wx / CELL);
+      let r = BG[0], gg = BG[1], bb = BG[2];
+      if (b > 0 && gx >= 0 && gy >= 0 && gx < GRID_W && gy < GRID_H) {
+        // 点描の模様は世界に貼りつける（ミニマップが動いても模様が泳がないように）。
+        const ax = anchor === 'world' ? gx : px, ay = anchor === 'world' ? gy : py;
+        if (b >= 1 || b > BAYER[(ax & 3) + (ay & 3) * 4]) {
+          const c = (gx + gy * GRID_W) * 3, m = 0.45 + 0.55 * b;
+          r = BG[0] + (rgb[c] - BG[0]) * m; gg = BG[1] + (rgb[c + 1] - BG[1]) * m; bb = BG[2] + (rgb[c + 2] - BG[2]) * m;
+        }
+      }
+      d[o] = r; d[o + 1] = gg; d[o + 2] = bb; d[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+/** 印を描く。local はミニマップ（近くの死者・技で見える物も描く）。 */
+function drawMarks(ctx: CanvasRenderingContext2D, g: Game, v: View, tracked: number | null, local: boolean): void {
+  const u = local ? 1 : 1.5;
+  const px = (x: number) => (x - v.x0) * v.k, py = (y: number) => (y - v.y0) * v.k;
+  const dot = (x: number, y: number, s: number, col: string) => {
+    const z = Math.max(1, Math.round(s * u));
+    const X = Math.round(px(x) - z / 2), Y = Math.round(py(y) - z / 2);
+    if (X < -z || Y < -z || X > v.w || Y > v.h) return;
+    ctx.fillStyle = col;
+    ctx.fillRect(X, Y, z, z);
+  };
+  const seen = (x: number, y: number) => g.seen(x, y);
+  const stars = starMap(g);
+  for (const s of g.world.sites) {
+    const landmark = s.special != null && g.sighted.includes(s.id);
+    if (!seen(s.x, s.y) && !landmark && !stars) continue;
+    if (s.special) {
+      // 目印は遠くからでも見える（★）。
+      const col = s.purified ? '#c8a860' : s.kind === 'origin' ? '#a0d060' : '#e0b060';
+      const d = Math.round(2 * u);
+      dot(s.x, s.y, 2, col);
+      for (const [ox, oy] of [[-d, 0], [d, 0], [0, -d], [0, d]]) dot(s.x + ox / v.k, s.y + oy / v.k, 1, col);
+      continue;
+    }
+    dot(s.x, s.y, 4, s.purified ? '#c8a860' : Miasma.calming(g, s) ? '#8e9070' : s.kind === 'graveyard' ? '#a4a89c' : '#7a6a5e');
+  }
+  // 知っている集落（訪れたことのある集落。落ちたら廃村の印）。
+  for (const st of g.settlements) {
+    if (!st.seen && st.id !== g.homeSid) continue;
+    const fallen = st.fallen && (st.seen?.fallen ?? false);
+    const col = fallen ? '#6a3020' : st.id === g.homeSid ? '#e0c070' : '#9c8040';
+    ctx.fillStyle = col;
+    const r = RING_R * v.k;
+    const n = r > 12 ? 32 : 16;
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      ctx.fillRect(Math.round(px(st.x) + Math.cos(a) * r), Math.round(py(st.y) + Math.sin(a) * r), 1, 1);
+    }
+    if (!fallen) dot(st.x, st.y, st.id === g.homeSid ? 3 : 2, st.id === g.homeSid ? '#f0e0a0' : '#c0b090');
+    else dot(st.x, st.y, 2, '#7a6a5e');
+  }
+  if (local) {
+    for (const d of g.undead) {
+      if (d.deadT > 0 || !seen(d.x, d.y)) continue;
+      if (Math.hypot(d.x - g.body.x, d.y - g.body.y) > 600) continue;
+      dot(d.x, d.y, 2, '#c84030');
+    }
+    // 技で見えるようになる物（§26 E）：「集める」60 で近くの薬草、「狩る」60 で近くの獣。
+    const hr = Hero.heroOf(g);
+    if (Skills.skill(hr, 'gather') >= 60) {
+      for (const p of g.world.props) if (p.kind === 'herb' && p.amount > 0 && Math.abs(p.x - g.body.x) < 900 && Math.abs(p.y - g.body.y) < 900) dot(p.x, p.y, 1, '#8cc070');
+    }
+    if (Skills.skill(hr, 'hunt') >= 60) {
+      for (const a of g.animals) if (a.state !== 'down' && Math.hypot(a.x - g.body.x, a.y - g.body.y) < 1000) dot(a.x, a.y, 2, '#d0a070');
+    }
+  }
+  for (const r of followers(g)) dot(r.x, r.y, 2, '#e8dcc0');
+  const tr = g.resident(tracked);
+  if (tr && tr.alive) {
+    const b = tr.inside != null ? g.building(tr.inside) : null;
+    const x = b ? b.x : tr.x, y = b ? b.y : tr.y;
+    // ミニマップでは点滅させる。手帳の地図は開いた時に一度だけ描くので、点滅させずに必ず描く。
+    const blink = !local || Math.floor(performance.now() / 300) % 2 === 0;
+    if (blink) dot(x, y, 4, '#e0c070');
+  }
+  dot(g.body.x, g.body.y, 3, '#ffffff');
+}
+
+/** 縁を下地の色へ段々に溶かす（四角い枠の端で世界が切れて見えないように）。 */
+function fadeEdges(ctx: CanvasRenderingContext2D, w: number, h: number): void {
+  const steps = FADE_W / 3, band = 3;
+  ctx.fillStyle = MAP_BG;
+  for (let i = 0; i < steps; i++) {
+    ctx.globalAlpha = 1 - i / steps;
+    const o = i * band;
+    ctx.fillRect(o, o, w - o * 2, band);
+    ctx.fillRect(o, h - o - band, w - o * 2, band);
+    ctx.fillRect(o, o + band, band, h - o * 2 - band * 2);
+    ctx.fillRect(w - o - band, o + band, band, h - o * 2 - band * 2);
+  }
+  ctx.globalAlpha = 1;
+}
+
+/** ミニマップ：主人公を真ん中に、まわりだけを描く。 */
+export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, ground: Ground, tracked: number | null): void {
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  ctx.imageSmoothingEnabled = false;
+  // 格子 1 つ = 1 画素に揃え、地面がにじまないようにする。
+  const x0 = (Math.round(g.body.x / MINI_UNIT) - w / 2) * MINI_UNIT;
+  const y0 = (Math.round(g.body.y / MINI_UNIT) - h / 2) * MINI_UNIT;
+  const v: View = { x0, y0, k: 1 / MINI_UNIT, w, h };
+  drawGround(ctx, g, ground, v, 'world');
+  drawMarks(ctx, g, v, tracked, true);
+  fadeEdges(ctx, w, h);
+  edgeStars(ctx, g, v);
+}
+
+/** 見えた目印（★）がミニマップの外にあれば、縁のその方向に薄く出す（地平線の向こうに見えている物。§42）。 */
+function edgeStars(ctx: CanvasRenderingContext2D, g: Game, v: View): void {
+  const stars = starMap(g);
+  const cx = v.w / 2, cy = v.h / 2, m = 4;
+  for (const s of g.world.sites) {
+    if (s.special == null || (!g.sighted.includes(s.id) && !stars)) continue;
+    const dx = (s.x - v.x0) * v.k - cx, dy = (s.y - v.y0) * v.k - cy;
+    if (Math.abs(dx) < cx - m && Math.abs(dy) < cy - m) continue;
+    const t = Math.min((cx - m) / Math.max(1e-6, Math.abs(dx)), (cy - m) / Math.max(1e-6, Math.abs(dy)));
+    const X = Math.round(cx + dx * t), Y = Math.round(cy + dy * t);
+    ctx.globalAlpha = 0.7;
+    ctx.fillStyle = s.purified ? '#c8a860' : s.kind === 'origin' ? '#a0d060' : '#e0b060';
+    ctx.fillRect(X - 1, Y - 1, 2, 2);
+    ctx.fillRect(X - 3, Y - 1, 1, 2); ctx.fillRect(X + 2, Y - 1, 1, 2);
+    ctx.fillRect(X - 1, Y - 3, 2, 1); ctx.fillRect(X - 1, Y + 2, 2, 1);
+    ctx.globalAlpha = 1;
+  }
+}
+
+/** 手帳の地図：歩いた所と知っている物が収まる広さに合わせて描く。 */
+export function drawFullMap(ctx: CanvasRenderingContext2D, g: Game, ground: Ground, tracked: number | null): void {
+  const w = ctx.canvas.width, h = ctx.canvas.height;
+  ctx.imageSmoothingEnabled = false;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const take = (x: number, y: number) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+  for (let y = 0; y < EXPLORE_H; y++)
+    for (let x = 0; x < EXPLORE_W; x++)
+      if (g.explored[x + y * EXPLORE_W]) { take(x * EXPLORE_CELL, y * EXPLORE_CELL); take((x + 1) * EXPLORE_CELL, (y + 1) * EXPLORE_CELL); }
+  const stars = starMap(g);
+  for (const s of g.world.sites) if ((s.special != null && g.sighted.includes(s.id)) || stars) take(s.x, s.y);
+  for (const st of g.settlements) if (st.seen || st.id === g.homeSid) take(st.x, st.y);
+  take(g.body.x, g.body.y);
+  // 縁を溶かす帯より広い余白を取り、地図の形（横 2：縦 1）に広げる。世界の外にはみ出してもよい（踏んでいないので暗いだけ）。
+  const pad = FADE_W + 8;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+  const k = Math.min(w / MAP_MIN_SPAN, (w - pad * 2) / Math.max(1, x1 - x0), (h - pad * 2) / Math.max(1, y1 - y0));
+  const v: View = { x0: cx - w / k / 2, y0: cy - h / k / 2, k, w, h };
+  drawGround(ctx, g, ground, v, 'screen');
+  drawMarks(ctx, g, v, tracked, false);
+  fadeEdges(ctx, w, h);
+}
