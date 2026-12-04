@@ -29,8 +29,13 @@ export interface Look {
   hold?: Hold;
   /** 槍を突く高さ（§38）：-1 は低い敵へ斜め下、1 は宙の敵へ斜め上。決めなければ胸の高さで水平に。 */
   aim?: -1 | 1;
+  /** 深手（体力 4 割未満）：前かがみで、片手で脇腹を押さえる（§40）。 */
+  hurt?: boolean;
+  /** 手当てを受けた：左の二の腕に包帯（§40）。 */
+  bandage?: boolean;
 }
-export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone';
+/** tend は手当て：両手を相手へかざす（§40）。 */
+export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend';
 
 // 素材の番号（0 は空き）。
 export const SKIN = 1, SKIN_SH = 2, HAIR = 3, CLOTH = 4, CLOTH_D = 5, PANTS_M = 6, BOOTS = 7, BELT = 8, STRAW = 9, STRAW_D = 10, WOOD = 11, IRON = 12, BUCKLE = 14;
@@ -41,6 +46,8 @@ export const HOOD = 32, HOOD_D = 33, GOLD = 34, BRONZE = 35, HOT = 36, EMBER = 3
 export const ROBE = 42, ROBE_D = 43, SHAWL = 44, SHAWL_D = 45, FEATHER = 46, STICK_W = 47, SICK_SPOT = 48, ZEYE = 49, BLOOD = 50, SOCKET = 51;
 // 屍者の変わり種の仕上げ：凍え屍の霜・灰被りの灰・溺れ屍の濡れた光・枝絡みの小枝と葉。
 export const FROST = 52, ASH = 53, WET = 54, TWIG = 55, TWIG_G = 56;
+/** 手当ての包帯（§40）。 */
+export const BANDAGE = 57;
 
 /** 務めの装い。前のドット絵の lookGarb と同じ選び方。 */
 export interface Garb3 {
@@ -213,6 +220,7 @@ export function matsOf(l: Look): Mat[] {
   M[WET] = { r: ramp(0x7ea2a0, 0.2, 0.3) };
   M[TWIG] = { r: ramp(0x4a3a28) };
   M[TWIG_G] = { r: ramp(0x5a6a34) };
+  M[BANDAGE] = { r: ramp(0xdcd4c0, 0.2, 0.28) }; // 包帯：服に埋もれない白い布
   return M;
 }
 /** 色の組（中の色と、縁・襞の暗い色）を素材の番号へ入れる。 */

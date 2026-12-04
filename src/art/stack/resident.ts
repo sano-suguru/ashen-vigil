@@ -11,7 +11,7 @@
 //   働く：深くしゃがみ、両手を代わる代わる前の低い所へ伸ばす。攻撃：拳を胸へ引く → 右足を踏み込んで突く → 腕を下ろす。
 import { Model, Part, laid, hsh, add, lerp3, thrustTrail, type V3 } from './kit';
 
-import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, FROST, ASH, WET, TWIG, TWIG_G, matsOf, garbOf, type Look, type Garb3 } from './resmats';
+import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, FROST, ASH, WET, TWIG, TWIG_G, BANDAGE, matsOf, garbOf, type Look, type Garb3 } from './resmats';
 import { gearOf, holdGear, rigHold, headOf, rigJob, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
 export type { Look, Hold } from './resmats';
 
@@ -67,6 +67,22 @@ export interface Rig {
 }
 
 function rigOf(l: Look, pose: ResPose, f: number): Rig {
+  const r = rigOf0(l, pose, f);
+  return l.hurt ? wounded(l, pose, r) : r;
+}
+
+/**
+ * 深手の姿（§40）：立つ・歩く時に少し前かがみになり、空いた左手で脇腹を押さえる
+ * （左手に物を持つ姿・主人公の盾と松明はそのまま）。
+ */
+export function wounded(l: Look, pose: string, g: Rig): Rig {
+  if (pose !== 'idle' && pose !== 'walk') return g;
+  const kid = l.age === 'child', r: Rig = { ...g, lean: g.lean + 0.2, crouch: g.crouch + 0.8, stoop: (g.stoop ?? 0) + 0.6 };
+  if (!r.toolL && !r.stone && !r.drawn && !r.hero) r.handL = kid ? [1.1, 1.9, 6.8] : [1.6, 2.8, 12.4 - r.crouch];
+  return r;
+}
+
+function rigOf0(l: Look, pose: ResPose, f: number): Rig {
   if (l.risen) return rigRisen(l, pose, f);
   if (l.hold && l.age !== 'child') return rigHold(l, pose, f);
   if (pose === 'work') {
@@ -254,7 +270,7 @@ export function corpse(l: Look, r = 1): Model {
 
 const cache = new Map<string, Model>();
 export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
-  const key = `${l.hold ?? ''}${l.aim ?? ''}${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}${l.armor ?? ''}${l.variant ?? ''}:${pose}:${f}:${r}`;
+  const key = `${l.hold ?? ''}${l.aim ?? ''}${l.sex}${l.age}${l.job}${l.hair}${l.skin}${l.cloth}${l.grey ? 'g' : ''}${l.sick ? 's' : ''}${l.risen ? 'z' : ''}${l.zombie ? 'Z' : ''}${l.hanged ? 'h' : ''}${l.armor ?? ''}${l.variant ?? ''}${l.hurt ? 'w' : ''}${l.bandage ? 'b' : ''}:${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (!m) {
     // 倒れ：道具を体に沿わせた立ち姿を、仰向けに寝かせる（薬師の籠は下ろす）。
@@ -541,6 +557,11 @@ function build(l: Look, g: Rig, r: number): Model {
   };
   arm(Part.ArmR, shR, g.handR, -1);
   arm(Part.ArmL, shL, g.handL, 1);
+  // 手当てを受けた人は、左の二の腕に白い包帯を巻く（§40）。
+  if (l.bandage) {
+    const elbow = kid ? add(lerp3(shL, g.handL, 0.5), [0.3, -0.45, 0]) : g.elbowL ?? add(lerp3(shL, g.handL, 0.5), [0.5, -0.6, 0]);
+    m.cap(Part.ArmL, lerp3(shL, elbow, 0.3), lerp3(shL, elbow, 0.65), kid ? 0.95 : 1.15, BANDAGE);
+  }
 
   if (kid && !fem) { boyHead(m, g, T, sho); return m; }
   if (kid) { girlHead(ctx); return m; }

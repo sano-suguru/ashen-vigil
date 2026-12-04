@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Resident } from './types';
 
 /** 手にする物（描く時に、務めの道具の代わりに持たせる。art の Hold と同じ）。 */
-export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone';
+export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend';
 
 /** 働く拍子ひとつの長さ（r.anim の単位。木を切る・石を割る時は r.anim が 1 秒に 3 進むので、0.8 秒に一振り）。 */
 export const BEAT = 2.4;
@@ -64,6 +64,8 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
   if (t.kind === 'chop') return g.world.props[t.targetId]?.kind === 'tree' ? 'axe' : undefined;
   if (t.kind === 'mine' || t.kind === 'salvage') return 'pick';
   if (t.kind === 'build') return 'hammer';
+  // 手当て：相手のそばで、両手をかざす（§40）。
+  if (t.kind === 'heal' && t.phase === 1) return 'tend';
   return undefined;
 }
 
@@ -87,3 +89,21 @@ export function aimAt(g: Game, x: number, y: number, heading: number, reach: num
   if (best.kind === 'crow' && (best.fly ?? 0) > 3) return 1;
   return undefined;
 }
+
+/**
+ * いま手当てしている所（§40。描くためだけ）：手当てする者のいる所 (x, y)、受ける者の体 (px, py)、手当ての経った秒 t。
+ * 近くに敵がいて待っている間（t が 0）は数えない。
+ */
+export function tendings(g: Game): { x: number; y: number; px: number; py: number; t: number }[] {
+  const out: { x: number; y: number; px: number; py: number; t: number }[] = [];
+  for (const r of g.living) {
+    const t = r.task;
+    if (!t || t.kind !== 'heal' || t.phase !== 1 || t.t <= 0 || r.inside != null) continue;
+    const o = g.resident(t.targetId);
+    if (!o) continue;
+    const kb = o.job === 'knight' ? g.npcs.find((n) => n.rid === o.id && !n.gone && !n.dead) : undefined;
+    out.push({ x: r.x, y: r.y, px: kb ? kb.x : o.x, py: kb ? kb.y : o.y, t: t.t });
+  }
+  return out;
+}
+

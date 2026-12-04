@@ -71,6 +71,9 @@ const LIGHT_GAIN = 1.3;
 import { Camera } from './camera';
 import { SmokeField } from './smoke';
 
+/** 人の体力の棒：減った所は暗い赤、残りは明るい赤（§40）。 */
+const LIFE_BG = '#3e1d18', LIFE_FG = '#e07a5c';
+
 
 /** このコマの日：k 強さ、screen 画面の上での日の向き、idx・unit 影の向きの刻みと高さ 1 あたりの影の伸び、nearA・farA 影の縁（根元に近い所・遠い所）の濃さ。 */
 interface SunState {
@@ -107,7 +110,7 @@ interface Mote {
   vz: number;
   life: number;
   max: number;
-  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth';
+  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth' | 'mend';
   /** 煙の根元が火に照らされるか（狼煙の煙）。 */
   lit?: boolean;
 }
@@ -381,6 +384,7 @@ export class Renderer {
     if (post) {
       this.ectx.clearRect(0, 0, this.emisCv.width, this.emisCv.height);
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt);
+      this.emitFx(g, ex.time);
       this.drawWeather(g, dt);
       this.drawGlows(g, ex.time);
       this.buildLightMap(g, ex.time, dk);
@@ -592,6 +596,11 @@ export class Renderer {
       if (!columnSeen(l.x, l.y, l.z + 60, l.z, 40 * cam.zoom)) continue;
       if (rng() < dt * (low ? 4 : 9)) this.motes.push({ x: l.x + (rng() - 0.5) * 4, y: l.y + (rng() - 0.5) * 4, z: l.z + 6, vx: (rng() - 0.5) * 6, vy: (rng() - 0.5) * 6, vz: 14 + rng() * 18, life: 0, max: 1.2 + rng() * 1.6, kind: 'ember' });
     }
+    // 手当ての光の粒（§40）：受ける者の体から、金の粒がゆっくり少しずつ昇る。
+    for (const t of Motion.tendings(g)) {
+      if (t.px < view.x0 - 40 || t.px > view.x1 + 40 || t.py < view.y0 - 40 || t.py > view.y1 + 40) continue;
+      if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: t.px + (rng() - 0.5) * 7, y: t.py + (rng() - 0.5) * 4, z: 4 + rng() * 10, vx: (rng() - 0.5) * 3, vy: (rng() - 0.5) * 2, vz: 7 + rng() * 5, life: 0, max: 1.3 + rng() * 0.9, kind: 'mend' });
+    }
     const area = (view.x1 - view.x0) * (view.y1 - view.y0);
     const wet = g.weather === 'rain' || g.weather === 'storm' || g.weather === 'snow';
     // 灰が降るのは、灰の荒野（主人公のいる土地の空気で、入ると降り始める）と「灰の降り続く世界」だけ。雨や雪の日も降る。
@@ -672,6 +681,20 @@ export class Renderer {
           e.fillRect(ex - hr, ey - hr, hr * 2, hr * 2);
         }
         e.fillStyle = `rgba(255,${gch},70,${a})`;
+        e.fillRect(ex - z * esc * 0.5, ey - z * esc * 0.5, z * esc, z * esc);
+      } else if (m.kind === 'mend') {
+        // 手当ての金の粒：火の粉と同じく光る物の層へ透けぐあい付きで描く（仕上げで足される）。火の粉より穏やかに灯り、ゆっくり消える。
+        const ef = Math.min(1, m.life / 0.35, (m.max - m.life) / (m.max * 0.5));
+        const a = ef * (0.75 + 0.25 * Math.sin(time * 6 + m.max * 20));
+        const ex = s.x * esc, ey = s.y * esc, hr = z * esc * 2.4;
+        if (!low) {
+          const halo = e.createRadialGradient(ex, ey, 0, ex, ey, hr);
+          halo.addColorStop(0, `rgba(255,214,130,${0.3 * a})`);
+          halo.addColorStop(1, 'rgba(255,200,110,0)');
+          e.fillStyle = halo;
+          e.fillRect(ex - hr, ey - hr, hr * 2, hr * 2);
+        }
+        e.fillStyle = `rgba(255,226,150,${a})`;
         e.fillRect(ex - z * esc * 0.5, ey - z * esc * 0.5, z * esc, z * esc);
       } else if (m.kind === 'hearth') {
         // 炉の煙：館の煙より細く、淡い。上るほど広がって薄れる。
@@ -1392,7 +1415,7 @@ export class Renderer {
       const pose = climbing ? 'walk' : af >= 0 ? 'attack' : 'idle';
       const frame = af >= 0 ? af : climbing ? Math.floor(ex.time * 6) : 0;
       const st = this.facing.step(r, worldStep(r.heading), climbing, frame, ex.time);
-      const sp = residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, climbing ? undefined : hold);
+      const sp = residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, climbing ? undefined : hold, undefined, { hurt: r.hp < 40, bandage: g.bandaged.get(r.id) === g.clock.day });
       if (e && e.h >= 0.85) {
         // 台・壁の上では、胸壁より下の体を描かない（胸壁の内に立っているように見せる）。
         const cut = this.cam.toScreen(pr.x, pr.y, pr.z + e.perch.cover).y;
@@ -1413,7 +1436,8 @@ export class Renderer {
     const st = this.facing.step(r, worldStep(r.heading), pose === 'walk', frame, ex.time);
     // 見張りの槍は、狙う相手の高さで突く向きを変える（低い敵へ斜め下・宙の鴉へ斜め上。§38）。
     const aim = pose === 'attack' && r.job === 'watchman' && !hold ? Motion.aimAt(g, r.x, r.y, r.heading, 40) : undefined;
-    this.drawSprite(residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, hold, aim), r.x, r.y, 0, 1, r.hurtT > 0);
+    const mark = { hurt: r.hp < 40 && r.slumberT == null, bandage: g.bandaged.get(r.id) === g.clock.day };
+    this.drawSprite(residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, hold, aim, mark), r.x, r.y, 0, 1, r.hurtT > 0);
     // 頭上の物は頭の上から積む（大人・子ども・老人で背丈が違う）：運ぶ荷 → 体力 → 見守りの印。
     let zt = residentTopOf(r) + 3;
     if (r.carrying) {
@@ -1426,7 +1450,7 @@ export class Renderer {
     if (r.hp < 60) {
       const s = this.cam.toScreen(r.x, r.y, zt);
       zt += 3;
-      this.bar(s.x, s.y, 10 * this.cam.zoom, r.hp / 100, '#7a3b2a', '#a85a40');
+      this.bar(s.x, s.y, 10 * this.cam.zoom, r.hp / 100, LIFE_BG, LIFE_FG);
     }
     if (ex.tracked === r.id) {
       const s = this.cam.toScreen(r.x, r.y, zt + 1);
@@ -1579,9 +1603,11 @@ export class Renderer {
     const aim = pose === 'attack' && wk === 'spear' ? Motion.aimAt(g, k.x, k.y, k.facing, BODY.spearRange + 4) : undefined;
     // 騎士でない主人公は、攻撃の終わりに引き戻すコマ（3）がある（槍は突き切った姿から立ち姿へつなぐ。§38）。
     if (pose === 'attack' && frame === 2 && hr && hr.job !== 'knight' && k.actionT > BODY.attackEnd - 0.14) frame = 3;
+    // 深手（4 割未満）は前かがみ、手当てを受けた日は包帯（§40）。
+    const deep = !k.dead && k.hp < k.maxHp * 0.4;
     const sp = hr && hr.job !== 'knight'
-      ? heroFigure(hr.look, k.offhand, wk, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear.armor, hr.infectedDay != null, aim)
-      : knightFigure(k.offhand, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear);
+      ? heroFigure(hr.look, k.offhand, wk, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day })
+      : knightFigure(k.offhand, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear, deep);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
     const top = spriteTop(sp) + 3;
@@ -1616,11 +1642,11 @@ export class Renderer {
     const torch = g.night && !n.dead;
     if (torch && pose !== 'walk' && pose !== 'attack') frame = Math.floor(time * 8);
     const step = this.facing.step(n, worldStep(n.facing), pose === 'walk', frame, time);
-    const sp = knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear);
+    const sp = knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear, !n.dead && n.hp < n.maxHp * 0.4);
     this.drawSprite(sp, n.x, n.y, 0, 1, n.action === 'hurt');
     if (!n.dead && n.hp < n.maxHp) {
       const s = this.cam.toScreen(n.x, n.y, spriteTop(sp) + 3);
-      this.bar(s.x, s.y, 12 * this.cam.zoom, n.hp / n.maxHp, '#3a3633', '#a85a40');
+      this.bar(s.x, s.y, 12 * this.cam.zoom, n.hp / n.maxHp, LIFE_BG, LIFE_FG);
     }
   }
 
@@ -1631,7 +1657,10 @@ export class Renderer {
 
   private barNow(x: number, y: number, w: number, f: number, bg: string, fg: string): void {
     const ctx = this.ctx, h = Math.max(2, this.cam.zoom * 1.1);
-    ctx.fillStyle = 'rgba(12,12,14,0.8)';
+    // 明るい縁 → 暗い縁 → 中身。暗い壁・夜の地面の前でも棒の形が読めるように（§40）。
+    ctx.fillStyle = 'rgba(232,220,196,0.55)';
+    ctx.fillRect(x - w / 2 - 2, y - 2, w + 4, h + 4);
+    ctx.fillStyle = 'rgba(12,12,14,0.9)';
     ctx.fillRect(x - w / 2 - 1, y - 1, w + 2, h + 2);
     ctx.fillStyle = bg;
     ctx.fillRect(x - w / 2, y, w, h);
@@ -1856,6 +1885,14 @@ export class Renderer {
           ctx.fillRect(q.x - 1.5 * z, q.y + 0.5 * z, 3 * z, z);
           break;
         }
+        case 'herb':
+          // 薬草を煎じた緑の湯気（§40）：淡い緑の粒がゆらぎながら昇り、薄れる。
+          for (let i = 0; i < 7; i++) {
+            const a = i * 0.9 + time * 1.3, rise = p * 20 + (i % 3) * 3;
+            ctx.fillStyle = `rgba(150,196,120,${0.75 * (1 - p)})`;
+            ctx.fillRect(s.x + Math.sin(a + p * 4) * (4 + i) * z * 0.6, s.y - rise * z, z * (i % 2 ? 1 : 2), z);
+          }
+          break;
         case 'heal':
           for (let i = 0; i < 6; i++) {
             const a = i * 1.05 + time;
@@ -1863,6 +1900,23 @@ export class Renderer {
             ctx.fillRect(s.x + Math.cos(a) * 8 * z, s.y - p * 16 * z + Math.sin(a) * 3 * z, z, z);
           }
           break;
+      }
+    }
+  }
+
+  /**
+   * 光る物の層に重ねる演出：手当てを終えた金の粒（drawFx で場面に描いた粒と同じ所）を、
+   * 火の粉と同じく透けぐあい付きで描いて淡く光らせる（§40）。光る物の層を空けた後に呼ぶ。
+   */
+  private emitFx(g: Game, time: number): void {
+    const cam = this.cam, z = cam.zoom, e = this.ectx, esc = this.emisCv.width / this.canvas.width;
+    for (const f of g.fx) {
+      if (f.kind !== 'heal') continue;
+      const p = f.t / f.life, s = cam.toScreen(f.x, f.y, f.z);
+      e.fillStyle = `rgba(255,220,140,${0.8 * (1 - p)})`;
+      for (let i = 0; i < 6; i++) {
+        const a = i * 1.05 + time;
+        e.fillRect((s.x + Math.cos(a) * 8 * z) * esc, (s.y - p * 16 * z + Math.sin(a) * 3 * z) * esc, Math.max(1, z * esc), Math.max(1, z * esc));
       }
     }
   }
