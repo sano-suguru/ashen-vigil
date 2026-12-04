@@ -911,8 +911,8 @@ export class AudioEngine {
       case 'whittle': {
         // 小刀で矢柄を削る：刃が木の上を滑る、乾いた短い擦れと、削り屑の離れる小さな音。
         const v = this.voice(bus, o, rv(0.04), lp);
-        this.noise(v, { dur: 0.11, type: 'bandpass', f0: 2600 * r, f1: 3600 * r, q: 2.5, gain: 0.3, attack: 0.02 });
-        this.noise(v, { start: 0.09, dur: 0.02, type: 'bandpass', f0: 4200 * r, q: 4, gain: 0.12, attack: 0.001 });
+        this.noise(v, { dur: 0.12, type: 'bandpass', f0: 1700 * r, f1: 3000 * r, q: 1.6, gain: 0.7, attack: 0.02 });
+        this.noise(v, { start: 0.1, dur: 0.025, type: 'bandpass', f0: 3600 * r, q: 3, gain: 0.35, attack: 0.001 });
         break;
       }
       case 'thrust': {
@@ -940,7 +940,7 @@ export class AudioEngine {
         const v = this.voice(bus, o, rv(0.2), lp);
         const d = rand(0.35, 0.6);
         this.tone(v, { type: 'sawtooth', f0: 210 * r, f1: 150 * r, dur: d, gain: 0.06, attack: d * 0.3, vibrato: [11, 18] });
-        this.noise(v, { dur: d, type: 'bandpass', f0: 700 * r, f1: 520 * r, q: 7, gain: 0.14, attack: d * 0.3 });
+        this.noise(v, { dur: d, type: 'bandpass', f0: 700 * r, f1: 520 * r, q: 7, gain: 0.3, attack: d * 0.3 });
         break;
       }
       case 'pick_up': {
@@ -959,8 +959,8 @@ export class AudioEngine {
       }
       case 'ui_select': {
         const v = this.voice(bus, o, 0.03, lp);
-        this.noise(v, { dur: 0.02, type: 'bandpass', f0: 3000 * r, q: 4, gain: 0.22, attack: 0.001 });
-        this.tone(v, { type: 'sine', f0: 880 * r, f1: 820 * r, dur: 0.035, gain: 0.05, attack: 0.002 });
+        this.noise(v, { dur: 0.035, type: 'bandpass', f0: 2600 * r, q: 2.5, gain: 1.1, attack: 0.001 });
+        this.tone(v, { type: 'sine', f0: 880 * r, f1: 820 * r, dur: 0.045, gain: 0.08, attack: 0.002 });
         break;
       }
       case 'undead_groan': {
