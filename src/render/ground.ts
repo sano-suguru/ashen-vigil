@@ -79,6 +79,41 @@ function ashDrift(x: number, y: number, seed: number): number {
 
 /** 畑の区画の大きさ（ゆがめた格子の一辺）。 */
 const PLOT = 150;
+/** 畑の跡のゆっくり変わる値（区画のゆがみ・崩れの大きなむらと畑の縁で薄れる量）を先に計算しておく間隔。 */
+const LOW_STEP = 4, LOW_N = CHUNK / LOW_STEP + 1;
+/** 1 ドットぶんの、畑の跡のゆっくり変わる値と、いま描いている区画の値（向きと幅。区画が変わった時だけ計算し直す）。 */
+interface FieldLow { ox: number; oy: number; k: number; soil: number; pi: number; pj: number; c: number; s: number; period: number }
+/**
+ * 塊の畑の跡のゆっくり変わる値を、LOW_STEP おきの粗い表に計算する（1 ドットごとに引くと、畑の多い塊を焼くのが倍ほど重くなるため）。
+ * 表の並びは [ox, oy, k, soil] の繰り返し。k は崩れ具合（大きなむら・すっかり均された斑・畑の縁で薄れる量）、soil は土の見える所の濃さ。
+ */
+function fieldLowTable(x0: number, y0: number, seed: number): Float32Array {
+  const t = new Float32Array(LOW_N * LOW_N * 4);
+  for (let j = 0; j < LOW_N; j++)
+    for (let i = 0; i < LOW_N; i++) {
+      const x = x0 + i * LOW_STEP, y = y0 + j * LOW_STEP, o = (i + j * LOW_N) * 4;
+      t[o] = (valueNoise(x / 110, y / 110, seed + 141) - 0.5) * 28;
+      t[o + 1] = (valueNoise(x / 110, y / 110, seed + 142) - 0.5) * 28;
+      t[o + 2] = (0.5 + valueNoise(x / 60, y / 60, seed + 155) * 0.5)
+        * Math.min(1, Math.max(0, (valueNoise(x / 26, y / 26, seed + 156) - 0.12) * 3))
+        * Math.min(1, Math.max(0, (fieldNoise(x, y, seed) - FIELD_AT) / 0.06));
+      t[o + 3] = valueNoise(x / 16, y / 16, seed + 157);
+    }
+  return t;
+}
+/** 粗い表から、塊の中の (px, py) の値をなめらかに引く。 */
+function fieldLowAt(t: Float32Array, px: number, py: number, out: FieldLow): FieldLow {
+  const fx = px / LOW_STEP, fy = py / LOW_STEP;
+  const i = Math.min(LOW_N - 2, Math.floor(fx)), j = Math.min(LOW_N - 2, Math.floor(fy));
+  const u = fx - i, v = fy - j;
+  const a = (i + j * LOW_N) * 4, b = a + 4, c = a + LOW_N * 4, d = c + 4;
+  const w0 = (1 - u) * (1 - v), w1 = u * (1 - v), w2 = (1 - u) * v, w3 = u * v;
+  out.ox = t[a] * w0 + t[b] * w1 + t[c] * w2 + t[d] * w3;
+  out.oy = t[a + 1] * w0 + t[b + 1] * w1 + t[c + 1] * w2 + t[d + 1] * w3;
+  out.k = t[a + 2] * w0 + t[b + 2] * w1 + t[c + 2] * w2 + t[d + 2] * w3;
+  out.soil = t[a + 3] * w0 + t[b + 3] * w1 + t[c + 3] * w2 + t[d + 3] * w3;
+  return out;
+}
 /** fieldRidge が畦（区画の境の、耕さなかった細い帯）を表す値。 */
 const BALK = 2;
 /**
@@ -87,25 +122,25 @@ const BALK = 2;
  * 区画ごとに耕した向きと幅が違う。向きは 45° の倍数から 14〜31° ずらす。カメラは 45° ずつ回るので、
  * どの向きから見ても起伏が画面の真横・真縦に並ばない（真横に同じ間隔で並ぶと、画面の走査線や描画の乱れに見える）。
  */
-function fieldRidge(x: number, y: number, seed: number): number {
+function fieldRidge(x: number, y: number, seed: number, lo: FieldLow): number {
   // 区画は、少しゆがめた格子で分ける（境が定規で引いたように真っ直ぐにならないように）。
-  const wx = x + (valueNoise(x / 110, y / 110, seed + 141) - 0.5) * 28;
-  const wy = y + (valueNoise(x / 110, y / 110, seed + 142) - 0.5) * 28;
+  const wx = x + lo.ox, wy = y + lo.oy;
   const pi = Math.floor(wx / PLOT), pj = Math.floor(wy / PLOT);
   const edge = Math.min(wx - pi * PLOT, (pi + 1) * PLOT - wx, wy - pj * PLOT, (pj + 1) * PLOT - wy);
   // 畦の幅もところどころで変わる（草と土が寄って、太い所と途切れかけた所がある）。
-  if (edge < 1.5 + valueNoise(x / 9, y / 9, seed + 143) * 3) return BALK;
-  const ang = (((hash2(pi, pj, seed + 151) * 4) | 0) * 45 + 14 + hash2(pi, pj, seed + 152) * 17) * (Math.PI / 180);
-  const c = Math.cos(ang), s = Math.sin(ang);
+  if (edge < 4.5 && edge < 1.5 + valueNoise(x / 9, y / 9, seed + 143) * 3) return BALK;
+  if (pi !== lo.pi || pj !== lo.pj) {
+    const ang = (((hash2(pi, pj, seed + 151) * 4) | 0) * 45 + 14 + hash2(pi, pj, seed + 152) * 17) * (Math.PI / 180);
+    lo.pi = pi; lo.pj = pj; lo.c = Math.cos(ang); lo.s = Math.sin(ang);
+    // 幅は区画ごとに 14〜20。
+    lo.period = 14 + hash2(pi, pj, seed + 154) * 6;
+  }
+  const c = lo.c, s = lo.s, period = lo.period;
   const along = -x * s + y * c;
-  // 起伏は大きくゆるく曲がり、幅は区画ごとに 14〜20。
+  // 起伏は大きくゆるく曲がる。
   const u = x * c + y * s + (valueNoise(along / 70, pi * 13 + pj * 7, seed + 153) - 0.5) * 12;
-  const period = 14 + hash2(pi, pj, seed + 154) * 6;
-  // 崩れ具合：大きなむらと、すっかり均された斑。畑の縁（耕すのをやめた所）ほど薄い。
-  let k = 0.5 + valueNoise(x / 60, y / 60, seed + 155) * 0.5;
-  k *= Math.min(1, Math.max(0, (valueNoise(x / 26, y / 26, seed + 156) - 0.12) * 3));
-  k *= Math.min(1, Math.max(0, (fieldNoise(x, y, seed) - FIELD_AT) / 0.06));
-  return Math.cos((u / period) * Math.PI * 2) * k;
+  // 崩れ具合（大きなむらと、すっかり均された斑。畑の縁ほど薄い）は粗い表から。
+  return Math.cos((u / period) * Math.PI * 2) * lo.k;
 }
 
 const PAL: Record<number, RGB[]> = {
@@ -193,6 +228,12 @@ export class Ground {
     const safe = world.blightSafe.filter(hit);
     const scorches = world.scorches.filter(hit);
     const frozen = world.riverMode === 'frozen', flood = world.riverMode === 'flood';
+    // 畑の跡のゆっくり変わる値は、塊に畑の跡がある時だけ、粗い表で先に計算する。
+    let low: Float32Array | null = null;
+    const lo: FieldLow = { ox: 0, oy: 0, k: 0, soil: 0, pi: NaN, pj: NaN, c: 0, s: 0, period: 1 };
+    for (let gy = Math.max(0, Math.floor(Y0 / CELL) - 1); !low && gy <= Math.min(GRID_H - 1, Math.floor(Y1 / CELL) + 1); gy++)
+      for (let gx = Math.max(0, Math.floor(X0 / CELL) - 1); gx <= Math.min(GRID_W - 1, Math.floor(X1 / CELL) + 1); gx++)
+        if (world.ground[gx + gy * GRID_W] === G_FIELD) { low = fieldLowTable(X0, Y0, seed); break; }
     for (let py = 0; py < CHUNK; py++) {
       const y = cy * CHUNK + py;
       for (let px = 0; px < CHUNK; px++) {
@@ -218,7 +259,7 @@ export class Ground {
         // 古い畑の跡：溝には水が溜まるので草が濃く青く、背は乾いて黄ばみ、ところどころ土が見える。畦は草の筋になる。
         let td = TUFT_DENSITY[g];
         if (g === G_FIELD) {
-          const rd = fieldRidge(x, y, seed);
+          const rd = fieldRidge(x, y, seed, fieldLowAt(low!, px, py, lo));
           if (rd === BALK) {
             r = r * 0.6 + 62 * 0.4; gg = gg * 0.6 + 74 * 0.4; b = b * 0.6 + 50 * 0.4;
             td = 0.5;
@@ -229,7 +270,7 @@ export class Ground {
           } else {
             r *= 1 + rd * 0.1; gg *= 1 + rd * 0.07; b *= 1 + rd * 0.03;
             td = 0.14 - rd * 0.1;
-            if (valueNoise(x / 16, y / 16, seed + 157) > 0.74 - rd * 0.1) { r = r * 0.45 + 102 * 0.55; gg = gg * 0.45 + 86 * 0.55; b = b * 0.45 + 60 * 0.55; td *= 0.3; } // 土の見える所
+            if (lo.soil > 0.74 - rd * 0.1) { r = r * 0.45 + 102 * 0.55; gg = gg * 0.45 + 86 * 0.55; b = b * 0.45 + 60 * 0.55; td *= 0.3; } // 土の見える所
           }
         }
         // 形のある細かい模様：草の房と小石（明るい上の縁と、下に落ちる影）。
