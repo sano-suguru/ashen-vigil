@@ -281,6 +281,12 @@ function storeFor(g: Game, r: Resident): Building | undefined {
   return s ? g.nearestStore(s, r.x, r.y) : undefined;
 }
 
+/** 刈り入れた瞬間：刈った穂が舞い、乾いた音がする（設計書 §41）。 */
+export function harvestFx(g: Game, x: number, y: number): void {
+  for (let i = 0; i < 4; i++) g.addFx({ kind: 'chips', x: x + (i - 1.5) * 8, y: y + ((i * 7) % 5) - 2, z: 4, life: 0.8, color: 'straw', angle: i * 1.6 });
+  g.play('pick_up', x, y, 0.35);
+}
+
 export function say(_g: Game, r: Resident, text: string): void {
   r.sayText = text;
   r.sayT = 4.5;
@@ -975,6 +981,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           if (t.t >= 6) {
             const harvest = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm') * sickMul(r) * yieldMul(r, 'farm'));
             b.growth = 0;
+            harvestFx(g, b.x, b.y);
             r.carrying = { res: 'food', amt: harvest };
             tally(home, 'harvest', harvest);
             Events.first(g, r, 'harvest', '初めて、自分の畑を刈り入れた。');
@@ -1126,7 +1133,6 @@ function runTask(g: Game, r: Resident, dt: number): void {
         const amt = stone ? Math.min(4, st.stone) : Math.min(5, st.wood);
         if (stone) st.stone -= amt; else st.wood -= amt;
         r.carrying = { res: stone ? 'stone' : 'wood', amt };
-        if (st.wood + st.stone <= 0) g.report(home, `${s.name}から拾える資材は、もう残っていない。`, 'info');
         t.phase = 2;
         const store = storeFor(g, r);
         if (store) { t.x = store.doorX; t.y = store.doorY; t.targetId = store.id; } else r.task = null;
@@ -1356,7 +1362,7 @@ function runUpgrade(g: Game, r: Resident, b: Building, dt: number): void {
   if (up.progress >= 1) {
     b.tier = up.to;
     b.upgrade = undefined;
-    g.report(home, `${r.name}が${home.name}の鍛冶場を${['', '', '二', '三'][b.tier]}段目に増築した。`, 'good', true);
+    g.addChronicle(`${r.name}が${home.name}の鍛冶場を${['', '', '二', '三'][b.tier]}段目に増築した。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
     g.note(r, '鍛冶場を増築した。');
     r.task = null;
   }
@@ -1414,7 +1420,7 @@ export function completed(g: Game, b: Building, r: Resident | null): void {
   const rose = Village.noteStage(g, s);
   const minor = b.type === 'palisade' || b.type === 'stonewall' || b.type === 'brazier' || b.type === 'farm';
   if (!minor && r) g.report(s, `${where}${r.name}が${name}を建てた。`, 'good', true);
-  else if (rose == null && (b.type === 'palisade' || b.type === 'stonewall') && Village.ringComplete(g, s, b.type === 'stonewall', wallLv(b, s)) && wallLv(b, s) === ringLv(s)) g.report(s, `${where}${name}の輪が閉じた。`, 'good', true);
+  else if (rose == null && (b.type === 'palisade' || b.type === 'stonewall') && Village.ringComplete(g, s, b.type === 'stonewall', wallLv(b, s)) && wallLv(b, s) === ringLv(s)) g.addChronicle(`${where}${name}の輪が閉じた。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
   if (r) g.note(r, `${name}を建てた。`);
   if (b.type === 'house') assignHomes(g, s);
   if (b.type === 'smithy') { b.tier = 1; assignJobs(g, s); }

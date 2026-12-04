@@ -20,6 +20,47 @@ import * as Funeral from './funeral';
 import { altarUp, FALL_ADD } from './miasma';
 import { townLabel } from '../world/history';
 
+/**
+ * 聖堂の鐘が鳴った：鐘楼の鐘が、打つ拍子ごとに左右へ揺れる（設計書 §41）。strikes は打つ数。
+ * cold は、引き上げた鐘がひとりでに鳴った時（誰も触れないのに、ゆっくり小さく揺れる）。主人公の近くの集落だけ。
+ */
+export function swingBell(g: Game, s: Settlement | undefined, strikes: number, cold = false): void {
+  if (!s || s.fallen || (s.id !== g.homeSid && !g.detailed.has(s.id))) return;
+  const b = chapelOf(g, s);
+  if (!b || b.broken || b.progress < 1) return;
+  // 人が鳴らしている鐘の揺れの最中に、ひとりでに鳴る鐘が来たら、揺れが収まってから揺らす（大きな揺れを上書きしない）。
+  const cur = g.bells.get(s.id);
+  if (cur && cold && !cur.cold) { cur.next = { strikes, cold }; return; }
+  g.bells.set(s.id, { t: 0, strikes, cold });
+}
+/** 鐘が一度打つ間（秒。左右の端で一度ずつ打つ）。ひとりでに鳴る鐘はゆっくり。 */
+const BELL_BEAT = 0.8, BELL_BEAT_COLD = 1.4;
+/** 打ち終えてから揺れが収まるまで（秒）。 */
+const BELL_SETTLE = 2.4;
+
+/** 鐘の揺れを進める。収まったら外す。Game.update から。 */
+export function stepBells(g: Game, dt: number): void {
+  for (const [sid, b] of g.bells) {
+    b.t += dt;
+    if (b.t <= b.strikes * (b.cold ? BELL_BEAT_COLD : BELL_BEAT) + BELL_SETTLE) continue;
+    if (b.next) g.bells.set(sid, { t: 0, ...b.next });
+    else g.bells.delete(sid);
+  }
+}
+
+/** 今の鐘の傾きの段（聖堂の模型の Math.floor(v / 20)。0 が真っすぐ。constants の CHAPEL_BELL_TILT）。 */
+export function bellFrame(g: Game, sid: number): number {
+  const b = g.bells.get(sid);
+  if (!b) return 0;
+  const beat = b.cold ? BELL_BEAT_COLD : BELL_BEAT, end = b.strikes * beat;
+  // 振り始めは大きくなっていき、打ち終えたら小さくなって止まる。
+  const amp = (b.cold ? 0.6 : 1) * (b.t < end ? Math.min(1, (b.t + 0.2) / beat) : Math.exp(-(b.t - end) / 0.9));
+  const q = amp * Math.sin((Math.PI * b.t) / beat);
+  const a = Math.abs(q);
+  const step = a > 0.7 ? 2 : a > 0.25 ? 1 : 0;
+  return step === 0 ? 0 : q > 0 ? step : step + 2;
+}
+
 export function chapelOf(g: Game, s: Settlement | undefined): Building | undefined {
   if (!s) return undefined;
   return g.bOf(s).find((b) => b.type === 'chapel');

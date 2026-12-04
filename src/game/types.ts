@@ -40,6 +40,8 @@ export interface Building {
   ringLv?: number;
   /** 畑の育ち具合 0..1。 */
   growth?: number;
+  /** 夜に屍者に踏み荒らされた日（柵の外の畑。次の日の終わりまで足跡が残る。設計書 §41）。 */
+  trampledDay?: number;
   /** 新しい柵の線にかかる畑。次の刈り入れを済ませたら取り払う（設計書 §6）。 */
   evict?: boolean;
   /** 中にいる住民。 */
@@ -840,6 +842,9 @@ export interface FallRecord {
 
 /** NPC の騎士（聖堂で誓いを立てた住民の体）。設計書 §14・§29。 */
 export interface NpcKnight {
+  /** 頭の上の吹き出し（住民の sayText と同じ。設計書 §41）。 */
+  sayText?: string | null;
+  sayT?: number;
   id: number;
   name: string;
   /** 誓った集落。 */

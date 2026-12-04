@@ -10,7 +10,7 @@ import { BUILD_DEFS, isStanding } from './buildings';
 import { workMul } from './character';
 import { practice, skill, yieldMul } from './skills';
 import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, trimGifts } from './expedition';
-import { chapelOf, chapelStanding, settlementAt } from './settlement';
+import { chapelOf, chapelStanding, settlementAt, swingBell } from './settlement';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
@@ -65,6 +65,7 @@ function finishFarm(g: Game, b: Building | undefined, harvest: boolean): void {
     const bonus = skill(r, 'farm') >= 30 ? 1.25 : 1;
     const amt = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * yieldMul(r, 'farm') * bonus);
     b.growth = 0;
+    Residents.harvestFx(g, b.x, b.y);
     s.stock.food += amt;
     tally(s, 'harvest', amt);
     practice(g, r, 'farm', 60);
@@ -369,6 +370,7 @@ function finishKeep(g: Game, c: Corpse | undefined): void {
   c.kept = true;
   c.riseDay += 1;
   practice(g, r, 'rite', 30);
+  Funeral.saltFx(g, c);
   g.toasts.push(`${Funeral.corpseName(g, c)}の亡骸に塩を撒き、祈りを結んだ。起き上がりが一晩遅れる。`);
 }
 
@@ -395,6 +397,7 @@ function finishBell(g: Game, s: Settlement | undefined): void {
   Keepsakes.rang(g, s);
   practice(g, r, 'talk', 30);
   g.play('bell_dusk');
+  swingBell(g, s, 4);
 }
 
 // ---- 誓いを立てる・立て直す・解く（§29） ----
