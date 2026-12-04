@@ -997,7 +997,7 @@ function cartBehaviour(g: Game, u: Undead, dt: number): void {
       if (wall && (u.load ?? 0) === 0) damageBuilding(g, wall, CART.push * dt);
     } else u.stuckT = Math.max(0, u.stuckT - dt * 0.5);
   }
-  if (u.moving && g.rng.chance(dt * 0.5)) g.play('creak', u.x, u.y, 0.2); // 車輪のきしみ
+  if (u.moving && g.rng.chance(dt * 0.5)) g.play('creak', u.x, u.y, 0.4); // 車輪のきしみ
   harness(g, u);
 }
 

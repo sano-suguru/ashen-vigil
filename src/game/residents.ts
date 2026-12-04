@@ -927,7 +927,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         // 打つ瞬間（描く姿の「打つ」コマ）に、音と木屑・石片（薬草を摘む時は、小さな音と葉くず）。
         if (Motion.beatHit(r.anim - dt * 3, r.anim)) {
           const herb = p.kind === 'herb';
-          g.play(herb ? 'pick_up' : t.kind === 'chop' ? 'chop' : 'mine', p.x, p.y, herb ? 0.25 : 0.5);
+          g.play(herb ? 'pick_up' : t.kind === 'chop' ? 'chop' : 'mine', p.x, p.y, 0.5);
           const back = Math.atan2(r.y - p.y, r.x - p.x);
           // 薬草は、引き抜いた所から少しの葉くずと土がこぼれる。
           if (herb) g.addFx({ kind: 'chips', x: p.x, y: p.y, z: 2, life: 0.4, color: 'leaf', angle: back });
@@ -1097,7 +1097,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       r.anim += dt * 2;
       // 小刀を引き切る瞬間（描く姿の「削る」コマ）に、木を削る小さな音と削り屑。
       if (Motion.beatHit(r.anim - dt * 2, r.anim)) {
-        g.play('whittle', r.x, r.y, 0.22);
+        g.play('whittle', r.x, r.y, 0.35);
         g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 3, y: r.y + Math.sin(r.heading) * 3, z: 8, life: 0.4, color: 'shaving', angle: r.heading - Math.PI / 2 });
       }
       const prev = t.t;
@@ -1271,7 +1271,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           const q = standPoint(g, p.x, p.y);
           t.phase = 2; t.x = q.x; t.y = q.y;
           r.pathFor = '';
-          g.play('pick_up', r.x, r.y, 0.3);
+          g.play('pick_up', r.x, r.y, 0.5);
         } else if ((r.pathFail ?? 0) > 2) r.task = null;
         return;
       }
@@ -1395,7 +1395,7 @@ export function deposit(g: Game, r: Resident): void {
   const s = sOf(g, r);
   if (s) s.stock[r.carrying.res] += r.carrying.amt;
   r.carrying = null;
-  g.play('pick_up', r.x, r.y, 0.3);
+  g.play('pick_up', r.x, r.y, 0.5);
 }
 
 function faceToward(r: Resident, x: number, y: number): void {
