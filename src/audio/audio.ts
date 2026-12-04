@@ -52,6 +52,7 @@ export type SfxName =
   | 'anvil'
   | 'hoe'
   | 'whittle'
+  | 'reap'
   | 'thrust'
   | 'heave'
   | 'claw'
@@ -898,6 +899,13 @@ export class AudioEngine {
         this.noise(v, { dur: 0.13, type: 'lowpass', f0: 320 * r, f1: 120, q: 0.8, gain: 0.55, attack: 0.003, brown: true });
         this.tone(v, { type: 'sine', f0: 95 * r, f1: 50, dur: 0.1, gain: 0.3, attack: 0.003 });
         this.noise(v, { start: 0.02, dur: 0.06, type: 'bandpass', f0: 1800 * r, q: 1.5, gain: 0.12, attack: 0.004 });
+        break;
+      }
+      case 'reap': {
+        // 実った穂を束ねて引き抜く：乾いた茎がこすれ合うざわめきと、根の土が切れる小さな音。
+        const v = this.voice(bus, o, rv(0.06), lp);
+        this.noise(v, { dur: 0.22, type: 'bandpass', f0: 1500 * r, f1: 2800 * r, q: 0.9, gain: 0.32, attack: 0.04 });
+        this.noise(v, { start: 0.12, dur: 0.05, type: 'lowpass', f0: 420 * r, q: 0.8, gain: 0.25, attack: 0.005, brown: true });
         break;
       }
       case 'whittle': {

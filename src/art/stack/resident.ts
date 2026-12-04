@@ -66,6 +66,8 @@ export interface Rig {
   stone?: V3;
   /** 摘み取った薬草の束（右手に握る）。 */
   herb?: V3;
+  /** 刈り入れで抱えている穂の束（左手）。 */
+  sheaf?: V3;
 }
 
 function rigOf(l: Look, pose: ResPose, f: number): Rig {

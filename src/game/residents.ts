@@ -957,9 +957,15 @@ function runTask(g: Game, r: Resident, dt: number): void {
         r.anim += dt * 2.5;
         t.t += dt;
         // 鍬が土に入る瞬間（描く姿の「打つ」コマ）に、土を打つ鈍い音と土くれ。
+        // 実った畑では、穂を引き抜く瞬間に、茎のこすれる乾いた音と、こぼれる藁くず。
         if (Motion.beatHit(r.anim - dt * 2.5, r.anim)) {
-          g.play('hoe', r.x, r.y, 0.3);
-          g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 7, y: r.y + Math.sin(r.heading) * 7, z: 1, life: 0.45, color: 'soil', angle: r.heading + Math.PI });
+          if (b.growth! >= 1) {
+            g.play('reap', r.x, r.y, 0.3);
+            g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 4, y: r.y + Math.sin(r.heading) * 4, z: 3, life: 0.45, color: 'straw', angle: r.heading + Math.PI });
+          } else {
+            g.play('hoe', r.x, r.y, 0.3);
+            g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 7, y: r.y + Math.sin(r.heading) * 7, z: 1, life: 0.45, color: 'soil', angle: r.heading + Math.PI });
+          }
         }
         if (b.growth! >= 1) {
           if (t.t >= 6) {
