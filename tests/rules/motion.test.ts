@@ -215,6 +215,27 @@ describe('弔いの祈りの姿', () => {
     r.job = 'priest';
     expect(Motion.holdOf(g, r)).toBeUndefined();
   });
+
+  test('司祭の弔い・清めは、祈りの一巡りに一度だけ両手を掲げ、残りは手を合わせている（拍子ごとに上げ下げしない）', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const [r, o] = g.rOf(s).filter((x) => x.age >= 18);
+    r.inside = null;
+    r.job = 'priest';
+    const c = Funeral.addCorpse(g, o, false);
+    for (const kind of ['rite', 'cleanse'] as const) {
+      r.task = { kind, phase: 1, t: 0, targetId: c.id, x: c.x, y: c.y };
+      const seen: number[] = [];
+      for (let t = 0; t < Motion.PRAY_CYCLE * 2; t += 0.05) {
+        r.task.t = t;
+        r.anim = t * 2; // 拍子は進んでいても
+        const f = Motion.workFrameOf(r, Motion.holdOf(g, r));
+        if (seen[seen.length - 1] !== f) seen.push(f);
+      }
+      expect(seen, kind).toEqual([0, 1, 0, 1]);
+    }
+  });
 });
 
 describe('墓地・聖堂で祈る姿', () => {
