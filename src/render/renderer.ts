@@ -1428,6 +1428,8 @@ export class Renderer {
   private drawBuilding(g: Game, b: Building, time: number, see = false): void {
     const { model, variant, ruin, cut, alpha } = buildingLook(g, b);
     this.drawModel(model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see);
+    // 聖堂の鐘の傾いた姿（設計書 §40）を、カメラが止まっている間に先に焼いておく（鳴り始めに焼くと、そのコマが引っかかる）。
+    if (b.type === 'chapel' && this.camStill && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
     // 新しい柵の線にかかる畑：四隅に杭を打ち、縄を張る（設計書 §6）。
     if (b.type === 'farm' && b.evict) this.ropeStakes(b);
     // 篝火と見張り台の炎。

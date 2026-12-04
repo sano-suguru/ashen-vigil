@@ -845,39 +845,39 @@ function chapel(v = 0): VoxelModel {
     return masonry(u, z, S + 4, x, y, { moss: 0.6, soot: 0.12 });
   });
   m.box(tx0 + 1, ty0 + 1, tH, tx1 - 1, ty1 - 1, tH, C.stoneDark[0]);
-  // 帯石
-  for (const z of [13, 27]) walls(m, tx0 - 1, ty0 - 1, tx1 + 1, ty1 + 1, z, z, (u, zz, _l, _f, x, y) => jit(C.stoneLight[1], x, y, zz + u, 0.05));
-  // 鐘楼の開口（各面2つ）と鐘
+  // 帯石（下の帯と、鐘楼のアーチの下の台）
+  for (const z of [13, 23]) walls(m, tx0 - 1, ty0 - 1, tx1 + 1, ty1 + 1, z, z, (u, zz, _l, _f, x, y) => jit(C.stoneLight[1], x, y, zz + u, 0.05));
+  // 鐘楼のアーチ：各面に大きく一つ。角の柱だけを残して開け、上から見下ろしても中の鐘がまるごと見えるようにする（設計書 §40）。
   for (const face of ['s', 'n', 'e', 'w'] as Face[]) {
-    for (const off of [3, 8]) {
-      const f = FACE[face];
-      const bx = face === 'e' ? tx1 : face === 'w' ? tx0 : tx0 + off;
-      const by = face === 's' ? ty1 : face === 'n' ? ty0 : ty0 + off;
-      for (let i = 0; i < 2; i++)
-        for (let z = 29; z <= 34; z++) {
-          if (z === 34) continue;
-          m.put(bx + f.ax * i, by + f.ay * i, z, 0);
-        }
-      m.put(bx - f.ax, by - f.ay, 34, C.stoneLight[0]);
-      m.put(bx + f.ax * 2, by + f.ay * 2, 34, C.stoneLight[0]);
-      for (let i = -1; i <= 2; i++) m.put(bx + f.ax * i + f.ox, by + f.ay * i + f.oy, 28, C.stoneLight[1]);
+    const at = (u: number): [number, number] => [face === 'e' ? tx1 : face === 'w' ? tx0 : tx0 + u, face === 's' ? ty1 : face === 'n' ? ty0 : ty0 + u];
+    for (let u = 2; u <= 10; u++) {
+      const [x, y] = at(u);
+      // 丸い頭：端ほど低く閉じる。
+      const e = Math.min(u - 2, 10 - u);
+      const top = e === 0 ? 31 : e === 1 ? 32 : 33;
+      for (let z = 24; z <= top; z++) m.put(x, y, z, 0);
+      // 迫石（アーチの縁の明るい石）
+      m.put(x, y, top + 1, C.stoneLight[0]);
     }
   }
-  m.box(tx0 + 2, ty0 + 2, 28, tx1 - 2, ty1 - 2, 28, (x, y, z) => woodC(x, y, z, C.timber));
-  if (!tilt) m.ell(46, 20, 31.5, 2.6, 2.6, 3, (x, y, z) => (z <= 29 ? shade(C.bronze, 0.8) : jit(C.bronze, x, y, z, 0.1)));
-  else {
-    // 揺れている鐘：吊り手（46, 20, 34.5）を軸に、x と z の面で傾ける。縁の暗い所も鐘と一緒に傾く。
-    const px = 46, pz = 34.5, c = Math.cos(tilt), sn = Math.sin(tilt);
-    for (let z = 27; z <= 35; z++)
-      for (let y = 17; y <= 23; y++)
+  // 鐘楼の床（アーチ越しに見える塔の中の暗がり。鐘が浮き立つよう暗い石）と、鐘を吊る梁（壁から壁へ渡す）。
+  m.box(tx0 + 1, ty0 + 1, 22, tx1 - 1, ty1 - 1, 22, (x, y, z) => jit(C.stoneDark[0], x, y, z, 0.05));
+  m.box(tx0 + 1, 20, 34, tx1 - 1, 20, 34, (x, y, z) => woodC(x, y, z, C.timber));
+  // 鐘：裾の広がった形。吊り手（46, 20, 33.5）を軸に、x と z の面で傾ける（鳴っている間。tilt が 0 なら真っすぐ）。
+  {
+    const px = 46, pz = 33.5, c = Math.cos(tilt), sn = Math.sin(tilt);
+    for (let z = 23; z <= 34; z++)
+      for (let y = 15; y <= 25; y++)
         for (let x = 41; x <= 51; x++) {
           const dx = x - px, dz = z - pz;
           const lx = dx * c + dz * sn, lz = -dx * sn + dz * c; // 鐘の向きに戻した位置
-          const ex = lx / 2.6, ey = (y - 20) / 2.6, ez = (lz + 3) / 3;
-          if (ex * ex + ey * ey + ez * ez <= 1) m.put(x, y, z, lz <= -5.5 ? shade(C.bronze, 0.8) : jit(C.bronze, x, y, z, 0.1));
+          const d = -lz - 0.5; // 冠からの深さ（0..7.5）
+          if (d < 0 || d > 7.5) continue;
+          const r = d < 1 ? 1.3 : 1.7 + 1.6 * Math.pow((d - 1) / 6.5, 1.6);
+          if (Math.hypot(lx, y - 20) > r + 0.35) continue;
+          m.put(x, y, z, d >= 6.6 ? shade(C.bronze, 0.72) : d < 2 ? jit(shade(C.bronze, 1.12), x, y, z, 0.06) : jit(C.bronze, x, y, z, 0.1));
         }
   }
-  m.box(45, 20, 34, 47, 20, 35, C.timber[0]);
   // 尖塔
   const sp: RoofSpec = {
     x0: tx0 - 1, y0: ty0 - 1, x1: tx1 + 1, y1: ty1 + 1, z0: tH + 1, axis: 'x', slope: 3.3, hip: 1,
@@ -957,9 +957,9 @@ function chapelKeepsakes(m: VoxelModel, ribbons: number, lamps: number, tx0: num
       const sway = k >= len - 2 ? (i % 2 ? 1 : -1) : 0; // 裾だけ風に揺れる
       const px = strips[i][2] === 'y' ? x + sway : x;
       const py = strips[i][2] === 'x' ? y + sway : y;
-      m.put(px, py, 26 - k, cloth(i, k));
+      m.put(px, py, 22 - k, cloth(i, k));
     }
-    m.put(x, y, 27, 0x8a7c62); // 結び目
+    m.put(x, y, 23, 0x8a7c62); // 結び目（アーチの台に結ぶ）
   });
   // 灯：塔の扉の両脇、それから身廊の控え壁に。鉄の腕から吊り、夜に灯る。
   for (let i = 0; i < Math.min(lamps, CHAPEL_LAMPS.length); i++) {

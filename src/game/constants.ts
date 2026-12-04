@@ -66,4 +66,4 @@ export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [
 /** 聖堂の模型の大きさ（ボクセル）。 */
 export const CHAPEL_MODEL = { w: 56, d: 40 } as const;
 /** 聖堂の鐘の傾き（ラジアン）。聖堂の模型の Math.floor(v / 20) 番目。0 が真っすぐ、1・2 が片側、3・4 が反対側（設計書 §40）。 */
-export const CHAPEL_BELL_TILT = [0, 0.22, 0.45, -0.22, -0.45] as const;
+export const CHAPEL_BELL_TILT = [0, 0.16, 0.32, -0.16, -0.32] as const;
