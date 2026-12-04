@@ -28,6 +28,7 @@ import * as Events from './game/events';
 import * as Werewolf from './game/werewolf';
 import { World, type WorldStage } from './world/world';
 import * as Loading from './loading';
+import { LoadMap } from './ui/loadmap';
 
 const app = document.getElementById('app')!;
 const canvas = document.createElement('canvas');
@@ -229,10 +230,19 @@ async function build(seed: number, resume: boolean, make: (world: World) => Game
   };
   if (resume) Loading.say(RESUME_LINE);
   const world = new World(seed, true);
-  for (const stage of world.build()) await step(stage);
+  // 育つ地図：段に入る前に、そこまでに出来た物を描き足す（続きからの時も、同じ世界を作り直すので描く）。
+  const host = document.querySelector<HTMLElement>('.loading-map');
+  const map = host ? new LoadMap(host) : null;
+  for (const stage of world.build()) {
+    map?.draw(world, stage);
+    await step(stage);
+  }
+  map?.draw(world, 'people');
   await step('people');
   const g = make(world);
   renderer.setWorld(g);
+  // 地図は灰に沈み、主人公が始まる所の灯だけが残る。
+  map?.sink(g.body.x, g.body.y);
   await step('light');
   // 地面の塊は一つずつ焼き、50ms ほどたまるごとに画面を描き直す。
   const from = STAGES.light[1], to = STAGES.lamp[1];

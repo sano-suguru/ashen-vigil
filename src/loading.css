@@ -51,10 +51,22 @@ html, body { margin: 0; height: 100%; background: #0c0d0f; overflow: hidden; }
 .loading-logo canvas { display: block; width: 100% !important; height: 100% !important; image-rendering: pixelated; animation: loading-in 0.8s ease-out both; }
 .loading-sub { color: #8a8478; margin-top: calc(var(--lu) * 4); }
 
+/* 育つ地図（src/ui/loadmap.ts）。地図と、残る灯を重ねる。描き足した画素は、その場でふわっと現れる。 */
+.loading-map { position: relative; width: calc(var(--lu) * 256); height: calc(var(--lu) * 128); margin-top: calc(var(--lu) * 16); }
+.loading-map canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+/* 現れる動きは始まる前だけに効かせる（終わった後は、灰に沈む時の薄れを効かせるため）。 */
+.loading-map-base { animation: loading-in 0.5s ease-out backwards; transition: opacity 1.2s ease-in; }
+.loading-map-base.settled { animation: none; }
+/* 灰に沈む：地図は薄れ、主人公の集落の灯だけが残って、ゆっくり瞬く。 */
+.loading-map.sunk .loading-map-base { opacity: 0.12; }
+.loading-map-lamp { opacity: 0; transition: opacity 0.6s ease-out; }
+.loading-map.sunk .loading-map-lamp { opacity: 1; animation: loading-flicker 1.3s ease-in-out 0.6s infinite alternate; }
+@keyframes loading-flicker { from { opacity: 1; } to { opacity: 0.55; } }
+
 /* 語り：いまの一行と、その前の二行（古いほど薄い）。下から積み上がる。 */
 .loading-lines {
   display: flex; flex-direction: column; justify-content: flex-end; align-items: center;
-  height: calc(var(--ls) * 16px * 3); margin-top: calc(var(--lu) * 28);
+  height: calc(var(--ls) * 16px * 3); margin-top: calc(var(--lu) * 12);
   white-space: nowrap;
 }
 .loading-line { color: #d8ceb8; animation: loading-in 0.25s ease-out both; }
@@ -77,5 +89,6 @@ html, body { margin: 0; height: 100%; background: #0c0d0f; overflow: hidden; }
 
 @media (prefers-reduced-motion: reduce) {
   .loading, .loading-fill { transition: none; }
-  .loading-line, .loading-logo canvas, .loading:not(.going) .loading-bar { animation: none; }
+  .loading-line, .loading-logo canvas, .loading:not(.going) .loading-bar, .loading-map canvas { animation: none !important; }
+  .loading-map canvas { transition: none; }
 }
