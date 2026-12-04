@@ -11,7 +11,7 @@ import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { dayLen } from './time';
 import { B_SWAMP } from '../world/terrain';
-import { chapelStanding, canReach } from './settlement';
+import { chapelStanding, canReach, swingBell } from './settlement';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
 import { practice } from './skills';
@@ -63,7 +63,7 @@ export function keepVigil(g: Game): void {
       n--;
       const k = keepers[n % keepers.length];
       practice(g, k, 'rite', 60);
-      g.report(s, `墓守${k.name}が、${Funeral.corpseName(g, c)}の亡骸に塩を撒いて見守った。起き上がりが一晩遅れる。`, 'info');
+      if (s.id === g.homeSid || g.detailed.has(s.id)) Funeral.saltFx(g, c);
     }
   }
 }
@@ -87,7 +87,8 @@ export function ringBells(g: Game): void {
     if (s.id === g.homeSid || g.detailed.has(s.id)) {
       g.play('bell_dusk');
       if (horde) g.play('bell_dusk', undefined, undefined, 0.7);
-      g.report(s, horde ? `鐘つき${ringer.name}が、いつもより早く、早鐘を打ち続けた。皆が薪を運び、子どもを家に入れる。` : `鐘つき${ringer.name}が鐘を鳴らした。皆が戸口へ急ぐ。`, horde ? 'bad' : 'info');
+      swingBell(g, s, horde ? 8 : 4);
+      if (horde) g.report(s, `鐘つき${ringer.name}が、いつもより早く、早鐘を打ち続けた。皆が薪を運び、子どもを家に入れる。`, 'bad');
     }
   }
 }

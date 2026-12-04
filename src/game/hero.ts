@@ -25,6 +25,18 @@ export function heroOf(g: Game): Resident | undefined {
   return id == null ? undefined : g.resident(id);
 }
 
+/**
+ * 主人公とつながりのある人か（家族：連れ合い・親・子・孫・兄弟姉妹）。弔いの音楽はこの人たちにだけ鳴らす（§35）。
+ * 縁の人・弟子は、その仕組みが決まったら加える（§13・§33）。
+ */
+export function tiedToHero(g: Game, r: Resident): boolean {
+  const h = heroOf(g);
+  if (!h || h.id === r.id) return false;
+  if (h.spouseId === r.id || h.parents.includes(r.id) || h.children.includes(r.id)) return true;
+  if (h.children.some((c) => g.resident(c)?.children.includes(r.id))) return true;
+  return r.parents.some((p) => p != null && h.parents.includes(p));
+}
+
 export function isHero(g: Game, r: Resident): boolean {
   return r.id === g.body.rid;
 }
@@ -120,6 +132,8 @@ export function stashKit(g: Game, r: Resident): void {
 /** 住民に乗り移る。place なら体をその人の位置に置く。 */
 export function possess(g: Game, r: Resident, place = true): void {
   const k = g.body;
+  // 死んだ後に続ける人として始まる：継ぐ人の主題（§35）。
+  if (g.lifeOver) g.music.push('heir');
   const old = heroOf(g);
   if (old && old !== r && old.alive) {
     stashKit(g, old);
@@ -284,6 +298,7 @@ export function ended(g: Game, r: Resident, cause: string): void {
   dropCarried(g);
   if (k.corpse != null) lowerCorpse(g);
   g.lifeOver = { rid: r.id, day: g.clock.day, cause };
+  g.music.push('death');
   g.banner = { text: `${r.name}は死んだ`, sub: `${cause}。享年${Math.floor(r.age)}。`, t: 0 };
   g.play('knight_down', k.x, k.y);
 }
@@ -328,7 +343,6 @@ export function checkShelter(g: Game): void {
   if (!b || b.broken || b.hp <= 0) {
     unshelter(g);
     g.resting = false;
-    g.addLog('戸が破られた。外へ逃げ出した。', 'bad');
     g.banner = { text: '戸が破られた', sub: '夜はまだ明けない。', t: 0 };
   }
 }

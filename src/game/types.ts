@@ -40,6 +40,8 @@ export interface Building {
   ringLv?: number;
   /** 畑の育ち具合 0..1。 */
   growth?: number;
+  /** 夜に屍者に踏み荒らされた日（柵の外の畑。次の日の終わりまで足跡が残る。設計書 §41）。 */
+  trampledDay?: number;
   /** 新しい柵の線にかかる畑。次の刈り入れを済ませたら取り払う（設計書 §6）。 */
   evict?: boolean;
   /** 中にいる住民。 */
@@ -259,6 +261,10 @@ export interface Deed {
   site?: number;
   /** した人（NPC の騎士・司祭の名。主人公なら無し）。 */
   by?: string;
+  /** した人の住民 ID（その人が自分のことを人ごとのように語らないため）。 */
+  byRid?: number;
+  /** 祭壇を砕いたのが騎士でなく、見張りを率いた見張りだった。 */
+  byWatch?: true;
   /** 主人公がした事なら、その時の主人公（住民の言葉で呼び方を分ける。§31）。 */
   hero?: DeedHero;
 }
@@ -836,6 +842,9 @@ export interface FallRecord {
 
 /** NPC の騎士（聖堂で誓いを立てた住民の体）。設計書 §14・§29。 */
 export interface NpcKnight {
+  /** 頭の上の吹き出し（住民の sayText と同じ。設計書 §41）。 */
+  sayText?: string | null;
+  sayT?: number;
   id: number;
   name: string;
   /** 誓った集落。 */

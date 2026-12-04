@@ -218,6 +218,14 @@ if (view === 'stack') {
   for (const [lab, aim] of [['low', -1], ['high', 1]]) for (let f = 0; f < 4; f++) extra.push(['attack', f, { label: lab, aim }]);
   // 手当て・深手・包帯（§40）。
   for (let f = 0; f < 4; f++) extra.push(['work', f, { label: 'tend', hold: 'tend' }]);
+  // 矢を作る（小刀で矢柄を削る）。
+  for (let f = 0; f < 4; f++) extra.push(['work', f, { label: 'knife', hold: 'knife' }]);
+  // 薬草を素手で摘む（薬師のほかの者）。
+  for (let f = 0; f < 4; f++) extra.push(['work', f, { label: 'pluck', hold: 'pluck' }]);
+  // 片膝をついて手を合わせて祈る（司祭のいない弔い）。
+  for (let f = 0; f < 4; f++) extra.push(['work', f, { label: 'pray', hold: 'pray' }]);
+  // 実った畑の刈り入れ（穂を束ねて引き抜く）。
+  for (let f = 0; f < 4; f++) extra.push(['work', f, { label: 'reap', hold: 'reap' }]);
   extra.push(['idle', 0, { label: 'stand' }]);
   extra.push(['idle', 0, { label: 'hurt', mark: { hurt: true } }]);
   for (let f = 0; f < 4; f++) extra.push(['walk', f, { label: 'hurt', mark: { hurt: true } }]);

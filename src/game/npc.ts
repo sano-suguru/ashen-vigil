@@ -158,7 +158,7 @@ function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./type
   if (win) {
     n.hp = Math.max(20, n.hp - g.rng.range(20, 45));
     g.addFx({ kind: 'impact', x: n.x, y: n.y, z: 12, life: 0.3 });
-    Miasma.breakAltar(g, st, n.name);
+    Miasma.breakAltar(g, st, n.name, n.rid);
     if (r) g.note(r, `${st.name}の祭壇を砕いた。${escort.length ? `見張りの${escort.map((w) => w.name).join('と')}が共にいた。` : ''}`);
   } else lostAssault(g, n, s, st);
 }
@@ -208,7 +208,7 @@ export function watchAssault(g: Game): void {
     }
     practice(g, lead, 'fight', 200);
     if (win) {
-      Miasma.breakAltar(g, st, lead.name);
+      Miasma.breakAltar(g, st, lead.name, lead.id, true);
       g.note(lead, `見張りを率いて、${st.name}の祭壇を砕いた。`);
     } else if (g.rng.chance(LOSS_DEATH)) {
       Residents.die(g, lead, `見張りを率いて${st.name}の${lord}に挑み、斃れた`);
@@ -360,6 +360,7 @@ function mend(g: Game, n: NpcKnight, s: Settlement, dt: number): void {
 export function update(g: Game, dt: number): void {
   for (const n of g.npcs) {
     if (n.gone) continue;
+    if (n.sayT) { n.sayT = Math.max(0, n.sayT - dt); if (n.sayT <= 0) n.sayText = null; }
     const s = g.settlement(n.sid);
     if (!s || s.fallen) continue;
     if (!n.dead) mend(g, n, s, dt);
@@ -444,7 +445,11 @@ export function update(g: Game, dt: number): void {
         n.assault = target.id;
         n.assaultDay = g.clock.day;
         n.patrol = -1;
-        g.report(s, `${s.name}の騎士${n.name}が、${target.name}の祭壇に挑みに出た。`, 'info');
+        // 出立：騎士が一言残し、近くの住民が見送る（設計書 §41）。
+        n.sayText = `${target.name}の祭壇を砕いてくる。門を頼む。`;
+        n.sayT = 5;
+        const by = g.rOf(s).find((o) => o.alive && o.age >= 15 && o.inside == null && o.sayT <= 0 && dist(o.x, o.y, n.x, n.y) < 160);
+        if (by) { by.sayText = '武運を。必ず戻ってくれ。'; by.sayT = 4.5; }
         // 主人公が近くにいれば、ついて行ける（§26 J）。
         if (dist(n.x, n.y, g.body.x, g.body.y) < 400 && !g.body.dead) {
           g.toasts.push(`騎士${n.name}が${target.name}の祭壇に挑みに出る。後を追えば、共に戦える。`);
@@ -463,7 +468,8 @@ export function update(g: Game, dt: number): void {
             n.duel = st.id;
             n.assault = undefined;
             n.breakT = 0;
-            g.addLog(`騎士${n.name}が剣を抜いた。「共に来てくれたか。主を討つぞ」`, 'info');
+            n.sayText = '共に来てくれたか。主を討つぞ';
+            n.sayT = 5;
           } else resolveAssault(g, n, s, st);
         }
         continue;
@@ -485,7 +491,6 @@ export function update(g: Game, dt: number): void {
       const late = night || g.clock.t > dl * 0.62;
       const guards = g.undead.some((u) => u.leash === st.id && u.kind !== 'altarlord' && u.deadT <= 0 && u.burnT <= 0);
       if (late || !altarUp(g, st) || (g.siteState[st.id].guardDay === g.clock.day && !guards)) {
-        if (!late && altarUp(g, st)) g.report(s, `${s.name}の騎士${n.name}が、${st.name}の番人を討ち払った。`, 'good');
         n.patrol = -1;
       } else {
         // 祭壇には近づかず、場所の手前の縁まで行く。
@@ -535,7 +540,7 @@ function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
     if (n.breakT >= ALTAR_TIME) {
       n.duel = undefined;
       n.breakT = 0;
-      Miasma.breakAltar(g, st, n.name);
+      Miasma.breakAltar(g, st, n.name, n.rid);
       const r = residentOf(g, n);
       if (r) { practice(g, r, 'fight', 200); g.note(r, `${st.name}の祭壇を、共に戦った者と砕いた。`); }
       const h = Hero.heroOf(g);
@@ -586,7 +591,6 @@ export function armKnights(g: Game): void {
       if (s.stock.iron < iron + 6) continue;
       s.stock.iron -= iron;
       s.forge = { npc: n.id, slot, level, t: 0, total: Math.round(FORGE_TIME * forgeMul(s).time) };
-      g.report(s, `${s.name}の鍛冶屋が、騎士${n.name}の${def.name}を打ち始めた。`, 'info');
       break;
     }
   }
@@ -610,6 +614,5 @@ export function haulIron(g: Game): void {
     const got = 10 - take;
     if (got <= 0) continue;
     s.stock.iron += got;
-    g.report(s, `騎士${n.name}が、${site.name}から鉄を${got}持ち帰った。`, 'good');
   }
 }

@@ -131,6 +131,16 @@ ui.onVolume = (v) => {
   audio.setVolume(v);
   try { localStorage.setItem('lychgate-volume', String(v)); } catch { /* なし */ }
 };
+// 音楽の音量は環境音・効果音と分ける（設計書 §35）。
+try {
+  const mv = localStorage.getItem('lychgate-music');
+  if (mv != null && Number.isFinite(Number(mv))) ui.musicVolume = clamp(Number(mv), 0, 1);
+} catch { /* なし */ }
+audio.setMusicVolume(ui.musicVolume);
+ui.onMusicVolume = (v) => {
+  audio.setMusicVolume(v);
+  try { localStorage.setItem('lychgate-music', String(v)); } catch { /* なし */ }
+};
 input.onGesture = () => audio.unlock();
 
 // 画面の効果（光・にじみ・箱庭のぼかし・霧）と fps の表示。URL に ?fps を付けても fps が出る。
@@ -218,7 +228,7 @@ function boot(): void {
 // 開発時のみ：テストから状態を触れるようにする。
 if (import.meta.env.DEV) {
   (window as unknown as { __av: unknown }).__av = {
-    get game() { return game; }, renderer, ui,
+    get game() { return game; }, renderer, ui, audio,
 
     /** 別の種の世界に切り替える（並べる試し用）。 */
     setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); return game; },
@@ -286,7 +296,8 @@ input.onKey = (code) => {
     if (ui.mode === 'none') { ui.self(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'self') { ui.notebook(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'people') { ui.places(game); game.play('ui_open'); }
-    else if (ui.mode === 'notebook' && ui.notebookPage === 'places') { ui.lore(game); game.play('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'places') { ui.mapPage(game); game.play('ui_open'); }
+    else if (ui.mode === 'notebook' && ui.notebookPage === 'map') { ui.lore(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'lore') { ui.worldRecord(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook' && ui.notebookPage === 'world') { ui.guide(game); game.play('ui_open'); }
     else if (ui.mode === 'notebook') { ui.closeModal(); game.play('ui_close'); }
@@ -300,8 +311,6 @@ ui.onClose = () => input.clear();
 function startRest(): void {
   if (game.night) return;
   game.resting = 'dusk';
-  // 記録での呼び方は §31（騎士なら「騎士」、そうでなければ名前）。主人公がいない時だけ「あなた」。
-  game.addLog(`${Hero.heroOf(game) ? Hero.heroCall(game) : 'あなた'}は腰を下ろし、夕刻を待った。`, 'info');
 }
 
 /** 家で朝まで籠もる（騎士でない主人公。夜だけ）。 */
@@ -309,7 +318,6 @@ function startShelter(buildingId: number): void {
   if (!game.night) return;
   Hero.shelter(game, buildingId);
   game.resting = 'dawn';
-  game.addLog('戸に閂をかけ、朝を待った。', 'info');
 }
 
 const hooks = {
@@ -369,9 +377,8 @@ function frame(dt: number): void {
       }
       if (!game.resting) {
         game.sfx.length = 0;
-        if (until === 'dusk') game.addLog('夕刻。西の空が灰色に沈んでいく。', 'info');
         // 獣の姿で夜を過ごした主人公は、野で目を覚ます（設計書 §28。werewolf.ts が知らせる）。
-        else if (!Werewolf.takeWoke()) { Hero.unshelter(game); if (!game.night && !game.lifeOver) game.addLog('夜が明けた。閂を外した。', 'info'); }
+        if (until !== 'dusk' && !Werewolf.takeWoke()) Hero.unshelter(game);
       }
     } else {
       const inp = bodyInput();
@@ -448,10 +455,29 @@ function frame(dt: number): void {
     biome: game.world.biomeAt(k.x, k.y),
     winter: seasonOf(game.clock.day) === 3,
     dawn: game.clock.t < 60 ? 1 - game.clock.t / 60 : 0,
+    dayT: game.clock.t,
+    dayLen: dayLen(game.clock.day),
     threat: threatNear(game, k.x, k.y),
-    indoors: !!game.resting || ui.mode === 'menu' || ui.mode === 'notebook',
+    indoors: !!game.resting || (ui.mode === 'menu' && ui.panel !== 'settings') || ui.mode === 'notebook',
     paused: document.hidden,
+    // 主人公の死と、時が流れる間は重いうねりを鳴らさない（§35。悲しみの場面に恐怖の音は混ぜない）。
+    calm: !!game.lifeOver || !!game.flowing,
   }, dt);
+  // 音楽（§35）：時刻の音楽は遊んでいる間だけ（時が流れる間・一生の終わり・眠っている間は黙る）。
+  // 人生の出来事（弔い・死・継ぐ人）は game.music から拾う。人生と人生の間の早送りには持続音と主題の欠片。
+  for (const c of game.music) audio.musicCue(c);
+  game.music.length = 0;
+  audio.updateMusic({
+    started,
+    time: !game.flowing && !game.lifeOver && !game.resting,
+    between: !!game.flowing?.between,
+    paused: document.hidden,
+    day: game.clock.day,
+    t: game.clock.t,
+    dayLen: dayLen(game.clock.day),
+    nightLen: nightLen(game.clock.day),
+    season: seasonOf(game.clock.day),
+  });
 
   // 年齢の問いと、感染した家族を匿うか（§26 K）。
   if (started && ui.mode === 'none' && !game.flowing && !game.lifeOver && !game.resting) {

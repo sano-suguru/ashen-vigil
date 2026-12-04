@@ -256,11 +256,17 @@ export function answerProposal(g: Game, accept: boolean): void {
 
 // ---- 小さな日常の出来事 ----
 
+/** 小さな出来事の台詞を、その人が頭の上で言う遠さ。 */
+const MOMENT_NEAR = 200;
+
 interface Moment {
   value: ValueId;
   text: string;
   /** 起きた時に、少しだけ育つ技。 */
   grow?: [Parameters<typeof practice>[2], number];
+  /** その場にいる人の台詞（主人公のそばにいれば、頭の上で言う。設計書 §41）。 */
+  who?: Resident;
+  say?: string;
 }
 
 /** いまの暮らしから、起こりうる小さな出来事を並べる（本当にいる人と場所から）。 */
@@ -275,18 +281,18 @@ export function moments(g: Game, r: Resident): Moment[] {
   const lost = [...parents, ...r.children.map(get)].filter((o): o is Resident => !!o && !o.alive && o.rest === 'buried');
   for (const k of young) {
     const tool = r.job !== 'none' ? JOB_NAMES[r.job] : '大人';
-    out.push({ value: 'family', text: `${k.name}が、${tool}の真似をして歩き回っていた。` });
-    if (k.age >= 3) out.push({ value: 'family', text: `${k.name}が、柵の向こうの森の名前を全部言えると胸を張った。` });
+    out.push({ value: 'family', text: `${k.name}が、${tool}の真似をして歩き回っていた。`, who: k, say: `見て、${tool}みたいでしょ。` });
+    if (k.age >= 3) out.push({ value: 'family', text: `${k.name}が、柵の向こうの森の名前を全部言えると胸を張った。`, who: k, say: '柵の向こうの森の名前、全部言えるよ。' });
   }
-  if (sp?.alive) out.push({ value: 'family', text: `${sp.name}が、冬の歌を小さく口ずさんでいた。` });
+  if (sp?.alive) out.push({ value: 'family', text: `${sp.name}が、冬の歌を小さく口ずさんでいた。`, who: sp, say: '♪ 雪の下で、灯は眠る……' });
   if (r.age < 15) for (const p of parents.filter((o) => o.alive && o.job !== 'none')) {
-    out.push({ value: 'family', text: `${p.sex === 'f' ? '母' : '父'}の${p.name}が、${JOB_NAMES[p.job]}の手ほどきをしてくれた。`, grow: [JOB_SKILL[p.job] ?? 'gather', 30] });
+    out.push({ value: 'family', text: `${p.sex === 'f' ? '母' : '父'}の${p.name}が、${JOB_NAMES[p.job]}の手ほどきをしてくれた。`, grow: [JOB_SKILL[p.job] ?? 'gather', 30], who: p, say: 'いいか、手はこう動かすんだ。' });
   }
   for (const p of parents.filter((o) => o.alive && o.greyDay != null)) out.push({ value: 'family', text: `${p.sex === 'f' ? '母' : '父'}の${p.name}の髪は、もう真っ白だった。` });
   for (const d of lost) out.push({ value: 'faith', text: `${d.name}の墓に、誰かが野の花を供えていた。`, grow: ['rite', 10] });
   out.push({ value: 'faith', text: '夕べの鐘の音が、今日はやけに澄んで聞こえた。' });
   const watch = s ? g.rOf(s).find((o) => o.job === 'watchman' && o !== r && o.age >= 15) : undefined;
-  if (watch) out.push({ value: 'duty', text: `見張りの${watch.name}が、夜の槍の構え方を教えてくれた。`, grow: ['fight', 25] });
+  if (watch) out.push({ value: 'duty', text: `見張りの${watch.name}が、夜の槍の構え方を教えてくれた。`, grow: ['fight', 25], who: watch, say: '腰を落とせ。槍は胸の高さで構えろ。' });
   out.push({ value: 'duty', text: '柵の杭が一本、傾いていた。土を寄せて立て直しておいた。', grow: ['build', 15] });
   const far = g.world.sites.find((o) => g.sighted.includes(o.id) && altarUp(g, o) && s && dist(o.x, o.y, s.x, s.y) > 900);
   if (far) out.push({ value: 'wander', text: `遠くに、${far.name}の影が見えた。いつか、あそこまで行けるだろうか。` });
@@ -319,7 +325,9 @@ export function daily(g: Game): void {
   let pick = pool[0];
   for (let i = 0; i < pool.length; i++) { x -= w[i]; if (x <= 0) { pick = pool[i]; break; } }
   g.note(r, pick.text);
-  g.addLog(pick.text, 'info');
+  // その場にいる人なら、主人公のそばで台詞にする（文ではなく、見て聞く出来事にする）。
+  const by = pick.who;
+  if (by && pick.say && by.alive && by.inside == null && dist(by.x, by.y, g.body.x, g.body.y) < MOMENT_NEAR) Residents.say(g, by, pick.say);
   if (pick.grow) practice(g, r, pick.grow[0], pick.grow[1]);
 }
 
