@@ -1412,8 +1412,10 @@ export class UI {
     const f = g.flowing;
     if (!f) return null;
     let big: Flow.FlowLine['big'] | null = null;
-    for (; this.flowShown < f.lines.length; this.flowShown++) {
-      const e = f.lines[this.flowShown];
+    // 古い行は前から捨てられるので、配列の位置ではなく、流れ始めてからの通し番号で数える。
+    this.flowShown = Math.max(this.flowShown, f.dropped);
+    for (; this.flowShown < f.dropped + f.lines.length; this.flowShown++) {
+      const e = f.lines[this.flowShown - f.dropped];
       const l = el('div', `lapse-line${e.big ? ` big ${e.big}` : ''}`);
       l.append(el('span', 'd', `${eraOf(e.day)}年${seasonName(e.day)}`), el('span', '', e.text));
       this.lapseLines.appendChild(l);
