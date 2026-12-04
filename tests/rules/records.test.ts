@@ -87,14 +87,33 @@ describe('流れ者の身の上', () => {
 });
 
 describe('住民の一言', () => {
+  /** 主人公でない大人二人と、集落の言葉に上るほど近く（600）に置いた場所。 */
+  function setup(g: Game) {
+    const [a, b] = g.rOf(g.home).filter((r) => r.age >= 15 && r.id !== g.heroRid);
+    const site = g.world.sites.find((o) => o.kind === 'ruin')!;
+    (site as { x: number }).x = g.home.x + 600; (site as { y: number }).y = g.home.y;
+    return { a, b, site };
+  }
+
   test('自分がした清めや骨の弔いを、人ごとのようには語らない（ほかの人は語る）', () => {
     const g = newGame();
-    const [priest, other] = g.rOf(g.home).filter((r) => r.age >= 15 && r.id !== g.heroRid);
-    const site = g.world.sites.slice().sort((a, b) => Math.hypot(a.x - g.home.x, a.y - g.home.y) - Math.hypot(b.x - g.home.x, b.y - g.home.y))[0];
+    const { a: priest, b: other, site } = setup(g);
+    priest.job = 'priest';
     Miasma.cleanse(g, site, priest);
     Miasma.boneLaid(g, site.id, `司祭${priest.name}`, priest.id);
     const about = (l: string) => l.includes(priest.name);
     expect(Records.memoryLines(g, g.home, other).some(about)).toBe(true);
     expect(Records.memoryLines(g, g.home, priest).some(about)).toBe(false);
+  });
+
+  test('見張りを率いて祭壇を砕いた見張りは、騎士とは呼ばれず、本人も人ごとのようには語らない', () => {
+    const g = newGame();
+    const { a: lead, b: other, site } = setup(g);
+    lead.job = 'watchman';
+    Miasma.breakAltar(g, site, lead.name, lead.id, true);
+    const lines = Records.memoryLines(g, g.home, other).filter((l) => l.includes(lead.name));
+    expect(lines.some((l) => l.includes(`見張りの${lead.name}が`))).toBe(true);
+    expect(lines.some((l) => l.includes('騎士'))).toBe(false);
+    expect(Records.memoryLines(g, g.home, lead).some((l) => l.includes(lead.name))).toBe(false);
   });
 });

@@ -261,6 +261,8 @@ export interface Deed {
   by?: string;
   /** した人の住民 ID（その人が自分のことを人ごとのように語らないため）。 */
   byRid?: number;
+  /** 祭壇を砕いたのが騎士でなく、見張りを率いた見張りだった。 */
+  byWatch?: true;
   /** 主人公がした事なら、その時の主人公（住民の言葉で呼び方を分ける。§31）。 */
   hero?: DeedHero;
 }

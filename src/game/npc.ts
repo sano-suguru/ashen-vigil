@@ -208,7 +208,7 @@ export function watchAssault(g: Game): void {
     }
     practice(g, lead, 'fight', 200);
     if (win) {
-      Miasma.breakAltar(g, st, lead.name, lead.id);
+      Miasma.breakAltar(g, st, lead.name, lead.id, true);
       g.note(lead, `見張りを率いて、${st.name}の祭壇を砕いた。`);
     } else if (g.rng.chance(LOSS_DEATH)) {
       Residents.die(g, lead, `見張りを率いて${st.name}の${lord}に挑み、斃れた`);

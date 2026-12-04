@@ -129,8 +129,8 @@ export function onDawn(g: Game): void {
 
 // ---- 祭壇を砕く・浄化される・祭壇ができる ----
 
-/** 祭壇を砕いた（プレイヤーか NPC の騎士）。穢れが残れば「鎮まりかけ」。 */
-export function breakAltar(g: Game, s: Site, by: string | null, byRid?: number): void {
+/** 祭壇を砕いた（プレイヤーか NPC の騎士か、見張りを率いた見張り＝watch）。穢れが残れば「鎮まりかけ」。 */
+export function breakAltar(g: Game, s: Site, by: string | null, byRid?: number, watch = false): void {
   const st = g.siteState[s.id];
   for (const u of g.undead) if (u.leash === s.id && u.deadT <= 0) u.burnT = Math.max(u.burnT, 0.01);
   st.calming = true;
@@ -140,10 +140,10 @@ export function breakAltar(g: Game, s: Site, by: string | null, byRid?: number):
   g.play('bell_dawn', s.altarX, s.altarY);
   g.shake = Math.max(g.shake, 0.4);
   g.addFx({ kind: 'heal', x: s.altarX, y: s.altarY, z: 10, life: 2 });
-  g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by ?? undefined, byRid, hero: by ? undefined : Hero.stamp(g) });
+  g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by ?? undefined, byRid, byWatch: watch || undefined, hero: by ? undefined : Hero.stamp(g) });
   if (!by) Hero.mark(g, 'altar');
   const near = dist(s.x, s.y, g.body.x, g.body.y) < s.r + 400;
-  if (by) g.report(nearestLiving(g, s), `騎士${by}が、${s.name}の祭壇を砕いた。`, 'good', true);
+  if (by) g.report(nearestLiving(g, s), `${watch ? '見張りの' : '騎士'}${by}が、${s.name}の祭壇を砕いた。`, 'good', true);
   else g.addLog(`${s.name}の祭壇を砕いた。この地からは、もう死者は湧かない。`, 'good', true);
   g.markYear(2, `${s.name}の祭壇が砕かれた`);
   if (st.miasma < CLEAN_BELOW) { finishPurify(g, s); return; }
