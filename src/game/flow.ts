@@ -60,8 +60,10 @@ export interface FlowState {
   left: number;
   years: number;
   startDay: number;
-  /** 流れる間に起きたこと（一行ずつ流す）。 */
+  /** 流れる間に起きたこと（一行ずつ流す）。長くなると前から捨てる（最後の LINES_KEEP 行だけ残る）。 */
   lines: FlowLine[];
+  /** 前から捨てた行の数。lines[i] は、流れ始めてから dropped + i 番目の行（画面は、この通し番号で新しい行を探す）。 */
+  dropped: number;
   /** 止まった理由（あれば）。 */
   stop: Stop | null;
   done: boolean;
@@ -140,7 +142,7 @@ export function startBetween(g: Game, years: number): FlowState {
   const dead = g.resident(g.lifeOver?.rid ?? null)!;
   g.flowing = {
     left: Math.max(1, Math.round(years)),
-    years, startDay: g.clock.day, lines: [], stop: null, done: false,
+    years, startDay: g.clock.day, lines: [], dropped: 0, stop: null, done: false,
     chronicleAt: g.chronicle.length, snap: snap(g, dead), between: true,
   };
   g.life.flowDay = g.clock.day;
@@ -163,7 +165,7 @@ export function start(g: Game, years: number): FlowState {
   if (place) Hero.shelter(g, place.id);
   g.flowing = {
     left: Math.max(1, Math.round(years)),
-    years, startDay: g.clock.day, lines: [], stop: null, done: false,
+    years, startDay: g.clock.day, lines: [], dropped: 0, stop: null, done: false,
     chronicleAt: g.chronicle.length, snap: snap(g, r),
   };
   g.life.flowDay = g.clock.day;
@@ -228,6 +230,9 @@ export function run(g: Game, years: number): FlowState {
   return f;
 }
 
+/** 流れる行を残す数。 */
+export const LINES_KEEP = 400;
+
 function collect(g: Game, f: FlowState): void {
   const r = Hero.heroOf(g);
   // 年代記に載ったこと（世界の出来事）と、家族の出来事を拾う。
@@ -237,7 +242,11 @@ function collect(g: Game, f: FlowState): void {
   }
   f.chronicleAt = g.chronicle.length;
   if (f.between) tellFamily(g, f);
-  if (f.lines.length > 400) f.lines.splice(0, f.lines.length - 400);
+  if (f.lines.length > LINES_KEEP) {
+    const n = f.lines.length - LINES_KEEP;
+    f.lines.splice(0, n);
+    f.dropped += n;
+  }
   void r;
 }
 

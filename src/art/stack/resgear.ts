@@ -1010,6 +1010,7 @@ export function holdGear(c: Ctx): void {
     case 'hammer': hammer(c, false); break;
     case 'bow': quiver(c); bow(c); break;
     case 'stone': if (c.g.stone) heldStone(c, c.g.stone); break;
+    case 'tend': break; // 手当ては素手
   }
   if (c.l.job === 'hunter' && c.l.hold !== 'bow') quiver(c);
 }
@@ -1061,6 +1062,17 @@ export function rigHold(l: Look, pose: ResPose, f: number): Rig {
   // 両手で柄を握る：右手は頭の側、左手は柄の尻の側（gap だけ下）。
   const grip = (hr: V3, td: V3, gap: number) => { r.handR = hr; r.tool = norm(td); r.handL = add(hr, scale(r.tool, -gap)); };
   const shoulder = () => { r.handR = [-2.0, 2.0, 15.0 + dz]; r.elbowR = [-4.0, 0.6, 13.2 + dz]; r.tool = [-0.42, -0.38, 0.82]; };
+  if (h === 'tend') {
+    // 手当て（§40）：相手の方へ少し身を乗り出し、両手を胸の前へかざす。かざした手はゆっくり上下する（祈りの両手を上げる姿とは別）。
+    if (pose === 'work' || pose === 'attack') {
+      const up = f === 1 || f === 2 ? 0.7 : 0;
+      r.handR = [-2.0, 5.8, 15.0 + dz + up]; r.handL = [2.0, 5.8, 15.0 + dz + up];
+      r.elbowR = [-3.7, 2.6, 14.0 + dz]; r.elbowL = [3.7, 2.6, 14.0 + dz];
+      r.lean = 0.18; r.crouch = 0.6; r.stride = [1.2, -0.8];
+    } else if (pose === 'walk') walk(r, l, f, false);
+    else if (pose === 'idle') r.bob = f ? 0.7 : 0;
+    return r;
+  }
   if (pose === 'idle' || pose === 'walk' || pose === 'down') {
     if (h === 'axe' || h === 'pick') shoulder();
     if (h === 'hammer') r.tool = [-0.32, 0.2, -1];

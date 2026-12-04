@@ -1,6 +1,10 @@
 // 世界に時の流れが見える物（§33 の 32）：切り株から生えて育つ木・数字で進める集落の木切り・空き家・季節の木と雪。
 import { describe, expect, test } from 'vitest';
 import * as Growth from '../../src/game/growth';
+import * as Undead from '../../src/game/undead';
+import * as Flow from '../../src/game/flow';
+import * as Hero from '../../src/game/hero';
+import * as Residents from '../../src/game/residents';
 import { buildModel, snowCover, treeVariant } from '../../src/art/models';
 import { RING_R } from '../../src/game/constants';
 import * as Life from '../../src/game/life';
@@ -94,6 +98,73 @@ describe('木は切り株から生えて育つ', () => {
     g.addBuilding(g.home, 'farm', p.x, p.y, 0, false);
     Growth.onDawn(g);
     expect(p.hidden).toBe(true);
+  });
+
+  test('建物に覆われて片付けた若木は、保存して読み込んでも片付けたまま（建物が無くなっても生え戻らない）', () => {
+    const g = newGame();
+    const i = farTree(g);
+    const p = g.world.props[i];
+    p.amount = 0;
+    p.grow = 0.5;
+    const b = g.addBuilding(g.home, 'farm', p.x, p.y, 0, false);
+    Growth.onDawn(g);
+    expect(p.hidden).toBe(true);
+    g.removeBuilding(b);
+    const h = reload(g);
+    expect(h.world.props[i].hidden).toBe(true);
+    expect(h.world.props[i].grow).toBe(0.5);
+  });
+
+  test('屍者や騎士の立っている所では、若木は育ちきらない（塞がった升目に閉じ込めない）。離れれば育ちきる', () => {
+    const g = newGame();
+    notWinter(g);
+    const p = g.world.props[farTree(g)];
+    p.amount = 0;
+    p.grow = 0.999;
+    const u = Undead.spawn(g, 'zombie', p.x + 1, p.y + 1, -1);
+    Growth.onDawn(g);
+    expect(p.grow).toBeLessThan(1);
+    expect(p.amount).toBe(0);
+    // 騎士も。
+    u.x += 400;
+    const n = g.npcs.find((o) => !o.dead && !o.gone)!;
+    n.x = p.x - 1;
+    n.y = p.y - 1;
+    Growth.onDawn(g);
+    expect(p.amount).toBe(0);
+    // 去った騎士・倒れた屍者は数えない。
+    n.gone = true;
+    u.x = p.x;
+    u.y = p.y;
+    u.deadT = 1;
+    Growth.onDawn(g);
+    expect(p.grow).toBe(1);
+    expect(p.amount).toBe(3);
+  });
+
+  test('生きている主人公の立っている所では育ちきらないが、主人公がそこで死んで時を流す間は育ちきる', () => {
+    const g = newGame();
+    notWinter(g);
+    const p = g.world.props[farTree(g)];
+    p.amount = 0;
+    p.grow = 0.999;
+    const hero = Hero.heroOf(g)!;
+    g.body.x = hero.x = p.x + 1;
+    g.body.y = hero.y = p.y + 1;
+    Growth.onDawn(g);
+    expect(p.grow).toBeLessThan(1);
+    expect(p.amount).toBe(0);
+    // 若木の上で死ぬ。体は倒れた所に残る（振り返りと時の流れの間ずっと）が、もう立ってはいない。
+    Residents.die(g, hero, 'テストで');
+    expect(g.lifeOver?.rid).toBe(hero.id);
+    expect(g.body.dead).toBe(true);
+    Flow.startBetween(g, 4);
+    expect(g.flowing?.between).toBe(true);
+    expect(Math.abs(g.body.x - p.x)).toBeLessThan(p.r + 8);
+    expect(Math.abs(g.body.y - p.y)).toBeLessThan(p.r + 8);
+    Growth.onDawn(g);
+    expect(p.grow).toBe(1);
+    expect(p.amount).toBe(3);
   });
 
   test('生え直す木は、切られた木と同じ仲間（広葉樹・針葉樹・枯れ木。焼けた木の跡には枯れ木）', () => {

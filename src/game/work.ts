@@ -268,6 +268,7 @@ function finishTend(g: Game, o: Resident | undefined): void {
     o.infectedDay = undefined;
     o.treatedDay = undefined;
     tally(g.settlement(o.sid), 'heals');
+    g.addFx({ kind: 'herb', x: o.x, y: o.y, z: 10, life: 1.6 });
     g.note(o, `${r.name}が薬草を煎じ、感染を治した。`);
     g.addLog(`${r.name}が薬草で${o.name}の感染を治した。`, 'good', true);
     Hero.mark(g, 'healed');
@@ -278,6 +279,7 @@ function finishTend(g: Game, o: Resident | undefined): void {
   }
   g.addFx({ kind: 'heal', x: o.x, y: o.y, z: 10, life: 1 });
   g.play('heal', o.x, o.y, 0.5);
+  g.bandaged.set(o.id, g.clock.day);
   first(g, r, 'heal', `初めて、${o.name}の傷を手当てした。`);
 }
 
