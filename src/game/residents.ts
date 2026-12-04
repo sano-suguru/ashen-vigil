@@ -2106,7 +2106,8 @@ export function lastDays(g: Game): void {
 export function regrowBlocked(g: Game, x: number, y: number, r: number): boolean {
   if (regrowCovered(g, x, y, r)) return true;
   const near = (px: number, py: number) => Math.abs(px - x) < r + 8 && Math.abs(py - y) < r + 8;
-  if (near(g.body.x, g.body.y)) return true;
+  // 主人公の体は、倒れた後も（振り返りと生と生の間に時を流す間）倒れた所に残るが、もう立ってはいない。
+  if (!g.body.dead && near(g.body.x, g.body.y)) return true;
   for (const o of g.residents) if (o.alive && o.inside == null && near(o.x, o.y)) return true;
   for (const a of g.animals) if (near(a.x, a.y)) return true;
   // 騎士と屍者も（屍者は塞がった升目から歩き出せず、閉じ込められる）。宙を行く屍者（亡霊・鴉）は幹に当たらない。

@@ -2,6 +2,9 @@
 import { describe, expect, test } from 'vitest';
 import * as Growth from '../../src/game/growth';
 import * as Undead from '../../src/game/undead';
+import * as Flow from '../../src/game/flow';
+import * as Hero from '../../src/game/hero';
+import * as Residents from '../../src/game/residents';
 import { buildModel, snowCover, treeVariant } from '../../src/art/models';
 import { RING_R } from '../../src/game/constants';
 import * as Life from '../../src/game/life';
@@ -134,6 +137,31 @@ describe('木は切り株から生えて育つ', () => {
     u.x = p.x;
     u.y = p.y;
     u.deadT = 1;
+    Growth.onDawn(g);
+    expect(p.grow).toBe(1);
+    expect(p.amount).toBe(3);
+  });
+
+  test('生きている主人公の立っている所では育ちきらないが、主人公がそこで死んで時を流す間は育ちきる', () => {
+    const g = newGame();
+    notWinter(g);
+    const p = g.world.props[farTree(g)];
+    p.amount = 0;
+    p.grow = 0.999;
+    const hero = Hero.heroOf(g)!;
+    g.body.x = hero.x = p.x + 1;
+    g.body.y = hero.y = p.y + 1;
+    Growth.onDawn(g);
+    expect(p.grow).toBeLessThan(1);
+    expect(p.amount).toBe(0);
+    // 若木の上で死ぬ。体は倒れた所に残る（振り返りと時の流れの間ずっと）が、もう立ってはいない。
+    Residents.die(g, hero, 'テストで');
+    expect(g.lifeOver?.rid).toBe(hero.id);
+    expect(g.body.dead).toBe(true);
+    Flow.startBetween(g, 4);
+    expect(g.flowing?.between).toBe(true);
+    expect(Math.abs(g.body.x - p.x)).toBeLessThan(p.r + 8);
+    expect(Math.abs(g.body.y - p.y)).toBeLessThan(p.r + 8);
     Growth.onDawn(g);
     expect(p.grow).toBe(1);
     expect(p.amount).toBe(3);
