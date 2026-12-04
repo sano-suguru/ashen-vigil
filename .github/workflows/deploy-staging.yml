@@ -1,0 +1,33 @@
+# main に入った変更を、Cloudflare Workers のステージング（lychgate-staging）に公開する。
+# 入れる人は Cloudflare Access で絞る（自分とテストプレイヤーだけ）。
+# 要る Secrets：CLOUDFLARE_API_TOKEN（Workers の編集権限）・CLOUDFLARE_ACCOUNT_ID。
+name: Deploy staging
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy

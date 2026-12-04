@@ -1,0 +1,8 @@
+// ステージングの Worker。今は dist/ を配信するだけ。第9段階で API と D1 をここにつなぐ（docs/DESIGN.md §8・§12）。
+{
+  "name": "lychgate-staging",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist"
+  }
+}

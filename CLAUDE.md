@@ -43,4 +43,4 @@ npm run test:all       # 型チェック＋多くの種（tests/seeds）・長�
 
 ## PR
 
-`.github/pull_request_template.md` の見出し（目的・変更・検証・懸念）に沿って書く。確かめていないことを、確かめたかのように書かない。`main` に push すると GitHub Pages に公開される。
+`.github/pull_request_template.md` の見出し（目的・変更・検証・懸念）に沿って書く。確かめていないことを、確かめたかのように書かない。`main` に入ると Cloudflare Workers のステージング（`lychgate-staging`、Cloudflare Access で入れる人を絞る）に公開される。
