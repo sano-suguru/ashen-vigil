@@ -23,6 +23,27 @@ export function beatHit(prev: number, now: number): boolean {
   return Math.floor(prev / BEAT - HIT_AT) !== Math.floor(now / BEAT - HIT_AT);
 }
 
+/** 狩り：一矢ごとの秒数（弓を上げてから放つまで）と、放った後に弓を下ろすまでその場に立つ秒数（residents.ts の hunt）。 */
+export const HUNT_SHOT = 2.2, HUNT_FOLLOW = 0.4;
+
+/**
+ * 狩りの姿のコマ（0 弓を上げて矢をつがえる・1 引き絞って狙う・2 放つ・3 弓を下ろす）。task.t は弓を上げ始めてから
+ * （射た後は放ってから）の秒数、task.n は射た数。引き絞ってからしばらく狙いを定め、放つ。
+ */
+export function huntFrame(t: { t: number; n?: number }): number {
+  const s = t.t;
+  if ((t.n ?? 0) > 0) {
+    if (s < 0.22) return 2;
+    if (s < 0.6) return 3;
+  }
+  return s < 1.1 ? 0 : 1;
+}
+
+/** 働く姿のコマ（狩りは矢を放つ拍子、ほかは打つ拍子）。 */
+export function workFrameOf(r: Resident): number {
+  return r.task?.kind === 'hunt' ? huntFrame(r.task) : workFrame(r.anim);
+}
+
 /** 地面での一突き・一振り：溜めの秒数と、当たるまでの秒数（residents.ts の夜番・見張りの攻撃）。 */
 export const MELEE_WIND = 0.3, MELEE_HIT = 0.45;
 /** 弓を引き絞る秒数・石を持ち上げる秒数（residents.ts の shoot と同じ）。 */
