@@ -16,11 +16,13 @@ const BG = [29, 26, 22];
 export const MINI_UNIT = CELL;
 /** 手帳の地図の、いちばん寄せた時に描く横の広さ（歩き始めでも、ミニマップより少し広く）。 */
 const MAP_MIN_SPAN = 2400;
+/** 縁を下地の色へ溶かす帯の幅（画素）。 */
+const FADE_W = 18;
 /** 霧の縁の点描に使う 4×4 の閾値（ドット絵らしく、なめらかなぼかしにしない）。 */
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
 /** 地面の色（格子 1 つにつき RGB）。世界ごとに一度だけ作る。 */
-export interface Ground { rgb: Uint8Array; fog: Float32Array; fogKey: number }
+export interface Ground { rgb: Uint8Array; fog: Float32Array; fogKey: number; heroCell: number }
 
 export function buildGround(g: Game): Ground {
   const rgb = new Uint8Array(GRID_W * GRID_H * 3);
@@ -40,11 +42,15 @@ export function buildGround(g: Game): Ground {
     else if (gr === G_FIELD) col = [90, 86, 60];
     rgb[i * 3] = col[0]; rgb[i * 3 + 1] = col[1]; rgb[i * 3 + 2] = col[2];
   }
-  return { rgb, fog: new Float32Array(EXPLORE_W * EXPLORE_H), fogKey: -1 };
+  return { rgb, fog: new Float32Array(EXPLORE_W * EXPLORE_H), fogKey: -1, heroCell: -1 };
 }
 
 /** 踏んだ所を 3 度ならした濃さ（0..1）。踏んだ所の縁が、霧の中へ溶けていくように。踏んだ所が増えた時だけ作り直す。 */
 function fogField(g: Game, gd: Ground): Float32Array {
+  // 踏んだ所は主人公のまわりにしか増えないので、主人公が同じマスにいる間は数え直さない。
+  const cell = Math.floor(g.body.x / EXPLORE_CELL) + Math.floor(g.body.y / EXPLORE_CELL) * EXPLORE_W;
+  if (cell === gd.heroCell && gd.fogKey >= 0) return gd.fog;
+  gd.heroCell = cell;
   let key = 0;
   for (let i = 0; i < g.explored.length; i++) key += g.explored[i];
   if (key === gd.fogKey) return gd.fog;
@@ -69,13 +75,17 @@ function fogField(g: Game, gd: Ground): Float32Array {
   return a;
 }
 
+/** 描く先ごとに使い回す画素の入れ物（毎フレーム作らない）。 */
+const images = new WeakMap<HTMLCanvasElement, ImageData>();
+
 /** 世界の (x0, y0) を左上に、1 単位を k 画素で、w×h の中に描く。 */
 interface View { x0: number; y0: number; k: number; w: number; h: number }
 
 /** 地面を描く。踏んだ所ははっきり、その縁は暗くなりながら点描で霧へ溶け、その先は下地の色。 */
 function drawGround(ctx: CanvasRenderingContext2D, g: Game, gd: Ground, v: View, anchor: 'world' | 'screen'): void {
   const fog = fogField(g, gd);
-  const img = ctx.createImageData(v.w, v.h);
+  let img = images.get(ctx.canvas);
+  if (!img || img.width !== v.w || img.height !== v.h) images.set(ctx.canvas, (img = ctx.createImageData(v.w, v.h)));
   const d = img.data, rgb = gd.rgb, W = EXPLORE_W, H = EXPLORE_H;
   for (let py = 0; py < v.h; py++) {
     const wy = v.y0 + (py + 0.5) / v.k;
@@ -87,9 +97,11 @@ function drawGround(ctx: CanvasRenderingContext2D, g: Game, gd: Ground, v: View,
       const wx = v.x0 + (px + 0.5) / v.k;
       const fx = wx / EXPLORE_CELL - 0.5;
       const ix = Math.floor(fx), tx = fx - ix;
-      // ならした濃さを、まわりの 4 つのマスから混ぜる。
-      const at = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : fog[x + y * W]);
-      const f = (at(ix, iy) * (1 - tx) + at(ix + 1, iy) * tx) * (1 - ty) + (at(ix, iy + 1) * (1 - tx) + at(ix + 1, iy + 1) * tx) * ty;
+      // ならした濃さを、まわりの 4 つのマスから混ぜる（世界の外は 0）。
+      const inX0 = ix >= 0 && ix < W, inX1 = ix + 1 >= 0 && ix + 1 < W, inY0 = iy >= 0 && iy < H, inY1 = iy + 1 >= 0 && iy + 1 < H;
+      const f00 = inX0 && inY0 ? fog[ix + iy * W] : 0, f10 = inX1 && inY0 ? fog[ix + 1 + iy * W] : 0;
+      const f01 = inX0 && inY1 ? fog[ix + (iy + 1) * W] : 0, f11 = inX1 && inY1 ? fog[ix + 1 + (iy + 1) * W] : 0;
+      const f = (f00 * (1 - tx) + f10 * tx) * (1 - ty) + (f01 * (1 - tx) + f11 * tx) * ty;
       const b = Math.min(1, Math.max(0, (f - 0.04) / 0.56));
       const gx = Math.floor(wx / CELL);
       let r = BG[0], gg = BG[1], bb = BG[2];
@@ -168,7 +180,8 @@ function drawMarks(ctx: CanvasRenderingContext2D, g: Game, v: View, tracked: num
   if (tr && tr.alive) {
     const b = tr.inside != null ? g.building(tr.inside) : null;
     const x = b ? b.x : tr.x, y = b ? b.y : tr.y;
-    const blink = Math.floor(performance.now() / 300) % 2 === 0;
+    // ミニマップでは点滅させる。手帳の地図は開いた時に一度だけ描くので、点滅させずに必ず描く。
+    const blink = !local || Math.floor(performance.now() / 300) % 2 === 0;
     if (blink) dot(x, y, 4, '#e0c070');
   }
   dot(g.body.x, g.body.y, 3, '#ffffff');
@@ -176,7 +189,7 @@ function drawMarks(ctx: CanvasRenderingContext2D, g: Game, v: View, tracked: num
 
 /** 縁を下地の色へ段々に溶かす（四角い枠の端で世界が切れて見えないように）。 */
 function fadeEdges(ctx: CanvasRenderingContext2D, w: number, h: number): void {
-  const steps = 6, band = 3;
+  const steps = FADE_W / 3, band = 3;
   ctx.fillStyle = MAP_BG;
   for (let i = 0; i < steps; i++) {
     ctx.globalAlpha = 1 - i / steps;
@@ -235,12 +248,11 @@ export function drawFullMap(ctx: CanvasRenderingContext2D, g: Game, ground: Grou
   for (const s of g.world.sites) if ((s.special != null && g.sighted.includes(s.id)) || stars) take(s.x, s.y);
   for (const st of g.settlements) if (st.seen || st.id === g.homeSid) take(st.x, st.y);
   take(g.body.x, g.body.y);
-  // 少し余白を取り、地図の形（横 2：縦 1）に広げる。世界の外にはみ出してもよい（踏んでいないので暗いだけ）。
+  // 縁を溶かす帯より広い余白を取り、地図の形（横 2：縦 1）に広げる。世界の外にはみ出してもよい（踏んでいないので暗いだけ）。
+  const pad = FADE_W + 8;
   const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
-  let span = Math.max(MAP_MIN_SPAN, (x1 - x0) * 1.12, (y1 - y0) * 1.12 * (w / h));
-  const k = w / span;
-  span = w / k;
-  const v: View = { x0: cx - span / 2, y0: cy - (h / k) / 2, k, w, h };
+  const k = Math.min(w / MAP_MIN_SPAN, (w - pad * 2) / Math.max(1, x1 - x0), (h - pad * 2) / Math.max(1, y1 - y0));
+  const v: View = { x0: cx - w / k / 2, y0: cy - h / k / 2, k, w, h };
   drawGround(ctx, g, ground, v, 'screen');
   drawMarks(ctx, g, v, tracked, false);
   fadeEdges(ctx, w, h);
