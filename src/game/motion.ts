@@ -51,10 +51,20 @@ export function prayFrame(t: number): number {
   return p < 2.2 ? 0 : p < 2.6 ? 1 : p < 3.5 ? 2 : 3;
 }
 
+/**
+ * 司祭が弔い・清めで祈る姿のコマ（0 両手を天へ掲げる・1 手を合わせて頭を垂れる）。祈りの一巡り（PRAY_CYCLE）ごとに、
+ * 癒しの音の鳴る時に掲げ、残りは手を合わせて静かにいる。t は祈り始めてからの秒数。
+ */
+export function priestFrame(t: number): number {
+  const p = ((t % PRAY_CYCLE) + PRAY_CYCLE) % PRAY_CYCLE;
+  return p < 1.4 ? 0 : 1;
+}
+
 /** 働く姿のコマ（狩りは矢を放つ拍子、祈りはゆっくりの拍子、ほかは打つ拍子）。hold は手にする物（holdOf）。 */
 export function workFrameOf(r: Resident, hold?: Hold): number {
   if (r.task?.kind === 'hunt') return huntFrame(r.task);
   if (hold === 'pray' && r.task) return prayFrame(r.task.t);
+  if (r.job === 'priest' && (r.task?.kind === 'rite' || r.task?.kind === 'cleanse')) return priestFrame(r.task.t);
   return workFrame(r.anim);
 }
 
