@@ -760,7 +760,7 @@ function house(v: number): VoxelModel {
 
 /**
  * 聖堂。v % 20 は積もる物（設計書 §32。game/keepsakes.ts の chapelLook）：v % 4 が鐘楼の祈りの帯の段、Math.floor(v % 20 / 4) が掛けた灯の数。
- * Math.floor(v / 20) は鐘の傾き（CHAPEL_BELL_TILT。鳴っている間だけ使う。設計書 §40）。
+ * Math.floor(v / 20) は鐘の傾き（CHAPEL_BELL_TILT。鳴っている間だけ使う。設計書 §41）。
  */
 function chapel(v = 0): VoxelModel {
   const tilt = CHAPEL_BELL_TILT[Math.floor(v / 20)] ?? 0;
@@ -847,7 +847,7 @@ function chapel(v = 0): VoxelModel {
   m.box(tx0 + 1, ty0 + 1, tH, tx1 - 1, ty1 - 1, tH, C.stoneDark[0]);
   // 帯石（下の帯と、鐘楼のアーチの下の台）
   for (const z of [13, 23]) walls(m, tx0 - 1, ty0 - 1, tx1 + 1, ty1 + 1, z, z, (u, zz, _l, _f, x, y) => jit(C.stoneLight[1], x, y, zz + u, 0.05));
-  // 鐘楼のアーチ：各面に大きく一つ。角の柱だけを残して開け、上から見下ろしても中の鐘がまるごと見えるようにする（設計書 §40）。
+  // 鐘楼のアーチ：各面に大きく一つ。角の柱だけを残して開け、上から見下ろしても中の鐘がまるごと見えるようにする（設計書 §41）。
   for (const face of ['s', 'n', 'e', 'w'] as Face[]) {
     const at = (u: number): [number, number] => [face === 'e' ? tx1 : face === 'w' ? tx0 : tx0 + u, face === 's' ? ty1 : face === 'n' ? ty0 : ty0 + u];
     for (let u = 2; u <= 10; u++) {

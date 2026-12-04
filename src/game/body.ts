@@ -169,6 +169,8 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
       let sp = (k.blocking ? BODY.blockSpeed : BODY.speed) * g.world.walkMul(k.x, k.y);
       // 溺れ屍の泥で足が重い（設計書 §19）。
       if (k.slowT) sp *= 0.6;
+      // 深手（体力 4 割未満）は歩みが重い（§40）。
+      if (k.hp < k.maxHp * 0.4) sp *= 0.85;
       if (k.action === 'attack') sp *= 0.3;
       const mx = (inp.mx / Math.max(1, len)) * sp * dt, my = (inp.my / Math.max(1, len)) * sp * dt;
       k.moving = moveFriendly(g, k, mx, my);
@@ -365,7 +367,6 @@ export function eat(g: Game, s: Settlement | null): string {
 /** 司祭の治療。1日に1度。蓄えに薬草があればよく治る（設計書 §17）。 */
 export function priestHeal(g: Game, s?: Settlement): string {
   const k = g.body;
-  if (g.night) return '「夜は祈りの刻。朝になったら来なされ。」';
   if (k.healedDay === g.clock.day) return '「今日はもう、これ以上はできぬ。休みなされ。」';
   // 騎士でない者の感染も、ここで診てもらう（薬草があれば治る）。
   const hr = Hero.heroOf(g);
@@ -385,6 +386,9 @@ export function priestHeal(g: Game, s?: Settlement): string {
   k.hp = Math.min(k.maxHp, k.hp + amt);
   g.play('heal', k.x, k.y);
   g.addFx({ kind: 'heal', x: k.x, y: k.y, z: 10, life: 1.2 });
+  // 包帯を巻き、薬草を煎じた時は緑の湯気（§40）。
+  if (hr) g.bandaged.set(hr.id, g.clock.day);
+  if (herb) g.addFx({ kind: 'herb', x: k.x, y: k.y, z: 10, life: 1.6 });
   return herb ? `司祭が薬草を煎じ、傷に当てて祈りを唱えた。（体力 +${amt}・薬草 -1）` : `司祭が傷に手を当て、祈りを唱えた。（体力 +${amt}）`;
 }
 

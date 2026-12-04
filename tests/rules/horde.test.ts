@@ -218,7 +218,7 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     throw new Error('見張りの台詞の兆しが出なかった');
   }
 
-  test('夕方の見張りの兆しは、見張りの吹き出しで言う。そばで聞ける時はできごとに出さない（§40）', () => {
+  test('夕方の見張りの兆しは、見張りの吹き出しで言う。そばで聞ける時はできごとに出さない（§41）', () => {
     const { g, w, before } = omenEvening(true);
     expect(w.sayText).toMatch(/夜/);
     expect(g.log.slice(before).some((e) => e.text.includes('見張り'))).toBe(false);

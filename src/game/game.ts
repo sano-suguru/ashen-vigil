@@ -49,7 +49,7 @@ import { TRAITS } from '../world/traits';
 export type Strike = 'cut' | 'pierce' | 'blunt';
 
 export interface Fx {
-  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind';
+  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'herb' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind';
   x: number;
   y: number;
   z: number;
@@ -89,7 +89,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 26;
+export const SAVE_VERSION = 27;
 
 export interface SaveData {
   version: number;
@@ -98,8 +98,8 @@ export interface SaveData {
   rng: number;
   nextId: number;
   props: number[];
-  /** 切り株から生え直した木：[物の番号, 育ち, 姿]。 */
-  regrown: [number, number, number][];
+  /** 生え直した木：[物の番号, 育ち, 姿, 片付けたか（1 なら建物や柵の輪に覆われて隠した若木）]。 */
+  regrown: [number, number, number, number][];
   settlements: Settlement[];
   homeSid: number;
   buildings: Building[];
@@ -285,6 +285,12 @@ export class Game {
   watchServed = new Map<number, { n: number; last: number }>();
   /** 集落ごとの、前の夜に破られた柵の場所（夜番の持ち場に加える）。 */
   watchBreach = new Map<number, { x: number; y: number }>();
+  /** 夜の手当てを受けた夜（住民 ID → 日。一人一晩に一度。§40）。保存しない。 */
+  nightTended = new Map<number, number>();
+  /** 包帯を巻いた日（住民 ID → 日。次の夜明けまで巻いた姿。§40）。保存しない。 */
+  bandaged = new Map<number, number>();
+  /** 夜の聖堂で手当てしている時刻（聖堂の建物 ID → 日×1e4＋秒。窓の灯を強める。§40）。保存しない。 */
+  chapelTend = new Map<number, number>();
   /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。 */
   watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number }>();
   /** 警鐘が鳴っている集落と、駆けつける所・敵がいなくなってからの秒数。 */
@@ -299,11 +305,11 @@ export class Game {
   /** 膨れ屍が破れて広がった瘴気（設計書 §28）。hit は、もう感染の見込みを引いた住民。保存しない。 */
   gas: { x: number; y: number; r: number; t: number; life: number; hit: number[] }[] = [];
   /**
-   * 倒した屍者の跡（骨と崩れた肉。設計書 §40）。見せるだけの物で、保存しない。
+   * 倒した屍者の跡（骨と崩れた肉。設計書 §41）。見せるだけの物で、保存しない。
    * 次の日の clear（その日の時刻）までに片付けられて消える。昨夜どれだけ来たかが、朝の景色で分かる。
    */
   debris: { x: number; y: number; day: number; bone: boolean; clear: number }[] = [];
-  /** 揺れている聖堂の鐘（集落 ID → 鳴り始めてからの秒・打つ数・ひとりでに鳴ったか）。見せるだけの物で、保存しない（設計書 §40）。 */
+  /** 揺れている聖堂の鐘（集落 ID → 鳴り始めてからの秒・打つ数・ひとりでに鳴ったか）。見せるだけの物で、保存しない（設計書 §41）。 */
   bells = new Map<number, { t: number; strikes: number; cold: boolean }>();
   sfx: SfxEvent[] = [];
   /** 画面に出す通知（UI が拾う）。 */
@@ -681,7 +687,7 @@ export class Game {
   private onDawn(): void {
     this.play('bell_dawn');
     Places.swingBell(this, this.home, 2);
-    // 前の日より古い屍者の跡は、もう片付いている（§40）。
+    // 前の日より古い屍者の跡は、もう片付いている（§41）。
     if (this.debris.length) this.debris = this.debris.filter((d) => d.day >= this.clock.day - 1);
     const lost = UndeadSys.endNight(this);
     // 人狼は人へ戻り、その場に倒れて眠る（設計書 §28）。
@@ -834,7 +840,8 @@ export class Game {
       nextId: this.nextId,
       props: this.world.props.map((p) => p.amount),
       // 生え直した木（育ちと姿。切り株から生えたので、世界を作り直した時の姿とは違う）。
-      regrown: this.world.props.flatMap((p, i) => (p.kind === 'tree' && p.grow != null ? [[i, p.grow, p.variant] as [number, number, number]] : [])),
+      // 建物や柵の輪に覆われて片付けた若木（growth.ts が hidden を立てる）は、片付けたまま残す。
+      regrown: this.world.props.flatMap((p, i) => (p.kind === 'tree' && p.grow != null ? [[i, p.grow, p.variant, p.hidden ? 1 : 0] as [number, number, number, number]] : [])),
       settlements: this.settlements,
       homeSid: this.homeSid,
       buildings: this.buildings,
@@ -890,12 +897,13 @@ export class Game {
       p.amount = a;
       if ((p.kind === 'tree') && a <= 0) p.kind = 'stump';
     });
-    for (const [i, grow, variant] of s.regrown) {
+    for (const [i, grow, variant, hidden] of s.regrown) {
       const p = this.world.props[i];
       if (!p) continue;
       p.kind = 'tree';
       p.grow = grow;
       p.variant = variant;
+      if (hidden) p.hidden = true;
     }
     for (const st of s.extraSites) this.world.sites.push(st);
     for (const p of s.extraPiles) this.world.piles.push(p);

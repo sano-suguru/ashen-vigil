@@ -385,7 +385,7 @@ function finishSalvage(g: Game, i: number): void {
   g.addFx({ kind: 'text', x: p.x, y: p.y, z: 20, life: 1.4, text: `鉄 +${take}` });
   g.toasts.push(`${p.kind === 'scrap' ? '錆びた残骸から' : p.kind === 'arms' ? '武具の残骸から' : '瓦礫から'}鉄を掘り出した。（運んでいる物 ${carryText(g)}）`);
   const site = g.world.sites[p.siteId];
-  if (site && g.world.piles.every((q, j) => q.siteId !== p.siteId || g.piles[j] <= 0)) g.addChronicle(`${site.name}の鉄は掘り尽くした。`, 'info'); // 山が消えるので、できごとには出さない（§40）
+  if (site && g.world.piles.every((q, j) => q.siteId !== p.siteId || g.piles[j] <= 0)) g.addChronicle(`${site.name}の鉄は掘り尽くした。`, 'info'); // 山が消えるので、できごとには出さない（§41）
 }
 
 // ---- 壺と木箱（設計書 §10） ----
@@ -669,7 +669,7 @@ export function trampleOutsideFarms(g: Game, st: Settlement, spawned: number): v
     if (!g.rng.chance(0.3)) continue;
     b.growth = Math.max(0, (b.growth ?? 0) - 0.6);
     b.hp = Math.max(1, b.hp - b.maxHp * 0.4);
-    // 踏み荒らした跡を、次の日の終わりまで畑に残す（設計書 §40）。
+    // 踏み荒らした跡を、次の日の終わりまで畑に残す（設計書 §41）。
     b.trampledDay = g.clock.day;
     n++;
   }

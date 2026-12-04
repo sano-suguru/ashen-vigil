@@ -264,7 +264,7 @@ interface Moment {
   text: string;
   /** 起きた時に、少しだけ育つ技。 */
   grow?: [Parameters<typeof practice>[2], number];
-  /** その場にいる人の台詞（主人公のそばにいれば、頭の上で言う。設計書 §40）。 */
+  /** その場にいる人の台詞（主人公のそばにいれば、頭の上で言う。設計書 §41）。 */
   who?: Resident;
   say?: string;
 }

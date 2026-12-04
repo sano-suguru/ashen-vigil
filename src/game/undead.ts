@@ -314,7 +314,7 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   return { budget: Math.floor(base * popF * SIZE_MUL[size] * mul), size };
 }
 
-/** 夕方の兆し。「」で始まる物は見張りの台詞（吹き出しで言う。設計書 §40）、ほかは地の文。 */
+/** 夕方の兆し。「」で始まる物は見張りの台詞（吹き出しで言う。設計書 §41）、ほかは地の文。 */
 const OMEN: Record<RaidSize, string[]> = {
   quiet: ['「今夜の風は凪いでいる。静かな夜になりそうだ」', '墓所の方角が、妙に静まり返っている。'],
   normal: [],
@@ -334,7 +334,7 @@ function omen(g: Game, s: Settlement, text: string, kind: 'info' | 'bad'): void 
   if (!heard) g.report(s, `${where}見張り${w ? w.name : ''}が言う。${text}`, kind);
 }
 
-/** 騒がしい夜の兆し：いちばん近い墓所の方から鴉の群れが飛び立ち、集落の上を渡っていく（設計書 §40）。 */
+/** 騒がしい夜の兆し：いちばん近い墓所の方から鴉の群れが飛び立ち、集落の上を渡っていく（設計書 §41）。 */
 function crowOmen(g: Game, s: Settlement): void {
   const sites = raidSites(g, s);
   const site = sites.sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
@@ -366,7 +366,7 @@ export function beginNight(g: Game): void {
     if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && blind && s.id === g.homeSid) {
       if (size !== 'normal') g.addLog(g.weather === 'fog' ? '霧が濃い。見張りにも、何が来るのか見えない。' : '森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
     } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.homeSid) && (size === 'quiet' || size === 'restless')) {
-      // 誰も触れない鐘が、ゆっくり揺れて低く鳴る（設計書 §40）。
+      // 誰も触れない鐘が、ゆっくり揺れて低く鳴る（設計書 §41）。
       swingBell(g, s, size === 'restless' ? 3 : 1, true);
       const ch = chapelOf(g, s);
       if (ch) g.play('bell_dusk', ch.x, ch.y, 0.45);
@@ -379,7 +379,7 @@ export function beginNight(g: Game): void {
   const age = ageOf(g, home);
   if (age === 4) {
     g.addLog('墓所の土が蠢いている。今夜は骸骨兵も来るだろう。', 'bad');
-    // 近くの墓所の土が盛り上がり、土くれが跳ねる（設計書 §40）。
+    // 近くの墓所の土が盛り上がり、土くれが跳ねる（設計書 §41）。
     for (const st of raidSites(g, home)) {
       if (dist(st.x, st.y, g.body.x, g.body.y) > 1200) continue;
       for (let i = 0; i < 6; i++) {
@@ -392,7 +392,7 @@ export function beginNight(g: Game): void {
   }
   if (age === 6) {
     g.addLog('冷たい風が吹く。死霊が彷徨い出る夜だ。', 'bad');
-    // 青白い風の筋が、主人公のまわりを吹き抜ける（設計書 §40）。
+    // 青白い風の筋が、主人公のまわりを吹き抜ける（設計書 §41）。
     g.addFx({ kind: 'wind', x: g.body.x, y: g.body.y, z: 10, life: 4.5, angle: (home.id * 1.7) % (Math.PI * 2) });
   }
   g.flowDirty = true;
@@ -2246,7 +2246,7 @@ const DEBRIS_KINDS: ReadonlySet<UndeadKind> = new Set(['zombie', 'skeleton', 'ba
 /** 残しておく跡の数の上限（古い物から消える）。 */
 const DEBRIS_CAP = 160;
 
-/** 手で倒した屍者の跡を、地面に残す（主人公の近くだけ。設計書 §40）。翌日の朝のうちに、住民が片付ける。 */
+/** 手で倒した屍者の跡を、地面に残す（主人公の近くだけ。設計書 §41）。翌日の朝のうちに、住民が片付ける。 */
 function leaveDebris(g: Game, u: Undead, byHand: boolean): void {
   if (!byHand || u.rid != null || !DEBRIS_KINDS.has(u.kind) || u.variant === 'ashen') return;
   if (Math.abs(u.x - g.body.x) > 1600 || Math.abs(u.y - g.body.y) > 1200) return;

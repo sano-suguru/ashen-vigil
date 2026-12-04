@@ -454,7 +454,7 @@ export function growRing(g: Game, s: Settlement): void {
     s.gates = makeGates(s.x, s.y, s.ringLv);
     g.world.paintVillage(s.x, s.y, ringR(s) + 30); // 村の土も新しい柵まで
     g.navDirty = true;
-    g.addChronicle(`${where}新しい柵の輪が閉じ、古い柵を取り払った。`, 'good'); // 見た目で分かるので、できごとには出さない（§40）
+    g.addChronicle(`${where}新しい柵の輪が閉じ、古い柵を取り払った。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
     return;
   }
   if (!s.cramped || lv >= RING_RADII.length - 1 || !ringComplete(g, s)) return;
@@ -467,7 +467,7 @@ export function growRing(g: Game, s: Settlement): void {
     if (g.world.waterBlocks(g.world.ground[k]) || (g.world.baseNav[k] !== 0 && g.world.propCell[k] < 0)) return;
   }
   s.ringGrow = lv + 1;
-  g.addChronicle(`${where}柵の内が手狭になった。外に一回り大きな柵を立て始める。`, 'info'); // 見た目で分かるので、できごとには出さない（§40）
+  g.addChronicle(`${where}柵の内が手狭になった。外に一回り大きな柵を立て始める。`, 'info'); // 見た目で分かるので、できごとには出さない（§41）
   markLineFarms(g, s);
 }
 

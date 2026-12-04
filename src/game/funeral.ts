@@ -102,7 +102,7 @@ export function ashStele(g: Game, s: Settlement): Building | undefined {
 }
 
 /** 埋葬か火葬か（司祭の判断）。どちらもできなければ null。 */
-/** 亡骸に塩を撒いた瞬間：白い粒が散り、祈りの音がする（設計書 §40）。塩の輪は描画の側が c.kept を見て描く。 */
+/** 亡骸に塩を撒いた瞬間：白い粒が散り、祈りの音がする（設計書 §41）。塩の輪は描画の側が c.kept を見て描く。 */
 export function saltFx(g: Game, c: Corpse): void {
   for (let i = 0; i < 3; i++) g.addFx({ kind: 'chips', x: c.x, y: c.y, z: 6, life: 0.6, color: 'salt', angle: (i * Math.PI * 2) / 3 });
   g.play('heal', c.x, c.y, 0.3);
@@ -146,7 +146,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   if (kind === 'burial') {
     const gp = freePlot(g, s)!;
     (gp.graves ??= []).push(c.knight ? -1 : c.bones && c.rid < 0 ? -2 : c.rid);
-    // 土を盛る：土くれが跳ね、土埃が上がる。墓標は墓地の絵に立つ（設計書 §40）。
+    // 土を盛る：土くれが跳ね、土埃が上がる。墓標は墓地の絵に立つ（設計書 §41）。
     for (let i = 0; i < 3; i++) g.addFx({ kind: 'chips', x: gp.x + (i - 1) * 6, y: gp.y + 2, z: 1, life: 0.6, color: 'soil', angle: i * 2.1 });
     g.addFx({ kind: 'dust', x: gp.x, y: gp.y + 2, z: 1, life: 1.2 });
     g.play('hoe', gp.x, gp.y, 0.5);
@@ -339,6 +339,11 @@ export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident
     r.treatedDay = undefined;
     g.note(r, `${by ? by.name : '司祭'}が薬草を煎じ、感染を治した。`);
     if (r.id === g.heroRid) Hero.mark(g, 'cured');
+    // 傷に包帯を巻き、薬草の緑の湯気を見せる（§40）。
+    if (g.detailed.has(s.id)) {
+      g.bandaged.set(r.id, g.clock.day);
+      g.addFx({ kind: 'herb', x: r.x, y: r.y, z: 10, life: 1.6 });
+    }
     g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${by ? by.name : '司祭'}が薬草で${r.name}の感染を治した。（薬草 -1）`, 'good');
     return 'cured';
   }

@@ -21,7 +21,7 @@ import { altarUp, FALL_ADD } from './miasma';
 import { townLabel } from '../world/history';
 
 /**
- * 聖堂の鐘が鳴った：鐘楼の鐘が、打つ拍子ごとに左右へ揺れる（設計書 §40）。strikes は打つ数。
+ * 聖堂の鐘が鳴った：鐘楼の鐘が、打つ拍子ごとに左右へ揺れる（設計書 §41）。strikes は打つ数。
  * cold は、引き上げた鐘がひとりでに鳴った時（誰も触れないのに、ゆっくり小さく揺れる）。主人公の近くの集落だけ。
  */
 export function swingBell(g: Game, s: Settlement | undefined, strikes: number, cold = false): void {

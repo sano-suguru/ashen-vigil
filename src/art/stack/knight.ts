@@ -43,6 +43,16 @@ interface Rig {
   sway: number;
 }
 
+/** 深手の騎士（§40）：体を沈め、剣先を地へ垂らし、盾を下げる。 */
+function sagged(off: Off, g: Rig): Rig {
+  return {
+    ...g, bob: g.bob + 1.1,
+    handR: [g.handR[0], g.handR[1] - 0.4, g.handR[2] - 1.6], sword: [-0.15, 0.25, -0.96],
+    // 松明は炎の位置（knFlame）と合わせるため下げない。
+    handL: off === 'torch' ? g.handL : [g.handL[0] - 0.4, g.handL[1] - 0.6, g.handL[2] - 2.2],
+  };
+}
+
 export function rigOf(off: Off, pose: KnPose, f: number): Rig {
   const r: Rig = {
     bob: 0, stride: [0, 0], lift: [0, 0],
@@ -108,15 +118,15 @@ const cache = new Map<string, Model>();
 export interface KnGear { sword: number; armor: number }
 const DEFAULT_GEAR: KnGear = { sword: 1, armor: 0 };
 
-export function knight(off: Off, pose: KnPose, f: number, r = 1, gear: KnGear = DEFAULT_GEAR): Model {
+export function knight(off: Off, pose: KnPose, f: number, r = 1, gear: KnGear = DEFAULT_GEAR, hurt = false): Model {
   const s = Math.max(0, Math.min(2, gear.sword)), a = Math.max(0, Math.min(2, gear.armor));
-  const key = `${off}:${pose}:${f}:${r}:${s}${a}`;
+  const key = `${off}:${pose}:${f}:${r}:${s}${a}${hurt ? 'w' : ''}`;
   let m = cache.get(key);
   if (!m) {
     // 剣の長さはドット絵と同じく段ごとに 2 ずつ（既定の剣 1 で 12）。
     const bl = 10 + s * 2;
     // 倒れ：剣を脚に沿わせ、盾の面を前へ向けた立ち姿を、仰向けに寝かせる（剣が体から突き出さないように）。
-    m = pose === 'down' ? laid(build('shield', { ...rigOf('shield', 'idle', 0), handR: [-4.6, 0.6, 13.5], sword: [0, 0.08, -1], handL: [4.6, 1.8, 15], shieldN: [0.15, 1, 0] }, r, 0, bl), 14) : pose === 'dodge' ? roll(off, r, bl - 4.8) : build(off, rigOf(off, pose, f), r, f, bl);
+    m = pose === 'down' ? laid(build('shield', { ...rigOf('shield', 'idle', 0), handR: [-4.6, 0.6, 13.5], sword: [0, 0.08, -1], handL: [4.6, 1.8, 15], shieldN: [0.15, 1, 0] }, r, 0, bl), 14) : pose === 'dodge' ? roll(off, r, bl - 4.8) : build(off, hurt ? sagged(off, rigOf(off, pose, f)) : rigOf(off, pose, f), r, f, bl);
     if (s !== 1 || a !== 0) m = geared(m, s, a);
     cache.set(key, m);
   }

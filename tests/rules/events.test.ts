@@ -222,7 +222,7 @@ describe('初めての出来事と小さな日常（§26 K3）', () => {
     expect(n).toBeGreaterThan(2);
   });
 
-  test('小さな出来事は、その場にいる家族や見張りが主人公のそばで台詞にする。できごとには出さない（§40）', () => {
+  test('小さな出来事は、その場にいる家族や見張りが主人公のそばで台詞にする。できごとには出さない（§41）', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
