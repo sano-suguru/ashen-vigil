@@ -41,6 +41,62 @@ export type RiverMode = 'normal' | 'flood' | 'frozen';
 /** 焦げた地面に草が戻りきるまでの日数。 */
 export const REGROW_DAYS = 8;
 
+// 穢れの広がりの縁の揺れ（半径に対する割合）。大きなうねりから細かい段まで重ねる。
+const BL_OCT = [[150, 0.36], [62, 0.24], [24, 0.14], [8, 0.06]] as const; // [ノイズの大きさ, 揺れ幅]
+const BL_SPOT = 0.12, BL_HOLE = 0.16; // 縁の外の飛び地のしみ・縁の内の抜けた所の深さ
+const BL_OUT = BL_OCT.reduce((s, o) => s + o[1] / 2, 0) + BL_SPOT;
+const BL_IN = BL_OCT.reduce((s, o) => s + o[1] / 2, 0) + BL_HOLE;
+// 穢れの入らない所（生きている集落の柵の内側）の縁の揺れ。決まった半径より外へだけ、SAFE_OUT まで揺らす（内へは揺らさないので、柵のまわりの畑には今までどおり入らない）。
+const SAFE_OCT = [[120, 0.5], [44, 0.3], [14, 0.2]] as const; // [ノイズの大きさ, 揺れの割合（足して 1）]
+/** 穢れの入らない所の縁が、決まった半径からどこまで外へ揺れるか。 */
+export const SAFE_OUT = 110;
+
+/**
+ * 穢れの入らない所からの、点 (x, y) の距離（ワールド単位。負なら内）。縁は決まった半径から外へだけ、ノイズを重ねて揺らす。
+ * 穢れの縁と同じく、きれいな円の弧で穢れを切らないため。地面（描画）と blightAt の両方がこれを使う。
+ * 重ねたノイズは真ん中寄りの値になりやすく、そのままでは揺れが小さく円に見えるので、0〜1 の全体に引き伸ばす。
+ * 揺れの届く所より十分外では、ノイズを振らずにおおよその値を返す（その時は、30 以上であることだけが確か）。
+ */
+export function safeDepth(x: number, y: number, z: { x: number; y: number; r: number }, seed: number): number {
+  const dx = x - z.x, dy = y - z.y;
+  const d = Math.sqrt(dx * dx + dy * dy) - z.r;
+  if (d <= 0) return d;
+  if (d >= SAFE_OUT + 30) return d - SAFE_OUT;
+  let j = 0;
+  for (let i = 0; i < 3; i++) { const sc = SAFE_OCT[i][0]; j += valueNoise(x / sc, y / sc, seed + 211 + i) * SAFE_OCT[i][1]; }
+  j = Math.min(1, Math.max(0, (j - 0.5) * 2.4 + 0.5));
+  return d - j * SAFE_OUT;
+}
+
+/** 穢れの広がりの縁が、半径の何倍まで外へ揺れるか。地面を焼く時や塊ごとに拾う時は、ここまでを見る。 */
+export const BLIGHT_REACH = 1 + BL_OUT;
+
+/**
+ * 穢れの広がりの、点 (x, y) での深さ（ワールド単位。正なら穢れの内で、おおよそ縁からの距離。負なら外で、縁までのおおよその距離）。
+ * 縁は大きなうねりから細かい段までノイズを重ねて揺らし、縁の外に飛び地のしみ、縁の内に抜けた所を作る。輪郭は千切れて見え、きれいな円にしない。
+ * 地面の穢れた土（描画）と、穢れた地面の上か（blightAt：畑・枯れた木と草むら）の両方がこれを使い、大きな形がずれないようにする。
+ * ただし描画は縁の前後 22 で穢れた土と草地を塊ごとにまぜるので、その幅の中では、穢れた土のしみの上の木が生きていたり、草の島の上の木が枯れていたりする（blightAt は depth > 0 で決める）。
+ * 深さが lo 以下・hi 以上と決まった所で、残りのノイズを振らずに返す（重い繰り返しの中で使うため）。返す値はその時、lo 以下・hi 以上であることだけが確か。
+ */
+export function blightDepth(x: number, y: number, b: { x: number; y: number; r: number }, seed: number, lo: number, hi: number): number {
+  const r = b.r, dx = x - b.x, dy = y - b.y;
+  let d = r - Math.sqrt(dx * dx + dy * dy);
+  let up = BL_OUT * r, down = BL_IN * r; // まだ振っていない揺れで、上へ・下へ動ける幅
+  for (let i = 0; i < 4; i++) {
+    if (d + up <= lo || d - down >= hi) return d;
+    const s = BL_OCT[i][0], a = BL_OCT[i][1] * r;
+    d += (valueNoise(x / s, y / s, seed + 191 + i) - 0.5) * a;
+    up -= a / 2; down -= a / 2;
+  }
+  if (d + up <= lo || d - down >= hi) return d;
+  // 飛び地のしみ：ところどころ、縁の外へ小さな塊が飛ぶ。抜けた所：縁の近くで、黒い地面がところどころ抜ける。
+  // 一つのノイズの高い所をしみ、低い所を抜けた所にする（重さを抑えるため）。
+  const sp = valueNoise(x / 22, y / 22, seed + 195);
+  if (sp > 0.64) d += ((sp - 0.64) / 0.36) * BL_SPOT * r;
+  else if (sp < 0.34) d -= ((0.34 - sp) / 0.34) * BL_HOLE * r;
+  return d;
+}
+
 /** 廃村一つの瓦礫の数と、瓦礫一つの鉄。廃村一つで鉄 30。 */
 export const PILES_PER_RUIN = 10;
 export const IRON_PER_PILE = 3;
@@ -696,10 +752,14 @@ export class World {
 
   /** 穢れた地面の上か（祭壇の周りの黒い地面）。 */
   blightAt(x: number, y: number): boolean {
-    for (const z of this.blightSafe) if (Math.abs(x - z.x) < z.r && dist(x, y, z.x, z.y) < z.r) return false;
+    for (const z of this.blightSafe) {
+      const reach = z.r + SAFE_OUT;
+      if (Math.abs(x - z.x) < reach && Math.abs(y - z.y) < reach && safeDepth(x, y, z, this.seed) < 0) return false;
+    }
     for (const b of this.blights) {
-      if (Math.abs(x - b.x) > b.r || Math.abs(y - b.y) > b.r) continue;
-      if (dist(x, y, b.x, b.y) < b.r * (0.88 + valueNoise(x / 60, y / 60, this.seed + 91) * 0.24)) return true;
+      const reach = b.r * BLIGHT_REACH;
+      if (Math.abs(x - b.x) > reach || Math.abs(y - b.y) > reach) continue;
+      if (blightDepth(x, y, b, this.seed, 0, 0) > 0) return true;
     }
     return false;
   }
