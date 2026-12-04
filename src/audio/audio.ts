@@ -308,21 +308,23 @@ export class AudioEngine {
     this.windGain.connect(this.ambBus);
     wind.start(t);
 
-    // 雨：高域のシャー音＋低いざわめき
-    const rain = this.loopNoise(this.noiseBuf);
+    // 雨：粒の音を重ねて作った雨の輪（makeRain）＋低いざわめき。
+    // 白色ノイズを帯で切っただけだとシャーという雑音に聞こえたので、一粒ずつの音を重ねて「ぱらぱら」の肌理を出す。
+    const rain = this.loopNoise(this.makeRain(6));
     const rainHp = ctx.createBiquadFilter();
     rainHp.type = 'highpass';
-    rainHp.frequency.value = 1800;
+    rainHp.frequency.value = 600;
     const rainLp = ctx.createBiquadFilter();
     rainLp.type = 'lowpass';
-    rainLp.frequency.value = 7500;
+    rainLp.frequency.value = 8500;
+    rainLp.Q.value = 0.5;
     this.rainGain = ctx.createGain();
     this.rainGain.gain.value = 0;
     rain.connect(rainHp);
     rainHp.connect(rainLp);
     rainLp.connect(this.rainGain);
     this.rainGain.connect(this.ambBus);
-    rain.start(t, 0.7);
+    rain.start(t);
     const rainLow = this.loopNoise(this.brownBuf);
     const rainLowLp = ctx.createBiquadFilter();
     rainLowLp.type = 'lowpass';
@@ -413,6 +415,78 @@ export class AudioEngine {
     return src;
   }
 
+  /**
+   * 雨の輪（ステレオ、seconds 秒で継ぎ目なく巡る）。
+   *   柔らかい桃色ノイズの床（遠くの雨の面）＋細かい粒（高く短い、たくさん）＋近くの粒（低めで少し長い、まばら）。
+   *   粒の強さは「小さいものほど多い」偏りにし、左右で別々に落とす。
+   */
+  private makeRain(seconds: number): AudioBuffer {
+    const ctx = this.ctx!;
+    const sr = ctx.sampleRate;
+    const len = Math.floor(sr * seconds);
+    const fade = Math.floor(sr * 0.25);
+    const buf = ctx.createBuffer(2, len, sr);
+    const tmp = new Float32Array(len + fade);
+    for (let ch = 0; ch < 2; ch++) {
+      // 床：桃色ノイズ（Kellet の近似）。最後の fade 分を頭に重ねて継ぎ目を消す。
+      tmp.fill(0);
+      let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
+      for (let i = 0; i < tmp.length; i++) {
+        const w = Math.random() * 2 - 1;
+        b0 = 0.99886 * b0 + w * 0.0555179;
+        b1 = 0.99332 * b1 + w * 0.0750759;
+        b2 = 0.969 * b2 + w * 0.153852;
+        b3 = 0.8665 * b3 + w * 0.3104856;
+        b4 = 0.55 * b4 + w * 0.5329522;
+        b5 = -0.7616 * b5 - w * 0.016898;
+        tmp[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.03;
+        b6 = w * 0.115926;
+      }
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] = tmp[i];
+      for (let i = 0; i < fade; i++) {
+        const k = i / fade;
+        d[i] = tmp[len + i] * (1 - k) + d[i] * k;
+      }
+      // 粒：減衰する短い正弦。輪の終わりをはみ出した分は頭へ回す。
+      const drop = (f0: number, tau: number, amp: number, rise: number): void => {
+        const at = Math.floor(Math.random() * len);
+        const n = Math.floor(tau * sr * 5);
+        const atk = Math.max(1, Math.floor(sr * 0.0003));
+        let ph = Math.random() * Math.PI * 2;
+        for (let j = 0; j < n; j++) {
+          const tt = j / sr;
+          const env = Math.exp(-tt / tau) * (j < atk ? j / atk : 1);
+          // 水の粒は鳴りながら少し上ずる。
+          ph += (2 * Math.PI * f0 * (1 + rise * (1 - Math.exp(-tt / tau)))) / sr;
+          d[(at + j) % len] += amp * env * Math.sin(ph);
+        }
+      };
+      const fine = Math.floor(seconds * 1100);
+      for (let i = 0; i < fine; i++) {
+        const u = Math.random();
+        drop(Math.exp(rand(Math.log(2400), Math.log(7000))), rand(0.0012, 0.0035), 0.2 * u * u * u, rand(0, 0.15));
+      }
+      const near = Math.floor(seconds * 22);
+      for (let i = 0; i < near; i++) {
+        const u = Math.random();
+        drop(Math.exp(rand(Math.log(900), Math.log(3200))), rand(0.004, 0.011), (0.12 + 0.45 * u * u), rand(0.1, 0.45));
+      }
+    }
+    // 以前の帯で切った白色ノイズと同じくらいの強さにそろえる（設計書 §37「雨音の強さ」の釣り合いを崩さない）。
+    let sum = 0;
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) sum += d[i] * d[i];
+    }
+    const k = 0.42 / Math.sqrt(sum / (2 * len));
+    for (let ch = 0; ch < 2; ch++) {
+      const d = buf.getChannelData(ch);
+      for (let i = 0; i < len; i++) d[i] *= k;
+    }
+    return buf;
+  }
+
   private makeImpulse(seconds: number, decay: number): AudioBuffer {
     const ctx = this.ctx!;
     const sr = ctx.sampleRate;
@@ -485,7 +559,8 @@ export class AudioEngine {
 
       // 雨音は背景で一番大きいが、仕事や戦いの音を埋めない強さに（設計書 §37「雨音の強さ」）。
       const rainAmt = storm ? 1 : rain ? 0.6 : 0;
-      this.rainGain!.gain.setTargetAtTime(rainAmt * 0.045, t, 1.5);
+      // 風が強まると雨脚も少し強まり、音の面がゆっくり揺れる。
+      this.rainGain!.gain.setTargetAtTime(rainAmt * 0.045 * (0.85 + 0.3 * g), t, 1.5);
       this.rainLowGain!.gain.setTargetAtTime(rainAmt * 0.05, t, 1.5);
 
       // 重いうねりは夜に全面に出て、夕暮れはかすかに始まるだけ。昼・夜明けには鳴らさない。30 秒ほどかけて出入りする。
