@@ -284,6 +284,28 @@ describe('刈り入れの姿', () => {
   });
 });
 
+describe('畑で向く向き', () => {
+  test('畑仕事の間は、歩いてきた向きによらず、畝に沿って畑の真ん中の側を向く', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const farm = g.bOf(s).find((o) => o.type === 'farm' && o.progress >= 1)!;
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
+    r.job = 'farmer'; r.inside = null;
+    const ca = Math.cos(farm.rot), sa = Math.sin(farm.rot);
+    for (const [off, came] of [[-8, Math.PI / 2], [8, -Math.PI / 2], [-8, 0], [8, Math.PI]] as [number, number][]) {
+      farm.growth = 0.3;
+      r.x = farm.x + ca * off; r.y = farm.y + sa * off; r.heading = came;
+      r.task = { kind: 'farm', phase: 1, t: 0, targetId: farm.id, x: r.x, y: r.y };
+      g.update(1 / 30, null);
+      const hx = Math.cos(r.heading), hy = Math.sin(r.heading);
+      // 畝の向きにそろい（横へのずれがない）、畑の真ん中の側を向く。
+      expect(Math.abs(hx * sa - hy * ca), `${off}`).toBeLessThan(1e-6);
+      expect((hx * ca + hy * sa) * Math.sign(-off), `${off}`).toBeGreaterThan(0.99);
+    }
+  });
+});
+
 describe('攻撃の姿', () => {
   const at = (attackT: number, strikeT?: number) => ({ attackT, strikeT } as Resident);
   test('地面：溜め → 打つ → 当てた後に振り抜く → 戻る → 攻撃でない', () => {
