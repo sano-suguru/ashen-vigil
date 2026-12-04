@@ -150,13 +150,16 @@ export interface SiteLore {
   boss: string;
 }
 
+/** 世界を作る段（起動の画面が語りに使う。World.build が、この順に返す）。 */
+export type WorldStage = 'land' | 'rivers' | 'biomes' | 'settle' | 'history' | 'roads' | 'things' | 'dead';
+
 export class World {
   readonly seed: number;
-  readonly traits: TraitId[];
-  readonly mods: WorldMods;
-  readonly terrain: Terrain;
-  readonly history: History;
-  readonly lore: LoreRecord[];
+  readonly traits!: TraitId[];
+  readonly mods!: WorldMods;
+  readonly terrain!: Terrain;
+  readonly history!: History;
+  readonly lore!: LoreRecord[];
   /** 場所 ID → 言い伝え。 */
   readonly siteLore = new Map<number, SiteLore>();
   readonly ground: Uint8Array;
@@ -176,16 +179,16 @@ export class World {
   /** 最初からある集落の位置（0 番がプレイヤーの集落）。 */
   readonly starts: { x: number; y: number; biome: Biome }[] = [];
   /** プレイヤーが最初に主人公の集落の位置（祭壇の強さの基準。設計書 §7）。 */
-  readonly vx: number;
-  readonly vy: number;
+  readonly vx!: number;
+  readonly vy!: number;
   readonly rivers: River[] = [];
   /** 崩れた大橋の、浄化すると渡れる所。 */
   brokenBridge: { x0: number; x1: number; y: number; siteId: number } | null = null;
   /** 生成した時点の物・場所・瓦礫の数（それより後ろは集落の陥落などで増えた物）。 */
-  readonly genPropCount: number;
-  readonly genSiteCount: number;
-  readonly genPileCount: number;
-  readonly genCacheCount: number;
+  readonly genPropCount!: number;
+  readonly genSiteCount!: number;
+  readonly genPileCount!: number;
+  readonly genCacheCount!: number;
   /** 地形と物から決まる通行状態（建物を除く）。 */
   readonly baseNav: Uint8Array;
   /** 建物を含めた通行状態。 */
@@ -218,33 +221,51 @@ export class World {
   /** 浄化で直した崩れた大橋の格子（再び穢れたら元に戻す）。 */
   private bridgeCells: number[] = [];
 
-  constructor(seed: number) {
+  /**
+   * 種から世界を作る。`stepwise` の時は作らずに返すので、`build()` を最後まで回して作る
+   * （起動の画面が、段ごとに語りを描き直しながら作るため。作る物と順は同じ）。
+   */
+  constructor(seed: number, stepwise = false) {
     this.seed = seed;
-    const rng = new Rng(seed);
     this.ground = new Uint8Array(GRID_W * GRID_H);
     this.baseNav = new Uint8Array(GRID_W * GRID_H);
     this.nav = new Uint8Array(GRID_W * GRID_H);
     this.navOwner = new Int32Array(GRID_W * GRID_H).fill(-1);
     this.propCell = new Int32Array(GRID_W * GRID_H).fill(-1);
+    if (!stepwise) for (const _ of this.build()) { /* 一気に作る */ }
+  }
 
+  /**
+   * 世界を原因から結果の順に作る。次の段に入る前に、その段の名を返す（起動の画面の語り）。
+   * 作り終える前の世界は使わない。読み取り専用の値は、ここで一度だけ書く。
+   */
+  *build(): Generator<WorldStage> {
+    const self = this as { -readonly [K in keyof World]: World[K] };
+    const seed = this.seed;
+    const rng = new Rng(seed);
     // 1. 世界の性格。
-    this.traits = rollTraits(new Rng(seed ^ 0x7a1c3));
-    this.mods = modsOf(this.traits);
+    yield 'land';
+    self.traits = rollTraits(new Rng(seed ^ 0x7a1c3));
+    self.mods = modsOf(this.traits);
     // 2. 高さ → 川 → 湿り気 → 土地の種類。
-    this.terrain = new Terrain(seed, this.mods);
+    self.terrain = new Terrain(seed, this.mods);
+    yield 'rivers';
     this.genRivers(rng);
+    yield 'biomes';
     this.terrain.classify((x, y) => this.riverDistForMoisture(x, y));
     // 3. 最初の集落。
+    yield 'settle';
     const home = this.pickHome(rng);
-    this.vx = home.x;
-    this.vy = home.y;
+    self.vx = home.x;
+    self.vy = home.y;
     this.starts.push(home);
     this.genStarts(rng);
     // 4. 始まる前の歴史と、そこから生まれた場所。
-    this.history = this.genHistory(new Rng(seed ^ 0x51ab7));
+    yield 'history';
+    self.history = this.genHistory(new Rng(seed ^ 0x51ab7));
     // 5. 特別な場所。
     this.genSpecials(new Rng(seed ^ 0x3e9d1));
-    this.lore = loreRecords(this.history);
+    self.lore = loreRecords(this.history);
     for (const s of this.sites) {
       const l = this.loreOf(s);
       if (!l || s.kind !== 'special') continue;
@@ -255,10 +276,12 @@ export class World {
       if (l) this.lore.push({ id: `after:${s.id}`, title: `${s.name}（浄化の後）`, text: l.after });
     }
     // 6. 道・地面・物。
+    yield 'roads';
     this.roads = this.genRoads(rng);
     // 町の跡の骨組み（道が入ってくる向きから通りを引く）。ほかの生成に影響しないよう、別のくじで。
     this.planTowns(new Rng(seed ^ 0x40b3a1));
     this.paintGround(this.roads);
+    yield 'things';
     this.genProps(rng, this.roads);
     this.genPiles(new Rng(seed ^ 0x77e15a));
     // 壺と木箱。ほかの生成に影響しないよう、別のくじで。
@@ -266,15 +289,16 @@ export class World {
     // 場面。ほかの生成に影響しないよう、別のくじで。
     this.genScenes(new Rng(seed ^ 0x5ce4e5));
     // 7. 行方知れずの騎士の結末と、最期の野営地（設計書 §19）。ほかの生成に影響しないよう、別のくじで。
+    yield 'dead';
     this.genMissingEnd(new Rng(seed ^ 0x6d15c4));
     this.lore.push(...missingLore(this.history));
     const mrec = this.lore.find((r) => r.id === 'missing');
     if (mrec && this.camp) mrec.text += `${this.history.originName}へ向かう道の半ばで、野営の火を見たという者がいる。夜になると、その辺りを鎧の音が歩くとも。`;
     else if (mrec && this.history.knights.some((k) => k.end === 'origin')) mrec.text += `${this.history.originName}の穢れが、ある夜を境に少しだけ弱まったという。`;
-    this.genPropCount = this.props.length;
-    this.genSiteCount = this.sites.length;
-    this.genPileCount = this.piles.length;
-    this.genCacheCount = this.caches.length;
+    self.genPropCount = this.props.length;
+    self.genSiteCount = this.sites.length;
+    self.genPileCount = this.piles.length;
+    self.genCacheCount = this.caches.length;
     this.rebuildBaseNav();
   }
 

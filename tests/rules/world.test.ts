@@ -7,6 +7,7 @@ import { WORLD_W, WORLD_H, GRID_W, GRID_H } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
 import { newGame, run, teleport, fencedOf, campOf, knightOf } from '../helpers/game';
 import { townLabel } from '../../src/world/history';
+import { World } from '../../src/world/world';
 
 describe('世界のはじまり', () => {
   test('地図は 6144×3072', () => {
@@ -40,6 +41,37 @@ describe('世界のはじまり', () => {
     expect(g.settlements.every((s) => !!s.kind)).toBe(true);
     expect(new Set(g.settlements.map((s) => s.name)).size).toBe(g.settlements.length);
     expect(g.home.name).toBe(townLabel(g.world.history.towns.find((t) => t.home)!));
+  });
+});
+
+describe('起動の画面のための、段ごとの生成（§9）', () => {
+  test('段ごとに作っても、一気に作った世界と同じになり、段は §17 の順に返る', () => {
+    const whole = new World(11);
+    const step = new World(11, true);
+    const stages = [...step.build()];
+    expect(stages).toEqual(['land', 'rivers', 'biomes', 'settle', 'history', 'roads', 'things', 'dead']);
+    expect(step.traits).toEqual(whole.traits);
+    expect(step.starts).toEqual(whole.starts);
+    expect(step.history.towns.map((t) => t.name)).toEqual(whole.history.towns.map((t) => t.name));
+    expect(step.props.length).toBe(whole.props.length);
+    expect(step.sites.map((x) => x.name)).toEqual(whole.sites.map((x) => x.name));
+    expect(step.ground).toEqual(whole.ground);
+    expect(step.baseNav).toEqual(whole.baseNav);
+  });
+
+  test('見える地面を前もって焼くと、最初のコマで新しく焼く塊はない', () => {
+    const g = newGame();
+    const ground = new Ground(g.world);
+    const k = g.body;
+    const view = { x0: k.x - 700, y0: k.y - 450, x1: k.x + 700, y1: k.y + 450 };
+    const steps = [...ground.warm(view)];
+    expect(steps.length).toBeGreaterThan(0);
+    expect(steps.at(-1)).toEqual({ done: steps.length, total: steps.length });
+    const baked = ground.baked;
+    const noop = { setTransform() {}, drawImage() {}, imageSmoothingEnabled: false } as unknown as CanvasRenderingContext2D;
+    ground.draw(noop, [1, 0, 0, 1, 0, 0], view);
+    // 先の塊を一つ前もって焼く（PREFETCH_PER_FRAME）ほかは、焼かない。
+    expect(ground.baked - baked).toBeLessThanOrEqual(1);
   });
 });
 

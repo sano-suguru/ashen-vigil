@@ -1,4 +1,4 @@
-// 入口。ゲームの組み立てと、毎フレームの進行。
+// ゲームの本体：組み立てと、毎フレームの進行。入口の src/loading.ts が、起動の画面を出してから読む。
 import './style.css';
 import { Game, loadSave } from './game/game';
 import { Renderer } from './render/renderer';
@@ -26,15 +26,14 @@ import * as Review from './game/review';
 import * as Flow from './game/flow';
 import * as Events from './game/events';
 import * as Werewolf from './game/werewolf';
+import { World, type WorldStage } from './world/world';
+import * as Loading from './loading';
+import { LoadMap, LAYERS, BEAT, type MapLayer } from './ui/loadmap';
 
 const app = document.getElementById('app')!;
 const canvas = document.createElement('canvas');
 canvas.className = 'view';
 app.appendChild(canvas);
-const loading = document.createElement('div');
-loading.className = 'loading';
-loading.textContent = '世界を起こしている……';
-app.appendChild(loading);
 
 const renderer = new Renderer(canvas);
 const ui = new UI(app);
@@ -182,10 +181,10 @@ function newSeed(): number {
 }
 
 /** 生まれのくじを引いて、新しい世界を作る。初めて遊ぶ人の最初の一生は、穏やかな生まれだけ（設計書 §26 A）。 */
-function newGame(seed: number): Game {
+function newGame(seed: number, world?: World): Game {
   let first = true;
   try { first = localStorage.getItem(LIVED_KEY) !== '1'; localStorage.setItem(LIVED_KEY, '1'); } catch { /* なし */ }
-  return new Game(seed, undefined, { birth: 'lottery', first });
+  return new Game(seed, undefined, { birth: 'lottery', first }, world);
 }
 const LIVED_KEY = 'lychgate-lived';
 
@@ -197,28 +196,122 @@ function lifeBanner(g: Game): void {
   g.play('bell_dawn');
 }
 
-function boot(): void {
+/**
+ * 起動の画面の進み具合：その段に入る時の割合。段ごとにかかる時を測って割り振った
+ * （世界を作るのが 6 割、最初のコマに見える地面を焼くのが 3 割ほど、残りが最初のコマ）。
+ */
+const PROGRESS: Record<WorldStage | 'people' | 'light' | 'lamp', number> = {
+  land: 0.04, rivers: 0.1, biomes: 0.12, settle: 0.22, history: 0.28, roads: 0.34, things: 0.46, dead: 0.56, people: 0.6, light: 0.68, lamp: 0.94,
+};
+/** 地図の層と一緒に出す語り（世界を作る段の順。§17 の「原因から結果」）。 */
+const NARRATION: Record<MapLayer, string> = {
+  land: '大地が盛り上がり、谷が刻まれる……',
+  rivers: '川が、低い所をたどって流れる……',
+  biomes: '森と沼と荒野が、それぞれの地を得る……',
+  settle: '生き残りたちが、聖堂のまわりに身を寄せる……',
+  history: '町が興り、やがて滅ぶ……',
+  roads: '人の行き来が、道を踏み固める……',
+};
+/** 地図が灰に沈む時の、最後の一行（残る）。 */
+const LAST_LINE = '聖堂に、灯がともる……';
+/** 保存から続ける時の語り（世界はもう知っているので、一行だけ）。 */
+const RESUME_LINE = '眠っていた世界を、ふたたび起こす……';
+/** 灰に沈み始めてから閉じるまで（窓が寄り、灯が残るのを見せ切る）。 */
+const SINK_HOLD = 1000;
+
+/**
+ * 世界を作り、最初のコマに見える地面を焼く。段ごとに進み具合を描き直す（画面が固まって見えないように）。
+ * 地図の層と語りは、出来た時に用意し、拍（BEAT）ごとに一つずつ現れるよう遅れを付ける。作るのが速くても見せ場は拍の分だけ見せ、
+ * 遅ければ出来た順にすぐ出す。返すのは、作った Game と、起動の画面を閉じてよい時刻。
+ * 作る物と順は、一気に作る時と同じ（同じ種なら同じ世界）。
+ */
+/** カメラが映す所。倒れている間は聖堂を映す（起動の画面で前もって焼く範囲も、これに合わせる）。 */
+function follow(g: Game): { x: number; y: number } {
+  const k = g.body, ch = g.chapel;
+  return k.dead && k.action !== 'down' && ch ? ch : k;
+}
+
+async function build(seed: number, resume: boolean, make: (world: World) => Game): Promise<{ game: Game; closeAt: number }> {
+  const step = async (key: keyof typeof PROGRESS) => {
+    Loading.progress(PROGRESS[key]);
+    await Loading.paint();
+  };
+  if (resume) Loading.say(RESUME_LINE, 0, true);
+  const world = new World(seed, true);
+  const host = document.querySelector<HTMLElement>('.loading-map');
+  const map = host ? new LoadMap(host) : null;
+  // 次の拍の時刻（前の拍から BEAT 空ける。遅れて出来た物は、出来た時にすぐ出す）。
+  let lastBeat = -Infinity;
+  const beat = () => {
+    const now = performance.now(), at = Math.max(now, lastBeat + BEAT);
+    lastBeat = at;
+    return at - now;
+  };
+  let prev: WorldStage | null = null;
+  const show = (done: WorldStage | null) => {
+    if (!done || !(LAYERS as readonly string[]).includes(done)) return;
+    const layer = done as MapLayer, delay = beat();
+    map?.layer(world, layer, delay);
+    if (!resume) Loading.say(NARRATION[layer], delay);
+  };
+  for (const stage of world.build()) {
+    show(prev);
+    prev = stage;
+    await step(stage);
+  }
+  show(prev);
+  await step('people');
+  const g = make(world);
+  renderer.setWorld(g);
+  const at = follow(g);
+  renderer.cam.x = at.x;
+  renderer.cam.y = at.y;
+  // 地図は灰に沈み、主人公が始まる所の灯だけが残る。
+  const sinkDelay = beat();
+  map?.sink(at.x, at.y, sinkDelay);
+  if (!resume) Loading.say(LAST_LINE, sinkDelay, true);
+  const closeAt = performance.now() + sinkDelay + SINK_HOLD;
+  await step('light');
+  // 地面の塊は一つずつ焼き、50ms ほどたまるごとに画面を描き直す。
+  const from = PROGRESS.light, to = PROGRESS.lamp;
+  let t = performance.now();
+  for (const { done, total } of renderer.warm()) {
+    if (performance.now() - t < 50) continue;
+    Loading.progress(from + (to - from) * (done / total));
+    await Loading.paint();
+    t = performance.now();
+  }
+  await step('lamp');
+  return { game: g, closeAt };
+}
+
+/** 起動の画面を閉じてよい時刻（build が決める）。 */
+let closeAt = 0;
+
+async function boot(): Promise<void> {
   // 開発時だけ：?seed=N で、その種の新しい世界を開く（並べる試しの道具が使う）。
   const devSeed = import.meta.env.DEV ? new URLSearchParams(location.search).get('seed') : null;
-  const loaded = devSeed != null ? { save: null, discarded: false } : loadSave();
-  const save = loaded.save;
   if (devSeed != null) {
     const b = new URLSearchParams(location.search).get('birth');
     game = new Game(Number(devSeed), undefined, b ? { birth: b as never } : {});
     renderer.setWorld(game);
-    loading.remove();
+    Loading.dismiss();
     started = true;
     return;
   }
-  game = save ? new Game(save.seed, save) : newGame(newSeed());
-  renderer.setWorld(game);
-  loading.remove();
+  const loaded = loadSave();
+  const save = loaded.save;
+  const seed = save ? save.seed : newSeed();
+  const built = await build(seed, !!save, (world) => (save ? new Game(seed, save, {}, world) : newGame(seed, world)));
+  game = built.game;
+  closeAt = built.closeAt;
   if (save) {
     started = true;
     game.banner = { text: `${game.clock.day}日目`, sub: '鐘の音が、ふたたび一日を告げる。', t: 0 };
   } else {
     // 版の違う保存は捨てた（§29：開発中は古い保存との互換を持たない）。
-    if (loaded.discarded) ui.toast('世界の作りが変わったので、新しい世界から始める。');
+    // 知らせは起動の画面が閉じてから出す（覆いの下で時間が過ぎないように）。
+    if (loaded.discarded) void Loading.closed.then(() => ui.toast('世界の作りが変わったので、新しい世界から始める。'));
     ui.worldIntro = worldIntro(game);
     ui.howto(true, () => ui.birth(game, () => {
       started = true;
@@ -379,7 +472,8 @@ function frame(dt: number): void {
     audio.updateMusic(musicState());
     return;
   }
-  const paused = ui.blocking || document.hidden;
+  // 起動の画面が覆っている間（続きから始めて、薄れ終えるまで）は、時を進めない（操作できないまま襲われないように）。
+  const paused = ui.blocking || document.hidden || Loading.isOpen();
 
   if (!paused) {
     if (input.wasPressed('KeyQ')) renderer.cam.rotate(1);
@@ -440,9 +534,7 @@ function frame(dt: number): void {
 
   // カメラ。倒れている間は聖堂を映す。
   const k = game.body;
-  const ch = game.chapel;
-  const fx = k.dead && k.action !== 'down' && ch ? ch.x : k.x;
-  const fy = k.dead && k.action !== 'down' && ch ? ch.y : k.y;
+  const { x: fx, y: fy } = follow(game);
   if (lapse) {
     // 早送りの間は、亡くなった人の集落を引きの絵で（寄せ具合も、ゆっくり引いていく）。
     const cam = renderer.cam;
@@ -578,7 +670,19 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveN
 
 // フォントの読み込みを少し待ってから世界を作る（重い処理の前に文字を出すため）。
 // ドットのフォントを読み込んでから世界を作る（画面内の文字にも使うため）。
-Promise.all([document.fonts.load('28px Shinonome'), document.fonts.load('16px Misaki')]).catch(() => undefined).then(() => {
-  boot();
-  requestAnimationFrame((t) => { last = t; loop(t); });
-});
+// 最初のコマ（見える物の絵を焼くので重い）は起動の画面の下で描き、描き終えてから起動の画面を消す。
+Promise.all([document.fonts.load('28px Shinonome'), document.fonts.load('16px Misaki')]).catch(() => undefined)
+  .then(() => boot())
+  .then(() => requestAnimationFrame((t) => {
+    try {
+      last = t;
+      loop(t);
+      // 閉じる時は、題名と添え書きが遊び方の画面の題名の所へ動いて重なる（続きからの時は、全体が薄れる）。
+      Loading.finish(closeAt, { logo: document.querySelector<HTMLElement>('.howto .logo'), sub: document.querySelector<HTMLElement>('.howto .subtitle') });
+    } catch (e) {
+      // 最初のコマで落ちた時も、起動の画面のまま黙って止まらず、そう伝える。
+      Loading.fail();
+      throw e;
+    }
+  }))
+  .catch((e: unknown) => { Loading.fail(); throw e; });

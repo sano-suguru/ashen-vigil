@@ -282,6 +282,20 @@ export class Ground {
     return e.c;
   }
 
+  /** 起動の画面で、見える範囲の塊を前もって焼く。一つ焼くたびに、焼いた数と全部の数を返す（最初のコマが重くならないように）。 */
+  *warm(view: { x0: number; y0: number; x1: number; y1: number }): Generator<{ done: number; total: number }> {
+    this.takeDirty();
+    const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
+    const cy0 = Math.max(0, Math.floor(view.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(view.y1 / CHUNK));
+    const total = (cx1 - cx0 + 1) * (cy1 - cy0 + 1);
+    let done = 0;
+    for (let cy = cy0; cy <= cy1; cy++)
+      for (let cx = cx0; cx <= cx1; cx++) {
+        this.get(cx, cy);
+        yield { done: ++done, total };
+      }
+  }
+
   /** 使っていない塊を捨てる。 */
   private evict(): void {
     if (this.chunks.size <= KEEP) return;
