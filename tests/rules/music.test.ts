@@ -4,9 +4,7 @@ import { Rng } from '../../src/core/rng';
 import { DUSK_LEAD, planDay } from '../../src/audio/music';
 import { DAY_LEN, NIGHT_LEN } from '../../src/game/constants';
 import { Game } from '../../src/game/game';
-import type { Resident, Settlement } from '../../src/game/types';
 import * as Hero from '../../src/game/hero';
-import * as Funeral from '../../src/game/funeral';
 import * as Flow from '../../src/game/flow';
 import * as Birth from '../../src/game/birth';
 import { noRaids } from '../helpers/game';
@@ -90,16 +88,7 @@ function family() {
   return { g, r, sp, kid, stranger, s };
 }
 
-/** 亡くなった人を、主人公のいる集落で弔う。 */
-function bury(g: Game, s: Settlement, o: Resident): void {
-  o.alive = false;
-  const c = Funeral.addCorpse(g, o, false);
-  Funeral.ensureGraveplot(g, s);
-  g.detailed.add(s.id);
-  g.music.length = 0;
-  expect(Funeral.finishRite(g, s, c, null)).toBe(true);
-}
-
+// つながりのある人の弔いで哀歌が鳴ることは、弔いの確かめ（funeral.test.ts）にある。
 describe('人生の出来事の音楽（§35）', () => {
   test('つながりのある人：家族（連れ合い・子・親・孫・兄弟姉妹）だけ', () => {
     const { g, r, sp, kid, stranger, s } = family();
@@ -121,14 +110,6 @@ describe('人生の出来事の音楽（§35）', () => {
     sib.parents = [parent.id, null];
     expect(Hero.tiedToHero(g, sib)).toBe(true);
     expect(Hero.tiedToHero(g, parent)).toBe(true);
-  });
-
-  test('つながりのある人の弔いにだけ哀歌が鳴る。ふつうの住民には鳴らさない', () => {
-    const { g, kid, stranger, s } = family();
-    bury(g, s, stranger);
-    expect(g.music).toEqual([]);
-    bury(g, s, kid);
-    expect(g.music).toEqual(['lament']);
   });
 
   test('主人公の死で主題が止まり、続ける人として始まる時に継ぐ人の主題が鳴る', () => {

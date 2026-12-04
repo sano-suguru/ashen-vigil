@@ -252,9 +252,10 @@ export class Music {
       for (const e of this.events) e.done = e.t < s.t - 1;
     }
     if (!on || !this.loaded) {
-      // 黙っている間に来た出来事は捨てる（戻った時にまとめて鳴らさない）。
+      // 黙っている間に来た時刻の出来事は捨てる（戻った時にまとめて鳴らさない）。人生の出来事は、
+      // 画面を隠していた間も待たせておく（題字に戻った時だけ捨てる）。
       for (const e of this.events) if (e.t <= s.t) e.done = true;
-      this.pending = [];
+      if (!s.started) this.pending = [];
       this.wasOn = false;
       return;
     }
@@ -305,10 +306,10 @@ export class Music {
     return x + 20;
   }
 
-  /** 継ぐ人として始まる時：新しい主題の一節（ハープ、続いてリコーダーが低く応える）。 */
+  /** 継ぐ人として始まる時：新しい主題の一節（ハープ、続いてリコーダーが五度下で応える。録音した音域 C4 より下に出ない）。 */
   private heir(t: number): number {
     this.phrase('harp', t, HEIR, 0.6);
-    return this.phrase('recorder', t + BEAT * 8.5, HEIR.map(([m, b]): Note => [m === null ? null : m - 12, b]), 0.5) + 10;
+    return this.phrase('recorder', t + BEAT * 8.5, HEIR.map(([m, b]): Note => [m === null ? null : m - 7, b]), 0.5) + 10;
   }
 
   /** 弔いの鐘（部分音を重ねた低い鐘）。 */
