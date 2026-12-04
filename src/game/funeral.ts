@@ -375,7 +375,11 @@ export function updateBlight(g: Game, _step = false): void {
   // 生きている集落の柵の内側には、穢れは入らない（聖堂の灯が退ける）。
   const safe = g.settlements.filter((s) => !s.fallen).map((s) => ({ x: s.x, y: s.y, r: RING_R + 40 }));
   if (JSON.stringify(safe) !== JSON.stringify(w.blightSafe)) {
-    for (const z of [...safe, ...w.blightSafe]) w.dirty(z.x, z.y, z.r + SAFE_OUT); // 縁は SAFE_OUT まで外へ揺れる
+    // 変わった所だけ焼き直す（縁は SAFE_OUT まで外へ揺れるので範囲が広く、変わらない集落まで焼き直すと重い）。
+    const key = (z: { x: number; y: number; r: number }) => `${z.x},${z.y},${z.r}`;
+    const now = new Set(safe.map(key)), was = new Set(w.blightSafe.map(key));
+    for (const z of safe) if (!was.has(key(z))) w.dirty(z.x, z.y, z.r + SAFE_OUT);
+    for (const z of w.blightSafe) if (!now.has(key(z))) w.dirty(z.x, z.y, z.r + SAFE_OUT);
     w.blightSafe = safe;
   }
   for (const s of w.sites) {

@@ -752,7 +752,10 @@ export class World {
 
   /** 穢れた地面の上か（祭壇の周りの黒い地面）。 */
   blightAt(x: number, y: number): boolean {
-    for (const z of this.blightSafe) if (Math.abs(x - z.x) < z.r + SAFE_OUT && safeDepth(x, y, z, this.seed) < 0) return false;
+    for (const z of this.blightSafe) {
+      const reach = z.r + SAFE_OUT;
+      if (Math.abs(x - z.x) < reach && Math.abs(y - z.y) < reach && safeDepth(x, y, z, this.seed) < 0) return false;
+    }
     for (const b of this.blights) {
       const reach = b.r * BLIGHT_REACH;
       if (Math.abs(x - b.x) > reach || Math.abs(y - b.y) > reach) continue;
