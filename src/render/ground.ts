@@ -28,9 +28,12 @@ const TUFT_F = [1, 1.18, 1.36];
  * でたらめなむらではなく、形のある小さな物を、格子ごとに一つまで置いて描く：草の房（葉の筋と根元の影）、小石（明るい上の縁・暗い下の縁・下に落ちる影）。
  */
 function microShape(g: number, x: number, y: number, seed: number): number {
-  const td = TUFT_DENSITY[g];
+  let td = TUFT_DENSITY[g];
   if (td) {
     const ci = Math.floor(x / 6), cj = Math.floor(y / 6);
+    // 古い畑の跡は、草が戻ってきた所と、まだ土の多い所のむらがある（一様に散らさない。§15）。
+    // 房の形が途中で切れないよう、濃さは房を置く升目ごとに一つに決める。
+    if (g === G_FIELD) td *= 0.3 + valueNoise(ci / 9, cj / 9, seed + 163) * 1.4;
     const hc = hash2(ci, cj, seed + 101);
     if (hc < td) {
       const ox = ci * 6 + ((hash2(ci, cj, seed + 102) * 3) | 0), oy = cj * 6 + ((hash2(ci, cj, seed + 103) * 4) | 0);
