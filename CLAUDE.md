@@ -36,6 +36,7 @@ npm run test:all       # 型チェック＋多くの種（tests/seeds）・長�
 ## 仕組みの大きな形
 
 - `src/game/`（状態とシミュレーション）と `src/world/`（世界の生成・歩行格子・経路）は画面なしで動く。ブラウザにしかない物に触れるのは、保存と人物の記録の `localStorage` と、記録の書き出し（`document`）だけで、テストでは `tests/setup.ts` が、`tools/sim` では `tools/sim/run.mjs` が代わりを用意する。だから Vitest と `tools/sim` が node で走る。描画（`src/render/`）・UI（`src/ui/`）・音（`src/audio/`）はこの境目の外に置き、`Game` を読むだけにする。
+- `worker/` はステージングの Cloudflare Worker（招待リンクの入口。第9段階で API と D1 もここ）。ゲームの `src/` からは読み込まない。
 - 状態はすべて `Game`（`src/game/game.ts`）が持つ。仕組みはクラスではなく `Game` を受け取る関数の集まり（`Residents.update(game, dt)`・`Funeral.onDawn(game)` など）で、`Game.update` と `onDusk`・`onDawn` から決まった順に呼ばれる。新しい仕組みはそこにつなぐ。
 - 詳しさの切り替え（`src/game/life.ts`）：主人公の近くの集落だけ住民を一人ずつ動かし（`residents.ts`）、遠くの集落は数字で進める。時が流れる間（`flow.ts`）はすべての集落を数字で進める。一人ずつの規則は遠くの集落では走らない。
 - ゲームと世界の偶然は、すべて種から決まる `Rng`（`src/core/rng.ts`）で振る（`src/game`・`src/world` では `Math.random` を使わない。使うのは音・描画の揺れと粒・新しい世界の種を選ぶ所だけ）。同じ種なら同じ世界・同じ `sim` の出力になる。世界の生成は §15・§17 の「原因から結果」の順（`src/world/world.ts` の頭に書いてある）。
@@ -43,4 +44,4 @@ npm run test:all       # 型チェック＋多くの種（tests/seeds）・長�
 
 ## PR
 
-`.github/pull_request_template.md` の見出し（目的・変更・検証・懸念）に沿って書く。確かめていないことを、確かめたかのように書かない。`main` に入ると Cloudflare Workers のステージング（`lychgate-staging`、Cloudflare Access で入れる人を絞る）に公開される。
+`.github/pull_request_template.md` の見出し（目的・変更・検証・懸念）に沿って書く。確かめていないことを、確かめたかのように書かない。`main` に入ると Cloudflare Workers のステージング（`lychgate-staging`。招待リンクを開いた人だけが入れる。`worker/index.ts`）に公開される。

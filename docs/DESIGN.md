@@ -291,7 +291,7 @@ UIと文章はすべて日本語。PCブラウザ（キーボードとマウス�
 ## 12. 技術構成（決定済み）
 
 - 言語・ビルド：TypeScript + Vite。ゲームエンジンは使わない。場面は Canvas 2D を手書きし、仕上げ（§10）だけ WebGL を手書きする。
-- 配布：Steam で販売する予定。開発中は Cloudflare Workers のステージング（`lychgate-staging`）に置き、Cloudflare Access で自分とテストプレイヤーだけが入れるようにする。`main` への push で GitHub Actions がビルドして公開する。
+- 配布：Steam で販売する予定。開発中は Cloudflare Workers のステージング（`lychgate-staging`）に置き、合言葉の付いた招待リンクを送った人だけが入れるようにする（メールアドレスの登録は要らない。合言葉を変えれば全員を締め出せる）。`main` への push で GitHub Actions がビルドして公開する。
 - 非同期のマルチプレイ（第9段階）：Cloudflare Workers と D1（§8）。
 
 ## 13. 未決（作る時にユーザーに確認する）
