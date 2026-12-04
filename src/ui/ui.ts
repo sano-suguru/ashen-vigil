@@ -1051,22 +1051,25 @@ export class UI {
     const p = this.openPanel('settings credits');
     p.appendChild(el('h2', '', 'クレジット'));
     const box = el('div', 'story parch');
-    const sections: [string, [string, string][]][] = [
-      ['音楽の楽器の録音（どれも CC0）', [
-        ['Versilian Studios Chamber Library（VCSL）', 'フォークハープ・テナーリコーダー・ルネサンス・オルガン'],
-        ['VSCO 2 Community Edition（Versilian Studios）', 'チェロとヴィオラの合奏'],
+    // どの項目も同じ形：一行目に名前とライセンス（右寄せ）、二行目に中身か作者を短く。
+    const sections: [string, [string, string, string][]][] = [
+      ['音楽の録音', [
+        ['Versilian Studios Chamber Library', 'CC0', 'ハープ・リコーダー・オルガン'],
+        ['VSCO 2 Community Edition', 'CC0', 'チェロ・ヴィオラ'],
       ]],
       ['文字', [
-        ['JFドット東雲明朝14', '東雲ビットマップフォント（The Electronic Font Open Laboratory）を自家製フォント工房が TrueType にした物。パブリックドメイン'],
-        ['美咲明朝', 'Num Kadoma'],
-        ['Cinzel Decorative', 'Natanael Gama。SIL Open Font License 1.1'],
+        ['JFドット東雲明朝14', 'パブリックドメイン', '東雲ビットマップフォント・自家製フォント工房'],
+        ['美咲明朝', 'フリー', 'Num Kadoma'],
+        ['Cinzel Decorative', 'SIL OFL 1.1', 'Natanael Gama'],
       ]],
     ];
     for (const [head, rows] of sections) {
       box.appendChild(el('h4', 'credit-head', head));
-      for (const [name, what] of rows) {
-        const r = el('p', 'credit');
-        r.append(el('span', 'credit-name', name), el('span', 'small', what));
+      for (const [name, license, what] of rows) {
+        const r = el('div', 'credit');
+        const top = el('div', 'credit-top');
+        top.append(el('span', 'credit-name', name), el('span', 'credit-lic small', license));
+        r.append(top, el('div', 'small', what));
         box.appendChild(r);
       }
     }
