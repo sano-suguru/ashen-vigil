@@ -1033,6 +1033,7 @@ export class UI {
         note: '（初めての場面で教わる）',
         action: () => { this.tipsOn = !this.tipsOn; this.onTips?.(this.tipsOn); this.settings(g); },
       },
+      { label: 'クレジット', note: '（音楽の録音と文字）', action: () => this.credits(g) },
       {
         label: '新しい世界を始める',
         action: () => this.dialog('新しい世界', ['いまの世界は失われる。集落も、住民も、年代記も。', '本当に始めるか。'], [
@@ -1042,6 +1043,36 @@ export class UI {
       },
       { label: '戻る', action: () => this.menu(g) },
     ], -1));
+  }
+
+  /** クレジット：借りた録音と文字の作者とライセンス（設計書 §35。出どころの詳しいことは src/assets の LICENSE.md）。 */
+  private credits(g: Game): void {
+    this.mode = 'menu';
+    const p = this.openPanel('settings credits');
+    p.appendChild(el('h2', '', 'クレジット'));
+    const box = el('div', 'story parch');
+    const sections: [string, [string, string][]][] = [
+      ['音楽の楽器の録音（どれも CC0）', [
+        ['Versilian Studios Chamber Library（VCSL）', 'フォークハープ・テナーリコーダー・ルネサンス・オルガン'],
+        ['VSCO 2 Community Edition（Versilian Studios）', 'チェロとヴィオラの合奏'],
+      ]],
+      ['文字', [
+        ['JFドット東雲明朝14', '東雲ビットマップフォント（The Electronic Font Open Laboratory）を自家製フォント工房が TrueType にした物。パブリックドメイン'],
+        ['美咲明朝', 'Num Kadoma'],
+        ['Cinzel Decorative', 'Natanael Gama。SIL Open Font License 1.1'],
+      ]],
+    ];
+    for (const [head, rows] of sections) {
+      box.appendChild(el('h4', 'credit-head', head));
+      for (const [name, what] of rows) {
+        const r = el('p', 'credit');
+        r.append(el('span', 'credit-name', name), el('span', 'small', what));
+        box.appendChild(r);
+      }
+    }
+    box.appendChild(el('p', 'small credit-thanks', '音を鳴らし、文字を書けるのは、これらを分けてくれた人たちのおかげです。'));
+    p.appendChild(box);
+    p.appendChild(this.optionList([{ label: '戻る', action: () => this.settings(g) }], 0));
   }
 
   howto(first: boolean, onStart?: () => void): void {

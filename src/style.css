@@ -313,6 +313,11 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .panel.menu { width: calc(var(--s) * 240px); }
 .panel.settings { width: calc(var(--s) * 300px); }
 .panel.chronicle { width: calc(var(--s) * 480px); }
+.panel.settings.credits { width: calc(var(--s) * 440px); }
+.credit-head { color: #6a4a20 !important; margin: calc(var(--s) * 2px) 0; }
+.credit { margin: 0 0 calc(var(--s) * 3px); display: flex; flex-direction: column; }
+.credit-name { color: var(--ink); }
+.credit-thanks { margin-top: calc(var(--s) * 4px); }
 .chron { max-height: 60vh; overflow-y: auto; margin-bottom: calc(var(--s) * 4px); padding: calc(var(--s) * 3px) calc(var(--s) * 5px); scrollbar-width: none; }
 .chron::-webkit-scrollbar { display: none; }
 .chron-line { display: flex; gap: calc(var(--s) * 4px); }
