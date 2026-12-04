@@ -2395,7 +2395,8 @@ export class Renderer {
       ctx.fillRect(0, 0, W, H);
     }
     if (w === 'fog') {
-      // 霧：遠く（画面の上と端）ほど白く閉ざされ、流れる帯がある（設計書 §19）。
+      // 霧：遠く（画面の上と端）ほど白く閉ざされる（設計書 §19）。流れる模様は仕上げ（post.ts）の霧が描く。
+      // 横いっぱいの帯は重ねない（縁がまっすぐな段になって横線に見え、暗い地面の上ほど目立つため）。
       const dk = darkness(g.clock);
       const c = dk > 0.5 ? '70,78,90' : '196,198,194';
       const grad = ctx.createRadialGradient(W / 2, H * 0.58, Math.min(W, H) * 0.12, W / 2, H * 0.55, Math.max(W, H) * 0.62);
@@ -2403,12 +2404,6 @@ export class Renderer {
       grad.addColorStop(1, `rgba(${c},${dk > 0.5 ? 0.5 : 0.62})`);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
-      const t = this.lastTime;
-      for (let i = 0; i < 5; i++) {
-        const y = ((i * 0.23 + t * 0.008 * (1 + i * 0.2)) % 1.2 - 0.1) * H;
-        ctx.fillStyle = `rgba(${c},0.08)`;
-        ctx.fillRect(0, y, W, H * 0.08);
-      }
     }
     const want = w === 'rain' ? 260 : w === 'storm' ? 480 : w === 'snow' ? 240 : 0;
     while (this.particles.length < want) {
