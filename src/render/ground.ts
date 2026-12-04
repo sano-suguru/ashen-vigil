@@ -9,7 +9,7 @@ export const CHUNK = 256;
 
 type RGB = [number, number, number];
 /** 草の房が生える地面と、その濃さ（6 ドット四方に一つ置く割合）。 */
-const TUFT_DENSITY: Record<number, number> = { [G_GRASS]: 0.42, [G_FOREST]: 0.5, [G_VILLAGE]: 0.16, [G_SWAMP]: 0.36, [G_GRAVE]: 0.18, [G_BATTLE]: 0.12, [G_FIELD]: 0.08 };
+const TUFT_DENSITY: Record<number, number> = { [G_GRASS]: 0.42, [G_FOREST]: 0.5, [G_VILLAGE]: 0.16, [G_SWAMP]: 0.36, [G_GRAVE]: 0.18, [G_BATTLE]: 0.12, [G_FIELD]: 0.2 };
 const TUFT_GROUND = new Set(Object.keys(TUFT_DENSITY).map(Number));
 /** 小石が転がる地面と、その濃さ（9 ドット四方に一つ置く割合）。 */
 const PEBBLE_DENSITY: Record<number, number> = {
@@ -27,7 +27,8 @@ const TUFT_F = [1, 1.18, 1.36];
  * 地面の 1 ドットにかける明るさの倍率（1 なら何もない）。
  * でたらめなむらではなく、形のある小さな物を、格子ごとに一つまで置いて描く：草の房（葉の筋と根元の影）、小石（明るい上の縁・暗い下の縁・下に落ちる影）。
  */
-function microShape(g: number, x: number, y: number, seed: number, td = TUFT_DENSITY[g]): number {
+function microShape(g: number, x: number, y: number, seed: number): number {
+  const td = TUFT_DENSITY[g];
   if (td) {
     const ci = Math.floor(x / 6), cj = Math.floor(y / 6);
     const hc = hash2(ci, cj, seed + 101);
@@ -86,7 +87,14 @@ const SB = 520, ROW = 130, PLOT_MIN = 90, PLOT_SPAN = 150;
 /** 畑の跡のゆっくり変わる値（区画のゆがみ・崩れの大きなむらと畑の縁で薄れる量）を先に計算しておく間隔。 */
 const LOW_STEP = 4, LOW_N = CHUNK / LOW_STEP + 1;
 /** 1 ドットぶんの、畑の跡のゆっくり変わる値と、いま描いている区画の値（向きと幅。区画が変わった時だけ計算し直す）。 */
-interface FieldLow { ox: number; oy: number; k: number; soil: number; pi: number; pj: number; c: number; s: number; period: number }
+interface FieldLow {
+  ox: number; oy: number; k: number; soil: number;
+  pi: number; pj: number; c: number; s: number; period: number;
+  /** いまの大きな塊（si, sj）の主な向きと、列を並べる軸。 */
+  si: number; sj: number; base: number; vert: boolean;
+  /** いまの列（塊と列の番号 rk）の区画の長さとずれ。 */
+  rk: number; len: number; shift: number;
+}
 /**
  * 塊の畑の跡のゆっくり変わる値を、LOW_STEP おきの粗い表に計算する（1 ドットごとに引くと、畑の多い塊を焼くのが倍ほど重くなるため）。
  * 表の並びは [ox, oy, k, soil] の繰り返し。k は崩れ具合（大きなむら・すっかり均された斑・畑の縁で薄れる量）、soil は土の見える所の濃さ。
@@ -124,7 +132,7 @@ const BALK = 2;
  * 大崩れの前に耕され、十年あまり捨てられた畑の跡の起伏：畝の背なら正、溝なら負（-1..1）、畦なら BALK 以上。
  * 細い畝はもう崩れて草に覆われ、残っているのは幅の広いゆるい起伏だけ。それも崩れ方にむらがあり、畑の縁ほど消えている。
  * 大きな塊ごとに主に耕した向きがあり、区画はその向きか、直角の向き（少ない）に耕してある。区画の列は耕した向きに長く伸びる。
- * 向きは 45° の倍数から 11〜34° ずらす。カメラは 45° ずつ回るので、
+ * 塊の主な向きは 45° の倍数から 14〜31° ずらし、区画ごとに ±3° 傾ける（合わせて 11〜34°）。カメラは 45° ずつ回るので、
  * どの向きから見ても起伏が画面の真横・真縦に並ばない（真横に同じ間隔で並ぶと、画面の走査線や描画の乱れに見える）。
  */
 function fieldRidge(x: number, y: number, seed: number, lo: FieldLow): number {
@@ -133,14 +141,24 @@ function fieldRidge(x: number, y: number, seed: number, lo: FieldLow): number {
   const si = Math.floor(wx / SB), sj = Math.floor(wy / SB);
   const sbEdge = Math.min(wx - si * SB, (si + 1) * SB - wx, wy - sj * SB, (sj + 1) * SB - wy);
   // 塊の主な向き（45° の倍数から 14〜31° ずらす）。区画の列は、その向きに近い方の軸に沿って並べる（畝に沿って細長い区画になる）。
-  const base = ((hash2(si, sj, seed + 151) * 4) | 0) * 45 + 14 + hash2(si, sj, seed + 152) * 17;
-  const vert = base % 180 > 45 && base % 180 < 135;
+  // 塊・列・区画ごとに決まる値は、変わった時だけ計算し直す。
+  if (si !== lo.si || sj !== lo.sj) {
+    lo.si = si; lo.sj = sj; lo.rk = NaN;
+    lo.base = ((hash2(si, sj, seed + 151) * 4) | 0) * 45 + 14 + hash2(si, sj, seed + 152) * 17;
+    lo.vert = lo.base % 180 > 45 && lo.base % 180 < 135;
+  }
+  const base = lo.base, vert = lo.vert;
   // 列に沿う向きを a、列を横切る向きを b とする。
   const a = vert ? wy : wx, bb = vert ? wx : wy;
   const row = Math.floor(bb / ROW);
   const rk = row * 2 + (vert ? 1 : 0);
-  // 区画の長さは中ほどが多く、ごく短い・ごく長いのは少ない（二つのくじの平均）。
-  const len = PLOT_MIN + (hash2(rk, si * 31 + sj, seed + 145) + hash2(rk, si * 31 + sj, seed + 147)) * 0.5 * PLOT_SPAN, shift = hash2(rk, si * 31 + sj, seed + 146) * len;
+  if (rk !== lo.rk) {
+    // 区画の長さは中ほどが多く、ごく短い・ごく長いのは少ない（二つのくじの平均）。
+    lo.rk = rk;
+    lo.len = PLOT_MIN + (hash2(rk, si * 31 + sj, seed + 145) + hash2(rk, si * 31 + sj, seed + 147)) * 0.5 * PLOT_SPAN;
+    lo.shift = hash2(rk, si * 31 + sj, seed + 146) * lo.len;
+  }
+  const len = lo.len, shift = lo.shift;
   const col = Math.floor((a + shift) / len), start = col * len - shift;
   const edge = Math.min(sbEdge, a - start, start + len - a, bb - row * ROW, (row + 1) * ROW - bb);
   // 区画を見分ける番号（大きな塊・並べる向き・列・列の中の位置）。
@@ -250,7 +268,7 @@ export class Ground {
     const frozen = world.riverMode === 'frozen', flood = world.riverMode === 'flood';
     // 畑の跡のゆっくり変わる値の表は、塊の中で初めて畑の跡のドットを描く時に作る。
     let low: Float32Array | null = null;
-    const lo: FieldLow = { ox: 0, oy: 0, k: 0, soil: 0, pi: NaN, pj: NaN, c: 0, s: 0, period: 1 };
+    const lo: FieldLow = { ox: 0, oy: 0, k: 0, soil: 0, pi: NaN, pj: NaN, c: 0, s: 0, period: 1, si: NaN, sj: NaN, base: 0, vert: false, rk: NaN, len: 1, shift: 0 };
     for (let py = 0; py < CHUNK; py++) {
       const y = cy * CHUNK + py;
       for (let px = 0; px < CHUNK; px++) {
@@ -274,27 +292,24 @@ export class Ground {
         const m = (0.95 + valueNoise(x / 140, y / 140, seed + 9) * 0.08) * (0.94 + valueNoise(x / 6, y / 6, seed + 7) * 0.12) * (0.98 + h * 0.04);
         r *= m; gg *= m; b *= m;
         // 古い畑の跡：溝には水が溜まるので草が濃く青く、背は乾いて黄ばみ、ところどころ土が見える。畦は草の筋になる。
-        let td = TUFT_DENSITY[g];
+        // 違いは色だけで見せる（草の房の濃さをドットごとに変えると、房の形が途中で切れるため）。
         if (g === G_FIELD) {
           low ??= fieldLowTable(X0, Y0, seed);
           const rd = fieldRidge(x, y, seed, fieldLowAt(low, px, py, lo));
           if (rd >= BALK) {
             const bk = (rd - BALK) * 0.4;
             r = r * (1 - bk) + 62 * bk; gg = gg * (1 - bk) + 74 * bk; b = b * (1 - bk) + 50 * bk;
-            td = 0.14 + (rd - BALK) * 0.36;
           } else if (rd < 0) {
             const t = -rd * 0.6;
             r = r * (1 - t) + 58 * t; gg = gg * (1 - t) + 70 * t; b = b * (1 - t) + 47 * t;
-            td = 0.14 - rd * 0.3;
           } else {
             r *= 1 + rd * 0.1; gg *= 1 + rd * 0.07; b *= 1 + rd * 0.03;
-            td = 0.14 - rd * 0.1;
             // 土の見える所（耕された土が、畝の背で草の間から覗く。畝の消えた所では見えない）。
-            if (lo.k > 0.08 && lo.soil > 0.74 - rd * 0.1) { const sk = 0.55 * Math.min(1, lo.k * 2.5); r = r * (1 - sk) + 102 * sk; gg = gg * (1 - sk) + 86 * sk; b = b * (1 - sk) + 60 * sk; td *= 0.3; }
+            if (lo.k > 0.08 && lo.soil > 0.74 - rd * 0.1) { const sk = 0.55 * Math.min(1, lo.k * 2.5); r = r * (1 - sk) + 102 * sk; gg = gg * (1 - sk) + 86 * sk; b = b * (1 - sk) + 60 * sk; }
           }
         }
         // 形のある細かい模様：草の房と小石（明るい上の縁と、下に落ちる影）。
-        const f = microShape(g, x, y, seed, td);
+        const f = microShape(g, x, y, seed);
         if (f !== 1) { r *= f; gg *= f; b *= f; if (f > 1 && TUFT_GROUND.has(g)) { gg += 4; b -= 3; } }
         if (g === G_WATER || g === G_FORD) {
           // 岸に近いほど明るく、流れの筋。
