@@ -18,7 +18,7 @@ import { KIND_NAMES } from '../world/names';
 import { BIOME_NAMES } from '../world/terrain';
 import { RELICS, type RelicId } from '../world/specials';
 import { GEAR, SLOT_NAMES, gearName, relicName, equipRelic } from '../game/expedition';
-import { buildGround, drawMinimap, drawFullMap } from './map';
+import { buildGround, drawMinimap, drawFullMap, type Ground } from './map';
 import * as Funeral from '../game/funeral';
 import * as Records from '../game/records';
 import * as Miasma from '../game/miasma';
@@ -139,7 +139,7 @@ export class UI {
   private who: HTMLElement;
   private logBox: HTMLElement;
   private mini: HTMLCanvasElement;
-  private miniBase: HTMLCanvasElement | null = null;
+  private miniBase: Ground | null = null;
   private modal: HTMLElement;
   private bannerEl: HTMLElement;
   private toastEl: HTMLElement;

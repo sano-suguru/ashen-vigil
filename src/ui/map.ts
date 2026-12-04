@@ -2,27 +2,28 @@
 // どちらも踏んだ所だけを描き、世界の端も枠も描かない（世界全体の大きさが分からないように）。
 import { followers } from '../game/travel';
 import type { Game } from '../game/game';
-import { WORLD_W, WORLD_H, GRID_W, GRID_H, CELL, EXPLORE_W, EXPLORE_H, EXPLORE_CELL, RING_R } from '../game/constants';
+import { GRID_W, GRID_H, CELL, EXPLORE_W, EXPLORE_H, EXPLORE_CELL, RING_R } from '../game/constants';
 import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_FOREST, G_GRAVE, G_RUIN, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
 import { starMap } from '../game/lore';
 import * as Miasma from '../game/miasma';
 import * as Hero from '../game/hero';
 import * as Skills from '../game/skills';
 
-/** 地図の下地（まだ踏んでいない所）の色。 */
-export const MAP_BG = '#121114';
+/** 地図の下地（まだ踏んでいない所）の色。真っ黒にせず、枠の鉄に合う灰の積もったような暗い灰茶にする。 */
+export const MAP_BG = '#1d1a16';
+const BG = [29, 26, 22];
 /** ミニマップの 1 画素が表す広さ（地面の格子 1 つ）。240×120 で、画面のおよそ 4 倍の広さが見える。 */
 export const MINI_UNIT = CELL;
 /** 手帳の地図の、いちばん寄せた時に描く横の広さ（歩き始めでも、ミニマップより少し広く）。 */
 const MAP_MIN_SPAN = 2400;
+/** 霧の縁の点描に使う 4×4 の閾値（ドット絵らしく、なめらかなぼかしにしない）。 */
+const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
-/** 地面の色を格子 1 つにつき 1 画素で焼いた絵。世界ごとに一度だけ作る。 */
-export function buildGround(g: Game): HTMLCanvasElement {
-  const c = document.createElement('canvas');
-  c.width = GRID_W;
-  c.height = GRID_H;
-  const ctx = c.getContext('2d')!;
-  const img = ctx.createImageData(GRID_W, GRID_H);
+/** 地面の色（格子 1 つにつき RGB）。世界ごとに一度だけ作る。 */
+export interface Ground { rgb: Uint8Array; fog: Float32Array; fogKey: number }
+
+export function buildGround(g: Game): Ground {
+  const rgb = new Uint8Array(GRID_W * GRID_H * 3);
   for (let i = 0; i < GRID_W * GRID_H; i++) {
     const gr = g.world.ground[i];
     let col = [70, 74, 56];
@@ -37,31 +38,73 @@ export function buildGround(g: Game): HTMLCanvasElement {
     else if (gr === G_ROCK) col = [96, 94, 86];
     else if (gr === G_BATTLE) col = [84, 70, 54];
     else if (gr === G_FIELD) col = [90, 86, 60];
-    img.data[i * 4] = col[0]; img.data[i * 4 + 1] = col[1]; img.data[i * 4 + 2] = col[2]; img.data[i * 4 + 3] = 255;
+    rgb[i * 3] = col[0]; rgb[i * 3 + 1] = col[1]; rgb[i * 3 + 2] = col[2];
   }
-  ctx.putImageData(img, 0, 0);
-  return c;
+  return { rgb, fog: new Float32Array(EXPLORE_W * EXPLORE_H), fogKey: -1 };
+}
+
+/** 踏んだ所を 3 度ならした濃さ（0..1）。踏んだ所の縁が、霧の中へ溶けていくように。踏んだ所が増えた時だけ作り直す。 */
+function fogField(g: Game, gd: Ground): Float32Array {
+  let key = 0;
+  for (let i = 0; i < g.explored.length; i++) key += g.explored[i];
+  if (key === gd.fogKey) return gd.fog;
+  gd.fogKey = key;
+  const W = EXPLORE_W, H = EXPLORE_H;
+  let a = new Float32Array(W * H), t = new Float32Array(W * H);
+  for (let i = 0; i < W * H; i++) a[i] = g.explored[i];
+  for (let pass = 0; pass < 3; pass++) {
+    for (let y = 0; y < H; y++)
+      for (let x = 0; x < W; x++) {
+        let sum = 0;
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++) {
+            const X = x + dx, Y = y + dy;
+            if (X >= 0 && Y >= 0 && X < W && Y < H) sum += a[X + Y * W];
+          }
+        t[x + y * W] = sum / 9;
+      }
+    [a, t] = [t, a];
+  }
+  gd.fog = a;
+  return a;
 }
 
 /** 世界の (x0, y0) を左上に、1 単位を k 画素で、w×h の中に描く。 */
 interface View { x0: number; y0: number; k: number; w: number; h: number }
 
-/** 踏んだ所の地面だけを描く。 */
-function drawGround(ctx: CanvasRenderingContext2D, g: Game, ground: HTMLCanvasElement, v: View): void {
-  ctx.fillStyle = MAP_BG;
-  ctx.fillRect(0, 0, v.w, v.h);
-  const ex0 = Math.max(0, Math.floor(v.x0 / EXPLORE_CELL)), ey0 = Math.max(0, Math.floor(v.y0 / EXPLORE_CELL));
-  const ex1 = Math.min(EXPLORE_W - 1, Math.floor((v.x0 + v.w / v.k) / EXPLORE_CELL));
-  const ey1 = Math.min(EXPLORE_H - 1, Math.floor((v.y0 + v.h / v.k) / EXPLORE_CELL));
-  ctx.save();
-  ctx.beginPath();
-  const s = EXPLORE_CELL * v.k;
-  for (let y = ey0; y <= ey1; y++)
-    for (let x = ex0; x <= ex1; x++)
-      if (g.explored[x + y * EXPLORE_W]) ctx.rect(Math.floor((x * EXPLORE_CELL - v.x0) * v.k), Math.floor((y * EXPLORE_CELL - v.y0) * v.k), Math.ceil(s) + 1, Math.ceil(s) + 1);
-  ctx.clip();
-  ctx.drawImage(ground, -v.x0 * v.k, -v.y0 * v.k, WORLD_W * v.k, WORLD_H * v.k);
-  ctx.restore();
+/** 地面を描く。踏んだ所ははっきり、その縁は暗くなりながら点描で霧へ溶け、その先は下地の色。 */
+function drawGround(ctx: CanvasRenderingContext2D, g: Game, gd: Ground, v: View, anchor: 'world' | 'screen'): void {
+  const fog = fogField(g, gd);
+  const img = ctx.createImageData(v.w, v.h);
+  const d = img.data, rgb = gd.rgb, W = EXPLORE_W, H = EXPLORE_H;
+  for (let py = 0; py < v.h; py++) {
+    const wy = v.y0 + (py + 0.5) / v.k;
+    const fy = wy / EXPLORE_CELL - 0.5;
+    const iy = Math.floor(fy), ty = fy - iy;
+    const gy = Math.floor(wy / CELL);
+    for (let px = 0; px < v.w; px++) {
+      const o = (px + py * v.w) * 4;
+      const wx = v.x0 + (px + 0.5) / v.k;
+      const fx = wx / EXPLORE_CELL - 0.5;
+      const ix = Math.floor(fx), tx = fx - ix;
+      // ならした濃さを、まわりの 4 つのマスから混ぜる。
+      const at = (x: number, y: number) => (x < 0 || y < 0 || x >= W || y >= H ? 0 : fog[x + y * W]);
+      const f = (at(ix, iy) * (1 - tx) + at(ix + 1, iy) * tx) * (1 - ty) + (at(ix, iy + 1) * (1 - tx) + at(ix + 1, iy + 1) * tx) * ty;
+      const b = Math.min(1, Math.max(0, (f - 0.04) / 0.56));
+      const gx = Math.floor(wx / CELL);
+      let r = BG[0], gg = BG[1], bb = BG[2];
+      if (b > 0 && gx >= 0 && gy >= 0 && gx < GRID_W && gy < GRID_H) {
+        // 点描の模様は世界に貼りつける（ミニマップが動いても模様が泳がないように）。
+        const ax = anchor === 'world' ? gx : px, ay = anchor === 'world' ? gy : py;
+        if (b >= 1 || b > BAYER[(ax & 3) + (ay & 3) * 4]) {
+          const c = (gx + gy * GRID_W) * 3, m = 0.45 + 0.55 * b;
+          r = BG[0] + (rgb[c] - BG[0]) * m; gg = BG[1] + (rgb[c + 1] - BG[1]) * m; bb = BG[2] + (rgb[c + 2] - BG[2]) * m;
+        }
+      }
+      d[o] = r; d[o + 1] = gg; d[o + 2] = bb; d[o + 3] = 255;
+    }
+  }
+  ctx.putImageData(img, 0, 0);
 }
 
 /** 印を描く。local はミニマップ（近くの死者・技で見える物も描く）。 */
@@ -147,20 +190,40 @@ function fadeEdges(ctx: CanvasRenderingContext2D, w: number, h: number): void {
 }
 
 /** ミニマップ：主人公を真ん中に、まわりだけを描く。 */
-export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, ground: HTMLCanvasElement, tracked: number | null): void {
+export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, ground: Ground, tracked: number | null): void {
   const w = ctx.canvas.width, h = ctx.canvas.height;
   ctx.imageSmoothingEnabled = false;
   // 格子 1 つ = 1 画素に揃え、地面がにじまないようにする。
   const x0 = (Math.round(g.body.x / MINI_UNIT) - w / 2) * MINI_UNIT;
   const y0 = (Math.round(g.body.y / MINI_UNIT) - h / 2) * MINI_UNIT;
   const v: View = { x0, y0, k: 1 / MINI_UNIT, w, h };
-  drawGround(ctx, g, ground, v);
+  drawGround(ctx, g, ground, v, 'world');
   drawMarks(ctx, g, v, tracked, true);
   fadeEdges(ctx, w, h);
+  edgeStars(ctx, g, v);
+}
+
+/** 見えた目印（★）がミニマップの外にあれば、縁のその方向に薄く出す（地平線の向こうに見えている物。§42）。 */
+function edgeStars(ctx: CanvasRenderingContext2D, g: Game, v: View): void {
+  const stars = starMap(g);
+  const cx = v.w / 2, cy = v.h / 2, m = 4;
+  for (const s of g.world.sites) {
+    if (s.special == null || (!g.sighted.includes(s.id) && !stars)) continue;
+    const dx = (s.x - v.x0) * v.k - cx, dy = (s.y - v.y0) * v.k - cy;
+    if (Math.abs(dx) < cx - m && Math.abs(dy) < cy - m) continue;
+    const t = Math.min((cx - m) / Math.max(1e-6, Math.abs(dx)), (cy - m) / Math.max(1e-6, Math.abs(dy)));
+    const X = Math.round(cx + dx * t), Y = Math.round(cy + dy * t);
+    ctx.globalAlpha = 0.7;
+    ctx.fillStyle = s.purified ? '#c8a860' : s.kind === 'origin' ? '#a0d060' : '#e0b060';
+    ctx.fillRect(X - 1, Y - 1, 2, 2);
+    ctx.fillRect(X - 3, Y - 1, 1, 2); ctx.fillRect(X + 2, Y - 1, 1, 2);
+    ctx.fillRect(X - 1, Y - 3, 2, 1); ctx.fillRect(X - 1, Y + 2, 2, 1);
+    ctx.globalAlpha = 1;
+  }
 }
 
 /** 手帳の地図：歩いた所と知っている物が収まる広さに合わせて描く。 */
-export function drawFullMap(ctx: CanvasRenderingContext2D, g: Game, ground: HTMLCanvasElement, tracked: number | null): void {
+export function drawFullMap(ctx: CanvasRenderingContext2D, g: Game, ground: Ground, tracked: number | null): void {
   const w = ctx.canvas.width, h = ctx.canvas.height;
   ctx.imageSmoothingEnabled = false;
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
@@ -178,7 +241,7 @@ export function drawFullMap(ctx: CanvasRenderingContext2D, g: Game, ground: HTML
   const k = w / span;
   span = w / k;
   const v: View = { x0: cx - span / 2, y0: cy - (h / k) / 2, k, w, h };
-  drawGround(ctx, g, ground, v);
+  drawGround(ctx, g, ground, v, 'screen');
   drawMarks(ctx, g, v, tracked, false);
   fadeEdges(ctx, w, h);
 }
