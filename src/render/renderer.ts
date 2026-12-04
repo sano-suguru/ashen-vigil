@@ -1061,7 +1061,7 @@ export class Renderer {
     const sp = c.bones ? bonesFigure(viewStep(worldStep(c.id * 2.4), this.cam.angle)) : c.knight ? knightCorpseFigure(viewStep(worldStep(c.id * 2.4), this.cam.angle)) : r ? corpseFigure(r.look, viewStep(worldStep(c.id * 2.4), this.cam.angle), !!c.infected) : null;
     if (!sp) return;
     if (!carried) this.shadow(c.x, c.y + 1, 7, 0.22);
-    if (!carried && c.kept) this.drawSalt(c, c.riseDay > g.clock.day);
+    if (!carried && c.kept) this.drawSalt(c, sp, c.riseDay > g.clock.day);
     this.drawSprite(sp, c.x, c.y, carried ? 15 : 0, 1, false, carried ? 0.8 : 1);
     if (!carried && c.riseDay <= g.clock.day && !c.knight && !c.bones) {
       const s = this.cam.toScreen(c.x, c.y, 4);
@@ -1079,24 +1079,42 @@ export class Renderer {
   }
 
   /**
-   * 墓守が撒いた塩：亡骸を囲む白い粒の輪（設計書 §40）。手で撒いたので輪は少し崩れ、粒の位置は亡骸ごとに決まる。
-   * 塩が効いている晩（起き上がりが遅れている間）ははっきり、効き終えたら薄く残る。
+   * 墓守が撒いた塩（設計書 §40）：亡骸の体のすぐ外を、こぼした塩の細い筋が細長く囲む。
+   * 粒は亡骸の絵の画素にそろえて一画素ずつ置き（点で描いた絵から浮かないように）、手で撒いたので筋は少し揺れ、
+   * 三つほど途切れ、外に少しこぼれる。並びは亡骸ごとに決まる。光らないくすんだ灰白で、効いている晩ははっきり、効き終えたら薄く残る。
    */
-  private drawSalt(c: Corpse, live: boolean): void {
-    const ctx = this.ctx, z = this.cam.zoom;
-    const a = live ? 0.95 : 0.4;
-    const N = 34;
-    for (let i = 0; i < N; i++) {
-      const h = Math.sin(c.id * 78.233 + i * 12.9898) * 43758.5453;
-      const u = h - Math.floor(h);
-      // 撒いた切れ目：輪の一か所（亡骸ごとの向き）は粒がまばら。
-      if (Math.abs(((i / N + c.id * 0.137) % 1) - 0.5) < 0.04 && u < 0.7) continue;
-      const t = (i / N) * Math.PI * 2 + (u - 0.5) * 0.25;
-      const rr = 15 + (u - 0.5) * 3;
-      const s = this.cam.toScreen(c.x + Math.cos(t) * rr * 1.1, c.y + Math.sin(t) * rr * 0.8, 0);
-      const sz = (i % 3 === 0 ? 2 : 1.4) * z;
-      ctx.fillStyle = `rgba(214,218,222,${a})`;
-      ctx.fillRect(Math.round(s.x - sz / 2), Math.round(s.y - sz / 2), sz, sz);
+  private drawSalt(c: Corpse, sp: Sprite, live: boolean): void {
+    const ctx = this.ctx, k = this.cam.zoom;
+    const s = this.cam.toScreen(c.x, c.y, 0);
+    const dx = Math.round(s.x - sp.ax * k), dy = Math.round(s.y - sp.ay * k);
+    const b = opaqueBounds(sp.canvas);
+    // 体の地面に触れている辺り（絵の下寄り）を中心に、体より 3 画素外を囲む。
+    const cx = (b.x0 + b.x1) / 2, cy = b.y0 + (b.y1 - b.y0) * 0.6;
+    const rx = (b.x1 - b.x0) / 2 + 3, ry = Math.max(3, (b.y1 - b.y0) / 2 + 1.5);
+    const cells = new Set<number>();
+    const put = (i: number, j: number) => cells.add((j + 64) * 512 + (i + 64));
+    const BUCKETS = 28;
+    const steps = Math.ceil(Math.PI * 2 * Math.max(rx, ry) * 2);
+    for (let n = 0; n < steps; n++) {
+      const t = (n / steps) * Math.PI * 2;
+      const bk = Math.floor((n / steps) * BUCKETS);
+      const h = hash2(c.id, bk);
+      if (h < 0.16) continue; // 途切れ
+      // 筋のところどころは粒がまばら（こぼした塩のざらつき）。
+      if (hash2(c.id * 7 + n, 3) < (h < 0.4 ? 0.5 : 0.15)) continue;
+      const wob = h > 0.82 ? 1 : h < 0.26 ? -1 : 0; // 筋の揺れ（外へ・内へ一画素）
+      put(Math.round(cx + Math.cos(t) * (rx + wob)), Math.round(cy + Math.sin(t) * (ry + wob * 0.6)));
+    }
+    // 筋の外へこぼれた粒。
+    for (let n = 0; n < 9; n++) {
+      const t = hash2(c.id, n + 40) * Math.PI * 2, o = 1.5 + hash2(c.id, n + 60) * 2;
+      put(Math.round(cx + Math.cos(t) * (rx + o)), Math.round(cy + Math.sin(t) * (ry + o * 0.6)));
+    }
+    ctx.fillStyle = live ? 'rgba(176,176,170,0.85)' : 'rgba(150,148,142,0.4)';
+    for (const key of cells) {
+      const i = (key % 512) - 64, j = Math.floor(key / 512) - 64;
+      const x0 = Math.round(dx + i * k), y0 = Math.round(dy + j * k);
+      ctx.fillRect(x0, y0, Math.round(dx + (i + 1) * k) - x0, Math.round(dy + (j + 1) * k) - y0);
     }
   }
 
@@ -2438,6 +2456,28 @@ const KNIGHT_TOP = 34;
 /** 住民の頭の高さ。立ち姿の絵で測る（振り上げた道具でコマごとに跳ねないように）。 */
 function residentTopOf(r: Resident): number {
   return spriteTop(residentFigure(r.look, 0, 'idle', 0, r.infectedDay != null));
+}
+/** 絵の中で描かれている範囲（透けていない画素の外枠）。絵ごとに一度だけ数える。 */
+const boundsCache = new WeakMap<HTMLCanvasElement, { x0: number; y0: number; x1: number; y1: number }>();
+function opaqueBounds(cv: HTMLCanvasElement): { x0: number; y0: number; x1: number; y1: number } {
+  const hit = boundsCache.get(cv);
+  if (hit) return hit;
+  let x0 = cv.width, y0 = cv.height, x1 = 0, y1 = 0;
+  const ctx = cv.getContext('2d');
+  if (ctx) {
+    const d = ctx.getImageData(0, 0, cv.width, cv.height).data;
+    for (let y = 0; y < cv.height; y++)
+      for (let x = 0; x < cv.width; x++)
+        if (d[(y * cv.width + x) * 4 + 3] > 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  }
+  const b = x1 >= x0 ? { x0, y0, x1, y1 } : { x0: 0, y0: 0, x1: cv.width - 1, y1: cv.height - 1 };
+  boundsCache.set(cv, b);
+  return b;
+}
+/** 二つの整数から 0..1 の決まった値。 */
+function hash2(a: number, b: number): number {
+  const v = Math.sin(a * 78.233 + b * 12.9898) * 43758.5453;
+  return v - Math.floor(v);
 }
 function spriteTop(sp: Sprite): number {
   const hit = topCache.get(sp.canvas);
