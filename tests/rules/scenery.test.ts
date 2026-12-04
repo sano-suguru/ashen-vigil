@@ -3,6 +3,8 @@ import { describe, expect, test } from 'vitest';
 import * as Undead from '../../src/game/undead';
 import * as Places from '../../src/game/settlement';
 import { dayLen } from '../../src/game/time';
+import * as Residents from '../../src/game/residents';
+import * as Ex from '../../src/game/expedition';
 import { newGame, noRaids, toDay, jumpToDusk, jumpToDawn } from '../helpers/game';
 
 describe('倒した屍者の跡（§40）', () => {
@@ -45,5 +47,26 @@ describe('鐘の音の輪（§40）', () => {
     expect(f.kind).toBe('peal');
     expect(f.angle).toBe(3);
     expect(Math.hypot(f.x - Places.chapelOf(g, g.home)!.x, f.y - Places.chapelOf(g, g.home)!.y)).toBeLessThan(80);
+  });
+});
+
+describe('刈り入れ・荒らされた畑（§40）', () => {
+  test('刈り入れた瞬間に、刈った穂が舞う', () => {
+    const g = newGame();
+    const n = g.fx.length;
+    Residents.harvestFx(g, g.home.x, g.home.y);
+    expect(g.fx.slice(n).some((f) => f.kind === 'chips' && f.color === 'straw')).toBe(true);
+  });
+
+  test('柵の外の畑が荒らされると足跡の日が残り、できごとは一晩に一行だけ', () => {
+    const g = newGame();
+    const s = g.home;
+    const farms = [0, 1, 2, 3, 4, 5].map((i) => g.addBuilding(s, 'farm', s.x + 600 + i * 50, s.y + 600, 0, true));
+    for (const b of farms) { b.progress = 1; b.growth = 1; }
+    const before = g.log.length;
+    // 荒らされるのは三割の見込みなので、何晩か重ねる。
+    for (let i = 0; i < 8; i++) Ex.trampleOutsideFarms(g, s, 10);
+    expect(farms.some((b) => b.trampledDay === g.clock.day)).toBe(true);
+    expect(g.log.length - before).toBeLessThanOrEqual(8);
   });
 });

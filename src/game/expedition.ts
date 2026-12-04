@@ -231,7 +231,6 @@ export function dropCarried(g: Game): void {
       rest -= e.n;
     }
     if (rest > 0) g.drops.push({ id: g.id(), x, y: k.y, res, amt: rest });
-    g.addLog(`運んでいた${RES_NAMES[res]} ${amt} を、倒れた場所に落とした。`, 'bad');
   }
   k.carrying = {};
   k.gifts = undefined;
@@ -386,7 +385,7 @@ function finishSalvage(g: Game, i: number): void {
   g.addFx({ kind: 'text', x: p.x, y: p.y, z: 20, life: 1.4, text: `鉄 +${take}` });
   g.toasts.push(`${p.kind === 'scrap' ? '錆びた残骸から' : p.kind === 'arms' ? '武具の残骸から' : '瓦礫から'}鉄を掘り出した。（運んでいる物 ${carryText(g)}）`);
   const site = g.world.sites[p.siteId];
-  if (site && g.world.piles.every((q, j) => q.siteId !== p.siteId || g.piles[j] <= 0)) g.addLog(`${site.name}の鉄は掘り尽くした。`, 'info', true);
+  if (site && g.world.piles.every((q, j) => q.siteId !== p.siteId || g.piles[j] <= 0)) g.addChronicle(`${site.name}の鉄は掘り尽くした。`, 'info'); // 山が消えるので、できごとには出さない（§40）
 }
 
 // ---- 壺と木箱（設計書 §10） ----
@@ -638,7 +637,6 @@ function updateSites(g: Game): void {
         const name = lordName(g, s);
         g.play('wraith_shriek', lord.x, lord.y, 1.2);
         g.shake = Math.max(g.shake, 0.4);
-        g.addLog(`${s.name}の祭壇から、${name}が起き上がった。`, 'bad');
         g.addFx({ kind: 'text', x: lord.x, y: lord.y, z: 48, life: 2, text: name, color: '#c8b0a0' });
       }
     }

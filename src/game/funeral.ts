@@ -146,6 +146,10 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   if (kind === 'burial') {
     const gp = freePlot(g, s)!;
     (gp.graves ??= []).push(c.knight ? -1 : c.bones && c.rid < 0 ? -2 : c.rid);
+    // 土を盛る：土くれが跳ね、土埃が上がる。墓標は墓地の絵に立つ（設計書 §40）。
+    for (let i = 0; i < 3; i++) g.addFx({ kind: 'chips', x: gp.x + (i - 1) * 6, y: gp.y + 2, z: 1, life: 0.6, color: 'soil', angle: i * 2.1 });
+    g.addFx({ kind: 'dust', x: gp.x, y: gp.y + 2, z: 1, life: 1.2 });
+    g.play('hoe', gp.x, gp.y, 0.5);
   } else {
     s.stock.wood -= BURN_WOOD;
     let st = ashStele(g, s);

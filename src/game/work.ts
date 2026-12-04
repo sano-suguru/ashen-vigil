@@ -65,6 +65,7 @@ function finishFarm(g: Game, b: Building | undefined, harvest: boolean): void {
     const bonus = skill(r, 'farm') >= 30 ? 1.25 : 1;
     const amt = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * yieldMul(r, 'farm') * bonus);
     b.growth = 0;
+    Residents.harvestFx(g, b.x, b.y);
     s.stock.food += amt;
     tally(s, 'harvest', amt);
     practice(g, r, 'farm', 60);

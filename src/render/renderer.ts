@@ -1923,7 +1923,7 @@ export class Renderer {
         }
         case 'chips': {
           // 斧・つるはし・鍬が打った所から飛ぶ木屑・石片・土くれ：打った人の方へ跳ね、放物線を描いて落ちる。
-          const col = f.color === 'wood' ? [176, 138, 92] : f.color === 'soil' ? [92, 74, 54] : f.color === 'salt' ? [232, 228, 214] : [150, 146, 136];
+          const col = f.color === 'wood' ? [176, 138, 92] : f.color === 'soil' ? [92, 74, 54] : f.color === 'salt' ? [232, 228, 214] : f.color === 'straw' ? [214, 184, 104] : [150, 146, 136];
           const base = f.angle ?? 0;
           for (let i = 0; i < 7; i++) {
             const h = Math.sin(i * 12.9898 + f.x * 0.37 + f.y * 0.11) * 43758.5453;

@@ -328,7 +328,6 @@ export function checkShelter(g: Game): void {
   if (!b || b.broken || b.hp <= 0) {
     unshelter(g);
     g.resting = false;
-    g.addLog('戸が破られた。外へ逃げ出した。', 'bad');
     g.banner = { text: '戸が破られた', sub: '夜はまだ明けない。', t: 0 };
   }
 }

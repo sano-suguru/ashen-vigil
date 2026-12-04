@@ -198,7 +198,7 @@ function buildAbstract(g: Game, s: Settlement, b: Building, dt: number): void {
     if (b.upgrade.progress >= 1) {
       b.tier = b.upgrade.to;
       b.upgrade = undefined;
-      g.report(s, `${s.name}の鍛冶場が${['', '', '二', '三'][b.tier]}段目になった。`, 'good', true);
+      g.addChronicle(`${s.name}の鍛冶場が${['', '', '二', '三'][b.tier]}段目になった。`, 'good'); // 見た目で分かるので、できごとには出さない（§40）
     }
     return;
   }
