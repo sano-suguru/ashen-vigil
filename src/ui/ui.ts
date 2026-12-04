@@ -171,6 +171,7 @@ export class UI {
   private notebookGame: Game | null = null;
   onNewWorld: (() => void) | null = null;
   onVolume: ((v: number) => void) | null = null;
+  onMusicVolume: ((v: number) => void) | null = null;
   onFx: ((level: string) => void) | null = null;
   onFps: ((on: boolean) => void) | null = null;
   onTips: ((on: boolean) => void) | null = null;
@@ -182,6 +183,8 @@ export class UI {
   /** カーソルを動かした・決めた時の音。 */
   onSound: ((kind: 'move' | 'select') => void) | null = null;
   volume = 0.6;
+  /** 音楽の音量（環境音・効果音と分ける。§35）。 */
+  musicVolume = 0.7;
   scale = 2;
 
   constructor(parent: HTMLElement) {
@@ -1051,28 +1054,31 @@ export class UI {
     this.mode = 'menu';
     const p = this.openPanel('settings');
     p.appendChild(el('h2', '', '設定'));
-    const row = el('div', 'set-row');
-    row.appendChild(el('span', '', '音量'));
-    const vol = el('div', 'vol');
     const steps = 10;
-    const paint = () => Array.from(vol.children).forEach((c, i) => c.classList.toggle('on', i < Math.round(this.volume * steps)));
-    for (let i = 0; i < steps; i++) {
-      const b = el('i');
-      b.onclick = () => {
-        this.volume = (i + 1) / steps === this.volume && i === 0 ? 0 : (i + 1) / steps;
-        paint();
-        this.onVolume?.(this.volume);
-      };
-      vol.appendChild(b);
-    }
-    paint();
-    row.appendChild(vol);
-    p.appendChild(row);
-    const setVol = (d: number) => {
-      this.volume = Math.max(0, Math.min(1, Math.round((this.volume + d) * steps) / steps));
+    // 音量の目盛り（10 段）。一段目をもう一度押すと 0（切る）。
+    const volRow = (label: string, get: () => number, set: (v: number) => void) => {
+      const row = el('div', 'set-row');
+      row.appendChild(el('span', '', label));
+      const vol = el('div', 'vol');
+      const paint = () => Array.from(vol.children).forEach((c, i) => c.classList.toggle('on', i < Math.round(get() * steps)));
+      for (let i = 0; i < steps; i++) {
+        const b = el('i');
+        b.onclick = () => {
+          set((i + 1) / steps === get() && i === 0 ? 0 : (i + 1) / steps);
+          paint();
+        };
+        vol.appendChild(b);
+      }
       paint();
-      this.onVolume?.(this.volume);
+      row.appendChild(vol);
+      p.appendChild(row);
+      return (d: number) => {
+        set(Math.max(0, Math.min(1, Math.round((get() + d) * steps) / steps)));
+        paint();
+      };
     };
+    const setVol = volRow('音量', () => this.volume, (v) => { this.volume = v; this.onVolume?.(v); });
+    const setMusic = volRow('音楽', () => this.musicVolume, (v) => { this.musicVolume = v; this.onMusicVolume?.(v); });
     const fxNames: Record<string, string> = { high: '高', low: '低（軽くする）', off: '切' };
     const fxRow = el('div', 'set-row');
     fxRow.append(el('span', '', '画面の効果'), el('span', 'set-val', this.fxAvailable ? fxNames[this.fxLevel] : '切（この環境では使えない）'));
@@ -1087,6 +1093,8 @@ export class UI {
     p.appendChild(this.optionList([
       { label: '音を大きく', action: () => setVol(0.1) },
       { label: '音を小さく', action: () => setVol(-0.1) },
+      { label: '音楽を大きく', action: () => setMusic(0.1) },
+      { label: '音楽を小さく', note: '（いちばん小さくすると切る）', action: () => setMusic(-0.1) },
       {
         label: '画面の効果を切り替える',
         note: '（光・にじみ・箱庭のぼかし・霧）',
