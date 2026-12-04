@@ -203,6 +203,11 @@ export class AudioEngine {
     this.musicEngine?.setVolume(this.musicVolume);
   }
 
+  /** 人生の出来事を音楽に知らせる（弔い・主人公の死・継ぐ人。§35）。 */
+  musicCue(kind: 'lament' | 'death' | 'heir'): void {
+    if (this.ctx?.state === 'running') this.musicEngine?.cue(kind);
+  }
+
   /** 音楽を時刻に合わせて進める（毎フレーム）。 */
   updateMusic(state: MusicState): void {
     const ctx = this.ctx;

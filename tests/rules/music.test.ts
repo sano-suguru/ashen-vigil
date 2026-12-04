@@ -3,6 +3,13 @@ import { describe, expect, test } from 'vitest';
 import { Rng } from '../../src/core/rng';
 import { DUSK_LEAD, planDay } from '../../src/audio/music';
 import { DAY_LEN, NIGHT_LEN } from '../../src/game/constants';
+import { Game } from '../../src/game/game';
+import type { Resident, Settlement } from '../../src/game/types';
+import * as Hero from '../../src/game/hero';
+import * as Funeral from '../../src/game/funeral';
+import * as Flow from '../../src/game/flow';
+import * as Birth from '../../src/game/birth';
+import { noRaids } from '../helpers/game';
 
 const plans = (season: number, n = 200) => {
   const rng = new Rng(season * 1000 + 7);
@@ -62,5 +69,81 @@ describe('音楽の一日の予定', () => {
 
   test('予定は時刻の順に並ぶ', () => {
     for (const ev of plans(0, 50)) for (let i = 1; i < ev.length; i++) expect(ev[i].t).toBeGreaterThanOrEqual(ev[i - 1].t);
+  });
+});
+
+/** 主人公を大人にして、連れ合いと子を持たせる。 */
+function family() {
+  const g = new Game(12345, undefined, { birth: 'farmer' });
+  noRaids(g);
+  const r = Hero.heroOf(g)!;
+  r.age = 40;
+  const s = g.settlement(r.sid)!;
+  const sp = g.makeResident(s.id, r.sex === 'm' ? 'f' : 'm', 38, 'gatherer', 'founder', r.x, r.y);
+  Flow.marry(g, r, sp);
+  const kid = g.makeResident(s.id, 'm', 16, 'hunter', 'born', r.x, r.y);
+  kid.parents = r.sex === 'm' ? [r.id, sp.id] : [sp.id, r.id];
+  r.children.push(kid.id);
+  sp.children.push(kid.id);
+  const stranger = g.makeResident(s.id, 'm', 30, 'hunter', 'founder', r.x, r.y);
+  g.residentsChanged();
+  return { g, r, sp, kid, stranger, s };
+}
+
+/** 亡くなった人を、主人公のいる集落で弔う。 */
+function bury(g: Game, s: Settlement, o: Resident): void {
+  o.alive = false;
+  const c = Funeral.addCorpse(g, o, false);
+  Funeral.ensureGraveplot(g, s);
+  g.detailed.add(s.id);
+  g.music.length = 0;
+  expect(Funeral.finishRite(g, s, c, null)).toBe(true);
+}
+
+describe('人生の出来事の音楽（§35）', () => {
+  test('つながりのある人：家族（連れ合い・子・親・孫・兄弟姉妹）だけ', () => {
+    const { g, r, sp, kid, stranger, s } = family();
+    expect(Hero.tiedToHero(g, sp)).toBe(true);
+    expect(Hero.tiedToHero(g, kid)).toBe(true);
+    expect(Hero.tiedToHero(g, stranger)).toBe(false);
+    // 親の分からない人どうしは兄弟姉妹ではない。
+    r.parents = [null, null];
+    stranger.parents = [null, null];
+    expect(Hero.tiedToHero(g, stranger)).toBe(false);
+    expect(Hero.tiedToHero(g, r)).toBe(false);
+    const grand = g.makeResident(s.id, 'f', 1, 'hunter', 'born', r.x, r.y);
+    grand.parents = [kid.id, null];
+    kid.children.push(grand.id);
+    expect(Hero.tiedToHero(g, grand)).toBe(true);
+    const sib = g.makeResident(s.id, 'f', 35, 'hunter', 'born', r.x, r.y);
+    const parent = g.makeResident(s.id, 'm', 60, 'hunter', 'founder', r.x, r.y);
+    r.parents = [parent.id, null];
+    sib.parents = [parent.id, null];
+    expect(Hero.tiedToHero(g, sib)).toBe(true);
+    expect(Hero.tiedToHero(g, parent)).toBe(true);
+  });
+
+  test('つながりのある人の弔いにだけ哀歌が鳴る。ふつうの住民には鳴らさない', () => {
+    const { g, kid, stranger, s } = family();
+    bury(g, s, stranger);
+    expect(g.music).toEqual([]);
+    bury(g, s, kid);
+    expect(g.music).toEqual(['lament']);
+  });
+
+  test('主人公の死で主題が止まり、続ける人として始まる時に継ぐ人の主題が鳴る', () => {
+    const { g, r } = family();
+    g.music.length = 0;
+    Hero.ended(g, r, '屍者に襲われた');
+    expect(g.lifeOver).not.toBeNull();
+    expect(g.music).toEqual(['death']);
+    g.music.length = 0;
+    Birth.lotteryLife(g, 'farmer');
+    expect(g.music).toEqual(['heir']);
+  });
+
+  test('はじめの一生が始まる時には、継ぐ人の主題を鳴らさない', () => {
+    const g = new Game(12345, undefined, { birth: 'farmer' });
+    expect(g.music).toEqual([]);
   });
 });

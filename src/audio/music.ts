@@ -74,6 +74,9 @@ const CHORDS = [['D3', 'A3', 'D4', 'F4'], ['C3', 'G3', 'C4', 'E4'], ['D3', 'A3',
 // 夜の低い一音は、重いうねり（150Hz より下）の上に出るよう F3〜E4 に置く。
 const LOW = ['D4', 'A3', 'F3', 'E4', 'C4', 'G3'].map(midi);
 const AUTUMN_ROOTS = ['D3', 'C3', 'D3', 'A2'].map(midi);
+// 主人公の主題（はじめは全員が同じ。§35）と、継ぐ人の主題（前半を受け継ぐ）。
+const MOTIF = N('A4:1 D5:1.5 C5:.5 A4:1 G4:1 D4:3');
+const HEIR = N('A4:1 D5:1.5 E5:.5 D5:1 A4:1 C5:1 A4:3');
 
 const pickOther = (n: number, last: number) => {
   let i: number;
@@ -82,8 +85,12 @@ const pickOther = (n: number, last: number) => {
 };
 
 export interface MusicState {
-  /** 鳴らしてよいか（遊んでいる間だけ。題字・時が流れる間・一生の終わり・眠っている間は黙る）。 */
-  on: boolean;
+  /** 遊び始めたか（題字の間は何も鳴らさない）。 */
+  started: boolean;
+  /** 時刻の音楽を鳴らしてよいか（時が流れる間・一生の終わり・眠っている間は黙る）。 */
+  time: boolean;
+  /** 人生と人生の間の早送り（持続音の上を主題の欠片が通り過ぎる）。 */
+  between: boolean;
   paused: boolean;
   day: number;
   /** その日の時刻（秒。夜明けが 0）。 */
@@ -98,6 +105,14 @@ export class Music {
   private readonly vol: GainNode; // 音楽の音量（設定）
   private readonly wet: GainNode; // 残響へ送る口。音量の後ろに置き、消した音が残響だけ鳴り続けないようにする
   private readonly duskDrone: GainNode;
+  /** 今鳴っている節の層。主人公の死では、鳴っている節をここで断ち切る。 */
+  private layer: GainNode;
+  /** 人生の出来事の、鳴らすのを待っている知らせ（前の一節が終わるまで待つ。死だけは待たない）。 */
+  private pending: Array<'lament' | 'heir'> = [];
+  /** 弔いの持続音を止める時刻。 */
+  private lamentUntil = 0;
+  private nextFrag = 0;
+  private lastDrone = -1;
   private readonly buf: Record<Ins, Map<number, AudioBuffer>> = { harp: new Map(), recorder: new Map(), cello: new Map() };
   private loaded = false;
   private planDayNo = -1;
@@ -108,7 +123,6 @@ export class Music {
   private wasOn = false;
   private readonly wetVol: GainNode;
   private lastOn: boolean | null = null;
-  private lastDusk: boolean | null = null;
 
   constructor(private readonly ctx: AudioContext, out: AudioNode, reverb: AudioNode, volume: number) {
     this.vol = ctx.createGain();
@@ -124,6 +138,7 @@ export class Music {
     wetVol.connect(reverb);
     wetVol.gain.value = volume;
     this.wetVol = wetVol;
+    this.layer = this.newLayer();
 
     // 夕暮れの低いドローン（D2・A2。少しずらした鋸歯をこもらせ、ゆっくり揺らす）。
     this.duskDrone = ctx.createGain();
@@ -155,6 +170,42 @@ export class Music {
     void this.load();
   }
 
+  private newLayer(): GainNode {
+    const l = this.ctx.createGain();
+    l.connect(this.bus);
+    // 残響は節の層の後ろから送る（断ち切った節が残響だけ鳴り続けないように）。
+    const w = this.ctx.createGain();
+    w.gain.value = 0.42;
+    l.connect(w);
+    w.connect(this.wet);
+    return l;
+  }
+
+  /** 鳴っている節を短く消して、新しい層に替える。 */
+  private cutLayer(): void {
+    const old = this.layer, t = this.ctx.currentTime;
+    old.gain.setTargetAtTime(0, t, 0.12);
+    setTimeout(() => old.disconnect(), 3000);
+    this.layer = this.newLayer();
+  }
+
+  /** 人生の出来事を知らせる（game.music から）。 */
+  cue(kind: 'lament' | 'death' | 'heir'): void {
+    if (!this.loaded) return;
+    if (kind === 'death') {
+      // 主人公の死：鳴っている節も待っている知らせも断ち、主題を最後の一音の手前で止める。少し黙る。
+      this.pending = [];
+      this.cutLayer();
+      const t = this.ctx.currentTime + 0.3;
+      const e = this.phrase('harp', t, MOTIF, 0.85, 0, true);
+      this.phrase('recorder', t, MOTIF, 0.45, 0, true);
+      this.busyUntil = e + 8;
+      this.lamentUntil = 0;
+      return;
+    }
+    this.pending.push(kind);
+  }
+
   setVolume(v: number): void {
     const t = this.ctx.currentTime;
     this.vol.gain.setTargetAtTime(v, t, 0.05);
@@ -180,17 +231,19 @@ export class Music {
   update(s: MusicState): void {
     const ctx = this.ctx;
     const now = ctx.currentTime;
-    const on = s.on && !s.paused;
+    const on = s.started && !s.paused;
     if (on !== this.lastOn) {
       this.lastOn = on;
       this.bus.gain.setTargetAtTime(on ? 1 : 0, now, on ? 1.5 : 0.4);
       this.wet.gain.setTargetAtTime(on ? 1 : 0, now, on ? 1.5 : 0.4);
     }
-    const dusk = s.t >= s.dayLen - DUSK_LEAD && s.t < s.dayLen;
-    if (dusk !== this.lastDusk) {
-      this.lastDusk = dusk;
-      // ドローンの出入りは 30 秒ほどかけてゆっくり。
-      this.duskDrone.gain.setTargetAtTime(dusk ? 0.3 : 0, now, 10);
+    // 低い持続音：夕暮れ・弔いの間・人生と人生の間の早送り。出入りは 30 秒ほどかけてゆっくり（弔いは少し早く）。
+    const dusk = s.time && s.t >= s.dayLen - DUSK_LEAD && s.t < s.dayLen;
+    const lament = now < this.lamentUntil;
+    const drone = lament ? 0.45 : s.between ? 0.3 : dusk ? 0.3 : 0;
+    if (drone !== this.lastDrone) {
+      this.lastDrone = drone;
+      this.duskDrone.gain.setTargetAtTime(drone, now, lament ? 3 : 10);
     }
 
     if (s.day !== this.planDayNo) {
@@ -198,8 +251,28 @@ export class Music {
       this.events = planDay(s.season, s.dayLen, s.nightLen);
       for (const e of this.events) e.done = e.t < s.t - 1;
     }
-    if (!on) {
+    if (!on || !this.loaded) {
       // 黙っている間に来た出来事は捨てる（戻った時にまとめて鳴らさない）。
+      for (const e of this.events) if (e.t <= s.t) e.done = true;
+      this.pending = [];
+      this.wasOn = false;
+      return;
+    }
+    // 人生の出来事は、前の一節が鳴り終わってから（曲の途中で切り替えない）。
+    if (this.pending.length && now >= this.busyUntil) {
+      const k = this.pending.shift()!;
+      this.busyUntil = k === 'lament' ? this.lament(now + 0.2) : this.heir(now + 0.5);
+    }
+    // 人生と人生の間：主題の欠片が、ときどき通り過ぎる。
+    if (s.between) {
+      if (now >= this.nextFrag && now >= this.busyUntil) {
+        const n = 3 + Math.floor(Math.random() * 2);
+        const frag = MOTIF.slice(0, n).map(([m, b]): Note => [m, b * 1.5]);
+        this.busyUntil = this.phrase('harp', now + 0.1, frag, 0.5, Math.random() * 1.2 - 0.6);
+        this.nextFrag = this.busyUntil + 6 + Math.random() * 8;
+      }
+    } else this.nextFrag = now + 4;
+    if (!s.time) {
       for (const e of this.events) if (e.t <= s.t) e.done = true;
       this.wasOn = false;
       return;
@@ -209,13 +282,54 @@ export class Music {
       for (const e of this.events) if (e.t <= s.t) e.done = true;
       return;
     }
-    if (!this.loaded) return;
     for (const e of this.events) {
       if (e.done || s.t < e.t) continue;
       e.done = true;
       // 遅れて気づいた出来事と、前の一節がまだ鳴っている間の出来事は鳴らさない（曲の途中で切り替えない）。
       if (s.t - e.t > LATE || now < this.busyUntil) continue;
       this.busyUntil = this.act(e.a, s.season, now + 0.1);
+    }
+  }
+
+  /**
+   * 主人公とつながりのある人の弔い：低い弔いの鐘を二つ、そのあと哀歌（主題をチェロで低くゆっくり）。
+   * 持続音を下に敷き、鳴り終わったあとも少し黙らせる。
+   */
+  private lament(t: number): number {
+    this.bell(t, hz(midi('D3')), 0.9);
+    this.bell(t + 4.3, hz(midi('D3')), 0.8);
+    let x = t + 8;
+    x = this.phrase('cello', x, MOTIF.map(([m, b]): Note => [m === null ? null : m - 12, b * 1.6]), 0.85);
+    x = this.phrase('cello', x + BEAT * 2, ANS[0].map(([m, b]): Note => [m === null ? null : m - 12, b * 1.3]), 0.8);
+    this.lamentUntil = x + 4;
+    return x + 20;
+  }
+
+  /** 継ぐ人として始まる時：新しい主題の一節（ハープ、続いてリコーダーが低く応える）。 */
+  private heir(t: number): number {
+    this.phrase('harp', t, HEIR, 0.6);
+    return this.phrase('recorder', t + BEAT * 8.5, HEIR.map(([m, b]): Note => [m === null ? null : m - 12, b]), 0.5) + 10;
+  }
+
+  /** 弔いの鐘（部分音を重ねた低い鐘）。 */
+  private bell(t: number, f: number, v: number): void {
+    const ctx = this.ctx;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2200;
+    lp.connect(this.layer);
+    for (const [r, a] of [[0.5, 0.5], [1, 1], [1.19, 0.55], [1.5, 0.4], [2, 0.5], [2.51, 0.25], [3.01, 0.15]]) {
+      const o = ctx.createOscillator();
+      o.frequency.value = f * r;
+      const g = ctx.createGain();
+      const decay = 9 / (r > 1 ? r * 0.8 : 1);
+      g.gain.setValueAtTime(0, t);
+      g.gain.linearRampToValueAtTime(v * a * 0.12, t + 0.01);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + decay);
+      o.connect(g);
+      g.connect(lp);
+      o.start(t);
+      o.stop(t + decay + 0.1);
     }
   }
 
@@ -260,9 +374,11 @@ export class Music {
     return this.phrase(ins, e + BEAT, ANS[this.lastAns], vel, pan);
   }
 
-  private phrase(ins: Ins, t: number, ph: Note[], vel: number, pan = 0): number {
+  /** 節を鳴らし、終わる時刻を返す。cut は最後の一音の手前で止める（主人公の死）。 */
+  private phrase(ins: Ins, t: number, ph: Note[], vel: number, pan = 0, cut = false): number {
     let x = t;
     for (let i = 0; i < ph.length; i++) {
+      if (cut && i === ph.length - 1) return x;
       const [m, b] = ph[i];
       const d = b * BEAT * (1 + (Math.random() - 0.5) * 0.08);
       if (m !== null) this.note(ins, x, m, d * 0.97, vel * (i === 0 ? 1 : 0.85 + Math.random() * 0.15), pan);
@@ -292,7 +408,7 @@ export class Music {
     }
     if (best < 0) return;
     const ctx = this.ctx;
-    const [gainK, att, wet, maxDur] = ins === 'harp' ? [0.9, 0.01, 0.4, 99] : ins === 'recorder' ? [0.75, 0.08, 0.45, 99] : [0.32, 0.15, 0.45, 5.5];
+    const [gainK, att, maxDur] = ins === 'harp' ? [0.9, 0.01, 99] : ins === 'recorder' ? [0.75, 0.08, 99] : [0.32, 0.15, 5.5];
     dur = Math.min(dur, maxDur);
     const v = vel * gainK;
     const s = ctx.createBufferSource();
@@ -307,11 +423,7 @@ export class Music {
     p.pan.value = pan;
     s.connect(g);
     g.connect(p);
-    p.connect(this.bus);
-    const w = ctx.createGain();
-    w.gain.value = wet;
-    p.connect(w);
-    w.connect(this.wet);
+    p.connect(this.layer);
     s.start(t);
     s.stop(t + dur + 3);
   }
