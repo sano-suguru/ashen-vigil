@@ -1,6 +1,6 @@
 // 地面。地形を 1 単位 1 画素で焼き、256 四方の塊に分けて描く。
 // 世界全体を始めに焼くと重いので、見えている所（と少し先）だけを必要な時に焼き、遠い塊は捨てる。
-import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_RUIN, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, FIELD_AT, fieldNoise, BLIGHT_REACH, blightDepth as blightDepth__, SAFE_OUT as SAFE_OUT__, safeDepth as safeDepth__ } from '../world/world';
+import { World, REGROW_DAYS, SCORCH_REACH, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_RUIN, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, FIELD_AT, fieldNoise, BLIGHT_REACH, blightDepth as blightDepth__, SAFE_OUT as SAFE_OUT__, safeDepth as safeDepth__ } from '../world/world';
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
 import { hash2, valueNoise } from '../core/rng';
 import { B_ASH } from '../world/terrain';
@@ -320,7 +320,8 @@ export class Ground {
       .map((b) => ({ ...b, reach: b.r * BLIGHT_REACH + BAND_MAX }));
     // 穢れの入らない所の縁は、決まった半径から SAFE_OUT まで外へ揺れる。
     const safe = world.blightSafe.filter((z) => hit({ x: z.x, y: z.y, r: z.r + SAFE_OUT_ + 30 }));
-    const scorches = world.scorches.filter(hit);
+    // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣の塊にはみ出した所が塊の境で直線に切れる）。
+    const scorches = world.scorches.filter((s) => hit({ x: s.x, y: s.y, r: s.r * SCORCH_REACH }));
     const frozen = world.riverMode === 'frozen', flood = world.riverMode === 'flood';
     // 畑の跡のゆっくり変わる値の表は、塊の中で初めて畑の跡のドットを描く時に作る。
     let low: Float32Array | null = null;
@@ -506,9 +507,9 @@ export class Ground {
           }
           for (const sc of scorches) {
             const dx = x - sc.x, dy = y - sc.y;
-            if (Math.abs(dx) > sc.r * 1.2 || Math.abs(dy) > sc.r * 1.2) continue;
+            if (Math.abs(dx) > sc.r * SCORCH_REACH || Math.abs(dy) > sc.r * SCORCH_REACH) continue;
             const dd = Math.sqrt(dx * dx + dy * dy);
-            const edge = sc.r * (0.8 + valueNoise(x / 9, y / 9, seed + 95) * 0.4);
+            const edge = sc.r * (2 - SCORCH_REACH + valueNoise(x / 9, y / 9, seed + 95) * (SCORCH_REACH - 1) * 2);
             if (dd >= edge) continue;
             const grown = Math.min(1, sc.age / REGROW_DAYS);
             if (!sc.regrow) {

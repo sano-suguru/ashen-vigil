@@ -10,7 +10,7 @@ import type { Corpse, Resident, Settlement, Building, Site, DeedHero } from './t
 import { dist } from '../core/math';
 import { BUILD_DEFS, GRAVE_SLOTS, isStanding } from './buildings';
 import { RING_R, RAID_RANGE } from './constants';
-import { REGROW_DAYS, BLIGHT_REACH, SAFE_OUT } from '../world/world';
+import { REGROW_DAYS, SCORCH_REACH, BLIGHT_REACH, SAFE_OUT } from '../world/world';
 import { JOB_NAMES, personLabel } from './lines';
 import { seasonOf } from './time';
 import * as Village from './village';
@@ -403,7 +403,8 @@ export function scorch(g: Game, x: number, y: number, r: number, regrow = false)
   if (near) { near.age = 0; near.r = Math.max(near.r, r); }
   else w.scorches.push({ x, y, r, age: 0, regrow: regrow || undefined });
   if (w.scorches.length > 120) w.scorches.shift();
-  w.dirty(x, y, r);
+  // 縁は半径の SCORCH_REACH 倍まで揺れるので、そこまで焼き直す。
+  w.dirty(x, y, (near ? near.r : r) * SCORCH_REACH);
 }
 
 function ageScorches(g: Game): void {
@@ -413,7 +414,7 @@ function ageScorches(g: Game): void {
   for (const s of w.scorches) {
     // 雨の日は早く、冬はほとんど戻らない。
     s.age += winter ? 0.25 : wet ? 2 : 1;
-    w.dirty(s.x, s.y, s.r);
+    w.dirty(s.x, s.y, s.r * SCORCH_REACH);
     if (s.age >= REGROW_DAYS && s.regrow) w.regreen(s.x, s.y, s.r + 8);
   }
   w.scorches = w.scorches.filter((s) => s.age < REGROW_DAYS);

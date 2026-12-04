@@ -9,6 +9,7 @@ import * as Flow from '../../src/game/flow';
 import * as Residents from '../../src/game/residents';
 import { damageUndead } from '../../src/game/undead';
 import { GRAVE_SLOTS } from '../../src/game/buildings';
+import { SCORCH_REACH } from '../../src/world/world';
 import { newGame, run, teleport, toDay, jumpToDusk, jumpToDawn, addAdults, adultOf, fieldSpot, noRaids } from '../helpers/game';
 
 /** 大人を足した自分の集落で、昼から始める。 */
@@ -227,6 +228,18 @@ describe('焦げ跡', () => {
     expect(g.world.scorches.length).toBe(sc0 + 1);
     for (let i = 0; i < 9; i++) { g.weather = 'rain'; g.clock.day = 3; Funeral.onDawn(g); }
     expect(g.world.scorches.some((s) => s.x === x)).toBe(false);
+  });
+
+  test('焼き直す範囲は、揺れた縁のいちばん外（半径の SCORCH_REACH 倍）まで届く（残る時も、日がたつ時も）', () => {
+    const g = newGame();
+    const x = g.home.x + 300, y = g.home.y + 300, r = 198;
+    const covers = () => g.world.groundDirty.some((d) => d.x0 <= x - r * SCORCH_REACH && d.x1 >= x + r * SCORCH_REACH && d.y0 <= y - r * SCORCH_REACH && d.y1 >= y + r * SCORCH_REACH);
+    g.world.groundDirty.length = 0;
+    Funeral.scorch(g, x, y, r, true);
+    expect(covers()).toBe(true);
+    g.world.groundDirty.length = 0;
+    Funeral.onDawn(g);
+    expect(covers()).toBe(true);
   });
 });
 

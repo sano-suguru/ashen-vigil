@@ -40,6 +40,8 @@ export const N_FREE = 0, N_BLOCK = 1, N_BUILDING = 2, N_WALL = 3, N_GATE = 4;
 export type RiverMode = 'normal' | 'flood' | 'frozen';
 /** 焦げた地面に草が戻りきるまでの日数。 */
 export const REGROW_DAYS = 8;
+/** 焦げ跡の縁は半径の 0.8〜1.2 倍で揺れる。描く・焼き直す範囲は、半径のこの倍まで取る（塊の境で直線に切れないように）。 */
+export const SCORCH_REACH = 1.2;
 
 // 穢れの広がりの縁の揺れ（半径に対する割合）。大きなうねりから細かい段まで重ねる。
 const BL_OCT = [[150, 0.36], [62, 0.24], [24, 0.14], [8, 0.06]] as const; // [ノイズの大きさ, 揺れ幅]
