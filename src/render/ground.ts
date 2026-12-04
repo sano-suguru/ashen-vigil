@@ -1,6 +1,6 @@
 // 地面。地形を 1 単位 1 画素で焼き、256 四方の塊に分けて描く。
 // 世界全体を始めに焼くと重いので、見えている所（と少し先）だけを必要な時に焼き、遠い塊は捨てる。
-import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_RUIN, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, FIELD_AT, fieldNoise, BLIGHT_REACH, blightDepth } from '../world/world';
+import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_RUIN, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, FIELD_AT, fieldNoise, BLIGHT_REACH, blightDepth, SAFE_OUT, safeDepth } from '../world/world';
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
 import { hash2, valueNoise } from '../core/rng';
 import { B_ASH } from '../world/terrain';
@@ -282,7 +282,8 @@ export class Ground {
     const blights = world.blights
       .filter((b) => hit({ x: b.x, y: b.y, r: b.r * BLIGHT_REACH + BAND_MAX }))
       .map((b) => ({ ...b, inner: (world.sites[b.site]?.r ?? 0) * 0.75, reach: b.r * BLIGHT_REACH + BAND_MAX }));
-    const safe = world.blightSafe.filter(hit);
+    // 穢れの入らない所の縁は、決まった半径から SAFE_OUT まで外へ揺れる。
+    const safe = world.blightSafe.filter((z) => hit({ x: z.x, y: z.y, r: z.r + SAFE_OUT + 20 }));
     const scorches = world.scorches.filter(hit);
     const frozen = world.riverMode === 'frozen', flood = world.riverMode === 'flood';
     // 畑の跡のゆっくり変わる値の表は、塊の中で初めて畑の跡のドットを描く時に作る。
@@ -385,7 +386,13 @@ export class Ground {
           const streak = Math.sin(y * 0.3 + valueNoise(x / 9, y / 22, seed) * 6);
           if (streak > 0.9) { r += 18; gg += 16; b += 10; }
         }
-        const isSafe = safe.length > 0 && safe.some((z) => (x - z.x) ** 2 + (y - z.y) ** 2 < z.r * z.r);
+        // 穢れの入らない所からの距離（負なら内）。縁は揺れているので、穢れた土はその縁でも千切れた形で切れる。
+        let sd = Infinity;
+        for (const z of safe) {
+          const reach = z.r + SAFE_OUT + 20;
+          if (Math.abs(x - z.x) < reach && Math.abs(y - z.y) < reach) sd = Math.min(sd, safeDepth(x, y, z, seed));
+        }
+        const isSafe = sd < 0;
         if (!wet) {
           let dried = false;
           for (const bl of isSafe ? [] : blights) {
@@ -394,7 +401,9 @@ export class Ground {
             const dd = Math.sqrt(dx * dx + dy * dy);
             if (dd < bl.inner) continue; // 場所の地面（下の揺れた内側の縁より、必ず内）
             // 縁からの深さ（正なら内）。穢れた土に切り替わりきる所より内と、草の帯より外では、細かいノイズを振らずに済ませる。
-            const depth = blightDepth(x, y, bl, seed, -BAND_MAX, EDGE_W);
+            // 穢れの入らない所の縁でも、穢れの縁と同じく点の粗さで切り替える（その縁の外の帯は、穢れの入らない所に出るので描かない）。
+            const own = blightDepth(x, y, bl, seed, -BAND_MAX, EDGE_W);
+            const depth = own > 0 ? Math.min(own, sd) : own;
             if (depth <= -BAND_MAX) continue;
             // 内側（場所の地面は黒くしない）の縁も、外側と同じく揺らす。きれいな円にしない。
             // 揺らすのは外へだけ（場所の地面に穢れを入れない）。

@@ -7,7 +7,7 @@ import * as Ex from '../../src/game/expedition';
 import * as M from '../../src/game/miasma';
 import * as Npc from '../../src/game/npc';
 import * as Funeral from '../../src/game/funeral';
-import { BLIGHT_REACH } from '../../src/world/world';
+import { BLIGHT_REACH, SAFE_OUT } from '../../src/world/world';
 import { raidSites } from '../../src/game/undead';
 import { newGame, run, teleport, toDay, toDawn, breakAltar, fencedOf, knightOf } from '../helpers/game';
 
@@ -216,5 +216,24 @@ describe('黒い広がり', () => {
     expect((edges[edges.length - 1] - edges[0]) / b.r).toBeGreaterThan(0.3);
     expect(edges[edges.length - 1]).toBeGreaterThan(b.r * 1.1);
     expect(islands + holes).toBeGreaterThan(10);
+  });
+  test('生きている集落の柵の内側（輪 +40）には穢れが入らず、その外の境はきれいな円の弧ではなく揺れている', () => {
+    const g = newGame();
+    Funeral.updateBlight(g);
+    const z = g.world.blightSafe[0];
+    // 集落を大きな穢れで覆い、境だけを見る。
+    g.world.blights = [{ x: z.x, y: z.y, r: z.r * 4, site: g.world.sites[0].id }];
+    const edges: number[] = [];
+    for (let i = 0; i < 360; i++) {
+      const a = (i / 360) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+      const at = (d: number) => g.world.blightAt(z.x + c * d, z.y + sn * d);
+      for (let d = 0; d < z.r; d += 8) expect(at(d)).toBe(false);
+      expect(at(z.r + SAFE_OUT + 1)).toBe(true);
+      let d = z.r;
+      while (!at(d)) d++;
+      edges.push(d);
+    }
+    edges.sort((p, q) => p - q);
+    expect(edges[edges.length - 1] - edges[0]).toBeGreaterThan(SAFE_OUT * 0.4);
   });
 });

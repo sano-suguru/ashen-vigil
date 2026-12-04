@@ -10,7 +10,7 @@ import type { Corpse, Resident, Settlement, Building, Site, DeedHero } from './t
 import { dist } from '../core/math';
 import { BUILD_DEFS, GRAVE_SLOTS, isStanding } from './buildings';
 import { RING_R, RAID_RANGE } from './constants';
-import { REGROW_DAYS, BLIGHT_REACH } from '../world/world';
+import { REGROW_DAYS, BLIGHT_REACH, SAFE_OUT } from '../world/world';
 import { JOB_NAMES, personLabel } from './lines';
 import { seasonOf } from './time';
 import * as Village from './village';
@@ -374,7 +374,7 @@ export function updateBlight(g: Game, _step = false): void {
   // 生きている集落の柵の内側には、穢れは入らない（聖堂の灯が退ける）。
   const safe = g.settlements.filter((s) => !s.fallen).map((s) => ({ x: s.x, y: s.y, r: RING_R + 40 }));
   if (JSON.stringify(safe) !== JSON.stringify(w.blightSafe)) {
-    for (const z of [...safe, ...w.blightSafe]) w.dirty(z.x, z.y, z.r);
+    for (const z of [...safe, ...w.blightSafe]) w.dirty(z.x, z.y, z.r + SAFE_OUT); // 縁は SAFE_OUT まで外へ揺れる
     w.blightSafe = safe;
   }
   for (const s of w.sites) {

@@ -46,6 +46,26 @@ const BL_OCT = [[150, 0.36], [62, 0.24], [24, 0.14], [8, 0.06]] as const; // [�
 const BL_SPOT = 0.12, BL_HOLE = 0.16; // 縁の外の飛び地のしみ・縁の内の抜けた所の深さ
 const BL_OUT = BL_OCT.reduce((s, o) => s + o[1] / 2, 0) + BL_SPOT;
 const BL_IN = BL_OCT.reduce((s, o) => s + o[1] / 2, 0) + BL_HOLE;
+// 穢れの入らない所（生きている集落の柵の内側）の縁の揺れ。決まった半径より外へだけ、SAFE_OUT まで揺らす（内へは揺らさないので、柵のまわりの畑には今までどおり入らない）。
+const SAFE_OCT = [[96, 0.55], [36, 0.3], [12, 0.15]] as const; // [ノイズの大きさ, 揺れの割合（足して 1）]
+/** 穢れの入らない所の縁が、決まった半径からどこまで外へ揺れるか。 */
+export const SAFE_OUT = 60;
+
+/**
+ * 穢れの入らない所からの、点 (x, y) の距離（ワールド単位。負なら内）。縁は決まった半径から外へだけ、ノイズを重ねて揺らす。
+ * 穢れの縁と同じく、きれいな円の弧で穢れを切らないため。地面（描画）と blightAt の両方がこれを使う。
+ * 揺れの届く所より十分外では、ノイズを振らずにおおよその値を返す（その時は、20 以上であることだけが確か）。
+ */
+export function safeDepth(x: number, y: number, z: { x: number; y: number; r: number }, seed: number): number {
+  const dx = x - z.x, dy = y - z.y;
+  const d = Math.sqrt(dx * dx + dy * dy) - z.r;
+  if (d <= 0) return d;
+  if (d >= SAFE_OUT + 20) return d - SAFE_OUT;
+  let j = 0;
+  for (let i = 0; i < 3; i++) { const sc = SAFE_OCT[i][0]; j += valueNoise(x / sc, y / sc, seed + 211 + i) * SAFE_OCT[i][1]; }
+  return d - j * SAFE_OUT;
+}
+
 /** 穢れの広がりの縁が、半径の何倍まで外へ揺れるか。地面を焼く時や塊ごとに拾う時は、ここまでを見る。 */
 export const BLIGHT_REACH = 1 + BL_OUT;
 
@@ -729,7 +749,7 @@ export class World {
 
   /** 穢れた地面の上か（祭壇の周りの黒い地面）。 */
   blightAt(x: number, y: number): boolean {
-    for (const z of this.blightSafe) if (Math.abs(x - z.x) < z.r && dist(x, y, z.x, z.y) < z.r) return false;
+    for (const z of this.blightSafe) if (Math.abs(x - z.x) < z.r + SAFE_OUT && safeDepth(x, y, z, this.seed) < 0) return false;
     for (const b of this.blights) {
       const reach = b.r * BLIGHT_REACH;
       if (Math.abs(x - b.x) > reach || Math.abs(y - b.y) > reach) continue;
