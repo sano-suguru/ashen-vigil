@@ -1,7 +1,7 @@
 // 音楽の一日の予定（設計書 §35「場面ごとの鳴り方」）：時刻だけで性格を変え、一節鳴らしたら長く黙る。
 import { describe, expect, test } from 'vitest';
 import { Rng } from '../../src/core/rng';
-import { DUSK_LEAD, planDay } from '../../src/audio/music';
+import { AEOLIAN, DORIAN, DUSK_LEAD, PHRYGIAN, planDay, vary, type Note } from '../../src/audio/music';
 import { DAY_LEN, NIGHT_LEN } from '../../src/game/constants';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
@@ -126,5 +126,28 @@ describe('人生の出来事の音楽（§35）', () => {
   test('はじめの一生が始まる時には、継ぐ人の主題を鳴らさない', () => {
     const g = new Game(12345, undefined, { birth: 'farmer' });
     expect(g.music).toEqual([]);
+  });
+});
+
+describe('旋律の変奏', () => {
+  const line: Note[] = [[69, 1], [74, 1], [72, 1.5], [69, 0.5], [67, 1], [null, 1], [62, 3]];
+  test('拍の合計（最後を伸ばした時は 1 拍多い）と最後の音の高さを変えず、旋法の外の音を足さない', () => {
+    for (const mode of [DORIAN, AEOLIAN, PHRYGIAN]) {
+      const rng = new Rng(11);
+      const seen = new Set<string>();
+      for (let i = 0; i < 300; i++) {
+        const v = vary(line, mode, () => rng.next());
+        seen.add(JSON.stringify(v));
+        const sum = v.reduce((a, n) => a + n[1], 0);
+        expect([9, 10]).toContain(sum);
+        expect(v[v.length - 1][0]).toBe(62);
+        for (const [m, b] of v) {
+          expect(b).toBeGreaterThan(0);
+          if (m !== null && !line.some((n) => n[0] === m)) expect(mode).toContain(m % 12);
+        }
+      }
+      // くじで何通りにも変わる。
+      expect(seen.size).toBeGreaterThan(8);
+    }
   });
 });
