@@ -7,6 +7,7 @@ import * as Ex from '../../src/game/expedition';
 import * as M from '../../src/game/miasma';
 import * as Npc from '../../src/game/npc';
 import * as Funeral from '../../src/game/funeral';
+import { BLIGHT_REACH } from '../../src/world/world';
 import { raidSites } from '../../src/game/undead';
 import { newGame, run, teleport, toDay, toDawn, breakAltar, fencedOf, knightOf } from '../helpers/game';
 
@@ -183,6 +184,37 @@ describe('黒い広がり', () => {
     const r = s.r + 200 * M.miasma(g, s) / 100;
     expect(Math.abs((g.siteState[s.id].blight ?? 0) - r)).toBeLessThanOrEqual(1);
     expect(g.world.blightAt(s.x + s.r + 200 * M.miasma(g, s) / 100 * 0.5, s.y)).toBe(true);
-    expect(g.world.blightAt(s.x + s.r + 260, s.y)).toBe(false);
+    expect(g.world.blightAt(s.x + r * BLIGHT_REACH + 1, s.y)).toBe(false);
+  });
+
+  test('黒い広がりの縁は円ではなく千切れている：向きで大きく揺れ、縁の外に飛び地、縁の内に抜けた所がある', () => {
+    const g = newGame();
+    Funeral.updateBlight(g);
+    g.world.blightSafe = [];
+    const b = g.world.blights.slice().sort((p, q) => q.r - p.r)[0];
+    g.world.blights = [b];
+    // 半径の 4 割より内はどこも穢れ、BLIGHT_REACH 倍より外はどこも穢れない。
+    const edges: number[] = [];
+    let islands = 0, holes = 0;
+    for (let i = 0; i < 360; i++) {
+      const a = (i / 360) * Math.PI * 2, c = Math.cos(a), sn = Math.sin(a);
+      const at = (d: number) => g.world.blightAt(b.x + c * d, b.y + sn * d);
+      expect(at(b.r * 0.4)).toBe(true);
+      expect(at(b.r * BLIGHT_REACH + 1)).toBe(false);
+      // 中から外へ歩き、最初に穢れの外に出た所が縁。そこより外で穢れに戻れば飛び地、そこより内で外に出ていれば抜けた所。
+      let first = -1, back = false;
+      for (let d = b.r * 0.4; d <= b.r * BLIGHT_REACH; d += 2) {
+        const v = at(d);
+        if (first < 0 && !v) first = d;
+        else if (first >= 0 && v) back = true;
+      }
+      edges.push(first);
+      if (back) { if (first < b.r) holes++; else islands++; }
+    }
+    edges.sort((p, q) => p - q);
+    // 縁の半径は、向きによって半径の 3 割以上の幅で揺れる（ほぼきれいな円にしない）。
+    expect((edges[edges.length - 1] - edges[0]) / b.r).toBeGreaterThan(0.3);
+    expect(edges[edges.length - 1]).toBeGreaterThan(b.r * 1.1);
+    expect(islands + holes).toBeGreaterThan(10);
   });
 });

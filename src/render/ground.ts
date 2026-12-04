@@ -1,11 +1,20 @@
 // 地面。地形を 1 単位 1 画素で焼き、256 四方の塊に分けて描く。
 // 世界全体を始めに焼くと重いので、見えている所（と少し先）だけを必要な時に焼き、遠い塊は捨てる。
-import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_RUIN, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, FIELD_AT, fieldNoise } from '../world/world';
+import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_RUIN, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, FIELD_AT, fieldNoise, BLIGHT_REACH, blightDepth } from '../world/world';
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
 import { hash2, valueNoise } from '../core/rng';
 import { B_ASH } from '../world/terrain';
 
 export const CHUNK = 256;
+
+/** 穢れの黒い地面が、縁から内へこれだけ入ると濃くなりきる。 */
+const BLACK_W = 50;
+/** 穢れの縁のすぐ外の、枯れかけた草の帯の幅のいちばん広い所と、黄ばんだ草の色・まぜる強さ。 */
+const BAND_MAX = 30;
+const DRY: RGB = [118, 108, 62];
+const DRY_K = 0.42;
+/** 黒い地面の縁の内側で、下の草が黄ばんで見える深さ。 */
+const DRY_IN = 18;
 
 type RGB = [number, number, number];
 /** 草の房が生える地面と、その濃さ（6 ドット四方に一つ置く割合）。 */
@@ -266,7 +275,10 @@ export class Ground {
     // 第5段階：穢れの広がり・焦げ跡・凍った川と増した浅瀬（設計書 §19）。この塊にかかる物だけを見る。
     const X0 = cx * CHUNK, Y0 = cy * CHUNK, X1 = X0 + CHUNK, Y1 = Y0 + CHUNK;
     const hit = (o: { x: number; y: number; r: number }) => o.x + o.r > X0 && o.x - o.r < X1 && o.y + o.r > Y0 && o.y - o.r < Y1;
-    const blights = world.blights.filter(hit).map((b) => ({ ...b, inner: (world.sites[b.site]?.r ?? 0) * 0.75 }));
+    // 穢れの縁は半径の BLIGHT_REACH 倍まで外へ揺れ、そのすぐ外に枯れかけた草の帯が出るので、そこまでを拾う。
+    const blights = world.blights
+      .filter((b) => hit({ x: b.x, y: b.y, r: b.r * BLIGHT_REACH + BAND_MAX }))
+      .map((b) => ({ ...b, inner: (world.sites[b.site]?.r ?? 0) * 0.75, reach: b.r * BLIGHT_REACH + BAND_MAX }));
     const safe = world.blightSafe.filter(hit);
     const scorches = world.scorches.filter(hit);
     const frozen = world.riverMode === 'frozen', flood = world.riverMode === 'flood';
@@ -372,23 +384,44 @@ export class Ground {
         }
         const isSafe = safe.length > 0 && safe.some((z) => (x - z.x) ** 2 + (y - z.y) ** 2 < z.r * z.r);
         if (!wet) {
+          let dried = false;
           for (const bl of isSafe ? [] : blights) {
             const dx = x - bl.x, dy = y - bl.y;
-            if (Math.abs(dx) > bl.r || Math.abs(dy) > bl.r) continue;
+            if (Math.abs(dx) > bl.reach || Math.abs(dy) > bl.reach) continue;
             const dd = Math.sqrt(dx * dx + dy * dy);
-            const edge = bl.r * (0.88 + valueNoise(x / 60, y / 60, seed + 91) * 0.24);
+            if (dd < bl.inner) continue; // 場所の地面（下の揺れた内側の縁より、必ず内）
+            // 縁からの深さ（正なら内）。黒さが濃くなりきる所より内と、草の帯より外では、細かいノイズを振らずに済ませる。
+            const depth = blightDepth(x, y, bl, seed, -BAND_MAX, BLACK_W);
+            if (depth <= -BAND_MAX) continue;
             // 内側（場所の地面は黒くしない）の縁も、外側と同じく揺らす。きれいな円にしない。
             // 揺らすのは外へだけ（場所の地面に穢れを入れない）。
             const inner = bl.inner * (1 + valueNoise(x / 40, y / 40, seed + 97) * 0.3);
-            if (dd >= edge || dd < inner) continue;
+            if (dd < inner) continue;
+            // 枯れかけた草の帯：穢れが草を枯らしながら広がっている。黒い地面のすぐ外の草地が黄ばみ、外へ行くほど元の草の色に戻る。
+            // 帯の幅は場所ごとに揺れ、ところどころ途切れる。草の生える地面だけ（灰・岩・道・瓦礫の地面には出さない）。
+            // 黒い地面の縁の内側も、薄く黒い所は下の草が黄ばんでいる（縁で色が切れないように）。
+            if (!dried && TUFT_GROUND.has(g) && depth < DRY_IN) {
+              dried = true;
+              let q: number;
+              if (depth >= 0) q = 1 - depth / DRY_IN;
+              else {
+                const gap = valueNoise(x / 46, y / 46, seed + 198);
+                const w = (4 + valueNoise(x / 70, y / 70, seed + 197) * (BAND_MAX - 4)) * Math.min(1, Math.max(0, (gap - 0.22) / 0.14));
+                q = w > 0 ? 1 - -depth / w + (h - 0.5) * 0.3 : 0;
+              }
+              if (q > 0) {
+                const k = DRY_K * Math.min(1, q) ** 2;
+                r = r * (1 - k) + DRY[0] * k; gg = gg * (1 - k) + DRY[1] * k; b = b * (1 - k) + DRY[2] * k;
+              }
+            }
+            if (depth <= 0) continue; // 帯だけ。ほかの穢れの内かもしれないので続けて見る。
             // 内側の縁から 0 で始めて内へ向かって濃くし、段の間は画素ごとにまぜて点の粗さで崩す（段差をくっきり見せない）。
             const fade = Math.floor(Math.min(1, (dd - inner) / 34) * 4 + h) / 4;
             if (fade <= 0) continue;
-            // 黒く病んだ地面：縁ほど薄く、病んだ緑の縁取りと紫黒の筋。
-            const t = Math.min(1, (edge - dd) / 50) * Math.min(1, fade);
+            // 黒く病んだ地面：縁ほど薄く、紫黒の筋。
+            const t = Math.min(1, depth / BLACK_W) * Math.min(1, fade);
             const k = 0.72 * t;
             r = r * (1 - k) + 26 * k; gg = gg * (1 - k) + 24 * k; b = b * (1 - k) + 28 * k;
-            if (edge - dd < 5) { r += 14; gg += 20; b += 4; }
             if (crack(x, y, seed + 93)) { r = r * 0.6 + 52 * 0.4; gg = gg * 0.6 + 30 * 0.4; b = b * 0.6 + 50 * 0.4; }
             break;
           }

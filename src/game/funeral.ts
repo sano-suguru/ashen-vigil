@@ -10,7 +10,7 @@ import type { Corpse, Resident, Settlement, Building, Site, DeedHero } from './t
 import { dist } from '../core/math';
 import { BUILD_DEFS, GRAVE_SLOTS, isStanding } from './buildings';
 import { RING_R, RAID_RANGE } from './constants';
-import { REGROW_DAYS } from '../world/world';
+import { REGROW_DAYS, BLIGHT_REACH } from '../world/world';
 import { JOB_NAMES, personLabel } from './lines';
 import { seasonOf } from './time';
 import * as Village from './village';
@@ -383,7 +383,8 @@ export function updateBlight(g: Game, _step = false): void {
     const prev = st.blight ?? s.r;
     const r = Math.round(Miasma.blightRadius(g, s));
     st.blight = r;
-    if (r !== prev) w.dirty(s.x, s.y, Math.max(r, prev) + 30);
+    // 縁は半径の BLIGHT_REACH 倍まで揺れ、そのすぐ外に枯れかけた草の帯（30 まで）が出るので、そこまで焼き直す。
+    if (r !== prev) w.dirty(s.x, s.y, Math.max(r, prev) * BLIGHT_REACH + 30);
     if (Miasma.miasma(g, s) > 0) w.blights.push({ x: s.x, y: s.y, r, site: s.id });
   }
 }
