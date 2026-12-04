@@ -1,11 +1,29 @@
 // 地面。地形を 1 単位 1 画素で焼き、256 四方の塊に分けて描く。
 // 世界全体を始めに焼くと重いので、見えている所（と少し先）だけを必要な時に焼き、遠い塊は捨てる。
-import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_RUIN, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, FIELD_AT, fieldNoise } from '../world/world';
+import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_GRAVE, G_RUIN, G_VILLAGE, G_FORD, G_BRIDGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, FIELD_AT, fieldNoise, BLIGHT_REACH, blightDepth as blightDepth__, SAFE_OUT as SAFE_OUT__, safeDepth as safeDepth__ } from '../world/world';
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
 import { hash2, valueNoise } from '../core/rng';
 import { B_ASH } from '../world/terrain';
 
 export const CHUNK = 256;
+// 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
+const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_OUT__;
+
+/**
+ * 穢れた土と草地が混ざり合う帯の、縁から片側の幅。縁の外には小さな穢れのしみが散り（縁に近いほど多い）、縁の内には枯れかけた草の島が残る（奥ほど少ない）。
+ * 色はくっきりした塊のまま、塊の多い少ないで移り変わる（影のようにぼかさない）。
+ */
+const FRINGE = 22;
+/** 穢れた土の色（病んだ紫黒。灰の荒野の土と見分けられるように）と、その上で枯れた草の房の色。 */
+const BL_PAL: RGB[] = [[38, 33, 39], [33, 29, 35], [44, 38, 44], [30, 26, 32]];
+const WITHER: RGB = [76, 66, 54];
+/** 穢れた土の中に残る、元の地面の名残（踏み固められた道・広場・墓の区画・瓦礫の地面）。 */
+// 名残の地面では、その地面の色を少し残す（踏み固められた土の色。草地の色は残さない）。形はその地面の境のままくっきり。
+const REMNANT: Record<number, number> = { [G_ROAD]: 0.42, [G_VILLAGE]: 0.36, [G_GRAVE]: 0.3, [G_RUIN]: 0.2, [G_BATTLE]: 0.18 };
+/** 穢れの縁のすぐ外の、枯れかけた草の帯の幅のいちばん広い所と、黄ばんだ草の色・まぜる強さ。 */
+const BAND_MAX = 40;
+const DRY: RGB = [120, 108, 60];
+const DRY_K = 0.5;
 
 type RGB = [number, number, number];
 /** 草の房が生える地面と、その濃さ（6 ドット四方に一つ置く割合）。 */
@@ -209,11 +227,18 @@ const PAL: Record<number, RGB[]> = {
 const KEEP = 96;
 /** 1 フレームに焼く塊の数（見えているのに焼けていない塊は、この数を超えても焼く）。 */
 const PREFETCH_PER_FRAME = 1;
+/**
+ * 焼き直しを待つ塊（夜明けの穢れの広がりの変化など）を、1 フレームに焼き直す数。
+ * 焼き直す範囲が広く、見えている塊を一度にすべて焼き直すと引っかかるので、待つ間は前の絵を描いておき、少しずつ焼き直す。
+ */
+const REBAKE_PER_FRAME = 2;
 
 export class Ground {
   readonly cols = Math.ceil(WORLD_W / CHUNK);
   readonly rows = Math.ceil(WORLD_H / CHUNK);
-  private chunks = new Map<number, { c: HTMLCanvasElement; used: number }>();
+  private chunks = new Map<number, { c: HTMLCanvasElement; used: number; stale?: boolean }>();
+  /** このフレームで、まだ焼き直してよい塊の数。 */
+  private rebake = 0;
   private frame = 0;
   /** これまでに焼いた塊の数（確かめ用）。 */
   baked = 0;
@@ -231,7 +256,11 @@ export class Ground {
     for (const r of d) {
       const cx0 = Math.max(0, Math.floor(r.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(r.x1 / CHUNK));
       const cy0 = Math.max(0, Math.floor(r.y0 / CHUNK)), cy1 = Math.min(this.rows - 1, Math.floor(r.y1 / CHUNK));
-      for (let cy = cy0; cy <= cy1; cy++) for (let cx = cx0; cx <= cx1; cx++) this.chunks.delete(cx + cy * this.cols);
+      for (let cy = cy0; cy <= cy1; cy++)
+        for (let cx = cx0; cx <= cx1; cx++) {
+          const e = this.chunks.get(cx + cy * this.cols);
+          if (e) e.stale = true;
+        }
     }
     d.length = 0;
   }
@@ -242,6 +271,11 @@ export class Ground {
     if (!e) {
       e = { c: this.bakeChunk(this.world, cx, cy), used: this.frame };
       this.chunks.set(key, e);
+      this.baked++;
+    } else if (e.stale && this.rebake > 0) {
+      this.rebake--;
+      e.c = this.bakeChunk(this.world, cx, cy);
+      e.stale = false;
       this.baked++;
     }
     e.used = this.frame;
@@ -280,8 +314,12 @@ export class Ground {
     // 第5段階：穢れの広がり・焦げ跡・凍った川と増した浅瀬（設計書 §19）。この塊にかかる物だけを見る。
     const X0 = cx * CHUNK, Y0 = cy * CHUNK, X1 = X0 + CHUNK, Y1 = Y0 + CHUNK;
     const hit = (o: { x: number; y: number; r: number }) => o.x + o.r > X0 && o.x - o.r < X1 && o.y + o.r > Y0 && o.y - o.r < Y1;
-    const blights = world.blights.filter(hit).map((b) => ({ ...b, inner: (world.sites[b.site]?.r ?? 0) * 0.75 }));
-    const safe = world.blightSafe.filter(hit);
+    // 穢れの縁は半径の BLIGHT_REACH 倍まで外へ揺れ、そのすぐ外に枯れかけた草の帯が出るので、そこまでを拾う。
+    const blights = world.blights
+      .filter((b) => hit({ x: b.x, y: b.y, r: b.r * BLIGHT_REACH + BAND_MAX }))
+      .map((b) => ({ ...b, reach: b.r * BLIGHT_REACH + BAND_MAX }));
+    // 穢れの入らない所の縁は、決まった半径から SAFE_OUT まで外へ揺れる。
+    const safe = world.blightSafe.filter((z) => hit({ x: z.x, y: z.y, r: z.r + SAFE_OUT_ + 30 }));
     const scorches = world.scorches.filter(hit);
     const frozen = world.riverMode === 'frozen', flood = world.riverMode === 'flood';
     // 畑の跡のゆっくり変わる値の表は、塊の中で初めて畑の跡のドットを描く時に作る。
@@ -303,7 +341,7 @@ export class Ground {
         const pal = PAL[g] ?? PAL[G_GRASS];
         // 色の濃淡は小さな斑（数ドット）で。大きなうねりは弱く残すだけ（画面いっぱいの模様に見えないように）。
         // 色は土地の色の間をなめらかに移り（色の段の境目で迷彩の斑に見えないように）、小さな斑とごく弱い粒で揺らす。
-        const ci = valueNoise(x / 23, y / 23, seed + 5) * (pal.length - 1), c0 = Math.floor(ci), ct = ci - c0;
+        const cn = valueNoise(x / 23, y / 23, seed + 5), ci = cn * (pal.length - 1), c0 = Math.floor(ci), ct = ci - c0;
         let col = pal[c0];
         const c1 = pal[Math.min(pal.length - 1, c0 + 1)];
         let r = col[0] + (c1[0] - col[0]) * ct, gg = col[1] + (c1[1] - col[1]) * ct, b = col[2] + (c1[2] - col[2]) * ct;
@@ -384,27 +422,87 @@ export class Ground {
           const streak = Math.sin(y * 0.3 + valueNoise(x / 9, y / 22, seed) * 6);
           if (streak > 0.9) { r += 18; gg += 16; b += 10; }
         }
-        const isSafe = safe.length > 0 && safe.some((z) => (x - z.x) ** 2 + (y - z.y) ** 2 < z.r * z.r);
+        // 穢れの入らない所からの距離（負なら内）。縁は揺れているので、穢れた土はその縁でも千切れた形で切れる。
+        // 穢れのかからない塊・水・橋の板の上では、ノイズを振らずに済ませる。
+        // 距離は、この点がどれかの穢れの届く所に入った時に初めて測る（穢れの塊の中でも、届かない点ではノイズを振らない）。
+        let sd = NaN;
         if (!wet) {
-          for (const bl of isSafe ? [] : blights) {
+          // 枯れかけた草の黄ばみは、重なった穢れのうちいちばん強いものを、穢れた土にならなかった時だけ最後にまぜる。
+          let dryQ = 0, soiled = false;
+          // 橋の板の上は穢れた土にしない。
+          for (const bl of g === G_BRIDGE ? [] : blights) {
             const dx = x - bl.x, dy = y - bl.y;
-            if (Math.abs(dx) > bl.r || Math.abs(dy) > bl.r) continue;
-            const dd = Math.sqrt(dx * dx + dy * dy);
-            const edge = bl.r * (0.88 + valueNoise(x / 60, y / 60, seed + 91) * 0.24);
-            // 内側（場所の地面は黒くしない）の縁も、外側と同じく揺らす。きれいな円にしない。
-            // 揺らすのは外へだけ（場所の地面に穢れを入れない）。
-            const inner = bl.inner * (1 + valueNoise(x / 40, y / 40, seed + 97) * 0.3);
-            if (dd >= edge || dd < inner) continue;
-            // 内側の縁から 0 で始めて内へ向かって濃くし、段の間は画素ごとにまぜて点の粗さで崩す（段差をくっきり見せない）。
-            const fade = Math.floor(Math.min(1, (dd - inner) / 34) * 4 + h) / 4;
-            if (fade <= 0) continue;
-            // 黒く病んだ地面：縁ほど薄く、病んだ緑の縁取りと紫黒の筋。
-            const t = Math.min(1, (edge - dd) / 50) * Math.min(1, fade);
-            const k = 0.72 * t;
-            r = r * (1 - k) + 26 * k; gg = gg * (1 - k) + 24 * k; b = b * (1 - k) + 28 * k;
-            if (edge - dd < 5) { r += 14; gg += 20; b += 4; }
-            if (crack(x, y, seed + 93)) { r = r * 0.6 + 52 * 0.4; gg = gg * 0.6 + 30 * 0.4; b = b * 0.6 + 50 * 0.4; }
+            if (Math.abs(dx) > bl.reach || Math.abs(dy) > bl.reach) continue;
+            if (sd !== sd) {
+              sd = Infinity;
+              for (const z of safe) {
+                const reach = z.r + SAFE_OUT_ + 30;
+                if (Math.abs(x - z.x) < reach && Math.abs(y - z.y) < reach) sd = Math.min(sd, safeDepth_(x, y, z, seed));
+              }
+            }
+            if (sd < 0) break; // 穢れの入らない所の内：穢れた土も草の帯も描かない。
+            // 縁からの深さ（正なら内）。穢れた土に切り替わりきる所より内と、草の帯より外では、細かいノイズを振らずに済ませる。
+            // 穢れの入らない所の縁でも、穢れの縁と同じく点の粗さで切り替える（その縁の外の帯は、穢れの入らない所に出るので描かない）。
+            const own = blightDepth_(x, y, bl, seed, -BAND_MAX, FRINGE);
+            const depth = own > 0 ? Math.min(own, sd) : own;
+            if (depth <= -BAND_MAX) continue;
+            // 枯れかけた草の帯：穢れが草を枯らしながら広がっている。黒い地面のすぐ外の草地が黄ばみ、外へ行くほど元の草の色に戻る。
+            // 帯の幅は場所ごとに揺れ、ところどころ途切れる。草の生える地面だけ（灰・岩・道・瓦礫の地面には出さない）。
+            // 縁の内に残った枯れかけた草の島は、すっかり黄ばんでいる。
+            if (TUFT_GROUND.has(g) && depth < FRINGE) {
+              let q: number;
+              if (depth >= 0) q = 1;
+              else {
+                const gap = valueNoise(x / 46, y / 46, seed + 198);
+                const w = (12 + valueNoise(x / 70, y / 70, seed + 197) * (BAND_MAX - 12)) * Math.min(1, Math.max(0, (gap - 0.16) / 0.14));
+                q = w > 0 ? 1 - -depth / w + (h - 0.5) * 0.3 : 0;
+              }
+              if (q > dryQ) dryQ = q;
+            }
+            if (depth <= -FRINGE) continue; // 帯だけ。ほかの穢れの内かもしれないので続けて見る。
+            // 穢れた土：草地の上に黒を重ねるのではなく、土そのものを病んだ紫黒の土に置き換える（灰の荒野の土と見分けられる色）。
+            // 穢れは祭壇から湧くので、場所の真ん中まで穢れた土にする（くり抜かない）。
+            // 縁の前後 FRINGE は、小さな塊ごとに穢れた土か草地かを選び、塊の多い少ないで移り変わる（影のようにぼかさない）。
+            const p = (depth + FRINGE) / (2 * FRINGE) * 1.1 - 0.05;
+            // 縁から FRINGE より内は p が 1 を超えて必ず穢れた土になるので、ノイズを振らない。
+            if (depth < FRINGE && valueNoise(x / 4, y / 4, seed + 199) * 0.75 + h * 0.25 >= p) continue;
+            const si = cn * (BL_PAL.length - 1), s0 = Math.floor(si), st = si - s0;
+            const or = r, og = gg, ob = b; // 元の地面の色（名残に使う）
+            const sa = BL_PAL[s0], sb = BL_PAL[Math.min(BL_PAL.length - 1, s0 + 1)];
+            // 腐って湿ったように黒ずんだ所と、乾いて白っぽくなった所のむら（土が一様に塗られて見えないように）。
+            const rot = valueNoise(x / 13, y / 13, seed + 201);
+            const sm = m * (rot < 0.32 ? 0.78 : rot > 0.7 ? 1.12 : 1);
+            r = (sa[0] + (sb[0] - sa[0]) * st) * sm; gg = (sa[1] + (sb[1] - sa[1]) * st) * sm; b = (sa[2] + (sb[2] - sa[2]) * st) * sm;
+            // 元の地面の名残：踏み固められた道と広場、墓の区画は、穢れた土の中でも少し明るく形が残る。廃村の瓦礫の欠片も残る。
+            const rem = REMNANT[g];
+            if (rem) { r = r * (1 - rem) + or * rem; gg = gg * (1 - rem) + og * rem; b = b * (1 - rem) + ob * rem; }
+            if (g === G_RUIN) {
+              const heap = valueNoise(x / 34, y / 34, seed + 141);
+              const hk = heap > 0.6 ? 2.6 : heap > 0.45 ? 1 : 0.25;
+              if (h > 1 - 0.025 * hk) { r += 22; gg += 20; b += 18; } // 石と漆喰の欠片
+              else if (h < 0.015 * hk) { r *= 0.6; gg *= 0.6; b *= 0.6; } // 焦げた木の欠片
+            }
+            if (TUFT_GROUND.has(g)) {
+              // 草の房は、ほとんど朽ちて土だけになる。残るのは、穢れが届いたばかりの縁の近くに多く、奥ほど少ない（§15：原因から結果）。
+              // 残り方は大きなむらで固まりにし、一様には散らさない。残るかは房を置く升目ごとに決める（房の形が途中で切れないように）。
+              // 深さは奥では細かいノイズを振らないおおよその値だが、残る割合を決めるだけなので足りる。
+              if (f !== 1) {
+                const ci = Math.floor(x / 6), cj = Math.floor(y / 6);
+                const clump = valueNoise(ci / 8, cj / 8, seed + 202);
+                const keep = (0.06 + 0.55 * Math.max(0, 1 - depth / 70)) * (clump > 0.55 ? 1.5 : clump > 0.4 ? 0.6 : 0.1);
+                if (hash2(ci, cj, seed + 203) < keep) {
+                  if (f > 1) { r = WITHER[0] * (f - 0.2); gg = WITHER[1] * (f - 0.2); b = WITHER[2] * (f - 0.2); }
+                  else { r *= f; gg *= f; b *= f; }
+                }
+              }
+            } else if (f !== 1) { r *= f; gg *= f; b *= f; }
+            if (crack(x, y, seed + 93)) { r = r * 0.5 + 62 * 0.5; gg = gg * 0.5 + 34 * 0.5; b = b * 0.5 + 58 * 0.5; }
+            soiled = true;
             break;
+          }
+          if (!soiled && dryQ > 0) {
+            const k = DRY_K * Math.min(1, dryQ) ** 2;
+            r = r * (1 - k) + DRY[0] * k; gg = gg * (1 - k) + DRY[1] * k; b = b * (1 - k) + DRY[2] * k;
           }
           for (const sc of scorches) {
             const dx = x - sc.x, dy = y - sc.y;
@@ -435,6 +533,7 @@ export class Ground {
    */
   draw(ctx: CanvasRenderingContext2D, m: number[], view: { x0: number; y0: number; x1: number; y1: number }): void {
     this.frame++;
+    this.rebake = REBAKE_PER_FRAME;
     this.takeDirty();
     ctx.imageSmoothingEnabled = false;
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
