@@ -1806,10 +1806,10 @@ export class Renderer {
         }
         case 'chips': {
           // 斧・つるはし・鍬が打った所から飛ぶ木屑・石片・土くれ：打った人の方へ跳ね、放物線を描いて落ちる。
-          const col = f.color === 'wood' ? [176, 138, 92] : f.color === 'shaving' ? [214, 190, 146] : f.color === 'soil' ? [92, 74, 54] : [150, 146, 136];
+          const col = f.color === 'wood' ? [176, 138, 92] : f.color === 'shaving' ? [214, 190, 146] : f.color === 'leaf' ? [118, 146, 76] : f.color === 'soil' ? [92, 74, 54] : [150, 146, 136];
           const base = f.angle ?? 0;
-          // 小刀の削り屑は、少なく小さく、手元からこぼれるだけ。
-          const shaving = f.color === 'shaving', many = shaving ? 3 : 7, reach = shaving ? 0.35 : 1;
+          // 小刀の削り屑・摘んだ薬草の葉くずは、少なく小さく、手元からこぼれるだけ。
+          const shaving = f.color === 'shaving' || f.color === 'leaf', many = shaving ? 3 : 7, reach = shaving ? 0.35 : 1;
           for (let i = 0; i < many; i++) {
             const h = Math.sin(i * 12.9898 + f.x * 0.37 + f.y * 0.11) * 43758.5453;
             const u = h - Math.floor(h);

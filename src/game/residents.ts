@@ -916,11 +916,14 @@ function runTask(g: Game, r: Resident, dt: number): void {
         r.anim += dt * 3;
         faceToward(r, p.x, p.y);
         t.t += dt;
-        // 打つ瞬間（描く姿の「打つ」コマ）に、音と木屑・石片（薬草を摘む時は音だけ小さく）。
+        // 打つ瞬間（描く姿の「打つ」コマ）に、音と木屑・石片（薬草を摘む時は、小さな音と葉くず）。
         if (Motion.beatHit(r.anim - dt * 3, r.anim)) {
           const herb = p.kind === 'herb';
           g.play(herb ? 'pick_up' : t.kind === 'chop' ? 'chop' : 'mine', p.x, p.y, herb ? 0.25 : 0.5);
-          if (!herb) g.addFx({ kind: 'chips', x: p.x, y: p.y, z: t.kind === 'chop' ? 9 : 4, life: 0.55, color: t.kind === 'chop' ? 'wood' : 'stone', angle: Math.atan2(r.y - p.y, r.x - p.x) });
+          const back = Math.atan2(r.y - p.y, r.x - p.x);
+          // 薬草は、引き抜いた所から少しの葉くずと土がこぼれる。
+          if (herb) g.addFx({ kind: 'chips', x: p.x, y: p.y, z: 2, life: 0.4, color: 'leaf', angle: back });
+          else g.addFx({ kind: 'chips', x: p.x, y: p.y, z: t.kind === 'chop' ? 9 : 4, life: 0.55, color: t.kind === 'chop' ? 'wood' : 'stone', angle: back });
         }
         if (t.t >= 5.5) {
           p.amount--;
