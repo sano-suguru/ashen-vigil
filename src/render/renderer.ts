@@ -418,6 +418,7 @@ export class Renderer {
         return t.x > -mx && t.y > -my && t.x < this.canvas.width + mx && t.y < this.canvas.height + my;
       });
       const rainy = g.weather === 'rain' || g.weather === 'storm';
+      const veil = fogVeil(g);
       this.post!.render(this.canvas, this.lightCv, this.emisCv, this.nrmCv, {
         dk, time: ex.time, mini: cam.miniature() * MINI_MAX, amb: this.frameAmb, lights: this.shadeLights,
         fog: (g.weather === 'fog' ? 2.4 : rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
@@ -427,6 +428,7 @@ export class Renderer {
         moon: dk * (g.weather === 'clear' ? 1 : g.weather === 'cloudy' ? 0.35 : g.weather === 'fog' ? 0.3 : 0) * (1 - this.atmo.dark),
         sun: this.frameSun.screen, sunK: this.frameSun.k * SUN_TUNE.face,
         grade: 1 - dk, gradeWarm: season === 3 ? 0 : 1,
+        veil: veil?.rgb ?? [0, 0, 0], veilA: veil?.a ?? 0,
       });
     } else {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt, true);
@@ -2406,14 +2408,14 @@ export class Renderer {
       ctx.fillStyle = `rgba(30,34,40,${dim})`;
       ctx.fillRect(0, 0, W, H);
     }
-    if (w === 'fog') {
-      // 霧：遠く（画面の上と端）ほど白く閉ざされる（設計書 §19）。流れる模様は仕上げ（post.ts）の霧が描く。
-      // 横いっぱいの帯は重ねない（縁がまっすぐな段になって横線に見え、暗い地面の上ほど目立つため）。
-      const dk = darkness(g.clock);
-      const c = dk > 0.5 ? '70,78,90' : '196,198,194';
+    // 霧：遠く（画面の上と端）ほど白く閉ざされる（設計書 §19）。仕上げを使う時は、仕上げ（post.ts の VEIL）が同じ形でかける。
+    // 横いっぱいの帯は重ねない（縁がまっすぐな段になって横線に見え、暗い地面の上ほど目立つため）。
+    const veil = this.usingPost ? null : fogVeil(g);
+    if (veil) {
+      const c = veil.rgb.map((v) => Math.round(v * 255)).join(',');
       const grad = ctx.createRadialGradient(W / 2, H * 0.58, Math.min(W, H) * 0.12, W / 2, H * 0.55, Math.max(W, H) * 0.62);
       grad.addColorStop(0, `rgba(${c},0.05)`);
-      grad.addColorStop(1, `rgba(${c},${dk > 0.5 ? 0.5 : 0.62})`);
+      grad.addColorStop(1, `rgba(${c},${veil.a})`);
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
     }
@@ -2516,6 +2518,18 @@ export class Renderer {
     ctx.fillStyle = grd;
     ctx.fillRect(0, 0, W, H);
   }
+}
+
+/**
+ * 霧の日の、画面の遠く（上と端）ほど閉ざす白い帳の色（0..1）と、いちばん濃い所の濃さ。霧の日でなければ null。
+ * 暗くなるにつれて、明るい灰色から暗い青へなめらかに移す（夕方に一度に切り替わらないように）。
+ */
+function fogVeil(g: Game): { rgb: [number, number, number]; a: number } | null {
+  if (g.weather !== 'fog') return null;
+  const dk = darkness(g.clock);
+  const k = Math.min(1, Math.max(0, (dk - 0.4) / 0.2));
+  const t = k * k * (3 - 2 * k);
+  return { rgb: mixRgb([196 / 255, 198 / 255, 194 / 255], [70 / 255, 78 / 255, 90 / 255], t), a: 0.62 + (0.5 - 0.62) * t };
 }
 
 /** 特別な場所の祭壇の主の見た目。 */
