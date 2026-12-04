@@ -320,17 +320,18 @@ export class Music {
     const jobs = Object.entries(SAMPLE_URLS).map(async ([path, url]) => {
       const m = /\/([a-zA-Z]+)_([A-G]s?\d)(?:_\d)?\.mp3$/.exec(path);
       if (!m || !(SETS as readonly string[]).includes(m[1])) return;
-      const ab = await (await fetch(url)).arrayBuffer();
-      const b = await this.ctx.decodeAudioData(ab);
-      const set = this.buf[m[1] as SetName], k = midi(m[2]);
-      set.set(k, [...(set.get(k) ?? []), b]);
+      try {
+        const ab = await (await fetch(url)).arrayBuffer();
+        const b = await this.ctx.decodeAudioData(ab);
+        const set = this.buf[m[1] as SetName], k = midi(m[2]);
+        set.set(k, [...(set.get(k) ?? []), b]);
+      } catch {
+        // 一音読めなくても、ほかの音で鳴らす（近い音の高さを変えて使う。組ごと読めなければ代わりの組。note()）。
+      }
     });
-    try {
-      await Promise.all(jobs);
-      this.loaded = true;
-    } catch {
-      // 読み込めなければ旋律は鳴らさない（環境音と効果音はそのまま）。
-    }
+    await Promise.all(jobs);
+    // 旋律の三つの楽器がそろって読めた時だけ鳴らす（読めなければ旋律は鳴らさない。環境音と効果音はそのまま）。
+    this.loaded = this.buf.harp.size > 0 && this.buf.recorder.size > 0 && this.buf.cello.size > 0;
   }
 
   update(s: MusicState): void {
@@ -548,9 +549,9 @@ export class Music {
           return t + BEAT * 6;
         }
         if (r < 0.35) {
-          // ピチカートで二つ（五度下へ）。遠くで弦をはじいたように。
+          // ピチカートで二つ（五度下へ。低すぎれば四度上へ）。遠くで弦をはじいたように。
           this.note('pizz', t, m, BEAT * 2, 0.6, -0.2);
-          this.note('pizz', t + BEAT * 2.5, Math.max(m - 7, midi('F3')), BEAT * 2, 0.5, -0.2);
+          this.note('pizz', t + BEAT * 2.5, m - 7 >= midi('F3') ? m - 7 : m + 5, BEAT * 2, 0.5, -0.2);
           return t + BEAT * 5;
         }
         if (r < 0.55) {
@@ -596,7 +597,8 @@ export class Music {
       if (cut && i === ph.length - 1) return x;
       const [m, b] = ph[i];
       const d = b * BEAT * (1 + (Math.random() - 0.5) * 0.08);
-      if (m !== null) this.note(ins, x, m, d * 0.97, vel * (i === 0 ? 1 : 0.85 + Math.random() * 0.15), pan);
+      // ハープの強く弾いた録音を使うかは、節の強さで一度だけ決める（一音ごとの揺れで音色が行き来しないように）。
+      if (m !== null) this.note(ins, x, m, d * 0.97, vel * (i === 0 ? 1 : 0.85 + Math.random() * 0.15), pan, vel >= 0.6);
       x += d;
     }
     return x;
@@ -609,7 +611,7 @@ export class Music {
       // 小節ごとに上がり方を少し変える（いつも同じ六つの音にしない）。
       const shape = [[0, 1, 2, 3, 2, 1], [0, 2, 1, 3, 2, 1], [0, 1, 2, 3, 1, 2], [0, 1, 3, 2, 1, 2]][Math.floor(Math.random() * 4)];
       for (const i of shape) {
-        this.note('harp', x, c[i], BEAT * 1.2 * k, vel * (i === 0 ? 1 : 0.7) * (0.9 + Math.random() * 0.2), -0.25);
+        this.note('harp', x, c[i], BEAT * 1.2 * k, vel * (i === 0 ? 1 : 0.7) * (0.9 + Math.random() * 0.2), -0.25, vel >= 0.6);
         x += BEAT * k;
       }
     }
@@ -617,14 +619,16 @@ export class Music {
 
   /**
    * 録音の一番近い音を、再生の速さで高さを合わせて鳴らす。録音の組は楽器と強さ・長さで選ぶ：
-   * ハープは強い音を強く弾いた録音に、リコーダーは長い音をビブラートを付けた録音にする。
+   * ハープは強い節（strong）を強く弾いた録音に、リコーダーは長い音をビブラートを付けた録音にする。
    * 同じ音を弾き直した録音があればくじで選び、高さもごくわずかに揺らす（同じ音が同じに聞こえないように）。
+   * 組が読めていなければ、同じ楽器の別の組で鳴らす（大きさは P の倍率の違いで少しずれる）。
    */
-  private note(ins: Ins, t: number, m: number, dur: number, vel: number, pan: number): void {
-    const set: SetName =
-      ins === 'harp' ? (vel >= 0.6 ? 'harpF' : 'harp')
+  private note(ins: Ins, t: number, m: number, dur: number, vel: number, pan: number, strong = vel >= 0.6): void {
+    let set: SetName =
+      ins === 'harp' ? (strong ? 'harpF' : 'harp')
       : ins === 'recorder' ? (dur >= BEAT * 1.8 ? 'recorderV' : 'recorder')
       : ins === 'pizz' ? 'celloP' : ins;
+    if (!this.buf[set].size) set = FALLBACK[set] ?? set;
     const bank = this.buf[set];
     let best = -1, bd = 99;
     for (const k of bank.keys()) {
@@ -656,13 +660,15 @@ export class Music {
   }
 }
 
+const FALLBACK: Partial<Record<SetName, SetName>> = { harpF: 'harp', recorderV: 'recorder', celloP: 'cello', viola: 'cello' };
+
 const P: Record<SetName, [number, number, number, number]> = {
   harp: [0.9, 0.01, 99, 0.9],
-  harpF: [0.95, 0.01, 99, 0.9],
-  recorder: [0.75, 0.08, 99, 0.25],
-  recorderV: [0.56, 0.08, 99, 0.25],
+  harpF: [1.1, 0.01, 99, 0.9],
+  recorder: [0.155, 0.08, 99, 0.25],
+  recorderV: [0.115, 0.08, 99, 0.25],
   cello: [0.32, 0.15, 5.5, 0.25],
   celloP: [0.5, 0.005, 2.4, 0.3],
-  viola: [0.8, 0.2, 5.5, 0.3],
-  organ: [0.22, 0.06, 6.5, 0.4],
+  viola: [0.47, 0.2, 5.5, 0.3],
+  organ: [0.095, 0.06, 6.5, 0.4],
 };
