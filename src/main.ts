@@ -306,7 +306,7 @@ input.onKey = (code) => {
   }
   return ui.blocking;
 };
-ui.onSound = (kind) => audio.play(kind === 'move' ? 'ui_select' : 'ui_open', { volume: kind === 'move' ? 0.35 : 0.6 });
+ui.onSound = (kind) => audio.play(kind === 'move' ? 'ui_select' : 'ui_open', { volume: kind === 'move' ? 0.7 : 0.6 });
 ui.onClose = () => input.clear();
 
 function startRest(): void {
