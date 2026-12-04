@@ -813,7 +813,7 @@ export function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb'
   });
   near.sort((a, b) => a.d - b.d);
   // 木と岩は、そばに立つ所があり、そこへ歩いて行ける物だけ（まわりを木に囲まれた木・木の輪の中の木は採れない）。
-  // 立つ所のない物は地面の版ごとに覚え、深い森で、囲まれた木を何度も調べ直さない。
+  // 立つ所のない物は、地面の版と歩ける所の版ごとに覚え、深い森で、囲まれた木を何度も調べ直さない。
   const w = g.world;
   const ver = `${w.baseVersion}:${w.navVersion}`;
   if (noSpotVer.get(w) !== ver) { noSpotVer.set(w, ver); noSpot.set(w, new Set()); }
