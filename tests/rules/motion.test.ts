@@ -247,6 +247,43 @@ describe('墓地・聖堂で祈る姿', () => {
   });
 });
 
+describe('刈り入れの姿', () => {
+  test('実った畑では鍬を置いて穂を束ねて引き抜き、茎の音と藁くず。実る前は鍬で耕し、土の音と土くれ', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const b = g.bOf(s).find((o) => o.type === 'farm' && o.progress >= 1);
+    expect(b).toBeDefined();
+    const farm = b!;
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
+    r.job = 'farmer'; r.inside = null;
+    const work = (growth: number) => {
+      farm.growth = growth;
+      r.x = farm.x; r.y = farm.y;
+      r.task = { kind: 'farm', phase: 1, t: 0, targetId: farm.id, x: farm.x, y: farm.y };
+      const hold = Motion.holdOf(g, r);
+      g.sfx.length = 0;
+      const bits = new Set<string>();
+      for (let i = 0; i < 30 * 3; i++) {
+        g.update(1 / 30, null);
+        for (const f of g.fx) if (f.kind === 'chips' && f.color) bits.add(f.color);
+        if (r.task?.kind !== 'farm' || r.task.phase !== 1) break;
+      }
+      return { hold, sounds: new Set(g.sfx.filter((e) => e.x === r.x && e.y === r.y).map((e) => e.name)), bits };
+    };
+    const ripe = work(1);
+    expect(ripe.hold).toBe('reap');
+    expect(ripe.sounds.has('reap')).toBe(true);
+    expect(ripe.sounds.has('hoe')).toBe(false);
+    expect(ripe.bits.has('straw')).toBe(true);
+    const young = work(0.3);
+    expect(young.hold).toBeUndefined();
+    expect(young.sounds.has('hoe')).toBe(true);
+    expect(young.sounds.has('reap')).toBe(false);
+    expect(young.bits.has('soil')).toBe(true);
+  });
+});
+
 describe('攻撃の姿', () => {
   const at = (attackT: number, strikeT?: number) => ({ attackT, strikeT } as Resident);
   test('地面：溜め → 打つ → 当てた後に振り抜く → 戻る → 攻撃でない', () => {
