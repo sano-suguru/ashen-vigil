@@ -22,6 +22,10 @@ const SCENES = [
   { name: 'outside', dx: 0, dy: 420, yaw: -Math.PI / 2, time: 'day' },
   { name: 'away', dx: 0, dy: 420, yaw: Math.PI / 2, time: 'day' },
   { name: 'village_night', dx: 0, dy: 140, yaw: -Math.PI / 2, time: 'night' },
+  // 人物とアンデッドを、主人公の前に並べて撮る（cast：people・undead）。
+  { name: 'people', dx: 0, dy: 160, yaw: -Math.PI / 2, time: 'day', cast: 'people' },
+  { name: 'undead_day', dx: 0, dy: 300, yaw: Math.PI / 2, time: 'day', cast: 'undead' },
+  { name: 'undead_night', dx: 0, dy: 160, yaw: -Math.PI / 2, time: 'night', cast: 'undead' },
 ];
 
 (async () => {
@@ -40,6 +44,40 @@ const SCENES = [
       g.body.x = g.world.vx + s.dx; g.body.y = g.world.vy + s.dy;
       g.weather = 'clear';
       g.clock.t = s.time === 'night' ? Ti.dayLen(g.clock.day) + 60 : 160;
+      g.body.offhand = s.time === 'night' ? 'torch' : g.body.offhand;
+      g.undead.length = 0;
+      // 前の場面で前に並べた住民は、元の場所へ戻す。
+      for (const [x, o] of window.__fpMoved ?? []) Object.assign(x, o);
+      window.__fpMoved = [];
+      // 前に並べる：i 番目を、前へ d・横へ w の所に、主人公の方を向けて置く。
+      const fx = Math.cos(s.yaw), fy = Math.sin(s.yaw);
+      const at = (d, w) => ({ x: g.body.x + fx * d - fy * w, y: g.body.y + fy * d + fx * w });
+      const face = (o) => Math.atan2(g.body.y - o.y, g.body.x - o.x);
+      if (s.cast === 'people') {
+        const rs = g.residents.filter((x) => x.alive && !x.inside).slice(0, 7);
+        rs.forEach((x, i) => {
+          window.__fpMoved.push([x, { x: x.x, y: x.y, heading: x.heading, moving: x.moving, state: x.state }]);
+          const p = at(34 + (i % 3) * 22 + Math.floor(i / 3) * 6, (i - (rs.length - 1) / 2) * 16);
+          x.x = p.x; x.y = p.y; x.heading = face(p) + (i % 2 ? 0.5 : -0.4); x.moving = false; x.state = 'idle';
+        });
+      }
+      if (s.cast === 'undead') {
+        // 手前から奥へ 3 列。列の幅は視野に収まるよう、遠いほど広く。
+        const rows = [
+          [['zombie'], ['skeleton'], ['zombie', 'drowned'], ['dog']],
+          [['bloated'], ['zombie', 'ashen'], ['deadknight'], ['armor'], ['zombie', 'frost']],
+          [['werewolf'], ['wraith'], ['horse'], ['banner'], ['beetle'], ['skeleton']],
+        ];
+        rows.forEach((row, j) => row.forEach(([k, v], i) => {
+          const d = 46 + j * 34, w = (i - (row.length - 1) / 2) * (d * 1.2 / row.length);
+          const p = at(d + ((i * 5) % 3) * 4, w);
+          try {
+            const u = g.spawnUndead(k, p.x, p.y, -1);
+            if (v) u.variant = v;
+            u.heading = face(p) + ((i + j) % 3 - 1) * 0.35; u.moving = (i + j) % 2 === 0;
+          } catch (e) { console.warn(k, e); }
+        }));
+      }
       return window.__av.firstPerson({ yaw: s.yaw, width: innerWidth, height: innerHeight });
     }, s);
     fs.writeFileSync(path.join(OUT, `${SEED}_${s.name}.png`), Buffer.from(url.split(',')[1], 'base64'));

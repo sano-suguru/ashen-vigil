@@ -8,7 +8,7 @@ import type { Model } from '../art/stack/kit';
 import type { Renderer } from './renderer';
 import { CHUNK } from './ground';
 import { darkness, seasonOf } from '../game/time';
-import { lightSources } from '../game/light';
+import { lightSources, nextLightFrame } from '../game/light';
 
 /** 拾った物ひとつ。rot はワールドでの向き（モデルの座標をこれだけ回してワールドへ）。 */
 export interface FpItem {
@@ -96,9 +96,9 @@ export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HT
       if (i >= uNL) break;
       vec3 lp = uL[i].xyz; float rr = uL[i].w;
       vec3 dv = lp - w; float dist = length(dv);
-      float a = clamp(1.0 - dist / rr, 0.0, 1.0); a *= a;
+      float a = pow(clamp(1.0 - dist / rr, 0.0, 1.0), 1.5);
       float f = 0.35 + 0.65 * max(dot(n, dv / max(dist, 0.001)), 0.0);
-      c += col * vec3(1.0, 0.62, 0.32) * a * f * 1.6 * (1.0 - uSun * 0.7);
+      c += col * vec3(1.0, 0.62, 0.32) * a * f * 1.8 * (1.0 - uSun * 0.7);
     }
     float fd = length(w - uEye) / uFar;
     float fog = clamp(1.0 - exp(-fd * fd * 3.2), 0.0, 1.0);
@@ -135,6 +135,7 @@ export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HT
   const fwd = [Math.cos(yaw) * cp, Math.sin(yaw) * cp, Math.sin(pitch)];
   const vp = mul(perspective(2 * Math.atan(Math.tan(fovX / 2) * (H / W)), W / H, 1, far * 1.6), lookAt([ex, ey, ez], [ex + fwd[0], ey + fwd[1], ez + fwd[2]], [0, 0, 1]));
 
+  nextLightFrame(); // 灯りの並びはコマごとに覚えているので、いまの主人公の灯りで数え直す
   const lights = lightSources(g)
     .map((l) => ({ x: l.x, y: l.y, z: l.z ?? 10, r: l.r }))
     .sort((a, b) => Math.hypot(a.x - ex, a.y - ey) - Math.hypot(b.x - ex, b.y - ey))
