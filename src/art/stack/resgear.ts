@@ -3,7 +3,7 @@
 import { Part, hsh, add, lerp3, type V3 } from './kit';
 import {
   SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
-  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, HERB_L, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET, ASH,
+  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, HERB_L, STRAW, STRAW_D, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET, ASH,
 } from './resmats';
 import type { Ctx, Rig, ResPose } from './resident';
 import type { Look } from './resmats';
@@ -1015,6 +1015,7 @@ export function holdGear(c: Ctx): void {
     case 'tend': break; // 手当ては素手
     case 'knife': arrowShaft(c); knife(c); break;
     case 'pluck': if (c.g.herb) herbTuft(c, c.g.herb); break;
+    case 'reap': if (c.g.herb) sheaf(c, c.g.herb, 0.8); if (c.g.sheaf) sheaf(c, c.g.sheaf, 1.2); break;
     case 'pray': break; // 手を合わせる（素手）
   }
   if (c.l.job === 'hunter' && c.l.hold !== 'bow') quiver(c);
@@ -1068,6 +1069,16 @@ function herbTuft(c: Ctx, p: V3): void {
   m.cap(Part.ItemR, add(p, [0, 0, -1.0]), add(p, [0.2, 0.1, -2.0]), 0.36, ROPE_D, true);
 }
 
+/** 刈った穂の束：手から上へ伸びる麦わら色の茎と、先の重い穂（s は大きさ）。 */
+function sheaf(c: Ctx, p: V3, s: number): void {
+  const { m } = c;
+  for (const [dx, dy, h] of [[-0.6, 0.1, 2.6], [0.5, 0.3, 2.3], [0, -0.4, 2.9], [0.2, 0.5, 2.0]] as [number, number, number][]) {
+    const top = add(p, [dx * s, dy * s, h * s]);
+    m.cap(Part.ItemR, add(p, [0, 0, -0.8 * s]), top, 0.36, STRAW, true);
+    m.ell(Part.ItemR, add(top, [dx * 0.3, 0.2, 0.2]), 0.55, 0.55, 0.7, STRAW_D);
+  }
+}
+
 /** 両手で持った石（灰色の荒い塊）。 */
 function heldStone(c: Ctx, p: V3): void {
   c.m.fill(Part.ItemR, add(p, [-3, -3, -3]), add(p, [3, 3, 3]), (x, y, z) => {
@@ -1114,7 +1125,7 @@ export function rigHold(l: Look, pose: ResPose, f: number): Rig {
     r.elbowR = [-3.4, 1.8, hz - 1.6]; r.elbowL = [3.4, 1.8, hz - 1.6];
     return r;
   }
-  if (h === 'pluck' && (pose === 'work' || pose === 'attack')) {
+  if ((h === 'pluck' || h === 'reap') && (pose === 'work' || pose === 'attack')) {
     // 薬草を摘む（素手）：深くしゃがんで前へかがみ、左手を膝に置く。
     // 0 足元の草へ手を伸ばす → 1 根元をつかむ → 2 引き抜く（ここで音） → 3 抜いた束を手元へ寄せる。
     r.crouch = 2.6; r.lean = 0.34; r.stride = [1.1, -0.9];
@@ -1122,6 +1133,8 @@ export function rigHold(l: Look, pose: ResPose, f: number): Rig {
     r.handR = ([[-1.4, 5.2, 6.2], [-1.0, 5.8, 3.6], [-1.6, 4.6, 8.6], [-0.2, 3.4, 10.2]] as V3[])[f];
     r.handR = add(r.handR, [0, 0, dz]);
     if (f >= 2) r.herb = add(r.handR, [0, 0.2, 0.9]);
+    // 刈り入れは、左手に刈った穂の束を抱えたまま（膝の上）。
+    if (h === 'reap') r.sheaf = add(r.handL, [-0.4, 0.4, 0.6]);
     return r;
   }
   if (h === 'knife' && (pose === 'work' || pose === 'attack')) {
