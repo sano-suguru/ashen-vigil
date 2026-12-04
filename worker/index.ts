@@ -19,8 +19,16 @@ export default {
 
     const url = new URL(request.url);
     const given = url.searchParams.get('key');
+    const remembered = same(readCookie(request, COOKIE) ?? '', key);
     if (given !== null) {
-      if (!same(given, key)) return page(403, '招待リンクが古いか、間違っています。');
+      if (!same(given, key)) {
+        // 古いリンクを開いても、もう鍵を覚えている人は締め出さない。
+        if (remembered) {
+          url.searchParams.delete('key');
+          return new Response(null, { status: 302, headers: { Location: url.pathname + url.search, 'X-Robots-Tag': 'noindex' } });
+        }
+        return page(403, '招待リンクが古いか、間違っています。');
+      }
       // 鍵を Cookie に覚えさせ、アドレス欄から鍵を消した URL へ移す。
       url.searchParams.delete('key');
       return new Response(null, {
@@ -33,7 +41,7 @@ export default {
       });
     }
 
-    if (!same(readCookie(request, COOKIE) ?? '', key)) {
+    if (!remembered) {
       return page(403, '招待リンクから開いてください。');
     }
     const res = await env.ASSETS.fetch(request);

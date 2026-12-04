@@ -30,4 +30,6 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          # wrangler.jsonc の run_worker_first（場所の並び）を読める版に留める。古い版は鍵の確かめを飛ばすおそれがある。
+          wranglerVersion: '4.171.0'
           command: deploy
