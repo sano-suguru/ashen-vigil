@@ -4,6 +4,8 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import * as Funeral from '../../src/game/funeral';
 import * as Records from '../../src/game/records';
+import * as Hero from '../../src/game/hero';
+import * as Flow from '../../src/game/flow';
 import * as Residents from '../../src/game/residents';
 import { damageUndead } from '../../src/game/undead';
 import { GRAVE_SLOTS } from '../../src/game/buildings';
@@ -225,5 +227,31 @@ describe('焦げ跡', () => {
     expect(g.world.scorches.length).toBe(sc0 + 1);
     for (let i = 0; i < 9; i++) { g.weather = 'rain'; g.clock.day = 3; Funeral.onDawn(g); }
     expect(g.world.scorches.some((s) => s.x === x)).toBe(false);
+  });
+});
+
+describe('弔いの音楽（§35）', () => {
+  test('主人公とつながりのある人（家族）の弔いにだけ哀歌を鳴らす。ふつうの住民には鳴らさない', () => {
+    const g = newGame();
+    noRaids(g);
+    const r = Hero.heroOf(g)!;
+    r.age = 40;
+    const s = g.settlement(r.sid)!;
+    const sp = g.makeResident(s.id, r.sex === 'm' ? 'f' : 'm', 38, 'gatherer', 'founder', r.x, r.y);
+    Flow.marry(g, r, sp);
+    const stranger = g.makeResident(s.id, 'm', 30, 'hunter', 'founder', r.x, r.y);
+    g.residentsChanged();
+    const bury = (o: typeof r) => {
+      o.alive = false;
+      const c = Funeral.addCorpse(g, o, false);
+      Funeral.ensureGraveplot(g, s);
+      g.detailed.add(s.id);
+      g.music.length = 0;
+      expect(Funeral.finishRite(g, s, c, null)).toBe(true);
+    };
+    bury(stranger);
+    expect(g.music).toEqual([]);
+    bury(sp);
+    expect(g.music).toEqual(['lament']);
   });
 });

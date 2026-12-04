@@ -66,6 +66,9 @@ export interface Fx {
   tz?: number;
 }
 
+/** 音楽に知らせる人生の出来事（設計書 §35。音の側が拾う。保存しない）。 */
+export type MusicCue = 'lament' | 'death' | 'heir';
+
 export interface SfxEvent {
   name: SfxName;
   x: number | null;
@@ -305,6 +308,8 @@ export class Game {
   /** 膨れ屍が破れて広がった瘴気（設計書 §28）。hit は、もう感染の見込みを引いた住民。保存しない。 */
   gas: { x: number; y: number; r: number; t: number; life: number; hit: number[] }[] = [];
   sfx: SfxEvent[] = [];
+  /** 音楽に知らせる人生の出来事（主人公とつながりのある人の弔い・主人公の死・継ぐ人として始まる時）。音の側が拾う。 */
+  music: MusicCue[] = [];
   /** 画面に出す通知（UI が拾う）。 */
   toasts: string[] = [];
   /** 新しい記録（UI が拾う）。 */

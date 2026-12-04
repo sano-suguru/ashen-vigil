@@ -463,9 +463,14 @@ function frame(dt: number): void {
     // 主人公の死と、時が流れる間は重いうねりを鳴らさない（§35。悲しみの場面に恐怖の音は混ぜない）。
     calm: !!game.lifeOver || !!game.flowing,
   }, dt);
-  // 音楽：遊んでいる間だけ、時刻に合わせて鳴らす（題字・時が流れる間・一生の終わり・眠っている間は黙る）。
+  // 音楽（§35）：時刻の音楽は遊んでいる間だけ（時が流れる間・一生の終わり・眠っている間は黙る）。
+  // 人生の出来事（弔い・死・継ぐ人）は game.music から拾う。人生と人生の間の早送りには持続音と主題の欠片。
+  for (const c of game.music) audio.musicCue(c);
+  game.music.length = 0;
   audio.updateMusic({
-    on: started && !game.flowing && !game.lifeOver && !game.resting,
+    started,
+    time: !game.flowing && !game.lifeOver && !game.resting,
+    between: !!game.flowing?.between,
     paused: document.hidden,
     day: game.clock.day,
     t: game.clock.t,
