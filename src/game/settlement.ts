@@ -3,7 +3,7 @@ import type { Game } from './game';
 import type { Building, Resident, Settlement, BuildingType } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
-import { RING_R, RING_RADII, RAID_RANGE } from './constants';
+import { RING_R, RING_RADII, RAID_RANGE, CHAPEL_BELL, CHAPEL_MODEL, BUILDING_SCALE } from './constants';
 import { isStanding, isWall, isGate, bodyRect } from './buildings';
 import { IRON_PER_PILE } from '../world/world';
 import { sameLand } from '../world/nav';
@@ -19,6 +19,21 @@ import { swornCount } from './oath';
 import * as Funeral from './funeral';
 import { altarUp, FALL_ADD } from './miasma';
 import { townLabel } from '../world/history';
+
+/**
+ * 聖堂の鐘が鳴った：鐘楼から、打つ拍子ごとに音の輪が広がる（設計書 §40）。strikes は打つ数。
+ * cold は、引き上げた鐘がひとりでに鳴った時の冷たい色。主人公の近くの集落だけ（遠くは見えない）。
+ */
+export function pealFx(g: Game, s: Settlement | undefined, strikes: number, cold = false): void {
+  if (!s || s.fallen || (s.id !== g.homeSid && !g.detailed.has(s.id))) return;
+  const b = chapelOf(g, s);
+  if (!b || b.broken || b.progress < 1) return;
+  const ox = (CHAPEL_BELL[0] + 0.5 - CHAPEL_MODEL.w / 2) * BUILDING_SCALE, oy = (CHAPEL_BELL[1] + 0.5 - CHAPEL_MODEL.d / 2) * BUILDING_SCALE;
+  const c = Math.cos(b.rot), sn = Math.sin(b.rot);
+  g.addFx({ kind: 'peal', x: b.x + c * ox - sn * oy, y: b.y + sn * ox + c * oy, z: CHAPEL_BELL[2] * BUILDING_SCALE, life: PEAL_BEAT * (strikes - 1) + PEAL_RING, angle: strikes, color: cold ? 'cold' : undefined });
+}
+/** 鐘を打つ間（秒）と、一つの音の輪が消えるまで（秒）。描画の側も同じ値で輪を広げる。 */
+export const PEAL_BEAT = 0.8, PEAL_RING = 1.4;
 
 export function chapelOf(g: Game, s: Settlement | undefined): Building | undefined {
   if (!s) return undefined;

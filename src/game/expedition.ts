@@ -665,15 +665,20 @@ export function isOutsideFarm(g: Game, b: Building): boolean {
 /** 夜明け：昨夜その集落にアンデッドが来ていれば、柵の外の畑が荒らされることがある。 */
 export function trampleOutsideFarms(g: Game, st: Settlement, spawned: number): void {
   if (spawned <= 0) return;
+  let n = 0;
   for (const b of g.bOf(st)) {
     if (!isOutsideFarm(g, b) || b.progress < 1) continue;
     if (!g.rng.chance(0.3)) continue;
     b.growth = Math.max(0, (b.growth ?? 0) - 0.6);
     b.hp = Math.max(1, b.hp - b.maxHp * 0.4);
-    const s = g.world.sites.find((o) => dist(o.x, o.y, b.x, b.y) < o.r + 80);
-    g.report(st, `${s ? s.name + 'の' : '柵の外の'}畑が、夜のうちに荒らされていた。`, 'bad');
+    // 踏み荒らした跡を、次の日の終わりまで畑に残す（設計書 §40）。
+    b.trampledDay = g.clock.day;
+    n++;
   }
+  // できごとには、一晩に一行だけ（荒らされた畑の数）。
+  if (n) g.report(st, `柵の外の畑が${n > 1 ? `${KANJI_N[Math.min(n, KANJI_N.length - 1)]}面` : ''}、夜のうちに荒らされていた。`, 'bad');
 }
+const KANJI_N = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
 
 export function update(g: Game): void {
   depositIfHome(g);

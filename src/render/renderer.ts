@@ -20,7 +20,7 @@ import { poseOf, hasStair, stairOf } from '../game/watch';
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
-import { altarUp } from '../game/miasma';
+import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
 import { Post } from './post';
@@ -40,6 +40,7 @@ import * as Keepsakes from '../game/keepsakes';
 import { hordeEvening, hordeFires } from '../game/horde';
 import { iconCanvas } from '../ui/pixelart';
 import { wrapLines } from './wrap';
+import { PEAL_BEAT, PEAL_RING } from '../game/settlement';
 
 export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 /** 箱庭のぼかしの、いちばん引いた時の強さ（画面の上端でぼかした絵をどれだけ混ぜるか）。 */
@@ -673,6 +674,8 @@ export class Renderer {
 
   private drawGroundMarks(g: Game, ex: RenderExtras): void {
     const ctx = this.ctx, cam = this.cam;
+    this.drawDebris(g);
+    this.drawBlightPulse(g, ex.time);
     // 地面に落ちた血の跡（§38）。人物より下に描く。
     for (const f of g.fx) {
       if (f.kind !== 'stain') continue;
@@ -922,7 +925,7 @@ export class Renderer {
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
       // 建て始める前の薄い下書きは人物が透けて見えるので、隠す物にしない。
       const occ = !BUILD_DEFS[b.type].walkable && b.progress > 0;
-      list.push({ key, draw: () => { this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false; }, shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
+      list.push({ key, draw: () => { this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false; if (b.trampledDay != null) this.drawTrampled(g, b); }, shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
       if (b.progress >= 1 && hasStair(b)) {
         const st = stairOf(b).mid;
@@ -1050,6 +1053,110 @@ export class Renderer {
       const sz = (i % 3 === 0 ? 2 : 1.4) * z;
       ctx.fillStyle = `rgba(214,218,222,${a})`;
       ctx.fillRect(Math.round(s.x - sz / 2), Math.round(s.y - sz / 2), sz, sz);
+    }
+  }
+
+  /**
+   * 夜に踏み荒らされた畑（設計書 §40）：屍者の引きずる足跡が、畑を斜めに横切って何筋か残る。
+   * 筋の向きと数は畑ごとに決まる。次の日の終わりまで。
+   */
+  private drawTrampled(g: Game, b: Building): void {
+    const ctx = this.ctx, cam = this.cam, z = cam.zoom;
+    {
+      if (b.type !== 'farm' || b.trampledDay == null || g.clock.day - b.trampledDay > 1) return;
+      const trails = 2 + Math.floor(fxHash(b, 1) * 2);
+      for (let t = 0; t < trails; t++) {
+        const a = fxHash(b, t + 3) * Math.PI;
+        const off = (fxHash(b, t + 7) - 0.5) * b.w * 0.6;
+        const ca = Math.cos(a), sa = Math.sin(a);
+        const len = Math.max(b.w, b.d) * 0.6;
+        for (let i = -4; i <= 4; i++) {
+          const along = (i / 4) * len, side = off + (i % 2 ? 2.5 : -2.5);
+          const s = cam.toScreen(b.x + ca * along - sa * side, b.y + sa * along + ca * side, 4);
+          // 掘り返された明るい泥の足跡と、そばに折れて倒れた茎。
+          ctx.fillStyle = 'rgba(118,96,68,0.9)';
+          ctx.fillRect(Math.round(s.x - z), Math.round(s.y - 0.5 * z), 2 * z, 1.4 * z);
+          if (fxHash(b, t * 9 + i + 40) > 0.45) {
+            ctx.fillStyle = 'rgba(176,160,96,0.85)';
+            ctx.fillRect(Math.round(s.x + 1.5 * z), Math.round(s.y + 0.5 * z), 2.5 * z, 0.8 * z);
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * 祭壇ができる手前まで穢れた場所（設計書 §40）：穢れの広がりの上に、黒い影がゆっくり脈打つ。
+   * 地面の穢れは焼き込んだ絵なので、脈打つ影は上に重ねて描く。
+   */
+  private drawBlightPulse(g: Game, time: number): void {
+    const ctx = this.ctx, cam = this.cam, view = cam.viewRect(0);
+    for (const s of g.world.sites) {
+      if (altarUp(g, s)) continue;
+      const m = miasma(g, s);
+      if (m < ALTAR_AT - RISE_ADD * 2) continue;
+      const r = blightRadius(g, s);
+      if (s.x + r < view.x0 || s.x - r > view.x1 || s.y + r < view.y0 || s.y - r > view.y1) continue;
+      // 境目に近いほど速く、濃く脈打つ。
+      const k = clamp((m - (ALTAR_AT - RISE_ADD * 2)) / (RISE_ADD * 2), 0, 1);
+      const pulse = 0.5 + 0.5 * Math.sin(time * (1.2 + k * 1.6) + s.id);
+      const c = cam.toScreen(s.x, s.y, 0);
+      // 画面の上での広がり（カメラの回りと奥行きの潰れを、二つの向きで測って近づける）。
+      const px = cam.toScreen(s.x + r, s.y, 0), py = cam.toScreen(s.x, s.y + r, 0);
+      const rx = Math.max(Math.hypot(px.x - c.x, px.y - c.y), Math.hypot(py.x - c.x, py.y - c.y));
+      const ry = Math.max(4, Math.abs(px.y - c.y), Math.abs(py.y - c.y));
+      const grd = ctx.createRadialGradient(c.x, c.y, rx * 0.2, c.x, c.y, rx);
+      grd.addColorStop(0, `rgba(14,8,16,${(0.12 + 0.18 * k) * pulse})`);
+      grd.addColorStop(1, 'rgba(14,8,16,0)');
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.scale(1, ry / rx);
+      ctx.translate(-c.x, -c.y);
+      ctx.fillStyle = grd;
+      ctx.beginPath();
+      ctx.arc(c.x, c.y, rx, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  /**
+   * 倒した屍者の跡（設計書 §40）：骨は白っぽい欠片と頭骨、屍は黒ずんだ肉の塊と骨。
+   * 次の日の片付く時刻が来たら、数秒で薄れて消える。欠片の並びは跡ごとに決まる。
+   */
+  private drawDebris(g: Game): void {
+    if (!g.debris.length) return;
+    const ctx = this.ctx, cam = this.cam, z = cam.zoom, view = cam.viewRect(0);
+    for (const d of g.debris) {
+      if (d.x < view.x0 - 20 || d.x > view.x1 + 20 || d.y < view.y0 - 20 || d.y > view.y1 + 20) continue;
+      const k = g.clock.day > d.day ? clamp((d.clear - g.clock.t) / 6, 0, 1) : 1;
+      if (k <= 0) continue;
+      const s = cam.toScreen(d.x, d.y, 0);
+      const n = d.bone ? 7 : 5;
+      for (let i = 0; i < n; i++) {
+        const a = fxHash(d, i) * Math.PI * 2, r = (2 + fxHash(d, i + 9) * 7) * z;
+        const long = fxHash(d, i + 17) > 0.5;
+        const col = d.bone || i % 2 ? '206,198,176' : '70,40,34';
+        ctx.fillStyle = `rgba(${col},${0.9 * k})`;
+        ctx.fillRect(Math.round(s.x + Math.cos(a) * r), Math.round(s.y + Math.sin(a) * r * 0.55), (long ? 3 : 1.5) * z, z);
+      }
+      if (d.bone) {
+        // 頭骨：小さな白い塊に、黒い眼窩を二つ。
+        ctx.fillStyle = `rgba(214,206,186,${k})`;
+        ctx.fillRect(Math.round(s.x - 1.5 * z), Math.round(s.y - 1.5 * z), 3 * z, 2.5 * z);
+        ctx.fillStyle = `rgba(30,26,24,${k})`;
+        ctx.fillRect(Math.round(s.x - z), Math.round(s.y - 0.8 * z), 0.8 * z, 0.8 * z);
+        ctx.fillRect(Math.round(s.x + 0.4 * z), Math.round(s.y - 0.8 * z), 0.8 * z, 0.8 * z);
+      } else {
+        // 崩れた肉：赤黒い小さな塊を三つ重ね、ぼろ布の切れ端を一つ。
+        for (let i = 0; i < 3; i++) {
+          const ox = (fxHash(d, i + 30) - 0.5) * 5 * z, oy = (fxHash(d, i + 33) - 0.5) * 2.5 * z;
+          ctx.fillStyle = `rgba(${74 - i * 8},${40 - i * 4},${34 - i * 3},${0.9 * k})`;
+          ctx.fillRect(Math.round(s.x + ox - z), Math.round(s.y + oy - 0.5 * z), (2 + i) * z, 1.5 * z);
+        }
+        ctx.fillStyle = `rgba(86,80,64,${0.8 * k})`;
+        ctx.fillRect(Math.round(s.x + 2 * z), Math.round(s.y + z), 2.5 * z, z);
+      }
     }
   }
 
@@ -1644,6 +1751,68 @@ export class Renderer {
             else ctx.lineTo(q.x, q.y);
           }
           ctx.stroke();
+          break;
+        }
+        case 'wind': {
+          // 冷たい風：青白い細い筋が、決まった向きへ画面を吹き抜ける（設計書 §40）。
+          const dir = f.angle ?? 0, ca = Math.cos(dir), sa = Math.sin(dir);
+          const fade = Math.min(1, f.t * 2, (f.life - f.t) / 1.2);
+          ctx.lineWidth = Math.max(1, z);
+          for (let i = 0; i < 16; i++) {
+            const h1 = fxHash(f, i), h2 = fxHash(f, i + 23), h3 = fxHash(f, i + 41);
+            const along = ((f.t * (260 + h1 * 120) + h2 * 900) % 900) - 450;
+            const side = (h3 - 0.5) * 520;
+            const wx = f.x + ca * along - sa * side, wy = f.y + sa * along + ca * side;
+            const a0 = cam.toScreen(wx, wy, 6 + h1 * 30), a1 = cam.toScreen(wx + ca * (45 + h2 * 45), wy + sa * (45 + h2 * 45), 6 + h1 * 30);
+            ctx.strokeStyle = `rgba(200,222,240,${0.6 * fade * (0.5 + h3 * 0.5)})`;
+            ctx.beginPath();
+            ctx.moveTo(Math.round(a0.x), Math.round(a0.y));
+            ctx.lineTo(Math.round(a1.x), Math.round(a1.y));
+            ctx.stroke();
+          }
+          break;
+        }
+        case 'flock': {
+          // 鴉の群れ：小さな黒い「く」の字が羽ばたきながら、決まった向きへ高く渡っていく（設計書 §40）。
+          const dir = f.angle ?? 0;
+          for (let i = 0; i < 14; i++) {
+            const h1 = fxHash(f, i), h2 = fxHash(f, i + 17);
+            const start = h1 * 0.8; // 一斉ではなく、ばらばらに飛び立つ
+            const t = f.t - start;
+            if (t < 0) continue;
+            const dd = t * (70 + h2 * 30);
+            const side = (h2 - 0.5) * 60;
+            const wx = f.x + Math.cos(dir) * dd - Math.sin(dir) * side, wy = f.y + Math.sin(dir) * dd + Math.cos(dir) * side;
+            const q = cam.toScreen(wx, wy, f.z + Math.min(t, 1.5) * 50 + t * 6);
+            const a = Math.min(1, t * 3, (f.life - f.t) / 1.2);
+            if (a <= 0) continue;
+            const flap = Math.sin((f.t + h1) * 18) > 0 ? 1 : 0;
+            ctx.fillStyle = `rgba(16,14,16,${a})`;
+            const x0 = Math.round(q.x), y0 = Math.round(q.y), w = 1.4 * z;
+            // 胴と、上げ下げする左右の翼（翼の先は一段ずつ折れる）。
+            ctx.fillRect(x0 - w, y0, 2 * w, 1.5 * w);
+            ctx.fillRect(x0 - 3 * w, y0 - flap * w, 2 * w, w);
+            ctx.fillRect(x0 + w, y0 - flap * w, 2 * w, w);
+            ctx.fillRect(x0 - 4 * w, y0 - flap * 2 * w + (1 - flap) * w, w, w);
+            ctx.fillRect(x0 + 3 * w, y0 - flap * 2 * w + (1 - flap) * w, w, w);
+          }
+          break;
+        }
+        case 'peal': {
+          // 鐘の音の輪：打つ拍子ごとに、鐘楼から地面と平らな輪が広がって薄れる（設計書 §40）。
+          const strikes = f.angle ?? 1;
+          const rgb = f.color === 'cold' ? '150,180,220' : '236,214,150';
+          ctx.lineWidth = Math.max(1, z * 1.5);
+          for (let k = 0; k < strikes; k++) {
+            const age = f.t - k * PEAL_BEAT;
+            if (age < 0 || age > PEAL_RING) continue;
+            const q = age / PEAL_RING;
+            const rad = (8 + q * 70) * z;
+            ctx.strokeStyle = `rgba(${rgb},${0.8 * (1 - q) * (1 - q)})`;
+            ctx.beginPath();
+            ctx.ellipse(Math.round(s.x), Math.round(s.y), rad, rad * 0.55, 0, 0, Math.PI * 2);
+            ctx.stroke();
+          }
           break;
         }
         case 'spark': {

@@ -36,6 +36,7 @@ import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH, B_FARM } from '../world/ter
 import { seasonOf, seasonEnd, seasonDays, seasonName } from './time';
 import * as Funeral from './funeral';
 import { altarUp } from './miasma';
+import { pealFx, chapelOf } from './settlement';
 import * as Werewolf from './werewolf';
 import * as Keepsakes from './keepsakes';
 
@@ -325,11 +326,25 @@ const OMEN: Record<RaidSize, string[]> = {
 /** 見張りが夕方の兆しを知らせる。台詞は見張りの頭の上で言い、主人公がそばで聞けない時だけできごとに残す。 */
 function omen(g: Game, s: Settlement, text: string, kind: 'info' | 'bad'): void {
   const where = s.id === g.homeSid ? '' : s.name + 'で、';
+  if (text.startsWith('遠くで鴉')) crowOmen(g, s);
   if (!text.startsWith('「')) { g.report(s, where + text, kind); return; }
   const w = g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15).sort((a, b) => dist(a.x, a.y, g.body.x, g.body.y) - dist(b.x, b.y, g.body.x, g.body.y))[0];
   if (w) { w.sayText = text.slice(1, -1); w.sayT = 6; }
   const heard = w && w.inside == null && !g.body.dead && dist(w.x, w.y, g.body.x, g.body.y) < OMEN_HEAR;
   if (!heard) g.report(s, `${where}見張り${w ? w.name : ''}が言う。${text}`, kind);
+}
+
+/** 騒がしい夜の兆し：いちばん近い墓所の方から鴉の群れが飛び立ち、集落の上を渡っていく（設計書 §40）。 */
+function crowOmen(g: Game, s: Settlement): void {
+  const sites = raidSites(g, s);
+  const site = sites.sort((a, b) => dist(a.x, a.y, s.x, s.y) - dist(b.x, b.y, s.x, s.y))[0];
+  const a = site ? Math.atan2(site.y - s.y, site.x - s.x) : (s.id * 2.399) % (Math.PI * 2);
+  const far = site ? Math.min(dist(site.x, site.y, s.x, s.y), 360) : 300;
+  const x = s.x + Math.cos(a) * far, y = s.y + Math.sin(a) * far;
+  // 墓所から集落の方へ、集落の上を越えて飛ぶ。
+  g.addFx({ kind: 'flock', x, y, z: 20, life: 6, angle: a + Math.PI });
+  g.play('crow_caw', x, y, 0.7);
+  g.play('wings', x, y, 0.6);
 }
 
 /** 見張りの夕方の台詞を、吹き出しで聞ける遠さ（画面に入っているくらい）。 */
@@ -351,6 +366,10 @@ export function beginNight(g: Game): void {
     if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && blind && s.id === g.homeSid) {
       if (size !== 'normal') g.addLog(g.weather === 'fog' ? '霧が濃い。見張りにも、何が来るのか見えない。' : '森が静まり返っている。見張りにも、何が来るのか見えない。', 'info');
     } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.homeSid) && (size === 'quiet' || size === 'restless')) {
+      // 誰も触れない鐘が、冷たい色の音の輪を広げて低く鳴る（設計書 §40）。
+      pealFx(g, s, size === 'restless' ? 3 : 1, true);
+      const ch = chapelOf(g, s);
+      if (ch) g.play('bell_dusk', ch.x, ch.y, 0.45);
       g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}引き上げた鐘が、ひとりでに低く鳴った。${size === 'restless' ? '今夜は騒がしい。' : '今夜は静かだろう。'}`, size === 'restless' ? 'bad' : 'info');
     } else if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && OMEN[size].length && g.rOf(s).some((r) => r.job === 'watchman')) {
       omen(g, s, g.rng.pick(OMEN[size]), size === 'quiet' ? 'info' : 'bad');
@@ -358,8 +377,24 @@ export function beginNight(g: Game): void {
   }
   const home = g.home;
   const age = ageOf(g, home);
-  if (age === 4) g.addLog('墓所の土が蠢いている。今夜は骸骨兵も来るだろう。', 'bad');
-  if (age === 6) g.addLog('冷たい風が吹く。死霊が彷徨い出る夜だ。', 'bad');
+  if (age === 4) {
+    g.addLog('墓所の土が蠢いている。今夜は骸骨兵も来るだろう。', 'bad');
+    // 近くの墓所の土が盛り上がり、土くれが跳ねる（設計書 §40）。
+    for (const st of raidSites(g, home)) {
+      if (dist(st.x, st.y, g.body.x, g.body.y) > 1200) continue;
+      for (let i = 0; i < 6; i++) {
+        const a = i * 2.4 + st.id, rr = st.r * 0.25 * (1 + (i % 3));
+        g.addFx({ kind: 'chips', x: st.x + Math.cos(a) * rr, y: st.y + Math.sin(a) * rr * 0.7, z: 1, life: 0.9, color: 'soil', angle: a });
+        g.addFx({ kind: 'dust', x: st.x + Math.cos(a) * rr, y: st.y + Math.sin(a) * rr * 0.7, z: 1, life: 1.4 });
+      }
+      g.play('skeleton_rattle', st.x, st.y, 0.6);
+    }
+  }
+  if (age === 6) {
+    g.addLog('冷たい風が吹く。死霊が彷徨い出る夜だ。', 'bad');
+    // 青白い風の筋が、主人公のまわりを吹き抜ける（設計書 §40）。
+    g.addFx({ kind: 'wind', x: g.body.x, y: g.body.y, z: 10, life: 4.5, angle: (home.id * 1.7) % (Math.PI * 2) });
+  }
   g.flowDirty = true;
 }
 
@@ -2206,6 +2241,22 @@ export function updateGas(g: Game, dt: number): void {
   g.gas = g.gas.filter((c) => c.t < c.life);
 }
 
+/** 骨と崩れた肉を残す屍者（ほかは灰・鉄くず・人の骨・亡骸など、それぞれの残り方がある）。 */
+const DEBRIS_KINDS: ReadonlySet<UndeadKind> = new Set(['zombie', 'skeleton', 'banner', 'hanged', 'dog', 'horse', 'deadknight', 'worm']);
+/** 残しておく跡の数の上限（古い物から消える）。 */
+const DEBRIS_CAP = 160;
+
+/** 手で倒した屍者の跡を、地面に残す（主人公の近くだけ。設計書 §40）。翌日の朝のうちに、住民が片付ける。 */
+function leaveDebris(g: Game, u: Undead, byHand: boolean): void {
+  if (!byHand || u.rid != null || !DEBRIS_KINDS.has(u.kind) || u.variant === 'ashen') return;
+  if (Math.abs(u.x - g.body.x) > 1600 || Math.abs(u.y - g.body.y) > 1200) return;
+  // 片付く時刻は屍者ごとに決める（ゲームのくじは引かない：見せるだけの物で、世界の成り行きを変えないため）。
+  const h = Math.sin(u.id * 12.9898 + 4.1) * 43758.5453;
+  const dl = dayLen(g.clock.day + 1);
+  g.debris.push({ x: u.x, y: u.y, day: g.clock.day, bone: u.kind === 'skeleton' || u.kind === 'banner' || u.kind === 'horse', clear: dl * (0.12 + (h - Math.floor(h)) * 0.33) });
+  if (g.debris.length > DEBRIS_CAP) g.debris.shift();
+}
+
 function kill(g: Game, u: Undead, byHand: boolean): void {
   const byHero = heroStrike;
   // 旗持ちの骸骨が倒れると、勢いづいていた者が一度だけ足を止める（骸骨兵は構えも崩れる）。
@@ -2270,6 +2321,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.play('wings', u.x, u.y, 0.8);
     g.play('crow_caw', u.x, u.y, 0.7);
   }
+  leaveDebris(g, u, byHand);
   u.deadT = 0.01;
   u.hp = 0;
   u.winding = false;

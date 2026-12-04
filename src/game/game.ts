@@ -49,7 +49,7 @@ import { TRAITS } from '../world/traits';
 export type Strike = 'cut' | 'pierce' | 'blunt';
 
 export interface Fx {
-  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain';
+  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'peal' | 'flock' | 'wind';
   x: number;
   y: number;
   z: number;
@@ -298,6 +298,11 @@ export class Game {
   fx: Fx[] = [];
   /** 膨れ屍が破れて広がった瘴気（設計書 §28）。hit は、もう感染の見込みを引いた住民。保存しない。 */
   gas: { x: number; y: number; r: number; t: number; life: number; hit: number[] }[] = [];
+  /**
+   * 倒した屍者の跡（骨と崩れた肉。設計書 §40）。見せるだけの物で、保存しない。
+   * 次の日の clear（その日の時刻）までに片付けられて消える。昨夜どれだけ来たかが、朝の景色で分かる。
+   */
+  debris: { x: number; y: number; day: number; bone: boolean; clear: number }[] = [];
   sfx: SfxEvent[] = [];
   /** 画面に出す通知（UI が拾う）。 */
   toasts: string[] = [];
@@ -659,6 +664,7 @@ export class Game {
   private onDusk(): void {
     this.duskDead = this.ownDead();
     this.play('bell_dusk');
+    Places.pealFx(this, this.home, 3);
     UndeadSys.beginNight(this);
     Jobs.keepVigil(this);
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
@@ -671,6 +677,9 @@ export class Game {
 
   private onDawn(): void {
     this.play('bell_dawn');
+    Places.pealFx(this, this.home, 2);
+    // 前の日より古い屍者の跡は、もう片付いている（§40）。
+    if (this.debris.length) this.debris = this.debris.filter((d) => d.day >= this.clock.day - 1);
     const lost = UndeadSys.endNight(this);
     // 人狼は人へ戻り、その場に倒れて眠る（設計書 §28）。
     Werewolf.onDawn(this);
