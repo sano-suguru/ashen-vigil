@@ -49,7 +49,7 @@ import { TRAITS } from '../world/traits';
 export type Strike = 'cut' | 'pierce' | 'blunt';
 
 export interface Fx {
-  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'herb' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain';
+  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'herb' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind';
   x: number;
   y: number;
   z: number;
@@ -92,7 +92,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 27;
+export const SAVE_VERSION = 28;
 
 export interface SaveData {
   version: number;
@@ -307,6 +307,15 @@ export class Game {
   fx: Fx[] = [];
   /** 膨れ屍が破れて広がった瘴気（設計書 §28）。hit は、もう感染の見込みを引いた住民。保存しない。 */
   gas: { x: number; y: number; r: number; t: number; life: number; hit: number[] }[] = [];
+  /**
+   * 倒した屍者の跡（骨と崩れた肉。設計書 §41）。見せるだけの物で、保存しない。
+   * 次の日の clear（その日の時刻）までに片付けられて消える。昨夜どれだけ来たかが、朝の景色で分かる。
+   */
+  debris: { x: number; y: number; day: number; bone: boolean; clear: number }[] = [];
+  /** 「追い出せと迫っている」をできごとに出した、正体の知られ方（住民 ID:知られた日）。一度だけ出すため。保存しない（設計書 §41）。 */
+  wolfPressed = new Set<string>();
+  /** 揺れている聖堂の鐘（集落 ID → 鳴り始めてからの秒・打つ数・ひとりでに鳴ったか）。見せるだけの物で、保存しない（設計書 §41）。 */
+  bells = new Map<number, { t: number; strikes: number; cold: boolean; next?: { strikes: number; cold: boolean } }>();
   sfx: SfxEvent[] = [];
   /** 音楽に知らせる人生の出来事（主人公とつながりのある人の弔い・主人公の死・継ぐ人として始まる時）。音の側が拾う。 */
   music: MusicCue[] = [];
@@ -654,6 +663,7 @@ export class Game {
     if (this.jobT <= 0) { this.jobT = 1; Jobs.ringBells(this); Events.daily(this); }
 
     for (const f of this.fx) f.t += dt;
+    if (this.bells.size) Places.stepBells(this, dt);
     this.fx = this.fx.filter((f) => f.t < f.life);
     this.shake = Math.max(0, this.shake - dt * 3);
     this.lightning = Math.max(0, this.lightning - dt * 2.5);
@@ -670,6 +680,7 @@ export class Game {
   private onDusk(): void {
     this.duskDead = this.ownDead();
     this.play('bell_dusk');
+    Places.swingBell(this, this.home, 3);
     UndeadSys.beginNight(this);
     Jobs.keepVigil(this);
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
@@ -682,6 +693,9 @@ export class Game {
 
   private onDawn(): void {
     this.play('bell_dawn');
+    Places.swingBell(this, this.home, 2);
+    // 前の日より古い屍者の跡は、もう片付いている（§41）。
+    if (this.debris.length) this.debris = this.debris.filter((d) => d.day >= this.clock.day - 1);
     const lost = UndeadSys.endNight(this);
     // 人狼は人へ戻り、その場に倒れて眠る（設計書 §28）。
     Werewolf.onDawn(this);

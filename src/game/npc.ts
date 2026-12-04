@@ -360,6 +360,7 @@ function mend(g: Game, n: NpcKnight, s: Settlement, dt: number): void {
 export function update(g: Game, dt: number): void {
   for (const n of g.npcs) {
     if (n.gone) continue;
+    if (n.sayT) { n.sayT = Math.max(0, n.sayT - dt); if (n.sayT <= 0) n.sayText = null; }
     const s = g.settlement(n.sid);
     if (!s || s.fallen) continue;
     if (!n.dead) mend(g, n, s, dt);
@@ -444,6 +445,11 @@ export function update(g: Game, dt: number): void {
         n.assault = target.id;
         n.assaultDay = g.clock.day;
         n.patrol = -1;
+        // 出立：騎士が一言残し、近くの住民が見送る（設計書 §41）。
+        n.sayText = `${target.name}の祭壇を砕いてくる。門を頼む。`;
+        n.sayT = 5;
+        const by = g.rOf(s).find((o) => o.alive && o.age >= 15 && o.inside == null && o.sayT <= 0 && dist(o.x, o.y, n.x, n.y) < 160);
+        if (by) { by.sayText = '武運を。必ず戻ってくれ。'; by.sayT = 4.5; }
         // 主人公が近くにいれば、ついて行ける（§26 J）。
         if (dist(n.x, n.y, g.body.x, g.body.y) < 400 && !g.body.dead) {
           g.toasts.push(`騎士${n.name}が${target.name}の祭壇に挑みに出る。後を追えば、共に戦える。`);
@@ -462,7 +468,8 @@ export function update(g: Game, dt: number): void {
             n.duel = st.id;
             n.assault = undefined;
             n.breakT = 0;
-            g.addLog(`騎士${n.name}が剣を抜いた。「共に来てくれたか。主を討つぞ」`, 'info');
+            n.sayText = '共に来てくれたか。主を討つぞ';
+            n.sayT = 5;
           } else resolveAssault(g, n, s, st);
         }
         continue;

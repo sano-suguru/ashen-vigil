@@ -184,6 +184,8 @@ function arrive(g: Game, r: Resident): void {
   }
   if (residentsAccept(g, s)) join(g, r, s, `流れ者として${s.name}に迎えられた。`);
   else {
+    // 迎え入れられなかった：うなだれて門を離れる（主人公のそばなら一言。設計書 §41）。
+    if (dist(r.x, r.y, g.body.x, g.body.y) < 300) { r.sayText = '……そうか。ほかを当たるよ。'; r.sayT = 4.5; }
     moveOn(g, r, s);
   }
 }
@@ -218,6 +220,10 @@ function peddlerArrive(g: Game, r: Resident, s: Settlement): void {
     const back = c ? Jobs.gift(g, s, c.res, c.amt) : null;
     if (back) s.stock[back.res] -= back.amt;
     r.carrying = back;
+    // 荷を下ろして、礼の荷を担ぎ直す（担ぐ荷の色が変わる）。主人公のそばなら一言（設計書 §41）。
+    g.addFx({ kind: 'dust', x: r.x, y: r.y, z: 2, life: 0.8 });
+    g.play('pick_up', r.x, r.y, 0.5);
+    if (dist(r.x, r.y, g.body.x, g.body.y) < 300) { r.sayText = home ? `${home.name}からの荷だ。確かに届けたよ。` : '荷を届けに来た。'; r.sayT = 4.5; }
     practice(g, r, 'carry', 80);
     practice(g, r, 'talk', 30);
     g.note(r, `${s.name}へ荷を運んだ。`);
@@ -459,6 +465,8 @@ function stopAtBank(g: Game, r: Resident): void {
   else r.path = [];
   const dest = t.to >= 0 ? g.settlement(t.to)?.name ?? '行き先' : '行き先';
   g.note(r, `${dest}へ向かう途中、川を渡れずに足止めされた。`);
+  // 川べりで立ち止まって一言（主人公のそばだけ。設計書 §41）。
+  if (dist(r.x, r.y, g.body.x, g.body.y) < 300) { r.sayText = '水が深い……ここは渡れない。'; r.sayT = 4.5; }
 }
 
 /** 待っても渡れなかった：行ける別の集落へ行き先を変える。どこにもなければ出てきた集落へ戻り、それもなければ闇へ去る。 */

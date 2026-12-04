@@ -250,9 +250,15 @@ export class Ground {
             if (Math.abs(dx) > bl.r || Math.abs(dy) > bl.r) continue;
             const dd = Math.sqrt(dx * dx + dy * dy);
             const edge = bl.r * (0.88 + valueNoise(x / 60, y / 60, seed + 91) * 0.24);
-            if (dd >= edge || dd < bl.inner) continue;
+            // 内側（場所の地面は黒くしない）の縁も、外側と同じく揺らす。きれいな円にしない。
+            // 揺らすのは外へだけ（場所の地面に穢れを入れない）。
+            const inner = bl.inner * (1 + valueNoise(x / 40, y / 40, seed + 97) * 0.3);
+            if (dd >= edge || dd < inner) continue;
+            // 内側の縁から 0 で始めて内へ向かって濃くし、段の間は画素ごとにまぜて点の粗さで崩す（段差をくっきり見せない）。
+            const fade = Math.floor(Math.min(1, (dd - inner) / 34) * 4 + h) / 4;
+            if (fade <= 0) continue;
             // 黒く病んだ地面：縁ほど薄く、病んだ緑の縁取りと紫黒の筋。
-            const t = Math.min(1, (edge - dd) / 50) * Math.min(1, (dd - bl.inner) / 30 + 0.4);
+            const t = Math.min(1, (edge - dd) / 50) * Math.min(1, fade);
             const k = 0.72 * t;
             r = r * (1 - k) + 26 * k; gg = gg * (1 - k) + 24 * k; b = b * (1 - k) + 28 * k;
             if (edge - dd < 5) { r += 14; gg += 20; b += 4; }

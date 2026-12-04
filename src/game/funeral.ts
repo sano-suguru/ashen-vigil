@@ -101,6 +101,12 @@ export function ashStele(g: Game, s: Settlement): Building | undefined {
   return g.bOf(s).find((b) => b.type === 'ashstele');
 }
 
+/** 亡骸に塩を撒いた瞬間：白い粒が散り、祈りの音がする（設計書 §41）。塩の輪は描画の側が c.kept を見て描く。 */
+export function saltFx(g: Game, c: Corpse): void {
+  for (let i = 0; i < 3; i++) g.addFx({ kind: 'chips', x: c.x, y: c.y, z: 6, life: 0.6, color: 'salt', angle: (i * Math.PI * 2) / 3 });
+  g.play('heal', c.x, c.y, 0.3);
+}
+
 /** 埋葬か火葬か（司祭の判断）。どちらもできなければ null。 */
 export function riteKind(g: Game, s: Settlement, c: Corpse, priest: boolean): RiteKind | null {
   const wood = s.stock.wood >= BURN_WOOD;
@@ -140,6 +146,10 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   if (kind === 'burial') {
     const gp = freePlot(g, s)!;
     (gp.graves ??= []).push(c.knight ? -1 : c.bones && c.rid < 0 ? -2 : c.rid);
+    // 土を盛る：土くれが跳ね、土埃が上がる。墓標は墓地の絵に立つ（設計書 §41）。
+    for (let i = 0; i < 3; i++) g.addFx({ kind: 'chips', x: gp.x + (i - 1) * 6, y: gp.y + 2, z: 1, life: 0.6, color: 'soil', angle: i * 2.1 });
+    g.addFx({ kind: 'dust', x: gp.x, y: gp.y + 2, z: 1, life: 1.2 });
+    g.play('hoe', gp.x, gp.y, 0.5);
   } else {
     s.stock.wood -= BURN_WOOD;
     let st = ashStele(g, s);

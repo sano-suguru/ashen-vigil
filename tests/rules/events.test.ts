@@ -221,6 +221,27 @@ describe('初めての出来事と小さな日常（§26 K3）', () => {
     }
     expect(n).toBeGreaterThan(2);
   });
+
+  test('小さな出来事は、その場にいる家族や見張りが主人公のそばで台詞にする。できごとには出さない（§41）', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const s = g.settlement(r.sid)!;
+    g.body.x = s.x; g.body.y = s.y + 20;
+    // 台詞のある出来事の人を、みな主人公のそばへ。
+    const ms = Events.moments(g, r).filter((m) => m.who && m.say);
+    expect(ms.length).toBeGreaterThan(0);
+    for (const m of ms) { m.who!.inside = null; m.who!.x = g.body.x + 20; m.who!.y = g.body.y; m.who!.sayText = null; }
+    const logs = g.log.length;
+    let spoke = false;
+    for (let d = 0; d < 20 && !spoke; d++) {
+      g.clock.t = 200;
+      Events.daily(g);
+      g.clock.day++;
+      spoke = ms.some((m) => m.who!.sayText === m.say);
+    }
+    expect(spoke).toBe(true);
+    expect(g.log.length).toBe(logs);
+  });
 });
 
 describe('同じ季節の子（§26 K4）', () => {
