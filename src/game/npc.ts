@@ -300,7 +300,8 @@ function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6,
     else { tx = c.x; ty = c.y; break; }
   }
   const dx = tx - n.x, dy = ty - n.y, l = Math.hypot(dx, dy) || 1;
-  const step = Math.min(SPEED * dt, l);
+  // 深手（体力 4 割未満）は歩みが重い（§40）。
+  const step = Math.min(SPEED * (n.hp < n.maxHp * 0.4 ? 0.8 : 1) * dt, l);
   n.moving = move(g, n, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
   // 閉じた門の前で止まっている時は、道を引き直さない（引き直しても同じ道になる）。
   if (!n.moving && !Gate.gateAhead(g, n.x, n.y, dx, dy)) n.pathFor = '';
@@ -391,6 +392,9 @@ export function update(g: Game, dt: number): void {
       if (n.action === 'hurt' && n.actionT >= 0.28) n.action = 'none';
       if (n.action === 'hurt') continue;
     }
+    // 手当てを受けている間は、立ち止まって手当てする者の方を向く（§40）。
+    const hb = Residents.heldBy(g, n);
+    if (hb) { n.moving = false; n.facing = Math.atan2(hb.y - n.y, hb.x - n.x); continue; }
     const night = g.night;
     const ch = chapelOf(g, s);
     // 同じ聖堂の騎士が何人もいれば、少しずつ離れて立つ（§29）。
