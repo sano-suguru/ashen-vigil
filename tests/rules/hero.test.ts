@@ -109,6 +109,24 @@ describe('乗り移り（§26）', () => {
     expect(g.body.hp).toBeGreaterThan(20);
   });
 
+  test('家に籠もって夜を明かすと、傷が最大体力のおよそ 3 割塞がる（§39）', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const s = g.settlement(r.sid)!;
+    addAdults(g, s, 0);
+    const house = g.bOf(s).find((b) => b.type === 'house' && isStanding(b))!;
+    jumpToDusk(g);
+    Hero.shelter(g, house.id);
+    r.satiety = 100;
+    const start = g.body.maxHp * 0.2;
+    g.body.hp = start;
+    const d = g.clock.day;
+    run(g, 1200, { keepKnight: false, until: () => g.clock.day > d });
+    const gain = (g.body.hp - start) / g.body.maxHp;
+    expect(gain).toBeGreaterThan(0.27);
+    expect(gain).toBeLessThan(0.33);
+  });
+
   test('夜は家に籠もって朝を待てる。家が破られたら外へ放り出される', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;

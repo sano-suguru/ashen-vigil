@@ -6,7 +6,7 @@ import type { NpcKnight, Settlement, Undead } from './types';
 import { dist, angleDiff } from '../core/math';
 import { findPath, cellCenter, residentPassable, wallBetween } from '../world/nav';
 import * as Gate from './gate';
-import { dayLen } from './time';
+import { dayLen, mendRate } from './time';
 import { RING_R } from './constants';
 import { chapelOf } from './settlement';
 import { damageUndead, strikeArmor } from './undead';
@@ -338,11 +338,30 @@ function swing(g: Game, n: NpcKnight, u: Undead): void {
   damageUndead(g, u, DAMAGE, Math.cos(a) * 8, Math.sin(a) * 8);
 }
 
+/** 深手：これより浅い体力の騎士は、聖堂の前に退く。 */
+const DEEP = 28;
+
+/**
+ * 騎士の傷も、腹が満ちていれば住民と同じ速さで癒える（設計書 §39）。籠もらない騎士は外の速さだが、
+ * 深手で聖堂の前に退いている間と、時が流れる間（家に籠もっている。§26 D）は、家の中と同じ速さ。
+ */
+function mend(g: Game, n: NpcKnight, s: Settlement, dt: number): void {
+  if (n.hp >= n.maxHp) return;
+  const r = residentOf(g, n);
+  // 腹は一人ずつ動かす集落でしか減らない（数字で進める集落と時が流れる間は減らないので、見ない）。
+  if (r && g.detailed.has(s.id) && !g.flowing && r.satiety <= 30) return;
+  const ch = chapelOf(g, s);
+  const resting = g.flowing != null || (n.hp < DEEP && !!ch && dist(n.x, n.y, ch.doorX, ch.doorY) < 50);
+  const wolf = r?.curseDay != null ? Werewolf.WOLF.heal : 1;
+  n.hp = Math.min(n.maxHp, n.hp + dt * n.maxHp * mendRate(g.clock.day, g.night, resting) * wolf);
+}
+
 export function update(g: Game, dt: number): void {
   for (const n of g.npcs) {
     if (n.gone) continue;
     const s = g.settlement(n.sid);
     if (!s || s.fallen) continue;
+    if (!n.dead) mend(g, n, s, dt);
     // 挑みに出た騎士は、主人公の近くにいる間は集落が畳まれても歩き続ける。主人公が遠ければ、数字で決める（§26 J）。
     if (!g.detailed.has(n.sid)) {
       if (n.assault == null && n.duel == null) continue;
@@ -378,7 +397,7 @@ export function update(g: Game, dt: number): void {
     const slot = knightsOf(g, s).indexOf(n);
     const home = ch ? { x: ch.doorX + 14 - slot * 22, y: ch.doorY + 16 + slot * 4 } : { x: s.x, y: s.y };
     // 深手なら聖堂の前に退く。
-    if (n.hp < 28) {
+    if (n.hp < DEEP) {
       n.patrol = -1;
       walk(g, n, home.x, home.y, dt, 8);
       continue;
@@ -487,7 +506,7 @@ function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
   const st = g.world.sites[n.duel!];
   const lord = g.undead.find((u) => u.kind === 'altarlord' && u.leash === n.duel && u.deadT <= 0 && u.burnT <= 0);
   const down = g.siteState[st.id].lordDownDay === g.clock.day;
-  if (!altarUp(g, st) || g.night || n.hp < 28 || (!lord && !down && dist(g.body.x, g.body.y, st.altarX, st.altarY) > 500)) {
+  if (!altarUp(g, st) || g.night || n.hp < DEEP || (!lord && !down && dist(g.body.x, g.body.y, st.altarX, st.altarY) > 500)) {
     n.duel = undefined;
     return false;
   }
