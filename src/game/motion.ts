@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Resident } from './types';
 
 /** 手にする物（描く時に、務めの道具の代わりに持たせる。art の Hold と同じ）。 */
-export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife';
+export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife' | 'pluck';
 
 /** 働く拍子ひとつの長さ（r.anim の単位。木を切る・石を割る時は r.anim が 1 秒に 3 進むので、0.8 秒に一振り）。 */
 export const BEAT = 2.4;
@@ -70,7 +70,7 @@ export function attackFrame(r: Resident, hold?: Hold): number {
 
 /**
  * 手にする物。見張り台・石壁の上（登り切った所）では弓、矢が尽きたら石。木を切る間は斧、石を割る・瓦礫から拾う間はつるはし、
- * 建てる間は槌（どの務めでも）、矢を作る間は小刀と矢柄。運んで帰る途中は、務めの道具に戻す。子どもは持ち替えない。
+ * 建てる間は槌（どの務めでも）、薬草を摘む間は素手（薬師は鎌のまま）、矢を作る間は小刀と矢柄。運んで帰る途中は、務めの道具に戻す。子どもは持ち替えない。
  */
 export function holdOf(g: Game, r: Resident): Hold | undefined {
   if (r.age < 15) return undefined;
@@ -82,7 +82,11 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
   }
   const t = r.task;
   if (!t || t.phase >= 2) return undefined;
-  if (t.kind === 'chop') return g.world.props[t.targetId]?.kind === 'tree' ? 'axe' : undefined;
+  if (t.kind === 'chop') {
+    const k = g.world.props[t.targetId]?.kind;
+    // 薬草は、薬師なら鎌で刈り、ほかの者は素手でしゃがんで摘む（鍬・槌・弓で摘まない）。
+    return k === 'tree' ? 'axe' : k === 'herb' && r.job !== 'herbalist' ? 'pluck' : undefined;
+  }
   if (t.kind === 'mine' || t.kind === 'salvage') return 'pick';
   if (t.kind === 'build') return 'hammer';
   // 手当て：相手のそばで、両手をかざす（§40）。

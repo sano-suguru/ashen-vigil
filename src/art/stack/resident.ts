@@ -64,6 +64,8 @@ export interface Rig {
   thrust?: boolean;
   /** 両手で持った石の真ん中（矢が尽きて落とす石。§36）。 */
   stone?: V3;
+  /** 摘み取った薬草の束（右手に握る）。 */
+  herb?: V3;
 }
 
 function rigOf(l: Look, pose: ResPose, f: number): Rig {

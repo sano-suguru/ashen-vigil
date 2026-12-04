@@ -3,7 +3,7 @@
 import { Part, hsh, add, lerp3, type V3 } from './kit';
 import {
   SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
-  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET, ASH,
+  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, HERB_L, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET, ASH,
 } from './resmats';
 import type { Ctx, Rig, ResPose } from './resident';
 import type { Look } from './resmats';
@@ -1014,6 +1014,7 @@ export function holdGear(c: Ctx): void {
     case 'stone': if (c.g.stone) heldStone(c, c.g.stone); break;
     case 'tend': break; // 手当ては素手
     case 'knife': arrowShaft(c); knife(c); break;
+    case 'pluck': if (c.g.herb) herbTuft(c, c.g.herb); break;
   }
   if (c.l.job === 'hunter' && c.l.hold !== 'bow') quiver(c);
 }
@@ -1057,6 +1058,15 @@ function knife(c: Ctx): void {
   m.cap(Part.ItemR, add(hd, scale(td, 0.5)), add(hd, scale(td, 1.9)), 0.36, STEEL, true);
 }
 
+/** 摘み取った薬草の束：手から上へ伸びる数本の葉と、下に垂れる根。 */
+function herbTuft(c: Ctx, p: V3): void {
+  const { m } = c;
+  for (const [dx, dy, h] of [[-0.5, 0, 2.0], [0.4, 0.3, 1.7], [0, -0.4, 2.3]] as [number, number, number][]) {
+    m.cap(Part.ItemR, p, add(p, [dx, dy, h]), 0.5, HERB_L, true);
+  }
+  m.cap(Part.ItemR, add(p, [0, 0, -1.0]), add(p, [0.2, 0.1, -2.0]), 0.36, ROPE_D, true);
+}
+
 /** 両手で持った石（灰色の荒い塊）。 */
 function heldStone(c: Ctx, p: V3): void {
   c.m.fill(Part.ItemR, add(p, [-3, -3, -3]), add(p, [3, 3, 3]), (x, y, z) => {
@@ -1090,6 +1100,16 @@ export function rigHold(l: Look, pose: ResPose, f: number): Rig {
       r.lean = 0.18; r.crouch = 0.6; r.stride = [1.2, -0.8];
     } else if (pose === 'walk') walk(r, l, f, false);
     else if (pose === 'idle') r.bob = f ? 0.7 : 0;
+    return r;
+  }
+  if (h === 'pluck' && (pose === 'work' || pose === 'attack')) {
+    // 薬草を摘む（素手）：深くしゃがんで前へかがみ、左手を膝に置く。
+    // 0 足元の草へ手を伸ばす → 1 根元をつかむ → 2 引き抜く（ここで音） → 3 抜いた束を手元へ寄せる。
+    r.crouch = 2.6; r.lean = 0.34; r.stride = [1.1, -0.9];
+    r.handL = [2.5, 3.8, 9.2 + dz];
+    r.handR = ([[-1.4, 5.2, 6.2], [-1.0, 5.8, 3.6], [-1.6, 4.6, 8.6], [-0.2, 3.4, 10.2]] as V3[])[f];
+    r.handR = add(r.handR, [0, 0, dz]);
+    if (f >= 2) r.herb = add(r.handR, [0, 0.2, 0.9]);
     return r;
   }
   if (h === 'knife' && (pose === 'work' || pose === 'attack')) {

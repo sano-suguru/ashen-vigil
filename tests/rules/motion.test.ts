@@ -148,6 +148,43 @@ describe('矢を作る姿', () => {
   });
 });
 
+describe('薬草を摘む姿', () => {
+  test('薬師のほかの者は、鍬・槌・弓を持たずに素手で摘み、引き抜くたびに小さな音と葉くず。薬師は鎌のまま', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    let best = -1, bd = 1e9;
+    g.world.props.forEach((p, i) => {
+      if (p.kind !== 'herb' || p.amount <= 0) return;
+      const d = Math.hypot(p.x - s.x, p.y - s.y);
+      if (d < bd) { bd = d; best = i; }
+    });
+    expect(best).toBeGreaterThanOrEqual(0);
+    const p = g.world.props[best];
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
+    r.inside = null;
+    r.x = p.x; r.y = p.y + 7;
+    const pick = () => { r.task = { kind: 'chop', phase: 1, t: 0, targetId: best, x: p.x, y: p.y + 6 }; };
+    for (const job of ['farmer', 'carpenter', 'hunter', 'watchman'] as const) {
+      r.job = job; pick();
+      expect(Motion.holdOf(g, r), job).toBe('pluck');
+    }
+    r.job = 'herbalist'; pick();
+    expect(Motion.holdOf(g, r)).toBeUndefined();
+    r.job = 'farmer'; pick();
+    g.sfx.length = 0;
+    const leaves = new Set<object>();
+    for (let i = 0; i < 30 * 3; i++) {
+      g.update(1 / 30, null);
+      for (const f of g.fx) if (f.kind === 'chips' && f.color === 'leaf') leaves.add(f);
+      if (r.task?.kind !== 'chop' || r.task.phase !== 1) break;
+    }
+    const pulls = g.sfx.filter((e) => e.name === 'pick_up' && e.x === p.x && e.y === p.y).length;
+    expect(pulls).toBeGreaterThanOrEqual(3);
+    expect(leaves.size).toBe(pulls);
+  });
+});
+
 describe('攻撃の姿', () => {
   const at = (attackT: number, strikeT?: number) => ({ attackT, strikeT } as Resident);
   test('地面：溜め → 打つ → 当てた後に振り抜く → 戻る → 攻撃でない', () => {
