@@ -61,8 +61,8 @@ export interface Approacher {
  * 骸骨は骨が鳴り、屍騎士は鎧が鳴る。死霊は浮いているので音がない。獣・鴉・荷車などは今の音のまま。
  */
 const STEPPERS: Partial<Record<string, { sound: StepSound; every: number; volume: number }>> = {
-  zombie: { sound: 'shuffle', every: 1.1, volume: 0.28 },
-  bloated: { sound: 'shuffle', every: 1.5, volume: 0.34 },
+  zombie: { sound: 'shuffle', every: 1.1, volume: 0.4 },
+  bloated: { sound: 'shuffle', every: 1.5, volume: 0.48 },
   skeleton: { sound: 'bone_step', every: 0.5, volume: 0.35 },
   banner: { sound: 'bone_step', every: 0.55, volume: 0.35 },
   deadknight: { sound: 'armor_step', every: 0.55, volume: 0.55 },
