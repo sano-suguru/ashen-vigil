@@ -370,6 +370,7 @@ export function onDawn(g: Game): void {
 /** 地面に描く穢れの広がりを、場所ごとの穢れの数から作り直す（§20）。 */
 export function updateBlight(g: Game, _step = false): void {
   const w = g.world;
+  const drawn = new Set(w.blights.map((b) => b.site));
   w.blights = [];
   // 生きている集落の柵の内側には、穢れは入らない（聖堂の灯が退ける）。
   const safe = g.settlements.filter((s) => !s.fallen).map((s) => ({ x: s.x, y: s.y, r: RING_R + 40 }));
@@ -384,8 +385,10 @@ export function updateBlight(g: Game, _step = false): void {
     const r = Math.round(Miasma.blightRadius(g, s));
     st.blight = r;
     // 縁は半径の BLIGHT_REACH 倍まで揺れ、そのすぐ外に枯れかけた草の帯（40 まで）が出るので、そこまで焼き直す。
-    if (r !== prev) w.dirty(s.x, s.y, Math.max(r, prev) * BLIGHT_REACH + 40);
-    if (Miasma.miasma(g, s) > 0) w.blights.push({ x: s.x, y: s.y, r, site: s.id });
+    // 半径が変わらなくても、穢れが出た・消えた時は焼き直す（穢れがごく少ないと半径は場所の半径のまま）。
+    const shown = Miasma.miasma(g, s) > 0;
+    if (r !== prev || shown !== drawn.has(s.id)) w.dirty(s.x, s.y, Math.max(r, prev) * BLIGHT_REACH + 40);
+    if (shown) w.blights.push({ x: s.x, y: s.y, r, site: s.id });
   }
 }
 

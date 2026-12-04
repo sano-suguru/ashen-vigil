@@ -391,14 +391,17 @@ export class Ground {
           if (streak > 0.9) { r += 18; gg += 16; b += 10; }
         }
         // 穢れの入らない所からの距離（負なら内）。縁は揺れているので、穢れた土はその縁でも千切れた形で切れる。
+        // 穢れのかからない塊・水・橋の板の上では、ノイズを振らずに済ませる。
         let sd = Infinity;
-        for (const z of safe) {
-          const reach = z.r + SAFE_OUT + 30;
-          if (Math.abs(x - z.x) < reach && Math.abs(y - z.y) < reach) sd = Math.min(sd, safeDepth(x, y, z, seed));
-        }
+        if (!wet && g !== G_BRIDGE && blights.length > 0)
+          for (const z of safe) {
+            const reach = z.r + SAFE_OUT + 30;
+            if (Math.abs(x - z.x) < reach && Math.abs(y - z.y) < reach) sd = Math.min(sd, safeDepth(x, y, z, seed));
+          }
         const isSafe = sd < 0;
         if (!wet) {
-          let dried = false;
+          // 枯れかけた草の黄ばみは、重なった穢れのうちいちばん強いものを、穢れた土にならなかった時だけ最後にまぜる。
+          let dryQ = 0, soiled = false;
           // 橋の板の上は穢れた土にしない。
           for (const bl of isSafe || g === G_BRIDGE ? [] : blights) {
             const dx = x - bl.x, dy = y - bl.y;
@@ -411,8 +414,7 @@ export class Ground {
             // 枯れかけた草の帯：穢れが草を枯らしながら広がっている。黒い地面のすぐ外の草地が黄ばみ、外へ行くほど元の草の色に戻る。
             // 帯の幅は場所ごとに揺れ、ところどころ途切れる。草の生える地面だけ（灰・岩・道・瓦礫の地面には出さない）。
             // 縁の内に残った枯れかけた草の島は、すっかり黄ばんでいる。
-            if (!dried && TUFT_GROUND.has(g) && depth < FRINGE) {
-              dried = true;
+            if (TUFT_GROUND.has(g) && depth < FRINGE) {
               let q: number;
               if (depth >= 0) q = 1;
               else {
@@ -420,10 +422,7 @@ export class Ground {
                 const w = (12 + valueNoise(x / 70, y / 70, seed + 197) * (BAND_MAX - 12)) * Math.min(1, Math.max(0, (gap - 0.16) / 0.14));
                 q = w > 0 ? 1 - -depth / w + (h - 0.5) * 0.3 : 0;
               }
-              if (q > 0) {
-                const k = DRY_K * Math.min(1, q) ** 2;
-                r = r * (1 - k) + DRY[0] * k; gg = gg * (1 - k) + DRY[1] * k; b = b * (1 - k) + DRY[2] * k;
-              }
+              if (q > dryQ) dryQ = q;
             }
             if (depth <= -FRINGE) continue; // 帯だけ。ほかの穢れの内かもしれないので続けて見る。
             // 穢れた土：草地の上に黒を重ねるのではなく、土そのものを病んだ紫黒の土に置き換える（灰の荒野の土と見分けられる色）。
@@ -462,7 +461,12 @@ export class Ground {
               }
             } else if (f !== 1) { r *= f; gg *= f; b *= f; }
             if (crack(x, y, seed + 93)) { r = r * 0.5 + 62 * 0.5; gg = gg * 0.5 + 34 * 0.5; b = b * 0.5 + 58 * 0.5; }
+            soiled = true;
             break;
+          }
+          if (!soiled && dryQ > 0) {
+            const k = DRY_K * Math.min(1, dryQ) ** 2;
+            r = r * (1 - k) + DRY[0] * k; gg = gg * (1 - k) + DRY[1] * k; b = b * (1 - k) + DRY[2] * k;
           }
           for (const sc of scorches) {
             const dx = x - sc.x, dy = y - sc.y;
