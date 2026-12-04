@@ -329,6 +329,11 @@ export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident
     r.treatedDay = undefined;
     g.note(r, `${by ? by.name : '司祭'}が薬草を煎じ、感染を治した。`);
     if (r.id === g.heroRid) Hero.mark(g, 'cured');
+    // 傷に包帯を巻き、薬草の緑の湯気を見せる（§40）。
+    if (g.detailed.has(s.id)) {
+      g.bandaged.set(r.id, g.clock.day);
+      g.addFx({ kind: 'herb', x: r.x, y: r.y, z: 10, life: 1.6 });
+    }
     g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${by ? by.name : '司祭'}が薬草で${r.name}の感染を治した。（薬草 -1）`, 'good');
     return 'cured';
   }

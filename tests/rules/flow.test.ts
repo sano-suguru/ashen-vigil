@@ -310,6 +310,21 @@ describe('人生と人生の間（§33 の 7・20）', () => {
     expect(g.flowing!.lines.filter((l) => l.big).length).toBe(1);
   });
 
+  test('流れる行が残す数を超えても、新しい行は通し番号で見つかる（古い行を前から捨てた数を数える）', () => {
+    const { g, kid } = diedWithChild();
+    const f = Flow.startBetween(g, 3);
+    for (let i = 0; i < Flow.LINES_KEEP + 50; i++) g.chronicle.push({ day: g.clock.day, time: '', text: `埋め草${i}`, kind: 'info' });
+    Flow.advance(g, 1e9, 10);
+    expect(f.lines.length).toBe(Flow.LINES_KEEP);
+    const seen = f.dropped + f.lines.length;
+    expect(seen).toBeGreaterThanOrEqual(Flow.LINES_KEEP + 50);
+    Residents.die(g, kid, '冬の病で');
+    Flow.advance(g, 1e9, 10);
+    // 画面がこれまでに見た通し番号より後ろに、家族の死の行がある。
+    const fresh = f.lines.slice(seen - f.dropped);
+    expect(fresh.some((l) => l.big === 'death')).toBe(true);
+  });
+
   test('流れる間に亡くなった人の集落が落ちると、その時に大きな行として流れる', () => {
     const { g, dead } = diedWithChild();
     const s = g.settlement(dead.sid)!;

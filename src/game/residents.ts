@@ -2,11 +2,14 @@
 import type { Game, Strike } from './game';
 import type { Resident, Task, TaskKind, Building, Resource, Settlement } from './types';
 import type { Job } from '../art/kinds';
-import { dist, angleDiff } from '../core/math';
-import { findPath, cellCenter, residentPassable, standCell, sameLand, wallBetween as wallBetween_ } from '../world/nav';
+import { dist as dist_, angleDiff } from '../core/math';
+import { findPath, cellCenter as cellCenter_, residentPassable, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
 /** 見張りが毎コマ近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
+// 重い繰り返し（木選び・夜明けの若木の確かめ）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
+const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_;
 const mendRate = mendRate_;
+const footprint = footprint_, ringR = ringR_;
 import * as Gate from './gate';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { chooseConstruction, repairCost } from './village';
@@ -17,8 +20,8 @@ import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, strikeWith } from './undead';
 import { RING_R, OLD_AGE_MIN, OLD_AGE_MAX } from './constants';
-import { footprint } from './footprint';
-import { ringLv, ringR, wallLv } from './ring';
+import { footprint as footprint_ } from './footprint';
+import { ringLv, ringR as ringR_, wallLv } from './ring';
 import * as Village from './village';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
 import * as Funeral from './funeral';
@@ -320,6 +323,9 @@ export function update(g: Game, dt: number): void {
       if (near && !busy) say(g, r, lineFor(g, r));
     }
 
+    // 手当てを受けている間は、立ち止まって手当てする者の方を向く（§40）。
+    const hb = r.inside == null ? heldBy(g, r) : null;
+    if (hb) { r.moving = false; r.state = 'idle'; faceToward(r, hb.x, hb.y); continue; }
     // 鐘つきが鐘を鳴らした集落では、皆が早めに籠もる（§26 G）。大群の日は、午後のうちに子どもを家に入れる（§33 の 29）。
     const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70) || (r.age < 15 && hordeEve)
       || (hordeToday && g.clock.t > dl - (r.job === 'watchman' ? 100 : 70));
@@ -391,7 +397,69 @@ export function needs(g: Game, r: Resident, dt: number): void {
   }
 }
 
+/** 夜に籠もる所：司祭は聖堂（夜の手当て。§40）、ほかは家。 */
+function nightShelter(g: Game, r: Resident): Building | undefined {
+  if (r.job === 'priest' && r.age >= 15) {
+    const s = sOf(g, r), ch = s ? chapelOf(g, s) : undefined;
+    if (ch && isStanding(ch)) return ch;
+  }
+  return shelterOf(g, r);
+}
+
+/** 夜の手当ての速さ（一人を診る秒。昼と同じ）。 */
+const TEND_SECONDS = 4;
+/** 聖堂の中で手当てしている司祭の、今の一人（住民 ID）とかけた秒。保存しない。 */
+const tending = new WeakMap<Resident, { id: number; t: number }>();
+
+/**
+ * 夜の司祭（§40）：聖堂に籠もり、退いてきた人を一人一晩に一度診る。聖堂の前に退いた騎士は、戸口から出て診て戻る。
+ * 聖堂の中にいる（か、騎士を診に出ている）間は true。
+ */
+function nightPriest(g: Game, r: Resident, dt: number): boolean {
+  if (!g.night || r.job !== 'priest' || r.age < 15) return false;
+  const s = sOf(g, r), ch = s ? chapelOf(g, s) : undefined;
+  if (!s || !ch || !isStanding(ch)) return false;
+  if (r.task?.kind === 'heal') { runTask(g, r, dt); return true; }
+  if (r.inside !== ch.id) return false;
+  r.state = 'inside';
+  const day = g.clock.day, tended = g.nightTended;
+  // 聖堂の前に退いた騎士（警鐘の間は出ない）。
+  if (!Watch.alarmOf(g, s)) {
+    const n = g.npcs.find((o) => o.sid === s.id && o.rid != null && !o.dead && !o.gone && o.hp < o.maxHp * 0.7
+      && tended.get(o.rid) !== day && dist(o.x, o.y, ch.doorX, ch.doorY) < 50);
+    if (n) {
+      tended.set(n.rid!, day);
+      leave(g, r);
+      setTask(g, r, 'heal', n.x, n.y, n.rid!);
+      return true;
+    }
+  }
+  // 聖堂に退いてきた人。
+  let o: Resident | undefined;
+  for (const id of ch.occupants) {
+    const p = g.resident(id);
+    if (!p || p === r || !p.alive || p.hp >= 70 || tended.get(p.id) === day) continue;
+    if (!o || p.hp < o.hp) o = p;
+  }
+  if (!o) { tending.delete(r); return true; }
+  const tg = tending.get(r);
+  const t = (tg && tg.id === o.id ? tg.t : 0) + dt;
+  g.chapelTend.set(ch.id, nowOf(g));
+  // 手当ての間、静かな祈りの音（弔い・清めと同じく 2 秒ごと）。
+  if (Math.floor((t - dt) / 2) !== Math.floor(t / 2)) g.play('heal', ch.doorX, ch.doorY, 0.2);
+  if (t < TEND_SECONDS) { tending.set(r, { id: o.id, t }); return true; }
+  tending.delete(r);
+  tended.set(o.id, day);
+  o.hp = Math.min(100, o.hp + 40 * yieldMul(r, 'heal'));
+  g.bandaged.set(o.id, day);
+  // 中は見えないので、戸口に金の粒と音を出す。
+  g.addFx({ kind: 'heal', x: ch.doorX, y: ch.doorY, z: 10, life: 1.2 });
+  g.play('heal', ch.doorX, ch.doorY, 0.4);
+  return true;
+}
+
 function nightBehaviour(g: Game, r: Resident, dt: number): void {
+  if (nightPriest(g, r, dt)) return;
   if (r.inside != null) {
     r.state = 'inside';
     return;
@@ -405,7 +473,7 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
   if (r.task?.kind === 'flee') {
     const b = g.building(r.task.targetId);
     if (!b || !isStanding(b)) {
-      const s = shelterOf(g, r);
+      const s = nightShelter(g, r);
       if (s) { r.task.targetId = s.id; r.task.x = s.doorX; r.task.y = s.doorY; }
     }
   }
@@ -415,7 +483,7 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
     if (st && dist(r.x, r.y, st.doorX, st.doorY) < 60) deposit(g, r);
   }
   if (!r.task || (r.task.kind !== 'home' && r.task.kind !== 'flee')) {
-    const s = shelterOf(g, r);
+    const s = nightShelter(g, r);
     // 籠もる所がなければ、その場に留まる（歩く姿のまま止まらない）。
     if (!s) { r.moving = false; r.state = 'idle'; return; }
     setTask(g, r, 'home', s.doorX, s.doorY, s.id);
@@ -446,6 +514,38 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
   }
   if (!r.task) pickDayTask(g, r);
   if (r.task) runTask(g, r, dt);
+}
+
+/** 手当てする相手に着くまで待つ秒（§40）。 */
+const HEAL_CHASE = 20;
+/** 手当ての相手を追った秒（仕事ごと）と、前のコマの相手までの距離。間が縮まっている間は数えない。 */
+const chaseT = new WeakMap<Task, { t: number; d: number }>();
+/** 追いきれずに諦めた相手と、また診に行けるようになる時刻（司祭ごと）。すぐに同じ相手を選び直さない（§40）。 */
+const healGaveUp = new WeakMap<Resident, { id: number; until: number }>();
+const GIVE_UP_WAIT = 60;
+/** 手当てを受けている者（住民・騎士の体）：手当てする者の居場所と、立ち止まっている時刻の終わり（§40）。保存しない。 */
+const held = new WeakMap<object, { x: number; y: number; until: number }>();
+export function nowOf(g: Game): number { return g.clock.day * 1e4 + g.clock.t; }
+/** 手当てを受けて立ち止まっていれば、手当てする者の居場所（そちらを向く）。 */
+export function heldBy(g: Game, who: object): { x: number; y: number } | null {
+  const h = held.get(who);
+  return h && h.until > nowOf(g) ? h : null;
+}
+
+/** 司祭が診る相手：体力が 7 割を切った住民と騎士（騎士は体で測る。§39）。いちばん深い傷から。 */
+function hurtTarget(g: Game, r: Resident, s: Settlement): { id: number; x: number; y: number } | null {
+  let best: { id: number; x: number; y: number; f: number } | null = null;
+  const gu = healGaveUp.get(r);
+  const skip = gu && gu.until > nowOf(g) ? gu.id : -1;
+  for (const o of g.rOf(s)) {
+    if (o.id === skip || o.id === r.id || o.id === g.heroRid || o.job === 'knight' || o.hp >= 70 || o.inside != null || dist(o.x, o.y, s.x, s.y) >= RING_R + 40) continue;
+    if (!best || o.hp / 100 < best.f) best = { id: o.id, x: o.x, y: o.y, f: o.hp / 100 };
+  }
+  for (const n of g.npcs) {
+    if (n.rid === skip || n.sid !== s.id || n.rid == null || n.dead || n.gone || n.assault != null || n.duel != null || n.hp >= n.maxHp * 0.7 || dist(n.x, n.y, s.x, s.y) >= RING_R + 40) continue;
+    if (!best || n.hp / n.maxHp < best.f) best = { id: n.rid, x: n.x, y: n.y, f: n.hp / n.maxHp };
+  }
+  return best;
 }
 
 function pickDayTask(g: Game, r: Resident): void {
@@ -536,16 +636,7 @@ function pickDayTask(g: Game, r: Resident): void {
       if (corpseTask(g, r, true)) return;
       // 近くの祭壇のない場所へ出向いて、骨を弔い清める（§20）。
       if (cleanseTask(g, r)) return;
-      // 傷を診る：体力が 7 割を切った住民と騎士（騎士は体で測る。§39）。いちばん深い傷から。
-      let best: { id: number; x: number; y: number; f: number } | null = null;
-      for (const o of g.rOf(s)) {
-        if (o.id === r.id || o.id === g.heroRid || o.job === 'knight' || o.hp >= 70 || o.inside != null || dist(o.x, o.y, s.x, s.y) >= RING_R + 40) continue;
-        if (!best || o.hp / 100 < best.f) best = { id: o.id, x: o.x, y: o.y, f: o.hp / 100 };
-      }
-      for (const n of g.npcs) {
-        if (n.sid !== s.id || n.rid == null || n.dead || n.gone || n.assault != null || n.duel != null || n.hp >= n.maxHp * 0.7 || dist(n.x, n.y, s.x, s.y) >= RING_R + 40) continue;
-        if (!best || n.hp / n.maxHp < best.f) best = { id: n.rid, x: n.x, y: n.y, f: n.hp / n.maxHp };
-      }
+      const best = hurtTarget(g, r, s);
       if (best) {
         setTask(g, r, 'heal', best.x, best.y, best.id);
         return;
@@ -656,9 +747,9 @@ function gatherTask(g: Game, r: Resident): boolean {
   return true;
 }
 
-/** 立つ所のない木・岩（世界ごと、地面の版ごと。保存しない）。 */
+/** 立つ所のない木・岩（世界ごと、歩ける所の版ごと。保存しない）。立つ所は建物や柵（建てた・壊れた）でも変わるので、地面の版と歩ける所の版の両方で覚え直す（門の開け閉めでは変えない）。 */
 const noSpot = new WeakMap<object, Set<number>>();
-const noSpotVer = new WeakMap<object, number>();
+const noSpotVer = new WeakMap<object, string>();
 
 /** 木を切る・岩を割る時に、幹や岩の縁からどれだけ離れて立てるか（斧や鶴嘴が届く）。 */
 const GATHER_REACH = 12;
@@ -707,7 +798,7 @@ function salvageTask(g: Game, r: Resident): boolean {
   return true;
 }
 
-function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb', range = WORK_RANGE): number | null {
+export function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb', range = WORK_RANGE): number | null {
   const home = sOf(g, r)!;
   const taken = new Set(g.rOf(home).filter((o) => o !== r && (o.task?.kind === 'chop' || o.task?.kind === 'mine')).map((o) => o.task!.targetId));
   const { x: vx, y: vy } = home;
@@ -722,9 +813,10 @@ function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb', range
   });
   near.sort((a, b) => a.d - b.d);
   // 木と岩は、そばに立つ所があり、そこへ歩いて行ける物だけ（まわりを木に囲まれた木・木の輪の中の木は採れない）。
-  // 立つ所のない物は地面の版ごとに覚え、深い森で、囲まれた木を何度も調べ直さない。
+  // 立つ所のない物は、地面の版と歩ける所の版ごとに覚え、深い森で、囲まれた木を何度も調べ直さない。
   const w = g.world;
-  if (noSpotVer.get(w) !== w.baseVersion) { noSpotVer.set(w, w.baseVersion); noSpot.set(w, new Set()); }
+  const ver = `${w.baseVersion}:${w.navVersion}`;
+  if (noSpotVer.get(w) !== ver) { noSpotVer.set(w, ver); noSpot.set(w, new Set()); }
   const none = noSpot.get(w)!;
   for (const c of near) {
     if (kind === 'herb') return c.i;
@@ -790,8 +882,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
         r.state = 'idle';
         r.dir = 3;
         r.heading = -Math.PI / 2;
+        const prev = t.t;
         t.t += dt;
         if (t.t > 12) r.task = null;
+        // 司祭は祈っている間も、手当ての要る人がいれば祈りをやめて診に行く（§40）。
+        else if (r.job === 'priest' && Math.floor(prev / 1.5) !== Math.floor(t.t / 1.5) && hurtTarget(g, r, home)) r.task = null;
       }
       return;
     case 'eat': {
@@ -1053,22 +1148,40 @@ function runTask(g: Game, r: Resident, dt: number): void {
       // 柵の輪の外へ離れた騎士も、追わない。
       if (o.job === 'knight' && (!kb || kb.assault != null || kb.duel != null || dist(kb.x, kb.y, home.x, home.y) >= RING_R + 40)) { r.task = null; return; }
       const ox = kb ? kb.x : o.x, oy = kb ? kb.y : o.y;
+      // 相手との間が縮まらないまま 20 秒たったら、やめてほかの仕事へ（§40）。遠い相手へ歩いて近づいている間は数えない。
+      // 諦めた相手は、しばらく選び直さない。
+      const d = dist(r.x, r.y, ox, oy);
+      const ch = chaseT.get(t) ?? { t: 0, d };
+      if (t.phase === 0 && d > ch.d - dt * 4) ch.t += dt;
+      ch.d = d;
+      chaseT.set(t, ch);
+      if (ch.t > HEAL_CHASE) { healGaveUp.set(r, { id: o.id, until: nowOf(g) + GIVE_UP_WAIT }); r.task = null; return; }
       if (t.phase === 0) {
         if (walkTo(g, r, ox, oy, dt, 10)) { t.phase = 1; t.t = 0; }
         else if (dist(t.x, t.y, ox, oy) > 20) { t.x = ox; t.y = oy; r.pathFor = ''; }
         return;
       }
-      // 騎士が歩み去ったら、追い直す。
-      if (kb && dist(r.x, r.y, ox, oy) > 24) { t.phase = 0; t.x = ox; t.y = oy; r.pathFor = ''; return; }
+      // 相手が歩み去ったら、追い直す。
+      if (dist(r.x, r.y, ox, oy) > 24) { t.phase = 0; t.x = ox; t.y = oy; r.pathFor = ''; return; }
       r.state = 'work';
       r.moving = false;
+      faceToward(r, ox, oy);
+      // 近くに敵がいる間は、手当てを始めずに待つ。いなければ、相手は立ち止まってこちらを向く（§40）。
+      // 吊られている屍・高く舞う鴉は数えない。待つ間も追う秒に数え、いつまでも立ち尽くさない。
+      if (g.undead.some((u) => u.deadT <= 0 && u.hp > 0 && !u.hang && (u.fly ?? 0) <= 10 && dist(u.x, u.y, ox, oy) < 60)) { ch.t += dt; t.t = 0; return; }
+      held.set(kb ?? o, { x: r.x, y: r.y, until: nowOf(g) + 0.3 });
+      const prev = t.t;
       t.t += dt;
+      // 手当ての間、静かな祈りの音（弔い・清めと同じく 2 秒ごと。§40）。
+      if (Math.floor(prev / 2) !== Math.floor(t.t / 2)) g.play('heal', ox, oy, 0.25);
       if (t.t >= 4) {
         if (o.infectedDay != null) Funeral.treatInfection(g, home, o, r);
         else if (kb) kb.hp = Math.min(kb.maxHp, kb.hp + 0.4 * kb.maxHp * yieldMul(r, 'heal'));
         else o.hp = Math.min(100, o.hp + 40 * yieldMul(r, 'heal'));
+        g.bandaged.set(o.id, g.clock.day);
         g.addFx({ kind: 'heal', x: ox, y: oy, z: 10, life: 1 });
         g.play('heal', ox, oy, 0.5);
+        held.delete(kb ?? o);
         r.task = null;
       }
       return;
@@ -1301,8 +1414,8 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     }
     return false;
   }
-  if (r.inside != null) leave(g, r);
   const home = sOf(g, r)!;
+  if (r.inside != null) { if (r.hp < 30 && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
   if (r.hp < 30) {
     // 深手を負ったら聖堂へ退く。高い所にいれば、まず降りる。
     if (climbDown(g, r, dt)) return true;
@@ -1549,6 +1662,12 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
   return true;
 }
 
+/** 退いて休んでいる所が聖堂（聖堂が建っていなければ、籠もっている所どこでも）なら true（§40）。 */
+function restingInChapel(g: Game, r: Resident, home: Settlement): boolean {
+  const ch = chapelOf(g, home);
+  return !ch || !isStanding(ch) || r.inside === ch.id;
+}
+
 /** 夜番が持ち場を離れて聖堂へ退く体力（見張りは 30 まで踏みとどまる）。 */
 const WATCH_RETREAT = 60;
 
@@ -1559,7 +1678,8 @@ const WATCH_RETREAT = 60;
 function nightWatch(g: Game, r: Resident, dt: number): boolean {
   const home = sOf(g, r);
   if (!home || !Watch.onWatch(g, r)) return false;
-  if (r.inside != null) leave(g, r);
+  // 聖堂へ退いている間は、手当てを受けて退く体力を超えるまで休む（§40）。
+  if (r.inside != null) { if (r.hp < WATCH_RETREAT && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
   if (r.hp < WATCH_RETREAT) {
     // 傷を負ったら聖堂へ退く。戦い慣れていないので、見張りより早く退く。高い所にいれば、まず降りる。
     if (climbDown(g, r, dt)) return true;
@@ -1981,14 +2101,18 @@ export function lastDays(g: Game): void {
 
 /**
  * 切り株から木が生え直せないか（設計書 §31「住民も物をすり抜けない」）。幹は誰もすり抜けないので、
- * 建物（建てかけ・畑・壊れた物も）の上・生きている集落の柵の輪の内（広げている輪も）・人の立っている所には生やさない。
+ * 建物（建てかけ・畑・壊れた物も）の上・生きている集落の柵の輪の内（広げている輪も）・人や獣・騎士・屍者の立っている所には生やさない。
  */
 export function regrowBlocked(g: Game, x: number, y: number, r: number): boolean {
   if (regrowCovered(g, x, y, r)) return true;
   const near = (px: number, py: number) => Math.abs(px - x) < r + 8 && Math.abs(py - y) < r + 8;
-  if (near(g.body.x, g.body.y)) return true;
+  // 主人公の体は、倒れた後も（振り返りと生と生の間に時を流す間）倒れた所に残るが、もう立ってはいない。
+  if (!g.body.dead && near(g.body.x, g.body.y)) return true;
   for (const o of g.residents) if (o.alive && o.inside == null && near(o.x, o.y)) return true;
   for (const a of g.animals) if (near(a.x, a.y)) return true;
+  // 騎士と屍者も（屍者は塞がった升目から歩き出せず、閉じ込められる）。宙を行く屍者（亡霊・鴉）は幹に当たらない。
+  for (const n of g.npcs) if (!n.dead && !n.gone && near(n.x, n.y)) return true;
+  for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.kind !== 'wraith' && u.kind !== 'crow' && near(u.x, u.y)) return true;
   return false;
 }
 

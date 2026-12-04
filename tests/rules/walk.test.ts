@@ -415,6 +415,29 @@ describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
     expect(r.task, 'すぐに諦める（12 秒歩き続けない）').not.toBe(task);
   });
 
+  test('建物に囲まれて立つ所のなかった木も、建物が無くなれば（地面の版が変わらなくても）また採りに行く', () => {
+    const g = newGame();
+    const r = someone(g);
+    const w = g.world;
+    const i = Residents.nearestProp(g, r, 'tree')!;
+    expect(i).not.toBeNull();
+    const p = w.props[i];
+    // 木のまわりの空いた升目を、建物で塞いだことにする（歩ける所の版だけが変わる）。
+    const k0 = w.cellOf(p.x, p.y), gx0 = k0 % GRID_W, gy0 = (k0 / GRID_W) | 0;
+    for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
+      const k = gx0 + dx + (gy0 + dy) * GRID_W;
+      if (residentPassable(w, k)) w.nav[k] = N_BUILDING;
+    }
+    w.navVersion++;
+    const base = w.baseVersion;
+    expect(Residents.gatherSpot(g, i)).toBeNull();
+    expect(Residents.nearestProp(g, r, 'tree')).not.toBe(i);
+    // 建物が壊れて、歩ける所を作り直した。
+    Village.rebuildNav(g);
+    expect(w.baseVersion).toBe(base);
+    expect(Residents.nearestProp(g, r, 'tree')).toBe(i);
+  });
+
   test('まわりをすべて木に囲まれた木は、立つ所がないので採りに行かない', () => {
     const g = newGame();
     const { gx, gy } = openCell(g, 20);

@@ -216,6 +216,13 @@ if (view === 'stack') {
   for (const h of ['bow', 'stone']) for (let f = 0; f < 4; f++) extra.push(['attack', f, { label: h, hold: h }]);
   // 槍を突く高さ（§38）：低い敵へ斜め下・宙の鴉へ斜め上（見張りのほかは水平のまま）。
   for (const [lab, aim] of [['low', -1], ['high', 1]]) for (let f = 0; f < 4; f++) extra.push(['attack', f, { label: lab, aim }]);
+  // 手当て・深手・包帯（§40）。
+  for (let f = 0; f < 4; f++) extra.push(['work', f, { label: 'tend', hold: 'tend' }]);
+  extra.push(['idle', 0, { label: 'stand' }]);
+  extra.push(['idle', 0, { label: 'hurt', mark: { hurt: true } }]);
+  for (let f = 0; f < 4; f++) extra.push(['walk', f, { label: 'hurt', mark: { hurt: true } }]);
+  extra.push(['idle', 0, { label: 'bandage', mark: { bandage: true } }]);
+  extra.push(['walk', 1, { label: 'bandage', mark: { hurt: true, bandage: true } }]);
   const cols = [];
   for (const [p, n] of RES_POSES) if (p === 'work' || p === 'attack') for (let f = 0; f < n; f++) cols.push([p, f, {}]);
   for (const e of extra) cols.push(e);
@@ -227,7 +234,7 @@ if (view === 'stack') {
   jobs.forEach((j, row) => {
     const look = { sex: row % 2 ? 'f' : 'm', age: j === 'none' ? 'child' : 'adult', job: j, hair: row % 6, skin: row % 4, cloth: row % 6 };
     text(j, 16, 80 + row * H + 50);
-    cols.forEach(([p, f, o], i) => put(F.residentFigure(look, step, p, f, false, o.hold, o.aim), 160 + i * W + W / 2, 80 + row * H + H - 10));
+    cols.forEach(([p, f, o], i) => put(F.residentFigure(look, step, p, f, false, o.hold, o.aim, o.mark), 160 + i * W + W / 2, 80 + row * H + H - 10));
   });
 } else if (view === 'stage6') {
   // 第6段階：足した職業（墓守・薬師・行商人・鐘つき・祓い手）と、騎士でない主人公の戦う姿（§26）。
