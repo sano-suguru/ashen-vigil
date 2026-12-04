@@ -179,8 +179,12 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
   if (count('priest') || count('herbalist')) {
     const sick = g.rOf(s).find((r) => r.infectedDay != null && (s.stock.herb >= Jobs.herbCost(g, s) || r.treatedDay == null));
     if (sick) Funeral.treatInfection(g, s, sick, null);
-    const hurt = g.rOf(s).filter((r) => r.hp < 70).sort((a, b) => a.hp - b.hp)[0];
-    if (hurt) hurt.hp = Math.min(100, hurt.hp + 4 * dt * workMul(g, s, 'heal'));
+    // 傷のいちばん深い一人（騎士は体の体力の割合で比べる。§39）を診る。
+    const hurt = g.rOf(s).filter((r) => r.hp < 70 && r.job !== 'knight').sort((a, b) => a.hp - b.hp)[0];
+    const kn = knightsOf(g, s).filter((n) => !n.dead && n.hp < n.maxHp * 0.7).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
+    const mul = 0.04 * dt * workMul(g, s, 'heal');
+    if (kn && (!hurt || kn.hp / kn.maxHp < hurt.hp / 100)) kn.hp = Math.min(kn.maxHp, kn.hp + kn.maxHp * mul);
+    else if (hurt) hurt.hp = Math.min(100, hurt.hp + 100 * mul);
   }
   // 亡骸を弔う。司祭は近くの祭壇のない場所へ清めに出向く（§20）。
   Funeral.abstractRites(g, s, dt);

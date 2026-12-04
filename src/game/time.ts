@@ -92,6 +92,15 @@ export function dayLen(day: number): number {
 export function nightLen(day: number): number {
   return NIGHT_LEN[seasonOf(day)];
 }
+/**
+ * 傷の癒える速さ（腹が満ちている時。最大体力に対する割合／秒。設計書 §39）。
+ * 外は遅く、家の中の昼は外の倍ほど、家で籠もる夜は一晩（季節で長さが違う）でおよそ 3 割。
+ */
+export const MEND = { out: 0.00012, inDay: 0.00025, night: 0.3 };
+export function mendRate(day: number, night: boolean, inside: boolean): number {
+  if (!inside) return MEND.out;
+  return night ? MEND.night / nightLen(day) : MEND.inDay;
+}
 export function isNight(c: Clock): boolean {
   return c.t >= dayLen(c.day);
 }
