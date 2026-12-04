@@ -42,6 +42,18 @@ export type RiverMode = 'normal' | 'flood' | 'frozen';
 export const REGROW_DAYS = 8;
 /** 焦げ跡の縁は半径の 0.8〜1.2 倍で揺れる。描く・焼き直す範囲は、半径のこの倍まで取る（塊の境で直線に切れないように）。 */
 export const SCORCH_REACH = 1.2;
+/** 焦げ跡の、この点での縁の半径（地面の絵と、草むらを隠すかの判断で同じ形にする）。 */
+export function scorchEdge(x: number, y: number, s: { r: number }, seed: number): number {
+  return s.r * (2 - SCORCH_REACH + valueNoise(x / 9, y / 9, seed + 95) * (SCORCH_REACH - 1) * 2);
+}
+/** 焦げ跡の揺れた縁が、この四角（地面の塊など）にかかり得るか。 */
+export function scorchTouches(s: { x: number; y: number; r: number }, x0: number, y0: number, x1: number, y1: number): boolean {
+  const R = s.r * SCORCH_REACH;
+  return s.x + R > x0 && s.x - R < x1 && s.y + R > y0 && s.y - R < y1;
+}
+/** 縁をぼかして塗る円（集落の土・落ちた集落の跡）の縁は、半径の RAGGED_LO 倍から RAGGED_OUT 倍で揺れる。 */
+const RAGGED_LO = 0.85;
+export const RAGGED_OUT = 1.15;
 
 // 穢れの広がりの縁の揺れ（半径に対する割合）。大きなうねりから細かい段まで重ねる。
 const BL_OCT = [[150, 0.36], [62, 0.24], [24, 0.14], [8, 0.06]] as const; // [ノイズの大きさ, 揺れ幅]
@@ -1611,19 +1623,21 @@ export class World {
   }
 
   private paintDisc(x: number, y: number, r: number, g: number, ragged = false): void {
-    const x0 = Math.max(0, Math.floor((x - r - 20) / CELL)), x1 = Math.min(GRID_W - 1, Math.ceil((x + r + 20) / CELL));
-    const y0 = Math.max(0, Math.floor((y - r - 20) / CELL)), y1 = Math.min(GRID_H - 1, Math.ceil((y + r + 20) / CELL));
+    // 揺れた縁のいちばん外まで見る（半径までだと、縁が外へ揺れた所が格子の四角で直線に切れる）。
+    const R = ragged ? r * RAGGED_OUT : r;
+    const x0 = Math.max(0, Math.floor((x - R - 20) / CELL)), x1 = Math.min(GRID_W - 1, Math.ceil((x + R + 20) / CELL));
+    const y0 = Math.max(0, Math.floor((y - R - 20) / CELL)), y1 = Math.min(GRID_H - 1, Math.ceil((y + R + 20) / CELL));
     for (let gy = y0; gy <= y1; gy++)
       for (let gx = x0; gx <= x1; gx++) {
         const cx = gx * CELL + CELL / 2, cy = gy * CELL + CELL / 2;
-        const edge = ragged ? r * (0.85 + valueNoise(cx / 40, cy / 40, this.seed + 77) * 0.3) : r;
+        const edge = ragged ? r * (RAGGED_LO + valueNoise(cx / 40, cy / 40, this.seed + 77) * (RAGGED_OUT - RAGGED_LO)) : r;
         if (dist(cx, cy, x, y) >= edge) continue;
         const k = gx + gy * GRID_W;
         const cur = this.ground[k];
         if (cur === G_WATER || cur === G_FORD || cur === G_BRIDGE) continue;
         this.ground[k] = g;
       }
-    this.groundDirty.push({ x0: x - r - 24, y0: y - r - 24, x1: x + r + 24, y1: y + r + 24 });
+    this.groundDirty.push({ x0: x - R - 24, y0: y - R - 24, x1: x + R + 24, y1: y + R + 24 });
   }
 
   /** 円の中の物を片付ける（描かず、通れる）。 */

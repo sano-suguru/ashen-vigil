@@ -5,10 +5,12 @@
 // 区画（CHUNK 四方）ごとに、初めて要った時に一度だけ作って持っておく（世界を作る重さに響かないように）。
 // 何を見せるか（見せないか）は、その時の地面・建物・穢れ・焦げ跡で毎回決める。集落が建てば消え、焦げ跡では草が消え、穢れれば枯れる。
 // 生きている集落の中は、建物・柵の際の空いた所だけに置く（人の通る所は踏み固められている）。
-import { World, REGROW_DAYS, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_FORD, G_BRIDGE, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, N_FREE, N_BUILDING, N_WALL, N_GATE } from '../world/world';
+import { World, REGROW_DAYS, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_FORD, G_BRIDGE, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, N_FREE, N_BUILDING, N_WALL, N_GATE } from '../world/world';
 import { CELL, GRID_W, GRID_H, RING_R, WORLD_W, WORLD_H } from '../game/constants';
 import { Rng, hash2 } from '../core/rng';
 import { growCluster, density, near, Clearing, type Growth, type Layer, type Swell } from '../world/place';
+// 描くたびに通る判断で使うので、読み込んだ値は手元に写しておく（Vitest で読み込んだ値を使うたびに問い合わせる形になり、重くなるため）。
+const SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
 
 export type DecorName = 'tuft' | 'stones' | 'bonebits';
 
@@ -298,11 +300,12 @@ function byWall(world: World, gx: number, gy: number): boolean {
   return wall;
 }
 
-/** 焦げ跡の上で、まだ草が戻っていないか。 */
+/** 焦げ跡の上で、まだ草が戻っていないか。縁は地面の絵（ground.ts）と同じく揺らす（焦げた地面の上に草が残ったり、草地で草が消えたりしないように）。 */
 function scorched(world: World, x: number, y: number): boolean {
   for (const s of world.scorches) {
-    if (Math.abs(x - s.x) > s.r || Math.abs(y - s.y) > s.r) continue;
-    if ((x - s.x) ** 2 + (y - s.y) ** 2 < s.r * s.r && s.age < REGROW_DAYS) return true;
+    const R = s.r * SCORCH_REACH_;
+    if (s.age >= REGROW_DAYS || Math.abs(x - s.x) > R || Math.abs(y - s.y) > R) continue;
+    if (Math.hypot(x - s.x, y - s.y) < scorchEdge_(x, y, s, world.seed)) return true;
   }
   return false;
 }
