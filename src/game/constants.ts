@@ -65,5 +65,5 @@ export const PROWLING = -9;
 export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [50, 28], [31, 32], [17, 32]];
 /** 聖堂の模型の大きさ（ボクセル）。 */
 export const CHAPEL_MODEL = { w: 56, d: 40 } as const;
-/** 聖堂の鐘の位置（模型の升目。art/models.ts の鐘楼の鐘）。 */
-export const CHAPEL_BELL = [46, 20, 31.5] as const;
+/** 聖堂の鐘の傾き（ラジアン）。聖堂の模型の Math.floor(v / 20) 番目。0 が真っすぐ、1・2 が片側、3・4 が反対側（設計書 §40）。 */
+export const CHAPEL_BELL_TILT = [0, 0.22, 0.45, -0.22, -0.45] as const;

@@ -49,7 +49,7 @@ import { TRAITS } from '../world/traits';
 export type Strike = 'cut' | 'pierce' | 'blunt';
 
 export interface Fx {
-  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'peal' | 'flock' | 'wind';
+  kind: 'spark' | 'blood' | 'dust' | 'text' | 'burn' | 'heal' | 'sweep' | 'ash' | 'mud' | 'gas' | 'arrow' | 'stone' | 'chips' | 'impact' | 'stain' | 'flock' | 'wind';
   x: number;
   y: number;
   z: number;
@@ -303,6 +303,8 @@ export class Game {
    * 次の日の clear（その日の時刻）までに片付けられて消える。昨夜どれだけ来たかが、朝の景色で分かる。
    */
   debris: { x: number; y: number; day: number; bone: boolean; clear: number }[] = [];
+  /** 揺れている聖堂の鐘（集落 ID → 鳴り始めてからの秒・打つ数・ひとりでに鳴ったか）。見せるだけの物で、保存しない（設計書 §40）。 */
+  bells = new Map<number, { t: number; strikes: number; cold: boolean }>();
   sfx: SfxEvent[] = [];
   /** 画面に出す通知（UI が拾う）。 */
   toasts: string[] = [];
@@ -648,6 +650,7 @@ export class Game {
     if (this.jobT <= 0) { this.jobT = 1; Jobs.ringBells(this); Events.daily(this); }
 
     for (const f of this.fx) f.t += dt;
+    if (this.bells.size) Places.stepBells(this, dt);
     this.fx = this.fx.filter((f) => f.t < f.life);
     this.shake = Math.max(0, this.shake - dt * 3);
     this.lightning = Math.max(0, this.lightning - dt * 2.5);
@@ -664,7 +667,7 @@ export class Game {
   private onDusk(): void {
     this.duskDead = this.ownDead();
     this.play('bell_dusk');
-    Places.pealFx(this, this.home, 3);
+    Places.swingBell(this, this.home, 3);
     UndeadSys.beginNight(this);
     Jobs.keepVigil(this);
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
@@ -677,7 +680,7 @@ export class Game {
 
   private onDawn(): void {
     this.play('bell_dawn');
-    Places.pealFx(this, this.home, 2);
+    Places.swingBell(this, this.home, 2);
     // 前の日より古い屍者の跡は、もう片付いている（§40）。
     if (this.debris.length) this.debris = this.debris.filter((d) => d.day >= this.clock.day - 1);
     const lost = UndeadSys.endNight(this);

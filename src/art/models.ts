@@ -5,7 +5,7 @@
 
 import { GATE_FRAMES } from './kinds';
 import { VoxelModel, hash3, shade, pick, MAT, withMat } from '../render/voxel';
-import { CHAPEL_LAMPS } from '../game/constants';
+import { CHAPEL_LAMPS, CHAPEL_BELL_TILT } from '../game/constants';
 import { tuft, stones, bonebits, pot, crate as crateModel, relic, RELIC_COUNT } from './scatter';
 import { cliff, herb, landmark, townmark, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
@@ -51,7 +51,8 @@ export type ModelName =
   | 'keepsword';
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
-  chapel: 20,
+  // 積もる物の 20 通り × 鐘の傾き 5 通り（20 ごとに一段。0 が真っすぐ）。
+  chapel: 20 * 5,
   house: 7,
   storehouse: 1,
   well: 1,
@@ -758,9 +759,12 @@ function house(v: number): VoxelModel {
 // ---------------------------------------------------------------------------
 
 /**
- * 聖堂。v は積もる物（設計書 §32。game/keepsakes.ts の chapelLook）：v % 4 が鐘楼の祈りの帯の段、Math.floor(v / 4) が掛けた灯の数。
+ * 聖堂。v % 20 は積もる物（設計書 §32。game/keepsakes.ts の chapelLook）：v % 4 が鐘楼の祈りの帯の段、Math.floor(v % 20 / 4) が掛けた灯の数。
+ * Math.floor(v / 20) は鐘の傾き（CHAPEL_BELL_TILT。鳴っている間だけ使う。設計書 §40）。
  */
 function chapel(v = 0): VoxelModel {
+  const tilt = CHAPEL_BELL_TILT[Math.floor(v / 20)] ?? 0;
+  v %= 20;
   const m = new VoxelModel(56, 40, 64);
   const S = 101;
   const nx0 = 8, nx1 = 39, ny0 = 11, ny1 = 29, wallH = 17;
@@ -860,7 +864,19 @@ function chapel(v = 0): VoxelModel {
     }
   }
   m.box(tx0 + 2, ty0 + 2, 28, tx1 - 2, ty1 - 2, 28, (x, y, z) => woodC(x, y, z, C.timber));
-  m.ell(46, 20, 31.5, 2.6, 2.6, 3, (x, y, z) => (z <= 29 ? shade(C.bronze, 0.8) : jit(C.bronze, x, y, z, 0.1)));
+  if (!tilt) m.ell(46, 20, 31.5, 2.6, 2.6, 3, (x, y, z) => (z <= 29 ? shade(C.bronze, 0.8) : jit(C.bronze, x, y, z, 0.1)));
+  else {
+    // 揺れている鐘：吊り手（46, 20, 34.5）を軸に、x と z の面で傾ける。縁の暗い所も鐘と一緒に傾く。
+    const px = 46, pz = 34.5, c = Math.cos(tilt), sn = Math.sin(tilt);
+    for (let z = 27; z <= 35; z++)
+      for (let y = 17; y <= 23; y++)
+        for (let x = 41; x <= 51; x++) {
+          const dx = x - px, dz = z - pz;
+          const lx = dx * c + dz * sn, lz = -dx * sn + dz * c; // 鐘の向きに戻した位置
+          const ex = lx / 2.6, ey = (y - 20) / 2.6, ez = (lz + 3) / 3;
+          if (ex * ex + ey * ey + ez * ez <= 1) m.put(x, y, z, lz <= -5.5 ? shade(C.bronze, 0.8) : jit(C.bronze, x, y, z, 0.1));
+        }
+  }
   m.box(45, 20, 34, 47, 20, 35, C.timber[0]);
   // 尖塔
   const sp: RoofSpec = {

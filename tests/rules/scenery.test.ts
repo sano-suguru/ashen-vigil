@@ -1,4 +1,4 @@
-// 文の代わりに見せる物（設計書 §40）：倒した屍者の跡・鐘の音の輪。
+// 文の代わりに見せる物（設計書 §40）：倒した屍者の跡・揺れる鐘・刈り入れ・荒らされた畑。
 import { describe, expect, test } from 'vitest';
 import * as Undead from '../../src/game/undead';
 import * as Places from '../../src/game/settlement';
@@ -38,15 +38,27 @@ describe('倒した屍者の跡（§40）', () => {
   });
 });
 
-describe('鐘の音の輪（§40）', () => {
-  test('自分の集落の聖堂の鐘が鳴ると、鐘楼から打つ数だけの音の輪が広がる', () => {
+describe('揺れる鐘（§40）', () => {
+  test('自分の集落の聖堂の鐘が鳴ると、鐘が左右へ揺れ、打ち終えたら収まって外れる', () => {
     const g = newGame();
-    const n = g.fx.length;
-    Places.pealFx(g, g.home, 3);
-    const f = g.fx[n];
-    expect(f.kind).toBe('peal');
-    expect(f.angle).toBe(3);
-    expect(Math.hypot(f.x - Places.chapelOf(g, g.home)!.x, f.y - Places.chapelOf(g, g.home)!.y)).toBeLessThan(80);
+    const s = g.home;
+    Places.swingBell(g, s, 3);
+    const frames = new Set<number>();
+    for (let i = 0; i < 200 && g.bells.has(s.id); i++) { Places.stepBells(g, 0.05); frames.add(Places.bellFrame(g, s.id)); }
+    // 両側へ大きく傾く（1・2 が片側、3・4 が反対側）。
+    expect(frames.has(2) && frames.has(4)).toBe(true);
+    expect(g.bells.has(s.id)).toBe(false);
+    expect(Places.bellFrame(g, s.id)).toBe(0);
+  });
+
+  test('ひとりでに鳴る鐘は、小さく揺れる（大きく傾かない）', () => {
+    const g = newGame();
+    const s = g.home;
+    Places.swingBell(g, s, 3, true);
+    const frames = new Set<number>();
+    for (let i = 0; i < 300 && g.bells.has(s.id); i++) { Places.stepBells(g, 0.05); frames.add(Places.bellFrame(g, s.id)); }
+    expect(frames.has(1) || frames.has(3)).toBe(true);
+    expect(frames.has(2) || frames.has(4)).toBe(false);
   });
 });
 

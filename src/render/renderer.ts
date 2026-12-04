@@ -40,7 +40,7 @@ import * as Keepsakes from '../game/keepsakes';
 import { hordeEvening, hordeFires } from '../game/horde';
 import { iconCanvas } from '../ui/pixelart';
 import { wrapLines } from './wrap';
-import { PEAL_BEAT, PEAL_RING } from '../game/settlement';
+import { bellFrame } from '../game/settlement';
 
 export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 /** 箱庭のぼかしの、いちばん引いた時の強さ（画面の上端でぼかした絵をどれだけ混ぜるか）。 */
@@ -969,7 +969,7 @@ export class Renderer {
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
       // 建て始める前の薄い下書きは人物が透けて見えるので、隠す物にしない。
       const occ = !BUILD_DEFS[b.type].walkable && b.progress > 0;
-      list.push({ key, draw: () => { this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false; if (b.trampledDay != null) this.drawTrampled(g, b); }, shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
+      list.push({ key, draw: () => { this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false; if (b.trampledDay != null) this.drawTrampled(g, b); }, shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, b.type === 'chapel' ? lk.variant % 20 : lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
       if (b.progress >= 1 && hasStair(b)) {
         const st = stairOf(b).mid;
@@ -1860,23 +1860,6 @@ export class Renderer {
           }
           break;
         }
-        case 'peal': {
-          // 鐘の音の輪：打つ拍子ごとに、鐘楼から地面と平らな輪が広がって薄れる（設計書 §40）。
-          const strikes = f.angle ?? 1;
-          const rgb = f.color === 'cold' ? '150,180,220' : '236,214,150';
-          ctx.lineWidth = Math.max(1, z * 1.5);
-          for (let k = 0; k < strikes; k++) {
-            const age = f.t - k * PEAL_BEAT;
-            if (age < 0 || age > PEAL_RING) continue;
-            const q = age / PEAL_RING;
-            const rad = (8 + q * 70) * z;
-            ctx.strokeStyle = `rgba(${rgb},${0.8 * (1 - q) * (1 - q)})`;
-            ctx.beginPath();
-            ctx.ellipse(Math.round(s.x), Math.round(s.y), rad, rad * 0.55, 0, 0, Math.PI * 2);
-            ctx.stroke();
-          }
-          break;
-        }
         case 'spark': {
           if (f.angle == null) {
             for (let i = 0; i < 5; i++) {
@@ -2570,7 +2553,8 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
   if (b.type === 'graveplot') variant = Math.min(6, b.graves?.length ?? 0);
   if (b.type === 'ashstele') variant = Keepsakes.steleLevel(b.names?.length ?? 0);
   // 積もる物（§32）：聖堂の祈りの帯と灯、建て直した壁の継ぎはぎ。
-  if (b.type === 'chapel') variant = Keepsakes.chapelLook(g.settlement(b.sid));
+  // 鳴っている間は、鐘の傾きの段を足す（20 ごと。設計書 §40）。
+  if (b.type === 'chapel') variant = Keepsakes.chapelLook(g.settlement(b.sid)) + 20 * bellFrame(g, b.sid);
   if (b.type === 'palisade' || b.type === 'stonewall') variant = b.patched ? 1 : 0;
   // 住む人がいなくなった家は、空いた日の分だけ傷んで見える（§33 の 32）。
   const ruin = b.broken ? 1 : b.progress >= 1 ? Math.max(clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9, b.type === 'house' ? emptyWear(b.emptyDays) : 0) : 0;
