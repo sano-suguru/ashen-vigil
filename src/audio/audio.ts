@@ -793,23 +793,12 @@ export class AudioEngine {
         break;
       }
       case 'shuffle': {
-        // 屍者が足を引きずる：片足を鈍く置き、もう片足を地面に擦りつけたまま、ゆっくり長く引き寄せる。
-        // 足を上げないので、踏む音の歯切れはなく、ざらついたこすれが膨らんでしぼむ。
-        const v = this.voice(bus, o, rv(0.12), lp);
-        this.tone(v, { type: 'sine', f0: 70 * r, f1: 45, dur: 0.12, gain: 0.16, attack: 0.02 });
-        this.noise(v, { dur: 0.1, type: 'lowpass', f0: 320 * r, q: 0.7, gain: 0.2, attack: 0.02, brown: true });
-        const d = rand(0.6, 0.85), s0 = rand(0.12, 0.2);
-        // こすれは重ねた短い擦れでつなぎ、長く続けて膨らませ、しぼませる（一つの音の包絡では、すぐ山が過ぎてしまう）。
-        const parts = [0.3, 0.45, 0.5, 0.4, 0.25];
-        parts.forEach((gain, i) => {
-          const st = s0 + (d * i) / parts.length;
-          this.noise(v, { start: st, dur: 0.3, type: 'bandpass', f0: (300 + 40 * i) * r, f1: (360 + 40 * i) * r, q: 1.4, gain: gain * 0.6, attack: 0.16, brown: true });
-          this.noise(v, { start: st + 0.02, dur: 0.28, type: 'bandpass', f0: (800 + 120 * i) * r, f1: (1000 + 120 * i) * r, q: 1.1, gain: gain * 0.7, attack: 0.15 });
-        });
-        // 土くれと布の引っかかり：こすれの中に、ざらつく小さな粒
-        for (let i = 0, n = 4 + Math.floor(Math.random() * 3); i < n; i++) {
-          this.noise(v, { start: s0 + rand(0.1, d * 0.9), dur: rand(0.025, 0.05), type: 'bandpass', f0: rand(500, 1100) * r, q: 4, gain: rand(0.06, 0.12), attack: 0.005 });
-        }
+        // 屍者が足を引きずる：湿った土を擦る、ゆっくり立ち上がるこすれと、置いた足の鈍い音。
+        const v = this.voice(bus, o, rv(0.1), lp);
+        const d = rand(0.28, 0.4);
+        this.noise(v, { dur: d, type: 'bandpass', f0: 380 * r, f1: 650 * r, q: 1.2, gain: 0.5, attack: d * 0.4 });
+        this.noise(v, { start: 0.05, dur: 0.05, type: 'bandpass', f0: 1100 * r, q: 3, gain: 0.14, attack: 0.01 });
+        this.tone(v, { start: d * 0.8, type: 'sine', f0: 85 * r, f1: 50, dur: 0.08, gain: 0.2, attack: 0.004 });
         break;
       }
       case 'bone_step': {
