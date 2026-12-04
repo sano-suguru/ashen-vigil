@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Resident } from './types';
 
 /** 手にする物（描く時に、務めの道具の代わりに持たせる。art の Hold と同じ）。 */
-export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone';
+export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend';
 
 /** 働く拍子ひとつの長さ（r.anim の単位。木を切る・石を割る時は r.anim が 1 秒に 3 進むので、0.8 秒に一振り）。 */
 export const BEAT = 2.4;
@@ -64,6 +64,8 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
   if (t.kind === 'chop') return g.world.props[t.targetId]?.kind === 'tree' ? 'axe' : undefined;
   if (t.kind === 'mine' || t.kind === 'salvage') return 'pick';
   if (t.kind === 'build') return 'hammer';
+  // 手当て：相手のそばで、両手をかざす（§40）。
+  if (t.kind === 'heal' && t.phase === 1) return 'tend';
   return undefined;
 }
 

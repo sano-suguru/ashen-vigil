@@ -1,0 +1,145 @@
+// 傷の手当て（設計書 §40）：祈りをやめて診る・夜の聖堂の手当て（一人一晩に一度・夜番は持ち場へ戻る・聖堂の前の騎士）・
+// 主人公も夜に診てもらえる・手当ての間は相手が立ち止まる・追うのは 20 秒まで・包帯。
+import { describe, expect, test } from 'vitest';
+import { Game } from '../../src/game/game';
+import type { Resident, Settlement } from '../../src/game/types';
+import { chapelOf } from '../../src/game/settlement';
+import * as Residents from '../../src/game/residents';
+import * as Hero from '../../src/game/hero';
+import { priestHeal } from '../../src/game/body';
+import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport, toDay, walk, fieldSpot } from '../helpers/game';
+
+/** 主人公のそばの柵の村（大人を足し、夜の襲撃は止める）。 */
+function village(g: Game): Settlement {
+  noRaids(g);
+  const s = fencedOf(g);
+  addAdults(g, s, 4);
+  teleport(g, s.x, s.y + 60);
+  run(g, 1);
+  return s;
+}
+
+const priestOf = (g: Game, s: Settlement) => g.rOf(s).find((r) => r.job === 'priest' && r.age >= 15)!;
+
+describe('司祭の手当て（§40）', () => {
+  test('祈っている司祭も、傷ついた人がいれば祈りをやめて診に行く', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const p = priestOf(g, s);
+    const ch = chapelOf(g, s)!;
+    p.task = { kind: 'pray', phase: 0, t: 0, targetId: ch.id, x: ch.doorX, y: ch.doorY + 8 };
+    run(g, 6, { until: () => p.task?.kind === 'pray' && p.task.t > 0.5 });
+    const o = g.rOf(s).find((r) => r !== p && r.age >= 15 && r.job !== 'knight' && r.job !== 'priest' && r.inside == null)!;
+    o.hp = 30;
+    expect(run(g, 4, { until: () => p.task?.kind === 'heal' })).toBe(true);
+  });
+
+  test('手当ての間、相手は立ち止まって司祭の方を向き、終わると包帯を巻く', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const p = priestOf(g, s);
+    const o = g.rOf(s).find((r) => r !== p && r.age >= 15 && r.job !== 'knight' && r.job !== 'priest' && r.inside == null)!;
+    o.hp = 30;
+    p.task = { kind: 'heal', phase: 0, t: 0, targetId: o.id, x: o.x, y: o.y };
+    expect(run(g, 30, { until: () => Residents.heldBy(g, o) != null })).toBe(true);
+    const x = o.x, y = o.y;
+    run(g, 1);
+    expect(Math.hypot(o.x - x, o.y - y)).toBeLessThan(0.5);
+    run(g, 4, { until: () => o.hp > 60 });
+    expect(o.hp).toBeGreaterThan(60);
+    expect(g.bandaged.get(o.id)).toBe(g.clock.day);
+  });
+
+  test('相手に 20 秒たっても着かなければ、手当てをやめる', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const p = priestOf(g, s);
+    const o = g.rOf(s).find((r) => r !== p && r.age >= 15 && r.job !== 'knight' && r.job !== 'priest')!;
+    o.hp = 30;
+    p.task = { kind: 'heal', phase: 0, t: 0, targetId: o.id, x: o.x, y: o.y };
+    const task = p.task;
+    // 相手を司祭から遠ざけ続ける。
+    run(g, 22, { each: () => { o.x = p.x + 300; o.y = p.y; } });
+    expect(p.task).not.toBe(task);
+  });
+});
+
+describe('夜の手当て（§40）', () => {
+  test('司祭は夜を聖堂で明かす', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const p = priestOf(g, s);
+    const ch = chapelOf(g, s)!;
+    expect(run(g, 60, { until: () => p.inside === ch.id })).toBe(true);
+  });
+
+  test('聖堂へ退いた夜番を一晩に一度診る。診てもらった夜番は持ち場へ戻り、二度目の深手では朝まで休む', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const ch = chapelOf(g, s)!;
+    const p = priestOf(g, s);
+    run(g, 60, { until: () => p.inside === ch.id });
+    const w = g.rOf(s).find((r) => r.age >= 15 && r.job !== 'priest' && r.job !== 'knight' && r.job !== 'watchman' && r.infectedDay == null)!;
+    g.watchDuty.set(s.id, { day: g.clock.day, rids: [w.id] });
+    w.hp = 40;
+    expect(run(g, 60, { until: () => w.inside === ch.id })).toBe(true);
+    expect(run(g, 10, { until: () => w.hp >= 60 })).toBe(true);
+    expect(run(g, 5, { until: () => w.inside == null })).toBe(true);
+    // 二度目の深手：もう診ない。聖堂で休む。
+    w.hp = 40;
+    run(g, 40, { until: () => w.inside === ch.id });
+    const hp = w.hp;
+    run(g, 15);
+    expect(w.inside).toBe(ch.id);
+    expect(w.hp).toBeLessThan(hp + 5);
+  });
+
+  test('聖堂の前に退いた騎士は、司祭が戸口から出て診て、聖堂へ戻る', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const ch = chapelOf(g, s)!;
+    const p = priestOf(g, s);
+    run(g, 60, { until: () => p.inside === ch.id });
+    const n = knightOf(g, s)!;
+    n.hp = 15;
+    expect(run(g, 60, { until: () => n.hp > 30 })).toBe(true);
+    expect(run(g, 40, { until: () => p.inside === ch.id })).toBe(true);
+  });
+
+  test('主人公も、夜に聖堂で診てもらえる（一日に一度）', () => {
+    const g = new Game(12345, undefined, { birth: 'farmer' });
+    noRaids(g);
+    const r = Hero.heroOf(g) as Resident;
+    const s = g.settlement(r.sid)!;
+    jumpToDusk(g);
+    g.body.hp = g.body.maxHp * 0.3;
+    const before = g.body.hp;
+    priestHeal(g, s);
+    expect(g.body.hp).toBeGreaterThan(before);
+    expect(g.bandaged.get(r.id)).toBe(g.clock.day);
+  });
+});
+
+describe('深手の姿（§40）', () => {
+  test('深手（体力 4 割未満）の主人公は、歩みが 0.85 倍に重い', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    const p = fieldSpot(g, s);
+    const pace = (hp: number) => {
+      g.body.x = p.x; g.body.y = p.y;
+      run(g, 0.2, { keepKnight: false, each: () => { g.body.hp = hp; }, input: () => walk(g, 1, 0) });
+      const x = g.body.x;
+      run(g, 0.5, { keepKnight: false, each: () => { g.body.hp = hp; }, input: () => walk(g, 1, 0) });
+      return g.body.x - x;
+    };
+    const full = pace(g.body.maxHp), deep = pace(g.body.maxHp * 0.3);
+    expect(deep / full).toBeCloseTo(0.85, 1);
+  });
+});
