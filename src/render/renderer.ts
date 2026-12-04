@@ -69,6 +69,13 @@ const SUN_ELEV = (40 * Math.PI) / 180;
 const SUN_TUNE = { face: 0.5, sh: 0.35, len: 1.2, farSoft: 0.6, cloudSoft: 0.8 };
 /** 灯りの輪の強さ（重なった所で足さなくなった分、一つひとつの火のまわりを強める。ユーザーと案を見比べて決めた）。 */
 const LIGHT_GAIN = 1.3;
+/** 曇り・雨・嵐の空が場面を暗くする強さ（0..1）。仕上げを使う時は ambient で、使わない時は drawWeather の暗い膜でかける。 */
+const WEATHER_DIM: Partial<Record<Weather, number>> = { cloudy: 0.12, rain: 0.2, storm: 0.3 };
+/**
+ * 仕上げを使う時に、WEATHER_DIM のうち灯りのない所の明るさ（ambient）へかける割合。
+ * 暗い膜は暗くするだけでなく膜の色の分だけ暗い所を持ち上げていたので、膜と同じ明るさになるのはこのくらい（膜をやめた時に撮って比べた）。
+ */
+const AMB_DIM_K = 0.3;
 import { Camera } from './camera';
 import { SmokeField } from './smoke';
 
@@ -485,6 +492,9 @@ export class Renderer {
     if (w === 'rain') c = mixc(c, [0.62, 0.66, 0.72], 0.3 * (1 - dk));
     if (w === 'storm') c = mixc(c, [0.5, 0.54, 0.62], 0.4 * (1 - dk));
     if (w === 'fog') c = mixc(c, [0.78, 0.8, 0.8], 0.3 * (1 - dk));
+    // 曇り・雨・嵐の空の暗さ。仕上げを使わない時は drawWeather が同じ濃さの暗い膜を重ねる（二重にかけない）。
+    const dim = WEATHER_DIM[w] ?? 0;
+    if (dim) c = c.map((v) => v * (1 - dim * AMB_DIM_K)) as [number, number, number];
     return c;
   }
 
@@ -2390,8 +2400,10 @@ export class Renderer {
     const ctx = this.ctx;
     const W = this.canvas.width, H = this.canvas.height;
     const w = g.weather;
-    if (w === 'cloudy' || w === 'rain' || w === 'storm') {
-      ctx.fillStyle = `rgba(30,34,40,${w === 'cloudy' ? 0.12 : w === 'rain' ? 0.2 : 0.3})`;
+    // 曇り・雨・嵐の空の暗さ。仕上げを使う時は、灯りのない所の明るさ（ambient）で暗くするので、ここでは重ねない。
+    const dim = this.usingPost ? 0 : WEATHER_DIM[w] ?? 0;
+    if (dim) {
+      ctx.fillStyle = `rgba(30,34,40,${dim})`;
       ctx.fillRect(0, 0, W, H);
     }
     if (w === 'fog') {
