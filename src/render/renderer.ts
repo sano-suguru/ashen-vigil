@@ -108,7 +108,9 @@ interface Mote {
   vz: number;
   life: number;
   max: number;
-  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth' | 'forge';
+  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth' | 'forge' | 'miasma';
+  /** 穢れの靄の濃さ（祭壇の境目への近さ 0..1）。 */
+  k?: number;
 }
 
 /** 画面の効果：高・低（軽くする）・切（第1段階の描き方）。 */
@@ -619,6 +621,24 @@ export class Renderer {
       if (!columnSeen(vx, vy, vz + 120, vz, 60 * cam.zoom)) continue;
       this.motes.push({ x: vx, y: vy, z: vz, vx: 3 + rng() * 3, vy: -0.5, vz: 10 + rng() * 6, life: 0, max: 5 + rng() * 4, kind: 'forge' });
     }
+    // 祭壇ができる手前まで穢れた場所（設計書 §40）：穢れた地面のあちこちから、灰緑の靄が湧いて低く這う。境目に近いほど多く濃い。
+    // 湧く所は場所ごとに決めた 24 の点（縁寄りに多い。§15）から選ぶ。
+    for (const st of g.world.sites) {
+      if (altarUp(g, st)) continue;
+      const m = miasma(g, st);
+      if (m < ALTAR_AT - RISE_ADD * 2) continue;
+      const r = blightRadius(g, st);
+      if (!columnSeen(st.x, st.y, 30, 0, (r + 60) * cam.zoom)) continue;
+      const k = clamp((m - (ALTAR_AT - RISE_ADD * 2)) / (RISE_ADD * 2), 0, 1);
+      let want = dt * (8 + 30 * k) * (r / 160) * (low ? 0.5 : 1);
+      for (; want > 0; want--) {
+        if (rng() >= Math.min(1, want)) break;
+        const i = Math.floor(rng() * 24);
+        const a = hash2(st.id, i) * Math.PI * 2, rr = r * (0.35 + 0.6 * Math.sqrt(hash2(st.id, i + 31)));
+        const drift = hash2(st.id, 99) * Math.PI * 2; // 靄の流れる向き（場所ごと）
+        this.motes.push({ x: st.x + Math.cos(a) * rr + (rng() - 0.5) * 10, y: st.y + Math.sin(a) * rr + (rng() - 0.5) * 6, z: 1, vx: Math.cos(drift) * (3 + rng() * 3), vy: Math.sin(drift) * (2 + rng() * 2), vz: 0.6 + rng() * 1.2, life: 0, max: 5 + rng() * 4, kind: 'miasma', k });
+      }
+    }
     const dustWant = dk < 0.3 && !wet ? area / (low ? 6000 : 3000) : 0;
     let ash = 0, dust = 0;
     for (const m of this.motes) { if (m.kind === 'ash') ash++; else if (m.kind === 'dust') dust++; }
@@ -640,7 +660,7 @@ export class Renderer {
       m.z += m.vz * dt;
       if (m.life > m.max || m.z < 0) continue;
       const s = cam.toScreen(m.x, m.y, m.z);
-      if (m.kind === 'smoke' || m.kind === 'hearth' || m.kind === 'ember' || m.kind === 'forge') {
+      if (m.kind === 'smoke' || m.kind === 'hearth' || m.kind === 'ember' || m.kind === 'forge' || m.kind === 'miasma') {
         // 煙と火の粉は画面の上の位置で消す（地面の位置で消すと、根元が外にある高い煙や火の粉が出たそばから消える）。
         const pd = m.kind === 'smoke' ? pad * 2.2 : pad; // 焼け跡の煙は、出す時と同じだけ画面の外まで持つ
         if (s.x < -pd || s.x > W + pd || s.y < -pd || s.y > H + pd) continue;
@@ -668,6 +688,13 @@ export class Renderer {
         // 炉の煙：館の煙より細く、淡い。上るほど広がって薄れる。
         const t = m.life / m.max, k = hearthK * (1 + t * 0.12);
         this.smoke.splat(s.x, s.y, (1.8 + t * 5.5) * z, 1.1 * fade * hearthA * (1 - t * 0.7), 168 * k, 164 * k, 156 * k);
+      } else if (m.kind === 'miasma') {
+        // 穢れの靄：地を這う、くすんだ灰緑（黒い穢れの地面の上でも見える）。広がって薄れる。
+        // 横に平たく：小さな粒を左右に二つ並べて足す（重なって、つながった帯になる）。
+        const t = m.life / m.max, kk = m.k ?? 0, c = smokeK * (0.9 + t * 0.15);
+        const rad = (2.5 + t * 6) * z, d = (0.22 + 0.28 * kk) * fade * (1 - t * 0.6);
+        this.smoke.splat(s.x - rad * 0.7, s.y, rad, d, 112 * c, 122 * c, 98 * c);
+        this.smoke.splat(s.x + rad * 0.7, s.y, rad, d, 112 * c, 122 * c, 98 * c);
       } else if (m.kind === 'forge') {
         // 鍛冶場の煙：炉で焚く炭の、炉の煙より太く濃い灰色（暗い屋根や夜の空でも見える。§40）。夜は根元を炉の火が照らす。
         const t = m.life / m.max, k = smokeK * (0.9 + t * 0.2);
@@ -716,7 +743,6 @@ export class Renderer {
   private drawGroundMarks(g: Game, ex: RenderExtras): void {
     const ctx = this.ctx, cam = this.cam;
     this.drawDebris(g);
-    this.drawBlightPulse(g, ex.time);
     // 地面に落ちた血の跡（§38）。人物より下に描く。
     for (const f of g.fx) {
       if (f.kind !== 'stain') continue;
@@ -1141,41 +1167,6 @@ export class Renderer {
           }
         }
       }
-    }
-  }
-
-  /**
-   * 祭壇ができる手前まで穢れた場所（設計書 §40）：穢れの広がりの上に、黒い影がゆっくり脈打つ。
-   * 地面の穢れは焼き込んだ絵なので、脈打つ影は上に重ねて描く。
-   */
-  private drawBlightPulse(g: Game, time: number): void {
-    const ctx = this.ctx, cam = this.cam, view = cam.viewRect(0);
-    for (const s of g.world.sites) {
-      if (altarUp(g, s)) continue;
-      const m = miasma(g, s);
-      if (m < ALTAR_AT - RISE_ADD * 2) continue;
-      const r = blightRadius(g, s);
-      if (s.x + r < view.x0 || s.x - r > view.x1 || s.y + r < view.y0 || s.y - r > view.y1) continue;
-      // 境目に近いほど速く、濃く脈打つ。
-      const k = clamp((m - (ALTAR_AT - RISE_ADD * 2)) / (RISE_ADD * 2), 0, 1);
-      const pulse = 0.5 + 0.5 * Math.sin(time * (1.2 + k * 1.6) + s.id);
-      const c = cam.toScreen(s.x, s.y, 0);
-      // 画面の上での広がり（カメラの回りと奥行きの潰れを、二つの向きで測って近づける）。
-      const px = cam.toScreen(s.x + r, s.y, 0), py = cam.toScreen(s.x, s.y + r, 0);
-      const rx = Math.max(Math.hypot(px.x - c.x, px.y - c.y), Math.hypot(py.x - c.x, py.y - c.y));
-      const ry = Math.max(4, Math.abs(px.y - c.y), Math.abs(py.y - c.y));
-      const grd = ctx.createRadialGradient(c.x, c.y, rx * 0.2, c.x, c.y, rx);
-      grd.addColorStop(0, `rgba(14,8,16,${(0.12 + 0.18 * k) * pulse})`);
-      grd.addColorStop(1, 'rgba(14,8,16,0)');
-      ctx.save();
-      ctx.translate(c.x, c.y);
-      ctx.scale(1, ry / rx);
-      ctx.translate(-c.x, -c.y);
-      ctx.fillStyle = grd;
-      ctx.beginPath();
-      ctx.arc(c.x, c.y, rx, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
     }
   }
 
