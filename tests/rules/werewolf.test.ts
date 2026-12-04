@@ -364,7 +364,7 @@ describe('人狼：治す・追い出す', () => {
     expect(r.sid).toBe(to.id);
   });
 
-  test('主人公が裁きを委ねられている間、まわりの住民が口々に追い出せと迫る。できごとには知られた朝に一度だけ（§41）', () => {
+  test('主人公が裁きを委ねられている間、まわりの住民が口々に追い出せと迫る。できごとには知られてから最初の夜明けに一度だけ（§41）', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -373,14 +373,15 @@ describe('人狼：治す・追い出す', () => {
     const r = adultOf(g, g.home, 'watchman')!;
     r.curseDay = g.clock.day - 3;
     r.turnedDay = g.clock.day - 1;
-    r.exposedDay = g.clock.day;
+    // 昼のうちに正体が知られた（夜明けの処理は、次の日の朝に来る）。
+    r.exposedDay = g.clock.day - 1;
     g.home.stock.herb = 0;
     const others = g.rOf(g.home).filter((o) => o !== r && o.id !== g.heroRid);
     // 昼のつぶやき：何度か引けば、迫る言葉が出る。
     const lines = new Set<string>();
     for (let i = 0; i < 40; i++) { g.clock.t = 30 + i * 20; for (const o of others) { const l = Werewolf.lineFor(g, o); if (l) lines.add(l); } }
     expect([...lines].some((l) => l.includes(r.name))).toBe(true);
-    // 知られた朝：できごとに一度。次の朝は出さない。
+    // 知られてから最初の夜明け：できごとに一度。次の朝は出さない。
     const count = () => g.log.filter((e) => e.text.includes(`${r.name}を追い出せと`)).length;
     Werewolf.onDawn(g);
     expect(count()).toBe(1);

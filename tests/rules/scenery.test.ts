@@ -51,6 +51,17 @@ describe('揺れる鐘（§41）', () => {
     expect(Places.bellFrame(g, s.id)).toBe(0);
   });
 
+  test('人が鳴らした鐘の揺れの最中に、ひとりでに鳴る鐘が来たら、揺れが収まってから揺らす', () => {
+    const g = newGame();
+    const s = g.home;
+    Places.swingBell(g, s, 3);
+    Places.swingBell(g, s, 1, true);
+    expect(g.bells.get(s.id)!.cold).toBe(false);
+    let sawCold = false;
+    for (let i = 0; i < 400 && g.bells.has(s.id); i++) { Places.stepBells(g, 0.05); if (g.bells.get(s.id)?.cold) sawCold = true; }
+    expect(sawCold).toBe(true);
+  });
+
   test('ひとりでに鳴る鐘は、小さく揺れる（大きく傾かない）', () => {
     const g = newGame();
     const s = g.home;

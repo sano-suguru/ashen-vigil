@@ -267,8 +267,10 @@ export function onDawn(g: Game): void {
         // 主人公が決める集落：主人公が言い渡すまで、皆の目が主人公に向く。
         const h = Hero.heroOf(g);
         if (h && h.sid === s.id) h.stigmaUntil = Math.max(h.stigmaUntil ?? 0, g.clock.day + 2);
-        // できごとには知られた朝に一度だけ。その後は、まわりの住民が口々に迫る（lineFor。設計書 §41）。
-        if (r.exposedDay === g.clock.day) g.addLog(`皆が、${r.name}を追い出せと${Hero.heroCall(g)}に迫っている。`, 'bad');
+        // できごとには、正体が知られてから最初の夜明けに一度だけ。その後は、まわりの住民が口々に迫る（lineFor。設計書 §41）。
+        // 知られるのは昼のうち（眠っているところ・祓い手）が多いので、知られた日では決めず、出したかを覚えておく。
+        const key = `${r.id}:${r.exposedDay}`;
+        if (!g.wolfPressed.has(key)) { g.wolfPressed.add(key); g.addLog(`皆が、${r.name}を追い出せと${Hero.heroCall(g)}に迫っている。`, 'bad'); }
         continue;
       }
       banish(g, r, false);

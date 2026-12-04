@@ -28,6 +28,9 @@ export function swingBell(g: Game, s: Settlement | undefined, strikes: number, c
   if (!s || s.fallen || (s.id !== g.homeSid && !g.detailed.has(s.id))) return;
   const b = chapelOf(g, s);
   if (!b || b.broken || b.progress < 1) return;
+  // 人が鳴らしている鐘の揺れの最中に、ひとりでに鳴る鐘が来たら、揺れが収まってから揺らす（大きな揺れを上書きしない）。
+  const cur = g.bells.get(s.id);
+  if (cur && cold && !cur.cold) { cur.next = { strikes, cold }; return; }
   g.bells.set(s.id, { t: 0, strikes, cold });
 }
 /** 鐘が一度打つ間（秒。左右の端で一度ずつ打つ）。ひとりでに鳴る鐘はゆっくり。 */
@@ -39,7 +42,9 @@ const BELL_SETTLE = 2.4;
 export function stepBells(g: Game, dt: number): void {
   for (const [sid, b] of g.bells) {
     b.t += dt;
-    if (b.t > b.strikes * (b.cold ? BELL_BEAT_COLD : BELL_BEAT) + BELL_SETTLE) g.bells.delete(sid);
+    if (b.t <= b.strikes * (b.cold ? BELL_BEAT_COLD : BELL_BEAT) + BELL_SETTLE) continue;
+    if (b.next) g.bells.set(sid, { t: 0, ...b.next });
+    else g.bells.delete(sid);
   }
 }
 

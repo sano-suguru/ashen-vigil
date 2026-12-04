@@ -309,8 +309,10 @@ export class Game {
    * 次の日の clear（その日の時刻）までに片付けられて消える。昨夜どれだけ来たかが、朝の景色で分かる。
    */
   debris: { x: number; y: number; day: number; bone: boolean; clear: number }[] = [];
+  /** 「追い出せと迫っている」をできごとに出した、正体の知られ方（住民 ID:知られた日）。一度だけ出すため。保存しない（設計書 §41）。 */
+  wolfPressed = new Set<string>();
   /** 揺れている聖堂の鐘（集落 ID → 鳴り始めてからの秒・打つ数・ひとりでに鳴ったか）。見せるだけの物で、保存しない（設計書 §41）。 */
-  bells = new Map<number, { t: number; strikes: number; cold: boolean }>();
+  bells = new Map<number, { t: number; strikes: number; cold: boolean; next?: { strikes: number; cold: boolean } }>();
   sfx: SfxEvent[] = [];
   /** 画面に出す通知（UI が拾う）。 */
   toasts: string[] = [];

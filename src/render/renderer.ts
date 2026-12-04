@@ -673,12 +673,18 @@ export class Renderer {
     const gust = g.fx.find((f) => f.kind === 'wind');
     const gs = gust ? Math.pow(Math.max(0, Math.sin((Math.PI * gust.t) / gust.life)), 0.8) : 0;
     const gdir = gust?.angle ?? 0, gcx = Math.cos(gdir), gcy = Math.sin(gdir);
-    if (gs > 0 && !smokeOnly) {
-      let want = dt * 200 * gs * (area / 600000) * (low ? 0.5 : 1);
+    if (gs > 0 && !smokeOnly && gust) {
+      // 粒は画面の風上の縁の外から吹き込み、風ごとに決めた七本の筋（吹き寄せる帯）に沿って画面を横切る（一様には散らさない。§15）。
+      const cx = (view.x0 + view.x1) / 2, cy = (view.y0 + view.y1) / 2;
+      const reach = Math.max(view.x1 - view.x0, view.y1 - view.y0) * 0.6;
+      let want = dt * 120 * gs * (area / 600000) * (low ? 0.5 : 1);
       for (; want > 0; want--) {
         if (rng() >= Math.min(1, want)) break;
+        const lane = Math.floor(rng() * 7);
+        const off = (hash2(Math.round(gust.x), lane) - 0.5) * reach * 1.4 + (rng() - 0.5) * 36;
+        const back = reach * 0.8 + (rng() - 0.5) * 40;
         const sp = 150 + rng() * 90, leaf = rng() < 0.15;
-        this.motes.push({ x: view.x0 + rng() * (view.x1 - view.x0), y: view.y0 + rng() * (view.y1 - view.y0), z: 2 + rng() * 16, vx: gcx * sp, vy: gcy * sp, vz: 0, life: 0, max: 0.8 + rng() * 0.8, kind: 'gust', k: leaf ? 1 : 0 });
+        this.motes.push({ x: cx - gcx * back - gcy * off, y: cy - gcy * back + gcx * off, z: 2 + rng() * 16, vx: gcx * sp, vy: gcy * sp, vz: 0, life: 0, max: ((reach * 2) / sp) * (0.8 + rng() * 0.3), kind: 'gust', k: leaf ? 1 : 0 });
       }
     }
     const dustWant = dk < 0.3 && !wet && !smokeOnly ? area / (low ? 6000 : 3000) : 0;
@@ -716,7 +722,7 @@ export class Renderer {
         const pd = m.kind === 'smoke' ? Math.max(pad, (smokeReach + 5) * z) : m.kind === 'hearth' ? Math.max(pad, (hearthReach + 5) * z) : pad;
         const below = m.kind === 'ember' ? 0 : Math.max(0, m.vz) * (m.max - m.life) * z;
         if (s.x < -pd || s.x > W + pd || s.y < -pd || s.y - below > H + pd) continue;
-      } else if (m.x < view.x0 - 60 || m.x > view.x1 + 60 || m.y < view.y0 - 60 || m.y > view.y1 + 60) continue;
+      } else if (m.kind !== 'gust' && (m.x < view.x0 - 60 || m.x > view.x1 + 60 || m.y < view.y0 - 60 || m.y > view.y1 + 60)) continue; // 風の粒は画面の外から吹き込むので、寿命で消す
       this.motes[n++] = m;
       const fade = Math.min(1, m.life / 0.6, (m.max - m.life) / 1.2);
       if (m.kind === 'ember') {
