@@ -562,16 +562,6 @@ export class Renderer {
     const view = cam.viewRect(0);
     const rng = Math.random;
     const low = this.fx === 'low';
-    if (dk > 0.05) for (const l of this.frameLights) {
-      if (!l.fire) continue;
-      if (l.x < view.x0 - 40 || l.x > view.x1 + 40 || l.y < view.y0 - 40 || l.y > view.y1 + 40) continue;
-      if (rng() < dt * (low ? 4 : 9)) this.motes.push({ x: l.x + (rng() - 0.5) * 4, y: l.y + (rng() - 0.5) * 4, z: l.z + 6, vx: (rng() - 0.5) * 6, vy: (rng() - 0.5) * 6, vz: 14 + rng() * 18, life: 0, max: 1.2 + rng() * 1.6, kind: 'ember' });
-    }
-    const area = (view.x1 - view.x0) * (view.y1 - view.y0);
-    const wet = g.weather === 'rain' || g.weather === 'storm' || g.weather === 'snow';
-    // 灰が降るのは、灰の荒野（主人公のいる土地の空気で、入ると降り始める）と「灰の降り続く世界」だけ。雨や雪の日も降る。
-    const ashK = g.world.mods.ashAlways ? 1 + this.atmo.ash * 3 : this.atmo.ash > 0.05 ? this.atmo.ash * 4 : 0;
-    const ashWant = ashK * area / (low ? 2200 : 1100);
     const W = this.canvas.width, H = this.canvas.height;
     // 画面の上で、高さ z0 から z1 までの柱が窓（と margin 画素の外まわり）にかかるか。
     // 煙は高く上るので、根元が画面の外でも柱の上の方は見える。地面の位置だけで決めない。
@@ -579,11 +569,23 @@ export class Renderer {
       const a = cam.toScreen(x, y, z0), b = cam.toScreen(x, y, z1);
       return a.x > -margin && a.x < W + margin && Math.min(a.y, b.y) < H + margin && Math.max(a.y, b.y) > -margin;
     };
+    // 火の粉も、高い所の火（狼煙台など）は根元が画面の外でも見えるので、画面の上の位置で決める。
+    if (dk > 0.05) for (const l of this.frameLights) {
+      if (!l.fire) continue;
+      if (!columnSeen(l.x, l.y, l.z + 60, l.z, 40 * cam.zoom)) continue;
+      if (rng() < dt * (low ? 4 : 9)) this.motes.push({ x: l.x + (rng() - 0.5) * 4, y: l.y + (rng() - 0.5) * 4, z: l.z + 6, vx: (rng() - 0.5) * 6, vy: (rng() - 0.5) * 6, vz: 14 + rng() * 18, life: 0, max: 1.2 + rng() * 1.6, kind: 'ember' });
+    }
+    const area = (view.x1 - view.x0) * (view.y1 - view.y0);
+    const wet = g.weather === 'rain' || g.weather === 'storm' || g.weather === 'snow';
+    // 灰が降るのは、灰の荒野（主人公のいる土地の空気で、入ると降り始める）と「灰の降り続く世界」だけ。雨や雪の日も降る。
+    const ashK = g.world.mods.ashAlways ? 1 + this.atmo.ash * 3 : this.atmo.ash > 0.05 ? this.atmo.ash * 4 : 0;
+    const ashWant = ashK * area / (low ? 2200 : 1100);
     // 焼けた館と狼煙の砦は、いつも煙を吐いている。煙は目印の模型の火の所（館は塔の上、砦は狼煙台）から上る。
     for (const st of g.world.sites) {
       if (st.special !== 'manor' && st.special !== 'beacon') continue;
       const v = this.ventOf(g, st);
-      if (!columnSeen(v.x, v.y, v.z + 260, v.z, 60 * cam.zoom)) continue;
+      // 煙は横へ流れて広がる（寿命のうちに 110 ほど流れ、半径 11 まで広がる）。画面の少し外の煙も、流れ込んでくるように出しておく。
+      if (!columnSeen(v.x, v.y, v.z + 260, v.z, 125 * cam.zoom)) continue;
       if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: v.x + (rng() - 0.5) * 6, y: v.y + (rng() - 0.5) * 3, z: v.z, vx: 5 + rng() * 4, vy: -1, vz: 9 + rng() * 6, life: 0, max: 7 + rng() * 5, kind: 'smoke' });
     }
     // 人の住む家の煙突から、煙が上る（§33 の 32。人影を描かない早送りの景色でも、人の暮らしが見える）。
@@ -591,14 +593,16 @@ export class Renderer {
     for (const r of g.residents) if (r.alive && r.homeId != null) lived.add(r.homeId);
     for (const b of g.buildings) {
       if (b.type !== 'house' || !lived.has(b.id) || !isStanding(b) || b.progress < 1) continue;
-      if (!columnSeen(b.x, b.y, 80, 0, 20 * cam.zoom)) continue;
       if (rng() >= dt * (low ? 2.5 : 5)) continue;
       const md = stackModel('house', b.variant, false);
       const ch = md.chimneys[0];
       if (!ch) continue;
       const c = Math.cos(b.rot), sn = Math.sin(b.rot);
       const ox = (ch.x + 0.5 - md.w / 2) * BUILDING_SCALE, oy = (ch.y + 0.5 - md.d / 2) * BUILDING_SCALE;
-      this.motes.push({ x: b.x + c * ox - sn * oy, y: b.y + sn * ox + c * oy, z: ch.z * BUILDING_SCALE, vx: 2 + rng() * 2, vy: -0.5, vz: 6 + rng() * 4, life: 0, max: 5 + rng() * 3, kind: 'hearth' });
+      const vx = b.x + c * ox - sn * oy, vy = b.y + sn * ox + c * oy, vz = ch.z * BUILDING_SCALE;
+      // 炉の煙は寿命のうちに 30 ほど流れ、半径 7 まで広がる。
+      if (!columnSeen(vx, vy, vz + 80, vz, 40 * cam.zoom)) continue;
+      this.motes.push({ x: vx, y: vy, z: vz, vx: 2 + rng() * 2, vy: -0.5, vz: 6 + rng() * 4, life: 0, max: 5 + rng() * 3, kind: 'hearth' });
     }
     const dustWant = dk < 0.3 && !wet ? area / (low ? 6000 : 3000) : 0;
     let ash = 0, dust = 0;
@@ -621,9 +625,10 @@ export class Renderer {
       m.z += m.vz * dt;
       if (m.life > m.max || m.z < 0) continue;
       const s = cam.toScreen(m.x, m.y, m.z);
-      if (m.kind === 'smoke' || m.kind === 'hearth') {
-        // 煙は画面の上の位置で消す（地面の位置で消すと、根元が外にある高い煙が出たそばから消える）。
-        if (s.x < -pad || s.x > W + pad || s.y < -pad || s.y > H + pad) continue;
+      if (m.kind === 'smoke' || m.kind === 'hearth' || m.kind === 'ember') {
+        // 煙と火の粉は画面の上の位置で消す（地面の位置で消すと、根元が外にある高い煙や火の粉が出たそばから消える）。
+        const pd = m.kind === 'smoke' ? pad * 2.2 : pad; // 焼け跡の煙は、出す時と同じだけ画面の外まで持つ
+        if (s.x < -pd || s.x > W + pd || s.y < -pd || s.y > H + pd) continue;
       } else if (m.x < view.x0 - 60 || m.x > view.x1 + 60 || m.y < view.y0 - 60 || m.y > view.y1 + 60) continue;
       this.motes[n++] = m;
       const fade = Math.min(1, m.life / 0.6, (m.max - m.life) / 1.2);
