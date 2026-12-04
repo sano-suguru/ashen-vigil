@@ -5,6 +5,7 @@ import { Renderer } from './render/renderer';
 import { bakeCount } from './render/stack';
 import { UI } from './ui/ui';
 import { Input } from './input';
+import type { MusicState } from './audio/music';
 import { AudioEngine } from './audio/audio';
 import { findTarget, promptText, interact, type Target } from './interact';
 import { duskTime, darkness, seasonOf, dayLen, nightLen } from './game/time';
@@ -16,7 +17,7 @@ import { tipSettings } from './game/tips';
 import type { Resident } from './game/types';
 import type { BodyInput } from './game/body';
 import { clampToWorld, lightRadius } from './game/body';
-import { groanSources } from './audio/sources';
+import { approachers, groanSources } from './audio/sources';
 import { WORLD_W, WORLD_H, RING_R } from './game/constants';
 import { TRAITS } from './world/traits';
 import * as Hero from './game/hero';
@@ -353,11 +354,29 @@ function bodyInput(): BodyInput {
 
 let target: Target | null = null;
 
+/** 音楽に渡す状態（§35）。時刻の音楽は遊んでいる間だけ（時が流れる間・一生の終わり・眠っている間は黙る）。 */
+function musicState(): MusicState {
+  return {
+    started,
+    time: !game.flowing && !game.lifeOver && !game.resting,
+    between: !!game.flowing?.between,
+    paused: document.hidden,
+    day: game.clock.day,
+    t: game.clock.t,
+    dayLen: dayLen(game.clock.day),
+    nightLen: nightLen(game.clock.day),
+    season: seasonOf(game.clock.day),
+  };
+}
+
 function frame(dt: number): void {
   time += dt;
   if (!started) {
     renderer.cam.update(dt, game.body.x, game.body.y);
     renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
+    // 題字の間はタイトルの一曲だけ（§35）。前の世界の環境音（風・夜のうねり・虫）は消す。
+    audio.update({ night: 0, weather: 'clear', threat: 0, indoors: false, paused: true }, dt);
+    audio.updateMusic(musicState());
     return;
   }
   const paused = ui.blocking || document.hidden;
@@ -450,6 +469,8 @@ function frame(dt: number): void {
   }
   const night = darkness(game.clock);
   game.sfx.length = 0;
+  // 近づいてくる亡者の足音（§37）。止まっている間・休む間・主人公の死と時が流れる間は鳴らさない。
+  audio.updateSteps(paused || game.resting || game.lifeOver || game.flowing ? [] : approachers(game.undead, k.x, k.y, panOf), dt);
   audio.update({
     night,
     weather: game.weather,
@@ -470,17 +491,7 @@ function frame(dt: number): void {
   // 人生の出来事（弔い・死・継ぐ人）は game.music から拾う。人生と人生の間の早送りには持続音と主題の欠片。
   for (const c of game.music) audio.musicCue(c);
   game.music.length = 0;
-  audio.updateMusic({
-    started,
-    time: !game.flowing && !game.lifeOver && !game.resting,
-    between: !!game.flowing?.between,
-    paused: document.hidden,
-    day: game.clock.day,
-    t: game.clock.t,
-    dayLen: dayLen(game.clock.day),
-    nightLen: nightLen(game.clock.day),
-    season: seasonOf(game.clock.day),
-  });
+  audio.updateMusic(musicState());
 
   // 年齢の問いと、感染した家族を匿うか（§26 K）。
   if (started && ui.mode === 'none' && !game.flowing && !game.lifeOver && !game.resting) {
