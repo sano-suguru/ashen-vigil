@@ -1070,7 +1070,6 @@ export class UI {
         box.appendChild(r);
       }
     }
-    box.appendChild(el('p', 'small credit-thanks', '音を鳴らし、文字を書けるのは、これらを分けてくれた人たちのおかげです。'));
     p.appendChild(box);
     p.appendChild(this.optionList([{ label: '戻る', action: () => this.settings(g) }], 0));
   }
