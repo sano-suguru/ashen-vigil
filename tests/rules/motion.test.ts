@@ -217,6 +217,36 @@ describe('弔いの祈りの姿', () => {
   });
 });
 
+describe('墓地・聖堂で祈る姿', () => {
+  test('祈りに行く墓守・祓い手は、着くまでは歩き、着いたら片膝をついて手を合わせる（立ち尽くさない）', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
+    r.inside = null;
+    for (const job of ['gravekeeper', 'exorcist'] as const) {
+      r.job = job;
+      r.x = s.x; r.y = s.y;
+      const to = { x: s.x + 24, y: s.y + 4 };
+      r.task = { kind: 'pray', phase: 0, t: 0, targetId: -1, x: to.x, y: to.y };
+      r.pathFor = '';
+      let walked = false, prayed = false;
+      for (let i = 0; i < 30 * 8 && r.task?.kind === 'pray'; i++) {
+        g.update(1 / 30, null);
+        if (r.task?.kind !== 'pray') break;
+        if (r.task.t === 0) { walked ||= r.moving; expect(Motion.holdOf(g, r)).toBeUndefined(); }
+        else {
+          expect(r.state, job).toBe('work');
+          expect(Motion.holdOf(g, r), job).toBe('pray');
+          prayed = true;
+        }
+      }
+      expect(walked, job).toBe(true);
+      expect(prayed, job).toBe(true);
+    }
+  });
+});
+
 describe('攻撃の姿', () => {
   const at = (attackT: number, strikeT?: number) => ({ attackT, strikeT } as Resident);
   test('地面：溜め → 打つ → 当てた後に振り抜く → 戻る → 攻撃でない', () => {
