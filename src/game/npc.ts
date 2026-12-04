@@ -359,6 +359,7 @@ function mend(g: Game, n: NpcKnight, s: Settlement, dt: number): void {
 export function update(g: Game, dt: number): void {
   for (const n of g.npcs) {
     if (n.gone) continue;
+    if (n.sayT) { n.sayT = Math.max(0, n.sayT - dt); if (n.sayT <= 0) n.sayText = null; }
     const s = g.settlement(n.sid);
     if (!s || s.fallen) continue;
     if (!n.dead) mend(g, n, s, dt);
@@ -458,7 +459,8 @@ export function update(g: Game, dt: number): void {
             n.duel = st.id;
             n.assault = undefined;
             n.breakT = 0;
-            g.addLog(`騎士${n.name}が剣を抜いた。「共に来てくれたか。主を討つぞ」`, 'info');
+            n.sayText = '共に来てくれたか。主を討つぞ';
+            n.sayT = 5;
           } else resolveAssault(g, n, s, st);
         }
         continue;

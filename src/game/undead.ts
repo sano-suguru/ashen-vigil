@@ -313,13 +313,27 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   return { budget: Math.floor(base * popF * SIZE_MUL[size] * mul), size };
 }
 
+/** 夕方の兆し。「」で始まる物は見張りの台詞（吹き出しで言う。設計書 §40）、ほかは地の文。 */
 const OMEN: Record<RaidSize, string[]> = {
-  quiet: ['見張りが言う。「今夜の風は凪いでいる。静かな夜になりそうだ」', '墓所の方角が、妙に静まり返っている。'],
+  quiet: ['「今夜の風は凪いでいる。静かな夜になりそうだ」', '墓所の方角が、妙に静まり返っている。'],
   normal: [],
-  restless: ['見張りが言う。「墓所の方がざわついている。今夜は少し多いぞ」', '遠くで鴉が飛び立った。今夜は騒がしくなりそうだ。'],
+  restless: ['「墓所の方がざわついている。今夜は少し多いぞ」', '遠くで鴉が飛び立った。今夜は騒がしくなりそうだ。'],
   // 大群は夕方の知らせを出さない。前の日からの住民の言葉と、当日の午後の世界の様子で伝える（§33 の 29）。
   horde: [],
 };
+
+/** 見張りが夕方の兆しを知らせる。台詞は見張りの頭の上で言い、主人公がそばで聞けない時だけできごとに残す。 */
+function omen(g: Game, s: Settlement, text: string, kind: 'info' | 'bad'): void {
+  const where = s.id === g.homeSid ? '' : s.name + 'で、';
+  if (!text.startsWith('「')) { g.report(s, where + text, kind); return; }
+  const w = g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15).sort((a, b) => dist(a.x, a.y, g.body.x, g.body.y) - dist(b.x, b.y, g.body.x, g.body.y))[0];
+  if (w) { w.sayText = text.slice(1, -1); w.sayT = 6; }
+  const heard = w && w.inside == null && !g.body.dead && dist(w.x, w.y, g.body.x, g.body.y) < OMEN_HEAR;
+  if (!heard) g.report(s, `${where}見張り${w ? w.name : ''}が言う。${text}`, kind);
+}
+
+/** 見張りの夕方の台詞を、吹き出しで聞ける遠さ（画面に入っているくらい）。 */
+const OMEN_HEAR = 320;
 
 export function beginNight(g: Game): void {
   killedAtDusk = g.stats.killed;
@@ -339,7 +353,7 @@ export function beginNight(g: Game): void {
     } else if (budget > 0 && bell && (g.detailed.has(s.id) || s.id === g.homeSid) && (size === 'quiet' || size === 'restless')) {
       g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}引き上げた鐘が、ひとりでに低く鳴った。${size === 'restless' ? '今夜は騒がしい。' : '今夜は静かだろう。'}`, size === 'restless' ? 'bad' : 'info');
     } else if (budget > 0 && (g.detailed.has(s.id) || s.id === g.homeSid) && OMEN[size].length && g.rOf(s).some((r) => r.job === 'watchman')) {
-      g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${g.rng.pick(OMEN[size])}`, size === 'quiet' ? 'info' : 'bad');
+      omen(g, s, g.rng.pick(OMEN[size]), size === 'quiet' ? 'info' : 'bad');
     }
   }
   const home = g.home;

@@ -367,6 +367,7 @@ function finishKeep(g: Game, c: Corpse | undefined): void {
   c.kept = true;
   c.riseDay += 1;
   practice(g, r, 'rite', 30);
+  Funeral.saltFx(g, c);
   g.toasts.push(`${Funeral.corpseName(g, c)}の亡骸に塩を撒き、祈りを結んだ。起き上がりが一晩遅れる。`);
 }
 

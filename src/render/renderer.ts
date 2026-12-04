@@ -106,7 +106,7 @@ interface Mote {
   vz: number;
   life: number;
   max: number;
-  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth';
+  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth' | 'forge';
 }
 
 /** 画面の効果：高・低（軽くする）・切（第1段階の描き方）。 */
@@ -320,6 +320,8 @@ export class Renderer {
     if (hordeEvening(g) && dk > 0.01) dk = Math.min(1, dk + 0.08);
     this.frameDk = dk;
     this.frameLights = lightSources(g);
+    // 警鐘の破れ目に赤い火（見せるだけ。死霊を弱らせる灯りの規則には入れない。設計書 §40）。
+    if (g.watchAlarm.size) this.frameLights = [...this.frameLights, ...[...g.watchAlarm.values()].map((a) => ({ x: a.x, y: a.y, z: 10, r: 80, flicker: 1, warm: 1, power: 0, color: [1, 0.32, 0.18] as [number, number, number], fire: true, night: true }))];
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
 
@@ -402,6 +404,7 @@ export class Renderer {
     this.drawTextFx(g);
     this.drawBubbles(g, ex);
     this.drawMarks(g, ex);
+    this.drawAlarmArrow(g, ex);
     this.drawPrompt(ex);
     this.drawTracker(g, ex);
     this.drawFps(performance.now() - t0, realDt);
@@ -566,6 +569,18 @@ export class Renderer {
       const ox = (ch.x + 0.5 - md.w / 2) * BUILDING_SCALE, oy = (ch.y + 0.5 - md.d / 2) * BUILDING_SCALE;
       this.motes.push({ x: b.x + c * ox - sn * oy, y: b.y + sn * ox + c * oy, z: ch.z * BUILDING_SCALE, vx: 2 + rng() * 2, vy: -0.5, vz: 6 + rng() * 4, life: 0, max: 4 + rng() * 3, kind: 'hearth' });
     }
+    // 鍛冶場が武具を打っている間は、煙突から濃い煙が上る（昼でも遠目に分かる。設計書 §40）。
+    for (const b of g.buildings) {
+      if (b.type !== 'smithy' || !isStanding(b) || b.progress < 1 || !g.settlement(b.sid)?.forge) continue;
+      if (b.x < view.x0 - 200 || b.x > view.x1 + 200 || b.y < view.y0 - 200 || b.y > view.y1 + 200) continue;
+      if (rng() >= dt * (low ? 6 : 12)) continue;
+      const md = stackModel('smithy', b.variant, false);
+      const ch = md.chimneys[0];
+      if (!ch) continue;
+      const c = Math.cos(b.rot), sn = Math.sin(b.rot);
+      const ox = (ch.x + 0.5 - md.w / 2) * BUILDING_SCALE, oy = (ch.y + 0.5 - md.d / 2) * BUILDING_SCALE;
+      this.motes.push({ x: b.x + c * ox - sn * oy, y: b.y + sn * ox + c * oy, z: ch.z * BUILDING_SCALE, vx: 3 + rng() * 3, vy: -0.5, vz: 10 + rng() * 6, life: 0, max: 5 + rng() * 4, kind: 'forge' });
+    }
     const dustWant = dk < 0.3 && !wet ? area / (low ? 6000 : 3000) : 0;
     let ash = 0, dust = 0;
     for (const m of this.motes) { if (m.kind === 'ash') ash++; else if (m.kind === 'dust') dust++; }
@@ -605,6 +620,14 @@ export class Renderer {
         // 炉の煙：館の煙より細く、淡い（暗い地面の上でも見えるように）。
         const t = m.life / m.max, rad = (1.8 + t * 6) * z;
         ctx.fillStyle = `rgba(${165 + t * 30},${162 + t * 30},${158 + t * 30},${0.5 * fade * (1 - t * 0.7)})`;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, rad, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (m.kind === 'forge') {
+        // 鍛冶場の煙：炉で焚く炭の、明るい灰色の太い煙（暗い屋根や夜の空でも見える）。
+        const t = m.life / m.max, rad = (3 + t * 11) * z;
+        const v = 150 - t * 30;
+        ctx.fillStyle = `rgba(${v},${v - 4},${v - 10},${0.5 * fade * (1 - t * 0.5)})`;
         ctx.beginPath();
         ctx.arc(s.x, s.y, rad, 0, Math.PI * 2);
         ctx.fill();
@@ -991,6 +1014,7 @@ export class Renderer {
     const sp = c.bones ? bonesFigure(viewStep(worldStep(c.id * 2.4), this.cam.angle)) : c.knight ? knightCorpseFigure(viewStep(worldStep(c.id * 2.4), this.cam.angle)) : r ? corpseFigure(r.look, viewStep(worldStep(c.id * 2.4), this.cam.angle), !!c.infected) : null;
     if (!sp) return;
     if (!carried) this.shadow(c.x, c.y + 1, 7, 0.22);
+    if (!carried && c.kept) this.drawSalt(c, c.riseDay > g.clock.day);
     this.drawSprite(sp, c.x, c.y, carried ? 15 : 0, 1, false, carried ? 0.8 : 1);
     if (!carried && c.riseDay <= g.clock.day && !c.knight && !c.bones) {
       const s = this.cam.toScreen(c.x, c.y, 4);
@@ -1004,6 +1028,28 @@ export class Renderer {
     if (!carried && !g.flowing?.between && Math.hypot(g.body.x - c.x, g.body.y - c.y) < 90) {
       const name = corpseName(g, c);
       this.deferred.push(() => this.labelAt(c.x, c.y, 16, c.bones ? name : `${name}の亡骸`, '#c8c0a8'));
+    }
+  }
+
+  /**
+   * 墓守が撒いた塩：亡骸を囲む白い粒の輪（設計書 §40）。手で撒いたので輪は少し崩れ、粒の位置は亡骸ごとに決まる。
+   * 塩が効いている晩（起き上がりが遅れている間）ははっきり、効き終えたら薄く残る。
+   */
+  private drawSalt(c: Corpse, live: boolean): void {
+    const ctx = this.ctx, z = this.cam.zoom;
+    const a = live ? 0.95 : 0.4;
+    const N = 34;
+    for (let i = 0; i < N; i++) {
+      const h = Math.sin(c.id * 78.233 + i * 12.9898) * 43758.5453;
+      const u = h - Math.floor(h);
+      // 撒いた切れ目：輪の一か所（亡骸ごとの向き）は粒がまばら。
+      if (Math.abs(((i / N + c.id * 0.137) % 1) - 0.5) < 0.04 && u < 0.7) continue;
+      const t = (i / N) * Math.PI * 2 + (u - 0.5) * 0.25;
+      const rr = 15 + (u - 0.5) * 3;
+      const s = this.cam.toScreen(c.x + Math.cos(t) * rr * 1.1, c.y + Math.sin(t) * rr * 0.8, 0);
+      const sz = (i % 3 === 0 ? 2 : 1.4) * z;
+      ctx.fillStyle = `rgba(214,218,222,${a})`;
+      ctx.fillRect(Math.round(s.x - sz / 2), Math.round(s.y - sz / 2), sz, sz);
     }
   }
 
@@ -1708,7 +1754,7 @@ export class Renderer {
         }
         case 'chips': {
           // 斧・つるはし・鍬が打った所から飛ぶ木屑・石片・土くれ：打った人の方へ跳ね、放物線を描いて落ちる。
-          const col = f.color === 'wood' ? [176, 138, 92] : f.color === 'soil' ? [92, 74, 54] : [150, 146, 136];
+          const col = f.color === 'wood' ? [176, 138, 92] : f.color === 'soil' ? [92, 74, 54] : f.color === 'salt' ? [232, 228, 214] : [150, 146, 136];
           const base = f.angle ?? 0;
           for (let i = 0; i < 7; i++) {
             const h = Math.sin(i * 12.9898 + f.x * 0.37 + f.y * 0.11) * 43758.5453;
@@ -1848,11 +1894,15 @@ export class Renderer {
     const pw = ex.prompt ? Math.ceil(ctx.measureText(ex.prompt.text.replace(/^F：/, '')).width) + 26 * u : 0;
     ctx.textAlign = 'left';
     ctx.textBaseline = 'top';
-    for (const r of g.residents) {
-      if (g.flowing?.between || !r.alive || !r.sayText || r.inside != null) continue;
-      if (r.sayT < 0.25) continue;
-      const s = cam.toScreen(r.x, r.y, residentTopOf(r) + 6);
-      const lines = this.bubbleLines(r.sayText);
+    // 住民と、NPC の騎士（主を討ちに行く時の台詞。設計書 §40）。
+    const speakers: { x: number; y: number; z: number; text: string }[] = [];
+    if (!g.flowing?.between) {
+      for (const r of g.residents) if (r.alive && r.sayText && r.inside == null && r.sayT >= 0.25) speakers.push({ x: r.x, y: r.y, z: residentTopOf(r) + 6, text: r.sayText });
+      for (const n of g.npcs) if (!n.dead && !n.gone && n.sayText && (n.sayT ?? 0) >= 0.25) speakers.push({ x: n.x, y: n.y, z: KNIGHT_TOP, text: n.sayText });
+    }
+    for (const r of speakers) {
+      const s = cam.toScreen(r.x, r.y, r.z);
+      const lines = this.bubbleLines(r.text);
       let tw = 0;
       for (const l of lines) tw = Math.max(tw, Math.ceil(ctx.measureText(l).width));
       const w = tw + 10 * u, h = lines.length * BUBBLE_LH * u + (20 - BUBBLE_LH) * u;
@@ -1986,6 +2036,35 @@ export class Renderer {
       ctx.drawImage(c, ox, by + 5 * u + Math.round((ih - c.height * q) / 2), c.width * q, c.height * q);
       ox += c.width * q + 3 * u;
     }
+  }
+
+  /** 自分の集落で警鐘が鳴っていて、破れ目が画面の外なら、画面端に赤い矢印を出す（設計書 §40）。 */
+  private drawAlarmArrow(g: Game, ex: RenderExtras): void {
+    const a = g.watchAlarm.get(g.homeSid);
+    if (!a || g.body.dead) return;
+    const s = this.cam.toScreen(a.x, a.y, 0);
+    const W = this.canvas.width, H = this.canvas.height, u = this.up, m = 64 * u;
+    if (s.x > m && s.x < W - m && s.y > m && s.y < H - m) return;
+    // 画面下の帯に隠れないよう縁から離し、破れ目の向きを升目で塗った三角で指す。
+    const cx = W / 2, cy = H / 2, ang = Math.atan2(s.y - cy, s.x - cx);
+    const t = Math.min((W / 2 - m) / Math.abs(Math.cos(ang) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(ang) || 1e-6));
+    const px = cx + Math.cos(ang) * t, py = cy + Math.sin(ang) * t;
+    // 鐘の打つ拍子に合わせて明るさが脈打つ。
+    const hot = Math.sin(ex.time * 7) > 0;
+    const q = 2 * u, co = Math.cos(ang), sn = Math.sin(ang);
+    // 矢じり：先は尖り、後ろに切れ込みを入れて向きをはっきりさせる。
+    const inTri = (lx: number, ly: number) => lx <= 7 && lx >= -4 && Math.abs(ly) <= (7 - lx) * 0.5 && !(lx < 0 && Math.abs(ly) < -lx * 1.1);
+    const ctx = this.ctx;
+    for (let gy = -9; gy <= 9; gy++)
+      for (let gx = -9; gx <= 9; gx++) {
+        // 升目の中心を、矢印の向きの座標に戻して三角の中か見る。
+        const lx = gx * co + gy * sn, ly = -gx * sn + gy * co;
+        const inside = inTri(lx, ly);
+        const edge = !inside && (inTri(lx + 1, ly) || inTri(lx - 1, ly) || inTri(lx, ly + 1) || inTri(lx, ly - 1));
+        if (!inside && !edge) continue;
+        ctx.fillStyle = edge ? '#09080a' : hot ? '#f06a3c' : '#c03a26';
+        ctx.fillRect(Math.round(px + gx * q), Math.round(py + gy * q), q, q);
+      }
   }
 
   /** 世界の点が画面の外なら、画面端の矢印を描き、その位置と向きを返す（画面の中なら null）。 */
@@ -2141,6 +2220,8 @@ export class Renderer {
 /** 特別な場所の祭壇の主の見た目。 */
 /** 絵の足元から、いちばん上の描かれた点までの高さ（ドット）。絵ごとに一度だけ数える。 */
 const topCache = new WeakMap<HTMLCanvasElement, number>();
+/** 騎士の吹き出しを出す高さ（兜の上）。 */
+const KNIGHT_TOP = 34;
 /** 住民の頭の高さ。立ち姿の絵で測る（振り上げた道具でコマごとに跳ねないように）。 */
 function residentTopOf(r: Resident): number {
   return spriteTop(residentFigure(r.look, 0, 'idle', 0, r.infectedDay != null));

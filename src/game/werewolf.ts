@@ -267,7 +267,8 @@ export function onDawn(g: Game): void {
         // 主人公が決める集落：主人公が言い渡すまで、皆の目が主人公に向く。
         const h = Hero.heroOf(g);
         if (h && h.sid === s.id) h.stigmaUntil = Math.max(h.stigmaUntil ?? 0, g.clock.day + 2);
-        g.addLog(`皆が、${r.name}を追い出せと${Hero.heroCall(g)}に迫っている。`, 'bad');
+        // できごとには知られた朝に一度だけ。その後は、まわりの住民が口々に迫る（lineFor。設計書 §40）。
+        if (r.exposedDay === g.clock.day) g.addLog(`皆が、${r.name}を追い出せと${Hero.heroCall(g)}に迫っている。`, 'bad');
         continue;
       }
       banish(g, r, false);
@@ -472,6 +473,15 @@ export function lineFor(g: Game, r: Resident): string | null {
   const rng = new Rng((g.world.seed ^ r.id * 911) + Math.floor(g.clock.t / 20) + g.clock.day * 7);
   if (cursed(r) && rng.chance(0.35)) return CURSED_LINES[rng.int(0, CURSED_LINES.length - 1)];
   const s = r.sid >= 0 ? g.settlement(r.sid) : undefined;
+  // 正体が知られた者の裁きを主人公に委ねている間は、皆が口々に迫る（設計書 §40）。
+  if (s && s.id === g.homeSid && heroDecides(g) && rng.chance(0.7)) {
+    const wolf = g.rOf(s).find((o) => o !== r && o.id !== g.heroRid && cursed(o) && o.exposedDay != null);
+    if (wolf) {
+      const call = Hero.heroCall(g);
+      const lines = [`${wolf.name}を、柵の外へ出してくれ。`, `${call}、${wolf.name}のことを早く決めてくれ。`, `${wolf.name}を置いておく気か？　次は誰が裂かれる。`, `子どもを${wolf.name}に近づけたくない。`];
+      return lines[rng.int(0, lines.length - 1)];
+    }
+  }
   if (!s || !rng.chance(0.4)) return null;
   const out: string[] = [];
   for (const o of g.rOf(s)) {

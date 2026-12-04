@@ -63,6 +63,7 @@ export function keepVigil(g: Game): void {
       n--;
       const k = keepers[n % keepers.length];
       practice(g, k, 'rite', 60);
+      if (s.id === g.homeSid || g.detailed.has(s.id)) Funeral.saltFx(g, c);
     }
   }
 }

@@ -102,6 +102,12 @@ export function ashStele(g: Game, s: Settlement): Building | undefined {
 }
 
 /** 埋葬か火葬か（司祭の判断）。どちらもできなければ null。 */
+/** 亡骸に塩を撒いた瞬間：白い粒が散り、祈りの音がする（設計書 §40）。塩の輪は描画の側が c.kept を見て描く。 */
+export function saltFx(g: Game, c: Corpse): void {
+  for (let i = 0; i < 3; i++) g.addFx({ kind: 'chips', x: c.x, y: c.y, z: 6, life: 0.6, color: 'salt', angle: (i * Math.PI * 2) / 3 });
+  g.play('heal', c.x, c.y, 0.3);
+}
+
 export function riteKind(g: Game, s: Settlement, c: Corpse, priest: boolean): RiteKind | null {
   const wood = s.stock.wood >= BURN_WOOD;
   if (c.infected) return wood ? 'cremation' : null;

@@ -195,6 +195,40 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     expect(g.log.slice(before).some((e) => e.text.includes('群れ') || e.text.includes('ざわめ'))).toBe(false);
   });
 
+  /** 見張りの台詞の兆し（静かな夜・騒がしい夜で、地の文でない方）が出るまで、くじを進めて夕方を迎える。 */
+  function omenEvening(near: boolean): { g: Game; w: ReturnType<typeof addAdults>[number]; before: number } {
+    for (let i = 0; i < 300; i++) {
+      const g = newGame();
+      const s = g.home;
+      teleport(g, near ? s.x : s.x + 3000, near ? s.y + 40 : s.y);
+      const [w] = addAdults(g, s, 1);
+      w.job = 'watchman';
+      w.inside = null;
+      w.x = s.x + 10; w.y = s.y + 50;
+      for (const o of g.rOf(s)) if (o !== w && o.job === 'watchman') o.job = 'farmer';
+      g.weather = 'clear';
+      g.clock.day = midDay();
+      for (let k = 0; k < i; k++) g.rng.next();
+      w.sayText = null;
+      const before = g.log.length;
+      Undead.beginNight(g);
+      const said = w.sayText != null || g.log.slice(before).some((e) => e.text.includes('見張り'));
+      if (said) return { g, w, before };
+    }
+    throw new Error('見張りの台詞の兆しが出なかった');
+  }
+
+  test('夕方の見張りの兆しは、見張りの吹き出しで言う。そばで聞ける時はできごとに出さない（§40）', () => {
+    const { g, w, before } = omenEvening(true);
+    expect(w.sayText).toMatch(/夜/);
+    expect(g.log.slice(before).some((e) => e.text.includes('見張り'))).toBe(false);
+  });
+
+  test('主人公が遠くにいて聞けない時は、見張りの兆しをできごとに残す', () => {
+    const { g, w, before } = omenEvening(false);
+    expect(g.log.slice(before).some((e) => e.text.includes(`見張り${w.name}が言う。「`))).toBe(true);
+  });
+
   test('鐘の恵みのある集落でも、大群の夜は夕方の知らせを出さない', () => {
     const g = newGame();
     const s = g.home;

@@ -836,6 +836,9 @@ export interface FallRecord {
 
 /** NPC の騎士（聖堂で誓いを立てた住民の体）。設計書 §14・§29。 */
 export interface NpcKnight {
+  /** 頭の上の吹き出し（住民の sayText と同じ。設計書 §40）。 */
+  sayText?: string | null;
+  sayT?: number;
   id: number;
   name: string;
   /** 誓った集落。 */
