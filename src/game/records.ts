@@ -299,6 +299,8 @@ export function memoryLines(g: Game, s: Settlement | undefined, speaker?: Reside
     }
   }
   for (const d of g.deeds.slice(-30)) {
+    // 話し手自身がした事は、人ごとのようには語らない。
+    if (speaker && (d.byRid === speaker.id || d.hero?.rid === speaker.id)) continue;
     if (d.kind === 'buried' && d.sid === s.id) {
       const r = g.resident(d.rid ?? null);
       if (r) out.push(`${d.hero ? heroToYou(g, d.hero) : '誰か'}が${r.name}を担いで帰ってきてくれた。これで、あの人も眠れる。`);

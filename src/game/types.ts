@@ -259,6 +259,8 @@ export interface Deed {
   site?: number;
   /** した人（NPC の騎士・司祭の名。主人公なら無し）。 */
   by?: string;
+  /** した人の住民 ID（その人が自分のことを人ごとのように語らないため）。 */
+  byRid?: number;
   /** 主人公がした事なら、その時の主人公（住民の言葉で呼び方を分ける。§31）。 */
   hero?: DeedHero;
 }

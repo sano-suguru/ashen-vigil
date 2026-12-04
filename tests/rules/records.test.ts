@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Records from '../../src/game/records';
+import * as Miasma from '../../src/game/miasma';
 import * as Residents from '../../src/game/residents';
 import { resolveRaid } from '../../src/game/life';
 import { spawnWanderer } from '../../src/game/travel';
@@ -82,5 +83,18 @@ describe('流れ者の身の上', () => {
     for (let i = 0; i < 20 && !story; i++) story = Records.eventStory(g);
     expect(story).toBeTruthy();
     expect(story!.includes(camp.name) || g.residents.some((r) => story!.includes(r.name))).toBe(true);
+  });
+});
+
+describe('住民の一言', () => {
+  test('自分がした清めや骨の弔いを、人ごとのようには語らない（ほかの人は語る）', () => {
+    const g = newGame();
+    const [priest, other] = g.rOf(g.home).filter((r) => r.age >= 15 && r.id !== g.heroRid);
+    const site = g.world.sites.slice().sort((a, b) => Math.hypot(a.x - g.home.x, a.y - g.home.y) - Math.hypot(b.x - g.home.x, b.y - g.home.y))[0];
+    Miasma.cleanse(g, site, priest);
+    Miasma.boneLaid(g, site.id, `司祭${priest.name}`, priest.id);
+    const about = (l: string) => l.includes(priest.name);
+    expect(Records.memoryLines(g, g.home, other).some(about)).toBe(true);
+    expect(Records.memoryLines(g, g.home, priest).some(about)).toBe(false);
   });
 });
