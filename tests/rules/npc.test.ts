@@ -7,6 +7,7 @@ import * as Ex from '../../src/game/expedition';
 import * as Residents from '../../src/game/residents';
 import { findSpot } from '../../src/game/village';
 import * as Oath from '../../src/game/oath';
+import * as Life from '../../src/game/life';
 import { newGame, run, toDay, addAdults, noRaids, breakAltar, fencedOf, campOf, knightOf, jumpToDusk, teleport } from '../helpers/game';
 import { N_BLOCK } from '../../src/world/world';
 import { cellCenter, standCell } from '../../src/world/nav';
@@ -89,6 +90,27 @@ describe('騎士の傷の癒え方（§39）', () => {
     toDay(g);
     n.hp = 30;
     expect(run(g, 120, { until: () => n.hp > 30 + 0.3 * n.maxHp })).toBe(true);
+  });
+
+  test('数字で進める集落でも、司祭が騎士の体の傷を診る', () => {
+    const g = newGame();
+    const { s, n } = village(g);
+    g.detailed.delete(s.id);
+    if (!g.rOf(s).some((r) => r.job === 'priest' || r.job === 'herbalist')) g.rOf(s).find((r) => r.age >= 15 && r.job !== 'knight')!.job = 'priest';
+    n.hp = 20;
+    Life.abstractTick(g, s, 10);
+    expect(n.hp).toBeGreaterThan(20);
+  });
+
+  test('数字で進める集落では腹が減らないので、腹の記録が低いままでも騎士の傷は癒える', () => {
+    const g = newGame();
+    noRaids(g);
+    const { s, n } = village(g);
+    g.detailed.delete(s.id);
+    Npc.residentOf(g, n)!.satiety = 10;
+    n.hp = 40;
+    Npc.update(g, 10);
+    expect(n.hp).toBeGreaterThan(40);
   });
 });
 

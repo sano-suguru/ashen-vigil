@@ -539,11 +539,11 @@ function pickDayTask(g: Game, r: Resident): void {
       // 傷を診る：体力が 7 割を切った住民と騎士（騎士は体で測る。§39）。いちばん深い傷から。
       let best: { id: number; x: number; y: number; f: number } | null = null;
       for (const o of g.rOf(s)) {
-        if (o.id === r.id || o.job === 'knight' || o.hp >= 70 || o.inside != null || dist(o.x, o.y, s.x, s.y) >= RING_R + 40) continue;
+        if (o.id === r.id || o.id === g.heroRid || o.job === 'knight' || o.hp >= 70 || o.inside != null || dist(o.x, o.y, s.x, s.y) >= RING_R + 40) continue;
         if (!best || o.hp / 100 < best.f) best = { id: o.id, x: o.x, y: o.y, f: o.hp / 100 };
       }
       for (const n of g.npcs) {
-        if (n.sid !== s.id || n.rid == null || n.dead || n.gone || n.assault != null || n.hp >= n.maxHp * 0.7 || dist(n.x, n.y, s.x, s.y) >= RING_R + 40) continue;
+        if (n.sid !== s.id || n.rid == null || n.dead || n.gone || n.assault != null || n.duel != null || n.hp >= n.maxHp * 0.7 || dist(n.x, n.y, s.x, s.y) >= RING_R + 40) continue;
         if (!best || n.hp / n.maxHp < best.f) best = { id: n.rid, x: n.x, y: n.y, f: n.hp / n.maxHp };
       }
       if (best) {
@@ -1049,7 +1049,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (!o || !o.alive || o.inside != null) { r.task = null; return; }
       // 騎士は体（npc.ts）が動いているので、体の所へ行き、体の傷を診る（§39）。
       const kb = o.job === 'knight' ? g.npcs.find((n) => n.rid === o.id && !n.gone && !n.dead) : undefined;
-      if (o.job === 'knight' && !kb) { r.task = null; return; }
+      // 祭壇へ挑みに出た騎士は診ない（§39）。
+      // 柵の輪の外へ離れた騎士も、追わない。
+      if (o.job === 'knight' && (!kb || kb.assault != null || kb.duel != null || dist(kb.x, kb.y, home.x, home.y) >= RING_R + 40)) { r.task = null; return; }
       const ox = kb ? kb.x : o.x, oy = kb ? kb.y : o.y;
       if (t.phase === 0) {
         if (walkTo(g, r, ox, oy, dt, 10)) { t.phase = 1; t.t = 0; }

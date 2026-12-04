@@ -220,11 +220,12 @@ export function update(g: Game, dt: number): void {
   const wolf = r.curseDay != null;
   r.satiety = Math.max(0, r.satiety - dt * (100 / 600) * (inside && g.night ? 0.5 : 1) * cold * (wolf ? WOLF.eat : 1));
   if (r.satiety < 40) autoEat(g, r);
+  // 流れる間は腹を 30 で止める（30 なら癒える）。
   if (g.flowing) r.satiety = Math.max(r.satiety, 30);
   if (r.satiety <= 0) {
     k.hp -= dt * 0.035 * (k.maxHp / 100);
     if (k.hp <= 0) { k.hp = 0; diedOf(g, r, '飢え'); return; }
-  } else if (r.satiety > 30 && k.hp < k.maxHp && !k.dead) {
+  } else if (r.satiety >= 30 && k.hp < k.maxHp && !k.dead) {
     // 食べていれば、少しずつ傷が癒える。
     k.hp = Math.min(k.maxHp, k.hp + dt * k.maxHp * mendRate(g.clock.day, g.night, inside) * (wolf ? WOLF.heal : 1));
   }

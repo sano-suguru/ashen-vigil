@@ -348,7 +348,8 @@ const DEEP = 28;
 function mend(g: Game, n: NpcKnight, s: Settlement, dt: number): void {
   if (n.hp >= n.maxHp) return;
   const r = residentOf(g, n);
-  if (r && r.satiety <= 30) return;
+  // 腹は一人ずつ動かす集落でしか減らない（数字で進める集落と時が流れる間は減らないので、見ない）。
+  if (r && g.detailed.has(s.id) && !g.flowing && r.satiety <= 30) return;
   const ch = chapelOf(g, s);
   const resting = g.flowing != null || (n.hp < DEEP && !!ch && dist(n.x, n.y, ch.doorX, ch.doorY) < 50);
   const wolf = r?.curseDay != null ? Werewolf.WOLF.heal : 1;
