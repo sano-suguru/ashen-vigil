@@ -45,7 +45,7 @@ const BASE: Record<number, [number, number, number]> = {
   [G_GRASS]: [0.18, 0.06, 0],
   [G_FOREST]: [0.22, 0.05, 0],
   [G_SWAMP]: [0.35, 0.01, 0],
-  [G_FIELD]: [0.06, 0.03, 0],
+  [G_FIELD]: [0.14, 0.03, 0], // 捨てられて十年あまりの畑は、草むらに戻りかけている
   [G_GRAVE]: [0.1, 0.05, 0.08],
   [G_BATTLE]: [0.05, 0.06, 0.1],
   [G_RUIN]: [0, 0.08, 0.04],
