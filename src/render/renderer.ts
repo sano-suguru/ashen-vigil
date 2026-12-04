@@ -1632,7 +1632,7 @@ export class Renderer {
     const hold = r.slumberT != null ? undefined : Motion.holdOf(g, r);
     const af = r.slumberT == null && r.state === 'fight' ? Motion.attackFrame(r) : -1;
     const pose = r.slumberT != null ? 'down' : af >= 0 ? 'attack' : r.state === 'work' ? 'work' : r.moving ? 'walk' : 'idle';
-    const frame = pose === 'attack' ? af : pose === 'work' ? Motion.workFrame(r.anim) : Math.floor(r.anim);
+    const frame = pose === 'attack' ? af : pose === 'work' ? Motion.workFrameOf(r, hold) : Math.floor(r.anim);
     const st = this.facing.step(r, worldStep(r.heading), pose === 'walk', frame, ex.time);
     // 見張りの槍は、狙う相手の高さで突く向きを変える（低い敵へ斜め下・宙の鴉へ斜め上。§38）。
     const aim = pose === 'attack' && r.job === 'watchman' && !hold ? Motion.aimAt(g, r.x, r.y, r.heading, 40) : undefined;
@@ -2035,13 +2035,15 @@ export class Renderer {
         }
         case 'chips': {
           // 斧・つるはし・鍬が打った所から飛ぶ木屑・石片・土くれ：打った人の方へ跳ね、放物線を描いて落ちる。
-          const col = f.color === 'wood' ? [176, 138, 92] : f.color === 'soil' ? [92, 74, 54] : f.color === 'salt' ? [232, 228, 214] : f.color === 'straw' ? [214, 184, 104] : [150, 146, 136];
+          const col = f.color === 'wood' ? [176, 138, 92] : f.color === 'shaving' ? [214, 190, 146] : f.color === 'leaf' ? [118, 146, 76] : f.color === 'straw' ? [196, 170, 104] : f.color === 'soil' ? [92, 74, 54] : f.color === 'salt' ? [232, 228, 214] : [150, 146, 136];
           const base = f.angle ?? 0;
-          for (let i = 0; i < 7; i++) {
+          // 小刀の削り屑・摘んだ薬草の葉くず・刈った穂の藁くずは、少なく小さく、手元からこぼれるだけ。
+          const shaving = f.color === 'shaving' || f.color === 'leaf' || f.color === 'straw', many = shaving ? 3 : 7, reach = shaving ? 0.35 : 1;
+          for (let i = 0; i < many; i++) {
             const h = Math.sin(i * 12.9898 + f.x * 0.37 + f.y * 0.11) * 43758.5453;
             const u = h - Math.floor(h);
-            const a = base + (u - 0.5) * 2.2, sp = 7 + u * 9;
-            const up = 9 + ((i * 7) % 5) * 2.5;
+            const a = base + (u - 0.5) * 2.2, sp = (7 + u * 9) * reach;
+            const up = (9 + ((i * 7) % 5) * 2.5) * reach;
             const hz = f.z + up * p - 30 * p * p;
             if (hz < 0) continue;
             const q = cam.toScreen(f.x + Math.cos(a) * sp * p, f.y + Math.sin(a) * sp * p, hz);
@@ -2049,7 +2051,7 @@ export class Renderer {
             ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${p < 0.7 ? 1 : (1 - p) / 0.3})`;
             ctx.fillRect(q.x - sz / 2, q.y - sz / 2, sz, sz);
           }
-          if (f.color !== 'soil') {
+          if (shaving) { /* 閃きも土煙もない */ } else if (f.color !== 'soil') {
             // 打った所の小さな白い閃き（最初の一瞬）。
             if (p < 0.15) { const q = cam.toScreen(f.x, f.y, f.z); ctx.fillStyle = `rgba(250,240,220,${1 - p / 0.15})`; ctx.fillRect(q.x - z, q.y - z, 2 * z, 2 * z); }
           } else {

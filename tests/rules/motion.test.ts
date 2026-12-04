@@ -4,6 +4,7 @@ import type { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
 import * as Motion from '../../src/game/motion';
 import * as Watch from '../../src/game/watch';
+import * as Funeral from '../../src/game/funeral';
 import { addAdults, fencedOf, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
 
 function village(g: Game): Settlement {
@@ -119,6 +120,192 @@ describe('持ち替える物', () => {
   });
 });
 
+describe('矢を作る姿', () => {
+  test('狩人は戸口でしゃがみ、小刀で矢柄を削る。引き切るたびに削る音と削り屑。歩いて向かう間は持ち替えない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
+    r.job = 'hunter'; r.inside = null;
+    const b = g.bOf(s).find((o) => o.progress >= 1 && !o.broken)!;
+    s.stock.wood = 20; s.arrows = 0;
+    r.task = { kind: 'fletch', phase: 0, t: 0, targetId: b.id, x: b.doorX, y: b.doorY };
+    expect(Motion.holdOf(g, r)).toBeUndefined();
+    r.x = b.doorX; r.y = b.doorY + 2;
+    r.task.phase = 1;
+    expect(Motion.holdOf(g, r)).toBe('knife');
+    g.sfx.length = 0;
+    const shavings = new Set<object>();
+    for (let i = 0; i < 30 * 5; i++) {
+      g.update(1 / 30, null);
+      for (const f of g.fx) if (f.kind === 'chips' && f.color === 'shaving') shavings.add(f);
+      if (r.task?.kind !== 'fletch') break;
+    }
+    // 1.2 秒に一削り（r.anim が 1 秒に 2 進む）。
+    const cuts = g.sfx.filter((e) => e.name === 'whittle' && e.x === r.x && e.y === r.y).length;
+    expect(cuts).toBeGreaterThanOrEqual(3);
+    expect(cuts).toBeLessThanOrEqual(5);
+    expect(shavings.size).toBe(cuts);
+  });
+});
+
+describe('薬草を摘む姿', () => {
+  test('薬師のほかの者は、鍬・槌・弓を持たずに素手で摘み、引き抜くたびに小さな音と葉くず。薬師は鎌のまま', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    let best = -1, bd = 1e9;
+    g.world.props.forEach((p, i) => {
+      if (p.kind !== 'herb' || p.amount <= 0) return;
+      const d = Math.hypot(p.x - s.x, p.y - s.y);
+      if (d < bd) { bd = d; best = i; }
+    });
+    expect(best).toBeGreaterThanOrEqual(0);
+    const p = g.world.props[best];
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
+    r.inside = null;
+    r.x = p.x; r.y = p.y + 7;
+    const pick = () => { r.task = { kind: 'chop', phase: 1, t: 0, targetId: best, x: p.x, y: p.y + 6 }; };
+    for (const job of ['farmer', 'carpenter', 'hunter', 'watchman'] as const) {
+      r.job = job; pick();
+      expect(Motion.holdOf(g, r), job).toBe('pluck');
+    }
+    r.job = 'herbalist'; pick();
+    expect(Motion.holdOf(g, r)).toBeUndefined();
+    r.job = 'farmer'; pick();
+    g.sfx.length = 0;
+    const leaves = new Set<object>();
+    for (let i = 0; i < 30 * 3; i++) {
+      g.update(1 / 30, null);
+      for (const f of g.fx) if (f.kind === 'chips' && f.color === 'leaf') leaves.add(f);
+      if (r.task?.kind !== 'chop' || r.task.phase !== 1) break;
+    }
+    const pulls = g.sfx.filter((e) => e.name === 'pick_up' && e.x === p.x && e.y === p.y).length;
+    expect(pulls).toBeGreaterThanOrEqual(3);
+    expect(leaves.size).toBe(pulls);
+  });
+});
+
+describe('弔いの祈りの姿', () => {
+  test('手を合わせたまま静かにいる間が長く、ゆっくり頭を垂れて上げる（打つ拍子より遅い）', () => {
+    const n = [0, 0, 0, 0];
+    for (let t = 0; t < Motion.PRAY_CYCLE; t += 0.01) n[Motion.prayFrame(t)]++;
+    expect(n[0]).toBeGreaterThan(n[1] + n[2] + n[3]);
+    expect(n.every((v) => v > 0)).toBe(true);
+    expect([0.5, 2.4, 3.0, 3.8, 4.5].map(Motion.prayFrame)).toEqual([0, 1, 2, 3, 0]);
+  });
+
+  test('司祭のいない集落で弔う者は、務めの道具を持たずに手を合わせる。司祭は司祭の祈りの姿のまま', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const [r, o] = g.rOf(s).filter((x) => x.age >= 18);
+    r.inside = null;
+    const c = Funeral.addCorpse(g, o, false);
+    r.task = { kind: 'rite', phase: 0, t: 0, targetId: c.id, x: c.x, y: c.y };
+    r.job = 'farmer';
+    expect(Motion.holdOf(g, r), '歩いて向かう間').toBeUndefined();
+    r.task.phase = 1;
+    for (const job of ['farmer', 'gatherer', 'hunter', 'watchman', 'carpenter'] as const) {
+      r.job = job;
+      expect(Motion.holdOf(g, r), job).toBe('pray');
+    }
+    r.task.t = 3.0;
+    expect(Motion.workFrameOf(r, 'pray')).toBe(2);
+    r.job = 'priest';
+    expect(Motion.holdOf(g, r)).toBeUndefined();
+  });
+});
+
+describe('墓地・聖堂で祈る姿', () => {
+  test('祈りに行く墓守・祓い手は、着くまでは歩き、着いたら片膝をついて手を合わせる（立ち尽くさない）', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
+    r.inside = null;
+    for (const job of ['gravekeeper', 'exorcist'] as const) {
+      r.job = job;
+      r.x = s.x; r.y = s.y;
+      const to = { x: s.x + 24, y: s.y + 4 };
+      r.task = { kind: 'pray', phase: 0, t: 0, targetId: -1, x: to.x, y: to.y };
+      r.pathFor = '';
+      let walked = false, prayed = false;
+      for (let i = 0; i < 30 * 8 && r.task?.kind === 'pray'; i++) {
+        g.update(1 / 30, null);
+        if (r.task?.kind !== 'pray') break;
+        if (r.task.t === 0) { walked ||= r.moving; expect(Motion.holdOf(g, r)).toBeUndefined(); }
+        else {
+          expect(r.state, job).toBe('work');
+          expect(Motion.holdOf(g, r), job).toBe('pray');
+          prayed = true;
+        }
+      }
+      expect(walked, job).toBe(true);
+      expect(prayed, job).toBe(true);
+    }
+  });
+});
+
+describe('刈り入れの姿', () => {
+  test('実った畑では鍬を置いて穂を束ねて引き抜き、茎の音と藁くず。実る前は鍬で耕し、土の音と土くれ', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const b = g.bOf(s).find((o) => o.type === 'farm' && o.progress >= 1);
+    expect(b).toBeDefined();
+    const farm = b!;
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
+    r.job = 'farmer'; r.inside = null;
+    const work = (growth: number) => {
+      farm.growth = growth;
+      r.x = farm.x; r.y = farm.y;
+      r.task = { kind: 'farm', phase: 1, t: 0, targetId: farm.id, x: farm.x, y: farm.y };
+      const hold = Motion.holdOf(g, r);
+      g.sfx.length = 0;
+      const bits = new Set<string>();
+      for (let i = 0; i < 30 * 3; i++) {
+        g.update(1 / 30, null);
+        for (const f of g.fx) if (f.kind === 'chips' && f.color) bits.add(f.color);
+        if (r.task?.kind !== 'farm' || r.task.phase !== 1) break;
+      }
+      return { hold, sounds: new Set(g.sfx.filter((e) => e.x === r.x && e.y === r.y).map((e) => e.name)), bits };
+    };
+    const ripe = work(1);
+    expect(ripe.hold).toBe('reap');
+    expect(ripe.sounds.has('reap')).toBe(true);
+    expect(ripe.sounds.has('hoe')).toBe(false);
+    expect(ripe.bits.has('straw')).toBe(true);
+    const young = work(0.3);
+    expect(young.hold).toBeUndefined();
+    expect(young.sounds.has('hoe')).toBe(true);
+    expect(young.sounds.has('reap')).toBe(false);
+    expect(young.bits.has('soil')).toBe(true);
+  });
+});
+
+describe('畑で向く向き', () => {
+  test('畑仕事の間は、歩いてきた向きによらず、畝に沿って畑の真ん中の側を向く', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const farm = g.bOf(s).find((o) => o.type === 'farm' && o.progress >= 1)!;
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
+    r.job = 'farmer'; r.inside = null;
+    const ca = Math.cos(farm.rot), sa = Math.sin(farm.rot);
+    for (const [off, came] of [[-8, Math.PI / 2], [8, -Math.PI / 2], [-8, 0], [8, Math.PI]] as [number, number][]) {
+      farm.growth = 0.3;
+      r.x = farm.x + ca * off; r.y = farm.y + sa * off; r.heading = came;
+      r.task = { kind: 'farm', phase: 1, t: 0, targetId: farm.id, x: r.x, y: r.y };
+      g.update(1 / 30, null);
+      const hx = Math.cos(r.heading), hy = Math.sin(r.heading);
+      // 畝の向きにそろい（横へのずれがない）、畑の真ん中の側を向く。
+      expect(Math.abs(hx * sa - hy * ca), `${off}`).toBeLessThan(1e-6);
+      expect((hx * ca + hy * sa) * Math.sign(-off), `${off}`).toBeGreaterThan(0.99);
+    }
+  });
+});
+
 describe('攻撃の姿', () => {
   const at = (attackT: number, strikeT?: number) => ({ attackT, strikeT } as Resident);
   test('地面：溜め → 打つ → 当てた後に振り抜く → 戻る → 攻撃でない', () => {
@@ -135,6 +322,49 @@ describe('攻撃の姿', () => {
     expect([0.1, 0.3, 1].map((s) => Motion.attackFrame(at(0, s), 'bow'))).toEqual([2, 3, -1]);
     expect(Motion.attackFrame(at(0.2), 'stone')).toBe(0);
     expect([0.1, 0.3, 0.5, 1].map((s) => Motion.attackFrame(at(0, s), 'stone'))).toEqual([1, 2, 3, -1]);
+  });
+});
+
+describe('狩りの姿', () => {
+  test('弓を上げる → 引き絞って狙う → 放つ → 弓を下ろす。初めの一矢は放つ姿から始めない', () => {
+    expect([0.1, 0.9, 1.5, 2.1].map((t) => Motion.huntFrame({ t, n: 0 }))).toEqual([0, 0, 1, 1]);
+    expect([0.1, 0.4, 0.9, 1.5].map((t) => Motion.huntFrame({ t, n: 1 }))).toEqual([2, 3, 0, 1]);
+  });
+
+  test('狩人は獲物の前で姿を変えながら射る。放つたびに弦の音と矢が出て、放った後は弓を下ろすまでその場に立つ', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
+    r.job = 'hunter'; r.inside = null;
+    r.x = s.x + 30; r.y = s.y + 30;
+    const an = { id: g.id(), kind: 'deer' as const, x: r.x + 40, y: r.y, dir: 0 as const, heading: 0, hp: 999, vx: 0, vy: 0, state: 'idle' as const, t: 99, anim: 0, homeX: r.x + 40, homeY: r.y };
+    g.animals.push(an);
+    r.task = { kind: 'hunt', phase: 1, t: 0, n: 0, targetId: an.id, x: an.x, y: an.y };
+    g.sfx.length = 0;
+    const frames = new Set<number>();
+    const arrows = new Set<object>();
+    let shots = 0, stood = true;
+    for (let i = 0; i < 30 * 6; i++) {
+      const n0 = r.task?.n ?? 0;
+      g.update(1 / 30, null);
+      if (r.task?.kind !== 'hunt') break;
+      if (r.state === 'work') frames.add(Motion.workFrameOf(r));
+      for (const f of g.fx) if (f.kind === 'arrow') arrows.add(f);
+      if ((r.task.n ?? 0) > n0) {
+        shots++;
+        // 射た直後：獲物は逃げ出しても、狩人は放った姿のまま
+        g.update(1 / 30, null);
+        if (r.state !== 'work' || Motion.workFrameOf(r) !== 2) stood = false;
+        // 次の矢を見るため、獲物を元の所へ戻して立たせる
+        an.x = r.x + 40; an.y = r.y; an.state = 'idle'; an.t = 99; an.hp = 999;
+      }
+    }
+    expect(shots).toBeGreaterThanOrEqual(2);
+    expect([...frames].sort()).toEqual([0, 1, 2, 3]);
+    expect(g.sfx.filter((e) => e.name === 'bow' && e.x === r.x && e.y === r.y).length).toBe(shots);
+    expect([...arrows].filter((f) => (f as { x: number }).x === r.x).length).toBe(shots);
+    expect(stood).toBe(true);
   });
 });
 

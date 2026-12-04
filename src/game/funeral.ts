@@ -179,7 +179,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
   // 主人公が運んだ亡骸と騎士の弔いだけを年代記に残す。できごとには出さない（墓標と灰の碑で見える）。
   if (c.byBody || c.knight) g.addChronicle(`${where}${c.bones ? name : name + 'の亡骸'}を${kind === 'burial' ? '墓地に葬った' : '荼毘に付し、灰の碑に名を刻んだ'}。`, 'info');
   // 骨を弔えば、元の場所の穢れが減る（§20）。
-  if (c.bones) Miasma.boneLaid(g, c.site, c.byBody ? Hero.heroCall(g) : by ? by.name : s.name + 'の者');
+  if (c.bones) Miasma.boneLaid(g, c.site, c.byBody ? Hero.heroCall(g) : by ? by.name : s.name + 'の者', c.byBody ? undefined : by?.id);
   if (c.byBody && r) g.deeds.push({ kind: 'buried', day: g.clock.day, rid: r.id, sid: s.id, hero: Hero.stamp(g) });
   if (c.byBody) Hero.mark(g, 'carried');
   if (c.knight) missingLaidToRest(g, s);

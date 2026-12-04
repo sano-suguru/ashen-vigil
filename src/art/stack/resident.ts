@@ -64,6 +64,10 @@ export interface Rig {
   thrust?: boolean;
   /** 両手で持った石の真ん中（矢が尽きて落とす石。§36）。 */
   stone?: V3;
+  /** 摘み取った薬草の束（右手に握る）。 */
+  herb?: V3;
+  /** 刈り入れで抱えている穂の束（左手）。 */
+  sheaf?: V3;
 }
 
 function rigOf(l: Look, pose: ResPose, f: number): Rig {
@@ -85,6 +89,8 @@ export function wounded(l: Look, pose: string, g: Rig): Rig {
 function rigOf0(l: Look, pose: ResPose, f: number): Rig {
   if (l.risen) return rigRisen(l, pose, f);
   if (l.hold && l.age !== 'child') return rigHold(l, pose, f);
+  // 狩人の働く姿（狩り）は、振る道具の拍子ではなく、弓を引いて放つ 4 コマ（resgear.ts の rigHunter）。
+  if (pose === 'work' && l.job === 'hunter' && l.age === 'adult') return rigBase(l, pose, f);
   if (pose === 'work') {
     // 0 振り上げる途中（打った姿から振り上げた姿への半ば）・1 振り上げ切る・2 打つ・3 打った後の跳ね返り。
     const up = rigBase(l, 'work', 0), down = rigBase(l, 'work', 1);

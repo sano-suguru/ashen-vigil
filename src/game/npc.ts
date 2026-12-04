@@ -158,7 +158,7 @@ function resolveAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./type
   if (win) {
     n.hp = Math.max(20, n.hp - g.rng.range(20, 45));
     g.addFx({ kind: 'impact', x: n.x, y: n.y, z: 12, life: 0.3 });
-    Miasma.breakAltar(g, st, n.name);
+    Miasma.breakAltar(g, st, n.name, n.rid);
     if (r) g.note(r, `${st.name}の祭壇を砕いた。${escort.length ? `見張りの${escort.map((w) => w.name).join('と')}が共にいた。` : ''}`);
   } else lostAssault(g, n, s, st);
 }
@@ -208,7 +208,7 @@ export function watchAssault(g: Game): void {
     }
     practice(g, lead, 'fight', 200);
     if (win) {
-      Miasma.breakAltar(g, st, lead.name);
+      Miasma.breakAltar(g, st, lead.name, lead.id, true);
       g.note(lead, `見張りを率いて、${st.name}の祭壇を砕いた。`);
     } else if (g.rng.chance(LOSS_DEATH)) {
       Residents.die(g, lead, `見張りを率いて${st.name}の${lord}に挑み、斃れた`);
@@ -540,7 +540,7 @@ function duel(g: Game, n: NpcKnight, _s: Settlement, dt: number): boolean {
     if (n.breakT >= ALTAR_TIME) {
       n.duel = undefined;
       n.breakT = 0;
-      Miasma.breakAltar(g, st, n.name);
+      Miasma.breakAltar(g, st, n.name, n.rid);
       const r = residentOf(g, n);
       if (r) { practice(g, r, 'fight', 200); g.note(r, `${st.name}の祭壇を、共に戦った者と砕いた。`); }
       const h = Hero.heroOf(g);

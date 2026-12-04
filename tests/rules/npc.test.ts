@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Npc from '../../src/game/npc';
 import * as Miasma from '../../src/game/miasma';
+import * as Records from '../../src/game/records';
 import * as Ex from '../../src/game/expedition';
 import * as Residents from '../../src/game/residents';
 import { findSpot } from '../../src/game/village';
@@ -220,6 +221,12 @@ describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () 
     const before = g.deeds.filter((d) => d.kind === 'altar').length;
     for (let i = 0; i < 40 && g.deeds.filter((d) => d.kind === 'altar').length === before; i++) { s.watchAssaultDay = -99; Npc.watchAssault(g); }
     expect(g.deeds.filter((d) => d.kind === 'altar').length).toBeGreaterThan(before);
+    // 砕いたのは見張りとして残り、本人は自分のことを人ごとのようには語らない。
+    const deed = g.deeds.filter((d) => d.kind === 'altar').at(-1)!;
+    const by = g.resident(deed.byRid ?? null)!;
+    expect(by.job).toBe('watchman');
+    expect(deed.byWatch).toBe(true);
+    expect(Records.memoryLines(g, s, by).some((l) => l.includes(by.name))).toBe(false);
   });
 
   test('「戦う」が 60 に届かない見張りしかいなければ挑まない', () => {

@@ -1,0 +1,318 @@
+// 音楽（設計書 §35）。ほとんど鳴らない音楽：時刻だけで性格を変え、一節鳴らしたら長く黙る。
+// 旋律の楽器（ハープ・テナーリコーダー・チェロ）だけ CC0 の短い録音を使い（src/assets/music/LICENSE.md）、
+// 夕暮れの低いドローンは発振器で作る。夜の重いうねりは世界の層なので audio.ts の環境音の側にある。
+// 節回しのくじは音の側なので Math.random でよい（CLAUDE.md）。
+
+const SAMPLE_URLS = import.meta.glob('../assets/music/*.mp3', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
+
+type Ins = 'harp' | 'recorder' | 'cello';
+type Note = [number | null, number]; // [MIDI の音（null は休み）, 拍]
+
+export type MusicAction = 'dawnHarp' | 'dayPhrase' | 'duskPhrase' | 'nightFrag' | 'nightLow';
+export interface MusicEvent {
+  t: number; // その日の時刻（秒。夜明けが 0）
+  a: MusicAction;
+  done?: boolean;
+}
+
+/** 夕暮れの鐘（鐘つきが日没の 75 秒前に鳴らす。jobs.ts）。音楽の夕暮れはここから。 */
+export const DUSK_LEAD = 75;
+/** 鳴っている時刻より、これ以上遅れて気づいた出来事は鳴らさない（休んで時が飛んだ時など）。 */
+const LATE = 5;
+
+/**
+ * 一日の音楽の予定（設計書 §35「場面ごとの鳴り方」）。季節は 0 春・1 夏・2 秋・3 冬。
+ * 夜明けに鐘のあとハープの一節。昼は一節のあと 40〜80 秒黙り、2〜3 節（夏 3〜4・冬 1〜2）。日没の前 100 秒は鳴らさない。
+ * 夕暮れは鐘のあとに 2 節。夜は旋律を止め、ハープの欠片（6 割・冬 4 割）と低い弦の一音（1〜2 回・冬 2 回）。
+ */
+export function planDay(season: number, dl: number, nl: number, rnd: () => number = Math.random): MusicEvent[] {
+  const winter = season === 3;
+  const r = (a: number, b: number) => a + rnd() * (b - a);
+  const ev: MusicEvent[] = [{ t: 9, a: 'dawnHarp' }];
+  const nDay = season === 1 ? 3 + (rnd() < 0.5 ? 1 : 0) : winter ? 1 + (rnd() < 0.5 ? 1 : 0) : 2 + (rnd() < 0.5 ? 1 : 0);
+  let x = 40;
+  for (let i = 0; i < nDay; i++) {
+    const t = x + r(0, 15);
+    if (t > dl - 100) break;
+    ev.push({ t, a: 'dayPhrase' });
+    x = t + 22 + r(40, 80); // 一節（20 秒ほど）のあと 40〜80 秒黙る
+  }
+  ev.push({ t: dl - DUSK_LEAD + 9, a: 'duskPhrase' }, { t: dl - 32, a: 'duskPhrase' });
+  if (rnd() < (winter ? 0.4 : 0.6)) ev.push({ t: r(dl + 40, dl + nl - 40), a: 'nightFrag' });
+  const nLow = winter ? 2 : 1 + (rnd() < 0.5 ? 1 : 0);
+  const span = (nl - 60) / nLow;
+  for (let i = 0; i < nLow; i++) ev.push({ t: r(dl + 30 + i * span, dl + 30 + (i + 1) * span - 15), a: 'nightLow' });
+  return ev.sort((a, b) => a.t - b.t);
+}
+
+// ---- 旋律の材料（D ドリアン）
+const NI: Record<string, number> = { C: 0, D: 2, E: 4, F: 5, G: 7, A: 9, B: 11 };
+function midi(n: string): number {
+  const m = /^([A-G])(s?)(\d)$/.exec(n)!;
+  return 12 * (Number(m[3]) + 1) + NI[m[1]] + (m[2] ? 1 : 0);
+}
+const hz = (m: number) => 440 * 2 ** ((m - 69) / 12);
+const N = (s: string): Note[] => s.split(' ').map((x) => {
+  const [n, b] = x.split(':');
+  return [n === '-' ? null : midi(n), Number(b)];
+});
+// 一節＝問いの行（A で終わる）＋答えの行（D で終わる）。続けて同じ行は使わない。
+const ASK = [
+  N('A4:1.5 D5:1 C5:.5 A4:1 G4:1 A4:3'),
+  N('D5:1.5 E5:.5 D5:1 C5:1 A4:1.5 G4:.5 A4:3'),
+  N('A4:1 C5:1 D5:2 C5:.5 A4:.5 G4:1 A4:3'),
+  N('E5:1.5 D5:.5 C5:1 A4:1 C5:1 D5:.5 C5:.5 A4:3'),
+];
+const ANS = [
+  N('F4:1 G4:.5 A4:.5 C5:1.5 B4:.5 A4:1 G4:1 E4:1 D4:3'),
+  N('C5:1 A4:1 G4:1 F4:.5 E4:.5 D4:1 E4:1 D4:3'),
+  N('D4:1 E4:.5 F4:.5 G4:1 A4:2 G4:.5 F4:.5 E4:1 D4:3'),
+  N('G4:1.5 A4:.5 C5:1 B4:.5 A4:.5 G4:1 E4:1 F4:1 D4:3'),
+];
+const BEAT = 0.82;
+const CHORDS = [['D3', 'A3', 'D4', 'F4'], ['C3', 'G3', 'C4', 'E4'], ['D3', 'A3', 'D4', 'F4'], ['A2', 'E3', 'A3', 'C4']].map((c) => c.map(midi));
+// 夜の低い一音は、重いうねり（150Hz より下）の上に出るよう F3〜E4 に置く。
+const LOW = ['D4', 'A3', 'F3', 'E4', 'C4', 'G3'].map(midi);
+const AUTUMN_ROOTS = ['D3', 'C3', 'D3', 'A2'].map(midi);
+
+const pickOther = (n: number, last: number) => {
+  let i: number;
+  do i = Math.floor(Math.random() * n); while (n > 1 && i === last);
+  return i;
+};
+
+export interface MusicState {
+  /** 鳴らしてよいか（遊んでいる間だけ。題字・時が流れる間・一生の終わり・眠っている間は黙る）。 */
+  on: boolean;
+  paused: boolean;
+  day: number;
+  /** その日の時刻（秒。夜明けが 0）。 */
+  t: number;
+  dayLen: number;
+  nightLen: number;
+  season: number;
+}
+
+export class Music {
+  private readonly bus: GainNode; // 鳴らすかどうかのフェード
+  private readonly vol: GainNode; // 音楽の音量（設定）
+  private readonly wet: GainNode; // 残響へ送る口。音量の後ろに置き、消した音が残響だけ鳴り続けないようにする
+  private readonly duskDrone: GainNode;
+  private readonly buf: Record<Ins, Map<number, AudioBuffer>> = { harp: new Map(), recorder: new Map(), cello: new Map() };
+  private loaded = false;
+  private planDayNo = -1;
+  private events: MusicEvent[] = [];
+  private busyUntil = 0;
+  private lastAsk = -1;
+  private lastAns = -1;
+  private wasOn = false;
+  private readonly wetVol: GainNode;
+  private lastOn: boolean | null = null;
+  private lastDusk: boolean | null = null;
+
+  constructor(private readonly ctx: AudioContext, out: AudioNode, reverb: AudioNode, volume: number) {
+    this.vol = ctx.createGain();
+    this.vol.gain.value = volume;
+    this.vol.connect(out);
+    this.bus = ctx.createGain();
+    this.bus.gain.value = 0;
+    this.bus.connect(this.vol);
+    const wetVol = ctx.createGain();
+    this.wet = ctx.createGain();
+    this.wet.gain.value = 0;
+    this.wet.connect(wetVol);
+    wetVol.connect(reverb);
+    wetVol.gain.value = volume;
+    this.wetVol = wetVol;
+
+    // 夕暮れの低いドローン（D2・A2。少しずらした鋸歯をこもらせ、ゆっくり揺らす）。
+    this.duskDrone = ctx.createGain();
+    this.duskDrone.gain.value = 0;
+    const f = ctx.createBiquadFilter();
+    f.type = 'lowpass';
+    f.frequency.value = 520;
+    f.Q.value = 0.8;
+    f.connect(this.duskDrone);
+    this.duskDrone.connect(this.bus);
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.06;
+    const la = ctx.createGain();
+    la.gain.value = 180;
+    lfo.connect(la);
+    la.connect(f.frequency);
+    lfo.start();
+    for (const n of [midi('D2'), midi('A2')]) for (const dt of [-5, 5]) {
+      const o = ctx.createOscillator();
+      o.type = 'sawtooth';
+      o.frequency.value = hz(n);
+      o.detune.value = dt;
+      const og = ctx.createGain();
+      og.gain.value = 0.05;
+      o.connect(og);
+      og.connect(f);
+      o.start();
+    }
+    void this.load();
+  }
+
+  setVolume(v: number): void {
+    const t = this.ctx.currentTime;
+    this.vol.gain.setTargetAtTime(v, t, 0.05);
+    this.wetVol.gain.setTargetAtTime(v, t, 0.05);
+  }
+
+  private async load(): Promise<void> {
+    const jobs = Object.entries(SAMPLE_URLS).map(async ([path, url]) => {
+      const m = /\/(harp|recorder|cello)_([A-G]s?\d)\.mp3$/.exec(path);
+      if (!m) return;
+      const ab = await (await fetch(url)).arrayBuffer();
+      const b = await this.ctx.decodeAudioData(ab);
+      this.buf[m[1] as Ins].set(midi(m[2]), b);
+    });
+    try {
+      await Promise.all(jobs);
+      this.loaded = true;
+    } catch {
+      // 読み込めなければ旋律は鳴らさない（環境音と効果音はそのまま）。
+    }
+  }
+
+  update(s: MusicState): void {
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const on = s.on && !s.paused;
+    if (on !== this.lastOn) {
+      this.lastOn = on;
+      this.bus.gain.setTargetAtTime(on ? 1 : 0, now, on ? 1.5 : 0.4);
+      this.wet.gain.setTargetAtTime(on ? 1 : 0, now, on ? 1.5 : 0.4);
+    }
+    const dusk = s.t >= s.dayLen - DUSK_LEAD && s.t < s.dayLen;
+    if (dusk !== this.lastDusk) {
+      this.lastDusk = dusk;
+      // ドローンの出入りは 30 秒ほどかけてゆっくり。
+      this.duskDrone.gain.setTargetAtTime(dusk ? 0.3 : 0, now, 10);
+    }
+
+    if (s.day !== this.planDayNo) {
+      this.planDayNo = s.day;
+      this.events = planDay(s.season, s.dayLen, s.nightLen);
+      for (const e of this.events) e.done = e.t < s.t - 1;
+    }
+    if (!on) {
+      // 黙っている間に来た出来事は捨てる（戻った時にまとめて鳴らさない）。
+      for (const e of this.events) if (e.t <= s.t) e.done = true;
+      this.wasOn = false;
+      return;
+    }
+    if (!this.wasOn) {
+      this.wasOn = true;
+      for (const e of this.events) if (e.t <= s.t) e.done = true;
+      return;
+    }
+    if (!this.loaded) return;
+    for (const e of this.events) {
+      if (e.done || s.t < e.t) continue;
+      e.done = true;
+      // 遅れて気づいた出来事と、前の一節がまだ鳴っている間の出来事は鳴らさない（曲の途中で切り替えない）。
+      if (s.t - e.t > LATE || now < this.busyUntil) continue;
+      this.busyUntil = this.act(e.a, s.season, now + 0.1);
+    }
+  }
+
+  /** 出来事を鳴らし、鳴り終わる時刻を返す。 */
+  private act(a: MusicAction, season: number, t: number): number {
+    const winter = season === 3;
+    switch (a) {
+      case 'dawnHarp':
+        return this.tune('harp', t, 0.6, -0.2);
+      case 'dayPhrase':
+        if (winter || Math.random() < 0.5) return this.tune('harp', t, 0.55);
+        return this.withArp(t, 0.28, (x) => this.tune('recorder', x, 0.65), 3);
+      case 'duskPhrase': {
+        const e = this.withArp(t, 0.42, (x) => (winter ? this.tune('harp', x, 0.7) : this.tune('recorder', x, 0.75)), 6);
+        if (season === 2) {
+          let x = t;
+          for (const r of AUTUMN_ROOTS) { this.note('cello', x, r, BEAT * 5.5, 0.45, 0.25); x += BEAT * 6; }
+        }
+        return e;
+      }
+      case 'nightFrag': {
+        const q = ASK[Math.floor(Math.random() * ASK.length)].slice(0, 4).map(([m, b]): Note => [m, b * 1.4]);
+        return this.phrase('harp', t, q, 0.4, 0.3);
+      }
+      case 'nightLow':
+        this.note('cello', t, LOW[Math.floor(Math.random() * LOW.length)], BEAT * 4, 0.7, 0);
+        return t + BEAT * 4;
+    }
+  }
+
+  /** 旋律の前にハープの分散和音を lead 拍置き、旋律の終わりまで伴奏する。 */
+  private withArp(t: number, vel: number, melody: (start: number) => number, lead: number): number {
+    const e = melody(t + BEAT * lead);
+    this.arp(t, Math.ceil((e - t) / (BEAT * 6)), vel);
+    return e;
+  }
+
+  private tune(ins: Ins, t: number, vel: number, pan = 0): number {
+    this.lastAsk = pickOther(ASK.length, this.lastAsk);
+    this.lastAns = pickOther(ANS.length, this.lastAns);
+    const e = this.phrase(ins, t, ASK[this.lastAsk], vel, pan);
+    return this.phrase(ins, e + BEAT, ANS[this.lastAns], vel, pan);
+  }
+
+  private phrase(ins: Ins, t: number, ph: Note[], vel: number, pan = 0): number {
+    let x = t;
+    for (let i = 0; i < ph.length; i++) {
+      const [m, b] = ph[i];
+      const d = b * BEAT * (1 + (Math.random() - 0.5) * 0.08);
+      if (m !== null) this.note(ins, x, m, d * 0.97, vel * (i === 0 ? 1 : 0.85 + Math.random() * 0.15), pan);
+      x += d;
+    }
+    return x;
+  }
+
+  private arp(t: number, bars: number, vel: number): void {
+    let x = t;
+    for (let b = 0; b < bars; b++) {
+      const c = CHORDS[b % 4];
+      for (const i of [0, 1, 2, 3, 2, 1]) {
+        this.note('harp', x, c[i], BEAT * 1.2, vel * (i === 0 ? 1 : 0.7), -0.25);
+        x += BEAT;
+      }
+    }
+  }
+
+  /** 録音の一番近い音を、再生の速さで高さを合わせて鳴らす。 */
+  private note(ins: Ins, t: number, m: number, dur: number, vel: number, pan: number): void {
+    const set = this.buf[ins];
+    let best = -1, bd = 99;
+    for (const k of set.keys()) {
+      const d = Math.abs(k - m);
+      if (d < bd) { bd = d; best = k; }
+    }
+    if (best < 0) return;
+    const ctx = this.ctx;
+    const [gainK, att, wet, maxDur] = ins === 'harp' ? [0.9, 0.01, 0.4, 99] : ins === 'recorder' ? [0.75, 0.08, 0.45, 99] : [0.32, 0.15, 0.45, 5.5];
+    dur = Math.min(dur, maxDur);
+    const v = vel * gainK;
+    const s = ctx.createBufferSource();
+    s.buffer = set.get(best)!;
+    s.playbackRate.value = 2 ** ((m - best) / 12);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(v, t + att);
+    g.gain.setValueAtTime(v, t + Math.max(att, dur - 0.05));
+    g.gain.setTargetAtTime(0, t + dur, ins === 'harp' ? 0.9 : 0.25);
+    const p = ctx.createStereoPanner();
+    p.pan.value = pan;
+    s.connect(g);
+    g.connect(p);
+    p.connect(this.bus);
+    const w = ctx.createGain();
+    w.gain.value = wet;
+    p.connect(w);
+    w.connect(this.wet);
+    s.start(t);
+    s.stop(t + dur + 3);
+  }
+}

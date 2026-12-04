@@ -3,7 +3,7 @@
 import { Part, hsh, add, lerp3, type V3 } from './kit';
 import {
   SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
-  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET, ASH,
+  LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, HERB_L, STRAW, STRAW_D, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET, ASH,
 } from './resmats';
 import type { Ctx, Rig, ResPose } from './resident';
 import type { Look } from './resmats';
@@ -281,8 +281,8 @@ function rigElder(l: Look, pose: ResPose, f: number): Rig {
 
 /**
  * 狩人：弓は左手。ふだんは体の脇に縦に下げ、弓の背を外と前の間へ向ける（前へ向けると正面から一本の線、真横へ向けると先が脚に刺さる）。
- * 働く・攻撃の 1 は、左腕を前へ伸ばして弓を立て、右手で弦を胸まで引いて矢をつがえる（体は正面のまま。ドット絵と同じ）。
- * 働く 2：放った後、右手は胸の前。攻撃 2：放った右手が後ろへ抜ける。攻撃 3：両腕を下ろす。
+ * 引き絞る姿は、左腕を前へ伸ばして弓を立て、右手で弦を胸まで引く（体は正面のまま。ドット絵と同じ）。
+ * 働く（狩り。4 コマ）：弓を上げて矢をつがえる → 引き絞る → 放つ → 弓を下ろす。攻撃：引き絞る → 放った右手が後ろへ抜ける → 両腕を下ろす。
  */
 function rigHunter(l: Look, pose: ResPose, f: number): Rig {
   const r = rest(l);
@@ -295,9 +295,11 @@ function rigHunter(l: Look, pose: ResPose, f: number): Rig {
     case 'idle': r.bob = f ? 0.7 : 0; break;
     case 'walk': walk(r, l, f); break;
     case 'work':
-      aim();
-      if (f === 0) r.drawn = true;
-      else { r.handR = [-1.0, 2.3, 16.4]; r.elbowR = undefined; }
+      // 狩り：0 弓を上げて矢をつがえる → 1 引き絞って狙う → 2 放つ（右手が後ろへ抜ける） → 3 弓を下ろす。
+      if (f === 0) { r.handL = [3.0, 5.2, 16.4]; r.toolL = norm([0.4, 0.05, 1]); r.belly = [0.45, 1, 0]; r.handR = [0.2, 5.0, 16.6]; }
+      if (f === 1) { aim(); r.drawn = true; r.lean = -0.04; }
+      if (f === 2) { aim(); r.handR = [-2.7, -1.7, 18.0]; r.elbowR = [-4.6, 0.6, 16.4]; }
+      if (f === 3) { r.handL = [3.4, 4.0, 15.0]; r.toolL = norm([0.1, 0.2, 1]); r.belly = [0.5, 1, 0]; r.handR = [-4.0, 0.6, 13.6]; }
       break;
     case 'attack':
       if (f === 0) { aim(); r.drawn = true; }
@@ -1011,6 +1013,10 @@ export function holdGear(c: Ctx): void {
     case 'bow': quiver(c); bow(c); break;
     case 'stone': if (c.g.stone) heldStone(c, c.g.stone); break;
     case 'tend': break; // 手当ては素手
+    case 'knife': arrowShaft(c); knife(c); break;
+    case 'pluck': if (c.g.herb) herbTuft(c, c.g.herb); break;
+    case 'reap': if (c.g.herb) sheaf(c, c.g.herb, 0.8); if (c.g.sheaf) sheaf(c, c.g.sheaf, 1.2); break;
+    case 'pray': break; // 手を合わせる（素手）
   }
   if (c.l.job === 'hunter' && c.l.hold !== 'bow') quiver(c);
 }
@@ -1036,6 +1042,41 @@ function pickaxe(c: Ctx): void {
     m.cap(Part.ItemR, at(w0), at(w1), Math.max(0.6, rad), mid > 2.4 ? STEEL : IRON, true);
   }
   m.ell(Part.ItemR, top, 0.95, 0.95, 0.95, IRON_D); // 柄を受ける目
+}
+
+/** 削りかけの矢柄：左手に横たえた細い木の棒。手の後ろの端に矢羽根。 */
+function arrowShaft(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.toolL ?? [-1, 0, 0]), hd = g.handL;
+  m.cap(Part.ItemL, add(hd, scale(td, -1.6)), add(hd, scale(td, 6.2)), 0.36, STICK_W, true);
+  m.cap(Part.ItemL, add(hd, scale(td, -2.6)), add(hd, scale(td, -1.2)), 0.5, FEATHER);
+}
+
+/** 小刀：右手に握る短い柄と、矢柄へ当てる小さな刃。 */
+function knife(c: Ctx): void {
+  const { m, g } = c;
+  const td = norm(g.tool), hd = g.handR;
+  m.cap(Part.ItemR, add(hd, scale(td, -0.9)), add(hd, scale(td, 0.4)), 0.42, LEATHER_D, true);
+  m.cap(Part.ItemR, add(hd, scale(td, 0.5)), add(hd, scale(td, 1.9)), 0.36, STEEL, true);
+}
+
+/** 摘み取った薬草の束：手から上へ伸びる数本の葉と、下に垂れる根。 */
+function herbTuft(c: Ctx, p: V3): void {
+  const { m } = c;
+  for (const [dx, dy, h] of [[-0.5, 0, 2.0], [0.4, 0.3, 1.7], [0, -0.4, 2.3]] as [number, number, number][]) {
+    m.cap(Part.ItemR, p, add(p, [dx, dy, h]), 0.5, HERB_L, true);
+  }
+  m.cap(Part.ItemR, add(p, [0, 0, -1.0]), add(p, [0.2, 0.1, -2.0]), 0.36, ROPE_D, true);
+}
+
+/** 刈った穂の束：手から上へ伸びる麦わら色の茎と、先の重い穂（s は大きさ）。 */
+function sheaf(c: Ctx, p: V3, s: number): void {
+  const { m } = c;
+  for (const [dx, dy, h] of [[-0.6, 0.1, 2.6], [0.5, 0.3, 2.3], [0, -0.4, 2.9], [0.2, 0.5, 2.0]] as [number, number, number][]) {
+    const top = add(p, [dx * s, dy * s, h * s]);
+    m.cap(Part.ItemR, add(p, [0, 0, -0.8 * s]), top, 0.36, STRAW, true);
+    m.ell(Part.ItemR, add(top, [dx * 0.3, 0.2, 0.2]), 0.55, 0.55, 0.7, STRAW_D);
+  }
 }
 
 /** 両手で持った石（灰色の荒い塊）。 */
@@ -1071,6 +1112,39 @@ export function rigHold(l: Look, pose: ResPose, f: number): Rig {
       r.lean = 0.18; r.crouch = 0.6; r.stride = [1.2, -0.8];
     } else if (pose === 'walk') walk(r, l, f, false);
     else if (pose === 'idle') r.bob = f ? 0.7 : 0;
+    return r;
+  }
+  if (h === 'pray' && (pose === 'work' || pose === 'attack')) {
+    // 祈る（司祭のいない弔い）：片膝をつき、胸の前で手を合わせる。
+    // 0 手を合わせる → 1 頭を垂れていく → 2 深く頭を垂れる → 3 頭を上げていく。
+    r.crouch = 2.4; r.stride = [1.3, -1.5];
+    const bow = [0.25, 0.6, 0.95, 0.6][f];
+    r.stoop = bow; r.lean = bow * 0.14; r.bob = bow * 0.6;
+    const hz = 14.2 + dz - bow * 0.9;
+    r.handR = [-0.6, 3.6 + bow * 0.4, hz]; r.handL = [0.6, 3.6 + bow * 0.4, hz];
+    r.elbowR = [-3.4, 1.8, hz - 1.6]; r.elbowL = [3.4, 1.8, hz - 1.6];
+    return r;
+  }
+  if ((h === 'pluck' || h === 'reap') && (pose === 'work' || pose === 'attack')) {
+    // 薬草を摘む（素手）：深くしゃがんで前へかがみ、左手を膝に置く。
+    // 0 足元の草へ手を伸ばす → 1 根元をつかむ → 2 引き抜く（ここで音） → 3 抜いた束を手元へ寄せる。
+    r.crouch = 2.6; r.lean = 0.34; r.stride = [1.1, -0.9];
+    r.handL = [2.5, 3.8, 9.2 + dz];
+    r.handR = ([[-1.4, 5.2, 6.2], [-1.0, 5.8, 3.6], [-1.6, 4.6, 8.6], [-0.2, 3.4, 10.2]] as V3[])[f];
+    r.handR = add(r.handR, [0, 0, dz]);
+    if (f >= 2) r.herb = add(r.handR, [0, 0.2, 0.9]);
+    // 刈り入れは、左手に刈った穂の束を抱えたまま（膝の上）。
+    if (h === 'reap') r.sheaf = add(r.handL, [-0.4, 0.4, 0.6]);
+    return r;
+  }
+  if (h === 'knife' && (pose === 'work' || pose === 'attack')) {
+    // 矢を作る：しゃがんで前へかがみ、左手で矢柄を体の前に横たえて持ち、右手の小刀で手元から先へ削る。
+    // 0 刃を当てる → 1 押し当てる → 2 先まで引き切る（ここで削り屑） → 3 刃を浮かせて戻す。
+    r.crouch = 2.2; r.lean = 0.3; r.stride = [0.9, -0.7];
+    r.handL = [1.9, 4.6, 11.0 + dz]; r.toolL = norm([-1, 0.35, 0.12]); r.elbowL = [3.7, 2.0, 12.0 + dz];
+    const s = [1.4, 1.7, 4.6, 2.9][f], lift = [0.55, 0.35, 0.4, 1.3][f];
+    r.handR = add(add(r.handL, scale(r.toolL, s)), [0, 0.35, lift]);
+    r.tool = norm([-0.35, 0.45, -0.8]);
     return r;
   }
   if (pose === 'idle' || pose === 'walk' || pose === 'down') {

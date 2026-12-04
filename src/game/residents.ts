@@ -884,7 +884,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
       return;
     case 'pray':
       if (walkTo(g, r, t.x, t.y, dt)) {
-        r.state = 'idle';
+        // 着いたら、墓地・聖堂へ向かって片膝をつき、手を合わせて祈る（Motion.holdOf の 'pray'）。
+        r.state = 'work';
+        r.moving = false;
         r.dir = 3;
         r.heading = -Math.PI / 2;
         const prev = t.t;
@@ -922,11 +924,14 @@ function runTask(g: Game, r: Resident, dt: number): void {
         r.anim += dt * 3;
         faceToward(r, p.x, p.y);
         t.t += dt;
-        // 打つ瞬間（描く姿の「打つ」コマ）に、音と木屑・石片（薬草を摘む時は音だけ小さく）。
+        // 打つ瞬間（描く姿の「打つ」コマ）に、音と木屑・石片（薬草を摘む時は、小さな音と葉くず）。
         if (Motion.beatHit(r.anim - dt * 3, r.anim)) {
           const herb = p.kind === 'herb';
           g.play(herb ? 'pick_up' : t.kind === 'chop' ? 'chop' : 'mine', p.x, p.y, herb ? 0.25 : 0.5);
-          if (!herb) g.addFx({ kind: 'chips', x: p.x, y: p.y, z: t.kind === 'chop' ? 9 : 4, life: 0.55, color: t.kind === 'chop' ? 'wood' : 'stone', angle: Math.atan2(r.y - p.y, r.x - p.x) });
+          const back = Math.atan2(r.y - p.y, r.x - p.x);
+          // 薬草は、引き抜いた所から少しの葉くずと土がこぼれる。
+          if (herb) g.addFx({ kind: 'chips', x: p.x, y: p.y, z: 2, life: 0.4, color: 'leaf', angle: back });
+          else g.addFx({ kind: 'chips', x: p.x, y: p.y, z: t.kind === 'chop' ? 9 : 4, life: 0.55, color: t.kind === 'chop' ? 'wood' : 'stone', angle: back });
         }
         if (t.t >= 5.5) {
           p.amount--;
@@ -956,11 +961,21 @@ function runTask(g: Game, r: Resident, dt: number): void {
         r.state = 'work';
         r.moving = false;
         r.anim += dt * 2.5;
+        // 畝に沿って、畑の真ん中の側を向く（畝は畑の模型の横の向き。歩いてきた向きのまま鍬を振らない）。
+        const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
+        const side = (b.x - r.x) * ca + (b.y - r.y) * sa >= 0 ? 1 : -1;
+        faceToward(r, r.x + ca * side, r.y + sa * side);
         t.t += dt;
         // 鍬が土に入る瞬間（描く姿の「打つ」コマ）に、土を打つ鈍い音と土くれ。
+        // 実った畑では、穂を引き抜く瞬間に、茎のこすれる乾いた音と、こぼれる藁くず。
         if (Motion.beatHit(r.anim - dt * 2.5, r.anim)) {
-          g.play('hoe', r.x, r.y, 0.3);
-          g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 7, y: r.y + Math.sin(r.heading) * 7, z: 1, life: 0.45, color: 'soil', angle: r.heading + Math.PI });
+          if (b.growth! >= 1) {
+            g.play('reap', r.x, r.y, 0.3);
+            g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 4, y: r.y + Math.sin(r.heading) * 4, z: 3, life: 0.45, color: 'straw', angle: r.heading + Math.PI });
+          } else {
+            g.play('hoe', r.x, r.y, 0.3);
+            g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 7, y: r.y + Math.sin(r.heading) * 7, z: 1, life: 0.45, color: 'soil', angle: r.heading + Math.PI });
+          }
         }
         if (b.growth! >= 1) {
           if (t.t >= 6) {
@@ -989,6 +1004,13 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (t.phase === 2) { carryHome(g, r, dt); return; }
       const an = g.animals.find((a) => a.id === t.targetId);
       if (!an) { r.task = null; return; }
+      // 射た後は、放った手が抜けて弓を下ろすまで、その場に立つ（描く姿のため。Motion.huntFrame）。
+      if (t.phase === 1 && (t.n ?? 0) > 0 && t.t < Motion.HUNT_FOLLOW) {
+        r.state = 'work';
+        r.moving = false;
+        t.t += dt;
+        return;
+      }
       if (an.state === 'down') {
         // 倒れた獲物が木の幹や水際に掛かっていれば、そばの立てる所まで歩いて拾う（設計書 §31）。
         // 手の届くそばに立てる所がなければ、拾いに行けない。
@@ -1007,8 +1029,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
       }
       const d = dist(r.x, r.y, an.x, an.y);
       if (d > 70 || t.phase === 0) {
-        if (d <= 70) { t.phase = 1; t.t = 0; }
+        if (d <= 70) { t.phase = 1; t.t = 0; t.n = 0; }
         else {
+          t.phase = 0;
           walkTo(g, r, an.x, an.y, dt, 60);
           t.t += dt;
           if (t.t > 40) r.task = null;
@@ -1019,14 +1042,23 @@ function runTask(g: Game, r: Resident, dt: number): void {
       r.moving = false;
       faceToward(r, an.x, an.y);
       t.t += dt;
-      if (t.t >= 2.2) {
+      // 弓を上げる → 引き絞って狙う → 放つ（Motion.huntFrame）。放つ瞬間に弦の音と矢。
+      if (t.t >= Motion.HUNT_SHOT) {
         t.t = 0;
-        if (g.rng.chance(0.6)) {
+        t.n = (t.n ?? 0) + 1;
+        const hit = g.rng.chance(0.6);
+        // 外れた矢は、獲物の脇の少し向こうに落ちる（左右は射た数で振り分け、偶然を使わない）。
+        const a = Math.atan2(an.y - r.y, an.x - r.x), side = t.n % 2 ? 1 : -1;
+        const tx = hit ? an.x : an.x + Math.cos(a) * 12 + Math.cos(a + Math.PI / 2) * 9 * side;
+        const ty = hit ? an.y : an.y + Math.sin(a) * 12 + Math.sin(a + Math.PI / 2) * 9 * side;
+        g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 14, tx, ty, tz: hit ? 5 : 0, life: 0.12 + d / 420 });
+        g.play('bow', r.x, r.y, 0.35);
+        if (hit) {
           an.hp -= 40;
           g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 5, life: 0.5 });
           if (an.hp <= 0) { an.state = 'down'; an.t = 0; }
-          else { an.state = 'run'; an.t = 3; t.phase = 0; }
-        } else { an.state = 'run'; an.t = 2; t.phase = 0; }
+          else { an.state = 'run'; an.t = 3; }
+        } else { an.state = 'run'; an.t = 2; }
       }
       return;
     }
@@ -1063,6 +1095,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
       r.state = 'work';
       r.moving = false;
       r.anim += dt * 2;
+      // 小刀を引き切る瞬間（描く姿の「削る」コマ）に、木を削る小さな音と削り屑。
+      if (Motion.beatHit(r.anim - dt * 2, r.anim)) {
+        g.play('whittle', r.x, r.y, 0.22);
+        g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 3, y: r.y + Math.sin(r.heading) * 3, z: 8, life: 0.4, color: 'shaving', angle: r.heading - Math.PI / 2 });
+      }
       const prev = t.t;
       t.t += dt;
       if (Math.floor(prev / Watch.FLETCH_TIME) !== Math.floor(t.t / Watch.FLETCH_TIME)) {

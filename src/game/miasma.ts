@@ -129,8 +129,8 @@ export function onDawn(g: Game): void {
 
 // ---- 祭壇を砕く・浄化される・祭壇ができる ----
 
-/** 祭壇を砕いた（プレイヤーか NPC の騎士）。穢れが残れば「鎮まりかけ」。 */
-export function breakAltar(g: Game, s: Site, by: string | null): void {
+/** 祭壇を砕いた（プレイヤーか NPC の騎士か、見張りを率いた見張り＝watch）。穢れが残れば「鎮まりかけ」。 */
+export function breakAltar(g: Game, s: Site, by: string | null, byRid?: number, watch = false): void {
   const st = g.siteState[s.id];
   for (const u of g.undead) if (u.leash === s.id && u.deadT <= 0) u.burnT = Math.max(u.burnT, 0.01);
   st.calming = true;
@@ -140,10 +140,10 @@ export function breakAltar(g: Game, s: Site, by: string | null): void {
   g.play('bell_dawn', s.altarX, s.altarY);
   g.shake = Math.max(g.shake, 0.4);
   g.addFx({ kind: 'heal', x: s.altarX, y: s.altarY, z: 10, life: 2 });
-  g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by ?? undefined, hero: by ? undefined : Hero.stamp(g) });
+  g.deeds.push({ kind: 'altar', day: g.clock.day, site: s.id, by: by ?? undefined, byRid, byWatch: watch || undefined, hero: by ? undefined : Hero.stamp(g) });
   if (!by) Hero.mark(g, 'altar');
   const near = dist(s.x, s.y, g.body.x, g.body.y) < s.r + 400;
-  if (by) g.report(nearestLiving(g, s), `騎士${by}が、${s.name}の祭壇を砕いた。`, 'good', true);
+  if (by) g.report(nearestLiving(g, s), `${watch ? '見張りの' : '騎士'}${by}が、${s.name}の祭壇を砕いた。`, 'good', true);
   else g.addLog(`${s.name}の祭壇を砕いた。この地からは、もう死者は湧かない。`, 'good', true);
   g.markYear(2, `${s.name}の祭壇が砕かれた`);
   if (st.miasma < CLEAN_BELOW) { finishPurify(g, s); return; }
@@ -312,9 +312,9 @@ export function bonesOf(g: Game, s: Site): Remains[] {
 }
 
 /** 骨を弔った（司祭がその場で・主人公が運んで墓地で）。その場所の穢れが減る。 */
-export function boneLaid(g: Game, site: number | undefined, who: string): void {
+export function boneLaid(g: Game, site: number | undefined, who: string, byRid?: number): void {
   const s = site != null ? g.world.sites[site] : undefined;
-  g.deeds.push({ kind: 'bones', day: g.clock.day, site, by: who });
+  g.deeds.push({ kind: 'bones', day: g.clock.day, site, by: who, byRid });
   if (s) add(g, s, -BONE_SUB);
 }
 
@@ -323,13 +323,13 @@ export function buryBoneHere(g: Game, r: Remains, by: Resident | null): void {
   g.remains = g.remains.filter((o) => o !== r);
   const res = g.resident(r.rid);
   if (res) { res.rest = 'buried'; res.restDay = g.clock.day; }
-  boneLaid(g, r.site, by ? `司祭${by.name}` : '司祭');
+  boneLaid(g, r.site, by ? `司祭${by.name}` : '司祭', by?.id);
 }
 
 /** 司祭がその場で清める。 */
 export function cleanse(g: Game, s: Site, by: Resident | null): void {
   add(g, s, -CLEANSE_SUB);
-  g.deeds.push({ kind: 'cleanse', day: g.clock.day, site: s.id, by: by?.name });
+  g.deeds.push({ kind: 'cleanse', day: g.clock.day, site: s.id, by: by?.name, byRid: by?.id });
   if (by) g.note(by, `${s.name}へ出向いて清めた。`);
 }
 
