@@ -2,11 +2,14 @@
 import type { Game, Strike } from './game';
 import type { Resident, Task, TaskKind, Building, Resource, Settlement } from './types';
 import type { Job } from '../art/kinds';
-import { dist, angleDiff } from '../core/math';
-import { findPath, cellCenter, residentPassable, standCell, sameLand, wallBetween as wallBetween_ } from '../world/nav';
+import { dist as dist_, angleDiff } from '../core/math';
+import { findPath, cellCenter as cellCenter_, residentPassable, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
 /** 見張りが毎コマ近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
+// 重い繰り返し（木選び・夜明けの若木の確かめ）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
+const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_;
 const mendRate = mendRate_;
+const footprint = footprint_, ringR = ringR_;
 import * as Gate from './gate';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { chooseConstruction, repairCost } from './village';
@@ -17,8 +20,8 @@ import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, strikeWith } from './undead';
 import { RING_R, OLD_AGE_MIN, OLD_AGE_MAX } from './constants';
-import { footprint } from './footprint';
-import { ringLv, ringR, wallLv } from './ring';
+import { footprint as footprint_ } from './footprint';
+import { ringLv, ringR as ringR_, wallLv } from './ring';
 import * as Village from './village';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
 import * as Funeral from './funeral';
@@ -744,9 +747,9 @@ function gatherTask(g: Game, r: Resident): boolean {
   return true;
 }
 
-/** 立つ所のない木・岩（世界ごと、地面の版ごと。保存しない）。 */
+/** 立つ所のない木・岩（世界ごと、歩ける所の版ごと。保存しない）。立つ所は建物や柵（建てた・壊れた）でも変わるので、地面の版と歩ける所の版の両方で覚え直す（門の開け閉めでは変えない）。 */
 const noSpot = new WeakMap<object, Set<number>>();
-const noSpotVer = new WeakMap<object, number>();
+const noSpotVer = new WeakMap<object, string>();
 
 /** 木を切る・岩を割る時に、幹や岩の縁からどれだけ離れて立てるか（斧や鶴嘴が届く）。 */
 const GATHER_REACH = 12;
@@ -795,7 +798,7 @@ function salvageTask(g: Game, r: Resident): boolean {
   return true;
 }
 
-function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb', range = WORK_RANGE): number | null {
+export function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb', range = WORK_RANGE): number | null {
   const home = sOf(g, r)!;
   const taken = new Set(g.rOf(home).filter((o) => o !== r && (o.task?.kind === 'chop' || o.task?.kind === 'mine')).map((o) => o.task!.targetId));
   const { x: vx, y: vy } = home;
@@ -810,9 +813,10 @@ function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb', range
   });
   near.sort((a, b) => a.d - b.d);
   // 木と岩は、そばに立つ所があり、そこへ歩いて行ける物だけ（まわりを木に囲まれた木・木の輪の中の木は採れない）。
-  // 立つ所のない物は地面の版ごとに覚え、深い森で、囲まれた木を何度も調べ直さない。
+  // 立つ所のない物は、地面の版と歩ける所の版ごとに覚え、深い森で、囲まれた木を何度も調べ直さない。
   const w = g.world;
-  if (noSpotVer.get(w) !== w.baseVersion) { noSpotVer.set(w, w.baseVersion); noSpot.set(w, new Set()); }
+  const ver = `${w.baseVersion}:${w.navVersion}`;
+  if (noSpotVer.get(w) !== ver) { noSpotVer.set(w, ver); noSpot.set(w, new Set()); }
   const none = noSpot.get(w)!;
   for (const c of near) {
     if (kind === 'herb') return c.i;
@@ -2097,7 +2101,7 @@ export function lastDays(g: Game): void {
 
 /**
  * 切り株から木が生え直せないか（設計書 §31「住民も物をすり抜けない」）。幹は誰もすり抜けないので、
- * 建物（建てかけ・畑・壊れた物も）の上・生きている集落の柵の輪の内（広げている輪も）・人の立っている所には生やさない。
+ * 建物（建てかけ・畑・壊れた物も）の上・生きている集落の柵の輪の内（広げている輪も）・人や獣・騎士・屍者の立っている所には生やさない。
  */
 export function regrowBlocked(g: Game, x: number, y: number, r: number): boolean {
   if (regrowCovered(g, x, y, r)) return true;
@@ -2105,6 +2109,9 @@ export function regrowBlocked(g: Game, x: number, y: number, r: number): boolean
   if (near(g.body.x, g.body.y)) return true;
   for (const o of g.residents) if (o.alive && o.inside == null && near(o.x, o.y)) return true;
   for (const a of g.animals) if (near(a.x, a.y)) return true;
+  // 騎士と屍者も（屍者は塞がった升目から歩き出せず、閉じ込められる）。宙を行く屍者（亡霊・鴉）は幹に当たらない。
+  for (const n of g.npcs) if (!n.dead && !n.gone && near(n.x, n.y)) return true;
+  for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.kind !== 'wraith' && u.kind !== 'crow' && near(u.x, u.y)) return true;
   return false;
 }
 
