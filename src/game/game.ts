@@ -98,7 +98,6 @@ export interface SaveData {
   rng: number;
   nextId: number;
   props: number[];
-  /** 切り株から生え直した木：[物の番号, 育ち, 姿]。 */
   /** 生え直した木：[物の番号, 育ち, 姿, 片付けたか（1 なら建物や柵の輪に覆われて隠した若木）]。 */
   regrown: [number, number, number, number][];
   settlements: Settlement[];

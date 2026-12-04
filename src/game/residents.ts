@@ -659,7 +659,7 @@ function gatherTask(g: Game, r: Resident): boolean {
   return true;
 }
 
-/** 立つ所のない木・岩（世界ごと、歩ける所の版ごと。保存しない）。立つ所は建物・柵・門でも変わるので、地面の版と歩ける所の版の両方で覚え直す。 */
+/** 立つ所のない木・岩（世界ごと、歩ける所の版ごと。保存しない）。立つ所は建物や柵（建てた・壊れた）でも変わるので、地面の版と歩ける所の版の両方で覚え直す（門の開け閉めでは変えない）。 */
 const noSpot = new WeakMap<object, Set<number>>();
 const noSpotVer = new WeakMap<object, string>();
 
