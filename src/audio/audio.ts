@@ -417,7 +417,7 @@ export class AudioEngine {
 
   /**
    * 雨の輪（ステレオ、seconds 秒で継ぎ目なく巡る）。
-   *   柔らかい桃色ノイズの床（遠くの雨の面）＋細かい粒（高く短い、たくさん）＋近くの粒（低めで少し長い、まばら）。
+   *   柔らかい桃色ノイズの床（遠くの雨の面）＋細かい粒（高く短い、たくさん）＋近くの粒（低め、ごくまばらで控えめ）。
    *   粒の強さは「小さいものほど多い」偏りにし、左右で別々に落とす。
    */
   private makeRain(seconds: number): AudioBuffer {
@@ -439,7 +439,7 @@ export class AudioEngine {
         b3 = 0.8665 * b3 + w * 0.3104856;
         b4 = 0.55 * b4 + w * 0.5329522;
         b5 = -0.7616 * b5 - w * 0.016898;
-        tmp[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.03;
+        tmp[i] = (b0 + b1 + b2 + b3 + b4 + b5 + b6 + w * 0.5362) * 0.04;
         b6 = w * 0.115926;
       }
       const d = buf.getChannelData(ch);
@@ -457,20 +457,20 @@ export class AudioEngine {
         for (let j = 0; j < n; j++) {
           const tt = j / sr;
           const env = Math.exp(-tt / tau) * (j < atk ? j / atk : 1);
-          // 水の粒は鳴りながら少し上ずる。
+          // 近くの粒だけ、鳴りながらわずかに上ずる（強くするとピチャピチャと耳に付く）。
           ph += (2 * Math.PI * f0 * (1 + rise * (1 - Math.exp(-tt / tau)))) / sr;
           d[(at + j) % len] += amp * env * Math.sin(ph);
         }
       };
-      const fine = Math.floor(seconds * 1100);
+      const fine = Math.floor(seconds * 1600);
       for (let i = 0; i < fine; i++) {
         const u = Math.random();
-        drop(Math.exp(rand(Math.log(2400), Math.log(7000))), rand(0.0012, 0.0035), 0.2 * u * u * u, rand(0, 0.15));
+        drop(Math.exp(rand(Math.log(2400), Math.log(7000))), rand(0.0012, 0.0035), 0.16 * u * u * u, 0);
       }
-      const near = Math.floor(seconds * 22);
+      const near = Math.floor(seconds * 7);
       for (let i = 0; i < near; i++) {
         const u = Math.random();
-        drop(Math.exp(rand(Math.log(900), Math.log(3200))), rand(0.004, 0.011), (0.12 + 0.45 * u * u), rand(0.1, 0.45));
+        drop(Math.exp(rand(Math.log(900), Math.log(3200))), rand(0.002, 0.005), 0.04 + 0.14 * u * u, rand(0, 0.08));
       }
     }
     // 以前の帯で切った白色ノイズと同じくらいの強さにそろえる（設計書 §37「雨音の強さ」の釣り合いを崩さない）。
@@ -479,7 +479,7 @@ export class AudioEngine {
       const d = buf.getChannelData(ch);
       for (let i = 0; i < len; i++) sum += d[i] * d[i];
     }
-    const k = 0.42 / Math.sqrt(sum / (2 * len));
+    const k = 0.48 / Math.sqrt(sum / (2 * len));
     for (let ch = 0; ch < 2; ch++) {
       const d = buf.getChannelData(ch);
       for (let i = 0; i < len; i++) d[i] *= k;
