@@ -319,7 +319,6 @@ export function daily(g: Game): void {
   let pick = pool[0];
   for (let i = 0; i < pool.length; i++) { x -= w[i]; if (x <= 0) { pick = pool[i]; break; } }
   g.note(r, pick.text);
-  g.addLog(pick.text, 'info');
   if (pick.grow) practice(g, r, pick.grow[0], pick.grow[1]);
 }
 

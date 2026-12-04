@@ -69,7 +69,6 @@ function finishFarm(g: Game, b: Building | undefined, harvest: boolean): void {
     tally(s, 'harvest', amt);
     practice(g, r, 'farm', 60);
     g.addFx({ kind: 'text', x: b.x, y: b.y, z: 20, life: 1.4, text: `食料 +${amt}` });
-    g.report(s, `${r.name}が畑を刈り入れた。（食料 +${amt}）`, 'good');
     Hero.mark(g, 'harvest');
     first(g, r, 'harvest', '初めて、自分の手で畑を刈り入れた。');
     afterHarvest(g, b);
@@ -191,7 +190,7 @@ function finishBuild(g: Game, b: Building | undefined): void {
     if (s.stock.wood < c) return;
     s.stock.wood -= c;
     b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * WORK_TIME.build * m * 1.5);
-    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); g.report(s, `${r.name}が${BUILD_DEFS[b.type].name}を直した。`, 'good'); }
+    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); }
   }
   practice(g, r, 'build', 50);
   g.play('build', b.x, b.y, 0.5);
@@ -396,7 +395,6 @@ function finishBell(g: Game, s: Settlement | undefined): void {
   Keepsakes.rang(g, s);
   practice(g, r, 'talk', 30);
   g.play('bell_dusk');
-  g.addLog(`${r.name}が鐘を鳴らした。皆が戸口へ急ぐ。`, 'info');
 }
 
 // ---- 誓いを立てる・立て直す・解く（§29） ----

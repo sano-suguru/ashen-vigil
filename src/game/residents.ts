@@ -683,7 +683,6 @@ function cleanseTask(g: Game, r: Resident): boolean {
   r.cleanseDay = g.clock.day;
   const a = Math.atan2(s.y - site.y, s.x - site.x);
   setTask(g, r, 'cleanse', site.x + Math.cos(a) * site.r * 0.3, site.y + Math.sin(a) * site.r * 0.3, site.id);
-  g.report(s, `${s.id === g.homeSid ? '' : s.name + 'の'}司祭${r.name}が、${site.name}へ清めに出向いた。`, 'info');
   return true;
 }
 
@@ -964,7 +963,6 @@ function runTask(g: Game, r: Resident, dt: number): void {
             r.carrying = { res: 'food', amt: harvest };
             tally(home, 'harvest', harvest);
             Events.first(g, r, 'harvest', '初めて、自分の畑を刈り入れた。');
-            g.report(home, `${r.name}が畑を刈り入れた。（食料 +${harvest}）`, 'good');
             t.phase = 2;
             const st = storeFor(g, r);
             if (st) { t.targetId = st.id; t.x = st.doorX; t.y = st.doorY; } else r.task = null;
@@ -1126,7 +1124,6 @@ function runTask(g: Game, r: Resident, dt: number): void {
             b.broken = false;
             g.navDirty = true;
             Keepsakes.patched(b);
-            g.report(home, `${r.name}が${BUILD_DEFS[b.type].name}を直した。`, 'good');
           }
           r.task = null;
         }
@@ -2027,7 +2024,6 @@ function setJob(g: Game, s: Settlement, r: Resident, j: Job): void {
   r.look = { ...r.look, job: j };
   r.task = null;
   g.note(r, `${JOB_NAMES[j]}の務めを負った。`);
-  g.report(s, `${r.name}は${JOB_NAMES[j]}となった。`, 'info');
 }
 
 export function ageUp(g: Game): void {

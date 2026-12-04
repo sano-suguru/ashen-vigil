@@ -15,7 +15,6 @@ export function reveal(g: Game, id: string, quiet = false): boolean {
   g.loreSeen.push(id);
   if (!quiet) {
     g.toasts.push(`古い記録に「${rec.title}」が書き加えられた。（Tab で手帳）`);
-    g.addLog(`古い記録：${rec.title}`, 'info');
   }
   return true;
 }

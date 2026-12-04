@@ -665,7 +665,6 @@ export class Game {
   private onDusk(): void {
     this.duskDead = this.ownDead();
     this.play('bell_dusk');
-    this.addLog('日が沈む。門を閉ざし、灯りをともせ。', 'info');
     UndeadSys.beginNight(this);
     Jobs.keepVigil(this);
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
@@ -681,7 +680,7 @@ export class Game {
     const lost = UndeadSys.endNight(this);
     // 人狼は人へ戻り、その場に倒れて眠る（設計書 §28）。
     Werewolf.onDawn(this);
-    this.addLog(`夜が明けた。${this.clock.day}日目の朝。${lost}`, 'good', true);
+    this.addChronicle(`夜が明けた。${this.clock.day}日目の朝。${lost}`, 'good');
     // 自分の集落で、一夜に三人以上が死んだ：その年の名前の候補（§27）。
     const own = this.settlement(this.homeSid);
     const n = this.duskDead >= 0 ? this.ownDead() - this.duskDead : 0;

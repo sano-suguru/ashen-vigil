@@ -312,14 +312,10 @@ export function bonesOf(g: Game, s: Site): Remains[] {
 }
 
 /** 骨を弔った（司祭がその場で・主人公が運んで墓地で）。その場所の穢れが減る。 */
-export function boneLaid(g: Game, site: number | undefined, bone: Pick<Remains, 'rid' | 'town'>, who: string): void {
+export function boneLaid(g: Game, site: number | undefined, who: string): void {
   const s = site != null ? g.world.sites[site] : undefined;
-  const name = boneName(g, bone, s);
   g.deeds.push({ kind: 'bones', day: g.clock.day, site, by: who });
-  if (s) {
-    add(g, s, -BONE_SUB);
-    if (dist(s.x, s.y, g.body.x, g.body.y) < 900) g.addLog(`${who}が、${s.name}の${name.replace(/の骨$/, '')}を弔った。（穢れ ${Math.round(miasma(g, s))}）`, 'info');
-  }
+  if (s) add(g, s, -BONE_SUB);
 }
 
 /** 司祭がその場で骨を一つ弔う。 */
@@ -327,7 +323,7 @@ export function buryBoneHere(g: Game, r: Remains, by: Resident | null): void {
   g.remains = g.remains.filter((o) => o !== r);
   const res = g.resident(r.rid);
   if (res) { res.rest = 'buried'; res.restDay = g.clock.day; }
-  boneLaid(g, r.site, r, by ? `司祭${by.name}` : '司祭');
+  boneLaid(g, r.site, by ? `司祭${by.name}` : '司祭');
 }
 
 /** 司祭がその場で清める。 */
