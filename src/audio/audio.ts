@@ -18,6 +18,8 @@ export interface AmbientState {
   /** その日の時刻（秒。夜明けが 0）と昼の長さ。重いうねりの出入りに使う。 */
   dayT?: number;
   dayLen?: number;
+  /** 主人公の死・時が流れる間。重いうねりを止める。 */
+  calm?: boolean;
   threat: number; // 0..1
   indoors: boolean;
   paused: boolean;
@@ -123,6 +125,7 @@ export class AudioEngine {
   private sfxBus: GainNode | null = null;
   private ambBus: GainNode | null = null; // 一時停止フェード
   private ambMuffle: BiquadFilterNode | null = null; // 屋内のこもり
+  private musicWetMuffle: BiquadFilterNode | null = null; // 音楽の残響の送りも同じようにこもらせる
   private reverbIn: GainNode | null = null;
 
   private noiseBuf: AudioBuffer | null = null;
@@ -362,7 +365,11 @@ export class AudioEngine {
       o.start(t);
     }
 
-    this.musicEngine = new Music(ctx, this.ambMuffle, this.reverbIn, this.musicVolume);
+    this.musicWetMuffle = ctx.createBiquadFilter();
+    this.musicWetMuffle.type = 'lowpass';
+    this.musicWetMuffle.frequency.value = 18000;
+    this.musicWetMuffle.connect(this.reverbIn);
+    this.musicEngine = new Music(ctx, this.ambMuffle, this.musicWetMuffle, this.musicVolume);
   }
 
   /**
@@ -428,7 +435,9 @@ export class AudioEngine {
 
     // 一時停止／屋内。霧の日は音がこもる（設計書 §19）。
     this.ambBus.gain.setTargetAtTime(state.paused ? 0 : state.indoors ? 0.45 : 1, t, state.paused ? 0.12 : 0.6);
-    this.ambMuffle!.frequency.setTargetAtTime(state.indoors ? 550 : weather === 'fog' ? 2600 : weather === 'snow' ? 6000 : 18000, t, 0.8);
+    const muffle = state.indoors ? 550 : weather === 'fog' ? 2600 : weather === 'snow' ? 6000 : 18000;
+    this.ambMuffle!.frequency.setTargetAtTime(muffle, t, 0.8);
+    this.musicWetMuffle!.frequency.setTargetAtTime(muffle, t, 0.8);
     if (state.paused) return;
 
     // 突風のランダムウォーク
@@ -469,7 +478,7 @@ export class AudioEngine {
       const dl = state.dayLen, dt0 = state.dayT;
       const dusk = dl != null && dt0 != null ? dt0 >= dl - DUSK_LEAD && dt0 < dl : false;
       const deep = dl != null && dt0 != null ? dt0 >= dl : night > 0.7;
-      this.droneGain!.gain.setTargetAtTime(deep ? 0.25 : dusk ? 0.1 : 0, t, 10);
+      this.droneGain!.gain.setTargetAtTime(state.calm ? 0 : deep ? 0.25 : dusk ? 0.1 : 0, t, state.calm ? 1.5 : 10);
     }
 
     this.breathTimer -= dt;

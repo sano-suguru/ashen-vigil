@@ -134,7 +134,7 @@ ui.onVolume = (v) => {
 // 音楽の音量は環境音・効果音と分ける（設計書 §35）。
 try {
   const mv = localStorage.getItem('lychgate-music');
-  if (mv != null && Number.isFinite(Number(mv))) ui.musicVolume = Number(mv);
+  if (mv != null && Number.isFinite(Number(mv))) ui.musicVolume = clamp(Number(mv), 0, 1);
 } catch { /* なし */ }
 audio.setMusicVolume(ui.musicVolume);
 ui.onMusicVolume = (v) => {
@@ -457,8 +457,10 @@ function frame(dt: number): void {
     dayT: game.clock.t,
     dayLen: dayLen(game.clock.day),
     threat: threatNear(game, k.x, k.y),
-    indoors: !!game.resting || ui.mode === 'menu' || ui.mode === 'notebook',
+    indoors: !!game.resting || (ui.mode === 'menu' && ui.panel !== 'settings') || ui.mode === 'notebook',
     paused: document.hidden,
+    // 主人公の死と、時が流れる間は重いうねりを鳴らさない（§35。悲しみの場面に恐怖の音は混ぜない）。
+    calm: !!game.lifeOver || !!game.flowing,
   }, dt);
   // 音楽：遊んでいる間だけ、時刻に合わせて鳴らす（題字・時が流れる間・一生の終わり・眠っている間は黙る）。
   audio.updateMusic({

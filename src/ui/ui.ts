@@ -546,7 +546,11 @@ export class UI {
     this.onClose?.();
   }
 
+  /** 開いている頁（設定を開いている間は音をこもらせない。音量を確かめられるように）。 */
+  panel = '';
+
   private openPanel(cls: string): HTMLElement {
+    this.panel = cls;
     this.modal.innerHTML = '';
     this.modal.classList.add('open');
     this.opts = [];
