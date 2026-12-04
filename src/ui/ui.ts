@@ -447,7 +447,7 @@ export class UI {
     this.onClose?.();
   }
 
-  /** 開いている頁（設定を開いている間は音をこもらせない。音量を確かめられるように）。 */
+  /** 開いている頁（設定とクレジットを開いている間は音をこもらせない。音量を確かめられるように）。 */
   panel = '';
 
   private openPanel(cls: string): HTMLElement {
@@ -1033,6 +1033,7 @@ export class UI {
         note: '（初めての場面で教わる）',
         action: () => { this.tipsOn = !this.tipsOn; this.onTips?.(this.tipsOn); this.settings(g); },
       },
+      { label: 'クレジット', note: '（音楽の録音と文字）', action: () => this.credits(g) },
       {
         label: '新しい世界を始める',
         action: () => this.dialog('新しい世界', ['いまの世界は失われる。集落も、住民も、年代記も。', '本当に始めるか。'], [
@@ -1042,6 +1043,38 @@ export class UI {
       },
       { label: '戻る', action: () => this.menu(g) },
     ], -1));
+  }
+
+  /** クレジット：借りた録音と文字の作者とライセンス（設計書 §35。出どころの詳しいことは src/assets の LICENSE.md）。 */
+  private credits(g: Game): void {
+    this.mode = 'menu';
+    const p = this.openPanel('settings credits');
+    p.appendChild(el('h2', '', 'クレジット'));
+    const box = el('div', 'story parch');
+    // どの項目も同じ形：一行目に名前とライセンス（右寄せ）、二行目に中身か作者を短く。
+    const sections: [string, [string, string, string][]][] = [
+      ['音楽の録音', [
+        ['Versilian Studios Chamber Library', 'CC0', 'ハープ・リコーダー・オルガン'],
+        ['VSCO 2 Community Edition', 'CC0', 'チェロ・ヴィオラ'],
+      ]],
+      ['文字', [
+        ['JFドット東雲明朝14', 'パブリックドメイン', '東雲ビットマップフォント・自家製フォント工房'],
+        ['美咲明朝', '自由に利用可', 'Num Kadoma'],
+        ['Cinzel Decorative', 'SIL OFL 1.1', 'Natanael Gama'],
+      ]],
+    ];
+    for (const [head, rows] of sections) {
+      box.appendChild(el('h4', 'credit-head', head));
+      for (const [name, license, what] of rows) {
+        const r = el('div', 'credit');
+        const top = el('div', 'credit-top');
+        top.append(el('span', 'credit-name', name), el('span', 'credit-lic small', license));
+        r.append(top, el('div', 'small', what));
+        box.appendChild(r);
+      }
+    }
+    p.appendChild(box);
+    p.appendChild(this.optionList([{ label: '戻る', action: () => this.settings(g) }], 0));
   }
 
   howto(first: boolean, onStart?: () => void): void {
