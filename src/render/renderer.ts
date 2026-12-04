@@ -327,8 +327,6 @@ export class Renderer {
     if (hordeEvening(g) && dk > 0.01) dk = Math.min(1, dk + 0.08);
     this.frameDk = dk;
     this.frameLights = lightSources(g);
-    // 警鐘の破れ目に赤い火（見せるだけ。死霊を弱らせる灯りの規則には入れない。設計書 §40）。
-    if (g.watchAlarm.size) this.frameLights = [...this.frameLights, ...[...g.watchAlarm.values()].map((a) => ({ x: a.x, y: a.y, z: 10, r: 80, flicker: 1, warm: 1, power: 0, color: [1, 0.32, 0.18] as [number, number, number], fire: true, night: true }))];
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
 
@@ -411,7 +409,6 @@ export class Renderer {
     this.drawTextFx(g);
     this.drawBubbles(g, ex);
     this.drawMarks(g, ex);
-    this.drawAlarmArrow(g, ex);
     this.drawPrompt(ex);
     this.drawTracker(g, ex);
     this.drawFps(performance.now() - t0, realDt);
@@ -2252,35 +2249,6 @@ export class Renderer {
       ctx.drawImage(c, ox, by + 5 * u + Math.round((ih - c.height * q) / 2), c.width * q, c.height * q);
       ox += c.width * q + 3 * u;
     }
-  }
-
-  /** 自分の集落で警鐘が鳴っていて、破れ目が画面の外なら、画面端に赤い矢印を出す（設計書 §40）。 */
-  private drawAlarmArrow(g: Game, ex: RenderExtras): void {
-    const a = g.watchAlarm.get(g.homeSid);
-    if (!a || g.body.dead) return;
-    const s = this.cam.toScreen(a.x, a.y, 0);
-    const W = this.canvas.width, H = this.canvas.height, u = this.up, m = 64 * u;
-    if (s.x > m && s.x < W - m && s.y > m && s.y < H - m) return;
-    // 画面下の帯に隠れないよう縁から離し、破れ目の向きを升目で塗った三角で指す。
-    const cx = W / 2, cy = H / 2, ang = Math.atan2(s.y - cy, s.x - cx);
-    const t = Math.min((W / 2 - m) / Math.abs(Math.cos(ang) || 1e-6), (H / 2 - m) / Math.abs(Math.sin(ang) || 1e-6));
-    const px = cx + Math.cos(ang) * t, py = cy + Math.sin(ang) * t;
-    // 鐘の打つ拍子に合わせて明るさが脈打つ。
-    const hot = Math.sin(ex.time * 7) > 0;
-    const q = 2 * u, co = Math.cos(ang), sn = Math.sin(ang);
-    // 矢じり：先は尖り、後ろに切れ込みを入れて向きをはっきりさせる。
-    const inTri = (lx: number, ly: number) => lx <= 7 && lx >= -4 && Math.abs(ly) <= (7 - lx) * 0.5 && !(lx < 0 && Math.abs(ly) < -lx * 1.1);
-    const ctx = this.ctx;
-    for (let gy = -9; gy <= 9; gy++)
-      for (let gx = -9; gx <= 9; gx++) {
-        // 升目の中心を、矢印の向きの座標に戻して三角の中か見る。
-        const lx = gx * co + gy * sn, ly = -gx * sn + gy * co;
-        const inside = inTri(lx, ly);
-        const edge = !inside && (inTri(lx + 1, ly) || inTri(lx - 1, ly) || inTri(lx, ly + 1) || inTri(lx, ly - 1));
-        if (!inside && !edge) continue;
-        ctx.fillStyle = edge ? '#09080a' : hot ? '#f06a3c' : '#c03a26';
-        ctx.fillRect(Math.round(px + gx * q), Math.round(py + gy * q), q, q);
-      }
   }
 
   /** 世界の点が画面の外なら、画面端の矢印を描き、その位置と向きを返す（画面の中なら null）。 */
