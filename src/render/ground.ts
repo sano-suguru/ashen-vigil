@@ -77,8 +77,12 @@ function ashDrift(x: number, y: number, seed: number): number {
   return 0;
 }
 
-/** 畑の区画の大きさ（ゆがめた格子の一辺）。 */
-const PLOT = 150;
+/**
+ * 畑の区画の分け方。土地を大きな塊（SB 四方）に分け、塊ごとに区画の列を横に並べるか縦に並べるかを決める。
+ * 列の幅は ROW、列の中の区画の長さは列ごとに PLOT_MIN〜PLOT_MIN+PLOT_SPAN で、列ごとにずらす
+ * （同じ大きさの区画が碁盤の目に並ぶと、境の線が一直線に通って整いすぎて見えるため。境は T 字にぶつかる）。
+ */
+const SB = 520, ROW = 130, PLOT_MIN = 90, PLOT_SPAN = 150;
 /** 畑の跡のゆっくり変わる値（区画のゆがみ・崩れの大きなむらと畑の縁で薄れる量）を先に計算しておく間隔。 */
 const LOW_STEP = 4, LOW_N = CHUNK / LOW_STEP + 1;
 /** 1 ドットぶんの、畑の跡のゆっくり変わる値と、いま描いている区画の値（向きと幅。区画が変わった時だけ計算し直す）。 */
@@ -125,8 +129,18 @@ const BALK = 2;
 function fieldRidge(x: number, y: number, seed: number, lo: FieldLow): number {
   // 区画は、少しゆがめた格子で分ける（境が定規で引いたように真っ直ぐにならないように）。
   const wx = x + lo.ox, wy = y + lo.oy;
-  const pi = Math.floor(wx / PLOT), pj = Math.floor(wy / PLOT);
-  const edge = Math.min(wx - pi * PLOT, (pi + 1) * PLOT - wx, wy - pj * PLOT, (pj + 1) * PLOT - wy);
+  const si = Math.floor(wx / SB), sj = Math.floor(wy / SB);
+  const sbEdge = Math.min(wx - si * SB, (si + 1) * SB - wx, wy - sj * SB, (sj + 1) * SB - wy);
+  const vert = hash2(si, sj, seed + 144) < 0.5;
+  // 列に沿う向きを a、列を横切る向きを b とする。
+  const a = vert ? wy : wx, bb = vert ? wx : wy;
+  const row = Math.floor(bb / ROW);
+  const rk = row * 2 + (vert ? 1 : 0);
+  const len = PLOT_MIN + hash2(rk, si * 31 + sj, seed + 145) * PLOT_SPAN, shift = hash2(rk, si * 31 + sj, seed + 146) * len;
+  const col = Math.floor((a + shift) / len), start = col * len - shift;
+  const edge = Math.min(sbEdge, a - start, start + len - a, bb - row * ROW, (row + 1) * ROW - bb);
+  // 区画を見分ける番号（大きな塊・並べる向き・列・列の中の位置）。
+  const pi = ((col * 2 + (vert ? 1 : 0)) << 5) + (si & 31), pj = (row << 5) + (sj & 31);
   // 畦の幅もところどころで変わる（草と土が寄って、太い所と途切れかけた所がある）。
   if (edge < 4.5 && edge < 1.5 + valueNoise(x / 9, y / 9, seed + 143) * 3) return BALK;
   if (pi !== lo.pi || pj !== lo.pj) {
