@@ -14,6 +14,22 @@ if (logo && !logo.firstChild) logo.appendChild(makeLogo());
 let shown = 0;
 let first = true;
 
+// 閉じ終えた時（root を外した時）に満ちる。閉じた後に見せたい知らせ（古い保存を捨てた等）は、これを待つ。
+let markClosed: () => void = () => undefined;
+export const closed = new Promise<void>((r) => { markClosed = r; });
+function close(): void {
+  root?.remove();
+  markClosed();
+}
+
+// 起動の画面が残っている間は、キーとクリックを下の画面へ通さない（覆いの下で遊び方の画面を先へ進めないように）。
+// 下の画面（input.ts）より先に受けるため、捕まえる側（capture）で聞く。
+for (const type of ['keydown', 'mousedown', 'click', 'wheel'] as const) {
+  window.addEventListener(type, (e) => {
+    if (root?.isConnected) { e.stopImmediatePropagation(); if (type === 'keydown') e.preventDefault(); }
+  }, { capture: true });
+}
+
 /**
  * 語りの一行を、`delay` ms 後に出す。流れる行は、次の拍で一段上へ送られて薄くなり、三拍で消える。
  * `stay` の行は、出たまま残る（最後の一行と、続きからの一行）。
@@ -51,6 +67,8 @@ export function fail(): void {
 
 /** 語りを描いてもらう（次の段の重い作業の前に、一度画面に出す）。 */
 export function paint(): Promise<void> {
+  // 裏に回ったタブでは requestAnimationFrame が止まるので、描かずに次へ進む（世界を作るのを止めない）。
+  if (document.hidden) return new Promise((r) => setTimeout(r, 0));
   return new Promise((r) => requestAnimationFrame(() => setTimeout(r, 0)));
 }
 
@@ -69,7 +87,8 @@ function glide(from: HTMLElement, to: HTMLElement, scale: number): void {
  * 行き先があれば、題名と添え書きがそこへ動いて重なり、下地と地図と語りは薄れる。なければ全体が薄れる。
  */
 export function finish(at = 0, landing?: Landing): void {
-  if (!root) return;
+  // もう消した時（開発時の ?seed=N の dismiss）は、何もしない。
+  if (!root || !root.isConnected) return;
   const go = () => {
     progress(1);
     const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -79,7 +98,7 @@ export function finish(at = 0, landing?: Landing): void {
     const toSub = landing?.sub ?? null;
     if (still || !mark || !sub || !toLogo || !toSub) {
       root.classList.add('gone');
-      setTimeout(() => root.remove(), still ? 0 : 600);
+      setTimeout(close, still ? 0 : 600);
       return;
     }
     // 行き先の画面が開く動きの途中だと、位置がずれて測れるので、開き終えてから動かす。
@@ -93,6 +112,12 @@ export function finish(at = 0, landing?: Landing): void {
 function land(mark: HTMLElement, sub: HTMLElement, toLogo: HTMLElement, toSub: HTMLElement): void {
   if (!root) return;
   const el = root;
+  // 行き先が外されていたら（待つ間に画面が替わった）、動かさずに薄れて消える。
+  if (!toLogo.isConnected || !toSub.isConnected) {
+    el.classList.add('gone');
+    setTimeout(close, 600);
+    return;
+  }
   // 行き先の物は、こちらが重なり終えるまで隠しておく（二重に見えないように）。
   const hidden = [toLogo, toSub];
   for (const h of hidden) h.style.visibility = 'hidden';
@@ -104,13 +129,13 @@ function land(mark: HTMLElement, sub: HTMLElement, toLogo: HTMLElement, toSub: H
   glide(sub, toSub, fs(toSub) / fs(sub));
   setTimeout(() => {
     for (const h of hidden) h.style.visibility = '';
-    el.remove();
+    close();
   }, 900);
 }
 
 /** すぐ消す（開発時の ?seed=N。撮影の道具が待たずに写せるように）。 */
 export function dismiss(): void {
-  root?.remove();
+  close();
 }
 
 // 本体を読む。読めなければ（回線が切れたなど）、そう伝える。

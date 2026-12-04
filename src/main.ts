@@ -225,6 +225,12 @@ const SINK_HOLD = 1000;
  * 遅ければ出来た順にすぐ出す。返すのは、作った Game と、起動の画面を閉じてよい時刻。
  * 作る物と順は、一気に作る時と同じ（同じ種なら同じ世界）。
  */
+/** カメラが映す所。倒れている間は聖堂を映す（起動の画面で前もって焼く範囲も、これに合わせる）。 */
+function follow(g: Game): { x: number; y: number } {
+  const k = g.body, ch = g.chapel;
+  return k.dead && k.action !== 'down' && ch ? ch : k;
+}
+
 async function build(seed: number, resume: boolean, make: (world: World) => Game): Promise<{ game: Game; closeAt: number }> {
   const step = async (key: keyof typeof PROGRESS) => {
     Loading.progress(PROGRESS[key]);
@@ -257,6 +263,9 @@ async function build(seed: number, resume: boolean, make: (world: World) => Game
   await step('people');
   const g = make(world);
   renderer.setWorld(g);
+  const at = follow(g);
+  renderer.cam.x = at.x;
+  renderer.cam.y = at.y;
   // 地図は灰に沈み、主人公が始まる所の灯だけが残る。
   const sinkDelay = beat();
   map?.sink(g.body.x, g.body.y, sinkDelay);
@@ -301,7 +310,8 @@ async function boot(): Promise<void> {
     game.banner = { text: `${game.clock.day}日目`, sub: '鐘の音が、ふたたび一日を告げる。', t: 0 };
   } else {
     // 版の違う保存は捨てた（§29：開発中は古い保存との互換を持たない）。
-    if (loaded.discarded) ui.toast('世界の作りが変わったので、新しい世界から始める。');
+    // 知らせは起動の画面が閉じてから出す（覆いの下で時間が過ぎないように）。
+    if (loaded.discarded) void Loading.closed.then(() => ui.toast('世界の作りが変わったので、新しい世界から始める。'));
     ui.worldIntro = worldIntro(game);
     ui.howto(true, () => ui.birth(game, () => {
       started = true;
@@ -523,9 +533,7 @@ function frame(dt: number): void {
 
   // カメラ。倒れている間は聖堂を映す。
   const k = game.body;
-  const ch = game.chapel;
-  const fx = k.dead && k.action !== 'down' && ch ? ch.x : k.x;
-  const fy = k.dead && k.action !== 'down' && ch ? ch.y : k.y;
+  const { x: fx, y: fy } = follow(game);
   if (lapse) {
     // 早送りの間は、亡くなった人の集落を引きの絵で（寄せ具合も、ゆっくり引いていく）。
     const cam = renderer.cam;

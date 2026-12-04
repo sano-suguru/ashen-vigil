@@ -202,20 +202,37 @@ export class LoadMap {
       }
     if (!typed) return this.paintRoads(put, roads);
     // 記号：木と山。升目の格子からずらして置き、重なりは下（手前）の記号が上に来るよう、上の行から描く。
+    // 濃さは土地で決める（§15）：同じ土地に深く囲まれた所ほど密に、縁や川のそばは疎らに
+    // （道は後の層で現れるので、数えない。数えると道の層で木が並び替わって見える）。
+    const water = this.water;
+    const depth = (cx: number, cy: number, b: number) => {
+      let same = 0, open = false;
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++) {
+          if (!dx && !dy) continue;
+          const nx = cx + dx, ny = cy + dy;
+          if (nx < 0 || ny < 0 || nx >= FW || ny >= FH) continue;
+          const j = nx + ny * FW;
+          if (biomeAt(nx, ny) === b) same++;
+          if (water?.[j]) open = true;
+        }
+      return (same / 8) * (open ? 0.45 : 1);
+    };
     for (let cy = 0; cy < FH; cy++)
       for (let cx = 0; cx < FW; cx++) {
         const b = biomeAt(cx, cy);
-        if (this.water?.[cx + cy * FW]) continue;
+        if (water?.[cx + cy * FW] || (b !== B_FOREST && b !== B_HIGH)) continue;
+        const deep = depth(cx, cy, b);
         const h = hash2(cx, cy, 91), ox = cx * D + Math.floor(hash2(cx, cy, 92) * 3) - 1, oy = cy * D + Math.floor(hash2(cx, cy, 93) * 2) - 1;
         const tone = level(shade[cx + cy * FW]);
-        if (b === B_FOREST && h < 0.62) {
+        if (b === B_FOREST && h < 0.12 + 0.72 * deep) {
           // 木：丸い梢（上が明るい）と、幹の下の影。
           const leaf = mul(BIOME[B_FOREST], tone * 1.3), lit = mul(BIOME[B_FOREST], tone * 1.65), dark = mul(BIOME[B_FOREST], 0.5);
           put(ox + 1, oy, lit);
           put(ox, oy + 1, leaf); put(ox + 1, oy + 1, lit); put(ox + 2, oy + 1, leaf);
           put(ox, oy + 2, dark); put(ox + 1, oy + 2, leaf); put(ox + 2, oy + 2, dark);
           put(ox + 1, oy + 3, dark);
-        } else if (b === B_HIGH && h < 0.34) {
+        } else if (b === B_HIGH && h < 0.06 + 0.4 * deep) {
           // 山：北西の面は明るく、南東の面は暗い。
           const lit = mul(BIOME[B_HIGH], tone * 1.4), dark = mul(BIOME[B_HIGH], 0.58);
           put(ox + 2, oy, lit);
