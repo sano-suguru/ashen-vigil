@@ -222,6 +222,8 @@ if (view === 'stack') {
   for (let f = 0; f < 4; f++) extra.push(['work', f, { label: 'knife', hold: 'knife' }]);
   // 薬草を素手で摘む（薬師のほかの者）。
   for (let f = 0; f < 4; f++) extra.push(['work', f, { label: 'pluck', hold: 'pluck' }]);
+  // 片膝をついて手を合わせて祈る（司祭のいない弔い）。
+  for (let f = 0; f < 4; f++) extra.push(['work', f, { label: 'pray', hold: 'pray' }]);
   extra.push(['idle', 0, { label: 'stand' }]);
   extra.push(['idle', 0, { label: 'hurt', mark: { hurt: true } }]);
   for (let f = 0; f < 4; f++) extra.push(['walk', f, { label: 'hurt', mark: { hurt: true } }]);

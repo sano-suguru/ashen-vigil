@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Resident } from './types';
 
 /** 手にする物（描く時に、務めの道具の代わりに持たせる。art の Hold と同じ）。 */
-export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife' | 'pluck';
+export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife' | 'pluck' | 'pray';
 
 /** 働く拍子ひとつの長さ（r.anim の単位。木を切る・石を割る時は r.anim が 1 秒に 3 進むので、0.8 秒に一振り）。 */
 export const BEAT = 2.4;
@@ -39,9 +39,23 @@ export function huntFrame(t: { t: number; n?: number }): number {
   return s < 1.1 ? 0 : 1;
 }
 
-/** 働く姿のコマ（狩りは矢を放つ拍子、ほかは打つ拍子）。 */
-export function workFrameOf(r: Resident): number {
-  return r.task?.kind === 'hunt' ? huntFrame(r.task) : workFrame(r.anim);
+/** 祈る姿の一巡りの秒数。 */
+export const PRAY_CYCLE = 4;
+
+/**
+ * 祈る姿のコマ（0 手を合わせる・1 頭を垂れていく・2 深く頭を垂れる・3 頭を上げていく）。打つ拍子より遅く、
+ * 手を合わせたまま静かにいる間を長くとる。t は祈り始めてからの秒数。
+ */
+export function prayFrame(t: number): number {
+  const p = ((t % PRAY_CYCLE) + PRAY_CYCLE) % PRAY_CYCLE;
+  return p < 2.2 ? 0 : p < 2.6 ? 1 : p < 3.5 ? 2 : 3;
+}
+
+/** 働く姿のコマ（狩りは矢を放つ拍子、祈りはゆっくりの拍子、ほかは打つ拍子）。hold は手にする物（holdOf）。 */
+export function workFrameOf(r: Resident, hold?: Hold): number {
+  if (r.task?.kind === 'hunt') return huntFrame(r.task);
+  if (hold === 'pray' && r.task) return prayFrame(r.task.t);
+  return workFrame(r.anim);
 }
 
 /** 地面での一突き・一振り：溜めの秒数と、当たるまでの秒数（residents.ts の夜番・見張りの攻撃）。 */
@@ -70,7 +84,7 @@ export function attackFrame(r: Resident, hold?: Hold): number {
 
 /**
  * 手にする物。見張り台・石壁の上（登り切った所）では弓、矢が尽きたら石。木を切る間は斧、石を割る・瓦礫から拾う間はつるはし、
- * 建てる間は槌（どの務めでも）、薬草を摘む間は素手（薬師は鎌のまま）、矢を作る間は小刀と矢柄。運んで帰る途中は、務めの道具に戻す。子どもは持ち替えない。
+ * 建てる間は槌（どの務めでも）、司祭のいない弔いでは手を合わせ、薬草を摘む間は素手（薬師は鎌のまま）、矢を作る間は小刀と矢柄。運んで帰る途中は、務めの道具に戻す。子どもは持ち替えない。
  */
 export function holdOf(g: Game, r: Resident): Hold | undefined {
   if (r.age < 15) return undefined;
@@ -91,6 +105,8 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
   if (t.kind === 'build') return 'hammer';
   // 手当て：相手のそばで、両手をかざす（§40）。
   if (t.kind === 'heal' && t.phase === 1) return 'tend';
+  // 司祭のいない集落で弔う者は、亡骸の前に片膝をつき、手を合わせて祈る（司祭は司祭の祈りの姿のまま）。
+  if (t.kind === 'rite' && t.phase === 1 && r.job !== 'priest') return 'pray';
   // 矢を作る：しゃがんで、左手の矢柄を右手の小刀で削る。
   if (t.kind === 'fletch' && t.phase === 1) return 'knife';
   return undefined;

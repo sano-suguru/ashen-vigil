@@ -1015,6 +1015,7 @@ export function holdGear(c: Ctx): void {
     case 'tend': break; // 手当ては素手
     case 'knife': arrowShaft(c); knife(c); break;
     case 'pluck': if (c.g.herb) herbTuft(c, c.g.herb); break;
+    case 'pray': break; // 手を合わせる（素手）
   }
   if (c.l.job === 'hunter' && c.l.hold !== 'bow') quiver(c);
 }
@@ -1100,6 +1101,17 @@ export function rigHold(l: Look, pose: ResPose, f: number): Rig {
       r.lean = 0.18; r.crouch = 0.6; r.stride = [1.2, -0.8];
     } else if (pose === 'walk') walk(r, l, f, false);
     else if (pose === 'idle') r.bob = f ? 0.7 : 0;
+    return r;
+  }
+  if (h === 'pray' && (pose === 'work' || pose === 'attack')) {
+    // 祈る（司祭のいない弔い）：片膝をつき、胸の前で手を合わせる。
+    // 0 手を合わせる → 1 頭を垂れていく → 2 深く頭を垂れる → 3 頭を上げていく。
+    r.crouch = 2.4; r.stride = [1.3, -1.5];
+    const bow = [0.25, 0.6, 0.95, 0.6][f];
+    r.stoop = bow; r.lean = bow * 0.14; r.bob = bow * 0.6;
+    const hz = 14.2 + dz - bow * 0.9;
+    r.handR = [-0.6, 3.6 + bow * 0.4, hz]; r.handL = [0.6, 3.6 + bow * 0.4, hz];
+    r.elbowR = [-3.4, 1.8, hz - 1.6]; r.elbowL = [3.4, 1.8, hz - 1.6];
     return r;
   }
   if (h === 'pluck' && (pose === 'work' || pose === 'attack')) {

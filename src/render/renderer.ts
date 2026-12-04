@@ -1432,7 +1432,7 @@ export class Renderer {
     const hold = r.slumberT != null ? undefined : Motion.holdOf(g, r);
     const af = r.slumberT == null && r.state === 'fight' ? Motion.attackFrame(r) : -1;
     const pose = r.slumberT != null ? 'down' : af >= 0 ? 'attack' : r.state === 'work' ? 'work' : r.moving ? 'walk' : 'idle';
-    const frame = pose === 'attack' ? af : pose === 'work' ? Motion.workFrameOf(r) : Math.floor(r.anim);
+    const frame = pose === 'attack' ? af : pose === 'work' ? Motion.workFrameOf(r, hold) : Math.floor(r.anim);
     const st = this.facing.step(r, worldStep(r.heading), pose === 'walk', frame, ex.time);
     // 見張りの槍は、狙う相手の高さで突く向きを変える（低い敵へ斜め下・宙の鴉へ斜め上。§38）。
     const aim = pose === 'attack' && r.job === 'watchman' && !hold ? Motion.aimAt(g, r.x, r.y, r.heading, 40) : undefined;
