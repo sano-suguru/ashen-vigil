@@ -955,6 +955,10 @@ function runTask(g: Game, r: Resident, dt: number): void {
         r.state = 'work';
         r.moving = false;
         r.anim += dt * 2.5;
+        // 畝に沿って、畑の真ん中の側を向く（畝は畑の模型の横の向き。歩いてきた向きのまま鍬を振らない）。
+        const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
+        const side = (b.x - r.x) * ca + (b.y - r.y) * sa >= 0 ? 1 : -1;
+        faceToward(r, r.x + ca * side, r.y + sa * side);
         t.t += dt;
         // 鍬が土に入る瞬間（描く姿の「打つ」コマ）に、土を打つ鈍い音と土くれ。
         // 実った畑では、穂を引き抜く瞬間に、茎のこすれる乾いた音と、こぼれる藁くず。
