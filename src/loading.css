@@ -57,7 +57,7 @@ html, body { margin: 0; height: 100%; background: #0c0d0f; overflow: hidden; }
   height: calc(var(--ls) * 16px * 3); margin-top: calc(var(--lu) * 28);
   white-space: nowrap;
 }
-.loading-line { color: #d8ceb8; animation: loading-in 0.6s ease-out both; }
+.loading-line { color: #d8ceb8; animation: loading-in 0.25s ease-out both; }
 .loading-line.old { color: #8a8478; opacity: 0.6; animation: none; }
 .loading-line.older { color: #8a8478; opacity: 0.25; animation: none; }
 .loading-line.fail { color: #c86048; }
@@ -67,7 +67,8 @@ html, body { margin: 0; height: 100%; background: #0c0d0f; overflow: hidden; }
   width: calc(var(--lu) * 160); height: calc(var(--lu) * 2); margin-top: calc(var(--lu) * 12);
   background: #2a2622; box-shadow: 0 0 0 var(--lu) #050405;
 }
-.loading-fill { width: 0; height: 100%; background: #9c8040; transition: width 0.25s linear; }
+/* 幅ではなく横の伸びで満たす（世界を作る間は画面の仕事が止まるが、伸びの動きはその間も進む）。 */
+.loading-fill { height: 100%; background: #9c8040; transform: scaleX(0); transform-origin: left; transition: transform 0.25s linear; }
 /* 本体を読んでいる間（まだ進み具合を測れない）は、罫がゆっくり明滅する（止まって見えないように）。 */
 .loading:not(.going) .loading-bar { animation: loading-breathe 1.6s ease-in-out infinite alternate; }
 @keyframes loading-breathe { from { opacity: 0.35; } to { opacity: 1; } }

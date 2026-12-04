@@ -33,7 +33,7 @@ export function say(text: string): void {
 export function progress(f: number): void {
   shown = Math.max(shown, Math.min(1, f));
   root?.classList.add('going');
-  if (fill) fill.style.width = `${(shown * 100).toFixed(1)}%`;
+  if (fill) fill.style.transform = `scaleX(${shown.toFixed(3)})`;
 }
 
 /** 作れなかった時：止まったまま待たせず、そう伝える。 */
