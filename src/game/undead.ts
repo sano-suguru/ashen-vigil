@@ -392,8 +392,8 @@ export function beginNight(g: Game): void {
   }
   if (age === 6) {
     g.addLog('冷たい風が吹く。死霊が彷徨い出る夜だ。', 'bad');
-    // 青白い風の筋が、主人公のまわりを吹き抜ける（設計書 §41）。
-    g.addFx({ kind: 'wind', x: g.body.x, y: g.body.y, z: 10, life: 4.5, angle: (home.id * 1.7) % (Math.PI * 2) });
+    // 一陣の冷たい風が吹き抜ける（設計書 §41）：霜の粒と枯れ葉が飛び、煙がなびく（描画の側がこの印を見て描く）。
+    g.addFx({ kind: 'wind', x: g.body.x, y: g.body.y, z: 10, life: 6, angle: (home.id * 1.7) % (Math.PI * 2) });
   }
   g.flowDirty = true;
 }

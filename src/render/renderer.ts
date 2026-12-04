@@ -111,10 +111,10 @@ interface Mote {
   vz: number;
   life: number;
   max: number;
-  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth' | 'mend' | 'forge' | 'miasma';
+  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth' | 'mend' | 'forge' | 'miasma' | 'gust';
   /** 煙の根元が火に照らされるか（狼煙の煙）。 */
   lit?: boolean;
-  /** 穢れの靄の濃さ（祭壇の境目への近さ 0..1）。 */
+  /** 穢れの靄の濃さ（祭壇の境目への近さ 0..1）。風に飛ぶ粒では、1 が枯れ葉。 */
   k?: number;
 }
 
@@ -669,6 +669,18 @@ export class Renderer {
         this.motes.push({ x: st.x + Math.cos(a) * rr + (rng() - 0.5) * 10, y: st.y + Math.sin(a) * rr + (rng() - 0.5) * 6, z: 1, vx: Math.cos(drift) * (3 + rng() * 3), vy: Math.sin(drift) * (2 + rng() * 2), vz: 0.6 + rng() * 1.2, life: 0, max: 5 + rng() * 4, kind: 'miasma', k });
       }
     }
+    // 冷たい風（設計書 §41）：吹いている間、霜の粒と枯れ葉が風の向きへ低く速く飛ぶ。強さは吹き始めと終わりが弱い。
+    const gust = g.fx.find((f) => f.kind === 'wind');
+    const gs = gust ? Math.pow(Math.max(0, Math.sin((Math.PI * gust.t) / gust.life)), 0.8) : 0;
+    const gdir = gust?.angle ?? 0, gcx = Math.cos(gdir), gcy = Math.sin(gdir);
+    if (gs > 0 && !smokeOnly) {
+      let want = dt * 200 * gs * (area / 600000) * (low ? 0.5 : 1);
+      for (; want > 0; want--) {
+        if (rng() >= Math.min(1, want)) break;
+        const sp = 150 + rng() * 90, leaf = rng() < 0.15;
+        this.motes.push({ x: view.x0 + rng() * (view.x1 - view.x0), y: view.y0 + rng() * (view.y1 - view.y0), z: 2 + rng() * 16, vx: gcx * sp, vy: gcy * sp, vz: 0, life: 0, max: 0.8 + rng() * 0.8, kind: 'gust', k: leaf ? 1 : 0 });
+      }
+    }
     const dustWant = dk < 0.3 && !wet && !smokeOnly ? area / (low ? 6000 : 3000) : 0;
     let ash = 0, dust = 0;
     for (const m of this.motes) { if (m.kind === 'ash') ash++; else if (m.kind === 'dust') dust++; }
@@ -688,6 +700,13 @@ export class Renderer {
       m.x += m.vx * dt + (m.kind === 'ember' ? Math.sin(time * 3 + m.max * 9) * 6 * dt : Math.sin(time * 0.7 + m.max) * 3 * dt);
       m.y += m.vy * dt;
       m.z += m.vz * dt;
+      // 冷たい風が吹いている間は、煙・靄・火の粉が風の向きへ押されてなびく（高い所ほど強く）。
+      if (gs > 0 && m.kind !== 'gust' && m.kind !== 'mend') {
+        const push = 55 * gs * dt * (1 + m.z / 70);
+        m.x += gcx * push; m.y += gcy * push;
+      }
+      // 風に飛ぶ粒は、上下に波打つ。
+      if (m.kind === 'gust') m.z += Math.sin(time * 9 + m.max * 40) * 8 * dt;
       if (m.life > m.max || m.z < 0) continue;
       if (smokeOnly && m.kind !== 'smoke' && m.kind !== 'hearth' && m.kind !== 'forge' && m.kind !== 'miasma') continue;
       const s = cam.toScreen(m.x, m.y, m.z);
@@ -752,6 +771,21 @@ export class Renderer {
         const t = m.life / m.max, k = smokeK * (0.78 + t * 0.32);
         const glow = m.lit && dk > 0.05 && t < 0.3 && !smokeOnly ? (1 - t / 0.3) * dk : 0;
         this.smoke.splat(s.x, s.y, (2 + t * 9) * z, 1.0 * fade * wx.dens * (1 - t * 0.5), 156 * k, 150 * k, 142 * k, glow);
+      } else if (m.kind === 'gust') {
+        // 霜の粒は青白い一画素、枯れ葉はくすんだ茶の二画素で、くるくる回る（横長と縦長を入れ替える）。
+        const a = Math.min(1, m.life / 0.15, (m.max - m.life) / 0.3);
+        if (m.k) {
+          const flip = Math.sin(time * 14 + m.max * 30) > 0;
+          ctx.fillStyle = `rgba(176,146,92,${a})`;
+          ctx.fillRect(Math.round(s.x), Math.round(s.y), (flip ? 2 : 1) * z, (flip ? 1 : 2) * z);
+        } else {
+          // 霜の粒：明るい頭と、来た向きに一画素ぶんの淡い尾（速さを見せる）。夕暮れの暗さでも沈まないよう明るめ。
+          const [ux, uy] = this.screenDir(m.x, m.y, m.z, gdir);
+          ctx.fillStyle = `rgba(200,214,230,${0.55 * a})`;
+          ctx.fillRect(Math.round(s.x - ux * z), Math.round(s.y - uy * z), z, z);
+          ctx.fillStyle = `rgba(244,250,255,${a})`;
+          ctx.fillRect(Math.round(s.x), Math.round(s.y), z, z);
+        }
       } else if (m.kind === 'ash') {
         ctx.fillStyle = `rgba(196,190,182,${0.55 * fade})`;
         ctx.fillRect(s.x, s.y, z * 0.8, z * 0.8);
@@ -1858,25 +1892,9 @@ export class Renderer {
           ctx.stroke();
           break;
         }
-        case 'wind': {
-          // 冷たい風：青白い細い筋が、決まった向きへ画面を吹き抜ける（設計書 §41）。
-          const dir = f.angle ?? 0, ca = Math.cos(dir), sa = Math.sin(dir);
-          const fade = Math.min(1, f.t * 2, (f.life - f.t) / 1.2);
-          ctx.lineWidth = Math.max(1, z);
-          for (let i = 0; i < 16; i++) {
-            const h1 = fxHash(f, i), h2 = fxHash(f, i + 23), h3 = fxHash(f, i + 41);
-            const along = ((f.t * (260 + h1 * 120) + h2 * 900) % 900) - 450;
-            const side = (h3 - 0.5) * 520;
-            const wx = f.x + ca * along - sa * side, wy = f.y + sa * along + ca * side;
-            const a0 = cam.toScreen(wx, wy, 6 + h1 * 30), a1 = cam.toScreen(wx + ca * (45 + h2 * 45), wy + sa * (45 + h2 * 45), 6 + h1 * 30);
-            ctx.strokeStyle = `rgba(200,222,240,${0.6 * fade * (0.5 + h3 * 0.5)})`;
-            ctx.beginPath();
-            ctx.moveTo(Math.round(a0.x), Math.round(a0.y));
-            ctx.lineTo(Math.round(a1.x), Math.round(a1.y));
-            ctx.stroke();
-          }
+        case 'wind':
+          // 冷たい風は、風に運ばれる粒と煙のなびきで見せる（stepMotes）。風そのものは描かない。
           break;
-        }
         case 'flock': {
           // 鴉の群れ：小さな黒い「く」の字が羽ばたきながら、決まった向きへ高く渡っていく（設計書 §41）。
           const dir = f.angle ?? 0;
