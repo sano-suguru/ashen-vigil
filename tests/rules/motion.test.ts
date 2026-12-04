@@ -4,6 +4,7 @@ import type { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
 import * as Motion from '../../src/game/motion';
 import * as Watch from '../../src/game/watch';
+import * as Funeral from '../../src/game/funeral';
 import { addAdults, fencedOf, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
 
 function village(g: Game): Settlement {
@@ -182,6 +183,37 @@ describe('薬草を摘む姿', () => {
     const pulls = g.sfx.filter((e) => e.name === 'pick_up' && e.x === p.x && e.y === p.y).length;
     expect(pulls).toBeGreaterThanOrEqual(3);
     expect(leaves.size).toBe(pulls);
+  });
+});
+
+describe('弔いの祈りの姿', () => {
+  test('手を合わせたまま静かにいる間が長く、ゆっくり頭を垂れて上げる（打つ拍子より遅い）', () => {
+    const n = [0, 0, 0, 0];
+    for (let t = 0; t < Motion.PRAY_CYCLE; t += 0.01) n[Motion.prayFrame(t)]++;
+    expect(n[0]).toBeGreaterThan(n[1] + n[2] + n[3]);
+    expect(n.every((v) => v > 0)).toBe(true);
+    expect([0.5, 2.4, 3.0, 3.8, 4.5].map(Motion.prayFrame)).toEqual([0, 1, 2, 3, 0]);
+  });
+
+  test('司祭のいない集落で弔う者は、務めの道具を持たずに手を合わせる。司祭は司祭の祈りの姿のまま', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const [r, o] = g.rOf(s).filter((x) => x.age >= 18);
+    r.inside = null;
+    const c = Funeral.addCorpse(g, o, false);
+    r.task = { kind: 'rite', phase: 0, t: 0, targetId: c.id, x: c.x, y: c.y };
+    r.job = 'farmer';
+    expect(Motion.holdOf(g, r), '歩いて向かう間').toBeUndefined();
+    r.task.phase = 1;
+    for (const job of ['farmer', 'gatherer', 'hunter', 'watchman', 'carpenter'] as const) {
+      r.job = job;
+      expect(Motion.holdOf(g, r), job).toBe('pray');
+    }
+    r.task.t = 3.0;
+    expect(Motion.workFrameOf(r, 'pray')).toBe(2);
+    r.job = 'priest';
+    expect(Motion.holdOf(g, r)).toBeUndefined();
   });
 });
 
