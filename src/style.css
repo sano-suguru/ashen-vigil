@@ -167,6 +167,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .log.idle { opacity: 0; }
 .log-line { display: flex; gap: calc(var(--s) * 4px); text-shadow: var(--shadow); }
 .log-line .lt { color: var(--text-dim); flex: none; }
+.log-line .nobr { white-space: nowrap; }
 .log-line.good .lx { color: #e0cc90; }
 .log-line.bad .lx { color: #e09878; }
 .log-line.death .lx { color: var(--blood); }

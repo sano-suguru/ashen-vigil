@@ -66,8 +66,8 @@ export class SmokeField {
     }
   }
 
-  /** 足し込んだ煙を場面（ctx）に、火の照り返しを光る物の層（e。場面の esc 倍の大きさ）に描き、格子を空にする。 */
-  draw(ctx: CanvasRenderingContext2D, e: CanvasRenderingContext2D, esc: number): void {
+  /** 足し込んだ煙を場面（ctx）に、火の照り返しを光る物の層（e。場面の esc 倍の大きさ。ない時は描かない）に描き、格子を空にする。 */
+  draw(ctx: CanvasRenderingContext2D, e: CanvasRenderingContext2D | null, esc: number): void {
     if (this.n === 0) return;
     const gw = this.gw, gh = this.gh;
     if (!this.cv) { this.cv = document.createElement('canvas'); this.gcv = document.createElement('canvas'); }
@@ -109,7 +109,7 @@ export class SmokeField {
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(cv, this.ox, this.oy, gw * this.q, gh * this.q);
     ctx.imageSmoothingEnabled = smooth;
-    if (anyGlow) {
+    if (anyGlow && e) {
       gcv.getContext('2d')!.putImageData(this.gimg!, 0, 0);
       const es = e.imageSmoothingEnabled;
       e.imageSmoothingEnabled = false;

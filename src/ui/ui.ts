@@ -402,7 +402,14 @@ export class UI {
 
   private pushLog(e: LogEntry): void {
     const line = el('div', `log-line ${e.kind}`);
-    line.append(el('span', 'lt', `${e.time}`), el('span', 'lx', e.text));
+    // 短い括弧書き（「（食料 +19）」など）は途中で折り返さず、まとめて次の行へ送る。
+    const lx = el('span', 'lx');
+    // split は捕まえた括弧書きを奇数番目に入れる（偶数番目はそのほかの文。長い括弧書きの切れ端もこちら）。
+    e.text.split(/(（[^（）]{1,12}）)/).forEach((part, i) => {
+      if (!part) return;
+      lx.appendChild(i % 2 ? el('span', 'nobr', part) : document.createTextNode(part));
+    });
+    line.append(el('span', 'lt', `${e.time}`), lx);
     this.logBox.appendChild(line);
     while (this.logBox.children.length > 4) this.logBox.firstElementChild!.remove();
     this.lastLogAt = performance.now();

@@ -122,12 +122,13 @@ export function lightSources(g: Game): LightSource[] {
   }
   // 特別な場所の灯り：消えない礼拝堂の窓、狼煙、沈んだ宿場の篝火、燻る館（設計書 §17）。
   // 狼煙の高さは、目印の模型（landmarks.ts の beaconFort）の灯り（52 段 × 目印の大きさ 2.5）に合わせる。煙の出る所（renderer.ts の ventOf）も同じ所。
+  // 燻る館の灯りは、模型（burntManor）の床に散らした燠火の真ん中（54×46 の模型の (25, 29) 辺り × 2.5）に置く。
   for (const s of g.world.sites) {
     if (!s.special || !near(s.x, s.y)) continue;
     if (s.special === 'lamp') out.push({ x: s.x, y: s.y + 10, z: 20, r: 170, flicker: 0.3, warm: 1, power: 0.9, color: PRAYER, night: true });
     else if (s.special === 'beacon') out.push({ x: s.x, y: s.y, z: 130, r: 160, flicker: 1, warm: 1, power: 0.6, fire: true });
     else if (s.special === 'inn') out.push({ x: s.x + 30, y: s.y + 24, z: 10, r: 110, flicker: 1, warm: 1, power: 0.7, fire: true });
-    else if (s.special === 'manor') out.push({ x: s.x + 10, y: s.y - 10, z: 6, r: 120, flicker: 0.8, warm: 1, power: 0.3, color: [1, 0.45, 0.2], fire: true });
+    else if (s.special === 'manor') out.push({ x: s.x - 4, y: s.y + 16, z: 6, r: 120, flicker: 0.8, warm: 1, power: 0.3, color: [1, 0.45, 0.2], fire: true });
   }
   // 雨と嵐の夜は、篝火と松明が弱る（照らす範囲と死霊を弱らせる力が 0.75 倍。設計書 §19）。
   if (g.weather === 'rain' || g.weather === 'storm') {

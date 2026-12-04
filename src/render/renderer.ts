@@ -5,7 +5,7 @@
 //      WebGL が使えない時と「画面の効果：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
 //   3. 画面の上の文字（overlay）：吹き出し・調べる札・体力の棒・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game } from '../game/game';
-import type { Building, Resident, Undead, NpcKnight, Corpse, Site } from '../game/types';
+import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather } from '../game/types';
 import { Ground } from './ground';
 import { getBaked, getShadow, prefetchBaked, prefetchShadow, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
@@ -111,7 +111,19 @@ interface Mote {
   life: number;
   max: number;
   kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth' | 'mend';
+  /** 煙の根元が火に照らされるか（狼煙の煙）。 */
+  lit?: boolean;
 }
+
+/** 天気ごとの煙の流れ方（stepMotes）。drift：横へ流れる速さ、rise：上る速さ、life：寿命、dens：濃さ。 */
+const SMOKE_WEATHER: Record<Weather, { drift: number; rise: number; life: number; dens: number }> = {
+  clear: { drift: 0.6, rise: 1, life: 1, dens: 1 },
+  cloudy: { drift: 1, rise: 0.9, life: 1, dens: 1 },
+  fog: { drift: 0.3, rise: 0.55, life: 1.1, dens: 0.9 },
+  rain: { drift: 1.2, rise: 0.5, life: 0.6, dens: 0.7 },
+  snow: { drift: 0.8, rise: 0.6, life: 0.75, dens: 0.85 },
+  storm: { drift: 3, rise: 0.45, life: 0.5, dens: 0.6 },
+};
 
 /** 画面の効果：高・低（軽くする）・切（第1段階の描き方）。 */
 export type FxLevel = 'high' | 'low' | 'off';
@@ -392,6 +404,7 @@ export class Renderer {
         grade: 1 - dk, gradeWarm: season === 3 ? 0 : 1,
       });
     } else {
+      this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt, true);
       this.drawWeather(g, dt);
       this.drawDarkness(g, ex.time);
       if (g.lightning > 0) {
@@ -560,12 +573,16 @@ export class Renderer {
     return v;
   }
 
-  /** 火の粉（光る物の層）、灰と昼の塵（場面）を動かして描く。 */
-  private stepMotes(g: Game, time: number, dt: number): void {
+  /**
+   * 火の粉（光る物の層）、煙と灰と昼の塵（場面）を動かして描く。
+   * smokeOnly は画面の効果が切の時：光る物の層がないので、煙だけを動かして描く（煙は人の住む家の合図でもある。§33 の 32）。
+   */
+  private stepMotes(g: Game, time: number, dt: number, smokeOnly = false): void {
     const cam = this.cam, dk = this.frameDk;
     const view = cam.viewRect(0);
     const rng = Math.random;
-    const low = this.fx === 'low';
+    // 効果が切の時も軽い方に寄せる（煙だけを描く）。
+    const low = this.fx !== 'high';
     const W = this.canvas.width, H = this.canvas.height;
     // 画面の上で、高さ z0 から z1 までの柱が窓（と margin 画素の外まわり）にかかるか。
     // 煙は高く上るので、根元が画面の外でも柱の上の方は見える。地面の位置だけで決めない。
@@ -574,7 +591,7 @@ export class Renderer {
       return a.x > -margin && a.x < W + margin && Math.min(a.y, b.y) < H + margin && Math.max(a.y, b.y) > -margin;
     };
     // 火の粉も、高い所の火（狼煙台など）は根元が画面の外でも見えるので、画面の上の位置で決める。
-    if (dk > 0.05) for (const l of this.frameLights) {
+    if (dk > 0.05 && !smokeOnly) for (const l of this.frameLights) {
       if (!l.fire) continue;
       if (!columnSeen(l.x, l.y, l.z + 60, l.z, 40 * cam.zoom)) continue;
       if (rng() < dt * (low ? 4 : 9)) this.motes.push({ x: l.x + (rng() - 0.5) * 4, y: l.y + (rng() - 0.5) * 4, z: l.z + 6, vx: (rng() - 0.5) * 6, vy: (rng() - 0.5) * 6, vz: 14 + rng() * 18, life: 0, max: 1.2 + rng() * 1.6, kind: 'ember' });
@@ -588,14 +605,19 @@ export class Renderer {
     const wet = g.weather === 'rain' || g.weather === 'storm' || g.weather === 'snow';
     // 灰が降るのは、灰の荒野（主人公のいる土地の空気で、入ると降り始める）と「灰の降り続く世界」だけ。雨や雪の日も降る。
     const ashK = g.world.mods.ashAlways ? 1 + this.atmo.ash * 3 : this.atmo.ash > 0.05 ? this.atmo.ash * 4 : 0;
-    const ashWant = ashK * area / (low ? 2200 : 1100);
+    const ashWant = smokeOnly ? 0 : ashK * area / (low ? 2200 : 1100);
+    // 天気で煙の流れ方を変える（風の考えはなく、見た目だけ）。晴れはまっすぐ上り、霧は低く澱み、
+    // 雨と雪は叩かれて低く薄く、嵐は横へ強く流れて千切れる。drift は横へ流れる速さ、rise は上る速さ、life は寿命、dens は濃さの倍率。
+    const wx = SMOKE_WEATHER[g.weather];
+    // 煙が寿命のうちに流れる遠さ（と広がり）。これだけ画面の外の煙も出して持つ。
+    const smokeReach = 9 * wx.drift * 12 * wx.life + 15, hearthReach = 4 * wx.drift * 8 * wx.life + 10;
     // 焼けた館と狼煙の砦は、いつも煙を吐いている。煙は目印の模型の火の所（館は塔の上、砦は狼煙台）から上る。
     for (const st of g.world.sites) {
       if (st.special !== 'manor' && st.special !== 'beacon') continue;
       const v = this.ventOf(g, st);
-      // 煙は横へ流れて広がる（寿命のうちに 110 ほど流れ、半径 11 まで広がる）。画面の少し外の煙も、流れ込んでくるように出しておく。
-      if (!columnSeen(v.x, v.y, v.z + 260, v.z, 125 * cam.zoom)) continue;
-      if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: v.x + (rng() - 0.5) * 6, y: v.y + (rng() - 0.5) * 3, z: v.z, vx: 5 + rng() * 4, vy: -1, vz: 9 + rng() * 6, life: 0, max: 7 + rng() * 5, kind: 'smoke' });
+      // 煙は横へ流れて広がる（晴れなら寿命のうちに 65 ほど流れ、半径 11 まで広がる）。画面の少し外の煙も、流れ込んでくるように出しておく。
+      if (!columnSeen(v.x, v.y, v.z + 260, v.z, smokeReach * cam.zoom)) continue;
+      if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: v.x + (rng() - 0.5) * 6, y: v.y + (rng() - 0.5) * 3, z: v.z, vx: (5 + rng() * 4) * wx.drift, vy: -1 * wx.drift, vz: (9 + rng() * 6) * wx.rise, life: 0, max: (7 + rng() * 5) * wx.life, kind: 'smoke', lit: st.special === 'beacon' });
     }
     // 人の住む家の煙突から、煙が上る（§33 の 32。人影を描かない早送りの景色でも、人の暮らしが見える）。
     const lived = new Set<number>();
@@ -609,11 +631,10 @@ export class Renderer {
       const c = Math.cos(b.rot), sn = Math.sin(b.rot);
       const ox = (ch.x + 0.5 - md.w / 2) * BUILDING_SCALE, oy = (ch.y + 0.5 - md.d / 2) * BUILDING_SCALE;
       const vx = b.x + c * ox - sn * oy, vy = b.y + sn * ox + c * oy, vz = ch.z * BUILDING_SCALE;
-      // 炉の煙は寿命のうちに 30 ほど流れ、半径 7 まで広がる。
-      if (!columnSeen(vx, vy, vz + 80, vz, 40 * cam.zoom)) continue;
-      this.motes.push({ x: vx, y: vy, z: vz, vx: 2 + rng() * 2, vy: -0.5, vz: 6 + rng() * 4, life: 0, max: 5 + rng() * 3, kind: 'hearth' });
+      if (!columnSeen(vx, vy, vz + 80, vz, hearthReach * cam.zoom)) continue;
+      this.motes.push({ x: vx, y: vy, z: vz, vx: (2 + rng() * 2) * wx.drift, vy: -0.5 * wx.drift, vz: (6 + rng() * 4) * wx.rise, life: 0, max: (5 + rng() * 3) * wx.life, kind: 'hearth' });
     }
-    const dustWant = dk < 0.3 && !wet ? area / (low ? 6000 : 3000) : 0;
+    const dustWant = dk < 0.3 && !wet && !smokeOnly ? area / (low ? 6000 : 3000) : 0;
     let ash = 0, dust = 0;
     for (const m of this.motes) { if (m.kind === 'ash') ash++; else if (m.kind === 'dust') dust++; }
     const rx = () => view.x0 + rng() * (view.x1 - view.x0), ry = () => view.y0 + rng() * (view.y1 - view.y0);
@@ -633,11 +654,14 @@ export class Renderer {
       m.y += m.vy * dt;
       m.z += m.vz * dt;
       if (m.life > m.max || m.z < 0) continue;
+      if (smokeOnly && m.kind !== 'smoke' && m.kind !== 'hearth') continue;
       const s = cam.toScreen(m.x, m.y, m.z);
       if (m.kind === 'smoke' || m.kind === 'hearth' || m.kind === 'ember') {
         // 煙と火の粉は画面の上の位置で消す（地面の位置で消すと、根元が外にある高い煙や火の粉が出たそばから消える）。
-        const pd = m.kind === 'smoke' ? pad * 2.2 : pad; // 焼け跡の煙は、出す時と同じだけ画面の外まで持つ
-        if (s.x < -pd || s.x > W + pd || s.y < -pd || s.y > H + pd) continue;
+        // 煙は横へ流れる遠さだけ画面の外まで持つ。上る物なので、画面の下にあっても寿命のうちに上ってこられるなら持つ。
+        const pd = m.kind === 'smoke' ? Math.max(pad, (smokeReach + 5) * z) : m.kind === 'hearth' ? Math.max(pad, (hearthReach + 5) * z) : pad;
+        const below = m.kind === 'ember' ? 0 : Math.max(0, m.vz) * (m.max - m.life) * z;
+        if (s.x < -pd || s.x > W + pd || s.y < -pd || s.y - below > H + pd) continue;
       } else if (m.x < view.x0 - 60 || m.x > view.x1 + 60 || m.y < view.y0 - 60 || m.y > view.y1 + 60) continue;
       this.motes[n++] = m;
       const fade = Math.min(1, m.life / 0.6, (m.max - m.life) / 1.2);
@@ -675,12 +699,12 @@ export class Renderer {
       } else if (m.kind === 'hearth') {
         // 炉の煙：館の煙より細く、淡い。上るほど広がって薄れる。
         const t = m.life / m.max, k = hearthK * (1 + t * 0.12);
-        this.smoke.splat(s.x, s.y, (1.8 + t * 5.5) * z, 1.1 * fade * hearthA * (1 - t * 0.7), 168 * k, 164 * k, 156 * k);
+        this.smoke.splat(s.x, s.y, (1.8 + t * 5.5) * z, 1.1 * fade * hearthA * wx.dens * (1 - t * 0.7), 168 * k, 164 * k, 156 * k);
       } else if (m.kind === 'smoke') {
-        // 焼け跡の煙：焼けた黒い地面の上でも見えるよう、地面より明るい灰色。根元は煤けて暗く、夜は下から火に照らされる。
+        // 焼け跡の煙：焼けた黒い地面の上でも見えるよう、地面より明るい灰色。根元は煤けて暗い。狼煙の煙は、夜は下から火に照らされる（館の塔の上には火がない）。
         const t = m.life / m.max, k = smokeK * (0.78 + t * 0.32);
-        const glow = dk > 0.05 && t < 0.3 ? (1 - t / 0.3) * dk : 0;
-        this.smoke.splat(s.x, s.y, (2 + t * 9) * z, 1.0 * fade * (1 - t * 0.5), 156 * k, 150 * k, 142 * k, glow);
+        const glow = m.lit && dk > 0.05 && t < 0.3 && !smokeOnly ? (1 - t / 0.3) * dk : 0;
+        this.smoke.splat(s.x, s.y, (2 + t * 9) * z, 1.0 * fade * wx.dens * (1 - t * 0.5), 156 * k, 150 * k, 142 * k, glow);
       } else if (m.kind === 'ash') {
         ctx.fillStyle = `rgba(196,190,182,${0.55 * fade})`;
         ctx.fillRect(s.x, s.y, z * 0.8, z * 0.8);
@@ -690,7 +714,7 @@ export class Renderer {
       }
     }
     this.motes.length = n;
-    this.smoke.draw(ctx, e, esc);
+    this.smoke.draw(ctx, smokeOnly ? null : e, esc);
   }
 
   private drawFps(ms: number, dt: number): void {
