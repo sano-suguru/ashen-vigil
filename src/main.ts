@@ -16,7 +16,7 @@ import { tipSettings } from './game/tips';
 import type { Resident } from './game/types';
 import type { BodyInput } from './game/body';
 import { clampToWorld, lightRadius } from './game/body';
-import { groanSources } from './audio/sources';
+import { approachers, groanSources } from './audio/sources';
 import { WORLD_W, WORLD_H, RING_R } from './game/constants';
 import { TRAITS } from './world/traits';
 import * as Hero from './game/hero';
@@ -450,6 +450,8 @@ function frame(dt: number): void {
   }
   const night = darkness(game.clock);
   game.sfx.length = 0;
+  // 近づいてくる亡者の足音（§37）。止まっている間・休む間・主人公の死と時が流れる間は鳴らさない。
+  audio.updateSteps(paused || game.resting || game.lifeOver || game.flowing ? [] : approachers(game.undead, k.x, k.y, panOf), dt);
   audio.update({
     night,
     weather: game.weather,

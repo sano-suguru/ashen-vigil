@@ -3,7 +3,7 @@
 // unlock() 前や AudioContext が無い環境では、すべての呼び出しが何もしない。
 
 import { DUSK_LEAD, Music, type MusicState } from './music';
-import { GROAN_FAR, pickGroan, type GroanSource } from './sources';
+import { GROAN_FAR, pickGroan, type Approacher, type GroanSource } from './sources';
 
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog';
 
@@ -37,6 +37,9 @@ export type SfxName =
   | 'guard_break'
   | 'dodge'
   | 'step'
+  | 'shuffle'
+  | 'bone_step'
+  | 'armor_step'
   | 'hurt'
   | 'knight_down'
   | 'bell_dawn'
@@ -684,6 +687,26 @@ export class AudioEngine {
   // ---------------------------------------------------------------------------
   // 効果音
 
+  /** 近づいてくる亡者の一体ごとの、次の足音までの秒。 */
+  private stepTimers = new Map<number, number>();
+
+  /** 近づいてくる亡者の足音（sources.ts の approachers。設計書 §37）。一体ごとに、種類の歩みの拍子で鳴らす。 */
+  updateSteps(list: readonly Approacher[], dt: number): void {
+    if (!(dt > 0) || !Number.isFinite(dt)) return;
+    dt = Math.min(dt, 0.25);
+    const next = new Map<number, number>();
+    for (const a of list) {
+      let t = this.stepTimers.get(a.id) ?? rand(0, a.every * 0.5); // 聞こえ始めは拍子の途中から
+      t -= dt;
+      if (t <= 0) {
+        this.play(a.sound, { volume: a.volume, pan: a.pan, distance: a.d });
+        t += a.every * rand(0.85, 1.15);
+      }
+      next.set(a.id, t);
+    }
+    this.stepTimers = next;
+  }
+
   play(name: SfxName, opts?: PlayOpts): void {
     const ctx = this.ctx;
     if (!ctx || !this.sfxBus || ctx.state !== 'running') return;
@@ -767,6 +790,31 @@ export class AudioEngine {
         const v = this.voice(bus, o, rv(0.02), lp);
         this.noise(v, { dur: rand(0.05, 0.09), type: 'lowpass', f0: rand(380, 650), f1: 200, q: 0.8, gain: rand(0.22, 0.32), attack: 0.004 });
         this.tone(v, { type: 'sine', f0: rand(70, 95), f1: 45, dur: 0.07, gain: 0.25, attack: 0.003 });
+        break;
+      }
+      case 'shuffle': {
+        // 屍者が足を引きずる：湿った土を擦る、ゆっくり立ち上がるこすれと、置いた足の鈍い音。
+        const v = this.voice(bus, o, rv(0.1), lp);
+        const d = rand(0.28, 0.4);
+        this.noise(v, { dur: d, type: 'bandpass', f0: 380 * r, f1: 650 * r, q: 1.2, gain: 0.5, attack: d * 0.4 });
+        this.noise(v, { start: 0.05, dur: 0.05, type: 'bandpass', f0: 1100 * r, q: 3, gain: 0.14, attack: 0.01 });
+        this.tone(v, { start: d * 0.8, type: 'sine', f0: 85 * r, f1: 50, dur: 0.08, gain: 0.2, attack: 0.004 });
+        break;
+      }
+      case 'bone_step': {
+        // 骸骨の歩み：乾いた骨の触れ合う、高く短い二つの音と、骨の足の軽い音。
+        const v = this.voice(bus, o, rv(0.06), lp);
+        this.noise(v, { dur: 0.018, type: 'bandpass', f0: 2400 * r, q: 4, gain: 1.2, attack: 0.001 });
+        this.noise(v, { start: rand(0.03, 0.06), dur: 0.018, type: 'bandpass', f0: 3200 * r, q: 4, gain: 0.7, attack: 0.001 });
+        this.tone(v, { type: 'sine', f0: 150 * r, f1: 95, dur: 0.04, gain: 0.12, attack: 0.002 });
+        break;
+      }
+      case 'armor_step': {
+        // 屍騎士の歩み：重い鉄靴の音と、鎧の板が触れ合う金属の鳴り。
+        const v = this.voice(bus, o, rv(0.08), lp);
+        this.tone(v, { type: 'sine', f0: 72 * r, f1: 45, dur: 0.12, gain: 0.45, attack: 0.003 });
+        this.noise(v, { dur: 0.08, type: 'lowpass', f0: 700 * r, f1: 250, q: 0.8, gain: 0.3, attack: 0.004 });
+        for (const st of [0.01, 0.045, 0.08]) this.noise(v, { start: st + rand(0, 0.01), dur: 0.03, type: 'bandpass', f0: rand(2600, 3800) * r, q: 7, gain: 0.5, attack: 0.001 });
         break;
       }
       case 'hurt': {
