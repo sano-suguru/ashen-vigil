@@ -16,7 +16,8 @@ import { SAVE_KEY } from './game/constants';
 import { tipSettings } from './game/tips';
 import type { Resident } from './game/types';
 import type { BodyInput } from './game/body';
-import { clampToWorld } from './game/body';
+import { clampToWorld, lightRadius } from './game/body';
+import { groanSources } from './audio/sources';
 import { WORLD_W, WORLD_H, RING_R } from './game/constants';
 import { TRAITS } from './world/traits';
 import * as Hero from './game/hero';
@@ -461,15 +462,15 @@ function frame(dt: number): void {
   ui.update(game, dt);
 
   // 音。
+  const panOf = (x: number, y: number) => clamp((renderer.cam.toScreen(x, y).x - renderer.cam.w / 2) / (renderer.cam.w / 2), -1, 1);
   for (const s of game.sfx) {
     if (s.x == null || s.y == null) { audio.play(s.name, { volume: s.volume }); continue; }
-    const sp = renderer.cam.toScreen(s.x, s.y);
-    const pan = clamp((sp.x - renderer.cam.w / 2) / (renderer.cam.w / 2), -1, 1);
-    audio.play(s.name, { volume: s.volume, pan, distance: dist(s.x, s.y, k.x, k.y) });
+    audio.play(s.name, { volume: s.volume, pan: panOf(s.x, s.y), distance: dist(s.x, s.y, k.x, k.y) });
   }
+  const night = darkness(game.clock);
   game.sfx.length = 0;
   audio.update({
-    night: darkness(game.clock),
+    night,
     weather: game.weather,
     biome: game.world.biomeAt(k.x, k.y),
     winter: seasonOf(game.clock.day) === 3,
@@ -477,6 +478,8 @@ function frame(dt: number): void {
     dayT: game.clock.t,
     dayLen: dayLen(game.clock.day),
     threat: threatNear(game, k.x, k.y),
+    // 夜のうめき声は、闇の中にいる本物の亡者から（§37）。昼は数えない。
+    groans: night > 0.45 ? groanSources(game.undead, k.x, k.y, lightRadius(k), panOf) : [],
     indoors: !!game.resting || (ui.mode === 'menu' && ui.panel !== 'settings') || ui.mode === 'notebook',
     paused: document.hidden,
     // 主人公の死と、時が流れる間は重いうねりを鳴らさない（§35。悲しみの場面に恐怖の音は混ぜない）。

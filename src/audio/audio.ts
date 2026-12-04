@@ -3,6 +3,7 @@
 // unlock() 前や AudioContext が無い環境では、すべての呼び出しが何もしない。
 
 import { DUSK_LEAD, Music, type MusicState } from './music';
+import { GROAN_FAR, pickGroan, type GroanSource } from './sources';
 
 export type Weather = 'clear' | 'cloudy' | 'rain' | 'storm' | 'snow' | 'fog';
 
@@ -21,6 +22,8 @@ export interface AmbientState {
   /** 主人公の死・時が流れる間。重いうねりを止める。 */
   calm?: boolean;
   threat: number; // 0..1
+  /** 夜のうめき声を出せる、闇の中の本物の亡者（sources.ts）。声はこの中の一体の方向・遠さから鳴る。空なら鳴らさない。 */
+  groans?: readonly GroanSource[];
   indoors: boolean;
   paused: boolean;
 }
@@ -518,17 +521,19 @@ export class AudioEngine {
       }
     }
 
-    // 夜：闇からのうめき声。脅威が高いほど頻繁に。
+    // 夜：闇からのうめき声。脅威が高いほど頻繁に。声は闇の中にいる本物の亡者の一体から、その方向と遠さで鳴る（設計書 §37）。
     if (night > 0.45) {
       this.groanTimer -= dt;
       if (this.groanTimer <= 0) {
         const density = 0.25 + threat * 1.2 + (night - 0.45);
         this.groanTimer = rand(7, 18) / density;
-        if (this.activeGroans < MAX_GROANS) {
-          const far = 1 - threat * 0.6;
+        const src = pickGroan(state.groans ?? []);
+        if (src && this.activeGroans < MAX_GROANS) {
+          // 遠いほど小さく、こもって、響きが多い。
+          const far = clamp((src.d - 100) / (GROAN_FAR - 100), 0, 1);
           const v = this.voice(
             this.ambBus,
-            { volume: (0.12 + 0.18 * threat) * night, pan: rand(-1, 1) },
+            { volume: (0.12 + 0.18 * threat) * night * (1 - 0.55 * far), pan: src.pan },
             0.5 + 0.3 * far,
             900 + (1 - far) * 1400,
           );
