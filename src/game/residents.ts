@@ -1874,6 +1874,10 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
     body.action = 'down';
     body.duel = undefined;
     body.assault = undefined;
+    // 担いでいた鉄は、倒れた所に落ちる（世界から消さない。npc.ts の fall と同じ）。
+    if (body.haul?.got) g.drops.push({ id: g.id(), x: body.x, y: body.y + 2, res: 'iron', amt: body.haul.got });
+    body.haul = undefined;
+    body.guardRid = undefined;
   }
   // 集落を守って倒れた騎士は、聖堂の前に剣が立つ（§32）。NPC の騎士は、体の倒れた所で見る。
   Keepsakes.knightFell(g, r);

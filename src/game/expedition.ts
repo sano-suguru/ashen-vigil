@@ -134,6 +134,25 @@ export function smithy(g: Game, s: Settlement): Building | undefined {
   return g.bOf(s).find((b) => b.type === 'smithy' && b.progress >= 1);
 }
 
+/**
+ * 集落の騎士の次の武具に、鍛冶場の上の段が要るか：今の段で打てる物がなく、上の段なら打てる物がある（設計書 §26 J）。
+ * NPC の集落が鍛冶場を増築するか（village の smithyup）と、その鉄を騎士が取りに行くか（npc の ironWanted）で同じ決め方を使う。
+ */
+export function knightsNeedTier(g: Game, s: Settlement): boolean {
+  const tier = smithy(g, s)?.tier ?? 1;
+  let better = false;
+  for (const n of g.npcs) {
+    if (n.gone || n.sid !== s.id) continue;
+    for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
+      const def = GEAR[slot][n.gear[slot] + 1];
+      if (!def) continue;
+      if (def.tier <= tier) return false;
+      better = true;
+    }
+  }
+  return better && tier < 3;
+}
+
 export function smithyTier(g: Game, s: Settlement): number {
   const b = smithy(g, s);
   return b && isStanding(b) ? b.tier ?? 1 : 0;

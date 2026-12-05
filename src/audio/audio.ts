@@ -2,6 +2,7 @@
 // 環境音（風・雨・雷・遠くの鐘・夜のうめき・夜の重いうねり）と効果音を扱う。音楽は music.ts。
 // unlock() 前や AudioContext が無い環境では、すべての呼び出しが何もしない。
 
+import { HEART_BEAT } from '../game/constants';
 import { DUSK_LEAD, Music, type MusicState } from './music';
 import { GROAN_FAR, pickGroan, type Approacher, type GroanSource } from './sources';
 
@@ -79,7 +80,8 @@ export type SfxName =
   | 'crow_caw'
   | 'bell_toll'
   | 'wings'
-  | 'howl';
+  | 'howl'
+  | 'heartbeat';
 
 export interface PlayOpts {
   volume?: number;
@@ -1244,6 +1246,18 @@ export class AudioEngine {
         this.tone(v, { start: up * 0.95, type: 'sine', f0: 525 * r, f1: 305 * r, dur: d - up, gain: 0.22, attack: 0.03, vibrato: [6.5, 20] });
         this.noise(v, { dur: d * 0.9, type: 'bandpass', f0: 700 * r, f1: 1300 * r, f2: 600, q: 6, gain: 0.18, attack: 0.3 });
         this.tone(v, { type: 'square', f0: 70 * r, f1: 60 * r, dur: 0.5, gain: 0.05, attack: 0.02 });
+        break;
+      }
+      case 'heartbeat': {
+        // 呪われた傷の疼き（設計書 §28）：低い鼓動が三つ（どくん、どくん）。下に、聞き取れるかどうかの獣の唸りがごく小さく混じる。
+        const v = this.voice(bus, o, rv(0.15), lp || 900);
+        for (let i = 0; i < 3; i++) {
+          const t0 = i * HEART_BEAT;
+          this.tone(v, { start: t0, type: 'sine', f0: 62 * r, f1: 40, dur: 0.16, gain: 0.85, attack: 0.008 });
+          this.tone(v, { start: t0 + 0.17, type: 'sine', f0: 52 * r, f1: 36, dur: 0.13, gain: 0.55, attack: 0.008 });
+        }
+        this.noise(v, { start: 0.1, dur: HEART_BEAT * 3, type: 'bandpass', f0: 140 * r, f1: 110 * r, f2: 120, q: 3, gain: 0.05, attack: 0.4 });
+        this.tone(v, { start: 0.1, type: 'sawtooth', f0: 74 * r, f1: 66 * r, dur: HEART_BEAT * 3, gain: 0.025, attack: 0.4, vibrato: [9, 3] });
         break;
       }
       case 'wings': {

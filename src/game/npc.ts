@@ -12,7 +12,7 @@ import { chapelOf } from './settlement';
 import { damageUndead, strikeArmor } from './undead';
 import { altarUp } from './miasma';
 import * as Miasma from './miasma';
-import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME } from './expedition';
+import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE, knightsNeedTier } from './expedition';
 import type { Resident, GearSlot, Gear } from './types';
 import { Rng } from '../core/rng';
 import { RAID_RANGE, DETAIL_FAR } from './constants';
@@ -77,6 +77,10 @@ export function fall(g: Game, n: NpcKnight, cause: string, text?: string): void 
   n.action = 'down';
   n.duel = undefined;
   n.assault = undefined;
+  // 担いでいた鉄は、倒れた所に落ちる（世界から消さない）。
+  if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, res: 'iron', amt: n.haul.got });
+  n.haul = undefined;
+  n.guardRid = undefined;
   if (s) s.knightGoneDay = g.clock.day;
 }
 
@@ -228,6 +232,15 @@ export function abstractAssault(g: Game): void {
     if (!target || g.rng.chance(0.4)) continue;
     n.assaultDay = g.clock.day;
     resolveAssault(g, n, s, target);
+  }
+}
+
+/** 集落を畳む時（life.ts の fold）：鉄取り（担いでいた分は納めたことにする）と付き添いを終える。数字で進める間は持ち越さない。 */
+export function fold(g: Game, s: Settlement): void {
+  for (const n of knightsOf(g, s)) {
+    if (n.haul?.got) s.stock.iron += n.haul.got;
+    n.haul = undefined;
+    n.guardRid = undefined;
   }
 }
 
@@ -439,7 +452,7 @@ export function update(g: Game, dt: number): void {
     }
     // 昼：数日に一度、近くの弱い祭壇に挑む（§20）。
     const dl = dayLen(g.clock.day);
-    if (!night && n.assault == null && g.clock.t > 20 && g.clock.t < dl * 0.35 && readyToAssault(g, n, s)) {
+    if (!night && n.assault == null && n.guardRid == null && !n.haul && g.clock.t > 20 && g.clock.t < dl * 0.35 && readyToAssault(g, n, s)) {
       const target = Miasma.assaultTarget(g, s, powerOf(g, n, s));
       if (target) {
         n.assault = target.id;
@@ -476,7 +489,7 @@ export function update(g: Game, dt: number): void {
       }
     }
     // 昼：朝のうちに、集落の近くの浄化していない場所へ番人を減らしに行く。
-    if (!night && n.patrol < 0 && g.clock.t > 20 && g.clock.t < dl * 0.4 && n.hp >= 60 && n.patrolDay !== g.clock.day) {
+    if (!night && n.patrol < 0 && !n.haul && n.guardRid == null && g.clock.t > 20 && g.clock.t < dl * 0.4 && n.hp >= 60 && n.patrolDay !== g.clock.day) {
       let best = -1, bd = 900;
       for (const st of g.world.sites) {
         if (!altarUp(g, st)) continue;
@@ -500,9 +513,13 @@ export function update(g: Game, dt: number): void {
         continue;
       }
     }
-    // 警鐘が鳴っていれば、破れ目へ駆けつける（§36）。
+    // 警鐘が鳴っていれば、破れ目へ駆けつける（§36）。鉄を担いで戻る途中でも、こちらが先。
     const alarm = night ? Watch.alarmOf(g, s) : null;
     if (alarm) { walk(g, n, alarm.x, alarm.y, dt, 20); continue; }
+    // 手が空いていれば、集落を出ていく人に、道の危ない辺りまで付き添う（§26 I）。
+    if (n.patrol < 0 && n.assault == null && n.duel == null && !n.haul && guardTraveler(g, n, s, dt, dl)) continue;
+    // 午後：集落の鍛冶場で武具を打つ鉄が足りなければ、鎮まった廃村へ取りに行く（§26 I）。日が暮れたら、持っている分だけ担いで戻る。
+    if (n.patrol < 0 && n.assault == null && n.duel == null && (n.haul || !night) && fetchIron(g, n, s, dt, dl)) continue;
     // 聖堂の前で番をする。
     if (walk(g, n, home.x, home.y, dt, 10)) n.facing = Math.PI / 2;
   }
@@ -596,23 +613,197 @@ export function armKnights(g: Game): void {
   }
 }
 
-/** 鎮まった廃村から、騎士が鉄を持ち帰る（§26 I：鉄を運ぶのはプレイヤーだけではない）。 */
+/**
+ * 集落の鍛冶場で騎士の次の武具を打つ（今の段で打てなければ、鍛冶場を増築する）のに、あとどれだけ鉄が要るか（要らなければ 0）。
+ * 騎士の武具は主人公の集落では打たない（armKnights）ので、主人公の集落は 0。鍛冶場と鍛冶屋がなくても 0。
+ */
+export function ironWanted(g: Game, s: Settlement): number {
+  if (s.fallen || s.id === g.homeSid || !smithy(g, s) || !hasBlacksmith(g, s)) return 0;
+  // 打っている最中は、打ち上がるまで待つ（騎士の武具がまだ上がっておらず、同じ物の鉄を数えてしまうため）。
+  if (s.forge) return 0;
+  const sm = smithy(g, s)!;
+  const tier = sm.tier ?? 1;
+  let need = Infinity;
+  for (const n of g.npcs) {
+    if (n.gone || n.sid !== s.id) continue;
+    for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
+      const level = n.gear[slot] + 1;
+      const def = GEAR[slot][level];
+      if (!def || def.tier > tier) continue;
+      need = Math.min(need, forgeIron(s, slot, level) + 6 - s.stock.iron);
+    }
+  }
+  // 今の段で打てる物がなく、上の段なら打てる物がある：増築に要る鉄（village の smithyup）。
+  if (need === Infinity && !sm.upgrade && knightsNeedTier(g, s)) need = (SMITHY_UPGRADE[tier + 1]?.iron ?? 0) - s.stock.iron;
+  return need === Infinity ? 0 : Math.max(0, need);
+}
+
+/** 騎士が鉄を取りに行ける、鎮まった廃村（鉄の山が残っている、集落にいちばん近い所）。 */
+function ironSite(g: Game, s: Settlement): number | null {
+  let best: number | null = null, bd = RAID_RANGE;
+  for (const o of g.world.sites) {
+    if (altarUp(g, o)) continue;
+    const d = dist(o.x, o.y, s.x, s.y);
+    if (d < bd && g.world.piles.some((p, i) => p.siteId === o.id && pileLeft(g, i) > 0)) { bd = d; best = o.id; }
+  }
+  return best;
+}
+
+/** 廃村の山から鉄を取る（一度に IRON_HAUL まで）。取れた量を返す。 */
+function takeIron(g: Game, site: number): number {
+  let take = IRON_HAUL;
+  g.world.piles.forEach((p, i) => {
+    if (take <= 0 || p.siteId !== site) return;
+    const t = Math.min(take, pileLeft(g, i));
+    g.piles[i] -= t;
+    take -= t;
+  });
+  // 掘り尽くしたら、主人公が掘り尽くした時と同じく年代記に残す（§41）。
+  const got = IRON_HAUL - take;
+  if (got > 0 && g.world.piles.every((p, i) => p.siteId !== site || pileLeft(g, i) <= 0)) g.addChronicle(`${g.world.sites[site].name}の鉄は掘り尽くした。`, 'info');
+  return got;
+}
+/** 鉄を取りに行くかを調べ直す間（秒）と、最後に調べた時刻（騎士ごと。保存しない）。 */
+const IRON_CHECK = 8;
+const ironChecked = new WeakMap<NpcKnight, number>();
+/** 道の長さ（升目の真ん中を順にたどる。斜めの歩みも数える）。 */
+function pathLength(x: number, y: number, path: number[]): number {
+  let d = 0;
+  for (const k of path) { const c = cellCenter(k); d += Math.hypot(c.x - x, c.y - y); x = c.x; y = c.y; }
+  return d;
+}
+/** 騎士が一度に持ち帰る鉄。 */
+const IRON_HAUL = 10;
+/** 鉄を掘る秒。 */
+const DIG_TIME = 5;
+
+/** 付き添う旅（行商人・移り住む人・開拓者。流れ者と、主人公が連れていく人は除く）。 */
+const GUARDED_TRIPS = new Set(['peddler', 'migrant', 'pioneer']);
+/** 集落からこの遠さまで付き添って、戻る。 */
+const GUARD_FAR = 650;
+/** 付き添いを始める、集落を出たばかりの旅人の遠さ。 */
+const GUARD_NEAR = RING_R + 120;
+/** 付き添う旅人を探し直す間（秒）と、次に探す時刻（騎士ごと。保存しない）。 */
+const GUARD_CHECK = 2;
+const guardChecked = new WeakMap<NpcKnight, number>();
+
+/**
+ * 集落を出ていく人に付き添う（§26 I）：その日に集落を出た旅人がまだ集落のそばにいれば、手の空いた騎士がそばを歩き、
+ * 集落から離れた道の危ない辺りまで来たら、一言かけて戻る。付き添う間に敵に会えば、ほかの時と同じく斬り合う。
+ * 付き添っている刻みは true。
+ */
+function guardTraveler(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number): boolean {
+  let r = n.guardRid != null ? g.resident(n.guardRid) : undefined;
+  if (n.guardRid == null) {
+    if (g.night || n.hp < 60 || g.clock.t < 20 || g.clock.t > dl * 0.75) return false;
+    // 探すのは数秒おき（世界の住民を見渡すので重い）。
+    const next = guardChecked.get(n) ?? -1;
+    if (next > g.clock.t && next - g.clock.t < GUARD_CHECK) return false;
+    guardChecked.set(n, g.clock.t + GUARD_CHECK);
+    const sx = s.x, sy = s.y, near2 = GUARD_NEAR * GUARD_NEAR, day = g.clock.day;
+    r = g.residents.find((o) => {
+      const t = o.trip;
+      if (!o.alive || !t || t.from !== s.id || t.day !== day || t.follow || t.back || !GUARDED_TRIPS.has(t.kind)) return false;
+      const dx = o.x - sx, dy = o.y - sy;
+      return dx * dx + dy * dy < near2 && !g.npcs.some((m) => m !== n && m.guardRid === o.id);
+    });
+    if (!r) return false;
+    n.guardRid = r.id;
+    n.sayText = '道の悪い所まで送ろう。';
+    n.sayT = 4;
+    return true;
+  }
+  // 着いた・倒れた・十分離れた・日が傾いた：一言かけて戻る。
+  const done = !r || !r.alive || !r.trip || r.trip.follow || r.trip.back || r.trip.shelter != null || dist(r.x, r.y, s.x, s.y) > GUARD_FAR || g.night || g.clock.t > dl * 0.85;
+  if (done) {
+    if (r?.alive && r.trip) { n.sayText = '気をつけて行け。'; n.sayT = 4; }
+    n.guardRid = undefined;
+    return false;
+  }
+  // 旅人の少し後ろ、横に並んで歩く。行き先は粗い升目に丸めて、旅人が少し動くたびに道を引き直さない。
+  const a = Math.atan2(r!.y - s.y, r!.x - s.x);
+  const tx = r!.x - Math.cos(a) * 14 + Math.sin(a) * 12, ty = r!.y - Math.sin(a) * 14 - Math.cos(a) * 12;
+  if (dist(n.x, n.y, tx, ty) > 18) walk(g, n, Math.round(tx / 40) * 40, Math.round(ty / 40) * 40, dt, 10);
+  else n.moving = false;
+  return true;
+}
+
+/**
+ * 数字で進める集落の騎士の鉄（§26 I）：夜明けに、武具を打つ鉄が足りなければ、ときどき鎮まった廃村から持ち帰ったことにする。
+ * 一人ずつ動かしている集落では、騎士が午後に本当に歩いて取りに行く（fetchIron）。
+ */
 export function haulIron(g: Game): void {
   for (const n of g.npcs) {
     if (n.gone || n.dead) continue;
     const s = g.settlement(n.sid);
-    if (!s || s.fallen || !g.rng.chance(0.25)) continue;
-    const site = g.world.sites.find((o) => !altarUp(g, o) && dist(o.x, o.y, s.x, s.y) < RAID_RANGE && g.world.piles.some((p, i) => p.siteId === o.id && pileLeft(g, i) > 0));
-    if (!site) continue;
-    let take = 10;
-    g.world.piles.forEach((p, i) => {
-      if (take <= 0 || p.siteId !== site.id) return;
-      const t = Math.min(take, pileLeft(g, i));
-      g.piles[i] -= t;
-      take -= t;
-    });
-    const got = 10 - take;
-    if (got <= 0) continue;
-    s.stock.iron += got;
+    if (!s || s.fallen || g.detailed.has(s.id) || ironWanted(g, s) <= 0 || !g.rng.chance(0.25)) continue;
+    const site = ironSite(g, s);
+    if (site == null) continue;
+    s.stock.iron += takeIron(g, site);
   }
+}
+
+/**
+ * 一人ずつ動かしている集落の騎士（§26 I）：午後、集落の鍛冶場で武具を打つ鉄が足りず、夜までに往復できる鎮まった廃村があれば、
+ * 歩いて行って瓦礫を掘り、鉄を担いで戻り、蓄えに納める。歩いている間に敵に会えば、ほかの時と同じく斬り合う。
+ * 動いたら true（この刻みはほかのことをしない）。
+ */
+function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number): boolean {
+  const h = n.haul;
+  if (!h) {
+    if (g.night || n.guardRid != null || n.ironDay === g.clock.day || n.hp < 60 || g.clock.t < dl * 0.35 || g.clock.t > dl * 0.7) return false;
+    // 調べるのは数秒おき（集落のすべての騎士の武具と、すべての鉄の山を見るので重い）。
+    if ((ironChecked.get(n) ?? -1) > g.clock.t && ironChecked.get(n)! - g.clock.t < IRON_CHECK) return false;
+    ironChecked.set(n, g.clock.t + IRON_CHECK);
+    if (ironWanted(g, s) <= 0) return false;
+    const site = ironSite(g, s);
+    if (site == null) return false;
+    // 往復と掘る間が、日暮れの少し前までに収まる所だけ。騎士の立つ所から山までを、まっすぐの距離でまず見て、
+    // 収まりそうなら道の長さ（斜めの歩みも数える）で確かめる（川で回り道が要る所がある）。深手なら歩みが重い分も見る。
+    const pi = g.world.piles.findIndex((p, j) => p.siteId === site && pileLeft(g, j) > 0);
+    const pile = g.world.piles[pi];
+    const speed = SPEED * (n.hp < n.maxHp * 0.4 ? 0.8 : 1);
+    const fits = (d: number) => g.clock.t + (d * 2) / speed + DIG_TIME <= dl * 0.85;
+    if (!pile || !fits(dist(pile.x, pile.y, n.x, n.y))) { n.ironDay = g.clock.day; return false; } // その日はもう間に合わない
+    const path = findPath(g.world, n.x, n.y, pile.x, pile.y + 10, -1, 20000);
+    if (!path || !fits(pathLength(n.x, n.y, path))) { n.ironDay = g.clock.day; return false; }
+    n.haul = { site, phase: 0, t: 0, got: 0 };
+    n.ironDay = g.clock.day;
+    return false;
+  }
+  const late = g.night || g.clock.t > dl * 0.92;
+  if (h.phase === 0 && late) { h.phase = 2; return false; } // 日が暮れる：着く前なら掘らずに戻る（掘り始めていれば掘り終える）
+  if (h.phase === 0) {
+    const i = g.world.piles.findIndex((p, j) => p.siteId === h.site && pileLeft(g, j) > 0);
+    if (i < 0) { h.phase = 2; return false; } // 先に掘り尽くされていた
+    const p = g.world.piles[i];
+    if (walk(g, n, p.x, p.y + 10, dt, 14)) { h.phase = 1; h.t = 0; }
+    return true;
+  }
+  if (h.phase === 1) {
+    // 敵を追って山から離れていたら、山へ戻ってから掘る。
+    const pi = g.world.piles.findIndex((p, j) => p.siteId === h.site && pileLeft(g, j) > 0);
+    if (pi < 0) { h.phase = 2; return false; }
+    const pp = g.world.piles[pi];
+    if (dist(n.x, n.y, pp.x, pp.y + 10) > 24) { h.phase = 0; return false; }
+    n.moving = false;
+    const was = h.t;
+    h.t += dt;
+    // つるはし代わりの剣の柄で瓦礫を崩す：一拍ごとに音と石片。
+    if (Math.floor(was / 0.8) !== Math.floor(h.t / 0.8)) {
+      g.play('mine', n.x, n.y, 0.4);
+      g.addFx({ kind: 'chips', x: n.x + Math.cos(n.facing) * 8, y: n.y + Math.sin(n.facing) * 8, z: 3, life: 0.5, color: 'stone', angle: n.facing + Math.PI });
+    }
+    if (h.t >= DIG_TIME) { h.got = takeIron(g, h.site); h.phase = 2; }
+    return true;
+  }
+  // 戻る：倉（なければ聖堂）の戸口へ。
+  const store = g.nearestStore(s, n.x, n.y) ?? chapelOf(g, s);
+  const tx = store ? store.doorX : s.x, ty = store ? store.doorY + 6 : s.y;
+  if (walk(g, n, tx, ty, dt, 12)) {
+    if (h.got > 0) { s.stock.iron += h.got; g.play('pick_up', n.x, n.y, 0.5); }
+    n.haul = undefined;
+    return false;
+  }
+  return true;
 }

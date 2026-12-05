@@ -10,7 +10,7 @@ import { N_BUILDING, N_WALL } from '../world/world';
 import * as Gate from './gate';
 import { dist as dist_, segDist as segDist_, angleDiff as angleDiff_ } from '../core/math';
 import { seasonOf } from './time';
-import { SMITHY_UPGRADE } from './expedition';
+import { SMITHY_UPGRADE, knightsNeedTier } from './expedition';
 import { chapelOf } from './settlement';
 import { KIND_LAYOUT } from './character';
 import { scorch } from './funeral';
@@ -575,7 +575,9 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const braziers = own.filter((b) => b.type === 'brazier').length;
   const store = own.some((b) => b.type === 'storehouse');
   const ring = ringComplete(g, s);
-  const wants: (BuildingType | 'sitefarm')[] = [];
+  const wants: (BuildingType | 'sitefarm' | 'smithyup')[] = [];
+  // 騎士のいる NPC の集落は、騎士の武具を打つ鍛冶場を自分で建て、育てる（主人公の集落は主人公が掲示板で選ぶ。設計書 §26 J）。
+  const npcSmith = s.id !== g.homeSid && g.npcs.some((n) => n.sid === s.id && !n.gone && !n.dead);
   // 柵の線にかかる畑の代わりは、取り払う前に外へ作っておく。
   if (evicted && farms < Math.max(1, Math.ceil(alive / 3))) wants.push('farm');
   if (houses < alive) wants.push('house');
@@ -586,6 +588,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (houses < alive + 2 && s.stock.food > alive * 3) wants.push('house');
   if (braziers < 2) wants.push('brazier');
   if (!store && alive >= 5) wants.push('storehouse');
+  if (npcSmith && store && alive >= 6 && !smithyOf(g, s)) wants.push('smithy');
   // 鉄掘りの野営地は鍛冶場を早く建てる。石造りの砦村は石壁を急ぐ。
   if (s.kind === 'ironcamp' && alive >= 4 && !smithyOf(g, s)) wants.push('smithy');
   if (s.kind === 'stonefort' && ring && nextRingIndex(g, s, true) != null) wants.push('stonewall');
@@ -596,6 +599,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (braziers < [2, 3, 5][lvNow] && ring) wants.push('brazier');
   if (store && ring && nextRingIndex(g, s, true) != null) wants.push('stonewall');
   if (ringComplete(g, s, true) && towers < [1, 3, 4][lvNow]) wants.push('watchtower');
+  if (npcSmith) wants.push('smithyup');
   // 墓地が埋まりかけたら広げる（設計書 §19）。
   const plots = own.filter((b) => b.type === 'graveplot');
   const graves = plots.reduce((n, b) => n + (b.graves?.length ?? 0), 0);
@@ -610,6 +614,18 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
       if (b) return b;
       g.planFail.set(key, day);
       continue;
+    }
+    if (t === 'smithyup') {
+      // 石と鉄がそろえば、鍛冶場を一段増築する（鉄が足りなければ、騎士が廃村へ取りに行く。npc.ts の ironWanted）。
+      const sm = smithyOf(g, s);
+      const to = (sm?.tier ?? 1) + 1;
+      const cost = SMITHY_UPGRADE[to];
+      // 騎士の次の武具に上の段が要る時だけ（要らない増築で鉄や石を使わない）。
+      if (!sm || sm.progress < 1 || sm.broken || sm.upgrade || !cost || !knightsNeedTier(g, s) || !(Object.keys(cost) as (keyof Stock)[]).every((k) => s.stock[k] >= (cost[k] ?? 0))) continue;
+      // 始めた時に払う（払う前に鉄を武具に使われて、払えない増築が残り、ほかを何も建てなくなるのを防ぐ）。
+      for (const k of Object.keys(cost) as (keyof Stock)[]) s.stock[k] -= cost[k] ?? 0;
+      sm.upgrade = { to, progress: 0, supplied: true };
+      return sm;
     }
     if (!canAfford(g, s, t)) continue;
     if (priorityBlocker(g, s, t)) continue;
