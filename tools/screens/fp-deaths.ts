@@ -127,45 +127,71 @@ export function runLife(life: number, way: Way, budgetSec = 240): Death | null {
   }
   if (!dead()) return null;
 
-  // どこを見るか（設計の試し）：
-  // ・近くに敵がいれば、その敵（最期に向き合っていた相手）。近すぎる時は、敵から 34 単位まで目を引いて、群れの中に目が入らないようにする。
-  // ・いなければ、近くの集落の聖堂（老いや病で死んだ人が最後に目にする物として）。
-  // ・どちらもなければ、最後に向いていた方。
-  // 見たい向きが手前の物で塞がれている（36 単位より近くで遮られる）なら、近い向きから順に、見通せる向きを探す。
+  // 何を写すか（設計の試し・ゲームは変えない）：その時その場にある物から、写す相手を一つ決め、それが画面に収まる所に目を置く。
+  // 目の位置そのものではなく「その人の最期を表す一枚」の構図にする。先にある物ほど強い：
+  //   1. 手を下した相手：近くの敵（アンデッド）か、獣の姿で討たれたなら、近くで戦っている住民・騎士。
+  //   2. 看取りの人：近くにいる家族（いなければ、近くの住民。家の中の人は写らないので数えない）。
+  //   3. 自分の家（家の前で死んだ人。夜は人が家の中にいるので、多くはここになる）。
+  //   4. 近くの集落の聖堂。
+  //   5. 倒れた本人（亡骸と、その周り）。
+  //   6. それも収まらなければ、いちばん見通せる向きの景色。
   const k = g.body;
-  let yaw = k.facing, ex = k.x, ey = k.y;
-  let foe: (typeof g.undead)[number] | null = null, fd = 120;
-  for (const u of g.undead) { const d = Math.hypot(u.x - k.x, u.y - k.y); if (u.deadT <= 0 && d < fd) { fd = d; foe = u; } }
-  const home = g.settlements.filter((s) => !s.fallen).sort((a, b) => Math.hypot(a.x - k.x, a.y - k.y) - Math.hypot(b.x - k.x, b.y - k.y))[0];
-  const chapel = home && Math.hypot(home.x - k.x, home.y - k.y) < 420 ? Places.chapelOf(g, home) : undefined;
-  let look = '向いていた方';
-  if (foe) {
-    yaw = Math.atan2(foe.y - k.y, foe.x - k.x); look = foe.kind;
-    if (fd < 34) { ex = foe.x - Math.cos(yaw) * 34; ey = foe.y - Math.sin(yaw) * 34; }
-  } else if (chapel && Math.hypot(chapel.x - k.x, chapel.y - k.y) > 30) { yaw = Math.atan2(chapel.y - k.y, chapel.x - k.x); look = '聖堂'; }
-  const items = sceneItems(g, renderer, ex, ey);
-  // 見たい物そのものは遮る物に数えない（敵・聖堂）。
-  const target = (it: (typeof items)[number]) => (foe != null && Math.hypot(it.x - foe.x, it.y - foe.y) < 2) || (chapel != null && Math.hypot(it.x - chapel.x, it.y - chapel.y) < 2);
-  // 目が建物などの中にあれば、いちばん近い外へ出す（体が戸口や壁ぎわにある時）。
-  if (blockedAt(items, ex, ey, undefined, 3)) {
-    let moved = false;
-    for (let rr = 6; rr <= 60 && !moved; rr += 6)
-      for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * Math.PI * 2, x = ex + Math.cos(a) * rr, y = ey + Math.sin(a) * rr;
-        if (!blockedAt(items, x, y, undefined, 3)) { ex = x; ey = y; moved = true; look += `（目を ${rr} 単位外へ出した）`; break; }
+  const items = sceneItems(g, renderer, k.x, k.y);
+  const dist = (o: { x: number; y: number }) => Math.hypot(o.x - k.x, o.y - k.y);
+  type Subject = { x: number; y: number; r: number; h: number; d: number; what: string; ids?: Set<number> };
+  let subj: Subject | null = null;
+  const foe = g.undead.filter((u) => u.deadT <= 0 && dist(u) < 140).sort((p, q) => dist(p) - dist(q))[0];
+  const people = g.residents.filter((o) => o.alive && o !== r && o.inside == null && !o.trip && dist(o) < 160);
+  const fighters = people.filter((o) => o.state === 'fight').sort((p, q) => dist(p) - dist(q));
+  const fam = people.filter((o) => Review.isFamily(g, r, o)).sort((p, q) => dist(p) - dist(q));
+  const group = (list: typeof people, what: string): Subject => {
+    const pick = list.sort((p, q) => dist(p) - dist(q)).slice(0, 3);
+    const cx = pick.reduce((a, o) => a + o.x, 0) / pick.length, cy = pick.reduce((a, o) => a + o.y, 0) / pick.length;
+    const spread = Math.max(8, ...pick.map((o) => Math.hypot(o.x - cx, o.y - cy)));
+    return { x: cx, y: cy, r: spread, h: 30, d: Math.max(42, spread * 2.4), what: `${what}（${pick.map((o) => o.name).join('・')}）` };
+  };
+  const house = g.building(r.homeId ?? null);
+  const home = g.settlements.filter((s) => !s.fallen).sort((p, q) => dist(p) - dist(q))[0];
+  const chapel = home && dist(home) < 420 ? Places.chapelOf(g, home) : undefined;
+  if (foe) subj = { x: foe.x, y: foe.y, r: 8, h: 30, d: 40, what: `手を下した相手（${foe.kind}）` };
+  else if (/獣/.test(r.deathCause ?? '') && fighters.length) subj = { ...group(fighters, '討った人'), d: 44 };
+  else if (fam.length) subj = group(fam, '看取りの家族');
+  else if (people.length) subj = group(people, '居合わせた人');
+  else if (house && !house.broken && dist(house) < 120) subj = { x: house.x, y: house.y, r: Math.max(house.w, house.d) / 2, h: 50, d: Math.max(house.w, house.d) * 1.5, what: '自分の家' };
+  else if (chapel) subj = { x: chapel.x, y: chapel.y, r: Math.max(chapel.w, chapel.d) / 2, h: 80, d: Math.max(chapel.w, chapel.d) * 1.6, what: '聖堂' };
+
+  // 目の置き場所：写す相手から d 離れた輪の上で、死んだ所に近い側から順に、立てる所（物の中でない）で、相手まで見通せる所を探す。
+  let ex = k.x, ey = k.y, yaw = k.facing, pitch = -0.04, look: string;
+  let cur: Subject | null = null;
+  const isSubj = (it: (typeof items)[number]) => cur != null && Math.hypot(it.x - cur.x, it.y - cur.y) < cur.r + 2;
+  const framed = (sb: Subject): boolean => {
+    cur = sb;
+    const base = Math.atan2(k.y - sb.y, k.x - sb.x);
+    for (const d of [sb.d, sb.d * 1.3, sb.d * 0.8, sb.d * 1.7])
+      for (let i = 0; i <= 8; i++) for (const sgn of i ? [1, -1] : [1]) {
+        const a = base + sgn * i * (Math.PI / 8);
+        const x = sb.x + Math.cos(a) * d, y = sb.y + Math.sin(a) * d;
+        if (blockedAt(items, x, y, undefined, 4)) continue;
+        const to = Math.atan2(sb.y - y, sb.x - x);
+        if (openness(items, x, y, to, d, 6, isSubj) < d - sb.r - 4) continue;
+        ex = x; ey = y; yaw = to;
+        const eye0 = r.age < 15 ? 15 : 24;
+        pitch = Math.atan2(sb.h * 0.45 - eye0, d) * 0.8; // 相手の真ん中より少し下を見る
+        return true;
       }
-  }
-  const open = (a: number) => openness(items, ex, ey, a, 200, 10, target);
-  if (open(yaw) < 36) {
-    const want = yaw;
-    let found = false;
-    for (let i = 1; i <= 8 && !found; i++) for (const sgn of [1, -1]) {
-      const a = want + sgn * i * (Math.PI / 8);
-      if (open(a) >= 60) { yaw = a; found = true; look += `（塞がれていたので ${Math.round((sgn * i * 180) / 8)}° ずらした）`; break; }
-    }
+    return false;
+  };
+  const body: Subject = { x: k.x, y: k.y, r: 8, h: 10, d: 40, what: '倒れた本人' };
+  if (subj && framed(subj)) look = subj.what;
+  else if (framed(body)) { look = subj ? `倒れた本人（${subj.what}は見通せる所がなかった）` : '倒れた本人'; subj = body; }
+  else {
+    // 景色：16 の向きで、いちばん遠くまで見通せる向き。
+    let best = -1;
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, o = openness(items, k.x, k.y, a, 300); if (o > best) { best = o; yaw = a; } }
+    look = subj ? `景色（${subj.what}は見通せる所がなかった）` : '景色';
   }
   const eye = r.age < 15 ? 15 : 24;
-  const fp = renderFirstPerson(g, renderer, { x: ex, y: ey, z: eye, yaw, clear: 10, width: innerWidth, height: innerHeight }).toDataURL('image/jpeg', 0.88);
+  const fp = renderFirstPerson(g, renderer, { x: ex, y: ey, z: eye, yaw, pitch, clear: 8, width: innerWidth, height: innerHeight }).toDataURL('image/jpeg', 0.88);
   const near = g.settlements.find((s) => Math.hypot(s.x - g.body.x, s.y - g.body.y) < 260);
   const site = g.world.sites.find((s) => Math.hypot(s.x - g.body.x, s.y - g.body.y) < s.r + 120);
   return {

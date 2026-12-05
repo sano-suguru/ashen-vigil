@@ -62,9 +62,9 @@ function sheet(deaths) {
   const rows = deaths.map((d) => `
   <section>
     <h2>${esc(d.name)}<span>${d.age}歳・${esc(d.job)}</span></h2>
-    <p class="meta">${esc(d.cause)}　／　${esc(d.where)}　／　${d.day}日目${d.night ? '・夜' : '・昼'}・${esc(d.weather)}　／　生き方：${WAY_JA[d.way]}　／　見ている物：${esc(d.look)}</p>
+    <p class="meta">${esc(d.cause)}　／　${esc(d.where)}　／　${d.day}日目${d.night ? '・夜' : '・昼'}・${esc(d.weather)}　／　生き方：${WAY_JA[d.way]}　／　写した物：${esc(d.look)}</p>
     <div class="pair">
-      <figure><img src="${d.base}_fp.jpg" alt="最後に見た景色"><figcaption>最後に見た景色（一人称）</figcaption></figure>
+      <figure><img src="${d.base}_fp.jpg" alt="最後に見た景色"><figcaption>最期の一枚（一人称）</figcaption></figure>
       <figure><img src="${d.base}_top.jpg" alt="同じ時の見下ろし"><figcaption>同じ時のゲームの画面</figcaption></figure>
     </div>
   </section>`).join('\n');
@@ -88,7 +88,7 @@ figure { margin: 0; } img { width: 100%; display: block; border-radius: 4px; }
 figcaption { font-size: .8rem; color: var(--muted); margin-top: 4px; }
 </style></head><body><main>
 <h1>最後に見た景色</h1>
-<p class="lead">種 ${SEED} の一つの世界で一生を ${deaths.length} つ流し、主人公が死んだ瞬間に、その人の目の高さから見た絵です。見る向きは、近くに敵がいればその敵、いなければ近くの村の聖堂、どちらもなければ最後に向いていた方。右は同じ時のゲームの画面（見下ろし）。主人公の操作は単純な自動操作です（「祭壇へ向かう」一生は、2 夜を越えても死ななければ斬るのをやめて立つので、その死は作り物）。絵の作りはまだ試しのままです（模様・影・炎・天候なし）。</p>
+<p class="lead">種 ${SEED} の一つの世界で一生を ${deaths.length} つ流し、主人公が死んだ瞬間に、その場にある物から写す相手を一つ決め（手を下した相手 → 看取りの家族 → 居合わせた人 → 自分の家 → 聖堂 → 倒れた本人 → 景色の順）、それが収まる所に目の高さで目を置いた絵です（ゲームは変えていない）。右は同じ時のゲームの画面（見下ろし）。主人公の操作は単純な自動操作です（「祭壇へ向かう」一生は、2 夜を越えても死ななければ斬るのをやめて立つので、その死は作り物）。絵の作りはまだ試しのままです（模様・影・炎・天候なし）。</p>
 ${rows}
 </main></body></html>`;
 }
