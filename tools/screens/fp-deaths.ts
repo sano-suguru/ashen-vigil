@@ -15,7 +15,7 @@ import * as Review from '../../src/game/review';
 import * as Milestones from '../../src/game/milestones';
 import * as Miasma from '../../src/game/miasma';
 import * as Places from '../../src/game/settlement';
-import { renderFirstPerson } from '../../src/render/firstperson';
+import { renderFirstPerson, sceneItems, openness } from '../../src/render/firstperson';
 import { Rng } from '../../src/core/rng';
 import { jumpToDusk } from '../../tests/helpers/game';
 
@@ -123,20 +123,36 @@ export function runLife(life: number, way: Way, budgetSec = 240): Death | null {
   }
   if (!dead()) return null;
 
-  // どこを見るか：近くに敵がいれば、その敵（最期に向き合っていた相手）。いなければ、近くの集落の聖堂
-  // （老いや病で死んだ人が最後に目にする物として）。どちらもなければ、最後に向いていた方。
+  // どこを見るか（設計の試し）：
+  // ・近くに敵がいれば、その敵（最期に向き合っていた相手）。近すぎる時は、敵から 34 単位まで目を引いて、群れの中に目が入らないようにする。
+  // ・いなければ、近くの集落の聖堂（老いや病で死んだ人が最後に目にする物として）。
+  // ・どちらもなければ、最後に向いていた方。
+  // 見たい向きが手前の物で塞がれている（36 単位より近くで遮られる）なら、近い向きから順に、見通せる向きを探す。
   const k = g.body;
-  let yaw = k.facing;
+  let yaw = k.facing, ex = k.x, ey = k.y;
   let foe: (typeof g.undead)[number] | null = null, fd = 120;
   for (const u of g.undead) { const d = Math.hypot(u.x - k.x, u.y - k.y); if (u.deadT <= 0 && d < fd) { fd = d; foe = u; } }
   const home = g.settlements.filter((s) => !s.fallen).sort((a, b) => Math.hypot(a.x - k.x, a.y - k.y) - Math.hypot(b.x - k.x, b.y - k.y))[0];
   const chapel = home && Math.hypot(home.x - k.x, home.y - k.y) < 420 ? Places.chapelOf(g, home) : undefined;
-  if (foe) yaw = Math.atan2(foe.y - k.y, foe.x - k.x);
-  else if (chapel && Math.hypot(chapel.x - k.x, chapel.y - k.y) > 30) yaw = Math.atan2(chapel.y - k.y, chapel.x - k.x);
-  // 目は体の少し後ろに置く（壁や建物に顔を押しつけた絵にならないように）。高さは背丈から（子どもは低く）。
-  const eye = r.age < 15 ? 15 : 24, back = 10;
-  const fp = renderFirstPerson(g, renderer, { x: k.x - Math.cos(yaw) * back, y: k.y - Math.sin(yaw) * back, z: eye, yaw, width: innerWidth, height: innerHeight }).toDataURL('image/jpeg', 0.88);
-  const look = foe ? `${foe.kind}` : chapel && yaw !== k.facing ? '聖堂' : '向いていた方';
+  let look = '向いていた方';
+  if (foe) {
+    yaw = Math.atan2(foe.y - k.y, foe.x - k.x); look = foe.kind;
+    if (fd < 34) { ex = foe.x - Math.cos(yaw) * 34; ey = foe.y - Math.sin(yaw) * 34; }
+  } else if (chapel && Math.hypot(chapel.x - k.x, chapel.y - k.y) > 30) { yaw = Math.atan2(chapel.y - k.y, chapel.x - k.x); look = '聖堂'; }
+  const items = sceneItems(g, renderer, ex, ey);
+  // 見たい物そのものは遮る物に数えない（敵・聖堂）。
+  const target = (it: (typeof items)[number]) => (foe != null && Math.hypot(it.x - foe.x, it.y - foe.y) < 2) || (chapel != null && Math.hypot(it.x - chapel.x, it.y - chapel.y) < 2);
+  const open = (a: number) => openness(items, ex, ey, a, 200, 10, target);
+  if (open(yaw) < 36) {
+    const want = yaw;
+    let found = false;
+    for (let i = 1; i <= 8 && !found; i++) for (const sgn of [1, -1]) {
+      const a = want + sgn * i * (Math.PI / 8);
+      if (open(a) >= 60) { yaw = a; found = true; look += `（塞がれていたので ${Math.round((sgn * i * 180) / 8)}° ずらした）`; break; }
+    }
+  }
+  const eye = r.age < 15 ? 15 : 24;
+  const fp = renderFirstPerson(g, renderer, { x: ex, y: ey, z: eye, yaw, clear: 10, width: innerWidth, height: innerHeight }).toDataURL('image/jpeg', 0.88);
   const near = g.settlements.find((s) => Math.hypot(s.x - g.body.x, s.y - g.body.y) < 260);
   const site = g.world.sites.find((s) => Math.hypot(s.x - g.body.x, s.y - g.body.y) < s.r + 120);
   return {

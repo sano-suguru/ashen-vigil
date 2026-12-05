@@ -38,6 +38,40 @@ export interface FpOptions {
   far?: number;
   width?: number;
   height?: number;
+  /** 目のすぐそば（この距離より近く）の小さな物（人物・小物）は描かない。目が物の中に入った絵にならないように。 */
+  clear?: number;
+}
+
+/** 物の大きさ（地面の上での半径と高さ。単位）。 */
+export function itemSize(it: FpItem): { r: number; h: number } {
+  if (it.m instanceof VoxelModel) return { r: (Math.max(it.m.w, it.m.d) * it.scale) / 2, h: it.m.h * it.scale * it.cut };
+  const m = it.m as Model;
+  return { r: (m.w / m.r) * it.scale * 0.25, h: (m.h / m.r) * it.scale };
+}
+
+/** view の範囲の物を拾う（主人公自身は入らない）。 */
+export function sceneItems(g: Game, r: Renderer, x: number, y: number, far = 900): FpItem[] {
+  return r.captureScene(g, { x0: x - far, y0: y - far, x1: x + far, y1: y + far }, { prompt: null, tracked: null, placing: null, time: performance.now() / 1000 })
+    .filter((it) => Math.hypot(it.x - x, it.y - y) < far + 60);
+}
+
+/**
+ * (x, y) から yaw の向きに、どこまで見通せるか（単位。max まで）。目の高さの半分より背の高い物だけを遮る物として数え、
+ * 物は丸い柱と見なす（建物は大きめに見積もる）。視野の真ん中あたり（左右 width 単位の帯）だけを見る。
+ */
+export function openness(items: FpItem[], x: number, y: number, yaw: number, max = 200, width = 10, skip?: (it: FpItem) => boolean): number {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  let best = max;
+  for (const it of items) {
+    if (skip?.(it)) continue;
+    const { r, h } = itemSize(it);
+    if (h < 12) continue;
+    const dx = it.x - x, dy = it.y - y;
+    const t = dx * c + dy * s, lat = Math.abs(-dx * s + dy * c);
+    if (t + r < 0 || lat > r + width) continue;
+    best = Math.min(best, Math.max(0, t - r));
+  }
+  return best;
 }
 
 const MAX_LIGHTS = 16;
@@ -51,8 +85,8 @@ export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HT
   const far = opt.far ?? 900;
   const fovX = ((opt.fov ?? 80) * Math.PI) / 180;
 
-  const items = r.captureScene(g, { x0: ex - far, y0: ey - far, x1: ex + far, y1: ey + far }, { prompt: null, tracked: null, placing: null, time: performance.now() / 1000 })
-    .filter((it) => Math.hypot(it.x - ex, it.y - ey) < far + 60);
+  const clear = opt.clear ?? 0;
+  const items = sceneItems(g, r, ex, ey, far).filter((it) => !clear || Math.hypot(it.x - ex, it.y - ey) >= clear || itemSize(it).r > 14);
 
   const cv = document.createElement('canvas');
   cv.width = W;
