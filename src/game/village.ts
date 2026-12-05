@@ -687,6 +687,10 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const graves = plots.reduce((n, b) => n + (b.graves?.length ?? 0), 0);
   if (plots.length && graves >= plots.length * 6 - 1 && plots.length < 4) wants.splice(Math.min(2, wants.length), 0, 'graveplot');
   const day = g.clock.day;
+  // 覚えはその日の分だけ（日が変わったら捨てる。鍵が版で変わるので、残すと際限なく増える）。
+  if (g.planFailDay !== day) { g.planFail.clear(); g.planFailDay = day; }
+  let farmCount = -1;
+  const farmsAll = () => (farmCount >= 0 ? farmCount : (farmCount = g.buildings.filter((b) => b.type === 'farm').length));
   // 建物の番号は建つたびに増えるので、一つ壊れて一つ建った（数が同じ）時も、一番大きい番号が変わる。
   let lastId = -1;
   for (const b of own) if (b.id > lastId) lastId = b.id;
@@ -694,7 +698,8 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
     // 置き場所が見つからなかった物は、その日はもう探さない（重さ対策。§26 で一生が長くなったため）。
     // 自分の集落の建物が建った・無くなった時と、木や地形が変わった時だけ、同じ日でも探し直す（以前は歩ける升目が変わるたびに
     // 探し直し、ほかの集落に建物が一つ建つだけで、同じ日に同じ失敗を何度も繰り返していた）。
-    const key = `${s.id}:${t}:${own.length}:${lastId}:${g.world.baseVersion}`;
+    // 浄化した場所の畑は、ほかの集落の畑も見る（場所ごとに二つまで・重ならない）ので、世界の畑の数でも探し直す。
+    const key = `${s.id}:${t}:${own.length}:${lastId}:${g.world.baseVersion}${t === 'sitefarm' ? `:${farmsAll()}` : ''}`;
     if (g.planFail.get(key) === day) continue;
     if (t === 'sitefarm') {
       const b = planSiteFarm(g, s);

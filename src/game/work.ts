@@ -105,6 +105,7 @@ function finishGather(g: Game, i: number, rock: boolean): void {
     if (p.kind === 'tree') p.kind = 'stump';
     const idx = i;
     g.world.clearProp(idx);
+    g.flowDirty = true; // 屍者の進路も、開いた所を通るよう計算し直す
   }
   const res = rock ? 'stone' : 'wood';
   g.body.carrying[res] = (g.body.carrying[res] ?? 0) + amt;

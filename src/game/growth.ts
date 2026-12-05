@@ -96,6 +96,7 @@ function fellAbstract(g: Game): void {
       p.kind = 'stump';
       p.grow = undefined;
       g.world.clearProp(best);
+      g.flowDirty = true; // 屍者の進路も、開いた所を通るよう計算し直す
     }
   }
 }
