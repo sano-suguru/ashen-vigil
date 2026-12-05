@@ -7,6 +7,7 @@ import type { Resident, Settlement } from '../../src/game/types';
 import { chapelOf } from '../../src/game/settlement';
 import * as Residents from '../../src/game/residents';
 import * as Hero from '../../src/game/hero';
+import * as Funeral from '../../src/game/funeral';
 import { priestHeal } from '../../src/game/body';
 import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport, toDay, walk, fieldSpot } from '../helpers/game';
 
@@ -164,6 +165,63 @@ describe('夜の手当て（§40）', () => {
     priestHeal(g, s);
     expect(g.body.hp).toBeGreaterThan(before);
     expect(g.bandaged.get(r.id)).toBe(g.clock.day);
+  });
+});
+
+describe('聖堂に籠もった主人公（§40）', () => {
+  /** 夜、司祭のいる聖堂に主人公が籠もる。 */
+  function shelteredInChapel(): { g: Game; s: Settlement; ch: NonNullable<ReturnType<typeof chapelOf>> } {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const ch = chapelOf(g, s)!;
+    const p = priestOf(g, s);
+    expect(run(g, 60, { until: () => p.inside === ch.id })).toBe(true);
+    Hero.shelter(g, ch.id);
+    return { g, s, ch };
+  }
+
+  test('司祭が中で診ると、主人公の体が癒える（住民の記録だけ上げて、体に書き戻されて消えない）', () => {
+    const { g } = shelteredInChapel();
+    const r = Hero.heroOf(g)!;
+    g.body.hp = g.body.maxHp * 0.3;
+    const before = g.body.hp;
+    expect(run(g, 10, { keepKnight: false, until: () => g.body.hp >= before + g.body.maxHp * 0.3 })).toBe(true);
+    // 住民の記録は、次のコマで体から写される。
+    run(g, 0.1, { keepKnight: false });
+    expect(r.hp).toBeGreaterThan(55);
+    expect(g.bandaged.get(r.id)).toBe(g.clock.day);
+    // 同じ夜に話しかけても、傷はもう診ない（一日に一度）。
+    const hp = g.body.hp;
+    expect(priestHeal(g, g.settlement(r.sid))).toContain('今夜はもう');
+    expect(g.body.hp).toBe(hp);
+  });
+
+  test('夜に傷を診てもらった後でも、話しかければ感染は治してもらえる', () => {
+    const { g, s } = shelteredInChapel();
+    const r = Hero.heroOf(g)!;
+    g.body.hp = g.body.maxHp * 0.3;
+    expect(run(g, 10, { keepKnight: false, until: () => g.bandaged.get(r.id) === g.clock.day })).toBe(true);
+    Funeral.infect(g, r);
+    s.stock.herb = 5;
+    expect(priestHeal(g, s)).toContain('感染が引いていく');
+    expect(r.infectedDay).toBeUndefined();
+  });
+
+  test('昼に司祭に診てもらった日は、夜の聖堂では診ない（一日に一度）。ほかの人の番を取らない', () => {
+    const { g, s, ch } = shelteredInChapel();
+    const r = Hero.heroOf(g)!;
+    g.body.healedDay = g.clock.day;
+    g.body.hp = g.body.maxHp * 0.3;
+    // 主人公より傷の浅い住民も聖堂にいる。
+    const o = g.rOf(s).find((x) => x.age >= 15 && x.job !== 'priest' && x.job !== 'knight' && x.id !== r.id && x.infectedDay == null)!;
+    Residents.leave(g, o);
+    o.inside = ch.id;
+    ch.occupants.push(o.id);
+    o.hp = 50;
+    const before = g.body.hp;
+    expect(run(g, 10, { keepKnight: false, until: () => o.hp >= 80 })).toBe(true);
+    expect(g.body.hp).toBeLessThan(before + g.body.maxHp * 0.1);
   });
 });
 

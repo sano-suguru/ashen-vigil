@@ -20,6 +20,7 @@ import * as Funeral from './funeral';
 import * as Residents from './residents';
 import * as Jobs from './jobs';
 import * as Flow from './flow';
+import * as Watch from './watch';
 import { Rng } from '../core/rng';
 
 // ---- 年齢の問い ----
@@ -161,12 +162,22 @@ export function hide(g: Game, r: Resident, byHero: boolean): void {
 
 /**
  * 家 homeId の屋根の下で夜を明かしたか。住民は、旅の途中でも、夜に守りに立つ務め（騎士・見張り）でもなければ家で眠る。
+ * 司祭は夜を聖堂で明かし（§40）、昨夜の夜番は持ち場か聖堂にいた（夜番は住民を一人ずつ動かしている集落にだけ立つ）。
+ * 一人ずつ動かしている集落では、夜明けにいる建物で決める（家へ退いていれば家で、聖堂へ移されていれば聖堂で夜を明かした）。
  * 主人公は、その家に自分で籠もった時だけ（自分の家でなくても。騎士の主人公は夜は籠もらず守りに立つ）。
  * 移る所は目に見えないので、自分で選んで同じ屋根の下にいた時だけおそれがあるようにする。時が流れる間、主人公は家に籠もって死なない（flow.ts）。
  */
 function sharedRoof(g: Game, o: Resident, homeId: number): boolean {
   if (o.id === g.heroRid) return !g.flowing && g.body.inside === homeId;
-  return o.homeId === homeId && !o.trip && o.job !== 'knight' && o.job !== 'watchman';
+  if (o.homeId !== homeId || o.trip || o.job === 'knight' || o.job === 'watchman') return false;
+  // 一人ずつ動かしている集落では、夜明けに本当にいる所で決める：建物の中なら、その建物が家か（聖堂へ移された子・聖堂の司祭は移らず、
+  // 傷を負って家へ退いた夜番・聖堂が壊れて家に籠もった司祭には移る）。外にいる夜番と司祭は、持ち場か手当てに出ていた。
+  if (g.detailed.has(o.sid)) {
+    if (o.inside != null) return o.inside === homeId;
+    return o.job !== 'priest' && !Watch.watchedLastNight(g, o);
+  }
+  // 数字で進める集落では、聖堂の立っている集落の司祭は聖堂で夜を明かす。夜番は立たない。
+  return !Residents.priestChapel(g, o);
 }
 
 /** 夜明け：匿われた感染者は、同じ家の誰かに移すことがある。外の小屋の者は、夜に襲われることがある（数字の夜）。 */

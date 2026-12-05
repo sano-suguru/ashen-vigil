@@ -379,6 +379,8 @@ export function priestHeal(g: Game, s?: Settlement): string {
   const wolf = Werewolf.heroCure(g, s);
   if (wolf) return wolf;
   if (k.hp >= k.maxHp) return '「あなたに癒すべき傷はない。」';
+  // 夜に聖堂で司祭に診てもらった（residents.ts の夜の手当て）。傷の手当ては一日に一度（§40）。
+  if (hr && g.nightTended.get(hr.id) === g.clock.day) return '「今夜はもう手当てをした。休みなされ。」';
   k.healedDay = g.clock.day;
   const herb = !!s && s.stock.herb >= 1;
   const amt = Math.round(60 * (s ? workMul(g, s, 'heal') : 1));
