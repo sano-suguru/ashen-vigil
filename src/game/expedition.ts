@@ -154,6 +154,19 @@ export function knightsNeedTier(g: Game, s: Settlement): boolean {
   return better && tier < 3;
 }
 
+/** 主人公が今の段で次に頼める物のうち、いちばん少ない鉄（頼める物がなければ 0）。 */
+export function heroNextIron(g: Game, s: Settlement, tier: number): number {
+  let need = 0;
+  for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
+    const level = g.body.gear[slot] + 1;
+    const def = GEAR[slot][level];
+    if (!def || def.tier > tier) continue;
+    const iron = forgeIron(s, slot, level);
+    if (need === 0 || iron < need) need = iron;
+  }
+  return need;
+}
+
 /** その集落に誓った騎士の武具（騎士の主人公も含む。主人公の武具は頼まれて打つので、増築が要るかを見るためだけに使う）。 */
 export function knightGears(g: Game, s: Settlement): Gear[] {
   const out = g.npcs.filter((n) => !n.gone && !n.dead && n.sid === s.id).map((n) => n.gear);

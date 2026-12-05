@@ -288,7 +288,7 @@ export function callOf(g: Game, s: Settlement, x: number, y: number): { x: numbe
   if (a) return a;
   let best: { x: number; y: number } | null = null, bd = CRY_R;
   for (const c of g.watchCry.get(s.id) ?? []) {
-    const d = dist(c.x, c.y, x, y);
+    const d = Math.hypot(c.x - x, c.y - y); // 守り手ごとに毎コマ呼ぶので、読み込んだ関数を使わない
     if (d < bd) { bd = d; best = { x: c.x, y: c.y }; }
   }
   return best;

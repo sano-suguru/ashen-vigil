@@ -698,7 +698,6 @@ export class Game {
     Jobs.keepVigil(this);
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
     Gate.onDusk(this);
-    Village.onDusk(this);
     Residents.onDusk(this);
     Travel.onDusk(this);
     Npc.onDusk(this);

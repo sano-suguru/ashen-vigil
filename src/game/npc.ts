@@ -12,7 +12,7 @@ import { chapelOf } from './settlement';
 import { damageUndead, strikeArmor } from './undead';
 import { altarUp } from './miasma';
 import * as Miasma from './miasma';
-import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE, knightsNeedTier } from './expedition';
+import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron } from './expedition';
 import type { Resident, GearSlot, Gear } from './types';
 import { Rng } from '../core/rng';
 import { RAID_RANGE, DETAIL_FAR } from './constants';
@@ -589,19 +589,6 @@ export function ritual(g: Game): void {
     g.markYear(4, `${s.name}に騎士${k.name}が生まれた`);
     if (g.detailed.has(s.id)) unfold(g, s);
   }
-}
-
-/** 主人公が今の段で次に頼める物のうち、いちばん少ない鉄（頼める物がなければ 0）。 */
-function heroNextIron(g: Game, s: Settlement, tier: number): number {
-  let need = 0;
-  for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
-    const level = g.body.gear[slot] + 1;
-    const def = GEAR[slot][level];
-    if (!def || def.tier > tier) continue;
-    const iron = forgeIron(s, slot, level);
-    if (need === 0 || iron < need) need = iron;
-  }
-  return need;
 }
 
 /** 鍛冶場のある集落は、鉄が余れば騎士の武具を打つ（§26 J：騎士も強くなっていく）。 */

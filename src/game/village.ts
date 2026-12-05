@@ -9,8 +9,8 @@ import { ringLv, ringR, ringSegs, segAngle, wallLv, isGateSeg, makeGates, onRing
 import { N_BUILDING, N_WALL } from '../world/world';
 import * as Gate from './gate';
 import { dist as dist_, segDist as segDist_, angleDiff as angleDiff_ } from '../core/math';
-import { seasonOf } from './time';
-import { SMITHY_UPGRADE, knightsNeedTier, knightGears } from './expedition';
+import { seasonOf, darkness, dayLen } from './time';
+import { SMITHY_UPGRADE, knightsNeedTier, knightGears, heroNextIron } from './expedition';
 import { chapelOf } from './settlement';
 import { KIND_LAYOUT } from './character';
 import { scorch } from './funeral';
@@ -652,7 +652,9 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
       const to = (sm?.tier ?? 1) + 1;
       const cost = SMITHY_UPGRADE[to];
       // 騎士の次の武具に上の段が要る時だけ（要らない増築で鉄や石を使わない）。
-      if (!sm || sm.progress < 1 || sm.broken || sm.upgrade || !cost || !knightsNeedTier(g, s) || !(Object.keys(cost) as (keyof Stock)[]).every((k) => s.stock[k] >= (cost[k] ?? 0))) continue;
+      // 自分の集落では、主人公が今の段で次に頼める物の鉄を残す（主人公の頼みを待たせない）。
+      const keep = s.id === g.homeSid ? heroNextIron(g, s, sm?.tier ?? 1) : 0;
+      if (!sm || sm.progress < 1 || sm.broken || sm.upgrade || !cost || !knightsNeedTier(g, s) || !(Object.keys(cost) as (keyof Stock)[]).every((k) => s.stock[k] >= (cost[k] ?? 0) + (k === 'iron' ? keep : 0))) continue;
       // 始めた時に払う（払う前に鉄を武具に使われて、払えない増築が残り、ほかを何も建てなくなるのを防ぐ）。
       for (const k of Object.keys(cost) as (keyof Stock)[]) s.stock[k] -= cost[k] ?? 0;
       sm.upgrade = { to, progress: 0, supplied: true };
@@ -686,6 +688,8 @@ export function repairCost(b: Building): number {
 // ---- 毎 tick ----
 
 export function update(g: Game, dt: number): void {
+  // 夕暮れに暗くなり始めたら、その日の篝火に薪をくべる（一日に一度）。
+  if (g.clock.t >= dayLen(g.clock.day) - 60 && firesBurning(g) && g.settlements.some((s) => !s.fallen && s.fireDay !== g.clock.day)) onDusk(g);
   const winter = seasonOf(g.clock.day) === 3;
   for (const b of g.buildings) {
     if (b.type === 'farm' && b.progress >= 1 && !b.broken && !winter && b.growth! < 1 && !g.world.blightAt(b.x, b.y)) {
@@ -698,13 +702,19 @@ export function update(g: Game, dt: number): void {
 /** 篝火一つが一晩に燃やす木材。 */
 export const BRAZIER_FUEL = 1;
 
+/** 篝火が燃えている頃か（夕暮れに暗くなり始めてから、夜明けに明るくなるまで）。 */
+export function firesBurning(g: Game): boolean {
+  return darkness(g.clock) > 0;
+}
+
 /**
- * 日暮れ：篝火に薪をくべて火を入れる（設計書 §6）。柵の際の篝火から先に、木材が足りなければ残りは灯さない。
+ * 夕暮れ（暗くなり始めた時）：篝火に一晩分の薪をくべて火を入れる（設計書 §6）。柵の際の篝火から先に、木材が足りなければ残りは灯さない。
  * 家々の間の篝火は後回し（木材を家や修理に回すか、火に回すかの引き換え）。
  */
 export function onDusk(g: Game): void {
   for (const s of g.settlements) {
     if (s.fallen) continue;
+    s.fireDay = g.clock.day;
     // 壊れている篝火は今夜くべていない（夜のうちに直れば、その時にくべる）。
     for (const b of g.bOf(s)) if (b.type === 'brazier' && !isStanding(b)) b.unlit = true;
     const fires = g.bOf(s).filter((b) => b.type === 'brazier' && isStanding(b)).sort((a, b) => Number(!!a.amongHouses) - Number(!!b.amongHouses));
@@ -722,8 +732,8 @@ function feed(s: Settlement, b: Building): void {
 export function kindle(g: Game, b: Building): void {
   if (b.type !== 'brazier') return;
   const s = g.settlement(b.sid);
-  // 今夜もうくべてある篝火（壊れて直った）は、そのまま灯る（二度くべない）。
-  if (g.night && s) { if (b.unlit !== false) feed(s, b); }
+  // 燃えている頃なら、その場でくべる。今夜もうくべてある篝火（壊れて直った）は、そのまま灯る（二度くべない）。
+  if (firesBurning(g) && s) { if (b.unlit !== false) feed(s, b); }
   else b.unlit = false;
 }
 
