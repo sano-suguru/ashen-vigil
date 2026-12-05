@@ -15,7 +15,7 @@ import * as Hero from './hero';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
 import * as Residents from './residents';
-import { repairCost, afterHarvest } from './village';
+import { repairCost, afterHarvest, kindle } from './village';
 import * as Events from './events';
 import * as Oath from './oath';
 import { tally } from './tally';
@@ -191,7 +191,7 @@ function finishBuild(g: Game, b: Building | undefined): void {
     if (s.stock.wood < c) return;
     s.stock.wood -= c;
     b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * WORK_TIME.build * m * 1.5);
-    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); }
+    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); kindle(g, b); }
   }
   practice(g, r, 'build', 50);
   g.play('build', b.x, b.y, 0.5);

@@ -206,7 +206,7 @@ function buildAbstract(g: Game, s: Settlement, b: Building, dt: number): void {
   if (b.progress >= 1) {
     if (!Residents.payFor(g, s, b, null)) return;
     b.hp = b.maxHp;
-    if (b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); }
+    if (b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); Village.kindle(g, b); }
     return;
   }
   if (!Residents.payFor(g, s, b, null)) return;

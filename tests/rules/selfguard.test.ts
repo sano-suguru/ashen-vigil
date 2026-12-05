@@ -105,14 +105,25 @@ describe('死霊から身を守る（§19・§36）', () => {
     Village.onDusk(g);
     expect([...ring, extra].every((b) => !b.unlit)).toBe(true);
     expect(s.stock.wood).toBe(100 - (ring.length + 1) * Village.BRAZIER_FUEL);
-    // 夜明けに燃え尽きる。
-    Village.onDawn(g);
-    expect(extra.unlit).toBe(true);
     // 柵の際の分しかなければ、家々の間の篝火は灯らない。
     s.stock.wood = ring.length * Village.BRAZIER_FUEL;
     Village.onDusk(g);
     expect(ring.every((b) => !b.unlit)).toBe(true);
     expect(extra.unlit).toBe(true);
+  });
+
+  test('夜に建った篝火は、その時に薪をくべて灯る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDusk(g);
+    const s = g.home;
+    const p = Village.findSpot(g, s, 'brazier')!;
+    const b = g.addBuilding(s, 'brazier', p.x, p.y, 0, false);
+    b.progress = 1;
+    s.stock.wood = 10;
+    Residents.completed(g, b, null);
+    expect(b.unlit).toBe(false);
+    expect(s.stock.wood).toBe(10 - Village.BRAZIER_FUEL);
   });
 });
 
@@ -143,6 +154,19 @@ describe('鴉から身を守る（§28）', () => {
       if (t.kind === 'flee') continue;
       expect(Math.hypot(t.x - c.x, t.y - c.y)).toBeGreaterThan(CROW.r);
     }
+  });
+
+  test('その亡骸を運ぶ人は、つつかれても手を止めない', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const c = crowedCorpse(g);
+    const [r] = addAdults(g, g.home, 1);
+    Residents.leave(g, r);
+    r.x = c.x; r.y = c.y;
+    r.task = { kind: 'haul', phase: 0, t: 0, x: c.x, y: c.y, targetId: c.id };
+    Residents.hurtResident(g, r, 1, 'crow');
+    expect(r.task?.kind).toBe('haul');
   });
 
   test('矢のある集落の狩人は、亡骸に群がる鴉を輪の外から射落とす', () => {

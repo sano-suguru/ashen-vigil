@@ -613,7 +613,7 @@ export function armKnights(g: Game): void {
 
 /**
  * 集落の鍛冶場で騎士の次の武具を打つ（今の段で打てなければ、鍛冶場を増築する）のに、あとどれだけ鉄が要るか（要らなければ 0）。
- * 騎士の武具は主人公の集落では打たない（armKnights）ので、主人公の集落は 0。鍛冶場と鍛冶屋がなくても 0。
+ * 鍛冶場と鍛冶屋がなければ 0。
  */
 export function ironWanted(g: Game, s: Settlement): number {
   if (s.fallen || !smithy(g, s) || !hasBlacksmith(g, s)) return 0;

@@ -393,6 +393,19 @@ describe('騎士のいる集落は、鍛冶場を自分で建てて育てる（�
     expect(up).toBe(true);
   });
 
+  test('主人公の頼まれていない武具が今の段で打てても、NPC の騎士に要れば増築する', () => {
+    const g = newGame(); // 騎士の生まれ
+    const s = g.home;
+    const { n } = village(g);
+    n.sid = s.id;
+    n.gear = { sword: 1, armor: 1, shield: 1 }; // 二段目までの物はそろった（次は三段目）
+    for (const b of g.bOf(s).filter((o) => o.type === 'smithy')) g.removeBuilding(b);
+    const sm = g.addBuilding(s, 'smithy', s.x + 60, s.y + 60, 0, true);
+    sm.progress = 1; sm.tier = 2;
+    g.body.gear.shield = 0; // 主人公の補強した盾（二段目）は打てるが、頼まれていない
+    expect(Ex.knightsNeedTier(g, s)).toBe(true);
+  });
+
   test('石と鉄がそろえば鍛冶場を増築する。鉄が足りなければ、騎士が取りに行く鉄に数える', () => {
     const g = newGame();
     const { s } = village(g);

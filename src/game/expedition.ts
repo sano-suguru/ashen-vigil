@@ -141,11 +141,13 @@ export function smithy(g: Game, s: Settlement): Building | undefined {
 export function knightsNeedTier(g: Game, s: Settlement): boolean {
   const tier = smithy(g, s)?.tier ?? 1;
   let better = false;
+  const hero = heroKnightGear(g, s);
   for (const gear of knightGears(g, s)) {
     for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
       const def = GEAR[slot][gear[slot] + 1];
       if (!def) continue;
-      if (def.tier <= tier) return false;
+      // NPC の騎士に今の段で打てる物があれば、まずそれを打つ。主人公の武具は頼まれた時だけ打つので、上の段が要るかだけを見る。
+      if (def.tier <= tier) { if (gear !== hero) return false; continue; }
       better = true;
     }
   }
@@ -155,9 +157,15 @@ export function knightsNeedTier(g: Game, s: Settlement): boolean {
 /** その集落に誓った騎士の武具（騎士の主人公も含む。主人公の武具は頼まれて打つので、増築が要るかを見るためだけに使う）。 */
 export function knightGears(g: Game, s: Settlement): Gear[] {
   const out = g.npcs.filter((n) => !n.gone && !n.dead && n.sid === s.id).map((n) => n.gear);
-  const hr = g.heroRid != null ? g.resident(g.heroRid) : undefined;
-  if (hr && hr.alive && hr.job === 'knight' && hr.sid === s.id && !g.body.dead) out.push(g.body.gear);
+  const hero = heroKnightGear(g, s);
+  if (hero) out.push(hero);
   return out;
+}
+
+/** 主人公がその集落に誓った騎士なら、主人公の武具。 */
+function heroKnightGear(g: Game, s: Settlement): Gear | null {
+  const hr = g.heroRid != null ? g.resident(g.heroRid) : undefined;
+  return hr && hr.alive && hr.job === 'knight' && hr.sid === s.id && !g.body.dead ? g.body.gear : null;
 }
 
 export function smithyTier(g: Game, s: Settlement): number {

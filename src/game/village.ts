@@ -592,7 +592,8 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const evicted = own.some((b) => b.type === 'farm' && b.evict);
   // 今の輪に接した見張り台だけを数える（輪を広げたら、新しい輪に接して建て直す。§36）。
   const towers = own.filter((b) => b.type === 'watchtower' && onRing(s, b)).length;
-  const braziers = own.filter((b) => b.type === 'brazier').length;
+  // 柵の際の篝火だけを数える（家々の間に足した篝火は、輪の段の数に入れない）。
+  const braziers = own.filter((b) => b.type === 'brazier' && !b.amongHouses).length;
   const store = own.some((b) => b.type === 'storehouse');
   const ring = ringComplete(g, s);
   const wants: (BuildingType | 'sitefarm' | 'smithyup' | 'housefire')[] = [];
@@ -705,16 +706,25 @@ export function onDusk(g: Game): void {
   for (const s of g.settlements) {
     if (s.fallen) continue;
     const fires = g.bOf(s).filter((b) => b.type === 'brazier' && isStanding(b)).sort((a, b) => Number(!!a.amongHouses) - Number(!!b.amongHouses));
-    for (const b of fires) {
-      b.unlit = s.stock.wood < BRAZIER_FUEL;
-      if (!b.unlit) s.stock.wood -= BRAZIER_FUEL;
-    }
+    for (const b of fires) feed(s, b);
   }
 }
 
+/** 篝火に一晩分の薪をくべる。木材が足りなければ灯らない。 */
+function feed(s: Settlement, b: Building): void {
+  b.unlit = s.stock.wood < BRAZIER_FUEL;
+  if (!b.unlit) s.stock.wood -= BRAZIER_FUEL;
+}
+
+/** 篝火が建った・直った：夜ならその場で薪をくべて灯す（昼なら次の日暮れにくべる）。 */
+export function kindle(g: Game, b: Building): void {
+  if (b.type !== 'brazier') return;
+  const s = g.settlement(b.sid);
+  if (g.night && s) feed(s, b);
+  else b.unlit = false;
+}
+
 export function onDawn(g: Game): void {
-  // 夜明けに篝火は燃え尽きる（次の日暮れに、また薪をくべて灯す）。
-  for (const b of g.buildings) if (b.type === 'brazier') b.unlit = true;
   const winter = seasonOf(g.clock.day) === 3;
   if (winter) {
     for (const b of g.buildings) if (b.type === 'farm' && b.growth! > 0 && b.growth! < 1) b.growth = Math.max(0, b.growth! - 0.15);
