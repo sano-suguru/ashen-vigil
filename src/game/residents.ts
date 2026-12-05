@@ -570,7 +570,7 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
 const CROW_SHOT = { stand: 110, notice: 600, dmg: 10, giveUp: 60 };
 /** 射る所へ行けずに諦めた亡骸ごとの、また試すまでの時刻と、射に向かう前の仕事（狩人ごと。保存しない）。 */
 const shotGaveUp = new WeakMap<Resident, Map<number, number>>();
-const shotPrev = new WeakMap<Resident, Task>();
+const shotPrev = new WeakMap<Resident, { task: Task; until: number }>();
 
 /** 射る所へ行けない亡骸を、しばらく諦める。射に向かう前の仕事があれば戻す。 */
 function giveUpShot(g: Game, r: Resident, c: Corpse): void {
@@ -581,9 +581,11 @@ function giveUpShot(g: Game, r: Resident, c: Corpse): void {
 }
 
 /** 鴉を射るのをやめる（射落とした・矢が減った・腹が減った・諦めた）。射に向かう前の仕事があれば戻す。false を返す。 */
-function stopShot(_g: Game, r: Resident): false {
+function stopShot(g: Game, r: Resident): false {
+  // 逃げる・食べるなど別の仕事が入っていれば、それが終わって射るのをやめた時に戻す（古くなった仕事は戻さない）。
   const prev = shotPrev.get(r);
-  if (prev) { if (!r.task) r.task = prev; shotPrev.delete(r); }
+  if (prev && prev.until < nowOf(g)) shotPrev.delete(r);
+  else if (prev && !r.task) { r.task = prev.task; shotPrev.delete(r); }
   return false;
 }
 
@@ -611,7 +613,7 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
   // 立てる所が鴉の輪の内にずれたら（柵・川・建物のそば）、射る所がないので諦める（今の仕事は続ける）。
   if (dist(at.x, at.y, c.x, c.y) <= crowRing() + CROW_WARY) { giveUpShot(g, r, c); return false; }
   // 射に向かう前の仕事を覚えておき、諦めたら戻す。
-  if (r.task) shotPrev.set(r, r.task);
+  if (r.task) shotPrev.set(r, { task: r.task, until: nowOf(g) + CROW_SHOT.giveUp });
   r.task = null;
   const arrived = walkTo(g, r, at.x, at.y, dt, 10);
   // 射る所へ行けなければ（川や柵の向こう。walkTo は諦めた時も true を返す）、しばらくその亡骸は諦める。

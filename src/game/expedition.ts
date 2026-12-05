@@ -218,6 +218,8 @@ export function orderForge(g: Game, s: Settlement, slot: GearSlot, level: number
 export function forgeWork(g: Game, s: Settlement, dt: number): boolean {
   const f = s.forge;
   if (!f) return false;
+  // 自分の集落で主人公が炉を使って自分で打っている間は、騎士の物は手を止めて待つ（その鉄は主人公が使えるまま）。
+  if (f.npc != null && s.id === g.homeSid && g.body.channel?.kind === 'forge' && g.body.channel.id === s.id) return false;
   f.t += dt;
   if (f.t < f.total) return false;
   const def = GEAR[f.slot][f.level];
