@@ -597,8 +597,6 @@ export function armKnights(g: Game): void {
     if (n.gone) continue;
     const s = g.settlement(n.sid);
     if (!s || s.fallen || s.forge || !smithy(g, s) || !hasBlacksmith(g, s)) continue;
-    // 主人公の頼みを待たせないよう、主人公の集落では打たない。
-    if (s.id === g.homeSid) continue;
     const tier = smithy(g, s)?.tier ?? 1;
     for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
       const level = n.gear[slot] + 1;
@@ -618,7 +616,7 @@ export function armKnights(g: Game): void {
  * 騎士の武具は主人公の集落では打たない（armKnights）ので、主人公の集落は 0。鍛冶場と鍛冶屋がなくても 0。
  */
 export function ironWanted(g: Game, s: Settlement): number {
-  if (s.fallen || s.id === g.homeSid || !smithy(g, s) || !hasBlacksmith(g, s)) return 0;
+  if (s.fallen || !smithy(g, s) || !hasBlacksmith(g, s)) return 0;
   // 打っている最中は、打ち上がるまで待つ（騎士の武具がまだ上がっておらず、同じ物の鉄を数えてしまうため）。
   if (s.forge) return 0;
   const sm = smithy(g, s)!;

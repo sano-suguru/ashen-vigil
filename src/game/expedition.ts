@@ -168,9 +168,10 @@ export function forgeBlocker(g: Game, s: Settlement, slot: GearSlot, level: numb
   if (g.body.gear[slot] >= level) return '持っている';
   const iron = forgeIron(s, slot, level);
   if (smithyTier(g, s) < def.tier) return `鍛冶場が${def.tier}段目になれば打てる`;
-  if (s.forge) return 'いま打っている物がある';
+  // 騎士の物を打っている最中なら、後回しにして主人公の物を先に打つ（騎士の物の鉄は蔵に戻る）。
+  if (s.forge && s.forge.npc == null) return 'いま打っている物がある';
   if (!hasBlacksmith(g, s)) return '鍛冶屋がいない';
-  if (s.stock.iron < iron) return '鉄が足りない';
+  if (s.stock.iron + knightForgeIron(s) < iron) return '鉄が足りない';
   return null;
 }
 
@@ -179,9 +180,14 @@ export function forgeIron(s: Settlement, slot: GearSlot, level: number): number 
   return Math.round(GEAR[slot][level].iron * forgeMul(s).iron);
 }
 
+/** 騎士のために打っている物の鉄（主人公の頼みで後回しにすると、蔵に戻る）。 */
+function knightForgeIron(s: Settlement): number {
+  return s.forge && s.forge.npc != null ? forgeIron(s, s.forge.slot, s.forge.level) : 0;
+}
+
 export function orderForge(_g: Game, s: Settlement, slot: GearSlot, level: number): void {
   const iron = forgeIron(s, slot, level);
-  s.stock.iron -= iron;
+  s.stock.iron += knightForgeIron(s) - iron;
   s.forge = { slot, level, t: 0, total: Math.round(FORGE_TIME * forgeMul(s).time) };
 }
 
