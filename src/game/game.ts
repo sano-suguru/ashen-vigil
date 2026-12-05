@@ -92,10 +92,10 @@ export interface LifeOver {
   cause: string;
 }
 
-/** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
 /** 決まりのために灯りの一覧を作り直す間（秒）。 */
 const LIGHT_REFRESH = 0.1;
 
+/** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
 export const SAVE_VERSION = 30;
 
 export interface SaveData {
