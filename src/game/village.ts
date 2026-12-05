@@ -10,7 +10,7 @@ import { N_BUILDING, N_WALL } from '../world/world';
 import * as Gate from './gate';
 import { dist as dist_, segDist as segDist_, angleDiff as angleDiff_ } from '../core/math';
 import { seasonOf } from './time';
-import { SMITHY_UPGRADE } from './expedition';
+import { SMITHY_UPGRADE, knightsNeedTier } from './expedition';
 import { chapelOf } from './settlement';
 import { KIND_LAYOUT } from './character';
 import { scorch } from './funeral';
@@ -620,7 +620,8 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
       const sm = smithyOf(g, s);
       const to = (sm?.tier ?? 1) + 1;
       const cost = SMITHY_UPGRADE[to];
-      if (!sm || sm.progress < 1 || sm.broken || sm.upgrade || !cost || !(Object.keys(cost) as (keyof Stock)[]).every((k) => s.stock[k] >= (cost[k] ?? 0))) continue;
+      // 騎士の次の武具に上の段が要る時だけ（要らない増築で鉄や石を使わない）。
+      if (!sm || sm.progress < 1 || sm.broken || sm.upgrade || !cost || !knightsNeedTier(g, s) || !(Object.keys(cost) as (keyof Stock)[]).every((k) => s.stock[k] >= (cost[k] ?? 0))) continue;
       // 始めた時に払う（払う前に鉄を武具に使われて、払えない増築が残り、ほかを何も建てなくなるのを防ぐ）。
       for (const k of Object.keys(cost) as (keyof Stock)[]) s.stock[k] -= cost[k] ?? 0;
       sm.upgrade = { to, progress: 0, supplied: true };

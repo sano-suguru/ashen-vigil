@@ -12,7 +12,7 @@ import { chapelOf } from './settlement';
 import { damageUndead, strikeArmor } from './undead';
 import { altarUp } from './miasma';
 import * as Miasma from './miasma';
-import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE } from './expedition';
+import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE, knightsNeedTier } from './expedition';
 import type { Resident, GearSlot, Gear } from './types';
 import { Rng } from '../core/rng';
 import { RAID_RANGE, DETAIL_FAR } from './constants';
@@ -235,7 +235,6 @@ export function abstractAssault(g: Game): void {
   }
 }
 
-/** 集落が住民一人ずつ動き出した時：騎士を聖堂の前に置く。 */
 /** 集落を畳む時（life.ts の fold）：鉄取り（担いでいた分は納めたことにする）と付き添いを終える。数字で進める間は持ち越さない。 */
 export function fold(g: Game, s: Settlement): void {
   for (const n of knightsOf(g, s)) {
@@ -245,6 +244,7 @@ export function fold(g: Game, s: Settlement): void {
   }
 }
 
+/** 集落が住民一人ずつ動き出した時：騎士を聖堂の前に置く。 */
 export function unfold(g: Game, s: Settlement): void {
   const ch = chapelOf(g, s);
   if (!ch) return;
@@ -623,20 +623,18 @@ export function ironWanted(g: Game, s: Settlement): number {
   if (s.forge) return 0;
   const sm = smithy(g, s)!;
   const tier = sm.tier ?? 1;
-  let need = Infinity, better = false;
+  let need = Infinity;
   for (const n of g.npcs) {
     if (n.gone || n.sid !== s.id) continue;
     for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
       const level = n.gear[slot] + 1;
       const def = GEAR[slot][level];
-      if (!def) continue;
-      better = true;
-      if (def.tier > tier) continue;
+      if (!def || def.tier > tier) continue;
       need = Math.min(need, forgeIron(s, slot, level) + 6 - s.stock.iron);
     }
   }
   // 今の段で打てる物がなく、上の段なら打てる物がある：増築に要る鉄（village の smithyup）。
-  if (need === Infinity && better && tier < 3 && !sm.upgrade) need = (SMITHY_UPGRADE[tier + 1]?.iron ?? 0) - s.stock.iron;
+  if (need === Infinity && !sm.upgrade && knightsNeedTier(g, s)) need = (SMITHY_UPGRADE[tier + 1]?.iron ?? 0) - s.stock.iron;
   return need === Infinity ? 0 : Math.max(0, need);
 }
 
@@ -766,7 +764,7 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
     const pile = g.world.piles[pi];
     const speed = SPEED * (n.hp < n.maxHp * 0.4 ? 0.8 : 1);
     const fits = (d: number) => g.clock.t + (d * 2) / speed + DIG_TIME <= dl * 0.85;
-    if (!pile || !fits(dist(pile.x, pile.y, n.x, n.y))) return false;
+    if (!pile || !fits(dist(pile.x, pile.y, n.x, n.y))) { n.ironDay = g.clock.day; return false; } // その日はもう間に合わない
     const path = findPath(g.world, n.x, n.y, pile.x, pile.y + 10, -1, 20000);
     if (!path || !fits(pathLength(n.x, n.y, path))) { n.ironDay = g.clock.day; return false; }
     n.haul = { site, phase: 0, t: 0, got: 0 };

@@ -576,7 +576,7 @@ export class Renderer {
     }
     // 呪われた傷の疼き（§28）：暗い赤が、鼓動に合わせて内から淡く光る。
     for (const f of g.fx) {
-      if (f.kind !== 'heat') continue;
+      if (f.kind !== 'heat' || g.body.dead || this.screenDir(g.body.x, g.body.y, 10, g.body.facing)[1] < -0.35) continue;
       const w = this.woundPixels(g, f);
       if (w.a <= 0.02 || !w.px.length) continue;
       const c = w.px[Math.floor(w.px.length / 2)];
@@ -589,6 +589,19 @@ export class Renderer {
       blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3), '150,190,90', (0.4 + 0.45 * pulse) * Math.max(0.5, dk));
     }
     e.globalCompositeOperation = 'source-over';
+  }
+
+  /** 呪われた傷の疼きを、主人公の絵に重ねる（主人公が背を向けている間は、傷は向こう側なので描かない）。 */
+  private drawHeroWound(g: Game): void {
+    const f = g.fx.find((o) => o.kind === 'heat');
+    if (!f || g.body.dead) return;
+    // 画面の上で、主人公がこちらを向いているか（向こうへ歩く・背を向けている時は描かない）。
+    const [, uy] = this.screenDir(g.body.x, g.body.y, 10, g.body.facing);
+    if (uy < -0.35) return;
+    const w = this.woundPixels(g, f);
+    if (w.a <= 0.02) return;
+    this.ctx.fillStyle = `rgba(128,16,20,${0.8 * w.a})`;
+    for (const p of w.px) this.ctx.fillRect(p.x, p.y, p.w, p.h);
   }
 
   /**
@@ -1868,6 +1881,7 @@ export class Renderer {
       : knightFigure(k.offhand, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear, deep);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
+    this.drawHeroWound(g);
     const top = spriteTop(sp) + 3;
     // 作業の進み具合。
     if (k.channel && !k.dead) {
@@ -1964,14 +1978,9 @@ export class Renderer {
           ctx.stroke();
           break;
         }
-        case 'heat': {
-          // 呪われた傷の疼き：胴の傷の辺りが、鼓動に合わせて暗い赤で明滅する（燃える火ではなく、内から疼く熱）。淡い光は drawGlows が重ねる。
-          const w = this.woundPixels(g, f);
-          if (w.a <= 0.02) break;
-          ctx.fillStyle = `rgba(128,16,20,${0.8 * w.a})`;
-          for (const p of w.px) ctx.fillRect(p.x, p.y, p.w, p.h);
+        case 'heat':
+          // 呪われた傷の疼きは、主人公を描く時に重ねる（手前の建物や木の上に出ないように。drawHeroWound）。
           break;
-        }
         case 'wind':
           // 冷たい風は、風に運ばれる粒と煙のなびきで見せる（stepMotes）。風そのものは描かない。
           break;
