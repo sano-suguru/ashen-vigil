@@ -571,7 +571,7 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
 /** 狩人が鴉を射る遠さ（鴉の輪の外）と、気づく遠さ、一矢の傷（鴉は一矢で落ちる）。 */
 const CROW_SHOT = { stand: 110, notice: 600, dmg: 10, giveUp: 60, walk: 25 };
 /** 射る所へ歩き始めた亡骸と時刻（長く着かなければ諦める。狩人ごと。保存しない）。 */
-const shotWalk = new WeakMap<Resident, { id: number; since: number }>();
+const shotWalk = new WeakMap<Resident, { id: number; since: number; at: { x: number; y: number } }>();
 /** 射る所へ行けずに諦めた亡骸ごとの、また試すまでの時刻と、射に向かう前の仕事（狩人ごと。保存しない）。 */
 const shotGaveUp = new WeakMap<Resident, Map<number, number>>();
 const shotPrev = new WeakMap<Resident, { task: Task; until: number }>();
@@ -613,8 +613,14 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
     cd = d; c = o;
   }
   if (!c) return stopShot(g, r);
-  const dx = r.x - c.x, dy = r.y - c.y, l = Math.hypot(dx, dy) || 1;
-  const at = standPoint(g, c.x + (dx / l) * CROW_SHOT.stand, c.y + (dy / l) * CROW_SHOT.stand);
+  // 射る所は亡骸ごとに一度だけ決める（歩きながら決め直すと、回り道のたびに行き先がずれる）。
+  let w0 = shotWalk.get(r);
+  if (!w0 || w0.id !== c.id) {
+    const dx = r.x - c.x, dy = r.y - c.y, l = Math.hypot(dx, dy) || 1;
+    w0 = { id: c.id, since: nowOf(g), at: standPoint(g, c.x + (dx / l) * CROW_SHOT.stand, c.y + (dy / l) * CROW_SHOT.stand) };
+    shotWalk.set(r, w0);
+  }
+  const at = w0.at;
   // 立てる所が鴉の輪の内にずれたら（柵・川・建物のそば）、射る所がないので諦める（今の仕事は続ける）。
   if (dist(at.x, at.y, c.x, c.y) <= crowRing() + CROW_WARY) { giveUpShot(g, r, c); return false; }
   // 射に向かう前の仕事を覚えておき、諦めたら戻す。
@@ -623,9 +629,7 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
   const arrived = walkTo(g, r, at.x, at.y, dt, 10);
   if (!arrived) {
     // 射る所へ行けない（道がない・長く着かない）か、道が鴉の輪を通るなら、しばらくその亡骸は諦める。
-    const w = shotWalk.get(r);
-    if (!w || w.id !== c.id) shotWalk.set(r, { id: c.id, since: nowOf(g) });
-    const stalled = nowOf(g) - (shotWalk.get(r)!.since) > CROW_SHOT.walk;
+    const stalled = nowOf(g) - w0.since > CROW_SHOT.walk;
     const ring = crowedCorpse(g, r.x, r.y, 0);
     if ((r.pathFail ?? 0) > 2 || stalled || ring) {
       // 逃げるなら先に逃げ（射に向かう前の仕事は、逃げ終えてから戻す）。
@@ -637,7 +641,7 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
     r.state = 'walk';
     return true;
   }
-  shotWalk.delete(r);
+  w0.since = nowOf(g); // 着いている間は、歩きの時間を数えない
   r.moving = false;
   r.state = 'idle';
   g.crowShot.set(r.id, nowOf(g) + 0.5);
@@ -685,6 +689,9 @@ function avoidCrows(g: Game, r: Resident): void {
     // その仕事はやめて、採集など別の仕事に回る（同じ仕事を選び直し続けないように、しばらくは選び直さない）。
     r.task = null; r.moving = false; r.state = 'idle';
     crowWait.set(r, nowOf(g) + CROW_WAIT);
+    // もう輪の内にいれば、まず輪の外へ逃げる。
+    const here = crowedCorpse(g, r.x, r.y, CROW_WARY);
+    if (here) { fleeFrom(g, r, here); return; }
     if (r.age >= 15 && gatherTask(g, r)) {
       const nt = r.task as Task | null; // gatherTask が仕事を入れる
       if (nt && crowedCorpse(g, nt.x, nt.y, CROW_WARY)) r.task = null;
@@ -2037,7 +2044,6 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
   if (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog') Funeral.maybeInfect(g, r); // 膨れ屍・吊られ屍も屍者の仲間（噛まれると感染する）
   // 獣の姿の人狼に裂かれると、3 割で呪われる（屍者の感染とは別。設計書 §28）。
   if (by === 'werewolf') Werewolf.maybeCurse(g, r);
-  // その亡骸を運ぶ・弔う人は、つつかれても手を止めない（運び出せば鴉は去る）。ほかの亡骸の鴉からは離れる。
   // 亡骸を運ぶ・弔う人は、どの鴉につつかれても手を止めない（運び出せば鴉は去る）。
   const own = ownedCorpse(r);
   const crowAt = by === 'crow' && r.inside == null && r.job !== 'watchman' && own < 0 ? crowedCorpse(g, r.x, r.y, CROW_WARY) : null;
