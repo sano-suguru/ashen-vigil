@@ -2077,12 +2077,22 @@ function reaches(g: Game, u: Undead, x: number, y: number): boolean {
   return u.kind === 'wraith' || !wallBetween(g.world, u.x, u.y, x, y);
 }
 
+/** 灯りが死霊の啜る力を弱める割合（灯りの強さ 1 で dim だけ弱まる）と、蝋燭の灯る聖堂の中の灯りの強さ。 */
+const WRAITH_LIGHT = { dim: 0.8, chapel: 0.8 };
+
+/** 灯りの強さ（0..1）での、死霊の一撃の倍率。 */
+export function wraithDim(light: number): number {
+  return 1 - WRAITH_LIGHT.dim * Math.min(1, light);
+}
+
 function resolveAttack(g: Game, u: Undead): void {
   const st = USTATS[u.kind];
   u.winding = false;
   u.cooldown = st.cd;
   const k = g.body;
-  const dmg = st.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1);
+  // 死霊は灯りの中では、啜る力も弱まる（設計書 §19）。
+  const dim = u.kind === 'wraith' ? wraithDim(lightAt(g, u.x, u.y)) : 1;
+  const dmg = st.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1) * dim;
   if (u.kind === 'altarlord') {
     // なぎ払い：予備動作の始めに向いた方へ、広く。盾で受けるとスタミナを大きく削られる。
     const a = u.sweepA ?? 0;
@@ -2122,8 +2132,9 @@ function resolveAttack(g: Game, u: Undead): void {
       const b = g.building(r.inside);
       if (!b) return;
       if (u.kind === 'wraith') {
-        // 壁越しに、中の住民の命を啜る。
-        hurtResident(g, r, st.dmg * 0.6 * (u.rally ? RALLY.dmg : 1), u.kind);
+        // 壁越しに、中の住民の命を啜る。蝋燭の灯る聖堂の中の人へは、灯りの中と同じく弱まる。
+        const inDim = b.type === 'chapel' ? Math.min(dim, wraithDim(WRAITH_LIGHT.chapel)) : dim;
+        hurtResident(g, r, st.dmg * 0.6 * (u.rally ? RALLY.dmg : 1) * inDim, u.kind);
         g.play('wraith_shriek', u.x, u.y, 0.6);
       } else hitBuilding(g, u, b);
       return;
