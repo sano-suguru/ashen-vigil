@@ -10,6 +10,7 @@ import { N_BUILDING, N_WALL } from '../world/world';
 import * as Gate from './gate';
 import { dist as dist_, segDist as segDist_, angleDiff as angleDiff_ } from '../core/math';
 import { seasonOf, darkness, dayLen } from './time';
+import { nextLightFrame } from './light';
 import { SMITHY_UPGRADE, knightsNeedTier, knightGears, heroNextIron } from './expedition';
 import { chapelOf } from './settlement';
 import { KIND_LAYOUT } from './character';
@@ -723,13 +724,15 @@ export function kindleIfDue(g: Game): void {
  */
 export function onDusk(g: Game): void {
   for (const s of g.settlements) {
-    if (s.fallen) continue;
+    // 今日もうくべた集落は飛ばす（夜に新しくできた集落のために、ほかの集落へ二度くべない）。
+    if (s.fallen || s.fireDay === g.clock.day) continue;
     s.fireDay = g.clock.day;
     // 壊れている篝火は今夜くべていない（夜のうちに直れば、その時にくべる）。
     for (const b of g.bOf(s)) if (b.type === 'brazier' && !isStanding(b)) b.unlit = true;
     const fires = g.bOf(s).filter((b) => b.type === 'brazier' && isStanding(b)).sort((a, b) => Number(!!a.amongHouses) - Number(!!b.amongHouses));
     for (const b of fires) feed(s, b);
   }
+  nextLightFrame(true); // 灯らなくなった篝火を、すぐ灯りの一覧に映す
 }
 
 /** 篝火に一晩分の薪をくべる。木材が足りなければ灯らない。 */
@@ -745,6 +748,7 @@ export function kindle(g: Game, b: Building): void {
   // 燃えている頃なら、その場でくべる。今夜もうくべてある篝火（壊れて直った）は、そのまま灯る（二度くべない）。
   if (fuelTime(g) && s) { if (b.unlit !== false) feed(s, b); }
   else b.unlit = false;
+  nextLightFrame(true);
 }
 
 export function onDawn(g: Game): void {

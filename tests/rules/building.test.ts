@@ -190,6 +190,7 @@ describe('篝火（§6・§36）', () => {
     expect(s.stock.wood).toBe(100 - (ring.length + 1) * Village.BRAZIER_FUEL);
     // 柵の際の分しかなければ、家々の間の篝火は灯らない。
     s.stock.wood = ring.length * Village.BRAZIER_FUEL;
+    s.fireDay = undefined; // 次の日の夕暮れとして
     Village.onDusk(g);
     expect(ring.every((b) => !b.unlit)).toBe(true);
     expect(extra.unlit).toBe(true);

@@ -567,7 +567,9 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
 }
 
 /** 狩人が鴉を射る遠さ（鴉の輪の外）と、気づく遠さ、一矢の傷（鴉は一矢で落ちる）。 */
-const CROW_SHOT = { stand: 110, notice: 600, dmg: 10, giveUp: 60 };
+const CROW_SHOT = { stand: 110, notice: 600, dmg: 10, giveUp: 60, walk: 25 };
+/** 射る所へ歩き始めた亡骸と時刻（長く着かなければ諦める。狩人ごと。保存しない）。 */
+const shotWalk = new WeakMap<Resident, { id: number; since: number }>();
 /** 射る所へ行けずに諦めた亡骸ごとの、また試すまでの時刻と、射に向かう前の仕事（狩人ごと。保存しない）。 */
 const shotGaveUp = new WeakMap<Resident, Map<number, number>>();
 const shotPrev = new WeakMap<Resident, { task: Task; until: number }>();
@@ -616,9 +618,22 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
   if (r.task) shotPrev.set(r, { task: r.task, until: nowOf(g) + CROW_SHOT.giveUp });
   r.task = null;
   const arrived = walkTo(g, r, at.x, at.y, dt, 10);
-  // 射る所へ行けなければ（川や柵の向こう。walkTo は諦めた時も true を返す）、しばらくその亡骸は諦める。
-  if ((arrived && dist(r.x, r.y, at.x, at.y) > 14) || (r.pathFail ?? 0) > 2) { giveUpShot(g, r, c); r.pathFail = 0; return false; }
-  if (!arrived) { r.state = 'walk'; return true; }
+  if (!arrived) {
+    // 射る所へ行けない（道がない・長く着かない）か、道が鴉の輪を通るなら、しばらくその亡骸は諦める。
+    const w = shotWalk.get(r);
+    if (!w || w.id !== c.id) shotWalk.set(r, { id: c.id, since: nowOf(g) });
+    const stalled = nowOf(g) - (shotWalk.get(r)!.since) > CROW_SHOT.walk;
+    const ring = crowedCorpse(g, r.x, r.y, 0);
+    if ((r.pathFail ?? 0) > 2 || stalled || ring) {
+      giveUpShot(g, r, c);
+      r.pathFail = 0;
+      if (ring) fleeFrom(g, r, ring);
+      return false;
+    }
+    r.state = 'walk';
+    return true;
+  }
+  shotWalk.delete(r);
   r.moving = false;
   r.state = 'idle';
   g.crowShot.set(r.id, nowOf(g) + 0.5);
