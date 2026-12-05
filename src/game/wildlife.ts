@@ -3,7 +3,9 @@ import type { Game } from './game';
 import type { Animal } from './types';
 import type { AnimalKind } from '../art/kinds';
 import { dist } from '../core/math';
-import { G_WATER, G_ROAD, G_VILLAGE, N_FREE } from '../world/world';
+import { G_WATER as G_WATER_, G_ROAD as G_ROAD_, G_VILLAGE as G_VILLAGE_, N_FREE as N_FREE_ } from '../world/world';
+// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+const G_WATER = G_WATER_, G_ROAD = G_ROAD_, G_VILLAGE = G_VILLAGE_, N_FREE = N_FREE_;
 import { animalMul } from './character';
 import { RING_R, WORLD_W, WORLD_H } from './constants';
 

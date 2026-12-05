@@ -970,6 +970,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           if (p.amount <= 0) {
             if (p.kind === 'tree') p.kind = 'stump';
             g.world.clearProp(t.targetId);
+            g.flowDirty = true; // 屍者の進路も、開いた所を通るよう計算し直す
           }
           t.phase = 2;
           const st = storeFor(g, r);

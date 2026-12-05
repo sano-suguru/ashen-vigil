@@ -219,6 +219,48 @@ describe('陸のつながり', () => {
     expect(findPath(w, sx, sy, cx, cy, -1, 400000)).not.toBeNull();
   });
 
+  test('切った木がまた育ちきると、囲まれた空き地へはまた行けない（地図全体を作り直さず、その木の升目だけ塞ぐ）', () => {
+    const g = newGame();
+    const w = g.world;
+    const { cx, cy, ring } = grove(g, 60);
+    const sx = g.home.gates[0].x + 60, sy = g.home.gates[0].y;
+    const west = ring.filter((i) => w.props[i].x < cx - 50);
+    for (const i of west) { w.props[i].amount = 0; w.clearProp(i); }
+    expect(sameLand(w, sx, sy, cx, cy)).toBe(true);
+    for (const i of west) { w.props[i].amount = 3; w.propSolidified(i); }
+    expect(w.landNoted, '塞いだ升目はすべて書いてある（地図全体は数え直さない）').toBe(w.baseVersion);
+    expect(sameLand(w, sx, sy, cx, cy)).toBe(false);
+    expect(findPath(w, sx, sy, cx, cy, -1, 400000)).toBeNull();
+    // 建物を含めた通行（nav）も、育ちきった木の升目は塞がる。
+    for (const i of west) expect(w.nav[w.cellOf(w.props[i].x, w.props[i].y)]).toBe(N_BLOCK);
+  });
+
+  test('木を切る・育ちきるたびに陸の塊分けをまわりだけ直しても、初めから数え直した時と同じ答えになる', () => {
+    const g = newGame();
+    const w = g.world;
+    const { cx, cy, ring } = grove(g, 60);
+    // 輪の内外に点を並べ、どの二点が同じ陸かを問う。
+    const pts: [number, number][] = [];
+    for (let y = cy - 100; y <= cy + 100; y += 25) for (let x = cx - 100; x <= cx + 100; x += 25) pts.push([x, y]);
+    const answers = () => pts.map(([x, y]) => pts.map(([x1, y1]) => sameLand(w, x, y, x1, y1)));
+    answers(); // 一度数えておく（ここからの変わりを升目で覚える）。
+    // 決まった順で、輪の木を切ったり、また育ちきらせたりする。問いの間に、いくつかの変わりを溜める
+    // （同じ木を切ってすぐ育てる・育ててすぐ切ることも含めて）。
+    const flip = (i: number) => {
+      const p = w.props[i];
+      if (p.amount > 0) { p.amount = 0; w.clearProp(i); } else { p.amount = 3; w.propSolidified(i); }
+    };
+    for (let step = 0; step < 15; step++) {
+      for (let m = 0; m < 1 + (step % 4); m++) flip(ring[(step * 7 + m * 3) % ring.length]);
+      if (step % 3 === 1) { const i = ring[(step * 5) % ring.length]; flip(i); flip(i); }
+      expect(w.landNoted, '変わった升目はすべて書いてある').toBe(w.baseVersion);
+      const patched = answers();
+      // 升目を書かずに版だけ上げると、初めから数え直す。
+      w.baseVersion++;
+      expect(answers(), `${step} 回目`).toEqual(patched);
+    }
+  });
+
   test('木の幹の間の小さな隙間は、立つ所にも陸の代わりにも選ばない', () => {
     const g = newGame();
     const w = g.world;

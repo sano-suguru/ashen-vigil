@@ -217,6 +217,14 @@ export class World {
   gateVersion = 0;
   /** 地形と物の通行（baseNav）が変わるたびに増える（陸のつながりを数え直すため。nav.ts）。 */
   baseVersion = 0;
+  /**
+   * 陸の塊分け（nav.ts の landLabels）を数えた後に開いた・塞がった升目。塊分けはその升目のまわりだけを直す（木一本で地図全体を数え直さない）。
+   * landNoted は、baseVersion がここまで上がった分の変わった升目は、すべてこの二つに書いてあるという印。
+   * 升目を書かずに baseVersion だけを上げると（地図全体を作り直した時など）印と合わなくなり、塊分けは初めから数え直す。
+   */
+  landOpened: number[] = [];
+  landBlocked: number[] = [];
+  landNoted = -1;
   /** 地面の絵を焼き直す範囲（描画が拾う）。 */
   groundDirty: { x0: number; y0: number; x1: number; y1: number }[] = [];
   private roads: { x: number; y: number }[][] = [];
@@ -1686,6 +1694,8 @@ export class World {
   /** 物の状態（伐採など）が変わったら呼ぶ。 */
   rebuildBaseNav(): void {
     this.baseVersion++;
+    this.landOpened.length = 0;
+    this.landBlocked.length = 0;
     for (let k = 0; k < this.ground.length; k++) this.baseNav[k] = this.waterBlocks(this.ground[k]) ? N_BLOCK : N_FREE;
     // 世界の端。
     for (let gx = 0; gx < GRID_W; gx++) {
@@ -1707,8 +1717,8 @@ export class World {
     return !((p.kind === 'tree' || p.kind === 'rock') && p.amount <= 0);
   }
 
-  /** 物 i の塞ぐ升目を塞ぐ。only を渡せば、その升目だけ。 */
-  private markProp(i: number, only?: Set<number>): void {
+  /** 物 i の塞ぐ升目を塞ぐ。only を渡せば、その升目だけ。added を渡せば、塞いだ升目を足し、建物を含めた通行（nav）も直す。 */
+  private markProp(i: number, only?: Set<number>, added?: number[]): void {
     const p = this.props[i];
     if (!this.propSolid(p)) return;
     // 崖は取り除けないので、物の番号を付けない（重なった木を取っても、崖の升目は開かない）。
@@ -1719,7 +1729,8 @@ export class World {
       if (solid) this.propCell[k] = -1;
       else if (this.baseNav[k] !== N_BLOCK || this.propCell[k] >= 0) this.propCell[k] = i;
       this.baseNav[k] = N_BLOCK;
-      if (only && this.navOwner[k] < 0) this.nav[k] = N_BLOCK;
+      if ((only || added) && this.navOwner[k] < 0) this.nav[k] = N_BLOCK;
+      if (added) added.push(k);
     };
     // 木は幹の丸、岩と墓石は丸（採る・寄る的の大きさ）。それ以外は丸を使わない。
     if (p.kind === 'tree' || p.kind === 'rock' || p.kind === 'gravestone') {
@@ -1742,6 +1753,35 @@ export class World {
       this.propCell[k] = -1;
       if (this.navOwner[k] < 0) this.nav[k] = N_BLOCK;
     });
+  }
+
+  /**
+   * 物 i が新しく塞ぐようになった後に（若木が育ちきった時）、その升目だけを塞ぐ。地図全体は作り直さない。
+   * 塞いだ升目は landBlocked に足し、陸の塊分けはそのまわりだけを直す（nav.ts）。
+   */
+  propSolidified(i: number): void {
+    const added: number[] = [];
+    this.markProp(i, undefined, added);
+    if (!added.length) return;
+    this.navVersion++;
+    this.noteLand(this.landBlocked, new Set(added));
+  }
+
+  /**
+   * baseVersion を上げ、開いた・塞がった升目を覚える。それまでの変わりがすべて書いてあった時だけ、印（landNoted）を進める。
+   * 溜まりすぎたら（塊分けを長く問われていない）、覚えを捨てて初めから数え直させる。
+   */
+  private noteLand(list: number[], cells: Iterable<number>): void {
+    const noted = this.landNoted === this.baseVersion;
+    this.baseVersion++;
+    if (!noted) return;
+    for (const k of cells) list.push(k);
+    if (this.landOpened.length + this.landBlocked.length > 4096) {
+      this.landOpened.length = 0;
+      this.landBlocked.length = 0;
+      return;
+    }
+    this.landNoted = this.baseVersion;
   }
 
   /** 物を取り除いた後に、その周りの通行状態だけを直す。 */
@@ -1773,7 +1813,7 @@ export class World {
       });
     }
     this.navVersion++;
-    this.baseVersion++;
+    this.noteLand(this.landOpened, opened);
   }
 }
 

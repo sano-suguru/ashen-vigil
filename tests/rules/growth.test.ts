@@ -48,6 +48,32 @@ describe('木は切り株から生えて育つ', () => {
     expect(Growth.growScale(p.grow)).toBe(1);
   });
 
+  test('育ちきった木は、その升目だけを塞ぎ（建物を含めた通行も）、屍者の進路を計算し直させる', () => {
+    const g = newGame();
+    notWinter(g);
+    const w = g.world;
+    const i = farTree(g);
+    const p = w.props[i];
+    const k = w.cellOf(p.x, p.y);
+    p.kind = 'stump';
+    p.amount = 0;
+    w.clearProp(i);
+    expect(w.nav[k]).toBe(0);
+    // 育ちきる直前の若木にする。
+    p.kind = 'tree';
+    p.grow = 0.99;
+    g.flowDirty = false;
+    const base = w.baseVersion;
+    Growth.onDawn(g);
+    expect(p.grow).toBe(1);
+    expect(w.baseNav[k]).not.toBe(0);
+    expect(w.nav[k]).not.toBe(0);
+    expect(g.flowDirty).toBe(true);
+    // 地図全体は作り直さない（塞いだ升目は塊分けの覚えに書いてある）。
+    expect(w.baseVersion).toBeGreaterThan(base);
+    expect(w.landNoted).toBe(w.baseVersion);
+  });
+
   test('冬は育たない', () => {
     const g = newGame();
     while (seasonOf(g.clock.day) !== 3) g.clock.day++;
