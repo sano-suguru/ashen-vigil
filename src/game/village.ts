@@ -747,7 +747,8 @@ export function kindle(g: Game, b: Building): void {
   const s = g.settlement(b.sid);
   // 燃えている頃なら、その場でくべる。今夜もうくべてある篝火（壊れて直った）は、そのまま灯る（二度くべない）。
   if (fuelTime(g) && s) { if (b.unlit !== false) feed(s, b); }
-  else b.unlit = false;
+  // 夜明けの薄暗がりに直った篝火は、今夜まで灯さない（薪をくべていないので）。
+  else b.unlit = firesBurning(g);
   nextLightFrame(true);
 }
 

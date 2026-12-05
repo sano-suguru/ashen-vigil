@@ -265,6 +265,16 @@ export function descend(g: Game, r: Resident, dt: number): boolean {
   return false;
 }
 
+/** 持ち場のそばに敵がいるか（死霊・鴉・吊られた屍は数えない）。 */
+function foeNear(g: Game, x: number, y: number): boolean {
+  const R = POST_R + 60;
+  for (const u of g.undead) {
+    if (u.deadT > 0 || u.burnT > 0 || u.kind === 'wraith' || u.kind === 'crow' || u.hang) continue;
+    if (Math.abs(u.x - x) < R && Math.hypot(u.x - x, u.y - y) < R) return true;
+  }
+  return false;
+}
+
 /** 叫びが届く遠さと、聞こえてから駆けつけ続ける秒、同じ所の叫びとみなす遠さ、集落ごとに覚える叫びの数。 */
 const CRY_R = 320, CRY_T = 10, CRY_SAME = 60, CRY_MAX = 4;
 
@@ -282,10 +292,14 @@ export function cry(g: Game, s: Settlement, x: number, y: number): void {
   g.watchCry.set(s.id, list);
 }
 
-/** 駆けつける所：警鐘が鳴っていれば破れ目、鳴っていなくても (x, y) まで叫びが届けば、いちばん近い叫んだ所。 */
-export function callOf(g: Game, s: Settlement, x: number, y: number): { x: number; y: number } | null {
+/**
+ * 駆けつける所：警鐘が鳴っていれば破れ目、鳴っていなくても (x, y) まで叫びが届けば、いちばん近い叫んだ所。
+ * 叫びには、持ち場（post）のそばに敵がいない時だけ応える（柵の外から攻められている持ち場は離れない）。
+ */
+export function callOf(g: Game, s: Settlement, x: number, y: number, post: { x: number; y: number } = { x, y }): { x: number; y: number } | null {
   const a = alarmOf(g, s);
   if (a) return a;
+  if (!g.watchCry.has(s.id) || foeNear(g, post.x, post.y)) return null;
   let best: { x: number; y: number } | null = null, bd = CRY_R;
   for (const c of g.watchCry.get(s.id) ?? []) {
     const d = Math.hypot(c.x - x, c.y - y); // 守り手ごとに毎コマ呼ぶので、読み込んだ関数を使わない

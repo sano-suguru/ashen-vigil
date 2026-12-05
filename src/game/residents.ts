@@ -585,6 +585,7 @@ function giveUpShot(g: Game, r: Resident, c: Corpse): void {
 /** 鴉を射るのをやめる（射落とした・矢が減った・腹が減った・諦めた）。射に向かう前の仕事があれば戻す。false を返す。 */
 function stopShot(g: Game, r: Resident): false {
   // 逃げる・食べるなど別の仕事が入っていれば、それが終わって射るのをやめた時に戻す（古くなった仕事は戻さない）。
+  shotWalk.delete(r);
   const prev = shotPrev.get(r);
   if (prev && prev.until < nowOf(g)) shotPrev.delete(r);
   else if (prev && !r.task) { r.task = prev.task; shotPrev.delete(r); }
@@ -1666,7 +1667,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     const p = Watch.perchOf(g, r);
     return p ? shoot(g, r, dt, home, p, dmg) : false;
   }
-  const alarm = Watch.callOf(g, home, r.x, r.y);
+  const alarm = Watch.callOf(g, home, r.x, r.y, post);
   const at = alarm ?? post;
   let foe = null as Game['undead'][number] | null, fd = 1e9;
   for (const u of g.undead) {
@@ -1785,7 +1786,7 @@ function backOff(g: Game, r: Resident, foe: { x: number; y: number }, dt: number
  * 高い所にいる者は、警鐘の破れ目が射て届く所なら降りずに射続け、届かなければ降りて駆けつける。
  */
 function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }): void {
-  const alarm = Watch.callOf(g, home, r.x, r.y);
+  const alarm = Watch.callOf(g, home, r.x, r.y, post);
   const e = g.watchPerch.get(r.id);
   // 矢も石も尽きたら、上にいても打つ手がないので、降りて地面で守る（§36）。
   const armed = Watch.armed(home);

@@ -489,6 +489,8 @@ describe('家の中で死霊に襲われたら（§36）', () => {
     UndeadSys.spawn(g, 'zombie', house.doorX + 20, house.doorY + 20, -1);
     Residents.hurtResident(g, a, 1, 'wraith');
     expect(a.inside).toBe(house.id);
-    expect(Watch.callOf(g, g.home, house.doorX, house.doorY)).not.toBeNull();
+    // 叫びは届く。ただし持ち場のそばに敵がいる守り手は、持ち場を離れない。
+    expect(g.watchCry.get(g.home.id)?.length).toBeGreaterThan(0);
+    expect(Watch.callOf(g, g.home, house.doorX, house.doorY)).toBeNull();
   });
 });
