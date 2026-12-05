@@ -415,6 +415,14 @@ function nightShelter(g: Game, r: Resident): Building | undefined {
   return priestChapel(g, r) ?? shelterOf(g, r);
 }
 
+/** 手当てを始められないほど近く（60）に敵がいるか。吊られている屍・高く舞う鴉は数えない（§40）。 */
+function enemyNear(g: Game, x: number, y: number): boolean {
+  return g.undead.some((u) => u.deadT <= 0 && u.hp > 0 && !u.hang && (u.fly ?? 0) <= 10 && dist(u.x, u.y, x, y) < 60);
+}
+
+/** 夜に聖堂の前の騎士を診に出た司祭の、その騎士と夜（診終えたか）。保存しない。 */
+const nightCall = new WeakMap<Resident, { rid: number; day: number; done: boolean }>();
+
 /** 夜の手当ての速さ（一人を診る秒。昼と同じ）。 */
 const TEND_SECONDS = 4;
 /** 聖堂の中で手当てしている司祭の、今の一人（住民 ID）とかけた秒。保存しない。 */
@@ -429,15 +437,25 @@ function nightPriest(g: Game, r: Resident, dt: number): boolean {
   const s = sOf(g, r), ch = s ? chapelOf(g, s) : undefined;
   if (!s || !ch || !isStanding(ch)) return false;
   if (r.task?.kind === 'heal') { runTask(g, r, dt); return true; }
+  const day = g.clock.day, tended = g.nightTended;
+  // 診に出た騎士を、診終えずに戻った（敵が寄った・騎士が離れた）：一晩に一度の印を外し、その夜のうちにまた診られるようにする。
+  const call = nightCall.get(r);
+  if (call) {
+    nightCall.delete(r);
+    if (!call.done && tended.get(call.rid) === call.day) tended.delete(call.rid);
+  }
   if (r.inside !== ch.id) return false;
   r.state = 'inside';
-  const day = g.clock.day, tended = g.nightTended;
-  // 聖堂の前に退いた騎士（警鐘の間は出ない）。
+  // 聖堂の前に退いた騎士（警鐘の間は出ない）。印は選んだ時に付ける（ほかの司祭が同じ騎士へ出ないように）。
+  // 諦めた騎士はしばらく選び直さず、敵がそばにいる騎士へは出ていかない（手当てを始められない。§40）。
   if (!Watch.alarmOf(g, s)) {
-    const n = g.npcs.find((o) => o.sid === s.id && o.rid != null && !o.dead && !o.gone && o.hp < o.maxHp * 0.7
-      && tended.get(o.rid) !== day && dist(o.x, o.y, ch.doorX, ch.doorY) < 50);
+    const gu = healGaveUp.get(r);
+    const skip = gu && gu.until > nowOf(g) ? gu.id : -1;
+    const n = g.npcs.find((o) => o.sid === s.id && o.rid != null && o.rid !== skip && !o.dead && !o.gone && o.hp < o.maxHp * 0.7
+      && tended.get(o.rid) !== day && dist(o.x, o.y, ch.doorX, ch.doorY) < 50 && !enemyNear(g, o.x, o.y));
     if (n) {
       tended.set(n.rid!, day);
+      nightCall.set(r, { rid: n.rid!, day, done: false });
       leave(g, r);
       setTask(g, r, 'heal', n.x, n.y, n.rid!);
       return true;
@@ -929,6 +947,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
         return;
       }
       if (t.phase === 1) {
+        // 切っている間に、ほかの誰か（数字で進める集落の木切りも。growth.ts）が切り尽くした。
+        if (!p || p.amount <= 0) { r.task = null; return; }
         r.state = 'work';
         r.moving = false;
         r.anim += dt * 3;
@@ -1218,7 +1238,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       faceToward(r, ox, oy);
       // 近くに敵がいる間は、手当てを始めずに待つ。いなければ、相手は立ち止まってこちらを向く（§40）。
       // 吊られている屍・高く舞う鴉は数えない。待つ間も追う秒に数え、いつまでも立ち尽くさない。
-      if (g.undead.some((u) => u.deadT <= 0 && u.hp > 0 && !u.hang && (u.fly ?? 0) <= 10 && dist(u.x, u.y, ox, oy) < 60)) { ch.t += dt; t.t = 0; return; }
+      if (enemyNear(g, ox, oy)) { ch.t += dt; t.t = 0; return; }
       held.set(kb ?? o, { x: r.x, y: r.y, until: nowOf(g) + 0.3 });
       const prev = t.t;
       t.t += dt;
@@ -1232,6 +1252,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
         g.addFx({ kind: 'heal', x: ox, y: oy, z: 10, life: 1 });
         g.play('heal', ox, oy, 0.5);
         held.delete(kb ?? o);
+        const call = nightCall.get(r);
+        if (call && call.rid === o.id) call.done = true;
         r.task = null;
       }
       return;
