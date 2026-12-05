@@ -12,7 +12,7 @@ import { chapelOf } from './settlement';
 import { damageUndead, strikeArmor } from './undead';
 import { altarUp } from './miasma';
 import * as Miasma from './miasma';
-import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE, knightsNeedTier } from './expedition';
+import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron } from './expedition';
 import type { Resident, GearSlot, Gear } from './types';
 import { Rng } from '../core/rng';
 import { RAID_RANGE, DETAIL_FAR } from './constants';
@@ -513,8 +513,8 @@ export function update(g: Game, dt: number): void {
         continue;
       }
     }
-    // 警鐘が鳴っていれば、破れ目へ駆けつける（§36）。鉄を担いで戻る途中でも、こちらが先。
-    const alarm = night ? Watch.alarmOf(g, s) : null;
+    // 警鐘が鳴っていれば破れ目へ、家の中で死霊に襲われた人の叫びが届けばそこへ駆けつける（§36）。鉄を担いで戻る途中でも、こちらが先。
+    const alarm = night ? Watch.callOf(g, s, n.x, n.y) : null;
     if (alarm) { walk(g, n, alarm.x, alarm.y, dt, 20); continue; }
     // 手が空いていれば、集落を出ていく人に、道の危ない辺りまで付き添う（§26 I）。
     if (n.patrol < 0 && n.assault == null && n.duel == null && !n.haul && guardTraveler(g, n, s, dt, dl)) continue;
@@ -594,18 +594,19 @@ export function ritual(g: Game): void {
 /** 鍛冶場のある集落は、鉄が余れば騎士の武具を打つ（§26 J：騎士も強くなっていく）。 */
 export function armKnights(g: Game): void {
   for (const n of g.npcs) {
-    if (n.gone) continue;
+    if (n.gone || n.dead) continue;
     const s = g.settlement(n.sid);
     if (!s || s.fallen || s.forge || !smithy(g, s) || !hasBlacksmith(g, s)) continue;
-    // 主人公の頼みを待たせないよう、主人公の集落では打たない。
-    if (s.id === g.homeSid) continue;
     const tier = smithy(g, s)?.tier ?? 1;
+    // 自分の集落では、主人公が自分で打っている間は炉を使わず、主人公が次に頼める物の鉄は残しておく（主人公の頼みを待たせない）。
+    if (s.id === g.homeSid && g.body.channel?.kind === 'forge' && g.body.channel.id === s.id) continue;
+    const keep = s.id === g.homeSid ? heroNextIron(g, s, tier) : 0;
     for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
       const level = n.gear[slot] + 1;
       const def = GEAR[slot][level];
       if (!def || def.tier > tier) continue;
       const iron = forgeIron(s, slot, level);
-      if (s.stock.iron < iron + 6) continue;
+      if (s.stock.iron < iron + 6 + keep) continue;
       s.stock.iron -= iron;
       s.forge = { npc: n.id, slot, level, t: 0, total: Math.round(FORGE_TIME * forgeMul(s).time) };
       break;
@@ -615,26 +616,28 @@ export function armKnights(g: Game): void {
 
 /**
  * 集落の鍛冶場で騎士の次の武具を打つ（今の段で打てなければ、鍛冶場を増築する）のに、あとどれだけ鉄が要るか（要らなければ 0）。
- * 騎士の武具は主人公の集落では打たない（armKnights）ので、主人公の集落は 0。鍛冶場と鍛冶屋がなくても 0。
+ * 鍛冶場と鍛冶屋がなければ 0。
  */
 export function ironWanted(g: Game, s: Settlement): number {
-  if (s.fallen || s.id === g.homeSid || !smithy(g, s) || !hasBlacksmith(g, s)) return 0;
+  if (s.fallen || !smithy(g, s) || !hasBlacksmith(g, s)) return 0;
   // 打っている最中は、打ち上がるまで待つ（騎士の武具がまだ上がっておらず、同じ物の鉄を数えてしまうため）。
   if (s.forge) return 0;
   const sm = smithy(g, s)!;
   const tier = sm.tier ?? 1;
+  // 自分の集落では、主人公が次に頼める物の鉄も残す分に数える（armKnights と同じ）。
+  const keep = s.id === g.homeSid ? heroNextIron(g, s, tier) : 0;
   let need = Infinity;
   for (const n of g.npcs) {
-    if (n.gone || n.sid !== s.id) continue;
+    if (n.gone || n.dead || n.sid !== s.id) continue;
     for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
       const level = n.gear[slot] + 1;
       const def = GEAR[slot][level];
       if (!def || def.tier > tier) continue;
-      need = Math.min(need, forgeIron(s, slot, level) + 6 - s.stock.iron);
+      need = Math.min(need, forgeIron(s, slot, level) + 6 + keep - s.stock.iron);
     }
   }
   // 今の段で打てる物がなく、上の段なら打てる物がある：増築に要る鉄（village の smithyup）。
-  if (need === Infinity && !sm.upgrade && knightsNeedTier(g, s)) need = (SMITHY_UPGRADE[tier + 1]?.iron ?? 0) - s.stock.iron;
+  if (need === Infinity && !sm.upgrade && knightsNeedTier(g, s)) need = (SMITHY_UPGRADE[tier + 1]?.iron ?? 0) + keep - s.stock.iron;
   return need === Infinity ? 0 : Math.max(0, need);
 }
 

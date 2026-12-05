@@ -206,7 +206,7 @@ function buildAbstract(g: Game, s: Settlement, b: Building, dt: number): void {
   if (b.progress >= 1) {
     if (!Residents.payFor(g, s, b, null)) return;
     b.hp = b.maxHp;
-    if (b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); }
+    if (b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); Village.kindle(g, b); }
     return;
   }
   if (!Residents.payFor(g, s, b, null)) return;
@@ -228,7 +228,7 @@ export function defenseOf(g: Game, s: Settlement): number {
   const ring = Village.ringComplete(g, s);
   const stone = Village.stoneCount(g, s);
   const towers = own.filter((b) => b.type === 'watchtower' && isStanding(b)).length;
-  const braziers = own.filter((b) => b.type === 'brazier' && isStanding(b)).length;
+  const braziers = own.filter((b) => b.type === 'brazier' && isStanding(b) && !b.unlit).length;
   const adults = g.rOf(s).filter((r) => r.age >= 15).length;
   let d = 2 + adults * 0.4 + (ring ? 5 : 0) + (stone / ringSegs(ringLv(s))) * 10 + towers * 1.5 + braziers * 0.4;
   // 守り手：見張りと騎士（§29：騎士も見張りと同じ「守り手の一人」として、技と武具で数える）。主人公も 15 歳以上なら一人に数える。

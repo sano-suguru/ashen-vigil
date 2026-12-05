@@ -1311,7 +1311,7 @@ function bow(c: Ctx): void {
   let bl = g.belly ?? [0, 1, 0];
   bl = norm(sub(bl, scale(up, dot(bl, up))));
   // 下げた弓は、手の外へ弓の背を出す（ドット絵：弓は手より 2 画素外。体と同じ茶色なので、形の外へ出ないと読めない）。
-  const grip = add(g.handL, scale(bl, g.drawn || dot(bl, [0, 1, 0]) > 0.9 ? 0 : 0.95)), L = 5.6, B = 1.9;
+  const grip = add(g.handL, scale(bl, g.drawn || dot(bl, [0, 1, 0]) > 0.9 ? 0 : 0.95)), L = 7.2, B = 1.5;
   const at = (t: number): V3 => add(grip, add(scale(up, t * L), scale(bl, -B * t * t)));
   const N = 12;
   for (let i = 0; i < N; i++) {

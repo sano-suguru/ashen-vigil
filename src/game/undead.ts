@@ -1017,6 +1017,27 @@ function liveCrow(u: Undead): boolean {
   return u.kind === 'crow' && u.deadT <= 0 && u.leaveT == null;
 }
 
+/** その亡骸に鴉の群れが降りているか。 */
+export function hasFlock(g: Game, c: Corpse): boolean {
+  return g.undead.some((u) => liveCrow(u) && u.flock === c.id);
+}
+
+/** 弓で狙える鴉：亡骸に群がって低く飛んでいる物（散って高く舞う・飛び去る鴉は狙えない。§28）。 */
+export function lowCrows(g: Game, c: Corpse): Undead[] {
+  return g.undead.filter((u) => liveCrow(u) && u.flock === c.id && !((u.scatterT ?? 0) > 0) && (u.fly ?? 0) <= 30);
+}
+
+/** 鴉の群れが降りている亡骸のうち、(x, y) が襲われる輪（と pad）の内にある物（住民が近づかないように。§28）。skip はその亡骸を見ない（運ぶ・弔う亡骸）。 */
+export function crowedCorpse(g: Game, x: number, y: number, pad = 0, skip = -1): Corpse | null {
+  const R = CROW.r + pad;
+  for (const c of g.corpses) {
+    if (c.id === skip) continue;
+    if (Math.abs(c.x - x) > R || Math.hypot(c.x - x, c.y - y) > R) continue; // 毎コマ住民ごとに呼ぶので、読み込んだ関数を使わない
+    if (g.undead.some((u) => liveCrow(u) && u.flock === c.id)) return c;
+  }
+  return null;
+}
+
 /** 毎 tick：野ざらしの亡骸を数え、30 秒たてば鴉の群れが降りてくる。一つの集落のまわりに群れは三つまで。 */
 export function updateCrows(g: Game, dt: number): void {
   if (!g.corpses.length) return;
@@ -2064,12 +2085,26 @@ function reaches(g: Game, u: Undead, x: number, y: number): boolean {
   return u.kind === 'wraith' || !wallBetween(g.world, u.x, u.y, x, y);
 }
 
+/**
+ * 灯りが死霊の啜る力を弱める割合（灯りの強さ 1 で dim だけ弱まる）と、弱め始める灯りの強さ（主人公の盾の淡い光や家の窓くらいでは弱めない）、
+ * 蝋燭の灯る聖堂の中の灯りの強さ。
+ */
+const WRAITH_LIGHT = { dim: 0.8, from: 0.4, chapel: 1 };
+
+/** 灯りの強さ（0..1）での、死霊の一撃の倍率（火・松明・聖堂の灯りのそばほど弱い）。 */
+export function wraithDim(light: number): number {
+  const k = Math.max(0, Math.min(1, light) - WRAITH_LIGHT.from) / (1 - WRAITH_LIGHT.from);
+  return 1 - WRAITH_LIGHT.dim * k;
+}
+
 function resolveAttack(g: Game, u: Undead): void {
   const st = USTATS[u.kind];
   u.winding = false;
   u.cooldown = st.cd;
   const k = g.body;
-  const dmg = st.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1);
+  // 死霊は灯りの中では、啜る力も弱まる（設計書 §19）。
+  const dim = u.kind === 'wraith' ? wraithDim(lightAt(g, u.x, u.y)) : 1;
+  const dmg = st.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1) * dim;
   if (u.kind === 'altarlord') {
     // なぎ払い：予備動作の始めに向いた方へ、広く。盾で受けるとスタミナを大きく削られる。
     const a = u.sweepA ?? 0;
@@ -2109,8 +2144,9 @@ function resolveAttack(g: Game, u: Undead): void {
       const b = g.building(r.inside);
       if (!b) return;
       if (u.kind === 'wraith') {
-        // 壁越しに、中の住民の命を啜る。
-        hurtResident(g, r, st.dmg * 0.6 * (u.rally ? RALLY.dmg : 1), u.kind);
+        // 壁越しに、中の住民の命を啜る。蝋燭の灯る聖堂の中の人へは、灯りの中と同じく弱まる。
+        const inDim = b.type === 'chapel' ? Math.min(dim, wraithDim(WRAITH_LIGHT.chapel)) : dim;
+        hurtResident(g, r, st.dmg * 0.6 * (u.rally ? RALLY.dmg : 1) * inDim, u.kind);
         g.play('wraith_shriek', u.x, u.y, 0.6);
       } else hitBuilding(g, u, b);
       return;

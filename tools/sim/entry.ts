@@ -1,6 +1,7 @@
 // 画面なしでゲームを何日分か進め、村の様子を日ごとに出す。
 // 使い方は tools/README.md を参照。
 import { Game } from '../../src/game/game';
+import { gameOpts } from './opts';
 import { tier } from '../../src/game/village';
 import { BUILD_DEFS } from '../../src/game/buildings';
 import type { BodyInput } from '../../src/game/body';
@@ -12,7 +13,7 @@ const days = Number(args[1] ?? 6);
 /** fight：主人公が単純な自動操作で戦う。idle：主人公は何もしない。 */
 const mode = args[2] ?? 'fight';
 
-const g = new Game(seed);
+const g = new Game(seed, undefined, gameOpts);
 /** 自動操作の乱数。ゲームの g.rng とは別の種から作り、ゲームの成り行きを変えずに毎回同じ操作にする。 */
 const pilot = new Rng(seed ^ 0x5eed);
 const t0 = Date.now();

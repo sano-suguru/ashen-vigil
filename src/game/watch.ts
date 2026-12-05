@@ -265,6 +265,51 @@ export function descend(g: Game, r: Resident, dt: number): boolean {
   return false;
 }
 
+/** 持ち場のそばに敵がいるか（死霊・鴉・吊られた屍は数えない）。 */
+function foeNear(g: Game, x: number, y: number): boolean {
+  const R = POST_R + 60;
+  for (const u of g.undead) {
+    if (u.deadT > 0 || u.burnT > 0 || u.kind === 'wraith' || u.kind === 'crow' || u.hang) continue;
+    if (Math.abs(u.x - x) < R && Math.hypot(u.x - x, u.y - y) < R) return true;
+  }
+  return false;
+}
+
+/** 叫びが届く遠さと、聞こえてから駆けつけ続ける秒、同じ所の叫びとみなす遠さ、集落ごとに覚える叫びの数。 */
+const CRY_R = 320, CRY_T = 10, CRY_SAME = 60, CRY_MAX = 4;
+
+/**
+ * 家の中で死霊に襲われた人が叫ぶ（設計書 §36）。警鐘は鳴らさず（死霊は柵の内の敵に数えない）、声の届く夜番・見張り・騎士だけが駆けつける。
+ * 襲われ続ける間は、叫んだ所を新しくする。
+ */
+export function cry(g: Game, s: Settlement, x: number, y: number): void {
+  if (!g.night || s.fallen || !g.detailed.has(s.id)) return;
+  // 同じ夜にいくつもの家が襲われることがあるので、叫んだ所をいくつか覚える（同じ所なら新しくする）。
+  const list = g.watchCry.get(s.id) ?? [];
+  const same = list.find((c) => dist(c.x, c.y, x, y) < CRY_SAME);
+  if (same) { same.x = x; same.y = y; same.t = CRY_T; }
+  else { list.push({ x, y, t: CRY_T }); if (list.length > CRY_MAX) list.shift(); }
+  g.watchCry.set(s.id, list);
+}
+
+/**
+ * 駆けつける所：警鐘が鳴っていれば破れ目、鳴っていなくても (x, y) まで叫びが届けば、いちばん近い叫んだ所。
+ * 叫びには、持ち場（post）のそばに敵がいない時だけ応える（柵の外から攻められている持ち場は離れない）。
+ */
+export function callOf(g: Game, s: Settlement, x: number, y: number, post: { x: number; y: number } = { x, y }): { x: number; y: number } | null {
+  const a = alarmOf(g, s);
+  if (a) return a;
+  const list = g.watchCry.get(s.id);
+  if (!list) return null;
+  let best: { x: number; y: number } | null = null, bd = CRY_R;
+  for (const c of list) {
+    const d = Math.hypot(c.x - x, c.y - y); // 守り手ごとに毎コマ呼ぶので、読み込んだ関数を使わない
+    if (d < bd) { bd = d; best = { x: c.x, y: c.y }; }
+  }
+  // 叫びが届いた時だけ、持ち場のそばの敵を確かめる。
+  return best && !foeNear(g, post.x, post.y) ? best : null;
+}
+
 /** 警鐘が鳴っている集落なら、駆けつける所。 */
 export function alarmOf(g: Game, s: Settlement): { x: number; y: number } | null {
   const a = g.watchAlarm.get(s.id);
@@ -316,8 +361,12 @@ export function update(g: Game, dt: number): void {
   g.watchT -= dt;
   const tick = g.watchT <= 0;
   if (tick) g.watchT = 0.5;
-  if (!g.night) { if (g.watchAlarm.size) g.watchAlarm.clear(); return; }
+  if (!g.night) { if (g.watchAlarm.size) g.watchAlarm.clear(); if (g.watchCry.size) g.watchCry.clear(); return; }
   if (!tick) return;
+  for (const [id, list] of g.watchCry) {
+    const left = list.filter((c) => (c.t -= 0.5) > 0);
+    if (left.length) g.watchCry.set(id, left); else g.watchCry.delete(id);
+  }
   for (const s of g.settlements) {
     if (s.fallen || !g.detailed.has(s.id) || !fenced(g, s)) { g.watchAlarm.delete(s.id); continue; }
     const p = insider(g, s);
@@ -343,6 +392,7 @@ export function onBroken(g: Game, b: Building): void {
 /** 夜明け：警鐘を止める。 */
 export function onDawn(g: Game): void {
   g.watchAlarm.clear();
+  g.watchCry.clear();
   // 遠くの（数字で進める）集落では、狩人が昼のうちに作る矢を、夜明けにまとめて足す。
   for (const s of g.settlements) {
     if (s.fallen || g.detailed.has(s.id) || !hasPerch(g, s)) continue;

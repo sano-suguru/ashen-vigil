@@ -1,5 +1,6 @@
 // ゲーム全体の状態と、1 tick の進行。
 // 世界にはいくつもの集落があり（設計書 §3）、主人公の近くの集落だけを住民一人ずつ動かす（詳しさの切り替え）。
+import { nextLightFrame } from './light';
 import { Rng } from '../core/rng';
 import { dist } from '../core/math';
 import { World } from '../world/world';
@@ -91,8 +92,11 @@ export interface LifeOver {
   cause: string;
 }
 
+/** 決まりのために灯りの一覧を作り直す間（秒）。 */
+const LIGHT_REFRESH = 0.1;
+
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 29;
+export const SAVE_VERSION = 30;
 
 export interface SaveData {
   version: number;
@@ -300,6 +304,12 @@ export class Game {
   watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number }>();
   /** 警鐘が鳴っている集落と、駆けつける所・敵がいなくなってからの秒数。 */
   watchAlarm = new Map<number, { x: number; y: number; quiet: number }>();
+  /** 昼に鴉を射ている狩人と、弓を手にしている時刻の終わり（保存しない。residents.ts の shootCrows）。 */
+  crowShot = new Map<number, number>();
+  /** 灯りの一覧を作り直してからの秒（保存しない）。 */
+  lightT = 0;
+  /** 家の中で死霊に襲われた人の叫び（集落ごと。近くの夜番と騎士だけが駆けつける。保存しない。watch.ts）。 */
+  watchCry = new Map<number, { x: number; y: number; t: number }[]>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
   watchMove: { rid: number; to: number }[] = [];
   watchT = 0;
@@ -615,6 +625,8 @@ export class Game {
 
   /** 1 tick 進める。dt は秒。 */
   update(dt: number, input: BodySys.BodyInput | null): void {
+    // 灯りの一覧は、描画だけでなく死霊の弱まりなど決まりも見るので、画面のない sim・テストでも少しずつ作り直す（毎コマだと重い）。
+    if ((this.lightT += dt) >= LIGHT_REFRESH) { this.lightT = 0; nextLightFrame(true); }
     const wasNight = this.night;
     const prevDay = this.clock.day;
     this.clock.t += dt;
@@ -688,6 +700,7 @@ export class Game {
     Jobs.keepVigil(this);
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
     Gate.onDusk(this);
+    Village.kindleIfDue(this); // 夜を飛ばす時（passNight）も、篝火に薪をくべる
     Residents.onDusk(this);
     Travel.onDusk(this);
     Npc.onDusk(this);

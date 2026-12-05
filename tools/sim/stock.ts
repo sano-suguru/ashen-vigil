@@ -4,6 +4,7 @@
 //   鉄は村では採れないので、世界の鉄の山の合計・NPC の騎士が持ち帰った量・陥落の跡で増えた量も出す。
 //   通る・通らないはない。資源の量や出どころを変えた時に前後を比べる。
 import { Game } from '../../src/game/game';
+import { gameOpts } from './opts';
 import type { Stock } from '../../src/game/types';
 
 const days = Number(process.argv[2] ?? 60);
@@ -16,7 +17,7 @@ const NEAR = 1500;
 const r0 = (v: number) => Math.round(v);
 
 for (const seed of seeds) {
-  const g = new Game(seed);
+  const g = new Game(seed, undefined, gameOpts);
   const home = g.home;
   const own = () => (home.fallen ? null : home.stock);
   const npcSum = (res: keyof Stock) => g.settlements.filter((s) => !s.fallen && s.id !== g.homeSid).reduce((a, s) => a + s.stock[res], 0);
@@ -69,5 +70,7 @@ for (const seed of seeds) {
   RES.forEach((res, i) => console.log(`| ${NAMES[res]} | ${cols.map((c) => c[i]).join(' | ')} | ${r0(inflow[res])} | ${r0(outflow[res])} |`));
   console.log(`鉄の山：${pile0} → ${pileAt.join(' → ')}　騎士が持ち帰った ${taken}・陥落で増えた ${added}・近くの鉄 ${near0}→${near()}・騎士の武具が上がった ${gear() - gear0}`);
   const smiths = g.settlements.filter((s) => !s.fallen && s.id !== g.homeSid).map((s) => g.bOf(s).find((b) => b.type === 'smithy' && b.progress >= 1)?.tier ?? 0);
-  console.log(`鎮まった場所 ${g.world.sites.filter((o) => o.purified).length}・NPC の集落の鍛冶場の段（0 はなし）${smiths.join(' ') || '-'}`);
+  const homeSmith = home.fallen ? '落ちた' : (g.bOf(home).find((b) => b.type === 'smithy' && b.progress >= 1)?.tier ?? 0);
+  const homeKnights = g.npcs.filter((n) => n.sid === home.id && !n.gone && !n.dead).length;
+  console.log(`鎮まった場所 ${g.world.sites.filter((o) => o.purified).length}・鍛冶場の段（0 はなし）自分の集落 ${homeSmith}（騎士 ${homeKnights}・${g.rOf(home).length} 人）／NPC の集落 ${smiths.join(' ') || '-'}`);
 }

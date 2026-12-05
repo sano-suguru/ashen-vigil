@@ -9,13 +9,13 @@ import { seasonOf } from './time';
 import { BUILD_DEFS, isStanding } from './buildings';
 import { workMul } from './character';
 import { practice, skill, yieldMul } from './skills';
-import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, trimGifts } from './expedition';
+import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, trimGifts, knightForgeIron, postponeKnightForge } from './expedition';
 import { chapelOf, chapelStanding, settlementAt, swingBell } from './settlement';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
 import * as Residents from './residents';
-import { repairCost, afterHarvest } from './village';
+import { repairCost, afterHarvest, kindle } from './village';
 import * as Events from './events';
 import * as Oath from './oath';
 import { tally } from './tally';
@@ -192,7 +192,7 @@ function finishBuild(g: Game, b: Building | undefined): void {
     if (s.stock.wood < c) return;
     s.stock.wood -= c;
     b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * WORK_TIME.build * m * 1.5);
-    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); }
+    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); kindle(g, b); }
   }
   practice(g, r, 'build', 50);
   g.play('build', b.x, b.y, 0.5);
@@ -208,7 +208,8 @@ export function selfForgeBlocker(g: Game, s: Settlement, slot: GearSlot, level: 
   if (skill(r, 'smith') < 30 && r?.job !== 'blacksmith') return need('smith', 30, '鍛える');
   if (smithyTier(g, s) < def.tier) return `鍛冶場が${def.tier}段目になれば打てる`;
   if (g.night) return '夜は炉に火を入れない';
-  if (s.stock.iron < selfIron(g, s, slot, level)) return '鉄が足りない';
+  // 騎士の物を打っていれば、後回しにしてその鉄も使える（鍛冶屋に頼む時と同じ）。
+  if (s.stock.iron + knightForgeIron(g, s) < selfIron(g, s, slot, level)) return '鉄が足りない';
   return null;
 }
 
@@ -225,7 +226,11 @@ export function startForge(g: Game, s: Settlement, slot: GearSlot, level: number
 
 function finishForge(g: Game, s: Settlement | undefined, slot: GearSlot | undefined, level: number | undefined): void {
   const r = hero(g);
-  if (!r || !s || slot == null || level == null || selfForgeBlocker(g, s, slot, level)) return;
+  if (!r || !s || slot == null || level == null) return;
+  const why = selfForgeBlocker(g, s, slot, level);
+  if (why) { g.toasts.push(`打ち上げられなかった。（${why}）`); return; }
+  // 蔵の鉄で足りなければ、打ち上がる時に騎士の物を後回しにして（その鉄は蔵に戻る）払う。
+  if (s.stock.iron < selfIron(g, s, slot, level)) postponeKnightForge(g, s);
   s.stock.iron -= selfIron(g, s, slot, level);
   g.body.gear[slot] = Math.max(g.body.gear[slot], level);
   g.body.equip[slot] = null;
