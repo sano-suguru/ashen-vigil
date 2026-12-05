@@ -181,13 +181,18 @@ function onStreet(g: Game, s: Settlement, x: number, y: number, w: number, d: nu
 
 /** 死霊に人を奪われた集落が、家々の間に足す篝火の数の上限。 */
 const HOUSEFIRE_MAX = 3;
+/** 家々の間の篝火と、建物の戸口との間。 */
+const DOOR_CLEAR = 50;
+/** 家々の間の篝火を置かない、建物の裏の奥行き。 */
+const BEHIND_CLEAR = 44;
 
 /** 新しい建物の置き場所を探す。聖堂に近い空き地から。 */
 /** among：篝火を、柵の際ではなく家々の間に置く（死霊に人を奪われた集落。§36）。 */
 export function findSpot(g: Game, s: Settlement, type: BuildingType, among = false): { x: number; y: number } | null {
   const def = BUILD_DEFS[type];
   const { x: vx, y: vy } = s;
-  const margin = type === 'brazier' ? 6 : 10;
+  // 家々の間の篝火は、屋根に重なって見えないよう、建物から少し離す。
+  const margin = type === 'brazier' ? (among ? 18 : 6) : 10;
   // 建物は柵の輪の内側に。畑と墓地は柵の外（集落の土地の内）にも作る。
   const field = type === 'farm' || type === 'graveplot';
   const R = ringR(s), land = field ? FIELD_R : R;
@@ -208,7 +213,11 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       // 畑と墓地は柵をまたがない（内側に収まるか、外側に出るか）。
       if (field && lines.some((L) => reach > L - 16 && dist(x, y, vx, vy) - Math.hypot(def.w, def.d) / 2 < L + 12)) continue;
       if (overlapsAny(g, s, x, y, def.w, def.d + 12, margin, own)) continue;
-      if (type !== 'brazier' && onStreet(g, s, x, y, def.w, def.d, ch)) continue;
+      if ((type !== 'brazier' || among) && onStreet(g, s, x, y, def.w, def.d, ch)) continue;
+      // 家々の間の篝火は、戸口の前を塞がない（出入りの道に火を置かない）。
+      if (among && own.some((b) => b.doorX != null && dist(x, y, b.doorX, b.doorY) < DOOR_CLEAR)) continue;
+      // 建物のすぐ裏（北）も避ける（屋根の陰に隠れ、屋根の上で燃えているように見える）。
+      if (among && own.some((b) => Math.abs(x - b.x) < b.w / 2 + 12 && y < b.y && y > b.y - b.d / 2 - BEHIND_CLEAR)) continue;
       if (blocked(x, y, def.w, def.d)) continue;
       // 種類ごとの好み。
       let score = dist(x, y, vx, vy);
