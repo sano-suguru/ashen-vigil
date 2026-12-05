@@ -215,7 +215,10 @@ export class World {
   navVersion = 0;
   /** 門が開いた・閉じたたびに増える（アンデッドの流れ場を計算し直すため。住民の道は引き直さない）。 */
   gateVersion = 0;
-  /** 地形と物の通行（baseNav）が変わるたびに増える。 */
+  /**
+   * 地形と物の通行（baseNav）が変わるたびに増える。陸の塊分けはこれを見ない：baseNav を直に書き換えたら、
+   * landVersion も上げる（数え直させる）か、変えた升目を landOpened・landBlocked に足す。
+   */
   baseVersion = 0;
   /** 陸の塊分け（nav.ts の landLabels）を初めから数え直す時に増える。地図全体を作り直した時だけ。 */
   landVersion = 0;
