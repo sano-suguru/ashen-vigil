@@ -1579,7 +1579,7 @@ export class Renderer {
     // 新しい柵の線にかかる畑：四隅に杭を打ち、縄を張る（設計書 §6）。
     if (b.type === 'farm' && b.evict) this.ropeStakes(b);
     // 篝火と見張り台の炎。
-    if ((b.type === 'brazier' || b.type === 'watchtower') && b.progress >= 1 && !b.broken && !(b.unlit && g.night) && darkness(g.clock) > 0.05) {
+    if ((b.type === 'brazier' ? g.night && !b.unlit : b.type === 'watchtower') && b.progress >= 1 && !b.broken && darkness(g.clock) > 0.05) {
       this.flame(b.x, b.y, b.type === 'brazier' ? 11 : 62, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
     }
     // 傷んだ建物の体力（近くにいる時だけ）。

@@ -4,7 +4,7 @@ import { lightSources, lightAt, nextLightFrame } from '../../src/game/light';
 import { newGame, run, toDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
 
-const fresh = (g: Parameters<typeof lightSources>[0]) => { nextLightFrame(); return lightSources(g); };
+const fresh = (g: Parameters<typeof lightSources>[0]) => { nextLightFrame(true); return lightSources(g); };
 
 describe('死者は光の源にならない', () => {
   test('夜の死霊は灯りを出さない（ユーザーと決めた：光らせない方が自然だった）', () => {

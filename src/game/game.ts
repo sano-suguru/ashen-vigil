@@ -307,7 +307,7 @@ export class Game {
   /** 灯りの一覧を作り直してからの秒（保存しない）。 */
   lightT = 0;
   /** 家の中で死霊に襲われた人の叫び（集落ごと。近くの夜番と騎士だけが駆けつける。保存しない。watch.ts）。 */
-  watchCry = new Map<number, { x: number; y: number; t: number }>();
+  watchCry = new Map<number, { x: number; y: number; t: number }[]>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
   watchMove: { rid: number; to: number }[] = [];
   watchT = 0;

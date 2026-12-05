@@ -568,8 +568,19 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
 
 /** 狩人が鴉を射る遠さ（鴉の輪の外）と、気づく遠さ、一矢の傷（鴉は一矢で落ちる）。 */
 const CROW_SHOT = { stand: 110, notice: 600, dmg: 10, giveUp: 60 };
-/** 射る所へ行けずに諦めた亡骸と、また試すまでの時刻（狩人ごと。保存しない）。 */
-const shotGaveUp = new WeakMap<Resident, { id: number; until: number }>();
+/** 射る所へ行けずに諦めた亡骸ごとの、また試すまでの時刻と、射に向かう前の仕事（狩人ごと。保存しない）。 */
+const shotGaveUp = new WeakMap<Resident, Map<number, number>>();
+const shotPrev = new WeakMap<Resident, Task>();
+
+/** 射る所へ行けない亡骸を、しばらく諦める。射に向かう前の仕事があれば戻す。 */
+function giveUpShot(g: Game, r: Resident, c: Corpse): void {
+  const m = shotGaveUp.get(r) ?? new Map<number, number>();
+  m.set(c.id, nowOf(g) + CROW_SHOT.giveUp);
+  shotGaveUp.set(r, m);
+  const prev = shotPrev.get(r);
+  if (prev && !r.task) r.task = prev;
+  shotPrev.delete(r);
+}
 
 /**
  * 昼、矢のある集落の狩人は、亡骸に群がる鴉を輪の外から射落とす（設計書 §28）。射られると群れは散り、その間に亡骸を運び出せる。
@@ -583,19 +594,23 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
   for (const o of g.corpses) {
     if (o.sid !== home.id || dist(o.x, o.y, home.x, home.y) > FIELD_R) continue;
     const d = dist(o.x, o.y, r.x, r.y);
-    if (d < cd && hasFlock(g, o)) { cd = d; c = o; }
+    if (d >= cd || !hasFlock(g, o)) continue;
+    // 射る所へ行けずに諦めた亡骸は、しばらく選ばない（ほかの亡骸の鴉は射る）。
+    const gu = shotGaveUp.get(r);
+    if (gu && gu.has(o.id) && gu.get(o.id)! > nowOf(g)) continue;
+    cd = d; c = o;
   }
   if (!c) return false;
-  const gaveUp = shotGaveUp.get(r);
-  if (gaveUp && gaveUp.id === c.id && gaveUp.until > nowOf(g)) return false;
   const dx = r.x - c.x, dy = r.y - c.y, l = Math.hypot(dx, dy) || 1;
   const at = standPoint(g, c.x + (dx / l) * CROW_SHOT.stand, c.y + (dy / l) * CROW_SHOT.stand);
   // 立てる所が鴉の輪の内にずれたら（柵・川・建物のそば）、射る所がないので諦める（今の仕事は続ける）。
-  if (dist(at.x, at.y, c.x, c.y) <= crowRing() + CROW_WARY) { shotGaveUp.set(r, { id: c.id, until: nowOf(g) + CROW_SHOT.giveUp }); return false; }
+  if (dist(at.x, at.y, c.x, c.y) <= crowRing() + CROW_WARY) { giveUpShot(g, r, c); return false; }
+  // 射に向かう前の仕事を覚えておき、諦めたら戻す。
+  if (r.task) shotPrev.set(r, r.task);
   r.task = null;
   const arrived = walkTo(g, r, at.x, at.y, dt, 10);
   // 射る所へ行けなければ（川や柵の向こう。walkTo は諦めた時も true を返す）、しばらくその亡骸は諦める。
-  if ((arrived && dist(r.x, r.y, at.x, at.y) > 14) || (r.pathFail ?? 0) > 2) { shotGaveUp.set(r, { id: c.id, until: nowOf(g) + CROW_SHOT.giveUp }); r.pathFail = 0; return false; }
+  if ((arrived && dist(r.x, r.y, at.x, at.y) > 14) || (r.pathFail ?? 0) > 2) { giveUpShot(g, r, c); r.pathFail = 0; return false; }
   if (!arrived) { r.state = 'walk'; return true; }
   r.moving = false;
   r.state = 'idle';
@@ -1628,7 +1643,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     const p = Watch.perchOf(g, r);
     return p ? shoot(g, r, dt, home, p, dmg) : false;
   }
-  const alarm = Watch.callOf(g, home, post.x, post.y);
+  const alarm = Watch.callOf(g, home, r.x, r.y);
   const at = alarm ?? post;
   let foe = null as Game['undead'][number] | null, fd = 1e9;
   for (const u of g.undead) {
@@ -1747,7 +1762,7 @@ function backOff(g: Game, r: Resident, foe: { x: number; y: number }, dt: number
  * 高い所にいる者は、警鐘の破れ目が射て届く所なら降りずに射続け、届かなければ降りて駆けつける。
  */
 function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }): void {
-  const alarm = Watch.callOf(g, home, post.x, post.y);
+  const alarm = Watch.callOf(g, home, r.x, r.y);
   const e = g.watchPerch.get(r.id);
   // 矢も石も尽きたら、上にいても打つ手がないので、降りて地面で守る（§36）。
   const armed = Watch.armed(home);

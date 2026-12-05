@@ -265,8 +265,8 @@ export function descend(g: Game, r: Resident, dt: number): boolean {
   return false;
 }
 
-/** 叫びが届く遠さと、聞こえてから駆けつけ続ける秒。 */
-const CRY_R = 320, CRY_T = 10;
+/** 叫びが届く遠さと、聞こえてから駆けつけ続ける秒、同じ所の叫びとみなす遠さ、集落ごとに覚える叫びの数。 */
+const CRY_R = 320, CRY_T = 10, CRY_SAME = 60, CRY_MAX = 4;
 
 /**
  * 家の中で死霊に襲われた人が叫ぶ（設計書 §36）。警鐘は鳴らさず（死霊は柵の内の敵に数えない）、声の届く夜番・見張り・騎士だけが駆けつける。
@@ -274,15 +274,24 @@ const CRY_R = 320, CRY_T = 10;
  */
 export function cry(g: Game, s: Settlement, x: number, y: number): void {
   if (!g.night || s.fallen || !g.detailed.has(s.id)) return;
-  g.watchCry.set(s.id, { x, y, t: CRY_T });
+  // 同じ夜にいくつもの家が襲われることがあるので、叫んだ所をいくつか覚える（同じ所なら新しくする）。
+  const list = g.watchCry.get(s.id) ?? [];
+  const same = list.find((c) => dist(c.x, c.y, x, y) < CRY_SAME);
+  if (same) { same.x = x; same.y = y; same.t = CRY_T; }
+  else { list.push({ x, y, t: CRY_T }); if (list.length > CRY_MAX) list.shift(); }
+  g.watchCry.set(s.id, list);
 }
 
-/** 駆けつける所：警鐘が鳴っていれば破れ目、鳴っていなくても (x, y) まで叫びが届けば、叫んだ所。 */
+/** 駆けつける所：警鐘が鳴っていれば破れ目、鳴っていなくても (x, y) まで叫びが届けば、いちばん近い叫んだ所。 */
 export function callOf(g: Game, s: Settlement, x: number, y: number): { x: number; y: number } | null {
   const a = alarmOf(g, s);
   if (a) return a;
-  const c = g.watchCry.get(s.id);
-  return c && dist(c.x, c.y, x, y) < CRY_R ? { x: c.x, y: c.y } : null;
+  let best: { x: number; y: number } | null = null, bd = CRY_R;
+  for (const c of g.watchCry.get(s.id) ?? []) {
+    const d = dist(c.x, c.y, x, y);
+    if (d < bd) { bd = d; best = { x: c.x, y: c.y }; }
+  }
+  return best;
 }
 
 /** 警鐘が鳴っている集落なら、駆けつける所。 */
@@ -338,7 +347,10 @@ export function update(g: Game, dt: number): void {
   if (tick) g.watchT = 0.5;
   if (!g.night) { if (g.watchAlarm.size) g.watchAlarm.clear(); if (g.watchCry.size) g.watchCry.clear(); return; }
   if (!tick) return;
-  for (const [id, c] of g.watchCry) if ((c.t -= 0.5) <= 0) g.watchCry.delete(id);
+  for (const [id, list] of g.watchCry) {
+    const left = list.filter((c) => (c.t -= 0.5) > 0);
+    if (left.length) g.watchCry.set(id, left); else g.watchCry.delete(id);
+  }
   for (const s of g.settlements) {
     if (s.fallen || !g.detailed.has(s.id) || !fenced(g, s)) { g.watchAlarm.delete(s.id); continue; }
     const p = insider(g, s);
