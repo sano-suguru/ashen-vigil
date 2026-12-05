@@ -1871,6 +1871,14 @@ export class Renderer {
     const step = this.facing.step(n, worldStep(n.facing), pose === 'walk', frame, time);
     const sp = knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear, !n.dead && n.hp < n.maxHp * 0.4);
     this.drawSprite(sp, n.x, n.y, 0, 1, n.action === 'hurt');
+    // 廃村から持ち帰る鉄（§26 I）：肩に担いだ、鈍い鉄色の包み。
+    if (!n.dead && n.haul?.phase === 2 && n.haul.got > 0) {
+      const s = this.cam.toScreen(n.x, n.y, spriteTop(sp) - 4), z = this.cam.zoom;
+      this.ctx.fillStyle = '#5c5e62';
+      this.ctx.fillRect(Math.round(s.x - 3 * z), Math.round(s.y - 2 * z), Math.round(6 * z), Math.round(4 * z));
+      this.ctx.fillStyle = '#8a8c90';
+      this.ctx.fillRect(Math.round(s.x - 3 * z), Math.round(s.y - 2 * z), Math.round(6 * z), Math.max(1, Math.round(z)));
+    }
     if (!n.dead && n.hp < n.maxHp) {
       const s = this.cam.toScreen(n.x, n.y, spriteTop(sp) + 3);
       this.bar(s.x, s.y, 12 * this.cam.zoom, n.hp / n.maxHp, LIFE_BG, LIFE_FG);

@@ -9,10 +9,13 @@ import * as Residents from '../../src/game/residents';
 import { findSpot } from '../../src/game/village';
 import * as Oath from '../../src/game/oath';
 import * as Life from '../../src/game/life';
+import * as Travel from '../../src/game/travel';
 import { newGame, run, toDay, addAdults, noRaids, breakAltar, fencedOf, campOf, knightOf, jumpToDusk, teleport } from '../helpers/game';
 import { N_BLOCK } from '../../src/world/world';
 import { cellCenter, standCell } from '../../src/world/nav';
 import { CELL } from '../../src/game/constants';
+import { dayLen } from '../../src/game/time';
+const dayLenOf = (g: Game) => dayLen(g.clock.day);
 
 function village(g: Game) {
   const s = fencedOf(g);
@@ -238,16 +241,88 @@ describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () 
 });
 
 describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () => {
-  test('鎮まった廃村から、騎士が鉄を持ち帰る', () => {
-    const g = newGame();
-    const { s } = village(g);
+  /** 騎士の集落に鍛冶場と鍛冶屋を置き、鉄を空にし、近くに鉄の残る鎮まった廃村を作る。 */
+  function needsIron(g: Game) {
+    const { s, n } = village(g);
+    const p = findSpot(g, s, 'smithy');
+    const sm = g.bOf(s).find((b) => b.type === 'smithy') ?? g.addBuilding(s, 'smithy', p!.x, p!.y, 0, true);
+    sm.progress = 1;
+    sm.tier = 3; // 騎士の次の武具は二段目より上で打つ
+    if (!g.rOf(s).some((r) => r.job === 'blacksmith' && r.age >= 15)) addAdults(g, s, 1)[0].job = 'blacksmith';
+    s.stock.iron = 0;
     const ruin = g.world.sites.filter((o) => o.kind === 'ruin').sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
-    (ruin as { x: number }).x = s.x + 600; (ruin as { y: number }).y = s.y;
     breakAltar(g, ruin);
-    g.world.piles.forEach((p, i) => { if (p.siteId === ruin.id) g.piles[i] = 9; });
-    const iron = s.stock.iron;
-    for (let i = 0; i < 30 && s.stock.iron === iron; i++) Npc.haulIron(g);
-    expect(s.stock.iron).toBeGreaterThan(iron);
+    g.world.piles.forEach((q, i) => { if (q.siteId === ruin.id) g.piles[i] = 9; });
+    return { s, n, ruin };
+  }
+  const ironAt = (g: Game, site: number) => g.world.piles.reduce((a, q, i) => a + (q.siteId === site ? g.piles[i] : 0), 0);
+
+  test('数字で進める集落の騎士は、武具を打つ鉄が足りなければ、鎮まった廃村から持ち帰ったことにする', () => {
+    const g = newGame();
+    const { s, ruin } = needsIron(g);
+    expect(Npc.ironWanted(g, s)).toBeGreaterThan(0);
+    g.detailed.delete(s.id);
+    const before = ironAt(g, ruin.id);
+    for (let i = 0; i < 40 && s.stock.iron === 0; i++) Npc.haulIron(g);
+    expect(s.stock.iron).toBeGreaterThan(0);
+    expect(ironAt(g, ruin.id)).toBeLessThan(before);
+  });
+
+  test('鉄が足りている・鍛冶場がない・主人公の集落なら、取りに行かない', () => {
+    const g = newGame();
+    const { s } = needsIron(g);
+    s.stock.iron = 500;
+    expect(Npc.ironWanted(g, s)).toBe(0);
+    g.detailed.delete(s.id);
+    for (let i = 0; i < 40; i++) Npc.haulIron(g);
+    expect(s.stock.iron).toBe(500);
+    expect(Npc.ironWanted(g, g.home)).toBe(0);
+  });
+
+  test('一人ずつ動かしている集落の騎士は、午後に廃村まで歩いて掘り、鉄を担いで戻って納める', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, n, ruin } = needsIron(g);
+    teleport(g, s.x, s.y + 60);
+    expect(g.detailed.has(s.id)).toBe(true);
+    // 往復できる近さに廃村を寄せる。
+    ruin.x = s.x + 500; ruin.y = s.y;
+    g.world.piles.forEach((q) => { if (q.siteId === ruin.id) { q.x = ruin.x + (q.x % 30); q.y = ruin.y + (q.y % 20); } });
+    g.clock.t = dayLenOf(g) * 0.4;
+    // 祭壇への挑戦は済ませた日にする（挑んで深手を負うと、鉄は取りに行かない）。
+    n.assault = undefined; n.assaultDay = g.clock.day; n.patrol = -1; n.patrolDay = g.clock.day; n.hp = n.maxHp;
+    const before = ironAt(g, ruin.id);
+    let far = 0, carried = false;
+    run(g, 200, { until: () => { far = Math.max(far, Math.hypot(n.x - s.x, n.y - s.y)); if (n.haul?.phase === 2 && n.haul.got > 0) carried = true; return carried && !n.haul; } });
+    expect(far).toBeGreaterThan(300);
+    expect(carried).toBe(true);
+    expect(s.stock.iron).toBeGreaterThan(0);
+    expect(ironAt(g, ruin.id)).toBeLessThan(before);
+  });
+});
+
+describe('騎士が、集落を出ていく人に付き添う（§26 I）', () => {
+  test('手の空いた騎士は、その日に出た行商人のそばを歩き、集落から離れた所まで来たら戻る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, n } = village(g);
+    teleport(g, s.x, s.y + 60);
+    n.assault = undefined; n.assaultDay = g.clock.day; n.patrol = -1; n.patrolDay = g.clock.day; n.ironDay = g.clock.day; n.hp = n.maxHp;
+    const to = g.settlements.find((o) => o !== s && !o.fallen)!;
+    const r = addAdults(g, s, 1)[0];
+    r.x = s.x; r.y = s.y;
+    Travel.startTrip(g, r, 'peddler', to, to.x, to.y);
+    let guarded = false, near = 0, released = false;
+    run(g, 120, { until: () => {
+      if (n.guardRid === r.id) { guarded = true; if (Math.hypot(n.x - r.x, n.y - r.y) < 60) near++; }
+      if (guarded && n.guardRid == null) released = true;
+      return released;
+    } });
+    expect(guarded).toBe(true);
+    expect(near).toBeGreaterThan(30);
+    expect(released).toBe(true);
   });
 });
 
