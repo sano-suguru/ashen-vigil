@@ -445,6 +445,8 @@ function nightPriest(g: Game, r: Resident, dt: number): boolean {
   for (const id of ch.occupants) {
     const p = g.resident(id);
     if (!p || p === r || !p.alive || p.hp >= 70 || tended.get(p.id) === day) continue;
+    // 主人公は一日に一度（昼に診てもらった日は診ない。夜は前の昼と同じ日に数える。§40）。
+    if (p.id === g.heroRid && g.body.healedDay === day) continue;
     if (!o || p.hp < o.hp) o = p;
   }
   if (!o) { tending.delete(r); return true; }
@@ -456,7 +458,12 @@ function nightPriest(g: Game, r: Resident, dt: number): boolean {
   if (t < TEND_SECONDS) { tending.set(r, { id: o.id, t }); return true; }
   tending.delete(r);
   tended.set(o.id, day);
-  o.hp = Math.min(100, o.hp + 40 * yieldMul(r, 'heal'));
+  if (o.id === g.heroRid) {
+    // 主人公の住民の記録の体力は、毎コマ体の体力から写し直される（hero.ts）。体の方を、最大体力の 4 割癒やす。
+    const k = g.body;
+    k.hp = Math.min(k.maxHp, k.hp + 0.4 * k.maxHp * yieldMul(r, 'heal'));
+    k.healedDay = day;
+  } else o.hp = Math.min(100, o.hp + 40 * yieldMul(r, 'heal'));
   g.bandaged.set(o.id, day);
   // 中は見えないので、戸口に金の粒と音を出す。
   g.addFx({ kind: 'heal', x: ch.doorX, y: ch.doorY, z: 10, life: 1.2 });
