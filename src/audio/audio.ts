@@ -100,6 +100,14 @@ const MAX_GROANS = 3;
 const EPS = 0.0001;
 
 const rand = (a: number, b: number): number => a + Math.random() * (b - a);
+
+// 雨の録音（設計書 §19）。輪の始まりと終わり（秒）・大きさ・削る低い帯。
+// 大きさは合成の雨（高い帯＋低いざわめき）と帯ごとに比べて決めた：300Hz より下は同じ、300Hz〜1kHz は 2dB 大きく、
+// 1〜3kHz は 6dB、3〜8kHz は 8dB 小さい（設計書 §37「雨音の強さ」より大きくしない）。
+const RAIN_URL = new URL('../assets/ambience/rain.mp3', import.meta.url).href;
+const RAIN_LOOP: readonly [number, number] = [0.1, 26.1];
+const RAIN_REC_GAIN = 0.2;
+const RAIN_REC_HP = 150;
 const clamp = (v: number, a: number, b: number): number => (v < a ? a : v > b ? b : v);
 
 /** 教会鐘の部分音比（ハム・プライム・ティアス・クイント・ノミナル…）と相対音量・減衰係数 */
@@ -146,6 +154,9 @@ export class AudioEngine {
   private windPan: StereoPannerNode | null = null;
   private rainGain: GainNode | null = null;
   private rainLowGain: GainNode | null = null;
+  /** 雨の録音（src/assets/ambience）。読めるまでと読めなかった時は、合成の雨（rainGain）で鳴らす。 */
+  private rainRecGain: GainNode | null = null;
+  private rainRec = false;
   private droneGain: GainNode | null = null;
   private droneFilter: BiquadFilterNode | null = null;
   private droneSwell: GainNode | null = null;
@@ -308,7 +319,7 @@ export class AudioEngine {
     this.windGain.connect(this.ambBus);
     wind.start(t);
 
-    // 雨：粒の音を重ねて作った雨の輪（makeRain）＋低いざわめき。
+    // 合成の雨：粒の音を重ねて作った雨の輪（makeRain）＋低いざわめき。録音（loadRain）が読めるまでと、読めなかった時に鳴らす。
     // 白色ノイズを帯で切っただけだとシャーという雑音に聞こえたので、一粒ずつの音を重ねて「ぱらぱら」の肌理を出す。
     const rain = this.loopNoise(this.makeRain(6));
     const rainHp = ctx.createBiquadFilter();
@@ -335,6 +346,7 @@ export class AudioEngine {
     rainLowLp.connect(this.rainLowGain);
     this.rainLowGain.connect(this.ambBus);
     rainLow.start(t);
+    void this.loadRain();
 
     // 夜の重いうねり（設計書 §35）：150Hz より下の低い音が、息をするように膨らんでは引く。
     // 雑音は混ぜない（マイクに息を吹きかけた音に聞こえた）。音程のある低い音を少しずらして、うなりで揺らす。
@@ -406,6 +418,34 @@ export class AudioEngine {
     f.linearRampToValueAtTime(110 + 90 * depth, t + rise);
     f.linearRampToValueAtTime(100, t + P);
     return P;
+  }
+
+  /** 雨の録音を読んで、合成の雨と入れ替える。読めなければ合成のまま（設計書 §19）。 */
+  private async loadRain(): Promise<void> {
+    const ctx = this.ctx!;
+    try {
+      const buf = await ctx.decodeAudioData(await (await fetch(RAIN_URL)).arrayBuffer());
+      if (buf.duration < RAIN_LOOP[1]) return;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      // 前後 0.1 秒は輪の続きの余白（mp3 の詰め物を避ける。src/assets/ambience/LICENSE.md）。
+      src.loopStart = RAIN_LOOP[0];
+      src.loopEnd = RAIN_LOOP[1];
+      // 足音や仕事の音と重なる一番低い帯は少し削る（設計書 §37「雨音の強さ」）。
+      const hp = ctx.createBiquadFilter();
+      hp.type = 'highpass';
+      hp.frequency.value = RAIN_REC_HP;
+      this.rainRecGain = ctx.createGain();
+      this.rainRecGain.gain.value = 0;
+      src.connect(hp);
+      hp.connect(this.rainRecGain);
+      this.rainRecGain.connect(this.ambBus!);
+      src.start(ctx.currentTime, RAIN_LOOP[0] + Math.random() * (RAIN_LOOP[1] - RAIN_LOOP[0]));
+      this.rainRec = true;
+    } catch {
+      // 読めなければ合成の雨のまま。
+    }
   }
 
   private loopNoise(buf: AudioBuffer): AudioBufferSourceNode {
@@ -560,8 +600,12 @@ export class AudioEngine {
       // 雨音は背景で一番大きいが、仕事や戦いの音を埋めない強さに（設計書 §37「雨音の強さ」）。
       const rainAmt = storm ? 1 : rain ? 0.6 : 0;
       // 風が強まると雨脚も少し強まり、音の面がゆっくり揺れる。
-      this.rainGain!.gain.setTargetAtTime(rainAmt * 0.045 * (0.85 + 0.3 * g), t, 1.5);
-      this.rainLowGain!.gain.setTargetAtTime(rainAmt * 0.05, t, 1.5);
+      // 録音が読めていれば録音で、読めるまでは合成の雨で鳴らす。
+      const rainSway = rainAmt * (0.85 + 0.3 * g);
+      this.rainGain!.gain.setTargetAtTime(this.rainRec ? 0 : rainSway * 0.045, t, 1.5);
+      this.rainRecGain?.gain.setTargetAtTime(rainSway * RAIN_REC_GAIN, t, 1.5);
+      // 録音には低いざわめきも入っているので、合成の低いざわめきは録音が読めない時だけ鳴らす。
+      this.rainLowGain!.gain.setTargetAtTime(this.rainRec ? 0 : rainAmt * 0.05, t, 1.5);
 
       // 重いうねりは夜に全面に出て、夕暮れはかすかに始まるだけ。昼・夜明けには鳴らさない。30 秒ほどかけて出入りする。
       const dl = state.dayLen, dt0 = state.dayT;
