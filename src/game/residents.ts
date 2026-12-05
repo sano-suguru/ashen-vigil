@@ -588,6 +588,7 @@ function giveUpShot(g: Game, r: Resident, c: Corpse): void {
 function stopShot(g: Game, r: Resident): false {
   // 逃げる・食べるなど別の仕事が入っていれば、それが終わって射るのをやめた時に戻す（古くなった仕事は戻さない）。
   shotWalk.delete(r);
+  if (g.crowShot.has(r.id)) { r.attackT = 0; g.crowShot.delete(r.id); } // 引きかけの弓は下ろす
   const prev = shotPrev.get(r);
   if (prev && prev.until < nowOf(g)) shotPrev.delete(r);
   else if (prev && !r.task) { r.task = prev.task; shotPrev.delete(r); }

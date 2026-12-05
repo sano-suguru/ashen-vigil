@@ -299,13 +299,15 @@ export function cry(g: Game, s: Settlement, x: number, y: number): void {
 export function callOf(g: Game, s: Settlement, x: number, y: number, post: { x: number; y: number } = { x, y }): { x: number; y: number } | null {
   const a = alarmOf(g, s);
   if (a) return a;
-  if (!g.watchCry.has(s.id) || foeNear(g, post.x, post.y)) return null;
+  const list = g.watchCry.get(s.id);
+  if (!list) return null;
   let best: { x: number; y: number } | null = null, bd = CRY_R;
-  for (const c of g.watchCry.get(s.id) ?? []) {
+  for (const c of list) {
     const d = Math.hypot(c.x - x, c.y - y); // 守り手ごとに毎コマ呼ぶので、読み込んだ関数を使わない
     if (d < bd) { bd = d; best = { x: c.x, y: c.y }; }
   }
-  return best;
+  // 叫びが届いた時だけ、持ち場のそばの敵を確かめる。
+  return best && !foeNear(g, post.x, post.y) ? best : null;
 }
 
 /** 警鐘が鳴っている集落なら、駆けつける所。 */

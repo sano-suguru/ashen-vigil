@@ -751,7 +751,7 @@ export function kindle(g: Game, b: Building): void {
   // 今夜の薪をもうくべた集落なら、その場でくべる（まだなら、夕暮れの onDusk でほかの篝火と一緒にくべる）。
   if (fuelTime(g) && s) { if (s.fireDay === g.clock.day && b.unlit !== false) feed(s, b); }
   // 夜明けの薄暗がりに直った篝火は、今夜まで灯さない（薪をくべていないので）。
-  else b.unlit = firesBurning(g);
+  else if (b.unlit !== false) b.unlit = firesBurning(g);
   nextLightFrame(true);
 }
 
