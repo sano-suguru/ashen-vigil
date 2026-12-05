@@ -202,6 +202,8 @@ export function forgeBlocker(g: Game, s: Settlement, slot: GearSlot, level: numb
   // 自分の集落の鍛冶屋が騎士の物を打っている最中なら、後回しにして主人公の物を先に打つ（騎士の物の鉄は蔵に戻る）。
   // ほかの集落では、その集落の騎士の物を待つ。
   if (s.forge && !(s.forge.npc != null && s.id === g.homeSid)) return 'いま打っている物がある';
+  // 主人公が自分でこの炉を使っている間は、鍛冶屋には頼めない（打っている物の鉄を取り合わない）。
+  if (g.body.channel?.kind === 'forge' && g.body.channel.id === s.id) return 'いま自分で打っている';
   if (!hasBlacksmith(g, s)) return '鍛冶屋がいない';
   if (s.stock.iron + knightForgeIron(g, s) < iron) return '鉄が足りない';
   return null;

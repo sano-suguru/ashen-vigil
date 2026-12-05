@@ -604,7 +604,8 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
   if (r.age < 15 || r.inside != null || r.carrying || (home.arrows ?? 0) <= arrowLow() || k === 'flee' || k === 'eat' || k === 'haul' || k === 'rite' || r.satiety < 45) return stopShot(g, r);
   let c: Corpse | null = null, cd = CROW_SHOT.notice;
   for (const o of g.corpses) {
-    if (o.sid !== home.id || dist(o.x, o.y, home.x, home.y) > FIELD_R) continue;
+    // 自分の集落の亡骸と、田畑に倒れた旅人・騎士の亡骸（どの集落の者でもない）を見る。
+    if ((o.sid !== home.id && o.sid >= 0) || dist(o.x, o.y, home.x, home.y) > FIELD_R) continue;
     const d = dist(o.x, o.y, r.x, r.y);
     if (d >= cd || !hasFlock(g, o)) continue;
     // 射る所へ行けずに諦めた亡骸は、しばらく選ばない（ほかの亡骸の鴉は射る）。
