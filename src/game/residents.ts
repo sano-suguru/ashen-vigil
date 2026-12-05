@@ -675,6 +675,9 @@ const dayRefuge = new WeakMap<Resident, number>();
 const CROW_WARY = 14, CROW_WAIT = 10;
 /** 鴉を避けて仕事をやめた住民が、次の仕事を選ぶまで待つ時刻（保存しない）。 */
 const crowWait = new WeakMap<Resident, number>();
+/** 道の途中の鴉で引き返した行き先と、その亡骸、選ばない時刻の終わり（保存しない）。 */
+const crowBlocked = new WeakMap<Resident, { x: number; y: number; corpse: number; until: number }>();
+const CROW_BLOCK = 60;
 
 /**
  * 鴉の群がる亡骸のそばを避ける（設計書 §28）：行き先が鴉の輪の内なら、その仕事はやめる。歩く途中で輪に近づいたら、亡骸から離れる向きへ引き返す。
@@ -685,7 +688,10 @@ function avoidCrows(g: Game, r: Resident): void {
   // 腹が減って食べに行く人は、鴉がいても蓄えへ走る（飢えるよりはつつかれる方がまし）。亡骸を運ぶ・弔う人は、
   // 隣の亡骸の鴉がいても行く（運び出せば鴉は去る）。運んでいる物を蓄えへ納めに行く人も、そのまま行く。
   if (t.kind === 'flee' || t.kind === 'eat' || t.kind === 'haul' || t.kind === 'rite' || r.carrying || r.inside != null) return;
-  const at = crowedCorpse(g, t.x, t.y, CROW_WARY);
+  // 行き先が鴉の輪の内か、道の途中の鴉で引き返したばかりの行き先なら、その仕事はやめる。
+  const bl = crowBlocked.get(r);
+  const blocked = !!bl && bl.until > nowOf(g) && Math.hypot(t.x - bl.x, t.y - bl.y) < 30 && g.corpses.some((c) => c.id === bl.corpse && hasFlock(g, c));
+  const at = blocked || crowedCorpse(g, t.x, t.y, CROW_WARY);
   if (at) {
     // その仕事はやめて、採集など別の仕事に回る（同じ仕事を選び直し続けないように、しばらくは選び直さない）。
     r.task = null; r.moving = false; r.state = 'idle';
@@ -700,8 +706,12 @@ function avoidCrows(g: Game, r: Resident): void {
     return;
   }
   const near = crowedCorpse(g, r.x, r.y, CROW_WARY);
-  // 逃げた後も、すぐには同じ仕事を選び直さない（道の途中に鴉がいれば、また引き返すことになる）。
-  if (near) { fleeFrom(g, r, near); crowWait.set(r, nowOf(g) + CROW_WAIT); }
+  // 道の途中で鴉に近づいたら引き返し、その行き先は鴉がいる間しばらく選ばない（また同じ道で引き返さないように）。
+  if (near) {
+    crowBlocked.set(r, { x: t.x, y: t.y, corpse: near.id, until: nowOf(g) + CROW_BLOCK });
+    fleeFrom(g, r, near);
+    crowWait.set(r, nowOf(g) + CROW_WAIT);
+  }
 }
 
 /** 運ぶ・弔う亡骸の番号（なければ -1）。その亡骸の鴉は避けない（運び出せば鴉は去る）。 */
@@ -2083,8 +2093,8 @@ function wakeFromWraith(g: Game, r: Resident): void {
   }
   for (const id of [...b.occupants]) {
     const o = g.resident(id);
-    // 主人公は、逃げるかどうかを遊ぶ人が決める。
-    if (!o || !o.alive || o.id === g.heroRid) continue;
+    // 主人公は、逃げるかどうかを遊ぶ人が決める。もう逃げ始めている人はそのまま。
+    if (!o || !o.alive || o.id === g.heroRid || o.task?.kind === 'flee') continue;
     leave(g, o);
     setTask(g, o, 'flee', ch.doorX, ch.doorY, ch.id);
   }
