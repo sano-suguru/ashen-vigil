@@ -655,6 +655,8 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
       // 騎士の次の武具に上の段が要る時だけ（要らない増築で鉄や石を使わない）。
       // 自分の集落では、主人公が今の段で次に頼める物の鉄を残す（主人公の頼みを待たせない）。
       const keep = s.id === g.homeSid ? heroNextIron(g, s, sm?.tier ?? 1) : 0;
+      // 主人公が自分の集落の炉で打っている間は、増築しない（打っている物の鉄を使わない）。
+      if (s.id === g.homeSid && g.body.channel?.kind === 'forge' && g.body.channel.id === s.id) continue;
       if (!sm || sm.progress < 1 || sm.broken || sm.upgrade || !cost || !knightsNeedTier(g, s) || !(Object.keys(cost) as (keyof Stock)[]).every((k) => s.stock[k] >= (cost[k] ?? 0) + (k === 'iron' ? keep : 0))) continue;
       // 始めた時に払う（払う前に鉄を武具に使われて、払えない増築が残り、ほかを何も建てなくなるのを防ぐ）。
       for (const k of Object.keys(cost) as (keyof Stock)[]) s.stock[k] -= cost[k] ?? 0;

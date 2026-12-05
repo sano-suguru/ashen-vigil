@@ -549,7 +549,9 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
   if (r.inside != null) {
     const b = g.building(r.inside);
     const lateEnough = g.clock.t > 6 + (r.id % 5) * 2;
-    if (!b || !isStanding(b) || lateEnough) leave(g, r);
+    // 昼に逃げ込んだ人は、しばらく中で様子を見てから出る。
+    const sheltering = (dayRefuge.get(r) ?? 0) > nowOf(g);
+    if (!b || !isStanding(b) || (lateEnough && !sheltering)) leave(g, r);
     else return;
   }
   // 腹が減ったら食べに行く。
@@ -660,6 +662,10 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
   return true;
 }
 
+/** 昼に聖堂へ逃げ込んだ人が、中で様子を見る秒と、その終わりの時刻（保存しない）。 */
+const DAY_REFUGE = 20;
+const dayRefuge = new WeakMap<Resident, number>();
+
 /** 鴉の輪に入る手前で気づく遠さと、避けて仕事をやめた後に様子を見る秒。 */
 const CROW_WARY = 14, CROW_WAIT = 10;
 /** 鴉を避けて仕事をやめた住民が、次の仕事を選ぶまで待つ時刻（保存しない）。 */
@@ -671,11 +677,10 @@ const crowWait = new WeakMap<Resident, number>();
  */
 function avoidCrows(g: Game, r: Resident): void {
   const t = r.task!;
-  // 腹が減って食べに行く人は、鴉がいても蓄えへ走る（飢えるよりはつつかれる方がまし）。亡骸を担いでいる人は運び続ける。
-  // 運んでいる物を蓄えへ納めに行く人も、そのまま行く（納められずに行き来し続けないように）。
-  if (t.kind === 'flee' || t.kind === 'eat' || (t.kind === 'haul' && t.phase === 2) || r.carrying || r.inside != null) return;
-  const own = ownedCorpse(r);
-  const at = crowedCorpse(g, t.x, t.y, CROW_WARY, own);
+  // 腹が減って食べに行く人は、鴉がいても蓄えへ走る（飢えるよりはつつかれる方がまし）。亡骸を運ぶ・弔う人は、
+  // 隣の亡骸の鴉がいても行く（運び出せば鴉は去る）。運んでいる物を蓄えへ納めに行く人も、そのまま行く。
+  if (t.kind === 'flee' || t.kind === 'eat' || t.kind === 'haul' || t.kind === 'rite' || r.carrying || r.inside != null) return;
+  const at = crowedCorpse(g, t.x, t.y, CROW_WARY);
   if (at) {
     // その仕事はやめて、採集など別の仕事に回る（同じ仕事を選び直し続けないように、しばらくは選び直さない）。
     r.task = null; r.moving = false; r.state = 'idle';
@@ -686,7 +691,7 @@ function avoidCrows(g: Game, r: Resident): void {
     }
     return;
   }
-  const near = crowedCorpse(g, r.x, r.y, CROW_WARY, own);
+  const near = crowedCorpse(g, r.x, r.y, CROW_WARY);
   // 逃げた後も、すぐには同じ仕事を選び直さない（道の途中に鴉がいれば、また引き返すことになる）。
   if (near) { fleeFrom(g, r, near); crowWait.set(r, nowOf(g) + CROW_WAIT); }
 }
@@ -1496,10 +1501,14 @@ function runTask(g: Game, r: Resident, dt: number): void {
       }
       return;
     }
-    case 'flee':
-      // 昼に逃げる：逃げる先（鴉の輪の外・聖堂の戸口）まで走り、着いたらほかの仕事へ戻る。
-      if (walkTo(g, r, t.x, t.y, dt, 8)) r.task = null;
+    case 'flee': {
+      // 昼に逃げる：鴉の輪の外まで走るか、聖堂へ逃げ込んでしばらく様子を見てから、ほかの仕事へ戻る。
+      const b = t.targetId >= 0 ? g.building(t.targetId) : undefined;
+      if (b && isStanding(b)) {
+        if (walkToDoor(g, r, b, dt, 5)) { r.task = null; enter(g, r, b); dayRefuge.set(r, nowOf(g) + DAY_REFUGE); }
+      } else if (walkTo(g, r, t.x, t.y, dt, 8)) r.task = null;
       return;
+    }
     default:
       r.task = null;
   }
@@ -2029,8 +2038,9 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
   // 獣の姿の人狼に裂かれると、3 割で呪われる（屍者の感染とは別。設計書 §28）。
   if (by === 'werewolf') Werewolf.maybeCurse(g, r);
   // その亡骸を運ぶ・弔う人は、つつかれても手を止めない（運び出せば鴉は去る）。ほかの亡骸の鴉からは離れる。
+  // 亡骸を運ぶ・弔う人は、どの鴉につつかれても手を止めない（運び出せば鴉は去る）。
   const own = ownedCorpse(r);
-  const crowAt = by === 'crow' && r.inside == null && r.job !== 'watchman' && !(r.task?.kind === 'haul' && r.task.phase === 2) ? crowedCorpse(g, r.x, r.y, CROW_WARY, own) : null;
+  const crowAt = by === 'crow' && r.inside == null && r.job !== 'watchman' && own < 0 ? crowedCorpse(g, r.x, r.y, CROW_WARY) : null;
   if (crowAt) fleeFrom(g, r, crowAt);
   else if (r.inside == null && r.job !== 'watchman' && !(by === 'crow' && own >= 0)) flee(g, r);
   else if (by === 'wraith' && r.inside != null) wakeFromWraith(g, r);

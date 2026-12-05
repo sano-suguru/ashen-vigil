@@ -156,6 +156,9 @@ export function knightsNeedTier(g: Game, s: Settlement): boolean {
 
 /** 主人公が今の段で次に頼める物のうち、いちばん少ない鉄（頼める物がなければ 0）。 */
 export function heroNextIron(g: Game, s: Settlement, tier: number): number {
+  // 主人公がいない（倒れた・ほかの集落に住む）なら、残す分はない。
+  const hr = g.heroRid != null ? g.resident(g.heroRid) : undefined;
+  if (g.body.dead || !hr || !hr.alive || hr.sid !== s.id) return 0;
   let need = 0;
   for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
     const level = g.body.gear[slot] + 1;
