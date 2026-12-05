@@ -1020,10 +1020,11 @@ export function lowCrows(g: Game, c: Corpse): Undead[] {
   return g.undead.filter((u) => liveCrow(u) && u.flock === c.id && !((u.scatterT ?? 0) > 0) && (u.fly ?? 0) <= 30);
 }
 
-/** 鴉の群れが降りている亡骸のうち、(x, y) が襲われる輪（と pad）の内にある物（住民が近づかないように。§28）。 */
-export function crowedCorpse(g: Game, x: number, y: number, pad = 0): Corpse | null {
+/** 鴉の群れが降りている亡骸のうち、(x, y) が襲われる輪（と pad）の内にある物（住民が近づかないように。§28）。skip はその亡骸を見ない（運ぶ・弔う亡骸）。 */
+export function crowedCorpse(g: Game, x: number, y: number, pad = 0, skip = -1): Corpse | null {
   const R = CROW.r + pad;
   for (const c of g.corpses) {
+    if (c.id === skip) continue;
     if (Math.abs(c.x - x) > R || dist(c.x, c.y, x, y) > R) continue;
     if (g.undead.some((u) => liveCrow(u) && u.flock === c.id)) return c;
   }

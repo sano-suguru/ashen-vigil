@@ -1,5 +1,6 @@
 // ゲーム全体の状態と、1 tick の進行。
 // 世界にはいくつもの集落があり（設計書 §3）、主人公の近くの集落だけを住民一人ずつ動かす（詳しさの切り替え）。
+import { nextLightFrame } from './light';
 import { Rng } from '../core/rng';
 import { dist } from '../core/math';
 import { World } from '../world/world';
@@ -617,6 +618,8 @@ export class Game {
 
   /** 1 tick 進める。dt は秒。 */
   update(dt: number, input: BodySys.BodyInput | null): void {
+    // 灯りの一覧はコマごとに作り直す（描画だけでなく、死霊の弱まりなど決まりも灯りを見る。画面のない sim・テストでも新しくなるように）。
+    nextLightFrame();
     const wasNight = this.night;
     const prevDay = this.clock.day;
     this.clock.t += dt;

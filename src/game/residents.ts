@@ -24,7 +24,7 @@ import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX } from './constan
 const FIELD_R = FIELD_R_;
 // undead.ts とは互いに読み込み合い、読み込んだ時にはまだ値がないので、初めて使う時に手元へ写す。
 let crowedCorpseL: typeof crowedCorpse_ | undefined, lowCrowsL: typeof lowCrows_ | undefined, crowR = 0;
-const crowedCorpse: typeof crowedCorpse_ = (g, x, y, pad) => (crowedCorpseL ??= crowedCorpse_)(g, x, y, pad);
+const crowedCorpse: typeof crowedCorpse_ = (g, x, y, pad, skip) => (crowedCorpseL ??= crowedCorpse_)(g, x, y, pad, skip);
 const lowCrows: typeof lowCrows_ = (g, c) => (lowCrowsL ??= lowCrows_)(g, c);
 const crowRing = (): number => crowR || (crowR = CROW_.r);
 import { footprint as footprint_ } from './footprint';
@@ -563,7 +563,9 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
 }
 
 /** 狩人が鴉を射る遠さ（鴉の輪の外）と、気づく遠さ、一矢の傷（鴉は一矢で落ちる）。 */
-const CROW_SHOT = { stand: 110, notice: 600, dmg: 10 };
+const CROW_SHOT = { stand: 110, notice: 600, dmg: 10, giveUp: 60 };
+/** 射る所へ行けずに諦めた亡骸と、また試すまでの時刻（狩人ごと。保存しない）。 */
+const shotGaveUp = new WeakMap<Resident, { id: number; until: number }>();
 
 /**
  * 昼、矢のある集落の狩人は、亡骸に群がる鴉を輪の外から射落とす（設計書 §28）。射られると群れは散り、その間に亡骸を運び出せる。
@@ -581,10 +583,17 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
     if (d < cd && crowedCorpse(g, o.x, o.y)) { cd = d; c = o; }
   }
   if (!c) return false;
+  const gaveUp = shotGaveUp.get(r);
+  if (gaveUp && gaveUp.id === c.id && gaveUp.until > nowOf(g)) return false;
   r.task = null;
   const dx = r.x - c.x, dy = r.y - c.y, l = Math.hypot(dx, dy) || 1;
   const at = standPoint(g, c.x + (dx / l) * CROW_SHOT.stand, c.y + (dy / l) * CROW_SHOT.stand);
-  if (!walkTo(g, r, at.x, at.y, dt, 10)) { r.state = 'walk'; return true; }
+  if (!walkTo(g, r, at.x, at.y, dt, 10)) {
+    // 射る所へ行けなければ（川や柵の向こう）、しばらくその亡骸は諦める。
+    if ((r.pathFail ?? 0) > 2) { shotGaveUp.set(r, { id: c.id, until: nowOf(g) + CROW_SHOT.giveUp }); r.pathFail = 0; return false; }
+    r.state = 'walk';
+    return true;
+  }
   r.moving = false;
   r.state = 'idle';
   g.crowShot.add(r.id);
@@ -622,17 +631,18 @@ function avoidCrows(g: Game, r: Resident): void {
   const t = r.task!;
   // 腹が減って食べに行く人は、鴉がいても蓄えへ走る（飢えるよりはつつかれる方がまし）。
   if (t.kind === 'flee' || t.kind === 'eat' || r.inside != null) return;
-  const at = crowedCorpse(g, t.x, t.y, CROW_WARY);
-  if (at && !ownsCorpse(r, at)) { r.task = null; r.moving = false; r.state = 'idle'; crowWait.set(r, nowOf(g) + CROW_WAIT); return; }
-  const near = crowedCorpse(g, r.x, r.y, CROW_WARY);
+  const own = ownedCorpse(r);
+  const at = crowedCorpse(g, t.x, t.y, CROW_WARY, own);
+  if (at) { r.task = null; r.moving = false; r.state = 'idle'; crowWait.set(r, nowOf(g) + CROW_WAIT); return; }
+  const near = crowedCorpse(g, r.x, r.y, CROW_WARY, own);
   // 逃げた後も、すぐには同じ仕事を選び直さない（道の途中に鴉がいれば、また引き返すことになる）。
-  if (near && !ownsCorpse(r, near)) { fleeFrom(g, r, near); crowWait.set(r, nowOf(g) + CROW_WAIT); }
+  if (near) { fleeFrom(g, r, near); crowWait.set(r, nowOf(g) + CROW_WAIT); }
 }
 
-/** その亡骸を運ぶ・弔う人か（運び出せば鴉は去るので、鴉を避けない）。 */
-function ownsCorpse(r: Resident, c: Corpse): boolean {
+/** 運ぶ・弔う亡骸の番号（なければ -1）。その亡骸の鴉は避けない（運び出せば鴉は去る）。 */
+function ownedCorpse(r: Resident): number {
   const t = r.task;
-  return !!t && t.targetId === c.id && (t.kind === 'haul' || t.kind === 'rite');
+  return t && (t.kind === 'haul' || t.kind === 'rite') ? t.targetId : -1;
 }
 
 /** 亡骸から離れる向きへ、鴉の輪の外まで逃げる。 */
@@ -1962,10 +1972,11 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
   if (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog') Funeral.maybeInfect(g, r); // 膨れ屍・吊られ屍も屍者の仲間（噛まれると感染する）
   // 獣の姿の人狼に裂かれると、3 割で呪われる（屍者の感染とは別。設計書 §28）。
   if (by === 'werewolf') Werewolf.maybeCurse(g, r);
-  const crowAt = by === 'crow' && r.inside == null ? crowedCorpse(g, r.x, r.y, CROW_WARY) : null;
-  // その亡骸を運ぶ・弔う人は、つつかれても手を止めない（運び出せば鴉は去る）。
-  if (crowAt) { if (!ownsCorpse(r, crowAt)) fleeFrom(g, r, crowAt); }
-  else if (r.inside == null && r.job !== 'watchman') flee(g, r);
+  // その亡骸を運ぶ・弔う人は、つつかれても手を止めない（運び出せば鴉は去る）。ほかの亡骸の鴉からは離れる。
+  const own = ownedCorpse(r);
+  const crowAt = by === 'crow' && r.inside == null ? crowedCorpse(g, r.x, r.y, CROW_WARY, own) : null;
+  if (crowAt) fleeFrom(g, r, crowAt);
+  else if (r.inside == null && r.job !== 'watchman' && !(by === 'crow' && own >= 0)) flee(g, r);
   else if (by === 'wraith' && r.inside != null) wakeFromWraith(g, r);
 }
 
@@ -1986,6 +1997,7 @@ function wakeFromWraith(g: Game, r: Resident): void {
   if (b.type === 'chapel') return;
   r.sayText = '死霊だ！ 起きろ！';
   r.sayT = 3;
+  // 聖堂が壊れていれば、ほかに逃げ込める灯りはないので、家に留まって叫ぶだけ（夜番が駆けつける）。
   const ch = chapelOf(g, s);
   if (!ch || !isStanding(ch)) return;
   // 外に屍者や骸骨兵がうろついていれば、家を出ずに叫ぶだけ（聖堂へ走る道で捕まる）。

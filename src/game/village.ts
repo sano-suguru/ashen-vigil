@@ -705,6 +705,8 @@ export const BRAZIER_FUEL = 1;
 export function onDusk(g: Game): void {
   for (const s of g.settlements) {
     if (s.fallen) continue;
+    // 壊れている篝火は今夜くべていない（夜のうちに直れば、その時にくべる）。
+    for (const b of g.bOf(s)) if (b.type === 'brazier' && !isStanding(b)) b.unlit = true;
     const fires = g.bOf(s).filter((b) => b.type === 'brazier' && isStanding(b)).sort((a, b) => Number(!!a.amongHouses) - Number(!!b.amongHouses));
     for (const b of fires) feed(s, b);
   }

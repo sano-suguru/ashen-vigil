@@ -219,7 +219,6 @@ export function selfIron(g: Game, s: Settlement, slot: GearSlot, level: number):
 export function startForge(g: Game, s: Settlement, slot: GearSlot, level: number): string | null {
   const why = selfForgeBlocker(g, s, slot, level);
   if (why) return why;
-  postponeKnightForge(s);
   start(g, 'forge', s.id, { slot, level, total: WORK_TIME.forge * (1.2 - skill(hero(g), 'smith') / 250) });
   return null;
 }
@@ -227,6 +226,8 @@ export function startForge(g: Game, s: Settlement, slot: GearSlot, level: number
 function finishForge(g: Game, s: Settlement | undefined, slot: GearSlot | undefined, level: number | undefined): void {
   const r = hero(g);
   if (!r || !s || slot == null || level == null || selfForgeBlocker(g, s, slot, level)) return;
+  // 打ち上がる時に、騎士の物を打っていれば後回しにして（その鉄は蔵に戻る）、自分の物の鉄を払う。
+  postponeKnightForge(s);
   s.stock.iron -= selfIron(g, s, slot, level);
   g.body.gear[slot] = Math.max(g.body.gear[slot], level);
   g.body.equip[slot] = null;
