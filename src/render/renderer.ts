@@ -1933,6 +1933,20 @@ export class Renderer {
           ctx.stroke();
           break;
         }
+        case 'heat': {
+          // 呪われた傷の熱：赤黒い粒が、揺らぎながらゆっくり立ちのぼって消える（感染の緑・手当ての金とは別の色）。
+          for (let i = 0; i < 9; i++) {
+            const h1 = fxHash(f, i), h2 = fxHash(f, i + 9);
+            const t = f.t - h1 * 0.6;
+            if (t < 0) continue;
+            const a = Math.min(1, t * 4, (f.life - f.t) / 0.6);
+            if (a <= 0) continue;
+            const q = cam.toScreen(f.x + (h2 - 0.5) * 8 + Math.sin(t * 7 + i) * 2, f.y, f.z + t * 14);
+            ctx.fillStyle = `rgba(${150 + Math.round(h2 * 40)},${36 + Math.round(h1 * 20)},28,${0.85 * a})`;
+            ctx.fillRect(Math.round(q.x), Math.round(q.y), z, z);
+          }
+          break;
+        }
         case 'wind':
           // 冷たい風は、風に運ばれる粒と煙のなびきで見せる（stepMotes）。風そのものは描かない。
           break;
