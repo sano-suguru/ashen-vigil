@@ -280,6 +280,27 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     expect(Npc.ironWanted(g, g.home)).toBe(0);
   });
 
+  test('鍛冶場で武具を打っている最中は、鉄を取りに行かない（打ち上がるまで待つ）', () => {
+    const g = newGame();
+    const { s, n } = needsIron(g);
+    expect(Npc.ironWanted(g, s)).toBeGreaterThan(0);
+    s.forge = { npc: n.id, slot: 'sword', level: n.gear.sword + 1, t: 0, total: 100 };
+    expect(Npc.ironWanted(g, s)).toBe(0);
+  });
+
+  test('鉄を担いだ騎士が倒れると、鉄はその場に落ちる。畳まれた集落に戻ると、鉄取りは持ち越さない', () => {
+    const g = newGame();
+    const { s, n, ruin } = needsIron(g);
+    n.haul = { site: ruin.id, phase: 2, t: 0, got: 7 };
+    Npc.unfold(g, s);
+    expect(n.haul).toBeUndefined();
+    expect(s.stock.iron).toBe(7);
+    n.haul = { site: ruin.id, phase: 2, t: 0, got: 5 };
+    const drops = g.drops.length;
+    Npc.fall(g, n, 'テスト');
+    expect(g.drops.slice(drops).some((d) => d.res === 'iron' && d.amt === 5)).toBe(true);
+  });
+
   test('一人ずつ動かしている集落の騎士は、午後に廃村まで歩いて掘り、鉄を担いで戻って納める', () => {
     const g = newGame();
     noRaids(g);
@@ -339,6 +360,9 @@ describe('騎士のいる NPC の集落は、鍛冶場を自分で建てて育�
       if (b === sm && sm.upgrade) up = true; else b.progress = 1;
     }
     expect(up).toBe(true);
+    // 始めた時に払う（払う前に鉄を武具に使われて、払えない増築が残らないように）。
+    expect(sm.upgrade!.supplied).toBe(true);
+    expect(s.stock.iron).toBe(40);
   });
 });
 

@@ -621,7 +621,9 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
       const to = (sm?.tier ?? 1) + 1;
       const cost = SMITHY_UPGRADE[to];
       if (!sm || sm.progress < 1 || sm.broken || sm.upgrade || !cost || !(Object.keys(cost) as (keyof Stock)[]).every((k) => s.stock[k] >= (cost[k] ?? 0))) continue;
-      sm.upgrade = { to, progress: 0, supplied: false };
+      // 始めた時に払う（払う前に鉄を武具に使われて、払えない増築が残り、ほかを何も建てなくなるのを防ぐ）。
+      for (const k of Object.keys(cost) as (keyof Stock)[]) s.stock[k] -= cost[k] ?? 0;
+      sm.upgrade = { to, progress: 0, supplied: true };
       return sm;
     }
     if (!canAfford(g, s, t)) continue;

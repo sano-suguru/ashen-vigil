@@ -77,6 +77,10 @@ export function fall(g: Game, n: NpcKnight, cause: string, text?: string): void 
   n.action = 'down';
   n.duel = undefined;
   n.assault = undefined;
+  // 担いでいた鉄は、倒れた所に落ちる（世界から消さない）。
+  if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, res: 'iron', amt: n.haul.got });
+  n.haul = undefined;
+  n.guardRid = undefined;
   if (s) s.knightGoneDay = g.clock.day;
 }
 
@@ -243,6 +247,10 @@ export function unfold(g: Game, s: Settlement): void {
     n.path = [];
     n.pathFor = '';
     n.action = 'none';
+    // 畳まれる前の鉄取り（担いでいた分は納めたことにする）と付き添いは、持ち越さない。
+    if (n.haul?.got) s.stock.iron += n.haul.got;
+    n.haul = undefined;
+    n.guardRid = undefined;
   }
 }
 
@@ -500,13 +508,13 @@ export function update(g: Game, dt: number): void {
         continue;
       }
     }
+    // 警鐘が鳴っていれば、破れ目へ駆けつける（§36）。鉄を担いで戻る途中でも、こちらが先。
+    const alarm = night ? Watch.alarmOf(g, s) : null;
+    if (alarm) { walk(g, n, alarm.x, alarm.y, dt, 20); continue; }
     // 手が空いていれば、集落を出ていく人に、道の危ない辺りまで付き添う（§26 I）。
     if (n.patrol < 0 && n.assault == null && n.duel == null && !n.haul && guardTraveler(g, n, s, dt, dl)) continue;
     // 午後：集落の鍛冶場で武具を打つ鉄が足りなければ、鎮まった廃村へ取りに行く（§26 I）。日が暮れたら、持っている分だけ担いで戻る。
     if (n.patrol < 0 && n.assault == null && n.duel == null && (n.haul || !night) && fetchIron(g, n, s, dt, dl)) continue;
-    // 警鐘が鳴っていれば、破れ目へ駆けつける（§36）。
-    const alarm = night ? Watch.alarmOf(g, s) : null;
-    if (alarm) { walk(g, n, alarm.x, alarm.y, dt, 20); continue; }
     // 聖堂の前で番をする。
     if (walk(g, n, home.x, home.y, dt, 10)) n.facing = Math.PI / 2;
   }
@@ -606,6 +614,8 @@ export function armKnights(g: Game): void {
  */
 export function ironWanted(g: Game, s: Settlement): number {
   if (s.fallen || s.id === g.homeSid || !smithy(g, s) || !hasBlacksmith(g, s)) return 0;
+  // 打っている最中は、打ち上がるまで待つ（騎士の武具がまだ上がっておらず、同じ物の鉄を数えてしまうため）。
+  if (s.forge) return 0;
   const sm = smithy(g, s)!;
   const tier = sm.tier ?? 1;
   let need = Infinity, better = false;
@@ -647,6 +657,9 @@ function takeIron(g: Game, site: number): number {
   });
   return IRON_HAUL - take;
 }
+/** 鉄を取りに行くかを調べ直す間（秒）と、最後に調べた時刻（騎士ごと。保存しない）。 */
+const IRON_CHECK = 8;
+const ironChecked = new WeakMap<NpcKnight, number>();
 /** 騎士が一度に持ち帰る鉄。 */
 const IRON_HAUL = 10;
 /** 鉄を掘る秒。 */
@@ -666,7 +679,7 @@ function guardTraveler(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: num
   let r = n.guardRid != null ? g.resident(n.guardRid) : undefined;
   if (n.guardRid == null) {
     if (g.night || n.hp < 60 || g.clock.t > dl * 0.75) return false;
-    r = g.residents.find((o) => o.alive && o.trip && GUARDED_TRIPS.has(o.trip.kind) && !o.trip.follow && o.trip.from === s.id && o.trip.day === g.clock.day
+    r = g.residents.find((o) => o.alive && o.trip && GUARDED_TRIPS.has(o.trip.kind) && !o.trip.follow && !o.trip.back && o.trip.from === s.id && o.trip.day === g.clock.day
       && dist(o.x, o.y, s.x, s.y) < RING_R + 120 && !g.npcs.some((m) => m !== n && m.guardRid === o.id));
     if (!r) return false;
     n.guardRid = r.id;
@@ -681,9 +694,11 @@ function guardTraveler(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: num
     n.guardRid = undefined;
     return false;
   }
-  // 旅人の少し後ろ、横に並んで歩く。
+  // 旅人の少し後ろ、横に並んで歩く。行き先は粗い升目に丸めて、旅人が少し動くたびに道を引き直さない。
   const a = Math.atan2(r!.y - s.y, r!.x - s.x);
-  walk(g, n, r!.x - Math.cos(a) * 14 + Math.sin(a) * 12, r!.y - Math.sin(a) * 14 - Math.cos(a) * 12, dt, 10);
+  const tx = r!.x - Math.cos(a) * 14 + Math.sin(a) * 12, ty = r!.y - Math.sin(a) * 14 - Math.cos(a) * 12;
+  if (dist(n.x, n.y, tx, ty) > 18) walk(g, n, Math.round(tx / 40) * 40, Math.round(ty / 40) * 40, dt, 10);
+  else n.moving = false;
   return true;
 }
 
@@ -711,6 +726,9 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
   const h = n.haul;
   if (!h) {
     if (g.night || n.guardRid != null || n.ironDay === g.clock.day || n.hp < 60 || g.clock.t < dl * 0.35 || g.clock.t > dl * 0.7) return false;
+    // 調べるのは数秒おき（集落のすべての騎士の武具と、すべての鉄の山を見るので重い）。
+    if ((ironChecked.get(n) ?? -1) > g.clock.t && ironChecked.get(n)! - g.clock.t < IRON_CHECK) return false;
+    ironChecked.set(n, g.clock.t + IRON_CHECK);
     if (ironWanted(g, s) <= 0) return false;
     const site = ironSite(g, s);
     if (site == null) return false;

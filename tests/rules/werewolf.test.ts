@@ -74,7 +74,7 @@ describe('人狼：呪い', () => {
     expect(r.record.length).toBe(before);
   });
 
-  test('主人公が呪われた瞬間だけ、傷から熱が立ちのぼり、できごとに残る。住民には出さない', () => {
+  test('主人公が呪われた瞬間だけ、傷が疼く演出とできごとの一行が出る。住民には出さない', () => {
     const g = newGame();
     for (const r of g.residents) r.curseDay = undefined;
     const r = adultOf(g, g.home)!;
