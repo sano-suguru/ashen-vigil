@@ -6,7 +6,7 @@
 //   - 祭壇の主を倒して祭壇を壊すと浄化。その場所からは湧かず、住民が資材を回収し畑を作れる。
 //   - 鍛冶場は三段。主人公が鉄を払って頼むと、鍛冶屋が半日かけて打つ。
 import type { Game } from './game';
-import type { Building, GearSlot, Site, Stock, Undead, Settlement, Body } from './types';
+import type { Building, Gear, GearSlot, Site, Stock, Undead, Settlement, Body } from './types';
 import { RELICS, SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type BossDef, type RelicDef, type RelicId } from '../world/specials';
 import { B_SWAMP, B_BATTLE } from '../world/terrain';
 import { forgeMul } from './character';
@@ -141,16 +141,23 @@ export function smithy(g: Game, s: Settlement): Building | undefined {
 export function knightsNeedTier(g: Game, s: Settlement): boolean {
   const tier = smithy(g, s)?.tier ?? 1;
   let better = false;
-  for (const n of g.npcs) {
-    if (n.gone || n.sid !== s.id) continue;
+  for (const gear of knightGears(g, s)) {
     for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
-      const def = GEAR[slot][n.gear[slot] + 1];
+      const def = GEAR[slot][gear[slot] + 1];
       if (!def) continue;
       if (def.tier <= tier) return false;
       better = true;
     }
   }
   return better && tier < 3;
+}
+
+/** その集落に誓った騎士の武具（騎士の主人公も含む。主人公の武具は頼まれて打つので、増築が要るかを見るためだけに使う）。 */
+export function knightGears(g: Game, s: Settlement): Gear[] {
+  const out = g.npcs.filter((n) => !n.gone && !n.dead && n.sid === s.id).map((n) => n.gear);
+  const hr = g.heroRid != null ? g.resident(g.heroRid) : undefined;
+  if (hr && hr.alive && hr.job === 'knight' && hr.sid === s.id && !g.body.dead) out.push(g.body.gear);
+  return out;
 }
 
 export function smithyTier(g: Game, s: Settlement): number {

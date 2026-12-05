@@ -10,7 +10,7 @@ import { N_BUILDING, N_WALL } from '../world/world';
 import * as Gate from './gate';
 import { dist as dist_, segDist as segDist_, angleDiff as angleDiff_ } from '../core/math';
 import { seasonOf } from './time';
-import { SMITHY_UPGRADE, knightsNeedTier } from './expedition';
+import { SMITHY_UPGRADE, knightsNeedTier, knightGears } from './expedition';
 import { chapelOf } from './settlement';
 import { KIND_LAYOUT } from './character';
 import { scorch } from './funeral';
@@ -576,8 +576,8 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const store = own.some((b) => b.type === 'storehouse');
   const ring = ringComplete(g, s);
   const wants: (BuildingType | 'sitefarm' | 'smithyup')[] = [];
-  // 騎士のいる集落は、騎士の武具を打つ鍛冶場を自分で建て、育てる（主人公の集落も同じ。掲示板は先に頼む時に使う。設計書 §26 J）。
-  const npcSmith = g.npcs.some((n) => n.sid === s.id && !n.gone && !n.dead);
+  // 騎士のいる集落は、騎士の武具を打つ鍛冶場を自分で建て、育てる（主人公の集落も、騎士が主人公でも同じ。掲示板は先に頼む時に使う。設計書 §26 J）。
+  const npcSmith = knightGears(g, s).length > 0;
   // 柵の線にかかる畑の代わりは、取り払う前に外へ作っておく。
   if (evicted && farms < Math.max(1, Math.ceil(alive / 3))) wants.push('farm');
   if (houses < alive) wants.push('house');

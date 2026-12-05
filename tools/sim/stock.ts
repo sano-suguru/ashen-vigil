@@ -4,6 +4,7 @@
 //   鉄は村では採れないので、世界の鉄の山の合計・NPC の騎士が持ち帰った量・陥落の跡で増えた量も出す。
 //   通る・通らないはない。資源の量や出どころを変えた時に前後を比べる。
 import { Game } from '../../src/game/game';
+import { gameOpts } from './opts';
 import type { Stock } from '../../src/game/types';
 
 const days = Number(process.argv[2] ?? 60);
@@ -16,7 +17,7 @@ const NEAR = 1500;
 const r0 = (v: number) => Math.round(v);
 
 for (const seed of seeds) {
-  const g = new Game(seed);
+  const g = new Game(seed, undefined, gameOpts);
   const home = g.home;
   const own = () => (home.fallen ? null : home.stock);
   const npcSum = (res: keyof Stock) => g.settlements.filter((s) => !s.fallen && s.id !== g.homeSid).reduce((a, s) => a + s.stock[res], 0);
