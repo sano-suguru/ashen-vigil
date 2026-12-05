@@ -460,9 +460,9 @@ function nightPriest(g: Game, r: Resident, dt: number): boolean {
   tended.set(o.id, day);
   if (o.id === g.heroRid) {
     // 主人公の住民の記録の体力は、毎コマ体の体力から写し直される（hero.ts）。体の方を、最大体力の 4 割癒やす。
+    // 一日に一度の印は tended（夜の手当て）に付く。healedDay は付けない：話しかけて受ける感染・呪いの治療まで断らないように（body.ts の priestHeal）。
     const k = g.body;
     k.hp = Math.min(k.maxHp, k.hp + 0.4 * k.maxHp * yieldMul(r, 'heal'));
-    k.healedDay = day;
   } else o.hp = Math.min(100, o.hp + 40 * yieldMul(r, 'heal'));
   g.bandaged.set(o.id, day);
   // 中は見えないので、戸口に金の粒と音を出す。
