@@ -101,6 +101,7 @@ function fogField(g: Game, gd: Ground): Float32Array {
  * 世界の端の霧（踏んだ所のマスごと）。端から離れるほど 1 に近づき、端では 0。
  * 霧の入り込む深さは土地で決める（§15）：低い所ほど、まわりより窪んだ谷ほど深く入り込む（霧は低い所に溜まる）。
  * 高さが端に沿ってあまり変わらない所（高地が続く端など）でもまっすぐにならないよう、霧の舌（なめらかなノイズ）で深さを揺らす。
+ * 端から晴れ始めるまで（start）はおよそ 40〜400、そこから晴れきるまで（depth）は 200〜600。
  */
 function edgeField(g: Game): Float32Array {
   const W = EXPLORE_W, H = EXPLORE_H, C = EXPLORE_CELL, terrain = g.world.terrain, seed = g.world.seed + 4111;
@@ -119,11 +120,12 @@ function edgeField(g: Game): Float32Array {
         }
       const low = Math.max(0, 0.65 - h[i]) + Math.max(0, sum / n - h[i]) * 10;
       // 霧の舌：数マス（150〜250 単位）ごとに深く入り込んだり退いたりする。
+      // 深さは 200〜600 に収める（低い谷でも、踏んだ所が端から遠くまで消えないように）。
       const tongue = fbm(x / 6, y / 6, seed, 3);
-      const depth = 220 + 1100 * low + 900 * Math.max(0, tongue - 0.35);
+      const depth = Math.min(600, 200 + 900 * low + 700 * Math.max(0, tongue - 0.35));
       const d = Math.min((x + 0.5) * C, (y + 0.5) * C, WORLD_W - (x + 0.5) * C, WORLD_H - (y + 0.5) * C);
       // 霧が晴れ始める所も揺らす（一番外の薄い点まで、端に沿って並ばないように）。
-      const start = 40 + 700 * fbm(x / 4, y / 4, seed + 7, 3) * fbm(x / 9, y / 9, seed + 13, 2);
+      const start = 40 + 520 * fbm(x / 4, y / 4, seed + 7, 3) * fbm(x / 9, y / 9, seed + 13, 2);
       e[i] = Math.min(1, Math.max(0, (d - start) / depth));
     }
   return e;
@@ -179,12 +181,7 @@ function drawGround(ctx: CanvasRenderingContext2D, g: Game, gd: Ground, v: View)
  */
 function drawAtlasGround(ctx: CanvasRenderingContext2D, g: Game, gd: Ground, v: View, ax0: number, ay0: number, n: number): void {
   const fog = fogField(g, gd);
-  if (!gd.atlas) {
-    const a = ctx.createImageData(AW, AH);
-    new Atlas(g.world).paint(a, true, true, true);
-    gd.atlas = a.data;
-  }
-  const atlas = gd.atlas;
+  const atlas = prepareAtlas(g, gd);
   const img = imageFor(ctx, v);
   const d = img.data;
   const cols = Math.ceil(v.w / n), rows = Math.ceil(v.h / n);
@@ -213,6 +210,19 @@ function drawAtlasGround(ctx: CanvasRenderingContext2D, g: Game, gd: Ground, v: 
     }
   }
   ctx.putImageData(img, 0, 0);
+}
+
+/**
+ * 手帳の地図に使う世界全体のドット絵を作る（作ってあればそれを返す）。30〜40ms かかるので、
+ * 手帳を開いた時に作ると引っかかる。UI がゲームの空いている時に先に呼んでおく（src/ui/ui.ts）。
+ */
+export function prepareAtlas(g: Game, gd: Ground): Uint8ClampedArray {
+  if (!gd.atlas) {
+    const a = new ImageData(AW, AH);
+    new Atlas(g.world).paint(a, true, true, true);
+    gd.atlas = a.data;
+  }
+  return gd.atlas;
 }
 
 function imageFor(ctx: CanvasRenderingContext2D, v: View): ImageData {
@@ -372,23 +382,35 @@ function edgeStars(ctx: CanvasRenderingContext2D, g: Game, v: View): void {
 export function drawFullMap(ctx: CanvasRenderingContext2D, g: Game, ground: Ground, tracked: number | null): void {
   const w = ctx.canvas.width, h = ctx.canvas.height;
   ctx.imageSmoothingEnabled = false;
+  // 収める物の広さ：歩いた所と印（印だけの広さも別に数え、収まらない時に印を優先する）。
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  let mx0 = Infinity, my0 = Infinity, mx1 = -Infinity, my1 = -Infinity;
   const take = (x: number, y: number) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+  const mark = (x: number, y: number) => { take(x, y); mx0 = Math.min(mx0, x); my0 = Math.min(my0, y); mx1 = Math.max(mx1, x); my1 = Math.max(my1, y); };
   for (let y = 0; y < EXPLORE_H; y++)
     for (let x = 0; x < EXPLORE_W; x++)
       if (g.explored[x + y * EXPLORE_W]) { take(x * EXPLORE_CELL, y * EXPLORE_CELL); take((x + 1) * EXPLORE_CELL, (y + 1) * EXPLORE_CELL); }
   const stars = starMap(g);
-  for (const s of g.world.sites) if ((s.special != null && g.sighted.includes(s.id)) || stars) take(s.x, s.y);
-  for (const st of g.settlements) if (st.seen || st.id === g.homeSid) take(st.x, st.y);
-  take(g.body.x, g.body.y);
+  for (const s of g.world.sites) if ((s.special != null && g.sighted.includes(s.id)) || stars) mark(s.x, s.y);
+  for (const st of g.settlements) if (st.seen || st.id === g.homeSid) mark(st.x, st.y);
+  mark(g.body.x, g.body.y);
   // 縮尺はドット絵の地図の整数倍にする（ドットの大きさが揃うように）。縁を溶かす帯より広い余白を取って収まる、いちばん大きい倍率。
-  // 1 倍でも世界の横幅より狭いので、世界の端は最後まで描かない（収まらない時は、真ん中を合わせて外を切る）。
-  const pad = FADE_W + 8;
-  const n = MAP_ZOOMS.find((z) => (x1 - x0) * z * (A_D / A_PX) <= w - pad * 2 && (y1 - y0) * z * (A_D / A_PX) <= h - pad * 2) ?? 1;
-  const ax0 = Math.round(((x0 + x1) / 2) * (A_D / A_PX) - w / n / 2), ay0 = Math.round(((y0 + y1) / 2) * (A_D / A_PX) - h / n / 2);
-  const k = n * (A_D / A_PX);
-  const v: View = { x0: ax0 * (A_PX / A_D), y0: ay0 * (A_PX / A_D), k, w, h };
+  // 1 倍でも世界の横幅より狭いので、世界の端は最後まで描かない。
+  const pad = FADE_W + 8, dpu = A_D / A_PX;
+  const n = MAP_ZOOMS.find((z) => (x1 - x0) * z * dpu <= w - pad * 2 && (y1 - y0) * z * dpu <= h - pad * 2) ?? 1;
+  // 左上のドット。真ん中を合わせ、1 倍でも収まらない時は、印（無理なら主人公）が枠の内に残るようにずらす（歩いた所の端は切れてよい）。
+  const place = (lo: number, hi: number, mlo: number, mhi: number, me: number, size: number) => {
+    const m = 4;
+    let s0 = Math.round(((lo + hi) / 2) * dpu - size / 2);
+    const a = mlo * dpu, b = mhi * dpu;
+    if (b - a <= size - m * 2) s0 = Math.min(Math.max(s0, Math.ceil(b + m - size)), Math.floor(a - m));
+    else s0 = Math.min(Math.max(s0, Math.ceil(me * dpu + m - size)), Math.floor(me * dpu - m));
+    return s0;
+  };
+  const ax0 = place(x0, x1, mx0, mx1, g.body.x, w / n), ay0 = place(y0, y1, my0, my1, g.body.y, h / n);
+  const v: View = { x0: ax0 / dpu, y0: ay0 / dpu, k: n * dpu, w, h };
   drawAtlasGround(ctx, g, ground, v, ax0, ay0, n);
-  drawMarks(ctx, g, v, tracked, false);
+  // 印は縁を溶かした後に描く（縁の近くに来た印が薄れて消えないように）。
   fadeEdges(ctx, w, h);
+  drawMarks(ctx, g, v, tracked, false);
 }

@@ -18,7 +18,7 @@ import { KIND_NAMES } from '../world/names';
 import { BIOME_NAMES } from '../world/terrain';
 import { RELICS, type RelicId } from '../world/specials';
 import { GEAR, SLOT_NAMES, gearName, relicName, equipRelic } from '../game/expedition';
-import { buildGround, drawMinimap, drawFullMap, type Ground } from './map';
+import { buildGround, drawMinimap, drawFullMap, prepareAtlas, type Ground } from './map';
 import * as Funeral from '../game/funeral';
 import * as Records from '../game/records';
 import * as Miasma from '../game/miasma';
@@ -433,7 +433,14 @@ export class UI {
   // ---- ミニマップ（主人公のまわりの、踏み入れた所だけ。§42） ----
 
   private drawMinimap(g: Game): void {
-    if (!this.miniBase) this.miniBase = buildGround(g);
+    if (!this.miniBase) {
+      const base = (this.miniBase = buildGround(g));
+      // 手帳の地図のドット絵は、ゲームの空いている時に先に作っておく（開いた時に引っかからないように）。
+      const later = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+      const make = () => { if (this.miniBase === base) prepareAtlas(g, base); };
+      if (later) later(make, { timeout: 3000 });
+      else setTimeout(make, 1000);
+    }
     drawMinimap(this.mini.getContext('2d')!, g, this.miniBase, this.tracked, this.camAngle);
   }
 
