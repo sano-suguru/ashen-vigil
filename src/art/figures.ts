@@ -56,6 +56,23 @@ const MAX_SPRITES = 3000;
 /** このコマにまだ新しく焼ける数。 */
 let budget = Infinity;
 
+// 一人称の絵（render/firstperson.ts）のために、焼かずに立体だけを拾う。
+let capturing = false;
+let captured: { m: Model; a: number } | null = null;
+let STUB: Baked | null = null;
+/** 立体を拾う間は、人物の絵を焼かず、作った立体と角度を覚える（takeFigure で受け取る）。 */
+export function captureFigures(on: boolean): void {
+  capturing = on;
+  captured = null;
+  if (on && !STUB) { const c = document.createElement('canvas'); c.width = c.height = 1; STUB = { canvas: c, ax: 0, ay: 0, ppu: 1 }; }
+}
+/** 最後に作った人物の立体と、焼く角度（0 でこちらを向く）。 */
+export function takeFigure(): { m: Model; a: number } | null {
+  const c = captured;
+  captured = null;
+  return c;
+}
+
 /** 描く前に呼ぶ。1 コマに新しく焼く数の上限を決める（焼いた絵はとっておくので、すぐに全部そろう）。 */
 export function beginFrame(maxNew = 6): void {
   budget = maxNew;
@@ -66,6 +83,7 @@ export function beginFrame(maxNew = 6): void {
  * 焼く数の上限を越えたコマでは、同じ姿の近い角度の絵（あれば）で代わりに描く。
  */
 function figure(base: string, step: number, make: (a: number) => Layer[]): Sprite {
+  if (capturing) return compose(make(step * STEP));
   const key = `${base}|${step}`;
   const hit = sprites.get(key);
   if (hit) { sprites.delete(key); sprites.set(key, hit); return hit; }
@@ -100,6 +118,7 @@ function compose(layers: Layer[]): Sprite {
 
 /** 立体ひとつ（と、軌跡・炎）の層。 */
 function layers(name: string, m: Model, a: number, opt: { tint?: [number, number] | [number, number, boolean]; trail?: { p: V3; w: number }[] | null; arc?: string; flame?: V3 | null; phase?: number } = {}): Layer[] {
+  if (capturing) { captured = { m, a }; return [{ b: STUB!, dx: 0, dy: 0 }]; }
   const out: Layer[] = [{ b: bake(name, m, a, opt.tint), dx: 0, dy: 0 }];
   if (opt.flame) { const [px, py] = project(opt.flame, a); out.push({ b: flameSprite(opt.phase ?? 0), dx: Math.round(px), dy: Math.round(py) }); }
   if (opt.trail) out.push({ b: bakeTrail(name, opt.trail, a, 1, opt.arc ?? FOE_ARC), dx: 0, dy: 0 });

@@ -296,6 +296,12 @@ export class Ground {
       }
   }
 
+  /** 塊の絵（1 単位 1 画素。左上がワールドの (cx, cy) × CHUNK）。一人称の絵（firstperson.ts）が床に貼る。 */
+  chunk(cx: number, cy: number): HTMLCanvasElement {
+    this.takeDirty();
+    return this.get(cx, cy);
+  }
+
   /** 使っていない塊を捨てる。 */
   private evict(): void {
     if (this.chunks.size <= KEEP) return;

@@ -18,7 +18,8 @@ import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
 import { poseOf, hasStair, stairOf } from '../game/watch';
 import type { Sprite } from '../art/kinds';
-import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
+import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame, captureFigures, takeFigure } from '../art/figures';
+import type { FpItem } from './firstperson';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
@@ -240,6 +241,32 @@ export class Renderer {
   private fpsN = 0;
   private fpsText = '';
   private frameMs = 0;
+
+  /** 一人称の絵のために、描く代わりに立体と置き場所を拾っている間の入れ物（captureScene）。 */
+  private capture: FpItem[] | null = null;
+
+  /**
+   * 見えている範囲の代わりに view の範囲の物を集め、描かずに立体と置き場所だけを返す（一人称の絵・firstperson.ts）。
+   * 主人公自身は入れない。
+   */
+  captureScene(g: Game, view: { x0: number; y0: number; x1: number; y1: number }, ex: RenderExtras): FpItem[] {
+    const out: FpItem[] = [];
+    const ctx0 = this.ctx;
+    const scratch = document.createElement('canvas').getContext('2d')!;
+    this.capture = out;
+    this.ctx = scratch;
+    captureFigures(true);
+    try {
+      const list: Drawable[] = [];
+      this.collect(g, view, list, ex);
+      for (const d of list) { takeFigure(); d.draw(); }
+    } finally {
+      this.capture = null;
+      this.ctx = ctx0;
+      captureFigures(false);
+    }
+    return out;
+  }
 
   /** overlay は画面に置かれた canvas。場面と仕上げの canvas は、その手前（下）に差し込む。 */
   constructor(overlay: HTMLCanvasElement) {
@@ -1384,6 +1411,10 @@ export class Renderer {
   /** see が真なら、主人公にかかる所を丸く抜いて描く（人物の手前にあって人物を隠す物）。 */
   /** flat：面の向きの絵を描かない（地面に散らした小さな飾り。下の地面と同じ上向きで照らす。描く回数を半分にする）。 */
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false): void {
+    if (this.capture) {
+      if (alpha > 0.05) this.capture.push({ kind: 'model', m: stackModel(name, variant), x, y, z: 0, rot: angle - this.cam.angle, scale, cut });
+      return;
+    }
     const b = getBaked(name, variant, angle, ruin, cut, scale);
     if (this.prefetchNow) {
       // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。
@@ -1652,6 +1683,11 @@ export class Renderer {
 
   /** flash：打たれた光。true は明るく重ねるだけ。0〜1 の数は打たれてからの残り（1 が打たれた瞬間）で、始めの一瞬は白く塗りつぶす（§38）。 */
   private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash: boolean | number = false, scale = 1): void {
+    if (this.capture) {
+      const f = takeFigure();
+      if (f && !this.figHero && alpha > 0.05) this.capture.push({ kind: 'figure', m: f.m, x, y, z, rot: f.a - this.cam.angle, scale, cut: 1 });
+      return;
+    }
     const s = this.cam.toScreen(x, y, z);
     const k = this.cam.zoom * scale;
     const ctx = this.ctx;

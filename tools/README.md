@@ -78,6 +78,7 @@ npm run shots:game -- --light 41 43     # 組み合わせてもよい
 | コマンド | 撮るもの | 出力 |
 |---|---|---|
 | `npm run shots:game` | 人に見せるためのゲーム画面 | `tools/screens/out/game/` |
+| `npm run shots:fp` | 主人公の目の高さから見た一人称の絵（雰囲気を見るだけ。村の中・村の外・夜・前に並べた住民とアンデッド。`-- --seed 7 night` で種と場面を選ぶ）。積み重ねの絵の元の立体を WebGL で箱として描き、地面の絵を床に貼る。素材の細かな模様・影・天候・煙は描かない。開発サーバーでは `__av.firstPerson({ yaw, pitch, fov })` でも撮れる | `tools/screens/out/fp/` |
 | `npm run shots:dev` | 開発中の様子（スプライトスタッキング・モデル一覧・積もる物・人物・動きの一覧・地図・アンデッドの経路など）。描いているのは `tools/screens/devshots.html` | `tools/screens/out/dev/` |
 | `npm run shots:sizes` | 窓の大きさを変えた HUD・窓。引数で大きさ（`960x540`）・`--hud`・場面（`day`・`night`・`commoner`）を選べる。HUD の欄どうしの重なりと、はみ出しも出す | `tools/screens/out/sizes/` |
 | `npm run shots:atmos` | 同じ場面を「画面の効果」の 3 段階（切・低・高）で並べたものと、重さの目安。Pillow が要る | `tools/atmos/out/` |
