@@ -267,7 +267,7 @@ function fadeEdges(ctx: CanvasRenderingContext2D, w: number, h: number): void {
 }
 
 /** ミニマップ：主人公を真ん中に、まわりだけを描く。 */
-export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, ground: Ground, tracked: number | null): void {
+export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, ground: Ground, tracked: number | null, camAngle = 0): void {
   const w = ctx.canvas.width, h = ctx.canvas.height;
   ctx.imageSmoothingEnabled = false;
   // 格子 1 つ = 1 画素に揃え、地面がにじまないようにする。
@@ -275,9 +275,32 @@ export function drawMinimap(ctx: CanvasRenderingContext2D, g: Game, ground: Grou
   const y0 = (Math.round(g.body.y / MINI_UNIT) - h / 2) * MINI_UNIT;
   const v: View = { x0, y0, k: 1 / MINI_UNIT, w, h };
   drawGround(ctx, g, ground, v);
+  const fx = Math.round((g.body.x - x0) / MINI_UNIT), fy = Math.round((g.body.y - y0) / MINI_UNIT);
+  viewFan(ctx, fx, fy, camAngle);
   drawMarks(ctx, g, v, tracked, true);
   fadeEdges(ctx, w, h);
   edgeStars(ctx, g, v);
+}
+
+/** 画面の上が地図のどちらか（カメラの向き `a` のとき、ワールドの向き）。 */
+const screenUp = (a: number) => ({ x: -Math.sin(a), y: -Math.cos(a) });
+
+/**
+ * 見ている向きの扇形（§42）：主人公から画面の上の向きへ、薄い光の扇（ドットで。遠いほど淡く）。
+ * ミニマップは北が上のまま回さないので、カメラを回した時に、画面の上が地図のどちらかをこれで示す。
+ */
+function viewFan(ctx: CanvasRenderingContext2D, cx: number, cy: number, a: number): void {
+  const u = screenUp(a), R = 16, half = (34 * Math.PI) / 180, cosH = Math.cos(half);
+  ctx.fillStyle = '#f0e6c8';
+  for (let y = -R; y <= R; y++)
+    for (let x = -R; x <= R; x++) {
+      const d = Math.hypot(x, y);
+      if (d < 2.5 || d > R) continue;
+      if ((x * u.x + y * u.y) / d < cosH) continue;
+      ctx.globalAlpha = 0.32 * (1 - d / R) + 0.04;
+      ctx.fillRect(cx + x, cy + y, 1, 1);
+    }
+  ctx.globalAlpha = 1;
 }
 
 /** 見えた目印（★）がミニマップの外にあれば、縁のその方向に薄く出す（地平線の向こうに見えている物。§42）。 */

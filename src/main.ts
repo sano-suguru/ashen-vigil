@@ -551,6 +551,7 @@ function frame(dt: number): void {
   }
   const placingAt = placing ? screenToWorld(input.mouseX, input.mouseY) : null;
   renderer.render(game, paused && !lapse ? 0 : dt, { prompt, tracked: ui.tracked, placing: placingAt, time });
+  ui.camAngle = renderer.cam.angle;
   ui.update(game, dt);
 
   // 音。

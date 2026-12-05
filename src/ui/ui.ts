@@ -140,6 +140,8 @@ export class UI {
   private logBox: HTMLElement;
   private mini: HTMLCanvasElement;
   private miniBase: Ground | null = null;
+  /** カメラの向き（ラジアン。main.ts が毎コマ渡す）。ミニマップに画面の上の向きを出すのに使う。 */
+  camAngle = 0;
   private modal: HTMLElement;
   private bannerEl: HTMLElement;
   private toastEl: HTMLElement;
@@ -432,7 +434,7 @@ export class UI {
 
   private drawMinimap(g: Game): void {
     if (!this.miniBase) this.miniBase = buildGround(g);
-    drawMinimap(this.mini.getContext('2d')!, g, this.miniBase, this.tracked);
+    drawMinimap(this.mini.getContext('2d')!, g, this.miniBase, this.tracked, this.camAngle);
   }
 
   // ---- 窓 ----
