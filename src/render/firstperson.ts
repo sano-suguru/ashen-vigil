@@ -40,6 +40,8 @@ export interface FpOptions {
   height?: number;
   /** 目のすぐそば（この距離より近く）の小さな物（人物・小物）は描かない。目が物の中に入った絵にならないように。 */
   clear?: number;
+  /** 思い出の一枚に仕上げる（夜を深く暗くし、窓・炎の灯りを暖かく置き、周りを暗く・色を褪せさせる）。 */
+  memory?: boolean;
 }
 
 /** 物の大きさ（地面の上での半径と高さ。単位）。 */
@@ -56,11 +58,11 @@ export function sceneItems(g: Game, r: Renderer, x: number, y: number, far = 900
 }
 
 /** (x, y) が、背の高い物（目の高さの半分より高い）の足もとの中か。建物は向きのついた四角、人物は丸で見る。 */
-export function blockedAt(items: FpItem[], x: number, y: number, skip?: (it: FpItem) => boolean, pad = 0): boolean {
+export function blockedAt(items: FpItem[], x: number, y: number, skip?: (it: FpItem) => boolean, pad = 0, minH = 14): boolean {
   for (const it of items) {
     if (skip?.(it)) continue;
     const { r, h } = itemSize(it);
-    if (h < 14) continue; // 倒れた亡骸・小物・柵より低い物は遮らない
+    if (h < minH) continue; // 既定では、倒れた亡骸・小物・柵より低い物は遮らない
     const dx = x - it.x, dy = y - it.y;
     if (dx * dx + dy * dy > (r * 1.5 + pad) ** 2) continue;
     if (it.m instanceof VoxelModel) {
@@ -77,16 +79,16 @@ export function blockedAt(items: FpItem[], x: number, y: number, skip?: (it: FpI
  * (x, y) から yaw の向きに、どこまで見通せるか（単位。max まで）。目の高さの半分より背の高い物だけを遮る物として数え、
  * 視野の真ん中あたり（左右 width 単位の帯）を 3 本の線で 3 単位ずつ確かめる。
  */
-export function openness(items: FpItem[], x: number, y: number, yaw: number, max = 200, width = 10, skip?: (it: FpItem) => boolean): number {
+export function openness(items: FpItem[], x: number, y: number, yaw: number, max = 200, width = 10, skip?: (it: FpItem) => boolean, minH = 14): number {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const near = items.filter((it) => Math.hypot(it.x - x, it.y - y) < max + itemSize(it).r * 1.5 + width);
   for (let t = 2; t < max; t += 3)
     for (const w of [-width, 0, width])
-      if (blockedAt(near, x + c * t - s * w, y + s * t + c * w, skip)) return t;
+      if (blockedAt(near, x + c * t - s * w, y + s * t + c * w, skip, 0, minH)) return t;
   return max;
 }
 
-const MAX_LIGHTS = 16;
+const MAX_LIGHTS = 24;
 
 /** 一人称の絵を描いた canvas を返す。 */
 export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HTMLCanvasElement {
@@ -110,8 +112,9 @@ export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HT
   const dk = darkness(g.clock);
   const winter = seasonOf(g.clock.day) === 3;
   const mixc = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t);
-  const sky = mixc(winter ? [0.74, 0.76, 0.8] : [0.62, 0.66, 0.68], [0.04, 0.05, 0.08], dk);
-  const sun = 1 - dk * 0.88;
+  const mem = !!opt.memory;
+  const sky = mixc(winter ? [0.74, 0.76, 0.8] : [0.62, 0.66, 0.68], mem ? [0.015, 0.018, 0.03] : [0.04, 0.05, 0.08], dk);
+  const sun = 1 - dk * (mem ? 0.95 : 0.88);
 
   // ---- 箱（ボクセル）の描き方 ----
   const vs = `#version 300 es
@@ -132,20 +135,21 @@ export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HT
     gl_Position = uVP * vec4(w, 1.0);
   }`;
   const fsCommon = `
-  uniform vec3 uEye; uniform vec3 uSky; uniform float uSun; uniform float uFar;
+  uniform vec3 uEye; uniform vec3 uSky; uniform float uSun; uniform float uFar; uniform float uAmb; uniform float uLk;
   uniform int uNL; uniform vec4 uL[${MAX_LIGHTS}];
   vec3 shade(vec3 col, vec3 n, vec3 w) {
     vec3 L = normalize(vec3(-0.45, 0.35, 0.82));
     float d = max(dot(n, L), 0.0);
-    vec3 c = col * (uSun * (0.42 + 0.68 * d) + 0.06);
+    vec3 c = col * (uSun * (0.42 + 0.68 * d) + uAmb);
     for (int i = 0; i < ${MAX_LIGHTS}; i++) {
       if (i >= uNL) break;
       vec3 lp = uL[i].xyz; float rr = uL[i].w;
       vec3 dv = lp - w; float dist = length(dv);
       float a = pow(clamp(1.0 - dist / rr, 0.0, 1.0), 1.5);
       float f = 0.35 + 0.65 * max(dot(n, dv / max(dist, 0.001)), 0.0);
-      c += col * vec3(1.0, 0.62, 0.32) * a * f * 1.8 * (1.0 - uSun * 0.7);
+      c += col * vec3(1.0, 0.62, 0.32) * a * f * uLk * (1.0 - uSun * 0.7);
     }
+    c = c / (1.0 + max(c - 0.75, 0.0) * 1.6); // 明るすぎる所を柔らかく抑える
     float fd = length(w - uEye) / uFar;
     float fog = clamp(1.0 - exp(-fd * fd * 3.2), 0.0, 1.0);
     return mix(c, uSky, fog);
@@ -155,7 +159,8 @@ export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HT
   in vec3 vCol; in vec3 vNrm; in vec3 vW;
   ${fsCommon}
   out vec4 o;
-  void main() { o = vec4(shade(vCol, normalize(vNrm), vW), 1.0); }`;
+  uniform float uEmit;
+  void main() { o = vec4(uEmit > 0.5 ? vCol : shade(vCol, normalize(vNrm), vW), 1.0); }`;
   // ---- 地面（塊の絵を貼る）----
   const gvs = `#version 300 es
   layout(location=0) in vec2 aXY;
@@ -182,8 +187,17 @@ export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HT
   const vp = mul(perspective(2 * Math.atan(Math.tan(fovX / 2) * (H / W)), W / H, 1, far * 1.6), lookAt([ex, ey, ez], [ex + fwd[0], ey + fwd[1], ez + fwd[2]], [0, 0, 1]));
 
   nextLightFrame(); // 灯りの並びはコマごとに覚えているので、いまの主人公の灯りで数え直す
-  const lights = lightSources(g)
-    .map((l) => ({ x: l.x, y: l.y, z: l.z ?? 10, r: l.r }))
+  const all: { x: number; y: number; z: number; r: number; fire: boolean }[] = lightSources(g).map((l) => ({ x: l.x, y: l.y, z: l.z ?? 10, r: l.r, fire: !!l.fire }));
+  // 思い出の一枚では、建物の模型にある灯り（窓・戸口・炉）も、暖かい光として置く。
+  if (mem) for (const it of items) {
+    if (!(it.m instanceof VoxelModel) || !it.m.lights.length || it.cut < 1) continue;
+    const c = Math.cos(it.rot), sn = Math.sin(it.rot), m = it.m;
+    for (const lt of m.lights) {
+      const ox = (lt.x + 0.5 - m.w / 2) * it.scale, oy = (lt.y + 0.5 - m.d / 2) * it.scale;
+      all.push({ x: it.x + c * ox - sn * oy, y: it.y + sn * ox + c * oy, z: lt.z * it.scale, r: Math.max(30, Math.min(70, lt.radius * it.scale)), fire: false });
+    }
+  }
+  const lights = all
     .sort((a, b) => Math.hypot(a.x - ex, a.y - ey) - Math.hypot(b.x - ex, b.y - ey))
     .slice(0, MAX_LIGHTS);
   const lightArr = new Float32Array(MAX_LIGHTS * 4);
@@ -197,6 +211,9 @@ export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HT
     gl.uniform1f(gl.getUniformLocation(p, 'uSun'), sun);
     gl.uniform1f(gl.getUniformLocation(p, 'uFar'), far);
     gl.uniform1i(gl.getUniformLocation(p, 'uNL'), dk > 0.05 ? lights.length : 0);
+    gl.uniform1f(gl.getUniformLocation(p, 'uAmb'), mem ? 0.015 + 0.045 * sun : 0.06);
+    gl.uniform1f(gl.getUniformLocation(p, 'uLk'), mem ? 1.5 : 1.8);
+    gl.uniform1f(gl.getUniformLocation(p, 'uEmit'), 0);
     gl.uniform4fv(gl.getUniformLocation(p, 'uL'), lightArr);
   };
 
@@ -268,7 +285,37 @@ export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HT
     gl.uniform1f(uVox, vox);
     gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, n);
   }
-  return cv;
+  // 炎：火の灯り（篝火・松明・炉）の所に、光る小さな箱を三つ重ねる（夜だけ）。
+  if (dk > 0.05) {
+    const flame = new Float32Array([0, 0, 0, 1, 0.55, 0.18, 0.35, -0.2, 1, 1, 0.72, 0.3, -0.1, 0.15, 2, 1, 0.9, 0.55]);
+    gl.uniform1f(gl.getUniformLocation(prog, 'uEmit'), 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, flame, gl.STATIC_DRAW);
+    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 24, 0);
+    gl.vertexAttribPointer(3, 3, gl.FLOAT, false, 24, 12);
+    gl.uniform2f(uRot, 1, 0);
+    gl.uniform1f(uVox, 2.2);
+    for (const l of lights) {
+      if (!l.fire || (l.x === k.x && l.y === k.y)) continue;
+      gl.uniform3f(uOff, l.x, l.y, l.z - 2);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 36, 3);
+    }
+  }
+  if (!mem) return cv;
+  // 仕上げ：色を少し褪せさせ、周りを暗く落とす（思い出の一枚に見えるように）。
+  const out = document.createElement('canvas');
+  out.width = W;
+  out.height = H;
+  const c2 = out.getContext('2d')!;
+  c2.filter = 'saturate(0.72) sepia(0.2) contrast(1.06)';
+  c2.drawImage(cv, 0, 0);
+  c2.filter = 'none';
+  const vg = c2.createRadialGradient(W / 2, H * 0.48, Math.min(W, H) * 0.32, W / 2, H * 0.48, Math.hypot(W, H) * 0.58);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(8,6,4,0.72)');
+  c2.fillStyle = vg;
+  c2.fillRect(0, 0, W, H);
+  return out;
 }
 
 /** 外に面したボクセルだけを、中心の位置（ボクセル単位・底の中心が原点）と色にして並べる。 */

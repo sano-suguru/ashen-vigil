@@ -138,7 +138,13 @@ export function runLife(life: number, way: Way, budgetSec = 240): Death | null {
   const k = g.body;
   const items = sceneItems(g, renderer, k.x, k.y);
   const dist = (o: { x: number; y: number }) => Math.hypot(o.x - k.x, o.y - k.y);
-  type Subject = { x: number; y: number; r: number; h: number; d: number; what: string; ids?: Set<number> };
+  // 写し方は相手ごとに変える：fov は横の画角（度）、eye は目の高さ、fill は相手の背丈が画面の高さに占める割合。
+  //   手を下した相手：低い所から見上げる（威圧）。看取り・居合わせた人：少し高い所から見下ろす（静けさ）。家と聖堂：ふつうの高さで、建物全体を。
+  type Subject = { x: number; y: number; r: number; h: number; what: string; fov: number; eye: number; fill: number };
+  const LOOK = {
+    foe: { fov: 50, eye: 11, fill: 0.62 }, people: { fov: 42, eye: 40, fill: 0.5 }, house: { fov: 58, eye: 18, fill: 0.55 },
+    chapel: { fov: 58, eye: 16, fill: 0.62 }, body: { fov: 48, eye: 46, fill: 0.3 },
+  } as const;
   let subj: Subject | null = null;
   const foe = g.undead.filter((u) => u.deadT <= 0 && dist(u) < 140).sort((p, q) => dist(p) - dist(q))[0];
   const people = g.residents.filter((o) => o.alive && o !== r && o.inside == null && !o.trip && dist(o) < 160);
@@ -148,40 +154,51 @@ export function runLife(life: number, way: Way, budgetSec = 240): Death | null {
     const pick = list.sort((p, q) => dist(p) - dist(q)).slice(0, 3);
     const cx = pick.reduce((a, o) => a + o.x, 0) / pick.length, cy = pick.reduce((a, o) => a + o.y, 0) / pick.length;
     const spread = Math.max(8, ...pick.map((o) => Math.hypot(o.x - cx, o.y - cy)));
-    return { x: cx, y: cy, r: spread, h: 30, d: Math.max(42, spread * 2.4), what: `${what}（${pick.map((o) => o.name).join('・')}）` };
+    return { x: cx, y: cy, r: spread, h: 30, what: `${what}（${pick.map((o) => o.name).join('・')}）`, ...LOOK.people };
   };
   const house = g.building(r.homeId ?? null);
   const home = g.settlements.filter((s) => !s.fallen).sort((p, q) => dist(p) - dist(q))[0];
   const chapel = home && dist(home) < 420 ? Places.chapelOf(g, home) : undefined;
-  if (foe) subj = { x: foe.x, y: foe.y, r: 8, h: 30, d: 40, what: `手を下した相手（${foe.kind}）` };
-  else if (/獣/.test(r.deathCause ?? '') && fighters.length) subj = { ...group(fighters, '討った人'), d: 44 };
+  if (foe) subj = { x: foe.x, y: foe.y, r: 8, h: 30, what: `手を下した相手（${foe.kind}）`, ...LOOK.foe };
+  else if (/獣/.test(r.deathCause ?? '') && fighters.length) subj = group(fighters, '討った人');
   else if (fam.length) subj = group(fam, '看取りの家族');
   else if (people.length) subj = group(people, '居合わせた人');
-  else if (house && !house.broken && dist(house) < 120) subj = { x: house.x, y: house.y, r: Math.max(house.w, house.d) / 2, h: 50, d: Math.max(house.w, house.d) * 1.5, what: '自分の家' };
-  else if (chapel) subj = { x: chapel.x, y: chapel.y, r: Math.max(chapel.w, chapel.d) / 2, h: 80, d: Math.max(chapel.w, chapel.d) * 1.6, what: '聖堂' };
+  else if (house && !house.broken && dist(house) < 120) subj = { x: house.x, y: house.y, r: Math.max(house.w, house.d) / 2, h: 50, what: '自分の家', ...LOOK.house };
+  else if (chapel) subj = { x: chapel.x, y: chapel.y, r: Math.max(chapel.w, chapel.d) / 2, h: 80, what: '聖堂', ...LOOK.chapel };
 
   // 目の置き場所：写す相手から d 離れた輪の上で、死んだ所に近い側から順に、立てる所（物の中でない）で、相手まで見通せる所を探す。
   let ex = k.x, ey = k.y, yaw = k.facing, pitch = -0.04, look: string;
   let cur: Subject | null = null;
   const isSubj = (it: (typeof items)[number]) => cur != null && Math.hypot(it.x - cur.x, it.y - cur.y) < cur.r + 2;
+  const aspect = innerWidth / innerHeight;
+  let fov = 75, eye = r.age < 15 ? 15 : 24;
   const framed = (sb: Subject): boolean => {
     cur = sb;
+    // 相手が収まる距離：背丈が画面の高さの fill、幅が画面の幅の 0.6 に収まるように。
+    const fx = (sb.fov * Math.PI) / 180, fy = 2 * Math.atan(Math.tan(fx / 2) / aspect);
+    const d0 = Math.max(sb.h / sb.fill / (2 * Math.tan(fy / 2)), (2 * sb.r) / 0.6 / (2 * Math.tan(fx / 2)), sb.r + 14);
+    // 倒れた本人の側から写す（本人が手前に入るように）。そこから輪の上を、近い角度から順に探す。
     const base = Math.atan2(k.y - sb.y, k.x - sb.x);
-    for (const d of [sb.d, sb.d * 1.3, sb.d * 0.8, sb.d * 1.7])
+    for (const d of [d0, d0 * 1.25, d0 * 0.85, d0 * 1.6])
       for (let i = 0; i <= 8; i++) for (const sgn of i ? [1, -1] : [1]) {
         const a = base + sgn * i * (Math.PI / 8);
         const x = sb.x + Math.cos(a) * d, y = sb.y + Math.sin(a) * d;
         if (blockedAt(items, x, y, undefined, 4)) continue;
         const to = Math.atan2(sb.y - y, sb.x - x);
-        if (openness(items, x, y, to, d, 6, isSubj) < d - sb.r - 4) continue;
-        ex = x; ey = y; yaw = to;
-        const eye0 = r.age < 15 ? 15 : 24;
-        pitch = Math.atan2(sb.h * 0.45 - eye0, d) * 0.8; // 相手の真ん中より少し下を見る
+        // 上から見下ろす本人の絵は、低い物（畑・柵・瓦礫）も手前を塞ぐので、それも数える。
+        if (openness(items, x, y, to, d, 6, isSubj, sb === body ? 4 : 14) < d - sb.r - 4) continue;
+        ex = x; ey = y; fov = sb.fov; eye = sb.eye;
+        // 三分割：本人（亡骸）が画面に入るなら、相手を反対側の三分の一の線へ寄せる（本人を真ん中寄りに）。
+        const toBody = Math.atan2(k.y - y, k.x - x);
+        let rel = toBody - to; while (rel > Math.PI) rel -= 2 * Math.PI; while (rel < -Math.PI) rel += 2 * Math.PI;
+        const third = fx / 6;
+        yaw = sb === body || Math.abs(rel) > fx / 2 || Math.abs(rel) < 0.02 ? to : to + Math.sign(rel) * Math.min(third, Math.abs(rel));
+        pitch = Math.atan2(sb.h * 0.45 - eye, d);
         return true;
       }
     return false;
   };
-  const body: Subject = { x: k.x, y: k.y, r: 8, h: 10, d: 40, what: '倒れた本人' };
+  const body: Subject = { x: k.x, y: k.y, r: 8, h: 10, what: '倒れた本人', ...LOOK.body };
   if (subj && framed(subj)) look = subj.what;
   else if (framed(body)) { look = subj ? `倒れた本人（${subj.what}は見通せる所がなかった）` : '倒れた本人'; subj = body; }
   else {
@@ -190,8 +207,7 @@ export function runLife(life: number, way: Way, budgetSec = 240): Death | null {
     for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, o = openness(items, k.x, k.y, a, 300); if (o > best) { best = o; yaw = a; } }
     look = subj ? `景色（${subj.what}は見通せる所がなかった）` : '景色';
   }
-  const eye = r.age < 15 ? 15 : 24;
-  const fp = renderFirstPerson(g, renderer, { x: ex, y: ey, z: eye, yaw, pitch, clear: 8, width: innerWidth, height: innerHeight }).toDataURL('image/jpeg', 0.88);
+  const fp = renderFirstPerson(g, renderer, { x: ex, y: ey, z: eye, yaw, pitch, fov, clear: 8, memory: true, width: innerWidth, height: innerHeight }).toDataURL('image/jpeg', 0.9);
   const near = g.settlements.find((s) => Math.hypot(s.x - g.body.x, s.y - g.body.y) < 260);
   const site = g.world.sites.find((s) => Math.hypot(s.x - g.body.x, s.y - g.body.y) < s.r + 120);
   return {
