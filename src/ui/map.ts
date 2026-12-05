@@ -3,12 +3,13 @@
 // 手帳の地図の地面は、起動の画面の地図と同じドット絵（src/ui/atlas.ts）で描く。
 import { followers } from '../game/travel';
 import type { Game } from '../game/game';
-import { GRID_W, GRID_H, CELL, EXPLORE_W, EXPLORE_H, EXPLORE_CELL, RING_R } from '../game/constants';
+import { WORLD_W, WORLD_H, GRID_W, GRID_H, CELL, EXPLORE_W, EXPLORE_H, EXPLORE_CELL, RING_R } from '../game/constants';
 import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_FOREST, G_GRAVE, G_RUIN, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
 import { starMap } from '../game/lore';
 import * as Miasma from '../game/miasma';
 import * as Hero from '../game/hero';
 import * as Skills from '../game/skills';
+import { fbm } from '../core/rng';
 import { Atlas, PX as A_PX, D as A_D, AW, AH, shadeOf, level } from './atlas';
 
 /** 地図の下地（まだ踏んでいない所）の色。真っ黒にせず、枠の鉄に合う灰の積もったような暗い灰茶にする。 */
@@ -28,6 +29,8 @@ export interface Ground {
   rgb: Uint8Array; fog: Float32Array; fogKey: number; heroCell: number;
   /** 手帳の地図に使う、世界全体のドット絵（AW×AH の RGBA）。手帳の地図を初めて開いた時に作る。 */
   atlas: Uint8ClampedArray | null;
+  /** 世界の端の霧（踏んだ所のマスごとに 0..1。端に近いほど 0）。初めて霧を作る時に作る。 */
+  edge: Float32Array | null;
 }
 
 export function buildGround(g: Game): Ground {
@@ -58,7 +61,7 @@ export function buildGround(g: Game): Ground {
     }
     rgb[i * 3] = Math.min(255, col[0]); rgb[i * 3 + 1] = Math.min(255, col[1]); rgb[i * 3 + 2] = Math.min(255, col[2]);
   }
-  return { rgb, fog: new Float32Array(EXPLORE_W * EXPLORE_H), fogKey: -1, heroCell: -1, atlas: null };
+  return { rgb, fog: new Float32Array(EXPLORE_W * EXPLORE_H), fogKey: -1, heroCell: -1, atlas: null, edge: null };
 }
 
 /** 踏んだ所を 3 度ならした濃さ（0..1）。踏んだ所の縁が、霧の中へ溶けていくように。踏んだ所が増えた時だけ作り直す。 */
@@ -87,8 +90,43 @@ function fogField(g: Game, gd: Ground): Float32Array {
       }
     [a, t] = [t, a];
   }
+  // 世界の端は霧に溶かす（まっすぐな切れ目で世界の果てが分からないように。§42）。
+  if (!gd.edge) gd.edge = edgeField(g);
+  for (let i = 0; i < W * H; i++) a[i] *= gd.edge[i];
   gd.fog = a;
   return a;
+}
+
+/**
+ * 世界の端の霧（踏んだ所のマスごと）。端から離れるほど 1 に近づき、端では 0。
+ * 霧の入り込む深さは土地で決める（§15）：低い所ほど、まわりより窪んだ谷ほど深く入り込む（霧は低い所に溜まる）。
+ * 高さが端に沿ってあまり変わらない所（高地が続く端など）でもまっすぐにならないよう、霧の舌（なめらかなノイズ）で深さを揺らす。
+ */
+function edgeField(g: Game): Float32Array {
+  const W = EXPLORE_W, H = EXPLORE_H, C = EXPLORE_CELL, terrain = g.world.terrain, seed = g.world.seed + 4111;
+  const h = new Float32Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) h[x + y * W] = terrain.hAt((x + 0.5) * C, (y + 0.5) * C);
+  const e = new Float32Array(W * H);
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const i = x + y * W;
+      let sum = 0, n = 0;
+      for (let dy = -3; dy <= 3; dy++)
+        for (let dx = -3; dx <= 3; dx++) {
+          const X = x + dx, Y = y + dy;
+          if (X >= 0 && Y >= 0 && X < W && Y < H) { sum += h[X + Y * W]; n++; }
+        }
+      const low = Math.max(0, 0.65 - h[i]) + Math.max(0, sum / n - h[i]) * 10;
+      // 霧の舌：数マス（150〜250 単位）ごとに深く入り込んだり退いたりする。
+      const tongue = fbm(x / 6, y / 6, seed, 3);
+      const depth = 220 + 1100 * low + 900 * Math.max(0, tongue - 0.35);
+      const d = Math.min((x + 0.5) * C, (y + 0.5) * C, WORLD_W - (x + 0.5) * C, WORLD_H - (y + 0.5) * C);
+      // 霧が晴れ始める所も揺らす（一番外の薄い点まで、端に沿って並ばないように）。
+      const start = 40 + 700 * fbm(x / 4, y / 4, seed + 7, 3) * fbm(x / 9, y / 9, seed + 13, 2);
+      e[i] = Math.min(1, Math.max(0, (d - start) / depth));
+    }
+  return e;
 }
 
 /** 世界の (wx, wy) の、踏んだ所の濃さを霧の明るさ（0..1）にしたもの。まわりの 4 つのマスから混ぜる（世界の外は 0）。 */
@@ -187,12 +225,15 @@ function imageFor(ctx: CanvasRenderingContext2D, v: View): ImageData {
 function drawMarks(ctx: CanvasRenderingContext2D, g: Game, v: View, tracked: number | null, local: boolean): void {
   const u = local ? 1 : 1.5;
   const px = (x: number) => (x - v.x0) * v.k, py = (y: number) => (y - v.y0) * v.k;
+  // 手帳の地図は地面がドット絵で賑やかなので、印に 1 画素の暗い縁をつける（印をすべて集め、縁を先に、色を後に描く）。
+  const rects: [number, number, number, string][] = [];
+  const rect = (X: number, Y: number, z: number, col: string) => {
+    if (X < -z || Y < -z || X > v.w || Y > v.h) return;
+    if (local) { ctx.fillStyle = col; ctx.fillRect(X, Y, z, z); } else rects.push([X, Y, z, col]);
+  };
   const dot = (x: number, y: number, s: number, col: string) => {
     const z = Math.max(1, Math.round(s * u));
-    const X = Math.round(px(x) - z / 2), Y = Math.round(py(y) - z / 2);
-    if (X < -z || Y < -z || X > v.w || Y > v.h) return;
-    ctx.fillStyle = col;
-    ctx.fillRect(X, Y, z, z);
+    rect(Math.round(px(x) - z / 2), Math.round(py(y) - z / 2), z, col);
   };
   const seen = (x: number, y: number) => g.seen(x, y);
   const stars = starMap(g);
@@ -214,12 +255,13 @@ function drawMarks(ctx: CanvasRenderingContext2D, g: Game, v: View, tracked: num
     if (!st.seen && st.id !== g.homeSid) continue;
     const fallen = st.fallen && (st.seen?.fallen ?? false);
     const col = fallen ? '#6a3020' : st.id === g.homeSid ? '#e0c070' : '#9c8040';
-    ctx.fillStyle = col;
     const r = RING_R * v.k;
-    const n = r > 12 ? 32 : 16;
+    // 手帳の地図の輪は、点を 2 画素にして明るくする（木の点に紛れないように）。
+    const n = local ? (r > 12 ? 32 : 16) : Math.max(16, Math.round((r * Math.PI * 2) / 9));
+    const z = local ? 1 : 2, ringCol = !local && st.id === g.homeSid && !fallen ? '#f0d890' : col;
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2;
-      ctx.fillRect(Math.round(px(st.x) + Math.cos(a) * r), Math.round(py(st.y) + Math.sin(a) * r), 1, 1);
+      rect(Math.round(px(st.x) + Math.cos(a) * r - (z - 1) / 2), Math.round(py(st.y) + Math.sin(a) * r - (z - 1) / 2), z, ringCol);
     }
     if (!fallen) dot(st.x, st.y, st.id === g.homeSid ? 3 : 2, st.id === g.homeSid ? '#f0e0a0' : '#c0b090');
     else dot(st.x, st.y, 2, '#7a6a5e');
@@ -249,6 +291,10 @@ function drawMarks(ctx: CanvasRenderingContext2D, g: Game, v: View, tracked: num
     if (blink) dot(x, y, 4, '#e0c070');
   }
   dot(g.body.x, g.body.y, 3, '#ffffff');
+  if (local) return;
+  ctx.fillStyle = '#14110e';
+  for (const [X, Y, z] of rects) ctx.fillRect(X - 1, Y - 1, z + 2, z + 2);
+  for (const [X, Y, z, col] of rects) { ctx.fillStyle = col; ctx.fillRect(X, Y, z, z); }
 }
 
 /** 縁を下地の色へ段々に溶かす（四角い枠の端で世界が切れて見えないように）。 */
@@ -290,14 +336,14 @@ const screenUp = (a: number) => ({ x: -Math.sin(a), y: -Math.cos(a) });
  * ミニマップは北が上のまま回さないので、カメラを回した時に、画面の上が地図のどちらかをこれで示す。
  */
 function viewFan(ctx: CanvasRenderingContext2D, cx: number, cy: number, a: number): void {
-  const u = screenUp(a), R = 16, half = (34 * Math.PI) / 180, cosH = Math.cos(half);
+  const u = screenUp(a), R = 22, half = (34 * Math.PI) / 180, cosH = Math.cos(half);
   ctx.fillStyle = '#f0e6c8';
   for (let y = -R; y <= R; y++)
     for (let x = -R; x <= R; x++) {
       const d = Math.hypot(x, y);
       if (d < 2.5 || d > R) continue;
       if ((x * u.x + y * u.y) / d < cosH) continue;
-      ctx.globalAlpha = 0.32 * (1 - d / R) + 0.04;
+      ctx.globalAlpha = 0.46 * (1 - d / R) + 0.08;
       ctx.fillRect(cx + x, cy + y, 1, 1);
     }
   ctx.globalAlpha = 1;
