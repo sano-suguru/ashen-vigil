@@ -121,29 +121,34 @@ describe('夜の手当て（§40）', () => {
     expect(run(g, 40, { until: () => p.inside === ch.id })).toBe(true);
   });
 
-  test('敵が近くて騎士の手当てを諦めても、その夜のうちに診直す（一晩に一度の印は、診終えた時に付く）', () => {
+  test('診に出た騎士のそばへ敵が寄って諦めても、その夜のうちに診直す。敵がそばにいる間は出ていかない', () => {
     const g = newGame();
     const s = village(g);
     jumpToDusk(g);
     const ch = chapelOf(g, s)!;
     const p = priestOf(g, s);
-    run(g, 60, { until: () => p.inside === ch.id });
+    expect(run(g, 60, { until: () => p.inside === ch.id })).toBe(true);
     const n = knightOf(g, s)!;
     n.hp = 15;
-    // 深手の騎士が聖堂の前に退くまで。
-    expect(run(g, 60, { until: () => Math.hypot(n.x - ch.doorX, n.y - ch.doorY) < 50 })).toBe(true);
-    // 騎士のそばに屍者がいて、手当てを始められない（動かず、殴らない屍者にする）。
+    const low = () => { n.hp = Math.min(n.hp, 15); };
+    // 深手の騎士が聖堂の前に退き、司祭が診に出る。
+    expect(run(g, 60, { each: low, until: () => p.task?.kind === 'heal' })).toBe(true);
+    const day = g.clock.day;
+    expect(g.nightTended.get(n.rid!)).toBe(day);
+    // 騎士のそばへ屍者が寄り、手当てを始められないまま諦める（動かず倒れない屍者にする）。
     const u = Undead.spawn(g, 'zombie', n.x + 20, n.y, -1);
-    const pin = () => { u.x = n.x + 20; u.y = n.y; u.hp = u.maxHp; u.deadT = 0; u.attackT = 0; n.hp = Math.min(n.hp, 15); };
-    expect(run(g, 15, { each: pin, until: () => p.task?.kind === 'heal' })).toBe(true);
+    const pin = () => { low(); u.x = n.x + 20; u.y = n.y; u.hp = u.maxHp; u.deadT = 0; u.attackT = 0; };
     expect(run(g, 40, { each: pin, until: () => p.task?.kind !== 'heal' })).toBe(true);
     expect(n.hp).toBeLessThan(20);
-    expect(g.nightTended.get(n.rid!)).not.toBe(g.clock.day);
-    // 屍者がいなくなれば、しばらくして（諦めた相手をすぐには選び直さない）同じ夜のうちに診る。
+    // 屍者がそばにいる間は、もう出ていかない（印は外れている）。
+    let out = false;
+    run(g, 70, { each: () => { pin(); out ||= p.task?.kind === 'heal'; } });
+    expect(out).toBe(false);
+    expect(g.nightTended.get(n.rid!)).not.toBe(day);
+    // 屍者がいなくなれば、同じ夜のうちに診る。
     u.x += 2000;
     u.deadT = 1;
-    const day = g.clock.day;
-    expect(run(g, 90, { until: () => n.hp > 30 })).toBe(true);
+    expect(run(g, 40, { until: () => n.hp > 30 })).toBe(true);
     expect(g.clock.day).toBe(day);
     expect(g.nightTended.get(n.rid!)).toBe(day);
   });

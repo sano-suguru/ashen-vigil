@@ -225,9 +225,11 @@ describe('数字で進める集落も、採った木材の分だけ木を切る'
     a.woodCut = Growth.WOOD_PER_TREE;
     Growth.onDawn(g);
     expect(p.kind).toBe('stump');
+    run(g, 1);
+    expect(r.task?.kind === 'chop' && r.task.targetId === i).toBe(false);
+    expect((r.carrying as Resident['carrying'])?.res).not.toBe('wood');
     run(g, 8);
     expect(p.amount).toBe(0);
-    expect((r.carrying as Resident['carrying'])?.res).not.toBe('wood');
   });
 
   test('主人公の近くで一人ずつ動かしている集落では切らない（住民が実際に切る）', () => {
