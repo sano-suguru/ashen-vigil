@@ -5,7 +5,7 @@ import type { Game } from '../../src/game/game';
 import type { Building, BuildingType } from '../../src/game/types';
 import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
 import { BUILD_DEFS, BODY_VOX, BODY_MIN_Z, bodyRect, bodyDist, isWall, bodyFootKey } from '../../src/game/buildings';
-import { footprint } from '../../src/game/footprint';
+import { footprint, eachFootCell } from '../../src/game/footprint';
 import { CELL, GRID_W } from '../../src/game/constants';
 import { N_FREE, N_BUILDING, friendlyPassable } from '../../src/world/nav';
 import * as Village from '../../src/game/village';
@@ -27,6 +27,51 @@ function buildIn(g: Game, type: BuildingType, variant = 0, rot = 0): Building {
 }
 
 const cellCenter = (gx: number, gy: number) => ({ x: gx * CELL + CELL / 2, y: gy * CELL + CELL / 2 });
+
+describe('置き場所探し', () => {
+  test('置き場所の見つからなかった計画は、その日は探し直さない。自分の集落の建物が変わった時と、日が変わった時は探し直す', () => {
+    const g = newGame();
+    const s = g.home;
+    const other = g.settlements.find((o) => o.id !== s.id && !o.fallen)!;
+    for (const b of g.bOf(s)) { if (b.progress < 1) g.removeBuilding(b); else { b.hp = b.maxHp; b.broken = false; } }
+    s.priority = null;
+    s.stock.wood = s.stock.stone = s.stock.food = 9999;
+    // 地面をすべて塞ぎ、置き場所探しが必ず失敗するようにする。探したかは、地面を読んだ回数で見る。
+    const w = g.world;
+    const base = w.baseNav;
+    base.fill(N_BUILDING);
+    let reads = 0;
+    Object.defineProperty(w, 'baseNav', { get: () => { reads++; return base; }, configurable: true });
+    const choose = () => {
+      s.cramped = false;
+      // 置き場所の要らない計画（柵の区画など）は建ったことにして、置き場所の要る計画だけが残るまで選ぶ。
+      for (let n = 0; n < 60; n++) { const b = Village.chooseConstruction(g, s); if (!b) return; b.progress = 1; }
+      throw new Error('選び終わらない');
+    };
+    choose();
+    expect(g.planFail.size).toBeGreaterThan(0);
+    // ほかの集落に建物が建っても、探し直さない。
+    g.addBuilding(other, 'brazier', other.x + 40, other.y + 40, 0, true);
+    Village.rebuildNav(g);
+    reads = 0;
+    choose();
+    expect(reads, 'ほかの集落の建物では探し直さない').toBe(0);
+    // 自分の集落に建物が建てば、探し直す。
+    g.addBuilding(s, 'brazier', s.x + 40, s.y + 40, 0, true);
+    Village.rebuildNav(g);
+    reads = 0;
+    choose();
+    expect(reads, '自分の集落の建物が変われば探し直す').toBeGreaterThan(0);
+    // 日が変われば探し直し、前の日の覚えは捨てる。
+    reads = 0;
+    choose();
+    expect(reads).toBe(0);
+    g.clock.day++;
+    choose();
+    expect(reads).toBeGreaterThan(0);
+    expect([...g.planFail.values()].every((d) => d === g.clock.day)).toBe(true);
+  });
+});
 
 describe('建物の体', () => {
   test('体の表は模型の高さ 4 段より上の外枠と合っている（家は型ごと、ほかは型を通して一つ）', () => {
@@ -91,6 +136,27 @@ describe('建物の体', () => {
     expect(friendlyPassable(g.world.nav[k])).toBe(true);
     // 真ん中は塞がる。
     expect(g.world.nav[g.world.cellOf(b.x, b.y)]).toBe(N_BUILDING);
+  });
+
+  test('建物が動いた・向きを変えた・形が変わった後に作り直すと、塞ぐ升目も付いてくる（前の升目を使い回さない）', () => {
+    const g = newGame();
+    const b = buildIn(g, 'house', 0, 0);
+    const w = g.world;
+    const owned = () => { const out: number[] = []; for (let k = 0; k < w.navOwner.length; k++) if (w.navOwner[k] === b.id) out.push(k); return out; };
+    const expected = () => { const out: number[] = []; eachFootCell(footprint(bodyFootKey(b))!, b.x, b.y, b.rot, (k) => { out.push(k); }); return [...new Set(out)].sort((a, c) => a - c); };
+    expect(owned()).toEqual(expected());
+    const before = owned();
+    b.x += CELL * 4;
+    Village.rebuildNav(g);
+    expect(owned()).toEqual(expected());
+    for (const k of before.filter((k) => !owned().includes(k))) expect(w.nav[k]).toBe(N_FREE);
+    b.rot = Math.PI / 2;
+    Village.rebuildNav(g);
+    expect(owned()).toEqual(expected());
+    b.variant = MODEL_VARIANTS.house - 1;
+    expect(bodyFootKey(b)).not.toBe('house:0');
+    Village.rebuildNav(g);
+    expect(owned()).toEqual(expected());
   });
 
   test('小さな体（灰の碑）でも一マスは塞ぐ', () => {

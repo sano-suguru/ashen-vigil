@@ -260,6 +260,8 @@ export class Game {
   // ---- 保存しない一時的な状態 ----
   /** 建てる場所が見つからなかった（集落と種類ごとに、その日）。同じ日に何度も探さない。 */
   planFail = new Map<string, number>();
+  /** planFail を覚えている日（日が変わったら planFail を空にする）。 */
+  planFailDay = -1;
   jobT = 0;
   /** 主人公が決めるのを待っている、感染した家族（匿うか外へ出すか。§26 K）。 */
   pendingHide: number[] = [];
