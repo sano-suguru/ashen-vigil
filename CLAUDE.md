@@ -43,6 +43,14 @@ npm run test:all       # 型チェック＋多くの種（tests/seeds）・長�
 - ゲームと世界の偶然は、すべて種から決まる `Rng`（`src/core/rng.ts`）で振る（`src/game`・`src/world` では `Math.random` を使わない。使うのは音・描画の揺れと粒・新しい世界の種を選ぶ所だけ）。同じ種なら同じ世界・同じ `sim` の出力になる。世界の生成は §15・§17 の「原因から結果」の順（`src/world/world.ts` の頭に書いてある）。
 - 保存は `Game.save()`。保存の形を変えたら `game.ts` の `SAVE_VERSION` を一つ上げる。版が違う保存は読み込み時に捨てる。開発中は古い保存との互換を持たず、古い保存を読むための補いのコードは書かない（設計書 §29）。
 
-## PR
+## 見た目を変えた時
+
+描画・UI・文章など画面に出るものを変えたら、`shots:*` で前後のスクリーンショットを撮って確かめ、ユーザーに見せる（撮り方は `tools/README.md`）。
+
+## コミットと PR
+
+コミットメッセージと PR の本文に、Claude の署名（`Co-Authored-By: Claude …`・`Claude-Session: …`・`Generated with Claude Code` など）を付けない。
+
+### PR
 
 `.github/pull_request_template.md` の見出し（目的・変更・検証・懸念）に沿って書く。確かめていないことを、確かめたかのように書かない。`main` に入ると Cloudflare Workers のステージング（`lychgate-staging`。招待リンクを開いた人だけが入れる。`worker/index.ts`）に公開される。
