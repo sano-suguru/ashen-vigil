@@ -1,7 +1,8 @@
 // ステージングの入口。招待リンク（?key=合言葉）を開いた人にだけ、ゲームのページを見せる。
-// 鍵を確かめるのは最初のページ（/ と /index.html）だけで、assets/ のファイルは Cloudflare がそのまま配る（wrangler.jsonc の run_worker_first）。
+// assets/ 以外はすべて鍵を確かめ、assets/ のファイルだけ Cloudflare がそのまま配る（wrangler.jsonc の run_worker_first）。
 // assets/ のファイル名には推測できない文字が付き、その名前は鍵を通ったあとのページにしか書かれていない。
 // 合言葉は `npx wrangler secret put STAGING_KEY` で Cloudflare に置き、リポジトリには書かない。変えれば全員を締め出せる。
+// 合言葉は 16 文字以上の英数字・-・_ だけ（例：openssl rand -hex 16）。URL にそのまま載せられ、総当たりで当てられない長さにするため。
 
 interface Env {
   STAGING_KEY?: string;
@@ -10,12 +11,13 @@ interface Env {
 
 const COOKIE = 'lychgate_key';
 const ONE_YEAR = 60 * 60 * 24 * 365;
+const KEY_SHAPE = /^[A-Za-z0-9_-]{16,}$/;
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const key = env.STAGING_KEY;
-    // 合言葉が置かれていない時は、誰にも見せない。
-    if (!key) return page(503, 'まだ準備中です。');
+    // 合言葉が置かれていない時や、短い・URL に載せられない合言葉の時は、誰にも見せない。
+    if (!key || !KEY_SHAPE.test(key)) return page(503, 'まだ準備中です。');
 
     const url = new URL(request.url);
     const given = url.searchParams.get('key');
@@ -35,7 +37,7 @@ export default {
         status: 302,
         headers: {
           Location: url.pathname + url.search,
-          'Set-Cookie': `${COOKIE}=${encodeURIComponent(key)}; Path=/; Max-Age=${ONE_YEAR}; HttpOnly; Secure; SameSite=Lax`,
+          'Set-Cookie': `${COOKIE}=${key}; Path=/; Max-Age=${ONE_YEAR}; HttpOnly; Secure; SameSite=Lax`,
           'X-Robots-Tag': 'noindex',
         },
       });
@@ -55,7 +57,8 @@ export default {
 function readCookie(request: Request, name: string): string | null {
   for (const part of (request.headers.get('Cookie') ?? '').split(';')) {
     const [k, ...v] = part.trim().split('=');
-    if (k === name) return decodeURIComponent(v.join('='));
+    // 合言葉は URL に載せられる文字だけなので、そのまま比べる（読み替えないので、壊れた値でも例外にならない）。
+    if (k === name) return v.join('=');
   }
   return null;
 }
