@@ -4,13 +4,17 @@ import type { Game, Strike } from './game';
 import type { Undead, Building, Resident, Settlement, RaidSize, NpcKnight, Corpse } from './types';
 import type { UndeadKind, UndeadVariant } from '../art/kinds';
 import { dist, segDist, angleDiff } from '../core/math';
-import { N_FREE, N_WALL, N_GATE } from '../world/world';
+import { N_FREE as N_FREE_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../world/world';
+// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+const N_FREE = N_FREE_, N_WALL = N_WALL_, N_GATE = N_GATE_;
 import { cellCenter, wallBetween as wallBetween_ } from '../world/nav';
 /** 毎コマ一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
 const perchOf = perchOf_;
-import { passableNow } from './gate';
-import { isStanding, isWall, isGate, BUILD_DEFS, bodyDist } from './buildings';
+import { passableNow as passableNow_ } from './gate';
+import { isStanding, isWall, isGate as isGate_, BUILD_DEFS, bodyDist } from './buildings';
+// 屍者が歩くたびに壁を確かめる blockingWall で使うので、手元に写す（CLAUDE.md：重い繰り返しで読み込んだ値を直接使わない）。
+const passableNow = passableNow_, isGate = isGate_;
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
 import { hurtBody } from './body';

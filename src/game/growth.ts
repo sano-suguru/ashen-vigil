@@ -34,8 +34,10 @@ export function onDawn(g: Game): void {
 /** 切り株から若木が生え、若木が育つ。 */
 function growTrees(g: Game): void {
   const winter = seasonOf(g.clock.day) === 3;
-  let sprouted = false;
-  for (const p of g.world.props) {
+  const props = g.world.props;
+  let grown = false;
+  for (let i = 0; i < props.length; i++) {
+    const p = props[i];
     if (p.hidden) continue;
     if (p.kind === 'stump') {
       // 建物・生きている集落の柵の輪の内には生やさない（residents.ts の regrowBlocked。§31）。
@@ -44,7 +46,6 @@ function growTrees(g: Game): void {
       p.amount = 0;
       p.grow = SAPLING;
       p.variant = regrowVariant(g, p.variant);
-      sprouted = true;
     } else if (p.kind === 'tree' && p.grow != null && p.grow < 1) {
       // 若木の上に建物が建った・柵の輪が広がった：若木は片付けられた（描かず、もう生えない）。
       if (regrowCovered(g, p.x, p.y, p.r)) { p.hidden = true; continue; }
@@ -55,14 +56,13 @@ function growTrees(g: Game): void {
       if (regrowBlocked(g, p.x, p.y, p.r)) continue;
       p.grow = 1;
       p.amount = TREE_AMOUNT;
-      sprouted = true;
+      // 若木は通れる（amount が 0）。切り株も升目を塞がない。育ちきった時に、その木の升目だけを塞ぐ。
+      g.world.propSolidified(i);
+      grown = true;
     }
   }
-  // 若木は通れる（amount が 0）。生えた時と育ちきった時に、歩ける所を作り直す。
-  if (sprouted) {
-    g.world.rebuildBaseNav();
-    g.navDirty = true;
-  }
+  // 屍者の進路（流れ場）も、塞がった木を避けるよう計算し直す。
+  if (grown) g.flowDirty = true;
 }
 
 /** 生え直す木の姿：切られた木と同じ仲間（広葉樹・針葉樹・枯れ木）から選ぶ。焼けた木の跡からは枯れ木が生える。 */
@@ -96,6 +96,7 @@ function fellAbstract(g: Game): void {
       p.kind = 'stump';
       p.grow = undefined;
       g.world.clearProp(best);
+      g.flowDirty = true; // 屍者の進路も、開いた所を通るよう計算し直す
     }
   }
 }

@@ -88,7 +88,12 @@ export function curse(g: Game, r: Resident): boolean {
   r.curseDay = g.clock.day;
   r.turnedDay = undefined;
   // 手帳には出さない。主人公だけは、傷の様子に気づく（何の傷かは書かない）。
-  if (r.id === g.heroRid) g.addLog('裂かれた傷が、妙に熱を持っている。', 'bad');
+  if (r.id === g.heroRid) {
+    g.addLog('裂かれた傷が、妙に熱を持っている。', 'bad');
+    // 主人公だけは、傷が鼓動に合わせて暗い赤に疼くのを見て、聞く（何の呪いかは見せない。住民には出さない：誰が呪われたかが分かってしまう。設計書 §28）。
+    g.addFx({ kind: 'heat', x: g.body.x, y: g.body.y, z: 10, life: 2 });
+    g.play('heartbeat', g.body.x, g.body.y, 0.9);
+  }
   return true;
 }
 

@@ -5,7 +5,9 @@ import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { RING_R, RING_RADII, RAID_RANGE } from './constants';
 import { isStanding, isWall, isGate, bodyRect } from './buildings';
-import { IRON_PER_PILE } from '../world/world';
+import { IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
+// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+const IRON_PER_PILE = IRON_PER_PILE_;
 import { sameLand } from '../world/nav';
 import { makeGates, ringR, ringSegs } from './ring';
 import { settlementName, KIND_SUFFIX, type SettlementKind } from '../world/names';

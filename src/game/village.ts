@@ -2,15 +2,17 @@
 import type { Game } from './game';
 import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
-import { BUILD_DEFS, isWall, isGate, isStanding, bodyFootKey as bodyFootKey_ } from './buildings';
+import { BUILD_DEFS, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_ } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
-import { ringLv, ringR, ringSegs, segAngle, wallLv, isGateSeg, makeGates, onRing, TOWER_INSET } from './ring';
-import { N_BUILDING, N_WALL } from '../world/world';
+import { ringLv, ringR, ringSegs, segAngle, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET } from './ring';
+import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_ } from '../world/world';
+// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+const N_BUILDING = N_BUILDING_, N_WALL = N_WALL_;
 import * as Gate from './gate';
 import { dist as dist_, segDist as segDist_, angleDiff as angleDiff_ } from '../core/math';
 import { seasonOf } from './time';
-import { SMITHY_UPGRADE } from './expedition';
+import { SMITHY_UPGRADE, knightsNeedTier } from './expedition';
 import { chapelOf } from './settlement';
 import { KIND_LAYOUT } from './character';
 import { scorch } from './funeral';
@@ -20,13 +22,66 @@ import type { Stock, Site, Settlement } from './types';
 // 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
-const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_;
+const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_;
+const hasStair = Watch.hasStair;
+
+/**
+ * 建物が塞ぐ升目（建物ごとに覚える。位置・向き・形が同じなら升目も同じなので、作り直すたびに計算し直さない）。
+ * cells は塞ぐ升目、door は門の戸の升目、stair は石段の升目。
+ */
+interface BuildingCells { key: string; cells: number[]; door: number[]; stair: number[] }
+const cellsOf = new WeakMap<Building, BuildingCells>();
+
+function buildingCells(b: Building): BuildingCells {
+  const wall = isWall(b.type);
+  const key = `${b.type}:${b.x}:${b.y}:${b.rot}:${b.w}:${wall ? hasStair(b) : bodyFootKey(b)}`;
+  const had = cellsOf.get(b);
+  if (had && had.key === key) return had;
+  const out: BuildingCells = { key, cells: [], door: [], stair: [] };
+  if (wall) {
+    const gate = isGate(b.type);
+    // 門で開け閉めするのは戸の幅だけ。両脇の門柱・杭・石積みは柵と同じく通れない。
+    const door = isGate(b.type) ? Gate.DOOR_HALF[b.type] : 0;
+    const half = b.w / 2 + 2;
+    const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
+    const ax = b.x - ca * half, ay = b.y - sa * half, bx = b.x + ca * half, by = b.y + sa * half;
+    const minx = Math.floor((Math.min(ax, bx) - 8) / CELL), maxx = Math.ceil((Math.max(ax, bx) + 8) / CELL);
+    const miny = Math.floor((Math.min(ay, by) - 8) / CELL), maxy = Math.ceil((Math.max(ay, by) + 8) / CELL);
+    for (let gy = Math.max(0, miny); gy <= Math.min(GRID_H - 1, maxy); gy++)
+      for (let gx = Math.max(0, minx); gx <= Math.min(GRID_W - 1, maxx); gx++) {
+        const cx = gx * CELL + CELL / 2, cy = gy * CELL + CELL / 2;
+        if (segDist(cx, cy, ax, ay, bx, by) <= 5.7) {
+          const k = gx + gy * GRID_W;
+          out.cells.push(k);
+          if (gate && Math.abs((cx - b.x) * ca + (cy - b.y) * sa) <= door) out.door.push(k);
+        }
+      }
+    // 石壁の内側の石段（一枚おき。§36）：段の膝より高い所は壁の一部として塞ぐ。低い登り口は通れる。
+    if (hasStair(b)) {
+      const st = Watch.stairOf(b).mid;
+      eachFootCell(footprint('wallstair')!, st.x, st.y, b.rot, (k) => { out.stair.push(k); });
+    }
+  } else {
+    // 体（壁と軒）：模型の膝より高い所の上に真ん中がある升目を、向きに合わせて塞ぐ（footprint.ts）。
+    // 敷地の余白や膝より低い小物は通れる。壊れた家も瓦礫として塞ぐ。
+    const foot = footprint(bodyFootKey(b));
+    if (!foot || eachFootCell(foot, b.x, b.y, b.rot, (k) => { out.cells.push(k); }) === 0) {
+      // 小さな体でも一マスは塞ぐ
+      out.cells.length = 0;
+      const gx = Math.floor(b.x / CELL), gy = Math.floor(b.y / CELL);
+      if (gx >= 0 && gy >= 0 && gx < GRID_W && gy < GRID_H) out.cells.push(gx + gy * GRID_W);
+    }
+  }
+  cellsOf.set(b, out);
+  return out;
+}
 
 /** 歩行格子を地形＋建物から作り直す。 */
 export function rebuildNav(g: Game): void {
   const w = g.world;
-  w.nav.set(w.baseNav);
-  w.navOwner.fill(-1);
+  const nav = w.nav, owner = w.navOwner;
+  nav.set(w.baseNav);
+  owner.fill(-1);
   Gate.forgetCells(g);
   for (const b of g.buildings) {
     if (b.progress < 1) continue;
@@ -34,46 +89,14 @@ export function rebuildNav(g: Game): void {
     if (def.walkable) continue;
     if (isWall(b.type)) {
       if (b.broken) continue;
-      const gate = isGate(b.type);
-      const cells: number[] = [];
-      // 門で開け閉めするのは戸の幅だけ。両脇の門柱・杭・石積みは柵と同じく通れない。
-      const door = isGate(b.type) ? Gate.DOOR_HALF[b.type] : 0;
-      const half = b.w / 2 + 2;
-      const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
-      const ax = b.x - ca * half, ay = b.y - sa * half, bx = b.x + ca * half, by = b.y + sa * half;
-      const minx = Math.floor((Math.min(ax, bx) - 8) / CELL), maxx = Math.ceil((Math.max(ax, bx) + 8) / CELL);
-      const miny = Math.floor((Math.min(ay, by) - 8) / CELL), maxy = Math.ceil((Math.max(ay, by) + 8) / CELL);
-      for (let gy = Math.max(0, miny); gy <= Math.min(GRID_H - 1, maxy); gy++)
-        for (let gx = Math.max(0, minx); gx <= Math.min(GRID_W - 1, maxx); gx++) {
-          const cx = gx * CELL + CELL / 2, cy = gy * CELL + CELL / 2;
-          if (segDist(cx, cy, ax, ay, bx, by) <= 5.7) {
-            const k = gx + gy * GRID_W;
-            w.nav[k] = N_WALL;
-            w.navOwner[k] = b.id;
-            if (gate && Math.abs((cx - b.x) * ca + (cy - b.y) * sa) <= door) cells.push(k);
-          }
-        }
+      const c = buildingCells(b);
+      for (const k of c.cells) { nav[k] = N_WALL; owner[k] = b.id; }
       // 門は、開け閉めの状態で書く（開いていれば誰でも通れる。gate.ts）。
-      if (gate) Gate.register(g, b, cells);
-      // 石壁の内側の石段（一枚おき。§36）：段の膝より高い所は壁の一部として塞ぐ。低い登り口は通れる。
-      if (Watch.hasStair(b)) {
-        const st = Watch.stairOf(b).mid;
-        eachFootCell(footprint('wallstair')!, st.x, st.y, b.rot, (k) => { w.nav[k] = N_WALL; w.navOwner[k] = b.id; });
-      }
+      if (isGate(b.type)) Gate.register(g, b, c.door.slice());
+      for (const k of c.stair) { nav[k] = N_WALL; owner[k] = b.id; }
       continue;
     }
-    // 体（壁と軒）：模型の膝より高い所の上に真ん中がある升目を、向きに合わせて塞ぐ（footprint.ts）。
-    // 敷地の余白や膝より低い小物は通れる。壊れた家も瓦礫として塞ぐ。
-    const block = (k: number) => {
-      w.nav[k] = N_BUILDING;
-      w.navOwner[k] = b.id;
-    };
-    const foot = footprint(bodyFootKey(b));
-    if (!foot || eachFootCell(foot, b.x, b.y, b.rot, block) === 0) {
-      // 小さな体でも一マスは塞ぐ
-      const gx = Math.floor(b.x / CELL), gy = Math.floor(b.y / CELL);
-      if (gx >= 0 && gy >= 0 && gx < GRID_W && gy < GRID_H) block(gx + gy * GRID_W);
-    }
+    for (const k of buildingCells(b).cells) { nav[k] = N_BUILDING; owner[k] = b.id; }
   }
   Gate.afterRebuild(g);
   w.navVersion++;
@@ -88,12 +111,16 @@ export interface Tier {
 
 /** 柵の輪が閉じているか（lv は輪の段。既定はいまの輪）。 */
 export function ringComplete(g: Game, s: Settlement, stone = false, lv = ringLv(s)): boolean {
-  const bs = g.bOf(s).filter((b) => b.ring != null && isWall(b.type) && wallLv(b, s) === lv);
-  for (let i = 0; i < ringSegs(lv); i++) {
-    const seg = bs.find((b) => b.ring === i && b.progress >= 1 && (stone ? b.type === 'stonewall' || b.type === 'stonewall_gate' : true));
-    if (!seg) return false;
+  const n = ringSegs(lv);
+  const done = new Uint8Array(n);
+  let left = n;
+  for (const b of g.bOf(s)) {
+    if (b.ring == null || b.ring >= n || done[b.ring] || b.progress < 1 || !isWall(b.type) || wallLv(b, s) !== lv) continue;
+    if (stone && b.type !== 'stonewall' && b.type !== 'stonewall_gate') continue;
+    done[b.ring] = 1;
+    if (--left === 0) return true;
   }
-  return true;
+  return left === 0;
 }
 
 export function stoneCount(g: Game, s: Settlement): number {
@@ -304,16 +331,25 @@ function nearestOfType(g: Game, s: Settlement, t: BuildingType, x: number, y: nu
 function nextRingIndex(g: Game, st: Settlement, stone: boolean): number | null {
   if (stone && st.ringGrow != null) return null;
   const lv = stone ? ringLv(st) : st.ringGrow ?? ringLv(st);
-  const threats = g.world.sites.filter((s) => altarUp(g, s) && dist(s.x, s.y, st.x, st.y) < 1600).map((s) => Math.atan2(s.y - st.y, s.x - st.x));
-  const own = g.bOf(st).filter((b) => b.ring != null && isWall(b.type) && wallLv(b, st) === lv);
-  let best: number | null = null, bs = 1e9;
-  for (let i = 0; i < ringSegs(lv); i++) {
-    const segs = own.filter((b) => b.ring === i);
-    if (stone) {
-      if (segs.some((b) => b.type === 'stonewall' || b.type === 'stonewall_gate')) continue;
-    } else if (segs.length) continue;
+  const n = ringSegs(lv);
+  // 埋まった区画（柵なら何かある、石壁なら石壁がある）。
+  const filled = new Uint8Array(n);
+  for (const b of g.bOf(st)) {
+    if (b.ring == null || b.ring >= n || !isWall(b.type) || wallLv(b, st) !== lv) continue;
+    if (!stone || b.type === 'stonewall' || b.type === 'stonewall_gate') filled[b.ring] = 1;
+  }
+  const open: number[] = [];
+  for (let i = 0; i < n; i++) {
+    if (filled[i]) continue;
     // 広げている輪の区画に畑がかかっていれば、その畑を取り払うまで立てない。
     if (!stone && lv === st.ringGrow && farmOnLine(g, st, i, lv)) continue;
+    open.push(i);
+  }
+  // 空いた区画がなければ、脅威の方角は見なくてよい（輪が閉じているかを問うだけの呼び出しが多い）。
+  if (!open.length) return null;
+  const threats = g.world.sites.filter((s) => altarUp(g, s) && dist(s.x, s.y, st.x, st.y) < 1600).map((s) => Math.atan2(s.y - st.y, s.x - st.x));
+  let best: number | null = null, bs = 1e9;
+  for (const i of open) {
     const a = segAngle(i, lv);
     let s = 10;
     for (const t of threats) s = Math.min(s, Math.abs(angleDiff(a, t)));
@@ -369,24 +405,71 @@ export function priorityBlocker(g: Game, s: Settlement, type: BuildingType): str
   return null;
 }
 
+/**
+ * 浄化した場所のまわりの物（木・岩・廃墟。片付けて隠した物も含む）を、升（SITE_BIN 四方）ごとに分けたもの。
+ * 一つの物は、間（+4）を含めた円がかかるすべての升に入る。点を調べる時は、その点の升の物だけを見ればよい。
+ * 物は動かず、大きさ（r）も変わらず、増えるだけなので、物の数が変わった時だけ作り直す（物を動かす・大きさを変える時は、ここも直す）。
+ */
+interface SiteProps { count: number; reach: number; x0: number; y0: number; cols: number; rows: number; bins: Float64Array[] }
+const SITE_BIN = 24;
+const sitePropsOf = new WeakMap<object, Map<number, SiteProps>>();
+
+function siteProps(g: Game, s: Site, reach: number): SiteProps {
+  const w = g.world;
+  let byWorld = sitePropsOf.get(w);
+  if (!byWorld) { byWorld = new Map(); sitePropsOf.set(w, byWorld); }
+  const had = byWorld.get(s.id);
+  if (had && had.count === w.props.length && had.reach === reach) return had;
+  const def = BUILD_DEFS.farm;
+  const near = w.props.filter((p) => p.r > 0
+    && Math.abs(p.x - s.x) < reach + def.w / 2 + p.r + 4
+    && Math.abs(p.y - s.y) < reach + def.d / 2 + p.r + 4);
+  const x0 = s.x - reach - def.w / 2 - SITE_BIN, y0 = s.y - reach - def.d / 2 - SITE_BIN;
+  const cols = Math.ceil((2 * (reach + def.w / 2 + SITE_BIN)) / SITE_BIN) + 1;
+  const rows = Math.ceil((2 * (reach + def.d / 2 + SITE_BIN)) / SITE_BIN) + 1;
+  const lists: number[][] = Array.from({ length: cols * rows }, () => []);
+  for (const p of near) {
+    const R = p.r + 4;
+    const c0 = Math.max(0, Math.floor((p.x - R - x0) / SITE_BIN)), c1 = Math.min(cols - 1, Math.floor((p.x + R - x0) / SITE_BIN));
+    const r0 = Math.max(0, Math.floor((p.y - R - y0) / SITE_BIN)), r1 = Math.min(rows - 1, Math.floor((p.y + R - y0) / SITE_BIN));
+    for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) lists[c + r * cols].push(p.x, p.y, R);
+  }
+  const sp: SiteProps = { count: w.props.length, reach, x0, y0, cols, rows, bins: lists.map((l) => Float64Array.from(l)) };
+  byWorld.set(s.id, sp);
+  return sp;
+}
+
+/** 点が、浄化した場所のまわりの物の円（間を含む）にかかるか。升の外の点は物から遠い。 */
+function nearSiteProp(sp: SiteProps, x: number, y: number): boolean {
+  const c = Math.floor((x - sp.x0) / SITE_BIN), r = Math.floor((y - sp.y0) / SITE_BIN);
+  if (c < 0 || r < 0 || c >= sp.cols || r >= sp.rows) return false;
+  const b = sp.bins[c + r * sp.cols];
+  for (let i = 0; i < b.length; i += 3) {
+    const dx = b[i] - x, dy = b[i + 1] - y, R = b[i + 2];
+    if (dx * dx + dy * dy < R * R) return true;
+  }
+  return false;
+}
+
 /** 浄化した場所に畑を置く場所を探す（柵の外）。 */
 function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number } | null {
   const def = BUILD_DEFS.farm;
   // 畑は人の背丈に合わせて大きいので、廃墟の間に収まらなければ場所の縁の外まで探す。
-  // 候補はどれも場所の中心から s.r * 1.4 以内なので、畑の範囲に届きうる物だけを先に選んでおく（世界中の物を毎回なめない）。
+  // 候補はどれも場所の中心から s.r * 1.4 以内なので、畑の範囲に届きうる物と畑だけを先に選んでおく（世界中を毎回なめない）。
   const reach = s.r * 1.4 + 1;
-  const near = g.world.props.filter((p) => p.r > 0
-    && Math.abs(p.x - s.x) < reach + def.w / 2 + p.r + 4
-    && Math.abs(p.y - s.y) < reach + def.d / 2 + p.r + 4);
+  const sp = siteProps(g, s, reach);
+  const farms = g.buildings.filter((b) => b.type === 'farm' && Math.abs(b.x - s.x) < reach + def.w + 10 && Math.abs(b.y - s.y) < reach + def.d + 20);
+  const own = g.bOf(st).filter((b) => Math.abs(b.x - s.x) < reach + (b.w + def.w) / 2 + 10 && Math.abs(b.y - s.y) < reach + (b.d + def.d + 12) / 2 + 10);
+  // 安い確かめから先に行う（どれか一つでも当たれば、その候補は使えない）。
   for (let t = 0; t < 60; t++) {
     const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 7) * 0.2);
     const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
     if (Math.hypot(x - s.altarX, y - s.altarY) < 40) continue;
-    if (overlapsAny(g, st, x, y, def.w, def.d + 12, 10)) continue;
-    if (g.buildings.some((b) => b.type === 'farm' && Math.abs(b.x - x) < def.w + 10 && Math.abs(b.y - y) < def.d + 20)) continue;
+    if (overlapsAny(g, st, x, y, def.w, def.d + 12, 10, own)) continue;
+    if (farms.some((b) => Math.abs(b.x - x) < def.w + 10 && Math.abs(b.y - y) < def.d + 20)) continue;
     if (blockedGround(g, x, y, def.w, def.d)) continue;
     // 物（木・岩・廃墟）からは、少し間を空ける（片付けて隠した物も含む）。
-    if (anyFootPoint(x, y, def.w, def.d, (xx, yy) => near.some((p) => Math.hypot(p.x - xx, p.y - yy) < p.r + 4))) continue;
+    if (anyFootPoint(x, y, def.w, def.d, (xx, yy) => nearSiteProp(sp, xx, yy))) continue;
     return { x, y };
   }
   return null;
@@ -575,7 +658,9 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const braziers = own.filter((b) => b.type === 'brazier').length;
   const store = own.some((b) => b.type === 'storehouse');
   const ring = ringComplete(g, s);
-  const wants: (BuildingType | 'sitefarm')[] = [];
+  const wants: (BuildingType | 'sitefarm' | 'smithyup')[] = [];
+  // 騎士のいる NPC の集落は、騎士の武具を打つ鍛冶場を自分で建て、育てる（主人公の集落は主人公が掲示板で選ぶ。設計書 §26 J）。
+  const npcSmith = s.id !== g.homeSid && g.npcs.some((n) => n.sid === s.id && !n.gone && !n.dead);
   // 柵の線にかかる畑の代わりは、取り払う前に外へ作っておく。
   if (evicted && farms < Math.max(1, Math.ceil(alive / 3))) wants.push('farm');
   if (houses < alive) wants.push('house');
@@ -586,6 +671,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (houses < alive + 2 && s.stock.food > alive * 3) wants.push('house');
   if (braziers < 2) wants.push('brazier');
   if (!store && alive >= 5) wants.push('storehouse');
+  if (npcSmith && store && alive >= 6 && !smithyOf(g, s)) wants.push('smithy');
   // 鉄掘りの野営地は鍛冶場を早く建てる。石造りの砦村は石壁を急ぐ。
   if (s.kind === 'ironcamp' && alive >= 4 && !smithyOf(g, s)) wants.push('smithy');
   if (s.kind === 'stonefort' && ring && nextRingIndex(g, s, true) != null) wants.push('stonewall');
@@ -596,20 +682,49 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (braziers < [2, 3, 5][lvNow] && ring) wants.push('brazier');
   if (store && ring && nextRingIndex(g, s, true) != null) wants.push('stonewall');
   if (ringComplete(g, s, true) && towers < [1, 3, 4][lvNow]) wants.push('watchtower');
+  if (npcSmith) wants.push('smithyup');
   // 墓地が埋まりかけたら広げる（設計書 §19）。
   const plots = own.filter((b) => b.type === 'graveplot');
   const graves = plots.reduce((n, b) => n + (b.graves?.length ?? 0), 0);
   if (plots.length && graves >= plots.length * 6 - 1 && plots.length < 4) wants.splice(Math.min(2, wants.length), 0, 'graveplot');
   const day = g.clock.day;
+  // 覚えはその日の分だけ（日が変わったら捨てる。鍵が版で変わるので、残すと際限なく増える）。
+  if (g.planFailDay !== day) { g.planFail.clear(); g.planFailDay = day; }
+  // 建物の番号は建つたびに増えるので、一つ壊れて一つ建った（数が同じ）時も、一番大きい番号が変わる。
+  let lastId = -1, done = 0;
+  for (const b of own) { if (b.id > lastId) lastId = b.id; if (b.progress >= 1) done++; }
+  const ownState = `${own.length}:${lastId}:${done}:${ringLv(s)}:${s.ringGrow ?? -1}`;
+  let siteState: string | null = null;
+  const siteFarmState = () => {
+    if (siteState != null) return siteState;
+    let farms = 0, farmId = -1;
+    for (const b of g.buildings) if (b.type === 'farm') { farms++; if (b.id > farmId) farmId = b.id; }
+    return (siteState = `${farms}:${farmId}:${g.world.sites.filter((o) => o.purified).map((o) => o.id).join(',')}:${g.settlements.length}:${g.settlements.filter((o) => o.fallen).length}`);
+  };
   for (const t of wants) {
     // 置き場所が見つからなかった物は、その日はもう探さない（重さ対策。§26 で一生が長くなったため）。
-    const key = `${s.id}:${t}:${g.world.navVersion}`;
+    // 自分の集落が変わった時（建物が建った・無くなった・建ち上がった、柵の輪が広がった）だけ、同じ日でも探し直す。
+    // 木や地形の変わりでは探し直さず、次の日を待つ（世界のどこかで木が切られるたびに探し直すと、同じ失敗を何度も繰り返す）。
+    // 浄化した場所の畑は、ほかの集落の畑と、場所に住み直した集落も見るので、それらが変わった時も探し直す。
+    const key = `${s.id}:${t}:${ownState}${t === 'sitefarm' ? `:${siteFarmState()}` : ''}`;
     if (g.planFail.get(key) === day) continue;
     if (t === 'sitefarm') {
       const b = planSiteFarm(g, s);
       if (b) return b;
       g.planFail.set(key, day);
       continue;
+    }
+    if (t === 'smithyup') {
+      // 石と鉄がそろえば、鍛冶場を一段増築する（鉄が足りなければ、騎士が廃村へ取りに行く。npc.ts の ironWanted）。
+      const sm = smithyOf(g, s);
+      const to = (sm?.tier ?? 1) + 1;
+      const cost = SMITHY_UPGRADE[to];
+      // 騎士の次の武具に上の段が要る時だけ（要らない増築で鉄や石を使わない）。
+      if (!sm || sm.progress < 1 || sm.broken || sm.upgrade || !cost || !knightsNeedTier(g, s) || !(Object.keys(cost) as (keyof Stock)[]).every((k) => s.stock[k] >= (cost[k] ?? 0))) continue;
+      // 始めた時に払う（払う前に鉄を武具に使われて、払えない増築が残り、ほかを何も建てなくなるのを防ぐ）。
+      for (const k of Object.keys(cost) as (keyof Stock)[]) s.stock[k] -= cost[k] ?? 0;
+      sm.upgrade = { to, progress: 0, supplied: true };
+      return sm;
     }
     if (!canAfford(g, s, t)) continue;
     if (priorityBlocker(g, s, t)) continue;

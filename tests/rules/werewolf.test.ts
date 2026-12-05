@@ -74,6 +74,20 @@ describe('人狼：呪い', () => {
     expect(r.record.length).toBe(before);
   });
 
+  test('主人公が呪われた瞬間だけ、傷が疼く演出とできごとの一行が出る。住民には出さない', () => {
+    const g = newGame();
+    for (const r of g.residents) r.curseDay = undefined;
+    const r = adultOf(g, g.home)!;
+    const fx0 = g.fx.length, log0 = g.log.length;
+    expect(Werewolf.curse(g, r)).toBe(true);
+    expect(g.fx.slice(fx0).some((f) => f.kind === 'heat')).toBe(false);
+    expect(g.log.length).toBe(log0);
+    const hero = g.resident(g.heroRid)!;
+    expect(Werewolf.curse(g, hero)).toBe(true);
+    expect(g.fx.slice(fx0).some((f) => f.kind === 'heat')).toBe(true);
+    expect(g.log.slice(log0).some((e) => e.text.includes('妙に熱を持っている'))).toBe(true);
+  });
+
   test('世界に同時にいる呪われた者は 2 人まで', () => {
     const g = newGame();
     const people = addAdults(g, g.home, 4);

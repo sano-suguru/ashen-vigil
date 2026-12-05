@@ -1042,7 +1042,7 @@ export class UI {
         note: '（初めての場面で教わる）',
         action: () => { this.tipsOn = !this.tipsOn; this.onTips?.(this.tipsOn); this.settings(g); },
       },
-      { label: 'クレジット', note: '（音楽の録音と文字）', action: () => this.credits(g) },
+      { label: 'クレジット', note: '（録音と文字）', action: () => this.credits(g) },
       {
         label: '新しい世界を始める',
         action: () => this.dialog('新しい世界', ['いまの世界は失われる。集落も、住民も、年代記も。', '本当に始めるか。'], [
@@ -1065,6 +1065,9 @@ export class UI {
       ['音楽の録音', [
         ['Versilian Studios Chamber Library', 'CC0', 'ハープ・リコーダー・オルガン'],
         ['VSCO 2 Community Edition', 'CC0', 'チェロ・ヴィオラ'],
+      ]],
+      ['環境音の録音', [
+        ['Rain (loopable)', 'CC0', '雨・Ylmir'],
       ]],
       ['文字', [
         ['JFドット東雲明朝14', 'パブリックドメイン', '東雲ビットマップフォント・自家製フォント工房'],

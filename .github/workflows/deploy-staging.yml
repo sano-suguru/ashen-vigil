@@ -1,0 +1,54 @@
+# main に入った変更を、Cloudflare Workers のステージング（lychgate-staging）に公開する。
+# 招待リンク（?key=合言葉）を開いた人にだけ見せる（worker/index.ts）。合言葉は Cloudflare に secret STAGING_KEY として置く。
+# 要る Secrets：CLOUDFLARE_API_TOKEN（Workers の編集権限）・CLOUDFLARE_ACCOUNT_ID。
+name: Deploy staging
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-staging
+  # 公開の途中で打ち切らず、順番を待たせる。
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      # Secrets が両方ともまだない間は、何もせず成功で終える（Cloudflare の設定を済ませるまで × を付けない）。
+      # 片方だけの時は入れ忘れか打ち間違いなので、失敗にして気づかせる。
+      - id: secrets
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          elif [ -z "$CLOUDFLARE_API_TOKEN" ] && [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "::notice::CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID がまだ Secrets にないので、公開を飛ばす。"
+          else
+            echo "::error::CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID の片方しか Secrets にない。入れ忘れか名前の打ち間違い。"
+            exit 1
+          fi
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: actions/checkout@v7
+      - if: steps.secrets.outputs.ready == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - if: steps.secrets.outputs.ready == 'true'
+        run: npm ci
+      - if: steps.secrets.outputs.ready == 'true'
+        run: npm run build
+      # wrangler は package.json の版を使う（手元・クラウド・ここで同じ版）。
+      - if: steps.secrets.outputs.ready == 'true'
+        run: npx wrangler deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -10,7 +10,9 @@ import type { Corpse, Resident, Settlement, Building, Site, DeedHero } from './t
 import { dist } from '../core/math';
 import { BUILD_DEFS, GRAVE_SLOTS, isStanding } from './buildings';
 import { RING_R, RAID_RANGE } from './constants';
-import { REGROW_DAYS, SCORCH_REACH, RAGGED_OUT, BLIGHT_REACH, SAFE_OUT } from '../world/world';
+import { REGROW_DAYS as REGROW_DAYS_, SCORCH_REACH as SCORCH_REACH_, RAGGED_OUT as RAGGED_OUT_, BLIGHT_REACH as BLIGHT_REACH_, SAFE_OUT as SAFE_OUT_ } from '../world/world';
+// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+const REGROW_DAYS = REGROW_DAYS_, SCORCH_REACH = SCORCH_REACH_, RAGGED_OUT = RAGGED_OUT_, BLIGHT_REACH = BLIGHT_REACH_, SAFE_OUT = SAFE_OUT_;
 import { JOB_NAMES, personLabel } from './lines';
 import { seasonOf } from './time';
 import * as Village from './village';

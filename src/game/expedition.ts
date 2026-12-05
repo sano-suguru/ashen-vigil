@@ -16,7 +16,9 @@ import { dist } from '../core/math';
 import { FIELD_R } from './constants';
 import { isStanding } from './buildings';
 import { inRing } from './settlement';
-import { N_FREE, IRON_PER_PILE } from '../world/world';
+import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
+// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
 import { variantFor, applyVariant, hasTree, spawnTree } from './undead';
 import * as Miasma from './miasma';
 import { skill, practice } from './skills';
@@ -132,6 +134,25 @@ export const SMITHY_UPGRADE_WORK = 50;
 /** 立っている鍛冶場（なければ undefined）。 */
 export function smithy(g: Game, s: Settlement): Building | undefined {
   return g.bOf(s).find((b) => b.type === 'smithy' && b.progress >= 1);
+}
+
+/**
+ * 集落の騎士の次の武具に、鍛冶場の上の段が要るか：今の段で打てる物がなく、上の段なら打てる物がある（設計書 §26 J）。
+ * NPC の集落が鍛冶場を増築するか（village の smithyup）と、その鉄を騎士が取りに行くか（npc の ironWanted）で同じ決め方を使う。
+ */
+export function knightsNeedTier(g: Game, s: Settlement): boolean {
+  const tier = smithy(g, s)?.tier ?? 1;
+  let better = false;
+  for (const n of g.npcs) {
+    if (n.gone || n.sid !== s.id) continue;
+    for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
+      const def = GEAR[slot][n.gear[slot] + 1];
+      if (!def) continue;
+      if (def.tier <= tier) return false;
+      better = true;
+    }
+  }
+  return better && tier < 3;
 }
 
 export function smithyTier(g: Game, s: Settlement): number {

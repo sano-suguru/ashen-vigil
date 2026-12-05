@@ -886,4 +886,10 @@ export interface NpcKnight {
   escort?: number;
   /** 最後に祭壇に挑んだ日。 */
   assaultDay?: number;
+  /** 鎮まった廃村へ鉄を取りに行っている（§26 I）。phase：0 行く・1 掘る・2 戻る。got は担いでいる鉄。 */
+  haul?: { site: number; phase: 0 | 1 | 2; t: number; got: number };
+  /** 最後に鉄を取りに出た日（一日一度）。 */
+  ironDay?: number;
+  /** 付き添っている旅人の住民 ID（§26 I）。 */
+  guardRid?: number;
 }
