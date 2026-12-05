@@ -195,10 +195,12 @@ describe('感染した家族を匿うか（§26 K2）', () => {
 });
 
 describe('匿われた感染者から移らない人（§26 K2・§40）', () => {
-  test('夜を聖堂で明かす司祭と、昨夜の夜番には移らない。同じ家で眠った人には移る', () => {
+  /** 主人公の集落の、主人公の家でない家に、匿われた感染者を一人。 */
+  function hiddenSick() {
     const g = commoner();
     const hero = Hero.heroOf(g)!;
     const s = g.settlement(hero.sid)!;
+    expect(g.detailed.has(s.id)).toBe(true);
     expect(chapelOf(g, s)).toBeDefined();
     const sick = g.makeResident(s.id, 'f', 40, 'farmer', 'born', s.x, s.y);
     const other = g.buildings.find((b) => b.sid === s.id && b.type === 'house' && b.id !== hero.homeId)!;
@@ -206,13 +208,10 @@ describe('匿われた感染者から移らない人（§26 K2・§40）', () =>
     for (const o of g.residents) if (o !== sick && o.homeId === other.id) o.homeId = -1;
     Funeral.infect(g, sick);
     sick.hidden = true;
-    const priest = g.makeResident(s.id, 'm', 30, 'priest', 'born', s.x, s.y);
-    const watcher = g.makeResident(s.id, 'm', 30, 'carpenter', 'born', s.x, s.y);
-    priest.homeId = watcher.homeId = other.id;
-    const dawns = (n: number, until: () => boolean): boolean => {
+    /** 夜明けを n 回。each は毎晩の手当て、until が真になれば止めて true。 */
+    const dawns = (n: number, each: () => void, until: () => boolean): boolean => {
       for (let d = 0; d < n; d++) {
-        // 毎晩、夜番に立った（夜明けで日付が進むので、昨夜の夜番になる）。
-        g.watchServed.set(watcher.id, { n: d + 1, last: g.clock.day });
+        each();
         g.clock.day++;
         Events.onDawn(g);
         sick.infectedDay = g.clock.day;
@@ -220,35 +219,53 @@ describe('匿われた感染者から移らない人（§26 K2・§40）', () =>
       }
       return false;
     };
-    expect(dawns(60, () => priest.infectedDay != null || watcher.infectedDay != null)).toBe(false);
+    return { g, s, sick, other, dawns };
+  }
+
+  test('夜を聖堂で明かした司祭と、持ち場にいた昨夜の夜番には移らない。同じ家で眠った人には移る', () => {
+    const { g, s, other, dawns } = hiddenSick();
+    const ch = chapelOf(g, s)!;
+    const priest = g.makeResident(s.id, 'm', 30, 'priest', 'born', s.x, s.y);
+    const watcher = g.makeResident(s.id, 'm', 30, 'carpenter', 'born', s.x, s.y);
+    priest.homeId = watcher.homeId = other.id;
+    priest.inside = ch.id;
+    watcher.inside = null;
+    // 毎晩、夜番に立った（夜明けで日付が進むので、昨夜の夜番になる）。
+    const night = () => g.watchServed.set(watcher.id, { n: 1, last: g.clock.day });
+    expect(dawns(60, night, () => priest.infectedDay != null || watcher.infectedDay != null)).toBe(false);
     // 同じ家で眠った人には、いずれ移る（確かめが空回りしていない）。
     const mate = g.makeResident(s.id, 'f', 30, 'farmer', 'born', s.x, s.y);
     mate.homeId = other.id;
-    expect(dawns(60, () => mate.infectedDay != null)).toBe(true);
+    expect(dawns(60, night, () => mate.infectedDay != null)).toBe(true);
     expect(priest.infectedDay ?? watcher.infectedDay).toBeUndefined();
   });
 
-  test('聖堂の立っていない集落の司祭は、家で眠るので移ることがある', () => {
-    const g = commoner();
-    const hero = Hero.heroOf(g)!;
-    const s = g.settlement(hero.sid)!;
-    const sick = g.makeResident(s.id, 'f', 40, 'farmer', 'born', s.x, s.y);
-    const other = g.buildings.find((b) => b.sid === s.id && b.type === 'house' && b.id !== hero.homeId)!;
-    sick.homeId = other.id;
-    for (const o of g.residents) if (o !== sick && o.homeId === other.id) o.homeId = -1;
-    Funeral.infect(g, sick);
-    sick.hidden = true;
+  test('傷を負って家へ退いた夜番には移る', () => {
+    const { g, s, other, dawns } = hiddenSick();
+    const watcher = g.makeResident(s.id, 'm', 30, 'carpenter', 'born', s.x, s.y);
+    watcher.homeId = other.id;
+    watcher.inside = other.id;
+    expect(dawns(60, () => g.watchServed.set(watcher.id, { n: 1, last: g.clock.day }), () => watcher.infectedDay != null)).toBe(true);
+  });
+
+  test('聖堂が壊れて家に籠もった司祭には移る', () => {
+    const { g, s, other, dawns } = hiddenSick();
+    chapelOf(g, s)!.broken = true;
     const priest = g.makeResident(s.id, 'm', 30, 'priest', 'born', s.x, s.y);
     priest.homeId = other.id;
-    chapelOf(g, s)!.broken = true;
-    let caught = false;
-    for (let d = 0; d < 60 && !caught; d++) {
-      g.clock.day++;
-      Events.onDawn(g);
-      sick.infectedDay = g.clock.day;
-      caught = priest.infectedDay != null;
-    }
-    expect(caught).toBe(true);
+    priest.inside = other.id;
+    expect(dawns(60, () => {}, () => priest.infectedDay != null)).toBe(true);
+  });
+
+  test('数字で進める集落：聖堂の立っている集落の司祭には移らず、夜番に選ばれた人は家で眠ったので移る', () => {
+    const { g, s, other, dawns } = hiddenSick();
+    const priest = g.makeResident(s.id, 'm', 30, 'priest', 'born', s.x, s.y);
+    const watcher = g.makeResident(s.id, 'm', 30, 'carpenter', 'born', s.x, s.y);
+    priest.homeId = watcher.homeId = other.id;
+    // 夕方に夜番を選んだ後、主人公が離れて数字で進める集落になった。
+    g.detailed.delete(s.id);
+    expect(dawns(60, () => g.watchServed.set(watcher.id, { n: 1, last: g.clock.day }), () => watcher.infectedDay != null)).toBe(true);
+    expect(priest.infectedDay).toBeUndefined();
   });
 });
 
