@@ -12,7 +12,7 @@ import { chapelOf } from './settlement';
 import { damageUndead, strikeArmor } from './undead';
 import { altarUp } from './miasma';
 import * as Miasma from './miasma';
-import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME } from './expedition';
+import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE } from './expedition';
 import type { Resident, GearSlot, Gear } from './types';
 import { Rng } from '../core/rng';
 import { RAID_RANGE, DETAIL_FAR } from './constants';
@@ -601,22 +601,27 @@ export function armKnights(g: Game): void {
 }
 
 /**
- * 集落の鍛冶場で騎士の次の武具を打つのに、あとどれだけ鉄が要るか（要らなければ 0）。
+ * 集落の鍛冶場で騎士の次の武具を打つ（今の段で打てなければ、鍛冶場を増築する）のに、あとどれだけ鉄が要るか（要らなければ 0）。
  * 騎士の武具は主人公の集落では打たない（armKnights）ので、主人公の集落は 0。鍛冶場と鍛冶屋がなくても 0。
  */
 export function ironWanted(g: Game, s: Settlement): number {
   if (s.fallen || s.id === g.homeSid || !smithy(g, s) || !hasBlacksmith(g, s)) return 0;
-  const tier = smithy(g, s)?.tier ?? 1;
-  let need = Infinity;
+  const sm = smithy(g, s)!;
+  const tier = sm.tier ?? 1;
+  let need = Infinity, better = false;
   for (const n of g.npcs) {
     if (n.gone || n.sid !== s.id) continue;
     for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
       const level = n.gear[slot] + 1;
       const def = GEAR[slot][level];
-      if (!def || def.tier > tier) continue;
+      if (!def) continue;
+      better = true;
+      if (def.tier > tier) continue;
       need = Math.min(need, forgeIron(s, slot, level) + 6 - s.stock.iron);
     }
   }
+  // 今の段で打てる物がなく、上の段なら打てる物がある：増築に要る鉄（village の smithyup）。
+  if (need === Infinity && better && tier < 3 && !sm.upgrade) need = (SMITHY_UPGRADE[tier + 1]?.iron ?? 0) - s.stock.iron;
   return need === Infinity ? 0 : Math.max(0, need);
 }
 

@@ -7,6 +7,7 @@ import * as Records from '../../src/game/records';
 import * as Ex from '../../src/game/expedition';
 import * as Residents from '../../src/game/residents';
 import { findSpot } from '../../src/game/village';
+import * as Village from '../../src/game/village';
 import * as Oath from '../../src/game/oath';
 import * as Life from '../../src/game/life';
 import * as Travel from '../../src/game/travel';
@@ -299,6 +300,45 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     expect(carried).toBe(true);
     expect(s.stock.iron).toBeGreaterThan(0);
     expect(ironAt(g, ruin.id)).toBeLessThan(before);
+  });
+});
+
+describe('騎士のいる NPC の集落は、鍛冶場を自分で建てて育てる（§26 J）', () => {
+  test('倉があって人が足りれば鍛冶場を建てる。主人公の集落では自分からは建てない', () => {
+    const g = newGame();
+    const { s } = village(g);
+    for (const b of g.bOf(s).filter((o) => o.type === 'smithy')) g.removeBuilding(b);
+    if (!g.bOf(s).some((b) => b.type === 'storehouse')) { const p = findSpot(g, s, 'storehouse')!; g.addBuilding(s, 'storehouse', p.x, p.y, 0, true).progress = 1; }
+    if (g.rOf(s).length < 6) addAdults(g, s, 6 - g.rOf(s).length);
+    s.stock.wood = 400; s.stock.stone = 400; s.stock.food = 400;
+    let planned = false;
+    for (let i = 0; i < 30 && !planned; i++) {
+      const b = Village.chooseConstruction(g, s);
+      if (!b) break;
+      if (b.type === 'smithy') planned = true; else b.progress = 1; // ほかの物は建ったことにして次へ
+    }
+    expect(planned).toBe(true);
+  });
+
+  test('石と鉄がそろえば鍛冶場を増築する。鉄が足りなければ、騎士が取りに行く鉄に数える', () => {
+    const g = newGame();
+    const { s } = village(g);
+    const p = findSpot(g, s, 'smithy')!;
+    const sm = g.bOf(s).find((b) => b.type === 'smithy') ?? g.addBuilding(s, 'smithy', p.x, p.y, 0, true);
+    sm.progress = 1; sm.tier = 1; sm.upgrade = undefined;
+    if (!g.rOf(s).some((r) => r.job === 'blacksmith' && r.age >= 15)) addAdults(g, s, 1)[0].job = 'blacksmith';
+    // 一段目では騎士の次の武具は打てない：増築に要る鉄が足りなければ、それを取りに行く鉄に数える。
+    s.stock.stone = 400; s.stock.iron = 0;
+    expect(Npc.ironWanted(g, s)).toBeGreaterThan(0);
+    // 鉄もそろえば、増築を始める。
+    s.stock.iron = 50; s.stock.wood = 400; s.stock.food = 400;
+    let up = false;
+    for (let i = 0; i < 40 && !up; i++) {
+      const b = Village.chooseConstruction(g, s);
+      if (!b) break;
+      if (b === sm && sm.upgrade) up = true; else b.progress = 1;
+    }
+    expect(up).toBe(true);
   });
 });
 
