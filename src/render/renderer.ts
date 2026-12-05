@@ -573,6 +573,16 @@ export class Renderer {
       const s = cam.toScreen(k.x, k.y, 24); // 胸の高さに掲げた松明の炎
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 6, '255,190,110', 0.75 * dk);
     }
+    // 呪われた傷の熱（§28）：火の粉と同じく、点の芯と淡い光の輪で光らせる。昼も見えるよう、暗さによらない。
+    for (const f of g.fx) {
+      if (f.kind !== 'heat') continue;
+      for (const sp of this.heatSpecks(f)) {
+        const cx = (sp.x + sp.w / 2) * sc, cy = (sp.y + sp.h / 2) * sc;
+        if (this.fx !== 'low') blob(cx, cy, cam.zoom * sc * 2.4, '255,96,56', 0.35 * sp.a);
+        e.fillStyle = `rgba(255,${80 + sp.g},50,${0.8 * sp.a})`;
+        e.fillRect(sp.x * sc, sp.y * sc, sp.w * sc, sp.h * sc);
+      }
+    }
     for (const st of g.world.sites) {
       if (!altarUp(g, st)) continue;
       const s = cam.toScreen(st.altarX, st.altarY, 10);
@@ -580,6 +590,27 @@ export class Renderer {
       blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3), '150,190,90', (0.4 + 0.45 * pulse) * Math.max(0.5, dk));
     }
     e.globalCompositeOperation = 'source-over';
+  }
+
+  /**
+   * 呪われた傷の熱の点（設計書 §28）。人物の絵の画素にそろえるため、熱が出た所（主人公の足元）の画面の位置を基準に、
+   * 寄せ具合ひとつ分の升目へ点を置く。場面の色の点と、光る物の層の光で同じ点を使う。
+   */
+  private heatSpecks(f: { x: number; y: number; z: number; t: number; life: number }): { x: number; y: number; w: number; h: number; r: number; g: number; a: number }[] {
+    const cam = this.cam, k = cam.zoom, out: { x: number; y: number; w: number; h: number; r: number; g: number; a: number }[] = [];
+    const base = cam.toScreen(f.x, f.y, 0), rx = Math.round(base.x), ry = Math.round(base.y);
+    const snap = (v: number, ref: number) => ref + Math.round((v - ref) / k) * k;
+    for (let i = 0; i < 9; i++) {
+      const h1 = fxHash(f, i), h2 = fxHash(f, i + 9);
+      const t = f.t - h1 * 0.6;
+      if (t < 0) continue;
+      const a = Math.min(1, t * 4, (f.life - f.t) / 0.6);
+      if (a <= 0) continue;
+      const q = cam.toScreen(f.x + (h2 - 0.5) * 8 + Math.sin(t * 7 + i) * 2, f.y, f.z + t * 14);
+      const x0 = Math.round(snap(q.x, rx)), y0 = Math.round(snap(q.y, ry));
+      out.push({ x: x0, y: y0, w: Math.round(snap(q.x, rx) + k) - x0, h: Math.round(snap(q.y, ry) + k) - y0, r: 150 + Math.round(h2 * 40), g: 36 + Math.round(h1 * 20), a });
+    }
+    return out;
   }
 
   /** 特別な場所の目印の、煙の出る所（世界の位置と高さ）。模型の灯りの位置を、目印の大きさと向きで世界に写す。 */
@@ -1933,20 +1964,13 @@ export class Renderer {
           ctx.stroke();
           break;
         }
-        case 'heat': {
-          // 呪われた傷の熱：赤黒い粒が、揺らぎながらゆっくり立ちのぼって消える（感染の緑・手当ての金とは別の色）。
-          for (let i = 0; i < 9; i++) {
-            const h1 = fxHash(f, i), h2 = fxHash(f, i + 9);
-            const t = f.t - h1 * 0.6;
-            if (t < 0) continue;
-            const a = Math.min(1, t * 4, (f.life - f.t) / 0.6);
-            if (a <= 0) continue;
-            const q = cam.toScreen(f.x + (h2 - 0.5) * 8 + Math.sin(t * 7 + i) * 2, f.y, f.z + t * 14);
-            ctx.fillStyle = `rgba(${150 + Math.round(h2 * 40)},${36 + Math.round(h1 * 20)},28,${0.85 * a})`;
-            ctx.fillRect(Math.round(q.x), Math.round(q.y), z, z);
+        case 'heat':
+          // 呪われた傷の熱：赤黒い点が揺らぎながら立ちのぼる（感染の緑・手当ての金とは別の色）。光は drawGlows が重ねる。
+          for (const sp of this.heatSpecks(f)) {
+            ctx.fillStyle = `rgba(${sp.r},${sp.g},28,${0.9 * sp.a})`;
+            ctx.fillRect(sp.x, sp.y, sp.w, sp.h);
           }
           break;
-        }
         case 'wind':
           // 冷たい風は、風に運ばれる粒と煙のなびきで見せる（stepMotes）。風そのものは描かない。
           break;
