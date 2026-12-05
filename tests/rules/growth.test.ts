@@ -8,9 +8,10 @@ import * as Residents from '../../src/game/residents';
 import { buildModel, snowCover, treeVariant } from '../../src/art/models';
 import { RING_R } from '../../src/game/constants';
 import * as Life from '../../src/game/life';
-import { newGame, reload } from '../helpers/game';
+import { newGame, reload, run, toDay } from '../helpers/game';
 import { seasonOf } from '../../src/game/time';
 import type { Game } from '../../src/game/game';
+import type { Resident } from '../../src/game/types';
 
 /** 集落から遠い、育ちきった木を一本。 */
 function farTree(g: Game): number {
@@ -201,6 +202,34 @@ describe('数字で進める集落も、採った木材の分だけ木を切る'
     expect(g.world.props[before[2]].kind).toBe('tree');
     // 切れる分を溜めすぎない。
     expect(s.woodCut).toBeLessThanOrEqual(Growth.WOOD_PER_TREE);
+  });
+
+  test('住民が切っている最中の木を数字で進める集落が切り株にしたら、住民は切るのをやめる（切り株から木材を得ない）', () => {
+    const g = newGame();
+    toDay(g);
+    const a = g.settlements.find((o) => !o.fallen && !g.detailed.has(o.id))!;
+    const i = g.world.props
+      .map((p, k) => ({ p, k, d: Math.hypot(p.x - a.x, p.y - a.y) }))
+      .filter((o) => o.p.kind === 'tree' && o.p.amount > 0 && !o.p.hidden && o.d < RING_R + 320)
+      .sort((x, y) => x.d - y.d)[0].k;
+    const p = g.world.props[i];
+    // 一人ずつ動かしている集落の住民が、その木を切っている。
+    const r = g.rOf(g.home).find((o) => o.age >= 18 && o.id !== g.heroRid && o.job !== 'priest')!;
+    r.inside = null;
+    r.carrying = null;
+    r.task = { kind: 'chop', phase: 1, t: 0, targetId: i, x: p.x, y: p.y + 6 };
+    r.x = p.x; r.y = p.y + 7;
+    run(g, 1);
+    expect(r.task?.kind).toBe('chop');
+    // 夜明けに、数字の集落がその木を切り株にする。
+    a.woodCut = Growth.WOOD_PER_TREE;
+    Growth.onDawn(g);
+    expect(p.kind).toBe('stump');
+    run(g, 1);
+    expect(r.task?.kind === 'chop' && r.task.targetId === i).toBe(false);
+    expect((r.carrying as Resident['carrying'])?.res).not.toBe('wood');
+    run(g, 8);
+    expect(p.amount).toBe(0);
   });
 
   test('主人公の近くで一人ずつ動かしている集落では切らない（住民が実際に切る）', () => {
