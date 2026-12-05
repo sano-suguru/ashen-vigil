@@ -18,7 +18,7 @@ import { KIND_NAMES } from '../world/names';
 import { BIOME_NAMES } from '../world/terrain';
 import { RELICS, type RelicId } from '../world/specials';
 import { GEAR, SLOT_NAMES, gearName, relicName, equipRelic } from '../game/expedition';
-import { buildGround, drawMinimap, drawFullMap, type Ground } from './map';
+import { buildGround, drawMinimap, drawFullMap, prepareAtlas, type Ground } from './map';
 import * as Funeral from '../game/funeral';
 import * as Records from '../game/records';
 import * as Miasma from '../game/miasma';
@@ -140,6 +140,8 @@ export class UI {
   private logBox: HTMLElement;
   private mini: HTMLCanvasElement;
   private miniBase: Ground | null = null;
+  /** カメラの向き（ラジアン。main.ts が毎コマ渡す）。ミニマップに画面の上の向きを出すのに使う。 */
+  camAngle = 0;
   private modal: HTMLElement;
   private bannerEl: HTMLElement;
   private toastEl: HTMLElement;
@@ -431,8 +433,15 @@ export class UI {
   // ---- ミニマップ（主人公のまわりの、踏み入れた所だけ。§42） ----
 
   private drawMinimap(g: Game): void {
-    if (!this.miniBase) this.miniBase = buildGround(g);
-    drawMinimap(this.mini.getContext('2d')!, g, this.miniBase, this.tracked);
+    if (!this.miniBase) {
+      const base = (this.miniBase = buildGround(g));
+      // 手帳の地図のドット絵は、ゲームの空いている時に先に作っておく（開いた時に引っかからないように）。
+      const later = (globalThis as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+      const make = () => { if (this.miniBase === base) prepareAtlas(g, base); };
+      if (later) later(make, { timeout: 3000 });
+      else setTimeout(make, 1000);
+    }
+    drawMinimap(this.mini.getContext('2d')!, g, this.miniBase, this.tracked, this.camAngle);
   }
 
   // ---- 窓 ----
@@ -1033,7 +1042,7 @@ export class UI {
         note: '（初めての場面で教わる）',
         action: () => { this.tipsOn = !this.tipsOn; this.onTips?.(this.tipsOn); this.settings(g); },
       },
-      { label: 'クレジット', note: '（音楽の録音と文字）', action: () => this.credits(g) },
+      { label: 'クレジット', note: '（録音と文字）', action: () => this.credits(g) },
       {
         label: '新しい世界を始める',
         action: () => this.dialog('新しい世界', ['いまの世界は失われる。集落も、住民も、年代記も。', '本当に始めるか。'], [
@@ -1056,6 +1065,9 @@ export class UI {
       ['音楽の録音', [
         ['Versilian Studios Chamber Library', 'CC0', 'ハープ・リコーダー・オルガン'],
         ['VSCO 2 Community Edition', 'CC0', 'チェロ・ヴィオラ'],
+      ]],
+      ['環境音の録音', [
+        ['Rain (loopable)', 'CC0', '雨・Ylmir'],
       ]],
       ['文字', [
         ['JFドット東雲明朝14', 'パブリックドメイン', '東雲ビットマップフォント・自家製フォント工房'],

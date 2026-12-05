@@ -8,15 +8,9 @@
 // 窓の縁は点描の霧で下地へ溶かす。窓ははじめ世界の真ん中にあり、最後に主人公が始まる所へ寄る。窓は世界の外へは出ないので、
 // 世界の端は霧に隠れたまま見えない。場所は 32 単位の粗い升目でしか描かず、細かな場所は覚えられない。
 import type { World } from '../world/world';
-import { G_ROAD } from '../world/world';
-import { B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, B_FARM } from '../world/terrain';
-import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
-import { hash2 } from '../core/rng';
+import { Atlas, PX, D, FW, FH, type RGB } from './atlas';
 
-/** 地図の升目の広さ（ワールドの単位）と、升目一つを描くドットの数（3×3）。 */
-const PX = 32, D = 3;
-/** 世界全体の升目の数と、見せる窓の升目の数。 */
-const FW = WORLD_W / PX, FH = WORLD_H / PX;
+/** 見せる窓の升目の数。 */
 const MW = 128, MH = 64;
 /** 点描の閾値（ミニマップの霧の縁と同じ 4×4。src/ui/map.ts）。 */
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
@@ -24,17 +18,7 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => 
 /** 拍の長さ（ms）。層と語りは、この間を空けて一つずつ現れる。 */
 export const BEAT = 230;
 
-type RGB = readonly [number, number, number];
-/** 土地の色（ミニマップの地面の色に寄せ、ドット絵として少し澄ませる）。 */
-const BIOME: Record<number, RGB> = {
-  [B_FARM]: [90, 90, 60], [B_FOREST]: [50, 64, 44], [B_SWAMP]: [56, 68, 60], [B_ASH]: [56, 51, 47], [B_HIGH]: [98, 94, 84], [B_BATTLE]: [94, 76, 58],
-};
-const BARE: RGB = [86, 80, 66];
-const WATER: RGB = [44, 66, 82];
-const WATER_HI: RGB = [92, 124, 140];
-const ROAD: RGB = [138, 120, 90];
 const RUIN: RGB = [160, 84, 58];
-const EMBER: RGB = [118, 64, 46];
 const LIGHT: RGB = [244, 206, 128];
 /** 起動の画面の下地（#0c0d0f）。 */
 const BG: RGB = [12, 13, 15];
@@ -43,17 +27,12 @@ const BG: RGB = [12, 13, 15];
 export type MapLayer = 'land' | 'rivers' | 'biomes' | 'settle' | 'history' | 'roads';
 export const LAYERS: readonly MapLayer[] = ['land', 'rivers', 'biomes', 'settle', 'history', 'roads'];
 
-const mul = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
-
 export class LoadMap {
   /** 窓の下で動く地図の板（地図の層と灯を載せる）。 */
   private pan: HTMLElement;
   private lamp: HTMLCanvasElement;
-  /** 地形の明るさ（高さと、北西からの光の陰影）。 */
-  private shade: Float32Array | null = null;
-  private water: Uint8Array | null = null;
-  private biome: Uint8Array | null = null;
-  private road: Uint8Array | null = null;
+  /** 土地の描き方（src/ui/atlas.ts）。最初の層を描く時に作る。 */
+  private atlas: Atlas | null = null;
 
   constructor(private host: HTMLElement) {
     this.pan = document.createElement('div');
@@ -106,15 +85,12 @@ export class LoadMap {
   /** 層を描き、`delay` ms 後に現れさせる。層は、それまでの物をすべて描き直した一枚として前の層の上に重ねる。 */
   layer(world: World, which: MapLayer, delay: number): void {
     const k = LAYERS.indexOf(which);
-    if (!this.shade) this.shade = this.makeShade(world);
-    if (k >= 1 && !this.water) this.water = this.sample((x, y) => { const r = world.riverAt(x, y); return r.d < r.w + 10 ? 1 : 0; });
-    if (k >= 2 && !this.biome) this.biome = this.sample((x, y) => world.biomeAt(x, y));
-    if (k >= 5 && !this.road) this.road = this.roads(world);
+    if (!this.atlas) this.atlas = new Atlas(world);
     const c = this.canvas('loading-map-base');
     const ctx = c.getContext('2d');
     if (!ctx) return;
     const img = ctx.createImageData(c.width, c.height);
-    this.paintGround(img, k >= 2, k >= 5);
+    this.atlas.paint(img, k >= 1, k >= 2, k >= 5);
     if (k >= 4) this.paintRuins(img, world);
     if (k >= 3) for (const s of world.starts) glow(img, Math.floor(s.x / PX) * D + 1, Math.floor(s.y / PX) * D + 1, 1);
     ctx.putImageData(img, 0, 0);
@@ -133,131 +109,6 @@ export class LoadMap {
     }
     this.host.style.setProperty('--sink-delay', `${Math.round(delay)}ms`);
     this.host.classList.add('sunk');
-  }
-
-  private sample(f: (x: number, y: number) => number): Uint8Array {
-    const a = new Uint8Array(FW * FH);
-    for (let y = 0; y < FH; y++)
-      for (let x = 0; x < FW; x++) a[x + y * FW] = f((x + 0.5) * PX, (y + 0.5) * PX);
-    return a;
-  }
-
-  private makeShade(world: World): Float32Array {
-    const h = new Float32Array(FW * FH);
-    for (let y = 0; y < FH; y++)
-      for (let x = 0; x < FW; x++) h[x + y * FW] = world.terrain.hAt((x + 0.5) * PX, (y + 0.5) * PX);
-    const s = new Float32Array(FW * FH);
-    for (let y = 0; y < FH; y++)
-      for (let x = 0; x < FW; x++) {
-        const i = x + y * FW;
-        const nw = h[Math.max(0, x - 1) + Math.max(0, y - 1) * FW];
-        // 高い所は明るく、北西に向いた坂は明るく、南東に向いた坂は暗く。
-        s[i] = 0.9 + h[i] * 0.55 + (h[i] - nw) * 9;
-      }
-    return s;
-  }
-
-  /** 道の通る升目（地図の升目に、道の格子が一つでもあれば）。 */
-  private roads(world: World): Uint8Array {
-    const a = new Uint8Array(FW * FH);
-    for (let gy = 0; gy < GRID_H; gy++)
-      for (let gx = 0; gx < GRID_W; gx++) {
-        if (world.ground[gx + gy * GRID_W] !== G_ROAD) continue;
-        a[Math.floor((gx * CELL) / PX) + Math.floor((gy * CELL) / PX) * FW] = 1;
-      }
-    return a;
-  }
-
-  /**
-   * 地面をドットで描く。明るさは高さと坂の向きで三段に分け、段の境はくっきり（等高線の地図のように。点描でならさない）。
-   * 土地の種類が分かってからは、記号を描く：森は木（梢・幹の影）、高地は山の記号、沼は水の筋、灰の荒野は燃え殻、古戦場は黒ずみ。
-   * 記号をどの土地に置くかは土地の種類が決め、升目の場所から決まる揺らぎは、木や山の間の空きと、少しのずれだけに使う（§15）。
-   */
-  private paintGround(img: ImageData, typed: boolean, roads: boolean): void {
-    const W = img.width, H = img.height, d = img.data;
-    const shade = this.shade!;
-    const put = (x: number, y: number, c: RGB) => {
-      if (x < 0 || y < 0 || x >= W || y >= H) return;
-      const i = (x + y * W) * 4;
-      d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
-    };
-    const level = (s: number) => (s < 0.97 ? 0.84 : s < 1.13 ? 1 : 1.14);
-    const biomeAt = (cx: number, cy: number) => (typed && this.biome && cx >= 0 && cy >= 0 && cx < FW && cy < FH ? this.biome[cx + cy * FW] : -1);
-    // 下地：升目ごとに一色（明るさ三段）。川は真ん中の列に、ところどころ光の筋。
-    for (let cy = 0; cy < FH; cy++)
-      for (let cx = 0; cx < FW; cx++) {
-        const i = cx + cy * FW, b = biomeAt(cx, cy);
-        const water = this.water?.[i] === 1;
-        const base = mul(b >= 0 ? BIOME[b] ?? BARE : BARE, level(shade[i]));
-        const h = hash2(cx, cy, 77);
-        for (let sy = 0; sy < D; sy++)
-          for (let sx = 0; sx < D; sx++) {
-            let c: RGB = base;
-            if (water) c = sx === 1 ? ((cy + (h > 0.5 ? 1 : 0)) % 3 === 0 ? WATER_HI : WATER) : mul(WATER, 0.78);
-            else if (b === B_SWAMP && sy === 1 && sx !== (h > 0.5 ? 0 : 2)) c = mul(WATER, 0.85);
-            else if (b === B_ASH && h > 0.6 && sx === Math.floor(h * 7) % 3 && sy === Math.floor(h * 13) % 3) c = EMBER;
-            else if (b === B_BATTLE && h > 0.65 && sx === 1 && sy === 1) c = [64, 46, 36];
-            put(cx * D + sx, cy * D + sy, c);
-          }
-      }
-    if (!typed) return this.paintRoads(put, roads);
-    // 記号：木と山。升目の格子からずらして置き、重なりは下（手前）の記号が上に来るよう、上の行から描く。
-    // 濃さは土地で決める（§15）：同じ土地に深く囲まれた所ほど密に、縁や川のそばは疎らに
-    // （道は後の層で現れるので、数えない。数えると道の層で木が並び替わって見える）。
-    const water = this.water;
-    const depth = (cx: number, cy: number, b: number) => {
-      let same = 0, open = false;
-      for (let dy = -1; dy <= 1; dy++)
-        for (let dx = -1; dx <= 1; dx++) {
-          if (!dx && !dy) continue;
-          const nx = cx + dx, ny = cy + dy;
-          if (nx < 0 || ny < 0 || nx >= FW || ny >= FH) continue;
-          const j = nx + ny * FW;
-          if (biomeAt(nx, ny) === b) same++;
-          if (water?.[j]) open = true;
-        }
-      return (same / 8) * (open ? 0.45 : 1);
-    };
-    for (let cy = 0; cy < FH; cy++)
-      for (let cx = 0; cx < FW; cx++) {
-        const b = biomeAt(cx, cy);
-        if (water?.[cx + cy * FW] || (b !== B_FOREST && b !== B_HIGH)) continue;
-        const deep = depth(cx, cy, b);
-        const h = hash2(cx, cy, 91), ox = cx * D + Math.floor(hash2(cx, cy, 92) * 3) - 1, oy = cy * D + Math.floor(hash2(cx, cy, 93) * 2) - 1;
-        const tone = level(shade[cx + cy * FW]);
-        if (b === B_FOREST && h < 0.12 + 0.72 * deep) {
-          // 木：丸い梢（上が明るい）と、幹の下の影。
-          const leaf = mul(BIOME[B_FOREST], tone * 1.3), lit = mul(BIOME[B_FOREST], tone * 1.65), dark = mul(BIOME[B_FOREST], 0.5);
-          put(ox + 1, oy, lit);
-          put(ox, oy + 1, leaf); put(ox + 1, oy + 1, lit); put(ox + 2, oy + 1, leaf);
-          put(ox, oy + 2, dark); put(ox + 1, oy + 2, leaf); put(ox + 2, oy + 2, dark);
-          put(ox + 1, oy + 3, dark);
-        } else if (b === B_HIGH && h < 0.06 + 0.4 * deep) {
-          // 山：北西の面は明るく、南東の面は暗い。
-          const lit = mul(BIOME[B_HIGH], tone * 1.4), dark = mul(BIOME[B_HIGH], 0.58);
-          put(ox + 2, oy, lit);
-          put(ox + 1, oy + 1, lit); put(ox + 3, oy + 1, dark);
-          put(ox, oy + 2, lit); put(ox + 4, oy + 2, dark);
-        }
-      }
-    this.paintRoads(put, roads);
-  }
-
-  /** 道：升目の真ん中に点、隣の道の升目へ点線でつなぐ（川の上には描かない）。 */
-  private paintRoads(put: (x: number, y: number, c: RGB) => void, on: boolean): void {
-    if (!on || !this.road) return;
-    const road = this.road;
-    for (let cy = 0; cy < FH; cy++)
-      for (let cx = 0; cx < FW; cx++) {
-        const i = cx + cy * FW;
-        if (!road[i] || this.water?.[i]) continue;
-        put(cx * D + 1, cy * D + 1, ROAD);
-        for (const [dx, dy] of [[1, 0], [0, 1], [1, 1], [-1, 1]]) {
-          const nx = cx + dx, ny = cy + dy;
-          if (nx < 0 || nx >= FW || ny >= FH || !road[nx + ny * FW] || this.water?.[nx + ny * FW]) continue;
-          put(cx * D + 1 + Math.trunc((dx * D) / 2), cy * D + 1 + Math.trunc((dy * D) / 2), mul(ROAD, 0.72));
-        }
-      }
   }
 
   /** 滅んだ町の跡：崩れた四角（四隅と、欠けた辺）。 */
