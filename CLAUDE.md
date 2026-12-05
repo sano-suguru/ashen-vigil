@@ -45,12 +45,8 @@ npm run test:all       # 型チェック＋多くの種（tests/seeds）・長�
 
 ## 見た目を変えた時
 
-描画・UI・文章など画面に出るものを変えたら、`shots:*` で前後のスクリーンショットを撮って確かめ、ユーザーに見せる（撮り方は `tools/README.md`）。
+画面に出るものを変えたら、`shots:*` で前後を撮ってユーザーに見せる。
 
 ## コミットと PR
 
-コミットメッセージと PR の本文に、Claude の署名（`Co-Authored-By: Claude …`・`Claude-Session: …`・`Generated with Claude Code` など）を付けない。
-
-### PR
-
-`.github/pull_request_template.md` の見出し（目的・変更・検証・懸念）に沿って書く。確かめていないことを、確かめたかのように書かない。`main` に入ると Cloudflare Workers のステージング（`lychgate-staging`。招待リンクを開いた人だけが入れる。`worker/index.ts`）に公開される。
+コミットと PR に Claude の署名を付けない。PR は `.github/pull_request_template.md` の見出し（目的・変更・検証・懸念）に沿って書く。確かめていないことを、確かめたかのように書かない。`main` に入ると Cloudflare Workers のステージング（`lychgate-staging`。招待リンクを開いた人だけが入れる。`worker/index.ts`）に公開される。
