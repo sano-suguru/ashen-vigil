@@ -18,14 +18,19 @@ import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
-// undead.ts とは互いに読み込み合うので、読み込んだ時にはまだ値がない。手元の値に写さず、そのまま使う。
-import { damageUndead, strikeArmor, strikeWith, crowedCorpse, lowCrows, CROW } from './undead';
+import { damageUndead, strikeArmor, strikeWith, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, CROW as CROW_ } from './undead';
 import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX } from './constants';
 // 毎コマ住民ごとに使うので、手元の値に写す（CLAUDE.md：テストで読み込んだ値の問い合わせが重くならないように）。
 const FIELD_R = FIELD_R_;
+// undead.ts とは互いに読み込み合い、読み込んだ時にはまだ値がないので、初めて使う時に手元へ写す。
+let crowedCorpseL: typeof crowedCorpse_ | undefined, lowCrowsL: typeof lowCrows_ | undefined, crowR = 0;
+const crowedCorpse: typeof crowedCorpse_ = (g, x, y, pad) => (crowedCorpseL ??= crowedCorpse_)(g, x, y, pad);
+const lowCrows: typeof lowCrows_ = (g, c) => (lowCrowsL ??= lowCrows_)(g, c);
+const crowRing = (): number => crowR || (crowR = CROW_.r);
 import { footprint as footprint_ } from './footprint';
 import { ringLv, ringR as ringR_, wallLv } from './ring';
 import * as Village from './village';
+import { lightAt } from './light';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
 import * as Funeral from './funeral';
 import { altarUp } from './miasma';
@@ -566,8 +571,9 @@ const CROW_SHOT = { stand: 110, notice: 600, dmg: 10 };
  */
 function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean {
   g.crowShot.delete(r.id);
-  // 逃げている間と、腹が減った時は射ない（食べに行く・逃げる方が先）。
-  if (r.age < 15 || r.inside != null || r.carrying || (home.arrows ?? 0) < 1 || r.task?.kind === 'flee' || r.task?.kind === 'eat' || r.satiety < 45) return false;
+  // 逃げている・食べに行く・亡骸を運ぶ・弔う間と、腹が減った時は射ない。夜の見張りの矢（Watch.ARROW_LOW）は残す。
+  const k = r.task?.kind;
+  if (r.age < 15 || r.inside != null || r.carrying || (home.arrows ?? 0) <= Watch.ARROW_LOW || k === 'flee' || k === 'eat' || k === 'haul' || k === 'rite' || r.satiety < 45) return false;
   let c: Corpse | null = null, cd = CROW_SHOT.notice;
   for (const o of g.corpses) {
     if (o.sid !== home.id || dist(o.x, o.y, home.x, home.y) > FIELD_R) continue;
@@ -604,7 +610,7 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
 }
 
 /** 鴉の輪に入る手前で気づく遠さと、避けて仕事をやめた後に様子を見る秒。 */
-const CROW_WARY = 14, CROW_WAIT = 6;
+const CROW_WARY = 14, CROW_WAIT = 10;
 /** 鴉を避けて仕事をやめた住民が、次の仕事を選ぶまで待つ時刻（保存しない）。 */
 const crowWait = new WeakMap<Resident, number>();
 
@@ -619,7 +625,8 @@ function avoidCrows(g: Game, r: Resident): void {
   const at = crowedCorpse(g, t.x, t.y, CROW_WARY);
   if (at && !ownsCorpse(r, at)) { r.task = null; r.moving = false; r.state = 'idle'; crowWait.set(r, nowOf(g) + CROW_WAIT); return; }
   const near = crowedCorpse(g, r.x, r.y, CROW_WARY);
-  if (near && !ownsCorpse(r, near)) fleeFrom(g, r, near);
+  // 逃げた後も、すぐには同じ仕事を選び直さない（道の途中に鴉がいれば、また引き返すことになる）。
+  if (near && !ownsCorpse(r, near)) { fleeFrom(g, r, near); crowWait.set(r, nowOf(g) + CROW_WAIT); }
 }
 
 /** その亡骸を運ぶ・弔う人か（運び出せば鴉は去るので、鴉を避けない）。 */
@@ -634,7 +641,7 @@ function fleeFrom(g: Game, r: Resident, c: Corpse): void {
   // 亡骸の真上にいれば、集落の真ん中の方へ。
   if (Math.hypot(dx, dy) < 1) { const s = sOf(g, r); dx = s ? s.x - c.x : 1; dy = s ? s.y - c.y : 0; }
   const l = Math.hypot(dx, dy) || 1;
-  const p = standPoint(g, c.x + (dx / l) * (CROW.r + 60), c.y + (dy / l) * (CROW.r + 60));
+  const p = standPoint(g, c.x + (dx / l) * (crowRing() + 60), c.y + (dy / l) * (crowRing() + 60));
   setTask(g, r, 'flee', p.x, p.y, -1);
 }
 
@@ -1964,6 +1971,8 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
 
 /** 聖堂へ走る道のまわりで、ほかの敵がいないかを見る広さ。 */
 const WAKE_SAFE = 80;
+/** これより明るい所の死霊は、灯りで弱っているので道の脅威に数えない。 */
+const WAKE_LIT = 0.3;
 
 /**
  * 家の中で死霊に命を啜られた（設計書 §36）：目を覚まして叫び、同じ屋根の下の人と一緒に、灯りのある聖堂へ逃げる。
@@ -1982,7 +1991,9 @@ function wakeFromWraith(g: Game, r: Resident): void {
   // 外に屍者や骸骨兵がうろついていれば、家を出ずに叫ぶだけ（聖堂へ走る道で捕まる）。
   const mx = (b.doorX + ch.doorX) / 2, my = (b.doorY + ch.doorY) / 2, half = dist(b.doorX, b.doorY, ch.doorX, ch.doorY) / 2 + WAKE_SAFE;
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.burnT > 0 || u.kind === 'wraith' || u.kind === 'crow' || u.hang) continue;
+    if (u.deadT > 0 || u.burnT > 0 || u.kind === 'crow' || u.hang) continue;
+    // 死霊は、この家を襲っている物と、灯りの中で弱っている物は数えない（暗がりのほかの死霊は道の脅威）。
+    if (u.kind === 'wraith' && (dist(u.x, u.y, b.x, b.y) < Math.max(b.w, b.d) / 2 + 30 || lightAt(g, u.x, u.y) > WAKE_LIT)) continue;
     if (Math.abs(u.x - mx) < half && Math.abs(u.y - my) < half && dist(u.x, u.y, mx, my) < half) return;
   }
   for (const id of [...b.occupants]) {

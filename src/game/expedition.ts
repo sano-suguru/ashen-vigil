@@ -196,8 +196,15 @@ export function forgeIron(s: Settlement, slot: GearSlot, level: number): number 
 }
 
 /** 騎士のために打っている物の鉄（主人公の頼みで後回しにすると、蔵に戻る）。 */
-function knightForgeIron(s: Settlement): number {
+export function knightForgeIron(s: Settlement): number {
   return s.forge && s.forge.npc != null ? forgeIron(s, s.forge.slot, s.forge.level) : 0;
+}
+
+/** 騎士のために打っている物を後回しにする（鉄は蔵に戻る）。主人公が鍛冶場を使う時。 */
+export function postponeKnightForge(s: Settlement): void {
+  if (s.forge?.npc == null) return;
+  s.stock.iron += knightForgeIron(s);
+  s.forge = null;
 }
 
 export function orderForge(_g: Game, s: Settlement, slot: GearSlot, level: number): void {

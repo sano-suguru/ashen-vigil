@@ -720,7 +720,8 @@ function feed(s: Settlement, b: Building): void {
 export function kindle(g: Game, b: Building): void {
   if (b.type !== 'brazier') return;
   const s = g.settlement(b.sid);
-  if (g.night && s) feed(s, b);
+  // 今夜もうくべてある篝火（壊れて直った）は、そのまま灯る（二度くべない）。
+  if (g.night && s) { if (b.unlit !== false) feed(s, b); }
   else b.unlit = false;
 }
 

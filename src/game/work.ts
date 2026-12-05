@@ -9,7 +9,7 @@ import { seasonOf } from './time';
 import { BUILD_DEFS, isStanding } from './buildings';
 import { workMul } from './character';
 import { practice, skill, yieldMul } from './skills';
-import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, trimGifts } from './expedition';
+import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, trimGifts, knightForgeIron, postponeKnightForge } from './expedition';
 import { chapelOf, chapelStanding, settlementAt, swingBell } from './settlement';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
@@ -207,7 +207,8 @@ export function selfForgeBlocker(g: Game, s: Settlement, slot: GearSlot, level: 
   if (skill(r, 'smith') < 30 && r?.job !== 'blacksmith') return need('smith', 30, '鍛える');
   if (smithyTier(g, s) < def.tier) return `鍛冶場が${def.tier}段目になれば打てる`;
   if (g.night) return '夜は炉に火を入れない';
-  if (s.stock.iron < selfIron(g, s, slot, level)) return '鉄が足りない';
+  // 騎士の物を打っていれば、後回しにしてその鉄も使える（鍛冶屋に頼む時と同じ）。
+  if (s.stock.iron + knightForgeIron(s) < selfIron(g, s, slot, level)) return '鉄が足りない';
   return null;
 }
 
@@ -218,6 +219,7 @@ export function selfIron(g: Game, s: Settlement, slot: GearSlot, level: number):
 export function startForge(g: Game, s: Settlement, slot: GearSlot, level: number): string | null {
   const why = selfForgeBlocker(g, s, slot, level);
   if (why) return why;
+  postponeKnightForge(s);
   start(g, 'forge', s.id, { slot, level, total: WORK_TIME.forge * (1.2 - skill(hero(g), 'smith') / 250) });
   return null;
 }

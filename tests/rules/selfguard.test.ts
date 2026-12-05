@@ -180,13 +180,29 @@ describe('鴉から身を守る（§28）', () => {
     h.task = null;
     const p = standSpot(g, c.x, c.y, 130)!;
     h.x = p.x; h.y = p.y;
-    g.home.arrows = 20;
+    g.home.arrows = 40;
     const crows = () => g.undead.filter((u) => u.kind === 'crow' && u.flock === c.id && u.deadT <= 0).length;
     const n0 = crows();
     // 鴉が狩人を襲わないよう、急降下だけ止める（射る確かめに絞る）。
     run(g, 12, { each: () => { for (const u of g.undead) if (u.kind === 'crow') u.cooldown = 99; } });
-    expect(g.home.arrows).toBeLessThan(20);
+    expect(g.home.arrows).toBeLessThan(40);
     expect(crows()).toBeLessThan(n0);
     expect(Math.hypot(h.x - c.x, h.y - c.y)).toBeGreaterThan(CROW.r);
+  });
+
+  test('夜の見張りの矢は残す（それより少なければ鴉を射ない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const c = crowedCorpse(g);
+    const [h] = addAdults(g, g.home, 1);
+    Residents.leave(g, h);
+    h.job = 'hunter';
+    h.task = null;
+    const p = standSpot(g, c.x, c.y, 130)!;
+    h.x = p.x; h.y = p.y;
+    g.home.arrows = Watch.ARROW_LOW;
+    run(g, 6, { each: () => { for (const u of g.undead) if (u.kind === 'crow') u.cooldown = 99; } });
+    expect(g.home.arrows).toBe(Watch.ARROW_LOW);
   });
 });
