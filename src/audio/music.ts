@@ -274,6 +274,10 @@ export class Music {
     void this.load();
   }
 
+  /** 旋律の三つの楽器（はじめに読む組）を読み終えた時に解ける。読めなかった時も解ける。 */
+  private firstDone!: () => void;
+  readonly firstLoaded = new Promise<void>((r) => { this.firstDone = r; });
+
   private newLayer(): GainNode {
     const l = this.ctx.createGain();
     l.connect(this.bus);
@@ -338,6 +342,7 @@ export class Music {
     await read(files.filter((f) => first(f.set)));
     // 旋律の三つの楽器がそろって読めた時だけ鳴らす（読めなければ旋律は鳴らさない。環境音と効果音はそのまま）。
     this.loaded = this.buf.harp.size > 0 && this.buf.recorder.size > 0 && this.buf.cello.size > 0;
+    this.firstDone();
     await read(files.filter((f) => !first(f.set)));
   }
 
