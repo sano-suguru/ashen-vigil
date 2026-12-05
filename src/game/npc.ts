@@ -594,7 +594,7 @@ export function ritual(g: Game): void {
 /** 鍛冶場のある集落は、鉄が余れば騎士の武具を打つ（§26 J：騎士も強くなっていく）。 */
 export function armKnights(g: Game): void {
   for (const n of g.npcs) {
-    if (n.gone) continue;
+    if (n.gone || n.dead) continue;
     const s = g.settlement(n.sid);
     if (!s || s.fallen || s.forge || !smithy(g, s) || !hasBlacksmith(g, s)) continue;
     const tier = smithy(g, s)?.tier ?? 1;
@@ -623,7 +623,7 @@ export function ironWanted(g: Game, s: Settlement): number {
   const tier = sm.tier ?? 1;
   let need = Infinity;
   for (const n of g.npcs) {
-    if (n.gone || n.sid !== s.id) continue;
+    if (n.gone || n.dead || n.sid !== s.id) continue;
     for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
       const level = n.gear[slot] + 1;
       const def = GEAR[slot][level];

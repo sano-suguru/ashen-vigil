@@ -26,7 +26,7 @@ export interface Building {
   variant: number;
   /** 家々の間に足した篝火（死霊に人を奪われた集落が足す。設計書 §36）。 */
   amongHouses?: boolean;
-  /** 篝火に火が入っていない（日暮れに一晩分の薪をくべて決める。木材が足りない夜は灯らない。§6）。 */
+  /** 今夜、篝火に火が入っていない（日暮れに一晩分の薪をくべて決める。木材が足りない夜は灯らない。夜の間だけ意味を持つ。§6）。 */
   unlit?: boolean;
   hp: number;
   maxHp: number;

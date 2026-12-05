@@ -18,7 +18,7 @@ import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
-import { damageUndead, strikeArmor, strikeWith, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, CROW as CROW_ } from './undead';
+import { damageUndead, strikeArmor, strikeWith, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
 import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX } from './constants';
 // 毎コマ住民ごとに使うので、手元の値に写す（CLAUDE.md：テストで読み込んだ値の問い合わせが重くならないように）。
 const FIELD_R = FIELD_R_;
@@ -26,6 +26,8 @@ const FIELD_R = FIELD_R_;
 let crowedCorpseL: typeof crowedCorpse_ | undefined, lowCrowsL: typeof lowCrows_ | undefined, crowR = 0;
 const crowedCorpse: typeof crowedCorpse_ = (g, x, y, pad, skip) => (crowedCorpseL ??= crowedCorpse_)(g, x, y, pad, skip);
 const lowCrows: typeof lowCrows_ = (g, c) => (lowCrowsL ??= lowCrows_)(g, c);
+let hasFlockL: typeof hasFlock_ | undefined;
+const hasFlock: typeof hasFlock_ = (g, c) => (hasFlockL ??= hasFlock_)(g, c);
 const crowRing = (): number => crowR || (crowR = CROW_.r);
 let arrowLowL = 0;
 const arrowLow = (): number => arrowLowL || (arrowLowL = Watch.ARROW_LOW);
@@ -581,16 +583,16 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
   for (const o of g.corpses) {
     if (o.sid !== home.id || dist(o.x, o.y, home.x, home.y) > FIELD_R) continue;
     const d = dist(o.x, o.y, r.x, r.y);
-    if (d < cd && crowedCorpse(g, o.x, o.y)) { cd = d; c = o; }
+    if (d < cd && hasFlock(g, o)) { cd = d; c = o; }
   }
   if (!c) return false;
   const gaveUp = shotGaveUp.get(r);
   if (gaveUp && gaveUp.id === c.id && gaveUp.until > nowOf(g)) return false;
-  r.task = null;
   const dx = r.x - c.x, dy = r.y - c.y, l = Math.hypot(dx, dy) || 1;
   const at = standPoint(g, c.x + (dx / l) * CROW_SHOT.stand, c.y + (dy / l) * CROW_SHOT.stand);
-  // 立てる所が鴉の輪の内にずれたら（柵・川・建物のそば）、射る所がないので諦める。
+  // 立てる所が鴉の輪の内にずれたら（柵・川・建物のそば）、射る所がないので諦める（今の仕事は続ける）。
   if (dist(at.x, at.y, c.x, c.y) <= crowRing() + CROW_WARY) { shotGaveUp.set(r, { id: c.id, until: nowOf(g) + CROW_SHOT.giveUp }); return false; }
+  r.task = null;
   const arrived = walkTo(g, r, at.x, at.y, dt, 10);
   // 射る所へ行けなければ（川や柵の向こう。walkTo は諦めた時も true を返す）、しばらくその亡骸は諦める。
   if ((arrived && dist(r.x, r.y, at.x, at.y) > 14) || (r.pathFail ?? 0) > 2) { shotGaveUp.set(r, { id: c.id, until: nowOf(g) + CROW_SHOT.giveUp }); r.pathFail = 0; return false; }

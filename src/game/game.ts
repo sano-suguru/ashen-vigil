@@ -624,7 +624,7 @@ export class Game {
   /** 1 tick 進める。dt は秒。 */
   update(dt: number, input: BodySys.BodyInput | null): void {
     // 灯りの一覧は、描画だけでなく死霊の弱まりなど決まりも見るので、画面のない sim・テストでも少しずつ作り直す（毎コマだと重い）。
-    if ((this.lightT += dt) >= LIGHT_REFRESH) { this.lightT = 0; nextLightFrame(); }
+    if ((this.lightT += dt) >= LIGHT_REFRESH) { this.lightT = 0; nextLightFrame(true); }
     const wasNight = this.night;
     const prevDay = this.clock.day;
     this.clock.t += dt;

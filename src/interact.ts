@@ -427,7 +427,7 @@ function smithyOptions(g: Game, ui: UI, s: Settlement, b: Building, body: string
   if (s.forge) {
     const f = s.forge;
     const forWhom = f.npc != null ? `騎士${g.npc(f.npc)?.name ?? ''}の` : '';
-    body.push(`鍛冶屋が${forWhom}${GEAR[f.slot][f.level].name}を打っている。（${Math.floor((f.t / f.total) * 100)}%・昼のうちだけ進む${f.npc != null ? '・頼めば後回しにして先に打つ' : ''}）`);
+    body.push(`鍛冶屋が${forWhom}${GEAR[f.slot][f.level].name}を打っている。（${Math.floor((f.t / f.total) * 100)}%・昼のうちだけ進む${f.npc != null && s.id === g.homeSid ? '・頼めば後回しにして先に打つ' : ''}）`);
   }
   const k = g.body;
   body.push(`身に着けた物：${(['sword', 'armor', 'shield'] as GearSlot[]).map((sl) => gearName(g, sl)).join('・')}`);

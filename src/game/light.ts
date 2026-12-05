@@ -38,11 +38,15 @@ const CLEANSED: [number, number, number] = [0.66, 0.82, 1];
 /** 灯りの一覧の作り置き（描画用と、決まり用の広い物。どの世界の、どのコマの物か）。 */
 const caches = { view: { g: null as Game | null, frame: -1, out: [] as LightSource[] }, rule: { g: null as Game | null, frame: -1, out: [] as LightSource[] } };
 let frame = 0;
+/** 決まり用の一覧を作り直すコマ（ゲームの進みでだけ進める。描画のコマでは作り直さない）。 */
+let ruleFrame = 0;
 /** 描画で拾う灯りの範囲（主人公からの横・縦）と、決まり（死霊の弱まり）で拾う範囲（一人ずつ動かす集落の端まで届く広さ）。 */
 const VIEW_REACH = { x: 1300, y: 1000 }, RULE_REACH = { x: 1700, y: 1700 };
 
-export function nextLightFrame(): void {
+/** 灯りの一覧を作り直す。rule ならゲームの進み（決まり用の一覧も作り直す）、でなければ描画のコマ。 */
+export function nextLightFrame(rule = false): void {
   frame++;
+  if (rule) ruleFrame++;
 }
 
 let livedFrame = -1, livedG: Game | null = null;
@@ -60,8 +64,9 @@ function livedIn(g: Game): Set<number> {
 /** 灯りの一覧。rule は決まり（死霊の弱まり）のための広い範囲。 */
 export function lightSources(g: Game, rule = false): LightSource[] {
   const c = rule ? caches.rule : caches.view;
-  if (c.frame === frame && c.g === g) return c.out;
-  c.frame = frame;
+  const f = rule ? ruleFrame : frame;
+  if (c.frame === f && c.g === g) return c.out;
+  c.frame = f;
   c.g = g;
   const reach = rule ? RULE_REACH : VIEW_REACH;
   const out: LightSource[] = [];
@@ -71,7 +76,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   const near = (x: number, y: number) => Math.abs(x - k.x) < reach.x && Math.abs(y - k.y) < reach.y;
   for (const b of g.buildings) {
     if (!isStanding(b) || !near(b.x, b.y)) continue;
-    if (b.type === 'brazier') { if (!b.unlit) out.push({ x: b.x, y: b.y, z: 12, r: 115, flicker: 1, warm: 1, power: 1, fire: true }); }
+    if (b.type === 'brazier') { if (!(b.unlit && g.night)) out.push({ x: b.x, y: b.y, z: 12, r: 115, flicker: 1, warm: 1, power: 1, fire: true }); }
     else if (b.type === 'watchtower') out.push({ x: b.x, y: b.y, z: 60, r: 140, flicker: 0.8, warm: 1, power: 0.8, fire: true });
     else if (b.type === 'smithy') out.push({ x: b.x + b.w * 0.28, y: b.y + b.d * 0.1, z: 10, r: g.settlement(b.sid)?.forge ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: !!g.settlement(b.sid)?.forge, night: true });
     else if (b.type === 'chapel') {

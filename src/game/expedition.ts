@@ -183,10 +183,11 @@ export function forgeBlocker(g: Game, s: Settlement, slot: GearSlot, level: numb
   if (g.body.gear[slot] >= level) return '持っている';
   const iron = forgeIron(s, slot, level);
   if (smithyTier(g, s) < def.tier) return `鍛冶場が${def.tier}段目になれば打てる`;
-  // 騎士の物を打っている最中なら、後回しにして主人公の物を先に打つ（騎士の物の鉄は蔵に戻る）。
-  if (s.forge && s.forge.npc == null) return 'いま打っている物がある';
+  // 自分の集落の鍛冶屋が騎士の物を打っている最中なら、後回しにして主人公の物を先に打つ（騎士の物の鉄は蔵に戻る）。
+  // ほかの集落では、その集落の騎士の物を待つ。
+  if (s.forge && !(s.forge.npc != null && s.id === g.homeSid)) return 'いま打っている物がある';
   if (!hasBlacksmith(g, s)) return '鍛冶屋がいない';
-  if (s.stock.iron + knightForgeIron(s) < iron) return '鉄が足りない';
+  if (s.stock.iron + knightForgeIron(g, s) < iron) return '鉄が足りない';
   return null;
 }
 
@@ -195,21 +196,21 @@ export function forgeIron(s: Settlement, slot: GearSlot, level: number): number 
   return Math.round(GEAR[slot][level].iron * forgeMul(s).iron);
 }
 
-/** 騎士のために打っている物の鉄（主人公の頼みで後回しにすると、蔵に戻る）。 */
-export function knightForgeIron(s: Settlement): number {
-  return s.forge && s.forge.npc != null ? forgeIron(s, s.forge.slot, s.forge.level) : 0;
+/** 主人公の頼みで後回しにできる、騎士のために打っている物の鉄（自分の集落だけ。後回しにすると蔵に戻る）。 */
+export function knightForgeIron(g: Game, s: Settlement): number {
+  return s.id === g.homeSid && s.forge && s.forge.npc != null ? forgeIron(s, s.forge.slot, s.forge.level) : 0;
 }
 
-/** 騎士のために打っている物を後回しにする（鉄は蔵に戻る）。主人公が鍛冶場を使う時。 */
-export function postponeKnightForge(s: Settlement): void {
-  if (s.forge?.npc == null) return;
-  s.stock.iron += knightForgeIron(s);
+/** 自分の集落で騎士のために打っている物を後回しにする（鉄は蔵に戻り、騎士の物は後で打ち直す）。主人公が鍛冶場を使う時。 */
+export function postponeKnightForge(g: Game, s: Settlement): void {
+  if (s.forge?.npc == null || s.id !== g.homeSid) return;
+  s.stock.iron += knightForgeIron(g, s);
   s.forge = null;
 }
 
-export function orderForge(_g: Game, s: Settlement, slot: GearSlot, level: number): void {
+export function orderForge(g: Game, s: Settlement, slot: GearSlot, level: number): void {
   const iron = forgeIron(s, slot, level);
-  s.stock.iron += knightForgeIron(s) - iron;
+  s.stock.iron += knightForgeIron(g, s) - iron;
   s.forge = { slot, level, t: 0, total: Math.round(FORGE_TIME * forgeMul(s).time) };
 }
 

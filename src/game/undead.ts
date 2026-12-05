@@ -1015,6 +1015,11 @@ function liveCrow(u: Undead): boolean {
   return u.kind === 'crow' && u.deadT <= 0 && u.leaveT == null;
 }
 
+/** その亡骸に鴉の群れが降りているか。 */
+export function hasFlock(g: Game, c: Corpse): boolean {
+  return g.undead.some((u) => liveCrow(u) && u.flock === c.id);
+}
+
 /** 弓で狙える鴉：亡骸に群がって低く飛んでいる物（散って高く舞う・飛び去る鴉は狙えない。§28）。 */
 export function lowCrows(g: Game, c: Corpse): Undead[] {
   return g.undead.filter((u) => liveCrow(u) && u.flock === c.id && !((u.scatterT ?? 0) > 0) && (u.fly ?? 0) <= 30);

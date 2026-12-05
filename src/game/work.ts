@@ -208,7 +208,7 @@ export function selfForgeBlocker(g: Game, s: Settlement, slot: GearSlot, level: 
   if (smithyTier(g, s) < def.tier) return `鍛冶場が${def.tier}段目になれば打てる`;
   if (g.night) return '夜は炉に火を入れない';
   // 騎士の物を打っていれば、後回しにしてその鉄も使える（鍛冶屋に頼む時と同じ）。
-  if (s.stock.iron + knightForgeIron(s) < selfIron(g, s, slot, level)) return '鉄が足りない';
+  if (s.stock.iron + knightForgeIron(g, s) < selfIron(g, s, slot, level)) return '鉄が足りない';
   return null;
 }
 
@@ -227,7 +227,7 @@ function finishForge(g: Game, s: Settlement | undefined, slot: GearSlot | undefi
   const r = hero(g);
   if (!r || !s || slot == null || level == null || selfForgeBlocker(g, s, slot, level)) return;
   // 蔵の鉄で足りなければ、騎士の物を後回しにして（その鉄は蔵に戻る）払う。足りれば騎士の物はそのまま打ち続ける。
-  if (s.stock.iron < selfIron(g, s, slot, level)) postponeKnightForge(s);
+  if (s.stock.iron < selfIron(g, s, slot, level)) postponeKnightForge(g, s);
   s.stock.iron -= selfIron(g, s, slot, level);
   g.body.gear[slot] = Math.max(g.body.gear[slot], level);
   g.body.equip[slot] = null;
