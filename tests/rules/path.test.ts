@@ -244,11 +244,15 @@ describe('陸のつながり', () => {
     for (let y = cy - 100; y <= cy + 100; y += 25) for (let x = cx - 100; x <= cx + 100; x += 25) pts.push([x, y]);
     const answers = () => pts.map(([x, y]) => pts.map(([x1, y1]) => sameLand(w, x, y, x1, y1)));
     answers(); // 一度数えておく（ここからの変わりを升目で覚える）。
-    // 決まった順で、輪の木を切ったり、また育ちきらせたりする。
-    for (let step = 0; step < 30; step++) {
-      const i = ring[(step * 7) % ring.length];
+    // 決まった順で、輪の木を切ったり、また育ちきらせたりする。問いの間に、いくつかの変わりを溜める
+    // （同じ木を切ってすぐ育てる・育ててすぐ切ることも含めて）。
+    const flip = (i: number) => {
       const p = w.props[i];
       if (p.amount > 0) { p.amount = 0; w.clearProp(i); } else { p.amount = 3; w.propSolidified(i); }
+    };
+    for (let step = 0; step < 15; step++) {
+      for (let m = 0; m < 1 + (step % 4); m++) flip(ring[(step * 7 + m * 3) % ring.length]);
+      if (step % 3 === 1) { const i = ring[(step * 5) % ring.length]; flip(i); flip(i); }
       expect(w.landNoted, '変わった升目はすべて書いてある').toBe(w.baseVersion);
       const patched = answers();
       // 升目を書かずに版だけ上げると、初めから数え直す。

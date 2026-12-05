@@ -2,10 +2,10 @@
 import type { Game } from './game';
 import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
-import { BUILD_DEFS, isWall, isGate, isStanding, bodyFootKey as bodyFootKey_ } from './buildings';
+import { BUILD_DEFS, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_ } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
-import { ringLv, ringR, ringSegs, segAngle, wallLv, isGateSeg, makeGates, onRing, TOWER_INSET } from './ring';
+import { ringLv, ringR, ringSegs, segAngle, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET } from './ring';
 import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_BUILDING = N_BUILDING_, N_WALL = N_WALL_;
@@ -22,7 +22,8 @@ import type { Stock, Site, Settlement } from './types';
 // 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
-const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_;
+const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_;
+const hasStair = Watch.hasStair;
 
 /**
  * 建物が塞ぐ升目（建物ごとに覚える。位置・向き・形が同じなら升目も同じなので、作り直すたびに計算し直さない）。
@@ -33,7 +34,7 @@ const cellsOf = new WeakMap<Building, BuildingCells>();
 
 function buildingCells(b: Building): BuildingCells {
   const wall = isWall(b.type);
-  const key = `${b.type}:${b.x}:${b.y}:${b.rot}:${b.w}:${wall ? Watch.hasStair(b) : bodyFootKey(b)}`;
+  const key = `${b.type}:${b.x}:${b.y}:${b.rot}:${b.w}:${wall ? hasStair(b) : bodyFootKey(b)}`;
   const had = cellsOf.get(b);
   if (had && had.key === key) return had;
   const out: BuildingCells = { key, cells: [], door: [], stair: [] };
@@ -56,7 +57,7 @@ function buildingCells(b: Building): BuildingCells {
         }
       }
     // 石壁の内側の石段（一枚おき。§36）：段の膝より高い所は壁の一部として塞ぐ。低い登り口は通れる。
-    if (Watch.hasStair(b)) {
+    if (hasStair(b)) {
       const st = Watch.stairOf(b).mid;
       eachFootCell(footprint('wallstair')!, st.x, st.y, b.rot, (k) => { out.stair.push(k); });
     }
@@ -689,8 +690,8 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const day = g.clock.day;
   // 覚えはその日の分だけ（日が変わったら捨てる。鍵が版で変わるので、残すと際限なく増える）。
   if (g.planFailDay !== day) { g.planFail.clear(); g.planFailDay = day; }
-  let farmCount = -1;
-  const farmsAll = () => (farmCount >= 0 ? farmCount : (farmCount = g.buildings.filter((b) => b.type === 'farm').length));
+  let siteState: string | null = null;
+  const siteFarmState = () => (siteState ??= `${g.buildings.filter((b) => b.type === 'farm').length}:${g.world.sites.filter((o) => o.purified).length}`);
   // 建物の番号は建つたびに増えるので、一つ壊れて一つ建った（数が同じ）時も、一番大きい番号が変わる。
   let lastId = -1;
   for (const b of own) if (b.id > lastId) lastId = b.id;
@@ -698,8 +699,8 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
     // 置き場所が見つからなかった物は、その日はもう探さない（重さ対策。§26 で一生が長くなったため）。
     // 自分の集落の建物が建った・無くなった時と、木や地形が変わった時だけ、同じ日でも探し直す（以前は歩ける升目が変わるたびに
     // 探し直し、ほかの集落に建物が一つ建つだけで、同じ日に同じ失敗を何度も繰り返していた）。
-    // 浄化した場所の畑は、ほかの集落の畑も見る（場所ごとに二つまで・重ならない）ので、世界の畑の数でも探し直す。
-    const key = `${s.id}:${t}:${own.length}:${lastId}:${g.world.baseVersion}${t === 'sitefarm' ? `:${farmsAll()}` : ''}`;
+    // 浄化した場所の畑は、ほかの集落の畑も見る（場所ごとに二つまで・重ならない）ので、世界の畑の数と浄化した場所の数でも探し直す。
+    const key = `${s.id}:${t}:${own.length}:${lastId}:${g.world.baseVersion}${t === 'sitefarm' ? `:${siteFarmState()}` : ''}`;
     if (g.planFail.get(key) === day) continue;
     if (t === 'sitefarm') {
       const b = planSiteFarm(g, s);

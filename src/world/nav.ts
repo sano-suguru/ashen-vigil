@@ -81,7 +81,7 @@ let landSize: number[] = [];
 let landWorld: World | null = null, landVer = -1;
 /** これより小さな塊は「木の幹の間の小さな隙間」とみなし、立つ所に選ばない（入っても出られない）。 */
 const POCKET = 16;
-/** 塞がった升目のまわりが、まだつながっているかを確かめる時に、たどる升目の上限（地図全体は約30万升）。越えたら初めから数え直す。 */
+/** 塞がった升目のまわりが、まだつながっているかを確かめる時に、一回の直し全体でたどる升目の上限（地図全体は約30万升）。越えたら初めから数え直す。 */
 const SPLIT_LIMIT = 20000;
 
 function landLabels(world: World): Int32Array {
@@ -139,8 +139,13 @@ function eachSide(k: number, f: (j: number) => void): void {
  * 数えた後に開いた・塞がった升目のまわりだけ、塊分けを直す。直しきれない時（開いた所が二つの塊をつないだ・
  * 塞がった所が塊を切ったかもしれない）は false を返し、初めから数え直させる。
  */
+const seenAt = new Int32Array(GRID_W * GRID_H);
+let seenStamp = 0;
+const queue: number[] = [];
+
 function patchLand(world: World, lab: Int32Array): boolean {
-  const base = world.baseNav, FREE = N_FREE;
+  const base = world.baseNav, FREE = N_FREE, W = GRID_W, n = GRID_W * GRID_H;
+  let budget = 0;
   const opened = world.landOpened, blocked = world.landBlocked;
   // 開いた升目：つながった開いた升目ごとに、触れている塊を見る。一つなら加え、二つ以上なら数え直す。何にも触れなければ新しい塊。
   const seen = new Set<number>();
@@ -197,18 +202,24 @@ function patchLand(world: World, lab: Int32Array): boolean {
     });
     for (const [l, want] of sides) {
       if (want.size <= 1) continue;
+      // たどった升目は、版の印で覚える（Set より速い）。たどる升目の数は、一回の直し全体で SPLIT_LIMIT まで。
+      if (++seenStamp > 2e9) { seenAt.fill(0); seenStamp = 1; }
       const first = want.values().next().value as number;
-      const reached = new Set<number>([first]);
-      const queue = [first];
+      seenAt[first] = seenStamp;
+      queue.length = 0;
+      queue.push(first);
       let left = want.size - 1;
       for (let qi = 0; qi < queue.length && left > 0; qi++) {
-        if (queue.length > SPLIT_LIMIT) return false;
-        eachSide(queue[qi], (j) => {
-          if (reached.has(j) || lab[j] !== l || base[j] !== FREE) return;
-          reached.add(j);
+        if (++budget > SPLIT_LIMIT) return false;
+        const k = queue[qi], x = k % W;
+        for (let d = 0; d < 4; d++) {
+          if ((d === 0 && x === 0) || (d === 1 && x === W - 1)) continue;
+          const j = k + (d === 0 ? -1 : d === 1 ? 1 : d === 2 ? -W : W);
+          if (j < 0 || j >= n || seenAt[j] === seenStamp || lab[j] !== l || base[j] !== FREE) continue;
+          seenAt[j] = seenStamp;
           queue.push(j);
           if (want.has(j)) left--;
-        });
+        }
       }
       if (left > 0) return false;
     }
