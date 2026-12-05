@@ -17,6 +17,9 @@ export interface PostParams {
   fog: number;
   /** 霧の色（昼）。夜は青へ寄せる。 */
   fogDay: [number, number, number];
+  /** 霧の日に、画面の遠く（上と端）ほど閉ざす白い帳の色と、いちばん濃い所の濃さ（0 ならかけない）。灯りの前の場面にかける。 */
+  veil: [number, number, number];
+  veilA: number;
   /** 霧の模様を地面に貼り付けるための、カメラの位置（ワールド単位を縮めたもの）。 */
   camX: number;
   camY: number;
@@ -41,10 +44,29 @@ const MAX_LIGHTS = 16;
 
 const VS = `attribute vec2 p; varying vec2 uv; void main(){ uv = p*0.5+0.5; gl_Position = vec4(p,0.,1.); }`;
 
+/**
+ * 霧の日の帳：画面の真ん中から遠く（上と端）へ向かって濃くなる白い膜。灯りの前の場面にかけるので、焚き火のまわりでは霧が照らされる。
+ * 形は二つの円の間の丸いグラデーション（Canvas 2D の createRadialGradient と同じ計算）。長さは画面の高さを 1 とした尺度で測る（mediump で 2 乗があふれないように）。
+ * 内の円：中心 (0.5W, 0.58H)・半径 0.12×短い辺、外の円：中心 (0.5W, 0.55H)・半径 0.62×長い辺。濃さは内で 0.05、外で veilA。
+ */
+const VEIL = `
+    uniform vec3 veil; uniform float veilA; uniform vec2 res;
+    vec3 veiled(vec3 c, vec2 u){
+      if (veilA <= 0.) return c;
+      float a = res.x / res.y;
+      vec2 p = vec2(u.x * a, 1. - u.y);
+      vec2 c0 = vec2(0.5 * a, 0.58), cd = vec2(0., -0.03);
+      float r0 = 0.12 * min(a, 1.), dr = 0.62 * max(a, 1.) - r0;
+      vec2 pd = p - c0;
+      float A = dot(cd, cd) - dr * dr, B = dot(pd, cd) + r0 * dr, C = dot(pd, pd) - r0 * r0;
+      float t = (B - sqrt(max(B * B - A * C, 0.))) / A;
+      return mix(c, veil, mix(0.05, veilA, clamp(t, 0., 1.)));
+    }`;
+
 const FS: Record<string, string> = {
   // 灯りの地図（0..2 を半分にして入れてある）を掛け、光る物を足す。縮めた版を作る時に使う（4 点の平均）。
-  lit: `precision mediump float; varying vec2 uv; uniform sampler2D scene, light, emis; uniform float flash; uniform vec2 px;
-    vec3 lt(vec2 u){ return texture2D(scene, u).rgb * (texture2D(light, u).rgb * 2.0 + flash) + texture2D(emis, u).rgb; }
+  lit: `precision mediump float; varying vec2 uv; uniform sampler2D scene, light, emis; uniform float flash; uniform vec2 px;${VEIL}
+    vec3 lt(vec2 u){ return veiled(texture2D(scene, u).rgb, u) * (texture2D(light, u).rgb * 2.0 + flash) + texture2D(emis, u).rgb; }
     void main(){
       vec3 c = lt(uv + vec2(-px.x, -px.y)) + lt(uv + vec2(px.x, -px.y)) + lt(uv + vec2(-px.x, px.y)) + lt(uv + px);
       gl_FragColor = vec4(c * 0.25, 1.);
@@ -94,8 +116,8 @@ const FS: Record<string, string> = {
     uniform vec3 sun;
     uniform vec3 amb;
     uniform vec3 fogDay;
-    uniform vec2 camOff, res;
-    uniform vec3 taint[${MAX_TAINT}];
+    uniform vec2 camOff;
+    uniform vec3 taint[${MAX_TAINT}];${VEIL}
     float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
     float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
       return mix(mix(h(i), h(i+vec2(1.,0.)), f.x), mix(h(i+vec2(0.,1.)), h(i+vec2(1.,1.)), f.x), f.y); }
@@ -136,7 +158,7 @@ const FS: Record<string, string> = {
         }
         if (!isFigure(texture2D(nrm, uv + vec2(-1., 1.) * step * 3.).rgb * 2. - 1.)) lit += vec3(0.16, 0.2, 0.32) * dk;
       }
-      vec3 c = texture2D(scene, uv).rgb * (lit * 2.0 + flash) + texture2D(emis, uv).rgb;
+      vec3 c = veiled(texture2D(scene, uv).rgb, uv) * (lit * 2.0 + flash) + texture2D(emis, uv).rgb;
       // 箱庭のぼかし：画面の奥（上）ほど、ぼかした絵へ寄せる。画面の高さの 4 割より下（主人公のいる真ん中から手前）はぼかさない。
       if (mini > 0.) c = mix(c, texture2D(soft, uv).rgb, smoothstep(0.42, 0.04, sv.y) * mini);
       // 光のにじみ。
@@ -320,7 +342,7 @@ export class Post {
     const inputs = { scene: this.tex.scene, light: this.tex.light, emis: this.tex.emis };
     // 箱庭のぼかし用：灯りをかけながら縮め、2 回ぼかす（引いていない時は作らない）。
     if (p.mini > 0) {
-      this.pass('lit', s1, inputs, { flash: p.flash, px: [0.25 / w4, 0.25 / h4] });
+      this.pass('lit', s1, inputs, { flash: p.flash, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA });
       for (let i = 0; i < 2; i++) {
         this.pass('blur', s2, { src: s1.tex }, { dir: [1 / w4, 0] });
         this.pass('blur', s1, { src: s2.tex }, { dir: [0, 1 / h4] });
@@ -328,7 +350,7 @@ export class Post {
     }
     const w8 = Math.ceil(W / (q * 2)), h8 = Math.ceil(H / (q * 2));
     const b1 = this.target('b1', w8, h8), b2 = this.target('b2', w8, h8);
-    this.pass('lit', s2, inputs, { flash: p.flash, px: [0.25 / w4, 0.25 / h4] });
+    this.pass('lit', s2, inputs, { flash: p.flash, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA });
     this.pass('bright', b1, { src: s2.tex }, { px: [0.5 / w8, 0.5 / h8] });
     for (let i = 0; i < 3; i++) {
       this.pass('blur', b2, { src: b1.tex }, { dir: [1.5 / w8, 0] });
@@ -350,7 +372,7 @@ export class Post {
     this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ld.tex }, {
       amb: p.amb,
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, time: p.time % 1000, fogK: p.fog,
-      fogDay: p.fogDay, camOff: [p.camX, p.camY], res: [W, H], taint,
+      fogDay: p.fogDay, camOff: [p.camX, p.camY], res: [W, H], taint, veil: p.veil, veilA: p.veilA,
     });
   }
 }
