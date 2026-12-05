@@ -513,8 +513,8 @@ export function update(g: Game, dt: number): void {
         continue;
       }
     }
-    // 警鐘が鳴っていれば、破れ目へ駆けつける（§36）。鉄を担いで戻る途中でも、こちらが先。
-    const alarm = night ? Watch.alarmOf(g, s) : null;
+    // 警鐘が鳴っていれば破れ目へ、家の中で死霊に襲われた人の叫びが届けばそこへ駆けつける（§36）。鉄を担いで戻る途中でも、こちらが先。
+    const alarm = night ? Watch.callOf(g, s, n.x, n.y) : null;
     if (alarm) { walk(g, n, alarm.x, alarm.y, dt, 20); continue; }
     // 手が空いていれば、集落を出ていく人に、道の危ない辺りまで付き添う（§26 I）。
     if (n.patrol < 0 && n.assault == null && n.duel == null && !n.haul && guardTraveler(g, n, s, dt, dl)) continue;

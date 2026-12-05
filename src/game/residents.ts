@@ -1,6 +1,6 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
 import type { Game, Strike } from './game';
-import type { Resident, Task, TaskKind, Building, Resource, Settlement } from './types';
+import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement } from './types';
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff } from '../core/math';
 import { findPath, cellCenter as cellCenter_, residentPassable, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
@@ -18,8 +18,8 @@ import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
-import { damageUndead, strikeArmor, strikeWith } from './undead';
-import { RING_R, OLD_AGE_MIN, OLD_AGE_MAX } from './constants';
+import { damageUndead, strikeArmor, strikeWith, crowedCorpse, lowCrows, CROW } from './undead';
+import { RING_R, FIELD_R, OLD_AGE_MIN, OLD_AGE_MAX } from './constants';
 import { footprint as footprint_ } from './footprint';
 import { ringLv, ringR as ringR_, wallLv } from './ring';
 import * as Village from './village';
@@ -546,8 +546,79 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
     const st = storeFor(g, r);
     if (st) setTask(g, r, 'eat', st.doorX, st.doorY, st.id);
   }
+  if (r.job === 'hunter' && shootCrows(g, r, s, dt)) return;
   if (!r.task) pickDayTask(g, r);
+  if (r.task) avoidCrows(g, r);
   if (r.task) runTask(g, r, dt);
+}
+
+/** 狩人が鴉を射る遠さ（鴉の輪の外）と、気づく遠さ、一矢の傷（鴉は一矢で落ちる）。 */
+const CROW_SHOT = { stand: 110, notice: 600, dmg: 10 };
+
+/**
+ * 昼、矢のある集落の狩人は、亡骸に群がる鴉を輪の外から射落とす（設計書 §28）。射られると群れは散り、その間に亡骸を運び出せる。
+ * 射ている間は true（ほかの仕事をしない）。
+ */
+function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean {
+  g.crowShot.delete(r.id);
+  if (r.age < 15 || r.inside != null || r.carrying || (home.arrows ?? 0) < 1) return false;
+  let c: Corpse | null = null, cd = CROW_SHOT.notice;
+  for (const o of g.corpses) {
+    if (o.sid !== home.id || dist(o.x, o.y, home.x, home.y) > FIELD_R) continue;
+    const d = dist(o.x, o.y, r.x, r.y);
+    if (d < cd && crowedCorpse(g, o.x, o.y)) { cd = d; c = o; }
+  }
+  if (!c) return false;
+  r.task = null;
+  const dx = r.x - c.x, dy = r.y - c.y, l = Math.hypot(dx, dy) || 1;
+  const at = standPoint(g, c.x + (dx / l) * CROW_SHOT.stand, c.y + (dy / l) * CROW_SHOT.stand);
+  if (!walkTo(g, r, at.x, at.y, dt, 10)) { r.state = 'walk'; return true; }
+  r.moving = false;
+  r.state = 'idle';
+  g.crowShot.add(r.id);
+  const foe = lowCrows(g, c)[0];
+  if (!foe) { faceToward(r, c.x, c.y); return true; }
+  r.state = 'fight';
+  faceToward(r, foe.x, foe.y);
+  if (r.attackT > 0) {
+    r.attackT += dt;
+    if (r.attackT >= BOW_DRAW) {
+      r.attackT = 0;
+      r.strikeT = 0;
+      r.cooldown = BOW_CD;
+      const hit = !g.rng.chance(BOW_MISS);
+      const tx = hit ? foe.x : foe.x + g.rng.range(-14, 14), ty = hit ? foe.y : foe.y + g.rng.range(-14, 14);
+      home.arrows = (home.arrows ?? 0) - 1;
+      g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 18, tx, ty, tz: hit ? (foe.fly ?? 0) + 4 : 0, life: 0.12 + dist(r.x, r.y, foe.x, foe.y) / 420 });
+      g.play('bow', r.x, r.y, 0.45);
+      if (hit) { strikeFoe(g, foe, CROW_SHOT.dmg, Math.atan2(foe.y - r.y, foe.x - r.x), 'pierce'); practice(g, r, 'fight', 1); }
+    }
+  } else if (r.cooldown <= 0) r.attackT = 0.001;
+  return true;
+}
+
+/** 鴉の輪に入る手前で気づく遠さ。 */
+const CROW_WARY = 14;
+
+/**
+ * 鴉の群がる亡骸のそばを避ける（設計書 §28）：行き先が鴉の輪の内なら、その仕事はやめる。歩く途中で輪に近づいたら、亡骸から離れる向きへ引き返す。
+ * その亡骸を運ぶ・弔う人は別（運び出せば鴉は去る）。
+ */
+function avoidCrows(g: Game, r: Resident): void {
+  const t = r.task!;
+  if (t.kind === 'flee' || r.inside != null) return;
+  const mine = (c: Corpse) => t.targetId === c.id && (t.kind === 'haul' || t.kind === 'rite');
+  const at = crowedCorpse(g, t.x, t.y, CROW_WARY);
+  if (at && !mine(at)) { r.task = null; r.moving = false; r.state = 'idle'; return; }
+  const near = crowedCorpse(g, r.x, r.y, CROW_WARY);
+  if (near && !mine(near)) fleeFrom(g, r, near);
+}
+
+/** 亡骸から離れる向きへ、鴉の輪の外まで逃げる。 */
+function fleeFrom(g: Game, r: Resident, c: Corpse): void {
+  const dx = r.x - c.x, dy = r.y - c.y, l = Math.hypot(dx, dy) || 1;
+  const p = standPoint(g, c.x + (dx / l) * (CROW.r + 60), c.y + (dy / l) * (CROW.r + 60));
+  setTask(g, r, 'flee', p.x, p.y, -1);
 }
 
 /** 手当てする相手に着くまで待つ秒（§40）。 */
@@ -1338,6 +1409,10 @@ function runTask(g: Game, r: Resident, dt: number): void {
       }
       return;
     }
+    case 'flee':
+      // 昼に逃げる：逃げる先（鴉の輪の外・聖堂の戸口）まで走り、着いたらほかの仕事へ戻る。
+      if (walkTo(g, r, t.x, t.y, dt, 8)) r.task = null;
+      return;
     default:
       r.task = null;
   }
@@ -1514,7 +1589,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     const p = Watch.perchOf(g, r);
     return p ? shoot(g, r, dt, home, p, dmg) : false;
   }
-  const alarm = Watch.alarmOf(g, home);
+  const alarm = Watch.callOf(g, home, post.x, post.y);
   const at = alarm ?? post;
   let foe = null as Game['undead'][number] | null, fd = 1e9;
   for (const u of g.undead) {
@@ -1633,7 +1708,7 @@ function backOff(g: Game, r: Resident, foe: { x: number; y: number }, dt: number
  * 高い所にいる者は、警鐘の破れ目が射て届く所なら降りずに射続け、届かなければ降りて駆けつける。
  */
 function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }): void {
-  const alarm = Watch.alarmOf(g, home);
+  const alarm = Watch.callOf(g, home, post.x, post.y);
   const e = g.watchPerch.get(r.id);
   // 矢も石も尽きたら、上にいても打つ手がないので、降りて地面で守る（§36）。
   const armed = Watch.armed(home);
@@ -1861,7 +1936,41 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
   if (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog') Funeral.maybeInfect(g, r); // 膨れ屍・吊られ屍も屍者の仲間（噛まれると感染する）
   // 獣の姿の人狼に裂かれると、3 割で呪われる（屍者の感染とは別。設計書 §28）。
   if (by === 'werewolf') Werewolf.maybeCurse(g, r);
-  if (r.inside == null && r.job !== 'watchman') flee(g, r);
+  const crowAt = by === 'crow' && r.inside == null ? crowedCorpse(g, r.x, r.y, CROW_WARY) : null;
+  if (crowAt) fleeFrom(g, r, crowAt);
+  else if (r.inside == null && r.job !== 'watchman') flee(g, r);
+  else if (by === 'wraith' && r.inside != null) wakeFromWraith(g, r);
+}
+
+/** 聖堂へ走る道のまわりで、ほかの敵がいないかを見る広さ。 */
+const WAKE_SAFE = 80;
+
+/**
+ * 家の中で死霊に命を啜られた（設計書 §36）：目を覚まして叫び、同じ屋根の下の人と一緒に、灯りのある聖堂へ逃げる。
+ * 聖堂の中なら、灯りが死霊を弱らせるので、そのまま留まる。叫びを聞いた近くの夜番と騎士が駆けつける。
+ */
+function wakeFromWraith(g: Game, r: Resident): void {
+  const s = sOf(g, r);
+  const b = r.inside != null ? g.building(r.inside) : undefined;
+  if (!s || !b) return;
+  Watch.cry(g, s, b.doorX, b.doorY);
+  if (b.type === 'chapel') return;
+  r.sayText = '死霊だ！ 起きろ！';
+  r.sayT = 3;
+  const ch = chapelOf(g, s);
+  if (!ch || !isStanding(ch)) return;
+  // 外に屍者や骸骨兵がうろついていれば、家を出ずに叫ぶだけ（聖堂へ走る道で捕まる）。
+  const mx = (b.doorX + ch.doorX) / 2, my = (b.doorY + ch.doorY) / 2, half = dist(b.doorX, b.doorY, ch.doorX, ch.doorY) / 2 + WAKE_SAFE;
+  for (const u of g.undead) {
+    if (u.deadT > 0 || u.burnT > 0 || u.kind === 'wraith' || u.kind === 'crow' || u.hang) continue;
+    if (Math.abs(u.x - mx) < half && Math.abs(u.y - my) < half && dist(u.x, u.y, mx, my) < half) return;
+  }
+  for (const id of [...b.occupants]) {
+    const o = g.resident(id);
+    if (!o || !o.alive) continue;
+    leave(g, o);
+    setTask(g, o, 'flee', ch.doorX, ch.doorY, ch.id);
+  }
 }
 
 function flee(g: Game, r: Resident): void {
@@ -1926,6 +2035,8 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
   // 夜に人を失った集落は、しばらく襲撃が和らぐ（§15 の 6 の緩急）。
   const ls = sOf(g, r);
   if (ls && (g.night || cause.includes('夜襲'))) ls.lossDay = g.clock.day;
+  // 死霊に奪われた人を数える（その集落は家々の間に篝火を足す。§36）。
+  if (ls && cause.includes('死霊')) ls.wraithDead = (ls.wraithDead ?? 0) + 1;
   g.note(r, `${cause}。享年${Math.floor(r.age)}。`);
   const s = sOf(g, r);
   const where = s && s.id !== g.homeSid ? `${s.name}の` : r.trip ? '旅の' : '';
@@ -1945,6 +2056,7 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
 // ---- 夕方・夜明け・季節 ----
 
 export function onDusk(g: Game): void {
+  g.crowShot.clear();
   for (const r of g.residents) {
     if (!r.alive || r.trip || r.job === 'watchman' || r.id === g.heroRid) continue;
     if (r.task && r.task.kind !== 'flee') r.task = null;

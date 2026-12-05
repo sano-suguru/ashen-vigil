@@ -179,8 +179,12 @@ function onStreet(g: Game, s: Settlement, x: number, y: number, w: number, d: nu
   return false;
 }
 
+/** 死霊に人を奪われた集落が、家々の間に足す篝火の数の上限。 */
+const HOUSEFIRE_MAX = 3;
+
 /** 新しい建物の置き場所を探す。聖堂に近い空き地から。 */
-export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: number; y: number } | null {
+/** among：篝火を、柵の際ではなく家々の間に置く（死霊に人を奪われた集落。§36）。 */
+export function findSpot(g: Game, s: Settlement, type: BuildingType, among = false): { x: number; y: number } | null {
   const def = BUILD_DEFS[type];
   const { x: vx, y: vy } = s;
   const margin = type === 'brazier' ? 6 : 10;
@@ -210,7 +214,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
       let score = dist(x, y, vx, vy);
       if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - Math.min(outer + 75, FIELD_R - 70)); // 柵のすぐ外の田畑
       if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (R - TOWER_INSET)) * 2 + nearestTowerPenalty(g, s, x, y);
-      if (type === 'brazier') score = Math.abs(dist(x, y, vx, vy) - (R - 42)) + nearestOfType(g, s, 'brazier', x, y);
+      if (type === 'brazier') score = among ? nearestHouse(own, x, y) + nearestOfType(g, s, 'brazier', x, y) : Math.abs(dist(x, y, vx, vy) - (R - 42)) + nearestOfType(g, s, 'brazier', x, y);
       // 墓地は聖堂の裏手（北）に、灰の碑は墓地の脇に（設計書 §19）。
       // 墓地は聖堂の脇（東か西）に。聖堂の真裏だと屋根に隠れて見えない。
       if (type === 'graveplot') score = Math.min(dist(x, y, vx + 125, vy - 40), dist(x, y, vx - 125, vy - 40)) + nearestOfType(g, s, 'house', x, y) * 0.3;
@@ -293,6 +297,13 @@ function nearestTowerPenalty(g: Game, s: Settlement, x: number, y: number): numb
   for (const b of g.bOf(s)) if (b.type === 'watchtower' && onRing(s, b)) p += Math.max(0, 280 - dist(x, y, b.x, b.y)) * 3;
   return p;
 }
+/** いちばん近い家までの遠さ（家がなければ大きな値）。 */
+function nearestHouse(own: Building[], x: number, y: number): number {
+  let d = 1e4;
+  for (const b of own) if (b.type === 'house') d = Math.min(d, dist(x, y, b.x, b.y));
+  return d;
+}
+
 function nearestOfType(g: Game, s: Settlement, t: BuildingType, x: number, y: number): number {
   let p = 0;
   for (const b of g.bOf(s)) if (b.type === t) p += Math.max(0, 140 - dist(x, y, b.x, b.y)) * 3;
@@ -575,7 +586,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const braziers = own.filter((b) => b.type === 'brazier').length;
   const store = own.some((b) => b.type === 'storehouse');
   const ring = ringComplete(g, s);
-  const wants: (BuildingType | 'sitefarm' | 'smithyup')[] = [];
+  const wants: (BuildingType | 'sitefarm' | 'smithyup' | 'housefire')[] = [];
   // 騎士のいる集落は、騎士の武具を打つ鍛冶場を自分で建て、育てる（主人公の集落も、騎士が主人公でも同じ。掲示板は先に頼む時に使う。設計書 §26 J）。
   const npcSmith = knightGears(g, s).length > 0;
   // 柵の線にかかる畑の代わりは、取り払う前に外へ作っておく。
@@ -587,6 +598,9 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (g.world.sites.some((o) => o.purified) && s.stock.wood >= 14) wants.push('sitefarm');
   if (houses < alive + 2 && s.stock.food > alive * 3) wants.push('house');
   if (braziers < 2) wants.push('brazier');
+  // 死霊に人を奪われた集落は、家々の間に篝火を足す（灯りが死霊を弱らせる。設計書 §36）。
+  const housefires = own.filter((b) => b.type === 'brazier' && b.amongHouses).length;
+  if (housefires < Math.min(HOUSEFIRE_MAX, s.wraithDead ?? 0)) wants.push('housefire');
   if (!store && alive >= 5) wants.push('storehouse');
   if (npcSmith && store && alive >= 6 && !smithyOf(g, s)) wants.push('smithy');
   // 鉄掘りの野営地は鍛冶場を早く建てる。石造りの砦村は石壁を急ぐ。
@@ -612,6 +626,13 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
     if (t === 'sitefarm') {
       const b = planSiteFarm(g, s);
       if (b) return b;
+      g.planFail.set(key, day);
+      continue;
+    }
+    if (t === 'housefire') {
+      if (!canAfford(g, s, 'brazier')) continue;
+      const spot = findSpot(g, s, 'brazier', true);
+      if (spot) { const b = g.addBuilding(s, 'brazier', spot.x, spot.y, 0, false); b.amongHouses = true; return b; }
       g.planFail.set(key, day);
       continue;
     }

@@ -92,7 +92,7 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 29;
+export const SAVE_VERSION = 30;
 
 export interface SaveData {
   version: number;
@@ -298,6 +298,10 @@ export class Game {
   watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number }>();
   /** 警鐘が鳴っている集落と、駆けつける所・敵がいなくなってからの秒数。 */
   watchAlarm = new Map<number, { x: number; y: number; quiet: number }>();
+  /** 昼に鴉を射ている狩人（弓を手にする。保存しない。residents.ts の shootCrows）。 */
+  crowShot = new Set<number>();
+  /** 家の中で死霊に襲われた人の叫び（集落ごと。近くの夜番と騎士だけが駆けつける。保存しない。watch.ts）。 */
+  watchCry = new Map<number, { x: number; y: number; t: number }>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
   watchMove: { rid: number; to: number }[] = [];
   watchT = 0;

@@ -24,6 +24,8 @@ export interface Building {
   w: number;
   d: number;
   variant: number;
+  /** 家々の間に足した篝火（死霊に人を奪われた集落が足す。設計書 §36）。 */
+  amongHouses?: boolean;
   hp: number;
   maxHp: number;
   /** 0..1。1 で完成。 */
@@ -804,6 +806,8 @@ export interface Settlement {
   belledDay?: number;
   /** 夜襲で人を失った日（§15 の 6：大きな被害の後は、しばらく襲撃が和らぐ）。 */
   lossDay?: number;
+  /** 死霊に命を啜られて死んだ人の数（家々の間に篝火を足す。§36）。 */
+  wraithDead?: number;
   /** 夜に建物が破られた日（騎士が誓いを破ったかを確かめるのに使う。§29）。 */
   harmDay?: number;
   /** 最後に誰かがこの聖堂で誓いを立てた日（§29）。 */

@@ -265,6 +265,26 @@ export function descend(g: Game, r: Resident, dt: number): boolean {
   return false;
 }
 
+/** 叫びが届く遠さと、聞こえてから駆けつけ続ける秒。 */
+const CRY_R = 320, CRY_T = 10;
+
+/**
+ * 家の中で死霊に襲われた人が叫ぶ（設計書 §36）。警鐘は鳴らさず（死霊は柵の内の敵に数えない）、声の届く夜番・見張り・騎士だけが駆けつける。
+ * 襲われ続ける間は、叫んだ所を新しくする。
+ */
+export function cry(g: Game, s: Settlement, x: number, y: number): void {
+  if (!g.night || s.fallen || !g.detailed.has(s.id)) return;
+  g.watchCry.set(s.id, { x, y, t: CRY_T });
+}
+
+/** 駆けつける所：警鐘が鳴っていれば破れ目、鳴っていなくても (x, y) まで叫びが届けば、叫んだ所。 */
+export function callOf(g: Game, s: Settlement, x: number, y: number): { x: number; y: number } | null {
+  const a = alarmOf(g, s);
+  if (a) return a;
+  const c = g.watchCry.get(s.id);
+  return c && dist(c.x, c.y, x, y) < CRY_R ? { x: c.x, y: c.y } : null;
+}
+
 /** 警鐘が鳴っている集落なら、駆けつける所。 */
 export function alarmOf(g: Game, s: Settlement): { x: number; y: number } | null {
   const a = g.watchAlarm.get(s.id);
@@ -316,8 +336,9 @@ export function update(g: Game, dt: number): void {
   g.watchT -= dt;
   const tick = g.watchT <= 0;
   if (tick) g.watchT = 0.5;
-  if (!g.night) { if (g.watchAlarm.size) g.watchAlarm.clear(); return; }
+  if (!g.night) { if (g.watchAlarm.size) g.watchAlarm.clear(); if (g.watchCry.size) g.watchCry.clear(); return; }
   if (!tick) return;
+  for (const [id, c] of g.watchCry) if ((c.t -= 0.5) <= 0) g.watchCry.delete(id);
   for (const s of g.settlements) {
     if (s.fallen || !g.detailed.has(s.id) || !fenced(g, s)) { g.watchAlarm.delete(s.id); continue; }
     const p = insider(g, s);
@@ -343,6 +364,7 @@ export function onBroken(g: Game, b: Building): void {
 /** 夜明け：警鐘を止める。 */
 export function onDawn(g: Game): void {
   g.watchAlarm.clear();
+  g.watchCry.clear();
   // 遠くの（数字で進める）集落では、狩人が昼のうちに作る矢を、夜明けにまとめて足す。
   for (const s of g.settlements) {
     if (s.fallen || g.detailed.has(s.id) || !hasPerch(g, s)) continue;
