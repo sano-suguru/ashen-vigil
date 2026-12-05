@@ -129,7 +129,7 @@ export function runLife(life: number, way: Way, budgetSec = 240): Death | null {
 
   // 何を写すか（設計の試し・ゲームは変えない）：その時その場にある物から、写す相手を一つ決め、それが画面に収まる所に目を置く。
   // 目の位置そのものではなく「その人の最期を表す一枚」の構図にする。先にある物ほど強い：
-  //   1. 手を下した相手：近くの敵（アンデッド）か、獣の姿で討たれたなら、近くで戦っている住民・騎士。
+  //   1. 手を下した相手：近くの敵（アンデッド。敵に殺されたのでなければ「そばにいた敵」と書く）か、獣の姿で討たれたなら、近くで戦っている住民・騎士。
   //   2. 看取りの人：近くにいる家族（いなければ、近くの住民。家の中の人は写らないので数えない）。
   //   3. 自分の家（家の前で死んだ人。夜は人が家の中にいるので、多くはここになる）。
   //   4. 近くの集落の聖堂。
@@ -160,7 +160,10 @@ export function runLife(life: number, way: Way, budgetSec = 240): Death | null {
   const house = g.building(r.homeId ?? null);
   const home = g.settlements.filter((s) => !s.fallen).sort((p, q) => dist(p) - dist(q))[0];
   const chapel = home && dist(home) < 420 ? Places.chapelOf(g, home) : undefined;
-  if (foe) subj = { x: foe.x, y: foe.y, r: 8, h: 30, what: `手を下した相手（${foe.kind}）`, ...LOOK.foe };
+  // 敵に手を下されて死んだ時だけ「手を下した相手」と書く。老衰・飢え・病などの時に近くにいた敵は「そばにいた敵」。
+  // （死に方の記録に手を下した者は残っていないので、死因の言葉で見分ける。獣の姿で討たれたのは住民の手なので数えない。）
+  const slain = /斬られ|噛まれ|貫かれ|裂かれ|啜られ|襲われ|斃れ|つつかれ|食われ/.test(r.deathCause ?? '');
+  if (foe) subj = { x: foe.x, y: foe.y, r: 8, h: 30, what: `${slain ? '手を下した相手' : 'そばにいた敵'}（${foe.kind}）`, ...LOOK.foe };
   else if (/獣/.test(r.deathCause ?? '') && fighters.length) subj = group(fighters, '討った人');
   else if (fam.length) subj = group(fam, '看取りの家族');
   else if (people.length) subj = group(people, '居合わせた人');
