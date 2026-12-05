@@ -698,6 +698,7 @@ export class Game {
     Jobs.keepVigil(this);
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
     Gate.onDusk(this);
+    Village.kindleIfDue(this); // 夜を飛ばす時（passNight）も、篝火に薪をくべる
     Residents.onDusk(this);
     Travel.onDusk(this);
     Npc.onDusk(this);

@@ -689,7 +689,7 @@ export function repairCost(b: Building): number {
 
 export function update(g: Game, dt: number): void {
   // 夕暮れに暗くなり始めたら、その日の篝火に薪をくべる（一日に一度）。
-  if (g.clock.t >= dayLen(g.clock.day) - 60 && firesBurning(g) && g.settlements.some((s) => !s.fallen && s.fireDay !== g.clock.day)) onDusk(g);
+  kindleIfDue(g);
   const winter = seasonOf(g.clock.day) === 3;
   for (const b of g.buildings) {
     if (b.type === 'farm' && b.progress >= 1 && !b.broken && !winter && b.growth! < 1 && !g.world.blightAt(b.x, b.y)) {
@@ -705,6 +705,16 @@ export const BRAZIER_FUEL = 1;
 /** 篝火が燃えている頃か（夕暮れに暗くなり始めてから、夜明けに明るくなるまで）。 */
 export function firesBurning(g: Game): boolean {
   return darkness(g.clock) > 0;
+}
+
+/** 薪をくべる頃か（夕暮れに暗くなり始めてから夜の間。夜明けの薄暗がりは前の晩の薪で燃える）。 */
+function fuelTime(g: Game): boolean {
+  return g.night || (firesBurning(g) && g.clock.t >= dayLen(g.clock.day) - 60);
+}
+
+/** 今日の篝火にまだ薪をくべていなければ、くべる（夕暮れに一度。時を飛ばす時も）。 */
+export function kindleIfDue(g: Game): void {
+  if (fuelTime(g) && g.settlements.some((s) => !s.fallen && s.fireDay !== g.clock.day)) onDusk(g);
 }
 
 /**
@@ -733,7 +743,7 @@ export function kindle(g: Game, b: Building): void {
   if (b.type !== 'brazier') return;
   const s = g.settlement(b.sid);
   // 燃えている頃なら、その場でくべる。今夜もうくべてある篝火（壊れて直った）は、そのまま灯る（二度くべない）。
-  if (firesBurning(g) && s) { if (b.unlit !== false) feed(s, b); }
+  if (fuelTime(g) && s) { if (b.unlit !== false) feed(s, b); }
   else b.unlit = false;
 }
 

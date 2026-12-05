@@ -282,7 +282,7 @@ function tellFamily(g: Game, f: FlowState): void {
 }
 
 function onDusk(g: Game, f: FlowState): void {
-  // 篝火の薪など夕暮れの決まりは、g.update が Game.onDusk で済ませる（ここで重ねない）。
+  // 篝火の薪など夕暮れの決まりは、g.update の中（Village.update と Game.onDusk の kindleIfDue）で済む。ここで重ねない。
   void g; void f;
 }
 
