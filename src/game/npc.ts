@@ -7,7 +7,7 @@ import { dist, angleDiff } from '../core/math';
 import { findPath, cellCenter, residentPassable, wallBetween } from '../world/nav';
 import * as Gate from './gate';
 import { dayLen, mendRate } from './time';
-import { RING_R, CELL } from './constants';
+import { RING_R } from './constants';
 import { chapelOf } from './settlement';
 import { damageUndead, strikeArmor } from './undead';
 import { altarUp } from './miasma';
@@ -236,13 +236,16 @@ export function abstractAssault(g: Game): void {
 }
 
 /** 集落が住民一人ずつ動き出した時：騎士を聖堂の前に置く。 */
-export function unfold(g: Game, s: Settlement): void {
-  // 畳まれる前の鉄取り（担いでいた分は納めたことにする）と付き添いは、持ち越さない（聖堂がなくても）。
+/** 集落を畳む時（life.ts の fold）：鉄取り（担いでいた分は納めたことにする）と付き添いを終える。数字で進める間は持ち越さない。 */
+export function fold(g: Game, s: Settlement): void {
   for (const n of knightsOf(g, s)) {
     if (n.haul?.got) s.stock.iron += n.haul.got;
     n.haul = undefined;
     n.guardRid = undefined;
   }
+}
+
+export function unfold(g: Game, s: Settlement): void {
   const ch = chapelOf(g, s);
   if (!ch) return;
   for (const n of knightsOf(g, s)) {
@@ -665,6 +668,12 @@ function takeIron(g: Game, site: number): number {
 /** 鉄を取りに行くかを調べ直す間（秒）と、最後に調べた時刻（騎士ごと。保存しない）。 */
 const IRON_CHECK = 8;
 const ironChecked = new WeakMap<NpcKnight, number>();
+/** 道の長さ（升目の真ん中を順にたどる。斜めの歩みも数える）。 */
+function pathLength(x: number, y: number, path: number[]): number {
+  let d = 0;
+  for (const k of path) { const c = cellCenter(k); d += Math.hypot(c.x - x, c.y - y); x = c.x; y = c.y; }
+  return d;
+}
 /** 騎士が一度に持ち帰る鉄。 */
 const IRON_HAUL = 10;
 /** 鉄を掘る秒。 */
@@ -707,7 +716,7 @@ function guardTraveler(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: num
     return true;
   }
   // 着いた・倒れた・十分離れた・日が傾いた：一言かけて戻る。
-  const done = !r || !r.alive || !r.trip || dist(r.x, r.y, s.x, s.y) > GUARD_FAR || g.night || g.clock.t > dl * 0.85;
+  const done = !r || !r.alive || !r.trip || r.trip.follow || r.trip.back || r.trip.shelter != null || dist(r.x, r.y, s.x, s.y) > GUARD_FAR || g.night || g.clock.t > dl * 0.85;
   if (done) {
     if (r?.alive && r.trip) { n.sayText = '気をつけて行け。'; n.sayT = 4; }
     n.guardRid = undefined;
@@ -751,18 +760,21 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
     if (ironWanted(g, s) <= 0) return false;
     const site = ironSite(g, s);
     if (site == null) return false;
-    const st = g.world.sites[site];
-    // 往復と掘る間が、日暮れの少し前までに収まる所だけ。まっすぐの距離でまず見て、収まりそうなら道の長さで確かめる（川で回り道が要る所がある）。
-    const fits = (d: number) => g.clock.t + (d * 2) / SPEED + DIG_TIME <= dl * 0.9;
-    if (!fits(dist(st.x, st.y, s.x, s.y))) return false;
-    const path = findPath(g.world, s.x, s.y, st.x, st.y, -1, 20000);
-    if (!path || !fits(path.length * CELL)) { n.ironDay = g.clock.day; return false; }
+    // 往復と掘る間が、日暮れの少し前までに収まる所だけ。騎士の立つ所から山までを、まっすぐの距離でまず見て、
+    // 収まりそうなら道の長さ（斜めの歩みも数える）で確かめる（川で回り道が要る所がある）。深手なら歩みが重い分も見る。
+    const pi = g.world.piles.findIndex((p, j) => p.siteId === site && pileLeft(g, j) > 0);
+    const pile = g.world.piles[pi];
+    const speed = SPEED * (n.hp < n.maxHp * 0.4 ? 0.8 : 1);
+    const fits = (d: number) => g.clock.t + (d * 2) / speed + DIG_TIME <= dl * 0.85;
+    if (!pile || !fits(dist(pile.x, pile.y, n.x, n.y))) return false;
+    const path = findPath(g.world, n.x, n.y, pile.x, pile.y + 10, -1, 20000);
+    if (!path || !fits(pathLength(n.x, n.y, path))) { n.ironDay = g.clock.day; return false; }
     n.haul = { site, phase: 0, t: 0, got: 0 };
     n.ironDay = g.clock.day;
     return false;
   }
   const late = g.night || g.clock.t > dl * 0.92;
-  if (h.phase < 2 && late) { h.phase = 2; return false; } // 日が暮れる：掘らずに戻る
+  if (h.phase === 0 && late) { h.phase = 2; return false; } // 日が暮れる：着く前なら掘らずに戻る（掘り始めていれば掘り終える）
   if (h.phase === 0) {
     const i = g.world.piles.findIndex((p, j) => p.siteId === h.site && pileLeft(g, j) > 0);
     if (i < 0) { h.phase = 2; return false; } // 先に掘り尽くされていた

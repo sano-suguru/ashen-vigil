@@ -74,6 +74,7 @@ function fold(g: Game, s: Settlement): void {
   g.detailed.delete(s.id);
   // 外にいる人狼は、人の姿に戻って家へ帰る（設計書 §28）。
   Werewolf.fold(g, s);
+  Npc.fold(g, s);
   foldRaid(g, s);
   for (const r of g.rOf(s)) {
     if (r.carrying) Residents.deposit(g, r);

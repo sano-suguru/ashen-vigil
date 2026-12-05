@@ -288,17 +288,27 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     expect(Npc.ironWanted(g, s)).toBe(0);
   });
 
-  test('鉄を担いだ騎士が倒れると、鉄はその場に落ちる。畳まれた集落に戻ると、鉄取りは持ち越さない', () => {
+  test('鉄を担いだ騎士が倒れると、鉄はその場に落ちる。集落が畳まれる時は、担いでいた分を納めて鉄取りを終える', () => {
     const g = newGame();
     const { s, n, ruin } = needsIron(g);
     n.haul = { site: ruin.id, phase: 2, t: 0, got: 7 };
-    Npc.unfold(g, s);
+    Npc.fold(g, s);
     expect(n.haul).toBeUndefined();
     expect(s.stock.iron).toBe(7);
     n.haul = { site: ruin.id, phase: 2, t: 0, got: 5 };
     const drops = g.drops.length;
     Npc.fall(g, n, 'テスト');
     expect(g.drops.slice(drops).some((d) => d.res === 'iron' && d.amt === 5)).toBe(true);
+  });
+
+  test('鉄を担いだ騎士が、戦い以外（老衰など）で死んでも、鉄はその場に落ちる', () => {
+    const g = newGame();
+    const { n, ruin } = needsIron(g);
+    n.haul = { site: ruin.id, phase: 2, t: 0, got: 6 };
+    const drops = g.drops.length;
+    Residents.die(g, Npc.residentOf(g, n)!, '老衰');
+    expect(n.gone).toBe(true);
+    expect(g.drops.slice(drops).some((d) => d.res === 'iron' && d.amt === 6)).toBe(true);
   });
 
   test('一人ずつ動かしている集落の騎士は、午後に廃村まで歩いて掘り、鉄を担いで戻って納める', () => {
