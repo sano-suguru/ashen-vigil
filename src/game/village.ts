@@ -699,7 +699,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
     if (siteState != null) return siteState;
     let farms = 0, farmId = -1;
     for (const b of g.buildings) if (b.type === 'farm') { farms++; if (b.id > farmId) farmId = b.id; }
-    return (siteState = `${farms}:${farmId}:${g.world.sites.filter((o) => o.purified).length}:${g.settlements.length}:${g.settlements.filter((o) => o.fallen).length}`);
+    return (siteState = `${farms}:${farmId}:${g.world.sites.filter((o) => o.purified).map((o) => o.id).join(',')}:${g.settlements.length}:${g.settlements.filter((o) => o.fallen).length}`);
   };
   for (const t of wants) {
     // 置き場所が見つからなかった物は、その日はもう探さない（重さ対策。§26 で一生が長くなったため）。
