@@ -403,7 +403,6 @@ describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
     const w = g.world;
     for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) { const k = gx + x + (gy + y) * GRID_W; w.baseNav[k] = 1; w.nav[k] = 1; }
     w.baseVersion++;
-    w.landVersion++;
     w.navVersion++;
     const an = { id: g.id(), kind: 'rabbit' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
     g.animals.push(an);

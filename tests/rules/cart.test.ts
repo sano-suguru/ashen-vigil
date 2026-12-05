@@ -22,7 +22,6 @@ function cartAt(g: Game, d = 200): Undead {
     w.baseNav[k] = 0; w.nav[k] = 0; w.navOwner[k] = -1; w.propCell[k] = -1;
   }
   w.baseVersion++;
-  w.landVersion++;
   g.navDirty = true;
   g.body.x = h.x - 900; g.body.y = h.y;
   return UndeadSys.spawnCart(g, h, { x: h.x + R + d, y: h.y });

@@ -35,6 +35,7 @@ export function onDawn(g: Game): void {
 function growTrees(g: Game): void {
   const winter = seasonOf(g.clock.day) === 3;
   const props = g.world.props;
+  let grown = false;
   for (let i = 0; i < props.length; i++) {
     const p = props[i];
     if (p.hidden) continue;
@@ -57,8 +58,11 @@ function growTrees(g: Game): void {
       p.amount = TREE_AMOUNT;
       // 若木は通れる（amount が 0）。切り株も升目を塞がない。育ちきった時に、その木の升目だけを塞ぐ。
       g.world.propSolidified(i);
+      grown = true;
     }
   }
+  // 屍者の進路（流れ場）も、塞がった木を避けるよう計算し直す。
+  if (grown) g.flowDirty = true;
 }
 
 /** 生え直す木の姿：切られた木と同じ仲間（広葉樹・針葉樹・枯れ木）から選ぶ。焼けた木の跡からは枯れ木が生える。 */

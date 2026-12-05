@@ -178,7 +178,6 @@ describe('陸のつながり', () => {
         else if (d <= 100) { const k = w.cellOf(x, y); w.baseNav[k] = 0; w.propCell[k] = -1; w.nav[k] = 0; w.navOwner[k] = -1; }
       }
     w.baseVersion++;
-    w.landVersion++;
     const sx = g.home.gates[0].x + 60, sy = g.home.gates[0].y;
     expect(sameLand(w, sx, sy, cx, cy)).toBe(false);
     expect(sameLand(w, sx, sy, cx + 200, cy)).toBe(true);
@@ -228,9 +227,8 @@ describe('陸のつながり', () => {
     const west = ring.filter((i) => w.props[i].x < cx - 50);
     for (const i of west) { w.props[i].amount = 0; w.clearProp(i); }
     expect(sameLand(w, sx, sy, cx, cy)).toBe(true);
-    const land = w.landVersion;
     for (const i of west) { w.props[i].amount = 3; w.propSolidified(i); }
-    expect(w.landVersion, '地図全体は作り直さない').toBe(land);
+    expect(w.landNoted, '塞いだ升目はすべて書いてある（地図全体は数え直さない）').toBe(w.baseVersion);
     expect(sameLand(w, sx, sy, cx, cy)).toBe(false);
     expect(findPath(w, sx, sy, cx, cy, -1, 400000)).toBeNull();
     // 建物を含めた通行（nav）も、育ちきった木の升目は塞がる。
@@ -245,13 +243,16 @@ describe('陸のつながり', () => {
     const pts: [number, number][] = [];
     for (let y = cy - 100; y <= cy + 100; y += 25) for (let x = cx - 100; x <= cx + 100; x += 25) pts.push([x, y]);
     const answers = () => pts.map(([x, y]) => pts.map(([x1, y1]) => sameLand(w, x, y, x1, y1)));
+    answers(); // 一度数えておく（ここからの変わりを升目で覚える）。
     // 決まった順で、輪の木を切ったり、また育ちきらせたりする。
     for (let step = 0; step < 30; step++) {
       const i = ring[(step * 7) % ring.length];
       const p = w.props[i];
       if (p.amount > 0) { p.amount = 0; w.clearProp(i); } else { p.amount = 3; w.propSolidified(i); }
+      expect(w.landNoted, '変わった升目はすべて書いてある').toBe(w.baseVersion);
       const patched = answers();
-      w.landVersion++;
+      // 升目を書かずに版だけ上げると、初めから数え直す。
+      w.baseVersion++;
       expect(answers(), `${step} 回目`).toEqual(patched);
     }
   });

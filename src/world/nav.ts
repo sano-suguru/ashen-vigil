@@ -85,9 +85,10 @@ const POCKET = 16;
 const SPLIT_LIMIT = 20000;
 
 function landLabels(world: World): Int32Array {
-  if (landOf && landWorld === world && landVer === world.landVersion) {
-    if ((world.landOpened.length || world.landBlocked.length) && !patchLand(world, landOf)) countLand(world);
-    return landOf!;
+  if (landOf && landWorld === world) {
+    if (landVer === world.baseVersion) return landOf;
+    // 数えた後の変わりがすべて升目で書いてあれば、そのまわりだけを直す（world.ts の landNoted）。
+    if (world.landNoted === world.baseVersion && patchLand(world, landOf)) { landVer = world.baseVersion; return landOf; }
   }
   countLand(world);
   return landOf!;
@@ -119,9 +120,10 @@ function countLand(world: World): void {
     sizes.push(size);
     id++;
   }
-  landOf = lab; landSize = sizes; landWorld = world; landVer = world.landVersion;
+  landOf = lab; landSize = sizes; landWorld = world; landVer = world.baseVersion;
   world.landOpened.length = 0;
   world.landBlocked.length = 0;
+  world.landNoted = world.baseVersion;
 }
 
 /** 升目 k の上下左右（地図の内だけ）。 */

@@ -407,9 +407,9 @@ export function priorityBlocker(g: Game, s: Settlement, type: BuildingType): str
 /**
  * 浄化した場所のまわりの物（木・岩・廃墟。片付けて隠した物も含む）を、升（SITE_BIN 四方）ごとに分けたもの。
  * 一つの物は、間（+4）を含めた円がかかるすべての升に入る。点を調べる時は、その点の升の物だけを見ればよい。
- * 物は動かず、増えるだけなので、物の数が変わった時だけ作り直す。
+ * 物は動かず、大きさ（r）も変わらず、増えるだけなので、物の数が変わった時だけ作り直す（物を動かす・大きさを変える時は、ここも直す）。
  */
-interface SiteProps { count: number; x0: number; y0: number; cols: number; rows: number; bins: Float64Array[] }
+interface SiteProps { count: number; reach: number; x0: number; y0: number; cols: number; rows: number; bins: Float64Array[] }
 const SITE_BIN = 24;
 const sitePropsOf = new WeakMap<object, Map<number, SiteProps>>();
 
@@ -418,7 +418,7 @@ function siteProps(g: Game, s: Site, reach: number): SiteProps {
   let byWorld = sitePropsOf.get(w);
   if (!byWorld) { byWorld = new Map(); sitePropsOf.set(w, byWorld); }
   const had = byWorld.get(s.id);
-  if (had && had.count === w.props.length) return had;
+  if (had && had.count === w.props.length && had.reach === reach) return had;
   const def = BUILD_DEFS.farm;
   const near = w.props.filter((p) => p.r > 0
     && Math.abs(p.x - s.x) < reach + def.w / 2 + p.r + 4
@@ -433,7 +433,7 @@ function siteProps(g: Game, s: Site, reach: number): SiteProps {
     const r0 = Math.max(0, Math.floor((p.y - R - y0) / SITE_BIN)), r1 = Math.min(rows - 1, Math.floor((p.y + R - y0) / SITE_BIN));
     for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) lists[c + r * cols].push(p.x, p.y, R);
   }
-  const sp: SiteProps = { count: w.props.length, x0, y0, cols, rows, bins: lists.map((l) => Float64Array.from(l)) };
+  const sp: SiteProps = { count: w.props.length, reach, x0, y0, cols, rows, bins: lists.map((l) => Float64Array.from(l)) };
   byWorld.set(s.id, sp);
   return sp;
 }
@@ -687,11 +687,14 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const graves = plots.reduce((n, b) => n + (b.graves?.length ?? 0), 0);
   if (plots.length && graves >= plots.length * 6 - 1 && plots.length < 4) wants.splice(Math.min(2, wants.length), 0, 'graveplot');
   const day = g.clock.day;
+  // 建物の番号は建つたびに増えるので、一つ壊れて一つ建った（数が同じ）時も、一番大きい番号が変わる。
+  let lastId = -1;
+  for (const b of own) if (b.id > lastId) lastId = b.id;
   for (const t of wants) {
     // 置き場所が見つからなかった物は、その日はもう探さない（重さ対策。§26 で一生が長くなったため）。
-    // 自分の集落の建物が増えたり減ったりした時だけ、同じ日でも探し直す（以前は世界のどこかで歩ける升目が変わるたびに探し直し、
-    // ほかの集落に建物が一つ建つだけで、同じ日に同じ失敗を何度も繰り返していた）。
-    const key = `${s.id}:${t}:${own.length}`;
+    // 自分の集落の建物が建った・無くなった時と、木や地形が変わった時だけ、同じ日でも探し直す（以前は歩ける升目が変わるたびに
+    // 探し直し、ほかの集落に建物が一つ建つだけで、同じ日に同じ失敗を何度も繰り返していた）。
+    const key = `${s.id}:${t}:${own.length}:${lastId}:${g.world.baseVersion}`;
     if (g.planFail.get(key) === day) continue;
     if (t === 'sitefarm') {
       const b = planSiteFarm(g, s);

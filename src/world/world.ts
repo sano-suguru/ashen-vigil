@@ -215,16 +215,16 @@ export class World {
   navVersion = 0;
   /** 門が開いた・閉じたたびに増える（アンデッドの流れ場を計算し直すため。住民の道は引き直さない）。 */
   gateVersion = 0;
-  /**
-   * 地形と物の通行（baseNav）が変わるたびに増える。陸の塊分けはこれを見ない：baseNav を直に書き換えたら、
-   * landVersion も上げる（数え直させる）か、変えた升目を landOpened・landBlocked に足す。
-   */
+  /** 地形と物の通行（baseNav）が変わるたびに増える（陸のつながりを数え直すため。nav.ts）。 */
   baseVersion = 0;
-  /** 陸の塊分け（nav.ts の landLabels）を初めから数え直す時に増える。地図全体を作り直した時だけ。 */
-  landVersion = 0;
-  /** 塊分けを数えた後に開いた・塞がった升目。landLabels がその升目のまわりだけを直す（木一本で地図全体を数え直さない）。 */
+  /**
+   * 陸の塊分け（nav.ts の landLabels）を数えた後に開いた・塞がった升目。塊分けはその升目のまわりだけを直す（木一本で地図全体を数え直さない）。
+   * landNoted は、baseVersion がここまで上がった分の変わった升目は、すべてこの二つに書いてあるという印。
+   * 升目を書かずに baseVersion だけを上げると（地図全体を作り直した時など）印と合わなくなり、塊分けは初めから数え直す。
+   */
   landOpened: number[] = [];
   landBlocked: number[] = [];
+  landNoted = -1;
   /** 地面の絵を焼き直す範囲（描画が拾う）。 */
   groundDirty: { x0: number; y0: number; x1: number; y1: number }[] = [];
   private roads: { x: number; y: number }[][] = [];
@@ -1671,7 +1671,6 @@ export class World {
     // 後から足した祭壇も、作り直しを待たずに塞ぐ（読み込み直した時と同じ升目にする）。
     this.blockAltar(s);
     this.baseVersion++;
-    this.landVersion++;
     return s;
   }
 
@@ -1695,7 +1694,6 @@ export class World {
   /** 物の状態（伐採など）が変わったら呼ぶ。 */
   rebuildBaseNav(): void {
     this.baseVersion++;
-    this.landVersion++;
     this.landOpened.length = 0;
     this.landBlocked.length = 0;
     for (let k = 0; k < this.ground.length; k++) this.baseNav[k] = this.waterBlocks(this.ground[k]) ? N_BLOCK : N_FREE;
@@ -1765,19 +1763,25 @@ export class World {
     const added: number[] = [];
     this.markProp(i, undefined, added);
     if (!added.length) return;
-    this.noteLand(this.landBlocked, added);
     this.navVersion++;
-    this.baseVersion++;
+    this.noteLand(this.landBlocked, new Set(added));
   }
 
-  /** 開いた・塞がった升目を覚える。溜まりすぎたら（塊分けを長く問われていない）、初めから数え直させる。 */
+  /**
+   * baseVersion を上げ、開いた・塞がった升目を覚える。それまでの変わりがすべて書いてあった時だけ、印（landNoted）を進める。
+   * 溜まりすぎたら（塊分けを長く問われていない）、覚えを捨てて初めから数え直させる。
+   */
   private noteLand(list: number[], cells: Iterable<number>): void {
+    const noted = this.landNoted === this.baseVersion;
+    this.baseVersion++;
+    if (!noted) return;
     for (const k of cells) list.push(k);
     if (this.landOpened.length + this.landBlocked.length > 4096) {
-      this.landVersion++;
       this.landOpened.length = 0;
       this.landBlocked.length = 0;
+      return;
     }
+    this.landNoted = this.baseVersion;
   }
 
   /** 物を取り除いた後に、その周りの通行状態だけを直す。 */
@@ -1807,10 +1811,9 @@ export class World {
         if (Math.abs(q.x - p.x) > far + rq || Math.abs(q.y - p.y) > far + rq) return;
         this.markProp(j, opened);
       });
-      this.noteLand(this.landOpened, opened);
     }
     this.navVersion++;
-    this.baseVersion++;
+    this.noteLand(this.landOpened, opened);
   }
 }
 
