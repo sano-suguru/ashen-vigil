@@ -27,6 +27,8 @@ let crowedCorpseL: typeof crowedCorpse_ | undefined, lowCrowsL: typeof lowCrows_
 const crowedCorpse: typeof crowedCorpse_ = (g, x, y, pad, skip) => (crowedCorpseL ??= crowedCorpse_)(g, x, y, pad, skip);
 const lowCrows: typeof lowCrows_ = (g, c) => (lowCrowsL ??= lowCrows_)(g, c);
 const crowRing = (): number => crowR || (crowR = CROW_.r);
+let arrowLowL = 0;
+const arrowLow = (): number => arrowLowL || (arrowLowL = Watch.ARROW_LOW);
 import { footprint as footprint_ } from './footprint';
 import { ringLv, ringR as ringR_, wallLv } from './ring';
 import * as Village from './village';
@@ -572,10 +574,9 @@ const shotGaveUp = new WeakMap<Resident, { id: number; until: number }>();
  * 射ている間は true（ほかの仕事をしない）。
  */
 function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean {
-  g.crowShot.delete(r.id);
   // 逃げている・食べに行く・亡骸を運ぶ・弔う間と、腹が減った時は射ない。夜の見張りの矢（Watch.ARROW_LOW）は残す。
   const k = r.task?.kind;
-  if (r.age < 15 || r.inside != null || r.carrying || (home.arrows ?? 0) <= Watch.ARROW_LOW || k === 'flee' || k === 'eat' || k === 'haul' || k === 'rite' || r.satiety < 45) return false;
+  if (r.age < 15 || r.inside != null || r.carrying || (home.arrows ?? 0) <= arrowLow() || k === 'flee' || k === 'eat' || k === 'haul' || k === 'rite' || r.satiety < 45) return false;
   let c: Corpse | null = null, cd = CROW_SHOT.notice;
   for (const o of g.corpses) {
     if (o.sid !== home.id || dist(o.x, o.y, home.x, home.y) > FIELD_R) continue;
@@ -588,15 +589,13 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
   r.task = null;
   const dx = r.x - c.x, dy = r.y - c.y, l = Math.hypot(dx, dy) || 1;
   const at = standPoint(g, c.x + (dx / l) * CROW_SHOT.stand, c.y + (dy / l) * CROW_SHOT.stand);
-  if (!walkTo(g, r, at.x, at.y, dt, 10)) {
-    // 射る所へ行けなければ（川や柵の向こう）、しばらくその亡骸は諦める。
-    if ((r.pathFail ?? 0) > 2) { shotGaveUp.set(r, { id: c.id, until: nowOf(g) + CROW_SHOT.giveUp }); r.pathFail = 0; return false; }
-    r.state = 'walk';
-    return true;
-  }
+  const arrived = walkTo(g, r, at.x, at.y, dt, 10);
+  // 射る所へ行けなければ（川や柵の向こう。walkTo は諦めた時も true を返す）、しばらくその亡骸は諦める。
+  if ((arrived && dist(r.x, r.y, at.x, at.y) > 14) || (r.pathFail ?? 0) > 2) { shotGaveUp.set(r, { id: c.id, until: nowOf(g) + CROW_SHOT.giveUp }); r.pathFail = 0; return false; }
+  if (!arrived) { r.state = 'walk'; return true; }
   r.moving = false;
   r.state = 'idle';
-  g.crowShot.add(r.id);
+  g.crowShot.set(r.id, nowOf(g) + 0.5);
   const foe = lowCrows(g, c)[0];
   if (!foe) { faceToward(r, c.x, c.y); return true; }
   r.state = 'fight';
@@ -629,8 +628,8 @@ const crowWait = new WeakMap<Resident, number>();
  */
 function avoidCrows(g: Game, r: Resident): void {
   const t = r.task!;
-  // 腹が減って食べに行く人は、鴉がいても蓄えへ走る（飢えるよりはつつかれる方がまし）。
-  if (t.kind === 'flee' || t.kind === 'eat' || r.inside != null) return;
+  // 腹が減って食べに行く人は、鴉がいても蓄えへ走る（飢えるよりはつつかれる方がまし）。亡骸を担いでいる人は運び続ける。
+  if (t.kind === 'flee' || t.kind === 'eat' || (t.kind === 'haul' && t.phase === 2) || r.inside != null) return;
   const own = ownedCorpse(r);
   const at = crowedCorpse(g, t.x, t.y, CROW_WARY, own);
   if (at) { r.task = null; r.moving = false; r.state = 'idle'; crowWait.set(r, nowOf(g) + CROW_WAIT); return; }
@@ -1974,7 +1973,7 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
   if (by === 'werewolf') Werewolf.maybeCurse(g, r);
   // その亡骸を運ぶ・弔う人は、つつかれても手を止めない（運び出せば鴉は去る）。ほかの亡骸の鴉からは離れる。
   const own = ownedCorpse(r);
-  const crowAt = by === 'crow' && r.inside == null ? crowedCorpse(g, r.x, r.y, CROW_WARY, own) : null;
+  const crowAt = by === 'crow' && r.inside == null && r.job !== 'watchman' && !(r.task?.kind === 'haul' && r.task.phase === 2) ? crowedCorpse(g, r.x, r.y, CROW_WARY, own) : null;
   if (crowAt) fleeFrom(g, r, crowAt);
   else if (r.inside == null && r.job !== 'watchman' && !(by === 'crow' && own >= 0)) flee(g, r);
   else if (by === 'wraith' && r.inside != null) wakeFromWraith(g, r);

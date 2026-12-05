@@ -1025,7 +1025,7 @@ export function crowedCorpse(g: Game, x: number, y: number, pad = 0, skip = -1):
   const R = CROW.r + pad;
   for (const c of g.corpses) {
     if (c.id === skip) continue;
-    if (Math.abs(c.x - x) > R || dist(c.x, c.y, x, y) > R) continue;
+    if (Math.abs(c.x - x) > R || Math.hypot(c.x - x, c.y - y) > R) continue; // 毎コマ住民ごとに呼ぶので、読み込んだ関数を使わない
     if (g.undead.some((u) => liveCrow(u) && u.flock === c.id)) return c;
   }
   return null;

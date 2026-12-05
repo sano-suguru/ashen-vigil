@@ -105,7 +105,7 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
     return (s.arrows ?? 0) >= 1 ? 'bow' : s.stock.stone >= 1 ? 'stone' : undefined;
   }
   // 昼に鴉を射る狩人は弓（§28）。
-  if (g.crowShot.has(r.id)) return 'bow';
+  if ((g.crowShot.get(r.id) ?? -1) > g.clock.day * 1e4 + g.clock.t) return 'bow';
   const t = r.task;
   if (!t || t.phase >= 2) return undefined;
   if (t.kind === 'chop') {

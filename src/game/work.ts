@@ -226,8 +226,8 @@ export function startForge(g: Game, s: Settlement, slot: GearSlot, level: number
 function finishForge(g: Game, s: Settlement | undefined, slot: GearSlot | undefined, level: number | undefined): void {
   const r = hero(g);
   if (!r || !s || slot == null || level == null || selfForgeBlocker(g, s, slot, level)) return;
-  // 打ち上がる時に、騎士の物を打っていれば後回しにして（その鉄は蔵に戻る）、自分の物の鉄を払う。
-  postponeKnightForge(s);
+  // 蔵の鉄で足りなければ、騎士の物を後回しにして（その鉄は蔵に戻る）払う。足りれば騎士の物はそのまま打ち続ける。
+  if (s.stock.iron < selfIron(g, s, slot, level)) postponeKnightForge(s);
   s.stock.iron -= selfIron(g, s, slot, level);
   g.body.gear[slot] = Math.max(g.body.gear[slot], level);
   g.body.equip[slot] = null;

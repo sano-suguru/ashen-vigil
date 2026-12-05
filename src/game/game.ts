@@ -93,6 +93,9 @@ export interface LifeOver {
 }
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
+/** 決まりのために灯りの一覧を作り直す間（秒）。 */
+const LIGHT_REFRESH = 0.1;
+
 export const SAVE_VERSION = 30;
 
 export interface SaveData {
@@ -299,8 +302,10 @@ export class Game {
   watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number }>();
   /** 警鐘が鳴っている集落と、駆けつける所・敵がいなくなってからの秒数。 */
   watchAlarm = new Map<number, { x: number; y: number; quiet: number }>();
-  /** 昼に鴉を射ている狩人（弓を手にする。保存しない。residents.ts の shootCrows）。 */
-  crowShot = new Set<number>();
+  /** 昼に鴉を射ている狩人と、弓を手にしている時刻の終わり（保存しない。residents.ts の shootCrows）。 */
+  crowShot = new Map<number, number>();
+  /** 灯りの一覧を作り直してからの秒（保存しない）。 */
+  lightT = 0;
   /** 家の中で死霊に襲われた人の叫び（集落ごと。近くの夜番と騎士だけが駆けつける。保存しない。watch.ts）。 */
   watchCry = new Map<number, { x: number; y: number; t: number }>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
@@ -618,8 +623,8 @@ export class Game {
 
   /** 1 tick 進める。dt は秒。 */
   update(dt: number, input: BodySys.BodyInput | null): void {
-    // 灯りの一覧はコマごとに作り直す（描画だけでなく、死霊の弱まりなど決まりも灯りを見る。画面のない sim・テストでも新しくなるように）。
-    nextLightFrame();
+    // 灯りの一覧は、描画だけでなく死霊の弱まりなど決まりも見るので、画面のない sim・テストでも少しずつ作り直す（毎コマだと重い）。
+    if ((this.lightT += dt) >= LIGHT_REFRESH) { this.lightT = 0; nextLightFrame(); }
     const wasNight = this.night;
     const prevDay = this.clock.day;
     this.clock.t += dt;
