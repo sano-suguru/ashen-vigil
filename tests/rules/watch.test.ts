@@ -11,7 +11,8 @@ import * as Watch from '../../src/game/watch';
 import * as Residents from '../../src/game/residents';
 import { dayLen } from '../../src/game/time';
 import { GRID_W } from '../../src/game/constants';
-import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
+import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay, toDusk } from '../helpers/game';
+import * as UndeadSys from '../../src/game/undead';
 
 /** 主人公のそばの（住民を一人ずつ動かす）柵の村。大人を足し（五人目からは見張りが混じる）、夜の襲撃は止める。 */
 function village(g: Game, adults = 4): Settlement {
@@ -447,5 +448,47 @@ describe('大工の継ぎはぎと、夜番の朝（§36）', () => {
     run(g, 30);
     expect(g.clock.t).toBeLessThan(dayLen(g.clock.day) * 0.4);
     for (const r of duty) expect(r.inside != null || r.task?.kind === 'home').toBe(true);
+  });
+});
+
+/** 主人公の集落の家に、大人を二人入れる（夜）。 */
+function sleepersInHouse(g: Game): { a: Resident; b: Resident; house: Building } {
+  const s = g.home;
+  const house = g.bOf(s).find((o) => o.type === 'house' && o.progress >= 1)!;
+  const [a, b] = addAdults(g, s, 2);
+  for (const r of [a, b]) { Residents.leave(g, r); r.task = null; Residents.enter(g, r, house); }
+  return { a, b, house };
+}
+
+describe('家の中で死霊に襲われたら（§36）', () => {
+  test('家の中で死霊に啜られたら、同じ屋根の下の人と聖堂へ逃げ、叫びは近くの夜番と騎士にだけ届く', () => {
+    const g = newGame();
+    noRaids(g);
+    toDusk(g);
+    g.undead.length = 0;
+    const { a, b, house } = sleepersInHouse(g);
+    Residents.hurtResident(g, a, 1, 'wraith');
+    const ch = chapelOf(g, g.home)!;
+    for (const r of [a, b]) {
+      expect(r.inside).toBeNull();
+      expect(r.task?.kind).toBe('flee');
+      expect(r.task?.targetId).toBe(ch.id);
+    }
+    expect(Watch.callOf(g, g.home, house.doorX + 40, house.doorY)).not.toBeNull();
+    expect(Watch.callOf(g, g.home, house.doorX + 2000, house.doorY)).toBeNull();
+    // 警鐘は鳴らさない（死霊は柵の内の敵に数えない）。
+    expect(Watch.alarmOf(g, g.home)).toBeNull();
+  });
+
+  test('外に屍者がうろついていれば、家を出ずに叫ぶだけ', () => {
+    const g = newGame();
+    noRaids(g);
+    toDusk(g);
+    g.undead.length = 0;
+    const { a, house } = sleepersInHouse(g);
+    UndeadSys.spawn(g, 'zombie', house.doorX + 20, house.doorY + 20, -1);
+    Residents.hurtResident(g, a, 1, 'wraith');
+    expect(a.inside).toBe(house.id);
+    expect(Watch.callOf(g, g.home, house.doorX, house.doorY)).not.toBeNull();
   });
 });

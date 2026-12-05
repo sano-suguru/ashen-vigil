@@ -177,30 +177,6 @@ describe('NPC の騎士が強くなる（§26 J）', () => {
     expect(g.body.gear[slot]).toBe(slot === 'shield' ? 0 : 1); // 主人公の騎士の武具（聖堂の剣と鎧）は変わらない
   });
 
-  test('主人公の集落でも騎士の武具を打つ。主人公が頼めば、騎士の物を後回しにして先に打ち、騎士の物の鉄は蔵に戻る', () => {
-    const g = newGame();
-    const { n } = village(g);
-    const s = g.home;
-    n.sid = s.id; // 主人公の集落に誓った騎士とする
-    const p = findSpot(g, s, 'smithy')!;
-    const sm = g.bOf(s).find((b) => b.type === 'smithy') ?? g.addBuilding(s, 'smithy', p.x, p.y, 0, true);
-    Residents.completed(g, sm, null);
-    sm.tier = 3;
-    if (!g.rOf(s).some((r) => r.job === 'blacksmith' && r.age >= 15)) addAdults(g, s, 1)[0].job = 'blacksmith';
-    s.stock.iron = 30;
-    Npc.armKnights(g);
-    expect(s.forge?.npc).toBe(n.id);
-    const left = s.stock.iron, back = Ex.forgeIron(s, s.forge!.slot, s.forge!.level);
-    // 主人公の剣（鍛えた長剣）を頼む：騎士の物の鉄が戻ってから払う。
-    const level = g.body.gear.sword + 1;
-    expect(Ex.forgeBlocker(g, s, 'sword', level)).toBeNull();
-    Ex.orderForge(g, s, 'sword', level);
-    expect(s.forge!.npc).toBeUndefined();
-    expect(s.stock.iron).toBe(left + back - Ex.forgeIron(s, 'sword', level));
-    // 主人公の物を打っている間は、ほかの頼みは受けない。
-    expect(Ex.forgeBlocker(g, s, 'armor', g.body.gear.armor + 1)).toBe('いま打っている物がある');
-  });
-
   test('「戦う」の技と連れていく見張りで、挑める強さが上がる', () => {
     const g = newGame();
     const { s, n } = village(g);

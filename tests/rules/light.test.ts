@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { lightSources, lightAt, nextLightFrame } from '../../src/game/light';
 import { newGame, run, toDusk, emptyWorld } from '../helpers/game';
+import { wraithDim } from '../../src/game/undead';
 
 const fresh = (g: Parameters<typeof lightSources>[0]) => { nextLightFrame(); return lightSources(g); };
 
@@ -58,5 +59,13 @@ describe('祈りと浄めの灯り', () => {
     expect(clean).toBeDefined();
     expect(clean!.color![2]).toBeGreaterThan(clean!.color![0]);
     expect(clean!.power).toBe(0);
+  });
+});
+
+describe('灯りと死霊（§19・§36）', () => {
+  test('灯りの中では、死霊の啜る力が弱まる', () => {
+    expect(wraithDim(0)).toBe(1);
+    expect(wraithDim(1)).toBeLessThan(0.3);
+    expect(wraithDim(0.5)).toBeLessThan(wraithDim(0.2));
   });
 });

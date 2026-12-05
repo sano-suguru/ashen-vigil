@@ -13,7 +13,7 @@ import { MILESTONE_AGES } from './milestones';
 import { SKILLS, SKILL_NAMES, skill, practice, JOB_SKILL } from './skills';
 import { chapelOf, nearestSettlement } from './settlement';
 import { isKnight, oathRoom, swearerBlocker } from './oath';
-import { tier, onDusk as kindleFires } from './village';
+import { tier } from './village';
 import { stageName } from '../world/names';
 import { BUILD_DEFS, isStanding } from './buildings';
 import { Rng } from '../core/rng';
@@ -282,9 +282,8 @@ function tellFamily(g: Game, f: FlowState): void {
 }
 
 function onDusk(g: Game, f: FlowState): void {
-  void f;
-  // 時が流れる間も、篝火は毎晩薪を燃やす（§6）。
-  kindleFires(g);
+  // 篝火の薪など夕暮れの決まりは、g.update が Game.onDusk で済ませる（ここで重ねない）。
+  void g; void f;
 }
 
 function onDawn(g: Game, f: FlowState): void {

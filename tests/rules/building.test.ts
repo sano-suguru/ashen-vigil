@@ -10,7 +10,8 @@ import { CELL, GRID_W } from '../../src/game/constants';
 import { N_FREE, N_BUILDING, friendlyPassable } from '../../src/world/nav';
 import * as Village from '../../src/game/village';
 import { moveFriendly } from '../../src/game/body';
-import { newGame, fieldSpot, place } from '../helpers/game';
+import { newGame, fieldSpot, place, fencedOf, noRaids, toDusk } from '../helpers/game';
+import * as Residents from '../../src/game/residents';
 
 /** 野に平らな空き地を作り、そこに完成した建物を一つ建てる。 */
 function buildIn(g: Game, type: BuildingType, variant = 0, rot = 0): Building {
@@ -151,5 +152,60 @@ describe('置き場所探しの足もと', () => {
     }
     expect(yes).toBeGreaterThan(200);
     expect(no).toBeGreaterThan(200);
+  });
+});
+
+describe('篝火（§6・§36）', () => {
+  test('死霊に人を奪われた集落は、家々の間に篝火を足す', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    s.stock.wood = 400; s.stock.stone = 400; s.stock.food = 400;
+    const before = g.bOf(s).filter((b) => b.amongHouses).length;
+    expect(before).toBe(0);
+    s.wraithDead = 1;
+    let fire = null as ReturnType<typeof Village.chooseConstruction>;
+    for (let i = 0; i < 40 && !fire; i++) {
+      const b = Village.chooseConstruction(g, s);
+      if (!b) break;
+      if (b.amongHouses) fire = b; else { b.progress = 1; b.hp = b.maxHp; b.broken = false; }
+    }
+    expect(fire?.type).toBe('brazier');
+    // 柵の際ではなく、家のそば。
+    const near = Math.min(...g.bOf(s).filter((b) => b.type === 'house').map((b) => Math.hypot(b.x - fire!.x, b.y - fire!.y)));
+    expect(near).toBeLessThan(80);
+  });
+
+  test('篝火は日暮れに木材を燃やして灯る。足りなければ、家々の間の篝火から灯らない', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    const ring = g.bOf(s).filter((b) => b.type === 'brazier' && b.progress >= 1);
+    expect(ring.length).toBeGreaterThan(0);
+    const p = Village.findSpot(g, s, 'brazier', true)!;
+    const extra = g.addBuilding(s, 'brazier', p.x, p.y, 0, true);
+    extra.amongHouses = true;
+    // 木材が足りれば、すべて灯り、一つにつき木材を燃やす。
+    s.stock.wood = 100;
+    Village.onDusk(g);
+    expect([...ring, extra].every((b) => !b.unlit)).toBe(true);
+    expect(s.stock.wood).toBe(100 - (ring.length + 1) * Village.BRAZIER_FUEL);
+    // 柵の際の分しかなければ、家々の間の篝火は灯らない。
+    s.stock.wood = ring.length * Village.BRAZIER_FUEL;
+    Village.onDusk(g);
+    expect(ring.every((b) => !b.unlit)).toBe(true);
+    expect(extra.unlit).toBe(true);
+  });
+
+  test('夜に建った篝火は、その時に薪をくべて灯る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDusk(g);
+    const s = g.home;
+    const p = Village.findSpot(g, s, 'brazier')!;
+    const b = g.addBuilding(s, 'brazier', p.x, p.y, 0, false);
+    b.progress = 1;
+    s.stock.wood = 10;
+    Residents.completed(g, b, null);
+    expect(b.unlit).toBe(false);
+    expect(s.stock.wood).toBe(10 - Village.BRAZIER_FUEL);
   });
 });
