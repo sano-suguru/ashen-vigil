@@ -2,11 +2,11 @@
 // 主人公も夜に診てもらえる・手当ての間は相手が立ち止まる・追うのは 20 秒まで・包帯。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
+import * as Undead from '../../src/game/undead';
 import type { Resident, Settlement } from '../../src/game/types';
 import { chapelOf } from '../../src/game/settlement';
 import * as Residents from '../../src/game/residents';
 import * as Hero from '../../src/game/hero';
-import * as Undead from '../../src/game/undead';
 import { priestHeal } from '../../src/game/body';
 import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport, toDay, walk, fieldSpot } from '../helpers/game';
 
