@@ -55,23 +55,35 @@ export function sceneItems(g: Game, r: Renderer, x: number, y: number, far = 900
     .filter((it) => Math.hypot(it.x - x, it.y - y) < far + 60);
 }
 
-/**
- * (x, y) から yaw の向きに、どこまで見通せるか（単位。max まで）。目の高さの半分より背の高い物だけを遮る物として数え、
- * 物は丸い柱と見なす（建物は大きめに見積もる）。視野の真ん中あたり（左右 width 単位の帯）だけを見る。
- */
-export function openness(items: FpItem[], x: number, y: number, yaw: number, max = 200, width = 10, skip?: (it: FpItem) => boolean): number {
-  const c = Math.cos(yaw), s = Math.sin(yaw);
-  let best = max;
+/** (x, y) が、背の高い物（目の高さの半分より高い）の足もとの中か。建物は向きのついた四角、人物は丸で見る。 */
+export function blockedAt(items: FpItem[], x: number, y: number, skip?: (it: FpItem) => boolean, pad = 0): boolean {
   for (const it of items) {
     if (skip?.(it)) continue;
     const { r, h } = itemSize(it);
-    if (h < 12) continue;
-    const dx = it.x - x, dy = it.y - y;
-    const t = dx * c + dy * s, lat = Math.abs(-dx * s + dy * c);
-    if (t + r < 0 || lat > r + width) continue;
-    best = Math.min(best, Math.max(0, t - r));
+    if (h < 14) continue; // 倒れた亡骸・小物・柵より低い物は遮らない
+    const dx = x - it.x, dy = y - it.y;
+    if (dx * dx + dy * dy > (r * 1.5 + pad) ** 2) continue;
+    if (it.m instanceof VoxelModel) {
+      // モデルの座標へ戻して、足もとの四角（w × d ボクセル）の中かを見る。
+      const c = Math.cos(-it.rot), s = Math.sin(-it.rot);
+      const lx = dx * c - dy * s, ly = dx * s + dy * c;
+      if (Math.abs(lx) <= (it.m.w * it.scale) / 2 + pad && Math.abs(ly) <= (it.m.d * it.scale) / 2 + pad) return true;
+    } else if (dx * dx + dy * dy <= (r + pad) ** 2) return true;
   }
-  return best;
+  return false;
+}
+
+/**
+ * (x, y) から yaw の向きに、どこまで見通せるか（単位。max まで）。目の高さの半分より背の高い物だけを遮る物として数え、
+ * 視野の真ん中あたり（左右 width 単位の帯）を 3 本の線で 3 単位ずつ確かめる。
+ */
+export function openness(items: FpItem[], x: number, y: number, yaw: number, max = 200, width = 10, skip?: (it: FpItem) => boolean): number {
+  const c = Math.cos(yaw), s = Math.sin(yaw);
+  const near = items.filter((it) => Math.hypot(it.x - x, it.y - y) < max + itemSize(it).r * 1.5 + width);
+  for (let t = 2; t < max; t += 3)
+    for (const w of [-width, 0, width])
+      if (blockedAt(near, x + c * t - s * w, y + s * t + c * w, skip)) return t;
+  return max;
 }
 
 const MAX_LIGHTS = 16;

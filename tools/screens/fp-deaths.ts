@@ -3,7 +3,7 @@
 // 生き方は 3 つを順に回す（死に方がばらけるように）：
 //   home：家で時を流し続け（5 年ずつ）、老いの最期の一日は家の前で暮らす（sim:lives と同じ流し方）。
 //   defend：夜ごとに自分の村の前に立ち、近い敵へ向かって斬る単純な自動操作で守る。6 夜を越えたら explore へ。
-//   explore：いちばん近い、祭壇の立つ場所の手前に夜に立ち、近い敵へ向かって斬る。
+//   explore：いちばん近い、祭壇の立つ場所の手前に夜に立ち、近い敵へ向かって斬る。2 夜を越えたら、斬るのをやめて立つ（死に方を増やす作り物）。
 // 問いには一つ目で答え、申し出は受け、死んだら一人目の候補として続ける。
 import type { Game } from '../../src/game/game';
 import type { BodyInput } from '../../src/game/body';
@@ -15,7 +15,7 @@ import * as Review from '../../src/game/review';
 import * as Milestones from '../../src/game/milestones';
 import * as Miasma from '../../src/game/miasma';
 import * as Places from '../../src/game/settlement';
-import { renderFirstPerson, sceneItems, openness } from '../../src/render/firstperson';
+import { renderFirstPerson, sceneItems, openness, blockedAt } from '../../src/render/firstperson';
 import { Rng } from '../../src/core/rng';
 import { jumpToDusk } from '../../tests/helpers/game';
 
@@ -51,6 +51,8 @@ export function runLife(life: number, way: Way, budgetSec = 240): Death | null {
   const t0 = performance.now();
   const timeUp = () => performance.now() - t0 > budgetSec * 1000;
   let goal: { x: number; y: number } = { x: g.home.x, y: g.home.y + 30 };
+  // 祭壇へ向かう一生で、2 夜を越えても死なない時は、剣を振るのをやめて敵の方を向いて立つ（試しのために死に方を増やす作り物）。
+  let worn = false;
 
   // 近い敵へ向かって斬る。いなければ goal へ戻る。
   const auto = (): BodyInput => {
@@ -63,6 +65,7 @@ export function runLife(life: number, way: Way, budgetSec = 240): Death | null {
     }
     if (best) {
       const dx = best.x - k.x, dy = best.y - k.y, l = Math.hypot(dx, dy);
+      if (worn) return { mx: 0, my: 0, aimX: best.x, aimY: best.y, attack: false, block: false, dodge: false, swap: false };
       return { mx: l > 24 ? dx / l : 0, my: l > 24 ? dy / l : 0, aimX: best.x, aimY: best.y, attack: l < 32 && pilot.chance(0.1), block: false, dodge: false, swap: false };
     }
     const dx = goal.x - k.x, dy = goal.y - k.y, l = Math.hypot(dx, dy);
@@ -118,7 +121,8 @@ export function runLife(life: number, way: Way, budgetSec = 240): Death | null {
       }
       g.body.facing = Math.atan2(goal.y - g.body.y, goal.x - g.body.x);
       if (live(500, auto)) break;
-      if (mode === 'defend' && ++nights >= 6) mode = 'explore';
+      if (mode === 'defend' && ++nights >= 6) { mode = 'explore'; nights = 0; }
+      else if (mode === 'explore' && ++nights >= 2) worn = true;
     }
   }
   if (!dead()) return null;
@@ -142,6 +146,15 @@ export function runLife(life: number, way: Way, budgetSec = 240): Death | null {
   const items = sceneItems(g, renderer, ex, ey);
   // 見たい物そのものは遮る物に数えない（敵・聖堂）。
   const target = (it: (typeof items)[number]) => (foe != null && Math.hypot(it.x - foe.x, it.y - foe.y) < 2) || (chapel != null && Math.hypot(it.x - chapel.x, it.y - chapel.y) < 2);
+  // 目が建物などの中にあれば、いちばん近い外へ出す（体が戸口や壁ぎわにある時）。
+  if (blockedAt(items, ex, ey, undefined, 3)) {
+    let moved = false;
+    for (let rr = 6; rr <= 60 && !moved; rr += 6)
+      for (let i = 0; i < 16; i++) {
+        const a = (i / 16) * Math.PI * 2, x = ex + Math.cos(a) * rr, y = ey + Math.sin(a) * rr;
+        if (!blockedAt(items, x, y, undefined, 3)) { ex = x; ey = y; moved = true; look += `（目を ${rr} 単位外へ出した）`; break; }
+      }
+  }
   const open = (a: number) => openness(items, ex, ey, a, 200, 10, target);
   if (open(yaw) < 36) {
     const want = yaw;
