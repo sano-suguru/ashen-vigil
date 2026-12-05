@@ -219,8 +219,6 @@ export function selfIron(g: Game, s: Settlement, slot: GearSlot, level: number):
 export function startForge(g: Game, s: Settlement, slot: GearSlot, level: number): string | null {
   const why = selfForgeBlocker(g, s, slot, level);
   if (why) return why;
-  // 蔵の鉄で足りなければ、始める時に騎士の物を後回しにして（その鉄は蔵に戻る）、打ち上がる時の鉄を確かめておく。
-  if (s.stock.iron < selfIron(g, s, slot, level)) postponeKnightForge(g, s);
   start(g, 'forge', s.id, { slot, level, total: WORK_TIME.forge * (1.2 - skill(hero(g), 'smith') / 250) });
   return null;
 }
@@ -230,6 +228,7 @@ function finishForge(g: Game, s: Settlement | undefined, slot: GearSlot | undefi
   if (!r || !s || slot == null || level == null) return;
   const why = selfForgeBlocker(g, s, slot, level);
   if (why) { g.toasts.push(`打ち上げられなかった。（${why}）`); return; }
+  // 蔵の鉄で足りなければ、打ち上がる時に騎士の物を後回しにして（その鉄は蔵に戻る）払う。
   if (s.stock.iron < selfIron(g, s, slot, level)) postponeKnightForge(g, s);
   s.stock.iron -= selfIron(g, s, slot, level);
   g.body.gear[slot] = Math.max(g.body.gear[slot], level);

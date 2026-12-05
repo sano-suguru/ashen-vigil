@@ -577,9 +577,14 @@ function giveUpShot(g: Game, r: Resident, c: Corpse): void {
   const m = shotGaveUp.get(r) ?? new Map<number, number>();
   m.set(c.id, nowOf(g) + CROW_SHOT.giveUp);
   shotGaveUp.set(r, m);
+  stopShot(g, r);
+}
+
+/** 鴉を射るのをやめる（射落とした・矢が減った・腹が減った・諦めた）。射に向かう前の仕事があれば戻す。false を返す。 */
+function stopShot(_g: Game, r: Resident): false {
   const prev = shotPrev.get(r);
-  if (prev && !r.task) r.task = prev;
-  shotPrev.delete(r);
+  if (prev) { if (!r.task) r.task = prev; shotPrev.delete(r); }
+  return false;
 }
 
 /**
@@ -589,7 +594,7 @@ function giveUpShot(g: Game, r: Resident, c: Corpse): void {
 function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean {
   // 逃げている・食べに行く・亡骸を運ぶ・弔う間と、腹が減った時は射ない。夜の見張りの矢（Watch.ARROW_LOW）は残す。
   const k = r.task?.kind;
-  if (r.age < 15 || r.inside != null || r.carrying || (home.arrows ?? 0) <= arrowLow() || k === 'flee' || k === 'eat' || k === 'haul' || k === 'rite' || r.satiety < 45) return false;
+  if (r.age < 15 || r.inside != null || r.carrying || (home.arrows ?? 0) <= arrowLow() || k === 'flee' || k === 'eat' || k === 'haul' || k === 'rite' || r.satiety < 45) return stopShot(g, r);
   let c: Corpse | null = null, cd = CROW_SHOT.notice;
   for (const o of g.corpses) {
     if (o.sid !== home.id || dist(o.x, o.y, home.x, home.y) > FIELD_R) continue;
@@ -600,7 +605,7 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
     if (gu && gu.has(o.id) && gu.get(o.id)! > nowOf(g)) continue;
     cd = d; c = o;
   }
-  if (!c) return false;
+  if (!c) return stopShot(g, r);
   const dx = r.x - c.x, dy = r.y - c.y, l = Math.hypot(dx, dy) || 1;
   const at = standPoint(g, c.x + (dx / l) * CROW_SHOT.stand, c.y + (dy / l) * CROW_SHOT.stand);
   // 立てる所が鴉の輪の内にずれたら（柵・川・建物のそば）、射る所がないので諦める（今の仕事は続ける）。
@@ -648,7 +653,8 @@ const crowWait = new WeakMap<Resident, number>();
 function avoidCrows(g: Game, r: Resident): void {
   const t = r.task!;
   // 腹が減って食べに行く人は、鴉がいても蓄えへ走る（飢えるよりはつつかれる方がまし）。亡骸を担いでいる人は運び続ける。
-  if (t.kind === 'flee' || t.kind === 'eat' || (t.kind === 'haul' && t.phase === 2) || r.inside != null) return;
+  // 運んでいる物を蓄えへ納めに行く人も、そのまま行く（納められずに行き来し続けないように）。
+  if (t.kind === 'flee' || t.kind === 'eat' || (t.kind === 'haul' && t.phase === 2) || r.carrying || r.inside != null) return;
   const own = ownedCorpse(r);
   const at = crowedCorpse(g, t.x, t.y, CROW_WARY, own);
   if (at) { r.task = null; r.moving = false; r.state = 'idle'; crowWait.set(r, nowOf(g) + CROW_WAIT); return; }

@@ -591,6 +591,19 @@ export function ritual(g: Game): void {
   }
 }
 
+/** 主人公が今の段で次に頼める物のうち、いちばん少ない鉄（頼める物がなければ 0）。 */
+function heroNextIron(g: Game, s: Settlement, tier: number): number {
+  let need = 0;
+  for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
+    const level = g.body.gear[slot] + 1;
+    const def = GEAR[slot][level];
+    if (!def || def.tier > tier) continue;
+    const iron = forgeIron(s, slot, level);
+    if (need === 0 || iron < need) need = iron;
+  }
+  return need;
+}
+
 /** 鍛冶場のある集落は、鉄が余れば騎士の武具を打つ（§26 J：騎士も強くなっていく）。 */
 export function armKnights(g: Game): void {
   for (const n of g.npcs) {
@@ -598,12 +611,15 @@ export function armKnights(g: Game): void {
     const s = g.settlement(n.sid);
     if (!s || s.fallen || s.forge || !smithy(g, s) || !hasBlacksmith(g, s)) continue;
     const tier = smithy(g, s)?.tier ?? 1;
+    // 自分の集落では、主人公が自分で打っている間は炉を使わず、主人公が次に頼める物の鉄は残しておく（主人公の頼みを待たせない）。
+    if (s.id === g.homeSid && g.body.channel?.kind === 'forge' && g.body.channel.id === s.id) continue;
+    const keep = s.id === g.homeSid ? heroNextIron(g, s, tier) : 0;
     for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
       const level = n.gear[slot] + 1;
       const def = GEAR[slot][level];
       if (!def || def.tier > tier) continue;
       const iron = forgeIron(s, slot, level);
-      if (s.stock.iron < iron + 6) continue;
+      if (s.stock.iron < iron + 6 + keep) continue;
       s.stock.iron -= iron;
       s.forge = { npc: n.id, slot, level, t: 0, total: Math.round(FORGE_TIME * forgeMul(s).time) };
       break;
@@ -621,6 +637,8 @@ export function ironWanted(g: Game, s: Settlement): number {
   if (s.forge) return 0;
   const sm = smithy(g, s)!;
   const tier = sm.tier ?? 1;
+  // 自分の集落では、主人公が次に頼める物の鉄も残す分に数える（armKnights と同じ）。
+  const keep = s.id === g.homeSid ? heroNextIron(g, s, tier) : 0;
   let need = Infinity;
   for (const n of g.npcs) {
     if (n.gone || n.dead || n.sid !== s.id) continue;
@@ -628,7 +646,7 @@ export function ironWanted(g: Game, s: Settlement): number {
       const level = n.gear[slot] + 1;
       const def = GEAR[slot][level];
       if (!def || def.tier > tier) continue;
-      need = Math.min(need, forgeIron(s, slot, level) + 6 - s.stock.iron);
+      need = Math.min(need, forgeIron(s, slot, level) + 6 + keep - s.stock.iron);
     }
   }
   // 今の段で打てる物がなく、上の段なら打てる物がある：増築に要る鉄（village の smithyup）。
