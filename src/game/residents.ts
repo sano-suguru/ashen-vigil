@@ -626,9 +626,10 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
     const stalled = nowOf(g) - (shotWalk.get(r)!.since) > CROW_SHOT.walk;
     const ring = crowedCorpse(g, r.x, r.y, 0);
     if ((r.pathFail ?? 0) > 2 || stalled || ring) {
+      // 逃げるなら先に逃げ（射に向かう前の仕事は、逃げ終えてから戻す）。
+      if (ring) fleeFrom(g, r, ring);
       giveUpShot(g, r, c);
       r.pathFail = 0;
-      if (ring) fleeFrom(g, r, ring);
       return false;
     }
     r.state = 'walk';
@@ -675,7 +676,16 @@ function avoidCrows(g: Game, r: Resident): void {
   if (t.kind === 'flee' || t.kind === 'eat' || (t.kind === 'haul' && t.phase === 2) || r.carrying || r.inside != null) return;
   const own = ownedCorpse(r);
   const at = crowedCorpse(g, t.x, t.y, CROW_WARY, own);
-  if (at) { r.task = null; r.moving = false; r.state = 'idle'; crowWait.set(r, nowOf(g) + CROW_WAIT); return; }
+  if (at) {
+    // その仕事はやめて、採集など別の仕事に回る（同じ仕事を選び直し続けないように、しばらくは選び直さない）。
+    r.task = null; r.moving = false; r.state = 'idle';
+    crowWait.set(r, nowOf(g) + CROW_WAIT);
+    if (r.age >= 15 && gatherTask(g, r)) {
+      const nt = r.task as Task | null; // gatherTask が仕事を入れる
+      if (nt && crowedCorpse(g, nt.x, nt.y, CROW_WARY)) r.task = null;
+    }
+    return;
+  }
   const near = crowedCorpse(g, r.x, r.y, CROW_WARY, own);
   // 逃げた後も、すぐには同じ仕事を選び直さない（道の途中に鴉がいれば、また引き返すことになる）。
   if (near) { fleeFrom(g, r, near); crowWait.set(r, nowOf(g) + CROW_WAIT); }
