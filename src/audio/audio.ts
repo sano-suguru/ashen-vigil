@@ -346,7 +346,6 @@ export class AudioEngine {
     rainLowLp.connect(this.rainLowGain);
     this.rainLowGain.connect(this.ambBus);
     rainLow.start(t);
-    void this.loadRain();
 
     // 夜の重いうねり（設計書 §35）：150Hz より下の低い音が、息をするように膨らんでは引く。
     // 雑音は混ぜない（マイクに息を吹きかけた音に聞こえた）。音程のある低い音を少しずらして、うなりで揺らす。
@@ -397,6 +396,8 @@ export class AudioEngine {
     this.musicWetMuffle.frequency.value = 18000;
     this.musicWetMuffle.connect(this.reverbIn);
     this.musicEngine = new Music(ctx, this.ambMuffle, this.musicWetMuffle, this.musicVolume);
+    // 雨の録音は、音楽のはじめの組を読み終えてから読む（遅い回線で音楽の鳴り始めを遅らせない。設計書 §35）。
+    void this.musicEngine.firstLoaded.then(() => this.loadRain());
   }
 
   /**
@@ -493,13 +494,30 @@ export class AudioEngine {
         const at = Math.floor(Math.random() * len);
         const n = Math.floor(tau * sr * 5);
         const atk = Math.max(1, Math.floor(sr * 0.0003));
-        let ph = Math.random() * Math.PI * 2;
+        // 一粒ごとに exp・sin を毎標本呼ぶと、鳴らし始め（クリックした時）に 0.5 秒ほど固まるので、
+        // 減衰は掛け算で、上ずらない粒の正弦は漸化式で進める。
+        const dec = Math.exp(-1 / (tau * sr));
+        const w0 = (2 * Math.PI * f0) / sr;
+        const ph0 = Math.random() * Math.PI * 2;
+        let e = 1;
+        if (rise === 0) {
+          const c = 2 * Math.cos(w0);
+          let s1 = Math.sin(ph0 - w0), s0 = Math.sin(ph0 - 2 * w0);
+          for (let j = 0; j < n; j++) {
+            const s = c * s1 - s0;
+            s0 = s1;
+            s1 = s;
+            d[(at + j) % len] += amp * e * (j < atk ? j / atk : 1) * s;
+            e *= dec;
+          }
+          return;
+        }
+        let ph = ph0;
         for (let j = 0; j < n; j++) {
-          const tt = j / sr;
-          const env = Math.exp(-tt / tau) * (j < atk ? j / atk : 1);
           // 近くの粒だけ、鳴りながらわずかに上ずる（強くするとピチャピチャと耳に付く）。
-          ph += (2 * Math.PI * f0 * (1 + rise * (1 - Math.exp(-tt / tau)))) / sr;
-          d[(at + j) % len] += amp * env * Math.sin(ph);
+          ph += w0 * (1 + rise * (1 - e));
+          d[(at + j) % len] += amp * e * (j < atk ? j / atk : 1) * Math.sin(ph);
+          e *= dec;
         }
       };
       const fine = Math.floor(seconds * 1600);
@@ -513,13 +531,14 @@ export class AudioEngine {
         drop(Math.exp(rand(Math.log(900), Math.log(3200))), rand(0.002, 0.005), 0.04 + 0.14 * u * u, rand(0, 0.08));
       }
     }
-    // 以前の帯で切った白色ノイズと同じくらいの強さにそろえる（設計書 §37「雨音の強さ」の釣り合いを崩さない）。
+    // 帯（600Hz〜8.5kHz）を通した後で、雨の録音と同じ釣り合いにそろえる：前の帯で切った白色ノイズより
+    // 300Hz〜1kHz は 2dB 大きく、1〜3kHz は 6dB・3〜8kHz は 8dB 小さい（設計書 §37「雨音の強さ」を超えない）。
     let sum = 0;
     for (let ch = 0; ch < 2; ch++) {
       const d = buf.getChannelData(ch);
       for (let i = 0; i < len; i++) sum += d[i] * d[i];
     }
-    const k = 0.48 / Math.sqrt(sum / (2 * len));
+    const k = 0.29 / Math.sqrt(sum / (2 * len));
     for (let ch = 0; ch < 2; ch++) {
       const d = buf.getChannelData(ch);
       for (let i = 0; i < len; i++) d[i] *= k;
@@ -601,7 +620,8 @@ export class AudioEngine {
       const rainAmt = storm ? 1 : rain ? 0.6 : 0;
       // 風が強まると雨脚も少し強まり、音の面がゆっくり揺れる。
       // 録音が読めていれば録音で、読めるまでは合成の雨で鳴らす。
-      const rainSway = rainAmt * (0.85 + 0.3 * g);
+      // 突風でも「雨音の強さ」で決めた大きさは超えない（1 で止める）。
+      const rainSway = rainAmt * Math.min(1, 0.85 + 0.3 * g);
       this.rainGain!.gain.setTargetAtTime(this.rainRec ? 0 : rainSway * 0.045, t, 1.5);
       this.rainRecGain?.gain.setTargetAtTime(rainSway * RAIN_REC_GAIN, t, 1.5);
       // 録音には低いざわめきも入っているので、合成の低いざわめきは録音が読めない時だけ鳴らす。
