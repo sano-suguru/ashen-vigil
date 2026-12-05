@@ -91,6 +91,29 @@ describe('死霊から身を守る（§19・§36）', () => {
     const near = Math.min(...g.bOf(s).filter((b) => b.type === 'house').map((b) => Math.hypot(b.x - fire!.x, b.y - fire!.y)));
     expect(near).toBeLessThan(80);
   });
+
+  test('篝火は日暮れに木材を燃やして灯る。足りなければ、家々の間の篝火から灯らない', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    const ring = g.bOf(s).filter((b) => b.type === 'brazier' && b.progress >= 1);
+    expect(ring.length).toBeGreaterThan(0);
+    const p = Village.findSpot(g, s, 'brazier', true)!;
+    const extra = g.addBuilding(s, 'brazier', p.x, p.y, 0, true);
+    extra.amongHouses = true;
+    // 木材が足りれば、すべて灯り、一つにつき木材を燃やす。
+    s.stock.wood = 100;
+    Village.onDusk(g);
+    expect([...ring, extra].every((b) => !b.unlit)).toBe(true);
+    expect(s.stock.wood).toBe(100 - (ring.length + 1) * Village.BRAZIER_FUEL);
+    // 夜明けに燃え尽きる。
+    Village.onDawn(g);
+    expect(extra.unlit).toBe(true);
+    // 柵の際の分しかなければ、家々の間の篝火は灯らない。
+    s.stock.wood = ring.length * Village.BRAZIER_FUEL;
+    Village.onDusk(g);
+    expect(ring.every((b) => !b.unlit)).toBe(true);
+    expect(extra.unlit).toBe(true);
+  });
 });
 
 describe('鴉から身を守る（§28）', () => {

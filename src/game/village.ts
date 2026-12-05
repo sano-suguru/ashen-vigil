@@ -694,7 +694,27 @@ export function update(g: Game, dt: number): void {
   }
 }
 
+/** 篝火一つが一晩に燃やす木材。 */
+export const BRAZIER_FUEL = 1;
+
+/**
+ * 日暮れ：篝火に薪をくべて火を入れる（設計書 §6）。柵の際の篝火から先に、木材が足りなければ残りは灯さない。
+ * 家々の間の篝火は後回し（木材を家や修理に回すか、火に回すかの引き換え）。
+ */
+export function onDusk(g: Game): void {
+  for (const s of g.settlements) {
+    if (s.fallen) continue;
+    const fires = g.bOf(s).filter((b) => b.type === 'brazier' && isStanding(b)).sort((a, b) => Number(!!a.amongHouses) - Number(!!b.amongHouses));
+    for (const b of fires) {
+      b.unlit = s.stock.wood < BRAZIER_FUEL;
+      if (!b.unlit) s.stock.wood -= BRAZIER_FUEL;
+    }
+  }
+}
+
 export function onDawn(g: Game): void {
+  // 夜明けに篝火は燃え尽きる（次の日暮れに、また薪をくべて灯す）。
+  for (const b of g.buildings) if (b.type === 'brazier') b.unlit = true;
   const winter = seasonOf(g.clock.day) === 3;
   if (winter) {
     for (const b of g.buildings) if (b.type === 'farm' && b.growth! > 0 && b.growth! < 1) b.growth = Math.max(0, b.growth! - 0.15);
