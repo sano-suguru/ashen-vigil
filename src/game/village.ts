@@ -690,17 +690,23 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const day = g.clock.day;
   // 覚えはその日の分だけ（日が変わったら捨てる。鍵が版で変わるので、残すと際限なく増える）。
   if (g.planFailDay !== day) { g.planFail.clear(); g.planFailDay = day; }
-  let siteState: string | null = null;
-  const siteFarmState = () => (siteState ??= `${g.buildings.filter((b) => b.type === 'farm').length}:${g.world.sites.filter((o) => o.purified).length}`);
   // 建物の番号は建つたびに増えるので、一つ壊れて一つ建った（数が同じ）時も、一番大きい番号が変わる。
-  let lastId = -1;
-  for (const b of own) if (b.id > lastId) lastId = b.id;
+  let lastId = -1, done = 0;
+  for (const b of own) { if (b.id > lastId) lastId = b.id; if (b.progress >= 1) done++; }
+  const ownState = `${own.length}:${lastId}:${done}:${ringLv(s)}:${s.ringGrow ?? -1}`;
+  let siteState: string | null = null;
+  const siteFarmState = () => {
+    if (siteState != null) return siteState;
+    let farms = 0, farmId = -1;
+    for (const b of g.buildings) if (b.type === 'farm') { farms++; if (b.id > farmId) farmId = b.id; }
+    return (siteState = `${farms}:${farmId}:${g.world.sites.filter((o) => o.purified).length}:${g.settlements.length}:${g.settlements.filter((o) => o.fallen).length}`);
+  };
   for (const t of wants) {
     // 置き場所が見つからなかった物は、その日はもう探さない（重さ対策。§26 で一生が長くなったため）。
-    // 自分の集落の建物が建った・無くなった時と、木や地形が変わった時だけ、同じ日でも探し直す（以前は歩ける升目が変わるたびに
-    // 探し直し、ほかの集落に建物が一つ建つだけで、同じ日に同じ失敗を何度も繰り返していた）。
-    // 浄化した場所の畑は、ほかの集落の畑も見る（場所ごとに二つまで・重ならない）ので、世界の畑の数と浄化した場所の数でも探し直す。
-    const key = `${s.id}:${t}:${own.length}:${lastId}:${g.world.baseVersion}${t === 'sitefarm' ? `:${siteFarmState()}` : ''}`;
+    // 自分の集落が変わった時（建物が建った・無くなった・建ち上がった、柵の輪が広がった）だけ、同じ日でも探し直す。
+    // 木や地形の変わりでは探し直さず、次の日を待つ（世界のどこかで木が切られるたびに探し直すと、同じ失敗を何度も繰り返す）。
+    // 浄化した場所の畑は、ほかの集落の畑と、場所に住み直した集落も見るので、それらが変わった時も探し直す。
+    const key = `${s.id}:${t}:${ownState}${t === 'sitefarm' ? `:${siteFarmState()}` : ''}`;
     if (g.planFail.get(key) === day) continue;
     if (t === 'sitefarm') {
       const b = planSiteFarm(g, s);
