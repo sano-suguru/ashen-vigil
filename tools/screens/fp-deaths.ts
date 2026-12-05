@@ -133,17 +133,18 @@ export function runLife(life: number, way: Way, budgetSec = 240): Death | null {
   //   2. 看取りの人：近くにいる家族（いなければ、近くの住民。家の中の人は写らないので数えない）。
   //   3. 自分の家（家の前で死んだ人。夜は人が家の中にいるので、多くはここになる）。
   //   4. 近くの集落の聖堂。
-  //   5. 倒れた本人（亡骸と、その周り）。
-  //   6. それも収まらなければ、いちばん見通せる向きの景色。
+  //   5. 倒れた本人（亡骸と、その周り）。収まる所がなければ、だんだん高く遠くから見下ろす（最後は真上寄りから。必ず撮れる）。
+  // 景色（何もない向き）には落とさない。
   const k = g.body;
   const items = sceneItems(g, renderer, k.x, k.y);
   const dist = (o: { x: number; y: number }) => Math.hypot(o.x - k.x, o.y - k.y);
   // 写し方は相手ごとに変える：fov は横の画角（度）、eye は目の高さ、fill は相手の背丈が画面の高さに占める割合。
   //   手を下した相手：低い所から見上げる（威圧）。看取り・居合わせた人：少し高い所から見下ろす（静けさ）。家と聖堂：ふつうの高さで、建物全体を。
-  type Subject = { x: number; y: number; r: number; h: number; what: string; fov: number; eye: number; fill: number };
+  //   eyes は試す目の高さの順。人を写す時に置き場所がなければ、人の頭越しに見下ろせる高さまで上げる。
+  type Subject = { x: number; y: number; r: number; h: number; what: string; fov: number; eyes: readonly number[]; fill: number };
   const LOOK = {
-    foe: { fov: 50, eye: 11, fill: 0.62 }, people: { fov: 42, eye: 40, fill: 0.5 }, house: { fov: 58, eye: 18, fill: 0.55 },
-    chapel: { fov: 58, eye: 16, fill: 0.62 }, body: { fov: 48, eye: 46, fill: 0.3 },
+    foe: { fov: 50, eyes: [11, 22, 36], fill: 0.62 }, people: { fov: 42, eyes: [40, 62, 90], fill: 0.5 }, house: { fov: 58, eyes: [18, 40], fill: 0.55 },
+    chapel: { fov: 58, eyes: [16, 40], fill: 0.62 }, body: { fov: 48, eyes: [46, 70, 100], fill: 0.3 },
   } as const;
   let subj: Subject | null = null;
   const foe = g.undead.filter((u) => u.deadT <= 0 && dist(u) < 140).sort((p, q) => dist(p) - dist(q))[0];
@@ -171,43 +172,55 @@ export function runLife(life: number, way: Way, budgetSec = 240): Death | null {
   let cur: Subject | null = null;
   const isSubj = (it: (typeof items)[number]) => cur != null && Math.hypot(it.x - cur.x, it.y - cur.y) < cur.r + 2;
   const aspect = innerWidth / innerHeight;
-  let fov = 75, eye = r.age < 15 ? 15 : 24;
+  let fov = 50, eye = r.age < 15 ? 15 : 24;
+  // 同じ家の前の死が続いても同じ絵にならないよう、探し始める角度を人ごとに少しずらす（-60°〜+60°）。
+  const spin = (((r.id * 0.6180339) % 1) - 0.5) * (Math.PI * 2 / 3);
   const framed = (sb: Subject): boolean => {
     cur = sb;
     // 相手が収まる距離：背丈が画面の高さの fill、幅が画面の幅の 0.6 に収まるように。
     const fx = (sb.fov * Math.PI) / 180, fy = 2 * Math.atan(Math.tan(fx / 2) / aspect);
     const d0 = Math.max(sb.h / sb.fill / (2 * Math.tan(fy / 2)), (2 * sb.r) / 0.6 / (2 * Math.tan(fx / 2)), sb.r + 14);
     // 倒れた本人の側から写す（本人が手前に入るように）。そこから輪の上を、近い角度から順に探す。
-    const base = Math.atan2(k.y - sb.y, k.x - sb.x);
-    for (const d of [d0, d0 * 1.25, d0 * 0.85, d0 * 1.6])
-      for (let i = 0; i <= 8; i++) for (const sgn of i ? [1, -1] : [1]) {
-        const a = base + sgn * i * (Math.PI / 8);
-        const x = sb.x + Math.cos(a) * d, y = sb.y + Math.sin(a) * d;
-        if (blockedAt(items, x, y, undefined, 4)) continue;
-        const to = Math.atan2(sb.y - y, sb.x - x);
-        // 上から見下ろす本人の絵は、低い物（畑・柵・瓦礫）も手前を塞ぐので、それも数える。
-        if (openness(items, x, y, to, d, 6, isSubj, sb === body ? 4 : 14) < d - sb.r - 4) continue;
-        ex = x; ey = y; fov = sb.fov; eye = sb.eye;
-        // 三分割：本人（亡骸）が画面に入るなら、相手を反対側の三分の一の線へ寄せる（本人を真ん中寄りに）。
-        const toBody = Math.atan2(k.y - y, k.x - x);
-        let rel = toBody - to; while (rel > Math.PI) rel -= 2 * Math.PI; while (rel < -Math.PI) rel += 2 * Math.PI;
-        const third = fx / 6;
-        yaw = sb === body || Math.abs(rel) > fx / 2 || Math.abs(rel) < 0.02 ? to : to + Math.sign(rel) * Math.min(third, Math.abs(rel));
-        pitch = Math.atan2(sb.h * 0.45 - eye, d);
-        return true;
+    const base = Math.atan2(k.y - sb.y, k.x - sb.x) + (sb === body ? 0 : spin);
+    for (const e of sb.eyes)
+      for (const m of [1, 1.25, 0.85, 1.6, 2.1]) {
+        // 高くするほど、同じ大きさに見えるよう少し遠くへ。
+        const d = d0 * m * (1 + Math.max(0, e - sb.eyes[0]) / 120);
+        for (let i = 0; i <= 8; i++) for (const sgn of i ? [1, -1] : [1]) {
+          const a = base + sgn * i * (Math.PI / 8);
+          const x = sb.x + Math.cos(a) * d, y = sb.y + Math.sin(a) * d;
+          // 目の高さより低い物の上なら置ける（高い所から見る時は、屋根より上なら構わない）。
+          if (blockedAt(items, x, y, undefined, 4, Math.max(4, e - 4))) continue;
+          const to = Math.atan2(sb.y - y, sb.x - x);
+          // 見通し：目から相手の真ん中へ向かう線より低い物は遮らない。本人の絵は、低い物（畑・柵・瓦礫）も数える。
+          const ray = { from: e, to: sb.h * 0.5 };
+          if (openness(items, x, y, to, d, 6, isSubj, sb === body ? 4 : 14, ray) < d - sb.r - 4) continue;
+          ex = x; ey = y; fov = sb.fov; eye = e;
+          // 三分割：本人（亡骸）が画面に入るなら、相手を反対側の三分の一の線へ寄せる（本人を真ん中寄りに）。
+          const toBody = Math.atan2(k.y - y, k.x - x);
+          let rel = toBody - to; while (rel > Math.PI) rel -= 2 * Math.PI; while (rel < -Math.PI) rel += 2 * Math.PI;
+          yaw = sb === body || Math.abs(rel) > fx / 2 || Math.abs(rel) < 0.02 ? to : to + Math.sign(rel) * Math.min(fx / 6, Math.abs(rel));
+          pitch = Math.atan2(sb.h * 0.45 - eye, d);
+          return true;
+        }
       }
     return false;
   };
   const body: Subject = { x: k.x, y: k.y, r: 8, h: 10, what: '倒れた本人', ...LOOK.body };
   if (subj && framed(subj)) look = subj.what;
-  else if (framed(body)) { look = subj ? `倒れた本人（${subj.what}は見通せる所がなかった）` : '倒れた本人'; subj = body; }
+  else if (framed(body)) { look = subj ? `倒れた本人（${subj.what}は収まる所がなかった）` : '倒れた本人'; subj = body; }
   else {
-    // 景色：16 の向きで、いちばん遠くまで見通せる向き。
-    let best = -1;
-    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, o = openness(items, k.x, k.y, a, 300); if (o > best) { best = o; yaw = a; } }
-    look = subj ? `景色（${subj.what}は見通せる所がなかった）` : '景色';
+    // 最後の手段：本人の真上寄り（高さ 130、少し引いた所）から見下ろす。上には何もないので必ず撮れる。
+    const a = k.facing + Math.PI;
+    ex = k.x + Math.cos(a) * 40; ey = k.y + Math.sin(a) * 40; eye = 130; fov = 50;
+    yaw = Math.atan2(k.y - ey, k.x - ex); pitch = Math.atan2(5 - eye, 40);
+    look = subj ? `真上寄りから本人（${subj.what}は収まる所がなかった）` : '真上寄りから本人';
+    subj = body;
   }
-  const fp = renderFirstPerson(g, renderer, { x: ex, y: ey, z: eye, yaw, pitch, fov, clear: 8, memory: true, width: innerWidth, height: innerHeight }).toDataURL('image/jpeg', 0.9);
+  // 相手と目の間にいる小さな物（他の敵・人・亡骸・小物）は描かない。相手そのものと、倒れた本人は残す。
+  const sb = subj;
+  const corridor = sb && sb !== body ? { x: sb.x, y: sb.y, w: 9, keep: (it: (typeof items)[number]) => Math.hypot(it.x - k.x, it.y - k.y) < 4 || Math.hypot(it.x - sb.x, it.y - sb.y) < sb.r + 2 } : undefined;
+  const fp = renderFirstPerson(g, renderer, { x: ex, y: ey, z: eye, yaw, pitch, fov, clear: 8, memory: true, corridor, width: innerWidth, height: innerHeight }).toDataURL('image/jpeg', 0.9);
   const near = g.settlements.find((s) => Math.hypot(s.x - g.body.x, s.y - g.body.y) < 260);
   const site = g.world.sites.find((s) => Math.hypot(s.x - g.body.x, s.y - g.body.y) < s.r + 120);
   return {

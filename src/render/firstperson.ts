@@ -40,6 +40,8 @@ export interface FpOptions {
   height?: number;
   /** 目のすぐそば（この距離より近く）の小さな物（人物・小物）は描かない。目が物の中に入った絵にならないように。 */
   clear?: number;
+  /** 目からこの点（相手）までの帯（左右 w）にある小さな物（人物・小物）は描かない。群れの中で、相手の手前を他の物が塞がないように。 */
+  corridor?: { x: number; y: number; w: number; keep?: (it: FpItem) => boolean };
   /** 思い出の一枚に仕上げる（夜を深く暗くし、窓・炎の灯りを暖かく置き、周りを暗く・色を褪せさせる）。 */
   memory?: boolean;
 }
@@ -79,12 +81,15 @@ export function blockedAt(items: FpItem[], x: number, y: number, skip?: (it: FpI
  * (x, y) から yaw の向きに、どこまで見通せるか（単位。max まで）。目の高さの半分より背の高い物だけを遮る物として数え、
  * 視野の真ん中あたり（左右 width 単位の帯）を 3 本の線で 3 単位ずつ確かめる。
  */
-export function openness(items: FpItem[], x: number, y: number, yaw: number, max = 200, width = 10, skip?: (it: FpItem) => boolean, minH = 14): number {
+export function openness(items: FpItem[], x: number, y: number, yaw: number, max = 200, width = 10, skip?: (it: FpItem) => boolean, minH = 14, ray?: { from: number; to: number }): number {
   const c = Math.cos(yaw), s = Math.sin(yaw);
   const near = items.filter((it) => Math.hypot(it.x - x, it.y - y) < max + itemSize(it).r * 1.5 + width);
-  for (let t = 2; t < max; t += 3)
+  for (let t = 2; t < max; t += 3) {
+    // ray を渡すと、目から相手へ下りて（上って）いく線の高さより低い物は遮らない（高い所から見下ろす時）。
+    const h = ray ? Math.max(minH, ray.from + ((ray.to - ray.from) * t) / max) : minH;
     for (const w of [-width, 0, width])
-      if (blockedAt(near, x + c * t - s * w, y + s * t + c * w, skip, 0, minH)) return t;
+      if (blockedAt(near, x + c * t - s * w, y + s * t + c * w, skip, 0, h)) return t;
+  }
   return max;
 }
 
@@ -100,7 +105,14 @@ export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HT
   const fovX = ((opt.fov ?? 80) * Math.PI) / 180;
 
   const clear = opt.clear ?? 0;
-  const items = sceneItems(g, r, ex, ey, far).filter((it) => !clear || Math.hypot(it.x - ex, it.y - ey) >= clear || itemSize(it).r > 14);
+  const cor = opt.corridor;
+  const inCorridor = (it: FpItem): boolean => {
+    if (!cor || itemSize(it).r > 14 || cor.keep?.(it)) return false;
+    const dx = cor.x - ex, dy = cor.y - ey, L = Math.hypot(dx, dy) || 1;
+    const px = it.x - ex, py = it.y - ey, t = (px * dx + py * dy) / L, lat = Math.abs(px * dy - py * dx) / L;
+    return t > 0 && t < L - 6 && lat < cor.w;
+  };
+  const items = sceneItems(g, r, ex, ey, far).filter((it) => (!clear || Math.hypot(it.x - ex, it.y - ey) >= clear || itemSize(it).r > 14) && !inCorridor(it));
 
   const cv = document.createElement('canvas');
   cv.width = W;
@@ -135,20 +147,23 @@ export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HT
     gl_Position = uVP * vec4(w, 1.0);
   }`;
   const fsCommon = `
-  uniform vec3 uEye; uniform vec3 uSky; uniform float uSun; uniform float uFar; uniform float uAmb; uniform float uLk;
+  uniform vec3 uEye; uniform vec3 uSky; uniform float uSun; uniform float uFar; uniform float uAmb; uniform float uLk; uniform float uCap;
   uniform int uNL; uniform vec4 uL[${MAX_LIGHTS}];
   vec3 shade(vec3 col, vec3 n, vec3 w) {
     vec3 L = normalize(vec3(-0.45, 0.35, 0.82));
     float d = max(dot(n, L), 0.0);
     vec3 c = col * (uSun * (0.42 + 0.68 * d) + uAmb);
+    float acc = 0.0;
     for (int i = 0; i < ${MAX_LIGHTS}; i++) {
       if (i >= uNL) break;
       vec3 lp = uL[i].xyz; float rr = uL[i].w;
       vec3 dv = lp - w; float dist = length(dv);
       float a = pow(clamp(1.0 - dist / rr, 0.0, 1.0), 1.5);
       float f = 0.35 + 0.65 * max(dot(n, dv / max(dist, 0.001)), 0.0);
-      c += col * vec3(1.0, 0.62, 0.32) * a * f * uLk * (1.0 - uSun * 0.7);
+      acc += a * f;
     }
+    // 灯りの重なりは上限で止める（火がいくつも近いと、白く飛ばないように）。
+    c += col * vec3(1.0, 0.62, 0.32) * min(acc, uCap) * uLk * (1.0 - uSun * 0.7);
     c = c / (1.0 + max(c - 0.75, 0.0) * 1.6); // 明るすぎる所を柔らかく抑える
     float fd = length(w - uEye) / uFar;
     float fog = clamp(1.0 - exp(-fd * fd * 3.2), 0.0, 1.0);
@@ -198,6 +213,7 @@ export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HT
     }
   }
   const lights = all
+    .filter((l) => !mem || Math.hypot(l.x - ex, l.y - ey, l.z - ez) > 14) // 目の前の火で絵が焼けないように
     .sort((a, b) => Math.hypot(a.x - ex, a.y - ey) - Math.hypot(b.x - ex, b.y - ey))
     .slice(0, MAX_LIGHTS);
   const lightArr = new Float32Array(MAX_LIGHTS * 4);
@@ -214,6 +230,7 @@ export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HT
     gl.uniform1f(gl.getUniformLocation(p, 'uAmb'), mem ? 0.015 + 0.045 * sun : 0.06);
     gl.uniform1f(gl.getUniformLocation(p, 'uLk'), mem ? 1.5 : 1.8);
     gl.uniform1f(gl.getUniformLocation(p, 'uEmit'), 0);
+    gl.uniform1f(gl.getUniformLocation(p, 'uCap'), mem ? 0.75 : 8);
     gl.uniform4fv(gl.getUniformLocation(p, 'uL'), lightArr);
   };
 
