@@ -21,6 +21,7 @@ function wormAt(g: Game): Undead {
     w.baseNav[k] = 0; w.nav[k] = 0; w.navOwner[k] = -1; w.propCell[k] = -1;
   }
   w.baseVersion++;
+  w.landVersion++;
   g.body.x = g.home.x - 900; g.body.y = g.home.y;
   return g.spawnUndead('worm', x, y, -1);
 }

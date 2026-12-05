@@ -8,7 +8,9 @@
 import type { Game } from './game';
 import type { Building } from './types';
 import { isGate, type GateType } from './buildings';
-import { N_FREE, N_GATE } from '../world/world';
+import { N_FREE as N_FREE_, N_GATE as N_GATE_ } from '../world/world';
+// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+const N_FREE = N_FREE_, N_GATE = N_GATE_;
 import { GATE_FRAMES } from '../art/kinds';
 
 /**

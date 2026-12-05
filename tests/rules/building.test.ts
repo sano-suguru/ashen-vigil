@@ -5,7 +5,7 @@ import type { Game } from '../../src/game/game';
 import type { Building, BuildingType } from '../../src/game/types';
 import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
 import { BUILD_DEFS, BODY_VOX, BODY_MIN_Z, bodyRect, bodyDist, isWall, bodyFootKey } from '../../src/game/buildings';
-import { footprint } from '../../src/game/footprint';
+import { footprint, eachFootCell } from '../../src/game/footprint';
 import { CELL, GRID_W } from '../../src/game/constants';
 import { N_FREE, N_BUILDING, friendlyPassable } from '../../src/world/nav';
 import * as Village from '../../src/game/village';
@@ -90,6 +90,27 @@ describe('建物の体', () => {
     expect(friendlyPassable(g.world.nav[k])).toBe(true);
     // 真ん中は塞がる。
     expect(g.world.nav[g.world.cellOf(b.x, b.y)]).toBe(N_BUILDING);
+  });
+
+  test('建物が動いた・向きを変えた・形が変わった後に作り直すと、塞ぐ升目も付いてくる（前の升目を使い回さない）', () => {
+    const g = newGame();
+    const b = buildIn(g, 'house', 0, 0);
+    const w = g.world;
+    const owned = () => { const out: number[] = []; for (let k = 0; k < w.navOwner.length; k++) if (w.navOwner[k] === b.id) out.push(k); return out; };
+    const expected = () => { const out: number[] = []; eachFootCell(footprint(bodyFootKey(b))!, b.x, b.y, b.rot, (k) => { out.push(k); }); return [...new Set(out)].sort((a, c) => a - c); };
+    expect(owned()).toEqual(expected());
+    const before = owned();
+    b.x += CELL * 4;
+    Village.rebuildNav(g);
+    expect(owned()).toEqual(expected());
+    for (const k of before.filter((k) => !owned().includes(k))) expect(w.nav[k]).toBe(N_FREE);
+    b.rot = Math.PI / 2;
+    Village.rebuildNav(g);
+    expect(owned()).toEqual(expected());
+    b.variant = MODEL_VARIANTS.house - 1;
+    expect(bodyFootKey(b)).not.toBe('house:0');
+    Village.rebuildNav(g);
+    expect(owned()).toEqual(expected());
   });
 
   test('小さな体（灰の碑）でも一マスは塞ぐ', () => {

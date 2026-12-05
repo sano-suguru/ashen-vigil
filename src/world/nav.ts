@@ -1,6 +1,8 @@
 // 経路探索。住民と NPC の騎士は A*、アンデッドは流れ場（Dijkstra）で村へ向かう。
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
-import { World, N_FREE, N_BLOCK, N_BUILDING, N_WALL, N_GATE } from './world';
+import { World, N_FREE as N_FREE_, N_BLOCK as N_BLOCK_, N_BUILDING as N_BUILDING_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from './world';
+// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+const N_FREE = N_FREE_, N_BLOCK = N_BLOCK_, N_BUILDING = N_BUILDING_, N_WALL = N_WALL_, N_GATE = N_GATE_;
 // 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
@@ -75,13 +77,24 @@ export function friendlyPassable(v: number): boolean {
 // 物も、住民・主人公・獣・アンデッドの誰もすり抜けないので、塊を切る（設計書 §31「絵と升目」）。
 let landOf: Int32Array | null = null;
 /** 塊ごとの升目の数。 */
-let landSize: Int32Array | null = null;
+let landSize: number[] = [];
 let landWorld: World | null = null, landVer = -1;
 /** これより小さな塊は「木の幹の間の小さな隙間」とみなし、立つ所に選ばない（入っても出られない）。 */
 const POCKET = 16;
+/** 塞がった升目のまわりが、まだつながっているかを確かめる時に、たどる升目の上限（地図全体は約30万升）。越えたら初めから数え直す。 */
+const SPLIT_LIMIT = 20000;
 
 function landLabels(world: World): Int32Array {
-  if (landOf && landWorld === world && landVer === world.baseVersion) return landOf;
+  if (landOf && landWorld === world && landVer === world.landVersion) {
+    if ((world.landOpened.length || world.landBlocked.length) && !patchLand(world, landOf)) countLand(world);
+    return landOf!;
+  }
+  countLand(world);
+  return landOf!;
+}
+
+/** 陸の塊を初めから数える。 */
+function countLand(world: World): void {
   const n = GRID_W * GRID_H;
   const lab = landOf && landOf.length === n ? landOf : new Int32Array(n);
   lab.fill(-1);
@@ -106,14 +119,107 @@ function landLabels(world: World): Int32Array {
     sizes.push(size);
     id++;
   }
-  landOf = lab; landSize = Int32Array.from(sizes); landWorld = world; landVer = world.baseVersion;
-  return lab;
+  landOf = lab; landSize = sizes; landWorld = world; landVer = world.landVersion;
+  world.landOpened.length = 0;
+  world.landBlocked.length = 0;
+}
+
+/** 升目 k の上下左右（地図の内だけ）。 */
+function eachSide(k: number, f: (j: number) => void): void {
+  const x = k % GRID_W;
+  if (x > 0) f(k - 1);
+  if (x < GRID_W - 1) f(k + 1);
+  if (k >= GRID_W) f(k - GRID_W);
+  if (k + GRID_W < GRID_W * GRID_H) f(k + GRID_W);
+}
+
+/**
+ * 数えた後に開いた・塞がった升目のまわりだけ、塊分けを直す。直しきれない時（開いた所が二つの塊をつないだ・
+ * 塞がった所が塊を切ったかもしれない）は false を返し、初めから数え直させる。
+ */
+function patchLand(world: World, lab: Int32Array): boolean {
+  const base = world.baseNav, FREE = N_FREE;
+  const opened = world.landOpened, blocked = world.landBlocked;
+  // 開いた升目：つながった開いた升目ごとに、触れている塊を見る。一つなら加え、二つ以上なら数え直す。何にも触れなければ新しい塊。
+  const seen = new Set<number>();
+  for (const k0 of opened) {
+    if (seen.has(k0) || base[k0] !== FREE || lab[k0] >= 0) continue;
+    const group: number[] = [k0];
+    seen.add(k0);
+    let touch = -1;
+    for (let gi = 0; gi < group.length; gi++) {
+      let bad = false;
+      eachSide(group[gi], (j) => {
+        if (base[j] !== FREE) return;
+        const l = lab[j];
+        if (l >= 0) {
+          if (touch < 0) touch = l;
+          else if (touch !== l) bad = true;
+        } else if (!seen.has(j)) { seen.add(j); group.push(j); }
+      });
+      if (bad) return false;
+    }
+    if (touch < 0) { touch = landSize.length; landSize.push(0); }
+    for (const k of group) lab[k] = touch;
+    landSize[touch] += group.length;
+  }
+  // 塞がった升目：塊から外し、その塊の升目が塞がった所のまわりでまだつながっているかを、近くだけたどって確かめる。
+  for (const k of blocked) {
+    const l = lab[k];
+    if (base[k] === FREE || l < 0) continue;
+    lab[k] = -1;
+    landSize[l]--;
+  }
+  // 隣り合う塞がった升目（斜めも）のまとまりごとに確かめる（離れた二本の木のまわりを、つながりの確かめで結ばない）。
+  const todo = new Set<number>();
+  for (const k of blocked) if (base[k] !== FREE) todo.add(k);
+  for (const k0 of todo) {
+    todo.delete(k0);
+    const lump = [k0];
+    for (let li = 0; li < lump.length; li++) {
+      const k = lump[li], x = k % GRID_W;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        if ((x === 0 && dx < 0) || (x === GRID_W - 1 && dx > 0)) continue;
+        const j = k + dx + dy * GRID_W;
+        if (todo.has(j)) { todo.delete(j); lump.push(j); }
+      }
+    }
+    // まとまりのまわりの空いた升目を塊ごとに集め、同じ塊の升目どうしが、まだつながっているかをたどる。
+    const sides = new Map<number, Set<number>>();
+    for (const k of lump) eachSide(k, (j) => {
+      const l = lab[j];
+      if (l < 0 || base[j] !== FREE) return;
+      let set = sides.get(l);
+      if (!set) sides.set(l, (set = new Set()));
+      set.add(j);
+    });
+    for (const [l, want] of sides) {
+      if (want.size <= 1) continue;
+      const first = want.values().next().value as number;
+      const reached = new Set<number>([first]);
+      const queue = [first];
+      let left = want.size - 1;
+      for (let qi = 0; qi < queue.length && left > 0; qi++) {
+        if (queue.length > SPLIT_LIMIT) return false;
+        eachSide(queue[qi], (j) => {
+          if (reached.has(j) || lab[j] !== l || base[j] !== FREE) return;
+          reached.add(j);
+          queue.push(j);
+          if (want.has(j)) left--;
+        });
+      }
+      if (left > 0) return false;
+    }
+  }
+  opened.length = 0;
+  blocked.length = 0;
+  return true;
 }
 
 /** 升目が、物の間の小さな隙間（入れば出られない）か。 */
 function inPocket(world: World, k: number): boolean {
   const l = landLabels(world)[k];
-  return l >= 0 && landSize![l] < POCKET;
+  return l >= 0 && landSize[l] < POCKET;
 }
 
 /** 二つの地点が同じ陸の塊にあるか（どちらかが塊の外、たとえば水の上なら、近くの陸で見る）。 */
@@ -130,7 +236,7 @@ export function sameLand(world: World, x0: number, y0: number, x1: number, y1: n
           const xx = gx + dx, yy = gy + dy;
           if (xx < 0 || yy < 0 || xx >= GRID_W || yy >= GRID_H) continue;
           const v = lab[xx + yy * GRID_W];
-          if (v >= 0 && landSize![v] >= POCKET) return v;
+          if (v >= 0 && landSize[v] >= POCKET) return v;
         }
     return -1;
   };

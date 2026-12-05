@@ -45,6 +45,7 @@ function clearGround(g: Game, x: number, y: number, r = 140): void {
     w.baseNav[k] = 0; w.nav[k] = 0; w.navOwner[k] = -1; w.propCell[k] = -1;
   }
   w.baseVersion++;
+  w.landVersion++;
 }
 
 describe('人狼：呪い', () => {

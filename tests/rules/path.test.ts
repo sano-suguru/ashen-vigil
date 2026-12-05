@@ -178,6 +178,7 @@ describe('陸のつながり', () => {
         else if (d <= 100) { const k = w.cellOf(x, y); w.baseNav[k] = 0; w.propCell[k] = -1; w.nav[k] = 0; w.navOwner[k] = -1; }
       }
     w.baseVersion++;
+    w.landVersion++;
     const sx = g.home.gates[0].x + 60, sy = g.home.gates[0].y;
     expect(sameLand(w, sx, sy, cx, cy)).toBe(false);
     expect(sameLand(w, sx, sy, cx + 200, cy)).toBe(true);
@@ -217,6 +218,42 @@ describe('陸のつながり', () => {
     for (const i of ring.filter((i) => w.props[i].x < cx - 50)) { w.props[i].amount = 0; w.clearProp(i); }
     expect(sameLand(w, sx, sy, cx, cy)).toBe(true);
     expect(findPath(w, sx, sy, cx, cy, -1, 400000)).not.toBeNull();
+  });
+
+  test('切った木がまた育ちきると、囲まれた空き地へはまた行けない（地図全体を作り直さず、その木の升目だけ塞ぐ）', () => {
+    const g = newGame();
+    const w = g.world;
+    const { cx, cy, ring } = grove(g, 60);
+    const sx = g.home.gates[0].x + 60, sy = g.home.gates[0].y;
+    const west = ring.filter((i) => w.props[i].x < cx - 50);
+    for (const i of west) { w.props[i].amount = 0; w.clearProp(i); }
+    expect(sameLand(w, sx, sy, cx, cy)).toBe(true);
+    const land = w.landVersion;
+    for (const i of west) { w.props[i].amount = 3; w.propSolidified(i); }
+    expect(w.landVersion, '地図全体は作り直さない').toBe(land);
+    expect(sameLand(w, sx, sy, cx, cy)).toBe(false);
+    expect(findPath(w, sx, sy, cx, cy, -1, 400000)).toBeNull();
+    // 建物を含めた通行（nav）も、育ちきった木の升目は塞がる。
+    for (const i of west) expect(w.nav[w.cellOf(w.props[i].x, w.props[i].y)]).toBe(N_BLOCK);
+  });
+
+  test('木を切る・育ちきるたびに陸の塊分けをまわりだけ直しても、初めから数え直した時と同じ答えになる', () => {
+    const g = newGame();
+    const w = g.world;
+    const { cx, cy, ring } = grove(g, 60);
+    // 輪の内外に点を並べ、どの二点が同じ陸かを問う。
+    const pts: [number, number][] = [];
+    for (let y = cy - 100; y <= cy + 100; y += 25) for (let x = cx - 100; x <= cx + 100; x += 25) pts.push([x, y]);
+    const answers = () => pts.map(([x, y]) => pts.map(([x1, y1]) => sameLand(w, x, y, x1, y1)));
+    // 決まった順で、輪の木を切ったり、また育ちきらせたりする。
+    for (let step = 0; step < 30; step++) {
+      const i = ring[(step * 7) % ring.length];
+      const p = w.props[i];
+      if (p.amount > 0) { p.amount = 0; w.clearProp(i); } else { p.amount = 3; w.propSolidified(i); }
+      const patched = answers();
+      w.landVersion++;
+      expect(answers(), `${step} 回目`).toEqual(patched);
+    }
   });
 
   test('木の幹の間の小さな隙間は、立つ所にも陸の代わりにも選ばない', () => {

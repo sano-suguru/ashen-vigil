@@ -16,7 +16,9 @@ import { dist } from '../core/math';
 import { FIELD_R } from './constants';
 import { isStanding } from './buildings';
 import { inRing } from './settlement';
-import { N_FREE, IRON_PER_PILE } from '../world/world';
+import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
+// world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
+const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
 import { variantFor, applyVariant, hasTree, spawnTree } from './undead';
 import * as Miasma from './miasma';
 import { skill, practice } from './skills';

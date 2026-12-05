@@ -18,6 +18,7 @@ function packNearBody(g: Game, n: number, offhand: 'shield' | 'torch' = 'shield'
     w.baseNav[k] = 0; w.nav[k] = 0; w.navOwner[k] = -1; w.propCell[k] = -1;
   }
   w.baseVersion++;
+  w.landVersion++;
   g.body.x = x; g.body.y = y; g.body.offhand = offhand;
   const pack = UndeadSys.spawnPack(g, g.home, { x: x + 80, y, r: 20 }, n);
   for (const u of pack) { u.targetKind = 'body'; u.x = x + 80; u.y = y + (u.slot ?? 0) * 3; }
