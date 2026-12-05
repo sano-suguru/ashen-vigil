@@ -430,11 +430,13 @@ function nightPriest(g: Game, r: Resident, dt: number): boolean {
   r.state = 'inside';
   const day = g.clock.day, tended = g.nightTended;
   // 聖堂の前に退いた騎士（警鐘の間は出ない）。
+  // 一晩に一度の印は、診終えた時に付ける（runTask の 'heal'）。敵が近くて諦めた騎士は、しばらく選び直さない。
   if (!Watch.alarmOf(g, s)) {
-    const n = g.npcs.find((o) => o.sid === s.id && o.rid != null && !o.dead && !o.gone && o.hp < o.maxHp * 0.7
+    const gu = healGaveUp.get(r);
+    const skip = gu && gu.until > nowOf(g) ? gu.id : -1;
+    const n = g.npcs.find((o) => o.sid === s.id && o.rid != null && o.rid !== skip && !o.dead && !o.gone && o.hp < o.maxHp * 0.7
       && tended.get(o.rid) !== day && dist(o.x, o.y, ch.doorX, ch.doorY) < 50);
     if (n) {
-      tended.set(n.rid!, day);
       leave(g, r);
       setTask(g, r, 'heal', n.x, n.y, n.rid!);
       return true;
@@ -919,6 +921,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
         return;
       }
       if (t.phase === 1) {
+        // 切っている間に、ほかの誰か（数字で進める集落の木切りも。growth.ts）が切り尽くした。
+        if (!p || p.amount <= 0) { r.task = null; return; }
         r.state = 'work';
         r.moving = false;
         r.anim += dt * 3;
@@ -1222,6 +1226,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
         g.addFx({ kind: 'heal', x: ox, y: oy, z: 10, life: 1 });
         g.play('heal', ox, oy, 0.5);
         held.delete(kb ?? o);
+        // 夜に聖堂の前で診た騎士は、今夜はもう診ない（一晩に一度。§40）。
+        if (kb && g.night) g.nightTended.set(o.id, g.clock.day);
         r.task = null;
       }
       return;

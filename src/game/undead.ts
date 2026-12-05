@@ -9,8 +9,10 @@ import { cellCenter, wallBetween as wallBetween_ } from '../world/nav';
 /** 毎コマ一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
 const perchOf = perchOf_;
-import { passableNow } from './gate';
-import { isStanding, isWall, isGate, BUILD_DEFS, bodyDist } from './buildings';
+import { passableNow as passableNow_ } from './gate';
+import { isStanding, isWall, isGate as isGate_, BUILD_DEFS, bodyDist } from './buildings';
+// 屍者が歩くたびに壁を確かめる blockingWall で使うので、手元に写す（CLAUDE.md：重い繰り返しで読み込んだ値を直接使わない）。
+const passableNow = passableNow_, isGate = isGate_;
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
 import { hurtBody } from './body';

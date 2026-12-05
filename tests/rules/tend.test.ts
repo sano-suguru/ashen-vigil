@@ -6,6 +6,7 @@ import type { Resident, Settlement } from '../../src/game/types';
 import { chapelOf } from '../../src/game/settlement';
 import * as Residents from '../../src/game/residents';
 import * as Hero from '../../src/game/hero';
+import * as Undead from '../../src/game/undead';
 import { priestHeal } from '../../src/game/body';
 import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport, toDay, walk, fieldSpot } from '../helpers/game';
 
@@ -118,6 +119,33 @@ describe('夜の手当て（§40）', () => {
     n.hp = 15;
     expect(run(g, 60, { until: () => n.hp > 30 })).toBe(true);
     expect(run(g, 40, { until: () => p.inside === ch.id })).toBe(true);
+  });
+
+  test('敵が近くて騎士の手当てを諦めても、その夜のうちに診直す（一晩に一度の印は、診終えた時に付く）', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const ch = chapelOf(g, s)!;
+    const p = priestOf(g, s);
+    run(g, 60, { until: () => p.inside === ch.id });
+    const n = knightOf(g, s)!;
+    n.hp = 15;
+    // 深手の騎士が聖堂の前に退くまで。
+    expect(run(g, 60, { until: () => Math.hypot(n.x - ch.doorX, n.y - ch.doorY) < 50 })).toBe(true);
+    // 騎士のそばに屍者がいて、手当てを始められない（動かず、殴らない屍者にする）。
+    const u = Undead.spawn(g, 'zombie', n.x + 20, n.y, -1);
+    const pin = () => { u.x = n.x + 20; u.y = n.y; u.hp = u.maxHp; u.deadT = 0; u.attackT = 0; n.hp = Math.min(n.hp, 15); };
+    expect(run(g, 15, { each: pin, until: () => p.task?.kind === 'heal' })).toBe(true);
+    expect(run(g, 40, { each: pin, until: () => p.task?.kind !== 'heal' })).toBe(true);
+    expect(n.hp).toBeLessThan(20);
+    expect(g.nightTended.get(n.rid!)).not.toBe(g.clock.day);
+    // 屍者がいなくなれば、しばらくして（諦めた相手をすぐには選び直さない）同じ夜のうちに診る。
+    u.x += 2000;
+    u.deadT = 1;
+    const day = g.clock.day;
+    expect(run(g, 90, { until: () => n.hp > 30 })).toBe(true);
+    expect(g.clock.day).toBe(day);
+    expect(g.nightTended.get(n.rid!)).toBe(day);
   });
 
   test('主人公も、夜に聖堂で診てもらえる（一日に一度）', () => {
