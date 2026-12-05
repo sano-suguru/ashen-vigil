@@ -257,6 +257,16 @@ describe('匿われた感染者から移らない人（§26 K2・§40）', () =>
     expect(dawns(60, () => {}, () => priest.infectedDay != null)).toBe(true);
   });
 
+  test('警鐘で聖堂へ移された子と、夜明けに務めの変わった司祭（夜は聖堂にいた）には移らない', () => {
+    const { g, s, other, dawns } = hiddenSick();
+    const ch = chapelOf(g, s)!;
+    const child = g.makeResident(s.id, 'f', 8, 'none', 'born', s.x, s.y);
+    const was = g.makeResident(s.id, 'm', 30, 'farmer', 'born', s.x, s.y);
+    child.homeId = was.homeId = other.id;
+    child.inside = was.inside = ch.id;
+    expect(dawns(60, () => {}, () => child.infectedDay != null || was.infectedDay != null)).toBe(false);
+  });
+
   test('数字で進める集落：聖堂の立っている集落の司祭には移らず、夜番に選ばれた人は家で眠ったので移る', () => {
     const { g, s, other, dawns } = hiddenSick();
     const priest = g.makeResident(s.id, 'm', 30, 'priest', 'born', s.x, s.y);
