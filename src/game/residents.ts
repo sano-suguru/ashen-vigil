@@ -403,13 +403,16 @@ export function needs(g: Game, r: Resident, dt: number): void {
   }
 }
 
+/** 夜を聖堂で明かす司祭なら、その聖堂（夜の手当て。§40）。 */
+export function priestChapel(g: Game, r: Resident): Building | undefined {
+  if (r.job !== 'priest' || r.age < 15) return undefined;
+  const s = sOf(g, r), ch = s ? chapelOf(g, s) : undefined;
+  return ch && isStanding(ch) ? ch : undefined;
+}
+
 /** 夜に籠もる所：司祭は聖堂（夜の手当て。§40）、ほかは家。 */
 function nightShelter(g: Game, r: Resident): Building | undefined {
-  if (r.job === 'priest' && r.age >= 15) {
-    const s = sOf(g, r), ch = s ? chapelOf(g, s) : undefined;
-    if (ch && isStanding(ch)) return ch;
-  }
-  return shelterOf(g, r);
+  return priestChapel(g, r) ?? shelterOf(g, r);
 }
 
 /** 夜の手当ての速さ（一人を診る秒。昼と同じ）。 */
