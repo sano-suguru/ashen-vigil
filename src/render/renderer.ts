@@ -41,6 +41,7 @@ import { hordeEvening, hordeFires } from '../game/horde';
 import { iconCanvas } from '../ui/pixelart';
 import { wrapLines } from './wrap';
 import { bellFrame } from '../game/settlement';
+import { HEART_BEAT } from '../game/constants';
 
 export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 /** 箱庭のぼかしの、いちばん引いた時の強さ（画面の上端でぼかした絵をどれだけ混ぜるか）。 */
@@ -573,15 +574,13 @@ export class Renderer {
       const s = cam.toScreen(k.x, k.y, 24); // 胸の高さに掲げた松明の炎
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 6, '255,190,110', 0.75 * dk);
     }
-    // 呪われた傷の熱（§28）：火の粉と同じく、点の芯と淡い光の輪で光らせる。昼も見えるよう、暗さによらない。
+    // 呪われた傷の疼き（§28）：暗い赤が、鼓動に合わせて内から淡く光る。
     for (const f of g.fx) {
       if (f.kind !== 'heat') continue;
-      for (const sp of this.heatSpecks(f)) {
-        const cx = (sp.x + sp.w / 2) * sc, cy = (sp.y + sp.h / 2) * sc;
-        if (this.fx !== 'low') blob(cx, cy, cam.zoom * sc * 2.4, '255,96,56', 0.35 * sp.a);
-        e.fillStyle = `rgba(255,${80 + sp.g},50,${0.8 * sp.a})`;
-        e.fillRect(sp.x * sc, sp.y * sc, sp.w * sc, sp.h * sc);
-      }
+      const w = this.woundPixels(g, f);
+      if (w.a <= 0.02 || !w.px.length) continue;
+      const c = w.px[Math.floor(w.px.length / 2)];
+      blob((c.x + c.w / 2) * sc, (c.y + c.h / 2) * sc, cam.zoom * sc * 4, '170,24,24', 0.3 * w.a);
     }
     for (const st of g.world.sites) {
       if (!altarUp(g, st)) continue;
@@ -593,24 +592,25 @@ export class Renderer {
   }
 
   /**
-   * 呪われた傷の熱の点（設計書 §28）。人物の絵の画素にそろえるため、熱が出た所（主人公の足元）の画面の位置を基準に、
-   * 寄せ具合ひとつ分の升目へ点を置く。場面の色の点と、光る物の層の光で同じ点を使う。
+   * 呪われた傷の疼き（設計書 §28）：主人公の胴の、裂かれた傷の辺りの点と、その時の明るさ（0..1）。
+   * 鼓動（どくん、どくん）に合わせて三度、暗い赤が強まって引く。点は主人公の絵の画素にそろえ、主人公について動く。
    */
-  private heatSpecks(f: { x: number; y: number; z: number; t: number; life: number }): { x: number; y: number; w: number; h: number; r: number; g: number; a: number }[] {
-    const cam = this.cam, k = cam.zoom, out: { x: number; y: number; w: number; h: number; r: number; g: number; a: number }[] = [];
-    const base = cam.toScreen(f.x, f.y, 0), rx = Math.round(base.x), ry = Math.round(base.y);
-    const snap = (v: number, ref: number) => ref + Math.round((v - ref) / k) * k;
-    for (let i = 0; i < 9; i++) {
-      const h1 = fxHash(f, i), h2 = fxHash(f, i + 9);
-      const t = f.t - h1 * 0.6;
-      if (t < 0) continue;
-      const a = Math.min(1, t * 4, (f.life - f.t) / 0.6);
-      if (a <= 0) continue;
-      const q = cam.toScreen(f.x + (h2 - 0.5) * 8 + Math.sin(t * 7 + i) * 2, f.y, f.z + t * 14);
-      const x0 = Math.round(snap(q.x, rx)), y0 = Math.round(snap(q.y, ry));
-      out.push({ x: x0, y: y0, w: Math.round(snap(q.x, rx) + k) - x0, h: Math.round(snap(q.y, ry) + k) - y0, r: 150 + Math.round(h2 * 40), g: 36 + Math.round(h1 * 20), a });
+  private woundPixels(g: Game, f: { t: number }): { px: { x: number; y: number; w: number; h: number }[]; a: number } {
+    let a = 0;
+    for (let i = 0; i < 3; i++) {
+      const d = f.t - i * HEART_BEAT;
+      if (d >= 0) a = Math.max(a, Math.exp(-d / 0.16));
+      const d2 = d - 0.17;
+      if (d2 >= 0) a = Math.max(a, 0.6 * Math.exp(-d2 / 0.14));
     }
-    return out;
+    const cam = this.cam, k = cam.zoom, k0 = g.body;
+    const base = cam.toScreen(k0.x, k0.y, 0), rx = Math.round(base.x), ry = Math.round(base.y);
+    const c = cam.toScreen(k0.x, k0.y, WOUND_Z);
+    const px = WOUND_SHAPE.map(([dx, dy]) => {
+      const x0 = Math.round(rx + Math.round((c.x - rx) / k + dx) * k), y0 = Math.round(ry + Math.round((c.y - ry) / k + dy) * k);
+      return { x: x0, y: y0, w: Math.round(x0 + k) - x0 || 1, h: Math.round(y0 + k) - y0 || 1 };
+    });
+    return { px, a };
   }
 
   /** 特別な場所の目印の、煙の出る所（世界の位置と高さ）。模型の灯りの位置を、目印の大きさと向きで世界に写す。 */
@@ -1964,13 +1964,14 @@ export class Renderer {
           ctx.stroke();
           break;
         }
-        case 'heat':
-          // 呪われた傷の熱：赤黒い点が揺らぎながら立ちのぼる（感染の緑・手当ての金とは別の色）。光は drawGlows が重ねる。
-          for (const sp of this.heatSpecks(f)) {
-            ctx.fillStyle = `rgba(${sp.r},${sp.g},28,${0.9 * sp.a})`;
-            ctx.fillRect(sp.x, sp.y, sp.w, sp.h);
-          }
+        case 'heat': {
+          // 呪われた傷の疼き：胴の傷の辺りが、鼓動に合わせて暗い赤で明滅する（燃える火ではなく、内から疼く熱）。淡い光は drawGlows が重ねる。
+          const w = this.woundPixels(g, f);
+          if (w.a <= 0.02) break;
+          ctx.fillStyle = `rgba(128,16,20,${0.8 * w.a})`;
+          for (const p of w.px) ctx.fillRect(p.x, p.y, p.w, p.h);
           break;
+        }
         case 'wind':
           // 冷たい風は、風に運ばれる粒と煙のなびきで見せる（stepMotes）。風そのものは描かない。
           break;
@@ -2581,6 +2582,9 @@ function fogVeil(g: Game): { rgb: [number, number, number]; a: number } | null {
 /** 特別な場所の祭壇の主の見た目。 */
 /** 絵の足元から、いちばん上の描かれた点までの高さ（ドット）。絵ごとに一度だけ数える。 */
 const topCache = new WeakMap<HTMLCanvasElement, number>();
+/** 呪われた傷の形（絵の画素で、傷の真ん中からのずれ）と、傷の高さ（胴）。 */
+const WOUND_SHAPE: readonly (readonly [number, number])[] = [[0, 0], [1, 0], [-1, 1], [0, 1], [1, 1], [2, 1], [0, 2], [1, 2], [-1, 3]];
+const WOUND_Z = 13;
 /** 騎士の吹き出しを出す高さ（兜の上）。 */
 const KNIGHT_TOP = 34;
 /** 住民の頭の高さ。立ち姿の絵で測る（振り上げた道具でコマごとに跳ねないように）。 */
