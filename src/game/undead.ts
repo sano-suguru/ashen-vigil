@@ -2083,12 +2083,16 @@ function reaches(g: Game, u: Undead, x: number, y: number): boolean {
   return u.kind === 'wraith' || !wallBetween(g.world, u.x, u.y, x, y);
 }
 
-/** 灯りが死霊の啜る力を弱める割合（灯りの強さ 1 で dim だけ弱まる）と、蝋燭の灯る聖堂の中の灯りの強さ。 */
-const WRAITH_LIGHT = { dim: 0.8, chapel: 0.8 };
+/**
+ * 灯りが死霊の啜る力を弱める割合（灯りの強さ 1 で dim だけ弱まる）と、弱め始める灯りの強さ（主人公の盾の淡い光や家の窓くらいでは弱めない）、
+ * 蝋燭の灯る聖堂の中の灯りの強さ。
+ */
+const WRAITH_LIGHT = { dim: 0.8, from: 0.4, chapel: 1 };
 
-/** 灯りの強さ（0..1）での、死霊の一撃の倍率。 */
+/** 灯りの強さ（0..1）での、死霊の一撃の倍率（火・松明・聖堂の灯りのそばほど弱い）。 */
 export function wraithDim(light: number): number {
-  return 1 - WRAITH_LIGHT.dim * Math.min(1, light);
+  const k = Math.max(0, Math.min(1, light) - WRAITH_LIGHT.from) / (1 - WRAITH_LIGHT.from);
+  return 1 - WRAITH_LIGHT.dim * k;
 }
 
 function resolveAttack(g: Game, u: Undead): void {

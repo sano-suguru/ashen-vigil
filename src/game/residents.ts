@@ -646,6 +646,9 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
   r.moving = false;
   r.state = 'idle';
   g.crowShot.set(r.id, nowOf(g) + 0.5);
+  // 射ている間は、射に向かう前の仕事を古くしない（射終えたら戻す）。
+  const prev = shotPrev.get(r);
+  if (prev) prev.until = nowOf(g) + CROW_SHOT.giveUp;
   const foe = lowCrows(g, c)[0];
   if (!foe) { faceToward(r, c.x, c.y); return true; }
   r.state = 'fight';
