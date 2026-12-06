@@ -1,0 +1,136 @@
+// これまでの早送りで見せる昔の集落の姿（設計書 §33 の 31・C3b の続き）と、景色の時刻・人影。
+// 世界が始まってから建った物は建った日から、一日目からある物は真ん中の古い物から外へ建ったことにして見せる（ユーザーと決めた）。
+import { describe, expect, test } from 'vitest';
+import * as Past from '../../src/game/past';
+import * as Memory from '../../src/game/memorylapse';
+import * as Residents from '../../src/game/residents';
+import * as Hero from '../../src/game/hero';
+import { isWall } from '../../src/game/buildings';
+import { AGE_DAYS, darkness, dayLen, nightLen } from '../../src/game/time';
+import { passersby } from '../../src/render/passersby';
+import { newGame, addAdults } from '../helpers/game';
+
+const YEAR = AGE_DAYS;
+
+describe('昔の集落の姿（これまでの早送り）', () => {
+  test('建ち上がった日を覚える（二度目の完成で上書きしない）', () => {
+    const g = newGame();
+    const b = g.addBuilding(g.home, 'house', g.home.x + 300, g.home.y + 300, 0, false);
+    b.progress = 1;
+    g.clock.day = 7;
+    Residents.completed(g, b, null);
+    expect(b.builtDay).toBe(7);
+    g.clock.day = 9;
+    Residents.completed(g, b, null);
+    expect(b.builtDay).toBe(7);
+    g.removeBuilding(b);
+  });
+
+  test('いまの日は、いまの建物すべて。昔ほど少なく、聖堂はいつもある。柵は家より後に建った', () => {
+    const g = newGame();
+    const plan = Past.pastPlan(g);
+    const now = g.clock.day;
+    const done = g.buildings.filter((b) => b.progress >= 1);
+    expect(Past.buildingsAt(g, plan, now).length).toBe(g.buildings.length);
+    let prev: Set<number> | null = null;
+    for (let y = Past.PAST_YEARS + 2; y >= 0; y -= 2) {
+      const ids = new Set(Past.buildingsAt(g, plan, now - y * YEAR).map((b) => b.id));
+      if (prev) for (const id of prev) expect(ids.has(id)).toBe(true); // 一度建った物は、後の年にも残る
+      prev = ids;
+    }
+    const long = Past.buildingsAt(g, plan, now - Past.PAST_YEARS * YEAR - YEAR);
+    expect(long.filter((b) => b.sid === g.home.id).map((b) => b.type)).toEqual(['chapel']);
+    const half = Past.buildingsAt(g, plan, now - (Past.PAST_YEARS / 2) * YEAR);
+    expect(half.length).toBeLessThan(done.length);
+    // 家より先に柵が建っていることはない。
+    const at = (id: number) => plan.get(id)!;
+    const home = g.bOf(g.home);
+    const firstWall = Math.min(...home.filter((b) => isWall(b.type)).map((b) => at(b.id)));
+    const lastHouse = Math.max(...home.filter((b) => b.type === 'house' && b.builtDay == null).map((b) => at(b.id)));
+    if (Number.isFinite(firstWall)) expect(firstWall).toBeGreaterThan(lastHouse);
+  });
+
+  test('世界が始まってから建った物は建った日から。開かれた集落は開かれる前には何もない。建てている途中の物は昔の景色に出ない', () => {
+    const g = newGame();
+    g.clock.day = 3 * YEAR;
+    const b = g.addBuilding(g.home, 'storehouse', g.home.x + 320, g.home.y - 280, 0, true);
+    b.builtDay = 2 * YEAR;
+    const draft = g.addBuilding(g.home, 'house', g.home.x - 320, g.home.y - 280, 0, false);
+    const other = g.settlements.find((s) => s !== g.home)!;
+    other.foundedDay = YEAR;
+    const plan = Past.pastPlan(g);
+    const ids = (day: number) => new Set(Past.buildingsAt(g, plan, day).map((o) => o.id));
+    expect(ids(2 * YEAR - 1).has(b.id)).toBe(false);
+    expect(ids(2 * YEAR).has(b.id)).toBe(true);
+    expect(ids(3 * YEAR - 1).has(draft.id)).toBe(false);
+    expect(g.bOf(other).some((o) => ids(YEAR - 1).has(o.id))).toBe(false);
+    expect(g.bOf(other).filter((o) => o.progress >= 1).every((o) => ids(YEAR).has(o.id))).toBe(true);
+  });
+
+  test('墓地は、その年までに葬られた人の数で描く（元の建物は変えない）', () => {
+    const g = newGame();
+    g.clock.day = 2 * YEAR;
+    const plot = g.addBuilding(g.home, 'graveplot', g.home.x + 260, g.home.y + 260, 0, true);
+    const [a, c] = addAdults(g, g.home, 2);
+    a.alive = false; a.deathDay = YEAR;
+    c.alive = false; c.deathDay = YEAR + 10;
+    plot.graves = [a.id, c.id];
+    const plan = Past.pastPlan(g);
+    const at = (day: number) => Past.buildingsAt(g, plan, day).find((o) => o.id === plot.id)?.graves?.length;
+    expect(at(YEAR + 5)).toBe(1);
+    expect(at(YEAR + 10)).toBe(2);
+    expect(plot.graves.length).toBe(2);
+  });
+
+  test('描く間だけ建物の一覧を差し替え、戻せる', () => {
+    const g = newGame();
+    const all = g.buildings;
+    const few = all.slice(0, 3);
+    const old = g.swapBuildings(few);
+    expect(g.bOf(g.home).every((b) => few.includes(b))).toBe(true);
+    g.swapBuildings(old);
+    expect(g.buildings).toBe(all);
+    expect(g.bOf(g.home).length).toBe(all.filter((b) => b.sid === g.home.id).length);
+  });
+});
+
+describe('景色の時刻（これまでの早送りの昼と夜）', () => {
+  test('一年に何度か昼と夜が巡り、昼が長く、時刻は一日の中に収まる', () => {
+    const g = newGame();
+    const r = Hero.heroOf(g)!;
+    const m = Memory.start(g, r)!;
+    const day = g.clock.day;
+    const dl = dayLen(g.cal, day), nl = nightLen(g.cal, day);
+    let bright = 0, dark = 0;
+    const N = 400;
+    for (let i = 0; i < N; i++) {
+      m.age = 3 + i / N;
+      const t = Memory.clockT(g, m, day);
+      expect(t).toBeGreaterThanOrEqual(0);
+      expect(t).toBeLessThan(dl + nl);
+      const d = darkness(g.cal, { day, t });
+      if (d === 0) bright++;
+      if (d > 0.7) dark++;
+    }
+    expect(bright).toBeGreaterThan(N * 0.45);
+    expect(dark).toBeGreaterThan(0);
+    expect(dark).toBeLessThan(N * 0.3);
+  });
+});
+
+describe('早送りの景色の人影', () => {
+  test('人が多いほど多く、夜は少ない。家がなければ出ない', () => {
+    const g = newGame();
+    const s = g.home;
+    const bs = g.bOf(s);
+    const count = (people: number, dk: number) => {
+      let n = 0;
+      for (let t = 0; t < 60; t += 0.5) n += passersby(s, bs, people, t, dk, 1).length;
+      return n;
+    };
+    // 人の数は家の数でも抑える（一つの家に三人ほど）ので、少ない人数で比べる。
+    expect(count(3, 0)).toBeGreaterThan(count(1, 0));
+    expect(count(12, 0.9)).toBeLessThan(count(12, 0));
+    expect(passersby(s, bs.filter((b) => b.type !== 'house'), 12, 3, 0, 1)).toEqual([]);
+  });
+});

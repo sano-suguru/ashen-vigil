@@ -1,0 +1,95 @@
+// これまでの早送りで見せる、昔の集落の姿（設計書 §33 の 31・C3b の続き）。
+// 世界が始まってから建った建物は、建った日（builtDay）から見せる。世界の一日目より前のことは誰も記録していないので、
+// 一日目にあった建物を「真ん中の古い物から外の新しい物へ」と順に建ったことにして、昔ほど小さな集落に見せる（ユーザーと決めた）。
+// ここは画面を持たない決まりだけ（描く時に main.ts が建物の一覧を差し替える）。
+import type { Game } from './game';
+import type { Building, BuildingType, Settlement } from './types';
+import { AGE_DAYS } from './time';
+import { isWall } from './buildings';
+
+/** 一日目の集落が、何年かけて今の姿まで育ったことにするか（一つの世代ほど）。 */
+export const PAST_YEARS = 30;
+
+/**
+ * 建った順の重み（小さいほど古い）。聖堂を囲んで家が建ち、井戸と畑、倉と鍛冶場、見張りと篝火、最後に柵、石壁の順。
+ * 柵や石壁は輪ごとにまとめて建つので、距離や揺らぎを足さない。
+ */
+const AGE_WEIGHT: Record<BuildingType, number> = {
+  chapel: -10, graveplot: 0.05, house: 0, well: 0.1, farm: 0.2, noticeboard: 0.3, storehouse: 0.35, smithy: 0.4,
+  ashstele: 0.45, watchtower: 0.55, brazier: 0.55, palisade: 0.7, palisade_gate: 0.7, stonewall: 1.1, stonewall_gate: 1.1,
+};
+
+/** 0..1 の揺らぎ（建物ごとに決まる）。 */
+function jitter(id: number): number {
+  const x = Math.sin(id * 12.9898 + 78.233) * 43758.5453;
+  return x - Math.floor(x);
+}
+
+/**
+ * 一日目からある建物の、建った順（0 がいちばん古く、1 が一日目の直前）。聖堂はいつも 0。
+ * 家などは集落の真ん中に近いほど古い（真ん中から外へ広がった）。同じ種類・同じ距離でも少し前後する。
+ */
+export function pastRanks(s: Settlement, bs: Building[]): Map<number, number> {
+  let far = 1;
+  for (const b of bs) far = Math.max(far, Math.hypot(b.x - s.x, b.y - s.y));
+  const score = (b: Building) => {
+    const w = AGE_WEIGHT[b.type];
+    if (isWall(b.type)) return w + (b.ring ?? 0) * 0.05 + (b.ringLv ?? 0) * 0.1;
+    return w + (Math.hypot(b.x - s.x, b.y - s.y) / far) * 0.5 + jitter(b.id) * 0.2;
+  };
+  const sorted = bs.map((b) => ({ b, k: score(b) })).sort((a, c) => a.k - c.k);
+  const out = new Map<number, number>();
+  const n = Math.max(1, sorted.length - 1);
+  // 同じ重みの物（同じ輪の柵）は同じ順にする。
+  let prevK = NaN, prevR = 0;
+  sorted.forEach(({ b, k }, i) => {
+    const r = b.type === 'chapel' ? 0 : k === prevK ? prevR : i / n;
+    out.set(b.id, r);
+    prevK = k;
+    prevR = r;
+  });
+  return out;
+}
+
+/** 一日目からある建物が建ったことにする日。 */
+function pastDay(rank: number): number {
+  return 1 - (1 - rank) * PAST_YEARS * AGE_DAYS;
+}
+
+/**
+ * 建物ごとに、景色に現れる日（これまでの早送りの初めに一度だけ作る）。
+ * 世界が始まってから建った物は建った日、世界が始まってから開かれた集落の物は開かれた日、一日目からある物は建った順から決めた日。
+ * まだ建てている途中の物は、昔の景色には出さない（いまの景色にだけ出る）。
+ */
+export function pastPlan(g: Game): Map<number, number> {
+  const plan = new Map<number, number>();
+  for (const s of g.settlements) {
+    const bs = g.bOf(s);
+    const ranks = pastRanks(s, bs.filter((b) => b.builtDay == null));
+    for (const b of bs) {
+      // 一日目からある聖堂は、どの昔にもある（集落は聖堂のまわりにできた）。
+      const first = b.type === 'chapel' ? -Infinity : pastDay(ranks.get(b.id) ?? 0);
+      const at = b.progress < 1 ? Infinity : b.builtDay ?? (s.foundedDay > 1 ? s.foundedDay : first);
+      plan.set(b.id, at);
+    }
+  }
+  return plan;
+}
+
+/**
+ * 日 day の景色に描く建物の一覧（今の建物の中から、その日にもう建っていた物）。
+ * 墓地は、その日までに葬られた人の数で描く（写しを返し、元の建物は変えない）。
+ */
+export function buildingsAt(g: Game, plan: Map<number, number>, day: number): Building[] {
+  // いまの年（早送りの終わり）は、いまの景色そのまま（建てている途中の物も）。
+  if (day >= g.clock.day) return g.buildings;
+  const out: Building[] = [];
+  for (const b of g.buildings) {
+    if ((plan.get(b.id) ?? -Infinity) > day) continue;
+    if (b.type === 'graveplot' && b.graves?.length) {
+      const graves = b.graves.filter((id) => (g.resident(id)?.deathDay ?? -Infinity) <= day);
+      out.push(graves.length === b.graves.length ? b : { ...b, graves });
+    } else out.push(b);
+  }
+  return out;
+}

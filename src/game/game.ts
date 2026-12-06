@@ -98,7 +98,7 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 31;
+export const SAVE_VERSION = 32;
 
 export interface SaveData {
   version: number;
@@ -588,6 +588,14 @@ export class Game {
     this.navDirty = true;
     this.flowDirty = true;
     return b;
+  }
+
+  /** 描く間だけ、建物の一覧を差し替える（これまでの早送りで昔の集落を描く。past.ts）。前の一覧を返す。ゲームを進める前に必ず戻す。 */
+  swapBuildings(list: Building[]): Building[] {
+    const old = this.buildings;
+    this.buildings = list;
+    this.bDirty = true;
+    return old;
   }
 
   removeBuilding(b: Building): void {

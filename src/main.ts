@@ -25,6 +25,7 @@ import * as Birth from './game/birth';
 import * as Review from './game/review';
 import * as Flow from './game/flow';
 import * as Memory from './game/memorylapse';
+import * as Past from './game/past';
 import * as Events from './game/events';
 import * as Werewolf from './game/werewolf';
 import { World, type WorldStage } from './world/world';
@@ -94,14 +95,14 @@ function beginLapse(years: number): void {
  * これまでの早送り（§33 の 31・C3b）。世界の時は進めず、今の集落の景色に季節だけを巡らせ、年ごとに思い出の行を重ねる。
  * 一年はおよそ 2 秒、思い出の行が出た年はしばらく止まる。5 歳の所で止めて問いを出す。Space で速く、Enter で飛ばす。
  */
-let memory: { m: Memory.MemoryLapse; onStart: () => void; last: number; x: number; y: number; r: number; frame0: number } | null = null;
+let memory: { m: Memory.MemoryLapse; onStart: () => void; last: number; x: number; y: number; r: number; frame0: number; plan: Map<number, number> } | null = null;
 
 
 function beginMemory(onStart: () => void): void {
   const hero = Hero.heroOf(game);
   const m = hero ? Memory.start(game, hero) : null;
   if (!hero || !m) { ui.memoryEnd(onStart); return; }
-  memory = { m, onStart, last: performance.now(), ...lapseView(hero.sid), frame0: renderer.cam.frame };
+  memory = { m, onStart, last: performance.now(), ...lapseView(hero.sid), frame0: renderer.cam.frame, plan: Past.pastPlan(game) };
   ui.memoryLapse();
   ui.memoryHead(Memory.eraAt(game, m), Memory.seasonAt(game, m), 0);
 }
@@ -524,11 +525,15 @@ function memoryFrame(dt: number): void {
   cam.fit(window.innerHeight);
   cam.x += (mem.x - cam.x) * k;
   cam.y += (mem.y - cam.y) * k;
-  // 描く間だけ、時計を景色の季節の昼にする（描き終えたら戻す。ゲームの時は進まない）。
+  // 描く間だけ、時計を景色の季節と時刻に、建物をその年に建っていた物にする（描き終えたら戻す。ゲームの時は進まない）。
   const clock = game.clock;
   const day = Memory.dayOfSeason(game, Memory.seasonAt(game, mem.m));
   const weather = game.weather, lightning = game.lightning;
-  game.clock = { ...clock, day, t: dayLen(game.cal, day) * 0.45 };
+  const past = Memory.dayAt(game, mem.m);
+  const buildings = game.swapBuildings(Past.buildingsAt(game, mem.plan, past));
+  const swords = game.settlements.map((s) => s.swords);
+  for (const s of game.settlements) s.swords = s.swords.filter((w) => w.day <= past);
+  game.clock = { ...clock, day, t: Memory.clockT(game, mem.m, day) };
   game.weather = 'clear';
   game.lightning = 0;
   renderer.scenery = true;
@@ -538,6 +543,8 @@ function memoryFrame(dt: number): void {
     game.clock = clock;
     game.weather = weather;
     game.lightning = lightning;
+    game.swapBuildings(buildings);
+    game.settlements.forEach((s, i) => { s.swords = swords[i]; });
   }
   const now = performance.now();
   const realDt = Math.min(0.25, (now - mem.last) / 1000);

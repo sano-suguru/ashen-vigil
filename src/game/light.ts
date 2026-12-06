@@ -37,6 +37,8 @@ export interface LightSource {
   fire?: boolean;
   /** 夜だけ光る色の灯り（祈りの金色・色ガラス・浄めた祭壇・鍛冶場）。色の灯りは、付けなければ昼もうっすら光る（穢れた祭壇）。 */
   night?: boolean;
+  /** 人が持つ灯り（主人公・騎士・見張りの松明）。人を描かない早送りの景色では灯さない。 */
+  person?: boolean;
 }
 
 // 灯りの色（設計書 §10）：色は光る物ごとに選ぶ。人の火は橙、祈りの灯りは金色、浄めた祭壇は青白。
@@ -93,7 +95,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   const reach = rule ? RULE_REACH : VIEW_REACH;
   const out: LightSource[] = [];
   const k = g.body;
-  if (!k.dead) out.push({ x: k.x, y: k.y, z: 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch' });
+  if (!k.dead) out.push({ x: k.x, y: k.y, z: 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch', person: true });
   // 主人公の近く（画面と、その少し外）だけ。
   const near = (x: number, y: number) => Math.abs(x - k.x) < reach.x && Math.abs(y - k.y) < reach.y;
   const dark = darkness(g.cal, g.clock) > 0; // 篝火が燃えている頃か（建物ごとに読み込んだ関数を呼ばない）
@@ -142,7 +144,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   for (const n of g.npcs) {
     if (n.dead || n.gone || !near(n.x, n.y)) continue;
     // NPC の騎士は夜に松明を持つ。
-    if (g.night) out.push({ x: n.x, y: n.y, z: 14, r: 130, flicker: 1, warm: 1, power: 1.1, fire: true });
+    if (g.night) out.push({ x: n.x, y: n.y, z: 14, r: 130, flicker: 1, warm: 1, power: 1.1, fire: true, person: true });
   }
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !near(r.x, r.y)) continue;
@@ -150,7 +152,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
     // 見張りと、夜の夜番（§36）は松明を持つ。高い所に上がっていれば、そこで灯る。
     if (r.job === 'watchman' || (g.night && onWatch(g, r))) {
       const p = poseOf(g, r);
-      out.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true });
+      out.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true, person: true });
     }
   }
   // 手当ての光（§40）：かざした手から受ける者へかけて、祈りの金色が淡く灯る。灯り始めは小さく、0.6 秒で満ちる。死霊は弱らない。
