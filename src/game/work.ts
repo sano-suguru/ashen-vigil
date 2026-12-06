@@ -45,7 +45,7 @@ export function farmBlocker(g: Game, b: Building): string | null {
   if (b.type !== 'farm' || b.progress < 1 || b.broken) return 'まだ畑になっていない。';
   if (g.night) return '夜は畑に出られない。';
   if ((b.growth ?? 0) >= 1) return null;
-  if (seasonOf(g.clock.day) === 3 && skill(hero(g), 'farm') < 60) return `冬の畑は凍っている（${need('farm', 60, '耕す')}）`;
+  if (seasonOf(g.cal, g.clock.day) === 3 && skill(hero(g), 'farm') < 60) return `冬の畑は凍っている（${need('farm', 60, '耕す')}）`;
   if (g.world.blightAt(b.x, b.y)) return '穢れた地面では何も実らない。';
   return null;
 }
@@ -63,7 +63,7 @@ function finishFarm(g: Game, b: Building | undefined, harvest: boolean): void {
   const s = g.settlement(b.sid);
   if (harvest && (b.growth ?? 0) >= 1 && s) {
     const bonus = skill(r, 'farm') >= 30 ? 1.25 : 1;
-    const amt = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * yieldMul(r, 'farm') * bonus);
+    const amt = Math.round((seasonOf(g.cal, g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * yieldMul(r, 'farm') * bonus);
     b.growth = 0;
     Residents.harvestFx(g, b.x, b.y);
     s.stock.food += amt;

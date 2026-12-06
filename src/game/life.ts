@@ -133,7 +133,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
   const adults = g.rOf(s).filter((r) => r.age >= 15);
   const count = (j: string) => adults.filter((r) => r.job === j).length;
   const own = g.bOf(s);
-  const winter = seasonOf(g.clock.day) === 3;
+  const winter = seasonOf(g.cal, g.clock.day) === 3;
   // 畑。
   const farms = own.filter((b) => b.type === 'farm' && b.progress >= 1 && !b.broken);
   const farmers = count('farmer');
@@ -141,7 +141,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     for (const f of farms) {
       if (f.growth! >= 1) {
         f.growth = 0;
-        const amt = (seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * avgMul(adults.filter((r) => r.job === 'farmer'), 'farm');
+        const amt = (seasonOf(g.cal, g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * avgMul(adults.filter((r) => r.job === 'farmer'), 'farm');
         s.stock.food += amt;
         tally(s, 'harvest', amt);
         Village.afterHarvest(g, f);
@@ -299,7 +299,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   // 生き残った者のうち、噛まれた者は感染することがある。
   for (const r of pool) if (!victims.includes(r) && r.alive && !r.trip && g.rng.chance(Math.min(0.25, excess * 0.02))) Funeral.infect(g, r);
   // 大群は「季節の終わりの晩」と、ふつうの言葉で書く（決まった呼び名は作らない。§33 の 29）。
-  const text = `${size === 'horde' ? `${seasonName(g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた` : `${s.name}が夜襲を受けた`}。${lines.join('、')}${lines.length ? '。' : ''}${victims.length ? `${victims.length}人が死んだ。` : ''}`;
+  const text = `${size === 'horde' ? `${seasonName(g.cal, g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた` : `${s.name}が夜襲を受けた`}。${lines.join('、')}${lines.length ? '。' : ''}${victims.length ? `${victims.length}人が死んだ。` : ''}`;
   if (lines.length || victims.length) g.report(s, text, 'bad', true);
   for (const r of victims) {
     if (!r.alive) continue;

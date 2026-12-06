@@ -367,7 +367,7 @@ function mend(g: Game, n: NpcKnight, s: Settlement, dt: number): void {
   const ch = chapelOf(g, s);
   const resting = g.flowing != null || (n.hp < DEEP && !!ch && dist(n.x, n.y, ch.doorX, ch.doorY) < 50);
   const wolf = r?.curseDay != null ? Werewolf.WOLF.heal : 1;
-  n.hp = Math.min(n.maxHp, n.hp + dt * n.maxHp * mendRate(g.clock.day, g.night, resting) * wolf);
+  n.hp = Math.min(n.maxHp, n.hp + dt * n.maxHp * mendRate(g.cal, g.clock.day, g.night, resting) * wolf);
 }
 
 export function update(g: Game, dt: number): void {
@@ -451,7 +451,7 @@ export function update(g: Game, dt: number): void {
       continue;
     }
     // 昼：数日に一度、近くの弱い祭壇に挑む（§20）。
-    const dl = dayLen(g.clock.day);
+    const dl = dayLen(g.cal, g.clock.day);
     if (!night && n.assault == null && n.guardRid == null && !n.haul && g.clock.t > 20 && g.clock.t < dl * 0.35 && readyToAssault(g, n, s)) {
       const target = Miasma.assaultTarget(g, s, powerOf(g, n, s));
       if (target) {

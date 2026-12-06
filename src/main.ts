@@ -456,9 +456,9 @@ function musicState(): MusicState {
     paused: document.hidden,
     day: game.clock.day,
     t: game.clock.t,
-    dayLen: dayLen(game.clock.day),
-    nightLen: nightLen(game.clock.day),
-    season: seasonOf(game.clock.day),
+    dayLen: dayLen(game.cal, game.clock.day),
+    nightLen: nightLen(game.cal, game.clock.day),
+    season: seasonOf(game.cal, game.clock.day),
   };
 }
 
@@ -486,7 +486,7 @@ function frame(dt: number): void {
       for (let i = 0; i < 360 && game.resting; i++) {
         game.update(1 / 30, null);
         if (game.lifeOver) game.resting = false;
-        else if (until === 'dusk' && (game.night || game.clock.t >= duskTime(game.clock.day))) game.resting = false;
+        else if (until === 'dusk' && (game.night || game.clock.t >= duskTime(game.cal, game.clock.day))) game.resting = false;
         else if (until === 'dawn' && !game.night) game.resting = false;
       }
       if (!game.resting) {
@@ -560,7 +560,7 @@ function frame(dt: number): void {
     if (s.x == null || s.y == null) { audio.play(s.name, { volume: s.volume }); continue; }
     audio.play(s.name, { volume: s.volume, pan: panOf(s.x, s.y), distance: dist(s.x, s.y, k.x, k.y) });
   }
-  const night = darkness(game.clock);
+  const night = darkness(game.cal, game.clock);
   game.sfx.length = 0;
   // 近づいてくる亡者の足音（§37）。止まっている間・休む間・主人公の死と時が流れる間は鳴らさない。
   audio.updateSteps(paused || game.resting || game.lifeOver || game.flowing ? [] : approachers(game.undead, k.x, k.y, panOf), dt);
@@ -568,10 +568,10 @@ function frame(dt: number): void {
     night,
     weather: game.weather,
     biome: game.world.biomeAt(k.x, k.y),
-    winter: seasonOf(game.clock.day) === 3,
+    winter: seasonOf(game.cal, game.clock.day) === 3,
     dawn: game.clock.t < 60 ? 1 - game.clock.t / 60 : 0,
     dayT: game.clock.t,
-    dayLen: dayLen(game.clock.day),
+    dayLen: dayLen(game.cal, game.clock.day),
     threat: threatNear(game, k.x, k.y),
     // 夜のうめき声は、闇の中にいる本物の亡者から（§37）。昼は数えない。
     groans: night > 0.45 ? groanSources(game.undead, k.x, k.y, lightRadius(k), panOf) : [],
@@ -610,7 +610,7 @@ function frame(dt: number): void {
         const speed = lapse.slowT > 0 ? LAPSE.slow : input.isDown('Space') ? LAPSE.fast : LAPSE.daysPerSec;
         const day = game.clock.day;
         // 借りが溜まりすぎない（重い機械で遅れても、後で一度に走らない）よう、一コマぶんの上限を置く。
-        const daySec = dayLen(day) + nightLen(day);
+        const daySec = dayLen(game.cal, day) + nightLen(game.cal, day);
         lapse.credit = Math.min(lapse.credit + realDt * speed * daySec, daySec * 0.5);
         if (lapse.credit > 0) lapse.credit -= Flow.advance(game, LAPSE.budget, lapse.credit);
       }

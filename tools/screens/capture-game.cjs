@@ -820,7 +820,7 @@ async function emptyWorld(b, errs) {
     const Ti = await import('/src/game/time.ts');
     g.world.mods.wandererMul = 0;
     const d = g.clock.day;
-    g.clock.t = Ti.dayLen(d) + Ti.nightLen(d) - 0.05;
+    g.clock.t = Ti.dayLen(g.cal, d) + Ti.nightLen(g.cal, d) - 0.05;
     let n = 0;
     while (g.clock.day === d && n++ < 200) g.update(1 / 30, null);
     for (let i = 0; i < 60; i++) g.update(1 / 30, null);

@@ -11,7 +11,7 @@ test('移り住みを頼んだ住民を、ほかの集落まで連れていく�
   const asked = g.rOf(g.home).find((r) => r.age >= 15)!;
   teleport(g, asked.x, asked.y + 10);
   Travel.askToMove(g, asked, vs);
-  run(g, dayLen(g.clock.day) - 40 - g.clock.t, {
+  run(g, dayLen(g.cal, g.clock.day) - 40 - g.clock.t, {
     input: walker(g, vs.x, vs.y, [asked]),
     // 道のりで番人のそばを通ることもある。仕組みを見る確かめなので、連れている人は倒れないようにする。
     each: () => { asked.hp = Math.max(asked.hp, 80); },
@@ -29,6 +29,6 @@ test('流れ者を、自分の集落まで連れていける', () => {
   const w = Travel.spawnWanderer(g)!;
   w.x = g.body.x + 20; w.y = g.body.y + 10; w.path = [];
   Travel.follow(g, w, true);
-  run(g, dayLen(g.clock.day) * 0.6, { input: walker(g, dest.x, dest.y, [w]), until: () => w.sid >= 0 || !w.alive });
+  run(g, dayLen(g.cal, g.clock.day) * 0.6, { input: walker(g, dest.x, dest.y, [w]), until: () => w.sid >= 0 || !w.alive });
   expect(w.sid).toBe(dest.id);
 });

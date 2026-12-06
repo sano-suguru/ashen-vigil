@@ -413,7 +413,7 @@ export function scorch(g: Game, x: number, y: number, r: number, regrow = false)
 function ageScorches(g: Game): void {
   const w = g.world;
   const wet = g.weather === 'rain' || g.weather === 'storm';
-  const winter = seasonOf(g.clock.day) === 3;
+  const winter = seasonOf(g.cal, g.clock.day) === 3;
   for (const s of w.scorches) {
     // 雨の日は早く、冬はほとんど戻らない。
     s.age += winter ? 0.25 : wet ? 2 : 1;

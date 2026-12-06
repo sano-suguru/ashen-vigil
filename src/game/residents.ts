@@ -308,7 +308,7 @@ export function say(_g: Game, r: Resident, text: string): void {
 
 export function update(g: Game, dt: number): void {
   if (g.watchMove.length) moveForAlarm(g);
-  const dl = dayLen(g.clock.day);
+  const dl = dayLen(g.cal, g.clock.day);
   const evening = !g.night && g.clock.t > dl - 35;
   // 大群の日の午後（子どもを家に入れる。§33 の 29）。繰り返しの前に一度だけ見る。
   const hordeEve = hordeEvening(g);
@@ -401,7 +401,7 @@ export function eatFromStock(g: Game, r: Resident): void {
 
 export function needs(g: Game, r: Resident, dt: number): void {
   const inside = r.inside != null;
-  const cold = seasonOf(g.clock.day) === 3 ? winterHunger(sOf(g, r)) : 1;
+  const cold = seasonOf(g.cal, g.clock.day) === 3 ? winterHunger(sOf(g, r)) : 1;
   // 人狼の呪いを受けた者は、よく食べ、傷の治りが速い（設計書 §28）。
   const wolf = r.curseDay != null;
   r.satiety = Math.max(0, r.satiety - dt * (100 / 600) * (inside && g.night ? 0.5 : 1) * cold * (wolf ? Werewolf.WOLF.eat : 1));
@@ -411,7 +411,7 @@ export function needs(g: Game, r: Resident, dt: number): void {
     r.hp -= dt * 0.035;
     if (r.hp <= 0) die(g, r, '飢え');
   } else if (r.satiety > 30 && r.hp < 100) {
-    r.hp = Math.min(100, r.hp + dt * 100 * mendRate(g.clock.day, g.night, inside) * (wolf ? Werewolf.WOLF.heal : 1));
+    r.hp = Math.min(100, r.hp + dt * 100 * mendRate(g.cal, g.clock.day, g.night, inside) * (wolf ? Werewolf.WOLF.heal : 1));
   }
 }
 
@@ -769,7 +769,7 @@ function hurtTarget(g: Game, r: Resident, s: Settlement): { id: number; x: numbe
 function pickDayTask(g: Game, r: Resident): void {
   const s = sOf(g, r)!;
   const job: Job = r.age < 15 ? 'none' : r.job;
-  const winter = seasonOf(g.clock.day) === 3;
+  const winter = seasonOf(g.cal, g.clock.day) === 3;
   switch (job) {
     case 'farmer': {
       if (!winter) {
@@ -891,7 +891,7 @@ function standSpotNear(g: Game, pick: () => { x: number; y: number }, ok: (x: nu
 /** 司祭が清めに出向く（一日に一度、朝のうちに出て、夕方には戻る。§20）。 */
 function cleanseTask(g: Game, r: Resident): boolean {
   if (r.cleanseDay === g.clock.day || r.infectedDay != null) return false;
-  const dl = dayLen(g.clock.day);
+  const dl = dayLen(g.cal, g.clock.day);
   if (g.clock.t < 20 || g.clock.t > dl * 0.45) return false;
   const s = sOf(g, r)!;
   const busy = new Set(g.residents.filter((o) => o !== r && o.alive && o.task?.kind === 'cleanse').map((o) => o.task!.targetId));
@@ -909,7 +909,7 @@ function cleanseTask(g: Game, r: Resident): boolean {
  */
 function corpseTask(g: Game, r: Resident, asPriest: boolean): boolean {
   const s = sOf(g, r)!;
-  if (g.clock.t > dayLen(g.clock.day) - 40) return false;
+  if (g.clock.t > dayLen(g.cal, g.clock.day) - 40) return false;
   const list = Funeral.corpsesOf(g, s);
   if (!list.length) return false;
   const hasPriest = g.rOf(s).some((o) => o.job === 'priest' && o.age >= 15);
@@ -1003,7 +1003,7 @@ function salvageTask(g: Game, r: Resident): boolean {
   }
   if (best < 0) return false;
   // 夕方近くには遠出しない。
-  if (g.clock.t > dayLen(g.clock.day) * 0.6) return false;
+  if (g.clock.t > dayLen(g.cal, g.clock.day) * 0.6) return false;
   const s = g.world.sites[best];
   const ruins = g.world.props.filter((p) => p.kind === 'ruin' && dist(p.x, p.y, s.x, s.y) < s.r);
   const p = ruins.length ? ruins[g.rng.int(0, ruins.length - 1)] : null;
@@ -1192,7 +1192,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         }
         if (b.growth! >= 1) {
           if (t.t >= 6) {
-            const harvest = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm') * sickMul(r) * yieldMul(r, 'farm'));
+            const harvest = Math.round((seasonOf(g.cal, g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm') * sickMul(r) * yieldMul(r, 'farm'));
             b.growth = 0;
             harvestFx(g, b.x, b.y);
             r.carrying = { res: 'food', amt: harvest };
@@ -1205,7 +1205,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           }
         } else if (t.t >= 9) {
           // 穢れた地面の上の畑は実らない（設計書 §19）。
-          if (seasonOf(g.clock.day) !== 3 && !g.world.blightAt(b.x, b.y)) b.growth = Math.min(1, b.growth! + 0.06);
+          if (seasonOf(g.cal, g.clock.day) !== 3 && !g.world.blightAt(b.x, b.y)) b.growth = Math.min(1, b.growth! + 0.06);
           r.task = null;
         }
         return;
@@ -1445,7 +1445,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
     case 'cleanse': {
       // 司祭が出向いた先で、骨を二つまで弔い、清める（§20）。
       const site = g.world.sites[t.targetId];
-      if (!site || Miasma.altarUp(g, site) || g.clock.t > dayLen(g.clock.day) * 0.7) { r.task = null; return; }
+      if (!site || Miasma.altarUp(g, site) || g.clock.t > dayLen(g.cal, g.clock.day) * 0.7) { r.task = null; return; }
       // 今夜起き上がる亡骸が集落にあれば、そちらを先に（引き返す）。
       if (Funeral.corpsesOf(g, home).some((c) => c.riseDay <= g.clock.day)) { r.task = null; return; }
       if (t.phase === 0) {
@@ -1669,7 +1669,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   if (!onDuty) {
     if (climbDown(g, r, dt)) return true;
     // 朝は眠り、昼過ぎから持ち場の近くで過ごす。
-    if (g.clock.t < dayLen(g.clock.day) * 0.4) {
+    if (g.clock.t < dayLen(g.cal, g.clock.day) * 0.4) {
       if (r.inside == null) {
         const s = shelterOf(g, r);
         if (s && (!r.task || r.task.kind !== 'home')) setTask(g, r, 'home', s.doorX, s.doorY, s.id);
@@ -1962,7 +1962,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
 
 /** 昨夜の夜番は、朝のうち眠る（見張りの朝と同じ。§36）。眠っていれば true。 */
 function sleepAfterWatch(g: Game, r: Resident, dt: number): boolean {
-  if (r.job === 'watchman' || !Watch.watchedLastNight(g, r) || g.clock.t >= dayLen(g.clock.day) * 0.4) return false;
+  if (r.job === 'watchman' || !Watch.watchedLastNight(g, r) || g.clock.t >= dayLen(g.cal, g.clock.day) * 0.4) return false;
   if (r.inside != null) { r.state = 'inside'; return true; }
   const s = shelterOf(g, r);
   if (!s) return false;
@@ -2384,8 +2384,8 @@ export function isOld(r: Resident): boolean {
 /** 季節の変わり目（夜明け）：老いが来る人の髪が白くなり、最期の日が決まる。 */
 export function seasonTurn(g: Game): void {
   const day = g.clock.day;
-  const season = seasonOf(day);
-  const len = seasonDays(day);
+  const season = seasonOf(g.cal, day);
+  const len = seasonDays(g.cal, day);
   for (const r of g.residents) {
     if (!r.alive || r.greyDay != null) continue;
     const o = oldAgeOf(g, r);

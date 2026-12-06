@@ -73,7 +73,7 @@ export function keepVigil(g: Game): void {
 /** 毎秒ほど：夕方に、鐘つきが鐘を鳴らす（住民のいる集落）。 */
 export function ringBells(g: Game): void {
   if (g.night) return;
-  const dl = dayLen(g.clock.day);
+  const dl = dayLen(g.cal, g.clock.day);
   // 大群の日は、午後のうちに早鐘を打つ（§33 の 29）。
   const horde = hordeDay(g);
   if (g.clock.t < dl - (horde ? HORDE_WARN : 75)) return;

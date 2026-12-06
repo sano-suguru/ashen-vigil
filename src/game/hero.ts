@@ -229,7 +229,7 @@ export function update(g: Game, dt: number): void {
   }
   // 腹が減る（住民と同じ速さ。家の中で夜を明かす間は半分）。
   const inside = k.inside != null;
-  const cold = seasonOf(g.clock.day) === 3 ? winterHunger(g.settlement(r.sid)) : 1;
+  const cold = seasonOf(g.cal, g.clock.day) === 3 ? winterHunger(g.settlement(r.sid)) : 1;
   // 獣の呪いを受けていれば、住民と同じく、よく食べ、傷の治りが速い（設計書 §28）。
   const wolf = r.curseDay != null;
   r.satiety = Math.max(0, r.satiety - dt * (100 / 600) * (inside && g.night ? 0.5 : 1) * cold * (wolf ? WOLF.eat : 1));
@@ -241,7 +241,7 @@ export function update(g: Game, dt: number): void {
     if (k.hp <= 0) { k.hp = 0; diedOf(g, r, '飢え'); return; }
   } else if (r.satiety >= 30 && k.hp < k.maxHp && !k.dead) {
     // 食べていれば、少しずつ傷が癒える。
-    k.hp = Math.min(k.maxHp, k.hp + dt * k.maxHp * mendRate(g.clock.day, g.night, inside) * (wolf ? WOLF.heal : 1));
+    k.hp = Math.min(k.maxHp, k.hp + dt * k.maxHp * mendRate(g.cal, g.clock.day, g.night, inside) * (wolf ? WOLF.heal : 1));
   }
 }
 
