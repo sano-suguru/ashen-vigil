@@ -339,7 +339,8 @@ export class Game {
   lightT = 0;
   lights = makeLightCache();
   /** 探った所を最後に塗った時の、主人公の升（updateExplored。保存しない）。 */
-  private exploredAt = -1;
+  private exploredX = NaN;
+  private exploredY = NaN;
   /** 家の中で死霊に襲われた人の叫び（集落ごと。近くの夜番と騎士だけが駆けつける。保存しない。watch.ts）。 */
   watchCry = new Map<number, { x: number; y: number; t: number }[]>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
@@ -828,9 +829,10 @@ export class Game {
     const k = this.body;
     const cx = Math.floor(k.x / EXPLORE_CELL), cy = Math.floor(k.y / EXPLORE_CELL);
     // 主人公が同じ升にいる間は、塗る所も同じ（塗るのは 1 だけなので、塗り直さなくてよい）。
-    const at = cx + cy * EXPLORE_W;
-    if (at === this.exploredAt) return;
-    this.exploredAt = at;
+    // 升は x と y を別に覚える（一つの番号にまとめると、格子の外にはみ出た升が中の升と同じ番号になる）。
+    if (cx === this.exploredX && cy === this.exploredY) return;
+    this.exploredX = cx;
+    this.exploredY = cy;
     // 画面に見えている広さほど（世界が広くなったので、第2段階より広く）。
     for (let dy = -11; dy <= 11; dy++)
       for (let dx = -11; dx <= 11; dx++) {
