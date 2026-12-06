@@ -786,8 +786,31 @@ export class World {
   /** 川の様子を変える。変わったら地面と通行を直す。 */
   setRiverMode(m: RiverMode): boolean {
     if (m === this.riverMode) return false;
+    const wasW = this.waterBlocks(G_WATER), wasF = this.waterBlocks(G_FORD);
     this.riverMode = m;
-    this.rebuildBaseNav();
+    const nowW = this.waterBlocks(G_WATER), nowF = this.waterBlocks(G_FORD);
+    // 通れるかが変わった水の升目だけを直す（地図全体は作り直さない）。
+    if (wasW !== nowW || wasF !== nowF) {
+      const opened = new Set<number>(), blocked: number[] = [];
+      const ground = this.ground, base = this.baseNav, nav = this.nav, owner = this.navOwner;
+      for (let gy = 1; gy < GRID_H - 1; gy++)
+        for (let k = gy * GRID_W + 1, end = gy * GRID_W + GRID_W - 1; k < end; k++) {
+          const g = ground[k];
+          let now: boolean;
+          if (g === G_WATER) { if (wasW === nowW) continue; now = nowW; }
+          else if (g === G_FORD) { if (wasF === nowF) continue; now = nowF; }
+          else continue;
+          // 水が塞ぐ升目には物の番号を付けない（rebuildBaseNav と同じ）。開いた升目は、かかる物で塞ぎ直す。
+          base[k] = now ? N_BLOCK : N_FREE;
+          this.propCell[k] = -1;
+          if (owner[k] < 0) nav[k] = base[k];
+          if (now) blocked.push(k); else opened.add(k);
+        }
+      this.remark(opened);
+      this.navVersion++;
+      if (blocked.length) this.noteLand(this.landBlocked, blocked);
+      if (opened.size) this.noteLand(this.landOpened, opened);
+    }
     for (const r of this.rivers) {
       let x0 = 1e9, x1 = -1e9;
       for (const p of r.pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); }
@@ -1650,13 +1673,21 @@ export class World {
 
   /** 円の中の物を片付ける（描かず、通れる）。 */
   clearAround(x: number, y: number, r: number, ragged = false): void {
-    for (const p of this.props) {
+    const gone = new Set<number>();
+    for (let i = 0; i < this.props.length; i++) {
+      const p = this.props[i];
       if (p.hidden || Math.abs(p.x - x) > r || Math.abs(p.y - y) > r) continue;
       const edge = ragged ? r * (0.78 + valueNoise(p.x / 70, p.y / 70, this.seed + 79) * 0.3) : r;
       if (dist(p.x, p.y, x, y) > edge) continue;
+      if (this.propSolid(p)) gone.add(i);
       p.hidden = true;
     }
-    this.rebuildBaseNav();
+    // 片付けた物の升目だけを開ける（地図全体は作り直さない）。
+    const opened = new Set<number>();
+    for (const i of gone) this.openCells(i, opened);
+    this.remark(opened, gone);
+    this.navVersion++;
+    this.noteLand(this.landOpened, opened);
   }
 
   /** 場所（落ちた集落の跡の廃村）を足す。 */
@@ -1786,10 +1817,18 @@ export class World {
 
   /** 物を取り除いた後に、その周りの通行状態だけを直す。 */
   clearProp(i: number): void {
+    const opened = new Set<number>();
+    this.openCells(i, opened);
+    this.remark(opened, new Set([i]));
+    this.navVersion++;
+    this.noteLand(this.landOpened, opened);
+  }
+
+  /** 物 i が番号を付けた升目を開け、opened に足す。 */
+  private openCells(i: number, opened: Set<number>): void {
     const p = this.props[i];
     const f = p.kind === 'tree' ? null : footprint(`${p.kind}:${p.variant}`);
     const rr = Math.max(p.r, f ? f.reach : 0);
-    const opened = new Set<number>();
     for (let y = p.y - rr - CELL; y <= p.y + rr + CELL; y += CELL / 2)
       for (let x = p.x - rr - CELL; x <= p.x + rr + CELL; x += CELL / 2) {
         const k = this.cellOf(x, y);
@@ -1800,20 +1839,33 @@ export class World {
           opened.add(k);
         }
       }
-    // 開けた升目に、隣の物（重なって立つ木の幹など）がかかっていれば、塞ぎ直す。
-    // 升目には物の番号を一つしか持てないので、後から置いた物を取ると、前の物の幹にも穴が開いていた。
-    if (opened.size) {
-      const far = rr + CELL * 2;
-      this.props.forEach((q, j) => {
-        if (j === i || Math.abs(q.x - p.x) > far + 200 || Math.abs(q.y - p.y) > far + 200 || !this.propSolid(q)) return;
-        const fq = q.kind === 'tree' ? null : footprint(`${q.kind}:${q.variant}`);
-        const rq = Math.max(q.r, fq ? fq.reach : 0);
-        if (Math.abs(q.x - p.x) > far + rq || Math.abs(q.y - p.y) > far + rq) return;
-        this.markProp(j, opened);
-      });
+  }
+
+  /**
+   * 開けた升目に、ほかの物（重なって立つ木の幹など。skip は除く）や祭壇がかかっていれば、塞ぎ直す。
+   * 升目には物の番号を一つしか持てないので、後から置いた物を取ると、前の物にも穴が開く。番号の若い順に塞ぎ直し、
+   * 地図全体を作り直した時と同じ升目・同じ番号にする。かかりそうな物は、開けた升目の粗い升（8 マス四方）で選ぶ。
+   */
+  private remark(opened: Set<number>, skip?: Set<number>): void {
+    if (!opened.size) return;
+    const BW = Math.ceil(GRID_W / 8), BH = Math.ceil(GRID_H / 8);
+    const bins = new Uint8Array(BW * BH);
+    for (const k of opened) bins[((k % GRID_W) >> 3) + ((Math.floor(k / GRID_W)) >> 3) * BW] = 1;
+    const touches = (x: number, y: number, r: number): boolean => {
+      const bx0 = Math.max(0, Math.floor((x - r) / (CELL * 8))), bx1 = Math.min(BW - 1, Math.floor((x + r) / (CELL * 8)));
+      const by0 = Math.max(0, Math.floor((y - r) / (CELL * 8))), by1 = Math.min(BH - 1, Math.floor((y + r) / (CELL * 8)));
+      for (let by = by0; by <= by1; by++)
+        for (let bx = bx0; bx <= bx1; bx++) if (bins[bx + by * BW]) return true;
+      return false;
+    };
+    for (let j = 0; j < this.props.length; j++) {
+      const q = this.props[j];
+      if ((skip && skip.has(j)) || !this.propSolid(q)) continue;
+      const fq = q.kind === 'tree' ? null : footprint(`${q.kind}:${q.variant}`);
+      if (touches(q.x, q.y, Math.max(q.r, fq ? fq.reach : 0) + CELL)) this.markProp(j, opened);
     }
-    this.navVersion++;
-    this.noteLand(this.landOpened, opened);
+    const altar = footprint('altar:0')!;
+    for (const s of this.sites) if (touches(s.altarX, s.altarY, altar.reach + CELL)) this.blockAltar(s);
   }
 }
 

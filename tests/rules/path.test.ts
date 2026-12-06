@@ -279,3 +279,51 @@ describe('陸のつながり', () => {
     expect(sameLand(w, sx, sy, cx + 14, cy)).toBe(true);
   });
 });
+
+describe('地図の部分的な直し', () => {
+  /** 今の升目が、地図全体を作り直した時と同じか（塞がり・物の番号とも）。 */
+  function sameAsRebuild(g: Game, what: string): void {
+    const w = g.world;
+    const base = w.baseNav.slice(), cell = w.propCell.slice();
+    w.rebuildBaseNav();
+    let diff = 0;
+    for (let k = 0; k < base.length; k++) if (base[k] !== w.baseNav[k] || cell[k] !== w.propCell[k]) diff++;
+    expect(diff, what).toBe(0);
+  }
+
+  test('集落を開いて物を片付けても、川の様子が変わっても、まわりだけ直した升目は作り直した時と同じになる', () => {
+    const g = newGame();
+    const w = g.world;
+    sameAsRebuild(g, '始まり');
+    // 木や岩の多い所を選んで、集落を開く（物が重なって立つ所も片付ける）。
+    let best = { x: 0, y: 0, n: -1 };
+    for (const p of w.props) {
+      if (p.kind !== 'tree' || p.hidden || p.x < 400 || p.y < 400 || p.x > GRID_W * CELL - 400 || p.y > GRID_H * CELL - 400) continue;
+      const n = w.props.filter((q) => !q.hidden && Math.abs(q.x - p.x) < 150 && Math.abs(q.y - p.y) < 150).length;
+      if (n > best.n) best = { x: p.x, y: p.y, n };
+      if (best.n > 60) break;
+    }
+    expect(best.n).toBeGreaterThan(10);
+    w.openSettlement(best.x, best.y);
+    sameAsRebuild(g, '集落を開いた後');
+    for (const m of ['frozen', 'flood', 'normal', 'flood', 'frozen', 'normal'] as const) {
+      expect(w.setRiverMode(m)).toBe(true);
+      sameAsRebuild(g, `川を ${m} にした後`);
+    }
+  });
+
+  test('川が凍ると、凍った水の上を歩いて渡れる（陸の塊分けもまわりだけで直る）', () => {
+    const g = newGame();
+    const w = g.world;
+    const k = w.ground.findIndex((v, i) => v === 3 && w.ground[i - 1] === 3 && w.ground[i + 1] === 3 && i % GRID_W > 1 && i > GRID_W * 10 && w.propCell[i] < 0);
+    expect(k).toBeGreaterThan(0);
+    const x = (k % GRID_W) * CELL + CELL / 2, y = Math.floor(k / GRID_W) * CELL + CELL / 2;
+    expect(w.baseNav[k]).toBe(N_BLOCK);
+    w.setRiverMode('frozen');
+    expect(w.baseNav[k]).not.toBe(N_BLOCK);
+    Village.rebuildNav(g);
+    expect(sameLand(w, x, y, x + CELL, y)).toBe(true);
+    w.setRiverMode('normal');
+    expect(w.baseNav[k]).toBe(N_BLOCK);
+  });
+});
