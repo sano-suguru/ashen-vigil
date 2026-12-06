@@ -36,7 +36,11 @@ export interface PostParams {
   grade: number;
   /** 明るい所を暖色へ寄せる強さ 0..1（冬は 0：雪が黄ばまないように）。 */
   gradeWarm: number;
+  /** 地面に落ちる雲の影（clouds.ts）。 */
+  cloud: CloudParams;
 }
+
+import { CLOUD_TEX, cloudTexture, type CloudParams } from './clouds';
 
 const MAX_TAINT = 6;
 /** 面の向きで照らす灯りの数（renderer.ts の MAX_SHADE_LIGHTS と同じ）。 */
@@ -111,8 +115,9 @@ const FS: Record<string, string> = {
       gl_FragColor = vec4(c, 1.);
     }`,
   final: `precision mediump float; varying vec2 uv;
-    uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir;
-    uniform float mini, dk, time, fogK, flash, moon, sunK, grade, gradeWarm;
+    uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir, cloud;
+    uniform float mini, dk, time, fogK, flash, moon, sunK, grade, gradeWarm, cCov, cK;
+    uniform vec3 cU, cV, cU2, cV2;
     uniform vec3 sun;
     uniform vec3 amb;
     uniform vec3 fogDay;
@@ -124,9 +129,17 @@ const FS: Record<string, string> = {
     float fbm(vec2 p){ float v = 0., a = 0.5; for(int i=0;i<4;i++){ v += n(p)*a; p *= 2.03; a *= 0.5; } return v; }
     // 人物の画素か：面の向きの絵で、人物だけに塗る向き（renderer.ts の spriteNormal。積み重ねの絵では出ない値）。
     bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && abs(n.z - 0.8) < 0.03; }
+    // 雲の影 0..1：地面に貼り付けた二枚の模様を重ね、影に入る割合で切る（縁はやわらかく）。
+    float clouds(vec2 sv){
+      vec3 p = vec3(sv, 1.);
+      float n = texture2D(cloud, vec2(dot(p, cU), dot(p, cV))).r * 0.68 + texture2D(cloud, vec2(dot(p, cU2), dot(p, cV2))).g * 0.32;
+      float t = 1. - cCov;
+      return smoothstep(t - 0.05, t + 0.09, n);
+    }
     void main(){
       vec2 sv = vec2(uv.x, 1. - uv.y);
       vec2 px = sv * res;
+      float cs = cK > 0. ? clouds(sv) * cK : 0.;
       // 面の向きで照らす：灯りの地図のうち、灯りのない所の明るさを超えた分（灯りの光）を、
       // 近くの灯りへ向いた面ほど強く、背を向けた面ほど弱くする。地面と屋根の上は中くらい。
       vec3 lm = texture2D(light, uv).rgb;
@@ -144,9 +157,10 @@ const FS: Record<string, string> = {
         lit += vec3(0.16, 0.21, 0.42) * max(dot(N, M) - M.z * N.z, 0.) * moon;
       }
       // 昼の光：日に向いた面は明るく、背を向けた面は暗く空の青みに（地面と同じ向きの所は変えない）。人物は絵に光が描いてあるのでかけない。
+      // 雲の影の中は日が遮られるので、面の向きの明暗も弱まる。
       if (sunK > 0. && !isFigure(N)) {
         float ds = dot(N, sun) - sun.z * N.z;
-        lit *= 1. + sunK * ds * (ds > 0. ? 1. : 0.6);
+        lit *= 1. + sunK * (1. - cs * 2.) * ds * (ds > 0. ? 1. : 0.6);
         if (ds < 0.) lit *= mix(vec3(1.), vec3(0.86, 0.93, 1.08), clamp(-ds * sunK * 1.6, 0., 1.));
       }
       // 人物の縁の光：人物の画素で、灯りの側（夜は月の側＝左上も）の隣が人物でなければ、縁として明るくする。
@@ -161,6 +175,8 @@ const FS: Record<string, string> = {
       vec3 c = veiled(texture2D(scene, uv).rgb, uv) * (lit * 2.0 + flash) + texture2D(emis, uv).rgb;
       // 箱庭のぼかし：画面の奥（上）ほど、ぼかした絵へ寄せる。画面の高さの 4 割より下（主人公のいる真ん中から手前）はぼかさない。
       if (mini > 0.) c = mix(c, texture2D(soft, uv).rgb, smoothstep(0.42, 0.04, sv.y) * mini);
+      // 雲の影：暗く、少し青く（空の光だけが残る）。ぼかした絵にもかかるよう、箱庭のぼかしの後にかける。
+      c *= vec3(1.) - cs * vec3(1., 0.9, 0.74);
       // 光のにじみ。
       c += texture2D(bloom, uv).rgb * (0.5 + 0.6 * dk);
       // 霧：地面に貼り付いて流れる雲の模様。奥（画面の上）ほど濃い。
@@ -243,7 +259,13 @@ export class Post {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     for (const [k, src] of Object.entries(FS)) this.progs[k] = this.program(src);
     this.tex = { scene: this.newTex(), light: this.newTex(), emis: this.newTex(), nrm: this.newTex() };
+    // 雲の模様は一度だけ作り、地面に繰り返して貼る。
+    this.cloudTex = this.newTex();
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, CLOUD_TEX, CLOUD_TEX, 0, gl.RGBA, gl.UNSIGNED_BYTE, cloudTexture());
   }
+  private cloudTex: WebGLTexture;
 
   private program(fs: string): WebGLProgram {
     const gl = this.gl, p = gl.createProgram()!;
@@ -371,7 +393,9 @@ export class Post {
     }
     const ld = this.target('ld', w4, h4);
     this.pass('ldir', ld, {}, { res: [W, H], la, lb });
-    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ld.tex }, {
+    const cl = p.cloud;
+    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ld.tex, cloud: this.cloudTex }, {
+      cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCov: cl.cov, cK: cl.k,
       amb: p.amb,
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, time: p.time % 1000, fogK: p.fog,
       fogDay: p.fogDay, camOff: [p.camX, p.camY], res: [W, H], taint, veil: p.veil, veilA: p.veilA,

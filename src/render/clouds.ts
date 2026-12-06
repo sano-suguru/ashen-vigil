@@ -1,0 +1,134 @@
+// 空を流れる雲の影（設計書 §24「空」）。雲そのものは描かず、地面に落ちる影だけを仕上げ（post.ts）でかける。
+// 模様は繰り返す小さな絵（二つの層）を地面に貼り付け、風で流す。量と濃さは天候と季節で決まり、夜は消える。
+import type { Game } from '../game/game';
+import type { Weather } from '../game/types';
+import type { Camera } from './camera';
+import { seasonOf } from '../game/time';
+import { SQ } from './stack';
+
+/** 模様の絵の一辺（画素）と、一枚が覆うワールドの広さ。二枚目は大きさを変えて重ね、繰り返しを目立たせない。 */
+export const CLOUD_TEX = 128;
+const SPAN = 1500, SPAN2 = SPAN * 0.61;
+
+/** 天候ごとの、影に入る地面の割合と、影の濃さと、雲の速さ（単位／秒）。霧の日は空が見えないので影はない。
+ * 雨・嵐・雪は空が厚く覆われて影の境目がぼやけるので、量は多く、濃さは薄い（全体はもう暗い）。 */
+const SKY: Record<Weather, { cov: number; k: number; speed: number }> = {
+  clear: { cov: 0.36, k: 0.36, speed: 24 },
+  cloudy: { cov: 0.62, k: 0.28, speed: 30 },
+  rain: { cov: 0.78, k: 0.12, speed: 38 },
+  storm: { cov: 0.82, k: 0.14, speed: 52 },
+  snow: { cov: 0.7, k: 0.1, speed: 18 },
+  fog: { cov: 0.5, k: 0, speed: 10 },
+};
+
+export interface CloudParams {
+  /** 画面（0..1、上が 0）から模様の絵の座標への写し（一枚目・二枚目）。 */
+  u: [number, number, number];
+  v: [number, number, number];
+  u2: [number, number, number];
+  v2: [number, number, number];
+  /** 影に入る割合 0..1 と、影の濃さ（0 ならかけない）。 */
+  cov: number;
+  k: number;
+}
+
+export class Clouds {
+  private offX = 0;
+  private offY = 0;
+  private cov = SKY.clear.cov;
+  private k = 0;
+  private vx = 0;
+  private vy = 0;
+  private started = false;
+
+  /** 風で流し、天候の移り変わりにゆっくり追いつかせる。dt は止まっている間 0。 */
+  step(g: Game, dt: number, dk: number): void {
+    const sky = SKY[g.weather] ?? SKY.clear;
+    const season = seasonOf(g.cal, g.clock.day);
+    // 夏の晴れは雲が少なく濃く、冬は日が弱いので影も淡い。
+    const cov = sky.cov * (season === 1 && g.weather === 'clear' ? 0.85 : 1);
+    const k = sky.k * (season === 3 ? 0.7 : 1) * Math.pow(Math.max(0, 1 - dk * 1.6), 2);
+    // 風の向きは世界と日で決まり、日が変わるとゆっくり向きを変える。
+    const a = hashAngle(g.world.seed, g.clock.day);
+    const tx = Math.cos(a) * sky.speed, ty = Math.sin(a) * sky.speed;
+    if (!this.started) {
+      this.started = true;
+      this.cov = cov; this.k = k; this.vx = tx; this.vy = ty;
+    }
+    const t = Math.min(1, dt * 0.25), tk = Math.min(1, dt * 1.5);
+    this.cov += (cov - this.cov) * t;
+    this.k += (k - this.k) * tk;
+    this.vx += (tx - this.vx) * t;
+    this.vy += (ty - this.vy) * t;
+    // 模様は繰り返すので、写しを作る時に一枚の広さで巻き戻す（params の frac）。ここでは足すだけ。
+    this.offX -= this.vx * dt;
+    this.offY -= this.vy * dt;
+  }
+
+  /** いまのカメラ（zoom は画面の画素あたり）で、仕上げに渡す写しを作る。 */
+  params(cam: Camera, W: number, H: number): CloudParams {
+    const c = Math.cos(cam.angle), s = Math.sin(cam.angle), z = cam.zoom;
+    const ax = W / z, ay = H / (z * SQ);
+    const row = (span: number, ox: number, oy: number): [[number, number, number], [number, number, number]] => {
+      const k = 1 / span;
+      const u0 = (cam.x + ox - (ax / 2) * c - (ay / 2) * s) * k;
+      const v0 = (cam.y + oy + (ax / 2) * s - (ay / 2) * c) * k;
+      return [[ax * c * k, ay * s * k, frac(u0)], [-ax * s * k, ay * c * k, frac(v0)]];
+    };
+    const [u, v] = row(SPAN, this.offX, this.offY);
+    // 二枚目は少しだけ別の向きへ流し、形が崩れては生まれるように見せる。
+    const [u2, v2] = row(SPAN2, this.offX * 1.13 + this.offY * 0.2, this.offY * 1.13 - this.offX * 0.2);
+    return { u, v, u2, v2, cov: this.cov, k: this.k };
+  }
+}
+
+function frac(x: number): number {
+  return x - Math.floor(x);
+}
+
+function hashAngle(seed: number, day: number): number {
+  let h = (seed * 374761393 + day * 668265263) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return ((h >>> 0) / 4294967296) * Math.PI * 2;
+}
+
+/**
+ * 模様の絵：つなぎ目なく繰り返す、なめらかなノイズを重ねた雲の形。R が一枚目、G が二枚目。
+ * 値は大きさの順位に置き直して 0..1 に均すので、「影に入る割合」がそのまま閾値になる。種は決まっている（どの世界でも同じ模様で、流れ方が違う）。
+ */
+export function cloudTexture(): Uint8Array {
+  const N = CLOUD_TEX, out = new Uint8Array(N * N * 4);
+  for (let ch = 0; ch < 2; ch++) {
+    const vals = new Float32Array(N * N);
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        let v = 0, amp = 0.5, f = 4;
+        for (let o = 0; o < 5; o++) {
+          v += periodicNoise((x / N) * f, (y / N) * f, f, 17 + ch * 101 + o * 7) * amp;
+          amp *= 0.5;
+          f *= 2;
+        }
+        vals[y * N + x] = v;
+      }
+    }
+    const order = Array.from(vals.keys()).sort((a, b) => vals[a] - vals[b]);
+    for (let r = 0; r < order.length; r++) out[order[r] * 4 + ch] = Math.round((r / (order.length - 1)) * 255);
+  }
+  for (let i = 0; i < N * N; i++) out[i * 4 + 3] = 255;
+  return out;
+}
+
+/** 周期 p で繰り返す値のノイズ。 */
+function periodicNoise(x: number, y: number, p: number, seed: number): number {
+  const xi = Math.floor(x), yi = Math.floor(y);
+  const fx = x - xi, fy = y - yi;
+  const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
+  const h = (i: number, j: number) => {
+    let n = (((i % p) + p) % p) * 73856093 ^ (((j % p) + p) % p) * 19349663 ^ seed * 83492791;
+    n = Math.imul(n ^ (n >>> 13), 1274126177);
+    return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+  };
+  const a = h(xi, yi), b = h(xi + 1, yi), c = h(xi, yi + 1), d = h(xi + 1, yi + 1);
+  return a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy;
+}

@@ -28,6 +28,7 @@ import { fellBy as fellBy_ } from '../game/past';
 
 const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
 import { Post } from './post';
+import { Clouds } from './clouds';
 import { FrameProf, profMode } from './prof';
 import { BODY } from '../game/body';
 import * as Hero from '../game/hero';
@@ -219,6 +220,8 @@ export class Renderer {
   /** 灯りの地図が今持っている、灯りのない一様な絵の鍵（同じなら塗り直さず、仕上げへ渡し直さない）。 */
   private lightKey = '';
   private lightSame = false;
+  /** 地面を流れる雲の影（設計書 §24「空」）。 */
+  private clouds = new Clouds();
   /** 文字の層に後で描く物（体力の棒など）。 */
   private deferred: (() => void)[] = [];
   /** 今のフレームの灯り（ゆらぐ影に使う）。 */
@@ -422,6 +425,7 @@ export class Renderer {
     this.frameLights = this.lightsOf(g);
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
+    this.clouds.step(g, paused(dt) ? 0 : realDt, dk);
 
     // 場面はふつう地面が画面を覆うので、下地は塗らない（clampCam が世界の外を写さない）。
     // 窓が極端に横長な時や、揺れで画面の隅が世界の外へ出た時だけ塗る（塗らないと前のコマが残る）。
@@ -514,6 +518,7 @@ export class Renderer {
         sun: this.frameSun.screen, sunK: this.frameSun.k * SUN_TUNE.face,
         grade: 1 - dk, gradeWarm: season === 3 ? 0 : 1,
         veil: veil?.rgb ?? [0, 0, 0], veilA: veil?.a ?? 0,
+        cloud: this.clouds.params(cam, this.canvas.width, this.canvas.height),
       }, this.prof ? pm : undefined, { light: this.lightSame, emis: emisSame });
     } else {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt, true);
