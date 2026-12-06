@@ -19,11 +19,11 @@ import { inRing } from './settlement';
 import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
-/** 木を伐る拍子（作業の一つ一つの手で読む。重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
-const WORK_RATE = WORK_RATE_, beatHit = beatHit_;
 import { variantFor, applyVariant, hasTree, spawnTree } from './undead';
 import * as Miasma from './miasma';
 import { WORK_RATE as WORK_RATE_, beatHit as beatHit_ } from './motion';
+/** 木を伐る拍子（作業の一つ一つの手で読む。重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
+const WORK_RATE = WORK_RATE_, beatHit = beatHit_;
 import { skill, practice } from './skills';
 import * as Work from './work';
 import * as Jobs from './jobs';
