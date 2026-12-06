@@ -2,7 +2,7 @@
 //   名前・家族・年齢・技は乗り移った住民の物（hero.ts）。ここは位置・体力・スタミナ・武具・運ぶ物と、動き・戦い。
 import type { Game } from './game';
 import type { Body, Undead, Settlement } from './types';
-import { clamp, angleDiff, dist } from '../core/math';
+import { clamp, angleDiff, dist as dist_ } from '../core/math';
 import { friendlyPassable, wallBetween } from '../world/nav';
 import { damageUndead, strikeByHero, strikeWith, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor } from './undead';
 import { workMul } from './character';
@@ -14,10 +14,12 @@ import { practice } from './skills';
 import { die } from './residents';
 import { onHuntHit } from './work';
 import * as Watch from './watch';
-import { lightAt } from './light';
-import { isStanding } from './buildings';
+import { lightAt as lightAt_ } from './light';
 import { strikeFoe, ARROW_STUCK } from './residents';
 import { BOW_DRAW, DROP_WIND } from './motion';
+
+// 重い繰り返し（狙い・着いた矢）で使う物は手元に写す（CLAUDE.md）。
+const dist = dist_, lightAt = lightAt_;
 
 export interface BodyInput {
   /** ワールド座標での移動方向（長さ 0..1）。 */
@@ -85,7 +87,8 @@ export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, d
 export function update(g: Game, dt: number, input: BodyInput | null): void {
   const k = g.body;
   updateShots(g, dt);
-  if (k.dead || k.inside != null) { g.heroPerch = null; k.perched = false; return; }
+  if (k.dead) { Watch.dropHero(g); return; }
+  if (k.inside != null) { g.heroPerch = null; k.perched = false; return; }
   k.eatCd = Math.max(0, k.eatCd - dt);
   if (k.slowT) k.slowT = Math.max(0, k.slowT - dt);
   k.invulnT = Math.max(0, k.invulnT - dt);
@@ -353,6 +356,8 @@ const DEATH_BY: Record<string, string> = {
 function bodyDown(g: Game): void {
   const k = g.body;
   // 主人公は、その場で死ぬ（§26 F。騎士も同じ。§29）。一生はここで完成する。
+  // 高い所で倒れたら、登り口に落ちる（亡骸を建物の上に残さない）。
+  Watch.dropHero(g);
   const r = Hero.heroOf(g);
   if (r && r.alive) { die(g, r, DEATH_BY[lastBy] ?? '倒れた'); return; }
   k.dead = true;
@@ -476,8 +481,7 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   const top = Watch.heroPerchOf(g) ?? e.perch;
   if (dist(k.x, k.y, e.at.x, e.at.y) > 40 && dist(k.x, k.y, top.x, top.y) > 40) { g.heroPerch = null; return false; }
   // 台・壁が壊れた（崩れた）なら、地面に落ちる。
-  const b = g.buildings.find((o) => o.id === e.perch.bid);
-  if (!b || !isStanding(b)) { g.heroPerch = null; k.perched = false; return false; }
+  if (!Watch.perchStanding(g, e)) { Watch.dropHero(g); return false; }
   // 体は、登り切っていれば上の立つ所に、登り降りの途中は登り口に置く（打たれても押し出されない。住民と同じ）。
   Watch.placeAloft(k, e, top);
   k.moving = false; k.blocking = false;

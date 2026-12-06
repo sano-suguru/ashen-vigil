@@ -2280,6 +2280,9 @@ export function evacuate(g: Game, b: Building): void {
 
 export function die(g: Game, r: Resident, cause: string, infected = false): void {
   if (!r.alive) return;
+  // 高い所で倒れた者は、登り口に落ちる（亡骸を建物の上に残さない。§36）。
+  Watch.dropResident(g, r);
+  if (r.id === g.heroRid) Watch.dropHero(g);
   // 開拓の道中で倒れた：仲間は、着いた地にその名を付ける（§32）。
   const tr = r.trip;
   if (tr?.kind === 'pioneer') {

@@ -319,10 +319,35 @@ export function climb(g: Game, s: Settlement, r: Resident, post: { x: number; y:
     e = { at: post, perch: p, h: 0 };
     g.watchPerch.set(r.id, e);
   }
+  // 台・壁が壊れた（崩れた）なら、登り口に落ちる。
+  if (!perchStanding(g, e)) { dropResident(g, r); return false; }
   e.up = true;
   e.h = Math.min(1, e.h + dt / e.perch.time);
   placeAloft(r, e);
   return e.h >= 1;
+}
+
+/** 上っている台・壁が、まだ立っているか。 */
+export function perchStanding(g: Game, e: Aloft): boolean {
+  const b = g.building(e.perch.bid);
+  return !!b && isStanding(b);
+}
+
+/** 住民を高い所から降ろさずに外す（死んだ・台が崩れた）：体（亡骸）は登り口に置く。建物の上に残さない。 */
+export function dropResident(g: Game, r: Resident): void {
+  const e = g.watchPerch.get(r.id);
+  if (!e) return;
+  r.x = e.at.x; r.y = e.at.y;
+  g.watchPerch.delete(r.id);
+}
+
+/** 主人公を高い所から降ろさずに外す（死んだ・台が崩れた）：体は登り口に置く。 */
+export function dropHero(g: Game): void {
+  const e = g.heroPerch;
+  if (!e) return;
+  g.body.x = e.at.x; g.body.y = e.at.y;
+  g.body.perched = false;
+  g.heroPerch = null;
 }
 
 /**
@@ -772,7 +797,7 @@ export function onDawn(g: Game): void {
 
 // ---------------------------------------------------------------------------------------------
 // 主人公が登る（§36）：見張り台と石段に、騎士も騎士でない主人公も F で登り降りする。
-// 体（g.body の x・y）は住民と同じく登り口に置いたまま、描く所と射る所だけが高い所になる。保存しない。
+// 体（g.body の x・y）は住民と同じく、登り切って立てば上の立つ所、登り降りの途中は登り口（placeAloft）。保存しない。
 // ---------------------------------------------------------------------------------------------
 
 /** 登り口からこの遠さの内なら F で登れる。 */
