@@ -1,6 +1,7 @@
 # main に入った変更を、Cloudflare Workers のステージング（lychgate-staging）に公開する。
-# 招待リンク（?key=合言葉）を開いた人にだけ見せる（worker/index.ts）。合言葉は Cloudflare に secret STAGING_KEY として置く。
-# 要る Secrets：CLOUDFLARE_API_TOKEN（Workers の編集権限）・CLOUDFLARE_ACCOUNT_ID。
+# 招待リンク（?key=合言葉）を開いた人にだけ見せる（worker/index.ts）。
+# 要る Secrets：CLOUDFLARE_API_TOKEN（Workers の編集権限）・CLOUDFLARE_ACCOUNT_ID・STAGING_KEY（合言葉）。
+# 合言葉は公開のたびに Worker の secret へ入れ直す。変えた時は Secrets を書き換え、この Actions を手で走らせる。
 name: Deploy staging
 
 on:
@@ -20,13 +21,20 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      # Secrets が両方ともまだない間は、何もせず成功で終える（Cloudflare の設定を済ませるまで × を付けない）。
+      # 先に合言葉の形を見る。Worker の受け付けない形なら誰も入れなくなるので、ほかの Secrets がどうであれ失敗にする。
+      # 形は worker/index.ts の KEY_SHAPE と同じにしておく。
+      # Cloudflare の Secrets が両方ともまだない間は、何もせず成功で終える（設定を済ませるまで × を付けない）。
       # 片方だけの時は入れ忘れか打ち間違いなので、失敗にして気づかせる。
       - id: secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          STAGING_KEY: ${{ secrets.STAGING_KEY }}
         run: |
+          if [ -n "$STAGING_KEY" ] && ! [[ "$STAGING_KEY" =~ ^[A-Za-z0-9_-]{16,}$ ]]; then
+            echo "::error::STAGING_KEY は 16 文字以上の英数字・-・_ だけにする（例：openssl rand -hex 16）。"
+            exit 1
+          fi
           if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
           elif [ -z "$CLOUDFLARE_API_TOKEN" ] && [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
@@ -52,3 +60,15 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      # 合言葉を Worker の secret に入れる（同じ値なら、入れ直しても招待リンクは変わらない）。
+      - if: steps.secrets.outputs.ready == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          STAGING_KEY: ${{ secrets.STAGING_KEY }}
+        run: |
+          if [ -z "$STAGING_KEY" ]; then
+            echo "::notice::STAGING_KEY が Secrets にないので、合言葉は入れない。Worker の合言葉は前のまま（一度も入れていなければ「まだ準備中です」と出す）。"
+            exit 0
+          fi
+          printf '%s' "$STAGING_KEY" | npx wrangler secret put STAGING_KEY
