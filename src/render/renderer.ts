@@ -828,6 +828,8 @@ export class Renderer {
     const hearthK = 1 - dk * 0.2, hearthA = 1 - dk * 0.15, smokeK = 1 - dk * 0.15;
     const pad = 60 * z;
     let n = 0;
+    // 場面に灰の色を入れたままか（灰のほかの粒が色を変えたら入れ直す）。
+    let ashStyle = false;
     for (const m of this.motes) {
       m.life += dt;
       m.x += m.vx * dt + (m.kind === 'ember' ? Math.sin(time * 3 + m.max * 9) * 6 * dt : Math.sin(time * 0.7 + m.max) * 3 * dt);
@@ -912,6 +914,7 @@ export class Renderer {
       } else if (m.kind === 'gust') {
         // 霜の粒は青白い一画素、枯れ葉はくすんだ茶の二画素で、くるくる回る（横長と縦長を入れ替える）。
         const a = Math.min(1, m.life / 0.15, (m.max - m.life) / 0.3);
+        ashStyle = false;
         if (m.k) {
           const flip = Math.sin(time * 14 + m.max * 30) > 0;
           ctx.fillStyle = `rgba(176,146,92,${a})`;
@@ -925,9 +928,13 @@ export class Renderer {
           ctx.fillRect(Math.round(s.x), Math.round(s.y), z, z);
         }
       } else if (m.kind === 'ash') {
-        ctx.fillStyle = `rgba(196,190,182,${0.55 * fade})`;
+        // 灰は多いので、粒ごとに色の文字列を作らず、色は一度だけ決めて透けぐあいで消え方を表す。
+        if (!ashStyle) { ctx.fillStyle = '#c4beb6'; ashStyle = true; }
+        ctx.globalAlpha = 0.55 * fade;
         ctx.fillRect(s.x, s.y, z * 0.8, z * 0.8);
+        ctx.globalAlpha = 1;
       } else {
+        ashStyle = false;
         ctx.fillStyle = `rgba(240,226,180,${0.35 * fade * (0.5 + 0.5 * Math.sin(time * 2 + m.max * 7))})`;
         ctx.fillRect(s.x, s.y, z * 0.6, z * 0.6);
       }
