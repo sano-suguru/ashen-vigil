@@ -62,17 +62,19 @@ export function onWatch(g: Game, r: Resident): boolean {
   if (r.sid < 0 || !g.detailed.has(r.sid)) return false;
   const s = g.settlement(r.sid);
   if (!s) return false;
-  if (g.watchRoused.get(s.id)?.has(r.id) && canWatch(g, r)) return true;
+  // 起きた大人は、噛まれて感染しても深手でも、退くまで（nightWatch が聖堂へ向かわせるまで）は駆けつけた者として扱う。
+  if (g.watchRoused.get(s.id)?.has(r.id)) return true;
   return dutyOf(g, s).includes(r.id);
 }
 
-/** 警鐘で起きた大人の、今の体力を覚え直す（体力が戻った時。次の一撃を見分けるため）。 */
-export function rouse(g: Game, r: Resident): void {
-  g.watchRoused.get(r.sid)?.set(r.id, r.hp);
+/** 警鐘で起きた大人が一撃受けた（residents.ts の hurtResident から）。 */
+export function rousedHit(g: Game, r: Resident): void {
+  const m = r.sid < 0 ? undefined : g.watchRoused.get(r.sid);
+  if (m?.has(r.id)) m.set(r.id, true);
 }
 
-/** 警鐘で起きて駆けつけている大人なら、覚えている体力（そうでなければ undefined）。 */
-export function rousedHp(g: Game, r: Resident): number | undefined {
+/** 警鐘で起きて駆けつけている大人なら、一撃受けたか（そうでなければ undefined）。 */
+export function roused(g: Game, r: Resident): boolean | undefined {
   return r.sid < 0 ? undefined : g.watchRoused.get(r.sid)?.get(r.id);
 }
 
@@ -360,7 +362,7 @@ export function raise(g: Game, s: Settlement, x: number, y: number): void {
   // 夜番に立てる大人は、家から起きて破れ目へ駆けつける（数字の夜襲が大人の数を守りに数えている分を、実際の動きにする）。
   const duty = dutyOf(g, s);
   //   起こすのは、家にいるか外にいる人で、退く体力を超えている人（聖堂などに退いている人・深手の人は起こさない）。
-  g.watchRoused.set(s.id, new Map(g.rOf(s).filter((r) => canWatch(g, r) && !duty.includes(r.id) && r.hp >= WATCH_RETREAT && (r.inside == null || r.inside === r.homeId)).map((r) => [r.id, r.hp])));
+  g.watchRoused.set(s.id, new Map(g.rOf(s).filter((r) => canWatch(g, r) && !duty.includes(r.id) && r.hp >= WATCH_RETREAT && (r.inside == null || r.inside === r.homeId)).map((r) => [r.id, false])));
   // 破れ目の近くの家にいる子どもを、聖堂へ移す（白髪の人は体が衰えないので移さない。§33）。
   if (ch && isStanding(ch)) {
     for (const b of g.bOf(s)) {

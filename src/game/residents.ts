@@ -1728,6 +1728,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   // 起きた大人（crowd）は、味方が一緒に立ち向かっている敵にだけ斬りかかる。一人の時は、間合いの外で待つ
   //   （近すぎれば下がり、遠ければ破れ目の方へ寄る）。
   if (crowd && r.attackT <= 0 && !backedUp(g, r, home, foe)) {
+    r.state = 'idle';
     if (fd < HOLD_R) { if (!backOff(g, r, foe, dt)) { r.moving = false; faceToward(r, foe.x, foe.y); } return true; }
     if (fd < HOLD_R + 30) { r.moving = false; r.state = 'idle'; faceToward(r, foe.x, foe.y); return true; }
     r.attackT = 0;
@@ -1959,10 +1960,8 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   const home = sOf(g, r);
   if (!home || !Watch.onWatch(g, r)) return false;
   // 警鐘で起きた大人（§36）：戦い慣れていないので、一撃受けたら（か、退く体力を切ったら）聖堂へ退き、その警鐘の間はもう出ない。
-  //   体力が戻った分は覚え直す（治ってから受けた一撃も見分ける）。
-  const hp0 = Watch.rousedHp(g, r);
-  if (hp0 != null && r.hp > hp0) Watch.rouse(g, r);
-  if (hp0 != null && (r.hp < hp0 || r.hp < WATCH_RETREAT)) {
+  const hit = Watch.roused(g, r);
+  if (hit != null && (hit || r.hp < WATCH_RETREAT)) {
     Watch.unrouse(g, r);
     if (r.inside != null) return false;
     if (climbDown(g, r, dt)) return true;
@@ -1981,7 +1980,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
     if (s && walkToDoor(g, r, s, dt, 5)) enter(g, r, s);
     return true;
   }
-  const roused = hp0 != null;
+  const roused = hit != null;
   // 起きた大人は、持ち場でなく破れ目に立つ。
   const post = (roused && Watch.alarmOf(g, home)) || Watch.postOf(g, home, r);
   if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused)) return true;
@@ -1998,7 +1997,8 @@ const FRIEND_R = 55;
 function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: number }): boolean {
   const duty = g.watchDuty.get(home.id)?.rids;
   for (const o of g.rOf(home)) {
-    if (o === r || !o.alive || o.inside != null || o.age < 15 || o.hp < WATCH_RETREAT) continue;
+    // 見張りは 30 まで踏みとどまる（§36）。夜番は退く体力まで。
+    if (o === r || !o.alive || o.inside != null || o.age < 15 || o.hp < (o.job === 'watchman' ? 30 : WATCH_RETREAT)) continue;
     if (Math.abs(o.x - foe.x) > FRIEND_R || Math.hypot(o.x - foe.x, o.y - foe.y) > FRIEND_R) continue;
     if (o.job === 'watchman' || (duty && duty.includes(o.id))) return true;
   }
@@ -2090,6 +2090,7 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
   if (!REACH_ALOFT.has(by) && Watch.perchOf(g, r)) return;
   r.hp -= dmg;
   r.hurtT = 0.3;
+  Watch.rousedHit(g, r);
   g.addFx({ kind: 'blood', x: r.x, y: r.y, z: 8, life: 0.5 });
   g.play('hurt', r.x, r.y, 0.6);
   if (r.hp <= 0) {

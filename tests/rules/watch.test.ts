@@ -393,7 +393,11 @@ describe('警鐘（§36）', () => {
     damageBuilding(g, b, b.hp + 1);
     run(g, 2);
     expect(Watch.onWatch(g, r)).toBe(true);
-    r.hp -= 5;
+    // 飢えなどで体力が少し減っても、一撃ではないので退かない。
+    r.hp -= 0.5;
+    run(g, 0.5);
+    expect(Watch.onWatch(g, r)).toBe(true);
+    Residents.hurtResident(g, r, 5, 'skeleton');
     run(g, 0.5);
     expect(Watch.onWatch(g, r)).toBe(false);
     const ch = chapelOf(g, s)!;
