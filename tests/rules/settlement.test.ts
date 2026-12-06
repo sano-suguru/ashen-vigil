@@ -126,7 +126,7 @@ describe('開拓と移り住み（§14）', () => {
   /** 開拓者が出るまで夜明けを繰り返す（その夜明けに払った食料を返す）。 */
   const untilPioneers = (g: Game, donor: Settlement) => {
     let spent = 0;
-    for (let i = 0; i < 30 && !g.residents.some((r) => r.alive && r.trip?.kind === 'pioneer'); i++) { donor.stock.food = 500; lifeDawn(g); spent = 500 - donor.stock.food; }
+    for (let i = 0; i < 30 && !g.residents.some((r) => r.alive && r.trip?.kind === 'pioneer'); i++) { donor.stock.food = 500; donor.nextPioneerDay = 0; g.nextFoundDay = 0; lifeDawn(g); spent = 500 - donor.stock.food; }
     return spent;
   };
   /** 開拓者に選ばれる順（若い順・見張りは後）の大人。 */
