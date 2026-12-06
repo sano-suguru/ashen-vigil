@@ -716,11 +716,10 @@ export class Renderer {
       const s = g.settlement(b.sid);
       if (!s) continue;
       const forging = !!s.forge;
-      // 鍛冶屋がいるかは、ゲームと同じ決まりで見る。重いので、煙か火の粉を出す時だけ確かめる。
+      // 鍛冶屋がいるかは、ゲームと同じ決まりで見る。重いので、見える所に煙を出す時だけ確かめる。
       const ember = forging && !smokeOnly && rng() < dt * (low ? 5 : 10);
       const puff = rng() < dt * (forging ? (low ? 6 : 12) : (low ? 3 : 6));
       if (!ember && !puff) continue;
-      if (!forging && !hasBlacksmith(g, s)) continue;
       const md = stackModel('smithy', b.variant, false);
       const c = Math.cos(b.rot), sn = Math.sin(b.rot);
       // 煙突は升の角で、灯りは升の真ん中で持っているので、灯りには半升を足さない。
@@ -728,17 +727,18 @@ export class Renderer {
         const ox = (p.x + half - md.w / 2) * BUILDING_SCALE, oy = (p.y + half - md.d / 2) * BUILDING_SCALE;
         return { x: b.x + c * ox - sn * oy, y: b.y + sn * ox + c * oy, z: p.z * BUILDING_SCALE };
       };
+      const ch = md.chimneys[0];
+      const v = ch ? at(ch, 0.5) : null;
+      // 天気で流れ方を変える（炉の煙と同じ）。根元が画面の外でも、上る煙は見えるので画面の上の位置で決める。
+      const seen = !!v && columnSeen(v.x, v.y, v.z + 120, v.z, (hearthReach + 20) * cam.zoom);
+      // 炉を使っていない時に出るのは煙だけなので、煙が見える所か（軽い）を先に見てから、鍛冶屋がいるか（重い）を確かめる。
+      if (!forging && (!seen || !hasBlacksmith(g, s))) continue;
       const lt = md.lights[0];
       if (ember && lt) {
         const f = at(lt, 0);
         if (columnSeen(f.x, f.y, f.z + 60, f.z, 40 * cam.zoom)) this.motes.push({ x: f.x + (rng() - 0.5) * 8, y: f.y + (rng() - 0.5) * 5, z: f.z + 4, vx: (rng() - 0.5) * 10, vy: (rng() - 0.5) * 8, vz: 16 + rng() * 22, life: 0, max: 0.8 + rng() * 1.2, kind: 'ember' });
       }
-      if (!puff) continue;
-      const ch = md.chimneys[0];
-      if (!ch) continue;
-      const v = at(ch, 0.5);
-      // 天気で流れ方を変える（炉の煙と同じ）。根元が画面の外でも、上る煙は見えるので画面の上の位置で決める。
-      if (!columnSeen(v.x, v.y, v.z + 120, v.z, (hearthReach + 20) * cam.zoom)) continue;
+      if (!puff || !v || !seen) continue;
       if (forging) this.motes.push({ x: v.x, y: v.y, z: v.z, vx: (3 + rng() * 3) * wx.drift, vy: -0.5 * wx.drift, vz: (10 + rng() * 6) * wx.rise, life: 0, max: (5 + rng() * 4) * wx.life, kind: 'forge' });
       else this.motes.push({ x: v.x, y: v.y, z: v.z, vx: (2 + rng() * 2) * wx.drift, vy: -0.5 * wx.drift, vz: (7 + rng() * 4) * wx.rise, life: 0, max: (5 + rng() * 3) * wx.life, kind: 'idle' });
     }
@@ -810,7 +810,8 @@ export class Renderer {
       if (m.kind === 'smoke' || m.kind === 'hearth' || m.kind === 'idle' || m.kind === 'ember' || m.kind === 'forge' || m.kind === 'miasma') {
         // 煙と火の粉は画面の上の位置で消す（地面の位置で消すと、根元が外にある高い煙や火の粉が出たそばから消える）。
         // 煙は横へ流れる遠さだけ画面の外まで持つ。上る物なので、画面の下にあっても寿命のうちに上ってこられるなら持つ。
-        const pd = m.kind === 'smoke' ? Math.max(pad, (smokeReach + 5) * z) : m.kind === 'hearth' || m.kind === 'idle' ? Math.max(pad, (hearthReach + 5) * z) : pad;
+        // 鍛冶場の煙は、出す時に見た遠さ（hearthReach + 20）まで持つ（出たそばから消さない）。
+        const pd = m.kind === 'smoke' ? Math.max(pad, (smokeReach + 5) * z) : m.kind === 'hearth' ? Math.max(pad, (hearthReach + 5) * z) : m.kind === 'idle' || m.kind === 'forge' ? Math.max(pad, (hearthReach + 20) * z) : pad;
         const below = m.kind === 'ember' ? 0 : Math.max(0, m.vz) * (m.max - m.life) * z;
         if (s.x < -pd || s.x > W + pd || s.y < -pd || s.y - below > H + pd) continue;
       } else if (m.kind !== 'gust' && (m.x < view.x0 - 60 || m.x > view.x1 + 60 || m.y < view.y0 - 60 || m.y > view.y1 + 60)) continue; // 風の粒は画面の外から吹き込むので、寿命で消す
