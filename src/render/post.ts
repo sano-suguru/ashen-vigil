@@ -67,7 +67,31 @@ const VEIL = `
       return mix(c, veil, mix(0.05, veilA, clamp(t, 0., 1.)));
     }`;
 
+/** なめらかなノイズ（霧の模様と穢れの霧の縁）。 */
+const NOISE = `
+    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+      return mix(mix(h(i), h(i+vec2(1.,0.)), f.x), mix(h(i+vec2(0.,1.)), h(i+vec2(1.,1.)), f.x), f.y); }
+    float fbm(vec2 p){ float v = 0., a = 0.5; for(int i=0;i<4;i++){ v += n(p)*a; p *= 2.03; a *= 0.5; } return v; }`;
+
 const FS: Record<string, string> = {
+  // 空と霧の模様：雲の影（R）、霧の模様（G）、穢れの霧のむら（B）。どれもなめらかに変わるので縮めた絵で求め、仕上げでは一度読むだけにする
+  // （画面の画素ごとにノイズを重ねると、仕上げでいちばん重い所になる）。
+  sky: `precision mediump float; varying vec2 uv; uniform sampler2D cloud; uniform vec3 cU, cV, cU2, cV2; uniform float cCov, cK, time, tainted; uniform vec2 camOff, res;${NOISE}
+    void main(){
+      vec2 sv = vec2(uv.x, 1. - uv.y);
+      // 雲の影 0..1：地面に貼り付けた二枚の模様を重ね、影に入る割合で切る（縁はやわらかく）。
+      float cs = 0.;
+      if (cK > 0.) {
+        vec3 p = vec3(sv, 1.);
+        float m = texture2D(cloud, vec2(dot(p, cU), dot(p, cV))).r * 0.68 + texture2D(cloud, vec2(dot(p, cU2), dot(p, cV2))).g * 0.32;
+        float t = 1. - cCov;
+        cs = smoothstep(t - 0.05, t + 0.09, m);
+      }
+      // 霧：地面に貼り付いて流れる雲の模様。
+      vec2 fp = (sv * res / res.y) * 3.0 + camOff + vec2(time * 0.03, time * 0.008);
+      gl_FragColor = vec4(cs, fbm(fp), tainted > 0. ? fbm(fp * 1.7 + time * 0.05) : 0., 1.);
+    }`,
   // 灯りの地図（0..2 を半分にして入れてある）を掛け、光る物を足す。縮めた版を作る時に使う（4 点の平均）。
   lit: `precision mediump float; varying vec2 uv; uniform sampler2D scene, light, emis; uniform float flash; uniform vec2 px;${VEIL}
     vec3 lt(vec2 u){ return veiled(texture2D(scene, u).rgb, u) * (texture2D(light, u).rgb * 2.0 + flash) + texture2D(emis, u).rgb; }
@@ -115,31 +139,21 @@ const FS: Record<string, string> = {
       gl_FragColor = vec4(c, 1.);
     }`,
   final: `precision mediump float; varying vec2 uv;
-    uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir, cloud;
-    uniform float mini, dk, time, fogK, flash, moon, sunK, grade, gradeWarm, cCov, cK;
-    uniform vec3 cU, cV, cU2, cV2;
+    uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir, sky;
+    uniform float mini, dk, time, fogK, flash, moon, sunK, grade, gradeWarm, cK;
     uniform vec3 sun;
     uniform vec3 amb;
     uniform vec3 fogDay;
-    uniform vec2 camOff;
     uniform vec3 taint[${MAX_TAINT}];${VEIL}
-    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-    float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
-      return mix(mix(h(i), h(i+vec2(1.,0.)), f.x), mix(h(i+vec2(0.,1.)), h(i+vec2(1.,1.)), f.x), f.y); }
-    float fbm(vec2 p){ float v = 0., a = 0.5; for(int i=0;i<4;i++){ v += n(p)*a; p *= 2.03; a *= 0.5; } return v; }
+${NOISE}
     // 人物の画素か：面の向きの絵で、人物だけに塗る向き（renderer.ts の spriteNormal。積み重ねの絵では出ない値）。
     bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && abs(n.z - 0.8) < 0.03; }
-    // 雲の影 0..1：地面に貼り付けた二枚の模様を重ね、影に入る割合で切る（縁はやわらかく）。
-    float clouds(vec2 sv){
-      vec3 p = vec3(sv, 1.);
-      float n = texture2D(cloud, vec2(dot(p, cU), dot(p, cV))).r * 0.68 + texture2D(cloud, vec2(dot(p, cU2), dot(p, cV2))).g * 0.32;
-      float t = 1. - cCov;
-      return smoothstep(t - 0.05, t + 0.09, n);
-    }
     void main(){
       vec2 sv = vec2(uv.x, 1. - uv.y);
       vec2 px = sv * res;
-      float cs = cK > 0. ? clouds(sv) * cK : 0.;
+      // 空と霧の模様（縮めた絵で先に求めてある：sky）。
+      vec3 sk = texture2D(sky, uv).rgb;
+      float cs = sk.r * cK;
       // 面の向きで照らす：灯りの地図のうち、灯りのない所の明るさを超えた分（灯りの光）を、
       // 近くの灯りへ向いた面ほど強く、背を向けた面ほど弱くする。地面と屋根の上は中くらい。
       vec3 lm = texture2D(light, uv).rgb;
@@ -180,8 +194,7 @@ const FS: Record<string, string> = {
       // 光のにじみ。
       c += texture2D(bloom, uv).rgb * (0.5 + 0.6 * dk);
       // 霧：地面に貼り付いて流れる雲の模様。奥（画面の上）ほど濃い。
-      vec2 fp = (px / res.y) * 3.0 + camOff + vec2(time * 0.03, time * 0.008);
-      float fog = (smoothstep(0.35, 0.85, fbm(fp)) * mix(0.34, 0.1, sv.y) + 0.035) * fogK;
+      float fog = (smoothstep(0.35, 0.85, sk.g) * mix(0.34, 0.1, sv.y) + 0.035) * fogK;
       vec3 fogc = mix(fogDay, vec3(0.13, 0.17, 0.27), dk);
       // 穢れの場所：濃く、病んだ色の霧。
       float tn = 0.;
@@ -198,7 +211,7 @@ const FS: Record<string, string> = {
         float w = fbm(d * 1.8 + vec2(float(i) * 5.1, 0.) + vec2(cos(ta), sin(ta)) * 5.4);
         tn = max(tn, 1. - smoothstep(0.35, 1.0, length(d) * max(0.58, 0.3 + w * 1.4)));
       }
-      float tf = tn * (0.25 + 0.3 * fbm(fp * 1.7 + time * 0.05));
+      float tf = tn * (0.25 + 0.3 * sk.b);
       fog = max(fog, tf);
       fogc = mix(fogc, mix(vec3(0.30, 0.33, 0.24), vec3(0.10, 0.14, 0.09), dk), tn);
       c = mix(c, fogc, clamp(fog, 0., 0.85));
@@ -393,12 +406,16 @@ export class Post {
     }
     const ld = this.target('ld', w4, h4);
     this.pass('ldir', ld, {}, { res: [W, H], la, lb });
-    const cl = p.cloud;
-    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ld.tex, cloud: this.cloudTex }, {
-      cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCov: cl.cov, cK: cl.k,
+    const cl = p.cloud, time = p.time % 1000, camOff = [p.camX, p.camY];
+    const sky = this.target('sky', w4, h4);
+    this.pass('sky', sky, { cloud: this.cloudTex }, {
+      cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCov: cl.cov, cK: cl.k, time, camOff, res: [W, H], tainted: p.taint.length ? 1 : 0,
+    });
+    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ld.tex, sky: sky.tex }, {
+      cK: cl.k,
       amb: p.amb,
-      flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, time: p.time % 1000, fogK: p.fog,
-      fogDay: p.fogDay, camOff: [p.camX, p.camY], res: [W, H], taint, veil: p.veil, veilA: p.veilA,
+      flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, time, fogK: p.fog,
+      fogDay: p.fogDay, res: [W, H], taint, veil: p.veil, veilA: p.veilA,
     });
     mark?.('仕上げ：光と霧');
   }
