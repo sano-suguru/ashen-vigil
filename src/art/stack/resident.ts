@@ -19,10 +19,11 @@ export const FARMER: Look = { sex: 'm', age: 'adult', job: 'farmer', hair: 1, sk
 export const HERBALIST: Look = { sex: 'f', age: 'adult', job: 'herbalist', hair: 1, skin: 1, cloth: 0 };
 export const BOY: Look = { sex: 'm', age: 'child', job: 'none', hair: 1, skin: 1, cloth: 0 };
 
-export type ResPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
+export type ResPose = 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'climb';
 // 働く・攻撃は 4 コマ。働く：振り上げる途中 → 振り上げ切る（溜め） → 打つ → 跳ね返り。攻撃：溜め → 打つ → 振り抜く → 戻る。
 // 務めごとの姿は 2 コマ（働く）・3 コマ（攻撃）で作ってあり、足りないコマは前後の姿の間を取って作る（rigOf）。
-export const RES_POSES: [ResPose, number][] = [['idle', 2], ['walk', 4], ['work', 4], ['attack', 4], ['down', 1]];
+// 梯子を登る（§36）は 4 コマ：右手を上の段へ伸ばし左足を上げる → 両手両足が揃う → 左右を入れ替える → 揃う。
+export const RES_POSES: [ResPose, number][] = [['idle', 2], ['walk', 4], ['work', 4], ['attack', 4], ['down', 1], ['climb', 4]];
 
 export interface Rig {
   crouch: number;
@@ -87,6 +88,7 @@ export function wounded(l: Look, pose: string, g: Rig): Rig {
 }
 
 function rigOf0(l: Look, pose: ResPose, f: number): Rig {
+  if (pose === 'climb') return rigClimb(l, f);
   if (l.risen) return rigRisen(l, pose, f);
   if (l.hold && l.age !== 'child') return rigHold(l, pose, f);
   // 狩人の働く姿（狩り）は、振る道具の拍子ではなく、弓を引いて放つ 4 コマ（resgear.ts の rigHunter）。
@@ -98,6 +100,26 @@ function rigOf0(l: Look, pose: ResPose, f: number): Rig {
   }
   if (pose === 'attack' && f === 3) return between(rigBase(l, 'attack', 2), rigBase(l, 'idle', 0), 0.5);
   return rigBase(l, pose, f);
+}
+
+/**
+ * 梯子を登る（§36）：梯子の方（前）を向き、両手で前の段を握る。手と反対の足を上の段へ上げ、左右を代わる代わる。
+ * 手の物は持たない（両手は梯子に）。務めの道具・弓は、登り切ってから持つ（描く側が hold を渡さない）。
+ */
+function rigClimb(l: Look, f: number): Rig {
+  const fem = l.sex === 'f', hip = l.age === 'child' ? 6 : l.age === 'elder' ? 10 : 11;
+  const sho = hip + (l.age === 'child' ? 5.6 : fem ? 7.3 : 8.2);
+  // 0 右手が上・左足が上 → 1 揃う → 2 左手が上・右足が上 → 3 揃う。
+  const s = [1, 0, -1, 0][f];
+  // 上の手は頭より高く、肩幅より外の梯子の両脇を握る（後ろから見ても、頭と帽子に隠れずに手が上下するのが見えるように）。
+  const hz = (k: number) => sho + 5.6 + k * 4.2;
+  const r: Rig = {
+    crouch: 0.4, bob: 0, lean: 0.08, stride: [1.6, 1.6], lift: [s < 0 ? 3.6 : s ? 0 : 1.8, s > 0 ? 3.6 : s ? 0 : 1.8],
+    handR: [-3.6, 2.6, hz(s)], handL: [3.6, 2.6, hz(-s)], tool: [0, 0, -1], bare: true,
+  };
+  r.elbowR = [-4.8, 0.8, (sho + r.handR[2]) / 2];
+  r.elbowL = [4.8, 0.8, (sho + r.handL[2]) / 2];
+  return r;
 }
 
 /** 二つの姿の間（t＝0 で a、1 で b）。手と道具の向きは間を取り、向きは長さをそろえ直す。 */

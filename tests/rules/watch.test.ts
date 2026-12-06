@@ -137,6 +137,45 @@ describe('高い所から（§36）', () => {
     expect(Watch.perchOf(g, r)).not.toBeNull();
   });
 
+  test('梯子は台の方を向いて縦に登り、石段は進む方を向いて歩いて上がる（描く姿）', () => {
+    const g = newGame();
+    const s = village(g);
+    const tower = g.bOf(s).find((b) => b.type === 'watchtower')!;
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
+    const perch = Watch.perchAt(g, s, tower.doorX, tower.doorY)!;
+    expect(perch.ladder).toBeTruthy();
+    const at = { x: perch.foot.x, y: perch.foot.y };
+    g.watchPerch.set(r.id, { at, perch, h: 0.05, up: true });
+    expect(Watch.climbLook(g, r)!.ladder).toBeNull(); // 梯子の下へ歩いていく
+    g.watchPerch.set(r.id, { at, perch, h: 0.3, up: true });
+    const lo = Watch.climbLook(g, r)!, p0 = Watch.poseOf(g, r)!;
+    expect(lo.ladder).toBeGreaterThan(0);
+    // 台の方を向く。
+    const toTower = Math.atan2(tower.y - perch.foot.y, tower.x - perch.foot.x);
+    expect(Math.cos(lo.face - toTower)).toBeGreaterThan(0.9);
+    g.watchPerch.get(r.id)!.h = 0.7;
+    const p1 = Watch.poseOf(g, r)!;
+    // 梯子の上では、横へはほとんど動かずに高さだけが上がる。
+    expect(p1.z - p0.z).toBeGreaterThan(Math.hypot(p1.x - p0.x, p1.y - p0.y) * 5);
+    expect(Watch.climbLook(g, r)!.ladder).toBeGreaterThan(lo.ladder!);
+    g.watchPerch.get(r.id)!.h = 1;
+    expect(Watch.climbLook(g, r)).toBeNull(); // 登り切って立っている
+
+    // 石段は梯子の姿にならず、登る時と降りる時で向きが逆になる。
+    const b = g.bOf(s).find((o) => o.type === 'palisade' && o.ring != null && o.ring % 2 === 0 && o.progress >= 1)!;
+    b.type = 'stonewall';
+    g.navDirty = true;
+    run(g, 0.2);
+    const st = Watch.perchAt(g, s, ...standXY(g, Watch.stairOf(b).foot))!;
+    expect(st.ladder).toBeUndefined();
+    g.watchPerch.set(r.id, { at: { x: st.foot.x, y: st.foot.y }, perch: st, h: 0.4, up: true });
+    const upL = Watch.climbLook(g, r)!;
+    expect(upL.ladder).toBeNull();
+    g.watchPerch.get(r.id)!.up = false;
+    expect(Math.cos(Watch.climbLook(g, r)!.face - upL.face)).toBeLessThan(-0.9);
+    g.watchPerch.delete(r.id);
+  });
+
   test('夜が明けると、梯子を時間をかけて降りてから家へ帰る', () => {
     const g = newGame();
     const s = village(g);

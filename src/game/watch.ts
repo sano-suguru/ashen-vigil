@@ -125,6 +125,8 @@ export interface Perch {
   bid: number;
   /** 立つ者の体が胸壁に隠れる高さ（床から。描く時に使う） */
   cover: number;
+  /** 梯子（見張り台）：登る者の体が梯子の前に来る、下の端と上の端。石段にはない（歩いて上がる）。 */
+  ladder?: { lo: Pt; hi: Pt };
 }
 
 /** 石段の付いた石壁か（輪の区画の一枚おき。門には付かない）。描く時にも使う。 */
@@ -215,10 +217,13 @@ export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | n
     if (dist(p.x, p.y, x, y) >= 8) continue;
     // 梯子は戸口の側の縁。立つ所は台の真ん中より少し柵寄り（胸壁越しに外を見る）。
     const ix = b.doorX - b.x, iy = b.doorY - b.y, l = Math.hypot(ix, iy) || 1;
-    const z = TOWER_Z * S;
+    const z = TOWER_Z * S, ux = ix / l, uy = iy / l;
+    // 梯子は台の縁から 6〜7 マス外（下ほど外へ傾く）。登る者の体は、その少し外に来る。
+    const on = (d: number, zz: number): Pt => ({ x: b.x + ux * d, y: b.y + uy * d, z: zz });
     return {
-      x: b.x - (ix / l) * 6, y: b.y - (iy / l) * 6, z, reach: TOWER_REACH, time: LADDER_TIME,
-      foot: { x: p.x, y: p.y, z: 0 }, top: { x: b.x + (ix / l) * 15, y: b.y + (iy / l) * 15, z }, bid: b.id, cover: 4 * S - 1,
+      x: b.x - ux * 6, y: b.y - uy * 6, z, reach: TOWER_REACH, time: LADDER_TIME,
+      foot: { x: p.x, y: p.y, z: 0 }, top: on(15, z), bid: b.id, cover: 4 * S - 1,
+      ladder: { lo: on(7 * S + 2.5, 0), hi: on(6 * S + 3, z) },
     };
   }
   for (const b of g.bOf(s)) {
@@ -244,18 +249,47 @@ export function aloft(g: Game, r: Resident): boolean {
   return g.watchPerch.has(r.id);
 }
 
+/**
+ * 登り降りの道のり：h（0 地面 … 1 立つ所）ごとの点。
+ * 梯子なら、登り口 → 梯子の下 → 梯子を縦に上がる → 台の縁を越える → 立つ所。石段は 登り口 → 登り切った所 → 立つ所。
+ * 登り切った所に着くのは h = 0.85（描く側が胸壁で体を隠し始める所）。
+ */
+const LADDER_ON = 0.1, LADDER_OFF = 0.78, TOP_AT = 0.85;
+function knots(p: Perch): [number, Pt][] {
+  const end: Pt = { x: p.x, y: p.y, z: p.z };
+  return p.ladder
+    ? [[0, p.foot], [LADDER_ON, p.ladder.lo], [LADDER_OFF, p.ladder.hi], [TOP_AT, p.top], [1, end]]
+    : [[0, p.foot], [TOP_AT, p.top], [1, end]];
+}
+
 /** 登り降りの途中を含めて、描く所（地面にいれば null）。 */
 export function poseOf(g: Game, r: Resident): Pt | null {
   const e = g.watchPerch.get(r.id);
   if (!e || r.inside != null) return null;
-  const p = e.perch, h = Math.max(0, Math.min(1, e.h));
-  const k = 0.85;
-  if (h <= k) {
-    const t = h / k;
-    return { x: p.foot.x + (p.top.x - p.foot.x) * t, y: p.foot.y + (p.top.y - p.foot.y) * t, z: p.top.z * t };
+  const h = Math.max(0, Math.min(1, e.h)), ks = knots(e.perch);
+  let i = 1;
+  while (i < ks.length - 1 && h > ks[i][0]) i++;
+  const [h0, a] = ks[i - 1], [h1, b] = ks[i], t = (h - h0) / (h1 - h0 || 1);
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
+}
+
+/**
+ * 登り降りの途中の姿（描く時に使う。登り切って立っている・地面にいれば null）。
+ * ladder は梯子にしがみついている間の進み（0 下 … 1 上。手足を動かす拍子）、face は向く角度
+ * （梯子では台の方、歩く間は進む方。降りる時は進む向きが逆になる）。
+ */
+export function climbLook(g: Game, r: Resident): { ladder: number | null; face: number } | null {
+  const e = g.watchPerch.get(r.id);
+  if (!e || e.h >= 1 || r.inside != null) return null;
+  const p = e.perch, h = Math.max(0, e.h);
+  if (p.ladder && h >= LADDER_ON && h <= LADDER_OFF) {
+    return { ladder: (h - LADDER_ON) / (LADDER_OFF - LADDER_ON), face: Math.atan2(p.y - p.foot.y, p.x - p.foot.x) };
   }
-  const t = (h - k) / (1 - k);
-  return { x: p.top.x + (p.x - p.top.x) * t, y: p.top.y + (p.y - p.top.y) * t, z: p.z };
+  const ks = knots(p);
+  let i = 1;
+  while (i < ks.length - 1 && h > ks[i][0]) i++;
+  const a = ks[i - 1][1], b = ks[i][1], up = e.up !== false;
+  return { ladder: null, face: up ? Math.atan2(b.y - a.y, b.x - a.x) : Math.atan2(a.y - b.y, a.x - b.x) };
 }
 
 /**
@@ -270,6 +304,7 @@ export function climb(g: Game, s: Settlement, r: Resident, post: { x: number; y:
     e = { at: post, perch: p, h: 0 };
     g.watchPerch.set(r.id, e);
   }
+  e.up = true;
   r.x = e.at.x; r.y = e.at.y;
   e.h = Math.min(1, e.h + dt / e.perch.time);
   return e.h >= 1;
@@ -279,6 +314,7 @@ export function climb(g: Game, s: Settlement, r: Resident, post: { x: number; y:
 export function descend(g: Game, r: Resident, dt: number): boolean {
   const e = g.watchPerch.get(r.id);
   if (!e) return false;
+  e.up = false;
   e.h -= dt / e.perch.time;
   r.x = e.at.x; r.y = e.at.y;
   if (e.h > 0) return true;
