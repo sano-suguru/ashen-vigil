@@ -58,7 +58,7 @@ vi.mock('../src/game/game', async (importOriginal) => {
   const box = globalThis as unknown as { __gameCache?: Map<string, G | null>; __gameCacheForget?: (seed: number, opts?: object) => void };
   const made = (box.__gameCache ??= new Map<string, G | null>());
   // 鍵は種と始め方（書いた順に左右されないよう、名前の順に並べる）。
-  const keyOf = (seed: number, opts: object) => `${seed}:${JSON.stringify(opts, Object.keys(opts).sort())}`;
+  const keyOf = (seed: number, opts: object) => `${seed}:${JSON.stringify(Object.entries(opts).sort(([a], [b]) => (a < b ? -1 : 1)))}`;
   box.__gameCacheForget = (seed, opts = {}) => { made.delete(keyOf(seed, opts)); };
   const hold = (key: string, g: G) => {
     made.delete(key);

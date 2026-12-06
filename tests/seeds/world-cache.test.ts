@@ -55,7 +55,7 @@ function fromCache(make: () => Game): Game {
   }
 }
 
-test.each([[12345, {}], [3, { birth: 'hunter' as const, first: false }]])('種 %i %o：写しのゲームは、作り直したゲームと同じ状態で始まり、進めても同じになる', (seed, opts) => {
+test.each([[12345, {}], [12345, { birth: 'farmer' as const }], [3, { birth: 'hunter' as const, first: false }]])('種 %i %o：写しのゲームは、作り直したゲームと同じ状態で始まり、進めても同じになる', (seed, opts) => {
   new Game(seed, undefined, opts); // 作り置きを作る
   const copy = fromCache(() => new Game(seed, undefined, opts));
   const fresh = new RealGame(seed, undefined, opts);
