@@ -943,6 +943,17 @@ describe('破れ目ふさぎ（§36）', () => {
     expect(b.broken).toBe(true);
   });
 
+  test('急ごしらえで塞いだ石壁の石段からは、上がれない（真ん中が崩れたまま）', () => {
+    const g = newGame();
+    const s = village(g);
+    const w = g.addBuilding(s, 'stonewall', s.x + 500, s.y, 0, true);
+    w.ring = 0;
+    expect(Watch.hasStair(w)).toBe(true);
+    w.plug = true;
+    expect(Watch.hasStair(w)).toBe(false);
+    expect(Watch.stairWall(w)).toBe(true);
+  });
+
   test('塞いだ山がまた破られれば、塞いだ印は消える。昼に直し切れば、建て直した壁（継ぎはぎ）になる', () => {
     const g = newGame();
     const s = village(g);

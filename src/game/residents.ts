@@ -2050,7 +2050,7 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   b.plug = true;
   b.hp = Math.min(b.maxHp, PLUG_HP);
   g.navDirty = true;
-  g.report(s, `${r.name}が、破られた${BUILD_DEFS[b.type].name}を荷車と戸板で塞いだ。`, 'info');
+  // 塞いだ山は見て分かるので、できごとには出さない（§41）。
   return true;
 }
 
@@ -2082,7 +2082,8 @@ function plugSpot(g: Game, s: Settlement, b: Building): { x: number; y: number }
   const ox = b.x - s.x, oy = b.y - s.y, l = Math.hypot(ox, oy) || 1;
   for (const d of [16, 24, 34]) {
     const p = standPoint(g, b.x - (ox / l) * d, b.y - (oy / l) * d);
-    if (Math.hypot(p.x - s.x, p.y - s.y) < ringR(s) - 8 && !onWall(s, b, p.x, p.y)) return p;
+    // 輪を広げている間の外の輪の壁なら、その輪の内（ringR は今の輪）。
+    if (Math.hypot(p.x - s.x, p.y - s.y) < ringR(s, wallLv(b, s)) - 8 && !onWall(s, b, p.x, p.y)) return p;
   }
   return null;
 }

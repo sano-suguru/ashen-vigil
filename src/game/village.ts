@@ -24,7 +24,7 @@ import type { Stock, Site, Settlement } from './types';
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
 const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_;
-const hasStair = Watch.hasStair;
+const stairWall = Watch.stairWall;
 
 /**
  * 建物が塞ぐ升目（建物ごとに覚える。位置・向き・形が同じなら升目も同じなので、作り直すたびに計算し直さない）。
@@ -35,7 +35,7 @@ const cellsOf = new WeakMap<Building, BuildingCells>();
 
 function buildingCells(b: Building): BuildingCells {
   const wall = isWall(b.type);
-  const key = `${b.type}:${b.x}:${b.y}:${b.rot}:${b.w}:${wall ? hasStair(b) : bodyFootKey(b)}`;
+  const key = `${b.type}:${b.x}:${b.y}:${b.rot}:${b.w}:${wall ? stairWall(b) : bodyFootKey(b)}`;
   const had = cellsOf.get(b);
   if (had && had.key === key) return had;
   const out: BuildingCells = { key, cells: [], door: [], stair: [] };
@@ -58,7 +58,7 @@ function buildingCells(b: Building): BuildingCells {
         }
       }
     // 石壁の内側の石段（一枚おき。§36）：段の膝より高い所は壁の一部として塞ぐ。低い登り口は通れる。
-    if (hasStair(b)) {
+    if (stairWall(b)) {
       const st = Watch.stairOf(b).mid;
       eachFootCell(footprint('wallstair')!, st.x, st.y, b.rot, (k) => { out.stair.push(k); });
     }

@@ -16,7 +16,7 @@ import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
-import { poseOf, climbLook, hasStair, stairOf } from '../game/watch';
+import { poseOf, climbLook, stairWall, stairOf } from '../game/watch';
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
@@ -1405,10 +1405,11 @@ export class Renderer {
         if (inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawPile(b, pile.x, pile.y) });
       }
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
-      if (b.progress >= 1 && hasStair(b)) {
+      if (b.progress >= 1 && stairWall(b)) {
         const st = stairOf(b).mid;
         // 壁が崩れ落ちている間、石段は、壁が立っている間は傷んだ姿、沈み始めたら瓦礫の姿にする（石段の沈む姿までは焼かない）。
-        const ruin = Math.min(1, shownRuin(this.lookOf(g, b).ruin));
+        //   急ごしらえで塞いだ壁の石段は、崩れたまま（上がれない）。
+        const ruin = b.plug ? 1 : Math.min(1, shownRuin(this.lookOf(g, b).ruin));
         list.push({ key: keyOf(st.x, st.y), draw: () => this.drawModel('wallstair', 0, st.x, st.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false) });
       }
     }

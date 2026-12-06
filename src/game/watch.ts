@@ -134,6 +134,12 @@ export interface Perch {
 
 /** 石段の付いた石壁か（輪の区画の一枚おき。門には付かない）。描く時にも使う。 */
 export function hasStair(b: Building): boolean {
+  // 急ごしらえで塞いだ石壁は、真ん中が崩れたままなので、石段から上がれない（§36）。
+  return stairWall(b) && !b.plug;
+}
+
+/** 石段の付く石壁か（塞いだ山で上がれなくても。描く時に崩れた石段を描くため）。 */
+export function stairWall(b: Building): boolean {
   return b.type === 'stonewall' && b.ring != null && b.ring % 2 === 0;
 }
 
