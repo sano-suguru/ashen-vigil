@@ -356,9 +356,11 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   const known = !!cause && told.some((t) => t.kind === kind && (kind === 'wall' || kind === 'gate'
     ? Math.hypot(t.x - x, t.y - y) < SAME_R || (!!t.place && t.place.includes('のそば') && t.place === placeNow())
     : t.bid === cause.id));
-  const spot = cause ? (!known ? { x, y, kind, place: placeNow(), again: told.length > 0 } : undefined)
-    : !cur ? { x, y, kind: 'in', place: '', again: false } : undefined;
-  if (cause) a.told = [...told, { x, y, kind, bid: cause.id, place }];
+  // 二つ目からの破れ目は「も」で言う（警鐘が止んでも、同じ夜に前の破れ目があれば）。
+  const again = told.length > 0 || g.watchNightBreach.has(s.id);
+  const spot = cause ? (!known ? { x, y, kind, place: placeNow(), again, ttl: PENDING_TTL } : undefined)
+    : !cur ? { x, y, kind: 'in', place: '', again: false, ttl: PENDING_TTL } : undefined;
+  if (cause) { a.told = [...told, { x, y, kind, bid: cause.id, place }]; g.watchNightBreach.add(s.id); }
   // 叫びを控えている間・叫べる人がいない間・前に控えた破れ目が残っている間は、並べて覚え、順に叫ぶ（update）。
   if (spot && (cur && (a.hush ?? 0) > 0 || !ringerOf(g, s) || !!a.pending?.length)) {
     // 叫びを控えている間か、叫べる人がいない間は、並べて覚え、間が空いてから順に叫ぶ（update）。
@@ -394,9 +396,11 @@ const ALARM_HUSH = 6;
 /** 同じ破れ目とみなす遠さ（隣り合う柵が続けて破れても、同じ所として叫び直さない）と、控えて覚えておく破れ目の数。 */
 const SAME_R = 70;
 const PENDING_MAX = 3;
+/** 控えた破れ目を叫ばずに捨てるまでの秒（叫べる人が長くいない間に、片付いた所を後から叫ばないように）。 */
+const PENDING_TTL = 20;
 
 /** 叫ぶ破れ目：位置・建物の種類・場所の言い方・二つ目からの破れ目か（「も」で言う）。どれも破られた時に決める。 */
-type Spot = { x: number; y: number; kind: string; place: string; again: boolean };
+type Spot = { x: number; y: number; kind: string; place: string; again: boolean; ttl: number };
 
 /** 警鐘を鳴らして叫ぶ人（鐘つき、いなければ見張り。獣の姿・獣の夜の後の眠り・匿われている・感染した人は叫ばない）。 */
 function ringerOf(g: Game, s: Settlement): Resident | undefined {
@@ -562,6 +566,8 @@ export function update(g: Game, dt: number): void {
     const p = insider(g, s);
     const a = g.watchAlarm.get(s.id);
     if (a && (a.hush ?? 0) > 0) a.hush! -= 0.5;
+    // 控えたまま長く叫べなかった破れ目は捨てる（もう片付いているかもしれない）。
+    if (a?.pending?.length) { for (const p of a.pending) p.ttl -= 0.5; a.pending = a.pending.filter((p) => p.ttl > 0); }
     // 叫びを控えている間に起きた破れ目を、間が空いてから一つずつ叫ぶ（言い方は破られた時に決めてある）。叫べる人がいなければ待つ。
     if (a && (a.hush ?? 0) <= 0 && a.pending?.length && ringerOf(g, s)) shout(g, s, a, a.pending.shift()!);
     if (p) {
@@ -585,6 +591,7 @@ export function onBroken(g: Game, b: Building): void {
 /** 夜明け：警鐘を止める。 */
 export function onDawn(g: Game): void {
   g.watchAlarm.clear();
+  g.watchNightBreach.clear();
   g.watchRoused.clear();
   g.watchSpent.clear();
   g.watchCry.clear();

@@ -540,6 +540,35 @@ describe('警鐘（§36）', () => {
     expect(ringer().sayText).toContain(`${owner.name}の家`);
   });
 
+  test('警鐘が止んでも、同じ夜の次の破れ目は「も」で叫び、叫べないまま時が経った破れ目は叫ばずに捨てる', () => {
+    const g = newGame();
+    const s = village(g);
+    const walls = g.bOf(s).filter((o) => isWall(o.type) && !isGate(o.type) && o.progress >= 1 && !o.broken);
+    const b1 = walls[0];
+    const b2 = [...walls].sort((p1, p2) => Math.hypot(p2.x - b1.x, p2.y - b1.y) - Math.hypot(p1.x - b1.x, p1.y - b1.y))[0];
+    jumpToDusk(g);
+    run(g, 1);
+    const ringer = () => g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15)!;
+    Watch.raise(g, s, b1.x, b1.y, b1);
+    expect(ringer().sayText).not.toMatch(/もやられた|も破られた|今度は/);
+    // 警鐘が止んだ後、同じ夜の次の破れ目。
+    g.watchAlarm.delete(s.id);
+    Watch.raise(g, s, b2.x, b2.y, b2);
+    expect(ringer().sayText).toMatch(/もやられた|も破られた|今度は/);
+    // 叫べる人がいないまま時が経てば、控えた破れ目は捨てる。
+    g.watchAlarm.delete(s.id);
+    const r = ringer();
+    const job = r.job;
+    const others = g.rOf(s).filter((o) => o !== r && (o.job === 'bellringer' || o.job === 'watchman'));
+    for (const o of [r, ...others]) o.hidden = true;
+    Watch.raise(g, s, b1.x, b1.y, b1);
+    expect(g.watchAlarm.get(s.id)!.pending!.length).toBe(1);
+    run(g, 25, { each: () => { const a = g.watchAlarm.get(s.id); if (a) a.quiet = 0; } });
+    expect(g.watchAlarm.get(s.id)?.pending?.length ?? 0).toBe(0);
+    for (const o of [r, ...others]) o.hidden = false;
+    expect(r.job).toBe(job);
+  });
+
   test('昼には警鐘は鳴らない', () => {
     const g = newGame();
     const s = village(g);
