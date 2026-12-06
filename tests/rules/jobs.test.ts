@@ -252,30 +252,30 @@ describe('務めの割り当て', () => {
     const watch = () => adults().filter((r) => r.job === 'watchman').length;
     const want = Math.floor(adults().length / 4);
     for (const r of adults()) if (r.job === 'watchman') r.job = 'gatherer';
-    Residents.assignJobs(g, s);
+    Residents.fillWatch(g, s);
     expect(watch()).toBe(want);
     // 採集人がいなければ、狩人から回す。最後の一人の狩人は残す。
     for (const r of adults()) if (r.job === 'watchman' || r.job === 'gatherer') r.job = 'hunter';
-    Residents.assignJobs(g, s);
+    Residents.fillWatch(g, s);
     expect(watch()).toBe(want);
     for (const r of adults()) if (r.job === 'watchman') r.job = 'farmer';
     const hunters = adults().filter((r) => r.job === 'hunter');
     for (const r of hunters.slice(1)) r.job = 'farmer';
-    Residents.assignJobs(g, s);
+    Residents.fillWatch(g, s);
     expect(watch()).toBe(0);
     expect(adults().filter((r) => r.job === 'hunter').length).toBe(1);
-    // 狩人の村（§17）では、得意な仕事の分の狩人を残す。狩人が 4 人なら、得意な仕事の分（大人 4 人に一人）を残した残りだけが見張りに回る。
+    // 狩人の村（§17）では、得意な仕事の分（大人 4 人に一人）の狩人を残す。それより一人多くいれば、その一人だけが見張りに回る。
     s.kind = 'hunter';
     const keep = Math.floor(adults().length / 4);
     let h = 0;
     for (const r of adults()) if (r.job === 'hunter' || r.job === 'farmer') r.job = h++ < keep + 1 ? 'hunter' : 'farmer';
-    Residents.assignJobs(g, s);
+    Residents.fillWatch(g, s);
     expect(watch()).toBe(1);
     expect(adults().filter((r) => r.job === 'hunter').length).toBe(keep);
     for (const r of adults()) if (r.job === 'watchman') r.job = 'gatherer';
     // 感染した人は見張りに回さない。
     for (const r of adults()) if (r.job === 'watchman' || r.job === 'gatherer') { r.job = 'gatherer'; r.infectedDay = g.clock.day; }
-    Residents.assignJobs(g, s);
+    Residents.fillWatch(g, s);
     expect(watch()).toBe(0);
   });
 });

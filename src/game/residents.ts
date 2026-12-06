@@ -2203,6 +2203,7 @@ export function onDawn(g: Game): void {
     marriages(g, s);
     births(g, s);
     assignJobs(g, s);
+    fillWatch(g, s);
   }
   regrowTrees(g);
 }
@@ -2338,9 +2339,22 @@ export function assignJobs(g: Game, s: Settlement): void {
       if (c) setJob(g, s, c, j);
     }
   }
-  // 見張りが欠けたら、採集人から回す。採集人がいなければ、残す狩人より後の狩人を回す（watchPool）。
-  //   世界は主人公がいなくても成り立つ：見張りが死んでも補われず、守り手のいない集落が一夜で落ちていた。
-  for (const c of watchPool(g, s, adults).slice(0, Math.max(0, watchWant(adults.length) - count('watchman')))) setJob(g, s, c, 'watchman');
+}
+
+/**
+ * 夜明け（と開拓者が出た後）：見張りが欠けたら、採集人から回す。採集人がいなければ、残す狩人より後の狩人を回す（watchPool）。
+ *   世界は主人公がいなくても成り立つ：見張りが死んでも補われず、守り手のいない集落が一夜で落ちていた。
+ *   昼や夜の途中には回さない（仕事の途中や籠もっている人を急に持ち場へ出さない）。
+ */
+export function fillWatch(g: Game, s: Settlement): void {
+  const adults = g.rOf(s).filter((r) => r.age >= 15);
+  const watch = adults.filter((r) => r.job === 'watchman' && watchable(g, r)).length;
+  for (const c of watchPool(g, s, adults).slice(0, Math.max(0, watchWant(adults.length) - watch))) setJob(g, s, c, 'watchman');
+}
+
+/** 見張りとして立てる人か：主人公・感染した人・外の小屋の人・匿われている人・獣の姿の人・獣の夜の後で眠っている人は立たない。 */
+function watchable(g: Game, r: Resident): boolean {
+  return r.id !== g.heroRid && r.infectedDay == null && r.exiled == null && !r.hidden && r.beast == null && r.slumberT == null;
 }
 
 /** 見張りを置きたい数（大人 4 人に一人・5 人から）。 */
@@ -2349,7 +2363,7 @@ export function watchWant(adults: number): number {
 }
 
 /**
- * 見張りに回せる人：採集人と、残す分より後の狩人（「戦う」の高い順。感染した人・外の小屋の人・匿われている人・獣の姿の人は回さない）。
+ * 見張りに回せる人：採集人と、残す分より後の狩人（「戦う」の高い順。立てない人は回さない）。
  * 狩人は、鴉を射て肉を獲る一人（狩人の村では得意な仕事の分。§17）を「狩る」の高い順に残す。採集の村でも採集人は残さない（守りを先にする）。
  */
 export function watchPool(g: Game, s: Settlement, adults: Resident[]): Resident[] {
@@ -2357,19 +2371,18 @@ export function watchPool(g: Game, s: Settlement, adults: Resident[]): Resident[
   const sp = KIND_JOB[s.kind];
   const byFight = (a: Resident, b: Resident) => skillOf(b, 'fight') - skillOf(a, 'fight');
   const rest = (j: Job, skill: SkillId, keep: number) => adults.filter((r) => r.job === j && r.id !== g.heroRid)
-    .sort((a, b) => skillOf(b, skill) - skillOf(a, skill)).slice(keep)
-    .filter((r) => r.infectedDay == null && r.exiled == null && !r.hidden && r.beast == null);
+    .sort((a, b) => skillOf(b, skill) - skillOf(a, skill)).slice(keep).filter((r) => watchable(g, r));
   const gatherers = rest('gatherer', 'gather', 0);
   const hunters = rest('hunter', 'hunt', sp === 'hunter' && n >= 3 ? Math.max(1, Math.floor(n / 4)) : 1);
   return [...gatherers.sort(byFight), ...hunters.sort(byFight)];
 }
 
 /**
- * 大人 adults の集落で、夜明けの assignJobs の後にいるはずの見張りの数（主人公を除く）。
+ * 大人 adults の集落で、assignJobs と fillWatch の後にいる、立てる見張りの数（主人公を除く）。
  * 欠けた司祭・大工・鍛冶屋が先に同じ人たちから補われる分は引く。
  */
 export function watchAfterDawn(g: Game, s: Settlement, adults: Resident[]): number {
-  const watch = adults.filter((r) => r.job === 'watchman' && r.id !== g.heroRid).length;
+  const watch = adults.filter((r) => r.job === 'watchman' && watchable(g, r)).length;
   const needed = (smithy(g, s) ? ['priest', 'carpenter', 'blacksmith'] : ['priest', 'carpenter']).filter((j) => !adults.some((r) => r.job === j)).length;
   return watch + Math.min(Math.max(0, watchWant(adults.length) - watch), Math.max(0, watchPool(g, s, adults).length - needed));
 }

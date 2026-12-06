@@ -374,6 +374,9 @@ function maybePioneer(g: Game, s: Settlement): void {
     g.note(sp, `連れ合いの${r.name}と共に、開拓者として${s.name}を発った。`);
     startTrip(g, sp, 'pioneer', undefined, spot.x, spot.y, { siteId: spot.siteId });
   }
+  // 出ていった人の務めを、その夜のうちに埋める（守り手の数え方は、補われた後の見張りで数えている）。
+  Residents.assignJobs(g, s);
+  Residents.fillWatch(g, s);
 }
 
 /** 開拓者が出た後にも保てる守り手（騎士と見張り）の数がこれより少なければ、開拓者は出ない。 */
