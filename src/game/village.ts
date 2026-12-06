@@ -909,6 +909,7 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
   if (b.broken || b.maxHp >= 9000 || b.progress < 1) return false;
   b.hp = Math.max(0, b.hp - amt);
   if (b.hp <= 0) {
+    const plugged = !!b.plug;
     b.broken = true;
     b.plug = undefined;
     g.navDirty = true;
@@ -922,7 +923,7 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
     if (!isWall(b.type)) scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     g.shake = Math.max(g.shake, 0.4);
     // 夜に破られたら、警鐘を鳴らす（設計書 §36）。
-    Watch.onBroken(g, b);
+    Watch.onBroken(g, b, plugged);
     return true;
   }
   // 夜に外から叩かれている柵へ、夜番と見張りが寄る（設計書 §36）。

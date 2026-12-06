@@ -2043,7 +2043,7 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.4);
   const t = (g.watchPlug.get(b.id) ?? 0) + dt * (r.job === 'carpenter' ? 1.5 : 1);
   // 破れ目の中に誰か（住民・騎士・主人公・敵）が立っていれば、出るまで待ってから塞ぐ（壁の中に閉じ込めない）。
-  if (t < PLUG_WORK || inGap(g, s, b, r)) { g.watchPlug.set(b.id, Math.min(t, PLUG_WORK)); return true; }
+  if (t < PLUG_WORK || inGap(g, b, r)) { g.watchPlug.set(b.id, Math.min(t, PLUG_WORK)); return true; }
   g.watchPlug.delete(b.id);
   s.stock.wood -= PLUG_WOOD;
   b.broken = false;
@@ -2061,25 +2061,31 @@ function skipPlug(g: Game, r: Resident, b: Building): void {
   g.watchPlugSkip.set(r.id, sk);
 }
 
-/** 壁の一枚の上（輪に沿った長さ・厚み）か、その石段の上（塞ぐと石段も通れなくなる）に立っているか。 */
-function onWall(s: Settlement, b: Building, x: number, y: number): boolean {
-  const nx = b.x - s.x, ny = b.y - s.y, l = Math.hypot(nx, ny) || 1;
+/** 壁の一枚の上（壁の向きに沿った長さ・厚み）か、その石段の上（塞ぐと石段も通れなくなる）に立っているか。 */
+function onWall(b: Building, x: number, y: number): boolean {
+  const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
   const box = (cx: number, cy: number, hw: number, hd: number) => {
     const dx = x - cx, dy = y - cy;
-    return Math.abs((dx * -ny + dy * nx) / l) < hw && Math.abs((dx * nx + dy * ny) / l) < hd;
+    return Math.abs(dx * ca + dy * sa) < hw && Math.abs(-dx * sa + dy * ca) < hd;
   };
-  if (box(b.x, b.y, b.w / 2 + 4, b.d / 2 + 6)) return true;
-  if (!Watch.stairWall(b)) return false;
-  const st = Watch.stairOf(b).mid;
+  if (box(b.x, b.y, b.w / 2 + 6, b.d / 2 + 6)) return true;
+  // 毎コマ人ごとに呼ぶので、読み込んだ関数を手元に写してから使う（CLAUDE.md。読み込みが巡るので、初めて呼ぶ時に写す）。
+  stairWall_ ??= Watch.stairWall; stairOf_ ??= Watch.stairOf;
+  if (!stairWall_(b)) return false;
+  const st = stairOf_(b).mid;
   return box(st.x, st.y, 24, 10);
 }
+let stairWall_: typeof Watch.stairWall | undefined, stairOf_: typeof Watch.stairOf | undefined;
 
 /** 破れ目の中に、塞ぐ本人のほかの誰か（住民・騎士・主人公・地を歩く敵）が立っているか。死霊（壁を抜ける）・吊られた屍・舞う鴉は数えない。 */
-function inGap(g: Game, s: Settlement, b: Building, self: Resident): boolean {
-  if (!g.body.dead && g.body.inside == null && onWall(s, b, g.body.x, g.body.y)) return true;
-  for (const o of g.residents) if (o !== self && o.alive && o.inside == null && onWall(s, b, o.x, o.y)) return true;
-  for (const n of g.npcs) if (!n.dead && !n.gone && onWall(s, b, n.x, n.y)) return true;
-  for (const u of g.undead) if (u.deadT <= 0 && !u.hang && u.kind !== 'wraith' && (u.fly ?? 0) <= 10 && onWall(s, b, u.x, u.y)) return true;
+function inGap(g: Game, b: Building, self: Resident): boolean {
+  if (!g.body.dead && g.body.inside == null && onWall(b, g.body.x, g.body.y)) return true;
+  for (const o of g.residents) if (o !== self && o.alive && o.inside == null && onWall(b, o.x, o.y)) return true;
+  for (const n of g.npcs) if (!n.dead && !n.gone && onWall(b, n.x, n.y)) return true;
+  for (const u of g.undead) if (u.deadT <= 0 && !u.hang && u.kind !== 'wraith' && (u.fly ?? 0) <= 10 && onWall(b, u.x, u.y)) return true;
+  // 破れ目で倒れた人の亡骸と、獣も（壁の中に閉じ込めると、運び出せず弔えない）。
+  for (const c of g.corpses) if (c.carrier == null && onWall(b, c.x, c.y)) return true;
+  for (const a of g.animals) if (a.hp > 0 && onWall(b, a.x, a.y)) return true;
   return false;
 }
 
@@ -2087,9 +2093,11 @@ function inGap(g: Game, s: Settlement, b: Building, self: Resident): boolean {
 function plugSpot(g: Game, s: Settlement, b: Building): { x: number; y: number } | null {
   const ox = b.x - s.x, oy = b.y - s.y, l = Math.hypot(ox, oy) || 1;
   for (const d of [16, 24, 34]) {
-    const p = standPoint(g, b.x - (ox / l) * d, b.y - (oy / l) * d);
+    const qx = b.x - (ox / l) * d, qy = b.y - (oy / l) * d;
+    if (standCell(g.world, qx, qy) < 0) continue; // 家などで立てる升目がない
+    const p = standPoint(g, qx, qy);
     // 輪を広げている間の外の輪の壁なら、その輪の内（ringR は今の輪）。
-    if (Math.hypot(p.x - s.x, p.y - s.y) < ringR(s, wallLv(b, s)) - 8 && !onWall(s, b, p.x, p.y)) return p;
+    if (Math.hypot(p.x - s.x, p.y - s.y) < ringR(s, wallLv(b, s)) - 8 && !onWall(b, p.x, p.y)) return p;
   }
   return null;
 }
