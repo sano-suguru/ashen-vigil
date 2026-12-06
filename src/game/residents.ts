@@ -1725,12 +1725,17 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   return true;
 }
 
+/** 地面での場所：高い所の上に立つ者は登り口（警鐘に応えるか・どこへ駆けつけるかは地面で測る）。 */
+function footOf(g: Game, r: Resident): { x: number; y: number } {
+  return g.watchPerch.get(r.id)?.at ?? r;
+}
+
 /**
  * 夜の守り手の立つ所：警鐘も叫びもなく、外から叩かれている柵があれば、その内側（届く高い所が近ければその登り口）。
  * なければ持ち場（base）。柵越しには打てないので、破られたらすぐ迎え撃てるよう寄っておく（§36）。
  */
 function guardPost(g: Game, home: Settlement, r: Resident, base: { x: number; y: number }): { x: number; y: number } {
-  if (!g.watchStruck.has(home.id) || Watch.callOf(g, home, r.x, r.y, base)) return base;
+  if (!g.watchStruck.has(home.id) || Watch.callOf(g, home, footOf(g, r).x, footOf(g, r).y, base)) return base;
   // 持ち場のそばに敵がいる間は、遠くの叩かれている柵へは行かない（見張りは門を空けない。門が叩かれても、叩かれている柵には数えないため）。
   const near = Watch.foeNear(g, base.x, base.y);
   if (near && r.job === 'watchman') return base;
@@ -1751,7 +1756,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     return p ? shoot(g, r, dt, home, p, dmg) : false;
   }
   // 叫びに応えるかは、もとの持ち場（base）のそばの敵で決める（叩かれている柵へ寄っていても）。
-  const alarm = Watch.callOf(g, home, r.x, r.y, base);
+  const alarm = Watch.callOf(g, home, footOf(g, r).x, footOf(g, r).y, base);
   const at = alarm ?? post;
   let foe = null as Game['undead'][number] | null, fd = 1e9;
   for (const u of g.undead) {
@@ -1910,7 +1915,7 @@ function backOff(g: Game, r: Resident, foe: { x: number; y: number }, dt: number
  * 高い所にいる者は、警鐘の破れ目が射て届く所なら降りずに射続け、届かなければ降りて駆けつける。
  */
 function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }, base = post): void {
-  const alarm = Watch.callOf(g, home, r.x, r.y, base);
+  const alarm = Watch.callOf(g, home, footOf(g, r).x, footOf(g, r).y, base);
   const e = g.watchPerch.get(r.id);
   // 矢も石も尽きたら、上にいても打つ手がないので、降りて地面で守る（§36）。
   const armed = Watch.armed(home);

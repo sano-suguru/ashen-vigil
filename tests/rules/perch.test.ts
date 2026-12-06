@@ -8,6 +8,7 @@ import * as Watch from '../../src/game/watch';
 import { BOW_DRAW } from '../../src/game/motion';
 import { lightAt } from '../../src/game/light';
 import { die } from '../../src/game/residents';
+import * as Hero from '../../src/game/hero';
 import { addAdults, fencedOf, jumpToDusk, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
 
 /** 主人公のそばの柵の村（夜の襲撃は止める）と、その見張り台。主人公は梯子の下に立つ。 */
@@ -160,6 +161,36 @@ describe('主人公が登る（§36）', () => {
     const c = g.corpses.find((o) => o.rid === r.id);
     expect(c, '亡骸がある').toBeTruthy();
     expect(Math.hypot(c!.x - rp.foot.x, c!.y - rp.foot.y)).toBeLessThan(0.01);
+  });
+
+  test('上から射て倒した屍者は、主人公の倒した数に入る', () => {
+    const g = newGame();
+    const { s } = atTowerFoot(g);
+    toDay(g);
+    const p = climbUp(g);
+    s.arrows = 10;
+    const at = outward(s, p, 60);
+    const u = dummy(g, at);
+    u.hp = 1;
+    const hr = Hero.heroOf(g)!;
+    expect(hr, '主人公は住民でもある').toBeTruthy();
+    const before = Hero.marked(hr, 'kills');
+    run(g, BOW_DRAW + 0.2, { input: () => aimAt(at.x, at.y, true), each: () => { u.x = at.x; u.y = at.y; } });
+    run(g, 1, { input: () => aimAt(at.x, at.y, false), each: () => { u.x = at.x; u.y = at.y; } });
+    expect(u.deadT).toBeGreaterThan(0);
+    expect(Hero.marked(hr, 'kills')).toBe(before + 1);
+  });
+
+  test('上に立つ見張りに主人公が移れば、体は登り口に下りる', () => {
+    const g = newGame();
+    const { s, tower } = atTowerFoot(g);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.id !== g.heroRid)!;
+    const rp = Watch.perchAt(g, s, tower.doorX, tower.doorY)!;
+    g.watchPerch.set(r.id, { at: { x: rp.foot.x, y: rp.foot.y }, perch: rp, h: 1, up: true });
+    Watch.climb(g, s, r, rp.foot, 0.01);
+    Hero.possess(g, r);
+    expect(g.watchPerch.has(r.id)).toBe(false);
+    expect(Math.hypot(g.body.x - rp.foot.x, g.body.y - rp.foot.y)).toBeLessThan(0.01);
   });
 
   test('登っている途中に打たれても、体は登り口から押し出されない', () => {

@@ -360,7 +360,7 @@ function aloftItems(m: Model, g: Rig, waist: number, bl: number): void {
   m.cap(Part.Extra, add(hilt, [0, 0, 1.2]), hilt, 0.5, IRON);
   m.cap(Part.Extra, hilt, add(hilt, scale(dn, bl * 0.8)), 0.65, LEATHER);
   if (g.item === 'stone' && g.stone) {
-    m.ell(Part.ItemR, g.stone, 1.9, 1.7, 1.5, (x, y, z) => (hsh(x, y, z, 7) < 0.3 ? STONE : STONE));
+    m.ell(Part.ItemR, g.stone, 1.9, 1.7, 1.5, STONE);
     return;
   }
   if (g.item !== 'bow') return;

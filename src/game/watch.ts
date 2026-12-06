@@ -810,8 +810,10 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
   let best: { sid: number; perch: Perch } | null = null, bd = HERO_CLIMB_R;
   for (const s of g.settlements) {
     if (Math.abs(s.x - x) > 700 || Math.abs(s.y - y) > 700) continue;
-    const feet: { x: number; y: number }[] = towers(g, s).map((b) => towerSpot(g, b));
-    for (const b of g.bOf(s)) if (hasStair(b) && isStanding(b)) { const f = stairOf(b).foot; feet.push(standAt(g, f.x, f.y)); }
+    // 毎コマ（F の札を出すか）呼ぶので、遠い建物は登り口を求める前に外す。
+    const near = (b: Building) => { const m = 40 + b.w / 2; return Math.abs(b.x - x) < m && Math.abs(b.y - y) < m; };
+    const feet: { x: number; y: number }[] = towers(g, s).filter(near).map((b) => towerSpot(g, b));
+    for (const b of g.bOf(s)) if (hasStair(b) && near(b) && isStanding(b)) { const f = stairOf(b).foot; feet.push(standAt(g, f.x, f.y)); }
     for (const f of feet) {
       const d = dist(f.x, f.y, x, y);
       if (d >= bd) continue;
