@@ -76,7 +76,8 @@ export function findTarget(g: Game): Target | null {
   // 登り口のそばの亡骸・落とし物・人・門は、登るより先（そこで拾えない・話せない・開けられないことのないように）。ほかは登るのが先。
   if (g.heroPerch) return g.heroPerch.up === false ? null : { kind: 'perch', up: false, x: k.x, y: k.y }; // 降りている間は何もしない
   const t = findTargetInner(g);
-  const first = !!t && (t.kind === 'corpse' || t.kind === 'remains' || t.kind === 'drop' || t.kind === 'resident' || t.kind === 'npc' || t.kind === 'gate');
+  // 持ち場に立つ見張り・夜番は、登り口のそばにいても登るのが先（話すより、一緒に上がって守る）。
+  const first = !!t && (t.kind === 'corpse' || t.kind === 'remains' || t.kind === 'drop' || (t.kind === 'resident' && !Watch.onWatch(g, t.r)) || t.kind === 'npc' || t.kind === 'gate');
   if (k.corpse == null && !first) {
     const c = Watch.heroClimbAt(g, k.x, k.y);
     if (c) return { kind: 'perch', up: true, x: c.perch.foot.x, y: c.perch.foot.y };
@@ -171,7 +172,8 @@ function findTargetInner(g: Game): Target | null {
     if (d < bd) { bd = d; best = { kind: 'npc', n }; }
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - k.x) > 40) continue;
+    // 高い所に上がっている（登り降りの途中も）者とは、地面からは話せない。
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || Math.abs(r.x - k.x) > 40 || g.watchPerch.has(r.id)) continue;
     // 門の外で待つ流れ者は、少し遠くからでも話せる。
     const reach = r.trip?.waitAt != null ? 34 : 26;
     const d = dist(k.x, k.y, r.x, r.y);

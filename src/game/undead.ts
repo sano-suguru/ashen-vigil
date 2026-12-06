@@ -10,7 +10,7 @@ const N_FREE = N_FREE_, N_WALL = N_WALL_, N_GATE = N_GATE_;
 import { cellCenter, wallBetween as wallBetween_ } from '../world/nav';
 /** 毎コマ一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
-const perchOf = perchOf_;
+const perchOf = perchOf_, heroTorchLit = heroTorchLit_;
 import { passableNow as passableNow_ } from './gate';
 import { isStanding, isWall, isGate as isGate_, BUILD_DEFS, bodyDist } from './buildings';
 // 屍者が歩くたびに壁を確かめる blockingWall で使うので、手元に写す（CLAUDE.md：重い繰り返しで読み込んだ値を直接使わない）。
@@ -30,7 +30,7 @@ function away(k: Body): boolean {
   return k.dead || k.inside != null;
 }
 import { hurtResident, evacuate } from './residents';
-import { perchOf as perchOf_ } from './watch';
+import { perchOf as perchOf_, heroTorchLit as heroTorchLit_ } from './watch';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
 import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
@@ -1262,7 +1262,7 @@ function dogBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
   if (!t) return false; // 的がなければ、ふつうに集落へ向かう
   // 火を怖がる：灯りの中に入らず、松明を持った主人公には近づかない。
   const k = g.body;
-  const torch = !gone(k) && k.offhand === 'torch' && dist(u.x, u.y, k.x, k.y) < PACK.torchKeep;
+  const torch = !gone(k) && heroTorchLit(g) && dist(u.x, u.y, k.x, k.y) < PACK.torchKeep;
   if (lightAt(g, u.x, u.y) > PACK.light || torch) {
     const fx = torch ? k.x : t.x, fy = torch ? k.y : t.y;
     const dx = u.x - fx, dy = u.y - fy, l = Math.hypot(dx, dy) || 1;

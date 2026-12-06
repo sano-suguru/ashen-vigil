@@ -838,6 +838,19 @@ export function heroPerchOf(g: Game): Perch | null {
   return e && e.h >= 1 && !g.body.dead && g.body.inside == null ? e.perch : null;
 }
 
+/**
+ * 主人公の松明が灯っているか（灯り・屍犬の火への怖れが使う。絵と同じ）。梯子と上では弓か石を持つので灯らない。
+ * 石段を歩いて上がる間は、騎士は松明を持ったまま、騎士でない主人公は住民の歩く姿（松明を持たない）。
+ */
+export function heroTorchLit(g: Game): boolean {
+  const k = g.body;
+  if (k.offhand !== 'torch') return false;
+  if (!g.heroPerch) return true;
+  if (heroPerchOf(g) || heroLook(g)?.ladder != null) return false;
+  const hr = g.heroRid != null ? g.resident(g.heroRid) : undefined;
+  return !hr || hr.job === 'knight';
+}
+
 /** 主人公の描く所（地面にいれば null）。 */
 export function heroPose(g: Game): Pt | null {
   const e = g.heroPerch;
