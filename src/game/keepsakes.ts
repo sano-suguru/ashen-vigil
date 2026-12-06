@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Building, Resident, Settlement } from './types';
 import { chapelOf, inRing } from './settlement';
 import { isKnight } from './oath';
-import { tallyOf } from './tally';
+import { tally, tallyOf } from './tally';
 import { dist } from '../core/math';
 import { dayLen } from './time';
 import { hordeDay, HORDE_WARN } from './horde';
@@ -15,7 +15,7 @@ export const SWORD_MAX = 3;
 /** 灯の数の上限。 */
 export const LAMP_MAX = 4;
 /** 祈りの帯の段（鐘で越えた夜の数で、1・3・6 夜から一段ずつ増える）。 */
-const RIBBON_AT = [1, 3, 6];
+export const RIBBON_AT = [1, 3, 6];
 
 /**
  * 守って倒れた騎士を覚える：夜に、自分の集落の柵のそば（輪から 150 以内）で倒れた騎士。
@@ -66,10 +66,11 @@ export function bellNight(g: Game, s: Settlement): void {
   }
 }
 
-/** 近くの祭壇が鎮まって、灯の数が増えた（上限まで）：増えた日を覚える。 */
-export function lampLit(g: Game, s: Settlement | undefined): void {
-  if (!s || s.fallen || tallyOf(s, 'cleansed') > LAMP_MAX) return;
-  (s.lampDays ??= []).push(g.clock.day);
+/** 近くの祭壇が鎮まった：数えて、灯の数が増えたなら（上限まで）増えた日を覚える。 */
+export function cleansedNear(g: Game, s: Settlement | undefined): void {
+  if (!s || s.fallen) return;
+  tally(s, 'cleansed');
+  if (tallyOf(s, 'cleansed') <= LAMP_MAX) (s.lampDays ??= []).push(g.clock.day);
 }
 
 /** 日 day より後に増えた数（day を渡さなければ 0）。これまでの早送りで、その年の姿に戻すために引く。 */

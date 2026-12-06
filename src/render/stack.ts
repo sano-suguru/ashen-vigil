@@ -83,9 +83,15 @@ export function getBaked(name: ModelName, variant: number, angle: number, ruin =
   return b;
 }
 
-/** 傷みを、焼いて持つ段に丸める：0〜3 は傷みの段、4 は瓦礫、5〜7 は崩れ落ちる途中の段。 */
+/**
+ * 傷みを、焼いて持つ段に丸める：0〜3 は傷みの段、4 は瓦礫、5〜7 は崩れ落ちる途中の段。
+ * 崩れ落ちる途中は、初めの四半分は傷みのいちばん深い段のまま立っていて、そこから段ごとに沈み、最後に瓦礫になる（高さが等しく刻まれる）。
+ */
 function ruinCode(ruin: number): number {
-  if (ruin > 1) return 4 + Math.min(3, Math.max(1, Math.ceil((ruin - 1) * 4 - 1e-6)));
+  if (ruin > 1) {
+    const step = Math.floor((ruin - 1) * 4);
+    return step <= 0 ? 3 : 4 + Math.min(3, step);
+  }
   return ruin >= 0.95 ? 4 : Math.min(3, Math.floor(ruin * 4));
 }
 /** 段から、焼く時の傷みの値へ。 */
@@ -772,9 +778,9 @@ function presence(m: VoxelModel, ruin: number, topZ: number, keepH: number): (x:
       if (rubble) {
         if (hash3(x, y, z * 7 + 3) < 0.3) return 0;
       } else if (falling) {
-        // 傷みの段の崩れに加えて、沈むほど欠ける（瓦礫になりかけ）。
+        // 傷みの段の崩れに加えて、沈むほど欠ける。欠ける所は瓦礫と同じ（画面の層で決める）ので、最後に瓦礫になっても穴が入れ替わらない。
         const n = noise3(x / 6, y / 6, zs / 5, 11);
-        if (n < 0.75 * (0.15 + 0.75 * hz * hz) - 0.05 || hash3(x, y, zs * 7 + 3) < 0.35 * (ruin - 1)) return 0;
+        if (n < 0.75 * (0.15 + 0.75 * hz * hz) - 0.05 || hash3(x, y, z * 7 + 3) < 0.3 * (ruin - 1) / 0.75) return 0;
       } else {
         // 崩れは塊で起きる。上ほど崩れやすい。
         const n = noise3(x / 6, y / 6, z / 5, 11);

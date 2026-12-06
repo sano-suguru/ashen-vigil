@@ -190,6 +190,7 @@ describe('頂を決める記録（§32）', () => {
     const near = g.settlements.filter((s) => !s.fallen).sort((a, b) => Math.hypot(a.x - site.x, a.y - site.y) - Math.hypot(b.x - site.x, b.y - site.y))[0];
     Miasma.finishPurify(g, site);
     expect(tallyOf(near, 'cleansed')).toBe(1);
+    expect(near.lampDays).toEqual([g.clock.day]); // 灯が増えた日（これまでの早送りで、その日から描く）
   });
 
   test('記録は保存しても残る', async () => {

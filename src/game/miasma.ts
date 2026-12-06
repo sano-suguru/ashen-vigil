@@ -18,7 +18,6 @@ import { reveal } from './lore';
 import * as Hero from './hero';
 import { skill } from './skills';
 import { JOB_NAMES } from './lines';
-import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
 
 export const MIASMA_MAX = 100;
@@ -162,9 +161,7 @@ export function finishPurify(g: Game, s: Site): void {
   if (!st.everPurified) {
     st.everPurified = true;
     // 鎮まった祭壇は一つにつき一度だけ数える（穢れて鎮まり直しても、灯は増えない。§32）。
-    const near = nearestLiving(g, s);
-    tally(near, 'cleansed');
-    Keepsakes.lampLit(g, near);
+    Keepsakes.cleansedNear(g, nearestLiving(g, s));
     st.wood = s.kind === 'ruin' ? 60 : 20;
     st.stone = s.kind === 'ruin' ? 80 : 40;
   }

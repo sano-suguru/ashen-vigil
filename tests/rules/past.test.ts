@@ -7,7 +7,6 @@ import * as Residents from '../../src/game/residents';
 import * as Hero from '../../src/game/hero';
 import * as Funeral from '../../src/game/funeral';
 import * as Keepsakes from '../../src/game/keepsakes';
-import { tally } from '../../src/game/tally';
 import { isWall } from '../../src/game/buildings';
 import { AGE_DAYS, darkness, dayLen, nightLen } from '../../src/game/time';
 import { passersby } from '../../src/render/passersby';
@@ -159,22 +158,19 @@ describe('昔の集落の姿（これまでの早送り）', () => {
     const g = newGame();
     const s = g.home;
     s.tally.cleansed = 0; // 灯が上限に届いていない所から
-    const lamps0 = Keepsakes.lampCount(s), ribbons0 = Keepsakes.ribbonLevel(s);
+    const lamps0 = Keepsakes.lampCount(s);
     g.clock.day = 2 * YEAR;
-    tally(s, 'cleansed');
-    Keepsakes.lampLit(g, s);
+    Keepsakes.cleansedNear(g, s);
+    // 帯が一段増える一夜前にして、鐘で越えた夜を一つ足す。
+    const next = Keepsakes.RIBBON_AT.find((n) => n > s.bellNights) ?? Keepsakes.RIBBON_AT[0];
+    s.bellNights = next - 1;
+    s.ribbonDays = [];
     s.duskBellDay = g.clock.day - 1;
-    // 帯が一段増えるところまで、鐘で越えた夜を進める。
-    const before = Keepsakes.ribbonLevel(s);
-    while (Keepsakes.ribbonLevel(s) === before && before < 3) { s.duskBellDay = g.clock.day - 1; Keepsakes.bellNight(g, s); }
-    s.bellNights--;
-    s.ribbonDays?.pop();
     Keepsakes.bellNight(g, s);
     expect(Keepsakes.lampCount(s)).toBe(lamps0 + 1);
     expect(Keepsakes.lampCount(s, 2 * YEAR - 1)).toBe(lamps0);
     expect(Keepsakes.ribbonLevel(s, 2 * YEAR - 1)).toBe(Keepsakes.ribbonLevel(s) - 1);
     expect(Keepsakes.chapelLook(s, 2 * YEAR)).toBe(Keepsakes.chapelLook(s));
-    expect(ribbons0).toBeLessThanOrEqual(Keepsakes.ribbonLevel(s));
     // 鍛冶場の段と継ぎはぎ。
     g.clock.day = 3 * YEAR;
     const sm = g.addBuilding(s, 'smithy', s.x + 300, s.y - 300, 0, true);
