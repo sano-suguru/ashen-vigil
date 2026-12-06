@@ -493,12 +493,14 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   e.stone = !bow;
   if (!bow && !stone) { e.draw = 0; e.aim = null; return true; }
   if (e.draw <= 0) {
-    if ((inp.draw || inp.attack) && e.loose === 0 && k.stamina >= 10) { e.draw = 0.001; e.aim = null; }
+    if ((inp.draw || inp.attack) && e.loose === 0 && k.stamina >= 10) { e.draw = 0.001; e.aim = null; e.tx = e.ty = undefined; }
     return true;
   }
   e.draw += dt;
   const t = aimTarget(g, inp.aimX, inp.aimY);
   e.aim = t ? t.id : null;
+  const at = landing(g, inp, t, bow);
+  e.tx = at.x; e.ty = at.y;
   if (inp.draw) return true;
   // 離した：引き切っていれば放つ。引き切る前なら射ない。
   const ready = e.draw >= (bow ? BOW_DRAW : DROP_WIND);
@@ -508,14 +510,19 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   return true;
 }
 
+/** 矢・石の落ちる所：狙う敵がいればその足元、いなければマウスの指す地面の点（届く広さまでに縮める）。 */
+function landing(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): { x: number; y: number } {
+  const p = g.heroPerch!.perch, reach = bow ? p.reach : Watch.DROP_REACH;
+  const x = t ? t.x : inp.aimX, y = t ? t.y : inp.aimY;
+  const d = dist(p.x, p.y, x, y);
+  return d > reach ? { x: p.x + ((x - p.x) / d) * reach, y: p.y + ((y - p.y) / d) * reach } : { x, y };
+}
+
 /** 放つ（落とす）。 */
 function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
   const k = g.body, e = g.heroPerch!, p = e.perch, s = g.settlement(e.sid)!;
-  const reach = bow ? p.reach : Watch.DROP_REACH;
-  let tx = t ? t.x : inp.aimX, ty = t ? t.y : inp.aimY;
-  const d0 = dist(p.x, p.y, tx, ty);
-  if (d0 > reach) { tx = p.x + ((tx - p.x) / d0) * reach; ty = p.y + ((ty - p.y) / d0) * reach; }
-  const d = Math.min(d0, reach);
+  const { x: tx, y: ty } = landing(g, inp, t, bow);
+  const d = dist(p.x, p.y, tx, ty);
   k.stamina -= BODY.attackCost;
   k.staminaDelay = 0.8;
   e.loose = 0.001;
