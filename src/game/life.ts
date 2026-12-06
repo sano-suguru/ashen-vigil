@@ -325,9 +325,10 @@ export function onDawn(g: Game): void {
   updateSeen(g);
 }
 
-function canLeave(g: Game, s: Settlement, r: Resident): boolean {
+/** r が集落を出てよいか。leaving は一緒に出ていく人（欠かせない役目の残りを数える時に除く）。 */
+function canLeave(g: Game, s: Settlement, r: Resident, leaving: Resident[] = []): boolean {
   if (r.age < 15 || r.greyDay != null || r.trip || r.inside != null && g.night || r.id === g.heroRid) return false;
-  const adults = g.rOf(s).filter((o) => o.age >= 15);
+  const adults = g.rOf(s).filter((o) => o.age >= 15 && !leaving.includes(o));
   // 欠かせない役目の最後の一人は残る。
   for (const j of ['priest', 'carpenter'] as const) if (r.job === j && adults.filter((o) => o.job === j).length <= 1) return false;
   return true;
@@ -346,24 +347,29 @@ function maybePioneer(g: Game, s: Settlement): void {
   const spot = pickFoundingSpot(g, s);
   if (!spot) return;
   const pool = g.rOf(s).filter((r) => canLeave(g, s, r)).sort((a, b) => (a.job === 'watchman' ? 1 : 0) - (b.job === 'watchman' ? 1 : 0) || a.age - b.age);
-  const n = Math.min(pool.length, pop >= 12 ? 3 : 2);
+  // 一人ずつ足す（同じ欠かせない役目の二人が、そろって出ていかないように）。
+  const group: Resident[] = [];
+  for (const r of pool) if (group.length < (pop >= 12 ? 3 : 2) && canLeave(g, s, r, group)) group.push(r);
+  const n = group.length;
   if (n < 2) return;
-  const group = pool.slice(0, n);
   for (const r of group) {
     g.note(r, `開拓者として${s.name}を発った。`);
     startTrip(g, r, 'pioneer', undefined, spot.x, spot.y, { siteId: spot.siteId });
   }
-  s.stock.food -= n * 4;
   g.nextFoundDay = day + 2 * living;
   const where = spot.siteId != null ? `浄化された${g.world.sites[spot.siteId].name}へ` : '新しい土地を求めて';
   g.report(s, `${group.map((r) => r.name).join('と')}が、開拓者として${s.name}を発った。${where}向かう。`, 'info', true);
+  const spouses: Resident[] = [];
   for (const r of group) if (r.spouseId != null) {
     const sp = g.resident(r.spouseId);
-    if (sp && sp.alive && !sp.trip && sp.sid === s.id && sp.age >= 15 && !group.includes(sp) && canLeave(g, s, sp)) {
+    if (sp && sp.alive && !sp.trip && sp.sid === s.id && sp.age >= 15 && !group.includes(sp) && canLeave(g, s, sp, [...group, ...spouses])) {
+      spouses.push(sp);
       g.note(sp, `連れ合いの${r.name}と共に、開拓者として${s.name}を発った。`);
       startTrip(g, sp, 'pioneer', undefined, spot.x, spot.y, { siteId: spot.siteId });
     }
   }
+  // 連れ合いの分も、旅の食料を持たせる。
+  s.stock.food -= (n + spouses.length) * 4;
 }
 
 /** 人の多い集落から少ない集落へ、住民が歩いて移り住む。 */
