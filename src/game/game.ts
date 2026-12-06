@@ -335,7 +335,7 @@ export class Game {
    * 警鐘（集落ごと。保存しない。watch.ts）：駆けつける所・敵がいなくなってからの秒・叫び直すまでの秒・
    * この警鐘で覚えた破れ目の位置（同じ所の叫び直しを見分ける）・叫びを控えている間に起きた破れ目（言い方は破られた時に決める）。
    */
-  watchAlarm = new Map<number, { x: number; y: number; quiet: number; hush?: number; told?: { x: number; y: number }[]; pending?: { x: number; y: number; kind: string; place: string }[] }>();
+  watchAlarm = new Map<number, { x: number; y: number; quiet: number; hush?: number; told?: { x: number; y: number; wall: boolean }[]; pending?: { x: number; y: number; kind: string; place: string; again: boolean }[] }>();
   /** 昼に鴉を射ている狩人と、弓を手にしている時刻の終わり（保存しない。residents.ts の shootCrows）。 */
   crowShot = new Map<number, number>();
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */

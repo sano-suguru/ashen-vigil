@@ -522,6 +522,24 @@ describe('警鐘（§36）', () => {
     expect(ringer().sayText).toBeNull();
   });
 
+  test('柵が破られたすぐ内側の家が破られたら、柵とは別の所として叫ぶ', () => {
+    const g = newGame();
+    const s = village(g);
+    const b = fenceOf(g, s);
+    const near = side(s, b, -50);
+    const house = g.addBuilding(s, 'house', near.x, near.y, 0, true);
+    const owner = g.makeResident(s.id, 'f', 30, 'farmer', 'founder', house.doorX, house.doorY);
+    owner.homeId = house.id;
+    g.residentsChanged();
+    jumpToDusk(g);
+    run(g, 1);
+    const ringer = () => g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15)!;
+    Watch.raise(g, s, b.x, b.y, b);
+    Watch.raise(g, s, house.x, house.y, house);
+    run(g, 8, { each: () => { const a = g.watchAlarm.get(s.id); if (a) a.quiet = 0; } });
+    expect(ringer().sayText).toContain(`${owner.name}の家`);
+  });
+
   test('昼には警鐘は鳴らない', () => {
     const g = newGame();
     const s = village(g);

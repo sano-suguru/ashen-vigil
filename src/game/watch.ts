@@ -346,24 +346,25 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   const cur = g.watchAlarm.get(s.id);
   const a = { ...cur, x, y, quiet: 0 };
   g.watchAlarm.set(s.id, a);
-  // 破れ目なら、その言い方を今決めて覚える（同じ所かは位置で見分ける。叫べる人がいなくても覚える）。
-  const spot = cause ? { x, y, kind: kindOf(cause), place: placeText(g, s, x, y, cause) } : undefined;
+  // 破れ目なら、その言い方を今決めて覚える（同じ所かは位置で見分ける。柵・門どうし、家・聖堂どうしで比べる。
+  //   叫べる人がいなくても、叫ばなかった破れ目も覚える：柵が順に破れていっても、同じ所の続きとして叫び直さない）。
   const told = a.told ?? [];
-  const known = !!spot && (told.some((t) => Math.hypot(t.x - x, t.y - y) < SAME_R) || !!a.pending?.some((t) => Math.hypot(t.x - x, t.y - y) < SAME_R));
-  const again = told.length > 0;
-  if (spot && !known) a.told = [...told, { x, y }];
+  const wall = !!cause && isWall(cause.type);
+  const known = !!cause && told.some((t) => t.wall === wall && Math.hypot(t.x - x, t.y - y) < SAME_R);
+  const spot = cause ? { x, y, kind: kindOf(cause), place: placeText(g, s, x, y, cause), again: told.length > 0 } : undefined;
+  if (cause) a.told = [...told, { x, y, wall }];
   if (cur) {
     // 鳴っている間に、別の所が新しく破られたら、駆けつける所を移し、少し間を空けて叫び直す（「南の柵もやられた！」）。
-    //   叫びを控えている間なら並べて覚え、間が空いてから順に叫ぶ（update）。同じ所の破れ目では叫び直さない。
+    //   叫びを控えている間なら並べて覚え（あふれたら新しい方を捨てる）、間が空いてから順に叫ぶ（update）。
     if (spot && !known) {
-      if ((a.hush ?? 0) > 0) a.pending = [...(a.pending ?? []), spot].slice(-PENDING_MAX);
-      else shout(g, s, a, spot, again);
+      if ((a.hush ?? 0) > 0 || !ringerOf(g, s)) { if ((a.pending?.length ?? 0) < PENDING_MAX) a.pending = [...(a.pending ?? []), spot]; }
+      else shout(g, s, a, spot);
     }
     return;
   }
   const ch = chapelOf(g, s);
   g.play('bell_alarm', ch?.x ?? s.x, ch?.y ?? s.y, 0.9);
-  shout(g, s, a, spot ?? { x, y, kind: 'in', place: '' }, false);
+  shout(g, s, a, spot ?? { x, y, kind: 'in', place: '', again: false });
   // 夜番に立てる大人は、家から起きて破れ目へ駆けつける（数字の夜襲が大人の数を守りに数えている分を、実際の動きにする）。
   const duty = dutyOf(g, s);
   //   起こすのは、退く体力を超えている人（聖堂に退いている人・深手の人・その夜に一撃受けて退いた人は起こさない）。
@@ -388,13 +389,19 @@ const ALARM_HUSH = 6;
 const SAME_R = 70;
 const PENDING_MAX = 3;
 
-type Spot = { x: number; y: number; kind: string; place: string };
+/** 叫ぶ破れ目：位置・建物の種類・場所の言い方・二つ目からの破れ目か（「も」で言う）。どれも破られた時に決める。 */
+type Spot = { x: number; y: number; kind: string; place: string; again: boolean };
 
-/** 警鐘を鳴らした人（鐘つき、いなければ見張り）が叫ぶ。again なら二つ目からの破れ目として「も」で言う。 */
-function shout(g: Game, s: Settlement, a: NonNullable<ReturnType<Game['watchAlarm']['get']>>, spot: Spot, again: boolean): void {
-  const ringer = g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15);
+/** 警鐘を鳴らして叫ぶ人（鐘つき、いなければ見張り）。 */
+function ringerOf(g: Game, s: Settlement): Resident | undefined {
+  return g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15);
+}
+
+/** 警鐘を鳴らした人が叫ぶ。 */
+function shout(g: Game, s: Settlement, a: NonNullable<ReturnType<Game['watchAlarm']['get']>>, spot: Spot): void {
+  const ringer = ringerOf(g, s);
   if (!ringer) return;
-  ringer.sayText = alarmLine(g, s, ringer, spot, again);
+  ringer.sayText = alarmLine(g, s, ringer, spot, spot.again);
   ringer.sayT = 4;
   a.hush = ALARM_HUSH;
 }
@@ -538,11 +545,9 @@ export function update(g: Game, dt: number): void {
     if (s.fallen || !g.detailed.has(s.id) || !fenced(g, s)) { g.watchAlarm.delete(s.id); endRouse(g, s.id); continue; }
     const p = insider(g, s);
     const a = g.watchAlarm.get(s.id);
-    if (a && (a.hush ?? 0) > 0) {
-      a.hush! -= 0.5;
-      // 叫びを控えている間に起きた破れ目を、間が空いてから一つずつ叫ぶ（言い方は破られた時に決めてある）。
-      if (a.hush! <= 0 && a.pending?.length) shout(g, s, a, a.pending.shift()!, true);
-    }
+    if (a && (a.hush ?? 0) > 0) a.hush! -= 0.5;
+    // 叫びを控えている間に起きた破れ目を、間が空いてから一つずつ叫ぶ（言い方は破られた時に決めてある）。叫べる人がいなければ待つ。
+    if (a && (a.hush ?? 0) <= 0 && a.pending?.length && ringerOf(g, s)) shout(g, s, a, a.pending.shift()!);
     if (p) {
       if (!a) raise(g, s, p.x, p.y);
       else { a.quiet = 0; if (dist(a.x, a.y, p.x, p.y) > 60) { a.x = p.x; a.y = p.y; } }
