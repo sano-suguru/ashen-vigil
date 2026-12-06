@@ -191,9 +191,13 @@ describe('開拓と移り住み（§14）', () => {
     for (const s of g.settlements) { s.nextPioneerDay = 1e9; s.nextMigrantDay = s === from ? 0 : 1e9; }
     fill(g, from, 14);
     // 移り住める独り身の大人を、半分は感染させ、半分は匿うかを問われている人にする。
-    const single = g.rOf(from).filter((r) => r.age >= 16 && r.spouseId == null);
+    const single = g.rOf(from).filter((r) => r.age >= 16 && r.spouseId == null && r.job !== 'knight' && r.job !== 'priest' && r.job !== 'carpenter');
+    expect(single.length).toBeGreaterThan(2);
+    // 一人だけ元気なまま残す（その人は出ていくので、移り住みが起きる状態だと分かる）。
+    const healthy = single.pop()!;
     single.forEach((r, i) => { if (i % 2) r.infectedDay = g.clock.day; else g.pendingHide.push(r.id); });
-    for (let i = 0; i < 10; i++) { from.nextMigrantDay = 0; lifeDawn(g); }
+    for (let i = 0; i < 20 && !healthy.trip; i++) { from.nextMigrantDay = 0; lifeDawn(g); }
+    expect(healthy.trip?.kind).toBe('migrant');
     expect(single.some((r) => r.trip)).toBe(false);
   });
 

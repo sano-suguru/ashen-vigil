@@ -235,7 +235,8 @@ export function defenseOf(g: Game, s: Settlement): number {
   for (const n of knightsOf(g, s)) if (!n.dead) d += guardValue(Npc.residentOf(g, n), n.gear);
   const hr = g.heroRid >= 0 ? g.resident(g.heroRid) : undefined;
   // 主人公は、その集落の夜襲の届く範囲にいる時だけ数える（遠くを旅している間は守れない）。
-  if (s.id === g.homeSid && hr && hr.alive && hr.age >= 15 && !g.body.dead && dist(g.body.x, g.body.y, s.x, s.y) <= RAID_RANGE) d += guardValue(hr, g.body.gear);
+  // 一人ずつ動かしている集落では、主人公は自分の体で戦うので、数字の守りには入れない（二重に数えない）。
+  if (s.id === g.homeSid && hr && hr.alive && hr.age >= 15 && !g.body.dead && !g.detailed.has(s.id) && dist(g.body.x, g.body.y, s.x, s.y) <= RAID_RANGE) d += guardValue(hr, g.body.gear);
   return d;
 }
 
