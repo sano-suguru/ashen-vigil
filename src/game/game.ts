@@ -332,7 +332,7 @@ export class Game {
   /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。 */
   watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number }>();
   /** 警鐘が鳴っている集落と、駆けつける所・敵がいなくなってからの秒数。 */
-  watchAlarm = new Map<number, { x: number; y: number; quiet: number }>();
+  watchAlarm = new Map<number, { x: number; y: number; quiet: number; hush?: number }>();
   /** 昼に鴉を射ている狩人と、弓を手にしている時刻の終わり（保存しない。residents.ts の shootCrows）。 */
   crowShot = new Map<number, number>();
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */

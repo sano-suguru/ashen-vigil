@@ -462,7 +462,8 @@ describe('警鐘（§36）', () => {
       said.push(ringer().sayText ?? "");
     }
     // 方角（北・南東など）と「柵」か「門」を言う。
-    for (const t of said) expect(t).toMatch(/(北|南|東|西).*の(柵|門|石壁|石の門)/);
+    // 方角（北・南東など）か、近くの目印（〇〇のそば）で、「柵」か「門」を言う。
+    for (const t of said) expect(t).toMatch(/((北|南|東|西)|のそば)の(柵|門|石壁|石の門)/);
     // 言い方はくじ袋で選ぶので、同じ叫びばかりにはならない。
     expect(new Set(said).size).toBeGreaterThanOrEqual(4);
     // 家なら、その家に住む人の名。
@@ -471,6 +472,43 @@ describe('警鐘（§36）', () => {
     g.watchAlarm.delete(s.id);
     Watch.raise(g, s, house.x, house.y, house);
     expect(ringer().sayText).toContain(`${owner.name}の家`);
+  });
+
+  test('破れ目の近くに目立つ建物があれば、方角でなく「〇〇のそばの柵」と叫ぶ', () => {
+    const g = newGame();
+    const s = village(g);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    run(g, 1);
+    // 破れ目のすぐ内側に井戸を置く（目印）。ほかの目印はそれより遠い。
+    const p = side(s, b, -40);
+    g.addBuilding(s, 'well', p.x, p.y, 0, true);
+    const ringer = () => g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15)!;
+    for (let i = 0; i < 3; i++) {
+      g.watchAlarm.delete(s.id);
+      Watch.raise(g, s, b.x, b.y, b);
+      expect(ringer().sayText).toMatch(/のそばの(柵|石壁)/);
+    }
+  });
+
+  test('警鐘が鳴っている間に別の所が破られたら、駆けつける所を移し、少し間を空けて「も」で叫び直す', () => {
+    const g = newGame();
+    const s = village(g);
+    const walls = g.bOf(s).filter((o) => isWall(o.type) && !isGate(o.type) && o.progress >= 1 && !o.broken);
+    const [b1, b2] = [walls[0], walls[Math.floor(walls.length / 2)]];
+    jumpToDusk(g);
+    run(g, 1);
+    const ringer = () => g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15)!;
+    Watch.raise(g, s, b1.x, b1.y, b1);
+    const first = ringer().sayText;
+    // すぐ後の破れ目：駆けつける所は移るが、続けて叫びすぎない。
+    Watch.raise(g, s, b2.x, b2.y, b2);
+    expect(Watch.alarmOf(g, s)).toEqual({ x: b2.x, y: b2.y });
+    expect(ringer().sayText).toBe(first);
+    // 間を空けた後の破れ目は「も」で叫び直す。
+    run(g, 8, { each: () => { const a = g.watchAlarm.get(s.id); if (a) a.quiet = 0; } });
+    Watch.raise(g, s, b1.x, b1.y, b1);
+    expect(ringer().sayText).toMatch(/もやられた|も破られた|今度は/);
   });
 
   test('昼には警鐘は鳴らない', () => {

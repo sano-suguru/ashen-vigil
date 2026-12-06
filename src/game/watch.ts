@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Building, Resident, Settlement } from './types';
 import { dist } from '../core/math';
 import { Rng } from '../core/rng';
-import { isStanding, isWall, isGate } from './buildings';
+import { BUILD_DEFS, isStanding, isWall, isGate } from './buildings';
 import { ringLv, ringR, onRing } from './ring';
 import { chapelOf } from './settlement';
 import { standCell, cellCenter, residentPassable } from '../world/nav';
@@ -344,12 +344,17 @@ export function alarmOf(g: Game, s: Settlement): { x: number; y: number } | null
 export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Building): void {
   if (!g.night || s.fallen || !g.detailed.has(s.id)) return;
   const cur = g.watchAlarm.get(s.id);
-  g.watchAlarm.set(s.id, { x, y, quiet: 0 });
-  if (cur) return;
+  const ringer = g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15);
+  const hush = cur?.hush ?? 0;
+  g.watchAlarm.set(s.id, { x, y, quiet: 0, hush });
+  if (cur) {
+    // 鳴っている間に、別の所が新しく破られたら、駆けつける所を移し、少し間を空けて叫び直す（「南の柵もやられた！」）。
+    if (cause && hush <= 0 && ringer) { ringer.sayText = alarmLine(g, s, ringer, x, y, cause, true); ringer.sayT = 4; g.watchAlarm.get(s.id)!.hush = ALARM_HUSH; }
+    return;
+  }
   const ch = chapelOf(g, s);
   g.play('bell_alarm', ch?.x ?? s.x, ch?.y ?? s.y, 0.9);
-  const ringer = g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15);
-  if (ringer) { ringer.sayText = alarmLine(g, s, ringer, x, y, cause); ringer.sayT = 4; }
+  if (ringer) { ringer.sayText = alarmLine(g, s, ringer, x, y, cause); ringer.sayT = 4; g.watchAlarm.get(s.id)!.hush = ALARM_HUSH; }
   // 夜番に立てる大人は、家から起きて破れ目へ駆けつける（数字の夜襲が大人の数を守りに数えている分を、実際の動きにする）。
   const duty = dutyOf(g, s);
   //   起こすのは、退く体力を超えている人（聖堂に退いている人・深手の人・その夜に一撃受けて退いた人は起こさない）。
@@ -365,6 +370,34 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
       }
     }
   }
+}
+
+/** 警鐘の叫びの後、別の破れ目で叫び直すまでの秒（続けて叫びすぎないように）。 */
+const ALARM_HUSH = 6;
+
+/** 破れ目の目印に使う建物（顔見知りの集落の言い方：「鍛冶場のそばの柵」）と、目印に数える遠さ。 */
+const LANDMARKS = new Set(['chapel', 'smithy', 'storehouse', 'well', 'watchtower', 'graveplot', 'house']);
+const LANDMARK_R = 160;
+
+/**
+ * 破れ目の場所の言い方：近くに目立つ建物（聖堂・鍛冶場・倉庫・井戸・見張り台・墓地・家）があれば「〇〇のそば」、なければ方角。
+ * 住民にとっての北はいつも同じ向き（ミニマップと同じく北が上）。目印はカメラの向きによらず、画面でも探せる。
+ */
+function placeOf(g: Game, s: Settlement, x: number, y: number): { near: string | null; dir: string } {
+  let best: Building | undefined, bd = LANDMARK_R;
+  for (const b of g.bOf(s)) {
+    if (!LANDMARKS.has(b.type) || !isStanding(b)) continue;
+    const d = Math.hypot(b.x - x, b.y - y);
+    if (d < bd) { bd = d; best = b; }
+  }
+  let near: string | null = null;
+  if (best) {
+    if (best.type === 'house') {
+      const owner = g.rOf(s).find((r) => r.homeId === best!.id && r.age >= 15);
+      near = owner ? `${owner.name}の家` : null;
+    } else near = BUILD_DEFS[best.type].name;
+  }
+  return { near, dir: dirOf(s, x, y) };
 }
 
 /** 集落の真ん中から見た (x, y) の方角（ミニマップと同じく北が上：y の小さい方が北）。 */
@@ -398,23 +431,27 @@ const STARTLE = ['', '', '', 'くそっ、', 'まずい、'];
  * 警鐘を鳴らした人の叫び（§36）：何が起きたか（どこの柵・門か、誰の家か、入り込まれたか）と、言う人の務めで変える。
  * 顔見知りの集落なので、方角と家の主の名で言う。言い方はくじ袋で順に選び、同じ叫びが続かないようにする。
  */
-function alarmLine(g: Game, s: Settlement, who: Resident, x: number, y: number, b?: Building): string {
-  // 入り込まれた時は、敵が今いる所ではなく、最後に破られた所の方角で言う（破れ目がなければ敵のいる所）。
+function alarmLine(g: Game, s: Settlement, who: Resident, x: number, y: number, b?: Building, again = false): string {
+  // 入り込まれた時は、敵が今いる所ではなく、最後に破られた所で言う（破れ目がなければ敵のいる所）。
   const br = !b ? g.watchBreach.get(s.id) : undefined;
-  const dir = br ? dirOf(s, br.x, br.y) : dirOf(s, x, y);
+  const at = placeOf(g, s, br ? br.x : x, br ? br.y : y);
+  // 二つ目からの破れ目は「も」で言う（「南の柵もやられた！」）。
+  const hit = (place: string) => again ? [`${place}もやられた！`, `${place}も破られた！`, `今度は${place}だ！`] : [`${place}が破られた！`, `${place}がやられた！`, `${place}だ！`];
   let kind: string, heads: string[];
-  if (!b) { kind = 'in'; heads = ['中に入られた！', `${dir}から入り込まれた！`, '柵の内に入られたぞ！']; }
+  if (!b) { kind = 'in'; heads = ['中に入られた！', `${at.near ? `${at.near}のそば` : at.dir}から入り込まれた！`, '柵の内に入られたぞ！']; }
   else if (isWall(b.type)) {
     const stone = b.type.startsWith('stone');
     const n = isGate(b.type) ? (stone ? '石の門' : '門') : stone ? '石壁' : '柵';
     kind = isGate(b.type) ? 'gate' : 'wall';
-    heads = [`${dir}の${n}が破られた！`, `${dir}の${n}がやられた！`, `${dir}の${n}だ！`];
-  } else if (b.type === 'chapel') { kind = 'chapel'; heads = ['聖堂が破られた！', '聖堂がやられた！']; }
+    // 門はそれ自体が目印なので方角で、柵・石壁は近くの目印があればそれで言う。
+    heads = hit(!isGate(b.type) && at.near ? `${at.near}のそばの${n}` : `${at.dir}の${n}`);
+  } else if (b.type === 'chapel') { kind = 'chapel'; heads = hit('聖堂').slice(0, 2); }
   else {
     const owner = g.rOf(s).find((r) => r.homeId === b.id && r.age >= 15);
     kind = 'house';
-    heads = owner ? [`${owner.name}の家がやられた！`, `${owner.name}の家が破られた！`] : ['家がやられた！', '家が破られた！'];
+    heads = hit(owner ? `${owner.name}の家` : '家').slice(0, 2);
   }
+  if (again) kind += '+';
   const head = draw(g, `h:${kind}`, heads);
   let tail = draw(g, `t:${who.job}`, who.job === 'bellringer' ? RINGER_TAILS : WATCH_TAILS);
   // 入り込まれた後に「来るぞ」「入ってくる」とは言わない。
@@ -461,6 +498,7 @@ export function update(g: Game, dt: number): void {
     if (s.fallen || !g.detailed.has(s.id) || !fenced(g, s)) { g.watchAlarm.delete(s.id); endRouse(g, s.id); continue; }
     const p = insider(g, s);
     const a = g.watchAlarm.get(s.id);
+    if (a && (a.hush ?? 0) > 0) a.hush! -= 0.5;
     if (p) {
       if (!a) raise(g, s, p.x, p.y);
       else { a.quiet = 0; if (dist(a.x, a.y, p.x, p.y) > 60) { a.x = p.x; a.y = p.y; } }
