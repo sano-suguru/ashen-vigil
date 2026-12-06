@@ -23,7 +23,7 @@ import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
-import { lightSources, nextLightFrame, type LightSource } from '../game/light';
+import { fellBy, lightSources, nextLightFrame, type LightSource } from '../game/light';
 import { Post } from './post';
 import { BODY } from '../game/body';
 import * as Hero from '../game/hero';
@@ -713,10 +713,12 @@ export class Renderer {
       if (rng() < dt * (low ? 3 : 6)) this.motes.push({ x: v.x + (rng() - 0.5) * 6, y: v.y + (rng() - 0.5) * 3, z: v.z, vx: (5 + rng() * 4) * wx.drift, vy: -1 * wx.drift, vz: (9 + rng() * 6) * wx.rise, life: 0, max: (7 + rng() * 5) * wx.life, kind: 'smoke', lit: st.special === 'beacon' });
     }
     // 人の住む家の煙突から、煙が上る（§33 の 32。人影を描かない早送りの景色でも、人の暮らしが見える）。
+    // これまでの早送りでは、家の灯りと同じく、その年に建っていた家すべてから（その年に落ちていた集落の家からは上らない）。
     const lived = new Set<number>();
     for (const r of g.residents) if (r.alive && r.homeId != null) lived.add(r.homeId);
     for (const b of g.buildings) {
-      if (b.type !== 'house' || !lived.has(b.id) || !isStanding(b) || b.progress < 1) continue;
+      if (b.type !== 'house' || !isStanding(b) || b.progress < 1) continue;
+      if (this.scenery ? fellBy(g, b, this.sceneryDay) : !lived.has(b.id)) continue;
       if (rng() >= dt * (low ? 2.5 : 5)) continue;
       const md = stackModel('house', b.variant, false);
       const ch = md.chimneys[0];
@@ -1250,7 +1252,10 @@ export class Renderer {
           // これまでの早送りでは、いまの住民ではなく、その年に建っていた家の数から人の数を見積もる（後に落ちた集落にも、栄えた年には人がいた）。
           if (s.fallen && (s.fallenDay ?? -Infinity) <= this.sceneryDay) continue;
           people = bs.filter((b) => b.type === 'house').length * 2;
-          if (!folk.length) folk = g.residents;
+          // 見た目は、その年にもう生まれていた人から借りる（主人公と、その年より後に生まれた人は過去の景色に立たせない）。
+          const then = (r: Resident) => r.id !== g.heroRid && (r.bornDay ?? -Infinity) <= this.sceneryDay;
+          folk = folk.filter(then);
+          if (!folk.length) folk = g.residents.filter(then);
         } else if (s.fallen) continue;
         if (!folk.length) continue;
         for (const p of passersby(s, bs, people, ex.time, dk, season)) {
@@ -1399,18 +1404,20 @@ export class Renderer {
     // 画面の外の建物には土煙を上げない（早送りでは遠くの集落も建つので、見えない粒が溜まる）。
     const cam = this.cam, rx = cam.w / cam.zoom, ry = cam.h / cam.zoom;
     const next = new Map<number, { done: boolean; broken: boolean }>();
+    // 柵と石壁は輪ごとに一度に建つので、数を軽く数える。
     const rise: Building[] = [], fall: Building[] = [];
+    let weight = 0;
     for (const b of g.buildings) {
       const done = b.progress >= 1, prev = this.builds.get(b.id);
       next.set(b.id, { done, broken: b.broken });
       if (!this.buildsReady || (isWall(b.type) && !lapse && !prev)) continue;
       if (Math.abs(b.x - cam.x) > rx || Math.abs(b.y - cam.y) > ry) continue;
-      if (done && !b.broken && !prev?.done) rise.push(b);
+      if (done && !b.broken && !prev?.done) { rise.push(b); weight += isWall(b.type) ? 0.1 : 1; }
       // これまでの早送りでは建物は崩れない（昔の景色は壊れのない姿で描き、終わりにいまの姿へ戻るだけ）。
-      else if (prev && b.broken && !prev.broken && !this.scenery) fall.push(b);
+      else if (prev && b.broken && !prev.broken && !this.scenery) { fall.push(b); weight += isWall(b.type) ? 0.1 : 1; }
     }
     // 一度にたくさん変わった時（これまでの早送りを飛ばして、いまの景色に戻った時など）は、土煙を上げずに覚え直す。
-    if (rise.length + fall.length <= BURST_MAX) {
+    if (weight <= BURST_MAX) {
       for (const b of rise) { this.builtAt.set(b.id, time); this.burst(b, lapse, false); }
       for (const b of fall) this.burst(b, lapse, true);
     }

@@ -94,7 +94,7 @@ function livedIn(g: Game): Set<number> {
 }
 
 /** 集落が日 day までに落ちていたか（これまでの早送りの家の灯り）。 */
-function fellBy(g: Game, b: Building, day: number): boolean {
+export function fellBy(g: Game, b: Building, day: number): boolean {
   const s = g.settlement(b.sid);
   return !!s?.fallen && (s.fallenDay ?? -Infinity) <= day;
 }
