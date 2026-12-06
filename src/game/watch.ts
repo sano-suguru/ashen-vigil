@@ -4,6 +4,7 @@
 import type { Game } from './game';
 import type { Building, Resident, Settlement } from './types';
 import { dist } from '../core/math';
+import { Rng } from '../core/rng';
 import { isStanding, isWall, isGate } from './buildings';
 import { ringLv, ringR, onRing } from './ring';
 import { chapelOf } from './settlement';
@@ -373,10 +374,17 @@ function dirOf(s: Settlement, x: number, y: number): string {
   return DIRS[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
 }
 
-/** くじ袋から一つ引く（袋が空になるまで同じ物を引かない。§15）。 */
+/**
+ * くじ袋から一つ引く（袋が空になるまで同じ物を引かない。§15）。袋を詰め直す時は、世界の種と日と回数から作るくじで混ぜ、
+ * 世界の成り行きのくじ（g.rng）は使わない（袋は保存しないので、読み込み直しても世界の流れが変わらないように）。
+ */
 function draw<T>(g: Game, key: string, list: T[]): T {
   let bag = g.alarmBag.get(key);
-  if (!bag || !bag.length) { bag = g.rng.shuffle(list.map((_, i) => i)); g.alarmBag.set(key, bag); }
+  if (!bag || !bag.length) {
+    const n = g.alarmBag.size + key.length * 31;
+    bag = new Rng((g.world.seed * 7919 + g.clock.day * 104729 + n * 15485863) >>> 0).shuffle(list.map((_, i) => i));
+    g.alarmBag.set(key, bag);
+  }
   return list[bag.pop()!];
 }
 
@@ -391,7 +399,9 @@ const STARTLE = ['', '', '', 'くそっ、', 'まずい、'];
  * 顔見知りの集落なので、方角と家の主の名で言う。言い方はくじ袋で順に選び、同じ叫びが続かないようにする。
  */
 function alarmLine(g: Game, s: Settlement, who: Resident, x: number, y: number, b?: Building): string {
-  const dir = dirOf(s, x, y);
+  // 入り込まれた時は、敵が今いる所ではなく、最後に破られた所の方角で言う（破れ目がなければ敵のいる所）。
+  const br = !b ? g.watchBreach.get(s.id) : undefined;
+  const dir = br ? dirOf(s, br.x, br.y) : dirOf(s, x, y);
   let kind: string, heads: string[];
   if (!b) { kind = 'in'; heads = ['中に入られた！', `${dir}から入り込まれた！`, '柵の内に入られたぞ！']; }
   else if (isWall(b.type)) {
