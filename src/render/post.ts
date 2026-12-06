@@ -40,7 +40,7 @@ export interface PostParams {
   cloud: CloudParams;
 }
 
-import { CLOUD_TEX, CLOUD_MIX, cloudTexture, type CloudParams } from './clouds';
+import { CLOUD_TEX, CLOUD_MIX, texData, type CloudParams } from './clouds';
 
 const MAX_TAINT = 6;
 /** 面の向きで照らす灯りの数（renderer.ts の MAX_SHADE_LIGHTS と同じ）。 */
@@ -182,8 +182,9 @@ ${NOISE}
       // 雲の影の中は日が遮られるので、面の向きの明暗も弱まる。
       if (sunK > 0. && !isFigure(N)) {
         float ds = dot(N, sun) - sun.z * N.z;
-        lit *= 1. + sunK * max(0., 1. - cs * 2.) * ds * (ds > 0. ? 1. : 0.6);
-        if (ds < 0.) lit *= mix(vec3(1.), vec3(0.86, 0.93, 1.08), clamp(-ds * sunK * 1.6, 0., 1.));
+        float sk2 = sunK * max(0., 1. - cs * 2.);
+        lit *= 1. + sk2 * ds * (ds > 0. ? 1. : 0.6);
+        if (ds < 0.) lit *= mix(vec3(1.), vec3(0.86, 0.93, 1.08), clamp(-ds * sk2 * 1.6, 0., 1.));
       }
       // 人物の縁の光：人物の画素で、灯りの側（夜は月の側＝左上も）の隣が人物でなければ、縁として明るくする。
       if (isFigure(N)) {
@@ -282,7 +283,7 @@ export class Post {
     this.cloudTex = this.newTex();
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, CLOUD_TEX, CLOUD_TEX, 0, gl.RGBA, gl.UNSIGNED_BYTE, cloudTexture());
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, CLOUD_TEX, CLOUD_TEX, 0, gl.RGBA, gl.UNSIGNED_BYTE, texData());
   }
   private cloudTex: WebGLTexture;
 

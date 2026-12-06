@@ -69,7 +69,9 @@ export class Clouds {
   private offX = 0;
   private offY = 0;
   private cov = SKY.clear.cov;
+  /** 影の濃さ（昼の値。夜へ向かう暗さは night で掛ける）。 */
   private k = 0;
+  private night = 1;
   /** 風の向き（ラジアン）と速さ。向きと速さを別に追いつかせ、向きが大きく変わる日にも雲が止まらないようにする。 */
   private ang = 0;
   private spd = 0;
@@ -78,21 +80,23 @@ export class Clouds {
   private shown = 0;
 
   /** 風で流し、天候の移り変わりにゆっくり追いつかせる。dt は止まっている間 0。
-   * hold の間（これまでの早送りの景色：日が何日も駆け足で過ぎる）は、日ごとの空と風を追わず、いまの空のまま流す。 */
-  step(g: Game, dt: number, dk: number, hold = false): void {
-    const base = SKY[g.weather] ?? SKY.clear;
-    const season = seasonOf(g.cal, g.clock.day);
-    // 冬は日が弱いので影も淡い。
-    const k = base.k * (season === 3 ? 0.7 : 1) * Math.pow(Math.max(0, 1 - dk * 1.6), 2);
+   * hold の間（これまでの早送りの景色：日が何日も駆け足で過ぎ、天候も仮の物になる）は、空と風を追わず、いまの空のまま流す。
+   * gust は冷たい風（§41）の吹く向き。吹いている間は、雲もその向きへ流れる（二つの風が食い違わないように）。 */
+  step(g: Game, dt: number, dk: number, hold = false, gust?: number): void {
+    // 夜は消える（早送りの景色でも）。
+    this.night = Math.pow(Math.max(0, 1 - dk * 1.6), 2);
     if (hold && this.started) {
-      this.k += (k - this.k) * Math.min(1, dt * 1.5);
       this.drift(dt);
       return;
     }
+    const base = SKY[g.weather] ?? SKY.clear;
+    const season = seasonOf(g.cal, g.clock.day);
+    // 冬は日が弱いので影も淡い。
+    const k = base.k * (season === 3 ? 0.7 : 1);
     const sky = daySky(g.world.seed, g.clock.day, g.weather, season, g.clock.t / dayLen(g.cal, g.clock.day));
     const cov = sky.cov;
     // 風の向きは世界と日で決まり、日が変わるとゆっくり向きを変える。
-    const a = windAngle(g.world.seed, g.clock.day);
+    const a = gust ?? windAngle(g.world.seed, g.clock.day);
     if (!this.started) {
       this.started = true;
       this.cov = cov; this.k = k; this.ang = a; this.spd = sky.speed;
@@ -110,7 +114,7 @@ export class Clouds {
 
   private drift(dt: number): void {
     // 雲がほとんどない時は影の濃さも引く（模様のいちばん濃い所だけが薄く残らないように）。
-    this.shown = this.k * Math.min(1, this.cov / 0.1);
+    this.shown = this.k * this.night * Math.min(1, this.cov / 0.1);
     // 模様は繰り返すので、写しを作る時に一枚の広さで巻き戻す（params の frac）。ここでは足すだけ。
     this.offX -= Math.cos(this.ang) * this.spd * dt;
     this.offY -= Math.sin(this.ang) * this.spd * dt;
@@ -123,12 +127,14 @@ export class Clouds {
   sunMask(cam: Camera, W: number, H: number): HTMLCanvasElement | null {
     if (this.shown <= 0.002) return null;
     const p = this.params(cam, W, H);
-    const w = Math.ceil(W / 8), h = Math.ceil(H / 8);
+    // 雲は画面より大きな形なので、細かさは画面の大きさ（と画素の細かさ）によらず、長い辺 160 点ほどで足りる。
+    const sc = Math.min(1 / 8, 160 / Math.max(W, H));
+    const w = Math.max(1, Math.ceil(W * sc)), h = Math.max(1, Math.ceil(H * sc));
     const cv = (this.maskCv ??= document.createElement('canvas'));
     if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; this.maskImg = null; }
     const cx = cv.getContext('2d')!;
     const img = (this.maskImg ??= cx.createImageData(w, h));
-    const tex = texData(), d = img.data, cut = p.cut, mix = CLOUD_MIX;
+    const tex = texData(), d = img.data, lo = p.cut - 0.05, mix = CLOUD_MIX;
     // 影の濃さに比べて、日の影をどれだけ消すか（濃い雲ほど、物の影はほとんど消える）。
     const fade = Math.min(1, this.shown / 0.3) * 255;
     for (let y = 0; y < h; y++) {
@@ -137,12 +143,9 @@ export class Clouds {
         const sx = (x + 0.5) / w;
         const a = sample(tex, 0, sx * p.u[0] + sy * p.u[1] + p.u[2], sx * p.v[0] + sy * p.v[1] + p.v[2]);
         const b = sample(tex, 1, sx * p.u2[0] + sy * p.u2[1] + p.u2[2], sx * p.v2[0] + sy * p.v2[1] + p.v2[2]);
-        const m = b + (a - b) * mix;
-        let t = (m - (cut - 0.05)) / 0.1;
+        let t = (b + (a - b) * mix - lo) * 10;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
-        const i = (y * w + x) * 4;
-        d[i] = d[i + 1] = d[i + 2] = 0;
-        d[i + 3] = t * t * (3 - 2 * t) * fade;
+        d[(y * w + x) * 4 + 3] = t * t * (3 - 2 * t) * fade; // 色は黒のまま（透けぐあいだけを使う）
       }
     }
     cx.putImageData(img, 0, 0);
@@ -169,7 +172,8 @@ export class Clouds {
 }
 
 let texCache: Uint8Array | null = null;
-function texData(): Uint8Array {
+/** 模様の絵（一度だけ作る）。仕上げのテクスチャと CPU の雲の影の両方がこれを使い、ずれないようにする。 */
+export function texData(): Uint8Array {
   return (texCache ??= cloudTexture());
 }
 
@@ -179,8 +183,9 @@ function sample(tex: Uint8Array, ch: number, u: number, v: number): number {
   const x = u * N - 0.5, y = v * N - 0.5;
   const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
   const xa = ((x0 % N) + N) % N, xb = (xa + 1) % N, ya = ((y0 % N) + N) % N, yb = (ya + 1) % N;
-  const p = (xx: number, yy: number) => tex[(yy * N + xx) * 4 + ch];
-  const top = p(xa, ya) + (p(xb, ya) - p(xa, ya)) * fx, bot = p(xa, yb) + (p(xb, yb) - p(xa, yb)) * fx;
+  const ra = ya * N * 4 + ch, rb = yb * N * 4 + ch;
+  const p00 = tex[ra + xa * 4], p10 = tex[ra + xb * 4], p01 = tex[rb + xa * 4], p11 = tex[rb + xb * 4];
+  const top = p00 + (p10 - p00) * fx, bot = p01 + (p11 - p01) * fx;
   return (top + (bot - top) * fy) / 255;
 }
 
