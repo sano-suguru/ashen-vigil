@@ -217,9 +217,9 @@ export function addAdults(g: Game, s: Settlement, n: number): Resident[] {
   g.residentsChanged();
   Residents.assignHomes(g, s);
   while (out.some((r) => r.homeId == null)) {
-    const at = Village.findSpot(g, s, 'house');
+    const at = Village.findHouseSpot(g, s);
     if (!at) break;
-    g.addBuilding(s, 'house', at.x, at.y, 0, true);
+    g.addBuilding(s, 'house', at.x, at.y, 0, true, undefined, at.variant);
     Residents.assignHomes(g, s);
   }
   g.residentsChanged();

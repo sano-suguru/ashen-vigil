@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, BuildingType } from '../../src/game/types';
 import { MODEL_VARIANTS } from '../../src/art/models';
-import { BUILD_DEFS, bodyRect, bodyDist, bodyFootKey } from '../../src/game/buildings';
+import { BUILD_DEFS, bodyRect, bodyDist, bodyFootKey, lotOf } from '../../src/game/buildings';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { footprint, eachFootCell } from '../../src/game/footprint';
 import { CELL, GRID_W, BUILDING_SCALE, RING_R } from '../../src/game/constants';
@@ -14,6 +14,7 @@ import * as Village from '../../src/game/village';
 import { moveFriendly } from '../../src/game/body';
 import { newGame, fieldSpot, place, fencedOf, noRaids, toDusk, overlappingBuildings } from '../helpers/game';
 import * as Residents from '../../src/game/residents';
+import { KIND_HOUSES } from '../../src/game/character';
 
 /** 野に平らな空き地を作り、そこに完成した建物を一つ建てる。 */
 function buildIn(g: Game, type: BuildingType, variant = 0, rot = 0): Building {
@@ -76,11 +77,63 @@ describe('置き場所探し', () => {
 });
 
 describe('建物の体', () => {
-  test('敷地は模型の大きさから決まり、手で違えた物（lot）のほかは模型と同じ', () => {
+  test('敷地は模型の大きさから決まる（見張り台・篝火も模型どおり）', () => {
     for (const [type, def] of Object.entries(BUILD_DEFS)) {
-      const size = def.lot ?? MODEL_DATA[def.model].size;
+      const size = MODEL_DATA[def.model].size;
       expect([def.w, def.d], type).toEqual([Math.round(size[0] * BUILDING_SCALE), Math.round(size[1] * BUILDING_SCALE)]);
     }
+  });
+
+  test('家の敷地は、その型の模型の大きさ（型を先に選んで、その大きさで置き場所を探す）', () => {
+    const rows = MODEL_DATA.house.body!;
+    for (let v = 0; v < MODEL_VARIANTS.house; v++)
+      expect(lotOf('house', v), `型 ${v}`).toEqual({ w: Math.round(rows[v][0] * BUILDING_SCALE), d: Math.round(rows[v][1] * BUILDING_SCALE) });
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    s.stock.wood += 500; s.stock.stone += 500;
+    const hs: Building[] = [];
+    for (let i = 0; i < 6; i++) { const b = Village.plan(g, s, 'house'); if (b) hs.push(b); }
+    expect(hs.length).toBeGreaterThan(2);
+    for (const b of hs) expect({ w: b.w, d: b.d }, `型 ${b.variant}`).toEqual(lotOf('house', b.variant));
+  });
+
+  test('家は、くじで引いた型が入らなくても、集落に合うほかの型が入るなら建てる', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    const area = (v: number) => lotOf('house', v).w * lotOf('house', v).d;
+    // 型の大きさのばらつきが一番大きい性格の集落にする。
+    const spread = (k: keyof typeof KIND_HOUSES) => { const a = KIND_HOUSES[k].map(area); return Math.max(...a) - Math.min(...a); };
+    s.kind = (Object.keys(KIND_HOUSES) as (keyof typeof KIND_HOUSES)[]).reduce((a, k) => (spread(k) > spread(a) ? k : a));
+    const kinds = [...new Set(KIND_HOUSES[s.kind])];
+    const big = kinds.reduce((a, v) => (area(v) > area(a) ? v : a)), small = kinds.reduce((a, v) => (area(v) < area(a) ? v : a));
+    expect(area(big)).toBeGreaterThan(area(small));
+    // くじはいつも一番大きい型を引く。その型が入らなくなるまで建てる。
+    g.houseVariant = () => big;
+    for (let at = Village.findSpot(g, s, 'house', false, lotOf('house', big)); at; at = Village.findSpot(g, s, 'house', false, lotOf('house', big)))
+      g.addBuilding(s, 'house', at.x, at.y, 0, true, undefined, big);
+    // 確かめの前提：大きい型は入らないが、小さい型なら入る所が残っている。
+    expect(Village.findSpot(g, s, 'house', false, lotOf('house', small))).not.toBeNull();
+    const h = Village.findHouseSpot(g, s);
+    expect(h).not.toBeNull();
+    expect(h!.variant).not.toBe(big);
+  });
+
+  test('篝火は、まわりの建物から離して建てる（木の壁のすぐ脇で火を燃やさない）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    s.stock.wood += 500; s.stock.stone += 500;
+    const fires: Building[] = [];
+    for (let i = 0; i < 4; i++) { const b = Village.plan(g, s, 'brazier'); if (b) fires.push(b); }
+    expect(fires.length).toBeGreaterThan(0);
+    for (const f of fires)
+      for (const b of g.bOf(s)) {
+        if (b === f || b.type === 'palisade' || b.type === 'palisade_gate' || b.type === 'stonewall' || b.type === 'stonewall_gate') continue;
+        const gap = Math.max(Math.abs(b.x - f.x) - (b.w + f.w) / 2, Math.abs(b.y - f.y) - (b.d + f.d) / 2);
+        expect(gap, `${b.type} との間`).toBeGreaterThanOrEqual(15);
+      }
   });
 
   test('家・聖堂・見張り台は、真ん中が模型の膝より高い所の上にある升目だけを、向きに合わせて塞ぐ', () => {
