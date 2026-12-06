@@ -5,8 +5,7 @@ import { expect, test, vi } from 'vitest';
 import * as WorldMod from '../../src/world/world';
 import * as GameMod from '../../src/game/game';
 import { Game } from '../../src/game/game';
-import { dayLen, nightLen } from '../../src/game/time';
-import { newGame } from '../helpers/game';
+import { newGame, run, jumpToDusk, jumpToDawn } from '../helpers/game';
 
 const RealWorld = (WorldMod as unknown as { RealWorld: typeof WorldMod.World }).RealWorld;
 
@@ -65,17 +64,22 @@ test.each([[12345, {}], [3, { birth: 'hunter' as const, first: false }]])('種 %
   expect(JSON.stringify(copy.save())).toBe(JSON.stringify(fresh.save()));
   // 進めても、同じ（住民の動き・偶然の引き方まで、写しが元と同じに振る舞う）。写しは、モジュールが物ごとに覚える
   // 作り置き（WeakMap）を持たずに始まるので、それが答えを変えないことも見る。朝・夕暮れ（onDusk）・夜・夜明け（onDawn）を通す。
-  const both = (sec: number) => { for (let t = 0; t < sec; t += 1 / 20) { copy.update(1 / 20, null); fresh.update(1 / 20, null); } };
-  both(20);
-  expect(JSON.stringify(copy.save()), '朝').toBe(JSON.stringify(fresh.save()));
-  const d = fresh.clock.day;
-  for (const g of [copy, fresh]) g.clock.t = dayLen(g.cal, d) - 5;
-  both(40);
-  expect(JSON.stringify(copy.save()), '夕暮れから夜').toBe(JSON.stringify(fresh.save()));
-  for (const g of [copy, fresh]) g.clock.t = dayLen(g.cal, d) + nightLen(g.cal, d) - 5;
-  both(20);
-  expect(fresh.clock.day).toBe(d + 1);
-  expect(JSON.stringify(copy.save()), '夜明け').toBe(JSON.stringify(fresh.save()));
+  // 一つずつ最後まで進める（交互に進めると、モジュールがコマごとに覚える物が毎回入れ替わり、一つで進めた時と道筋が変わる）。
+  const story = (g: Game): string[] => {
+    const out: string[] = [];
+    run(g, 20, { keepKnight: false });
+    out.push(JSON.stringify(g.save()));
+    jumpToDusk(g, { keepKnight: false });
+    run(g, 30, { keepKnight: false });
+    out.push(JSON.stringify(g.save()));
+    jumpToDawn(g, { keepKnight: false });
+    out.push(JSON.stringify(g.save()));
+    return out;
+  };
+  const a = story(copy), b = story(fresh);
+  expect(a[0], '朝').toBe(b[0]);
+  expect(a[1], '夕暮れから夜').toBe(b[1]);
+  expect(a[2], '夜明け').toBe(b[2]);
 });
 
 test('ゲームの写しを書き換えても、作り置きと次の写しには響かない', () => {
@@ -84,11 +88,12 @@ test('ゲームの写しを書き換えても、作り置きと次の写しに�
   const a = fromCache(() => new Game(12345));
   a.residents[0].name = '書き換え';
   a.home.stock.wood += 999;
-  a.world.sites[0].purified = true;
+  const purified = a.world.sites[0].purified;
+  a.world.sites[0].purified = !purified;
   const b = fromCache(() => new Game(12345));
   expect(b.residents[0].name).not.toBe('書き換え');
   expect(b.home.stock.wood).toBe(a.home.stock.wood - 999);
-  expect(b.world.sites[0].purified).toBe(false);
+  expect(b.world.sites[0].purified).toBe(purified);
 });
 
 test('localStorage に前の世界からの記録がある時は、写さずに作り直す（記録を受け取る）', () => {
@@ -118,13 +123,13 @@ test('作る間に localStorage へ書いたゲームは、作り置きにしな
     return orig.call(this, opts);
   });
   // 作り置きはファイルをまたいで残るので、この鍵の作り置きを前後で消す（ほかのファイルに響かせない）。
-  const cache = (globalThis as unknown as { __gameCache: Map<string, unknown> }).__gameCache;
-  cache.delete('4242:{}');
+  const forget = (globalThis as unknown as { __gameCacheForget: (seed: number) => void }).__gameCacheForget;
+  forget(4242);
   try {
     for (let i = 0; i < 3; i++) { localStorage.clear(); new Game(4242); }
     expect(setup, '毎回作り直す').toHaveBeenCalledTimes(3);
   } finally {
     setup.mockRestore();
-    cache.delete('4242:{}');
+    forget(4242);
   }
 });

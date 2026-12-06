@@ -52,21 +52,32 @@ vi.mock('../src/game/game', async (importOriginal) => {
   // 鍵ごとに：一度目は作るだけ（'seen'）、二度目に作った物の写しを作り置く。一度しか作らない種で写す手間をかけない。
   // null は作り置きにしない鍵（作る間に localStorage へ書いた）。
   // setup.ts はファイルごとに読み直される（この差し替えも作り直される）ので、作り置きは globalThis に置いて、ファイルをまたいで使う。
-  const box = globalThis as unknown as { __gameCache?: Map<string, InstanceType<typeof Real> | 'seen' | null> };
-  const made = (box.__gameCache ??= new Map());
+  // 写しは世界ごと持つので重い。持つのは最近使った GAME_KEEP 個までにする（追い出した鍵は、また二度目から作り置く）。
+  const GAME_KEEP = 6;
+  type Entry = InstanceType<typeof Real> | 'seen' | null;
+  const box = globalThis as unknown as { __gameCache?: Map<string, Entry>; __gameCacheForget?: (seed: number, opts?: object) => void };
+  const made = (box.__gameCache ??= new Map<string, Entry>());
+  const keyOf = (seed: number, opts: object) => `${seed}:${JSON.stringify(opts)}`;
+  box.__gameCacheForget = (seed, opts = {}) => { made.delete(keyOf(seed, opts)); };
+  const keep = (key: string, g: InstanceType<typeof Real>) => {
+    made.delete(key);
+    made.set(key, g);
+    const held = [...made].filter(([, v]) => v && v !== 'seen');
+    for (const [k] of held.slice(0, Math.max(0, held.length - GAME_KEEP))) made.set(k, 'seen');
+  };
   class Game extends Real {
     // @ts-expect-error super を呼ばずに写しを返す（World の作り置きと同じ）
     constructor(seed: number, save?: import('../src/game/game').SaveData, opts: import('../src/game/game').GameOpts = {}, world?: import('../src/world/world').World) {
       if (save || world || localStorage.length) return new Real(seed, save, opts, world);
-      const key = `${seed}:${JSON.stringify(opts)}`;
+      const key = keyOf(seed, opts);
       const g = made.get(key);
-      if (g && g !== 'seen') return deepClone(g);
+      if (g && g !== 'seen') { keep(key, g); return deepClone(g); }
       const fresh = new Real(seed, undefined, opts);
       // 作る間に localStorage へ書いたなら、写しではそれが起きないので、作り置きにしない。
       // （store ではなく localStorage を見る。この差し替えはファイルごとに作り直され、前のファイルで読み込んだ所は古い store を持つ）
       if (localStorage.length) made.set(key, null);
       else if (g === undefined) made.set(key, 'seen');
-      else if (g === 'seen') made.set(key, deepClone(fresh));
+      else if (g === 'seen') keep(key, deepClone(fresh));
       return fresh;
     }
   }
