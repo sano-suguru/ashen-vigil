@@ -372,7 +372,7 @@ export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: numbe
     const kid = (v: V3): V3 => [v[0] * 0.66, v[1] * 0.7, v[2] * 0.6];
     r.handR = kid(r.handR); r.handL = kid(r.handL); r.crouch *= 0.6;
     r.stride = [r.stride[0] * 0.75, r.stride[1] * 0.75]; r.lift = [r.lift[0] * 0.75, r.lift[1] * 0.75]; // 子どもの歩幅（rigChild の 2.1 ほど）
-    r.reach = 9; // 棒の長さ（hero.ts の heroTip と同じ）
+    if (weapon === 'stick') r.reach = 9; // 棒の長さ（hero.ts の heroTip と同じ）
   }
   return r;
 }

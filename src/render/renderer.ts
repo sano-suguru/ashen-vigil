@@ -2346,7 +2346,6 @@ export class Renderer {
     else if (k.action === 'hurt' || k.action === 'stagger') pose = 'hurt';
     else if (k.blocking) pose = 'block';
     else if (k.moving) pose = 'walk';
-    if (k.offhand === 'torch' && pose !== 'walk' && pose !== 'attack' && pose !== 'dodge') frame = Math.floor(time * 8);
     // 松明の炎は、体のコマ（回避・攻撃・手作業）と別に時でゆらぐ。歩く時は歩きのコマでゆらぐ（前のまま）。
     const torchFlick = pose === 'walk' ? undefined : Math.floor(time * 8);
     if (k.channel && !k.dead) { pose = 'block'; frame = 0; }
@@ -2394,9 +2393,8 @@ export class Renderer {
     else if (n.action === 'hurt') pose = 'hurt';
     else if (n.moving) pose = 'walk';
     const torch = g.night && !n.dead;
-    if (torch && pose !== 'walk' && pose !== 'attack') frame = Math.floor(time * 8);
     const step = this.facing.step(n, worldStep(n.facing), pose === 'walk', frame, time);
-    const sp = knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear, !n.dead && n.hp < n.maxHp * 0.4);
+    const sp = knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear, !n.dead && n.hp < n.maxHp * 0.4, pose === 'walk' ? undefined : Math.floor(time * 8));
     this.drawSprite(sp, n.x, n.y, 0, 1, n.action === 'hurt');
     // 廃村から持ち帰る鉄（§26 I）：肩に担いだ、鈍い鉄色の包み。
     if (!n.dead && n.haul?.phase === 2 && n.haul.got > 0) {
