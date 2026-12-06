@@ -56,7 +56,8 @@ export const BUILD_DEFS = Object.fromEntries(Object.entries(DEFS).map(([t, def])
  */
 export function lotOf(type: BuildingType, variant = 0): { w: number; d: number } {
   const def = BUILD_DEFS[type];
-  const row = def.model === 'house' ? MODEL_DATA.house?.body?.[variant] : undefined;
+  const rows = def.model === 'house' ? MODEL_DATA.house?.body : undefined;
+  const row = rows?.[Math.min(rows.length - 1, Math.max(0, variant))];
   return row ? { w: Math.round(row[0] * BUILDING_SCALE), d: Math.round(row[1] * BUILDING_SCALE) } : { w: def.w, d: def.d };
 }
 

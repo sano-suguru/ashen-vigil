@@ -15,7 +15,7 @@ import { seasonOf, darkness, dayLen } from './time';
 import { nextLightFrame } from './light';
 import { SMITHY_UPGRADE, knightsNeedTier, knightGears, heroNextIron } from './expedition';
 import { chapelOf } from './settlement';
-import { KIND_LAYOUT } from './character';
+import { KIND_LAYOUT, KIND_HOUSES } from './character';
 import { scorch } from './funeral';
 import { altarUp } from './miasma';
 import { stageName } from '../world/names';
@@ -540,11 +540,18 @@ export function plan(g: Game, s: Settlement, type: BuildingType): Building | nul
   return g.addBuilding(s, type, spot.x, spot.y, rot, false);
 }
 
-/** 家の型を先に選び、その型の敷地で置き場所を探す。 */
+/**
+ * 家の型を先にくじで選び、その型の敷地で置き場所を探す。入らなければ、集落の性格に合うほかの型を順に試す
+ * （小さい型なら入るのに建てずにいると、輪を広げる合図が早く出てしまう）。
+ */
 export function findHouseSpot(g: Game, s: Settlement): { x: number; y: number; variant: number } | null {
-  const variant = g.houseVariant(s);
-  const spot = findSpot(g, s, 'house', false, lotOf('house', variant));
-  return spot && { ...spot, variant };
+  const first = g.houseVariant(s);
+  const rest = [...new Set(KIND_HOUSES[s.kind] ?? [0, 1, 2, 3])].filter((v) => v !== first);
+  for (const variant of [first, ...rest]) {
+    const spot = findSpot(g, s, 'house', false, lotOf('house', variant));
+    if (spot) return { ...spot, variant };
+  }
+  return null;
 }
 
 export function housingCapacity(g: Game, s: Settlement): number {

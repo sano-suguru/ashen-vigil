@@ -14,6 +14,7 @@ import * as Village from '../../src/game/village';
 import { moveFriendly } from '../../src/game/body';
 import { newGame, fieldSpot, place, fencedOf, noRaids, toDusk, overlappingBuildings } from '../helpers/game';
 import * as Residents from '../../src/game/residents';
+import { KIND_HOUSES } from '../../src/game/character';
 
 /** 野に平らな空き地を作り、そこに完成した建物を一つ建てる。 */
 function buildIn(g: Game, type: BuildingType, variant = 0, rot = 0): Building {
@@ -95,6 +96,28 @@ describe('建物の体', () => {
     for (let i = 0; i < 6; i++) { const b = Village.plan(g, s, 'house'); if (b) hs.push(b); }
     expect(hs.length).toBeGreaterThan(2);
     for (const b of hs) expect({ w: b.w, d: b.d }, `型 ${b.variant}`).toEqual(lotOf('house', b.variant));
+  });
+
+  test('家は、くじで引いた型が入らなくても、集落に合うほかの型が入るなら建てる', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    const area = (v: number) => lotOf('house', v).w * lotOf('house', v).d;
+    // 型の大きさのばらつきが一番大きい性格の集落にする。
+    const spread = (k: keyof typeof KIND_HOUSES) => { const a = KIND_HOUSES[k].map(area); return Math.max(...a) - Math.min(...a); };
+    s.kind = (Object.keys(KIND_HOUSES) as (keyof typeof KIND_HOUSES)[]).reduce((a, k) => (spread(k) > spread(a) ? k : a));
+    const kinds = [...new Set(KIND_HOUSES[s.kind])];
+    const big = kinds.reduce((a, v) => (area(v) > area(a) ? v : a)), small = kinds.reduce((a, v) => (area(v) < area(a) ? v : a));
+    expect(area(big)).toBeGreaterThan(area(small));
+    // くじはいつも一番大きい型を引く。その型が入らなくなるまで建てる。
+    g.houseVariant = () => big;
+    for (let at = Village.findSpot(g, s, 'house', false, lotOf('house', big)); at; at = Village.findSpot(g, s, 'house', false, lotOf('house', big)))
+      g.addBuilding(s, 'house', at.x, at.y, 0, true, undefined, big);
+    // 確かめの前提：大きい型は入らないが、小さい型なら入る所が残っている。
+    expect(Village.findSpot(g, s, 'house', false, lotOf('house', small))).not.toBeNull();
+    const h = Village.findHouseSpot(g, s);
+    expect(h).not.toBeNull();
+    expect(h!.variant).not.toBe(big);
   });
 
   test('篝火は、まわりの建物から離して建てる（木の壁のすぐ脇で火を燃やさない）', () => {
