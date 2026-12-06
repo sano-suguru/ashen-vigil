@@ -83,22 +83,24 @@ export function pastPlan(g: Game): Map<number, number> {
  * いつ壊れ・傷んだかは覚えていないので、昔の景色では壊れも傷みもない姿で描く（いまの年になった時に、いまの姿に戻る）。
  * ただし落ちた後の年の集落は、壊れた姿のまま。どれも写しを返し、元の建物は変えない。
  */
+/** 建物 b の集落が、日 day までに落ちていたか（これまでの早送りで、落ちた後の年の集落は壊れたまま、灯りも煙もない）。 */
+export function fellBy(g: Game, b: Building, day: number): boolean {
+  const s = g.settlement(b.sid);
+  return !!s?.fallen && (s.fallenDay ?? -Infinity) <= day;
+}
+
 export function buildingsAt(g: Game, plan: Map<number, number>, day: number): Building[] {
   // いまの年（早送りの終わり）は、いまの景色そのまま（建てている途中の物も）。
   if (day >= g.clock.day) return g.buildings;
   // 騎士（-1）や名の分からない骨（-2）は葬った日が分からないので、昔の景色には出さない（いまの年に現れる）。
   const by = (ids: number[]) => ids.filter((id) => id >= 0 && (g.resident(id)?.deathDay ?? -Infinity) <= day);
-  const fellBy = (b: Building) => {
-    const st = g.settlement(b.sid);
-    return !!st?.fallen && (st.fallenDay ?? -Infinity) <= day;
-  };
   const out: Building[] = [];
   for (const b of g.buildings) {
     if ((plan.get(b.id) ?? -Infinity) > day) continue;
     const graves = b.graves?.length ? by(b.graves) : b.graves;
     const names = b.names?.length ? by(b.names) : b.names;
     // 落ちた後の年の集落は、いまの壊れた姿のまま（灯りも灯らない）。
-    const worn = !fellBy(b) && (b.broken || b.hp < b.maxHp || !!b.emptyDays || b.clawedDay != null);
+    const worn = !fellBy(g, b, day) && (b.broken || b.hp < b.maxHp || !!b.emptyDays || b.clawedDay != null);
     if (graves?.length === b.graves?.length && names?.length === b.names?.length && !worn && !b.upgrade) { out.push(b); continue; }
     out.push(worn
       ? { ...b, graves, names, upgrade: undefined, broken: false, hp: b.maxHp, emptyDays: 0, clawedDay: undefined }
@@ -108,7 +110,7 @@ export function buildingsAt(g: Game, plan: Map<number, number>, day: number): Bu
   for (const b of g.gone) {
     if ((plan.get(b.id) ?? -Infinity) > day || b.goneDay! <= day) continue;
     const graves = b.graves && by(b.graves), names = b.names && by(b.names);
-    out.push(fellBy(b) ? { ...b, graves, names, upgrade: undefined } : { ...b, graves, names, upgrade: undefined, broken: false, hp: b.maxHp, emptyDays: 0, clawedDay: undefined });
+    out.push(fellBy(g, b, day) ? { ...b, graves, names, upgrade: undefined } : { ...b, graves, names, upgrade: undefined, broken: false, hp: b.maxHp, emptyDays: 0, clawedDay: undefined });
   }
   return out;
 }

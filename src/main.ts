@@ -14,7 +14,7 @@ import { clamp, dist } from './core/math';
 import { SQ } from './render/stack';
 import { SAVE_KEY } from './game/constants';
 import { tipSettings } from './game/tips';
-import type { Resident } from './game/types';
+import type { Building, Resident } from './game/types';
 import type { BodyInput } from './game/body';
 import { clampToWorld, lightRadius } from './game/body';
 import { approachers, groanSources } from './audio/sources';
@@ -95,7 +95,7 @@ function beginLapse(years: number): void {
  * これまでの早送り（§33 の 31・C3b）。世界の時は進めず、今の集落の景色に季節だけを巡らせ、年ごとに思い出の行を重ねる。
  * 一年はおよそ 2 秒、思い出の行が出た年はしばらく止まる。5 歳の所で止めて問いを出す。Space で速く、Enter で飛ばす。
  */
-let memory: { m: Memory.MemoryLapse; onStart: () => void; last: number; x: number; y: number; r: number; frame0: number; plan: Map<number, number> } | null = null;
+let memory: { m: Memory.MemoryLapse; onStart: () => void; last: number; x: number; y: number; r: number; frame0: number; plan: Map<number, number>; pastDay?: number; pastList?: Building[] } | null = null;
 
 
 function beginMemory(onStart: () => void): void {
@@ -533,7 +533,9 @@ function memoryFrame(dt: number): void {
   const weather = game.weather, lightning = game.lightning;
   const past = Memory.dayAt(game, mem.m);
   // 差し替える物を先に作ってから差し替える（差し替えた後に投げても、finally で必ず戻す）。
-  const pastBuildings = Past.buildingsAt(game, mem.plan, past);
+  // 年が変わった時だけ作り直す（墓の数え直しや写しを、コマごとにしない）。
+  if (mem.pastDay !== past || !mem.pastList) { mem.pastDay = past; mem.pastList = Past.buildingsAt(game, mem.plan, past); }
+  const pastBuildings = mem.pastList;
   const t = Memory.clockT(game, mem.m, day);
   const swords = game.settlements.map((s) => s.swords);
   const buildings = game.swapBuildings(pastBuildings);

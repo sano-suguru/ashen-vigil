@@ -142,6 +142,17 @@ describe('昔の集落の姿（これまでの早送り）', () => {
     expect(Past.buildingsAt(g, plan2, 2 * YEAR + 1).find((o) => o.id === ob.id)!.broken).toBe(true);
   });
 
+  test('取り払った建物の写しは数に上限があり、古い物から捨てる（保存を膨らませない）', () => {
+    const g = newGame();
+    g.clock.day = 3 * YEAR;
+    const farm = g.bOf(g.home).find((b) => b.type === 'farm')!;
+    g.gone = Array.from({ length: 400 }, (_, i) => ({ ...farm, id: 100000 + i, goneDay: 2 * YEAR + i * 0.01 }));
+    g.removeBuilding(farm);
+    expect(g.gone.length).toBe(400);
+    expect(g.gone[g.gone.length - 1].id).toBe(farm.id);
+    expect(g.gone.some((b) => b.id === 100000)).toBe(false);
+  });
+
   test('描く間だけ建物の一覧を差し替え、戻せる', () => {
     const g = newGame();
     const all = g.buildings;

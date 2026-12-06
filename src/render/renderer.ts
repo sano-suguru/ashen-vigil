@@ -23,7 +23,8 @@ import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
-import { fellBy, lightSources, nextLightFrame, type LightSource } from '../game/light';
+import { lightSources, nextLightFrame, type LightSource } from '../game/light';
+import { fellBy } from '../game/past';
 import { Post } from './post';
 import { BODY } from '../game/body';
 import * as Hero from '../game/hero';
@@ -173,7 +174,8 @@ export class Renderer {
   private particles: Particle[] = [];
   private motes: Mote[] = [];
   /** 建物ごとの、前のコマの姿（建ち上がった・崩れたを見て土煙を上げる）。世界を替えたら作り直す。 */
-  private builds = new Map<number, { done: boolean; broken: boolean }>();
+  private builds = new Map<number, number>();
+  private buildStamp = 0;
   private buildsReady = false;
   /** いまのコマが早送りの景色か（trackBuilds が決める）。 */
   private lapseLook = false;
@@ -735,7 +737,9 @@ export class Renderer {
       if (b.type !== 'smithy' || !isStanding(b) || b.progress < 1) continue;
       const s = g.settlement(b.sid);
       if (!s) continue;
-      const forging = forgingAt(g, s);
+      // これまでの早送りでは、落ちる前の集落の炉には火があったことにする（打つ火は見せない。light.ts と同じ）。
+      const sc = this.scenery ? g.lights.scenery : null;
+      const forging = !sc && forgingAt(g, s);
       // 鍛冶屋がいるかは、ゲームと同じ決まりで見る。重いので、見える所に煙を出す時だけ確かめる。
       const ember = forging && !smokeOnly && rng() < dt * (low ? 5 : 10);
       const puff = rng() < dt * (forging ? (low ? 6 : 12) : (low ? 3 : 6));
@@ -752,7 +756,7 @@ export class Renderer {
       // 天気で流れ方を変える（炉の煙と同じ）。根元が画面の外でも、上る煙は見えるので画面の上の位置で決める。
       const seen = !!v && columnSeen(v.x, v.y, v.z + 120, v.z, (hearthReach + 20) * cam.zoom);
       // 炉を使っていない時に出るのは煙だけなので、煙が見える所か（軽い）を先に見てから、鍛冶屋がいるか（重い）を確かめる。
-      if (!forging && (!seen || !hasBlacksmith(g, s))) continue;
+      if (!forging && (!seen || !(sc ? !fellBy(g, b, sc.day) : hasBlacksmith(g, s)))) continue;
       const lt = md.lights[0];
       if (ember && lt) {
         const f = at(lt, 0);
@@ -1403,27 +1407,29 @@ export class Renderer {
     this.lapseLook = lapse;
     // 画面の外の建物には土煙を上げない（早送りでは遠くの集落も建つので、見えない粒が溜まる）。
     const cam = this.cam, rx = cam.w / cam.zoom, ry = cam.h / cam.zoom;
-    const next = new Map<number, { done: boolean; broken: boolean }>();
+    // 覚えた姿は、コマの番号×4 ＋ 建ち上がったか ＋ 壊れているか×2（コマごとに作り直さず、書き換える）。
+    const stamp = ++this.buildStamp, seen = this.builds;
     // 柵と石壁は輪ごとに一度に建つので、数を軽く数える。
     const rise: Building[] = [], fall: Building[] = [];
     let weight = 0;
     for (const b of g.buildings) {
-      const done = b.progress >= 1, prev = this.builds.get(b.id);
-      next.set(b.id, { done, broken: b.broken });
+      const done = b.progress >= 1, code = seen.get(b.id);
+      seen.set(b.id, stamp * 4 + (done ? 1 : 0) + (b.broken ? 2 : 0));
+      const prev = code != null, wasDone = prev && (code & 1) === 1, wasBroken = prev && (code & 2) === 2;
       if (!this.buildsReady || (isWall(b.type) && !lapse && !prev)) continue;
       if (Math.abs(b.x - cam.x) > rx || Math.abs(b.y - cam.y) > ry) continue;
-      if (done && !b.broken && !prev?.done) { rise.push(b); weight += isWall(b.type) ? 0.1 : 1; }
+      if (done && !b.broken && !wasDone) { rise.push(b); weight += isWall(b.type) ? 0.1 : 1; }
       // これまでの早送りでは建物は崩れない（昔の景色は壊れのない姿で描き、終わりにいまの姿へ戻るだけ）。
-      else if (prev && b.broken && !prev.broken && !this.scenery) { fall.push(b); weight += isWall(b.type) ? 0.1 : 1; }
+      else if (prev && b.broken && !wasBroken && !this.scenery) { fall.push(b); weight += isWall(b.type) ? 0.1 : 1; }
     }
     // 一度にたくさん変わった時（これまでの早送りを飛ばして、いまの景色に戻った時など）は、土煙を上げずに覚え直す。
     if (weight <= BURST_MAX) {
       for (const b of rise) { this.builtAt.set(b.id, time); this.burst(b, lapse, false); }
       for (const b of fall) this.burst(b, lapse, true);
     }
-    this.builds = next;
+    for (const [id, code] of seen) if (Math.floor(code / 4) !== stamp) seen.delete(id);
     this.buildsReady = true;
-    for (const [id, t] of this.builtAt) if (time - t > 3 || !next.has(id)) this.builtAt.delete(id);
+    for (const [id, t] of this.builtAt) if (time - t > 3 || !seen.has(id)) this.builtAt.delete(id);
   }
 
   /** 建物の足元に土煙の粒を撒く。 */
@@ -2964,7 +2970,9 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
   // 鍛冶場は段ごとの姿。鍛冶屋がおらず誰も打っていなければ、火の落ちた炉の姿（3 を足す）。
   if (b.type === 'smithy') {
     const s = g.settlement(b.sid);
-    variant = Math.min(2, Math.max(0, (b.tier ?? 1) - 1)) + (s && (forgingAt(g, s) || hasBlacksmith(g, s)) ? 0 : 3);
+    const sc = g.lights.scenery; // これまでの早送り（炉の火は light.ts と同じに決める）
+    const warm = sc ? !fellBy(g, b, sc.day) : !!s && (forgingAt(g, s) || hasBlacksmith(g, s));
+    variant = Math.min(2, Math.max(0, (b.tier ?? 1) - 1)) + (warm ? 0 : 3);
   }
   if (isGate(b.type)) variant = b.progress >= 1 ? gateLook(g, b) : 0;
   if (b.type === 'graveplot') variant = Math.min(6, b.graves?.length ?? 0);

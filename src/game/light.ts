@@ -1,6 +1,5 @@
 // 夜の灯り。描画（闇の穴）と、死霊が弱る判定の両方で使う。
 import type { Game } from './game';
-import type { Building } from './types';
 import { isStanding } from './buildings';
 import { lightRadius } from './body';
 import { altarUp } from './miasma';
@@ -12,6 +11,7 @@ import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
 import { darkness } from './time';
 import { forging, hasBlacksmith } from './expedition';
+import { fellBy } from './past';
 
 /** 鍛冶場の炉の真ん中の、建物の真ん中からのずれ（世界の長さ）。模型の一つ目の灯り（炉の火）を、模型から作った表から写す。 */
 const SMITHY = MODEL_DATA.smithy;
@@ -93,12 +93,6 @@ function livedIn(g: Game): Set<number> {
   return lived;
 }
 
-/** 集落が日 day までに落ちていたか（これまでの早送りの家の灯り）。 */
-export function fellBy(g: Game, b: Building, day: number): boolean {
-  const s = g.settlement(b.sid);
-  return !!s?.fallen && (s.fallenDay ?? -Infinity) <= day;
-}
-
 /** 灯りの一覧。rule は決まり（死霊の弱まり）のための広い範囲。 */
 export function lightSources(g: Game, rule = false): LightSource[] {
   const L = g.lights;
@@ -123,8 +117,9 @@ export function lightSources(g: Game, rule = false): LightSource[] {
       // 炉の火は、打っている間と、鍛冶屋がいて火を絶やさない間だけ（鍛冶屋がいなければ、煙突の煙と同じく火も消える）。
       const s = g.settlement(b.sid);
       if (!s) continue;
-      const lit = forging(g, s);
-      if (!lit && !hasBlacksmith(g, s)) continue;
+      // これまでの早送りでは、その年に鍛冶屋がいたかは覚えていないので、落ちる前の集落の炉には火があったことにする（打つ火は見せない）。
+      const lit = !scenery && forging(g, s);
+      if (!lit && !(scenery ? !fellBy(g, b, scenery.day) : hasBlacksmith(g, s))) continue;
       // 炉は模型の北東の庭（src/art/models.ts の smithy）。建物の向きに回す。
       const c = Math.cos(b.rot), sn = Math.sin(b.rot);
       out.push({ x: b.x + c * SMITHY_FORGE_X - sn * SMITHY_FORGE_Y, y: b.y + sn * SMITHY_FORGE_X + c * SMITHY_FORGE_Y, z: 10, r: lit ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: lit, night: true });
