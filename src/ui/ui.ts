@@ -489,6 +489,8 @@ export class UI {
       row.onclick = () => {
         if (o.disabled) return;
         this.setCursor(i);
+        // 選択肢を押したのは、選んだということ。文字送りの途中でも、出し切ってそのまま進む（キーの決定は、まず全文を出す）。
+        this.finishTyping();
         this.confirm();
       };
       box.appendChild(row);
