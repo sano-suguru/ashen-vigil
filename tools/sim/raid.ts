@@ -29,6 +29,9 @@ function numericDeaths(budget: number, def: number): number {
   return Math.floor(x) + Math.max(0, f - 0.3) / 0.7;
 }
 
+/** 襲撃の死（死者・獣・数字の夜襲）の死因。 */
+const RAID_DEATH = /襲われ|斬られ|啜られ|裂かれ|つつかれ|噛まれ|貫かれ|食われ|打ち倒され|討たれ|夜襲/;
+
 /** 死因の頭（読点・句点より前）。 */
 const causeOf = (c: string | undefined) => (c ?? '?').replace(/[、。].*/, '');
 
@@ -40,9 +43,9 @@ for (const seed of seeds) {
   const pop0 = g.rOf(home).length;
   const flow: Record<string, number> = {};
   const add = (k: string) => { flow[k] = (flow[k] ?? 0) + 1; };
-  /** 行商に出たことのある人（戻った時に「移ってきた」に数えない）。 */
-  const peddled = new Set<number>();
-  const prev = new Map<number, { alive: boolean; sid: number }>(g.residents.map((r) => [r.id, { alive: r.alive, sid: r.sid }]));
+  /** 主人公の集落の人か（行商に出ている間も、戻ってくるので集落の人に数える）。 */
+  const homeOf = (r: { sid: number; trip?: { kind: string; from: number } | null }) => r.sid === hid || (r.trip?.kind === 'peddler' && r.trip.from === hid);
+  const prev = new Map<number, { alive: boolean; home: boolean }>(g.residents.map((r) => [r.id, { alive: r.alive, home: homeOf(r) }]));
   type Night = { day: number; size: string; budget: number; def: number; pop: number; watch: number; knights: number; spawned: number; killed0: number; dead: Record<string, number> };
   let night: Night | null = null, wasNight = g.night, fellDay = 0;
   let sumPred = 0, sumReal = 0;
@@ -59,26 +62,7 @@ for (const seed of seeds) {
     g.body.hp = g.body.maxHp;
     g.body.dead = false;
     place();
-    // 人の出入り。
-    for (const r of g.residents) {
-      const p = prev.get(r.id);
-      if (!p) { if (r.alive && r.sid === hid) add('生まれた・来た'); prev.set(r.id, { alive: r.alive, sid: r.sid }); continue; }
-      if (p.alive && !r.alive && p.sid === hid) {
-        const k = causeOf(r.deathCause);
-        // 夜の死：夜の間の死と、夜明けの一コマで数字の夜襲（resolveRaid。死因が「夜襲」で始まる）が決めた死。
-        //   夜明けの一コマのほかの死（老衰・感染など）は昼に数える。
-        const ofNight = !!night && (g.night || (r.deathCause ?? '').startsWith('夜襲'));
-        add(`死（${ofNight ? '夜' : '昼'}）${k}`);
-        if (ofNight) night!.dead[k] = (night!.dead[k] ?? 0) + 1;
-      } else if (r.trip?.kind === 'peddler' || r.trip?.back) {
-        // 行商人の行き帰りは、出入りに数えない（戻ってくる旅）。
-      } else if (p.alive && r.alive && p.sid === hid && r.sid !== hid) add(`出ていった${r.trip ? `（${r.trip.kind}）` : ''}`);
-      else if (p.alive && r.alive && p.sid !== hid && r.sid === hid && !(r.trip == null && p.sid === -1 && peddled.has(r.id))) add('移ってきた');
-      if (r.trip?.kind === 'peddler') peddled.add(r.id);
-      p.alive = r.alive;
-      p.sid = r.sid;
-    }
-    // 夜の始まりと終わり。
+    // 夜の始まり（日暮れの一コマの死も、その夜に数えるよう、人の出入りより先に開く）。
     if (g.night && !wasNight && home.raid && !home.fallen) {
       night = {
         day: g.clock.day, size: home.raid.size, budget: home.raid.budget, def: defenseOf(g, home), pop: g.rOf(home).length,
@@ -87,6 +71,24 @@ for (const seed of seeds) {
         spawned: 0, killed0: g.stats.killed, dead: {},
       };
     }
+    // 人の出入り。
+    for (const r of g.residents) {
+      const p = prev.get(r.id);
+      const h = homeOf(r);
+      if (!p) { if (r.alive && h) add('生まれた・来た'); prev.set(r.id, { alive: r.alive, home: h }); continue; }
+      if (p.alive && !r.alive && p.home) {
+        const k = causeOf(r.deathCause);
+        // 夜の死は、夜の間の死と、夜明けの一コマで数字で決まった襲撃の死（数字の夜襲・人狼など）。
+        const ofNight = !!night && (g.night || RAID_DEATH.test(r.deathCause ?? ''));
+        add(`死（${ofNight ? '夜' : '昼'}）${k}`);
+        // その夜の列には、襲撃の死（死者・獣に殺された・数字の夜襲）だけを数える。感染・老衰・飢えなどは入れない。
+        if (ofNight && RAID_DEATH.test(r.deathCause ?? '')) night!.dead[k] = (night!.dead[k] ?? 0) + 1;
+      } else if (p.alive && r.alive && p.home && !h) add(`出ていった${r.trip ? `（${r.trip.kind}）` : ''}`);
+      else if (p.alive && r.alive && !p.home && h) add('移ってきた');
+      p.alive = r.alive;
+      p.home = h;
+    }
+    // 夜の終わり。
     if (night && home.raid) night.spawned = home.raid.spawned;
     if (night && home.fallen) { close(night, true); night = null; fellDay = g.clock.day; break; }
     if (night && !g.night && wasNight) { close(night, false); night = null; }
