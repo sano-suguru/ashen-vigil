@@ -348,19 +348,19 @@ function maybePioneer(g: Game, s: Settlement): void {
   const spot = pickFoundingSpot(g, s);
   if (!spot) return;
   const pool = g.rOf(s).filter((r) => canLeave(g, s, r)).sort((a, b) => (a.job === 'watchman' ? 1 : 0) - (b.job === 'watchman' ? 1 : 0) || a.age - b.age);
-  // 一人ずつ足す（同じ欠かせない役目の二人が、そろって出ていかないように）。
+  // 一人ずつ足す。同じ欠かせない役目の二人がそろって出ていかないように、
+  // 残る集落の守りが少なくなりすぎる人は連れていかない（§26 J：守り手を絶やさない）。
+  const may = (r: Resident, leaving: Resident[]) => canLeave(g, s, r, leaving) && guardsAfter(g, s, [...leaving, r]) >= PIONEER_GUARDS;
   const group: Resident[] = [];
-  for (const r of pool) if (group.length < (pop >= 12 ? 3 : 2) && canLeave(g, s, r, group)) group.push(r);
+  for (const r of pool) if (group.length < (pop >= 12 ? 3 : 2) && may(r, group)) group.push(r);
   const n = group.length;
   if (n < 2) return;
-  // 連れ合いも共に発つ。
+  // 連れ合いも共に発つ（同じ決まりで、出られる人だけ）。
   const spouses: Resident[] = [];
   for (const r of group) if (r.spouseId != null) {
     const sp = g.resident(r.spouseId);
-    if (sp && sp.alive && !sp.trip && sp.sid === s.id && sp.age >= 15 && !group.includes(sp) && !spouses.includes(sp) && canLeave(g, s, sp, [...group, ...spouses])) spouses.push(sp);
+    if (sp && sp.alive && !sp.trip && sp.sid === s.id && sp.age >= 15 && !group.includes(sp) && !spouses.includes(sp) && may(sp, [...group, ...spouses])) spouses.push(sp);
   }
-  // 残る集落の守りが少なくなりすぎるなら、出ていかない（§26 J：守り手を絶やさない）。
-  if (guardsAfter(g, s, [...group, ...spouses]) < PIONEER_GUARDS) return;
   for (const r of group) {
     g.note(r, `開拓者として${s.name}を発った。`);
     startTrip(g, r, 'pioneer', undefined, spot.x, spot.y, { siteId: spot.siteId });
@@ -380,16 +380,15 @@ function maybePioneer(g: Game, s: Settlement): void {
 export const PIONEER_GUARDS = 2;
 
 /**
- * leaving が出た後に保てる守り手：残る生きた騎士と、残る見張り。見張りは夜明けに採集人（と二人目からの狩人）から
- * 補われる（residents.ts の assignJobs：大人 4 人に一人・5 人から）ので、補える分も数える。
+ * leaving が出た後に保てる守り手：残る生きた騎士と、残る見張り。見張りは夜明けに採集人などから補われる
+ * （residents.ts の assignJobs）ので、補える分も数える。欠けた司祭・大工・鍛冶屋が先に同じ人たちから補われる分は引く。
  */
 export function guardsAfter(g: Game, s: Settlement, leaving: Resident[]): number {
   const stay = g.rOf(s).filter((r) => !leaving.includes(r) && r.age >= 15);
   const knights = knightsOf(g, s).filter((k) => !k.dead && !leaving.some((r) => r.id === k.rid)).length;
-  const free = (j: string) => stay.filter((r) => r.job === j && r.id !== g.heroRid).length;
-  const watch = free('watchman');
-  const want = stay.length >= 5 ? Math.floor(stay.length / 4) : 0;
-  const fill = Math.min(Math.max(0, want - watch), free('gatherer') + Math.max(0, free('hunter') - 1));
+  const watch = stay.filter((r) => r.job === 'watchman' && r.id !== g.heroRid && r.infectedDay == null && r.exiled == null && !r.hidden && r.beast == null).length;
+  const needed = (smithy(g, s) ? ['priest', 'carpenter', 'blacksmith'] : ['priest', 'carpenter']).filter((j) => !stay.some((r) => r.job === j)).length;
+  const fill = Math.min(Math.max(0, Residents.watchWant(stay.length) - watch), Math.max(0, Residents.watchPool(g, s, stay).length - needed));
   return knights + watch + fill;
 }
 

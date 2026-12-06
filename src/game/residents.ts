@@ -2338,16 +2338,32 @@ export function assignJobs(g: Game, s: Settlement): void {
       if (c) setJob(g, s, c, j);
     }
   }
-  // 見張りが欠けたら、採集人から回す。採集人がいなければ、二人目からの狩人を回す（一人は鴉を射る・肉を獲るために残す）。
+  // 見張りが欠けたら、採集人から回す。採集人がいなければ、残す狩人より後の狩人を回す（watchPool）。
   //   世界は主人公がいなくても成り立つ：見張りが死んでも補われず、守り手のいない集落が一夜で落ちていた。
-  const n = adults.length;
-  const wantWatch = n >= 5 ? Math.floor(n / 4) : 0;
-  //   「戦う」の高い人から回す。残す狩人は「狩る」の一番高い人。
+  const watch = adults.filter((r) => r.job === 'watchman' && watchable(g, r)).length;
+  for (const c of watchPool(g, s, adults).slice(0, Math.max(0, watchWant(adults.length) - watch))) setJob(g, s, c, 'watchman');
+}
+
+/** 見張りを置きたい数（大人 4 人に一人・5 人から）。 */
+export function watchWant(adults: number): number {
+  return adults >= 5 ? Math.floor(adults / 4) : 0;
+}
+
+/** 見張りとして立てる人か（主人公・感染した人・外の小屋の人・匿われている人・獣の姿の人は立たない）。 */
+function watchable(g: Game, r: Resident): boolean {
+  return r.id !== g.heroRid && r.infectedDay == null && r.exiled == null && !r.hidden && r.beast == null;
+}
+
+/**
+ * 見張りに回せる人：採集人と、残す狩人より後の狩人（「戦う」の高い順）。狩人は「狩る」の高い順に、
+ * 鴉を射て肉を獲る一人（狩人の村なら得意の仕事の数）を残す。
+ */
+export function watchPool(g: Game, s: Settlement, adults: Resident[]): Resident[] {
   const byFight = (a: Resident, b: Resident) => skillOf(b, 'fight') - skillOf(a, 'fight');
-  const free = (j: Job) => adults.filter((r) => r.job === j && r.id !== g.heroRid);
+  const free = (j: Job) => adults.filter((r) => r.job === j && watchable(g, r));
+  const keep = KIND_JOB[s.kind] === 'hunter' && adults.length >= 3 ? Math.max(1, Math.floor(adults.length / 4)) : 1;
   const hunters = free('hunter').sort((a, b) => skillOf(b, 'hunt') - skillOf(a, 'hunt'));
-  const pool = [...free('gatherer').sort(byFight), ...hunters.slice(1).sort(byFight)];
-  for (const c of pool.slice(0, Math.max(0, wantWatch - count('watchman')))) setJob(g, s, c, 'watchman');
+  return [...free('gatherer').sort(byFight), ...hunters.slice(keep).sort(byFight)];
 }
 
 function setJob(g: Game, s: Settlement, r: Resident, j: Job): void {
