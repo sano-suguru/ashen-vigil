@@ -1183,7 +1183,8 @@ export class Renderer {
 
     // 亡骸（運ばれている物は運び手の肩に）。
     for (const c of g.corpses) {
-      if (this.scenery || !inView(c.x, c.y)) continue;
+      // 早送りの景色では、亡骸（亡くなった主人公も）を描かない。人を描かないのと同じく、時が流れる間そこに残り続けて見えないように。
+      if (this.scenery || g.flowing?.between || !inView(c.x, c.y)) continue;
       if (c.carrier === BODY_CARRIER && (kn.dead || kn.corpse !== c.id)) continue;
       const carried = c.carrier != null;
       list.push({ key: keyOf(c.x, c.y) + (carried ? 1 : -1), draw: () => this.drawCorpse(g, c, carried, ex.time) });
@@ -1307,7 +1308,7 @@ export class Renderer {
 
     // 主人公の体。
     const k = g.body;
-    if (!this.scenery && inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
+    if (!lapsing && inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
       list.push({ key: keyOf(k.x, k.y), draw: () => { this.figTint = XRAY_HERO; this.figHero = true; this.drawBody(g, ex.time); this.figTint = null; this.figHero = false; } });
     }
   }
