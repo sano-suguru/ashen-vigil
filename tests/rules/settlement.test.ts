@@ -5,7 +5,7 @@ import type { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
 import * as Residents from '../../src/game/residents';
 import * as Records from '../../src/game/records';
-import { resolveRaid } from '../../src/game/life';
+import { resolveRaid, onDawn as lifeDawn } from '../../src/game/life';
 import { tier } from '../../src/game/village';
 import { workMul } from '../../src/game/character';
 import { RING_R } from '../../src/game/constants';
@@ -112,6 +112,52 @@ describe('開拓と移り住み（§14）', () => {
     run(g, 5, { until: () => g.settlements.length > n0 });
     expect(g.settlements.length).toBe(n0 + 1);
     expect(pioneers.every((r) => r.sid === g.settlements[n0].id)).toBe(true);
+  });
+
+  /** 開拓者が出る支度をした集落（12 人。ほかの集落からは出ず、移り住みもしない）。 */
+  const pioneerReady = (g: Game) => {
+    away(g);
+    const donor = fenced(g);
+    for (const s of g.settlements) { s.nextPioneerDay = s === donor ? 0 : 1e9; s.nextMigrantDay = 1e9; }
+    g.nextFoundDay = 0;
+    fill(g, donor, 12);
+    return donor;
+  };
+  /** 開拓者が出るまで夜明けを繰り返す（その夜明けに払った食料を返す）。 */
+  const untilPioneers = (g: Game, donor: Settlement) => {
+    let spent = 0;
+    for (let i = 0; i < 30 && !g.residents.some((r) => r.alive && r.trip?.kind === 'pioneer'); i++) { donor.stock.food = 500; donor.nextPioneerDay = 0; g.nextFoundDay = 0; lifeDawn(g); spent = 500 - donor.stock.food; }
+    expect(g.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')).toBe(true);
+    return spent;
+  };
+  /** 騎士・見張り・主人公でない大人（開拓者は若い順に選ばれるので、15 歳にすれば真っ先に選ばれる）。 */
+  const plainAdults = (g: Game, s: Settlement) => g.rOf(s).filter((r) => r.age >= 15 && r.job !== 'knight' && r.job !== 'watchman' && r.greyDay == null && r.id !== g.heroRid);
+
+  test('開拓者の連れ合いも共に発ち、連れ合いの分も旅の食料を持っていく', () => {
+    const g = newGame();
+    const donor = pioneerReady(g);
+    const order = plainAdults(g, donor).filter((r) => r.job !== 'priest' && r.job !== 'carpenter');
+    const [a, b] = [order[0], order[order.length - 1]];
+    a.age = 15;
+    for (const r of [a, b]) { const sp = r.spouseId != null ? g.resident(r.spouseId) : undefined; if (sp) sp.spouseId = null; }
+    a.spouseId = b.id; b.spouseId = a.id;
+    const spent = untilPioneers(g, donor);
+    expect(a.trip?.kind).toBe('pioneer');
+    expect(b.trip?.kind).toBe('pioneer');
+    expect(spent).toBe(g.residents.filter((r) => r.alive && r.trip?.kind === 'pioneer').length * 4);
+  });
+
+  test('集落に二人しかいない大工が、そろって開拓者として出ていくことはない', () => {
+    const g = newGame();
+    const donor = pioneerReady(g);
+    const order = plainAdults(g, donor);
+    for (const r of order) if (r.job === 'carpenter') r.job = 'farmer';
+    // 一番若い二人を、ただ二人の大工にする。
+    order[0].job = 'carpenter'; order[0].age = 15;
+    order[1].job = 'carpenter'; order[1].age = 15.1;
+    untilPioneers(g, donor);
+    expect(g.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')).toBe(true);
+    expect(g.rOf(donor).some((r) => r.job === 'carpenter')).toBe(true);
   });
 
   test('人の多い集落から少ない集落へ、住民が歩いて移り住む', () => {
