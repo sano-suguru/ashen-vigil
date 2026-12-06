@@ -59,6 +59,8 @@ describe('夜番の割り当て（§36）', () => {
     const first = Watch.dutyOf(g, s);
     expect(first.length).toBeGreaterThan(0);
     jumpToDawn(g);
+    // 夜明けに見張りが採集人から補われて持ち場が埋まると夜番が立たないので、見張りを畑に回して持ち場を空けておく。
+    for (const r of g.rOf(s)) if (r.job === 'watchman') r.job = 'farmer';
     jumpToDusk(g);
     const second = Watch.dutyOf(g, s);
     expect(second.length).toBeGreaterThan(0);

@@ -2338,6 +2338,14 @@ export function assignJobs(g: Game, s: Settlement): void {
       if (c) setJob(g, s, c, j);
     }
   }
+  // 見張りが欠けたら、採集人から回す。採集人がいなければ、二人目からの狩人を回す（一人は鴉を射る・肉を獲るために残す）。
+  //   世界は主人公がいなくても成り立つ：見張りが死んでも補われず、守り手のいない集落が一夜で落ちていた。
+  const n = adults.length;
+  const wantWatch = n >= 5 ? Math.floor(n / 4) : 0;
+  const byFight = (a: Resident, b: Resident) => skillOf(b, 'fight') - skillOf(a, 'fight');
+  const free = (j: Job) => adults.filter((r) => r.job === j && r.id !== g.heroRid).sort(byFight);
+  const pool = [...free('gatherer'), ...free('hunter').slice(1)];
+  for (const c of pool.slice(0, Math.max(0, wantWatch - count('watchman')))) setJob(g, s, c, 'watchman');
 }
 
 function setJob(g: Game, s: Settlement, r: Resident, j: Job): void {

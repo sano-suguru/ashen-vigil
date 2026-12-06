@@ -242,4 +242,26 @@ describe('務めの割り当て', () => {
     const all = () => 1;
     expect(Jobs.wantSpecial(g, s, 10, all)).toBeNull();
   });
+
+  test('見張りが欠けたら、採集人から回す。採集人がいなければ二人目からの狩人を回し、狩人を一人は残す', () => {
+    const g = newGame();
+    const s = g.home;
+    addAdults(g, s, 8);
+    const adults = () => g.rOf(s).filter((r) => r.age >= 15);
+    const watch = () => adults().filter((r) => r.job === 'watchman').length;
+    const want = Math.floor(adults().length / 4);
+    for (const r of adults()) if (r.job === 'watchman') r.job = 'gatherer';
+    Residents.assignJobs(g, s);
+    expect(watch()).toBe(want);
+    // 採集人がいなければ、狩人から回す。最後の一人の狩人は残す。
+    for (const r of adults()) if (r.job === 'watchman' || r.job === 'gatherer') r.job = 'hunter';
+    Residents.assignJobs(g, s);
+    expect(watch()).toBe(want);
+    for (const r of adults()) if (r.job === 'watchman') r.job = 'farmer';
+    const hunters = adults().filter((r) => r.job === 'hunter');
+    for (const r of hunters.slice(1)) r.job = 'farmer';
+    Residents.assignJobs(g, s);
+    expect(watch()).toBe(0);
+    expect(adults().filter((r) => r.job === 'hunter').length).toBe(1);
+  });
 });
