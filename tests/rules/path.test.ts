@@ -8,6 +8,7 @@ import { GRID_W, GRID_H, CELL, RAID_RANGE } from '../../src/game/constants';
 import { findPath, residentPassable, cellCenter, standCell, FlowField, N_BUILDING, N_BLOCK, N_WALL, N_GATE, sameLand } from '../../src/world/nav';
 import * as Residents from '../../src/game/residents';
 import * as Village from '../../src/game/village';
+import { G_WATER } from '../../src/world/world';
 import { newGame, teleport, toDay, standSpot, adultOf, STEP } from '../helpers/game';
 
 /** (gx, gy) の格子から右下へ探して、住民が通れる格子。 */
@@ -326,7 +327,13 @@ describe('地図の部分的な直し', () => {
   test('川が凍ると、凍った水の上を歩いて渡れる（陸の塊分けもまわりだけで直る）', () => {
     const g = newGame();
     const w = g.world;
-    const k = w.ground.findIndex((v, i) => v === 3 && w.ground[i - 1] === 3 && w.ground[i + 1] === 3 && i % GRID_W > 1 && i > GRID_W * 10 && w.propCell[i] < 0);
+    // 凍らせた地図を作り直して、凍れば通れる水の升目（物のかからない所）を選ぶ。
+    w.setRiverMode('normal');
+    w.riverMode = 'frozen';
+    w.rebuildBaseNav();
+    const k = w.ground.findIndex((v, i) => v === G_WATER && w.ground[i + 1] === G_WATER && w.baseNav[i] !== N_BLOCK && w.baseNav[i + 1] !== N_BLOCK);
+    w.riverMode = 'normal';
+    w.rebuildBaseNav();
     expect(k).toBeGreaterThan(0);
     const x = (k % GRID_W) * CELL + CELL / 2, y = Math.floor(k / GRID_W) * CELL + CELL / 2;
     expect(w.baseNav[k]).toBe(N_BLOCK);

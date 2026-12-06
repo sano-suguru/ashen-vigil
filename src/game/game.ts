@@ -276,11 +276,11 @@ export class Game {
   campNight = -1;
   /** 次の屍犬の群れの番号（undead.ts）。読み込んだ時は、残っている群れの番号の次から。 */
   packSeq = 1;
-  /** 集落ごとの、弔えない亡骸の知らせを出した日（residents.ts）。 */
+  /** 集落ごとの、弔えない亡骸の知らせを出した日（residents.ts。保存しない：読み込み直した日にもう一度知らせるだけ）。 */
   noRiteWarned = new Map<number, number>();
   /** 主人公が獣の姿で夜を過ごしたあと、野で目を覚ました（werewolf.ts。main.ts が拾う）。 */
   wokeAfield = false;
-  /** 訪ねた場所を拾う間引き（lore.ts）と、主人公のまわりに気づく間引き（hero.ts）。 */
+  /** 訪ねた場所を拾う間引き（lore.ts）と、主人公のまわりに気づく間引き（hero.ts）。保存しない（読み込み直すと、すぐに一度見る）。 */
   loreVisitT = 0;
   heroNoticeT = 0;
   /** 話している最中の助言と、助言の間引き（tips.ts。保存しない）。 */
