@@ -537,6 +537,8 @@ export class Renderer {
     lc.fillRect(0, 0, W, H);
     lc.globalCompositeOperation = 'lighten';
     this.frameLights.forEach((l, i) => {
+      // 窓から落ちる光は、壁がこちらを向く時だけ（向こうの壁の光は、画面の上では建物に重なって建物を染める）。
+      if (l.pane && !this.paneFacing(l.pane)) return;
       // 火は夜だけ効く。穢れの光は昼もうっすら。
       // 主人公の灯りは主人公自身を白く飛ばさないよう控えめに。
       const k = (l.color && !l.fire && !l.night ? Math.max(0.35, dk) : dk) * (l.hero ? 0.85 : 1.1) * 0.5 * LIGHT_GAIN;
@@ -573,7 +575,13 @@ export class Renderer {
     this.shadeLights = shade.slice(0, MAX_SHADE_LIGHTS).flatMap((p) => p.v);
   }
 
-  /** 光る物：火の芯・穢れた祭壇の刻印。 */
+  /** 窓の壁がこちらを向いているか（窓から外へ少し出た所が、画面の上で窓より下に来る）。 */
+  private paneFacing(p: NonNullable<LightSource['pane']>): boolean {
+    const s = this.cam.toScreen(p.x, p.y, p.z), t = this.cam.toScreen(p.x + p.nx * 4, p.y + p.ny * 4, p.z);
+    return t.y > s.y + 0.01;
+  }
+
+  /** 光る物：火の芯・穢れた祭壇の刻印・色ガラスの窓。 */
   private drawGlows(g: Game, time: number): void {
     const cam = this.cam, e = this.ectx, sc = this.emisCv.width / this.canvas.width, dk = this.frameDk;
     e.globalCompositeOperation = 'lighter';
@@ -590,6 +598,19 @@ export class Renderer {
       if (!l.fire || dk <= 0.05 || l.hero) return;
       const s = cam.toScreen(l.x, l.y, l.z + 4);
       blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + Math.sin(time * 13 + i) * 1.2), '255,200,120', dk);
+    });
+    // 内から灯る色ガラスの窓：ガラスを淡く光らせ、光が窓から出ていると分かるようにする。壁がこちらを向く時だけ（裏の窓が建物を透けて見えないように）。
+    this.frameLights.forEach((l, i) => {
+      const p = l.pane;
+      if (!p || !l.color || dk <= 0.05) return;
+      if (!this.paneFacing(p)) return;
+      const rgb = l.color.map((v) => Math.round(Math.min(255, v * 255 + 40))).join(',');
+      const a = dk * 0.9 * (1 + Math.sin(time * 9 + i * 1.7) * 0.15 * l.flicker);
+      const r = cam.zoom * sc * 4.5;
+      for (const dz of [-3.5, 0, 3.5]) {
+        const q = cam.toScreen(p.x, p.y, p.z + dz);
+        blob(q.x * sc, q.y * sc, r, rgb, a * (dz ? 0.7 : 1));
+      }
     });
     // 主人公の松明。
     const k = g.body;
