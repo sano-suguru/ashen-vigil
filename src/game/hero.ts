@@ -218,8 +218,8 @@ export function update(g: Game, dt: number): void {
   r.anim = k.anim;
   r.hp = Math.max(0, (k.hp / Math.max(1, k.maxHp)) * 100);
   if (r.sid >= 0 && r.sid !== g.homeSid && !g.settlement(r.sid)?.fallen) g.homeSid = r.sid;
-  noticeT -= dt;
-  if (noticeT <= 0) { noticeT = 1; notice(g, r); }
+  g.heroNoticeT -= dt;
+  if (g.heroNoticeT <= 0) { g.heroNoticeT = 1; notice(g, r); }
   if (k.dead) return;
   if (!g.flowing && !housed(g)) settleIn(g, r);
   // 騎士が夜に誓った集落を遠く離れている（§29：誓いを破ったかを、夜明けに確かめる）。
@@ -360,7 +360,6 @@ export function marked(r: Resident, key: string): number {
   return r.deedsOf?.[key] ?? 0;
 }
 
-let noticeT = 0;
 /** 一秒ごと：初めて訪ねた集落、同じ季節に生まれた者との出会いを覚える。 */
 function notice(g: Game, r: Resident): void {
   const k = g.body;

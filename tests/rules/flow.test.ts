@@ -1,5 +1,5 @@
 // 時が流れる（設計書 §26 D）。一人の人生の中では流さなくなった（§33 の 1）。ここで確かめるのは、数年を流す仕組みそのもの（道具と、人生の間の早送りの土台）と、結婚の申し出。
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
 import * as Flow from '../../src/game/flow';
@@ -10,6 +10,7 @@ import * as Events from '../../src/game/events';
 import { eraOf, setSeasonPlan } from '../../src/game/time';
 import { noRaids, toDay, jumpToDawn, reload } from '../helpers/game';
 import * as Review from '../../src/game/review';
+import * as Life from '../../src/game/life';
 
 function atHome(birth: 'farmer' | 'knight' = 'farmer', age?: number): Game {
   const g = new Game(12345, undefined, { birth });
@@ -53,6 +54,7 @@ describe('流れる（§26 D）', () => {
   test('長い冬の世界（冬が 8 日）でも、二年を流せば年が二回変わり、ちょうど二つ年を取る（§27）', () => {
     const g = atHome('farmer', 20);
     setSeasonPlan([5, 5, 5, 8]);
+    onTestFinished(() => setSeasonPlan([5, 5, 5, 5])); // 確かめが落ちても戻す（ほかのファイルへ漏らさない）
     const r = Hero.heroOf(g)!;
     r.vow = true;
     const era = eraOf(g.clock.day);
@@ -286,6 +288,9 @@ describe('人生と人生の間（§33 の 7・20）', () => {
   });
 
   test('早送りの景色の速さで刻んで進めても、一息に流した時と同じ結果になる（§33 の 32）', () => {
+    // 前のゲームの刻みの余りを、次のゲームに持ち越さない（読み込み直すと、同じページで新しいゲームを作る）。
+    // 別のゲームを先に半端に刻んでおく。刻みの余りが Game の外（モジュール）にあると、ここで a と b の結果が食い違う。
+    Life.update(new Game(1, undefined, { birth: 'farmer' }), 2.9);
     const a = diedWithChild();
     const b = reload(a.g);
     Flow.runBetween(a.g, 3);

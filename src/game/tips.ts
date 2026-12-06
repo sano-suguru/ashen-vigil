@@ -102,10 +102,6 @@ function noteOf(g: Game, def: TipDef): string {
 /** 設定で切り替える（main が localStorage から読む）。 */
 export const tipSettings = { on: true };
 
-/** 話している最中の助言（保存しない）。 */
-let speaking: { rid: number; lines: string[]; i: number; t: number } | null = null;
-let checkT = 0;
-let restT = 0;
 
 function adultNear(g: Game, r: Resident): boolean {
   const k = g.body;
@@ -161,14 +157,15 @@ function detect(g: Game): void {
 
 /** 毎 tick 呼ぶ。 */
 export function update(g: Game, dt: number): void {
+  const speaking = g.tipSpeaking;
   if (speaking) {
     const r = g.resident(speaking.rid);
-    if (!r || !r.alive || r.inside != null || g.body.dead) { speaking = null; restT = 20; return; }
+    if (!r || !r.alive || r.inside != null || g.body.dead) { g.tipSpeaking = null; g.tipRestT = 20; return; }
     speaking.t -= dt;
     r.thinkT = Math.max(r.thinkT, 10);
     if (speaking.t <= 0) {
       speaking.i++;
-      if (speaking.i >= speaking.lines.length) { speaking = null; restT = 20; return; }
+      if (speaking.i >= speaking.lines.length) { g.tipSpeaking = null; g.tipRestT = 20; return; }
       const text = speaking.lines[speaking.i];
       speaking.t = lineTime(text);
       r.sayText = text;
@@ -177,13 +174,13 @@ export function update(g: Game, dt: number): void {
     return;
   }
   if (!tipSettings.on || g.resting || g.flowing) return;
-  restT = Math.max(0, restT - dt);
-  checkT -= dt;
-  if (checkT > 0) return;
-  checkT = 0.5;
+  g.tipRestT = Math.max(0, g.tipRestT - dt);
+  g.tipCheckT -= dt;
+  if (g.tipCheckT > 0) return;
+  g.tipCheckT = 0.5;
   detect(g);
   g.tipsPending = g.tipsPending.filter((id) => TIPS[id].still?.(g) ?? true);
-  if (restT > 0 || g.body.dead || !g.tipsPending.length) return;
+  if (g.tipRestT > 0 || g.body.dead || !g.tipsPending.length) return;
   for (const id of g.tipsPending) {
     const def = TIPS[id];
     const r = speakerFor(g, def);
@@ -196,17 +193,10 @@ export function update(g: Game, dt: number): void {
     g.addLog(`${r.name}「${lines.join('')}」`, 'info');
     const note = noteOf(g, def);
     if (note) g.addLog(note, 'info');
-    speaking = { rid: r.id, lines, i: 0, t: lineTime(lines[0]) };
+    g.tipSpeaking = { rid: r.id, lines, i: 0, t: lineTime(lines[0]) };
     r.sayText = lines[0];
-    r.sayT = speaking.t;
+    r.sayT = g.tipSpeaking.t;
     r.thinkT = Math.max(r.thinkT, 10);
     return;
   }
-}
-
-/** 新しい世界・読み込みの時に、話している最中の助言を忘れる。 */
-export function reset(): void {
-  speaking = null;
-  checkT = 0;
-  restT = 0;
 }

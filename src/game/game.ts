@@ -96,7 +96,7 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 30;
+export const SAVE_VERSION = 31;
 
 export interface SaveData {
   version: number;
@@ -142,6 +142,10 @@ export interface SaveData {
   deeds: Deed[];
   extraLore: LoreRecord[];
   missingRest: boolean;
+  campNight: number;
+  abstractT: number;
+  killedAtDusk: number;
+  deathsAtDusk: number;
   scorches: Scorch[];
   riverMode: World['riverMode'];
   /** 前の世界から来る人物（まだ門に着いていない）。 */
@@ -262,6 +266,27 @@ export class Game {
   planFail = new Map<string, number>();
   /** planFail を覚えている日（日が変わったら planFail を空にする）。 */
   planFailDay = -1;
+  // 仕組みの刻みと覚え。モジュールに置くと、読み込み直した時（同じページで新しい Game を作る）に前のゲームの値を持ち越すので、ここに置く。
+  /** 遠くの集落を数字で進める刻みの溜まり（life.ts。保存して、読み込み直しても同じ時に進める）。 */
+  abstractT = 0;
+  /** 夕暮れの時点の、倒した数と死んだ数（夜明けの知らせで一夜の数を出す。undead.ts。夜の間に保存しても、夕暮れから数える）。 */
+  killedAtDusk = 0;
+  deathsAtDusk = 0;
+  /** 行方知れずの騎士の野営地で、屍騎士が起き上がった日（undead.ts。読み込み直した同じ夜に、また起き上がらせない）。 */
+  campNight = -1;
+  /** 次の屍犬の群れの番号（undead.ts）。読み込んだ時は、残っている群れの番号の次から。 */
+  packSeq = 1;
+  /** 集落ごとの、弔えない亡骸の知らせを出した日（residents.ts。保存しない：読み込み直した日にもう一度知らせるだけ）。 */
+  noRiteWarned = new Map<number, number>();
+  /** 主人公が獣の姿で夜を過ごしたあと、野で目を覚ました（werewolf.ts。main.ts が拾う）。 */
+  wokeAfield = false;
+  /** 訪ねた場所を拾う間引き（lore.ts）と、主人公のまわりに気づく間引き（hero.ts）。保存しない（読み込み直すと、すぐに一度見る）。 */
+  loreVisitT = 0;
+  heroNoticeT = 0;
+  /** 話している最中の助言と、助言の間引き（tips.ts。保存しない）。 */
+  tipSpeaking: { rid: number; lines: string[]; i: number; t: number } | null = null;
+  tipCheckT = 0;
+  tipRestT = 0;
   jobT = 0;
   /** 主人公が決めるのを待っている、感染した家族（匿うか外へ出すか。§26 K）。 */
   pendingHide: number[] = [];
@@ -354,7 +379,6 @@ export class Game {
 
   /** `world` は、起動の画面が段ごとに作り終えた同じ種の世界（なければここで作る）。 */
   constructor(seed: number, save?: SaveData, opts: GameOpts = {}, world?: World) {
-    Tips.reset();
     this.world = world ?? new World(seed);
     const w = this.world.mods.winterDays;
     setSeasonPlan([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w]);
@@ -367,7 +391,12 @@ export class Game {
     this.siteState = this.world.sites.map(() => ({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 }));
     // 新しい世界は setupNew の中で歩ける升目を作り終えている（一日目の朝の置き方に要る）。
     if (save) { this.load(save); this.navDirty = true; }
-    else this.setupNew(opts);
+    else {
+      this.setupNew(opts);
+      this.killedAtDusk = this.stats.killed;
+      this.deathsAtDusk = this.stats.deaths;
+    }
+    for (const u of this.undead) if (u.pack != null && u.pack >= this.packSeq) this.packSeq = u.pack + 1;
     Life.updateDetail(this, true);
   }
 
@@ -897,6 +926,10 @@ export class Game {
       deeds: this.deeds.slice(-80),
       extraLore: this.extraLore,
       missingRest: this.missingRest,
+      campNight: this.campNight,
+      abstractT: this.abstractT,
+      killedAtDusk: this.killedAtDusk,
+      deathsAtDusk: this.deathsAtDusk,
       scorches: this.world.scorches,
       riverMode: this.world.riverMode,
       incoming: this.incoming,
@@ -973,6 +1006,10 @@ export class Game {
     this.deeds = s.deeds;
     this.extraLore = s.extraLore;
     this.missingRest = s.missingRest;
+    this.campNight = s.campNight;
+    this.abstractT = s.abstractT;
+    this.killedAtDusk = s.killedAtDusk;
+    this.deathsAtDusk = s.deathsAtDusk;
     this.incoming = s.incoming;
     this.fallSeen = s.fallSeen;
     this.yearMarks = s.yearMarks;

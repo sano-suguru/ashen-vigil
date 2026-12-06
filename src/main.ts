@@ -492,7 +492,7 @@ function frame(dt: number): void {
       if (!game.resting) {
         game.sfx.length = 0;
         // 獣の姿で夜を過ごした主人公は、野で目を覚ます（設計書 §28。werewolf.ts が知らせる）。
-        if (until !== 'dusk' && !Werewolf.takeWoke()) Hero.unshelter(game);
+        if (until !== 'dusk' && !Werewolf.takeWoke(game)) Hero.unshelter(game);
       }
     } else {
       const inp = bodyInput();

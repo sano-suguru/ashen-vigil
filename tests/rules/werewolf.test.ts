@@ -212,7 +212,7 @@ describe('人狼：変わる夜と戻る朝', () => {
     jumpToDawn(g);
     expect(g.body.inside).toBeNull();
     expect(hero.beast).toBeUndefined();
-    expect(Werewolf.takeWoke()).toBe(true);
+    expect(Werewolf.takeWoke(g)).toBe(true);
   });
 
   test('戸を破った傷で家が壊れたら、同じ家にいた者は逃げ出す', () => {

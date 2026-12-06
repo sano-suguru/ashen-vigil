@@ -59,7 +59,7 @@ export const BODY_VOX: Partial<Record<ModelName, readonly (readonly [number, num
   watchtower: [[16, 16, 1, 1, 15, 16]],
   brazier: [[9, 9, 0, 0, 9, 9]],
   noticeboard: [[12, 4, 0, 0, 12, 4]],
-  smithy: [[34, 26, 0, 0, 34, 25]],
+  smithy: [[34, 26, 0, 0, 33, 25]],
   ashstele: [[12, 8, 4, 3, 8, 6]],
 };
 
