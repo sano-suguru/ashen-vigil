@@ -342,7 +342,7 @@ export class Renderer {
     setSnow(seasonOf(g.cal, g.clock.day) === 3);
     const t0 = performance.now();
     this.game = g;
-    nextLightFrame();
+    nextLightFrame(g);
     this.ctx = this.sctx;
     this.deferred.length = 0;
     const ctx = this.ctx, cam = this.cam;
