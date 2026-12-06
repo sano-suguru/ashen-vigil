@@ -326,9 +326,10 @@ export function onDawn(g: Game): void {
   updateSeen(g);
 }
 
-function canLeave(g: Game, s: Settlement, r: Resident): boolean {
+/** r が集落を出てよいか。leaving は一緒に出ていく人（欠かせない役目を数える時に除く）。 */
+function canLeave(g: Game, s: Settlement, r: Resident, leaving: Resident[] = []): boolean {
   if (r.age < 15 || r.greyDay != null || r.trip || r.inside != null && g.night || r.id === g.heroRid) return false;
-  const adults = g.rOf(s).filter((o) => o.age >= 15);
+  const adults = g.rOf(s).filter((o) => o.age >= 15 && !leaving.includes(o));
   // 欠かせない役目の最後の一人は残る。
   for (const j of ['priest', 'carpenter'] as const) if (r.job === j && adults.filter((o) => o.job === j).length <= 1) return false;
   return true;
@@ -347,14 +348,16 @@ function maybePioneer(g: Game, s: Settlement): void {
   const spot = pickFoundingSpot(g, s);
   if (!spot) return;
   const pool = g.rOf(s).filter((r) => canLeave(g, s, r)).sort((a, b) => (a.job === 'watchman' ? 1 : 0) - (b.job === 'watchman' ? 1 : 0) || a.age - b.age);
-  const n = Math.min(pool.length, pop >= 12 ? 3 : 2);
+  // 一人ずつ足す（同じ欠かせない役目の二人が、そろって出ていかないように）。
+  const group: Resident[] = [];
+  for (const r of pool) if (group.length < (pop >= 12 ? 3 : 2) && canLeave(g, s, r, group)) group.push(r);
+  const n = group.length;
   if (n < 2) return;
-  const group = pool.slice(0, n);
   // 連れ合いも共に発つ。
   const spouses: Resident[] = [];
   for (const r of group) if (r.spouseId != null) {
     const sp = g.resident(r.spouseId);
-    if (sp && sp.alive && !sp.trip && sp.sid === s.id && sp.age >= 15 && !group.includes(sp) && !spouses.includes(sp) && canLeave(g, s, sp)) spouses.push(sp);
+    if (sp && sp.alive && !sp.trip && sp.sid === s.id && sp.age >= 15 && !group.includes(sp) && !spouses.includes(sp) && canLeave(g, s, sp, [...group, ...spouses])) spouses.push(sp);
   }
   // 残る集落の守りが少なくなりすぎるなら、出ていかない（§26 J：守り手を絶やさない）。
   if (guardsAfter(g, s, [...group, ...spouses]) < PIONEER_GUARDS) return;
@@ -377,14 +380,17 @@ function maybePioneer(g: Game, s: Settlement): void {
 export const PIONEER_GUARDS = 2;
 
 /**
- * leaving が出た後に保てる守り手：生きている騎士と、残る見張り。見張りは夜明けに採集人から補われるので、
- * 残る大人で置ける見張りの数（assignJobs と同じ 4 人に一人・5 人から）の方が多ければ、そちらで数える。
+ * leaving が出た後に保てる守り手：残る生きた騎士と、残る見張り。見張りは夜明けに採集人（と二人目からの狩人）から
+ * 補われる（residents.ts の assignJobs：大人 4 人に一人・5 人から）ので、補える分も数える。
  */
 export function guardsAfter(g: Game, s: Settlement, leaving: Resident[]): number {
   const stay = g.rOf(s).filter((r) => !leaving.includes(r) && r.age >= 15);
-  const watch = stay.filter((r) => r.job === 'watchman' && r.id !== g.heroRid).length;
-  const can = stay.length >= 5 ? Math.floor(stay.length / 4) : 0;
-  return knightsOf(g, s).filter((k) => !k.dead).length + Math.max(watch, can);
+  const knights = knightsOf(g, s).filter((k) => !k.dead && !leaving.some((r) => r.id === k.rid)).length;
+  const free = (j: string) => stay.filter((r) => r.job === j && r.id !== g.heroRid).length;
+  const watch = free('watchman');
+  const want = stay.length >= 5 ? Math.floor(stay.length / 4) : 0;
+  const fill = Math.min(Math.max(0, want - watch), free('gatherer') + Math.max(0, free('hunter') - 1));
+  return knights + watch + fill;
 }
 
 /** 人の多い集落から少ない集落へ、住民が歩いて移り住む。 */

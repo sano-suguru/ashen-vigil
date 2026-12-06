@@ -2342,9 +2342,11 @@ export function assignJobs(g: Game, s: Settlement): void {
   //   世界は主人公がいなくても成り立つ：見張りが死んでも補われず、守り手のいない集落が一夜で落ちていた。
   const n = adults.length;
   const wantWatch = n >= 5 ? Math.floor(n / 4) : 0;
+  //   「戦う」の高い人から回す。残す狩人は「狩る」の一番高い人。
   const byFight = (a: Resident, b: Resident) => skillOf(b, 'fight') - skillOf(a, 'fight');
-  const free = (j: Job) => adults.filter((r) => r.job === j && r.id !== g.heroRid).sort(byFight);
-  const pool = [...free('gatherer'), ...free('hunter').slice(1)];
+  const free = (j: Job) => adults.filter((r) => r.job === j && r.id !== g.heroRid);
+  const hunters = free('hunter').sort((a, b) => skillOf(b, 'hunt') - skillOf(a, 'hunt'));
+  const pool = [...free('gatherer').sort(byFight), ...hunters.slice(1).sort(byFight)];
   for (const c of pool.slice(0, Math.max(0, wantWatch - count('watchman')))) setJob(g, s, c, 'watchman');
 }
 
