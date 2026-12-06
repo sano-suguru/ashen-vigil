@@ -453,7 +453,7 @@ export function rigRisen(l: Look, pose: string, f: number): Rig {
 function noose(c: Ctx): void {
   const { m, T, sho, g, hc } = c;
   const nz = sho + 1.0;
-  m.fill(Part.Extra, [-3, -3, nz - 1], [3, 3, nz + 1], (x, y, z) => {
+  m.fill(Part.Extra, ...c.B([-3, -3, nz - 1], [3, 3, nz + 1]), (x, y, z) => {
     const [lx, ly, lz] = c.Ti(x, y, z);
     const rr = Math.hypot(lx, ly - 0.1);
     return Math.abs(lz - nz) < 0.5 && rr < 1.7 && rr > 0.9 ? ROPE : 0;
@@ -520,7 +520,7 @@ export function legSpan(c: Ctx, z: number, rad = 1.05): [number, number] {
 function tunicF(c: Ctx): void {
   const { m, Ti, sho, belt, hip, fem, G } = c;
   const k = fem ? 0.9 : 1, SH = G.shirt != null ? SHIRT : CLOTH, SHD = G.shirt != null ? SHIRT_D : CLOTH_D;
-  m.fill(Part.Body, [-5, -4, hip - 4], [5, 5, sho + 1.5], (x, y, z) => {
+  m.fill(Part.Body, ...c.B([-5, -4, hip - 4], [5, 5, sho + 1.5]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz > sho + 0.6 || lz < hip - 3) return 0;
     let hw: number, hd = 1.6 * (fem ? 0.95 : 1);
@@ -547,7 +547,7 @@ function tunicF(c: Ctx): void {
 function childDress(c: Ctx): void {
   const { m, Ti, sho, belt, hip } = c;
   const hem = 1.5;
-  m.fill(Part.Body, [-5, -5, hem - 0.5], [5, 6, sho + 1.5], (x, y, z) => {
+  m.fill(Part.Body, ...c.B([-5, -5, hem - 0.5], [5, 6, sho + 1.5]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz > sho + 0.5 || z < hem) return 0;
     if (lz > belt) {
@@ -620,7 +620,7 @@ function robe(c: Ctx): void {
   const { m, Ti, sho, belt, hip } = c;
   const wide = c.fem ? 0.9 : 1;
   const bot = 0.55;
-  m.fill(Part.Body, [-6, -6, bot - 0.5], [6, 7, sho + 1.5], (x, y, z) => {
+  m.fill(Part.Body, ...c.B([-6, -6, bot - 0.5], [6, 7, sho + 1.5]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz > sho + 0.6) return 0;
     if (z < bot) return 0;
@@ -663,7 +663,7 @@ export function beltOf(c: Ctx): boolean {
   // 帯の輪の大きさ：女はスカートの腰、男は上着の腰。
   if (c.kid) {
     // 子どもの細い革の帯と留め金（男の子と同じ）。
-    m.fill(Part.Body, [-4, -4, belt - 1], [4, 4, belt + 1], (x, y, z) => {
+    m.fill(Part.Body, ...c.B([-4, -4, belt - 1], [4, 4, belt + 1]), (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
       if (Math.abs(lz - belt) > 0.45) return 0;
       return (lx / 2.55) ** 2 + (ly / (ly > 0 ? 1.85 : 1.7)) ** 2 <= 1 ? BELT : 0;
@@ -677,7 +677,7 @@ export function beltOf(c: Ctx): boolean {
   const at = belt + (fem ? 0.15 : 0.4);
   if (fem && !G.skirt && !G.robe) { ryF = ryB = 1.82; } // スカートのない女の上着の腰
   if (G.belt === 'rope') {
-    m.fill(Part.Body, [-5, -5, belt - 1], [5, 5, belt + 1.5], (x, y, z) => {
+    m.fill(Part.Body, ...c.B([-5, -5, belt - 1], [5, 5, belt + 1.5]), (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
       if (Math.abs(lz - at) > 0.5) return 0;
       return (lx / rx) ** 2 + (ly / (ly > 0 ? ryF : ryB)) ** 2 <= 1 ? ROPE : 0;
@@ -688,7 +688,7 @@ export function beltOf(c: Ctx): boolean {
     m.cap(Part.Body, knot, T([-1.15, ryF + 0.2, at - 2.4]), 0.45, ROPE);
     m.ell(Part.Body, T([-1.15, ryF + 0.2, at - 2.5]), 0.5, 0.5, 0.45, ROPE_D);
   } else {
-    m.fill(Part.Body, [-5, -5, belt - 1], [5, 5, belt + 1.5], (x, y, z) => {
+    m.fill(Part.Body, ...c.B([-5, -5, belt - 1], [5, 5, belt + 1.5]), (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
       if (Math.abs(lz - at) > 0.5) return 0;
       return (lx / rx) ** 2 + (ly / (ly > 0 ? ryF : ryB)) ** 2 <= 1 ? BELT : 0;
@@ -733,7 +733,7 @@ function longApron(c: Ctx, ryF: number): void {
     }
     return best;
   };
-  m.fill(Part.Body, [-5, -3, bot - 1], [5, 7, top + 1], (x, y, z) => {
+  m.fill(Part.Body, ...c.B([-5, -3, bot - 1], [5, 7, top + 1]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz > top || lz < bot) return 0;
     const hw = lz > belt ? 2.55 - Math.max(0, lz - (top - 1.2)) * 0.35 : 2.75 + (belt - lz) * 0.09;
@@ -972,7 +972,7 @@ function hood(c: Ctx, cowl: boolean): void {
   }
   function cape(): void {
   // 肩のケープ：首から肩を覆い、腕の付け根の下まで。裾の一回りは暗い。
-  m.fill(Part.Body, [-6, -5, sho - 3], [6, 5, sho + 2], (x, y, z) => {
+  m.fill(Part.Body, ...c.B([-6, -5, sho - 3], [6, 5, sho + 2]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     const top = sho + 1.3, bot = sho - 2.1;
     if (lz > top || lz < bot) return 0;
@@ -1474,7 +1474,7 @@ function stick(c: Ctx, len = 11.6): void {
 function pack(c: Ctx): void {
   const { m, T, Ti, sho, belt } = c;
   const by0 = -4.7, by1 = -1.95, bz0 = sho - 1.0, bz1 = sho + 4.2;
-  m.fill(Part.Extra, [-5, -7, bz0 - 2], [5, 2, bz1 + 3], (x, y, z) => {
+  m.fill(Part.Extra, ...c.B([-5, -7, bz0 - 2], [5, 2, bz1 + 3]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz < bz0 || lz > bz1 || ly < by0 || ly > by1) return 0;
     // 角の丸い包み（上は少し丸い）。
@@ -1499,7 +1499,7 @@ function pack(c: Ctx): void {
 function capelet(c: Ctx, M: number): void {
   const { m, Ti, sho, fem } = c;
   const k = fem ? 0.92 : 1;
-  m.fill(Part.Body, [-6, -6, sho - 4], [6, 6, sho + 2], (x, y, z) => {
+  m.fill(Part.Body, ...c.B([-6, -6, sho - 4], [6, 6, sho + 2]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     const top = sho + 1.2, bot = sho - 2.9 + (ly > 0.6 ? 0.55 : 0);
     if (lz > top || lz < bot) return 0;
@@ -1543,7 +1543,7 @@ function bell(c: Ctx): void {
 function mantle(c: Ctx): void {
   const { m, Ti, sho, belt, hip, fem } = c;
   const k = fem ? 0.92 : 1, hem = hip - 4.4;
-  m.fill(Part.Extra, [-6, -6, hem - 1], [6, 7, sho + 1.5], (x, y, z) => {
+  m.fill(Part.Extra, ...c.B([-6, -6, hem - 1], [6, 7, sho + 1.5]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz > sho + 0.7 || z < hem - 0.6) return 0;
     let hw: number, hdF: number, hdB: number;

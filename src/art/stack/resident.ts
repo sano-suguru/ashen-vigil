@@ -397,6 +397,8 @@ export interface Ctx {
   T: (p: V3) => V3;
   /** 世界の点を胴の中へ。 */
   Ti: (x: number, y: number, z: number) => V3;
+  /** Ti で形を決める m.fill の範囲（胴をひねった時は、回した胴が収まるよう横に広げる）。 */
+  B: (lo: V3, hi: V3) => [V3, V3];
   legs: [V3, V3, V3][];
   /** 頭の中心（頭を作ってから入る）。 */
   hc: V3;
@@ -421,7 +423,11 @@ function build(l: Look, g: Rig, r: number): Model {
   const tw = g.twist ?? 0;
   const T = tw ? (p: V3): V3 => yaw(rot(p, pivot, g.lean), tw) : (p: V3): V3 => rot(p, pivot, g.lean);
   const Ti = tw ? (x: number, y: number, z: number): V3 => rot(yaw([x, y, z], -tw), pivot, -g.lean) : (x: number, y: number, z: number): V3 => rot([x, y, z], pivot, -g.lean);
-  const ctx: Ctx = { m, l, G, g, r, fem, kid, elder, hip, belt, sho, T, Ti, legs: [], hc: [0, 0, 0] };
+  // 頭はひねらない（顔は打つ先を向いたまま）。頭を作る間は、傾きだけの変換に替える。
+  const TH = (p: V3): V3 => rot(p, pivot, g.lean);
+  const TiH = (x: number, y: number, z: number): V3 => rot([x, y, z], pivot, -g.lean);
+  const B = (lo: V3, hi: V3): [V3, V3] => (tw ? twistBox(lo, hi, tw) : [lo, hi]);
+  const ctx: Ctx = { m, l, G, g, r, fem, kid, elder, hip, belt, sho, T, Ti, B, legs: [], hc: [0, 0, 0] };
 
   // 脚：ズボンと長靴。膝は前へ曲がる。
   const legs = ctx.legs;
@@ -481,7 +487,7 @@ function build(l: Look, g: Rig, r: number): Model {
       return CLOTH;
     });
     // 胴着：肩から腰へ細く絞る（女の体は肩も腰も男より細い）。薬師は胸当ての前掛けを重ねる。
-    m.fill(Part.Body, [-5, -4, belt - 1], [5, 5, sho + 1.5], (x, y, z) => {
+    m.fill(Part.Body, ...B([-5, -4, belt - 1], [5, 5, sho + 1.5]), (x, y, z) => {
       const [lx, ly2, lz] = Ti(x, y, z);
       if (lz > sho + 0.6 || lz < belt - 0.4) return 0;
       let hw: number, hd: number;
@@ -497,7 +503,7 @@ function build(l: Look, g: Rig, r: number): Model {
   } else if (kid) {
     // 子どもの上着：細い胴（ドット絵の胴幅 4 画素）で、くびれも裾の広がりもない。帯のすぐ下で終わり、裾の縁は暗い。
     // 腹は少し丸く前へ（子どもの体つき）。首の前は丸く開け、首の付け根の肌を見せる（あごの下が髭のような影にならないように）。
-    m.fill(Part.Body, [-4, -4, hip - 2], [4, 4, sho + 1.5], (x, y, z) => {
+    m.fill(Part.Body, ...B([-4, -4, hip - 2], [4, 4, sho + 1.5]), (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
       if (lz > sho + 0.5 || lz < hip - 0.9) return 0;
       let hw: number, hd: number;
@@ -510,7 +516,7 @@ function build(l: Look, g: Rig, r: number): Model {
     });
   } else {
     // 上着：肩から腰まで。帯の下は短い裾が少し広がり、縁は暗い。
-    m.fill(Part.Body, [-5, -4, hip - 4], [5, 5, sho + 1.5], (x, y, z) => {
+    m.fill(Part.Body, ...B([-5, -4, hip - 4], [5, 5, sho + 1.5]), (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
       if (lz > sho + 0.6 || lz < hip - 3) return 0;
       let hw: number, hd = 1.6;
@@ -528,7 +534,7 @@ function build(l: Look, g: Rig, r: number): Model {
     // 務めの帯は resgear.ts で作る。
   } else if (herb) {
     // 縄の帯：前掛けの上から腰に巻き、前で結んで端を垂らす。
-    m.fill(Part.Body, [-5, -5, belt - 1], [5, 5, belt + 1.5], (x, y, z) => {
+    m.fill(Part.Body, ...B([-5, -5, belt - 1], [5, 5, belt + 1.5]), (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
       if (Math.abs(lz - belt - 0.15) > 0.5) return 0;
       return (lx / 3.0) ** 2 + (ly / (ly > 0 ? 2.8 : 2.05)) ** 2 <= 1 ? ROPE : 0;
@@ -558,7 +564,7 @@ function build(l: Look, g: Rig, r: number): Model {
     });
   } else if (kid) {
     // 細い革の帯と留め金（ドット絵：帯の真ん中の一つ左に明るい金具）。
-    m.fill(Part.Body, [-4, -4, belt - 1], [4, 4, belt + 1], (x, y, z) => {
+    m.fill(Part.Body, ...B([-4, -4, belt - 1], [4, 4, belt + 1]), (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
       if (Math.abs(lz - belt) > 0.45) return 0;
       return (lx / 2.55) ** 2 + (ly / (ly > 0 ? 1.85 : 1.6)) ** 2 <= 1 ? BELT : 0;
@@ -566,7 +572,7 @@ function build(l: Look, g: Rig, r: number): Model {
     m.feature(T([-0.6, 1.8, belt]), T2n([0, 1, 0], g.lean, tw), BUCKLE);
   } else {
     // 革の帯と留め金。
-    m.fill(Part.Body, [-5, -4, belt - 1], [5, 5, belt + 1.5], (x, y, z) => {
+    m.fill(Part.Body, ...B([-5, -4, belt - 1], [5, 5, belt + 1.5]), (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
       if (Math.abs(lz - belt - 0.4) > 0.5) return 0;
       return (lx / 3.45) ** 2 + (ly / 1.95) ** 2 <= 1 ? BELT : 0;
@@ -609,12 +615,13 @@ function build(l: Look, g: Rig, r: number): Model {
   }
 
   // 首・頭。
-  const neck = T([0, fem ? 0.3 : 0.1, sho + (fem ? -0.2 : 0.4)]);
-  const hc = add(T([0, 0.3 + (g.stoop ?? 0), sho + 3.2 - (g.stoop ?? 0) * 0.35]), [g.headDx ?? 0, 0, -g.bob]);
+  ctx.T = TH; ctx.Ti = TiH;
+  const neck = TH([0, fem ? 0.3 : 0.1, sho + (fem ? -0.2 : 0.4)]);
+  const hc = add(TH([0, 0.3 + (g.stoop ?? 0), sho + 3.2 - (g.stoop ?? 0) * 0.35]), [g.headDx ?? 0, 0, -g.bob]);
   ctx.hc = hc;
   m.cap(Part.Head, neck, add(neck, [0, 0, 1.2]), 0.85, SKIN);
   // 襟ぐりからのぞく首の付け根（胴着の内側の暗い穴を見せない）。
-  if (fem) m.ell(Part.Head, T([0, 0.75, sho - 0.2]), 1.35, 1.0, 0.8, SKIN);
+  if (fem) m.ell(Part.Head, TH([0, 0.75, sho - 0.2]), 1.35, 1.0, 0.8, SKIN);
   // 目は描かない（この大きさでは目の 1 画素がかえって顔を硬くする。顔は肌の色と帽子・頭巾の影で見せる）。
   if (herb) {
     // 髪はまとめ髪。頭の後ろの髷は三角巾に包まれ、三角巾の下の縁からは、こめかみと襟足の髪がのぞく。
@@ -655,12 +662,13 @@ function build(l: Look, g: Rig, r: number): Model {
 
   if (herb || farmer) greyHead(ctx); // 三角巾・麦わら帽子の下の白髪（帽子のない頭と頭巾は headOf の中で）
   if (l.risen) risenFace(ctx);
+  ctx.T = T; ctx.Ti = Ti;
   if (herb) {
     // 背の籠：肩の上から背の半ばまで。平たい楕円の筒で、口は少し広い。編み目は斜めの暗い筋、口の縁と底は暗い。
     // 口からは摘んだ薬草がのぞく。籠の負い紐は肩に掛かり、正面から肩の上に見える。
     if (!g.noBasket) {
       const bt = sho + 0.8, bb = sho - 4.9, bc: V3 = [0, -3.25, 0];
-      m.fill(Part.Extra, [-4, -6, bb - 0.5], [4, 0, bt + 3], (x, y, z) => {
+      m.fill(Part.Extra, ...B([-4, -6, bb - 0.5], [4, 0, bt + 3]), (x, y, z) => {
         const [lx, ly, lz] = Ti(x, y, z);
         if (lz > bt || lz < bb) return 0;
         const tz = (lz - bb) / (bt - bb);
@@ -789,6 +797,15 @@ function rot(p: V3, c: V3, a: number): V3 {
   return [p[0], c[1] + dy * co + dz * si, c[2] - dy * si + dz * co];
 }
 function T2n(n: V3, a: number, tw = 0): V3 { return yaw(rot(n, [0, 0, 0], a), tw); }
+/** 箱 lo..hi を z 軸まわりに a だけ回した時に、回す前と後の両方が収まる箱。 */
+function twistBox(lo: V3, hi: V3, a: number): [V3, V3] {
+  let x0 = lo[0], y0 = lo[1], x1 = hi[0], y1 = hi[1];
+  for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) {
+    const [rx, ry] = yaw([x, y, 0], a);
+    x0 = Math.min(x0, rx); x1 = Math.max(x1, rx); y0 = Math.min(y0, ry); y1 = Math.max(y1, ry);
+  }
+  return [[x0, y0, lo[2]], [x1, y1, hi[2]]];
+}
 /** z 軸（体の真ん中を通る縦の軸）まわりに角度 a だけ回す（胴のひねり）。 */
 export function yaw(p: V3, a: number): V3 {
   if (!a) return p;
