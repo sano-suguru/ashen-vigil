@@ -293,7 +293,9 @@ export class Game {
   loreVisitT = 0;
   heroNoticeT = 0;
   /** 話している最中の助言と、助言の間引き（tips.ts。保存しない）。 */
-  tipSpeaking: { rid: number; lines: string[]; i: number; t: number } | null = null;
+  tipSpeaking: { id: Tips.TipId; rid: number; lines: string[]; i: number; t: number } | null = null;
+  /** 非常時に途中でやめ、話し直しを待つ手引き（できごとには残してあるので、話し直す時は残さない）。保存しない。 */
+  tipsCut: Tips.TipId[] = [];
   tipCheckT = 0;
   tipRestT = 0;
   jobT = 0;

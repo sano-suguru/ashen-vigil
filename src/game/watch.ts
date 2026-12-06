@@ -367,6 +367,28 @@ export function callOf(g: Game, s: Settlement, x: number, y: number, post: { x: 
   return best && !foeNear(g, post.x, post.y) ? best : null;
 }
 
+/** 話し手のそばとみなす遠さ（非常時の判定）。 */
+const PERIL_NEAR = 150;
+
+/**
+ * 非常時か：集落で警鐘が鳴っている、敵が柵の内にいる、(x, y) のそばに敵がいる。
+ * 非常時には、住民は普段のつぶやき・毎日の小さな出来事・手引きの一言を話さない。
+ * 吊られた屍と高く舞う鴉は数えず、鴉は話し手のそばにいる時だけ数える（亡骸に群れているだけで集落じゅうを非常時にしない）。
+ * 非常時でなければ false、そばの鴉だけなら 'crow'（叫びを鴉のことにする）、ほかは 'foe'。
+ */
+export function inPeril(g: Game, s: Settlement | undefined, x: number, y: number): false | 'crow' | 'foe' {
+  if (s && g.watchAlarm.has(s.id)) return 'foe';
+  const R = s ? ringR(s) : 0;
+  let crow = false;
+  for (const u of g.undead) {
+    if (u.deadT > 0 || u.hp <= 0 || u.hang || (u.fly ?? 0) > 10) continue;
+    const near = Math.hypot(u.x - x, u.y - y) < PERIL_NEAR;
+    if (u.kind === 'crow') { if (near) crow = true; continue; }
+    if (near || (s && Math.hypot(u.x - s.x, u.y - s.y) < R)) return 'foe';
+  }
+  return crow ? 'crow' : false;
+}
+
 /** 警鐘が鳴っている集落なら、駆けつける所。 */
 export function alarmOf(g: Game, s: Settlement): { x: number; y: number } | null {
   const a = g.watchAlarm.get(s.id);
