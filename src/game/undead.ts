@@ -1335,7 +1335,7 @@ function chooseWolfPrey(g: Game, u: Undead): void {
     if (s < best) { best = s; kind = 'npc'; id = n.id; }
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || r.id === u.wolf || !preyOf(u, r)) continue;
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || r.id === u.wolf || !preyOf(u, r) || perchOf(g, r)) continue;
     if (Math.abs(r.x - u.x) > BEAST.hunt || dist(u.x, u.y, r.x, r.y) > BEAST.hunt) continue;
     const s = score(r.x, r.y, r);
     if (s < best) { best = s; kind = 'resident'; id = r.id; }
@@ -1822,6 +1822,9 @@ export function update(g: Game, dt: number): void {
         if (r.inside != null) {
           const b = g.building(r.inside);
           if (b) { tx = b.doorX; ty = b.doorY; inRange = dist(u.x, u.y, b.doorX, b.doorY) < 16; }
+        } else if (u.kind !== 'wraith' && perchOf(g, r)) {
+          // 高い所に登り切った者には地上から届かないので、狙いを捨てて選び直す（§36）。
+          u.targetKind = 'none';
         } else {
           tx = r.x; ty = r.y;
           inRange = dist(u.x, u.y, r.x, r.y) < USTATS[u.kind].range && reaches(g, u, r.x, r.y);

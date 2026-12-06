@@ -1315,7 +1315,9 @@ export class Renderer {
     const kScr = cam.toScreen(kn.x, kn.y), kKey = kScr.y;
     // 人物の体の真ん中を中心に、人物と周りの敵が見える大きさの穴。
     // 景色だけの時（これまでの早送り）は主人公を描かないので、穴も開けない。
-    this.hole = kn.inside != null || this.scenery ? null : { x: kScr.x, y: kScr.y - 9 * cam.zoom, r: 26 * cam.zoom };
+    // 見張り台・石壁の上（登り降りの途中も）では、描いている所（高い所）に開ける。
+    const kp = heroPose(g), hs = kp ? cam.toScreen(kp.x, kp.y, kp.z) : kScr;
+    this.hole = kn.inside != null || this.scenery ? null : { x: hs.x, y: hs.y - 9 * cam.zoom, r: 26 * cam.zoom };
     // 物（木・岩・墓石・廃墟）。
     const season = seasonOf(g.cal, g.clock.day);
     const props = g.world.props;
@@ -2658,24 +2660,41 @@ export class Renderer {
           }
           break;
         case 'arrow': {
-          // 射た矢（§36）：放物線を描いて飛ぶ。当たった矢は着いて少しで消え、外れた矢は地面に刺さったまま残り、終わりに薄れる。
+          // 射た矢（§36）：放物線を描いて飛ぶ。当たった矢は着いて少しで消え、外れた矢は地面に刺さって立ったまま残り、終わりに薄れる。
+          // ドットで描く（地面の絵と同じ画素の粗さ）：暗い木の矢柄、鉄の矢尻、淡い矢羽。光らせず、足元に影を落とす。
           const fly = f.fly ?? f.life * 0.8;
           const fl = Math.min(1, f.t / fly);
-          const at = (q: number) => {
-            const x = lerp(f.x, f.tx!, q), y = lerp(f.y, f.ty!, q);
-            const h = lerp(f.z, f.tz!, q) + Math.sin(q * Math.PI) * 10;
-            return cam.toScreen(x, y, h);
-          };
           const stuck = f.life - fly > 1;
-          // 刺さった矢は、飛んできた向きのまま、半ばまで地面に埋まって短く見える。
-          const a = at(fl), b = at(Math.max(0, fl - (stuck && fl >= 1 ? 0.05 : 0.08)));
           const fade = stuck ? Math.min(1, (f.life - f.t) / 1.5) : f.t < fly ? 1 : Math.max(0, (f.life - f.t) / Math.max(0.01, f.life - fly));
-          ctx.strokeStyle = `rgba(214,196,150,${0.95 * fade})`;
-          ctx.lineWidth = Math.max(1, 0.9 * z);
-          ctx.beginPath();
-          ctx.moveTo(b.x, b.y);
-          ctx.lineTo(a.x, a.y);
-          ctx.stroke();
+          if (fade <= 0) break;
+          const px = Math.max(1, Math.round(z * 0.8));
+          // 進む向き（世界）。
+          const wl = Math.hypot(f.tx! - f.x, f.ty! - f.y) || 1, ux = (f.tx! - f.x) / wl, uy = (f.ty! - f.y) / wl;
+          ctx.save();
+          ctx.globalAlpha = fade;
+          if (stuck && fl >= 1) {
+            // 刺さった矢：矢尻を地面に埋め、飛んできた方へ斜めに立つ。
+            const tip = cam.toScreen(f.tx!, f.ty!, 0), tail = cam.toScreen(f.tx! - ux * 3.5, f.ty! - uy * 3.5, 6);
+            const sh = cam.toScreen(f.tx! + 4, f.ty! - 2, 0);
+            pixelLine(ctx, tip.x, tip.y, sh.x, sh.y, px, 'rgba(10,8,8,0.35)');
+            pixelLine(ctx, tip.x, tip.y, tail.x, tail.y, px, '#76593c');
+            ctx.fillStyle = '#cfc6ae';
+            ctx.fillRect(Math.round(tail.x / px) * px, Math.round(tail.y / px) * px - px, px, px * 2);
+          } else {
+            const at = (q: number) => ({ x: lerp(f.x, f.tx!, q), y: lerp(f.y, f.ty!, q), h: lerp(f.z, f.tz!, q) + Math.sin(q * Math.PI) * 10 });
+            const a = at(fl), b = at(Math.max(0, fl - 0.02));
+            // 矢の長さは世界でいつも同じ（傾きは飛ぶ弧の向き）。
+            const dx = a.x - b.x, dy = a.y - b.y, dh = a.h - b.h, l = Math.hypot(dx, dy, dh) || 1, L = 7;
+            const tip = cam.toScreen(a.x, a.y, a.h), tail = cam.toScreen(a.x - dx / l * L, a.y - dy / l * L, a.h - dh / l * L);
+            const g0 = cam.toScreen(a.x, a.y, 0), g1 = cam.toScreen(a.x - ux * L * 0.8, a.y - uy * L * 0.8, 0);
+            pixelLine(ctx, g0.x, g0.y, g1.x, g1.y, px, 'rgba(10,8,8,0.28)');
+            pixelLine(ctx, tip.x, tip.y, tail.x, tail.y, px, '#76593c');
+            ctx.fillStyle = '#a8a69a';
+            ctx.fillRect(Math.round(tip.x / px) * px, Math.round(tip.y / px) * px, px, px);
+            ctx.fillStyle = '#cfc6ae';
+            ctx.fillRect(Math.round(tail.x / px) * px, Math.round(tail.y / px) * px, px, px);
+          }
+          ctx.restore();
           break;
         }
         case 'chips': {
@@ -3227,6 +3246,17 @@ function whiteOf(src: HTMLCanvasElement): HTMLCanvasElement {
   c.fillRect(0, 0, w.width, w.height);
   whiteCache.set(src, w);
   return w;
+}
+
+/** 画素の升目（大きさ px）に揃えた線（滑らかにしない。矢など、ドットの細い物）。 */
+function pixelLine(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, px: number, col: string): void {
+  const ax = Math.round(x0 / px), ay = Math.round(y0 / px), bx = Math.round(x1 / px), by = Math.round(y1 / px);
+  const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+  ctx.fillStyle = col;
+  for (let i = 0; i <= n; i++) {
+    const t = n ? i / n : 0;
+    ctx.fillRect(Math.round(ax + (bx - ax) * t) * px, Math.round(ay + (by - ay) * t) * px, px, px);
+  }
 }
 
 const rimCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();

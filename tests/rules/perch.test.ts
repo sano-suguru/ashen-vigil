@@ -107,7 +107,28 @@ describe('主人公が登る（§36）', () => {
     g.watchPerch.set(r.id, { at: { x: rp.foot.x, y: rp.foot.y }, perch: rp, h: 1, up: true });
     const p = climbUp(g);
     expect(Math.hypot(p.x - rp.x, p.y - rp.y)).toBeGreaterThan(5);
+    // 住民も、登り切って立てば体の場所が上の立つ所。保存では登り口に下ろす。
+    g.watchPerch.set(r.id, { at: { x: rp.foot.x, y: rp.foot.y }, perch: rp, h: 1, up: true });
+    Watch.climb(g, s, r, rp.foot, 0.01);
+    expect(Math.hypot(r.x - rp.x, r.y - rp.y)).toBeLessThan(0.01);
+    const sr = g.save().residents.find((o) => o.id === r.id)!;
+    expect(Math.hypot(sr.x - rp.foot.x, sr.y - rp.foot.y)).toBeLessThan(0.01);
     g.watchPerch.delete(r.id);
+  });
+
+  test('登り切れば体の場所も上の立つ所へ移り、降り始めれば登り口へ戻る。保存では登り口に下ろす', () => {
+    const g = newGame();
+    atTowerFoot(g);
+    toDay(g);
+    const p = climbUp(g);
+    expect(Math.hypot(g.body.x - p.x, g.body.y - p.y)).toBeLessThan(0.01);
+    const at = g.heroPerch!.at;
+    const saved = g.save().body;
+    expect(Math.hypot(saved.x - at.x, saved.y - at.y)).toBeLessThan(0.01);
+    expect(saved.perched).toBe(false);
+    Watch.heroDescend(g);
+    run(g, 0.05);
+    expect(Math.hypot(g.body.x - at.x, g.body.y - at.y)).toBeLessThan(0.01);
   });
 
   test('台が壊れれば地面に落ち、また下から届く', () => {

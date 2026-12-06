@@ -320,9 +320,18 @@ export function climb(g: Game, s: Settlement, r: Resident, post: { x: number; y:
     g.watchPerch.set(r.id, e);
   }
   e.up = true;
-  r.x = e.at.x; r.y = e.at.y;
   e.h = Math.min(1, e.h + dt / e.perch.time);
+  placeAloft(r, e);
   return e.h >= 1;
+}
+
+/**
+ * 高い所の記録に合わせて、体の場所を置く：登り切って立っていれば上の立つ所、登り降りの途中は登り口（下から襲われる）。
+ * 立つ所は建物の上（歩けない升目）なので、保存の時は登り口へ戻す（game.ts の save）。
+ */
+export function placeAloft(o: { x: number; y: number }, e: Aloft, top: { x: number; y: number } = e.perch): void {
+  const p = e.h >= 1 && e.up !== false ? top : e.at;
+  o.x = p.x; o.y = p.y;
 }
 
 /** 高い所から降りる。降りている途中なら true（その場で動かない）。降り切れば地面の登り口に立つ。 */
@@ -331,7 +340,7 @@ export function descend(g: Game, r: Resident, dt: number): boolean {
   if (!e) return false;
   e.up = false;
   e.h -= dt / e.perch.time;
-  r.x = e.at.x; r.y = e.at.y;
+  placeAloft(r, e);
   if (e.h > 0) return true;
   g.watchPerch.delete(r.id);
   return false;

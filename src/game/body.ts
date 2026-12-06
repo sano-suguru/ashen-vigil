@@ -473,22 +473,24 @@ export function aimTarget(g: Game, ax: number, ay: number): Undead | null {
 function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   const k = g.body, e = g.heroPerch!;
   // 登り口から離された（旅・運ばれた）なら、高い所の記録を捨てる。
-  if (dist(k.x, k.y, e.at.x, e.at.y) > 40) { g.heroPerch = null; return false; }
+  const top = Watch.heroPerchOf(g) ?? e.perch;
+  if (dist(k.x, k.y, e.at.x, e.at.y) > 40 && dist(k.x, k.y, top.x, top.y) > 40) { g.heroPerch = null; return false; }
   // 台・壁が壊れた（崩れた）なら、地面に落ちる。
   const b = g.buildings.find((o) => o.id === e.perch.bid);
   if (!b || !isStanding(b)) { g.heroPerch = null; k.perched = false; return false; }
-  // 体（攻められる所）は登り口に留める（打たれても梯子から押し出されない。住民と同じ）。
-  k.x = e.at.x; k.y = e.at.y;
+  // 体は、登り切っていれば上の立つ所に、登り降りの途中は登り口に置く（打たれても押し出されない。住民と同じ）。
+  Watch.placeAloft(k, e, top);
   k.moving = false; k.blocking = false;
   if (k.action === 'attack' || k.action === 'dodge') k.action = 'none';
   if (k.action !== 'none') { k.actionT += dt; if (k.actionT >= 0.3) k.action = 'none'; }
   if (e.up === false) {
     e.h -= dt / e.perch.time;
     k.perched = false;
+    Watch.placeAloft(k, e, top);
     if (e.h <= 0) { g.heroPerch = null; return false; }
     return true;
   }
-  if (e.h < 1) { e.h = Math.min(1, e.h + dt / e.perch.time); k.perched = false; return true; }
+  if (e.h < 1) { e.h = Math.min(1, e.h + dt / e.perch.time); k.perched = e.h >= 1; Watch.placeAloft(k, e, top); return true; }
   k.perched = true;
   const p = e.perch, s = g.settlement(e.sid);
   // 向きはマウスの指す地面の点の方。
