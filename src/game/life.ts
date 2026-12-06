@@ -350,6 +350,14 @@ function maybePioneer(g: Game, s: Settlement): void {
   const n = Math.min(pool.length, pop >= 12 ? 3 : 2);
   if (n < 2) return;
   const group = pool.slice(0, n);
+  // 連れ合いも共に発つ。
+  const spouses: Resident[] = [];
+  for (const r of group) if (r.spouseId != null) {
+    const sp = g.resident(r.spouseId);
+    if (sp && sp.alive && !sp.trip && sp.sid === s.id && sp.age >= 15 && !group.includes(sp) && !spouses.includes(sp) && canLeave(g, s, sp)) spouses.push(sp);
+  }
+  // 残る集落の守りが少なくなりすぎるなら、出ていかない（§26 J：守り手を絶やさない）。
+  if (guardsAfter(g, s, [...group, ...spouses]) < PIONEER_GUARDS) return;
   for (const r of group) {
     g.note(r, `開拓者として${s.name}を発った。`);
     startTrip(g, r, 'pioneer', undefined, spot.x, spot.y, { siteId: spot.siteId });
@@ -358,13 +366,25 @@ function maybePioneer(g: Game, s: Settlement): void {
   g.nextFoundDay = day + 2 * living;
   const where = spot.siteId != null ? `浄化された${g.world.sites[spot.siteId].name}へ` : '新しい土地を求めて';
   g.report(s, `${group.map((r) => r.name).join('と')}が、開拓者として${s.name}を発った。${where}向かう。`, 'info', true);
-  for (const r of group) if (r.spouseId != null) {
-    const sp = g.resident(r.spouseId);
-    if (sp && sp.alive && !sp.trip && sp.sid === s.id && sp.age >= 15 && !group.includes(sp) && canLeave(g, s, sp)) {
-      g.note(sp, `連れ合いの${r.name}と共に、開拓者として${s.name}を発った。`);
-      startTrip(g, sp, 'pioneer', undefined, spot.x, spot.y, { siteId: spot.siteId });
-    }
+  for (const sp of spouses) {
+    const r = group.find((o) => o.id === sp.spouseId)!;
+    g.note(sp, `連れ合いの${r.name}と共に、開拓者として${s.name}を発った。`);
+    startTrip(g, sp, 'pioneer', undefined, spot.x, spot.y, { siteId: spot.siteId });
   }
+}
+
+/** 開拓者が出た後にも保てる守り手（騎士と見張り）の数がこれより少なければ、開拓者は出ない。 */
+export const PIONEER_GUARDS = 2;
+
+/**
+ * leaving が出た後に保てる守り手：生きている騎士と、残る見張り。見張りは夜明けに採集人から補われるので、
+ * 残る大人で置ける見張りの数（assignJobs と同じ 4 人に一人・5 人から）の方が多ければ、そちらで数える。
+ */
+export function guardsAfter(g: Game, s: Settlement, leaving: Resident[]): number {
+  const stay = g.rOf(s).filter((r) => !leaving.includes(r) && r.age >= 15);
+  const watch = stay.filter((r) => r.job === 'watchman' && r.id !== g.heroRid).length;
+  const can = stay.length >= 5 ? Math.floor(stay.length / 4) : 0;
+  return knightsOf(g, s).filter((k) => !k.dead).length + Math.max(watch, can);
 }
 
 /** 人の多い集落から少ない集落へ、住民が歩いて移り住む。 */

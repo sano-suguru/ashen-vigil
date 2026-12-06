@@ -5,7 +5,8 @@ import type { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
 import * as Residents from '../../src/game/residents';
 import * as Records from '../../src/game/records';
-import { resolveRaid } from '../../src/game/life';
+import { resolveRaid, guardsAfter, PIONEER_GUARDS } from '../../src/game/life';
+import { knightsOf } from '../../src/game/oath';
 import { tier } from '../../src/game/village';
 import { workMul } from '../../src/game/character';
 import { RING_R } from '../../src/game/constants';
@@ -112,6 +113,27 @@ describe('開拓と移り住み（§14）', () => {
     run(g, 5, { until: () => g.settlements.length > n0 });
     expect(g.settlements.length).toBe(n0 + 1);
     expect(pioneers.every((r) => r.sid === g.settlements[n0].id)).toBe(true);
+  });
+
+  test('開拓者が出た後に守り手（騎士と見張り）を二人保てない集落からは、開拓者は出ない（§26 J）', () => {
+    const g = newGame();
+    away(g);
+    const donor = fenced(g);
+    for (const s of g.settlements) s.nextPioneerDay = s === donor ? 0 : 1e9;
+    g.nextFoundDay = 0;
+    // 騎士も見張りもおらず、大人が 8 人：二人出れば残る 6 人で置ける見張りは一人だけ。
+    const other = g.settlements.find((o) => o !== donor)!;
+    for (const n of knightsOf(g, donor)) n.gone = true;
+    for (const r of g.rOf(donor).filter((r) => r.job === 'knight' || r.age < 15)) r.sid = other.id;
+    fill(g, donor, 8);
+    for (const r of g.rOf(donor).slice(8)) r.sid = other.id;
+    g.residentsChanged();
+    // 見張りを回せる採集人・狩人もいない（皆が畑に出ている）。
+    for (const r of g.rOf(donor)) if (r.job === 'watchman' || r.job === 'gatherer' || r.job === 'hunter') r.job = 'farmer';
+    expect(g.rOf(donor).length).toBe(8);
+    expect(guardsAfter(g, donor, g.rOf(donor).slice(0, 2))).toBeLessThan(PIONEER_GUARDS);
+    for (let d = 0; d < 6; d++) { if (donor.stock.food < 200) donor.stock.food += 200; toDawn(g); }
+    expect(g.chronicle.some((e) => e.text.includes(`開拓者として${donor.name}を発った`))).toBe(false);
   });
 
   test('人の多い集落から少ない集落へ、住民が歩いて移り住む', () => {
