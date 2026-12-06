@@ -71,7 +71,7 @@ export interface Rig {
   sheaf?: V3;
   /** 斧の刃の向き（柄から刃先へ）。決めなければ柄の向きから求める（振り下ろす向きの前）。 */
   blade?: V3;
-  /** 胴をひねる角度（上から見て、正は胸が右を向き、右の肩が後ろへ下がる）。脚と頭の向きは変えない。 */
+  /** 胴をひねる角度（上から見て、正は胸が右を向き、右の肩が後ろへ下がる）。肩でいっぱいに回し、帯から下と頭は回さない。 */
   twist?: number;
 }
 
@@ -420,12 +420,20 @@ function build(l: Look, g: Rig, r: number): Model {
   const hip = (kid ? 6 : elder ? 10 : 11) - g.crouch, belt = hip + (kid ? 0.55 : 1), sho = hip + (kid ? 5.6 : fem ? 7.3 : 8.2);
   const pivot: V3 = [0, 0, hip];
   // 胴の傾き（前へ倒す）と、ひねり（腰を軸に回す）。胴の中の点を世界へ・世界の点を胴の中へ。
+  // ひねりは胴の軸まわりで、高さで変わる：帯から下は回さず（脚・裾は前のまま）、肩でいっぱいに回し、首から上は戻す
+  // （顔は打つ先を向いたまま）。肩掛け・頭巾・長い髪は、その間を高さに沿ってなめらかにつなぐ。
   const tw = g.twist ?? 0;
-  const T = tw ? (p: V3): V3 => yaw(rot(p, pivot, g.lean), tw) : (p: V3): V3 => rot(p, pivot, g.lean);
-  const Ti = tw ? (x: number, y: number, z: number): V3 => rot(yaw([x, y, z], -tw), pivot, -g.lean) : (x: number, y: number, z: number): V3 => rot([x, y, z], pivot, -g.lean);
-  // 頭はひねらない（顔は打つ先を向いたまま）。頭を作る間は、傾きだけの変換に替える。
-  const TH = (p: V3): V3 => rot(p, pivot, g.lean);
-  const TiH = (x: number, y: number, z: number): V3 => rot([x, y, z], pivot, -g.lean);
+  const twAt = (lz: number): number => {
+    if (lz <= belt) return 0;
+    if (lz < sho - 1) return tw * (lz - belt) / (sho - 1 - belt);
+    if (lz < sho + 0.5) return tw;
+    if (lz < sho + 2) return tw * (sho + 2 - lz) / 1.5;
+    return 0;
+  };
+  const T = tw ? (p: V3): V3 => rot(yaw(p, twAt(p[2])), pivot, g.lean) : (p: V3): V3 => rot(p, pivot, g.lean);
+  const Ti = tw
+    ? (x: number, y: number, z: number): V3 => { const q = rot([x, y, z], pivot, -g.lean); return yaw(q, -twAt(q[2])); }
+    : (x: number, y: number, z: number): V3 => rot([x, y, z], pivot, -g.lean);
   const B = (lo: V3, hi: V3): [V3, V3] => (tw ? twistBox(lo, hi, tw) : [lo, hi]);
   const ctx: Ctx = { m, l, G, g, r, fem, kid, elder, hip, belt, sho, T, Ti, B, legs: [], hc: [0, 0, 0] };
 
@@ -569,7 +577,7 @@ function build(l: Look, g: Rig, r: number): Model {
       if (Math.abs(lz - belt) > 0.45) return 0;
       return (lx / 2.55) ** 2 + (ly / (ly > 0 ? 1.85 : 1.6)) ** 2 <= 1 ? BELT : 0;
     });
-    m.feature(T([-0.6, 1.8, belt]), T2n([0, 1, 0], g.lean, tw), BUCKLE);
+    m.feature(T([-0.6, 1.8, belt]), T2n([0, 1, 0], g.lean), BUCKLE);
   } else {
     // 革の帯と留め金。
     m.fill(Part.Body, ...B([-5, -4, belt - 1], [5, 5, belt + 1.5]), (x, y, z) => {
@@ -577,7 +585,7 @@ function build(l: Look, g: Rig, r: number): Model {
       if (Math.abs(lz - belt - 0.4) > 0.5) return 0;
       return (lx / 3.45) ** 2 + (ly / 1.95) ** 2 <= 1 ? BELT : 0;
     });
-    m.feature(T([-1.5, 2, belt + 0.4]), T2n([0, 1, 0], g.lean, tw), BUCKLE);
+    m.feature(T([-1.5, 2, belt + 0.4]), T2n([0, 1, 0], g.lean), BUCKLE);
   }
 
   // 腕：袖は上着の色、手は肌。肘は外へ少し張る。女の肩は細い。
@@ -615,13 +623,12 @@ function build(l: Look, g: Rig, r: number): Model {
   }
 
   // 首・頭。
-  ctx.T = TH; ctx.Ti = TiH;
-  const neck = TH([0, fem ? 0.3 : 0.1, sho + (fem ? -0.2 : 0.4)]);
-  const hc = add(TH([0, 0.3 + (g.stoop ?? 0), sho + 3.2 - (g.stoop ?? 0) * 0.35]), [g.headDx ?? 0, 0, -g.bob]);
+  const neck = T([0, fem ? 0.3 : 0.1, sho + (fem ? -0.2 : 0.4)]);
+  const hc = add(T([0, 0.3 + (g.stoop ?? 0), sho + 3.2 - (g.stoop ?? 0) * 0.35]), [g.headDx ?? 0, 0, -g.bob]);
   ctx.hc = hc;
   m.cap(Part.Head, neck, add(neck, [0, 0, 1.2]), 0.85, SKIN);
   // 襟ぐりからのぞく首の付け根（胴着の内側の暗い穴を見せない）。
-  if (fem) m.ell(Part.Head, TH([0, 0.75, sho - 0.2]), 1.35, 1.0, 0.8, SKIN);
+  if (fem) m.ell(Part.Head, T([0, 0.75, sho - 0.2]), 1.35, 1.0, 0.8, SKIN);
   // 目は描かない（この大きさでは目の 1 画素がかえって顔を硬くする。顔は肌の色と帽子・頭巾の影で見せる）。
   if (herb) {
     // 髪はまとめ髪。頭の後ろの髷は三角巾に包まれ、三角巾の下の縁からは、こめかみと襟足の髪がのぞく。
@@ -662,7 +669,6 @@ function build(l: Look, g: Rig, r: number): Model {
 
   if (herb || farmer) greyHead(ctx); // 三角巾・麦わら帽子の下の白髪（帽子のない頭と頭巾は headOf の中で）
   if (l.risen) risenFace(ctx);
-  ctx.T = T; ctx.Ti = Ti;
   if (herb) {
     // 背の籠：肩の上から背の半ばまで。平たい楕円の筒で、口は少し広い。編み目は斜めの暗い筋、口の縁と底は暗い。
     // 口からは摘んだ薬草がのぞく。籠の負い紐は肩に掛かり、正面から肩の上に見える。
@@ -796,7 +802,7 @@ function rot(p: V3, c: V3, a: number): V3 {
   const dy = p[1] - c[1], dz = p[2] - c[2], co = Math.cos(a), si = Math.sin(a);
   return [p[0], c[1] + dy * co + dz * si, c[2] - dy * si + dz * co];
 }
-function T2n(n: V3, a: number, tw = 0): V3 { return yaw(rot(n, [0, 0, 0], a), tw); }
+function T2n(n: V3, a: number): V3 { return rot(n, [0, 0, 0], a); }
 /** 箱 lo..hi を z 軸まわりに a だけ回した時に、回す前と後の両方が収まる箱。 */
 function twistBox(lo: V3, hi: V3, a: number): [V3, V3] {
   let x0 = lo[0], y0 = lo[1], x1 = hi[0], y1 = hi[1];

@@ -6,7 +6,6 @@ import {
   LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, HERB_L, STRAW, STRAW_D, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET, ASH,
 } from './resmats';
 import type { Ctx, Rig, ResPose } from './resident';
-import { yaw } from './resident';
 import type { Look } from './resmats';
 
 // ---------------------------------------------------------------------------------------------
@@ -668,7 +667,7 @@ export function beltOf(c: Ctx): boolean {
       if (Math.abs(lz - belt) > 0.45) return 0;
       return (lx / 2.55) ** 2 + (ly / (ly > 0 ? 1.85 : 1.7)) ** 2 <= 1 ? BELT : 0;
     });
-    m.feature(T([-0.6, 1.8, belt]), yaw(rotX([0, 1, 0], [0, 0, 0], c.g.lean), c.g.twist ?? 0), BUCKLE);
+    m.feature(T([-0.6, 1.8, belt]), rotX([0, 1, 0], [0, 0, 0], c.g.lean), BUCKLE);
     return true;
   }
   const wd = G.broad ? 1.15 : 1;
@@ -693,7 +692,7 @@ export function beltOf(c: Ctx): boolean {
       if (Math.abs(lz - at) > 0.5) return 0;
       return (lx / rx) ** 2 + (ly / (ly > 0 ? ryF : ryB)) ** 2 <= 1 ? BELT : 0;
     });
-    m.feature(T([-1.2, ryF + 0.05, at]), yaw(rotX([0, 1, 0], [0, 0, 0], c.g.lean), c.g.twist ?? 0), BUCKLE);
+    m.feature(T([-1.2, ryF + 0.05, at]), rotX([0, 1, 0], [0, 0, 0], c.g.lean), BUCKLE);
   }
   if (G.coil) coil(c, rx, at);
   if (G.apron === 'short') apronTies(c);
@@ -755,7 +754,7 @@ function longApron(c: Ctx, ryF: number): void {
 function pouch(c: Ctx, rx: number, at: number): void {
   const { m, T, Ti } = c;
   const cx = rx - 0.1, cy = 0.9;
-  m.fill(Part.ItemL, T([cx - 1.5, cy - 1.6, at - 3.2]).map((v) => v - 1.5) as V3, T([cx + 1.5, cy + 1.6, at + 0.6]).map((v) => v + 1.5) as V3, (x, y, z) => {
+  m.fill(Part.ItemL, ...c.B(T([cx - 1.5, cy - 1.6, at - 3.2]).map((v) => v - 1.5) as V3, T([cx + 1.5, cy + 1.6, at + 0.6]).map((v) => v + 1.5) as V3), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (Math.abs(lx - cx - 0.35) > 0.7 || Math.abs(ly - cy) > 1.15 || lz > at - 0.3 || lz < at - 2.8) return 0;
     return lz > at - 1.0 ? LEATHER_D : LEATHER; // かぶせ蓋は暗い
