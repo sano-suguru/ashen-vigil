@@ -335,7 +335,7 @@ export function callOf(g: Game, s: Settlement, x: number, y: number, post: { x: 
 }
 
 /** 叩かれている柵の覚え：柵の場所・建物・寄る所（柵の内側か、届く高い所の登り口）・残りの秒。 */
-export interface Struck { x: number; y: number; bid: number; at: { x: number; y: number }; t: number; perch: boolean }
+export interface Struck { x: number; y: number; bid: number; at: { x: number; y: number }; t: number; perch: boolean; recheck: number }
 /** 叩かれなくなってから、寄るのをやめるまでの秒。集落ごとに覚える数。同じ柵とみなす遠さ。持ち場から寄りに行く遠さ。 */
 const STRUCK_T = 6, STRUCK_MAX = 4, STRUCK_SAME = 40, STRUCK_R = 230;
 
@@ -353,13 +353,16 @@ export function onStruck(g: Game, b: Building): void {
   for (const c of list) {
     if (c.bid === b.id || Math.hypot(c.x - b.x, c.y - b.y) < STRUCK_SAME) {
       // 寄る所の高い所が壊されていたら、寄る所を決め直す（叩かれ続ける間も、一秒に一度まで）。
-      if (c.perch && c.t < STRUCK_T - 1 && !perchAt(g, s, c.at.x, c.at.y)) Object.assign(c, struckSpot(g, s, b));
+      if (c.perch && c.recheck <= 0) { c.recheck = 1; if (!perchAt(g, s, c.at.x, c.at.y)) Object.assign(c, struckSpot(g, s, b)); }
+      // 覚えている柵が壊れたり取り払われたりしていれば、いま叩かれた柵に移す（破れたら警鐘が引き継ぐ）。
+      const cb = g.building(c.bid);
+      if (!cb || cb.broken) { c.bid = b.id; c.x = b.x; c.y = b.y; }
       c.t = STRUCK_T;
       return;
     }
     if (!old || c.t < old.t) old = c;
   }
-  const e = { x: b.x, y: b.y, bid: b.id, t: STRUCK_T, ...struckSpot(g, s, b) };
+  const e = { x: b.x, y: b.y, bid: b.id, t: STRUCK_T, recheck: 1, ...struckSpot(g, s, b) };
   if (list.length < STRUCK_MAX) list.push(e);
   // 覚えきれない時は、いちばん長く叩かれていない所と入れ替える（どれも叩かれたばかりなら、入れ替えない）。
   else if (old && old.t < STRUCK_T - 1) list[list.indexOf(old)] = e;
@@ -392,12 +395,12 @@ const PERCH_WALK = 120;
  * 見張りは門を空けないよう持ち場の近くの柵にだけ寄る。持ち場が柵の数より少ないので、夜番は輪のどこへでも寄る。
  * 主人公が持ち場を決めた見張りは、その持ち場を離れない。
  */
-export function struckOf(g: Game, s: Settlement, r: Resident, base: { x: number; y: number }, skip?: Set<number>): Struck | null {
+export function struckOf(g: Game, s: Settlement, r: Resident, base: { x: number; y: number }, skip?: { x: number; y: number }[]): Struck | null {
   const list = g.watchStruck.get(s.id);
   if (!list || (r.job === 'watchman' && r.postX != null)) return null;
   let best: Struck | null = null, bd = r.job === 'watchman' ? STRUCK_R : Infinity;
   for (const c of list) {
-    if (skip?.has(c.bid)) continue;
+    if (skip && skip.some((p) => Math.abs(p.x - c.at.x) < 20 && Math.abs(p.y - c.at.y) < 20)) continue;
     const d = Math.hypot(c.x - base.x, c.y - base.y);
     if (d < bd) { bd = d; best = c; }
   }
@@ -636,7 +639,7 @@ export function update(g: Game, dt: number): void {
   }
   // 叩かれなくなった柵と、破られた柵（そこからは警鐘が引き継ぐ）は忘れる。
   for (const [id, list] of g.watchStruck) {
-    const left = list.filter((c) => { const b = g.building(c.bid); return (c.t -= 0.5) > 0 && !!b && !b.broken && g.detailed.has(id); });
+    const left = list.filter((c) => { const b = g.building(c.bid); c.recheck -= 0.5; return (c.t -= 0.5) > 0 && !!b && !b.broken && g.detailed.has(id); });
     if (left.length) g.watchStruck.set(id, left); else g.watchStruck.delete(id);
   }
   for (const s of g.settlements) {
@@ -670,6 +673,9 @@ export function onDawn(g: Game): void {
   g.watchSpent.clear();
   g.watchCry.clear();
   g.watchStruck.clear();
+  g.watchStruckGoing.clear();
+  g.watchStruckSkip.clear();
+  g.watchStruckPerch.clear();
   // 遠くの（数字で進める）集落では、狩人が昼のうちに作る矢を、夜明けにまとめて足す。
   for (const s of g.settlements) {
     if (s.fallen || g.detailed.has(s.id) || !hasPerch(g, s)) continue;
