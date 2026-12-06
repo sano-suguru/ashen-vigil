@@ -9,6 +9,7 @@ import { BOW_DRAW } from '../../src/game/motion';
 import { lightAt } from '../../src/game/light';
 import { die } from '../../src/game/residents';
 import * as Hero from '../../src/game/hero';
+import * as Werewolf from '../../src/game/werewolf';
 import { addAdults, fencedOf, jumpToDusk, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
 
 /** 主人公のそばの柵の村（夜の襲撃は止める）と、その見張り台。主人公は梯子の下に立つ。 */
@@ -207,6 +208,18 @@ describe('主人公が登る（§36）', () => {
     const c = g.corpses.find((o) => o.rid === rid);
     expect(c, '亡骸がある').toBeTruthy();
     expect(Math.hypot(c!.x - at.x, c!.y - at.y)).toBeLessThan(0.01);
+  });
+
+  test('上に立つ住民が獣に変われば、獣は登り口に出る', () => {
+    const g = newGame();
+    const { s, tower } = atTowerFoot(g);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.id !== g.heroRid)!;
+    const rp = Watch.perchAt(g, s, tower.doorX, tower.doorY)!;
+    g.watchPerch.set(r.id, { at: { x: rp.foot.x, y: rp.foot.y }, perch: rp, h: 1, up: true });
+    Watch.climb(g, s, r, rp.foot, 0.01);
+    const u = Werewolf.turn(g, r);
+    expect(g.watchPerch.has(r.id)).toBe(false);
+    expect(Math.hypot(u.x - rp.foot.x, u.y - rp.foot.y)).toBeLessThan(0.01);
   });
 
   test('登っている途中に打たれても、体は登り口から押し出されない', () => {

@@ -580,7 +580,7 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
 }
 
 /** 狩人が鴉を射る遠さ（鴉の輪の外）と、気づく遠さ、一矢の傷（鴉は一矢で落ちる）。 */
-const CROW_SHOT = { stand: 110, notice: 600, dmg: 10, giveUp: 60, walk: 25 };
+const CROW_SHOT = { stand: 110, notice: 600, dmg: 10, giveUp: 60, walk: 25, reach: 180 }; // reach：外れやすさを測る、地面から鴉を射る弓の届く遠さ
 /** 射る所へ歩き始めた亡骸と時刻（長く着かなければ諦める。狩人ごと。保存しない）。 */
 const shotWalk = new WeakMap<Resident, { id: number; since: number; at: { x: number; y: number } }>();
 /** 射る所へ行けずに諦めた亡骸ごとの、また試すまでの時刻と、射に向かう前の仕事（狩人ごと。保存しない）。 */
@@ -672,8 +672,8 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
       r.strikeT = 0;
       r.cooldown = BOW_CD;
       const d = dist(r.x, r.y, foe.x, foe.y);
-      const hit = !g.rng.chance(arrowMiss(g, r.job, d, CROW_SHOT.stand, foe));
-      const miss = hit ? null : missSpot(r.x, r.y, foe, d, CROW_SHOT.stand);
+      const hit = !g.rng.chance(arrowMiss(g, r.job, d, CROW_SHOT.reach, foe));
+      const miss = hit ? null : missSpot(r.x, r.y, foe, d, CROW_SHOT.reach);
       const tx = miss ? miss.x : foe.x, ty = miss ? miss.y : foe.y;
       home.arrows = (home.arrows ?? 0) - 1;
       const fly = 0.12 + d / 420;
