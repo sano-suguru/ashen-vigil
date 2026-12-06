@@ -19,7 +19,9 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, strikeWith, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
-import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX } from './constants';
+import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_ } from './constants';
+/** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
+const WATCH_RETREAT = WATCH_RETREAT_;
 // 毎コマ住民ごとに使うので、手元の値に写す（CLAUDE.md：テストで読み込んだ値の問い合わせが重くならないように）。
 const FIELD_R = FIELD_R_;
 // undead.ts とは互いに読み込み合い、読み込んだ時にはまだ値がないので、初めて使う時に手元へ写す。
@@ -1723,13 +1725,13 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     if (d < fd) { fd = d; foe = u; }
   }
   if (!foe) { r.attackT = 0; return false; }
-  // 起きた大人（crowd）は、味方が一緒に立ち向かっている敵にだけ斬りかかる。一人の時は、間合いの外へ下がって待つ。
+  // 起きた大人（crowd）は、味方が一緒に立ち向かっている敵にだけ斬りかかる。一人の時は、間合いの外で待つ
+  //   （近すぎれば下がり、遠ければ破れ目の方へ寄る）。
   if (crowd && r.attackT <= 0 && !backedUp(g, r, home, foe)) {
-    if (fd < HOLD_R && backOff(g, r, foe, dt)) return true;
-    r.moving = false;
-    r.state = 'idle';
-    faceToward(r, foe.x, foe.y);
-    return true;
+    if (fd < HOLD_R) { if (!backOff(g, r, foe, dt)) { r.moving = false; faceToward(r, foe.x, foe.y); } return true; }
+    if (fd < HOLD_R + 30) { r.moving = false; r.state = 'idle'; faceToward(r, foe.x, foe.y); return true; }
+    r.attackT = 0;
+    return false;
   }
   r.state = 'fight';
   if (r.attackT > 0) {
@@ -1948,8 +1950,6 @@ function restingInChapel(g: Game, r: Resident, home: Settlement): boolean {
   return !ch || !isStanding(ch) || r.inside === ch.id;
 }
 
-/** 夜番が持ち場を離れて聖堂へ退く体力（見張りは 30 まで踏みとどまる）。 */
-const WATCH_RETREAT = 60;
 
 /**
  * 夜番（§36）：今夜の夜番なら、柵の持ち場に立つ。持ち場の近くの敵と戦い、警鐘が鳴れば破れ目へ駆けつける。
@@ -1958,6 +1958,19 @@ const WATCH_RETREAT = 60;
 function nightWatch(g: Game, r: Resident, dt: number): boolean {
   const home = sOf(g, r);
   if (!home || !Watch.onWatch(g, r)) return false;
+  // 警鐘で起きた大人（§36）：戦い慣れていないので、一撃受けたら（か、退く体力を切ったら）聖堂へ退き、その警鐘の間はもう出ない。
+  //   体力が戻った分は覚え直す（治ってから受けた一撃も見分ける）。
+  const hp0 = Watch.rousedHp(g, r);
+  if (hp0 != null && r.hp > hp0) Watch.rouse(g, r);
+  if (hp0 != null && (r.hp < hp0 || r.hp < WATCH_RETREAT)) {
+    Watch.unrouse(g, r);
+    if (r.inside != null) return false;
+    if (climbDown(g, r, dt)) return true;
+    const ch = chapelOf(g, home);
+    const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
+    if (s) setTask(g, r, 'flee', s.doorX, s.doorY, s.id);
+    return true;
+  }
   // 聖堂へ退いている間は、手当てを受けて退く体力を超えるまで休む（§40）。
   if (r.inside != null) { if (r.hp < WATCH_RETREAT && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
   if (r.hp < WATCH_RETREAT) {
@@ -1968,15 +1981,6 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
     if (s && walkToDoor(g, r, s, dt, 5)) enter(g, r, s);
     return true;
   }
-  // 警鐘で起きた大人（§36）：戦い慣れていないので、一撃受けたら聖堂へ退き、その警鐘の間はもう出ない。
-  const hp0 = Watch.rousedHp(g, r);
-  if (hp0 != null && r.hp < hp0) {
-    if (climbDown(g, r, dt)) return true;
-    Watch.unrouse(g, r);
-    const ch = chapelOf(g, home);
-    if (ch && isStanding(ch)) setTask(g, r, 'flee', ch.doorX, ch.doorY, ch.id);
-    return false;
-  }
   const roused = hp0 != null;
   // 起きた大人は、持ち場でなく破れ目に立つ。
   const post = (roused && Watch.alarmOf(g, home)) || Watch.postOf(g, home, r);
@@ -1986,13 +1990,17 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   return true;
 }
 
-/** 起きた大人が斬りかかれる敵：そのそば（FRIEND_R）に、自分のほかの守り手（見張り・夜番・起きた大人・騎士・主人公）がいる。 */
+/**
+ * 起きた大人が斬りかかれる敵：そのそば（FRIEND_R）で、戦い慣れた守り手（見張り・今夜の夜番・騎士・主人公）が立ち向かっている。
+ * ほかの起きた大人と、退く体力を切った人は数えない（慣れない者どうしで斬りかからない）。
+ */
 const FRIEND_R = 55;
 function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: number }): boolean {
+  const duty = g.watchDuty.get(home.id)?.rids;
   for (const o of g.rOf(home)) {
-    if (o === r || !o.alive || o.inside != null || o.age < 15) continue;
+    if (o === r || !o.alive || o.inside != null || o.age < 15 || o.hp < WATCH_RETREAT) continue;
     if (Math.abs(o.x - foe.x) > FRIEND_R || Math.hypot(o.x - foe.x, o.y - foe.y) > FRIEND_R) continue;
-    if (o.job === 'watchman' || Watch.onWatch(g, o)) return true;
+    if (o.job === 'watchman' || (duty && duty.includes(o.id))) return true;
   }
   for (const n of g.npcs) if (!n.dead && !n.gone && n.sid === home.id && Math.hypot(n.x - foe.x, n.y - foe.y) <= FRIEND_R) return true;
   return !g.body.dead && g.body.inside == null && Math.hypot(g.body.x - foe.x, g.body.y - foe.y) <= FRIEND_R;

@@ -67,3 +67,6 @@ export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [
 export const HEART_BEAT = 0.55;
 /** 聖堂の鐘の傾き（ラジアン）。聖堂の模型の Math.floor(v / 20) 番目。0 が真っすぐ、1・2 が片側、3・4 が反対側（設計書 §41）。 */
 export const CHAPEL_BELL_TILT = [0, 0.16, 0.32, -0.16, -0.32] as const;
+
+/** 夜番（と警鐘で起きた大人）が持ち場を離れて聖堂へ退く体力（見張りは 30 まで踏みとどまる。§36）。 */
+export const WATCH_RETREAT = 60;

@@ -400,7 +400,7 @@ describe('警鐘（§36）', () => {
     expect(r.task?.kind === 'flee' && r.task.targetId === ch.id || r.inside === ch.id).toBe(true);
   });
 
-  test('警鐘で起きた大人は、ほかの守り手がそばにいない敵には一人で斬りかからず、下がって待つ', () => {
+  test('警鐘で起きた大人は、戦い慣れた守り手がそばにいない敵には斬りかからず、下がって待つ（起きた大人どうしでも）', () => {
     const g = newGame();
     const s = village(g, 6);
     const b = fenceOf(g, s);
@@ -408,17 +408,23 @@ describe('警鐘（§36）', () => {
     setDuty(g, s, []);
     g.undead.length = 0;
     run(g, 1);
-    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.inside != null)!;
-    // 見張りは家に入れ、騎士は遠ざけて、そばに守り手がいないようにする。
-    for (const o of g.rOf(s)) if (o.job === 'watchman') { o.job = 'farmer'; }
+    // 起きる大人を二人だけにし、見張りはいなくして、騎士は遠ざける。
+    for (const o of g.rOf(s)) if (o.job === 'watchman') o.job = 'farmer';
+    const pair = g.rOf(s).filter((o) => Watch.canWatch(g, o) && o.inside != null && o.inside === o.homeId).slice(0, 2);
+    expect(pair.length).toBe(2);
+    for (const o of g.rOf(s)) if (!pair.includes(o) && o.age >= 15) o.hp = 40;
     for (const n of g.npcs) if (n.sid === s.id) { n.x = s.x + 2000; n.y = s.y; }
     damageBuilding(g, b, b.hp + 1);
-    const inner = side(s, b, -40);
-    const z = UndeadSys.spawn(g, 'zombie', inner.x, inner.y, -1);
+    for (const o of pair) expect(Watch.onWatch(g, o)).toBe(true);
+    run(g, 4);
+    // 一人目と破れ目の間（どちらにも近い所）に屍者を置く。
+    const at = { x: (pair[0].x + b.x) / 2, y: (pair[0].y + b.y) / 2 };
+    const z = UndeadSys.spawn(g, 'zombie', at.x, at.y, -1);
     z.hp = z.maxHp = 9999;
-    run(g, 6);
+    // 屍者は攻め返さず動かない（一撃受けて退く前に、斬りかかるかだけを見る）。
+    run(g, 6, { each: () => { z.cooldown = 99; z.attackT = 0; z.x = at.x; z.y = at.y; } });
     expect(z.hp).toBe(9999);
-    expect(Math.hypot(r.x - z.x, r.y - z.y)).toBeGreaterThan(30);
+    expect(Math.hypot(pair[0].x - z.x, pair[0].y - z.y)).toBeLessThan(120);
   });
 
   test('昼には警鐘は鳴らない', () => {

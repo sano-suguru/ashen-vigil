@@ -8,7 +8,7 @@ import { isStanding, isWall } from './buildings';
 import { ringLv, ringR, onRing } from './ring';
 import { chapelOf } from './settlement';
 import { standCell, cellCenter, residentPassable } from '../world/nav';
-import { BUILDING_SCALE } from './constants';
+import { BUILDING_SCALE, WATCH_RETREAT } from './constants';
 
 /** 持ち場の数（見張りを含む）。輪の段ごと。 */
 export const POSTS = [2, 3, 4];
@@ -66,7 +66,12 @@ export function onWatch(g: Game, r: Resident): boolean {
   return dutyOf(g, s).includes(r.id);
 }
 
-/** 警鐘で起きて駆けつけている大人なら、起きた時の体力（そうでなければ undefined）。 */
+/** 警鐘で起きた大人の、今の体力を覚え直す（体力が戻った時。次の一撃を見分けるため）。 */
+export function rouse(g: Game, r: Resident): void {
+  g.watchRoused.get(r.sid)?.set(r.id, r.hp);
+}
+
+/** 警鐘で起きて駆けつけている大人なら、覚えている体力（そうでなければ undefined）。 */
 export function rousedHp(g: Game, r: Resident): number | undefined {
   return r.sid < 0 ? undefined : g.watchRoused.get(r.sid)?.get(r.id);
 }
@@ -354,7 +359,8 @@ export function raise(g: Game, s: Settlement, x: number, y: number): void {
   if (ringer) { ringer.sayText = g.rng.pick(ALARM_LINES); ringer.sayT = 4; }
   // 夜番に立てる大人は、家から起きて破れ目へ駆けつける（数字の夜襲が大人の数を守りに数えている分を、実際の動きにする）。
   const duty = dutyOf(g, s);
-  g.watchRoused.set(s.id, new Map(g.rOf(s).filter((r) => canWatch(g, r) && !duty.includes(r.id)).map((r) => [r.id, r.hp])));
+  //   起こすのは、家にいるか外にいる人で、退く体力を超えている人（聖堂などに退いている人・深手の人は起こさない）。
+  g.watchRoused.set(s.id, new Map(g.rOf(s).filter((r) => canWatch(g, r) && !duty.includes(r.id) && r.hp >= WATCH_RETREAT && (r.inside == null || r.inside === r.homeId)).map((r) => [r.id, r.hp])));
   // 破れ目の近くの家にいる子どもを、聖堂へ移す（白髪の人は体が衰えないので移さない。§33）。
   if (ch && isStanding(ch)) {
     for (const b of g.bOf(s)) {
