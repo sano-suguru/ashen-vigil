@@ -94,20 +94,25 @@ function beginLapse(years: number): void {
  * これまでの早送り（§33 の 31・C3b）。世界の時は進めず、今の集落の景色に季節だけを巡らせ、年ごとに思い出の行を重ねる。
  * 一年はおよそ 2 秒、思い出の行が出た年はしばらく止まる。5 歳の所で止めて問いを出す。Space で速く、Enter で飛ばす。
  */
-let memory: { m: Memory.MemoryLapse; onStart: () => void; last: number; x: number; y: number; r: number; frame0: number } | null = null;
+let memory: { m: Memory.MemoryLapse; onStart: () => void; last: number; askAt: number; x: number; y: number; r: number; frame0: number } | null = null;
+/** 5 歳の問いが開いてから、キーの決定を受けない間（ミリ秒）。 */
+const ASK_GUARD_MS = 700;
 
 function beginMemory(onStart: () => void): void {
   const hero = Hero.heroOf(game);
   const m = hero ? Memory.start(game, hero) : null;
   if (!hero || !m) { ui.memoryEnd(onStart); return; }
-  memory = { m, onStart, last: performance.now(), ...lapseView(hero.sid), frame0: renderer.cam.frame };
+  memory = { m, onStart, last: performance.now(), askAt: 0, ...lapseView(hero.sid), frame0: renderer.cam.frame };
   ui.memoryLapse();
   ui.memoryHead(Memory.eraAt(m), Memory.seasonAt(m), 0);
 }
 
 function showMemory(res: { lines: Birth.StoryLine[]; ask: boolean }): void {
   if (res.lines.length) ui.memoryLines(res.lines);
-  if (res.ask) ui.memoryAsk(game, () => { if (memory) { Memory.answered(memory.m); memory.last = performance.now(); } });
+  if (res.ask && memory) {
+    memory.askAt = performance.now();
+    ui.memoryAsk(game, () => { if (memory) { Memory.answered(memory.m); memory.last = performance.now(); } });
+  }
 }
 
 function endMemory(): void {
@@ -150,11 +155,10 @@ function pickSuccessor(c: Review.Successor): void {
   const o = game.resident(c.rid);
   if (!o) return;
   const text = Review.continueAs(game, dead, o);
-  if (text) ui.toast(text);
   ui.tracked = null;
   lifeT = 0;
-  // 続ける人のこれまでを、年代記から見せてから始める（§33 の 31）。
-  ui.memoryScreen(game, () => { lifeBanner(game); game.persist(); });
+  // 続ける人のこれまでを、年代記から見せてから始める（§33 の 31）。知らせは、早送りが終わって遊び始める時に出す。
+  ui.memoryScreen(game, () => { if (text) ui.toast(text); lifeBanner(game); game.persist(); });
 }
 let time = 0;
 let acc = 0;
@@ -416,6 +420,11 @@ input.onKey = (code) => {
     if (code === 'Enter') { ui.onLapseSkip?.(); return true; }
     return code !== 'Space';
   }
+  // 5 歳の問いは取り消せないので、速めるために押していた Space や、飛ばすために続けて押した Enter では答えない。
+  if (memory?.m.waiting) {
+    if (code === 'Space') return true;
+    if ((code === 'Enter' || code === 'KeyF') && performance.now() - memory.askAt < ASK_GUARD_MS) return true;
+  }
   if (lapse) {
     if (code === 'Enter') { ui.onLapseSkip?.(); return true; }
     return code !== 'Space';
@@ -523,12 +532,15 @@ function memoryFrame(dt: number): void {
   // 描く間だけ、時計を景色の季節の昼にする（描き終えたら戻す。ゲームの時は進まない）。
   const clock = game.clock;
   const day = Memory.dayOfSeason(game, Memory.seasonAt(mem.m));
+  const weather = game.weather;
   game.clock = { ...clock, day, t: dayLen(game.cal, day) * 0.45 };
+  game.weather = 'clear';
   renderer.scenery = true;
   try {
     renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
   } finally {
     game.clock = clock;
+    game.weather = weather;
   }
   const now = performance.now();
   const realDt = Math.min(0.25, (now - mem.last) / 1000);

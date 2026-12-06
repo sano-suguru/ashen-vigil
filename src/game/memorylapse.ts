@@ -30,6 +30,8 @@ export interface MemoryLapse {
   ask: boolean;
   /** 5 歳の問いの答えを待っている。 */
   waiting: boolean;
+  /** 飛ばした時に問いを挟んだので、答えたら残りを飛ばす。 */
+  skipping: boolean;
   done: boolean;
 }
 
@@ -41,7 +43,7 @@ export function start(g: Game, r: Resident): MemoryLapse | null {
   return {
     rid: r.id, lines, bornEra: bornEra(g, r), cap, age: 0, hold: 0, next: 0,
     ask: cap >= ASK_AGE && !(r.answers ?? []).some((a) => a.age === ASK_AGE),
-    waiting: false, done: false,
+    waiting: false, skipping: false, done: false,
   };
 }
 
@@ -58,6 +60,7 @@ function take(m: MemoryLapse, upto: number): StoryLine[] {
  */
 export function step(m: MemoryLapse, dt: number, fast: boolean): { lines: StoryLine[]; ask: boolean } {
   if (m.waiting || m.done) return { lines: [], ask: false };
+  if (m.skipping) return skip(m);
   if (m.hold > 0) {
     m.hold -= dt * (fast ? MEMORY.fast : 1);
     if (m.hold > 0) return { lines: [], ask: false };
@@ -85,17 +88,23 @@ export function answered(m: MemoryLapse): void {
   m.waiting = false;
 }
 
-/** 飛ばす：残りの行をまとめて出す。5 歳の問いをまだ聞いていなければ、聞く（答えた後に終わる）。 */
+/**
+ * 飛ばす：残りの行をまとめて出して終わる。5 歳の問いをまだ聞いていなければ、5 歳より前の行だけを出して問い、
+ * 答えた後に残りを出して終わる（問いは 5 歳の年のものなので、その後の年の行より先に）。
+ */
 export function skip(m: MemoryLapse): { lines: StoryLine[]; ask: boolean } {
-  m.age = m.cap;
   m.hold = 0;
-  const lines = take(m, Infinity);
-  if (m.ask && !m.waiting) {
+  if (m.ask) {
+    if (m.waiting) return { lines: [], ask: false };
+    m.age = ASK_AGE;
     m.waiting = true;
-    return { lines, ask: true };
+    m.skipping = true;
+    return { lines: take(m, ASK_AGE - 1), ask: true };
   }
-  m.done = !m.ask;
-  return { lines, ask: false };
+  m.age = m.cap;
+  m.skipping = false;
+  m.done = true;
+  return { lines: take(m, Infinity), ask: false };
 }
 
 /** 景色の季節（0 春〜3 冬）。年の中の進みで、春から冬へ巡る。 */

@@ -101,16 +101,21 @@ describe('これまでの早送り（§33 の 31）', () => {
     expect(runThrough(Memory.start(g, kid)!).asks).toBe(0);
   });
 
-  test('飛ばすと残りの行をまとめて出し、問いをまだ聞いていなければ聞いてから終わる', () => {
+  test('飛ばすと残りの行をまとめて出し、問いをまだ聞いていなければ 5 歳より前の行だけ出して聞き、答えた後に残りを出して終わる', () => {
     const g = newGame();
     const m = Memory.start(g, kidOf(g))!;
     Memory.step(m, 0.5, false);
     const r = Memory.skip(m);
     expect(r.ask).toBe(true);
-    expect(m.next).toBe(m.lines.length);
+    expect(m.lines.slice(m.next).every((l) => l.age >= 5)).toBe(true);
+    expect(m.lines.slice(0, m.next).every((l) => l.age < 5)).toBe(true);
     expect(m.done).toBe(false);
+    // 答えるまでは、飛ばしても何も出ない。
+    expect(Memory.skip(m).lines).toEqual([]);
     Memory.answered(m);
-    Memory.step(m, 0.1, false);
+    const rest = Memory.step(m, 0.1, false);
+    expect(rest.ask).toBe(false);
+    expect(m.next).toBe(m.lines.length);
     expect(m.done).toBe(true);
     // 答えた後に飛ばせば、すぐ終わる。
     const kid = kidOf(g);

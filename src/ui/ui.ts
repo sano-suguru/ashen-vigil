@@ -1238,7 +1238,7 @@ export class UI {
     this.mode = 'intro';
     // 問いには答えるしかない（閉じられない）。
     const hint = this.modal.querySelector('.hint');
-    if (hint) hint.textContent = 'W/S：選ぶ　F/Space：決める';
+    if (hint) hint.textContent = 'W/S：選ぶ　F/Enter：決める';
   }
 
   /** これまでの早送りを終えて、遊び始める。 */
