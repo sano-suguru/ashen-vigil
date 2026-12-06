@@ -827,6 +827,7 @@ describe('叩かれている柵へ寄る（§36）', () => {
     const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
     const b = fenceOf(g, s);
     Watch.onStruck(g, b);
+    r.job = 'watchman';
     expect(Watch.struckOf(g, s, r, b)).not.toBeNull();
     r.postX = r.x; r.postY = r.y;
     expect(Watch.struckOf(g, s, r, b)).toBeNull();
