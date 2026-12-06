@@ -113,11 +113,10 @@ export function prefetchBaked(name: ModelName, variant: number, angle: number, r
   // 崩れ落ちる途中の絵は、隣の向きまでは焼かない（崩れ始めに prefetchFall で頼む）。
   if (ruinCode(ruin) > 4) return;
   const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale);
-  const store = ruinCode(ruin) > 4 ? fallBaked : baked;
-  if (store.has(key) || pending.has(key) || pending.size >= MAX_PENDING) return;
+  if (baked.has(key) || pending.has(key) || pending.size >= MAX_PENDING) return;
   const snowy = snow;
   pending.set(key, () => {
-    if (store.has(key)) return;
+    if (baked.has(key)) return;
     // 積んだ時と焼く時で冬かどうかが変わっていれば、焼かない（違う絵を同じ鍵で持たないように）。
     if (snowy === snow) getBaked(name, variant, angle, ruin, cut, scale);
   });
