@@ -382,6 +382,8 @@ export class Game {
   resting: false | 'dusk' | 'dawn' = false;
   /** 最近話した言葉（同じ言葉が続かないように。§15 の 4）。 */
   lineBag: string[] = [];
+  /** 警鐘の叫びのくじ袋（言い方の種類ごと。同じ言い方が続かないように。保存しない。watch.ts）。 */
+  alarmBag = new Map<string, number[]>();
   private bIndex = new Map<number, Building>();
   private rIndex = new Map<number, Resident>();
   private bBySid = new Map<number, Building[]>();
