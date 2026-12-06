@@ -668,7 +668,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const own = g.bOf(s);
   // 壊れた・傷んだ建物の修理。
   const damaged = own
-    .filter((b) => b.progress >= 1 && (b.broken || b.hp < b.maxHp * 0.75) && b.maxHp < 9000)
+    .filter((b) => b.progress >= 1 && (b.broken || b.plug || b.hp < b.maxHp * 0.75) && b.maxHp < 9000)
     .sort((a, b) => repairUrgency(b) - repairUrgency(a));
   if (damaged.length) return damaged[0];
   // すでに計画済みのもの（増築中の鍛冶場を含む）。資材が揃わず手付かずの計画は、優先を先にするため後回し。

@@ -702,9 +702,10 @@ describe('大工の継ぎはぎと、夜番の朝（§36）', () => {
     damageBuilding(g, b, b.hp + 1);
     s.stock.wood = 50;
     run(g, 30);
-    // 塞いだ山は弱いまま。満ちるまでは直さない。
+    // 塞いだ山は弱いまま。満ちるまでは直さず、木材は塞いだ分だけ使う。
     expect(b.plug).toBe(true);
     expect(b.hp).toBeLessThan(b.maxHp * 0.5);
+    expect(s.stock.wood).toBe(48);
   });
 
   test('傷を負った夜番は、見張りより早く聖堂へ退く', () => {
@@ -927,6 +928,19 @@ describe('破れ目ふさぎ（§36）', () => {
     run(g3, 20);
     expect(gate.broken).toBe(true);
     expect(gate.plug).toBeFalsy();
+  });
+
+  test('破れ目の中に誰かが立っている間は塞がない（壁の中に閉じ込めない）。着けない破れ目は、その夜は選ばない', () => {
+    const g = newGame();
+    const s = village(g);
+    const { r, b } = breach(g, s);
+    const o = g.rOf(s).find((x) => x !== r && x.alive)!;
+    run(g, 20, { each: () => { o.x = b.x; o.y = b.y; o.inside = null; o.task = null; } });
+    expect(b.broken).toBe(true);
+    // 誰もいない破れ目を、着けないことにすると選ばない。
+    g.watchPlugSkip.set(r.id, new Set([b.id]));
+    run(g, 15);
+    expect(b.broken).toBe(true);
   });
 
   test('塞いだ山がまた破られれば、塞いだ印は消える。昼に直し切れば、建て直した壁（継ぎはぎ）になる', () => {

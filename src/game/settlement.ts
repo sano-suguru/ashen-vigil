@@ -402,6 +402,7 @@ export function fall(g: Game, s: Settlement): void {
     if (b.progress < 1) { g.removeBuilding(b); continue; }
     if (!b.broken) fell.push(b);
     b.broken = true;
+    b.plug = undefined;
     b.hp = 0;
   }
   Village.collapseSound(g, fell);

@@ -113,7 +113,7 @@ export function buildingsAt(g: Game, plan: Map<number, number>, day: number): Bu
     const tier = pastTier(b, day), patched = !!b.patched && (b.patchedDay ?? -Infinity) <= day;
     if (graves?.length === b.graves?.length && names?.length === b.names?.length && !worn && !b.upgrade && tier === b.tier && patched === !!b.patched) { out.push(b); continue; }
     out.push(worn
-      ? { ...b, graves, names, tier, patched, upgrade: undefined, broken: false, hp: b.maxHp, emptyDays: 0, clawedDay: undefined }
+      ? { ...b, graves, names, tier, patched, upgrade: undefined, plug: undefined, broken: false, hp: b.maxHp, emptyDays: 0, clawedDay: undefined }
       : { ...b, graves, names, tier, patched, upgrade: undefined });
   }
   // 取り払われた物は、取り払われる前の年に描く。
@@ -121,7 +121,7 @@ export function buildingsAt(g: Game, plan: Map<number, number>, day: number): Bu
     if ((plan.get(b.id) ?? -Infinity) > day || b.goneDay! <= day) continue;
     const graves = b.graves && by(b.graves), names = b.names && by(b.names);
     const tier = pastTier(b, day), patched = !!b.patched && (b.patchedDay ?? -Infinity) <= day;
-    out.push(fellBy(g, b, day) ? { ...b, graves, names, tier, patched, upgrade: undefined } : { ...b, graves, names, tier, patched, upgrade: undefined, broken: false, hp: b.maxHp, emptyDays: 0, clawedDay: undefined });
+    out.push(fellBy(g, b, day) ? { ...b, graves, names, tier, patched, upgrade: undefined, plug: undefined } : { ...b, graves, names, tier, patched, upgrade: undefined, plug: undefined, broken: false, hp: b.maxHp, emptyDays: 0, clawedDay: undefined });
   }
   return out;
 }

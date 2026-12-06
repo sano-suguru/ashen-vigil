@@ -9,9 +9,9 @@ const wallBetween = wallBetween_;
 // 重い繰り返し（木選び・夜明けの若木の確かめ）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
 const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_;
 const mendRate = mendRate_;
-const footprint = footprint_, ringR = ringR_, isGate = isGate_;
+const footprint = footprint_, ringR = ringR_, isGate = isGate_, isWall = isWall_;
 import * as Gate from './gate';
-import { BUILD_DEFS, isStanding, isWall, isGate as isGate_ } from './buildings';
+import { BUILD_DEFS, isStanding, isWall as isWall_, isGate as isGate_ } from './buildings';
 import { chooseConstruction, repairCost } from './village';
 import { chapelOf } from './settlement';
 import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
@@ -2013,9 +2013,10 @@ const PLUG_WORK = 6, PLUG_WOOD = 2, PLUG_HP = 60, PLUG_CLEAR = 70;
  */
 function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   if (s.stock.wood < PLUG_WOOD) return false;
+  const skip = g.watchPlugSkip.get(r.id);
   let b: Building | undefined, bd = Infinity;
   for (const o of g.bOf(s)) {
-    if (!o.broken || !isWall(o.type) || isGate(o.type) || o.progress < 1) continue;
+    if (!o.broken || !isWall(o.type) || isGate(o.type) || o.progress < 1 || skip?.has(o.id)) continue;
     const d = Math.hypot(o.x - r.x, o.y - r.y);
     if (d >= bd) continue;
     let foe = false;
@@ -2030,22 +2031,44 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   // 破れ目の内側に立つ（瓦礫は通れるが、塞いだ後に閉じ込められないよう、内側から積む）。
   const ox = b.x - s.x, oy = b.y - s.y, l = Math.hypot(ox, oy) || 1;
   const spot = standPoint(g, b.x - (ox / l) * 16, b.y - (oy / l) * 16);
-  if (!walkTo(g, r, spot.x, spot.y, dt, 6, false)) return true;
+  tookGiveUp(r);
+  const arrived = walkTo(g, r, spot.x, spot.y, dt, 6, false);
+  // 着けない破れ目（道がない・門の向こう）は、その夜は選ばない（道が見つからない時も walkTo は着いたことにするので、遠さも確かめる）。
+  if (arrived ? Math.hypot(r.x - spot.x, r.y - spot.y) > 20 : tookGiveUp(r)) {
+    const sk = skip ?? new Set<number>();
+    sk.add(b.id);
+    g.watchPlugSkip.set(r.id, sk);
+    return false;
+  }
+  if (!arrived) return true;
   r.state = 'work';
   r.moving = false;
   r.anim += dt * 3;
   faceToward(r, b.x, b.y);
   if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.4);
   const t = (g.watchPlug.get(b.id) ?? 0) + dt * (r.job === 'carpenter' ? 1.5 : 1);
-  if (t < PLUG_WORK) { g.watchPlug.set(b.id, t); return true; }
+  // 破れ目の中に誰か（住民・騎士・主人公・敵）が立っていれば、出るまで待ってから塞ぐ（壁の中に閉じ込めない）。
+  if (t < PLUG_WORK || inGap(g, s, b)) { g.watchPlug.set(b.id, Math.min(t, PLUG_WORK)); return true; }
   g.watchPlug.delete(b.id);
   s.stock.wood -= PLUG_WOOD;
   b.broken = false;
   b.plug = true;
   b.hp = Math.min(b.maxHp, PLUG_HP);
   g.navDirty = true;
-  g.report(s, `${r.name}たちが、破られた${BUILD_DEFS[b.type].name}を荷車と戸板で塞いだ。`, 'info');
+  g.report(s, `${r.name}が、破られた${BUILD_DEFS[b.type].name}を荷車と戸板で塞いだ。`, 'info');
   return true;
+}
+
+/** 壁の一枚の上（輪に沿った長さ・厚み）に、誰かが立っているか。 */
+function inGap(g: Game, s: Settlement, b: Building): boolean {
+  const nx = b.x - s.x, ny = b.y - s.y, l = Math.hypot(nx, ny) || 1;
+  const ux = -ny / l, uy = nx / l, hw = b.w / 2 + 4, hd = b.d / 2 + 6;
+  const on = (x: number, y: number) => { const dx = x - b.x, dy = y - b.y; return Math.abs(dx * ux + dy * uy) < hw && Math.abs((dx * nx + dy * ny) / l) < hd; };
+  if (!g.body.dead && g.body.inside == null && on(g.body.x, g.body.y)) return true;
+  for (const o of g.residents) if (o.alive && o.inside == null && on(o.x, o.y)) return true;
+  for (const n of g.npcs) if (!n.dead && !n.gone && on(n.x, n.y)) return true;
+  for (const u of g.undead) if (u.deadT <= 0 && (u.fly ?? 0) <= 10 && on(u.x, u.y)) return true;
+  return false;
 }
 
 /** 退いて休んでいる所が聖堂（聖堂が建っていなければ、籠もっている所どこでも）なら true（§40）。 */

@@ -277,6 +277,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     const b = pool.splice(g.rng.int(0, pool.length - 1), 1)[0];
     b.hp = 0;
     b.broken = true;
+    b.plug = undefined;
     fell.push(b);
     if (b.occupants.length) Residents.evacuate(g, b);
     if (!isWall(b.type)) Funeral.scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
