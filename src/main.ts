@@ -24,6 +24,7 @@ import * as Hero from './game/hero';
 import * as Birth from './game/birth';
 import * as Review from './game/review';
 import * as Flow from './game/flow';
+import * as Memory from './game/memorylapse';
 import * as Events from './game/events';
 import * as Werewolf from './game/werewolf';
 import { World, type WorldStage } from './world/world';
@@ -72,16 +73,53 @@ function lapseFrame(r: number): number {
   return (zoom * 30) / window.innerHeight;
 }
 
-function beginLapse(years: number): void {
-  Flow.startBetween(game, years);
-  // 亡くなった人の集落を、家と墓地が入る引きの絵で映す（落ちていても、その場所を映したまま）。
-  const s = game.settlement(game.flowing!.snap.sid);
+/** 集落を、家と墓地が入る引きの絵で映す時の真ん中と半径。 */
+function lapseView(sid: number | null): { x: number; y: number; r: number } {
+  const s = game.settlement(sid);
   const cx = s ? s.x : game.body.x, cy = s ? s.y : game.body.y;
   let r = RING_R;
   if (s) for (const b of game.bOf(s)) r = Math.max(r, dist(cx, cy, b.x, b.y) + 30);
-  const cam = renderer.cam;
-  lapse = { credit: 0, slowT: 0, skip: false, last: performance.now(), x: cx, y: cy, r, frame0: cam.frame };
+  return { x: cx, y: cy, r };
+}
+
+function beginLapse(years: number): void {
+  Flow.startBetween(game, years);
+  // 亡くなった人の集落を映す（落ちていても、その場所を映したまま）。
+  const v = lapseView(game.flowing!.snap.sid);
+  lapse = { credit: 0, slowT: 0, skip: false, last: performance.now(), ...v, frame0: renderer.cam.frame };
   ui.timelapse();
+}
+
+/**
+ * これまでの早送り（§33 の 31・C3b）。世界の時は進めず、今の集落の景色に季節だけを巡らせ、年ごとに思い出の行を重ねる。
+ * 一年はおよそ 2 秒、思い出の行が出た年はしばらく止まる。5 歳の所で止めて問いを出す。Space で速く、Enter で飛ばす。
+ */
+let memory: { m: Memory.MemoryLapse; onStart: () => void; last: number; x: number; y: number; r: number; frame0: number } | null = null;
+
+function beginMemory(onStart: () => void): void {
+  const hero = Hero.heroOf(game);
+  const m = hero ? Memory.start(game, hero) : null;
+  if (!hero || !m) { ui.memoryEnd(onStart); return; }
+  memory = { m, onStart, last: performance.now(), ...lapseView(hero.sid), frame0: renderer.cam.frame };
+  ui.memoryLapse();
+  ui.memoryHead(Memory.eraAt(m), Memory.seasonAt(m), 0);
+}
+
+function showMemory(res: { lines: Birth.StoryLine[]; ask: boolean }): void {
+  if (res.lines.length) ui.memoryLines(res.lines);
+  if (res.ask) ui.memoryAsk(game, () => { if (memory) { Memory.answered(memory.m); memory.last = performance.now(); } });
+}
+
+function endMemory(): void {
+  if (!memory) return;
+  const { onStart, frame0 } = memory;
+  memory = null;
+  renderer.scenery = false;
+  renderer.cam.frame = frame0;
+  renderer.cam.fit(window.innerHeight);
+  const hero = Hero.heroOf(game);
+  if (hero) { renderer.cam.x = game.body.x; renderer.cam.y = game.body.y; }
+  ui.memoryEnd(onStart);
 }
 
 function endLapse(): void {
@@ -332,6 +370,8 @@ if (import.meta.env.DEV) {
     review() { ui.lifeReview(game, pickSuccessor, startInterlude); },
     /** 早送りの景色の状態（確かめの道具が速さを測る）。 */
     get lapse() { return lapse; },
+    /** これまでの早送りの状態。 */
+    get memory() { return memory; },
     /** これまでに積み重ねの絵を焼いた数（カメラを回した時の焼き直しを数える）。 */
     get bakeCount() { return bakeCount; },
   };
@@ -354,7 +394,11 @@ function newWorld(): void {
   });
 }
 ui.onNewWorld = newWorld;
-ui.onLapseSkip = () => { if (lapse && !lapse.skip) { lapse.skip = true; ui.timelapseSkipping(); } };
+ui.onLapseSkip = () => {
+  if (memory) { if (!memory.m.waiting) showMemory(Memory.skip(memory.m)); return; }
+  if (lapse && !lapse.skip) { lapse.skip = true; ui.timelapseSkipping(); }
+};
+ui.onMemories = beginMemory;
 
 function screenToWorld(cx: number, cy: number): { x: number; y: number } {
   const cam = renderer.cam;
@@ -367,7 +411,11 @@ function screenToWorld(cx: number, cy: number): { x: number; y: number } {
 
 // ---- キー（UI が開いている時の扱い） ----
 input.onKey = (code) => {
-  // 早送りの景色の間：Space は押している間速く（ゲームへ渡す）、Enter で飛ばす。
+  // 早送りの景色の間：Space は押している間速く（ゲームへ渡す）、Enter で飛ばす。これまでの早送りで 5 歳の問いに答えている間は、選ぶ操作をそのまま通す。
+  if (memory && !memory.m.waiting) {
+    if (code === 'Enter') { ui.onLapseSkip?.(); return true; }
+    return code !== 'Space';
+  }
   if (lapse) {
     if (code === 'Enter') { ui.onLapseSkip?.(); return true; }
     return code !== 'Space';
@@ -452,7 +500,8 @@ function musicState(): MusicState {
   return {
     started,
     time: !game.flowing && !game.lifeOver && !game.resting,
-    between: !!game.flowing?.between,
+    // これまでの早送り（§33 の 31）も、人生の間の早送りと同じ音楽（持続音と主題の欠片）。
+    between: !!game.flowing?.between || !!memory,
     paused: document.hidden,
     day: game.clock.day,
     t: game.clock.t,
@@ -462,8 +511,43 @@ function musicState(): MusicState {
   };
 }
 
+/** これまでの早送りの一コマ：集落を引きで映し、景色の季節の昼として描き（世界の時は進めない）、思い出の行を進める。 */
+function memoryFrame(dt: number): void {
+  const mem = memory!;
+  const cam = renderer.cam;
+  const k = 1 - Math.exp(-dt * 1.5);
+  cam.frame += (lapseFrame(mem.r) - cam.frame) * k;
+  cam.fit(window.innerHeight);
+  cam.x += (mem.x - cam.x) * k;
+  cam.y += (mem.y - cam.y) * k;
+  // 描く間だけ、時計を景色の季節の昼にする（描き終えたら戻す。ゲームの時は進まない）。
+  const clock = game.clock;
+  const day = Memory.dayOfSeason(game, Memory.seasonAt(mem.m));
+  game.clock = { ...clock, day, t: dayLen(game.cal, day) * 0.45 };
+  renderer.scenery = true;
+  try {
+    renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
+  } finally {
+    game.clock = clock;
+  }
+  const now = performance.now();
+  const realDt = Math.min(0.25, (now - mem.last) / 1000);
+  mem.last = now;
+  showMemory(Memory.step(mem.m, realDt, input.isDown('Space')));
+  ui.typingTick(dt);
+  if (!memory) return;
+  ui.memoryHead(Memory.eraAt(mem.m), Memory.seasonAt(mem.m), Math.floor(mem.m.age));
+  if (mem.m.done) endMemory();
+}
+
 function frame(dt: number): void {
   time += dt;
+  if (memory) {
+    memoryFrame(dt);
+    audio.update({ night: 0, weather: 'clear', threat: 0, indoors: false, paused: false }, dt);
+    audio.updateMusic(musicState());
+    return;
+  }
   if (!started) {
     renderer.cam.update(dt, game.body.x, game.body.y);
     renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
