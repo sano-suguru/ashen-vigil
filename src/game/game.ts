@@ -262,6 +262,23 @@ export class Game {
   planFail = new Map<string, number>();
   /** planFail を覚えている日（日が変わったら planFail を空にする）。 */
   planFailDay = -1;
+  // 仕組みの刻みと覚え。モジュールに置くと、読み込み直した時（同じページで新しい Game を作る）に前のゲームの値を持ち越すので、ここに置く。
+  /** 遠くの集落を数字で進める刻みの溜まり（life.ts）。 */
+  abstractT = 0;
+  /** 夕暮れの時点の、倒した数と死んだ数（夜明けの知らせで一夜の数を出す。undead.ts）。読み込んだ時は、その時点から数える。 */
+  killedAtDusk = 0;
+  deathsAtDusk = 0;
+  /** 行方知れずの騎士の野営地で、屍騎士が起き上がった日（undead.ts）。 */
+  campNight = -1;
+  /** 次の屍犬の群れの番号（undead.ts）。読み込んだ時は、残っている群れの番号の次から。 */
+  packSeq = 1;
+  /** 弔えない亡骸の知らせを出した集落と日（residents.ts）。 */
+  noRiteWarned = new Set<string>();
+  /** 主人公が獣の姿で夜を過ごしたあと、野で目を覚ました（werewolf.ts。main.ts が拾う）。 */
+  wokeAfield = false;
+  /** 訪ねた場所を拾う間引き（lore.ts）と、主人公のまわりに気づく間引き（hero.ts）。 */
+  loreVisitT = 0;
+  heroNoticeT = 0;
   jobT = 0;
   /** 主人公が決めるのを待っている、感染した家族（匿うか外へ出すか。§26 K）。 */
   pendingHide: number[] = [];
@@ -368,6 +385,9 @@ export class Game {
     // 新しい世界は setupNew の中で歩ける升目を作り終えている（一日目の朝の置き方に要る）。
     if (save) { this.load(save); this.navDirty = true; }
     else this.setupNew(opts);
+    this.killedAtDusk = this.stats.killed;
+    this.deathsAtDusk = this.stats.deaths;
+    for (const u of this.undead) if (u.pack != null && u.pack >= this.packSeq) this.packSeq = u.pack + 1;
     Life.updateDetail(this, true);
   }
 

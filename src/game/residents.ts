@@ -887,7 +887,6 @@ function standSpotNear(g: Game, pick: () => { x: number; y: number }, ok: (x: nu
   return null;
 }
 
-const warned = new Set<string>();
 
 /** 司祭が清めに出向く（一日に一度、朝のうちに出て、夕方には戻る。§20）。 */
 function cleanseTask(g: Game, r: Resident): boolean {
@@ -921,8 +920,8 @@ function corpseTask(g: Game, r: Resident, asPriest: boolean): boolean {
     const kind = Funeral.riteKind(g, s, c, hasPriest);
     if (!kind) {
       const key = `${s.id}:${g.clock.day}`;
-      if (!warned.has(key)) {
-        warned.add(key);
+      if (!g.noRiteWarned.has(key)) {
+        g.noRiteWarned.add(key);
         g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}墓地は埋まり、焼く木材もない。弔えない亡骸が残っている。`, 'bad');
       }
       return false;

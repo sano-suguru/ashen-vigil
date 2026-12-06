@@ -10,6 +10,7 @@ import * as Events from '../../src/game/events';
 import { eraOf, setSeasonPlan } from '../../src/game/time';
 import { noRaids, toDay, jumpToDawn, reload } from '../helpers/game';
 import * as Review from '../../src/game/review';
+import * as Life from '../../src/game/life';
 
 function atHome(birth: 'farmer' | 'knight' = 'farmer', age?: number): Game {
   const g = new Game(12345, undefined, { birth });
@@ -286,6 +287,8 @@ describe('人生と人生の間（§33 の 7・20）', () => {
   });
 
   test('早送りの景色の速さで刻んで進めても、一息に流した時と同じ結果になる（§33 の 32）', () => {
+    // 前のゲームの刻みの余りを、次のゲームに持ち越さない（読み込み直すと、同じページで新しいゲームを作る）。
+    Life.update(new Game(1, undefined, { birth: 'farmer' }), 2.9);
     const a = diedWithChild();
     const b = reload(a.g);
     Flow.runBetween(a.g, 3);

@@ -240,8 +240,6 @@ export function computeFlow(g: Game, s: Settlement): void {
 
 // ---- 夜の始まりと終わり ----
 
-let killedAtDusk = 0;
-let deathsAtDusk = 0;
 
 /** 集落の近くの、浄化していない場所。 */
 export function raidSites(g: Game, s: Settlement) {
@@ -355,8 +353,8 @@ function crowOmen(g: Game, s: Settlement): void {
 const OMEN_HEAR = 320;
 
 export function beginNight(g: Game): void {
-  killedAtDusk = g.stats.killed;
-  deathsAtDusk = g.stats.deaths;
+  g.killedAtDusk = g.stats.killed;
+  g.deathsAtDusk = g.stats.deaths;
   for (const s of g.settlements) {
     if (s.fallen) { s.raid = null; continue; }
     const { budget, size } = rollRaid(g, s);
@@ -405,8 +403,8 @@ export function beginNight(g: Game): void {
 export function endNight(g: Game): string {
   // 夜明けに崩れる。場所の番人（祭壇の主とその配下を含む）は昼も残る。
   for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.leash == null && u.kind !== 'crow' && u.kind !== 'werewolf') u.burnT = 0.01; // 屍喰い鴉は日の光でも崩れない。人狼は人へ戻る（werewolf.ts）
-  const killed = g.stats.killed - killedAtDusk;
-  const deaths = g.stats.deaths - deathsAtDusk;
+  const killed = g.stats.killed - g.killedAtDusk;
+  const deaths = g.stats.deaths - g.deathsAtDusk;
   // 明けた夜が季節の終わりの夜だったか（夜明けには日が変わっている）。集落が落ちていても、夜で決める。
   const horde = seasonEnd(g.clock.day - 1);
   // 主人公から遠くの集落は、今夜の襲撃を数字で決める。
@@ -1177,10 +1175,9 @@ export function dogPackSize(g: Game, raid: { packs?: number }, site: { kind?: st
   return g.rng.int(3, 4);
 }
 
-let packSeq = 1;
 /** 屍犬の群れを、場所のそばにまとめて出す。受け持ちの向きは、正面・左・右・背後。 */
 export function spawnPack(g: Game, st: { id: number }, site: { x: number; y: number; r: number }, n: number): Undead[] {
-  const id = packSeq++;
+  const id = g.packSeq++;
   const slots = [0, 2.1, -2.1, Math.PI];
   const out: Undead[] = [];
   for (let i = 0; i < n; i++) {
@@ -1898,14 +1895,13 @@ export function update(g: Game, dt: number): void {
 }
 
 /** 行方知れずの騎士の最期の野営地：夜、主人公が近づくと屍騎士が起き上がる（設計書 §19）。 */
-let campNight = -1;
 function updateCamp(g: Game): void {
   const camp = g.world.camp;
-  if (!camp || !g.night || g.missingRest || campNight === g.clock.day) return;
+  if (!camp || !g.night || g.missingRest || g.campNight === g.clock.day) return;
   const k = g.body;
   if (gone(k) || dist(k.x, k.y, camp.x, camp.y) > 300) return;
   if (g.corpses.some((c) => c.knight) || g.undead.some((u) => u.kind === 'deadknight' && u.deadT <= 0)) return;
-  campNight = g.clock.day;
+  g.campNight = g.clock.day;
   const mk = g.world.history.knights.find((o) => o.fate === 'missing');
   const u = spawn(g, 'deadknight', camp.x + 18, camp.y + 10, -1);
   u.anchor = { x: camp.x, y: camp.y, r: 240 };
