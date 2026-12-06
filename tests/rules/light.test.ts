@@ -7,7 +7,7 @@ import { MODEL_DATA } from '../../src/game/footprint-data';
 import { newGame, run, toDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
 
-const fresh = (g: Parameters<typeof lightSources>[0]) => { nextLightFrame(true); return lightSources(g); };
+const fresh = (g: Parameters<typeof lightSources>[0]) => { nextLightFrame(g, true); return lightSources(g); };
 
 describe('死者は光の源にならない', () => {
   test('夜の死霊は灯りを出さない（ユーザーと決めた：光らせない方が自然だった）', () => {
@@ -106,5 +106,18 @@ describe('鍛冶場の炉の灯り', () => {
     expect(forgeLit()).toBe(true);
     g.body.channel = null;
     expect(forgeLit()).toBe(false);
+  });
+});
+
+describe('灯りの一覧の作り置き', () => {
+  test('作り置きはゲームごと：ほかのゲームが進んでも、自分の一覧は作り直さない（一つで進めた時と同じ道筋になる）', () => {
+    // 以前は作り置きと作り直す刻みをモジュールが一つだけ持ち、二つのゲームを交互に進めると互いの一覧を捨て合っていた。
+    const a = newGame(), b = newGame();
+    const mine = lightSources(a, true);
+    nextLightFrame(b, true);
+    lightSources(b, true);
+    expect(lightSources(a, true), 'ほかのゲームの刻みでは作り直さない').toBe(mine);
+    nextLightFrame(a, true);
+    expect(lightSources(a, true), '自分の刻みでは作り直す').not.toBe(mine);
   });
 });

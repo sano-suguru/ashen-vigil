@@ -1018,15 +1018,20 @@ export function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb'
   const taken = new Set(g.rOf(home).filter((o) => o !== r && (o.task?.kind === 'chop' || o.task?.kind === 'mine')).map((o) => o.task!.targetId));
   const { x: vx, y: vy } = home;
   const near: { i: number; d: number }[] = [];
-  g.world.props.forEach((p, i) => {
+  const props = g.world.props;
+  // 墓所や廃村には近づかない（祭壇の立つ場所のうち、この範囲にかかる物だけを先に選ぶ）。
+  const avoid = g.world.sites.filter((s) => Math.abs(s.x - vx) < range + s.r + 60 && Math.abs(s.y - vy) < range + s.r + 60 && altarUp(g, s));
+  // 集落のまわりの升の物だけを見る（世界じゅうの物をなめない。World.eachPropNear）。
+  g.world.eachPropNear(vx - range, vy - range, vx + range, vy + range, (i) => {
+    const p = props[i];
     if (p.kind !== kind || p.amount <= 0 || p.hidden || taken.has(i)) return;
     if (Math.abs(p.x - vx) > range || Math.abs(p.y - vy) > range) return;
-    // 墓所や廃村には近づかない。
-    if (g.world.sites.some((s) => altarUp(g, s) && dist(p.x, p.y, s.x, s.y) < s.r + 60)) return;
+    if (avoid.some((s) => dist(p.x, p.y, s.x, s.y) < s.r + 60)) return;
     const d = dist(p.x, p.y, vx, vy);
     if (d < range) near.push({ i, d });
   });
-  near.sort((a, b) => a.d - b.d);
+  // 近い順。同じ近さなら番号の若い順（升の順に拾うので、番号で揃える）。
+  near.sort((a, b) => a.d - b.d || a.i - b.i);
   // 木と岩は、そばに立つ所があり、そこへ歩いて行ける物だけ（まわりを木に囲まれた木・木の輪の中の木は採れない）。
   // 立つ所のない物は、地面の版と歩ける所の版ごとに覚え、深い森で、囲まれた木を何度も調べ直さない。
   const w = g.world;

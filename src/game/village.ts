@@ -855,7 +855,7 @@ export function onDusk(g: Game): void {
     const fires = g.bOf(s).filter((b) => b.type === 'brazier' && isStanding(b)).sort((a, b) => Number(!!a.amongHouses) - Number(!!b.amongHouses));
     for (const b of fires) feed(s, b);
   }
-  nextLightFrame(true); // 灯らなくなった篝火を、すぐ灯りの一覧に映す
+  nextLightFrame(g, true); // 灯らなくなった篝火を、すぐ灯りの一覧に映す
 }
 
 /** 篝火に一晩分の薪をくべる。木材が足りなければ灯らない。 */
@@ -873,7 +873,7 @@ export function kindle(g: Game, b: Building): void {
   if (fuelTime(g) && s) { if (s.fireDay === g.clock.day && b.unlit !== false) feed(s, b); }
   // 夜明けの薄暗がりに直った篝火は、今夜まで灯さない（薪をくべていないので）。
   else if (b.unlit !== false) b.unlit = firesBurning(g);
-  nextLightFrame(true);
+  nextLightFrame(g, true);
 }
 
 export function onDawn(g: Game): void {

@@ -168,19 +168,27 @@ function ringPost(g: Game, s: Settlement, a: number): { x: number; y: number } {
   return nearStair(g, s, x, y) ?? standAt(g, x, y);
 }
 
+/** 門と門の間の持ち場（最初の門からの向き。半周を 1 とする）。 */
+const RING_POSTS = [0.5, -0.5, 0.25, -0.25, 0.75, -0.75];
+
 /**
  * 夜番の持ち場の順：見張り台の梯子の下 → 前の夜に破られた所 → 門と門の間を等分した所（門の内側は見張りの持ち場）。
  * i 番目の夜番の持ち場を返す。
  */
 export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: number } {
   const i = Math.max(0, dutyOf(g, s).indexOf(r.id));
-  const posts: { x: number; y: number }[] = [];
-  for (const b of towers(g, s)) posts.push(towerSpot(g, b));
+  // 持ち場の並びのうち、この夜番の一つだけを求める（毎コマ、全部の持ち場を求め直さない）。
+  const tw = towers(g, s);
   const br = g.watchBreach.get(s.id);
-  if (br) posts.push(ringPost(g, s, Math.atan2(br.y - s.y, br.x - s.x)));
-  const g0 = s.gates[0]?.angle ?? 0;
-  for (const off of [0.5, -0.5, 0.25, -0.25, 0.75, -0.75]) posts.push(ringPost(g, s, g0 + Math.PI * off));
-  return posts[i % posts.length];
+  const n = tw.length + (br ? 1 : 0) + RING_POSTS.length;
+  let k = i % n;
+  if (k < tw.length) return towerSpot(g, tw[k]);
+  k -= tw.length;
+  if (br) {
+    if (k === 0) return ringPost(g, s, Math.atan2(br.y - s.y, br.x - s.x));
+    k--;
+  }
+  return ringPost(g, s, (s.gates[0]?.angle ?? 0) + Math.PI * RING_POSTS[k]);
 }
 
 /**

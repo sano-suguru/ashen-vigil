@@ -5,7 +5,7 @@
 import type { Game } from './game';
 import type { Settlement, RaidSize, Resident, Building } from './types';
 import { dist } from '../core/math';
-import { DETAIL_NEAR, DETAIL_FAR, MAX_SETTLEMENTS } from './constants';
+import { DETAIL_NEAR, DETAIL_FAR, MAX_SETTLEMENTS, RAID_RANGE } from './constants';
 import { ringLv, ringSegs } from './ring';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { seasonOf, seasonName } from './time';
@@ -23,6 +23,7 @@ import { workMul, animalMul } from './character';
 import { B_SWAMP } from '../world/terrain';
 import { avgMul, skill } from './skills';
 import { knightsOf } from './oath';
+import { tiedToHero } from './hero';
 import * as Jobs from './jobs';
 import * as Werewolf from './werewolf';
 import { tally } from './tally';
@@ -230,12 +231,23 @@ export function defenseOf(g: Game, s: Settlement): number {
   const braziers = own.filter((b) => b.type === 'brazier' && isStanding(b) && !b.unlit).length;
   const adults = g.rOf(s).filter((r) => r.age >= 15).length;
   let d = 2 + adults * 0.4 + (ring ? 5 : 0) + (stone / ringSegs(ringLv(s))) * 10 + towers * 1.5 + braziers * 0.4;
-  // 守り手：見張りと騎士（§29：騎士も見張りと同じ「守り手の一人」として、技と武具で数える）。主人公も 15 歳以上なら一人に数える。
+  // 守り手：見張りと騎士（§29：騎士も見張りと同じ「守り手の一人」として、技と武具で数える）。主人公も 15 歳以上で、近くにいて自分の体で戦っていない時は一人に数える（heroGuards）。
   for (const r of g.rOf(s)) if (r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid) d += guardValue(r);
   for (const n of knightsOf(g, s)) if (!n.dead) d += guardValue(Npc.residentOf(g, n), n.gear);
   const hr = g.heroRid >= 0 ? g.resident(g.heroRid) : undefined;
-  if (s.id === g.homeSid && hr && hr.alive && hr.age >= 15 && !g.body.dead) d += guardValue(hr, g.body.gear);
+  if (s.id === g.homeSid && hr && hr.alive && hr.age >= 15 && !g.body.dead && heroGuards(g, s)) d += guardValue(hr, g.body.gear);
   return d;
+}
+
+/**
+ * 主人公が、数字で進める集落 s の守り手に数えられるか。その集落の夜襲の届く範囲にいて（遠くを旅している間は守れない）、
+ * s がいちばん近い集落の時だけ（よその集落の守りに立っている間は数えない）。s を一人ずつ動かしている間は、
+ * 主人公は自分の体で戦うので、数字の守りには入れない（二重に数えない）。
+ */
+function heroGuards(g: Game, s: Settlement): boolean {
+  const d = dist(g.body.x, g.body.y, s.x, s.y);
+  if (g.detailed.has(s.id) || d > RAID_RANGE) return false;
+  return !g.settlements.some((o) => !o.fallen && o !== s && dist(g.body.x, g.body.y, o.x, o.y) < d);
 }
 
 /** 主人公から遠くの集落の夜襲を、強さと守りの数字で決める。 */
@@ -327,7 +339,13 @@ export function onDawn(g: Game): void {
 
 /** r が集落を出てよいか。leaving は一緒に出ていく人（欠かせない役目の残りを数える時に除く）。 */
 function canLeave(g: Game, s: Settlement, r: Resident, leaving: Resident[] = []): boolean {
-  if (r.age < 15 || r.greyDay != null || r.trip || r.inside != null && g.night || r.id === g.heroRid) return false;
+  // 騎士は誓った集落を離れない（§29）。感染した人・外の小屋の人・匿われている人・匿うかを問われている人・主人公への申し出の相手も出ていかない。
+  if (r.age < 15 || r.greyDay != null || r.trip || r.inside != null && g.night || r.id === g.heroRid || r.job === 'knight') return false;
+  if (r.infectedDay != null || r.exiled != null || r.hidden || g.pendingHide.includes(r.id) || g.life.proposal === r.id) return false;
+  // 主人公の家族（連れ合い・親・子・孫・兄弟）、主人公が手当てしている人、主人公が持ち場を指した見張りも、自分からは出ていかない
+  // （主人公の手の中で急に消えないように。家族は主人公が頼めば移る）。
+  if (tiedToHero(g, r)) return false;
+  if ((g.body.channel?.kind === 'tendwound' && g.body.channel.id === r.id) || (r.job === 'watchman' && r.postX != null && r.sid === g.homeSid)) return false;
   const adults = g.rOf(s).filter((o) => o.age >= 15 && !leaving.includes(o));
   // 欠かせない役目の最後の一人は残る。
   for (const j of ['priest', 'carpenter'] as const) if (r.job === j && adults.filter((o) => o.job === j).length <= 1) return false;
@@ -388,8 +406,6 @@ function maybeMigrate(g: Game, s: Settlement): void {
   const r = g.rOf(s).filter((o) => canLeave(g, s, o) && o.spouseId == null && o.age >= 16).sort(() => g.rng.next() - 0.5)[0];
   if (!r) return;
   s.nextMigrantDay = day + 3;
-  // 頼まれて連れていく人がいれば、そちらに任せる。
-  if (s.id === g.homeSid && g.detailed.has(s.id)) return;
   g.note(r, `人の多い${s.name}を離れ、${target.name}へ移り住むことにした。`);
   startTrip(g, r, 'migrant', target, target.x, target.y);
   g.report(s, `${r.name}が${s.name}を離れ、${target.name}へ移り住むために旅立った。`, 'info', true);

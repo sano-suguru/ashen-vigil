@@ -13,7 +13,7 @@ import * as Residents from '../../src/game/residents';
 import * as Travel from '../../src/game/travel';
 import { gearName } from '../../src/game/expedition';
 import { defenseOf, guardValue, resolveRaid } from '../../src/game/life';
-import { newGame, noRaids, run, toDay, jumpToDusk, jumpToDawn, addAdults, knockDown, fencedOf, campOf, knightOf } from '../helpers/game';
+import { newGame, noRaids, run, toDay, jumpToDusk, jumpToDawn, addAdults, knockDown, fencedOf, campOf, knightOf, teleport } from '../helpers/game';
 
 /** 騎士でない 25 歳の主人公（自分の集落の騎士はいない）。 */
 function commoner(): Game {
@@ -422,6 +422,26 @@ describe('守りの計算：騎士も見張りと同じ「守り手の一人」�
     const before = defenseOf(g, s);
     Npc.fall(g, n, '確かめのため');
     expect(before - defenseOf(g, s)).toBeCloseTo(guardValue(kr, { sword: 1, armor: 1, shield: 0 }) + 0.4, 5);
+  });
+
+  test('主人公は、自分の集落の夜襲の届く範囲にいる時だけ、その集落の数字の守りに数える（一人ずつ動かしている間は自分の体で戦う）', () => {
+    const g = newGame();
+    const s = g.home;
+    const hr = g.resident(g.heroRid)!;
+    expect(hr.age).toBeGreaterThanOrEqual(15);
+    g.body.inside = null;
+    teleport(g, s.x, s.y + 60);
+    expect(g.detailed.has(s.id)).toBe(true);
+    const fighting = defenseOf(g, s);
+    // 近くにいて、集落を数字で進める時（時が流れる間など）だけ、主人公の分が入る。
+    g.detailed.clear();
+    const near = defenseOf(g, s);
+    teleport(g, 150, 150);
+    expect(Math.hypot(s.x - 150, s.y - 150)).toBeGreaterThan(1000);
+    g.detailed.clear();
+    const far = defenseOf(g, s);
+    expect(near - far).toBeCloseTo(guardValue(hr, g.body.gear), 5);
+    expect(fighting).toBeCloseTo(far, 5);
   });
 
   test('数字の夜襲で死者が出る時は、騎士から倒れる（群れと主に真っ先に立たされる）', () => {
