@@ -910,6 +910,7 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
   b.hp = Math.max(0, b.hp - amt);
   if (b.hp <= 0) {
     b.broken = true;
+    b.plug = undefined;
     g.navDirty = true;
     const name = BUILD_DEFS[b.type].name;
     const s = g.settlement(b.sid);

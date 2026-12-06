@@ -692,7 +692,7 @@ describe('大工の継ぎはぎと、夜番の朝（§36）', () => {
     expect(b.hp, 'ほかの柵を直した').toBeGreaterThan(hp0);
   });
 
-  test('壊れ切った柵は、夜には直さない', () => {
+  test('壊れ切った柵は、夜には継ぎはぎで直さない（急ごしらえで塞ぐだけ）', () => {
     const g = newGame();
     const s = village(g);
     const b = fenceOf(g, s);
@@ -701,9 +701,10 @@ describe('大工の継ぎはぎと、夜番の朝（§36）', () => {
     setDuty(g, s, [r]);
     damageBuilding(g, b, b.hp + 1);
     s.stock.wood = 50;
-    run(g, 20);
-    expect(b.broken).toBe(true);
-    expect(s.stock.wood).toBe(50);
+    run(g, 30);
+    // 塞いだ山は弱いまま。満ちるまでは直さない。
+    expect(b.plug).toBe(true);
+    expect(b.hp).toBeLessThan(b.maxHp * 0.5);
   });
 
   test('傷を負った夜番は、見張りより早く聖堂へ退く', () => {
@@ -874,5 +875,76 @@ describe('叩かれている柵へ寄る（§36）', () => {
     g.watchStruck.clear();
     damageBuilding(g, b, 0.01);
     expect(g.watchStruck.has(s.id)).toBe(false);
+  });
+});
+
+describe('破れ目ふさぎ（§36）', () => {
+  /** 夜番を一人決め、破られた柵のそばに立たせる。 */
+  function breach(g: Game, s: Settlement, wood = 50): { r: Resident; b: Building } {
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.job !== 'carpenter')!;
+    setDuty(g, s, [r]);
+    damageBuilding(g, b, b.hp + 1);
+    s.stock.wood = wood;
+    const p = side(s, b, -40);
+    r.x = p.x; r.y = p.y;
+    return { r, b };
+  }
+
+  test('夜に破られた柵は、そばに敵がいなければ、夜番が内側から荷車と戸板で塞ぐ（木材を使い、塞いだ山は弱い）', () => {
+    const g = newGame();
+    const s = village(g);
+    const { b } = breach(g, s);
+    run(g, 30, { until: () => !b.broken });
+    expect(b.broken).toBe(false);
+    expect(b.plug).toBe(true);
+    expect(b.hp).toBeLessThan(b.maxHp * 0.5);
+    expect(s.stock.wood).toBe(48);
+  });
+
+  test('破れ目のそばに敵がいる間・木材がない時・門は塞がない', () => {
+    const g = newGame();
+    const s = village(g);
+    const { b } = breach(g, s);
+    const out = side(s, b, 40);
+    const u = dummy(g, out);
+    run(g, 15, { each: () => { u.x = out.x; u.y = out.y; } });
+    expect(b.broken).toBe(true);
+    u.hp = 0; u.deadT = 1;
+    const g2 = newGame();
+    const s2 = village(g2);
+    const { b: b2 } = breach(g2, s2, 1);
+    run(g2, 15);
+    expect(b2.broken).toBe(true);
+    const g3 = newGame();
+    const s3 = village(g3);
+    jumpToDusk(g3);
+    setDuty(g3, s3, [g3.rOf(s3).find((o) => Watch.canWatch(g3, o))!]);
+    const gate = g3.bOf(s3).find((x) => isGate(x.type) && x.progress >= 1)!;
+    damageBuilding(g3, gate, gate.hp + 1);
+    s3.stock.wood = 50;
+    run(g3, 20);
+    expect(gate.broken).toBe(true);
+    expect(gate.plug).toBeFalsy();
+  });
+
+  test('塞いだ山がまた破られれば、塞いだ印は消える。昼に直し切れば、建て直した壁（継ぎはぎ）になる', () => {
+    const g = newGame();
+    const s = village(g);
+    const { b } = breach(g, s);
+    run(g, 30, { until: () => !b.broken });
+    expect(b.plug).toBe(true);
+    damageBuilding(g, b, b.hp + 1);
+    expect(b.broken).toBe(true);
+    expect(b.plug).toBeFalsy();
+    run(g, 30, { until: () => !b.broken });
+    expect(b.plug).toBe(true);
+    toDay(g);
+    s.stock.wood = 100;
+    run(g, 200, { until: () => !b.plug });
+    expect(b.plug).toBeFalsy();
+    expect(b.hp).toBe(b.maxHp);
+    expect(b.patched).toBe(true);
   });
 });

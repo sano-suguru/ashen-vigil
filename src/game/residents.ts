@@ -9,9 +9,9 @@ const wallBetween = wallBetween_;
 // 重い繰り返し（木選び・夜明けの若木の確かめ）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
 const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_;
 const mendRate = mendRate_;
-const footprint = footprint_, ringR = ringR_;
+const footprint = footprint_, ringR = ringR_, isGate = isGate_;
 import * as Gate from './gate';
-import { BUILD_DEFS, isStanding, isWall } from './buildings';
+import { BUILD_DEFS, isStanding, isWall, isGate as isGate_ } from './buildings';
 import { chooseConstruction, repairCost } from './village';
 import { chapelOf } from './settlement';
 import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
@@ -1398,6 +1398,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
             Keepsakes.patched(g, b);
             Village.kindle(g, b);
           }
+          if (b.plug) { b.plug = undefined; Keepsakes.patched(g, b); }
           r.task = null;
         }
       } else {
@@ -1955,12 +1956,12 @@ const patching = new WeakMap<Resident, { id: number; owed: number }>();
 const patchSkip = new WeakMap<Resident, { day: number; ids: Set<number> }>();
 
 /**
- * 夜番の大工が、傷んだ柵・門を内側から少しずつ直す（§36）。木材を使う。壊れ切った物は直さず、近くに敵がいる間は直さない。
+ * 夜番の大工が、傷んだ柵・門を内側から少しずつ直す（§36）。木材を使う。壊れ切った物・急ごしらえで塞いだ山は直さず（昼に直す）、近くに敵がいる間は直さない。
  * 直していれば true。
  */
 function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: number; y: number }): boolean {
   if (s.stock.wood < 1) return false;
-  const ok = (b: Building | undefined): b is Building => !!b && b.sid === s.id && isWall(b.type) && b.progress >= 1 && !b.broken && b.hp < b.maxHp
+  const ok = (b: Building | undefined): b is Building => !!b && b.sid === s.id && isWall(b.type) && b.progress >= 1 && !b.broken && !b.plug && b.hp < b.maxHp
     && !g.undead.some((u) => u.deadT <= 0 && u.burnT <= 0 && Math.abs(u.x - b.x) < 60 && dist(u.x, u.y, b.x, b.y) < 60);
   let skip = patchSkip.get(r);
   if (!skip || skip.day !== g.clock.day) { skip = { day: g.clock.day, ids: new Set() }; patchSkip.set(r, skip); }
@@ -2001,6 +2002,49 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
   while (m!.owed >= 1 && s.stock.wood >= 1) { s.stock.wood -= 1; m!.owed -= 1; }
   if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.35);
   if (b.hp >= b.maxHp) { b.hp = b.maxHp; patching.delete(r); }
+  return true;
+}
+
+/** 破れ目を塞ぐ：一人で塞ぎ切るまでの秒・使う木材・塞いだ山の強さ・そばに敵がいれば塞がない遠さ。 */
+const PLUG_WORK = 6, PLUG_WOOD = 2, PLUG_HP = 60, PLUG_CLEAR = 70;
+/**
+ * 夜番・起きた大人が、夜に破られた柵・石壁を、荷車・薪・戸板で急ごしらえに塞ぐ（§36。ユーザーと決めた）。
+ * 破れ目のそばに敵がいない間だけ、内側から塞ぐ（何人かで塞げば早い）。木材を使う。門は塞がない（昼に建て直す）。塞いでいれば true。
+ */
+function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
+  if (s.stock.wood < PLUG_WOOD) return false;
+  let b: Building | undefined, bd = Infinity;
+  for (const o of g.bOf(s)) {
+    if (!o.broken || !isWall(o.type) || isGate(o.type) || o.progress < 1) continue;
+    const d = Math.hypot(o.x - r.x, o.y - r.y);
+    if (d >= bd) continue;
+    let foe = false;
+    for (const u of g.undead) {
+      if (u.deadT > 0 || u.burnT > 0 || u.hang || u.kind === 'wraith' || (u.fly ?? 0) > 10) continue;
+      if (Math.abs(u.x - o.x) < PLUG_CLEAR && Math.hypot(u.x - o.x, u.y - o.y) < PLUG_CLEAR) { foe = true; break; }
+    }
+    if (!foe) { bd = d; b = o; }
+  }
+  if (!b) return false;
+  if (climbDown(g, r, dt)) return true;
+  // 破れ目の内側に立つ（瓦礫は通れるが、塞いだ後に閉じ込められないよう、内側から積む）。
+  const ox = b.x - s.x, oy = b.y - s.y, l = Math.hypot(ox, oy) || 1;
+  const spot = standPoint(g, b.x - (ox / l) * 16, b.y - (oy / l) * 16);
+  if (!walkTo(g, r, spot.x, spot.y, dt, 6, false)) return true;
+  r.state = 'work';
+  r.moving = false;
+  r.anim += dt * 3;
+  faceToward(r, b.x, b.y);
+  if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.4);
+  const t = (g.watchPlug.get(b.id) ?? 0) + dt * (r.job === 'carpenter' ? 1.5 : 1);
+  if (t < PLUG_WORK) { g.watchPlug.set(b.id, t); return true; }
+  g.watchPlug.delete(b.id);
+  s.stock.wood -= PLUG_WOOD;
+  b.broken = false;
+  b.plug = true;
+  b.hp = Math.min(b.maxHp, PLUG_HP);
+  g.navDirty = true;
+  g.report(s, `${r.name}たちが、破られた${BUILD_DEFS[b.type].name}を荷車と戸板で塞いだ。`, 'info');
   return true;
 }
 
@@ -2047,6 +2091,8 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   const base = (roused && Watch.alarmOf(g, home)) || Watch.postOf(g, home, r);
   const post = roused ? base : guardPost(g, home, r, base);
   if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused, base)) return true;
+  // 戦う敵がいなければ、破られた柵を急ごしらえで塞ぐ。
+  if (plugBreach(g, r, dt, home)) return true;
   // 叩かれている柵へ寄っている間は、継ぎはぎに回らない。
   if (r.job === 'carpenter' && post === base && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return true;
   standGuard(g, r, dt, home, post, base);
