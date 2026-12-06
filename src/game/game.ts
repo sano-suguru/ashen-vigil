@@ -347,6 +347,8 @@ export class Game {
   watchMove: { rid: number; to: number }[] = [];
   /** 警鐘で家から起きて破れ目へ駆けつけた大人と、一撃受けたか（集落ごと。一撃受けるか警鐘が止めば戻る。保存しない。watch.ts）。 */
   watchRoused = new Map<number, Map<number, boolean>>();
+  /** 一撃受けて退いた起きた大人（その夜はもう起こさない。夜明けに空にする。保存しない。watch.ts）。 */
+  watchSpent = new Set<number>();
   watchT = 0;
   /** 住民一人ずつ動かしている集落。 */
   detailed = new Set<number>();

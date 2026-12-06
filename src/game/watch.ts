@@ -67,20 +67,10 @@ export function onWatch(g: Game, r: Resident): boolean {
   return dutyOf(g, s).includes(r.id);
 }
 
-/** 警鐘で起きた大人が一撃受けた（residents.ts の hurtResident から）。 */
-export function rousedHit(g: Game, r: Resident): void {
-  const m = r.sid < 0 ? undefined : g.watchRoused.get(r.sid);
-  if (m?.has(r.id)) m.set(r.id, true);
-}
-
-/** 警鐘で起きて駆けつけている大人なら、一撃受けたか（そうでなければ undefined）。 */
-export function roused(g: Game, r: Resident): boolean | undefined {
-  return r.sid < 0 ? undefined : g.watchRoused.get(r.sid)?.get(r.id);
-}
-
-/** 警鐘で起きた大人を戻す（一撃受けて退く時）。その夜の警鐘の間は、もう駆けつけない。 */
+/** 警鐘で起きた大人を戻す（一撃受けて退く時）。その夜は、もう起こさない。 */
 export function unrouse(g: Game, r: Resident): void {
   g.watchRoused.get(r.sid)?.delete(r.id);
+  g.watchSpent.add(r.id);
 }
 
 /** 昨夜の夜番か（朝は眠る）。 */
@@ -361,8 +351,8 @@ export function raise(g: Game, s: Settlement, x: number, y: number): void {
   if (ringer) { ringer.sayText = g.rng.pick(ALARM_LINES); ringer.sayT = 4; }
   // 夜番に立てる大人は、家から起きて破れ目へ駆けつける（数字の夜襲が大人の数を守りに数えている分を、実際の動きにする）。
   const duty = dutyOf(g, s);
-  //   起こすのは、退く体力を超えている人（聖堂に退いている人・深手の人は起こさない）。
-  g.watchRoused.set(s.id, new Map(g.rOf(s).filter((r) => canWatch(g, r) && !duty.includes(r.id) && r.hp >= WATCH_RETREAT && (r.inside == null || g.building(r.inside)?.type !== 'chapel')).map((r) => [r.id, false])));
+  //   起こすのは、退く体力を超えている人（聖堂に退いている人・深手の人・その夜に一撃受けて退いた人は起こさない）。
+  g.watchRoused.set(s.id, new Map(g.rOf(s).filter((r) => canWatch(g, r) && !duty.includes(r.id) && !g.watchSpent.has(r.id) && r.hp >= WATCH_RETREAT && (r.inside == null || g.building(r.inside)?.type !== 'chapel')).map((r) => [r.id, false])));
   // 破れ目の近くの家にいる子どもを、聖堂へ移す（白髪の人は体が衰えないので移さない。§33）。
   if (ch && isStanding(ch)) {
     for (const b of g.bOf(s)) {
@@ -427,6 +417,7 @@ export function onBroken(g: Game, b: Building): void {
 export function onDawn(g: Game): void {
   g.watchAlarm.clear();
   g.watchRoused.clear();
+  g.watchSpent.clear();
   g.watchCry.clear();
   // 遠くの（数字で進める）集落では、狩人が昼のうちに作る矢を、夜明けにまとめて足す。
   for (const s of g.settlements) {

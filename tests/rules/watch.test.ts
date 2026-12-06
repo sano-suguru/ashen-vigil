@@ -382,7 +382,7 @@ describe('警鐘（§36）', () => {
     expect(sleeper.inside).not.toBeNull();
   });
 
-  test('警鐘で起きた大人は、一撃受けたら聖堂へ退き、その警鐘の間はもう駆けつけない', () => {
+  test('警鐘で起きた大人は、一撃受けたら聖堂へ退き、その夜はもう起こされない', () => {
     const g = newGame();
     const s = village(g, 6);
     const b = fenceOf(g, s);
@@ -402,6 +402,12 @@ describe('警鐘（§36）', () => {
     expect(Watch.onWatch(g, r)).toBe(false);
     const ch = chapelOf(g, s)!;
     expect(r.task?.kind === 'flee' && r.task.targetId === ch.id || r.inside === ch.id).toBe(true);
+    // 警鐘が止んで、同じ夜にまた鳴っても、もう起こされない。
+    g.watchAlarm.get(s.id)!.quiet = Watch.ALARM_QUIET;
+    run(g, 1);
+    expect(Watch.alarmOf(g, s)).toBeNull();
+    Watch.raise(g, s, b.x, b.y);
+    expect(Watch.onWatch(g, r)).toBe(false);
   });
 
   test('警鐘で起きた大人は、戦い慣れた守り手がそばにいない敵には斬りかからず、下がって待つ（起きた大人どうしでも）', () => {

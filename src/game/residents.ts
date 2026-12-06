@@ -1728,11 +1728,12 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   // 起きた大人（crowd）は、味方が一緒に立ち向かっている敵にだけ斬りかかる。一人の時は、間合いの外で待つ
   //   （近すぎれば下がり、遠ければ破れ目の方へ寄る）。
   if (crowd && r.attackT <= 0 && !backedUp(g, r, home, foe)) {
-    r.state = 'idle';
-    if (fd < HOLD_R) { if (!backOff(g, r, foe, dt)) { r.moving = false; faceToward(r, foe.x, foe.y); } return true; }
-    if (fd < HOLD_R + 30) { r.moving = false; r.state = 'idle'; faceToward(r, foe.x, foe.y); return true; }
-    r.attackT = 0;
-    return false;
+    if (fd < HOLD_R) {
+      if (backOff(g, r, foe, dt)) { r.state = 'idle'; return true; }
+      // 下がれない所で、槍の間合いまで詰め寄られたら、斬り返す（下の、ふつうの戦い方へ）。
+      if (fd >= SPEAR_FAR) { r.moving = false; r.state = 'idle'; faceToward(r, foe.x, foe.y); return true; }
+    } else if (fd < HOLD_R + 30) { r.moving = false; r.state = 'idle'; faceToward(r, foe.x, foe.y); return true; }
+    else { r.attackT = 0; return false; }
   }
   r.state = 'fight';
   if (r.attackT > 0) {
@@ -1960,7 +1961,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   const home = sOf(g, r);
   if (!home || !Watch.onWatch(g, r)) return false;
   // 警鐘で起きた大人（§36）：戦い慣れていないので、一撃受けたら（か、退く体力を切ったら）聖堂へ退き、その警鐘の間はもう出ない。
-  const hit = Watch.roused(g, r);
+  const hit = g.watchRoused.get(home.id)?.get(r.id); // 毎コマ住民ごとに呼ぶので、Game の値を直に読む
   if (hit != null && (hit || r.hp < WATCH_RETREAT)) {
     // 高い所にいれば、まず降りる（降りるまでは駆けつけた者のまま。降りてから聖堂へ向かう）。
     if (r.inside == null && climbDown(g, r, dt)) return true;
@@ -1991,20 +1992,21 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
 }
 
 /**
- * 起きた大人が斬りかかれる敵：そのそば（FRIEND_R）で、戦い慣れた守り手（見張り・今夜の夜番・騎士・主人公）が立ち向かっている。
- * ほかの起きた大人と、退く体力を切った人は数えない（慣れない者どうしで斬りかからない）。
+ * 起きた大人が斬りかかれる敵：そのそば（FRIEND_R）で、戦い慣れた守り手（見張り・今夜の夜番・騎士・主人公）が地面で戦っている。
+ * ほかの起きた大人・退く体力を切った人・高い所から射ている人・壁の向こうの人は数えない（慣れない者どうしで斬りかからない）。
  */
 const FRIEND_R = 55;
 function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: number }): boolean {
-  const duty = g.watchDuty.get(home.id)?.rids;
+  const cur = g.watchDuty.get(home.id);
+  const duty = cur && cur.day === g.clock.day ? cur.rids : undefined;
   for (const o of g.rOf(home)) {
     // 見張りは 30 まで踏みとどまる（§36）。夜番は退く体力まで。
-    // 見張り台や壁の上から射ている人は、地面で一緒に立ち向かう味方に数えない。
-    if (o === r || !o.alive || o.inside != null || o.age < 15 || o.hp < (o.job === 'watchman' ? 30 : WATCH_RETREAT) || g.watchPerch.has(o.id)) continue;
+    if (o === r || !o.alive || o.inside != null || o.age < 15 || o.state !== 'fight' || o.hp < (o.job === 'watchman' ? 30 : WATCH_RETREAT) || g.watchPerch.has(o.id)) continue;
     if (Math.abs(o.x - foe.x) > FRIEND_R || Math.hypot(o.x - foe.x, o.y - foe.y) > FRIEND_R) continue;
-    if (o.job === 'watchman' || (duty && duty.includes(o.id))) return true;
+    if (!(o.job === 'watchman' || (duty && duty.includes(o.id)))) continue;
+    if (!wallBetween(g.world, o.x, o.y, foe.x, foe.y)) return true;
   }
-  for (const n of g.npcs) if (!n.dead && !n.gone && n.sid === home.id && Math.hypot(n.x - foe.x, n.y - foe.y) <= FRIEND_R) return true;
+  for (const n of g.npcs) if (!n.dead && !n.gone && n.sid === home.id && n.hp > n.maxHp * 0.3 && Math.hypot(n.x - foe.x, n.y - foe.y) <= FRIEND_R && !wallBetween(g.world, n.x, n.y, foe.x, foe.y)) return true;
   // 主人公は、その集落の人で、外に立っている時だけ。
   const hr = g.resident(g.heroRid);
   return !!hr && hr.sid === home.id && !g.body.dead && g.body.inside == null && Math.hypot(g.body.x - foe.x, g.body.y - foe.y) <= FRIEND_R;
@@ -2094,7 +2096,9 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
   if (!REACH_ALOFT.has(by) && Watch.perchOf(g, r)) return;
   r.hp -= dmg;
   r.hurtT = 0.3;
-  Watch.rousedHit(g, r);
+  // 警鐘で起きた大人なら、一撃受けた印を付ける（§36。退かせる）。
+  const roused = r.sid >= 0 ? g.watchRoused.get(r.sid) : undefined;
+  if (roused?.has(r.id)) roused.set(r.id, true);
   g.addFx({ kind: 'blood', x: r.x, y: r.y, z: 8, life: 0.5 });
   g.play('hurt', r.x, r.y, 0.6);
   if (r.hp <= 0) {
