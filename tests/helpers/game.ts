@@ -13,6 +13,7 @@ import type { NpcKnight } from '../../src/game/types';
 import { findPath, cellCenter } from '../../src/world/nav';
 import { G_WATER } from '../../src/world/world';
 import { CELL } from '../../src/game/constants';
+import { bodyRect, isWall } from '../../src/game/buildings';
 import { ringR } from '../../src/game/ring';
 import { dayLen, nightLen } from '../../src/game/time';
 
@@ -322,4 +323,18 @@ export function moat(g: Game, s: Settlement, r = ringR(s) + 120, width = 40): nu
   w.rebuildBaseNav();
   g.navDirty = true;
   return r;
+}
+
+/** 体が重なっている建物の組（柵・門のほか、建て始めていない物と壊れた物は見ない）。重なりは縦横とも 2 より深い物。 */
+export function overlappingBuildings(g: Game): string[] {
+  const bs = g.buildings.filter((b) => !isWall(b.type) && b.progress > 0 && !b.broken);
+  const rs = bs.map((b) => bodyRect(b));
+  const out: string[] = [];
+  for (let i = 0; i < bs.length; i++)
+    for (let j = i + 1; j < bs.length; j++) {
+      const a = rs[i], b = rs[j];
+      const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+      if (ox > 2 && oy > 2) out.push(`${g.settlement(bs[i].sid)?.name}の${bs[i].type}と${g.settlement(bs[j].sid)?.name}の${bs[j].type}`);
+    }
+  return out;
 }

@@ -313,13 +313,19 @@ export function setupWorld(g: Game): void {
  */
 export function found(g: Game, x: number, y: number, founders: Resident[], from: Settlement | undefined, siteId?: number, drifters = false): Settlement {
   const rng = new Rng((g.world.seed ^ g.clock.day * 7919) + g.settlements.length);
-  // 落ちた集落の跡なら、同じ名で住み直す。
-  const old = g.settlements.find((o) => o.fallen && dist(o.x, o.y, x, y) < RING_R);
+  // 落ちた集落の跡なら、同じ名で住み直す。同じ所で何度も落ちていれば、一番新しく落ちた集落の名を継ぎ、
+  // どの跡の建物も片付ける（一つ目の跡だけを片付けると、後で落ちた集落の掲示板などが重なって残った）。
+  const olds = g.settlements.filter((o) => o.fallen && dist(o.x, o.y, x, y) < RING_R);
+  const old = olds[olds.length - 1];
   if (old) {
     x = old.x;
     y = old.y;
-    for (const b of g.buildings.filter((b) => b.sid === old.id)) g.removeBuilding(b);
+    const ids = new Set(olds.map((o) => o.id));
+    for (const b of g.buildings.filter((b) => ids.has(b.sid))) g.removeBuilding(b);
   }
+  // 住み直した所は、新しい集落の土地になる。ほかの集落がそこに作っていた畑（浄化した場所の畑）は、輪の内にかかる物を取り払う
+  // （聖堂や墓地がその上に建ってしまうため）。
+  for (const b of g.buildings.filter((b) => b.type === 'farm' && dist(b.x, b.y, x, y) < RING_R + Math.hypot(b.w, b.d) / 2)) g.removeBuilding(b);
   const leader = founders[0]?.job ?? null;
   const honor = old ? undefined : honorOf(g, rng, founders);
   const s = createSettlement(g, old ? old.name : null, x, y, g.clock.day, leader, rng, undefined, honor?.name);

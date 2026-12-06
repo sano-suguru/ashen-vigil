@@ -7,11 +7,12 @@ import { MODEL_VARIANTS } from '../../src/art/models';
 import { BUILD_DEFS, bodyRect, bodyDist, bodyFootKey } from '../../src/game/buildings';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { footprint, eachFootCell } from '../../src/game/footprint';
-import { CELL, GRID_W, BUILDING_SCALE } from '../../src/game/constants';
+import { CELL, GRID_W, BUILDING_SCALE, RING_R } from '../../src/game/constants';
+import * as Places from '../../src/game/settlement';
 import { N_FREE, N_BUILDING, friendlyPassable } from '../../src/world/nav';
 import * as Village from '../../src/game/village';
 import { moveFriendly } from '../../src/game/body';
-import { newGame, fieldSpot, place, fencedOf, noRaids, toDusk } from '../helpers/game';
+import { newGame, fieldSpot, place, fencedOf, noRaids, toDusk, overlappingBuildings } from '../helpers/game';
 import * as Residents from '../../src/game/residents';
 
 /** 野に平らな空き地を作り、そこに完成した建物を一つ建てる。 */
@@ -258,5 +259,50 @@ describe('篝火（§6・§36）', () => {
     Residents.completed(g, b, null);
     expect(b.unlit).toBe(false);
     expect(s.stock.wood).toBe(10 - Village.BRAZIER_FUEL);
+  });
+});
+
+describe('建物は重ならない（ほかの集落の建物とも）', () => {
+  test('置き場所を探す時は、ほかの集落の建物も避ける', () => {
+    const g = newGame();
+    const s = g.home;
+    const other = g.settlements.find((o) => o !== s)!;
+    const p = Village.findSpot(g, s, 'storehouse')!;
+    // 自分の集落が選ぶはずの所に、ほかの集落の畑がある（浄化した場所の畑など）。
+    g.addBuilding(other, 'farm', p.x, p.y, 0, true);
+    const q = Village.findSpot(g, s, 'storehouse')!;
+    g.addBuilding(s, 'storehouse', q.x, q.y, 0, true);
+    expect(overlappingBuildings(g)).toEqual([]);
+  });
+
+  test('住み直した所にあったほかの集落の畑は取り払われ、聖堂や墓地と重ならない', () => {
+    const g = newGame();
+    const from = g.home;
+    const x = from.x + 1500, y = from.y;
+    // 聖堂が建つ所にかかる畑と、輪の外の畑。
+    const under = g.addBuilding(from, 'farm', x, y - 40, 0, true);
+    const far = g.addBuilding(from, 'farm', x + RING_R + 200, y, 0, true);
+    // 開拓者だけを作る（addAdults は家を決まった所に建てるので使わない）。
+    const founders = [0, 1].map((i) => g.makeResident(from.id, i ? 'm' : 'f', 24, 'farmer', 'founder', from.x, from.y + 50));
+    Places.found(g, x, y, founders, from);
+    expect(g.buildings.includes(under)).toBe(false);
+    expect(g.buildings.includes(far)).toBe(true);
+    expect(overlappingBuildings(g)).toEqual([]);
+  });
+
+  test('同じ所に何度住み直しても、前に落ちた集落の建物は残らない（名は一番新しく落ちた集落から継ぐ）', () => {
+    const g = newGame();
+    const from = g.home;
+    const x = from.x + 1500, y = from.y;
+    const settle = () => Places.found(g, x, y, [0, 1].map((i) => g.makeResident(from.id, i ? 'm' : 'f', 24, 'farmer', 'founder', from.x, from.y + 50)), from);
+    const first = settle();
+    Places.fall(g, first);
+    const second = settle();
+    second.name = '二度目の村';
+    Places.fall(g, second);
+    const third = settle();
+    expect(third.name).toBe('二度目の村');
+    expect(g.buildings.filter((b) => b.type === 'noticeboard' && Math.hypot(b.x - x, b.y - y) < RING_R)).toHaveLength(1);
+    expect(overlappingBuildings(g)).toEqual([]);
   });
 });
