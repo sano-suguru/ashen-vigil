@@ -537,6 +537,7 @@ function memoryFrame(dt: number): void {
   game.weather = 'clear';
   game.lightning = 0;
   renderer.scenery = true;
+  renderer.sceneryDay = past;
   try {
     renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
   } finally {

@@ -27,7 +27,7 @@ describe('昔の集落の姿（これまでの早送り）', () => {
     g.removeBuilding(b);
   });
 
-  test('いまの日は、いまの建物すべて。昔ほど少なく、聖堂はいつもある。柵は家より後に建った', () => {
+  test('いまの日は、いまの建物すべて。昔ほど少なく、聖堂はいつもある。柵と石壁はほかのどの建物より後に建った', () => {
     const g = newGame();
     const plan = Past.pastPlan(g);
     const now = g.clock.day;
@@ -43,12 +43,12 @@ describe('昔の集落の姿（これまでの早送り）', () => {
     expect(long.filter((b) => b.sid === g.home.id).map((b) => b.type)).toEqual(['chapel']);
     const half = Past.buildingsAt(g, plan, now - (Past.PAST_YEARS / 2) * YEAR);
     expect(half.length).toBeLessThan(done.length);
-    // 家より先に柵が建っていることはない。
+    // 柵や石壁より後に建った家・櫓・篝火はない。
     const at = (id: number) => plan.get(id)!;
     const home = g.bOf(g.home);
     const firstWall = Math.min(...home.filter((b) => isWall(b.type)).map((b) => at(b.id)));
-    const lastHouse = Math.max(...home.filter((b) => b.type === 'house' && b.builtDay == null).map((b) => at(b.id)));
-    if (Number.isFinite(firstWall)) expect(firstWall).toBeGreaterThan(lastHouse);
+    const lastOther = Math.max(...home.filter((b) => !isWall(b.type) && b.builtDay == null).map((b) => at(b.id)));
+    if (Number.isFinite(firstWall)) expect(firstWall).toBeGreaterThan(lastOther);
   });
 
   test('世界が始まってから建った物は建った日から。開かれた集落は開かれる前には何もない。建てている途中の物は昔の景色に出ない', () => {
@@ -92,6 +92,27 @@ describe('昔の集落の姿（これまでの早送り）', () => {
     const again = g.bOf(g.home).find((b) => b.type === 'graveplot');
     expect(again?.builtDay).toBe(40);
     if (again) g.removeBuilding(again);
+  });
+
+  test('昔の景色では、壊れも傷みもない姿で描き、灰の碑の名はその年までの人だけ（元の建物は変えない）', () => {
+    const g = newGame();
+    g.clock.day = 2 * YEAR;
+    const house = g.bOf(g.home).find((b) => b.type === 'house')!;
+    const st = g.addBuilding(g.home, 'ashstele', g.home.x - 260, g.home.y + 260, 0, true);
+    st.builtDay = YEAR;
+    const [a, c] = addAdults(g, g.home, 2);
+    a.alive = false; a.deathDay = YEAR;
+    c.alive = false; c.deathDay = YEAR + 10;
+    st.names = [a.id, c.id];
+    house.broken = true; house.hp = 1; house.emptyDays = 30;
+    const plan = Past.pastPlan(g);
+    const past = Past.buildingsAt(g, plan, YEAR + 5);
+    const h = past.find((o) => o.id === house.id)!;
+    expect([h.broken, h.hp, h.emptyDays]).toEqual([false, house.maxHp, 0]);
+    expect(past.find((o) => o.id === st.id)!.names).toEqual([a.id]);
+    expect([house.broken, house.hp, st.names.length]).toEqual([true, 1, 2]);
+    expect(Past.buildingsAt(g, plan, g.clock.day).find((o) => o.id === house.id)!.broken).toBe(true);
+    g.removeBuilding(st);
   });
 
   test('描く間だけ建物の一覧を差し替え、戻せる', () => {

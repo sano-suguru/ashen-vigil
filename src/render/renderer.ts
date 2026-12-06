@@ -154,6 +154,8 @@ export interface RenderExtras {
 export class Renderer {
   /** 景色だけを描く（人・獣・屍者・主人公・吹き出しを描かない）。これまでの早送り（§33 の 31）の間、main が立てる。 */
   scenery = false;
+  /** これまでの早送りで描いている年の日（人影を、その年の集落の姿から決める）。 */
+  sceneryDay = 0;
   /** 場面を描く canvas（効果が切の時は、これがそのまま画面に出る）。 */
   readonly canvas: HTMLCanvasElement;
   /** 画面の上の文字の canvas（入力もこれが受ける）。 */
@@ -1241,10 +1243,17 @@ export class Renderer {
     if (lapsing) {
       const dk = darkness(g.cal, g.clock), season = seasonOf(g.cal, g.clock.day);
       for (const s of g.settlements) {
-        if (s.fallen || !inView(s.x, s.y, 500)) continue;
-        const folk = g.rOf(s);
+        if (!inView(s.x, s.y, 500)) continue;
+        const bs = g.bOf(s);
+        let folk = g.rOf(s), people = folk.length;
+        if (this.scenery) {
+          // これまでの早送りでは、いまの住民ではなく、その年に建っていた家の数から人の数を見積もる（後に落ちた集落にも、栄えた年には人がいた）。
+          if (s.fallen && (s.fallenDay ?? -Infinity) <= this.sceneryDay) continue;
+          people = bs.filter((b) => b.type === 'house').length * 2;
+          if (!folk.length) folk = g.residents;
+        } else if (s.fallen) continue;
         if (!folk.length) continue;
-        for (const p of passersby(s, g.bOf(s), folk.length, ex.time, dk, season)) {
+        for (const p of passersby(s, bs, people, ex.time, dk, season)) {
           if (!inView(p.x, p.y)) continue;
           const look = folk[p.look % folk.length].look;
           list.push({ key: keyOf(p.x, p.y), draw: () => {
@@ -1377,10 +1386,6 @@ export class Renderer {
   }
 
   /**
-   * 夜に踏み荒らされた畑（設計書 §41）：屍者の引きずる足跡が、畑を斜めに横切って何筋か残る。
-   * 筋の向きと数は畑ごとに決まる。次の日の終わりまで。
-   */
-  /**
    * 建ち上がった・崩れた建物を見つけて、土煙を上げる（§33 の 32 の続き。ふだんの遊びでも、早送りでも）。
    * 早送りの景色では一日が一瞬で過ぎるので、土煙を大きく長くして、増えたのを見落とさないようにする。
    * これまでの早送りで、その年に建っていた建物が現れた時も、建ち上がったものとして同じに上げる。
@@ -1394,15 +1399,19 @@ export class Renderer {
     // 画面の外の建物には土煙を上げない（早送りでは遠くの集落も建つので、見えない粒が溜まる）。
     const cam = this.cam, rx = cam.w / cam.zoom, ry = cam.h / cam.zoom;
     const next = new Map<number, { done: boolean; broken: boolean }>();
+    const rise: Building[] = [], fall: Building[] = [];
     for (const b of g.buildings) {
       const done = b.progress >= 1, prev = this.builds.get(b.id);
       next.set(b.id, { done, broken: b.broken });
       if (!this.buildsReady || (isWall(b.type) && !lapse && !prev)) continue;
       if (Math.abs(b.x - cam.x) > rx || Math.abs(b.y - cam.y) > ry) continue;
-      if (done && !b.broken && !prev?.done) {
-        this.builtAt.set(b.id, time);
-        this.burst(b, lapse, false);
-      } else if (prev && b.broken && !prev.broken) this.burst(b, lapse, true);
+      if (done && !b.broken && !prev?.done) rise.push(b);
+      else if (prev && b.broken && !prev.broken) fall.push(b);
+    }
+    // 一度にたくさん変わった時（これまでの早送りを飛ばして、いまの景色に戻った時など）は、土煙を上げずに覚え直す。
+    if (rise.length + fall.length <= BURST_MAX) {
+      for (const b of rise) { this.builtAt.set(b.id, time); this.burst(b, lapse, false); }
+      for (const b of fall) this.burst(b, lapse, true);
     }
     this.builds = next;
     this.buildsReady = true;
@@ -1416,7 +1425,11 @@ export class Renderer {
     const big = lapse ? 1.7 : 1;
     const c = Math.cos(b.rot), sn = Math.sin(b.rot);
     for (let i = 0; i < n; i++) {
-      const lx = (Math.random() - 0.5) * b.w, ly = (Math.random() - 0.5) * b.d;
+      // 土煙は壁の根元から上がる（建てる時は外回りの足場から、崩れる時は真ん中へ落ちた壁から内寄りにも）。
+      const side = Math.floor(Math.random() * 4), along = Math.random() - 0.5, inward = fall ? Math.random() * 0.5 : Math.random() * 0.12;
+      const ex = side < 2 ? along : (side === 2 ? 0.5 : -0.5) * (1 - inward);
+      const ey = side < 2 ? (side === 0 ? 0.5 : -0.5) * (1 - inward) : along;
+      const lx = ex * b.w, ly = ey * b.d;
       const a = Math.random() * Math.PI * 2, sp = (6 + Math.random() * 10) * big;
       this.motes.push({
         x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly, z: 2 + Math.random() * 6,
@@ -1511,7 +1524,7 @@ export class Renderer {
     // 丸太は下から 3・2 本と積む。木口は明るい。
     for (let i = 0; i < logs; i++) {
       const row = i < 3 ? 0 : 1, col = i < 3 ? i : i - 3;
-      const lx = s.x - 6 * z + (row ? 1 : 0) * z, ly = s.y - (2 + row * 2) * z - col * 0.0;
+      const lx = s.x - 6 * z + (row ? 1 : 0) * z, ly = s.y - (2 + row * 2) * z;
       ctx.fillStyle = '#6a4b2e';
       ctx.fillRect(Math.round(lx + col * 0.3 * z), Math.round(ly - col * 0.6 * z), Math.round(7 * z), Math.max(1, Math.round(1.8 * z)));
       ctx.fillStyle = '#a8814f';
@@ -1524,6 +1537,10 @@ export class Renderer {
     }
   }
 
+  /**
+   * 夜に踏み荒らされた畑（設計書 §41）：屍者の引きずる足跡が、畑を斜めに横切って何筋か残る。
+   * 筋の向きと数は畑ごとに決まる。次の日の終わりまで。
+   */
   private drawTrampled(g: Game, b: Building): void {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom;
     {
@@ -2920,6 +2937,8 @@ function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glo
 /** 聖堂の前に立つ剣の大きさ（人の背丈の三分の二ほど。聖堂の古い墓石に紛れないように）。 */
 const SWORD_SCALE = 2.2;
 /** 早送りの景色の人影の濃さ（passersby.ts）。 */
+/** 一つのコマで土煙を上げる建物の数の上限（これを超えて変わった時は、上げずに覚え直す）。 */
+const BURST_MAX = 8;
 const PASSER_ALPHA = 0.7;
 /** 足場を組む建物（柵・畑・井戸のような低い物には組まない）。 */
 const SCAFFOLDED = new Set<string>(['house', 'storehouse', 'smithy', 'chapel', 'watchtower']);

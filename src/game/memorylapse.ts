@@ -143,7 +143,7 @@ export function dayOfSeason(g: Game, season: number): number {
 
 /**
  * 景色の時刻（描く日 day の、夜明けからの秒）。年齢の一年に MEMORY.daysPerYear 回、昼と夜がゆるやかに巡る（ユーザーと決めた）。
- * 早送りで明暗がちらつかないよう、昼を長く、夕暮れと夜明けをなだらかに、夜は短く浅くする（真夜中の闇までは落とさない）。
+ * 早送りで明暗がちらつかないよう、昼を長く、夕暮れと夜明けをなだらかに、夜は短くする。
  */
 export function clockT(g: Game, m: MemoryLapse, day: number): number {
   const p = m.age * MEMORY.daysPerYear;

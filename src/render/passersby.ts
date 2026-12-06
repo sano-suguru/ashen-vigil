@@ -57,12 +57,15 @@ export function passersby(s: Settlement, bs: Building[], people: number, time: n
   if (!total) return [];
   const pop = Math.min(people, houses.length * 3);
   const n = Math.min(MAX, Math.round(pop * SHARE));
-  // 夜は外にいる人が減る（同じ人影が、夜の間は家にいる）。
-  const out_ = dk > 0.7 ? 0.25 : 1 - dk * 0.7;
+  // 夜は外にいる人が減る（同じ人影が、夜の間は家にいる）。暗さに沿ってなだらかに減らし、一度に消えないようにする。
+  const out_ = Math.max(0.25, 1 - dk * 0.75);
   const out: Passer[] = [];
   for (let i = 0; i < n; i++) {
     const seed = s.id * 1009 + i * 17;
-    if (hash(seed + 1) > out_) continue;
+    const h1 = hash(seed + 1);
+    if (h1 > out_) continue;
+    // 家に入る境目の人影は、消える前に薄れる。
+    const fade = Math.min(1, (out_ - h1) / 0.05);
     const home = houses[Math.floor(hash(seed + 2) * houses.length)];
     let pick = hash(seed + 3) * total, dest = dests[dests.length - 1].b;
     for (const d of dests) { pick -= d.w; if (pick <= 0) { dest = d.b; break; } }
@@ -86,7 +89,7 @@ export function passersby(s: Settlement, bs: Building[], people: number, time: n
     const x = ax + (bx - ax) * k + nx * sway, y = ay + (by - ay) * k + ny * sway;
     const heading = Math.atan2(by - ay, bx - ax) + (back ? Math.PI : 0);
     const edge = Math.min(1, u / 0.12, (1 - u) / 0.12);
-    out.push({ x, y, heading, alpha: edge, look: i, frame: Math.floor(time * 7 + hash(seed + 7) * 4) % 4 });
+    out.push({ x, y, heading, alpha: edge * fade, look: i, frame: Math.floor(time * 7 + hash(seed + 7) * 4) % 4 });
   }
   return out;
 }

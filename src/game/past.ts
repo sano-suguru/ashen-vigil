@@ -34,7 +34,8 @@ export function pastRanks(s: Settlement, bs: Building[]): Map<number, number> {
   for (const b of bs) far = Math.max(far, Math.hypot(b.x - s.x, b.y - s.y));
   const score = (b: Building) => {
     const w = AGE_WEIGHT[b.type];
-    if (isWall(b.type)) return w + (b.ring ?? 0) * 0.05 + (b.ringLv ?? 0) * 0.1;
+    // 柵と石壁は、ほかのどの建物（距離と揺らぎを足しても 1.25 まで）よりも後に建つ。
+    if (isWall(b.type)) return 1 + w + (b.ring ?? 0) * 0.05 + (b.ringLv ?? 0) * 0.1;
     return w + (Math.hypot(b.x - s.x, b.y - s.y) / far) * 0.5 + jitter(b.id) * 0.2;
   };
   const sorted = bs.map((b) => ({ b, k: score(b) })).sort((a, c) => a.k - c.k);
@@ -78,18 +79,21 @@ export function pastPlan(g: Game): Map<number, number> {
 
 /**
  * 日 day の景色に描く建物の一覧（今の建物の中から、その日にもう建っていた物）。
- * 墓地は、その日までに葬られた人の数で描く（写しを返し、元の建物は変えない）。
+ * 墓地と灰の碑は、その日までに葬られた人の数で描く。いつ壊れ・傷んだかは覚えていないので、昔の景色では壊れも傷みもない姿で描く
+ * （いまの年になった時に、いまの姿に戻る）。どれも写しを返し、元の建物は変えない。
  */
 export function buildingsAt(g: Game, plan: Map<number, number>, day: number): Building[] {
   // いまの年（早送りの終わり）は、いまの景色そのまま（建てている途中の物も）。
   if (day >= g.clock.day) return g.buildings;
+  const by = (ids: number[]) => ids.filter((id) => (g.resident(id)?.deathDay ?? -Infinity) <= day);
   const out: Building[] = [];
   for (const b of g.buildings) {
     if ((plan.get(b.id) ?? -Infinity) > day) continue;
-    if (b.type === 'graveplot' && b.graves?.length) {
-      const graves = b.graves.filter((id) => (g.resident(id)?.deathDay ?? -Infinity) <= day);
-      out.push(graves.length === b.graves.length ? b : { ...b, graves });
-    } else out.push(b);
+    const graves = b.graves?.length ? by(b.graves) : b.graves;
+    const names = b.names?.length ? by(b.names) : b.names;
+    const worn = b.broken || b.hp < b.maxHp || !!b.emptyDays || b.clawedDay != null;
+    if (graves?.length === b.graves?.length && names?.length === b.names?.length && !worn) { out.push(b); continue; }
+    out.push({ ...b, graves, names, broken: false, hp: b.maxHp, emptyDays: 0, clawedDay: undefined });
   }
   return out;
 }
