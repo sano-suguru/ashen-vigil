@@ -312,6 +312,17 @@ describe('地図の部分的な直し', () => {
     }
   });
 
+  test('崖のそばに集落を開くと、片付けた崖の升目も開く（読み込み直して作り直した地図と同じ）', () => {
+    // 崖は升目に物の番号を付けないので、番号を頼りに開けると、見えない壁が残っていた。
+    const g = newGame();
+    const w = g.world;
+    const c = w.props.find((p) => p.kind === 'cliff' && !p.hidden && p.x > 400 && p.y > 400 && p.x < GRID_W * CELL - 400 && p.y < GRID_H * CELL - 400);
+    expect(c, '崖がある').toBeDefined();
+    w.openSettlement(c!.x, c!.y);
+    expect(c!.hidden).toBe(true);
+    sameAsRebuild(g, '崖を片付けた後');
+  });
+
   test('川が凍ると、凍った水の上を歩いて渡れる（陸の塊分けもまわりだけで直る）', () => {
     const g = newGame();
     const w = g.world;

@@ -1683,8 +1683,22 @@ export class World {
       p.hidden = true;
     }
     // 片付けた物の升目だけを開ける（地図全体は作り直さない）。
+    // 崖は升目に番号を付けないので、形の升目をすべて開け、ほかの理由で塞がる所は塞ぎ直しに任せる。
     const opened = new Set<number>();
-    for (const i of gone) this.openCells(i, opened);
+    for (const i of gone) {
+      const p = this.props[i];
+      if (p.kind !== 'cliff') { this.openCells(i, opened); continue; }
+      const f = footprint(`${p.kind}:${p.variant}`);
+      if (!f) continue;
+      eachFootCell(f, p.x, p.y, propRot(p, i), (k) => {
+        const gx = k % GRID_W, gy = (k - gx) / GRID_W;
+        if (gx === 0 || gy === 0 || gx === GRID_W - 1 || gy === GRID_H - 1 || this.waterBlocks(this.ground[k])) return;
+        this.propCell[k] = -1;
+        this.baseNav[k] = N_FREE;
+        if (this.navOwner[k] < 0) this.nav[k] = N_FREE;
+        opened.add(k);
+      });
+    }
     this.remark(opened, gone);
     this.navVersion++;
     this.noteLand(this.landOpened, opened);
