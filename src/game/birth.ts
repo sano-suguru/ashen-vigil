@@ -469,14 +469,14 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
   for (const p of [f, m]) {
     if (!p || p.alive || p.deathDay == null || p.deathDay > now) continue;
     const a = years - Math.round((now - p.deathDay) / yearDays(g));
-    if (a >= 0 && a < years) out.push({ age: Math.max(1, a), text: deathLine(p.sex === 'm' ? '父' : '母', p), cat: 'family' });
+    if (a >= 0 && a < years) out.push({ age: Math.max(1, a), text: deathLine(p.sex === 'm' ? '父' : '母', p), cat: 'family', day: p.deathDay });
   }
   // 兄弟の誕生。
   for (const sid of [...new Set([...(f?.children ?? []), ...(m?.children ?? [])])]) {
     const sib = g.resident(sid);
     if (!sib || sib === r) continue;
     const a = Math.round(years - sib.age);
-    if (a >= 1 && a < years) out.push({ age: a, text: `${sib.sex === 'm' ? '弟' : '妹'}の${sib.name}が生まれた。`, cat: 'family' });
+    if (a >= 1 && a < years) out.push({ age: a, text: `${sib.sex === 'm' ? '弟' : '妹'}の${sib.name}が生まれた。`, cat: 'family', day: sib.bornDay });
   }
   // 大人になってから（大人で始まる人生）。
   if (years >= 16) {
@@ -487,8 +487,8 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
       const kids = r.children.map((id) => g.resident(id)).filter((c): c is Resident => !!c);
       const first = kids.reduce((m, c) => Math.max(m, c.age), 0);
       out.push({ age: Math.max(16, Math.min(years - 1, Math.floor(years - first - 1))), text: `${sp.name}と結ばれた。`, cat: 'family' });
-      if (!sp.alive && sp.deathDay != null) out.push({ age: Math.max(16, years - Math.round((now - sp.deathDay) / yearDays(g))), text: deathLine('連れ合い', sp), cat: 'family' });
-      for (const c of kids) out.push({ age: Math.max(16, Math.round(years - c.age)), text: `${c.sex === 'm' ? '息子' : '娘'}の${c.name}が生まれた。`, cat: 'family' });
+      if (!sp.alive && sp.deathDay != null) out.push({ age: Math.max(16, years - Math.round((now - sp.deathDay) / yearDays(g))), text: deathLine('連れ合い', sp), cat: 'family', day: sp.deathDay });
+      for (const c of kids) out.push({ age: Math.max(16, Math.round(years - c.age)), text: `${c.sex === 'm' ? '息子' : '娘'}の${c.name}が生まれた。`, cat: 'family', day: c.bornDay });
     }
   }
   switch (r.birth) {

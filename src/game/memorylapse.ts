@@ -18,7 +18,7 @@ const ASK_AGE = 5;
 export interface MemoryLapse {
   rid: number;
   lines: StoryLine[];
-  /** 生まれた日（世界の一日目より前なら 0 以下）。景色の中の年齢を暦の日に直すため。 */
+  /** 生まれた日（世界の一日目より前なら 0 以下。分からなければ memories と同じく今日）。景色の中の年齢を暦の日に直すため。 */
   bornDay: number;
   /** 終わる年（いまの年齢）。 */
   cap: number;
@@ -43,7 +43,7 @@ export function start(g: Game, r: Resident): MemoryLapse | null {
   if (!lines.length) return null;
   const cap = Math.floor(r.age);
   return {
-    rid: r.id, lines, bornDay: r.bornDay ?? g.clock.day - Math.floor(r.age) * AGE_DAYS, cap, age: 0, hold: 0, next: 0,
+    rid: r.id, lines, bornDay: r.bornDay ?? g.clock.day, cap, age: 0, hold: 0, next: 0,
     ask: cap >= ASK_AGE && !(r.answers ?? []).some((a) => a.age === ASK_AGE),
     waiting: false, skipping: false, done: false,
   };
