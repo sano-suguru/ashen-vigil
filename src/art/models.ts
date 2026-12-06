@@ -512,7 +512,7 @@ function sack(m: VoxelModel, cx: number, cy: number, z: number): void {
 }
 
 /** 薪の山。axis に沿って丸太を積む。 */
-function woodpile(m: VoxelModel, x0: number, y0: number, len: number, depth: number, hgt: number, axis: 'x' | 'y'): void {
+function woodpile(m: VoxelModel, x0: number, y0: number, len: number, depth: number, hgt: number, axis: 'x' | 'y', z0 = 0): void {
   for (let z = 0; z < hgt; z++)
     for (let i = 0; i < len; i++)
       for (let j = 0; j < depth; j++) {
@@ -522,7 +522,7 @@ function woodpile(m: VoxelModel, x0: number, y0: number, len: number, depth: num
         const end = axis === 'x' ? j === 0 || j === depth - 1 : j === 0 || j === depth - 1;
         const ring = (i + z) % 2 === 0;
         const c = end ? (ring ? 0x5e4c38 : 0x51412f) : pick(C.bark, x, y, z);
-        m.put(x, y, z, jit(c, x, y, z, 0.08));
+        m.put(x, y, z0 + z, jit(c, x, y, z, 0.08));
       }
 }
 
@@ -1229,7 +1229,7 @@ function barricade(m: VoxelModel, x0: number, x1: number, d: number, z0: number,
   crate(m, cx1 + 2, 0, z0 + 4, 3, Math.min(3, d), 3, s + 1);
   if (x1 - (cx1 + 6) >= 2) barrel(m, cx1 + 7, Math.min(1.5, d / 2), z0, 5, 1.4);
   // 薪の束を手前の端に。
-  woodpile(m, x0, 0, Math.max(2, cx0 - x0), Math.min(2, d), 3, 'x');
+  woodpile(m, x0, 0, Math.max(2, cx0 - x0), Math.min(2, d), 3, 'x', z0);
   // 麻袋を荷車の上に。
   for (const [x, z] of [[cx0 + 4, z0 + 6], [cx0 + 6, z0 + 6], [cx0 + 5, z0 + 7]]) m.box(x, 0, z, x + 1, Math.min(2, d - 1), z, (xx, y, zz) => jit(0xb3a07c, xx, y, zz, 0.06, s));
   // 立てかけた戸板（荷車に寄りかかる。黒い鉄の帯）。

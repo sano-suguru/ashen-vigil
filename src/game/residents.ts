@@ -9,7 +9,7 @@ const wallBetween = wallBetween_;
 // 重い繰り返し（木選び・夜明けの若木の確かめ）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
 const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_;
 const mendRate = mendRate_;
-const footprint = footprint_, ringR = ringR_, isGate = isGate_, isWall = isWall_;
+const footprint = footprint_, ringR = ringR_, isGate = isGate_, isWall = isWall_, wallLv = wallLv_;
 import * as Gate from './gate';
 import { BUILD_DEFS, isStanding, isWall as isWall_, isGate as isGate_ } from './buildings';
 import { chooseConstruction, repairCost } from './village';
@@ -34,7 +34,7 @@ const crowRing = (): number => crowR || (crowR = CROW_.r);
 let arrowLowL = 0;
 const arrowLow = (): number => arrowLowL || (arrowLowL = Watch.ARROW_LOW);
 import { footprint as footprint_ } from './footprint';
-import { ringLv, ringR as ringR_, wallLv } from './ring';
+import { ringLv, ringR as ringR_, wallLv as wallLv_ } from './ring';
 import * as Village from './village';
 import { lightAt } from './light';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
@@ -2027,10 +2027,10 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
     if (!foe) { bd = d; b = o; }
   }
   if (!b) return false;
-  if (climbDown(g, r, dt)) return true;
-  // 破れ目の内側に立つ（瓦礫は通れるが、塞いだ後に閉じ込められないよう、内側から積む）。
+  // 破れ目の内側に立つ（瓦礫は通れるが、塞いだ後に閉じ込められないよう、内側から積む）。立つ所がなければ、高い所からも降りない。
   const spot = plugSpot(g, s, b);
   if (!spot) { skipPlug(g, r, b); return false; }
+  if (climbDown(g, r, dt)) return true;
   tookGiveUp(r);
   const arrived = walkTo(g, r, spot.x, spot.y, dt, 6, false);
   // 着けない破れ目（道がない・門の向こう）は、その夜は選ばない（道が見つからない時も walkTo は着いたことにするので、遠さも確かめる）。
@@ -2061,11 +2061,17 @@ function skipPlug(g: Game, r: Resident, b: Building): void {
   g.watchPlugSkip.set(r.id, sk);
 }
 
-/** 壁の一枚の上（輪に沿った長さ・厚み）に立っているか。 */
+/** 壁の一枚の上（輪に沿った長さ・厚み）か、その石段の上（塞ぐと石段も通れなくなる）に立っているか。 */
 function onWall(s: Settlement, b: Building, x: number, y: number): boolean {
   const nx = b.x - s.x, ny = b.y - s.y, l = Math.hypot(nx, ny) || 1;
-  const dx = x - b.x, dy = y - b.y;
-  return Math.abs((dx * -ny + dy * nx) / l) < b.w / 2 + 4 && Math.abs((dx * nx + dy * ny) / l) < b.d / 2 + 6;
+  const box = (cx: number, cy: number, hw: number, hd: number) => {
+    const dx = x - cx, dy = y - cy;
+    return Math.abs((dx * -ny + dy * nx) / l) < hw && Math.abs((dx * nx + dy * ny) / l) < hd;
+  };
+  if (box(b.x, b.y, b.w / 2 + 4, b.d / 2 + 6)) return true;
+  if (!Watch.stairWall(b)) return false;
+  const st = Watch.stairOf(b).mid;
+  return box(st.x, st.y, 24, 10);
 }
 
 /** 破れ目の中に、塞ぐ本人のほかの誰か（住民・騎士・主人公・地を歩く敵）が立っているか。死霊（壁を抜ける）・吊られた屍・舞う鴉は数えない。 */
