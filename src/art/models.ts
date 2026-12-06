@@ -1713,19 +1713,13 @@ function smithy(variant = 0): VoxelModel {
   for (let i = 0; i < 4; i++) m.box(5 + i, 13, 1, 5 + i, 13, 6, hh(i, 0, 0, S) < 0.5 ? C.rust : C.iron);
   woodpile(m, 32, 12, 9, 2, 4, 'y');
   barrel(m, 16, 7, 0, 4, 1.6);
-  // 看板：小屋の正面の入口の上、軒先から、明るい板に黒い金床の形を描いた札を吊るす（遠目に形が読める大きさ）。
-  // 炉の前に吊るすと炉の火を隠し、軒の下に吊るすと陰に沈んで形が読めないので、軒の外の日の当たる所に出す。
-  const sx0 = 10, sy = 24, sz1 = eave - 1;
-  m.put(sx0 + 1, sy, sz1, C.ironDark);
-  m.put(sx0 + 7, sy, sz1, C.ironDark);
-  // 札は幅 9・高さ 7。金床（左に角、細い腰、広い台）の形のまわりに、明るい板の余白を残す。
-  const ANVIL: readonly (readonly [number, number])[] = [[1, 7], [4, 7], [5, 6], [5, 6], [3, 7]];
-  m.box(sx0, sy, sz1 - 7, sx0 + 8, sy, sz1 - 1, (x, _y, z) => {
-    const u = x - sx0, r = sz1 - 1 - z; // r：札の上から何段目か
-    const row = ANVIL[r - 1];
-    if (row && u >= row[0] && u <= row[1]) return C.ironDark;
-    return jit(0xc4b088, x, sy, z, 0.05);
+  // 廃村の瓦礫から担いで戻った鉄くずの山（庭の手前、日の当たる所）。錆びた板や折れた刃の束で、鉄が廃村から来て打ち直されると分かる。
+  // 看板は掲げない：お金も商いもなく、皆が顔見知りの集落では、客に知らせる印が要らない。
+  m.ell(23, 21, 0, 2.8, 1.8, 2.4, (x, y, z) => {
+    const r = hh(x, y, z, S + 8);
+    return r < 0.45 ? jit(C.rust, x, y, z, 0.12) : r < 0.75 ? shade(C.rust, 0.7) : ironC(x, y, z);
   });
+  for (const [x, y, len] of [[21, 20, 4], [24, 22, 3], [25, 20, 4]] as const) for (let k = 0; k < len; k++) m.put(x + (k >> 1), y, 2 + (k & 1), k % 3 === 0 ? C.rust : shade(C.iron, 1.2));
 
   if (tier >= 1) {
     // 二段目：二つ目の金床（小屋の中）と、南の軒先に打ち上がった剣の掛け台。
