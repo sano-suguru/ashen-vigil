@@ -803,14 +803,16 @@ function rot(p: V3, c: V3, a: number): V3 {
   return [p[0], c[1] + dy * co + dz * si, c[2] - dy * si + dz * co];
 }
 function T2n(n: V3, a: number): V3 { return rot(n, [0, 0, 0], a); }
-/** 箱 lo..hi を z 軸まわりに a だけ回した時に、回す前と後の両方が収まる箱。 */
+/** 箱 lo..hi を z 軸まわりに 0 から a まで（ひねりは高さで変わる）回した時に、どの角度でも収まる箱。 */
 function twistBox(lo: V3, hi: V3, a: number): [V3, V3] {
   let x0 = lo[0], y0 = lo[1], x1 = hi[0], y1 = hi[1];
-  for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) {
-    const [rx, ry] = yaw([x, y, 0], a);
-    x0 = Math.min(x0, rx); x1 = Math.max(x1, rx); y0 = Math.min(y0, ry); y1 = Math.max(y1, ry);
+  for (let k = 1; k <= 8; k++) {
+    for (const x of [lo[0], hi[0]]) for (const y of [lo[1], hi[1]]) {
+      const [rx, ry] = yaw([x, y, 0], (a * k) / 8);
+      x0 = Math.min(x0, rx); x1 = Math.max(x1, rx); y0 = Math.min(y0, ry); y1 = Math.max(y1, ry);
+    }
   }
-  return [[x0, y0, lo[2]], [x1, y1, hi[2]]];
+  return [[x0 - 0.2, y0 - 0.2, lo[2]], [x1 + 0.2, y1 + 0.2, hi[2]]]; // 刻みの間でふくらむ分
 }
 /** z 軸（体の真ん中を通る縦の軸）まわりに角度 a だけ回す（胴のひねり）。 */
 export function yaw(p: V3, a: number): V3 {

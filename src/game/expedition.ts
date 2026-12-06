@@ -593,7 +593,9 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   if (c.kind === 'chop') {
     // 木を伐る：住民と同じ拍子で斧を振り、打つ瞬間（描く姿の「打つ」コマ）に音と木屑を出す（motion.ts）。
     const p = g.world.props[c.id];
-    if (p && p.amount > 0 && beatHit(prev * WORK_RATE, c.t * WORK_RATE)) {
+    // 伐っている間に、住民が先に伐り尽くした（切り株になった）ら手を止める。
+    if (!p || p.amount <= 0) { g.body.channel = null; return; }
+    if (beatHit(prev * WORK_RATE, c.t * WORK_RATE)) {
       g.play('chop', p.x, p.y, 0.5);
       g.addFx({ kind: 'chips', x: p.x, y: p.y, z: 9, life: 0.55, color: 'wood', angle: Math.atan2(g.body.y - p.y, g.body.x - p.x) });
     }

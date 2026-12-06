@@ -91,6 +91,24 @@ describe('主人公の仕事（§26 E）', () => {
     expect(g.sfx.some((e) => e.name === 'build')).toBe(false); // 金槌の音の使い回しではない
   });
 
+  test('伐っている間に住民が先に木を伐り尽くしたら、主人公は手を止める', () => {
+    const g = adult('gatherer');
+    const s = g.settlement(Hero.heroOf(g)!.sid)!;
+    const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
+      && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x + 10, p.y));
+    expect(i).toBeGreaterThanOrEqual(0);
+    const tree = g.world.props[i];
+    g.body.x = tree.x + 10; g.body.y = tree.y;
+    expect(Work.startGather(g, i)).toBeNull();
+    run(g, 1);
+    expect(g.body.channel?.kind).toBe('chop');
+    tree.amount = 0; tree.kind = 'stump';
+    g.sfx.length = 0;
+    run(g, 1);
+    expect(g.body.channel).toBeNull();
+    expect(g.sfx.some((e) => e.name === 'chop' && e.x === tree.x && e.y === tree.y)).toBe(false);
+  });
+
   test('仕留めた獲物を捌くと食料になり、「狩る」が育つ', () => {
     const g = adult('hunter');
     const r = Hero.heroOf(g)!;

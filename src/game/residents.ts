@@ -55,7 +55,7 @@ import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
 import { hordeDay, hordeEvening, hordeLines } from './horde';
 /** 木を切る・石を割る間の拍子の進み（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
-const WORK_RATE = Motion.WORK_RATE;
+const WORK_RATE = Motion.WORK_RATE, beatHit = Motion.beatHit;
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -1155,7 +1155,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         faceToward(r, p.x, p.y);
         t.t += dt;
         // 打つ瞬間（描く姿の「打つ」コマ）に、音と木屑・石片（薬草を摘む時は、小さな音と葉くず）。
-        if (Motion.beatHit(r.anim - dt * WORK_RATE, r.anim)) {
+        if (beatHit(r.anim - dt * WORK_RATE, r.anim)) {
           const herb = p.kind === 'herb';
           g.play(herb ? 'pick_up' : t.kind === 'chop' ? 'chop' : 'mine', p.x, p.y, 0.5);
           const back = Math.atan2(r.y - p.y, r.x - p.x);
@@ -1199,7 +1199,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         t.t += dt;
         // 鍬が土に入る瞬間（描く姿の「打つ」コマ）に、土を打つ鈍い音と土くれ。
         // 実った畑では、穂を引き抜く瞬間に、茎のこすれる乾いた音と、こぼれる藁くず。
-        if (Motion.beatHit(r.anim - dt * 2.5, r.anim)) {
+        if (beatHit(r.anim - dt * 2.5, r.anim)) {
           if (b.growth! >= 1) {
             g.play('reap', r.x, r.y, 0.3);
             g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 4, y: r.y + Math.sin(r.heading) * 4, z: 3, life: 0.45, color: 'straw', angle: r.heading + Math.PI });
@@ -1305,7 +1305,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       r.anim += dt * 3;
       faceToward(r, b.x, b.y);
       t.t += dt;
-      if (Motion.beatHit(r.anim - dt * 3, r.anim)) {
+      if (beatHit(r.anim - dt * 3, r.anim)) {
         g.play('anvil', b.x, b.y, 0.35);
         g.addFx({ kind: 'spark', x: b.x + b.w * 0.1, y: b.y + b.d * 0.15, z: 8, life: 0.3 });
       }
@@ -1327,7 +1327,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       r.moving = false;
       r.anim += dt * 2;
       // 小刀を引き切る瞬間（描く姿の「削る」コマ）に、木を削る小さな音と削り屑。
-      if (Motion.beatHit(r.anim - dt * 2, r.anim)) {
+      if (beatHit(r.anim - dt * 2, r.anim)) {
         g.play('whittle', r.x, r.y, 0.35);
         g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 3, y: r.y + Math.sin(r.heading) * 3, z: 8, life: 0.4, color: 'shaving', angle: r.heading - Math.PI / 2 });
       }
@@ -1355,7 +1355,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       r.moving = false;
       r.anim += dt * 3;
       t.t += dt;
-      if (Motion.beatHit(r.anim - dt * 3, r.anim)) {
+      if (beatHit(r.anim - dt * 3, r.anim)) {
         g.play('mine', r.x, r.y, 0.4);
         g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 8, y: r.y + Math.sin(r.heading) * 8, z: 3, life: 0.5, color: 'stone', angle: r.heading + Math.PI });
       }
@@ -1389,7 +1389,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       faceToward(r, b.x, b.y);
       const work = BUILD_DEFS[b.type].work;
       t.t += dt;
-      if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
+      if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
       if (repairing) {
         b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * dt);
         if (b.hp >= b.maxHp) {
@@ -1600,7 +1600,7 @@ function runUpgrade(g: Game, r: Resident, b: Building, dt: number): void {
   r.anim += dt * 3;
   faceToward(r, b.x, b.y);
   t.t += dt;
-  if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
+  if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
   up.progress = Math.min(1, up.progress + dt / SMITHY_UPGRADE_WORK);
   if (up.progress >= 1) {
     tierUp(g, b);
@@ -2002,7 +2002,7 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
   // 直した分だけ木材を払う（昼の直しと同じ割合：満ちるまで直すと、建てる資材の半分）。
   m!.owed += (gain / b.maxHp) * ((def.cost.wood ?? 0) + (def.cost.stone ?? 0)) * 0.5;
   while (m!.owed >= 1 && s.stock.wood >= 1) { s.stock.wood -= 1; m!.owed -= 1; }
-  if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.35);
+  if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.35);
   if (b.hp >= b.maxHp) { b.hp = b.maxHp; patching.delete(r); }
   return true;
 }
@@ -2042,7 +2042,7 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   r.moving = false;
   r.anim += dt * 3;
   faceToward(r, b.x, b.y);
-  if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.4);
+  if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.4);
   const t = (g.watchPlug.get(b.id) ?? 0) + dt * (r.job === 'carpenter' ? 1.5 : 1);
   // 破れ目の中に誰か（住民・騎士・主人公・敵）が立っていれば、出るまで待ってから塞ぐ（壁の中に閉じ込めない）。
   if (t < PLUG_WORK || inGap(g, b, r)) { g.watchPlug.set(b.id, Math.min(t, PLUG_WORK)); return true; }

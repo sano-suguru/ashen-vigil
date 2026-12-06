@@ -916,11 +916,11 @@ function brim(c: Ctx): void {
 function longHair(c: Ctx): void {
   const { m, hc, sho, T } = c;
   const low = sho - 2.9;
-  m.fill(Part.Head, [hc[0] - 3.2, hc[1] - 4.5, low - 1], [hc[0] + 3.2, hc[1] + 1.2, hc[2] + 1], (x, y, z) => {
-    const dx = x - hc[0];
+  m.fill(Part.Head, ...c.B([hc[0] - 3.2, hc[1] - 4.5, low - 1], [hc[0] + 3.2, hc[1] + 1.2, hc[2] + 1]), (x, y, z) => {
     if (z > hc[2] + 0.2 || z < low - 0.8) return 0;
-    // 背の面（頭の後ろの丸みから、首を越えて背へ）。
-    const [, ly, lz] = c.Ti(x, y, z);
+    // 背の面（頭の後ろの丸みから、首を越えて背へ）。幅も、肩から下は胴の中の横（胴をひねった時も背に沿う）。
+    const [lx, ly, lz] = c.Ti(x, y, z);
+    const dx = lz > sho + 0.6 ? x - hc[0] : lx - hc[0];
     const back = lz > sho + 0.6 ? hc[1] - Math.sqrt(Math.max(0, 1 - ((z - hc[2]) / 2.75) ** 2)) * 2.7 : -1.65 - Math.max(0, sho + 0.6 - lz) * 0.06;
     const yy = lz > sho + 0.6 ? y : ly;
     const w = 2.35 - Math.max(0, sho - lz) * 0.12;
