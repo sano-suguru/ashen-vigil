@@ -230,7 +230,7 @@ export function defenseOf(g: Game, s: Settlement): number {
   const braziers = own.filter((b) => b.type === 'brazier' && isStanding(b) && !b.unlit).length;
   const adults = g.rOf(s).filter((r) => r.age >= 15).length;
   let d = 2 + adults * 0.4 + (ring ? 5 : 0) + (stone / ringSegs(ringLv(s))) * 10 + towers * 1.5 + braziers * 0.4;
-  // 守り手：見張りと騎士（§29：騎士も見張りと同じ「守り手の一人」として、技と武具で数える）。主人公も 15 歳以上なら一人に数える。
+  // 守り手：見張りと騎士（§29：騎士も見張りと同じ「守り手の一人」として、技と武具で数える）。主人公も 15 歳以上で、近くにいて自分の体で戦っていない時は一人に数える（heroGuards）。
   for (const r of g.rOf(s)) if (r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid) d += guardValue(r);
   for (const n of knightsOf(g, s)) if (!n.dead) d += guardValue(Npc.residentOf(g, n), n.gear);
   const hr = g.heroRid >= 0 ? g.resident(g.heroRid) : undefined;
@@ -244,8 +244,8 @@ export function defenseOf(g: Game, s: Settlement): number {
  * 主人公は自分の体で戦うので、数字の守りには入れない（二重に数えない）。
  */
 function heroGuards(g: Game, s: Settlement): boolean {
-  if (g.detailed.has(s.id) || dist(g.body.x, g.body.y, s.x, s.y) > RAID_RANGE) return false;
   const d = dist(g.body.x, g.body.y, s.x, s.y);
+  if (g.detailed.has(s.id) || d > RAID_RANGE) return false;
   return !g.settlements.some((o) => !o.fallen && o !== s && dist(g.body.x, g.body.y, o.x, o.y) < d);
 }
 
@@ -342,7 +342,7 @@ function canLeave(g: Game, s: Settlement, r: Resident, leaving: Resident[] = [])
   if (r.age < 15 || r.greyDay != null || r.trip || r.inside != null && g.night || r.id === g.heroRid || r.job === 'knight') return false;
   if (r.infectedDay != null || r.exiled != null || r.hidden || g.pendingHide.includes(r.id) || g.life.proposal === r.id) return false;
   // 主人公が手当てしている人と、主人公が持ち場を指した見張りも出ていかない（主人公の手の中で急に消えないように）。
-  if ((g.body.channel?.kind === 'tendwound' && g.body.channel.id === r.id) || (r.job === 'watchman' && r.postX != null)) return false;
+  if ((g.body.channel?.kind === 'tendwound' && g.body.channel.id === r.id) || (r.job === 'watchman' && r.postX != null && r.sid === g.homeSid)) return false;
   const adults = g.rOf(s).filter((o) => o.age >= 15 && !leaving.includes(o));
   // 欠かせない役目の最後の一人は残る。
   for (const j of ['priest', 'carpenter'] as const) if (r.job === j && adults.filter((o) => o.job === j).length <= 1) return false;
