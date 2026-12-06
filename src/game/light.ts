@@ -9,6 +9,11 @@ import { CHAPEL_LAMPS, CHAPEL_MODEL, BUILDING_SCALE } from './constants';
 import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
 import { darkness } from './time';
+import { hasBlacksmith } from './expedition';
+
+/** 鍛冶場の炉の真ん中の、建物の真ん中からのずれ（世界の長さ。34×26 の模型の (25.5, 8.5) を、建物の大きさの倍率で写した値）。 */
+export const SMITHY_FORGE_X = (25.5 - 17) * BUILDING_SCALE;
+export const SMITHY_FORGE_Y = (8.5 - 13) * BUILDING_SCALE;
 
 export interface LightSource {
   x: number;
@@ -80,7 +85,15 @@ export function lightSources(g: Game, rule = false): LightSource[] {
     if (!isStanding(b) || !near(b.x, b.y)) continue;
     if (b.type === 'brazier') { if (dark && !b.unlit) out.push({ x: b.x, y: b.y, z: 12, r: 115, flicker: 1, warm: 1, power: 1, fire: true }); }
     else if (b.type === 'watchtower') out.push({ x: b.x, y: b.y, z: 60, r: 140, flicker: 0.8, warm: 1, power: 0.8, fire: true });
-    else if (b.type === 'smithy') out.push({ x: b.x + b.w * 0.28, y: b.y + b.d * 0.1, z: 10, r: g.settlement(b.sid)?.forge ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: !!g.settlement(b.sid)?.forge, night: true });
+    else if (b.type === 'smithy') {
+      // 炉の火は、打っている間と、鍛冶屋がいて火を絶やさない間だけ（鍛冶屋がいなければ、煙突の煙と同じく火も消える）。
+      const s = g.settlement(b.sid);
+      const forging = !!s?.forge;
+      if (!forging && !(s && hasBlacksmith(g, s))) continue;
+      // 炉は模型の北東の庭（src/art/models.ts の smithy。描画の側を読み込まないよう、炉の真ん中の位置を手で写す）。建物の向きに回す。
+      const c = Math.cos(b.rot), sn = Math.sin(b.rot);
+      out.push({ x: b.x + c * SMITHY_FORGE_X - sn * SMITHY_FORGE_Y, y: b.y + sn * SMITHY_FORGE_X + c * SMITHY_FORGE_Y, z: 10, r: forging ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: forging, night: true });
+    }
     else if (b.type === 'chapel') {
       // 夜の聖堂で手当てしている間は、窓と戸口の灯が強まって揺らぐ（中で手当てしていると外から分かるように。§40）。
       const tend = g.clock.day * 1e4 + g.clock.t - (g.chapelTend.get(b.id) ?? -1e9) < 0.5;

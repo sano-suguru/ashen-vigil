@@ -1,6 +1,9 @@
 // 灯りの色：色は光る物ごとに選び、死霊を弱らせるかも光る物ごとに決める。設計書 §10。
 import { describe, expect, test } from 'vitest';
-import { lightSources, lightAt, nextLightFrame } from '../../src/game/light';
+import { lightSources, lightAt, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y } from '../../src/game/light';
+import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
+import { BUILDING_SCALE } from '../../src/game/constants';
+import { findSpot } from '../../src/game/village';
 import { newGame, run, toDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
 
@@ -67,5 +70,36 @@ describe('灯りと死霊（§19・§36）', () => {
     expect(wraithDim(0)).toBe(1);
     expect(wraithDim(1)).toBeLessThan(0.3);
     expect(wraithDim(0.5)).toBeLessThan(wraithDim(0.2));
+  });
+});
+
+describe('鍛冶場の炉の灯り', () => {
+  test('灯りの位置は、模型の炉の火と合っている（手で写した値が模型とずれたら知らせる）', () => {
+    for (let v = 0; v < MODEL_VARIANTS.smithy; v++) {
+      const m = buildModel('smithy', v);
+      const lt = m.lights[0];
+      expect(SMITHY_FORGE_X).toBeCloseTo((lt.x - m.w / 2) * BUILDING_SCALE);
+      expect(SMITHY_FORGE_Y).toBeCloseTo((lt.y - m.d / 2) * BUILDING_SCALE);
+    }
+  });
+
+  test('炉の火は、鍛冶屋がいれば灯り、いなければ消える（打っている間は灯る）', () => {
+    const g = newGame();
+    run(g, 0.1);
+    let sm = g.bOf(g.home).find((b) => b.type === 'smithy');
+    if (!sm) { const sp = findSpot(g, g.home, 'smithy')!; sm = g.addBuilding(g.home, 'smithy', sp.x, sp.y, 0, true); }
+    g.body.x = sm.doorX; g.body.y = sm.doorY + 10;
+    const fx = sm.x + Math.cos(sm.rot) * SMITHY_FORGE_X - Math.sin(sm.rot) * SMITHY_FORGE_Y;
+    const fy = sm.y + Math.sin(sm.rot) * SMITHY_FORGE_X + Math.cos(sm.rot) * SMITHY_FORGE_Y;
+    const forgeLit = () => fresh(g).some((o) => Math.hypot(o.x - fx, o.y - fy) < 1);
+    const adults = g.rOf(g.home).filter((r) => r.age >= 15);
+    for (const r of adults) if (r.job === 'blacksmith') r.job = 'gatherer';
+    g.home.forge = null;
+    expect(forgeLit()).toBe(false);
+    adults.find((r) => r.job !== 'priest')!.job = 'blacksmith';
+    expect(forgeLit()).toBe(true);
+    for (const r of adults) if (r.job === 'blacksmith') r.job = 'gatherer';
+    g.home.forge = { slot: 'sword', level: 1, t: 0, total: 180 };
+    expect(forgeLit()).toBe(true);
   });
 });
