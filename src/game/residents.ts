@@ -1635,7 +1635,6 @@ function faceToward(r: Resident, x: number, y: number): void {
   else r.dir = dy < 0 ? 3 : 0;
 }
 
-/** 建物が建った。 */
 /** 鍛冶場の増築が済んだ：段を上げ、上がった日を覚える（これまでの早送りで、その年の段で描く。past.ts）。 */
 export function tierUp(g: Game, b: Building): void {
   if (!b.upgrade) return;
@@ -1644,6 +1643,7 @@ export function tierUp(g: Game, b: Building): void {
   b.upgrade = undefined;
 }
 
+/** 建物が建った。 */
 export function completed(g: Game, b: Building, r: Resident | null): void {
   g.navDirty = true;
   b.builtDay ??= g.clock.day;

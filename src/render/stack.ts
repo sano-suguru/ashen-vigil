@@ -109,9 +109,9 @@ function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cu
  * 先に焼いておく物として覚える（カメラを回した直後に、焼くのが重なって引っかからないように）。
  * 実際に焼くのは bakeIdle で、時間の余った時に少しずつ。
  */
-export function prefetchBaked(name: ModelName, variant: number, angle: number, ruin = 0, cut = 1, scale = 1, fall = false): void {
-  // 崩れ落ちる途中の絵は、崩れ始めた時に renderer が fall を立てて頼む分だけ（隣の向きまでは焼かない）。
-  if (ruinCode(ruin) > 4 && !fall) return;
+export function prefetchBaked(name: ModelName, variant: number, angle: number, ruin = 0, cut = 1, scale = 1): void {
+  // 崩れ落ちる途中の絵は、隣の向きまでは焼かない（崩れ始めに prefetchFall で頼む）。
+  if (ruinCode(ruin) > 4) return;
   const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale);
   const store = ruinCode(ruin) > 4 ? fallBaked : baked;
   if (store.has(key) || pending.has(key) || pending.size >= MAX_PENDING) return;
@@ -121,6 +121,36 @@ export function prefetchBaked(name: ModelName, variant: number, angle: number, r
     // 積んだ時と焼く時で冬かどうかが変わっていれば、焼かない（違う絵を同じ鍵で持たないように）。
     if (snowy === snow) getBaked(name, variant, angle, ruin, cut, scale);
   });
+}
+
+/** 崩れ落ちる途中の絵の待ち行列（崩れ始めてから使うまでの短い間に焼く。浅い段から先に。期限を過ぎた物は焼かない）。 */
+const fallPending: { key: string; code: number; until: number; fn: () => void }[] = [];
+
+/**
+ * 崩れ落ちる途中の絵を、崩れ始めた時に頼む。カメラが動いていても毎コマ fallIdle で焼く（ふつうの先焼きの行列に並べると、
+ * 隣の向きの物の後ろで待たされたり、溢れて捨てられたりして、結局描く所で焼くことになった）。
+ */
+export function prefetchFall(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, untilMs: number): void {
+  const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale);
+  if (fallBaked.has(key) || fallPending.some((p) => p.key === key)) return;
+  const snowy = snow;
+  fallPending.push({ key, code: ruinCode(ruin), until: untilMs, fn: () => { if (!fallBaked.has(key) && snowy === snow) getBaked(name, variant, angle, ruin, cut, scale); } });
+}
+
+/** 崩れ落ちる途中の絵を、budgetMs ミリ秒まで焼く（毎コマ）。 */
+export function fallIdle(budgetMs: number): void {
+  const t0 = performance.now();
+  while (fallPending.length && performance.now() - t0 < budgetMs) {
+    let best = 0;
+    for (let i = 1; i < fallPending.length; i++) if (fallPending[i].code < fallPending[best].code) best = i;
+    const [p] = fallPending.splice(best, 1);
+    if (t0 <= p.until) p.fn();
+  }
+}
+
+/** 描く傷みの値（崩れ落ちる途中は、焼いて持つ段の値に直す）。影や付きものを、建物の絵と同じ段で描くのに使う。 */
+export function shownRuin(ruin: number): number {
+  return ruin > 1 ? ruinOfCode(ruinCode(ruin)) : ruin;
 }
 
 /** 先に焼く物を、budgetMs ミリ秒まで焼く。 */
