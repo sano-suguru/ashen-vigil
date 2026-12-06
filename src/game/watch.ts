@@ -8,7 +8,7 @@ import { isStanding, isWall } from './buildings';
 import { ringLv, ringR, onRing } from './ring';
 import { chapelOf } from './settlement';
 import { standCell, cellCenter, residentPassable } from '../world/nav';
-import { BUILDING_SCALE } from './constants';
+import { BUILDING_SCALE, WATCH_RETREAT } from './constants';
 
 /** 持ち場の数（見張りを含む）。輪の段ごと。 */
 export const POSTS = [2, 3, 4];
@@ -54,11 +54,23 @@ export function dutyOf(g: Game, s: Settlement): number[] {
   return rids;
 }
 
-/** 今夜の夜番か（住民一人ずつ動かしている集落だけ。夜と夕暮れにだけ呼ぶ：まだ選んでいなければ、その夜の夜番を選ぶ）。 */
+/**
+ * 今夜の夜番か、警鐘で起きて駆けつけている大人か（住民一人ずつ動かしている集落だけ。夜と夕暮れにだけ呼ぶ：
+ * まだ選んでいなければ、その夜の夜番を選ぶ）。
+ */
 export function onWatch(g: Game, r: Resident): boolean {
   if (r.sid < 0 || !g.detailed.has(r.sid)) return false;
   const s = g.settlement(r.sid);
-  return !!s && dutyOf(g, s).includes(r.id);
+  if (!s) return false;
+  // 起きた大人は、噛まれて感染しても深手でも、退くまで（nightWatch が聖堂へ向かわせるまで）は駆けつけた者として扱う。
+  if (g.watchRoused.get(s.id)?.has(r.id)) return true;
+  return dutyOf(g, s).includes(r.id);
+}
+
+/** 警鐘で起きた大人を戻す（一撃受けて退く時）。その夜は、もう起こさない。 */
+export function unrouse(g: Game, r: Resident): void {
+  g.watchRoused.get(r.sid)?.delete(r.id);
+  g.watchSpent.add(r.id);
 }
 
 /** 昨夜の夜番か（朝は眠る）。 */
@@ -337,6 +349,10 @@ export function raise(g: Game, s: Settlement, x: number, y: number): void {
   g.play('bell_alarm', ch?.x ?? s.x, ch?.y ?? s.y, 0.9);
   const ringer = g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15);
   if (ringer) { ringer.sayText = g.rng.pick(ALARM_LINES); ringer.sayT = 4; }
+  // 夜番に立てる大人は、家から起きて破れ目へ駆けつける（数字の夜襲が大人の数を守りに数えている分を、実際の動きにする）。
+  const duty = dutyOf(g, s);
+  //   起こすのは、退く体力を超えている人（聖堂に退いている人・深手の人・その夜に一撃受けて退いた人は起こさない）。
+  g.watchRoused.set(s.id, new Map(g.rOf(s).filter((r) => canWatch(g, r) && !duty.includes(r.id) && !g.watchSpent.has(r.id) && r.hp >= WATCH_RETREAT && (r.inside == null || g.building(r.inside)?.type !== 'chapel')).map((r) => [r.id, false])));
   // 破れ目の近くの家にいる子どもを、聖堂へ移す（白髪の人は体が衰えないので移さない。§33）。
   if (ch && isStanding(ch)) {
     for (const b of g.bOf(s)) {
@@ -364,19 +380,31 @@ function insider(g: Game, s: Settlement): { x: number; y: number } | null {
   return best;
 }
 
+/** 警鐘が止んだ：起きた大人を家へ戻す。一撃受けていた人は、その夜はもう起こさない。振りかけの構えは外す。 */
+function endRouse(g: Game, sid: number): void {
+  const m = g.watchRoused.get(sid);
+  if (!m) return;
+  for (const [id, hit] of m) {
+    if (hit) g.watchSpent.add(id);
+    const r = g.resident(id);
+    if (r) r.attackT = 0;
+  }
+  g.watchRoused.delete(sid);
+}
+
 /** 毎コマ：柵の内に敵が入れば警鐘を鳴らし、敵がいなくなってしばらくしたら止める。 */
 export function update(g: Game, dt: number): void {
   g.watchT -= dt;
   const tick = g.watchT <= 0;
   if (tick) g.watchT = 0.5;
-  if (!g.night) { if (g.watchAlarm.size) g.watchAlarm.clear(); if (g.watchCry.size) g.watchCry.clear(); return; }
+  if (!g.night) { if (g.watchAlarm.size) g.watchAlarm.clear(); if (g.watchCry.size) g.watchCry.clear(); if (g.watchRoused.size) g.watchRoused.clear(); return; }
   if (!tick) return;
   for (const [id, list] of g.watchCry) {
     const left = list.filter((c) => (c.t -= 0.5) > 0);
     if (left.length) g.watchCry.set(id, left); else g.watchCry.delete(id);
   }
   for (const s of g.settlements) {
-    if (s.fallen || !g.detailed.has(s.id) || !fenced(g, s)) { g.watchAlarm.delete(s.id); continue; }
+    if (s.fallen || !g.detailed.has(s.id) || !fenced(g, s)) { g.watchAlarm.delete(s.id); endRouse(g, s.id); continue; }
     const p = insider(g, s);
     const a = g.watchAlarm.get(s.id);
     if (p) {
@@ -384,7 +412,7 @@ export function update(g: Game, dt: number): void {
       else { a.quiet = 0; if (dist(a.x, a.y, p.x, p.y) > 60) { a.x = p.x; a.y = p.y; } }
     } else if (a) {
       a.quiet += 0.5;
-      if (a.quiet >= ALARM_QUIET) g.watchAlarm.delete(s.id);
+      if (a.quiet >= ALARM_QUIET) { g.watchAlarm.delete(s.id); endRouse(g, s.id); }
     }
   }
 }
@@ -400,6 +428,8 @@ export function onBroken(g: Game, b: Building): void {
 /** 夜明け：警鐘を止める。 */
 export function onDawn(g: Game): void {
   g.watchAlarm.clear();
+  g.watchRoused.clear();
+  g.watchSpent.clear();
   g.watchCry.clear();
   // 遠くの（数字で進める）集落では、狩人が昼のうちに作る矢を、夜明けにまとめて足す。
   for (const s of g.settlements) {

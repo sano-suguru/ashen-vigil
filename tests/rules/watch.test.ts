@@ -354,6 +354,99 @@ describe('警鐘（§36）', () => {
     expect(Math.hypot(r.x - b.x, r.y - b.y)).toBeLessThan(Math.max(30, d0 - 20));
   });
 
+  test('警鐘が鳴ると、夜番でない大人も家から起きて破れ目へ駆けつけ、警鐘が止めば家へ戻る', () => {
+    const g = newGame();
+    const s = village(g, 6);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    run(g, 1);
+    const duty = Watch.dutyOf(g, s);
+    // 夜番ではなく、家に籠もっている、夜番に立てる大人。
+    const sleeper = g.rOf(s).find((o) => Watch.canWatch(g, o) && !duty.includes(o.id) && o.inside != null && o.inside === o.homeId)!;
+    expect(sleeper).toBeTruthy();
+    expect(Watch.onWatch(g, sleeper)).toBe(false);
+    damageBuilding(g, b, b.hp + 1);
+    expect(Watch.alarmOf(g, s)).not.toBeNull();
+    expect(Watch.onWatch(g, sleeper)).toBe(true);
+    const d0 = Math.hypot(sleeper.x - b.x, sleeper.y - b.y);
+    run(g, 8);
+    expect(sleeper.inside).toBeNull();
+    expect(Math.hypot(sleeper.x - b.x, sleeper.y - b.y)).toBeLessThan(Math.max(40, d0 - 20));
+    // 警鐘が止んだら（柵の内に敵がいないまま静かな時が過ぎたら）、家へ戻る。
+    const a = g.watchAlarm.get(s.id)!;
+    a.quiet = Watch.ALARM_QUIET;
+    run(g, 1);
+    expect(Watch.alarmOf(g, s)).toBeNull();
+    expect(Watch.onWatch(g, sleeper)).toBe(false);
+    run(g, 30, { until: () => sleeper.inside != null });
+    expect(sleeper.inside).not.toBeNull();
+  });
+
+  test('警鐘で起きた大人は、一撃受けたら聖堂へ退き、その夜はもう起こされない', () => {
+    const g = newGame();
+    const s = village(g, 6);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    run(g, 1);
+    const duty = Watch.dutyOf(g, s);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && !duty.includes(o.id) && o.inside != null && o.inside === o.homeId)!;
+    damageBuilding(g, b, b.hp + 1);
+    run(g, 2);
+    expect(Watch.onWatch(g, r)).toBe(true);
+    // 飢えなどで体力が少し減っても、一撃ではないので退かない。
+    r.hp -= 0.5;
+    run(g, 0.5);
+    expect(Watch.onWatch(g, r)).toBe(true);
+    Residents.hurtResident(g, r, 5, 'skeleton');
+    run(g, 0.5);
+    expect(Watch.onWatch(g, r)).toBe(false);
+    const ch = chapelOf(g, s)!;
+    expect(r.task?.kind === 'flee' && r.task.targetId === ch.id || r.inside === ch.id).toBe(true);
+    // 警鐘が止んで、同じ夜にまた鳴っても、もう起こされない。
+    g.watchAlarm.get(s.id)!.quiet = Watch.ALARM_QUIET;
+    run(g, 1);
+    expect(Watch.alarmOf(g, s)).toBeNull();
+    Watch.raise(g, s, b.x, b.y);
+    expect(Watch.onWatch(g, r)).toBe(false);
+  });
+
+  test('警鐘で起きた大人は、一人では敵に斬りかからずに下がって待ち、ほかの守り手（起きた大人も）がそばに来れば数で囲んで叩く', () => {
+    const g = newGame();
+    const s = village(g, 6);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    setDuty(g, s, []);
+    g.undead.length = 0;
+    run(g, 1);
+    // 起きる大人を一人だけにし、見張りはいなくして、騎士は遠ざけ、主人公は聖堂に入れる。
+    for (const o of g.rOf(s)) if (o.job === 'watchman') o.job = 'farmer';
+    const pair = g.rOf(s).filter((o) => Watch.canWatch(g, o) && o.inside != null && o.inside === o.homeId).slice(0, 2);
+    expect(pair.length).toBe(2);
+    const [r, mate] = pair;
+    for (const o of g.rOf(s)) if (o !== r && o.age >= 15) o.hp = 40;
+    for (const n of g.npcs) if (n.sid === s.id) { n.x = s.x + 2000; n.y = s.y; }
+    g.body.inside = chapelOf(g, s)!.id;
+    damageBuilding(g, b, b.hp + 1);
+    expect(Watch.onWatch(g, r)).toBe(true);
+    expect(Watch.onWatch(g, mate)).toBe(false);
+    run(g, 4);
+    // 起きた大人と破れ目の間（どちらにも近い所）に屍者を置く。屍者は攻め返さず動かない（斬りかかるかだけを見る）。
+    const at = { x: (r.x + b.x) / 2, y: (r.y + b.y) / 2 };
+    const z = UndeadSys.spawn(g, 'zombie', at.x, at.y, -1);
+    z.hp = z.maxHp = 9999;
+    const hold = { each: () => { z.cooldown = 99; z.attackT = 0; z.x = at.x; z.y = at.y; } };
+    run(g, 6, hold);
+    expect(z.hp).toBe(9999);
+    expect(Math.hypot(r.x - z.x, r.y - z.y)).toBeLessThan(120);
+    // もう一人起きた大人が屍者のそばに来れば、二人で囲んで叩く。
+    mate.hp = 100;
+    if (mate.inside != null) Residents.leave(g, mate);
+    mate.x = at.x + 20; mate.y = at.y;
+    g.watchRoused.get(s.id)!.set(mate.id, false);
+    run(g, 6, hold);
+    expect(z.hp).toBeLessThan(9999);
+  });
+
   test('昼には警鐘は鳴らない', () => {
     const g = newGame();
     const s = village(g);
