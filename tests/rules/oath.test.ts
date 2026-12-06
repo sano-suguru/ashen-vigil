@@ -434,11 +434,11 @@ describe('守りの計算：騎士も見張りと同じ「守り手の一人」�
     expect(g.detailed.has(s.id)).toBe(true);
     const fighting = defenseOf(g, s);
     // 近くにいて、集落を数字で進める時（時が流れる間など）だけ、主人公の分が入る。
-    g.detailed.delete(s.id);
+    g.detailed.clear();
     const near = defenseOf(g, s);
     teleport(g, 150, 150);
     expect(Math.hypot(s.x - 150, s.y - 150)).toBeGreaterThan(1000);
-    g.detailed.delete(s.id);
+    g.detailed.clear();
     const far = defenseOf(g, s);
     expect(near - far).toBeCloseTo(guardValue(hr, g.body.gear), 5);
     expect(fighting).toBeCloseTo(far, 5);

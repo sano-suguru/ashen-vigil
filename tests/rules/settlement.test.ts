@@ -184,18 +184,18 @@ describe('開拓と移り住み（§14）', () => {
     expect(g.residents.some((r) => r.alive && r.trip?.kind === 'migrant' && r.trip.from === from.id)).toBe(true);
   });
 
-  test('感染した人・匿うかを問われている人は、自分から移り住まない', () => {
+  test('感染した人・匿うかを問われている人・主人公が持ち場を指した見張りは、自分から移り住まない', () => {
     const g = newGame();
     away(g);
     const from = fenced(g);
     for (const s of g.settlements) { s.nextPioneerDay = 1e9; s.nextMigrantDay = s === from ? 0 : 1e9; }
     fill(g, from, 14);
-    // 移り住める独り身の大人を、半分は感染させ、半分は匿うかを問われている人にする。
+    // 移り住める独り身の大人を、感染した人・匿うかを問われている人・持ち場を指された人に分ける。
     const single = g.rOf(from).filter((r) => r.age >= 16 && r.spouseId == null && r.job !== 'knight' && r.job !== 'priest' && r.job !== 'carpenter');
     expect(single.length).toBeGreaterThan(2);
     // 一人だけ元気なまま残す（その人は出ていくので、移り住みが起きる状態だと分かる）。
     const healthy = single.pop()!;
-    single.forEach((r, i) => { if (i % 2) r.infectedDay = g.clock.day; else g.pendingHide.push(r.id); });
+    single.forEach((r, i) => { if (i % 3 === 0) r.infectedDay = g.clock.day; else if (i % 3 === 1) g.pendingHide.push(r.id); else { r.postX = from.x; r.postY = from.y; } });
     for (let i = 0; i < 20 && !healthy.trip; i++) { from.nextMigrantDay = 0; lifeDawn(g); }
     expect(healthy.trip?.kind).toBe('migrant');
     expect(single.some((r) => r.trip)).toBe(false);
