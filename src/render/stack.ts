@@ -109,13 +109,15 @@ function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cu
  * 先に焼いておく物として覚える（カメラを回した直後に、焼くのが重なって引っかからないように）。
  * 実際に焼くのは bakeIdle で、時間の余った時に少しずつ。
  */
-export function prefetchBaked(name: ModelName, variant: number, angle: number, ruin = 0, cut = 1, scale = 1): void {
-  if (ruinCode(ruin) > 4) return; // 崩れ落ちる途中の絵は、先に焼いて持たない
+export function prefetchBaked(name: ModelName, variant: number, angle: number, ruin = 0, cut = 1, scale = 1, fall = false): void {
+  // 崩れ落ちる途中の絵は、崩れ始めた時に renderer が fall を立てて頼む分だけ（隣の向きまでは焼かない）。
+  if (ruinCode(ruin) > 4 && !fall) return;
   const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale);
-  if (baked.has(key) || pending.has(key) || pending.size >= MAX_PENDING) return;
+  const store = ruinCode(ruin) > 4 ? fallBaked : baked;
+  if (store.has(key) || pending.has(key) || pending.size >= MAX_PENDING) return;
   const snowy = snow;
   pending.set(key, () => {
-    if (baked.has(key)) return;
+    if (store.has(key)) return;
     // 積んだ時と焼く時で冬かどうかが変わっていれば、焼かない（違う絵を同じ鍵で持たないように）。
     if (snowy === snow) getBaked(name, variant, angle, ruin, cut, scale);
   });
@@ -152,6 +154,8 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   const ctx = out.getContext('2d')!;
 
   const keepH = keptHeight(m, ruin);
+  // 崩れ落ちる途中は模型が下へずれているので、焦げの模様も元の層で決める（建物と一緒に沈む）。
+  const drop = fallDrop(m, ruin, keepH);
   // 層の色（上面と側面）。ブラウザの描画を通さず、自前で 1 枚の画素列に組み立てる。
   // （層ごとの小さな canvas を書き換えて drawImage で重ねる方式は、環境によって
   //   書き換え前の古い絵が重ねられ、上の層が同じ絵の繰り返しになることがあった。）
@@ -223,7 +227,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     let col = v & 0xffffff;
     if (ruin > 0) {
       // 焦げも斑ではなく、煤けた広がりとして。
-      const n = noise3(x / 7, y / 7, z / 6, 29);
+      const n = noise3(x / 7, y / 7, (z + drop) / 6, 29);
       // 崩れ落ちる途中は、傷みの段の焦げから瓦礫の焦げへ、だんだん煤ける。
       const rb = ruin > 1 ? 0.75 + (ruin - 1) * 0.25 : ruin;
       const burn = Math.max(0, Math.min(1, (rb * 0.9 - n) * 3));
@@ -762,11 +766,19 @@ function keptHeight(m: VoxelModel, ruin: number): number {
 /** 瓦礫の高さ（元の高さに対して）。 */
 const RUBBLE_H = 0.28;
 
+/**
+ * 崩れ落ちる途中に、模型を下へずらす層の数。屋根ごと沈み始め（上を切り落とすと屋根が一度に消えて見えた）、
+ * 沈むほどずらしを減らして、最後は瓦礫と同じ、元の下の層だけが残る姿に近づける。
+ */
+function fallDrop(m: VoxelModel, ruin: number, keepH: number): number {
+  if (ruin <= 1) return 0;
+  return Math.round((m.h - keepH) * (1 - (ruin - 1)));
+}
+
 /** そのボクセルが、傷み・建設の進み具合を踏まえて残っているか（焼く時と、影を作る時で同じ物を使う）。 */
 function presence(m: VoxelModel, ruin: number, topZ: number, keepH: number): (x: number, y: number, z: number) => number {
   const rubble = ruin >= 0.95 && ruin <= 1, falling = ruin > 1;
-  // 崩れ落ちる途中は、建物を丸ごと下へずらす（屋根ごと沈んでいく。上を切り落とすと、屋根が一度に消えて見えた）。
-  const drop = falling ? m.h - keepH : 0;
+  const drop = fallDrop(m, ruin, keepH);
   return (x, y, z) => {
     if (z >= keepH) return 0;
     const zs = z + drop; // 元の模型の層

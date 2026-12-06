@@ -179,6 +179,9 @@ export class Renderer {
   private builds = new Map<number, number>();
   /** 崩れ落ちている途中の建物と、崩れ始めた時刻（土煙の中で、瓦礫の高さまで沈んでいく）。 */
   private fallAt = new Map<number, number>();
+  /** コマごとの建物の姿（lookOf）。建物の写し（これまでの早送り）ごとに別に持つ。 */
+  private looks = new WeakMap<Building, { frame: number; lk: ReturnType<typeof buildingLook> }>();
+  private lookFrame = 0;
   private buildStamp = 0;
   private buildsReady = false;
   /** いまのコマが早送りの景色か（trackBuilds が決める）。 */
@@ -417,6 +420,7 @@ export class Renderer {
 
     // 景色だけの時（これまでの早送り）は、いまの跡（血・屍者の残骸・持ち場・粒・数字）を描かない。
     const sc = this.scenery;
+    this.lookFrame++;
     this.trackBuilds(g, ex.time);
     if (!sc) this.drawGroundMarks(g, ex);
     const list: Drawable[] = [];
@@ -1437,7 +1441,12 @@ export class Renderer {
     // 崩れは本当に起きたこと（早送りの出入りでは覚え直すので数えない）。集落が落ちて一度に崩れた時も、いくつかから上げる。
     for (const b of fall.slice(0, BURST_MAX)) this.burst(b, lapse, true);
     // 崩れ落ちる動きも、土煙と同じ数まで（集落が落ちて一度に崩れた時に、途中の絵を焼くのが重ならないように）。
-    for (const b of fall.slice(0, BURST_MAX)) this.fallAt.set(b.id, time);
+    for (const b of fall.slice(0, BURST_MAX)) {
+      this.fallAt.set(b.id, time);
+      // 初めの間（傷んだ姿のまま立っている間）に、沈んでいく姿を先に焼いておく（崩れるたびに描く所で焼くと、コマが引っかかる）。
+      const lk = buildingLook(g, b);
+      for (const r of FALL_STEPS) prefetchBaked(lk.model, lk.variant, this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, true);
+    }
     for (const [id, t] of this.fallAt) if (time - t > FALL_SEC) this.fallAt.delete(id);
     for (const [id, code] of seen) if (Math.floor(code / 4) !== stamp) seen.delete(id);
     this.buildsReady = true;
@@ -1446,6 +1455,15 @@ export class Renderer {
 
   /** 建物の姿（崩れ落ちている途中なら、傷みを 1 を超える値にして、瓦礫の高さへ沈んでいく姿にする。stack.ts）。 */
   private lookOf(g: Game, b: Building): ReturnType<typeof buildingLook> {
+    // 一つのコマで、描く・影・石段と何度も引くので、コマごとに覚える。
+    const memo = this.looks.get(b);
+    if (memo && memo.frame === this.lookFrame) return memo.lk;
+    const lk = this.lookOfRaw(g, b);
+    this.looks.set(b, { frame: this.lookFrame, lk });
+    return lk;
+  }
+
+  private lookOfRaw(g: Game, b: Building): ReturnType<typeof buildingLook> {
     const lk = buildingLook(g, b);
     // これまでの早送りでは建物は崩れない（落ちた集落の昔の写しは、壊れた姿のまま）。
     const t = b.broken && !this.scenery ? this.fallAt.get(b.id) : undefined;
@@ -2977,8 +2995,8 @@ function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glo
 
 /** 聖堂の前に立つ剣の大きさ（人の背丈の三分の二ほど。聖堂の古い墓石に紛れないように）。 */
 const SWORD_SCALE = 2.2;
-/** 崩れ落ちるのにかかる秒。 */
-const FALL_SEC = 0.8;
+/** 崩れ落ちるのにかかる秒と、沈んでいく途中の段（stack.ts の傷みの値。1 を超える値）。 */
+const FALL_SEC = 0.8, FALL_STEPS = [1.25, 1.5, 1.75];
 /** 一つのコマで土煙を上げる建物の数の上限（これを超えて変わった時は、上げずに覚え直す）。 */
 const BURST_MAX = 8;
 /** 早送りの景色の人影の濃さ（passersby.ts）。 */
