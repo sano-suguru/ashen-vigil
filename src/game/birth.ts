@@ -534,8 +534,9 @@ export function memories(g: Game, r: Resident): StoryLine[] {
   const now = g.clock.day, yd = yearDays(g);
   const born = r.bornDay ?? now;
   const years = Math.max(0, Math.round((now - born) / yd));
-  // 一つになる前の子には、まだ思い出がない（まだ来ていない年の行を作らない）。
-  if (years < 1) return [];
+  // 行の年は、いまの年齢（画面に出る、切り捨ての歳）を越えない。一つになる前の子には、まだ思い出がない。
+  const cap = Math.floor(r.age);
+  if (cap < 1) return [];
   const ageAt = (day: number) => Math.max(0, Math.floor((day - born) / yd));
   const inLife = (day: number | undefined) => day != null && day >= Math.max(1, born) && day <= now && ageAt(day) <= years;
   type Cand = StoryLine & { pri: number };
@@ -547,7 +548,7 @@ export function memories(g: Game, r: Resident): StoryLine[] {
   const add = (day: number, text: string, pri: number) => {
     if (!inLife(day) || have.has(text)) return;
     have.add(text);
-    cands.push({ age: Math.min(years, Math.max(1, ageAt(day))), text, pri });
+    cands.push({ age: Math.max(1, ageAt(day)), text, pri });
   };
   // 1 家族の死（childhood が書かなかった物。親の死が直前だと childhood の年の数え方では落ちるので、ここで拾う）。
   for (const o of g.residents) {
@@ -586,7 +587,7 @@ export function memories(g: Game, r: Resident): StoryLine[] {
   const byAge = new Map<number, Cand>();
   for (const c of cands.filter((o) => o.pri >= 0).sort((a, b) => a.pri - b.pri)) if (!byAge.has(c.age)) byAge.set(c.age, c);
   const picked = [...byAge.values()].sort((a, b) => a.pri - b.pri || b.age - a.age).slice(0, MEMORY_MAX);
-  return [...always, ...picked].sort((a, b) => a.age - b.age).map(({ age, text }) => ({ age, text }));
+  return [...always, ...picked].sort((a, b) => a.age - b.age).map(({ age, text }) => ({ age: Math.min(cap, age), text }));
 }
 
 // ---- 世界の一日目に生まれを置く ----

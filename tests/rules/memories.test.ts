@@ -126,6 +126,9 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
     hero.deathCause = '屍者に襲われた';
     const m = Birth.memories(g, kid);
     expect(m.filter((l) => l.text === `父の${hero.name}が死んだ。屍者に襲われた。`).length).toBe(1);
+    // 行の年は、いまの年齢を越えない（年の半ばを過ぎていても）。
+    kid.bornDay! -= Math.floor(AGE_DAYS * 0.7);
+    expect(Math.max(...Birth.memories(g, kid).map((l) => l.age))).toBeLessThanOrEqual(Math.floor(kid.age));
   });
 
   test('一つになる前の子には、思い出がない', () => {
