@@ -1,6 +1,7 @@
 // 開発時だけの、1 コマの描画の内訳（?prof）。重さを直す前に、実機で何に時間がかかっているかを見るための道具。
 // ?prof       区切りで待たずに測る。各段の主スレッドの時間（命令を出す時間）と、コマの間隔。
 //             GPU が描き終えるのを待つ時間は、待たされた所（多くは仕上げへの受け渡し）に出る。
+// ?prof=0・?prof=off は測らない。
 // ?prof=sync  区切りごとに、2D の絵と WebGL が描き終えるのを待ってから測る。GPU の塗りも各段に分けて出る。
 //             待つ分だけ全体は普段より遅くなる。2D の絵を読み返すので、ブラウザがその絵を GPU から外すこともある。
 
@@ -8,8 +9,8 @@ export type ProfMode = 'off' | 'cpu' | 'sync';
 
 export function profMode(): ProfMode {
   if (!import.meta.env.DEV || typeof location === 'undefined') return 'off';
-  const m = /[?&]prof(?:=(\w+))?/.exec(location.search);
-  if (!m) return 'off';
+  const m = /[?&]prof(?:=(\w*))?(?:&|$)/.exec(location.search);
+  if (!m || m[1] === '0' || m[1] === 'off') return 'off';
   return m[1] === 'sync' ? 'sync' : 'cpu';
 }
 

@@ -283,7 +283,7 @@ export class Renderer {
     this.emisCv = document.createElement('canvas');
     this.ectx = this.emisCv.getContext('2d')!;
     // 光る物の絵に描いたことを、描く命令の側で覚える（描く所を足しても、空かどうかを見誤らないように）。
-    for (const m of ['fillRect', 'drawImage', 'fill', 'stroke', 'putImageData', 'fillText'] as const) {
+    for (const m of ['fillRect', 'strokeRect', 'drawImage', 'fill', 'stroke', 'putImageData', 'fillText', 'strokeText'] as const) {
       const f = (this.ectx[m] as (...a: unknown[]) => void).bind(this.ectx);
       (this.ectx as unknown as Record<string, unknown>)[m] = (...a: unknown[]) => { this.emisUsed = true; f(...a); };
     }
@@ -417,8 +417,14 @@ export class Renderer {
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
 
-    // 場面は地面が画面を覆うので、下地は塗らない（カメラは世界の外を写さない。clampCam）。
+    // 場面はふつう地面が画面を覆うので、下地は塗らない（clampCam が世界の外を写さない）。
+    // 窓が極端に横長な時や、揺れで画面の隅が世界の外へ出た時だけ塗る（塗らないと前のコマが残る）。
     ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const corners = [cam.toWorld(0, 0), cam.toWorld(cam.w, 0), cam.toWorld(0, cam.h), cam.toWorld(cam.w, cam.h)];
+    if (corners.some((c) => c.x < 0 || c.y < 0 || c.x > WORLD_W || c.y > WORLD_H)) {
+      ctx.fillStyle = '#0c0d0f';
+      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+    }
     // 面の向きの絵：地面は上向き。物と人物は描くたびに上から重ねる。
     this.normalsOn = post;
     if (post) {
@@ -471,7 +477,7 @@ export class Renderer {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt);
       pm('粒・煙');
       if (!sc) this.emitFx(g, ex.time);
-      pm('効果');
+      pm('効果（光る物）');
       this.drawWeather(g, dt);
       pm('天候');
       this.drawGlows(g, ex.time);
