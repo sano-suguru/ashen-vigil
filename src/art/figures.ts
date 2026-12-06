@@ -145,8 +145,8 @@ const woundOf = (w: Wound, pose: string): Partial<Look> => ({
 // 住民の振りの軌跡は、騎士より淡く（手にしているのは武器でなく務めの道具）。
 const RES_ARC = 'rgba(232,224,204,0.5)';
 
-/** 住民（立つ・歩き・働く・攻撃・倒れ）。感染していれば病の色。hold は務めの道具の代わりに手にする物（斧・つるはし・槌・弓・石）。 */
-export function residentFigure(look: ResidentLook, step: number, pose: 'idle' | 'walk' | 'work' | 'attack' | 'down', frame: number, sick = false, hold?: Hold, aim?: -1 | 1, mark: Wound = {}): Sprite {
+/** 住民（立つ・歩き・働く・攻撃・倒れ・梯子を登る）。感染していれば病の色。hold は務めの道具の代わりに手にする物（斧・つるはし・槌・弓・石）。 */
+export function residentFigure(look: ResidentLook, step: number, pose: 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'climb', frame: number, sick = false, hold?: Hold, aim?: -1 | 1, mark: Wound = {}): Sprite {
   const extra: Partial<Look> = { ...(sick ? { sick: true } : {}), ...(hold && look.age !== 'child' ? { hold } : {}), ...(aim && pose === 'attack' ? { aim } : {}), ...woundOf(mark, pose) };
   const l = toLook(look, extra), f = wrap(frame, frames(RES_POSES, pose));
   const name = `res:${l.hold ?? ''}${lookKey(l)}:${pose}:${f}`;

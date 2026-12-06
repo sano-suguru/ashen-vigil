@@ -19,10 +19,11 @@ export const FARMER: Look = { sex: 'm', age: 'adult', job: 'farmer', hair: 1, sk
 export const HERBALIST: Look = { sex: 'f', age: 'adult', job: 'herbalist', hair: 1, skin: 1, cloth: 0 };
 export const BOY: Look = { sex: 'm', age: 'child', job: 'none', hair: 1, skin: 1, cloth: 0 };
 
-export type ResPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
+export type ResPose = 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'climb';
 // 働く・攻撃は 4 コマ。働く：振り上げる途中 → 振り上げ切る（溜め） → 打つ → 跳ね返り。攻撃：溜め → 打つ → 振り抜く → 戻る。
 // 務めごとの姿は 2 コマ（働く）・3 コマ（攻撃）で作ってあり、足りないコマは前後の姿の間を取って作る（rigOf）。
-export const RES_POSES: [ResPose, number][] = [['idle', 2], ['walk', 4], ['work', 4], ['attack', 4], ['down', 1]];
+// 梯子を登る（§36）は 4 コマ：右手を上の段へ伸ばし左足を上げる → 両手両足が揃う → 左右を入れ替える → 揃う。
+export const RES_POSES: [ResPose, number][] = [['idle', 2], ['walk', 4], ['work', 4], ['attack', 4], ['down', 1], ['climb', 4]];
 
 export interface Rig {
   crouch: number;
@@ -87,6 +88,7 @@ export function wounded(l: Look, pose: string, g: Rig): Rig {
 }
 
 function rigOf0(l: Look, pose: ResPose, f: number): Rig {
+  if (pose === 'climb') return rigClimb(l, f);
   if (l.risen) return rigRisen(l, pose, f);
   if (l.hold && l.age !== 'child') return rigHold(l, pose, f);
   // 狩人の働く姿（狩り）は、振る道具の拍子ではなく、弓を引いて放つ 4 コマ（resgear.ts の rigHunter）。
@@ -98,6 +100,30 @@ function rigOf0(l: Look, pose: ResPose, f: number): Rig {
   }
   if (pose === 'attack' && f === 3) return between(rigBase(l, 'attack', 2), rigBase(l, 'idle', 0), 0.5);
   return rigBase(l, pose, f);
+}
+
+/**
+ * 梯子を登る（§36）：梯子の方（前）を向き、両手で前の段を握る。手と反対の足を上の段へ上げ、左右を代わる代わる。
+ * 手の物は持たない（両手は梯子に）。務めの道具・弓は、登り切ってから持つ（描く側が hold を渡さない）。
+ */
+function rigClimb(l: Look, f: number): Rig {
+  const fem = l.sex === 'f', crouch = 0.4;
+  const hip = (l.age === 'child' ? 6 : l.age === 'elder' ? 10 : 11) - crouch;
+  // 肩の付け根（build と同じ）。手は腕の長さ（付け根から 6 ほど）の内に置く。
+  const shz = hip + (l.age === 'child' ? 5.6 : fem ? 7.3 : 8.2) - 0.8, shx = fem ? 3.5 : 3.9;
+  // 0 右手が上・左足が上 → 1 揃う → 2 左手が上・右足が上 → 3 揃う。
+  const s = [1, 0, -1, 0][f];
+  // 上の手は肩より外へ開いて頭の脇の高さ（後ろから見ても、頭と帽子に隠れずに手が上下するのが見えるように）。
+  // 下の手は胸の前で、肘を外へ張って曲げる。
+  const hand = (k: number, side: number): V3 => [side * (shx + 0.5), 2.6, shz + 3.6 + k * 2];
+  const elbow = (k: number, side: number): V3 => {
+    const t = (k + 1) / 2, lo: V3 = [side * (shx + 1.7), 1.4, shz - 1.4], hi: V3 = [side * (shx + 0.9), 1.3, shz + 2.8];
+    return lerp3(lo, hi, t);
+  };
+  return {
+    crouch, bob: 0, lean: 0.08, stride: [1.6, 1.6], lift: [s < 0 ? 3.6 : s ? 0 : 1.8, s > 0 ? 3.6 : s ? 0 : 1.8],
+    handR: hand(s, -1), handL: hand(-s, 1), elbowR: elbow(s, -1), elbowL: elbow(-s, 1), tool: [0, 0, -1], bare: true,
+  };
 }
 
 /** 二つの姿の間（t＝0 で a、1 で b）。手と道具の向きは間を取り、向きは長さをそろえ直す。 */
