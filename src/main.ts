@@ -334,6 +334,8 @@ if (import.meta.env.DEV) {
     get lapse() { return lapse; },
     /** これまでに積み重ねの絵を焼いた数（カメラを回した時の焼き直しを数える）。 */
     get bakeCount() { return bakeCount; },
+    /** 1 コマの描画の内訳を、書き写せる文字で（?prof を付けて開いた時。render/prof.ts）。 */
+    prof() { return renderer.profText(); },
   };
 }
 
