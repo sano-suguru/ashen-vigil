@@ -532,6 +532,10 @@ describe('警鐘（§36）', () => {
     ringer().sayText = null;
     Watch.raise(g, s, b3.x, b3.y, b3);
     expect(ringer().sayText).toBeNull();
+    // 叫ばずに流した所（b2）がまた破られたら、今度は叫ぶ。
+    run(g, 8, keep);
+    Watch.raise(g, s, b2.x, b2.y, b2);
+    expect(ringer().sayText).toMatch(/もやられた|も破られた|今度は/);
   });
 
   test('柵が破られたすぐ内側の家が破られたら、柵とは別の所として叫ぶ', () => {

@@ -346,16 +346,16 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   const cur = g.watchAlarm.get(s.id);
   const a = { ...cur, x, y, quiet: 0 };
   g.watchAlarm.set(s.id, a);
-  // 破れ目なら覚える（叫ばなかった破れ目も）。同じ所かは位置で見分ける：柵・門は近ければ同じ所（隣り合う柵が順に破れても、
-  //   続きとみなす）、家・聖堂は建物そのもの。柵どうし・門どうし・家と聖堂どうしで比べる。
+  // 叫んだ破れ目を覚え、同じ所かを位置で見分ける：柵・門は近ければ同じ所（隣り合う柵が順に破れても続きとみなし、続きも覚える）、
+  //   家・聖堂は建物そのもの。同じ種類（柵・門・家・聖堂）どうしで比べる。叫ばずに流した破れ目は覚えない（後でまた破られたら叫ぶ）。
   const told = a.told ?? [];
   const kind = cause ? kindOf(cause) : 'in';
   const known = !!cause && told.some((t) => t.kind === kind && (kind === 'wall' || kind === 'gate' ? Math.hypot(t.x - x, t.y - y) < SAME_R : t.bid === cause.id));
-  if (cause) a.told = [...told, { x, y, kind, bid: cause.id }];
-  if (!cur) shout(g, s, a, x, y, cause);
+  const remember = () => { if (cause) a.told = [...(a.told ?? []), { x, y, kind, bid: cause.id }]; };
+  if (known) remember();
   // 鳴っている間に、別の所が新しく破られたら、駆けつける所を移し（上で移した）、叫び直す（「南の柵もやられた！」）。
   //   叫んだすぐ後（少しの間）の破れ目と、同じ所の破れ目では叫ばない（駆けつける所だけ移る）。
-  else if (cause && !known && (a.hush ?? 0) <= 0) shout(g, s, a, x, y, cause);
+  else if (!cur || (cause && (a.hush ?? 0) <= 0)) { if (shout(g, s, a, x, y, cause)) remember(); }
   if (cur) return;
   const ch = chapelOf(g, s);
   g.play('bell_alarm', ch?.x ?? s.x, ch?.y ?? s.y, 0.9);
@@ -392,13 +392,14 @@ export function ringerOf(g: Game, s: Settlement): Resident | undefined {
 }
 
 /** 警鐘を鳴らした人が叫ぶ（叫べる人がいなければ、叫ばずに流す）。「も」は、その夜にもう破れ目を叫んでいた時だけ。 */
-function shout(g: Game, s: Settlement, a: NonNullable<ReturnType<Game['watchAlarm']['get']>>, x: number, y: number, cause?: Building): void {
+function shout(g: Game, s: Settlement, a: NonNullable<ReturnType<Game['watchAlarm']['get']>>, x: number, y: number, cause?: Building): boolean {
   const ringer = ringerOf(g, s);
-  if (!ringer) return;
+  if (!ringer) return false;
   ringer.sayText = alarmLine(g, s, ringer, x, y, cause, !!cause && g.watchNightCried.has(s.id));
   ringer.sayT = 4;
   a.hush = ALARM_HUSH;
   if (cause) g.watchNightCried.add(s.id);
+  return true;
 }
 
 /** 破られた建物の種類（叫びのくじ袋を分ける）。 */
