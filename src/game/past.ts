@@ -77,18 +77,18 @@ export function pastPlan(g: Game): Map<number, number> {
   return plan;
 }
 
-/**
- * 日 day の景色に描く建物の一覧（今の建物の中から、その日にもう建っていた物）。
- * 取り払われた物（Game.gone）は、取り払われる前の年に描く。墓地と灰の碑は、その日までに葬られた人の数で描く。
- * いつ壊れ・傷んだかは覚えていないので、昔の景色では壊れも傷みもない姿で描く（いまの年になった時に、いまの姿に戻る）。
- * ただし落ちた後の年の集落は、壊れた姿のまま。どれも写しを返し、元の建物は変えない。
- */
 /** 建物 b の集落が、日 day までに落ちていたか（これまでの早送りで、落ちた後の年の集落は壊れたまま、灯りも煙もない）。 */
 export function fellBy(g: Game, b: Building, day: number): boolean {
   const s = g.settlement(b.sid);
   return !!s?.fallen && (s.fallenDay ?? -Infinity) <= day;
 }
 
+/**
+ * 日 day の景色に描く建物の一覧（今の建物の中から、その日にもう建っていた物）。
+ * 取り払われた物（Game.gone）は、取り払われる前の年に描く。墓地と灰の碑は、その日までに葬られた人の数で描く。
+ * いつ壊れ・傷んだかは覚えていないので、昔の景色では壊れも傷みもない姿で描く（いまの年になった時に、いまの姿に戻る）。
+ * ただし落ちた後の年の集落は、壊れた姿のまま。どれも写しを返し、元の建物は変えない。
+ */
 export function buildingsAt(g: Game, plan: Map<number, number>, day: number): Building[] {
   // いまの年（早送りの終わり）は、いまの景色そのまま（建てている途中の物も）。
   if (day >= g.clock.day) return g.buildings;

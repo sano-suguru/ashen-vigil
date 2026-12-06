@@ -10,8 +10,10 @@ import { MODEL_DATA } from './footprint-data';
 import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
 import { darkness } from './time';
+
+const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
 import { forging, hasBlacksmith } from './expedition';
-import { fellBy } from './past';
+import { fellBy as fellBy_ } from './past';
 
 /** 鍛冶場の炉の真ん中の、建物の真ん中からのずれ（世界の長さ）。模型の一つ目の灯り（炉の火）を、模型から作った表から写す。 */
 const SMITHY = MODEL_DATA.smithy;

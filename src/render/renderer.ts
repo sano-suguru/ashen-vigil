@@ -24,7 +24,9 @@ import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasm
 import { darkness, seasonOf } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
-import { fellBy } from '../game/past';
+import { fellBy as fellBy_ } from '../game/past';
+
+const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
 import { Post } from './post';
 import { BODY } from '../game/body';
 import * as Hero from '../game/hero';
@@ -1255,7 +1257,8 @@ export class Renderer {
         if (this.scenery) {
           // これまでの早送りでは、いまの住民ではなく、その年に建っていた家の数から人の数を見積もる（後に落ちた集落にも、栄えた年には人がいた）。
           if (s.fallen && (s.fallenDay ?? -Infinity) <= this.sceneryDay) continue;
-          people = bs.filter((b) => b.type === 'house').length * 2;
+          // いまの年（早送りの終わり）は、いまの住民の数。
+          people = this.sceneryDay >= g.clock.day ? folk.length : bs.filter((b) => b.type === 'house' && !b.broken).length * 2;
           // 見た目は、その年にもう生まれていた人から借りる（主人公と、その年より後に生まれた人は過去の景色に立たせない）。
           const then = (r: Resident) => r.id !== g.heroRid && (r.bornDay ?? -Infinity) <= this.sceneryDay;
           folk = folk.filter(then);
@@ -1423,10 +1426,9 @@ export class Renderer {
       else if (prev && b.broken && !wasBroken && !this.scenery) { fall.push(b); weight += isWall(b.type) ? 0.1 : 1; }
     }
     // 一度にたくさん変わった時（これまでの早送りを飛ばして、いまの景色に戻った時など）は、土煙を上げずに覚え直す。
-    if (weight <= BURST_MAX) {
-      for (const b of rise) { this.builtAt.set(b.id, time); this.burst(b, lapse, false); }
-      for (const b of fall) this.burst(b, lapse, true);
-    }
+    if (weight <= BURST_MAX) for (const b of rise) { this.builtAt.set(b.id, time); this.burst(b, lapse, false); }
+    // 崩れは本当に起きたこと（早送りの出入りでは覚え直すので数えない）。集落が落ちて一度に崩れた時も、いくつかから上げる。
+    for (const b of fall.slice(0, BURST_MAX)) this.burst(b, lapse, true);
     for (const [id, code] of seen) if (Math.floor(code / 4) !== stamp) seen.delete(id);
     this.buildsReady = true;
     for (const [id, t] of this.builtAt) if (time - t > 3 || !seen.has(id)) this.builtAt.delete(id);
