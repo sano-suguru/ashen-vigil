@@ -19,13 +19,11 @@ export function reveal(g: Game, id: string, quiet = false): boolean {
   return true;
 }
 
-let visitT = 0;
-
 /** 主人公の居場所から、訪ねた場所と見えた目印を拾う（毎 tick 呼ぶが、間引いて調べる）。 */
 export function update(g: Game, dt: number): void {
-  visitT -= dt;
-  if (visitT > 0) return;
-  visitT = 0.5;
+  g.loreVisitT -= dt;
+  if (g.loreVisitT > 0) return;
+  g.loreVisitT = 0.5;
   const k = g.body;
   if (k.dead) return;
   for (const s of g.world.sites) {
