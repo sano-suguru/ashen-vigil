@@ -446,7 +446,7 @@ describe('大工の継ぎはぎと、夜番の朝（§36）', () => {
     expect(duty.length).toBeGreaterThan(0);
     jumpToDawn(g);
     run(g, 30);
-    expect(g.clock.t).toBeLessThan(dayLen(g.clock.day) * 0.4);
+    expect(g.clock.t).toBeLessThan(dayLen(g.cal, g.clock.day) * 0.4);
     for (const r of duty) expect(r.inside != null || r.task?.kind === 'home').toBe(true);
   });
 });

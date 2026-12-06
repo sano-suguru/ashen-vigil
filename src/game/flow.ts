@@ -183,7 +183,7 @@ export function step(g: Game, budgetMs = 12): boolean {
     const day = g.clock.day;
     const wasNight = g.night;
     // 夜明けと夕暮れの直前で止まるよう、刻みを合わせる。
-    const left = (g.night ? dayLen(day) + nightLen(day) : dayLen(day)) - g.clock.t;
+    const left = (g.night ? dayLen(g.cal, day) + nightLen(g.cal, day) : dayLen(g.cal, day)) - g.clock.t;
     g.update(Math.max(0.05, Math.min(FLOW_DT, left + 0.01)), null);
     collect(g, f);
     if (g.clock.day !== day) onDawn(g, f);
@@ -208,7 +208,7 @@ export function advance(g: Game, budgetMs: number, gameSec: number): number {
   while (spent < gameSec && performance.now() - t0 < budgetMs) {
     const day = g.clock.day;
     const wasNight = g.night;
-    const left = (g.night ? dayLen(day) + nightLen(day) : dayLen(day)) - g.clock.t;
+    const left = (g.night ? dayLen(g.cal, day) + nightLen(g.cal, day) : dayLen(g.cal, day)) - g.clock.t;
     const dt = Math.max(0.05, Math.min(FLOW_DT, left + 0.01));
     g.update(dt, null);
     spent += dt;
@@ -289,12 +289,12 @@ function onDusk(g: Game, f: FlowState): void {
 function onDawn(g: Game, f: FlowState): void {
   // 人生と人生の間は、主人公がいないので、年を数えるだけ（§33 の 20）。
   if (f.between) {
-    if (yearStart(g.clock.day)) f.left--;
+    if (yearStart(g.cal, g.clock.day)) f.left--;
     return;
   }
   const r = Hero.heroOf(g);
   if (!r) return;
-  if (yearStart(g.clock.day)) f.left--;
+  if (yearStart(g.cal, g.clock.day)) f.left--;
   // 流れる間も、その時の仕事の技は少しずつ育つ（§26 E）。
   const main = JOB_SKILL[r.job];
   if (main) practice(g, r, main, 150);
@@ -383,9 +383,9 @@ export function summary(g: Game, f: FlowState): { title: string; lines: string[]
   if (!r) return { title: '', lines };
   const days = g.clock.day - s0.day;
   // 年は、年が変わった回数で数える（長い冬の世界でも、年齢と同じ数になる。§27）。
-  const years = Math.max(0, eraOf(g.clock.day) - eraOf(s0.day));
+  const years = Math.max(0, eraOf(g.cal, g.clock.day) - eraOf(g.cal, s0.day));
   const yText = years >= 1 ? `${years}年` : `${days}日`;
-  lines.push(`${yText}が過ぎた。いまは${calendarText(g.clock.day).replace('・', '、')}。世界の${g.clock.day}日目。${r.name}は${Math.floor(r.age)}歳になった。`);
+  lines.push(`${yText}が過ぎた。いまは${calendarText(g.cal, g.clock.day).replace('・', '、')}。世界の${g.clock.day}日目。${r.name}は${Math.floor(r.age)}歳になった。`);
   // 家族。
   const now = familyOf(g, r);
   for (const [id, was] of s0.family) {
@@ -438,11 +438,11 @@ export function summary(g: Game, f: FlowState): { title: string; lines: string[]
 export function betweenSummary(g: Game, f: FlowState): InterludeResult {
   const dead = g.resident(g.lifeOver?.rid ?? null);
   const s0 = f.snap;
-  const years = Math.max(0, eraOf(g.clock.day) - eraOf(s0.day));
+  const years = Math.max(0, eraOf(g.cal, g.clock.day) - eraOf(g.cal, s0.day));
   const yText = years >= 1 ? `${years}年` : `${g.clock.day - s0.day}日`;
   const lines: string[] = [];
   if (!dead) return { title: `${yText}後……`, lines };
-  lines.push(`${dead.name}の死から、${yText}が過ぎた。いまは${calendarText(g.clock.day).replace('・', '、')}。`);
+  lines.push(`${dead.name}の死から、${yText}が過ぎた。いまは${calendarText(g.cal, g.clock.day).replace('・', '、')}。`);
   // 家族の消息。
   for (const [id, was] of s0.family) {
     const o = g.resident(id);

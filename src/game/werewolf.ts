@@ -140,7 +140,7 @@ export function takeWoke(g: Game): boolean {
 
 export function update(g: Game, dt: number): void {
   if (g.night) {
-    const since = g.clock.t - dayLen(g.clock.day);
+    const since = g.clock.t - dayLen(g.cal, g.clock.day);
     if (since >= WOLF.after) for (const r of g.residents) {
       if (!cursed(r) || r.beast != null || r.beastDay === g.clock.day || !turnsOn(r, g.clock.day)) continue;
       if (!here(g, r)) continue; // 遠くの集落・旅の途中は、夜明けに数字で決める

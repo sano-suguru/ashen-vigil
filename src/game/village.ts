@@ -792,7 +792,7 @@ export function repairCost(b: Building): number {
 export function update(g: Game, dt: number): void {
   // 夕暮れに暗くなり始めたら、その日の篝火に薪をくべる（一日に一度）。
   kindleIfDue(g);
-  const winter = seasonOf(g.clock.day) === 3;
+  const winter = seasonOf(g.cal, g.clock.day) === 3;
   for (const b of g.buildings) {
     if (b.type === 'farm' && b.progress >= 1 && !b.broken && !winter && b.growth! < 1 && !g.world.blightAt(b.x, b.y)) {
       // 手入れされていなくても、ゆっくり育つ。
@@ -806,12 +806,12 @@ export const BRAZIER_FUEL = 1;
 
 /** 篝火が燃えている頃か（夕暮れに暗くなり始めてから、夜明けに明るくなるまで）。 */
 export function firesBurning(g: Game): boolean {
-  return darkness(g.clock) > 0;
+  return darkness(g.cal, g.clock) > 0;
 }
 
 /** 薪をくべる頃か（夕暮れに暗くなり始めてから夜の間。夜明けの薄暗がりは前の晩の薪で燃える）。 */
 function fuelTime(g: Game): boolean {
-  return g.night || (firesBurning(g) && g.clock.t >= dayLen(g.clock.day) - 60);
+  return g.night || (firesBurning(g) && g.clock.t >= dayLen(g.cal, g.clock.day) - 60);
 }
 
 /** 今日の篝火にまだ薪をくべていなければ、くべる（夕暮れに一度。時を飛ばす時も）。 */
@@ -855,7 +855,7 @@ export function kindle(g: Game, b: Building): void {
 }
 
 export function onDawn(g: Game): void {
-  const winter = seasonOf(g.clock.day) === 3;
+  const winter = seasonOf(g.cal, g.clock.day) === 3;
   if (winter) {
     for (const b of g.buildings) if (b.type === 'farm' && b.growth! > 0 && b.growth! < 1) b.growth = Math.max(0, b.growth! - 0.15);
     // 冬は実らないので、柵の線にかかる畑は刈り入れを待たずに取り払う。

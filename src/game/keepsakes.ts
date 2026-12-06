@@ -49,7 +49,7 @@ export function swordSpots(g: Game, s: Settlement): { x: number; y: number; sw: 
 
 /** 夕暮れの鐘か（日暮れの少し前から夜まで。鐘つきが鳴らす頃。jobs.ts の ringBells と同じ。大群の日は早鐘を早く打つので、その分早くから）。 */
 export function duskBell(g: Game): boolean {
-  return g.night || g.clock.t >= dayLen(g.clock.day) - (hordeDay(g) ? HORDE_WARN : 75);
+  return g.night || g.clock.t >= dayLen(g.cal, g.clock.day) - (hordeDay(g) ? HORDE_WARN : 75);
 }
 
 /** 鐘が鳴った：夕暮れの鐘なら、その日を覚える。 */

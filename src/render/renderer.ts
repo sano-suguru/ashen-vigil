@@ -338,7 +338,7 @@ export class Renderer {
   render(g: Game, dt: number, ex: RenderExtras): void {
     beginFrame(); // 積み重ねの絵を新しく焼くのは、1 コマにいくつまで
     // 冬は、どの物にも雪を積もらせて焼く（§33 の 32）。
-    setSnow(seasonOf(g.clock.day) === 3);
+    setSnow(seasonOf(g.cal, g.clock.day) === 3);
     const t0 = performance.now();
     this.game = g;
     nextLightFrame();
@@ -357,7 +357,7 @@ export class Renderer {
     const realDt = Math.min(0.05, Math.max(0, ex.time - this.lastTime));
     this.lastTime = ex.time;
     this.now = ex.time;
-    let dk = darkness(g.clock);
+    let dk = darkness(g.cal, g.clock);
     if (g.weather === 'storm') dk = Math.min(1, dk + 0.08);
     // 大群の日の夕暮れは、空が沈む（§33 の 29）。
     if (hordeEvening(g) && dk > 0.01) dk = Math.min(1, dk + 0.08);
@@ -383,7 +383,7 @@ export class Renderer {
     this.ground?.draw(ctx, cam.matrix(), view);
 
     // 季節の色合い。
-    const season = seasonOf(g.clock.day);
+    const season = seasonOf(g.cal, g.clock.day);
     if (season === 3) {
       ctx.fillStyle = 'rgba(205,210,218,0.34)';
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
@@ -484,7 +484,7 @@ export class Renderer {
   /** 夜明け前後・夜・天候による、灯りのない所の明るさと色。 */
   private ambient(g: Game, dk: number): [number, number, number] {
     const mixc = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t) as [number, number, number];
-    const winter = seasonOf(g.clock.day) === 3;
+    const winter = seasonOf(g.cal, g.clock.day) === 3;
     const day = winter ? [0.96, 0.98, 1.02] : [1, 0.99, 0.95];
     const dusk = [0.92, 0.62, 0.46], night = [0.17, 0.2, 0.33];
     let c = dk < 0.45 ? mixc(day, dusk, dk / 0.45) : mixc(dusk, night, Math.min(1, (dk - 0.45) / 0.55));
@@ -1050,7 +1050,7 @@ export class Renderer {
     // 人物の体の真ん中を中心に、人物と周りの敵が見える大きさの穴。
     this.hole = kn.inside != null ? null : { x: kScr.x, y: kScr.y - 9 * cam.zoom, r: 26 * cam.zoom };
     // 物（木・岩・墓石・廃墟）。
-    const season = seasonOf(g.clock.day);
+    const season = seasonOf(g.cal, g.clock.day);
     const props = g.world.props;
     for (let i = 0; i < props.length; i++) {
       const p = props[i];
@@ -1579,7 +1579,7 @@ export class Renderer {
     // 新しい柵の線にかかる畑：四隅に杭を打ち、縄を張る（設計書 §6）。
     if (b.type === 'farm' && b.evict) this.ropeStakes(b);
     // 篝火と見張り台の炎。
-    if ((b.type === 'brazier' ? !b.unlit : b.type === 'watchtower') && b.progress >= 1 && !b.broken && darkness(g.clock) > 0.05) {
+    if ((b.type === 'brazier' ? !b.unlit : b.type === 'watchtower') && b.progress >= 1 && !b.broken && darkness(g.cal, g.clock) > 0.05) {
       this.flame(b.x, b.y, b.type === 'brazier' ? 11 : 62, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
     }
     // 傷んだ建物の体力（近くにいる時だけ）。
@@ -2510,7 +2510,7 @@ export class Renderer {
   }
 
   private drawDarkness(g: Game, time: number): void {
-    let dk = darkness(g.clock);
+    let dk = darkness(g.cal, g.clock);
     if (g.weather === 'storm') dk = Math.min(1, dk + 0.08);
     // 大群の日の夕暮れは、空が沈む（§33 の 29）。
     if (hordeEvening(g) && dk > 0.01) dk = Math.min(1, dk + 0.08);
@@ -2582,7 +2582,7 @@ export class Renderer {
  */
 function fogVeil(g: Game): { rgb: [number, number, number]; a: number } | null {
   if (g.weather !== 'fog') return null;
-  const dk = darkness(g.clock);
+  const dk = darkness(g.cal, g.clock);
   const k = Math.min(1, Math.max(0, (dk - 0.4) / 0.2));
   const t = k * k * (3 - 2 * k);
   return { rgb: mixRgb([196 / 255, 198 / 255, 194 / 255], [70 / 255, 78 / 255, 90 / 255], t), a: 0.62 + (0.5 - 0.62) * t };
@@ -2704,7 +2704,7 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
   const def = BUILD_DEFS[b.type];
   let variant = b.variant;
   if (b.type === 'farm') {
-    const winter = seasonOf(g.clock.day) === 3;
+    const winter = seasonOf(g.cal, g.clock.day) === 3;
     const gr = b.growth ?? 0;
     variant = winter && gr < 0.05 ? 4 : gr >= 1 ? 3 : gr > 0.55 ? 2 : gr > 0.15 ? 1 : 0;
   }

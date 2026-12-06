@@ -16,7 +16,7 @@ import { N_BLOCK } from '../../src/world/world';
 import { cellCenter, standCell } from '../../src/world/nav';
 import { CELL } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
-const dayLenOf = (g: Game) => dayLen(g.clock.day);
+const dayLenOf = (g: Game) => dayLen(g.cal, g.clock.day);
 
 function village(g: Game) {
   const s = fencedOf(g);

@@ -1,5 +1,5 @@
 // 時が流れる（設計書 §26 D）。一人の人生の中では流さなくなった（§33 の 1）。ここで確かめるのは、数年を流す仕組みそのもの（道具と、人生の間の早送りの土台）と、結婚の申し出。
-import { describe, expect, onTestFinished, test } from 'vitest';
+import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
 import * as Flow from '../../src/game/flow';
@@ -7,7 +7,7 @@ import * as Npc from '../../src/game/npc';
 import * as Residents from '../../src/game/residents';
 import * as Oath from '../../src/game/oath';
 import * as Events from '../../src/game/events';
-import { eraOf, setSeasonPlan } from '../../src/game/time';
+import { eraOf, makeCalendar } from '../../src/game/time';
 import { noRaids, toDay, jumpToDawn, reload } from '../helpers/game';
 import * as Review from '../../src/game/review';
 import * as Life from '../../src/game/life';
@@ -53,16 +53,14 @@ describe('流れる（§26 D）', () => {
 
   test('長い冬の世界（冬が 8 日）でも、二年を流せば年が二回変わり、ちょうど二つ年を取る（§27）', () => {
     const g = atHome('farmer', 20);
-    setSeasonPlan([5, 5, 5, 8]);
-    onTestFinished(() => setSeasonPlan([5, 5, 5, 5])); // 確かめが落ちても戻す（ほかのファイルへ漏らさない）
+    g.cal = makeCalendar([5, 5, 5, 8], g.world.history.yearsAgo);
     const r = Hero.heroOf(g)!;
     r.vow = true;
-    const era = eraOf(g.clock.day);
+    const era = eraOf(g.cal, g.clock.day);
     const f = Flow.run(g, 2);
-    setSeasonPlan([5, 5, 5, 5]);
     expect(f.stop).toBeNull();
     expect(r.age).toBe(22);
-    expect(eraOf(g.clock.day)).toBe(era + 2);
+    expect(eraOf(g.cal, g.clock.day)).toBe(era + 2);
     expect(Flow.summary(g, f).title).toContain('2年後');
   });
 
@@ -220,7 +218,7 @@ describe('人生と人生の間（§33 の 7・20）', () => {
     expect(g.lifeOver?.rid).toBe(dead.id);
     const day0 = g.clock.day;
     Flow.runBetween(g, 4);
-    expect(eraOf(g.clock.day) - eraOf(day0)).toBe(4);
+    expect(eraOf(g.cal, g.clock.day) - eraOf(g.cal, day0)).toBe(4);
     const res = Flow.endBetween(g)!;
     expect(res.title).toBe('4年後……');
     expect(res.lines[0]).toContain(`${dead.name}の死から、4年が過ぎた。`);

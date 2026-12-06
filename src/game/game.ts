@@ -7,7 +7,7 @@ import { World } from '../world/world';
 import { FlowField } from '../world/nav';
 import { SAVE_KEY, EXPLORE_W, EXPLORE_H, EXPLORE_CELL, DAYS_PER_SEASON } from './constants';
 import { ringLv, ringR, segAngle } from './ring';
-import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonStart, yearStart, setSeasonPlan, setEraBase, eraOf, eraText } from './time';
+import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonStart, yearStart, eraOf, eraText, makeCalendar, type Calendar } from './time';
 import * as Lore from './lore';
 import * as Tips from './tips';
 import type { BirthKind } from './types';
@@ -196,6 +196,8 @@ export class Game {
   world: World;
   rng: Rng;
   clock: Clock = { day: 1, t: 0 };
+  /** 世界の暦（季節ごとの日数と紀年の基点。time.ts）。世界から決まるので保存しない。 */
+  cal: Calendar;
   nextId = 1;
   settlements: Settlement[] = [];
   /** 主人公の自分の集落（住んでいる集落。騎士は誓った集落に住む）。 */
@@ -381,8 +383,7 @@ export class Game {
   constructor(seed: number, save?: SaveData, opts: GameOpts = {}, world?: World) {
     this.world = world ?? new World(seed);
     const w = this.world.mods.winterDays;
-    setSeasonPlan([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w]);
-    setEraBase(this.world.history.yearsAgo);
+    this.cal = makeCalendar([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w], this.world.history.yearsAgo);
     this.rng = new Rng(seed ^ 0x5bd1e995);
     this.explored = new Uint8Array(EXPLORE_W * EXPLORE_H);
     this.body = BodySys.createBody(this.world.vx, this.world.vy + 30);
@@ -475,12 +476,12 @@ export class Game {
   }
 
   get night(): boolean {
-    return isNight(this.clock);
+    return isNight(this.cal, this.clock);
   }
 
   /** 記録に添える時間帯（「朝」「夕暮れ」）。数字の時刻は出さない（§33 の 28）。 */
   timeText(): string {
-    return phaseName(this.clock);
+    return phaseName(this.cal, this.clock);
   }
 
   // ---- 新しい世界 ----
@@ -659,7 +660,7 @@ export class Game {
     const wasNight = this.night;
     const prevDay = this.clock.day;
     this.clock.t += dt;
-    const total = dayLen(this.clock.day) + nightLen(this.clock.day);
+    const total = dayLen(this.cal, this.clock.day) + nightLen(this.cal, this.clock.day);
     if (this.clock.t >= total) {
       this.clock.t -= total;
       this.clock.day++;
@@ -763,13 +764,13 @@ export class Game {
     Residents.onDawn(this);
     Growth.onDawn(this);
     Travel.onDawn(this);
-    if (seasonStart(this.clock.day)) {
+    if (seasonStart(this.cal, this.clock.day)) {
       // 季節の変わり目。年は春に変わり、人は一つ年を取る（§33 の 3）。
-      if (yearStart(this.clock.day)) Residents.ageUp(this);
-      const s = seasonOf(this.clock.day);
+      if (yearStart(this.cal, this.clock.day)) Residents.ageUp(this);
+      const s = seasonOf(this.cal, this.clock.day);
       const name = ['春', '夏', '秋', '冬'][s];
       const msg = ['土が緩む。', '夜が短い。', '刈り入れの時だ。', '畑は凍り、夜が長くなる。'][s];
-      this.addLog(`${yearStart(this.clock.day) ? `${eraText(eraOf(this.clock.day))}、` : ''}${name}が来た。${msg}`, 'info', true);
+      this.addLog(`${yearStart(this.cal, this.clock.day) ? `${eraText(eraOf(this.cal, this.clock.day))}、` : ''}${name}が来た。${msg}`, 'info', true);
       // 老いが来る人と、最期の季節（§33 の 18）。
       Residents.seasonTurn(this);
     }
@@ -788,7 +789,7 @@ export class Game {
   }
 
   rollWeather(): void {
-    const s = seasonOf(this.clock.day);
+    const s = seasonOf(this.cal, this.clock.day);
     const r = this.rng.next();
     let w: Weather;
     if (s === 3) w = r < 0.45 ? 'snow' : r < 0.8 ? 'cloudy' : 'clear';
@@ -804,7 +805,7 @@ export class Game {
 
   /** 天候と季節を、歩み・川に効かせる（設計書 §19）。 */
   applyWeather(): void {
-    const s = seasonOf(this.clock.day);
+    const s = seasonOf(this.cal, this.clock.day);
     this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
     const mode = s === 3 ? 'frozen' : s === 0 || this.weather === 'storm' ? 'flood' : 'normal';
     if (this.world.setRiverMode(mode)) {
@@ -863,7 +864,7 @@ export class Game {
    */
   passNight(): void {
     if (!this.night) {
-      this.clock.t = dayLen(this.clock.day);
+      this.clock.t = dayLen(this.cal, this.clock.day);
       this.onDusk();
     }
     this.clock.t = 0;

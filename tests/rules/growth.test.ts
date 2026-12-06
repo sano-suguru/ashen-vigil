@@ -20,7 +20,7 @@ function farTree(g: Game): number {
 
 /** 春の夜明けの直前まで（冬は木が育たないので、確かめを季節に振り回されないように）。 */
 function notWinter(g: Game): void {
-  while (seasonOf(g.clock.day) === 3 || seasonOf(g.clock.day + 1) === 3) g.clock.day++;
+  while (seasonOf(g.cal, g.clock.day) === 3 || seasonOf(g.cal, g.clock.day + 1) === 3) g.clock.day++;
 }
 
 describe('木は切り株から生えて育つ', () => {
@@ -76,7 +76,7 @@ describe('木は切り株から生えて育つ', () => {
 
   test('冬は育たない', () => {
     const g = newGame();
-    while (seasonOf(g.clock.day) !== 3) g.clock.day++;
+    while (seasonOf(g.cal, g.clock.day) !== 3) g.clock.day++;
     const p = g.world.props[farTree(g)];
     p.amount = 0;
     p.grow = 0.5;

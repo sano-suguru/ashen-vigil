@@ -6,7 +6,7 @@ import { settlementAt, watchCount } from '../game/settlement';
 import { followers, followMax } from '../game/travel';
 import type { Game } from '../game/game';
 import type { Resident, LogEntry } from '../game/types';
-import { phaseName, eraOf, eraText, seasonName, seasonDays, dayOf, dayArc, type Clock } from '../game/time';
+import { phaseName, eraOf, eraText, seasonName, seasonDays, dayOf, dayArc, type Clock, type Calendar } from '../game/time';
 import { yearLabel, settlementAge } from '../game/calendar';
 import { tier, stageLine } from '../game/village';
 import { personLabel } from '../game/lines';
@@ -110,16 +110,16 @@ interface Typing {
 }
 
 /** 季節の日を並べた印（過ぎた日は塗り、今日は縁取り、最後の日だけ形を変える）。言葉は添えない（§33 の 28）。 */
-function seasonPips(day: number): HTMLElement {
+function seasonPips(cal: Calendar, day: number): HTMLElement {
   const box = el('span', 'pips');
-  const n = seasonDays(day), d = dayOf(day);
+  const n = seasonDays(cal, day), d = dayOf(cal, day);
   for (let i = 1; i <= n; i++) box.appendChild(el('span', `pip${i < d ? ' past' : i === d ? ' now' : ''}${i === n ? ' last' : ''}`));
   return box;
 }
 
 /** 日の弧：昼は日が、夜は月が、弧の上を左から右へ渡る。 */
-function dayArcEl(c: Clock): HTMLElement {
-  const a = dayArc(c);
+function dayArcEl(cal: Calendar, c: Clock): HTMLElement {
+  const a = dayArc(cal, c);
   const ang = Math.PI * (1 - a.at);
   const x = 13 + Math.cos(ang) * 10, y = 13 - Math.sin(ang) * 10;
   const box = el('span', `arc${a.night ? ' night' : ''}`);
@@ -370,15 +370,15 @@ export class UI {
     const s = place?.stock ?? { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 };
     const t = place ? tier(g, place) : null;
     const pop = !place || place.fallen ? 0 : g.rOf(place).length;
-    const arc = dayArc(c);
-    const key = [c.day, Math.floor(arc.at * 24), phaseName(c), g.weather, place?.id, place?.name, t?.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), Math.floor(s.herb), place?.arrows ?? 0, g.night, g.homeSid].join('|');
+    const arc = dayArc(g.cal, c);
+    const key = [c.day, Math.floor(arc.at * 24), phaseName(g.cal, c), g.weather, place?.id, place?.name, t?.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), Math.floor(s.herb), place?.arrows ?? 0, g.night, g.homeSid].join('|');
     if (key === this.hudKey) return;
     this.hudKey = key;
     this.top.innerHTML = '';
     const sep = () => el('div', 'sep');
     const when = el('div', 'grp');
     // 暦：年と季節、季節の日を印で（最後の印だけ形が違う。§33 の 28）、日の弧と時間帯の名前。数字の時刻は出さない。
-    when.append(el('span', 'day', `${eraText(eraOf(c.day))}　${seasonName(c.day)}`), seasonPips(c.day), el('span', 'vsep'), dayArcEl(c), el('span', 'time', phaseName(c)));
+    when.append(el('span', 'day', `${eraText(eraOf(g.cal, c.day))}　${seasonName(g.cal, c.day)}`), seasonPips(g.cal, c.day), el('span', 'vsep'), dayArcEl(g.cal, c), el('span', 'time', phaseName(g.cal, c)));
     const wx = el('div', 'grp');
     wx.append(icon(WEATHER_ICON[g.weather]), el('span', '', WEATHER_NAMES[g.weather]));
     const vil = el('div', 'grp');
@@ -971,7 +971,7 @@ export class UI {
     // 年ごとに見出し（紀年・年の名前・終わった年は出来事の名前。§27）。
     let era: number | null = null;
     for (const e of items) {
-      const y = eraOf(e.day);
+      const y = eraOf(g.cal, e.day);
       if (y !== era) { era = y; box.appendChild(el('div', 'nb-head small', yearLabel(g, y))); }
       const line = el('div', `chron-line ${e.kind}`);
       line.append(el('span', 'd small', `${e.day}日目`), el('span', '', e.text));
@@ -1392,7 +1392,7 @@ export class UI {
     for (; this.flowShown < f.dropped + f.lines.length; this.flowShown++) {
       const e = f.lines[this.flowShown - f.dropped];
       const l = el('div', `lapse-line${e.big ? ` big ${e.big}` : ''}`);
-      l.append(el('span', 'd', `${eraOf(e.day)}年${seasonName(e.day)}`), el('span', '', e.text));
+      l.append(el('span', 'd', `${eraOf(g.cal, e.day)}年${seasonName(g.cal, e.day)}`), el('span', '', e.text));
       this.lapseLines.appendChild(l);
       if (e.big && big !== 'death' && big !== 'fall') big = e.big;
     }

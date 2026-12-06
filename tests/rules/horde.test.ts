@@ -20,8 +20,8 @@ function dayWhere(ok: (day: number) => boolean, from = 21): number {
   throw new Error('見つからない');
 }
 /** 季節の終わりの日・季節の途中の日。 */
-const lastOf = (season: number, from = 21) => dayWhere((d) => seasonEnd(d) && seasonOf(d) === season, from);
-const midDay = (from = 21) => dayWhere((d) => !seasonEnd(d) && !seasonEnd(d + 1), from);
+const lastOf = (g: Game, season: number, from = 21) => dayWhere((d) => seasonEnd(g.cal, d) && seasonOf(g.cal, d) === season, from);
+const midDay = (g: Game, from = 21) => dayWhere((d) => !seasonEnd(g.cal, d) && !seasonEnd(g.cal, d + 1), from);
 
 /** 何度も引いて、大きさごとの回数と予算の平均を数える。 */
 function rolls(g: Game, s: Settlement, n = 400): { sizes: Record<string, number>; budget: number } {
@@ -39,10 +39,10 @@ describe('季節の終わりの大群（§33 の 13・14）', () => {
   test('季節の最後の夜は必ず大群で、ほかの夜には大群は来ない', () => {
     const g = newGame();
     const s = fencedOf(g);
-    g.clock.day = midDay();
+    g.clock.day = midDay(g);
     const plain = rolls(g, s);
     expect(plain.sizes.horde ?? 0).toBe(0);
-    g.clock.day = lastOf(1);
+    g.clock.day = lastOf(g, 1);
     const horde = rolls(g, s, 50);
     expect(horde.sizes.horde).toBe(50);
     expect(horde.budget).toBeGreaterThan(plain.budget * 1.3);
@@ -51,7 +51,7 @@ describe('季節の終わりの大群（§33 の 13・14）', () => {
   test('夜ごとの揺らぎは、静かな夜・ふつう・騒がしい夜だけ（前の「大きな群れ」はない）', () => {
     const g = newGame();
     const s = fencedOf(g);
-    g.clock.day = midDay(31);
+    g.clock.day = midDay(g, 31);
     const r = rolls(g, s);
     expect(Object.keys(r.sizes).sort()).toEqual(['normal', 'quiet', 'restless']);
   });
@@ -59,7 +59,7 @@ describe('季節の終わりの大群（§33 の 13・14）', () => {
   test('騒がしい夜は 15% まで、静かな夜は 2 割ほど（前の「大きな群れ」の半分ほど。§33 の 14）', () => {
     const g = newGame();
     const s = fencedOf(g);
-    g.clock.day = midDay(31);
+    g.clock.day = midDay(g, 31);
     s.lossDay = undefined;
     const r = rolls(g, s, 3000);
     expect((r.sizes.restless ?? 0) / 3000).toBeLessThan(0.18);
@@ -71,7 +71,7 @@ describe('季節の終わりの大群（§33 の 13・14）', () => {
     const g = newGame();
     const s = fencedOf(g);
     s.lossDay = undefined;
-    g.clock.day = lastOf(1, 31) - 1;
+    g.clock.day = lastOf(g, 1, 31) - 1;
     expect(rolls(g, s, 1000).sizes.restless ?? 0).toBe(0);
   });
 
@@ -79,9 +79,9 @@ describe('季節の終わりの大群（§33 の 13・14）', () => {
     const g = newGame();
     const s = fencedOf(g);
     s.foundedDay = -100;
-    g.clock.day = lastOf(1);
+    g.clock.day = lastOf(g, 1);
     const summer = Undead.hordeMul(g, s);
-    g.clock.day = lastOf(3);
+    g.clock.day = lastOf(g, 3);
     expect(Undead.hordeMul(g, s)).toBeGreaterThan(summer);
   });
 
@@ -89,7 +89,7 @@ describe('季節の終わりの大群（§33 の 13・14）', () => {
     const g = newGame();
     const s = fencedOf(g);
     s.foundedDay = -100;
-    g.clock.day = dayWhere(seasonEnd, 1);
+    g.clock.day = dayWhere((d) => seasonEnd(g.cal, d), 1);
     g.life.gentle = true;
     expect(Undead.hordeMul(g, s)).toBe(Undead.HORDE.first);
     g.life.gentle = false;
@@ -102,7 +102,7 @@ describe('季節の終わりの大群（§33 の 13・14）', () => {
     const g = newGame();
     const s = fencedOf(g);
     s.foundedDay = -100;
-    g.clock.day = lastOf(1);
+    g.clock.day = lastOf(g, 1);
     const full = Undead.hordeMul(g, s);
     s.lossDay = g.clock.day - 1;
     expect(Undead.hordeMul(g, s)).toBeLessThan(full);
@@ -113,7 +113,7 @@ describe('季節の終わりの大群（§33 の 13・14）', () => {
     const g = newGame();
     const s = fencedOf(g);
     // 夜襲は夜明けに決まるので、季節の終わりの日の翌日に。
-    g.clock.day = lastOf(1) + 1;
+    g.clock.day = lastOf(g, 1) + 1;
     resolveRaid(g, s, 400, 'horde');
     expect(g.chronicle.some((e) => e.text.includes('夏の終わりの晩、死者の群れが'))).toBe(true);
   });
@@ -122,21 +122,21 @@ describe('季節の終わりの大群（§33 の 13・14）', () => {
 describe('大群を世界の中から伝える（§33 の 29）', () => {
   test('前の日と当日は、住民が大群のことを話す', () => {
     const g = newGame();
-    const last = lastOf(1);
+    const last = lastOf(g, 1);
     g.clock.day = last - 1;
     expect(Horde.hordeLines(g)).toEqual(Horde.HORDE_LINES.eve);
     g.clock.day = last;
     expect(Horde.hordeLines(g)).toEqual(Horde.HORDE_LINES.day);
-    g.clock.day = midDay();
+    g.clock.day = midDay(g);
     expect(Horde.hordeLines(g)).toEqual([]);
   });
 
   test('大群の日の午後から、門の内側に篝火を足す（住民のいる集落の門ごとに）', () => {
     const g = newGame();
-    g.clock.day = lastOf(1);
+    g.clock.day = lastOf(g, 1);
     g.clock.t = 10;
     expect(Horde.hordeEvening(g)).toBe(false);
-    g.clock.t = dayLen(g.clock.day) - Horde.HORDE_WARN + 1;
+    g.clock.t = dayLen(g.cal, g.clock.day) - Horde.HORDE_WARN + 1;
     expect(Horde.hordeEvening(g)).toBe(true);
     const gates = g.settlements.filter((s) => !s.fallen && g.rOf(s).length).reduce((n, s) => n + s.gates.length, 0);
     expect(Horde.hordeFires(g).length).toBe(gates);
@@ -147,16 +147,16 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     const s = fencedOf(g);
     const [b] = addAdults(g, s, 1);
     b.job = 'bellringer';
-    const early = (day: number) => { g.clock.day = day; g.clock.t = dayLen(day) - 120; s.belledDay = undefined; Jobs.ringBells(g); return s.belledDay === day; };
-    expect(early(midDay())).toBe(false);
-    expect(early(lastOf(1))).toBe(true);
+    const early = (day: number) => { g.clock.day = day; g.clock.t = dayLen(g.cal, day) - 120; s.belledDay = undefined; Jobs.ringBells(g); return s.belledDay === day; };
+    expect(early(midDay(g))).toBe(false);
+    expect(early(lastOf(g, 1))).toBe(true);
   });
 
   test('初めての大群の前の日に、住民の助言で季節の終わりの晩を教える', () => {
     const g = newGame();
     g.tipsSeen = [];
     g.tipsPending = [];
-    g.clock.day = dayWhere((d) => seasonEnd(d + 1), 1);
+    g.clock.day = dayWhere((d) => seasonEnd(g.cal, d + 1), 1);
     g.clock.t = 30;
     Tips.update(g, 1);
     expect(g.tipsPending.includes('horde') || g.tipsSeen.includes('horde')).toBe(true);
@@ -172,14 +172,14 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     g.residentsChanged();
     const heads = (day: number) => {
       g.clock.day = day;
-      g.clock.t = dayLen(day) - Horde.HORDE_WARN + 20;
+      g.clock.t = dayLen(g.cal, day) - Horde.HORDE_WARN + 20;
       kid.task = null; kid.inside = null;
       Residents.update(g, 0.05);
       const kind = (kid.task as { kind: string } | null)?.kind;
       return kind === 'home' || kind === 'flee' || kid.inside != null;
     };
-    expect(heads(midDay())).toBe(false);
-    expect(heads(lastOf(1))).toBe(true);
+    expect(heads(midDay(g))).toBe(false);
+    expect(heads(lastOf(g, 1))).toBe(true);
   });
 
   test('大群の夜は、夕方の見張りの知らせを出さない（言葉と午後の様子で伝える）', () => {
@@ -188,7 +188,7 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     teleport(g, s.x, s.y + 40);
     const [w] = addAdults(g, s, 1);
     w.job = 'watchman';
-    g.clock.day = lastOf(1);
+    g.clock.day = lastOf(g, 1);
     const before = g.log.length;
     Undead.beginNight(g);
     expect(s.raid?.size).toBe('horde');
@@ -207,7 +207,7 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
       w.x = s.x + 10; w.y = s.y + 50;
       for (const o of g.rOf(s)) if (o !== w && o.job === 'watchman') o.job = 'farmer';
       g.weather = 'clear';
-      g.clock.day = midDay();
+      g.clock.day = midDay(g);
       for (let k = 0; k < i; k++) g.rng.next();
       w.sayText = null;
       const before = g.log.length;
@@ -240,7 +240,7 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     site.x = s.x + 200;
     site.y = s.y;
     expect(blessed(g, s, 'bell')).toBe(true);
-    g.clock.day = lastOf(1);
+    g.clock.day = lastOf(g, 1);
     const before = g.log.length;
     Undead.beginNight(g);
     expect(g.log.slice(before).some((e) => e.text.includes('鐘が、ひとりでに'))).toBe(false);
@@ -248,10 +248,10 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
 
   test('大群の夜が明けた朝は「群れの夜を越えた」と出る（自分の集落が落ちていても）', () => {
     const g = newGame();
-    g.clock.day = lastOf(1) + 1;
+    g.clock.day = lastOf(g, 1) + 1;
     g.home.raid = null;
     expect(Undead.endNight(g)).toContain('群れの夜を越えた。');
-    g.clock.day = midDay() + 1;
+    g.clock.day = midDay(g) + 1;
     expect(Undead.endNight(g)).toContain('昨夜は');
   });
 
@@ -264,15 +264,15 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     g.residentsChanged();
     const out = (day: number) => {
       g.clock.day = day;
-      g.clock.t = dayLen(day) - 90;
+      g.clock.t = dayLen(g.cal, day) - 90;
       const home = g.buildings.find((b) => b.id === w.homeId)!;
       w.task = null; w.inside = home.id; w.hp = 100;
       Residents.update(g, 0.05);
       // 持ち場の務め（watchman）は昼の仕事を取らずに家を出る。昼の暮らしなら昼の仕事（歩き回るなど）を取る。
       return w.inside == null && w.task == null;
     };
-    expect(out(midDay())).toBe(false);
-    expect(out(lastOf(1))).toBe(true);
+    expect(out(midDay(g))).toBe(false);
+    expect(out(lastOf(g, 1))).toBe(true);
   });
 
   test('大群の日は、大人も早めに籠もる（ふつうの日の同じ時刻はまだ昼の暮らし）', () => {
@@ -285,20 +285,20 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     g.residentsChanged();
     const evening = (r: typeof w, day: number, before: number) => {
       g.clock.day = day;
-      g.clock.t = dayLen(day) - before;
+      g.clock.t = dayLen(g.cal, day) - before;
       r.task = null; r.inside = null;
       Residents.update(g, 0.05);
       const kind = (r.task as { kind: string } | null)?.kind;
       return kind === 'home' || kind === 'flee' || kind === 'post' || r.inside != null;
     };
-    expect(evening(a, midDay(), 60)).toBe(false);
-    expect(evening(a, lastOf(1), 60)).toBe(true);
+    expect(evening(a, midDay(g), 60)).toBe(false);
+    expect(evening(a, lastOf(g, 1), 60)).toBe(true);
   });
 
   test('一人ずつ戦った大群の夜も、年代記に残る', () => {
     const g = newGame();
     const s = g.home;
-    g.clock.day = lastOf(1) + 1;
+    g.clock.day = lastOf(g, 1) + 1;
     s.raid = { budget: 10, spawned: 10, size: 'horde' };
     Undead.endNight(g);
     expect(g.chronicle.some((e) => e.text.includes(`夏の終わりの晩、死者の群れが${s.name}に押し寄せた`))).toBe(true);
@@ -309,9 +309,9 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     const s = fencedOf(g);
     const [b] = addAdults(g, s, 1);
     b.job = 'bellringer';
-    const day = lastOf(1);
+    const day = lastOf(g, 1);
     g.clock.day = day;
-    g.clock.t = dayLen(day) - Horde.HORDE_WARN + 5;
+    g.clock.t = dayLen(g.cal, day) - Horde.HORDE_WARN + 5;
     Jobs.ringBells(g);
     expect(s.duskBellDay).toBe(day);
     g.clock.day = day + 1;

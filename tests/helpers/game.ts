@@ -95,13 +95,13 @@ export function toDawn(g: Game, opts: Omit<RunOpts, 'until'> = {}): void {
  */
 export function jumpToDusk(g: Game, opts: Omit<RunOpts, 'until'> = {}): void {
   if (g.night) jumpToDawn(g, opts);
-  g.clock.t = Math.max(g.clock.t, dayLen(g.clock.day) - 0.2);
+  g.clock.t = Math.max(g.clock.t, dayLen(g.cal, g.clock.day) - 0.2);
   run(g, 5, { ...opts, until: () => g.night });
 }
 
 export function jumpToDawn(g: Game, opts: Omit<RunOpts, 'until'> = {}): void {
   const d = g.clock.day;
-  g.clock.t = Math.max(g.clock.t, dayLen(d) + nightLen(d) - 0.2);
+  g.clock.t = Math.max(g.clock.t, dayLen(g.cal, d) + nightLen(g.cal, d) - 0.2);
   run(g, 5, { ...opts, until: () => g.clock.day > d });
 }
 
