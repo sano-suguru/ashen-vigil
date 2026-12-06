@@ -1436,7 +1436,8 @@ export class Renderer {
     if (weight <= BURST_MAX) for (const b of rise) { this.builtAt.set(b.id, time); this.burst(b, lapse, false); }
     // 崩れは本当に起きたこと（早送りの出入りでは覚え直すので数えない）。集落が落ちて一度に崩れた時も、いくつかから上げる。
     for (const b of fall.slice(0, BURST_MAX)) this.burst(b, lapse, true);
-    for (const b of fall) this.fallAt.set(b.id, time);
+    // 崩れ落ちる動きも、土煙と同じ数まで（集落が落ちて一度に崩れた時に、途中の絵を焼くのが重ならないように）。
+    for (const b of fall.slice(0, BURST_MAX)) this.fallAt.set(b.id, time);
     for (const [id, t] of this.fallAt) if (time - t > FALL_SEC) this.fallAt.delete(id);
     for (const [id, code] of seen) if (Math.floor(code / 4) !== stamp) seen.delete(id);
     this.buildsReady = true;
@@ -1446,7 +1447,8 @@ export class Renderer {
   /** 建物の姿（崩れ落ちている途中なら、傷みを 1 を超える値にして、瓦礫の高さへ沈んでいく姿にする。stack.ts）。 */
   private lookOf(g: Game, b: Building): ReturnType<typeof buildingLook> {
     const lk = buildingLook(g, b);
-    const t = b.broken ? this.fallAt.get(b.id) : undefined;
+    // これまでの早送りでは建物は崩れない（落ちた集落の昔の写しは、壊れた姿のまま）。
+    const t = b.broken && !this.scenery ? this.fallAt.get(b.id) : undefined;
     if (t == null) return lk;
     const k = (this.now - t) / FALL_SEC;
     if (k >= 1) return lk;
@@ -1467,8 +1469,8 @@ export class Renderer {
       const ex = side < 2 ? along : (side === 2 ? 0.5 : -0.5) * (1 - inward);
       const ey = side < 2 ? (side === 0 ? 0.5 : -0.5) * (1 - inward) : along;
       const lx = ex * b.w, ly = ey * b.d;
-      // 外向き（建物の真ん中から根元へ）に、少し揺らした向き。
-      const out = Math.atan2(ly, lx) + (Math.random() - 0.5) * 1.2, ox = Math.cos(out), oy = Math.sin(out);
+      // その辺の外向きに、少し揺らした向き（細長い柵でも、柵に沿わずに外へ広がる）。
+      const out = [Math.PI / 2, -Math.PI / 2, 0, Math.PI][side] + (Math.random() - 0.5) * 1.2, ox = Math.cos(out), oy = Math.sin(out);
       const sp = (10 + Math.random() * 16) * big;
       this.motes.push({
         x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly, z: 1 + Math.random() * 4,

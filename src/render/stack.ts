@@ -29,6 +29,9 @@ const baked = new Map<string, Baked>();
 // 見えている物に加えて、隣の向き（カメラを回した時に通る 4 つ）も先に焼いて持つので、多めに。
 // ただし大きな建物の絵は 1 枚で数百 KB になるので、増やしすぎない（見えている物 300 種 × 5 向きほど）。
 const MAX_BAKED = 1600;
+/** 崩れ落ちる途中の絵は一秒ほどしか使わないので、別の小さな置き場に持つ（長く使う絵を押し出さないように）。 */
+const fallBaked = new Map<string, Baked>(), fallShadows = new Map<string, Shadow>();
+const MAX_FALL = 48;
 /** 先に焼く物の待ち行列（鍵 → 焼き方）。 */
 const pending = new Map<string, () => void>();
 const MAX_PENDING = 600;
@@ -66,16 +69,17 @@ export function getBaked(name: ModelName, variant: number, angle: number, ruin =
   const rq = ruinCode(ruin);
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
   const key = bakedKey(name, variant, ai, ruin, cut, scale);
-  let b = baked.get(key);
+  const store = rq > 4 ? fallBaked : baked, max = rq > 4 ? MAX_FALL : MAX_BAKED;
+  let b = store.get(key);
   if (b) {
-    baked.delete(key);
-    baked.set(key, b);
+    store.delete(key);
+    store.set(key, b);
     return b;
   }
   b = bake(model(name, variant, snow), (ai / ANGLE_STEPS) * Math.PI * 2, ruinOfCode(rq), cq / 8, scale);
   bakeCount++;
-  baked.set(key, b);
-  if (baked.size > MAX_BAKED) baked.delete(baked.keys().next().value!);
+  store.set(key, b);
+  if (store.size > max) store.delete(store.keys().next().value!);
   return b;
 }
 
@@ -100,6 +104,7 @@ function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cu
  * 実際に焼くのは bakeIdle で、時間の余った時に少しずつ。
  */
 export function prefetchBaked(name: ModelName, variant: number, angle: number, ruin = 0, cut = 1, scale = 1): void {
+  if (ruinCode(ruin) > 4) return; // 崩れ落ちる途中の絵は、先に焼いて持たない
   const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale);
   if (baked.has(key) || pending.has(key) || pending.size >= MAX_PENDING) return;
   const snowy = snow;
@@ -399,17 +404,18 @@ const S_NONE = 0, S_CORE = 1, S_NEAR = 2, S_FAR = 3;
 export function getShadow(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): Shadow {
   const ai = angleIndex(angle);
   const key = shadowKey(name, variant, ai, ruin, cut, scale, sunIdx, ux, uy);
-  let sh = shadows.get(key);
+  const rq = ruinCode(ruin);
+  const store = rq > 4 ? fallShadows : shadows, max = rq > 4 ? MAX_FALL : MAX_SHADOWS;
+  let sh = store.get(key);
   if (sh) {
-    shadows.delete(key);
-    shadows.set(key, sh);
+    store.delete(key);
+    store.set(key, sh);
     return sh;
   }
-  const rq = ruinCode(ruin);
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
   sh = buildShadow(model(name, variant, false), (ai / ANGLE_STEPS) * Math.PI * 2, ruinOfCode(rq), cq / 8, scale, ux, uy);
-  shadows.set(key, sh);
-  if (shadows.size > MAX_SHADOWS) shadows.delete(shadows.keys().next().value!);
+  store.set(key, sh);
+  if (store.size > max) store.delete(store.keys().next().value!);
   return sh;
 }
 
@@ -420,6 +426,7 @@ function shadowKey(name: ModelName, variant: number, ai: number, ruin: number, c
 
 /** 影の絵を先に作っておく物として覚える（prefetchBaked と同じく、時間の余った時に bakeIdle で作る）。 */
 export function prefetchShadow(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): void {
+  if (ruinCode(ruin) > 4) return;
   const key = shadowKey(name, variant, angleIndex(angle), ruin, cut, scale, sunIdx, ux, uy);
   if (shadows.has(key) || pending.has(key) || pending.size >= MAX_PENDING_SHADOWS) return;
   pending.set(key, () => {
@@ -752,18 +759,22 @@ const RUBBLE_H = 0.28;
 /** そのボクセルが、傷み・建設の進み具合を踏まえて残っているか（焼く時と、影を作る時で同じ物を使う）。 */
 function presence(m: VoxelModel, ruin: number, topZ: number, keepH: number): (x: number, y: number, z: number) => number {
   const rubble = ruin >= 0.95 && ruin <= 1, falling = ruin > 1;
+  // 崩れ落ちる途中は、建物を丸ごと下へずらす（屋根ごと沈んでいく。上を切り落とすと、屋根が一度に消えて見えた）。
+  const drop = falling ? m.h - keepH : 0;
   return (x, y, z) => {
-    if (z >= topZ || z >= keepH) return 0;
-    const v = m.vox[m.idx(x, y, z)];
+    if (z >= keepH) return 0;
+    const zs = z + drop; // 元の模型の層
+    if (zs >= topZ) return 0;
+    const v = m.vox[m.idx(x, y, zs)];
     if (!v) return 0;
     if (ruin > 0) {
-      const hz = z / m.h;
+      const hz = zs / m.h;
       if (rubble) {
         if (hash3(x, y, z * 7 + 3) < 0.3) return 0;
       } else if (falling) {
-        // 崩れ落ちる途中：傷みの段の崩れに加えて、沈んだ上の縁ほど欠ける（瓦礫になりかけ）。
-        const n = noise3(x / 6, y / 6, z / 5, 11), edge = keepH > 0 ? z / keepH : 0;
-        if (n < 0.75 * (0.15 + 0.75 * hz * hz) - 0.05 || hash3(x, y, z * 7 + 3) < 0.3 * (ruin - 1) * edge) return 0;
+        // 傷みの段の崩れに加えて、沈むほど欠ける（瓦礫になりかけ）。
+        const n = noise3(x / 6, y / 6, zs / 5, 11);
+        if (n < 0.75 * (0.15 + 0.75 * hz * hz) - 0.05 || hash3(x, y, zs * 7 + 3) < 0.35 * (ruin - 1)) return 0;
       } else {
         // 崩れは塊で起きる。上ほど崩れやすい。
         const n = noise3(x / 6, y / 6, z / 5, 11);

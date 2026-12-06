@@ -158,16 +158,20 @@ describe('昔の集落の姿（これまでの早送り）', () => {
   test('聖堂の灯と祈りの帯、鍛冶場の段、壁の継ぎはぎは、増えた日を覚えて、その年までの分だけ描く', () => {
     const g = newGame();
     const s = g.home;
+    s.tally.cleansed = 0; // 灯が上限に届いていない所から
     const lamps0 = Keepsakes.lampCount(s), ribbons0 = Keepsakes.ribbonLevel(s);
     g.clock.day = 2 * YEAR;
     tally(s, 'cleansed');
     Keepsakes.lampLit(g, s);
     s.duskBellDay = g.clock.day - 1;
-    const need = [1, 3, 6].find((n) => n > s.bellNights)!;
-    s.bellNights = need - 1;
+    // 帯が一段増えるところまで、鐘で越えた夜を進める。
+    const before = Keepsakes.ribbonLevel(s);
+    while (Keepsakes.ribbonLevel(s) === before && before < 3) { s.duskBellDay = g.clock.day - 1; Keepsakes.bellNight(g, s); }
+    s.bellNights--;
+    s.ribbonDays?.pop();
     Keepsakes.bellNight(g, s);
-    expect(Keepsakes.lampCount(s)).toBe(Math.min(4, lamps0 + 1));
-    expect(Keepsakes.lampCount(s, 2 * YEAR - 1)).toBe(Math.min(4, lamps0 + 1) - 1);
+    expect(Keepsakes.lampCount(s)).toBe(lamps0 + 1);
+    expect(Keepsakes.lampCount(s, 2 * YEAR - 1)).toBe(lamps0);
     expect(Keepsakes.ribbonLevel(s, 2 * YEAR - 1)).toBe(Keepsakes.ribbonLevel(s) - 1);
     expect(Keepsakes.chapelLook(s, 2 * YEAR)).toBe(Keepsakes.chapelLook(s));
     expect(ribbons0).toBeLessThanOrEqual(Keepsakes.ribbonLevel(s));
