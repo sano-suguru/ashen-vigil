@@ -81,7 +81,9 @@ export type SfxName =
   | 'bell_toll'
   | 'wings'
   | 'howl'
-  | 'heartbeat';
+  | 'heartbeat'
+  | 'collapse_wood'
+  | 'collapse_stone';
 
 export interface PlayOpts {
   volume?: number;
@@ -1039,6 +1041,35 @@ export class AudioEngine {
         const splinters = door ? 6 : 3;
         for (let i = 0; i < splinters; i++) {
           this.noise(v, { start: 0.02 + rand(0, door ? 0.25 : 0.15), dur: 0.025, type: 'bandpass', f0: rand(1500, 3500), q: 6, gain: rand(0.15, 0.4), attack: 0.001 });
+        }
+        break;
+      }
+      case 'collapse_wood':
+      case 'collapse_stone': {
+        // 建物が崩れ落ちる：低い地鳴りに、木なら梁が裂けて板がばらばら落ちる音、石なら石が転がり落ちる音を重ねる（絵の崩れと同じ一秒足らず）。
+        const stone = name === 'collapse_stone';
+        const v = this.voice(bus, o, rv(0.3), lp);
+        this.tone(v, { type: 'sine', f0: (stone ? 52 : 64) * r, f1: stone ? 24 : 30, dur: stone ? 1.0 : 0.9, gain: 0.75, attack: 0.02 });
+        this.noise(v, { dur: stone ? 1.0 : 0.9, type: 'lowpass', f0: stone ? 320 : 420, f1: stone ? 90 : 120, q: 0.8, gain: 0.65, attack: 0.03, brown: true });
+        if (!stone) {
+          for (let i = 0; i < 3; i++) {
+            const s = rand(0, 0.25);
+            this.noise(v, { start: s, dur: 0.06, type: 'bandpass', f0: rand(900, 1600) * r, f1: 500, q: 4, gain: rand(0.35, 0.55), attack: 0.001 });
+            this.tone(v, { start: s, type: 'triangle', f0: rand(180, 260) * r, f1: 90, dur: 0.12, gain: 0.3, attack: 0.002 });
+          }
+        }
+        const bits = stone ? 14 : 10;
+        for (let i = 0; i < bits; i++) {
+          // 後ろほど間遠に、小さく（崩れの勢いが落ちていく）。
+          const s = 0.08 + Math.pow(rand(0, 1), 0.8) * 0.8, fade = 1 - s * 0.7;
+          if (stone) {
+            this.noise(v, { start: s, dur: 0.03, type: 'bandpass', f0: rand(1500, 3200), q: 5, gain: rand(0.12, 0.35) * fade, attack: 0.001 });
+            const f = rand(250, 500) * r;
+            this.tone(v, { start: s, type: 'sine', f0: f, f1: f * 0.7, dur: 0.05, gain: 0.16 * fade, attack: 0.001 });
+          } else {
+            this.noise(v, { start: s, dur: 0.04, type: 'bandpass', f0: rand(600, 1400), q: 3, gain: rand(0.12, 0.3) * fade, attack: 0.001 });
+            this.tone(v, { start: s, type: 'sine', f0: rand(120, 200) * r, f1: 80, dur: 0.06, gain: 0.2 * fade, attack: 0.002 });
+          }
         }
         break;
       }

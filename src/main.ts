@@ -672,8 +672,9 @@ function frame(dt: number): void {
   // 音。
   const panOf = (x: number, y: number) => clamp((renderer.cam.toScreen(x, y).x - renderer.cam.w / 2) / (renderer.cam.w / 2), -1, 1);
   for (const s of game.sfx) {
-    if (s.x == null || s.y == null) { audio.play(s.name, { volume: s.volume }); continue; }
-    audio.play(s.name, { volume: s.volume, pan: panOf(s.x, s.y), distance: dist(s.x, s.y, k.x, k.y) });
+    const opts = s.x == null || s.y == null ? { volume: s.volume } : { volume: s.volume, pan: panOf(s.x, s.y), distance: dist(s.x, s.y, k.x, k.y) };
+    if (s.delay) setTimeout(() => audio.play(s.name, opts), s.delay * 1000);
+    else audio.play(s.name, opts);
   }
   const night = darkness(game.cal, game.clock);
   game.sfx.length = 0;

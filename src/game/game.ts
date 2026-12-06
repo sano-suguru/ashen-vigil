@@ -77,6 +77,8 @@ export interface SfxEvent {
   x: number | null;
   y: number | null;
   volume?: number;
+  /** 鳴らすまでの秒（いくつも一度に崩れた時に、ずらして鳴らす）。 */
+  delay?: number;
 }
 
 /** 新しい世界の始め方（設計書 §26）。 */
@@ -684,11 +686,11 @@ export class Game {
     if (r.record.length > 60) r.record.splice(1, 1);
   }
 
-  play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number): void {
+  play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number, delay?: number): void {
     if ((this.resting || this.flowing) && name !== 'bell_dusk') return;
     if (this.flowing) return;
     if (x != null && y != null && dist(x, y, this.body.x, this.body.y) > 900) return;
-    this.sfx.push({ name, x, y, volume });
+    this.sfx.push({ name, x, y, volume, delay });
   }
 
   addFx(f: Omit<Fx, 't'>): void {
