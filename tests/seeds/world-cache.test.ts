@@ -5,6 +5,7 @@ import { expect, test, vi } from 'vitest';
 import * as WorldMod from '../../src/world/world';
 import * as GameMod from '../../src/game/game';
 import { Game } from '../../src/game/game';
+import { dayLen, nightLen } from '../../src/game/time';
 
 const RealWorld = (WorldMod as unknown as { RealWorld: typeof WorldMod.World }).RealWorld;
 
@@ -43,14 +44,25 @@ test('写しの世界で始めたゲームは、作り直した世界で始め�
 const RealGame = (GameMod as unknown as { RealGame: typeof Game }).RealGame;
 
 test.each([[12345, {}], [3, { birth: 'hunter' as const, first: false }]])('種 %i %o：写しのゲームは、作り直したゲームと同じ状態で始まり、進めても同じになる', (seed, opts) => {
-  new Game(seed, undefined, opts); // 作り置きを作る
+  new Game(seed, undefined, opts); // 二度作ると、作り置きができる
+  new Game(seed, undefined, opts);
   const copy = new Game(seed, undefined, opts);
   const fresh = new RealGame(seed, undefined, opts);
   expect(Object.getPrototypeOf(copy)).toBe(Object.getPrototypeOf(fresh));
   expect(JSON.stringify(copy.save())).toBe(JSON.stringify(fresh.save()));
-  // しばらく進めても、同じ（住民の動き・偶然の引き方まで、写しが元と同じに振る舞う）。
-  for (let i = 0; i < 20 * 20; i++) { copy.update(1 / 20, null); fresh.update(1 / 20, null); }
-  expect(JSON.stringify(copy.save())).toBe(JSON.stringify(fresh.save()));
+  // 進めても、同じ（住民の動き・偶然の引き方まで、写しが元と同じに振る舞う）。写しは、モジュールが物ごとに覚える
+  // 作り置き（WeakMap）を持たずに始まるので、それが答えを変えないことも見る。朝・夕暮れ（onDusk）・夜・夜明け（onDawn）を通す。
+  const both = (sec: number) => { for (let t = 0; t < sec; t += 1 / 20) { copy.update(1 / 20, null); fresh.update(1 / 20, null); } };
+  both(20);
+  expect(JSON.stringify(copy.save()), '朝').toBe(JSON.stringify(fresh.save()));
+  const d = fresh.clock.day;
+  for (const g of [copy, fresh]) g.clock.t = dayLen(g.cal, d) - 5;
+  both(40);
+  expect(JSON.stringify(copy.save()), '夕暮れから夜').toBe(JSON.stringify(fresh.save()));
+  for (const g of [copy, fresh]) g.clock.t = dayLen(g.cal, d) + nightLen(g.cal, d) - 5;
+  both(20);
+  expect(fresh.clock.day).toBe(d + 1);
+  expect(JSON.stringify(copy.save()), '夜明け').toBe(JSON.stringify(fresh.save()));
 });
 
 test('ゲームの写しを書き換えても、作り置きと次の写しには響かない', () => {
@@ -66,6 +78,7 @@ test('ゲームの写しを書き換えても、作り置きと次の写しに�
 
 test('localStorage に前の世界からの記録がある時は、写さずに作り直す（記録を受け取る）', () => {
   new Game(12345);
+  new Game(12345);
   // 作り直したかは、ゲームの始まりを置く手間（setupNew）が呼ばれたかで見る。
   const setup = vi.spyOn(RealGame.prototype as unknown as { setupNew(): void }, 'setupNew');
   try {
@@ -74,6 +87,21 @@ test('localStorage に前の世界からの記録がある時は、写さずに�
     localStorage.setItem('x-test', '1');
     new Game(12345);
     expect(setup, '記録がある時は作り直す').toHaveBeenCalledTimes(1);
+  } finally {
+    setup.mockRestore();
+  }
+});
+
+test('作る間に localStorage へ書いたゲームは、作り置きにしない（写しでは書かれないため）', () => {
+  const proto = RealGame.prototype as unknown as { setupNew(opts: object): void };
+  const orig = proto.setupNew;
+  const setup = vi.spyOn(proto, 'setupNew').mockImplementation(function (this: unknown, opts: object) {
+    localStorage.setItem('x-written', '1');
+    return orig.call(this, opts);
+  });
+  try {
+    for (let i = 0; i < 3; i++) { localStorage.clear(); new Game(4242); }
+    expect(setup, '毎回作り直す').toHaveBeenCalledTimes(3);
   } finally {
     setup.mockRestore();
   }

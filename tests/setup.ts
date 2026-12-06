@@ -49,17 +49,21 @@ vi.mock('../src/game/game', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../src/game/game')>();
   const { deepClone } = await import('./world-cache');
   const Real = mod.Game;
-  const made = new Map<string, InstanceType<typeof Real> | null>();
+  // 鍵ごとに：一度目は作るだけ（'seen'）、二度目に作った物の写しを作り置く。一度しか作らない種で写す手間をかけない。
+  // null は作り置きにしない鍵（作る間に localStorage へ書いた）。
+  const made = new Map<string, InstanceType<typeof Real> | 'seen' | null>();
   class Game extends Real {
     // @ts-expect-error super を呼ばずに写しを返す（World の作り置きと同じ）
     constructor(seed: number, save?: import('../src/game/game').SaveData, opts: import('../src/game/game').GameOpts = {}, world?: import('../src/world/world').World) {
       if (save || world || store.size) return new Real(seed, save, opts, world);
       const key = `${seed}:${JSON.stringify(opts)}`;
       const g = made.get(key);
-      if (g) return deepClone(g);
+      if (g && g !== 'seen') return deepClone(g);
       const fresh = new Real(seed, undefined, opts);
       // 作る間に localStorage へ書いたなら、写しではそれが起きないので、作り置きにしない。
-      made.set(key, store.size || g === null ? null : deepClone(fresh));
+      if (store.size) made.set(key, null);
+      else if (g === undefined) made.set(key, 'seen');
+      else if (g === 'seen') made.set(key, deepClone(fresh));
       return fresh;
     }
   }
