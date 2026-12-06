@@ -25,6 +25,7 @@ import { darkness, seasonOf } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
 import { Post } from './post';
+import { FrameProf, profMode } from './prof';
 import { BODY } from '../game/body';
 import * as Hero from '../game/hero';
 import { postOf } from '../game/residents';
@@ -241,6 +242,10 @@ export class Renderer {
   private fpsN = 0;
   private fpsText = '';
   private frameMs = 0;
+  /** 開発時だけの、1 コマの内訳（?prof。prof.ts）。 */
+  private prof: FrameProf | null = null;
+  /** 内訳の区切り（?prof の時だけ数える）。 */
+  private pm = (_name: string): void => {};
 
   /** overlay は画面に置かれた canvas。場面と仕上げの canvas は、その手前（下）に差し込む。 */
   constructor(overlay: HTMLCanvasElement) {
@@ -268,6 +273,16 @@ export class Renderer {
     }
     this.setFx(this.fx);
     this.resize();
+    const pmode = profMode();
+    if (pmode !== 'off') {
+      // 待つ時は、毎コマ描く 2D の絵を 1 画素ずつ読み返して、描き終えるのを待つ。
+      const prof = new FrameProf(pmode, () => {
+        for (const c of [this.sctx, this.nctx, this.lctx, this.ectx, this.octx, this.shadowCtx]) c?.getImageData(0, 0, 1, 1);
+        this.post?.sync();
+      });
+      this.prof = prof;
+      this.pm = (name) => prof.mark(name);
+    }
   }
 
   /** 画面の効果の段階を変える。 */
@@ -340,6 +355,8 @@ export class Renderer {
     beginFrame(); // 積み重ねの絵を新しく焼くのは、1 コマにいくつまで
     // 冬は、どの物にも雪を積もらせて焼く（§33 の 32）。
     setSnow(seasonOf(g.cal, g.clock.day) === 3);
+    this.prof?.begin();
+    const pm = this.pm;
     const t0 = performance.now();
     this.game = g;
     nextLightFrame(g);
@@ -381,6 +398,7 @@ export class Renderer {
       this.nctx.setTransform(0.5, 0, 0, 0.5, 0, 0); // 場面の座標で描く
     }
     const view = cam.viewRect(120);
+    pm('下ごしらえ');
     this.ground?.draw(ctx, cam.matrix(), view);
 
     // 季節の色合い。
@@ -393,24 +411,35 @@ export class Renderer {
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     }
 
+    pm('地面');
     this.drawGroundMarks(g, ex);
+    pm('地面の印');
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
     list.sort((a, b) => a.key - b.key);
+    pm('集める・並べる');
     this.drawSunShadows(g, list, dk);
+    pm('日の影');
     this.beginXray();
     for (const d of list) d.draw();
+    pm('物・人物');
     this.drawFx(g, ex.time);
     this.normalsOn = false;
+    pm('効果');
 
     // 天候と灯り。
     if (post) {
       this.ectx.clearRect(0, 0, this.emisCv.width, this.emisCv.height);
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt);
+      pm('粒・煙');
       this.emitFx(g, ex.time);
+      pm('効果');
       this.drawWeather(g, dt);
+      pm('天候');
       this.drawGlows(g, ex.time);
+      pm('光る物');
       this.buildLightMap(g, ex.time, dk);
+      pm('灯りの地図');
       const taint = g.world.sites.filter((st) => altarUp(g, st)).map((st) => {
         const c = cam.toScreen(st.x, st.y);
         return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom };
@@ -431,16 +460,19 @@ export class Renderer {
         sun: this.frameSun.screen, sunK: this.frameSun.k * SUN_TUNE.face,
         grade: 1 - dk, gradeWarm: season === 3 ? 0 : 1,
         veil: veil?.rgb ?? [0, 0, 0], veilA: veil?.a ?? 0,
-      });
+      }, this.prof ? pm : undefined);
     } else {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt, true);
+      pm('粒・煙');
       this.drawWeather(g, dt);
+      pm('天候');
       this.drawDarkness(g, ex.time);
       if (g.lightning > 0) {
         ctx.fillStyle = `rgba(220,225,240,${g.lightning * 0.35})`;
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       }
       this.drawVignette();
+      pm('闇（効果：切）');
     }
 
     // 画面の上の文字。
@@ -450,6 +482,7 @@ export class Renderer {
     o.clearRect(0, 0, this.overlay.width, this.overlay.height);
     o.imageSmoothingEnabled = false;
     this.endXray(o);
+    pm('物の裏の人物');
     for (const d of this.deferred) d();
     this.drawTextFx(g);
     this.drawBubbles(g, ex);
@@ -457,9 +490,13 @@ export class Renderer {
     this.drawPrompt(ex);
     this.drawTracker(g, ex);
     this.drawFps(performance.now() - t0, realDt);
+    this.drawProf();
     this.ctx = this.sctx;
+    pm('文字の層');
     // カメラが止まっている間に、回した時に要る向きの絵を少しずつ焼く（1 コマに 3ms まで）。
     if (this.camStill) bakeIdle(3);
+    pm('先に焼く絵');
+    this.prof?.end();
 
     cam.x -= sx / cam.zoom;
     cam.y -= sy / cam.zoom;
@@ -919,6 +956,43 @@ export class Renderer {
     ctx.fillText(this.fpsText, x + u, y + u);
     ctx.fillStyle = '#e0c070';
     ctx.fillText(this.fpsText, x, y);
+  }
+
+  /** ?prof の見出し（大きさと効果の段階）。 */
+  private profHead(): string {
+    const p = this.prof!;
+    return `内訳 ${p.mode === 'sync' ? '（区切りごとに待つ）' : '（待たない）'}　${this.canvas.width}×${this.canvas.height}　効果：${this.usingPost ? (this.fx === 'low' ? '低' : '高') : '切'}`;
+  }
+
+  /** 書き写せる形の内訳（開発時の window.__av.prof()）。 */
+  profText(): string {
+    return this.prof ? this.prof.text(this.profHead()) : '?prof を付けて開くと測る';
+  }
+
+  /** 左上に、1 コマの内訳を重い順に出す（?prof の時だけ）。 */
+  private drawProf(): void {
+    const p = this.prof;
+    if (!p) return;
+    const ctx = this.octx, u = this.dpr;
+    const lines = p.text(this.profHead()).split('\n');
+    // 上の帯（暦と蓄え）の下に出す。
+    const lh = 14 * u, w = 340 * u, top = 40 * u;
+    ctx.font = `${11 * u}px monospace`;
+    ctx.textAlign = 'left';
+    ctx.textBaseline = 'top';
+    ctx.fillStyle = 'rgba(5,4,5,0.78)';
+    ctx.fillRect(4 * u, top, w, (lines.length + 0.6) * lh);
+    const max = p.rows[0]?.[1] ?? 1;
+    lines.forEach((l, i) => {
+      const y = top + 4 * u + i * lh;
+      const row = i >= 2 ? p.rows[i - 2] : null;
+      if (row) {
+        ctx.fillStyle = 'rgba(224,192,112,0.25)';
+        ctx.fillRect(8 * u, y, (w - 8 * u) * (row[1] / max), lh - 2 * u);
+      }
+      ctx.fillStyle = i < 2 ? '#e0c070' : '#e8e2d4';
+      ctx.fillText(l, 10 * u, y);
+    });
   }
 
   // ---- 地面に描くもの（影・持ち場の印など） ----

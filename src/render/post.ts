@@ -320,7 +320,7 @@ export class Post {
   }
 
   /** scene（場面）に light（灯りの地図）と emis（光る物）をかけて、この canvas に描く。 */
-  render(scene: HTMLCanvasElement, light: HTMLCanvasElement, emis: HTMLCanvasElement, nrm: HTMLCanvasElement, p: PostParams): void {
+  render(scene: HTMLCanvasElement, light: HTMLCanvasElement, emis: HTMLCanvasElement, nrm: HTMLCanvasElement, p: PostParams, mark?: (name: string) => void): void {
     const gl = this.gl, W = scene.width, H = scene.height;
     if (this.canvas.width !== W || this.canvas.height !== H) {
       this.canvas.width = W;
@@ -335,6 +335,7 @@ export class Post {
     this.upload(this.tex.emis, emis);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     this.upload(this.tex.nrm, nrm);
+    mark?.('仕上げ：絵を渡す');
     // にじみ：灯りをかけながら縮めた版から明るい所を取り出し、さらに縮めて広くぼかす。
     const q = this.lowQuality ? 8 : 4;
     const w4 = Math.ceil(W / q), h4 = Math.ceil(H / q);
@@ -374,5 +375,14 @@ export class Post {
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, time: p.time % 1000, fogK: p.fog,
       fogDay: p.fogDay, camOff: [p.camX, p.camY], res: [W, H], taint, veil: p.veil, veilA: p.veilA,
     });
+    mark?.('仕上げ：光と霧');
   }
+
+  /** ここまでの命令を GPU が終えるまで待つ（開発時の ?prof=sync だけ。1 画素を読み返す）。 */
+  sync(): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.px);
+  }
+  private px = new Uint8Array(4);
 }

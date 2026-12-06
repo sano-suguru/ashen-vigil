@@ -18,7 +18,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## コマンド
 
 ```bash
-npm run dev            # 開発サーバー。?seed=N で種、?birth=farmer で生まれを選べる。window.__av で状態に触れる
+npm run dev            # 開発サーバー。?seed=N で種、?birth=farmer で生まれを選べる。?prof で描画の内訳。window.__av で状態に触れる
 npm test               # 規則の確かめ（tests/rules）と通しの流れ（tests/flows）。作業の途中に何度でも
 npm test -- funeral    # ファイル名で絞る
 npm test -- -t 感染     # テストの名前で絞る
