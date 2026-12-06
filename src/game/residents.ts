@@ -1715,10 +1715,26 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     }
     return true;
   }
-  const post = postOf(g, home, r);
-  if (defend(g, r, dt, home, post, spearDmg(g, home, r))) return true;
-  standGuard(g, r, dt, home, post);
+  const base = postOf(g, home, r);
+  const post = guardPost(g, home, r, base);
+  if (defend(g, r, dt, home, post, spearDmg(g, home, r), false, base)) return true;
+  standGuard(g, r, dt, home, post, base);
   return true;
+}
+
+/**
+ * 夜の守り手の立つ所：警鐘も叫びもなく、外から叩かれている柵があれば、その内側（届く高い所が近ければその登り口）。
+ * なければ持ち場（base）。柵越しには打てないので、破られたらすぐ迎え撃てるよう寄っておく（§36）。
+ */
+function guardPost(g: Game, home: Settlement, r: Resident, base: { x: number; y: number }): { x: number; y: number } {
+  if (!g.watchStruck.has(home.id) || Watch.callOf(g, home, r.x, r.y, base)) return base;
+  // 持ち場のそばに敵がいる間は、遠くの叩かれている柵へは行かない（見張りは門を空けない。門が叩かれても、叩かれている柵には数えないため）。
+  const near = Watch.foeNear(g, base.x, base.y);
+  if (near && r.job === 'watchman') return base;
+  const c = Watch.struckOf(g, home, r, base, g.watchStruckSkip.get(r.id), near);
+  if (!c) return base;
+  g.watchStruckGoing.set(r.id, c);
+  return c.at;
 }
 
 /**
@@ -1726,12 +1742,13 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
  * 見張り台・石壁の上に登り切っていれば、そこから弓で射る（§36）。登り降りの間は戦わない。
  * 地面では、柵・石壁・閉じた門の向こうの敵には届かない。柵の外の敵のために門を開けさせはしない（打って出るのは騎士だけ。§31）。
  */
-function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }, dmg: number, crowd = false): boolean {
+function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }, dmg: number, crowd = false, base = post): boolean {
   if (Watch.aloft(g, r)) {
     const p = Watch.perchOf(g, r);
     return p ? shoot(g, r, dt, home, p, dmg) : false;
   }
-  const alarm = Watch.callOf(g, home, r.x, r.y, post);
+  // 叫びに応えるかは、もとの持ち場（base）のそばの敵で決める（叩かれている柵へ寄っていても）。
+  const alarm = Watch.callOf(g, home, r.x, r.y, base);
   const at = alarm ?? post;
   let foe = null as Game['undead'][number] | null, fd = 1e9;
   for (const u of g.undead) {
@@ -1861,14 +1878,20 @@ function backOff(g: Game, r: Resident, foe: { x: number; y: number }, dt: number
  * 持ち場（警鐘の間は破れ目）に立つ。持ち場に着けば、上がれる所（見張り台・石段）に登る（§36）。
  * 高い所にいる者は、警鐘の破れ目が射て届く所なら降りずに射続け、届かなければ降りて駆けつける。
  */
-function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }): void {
-  const alarm = Watch.callOf(g, home, r.x, r.y, post);
+function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }, base = post): void {
+  const alarm = Watch.callOf(g, home, r.x, r.y, base);
   const e = g.watchPerch.get(r.id);
   // 矢も石も尽きたら、上にいても打つ手がないので、降りて地面で守る（§36）。
   const armed = Watch.armed(home);
   if (e) {
     r.moving = false;
-    if (armed && (!alarm || dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.reach)) {
+    // 警鐘の間は破れ目に、叩かれている柵へ寄る間はその柵に射て届く高い所にだけ残る。叩かれなくなったら、そのために登った高い所からは
+    //   降りて持ち場へ戻る（持ち場で登った所は、持ち場の並びが変わっても今まで通り残る）。
+    const hit = post !== base ? g.watchStruckGoing.get(r.id) : undefined;
+    const stay = alarm ? dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.reach
+      : hit ? dist(e.perch.x, e.perch.y, hit.x, hit.y) < e.perch.reach
+      : g.watchStruckPerch.get(r.id) !== e || dist(e.at.x, e.at.y, post.x, post.y) < 8;
+    if (armed && stay) {
       Watch.climb(g, home, r, e.at, dt);
       r.state = 'idle';
       if (e.h >= 1) { const dx = e.perch.x - home.x, dy = e.perch.y - home.y; faceToward(r, e.perch.x + dx, e.perch.y + dy); }
@@ -1879,12 +1902,30 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     return;
   }
   const at = alarm ? standPoint(g, alarm.x, alarm.y) : post;
-  if (walkToSpot(g, r, at.x, at.y, dt, alarm ? 16 : 5)) {
+  const toStruck = !alarm && post !== base;
+  if (toStruck) tookGiveUp(r);
+  // 叩かれている柵へは、門を開けさせずに輪の内を歩く（門から出ない。§31）。道が見つからない時も walkTo は着いたことにするので、
+  //   本当に着いたかを確かめる。
+  const sp = toStruck ? standPoint(g, at.x, at.y) : at;
+  const arrived = toStruck ? walkTo(g, r, sp.x, sp.y, dt, 5, false) : walkToSpot(g, r, at.x, at.y, dt, alarm ? 16 : 5);
+  if (toStruck && (arrived ? Math.hypot(r.x - sp.x, r.y - sp.y) > 20 : tookGiveUp(r))) {
+    // 叩かれている柵の内側へ着けなければ（家と柵の間の隙間など）、その夜はそこへは寄らない。
+    const sk = g.watchStruckSkip.get(r.id) ?? [];
+    sk.push({ x: at.x, y: at.y });
+    g.watchStruckSkip.set(r.id, sk);
+    return;
+  }
+  if (arrived) {
     r.state = 'idle';
     r.moving = false;
     const dx = at.x - home.x, dy = at.y - home.y;
     faceToward(r, at.x + dx, at.y + dy);
-    if (!alarm && armed) Watch.climb(g, home, r, at, dt);
+    // 叩かれている柵へ寄った時は、その柵に届くと決めた高い所の下でだけ登る。
+    if (!alarm && armed && (!toStruck || g.watchStruckGoing.get(r.id)?.perch)) {
+      Watch.climb(g, home, r, at, dt);
+      const e2 = toStruck && g.watchPerch.get(r.id);
+      if (e2) g.watchStruckPerch.set(r.id, e2);
+    }
   }
 }
 
@@ -2003,10 +2044,12 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   }
   const roused = hit != null;
   // 起きた大人は、持ち場でなく破れ目に立つ。
-  const post = (roused && Watch.alarmOf(g, home)) || Watch.postOf(g, home, r);
-  if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused)) return true;
-  if (r.job === 'carpenter' && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return true;
-  standGuard(g, r, dt, home, post);
+  const base = (roused && Watch.alarmOf(g, home)) || Watch.postOf(g, home, r);
+  const post = roused ? base : guardPost(g, home, r, base);
+  if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused, base)) return true;
+  // 叩かれている柵へ寄っている間は、継ぎはぎに回らない。
+  if (r.job === 'carpenter' && post === base && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return true;
+  standGuard(g, r, dt, home, post, base);
   return true;
 }
 

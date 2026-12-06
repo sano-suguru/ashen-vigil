@@ -924,8 +924,13 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
     Watch.onBroken(g, b);
     return true;
   }
+  // 夜に外から叩かれている柵へ、夜番と見張りが寄る（設計書 §36）。
+  if (g.night && isWall(b.type)) (onStruck_ ??= Watch.onStruck)(g, b);
   return false;
 }
+
+/** 屍車・墓虫が毎コマ柵を叩くたびに呼ぶので、手元に写す（読み込みが巡るので、初めて呼ぶ時に写す。CLAUDE.md）。 */
+let onStruck_: typeof Watch.onStruck | undefined;
 
 /** 立っている建物のうち、標的になりうるもの。 */
 export function standingOccupied(g: Game, s: Settlement): Building[] {
