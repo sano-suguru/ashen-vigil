@@ -2337,11 +2337,17 @@ export class Renderer {
     let frame = Math.floor(k.anim);
     if (k.dead) pose = 'down';
     else if (k.action === 'attack') { pose = 'attack'; frame = k.actionT < BODY.attackWind ? 0 : k.actionT < BODY.attackHit + 0.1 ? 1 : 2; }
-    else if (k.action === 'dodge') pose = 'dodge';
+    else if (k.action === 'dodge') {
+      // 回避：宙と着地の 2 コマ。跳ぶ向きが体の正面から 60 度以内なら前へ踏み込む姿（2・3）、ほかは跳び退く姿（0・1）。
+      pose = 'dodge';
+      const fwd = k.dodgeVx * Math.cos(k.facing) + k.dodgeVy * Math.sin(k.facing) > 0.5 * Math.hypot(k.dodgeVx, k.dodgeVy);
+      frame = (fwd ? 2 : 0) + (k.actionT < BODY.dodgeTime * 0.45 ? 0 : 1);
+    }
     else if (k.action === 'hurt' || k.action === 'stagger') pose = 'hurt';
     else if (k.blocking) pose = 'block';
     else if (k.moving) pose = 'walk';
-    if (k.offhand === 'torch' && pose !== 'walk' && pose !== 'attack') frame = Math.floor(time * 8);
+    // 松明の炎は、体のコマ（回避・攻撃・手作業）と別に時でゆらぐ。歩く時は歩きのコマでゆらぐ（前のまま）。
+    const torchFlick = pose === 'walk' ? undefined : Math.floor(time * 8);
     if (k.channel && !k.dead) { pose = 'block'; frame = 0; }
     // 騎士でない主人公は、その人の姿のまま（§26）。騎士は聖堂の剣と鎧の姿。
     const hr = g.resident(k.rid ?? null);
@@ -2352,8 +2358,8 @@ export class Renderer {
     // 深手（4 割未満）は前かがみ、手当てを受けた日は包帯（§40）。
     const deep = !k.dead && k.hp < k.maxHp * 0.4;
     const sp = hr && hr.job !== 'knight'
-      ? heroFigure(hr.look, k.offhand, wk, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day })
-      : knightFigure(k.offhand, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear, deep);
+      ? heroFigure(hr.look, k.offhand, wk, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, torchFlick)
+      : knightFigure(k.offhand, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear, deep, torchFlick);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
     this.drawHeroWound(g);
@@ -2387,9 +2393,8 @@ export class Renderer {
     else if (n.action === 'hurt') pose = 'hurt';
     else if (n.moving) pose = 'walk';
     const torch = g.night && !n.dead;
-    if (torch && pose !== 'walk' && pose !== 'attack') frame = Math.floor(time * 8);
     const step = this.facing.step(n, worldStep(n.facing), pose === 'walk', frame, time);
-    const sp = knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear, !n.dead && n.hp < n.maxHp * 0.4);
+    const sp = knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear, !n.dead && n.hp < n.maxHp * 0.4, pose === 'walk' ? undefined : Math.floor(time * 8));
     this.drawSprite(sp, n.x, n.y, 0, 1, n.action === 'hurt');
     // 廃村から持ち帰る鉄（§26 I）：肩に担いだ、鈍い鉄色の包み。
     if (!n.dead && n.haul?.phase === 2 && n.haul.got > 0) {

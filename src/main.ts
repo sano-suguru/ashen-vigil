@@ -575,7 +575,7 @@ function frame(dt: number): void {
     // 新しい世界の始まり（題字の間）なら、環境音は消したまま（§35）。
     audio.update({ night: 0, weather: 'clear', threat: 0, indoors: false, paused: !started }, dt);
     audio.updateMusic(musicState());
-    // 早送りの間のキーやクリックを、遊び始めた時に持ち越さない（Space の転がり・クリックの攻撃）。
+    // 早送りの間のキーやクリックを、遊び始めた時に持ち越さない（Space の回避・クリックの攻撃）。
     input.endFrame();
     return;
   }

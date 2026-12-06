@@ -1,12 +1,12 @@
 // 主人公（騎士でない住民が戦う姿。ドット絵の heroSprite）を積み重ねで作る。体と道具は住民の組み立て（resident.ts・
-// resgear.ts）のまま、姿は騎士と同じ（立つ 2・歩き 4・攻撃 3・受ける・身をかわす・怯む・倒れ）。左手に丸盾か松明。
+// resgear.ts）のまま、姿は騎士と同じ（立つ 2・歩き 4・攻撃 3・受ける・回避 4（跳び退く 2・前へ踏み込む 2）・怯む・倒れ）。左手に丸盾か松明。
 import { laid, add, swingTrail, thrustTrail, type Model, type V3 } from './kit';
 import { buildRes, sickSpots, wounded } from './resident';
 import { rigHero } from './resgear';
 import type { Look } from './resmats';
 
 export type HeroOff = 'shield' | 'torch';
-export const HERO_POSES: [string, number][] = [['idle', 2], ['walk', 4], ['attack', 4], ['block', 1], ['dodge', 1], ['hurt', 1], ['down', 1]];
+export const HERO_POSES: [string, number][] = [['idle', 2], ['walk', 4], ['attack', 4], ['block', 1], ['dodge', 4], ['hurt', 1], ['down', 1]];
 
 const cache = new Map<string, Model>();
 export type HeroWeapon = 'sword' | 'spear' | 'stick' | 'tool';
@@ -14,7 +14,7 @@ export function hero(l: Look, off: HeroOff, pose: string, f: number, r = 1, weap
   const key = `${JSON.stringify(l)}:${off}:${pose}:${f}:${r}:${weapon}`;
   let m = cache.get(key);
   if (!m) {
-    m = pose === 'down' ? laid(buildRes(l, { ...rigHero(l, off, 'down', 0), weapon }, r), 12) : buildRes(l, { ...(l.hurt ? wounded(l, pose, rigHero(l, off, pose, f, weapon)) : rigHero(l, off, pose, f, weapon)), weapon }, r);
+    m = pose === 'down' ? laid(buildRes(l, { ...rigHero(l, off, 'down', 0, weapon), weapon }, r), 12) : buildRes(l, { ...(l.hurt ? wounded(l, pose, rigHero(l, off, pose, f, weapon)) : rigHero(l, off, pose, f, weapon)), weapon }, r);
     if (l.sick) sickSpots(m);
     if (cache.size > 400) cache.delete(cache.keys().next().value!);
     cache.set(key, m);
@@ -35,16 +35,18 @@ export function heroTrail(l: Look, off: HeroOff, weapon: HeroWeapon, pose: strin
 
 /** 主人公の手の物の先までの長さ（resgear の heroGear で描く物と同じ）。 */
 function heroTip(l: Look, weapon: HeroWeapon): number {
-  if (weapon === 'sword') return 9.6;
+  const kid = l.age === 'child';
+  if (weapon === 'sword') return kid ? 6.7 : 9.6;
   if (weapon === 'spear') return 12.6;
-  if (weapon === 'stick' || l.age === 'child') return 9;
+  // 棒は resgear の stick：子どもは 9、大人は既定の 11.6（行商人の杖も同じ）。
+  if (weapon === 'stick' || kid) return kid ? 9 : 11.6;
   switch (l.job) {
     case 'watchman': case 'knight': return 12.6;
     case 'farmer': case 'gravekeeper': return 8;
     case 'carpenter': case 'blacksmith': return 5.6;
     case 'herbalist': case 'bellringer': case 'exorcist': return 4.5;
-    case 'peddler': return 9;
-    default: return 6;
+    case 'peddler': return 11.6;
+    default: return 7.6; // 斧（resgear の axe）の頭まで
   }
 }
 
@@ -52,5 +54,5 @@ function heroTip(l: Look, weapon: HeroWeapon): number {
 export function heroFlame(l: Look, off: HeroOff, pose: string, f: number, weapon?: HeroWeapon): V3 | null {
   if (off !== 'torch' || pose === 'down') return null;
   const g = rigHero(l, off, pose, f, weapon);
-  return add(g.handL, [0, 0.2, 4.4]);
+  return add(g.handL, [0, 0.2, l.age === 'child' ? 3.2 : 4.4]);
 }
