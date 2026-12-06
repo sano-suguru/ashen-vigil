@@ -1,7 +1,7 @@
 // ステージングの入口。招待リンク（?key=合言葉）を開いた人にだけ、ゲームのページを見せる。
 // assets/ 以外はすべて鍵を確かめ、assets/ のファイルだけ Cloudflare がそのまま配る（wrangler.jsonc の run_worker_first）。
 // assets/ のファイル名には推測できない文字が付き、その名前は鍵を通ったあとのページにしか書かれていない。
-// 合言葉は `npx wrangler secret put STAGING_KEY` で Cloudflare に置き、リポジトリには書かない。変えれば全員を締め出せる。
+// 合言葉は GitHub の Secrets（STAGING_KEY）に置き、公開の Actions が Worker の secret に入れる。リポジトリには書かない。変えれば全員を締め出せる。
 // 合言葉は 16 文字以上の英数字・-・_ だけ（例：openssl rand -hex 16）。URL にそのまま載せられ、総当たりで当てられない長さにするため。
 
 interface Env {
@@ -11,6 +11,7 @@ interface Env {
 
 const COOKIE = 'lychgate_key';
 const ONE_YEAR = 60 * 60 * 24 * 365;
+// 公開の Actions（.github/workflows/deploy-staging.yml）も同じ形で合言葉を確かめる。変える時は両方を直す。
 const KEY_SHAPE = /^[A-Za-z0-9_-]{16,}$/;
 
 export default {

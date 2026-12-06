@@ -354,6 +354,247 @@ describe('警鐘（§36）', () => {
     expect(Math.hypot(r.x - b.x, r.y - b.y)).toBeLessThan(Math.max(30, d0 - 20));
   });
 
+  test('警鐘が鳴ると、夜番でない大人も家から起きて破れ目へ駆けつけ、警鐘が止めば家へ戻る', () => {
+    const g = newGame();
+    const s = village(g, 6);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    run(g, 1);
+    const duty = Watch.dutyOf(g, s);
+    // 夜番ではなく、家に籠もっている、夜番に立てる大人。
+    const sleeper = g.rOf(s).find((o) => Watch.canWatch(g, o) && !duty.includes(o.id) && o.inside != null && o.inside === o.homeId)!;
+    expect(sleeper).toBeTruthy();
+    expect(Watch.onWatch(g, sleeper)).toBe(false);
+    damageBuilding(g, b, b.hp + 1);
+    expect(Watch.alarmOf(g, s)).not.toBeNull();
+    expect(Watch.onWatch(g, sleeper)).toBe(true);
+    const d0 = Math.hypot(sleeper.x - b.x, sleeper.y - b.y);
+    run(g, 8);
+    expect(sleeper.inside).toBeNull();
+    expect(Math.hypot(sleeper.x - b.x, sleeper.y - b.y)).toBeLessThan(Math.max(40, d0 - 20));
+    // 警鐘が止んだら（柵の内に敵がいないまま静かな時が過ぎたら）、家へ戻る。
+    const a = g.watchAlarm.get(s.id)!;
+    a.quiet = Watch.ALARM_QUIET;
+    run(g, 1);
+    expect(Watch.alarmOf(g, s)).toBeNull();
+    expect(Watch.onWatch(g, sleeper)).toBe(false);
+    run(g, 30, { until: () => sleeper.inside != null });
+    expect(sleeper.inside).not.toBeNull();
+  });
+
+  test('警鐘で起きた大人は、一撃受けたら聖堂へ退き、その夜はもう起こされない', () => {
+    const g = newGame();
+    const s = village(g, 6);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    run(g, 1);
+    const duty = Watch.dutyOf(g, s);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && !duty.includes(o.id) && o.inside != null && o.inside === o.homeId)!;
+    damageBuilding(g, b, b.hp + 1);
+    run(g, 2);
+    expect(Watch.onWatch(g, r)).toBe(true);
+    // 飢えなどで体力が少し減っても、一撃ではないので退かない。
+    r.hp -= 0.5;
+    run(g, 0.5);
+    expect(Watch.onWatch(g, r)).toBe(true);
+    Residents.hurtResident(g, r, 5, 'skeleton');
+    run(g, 0.5);
+    expect(Watch.onWatch(g, r)).toBe(false);
+    const ch = chapelOf(g, s)!;
+    expect(r.task?.kind === 'flee' && r.task.targetId === ch.id || r.inside === ch.id).toBe(true);
+    // 警鐘が止んで、同じ夜にまた鳴っても、もう起こされない。
+    g.watchAlarm.get(s.id)!.quiet = Watch.ALARM_QUIET;
+    run(g, 1);
+    expect(Watch.alarmOf(g, s)).toBeNull();
+    Watch.raise(g, s, b.x, b.y);
+    expect(Watch.onWatch(g, r)).toBe(false);
+  });
+
+  test('警鐘で起きた大人は、一人では敵に斬りかからずに下がって待ち、ほかの守り手（起きた大人も）がそばに来れば数で囲んで叩く', () => {
+    const g = newGame();
+    const s = village(g, 6);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    setDuty(g, s, []);
+    g.undead.length = 0;
+    run(g, 1);
+    // 起きる大人を一人だけにし、見張りはいなくして、騎士は遠ざけ、主人公は聖堂に入れる。
+    for (const o of g.rOf(s)) if (o.job === 'watchman') o.job = 'farmer';
+    const pair = g.rOf(s).filter((o) => Watch.canWatch(g, o) && o.inside != null && o.inside === o.homeId).slice(0, 2);
+    expect(pair.length).toBe(2);
+    const [r, mate] = pair;
+    for (const o of g.rOf(s)) if (o !== r && o.age >= 15) o.hp = 40;
+    for (const n of g.npcs) if (n.sid === s.id) { n.x = s.x + 2000; n.y = s.y; }
+    g.body.inside = chapelOf(g, s)!.id;
+    damageBuilding(g, b, b.hp + 1);
+    expect(Watch.onWatch(g, r)).toBe(true);
+    expect(Watch.onWatch(g, mate)).toBe(false);
+    run(g, 4);
+    // 起きた大人と破れ目の間（どちらにも近い所）に屍者を置く。屍者は攻め返さず動かない（斬りかかるかだけを見る）。
+    const at = { x: (r.x + b.x) / 2, y: (r.y + b.y) / 2 };
+    const z = UndeadSys.spawn(g, 'zombie', at.x, at.y, -1);
+    z.hp = z.maxHp = 9999;
+    const hold = { each: () => { z.cooldown = 99; z.attackT = 0; z.x = at.x; z.y = at.y; } };
+    run(g, 6, hold);
+    expect(z.hp).toBe(9999);
+    expect(Math.hypot(r.x - z.x, r.y - z.y)).toBeLessThan(120);
+    // もう一人起きた大人が屍者のそばに来れば、二人で囲んで叩く。
+    mate.hp = 100;
+    if (mate.inside != null) Residents.leave(g, mate);
+    mate.x = at.x + 20; mate.y = at.y;
+    g.watchRoused.get(s.id)!.set(mate.id, false);
+    run(g, 6, hold);
+    expect(z.hp).toBeLessThan(9999);
+  });
+
+  test('警鐘を鳴らした人は、破られた柵の方角や家の主の名を叫び、続けて鳴っても同じ叫びばかりにならない', () => {
+    const g = newGame();
+    const s = village(g);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    run(g, 1);
+    const ringer = () => Watch.ringerOf(g, s)!;
+    expect(ringer()).toBeTruthy();
+    const said: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      g.watchAlarm.delete(s.id);
+      Watch.raise(g, s, b.x, b.y, b);
+      said.push(ringer().sayText ?? "");
+    }
+    // 方角（北・南東など）か、近くの目印（〇〇のそば・〇〇の方）で、「柵」か「門」を言う。
+    for (const t of said) expect(t).toMatch(/((北|南|東|西)|のそば|の方)の(柵|門|石壁|石の門)/);
+    // 言い方はくじ袋で選ぶので、同じ叫びばかりにはならない。
+    expect(new Set(said).size).toBeGreaterThanOrEqual(4);
+    // 家なら、その家に住む人の名。
+    const house = g.bOf(s).find((o) => o.type === 'house' && g.rOf(s).some((r) => r.homeId === o.id && r.age >= 15))!;
+    const owner = g.rOf(s).find((r) => r.homeId === house.id && r.age >= 15)!;
+    g.watchAlarm.delete(s.id);
+    Watch.raise(g, s, house.x, house.y, house);
+    expect(ringer().sayText).toContain(`${owner.name}の家`);
+  });
+
+  test('破れ目の近くに目立つ建物があれば、方角でなく「〇〇のそばの柵」と叫ぶ', () => {
+    const g = newGame();
+    const s = village(g);
+    // ほかの目印（聖堂・鍛冶場・倉庫・井戸・見張り台・墓地）がいちばん遠い柵を選ぶ。
+    // 確かめの井戸のほかに井戸があれば片付ける（同じ種類が二つあると方角を足すため）。
+    for (const o of g.bOf(s).filter((o2) => o2.type === 'well')) o.hp = 0, o.broken = true;
+    const marks = g.bOf(s).filter((o) => ['chapel', 'smithy', 'storehouse', 'watchtower', 'graveplot'].includes(o.type));
+    const far = (o: { x: number; y: number }) => Math.min(...marks.map((m) => Math.hypot(m.x - o.x, m.y - o.y)), 1e9);
+    const b = g.bOf(s).filter((o) => isWall(o.type) && !isGate(o.type) && o.progress >= 1 && !o.broken).sort((p1, p2) => far(p2) - far(p1))[0];
+    // ほかの目印は、動かした井戸（130）より遠い。
+    expect(far(b)).toBeGreaterThan(140);
+    jumpToDusk(g);
+    run(g, 1);
+    // 破れ目のすぐ内側に井戸を置く（目印）。ほかの目印はそれより遠い。
+    const p = side(s, b, -40);
+    g.addBuilding(s, 'well', p.x, p.y, 0, true);
+    const ringer = () => Watch.ringerOf(g, s)!;
+    for (let i = 0; i < 3; i++) {
+      g.watchAlarm.delete(s.id);
+      Watch.raise(g, s, b.x, b.y, b);
+      expect(ringer().sayText).toMatch(/井戸のそばの(柵|石壁)/);
+    }
+    // 目印がやや遠ければ「〇〇の方」と言う。
+    const well = g.bOf(s).find((o) => o.type === 'well' && Math.hypot(o.x - p.x, o.y - p.y) < 1)!;
+    const q = side(s, b, -130);
+    well.x = q.x; well.y = q.y;
+    g.watchAlarm.delete(s.id);
+    g.watchNightCried.clear();
+    Watch.raise(g, s, b.x, b.y, b);
+    expect(ringer().sayText).toMatch(/井戸の方の(柵|石壁)/);
+  });
+
+  test('警鐘が鳴っている間に別の所が破られたら、駆けつける所を移し、「も」で叫び直す（叫んだすぐ後と、同じ所では叫ばない）', () => {
+    const g = newGame();
+    const s = village(g);
+    const walls = g.bOf(s).filter((o) => isWall(o.type) && !isGate(o.type) && o.progress >= 1 && !o.broken);
+    // 三つの破れ目は、輪の上で互いに離れた所（同じ所とみなされないように）。
+    const b1 = walls[0];
+    const byFar = (from: { x: number; y: number }) => [...walls].sort((p1, p2) => Math.hypot(p2.x - from.x, p2.y - from.y) - Math.hypot(p1.x - from.x, p1.y - from.y));
+    const b2 = byFar(b1)[0];
+    const b3 = walls.filter((o) => o !== b1 && o !== b2).sort((p1, p2) => Math.min(Math.hypot(p2.x - b1.x, p2.y - b1.y), Math.hypot(p2.x - b2.x, p2.y - b2.y)) - Math.min(Math.hypot(p1.x - b1.x, p1.y - b1.y), Math.hypot(p1.x - b2.x, p1.y - b2.y)))[0];
+    jumpToDusk(g);
+    run(g, 1);
+    const ringer = () => Watch.ringerOf(g, s)!;
+    const keep = { each: () => { const a = g.watchAlarm.get(s.id); if (a) a.quiet = 0; } };
+    Watch.raise(g, s, b1.x, b1.y, b1);
+    const first = ringer().sayText;
+    expect(first).not.toMatch(/もやられた|も破られた|今度は/);
+    // 叫んだすぐ後の、別の所の破れ目：駆けつける所は移るが、叫ばない。
+    Watch.raise(g, s, b2.x, b2.y, b2);
+    expect(Watch.alarmOf(g, s)).toEqual({ x: b2.x, y: b2.y });
+    expect(ringer().sayText).toBe(first);
+    // 間が空いた後の、別の所の破れ目は「も」で叫ぶ。
+    run(g, 8, keep);
+    Watch.raise(g, s, b3.x, b3.y, b3);
+    expect(Watch.alarmOf(g, s)).toEqual({ x: b3.x, y: b3.y });
+    expect(ringer().sayText).toMatch(/もやられた|も破られた|今度は/);
+    // 同じ所がまた破られても、叫び直さない。
+    run(g, 8, keep);
+    ringer().sayText = null;
+    Watch.raise(g, s, b3.x, b3.y, b3);
+    expect(ringer().sayText).toBeNull();
+    // 叫ばずに流した所（b2）がまた破られたら、今度は叫ぶ。
+    run(g, 8, keep);
+    Watch.raise(g, s, b2.x, b2.y, b2);
+    expect(ringer().sayText).toMatch(/もやられた|も破られた|今度は/);
+  });
+
+  test('柵が破られたすぐ内側の家が破られたら、柵とは別の所として叫ぶ', () => {
+    const g = newGame();
+    const s = village(g);
+    const b = fenceOf(g, s);
+    const near = side(s, b, -50);
+    const house = g.addBuilding(s, 'house', near.x, near.y, 0, true);
+    const owner = g.makeResident(s.id, 'f', 30, 'farmer', 'founder', house.doorX, house.doorY);
+    owner.homeId = house.id;
+    g.residentsChanged();
+    jumpToDusk(g);
+    run(g, 1);
+    const ringer = () => Watch.ringerOf(g, s)!;
+    Watch.raise(g, s, b.x, b.y, b);
+    run(g, 8, { each: () => { const a = g.watchAlarm.get(s.id); if (a) a.quiet = 0; } });
+    Watch.raise(g, s, house.x, house.y, house);
+    expect(ringer().sayText).toContain(`${owner.name}の家`);
+  });
+
+  test('警鐘が止んでも、同じ夜の次の破れ目は「も」で叫ぶ。夜が明ければ「も」を付けない', () => {
+    const g = newGame();
+    const s = village(g);
+    const walls = g.bOf(s).filter((o) => isWall(o.type) && !isGate(o.type) && o.progress >= 1 && !o.broken);
+    const b1 = walls[0];
+    const b2 = [...walls].sort((p1, p2) => Math.hypot(p2.x - b1.x, p2.y - b1.y) - Math.hypot(p1.x - b1.x, p1.y - b1.y))[0];
+    jumpToDusk(g);
+    run(g, 1);
+    const ringer = () => Watch.ringerOf(g, s)!;
+    Watch.raise(g, s, b1.x, b1.y, b1);
+    expect(ringer().sayText).not.toMatch(/もやられた|も破られた|今度は/);
+    // 警鐘が止んだ後、同じ夜の次の破れ目。
+    g.watchAlarm.delete(s.id);
+    Watch.raise(g, s, b2.x, b2.y, b2);
+    expect(ringer().sayText).toMatch(/もやられた|も破られた|今度は/);
+    // 次の夜の最初の破れ目には付けない。
+    jumpToDawn(g);
+    jumpToDusk(g);
+    run(g, 1);
+    g.watchAlarm.delete(s.id);
+    Watch.raise(g, s, b1.x, b1.y, b1);
+    expect(ringer().sayText).not.toMatch(/もやられた|も破られた|今度は/);
+  });
+
+  test('「中に入られた！」と叫んだすぐ後に柵が破られても、その柵を叫ぶ', () => {
+    const g = newGame();
+    const s = village(g);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    run(g, 1);
+    Watch.raise(g, s, s.x, s.y);
+    expect(Watch.ringerOf(g, s)!.sayText).toMatch(/入られた|入り込まれた/);
+    Watch.raise(g, s, b.x, b.y, b);
+    expect(Watch.ringerOf(g, s)!.sayText).toMatch(/(柵|石壁)/);
+  });
+
   test('昼には警鐘は鳴らない', () => {
     const g = newGame();
     const s = village(g);

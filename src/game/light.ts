@@ -10,7 +10,10 @@ import { MODEL_DATA } from './footprint-data';
 import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
 import { darkness } from './time';
+
+const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
 import { forging, hasBlacksmith } from './expedition';
+import { fellBy as fellBy_ } from './past';
 
 /** 鍛冶場の炉の真ん中の、建物の真ん中からのずれ（世界の長さ）。模型の一つ目の灯り（炉の火）を、模型から作った表から写す。 */
 const SMITHY = MODEL_DATA.smithy;
@@ -37,6 +40,10 @@ export interface LightSource {
   fire?: boolean;
   /** 夜だけ光る色の灯り（祈りの金色・色ガラス・浄めた祭壇・鍛冶場）。色の灯りは、付けなければ昼もうっすら光る（穢れた祭壇）。 */
   night?: boolean;
+  /** 人が持つ灯り（主人公・騎士・見張りの松明）。人を描かない早送りの景色では灯さない。 */
+  person?: boolean;
+  /** 主人公の灯り。 */
+  hero?: boolean;
 }
 
 // 灯りの色（設計書 §10）：色は光る物ごとに選ぶ。人の火は橙、祈りの灯りは金色、浄めた祭壇は青白。
@@ -58,10 +65,15 @@ export interface LightCache {
   /** 人の住む家（住民の家の番号）と、数えたコマ。 */
   livedFrame: number;
   lived: Set<number>;
+  /**
+   * これまでの早送りの景色を描いている間の、描いている年の日と景色の真ん中（main が描く間だけ置く）。
+   * 灯りは主人公ではなく景色の真ん中の近くから拾い、家の灯りは、いまの住民ではなく、その年に建っていた家に灯す（その年に落ちていた集落には灯さない）。
+   */
+  scenery: { day: number; x: number; y: number } | null;
 }
 
 export function makeLightCache(): LightCache {
-  return { frame: 0, ruleFrame: 0, view: { frame: -1, out: [] }, rule: { frame: -1, out: [] }, livedFrame: -1, lived: new Set() };
+  return { frame: 0, ruleFrame: 0, view: { frame: -1, out: [] }, rule: { frame: -1, out: [] }, livedFrame: -1, lived: new Set(), scenery: null };
 }
 /** 描画で拾う灯りの範囲（主人公からの横・縦）と、決まり（死霊の弱まり）で拾う範囲（一人ずつ動かす集落の端まで届く広さ）。 */
 const VIEW_REACH = { x: 1300, y: 1000 }, RULE_REACH = { x: 1700, y: 1700 };
@@ -91,11 +103,13 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   if (c.frame === f) return c.out;
   c.frame = f;
   const reach = rule ? RULE_REACH : VIEW_REACH;
+  const scenery = rule ? null : L.scenery;
   const out: LightSource[] = [];
   const k = g.body;
-  if (!k.dead) out.push({ x: k.x, y: k.y, z: 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch' });
-  // 主人公の近く（画面と、その少し外）だけ。
-  const near = (x: number, y: number) => Math.abs(x - k.x) < reach.x && Math.abs(y - k.y) < reach.y;
+  if (!k.dead) out.push({ x: k.x, y: k.y, z: 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch', person: true, hero: true });
+  // 主人公の近く（画面と、その少し外）だけ。これまでの早送りでは景色の真ん中の近く。
+  const cx = scenery ? scenery.x : k.x, cy = scenery ? scenery.y : k.y;
+  const near = (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;
   const dark = darkness(g.cal, g.clock) > 0; // 篝火が燃えている頃か（建物ごとに読み込んだ関数を呼ばない）
   for (const b of g.buildings) {
     if (!isStanding(b) || !near(b.x, b.y)) continue;
@@ -105,8 +119,9 @@ export function lightSources(g: Game, rule = false): LightSource[] {
       // 炉の火は、打っている間と、鍛冶屋がいて火を絶やさない間だけ（鍛冶屋がいなければ、煙突の煙と同じく火も消える）。
       const s = g.settlement(b.sid);
       if (!s) continue;
-      const lit = forging(g, s);
-      if (!lit && !hasBlacksmith(g, s)) continue;
+      // これまでの早送りでは、その年に鍛冶屋がいたかは覚えていないので、落ちる前の集落の炉には火があったことにする（打つ火は見せない）。
+      const lit = !scenery && forging(g, s);
+      if (!lit && !(scenery ? !fellBy(g, b, scenery.day) : hasBlacksmith(g, s))) continue;
       // 炉は模型の北東の庭（src/art/models.ts の smithy）。建物の向きに回す。
       const c = Math.cos(b.rot), sn = Math.sin(b.rot);
       out.push({ x: b.x + c * SMITHY_FORGE_X - sn * SMITHY_FORGE_Y, y: b.y + sn * SMITHY_FORGE_X + c * SMITHY_FORGE_Y, z: 10, r: lit ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: lit, night: true });
@@ -131,9 +146,10 @@ export function lightSources(g: Game, rule = false): LightSource[] {
       }
     }
     // 家の灯り：中に人がいる家。数字で進めている集落（早送りの間も）は、人の住む家に灯す（§33 の 32）。
-    else if ((b.type === 'house' || b.type === 'storehouse') && (b.occupants.length > 0 || (b.type === 'house' && !g.detailed.has(b.sid) && livedIn(g).has(b.id)))) {
+    // これまでの早送りでは、その年に建っていた家すべてに灯す（いまの住民はその年の家とは限らない）。
+    else if (scenery ? b.type === 'house' && !fellBy(g, b, scenery.day) : (b.type === 'house' || b.type === 'storehouse') && (b.occupants.length > 0 || (b.type === 'house' && !g.detailed.has(b.sid) && livedIn(g).has(b.id)))) {
       // 早送りの間は引いた眺めなので、灯りを大きく強く（人影のない景色で、人の住む家が分かるように）。
-      const far = !!g.flowing?.between;
+      const far = !!g.flowing?.between || scenery;
       out.push({ x: b.doorX, y: b.doorY - 8, z: 12, r: far ? 90 : 62, flicker: 0.3, warm: 0.9, power: far ? 0.75 : 0.35 });
     }
   }
@@ -142,7 +158,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   for (const n of g.npcs) {
     if (n.dead || n.gone || !near(n.x, n.y)) continue;
     // NPC の騎士は夜に松明を持つ。
-    if (g.night) out.push({ x: n.x, y: n.y, z: 14, r: 130, flicker: 1, warm: 1, power: 1.1, fire: true });
+    if (g.night) out.push({ x: n.x, y: n.y, z: 14, r: 130, flicker: 1, warm: 1, power: 1.1, fire: true, person: true });
   }
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !near(r.x, r.y)) continue;
@@ -150,7 +166,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
     // 見張りと、夜の夜番（§36）は松明を持つ。高い所に上がっていれば、そこで灯る。
     if (r.job === 'watchman' || (g.night && onWatch(g, r))) {
       const p = poseOf(g, r);
-      out.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true });
+      out.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true, person: true });
     }
   }
   // 手当ての光（§40）：かざした手から受ける者へかけて、祈りの金色が淡く灯る。灯り始めは小さく、0.6 秒で満ちる。死霊は弱らない。

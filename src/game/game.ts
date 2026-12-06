@@ -98,7 +98,9 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 31;
+export const SAVE_VERSION = 33;
+/** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
+const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
 export interface SaveData {
   version: number;
@@ -112,6 +114,7 @@ export interface SaveData {
   settlements: Settlement[];
   homeSid: number;
   buildings: Building[];
+  gone: Building[];
   residents: Resident[];
   npcs: NpcKnight[];
   undead: Undead[];
@@ -331,8 +334,11 @@ export class Game {
   chapelTend = new Map<number, number>();
   /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。 */
   watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number }>();
-  /** 警鐘が鳴っている集落と、駆けつける所・敵がいなくなってからの秒数。 */
-  watchAlarm = new Map<number, { x: number; y: number; quiet: number }>();
+  /**
+   * 警鐘（集落ごと。保存しない。watch.ts）：駆けつける所・敵がいなくなってからの秒・叫び直すまでの秒・
+   * この警鐘で覚えた破れ目（同じ所の叫び直しを見分ける）。
+   */
+  watchAlarm = new Map<number, { x: number; y: number; quiet: number; hush?: number; told?: import('./watch').Told[] }>();
   /** 昼に鴉を射ている狩人と、弓を手にしている時刻の終わり（保存しない。residents.ts の shootCrows）。 */
   crowShot = new Map<number, number>();
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */
@@ -345,6 +351,10 @@ export class Game {
   watchCry = new Map<number, { x: number; y: number; t: number }[]>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
   watchMove: { rid: number; to: number }[] = [];
+  /** 警鐘で家から起きて破れ目へ駆けつけた大人と、一撃受けたか（集落ごと。一撃受けるか警鐘が止めば戻る。保存しない。watch.ts）。 */
+  watchRoused = new Map<number, Map<number, boolean>>();
+  /** 一撃受けて退いた起きた大人（その夜はもう起こさない。夜明けに空にする。保存しない。watch.ts）。 */
+  watchSpent = new Set<number>();
   watchT = 0;
   /** 住民一人ずつ動かしている集落。 */
   detailed = new Set<number>();
@@ -378,6 +388,15 @@ export class Game {
   resting: false | 'dusk' | 'dawn' = false;
   /** 最近話した言葉（同じ言葉が続かないように。§15 の 4）。 */
   lineBag: string[] = [];
+  /** 警鐘の叫びのくじ袋（言い方の種類ごと。同じ言い方が続かないように。保存しない。watch.ts）。 */
+  alarmBag = new Map<string, number[]>();
+  /**
+   * 取り払われた建物の写し（建て替えで外した柵、輪を広げて外した柵、片づけた畑、住み直した跡など）。これまでの早送りで、
+   * 取り払われる前の年の景色に描く（past.ts）。主人公の一生より昔の物は捨てる。
+   */
+  gone: Building[] = [];
+  /** その夜に破れ目を叫んだ集落（同じ夜の次の破れ目は「も」で言う。夜明けに空にする。保存しない。watch.ts）。 */
+  watchNightCried = new Set<number>();
   private bIndex = new Map<number, Building>();
   private rIndex = new Map<number, Resident>();
   private bBySid = new Map<number, Building[]>();
@@ -584,8 +603,26 @@ export class Game {
     return b;
   }
 
+  /**
+   * 描く間だけ、建物の一覧を差し替える（これまでの早送りで昔の集落を描く。past.ts）。前の一覧を返す。ゲームを進める前に必ず戻す。
+   * 差し替えるのは一覧（bOf も）だけで、番号で引く building(id) はいまの建物を返す（描く物は一覧から読む）。
+   */
+  swapBuildings(list: Building[]): Building[] {
+    const old = this.buildings;
+    this.buildings = list;
+    this.bDirty = true;
+    return old;
+  }
+
   removeBuilding(b: Building): void {
     this.buildings = this.buildings.filter((o) => o !== b);
+    // 世界の一日目より後に、建ち上がっていた物を取り払った時だけ、昔の景色のために残す。
+    if (b.progress >= 1 && this.clock.day > 1) {
+      const day = this.clock.day;
+      this.gone = this.gone.filter((o) => o.goneDay! > day - GONE_KEEP_YEARS * AGE_DAYS);
+      this.gone.push({ ...b, occupants: [], goneDay: day });
+      if (this.gone.length > GONE_MAX) this.gone.splice(0, this.gone.length - GONE_MAX);
+    }
     this.bIndex.delete(b.id);
     this.bDirty = true;
     this.navDirty = true;
@@ -916,6 +953,7 @@ export class Game {
       settlements: this.settlements,
       homeSid: this.homeSid,
       buildings: this.buildings,
+      gone: this.gone,
       residents: this.residents,
       npcs: this.npcs,
       undead: this.undead,
@@ -994,6 +1032,7 @@ export class Game {
     this.world.groundDirty.length = 0;
     this.world.rebuildBaseNav();
     this.buildings = s.buildings;
+    this.gone = s.gone;
     this.residents = s.residents;
     this.npcs = s.npcs;
     for (const b of this.buildings) this.bIndex.set(b.id, b);

@@ -333,6 +333,11 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
   text-shadow: var(--shadow); color: var(--text);
 }
 .lapsing .lapse { display: block; }
+/* これまでの早送り（§33 の 31）：いまの暦は過去の景色と合わないので隠し、景色の中の年を行の上に出す。 */
+.remembering .hud-top { display: none; }
+.lapse-head { display: none; text-align: center; color: var(--text-dim); margin-bottom: calc(var(--s) * 4px); }
+.remembering .lapse-head { display: block; }
+.remembering .lapse-line .d { width: calc(var(--s) * 56px); }
 .lapse-lines { display: flex; flex-direction: column; justify-content: flex-end; min-height: calc(var(--lh) * 5); }
 .lapse-line { display: flex; gap: calc(var(--s) * 6px); }
 .lapse-line .d { color: var(--text-dim); flex: none; width: calc(var(--s) * 44px); text-align: right; }
