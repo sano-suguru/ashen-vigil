@@ -8,6 +8,8 @@ import { Model, Part, laid, hsh, add, lerp3, mix, swingTrail, type Mat, type Ram
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const IRON = 1, IRON_HI = 2, TAB = 3, CAPE = 4, PLUME = 5, GOLD = 6, BLADE = 7, BLADE_TIP = 8, SLIT = 9, RIM = 10, FIELD = 11, WOOD = 12, LEATHER = 13, RIVET = 14, BELT = 15;
+// 16 は鎖帷子（geared）。17 からは高い所で手にする物（§36）：石・弦・明るい弓の木。
+const STONE = 17, STRING = 18, BOW_WOOD = 19;
 const MATS: Mat[] = [];
 MATS[IRON] = { r: R(0x5d626e, 0x363944, 0x25272e, 0x17181d) };
 MATS[IRON_HI] = { r: R(0x6a707c, 0x464b56, 0x2c2f37, 0x1b1c22) };
@@ -24,9 +26,18 @@ MATS[WOOD] = { r: R(0x7a5a37, 0x5e452a, 0x45321f, 0x2e2215) };
 MATS[LEATHER] = { r: R(0x7a5a37, 0x5e452a, 0x45321f, 0x2e2215) };
 MATS[RIVET] = { r: R(0x8d93a0, 0x8d93a0, 0x6a707c, 0x4a4e58) };
 MATS[BELT] = { r: R(0x25272e, 0x1b1c22, 0x17181d, 0x101114) };
+MATS[STONE] = { r: R(0x9a958a, 0x77736a, 0x58554e, 0x3c3a35) };
+MATS[STRING] = { r: R(0xd8d0bc, 0xd8d0bc, 0xa8a090, 0x807868) };
+MATS[BOW_WOOD] = { r: R(0xa47c4c, 0x7e5e38, 0x5c4428, 0x3e2e1c) };
 
-export type KnPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
-export const KN_POSES: [KnPose, number][] = [['idle', 2], ['walk', 4], ['attack', 3], ['block', 1], ['dodge', 1], ['hurt', 1], ['down', 1]];
+export type KnPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down' | 'climb' | 'bowIdle' | 'aim' | 'stoneIdle' | 'heave';
+// 見張り台・石壁の上（§36）：梯子を登る 4・弓を下げて立つ・弓を射る 4（つがえる → 引き絞る → 放つ → 下ろす）・
+// 石を抱えて立つ・石を落とす 4（持ち上げる → 投げ下ろす → 振り下ろし切る → 戻る）。剣は腰に下げ、盾・松明は持たない。
+export const KN_POSES: [KnPose, number][] = [['idle', 2], ['walk', 4], ['attack', 3], ['block', 1], ['dodge', 1], ['hurt', 1], ['down', 1], ['climb', 4], ['bowIdle', 1], ['aim', 4], ['stoneIdle', 1], ['heave', 4]];
+/** 高い所の姿か（剣を腰に下げ、盾・松明を持たない）。 */
+export function aloftPose(pose: KnPose): boolean {
+  return pose === 'climb' || pose === 'bowIdle' || pose === 'aim' || pose === 'stoneIdle' || pose === 'heave';
+}
 export type Off = 'shield' | 'torch';
 
 interface Rig {
@@ -41,6 +52,55 @@ interface Rig {
   block: boolean;
   /** マントの裾が後ろへなびく量。 */
   sway: number;
+  /** 手にする物（高い所。§36）：なし（梯子）・弓・石。決めなければ剣と盾（松明）。 */
+  item?: 'none' | 'bow' | 'stone';
+  /** 弓の上の端への向きと、弓の腹の向き（弦から弓の背へ）。弓を引いているか。 */
+  toolL?: V3; belly?: V3; drawn?: boolean;
+  /** 両手で抱えた石の真ん中。 */
+  stone?: V3;
+  /** 肘（決めなければ肩と手の間から求める）。 */
+  elbowR?: V3; elbowL?: V3;
+}
+
+/**
+ * 高い所の姿（§36）。手の高さは住民の弓・石の姿（resgear.ts の rigHold）に、騎士の肩の高さ（住民より 2.8 高い）を足した物。
+ * 梯子は台の方を向き、両手で梯子を握って手と反対の足を代わる代わる上げる（住民の rigClimb と同じ考え）。
+ */
+function rigAloft(pose: KnPose, f: number): Rig {
+  const Z = 2.8;
+  const up = (v: V3): V3 => [v[0], v[1], v[2] + Z];
+  const r: Rig = {
+    bob: 0, stride: [0, 0], lift: [0, 0], handR: [-4.6, 1, 13.5], sword: [0, 0, -1], handL: [4.6, 0.6, 15],
+    shieldN: [1, 0, 0], block: false, sway: 0.2, item: 'none',
+  };
+  if (pose === 'climb') {
+    const s = [1, 0, -1, 0][f], shz = 22 - 0.8;
+    const hand = (k: number, side: number): V3 => [side * 4.4, 2.8, shz + 3.6 + k * 2];
+    const elbow = (k: number, side: number): V3 => lerp3([side * 5.6, 1.4, shz - 1.4], [side * 4.8, 1.3, shz + 2.8], (k + 1) / 2);
+    r.bob = 0.4; r.stride = [1.6, 1.6]; r.lift = [s < 0 ? 3.6 : s ? 0 : 1.8, s > 0 ? 3.6 : s ? 0 : 1.8];
+    r.handR = hand(s, -1); r.handL = hand(-s, 1); r.elbowR = elbow(s, -1); r.elbowL = elbow(-s, 1);
+    return r;
+  }
+  if (pose === 'bowIdle' || pose === 'aim') {
+    r.item = 'bow';
+    r.handL = up([4.6, 0.4, 12.2]); r.toolL = [0, 0, 1]; r.belly = [1, 0.3, 0];
+    const aim = () => { r.handL = up([2.4, 6.7, 17.3]); r.toolL = norm([0.5, 0, 1]); r.belly = [0.45, 1, 0]; r.handR = up([-0.6, 1.9, 17.8]); r.elbowR = up([-4.5, -0.3, 18.2]); };
+    if (pose === 'aim') {
+      if (f === 0) { r.handL = up([3.0, 5.2, 16.4]); r.toolL = norm([0.4, 0.05, 1]); r.belly = [0.45, 1, 0]; r.handR = up([0.2, 5.0, 16.6]); }
+      if (f === 1) { aim(); r.drawn = true; }
+      if (f === 2) { aim(); r.handR = up([-3.0, -2.2, 18.4]); r.elbowR = up([-4.8, 0.4, 16.8]); }
+      if (f === 3) { r.handL = up([3.4, 4.0, 15.0]); r.toolL = norm([0.1, 0.2, 1]); r.belly = [0.5, 1, 0]; r.handR = up([-4.0, 0.6, 13.6]); }
+    }
+    return r;
+  }
+  r.item = 'stone';
+  const hold = () => { r.handR = up([-2.2, 3.4, 14.4]); r.handL = up([2.2, 3.4, 14.4]); r.stone = up([0, 3.8, 15.0]); };
+  if (pose === 'stoneIdle') { hold(); return r; }
+  if (f === 0) { r.handR = up([-1.9, 0.2, 24.3]); r.handL = up([1.9, 0.2, 24.3]); r.stone = up([0, 0.2, 25.9]); r.elbowR = up([-4.2, 0.2, 21.4]); r.elbowL = up([4.2, 0.2, 21.4]); }
+  if (f === 1) { r.handR = up([-1.7, 5.8, 16.5]); r.handL = up([1.7, 5.8, 16.5]); r.bob = 0.5; }
+  if (f === 2) { r.handR = up([-1.9, 5.2, 13.5]); r.handL = up([1.9, 5.2, 13.5]); r.bob = 0.8; }
+  if (f === 3) { r.handR = up([-3.2, 2.6, 14.3]); r.handL = up([3.2, 2.6, 14.3]); }
+  return r;
 }
 
 /** 深手の騎士（§40）：体を沈め、剣先を地へ垂らし、盾を下げる。 */
@@ -54,6 +114,7 @@ function sagged(off: Off, g: Rig): Rig {
 }
 
 export function rigOf(off: Off, pose: KnPose, f: number): Rig {
+  if (aloftPose(pose)) return rigAloft(pose, f);
   const r: Rig = {
     bob: 0, stride: [0, 0], lift: [0, 0],
     handR: [-4.8, 1, 13.5], sword: [-0.3, 0.42, -0.86],
@@ -107,7 +168,7 @@ export function knTrail(pose: KnPose, f: number): { p: V3; w: number }[] | null 
 
 /** 松明の炎の根元（立体の座標）。 */
 export function knFlame(off: Off, pose: KnPose, f: number): V3 | null {
-  if (off !== 'torch' || pose === 'down') return null;
+  if (off !== 'torch' || pose === 'down' || aloftPose(pose)) return null;
   if (pose === 'dodge') return [4.2, 3, 7.5];
   const g = rigOf(off, pose, f);
   return add(g.handL, [0, 0.2, 4.6]);
@@ -226,7 +287,7 @@ function build(off: Off, g: Rig, r: number, f: number, bl = 12): Model {
   // 腕：肩・肘・籠手。
   const shR: V3 = [-3.9, 0, sho - 0.8], shL: V3 = [3.9, 0, sho - 0.8];
   const arm = (part: Part, sh: V3, hand: V3, side: number) => {
-    const elbow = add(lerp3(sh, hand, 0.5), [side * 0.6, -0.8, 0]);
+    const elbow = (side < 0 ? g.elbowR : g.elbowL) ?? add(lerp3(sh, hand, 0.5), [side * 0.6, -0.8, 0]);
     m.cap(part, sh, elbow, 1.0, IRON);
     m.cap(part, elbow, hand, 0.95, IRON);
     m.ell(part, elbow, 1.05, 1.05, 1.0, IRON_HI);
@@ -235,6 +296,9 @@ function build(off: Off, g: Rig, r: number, f: number, bl = 12): Model {
   arm(Part.ArmR, shR, g.handR, -1);
   arm(Part.ArmL, shL, g.handL, 1);
 
+  if (g.item) {
+    aloftItems(m, g, waist, bl);
+  } else {
   // 剣：金の柄頭・鉄の握り・金の鍔・長く明るい刃（先は一段暗い）。
   const sd = norm(g.sword);
   m.cap(Part.ItemR, add(g.handR, scale(sd, -1.7)), g.handR, 0.55, IRON);
@@ -265,6 +329,7 @@ function build(off: Off, g: Rig, r: number, f: number, bl = 12): Model {
     // 松明の柄（炎は画面の上に描く）。
     m.cap(Part.ItemL, add(g.handL, [0, 0.2, -1.6]), add(g.handL, [0, 0.2, 4]), 0.7, (_x, _y, z) => (z > g.handL[2] + 3.2 ? 0x10 : WOOD));
   }
+  }
 
   // 首当てと兜：細く縦長、上は丸い。正面に目の切れ込み一本と、その下に息の穴。
   m.box(Part.Head, -1.2, -1.2, sho - 0.2, 1.2, 1.2, helmB, IRON);
@@ -282,6 +347,43 @@ function build(off: Off, g: Rig, r: number, f: number, bl = 12): Model {
   const pl: V3[] = [[0, 1.0, helmB + 5.4], [0, -0.6, helmB + 5.9], [0, -2.2, helmB + 5.0], [0, -3.2 - g.sway * 0.6, helmB + 3.2 - w], [0, -3.6 - g.sway, helmB + 1.4 - w]];
   for (let i = 0; i + 1 < pl.length; i++) m.cap(Part.Extra, pl[i], pl[i + 1], i < 2 ? 0.9 : 0.75, PLUME);
   return m;
+}
+
+/**
+ * 高い所で手にする物（§36）：剣は鞘に納めて左の腰に下げ、盾・松明は持たない。弓は左手で握り（引けば弦を右手まで引いて矢をつがえる）、
+ * 石は両手で抱える。弓の形は住民の弓（resgear.ts）と同じ。
+ */
+function aloftItems(m: Model, g: Rig, waist: number, bl: number): void {
+  // 鞘の剣：左の腰から斜め後ろへ下がる。
+  const hilt: V3 = [3.0, 0.6, waist + 0.6], dn = norm([0.25, -0.45, -1]);
+  m.ell(Part.Extra, add(hilt, [0, 0, 1.6]), 0.6, 0.6, 0.6, GOLD);
+  m.cap(Part.Extra, add(hilt, [0, 0, 1.2]), hilt, 0.5, IRON);
+  m.cap(Part.Extra, hilt, add(hilt, scale(dn, bl * 0.8)), 0.65, LEATHER);
+  if (g.item === 'stone' && g.stone) {
+    m.ell(Part.ItemR, g.stone, 1.9, 1.7, 1.5, (x, y, z) => (hsh(x, y, z, 7) < 0.3 ? STONE : STONE));
+    return;
+  }
+  if (g.item !== 'bow') return;
+  const up = norm(g.toolL ?? [0, 0, 1]);
+  let b = g.belly ?? [0, 1, 0];
+  b = norm(add(b, scale(up, -dot(b, up))));
+  const grip = add(g.handL, scale(b, g.drawn || dot(b, [0, 1, 0]) > 0.9 ? 0 : 0.95)), L = 7.2, B = 1.5;
+  const at = (t: number): V3 => add(grip, add(scale(up, t * L), scale(b, -B * t * t)));
+  const N = 12;
+  for (let i = 0; i < N; i++) {
+    const t0 = -1 + (2 * i) / N, t1 = -1 + (2 * (i + 1)) / N;
+    m.cap(Part.ItemL, at(t0), at(t1), 0.74 - Math.abs((t0 + t1) / 2) * 0.2, BOW_WOOD, true);
+  }
+  const lo = at(-1), hi = at(1);
+  if (g.drawn) {
+    const nock = add(g.handR, [0.2, 0.3, 0]);
+    m.cap(Part.ItemL, lo, nock, 0.32, STRING, true);
+    m.cap(Part.ItemL, hi, nock, 0.32, STRING, true);
+    const dir = norm(add(grip, scale(nock, -1))), tip = add(grip, scale(dir, 2.0));
+    m.cap(Part.ItemR, nock, tip, 0.4, WOOD, true);
+    m.ell(Part.ItemR, tip, 0.55, 0.55, 0.55, BLADE_TIP);
+    m.cap(Part.ItemR, add(nock, scale(dir, 0.3)), add(nock, scale(dir, 1.5)), 0.55, PLUME);
+  } else m.cap(Part.ItemL, lo, hi, 0.32, STRING, true);
 }
 
 /** 回避：マントにくるまって低く転がる（兜は向く側へ寄せ、剣と盾・松明は脇に）。 */

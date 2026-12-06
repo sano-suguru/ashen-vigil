@@ -552,6 +552,8 @@ export interface Body {
   dodgeVy: number;
   moving: boolean;
   anim: number;
+  /** 見張り台・石壁の上に登り切って立っている（下からは届かない。§36）。g.heroPerch から毎コマ決め直す。読み込んだ時は消す。 */
+  perched?: boolean;
   /** 倒れた（一生が終わり、振り返りを待っている）。 */
   dead: boolean;
   eatCd: number;

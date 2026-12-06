@@ -16,7 +16,7 @@ import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
-import { poseOf, climbLook, hasStair, stairOf } from '../game/watch';
+import { poseOf, climbLook, hasStair, stairOf, heroPose, heroLook } from '../game/watch';
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
@@ -30,6 +30,7 @@ const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元�
 import { Post } from './post';
 import { FrameProf, profMode } from './prof';
 import { BODY } from '../game/body';
+import { BOW_DRAW } from '../game/motion';
 import * as Hero from '../game/hero';
 import { postOf } from '../game/residents';
 import { bellSwinging, BEAST } from '../game/undead';
@@ -1515,7 +1516,11 @@ export class Renderer {
     // 主人公の体。
     const k = g.body;
     if (!lapsing && inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
-      list.push({ key: keyOf(k.x, k.y), draw: () => { this.figTint = XRAY_HERO; this.figHero = true; this.drawBody(g, ex.time); this.figTint = null; this.figHero = false; } });
+      // 見張り台・石壁の上（登り降りの途中も）の主人公は、住民と同じく上っている建物より後に描く（§36）。
+      const hp = heroPose(g), he = hp ? g.heroPerch : null;
+      const hon = he && he.h >= 0.85 ? g.building(he.perch.bid) : undefined;
+      const key = hp ? Math.max(keyOf(hp.x, hp.y), hon ? keyOf(hon.x, hon.y) + 1 : -Infinity) : keyOf(k.x, k.y);
+      list.push({ key, draw: () => { this.figTint = XRAY_HERO; this.figHero = true; this.drawBody(g, ex.time); this.figTint = null; this.figHero = false; } });
     }
   }
 
@@ -2332,6 +2337,7 @@ export class Renderer {
 
   private drawBody(g: Game, time: number): void {
     const k = g.body;
+    if (!k.dead && heroPose(g)) { this.drawBodyAloft(g, time); return; }
     this.shadow(k.x, k.y, 6, 0.35);
     let pose: 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down' = 'idle';
     let frame = Math.floor(k.anim);
@@ -2378,6 +2384,66 @@ export class Renderer {
     }
   }
 
+
+  /**
+   * 見張り台・石壁の上（登り降りの途中も）の主人公（§36）。梯子では台の方を向いて登り、上では弓（矢が尽きたら石）を持つ。
+   * 騎士は騎士の姿のまま、騎士でない主人公は住民の弓・石・梯子の姿（鍛冶場の鎧はそのまま）。引いている間は、狙う敵に印を付ける。
+   */
+  private drawBodyAloft(g: Game, time: number): void {
+    const k = g.body, e = g.heroPerch!, pr = heroPose(g)!, cl = heroLook(g);
+    const ladder = cl?.ladder ?? null, climbing = !!cl;
+    const stone = !!e.stone;
+    // 弓：つがえる（0）→ 引き絞る（1）→ 放つ（2）→ 下ろす（3）。石：持ち上げる（0）→ 投げ下ろす（1）→ 振り下ろし切る（2）→ 戻る（3）。
+    let af = -1;
+    if (!climbing) {
+      if (e.draw > 0) af = stone ? 0 : e.draw < BOW_DRAW * 0.3 ? 0 : 1;
+      else if (e.loose > 0) af = stone ? (e.loose < 0.18 ? 1 : e.loose < 0.38 ? 2 : 3) : e.loose < 0.22 ? 2 : 3;
+    }
+    const frame = af >= 0 ? af : ladder != null ? Math.floor(ladder * 12) : climbing ? Math.floor(time * 6) : 0;
+    const st = this.facing.step(k, worldStep(cl ? cl.face : k.facing), climbing && ladder == null, frame, time);
+    const step = viewStep(st, this.cam.angle);
+    const hr = g.resident(k.rid ?? null);
+    const deep = k.hp < k.maxHp * 0.4;
+    let sp: Sprite;
+    if (hr && hr.job !== 'knight') {
+      const pose = ladder != null ? 'climb' : climbing ? 'walk' : af >= 0 ? 'attack' : 'idle';
+      sp = residentFigure(hr.look, step, pose, frame, hr.infectedDay != null, climbing ? undefined : stone ? 'stone' : 'bow', undefined, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, k.gear.armor);
+    } else {
+      const pose = ladder != null ? 'climb' : climbing ? 'walk' : af >= 0 ? (stone ? 'heave' : 'aim') : stone ? 'stoneIdle' : 'bowIdle';
+      sp = knightFigure(k.offhand, step, pose, frame, k.gear, deep && climbing && ladder == null);
+    }
+    if (e.h >= 0.85) {
+      // 台・壁の上では、胸壁より下の体を描かない（住民と同じ）。
+      const cut = this.cam.toScreen(pr.x, pr.y, pr.z + e.perch.cover).y;
+      const cs = this.normalsOn ? [this.ctx, this.nctx] : [this.ctx];
+      for (const c of cs) { c.save(); c.beginPath(); c.rect(-1e5, -1e5, 2e5, cut + 1e5); c.clip(); }
+      this.drawSprite(sp, pr.x, pr.y, pr.z, 1, k.action === 'hurt');
+      for (const c of cs) c.restore();
+    } else this.drawSprite(sp, pr.x, pr.y, pr.z, 1, k.action === 'hurt');
+    // 狙う敵の印：足元に淡い金の輪と、頭の上に小さな下向きの三角（引いている間だけ）。
+    const u = e.draw > 0 && e.aim != null ? g.undead.find((o) => o.id === e.aim) : undefined;
+    if (u) {
+      const z = this.cam.zoom, a = 0.55 + 0.35 * Math.sin(time * 9);
+      const ground = this.cam.toScreen(u.x, u.y, 0), head = this.cam.toScreen(u.x, u.y, 30);
+      this.deferred.push(() => {
+        const ctx = this.ctx;
+        ctx.save();
+        ctx.strokeStyle = `rgba(236,206,128,${a})`;
+        ctx.lineWidth = Math.max(1, z * 0.9);
+        ctx.beginPath();
+        ctx.ellipse(ground.x, ground.y, 9 * z, 4.5 * z, 0, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = `rgba(236,206,128,${a})`;
+        ctx.beginPath();
+        ctx.moveTo(head.x - 3 * z, head.y - 4 * z);
+        ctx.lineTo(head.x + 3 * z, head.y - 4 * z);
+        ctx.lineTo(head.x, head.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      });
+    }
+  }
   private drawNpc(g: Game, n: NpcKnight, time: number): void {
     this.shadow(n.x, n.y, 6, 0.35);
     let pose: 'idle' | 'walk' | 'attack' | 'hurt' | 'down' = 'idle';
@@ -2575,15 +2641,19 @@ export class Renderer {
           }
           break;
         case 'arrow': {
-          // 高い所から射た矢（§36）：放物線を描いて飛び、行き先に着いたら少し刺さったまま残る。
-          const fl = Math.min(1, p / 0.8);
+          // 射た矢（§36）：放物線を描いて飛ぶ。当たった矢は着いて少しで消え、外れた矢は地面に刺さったまま残り、終わりに薄れる。
+          const fly = f.fly ?? f.life * 0.8;
+          const fl = Math.min(1, f.t / fly);
           const at = (q: number) => {
             const x = lerp(f.x, f.tx!, q), y = lerp(f.y, f.ty!, q);
             const h = lerp(f.z, f.tz!, q) + Math.sin(q * Math.PI) * 10;
             return cam.toScreen(x, y, h);
           };
-          const a = at(fl), b = at(Math.max(0, fl - 0.08));
-          ctx.strokeStyle = `rgba(214,196,150,${p < 0.8 ? 0.95 : (1 - p) * 5})`;
+          const stuck = f.life - fly > 1;
+          // 刺さった矢は、飛んできた向きのまま、半ばまで地面に埋まって短く見える。
+          const a = at(fl), b = at(Math.max(0, fl - (stuck && fl >= 1 ? 0.05 : 0.08)));
+          const fade = stuck ? Math.min(1, (f.life - f.t) / 1.5) : f.t < fly ? 1 : Math.max(0, (f.life - f.t) / Math.max(0.01, f.life - fly));
+          ctx.strokeStyle = `rgba(214,196,150,${0.95 * fade})`;
           ctx.lineWidth = Math.max(1, 0.9 * z);
           ctx.beginPath();
           ctx.moveTo(b.x, b.y);

@@ -32,6 +32,7 @@ import * as Kin from './game/kin';
 import * as Keepsakes from './game/keepsakes';
 import * as Werewolf from './game/werewolf';
 import { heroDecides } from './game/travel';
+import * as Watch from './game/watch';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
@@ -50,7 +51,9 @@ export type Target =
   | { kind: 'camp'; x: number; y: number }
   | { kind: 'sword'; s: Settlement; i: number; x: number; y: number }
   | { kind: 'carcass'; id: number; x: number; y: number }
-  | { kind: 'gather'; i: number; x: number; y: number; rock: boolean };
+  | { kind: 'gather'; i: number; x: number; y: number; rock: boolean }
+  /** 見張り台・石段に登る（up）・降りる（§36）。 */
+  | { kind: 'perch'; up: boolean; x: number; y: number };
 
 export interface InteractHooks {
   rest: () => void;
@@ -69,6 +72,12 @@ export function findTarget(g: Game): Target | null {
   const k = g.body;
   if (k.dead) return null;
   if (k.channel) return null;
+  // 高い所の上（登り降りの途中も）では、F は降りるだけ。梯子・石段の下では登る（亡骸を担いでいる間は登れない。§36）。
+  if (g.heroPerch) return { kind: 'perch', up: false, x: k.x, y: k.y };
+  if (k.corpse == null) {
+    const c = Watch.heroClimbAt(g, k.x, k.y);
+    if (c) return { kind: 'perch', up: true, x: c.perch.foot.x, y: c.perch.foot.y };
+  }
   const t = findTargetInner(g);
   // 亡骸を担いでいる時：集落の墓地・灰の碑・聖堂のそばで下ろせば弔いを頼める（設計書 §19）。
   if (k.corpse != null) {
@@ -191,6 +200,10 @@ function findTargetInner(g: Game): Target | null {
 }
 
 export function promptText(t: Target, g: Game): { x: number; y: number; z: number; text: string } {
+  if (t.kind === 'perch') {
+    const p = Watch.heroPose(g);
+    return p ? { x: p.x, y: p.y, z: p.z + 34, text: 'F：降りる' } : { x: t.x, y: t.y, z: 30, text: 'F：登る' };
+  }
   if (t.kind === 'drop') return { x: t.d.x, y: t.d.y, z: 14, text: `F：落とした${RES_NAMES[t.d.res]}を拾う（${t.d.amt}）` };
   if (t.kind === 'corpse') return { x: t.c.x, y: t.c.y, z: 12, text: t.c.bones ? `F：${Funeral.corpseName(g, t.c)}を調べる` : `F：${Funeral.corpseName(g, t.c)}の亡骸を調べる` };
   if (t.kind === 'remains') return { x: t.r.x, y: t.r.y, z: 10, text: `F：骨を調べる` };
@@ -220,6 +233,7 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
 }
 
 export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void {
+  if (t.kind === 'perch') { if (t.up) Watch.heroClimb(g); else Watch.heroDescend(g); return; }
   g.play('ui_open');
   if (t.kind === 'drop') { ui.toast(pickDrop(g, t.d.id)); return; }
   if (t.kind === 'corpse') return inspectCorpse(g, ui, t.c);

@@ -671,10 +671,13 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
       r.attackT = 0;
       r.strikeT = 0;
       r.cooldown = BOW_CD;
-      const hit = !g.rng.chance(BOW_MISS);
-      const tx = hit ? foe.x : foe.x + g.rng.range(-14, 14), ty = hit ? foe.y : foe.y + g.rng.range(-14, 14);
+      const d = dist(r.x, r.y, foe.x, foe.y);
+      const hit = !g.rng.chance(arrowMiss(g, r.job, d, CROW_SHOT.stand, foe));
+      const miss = hit ? null : missSpot(r.x, r.y, foe, d, CROW_SHOT.stand);
+      const tx = miss ? miss.x : foe.x, ty = miss ? miss.y : foe.y;
       home.arrows = (home.arrows ?? 0) - 1;
-      g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 18, tx, ty, tz: hit ? (foe.fly ?? 0) + 4 : 0, life: 0.12 + dist(r.x, r.y, foe.x, foe.y) / 420 });
+      const fly = 0.12 + d / 420;
+      g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 18, tx, ty, tz: hit ? (foe.fly ?? 0) + 4 : 0, life: hit ? fly : fly + ARROW_STUCK, fly });
       g.play('bow', r.x, r.y, 0.45);
       if (hit) { strikeFoe(g, foe, CROW_SHOT.dmg, Math.atan2(foe.y - r.y, foe.x - r.x), 'pierce'); practice(g, r, 'fight', 1); }
     }
@@ -1797,7 +1800,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
 }
 
 /** 槍の一突き・矢の一本が敵に当たる（骸骨兵は盾で受け、空の鎧は鎧で受ける）。 */
-function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number, style: Strike): void {
+export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number, style: Strike): void {
   if (foe.kind === 'armor') strikeArmor(g, foe, dmg);
   else if (foe.kind === 'skeleton' && foe.guard > 0 && foe.staggerT <= 0) {
     foe.guard -= dmg;
@@ -1806,8 +1809,34 @@ function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number,
   } else { strikeWith(style); damageUndead(g, foe, dmg, Math.cos(a) * 5, Math.sin(a) * 5); strikeWith('cut'); }
 }
 
-/** 弓を引き絞る秒数と、射た後の間。矢の外れる割合（§36）。 */
-const BOW_DRAW = Motion.BOW_DRAW, BOW_CD = 1.3, BOW_MISS = 0.2;
+/** 弓を引き絞る秒数と、射た後の間（§36）。 */
+const BOW_DRAW = Motion.BOW_DRAW, BOW_CD = 1.3;
+
+/**
+ * 矢の外れる見込み（§36）：原因から決める。遠いほど・狙う敵が灯りの外にいるほど・雨や嵐や霧の日ほど外れやすい。
+ * 狩人は当てやすく、見張りが次ぐ。reach は届く広さ（その遠さで外れが最も多い）。
+ */
+export function arrowMiss(g: Game, job: string, d: number, reach: number, foe: { x: number; y: number }): number {
+  const k = Math.min(1, d / reach);
+  let p = 0.05 + 0.25 * k * k;
+  if (g.night && lightAt(g, foe.x, foe.y) < 0.1) p += 0.2;
+  const w = g.weather;
+  p += w === 'storm' ? 0.12 : w === 'fog' ? 0.1 : w === 'rain' ? 0.06 : w === 'snow' ? 0.04 : 0;
+  p *= job === 'hunter' ? 0.6 : job === 'watchman' ? 0.8 : 1;
+  return Math.max(0.03, Math.min(0.7, p));
+}
+
+/**
+ * 外れた矢・石の落ちる所（§36）：敵が動いていればその後ろへ（動きを読み損ねた形）、
+ * 止まっていれば、遠い時は手前へ、近い時は向こうへ。落ちる所を一様に散らさない（§15）。
+ */
+export function missSpot(fromX: number, fromY: number, foe: { x: number; y: number; heading: number; moving?: boolean }, d: number, reach: number): { x: number; y: number } {
+  if (foe.moving) return { x: foe.x - Math.cos(foe.heading) * 11, y: foe.y - Math.sin(foe.heading) * 11 };
+  const a = Math.atan2(foe.y - fromY, foe.x - fromX), back = d > reach * 0.6 ? -12 : 12;
+  return { x: foe.x + Math.cos(a) * back, y: foe.y + Math.sin(a) * back };
+}
+/** 外れて地面に刺さった矢が残る秒（最後の 1.5 秒で薄れて消える。§36）。 */
+export const ARROW_STUCK = 8;
 /** 石を落とす：構える秒数・次までの間・外れる割合・強さ（槍の一突きの何倍か）。 */
 const DROP_WIND = Motion.DROP_WIND, DROP_CD = 1.6, DROP_MISS = 0.1, DROP_DMG = 1.5;
 
@@ -1835,12 +1864,14 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       r.attackT = 0;
       r.strikeT = 0;
       r.cooldown = bow ? BOW_CD : DROP_CD;
-      const hit = !g.rng.chance(bow ? BOW_MISS : DROP_MISS);
-      // 外れた矢・石は、敵の脇の地面に落ちる。
-      const tx = hit ? foe.x : foe.x + g.rng.range(-14, 14), ty = hit ? foe.y : foe.y + g.rng.range(-14, 14);
+      const hit = !g.rng.chance(bow ? arrowMiss(g, r.job, fd, reach, foe) : DROP_MISS);
+      // 外れた矢・石は、敵の動きの後ろか、遠ければ手前・近ければ向こうの地面に落ちる。
+      const miss = hit ? null : missSpot(p.x, p.y, foe, fd, reach);
+      const tx = miss ? miss.x : foe.x, ty = miss ? miss.y : foe.y;
       if (bow) {
         home.arrows = (home.arrows ?? 0) - 1;
-        g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: hit ? 8 : 0, life: 0.12 + fd / 420 });
+        const fly = 0.12 + fd / 420;
+        g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: hit ? 8 : 0, life: hit ? fly : fly + ARROW_STUCK, fly });
         g.play('bow', p.x, p.y, 0.45);
       } else {
         home.stock.stone -= 1;

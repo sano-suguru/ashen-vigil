@@ -13,6 +13,10 @@ import * as Hero from './hero';
 import { practice } from './skills';
 import { die } from './residents';
 import { onHuntHit } from './work';
+import * as Watch from './watch';
+import { lightAt } from './light';
+import { strikeFoe, ARROW_STUCK } from './residents';
+import { BOW_DRAW, DROP_WIND } from './motion';
 
 export interface BodyInput {
   /** ワールド座標での移動方向（長さ 0..1）。 */
@@ -22,6 +26,8 @@ export interface BodyInput {
   aimX: number;
   aimY: number;
   attack: boolean;
+  /** 攻撃のボタンを押し続けている（高い所で弓を引く。§36）。 */
+  draw?: boolean;
   block: boolean;
   dodge: boolean;
   swap: boolean;
@@ -77,7 +83,8 @@ export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, d
 
 export function update(g: Game, dt: number, input: BodyInput | null): void {
   const k = g.body;
-  if (k.dead || k.inside != null) return;
+  updateShots(g, dt);
+  if (k.dead || k.inside != null) { g.heroPerch = null; k.perched = false; return; }
   k.eatCd = Math.max(0, k.eatCd - dt);
   if (k.slowT) k.slowT = Math.max(0, k.slowT - dt);
   k.invulnT = Math.max(0, k.invulnT - dt);
@@ -85,6 +92,10 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   else k.stamina = Math.min(k.maxStamina, k.stamina + BODY.regen * (gearDef(k, 'armor').regen ?? 1) * (gearDef(k, 'shield').regen ?? 1) * (k.blocking ? 0.35 : 1) * dt);
 
   const inp: BodyInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false };
+
+  // 見張り台・石壁の上（登り降りの途中も）では、歩かず斬らず、弓で射る（§36）。
+  if (g.heroPerch && perchUpdate(g, dt, inp)) return;
+  k.perched = false;
 
   // 手を動かす作業（漁る・祭壇を壊す）。動く・斬る・守る・避ける・傷を負うと止まる。
   if (k.channel) {
@@ -287,6 +298,8 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
   const k = g.body;
   // 時が流れている間、主人公は死なない（§26 D）。
   if (k.dead || k.inside != null || k.invulnT > 0 || g.flowing) return;
+  // 見張り台・石壁の上には、下からの爪・牙・刃・根は届かない（鴉と死霊は届く。§36）。
+  if (k.perched && by !== 'crow' && by !== 'wraith') return;
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
@@ -409,4 +422,139 @@ export function unstick(g: Game): void {
 export function clampToWorld(k: Body, w: number, h: number): void {
   k.x = clamp(k.x, 12, w - 12);
   k.y = clamp(k.y, 12, h - 12);
+}
+
+// ---------------------------------------------------------------------------------------------
+// 高い所から射る（§36）：左クリックを押している間に引き、離して放つ。狙いはマウスの指す地面の点で、
+// いちばん近い（灯りの届く所の）敵に少し吸い付く。矢は狙った時の敵の場所へ飛び、着いた時にそこにいれば当たる。
+// ---------------------------------------------------------------------------------------------
+
+/** 狙いが吸い付く広さ（マウスの指す地面の点から）。 */
+export const AIM_SNAP = 36;
+/** 着いた矢・石が当たる広さ（狙った時の敵の場所から）。 */
+const SHOT_HIT_R = 10;
+/** 放った後の姿の秒。 */
+const LOOSE_T = 0.45;
+/** 落とす石の強さ（一矢の何倍か。住民と同じ）。 */
+const STONE_DMG = 1.5;
+
+/** 狙える敵か（倒れていない・吊られていない・高く舞っていない）。 */
+function shootable(u: Undead): boolean {
+  return u.deadT <= 0 && u.burnT <= 0 && !u.hang && (u.fly ?? 0) <= 10;
+}
+
+/** 高い所から射る（落とす）矢・石が届く広さ。矢が尽きていれば石の届く広さ。 */
+function perchReach(g: Game): number {
+  const e = g.heroPerch!, s = g.settlement(e.sid);
+  return s && (s.arrows ?? 0) >= 1 ? e.perch.reach : Watch.DROP_REACH;
+}
+
+/**
+ * 狙う敵：マウスの指す地面の点 (ax, ay) にいちばん近い、届く広さの内の敵（吸い付く広さの内）。
+ * 夜は灯りの届く所の敵だけ（闇の中の敵には印が付かず、その方角へ当てずっぽうに射る）。
+ */
+export function aimTarget(g: Game, ax: number, ay: number): Undead | null {
+  const e = g.heroPerch;
+  if (!e) return null;
+  const p = e.perch, reach = perchReach(g);
+  let best: Undead | null = null, bd = AIM_SNAP;
+  for (const u of g.undead) {
+    if (!shootable(u) || dist(u.x, u.y, p.x, p.y) > reach) continue;
+    const d = dist(u.x, u.y, ax, ay);
+    if (d >= bd) continue;
+    if (g.night && lightAt(g, u.x, u.y) < 0.1) continue;
+    bd = d; best = u;
+  }
+  return best;
+}
+
+/** 高い所での一コマ。上にいる（登り降りの途中を含む）間は true。 */
+function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
+  const k = g.body, e = g.heroPerch!;
+  // 登り口から離された（旅・運ばれた）なら、高い所の記録を捨てる。
+  if (dist(k.x, k.y, e.at.x, e.at.y) > 40) { g.heroPerch = null; return false; }
+  k.moving = false; k.blocking = false;
+  if (k.action === 'attack' || k.action === 'dodge') k.action = 'none';
+  if (k.action !== 'none') { k.actionT += dt; if (k.actionT >= 0.3) k.action = 'none'; }
+  if (e.up === false) {
+    e.h -= dt / e.perch.time;
+    k.perched = false;
+    if (e.h <= 0) { g.heroPerch = null; return false; }
+    return true;
+  }
+  if (e.h < 1) { e.h = Math.min(1, e.h + dt / e.perch.time); k.perched = false; return true; }
+  k.perched = true;
+  const p = e.perch, s = g.settlement(e.sid);
+  // 向きはマウスの指す地面の点の方。
+  const ax = inp.aimX - p.x, ay = inp.aimY - p.y;
+  if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
+  if (e.loose > 0) { e.loose += dt; if (e.loose >= LOOSE_T) e.loose = 0; }
+  const bow = !!s && (s.arrows ?? 0) >= 1, stone = !bow && !!s && s.stock.stone >= 1;
+  e.stone = !bow;
+  if (!bow && !stone) { e.draw = 0; e.aim = null; return true; }
+  if (e.draw <= 0) {
+    if ((inp.draw || inp.attack) && e.loose === 0 && k.stamina >= 10) { e.draw = 0.001; e.aim = null; }
+    return true;
+  }
+  e.draw += dt;
+  const t = aimTarget(g, inp.aimX, inp.aimY);
+  e.aim = t ? t.id : null;
+  if (inp.draw) return true;
+  // 離した：引き切っていれば放つ。引き切る前なら射ない。
+  const ready = e.draw >= (bow ? BOW_DRAW : DROP_WIND);
+  e.draw = 0;
+  if (ready) loose(g, inp, t, bow);
+  e.aim = null;
+  return true;
+}
+
+/** 放つ（落とす）。 */
+function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
+  const k = g.body, e = g.heroPerch!, p = e.perch, s = g.settlement(e.sid)!;
+  const reach = bow ? p.reach : Watch.DROP_REACH;
+  let tx = t ? t.x : inp.aimX, ty = t ? t.y : inp.aimY;
+  const d0 = dist(p.x, p.y, tx, ty);
+  if (d0 > reach) { tx = p.x + ((tx - p.x) / d0) * reach; ty = p.y + ((ty - p.y) / d0) * reach; }
+  const d = Math.min(d0, reach);
+  k.stamina -= BODY.attackCost;
+  k.staminaDelay = 0.8;
+  e.loose = 0.001;
+  const dmg = BODY.damage * Hero.attackMul(g) * (bow ? 1 : STONE_DMG);
+  const fly = bow ? 0.12 + d / 420 : 0.45;
+  if (bow) {
+    s.arrows = (s.arrows ?? 0) - 1;
+    g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: t ? 8 : 0, life: t ? fly : fly + ARROW_STUCK, fly });
+    g.play('bow', p.x, p.y, 0.6);
+  } else {
+    s.stock.stone -= 1;
+    g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: t ? 10 : 0, life: fly });
+    g.play('heave', p.x, p.y, 0.5);
+  }
+  g.heroShots.push({ x: tx, y: ty, uid: t ? t.id : null, t: fly, dmg, stone: !bow, fx: p.x, fy: p.y });
+}
+
+/** 主人公の放った矢・石が着く。狙った敵がまだそこにいれば当たり、離れていれば矢は地面に刺さる。 */
+function updateShots(g: Game, dt: number): void {
+  if (!g.heroShots.length) return;
+  for (const sh of g.heroShots) sh.t -= dt;
+  const done = g.heroShots.filter((sh) => sh.t <= 0);
+  if (!done.length) return;
+  g.heroShots = g.heroShots.filter((sh) => sh.t > 0);
+  for (const sh of done) {
+    let foe: Undead | null = null;
+    if (sh.uid != null) {
+      const u = g.undead.find((o) => o.id === sh.uid);
+      if (u && shootable(u) && dist(u.x, u.y, sh.x, sh.y) <= SHOT_HIT_R) foe = u;
+    } else {
+      // 狙いを付けずに射た矢も、着いた所に敵がいれば当たる。
+      let bd = SHOT_HIT_R * 0.8;
+      for (const u of g.undead) if (shootable(u)) { const d = dist(u.x, u.y, sh.x, sh.y); if (d < bd) { bd = d; foe = u; } }
+    }
+    if (foe) {
+      strikeFoe(g, foe, sh.dmg, Math.atan2(foe.y - (sh.fy ?? foe.y), foe.x - (sh.fx ?? foe.x)), sh.stone ? 'blunt' : 'pierce');
+    } else if (sh.uid != null && !sh.stone) {
+      // 狙った敵が動いて外れた矢は、狙った所の地面に刺さって残る。
+      g.addFx({ kind: 'arrow', x: sh.fx ?? sh.x, y: sh.fy ?? sh.y, z: 30, tx: sh.x, ty: sh.y, tz: 0, life: ARROW_STUCK, fly: 0.0001 });
+    }
+  }
 }

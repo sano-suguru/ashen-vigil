@@ -3,7 +3,7 @@ import type { Game } from './game';
 import { isStanding } from './buildings';
 import { lightRadius } from './body';
 import { altarUp } from './miasma';
-import { onWatch, poseOf } from './watch';
+import { onWatch, poseOf, heroPose } from './watch';
 import { lampCount } from './keepsakes';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE } from './constants';
 import { MODEL_DATA } from './footprint-data';
@@ -108,7 +108,9 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   const scenery = rule ? null : L.scenery;
   const out: LightSource[] = [];
   const k = g.body;
-  if (!k.dead) out.push({ x: k.x, y: k.y, z: 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch', person: true, hero: true });
+  // 見張り台・石壁の上の主人公は、上で灯る（住民と同じ。§36）。
+  const kp = heroPose(g);
+  if (!k.dead) out.push({ x: kp?.x ?? k.x, y: kp?.y ?? k.y, z: (kp?.z ?? 0) + 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch', person: true, hero: true });
   // 主人公の近く（画面と、その少し外）だけ。これまでの早送りでは景色の真ん中の近く。
   const cx = scenery ? scenery.x : k.x, cy = scenery ? scenery.y : k.y;
   const near = (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;

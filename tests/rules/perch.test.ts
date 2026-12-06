@@ -1,0 +1,202 @@
+// 主人公が見張り台・石段に登って射る（設計書 §36）：F で登り降り、上では下から届かない、引いて放つ、狙った時の場所へ飛ぶ矢。
+import { describe, expect, test } from 'vitest';
+import type { Game } from '../../src/game/game';
+import type { Settlement } from '../../src/game/types';
+import type { BodyInput } from '../../src/game/body';
+import * as Body from '../../src/game/body';
+import * as Watch from '../../src/game/watch';
+import { BOW_DRAW } from '../../src/game/motion';
+import { lightAt } from '../../src/game/light';
+import { addAdults, fencedOf, jumpToDusk, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
+
+/** 主人公のそばの柵の村（夜の襲撃は止める）と、その見張り台。主人公は梯子の下に立つ。 */
+function atTowerFoot(g: Game): { s: Settlement; tower: Game['buildings'][number] } {
+  noRaids(g);
+  const s = fencedOf(g);
+  addAdults(g, s, 4);
+  teleport(g, s.x, s.y);
+  run(g, 1);
+  const tower = g.bOf(s).find((b) => b.type === 'watchtower')!;
+  expect(tower, '柵の村に見張り台がある').toBeTruthy();
+  g.body.x = tower.doorX; g.body.y = tower.doorY;
+  return { s, tower };
+}
+
+/** 動かない、倒れない屍者。 */
+function dummy(g: Game, at: { x: number; y: number }): Game['undead'][number] {
+  const u = g.spawnUndead('zombie', at.x, at.y, -1);
+  u.hp = 1e6; u.spd = 0;
+  return u;
+}
+
+/** 狙い (x, y) で、引く（draw）か離すかの入力。 */
+function aimAt(x: number, y: number, draw: boolean): BodyInput {
+  return { mx: 0, my: 0, aimX: x, aimY: y, attack: false, draw, block: false, dodge: false, swap: false };
+}
+
+/** 台の上へ登り切らせる。 */
+function climbUp(g: Game): Watch.Perch {
+  expect(Watch.heroClimb(g)).toBe(true);
+  run(g, Watch.LADDER_TIME + 0.2);
+  const p = Watch.heroPerchOf(g);
+  expect(p).not.toBeNull();
+  return p!;
+}
+
+/** 台の上から、柵の外の向きへ遠さ d の点。 */
+function outward(s: Settlement, p: { x: number; y: number }, d: number): { x: number; y: number } {
+  const ox = p.x - s.x, oy = p.y - s.y, l = Math.hypot(ox, oy);
+  return { x: p.x + (ox / l) * d, y: p.y + (oy / l) * d };
+}
+
+describe('主人公が登る（§36）', () => {
+  test('梯子の下で登れ、登るには時間がかかり、登り切るまで高い所に立っていない', () => {
+    const g = newGame();
+    atTowerFoot(g);
+    toDay(g);
+    expect(Watch.heroClimbAt(g, g.body.x, g.body.y)).not.toBeNull();
+    expect(Watch.heroClimb(g)).toBe(true);
+    run(g, Watch.LADDER_TIME * 0.5);
+    expect(Watch.heroPerchOf(g)).toBeNull();
+    expect(Watch.heroPose(g)!.z).toBeGreaterThan(0);
+    expect(g.body.perched).toBeFalsy();
+    run(g, Watch.LADDER_TIME);
+    expect(Watch.heroPerchOf(g)).not.toBeNull();
+    expect(g.body.perched).toBe(true);
+    // 降りるにも時間がかかり、降り切れば地面に戻る。
+    Watch.heroDescend(g);
+    run(g, Watch.LADDER_TIME * 0.5);
+    expect(g.heroPerch).not.toBeNull();
+    expect(g.body.perched).toBe(false);
+    run(g, Watch.LADDER_TIME);
+    expect(g.heroPerch).toBeNull();
+  });
+
+  test('遠くからは登れない', () => {
+    const g = newGame();
+    const { tower } = atTowerFoot(g);
+    g.body.x = tower.doorX + 60;
+    expect(Watch.heroClimbAt(g, g.body.x, g.body.y)).toBeNull();
+    expect(Watch.heroClimb(g)).toBe(false);
+  });
+
+  test('上に立てば下からの爪は届かず、鴉と死霊は届く。登っている途中は下から届く', () => {
+    const g = newGame();
+    atTowerFoot(g);
+    toDay(g);
+    Watch.heroClimb(g);
+    run(g, Watch.LADDER_TIME * 0.5);
+    let hp = g.body.hp;
+    Body.hurtBody(g, 10, g.body.x + 10, g.body.y, 1, 'zombie');
+    expect(g.body.hp).toBeLessThan(hp);
+    run(g, Watch.LADDER_TIME);
+    g.body.invulnT = 0;
+    hp = g.body.hp;
+    Body.hurtBody(g, 10, g.body.x + 10, g.body.y, 1, 'zombie');
+    expect(g.body.hp).toBe(hp);
+    g.body.invulnT = 0;
+    Body.hurtBody(g, 10, g.body.x + 10, g.body.y, 1, 'crow');
+    expect(g.body.hp).toBeLessThan(hp);
+  });
+
+  test('夜番がもう上にいても登れ、二人は別の所に立つ', () => {
+    const g = newGame();
+    const { s, tower } = atTowerFoot(g);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
+    const rp = Watch.perchAt(g, s, tower.doorX, tower.doorY)!;
+    g.watchPerch.set(r.id, { at: { x: rp.foot.x, y: rp.foot.y }, perch: rp, h: 1, up: true });
+    const p = climbUp(g);
+    expect(Math.hypot(p.x - rp.x, p.y - rp.y)).toBeGreaterThan(5);
+    g.watchPerch.delete(r.id);
+  });
+});
+
+describe('主人公が上から射る（§36）', () => {
+  test('引き切ってから離すと、狙った敵へ矢が飛んで当たり、集落の矢が一本減る', () => {
+    const g = newGame();
+    const { s } = atTowerFoot(g);
+    toDay(g);
+    const p = climbUp(g);
+    s.arrows = 10;
+    const at = outward(s, p, 80);
+    const u = dummy(g, at);
+    // マウスは敵から少し外れていても吸い付く。
+    run(g, BOW_DRAW + 0.2, { input: () => aimAt(at.x + 12, at.y, true) });
+    expect(g.heroPerch!.aim).toBe(u.id);
+    run(g, 0.05, { input: () => aimAt(at.x + 12, at.y, false), each: () => { u.x = at.x; u.y = at.y; } });
+    expect(s.arrows).toBe(9);
+    const hp = u.hp;
+    run(g, 1, { each: () => { u.x = at.x; u.y = at.y; } });
+    expect(u.hp).toBeLessThan(hp);
+  });
+
+  test('引き切る前に離せば射ない', () => {
+    const g = newGame();
+    const { s } = atTowerFoot(g);
+    toDay(g);
+    const p = climbUp(g);
+    s.arrows = 10;
+    const at = outward(s, p, 80);
+    dummy(g, at);
+    run(g, BOW_DRAW * 0.4, { input: () => aimAt(at.x, at.y, true) });
+    run(g, 0.5, { input: () => aimAt(at.x, at.y, false) });
+    expect(s.arrows).toBe(10);
+  });
+
+  test('飛ぶ間に敵が狙った所から離れれば外れ、矢は地面に刺さって残る', () => {
+    const g = newGame();
+    const { s } = atTowerFoot(g);
+    toDay(g);
+    const p = climbUp(g);
+    s.arrows = 10;
+    const at = outward(s, p, 110);
+    const u = dummy(g, at);
+    run(g, BOW_DRAW + 0.2, { input: () => aimAt(at.x, at.y, true), each: () => { u.x = at.x; u.y = at.y; } });
+    run(g, 0.03, { input: () => aimAt(at.x, at.y, false), each: () => { u.x = at.x; u.y = at.y; } });
+    const hp = u.hp;
+    // 放った直後に、敵が横へ大きく動く。
+    run(g, 1, { each: () => { u.x = at.x + 40; u.y = at.y; } });
+    expect(u.hp).toBe(hp);
+    expect(g.fx.some((f) => f.kind === 'arrow' && f.life > 2 && f.tx === at.x)).toBe(true);
+  });
+
+  test('夜、灯りの届かない所の敵には印が付かず、灯りの中の敵には付く', () => {
+    const g = newGame();
+    const { s } = atTowerFoot(g);
+    climbUp(g);
+    jumpToDusk(g);
+    run(g, 40);
+    expect(g.night).toBe(true);
+    const p = Watch.heroPerchOf(g)!;
+    g.body.offhand = 'shield';
+    // 届く広さの内で、灯りの届かない所（見張り台の火皿の明かりの端より外）を探す。
+    let dark: { x: number; y: number } | null = null;
+    for (let d = 100; d < p.reach - 2 && !dark; d += 2) {
+      const q = outward(s, p, d);
+      if (lightAt(g, q.x, q.y) < 0.1) dark = q;
+    }
+    expect(dark, '届く広さの内に暗い所がある').not.toBeNull();
+    dummy(g, dark!);
+    expect(Body.aimTarget(g, dark!.x, dark!.y)).toBeNull();
+    const lit = outward(s, p, 30);
+    expect(lightAt(g, lit.x, lit.y)).toBeGreaterThanOrEqual(0.1);
+    const u = dummy(g, lit);
+    expect(Body.aimTarget(g, lit.x, lit.y)?.id).toBe(u.id);
+  });
+
+  test('矢が尽きたら石を落とし、集落の石が減る', () => {
+    const g = newGame();
+    const { s } = atTowerFoot(g);
+    toDay(g);
+    const p = climbUp(g);
+    s.arrows = 0; s.stock.stone = 5;
+    const at = outward(s, p, 25);
+    const u = dummy(g, at);
+    run(g, 0.7, { input: () => aimAt(at.x, at.y, true) });
+    run(g, 0.05, { input: () => aimAt(at.x, at.y, false) });
+    expect(s.stock.stone).toBe(4);
+    const hp = u.hp;
+    run(g, 1, { each: () => { u.x = at.x; u.y = at.y; } });
+    expect(u.hp).toBeLessThan(hp);
+  });
+});

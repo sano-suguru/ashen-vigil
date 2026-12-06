@@ -265,10 +265,11 @@ function knots(p: Perch): [number, Pt][] {
     : [[0, p.foot], [TOP_AT, p.top], [1, end]];
 }
 
-/** 登り降りの途中を含めて、描く所（地面にいれば null）。 */
-export function poseOf(g: Game, r: Resident): Pt | null {
-  const e = g.watchPerch.get(r.id);
-  if (!e || r.inside != null) return null;
+/** 高い所に上がっている者の記録（住民は g.watchPerch、主人公は g.heroPerch）。 */
+export interface Aloft { at: { x: number; y: number }; perch: Perch; h: number; up?: boolean }
+
+/** 道のりの h での点。 */
+function poseAt(e: Aloft): Pt {
   const h = Math.max(0, Math.min(1, e.h)), ks = knots(e.perch);
   let i = 1;
   while (i < ks.length - 1 && h > ks[i][0]) i++;
@@ -276,14 +277,9 @@ export function poseOf(g: Game, r: Resident): Pt | null {
   return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
 }
 
-/**
- * 登り降りの途中の姿（描く時に使う。登り切って立っている・地面にいれば null）。
- * ladder は梯子にしがみついている間の進み（0 下 … 1 上。手足を動かす拍子）、face は向く角度
- * （梯子では台の方、歩く間は進む方。降りる時は進む向きが逆になる）。
- */
-export function climbLook(g: Game, r: Resident): { ladder: number | null; face: number } | null {
-  const e = g.watchPerch.get(r.id);
-  if (!e || e.h >= 1 || r.inside != null) return null;
+/** 登り降りの途中の姿（登り切って立っていれば null）。 */
+function lookAt(e: Aloft): { ladder: number | null; face: number } | null {
+  if (e.h >= 1) return null;
   const p = e.perch, h = Math.max(0, e.h);
   if (p.ladder && h >= LADDER_ON && h <= LADDER_OFF) {
     return { ladder: (h - LADDER_ON) / (LADDER_OFF - LADDER_ON), face: Math.atan2(p.top.y - p.ladder.lo.y, p.top.x - p.ladder.lo.x) };
@@ -293,6 +289,22 @@ export function climbLook(g: Game, r: Resident): { ladder: number | null; face: 
   while (i < ks.length - 1 && h > ks[i][0]) i++;
   const a = ks[i - 1][1], b = ks[i][1], up = e.up !== false;
   return { ladder: null, face: up ? Math.atan2(b.y - a.y, b.x - a.x) : Math.atan2(a.y - b.y, a.x - b.x) };
+}
+
+/** 登り降りの途中を含めて、描く所（地面にいれば null）。 */
+export function poseOf(g: Game, r: Resident): Pt | null {
+  const e = g.watchPerch.get(r.id);
+  return e && r.inside == null ? poseAt(e) : null;
+}
+
+/**
+ * 登り降りの途中の姿（描く時に使う。登り切って立っている・地面にいれば null）。
+ * ladder は梯子にしがみついている間の進み（0 下 … 1 上。手足を動かす拍子）、face は向く角度
+ * （梯子では台の方、歩く間は進む方。降りる時は進む向きが逆になる）。
+ */
+export function climbLook(g: Game, r: Resident): { ladder: number | null; face: number } | null {
+  const e = g.watchPerch.get(r.id);
+  return e && r.inside == null ? lookAt(e) : null;
 }
 
 /**
@@ -747,4 +759,72 @@ export function onDawn(g: Game): void {
   // 高い所の者は、朝に自分で降りる（residents.ts）。死んだ者だけ外す。
   for (const id of [...g.watchPerch.keys()]) if (!g.resident(id)?.alive) g.watchPerch.delete(id);
   g.watchMove.length = 0;
+}
+
+// ---------------------------------------------------------------------------------------------
+// 主人公が登る（§36）：見張り台と石段に、騎士も騎士でない主人公も F で登り降りする。
+// 体（g.body の x・y）は住民と同じく登り口に置いたまま、描く所と射る所だけが高い所になる。保存しない。
+// ---------------------------------------------------------------------------------------------
+
+/** 登り口からこの遠さの内なら F で登れる。 */
+export const HERO_CLIMB_R = 16;
+/** 主人公の立つ所を、住民の立つ所からずらす幅（台にも石段にも二人立てる）。 */
+const HERO_SIDE = 7;
+
+/** (x, y) のそばの、主人公が登れる高い所（住民と同じ、今の輪に接した見張り台か石段）。 */
+export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch: Perch } | null {
+  let best: { sid: number; perch: Perch } | null = null, bd = HERO_CLIMB_R;
+  for (const s of g.settlements) {
+    if (Math.abs(s.x - x) > 700 || Math.abs(s.y - y) > 700) continue;
+    const feet: { x: number; y: number }[] = towers(g, s).map((b) => towerSpot(g, b));
+    for (const b of g.bOf(s)) if (hasStair(b) && isStanding(b)) { const f = stairOf(b).foot; feet.push(standAt(g, f.x, f.y)); }
+    for (const f of feet) {
+      const d = dist(f.x, f.y, x, y);
+      if (d >= bd) continue;
+      const p = perchAt(g, s, f.x, f.y);
+      if (!p) continue;
+      bd = d;
+      // 梯子の台では梯子と直角に、石段（壁の上の通路）では壁に沿って、住民の立つ所の隣に立つ。
+      const ax = p.top.x - p.foot.x, ay = p.top.y - p.foot.y, l = Math.hypot(ax, ay) || 1;
+      const [ox, oy] = p.ladder ? [-ay / l, ax / l] : [ax / l, ay / l];
+      best = { sid: s.id, perch: { ...p, x: p.x + ox * HERO_SIDE, y: p.y + oy * HERO_SIDE } };
+    }
+  }
+  return best;
+}
+
+/** 主人公が登り切って高い所に立っているか。立っていればその高い所。 */
+export function heroPerchOf(g: Game): Perch | null {
+  const e = g.heroPerch;
+  return e && e.h >= 1 && !g.body.dead && g.body.inside == null ? e.perch : null;
+}
+
+/** 主人公の描く所（地面にいれば null）。 */
+export function heroPose(g: Game): Pt | null {
+  const e = g.heroPerch;
+  return e && !g.body.dead && g.body.inside == null ? poseAt(e) : null;
+}
+
+/** 主人公の登り降りの途中の姿（登り切っている・地面にいれば null）。 */
+export function heroLook(g: Game): { ladder: number | null; face: number } | null {
+  const e = g.heroPerch;
+  return e && !g.body.dead && g.body.inside == null ? lookAt(e) : null;
+}
+
+/** 主人公が登り始める（登り口のそばにいれば）。登り始めたら true。 */
+export function heroClimb(g: Game): boolean {
+  if (g.heroPerch) return false;
+  const k = g.body, c = heroClimbAt(g, k.x, k.y);
+  if (!c) return false;
+  k.x = c.perch.foot.x; k.y = c.perch.foot.y;
+  g.heroPerch = { at: { x: k.x, y: k.y }, perch: c.perch, h: 0, up: true, sid: c.sid, draw: 0, loose: 0 };
+  return true;
+}
+
+/** 主人公が降り始める。 */
+export function heroDescend(g: Game): void {
+  const e = g.heroPerch;
+  if (!e) return;
+  e.up = false;
+  e.draw = 0;
 }

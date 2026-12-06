@@ -23,6 +23,10 @@ import type { Body } from './types';
 
 /** 主人公の体が狙えない（倒れている・家の中で夜を明かしている）。 */
 function gone(k: Body): boolean {
+  return k.dead || k.inside != null || !!k.perched;
+}
+/** 見張り台・石壁の上の主人公にも届く者（空を舞う鴉・宙を漂う死霊。§36）が見る、主人公がいないか。 */
+function away(k: Body): boolean {
   return k.dead || k.inside != null;
 }
 import { hurtResident, evacuate } from './residents';
@@ -1079,7 +1083,7 @@ function crowPrey(g: Game, u: Undead, c: Corpse): { x: number; y: number; hit: (
     const d = dist(u.x, u.y, x, y);
     if (d < bd) { bd = d; best = { x, y, hit }; }
   };
-  if (!gone(k)) take(k.x, k.y, () => hurtBody(g, CROW.hit, u.x, u.y, 1, 'crow'));
+  if (!away(k)) take(k.x, k.y, () => hurtBody(g, CROW.hit, u.x, u.y, 1, 'crow'));
   for (const n of g.npcs) if (!n.dead && !n.gone) take(n.x, n.y, () => hurtNpc(g, n, CROW.hit, 'crow'));
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight') continue;
@@ -1803,7 +1807,7 @@ export function update(g: Game, dt: number): void {
     }
 
     let tx: number | null = null, ty: number | null = null, inRange = false;
-    if (u.targetKind === 'body' && !gone(k)) {
+    if (u.targetKind === 'body' && !(u.kind === 'wraith' ? away(k) : gone(k))) {
       tx = k.x; ty = k.y;
       inRange = dist(u.x, u.y, k.x, k.y) < USTATS[u.kind].range && reaches(g, u, k.x, k.y);
     } else if (u.targetKind === 'npc') {
@@ -2020,7 +2024,7 @@ function chooseTarget(g: Game, u: Undead): void {
   }
   // 死霊は住民を狙う（壁を抜けて家の中まで）。
   if (u.kind === 'wraith') {
-    if (!gone(k) && dist(u.x, u.y, k.x, k.y) < 26) { u.targetKind = 'body'; return; }
+    if (!away(k) && dist(u.x, u.y, k.x, k.y) < 26) { u.targetKind = 'body'; return; }
     const n = nearNpc(g, u, 26);
     if (n) { u.targetKind = 'npc'; u.targetId = n.id; return; }
     let best: Resident | null = null, bd = 900;
@@ -2121,7 +2125,7 @@ function resolveAttack(g: Game, u: Undead): void {
     }
     return;
   }
-  if (u.targetKind === 'body' && !gone(k)) {
+  if (u.targetKind === 'body' && !(u.kind === 'wraith' ? away(k) : gone(k))) {
     if (dist(u.x, u.y, k.x, k.y) < st.range + 6 && reaches(g, u, k.x, k.y)) hurtBody(g, dmg, u.x, u.y, 1, u.kind, u.kind === 'worm');
     else g.play(u.kind === 'skeleton' || u.kind === 'deadknight' ? 'swing' : 'claw', u.x, u.y, 0.5);
     if ((u.kind === 'zombie' || u.kind === 'bloated') && g.rng.chance(0.3)) g.play('undead_groan', u.x, u.y);
