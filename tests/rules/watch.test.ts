@@ -447,6 +447,31 @@ describe('警鐘（§36）', () => {
     expect(z.hp).toBeLessThan(9999);
   });
 
+  test('警鐘を鳴らした人は、破られた柵の方角や家の主の名を叫び、続けて鳴っても同じ叫びは続かない', () => {
+    const g = newGame();
+    const s = village(g);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    run(g, 1);
+    const ringer = () => g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15)!;
+    expect(ringer()).toBeTruthy();
+    const said: string[] = [];
+    for (let i = 0; i < 6; i++) {
+      g.watchAlarm.delete(s.id);
+      Watch.raise(g, s, b.x, b.y, b);
+      said.push(ringer().sayText ?? "");
+    }
+    // 方角（北・南東など）と「柵」か「門」を言う。
+    for (const t of said) expect(t).toMatch(/(北|南|東|西).*の(柵|門|石壁|石の門)/);
+    for (let i = 1; i < said.length; i++) expect(said[i]).not.toBe(said[i - 1]);
+    // 家なら、その家に住む人の名。
+    const house = g.bOf(s).find((o) => o.type === 'house' && g.rOf(s).some((r) => r.homeId === o.id && r.age >= 15))!;
+    const owner = g.rOf(s).find((r) => r.homeId === house.id && r.age >= 15)!;
+    g.watchAlarm.delete(s.id);
+    Watch.raise(g, s, house.x, house.y, house);
+    expect(ringer().sayText).toContain(`${owner.name}の家`);
+  });
+
   test('昼には警鐘は鳴らない', () => {
     const g = newGame();
     const s = village(g);

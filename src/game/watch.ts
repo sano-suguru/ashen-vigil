@@ -4,7 +4,7 @@
 import type { Game } from './game';
 import type { Building, Resident, Settlement } from './types';
 import { dist } from '../core/math';
-import { isStanding, isWall } from './buildings';
+import { isStanding, isWall, isGate } from './buildings';
 import { ringLv, ringR, onRing } from './ring';
 import { chapelOf } from './settlement';
 import { standCell, cellCenter, residentPassable } from '../world/nav';
@@ -340,7 +340,7 @@ export function alarmOf(g: Game, s: Settlement): { x: number; y: number } | null
  * 警鐘を鳴らす（設計書 §36）：柵・門・家が破られた時、柵の内に敵が入った時。鐘つき（いなければ見張り）が鳴らす。
  * 夜番と騎士は破れ目へ駆けつけ、近くの家の子ども・老人は聖堂へ移る。鳴っている間は、駆けつける所を新しい破れ目に移す。
  */
-export function raise(g: Game, s: Settlement, x: number, y: number): void {
+export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Building): void {
   if (!g.night || s.fallen || !g.detailed.has(s.id)) return;
   const cur = g.watchAlarm.get(s.id);
   g.watchAlarm.set(s.id, { x, y, quiet: 0 });
@@ -348,7 +348,7 @@ export function raise(g: Game, s: Settlement, x: number, y: number): void {
   const ch = chapelOf(g, s);
   g.play('bell_alarm', ch?.x ?? s.x, ch?.y ?? s.y, 0.9);
   const ringer = g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15);
-  if (ringer) { ringer.sayText = g.rng.pick(ALARM_LINES); ringer.sayT = 4; }
+  if (ringer) { ringer.sayText = alarmLine(g, s, ringer, x, y, cause); ringer.sayT = 4; }
   // 夜番に立てる大人は、家から起きて破れ目へ駆けつける（数字の夜襲が大人の数を守りに数えている分を、実際の動きにする）。
   const duty = dutyOf(g, s);
   //   起こすのは、退く体力を超えている人（聖堂に退いている人・深手の人・その夜に一撃受けて退いた人は起こさない）。
@@ -366,7 +366,51 @@ export function raise(g: Game, s: Settlement, x: number, y: number): void {
   }
 }
 
-const ALARM_LINES = ['破られたぞ！ 夜番は来い！', '警鐘だ！ 柵が破られた！', '入ってきたぞ！ 起きろ！'];
+/** 集落の真ん中から見た (x, y) の方角（ミニマップと同じく北が上：y の小さい方が北）。 */
+const DIRS = ['東', '南東', '南', '南西', '西', '北西', '北', '北東'];
+function dirOf(s: Settlement, x: number, y: number): string {
+  const a = Math.atan2(y - s.y, x - s.x);
+  return DIRS[((Math.round(a / (Math.PI / 4)) % 8) + 8) % 8];
+}
+
+/** くじ袋から一つ引く（袋が空になるまで同じ物を引かない。§15）。 */
+function draw<T>(g: Game, key: string, list: T[]): T {
+  let bag = g.alarmBag.get(key);
+  if (!bag || !bag.length) { bag = g.rng.shuffle(list.map((_, i) => i)); g.alarmBag.set(key, bag); }
+  return list[bag.pop()!];
+}
+
+/** 叫びの後ろ：知らせる・頼む・呼びかける・付けない。見張りは呼びかけを、鐘つきは知らせる・頼むを多めに。 */
+const WATCH_TAILS = ['武器を取れ！', '皆、武器を取れ！', '槍でも鍬でもいい、持って来い！', '来るぞ！', '誰か来てくれ！', ''];
+const RINGER_TAILS = ['来るぞ！', '入ってくる！', '誰か来てくれ！', '手を貸してくれ！', '武器を取れ！', ''];
+/** 叫びの頭に付く驚き・焦り（付けないことの方が多い）。 */
+const STARTLE = ['', '', '', 'くそっ、', 'まずい、'];
+
+/**
+ * 警鐘を鳴らした人の叫び（§36）：何が起きたか（どこの柵・門か、誰の家か、入り込まれたか）と、言う人の務めで変える。
+ * 顔見知りの集落なので、方角と家の主の名で言う。言い方はくじ袋で順に選び、同じ叫びが続かないようにする。
+ */
+function alarmLine(g: Game, s: Settlement, who: Resident, x: number, y: number, b?: Building): string {
+  const dir = dirOf(s, x, y);
+  let kind: string, heads: string[];
+  if (!b) { kind = 'in'; heads = ['中に入られた！', `${dir}から入り込まれた！`, '柵の内に入られたぞ！']; }
+  else if (isWall(b.type)) {
+    const stone = b.type.startsWith('stone');
+    const n = isGate(b.type) ? (stone ? '石の門' : '門') : stone ? '石壁' : '柵';
+    kind = isGate(b.type) ? 'gate' : 'wall';
+    heads = [`${dir}の${n}が破られた！`, `${dir}の${n}がやられた！`, `${dir}の${n}だ！`];
+  } else if (b.type === 'chapel') { kind = 'chapel'; heads = ['聖堂が破られた！', '聖堂がやられた！']; }
+  else {
+    const owner = g.rOf(s).find((r) => r.homeId === b.id && r.age >= 15);
+    kind = 'house';
+    heads = owner ? [`${owner.name}の家がやられた！`, `${owner.name}の家が破られた！`] : ['家がやられた！', '家が破られた！'];
+  }
+  const head = draw(g, `h:${kind}`, heads);
+  let tail = draw(g, `t:${who.job}`, who.job === 'bellringer' ? RINGER_TAILS : WATCH_TAILS);
+  // 入り込まれた後に「来るぞ」「入ってくる」とは言わない。
+  if (kind === 'in' && (tail === '入ってくる！' || tail === '来るぞ！')) tail = '';
+  return `${draw(g, 'p', STARTLE)}${head}${tail ? ' ' + tail : ''}`;
+}
 
 /** 柵の内側の、敵のいる所（いなければ null）。死霊は壁を抜けるので数えない。 */
 function insider(g: Game, s: Settlement): { x: number; y: number } | null {
@@ -422,7 +466,7 @@ export function onBroken(g: Game, b: Building): void {
   const s = g.settlement(b.sid);
   if (!s || !g.night) return;
   if (isWall(b.type)) g.watchBreach.set(s.id, { x: b.x, y: b.y });
-  if (isWall(b.type) || b.type === 'house' || b.type === 'chapel') raise(g, s, b.x, b.y);
+  if (isWall(b.type) || b.type === 'house' || b.type === 'chapel') raise(g, s, b.x, b.y, b);
 }
 
 /** 夜明け：警鐘を止める。 */
