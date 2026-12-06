@@ -1591,10 +1591,8 @@ function runUpgrade(g: Game, r: Resident, b: Building, dt: number): void {
   if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
   up.progress = Math.min(1, up.progress + dt / SMITHY_UPGRADE_WORK);
   if (up.progress >= 1) {
-    b.tier = up.to;
-    (b.tierDays ??= []).push(g.clock.day);
-    b.upgrade = undefined;
-    g.addChronicle(`${r.name}が${home.name}の鍛冶場を${['', '', '二', '三'][b.tier]}段目に増築した。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
+    tierUp(g, b);
+    g.addChronicle(`${r.name}が${home.name}の鍛冶場を${['', '', '二', '三'][b.tier ?? 1]}段目に増築した。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
     g.note(r, '鍛冶場を増築した。');
     r.task = null;
   }
@@ -1638,6 +1636,14 @@ function faceToward(r: Resident, x: number, y: number): void {
 }
 
 /** 建物が建った。 */
+/** 鍛冶場の増築が済んだ：段を上げ、上がった日を覚える（これまでの早送りで、その年の段で描く。past.ts）。 */
+export function tierUp(g: Game, b: Building): void {
+  if (!b.upgrade) return;
+  b.tier = b.upgrade.to;
+  (b.tierDays ??= []).push(g.clock.day);
+  b.upgrade = undefined;
+}
+
 export function completed(g: Game, b: Building, r: Resident | null): void {
   g.navDirty = true;
   b.builtDay ??= g.clock.day;

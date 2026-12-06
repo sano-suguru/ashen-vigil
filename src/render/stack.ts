@@ -231,7 +231,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
       // 崩れ落ちる途中は、傷みの段の焦げから瓦礫の焦げへ、だんだん煤ける。
       const rb = ruin > 1 ? 0.75 + (ruin - 1) * 0.25 : ruin;
       const burn = Math.max(0, Math.min(1, (rb * 0.9 - n) * 3));
-      if (burn > 0) col = shade(col, 1 - burn * (0.5 + 0.15 * hash3(x, y, z)));
+      if (burn > 0) col = shade(col, 1 - burn * (0.5 + 0.15 * hash3(x, y, z + drop)));
     }
     return col;
   };
@@ -792,7 +792,8 @@ function presence(m: VoxelModel, ruin: number, topZ: number, keepH: number): (x:
       } else if (falling) {
         // 傷みの段の崩れに加えて、沈むほど欠ける。欠ける所は瓦礫と同じ（画面の層で決める）ので、最後に瓦礫になっても穴が入れ替わらない。
         const n = noise3(x / 6, y / 6, zs / 5, 11);
-        if (n < 0.75 * (0.15 + 0.75 * hz * hz) - 0.05 || hash3(x, y, z * 7 + 3) < 0.3 * (ruin - 1) / 0.75) return 0;
+        // 傷みの段の崩れは、沈むほど薄れて瓦礫の欠け方だけになる（最後の段と瓦礫で、積もった山の形が変わらない）。
+        if (n < (0.75 * (0.15 + 0.75 * hz * hz) - 0.05) * (2 - ruin) || hash3(x, y, z * 7 + 3) < 0.3 * (ruin - 1) / 0.75) return 0;
       } else {
         // 崩れは塊で起きる。上ほど崩れやすい。
         const n = noise3(x / 6, y / 6, z / 5, 11);

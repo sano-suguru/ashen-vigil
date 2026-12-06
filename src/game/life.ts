@@ -197,10 +197,8 @@ function buildAbstract(g: Game, s: Settlement, b: Building, dt: number): void {
     if (!Residents.payUpgrade(s, b)) return;
     b.upgrade.progress = Math.min(1, b.upgrade.progress + dt / SMITHY_UPGRADE_WORK);
     if (b.upgrade.progress >= 1) {
-      b.tier = b.upgrade.to;
-      (b.tierDays ??= []).push(g.clock.day);
-      b.upgrade = undefined;
-      g.addChronicle(`${s.name}の鍛冶場が${['', '', '二', '三'][b.tier]}段目になった。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
+      Residents.tierUp(g, b);
+      g.addChronicle(`${s.name}の鍛冶場が${['', '', '二', '三'][b.tier ?? 1]}段目になった。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
     }
     return;
   }

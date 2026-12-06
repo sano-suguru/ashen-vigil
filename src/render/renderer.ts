@@ -1225,7 +1225,8 @@ export class Renderer {
         this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false;
         if (scaffold > 0) this.drawScaffold(b, scaffold, true);
         if (b.trampledDay != null && !this.scenery) this.drawTrampled(g, b);
-      }, shadow: b.type === 'farm' ? undefined : () => { const lk = this.lookOf(g, b); this.castShadow(lk.model, b.type === 'chapel' ? lk.variant % 20 : lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
+      // 崩れ落ちている間の影は瓦礫の影（土煙の下なので、沈む姿の影までは作らない）。
+      }, shadow: b.type === 'farm' ? undefined : () => { const lk = this.lookOf(g, b); this.castShadow(lk.model, b.type === 'chapel' ? lk.variant % 20 : lk.variant, b.x, b.y, this.cam.angle + b.rot, Math.min(1, lk.ruin), lk.cut, BUILDING_SCALE, lk.alpha); } });
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
         const pile = this.pileSpot(b);
@@ -1234,7 +1235,8 @@ export class Renderer {
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
       if (b.progress >= 1 && hasStair(b)) {
         const st = stairOf(b).mid;
-        const ruin = this.lookOf(g, b).ruin;
+        // 壁が崩れ落ちている間、石段は瓦礫の姿にする（石段の沈む姿までは焼かない）。
+        const ruin = Math.min(1, this.lookOf(g, b).ruin);
         list.push({ key: keyOf(st.x, st.y), draw: () => this.drawModel('wallstair', 0, st.x, st.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false) });
       }
     }
