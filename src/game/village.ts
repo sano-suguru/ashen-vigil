@@ -904,6 +904,8 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
     Watch.onBroken(g, b);
     return true;
   }
+  // 夜に外から叩かれている柵・門へ、夜番と見張りが寄る（設計書 §36）。
+  if (g.night && isWall(b.type)) Watch.onStruck(g, b);
   return false;
 }
 

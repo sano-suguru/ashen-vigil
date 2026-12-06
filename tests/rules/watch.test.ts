@@ -735,3 +735,71 @@ describe('家の中で死霊に襲われたら（§36）', () => {
     expect(Watch.callOf(g, g.home, house.doorX, house.doorY)).toBeNull();
   });
 });
+
+describe('叩かれている柵へ寄る（§36）', () => {
+  /** 柵を一枚ずつ叩いてみて、寄る所が条件に合う最初の柵（叩いた覚えは毎回消す）。 */
+  function struckWhere(g: Game, s: Settlement, ok: (at: { x: number; y: number }, b: Building) => boolean): { b: Building; at: { x: number; y: number } } {
+    for (const b of g.bOf(s)) {
+      if (!isWall(b.type) || isGate(b.type) || b.progress < 1 || b.broken) continue;
+      g.watchStruck.delete(s.id);
+      Watch.onStruck(g, b);
+      const at = g.watchStruck.get(s.id)![0].at;
+      g.watchStruck.delete(s.id);
+      if (ok(at, b)) return { b, at };
+    }
+    throw new Error('合う柵がない');
+  }
+
+  test('夜に外から叩かれている柵があれば、夜番は門から出ずにその内側へ寄り、叩かれなくなれば持ち場へ戻る', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
+    setDuty(g, s, [r]);
+    const post = Watch.postOf(g, s, r);
+    r.x = post.x; r.y = post.y;
+    // 高い所の届かない、持ち場から遠い柵。
+    const { b, at } = struckWhere(g, s, (at) => !Watch.perchAt(g, s, at.x, at.y) && Math.hypot(at.x - post.x, at.y - post.y) > 150);
+    let outside = false;
+    run(g, 20, { each: () => { if (!b.broken) damageBuilding(g, b, 0.01); if (Math.hypot(r.x - s.x, r.y - s.y) > ringR(s)) outside = true; } });
+    expect(Watch.alarmOf(g, s)).toBeNull();
+    expect(Math.hypot(r.x - at.x, r.y - at.y)).toBeLessThan(20);
+    expect(Math.hypot(r.x - s.x, r.y - s.y)).toBeLessThan(Math.hypot(b.x - s.x, b.y - s.y));
+    expect(outside).toBe(false);
+    // 叩かれなくなれば、しばらくして忘れ、持ち場へ戻る。
+    run(g, 40, { until: () => Math.hypot(r.x - post.x, r.y - post.y) < 20 });
+    expect(g.watchStruck.has(s.id)).toBe(false);
+    expect(Math.hypot(r.x - post.x, r.y - post.y)).toBeLessThan(20);
+  });
+
+  test('叩かれている柵に射て届く見張り台が近ければ、その梯子の下へ行って登る', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
+    setDuty(g, s, [r]);
+    const { b, at } = struckWhere(g, s, (at) => Watch.perchAt(g, s, at.x, at.y)?.reach === Watch.TOWER_REACH);
+    // 持ち場ではなく、集落の真ん中から向かわせる。
+    r.x = s.x; r.y = s.y + 10;
+    run(g, 25, { each: () => { if (!b.broken) damageBuilding(g, b, 0.01); }, until: () => Watch.perchOf(g, r) != null });
+    expect(Watch.perchOf(g, r)).not.toBeNull();
+    expect(Math.hypot(Watch.perchOf(g, r)!.x - b.x, Watch.perchOf(g, r)!.y - b.y)).toBeLessThan(Watch.TOWER_REACH);
+    expect(at).toBeTruthy();
+  });
+
+  test('主人公が持ち場を決めた見張りは、叩かれている柵へ寄らない。昼に叩かれても覚えない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
+    const b = fenceOf(g, s);
+    Watch.onStruck(g, b);
+    expect(Watch.struckOf(g, s, r)).not.toBeNull();
+    r.postX = r.x; r.postY = r.y;
+    expect(Watch.struckOf(g, s, r)).toBeNull();
+    toDay(g);
+    g.watchStruck.clear();
+    damageBuilding(g, b, 0.01);
+    expect(g.watchStruck.has(s.id)).toBe(false);
+  });
+});

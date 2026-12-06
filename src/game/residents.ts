@@ -1706,10 +1706,19 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     }
     return true;
   }
-  const post = postOf(g, home, r);
+  const post = guardPost(g, home, r, postOf(g, home, r));
   if (defend(g, r, dt, home, post, spearDmg(g, home, r))) return true;
   standGuard(g, r, dt, home, post);
   return true;
+}
+
+/**
+ * 夜の守り手の立つ所：警鐘も叫びもなく、外から叩かれている柵があれば、その内側（届く高い所が近ければその登り口）。
+ * なければ持ち場（base）。柵越しには打てないので、破られたらすぐ迎え撃てるよう寄っておく（§36）。
+ */
+function guardPost(g: Game, home: Settlement, r: Resident, base: { x: number; y: number }): { x: number; y: number } {
+  if (!g.watchStruck.has(home.id) || Watch.callOf(g, home, r.x, r.y, base)) return base;
+  return Watch.struckOf(g, home, r)?.at ?? base;
 }
 
 /**
@@ -1859,7 +1868,9 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
   const armed = Watch.armed(home);
   if (e) {
     r.moving = false;
-    if (armed && (!alarm || dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.reach)) {
+    // 警鐘の破れ目か、寄る所（叩かれている柵へ持ち場が移った時）に射て届かなければ、降りて向かう。
+    const to = alarm ?? post;
+    if (armed && (dist(e.at.x, e.at.y, to.x, to.y) < 8 || dist(e.perch.x, e.perch.y, to.x, to.y) < e.perch.reach)) {
       Watch.climb(g, home, r, e.at, dt);
       r.state = 'idle';
       if (e.h >= 1) { const dx = e.perch.x - home.x, dy = e.perch.y - home.y; faceToward(r, e.perch.x + dx, e.perch.y + dy); }
@@ -1994,9 +2005,11 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   }
   const roused = hit != null;
   // 起きた大人は、持ち場でなく破れ目に立つ。
-  const post = (roused && Watch.alarmOf(g, home)) || Watch.postOf(g, home, r);
+  const base = (roused && Watch.alarmOf(g, home)) || Watch.postOf(g, home, r);
+  const post = roused ? base : guardPost(g, home, r, base);
   if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused)) return true;
-  if (r.job === 'carpenter' && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return true;
+  // 叩かれている柵へ寄っている間は、継ぎはぎに回らない。
+  if (r.job === 'carpenter' && post === base && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return true;
   standGuard(g, r, dt, home, post);
   return true;
 }

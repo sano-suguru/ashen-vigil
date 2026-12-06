@@ -331,6 +331,60 @@ export function callOf(g: Game, s: Settlement, x: number, y: number, post: { x: 
   return best && !foeNear(g, post.x, post.y) ? best : null;
 }
 
+/** 叩かれている柵の覚え：柵の場所・建物・寄る所（柵の内側か、届く高い所の登り口）・残りの秒。 */
+export interface Struck { x: number; y: number; bid: number; at: { x: number; y: number }; t: number }
+/** 叩かれなくなってから、寄るのをやめるまでの秒。集落ごとに覚える数。同じ柵とみなす遠さ。 */
+const STRUCK_T = 6, STRUCK_MAX = 4, STRUCK_SAME = 40;
+
+/**
+ * 柵・門が外から叩かれた（village.ts の damageBuilding から。破られる前）。夜番と見張りがその内側へ寄り、
+ * 届く高い所が近くにあれば登って射る（ユーザーと決めた「案A」）。柵越しには打てないので、破られた時にすぐ迎え撃つため。
+ */
+export function onStruck(g: Game, b: Building): void {
+  if (!g.night || !isWall(b.type)) return;
+  const s = g.settlement(b.sid);
+  if (!s || s.fallen || !g.detailed.has(s.id)) return;
+  const list = g.watchStruck.get(s.id) ?? [];
+  const same = list.find((c) => c.bid === b.id || dist(c.x, c.y, b.x, b.y) < STRUCK_SAME);
+  if (same) { same.t = STRUCK_T; return; }
+  list.push({ x: b.x, y: b.y, bid: b.id, at: struckSpot(g, s, b), t: STRUCK_T });
+  if (list.length > STRUCK_MAX) list.shift();
+  g.watchStruck.set(s.id, list);
+}
+
+/** 叩かれている柵へ寄る所：射て届く高い所（見張り台・石段）が近ければその登り口、なければ柵の内側。 */
+function struckSpot(g: Game, s: Settlement, b: Building): { x: number; y: number } {
+  const ox = b.x - s.x, oy = b.y - s.y, l = Math.hypot(ox, oy) || 1;
+  const inside = standAt(g, b.x - (ox / l) * 18, b.y - (oy / l) * 18);
+  let best: { x: number; y: number } | null = null, bd = PERCH_WALK;
+  const feet = towers(g, s).map((t) => towerSpot(g, t));
+  for (const o of g.bOf(s)) if (hasStair(o) && isStanding(o)) { const st = stairOf(o); feet.push(standAt(g, st.foot.x, st.foot.y)); }
+  for (const f of feet) {
+    const d = dist(f.x, f.y, inside.x, inside.y);
+    if (d >= bd) continue;
+    const p = perchAt(g, s, f.x, f.y);
+    if (p && dist(p.x, p.y, b.x, b.y) < p.reach * 0.8) { bd = d; best = f; }
+  }
+  return best ?? inside;
+}
+/** 叩かれている柵の内側から、高い所の登り口まで歩いてよい遠さ。 */
+const PERCH_WALK = 120;
+
+/**
+ * 夜番・見張りが寄る、叩かれている柵（警鐘も叫びもない時だけ。いちばん近い物）。なければ null。
+ * 主人公が持ち場を決めた見張りは、その持ち場を離れない。
+ */
+export function struckOf(g: Game, s: Settlement, r: Resident): Struck | null {
+  const list = g.watchStruck.get(s.id);
+  if (!list || r.postX != null) return null;
+  let best: Struck | null = null, bd = Infinity;
+  for (const c of list) {
+    const d = Math.hypot(c.x - r.x, c.y - r.y);
+    if (d < bd) { bd = d; best = c; }
+  }
+  return best;
+}
+
 /** 警鐘が鳴っている集落なら、駆けつける所。 */
 export function alarmOf(g: Game, s: Settlement): { x: number; y: number } | null {
   const a = g.watchAlarm.get(s.id);
@@ -555,11 +609,16 @@ export function update(g: Game, dt: number): void {
   g.watchT -= dt;
   const tick = g.watchT <= 0;
   if (tick) g.watchT = 0.5;
-  if (!g.night) { if (g.watchAlarm.size) g.watchAlarm.clear(); if (g.watchCry.size) g.watchCry.clear(); if (g.watchRoused.size) g.watchRoused.clear(); return; }
+  if (!g.night) { if (g.watchAlarm.size) g.watchAlarm.clear(); if (g.watchCry.size) g.watchCry.clear(); if (g.watchRoused.size) g.watchRoused.clear(); if (g.watchStruck.size) g.watchStruck.clear(); return; }
   if (!tick) return;
   for (const [id, list] of g.watchCry) {
     const left = list.filter((c) => (c.t -= 0.5) > 0);
     if (left.length) g.watchCry.set(id, left); else g.watchCry.delete(id);
+  }
+  // 叩かれなくなった柵と、破られた柵（そこからは警鐘が引き継ぐ）は忘れる。
+  for (const [id, list] of g.watchStruck) {
+    const left = list.filter((c) => (c.t -= 0.5) > 0 && !g.building(c.bid)?.broken && g.detailed.has(id));
+    if (left.length) g.watchStruck.set(id, left); else g.watchStruck.delete(id);
   }
   for (const s of g.settlements) {
     if (s.fallen || !g.detailed.has(s.id) || !fenced(g, s)) { g.watchAlarm.delete(s.id); endRouse(g, s.id); continue; }
@@ -591,6 +650,7 @@ export function onDawn(g: Game): void {
   g.watchRoused.clear();
   g.watchSpent.clear();
   g.watchCry.clear();
+  g.watchStruck.clear();
   // 遠くの（数字で進める）集落では、狩人が昼のうちに作る矢を、夜明けにまとめて足す。
   for (const s of g.settlements) {
     if (s.fallen || g.detailed.has(s.id) || !hasPerch(g, s)) continue;
