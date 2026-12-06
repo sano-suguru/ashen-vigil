@@ -14,6 +14,7 @@ import { JOB_NAMES } from './lines';
 import { MILESTONE_AGES, mainValue } from './milestones';
 import { practice, JOB_SKILL } from './skills';
 import { inRing, chapelOf, nearestSettlement } from './settlement';
+import { inPeril } from './watch';
 import { altarUp } from './miasma';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
@@ -318,6 +319,8 @@ export function daily(g: Game): void {
   if (!r || !r.alive || g.flowing || g.night || g.body.dead) return;
   const s = g.settlement(r.sid);
   if (!s || !inRing(s, g.body.x, g.body.y, 40)) return;
+  // 非常時は起きない（その日のうちに収まれば、まだ起きうる）。
+  if (inPeril(g, s, g.body.x, g.body.y)) return;
   const dl = dayLen(g.cal, g.clock.day);
   if (g.clock.t < dl * 0.3 || g.clock.t > dl * 0.8) return;
   const key = `m${g.clock.day}`;
