@@ -107,19 +107,23 @@ function rigOf0(l: Look, pose: ResPose, f: number): Rig {
  * 手の物は持たない（両手は梯子に）。務めの道具・弓は、登り切ってから持つ（描く側が hold を渡さない）。
  */
 function rigClimb(l: Look, f: number): Rig {
-  const fem = l.sex === 'f', hip = l.age === 'child' ? 6 : l.age === 'elder' ? 10 : 11;
-  const sho = hip + (l.age === 'child' ? 5.6 : fem ? 7.3 : 8.2);
+  const fem = l.sex === 'f', crouch = 0.4;
+  const hip = (l.age === 'child' ? 6 : l.age === 'elder' ? 10 : 11) - crouch;
+  // 肩の付け根（build と同じ）。手は腕の長さ（付け根から 6 ほど）の内に置く。
+  const shz = hip + (l.age === 'child' ? 5.6 : fem ? 7.3 : 8.2) - 0.8, shx = fem ? 3.5 : 3.9;
   // 0 右手が上・左足が上 → 1 揃う → 2 左手が上・右足が上 → 3 揃う。
   const s = [1, 0, -1, 0][f];
-  // 上の手は頭より高く、肩幅より外の梯子の両脇を握る（後ろから見ても、頭と帽子に隠れずに手が上下するのが見えるように）。
-  const hz = (k: number) => sho + 5.6 + k * 4.2;
-  const r: Rig = {
-    crouch: 0.4, bob: 0, lean: 0.08, stride: [1.6, 1.6], lift: [s < 0 ? 3.6 : s ? 0 : 1.8, s > 0 ? 3.6 : s ? 0 : 1.8],
-    handR: [-3.6, 2.6, hz(s)], handL: [3.6, 2.6, hz(-s)], tool: [0, 0, -1], bare: true,
+  // 上の手は肩より外へ開いて頭の脇の高さ（後ろから見ても、頭と帽子に隠れずに手が上下するのが見えるように）。
+  // 下の手は胸の前で、肘を外へ張って曲げる。
+  const hand = (k: number, side: number): V3 => [side * (shx + 0.5), 2.6, shz + 3.6 + k * 2];
+  const elbow = (k: number, side: number): V3 => {
+    const t = (k + 1) / 2, lo: V3 = [side * (shx + 1.7), 1.4, shz - 1.4], hi: V3 = [side * (shx + 0.9), 1.3, shz + 2.8];
+    return lerp3(lo, hi, t);
   };
-  r.elbowR = [-4.8, 0.8, (sho + r.handR[2]) / 2];
-  r.elbowL = [4.8, 0.8, (sho + r.handL[2]) / 2];
-  return r;
+  return {
+    crouch, bob: 0, lean: 0.08, stride: [1.6, 1.6], lift: [s < 0 ? 3.6 : s ? 0 : 1.8, s > 0 ? 3.6 : s ? 0 : 1.8],
+    handR: hand(s, -1), handL: hand(-s, 1), elbowR: elbow(s, -1), elbowL: elbow(-s, 1), tool: [0, 0, -1], bare: true,
+  };
 }
 
 /** 二つの姿の間（t＝0 で a、1 で b）。手と道具の向きは間を取り、向きは長さをそろえ直す。 */

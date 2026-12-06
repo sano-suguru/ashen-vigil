@@ -283,7 +283,7 @@ export function climbLook(g: Game, r: Resident): { ladder: number | null; face: 
   if (!e || e.h >= 1 || r.inside != null) return null;
   const p = e.perch, h = Math.max(0, e.h);
   if (p.ladder && h >= LADDER_ON && h <= LADDER_OFF) {
-    return { ladder: (h - LADDER_ON) / (LADDER_OFF - LADDER_ON), face: Math.atan2(p.y - p.foot.y, p.x - p.foot.x) };
+    return { ladder: (h - LADDER_ON) / (LADDER_OFF - LADDER_ON), face: Math.atan2(p.top.y - p.ladder.lo.y, p.top.x - p.ladder.lo.x) };
   }
   const ks = knots(p);
   let i = 1;
