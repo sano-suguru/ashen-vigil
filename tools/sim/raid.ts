@@ -18,7 +18,10 @@ const r1 = (v: number) => v.toFixed(1);
 /** 主人公を置く世界の隅。 */
 const CORNER = 150;
 
-/** 数字の夜襲の死者の見込み（resolveRaid の floor(excess / 9 + くじ × 0.7) の平均。鐘と大群の騎士の決まりは入れない）。 */
+/**
+ * 数字の夜襲の死者の見込み（resolveRaid の floor(excess / 9 + くじ × 0.7) の平均。鐘と大群の騎士の決まりは入れない）。
+ * 夕方の強さのすべてと夕方の守りで数える（一人ずつ動かす夜に、その夜を丸ごと数字で決めたらどうだったか）。
+ */
 function numericDeaths(budget: number, def: number): number {
   const excess = budget - def;
   if (excess <= 0) return 0;
@@ -60,7 +63,8 @@ for (const seed of seeds) {
       if (!p) { if (r.alive && r.sid === hid) add('生まれた・来た'); prev.set(r.id, { alive: r.alive, sid: r.sid }); continue; }
       if (p.alive && !r.alive && p.sid === hid) {
         const k = causeOf(r.deathCause);
-        add(`死（${g.night ? '夜' : '昼'}）${k}`);
+        // 夜の記録が開いている間（数字の夜襲は夜明けの一コマで決まる）は、夜の死に数える。
+        add(`死（${g.night || night ? '夜' : '昼'}）${k}`);
         if (night) night.dead[k] = (night.dead[k] ?? 0) + 1;
       } else if (p.alive && r.alive && p.sid === hid && r.sid !== hid) add(`出ていった${r.trip ? `（${r.trip.kind}）` : ''}`);
       else if (p.alive && r.alive && p.sid !== hid && r.sid === hid) add('移ってきた');
@@ -71,7 +75,7 @@ for (const seed of seeds) {
     if (g.night && !wasNight && home.raid && !home.fallen) {
       night = {
         day: g.clock.day, size: home.raid.size, budget: home.raid.budget, def: defenseOf(g, home), pop: g.rOf(home).length,
-        watch: g.rOf(home).filter((r) => r.job === 'watchman' && r.age >= 15).length,
+        watch: g.rOf(home).filter((r) => r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid).length,
         knights: g.npcs.filter((n) => n.sid === hid && !n.dead && !n.gone).length,
         spawned: 0, killed0: g.stats.killed, dead: {},
       };

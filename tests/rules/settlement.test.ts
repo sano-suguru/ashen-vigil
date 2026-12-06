@@ -127,17 +127,18 @@ describe('開拓と移り住み（§14）', () => {
   const untilPioneers = (g: Game, donor: Settlement) => {
     let spent = 0;
     for (let i = 0; i < 30 && !g.residents.some((r) => r.alive && r.trip?.kind === 'pioneer'); i++) { donor.stock.food = 500; donor.nextPioneerDay = 0; g.nextFoundDay = 0; lifeDawn(g); spent = 500 - donor.stock.food; }
+    expect(g.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')).toBe(true);
     return spent;
   };
-  /** 開拓者に選ばれる順（若い順・見張りは後）の大人。 */
-  const byPioneerOrder = (g: Game, s: Settlement) => g.rOf(s).filter((r) => r.age >= 15 && r.job !== 'knight' && r.greyDay == null && r.id !== g.heroRid)
-    .sort((a, b) => (a.job === 'watchman' ? 1 : 0) - (b.job === 'watchman' ? 1 : 0) || a.age - b.age);
+  /** 騎士・見張り・主人公でない大人（開拓者は若い順に選ばれるので、15 歳にすれば真っ先に選ばれる）。 */
+  const plainAdults = (g: Game, s: Settlement) => g.rOf(s).filter((r) => r.age >= 15 && r.job !== 'knight' && r.job !== 'watchman' && r.greyDay == null && r.id !== g.heroRid);
 
   test('開拓者の連れ合いも共に発ち、連れ合いの分も旅の食料を持っていく', () => {
     const g = newGame();
     const donor = pioneerReady(g);
-    const order = byPioneerOrder(g, donor).filter((r) => r.job !== 'priest' && r.job !== 'carpenter');
+    const order = plainAdults(g, donor).filter((r) => r.job !== 'priest' && r.job !== 'carpenter');
     const [a, b] = [order[0], order[order.length - 1]];
+    a.age = 15;
     for (const r of [a, b]) { const sp = r.spouseId != null ? g.resident(r.spouseId) : undefined; if (sp) sp.spouseId = null; }
     a.spouseId = b.id; b.spouseId = a.id;
     const spent = untilPioneers(g, donor);
@@ -149,11 +150,11 @@ describe('開拓と移り住み（§14）', () => {
   test('集落に二人しかいない大工が、そろって開拓者として出ていくことはない', () => {
     const g = newGame();
     const donor = pioneerReady(g);
-    const order = byPioneerOrder(g, donor);
+    const order = plainAdults(g, donor);
     for (const r of order) if (r.job === 'carpenter') r.job = 'farmer';
     // 一番若い二人を、ただ二人の大工にする。
-    order[0].job = 'carpenter';
-    order[1].job = 'carpenter';
+    order[0].job = 'carpenter'; order[0].age = 15;
+    order[1].job = 'carpenter'; order[1].age = 15.1;
     untilPioneers(g, donor);
     expect(g.residents.some((r) => r.alive && r.trip?.kind === 'pioneer')).toBe(true);
     expect(g.rOf(donor).some((r) => r.job === 'carpenter')).toBe(true);
