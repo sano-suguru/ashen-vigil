@@ -39,6 +39,8 @@ export interface LightSource {
   night?: boolean;
   /** 人が持つ灯り（主人公・騎士・見張りの松明）。人を描かない早送りの景色では灯さない。 */
   person?: boolean;
+  /** 主人公の灯り。 */
+  hero?: boolean;
 }
 
 // 灯りの色（設計書 §10）：色は光る物ごとに選ぶ。人の火は橙、祈りの灯りは金色、浄めた祭壇は青白。
@@ -95,7 +97,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   const reach = rule ? RULE_REACH : VIEW_REACH;
   const out: LightSource[] = [];
   const k = g.body;
-  if (!k.dead) out.push({ x: k.x, y: k.y, z: 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch', person: true });
+  if (!k.dead) out.push({ x: k.x, y: k.y, z: 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch', person: true, hero: true });
   // 主人公の近く（画面と、その少し外）だけ。
   const near = (x: number, y: number) => Math.abs(x - k.x) < reach.x && Math.abs(y - k.y) < reach.y;
   const dark = darkness(g.cal, g.clock) > 0; // 篝火が燃えている頃か（建物ごとに読み込んだ関数を呼ばない）

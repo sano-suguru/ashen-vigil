@@ -5,6 +5,7 @@ import * as Past from '../../src/game/past';
 import * as Memory from '../../src/game/memorylapse';
 import * as Residents from '../../src/game/residents';
 import * as Hero from '../../src/game/hero';
+import * as Funeral from '../../src/game/funeral';
 import { isWall } from '../../src/game/buildings';
 import { AGE_DAYS, darkness, dayLen, nightLen } from '../../src/game/time';
 import { passersby } from '../../src/render/passersby';
@@ -80,6 +81,17 @@ describe('昔の集落の姿（これまでの早送り）', () => {
     expect(at(YEAR + 5)).toBe(1);
     expect(at(YEAR + 10)).toBe(2);
     expect(plot.graves.length).toBe(2);
+  });
+
+  test('途中から出来上がった姿で置かれる墓地も、置かれた日を覚える（世界の始まりの物は覚えない）', () => {
+    const g = newGame();
+    const plot = g.bOf(g.home).find((b) => b.type === 'graveplot');
+    if (plot) { expect(plot.builtDay).toBeUndefined(); g.removeBuilding(plot); }
+    g.clock.day = 40;
+    Funeral.ensureGraveplot(g, g.home);
+    const again = g.bOf(g.home).find((b) => b.type === 'graveplot');
+    expect(again?.builtDay).toBe(40);
+    if (again) g.removeBuilding(again);
   });
 
   test('描く間だけ建物の一覧を差し替え、戻せる', () => {

@@ -533,7 +533,7 @@ export class Renderer {
     this.frameLights.forEach((l, i) => {
       // 火は夜だけ効く。穢れの光は昼もうっすら。
       // 主人公の灯りは主人公自身を白く飛ばさないよう控えめに。
-      const k = (l.color && !l.fire && !l.night ? Math.max(0.35, dk) : dk) * (i === 0 && !g.body.dead ? 0.85 : 1.1) * 0.5 * LIGHT_GAIN;
+      const k = (l.color && !l.fire && !l.night ? Math.max(0.35, dk) : dk) * (l.hero ? 0.85 : 1.1) * 0.5 * LIGHT_GAIN;
       if (k <= 0.01) return;
       const s = cam.toScreen(l.x, l.y, 0);
       const fl = 1 + Math.sin(time * 11 + i * 2.1) * 0.06 * l.flicker + Math.sin(time * 23 + i) * 0.03 * l.flicker;
@@ -581,7 +581,7 @@ export class Renderer {
       e.fillRect(x - r, y - r, r * 2, r * 2);
     };
     this.frameLights.forEach((l, i) => {
-      if (!l.fire || dk <= 0.05 || l === lightSources(g)[0]) return;
+      if (!l.fire || dk <= 0.05 || l.hero) return;
       const s = cam.toScreen(l.x, l.y, l.z + 4);
       blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + Math.sin(time * 13 + i) * 1.2), '255,200,120', dk);
     });
@@ -1387,12 +1387,18 @@ export class Renderer {
    */
   private trackBuilds(g: Game, time: number): void {
     const lapse = !!g.flowing?.between || this.scenery;
+    // 早送りに入る・出る時は建物の一覧が入れ替わる（これまでの早送りの終わりには、その年の景色からいまの景色へ戻る）ので、
+    // 土煙を上げずに覚え直す。
+    if (lapse !== this.lapseLook) this.buildsReady = false;
     this.lapseLook = lapse;
+    // 画面の外の建物には土煙を上げない（早送りでは遠くの集落も建つので、見えない粒が溜まる）。
+    const cam = this.cam, rx = cam.w / cam.zoom, ry = cam.h / cam.zoom;
     const next = new Map<number, { done: boolean; broken: boolean }>();
     for (const b of g.buildings) {
       const done = b.progress >= 1, prev = this.builds.get(b.id);
       next.set(b.id, { done, broken: b.broken });
       if (!this.buildsReady || (isWall(b.type) && !lapse && !prev)) continue;
+      if (Math.abs(b.x - cam.x) > rx || Math.abs(b.y - cam.y) > ry) continue;
       if (done && !b.broken && !prev?.done) {
         this.builtAt.set(b.id, time);
         this.burst(b, lapse, false);
