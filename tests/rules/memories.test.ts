@@ -6,6 +6,7 @@ import type { Resident } from '../../src/game/types';
 import * as Birth from '../../src/game/birth';
 import * as Hero from '../../src/game/hero';
 import * as Milestones from '../../src/game/milestones';
+import * as Review from '../../src/game/review';
 import { AGE_DAYS } from '../../src/game/time';
 import { newGame, addAdults } from '../helpers/game';
 
@@ -73,7 +74,8 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
     for (let y = 0; y < 14; y++) fell(g, 2 + y * AGE_DAYS, `町${y}`);
     fell(g, 3, '同じ年の町');
     const m = Birth.memories(g, kid);
-    const counted = m.filter((l) => !l.text.startsWith('初めて') && l.text !== '大人になった。');
+    // 数えるのは選ばれる行（世界の出来事）だけ。生まれを形作る行はいつも残る。
+    const counted = m.filter((l) => l.text.endsWith('が落ちた。'));
     expect(counted.length).toBeLessThanOrEqual(8);
     const ages = counted.map((l) => l.age);
     expect(new Set(ages).size).toBe(ages.length);
@@ -98,6 +100,52 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
     expect(Birth.kinLabel(g, kid, grand)).toBe(grand.sex === 'm' ? '祖父' : '祖母');
     expect(Birth.kinLabel(g, kid, sis)).toBe(sis.sex === 'm' ? '兄' : '姉');
     expect(Birth.kinLabel(g, kid, baby)).toBe(baby.sex === 'm' ? '息子' : '娘');
+  });
+
+  test('生まれを形作る行は、同じ年に家族の出来事があっても消えない', () => {
+    const g = newGame();
+    const { hero, kid } = family(g);
+    kid.birth = 'apprentice';
+    const [sib] = addAdults(g, g.home, 1);
+    sib.parents = [...kid.parents];
+    hero.children.push(sib.id);
+    sib.bornDay = kid.bornDay! + 6 * AGE_DAYS;
+    sib.age = 10;
+    g.clock.day = 40;
+    const m = Birth.memories(g, kid);
+    expect(m.some((l) => l.text.startsWith('鍛冶屋に預けられた'))).toBe(true);
+    expect(m.some((l) => l.text === `${sib.sex === 'm' ? '弟' : '妹'}の${sib.name}が生まれた。`)).toBe(true);
+  });
+
+  test('直前に死んだ親（前の主人公）の死も出る', () => {
+    const g = newGame();
+    const { hero, kid } = family(g);
+    g.clock.day = 40;
+    hero.alive = false;
+    hero.deathDay = 39;
+    hero.deathCause = '屍者に襲われた';
+    const m = Birth.memories(g, kid);
+    expect(m.filter((l) => l.text === `父の${hero.name}が死んだ。屍者に襲われた。`).length).toBe(1);
+  });
+
+  test('一つになる前の子には、思い出がない', () => {
+    const g = newGame();
+    const { hero, kid } = family(g);
+    g.clock.day = 40;
+    kid.bornDay = 40 - Math.floor(AGE_DAYS * 0.3);
+    kid.age = 0;
+    g.deeds.push({ kind: 'altar', day: 39, site: g.world.sites[0].id, hero: { rid: hero.id, name: hero.name, knight: false } });
+    expect(Birth.memories(g, kid)).toEqual([]);
+  });
+
+  test('続ける人の記録にも、これまでが残る', () => {
+    const g = newGame();
+    const { hero, kid } = family(g);
+    g.clock.day = 40;
+    const site = g.world.sites[0];
+    g.deeds.push({ kind: 'altar', day: 20, site: site.id, hero: { rid: hero.id, name: hero.name, knight: false } });
+    Review.continueAs(g, hero, kid);
+    expect(kid.record.some((e) => e.text === `父の${hero.name}が、${site.name}の祭壇を砕いた。`)).toBe(true);
   });
 });
 
