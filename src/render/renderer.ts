@@ -455,11 +455,9 @@ export class Renderer {
     o.imageSmoothingEnabled = false;
     this.endXray(o);
     for (const d of this.deferred) d();
-    if (!sc) {
-      this.drawTextFx(g);
-      this.drawMarks(g, ex);
-    }
+    if (!sc) this.drawTextFx(g);
     this.drawBubbles(g, ex);
+    if (!sc) this.drawMarks(g, ex);
     this.drawPrompt(ex);
     this.drawTracker(g, ex);
     this.drawFps(performance.now() - t0, realDt);
@@ -577,13 +575,13 @@ export class Renderer {
     });
     // 主人公の松明。
     const k = g.body;
-    if (!k.dead && k.offhand === 'torch' && dk > 0.05) {
+    if (!this.scenery && !k.dead && k.offhand === 'torch' && dk > 0.05) {
       const s = cam.toScreen(k.x, k.y, 24); // 胸の高さに掲げた松明の炎
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 6, '255,190,110', 0.75 * dk);
     }
     // 呪われた傷の疼き（§28）：暗い赤が、鼓動に合わせて内から淡く光る。
     for (const f of g.fx) {
-      if (f.kind !== 'heat' || g.body.dead || this.screenDir(g.body.x, g.body.y, 10, g.body.facing)[1] < -0.35) continue;
+      if (f.kind !== 'heat' || this.scenery || g.body.dead || this.screenDir(g.body.x, g.body.y, 10, g.body.facing)[1] < -0.35) continue;
       const w = this.woundPixels(g, f);
       if (w.a <= 0.02 || !w.px.length) continue;
       const c = w.px[Math.floor(w.px.length / 2)];
@@ -1079,7 +1077,8 @@ export class Renderer {
     const kn = g.body;
     const kScr = cam.toScreen(kn.x, kn.y), kKey = kScr.y;
     // 人物の体の真ん中を中心に、人物と周りの敵が見える大きさの穴。
-    this.hole = kn.inside != null ? null : { x: kScr.x, y: kScr.y - 9 * cam.zoom, r: 26 * cam.zoom };
+    // 景色だけの時（これまでの早送り）は主人公を描かないので、穴も開けない。
+    this.hole = kn.inside != null || this.scenery ? null : { x: kScr.x, y: kScr.y - 9 * cam.zoom, r: 26 * cam.zoom };
     // 物（木・岩・墓石・廃墟）。
     const season = seasonOf(g.cal, g.clock.day);
     const props = g.world.props;

@@ -542,10 +542,12 @@ export function memories(g: Game, r: Resident): StoryLine[] {
   const ageAt = (day: number) => Math.max(0, Math.floor((day - born) / yd));
   const inLife = (day: number | undefined) => day != null && day >= Math.max(1, born) && day <= now && ageAt(day) <= years;
   type Cand = StoryLine & { pri: number; day: number };
+  // 日の分からない行は、その年の初め。いまの年の行は、いまの年の初めより後ろにしない（年齢の四捨五入で、いまを越えないように）。
+  const yearStart = born + Math.floor((now - born) / yd) * yd;
   const cands: Cand[] = [];
   // 生まれを形作る行（初めて歩いた・大人になった・生まれごとの行・故郷が落ちた夜）は、いつも残す（pri -1）。
   const PRI = { always: -1, family: 0, town: 3 } as const;
-  for (const l of childhood(g, r)) cands.push({ age: l.age, text: l.text, pri: l.cat ? PRI[l.cat] : 1, day: l.day ?? Math.min(now, born + l.age * yd) });
+  for (const l of childhood(g, r)) cands.push({ age: l.age, text: l.text, pri: l.cat ? PRI[l.cat] : 1, day: l.day ?? Math.min(born + l.age * yd, yearStart) });
   const have = new Set(cands.map((c) => c.text));
   const add = (day: number, text: string, pri: number) => {
     if (!inLife(day) || have.has(text)) return;
