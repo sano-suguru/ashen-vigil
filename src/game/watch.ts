@@ -333,22 +333,29 @@ export function callOf(g: Game, s: Settlement, x: number, y: number, post: { x: 
 
 /** 叩かれている柵の覚え：柵の場所・建物・寄る所（柵の内側か、届く高い所の登り口）・残りの秒。 */
 export interface Struck { x: number; y: number; bid: number; at: { x: number; y: number }; t: number }
-/** 叩かれなくなってから、寄るのをやめるまでの秒。集落ごとに覚える数。同じ柵とみなす遠さ。 */
-const STRUCK_T = 6, STRUCK_MAX = 4, STRUCK_SAME = 40;
+/** 叩かれなくなってから、寄るのをやめるまでの秒。集落ごとに覚える数。同じ柵とみなす遠さ。持ち場から寄りに行く遠さ。 */
+const STRUCK_T = 6, STRUCK_MAX = 4, STRUCK_SAME = 40, STRUCK_R = 230;
 
 /**
- * 柵・門が外から叩かれた（village.ts の damageBuilding から。破られる前）。夜番と見張りがその内側へ寄り、
- * 届く高い所が近くにあれば登って射る（ユーザーと決めた「案A」）。柵越しには打てないので、破られた時にすぐ迎え撃つため。
+ * 柵が外から叩かれた（village.ts の damageBuilding から。破られる前。門は見張りがもとから内側に立つので数えない）。
+ * 夜番と（持ち場の近くの）見張りがその内側へ寄り、届く高い所が近くにあれば登って射る（ユーザーと決めた「案A」）。
+ * 柵越しには打てないので、破られた時にすぐ迎え撃つため。屍車・墓虫は毎コマ叩くので、軽く済ませる。
  */
 export function onStruck(g: Game, b: Building): void {
-  if (!g.night || !isWall(b.type)) return;
+  if (isGate(b.type)) return;
   const s = g.settlement(b.sid);
   if (!s || s.fallen || !g.detailed.has(s.id)) return;
   const list = g.watchStruck.get(s.id) ?? [];
-  const same = list.find((c) => c.bid === b.id || dist(c.x, c.y, b.x, b.y) < STRUCK_SAME);
-  if (same) { same.t = STRUCK_T; return; }
-  list.push({ x: b.x, y: b.y, bid: b.id, at: struckSpot(g, s, b), t: STRUCK_T });
-  if (list.length > STRUCK_MAX) list.shift();
+  let old: Struck | null = null;
+  for (const c of list) {
+    if (c.bid === b.id || Math.hypot(c.x - b.x, c.y - b.y) < STRUCK_SAME) { c.t = STRUCK_T; return; }
+    if (!old || c.t < old.t) old = c;
+  }
+  const e = { x: b.x, y: b.y, bid: b.id, at: struckSpot(g, s, b), t: STRUCK_T };
+  if (list.length < STRUCK_MAX) list.push(e);
+  // 覚えきれない時は、いちばん長く叩かれていない所と入れ替える（どれも叩かれたばかりなら、入れ替えない）。
+  else if (old && old.t < STRUCK_T - 1) list[list.indexOf(old)] = e;
+  else return;
   g.watchStruck.set(s.id, list);
 }
 
@@ -371,15 +378,16 @@ function struckSpot(g: Game, s: Settlement, b: Building): { x: number; y: number
 const PERCH_WALK = 120;
 
 /**
- * 夜番・見張りが寄る、叩かれている柵（警鐘も叫びもない時だけ。いちばん近い物）。なければ null。
+ * 夜番・見張りが寄る、叩かれている柵：持ち場（base）からいちばん近い物（警鐘も叫びもない時だけ呼ぶ）。なければ null。
+ * 見張りは門を空けないよう持ち場の近くの柵にだけ寄る。持ち場が柵の数より少ないので、夜番は輪のどこへでも寄る。
  * 主人公が持ち場を決めた見張りは、その持ち場を離れない。
  */
-export function struckOf(g: Game, s: Settlement, r: Resident): Struck | null {
+export function struckOf(g: Game, s: Settlement, r: Resident, base: { x: number; y: number }): Struck | null {
   const list = g.watchStruck.get(s.id);
   if (!list || r.postX != null) return null;
-  let best: Struck | null = null, bd = Infinity;
+  let best: Struck | null = null, bd = r.job === 'watchman' ? STRUCK_R : Infinity;
   for (const c of list) {
-    const d = Math.hypot(c.x - r.x, c.y - r.y);
+    const d = Math.hypot(c.x - base.x, c.y - base.y);
     if (d < bd) { bd = d; best = c; }
   }
   return best;
