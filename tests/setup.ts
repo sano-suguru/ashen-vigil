@@ -57,13 +57,14 @@ vi.mock('../src/game/game', async (importOriginal) => {
   class Game extends Real {
     // @ts-expect-error super を呼ばずに写しを返す（World の作り置きと同じ）
     constructor(seed: number, save?: import('../src/game/game').SaveData, opts: import('../src/game/game').GameOpts = {}, world?: import('../src/world/world').World) {
-      if (save || world || store.size) return new Real(seed, save, opts, world);
+      if (save || world || localStorage.length) return new Real(seed, save, opts, world);
       const key = `${seed}:${JSON.stringify(opts)}`;
       const g = made.get(key);
       if (g && g !== 'seen') return deepClone(g);
       const fresh = new Real(seed, undefined, opts);
       // 作る間に localStorage へ書いたなら、写しではそれが起きないので、作り置きにしない。
-      if (store.size) made.set(key, null);
+      // （store ではなく localStorage を見る。この差し替えはファイルごとに作り直され、前のファイルで読み込んだ所は古い store を持つ）
+      if (localStorage.length) made.set(key, null);
       else if (g === undefined) made.set(key, 'seen');
       else if (g === 'seen') made.set(key, deepClone(fresh));
       return fresh;

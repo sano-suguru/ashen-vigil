@@ -6,6 +6,7 @@ import * as WorldMod from '../../src/world/world';
 import * as GameMod from '../../src/game/game';
 import { Game } from '../../src/game/game';
 import { dayLen, nightLen } from '../../src/game/time';
+import { newGame } from '../helpers/game';
 
 const RealWorld = (WorldMod as unknown as { RealWorld: typeof WorldMod.World }).RealWorld;
 
@@ -101,6 +102,9 @@ test('localStorage に前の世界からの記録がある時は、写さずに�
     localStorage.setItem('x-test', '1');
     new Game(12345);
     expect(setup, '記録がある時は作り直す').toHaveBeenCalledTimes(1);
+    // 下ごしらえ（newGame）を通しても同じ。
+    newGame(12345);
+    expect(setup, '下ごしらえを通しても作り直す').toHaveBeenCalledTimes(2);
   } finally {
     setup.mockRestore();
   }
@@ -113,10 +117,14 @@ test('作る間に localStorage へ書いたゲームは、作り置きにしな
     localStorage.setItem('x-written', '1');
     return orig.call(this, opts);
   });
+  // 作り置きはファイルをまたいで残るので、この鍵の作り置きを前後で消す（ほかのファイルに響かせない）。
+  const cache = (globalThis as unknown as { __gameCache: Map<string, unknown> }).__gameCache;
+  cache.delete('4242:{}');
   try {
     for (let i = 0; i < 3; i++) { localStorage.clear(); new Game(4242); }
     expect(setup, '毎回作り直す').toHaveBeenCalledTimes(3);
   } finally {
     setup.mockRestore();
+    cache.delete('4242:{}');
   }
 });
