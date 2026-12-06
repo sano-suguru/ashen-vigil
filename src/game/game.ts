@@ -336,8 +336,8 @@ export class Game {
   bandaged = new Map<number, number>();
   /** 夜の聖堂で手当てしている時刻（聖堂の建物 ID → 日×1e4＋秒。窓の灯を強める。§40）。保存しない。 */
   chapelTend = new Map<number, number>();
-  /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。 */
-  watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number }>();
+  /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。up は登っている途中か降りている途中か（描く向きに使う）。 */
+  watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number; up?: boolean }>();
   /**
    * 警鐘（集落ごと。保存しない。watch.ts）：駆けつける所・敵がいなくなってからの秒・叫び直すまでの秒・
    * この警鐘で覚えた破れ目（同じ所の叫び直しを見分ける）。
@@ -353,6 +353,14 @@ export class Game {
   private exploredY = NaN;
   /** 家の中で死霊に襲われた人の叫び（集落ごと。近くの夜番と騎士だけが駆けつける。保存しない。watch.ts）。 */
   watchCry = new Map<number, { x: number; y: number; t: number }[]>();
+  /** 外から叩かれている柵・門（集落ごと。夜番と見張りがその内側へ寄る。保存しない。watch.ts）。 */
+  watchStruck = new Map<number, import('./watch').Struck[]>();
+  /** 叩かれている柵へ寄りに行っている守り手と、その柵（住民ごと。保存しない。residents.ts）。 */
+  watchStruckGoing = new Map<number, import('./watch').Struck>();
+  /** 歩いて着けなかった、叩かれている柵の寄る所（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
+  watchStruckSkip = new Map<number, { x: number; y: number }[]>();
+  /** 叩かれている柵のために登った高い所（住民ごと。叩かれなくなったら降りて持ち場へ戻るため。保存しない。residents.ts）。 */
+  watchStruckPerch = new Map<number, object>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
   watchMove: { rid: number; to: number }[] = [];
   /** 警鐘で家から起きて破れ目へ駆けつけた大人と、一撃受けたか（集落ごと。一撃受けるか警鐘が止めば戻る。保存しない。watch.ts）。 */

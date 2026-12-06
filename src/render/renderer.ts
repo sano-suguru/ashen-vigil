@@ -16,7 +16,7 @@ import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
-import { poseOf, hasStair, stairOf } from '../game/watch';
+import { poseOf, climbLook, hasStair, stairOf } from '../game/watch';
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
@@ -2152,13 +2152,15 @@ export class Renderer {
     const pr = poseOf(g, r);
     if (pr) {
       const e = g.watchPerch.get(r.id);
-      const climbing = !!e && e.h < 1;
+      // 登り降りの途中：梯子では台の方を向いて手足を動かし（拍子は上がった高さで決める）、歩く間は進む方を向く。
+      const cl = climbLook(g, r);
+      const climbing = !!cl, ladder = cl?.ladder ?? null;
       // 上では弓（矢が尽きたら石）を持つ。つがえる → 引き絞る → 放つ → 下ろす（石は 持ち上げる → 投げ下ろす）。
       const hold = Motion.holdOf(g, r);
       const af = climbing ? -1 : Motion.attackFrame(r, hold);
-      const pose = climbing ? 'walk' : af >= 0 ? 'attack' : 'idle';
-      const frame = af >= 0 ? af : climbing ? Math.floor(ex.time * 6) : 0;
-      const st = this.facing.step(r, worldStep(r.heading), climbing, frame, ex.time);
+      const pose = ladder != null ? 'climb' : climbing ? 'walk' : af >= 0 ? 'attack' : 'idle';
+      const frame = af >= 0 ? af : ladder != null ? Math.floor(ladder * 12) : climbing ? Math.floor(ex.time * 6) : 0;
+      const st = this.facing.step(r, worldStep(cl ? cl.face : r.heading), climbing && ladder == null, frame, ex.time);
       const sp = residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, climbing ? undefined : hold, undefined, { hurt: r.hp < 40, bandage: g.bandaged.get(r.id) === g.clock.day });
       if (e && e.h >= 0.85) {
         // 台・壁の上では、胸壁より下の体を描かない（胸壁の内に立っているように見せる）。
