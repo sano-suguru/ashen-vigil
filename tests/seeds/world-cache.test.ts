@@ -1,9 +1,11 @@
 // 確かめの道具の確かめ：世界の作り置き（tests/world-cache.ts・tests/setup.ts）が、作り直した世界と同じ物を渡すか。
 // 写しが元とまったく同じ中身・同じ形（クラス）で、写しを書き換えても作り置きに響かなければ、
 // 世界の関数は中身だけを見て動くので、遊びの結果も作り直した時と同じになる。
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import * as WorldMod from '../../src/world/world';
+import * as GameMod from '../../src/game/game';
 import { Game } from '../../src/game/game';
+import { newGame, run, jumpToDusk, jumpToDawn } from '../helpers/game';
 
 const RealWorld = (WorldMod as unknown as { RealWorld: typeof WorldMod.World }).RealWorld;
 
@@ -36,4 +38,101 @@ test('写しの世界で始めたゲームは、作り直した世界で始め�
   const first = JSON.stringify(new Game(777).save());
   const second = JSON.stringify(new Game(777).save());
   expect(second).toBe(first);
+});
+
+// ゲームの作り置き（tests/setup.ts）：同じ種・同じ始め方の新しいゲームは、写しを渡す。
+const RealGame = (GameMod as unknown as { RealGame: typeof Game }).RealGame;
+
+/** 作り置きの写しを受け取ったことを確かめて返す（ゲームの始まりを置く手間 setupNew が呼ばれない）。 */
+function fromCache(make: () => Game): Game {
+  const setup = vi.spyOn(RealGame.prototype as unknown as { setupNew(): void }, 'setupNew');
+  try {
+    const g = make();
+    expect(setup, '作り置きの写し').not.toHaveBeenCalled();
+    return g;
+  } finally {
+    setup.mockRestore();
+  }
+}
+
+test.each([[12345, {}], [12345, { birth: 'farmer' as const }], [3, { birth: 'hunter' as const, first: false }]])('種 %i %o：写しのゲームは、作り直したゲームと同じ状態で始まり、進めても同じになる', (seed, opts) => {
+  new Game(seed, undefined, opts); // 作り置きを作る
+  const copy = fromCache(() => new Game(seed, undefined, opts));
+  const fresh = new RealGame(seed, undefined, opts);
+  expect(Object.getPrototypeOf(copy)).toBe(Object.getPrototypeOf(fresh));
+  expect(JSON.stringify(copy.save())).toBe(JSON.stringify(fresh.save()));
+  // 進めても、同じ（住民の動き・偶然の引き方まで、写しが元と同じに振る舞う）。写しは、モジュールが物ごとに覚える
+  // 作り置き（WeakMap）を持たずに始まるので、それが答えを変えないことも見る。朝・夕暮れ（onDusk）・夜・夜明け（onDawn）を通す。
+  // 一つずつ最後まで進める（交互に進めると、モジュールがコマごとに覚える物が毎回入れ替わり、一つで進めた時と道筋が変わる）。
+  const story = (g: Game): string[] => {
+    const out: string[] = [];
+    run(g, 20, { keepKnight: false });
+    out.push(JSON.stringify(g.save()));
+    jumpToDusk(g, { keepKnight: false });
+    run(g, 30, { keepKnight: false });
+    out.push(JSON.stringify(g.save()));
+    jumpToDawn(g, { keepKnight: false });
+    out.push(JSON.stringify(g.save()));
+    return out;
+  };
+  const a = story(copy), b = story(fresh);
+  expect(a[0], '朝').toBe(b[0]);
+  expect(a[1], '夕暮れから夜').toBe(b[1]);
+  expect(a[2], '夜明け').toBe(b[2]);
+});
+
+test('ゲームの写しを書き換えても、作り置きと次の写しには響かない', () => {
+  new Game(12345);
+  const a = fromCache(() => new Game(12345));
+  a.residents[0].name = '書き換え';
+  a.home.stock.wood += 999;
+  const purified = a.world.sites[0].purified;
+  a.world.sites[0].purified = !purified;
+  const b = fromCache(() => new Game(12345));
+  expect(b.residents[0].name).not.toBe('書き換え');
+  expect(b.home.stock.wood).toBe(a.home.stock.wood - 999);
+  expect(b.world.sites[0].purified).toBe(purified);
+});
+
+test('localStorage に前の世界からの記録がある時は、写さずに作り直す（記録を受け取る）', () => {
+  new Game(12345);
+  // 作り直したかは、ゲームの始まりを置く手間（setupNew）が呼ばれたかで見る。
+  const setup = vi.spyOn(RealGame.prototype as unknown as { setupNew(): void }, 'setupNew');
+  try {
+    new Game(12345);
+    expect(setup, '何もない時は写す').not.toHaveBeenCalled();
+    localStorage.setItem('x-test', '1');
+    new Game(12345);
+    expect(setup, '記録がある時は作り直す').toHaveBeenCalledTimes(1);
+    // 下ごしらえ（newGame）を通しても同じ。
+    newGame(12345);
+    expect(setup, '下ごしらえを通しても作り直す').toHaveBeenCalledTimes(2);
+  } finally {
+    setup.mockRestore();
+  }
+});
+
+test('作る間に localStorage へ書いたゲームは、作り置きにしない（写しでは書かれないため）', () => {
+  const proto = RealGame.prototype as unknown as { setupNew(opts: object): void };
+  const orig = proto.setupNew;
+  const setup = vi.spyOn(proto, 'setupNew').mockImplementation(function (this: unknown, opts: object) {
+    localStorage.setItem('x-written', '1');
+    return orig.call(this, opts);
+  });
+  // 作り置きはファイルをまたいで残るので、この鍵の作り置きを前後で消す（ほかのファイルに響かせない）。
+  const forget = (globalThis as unknown as { __gameCacheForget: (seed: number) => void }).__gameCacheForget;
+  forget(4242);
+  try {
+    for (let i = 0; i < 3; i++) { localStorage.clear(); new Game(4242); }
+    expect(setup, '毎回作り直す').toHaveBeenCalledTimes(3);
+  } finally {
+    setup.mockRestore();
+    forget(4242);
+  }
+});
+
+test('差し替えた Game で作った物も、Game の形を持つ（instanceof・prototype へのスパイが効く）', () => {
+  expect(new Game(12345)).toBeInstanceOf(Game);
+  expect(newGame()).toBeInstanceOf(Game);
+  expect(Game.prototype).toBe(RealGame.prototype);
 });
