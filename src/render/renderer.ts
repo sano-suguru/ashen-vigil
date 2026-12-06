@@ -4,7 +4,7 @@
 //   2. 仕上げ（post.ts）：場面に灯り・にじみ・箱庭のぼかし（引いた時だけ）・霧・色調を WebGL でかける。
 //      WebGL が使えない時と「画面の効果：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
 //   3. 画面の上の文字（overlay）：吹き出し・調べる札・体力の棒・矢印。ぼかさず、灯りの影響も受けない。
-import type { Game } from '../game/game';
+import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather } from '../game/types';
 import { Ground } from './ground';
 import { getBaked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
@@ -1214,6 +1214,47 @@ export class Renderer {
     ctx.restore();
   }
 
+  /**
+   * 射た矢（§36）：放物線を描いて飛ぶ。当たった矢は着いて少しで消え、外れた矢は地面に刺さって立ったまま残り、終わりに薄れる。
+   * ドットで描く（地面の絵と同じ画素の粗さ）：暗い木の矢柄、鉄の矢尻、淡い矢羽。光らせず、足元に影を落とす。
+   */
+  private drawArrow(f: Fx): void {
+    const ctx = this.ctx, cam = this.cam, z = cam.zoom;
+    const fly = f.fly ?? f.life * 0.8;
+    const fl = Math.min(1, f.t / fly);
+    const stuck = f.life - fly > 1;
+    const fade = stuck ? Math.min(1, (f.life - f.t) / 1.5) : f.t < fly ? 1 : Math.max(0, (f.life - f.t) / Math.max(0.01, f.life - fly));
+    if (fade <= 0) return;
+    const px = Math.max(1, Math.round(z * 0.8));
+    // 進む向き（世界）。
+    const wl = Math.hypot(f.tx! - f.x, f.ty! - f.y) || 1, ux = (f.tx! - f.x) / wl, uy = (f.ty! - f.y) / wl;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    if (stuck && fl >= 1) {
+      // 刺さった矢：矢尻を地面に埋め、飛んできた方へ斜めに立つ。
+      const tip = cam.toScreen(f.tx!, f.ty!, 0), tail = cam.toScreen(f.tx! - ux * 3.5, f.ty! - uy * 3.5, 6);
+      const sh = cam.toScreen(f.tx! + 4, f.ty! - 2, 0);
+      pixelLine(ctx, tip.x, tip.y, sh.x, sh.y, px, 'rgba(10,8,8,0.35)');
+      pixelLine(ctx, tip.x, tip.y, tail.x, tail.y, px, '#76593c');
+      ctx.fillStyle = '#cfc6ae';
+      ctx.fillRect(Math.round(tail.x / px) * px, Math.round(tail.y / px) * px - px, px, px * 2);
+    } else {
+      const at = (q: number) => ({ x: lerp(f.x, f.tx!, q), y: lerp(f.y, f.ty!, q), h: lerp(f.z, f.tz!, q) + Math.sin(q * Math.PI) * 10 });
+      const a = at(fl), b = at(Math.max(0, fl - 0.02));
+      // 矢の長さは世界でいつも同じ（傾きは飛ぶ弧の向き）。
+      const dx = a.x - b.x, dy = a.y - b.y, dh = a.h - b.h, l = Math.hypot(dx, dy, dh) || 1, L = 7;
+      const tip = cam.toScreen(a.x, a.y, a.h), tail = cam.toScreen(a.x - dx / l * L, a.y - dy / l * L, a.h - dh / l * L);
+      const g0 = cam.toScreen(a.x, a.y, 0), g1 = cam.toScreen(a.x - ux * L * 0.8, a.y - uy * L * 0.8, 0);
+      pixelLine(ctx, g0.x, g0.y, g1.x, g1.y, px, 'rgba(10,8,8,0.28)');
+      pixelLine(ctx, tip.x, tip.y, tail.x, tail.y, px, '#76593c');
+      ctx.fillStyle = '#a8a69a';
+      ctx.fillRect(Math.round(tip.x / px) * px, Math.round(tip.y / px) * px, px, px);
+      ctx.fillStyle = '#cfc6ae';
+      ctx.fillRect(Math.round(tail.x / px) * px, Math.round(tail.y / px) * px, px, px);
+    }
+    ctx.restore();
+  }
+
   /** 太陽の向き・強さ（昼の光。設計書 §10）。太陽は世界に決まった向きにあり、カメラを回すと照らされる面と影の向きも回る。 */
   private sunState(g: Game, dk: number): SunState {
     const T = SUN_TUNE;
@@ -1513,6 +1554,11 @@ export class Renderer {
       if (lapsing || !inView(u.x, u.y)) continue;
       // 倒れかけの者と、木の影に潜む枝絡み（近づくまで紛れている。設計書 §28）は輪郭を出さない。
       list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = u.deadT > 0 || u.lurk ? null : XRAY_FOE; this.drawUndead(u, ex.time); this.figTint = null; } });
+    }
+    // 地面に刺さって残る矢（§36）：刺さった所の奥行きで、建物や人に隠れる。
+    if (!this.scenery) for (const f of g.fx) {
+      if (f.kind !== 'arrow' || !arrowStuck(f) || !inView(f.tx!, f.ty!)) continue;
+      list.push({ key: keyOf(f.tx!, f.ty!), draw: () => this.drawArrow(f) });
     }
     // 穢れの樹の根：狙われた者の足元から突き出るので、その者より手前に描く（設計書 §28）。
     for (const u of g.undead) {
@@ -2660,41 +2706,8 @@ export class Renderer {
           }
           break;
         case 'arrow': {
-          // 射た矢（§36）：放物線を描いて飛ぶ。当たった矢は着いて少しで消え、外れた矢は地面に刺さって立ったまま残り、終わりに薄れる。
-          // ドットで描く（地面の絵と同じ画素の粗さ）：暗い木の矢柄、鉄の矢尻、淡い矢羽。光らせず、足元に影を落とす。
-          const fly = f.fly ?? f.life * 0.8;
-          const fl = Math.min(1, f.t / fly);
-          const stuck = f.life - fly > 1;
-          const fade = stuck ? Math.min(1, (f.life - f.t) / 1.5) : f.t < fly ? 1 : Math.max(0, (f.life - f.t) / Math.max(0.01, f.life - fly));
-          if (fade <= 0) break;
-          const px = Math.max(1, Math.round(z * 0.8));
-          // 進む向き（世界）。
-          const wl = Math.hypot(f.tx! - f.x, f.ty! - f.y) || 1, ux = (f.tx! - f.x) / wl, uy = (f.ty! - f.y) / wl;
-          ctx.save();
-          ctx.globalAlpha = fade;
-          if (stuck && fl >= 1) {
-            // 刺さった矢：矢尻を地面に埋め、飛んできた方へ斜めに立つ。
-            const tip = cam.toScreen(f.tx!, f.ty!, 0), tail = cam.toScreen(f.tx! - ux * 3.5, f.ty! - uy * 3.5, 6);
-            const sh = cam.toScreen(f.tx! + 4, f.ty! - 2, 0);
-            pixelLine(ctx, tip.x, tip.y, sh.x, sh.y, px, 'rgba(10,8,8,0.35)');
-            pixelLine(ctx, tip.x, tip.y, tail.x, tail.y, px, '#76593c');
-            ctx.fillStyle = '#cfc6ae';
-            ctx.fillRect(Math.round(tail.x / px) * px, Math.round(tail.y / px) * px - px, px, px * 2);
-          } else {
-            const at = (q: number) => ({ x: lerp(f.x, f.tx!, q), y: lerp(f.y, f.ty!, q), h: lerp(f.z, f.tz!, q) + Math.sin(q * Math.PI) * 10 });
-            const a = at(fl), b = at(Math.max(0, fl - 0.02));
-            // 矢の長さは世界でいつも同じ（傾きは飛ぶ弧の向き）。
-            const dx = a.x - b.x, dy = a.y - b.y, dh = a.h - b.h, l = Math.hypot(dx, dy, dh) || 1, L = 7;
-            const tip = cam.toScreen(a.x, a.y, a.h), tail = cam.toScreen(a.x - dx / l * L, a.y - dy / l * L, a.h - dh / l * L);
-            const g0 = cam.toScreen(a.x, a.y, 0), g1 = cam.toScreen(a.x - ux * L * 0.8, a.y - uy * L * 0.8, 0);
-            pixelLine(ctx, g0.x, g0.y, g1.x, g1.y, px, 'rgba(10,8,8,0.28)');
-            pixelLine(ctx, tip.x, tip.y, tail.x, tail.y, px, '#76593c');
-            ctx.fillStyle = '#a8a69a';
-            ctx.fillRect(Math.round(tip.x / px) * px, Math.round(tip.y / px) * px, px, px);
-            ctx.fillStyle = '#cfc6ae';
-            ctx.fillRect(Math.round(tail.x / px) * px, Math.round(tail.y / px) * px, px, px);
-          }
-          ctx.restore();
+          // 刺さって残る矢は、建物や人に隠れるよう奥行きの順に描く（collect）。ここでは飛んでいる間だけ。
+          if (!arrowStuck(f)) this.drawArrow(f);
           break;
         }
         case 'chips': {
@@ -3246,6 +3259,12 @@ function whiteOf(src: HTMLCanvasElement): HTMLCanvasElement {
   c.fillRect(0, 0, w.width, w.height);
   whiteCache.set(src, w);
   return w;
+}
+
+/** 地面に刺さって残っている矢か（着いた後の、外れた矢）。 */
+function arrowStuck(f: Fx): boolean {
+  const fly = f.fly ?? f.life * 0.8;
+  return f.life - fly > 1 && f.t >= fly;
 }
 
 /** 画素の升目（大きさ px）に揃えた線（滑らかにしない。矢など、ドットの細い物）。 */
