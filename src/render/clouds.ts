@@ -11,6 +11,8 @@ import { SQ } from './stack';
 /** 模様の絵の一辺（画素）と、一枚が覆うワールドの広さ。二枚目は大きさを変えて重ね、繰り返しを目立たせない。 */
 export const CLOUD_TEX = 128;
 const SPAN = 1500, SPAN2 = SPAN * 0.61;
+/** 二枚の模様を重ねる割合（一枚目の分。二枚目は残り）。仕上げのシェーダーも同じ値を使う。 */
+export const CLOUD_MIX = 0.68;
 
 /** 天候ごとの、影に入る地面の割合と、影の濃さと、雲の速さ（単位／秒）。霧の日は空が見えないので影はない。
  * 雨・嵐・雪は空が厚く覆われて影の境目がぼやけるので、量は多く、濃さは薄い（全体はもう暗い）。
@@ -34,13 +36,15 @@ export function daySky(seed: number, day: number, w: Weather, season: number, da
   if (w === 'clear') {
     if (hash01(seed, day, 1) < CLEAR_SKY[season]) return { cov: 0, speed };
     // 少ない日が多く、多い日はまれ（順位の 1.6 乗で低い方へ寄せる）。
-    let cov = 0.1 + 0.42 * Math.pow(hash01(seed, day, 2), 1.6);
+    let cov = 0.1 + 0.38 * Math.pow(hash01(seed, day, 2), 1.6);
     // 春と夏は日に温められて雲が湧く：朝は少なく、昼過ぎに最も多い。
     if (season <= 1) cov *= 0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, Math.max(0, dayFrac * 0.85 - 0.01)));
     return { cov, speed };
   }
   if (w === 'cloudy') return { cov: 0.5 + 0.3 * hash01(seed, day, 2), speed };
-  return { cov: base.cov, speed };
+  if (w === 'fog') return { cov: base.cov, speed };
+  // 雨・嵐・雪も、日ごとに少しだけ空の厚さが違う。
+  return { cov: base.cov + (hash01(seed, day, 2) - 0.5) * 0.16, speed };
 }
 
 export interface CloudParams {
@@ -49,8 +53,8 @@ export interface CloudParams {
   v: [number, number, number];
   u2: [number, number, number];
   v2: [number, number, number];
-  /** 影に入る割合 0..1 と、影の濃さ（0 ならかけない）。 */
-  cov: number;
+  /** 模様をこの値で切ると、影に入る割合が雲の量になる（coverCut）。影の濃さ（0 ならかけない）。 */
+  cut: number;
   k: number;
 }
 
@@ -59,8 +63,9 @@ export class Clouds {
   private offY = 0;
   private cov = SKY.clear.cov;
   private k = 0;
-  private vx = 0;
-  private vy = 0;
+  /** 風の向き（ラジアン）と速さ。向きと速さを別に追いつかせ、向きが大きく変わる日にも雲が止まらないようにする。 */
+  private ang = 0;
+  private spd = 0;
   private started = false;
   /** 仕上げに渡す濃さ（雲の量が少ない時は引いたもの）。 */
   private shown = 0;
@@ -75,21 +80,22 @@ export class Clouds {
     const k = base.k * (season === 3 ? 0.7 : 1) * Math.pow(Math.max(0, 1 - dk * 1.6), 2);
     // 風の向きは世界と日で決まり、日が変わるとゆっくり向きを変える。
     const a = hash01(g.world.seed, g.clock.day, 0) * Math.PI * 2;
-    const tx = Math.cos(a) * sky.speed, ty = Math.sin(a) * sky.speed;
     if (!this.started) {
       this.started = true;
-      this.cov = cov; this.k = k; this.vx = tx; this.vy = ty;
+      this.cov = cov; this.k = k; this.ang = a; this.spd = sky.speed;
     }
     const t = Math.min(1, dt * 0.25), tk = Math.min(1, dt * 1.5);
     this.cov += (cov - this.cov) * t;
     this.k += (k - this.k) * tk;
-    this.vx += (tx - this.vx) * t;
-    this.vy += (ty - this.vy) * t;
+    let da = a - this.ang;
+    da -= Math.round(da / (Math.PI * 2)) * Math.PI * 2; // 近い回り方で
+    this.ang += da * t;
+    this.spd += (sky.speed - this.spd) * t;
     // 雲がほとんどない時は影の濃さも引く（模様のいちばん濃い所だけが薄く残らないように）。
     this.shown = this.k * Math.min(1, this.cov / 0.1);
     // 模様は繰り返すので、写しを作る時に一枚の広さで巻き戻す（params の frac）。ここでは足すだけ。
-    this.offX -= this.vx * dt;
-    this.offY -= this.vy * dt;
+    this.offX -= Math.cos(this.ang) * this.spd * dt;
+    this.offY -= Math.sin(this.ang) * this.spd * dt;
   }
 
   /** いまのカメラ（zoom は画面の画素あたり）で、仕上げに渡す写しを作る。 */
@@ -105,7 +111,7 @@ export class Clouds {
     const [u, v] = row(SPAN, this.offX, this.offY);
     // 二枚目は少しだけ別の向きへ流し、形が崩れては生まれるように見せる。
     const [u2, v2] = row(SPAN2, this.offX * 1.13 + this.offY * 0.2, this.offY * 1.13 - this.offX * 0.2);
-    return { u, v, u2, v2, cov: this.cov, k: this.shown };
+    return { u, v, u2, v2, cut: coverCut(this.cov), k: this.shown };
   }
 }
 
@@ -113,9 +119,22 @@ function frac(x: number): number {
   return x - Math.floor(x);
 }
 
+/**
+ * 雲の量 cov（影に入る地面の割合）にするための、模様の切り目。二枚の模様はそれぞれ 0..1 に均してあるが、
+ * 重ねた値（a×一枚目＋b×二枚目）は均されていない（真ん中に寄った台形の分布）。その分布の上側 cov の所で切る。
+ */
+export function coverCut(cov: number): number {
+  const a = Math.max(CLOUD_MIX, 1 - CLOUD_MIX), b = 1 - a;
+  const F = 1 - Math.min(1, Math.max(0, cov)); // 切り目より下にある割合
+  const lo = b / (2 * a); // 0..b の三角の部分の面積
+  if (F <= lo) return Math.sqrt(2 * a * b * F);
+  if (F <= 1 - lo) return F * a + b / 2;
+  return 1 - Math.sqrt(2 * a * b * (1 - F));
+}
+
 /** 世界の種・日・用途から決まる 0..1。 */
 function hash01(seed: number, day: number, salt: number): number {
-  let h = (seed * 374761393 + day * 668265263 + salt * 2246822519) | 0;
+  let h = (Math.imul(seed, 374761393) + Math.imul(day, 668265263) + Math.imul(salt, -2048144777)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   h ^= h >>> 16;
   h = Math.imul(h ^ (h >>> 15), 2246822507);
@@ -125,7 +144,7 @@ function hash01(seed: number, day: number, salt: number): number {
 
 /**
  * 模様の絵：つなぎ目なく繰り返す、なめらかなノイズを重ねた雲の形。R が一枚目、G が二枚目。
- * 値は大きさの順位に置き直して 0..1 に均すので、「影に入る割合」がそのまま閾値になる。種は決まっている（どの世界でも同じ模様で、流れ方が違う）。
+ * 値は大きさの順位に置き直して 0..1 に均す（重ねた後の切り目は coverCut で求める）。種は決まっている（どの世界でも同じ模様で、流れ方が違う）。
  */
 export function cloudTexture(): Uint8Array {
   const N = CLOUD_TEX, out = new Uint8Array(N * N * 4);
