@@ -246,6 +246,7 @@ describe('務めの割り当て', () => {
   test('見張りが欠けたら、採集人から回す。採集人がいなければ二人目からの狩人を回し、狩人を一人は残す', () => {
     const g = newGame();
     const s = g.home;
+    s.kind = 'farm';
     addAdults(g, s, 8);
     const adults = () => g.rOf(s).filter((r) => r.age >= 15);
     const watch = () => adults().filter((r) => r.job === 'watchman').length;
@@ -263,5 +264,18 @@ describe('務めの割り当て', () => {
     Residents.assignJobs(g, s);
     expect(watch()).toBe(0);
     expect(adults().filter((r) => r.job === 'hunter').length).toBe(1);
+    // 狩人の村（§17）では、得意な仕事の分の狩人を残す。狩人が 4 人なら、得意な仕事の分（大人 4 人に一人）を残した残りだけが見張りに回る。
+    s.kind = 'hunter';
+    const keep = Math.floor(adults().length / 4);
+    let h = 0;
+    for (const r of adults()) if (r.job === 'hunter' || r.job === 'farmer') r.job = h++ < keep + 1 ? 'hunter' : 'farmer';
+    Residents.assignJobs(g, s);
+    expect(watch()).toBe(1);
+    expect(adults().filter((r) => r.job === 'hunter').length).toBe(keep);
+    for (const r of adults()) if (r.job === 'watchman') r.job = 'gatherer';
+    // 感染した人は見張りに回さない。
+    for (const r of adults()) if (r.job === 'watchman' || r.job === 'gatherer') { r.job = 'gatherer'; r.infectedDay = g.clock.day; }
+    Residents.assignJobs(g, s);
+    expect(watch()).toBe(0);
   });
 });

@@ -379,17 +379,11 @@ function maybePioneer(g: Game, s: Settlement): void {
 /** 開拓者が出た後にも保てる守り手（騎士と見張り）の数がこれより少なければ、開拓者は出ない。 */
 export const PIONEER_GUARDS = 2;
 
-/**
- * leaving が出た後に保てる守り手：残る生きた騎士と、残る見張り。見張りは夜明けに採集人などから補われる
- * （residents.ts の assignJobs）ので、補える分も数える。欠けた司祭・大工・鍛冶屋が先に同じ人たちから補われる分は引く。
- */
+/** leaving が出た後に保てる守り手：残る生きた騎士と、夜明けに採集人などから補われた後の見張り。 */
 export function guardsAfter(g: Game, s: Settlement, leaving: Resident[]): number {
   const stay = g.rOf(s).filter((r) => !leaving.includes(r) && r.age >= 15);
   const knights = knightsOf(g, s).filter((k) => !k.dead && !leaving.some((r) => r.id === k.rid)).length;
-  const watch = stay.filter((r) => r.job === 'watchman' && r.id !== g.heroRid && r.infectedDay == null && r.exiled == null && !r.hidden && r.beast == null).length;
-  const needed = (smithy(g, s) ? ['priest', 'carpenter', 'blacksmith'] : ['priest', 'carpenter']).filter((j) => !stay.some((r) => r.job === j)).length;
-  const fill = Math.min(Math.max(0, Residents.watchWant(stay.length) - watch), Math.max(0, Residents.watchPool(g, s, stay).length - needed));
-  return knights + watch + fill;
+  return knights + Residents.watchAfterDawn(g, s, stay);
 }
 
 /** 人の多い集落から少ない集落へ、住民が歩いて移り住む。 */

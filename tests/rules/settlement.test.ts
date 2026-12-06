@@ -135,7 +135,7 @@ describe('開拓と移り住み（§14）', () => {
       for (let d = 0; d < 6; d++) { if (donor.stock.food < 200) donor.stock.food += 200; toDawn(g); }
       return g.chronicle.some((e) => e.text.includes(`開拓者として${donor.name}を発った`));
     };
-    // 見張りがいなければ、二人出た後の 6 人で補える見張りは一人だけなので出ない。見張りが二人いれば（見張りは最後に選ばれる）出る。
+    // 見張りがいなければ、採集人も狩人もいないので補えず、守り手がいないので出ない。見張りが二人いれば（見張りは最後に選ばれる）出る。
     expect(left(0)).toBe(false);
     expect(left(2)).toBe(true);
   });
