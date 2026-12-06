@@ -461,7 +461,6 @@ describe('警鐘（§36）', () => {
       Watch.raise(g, s, b.x, b.y, b);
       said.push(ringer().sayText ?? "");
     }
-    // 方角（北・南東など）と「柵」か「門」を言う。
     // 方角（北・南東など）か、近くの目印（〇〇のそば）で、「柵」か「門」を言う。
     for (const t of said) expect(t).toMatch(/((北|南|東|西)|のそば)の(柵|門|石壁|石の門)/);
     // 言い方はくじ袋で選ぶので、同じ叫びばかりにはならない。
@@ -477,7 +476,11 @@ describe('警鐘（§36）', () => {
   test('破れ目の近くに目立つ建物があれば、方角でなく「〇〇のそばの柵」と叫ぶ', () => {
     const g = newGame();
     const s = village(g);
-    const b = fenceOf(g, s);
+    // ほかの目印（聖堂・鍛冶場・倉庫・井戸・見張り台・墓地）がいちばん遠い柵を選ぶ。
+    const marks = g.bOf(s).filter((o) => ['chapel', 'smithy', 'storehouse', 'well', 'watchtower', 'graveplot'].includes(o.type));
+    const far = (o: { x: number; y: number }) => Math.min(...marks.map((m) => Math.hypot(m.x - o.x, m.y - o.y)), 1e9);
+    const b = g.bOf(s).filter((o) => isWall(o.type) && !isGate(o.type) && o.progress >= 1 && !o.broken).sort((p1, p2) => far(p2) - far(p1))[0];
+    expect(far(b)).toBeGreaterThan(60);
     jumpToDusk(g);
     run(g, 1);
     // 破れ目のすぐ内側に井戸を置く（目印）。ほかの目印はそれより遠い。
@@ -495,7 +498,9 @@ describe('警鐘（§36）', () => {
     const g = newGame();
     const s = village(g);
     const walls = g.bOf(s).filter((o) => isWall(o.type) && !isGate(o.type) && o.progress >= 1 && !o.broken);
-    const [b1, b2] = [walls[0], walls[Math.floor(walls.length / 2)]];
+    // 二つの破れ目は、輪のいちばん離れた所どうし（同じ所とみなされないように）。
+    const b1 = walls[0];
+    const b2 = [...walls].sort((p1, p2) => Math.hypot(p2.x - b1.x, p2.y - b1.y) - Math.hypot(p1.x - b1.x, p1.y - b1.y))[0];
     jumpToDusk(g);
     run(g, 1);
     const ringer = () => g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15)!;

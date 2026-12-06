@@ -331,9 +331,11 @@ export class Game {
   chapelTend = new Map<number, number>();
   /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。 */
   watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number }>();
-  /** 警鐘が鳴っている集落と、駆けつける所・敵がいなくなってからの秒数。 */
-  /** 警鐘（集落ごと。駆けつける所・静かになってからの秒・叫び直すまでの秒・最後に叫んだ破れ目の場所・控えている間に起きた破れ目。保存しない。watch.ts）。 */
-  watchAlarm = new Map<number, { x: number; y: number; quiet: number; hush?: number; told?: string; pending?: { x: number; y: number; bid: number } }>();
+  /**
+   * 警鐘（集落ごと。保存しない。watch.ts）：駆けつける所・敵がいなくなってからの秒・叫び直すまでの秒・
+   * この警鐘で覚えた破れ目の位置（同じ所の叫び直しを見分ける）・叫びを控えている間に起きた破れ目（言い方は破られた時に決める）。
+   */
+  watchAlarm = new Map<number, { x: number; y: number; quiet: number; hush?: number; told?: { x: number; y: number }[]; pending?: { x: number; y: number; kind: string; place: string }[] }>();
   /** 昼に鴉を射ている狩人と、弓を手にしている時刻の終わり（保存しない。residents.ts の shootCrows）。 */
   crowShot = new Map<number, number>();
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */
