@@ -109,6 +109,31 @@ describe('主人公が登る（§36）', () => {
     expect(Math.hypot(p.x - rp.x, p.y - rp.y)).toBeGreaterThan(5);
     g.watchPerch.delete(r.id);
   });
+
+  test('台が壊れれば地面に落ち、また下から届く', () => {
+    const g = newGame();
+    const { tower } = atTowerFoot(g);
+    toDay(g);
+    climbUp(g);
+    tower.broken = true;
+    run(g, 0.1);
+    expect(g.heroPerch).toBeNull();
+    expect(g.body.perched).toBe(false);
+    tower.broken = false;
+  });
+
+  test('登っている途中に打たれても、体は登り口から押し出されない', () => {
+    const g = newGame();
+    atTowerFoot(g);
+    toDay(g);
+    Watch.heroClimb(g);
+    const at = { ...g.heroPerch!.at };
+    run(g, Watch.LADDER_TIME * 0.4);
+    Body.hurtBody(g, 5, g.body.x + 10, g.body.y, 1, 'zombie');
+    run(g, 0.3);
+    expect(Math.hypot(g.body.x - at.x, g.body.y - at.y)).toBeLessThan(0.01);
+    expect(g.heroPerch).not.toBeNull();
+  });
 });
 
 describe('主人公が上から射る（§36）', () => {
@@ -158,6 +183,26 @@ describe('主人公が上から射る（§36）', () => {
     run(g, 1, { each: () => { u.x = at.x + 40; u.y = at.y; } });
     expect(u.hp).toBe(hp);
     expect(g.fx.some((f) => f.kind === 'arrow' && f.life > 2 && f.tx === at.x)).toBe(true);
+  });
+
+  test('狙いを付けずに射た矢も、落ちた所の敵に当たれば残らない', () => {
+    const g = newGame();
+    const { s } = atTowerFoot(g);
+    toDay(g);
+    const p = climbUp(g);
+    s.arrows = 10;
+    const at = outward(s, p, 80);
+    // 敵のいない所へ射て、飛んでいる間に敵が落ちる所へ来る。
+    run(g, BOW_DRAW + 0.2, { input: () => aimAt(at.x, at.y, true) });
+    expect(g.heroPerch!.aim).toBeNull();
+    run(g, 0.03, { input: () => aimAt(at.x, at.y, false) });
+    expect(s.arrows).toBe(9);
+    expect(g.heroShots[0]?.uid).toBeNull();
+    const u = dummy(g, at);
+    const hp = u.hp;
+    run(g, 1, { each: () => { u.x = at.x; u.y = at.y; } });
+    expect(u.hp).toBeLessThan(hp);
+    expect(g.fx.some((f) => f.kind === 'arrow' && f.life > 2)).toBe(false);
   });
 
   test('夜、灯りの届かない所の敵には印が付かず、灯りの中の敵には付く', () => {

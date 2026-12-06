@@ -73,12 +73,13 @@ export function findTarget(g: Game): Target | null {
   if (k.dead) return null;
   if (k.channel) return null;
   // 高い所の上（登り降りの途中も）では、F は降りるだけ。梯子・石段の下では登る（亡骸を担いでいる間は登れない。§36）。
+  // 足元の物・人・門など、登り口のそばにある別の相手が先（建物を調べるのは登るより後）。
   if (g.heroPerch) return { kind: 'perch', up: false, x: k.x, y: k.y };
-  if (k.corpse == null) {
+  const t = findTargetInner(g);
+  if (k.corpse == null && (!t || t.kind === 'building')) {
     const c = Watch.heroClimbAt(g, k.x, k.y);
     if (c) return { kind: 'perch', up: true, x: c.perch.foot.x, y: c.perch.foot.y };
   }
-  const t = findTargetInner(g);
   // 亡骸を担いでいる時：集落の墓地・灰の碑・聖堂のそばで下ろせば弔いを頼める（設計書 §19）。
   if (k.corpse != null) {
     const s = settlementAt(g, k.x, k.y, 10);

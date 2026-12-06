@@ -15,6 +15,7 @@ import { die } from './residents';
 import { onHuntHit } from './work';
 import * as Watch from './watch';
 import { lightAt } from './light';
+import { isStanding } from './buildings';
 import { strikeFoe, ARROW_STUCK } from './residents';
 import { BOW_DRAW, DROP_WIND } from './motion';
 
@@ -473,6 +474,11 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   const k = g.body, e = g.heroPerch!;
   // 登り口から離された（旅・運ばれた）なら、高い所の記録を捨てる。
   if (dist(k.x, k.y, e.at.x, e.at.y) > 40) { g.heroPerch = null; return false; }
+  // 台・壁が壊れた（崩れた）なら、地面に落ちる。
+  const b = g.buildings.find((o) => o.id === e.perch.bid);
+  if (!b || !isStanding(b)) { g.heroPerch = null; k.perched = false; return false; }
+  // 体（攻められる所）は登り口に留める（打たれても梯子から押し出されない。住民と同じ）。
+  k.x = e.at.x; k.y = e.at.y;
   k.moving = false; k.blocking = false;
   if (k.action === 'attack' || k.action === 'dodge') k.action = 'none';
   if (k.action !== 'none') { k.actionT += dt; if (k.actionT >= 0.3) k.action = 'none'; }
@@ -530,7 +536,7 @@ function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
   const fly = bow ? 0.12 + d / 420 : 0.45;
   if (bow) {
     s.arrows = (s.arrows ?? 0) - 1;
-    g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: t ? 8 : 0, life: t ? fly : fly + ARROW_STUCK, fly });
+    g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: t ? 8 : 0, life: fly, fly });
     g.play('bow', p.x, p.y, 0.6);
   } else {
     s.stock.stone -= 1;
@@ -559,8 +565,8 @@ function updateShots(g: Game, dt: number): void {
     }
     if (foe) {
       strikeFoe(g, foe, sh.dmg, Math.atan2(foe.y - (sh.fy ?? foe.y), foe.x - (sh.fx ?? foe.x)), sh.stone ? 'blunt' : 'pierce');
-    } else if (sh.uid != null && !sh.stone) {
-      // 狙った敵が動いて外れた矢は、狙った所の地面に刺さって残る。
+    } else if (!sh.stone) {
+      // 外れた矢（狙った敵が動いた・闇へ当てずっぽうに射た）は、落ちた所の地面に刺さって残る。
       g.addFx({ kind: 'arrow', x: sh.fx ?? sh.x, y: sh.fy ?? sh.y, z: 30, tx: sh.x, ty: sh.y, tz: 0, life: ARROW_STUCK, fly: 0.0001 });
     }
   }

@@ -110,7 +110,9 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   const k = g.body;
   // 見張り台・石壁の上の主人公は、上で灯る（住民と同じ。§36）。
   const kp = heroPose(g);
-  if (!k.dead) out.push({ x: kp?.x ?? k.x, y: kp?.y ?? k.y, z: (kp?.z ?? 0) + 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch', person: true, hero: true });
+  // 上では弓か石を持ち、松明は持たない（絵と同じ）。
+  const torch = k.offhand === 'torch' && !kp;
+  if (!k.dead) out.push({ x: kp?.x ?? k.x, y: kp?.y ?? k.y, z: (kp?.z ?? 0) + 14, r: torch || !kp ? lightRadius(k) : lightRadius({ ...k, offhand: 'shield' }), flicker: torch ? 1 : 0.2, warm: torch ? 1 : 0.3, power: torch ? 1.2 : 0.3, fire: torch, person: true, hero: true });
   // 主人公の近く（画面と、その少し外）だけ。これまでの早送りでは景色の真ん中の近く。
   const cx = scenery ? scenery.x : k.x, cy = scenery ? scenery.y : k.y;
   const near = (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;
