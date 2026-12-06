@@ -452,7 +452,7 @@ export function rigRisen(l: Look, pose: string, f: number): Rig {
 function noose(c: Ctx): void {
   const { m, T, sho, g, hc } = c;
   const nz = sho + 1.0;
-  m.fill(Part.Extra, [-3, -3, nz - 1], [3, 3, nz + 1], (x, y, z) => {
+  m.fill(Part.Extra, ...c.B([-3, -3, nz - 1], [3, 3, nz + 1]), (x, y, z) => {
     const [lx, ly, lz] = c.Ti(x, y, z);
     const rr = Math.hypot(lx, ly - 0.1);
     return Math.abs(lz - nz) < 0.5 && rr < 1.7 && rr > 0.9 ? ROPE : 0;
@@ -519,7 +519,7 @@ export function legSpan(c: Ctx, z: number, rad = 1.05): [number, number] {
 function tunicF(c: Ctx): void {
   const { m, Ti, sho, belt, hip, fem, G } = c;
   const k = fem ? 0.9 : 1, SH = G.shirt != null ? SHIRT : CLOTH, SHD = G.shirt != null ? SHIRT_D : CLOTH_D;
-  m.fill(Part.Body, [-5, -4, hip - 4], [5, 5, sho + 1.5], (x, y, z) => {
+  m.fill(Part.Body, ...c.B([-5, -4, hip - 4], [5, 5, sho + 1.5]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz > sho + 0.6 || lz < hip - 3) return 0;
     let hw: number, hd = 1.6 * (fem ? 0.95 : 1);
@@ -546,7 +546,7 @@ function tunicF(c: Ctx): void {
 function childDress(c: Ctx): void {
   const { m, Ti, sho, belt, hip } = c;
   const hem = 1.5;
-  m.fill(Part.Body, [-5, -5, hem - 0.5], [5, 6, sho + 1.5], (x, y, z) => {
+  m.fill(Part.Body, ...c.B([-5, -5, hem - 0.5], [5, 6, sho + 1.5]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz > sho + 0.5 || z < hem) return 0;
     if (lz > belt) {
@@ -619,7 +619,7 @@ function robe(c: Ctx): void {
   const { m, Ti, sho, belt, hip } = c;
   const wide = c.fem ? 0.9 : 1;
   const bot = 0.55;
-  m.fill(Part.Body, [-6, -6, bot - 0.5], [6, 7, sho + 1.5], (x, y, z) => {
+  m.fill(Part.Body, ...c.B([-6, -6, bot - 0.5], [6, 7, sho + 1.5]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz > sho + 0.6) return 0;
     if (z < bot) return 0;
@@ -662,7 +662,7 @@ export function beltOf(c: Ctx): boolean {
   // 帯の輪の大きさ：女はスカートの腰、男は上着の腰。
   if (c.kid) {
     // 子どもの細い革の帯と留め金（男の子と同じ）。
-    m.fill(Part.Body, [-4, -4, belt - 1], [4, 4, belt + 1], (x, y, z) => {
+    m.fill(Part.Body, ...c.B([-4, -4, belt - 1], [4, 4, belt + 1]), (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
       if (Math.abs(lz - belt) > 0.45) return 0;
       return (lx / 2.55) ** 2 + (ly / (ly > 0 ? 1.85 : 1.7)) ** 2 <= 1 ? BELT : 0;
@@ -676,7 +676,7 @@ export function beltOf(c: Ctx): boolean {
   const at = belt + (fem ? 0.15 : 0.4);
   if (fem && !G.skirt && !G.robe) { ryF = ryB = 1.82; } // スカートのない女の上着の腰
   if (G.belt === 'rope') {
-    m.fill(Part.Body, [-5, -5, belt - 1], [5, 5, belt + 1.5], (x, y, z) => {
+    m.fill(Part.Body, ...c.B([-5, -5, belt - 1], [5, 5, belt + 1.5]), (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
       if (Math.abs(lz - at) > 0.5) return 0;
       return (lx / rx) ** 2 + (ly / (ly > 0 ? ryF : ryB)) ** 2 <= 1 ? ROPE : 0;
@@ -687,7 +687,7 @@ export function beltOf(c: Ctx): boolean {
     m.cap(Part.Body, knot, T([-1.15, ryF + 0.2, at - 2.4]), 0.45, ROPE);
     m.ell(Part.Body, T([-1.15, ryF + 0.2, at - 2.5]), 0.5, 0.5, 0.45, ROPE_D);
   } else {
-    m.fill(Part.Body, [-5, -5, belt - 1], [5, 5, belt + 1.5], (x, y, z) => {
+    m.fill(Part.Body, ...c.B([-5, -5, belt - 1], [5, 5, belt + 1.5]), (x, y, z) => {
       const [lx, ly, lz] = Ti(x, y, z);
       if (Math.abs(lz - at) > 0.5) return 0;
       return (lx / rx) ** 2 + (ly / (ly > 0 ? ryF : ryB)) ** 2 <= 1 ? BELT : 0;
@@ -732,7 +732,7 @@ function longApron(c: Ctx, ryF: number): void {
     }
     return best;
   };
-  m.fill(Part.Body, [-5, -3, bot - 1], [5, 7, top + 1], (x, y, z) => {
+  m.fill(Part.Body, ...c.B([-5, -3, bot - 1], [5, 7, top + 1]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz > top || lz < bot) return 0;
     const hw = lz > belt ? 2.55 - Math.max(0, lz - (top - 1.2)) * 0.35 : 2.75 + (belt - lz) * 0.09;
@@ -754,7 +754,7 @@ function longApron(c: Ctx, ryF: number): void {
 function pouch(c: Ctx, rx: number, at: number): void {
   const { m, T, Ti } = c;
   const cx = rx - 0.1, cy = 0.9;
-  m.fill(Part.ItemL, T([cx - 1.5, cy - 1.6, at - 3.2]).map((v) => v - 1.5) as V3, T([cx + 1.5, cy + 1.6, at + 0.6]).map((v) => v + 1.5) as V3, (x, y, z) => {
+  m.fill(Part.ItemL, ...c.B(T([cx - 1.5, cy - 1.6, at - 3.2]).map((v) => v - 1.5) as V3, T([cx + 1.5, cy + 1.6, at + 0.6]).map((v) => v + 1.5) as V3), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (Math.abs(lx - cx - 0.35) > 0.7 || Math.abs(ly - cy) > 1.15 || lz > at - 0.3 || lz < at - 2.8) return 0;
     return lz > at - 1.0 ? LEATHER_D : LEATHER; // かぶせ蓋は暗い
@@ -916,11 +916,11 @@ function brim(c: Ctx): void {
 function longHair(c: Ctx): void {
   const { m, hc, sho, T } = c;
   const low = sho - 2.9;
-  m.fill(Part.Head, [hc[0] - 3.2, hc[1] - 4.5, low - 1], [hc[0] + 3.2, hc[1] + 1.2, hc[2] + 1], (x, y, z) => {
-    const dx = x - hc[0];
+  m.fill(Part.Head, ...c.B([hc[0] - 3.2, hc[1] - 4.5, low - 1], [hc[0] + 3.2, hc[1] + 1.2, hc[2] + 1]), (x, y, z) => {
     if (z > hc[2] + 0.2 || z < low - 0.8) return 0;
-    // 背の面（頭の後ろの丸みから、首を越えて背へ）。
-    const [, ly, lz] = c.Ti(x, y, z);
+    // 背の面（頭の後ろの丸みから、首を越えて背へ）。幅も、肩から下は胴の中の横（胴をひねった時も背に沿う）。
+    const [lx, ly, lz] = c.Ti(x, y, z);
+    const dx = lz > sho + 0.6 ? x - hc[0] : lx - hc[0];
     const back = lz > sho + 0.6 ? hc[1] - Math.sqrt(Math.max(0, 1 - ((z - hc[2]) / 2.75) ** 2)) * 2.7 : -1.65 - Math.max(0, sho + 0.6 - lz) * 0.06;
     const yy = lz > sho + 0.6 ? y : ly;
     const w = 2.35 - Math.max(0, sho - lz) * 0.12;
@@ -971,7 +971,7 @@ function hood(c: Ctx, cowl: boolean): void {
   }
   function cape(): void {
   // 肩のケープ：首から肩を覆い、腕の付け根の下まで。裾の一回りは暗い。
-  m.fill(Part.Body, [-6, -5, sho - 3], [6, 5, sho + 2], (x, y, z) => {
+  m.fill(Part.Body, ...c.B([-6, -5, sho - 3], [6, 5, sho + 2]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     const top = sho + 1.3, bot = sho - 2.1;
     if (lz > top || lz < bot) return 0;
@@ -1124,7 +1124,7 @@ function heldStone(c: Ctx, p: V3): void {
 
 /**
  * 持ち替えた物の姿。立つ・歩く：斧・つるはしは右肩に担ぎ、槌は右手に下げ、弓は左手に下げ、石は腹の前に抱える。
- * 働く（4 コマ）：振り上げる途中 → 振り上げ切る → 打つ → 跳ね返り。斧は幹を腰の高さで横から、つるはしは足元の石へ上から打つ。
+ * 働く（4 コマ）：振り上げる途中 → 振り上げ切る → 打つ → 跳ね返り。斧は右の肩の後ろから腰の高さを横へ振って幹へ水平に、つるはしは足元の石へ上から打つ。
  * 攻撃（4 コマ）：弓は つがえる → 引き絞る → 放つ（右手が後ろへ抜ける） → 下ろす。石は 頭の上へ持ち上げる → 投げ下ろす
  * （手を離れた石は描かない） → 振り下ろし切る → 戻る。斧・つるはし・槌は振る道具の攻撃の姿。
  */
@@ -1192,10 +1192,14 @@ export function rigHold(l: Look, pose: ResPose, f: number): Rig {
   }
   if (h === 'axe') {
     if (pose === 'work') {
-      if (f === 0) grip([-3.4, 0.4, 16.5 + dz], [-0.55, -0.3, 0.78], 3.2);
-      if (f === 1) { grip([-3.8, -1.6, 21.5 + dz], [-0.25, -0.7, 0.67], 3.2); r.lean = -0.12; r.stride = [0.6, -0.8]; }
-      if (f === 2) { grip([-0.4, 4.8, 14.2 + dz], [0.3, 1, -0.06], 3.4); r.lean = 0.2; r.crouch = 1; r.stride = [2.2, -1.6]; }
-      if (f === 3) { grip([-1.4, 3.8, 15.0 + dz], [0.05, 0.85, 0.5], 3.4); r.lean = 0.1; r.crouch = 0.6; r.stride = [1.6, -1.2]; }
+      // 木を伐る：両手で柄を握り、胴を右へ大きくひねって右の肩の後ろへ引き（溜め）、腰からひねり戻して横へ振り抜き、
+      // 刃を幹へ水平に打ち込む（振り下ろさない）。溜めは握りを広く（右手は柄の中ほど）、打つ時は右手を柄の尻へ滑らせて
+      // 両手をそろえ、へその前で両肩と手が三角になる（両手で振っていると読めるように）。刃は横へ振る向きの前（右から左へ）。
+      if (f === 0) { grip([-4.0, 0.6, 14.4 + dz], [-0.8, 0, 0.55], 3.2); r.twist = 0.35; r.stride = [0.4, -0.5]; }
+      if (f === 1) { grip([-4.4, -1.6, 15.0 + dz], [-0.7, -0.7, 0.15], 3.4); r.twist = 0.75; r.lean = -0.04; r.stride = [0.8, -0.9]; }
+      if (f === 2) { grip([-0.6, 5.0, 12.6 + dz], [0.15, 1, -0.02], 1.5); r.twist = -0.2; r.lean = 0.14; r.crouch = 0.8; r.stride = [1.8, -1.3]; }
+      if (f === 3) { grip([0.2, 4.6, 13.0 + dz], [0.45, 0.9, 0.04], 1.5); r.twist = -0.4; r.lean = 0.1; r.crouch = 0.6; r.stride = [1.6, -1.2]; }
+      r.blade = [r.tool[1], -r.tool[0], 0];
       return r;
     }
   }
@@ -1294,10 +1298,14 @@ function axe(c: Ctx): void {
   const td = norm(g.tool), hd = g.handR;
   const top = add(hd, scale(td, 7.0));
   m.cap(Part.ItemR, add(hd, scale(td, -2.2)), add(hd, scale(td, 7.6)), 0.6, WOOD, true);
-  let bd = cross(td, [1, 0, 0]);
-  if (Math.hypot(...bd) < 0.35) bd = cross(td, [0, 0, 1]);
-  bd = norm(bd);
-  if (Math.abs(td[0]) > 0.3 && dot(bd, [0, 0.3, -1]) < 0) bd = scale(bd, -1); // 横へ振る時は、刃を下・前へ
+  let bd: V3;
+  if (g.blade) bd = norm(g.blade); // 木を伐る時は、横へ振る向きの前へ
+  else {
+    bd = cross(td, [1, 0, 0]);
+    if (Math.hypot(...bd) < 0.35) bd = cross(td, [0, 0, 1]);
+    bd = norm(bd);
+    if (Math.abs(td[0]) > 0.3 && dot(bd, [0, 0.3, -1]) < 0) bd = scale(bd, -1); // 横へ振る時は、刃を下・前へ
+  }
   const ac = norm(cross(td, bd));
   m.fill(Part.ItemR, add(top, [-4, -4, -4]), add(top, [4, 4, 4]), (x, y, z) => {
     const d = sub([x, y, z], top), u = dot(d, td), w = dot(d, bd), a = Math.abs(dot(d, ac));
@@ -1465,7 +1473,7 @@ function stick(c: Ctx, len = 11.6): void {
 function pack(c: Ctx): void {
   const { m, T, Ti, sho, belt } = c;
   const by0 = -4.7, by1 = -1.95, bz0 = sho - 1.0, bz1 = sho + 4.2;
-  m.fill(Part.Extra, [-5, -7, bz0 - 2], [5, 2, bz1 + 3], (x, y, z) => {
+  m.fill(Part.Extra, ...c.B([-5, -7, bz0 - 2], [5, 2, bz1 + 3]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz < bz0 || lz > bz1 || ly < by0 || ly > by1) return 0;
     // 角の丸い包み（上は少し丸い）。
@@ -1490,7 +1498,7 @@ function pack(c: Ctx): void {
 function capelet(c: Ctx, M: number): void {
   const { m, Ti, sho, fem } = c;
   const k = fem ? 0.92 : 1;
-  m.fill(Part.Body, [-6, -6, sho - 4], [6, 6, sho + 2], (x, y, z) => {
+  m.fill(Part.Body, ...c.B([-6, -6, sho - 4], [6, 6, sho + 2]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     const top = sho + 1.2, bot = sho - 2.9 + (ly > 0.6 ? 0.55 : 0);
     if (lz > top || lz < bot) return 0;
@@ -1534,7 +1542,7 @@ function bell(c: Ctx): void {
 function mantle(c: Ctx): void {
   const { m, Ti, sho, belt, hip, fem } = c;
   const k = fem ? 0.92 : 1, hem = hip - 4.4;
-  m.fill(Part.Extra, [-6, -6, hem - 1], [6, 7, sho + 1.5], (x, y, z) => {
+  m.fill(Part.Extra, ...c.B([-6, -6, hem - 1], [6, 7, sho + 1.5]), (x, y, z) => {
     const [lx, ly, lz] = Ti(x, y, z);
     if (lz > sho + 0.7 || z < hem - 0.6) return 0;
     let hw: number, hdF: number, hdB: number;

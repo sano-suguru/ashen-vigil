@@ -65,6 +65,50 @@ describe('主人公の仕事（§26 E）', () => {
     expect(g.body.carrying.wood ?? 0).toBe(0);
   });
 
+  test('木を伐る間は、幹の方を向き、住民と同じ拍子で一振りごとに斧の音と木屑を出す', () => {
+    const g = adult('gatherer');
+    const s = g.settlement(Hero.heroOf(g)!.sid)!;
+    const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
+      && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x + 10, p.y));
+    expect(i).toBeGreaterThanOrEqual(0);
+    const tree = g.world.props[i];
+    g.body.x = tree.x + 10; g.body.y = tree.y; g.body.facing = Math.PI / 2;
+    // 同じ木を住民が伐ると、音と木屑が混ざるので、住民はこの木に近づけない。
+    const keepOff = () => { for (const o of g.residents) if (o.task?.targetId === i && (o.task.kind === 'chop' || o.task.kind === 'mine')) o.task = null; };
+    expect(Work.startGather(g, i)).toBeNull();
+    expect(Math.cos(g.body.facing)).toBeLessThan(-0.99); // 西の幹の方へ向き直る
+    g.sfx.length = 0;
+    const chips = new Set<object>();
+    for (let n = 0; n < 30 * 4 && g.body.channel; n++) {
+      keepOff();
+      g.update(1 / 30, null);
+      for (const f of g.fx) if (f.kind === 'chips' && f.x === tree.x && f.y === tree.y) chips.add(f);
+    }
+    const chops = g.sfx.filter((e) => e.name === 'chop' && e.x === tree.x && e.y === tree.y).length;
+    expect(chops).toBeGreaterThanOrEqual(4); // 0.8 秒に一振り
+    expect(chops).toBeLessThanOrEqual(6);
+    expect(chips.size).toBe(chops);
+    expect(g.sfx.some((e) => e.name === 'build')).toBe(false); // 金槌の音の使い回しではない
+  });
+
+  test('伐っている間に住民が先に木を伐り尽くしたら、主人公は手を止める', () => {
+    const g = adult('gatherer');
+    const s = g.settlement(Hero.heroOf(g)!.sid)!;
+    const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
+      && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x + 10, p.y));
+    expect(i).toBeGreaterThanOrEqual(0);
+    const tree = g.world.props[i];
+    g.body.x = tree.x + 10; g.body.y = tree.y;
+    expect(Work.startGather(g, i)).toBeNull();
+    run(g, 1);
+    expect(g.body.channel?.kind).toBe('chop');
+    tree.amount = 0; tree.kind = 'stump';
+    g.sfx.length = 0;
+    run(g, 1);
+    expect(g.body.channel).toBeNull();
+    expect(g.sfx.some((e) => e.name === 'chop' && e.x === tree.x && e.y === tree.y)).toBe(false);
+  });
+
   test('仕留めた獲物を捌くと食料になり、「狩る」が育つ', () => {
     const g = adult('hunter');
     const r = Hero.heroOf(g)!;
