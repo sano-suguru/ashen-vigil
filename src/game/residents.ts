@@ -1994,7 +1994,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
 }
 
 /**
- * 起きた大人が斬りかかれる敵：そのそば（FRIEND_R）で、戦い慣れた守り手（見張り・今夜の夜番・騎士・主人公）が地面で戦っている。
+ * 起きた大人が斬りかかれる敵：そのそば（FRIEND_R）の地面に、戦い慣れた守り手（見張り・今夜の夜番・騎士・主人公）がいる。
  * ほかの起きた大人・退く体力を切った人・高い所から射ている人・壁の向こうの人は数えない（慣れない者どうしで斬りかからない）。
  */
 const FRIEND_R = 55;
@@ -2003,7 +2003,7 @@ function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: n
   const duty = cur && cur.day === g.clock.day ? cur.rids : undefined;
   for (const o of g.rOf(home)) {
     // 見張りは 30 まで踏みとどまる（§36）。夜番は退く体力まで。
-    if (o === r || !o.alive || o.inside != null || o.age < 15 || o.state !== 'fight' || o.hp < (o.job === 'watchman' ? 30 : WATCH_RETREAT) || g.watchPerch.has(o.id)) continue;
+    if (o === r || !o.alive || o.inside != null || o.age < 15 || o.hp < (o.job === 'watchman' ? 30 : WATCH_RETREAT) || g.watchPerch.has(o.id)) continue;
     if (Math.abs(o.x - foe.x) > FRIEND_R || Math.hypot(o.x - foe.x, o.y - foe.y) > FRIEND_R) continue;
     if (!(o.job === 'watchman' || (duty && duty.includes(o.id)))) continue;
     if (!wallBetween(g.world, o.x, o.y, foe.x, foe.y)) return true;
