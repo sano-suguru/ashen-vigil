@@ -1,6 +1,7 @@
-// 模型の上から見た形の表（footprint.ts）。手で書かず、模型を作り直したら npm run gen:footprints で作り直す
-// （tests/rules/footprint.test.ts が食い違いを知らせる）。
-// [模型の幅, 奥行き, 模型のマスの大きさ, 膝より高い柱のビット列（base64）]
+// 模型から作った表（footprint.ts・buildings.ts・light.ts が読む）。描画の側（src/art）を読み込まずに済むよう、ここにしまう。
+// 手で書かず、模型を作り直したら npm run gen:footprints で作り直す（tests/rules/footprint.test.ts が食い違いを知らせる）。
+
+/** 模型の上から見た形：[模型の幅, 奥行き, 模型のマスの大きさ, 膝より高い柱のビット列（base64）] */
 export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, string]> = {
   'house:0': [30, 24, 2.5, 'AAAAAAAAAAAAAADw//8//P//D////8P////w//8//P//D////8P////w//8//P//H////8f////x//9//P//H////8P////w//8//P//D////wMAAAAAAAAA'],
   'house:1': [28, 26, 2.5, 'AAAAAAAAAAAAAID//z/4//+D//8/+P//g///P/j//4P//z/4//+D//8/+P//g///P/j//4P//z/4//+D//8/+P//g///P/j//4P//z/4//+D//8/AAAAAAAAAA=='],
@@ -64,4 +65,27 @@ export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, st
   'townmark:9': [28, 24, 2.5, 'AAAAAAAAAAD8BwAAAAAAAAAAQEAAAAccAPzgB+D//wD//x/4//+D//8//P//x///f/z//8f//3/8//+H//8/+P//A///H+D//wD8/wcA/x8AwH8A'],
   'camp:0': [30, 24, 1, 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAA'],
   'altar:0': [16, 12, 2.5, 'gADGYfw/+B/4H/gf+B/4H/gf+B8CQAAA'],
+};
+
+/**
+ * 建物の模型ごとの表（模型のマス）。size：一つ目の型の幅と奥行き。
+ * body：[その型の模型の幅, 奥行き, x0, y0, x1, y1]。模型の高さ 4 段より上の外枠（x1・y1 は含まない）。家は型ごと、ほかは型を通して一つ。柵・門と歩ける建物にはない。
+ * light：一つ目の型の一つ目の灯り [x, y, z]。
+ */
+export const MODEL_DATA: Record<string, { readonly size: readonly [number, number]; readonly body?: readonly (readonly [number, number, number, number, number, number])[]; readonly light?: readonly [number, number, number] }> = {
+  chapel: { size: [56, 40], body: [[56, 40, 0, 8, 55, 33]], light: [21.5, 31, 8.5] },
+  house: { size: [30, 24], body: [[30, 24, 2, 3, 29, 22], [28, 26, 3, 3, 26, 24], [34, 22, 2, 3, 32, 20], [28, 26, 3, 3, 25, 24], [28, 24, 3, 3, 25, 21], [28, 26, 3, 1, 26, 25], [28, 24, 3, 3, 26, 21]], light: [15, 21, 6.5] },
+  storehouse: { size: [32, 24], body: [[32, 24, 2, 1, 31, 22]], light: [28.5, 10.5, 16.5] },
+  well: { size: [12, 12], body: [[12, 12, 0, 1, 12, 11]] },
+  farm: { size: [40, 32] },
+  palisade: { size: [32, 4] },
+  palisade_gate: { size: [32, 6] },
+  stonewall: { size: [32, 6] },
+  stonewall_gate: { size: [32, 8] },
+  watchtower: { size: [16, 16], body: [[16, 16, 1, 1, 15, 16]], light: [7.5, 7.5, 32] },
+  brazier: { size: [9, 9], body: [[9, 9, 0, 0, 9, 9]], light: [4.5, 4.5, 6] },
+  noticeboard: { size: [12, 4], body: [[12, 4, 0, 0, 12, 4]] },
+  smithy: { size: [34, 26], body: [[34, 26, 0, 0, 33, 25]], light: [25.5, 8.5, 6] },
+  graveplot: { size: [28, 20] },
+  ashstele: { size: [12, 8], body: [[12, 8, 4, 3, 8, 6]] },
 };

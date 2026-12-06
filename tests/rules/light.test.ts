@@ -1,9 +1,9 @@
 // 灯りの色：色は光る物ごとに選び、死霊を弱らせるかも光る物ごとに決める。設計書 §10。
 import { describe, expect, test } from 'vitest';
 import { lightSources, lightAt, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y } from '../../src/game/light';
-import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
-import { BUILDING_SCALE } from '../../src/game/constants';
 import { findSpot } from '../../src/game/village';
+import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
+import { MODEL_DATA } from '../../src/game/footprint-data';
 import { newGame, run, toDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
 
@@ -74,12 +74,11 @@ describe('灯りと死霊（§19・§36）', () => {
 });
 
 describe('鍛冶場の炉の灯り', () => {
-  test('灯りの位置は、模型の炉の火と合っている（手で写した値が模型とずれたら知らせる）', () => {
+  test('どの段の模型も、炉の火（一つ目の灯り）と大きさが表と同じ（表は一つ目の型から作る）', () => {
     for (let v = 0; v < MODEL_VARIANTS.smithy; v++) {
       const m = buildModel('smithy', v);
-      const lt = m.lights[0];
-      expect(SMITHY_FORGE_X).toBeCloseTo((lt.x - m.w / 2) * BUILDING_SCALE);
-      expect(SMITHY_FORGE_Y).toBeCloseTo((lt.y - m.d / 2) * BUILDING_SCALE);
+      expect([m.w, m.d], `${v}`).toEqual([...MODEL_DATA.smithy.size]);
+      expect([m.lights[0].x, m.lights[0].y, m.lights[0].z], `${v}`).toEqual([...MODEL_DATA.smithy.light!]);
     }
   });
 

@@ -1,7 +1,9 @@
 // 模型の上から見た形（足あと）の表を、模型から作る（src/game/footprint.ts）。
 // 確かめ（tests/rules/footprint.test.ts）が表と見比べ、道具（npm run gen:footprints）が表を書き直す。
-import { buildModel, type ModelName } from '../../src/art/models';
+import { buildModel, MODEL_VARIANTS, type ModelName } from '../../src/art/models';
 import { footSources, FOOT_MIN_H } from '../../src/game/footprint';
+import { BUILD_DEFS, BODY_MIN_Z, isWall } from '../../src/game/buildings';
+import type { BuildingType } from '../../src/game/types';
 
 export type FootRow = [number, number, number, string];
 
@@ -32,14 +34,70 @@ export function footprintTable(): Record<string, FootRow | null> {
   return out;
 }
 
+export interface ModelRow {
+  size: [number, number];
+  body?: [number, number, number, number, number, number][];
+  light?: [number, number, number];
+}
+
+/** 模型の幅・奥行きと、高さ BODY_MIN_Z 段より上にある物の外枠（模型のマス。x1・y1 は含まない）。 */
+function bodyBox(model: ModelName, v: number): [number, number, number, number, number, number] {
+  const m = buildModel(model, v);
+  let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
+  for (let z = BODY_MIN_Z; z < m.h; z++)
+    for (let y = 0; y < m.d; y++)
+      for (let x = 0; x < m.w; x++)
+        if (m.get(x, y, z)) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + 1); y1 = Math.max(y1, y + 1); }
+  return [m.w, m.d, x0, y0, x1, y1];
+}
+
+/**
+ * 建物の模型ごとの大きさ・体・灯りの表（src/game/buildings.ts・light.ts が読む）。
+ * 大きさは一つ目の型の模型の幅と奥行き。体は家は型ごと（型ごとに模型の大きさも持つ）、ほかは型を通して重ねた外枠を一つ（柵・門と歩ける建物は持たない）。
+ * 灯りは一つ目の型の一つ目の灯りの位置（模型のマスの座標）。
+ */
+export function modelTable(): Record<string, ModelRow> {
+  const out: Record<string, ModelRow> = {};
+  for (const [type, def] of Object.entries(BUILD_DEFS)) {
+    const name = def.model;
+    if (out[name]) continue;
+    const m = buildModel(name, 0);
+    const row: ModelRow = { size: [m.w, m.d] };
+    if (!def.walkable && !isWall(type as BuildingType)) {
+      const boxes = Array.from({ length: MODEL_VARIANTS[name] }, (_, v) => bodyBox(name, v));
+      row.body = name === 'house' ? boxes : [boxes.reduce((a, b) => [a[0], a[1], Math.min(a[2], b[2]), Math.min(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])])];
+    }
+    const lt = m.lights[0];
+    if (lt) row.light = [lt.x, lt.y, lt.z];
+    out[name] = row;
+  }
+  return out;
+}
+
 /** 表のファイル（src/game/footprint-data.ts）の中身。 */
 export function footprintSource(): string {
   const rows = Object.entries(footprintTable()).map(([k, v]) => `  '${k}': [${v![0]}, ${v![1]}, ${v![2]}, '${v![3]}'],`);
-  return `// 模型の上から見た形の表（footprint.ts）。手で書かず、模型を作り直したら npm run gen:footprints で作り直す
-// （tests/rules/footprint.test.ts が食い違いを知らせる）。
-// [模型の幅, 奥行き, 模型のマスの大きさ, 膝より高い柱のビット列（base64）]
+  const models = Object.entries(modelTable()).map(([k, v]) => {
+    const parts = [`size: [${v.size.join(', ')}]`];
+    if (v.body) parts.push(`body: [${v.body.map((b) => `[${b.join(', ')}]`).join(', ')}]`);
+    if (v.light) parts.push(`light: [${v.light.join(', ')}]`);
+    return `  ${k}: { ${parts.join(', ')} },`;
+  });
+  return `// 模型から作った表（footprint.ts・buildings.ts・light.ts が読む）。描画の側（src/art）を読み込まずに済むよう、ここにしまう。
+// 手で書かず、模型を作り直したら npm run gen:footprints で作り直す（tests/rules/footprint.test.ts が食い違いを知らせる）。
+
+/** 模型の上から見た形：[模型の幅, 奥行き, 模型のマスの大きさ, 膝より高い柱のビット列（base64）] */
 export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, string]> = {
 ${rows.join('\n')}
+};
+
+/**
+ * 建物の模型ごとの表（模型のマス）。size：一つ目の型の幅と奥行き。
+ * body：[その型の模型の幅, 奥行き, x0, y0, x1, y1]。模型の高さ 4 段より上の外枠（x1・y1 は含まない）。家は型ごと、ほかは型を通して一つ。柵・門と歩ける建物にはない。
+ * light：一つ目の型の一つ目の灯り [x, y, z]。
+ */
+export const MODEL_DATA: Record<string, { readonly size: readonly [number, number]; readonly body?: readonly (readonly [number, number, number, number, number, number])[]; readonly light?: readonly [number, number, number] }> = {
+${models.join('\n')}
 };
 `;
 }
