@@ -362,7 +362,7 @@ describe('警鐘（§36）', () => {
     run(g, 1);
     const duty = Watch.dutyOf(g, s);
     // 夜番ではなく、家に籠もっている、夜番に立てる大人。
-    const sleeper = g.rOf(s).find((o) => Watch.canWatch(g, o) && !duty.includes(o.id) && o.inside != null)!;
+    const sleeper = g.rOf(s).find((o) => Watch.canWatch(g, o) && !duty.includes(o.id) && o.inside != null && o.inside === o.homeId)!;
     expect(sleeper).toBeTruthy();
     expect(Watch.onWatch(g, sleeper)).toBe(false);
     damageBuilding(g, b, b.hp + 1);
@@ -389,7 +389,7 @@ describe('警鐘（§36）', () => {
     jumpToDusk(g);
     run(g, 1);
     const duty = Watch.dutyOf(g, s);
-    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && !duty.includes(o.id) && o.inside != null)!;
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && !duty.includes(o.id) && o.inside != null && o.inside === o.homeId)!;
     damageBuilding(g, b, b.hp + 1);
     run(g, 2);
     expect(Watch.onWatch(g, r)).toBe(true);
@@ -418,6 +418,8 @@ describe('警鐘（§36）', () => {
     expect(pair.length).toBe(2);
     for (const o of g.rOf(s)) if (!pair.includes(o) && o.age >= 15) o.hp = 40;
     for (const n of g.npcs) if (n.sid === s.id) { n.x = s.x + 2000; n.y = s.y; }
+    // 主人公も家に入れて、味方に数えないようにする。
+    g.body.inside = chapelOf(g, s)!.id;
     damageBuilding(g, b, b.hp + 1);
     for (const o of pair) expect(Watch.onWatch(g, o)).toBe(true);
     run(g, 4);

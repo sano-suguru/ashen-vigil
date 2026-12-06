@@ -361,8 +361,8 @@ export function raise(g: Game, s: Settlement, x: number, y: number): void {
   if (ringer) { ringer.sayText = g.rng.pick(ALARM_LINES); ringer.sayT = 4; }
   // 夜番に立てる大人は、家から起きて破れ目へ駆けつける（数字の夜襲が大人の数を守りに数えている分を、実際の動きにする）。
   const duty = dutyOf(g, s);
-  //   起こすのは、家にいるか外にいる人で、退く体力を超えている人（聖堂などに退いている人・深手の人は起こさない）。
-  g.watchRoused.set(s.id, new Map(g.rOf(s).filter((r) => canWatch(g, r) && !duty.includes(r.id) && r.hp >= WATCH_RETREAT && (r.inside == null || r.inside === r.homeId)).map((r) => [r.id, false])));
+  //   起こすのは、退く体力を超えている人（聖堂に退いている人・深手の人は起こさない）。
+  g.watchRoused.set(s.id, new Map(g.rOf(s).filter((r) => canWatch(g, r) && !duty.includes(r.id) && r.hp >= WATCH_RETREAT && (r.inside == null || g.building(r.inside)?.type !== 'chapel')).map((r) => [r.id, false])));
   // 破れ目の近くの家にいる子どもを、聖堂へ移す（白髪の人は体が衰えないので移さない。§33）。
   if (ch && isStanding(ch)) {
     for (const b of g.bOf(s)) {
