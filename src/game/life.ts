@@ -240,11 +240,11 @@ export function defenseOf(g: Game, s: Settlement): number {
 
 /**
  * 主人公が、数字で進める集落 s の守り手に数えられるか。その集落の夜襲の届く範囲にいて（遠くを旅している間は守れない）、
- * 一人ずつ動かしている集落がなく、s がいちばん近い集落の時だけ。一人ずつ動かしている集落では、主人公は自分の体で戦うので、
- * 数字の守りには入れない（二重に数えない）。
+ * s がいちばん近い集落の時だけ（よその集落の守りに立っている間は数えない）。s を一人ずつ動かしている間は、
+ * 主人公は自分の体で戦うので、数字の守りには入れない（二重に数えない）。
  */
 function heroGuards(g: Game, s: Settlement): boolean {
-  if (g.detailed.size || dist(g.body.x, g.body.y, s.x, s.y) > RAID_RANGE) return false;
+  if (g.detailed.has(s.id) || dist(g.body.x, g.body.y, s.x, s.y) > RAID_RANGE) return false;
   const d = dist(g.body.x, g.body.y, s.x, s.y);
   return !g.settlements.some((o) => !o.fallen && o !== s && dist(g.body.x, g.body.y, o.x, o.y) < d);
 }
@@ -342,7 +342,7 @@ function canLeave(g: Game, s: Settlement, r: Resident, leaving: Resident[] = [])
   if (r.age < 15 || r.greyDay != null || r.trip || r.inside != null && g.night || r.id === g.heroRid || r.job === 'knight') return false;
   if (r.infectedDay != null || r.exiled != null || r.hidden || g.pendingHide.includes(r.id) || g.life.proposal === r.id) return false;
   // 主人公が手当てしている人と、主人公が持ち場を指した見張りも出ていかない（主人公の手の中で急に消えないように）。
-  if ((g.body.channel?.kind === 'tendwound' && g.body.channel.id === r.id) || r.postX != null) return false;
+  if ((g.body.channel?.kind === 'tendwound' && g.body.channel.id === r.id) || (r.job === 'watchman' && r.postX != null)) return false;
   const adults = g.rOf(s).filter((o) => o.age >= 15 && !leaving.includes(o));
   // 欠かせない役目の最後の一人は残る。
   for (const j of ['priest', 'carpenter'] as const) if (r.job === j && adults.filter((o) => o.job === j).length <= 1) return false;

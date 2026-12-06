@@ -288,6 +288,7 @@ export function follow(g: Game, r: Resident, on: boolean): string {
 /** 主人公の集落の住民に、ほかの集落へ移り住んでくれと頼む。主人公が連れていく。 */
 export function askToMove(g: Game, r: Resident, to: Settlement): string {
   if (r.job === 'knight') return `${r.name}は騎士だ。誓った集落を離れない。`;
+  if (r.infectedDay != null || r.exiled != null || r.hidden || g.pendingHide.includes(r.id)) return `${r.name}は感染している。ほかの集落へ病を運ぶわけにはいかない。`;
   if (followers(g).length >= followMax(g)) return `一度に連れていけるのは${followMax(g)}人までだ。`;
   const from = g.settlement(r.sid);
   startTrip(g, r, 'migrant', to, to.x, to.y, { follow: true });

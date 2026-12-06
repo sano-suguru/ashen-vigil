@@ -77,6 +77,15 @@ describe('案内', () => {
     expect(kr.sid).toBe(sid);
   });
 
+  test('感染した人には移り住みを頼めない（病をよそへ運ばない）', () => {
+    const g = newGame();
+    const vs = fencedOf(g);
+    const sick = g.rOf(g.home).find((r) => r.age >= 15 && r.job !== 'knight')!;
+    sick.infectedDay = g.clock.day;
+    expect(Travel.askToMove(g, sick, vs)).toContain('感染');
+    expect(sick.trip).toBeFalsy();
+  });
+
   test('流れ者に「ついて来い」と言える', () => {
     const g = newGame();
     toDay(g);
