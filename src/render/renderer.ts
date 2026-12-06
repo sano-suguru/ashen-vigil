@@ -1151,7 +1151,7 @@ export class Renderer {
 
     // 地面に落ちている物（麻袋と鉄）。
     for (const d of g.drops) {
-      if (!inView(d.x, d.y)) continue;
+      if (this.scenery || !inView(d.x, d.y)) continue;
       list.push({ key: keyOf(d.x, d.y), draw: () => this.drawDrop(d.x, d.y, ex.time) });
     }
 
@@ -1187,7 +1187,7 @@ export class Renderer {
     }
 
     // 大群の日の午後から夜明けまで、門の内側に足した篝火（§33 の 29）。
-    if (hordeEvening(g)) for (const p of hordeFires(g)) {
+    if (!this.scenery && hordeEvening(g)) for (const p of hordeFires(g)) {
       if (!inView(p.x, p.y, 30)) continue;
       list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel('brazier', 0, p.x, p.y, cam.angle, 0, 1, 1, BUILDING_SCALE), shadow: () => this.castShadow('brazier', 0, p.x, p.y, cam.angle, 0, 1, BUILDING_SCALE) });
     }
@@ -1232,7 +1232,7 @@ export class Renderer {
     }
     // 穢れの樹の根：狙われた者の足元から突き出るので、その者より手前に描く（設計書 §28）。
     for (const u of g.undead) {
-      if (u.kind !== 'tree' || u.deadT > 0 || u.rootX == null || !inView(u.rootX, u.rootY!)) continue;
+      if (lapsing || u.kind !== 'tree' || u.deadT > 0 || u.rootX == null || !inView(u.rootX, u.rootY!)) continue;
       if (u.rootWarn == null && !((u.spikeT ?? 0) > 0)) continue;
       const rx = u.rootX, ry = u.rootY!;
       list.push({ key: keyOf(rx, ry) + 2, draw: () => {

@@ -89,8 +89,8 @@ export function answered(m: MemoryLapse): void {
 }
 
 /**
- * 飛ばす：残りの行をまとめて出して終わる。5 歳の問いをまだ聞いていなければ、5 歳より前の行だけを出して問い、
- * 答えた後に残りを出して終わる（問いは 5 歳の年のものなので、その後の年の行より先に）。
+ * 飛ばす：残りの行をまとめて出し、読めるように少し止まってから終わる（止まっている間にもう一度飛ばせば、すぐ終わる）。
+ * 5 歳の問いをまだ聞いていなければ、5 歳より前の行だけを出して問い、答えた後に残りを出す（問いは 5 歳の年のものなので、その後の年の行より先に）。
  */
 export function skip(m: MemoryLapse): { lines: StoryLine[]; ask: boolean } {
   m.hold = 0;
@@ -101,10 +101,16 @@ export function skip(m: MemoryLapse): { lines: StoryLine[]; ask: boolean } {
     m.skipping = true;
     return { lines: take(m, ASK_AGE - 1), ask: true };
   }
-  m.age = m.cap;
   m.skipping = false;
-  m.done = true;
-  return { lines: take(m, Infinity), ask: false };
+  if (m.age >= m.cap && m.next >= m.lines.length) {
+    m.done = true;
+    return { lines: [], ask: false };
+  }
+  m.age = m.cap;
+  const lines = take(m, Infinity);
+  if (lines.length) m.hold = MEMORY.hold;
+  else m.done = true;
+  return { lines, ask: false };
 }
 
 /** 景色の季節（0 春〜3 冬）。年の中の進みで、春から冬へ巡る。 */

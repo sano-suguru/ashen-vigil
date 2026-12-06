@@ -116,12 +116,19 @@ describe('これまでの早送り（§33 の 31）', () => {
     const rest = Memory.step(m, 0.1, false);
     expect(rest.ask).toBe(false);
     expect(m.next).toBe(m.lines.length);
+    // 出した行を読めるように少し止まってから終わる。
+    expect(m.done).toBe(false);
+    for (let s = 0; s < Memory.MEMORY.hold + 0.5 && !m.done; s += 0.1) Memory.step(m, 0.1, false);
     expect(m.done).toBe(true);
-    // 答えた後に飛ばせば、すぐ終わる。
+    // 答えた人は、飛ばすと残りをまとめて出し、止まっている間にもう一度飛ばせばすぐ終わる。
     const kid = kidOf(g);
     kid.answers = [{ age: 5, q: '', a: '' }];
     const m2 = Memory.start(g, kid)!;
-    expect(Memory.skip(m2).ask).toBe(false);
+    const r2 = Memory.skip(m2);
+    expect(r2.ask).toBe(false);
+    expect(m2.next).toBe(m2.lines.length);
+    expect(m2.done).toBe(false);
+    Memory.skip(m2);
     expect(m2.done).toBe(true);
   });
 

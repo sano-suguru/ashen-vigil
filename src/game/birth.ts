@@ -404,7 +404,7 @@ export interface StoryLine {
   text: string;
   /** 思い出を選ぶ時の種類（memories が使う）。always：生まれを形作る行で、いつも残す。family：家族の出来事。town：歴史の町が落ちた。 */
   cat?: 'always' | 'family' | 'town';
-  /** 起きた日（分かる物だけ）。同じ年の行を、起きた順に並べるため。分からない行は、その年の初めに置く。 */
+  /** 起きた日（分かる物だけ）。同じ年の行を、起きた順に並べるため。分からない行は、その年の初めに置く。「昨夜」の行は、いまより後ろ（その年の最後）。 */
   day?: number;
 }
 
@@ -495,12 +495,12 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
     case 'apprentice': out.push({ age: Math.min(6, years), text: '鍛冶屋に預けられた。炉の火が怖くて、毎晩泣いた。', cat: 'always' }); break;
     case 'pioneer': out.push({ age: years - 1, text: '一家は火を焚ける土地を探して歩いた。新しい野営地には、まだ柵もない。', cat: 'always' }); break;
     case 'orphan': out.push({ age: years, text: 'ひとりで歩き、灯りの見える門を叩いた。', cat: 'always' }); break;
-    case 'infected': out.push({ age: years, text: '昨夜、親が屍者に噛まれた。皆が、こちらを見ないようにしている。', cat: 'always', day: now }); break;
+    case 'infected': out.push({ age: years, text: '昨夜、親が屍者に噛まれた。皆が、こちらを見ないようにしている。', cat: 'always', day: now + 0.5 }); break;
     case 'scion': out.push({ age: 4, text: '祖の騎士の話を、何度もせがんだ。', cat: 'always' }); break;
     case 'foundling': out.push({ age: 3, text: '聖堂の鐘の綱に、初めて手が届いた。', cat: 'always' }); break;
   }
   const home = h.towns.find((t) => t.home);
-  if (home && years >= 2 && now <= 1) out.push({ age: years, text: `昨夜、最後まで持ちこたえていた${townLabel(home)}が落ちた。`, cat: 'always', day: now });
+  if (home && years >= 2 && now <= 1) out.push({ age: years, text: `昨夜、最後まで持ちこたえていた${townLabel(home)}が落ちた。`, cat: 'always', day: now + 0.5 });
   out.sort((a, b) => a.age - b.age);
   return out;
 }
@@ -545,7 +545,7 @@ export function memories(g: Game, r: Resident): StoryLine[] {
   const cands: Cand[] = [];
   // 生まれを形作る行（初めて歩いた・大人になった・生まれごとの行・故郷が落ちた夜）は、いつも残す（pri -1）。
   const PRI = { always: -1, family: 0, town: 3 } as const;
-  for (const l of childhood(g, r)) cands.push({ age: l.age, text: l.text, pri: l.cat ? PRI[l.cat] : 1, day: l.day ?? born + l.age * yd });
+  for (const l of childhood(g, r)) cands.push({ age: l.age, text: l.text, pri: l.cat ? PRI[l.cat] : 1, day: l.day ?? Math.min(now, born + l.age * yd) });
   const have = new Set(cands.map((c) => c.text));
   const add = (day: number, text: string, pri: number) => {
     if (!inLife(day) || have.has(text)) return;
