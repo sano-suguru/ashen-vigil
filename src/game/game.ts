@@ -5,7 +5,9 @@ import { Rng } from '../core/rng';
 import { dist } from '../core/math';
 import { World } from '../world/world';
 import { FlowField } from '../world/nav';
-import { SAVE_KEY, EXPLORE_W, EXPLORE_H, EXPLORE_CELL, DAYS_PER_SEASON } from './constants';
+import { SAVE_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CELL as EXPLORE_CELL_, DAYS_PER_SEASON } from './constants';
+// 毎コマ使うので手元に写す（テストでは、読み込んだ値を使うたびに問い合わせる形になり重い。CLAUDE.md）。
+const EXPLORE_W = EXPLORE_W_, EXPLORE_H = EXPLORE_H_, EXPLORE_CELL = EXPLORE_CELL_;
 import { ringLv, ringR, segAngle } from './ring';
 import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonStart, yearStart, eraOf, eraText, makeCalendar, type WorldCalendar } from './time';
 import * as Lore from './lore';
@@ -336,6 +338,8 @@ export class Game {
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */
   lightT = 0;
   lights = makeLightCache();
+  /** 探った所を最後に塗った時の、主人公の升（updateExplored。保存しない）。 */
+  private exploredAt = -1;
   /** 家の中で死霊に襲われた人の叫び（集落ごと。近くの夜番と騎士だけが駆けつける。保存しない。watch.ts）。 */
   watchCry = new Map<number, { x: number; y: number; t: number }[]>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
@@ -823,6 +827,10 @@ export class Game {
   private updateExplored(): void {
     const k = this.body;
     const cx = Math.floor(k.x / EXPLORE_CELL), cy = Math.floor(k.y / EXPLORE_CELL);
+    // 主人公が同じ升にいる間は、塗る所も同じ（塗るのは 1 だけなので、塗り直さなくてよい）。
+    const at = cx + cy * EXPLORE_W;
+    if (at === this.exploredAt) return;
+    this.exploredAt = at;
     // 画面に見えている広さほど（世界が広くなったので、第2段階より広く）。
     for (let dy = -11; dy <= 11; dy++)
       for (let dx = -11; dx <= 11; dx++) {
