@@ -495,6 +495,94 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
   return out;
 }
 
+// ---- 年代記から作るこれまで（§33 の 31。C3） ----
+
+/** 思い出の行の多さの上限（「初めて歩いた」など、どの人にもある行は数えない）。 */
+const MEMORY_MAX = 8;
+
+/** r から見た o の続き柄（家族でなければ undefined）。 */
+export function kinLabel(g: Game, r: Resident, o: Resident): string | undefined {
+  if (o.id === r.id) return undefined;
+  if (r.parents.includes(o.id)) return o.sex === 'm' ? '父' : '母';
+  for (const pid of r.parents) {
+    const p = g.resident(pid);
+    if (p?.parents.includes(o.id)) return o.sex === 'm' ? '祖父' : '祖母';
+  }
+  if (r.spouseId === o.id) return '連れ合い';
+  if (r.children.includes(o.id)) return o.sex === 'm' ? '息子' : '娘';
+  if (r.parents.some((id) => id != null && o.parents.includes(id))) {
+    const older = (o.bornDay ?? 0) < (r.bornDay ?? 0);
+    return o.sex === 'm' ? (older ? '兄' : '弟') : older ? '姉' : '妹';
+  }
+  return undefined;
+}
+
+/**
+ * これまでの歩み（§33 の 31）。始まる前の歴史から作る行（childhood）に、遊んでいる間に本当に起きたこと（年代記）を足す。
+ * 選ぶ順（ユーザーと決めた）：家族の出来事 → 前の主人公の行い → 自分の集落の出来事 → 世界の大きな出来事。一つの年に一つ、MEMORY_MAX 行まで。
+ * 前の主人公は続き柄で呼ぶ（「祖父の◯◯が、◯◯の祭壇を砕いた」）。縁がなければ「騎士◯◯が」。
+ */
+export function memories(g: Game, r: Resident): StoryLine[] {
+  const now = g.clock.day, yd = yearDays(g);
+  const born = r.bornDay ?? now;
+  const years = Math.max(0, Math.round((now - born) / yd));
+  const ageAt = (day: number) => Math.max(0, Math.floor((day - born) / yd));
+  const inLife = (day: number | undefined) => day != null && day >= Math.max(1, born) && day <= now && ageAt(day) <= years;
+  type Cand = StoryLine & { pri: number };
+  const cands: Cand[] = [];
+  // どの人にもある行（初めて歩いた・初めての言葉・大人になった）は、いつも残す（pri -1）。
+  for (const l of childhood(g, r)) {
+    const always = l.text.startsWith('初めて') || l.text === '大人になった。';
+    const family = /死んだ|生まれた|結ばれた/.test(l.text) && !/落ちた/.test(l.text);
+    cands.push({ ...l, pri: always ? -1 : family ? 0 : /落ちた/.test(l.text) ? 3 : 1 });
+  }
+  const have = new Set(cands.map((c) => c.text));
+  const add = (day: number, text: string, pri: number) => {
+    if (!inLife(day) || have.has(text)) return;
+    have.add(text);
+    cands.push({ age: Math.max(1, ageAt(day)), text, pri });
+  };
+  // 1 家族：兄弟・祖父母・子の死（親と連れ合いの死は childhood が書く）。
+  for (const o of g.residents) {
+    if (o.alive || o.deathDay == null) continue;
+    const k = kinLabel(g, r, o);
+    if (!k || k === '父' || k === '母' || k === '連れ合い') continue;
+    add(o.deathDay, `${k}の${o.name}が死んだ。${o.deathCause ?? ''}。`.replace('。。', '。'), 0);
+  }
+  // 2 前の主人公の行い。
+  const callOf = (h: { rid: number; name: string; knight: boolean }) => {
+    const o = g.resident(h.rid);
+    const k = o ? kinLabel(g, r, o) : undefined;
+    return k ? `${k}の${h.name}` : h.knight ? `騎士${h.name}` : h.name;
+  };
+  for (const d of g.deeds) {
+    if (!d.hero || d.hero.rid === r.id) continue;
+    const site = d.site != null ? g.world.sites[d.site] : undefined;
+    if (d.kind === 'altar' && site) add(d.day, `${callOf(d.hero)}が、${site.name}の祭壇を砕いた。`, 1);
+    else if (d.kind === 'slain') { const v = g.resident(d.rid ?? null); if (v) add(d.day, `${callOf(d.hero)}が、屍者となった${v.name}を討った。`, 1); }
+  }
+  // 3 自分の集落：開かれた・段階が上がった・守って倒れた騎士。
+  const s = g.settlement(r.sid);
+  if (s) {
+    if (s.foundedDay > born) add(s.foundedDay, `${s.name}が開かれた。`, 2);
+    const what = ['', '柵が巡った', '石垣が立ち始めた', '石の壁が輪を巡った'];
+    for (const e of s.stages) if (e.i > 0 && e.day > s.foundedDay) add(e.day, `${s.name}に、${what[Math.min(3, e.i)]}。`, 2);
+    for (const w of s.swords) {
+      const o = g.resident(w.rid);
+      const k = o ? kinLabel(g, r, o) : undefined;
+      add(w.day, k ? `${k}の${w.name}が、${w.where}で倒れた。集落を守る騎士だった。` : `騎士${w.name}様が、${w.where}で倒れた。`, k ? 0 : 2);
+    }
+  }
+  // 4 世界の大きな出来事（年の名前の候補：集落が落ちた・祭壇が砕かれた・集落が開かれた）。
+  for (const m of g.yearMarks) if (m.rank <= 3) add(m.day, `${m.text}。`, 3);
+  // 一つの年に一つ（いつも残す行は別）。同じ年なら、選ぶ順の早い物。
+  const always = cands.filter((c) => c.pri < 0);
+  const byAge = new Map<number, Cand>();
+  for (const c of cands.filter((o) => o.pri >= 0).sort((a, b) => a.pri - b.pri)) if (!byAge.has(c.age)) byAge.set(c.age, c);
+  const picked = [...byAge.values()].sort((a, b) => a.pri - b.pri || b.age - a.age).slice(0, MEMORY_MAX);
+  return [...always, ...picked].sort((a, b) => a.age - b.age).map(({ age, text }) => ({ age, text }));
+}
+
 // ---- 世界の一日目に生まれを置く ----
 
 /** 新しい世界の最初の一生（§26 A・B）。くじの年齢（最初の一生は 18〜25 歳）で一日目を迎える。 */
@@ -518,7 +606,7 @@ export function lotteryLife(g: Game, force?: Exclude<BirthKind, 'legacy'>): Resi
   const rng = new Rng((g.world.seed ^ 0x2f6e2b1) + g.clock.day * 7 + (dead?.id ?? 0));
   const kind = force ?? draw(g, rng, false);
   const r = realize(g, kind, drawAge(rng, false, kind), rng);
-  for (const s of childhood(g, r)) r.record.push({ day: g.clock.day, age: s.age, text: s.text });
+  for (const s of memories(g, r)) r.record.push({ day: g.clock.day, age: s.age, text: s.text });
   Hero.possess(g, r);
   g.lifeOver = null;
   g.life.interlude = undefined;
