@@ -1583,7 +1583,7 @@ function chargeHit(g: Game, u: Undead): boolean {
     return true;
   }
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || dist(u.x, u.y, r.x, r.y) >= CHARGE.hit || !reaches(g, u, r.x, r.y)) continue;
+    if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || dist(u.x, u.y, r.x, r.y) >= CHARGE.hit || perchOf(g, r) || !reaches(g, u, r.x, r.y)) continue;
     hurtResident(g, r, dmg, u.kind);
     // はね飛ばす（通れる所までだけ）。手前から一歩ずつ進め、柵や建物に当たったらそこで止める（向こうへ飛び越さない）。
     const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
@@ -2123,7 +2123,7 @@ function resolveAttack(g: Game, u: Undead): void {
       if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3 && reaches(g, u, n.x, n.y)) hurtNpc(g, n, dmg, u.kind);
     }
     for (const r of g.residents) {
-      if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight') continue;
+      if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || perchOf(g, r)) continue;
       if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3 && reaches(g, u, r.x, r.y)) hurtResident(g, r, dmg, u.kind);
     }
     return;
