@@ -353,6 +353,14 @@ export class Game {
   private exploredY = NaN;
   /** 家の中で死霊に襲われた人の叫び（集落ごと。近くの夜番と騎士だけが駆けつける。保存しない。watch.ts）。 */
   watchCry = new Map<number, { x: number; y: number; t: number }[]>();
+  /** 外から叩かれている柵・門（集落ごと。夜番と見張りがその内側へ寄る。保存しない。watch.ts）。 */
+  watchStruck = new Map<number, import('./watch').Struck[]>();
+  /** 叩かれている柵へ寄りに行っている守り手と、その柵（住民ごと。保存しない。residents.ts）。 */
+  watchStruckGoing = new Map<number, import('./watch').Struck>();
+  /** 歩いて着けなかった、叩かれている柵の寄る所（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
+  watchStruckSkip = new Map<number, { x: number; y: number }[]>();
+  /** 叩かれている柵のために登った高い所（住民ごと。叩かれなくなったら降りて持ち場へ戻るため。保存しない。residents.ts）。 */
+  watchStruckPerch = new Map<number, object>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
   watchMove: { rid: number; to: number }[] = [];
   /** 警鐘で家から起きて破れ目へ駆けつけた大人と、一撃受けたか（集落ごと。一撃受けるか警鐘が止めば戻る。保存しない。watch.ts）。 */
