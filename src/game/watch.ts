@@ -349,22 +349,25 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   // 破れ目なら覚える。同じ所か：柵・門は位置か目印の言い方で（隣り合う柵が順に破れても、同じ目印のそばでも、続きとみなす）、
   //   家・聖堂は建物そのもので見分ける。叫ばなかった破れ目も覚える。言い方は、叫ぶ（控える）時に決める。
   const told = a.told ?? [];
-  const wall = !!cause && isWall(cause.type);
+  const kind = cause ? kindOf(cause) : 'in';
   let place: string | undefined;
   const placeNow = () => (place ??= placeText(g, s, x, y, cause!));
-  const known = !!cause && told.some((t) => t.wall === wall && (wall
+  // 柵どうし・門どうし・家と聖堂どうしで比べる（柵の隣の門が破られても、別の所として叫ぶ）。
+  const known = !!cause && told.some((t) => t.kind === kind && (kind === 'wall' || kind === 'gate'
     ? Math.hypot(t.x - x, t.y - y) < SAME_R || (!!t.place && t.place.includes('のそば') && t.place === placeNow())
     : t.bid === cause.id));
-  const spot = cause && !known ? { x, y, kind: kindOf(cause), place: placeNow(), again: told.length > 0 } : undefined;
-  if (cause) a.told = [...told, { x, y, wall, bid: cause.id, place }];
-  if (spot && (cur && (a.hush ?? 0) > 0 || !ringerOf(g, s))) {
+  const spot = cause ? (!known ? { x, y, kind, place: placeNow(), again: told.length > 0 } : undefined)
+    : !cur ? { x, y, kind: 'in', place: '', again: false } : undefined;
+  if (cause) a.told = [...told, { x, y, kind, bid: cause.id, place }];
+  // 叫びを控えている間・叫べる人がいない間・前に控えた破れ目が残っている間は、並べて覚え、順に叫ぶ（update）。
+  if (spot && (cur && (a.hush ?? 0) > 0 || !ringerOf(g, s) || !!a.pending?.length)) {
     // 叫びを控えている間か、叫べる人がいない間は、並べて覚え、間が空いてから順に叫ぶ（update）。
     //   あふれたら古い方を捨てる（皆が駆けつけているのは、いちばん新しい破れ目なので）。
     a.pending = [...(a.pending ?? []), spot].slice(-PENDING_MAX);
   } else if (cur) {
     // 鳴っている間に、別の所が新しく破られたら、駆けつける所を移して叫び直す（「南の柵もやられた！」）。同じ所では叫び直さない。
     if (spot) shout(g, s, a, spot);
-  } else shout(g, s, a, spot ?? { x, y, kind: 'in', place: '', again: false });
+  } else if (spot) shout(g, s, a, spot);
   if (cur) return;
   const ch = chapelOf(g, s);
   g.play('bell_alarm', ch?.x ?? s.x, ch?.y ?? s.y, 0.9);
@@ -430,7 +433,13 @@ function placeOf(g: Game, s: Settlement, x: number, y: number): { near: string |
     const d = Math.hypot(b.x - x, b.y - y);
     if (d < bd) { bd = d; best = b; }
   }
-  if (best) return { near: BUILD_DEFS[best.type].name, dir: dirOf(s, x, y) };
+  if (best) {
+    // 同じ種類の目印が二つ以上あれば、方角を足して見分ける（「北の見張り台」）。
+    const b0 = best;
+    const twin = g.bOf(s).some((o) => o !== b0 && o.type === b0.type && isStanding(o));
+    const name = BUILD_DEFS[best.type].name;
+    return { near: twin ? `${dirOf(s, best.x, best.y)}の${name}` : name, dir: dirOf(s, x, y) };
+  }
   // ほかの目印がなければ、住む人のいる家（その人の名で言う）。
   let owner: Resident | undefined;
   bd = LANDMARK_R;
@@ -495,7 +504,10 @@ function alarmLine(g: Game, s: Settlement, who: Resident, spot: Spot, again: boo
   let kind = spot.kind, heads: string[];
   if (kind === 'in') {
     // 入り込まれた時は、敵が今いる所ではなく、この警鐘で最後に破られた柵・門で言う（なければ敵のいる所）。
-    const br = [...(g.watchAlarm.get(s.id)?.told ?? [])].reverse().find((t) => t.wall);
+    //   この警鐘に柵・門の破れ目がなければ、まだ破れたままの、前に破られた所（その夜の物とは限らないので、今も破れている時だけ）。
+    const wb = g.watchBreach.get(s.id);
+    const open = wb && g.bOf(s).some((o) => isWall(o.type) && o.broken && Math.hypot(o.x - wb.x, o.y - wb.y) < SAME_R) ? wb : undefined;
+    const br = [...(g.watchAlarm.get(s.id)?.told ?? [])].reverse().find((t) => t.kind === 'wall' || t.kind === 'gate') ?? open;
     const at = placeOf(g, s, br ? br.x : spot.x, br ? br.y : spot.y);
     heads = ['中に入られた！', `${at.near ? `${at.near}のそば` : at.dir}から入り込まれた！`, '柵の内に入られたぞ！'];
   } else {
