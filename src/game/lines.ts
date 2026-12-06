@@ -145,6 +145,32 @@ export function pickLine(rng: Rng, c: LineContext): string {
   return rng.pick(usable(COMMON_DAY, c));
 }
 
+/**
+ * 非常時の言葉（警鐘・柵の内の敵・そばの敵）。普段の言葉の代わりに、その時の様子と話し手に合う短い叫びだけを言う。
+ * 何が破られたかは警鐘を鳴らす人が叫ぶので（watch.ts）、ここでは場所を言わない。
+ */
+const PERIL = {
+  /** 戦う人（見張り・大人の騎士）。 */
+  guard: ['下がれ！ ここは通さない！', '囲まれるな、背を合わせろ！', '槍を持て！ 一人で向かうな！'],
+  /** 逃げている人。 */
+  flee: ['早く、聖堂へ！', '走れ、振り返るな！', '戸を開けてくれ！'],
+  /** 子ども。 */
+  child: ['お母さん！', 'こわい…こわいよ…', '中に入れて！'],
+  /** ほかの大人。 */
+  adult: ['奴らだ！ 戸を閉めろ！', '子どもを中へ！', '火を持ってこい！', '下がれ、近寄るな！'],
+  /** 鴉に追われている人。 */
+  crow: ['鴉だ！ 目をやられるぞ！', '亡骸から離れろ！'],
+};
+
+/** 非常時の言葉を選ぶ。 */
+export function perilLines(job: Job, age: number, fleeing: boolean, crows: boolean): string[] {
+  if (crows) return PERIL.crow;
+  if (age < 15) return PERIL.child;
+  if (fleeing) return PERIL.flee;
+  if (job === 'watchman' || job === 'knight') return PERIL.guard;
+  return PERIL.adult;
+}
+
 /** 流れ者の身の上。 */
 export const WANDERER_STORIES = [
   '南の町が落ちた。逃げてきたのは私だけだ。',

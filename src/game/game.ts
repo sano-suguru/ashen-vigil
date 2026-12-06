@@ -77,6 +77,8 @@ export interface SfxEvent {
   x: number | null;
   y: number | null;
   volume?: number;
+  /** 鳴らすまでの秒（いくつも一度に崩れた時に、ずらして鳴らす）。 */
+  delay?: number;
 }
 
 /** 新しい世界の始め方（設計書 §26）。 */
@@ -291,7 +293,9 @@ export class Game {
   loreVisitT = 0;
   heroNoticeT = 0;
   /** 話している最中の助言と、助言の間引き（tips.ts。保存しない）。 */
-  tipSpeaking: { rid: number; lines: string[]; i: number; t: number } | null = null;
+  tipSpeaking: { id: Tips.TipId; rid: number; lines: string[]; i: number; t: number } | null = null;
+  /** 非常時に途中でやめ、話し直しを待つ手引き（できごとには残してあるので、話し直す時は残さない）。保存しない。 */
+  tipsCut: Tips.TipId[] = [];
   tipCheckT = 0;
   tipRestT = 0;
   jobT = 0;
@@ -692,11 +696,11 @@ export class Game {
     if (r.record.length > 60) r.record.splice(1, 1);
   }
 
-  play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number): void {
+  play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number, delay?: number): void {
     if ((this.resting || this.flowing) && name !== 'bell_dusk') return;
     if (this.flowing) return;
     if (x != null && y != null && dist(x, y, this.body.x, this.body.y) > 900) return;
-    this.sfx.push({ name, x, y, volume });
+    this.sfx.push({ name, x, y, volume, delay });
   }
 
   addFx(f: Omit<Fx, 't'>): void {

@@ -370,3 +370,26 @@ describe('建物は重ならない（ほかの集落の建物とも）', () => {
     expect(overlappingBuildings(g)).toEqual([]);
   });
 });
+
+describe('崩れる音', () => {
+  test('建物が壊れると崩れる音が鳴る（木の柵は木、石壁は石）。集落が落ちた時は数を限ってずらして鳴らす', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    noRaids(g);
+    g.body.x = s.x; g.body.y = s.y;
+    const fence = g.bOf(s).find((b) => b.type === 'palisade' && b.progress >= 1 && !b.broken)!;
+    g.sfx.length = 0;
+    Village.damageBuilding(g, fence, fence.hp + 1);
+    expect(g.sfx.filter((e) => e.name === 'collapse_wood').length).toBe(1);
+    const stone = { ...fence, type: 'stonewall' as BuildingType };
+    g.sfx.length = 0;
+    Village.collapseSound(g, [stone]);
+    expect(g.sfx.map((e) => e.name)).toEqual(['collapse_stone']);
+    g.sfx.length = 0;
+    Places.fall(g, s);
+    const falls = g.sfx.filter((e) => e.name.startsWith('collapse_'));
+    expect(falls.length).toBeGreaterThan(1);
+    expect(falls.length).toBeLessThanOrEqual(8);
+    expect(new Set(falls.map((e) => e.delay)).size).toBe(falls.length);
+  });
+});

@@ -885,6 +885,25 @@ export function onDawn(g: Game): void {
   }
 }
 
+/** 一度に崩れた時に崩れる音を鳴らす建物の数（土煙と崩れ落ちる絵の数と同じ。renderer の BURST_MAX）。 */
+const COLLAPSE_MAX = 8;
+
+/**
+ * 建物が崩れ落ちる音（木か石か）。いくつも一度に崩れた時は、数を限って少しずつずらして鳴らす。
+ * 畑や墓地のような平らな物は崩れ落ちないので鳴らさない。
+ */
+export function collapseSound(g: Game, list: readonly Building[], volume = 1): void {
+  let i = 0;
+  for (const b of list) {
+    if (b.type === 'farm' || b.type === 'graveplot') continue;
+    if (i >= COLLAPSE_MAX) break;
+    const c = BUILD_DEFS[b.type].cost;
+    // 石を木と同じかそれより多く使う物（石壁・聖堂など）は石の音。
+    g.play((c.stone ?? 0) > 0 && (c.stone ?? 0) >= (c.wood ?? 0) ? 'collapse_stone' : 'collapse_wood', b.x, b.y, volume, i * 0.14);
+    i++;
+  }
+}
+
 /** 建物に損害を与える。壊れたら true。 */
 export function damageBuilding(g: Game, b: Building, amt: number): boolean {
   if (b.broken || b.maxHp >= 9000 || b.progress < 1) return false;
@@ -897,6 +916,7 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
     if (s && g.night) s.harmDay = g.clock.day;
     g.report(s, `${s && s.id !== g.homeSid ? s.name + 'の' : ''}${name}が破られた！`, 'bad', b.type === 'chapel' || b.type === 'house');
     g.play(isWall(b.type) ? 'wall_hit' : 'door_break', b.x, b.y, 1.3);
+    collapseSound(g, [b]);
     // 壊れた家のまわりに焦げ跡が残る（日がたつと草が戻る。設計書 §19）。
     if (!isWall(b.type)) scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     g.shake = Math.max(g.shake, 0.4);

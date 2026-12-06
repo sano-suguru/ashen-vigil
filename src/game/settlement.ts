@@ -391,6 +391,7 @@ export function fall(g: Game, s: Settlement): void {
   s.raid = null;
   s.forge = null;
   s.priority = null;
+  const fell: Building[] = [];
   for (const b of g.bOf(s)) {
     if (b.maxHp >= 9000) continue;
     for (const id of b.occupants) {
@@ -399,9 +400,11 @@ export function fall(g: Game, s: Settlement): void {
     }
     b.occupants = [];
     if (b.progress < 1) { g.removeBuilding(b); continue; }
+    if (!b.broken) fell.push(b);
     b.broken = true;
     b.hp = 0;
   }
+  Village.collapseSound(g, fell);
   // 跡は廃村になる。蓄えの鉄は瓦礫に埋もれる。
   const rng = new Rng(g.world.seed ^ (s.id * 104729 + g.clock.day));
   const site = g.world.addSite('ruin', `${s.name}の跡`, s.x, s.y, 150, rng);
