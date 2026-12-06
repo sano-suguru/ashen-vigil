@@ -7,7 +7,7 @@
 import type { Game } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather } from '../game/types';
 import { Ground } from './ground';
-import { getBaked, getShadow, prefetchBaked, prefetchShadow, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
+import { getBaked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
 import { emptyWear, growScale } from '../game/growth';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
@@ -178,6 +178,11 @@ export class Renderer {
   private motes: Mote[] = [];
   /** 建物ごとの、前のコマの姿（建ち上がった・崩れたを見て土煙を上げる）。世界を替えたら作り直す。 */
   private builds = new Map<number, number>();
+  /** 崩れ落ちている途中の建物と、崩れ始めた時刻（土煙の中で、瓦礫の高さまで沈んでいく）。 */
+  private fallAt = new Map<number, number>();
+  /** コマごとの建物の姿（lookOf）。建物の写し（これまでの早送り）ごとに別に持つ。 */
+  private looks = new WeakMap<Building, { frame: number; lk: ReturnType<typeof buildingLook> }>();
+  private lookFrame = 0;
   private buildStamp = 0;
   private buildsReady = false;
   /** いまのコマが早送りの景色か（trackBuilds が決める）。 */
@@ -337,6 +342,7 @@ export class Renderer {
   setWorld(g: Game): void {
     this.ground = new Ground(g.world);
     this.builds.clear();
+    this.fallAt.clear();
     this.builtAt.clear();
     this.buildsReady = false;
     this.cam.x = g.body.x;
@@ -452,6 +458,7 @@ export class Renderer {
     pm('地面');
     // 景色だけの時（これまでの早送り）は、いまの跡（血・屍者の残骸・持ち場・粒・数字）を描かない。
     const sc = this.scenery;
+    this.lookFrame++;
     this.trackBuilds(g, ex.time);
     if (!sc) this.drawGroundMarks(g, ex);
     pm('地面の印');
@@ -542,6 +549,8 @@ export class Renderer {
     pm('文字の層');
     // カメラが止まっている間に、回した時に要る向きの絵を少しずつ焼く（1 コマに 3ms まで）。
     if (this.camStill) bakeIdle(3);
+    // 崩れ落ちる途中の絵は、カメラが動いていても焼く（崩れ始めてから使うまでが短い）。
+    fallIdle(4);
     pm('先に焼く絵');
     this.prof?.end();
 
@@ -951,6 +960,8 @@ export class Renderer {
       m.x += m.vx * dt + (m.kind === 'ember' ? Math.sin(time * 3 + m.max * 9) * 6 * dt : Math.sin(time * 0.7 + m.max) * 3 * dt);
       m.y += m.vy * dt;
       m.z += m.vz * dt;
+      // 土煙はすぐ勢いを失って、その場に漂う。
+      if (m.kind === 'build') { const d = Math.exp(-2.2 * dt); m.vx *= d; m.vy *= d; m.vz *= d; }
       // 冷たい風が吹いている間は、煙・靄・火の粉が風の向きへ押されてなびく（高い所ほど強く）。
       if (gs > 0 && m.kind !== 'gust' && m.kind !== 'mend') {
         const push = 55 * gs * dt * (1 + m.z / 70);
@@ -1029,9 +1040,11 @@ export class Renderer {
         this.smoke.splat(s.x, s.y, (2 + t * 9) * z, 1.0 * fade * wx.dens * (1 - t * 0.5), 156 * k, 150 * k, 142 * k, glow);
       } else if (m.kind === 'build') {
         // 建ち上がった・崩れた時の土煙：すぐ立ち、地を這って広がりながら薄れる。崩れた時は暗い（k が大きい）。
-        const t = m.life / m.max, ef = Math.min(1, m.life / 0.12, (m.max - m.life) / (m.max * 0.6));
-        const dark = m.k ?? 0, c = smokeK * (1 - dark * 0.3);
-        this.smoke.splat(s.x, s.y, (3.5 + t * 8) * z, 1.4 * ef * (1 - t * 0.5), 176 * c, 160 * c, 130 * c);
+        // 薄い粒を重ねて靄にする。粒ごとに大きさを変える（同じ大きさの玉が並ばないように）。色は乾いた土の灰茶。
+        // 崩れた時は、砕けた壁の埃で灰色がかり、少し濃く大きく（暗くすると崩れた建物の黒さに紛れて見えない）。
+        const t = m.life / m.max, ef = Math.min(1, m.life / 0.25, (m.max - m.life) / (m.max * 0.7));
+        const fall = m.k ?? 0, c = smokeK, size = (0.6 + ((m.max * 7.3) % 1) * 0.8) * (1 + fall * 0.3);
+        this.smoke.splat(s.x, s.y, (3 + t * 9) * size * z, (0.75 + fall * 0.2) * ef * (1 - t * 0.6), (158 - fall * 12) * c, (148 - fall * 6) * c, (128 + fall * 4) * c);
       } else if (m.kind === 'gust') {
         // 霜の粒は青白い一画素、枯れ葉はくすんだ茶の二画素で、くるくる回る（横長と縦長を入れ替える）。
         const a = Math.min(1, m.life / 0.15, (m.max - m.life) / 0.3);
@@ -1384,7 +1397,8 @@ export class Renderer {
         this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false;
         if (scaffold > 0) this.drawScaffold(b, scaffold, true);
         if (b.trampledDay != null && !this.scenery) this.drawTrampled(g, b);
-      }, shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, b.type === 'chapel' ? lk.variant % 20 : lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
+      // 崩れ落ちている間の影は、立っている間は傷んだ姿の影、沈み始めたら瓦礫の影（土煙の下なので、沈む姿の影までは作らない）。
+      }, shadow: b.type === 'farm' ? undefined : () => { const lk = this.lookOf(g, b); this.castShadow(lk.model, b.type === 'chapel' ? lk.variant % 20 : lk.variant, b.x, b.y, this.cam.angle + b.rot, Math.min(1, shownRuin(lk.ruin)), lk.cut, BUILDING_SCALE, lk.alpha); } });
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
         const pile = this.pileSpot(b);
@@ -1393,7 +1407,8 @@ export class Renderer {
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
       if (b.progress >= 1 && hasStair(b)) {
         const st = stairOf(b).mid;
-        const ruin = b.broken ? 1 : buildingLook(g, b).ruin;
+        // 壁が崩れ落ちている間、石段は、壁が立っている間は傷んだ姿、沈み始めたら瓦礫の姿にする（石段の沈む姿までは焼かない）。
+        const ruin = Math.min(1, shownRuin(this.lookOf(g, b).ruin));
         list.push({ key: keyOf(st.x, st.y), draw: () => this.drawModel('wallstair', 0, st.x, st.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false) });
       }
     }
@@ -1599,28 +1614,61 @@ export class Renderer {
     if (weight <= BURST_MAX) for (const b of rise) { this.builtAt.set(b.id, time); this.burst(b, lapse, false); }
     // 崩れは本当に起きたこと（早送りの出入りでは覚え直すので数えない）。集落が落ちて一度に崩れた時も、いくつかから上げる。
     for (const b of fall.slice(0, BURST_MAX)) this.burst(b, lapse, true);
+    // 崩れ落ちる動きも、土煙と同じ数まで（集落が落ちて一度に崩れた時に、途中の絵を焼くのが重ならないように）。
+    for (const b of fall.slice(0, BURST_MAX)) {
+      this.fallAt.set(b.id, time);
+      // 初めの間（傷んだ姿のまま立っている間）に、沈んでいく姿を先に焼いておく（崩れるたびに描く所で焼くと、コマが引っかかる）。
+      const lk = buildingLook(g, b);
+      const until = performance.now() + FALL_SEC * 1000;
+      for (const r of FALL_STEPS) prefetchFall(lk.model, lk.variant, this.cam.angle + b.rot, r, lk.cut, BUILDING_SCALE, until);
+    }
+    for (const [id, t] of this.fallAt) if (time - t > FALL_SEC) this.fallAt.delete(id);
     for (const [id, code] of seen) if (Math.floor(code / 4) !== stamp) seen.delete(id);
     this.buildsReady = true;
     for (const [id, t] of this.builtAt) if (time - t > 3 || !seen.has(id)) this.builtAt.delete(id);
   }
 
+  /** 建物の姿（崩れ落ちている途中なら、傷みを 1 を超える値にして、瓦礫の高さへ沈んでいく姿にする。stack.ts）。 */
+  private lookOf(g: Game, b: Building): ReturnType<typeof buildingLook> {
+    // 一つのコマで、描く・影・石段と何度も引くので、コマごとに覚える。
+    const memo = this.looks.get(b);
+    if (memo && memo.frame === this.lookFrame) return memo.lk;
+    const lk = this.lookOfRaw(g, b);
+    this.looks.set(b, { frame: this.lookFrame, lk });
+    return lk;
+  }
+
+  private lookOfRaw(g: Game, b: Building): ReturnType<typeof buildingLook> {
+    const lk = buildingLook(g, b);
+    // これまでの早送りでは建物は崩れない（落ちた集落の昔の写しは、壊れた姿のまま）。
+    const t = b.broken && !this.scenery ? this.fallAt.get(b.id) : undefined;
+    if (t == null) return lk;
+    const k = (this.now - t) / FALL_SEC;
+    if (k >= 1) return lk;
+    // 初めはゆっくり、やがて一気に落ちる。
+    return { ...lk, ruin: 1 + Math.max(0.01, k * k) };
+  }
+
   /** 建物の足元に土煙の粒を撒く。 */
   private burst(b: Building, lapse: boolean, fall: boolean): void {
     const wall = isWall(b.type), flat = b.type === 'farm' || b.type === 'graveplot';
-    const n = (wall ? 3 : flat ? 6 : 18) * (lapse ? 1.6 : 1) * (fall ? 1.4 : 1);
-    const big = lapse ? 1.7 : 1;
+    // 薄い粒をたくさん重ねて、ひと続きの靄にする（濃い粒を少し撒くと、建物を囲む玉の列に見えた）。
+    const n = (wall ? 5 : flat ? 12 : 34) * (lapse ? 1.4 : 1) * (fall ? 1.3 : 1);
+    const big = lapse ? 1.5 : 1;
     const c = Math.cos(b.rot), sn = Math.sin(b.rot);
     for (let i = 0; i < n; i++) {
-      // 土煙は壁の根元から上がる（建てる時は外回りの足場から、崩れる時は真ん中へ落ちた壁から内寄りにも）。
-      const side = Math.floor(Math.random() * 4), along = Math.random() - 0.5, inward = fall ? Math.random() * 0.5 : Math.random() * 0.12;
+      // 土煙は壁の根元から上がり、外へ転がるように広がる。崩れた時は、真ん中へ落ちた壁から上へも噴き上がる。
+      const side = Math.floor(Math.random() * 4), along = Math.random() - 0.5, inward = fall ? Math.random() * 0.7 : Math.random() * 0.25;
       const ex = side < 2 ? along : (side === 2 ? 0.5 : -0.5) * (1 - inward);
       const ey = side < 2 ? (side === 0 ? 0.5 : -0.5) * (1 - inward) : along;
       const lx = ex * b.w, ly = ey * b.d;
-      const a = Math.random() * Math.PI * 2, sp = (6 + Math.random() * 10) * big;
+      // その辺の外向きに、少し揺らした向き（細長い柵でも、柵に沿わずに外へ広がる）。
+      const out = [Math.PI / 2, -Math.PI / 2, 0, Math.PI][side] + (Math.random() - 0.5) * 1.2, ox = Math.cos(out), oy = Math.sin(out);
+      const sp = (10 + Math.random() * 16) * big;
       this.motes.push({
-        x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly, z: 2 + Math.random() * 6,
-        vx: Math.cos(a) * sp, vy: Math.sin(a) * sp * 0.6, vz: 3 + Math.random() * 5,
-        life: 0, max: (1.4 + Math.random() * 1.2) * big, kind: 'build', k: fall ? 1 : 0,
+        x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly, z: 1 + Math.random() * 4,
+        vx: (c * ox - sn * oy) * sp, vy: (sn * ox + c * oy) * sp, vz: (fall ? 6 + Math.random() * 12 : 2 + Math.random() * 6) * big,
+        life: 0, max: (1.6 + Math.random() * 1.6) * big, kind: 'build', k: fall ? 1 : 0,
       });
     }
   }
@@ -1996,7 +2044,7 @@ export class Renderer {
   }
 
   private drawBuilding(g: Game, b: Building, time: number, see = false): void {
-    const { model, variant, ruin, cut, alpha } = buildingLook(g, b);
+    const { model, variant, ruin, cut, alpha } = this.lookOf(g, b);
     this.drawModel(model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see);
     // 聖堂の鐘の傾いた姿（設計書 §41）を、カメラが止まっている間に先に焼いておく（鳴り始めに焼くと、そのコマが引っかかる）。
     if (b.type === 'chapel' && this.camStill && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
@@ -3122,6 +3170,8 @@ function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glo
 
 /** 聖堂の前に立つ剣の大きさ（人の背丈の三分の二ほど。聖堂の古い墓石に紛れないように）。 */
 const SWORD_SCALE = 2.2;
+/** 崩れ落ちるのにかかる秒と、沈んでいく途中の段（stack.ts の傷みの値。1 を超える値）。 */
+const FALL_SEC = 0.8, FALL_STEPS = [1.25, 1.5, 1.75];
 /** 一つのコマで土煙を上げる建物の数の上限（これを超えて変わった時は、上げずに覚え直す）。 */
 const BURST_MAX = 8;
 /** 早送りの景色の人影の濃さ（passersby.ts）。 */
@@ -3151,7 +3201,7 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
   if (b.type === 'ashstele') variant = Keepsakes.steleLevel(b.names?.length ?? 0);
   // 積もる物（§32）：聖堂の祈りの帯と灯、建て直した壁の継ぎはぎ。
   // 鳴っている間は、鐘の傾きの段を足す（20 ごと。設計書 §41）。
-  if (b.type === 'chapel') variant = Keepsakes.chapelLook(g.settlement(b.sid)) + 20 * bellFrame(g, b.sid);
+  if (b.type === 'chapel') variant = Keepsakes.chapelLook(g.settlement(b.sid), g.lights.scenery?.day) + 20 * bellFrame(g, b.sid);
   if (b.type === 'palisade' || b.type === 'stonewall') variant = b.patched ? 1 : 0;
   // 住む人がいなくなった家は、空いた日の分だけ傷んで見える（§33 の 32）。
   const ruin = b.broken ? 1 : b.progress >= 1 ? Math.max(clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9, b.type === 'house' ? emptyWear(b.emptyDays) : 0) : 0;

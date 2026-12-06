@@ -142,7 +142,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
         out.push({ x: x + nx * 12, y: y + ny * 12, z: 4, r: tend ? 34 : 26, flicker: tend ? 0.7 : 0.2, warm: 0, power: 0, color: hue ? [0.3, 0.42, 0.95] : [0.85, 0.28, 0.24], night: true, pane: { x, y, z: 8.5 * BUILDING_SCALE, nx, ny } });
       }
       // 鎮まった祭壇の数だけ掛けた灯（§32）。絵の灯と同じ所（模型の位置を、建物の中心からの向きと大きさに直す）。
-      const lamps = lampCount(g.settlement(b.sid));
+      const lamps = lampCount(g.settlement(b.sid), scenery?.day);
       for (const [mx, my] of CHAPEL_LAMPS.slice(0, lamps)) {
         const ox = (mx + 0.5 - CHAPEL_MODEL.w / 2) * BUILDING_SCALE, oy = (my + 0.5 - CHAPEL_MODEL.d / 2) * BUILDING_SCALE;
         out.push({ x: b.x + c * ox - sn * oy, y: b.y + sn * ox + c * oy, z: 24, r: 44, flicker: 0.5, warm: 0.9, power: 0.4, color: PRAYER, night: true });

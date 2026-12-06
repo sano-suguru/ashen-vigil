@@ -190,6 +190,7 @@ describe('頂を決める記録（§32）', () => {
     const near = g.settlements.filter((s) => !s.fallen).sort((a, b) => Math.hypot(a.x - site.x, a.y - site.y) - Math.hypot(b.x - site.x, b.y - site.y))[0];
     Miasma.finishPurify(g, site);
     expect(tallyOf(near, 'cleansed')).toBe(1);
+    expect(near.lampDays).toEqual([g.clock.day]); // 灯が増えた日（これまでの早送りで、その日から描く）
   });
 
   test('記録は保存しても残る', async () => {
@@ -272,9 +273,10 @@ describe('中心の建物に積もる物（§32）', () => {
     const s = fencedOf(g);
     const wall = g.bOf(s).find((b) => b.type === 'palisade')!;
     const house = g.bOf(s).find((b) => b.type === 'house')!;
-    Keepsakes.patched(wall);
-    Keepsakes.patched(house);
+    Keepsakes.patched(g, wall);
+    Keepsakes.patched(g, house);
     expect(wall.patched).toBe(true);
+    expect(wall.patchedDay).toBe(g.clock.day); // これまでの早送りで、その日より前は継ぎはぎなしで描く
     expect(house.patched).toBeUndefined();
   });
 
