@@ -104,7 +104,7 @@ function beginMemory(onStart: () => void): void {
   if (!hero || !m) { ui.memoryEnd(onStart); return; }
   memory = { m, onStart, last: performance.now(), askAt: 0, ...lapseView(hero.sid), frame0: renderer.cam.frame };
   ui.memoryLapse();
-  ui.memoryHead(Memory.eraAt(m), Memory.seasonAt(m), 0);
+  ui.memoryHead(Memory.eraAt(game, m), Memory.seasonAt(game, m), 0);
 }
 
 function showMemory(res: { lines: Birth.StoryLine[]; ask: boolean }): void {
@@ -120,6 +120,7 @@ function endMemory(): void {
   const { onStart, frame0 } = memory;
   memory = null;
   renderer.scenery = false;
+  input.clear();
   renderer.cam.frame = frame0;
   renderer.cam.fit(window.innerHeight);
   const hero = Hero.heroOf(game);
@@ -423,7 +424,7 @@ input.onKey = (code) => {
   // 5 歳の問いは取り消せないので、速めるために押していた Space や、飛ばすために続けて押した Enter では答えない。
   if (memory?.m.waiting) {
     if (code === 'Space') return true;
-    if ((code === 'Enter' || code === 'KeyF') && performance.now() - memory.askAt < ASK_GUARD_MS) return true;
+    if ((code === 'Enter' || code === 'KeyF' || /^Digit[1-9]$/.test(code)) && performance.now() - memory.askAt < ASK_GUARD_MS) return true;
   }
   if (lapse) {
     if (code === 'Enter') { ui.onLapseSkip?.(); return true; }
@@ -531,7 +532,7 @@ function memoryFrame(dt: number): void {
   cam.y += (mem.y - cam.y) * k;
   // 描く間だけ、時計を景色の季節の昼にする（描き終えたら戻す。ゲームの時は進まない）。
   const clock = game.clock;
-  const day = Memory.dayOfSeason(game, Memory.seasonAt(mem.m));
+  const day = Memory.dayOfSeason(game, Memory.seasonAt(game, mem.m));
   const weather = game.weather;
   game.clock = { ...clock, day, t: dayLen(game.cal, day) * 0.45 };
   game.weather = 'clear';
@@ -548,7 +549,7 @@ function memoryFrame(dt: number): void {
   showMemory(Memory.step(mem.m, realDt, input.isDown('Space')));
   ui.typingTick(dt);
   if (!memory) return;
-  ui.memoryHead(Memory.eraAt(mem.m), Memory.seasonAt(mem.m), Math.floor(mem.m.age));
+  ui.memoryHead(Memory.eraAt(game, mem.m), Memory.seasonAt(game, mem.m), Math.floor(mem.m.age));
   if (mem.m.done) endMemory();
 }
 
@@ -556,8 +557,11 @@ function frame(dt: number): void {
   time += dt;
   if (memory) {
     memoryFrame(dt);
-    audio.update({ night: 0, weather: 'clear', threat: 0, indoors: false, paused: false }, dt);
+    // 新しい世界の始まり（題字の間）なら、環境音は消したまま（§35）。
+    audio.update({ night: 0, weather: 'clear', threat: 0, indoors: false, paused: !started }, dt);
     audio.updateMusic(musicState());
+    // 早送りの間のキーやクリックを、遊び始めた時に持ち越さない（Space の転がり・クリックの攻撃）。
+    input.endFrame();
     return;
   }
   if (!started) {

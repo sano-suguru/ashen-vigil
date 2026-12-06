@@ -5,7 +5,7 @@ import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
 import * as Memory from '../../src/game/memorylapse';
 import * as Hero from '../../src/game/hero';
-import { AGE_DAYS, seasonOf } from '../../src/game/time';
+import { AGE_DAYS, eraOf, seasonOf } from '../../src/game/time';
 import { newGame, addAdults } from '../helpers/game';
 
 /** 前の主人公の子（16 歳。世界の一日目より前に生まれた）。 */
@@ -132,19 +132,25 @@ describe('これまでの早送り（§33 の 31）', () => {
     expect(m2.done).toBe(true);
   });
 
-  test('景色の季節は一年の中で春から冬へ巡り、描くための日はその季節の日', () => {
+  test('景色の季節と紀年は、生まれた日から数えた本当の暦の日のもの。描くための日はその季節の日', () => {
     const g = newGame();
-    const m = Memory.start(g, kidOf(g))!;
+    const kid = kidOf(g);
+    kid.bornDay! -= Math.floor(g.cal.yearLen * 0.6); // 年の途中で生まれた
+    const m = Memory.start(g, kid)!;
     const seasons = new Set<number>();
     for (let i = 0; i < 40; i++) {
       m.age = 2 + i / 40;
-      const s = Memory.seasonAt(m);
+      const s = Memory.seasonAt(g, m);
       seasons.add(s);
+      const day = Math.floor(kid.bornDay! + m.age * g.cal.yearLen);
+      expect(s).toBe(seasonOf(g.cal, day));
+      expect(Memory.eraAt(g, m)).toBe(eraOf(g.cal, day));
       expect(seasonOf(g.cal, Memory.dayOfSeason(g, s))).toBe(s);
     }
     expect([...seasons].sort()).toEqual([0, 1, 2, 3]);
-    m.age = 7.2;
-    expect(Memory.eraAt(m)).toBe(m.bornEra + 7);
+    // 終わり（いまの年齢）は、いまの暦の年を越えない。
+    m.age = m.cap;
+    expect(Memory.eraAt(g, m)).toBeLessThanOrEqual(eraOf(g.cal, g.clock.day));
   });
 
   test('一つになる前の人には、早送りを始めない', () => {

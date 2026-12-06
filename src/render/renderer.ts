@@ -1157,7 +1157,7 @@ export class Renderer {
 
     // 骨（設計書 §19）。
     for (const r of g.remains) {
-      if (!inView(r.x, r.y)) continue;
+      if (this.scenery || !inView(r.x, r.y)) continue;
       list.push({ key: keyOf(r.x, r.y) - 2, draw: () => this.drawSprite(bonesFigure(viewStep(worldStep(r.id * 2.4), cam.angle)), r.x, r.y) });
     }
 

@@ -4,8 +4,7 @@
 import type { Game } from './game';
 import type { Resident } from './types';
 import { memories, type StoryLine } from './birth';
-import { seasonOf } from './time';
-import { bornEra } from './calendar';
+import { eraOf, seasonOf } from './time';
 
 /** 一年の長さ（秒）・Space を押している間の速さ・思い出の行が出た年に止まる長さ（ユーザーと決めた：一年約 2 秒、行の年はゆっくり）。 */
 export const MEMORY = { yearSec: 2, fast: 4, hold: 3.5 };
@@ -16,8 +15,8 @@ const ASK_AGE = 5;
 export interface MemoryLapse {
   rid: number;
   lines: StoryLine[];
-  /** 生まれた年の紀年。 */
-  bornEra: number;
+  /** 生まれた日（世界の一日目より前なら 0 以下）。景色の中の年齢を暦の日に直すため。 */
+  bornDay: number;
   /** 終わる年（いまの年齢）。 */
   cap: number;
   /** 景色の中の年齢（小数で、年の中の進み）。 */
@@ -41,7 +40,7 @@ export function start(g: Game, r: Resident): MemoryLapse | null {
   if (!lines.length) return null;
   const cap = Math.floor(r.age);
   return {
-    rid: r.id, lines, bornEra: bornEra(g, r), cap, age: 0, hold: 0, next: 0,
+    rid: r.id, lines, bornDay: r.bornDay ?? g.clock.day - Math.floor(r.age) * g.cal.yearLen, cap, age: 0, hold: 0, next: 0,
     ask: cap >= ASK_AGE && !(r.answers ?? []).some((a) => a.age === ASK_AGE),
     waiting: false, skipping: false, done: false,
   };
@@ -113,14 +112,19 @@ export function skip(m: MemoryLapse): { lines: StoryLine[]; ask: boolean } {
   return { lines, ask: false };
 }
 
-/** 景色の季節（0 春〜3 冬）。年の中の進みで、春から冬へ巡る。 */
-export function seasonAt(m: MemoryLapse): number {
-  return Math.min(3, Math.floor((m.age - Math.floor(m.age)) * 4));
+/** 景色の中の年齢に当たる暦の日（生まれた季節から巡り、紀年も本当の暦の年で変わる）。 */
+function dayAt(g: Game, m: MemoryLapse): number {
+  return Math.min(g.clock.day, Math.floor(m.bornDay + m.age * g.cal.yearLen));
+}
+
+/** 景色の季節（0 春〜3 冬）。 */
+export function seasonAt(g: Game, m: MemoryLapse): number {
+  return seasonOf(g.cal, dayAt(g, m));
 }
 
 /** 景色の紀年。 */
-export function eraAt(m: MemoryLapse): number {
-  return m.bornEra + Math.floor(m.age);
+export function eraAt(g: Game, m: MemoryLapse): number {
+  return eraOf(g.cal, dayAt(g, m));
 }
 
 /** 季節 season の色で描くための日（いまの日の近くで、その季節の日。世界の時は進めず、描く間だけ使う）。 */

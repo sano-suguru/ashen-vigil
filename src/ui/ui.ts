@@ -1224,9 +1224,12 @@ export class UI {
     const r = Hero.heroOf(g);
     if (!r) { onAnswered(); return; }
     const q = Milestones.questionFor(g, r, 5);
+    // 取り消せない問いなので、開いた直後のクリック（飛ばすを続けて押した等）では答えない。
+    const opened = performance.now();
     this.dialog('五つの年', [q.q], q.choices.map((c, i) => ({
       label: c.label,
       action: () => {
+        if (performance.now() - opened < 700) return;
         Milestones.answer(g, r, q, i);
         this.modal.innerHTML = '';
         this.modal.classList.remove('open');
