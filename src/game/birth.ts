@@ -404,6 +404,8 @@ export interface StoryLine {
   text: string;
   /** 思い出を選ぶ時の種類（memories が使う）。always：生まれを形作る行で、いつも残す。family：家族の出来事。town：歴史の町が落ちた。 */
   cat?: 'always' | 'family' | 'town';
+  /** 起きた日（分かる物だけ）。同じ年の行を、起きた順に並べるため。分からない行は、その年の初めに置く。「昨夜」の行は、いまより後ろ（その年の最後）。 */
+  day?: number;
 }
 
 /** 家族の死の一行。死因が無くても句点が重ならないように。 */
@@ -467,14 +469,14 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
   for (const p of [f, m]) {
     if (!p || p.alive || p.deathDay == null || p.deathDay > now) continue;
     const a = years - Math.round((now - p.deathDay) / yearDays(g));
-    if (a >= 0 && a < years) out.push({ age: Math.max(1, a), text: deathLine(p.sex === 'm' ? '父' : '母', p), cat: 'family' });
+    if (a >= 0 && a < years) out.push({ age: Math.max(1, a), text: deathLine(p.sex === 'm' ? '父' : '母', p), cat: 'family', day: p.deathDay });
   }
   // 兄弟の誕生。
   for (const sid of [...new Set([...(f?.children ?? []), ...(m?.children ?? [])])]) {
     const sib = g.resident(sid);
     if (!sib || sib === r) continue;
     const a = Math.round(years - sib.age);
-    if (a >= 1 && a < years) out.push({ age: a, text: `${sib.sex === 'm' ? '弟' : '妹'}の${sib.name}が生まれた。`, cat: 'family' });
+    if (a >= 1 && a < years) out.push({ age: a, text: `${sib.sex === 'm' ? '弟' : '妹'}の${sib.name}が生まれた。`, cat: 'family', day: sib.bornDay });
   }
   // 大人になってから（大人で始まる人生）。
   if (years >= 16) {
@@ -485,20 +487,20 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
       const kids = r.children.map((id) => g.resident(id)).filter((c): c is Resident => !!c);
       const first = kids.reduce((m, c) => Math.max(m, c.age), 0);
       out.push({ age: Math.max(16, Math.min(years - 1, Math.floor(years - first - 1))), text: `${sp.name}と結ばれた。`, cat: 'family' });
-      if (!sp.alive && sp.deathDay != null) out.push({ age: Math.max(16, years - Math.round((now - sp.deathDay) / yearDays(g))), text: deathLine('連れ合い', sp), cat: 'family' });
-      for (const c of kids) out.push({ age: Math.max(16, Math.round(years - c.age)), text: `${c.sex === 'm' ? '息子' : '娘'}の${c.name}が生まれた。`, cat: 'family' });
+      if (!sp.alive && sp.deathDay != null) out.push({ age: Math.max(16, years - Math.round((now - sp.deathDay) / yearDays(g))), text: deathLine('連れ合い', sp), cat: 'family', day: sp.deathDay });
+      for (const c of kids) out.push({ age: Math.max(16, Math.round(years - c.age)), text: `${c.sex === 'm' ? '息子' : '娘'}の${c.name}が生まれた。`, cat: 'family', day: c.bornDay });
     }
   }
   switch (r.birth) {
     case 'apprentice': out.push({ age: Math.min(6, years), text: '鍛冶屋に預けられた。炉の火が怖くて、毎晩泣いた。', cat: 'always' }); break;
     case 'pioneer': out.push({ age: years - 1, text: '一家は火を焚ける土地を探して歩いた。新しい野営地には、まだ柵もない。', cat: 'always' }); break;
     case 'orphan': out.push({ age: years, text: 'ひとりで歩き、灯りの見える門を叩いた。', cat: 'always' }); break;
-    case 'infected': out.push({ age: years, text: '昨夜、親が屍者に噛まれた。皆が、こちらを見ないようにしている。', cat: 'always' }); break;
+    case 'infected': out.push({ age: years, text: '昨夜、親が屍者に噛まれた。皆が、こちらを見ないようにしている。', cat: 'always', day: now + 0.5 }); break;
     case 'scion': out.push({ age: 4, text: '祖の騎士の話を、何度もせがんだ。', cat: 'always' }); break;
     case 'foundling': out.push({ age: 3, text: '聖堂の鐘の綱に、初めて手が届いた。', cat: 'always' }); break;
   }
   const home = h.towns.find((t) => t.home);
-  if (home && years >= 2 && now <= 1) out.push({ age: years, text: `昨夜、最後まで持ちこたえていた${townLabel(home)}が落ちた。`, cat: 'always' });
+  if (home && years >= 2 && now <= 1) out.push({ age: years, text: `昨夜、最後まで持ちこたえていた${townLabel(home)}が落ちた。`, cat: 'always', day: now + 0.5 });
   out.sort((a, b) => a.age - b.age);
   return out;
 }
@@ -539,16 +541,18 @@ export function memories(g: Game, r: Resident): StoryLine[] {
   if (cap < 1) return [];
   const ageAt = (day: number) => Math.max(0, Math.floor((day - born) / yd));
   const inLife = (day: number | undefined) => day != null && day >= Math.max(1, born) && day <= now && ageAt(day) <= years;
-  type Cand = StoryLine & { pri: number };
+  type Cand = StoryLine & { pri: number; day: number };
+  // 日の分からない行は、その年の初め。いまの年の行は、いまの年の初めより後ろにしない（年齢の四捨五入で、いまを越えないように）。
+  const yearStart = born + Math.floor((now - born) / yd) * yd;
   const cands: Cand[] = [];
   // 生まれを形作る行（初めて歩いた・大人になった・生まれごとの行・故郷が落ちた夜）は、いつも残す（pri -1）。
   const PRI = { always: -1, family: 0, town: 3 } as const;
-  for (const l of childhood(g, r)) cands.push({ age: l.age, text: l.text, pri: l.cat ? PRI[l.cat] : 1 });
+  for (const l of childhood(g, r)) cands.push({ age: l.age, text: l.text, pri: l.cat ? PRI[l.cat] : 1, day: l.day ?? Math.min(born + l.age * yd, yearStart) });
   const have = new Set(cands.map((c) => c.text));
   const add = (day: number, text: string, pri: number) => {
     if (!inLife(day) || have.has(text)) return;
     have.add(text);
-    cands.push({ age: Math.max(1, ageAt(day)), text, pri });
+    cands.push({ age: Math.max(1, ageAt(day)), text, pri, day });
   };
   // 1 家族の死（childhood が書かなかった物。親の死が直前だと childhood の年の数え方では落ちるので、ここで拾う）。
   for (const o of g.residents) {
@@ -571,7 +575,8 @@ export function memories(g: Game, r: Resident): StoryLine[] {
   // 3 自分の集落：開かれた・段階が上がった・守って倒れた騎士。
   const s = g.settlement(r.sid);
   if (s) {
-    if (s.foundedDay > born) add(s.foundedDay, `${s.name}が開かれた。`, 2);
+    // 世界の一日目からある集落は、その日に開かれたのではない（始まる前の歴史の集落）。
+    if (s.foundedDay > Math.max(1, born)) add(s.foundedDay, `${s.name}が開かれた。`, 2);
     const what = ['', '柵が巡った', '石垣が立ち始めた', '石の壁が輪を巡った'];
     for (const e of s.stages) if (e.i > 0 && e.day > s.foundedDay) add(e.day, `${s.name}に、${what[Math.min(3, e.i)]}。`, 2);
     for (const w of s.swords) {
@@ -587,7 +592,7 @@ export function memories(g: Game, r: Resident): StoryLine[] {
   const byAge = new Map<number, Cand>();
   for (const c of cands.filter((o) => o.pri >= 0).sort((a, b) => a.pri - b.pri)) if (!byAge.has(c.age)) byAge.set(c.age, c);
   const picked = [...byAge.values()].sort((a, b) => a.pri - b.pri || b.age - a.age).slice(0, MEMORY_MAX);
-  return [...always, ...picked].sort((a, b) => a.age - b.age).map(({ age, text }) => ({ age: Math.min(cap, age), text }));
+  return [...always, ...picked].sort((a, b) => a.age - b.age || a.day - b.day).map(({ age, text }) => ({ age: Math.min(cap, age), text }));
 }
 
 // ---- 世界の一日目に生まれを置く ----

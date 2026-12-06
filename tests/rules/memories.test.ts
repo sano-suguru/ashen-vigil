@@ -89,6 +89,31 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
     expect(Birth.memories(g, kid).some((l) => l.text === `${g.home.name}に、柵が巡った。`)).toBe(true);
   });
 
+  test('世界の一日目からある集落は、思い出の中で「開かれた」とは言わない', () => {
+    const g = newGame();
+    const { kid } = family(g);
+    g.home.foundedDay = 1;
+    g.clock.day = 40;
+    expect(Birth.memories(g, kid).some((l) => l.text === `${g.home.name}が開かれた。`)).toBe(false);
+    g.home.foundedDay = 20;
+    expect(Birth.memories(g, kid).some((l) => l.text === `${g.home.name}が開かれた。`)).toBe(true);
+  });
+
+  test('同じ年の行は、起きた順に並ぶ（「昨夜」の行は、その年の最後）', () => {
+    const g = newGame();
+    const { hero, kid } = family(g);
+    kid.birth = 'infected';
+    g.clock.day = 40;
+    const site = g.world.sites[0];
+    g.deeds.push({ kind: 'altar', day: 20, site: site.id, hero: { rid: hero.id, name: hero.name, knight: false } });
+    const m = Birth.memories(g, kid);
+    const deed = m.findIndex((l) => l.text.endsWith('の祭壇を砕いた。'));
+    const bitten = m.findIndex((l) => l.text.startsWith('昨夜、親が屍者に噛まれた'));
+    expect(deed).toBeGreaterThanOrEqual(0);
+    expect(m[deed].age).toBe(m[bitten].age);
+    expect(deed).toBeLessThan(bitten);
+  });
+
   test('続き柄：祖父母・兄弟・子', () => {
     const g = newGame();
     const { hero, kid } = family(g);
