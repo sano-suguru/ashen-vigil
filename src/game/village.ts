@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
-import { BUILD_DEFS, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_ } from './buildings';
+import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_ } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
 import { ringLv, ringR, ringSegs, segAngle, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET } from './ring';
@@ -216,11 +216,12 @@ const BEHIND_CLEAR = 44;
 
 /** 新しい建物の置き場所を探す。聖堂に近い空き地から。 */
 /** among：篝火を、柵の際ではなく家々の間に置く（死霊に人を奪われた集落。§36）。 */
-export function findSpot(g: Game, s: Settlement, type: BuildingType, among = false): { x: number; y: number } | null {
-  const def = BUILD_DEFS[type];
+/** lot：敷地の大きさ（家は型ごとに違う。lotOf）。省くと BUILD_DEFS の大きさ。 */
+export function findSpot(g: Game, s: Settlement, type: BuildingType, among = false, lot?: { w: number; d: number }): { x: number; y: number } | null {
+  const def = lot ?? BUILD_DEFS[type];
   const { x: vx, y: vy } = s;
-  // 家々の間の篝火は、屋根に重なって見えないよう、建物から少し離す。
-  const margin = type === 'brazier' ? (among ? 18 : 6) : 10;
+  // 篝火は、まわりの建物から少し離す（木の壁のすぐ脇で火が燃えないように、屋根に重なって見えないように）。
+  const margin = type === 'brazier' ? 18 : 10;
   // 建物は柵の輪の内側に。畑と墓地は柵の外（集落の土地の内）にも作る。
   const field = type === 'farm' || type === 'graveplot';
   const R = ringR(s), land = field ? FIELD_R : R;
@@ -528,11 +529,22 @@ export function plan(g: Game, s: Settlement, type: BuildingType): Building | nul
     b.ringLv = lv;
     return b;
   }
+  if (type === 'house') {
+    const h = findHouseSpot(g, s);
+    return h && g.addBuilding(s, 'house', h.x, h.y, 0, false, undefined, h.variant);
+  }
   const spot = findSpot(g, s, type);
   if (!spot) return null;
   // 見張り台は梯子（模型の南面）を集落の真ん中へ向ける（§36）。
   const rot = type === 'watchtower' ? Math.atan2(spot.y - s.y, spot.x - s.x) + Math.PI / 2 : 0;
   return g.addBuilding(s, type, spot.x, spot.y, rot, false);
+}
+
+/** 家の型を先に選び、その型の敷地で置き場所を探す。 */
+export function findHouseSpot(g: Game, s: Settlement): { x: number; y: number; variant: number } | null {
+  const variant = g.houseVariant(s);
+  const spot = findSpot(g, s, 'house', false, lotOf('house', variant));
+  return spot && { ...spot, variant };
 }
 
 export function housingCapacity(g: Game, s: Settlement): number {

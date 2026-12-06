@@ -14,7 +14,7 @@ import type { BirthKind } from './types';
 import type { Building, BuildingType, Resident, Undead, Animal, Body, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Cache, Corpse, Remains, Deed, Scorch, PersonRecord, YearMark } from './types';
 import { kanjiNum, type LoreRecord } from '../world/history';
 import type { UndeadKind } from '../art/kinds';
-import { BUILD_DEFS, isWall, bodyRect } from './buildings';
+import { BUILD_DEFS, isWall, bodyRect, lotOf } from './buildings';
 import type { SfxName } from '../audio/audio';
 import { LOOK_COUNTS, type Job } from '../art/kinds';
 import { MALE_NAMES, FEMALE_NAMES } from './lines';
@@ -545,13 +545,20 @@ export class Game {
     return r;
   }
 
-  addBuilding(s: Settlement, type: BuildingType, x: number, y: number, rot: number, done: boolean, ring?: number): Building {
+  /** 集落の性格に合う家の型をくじで選ぶ（置き場所を探す前に決め、その型の敷地で探す）。 */
+  houseVariant(s: Settlement): number {
+    return this.rng.pick(KIND_HOUSES[s.kind] ?? [0, 1, 2, 3]);
+  }
+
+  /** variant を省くと、家は houseVariant で選ぶ。 */
+  addBuilding(s: Settlement, type: BuildingType, x: number, y: number, rot: number, done: boolean, ring?: number, variant?: number): Building {
     const def = BUILD_DEFS[type];
-    const variant = type === 'house' ? this.rng.pick(KIND_HOUSES[s.kind] ?? [0, 1, 2, 3]) : 0;
+    const v = variant ?? (type === 'house' ? this.houseVariant(s) : 0);
+    const { w, d } = lotOf(type, v);
     const b: Building = {
-      id: this.id(), sid: s.id, type, x, y, rot, w: def.w, d: def.d, variant,
+      id: this.id(), sid: s.id, type, x, y, rot, w, d, variant: v,
       hp: def.maxHp, maxHp: def.maxHp, progress: done ? 1 : 0, supplied: done, broken: false,
-      ring, occupants: [], doorX: x, doorY: y + def.d / 2 + 6,
+      ring, occupants: [], doorX: x, doorY: y + d / 2 + 6,
     };
     if (type === 'farm') b.growth = 0;
     if (isWall(type)) {

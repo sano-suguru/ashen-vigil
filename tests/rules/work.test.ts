@@ -8,7 +8,7 @@ import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
 import * as Miasma from '../../src/game/miasma';
 import * as Ex from '../../src/game/expedition';
-import { findSpot } from '../../src/game/village';
+import { findSpot, findHouseSpot } from '../../src/game/village';
 import { noRaids, run, toDay, breakAltar } from '../helpers/game';
 
 function adult(job: Parameters<Game['makeResident']>[3] = 'farmer', birth: 'farmer' | 'knight' = 'farmer'): Game {
@@ -82,8 +82,8 @@ describe('主人公の仕事（§26 E）', () => {
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
     s.stock.wood += 100; s.stock.stone += 100;
-    const spot = findSpot(g, s, 'house')!;
-    const b = g.addBuilding(s, 'house', spot.x, spot.y, 0, false);
+    const spot = findHouseSpot(g, s)!;
+    const b = g.addBuilding(s, 'house', spot.x, spot.y, 0, false, undefined, spot.variant);
     expect(Work.startBuild(g, b)).toBeNull();
     finish(g);
     expect(b.progress).toBeGreaterThan(0);

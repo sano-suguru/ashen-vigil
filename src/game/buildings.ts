@@ -9,11 +9,9 @@ const MODEL_DATA = MODEL_DATA_;
 export interface BuildDef {
   name: string;
   model: ModelName;
-  /** 敷地（建てる時の間隔）の幅・奥行き（ワールドの単位）。模型から作った表（footprint-data.ts）の大きさで決める。 */
+  /** 敷地（建てる時の間隔）の幅・奥行き（ワールドの単位）。模型から作った表（footprint-data.ts）の大きさで決める。家は型ごとに違う（lotOf）。 */
   w: number;
   d: number;
-  /** 敷地を模型の大きさと違えて取る時の、幅・奥行き（模型のマス）。 */
-  lot?: readonly [number, number];
   maxHp: number;
   cost: Partial<Stock>;
   /** 大工が建てるのにかかる秒。 */
@@ -37,8 +35,8 @@ const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
   palisade_gate: { name: '門', model: 'palisade_gate', maxHp: 280, cost: { wood: 10 }, work: 25, desc: '昼は開いていて誰でも通れる。日暮れに閉ざし、夜は見張りが少しだけ開けて人を通す。閉じた門は、アンデッドは壊さないと通れない。' },
   stonewall: { name: '石壁', model: 'stonewall', maxHp: 520, cost: { stone: 10 }, work: 30, choosable: true, desc: '柵を石で築き直す。倉庫と、柵の輪が閉じていることが要る。' },
   stonewall_gate: { name: '石の門', model: 'stonewall_gate', maxHp: 760, cost: { stone: 14, wood: 6 }, work: 40, desc: '石で築いた門。' },
-  watchtower: { name: '見張り台', model: 'watchtower', lot: [14, 14], maxHp: 240, cost: { wood: 14 }, work: 35, choosable: true, desc: '高い所に灯りをともす。近くの見張りが遠くまで見張れる。' },
-  brazier: { name: '篝火', model: 'brazier', lot: [6, 6], maxHp: 80, cost: { wood: 2, stone: 2 }, work: 8, choosable: true, desc: '夜に燃える灯り。死霊は灯りの近くで弱る。' },
+  watchtower: { name: '見張り台', model: 'watchtower', maxHp: 240, cost: { wood: 14 }, work: 35, choosable: true, desc: '高い所に灯りをともす。近くの見張りが遠くまで見張れる。' },
+  brazier: { name: '篝火', model: 'brazier', maxHp: 80, cost: { wood: 2, stone: 2 }, work: 8, choosable: true, desc: '夜に燃える灯り。死霊は灯りの近くで弱る。' },
   noticeboard: { name: '掲示板', model: 'noticeboard', maxHp: 9999, cost: {}, work: 5, desc: '次に建てる物の優先をここで決める。' },
   smithy: { name: '鍛冶場', model: 'smithy', maxHp: 300, cost: { wood: 15, stone: 20 }, work: 60, choosable: true, desc: '鍛冶屋が鉄から武具を打つ。三段まで増築でき、段が上がるほど良い武具が打てる。' },
   graveplot: { name: '墓地', model: 'graveplot', maxHp: 9999, cost: { stone: 15 }, work: 30, walkable: true, choosable: true, desc: '死者を葬る区画（6 人まで）。弔われない死者は翌晩起き上がる。司祭が埋葬し、区画が埋まれば木材で火葬する。' },
@@ -48,9 +46,19 @@ const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
 // 敷地の大きさは、模型の大きさ（模型のマス）をワールドの単位へ写して決める。手で書かない（模型とずれないように）。
 export const BUILD_DEFS = Object.fromEntries(Object.entries(DEFS).map(([t, def]) => {
   // 表にまだない模型（新しく足した建物）は 0 にしておく。表を作り直す道具がこのファイルを読めるように（表の確かめが落ちて知らせる）。
-  const [w, d] = def.lot ?? MODEL_DATA[def.model]?.size ?? [0, 0];
+  const [w, d] = MODEL_DATA[def.model]?.size ?? [0, 0];
   return [t, { ...def, w: Math.round(w * BUILDING_SCALE), d: Math.round(d * BUILDING_SCALE) }];
 })) as Record<BuildingType, BuildDef>;
+
+/**
+ * 型 variant の建物の敷地（ワールドの単位）。家は型ごとに模型の大きさが違うので、その型の模型に合わせる
+ * （一つ目の型の大きさで取ると、大きい型が隣に寄りすぎ、戸口が体にめり込む）。ほかは BUILD_DEFS の w・d。
+ */
+export function lotOf(type: BuildingType, variant = 0): { w: number; d: number } {
+  const def = BUILD_DEFS[type];
+  const row = def.model === 'house' ? MODEL_DATA.house?.body?.[variant] : undefined;
+  return row ? { w: Math.round(row[0] * BUILDING_SCALE), d: Math.round(row[1] * BUILDING_SCALE) } : { w: def.w, d: def.d };
+}
 
 /**
  * 建物の体（当たり）は、模型の高さ BODY_MIN_Z 段より上にある物の外枠で、壁と軒（屋根の張り出し）と煙突を含み、
