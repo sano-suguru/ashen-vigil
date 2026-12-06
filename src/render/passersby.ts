@@ -46,15 +46,13 @@ export function passersby(s: Settlement, bs: Building[], people: number, time: n
   const houses = bs.filter((b) => b.type === 'house' && b.progress >= 1 && !b.broken);
   if (!houses.length || people <= 0) return [];
   const dests: { b: Building; w: number }[] = [];
-  let total = 0;
   for (const b of bs) {
     const f = DEST[b.type];
     if (!f || b.progress < 1 || b.broken) continue;
     const w = f(season);
-    total += w;
-    dests.push({ b, w });
+    if (w > 0) dests.push({ b, w });
   }
-  if (!total) return [];
+  if (!dests.length) return [];
   const pop = Math.min(people, houses.length * 3);
   const n = Math.min(MAX, Math.round(pop * SHARE));
   // 夜は外にいる人が減る（同じ人影が、夜の間は家にいる）。暗さに沿ってなだらかに減らし、一度に消えないようにする。
@@ -66,9 +64,11 @@ export function passersby(s: Settlement, bs: Building[], people: number, time: n
     if (h1 > out_) continue;
     // 家に入る境目の人影は、消える前に薄れる。
     const fade = Math.min(1, (out_ - h1) / 0.05);
-    const home = houses[Math.floor(hash(seed + 2) * houses.length)];
-    let pick = hash(seed + 3) * total, dest = dests[dests.length - 1].b;
-    for (const d of dests) { pick -= d.w; if (pick <= 0) { dest = d.b; break; } }
+    // 家と行き先は、建物ごとの札で選ぶ（いちばん小さい札の物）。建物が増え減りしても、ほかの人影の家と行き先は変わらない。
+    let home = houses[0], hb = Infinity;
+    for (const b of houses) { const v = hash(seed * 31 + b.id * 7 + 2); if (v < hb) { hb = v; home = b; } }
+    let dest = dests[0].b, db = Infinity;
+    for (const d of dests) { const v = -Math.log(hash(seed * 37 + d.b.id * 11 + 3) + 1e-9) / d.w; if (v < db) { db = v; dest = d.b; } }
     if (dest === home) continue;
     const ax = home.doorX, ay = home.doorY, bx = dest.doorX, by = dest.doorY;
     const len = Math.hypot(bx - ax, by - ay);

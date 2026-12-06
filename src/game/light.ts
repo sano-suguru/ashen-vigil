@@ -1,5 +1,6 @@
 // 夜の灯り。描画（闇の穴）と、死霊が弱る判定の両方で使う。
 import type { Game } from './game';
+import type { Building } from './types';
 import { isStanding } from './buildings';
 import { lightRadius } from './body';
 import { altarUp } from './miasma';
@@ -62,12 +63,15 @@ export interface LightCache {
   /** 人の住む家（住民の家の番号）と、数えたコマ。 */
   livedFrame: number;
   lived: Set<number>;
-  /** これまでの早送りの景色を描いている間（main が描く間だけ立てる）。家の灯りを、いまの住民ではなく、その年に建っていた家に灯す。 */
-  scenery: boolean;
+  /**
+   * これまでの早送りの景色を描いている間の、描いている年の日と景色の真ん中（main が描く間だけ置く）。
+   * 灯りは主人公ではなく景色の真ん中の近くから拾い、家の灯りは、いまの住民ではなく、その年に建っていた家に灯す（その年に落ちていた集落には灯さない）。
+   */
+  scenery: { day: number; x: number; y: number } | null;
 }
 
 export function makeLightCache(): LightCache {
-  return { frame: 0, ruleFrame: 0, view: { frame: -1, out: [] }, rule: { frame: -1, out: [] }, livedFrame: -1, lived: new Set(), scenery: false };
+  return { frame: 0, ruleFrame: 0, view: { frame: -1, out: [] }, rule: { frame: -1, out: [] }, livedFrame: -1, lived: new Set(), scenery: null };
 }
 /** 描画で拾う灯りの範囲（主人公からの横・縦）と、決まり（死霊の弱まり）で拾う範囲（一人ずつ動かす集落の端まで届く広さ）。 */
 const VIEW_REACH = { x: 1300, y: 1000 }, RULE_REACH = { x: 1700, y: 1700 };
@@ -89,6 +93,12 @@ function livedIn(g: Game): Set<number> {
   return lived;
 }
 
+/** 集落が日 day までに落ちていたか（これまでの早送りの家の灯り）。 */
+function fellBy(g: Game, b: Building, day: number): boolean {
+  const s = g.settlement(b.sid);
+  return !!s?.fallen && (s.fallenDay ?? -Infinity) <= day;
+}
+
 /** 灯りの一覧。rule は決まり（死霊の弱まり）のための広い範囲。 */
 export function lightSources(g: Game, rule = false): LightSource[] {
   const L = g.lights;
@@ -97,12 +107,13 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   if (c.frame === f) return c.out;
   c.frame = f;
   const reach = rule ? RULE_REACH : VIEW_REACH;
-  const scenery = !rule && L.scenery;
+  const scenery = rule ? null : L.scenery;
   const out: LightSource[] = [];
   const k = g.body;
   if (!k.dead) out.push({ x: k.x, y: k.y, z: 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch', person: true, hero: true });
-  // 主人公の近く（画面と、その少し外）だけ。
-  const near = (x: number, y: number) => Math.abs(x - k.x) < reach.x && Math.abs(y - k.y) < reach.y;
+  // 主人公の近く（画面と、その少し外）だけ。これまでの早送りでは景色の真ん中の近く。
+  const cx = scenery ? scenery.x : k.x, cy = scenery ? scenery.y : k.y;
+  const near = (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;
   const dark = darkness(g.cal, g.clock) > 0; // 篝火が燃えている頃か（建物ごとに読み込んだ関数を呼ばない）
   for (const b of g.buildings) {
     if (!isStanding(b) || !near(b.x, b.y)) continue;
@@ -139,7 +150,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
     }
     // 家の灯り：中に人がいる家。数字で進めている集落（早送りの間も）は、人の住む家に灯す（§33 の 32）。
     // これまでの早送りでは、その年に建っていた家すべてに灯す（いまの住民はその年の家とは限らない）。
-    else if (scenery ? b.type === 'house' : (b.type === 'house' || b.type === 'storehouse') && (b.occupants.length > 0 || (b.type === 'house' && !g.detailed.has(b.sid) && livedIn(g).has(b.id)))) {
+    else if (scenery ? b.type === 'house' && !fellBy(g, b, scenery.day) : (b.type === 'house' || b.type === 'storehouse') && (b.occupants.length > 0 || (b.type === 'house' && !g.detailed.has(b.sid) && livedIn(g).has(b.id)))) {
       // 早送りの間は引いた眺めなので、灯りを大きく強く（人影のない景色で、人の住む家が分かるように）。
       const far = !!g.flowing?.between || scenery;
       out.push({ x: b.doorX, y: b.doorY - 8, z: 12, r: far ? 90 : 62, flicker: 0.3, warm: 0.9, power: far ? 0.75 : 0.35 });

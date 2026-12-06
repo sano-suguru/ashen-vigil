@@ -516,7 +516,9 @@ function musicState(): MusicState {
   };
 }
 
-/** これまでの早送りの一コマ：集落を引きで映し、景色の季節の昼として描き（世界の時は進めない）、思い出の行を進める。 */
+/**
+ * これまでの早送りの一コマ：集落を引きで映し、その年の建物を景色の季節と時刻（昼と夜が巡る）で描き（世界の時は進めない）、思い出の行を進める。
+ */
 function memoryFrame(dt: number): void {
   const mem = memory!;
   const cam = renderer.cam;
@@ -540,7 +542,7 @@ function memoryFrame(dt: number): void {
     game.clock = { ...clock, day, t };
     game.weather = 'clear';
     game.lightning = 0;
-    game.lights.scenery = true;
+    game.lights.scenery = { day: past, x: cam.x, y: cam.y };
     renderer.scenery = true;
     renderer.sceneryDay = past;
     renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
@@ -548,7 +550,7 @@ function memoryFrame(dt: number): void {
     game.clock = clock;
     game.weather = weather;
     game.lightning = lightning;
-    game.lights.scenery = false;
+    game.lights.scenery = null;
     game.swapBuildings(buildings);
     game.settlements.forEach((s, i) => { s.swords = swords[i]; });
   }

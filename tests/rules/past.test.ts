@@ -117,6 +117,31 @@ describe('昔の集落の姿（これまでの早送り）', () => {
     g.removeBuilding(st);
   });
 
+  test('取り払われた建物は、取り払われる前の年に描く。落ちた後の年の集落は壊れたまま。いまの増築の足場は昔に出さない', () => {
+    const g = newGame();
+    g.clock.day = 3 * YEAR;
+    const wall = g.bOf(g.home).find((b) => b.type === 'farm')!; // 片づけた畑
+    const house = g.bOf(g.home).find((b) => b.type === 'house')!;
+    g.clock.day = 2 * YEAR;
+    g.removeBuilding(wall);
+    g.clock.day = 3 * YEAR;
+    expect(g.gone.some((b) => b.id === wall.id && b.goneDay === 2 * YEAR)).toBe(true);
+    house.upgrade = { to: 2, progress: 0.2, supplied: true };
+    const plan = Past.pastPlan(g);
+    const ids = (day: number) => new Set(Past.buildingsAt(g, plan, day).map((o) => o.id));
+    expect(ids(2 * YEAR - 1).has(wall.id)).toBe(true);
+    expect(ids(2 * YEAR).has(wall.id)).toBe(false);
+    expect(Past.buildingsAt(g, plan, YEAR).find((o) => o.id === house.id)!.upgrade).toBeUndefined();
+    house.upgrade = undefined;
+    // 落ちた集落：落ちる前は壊れのない姿、落ちた後は壊れたまま。
+    const other = g.settlements.find((s) => s !== g.home)!;
+    const ob = g.bOf(other).find((b) => b.type === 'house')!;
+    other.fallen = true; other.fallenDay = 2 * YEAR; ob.broken = true;
+    const plan2 = Past.pastPlan(g);
+    expect(Past.buildingsAt(g, plan2, YEAR).find((o) => o.id === ob.id)!.broken).toBe(false);
+    expect(Past.buildingsAt(g, plan2, 2 * YEAR + 1).find((o) => o.id === ob.id)!.broken).toBe(true);
+  });
+
   test('描く間だけ建物の一覧を差し替え、戻せる', () => {
     const g = newGame();
     const all = g.buildings;
@@ -159,8 +184,8 @@ describe('これまでの早送りの家の灯り', () => {
     const houses = g.buildings.filter((b) => b.type === 'house' && b.progress >= 1 && !b.broken);
     const near = houses.filter((b) => Math.abs(b.x - g.body.x) < 1300 && Math.abs(b.y - g.body.y) < 1000);
     const count = () => { nextLightFrame(g); return lightSources(g).filter((l) => near.some((b) => l.x === b.doorX && l.y === b.doorY - 8)).length; };
-    g.lights.scenery = true;
-    try { expect(count()).toBe(near.length); } finally { g.lights.scenery = false; }
+    g.lights.scenery = { day: g.clock.day - 1, x: g.body.x, y: g.body.y };
+    try { expect(count()).toBe(near.length); } finally { g.lights.scenery = null; }
     expect(near.length).toBeGreaterThan(0);
   });
 });
@@ -179,5 +204,15 @@ describe('早送りの景色の人影', () => {
     expect(count(3, 0)).toBeGreaterThan(count(1, 0));
     expect(count(12, 0.9)).toBeLessThan(count(12, 0));
     expect(passersby(s, bs.filter((b) => b.type !== 'house'), 12, 3, 0, 1)).toEqual([]);
+    // 遠くに建物が一つ増えても、ほとんどの人影は同じ所を歩き続ける（一斉に飛ばない）。
+    const extra = { ...bs.find((b) => b.type === 'house')!, id: 99999, x: s.x + 2000, doorX: s.x + 2000 };
+    let all = 0, same = 0;
+    for (let t = 0; t < 30; t += 0.5) {
+      const a = passersby(s, bs, 12, t, 0, 1), b = passersby(s, [...bs, extra], 12, t, 0, 1);
+      all += a.length;
+      same += a.filter((p) => b.some((q) => q.look === p.look && Math.abs(q.x - p.x) < 0.01 && Math.abs(q.y - p.y) < 0.01)).length;
+    }
+    expect(all).toBeGreaterThan(0);
+    expect(same).toBeGreaterThanOrEqual(all * 0.6);
   });
 });

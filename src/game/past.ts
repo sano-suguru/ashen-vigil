@@ -65,7 +65,7 @@ function pastDay(rank: number): number {
 export function pastPlan(g: Game): Map<number, number> {
   const plan = new Map<number, number>();
   for (const s of g.settlements) {
-    const bs = g.bOf(s);
+    const bs = [...g.bOf(s), ...g.gone.filter((b) => b.sid === s.id)];
     const ranks = pastRanks(s, bs.filter((b) => b.builtDay == null));
     for (const b of bs) {
       // 一日目からある聖堂は、どの昔にもある（集落は聖堂のまわりにできた）。
@@ -79,22 +79,36 @@ export function pastPlan(g: Game): Map<number, number> {
 
 /**
  * 日 day の景色に描く建物の一覧（今の建物の中から、その日にもう建っていた物）。
- * 墓地と灰の碑は、その日までに葬られた人の数で描く。いつ壊れ・傷んだかは覚えていないので、昔の景色では壊れも傷みもない姿で描く
- * （いまの年になった時に、いまの姿に戻る）。どれも写しを返し、元の建物は変えない。
+ * 取り払われた物（Game.gone）は、取り払われる前の年に描く。墓地と灰の碑は、その日までに葬られた人の数で描く。
+ * いつ壊れ・傷んだかは覚えていないので、昔の景色では壊れも傷みもない姿で描く（いまの年になった時に、いまの姿に戻る）。
+ * ただし落ちた後の年の集落は、壊れた姿のまま。どれも写しを返し、元の建物は変えない。
  */
 export function buildingsAt(g: Game, plan: Map<number, number>, day: number): Building[] {
   // いまの年（早送りの終わり）は、いまの景色そのまま（建てている途中の物も）。
   if (day >= g.clock.day) return g.buildings;
   // 騎士（-1）や名の分からない骨（-2）は葬った日が分からないので、昔の景色には出さない（いまの年に現れる）。
   const by = (ids: number[]) => ids.filter((id) => id >= 0 && (g.resident(id)?.deathDay ?? -Infinity) <= day);
+  const fellBy = (b: Building) => {
+    const st = g.settlement(b.sid);
+    return !!st?.fallen && (st.fallenDay ?? -Infinity) <= day;
+  };
   const out: Building[] = [];
   for (const b of g.buildings) {
     if ((plan.get(b.id) ?? -Infinity) > day) continue;
     const graves = b.graves?.length ? by(b.graves) : b.graves;
     const names = b.names?.length ? by(b.names) : b.names;
-    const worn = b.broken || b.hp < b.maxHp || !!b.emptyDays || b.clawedDay != null;
-    if (graves?.length === b.graves?.length && names?.length === b.names?.length && !worn) { out.push(b); continue; }
-    out.push({ ...b, graves, names, broken: false, hp: b.maxHp, emptyDays: 0, clawedDay: undefined });
+    // 落ちた後の年の集落は、いまの壊れた姿のまま（灯りも灯らない）。
+    const worn = !fellBy(b) && (b.broken || b.hp < b.maxHp || !!b.emptyDays || b.clawedDay != null);
+    if (graves?.length === b.graves?.length && names?.length === b.names?.length && !worn && !b.upgrade) { out.push(b); continue; }
+    out.push(worn
+      ? { ...b, graves, names, upgrade: undefined, broken: false, hp: b.maxHp, emptyDays: 0, clawedDay: undefined }
+      : { ...b, graves, names, upgrade: undefined });
+  }
+  // 取り払われた物は、取り払われる前の年に描く。
+  for (const b of g.gone) {
+    if ((plan.get(b.id) ?? -Infinity) > day || b.goneDay! <= day) continue;
+    const graves = b.graves && by(b.graves), names = b.names && by(b.names);
+    out.push(fellBy(b) ? { ...b, graves, names, upgrade: undefined } : { ...b, graves, names, upgrade: undefined, broken: false, hp: b.maxHp, emptyDays: 0, clawedDay: undefined });
   }
   return out;
 }
