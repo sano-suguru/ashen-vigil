@@ -192,7 +192,7 @@ function finishBuild(g: Game, b: Building | undefined): void {
     if (s.stock.wood < c) return;
     s.stock.wood -= c;
     b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * WORK_TIME.build * m * 1.5);
-    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); kindle(g, b); }
+    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(g, b); kindle(g, b); }
   }
   practice(g, r, 'build', 50);
   g.play('build', b.x, b.y, 0.5);

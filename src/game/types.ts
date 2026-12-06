@@ -56,10 +56,14 @@ export interface Building {
   tier?: number;
   /** 増築中（鍛冶場）。to は増築後の段階。 */
   upgrade?: { to: number; progress: number; supplied: boolean };
+  /** 段が上がった日（鍛冶場。これまでの早送りで、その年の段で描く。past.ts）。 */
+  tierDays?: number[];
   doorX: number;
   doorY: number;
   /** 破られて建て直した壁（継ぎはぎが残る。§32）。 */
   patched?: boolean;
+  /** 初めて継ぎはぎが残った日（これまでの早送りで、その年より前は継ぎはぎなしで描く。past.ts）。 */
+  patchedDay?: number;
   /** 墓地に眠る人（住民 ID）。設計書 §19。 */
   graves?: number[];
   /** 灰の碑に名を刻まれた人（住民 ID）。 */
@@ -797,6 +801,9 @@ export interface Settlement {
   swords: { rid: number; name: string; day: number; where: string }[];
   /** 鐘を鳴らして越えた夜の数（鐘楼に祈りの帯を結ぶ。§32）。 */
   bellNights: number;
+  /** 聖堂の灯が一つ増えた日と、祈りの帯が一段増えた日（これまでの早送りで、その年までの分だけ描く。keepsakes.ts）。 */
+  lampDays?: number[];
+  ribbonDays?: number[];
   /** 夕暮れに鐘が鳴った日（朝や昼に鳴らした鐘は、鐘で越えた夜に数えない）。 */
   duskBellDay?: number;
   /** 次に開拓者・移り住む人を出せる日。 */

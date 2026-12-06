@@ -18,6 +18,19 @@ function buildSmithy(g: Game, s: Settlement, tier = 1): void {
 
 const rich = (s: Settlement) => { s.stock.wood += 200; s.stock.stone += 120; s.stock.iron += 80; s.stock.food += 60; };
 
+describe('鍛冶場の増築', () => {
+  test('増築が済むと段が上がり、上がった日を覚える（これまでの早送りで、その年の段で描く）', () => {
+    const g = newGame();
+    buildSmithy(g, g.home);
+    const sm = g.bOf(g.home).find((b) => b.type === 'smithy')!;
+    sm.upgrade = { to: 2, progress: 1, supplied: true };
+    g.clock.day = 30;
+    Residents.tierUp(g, sm);
+    expect([sm.tier, sm.tierDays, sm.upgrade]).toEqual([2, [30], undefined]);
+    g.removeBuilding(sm);
+  });
+});
+
 describe('鍛冶場を建てる', () => {
   test('優先に選ぶと鍛冶場が建ち、鍛冶屋が決まる', () => {
     const g = newGame();
