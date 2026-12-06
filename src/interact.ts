@@ -573,10 +573,11 @@ function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void 
     // 頼む：ほかの集落へ移り住んでくれ（主人公が連れていく）。
     const known = g.settlements.filter((o) => !o.fallen && o.id !== s.id && o.seen && !o.seen.fallen);
     const full = followers(g).length >= followMax(g);
+    const sworn = r.job === 'knight';
     opts.push({
       label: 'ほかの集落へ移り住んでくれ',
-      disabled: !known.length || full,
-      note: !known.length ? '（ほかの集落をまだ知らない）' : full ? `（連れていけるのは${followMax(g)}人まで）` : `（${Hero.heroCall(g)}が連れていく）`,
+      disabled: sworn || !known.length || full,
+      note: sworn ? '（騎士は誓った集落を離れない）' : !known.length ? '（ほかの集落をまだ知らない）' : full ? `（連れていけるのは${followMax(g)}人まで）` : `（${Hero.heroCall(g)}が連れていく）`,
       action: () => askMove(g, ui, r, known),
     });
   }

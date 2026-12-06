@@ -66,6 +66,17 @@ describe('案内', () => {
     expect(asked.trip?.to).toBe(vs.id);
   });
 
+  test('騎士には移り住みを頼めない（誓った集落を離れない。§29）', () => {
+    const g = newGame();
+    const vs = fencedOf(g);
+    const kr = g.residents.find((r) => r.alive && r.job === 'knight' && r.sid !== vs.id)!;
+    const sid = kr.sid;
+    const msg = Travel.askToMove(g, kr, vs);
+    expect(msg).toContain('離れない');
+    expect(kr.trip).toBeFalsy();
+    expect(kr.sid).toBe(sid);
+  });
+
   test('流れ者に「ついて来い」と言える', () => {
     const g = newGame();
     toDay(g);
