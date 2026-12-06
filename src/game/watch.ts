@@ -3,16 +3,18 @@
 // 数字で進める集落の夜襲（life.ts）は変えない。割り当て・警鐘は保存しない（読み込み直したら、その場で選び直す）。
 import type { Game } from './game';
 import type { Building, Resident, Settlement } from './types';
-import { dist } from '../core/math';
+import { dist as dist_ } from '../core/math';
 import { Rng } from '../core/rng';
-import { BUILD_DEFS, isStanding, isWall, isGate } from './buildings';
-import { ringLv, ringR, onRing } from './ring';
+import { BUILD_DEFS, isStanding as isStanding_, isWall, isGate } from './buildings';
+import { ringLv, ringR, onRing as onRing_ } from './ring';
 import { chapelOf } from './settlement';
-import { standCell, cellCenter, residentPassable, wallBetween } from '../world/nav';
+import { standCell as standCell_, cellCenter as cellCenter_, residentPassable as residentPassable_, wallBetween as wallBetween_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT } from './constants';
 
 // 屍車・墓虫が毎コマ柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
 const isGate_ = isGate;
+// 主人公の F の札（登れる所を探す）が毎コマ呼ぶ物も、手元に写す（CLAUDE.md）。
+const dist = dist_, isStanding = isStanding_, onRing = onRing_, standCell = standCell_, cellCenter = cellCenter_, residentPassable = residentPassable_, wallBetween = wallBetween_;
 
 /** 持ち場の数（見張りを含む）。輪の段ごと。 */
 export const POSTS = [2, 3, 4];

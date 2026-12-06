@@ -78,7 +78,7 @@ export function findTarget(g: Game): Target | null {
   const t = findTargetInner(g);
   // 持ち場に立つ見張り・夜番は、登り口のそばにいても登るのが先（話すより、一緒に上がって守る）。
   const first = !!t && (t.kind === 'corpse' || t.kind === 'remains' || t.kind === 'drop' || t.kind === 'pile' || t.kind === 'cache' || t.kind === 'carcass' || t.kind === 'herb'
-    || (t.kind === 'resident' && !Watch.onWatch(g, t.r)) || t.kind === 'npc' || t.kind === 'gate');
+    || (t.kind === 'resident' && !(t.r.job === 'watchman' || (g.night && Watch.onWatch(g, t.r)))) || t.kind === 'npc' || t.kind === 'gate'); // onWatch は夜にだけ呼ぶ（夜番を選んでしまう）
   if (k.corpse == null && !first) {
     const c = Watch.heroClimbAt(g, k.x, k.y);
     if (c) return { kind: 'perch', up: true, x: c.perch.foot.x, y: c.perch.foot.y };

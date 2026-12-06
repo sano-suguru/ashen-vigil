@@ -1221,7 +1221,7 @@ export class Renderer {
   private drawArrow(f: Fx): void {
     const ctx = this.ctx, cam = this.cam, z = cam.zoom;
     const fly = f.fly ?? f.life * 0.8;
-    const fl = Math.min(1, f.t / fly);
+    const fl = fly < 0.001 ? 1 : Math.min(1, f.t / fly); // 着いた所に刺さった矢として置いた物は、初めから着いている
     const stuck = f.life - fly > 1;
     const fade = stuck ? Math.min(1, (f.life - f.t) / 1.5) : f.t < fly ? 1 : Math.max(0, (f.life - f.t) / Math.max(0.01, f.life - fly));
     if (fade <= 0) return;
@@ -3264,7 +3264,7 @@ function whiteOf(src: HTMLCanvasElement): HTMLCanvasElement {
 /** 地面に刺さって残っている矢か（着いた後の、外れた矢）。 */
 function arrowStuck(f: Fx): boolean {
   const fly = f.fly ?? f.life * 0.8;
-  return f.life - fly > 1 && f.t >= fly;
+  return f.life - fly > 1 && (f.t >= fly || fly < 0.001);
 }
 
 /** 画素の升目（大きさ px）に揃えた線（滑らかにしない。矢など、ドットの細い物）。 */
