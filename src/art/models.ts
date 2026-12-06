@@ -1676,8 +1676,8 @@ function smithy(variant = 0): VoxelModel {
   }
   // 太い石の煙突（家の煙突の倍ほど太く、屋根の棟より高い）
   chimney(m, 23, 3, 27, 5, fz + 7, 27, S + 5);
-  // 煙突の頭に煤けた笠（一回り太い）。後ろに石の壁があっても、頭の形で煙突と分かる。
-  for (let z = 25; z <= 26; z++) for (let y = 2; y <= 6; y++) for (let x = 22; x <= 28; x++) if (z === 26 || x === 22 || x === 28 || y === 2 || y === 6) m.put(x, y, z, pick(C.char, x, y, z));
+  // 煙突の頭に煤けた笠（一回り太い。煙突の笠石 z 28 と同じ高さ）。後ろに石の壁があっても、頭の形で煙突と分かる。
+  for (let z = 27; z <= 28; z++) for (let y = 2; y <= 6; y++) for (let x = 22; x <= 28; x++) if (z === 28 || x === 22 || x === 28 || y === 2 || y === 6) m.put(x, y, z, pick(C.char, x, y, z));
   m.light(fcx + 0.5, fcy + 0.5, fz + 2, 70);
   // ふいご（炉の東脇）
   m.box(30, 4, 1, 30, 9, 3, C.timber[0]);
@@ -1715,7 +1715,7 @@ function smithy(variant = 0): VoxelModel {
   barrel(m, 16, 7, 0, 4, 1.6);
   // 看板：小屋の正面の入口の上、軒先から、明るい板に黒い金床の形を描いた札を吊るす（遠目に形が読める大きさ）。
   // 炉の前に吊るすと炉の火を隠し、軒の下に吊るすと陰に沈んで形が読めないので、軒の外の日の当たる所に出す。
-  const sx0 = 10, sy = 25, sz1 = eave - 1;
+  const sx0 = 10, sy = 24, sz1 = eave - 1;
   m.put(sx0 + 1, sy, sz1, C.ironDark);
   m.put(sx0 + 7, sy, sz1, C.ironDark);
   // 札は幅 9・高さ 7。金床（左に角、細い腰、広い台）の形のまわりに、明るい板の余白を残す。

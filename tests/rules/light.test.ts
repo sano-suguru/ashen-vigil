@@ -100,5 +100,11 @@ describe('鍛冶場の炉の灯り', () => {
     for (const r of adults) if (r.job === 'blacksmith') r.job = 'gatherer';
     g.home.forge = { slot: 'sword', level: 1, t: 0, total: 180 };
     expect(forgeLit()).toBe(true);
+    // 鍛冶屋がいなくても、主人公が自分で打っている間は灯る。
+    g.home.forge = null;
+    g.body.channel = { kind: 'forge', id: g.home.id, t: 0, total: 60 };
+    expect(forgeLit()).toBe(true);
+    g.body.channel = null;
+    expect(forgeLit()).toBe(false);
   });
 });

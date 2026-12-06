@@ -191,6 +191,11 @@ export function smithyTier(g: Game, s: Settlement): number {
   return b && isStanding(b) ? b.tier ?? 1 : 0;
 }
 
+/** 鍛冶場の炉を使っているか：頼まれた武具を打っている間と、主人公が自分で打っている間。 */
+export function forging(g: Game, s: Settlement): boolean {
+  return !!s.forge || (g.body.channel?.kind === 'forge' && g.body.channel.id === s.id);
+}
+
 export function hasBlacksmith(g: Game, s: Settlement): boolean {
   return g.rOf(s).some((r) => r.job === 'blacksmith' && r.age >= 15);
 }
