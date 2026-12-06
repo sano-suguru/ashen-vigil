@@ -453,7 +453,7 @@ describe('警鐘（§36）', () => {
     const b = fenceOf(g, s);
     jumpToDusk(g);
     run(g, 1);
-    const ringer = () => g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15)!;
+    const ringer = () => Watch.ringerOf(g, s)!;
     expect(ringer()).toBeTruthy();
     const said: string[] = [];
     for (let i = 0; i < 6; i++) {
@@ -461,8 +461,8 @@ describe('警鐘（§36）', () => {
       Watch.raise(g, s, b.x, b.y, b);
       said.push(ringer().sayText ?? "");
     }
-    // 方角（北・南東など）か、近くの目印（〇〇のそば）で、「柵」か「門」を言う。
-    for (const t of said) expect(t).toMatch(/((北|南|東|西)|のそば)の(柵|門|石壁|石の門)/);
+    // 方角（北・南東など）か、近くの目印（〇〇のそば・〇〇の方）で、「柵」か「門」を言う。
+    for (const t of said) expect(t).toMatch(/((北|南|東|西)|のそば|の方)の(柵|門|石壁|石の門)/);
     // 言い方はくじ袋で選ぶので、同じ叫びばかりにはならない。
     expect(new Set(said).size).toBeGreaterThanOrEqual(4);
     // 家なら、その家に住む人の名。
@@ -486,12 +486,20 @@ describe('警鐘（§36）', () => {
     // 破れ目のすぐ内側に井戸を置く（目印）。ほかの目印はそれより遠い。
     const p = side(s, b, -40);
     g.addBuilding(s, 'well', p.x, p.y, 0, true);
-    const ringer = () => g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15)!;
+    const ringer = () => Watch.ringerOf(g, s)!;
     for (let i = 0; i < 3; i++) {
       g.watchAlarm.delete(s.id);
       Watch.raise(g, s, b.x, b.y, b);
       expect(ringer().sayText).toMatch(/井戸のそばの(柵|石壁)/);
     }
+    // 目印がやや遠ければ「〇〇の方」と言う。
+    const well = g.bOf(s).find((o) => o.type === 'well' && Math.hypot(o.x - p.x, o.y - p.y) < 1)!;
+    const q = side(s, b, -130);
+    well.x = q.x; well.y = q.y;
+    g.watchAlarm.delete(s.id);
+    g.watchNightBreach.clear();
+    Watch.raise(g, s, b.x, b.y, b);
+    expect(ringer().sayText).toMatch(/井戸の方の(柵|石壁)/);
   });
 
   test('警鐘が鳴っている間に別の所が破られたら、駆けつける所を移し、少し間を空けてから「も」で叫び直す（同じ所では叫び直さない）', () => {
@@ -503,7 +511,7 @@ describe('警鐘（§36）', () => {
     const b2 = [...walls].sort((p1, p2) => Math.hypot(p2.x - b1.x, p2.y - b1.y) - Math.hypot(p1.x - b1.x, p1.y - b1.y))[0];
     jumpToDusk(g);
     run(g, 1);
-    const ringer = () => g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15)!;
+    const ringer = () => Watch.ringerOf(g, s)!;
     const keep = { each: () => { const a = g.watchAlarm.get(s.id); if (a) a.quiet = 0; } };
     Watch.raise(g, s, b1.x, b1.y, b1);
     const first = ringer().sayText;
@@ -533,7 +541,7 @@ describe('警鐘（§36）', () => {
     g.residentsChanged();
     jumpToDusk(g);
     run(g, 1);
-    const ringer = () => g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15)!;
+    const ringer = () => Watch.ringerOf(g, s)!;
     Watch.raise(g, s, b.x, b.y, b);
     Watch.raise(g, s, house.x, house.y, house);
     run(g, 8, { each: () => { const a = g.watchAlarm.get(s.id); if (a) a.quiet = 0; } });
@@ -548,7 +556,7 @@ describe('警鐘（§36）', () => {
     const b2 = [...walls].sort((p1, p2) => Math.hypot(p2.x - b1.x, p2.y - b1.y) - Math.hypot(p1.x - b1.x, p1.y - b1.y))[0];
     jumpToDusk(g);
     run(g, 1);
-    const ringer = () => g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15)!;
+    const ringer = () => Watch.ringerOf(g, s)!;
     Watch.raise(g, s, b1.x, b1.y, b1);
     expect(ringer().sayText).not.toMatch(/もやられた|も破られた|今度は/);
     // 警鐘が止んだ後、同じ夜の次の破れ目。

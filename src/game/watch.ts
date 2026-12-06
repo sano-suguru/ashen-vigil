@@ -354,7 +354,7 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   const placeNow = () => (place ??= placeText(g, s, x, y, cause!));
   // 柵どうし・門どうし・家と聖堂どうしで比べる（柵の隣の門が破られても、別の所として叫ぶ）。
   const known = !!cause && told.some((t) => t.kind === kind && (kind === 'wall' || kind === 'gate'
-    ? Math.hypot(t.x - x, t.y - y) < SAME_R || (!!t.place && t.place.includes('のそば') && t.place === placeNow())
+    ? Math.hypot(t.x - x, t.y - y) < SAME_R || (!!t.place && /のそば|の方/.test(t.place) && t.place === placeNow())
     : t.bid === cause.id));
   // 二つ目からの破れ目は「も」で言う（警鐘が止んでも、同じ夜に前の破れ目があれば）。
   const again = told.length > 0 || g.watchNightBreach.has(s.id);
@@ -403,7 +403,7 @@ const PENDING_TTL = 20;
 type Spot = { x: number; y: number; kind: string; place: string; again: boolean; ttl: number };
 
 /** 警鐘を鳴らして叫ぶ人（鐘つき、いなければ見張り。獣の姿・獣の夜の後の眠り・匿われている・感染した人は叫ばない）。 */
-function ringerOf(g: Game, s: Settlement): Resident | undefined {
+export function ringerOf(g: Game, s: Settlement): Resident | undefined {
   const can = (r: Resident) => r.age >= 15 && !r.hidden && r.beast == null && r.slumberT == null && r.infectedDay == null && r.exiled == null;
   return g.rOf(s).find((r) => r.job === 'bellringer' && can(r)) ?? g.rOf(s).find((r) => r.job === 'watchman' && can(r));
 }
@@ -425,12 +425,21 @@ function kindOf(b: Building): string {
 /** 破れ目の目印に使う建物（顔見知りの集落の言い方：「鍛冶場のそばの柵」）と、目印に数える遠さ。家は、ほかの目印が近くにない時だけ使う。 */
 const LANDMARKS = new Set(['chapel', 'smithy', 'storehouse', 'well', 'watchtower', 'graveplot']);
 const LANDMARK_R = 160;
+/** これより近い目印は「〇〇のそば」、遠ければ「〇〇の方」と言う（離れ具合に言葉を合わせる）。 */
+const LANDMARK_NEAR = 90;
 
 /**
- * 破れ目の場所の言い方：近くに目立つ建物（聖堂・鍛冶場・倉庫・井戸・見張り台・墓地・家）があれば「〇〇のそば」、なければ方角。
+ * 破れ目の場所の言い方：近くに目立つ建物（聖堂・鍛冶場・倉庫・井戸・見張り台・墓地・家）があれば、近ければ「〇〇のそば」、
+ * やや遠ければ「〇〇の方」、なければ方角。
  * 住民にとっての北はいつも同じ向き（ミニマップと同じく北が上）。目印はカメラの向きによらず、画面でも探せる。
  */
 function placeOf(g: Game, s: Settlement, x: number, y: number): { near: string | null; dir: string } {
+  const at = landmarkOf(g, s, x, y);
+  return { near: at ? `${at.name}${at.d < LANDMARK_NEAR ? 'のそば' : 'の方'}` : null, dir: dirOf(s, x, y) };
+}
+
+/** (x, y) の近くの目印の名と遠さ（なければ undefined）。 */
+function landmarkOf(g: Game, s: Settlement, x: number, y: number): { name: string; d: number } | undefined {
   let best: Building | undefined, bd = LANDMARK_R;
   for (const b of g.bOf(s)) {
     if (!LANDMARKS.has(b.type) || !isStanding(b)) continue;
@@ -442,7 +451,7 @@ function placeOf(g: Game, s: Settlement, x: number, y: number): { near: string |
     const b0 = best;
     const twin = g.bOf(s).some((o) => o !== b0 && o.type === b0.type && isStanding(o));
     const name = BUILD_DEFS[best.type].name;
-    return { near: twin ? `${dirOf(s, best.x, best.y)}の${name}` : name, dir: dirOf(s, x, y) };
+    return { name: twin ? `${dirOf(s, best.x, best.y)}の${name}` : name, d: bd };
   }
   // ほかの目印がなければ、住む人のいる家（その人の名で言う）。
   let owner: Resident | undefined;
@@ -454,7 +463,7 @@ function placeOf(g: Game, s: Settlement, x: number, y: number): { near: string |
     const o = g.rOf(s).find((r) => r.homeId === b.id && r.age >= 15);
     if (o) { bd = d; owner = o; }
   }
-  return { near: owner ? `${owner.name}の家` : null, dir: dirOf(s, x, y) };
+  return owner ? { name: `${owner.name}の家`, d: bd } : undefined;
 }
 
 /** 破られた建物 b の場所の言い方（叫びの頭の「〇〇」。同じ目印のそばの柵は、同じ所とみなすのにも使う）。 */
@@ -464,7 +473,7 @@ function placeText(g: Game, s: Settlement, x: number, y: number, b: Building): s
     const n = isGate(b.type) ? (stone ? '石の門' : '門') : stone ? '石壁' : '柵';
     // 門はそれ自体が目印なので方角で、柵・石壁は近くの目印があればそれで言う。
     const at = placeOf(g, s, x, y);
-    return !isGate(b.type) && at.near ? `${at.near}のそばの${n}` : `${at.dir}の${n}`;
+    return !isGate(b.type) && at.near ? `${at.near}の${n}` : `${at.dir}の${n}`;
   }
   if (b.type === 'chapel') return '聖堂';
   const owner = g.rOf(s).find((r) => r.homeId === b.id && r.age >= 15);
@@ -513,7 +522,7 @@ function alarmLine(g: Game, s: Settlement, who: Resident, spot: Spot, again: boo
     const open = wb && g.bOf(s).some((o) => isWall(o.type) && o.broken && Math.hypot(o.x - wb.x, o.y - wb.y) < SAME_R) ? wb : undefined;
     const br = [...(g.watchAlarm.get(s.id)?.told ?? [])].reverse().find((t) => t.kind === 'wall' || t.kind === 'gate') ?? open;
     const at = placeOf(g, s, br ? br.x : spot.x, br ? br.y : spot.y);
-    heads = ['中に入られた！', `${at.near ? `${at.near}のそば` : at.dir}から入り込まれた！`, '柵の内に入られたぞ！'];
+    heads = ['中に入られた！', `${at.near ?? at.dir}から入り込まれた！`, '柵の内に入られたぞ！'];
   } else {
     heads = hit(spot.place);
     if (kind === 'chapel' || kind === 'house') heads = heads.slice(0, 2);
