@@ -22,6 +22,7 @@ import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFig
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
+import { hasBlacksmith } from '../game/expedition';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
 import { Post } from './post';
 import { BODY } from '../game/body';
@@ -710,29 +711,32 @@ export class Renderer {
     }
     // 鍛冶場の煙突からは、いつも細い煙が上る（鍛冶屋のいる集落だけ。遠目に家と見分ける印）。
     // 武具を打っている間は、太く濃い煙になり、炉から火の粉が跳ねる（昼でも遠目に分かる。設計書 §41）。
-    let smiths: Set<number> | null = null;
     for (const b of g.buildings) {
       if (b.type !== 'smithy' || !isStanding(b) || b.progress < 1) continue;
-      const forging = !!g.settlement(b.sid)?.forge;
-      if (!forging) {
-        smiths ??= new Set(g.residents.filter((r) => r.alive && r.job === 'blacksmith').map((r) => r.sid));
-        if (!smiths.has(b.sid)) continue;
-      }
+      const s = g.settlement(b.sid);
+      if (!s) continue;
+      const forging = !!s.forge;
+      // 鍛冶屋がいるかは、ゲームと同じ決まりで見る。重いので、煙か火の粉を出す時だけ確かめる。
+      const ember = forging && !smokeOnly && rng() < dt * (low ? 5 : 10);
+      const puff = rng() < dt * (forging ? (low ? 6 : 12) : (low ? 2 : 4));
+      if (!ember && !puff) continue;
+      if (!forging && !hasBlacksmith(g, s)) continue;
       const md = stackModel('smithy', b.variant, false);
       const c = Math.cos(b.rot), sn = Math.sin(b.rot);
-      const at = (p: { x: number; y: number; z: number }) => {
-        const ox = (p.x + 0.5 - md.w / 2) * BUILDING_SCALE, oy = (p.y + 0.5 - md.d / 2) * BUILDING_SCALE;
+      // 煙突は升の角で、灯りは升の真ん中で持っているので、灯りには半升を足さない。
+      const at = (p: { x: number; y: number; z: number }, half: number) => {
+        const ox = (p.x + half - md.w / 2) * BUILDING_SCALE, oy = (p.y + half - md.d / 2) * BUILDING_SCALE;
         return { x: b.x + c * ox - sn * oy, y: b.y + sn * ox + c * oy, z: p.z * BUILDING_SCALE };
       };
       const lt = md.lights[0];
-      if (forging && lt && !smokeOnly && rng() < dt * (low ? 5 : 10)) {
-        const f = at(lt);
+      if (ember && lt) {
+        const f = at(lt, 0);
         if (columnSeen(f.x, f.y, f.z + 60, f.z, 40 * cam.zoom)) this.motes.push({ x: f.x + (rng() - 0.5) * 8, y: f.y + (rng() - 0.5) * 5, z: f.z + 4, vx: (rng() - 0.5) * 10, vy: (rng() - 0.5) * 8, vz: 16 + rng() * 22, life: 0, max: 0.8 + rng() * 1.2, kind: 'ember' });
       }
-      if (rng() >= dt * (forging ? (low ? 6 : 12) : (low ? 2 : 4))) continue;
+      if (!puff) continue;
       const ch = md.chimneys[0];
       if (!ch) continue;
-      const v = at(ch);
+      const v = at(ch, 0.5);
       // 天気で流れ方を変える（炉の煙と同じ）。根元が画面の外でも、上る煙は見えるので画面の上の位置で決める。
       if (!columnSeen(v.x, v.y, v.z + 120, v.z, (hearthReach + 20) * cam.zoom)) continue;
       if (forging) this.motes.push({ x: v.x, y: v.y, z: v.z, vx: (3 + rng() * 3) * wx.drift, vy: -0.5 * wx.drift, vz: (10 + rng() * 6) * wx.rise, life: 0, max: (5 + rng() * 4) * wx.life, kind: 'forge' });

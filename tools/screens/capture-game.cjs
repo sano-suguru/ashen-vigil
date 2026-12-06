@@ -225,7 +225,7 @@ async function partB(p) {
     }
     sm.tier = 3;
     g.body.gear = { sword: 1, armor: 1, shield: 0 };
-    if (!g.residents.some((x) => x.alive && x.job === 'blacksmith' && x.sid === g.homeSid)) { const x = g.living.find((o) => o.age >= 15 && o.job !== 'priest'); x.job = 'blacksmith'; x.look = { ...x.look, job: 'blacksmith' }; }
+    if (!g.residents.some((x) => x.alive && x.job === 'blacksmith' && x.sid === g.homeSid && x.age >= 15)) { const x = g.living.find((o) => o.sid === g.homeSid && o.age >= 15 && o.job !== 'priest'); x.job = 'blacksmith'; x.look = { ...x.look, job: 'blacksmith' }; }
     g.residents.forEach((x) => { if (Math.hypot(x.x - sm.doorX, x.y - sm.doorY) < 40) { x.x += 60; x.task = null; } }); g.body.offhand = 'shield';
     // 鍛冶場の南の縁の前に立つ。戸口の前に墓地などが重なっていると、F でそちらを調べてしまうので、
     // 縁に沿って戸口に近い所から順に試し、調べる相手が鍛冶場になる所に立つ。
