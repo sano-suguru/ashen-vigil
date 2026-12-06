@@ -1,12 +1,12 @@
 // 主人公（騎士でない住民が戦う姿。ドット絵の heroSprite）を積み重ねで作る。体と道具は住民の組み立て（resident.ts・
-// resgear.ts）のまま、姿は騎士と同じ（立つ 2・歩き 4・攻撃 3・受ける・身をかわす・怯む・倒れ）。左手に丸盾か松明。
+// resgear.ts）のまま、姿は騎士と同じ（立つ 2・歩き 4・攻撃 3・受ける・回避 4（跳び退く 2・前へ踏み込む 2）・怯む・倒れ）。左手に丸盾か松明。
 import { laid, add, swingTrail, thrustTrail, type Model, type V3 } from './kit';
 import { buildRes, sickSpots, wounded } from './resident';
 import { rigHero } from './resgear';
 import type { Look } from './resmats';
 
 export type HeroOff = 'shield' | 'torch';
-export const HERO_POSES: [string, number][] = [['idle', 2], ['walk', 4], ['attack', 4], ['block', 1], ['dodge', 1], ['hurt', 1], ['down', 1]];
+export const HERO_POSES: [string, number][] = [['idle', 2], ['walk', 4], ['attack', 4], ['block', 1], ['dodge', 4], ['hurt', 1], ['down', 1]];
 
 const cache = new Map<string, Model>();
 export type HeroWeapon = 'sword' | 'spear' | 'stick' | 'tool';

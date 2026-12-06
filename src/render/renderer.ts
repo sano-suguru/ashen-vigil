@@ -2335,11 +2335,16 @@ export class Renderer {
     let frame = Math.floor(k.anim);
     if (k.dead) pose = 'down';
     else if (k.action === 'attack') { pose = 'attack'; frame = k.actionT < BODY.attackWind ? 0 : k.actionT < BODY.attackHit + 0.1 ? 1 : 2; }
-    else if (k.action === 'dodge') pose = 'dodge';
+    else if (k.action === 'dodge') {
+      // 回避：宙と着地の 2 コマ。跳ぶ向きが体の正面から 60 度以内なら前へ踏み込む姿（2・3）、ほかは跳び退く姿（0・1）。
+      pose = 'dodge';
+      const fwd = k.dodgeVx * Math.cos(k.facing) + k.dodgeVy * Math.sin(k.facing) > 0.5 * Math.hypot(k.dodgeVx, k.dodgeVy);
+      frame = (fwd ? 2 : 0) + (k.actionT < BODY.dodgeTime * 0.45 ? 0 : 1);
+    }
     else if (k.action === 'hurt' || k.action === 'stagger') pose = 'hurt';
     else if (k.blocking) pose = 'block';
     else if (k.moving) pose = 'walk';
-    if (k.offhand === 'torch' && pose !== 'walk' && pose !== 'attack') frame = Math.floor(time * 8);
+    if (k.offhand === 'torch' && pose !== 'walk' && pose !== 'attack' && pose !== 'dodge') frame = Math.floor(time * 8);
     if (k.channel && !k.dead) { pose = 'block'; frame = 0; }
     // 騎士でない主人公は、その人の姿のまま（§26）。騎士は聖堂の剣と鎧の姿。
     const hr = g.resident(k.rid ?? null);

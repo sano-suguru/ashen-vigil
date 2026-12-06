@@ -569,8 +569,12 @@ function build(l: Look, g: Rig, r: number): Model {
     m.cap(Part.ArmL, lerp3(shL, elbow, 0.3), lerp3(shL, elbow, 0.65), kid ? 0.95 : 1.15, BANDAGE);
   }
 
-  if (kid && !fem) { boyHead(m, g, T, sho); return m; }
-  if (kid) { girlHead(ctx); return m; }
+  if (kid) {
+    if (fem) girlHead(ctx); else boyHead(m, g, T, sho);
+    // 子どもの主人公も、右手の物と左手の丸盾か松明を持つ（前は頭を作ったところで返し、素手のままだった）。
+    if (g.hero) gearOf(ctx);
+    return m;
+  }
 
   // 首・頭。
   const neck = T([0, fem ? 0.3 : 0.1, sho + (fem ? -0.2 : 0.4)]);
