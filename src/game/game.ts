@@ -143,6 +143,9 @@ export interface SaveData {
   extraLore: LoreRecord[];
   missingRest: boolean;
   campNight: number;
+  abstractT: number;
+  killedAtDusk: number;
+  deathsAtDusk: number;
   scorches: Scorch[];
   riverMode: World['riverMode'];
   /** 前の世界から来る人物（まだ門に着いていない）。 */
@@ -264,9 +267,9 @@ export class Game {
   /** planFail を覚えている日（日が変わったら planFail を空にする）。 */
   planFailDay = -1;
   // 仕組みの刻みと覚え。モジュールに置くと、読み込み直した時（同じページで新しい Game を作る）に前のゲームの値を持ち越すので、ここに置く。
-  /** 遠くの集落を数字で進める刻みの溜まり（life.ts）。 */
+  /** 遠くの集落を数字で進める刻みの溜まり（life.ts。保存して、読み込み直しても同じ時に進める）。 */
   abstractT = 0;
-  /** 夕暮れの時点の、倒した数と死んだ数（夜明けの知らせで一夜の数を出す。undead.ts）。読み込んだ時は、その時点から数える。 */
+  /** 夕暮れの時点の、倒した数と死んだ数（夜明けの知らせで一夜の数を出す。undead.ts。夜の間に保存しても、夕暮れから数える）。 */
   killedAtDusk = 0;
   deathsAtDusk = 0;
   /** 行方知れずの騎士の野営地で、屍騎士が起き上がった日（undead.ts。読み込み直した同じ夜に、また起き上がらせない）。 */
@@ -388,9 +391,11 @@ export class Game {
     this.siteState = this.world.sites.map(() => ({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 }));
     // 新しい世界は setupNew の中で歩ける升目を作り終えている（一日目の朝の置き方に要る）。
     if (save) { this.load(save); this.navDirty = true; }
-    else this.setupNew(opts);
-    this.killedAtDusk = this.stats.killed;
-    this.deathsAtDusk = this.stats.deaths;
+    else {
+      this.setupNew(opts);
+      this.killedAtDusk = this.stats.killed;
+      this.deathsAtDusk = this.stats.deaths;
+    }
     for (const u of this.undead) if (u.pack != null && u.pack >= this.packSeq) this.packSeq = u.pack + 1;
     Life.updateDetail(this, true);
   }
@@ -922,6 +927,9 @@ export class Game {
       extraLore: this.extraLore,
       missingRest: this.missingRest,
       campNight: this.campNight,
+      abstractT: this.abstractT,
+      killedAtDusk: this.killedAtDusk,
+      deathsAtDusk: this.deathsAtDusk,
       scorches: this.world.scorches,
       riverMode: this.world.riverMode,
       incoming: this.incoming,
@@ -999,6 +1007,9 @@ export class Game {
     this.extraLore = s.extraLore;
     this.missingRest = s.missingRest;
     this.campNight = s.campNight;
+    this.abstractT = s.abstractT;
+    this.killedAtDusk = s.killedAtDusk;
+    this.deathsAtDusk = s.deathsAtDusk;
     this.incoming = s.incoming;
     this.fallSeen = s.fallSeen;
     this.yearMarks = s.yearMarks;
