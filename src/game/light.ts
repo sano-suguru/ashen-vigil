@@ -10,7 +10,7 @@ import { MODEL_DATA } from './footprint-data';
 import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
 import { darkness } from './time';
-import { hasBlacksmith } from './expedition';
+import { forging, hasBlacksmith } from './expedition';
 
 /** 鍛冶場の炉の真ん中の、建物の真ん中からのずれ（世界の長さ）。模型の一つ目の灯り（炉の火）を、模型から作った表から写す。 */
 const SMITHY = MODEL_DATA.smithy;
@@ -104,11 +104,12 @@ export function lightSources(g: Game, rule = false): LightSource[] {
     else if (b.type === 'smithy') {
       // 炉の火は、打っている間と、鍛冶屋がいて火を絶やさない間だけ（鍛冶屋がいなければ、煙突の煙と同じく火も消える）。
       const s = g.settlement(b.sid);
-      const forging = !!s?.forge;
-      if (!forging && !(s && hasBlacksmith(g, s))) continue;
+      if (!s) continue;
+      const lit = forging(g, s);
+      if (!lit && !hasBlacksmith(g, s)) continue;
       // 炉は模型の北東の庭（src/art/models.ts の smithy）。建物の向きに回す。
       const c = Math.cos(b.rot), sn = Math.sin(b.rot);
-      out.push({ x: b.x + c * SMITHY_FORGE_X - sn * SMITHY_FORGE_Y, y: b.y + sn * SMITHY_FORGE_X + c * SMITHY_FORGE_Y, z: 10, r: forging ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: forging, night: true });
+      out.push({ x: b.x + c * SMITHY_FORGE_X - sn * SMITHY_FORGE_Y, y: b.y + sn * SMITHY_FORGE_X + c * SMITHY_FORGE_Y, z: 10, r: lit ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: lit, night: true });
     }
     else if (b.type === 'chapel') {
       // 夜の聖堂で手当てしている間は、窓と戸口の灯が強まって揺らぐ（中で手当てしていると外から分かるように。§40）。

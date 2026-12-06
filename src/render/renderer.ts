@@ -22,7 +22,7 @@ import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFig
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
-import { hasBlacksmith } from '../game/expedition';
+import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
 import { Post } from './post';
 import { BODY } from '../game/body';
@@ -715,7 +715,7 @@ export class Renderer {
       if (b.type !== 'smithy' || !isStanding(b) || b.progress < 1) continue;
       const s = g.settlement(b.sid);
       if (!s) continue;
-      const forging = !!s.forge;
+      const forging = forgingAt(g, s);
       // 鍛冶屋がいるかは、ゲームと同じ決まりで見る。重いので、見える所に煙を出す時だけ確かめる。
       const ember = forging && !smokeOnly && rng() < dt * (low ? 5 : 10);
       const puff = rng() < dt * (forging ? (low ? 6 : 12) : (low ? 3 : 6));
@@ -2733,7 +2733,11 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
     const gr = b.growth ?? 0;
     variant = winter && gr < 0.05 ? 4 : gr >= 1 ? 3 : gr > 0.55 ? 2 : gr > 0.15 ? 1 : 0;
   }
-  if (b.type === 'smithy') variant = Math.max(0, (b.tier ?? 1) - 1);
+  // 鍛冶場は段ごとの姿。鍛冶屋がおらず誰も打っていなければ、火の落ちた炉の姿（3 を足す）。
+  if (b.type === 'smithy') {
+    const s = g.settlement(b.sid);
+    variant = Math.min(2, Math.max(0, (b.tier ?? 1) - 1)) + (s && (forgingAt(g, s) || hasBlacksmith(g, s)) ? 0 : 3);
+  }
   if (isGate(b.type)) variant = b.progress >= 1 ? gateLook(g, b) : 0;
   if (b.type === 'graveplot') variant = Math.min(6, b.graves?.length ?? 0);
   if (b.type === 'ashstele') variant = Keepsakes.steleLevel(b.names?.length ?? 0);
