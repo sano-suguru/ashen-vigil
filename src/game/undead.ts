@@ -2038,7 +2038,7 @@ function chooseTarget(g: Game, u: Undead): void {
       if (d < bd) { bd = d; best = r; }
     }
     if (best) { u.targetKind = 'resident'; u.targetId = best.id; }
-    else if (!gone(k)) u.targetKind = 'body';
+    else if (!away(k)) u.targetKind = 'body';
     return;
   }
   let bestD = 150, kind: Undead['targetKind'] = 'none', id = -1;

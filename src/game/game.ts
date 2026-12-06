@@ -346,7 +346,7 @@ export class Game {
    */
   heroPerch: (import('./watch').Aloft & { sid: number; draw: number; loose: number; aim?: number | null; tx?: number; ty?: number; stone?: boolean }) | null = null;
   /** 主人公が放ち、まだ着いていない矢と石（着いた時に、狙った敵がそこにいれば当たる。§36。保存しない）。 */
-  heroShots: { x: number; y: number; uid: number | null; t: number; dmg: number; stone: boolean; fx?: number; fy?: number }[] = [];
+  heroShots: { x: number; y: number; uid: number | null; rid: number | null; t: number; dmg: number; stone: boolean; fx?: number; fy?: number }[] = [];
   /**
    * 警鐘（集落ごと。保存しない。watch.ts）：駆けつける所・敵がいなくなってからの秒・叫び直すまでの秒・
    * この警鐘で覚えた破れ目（同じ所の叫び直しを見分ける）。
@@ -976,7 +976,7 @@ export class Game {
       buildings: this.buildings,
       gone: this.gone,
       // 高い所の上に立つ者は、建物の上（歩けない升目）にいるので、登り口に下ろして残す（高い所の記録は残さない）。
-      residents: this.watchPerch.size ? this.residents.map((r) => { const e = this.watchPerch.get(r.id); return e ? { ...r, x: e.at.x, y: e.at.y } : r; }) : this.residents,
+      residents: this.watchPerch.size || this.heroPerch ? this.residents.map((r) => { const e = this.watchPerch.get(r.id) ?? (r.id === this.heroRid ? this.heroPerch : null); return e ? { ...r, x: e.at.x, y: e.at.y } : r; }) : this.residents,
       npcs: this.npcs,
       undead: this.undead,
       animals: this.animals,

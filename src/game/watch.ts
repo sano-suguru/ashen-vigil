@@ -8,7 +8,7 @@ import { Rng } from '../core/rng';
 import { BUILD_DEFS, isStanding, isWall, isGate } from './buildings';
 import { ringLv, ringR, onRing } from './ring';
 import { chapelOf } from './settlement';
-import { standCell, cellCenter, residentPassable } from '../world/nav';
+import { standCell, cellCenter, residentPassable, wallBetween } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT } from './constants';
 
 // 屍車・墓虫が毎コマ柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
@@ -348,6 +348,9 @@ export function dropHero(g: Game): void {
   g.body.x = e.at.x; g.body.y = e.at.y;
   g.body.perched = false;
   g.heroPerch = null;
+  // 主人公である住民の場所も（亡骸はこちらの場所に残る）。
+  const r = g.heroRid != null ? g.resident(g.heroRid) : undefined;
+  if (r) { r.x = e.at.x; r.y = e.at.y; }
 }
 
 /**
@@ -816,7 +819,7 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
     for (const b of g.bOf(s)) if (hasStair(b) && near(b) && isStanding(b)) { const f = stairOf(b).foot; feet.push(standAt(g, f.x, f.y)); }
     for (const f of feet) {
       const d = dist(f.x, f.y, x, y);
-      if (d >= bd) continue;
+      if (d >= bd || wallBetween(g.world, x, y, f.x, f.y)) continue; // 柵・石壁の向こうの登り口からは登れない（越える道にしない）
       const p = perchAt(g, s, f.x, f.y);
       if (!p) continue;
       bd = d;

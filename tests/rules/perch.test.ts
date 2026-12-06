@@ -193,6 +193,22 @@ describe('主人公が登る（§36）', () => {
     expect(Math.hypot(g.body.x - rp.foot.x, g.body.y - rp.foot.y)).toBeLessThan(0.01);
   });
 
+  test('上で倒れた主人公の亡骸は、登り口に残る', () => {
+    const g = newGame();
+    atTowerFoot(g);
+    toDay(g);
+    climbUp(g);
+    const at = { ...g.heroPerch!.at }, rid = g.heroRid!;
+    g.body.invulnT = 0;
+    g.body.hp = 1;
+    Body.hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'crow');
+    run(g, 0.1);
+    expect(g.heroPerch).toBeNull();
+    const c = g.corpses.find((o) => o.rid === rid);
+    expect(c, '亡骸がある').toBeTruthy();
+    expect(Math.hypot(c!.x - at.x, c!.y - at.y)).toBeLessThan(0.01);
+  });
+
   test('登っている途中に打たれても、体は登り口から押し出されない', () => {
     const g = newGame();
     atTowerFoot(g);

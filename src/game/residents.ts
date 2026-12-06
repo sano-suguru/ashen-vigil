@@ -1752,6 +1752,9 @@ function guardPost(g: Game, home: Settlement, r: Resident, base: { x: number; y:
  */
 function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }, dmg: number, crowd = false, base = post): boolean {
   if (Watch.aloft(g, r)) {
+    // 上っている台・壁が崩れたら、登り口に落ちて地面で戦う。
+    const e = g.watchPerch.get(r.id)!;
+    if (!Watch.perchStanding(g, e)) { Watch.dropResident(g, r); return false; }
     const p = Watch.perchOf(g, r);
     return p ? shoot(g, r, dt, home, p, dmg) : false;
   }
