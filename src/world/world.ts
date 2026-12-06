@@ -22,6 +22,8 @@ import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type Scen
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
 const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_;
+/** 物の索引の升の大きさ（World.eachPropNear）。 */
+const PROP_BIN = 128, PROP_COLS = Math.ceil(WORLD_W / PROP_BIN), PROP_ROWS = Math.ceil(WORLD_H / PROP_BIN);
 
 export const G_GRASS = 0, G_ROAD = 1, G_FOREST = 2, G_WATER = 3, G_GRAVE = 4, G_RUIN = 5, G_VILLAGE = 6, G_FORD = 7, G_BRIDGE = 8;
 /** 第4段階の土地の地面。沼・灰の荒野・岩場・古戦場・古い畑の跡。 */
@@ -1734,6 +1736,39 @@ export class World {
   cellOf(x: number, y: number): number {
     const gx = clamp(Math.floor(x / CELL), 0, GRID_W - 1), gy = clamp(Math.floor(y / CELL), 0, GRID_H - 1);
     return gx + gy * GRID_W;
+  }
+
+  /**
+   * 物の真ん中による粗い升（PROP_BIN 四方）ごとの、物の番号の索引（升ごとに番号の若い順）。物の数が変わったら作り直す
+   * （物は動かず、増えるだけ）。近くの物を探すたびに、世界じゅうの物をなめないため。
+   */
+  private propBins: { count: number; start: Int32Array; items: Int32Array } | null = null;
+
+  /** 真ん中が [x0, x1] × [y0, y1] にかかる升の物の番号を、一つずつ渡す（升の中の物は、四角の外のこともある）。 */
+  eachPropNear(x0: number, y0: number, x1: number, y1: number, each: (i: number) => void): void {
+    const B = PROP_BIN, cols = PROP_COLS, rows = PROP_ROWS;
+    let pb = this.propBins;
+    if (!pb || pb.count !== this.props.length) {
+      const props = this.props, n = props.length;
+      const binOf = new Int32Array(n), start = new Int32Array(cols * rows + 1);
+      for (let i = 0; i < n; i++) {
+        const c = clamp(Math.floor(props[i].x / B), 0, cols - 1), r = clamp(Math.floor(props[i].y / B), 0, rows - 1);
+        binOf[i] = c + r * cols;
+        start[binOf[i] + 1]++;
+      }
+      for (let b = 0; b < cols * rows; b++) start[b + 1] += start[b];
+      const fill = start.slice(0, cols * rows), items = new Int32Array(n);
+      for (let i = 0; i < n; i++) items[fill[binOf[i]]++] = i;
+      pb = this.propBins = { count: n, start, items };
+    }
+    const c0 = clamp(Math.floor(x0 / B), 0, cols - 1), c1 = clamp(Math.floor(x1 / B), 0, cols - 1);
+    const r0 = clamp(Math.floor(y0 / B), 0, rows - 1), r1 = clamp(Math.floor(y1 / B), 0, rows - 1);
+    const { start, items } = pb;
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) {
+        const b = c + r * cols;
+        for (let j = start[b]; j < start[b + 1]; j++) each(items[j]);
+      }
   }
 
   /** 物の状態（伐採など）が変わったら呼ぶ。 */

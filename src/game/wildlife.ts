@@ -2,12 +2,14 @@
 import type { Game } from './game';
 import type { Animal } from './types';
 import type { AnimalKind } from '../art/kinds';
-import { dist } from '../core/math';
+import { dist as dist_ } from '../core/math';
 import { G_WATER as G_WATER_, G_ROAD as G_ROAD_, G_VILLAGE as G_VILLAGE_, N_FREE as N_FREE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const G_WATER = G_WATER_, G_ROAD = G_ROAD_, G_VILLAGE = G_VILLAGE_, N_FREE = N_FREE_;
 import { animalMul } from './character';
-import { RING_R, WORLD_W, WORLD_H } from './constants';
+import { RING_R as RING_R_, WORLD_W, WORLD_H } from './constants';
+// 毎コマ獣の数だけ回る所で使うので、手元に写す（CLAUDE.md）。
+const dist = dist_, RING_R = RING_R_;
 
 const HP: Record<AnimalKind, number> = { deer: 40, rabbit: 10, boar: 60 };
 const SPEED: Record<AnimalKind, number> = { deer: 22, rabbit: 26, boar: 18 };
@@ -54,6 +56,18 @@ export function update(g: Game, dt: number): void {
   // 立っているアンデッドの位置（順番はそのまま。逃げる向きの足し合わせの順を変えないため）。
   const ux: number[] = [], uy: number[] = [];
   for (const u of g.undead) if (u.deadT <= 0) { ux.push(u.x); uy.push(u.y); }
+  // 落ちていない集落の真ん中（獣は柵の輪に入らない）。獣ごとに集落の一覧をなめ直さない。
+  const sx: number[] = [], sy: number[] = [];
+  for (const s of g.settlements) if (!s.fallen) { sx.push(s.x); sy.push(s.y); }
+  const R = RING_R + 20;
+  const nearLiving = (x: number, y: number): boolean => {
+    for (let i = 0; i < sx.length; i++) {
+      // 縦か横に R 以上離れていれば、距離も R 以上（nearSettlement と同じ答え）。
+      if (Math.abs(x - sx[i]) >= R || Math.abs(y - sy[i]) >= R) continue;
+      if (dist(x, y, sx[i], sy[i]) < R) return true;
+    }
+    return false;
+  };
   for (const a of g.animals) {
     if (a.state === 'down') {
       a.t += dt;
@@ -94,9 +108,9 @@ export function update(g: Game, dt: number): void {
     }
     if (a.state === 'walk' || a.state === 'run') {
       const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt;
-      if (passable(g, nx, a.y) && !nearSettlement(g, nx, a.y, 20)) a.x = nx;
+      if (passable(g, nx, a.y) && !nearLiving(nx, a.y)) a.x = nx;
       else a.vx = -a.vx;
-      if (passable(g, a.x, ny) && !nearSettlement(g, a.x, ny, 20)) a.y = ny;
+      if (passable(g, a.x, ny) && !nearLiving(a.x, ny)) a.y = ny;
       else a.vy = -a.vy;
       a.anim += dt * (a.state === 'run' ? 10 : 5);
       if (a.vx || a.vy) a.heading = Math.atan2(a.vy, a.vx);

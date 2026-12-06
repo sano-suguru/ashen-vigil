@@ -156,3 +156,21 @@ describe('縁をぼかして塗る円（集落の土・落ちた集落の跡）'
     expect(beyond).toBeGreaterThan(0);
   });
 });
+
+describe('物の索引（近くの物だけを探す）', () => {
+  test('四角にかかる物をすべて渡し、物が増えたら作り直す', () => {
+    const w = newGame().world;
+    const inBox = (x0: number, y0: number, x1: number, y1: number) => {
+      const got = new Set<number>();
+      w.eachPropNear(x0, y0, x1, y1, (i) => got.add(i));
+      return got;
+    };
+    const [x0, y0, x1, y1] = [800, 600, 1400, 1100];
+    const got = inBox(x0, y0, x1, y1);
+    const want = w.props.map((p, i) => [p, i] as const).filter(([p]) => p.x >= x0 && p.x <= x1 && p.y >= y0 && p.y <= y1).map(([, i]) => i);
+    expect(want.length).toBeGreaterThan(0);
+    for (const i of want) expect(got.has(i), `物 ${i}`).toBe(true);
+    w.props.push({ kind: 'rock', variant: 0, x: 1000, y: 900, r: 4, amount: 3 });
+    expect(inBox(x0, y0, x1, y1).has(w.props.length - 1), '足した物も渡す').toBe(true);
+  });
+});
