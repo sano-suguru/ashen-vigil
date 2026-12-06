@@ -35,15 +35,17 @@ export function heroTrail(l: Look, off: HeroOff, weapon: HeroWeapon, pose: strin
 
 /** 主人公の手の物の先までの長さ（resgear の heroGear で描く物と同じ）。 */
 function heroTip(l: Look, weapon: HeroWeapon): number {
-  if (weapon === 'sword') return 9.6;
+  const kid = l.age === 'child';
+  if (weapon === 'sword') return kid ? 6.7 : 9.6;
   if (weapon === 'spear') return 12.6;
-  if (weapon === 'stick' || l.age === 'child') return 9;
+  // 棒は resgear の stick：子どもは 9、大人は既定の 11.6（行商人の杖も同じ）。
+  if (weapon === 'stick' || kid) return kid ? 9 : 11.6;
   switch (l.job) {
     case 'watchman': case 'knight': return 12.6;
     case 'farmer': case 'gravekeeper': return 8;
     case 'carpenter': case 'blacksmith': return 5.6;
     case 'herbalist': case 'bellringer': case 'exorcist': return 4.5;
-    case 'peddler': return 9;
+    case 'peddler': return 11.6;
     default: return 6;
   }
 }
@@ -52,5 +54,5 @@ function heroTip(l: Look, weapon: HeroWeapon): number {
 export function heroFlame(l: Look, off: HeroOff, pose: string, f: number, weapon?: HeroWeapon): V3 | null {
   if (off !== 'torch' || pose === 'down') return null;
   const g = rigHero(l, off, pose, f, weapon);
-  return add(g.handL, [0, 0.2, 4.4]);
+  return add(g.handL, [0, 0.2, l.age === 'child' ? 3.2 : 4.4]);
 }

@@ -2347,6 +2347,8 @@ export class Renderer {
     else if (k.blocking) pose = 'block';
     else if (k.moving) pose = 'walk';
     if (k.offhand === 'torch' && pose !== 'walk' && pose !== 'attack' && pose !== 'dodge') frame = Math.floor(time * 8);
+    // 回避の間は体のコマを回避のものにしたまま、松明の炎だけは時でゆらぐ。
+    const torchFlick = pose === 'dodge' ? Math.floor(time * 8) : undefined;
     if (k.channel && !k.dead) { pose = 'block'; frame = 0; }
     // 騎士でない主人公は、その人の姿のまま（§26）。騎士は聖堂の剣と鎧の姿。
     const hr = g.resident(k.rid ?? null);
@@ -2357,8 +2359,8 @@ export class Renderer {
     // 深手（4 割未満）は前かがみ、手当てを受けた日は包帯（§40）。
     const deep = !k.dead && k.hp < k.maxHp * 0.4;
     const sp = hr && hr.job !== 'knight'
-      ? heroFigure(hr.look, k.offhand, wk, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day })
-      : knightFigure(k.offhand, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear, deep);
+      ? heroFigure(hr.look, k.offhand, wk, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, torchFlick)
+      : knightFigure(k.offhand, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear, deep, torchFlick);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
     this.drawHeroWound(g);

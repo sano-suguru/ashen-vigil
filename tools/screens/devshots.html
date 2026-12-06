@@ -255,6 +255,7 @@ if (view === 'stack') {
     ['農夫・板の盾', (d, p, f) => heroSprite({ sex: 'm', age: 'adult', job: 'farmer', hair: 1, skin: 0, cloth: 2 }, 'shield', 'tool', d, p, f)],
     ['見張り・松明', (d, p, f) => heroSprite({ sex: 'f', age: 'adult', job: 'watchman', hair: 4, skin: 2, cloth: 1 }, 'torch', 'spear', d, p, f)],
     ['子ども・棒', (d, p, f) => heroSprite({ sex: 'f', age: 'child', job: 'none', hair: 2, skin: 1, cloth: 3 }, 'shield', 'stick', d, p, f)],
+    ['子ども・剣と松明', (d, p, f) => heroSprite({ sex: 'm', age: 'child', job: 'none', hair: 1, skin: 2, cloth: 1 }, 'torch', 'sword', d, p, f)],
   ];
   const q = new URLSearchParams(location.search);
   const cols = q.get('all') ? [['idle', 0], ['walk', 1], ['attack', 0], ['attack', 1], ['block', 0], ['hurt', 0]] : [['idle', 0]];

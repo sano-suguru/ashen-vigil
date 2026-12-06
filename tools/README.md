@@ -86,7 +86,7 @@ npm run shots:game -- --light 41 43     # 組み合わせてもよい
 | `npm run shots:compare -- 1,2,3` | 種ごとの地図と実際の画面を並べ、世界の見分けがつくかを見る（設計書 §15 の「並べる試し」）。Pillow が要る | `tools/compare/out/` |
 | `npm run shots:place` | 置き場所の見比べ（設計書 §15 の置き場所の決まり）。町の跡（浄めた姿）・野原・冬の村を 1920×1080 の等倍で同じ寄せと時刻で撮る。`--seeds 3,4`・`--frame 0.09`・場面の名前の一部（`ruin`）で絞れる | `tools/screens/out/place/` |
 
-- `shots:dev` は、引数で撮る画面を絞れる（`npm run shots:dev -- motions`）。動きの一覧は、`npm run dev` の間に `/tools/screens/devshots.html?view=motions&cols=tend,stand,hurt,bandage` のように開くと、列（`cols`）と職業（`jobs`）を絞って見られる。
+- `shots:dev` は、引数で撮る画面を絞れる（`npm run shots:dev -- motions`）。動きの一覧は、`npm run dev` の間に `/tools/screens/devshots.html?view=motions&cols=tend,stand,hurt,bandage` のように開くと、列（`cols`）と職業（`jobs`）を絞って見られる。回避の姿の一覧（`view=dodge`）は、`&all=1` を付けるとほかの姿も並べ、`&z=6` で大きくできる。
 - `shots:atmos` の重さは、GPU のない環境ではソフトウェアで描くため、段階どうしの比較にしか使えない。実際の fps は、URL に `?fps` を付けて確かめる。
 
 ## 開発時だけ使えるもの

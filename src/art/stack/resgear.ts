@@ -372,8 +372,6 @@ export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: numbe
   if (l.age === 'child') {
     const kid = (v: V3): V3 => [v[0] * 0.66, v[1] * 0.7, v[2] * 0.6];
     r.handR = kid(r.handR); r.handL = kid(r.handL);
-    if (r.elbowR) r.elbowR = kid(r.elbowR);
-    if (r.elbowL) r.elbowL = kid(r.elbowL);
     r.reach = 9; // 棒の長さ（hero.ts の heroTip と同じ）
   }
   return r;
@@ -386,9 +384,10 @@ export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: numbe
 function heroOff(c: Ctx): void {
   const { m, g } = c;
   if (g.hero === 'torch') {
-    const up = norm(g.toolL ?? [0, 0, 1]), hd = g.handL;
-    rod(c, Part.ItemL, add(hd, scale(up, -1.6)), add(hd, scale(up, 3.2)), WOOD, 0.62);
-    m.cap(Part.ItemL, add(hd, scale(up, 3.0)), add(hd, scale(up, 4.0)), 0.75, LEATHER_D);
+    // 子どもは体に合わせて短い松明（炎の位置は hero.ts の heroFlame と合わせる）。
+    const up = norm(g.toolL ?? [0, 0, 1]), hd = g.handL, t = c.kid ? 0.72 : 1;
+    rod(c, Part.ItemL, add(hd, scale(up, -1.6 * t)), add(hd, scale(up, 3.2 * t)), WOOD, 0.62);
+    m.cap(Part.ItemL, add(hd, scale(up, 3.0 * t)), add(hd, scale(up, 4.0 * t)), 0.75, LEATHER_D);
     return;
   }
   const n = norm(g.shieldN ?? [1, 0, 0]);
@@ -1276,14 +1275,14 @@ function heroGear(c: Ctx): void {
 /** 主人公の剣（鍛冶場で打った剣）：革を巻いた短い握り、鉄の鍔、研いだ刃（長さ 9 ほど。騎士の剣より短い）。 */
 function heroSword(c: Ctx): void {
   const { m, g } = c;
-  const td = norm(g.tool), hd = g.handR;
+  const td = norm(g.tool), hd = g.handR, bl = c.kid ? 6.7 : 9.6; // 子どもは体に合わせて短い刃（hero.ts の heroTip と同じ）
   m.cap(Part.ItemR, add(hd, scale(td, -1.3)), add(hd, scale(td, 0.8)), 0.55, LEATHER_D, true); // 握り
   m.ell(Part.ItemR, add(hd, scale(td, -1.6)), 0.6, 0.6, 0.6, IRON_D); // 柄頭
   let px = cross(td, [0, 0, 1]);
   if (Math.hypot(...px) < 0.3) px = [1, 0, 0];
   px = norm(px);
   m.cap(Part.ItemR, add(add(hd, scale(td, 1.0)), scale(px, -1.5)), add(add(hd, scale(td, 1.0)), scale(px, 1.5)), 0.5, IRON_D, true); // 鍔
-  m.cap(Part.ItemR, add(hd, scale(td, 1.4)), add(hd, scale(td, 9.6)), 0.66, (_x, _y, _z, t) => (t > 0.75 ? IRON : STEEL), true); // 刃
+  m.cap(Part.ItemR, add(hd, scale(td, 1.4)), add(hd, scale(td, bl)), 0.66, (_x, _y, _z, t) => (t > 0.75 ? IRON : STEEL), true); // 刃
 }
 
 /**
