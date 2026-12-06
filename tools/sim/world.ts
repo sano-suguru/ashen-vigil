@@ -6,6 +6,7 @@
 //   roam：主人公は何日かごとに別の集落へ瞬間移動する（詳しさの切り替えが何度も起きる）。
 //   away：主人公は世界の隅に立ち、すべての集落を数字で進める。
 import { Game } from '../../src/game/game';
+import { gameOpts } from './opts';
 import { tier } from '../../src/game/village';
 import { defenseOf } from '../../src/game/life';
 import type { BodyInput } from '../../src/game/body';
@@ -38,7 +39,7 @@ const args = process.argv.slice(2);
 const seed = Number(args[0] ?? 12345);
 const days = Number(args[1] ?? 30);
 const mode = args[2] ?? 'fight';
-const g = new Game(seed);
+const g = new Game(seed, undefined, gameOpts);
 /** 自動操作の乱数。ゲームの g.rng とは別の種から作り、ゲームの成り行きを変えずに毎回同じ操作にする。 */
 const pilot = new Rng(seed ^ 0x5eed);
 const t0 = Date.now();

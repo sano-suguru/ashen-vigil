@@ -8,6 +8,7 @@ import { lampCount } from './keepsakes';
 import { CHAPEL_LAMPS, CHAPEL_MODEL, BUILDING_SCALE } from './constants';
 import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
+import { darkness } from './time';
 
 export interface LightSource {
   x: number;
@@ -35,36 +36,49 @@ const PRAYER: [number, number, number] = [1, 0.8, 0.42];
 /** 浄めた祭壇に残る、静かな青白い光。 */
 const CLEANSED: [number, number, number] = [0.66, 0.82, 1];
 
-let cache: LightSource[] = [];
-let cacheFrame = -1;
+/** 灯りの一覧の作り置き（描画用と、決まり用の広い物。どの世界の、どのコマの物か）。 */
+const caches = { view: { g: null as Game | null, frame: -1, out: [] as LightSource[] }, rule: { g: null as Game | null, frame: -1, out: [] as LightSource[] } };
 let frame = 0;
+/** 決まり用の一覧を作り直すコマ（ゲームの進みでだけ進める。描画のコマでは作り直さない）。 */
+let ruleFrame = 0;
+/** 描画で拾う灯りの範囲（主人公からの横・縦）と、決まり（死霊の弱まり）で拾う範囲（一人ずつ動かす集落の端まで届く広さ）。 */
+const VIEW_REACH = { x: 1300, y: 1000 }, RULE_REACH = { x: 1700, y: 1700 };
 
-export function nextLightFrame(): void {
+/** 灯りの一覧を作り直す。rule ならゲームの進み（決まり用の一覧も作り直す）、でなければ描画のコマ。 */
+export function nextLightFrame(rule = false): void {
   frame++;
+  if (rule) ruleFrame++;
 }
 
-let livedFrame = -1;
+let livedFrame = -1, livedG: Game | null = null;
 let lived = new Set<number>();
 /** 人の住む家（住民の家の番号）。コマごとに一度だけ数える。 */
 function livedIn(g: Game): Set<number> {
-  if (livedFrame === frame) return lived;
+  if (livedFrame === frame && livedG === g) return lived;
   livedFrame = frame;
+  livedG = g;
   lived = new Set();
   for (const r of g.residents) if (r.alive && r.homeId != null) lived.add(r.homeId);
   return lived;
 }
 
-export function lightSources(g: Game): LightSource[] {
-  if (cacheFrame === frame) return cache;
-  cacheFrame = frame;
+/** 灯りの一覧。rule は決まり（死霊の弱まり）のための広い範囲。 */
+export function lightSources(g: Game, rule = false): LightSource[] {
+  const c = rule ? caches.rule : caches.view;
+  const f = rule ? ruleFrame : frame;
+  if (c.frame === f && c.g === g) return c.out;
+  c.frame = f;
+  c.g = g;
+  const reach = rule ? RULE_REACH : VIEW_REACH;
   const out: LightSource[] = [];
   const k = g.body;
   if (!k.dead) out.push({ x: k.x, y: k.y, z: 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch' });
   // 主人公の近く（画面と、その少し外）だけ。
-  const near = (x: number, y: number) => Math.abs(x - k.x) < 1300 && Math.abs(y - k.y) < 1000;
+  const near = (x: number, y: number) => Math.abs(x - k.x) < reach.x && Math.abs(y - k.y) < reach.y;
+  const dark = darkness(g.clock) > 0; // 篝火が燃えている頃か（建物ごとに読み込んだ関数を呼ばない）
   for (const b of g.buildings) {
     if (!isStanding(b) || !near(b.x, b.y)) continue;
-    if (b.type === 'brazier') out.push({ x: b.x, y: b.y, z: 12, r: 115, flicker: 1, warm: 1, power: 1, fire: true });
+    if (b.type === 'brazier') { if (dark && !b.unlit) out.push({ x: b.x, y: b.y, z: 12, r: 115, flicker: 1, warm: 1, power: 1, fire: true }); }
     else if (b.type === 'watchtower') out.push({ x: b.x, y: b.y, z: 60, r: 140, flicker: 0.8, warm: 1, power: 0.8, fire: true });
     else if (b.type === 'smithy') out.push({ x: b.x + b.w * 0.28, y: b.y + b.d * 0.1, z: 10, r: g.settlement(b.sid)?.forge ? 90 : 55, flicker: 1, warm: 1, power: 0.5, color: [1, 0.5, 0.22], fire: !!g.settlement(b.sid)?.forge, night: true });
     else if (b.type === 'chapel') {
@@ -134,14 +148,14 @@ export function lightSources(g: Game): LightSource[] {
   if (g.weather === 'rain' || g.weather === 'storm') {
     for (const l of out) if (l.fire) { l.r *= 0.75; l.power *= 0.75; }
   }
-  cache = out;
+  c.out = out;
   return out;
 }
 
 /** その地点の明るさ（死霊への効き目）0..1。 */
 export function lightAt(g: Game, x: number, y: number): number {
   let best = 0;
-  for (const l of lightSources(g)) {
+  for (const l of lightSources(g, true)) {
     const d = Math.hypot(l.x - x, l.y - y);
     if (d >= l.r) continue;
     best = Math.max(best, (1 - d / l.r) * l.power);

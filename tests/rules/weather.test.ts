@@ -7,7 +7,7 @@ import { variantFor, applyVariant, USTATS } from '../../src/game/undead';
 import { B_SWAMP, B_ASH, B_FOREST, B_HIGH } from '../../src/world/terrain';
 import { G_WATER, G_FORD, N_BLOCK } from '../../src/world/world';
 import { GRID_W, GRID_H } from '../../src/game/constants';
-import { newGame } from '../helpers/game';
+import { newGame, toDusk, run } from '../helpers/game';
 
 /** 世界の端から離れた、川と浅瀬の格子。 */
 function riverCells(g: Game): { water: number; ford: number } {
@@ -25,6 +25,8 @@ describe('天候', () => {
 
   test('雨の日は篝火・松明の照らす範囲が 0.75 倍', () => {
     const g = newGame();
+    toDusk(g);
+    run(g, 120, { until: () => g.night }); // 篝火が燃えるのは夜だけ
     g.addBuilding(g.home, 'brazier', g.body.x + 30, g.body.y, 0, true); // 主人公のそばに篝火を一つ置く
     g.weather = 'clear'; nextLightFrame();
     const lit0 = lightSources(g).filter((l) => l.fire).map((l) => l.r);
