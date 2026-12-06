@@ -14,7 +14,7 @@ export function hero(l: Look, off: HeroOff, pose: string, f: number, r = 1, weap
   const key = `${JSON.stringify(l)}:${off}:${pose}:${f}:${r}:${weapon}`;
   let m = cache.get(key);
   if (!m) {
-    m = pose === 'down' ? laid(buildRes(l, { ...rigHero(l, off, 'down', 0), weapon }, r), 12) : buildRes(l, { ...(l.hurt ? wounded(l, pose, rigHero(l, off, pose, f, weapon)) : rigHero(l, off, pose, f, weapon)), weapon }, r);
+    m = pose === 'down' ? laid(buildRes(l, { ...rigHero(l, off, 'down', 0, weapon), weapon }, r), 12) : buildRes(l, { ...(l.hurt ? wounded(l, pose, rigHero(l, off, pose, f, weapon)) : rigHero(l, off, pose, f, weapon)), weapon }, r);
     if (l.sick) sickSpots(m);
     if (cache.size > 400) cache.delete(cache.keys().next().value!);
     cache.set(key, m);
