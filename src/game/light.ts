@@ -136,7 +136,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
       const c = Math.cos(b.rot), sn = Math.sin(b.rot);
       if (g.night) for (const [wx, wy, face, hue] of CHAPEL_WINDOWS) {
         const oy = face === 's' ? 1 : -1;
-        const px = (wx + 1.5 - CHAPEL_MODEL.w / 2) * BUILDING_SCALE, py = (wy + 0.5 - CHAPEL_MODEL.d / 2) * BUILDING_SCALE;
+        const px = (wx + 1.5 - CHAPEL_MODEL.w / 2) * BUILDING_SCALE, py = (wy + 0.5 + 0.5 * oy - CHAPEL_MODEL.d / 2) * BUILDING_SCALE; // ガラスの外の面
         const nx = -sn * oy, ny = c * oy; // 壁の外向き（世界）
         const x = b.x + c * px - sn * py, y = b.y + sn * px + c * py;
         out.push({ x: x + nx * 12, y: y + ny * 12, z: 4, r: tend ? 34 : 26, flicker: tend ? 0.7 : 0.2, warm: 0, power: 0, color: hue ? [0.3, 0.42, 0.95] : [0.85, 0.28, 0.24], night: true, pane: { x, y, z: 8.5 * BUILDING_SCALE, nx, ny } });
