@@ -1740,15 +1740,16 @@ export class World {
 
   /**
    * 物の真ん中による粗い升（PROP_BIN 四方）ごとの、物の番号の索引（升ごとに番号の若い順）。物の数が変わったら作り直す
-   * （物は動かず、増えるだけ）。近くの物を探すたびに、世界じゅうの物をなめないため。
+   * （物は動かず、増えるだけ。物を動かす・取り除く仕組みを足す時は、ここも直す）。配列そのものが差し替わった時も作り直す。
+   * 近くの物を探すたびに、世界じゅうの物をなめないため。
    */
-  private propBins: { count: number; start: Int32Array; items: Int32Array } | null = null;
+  private propBins: { of: Prop[]; count: number; start: Int32Array; items: Int32Array } | null = null;
 
   /** 真ん中が [x0, x1] × [y0, y1] にかかる升の物の番号を、一つずつ渡す（升の中の物は、四角の外のこともある）。 */
   eachPropNear(x0: number, y0: number, x1: number, y1: number, each: (i: number) => void): void {
     const B = PROP_BIN, cols = PROP_COLS, rows = PROP_ROWS;
     let pb = this.propBins;
-    if (!pb || pb.count !== this.props.length) {
+    if (!pb || pb.of !== this.props || pb.count !== this.props.length) {
       const props = this.props, n = props.length;
       const binOf = new Int32Array(n), start = new Int32Array(cols * rows + 1);
       for (let i = 0; i < n; i++) {
@@ -1759,7 +1760,7 @@ export class World {
       for (let b = 0; b < cols * rows; b++) start[b + 1] += start[b];
       const fill = start.slice(0, cols * rows), items = new Int32Array(n);
       for (let i = 0; i < n; i++) items[fill[binOf[i]]++] = i;
-      pb = this.propBins = { count: n, start, items };
+      pb = this.propBins = { of: props, count: n, start, items };
     }
     const c0 = clamp(Math.floor(x0 / B), 0, cols - 1), c1 = clamp(Math.floor(x1 / B), 0, cols - 1);
     const r0 = clamp(Math.floor(y0 / B), 0, rows - 1), r1 = clamp(Math.floor(y1 / B), 0, rows - 1);
