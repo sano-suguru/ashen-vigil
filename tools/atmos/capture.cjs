@@ -62,7 +62,7 @@ const MODES = ['off', 'low', 'high'];
   await scene('2_dusk', () => {
     const { game: g, renderer: r } = window.__av;
     let n = 0;
-    while (window.__time.darkness(g.clock) < 0.5 && n++ < 100000) { window.__upd(1 / 30, null); g.body.hp = 100; }
+    while (window.__time.darkness(g.cal, g.clock) < 0.5 && n++ < 100000) { window.__upd(1 / 30, null); g.body.hp = 100; }
     g.undead.length = 0; g.banner = null;
     g.body.x = g.world.vx - 30; g.body.y = g.world.vy + 50; g.body.offhand = 'torch';
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0;
@@ -70,7 +70,7 @@ const MODES = ['off', 'low', 'high'];
   await scene('3_night', () => {
     const { game: g, renderer: r } = window.__av;
     let n = 0;
-    while (window.__time.darkness(g.clock) < 0.98 && n++ < 100000) { window.__upd(1 / 30, null); g.body.hp = 100; }
+    while (window.__time.darkness(g.cal, g.clock) < 0.98 && n++ < 100000) { window.__upd(1 / 30, null); g.body.hp = 100; }
     g.undead.length = 0; g.banner = null;
     g.body.x = g.world.vx; g.body.y = g.world.vy + 40; g.body.offhand = 'torch';
     r.cam.frame = 0.09; r.cam.fit(innerHeight); r.cam.rotIndex = 7; r.cam.angle = -Math.PI / 4;

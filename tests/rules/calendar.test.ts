@@ -39,6 +39,17 @@ describe('紀年と季節（§27・§33）', () => {
     expect(eraText(-5)).toBe('大崩れの5年前');
   });
 
+  test('暦はゲームごとに持つ：別のゲームを作っても、先のゲームの季節は変わらない', () => {
+    // 以前は暦をモジュールに置き、ゲームを作るたびに上書きしていた（並べて持つと、先のゲームが後のゲームの暦で動いた）。
+    const a = newGame();
+    a.cal = makeCalendar([5, 5, 5, 8], a.world.history.yearsAgo);
+    const b = newGame();
+    expect(seasonName(a.cal, 23)).toBe('冬');
+    expect(seasonName(b.cal, 23)).toBe('春');
+    // 読み込み直したゲームは、世界から同じ暦を作り直す。
+    expect(reload(b).cal).toEqual(b.cal);
+  });
+
   test('長い冬の世界では、冬が 8 日続く', () => {
     const g = newGame();
     const base = g.world.history.yearsAgo;
@@ -136,7 +147,7 @@ describe('年の出来事の名前（§27）', () => {
     g.markYear(2, '黒い井戸の祭壇が砕かれた');
     const g2 = reload(g);
     expect(g2.yearMarks).toEqual(g.yearMarks);
-    expect(calendarText(g.cal, g2.clock.day)).toContain('春');
+    expect(calendarText(g2.cal, g2.clock.day)).toContain('春');
   });
 });
 
