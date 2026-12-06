@@ -313,7 +313,7 @@ function rigHunter(l: Look, pose: ResPose, f: number): Rig {
  * 主人公（ドット絵の heroSprite：住民の姿のまま、手の物と左手の丸盾か松明で戦う。姿は騎士と同じ）。
  * 立つ・歩きは右手の道具を下げ、丸盾は脇に面を外へ、松明は胸の前に掲げる。攻撃：振り上げる → 体の前を横に薙ぐ
  * （軌跡は画面の上に描く） → 振り抜く。受ける：盾を体の前へ（松明の時は道具を斜めに立てて受ける）。
- * 身をかわす：低くかがんだ歩き（ドット絵の回避は、歩きの 1 コマを 2 段かがめた物）。怯む：両腕が外へ跳ね、体が反る。
+ * 回避：後ろと横へは盾を前に上げて跳び退き、前へは低く踏み込む（宙と着地の 2 コマずつ。騎士と同じ型）。怯む：両腕が外へ跳ね、体が反る。
  */
 export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: number, weapon?: string): Rig {
   const r = rest(l), dz = l.sex === 'f' ? 0 : 0.9;
@@ -322,11 +322,31 @@ export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: numbe
   if (off === 'torch') r.toolL = [0.08, 0.08, 1];
   switch (pose) {
     case 'idle': r.bob = f ? 0.7 : 0; break;
-    case 'walk': case 'dodge': {
-      const s = walk(r, l, pose === 'dodge' ? 0 : f, off === 'shield');
+    case 'walk': {
+      const s = walk(r, l, f, off === 'shield');
       if (off === 'torch') r.handL = [3.0, 2.8, 15.6 + dz];
       r.tool = [-0.3, 0.2 - s * 0.35, -1];
-      if (pose === 'dodge') { r.crouch = 2; r.lean = 0.25; r.bob = 0.4; r.handR = add(r.handR, [0, 1.5, 0]); r.handL = add(r.handL, [0, 1.2, -0.6]); }
+      break;
+    }
+    case 'dodge': {
+      // 回避（騎士と同じ型）。跳ぶ向きで姿を分ける：0・1 は後ろと横へ跳び退く、2・3 は前へ低く踏み込む。
+      if (f < 2) {
+        // 盾を前に上げ、0 は両足が浮いて後ろ足を伸ばし（胴は少し反る）、1 は低く着地して踏ん張る。
+        if (f === 0) { r.crouch = -0.6; r.lean = -0.14; r.stride = [1.8, -3.2]; r.lift = [2.0, 3.0]; }
+        else { r.crouch = 3; r.lean = 0.2; r.stride = [2.4, -3.2]; }
+        const hz = 13.6 + dz - r.crouch * 0.8;
+        r.handR = [-3.9, 1.8, hz]; r.tool = [-0.15, 0.6, -0.78];
+        if (off === 'shield') { r.handL = [2.0, 3.0, hz + 1.2]; r.shieldN = [0.3, 0.95, 0]; }
+        else r.handL = [3.0, 2.8, hz + 2];
+      } else {
+        // 胴を前へ倒し、2 は前足を大きく出して後ろ足で蹴り、3 は前へ低く着地する。手の物は後ろへ引き、盾は正面に構える。
+        if (f === 2) { r.crouch = 1.2; r.lean = 0.3; r.stride = [2.8, -2.8]; r.lift = [0, 1.8]; }
+        else { r.crouch = 2.6; r.lean = 0.34; r.stride = [3.0, -3.0]; }
+        const hz = 13.0 + dz - r.crouch * 0.8;
+        r.handR = [-3.9, -0.8, hz]; r.tool = [-0.2, -0.5, -0.84];
+        if (off === 'shield') { r.handL = [1.6, 3.8, hz + 1.6]; r.shieldN = [0.15, 0.99, 0]; }
+        else r.handL = [3.0, 3.2, hz + 2.4];
+      }
       break;
     }
     case 'attack':
@@ -347,6 +367,13 @@ export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: numbe
       break;
     case 'down': r.handR = [-3.9, 0.5, 11.6 + dz]; r.tool = [0, 0.06, -1]; r.handL = [3.9, 0.6, 11.8 + dz]; r.shieldN = [0.2, 1, 0]; r.toolL = [0, 0.1, -1]; break;
   }
+  // 子どもは手の位置・腰の落とし方・歩幅を体の大きさに縮める（上の数は大人の体の物。そのままだと手が頭の高さに来る）。
+  if (l.age === 'child') {
+    const kid = (v: V3): V3 => [v[0] * 0.66, v[1] * 0.7, v[2] * 0.6];
+    r.handR = kid(r.handR); r.handL = kid(r.handL); r.crouch *= 0.6;
+    r.stride = [r.stride[0] * 0.75, r.stride[1] * 0.75]; r.lift = [r.lift[0] * 0.75, r.lift[1] * 0.75]; // 子どもの歩幅（rigChild の 2.1 ほど）
+    if (weapon === 'stick') r.reach = 9; // 棒の長さ（hero.ts の heroTip と同じ）
+  }
   return r;
 }
 
@@ -357,9 +384,10 @@ export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: numbe
 function heroOff(c: Ctx): void {
   const { m, g } = c;
   if (g.hero === 'torch') {
-    const up = norm(g.toolL ?? [0, 0, 1]), hd = g.handL;
-    rod(c, Part.ItemL, add(hd, scale(up, -1.6)), add(hd, scale(up, 3.2)), WOOD, 0.62);
-    m.cap(Part.ItemL, add(hd, scale(up, 3.0)), add(hd, scale(up, 4.0)), 0.75, LEATHER_D);
+    // 子どもは体に合わせて短い松明（炎の位置は hero.ts の heroFlame と合わせる）。
+    const up = norm(g.toolL ?? [0, 0, 1]), hd = g.handL, t = c.kid ? 0.72 : 1;
+    rod(c, Part.ItemL, add(hd, scale(up, -1.6 * t)), add(hd, scale(up, 3.2 * t)), WOOD, 0.62);
+    m.cap(Part.ItemL, add(hd, scale(up, 3.0 * t)), add(hd, scale(up, 4.0 * t)), 0.75, LEATHER_D);
     return;
   }
   const n = norm(g.shieldN ?? [1, 0, 0]);
@@ -367,8 +395,10 @@ function heroOff(c: Ctx): void {
   if (Math.hypot(...up) < 0.3) up = [0, 0, 1];
   const side = cross(up, n);
   const sc = add(g.handL, scale(n, 1.0));
+  // 子どもは体に合わせて小さな盾。
+  const k = c.kid ? 0.72 : 1;
   m.fill(Part.ItemL, add(sc, [-5, -5, -5]), add(sc, [5, 5, 5]), (x, y, z) => {
-    const d = sub([x, y, z], sc), al = dot(d, n), u = dot(d, side), v = dot(d, up), rr = Math.hypot(u, v);
+    const d = sub([x, y, z], sc), al = dot(d, n), u = dot(d, side) / k, v = dot(d, up) / k, rr = Math.hypot(u, v);
     if (Math.abs(al) > 0.7 || rr > 3.6) return 0;
     if (u > 1.7 && v > 1.7 && rr > 2.7) return 0; // 欠けた縁
     if (al < -0.15) return Math.abs(v) < 0.45 || Math.abs(v - 1.6) < 0.4 ? LEATHER_D : WOOD; // 裏の革の帯
@@ -1245,14 +1275,14 @@ function heroGear(c: Ctx): void {
 /** 主人公の剣（鍛冶場で打った剣）：革を巻いた短い握り、鉄の鍔、研いだ刃（長さ 9 ほど。騎士の剣より短い）。 */
 function heroSword(c: Ctx): void {
   const { m, g } = c;
-  const td = norm(g.tool), hd = g.handR;
+  const td = norm(g.tool), hd = g.handR, bl = c.kid ? 6.7 : 9.6; // 子どもは体に合わせて短い刃（hero.ts の heroTip と同じ）
   m.cap(Part.ItemR, add(hd, scale(td, -1.3)), add(hd, scale(td, 0.8)), 0.55, LEATHER_D, true); // 握り
   m.ell(Part.ItemR, add(hd, scale(td, -1.6)), 0.6, 0.6, 0.6, IRON_D); // 柄頭
   let px = cross(td, [0, 0, 1]);
   if (Math.hypot(...px) < 0.3) px = [1, 0, 0];
   px = norm(px);
   m.cap(Part.ItemR, add(add(hd, scale(td, 1.0)), scale(px, -1.5)), add(add(hd, scale(td, 1.0)), scale(px, 1.5)), 0.5, IRON_D, true); // 鍔
-  m.cap(Part.ItemR, add(hd, scale(td, 1.4)), add(hd, scale(td, 9.6)), 0.66, (_x, _y, _z, t) => (t > 0.75 ? IRON : STEEL), true); // 刃
+  m.cap(Part.ItemR, add(hd, scale(td, 1.4)), add(hd, scale(td, bl)), 0.66, (_x, _y, _z, t) => (t > 0.75 ? IRON : STEEL), true); // 刃
 }
 
 /**

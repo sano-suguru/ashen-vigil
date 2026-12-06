@@ -3,7 +3,7 @@
 //   胸から脚の間へ垂れる細い陣羽織・足首まである暗いマント（裾は斜めに切れる）・細い帯と短い草摺り。
 //   長く明るい剣（金の鍔）・凧形の盾（明るい縁・暗い赤の面・金の十字）。夜は盾の代わりに松明。
 //   背丈は飾り布まで 30（兜 24..28・肩 22・腰 15・帯 14・脚 0..12）。
-// 姿：立つ 2・歩き 4・攻撃 3（振りかぶる・横に薙ぐ＋軌跡・振り抜く）・受ける・転がる・怯む（赤み）・倒れ（仰向け）。
+// 姿：立つ 2・歩き 4・攻撃 3（振りかぶる・横に薙ぐ＋軌跡・振り抜く）・受ける・回避 4（後ろへ跳び退く 宙・着地、前へ踏み込む 宙・着地）・怯む（赤み）・倒れ（仰向け）。
 import { Model, Part, laid, hsh, add, lerp3, mix, swingTrail, type Mat, type Ramp, type V3 } from './kit';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
@@ -26,7 +26,7 @@ MATS[RIVET] = { r: R(0x8d93a0, 0x8d93a0, 0x6a707c, 0x4a4e58) };
 MATS[BELT] = { r: R(0x25272e, 0x1b1c22, 0x17181d, 0x101114) };
 
 export type KnPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down';
-export const KN_POSES: [KnPose, number][] = [['idle', 2], ['walk', 4], ['attack', 3], ['block', 1], ['dodge', 1], ['hurt', 1], ['down', 1]];
+export const KN_POSES: [KnPose, number][] = [['idle', 2], ['walk', 4], ['attack', 3], ['block', 1], ['dodge', 4], ['hurt', 1], ['down', 1]];
 export type Off = 'shield' | 'torch';
 
 interface Rig {
@@ -85,6 +85,25 @@ export function rigOf(off: Off, pose: KnPose, f: number): Rig {
       if (off === 'shield') { r.block = true; r.handL = [1.2, 3.6, 17.5]; r.shieldN = [0.05, 1, 0]; }
       else { r.handR = [-3, 3, 17]; r.sword = [0.55, 0.2, 0.81]; }
       break;
+    case 'dodge':
+      // 回避（騎士でない主人公と同じ型）。体は敵を向いたまま動くので、跳ぶ向きで姿を分ける（設計書 §5）。
+      if (f < 2) {
+        // 0・1：後ろと横へ跳び退く。盾を前に上げたまま、0 は両足が浮いて後ろ足を伸ばし、1 は低く着地して踏ん張る。
+        if (f === 0) { r.bob = -0.8; r.stride = [2, -3.8]; r.lift = [2.2, 3.4]; r.sway = -1; }
+        else { r.bob = 3; r.stride = [2.8, -4]; r.sway = 0.5; }
+        r.handR = [-4.6, 2.2, 14.6 - r.bob * 0.5]; r.sword = [-0.15, 0.62, -0.77];
+        if (off === 'shield') { r.handL = [2.8, 3.0, 16.4 - r.bob * 0.5]; r.shieldN = [0.3, 0.95, 0]; }
+        else r.handL = [3.6, 3.2, 18.2 - r.bob * 0.5];
+      } else {
+        // 2・3：前へ低く踏み込む。2 は前足を大きく出して後ろ足で蹴り（マントは後ろへなびく）、3 は前へ低く着地する。
+        // 剣は後ろへ引いて下げ、盾は体の正面に構える。
+        if (f === 2) { r.bob = 1.2; r.stride = [3.6, -3.4]; r.lift = [0, 2]; r.sway = 1.4; }
+        else { r.bob = 2.6; r.stride = [3.8, -3.6]; r.sway = 0.9; }
+        r.handR = [-4.6, -1.4, 13.4 - r.bob * 0.5]; r.sword = [-0.2, -0.55, -0.81];
+        if (off === 'shield') { r.handL = [2.2, 4.2, 15.6 - r.bob * 0.5]; r.shieldN = [0.15, 0.99, 0]; }
+        else r.handL = [3.6, 3.6, 17.6 - r.bob * 0.5];
+      }
+      break;
     case 'hurt':
       r.bob = 1;
       r.handR = [-7.2, 0.4, 18]; r.sword = [-0.85, 0.1, -0.5];
@@ -108,7 +127,6 @@ export function knTrail(pose: KnPose, f: number): { p: V3; w: number }[] | null 
 /** 松明の炎の根元（立体の座標）。 */
 export function knFlame(off: Off, pose: KnPose, f: number): V3 | null {
   if (off !== 'torch' || pose === 'down') return null;
-  if (pose === 'dodge') return [4.2, 3, 7.5];
   const g = rigOf(off, pose, f);
   return add(g.handL, [0, 0.2, 4.6]);
 }
@@ -126,7 +144,7 @@ export function knight(off: Off, pose: KnPose, f: number, r = 1, gear: KnGear = 
     // 剣の長さはドット絵と同じく段ごとに 2 ずつ（既定の剣 1 で 12）。
     const bl = 10 + s * 2;
     // 倒れ：剣を脚に沿わせ、盾の面を前へ向けた立ち姿を、仰向けに寝かせる（剣が体から突き出さないように）。
-    m = pose === 'down' ? laid(build('shield', { ...rigOf('shield', 'idle', 0), handR: [-4.6, 0.6, 13.5], sword: [0, 0.08, -1], handL: [4.6, 1.8, 15], shieldN: [0.15, 1, 0] }, r, 0, bl), 14) : pose === 'dodge' ? roll(off, r, bl - 4.8) : build(off, hurt ? sagged(off, rigOf(off, pose, f)) : rigOf(off, pose, f), r, f, bl);
+    m = pose === 'down' ? laid(build('shield', { ...rigOf('shield', 'idle', 0), handR: [-4.6, 0.6, 13.5], sword: [0, 0.08, -1], handL: [4.6, 1.8, 15], shieldN: [0.15, 1, 0] }, r, 0, bl), 14) : build(off, hurt ? sagged(off, rigOf(off, pose, f)) : rigOf(off, pose, f), r, f, bl);
     if (s !== 1 || a !== 0) m = geared(m, s, a);
     cache.set(key, m);
   }
@@ -281,38 +299,6 @@ function build(off: Off, g: Rig, r: number, f: number, bl = 12): Model {
   const w = f % 2 ? 0.4 : 0;
   const pl: V3[] = [[0, 1.0, helmB + 5.4], [0, -0.6, helmB + 5.9], [0, -2.2, helmB + 5.0], [0, -3.2 - g.sway * 0.6, helmB + 3.2 - w], [0, -3.6 - g.sway, helmB + 1.4 - w]];
   for (let i = 0; i + 1 < pl.length; i++) m.cap(Part.Extra, pl[i], pl[i + 1], i < 2 ? 0.9 : 0.75, PLUME);
-  return m;
-}
-
-/** 回避：マントにくるまって低く転がる（兜は向く側へ寄せ、剣と盾・松明は脇に）。 */
-function roll(off: Off, r: number, bl = 7.2): Model {
-  const m = new Model(r, MATS, 15, 16);
-  m.ell(Part.Extra, [0, -0.5, 5.2], 5.6, 5, 4.8, CAPE);
-  m.ell(Part.Body, [0, 0.4, 7.4], 3.6, 2.8, 2.6, IRON);
-  m.ell(Part.Body, [-3, 0.4, 8.6], 1.6, 1.8, 1.2, IRON_HI);
-  m.ell(Part.Body, [3, 0.4, 8.6], 1.6, 1.8, 1.2, IRON_HI);
-  // 兜（前へ伏せる）と飾り布。
-  m.ell(Part.Head, [0, 3.4, 5.4], 2.1, 2.0, 2.2, IRON);
-  for (const x of [-1.5, -0.5, 0.5, 1.5]) m.feature([x, 5.3, 5.6], [0, 1, 0], SLIT);
-  m.cap(Part.Extra, [0, 3.6, 7.6], [0, 1.6, 9.4], 0.8, PLUME);
-  m.cap(Part.Extra, [0, 1.6, 9.4], [0, -1, 9.8], 0.8, PLUME);
-  // 剣は右の脇に寝かせ、前を向く。
-  m.cap(Part.ItemR, [-5, -2, 1.2], [-5, -0.4, 1.2], 0.55, IRON);
-  m.cap(Part.ItemR, [-6.8, -0.1, 1.2], [-3.2, -0.1, 1.2], 0.55, GOLD);
-  m.cap(Part.ItemR, [-5, 0.4, 1.2], [-5.4, 0.4 + bl, 1.0], 0.72, BLADE, true);
-  if (off === 'shield') {
-    m.fill(Part.ItemL, [3, -4, 0], [8, 5, 10], (x, y, z) => {
-      const u = y - 0.4, v = z - 5;
-      if (Math.abs(x - 5.6) > 0.9 || v > 3.6 || v < -4.4) return 0;
-      const hw = v > -0.6 ? 2.7 : 2.7 * (1 - (-0.6 - v) / 4.1) + 0.25;
-      if (Math.abs(u) > hw) return 0;
-      if (Math.abs(u) > hw - 0.75 || v > 2.9) return RIM;
-      if ((Math.abs(u) < 0.5 && v > -2.2 && v < 2.4) || (Math.abs(v - 1.2) < 0.5 && Math.abs(u) < 1.5)) return GOLD;
-      return FIELD;
-    });
-  } else {
-    m.cap(Part.ItemL, [4.2, 3, 2], [4.2, 3, 7], 0.7, WOOD);
-  }
   return m;
 }
 
