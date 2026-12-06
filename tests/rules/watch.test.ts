@@ -487,11 +487,11 @@ describe('警鐘（§36）', () => {
     for (let i = 0; i < 3; i++) {
       g.watchAlarm.delete(s.id);
       Watch.raise(g, s, b.x, b.y, b);
-      expect(ringer().sayText).toMatch(/のそばの(柵|石壁)/);
+      expect(ringer().sayText).toMatch(/井戸のそばの(柵|石壁)/);
     }
   });
 
-  test('警鐘が鳴っている間に別の所が破られたら、駆けつける所を移し、少し間を空けて「も」で叫び直す', () => {
+  test('警鐘が鳴っている間に別の所が破られたら、駆けつける所を移し、少し間を空けてから「も」で叫び直す（同じ所では叫び直さない）', () => {
     const g = newGame();
     const s = village(g);
     const walls = g.bOf(s).filter((o) => isWall(o.type) && !isGate(o.type) && o.progress >= 1 && !o.broken);
@@ -499,16 +499,22 @@ describe('警鐘（§36）', () => {
     jumpToDusk(g);
     run(g, 1);
     const ringer = () => g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15)!;
+    const keep = { each: () => { const a = g.watchAlarm.get(s.id); if (a) a.quiet = 0; } };
     Watch.raise(g, s, b1.x, b1.y, b1);
     const first = ringer().sayText;
-    // すぐ後の破れ目：駆けつける所は移るが、続けて叫びすぎない。
+    expect(first).not.toMatch(/もやられた|も破られた|今度は/);
+    // すぐ後の、別の所の破れ目：駆けつける所はすぐ移るが、叫びは間を空けてから。
     Watch.raise(g, s, b2.x, b2.y, b2);
     expect(Watch.alarmOf(g, s)).toEqual({ x: b2.x, y: b2.y });
     expect(ringer().sayText).toBe(first);
-    // 間を空けた後の破れ目は「も」で叫び直す。
-    run(g, 8, { each: () => { const a = g.watchAlarm.get(s.id); if (a) a.quiet = 0; } });
-    Watch.raise(g, s, b1.x, b1.y, b1);
-    expect(ringer().sayText).toMatch(/もやられた|も破られた|今度は/);
+    run(g, 8, keep);
+    const second = ringer().sayText;
+    expect(second).toMatch(/もやられた|も破られた|今度は/);
+    // 同じ所がまた破られても、叫び直さない。
+    run(g, 8, keep);
+    ringer().sayText = null;
+    Watch.raise(g, s, b2.x, b2.y, b2);
+    expect(ringer().sayText).toBeNull();
   });
 
   test('昼には警鐘は鳴らない', () => {
