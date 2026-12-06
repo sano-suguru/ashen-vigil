@@ -410,7 +410,7 @@ describe('警鐘（§36）', () => {
     expect(Watch.onWatch(g, r)).toBe(false);
   });
 
-  test('警鐘で起きた大人は、戦い慣れた守り手がそばにいない敵には斬りかからず、下がって待つ（起きた大人どうしでも）', () => {
+  test('警鐘で起きた大人は、一人では敵に斬りかからずに下がって待ち、ほかの守り手（起きた大人も）がそばに来れば数で囲んで叩く', () => {
     const g = newGame();
     const s = village(g, 6);
     const b = fenceOf(g, s);
@@ -418,25 +418,33 @@ describe('警鐘（§36）', () => {
     setDuty(g, s, []);
     g.undead.length = 0;
     run(g, 1);
-    // 起きる大人を二人だけにし、見張りはいなくして、騎士は遠ざける。
+    // 起きる大人を一人だけにし、見張りはいなくして、騎士は遠ざけ、主人公は聖堂に入れる。
     for (const o of g.rOf(s)) if (o.job === 'watchman') o.job = 'farmer';
     const pair = g.rOf(s).filter((o) => Watch.canWatch(g, o) && o.inside != null && o.inside === o.homeId).slice(0, 2);
     expect(pair.length).toBe(2);
-    for (const o of g.rOf(s)) if (!pair.includes(o) && o.age >= 15) o.hp = 40;
+    const [r, mate] = pair;
+    for (const o of g.rOf(s)) if (o !== r && o.age >= 15) o.hp = 40;
     for (const n of g.npcs) if (n.sid === s.id) { n.x = s.x + 2000; n.y = s.y; }
-    // 主人公も家に入れて、味方に数えないようにする。
     g.body.inside = chapelOf(g, s)!.id;
     damageBuilding(g, b, b.hp + 1);
-    for (const o of pair) expect(Watch.onWatch(g, o)).toBe(true);
+    expect(Watch.onWatch(g, r)).toBe(true);
+    expect(Watch.onWatch(g, mate)).toBe(false);
     run(g, 4);
-    // 一人目と破れ目の間（どちらにも近い所）に屍者を置く。
-    const at = { x: (pair[0].x + b.x) / 2, y: (pair[0].y + b.y) / 2 };
+    // 起きた大人と破れ目の間（どちらにも近い所）に屍者を置く。屍者は攻め返さず動かない（斬りかかるかだけを見る）。
+    const at = { x: (r.x + b.x) / 2, y: (r.y + b.y) / 2 };
     const z = UndeadSys.spawn(g, 'zombie', at.x, at.y, -1);
     z.hp = z.maxHp = 9999;
-    // 屍者は攻め返さず動かない（一撃受けて退く前に、斬りかかるかだけを見る）。
-    run(g, 6, { each: () => { z.cooldown = 99; z.attackT = 0; z.x = at.x; z.y = at.y; } });
+    const hold = { each: () => { z.cooldown = 99; z.attackT = 0; z.x = at.x; z.y = at.y; } };
+    run(g, 6, hold);
     expect(z.hp).toBe(9999);
-    expect(Math.hypot(pair[0].x - z.x, pair[0].y - z.y)).toBeLessThan(120);
+    expect(Math.hypot(r.x - z.x, r.y - z.y)).toBeLessThan(120);
+    // もう一人起きた大人が屍者のそばに来れば、二人で囲んで叩く。
+    mate.hp = 100;
+    if (mate.inside != null) Residents.leave(g, mate);
+    mate.x = at.x + 20; mate.y = at.y;
+    g.watchRoused.get(s.id)!.set(mate.id, false);
+    run(g, 6, hold);
+    expect(z.hp).toBeLessThan(9999);
   });
 
   test('昼には警鐘は鳴らない', () => {
