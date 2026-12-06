@@ -192,6 +192,12 @@ export class Renderer {
   /** この 1 コマの、灯りのない所の明るさ（灯りの地図と同じく半分にした値）。 */
   private frameAmb: [number, number, number] = [0.5, 0.5, 0.5];
   private ectx: CanvasRenderingContext2D;
+  /** このコマに光る物の絵へ何か描いたか・前のコマに描いたか（空のままなら消さず、仕上げへ渡し直さない）。 */
+  private emisUsed = false;
+  private emisPrev = true;
+  /** 灯りの地図が今持っている、灯りのない一様な絵の鍵（同じなら塗り直さず、仕上げへ渡し直さない）。 */
+  private lightKey = '';
+  private lightSame = false;
   /** 文字の層に後で描く物（体力の棒など）。 */
   private deferred: (() => void)[] = [];
   /** 今のフレームの灯り（ゆらぐ影に使う）。 */
@@ -260,6 +266,11 @@ export class Renderer {
     this.lctx = this.lightCv.getContext('2d')!;
     this.emisCv = document.createElement('canvas');
     this.ectx = this.emisCv.getContext('2d')!;
+    // 光る物の絵に描いたことを、描く命令の側で覚える（描く所を足しても、空かどうかを見誤らないように）。
+    for (const m of ['fillRect', 'drawImage', 'fill', 'stroke', 'putImageData', 'fillText'] as const) {
+      const f = (this.ectx[m] as (...a: unknown[]) => void).bind(this.ectx);
+      (this.ectx as unknown as Record<string, unknown>)[m] = (...a: unknown[]) => { this.emisUsed = true; f(...a); };
+    }
     this.nrmCv = document.createElement('canvas');
     this.nctx = this.nrmCv.getContext('2d')!;
     let post: Post | null = null;
@@ -340,6 +351,9 @@ export class Renderer {
     this.nrmCv.height = Math.ceil(this.canvas.height / 2);
     this.lightCv.width = this.emisCv.width = Math.ceil(this.canvas.width / 2);
     this.lightCv.height = this.emisCv.height = Math.ceil(this.canvas.height / 2);
+    // 大きさを入れ直すと中身が消えるので、次のコマは描き直して渡す。
+    this.lightKey = '';
+    this.emisPrev = true;
     this.cam.w = this.canvas.width;
     this.cam.h = this.canvas.height;
     this.cam.fit(h);
@@ -428,7 +442,10 @@ export class Renderer {
 
     // 天候と灯り。
     if (post) {
-      this.ectx.clearRect(0, 0, this.emisCv.width, this.emisCv.height);
+      // 光る物の絵は、前のコマに何か描いた時だけ消す（昼はたいてい空のまま）。
+      const emisPrev = this.emisPrev;
+      if (emisPrev) this.ectx.clearRect(0, 0, this.emisCv.width, this.emisCv.height);
+      this.emisUsed = false;
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt);
       pm('粒・煙');
       this.emitFx(g, ex.time);
@@ -449,6 +466,9 @@ export class Renderer {
       });
       const rainy = g.weather === 'rain' || g.weather === 'storm';
       const veil = fogVeil(g);
+      // 空のままの光る物の絵と、変わらない灯りの地図は、仕上げへ渡し直さない（仕上げのテクスチャが同じ絵を持っている）。
+      const emisSame = !this.emisUsed && !emisPrev;
+      this.emisPrev = this.emisUsed;
       this.post!.render(this.canvas, this.lightCv, this.emisCv, this.nrmCv, {
         dk, time: ex.time, mini: cam.miniature() * MINI_MAX, amb: this.frameAmb, lights: this.shadeLights,
         fog: (g.weather === 'fog' ? 2.4 : rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
@@ -459,7 +479,7 @@ export class Renderer {
         sun: this.frameSun.screen, sunK: this.frameSun.k * SUN_TUNE.face,
         grade: 1 - dk, gradeWarm: season === 3 ? 0 : 1,
         veil: veil?.rgb ?? [0, 0, 0], veilA: veil?.a ?? 0,
-      }, this.prof ? pm : undefined);
+      }, this.prof ? pm : undefined, { light: this.lightSame, emis: emisSame });
     } else {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt, true);
       pm('粒・煙');
@@ -544,12 +564,8 @@ export class Renderer {
     const amb = this.ambient(g, dk);
     this.frameAmb = [amb[0] * 0.5, amb[1] * 0.5, amb[2] * 0.5];
     const shade: { v: number[]; w: number }[] = [];
-    // 灯りどうしは足さず、重なった所は明るい方を取る（足すと、灯りの多い村の中が一面に照らされ、輪の間の闇が消えた）。
-    // 灯りだけを黒の上に重ねてから、最後に灯りのない所の明るさを足す（灯りは夜の暗さの上に乗る。置き換えると弱い灯りが暗くなる）。
-    lc.globalCompositeOperation = 'source-over';
-    lc.fillStyle = '#000';
-    lc.fillRect(0, 0, W, H);
-    lc.globalCompositeOperation = 'lighten';
+    // 画面にかかる灯りを先に拾う。
+    const lit: { cx: number; cy: number; r: number; k: number; col: number[] }[] = [];
     this.frameLights.forEach((l, i) => {
       // 火は夜だけ効く。穢れの光は昼もうっすら。
       // 主人公の灯りは主人公自身を白く飛ばさないよう控えめに。
@@ -564,6 +580,22 @@ export class Renderer {
       // 面の向きで照らす灯り（画面の画素で。地面の位置と、地面からの高さ）。
       const big = r / sc;
       shade.push({ v: [s.x, s.y, (l.z + 4) * cam.zoom, big, k * (col[0] + col[1] + col[2])], w: k * big });
+      lit.push({ cx, cy, r, k, col });
+    });
+    // 灯りが一つもかからない時（昼の多く）は、灯りのない所の明るさだけの一様な絵になる。前のコマと同じなら塗り直さない。
+    const ambCss = rgbCss(amb, 0.5);
+    const key = lit.length ? '' : `${W}x${H}:${ambCss}`;
+    this.lightSame = !!key && key === this.lightKey;
+    this.lightKey = key;
+    this.shadeLights = [];
+    if (this.lightSame) return;
+    // 灯りどうしは足さず、重なった所は明るい方を取る（足すと、灯りの多い村の中が一面に照らされ、輪の間の闇が消えた）。
+    // 灯りだけを黒の上に重ねてから、最後に灯りのない所の明るさを足す（灯りは夜の暗さの上に乗る。置き換えると弱い灯りが暗くなる）。
+    lc.globalCompositeOperation = 'source-over';
+    lc.fillStyle = '#000';
+    lc.fillRect(0, 0, W, H);
+    lc.globalCompositeOperation = 'lighten';
+    for (const { cx, cy, r, k, col } of lit) {
       lc.save();
       lc.translate(cx, cy);
       lc.scale(1, 0.62);
@@ -578,9 +610,9 @@ export class Renderer {
       lc.arc(0, 0, r, 0, Math.PI * 2);
       lc.fill();
       lc.restore();
-    });
+    }
     lc.globalCompositeOperation = 'lighter';
-    lc.fillStyle = rgbCss(amb, 0.5);
+    lc.fillStyle = ambCss;
     lc.fillRect(0, 0, W, H);
     lc.globalCompositeOperation = 'source-over';
     shade.sort((p, q) => q.w - p.w);
@@ -592,7 +624,10 @@ export class Renderer {
     const cam = this.cam, e = this.ectx, sc = this.emisCv.width / this.canvas.width, dk = this.frameDk;
     e.globalCompositeOperation = 'lighter';
     // 芯は強く、縁へ向かって柔らかく落とす（透けぐあいがそのまま光の強さになる）。
+    const W = this.emisCv.width, H = this.emisCv.height;
     const blob = (x: number, y: number, r: number, rgb: string, a: number) => {
+      // 画面の外の光は描かない（祭壇の光は世界じゅうの物を回すので）。
+      if (x + r < 0 || y + r < 0 || x - r > W || y - r > H) return;
       const grd = e.createRadialGradient(x, y, 0, x, y, r);
       grd.addColorStop(0, `rgba(${rgb},${a})`);
       grd.addColorStop(0.3, `rgba(${rgb},${a * 0.45})`);

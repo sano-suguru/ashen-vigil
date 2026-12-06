@@ -320,7 +320,7 @@ export class Post {
   }
 
   /** scene（場面）に light（灯りの地図）と emis（光る物）をかけて、この canvas に描く。 */
-  render(scene: HTMLCanvasElement, light: HTMLCanvasElement, emis: HTMLCanvasElement, nrm: HTMLCanvasElement, p: PostParams, mark?: (name: string) => void): void {
+  render(scene: HTMLCanvasElement, light: HTMLCanvasElement, emis: HTMLCanvasElement, nrm: HTMLCanvasElement, p: PostParams, mark?: (name: string) => void, same?: { light: boolean; emis: boolean }): void {
     const gl = this.gl, W = scene.width, H = scene.height;
     if (this.canvas.width !== W || this.canvas.height !== H) {
       this.canvas.width = W;
@@ -328,11 +328,12 @@ export class Post {
     }
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     this.upload(this.tex.scene, scene);
-    this.upload(this.tex.light, light);
+    // 前のコマと同じ絵（renderer が見分ける）は、テクスチャが持っているので渡し直さない。
+    if (!same?.light) this.upload(this.tex.light, light);
     // 光る物は、色に透けぐあいを掛けた形で受け取る（シェーダーは rgb を足すだけなので）。
     // 掛けずに渡すと、ブラウザが透けぐあいで割り戻した色が届き、消えかけの火の粉も光の縁も最も明るい色のまま足される。
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    this.upload(this.tex.emis, emis);
+    if (!same?.emis) this.upload(this.tex.emis, emis);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     this.upload(this.tex.nrm, nrm);
     mark?.('仕上げ：絵を渡す');
