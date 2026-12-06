@@ -5,7 +5,7 @@ import type { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
 import * as Residents from '../../src/game/residents';
 import * as Records from '../../src/game/records';
-import { resolveRaid } from '../../src/game/life';
+import { resolveRaid, onDawn as lifeDawn } from '../../src/game/life';
 import { knightsOf } from '../../src/game/oath';
 import { tier } from '../../src/game/village';
 import { workMul } from '../../src/game/character';
@@ -113,6 +113,26 @@ describe('開拓と移り住み（§14）', () => {
     run(g, 5, { until: () => g.settlements.length > n0 });
     expect(g.settlements.length).toBe(n0 + 1);
     expect(pioneers.every((r) => r.sid === g.settlements[n0].id)).toBe(true);
+  });
+
+  test('開拓者の連れ合いも共に発ち、連れ合いの分も旅の食料を持っていく', () => {
+    const g = newGame();
+    away(g);
+    const donor = fenced(g);
+    for (const s of g.settlements) { s.nextPioneerDay = s === donor ? 0 : 1e9; s.nextMigrantDay = 1e9; }
+    g.nextFoundDay = 0;
+    fill(g, donor, 12);
+    // 開拓者は若い順に選ばれる。一番若い見張りでない大人を、見張りでない大人と結ぶ。
+    const plain = g.rOf(donor).filter((r) => r.age >= 15 && r.job !== 'watchman' && r.job !== 'priest' && r.job !== 'carpenter' && r.job !== 'knight').sort((a, b) => a.age - b.age);
+    const [a, b] = [plain[0], plain[plain.length - 1]];
+    for (const r of [a, b]) { const sp = r.spouseId != null ? g.resident(r.spouseId) : undefined; if (sp) sp.spouseId = null; }
+    a.spouseId = b.id; b.spouseId = a.id;
+    let spent = 0;
+    for (let i = 0; i < 30 && !a.trip; i++) { donor.stock.food = 500; lifeDawn(g); spent = 500 - donor.stock.food; }
+    expect(a.trip?.kind).toBe('pioneer');
+    expect(b.trip?.kind).toBe('pioneer');
+    const left = g.residents.filter((r) => r.alive && r.trip?.kind === 'pioneer').length;
+    expect(spent).toBe(left * 4);
   });
 
   test('開拓者が出た後に守り手（騎士と見張り）を保てない集落からは、開拓者は出ない（§26 J）', () => {

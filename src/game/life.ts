@@ -373,7 +373,8 @@ function maybePioneer(g: Game, s: Settlement): void {
     g.note(r, `開拓者として${s.name}を発った。`);
     startTrip(g, r, 'pioneer', undefined, spot.x, spot.y, { siteId: spot.siteId });
   }
-  s.stock.food -= n * 4;
+  // 連れ合いの分も、旅の食料を持たせる。
+  s.stock.food -= (n + spouses.length) * 4;
   g.nextFoundDay = day + 2 * living;
   const where = spot.siteId != null ? `浄化された${g.world.sites[spot.siteId].name}へ` : '新しい土地を求めて';
   g.report(s, `${group.map((r) => r.name).join('と')}が、開拓者として${s.name}を発った。${where}向かう。`, 'info', true);
