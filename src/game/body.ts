@@ -503,7 +503,7 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
   if (e.loose > 0) { e.loose += dt; if (e.loose >= LOOSE_T) e.loose = 0; }
   const bow = !!s && (s.arrows ?? 0) >= 1, stone = !bow && !!s && s.stock.stone >= 1;
-  e.stone = !bow;
+  e.stone = !bow && stone; // 矢も石も尽きれば、備えの弓を持つだけ
   if (!bow && !stone) { e.draw = 0; e.aim = null; return true; }
   if (e.draw <= 0) {
     if ((inp.draw || inp.attack) && e.loose === 0 && k.stamina >= 10) { e.draw = 0.001; e.aim = null; e.tx = e.ty = undefined; }

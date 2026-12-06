@@ -1200,7 +1200,7 @@ function dogTarget(g: Game, u: Undead): { x: number; y: number; body: boolean; r
   if (u.targetKind === 'body' && !gone(g.body)) return { x: g.body.x, y: g.body.y, body: true };
   if (u.targetKind === 'resident') {
     const r = g.resident(u.targetId);
-    if (r && r.alive && r.inside == null) return { x: r.x, y: r.y, body: false, r };
+    if (r && r.alive && r.inside == null && !perchOf(g, r)) return { x: r.x, y: r.y, body: false, r }; // 登り切った者には地上から届かない
   }
   return null;
 }
@@ -1308,7 +1308,7 @@ function wolfPrey(g: Game, u: Undead): WolfPrey | null {
   }
   if (u.targetKind === 'resident') {
     const r = g.resident(u.targetId);
-    if (r && r.alive && r.inside == null) return { x: r.x, y: r.y, name: r.name, hit: (d) => hurtResident(g, r, d, 'werewolf') };
+    if (r && r.alive && r.inside == null && !perchOf(g, r)) return { x: r.x, y: r.y, name: r.name, hit: (d) => hurtResident(g, r, d, 'werewolf') };
   }
   return null;
 }
