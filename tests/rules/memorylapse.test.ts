@@ -135,14 +135,14 @@ describe('これまでの早送り（§33 の 31）', () => {
   test('景色の季節と紀年は、生まれた日から数えた本当の暦の日のもの。描くための日はその季節の日', () => {
     const g = newGame();
     const kid = kidOf(g);
-    kid.bornDay! -= Math.floor(g.cal.yearLen * 0.6); // 年の途中で生まれた
+    kid.bornDay! -= Math.floor(AGE_DAYS * 0.6); // 年の途中で生まれた
     const m = Memory.start(g, kid)!;
     const seasons = new Set<number>();
     for (let i = 0; i < 40; i++) {
       m.age = 2 + i / 40;
       const s = Memory.seasonAt(g, m);
       seasons.add(s);
-      const day = Math.floor(kid.bornDay! + m.age * g.cal.yearLen);
+      const day = Math.floor(kid.bornDay! + m.age * AGE_DAYS);
       expect(s).toBe(seasonOf(g.cal, day));
       expect(Memory.eraAt(g, m)).toBe(eraOf(g.cal, day));
       expect(seasonOf(g.cal, Memory.dayOfSeason(g, s))).toBe(s);

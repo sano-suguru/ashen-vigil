@@ -395,21 +395,23 @@ export class Renderer {
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     }
 
-    this.drawGroundMarks(g, ex);
+    // 景色だけの時（これまでの早送り）は、いまの跡（血・屍者の残骸・持ち場・粒・数字）を描かない。
+    const sc = this.scenery;
+    if (!sc) this.drawGroundMarks(g, ex);
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
     list.sort((a, b) => a.key - b.key);
     this.drawSunShadows(g, list, dk);
     this.beginXray();
     for (const d of list) d.draw();
-    this.drawFx(g, ex.time);
+    if (!sc) this.drawFx(g, ex.time);
     this.normalsOn = false;
 
     // 天候と灯り。
     if (post) {
       this.ectx.clearRect(0, 0, this.emisCv.width, this.emisCv.height);
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt);
-      this.emitFx(g, ex.time);
+      if (!sc) this.emitFx(g, ex.time);
       this.drawWeather(g, dt);
       this.drawGlows(g, ex.time);
       this.buildLightMap(g, ex.time, dk);
@@ -453,9 +455,11 @@ export class Renderer {
     o.imageSmoothingEnabled = false;
     this.endXray(o);
     for (const d of this.deferred) d();
-    this.drawTextFx(g);
+    if (!sc) {
+      this.drawTextFx(g);
+      this.drawMarks(g, ex);
+    }
     this.drawBubbles(g, ex);
-    this.drawMarks(g, ex);
     this.drawPrompt(ex);
     this.drawTracker(g, ex);
     this.drawFps(performance.now() - t0, realDt);
@@ -1177,7 +1181,7 @@ export class Renderer {
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
       // 建て始める前の薄い下書きは人物が透けて見えるので、隠す物にしない。
       const occ = !BUILD_DEFS[b.type].walkable && b.progress > 0;
-      list.push({ key, draw: () => { this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false; if (b.trampledDay != null) this.drawTrampled(g, b); }, shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, b.type === 'chapel' ? lk.variant % 20 : lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
+      list.push({ key, draw: () => { this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false; if (b.trampledDay != null && !this.scenery) this.drawTrampled(g, b); }, shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, b.type === 'chapel' ? lk.variant % 20 : lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
       if (b.progress >= 1 && hasStair(b)) {
         const st = stairOf(b).mid;

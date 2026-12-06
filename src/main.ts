@@ -505,7 +505,7 @@ function musicState(): MusicState {
     time: !game.flowing && !game.lifeOver && !game.resting && !memory,
     // これまでの早送り（§33 の 31）も、人生の間の早送りと同じ音楽（持続音と主題の欠片）。いまの時刻の音楽は鳴らさない。
     // 新しい世界の最初の一生（題字の間）では、題字の一曲のまま。
-    between: !!game.flowing?.between || !!memory,
+    between: !!game.flowing?.between || (!!memory && started),
     paused: document.hidden,
     day: game.clock.day,
     t: game.clock.t,
@@ -527,15 +527,17 @@ function memoryFrame(dt: number): void {
   // 描く間だけ、時計を景色の季節の昼にする（描き終えたら戻す。ゲームの時は進まない）。
   const clock = game.clock;
   const day = Memory.dayOfSeason(game, Memory.seasonAt(game, mem.m));
-  const weather = game.weather;
+  const weather = game.weather, lightning = game.lightning;
   game.clock = { ...clock, day, t: dayLen(game.cal, day) * 0.45 };
   game.weather = 'clear';
+  game.lightning = 0;
   renderer.scenery = true;
   try {
     renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
   } finally {
     game.clock = clock;
     game.weather = weather;
+    game.lightning = lightning;
   }
   const now = performance.now();
   const realDt = Math.min(0.25, (now - mem.last) / 1000);

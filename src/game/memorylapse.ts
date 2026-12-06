@@ -4,7 +4,7 @@
 import type { Game } from './game';
 import type { Resident } from './types';
 import { memories, type StoryLine } from './birth';
-import { eraOf, seasonOf } from './time';
+import { AGE_DAYS, eraOf, seasonOf } from './time';
 
 /** 一年の長さ（秒）・Space を押している間の速さ・思い出の行が出た年に止まる長さ（ユーザーと決めた：一年約 2 秒、行の年はゆっくり）。 */
 export const MEMORY = { yearSec: 2, fast: 4, hold: 3.5 };
@@ -43,7 +43,7 @@ export function start(g: Game, r: Resident): MemoryLapse | null {
   if (!lines.length) return null;
   const cap = Math.floor(r.age);
   return {
-    rid: r.id, lines, bornDay: r.bornDay ?? g.clock.day - Math.floor(r.age) * g.cal.yearLen, cap, age: 0, hold: 0, next: 0,
+    rid: r.id, lines, bornDay: r.bornDay ?? g.clock.day - Math.floor(r.age) * AGE_DAYS, cap, age: 0, hold: 0, next: 0,
     ask: cap >= ASK_AGE && !(r.answers ?? []).some((a) => a.age === ASK_AGE),
     waiting: false, skipping: false, done: false,
   };
@@ -115,9 +115,12 @@ export function skip(m: MemoryLapse): { lines: StoryLine[]; ask: boolean } {
   return { lines, ask: false };
 }
 
-/** 景色の中の年齢に当たる暦の日（生まれた季節から巡り、紀年も本当の暦の年で変わる）。 */
+/**
+ * 景色の中の年齢に当たる暦の日（生まれた季節から巡り、紀年も本当の暦の年で変わる）。
+ * 年齢の一年は思い出の行の年（birth.ts の memories）と同じ AGE_DAYS で数え、見出しの年と行の出来事の年をそろえる。
+ */
 function dayAt(g: Game, m: MemoryLapse): number {
-  return Math.min(g.clock.day, Math.floor(m.bornDay + m.age * g.cal.yearLen));
+  return Math.min(g.clock.day, Math.floor(m.bornDay + m.age * AGE_DAYS));
 }
 
 /** 景色の季節（0 春〜3 冬）。 */
