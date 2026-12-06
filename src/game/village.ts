@@ -626,7 +626,7 @@ function markLineFarms(g: Game, s: Settlement): void {
 }
 
 /** 印の付いた畑を取り払い、資材の半分を蓄えに戻す。 */
-function clearFarm(g: Game, b: Building, text: string): void {
+export function clearFarm(g: Game, b: Building, text: string): void {
   const s = g.settlement(b.sid);
   if (s) {
     s.stock.wood += Math.floor((BUILD_DEFS.farm.cost.wood ?? 0) / 2);

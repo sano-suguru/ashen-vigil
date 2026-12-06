@@ -222,7 +222,7 @@ async function partB(p) {
     if (!sm) {
       // 空きがなければ、畑を一つ取り払って跡（鍛冶場より広い）に置く。決めた位置に置くと、ほかの建物に重なることがある。
       let spot = window.__findSpot(g, g.home, 'smithy');
-      if (!spot) { const f = g.bOf(g.home).find((b) => b.type === 'farm'); spot = { x: f.x, y: f.y }; g.removeBuilding(f); }
+      if (!spot) { const f = g.bOf(g.home).find((b) => b.type === 'farm'); if (f) { spot = { x: f.x, y: f.y }; g.removeBuilding(f); } else spot = { x: g.world.vx + 90, y: g.world.vy - 70 }; }
       sm = g.addBuilding(g.home, 'smithy', spot.x, spot.y, 0, true);
     }
     sm.tier = 3;

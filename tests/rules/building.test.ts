@@ -290,6 +290,16 @@ describe('建物は重ならない（ほかの集落の建物とも）', () => {
     expect(overlappingBuildings(g)).toEqual([]);
   });
 
+  test('住み直しても、近くの生きている集落が自分の田畑に作った畑には触れない', () => {
+    const g = newGame();
+    const from = g.home;
+    // 自分の田畑の内（中心から FIELD_R まで）で、新しい集落の輪にもかかる畑。
+    const own = g.addBuilding(from, 'farm', from.x + 380, from.y, 0, true);
+    const founders = [0, 1].map((i) => g.makeResident(from.id, i ? 'm' : 'f', 24, 'farmer', 'founder', from.x, from.y + 50));
+    Places.found(g, from.x + 700, from.y, founders, from);
+    expect(g.buildings.includes(own)).toBe(true);
+  });
+
   test('同じ所に何度住み直しても、前に落ちた集落の建物は残らない（名は一番新しく落ちた集落から継ぐ）', () => {
     const g = newGame();
     const from = g.home;
@@ -297,6 +307,7 @@ describe('建物は重ならない（ほかの集落の建物とも）', () => {
     const settle = () => Places.found(g, x, y, [0, 1].map((i) => g.makeResident(from.id, i ? 'm' : 'f', 24, 'farmer', 'founder', from.x, from.y + 50)), from);
     const first = settle();
     Places.fall(g, first);
+    first.fallenDay = (first.fallenDay ?? 0) - 3; // 一つ目は先に落ちた
     const second = settle();
     second.name = '二度目の村';
     Places.fall(g, second);

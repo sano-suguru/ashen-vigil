@@ -3,7 +3,7 @@ import type { Game } from './game';
 import type { Building, Resident, Settlement, BuildingType } from './types';
 import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
-import { RING_R, RING_RADII, RAID_RANGE } from './constants';
+import { RING_R, RING_RADII, RAID_RANGE, FIELD_R } from './constants';
 import { isStanding, isWall, isGate, bodyRect } from './buildings';
 import { IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
@@ -316,7 +316,7 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
   // 落ちた集落の跡なら、同じ名で住み直す。同じ所で何度も落ちていれば、一番新しく落ちた集落の名を継ぎ、
   // どの跡の建物も片付ける（一つ目の跡だけを片付けると、後で落ちた集落の掲示板などが重なって残った）。
   const olds = g.settlements.filter((o) => o.fallen && dist(o.x, o.y, x, y) < RING_R);
-  const old = olds[olds.length - 1];
+  const old = olds.reduce<Settlement | undefined>((a, o) => (!a || (o.fallenDay ?? 0) > (a.fallenDay ?? 0) ? o : a), undefined);
   if (old) {
     x = old.x;
     y = old.y;
@@ -324,8 +324,13 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
     for (const b of g.buildings.filter((b) => ids.has(b.sid))) g.removeBuilding(b);
   }
   // 住み直した所は、新しい集落の土地になる。ほかの集落がそこに作っていた畑（浄化した場所の畑）は、輪の内にかかる物を取り払う
-  // （聖堂や墓地がその上に建ってしまうため）。
-  for (const b of g.buildings.filter((b) => b.type === 'farm' && dist(b.x, b.y, x, y) < RING_R + Math.hypot(b.w, b.d) / 2)) g.removeBuilding(b);
+  // （聖堂や墓地がその上に建ってしまうため）。持ち主の集落の土地（田畑の内）にある畑には触れない。
+  for (const b of g.buildings) {
+    if (b.type !== 'farm' || dist(b.x, b.y, x, y) >= RING_R + Math.hypot(b.w, b.d) / 2) continue;
+    const owner = g.settlement(b.sid);
+    if (owner && !owner.fallen && dist(b.x, b.y, owner.x, owner.y) <= FIELD_R) continue;
+    Village.clearFarm(g, b, '跡地の畑は、住み直した人々の土地になった。');
+  }
   const leader = founders[0]?.job ?? null;
   const honor = old ? undefined : honorOf(g, rng, founders);
   const s = createSettlement(g, old ? old.name : null, x, y, g.clock.day, leader, rng, undefined, honor?.name);
