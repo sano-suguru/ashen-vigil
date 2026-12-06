@@ -497,18 +497,20 @@ describe('警鐘（§36）', () => {
     const q = side(s, b, -130);
     well.x = q.x; well.y = q.y;
     g.watchAlarm.delete(s.id);
-    g.watchNightTold.clear(); g.watchNightCried.clear();
+    g.watchNightCried.clear();
     Watch.raise(g, s, b.x, b.y, b);
     expect(ringer().sayText).toMatch(/井戸の方の(柵|石壁)/);
   });
 
-  test('警鐘が鳴っている間に別の所が破られたら、駆けつける所を移し、少し間を空けてから「も」で叫び直す（同じ所では叫び直さない）', () => {
+  test('警鐘が鳴っている間に別の所が破られたら、駆けつける所を移し、「も」で叫び直す（叫んだすぐ後と、同じ所では叫ばない）', () => {
     const g = newGame();
     const s = village(g);
     const walls = g.bOf(s).filter((o) => isWall(o.type) && !isGate(o.type) && o.progress >= 1 && !o.broken);
-    // 二つの破れ目は、輪のいちばん離れた所どうし（同じ所とみなされないように）。
+    // 三つの破れ目は、輪の上で互いに離れた所（同じ所とみなされないように）。
     const b1 = walls[0];
-    const b2 = [...walls].sort((p1, p2) => Math.hypot(p2.x - b1.x, p2.y - b1.y) - Math.hypot(p1.x - b1.x, p1.y - b1.y))[0];
+    const byFar = (from: { x: number; y: number }) => [...walls].sort((p1, p2) => Math.hypot(p2.x - from.x, p2.y - from.y) - Math.hypot(p1.x - from.x, p1.y - from.y));
+    const b2 = byFar(b1)[0];
+    const b3 = walls.filter((o) => o !== b1 && o !== b2).sort((p1, p2) => Math.min(Math.hypot(p2.x - b1.x, p2.y - b1.y), Math.hypot(p2.x - b2.x, p2.y - b2.y)) - Math.min(Math.hypot(p1.x - b1.x, p1.y - b1.y), Math.hypot(p1.x - b2.x, p1.y - b2.y)))[0];
     jumpToDusk(g);
     run(g, 1);
     const ringer = () => Watch.ringerOf(g, s)!;
@@ -516,17 +518,19 @@ describe('警鐘（§36）', () => {
     Watch.raise(g, s, b1.x, b1.y, b1);
     const first = ringer().sayText;
     expect(first).not.toMatch(/もやられた|も破られた|今度は/);
-    // すぐ後の、別の所の破れ目：駆けつける所はすぐ移るが、叫びは間を空けてから。
+    // 叫んだすぐ後の、別の所の破れ目：駆けつける所は移るが、叫ばない。
     Watch.raise(g, s, b2.x, b2.y, b2);
     expect(Watch.alarmOf(g, s)).toEqual({ x: b2.x, y: b2.y });
     expect(ringer().sayText).toBe(first);
+    // 間が空いた後の、別の所の破れ目は「も」で叫ぶ。
     run(g, 8, keep);
-    const second = ringer().sayText;
-    expect(second).toMatch(/もやられた|も破られた|今度は/);
+    Watch.raise(g, s, b3.x, b3.y, b3);
+    expect(Watch.alarmOf(g, s)).toEqual({ x: b3.x, y: b3.y });
+    expect(ringer().sayText).toMatch(/もやられた|も破られた|今度は/);
     // 同じ所がまた破られても、叫び直さない。
     run(g, 8, keep);
     ringer().sayText = null;
-    Watch.raise(g, s, b2.x, b2.y, b2);
+    Watch.raise(g, s, b3.x, b3.y, b3);
     expect(ringer().sayText).toBeNull();
   });
 
@@ -543,12 +547,12 @@ describe('警鐘（§36）', () => {
     run(g, 1);
     const ringer = () => Watch.ringerOf(g, s)!;
     Watch.raise(g, s, b.x, b.y, b);
-    Watch.raise(g, s, house.x, house.y, house);
     run(g, 8, { each: () => { const a = g.watchAlarm.get(s.id); if (a) a.quiet = 0; } });
+    Watch.raise(g, s, house.x, house.y, house);
     expect(ringer().sayText).toContain(`${owner.name}の家`);
   });
 
-  test('警鐘が止んでも、同じ夜の次の破れ目は「も」で叫び、叫べないまま時が経った破れ目は叫ばずに捨てる', () => {
+  test('警鐘が止んでも、同じ夜の次の破れ目は「も」で叫ぶ。夜が明ければ「も」を付けない', () => {
     const g = newGame();
     const s = village(g);
     const walls = g.bOf(s).filter((o) => isWall(o.type) && !isGate(o.type) && o.progress >= 1 && !o.broken);
@@ -563,23 +567,13 @@ describe('警鐘（§36）', () => {
     g.watchAlarm.delete(s.id);
     Watch.raise(g, s, b2.x, b2.y, b2);
     expect(ringer().sayText).toMatch(/もやられた|も破られた|今度は/);
-    // 警鐘が止んだ後、その夜にもう破られた所がまた破られたら「また」。
+    // 次の夜の最初の破れ目には付けない。
+    jumpToDawn(g);
+    jumpToDusk(g);
+    run(g, 1);
     g.watchAlarm.delete(s.id);
     Watch.raise(g, s, b1.x, b1.y, b1);
-    expect(ringer().sayText).toMatch(/また/);
-    // 叫べる人がいないまま時が経てば、控えた破れ目は捨てる。
-    g.watchAlarm.delete(s.id);
-    const r = ringer();
-    const job = r.job;
-    const others = g.rOf(s).filter((o) => o !== r && (o.job === 'bellringer' || o.job === 'watchman'));
-    for (const o of [r, ...others]) o.hidden = true;
-    const b3 = walls.find((o) => Math.hypot(o.x - b1.x, o.y - b1.y) > 150 && Math.hypot(o.x - b2.x, o.y - b2.y) > 150) ?? b1;
-    Watch.raise(g, s, b3.x, b3.y, b3);
-    expect(g.watchAlarm.get(s.id)!.pending!.length).toBe(1);
-    run(g, 25, { each: () => { const a = g.watchAlarm.get(s.id); if (a) a.quiet = 0; } });
-    expect(g.watchAlarm.get(s.id)?.pending?.length ?? 0).toBe(0);
-    for (const o of [r, ...others]) o.hidden = false;
-    expect(r.job).toBe(job);
+    expect(ringer().sayText).not.toMatch(/もやられた|も破られた|今度は/);
   });
 
   test('昼には警鐘は鳴らない', () => {
