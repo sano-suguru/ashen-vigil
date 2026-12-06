@@ -269,12 +269,14 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   const walls = own.filter((b) => isWall(b.type) && isStanding(b));
   const houses = own.filter((b) => (b.type === 'house' || b.type === 'storehouse' || b.type === 'smithy') && isStanding(b));
   let broke = 0;
+  const fell: Building[] = [];
   while (breaks-- > 0) {
     const pool = walls.length ? walls : houses;
     if (!pool.length) break;
     const b = pool.splice(g.rng.int(0, pool.length - 1), 1)[0];
     b.hp = 0;
     b.broken = true;
+    fell.push(b);
     if (b.occupants.length) Residents.evacuate(g, b);
     if (!isWall(b.type)) Funeral.scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     broke++;
@@ -284,8 +286,10 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   if (ch && isStanding(ch) && excess > 16 && g.rng.chance(0.3)) {
     ch.hp = 0;
     ch.broken = true;
+    fell.push(ch);
     lines.push('聖堂が崩された');
   }
+  Village.collapseSound(g, fell);
   // 死者。騎士から、次に見張りから倒れる（§29：群れと主に真っ先に立たされる）。
   // 鐘で早く籠もった集落は、死者が一人少ない（§26 G）。
   let deaths = Math.max(0, Math.floor(excess / 9 + g.rng.next() * 0.7) - (s.belledDay === g.clock.day - 1 || s.belledDay === g.clock.day ? 1 : 0));

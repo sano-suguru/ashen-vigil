@@ -1653,7 +1653,8 @@ export class Renderer {
   private burst(b: Building, lapse: boolean, fall: boolean): void {
     const wall = isWall(b.type), flat = b.type === 'farm' || b.type === 'graveplot';
     // 薄い粒をたくさん重ねて、ひと続きの靄にする（濃い粒を少し撒くと、建物を囲む玉の列に見えた）。
-    const n = (wall ? 5 : flat ? 12 : 34) * (lapse ? 1.4 : 1) * (fall ? 1.3 : 1);
+    // 柵や壁が崩れた時は、区画が小さくても多めに、屍者の頭より高く噴き上げる（破られたことが、群がる屍者に隠れないように）。
+    const n = (wall ? (fall ? 17 : 5) : flat ? 12 : 34) * (lapse ? 1.4 : 1) * (fall ? 1.3 : 1);
     const big = lapse ? 1.5 : 1;
     const c = Math.cos(b.rot), sn = Math.sin(b.rot);
     for (let i = 0; i < n; i++) {
@@ -1667,7 +1668,7 @@ export class Renderer {
       const sp = (10 + Math.random() * 16) * big;
       this.motes.push({
         x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly, z: 1 + Math.random() * 4,
-        vx: (c * ox - sn * oy) * sp, vy: (sn * ox + c * oy) * sp, vz: (fall ? 6 + Math.random() * 12 : 2 + Math.random() * 6) * big,
+        vx: (c * ox - sn * oy) * sp, vy: (sn * ox + c * oy) * sp, vz: (fall ? (wall ? 14 + Math.random() * 18 : 6 + Math.random() * 12) : 2 + Math.random() * 6) * big,
         life: 0, max: (1.6 + Math.random() * 1.6) * big, kind: 'build', k: fall ? 1 : 0,
       });
     }
