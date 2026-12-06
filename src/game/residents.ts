@@ -1966,7 +1966,9 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
     // 高い所にいれば、まず降りる（降りるまでは駆けつけた者のまま。降りてから聖堂へ向かう）。
     if (r.inside == null && climbDown(g, r, dt)) return true;
     Watch.unrouse(g, r);
-    if (r.inside != null) return false;
+    r.attackT = 0;
+    // 聖堂の中なら、そのまま休む。家の中で（死霊に）襲われたなら、家を出て聖堂へ退く。
+    if (r.inside != null) { if (g.building(r.inside)?.type === 'chapel') return false; leave(g, r); }
     const ch = chapelOf(g, home);
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s) setTask(g, r, 'flee', s.doorX, s.doorY, s.id);
@@ -2009,7 +2011,7 @@ function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: n
   for (const n of g.npcs) if (!n.dead && !n.gone && n.sid === home.id && n.hp > n.maxHp * 0.3 && Math.hypot(n.x - foe.x, n.y - foe.y) <= FRIEND_R && !wallBetween(g.world, n.x, n.y, foe.x, foe.y)) return true;
   // 主人公は、その集落の人で、外に立っている時だけ。
   const hr = g.resident(g.heroRid);
-  return !!hr && hr.sid === home.id && !g.body.dead && g.body.inside == null && Math.hypot(g.body.x - foe.x, g.body.y - foe.y) <= FRIEND_R;
+  return !!hr && hr.sid === home.id && !g.body.dead && g.body.inside == null && Math.hypot(g.body.x - foe.x, g.body.y - foe.y) <= FRIEND_R && !wallBetween(g.world, g.body.x, g.body.y, foe.x, foe.y);
 }
 
 /** 昨夜の夜番は、朝のうち眠る（見張りの朝と同じ。§36）。眠っていれば true。 */

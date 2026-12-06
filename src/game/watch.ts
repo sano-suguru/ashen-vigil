@@ -380,6 +380,18 @@ function insider(g: Game, s: Settlement): { x: number; y: number } | null {
   return best;
 }
 
+/** 警鐘が止んだ：起きた大人を家へ戻す。一撃受けていた人は、その夜はもう起こさない。振りかけの構えは外す。 */
+function endRouse(g: Game, sid: number): void {
+  const m = g.watchRoused.get(sid);
+  if (!m) return;
+  for (const [id, hit] of m) {
+    if (hit) g.watchSpent.add(id);
+    const r = g.resident(id);
+    if (r) r.attackT = 0;
+  }
+  g.watchRoused.delete(sid);
+}
+
 /** 毎コマ：柵の内に敵が入れば警鐘を鳴らし、敵がいなくなってしばらくしたら止める。 */
 export function update(g: Game, dt: number): void {
   g.watchT -= dt;
@@ -392,7 +404,7 @@ export function update(g: Game, dt: number): void {
     if (left.length) g.watchCry.set(id, left); else g.watchCry.delete(id);
   }
   for (const s of g.settlements) {
-    if (s.fallen || !g.detailed.has(s.id) || !fenced(g, s)) { g.watchAlarm.delete(s.id); g.watchRoused.delete(s.id); continue; }
+    if (s.fallen || !g.detailed.has(s.id) || !fenced(g, s)) { g.watchAlarm.delete(s.id); endRouse(g, s.id); continue; }
     const p = insider(g, s);
     const a = g.watchAlarm.get(s.id);
     if (p) {
@@ -400,7 +412,7 @@ export function update(g: Game, dt: number): void {
       else { a.quiet = 0; if (dist(a.x, a.y, p.x, p.y) > 60) { a.x = p.x; a.y = p.y; } }
     } else if (a) {
       a.quiet += 0.5;
-      if (a.quiet >= ALARM_QUIET) { g.watchAlarm.delete(s.id); g.watchRoused.delete(s.id); }
+      if (a.quiet >= ALARM_QUIET) { g.watchAlarm.delete(s.id); endRouse(g, s.id); }
     }
   }
 }
