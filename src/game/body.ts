@@ -417,6 +417,7 @@ export function priestHeal(g: Game, s?: Settlement): string {
 export function unstick(g: Game): void {
   const k = g.body;
   const w = g.world;
+  if (g.heroPerch) return; // 高い所の上（建物の上の立つ所）・登り降りの途中は、川に関わらない
   if (friendlyPassable(w.nav[w.cellOf(k.x, k.y)]) && w.baseNav[w.cellOf(k.x, k.y)] === 0) return;
   for (let r = 8; r < 200; r += 8)
     for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
@@ -446,7 +447,7 @@ const STONE_DMG = 1.5;
 
 /** 狙える敵か（倒れていない・吊られていない・高く舞っていない）。 */
 function shootable(u: Undead): boolean {
-  return u.deadT <= 0 && u.burnT <= 0 && !u.hang && (u.fly ?? 0) <= 10;
+  return u.deadT <= 0 && u.burnT <= 0 && !u.hang && !u.lurk && (u.fly ?? 0) <= 10; // 木に紛れた枝絡みは、見えないので狙えない
 }
 
 /** 高い所から射る（落とす）矢・石が届く広さ。矢が尽きていれば石の届く広さ。 */
@@ -535,7 +536,7 @@ function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
   const k = g.body, e = g.heroPerch!, p = e.perch, s = g.settlement(e.sid)!;
   const { x: tx, y: ty } = landing(g, inp, t, bow);
   const d = dist(p.x, p.y, tx, ty);
-  k.stamina -= BODY.attackCost;
+  k.stamina = Math.max(0, k.stamina - BODY.attackCost);
   k.staminaDelay = 0.8;
   e.loose = 0.001;
   const dmg = BODY.damage * Hero.attackMul(g) * (bow ? 1 : STONE_DMG);

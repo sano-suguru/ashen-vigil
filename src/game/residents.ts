@@ -1283,7 +1283,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
         const a = Math.atan2(an.y - r.y, an.x - r.x), side = t.n % 2 ? 1 : -1;
         const tx = hit ? an.x : an.x + Math.cos(a) * 12 + Math.cos(a + Math.PI / 2) * 9 * side;
         const ty = hit ? an.y : an.y + Math.sin(a) * 12 + Math.sin(a + Math.PI / 2) * 9 * side;
-        g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 14, tx, ty, tz: hit ? 5 : 0, life: 0.12 + d / 420 });
+        const fly = 0.12 + d / 420;
+        g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 14, tx, ty, tz: hit ? 5 : 0, life: hit ? fly : fly + ARROW_STUCK, fly }); // 外れた矢は刺さって残る（§36）
         g.play('bow', r.x, r.y, 0.35);
         if (hit) {
           an.hp -= 40;

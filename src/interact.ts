@@ -74,7 +74,7 @@ export function findTarget(g: Game): Target | null {
   if (k.channel) return null;
   // 高い所の上（登り降りの途中も）では、F は降りるだけ。梯子・石段の下では登る（亡骸を担いでいる間は登れない。§36）。
   // 登り口のそばの亡骸・落とし物・人・門は、登るより先（そこで拾えない・話せない・開けられないことのないように）。ほかは登るのが先。
-  if (g.heroPerch) return { kind: 'perch', up: false, x: k.x, y: k.y };
+  if (g.heroPerch) return g.heroPerch.up === false ? null : { kind: 'perch', up: false, x: k.x, y: k.y }; // 降りている間は何もしない
   const t = findTargetInner(g);
   const first = !!t && (t.kind === 'corpse' || t.kind === 'remains' || t.kind === 'drop' || t.kind === 'resident' || t.kind === 'npc' || t.kind === 'gate');
   if (k.corpse == null && !first) {

@@ -329,6 +329,30 @@ describe('主人公が上から射る（§36）', () => {
     expect(Body.aimTarget(g, lit.x, lit.y)?.id).toBe(u.id);
   });
 
+  test('木に紛れた敵には吸い付かない', () => {
+    const g = newGame();
+    const { s } = atTowerFoot(g);
+    toDay(g);
+    const p = climbUp(g);
+    const at = outward(s, p, 60);
+    const u = dummy(g, at);
+    u.lurk = true;
+    expect(Body.aimTarget(g, at.x, at.y)).toBeNull();
+    u.lurk = false;
+    expect(Body.aimTarget(g, at.x, at.y)?.id).toBe(u.id);
+  });
+
+  test('上にいる間、川が変わって岸へ寄せる決まりは主人公を動かさない', () => {
+    const g = newGame();
+    atTowerFoot(g);
+    toDay(g);
+    const p = climbUp(g);
+    Body.unstick(g);
+    expect(Math.hypot(g.body.x - p.x, g.body.y - p.y)).toBeLessThan(0.01);
+    run(g, 0.1);
+    expect(g.heroPerch).not.toBeNull();
+  });
+
   test('矢が尽きたら石を落とし、集落の石が減る', () => {
     const g = newGame();
     const { s } = atTowerFoot(g);

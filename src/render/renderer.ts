@@ -2157,12 +2157,12 @@ export class Renderer {
   }
 
   /** 絵の縁取り：絵の形を一画素ずつ四方へずらして、絵の後ろに置く。 */
-  private drawRim(sp: Sprite, x: number, y: number, z: number, scale: number): void {
+  private drawRim(sp: Sprite, x: number, y: number, z: number, scale: number, alpha = 1): void {
     const s = this.cam.toScreen(x, y, z), k = this.cam.zoom * scale, ctx = this.ctx;
     const dx = Math.round(s.x - sp.ax * k), dy = Math.round(s.y - sp.ay * k), w = sp.canvas.width * k, h = sp.canvas.height * k;
     const rim = rimOf(sp.canvas), o = Math.max(1, Math.round(k));
     ctx.imageSmoothingEnabled = false;
-    ctx.globalAlpha = 0.7;
+    ctx.globalAlpha = 0.7 * alpha;
     for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(rim, dx + i * o, dy + j * o, w, h);
     ctx.globalAlpha = 1;
   }
@@ -2353,7 +2353,7 @@ export class Renderer {
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。
     const hp = this.game?.heroPerch;
-    if (!dead && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, z, boss?.scale ?? 1);
+    if (!dead && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, z, boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
     this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1); // 倒れた者は白で覆わない
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
     const top = z + spriteTop(sp) * (boss?.scale ?? 1) + 3;
