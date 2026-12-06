@@ -184,6 +184,19 @@ describe('開拓と移り住み（§14）', () => {
     expect(g.residents.some((r) => r.alive && r.trip?.kind === 'migrant' && r.trip.from === from.id)).toBe(true);
   });
 
+  test('感染した人・匿うかを問われている人は、自分から移り住まない', () => {
+    const g = newGame();
+    away(g);
+    const from = fenced(g);
+    for (const s of g.settlements) { s.nextPioneerDay = 1e9; s.nextMigrantDay = s === from ? 0 : 1e9; }
+    fill(g, from, 14);
+    // 移り住める独り身の大人を、半分は感染させ、半分は匿うかを問われている人にする。
+    const single = g.rOf(from).filter((r) => r.age >= 16 && r.spouseId == null);
+    single.forEach((r, i) => { if (i % 2) r.infectedDay = g.clock.day; else g.pendingHide.push(r.id); });
+    for (let i = 0; i < 10; i++) { from.nextMigrantDay = 0; lifeDawn(g); }
+    expect(single.some((r) => r.trip)).toBe(false);
+  });
+
   test('人の多い集落から少ない集落へ、住民が歩いて移り住む', () => {
     const g = newGame();
     away(g);

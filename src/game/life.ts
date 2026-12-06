@@ -328,8 +328,9 @@ export function onDawn(g: Game): void {
 
 /** r が集落を出てよいか。leaving は一緒に出ていく人（欠かせない役目の残りを数える時に除く）。 */
 function canLeave(g: Game, s: Settlement, r: Resident, leaving: Resident[] = []): boolean {
-  // 騎士は誓った集落を離れない（§29）。
+  // 騎士は誓った集落を離れない（§29）。感染した人・外の小屋の人・匿われている人・匿うかを問われている人・主人公への申し出の相手も出ていかない。
   if (r.age < 15 || r.greyDay != null || r.trip || r.inside != null && g.night || r.id === g.heroRid || r.job === 'knight') return false;
+  if (r.infectedDay != null || r.exiled != null || r.hidden || g.pendingHide.includes(r.id) || g.life.proposal === r.id) return false;
   const adults = g.rOf(s).filter((o) => o.age >= 15 && !leaving.includes(o));
   // 欠かせない役目の最後の一人は残る。
   for (const j of ['priest', 'carpenter'] as const) if (r.job === j && adults.filter((o) => o.job === j).length <= 1) return false;
