@@ -368,8 +368,11 @@ export function update(g: Game, dt: number): void {
 export function lineFor(g: Game, r: Resident): string {
   // 非常時は、普段の言葉を言わず、その時の短い叫びだけ（鴉から逃げる人は鴉のこと）。
   const fleeing = r.task?.kind === 'flee';
-  if (fleeing || Watch.inPeril(g, sOf(g, r), r.x, r.y)) {
-    const list = perilLines(r.job, r.age, fleeing, fleeing && r.task!.targetId < 0);
+  const peril = Watch.inPeril(g, sOf(g, r), r.x, r.y);
+  if (fleeing || peril) {
+    // 鴉から逃げている時と、そばにいるのが鴉だけの時は、鴉のことを叫ぶ。
+    const crows = peril === 'crow' || (!peril && r.task!.targetId < 0);
+    const list = perilLines(r.job, r.age, fleeing, crows);
     return pickFresh(g, list) ?? g.rng.pick(list);
   }
   if (!g.night && r.infectedDay != null && g.rng.chance(0.6)) return pickFresh(g, SICK_LINES) ?? g.rng.pick(SICK_LINES);

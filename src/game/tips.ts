@@ -161,9 +161,13 @@ export function update(g: Game, dt: number): void {
   const speaking = g.tipSpeaking;
   if (speaking) {
     const r = g.resident(speaking.rid);
-    // 非常時になったら、話の途中でもやめる（言葉は、話し始めた時にできごとへ残してある）。
-    if (!r || !r.alive || r.inside != null || g.body.dead || inPeril(g, g.settlement(r.sid), r.x, r.y)) {
-      if (r && r.sayText === speaking.lines[speaking.i]) { r.sayText = null; r.sayT = 0; }
+    if (!r || !r.alive || r.inside != null || g.body.dead) { g.tipSpeaking = null; g.tipRestT = 20; return; }
+    // 非常時になったら、話の途中でもやめ、収まってから初めから話し直す。
+    if (inPeril(g, g.settlement(r.sid), r.x, r.y)) {
+      if (r.sayText === speaking.lines[speaking.i]) { r.sayText = null; r.sayT = 0; }
+      g.tipsSeen = g.tipsSeen.filter((x) => x !== speaking.id);
+      if (!g.tipsPending.includes(speaking.id)) g.tipsPending.unshift(speaking.id);
+      if (!g.tipsCut.includes(speaking.id)) g.tipsCut.push(speaking.id);
       g.tipSpeaking = null; g.tipRestT = 20; return;
     }
     speaking.t -= dt;
@@ -197,10 +201,14 @@ export function update(g: Game, dt: number): void {
     g.tipsPending = g.tipsPending.filter((x) => x !== id);
     g.tipsSeen.push(id);
     const lines = linesOf(g, def);
-    g.addLog(`${r.name}「${lines.join('')}」`, 'info');
-    const note = noteOf(g, def);
-    if (note) g.addLog(note, 'info');
-    g.tipSpeaking = { rid: r.id, lines, i: 0, t: lineTime(lines[0]) };
+    // 途中でやめた手引きの話し直しは、できごとに二度残さない。
+    if (g.tipsCut.includes(id)) g.tipsCut = g.tipsCut.filter((x) => x !== id);
+    else {
+      g.addLog(`${r.name}「${lines.join('')}」`, 'info');
+      const note = noteOf(g, def);
+      if (note) g.addLog(note, 'info');
+    }
+    g.tipSpeaking = { id, rid: r.id, lines, i: 0, t: lineTime(lines[0]) };
     r.sayText = lines[0];
     r.sayT = g.tipSpeaking.t;
     r.thinkT = Math.max(r.thinkT, 10);
