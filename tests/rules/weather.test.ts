@@ -1,5 +1,5 @@
 // 天候と川・季節・アンデッドの変わり種（設計書 §17・§19）。
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import { lightSources, nextLightFrame } from '../../src/game/light';
 import { seasonOf, setSeasonPlan } from '../../src/game/time';
@@ -74,10 +74,10 @@ describe('季節', () => {
   test('長い冬の世界では冬が 8 日', () => {
     newGame();
     setSeasonPlan([5, 5, 5, 8]);
+    onTestFinished(() => setSeasonPlan([5, 5, 5, 5])); // 確かめが落ちても戻す（ほかのファイルへ漏らさない）
     expect(seasonOf(16)).toBe(3);
     expect(seasonOf(23)).toBe(3);
     expect(seasonOf(24)).toBe(0);
-    setSeasonPlan([5, 5, 5, 5]);
   });
 });
 

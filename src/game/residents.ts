@@ -919,9 +919,8 @@ function corpseTask(g: Game, r: Resident, asPriest: boolean): boolean {
     if (busy.has(c.id) || c.carrier != null) continue;
     const kind = Funeral.riteKind(g, s, c, hasPriest);
     if (!kind) {
-      const key = `${s.id}:${g.clock.day}`;
-      if (!g.noRiteWarned.has(key)) {
-        g.noRiteWarned.add(key);
+      if (g.noRiteWarned.get(s.id) !== g.clock.day) {
+        g.noRiteWarned.set(s.id, g.clock.day);
         g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}墓地は埋まり、焼く木材もない。弔えない亡骸が残っている。`, 'bad');
       }
       return false;

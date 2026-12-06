@@ -6,7 +6,7 @@
 // 集落の誕生・陥落で後から変わる地面と場所（廃村）は、Game が保存して読み込み時に描き直す。
 import { Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
-import { footprint as footprint_, eachFootCell as eachFootCell_ } from '../game/footprint';
+import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_ } from '../game/footprint';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_ } from '../game/constants';
 import { makeGates as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
@@ -20,7 +20,7 @@ import { segDistance, growCluster, WeightedBag, type Anchor, type Blueprint } fr
 import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
 // 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
-const footprint = footprint_, eachFootCell = eachFootCell_;
+const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_;
 
 export const G_GRASS = 0, G_ROAD = 1, G_FOREST = 2, G_WATER = 3, G_GRAVE = 4, G_RUIN = 5, G_VILLAGE = 6, G_FORD = 7, G_BRIDGE = 8;
@@ -1850,7 +1850,15 @@ export class World {
     if (!opened.size) return;
     const BW = Math.ceil(GRID_W / 8), BH = Math.ceil(GRID_H / 8);
     const bins = new Uint8Array(BW * BH);
-    for (const k of opened) bins[((k % GRID_W) >> 3) + ((Math.floor(k / GRID_W)) >> 3) * BW] = 1;
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const k of opened) {
+      const gx = k % GRID_W, gy = Math.floor(k / GRID_W);
+      bins[(gx >> 3) + (gy >> 3) * BW] = 1;
+      x0 = Math.min(x0, gx * CELL); x1 = Math.max(x1, gx * CELL + CELL);
+      y0 = Math.min(y0, gy * CELL); y1 = Math.max(y1, gy * CELL + CELL);
+    }
+    // 形を引く前に、開けた升目を囲む四角から、どの形でも届かない物を外す。
+    const far = maxFootReach() + CELL * 2;
     const touches = (x: number, y: number, r: number): boolean => {
       const bx0 = Math.max(0, Math.floor((x - r) / (CELL * 8))), bx1 = Math.min(BW - 1, Math.floor((x + r) / (CELL * 8)));
       const by0 = Math.max(0, Math.floor((y - r) / (CELL * 8))), by1 = Math.min(BH - 1, Math.floor((y + r) / (CELL * 8)));
@@ -1860,6 +1868,8 @@ export class World {
     };
     for (let j = 0; j < this.props.length; j++) {
       const q = this.props[j];
+      const qr = q.r + far;
+      if (q.x < x0 - qr || q.x > x1 + qr || q.y < y0 - qr || q.y > y1 + qr) continue;
       if ((skip && skip.has(j)) || !this.propSolid(q)) continue;
       const fq = q.kind === 'tree' ? null : footprint(`${q.kind}:${q.variant}`);
       if (touches(q.x, q.y, Math.max(q.r, fq ? fq.reach : 0) + CELL)) this.markProp(j, opened);

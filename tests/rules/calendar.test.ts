@@ -1,5 +1,5 @@
 // 暦（設計書 §27・§33）：一年は春夏秋冬の四季で、季節は 5 日。紀年は「大崩れから◯年」。年の出来事の名前・集落の数え方。
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import { eraOf, eraText, seasonName, calendarText, setSeasonPlan, seasonStart, yearStart, dayOf, seasonDays, dayArc, phaseName } from '../../src/game/time';
 import { yearTitle, yearLabel, settlementAge, bornEra } from '../../src/game/calendar';
@@ -42,13 +42,13 @@ describe('紀年と季節（§27・§33）', () => {
   test('長い冬の世界では、冬が 8 日続く', () => {
     const g = newGame();
     setSeasonPlan([5, 5, 5, 8]);
+    onTestFinished(() => setSeasonPlan([5, 5, 5, 5])); // 確かめが落ちても戻す（ほかのファイルへ漏らさない）
     const base = g.world.history.yearsAgo;
     expect([16, 20, 23].map(seasonName)).toEqual(['冬', '冬', '冬']);
     expect(seasonDays(16)).toBe(8);
     expect(seasonName(24)).toBe('春');
     expect(eraOf(24)).toBe(base + 1);
     expect(seasonStart(24)).toBe(true);
-    setSeasonPlan([5, 5, 5, 5]);
   });
 
   test('季節が変わると記録に残り、年が変わると皆が一つ年を取って「大崩れから◯年、春が来た」と残る', () => {

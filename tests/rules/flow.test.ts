@@ -1,5 +1,5 @@
 // 時が流れる（設計書 §26 D）。一人の人生の中では流さなくなった（§33 の 1）。ここで確かめるのは、数年を流す仕組みそのもの（道具と、人生の間の早送りの土台）と、結婚の申し出。
-import { describe, expect, test } from 'vitest';
+import { describe, expect, onTestFinished, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
 import * as Flow from '../../src/game/flow';
@@ -54,6 +54,7 @@ describe('流れる（§26 D）', () => {
   test('長い冬の世界（冬が 8 日）でも、二年を流せば年が二回変わり、ちょうど二つ年を取る（§27）', () => {
     const g = atHome('farmer', 20);
     setSeasonPlan([5, 5, 5, 8]);
+    onTestFinished(() => setSeasonPlan([5, 5, 5, 5])); // 確かめが落ちても戻す（ほかのファイルへ漏らさない）
     const r = Hero.heroOf(g)!;
     r.vow = true;
     const era = eraOf(g.clock.day);

@@ -48,6 +48,17 @@ export function footprint(key: string): Footprint | null {
   return f;
 }
 
+let maxReach = -1;
+
+/** どの形の reach も超えない長さ（形を戻さずに、表の大きさから見積もる）。 */
+export function maxFootReach(): number {
+  if (maxReach < 0) {
+    maxReach = 0;
+    for (const e of Object.values(FOOTPRINT_DATA)) maxReach = Math.max(maxReach, (Math.hypot(e[0], e[1]) / 2 + 0.71) * e[2]);
+  }
+  return maxReach;
+}
+
 /**
  * (x, y) に向き rot で置いた形が覆う升目を、一つずつ渡す。升目の真ん中が膝より高い柱の上にある升目だけ
  * （建物の体と同じ決まり。升目より細い物は、升目の真ん中にかかった時だけ塞ぐ）。渡した数を返す。
