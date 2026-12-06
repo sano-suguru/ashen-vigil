@@ -47,6 +47,23 @@ describe('保存と読み込み', () => {
     expect(g2.settlements[camp.id].fallen).toBe(true);
   });
 
+  test('野営地で屍騎士が起き上がった夜は、読み込み直しても覚えている（同じ夜にまた起き上がらない）', () => {
+    const g = newGame();
+    g.campNight = g.clock.day;
+    expect(reload(g).campNight).toBe(g.clock.day);
+  });
+
+  test('夜の間に保存して読み込み直しても、夜明けの知らせは夕暮れから数え、遠くの集落を進める刻みも続きから', () => {
+    const g = newGame();
+    g.killedAtDusk = g.stats.killed - 5;
+    g.deathsAtDusk = g.stats.deaths - 1;
+    g.abstractT = 4.9;
+    const b = reload(g);
+    expect(b.stats.killed - b.killedAtDusk).toBe(5);
+    expect(b.stats.deaths - b.deathsAtDusk).toBe(1);
+    expect(b.abstractT).toBe(4.9);
+  });
+
   test('直した橋は、読み込んでも渡れる', () => {
     const g = new Game(6); // 崩れた大橋のある種
     const bb = g.world.brokenBridge!;

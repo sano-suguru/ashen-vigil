@@ -32,7 +32,6 @@ import * as Keepsakes from './keepsakes';
 const DETAIL_CAP = 100;
 /** 遠くの集落を進める間隔（秒）。 */
 const ABSTRACT_STEP = 5;
-let abstractT = 0;
 
 // ---- 詳しさの切り替え ----
 
@@ -113,10 +112,10 @@ function unfold(g: Game, s: Settlement, first: boolean): void {
 // ---- 遠くの集落を数字で進める ----
 
 export function update(g: Game, dt: number): void {
-  abstractT += dt;
-  if (abstractT < ABSTRACT_STEP) return;
-  const step = abstractT;
-  abstractT = 0;
+  g.abstractT += dt;
+  if (g.abstractT < ABSTRACT_STEP) return;
+  const step = g.abstractT;
+  g.abstractT = 0;
   for (const s of g.settlements) {
     if (s.fallen || g.detailed.has(s.id)) continue;
     abstractTick(g, s, step);
