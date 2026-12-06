@@ -397,8 +397,8 @@ function shout(g: Game, s: Settlement, a: NonNullable<ReturnType<Game['watchAlar
   if (!ringer) return false;
   ringer.sayText = alarmLine(g, s, ringer, x, y, cause, !!cause && g.watchNightCried.has(s.id));
   ringer.sayT = 4;
-  a.hush = ALARM_HUSH;
-  if (cause) g.watchNightCried.add(s.id);
+  // 叫んだ後の間は、破れ目を叫んだ時だけ置く（「中に入られた！」のすぐ後の破れ目は叫ぶ）。
+  if (cause) { a.hush = ALARM_HUSH; g.watchNightCried.add(s.id); }
   return true;
 }
 
@@ -508,11 +508,10 @@ function alarmLine(g: Game, s: Settlement, who: Resident, x: number, y: number, 
   const hit = (place: string) => again ? [`${place}もやられた！`, `${place}も破られた！`, `今度は${place}だ！`] : [`${place}が破られた！`, `${place}がやられた！`, `${place}だ！`];
   let kind = b ? kindOf(b) : 'in', heads: string[];
   if (!b) {
-    // 入り込まれた時は、敵が今いる所ではなく、この警鐘で最後に破られた柵・門で言う。
-    //   なければ、まだ破れたままの、前に破られた所（その夜の物とは限らないので、今も破れている時だけ）。なければ敵のいる所。
+    // 入り込まれた時は、敵が今いる所ではなく、まだ破れたままの、最後に破られた柵・門で言う
+    //   （その夜の物とは限らないので、今も破れている時だけ）。なければ敵のいる所。
     const wb = g.watchBreach.get(s.id);
-    const open = wb && g.bOf(s).some((o) => isWall(o.type) && o.broken && Math.hypot(o.x - wb.x, o.y - wb.y) < SAME_R) ? wb : undefined;
-    const br = [...(g.watchAlarm.get(s.id)?.told ?? [])].reverse().find((t) => t.kind === 'wall' || t.kind === 'gate') ?? open;
+    const br = wb && g.bOf(s).some((o) => isWall(o.type) && o.broken && Math.hypot(o.x - wb.x, o.y - wb.y) < SAME_R) ? wb : undefined;
     const at = placeOf(g, s, br ? br.x : x, br ? br.y : y);
     heads = ['中に入られた！', `${at.near ?? at.dir}から入り込まれた！`, '柵の内に入られたぞ！'];
   } else {

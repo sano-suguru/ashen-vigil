@@ -477,10 +477,13 @@ describe('警鐘（§36）', () => {
     const g = newGame();
     const s = village(g);
     // ほかの目印（聖堂・鍛冶場・倉庫・井戸・見張り台・墓地）がいちばん遠い柵を選ぶ。
-    const marks = g.bOf(s).filter((o) => ['chapel', 'smithy', 'storehouse', 'well', 'watchtower', 'graveplot'].includes(o.type));
+    // 確かめの井戸のほかに井戸があれば片付ける（同じ種類が二つあると方角を足すため）。
+    for (const o of g.bOf(s).filter((o2) => o2.type === 'well')) o.hp = 0, o.broken = true;
+    const marks = g.bOf(s).filter((o) => ['chapel', 'smithy', 'storehouse', 'watchtower', 'graveplot'].includes(o.type));
     const far = (o: { x: number; y: number }) => Math.min(...marks.map((m) => Math.hypot(m.x - o.x, m.y - o.y)), 1e9);
     const b = g.bOf(s).filter((o) => isWall(o.type) && !isGate(o.type) && o.progress >= 1 && !o.broken).sort((p1, p2) => far(p2) - far(p1))[0];
-    expect(far(b)).toBeGreaterThan(60);
+    // ほかの目印は、動かした井戸（130）より遠い。
+    expect(far(b)).toBeGreaterThan(140);
     jumpToDusk(g);
     run(g, 1);
     // 破れ目のすぐ内側に井戸を置く（目印）。ほかの目印はそれより遠い。
@@ -578,6 +581,18 @@ describe('警鐘（§36）', () => {
     g.watchAlarm.delete(s.id);
     Watch.raise(g, s, b1.x, b1.y, b1);
     expect(ringer().sayText).not.toMatch(/もやられた|も破られた|今度は/);
+  });
+
+  test('「中に入られた！」と叫んだすぐ後に柵が破られても、その柵を叫ぶ', () => {
+    const g = newGame();
+    const s = village(g);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    run(g, 1);
+    Watch.raise(g, s, s.x, s.y);
+    expect(Watch.ringerOf(g, s)!.sayText).toMatch(/入られた|入り込まれた/);
+    Watch.raise(g, s, b.x, b.y, b);
+    expect(Watch.ringerOf(g, s)!.sayText).toMatch(/(柵|石壁)/);
   });
 
   test('昼には警鐘は鳴らない', () => {
