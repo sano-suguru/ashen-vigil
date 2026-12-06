@@ -69,6 +69,8 @@ export interface Rig {
   herb?: V3;
   /** 刈り入れで抱えている穂の束（左手）。 */
   sheaf?: V3;
+  /** 斧の刃の向き（柄から刃先へ）。決めなければ柄の向きから求める（振り下ろす向きの前）。 */
+  blade?: V3;
 }
 
 function rigOf(l: Look, pose: ResPose, f: number): Rig {

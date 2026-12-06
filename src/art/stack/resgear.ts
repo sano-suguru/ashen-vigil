@@ -1124,7 +1124,7 @@ function heldStone(c: Ctx, p: V3): void {
 
 /**
  * 持ち替えた物の姿。立つ・歩く：斧・つるはしは右肩に担ぎ、槌は右手に下げ、弓は左手に下げ、石は腹の前に抱える。
- * 働く（4 コマ）：振り上げる途中 → 振り上げ切る → 打つ → 跳ね返り。斧は幹を腰の高さで横から、つるはしは足元の石へ上から打つ。
+ * 働く（4 コマ）：振り上げる途中 → 振り上げ切る → 打つ → 跳ね返り。斧は右の肩の後ろから腰の高さを横へ振って幹へ水平に、つるはしは足元の石へ上から打つ。
  * 攻撃（4 コマ）：弓は つがえる → 引き絞る → 放つ（右手が後ろへ抜ける） → 下ろす。石は 頭の上へ持ち上げる → 投げ下ろす
  * （手を離れた石は描かない） → 振り下ろし切る → 戻る。斧・つるはし・槌は振る道具の攻撃の姿。
  */
@@ -1192,10 +1192,13 @@ export function rigHold(l: Look, pose: ResPose, f: number): Rig {
   }
   if (h === 'axe') {
     if (pose === 'work') {
-      if (f === 0) grip([-3.4, 0.4, 16.5 + dz], [-0.55, -0.3, 0.78], 3.2);
-      if (f === 1) { grip([-3.8, -1.6, 21.5 + dz], [-0.25, -0.7, 0.67], 3.2); r.lean = -0.12; r.stride = [0.6, -0.8]; }
-      if (f === 2) { grip([-0.4, 4.8, 14.2 + dz], [0.3, 1, -0.06], 3.4); r.lean = 0.2; r.crouch = 1; r.stride = [2.2, -1.6]; }
-      if (f === 3) { grip([-1.4, 3.8, 15.0 + dz], [0.05, 0.85, 0.5], 3.4); r.lean = 0.1; r.crouch = 0.6; r.stride = [1.6, -1.2]; }
+      // 木を伐る：右の肩の後ろへ引いて溜め、腰の高さで横へ振り抜いて、刃を幹へ水平に打ち込む（振り下ろさない）。
+      // 刃は柄と直角に、横へ振る向きの前（右から左へ）。
+      if (f === 0) { grip([-4.0, 1.2, 14.6 + dz], [-0.8, 0.1, 0.55], 3.2); r.stride = [0.4, -0.5]; }
+      if (f === 1) { grip([-4.6, -0.6, 14.6 + dz], [-0.75, -0.65, 0.12], 3.2); r.lean = -0.04; r.stride = [0.8, -0.9]; }
+      if (f === 2) { grip([-1.4, 4.6, 13.0 + dz], [0.2, 1, -0.02], 3.4); r.lean = 0.14; r.crouch = 0.8; r.stride = [1.8, -1.3]; }
+      if (f === 3) { grip([-0.6, 4.4, 13.2 + dz], [0.45, 0.9, 0.04], 3.4); r.lean = 0.1; r.crouch = 0.6; r.stride = [1.6, -1.2]; }
+      r.blade = [r.tool[1], -r.tool[0], 0];
       return r;
     }
   }
@@ -1294,10 +1297,14 @@ function axe(c: Ctx): void {
   const td = norm(g.tool), hd = g.handR;
   const top = add(hd, scale(td, 7.0));
   m.cap(Part.ItemR, add(hd, scale(td, -2.2)), add(hd, scale(td, 7.6)), 0.6, WOOD, true);
-  let bd = cross(td, [1, 0, 0]);
-  if (Math.hypot(...bd) < 0.35) bd = cross(td, [0, 0, 1]);
-  bd = norm(bd);
-  if (Math.abs(td[0]) > 0.3 && dot(bd, [0, 0.3, -1]) < 0) bd = scale(bd, -1); // 横へ振る時は、刃を下・前へ
+  let bd: V3;
+  if (g.blade) bd = norm(g.blade); // 木を伐る時は、横へ振る向きの前へ
+  else {
+    bd = cross(td, [1, 0, 0]);
+    if (Math.hypot(...bd) < 0.35) bd = cross(td, [0, 0, 1]);
+    bd = norm(bd);
+    if (Math.abs(td[0]) > 0.3 && dot(bd, [0, 0.3, -1]) < 0) bd = scale(bd, -1); // 横へ振る時は、刃を下・前へ
+  }
   const ac = norm(cross(td, bd));
   m.fill(Part.ItemR, add(top, [-4, -4, -4]), add(top, [4, 4, 4]), (x, y, z) => {
     const d = sub([x, y, z], top), u = dot(d, td), w = dot(d, bd), a = Math.abs(dot(d, ac));
