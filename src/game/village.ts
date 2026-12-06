@@ -230,6 +230,8 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   let best: { x: number; y: number } | null = null, bd = 1e9;
   // 重さ対策：集落の建物は一度だけ集め、田畑（広い所を探す）は目を粗くする。
   const own = g.bOf(s).filter((b) => !isWall(b.type));
+  // ほかの集落の建物（浄化した場所に作った畑など）にも重ねない。探す範囲に届きうる物だけを先に選ぶ。
+  const others = g.buildings.filter((b) => b.sid !== s.id && !isWall(b.type) && Math.abs(b.x - vx) < land + (b.w + def.w) / 2 + margin && Math.abs(b.y - vy) < land + (b.d + def.d + 12) / 2 + margin);
   const step = field ? 10 : 6;
   const ch = chapelOf(g, s) ?? null;
   const blocked = groundCheck(g, vx - land - def.w / 2, vy - land - def.d / 2, vx + land + def.w / 2, vy + land + def.d / 2);
@@ -240,7 +242,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       if (reach > land - (type === 'watchtower' ? 0 : 16)) continue;
       // 畑と墓地は柵をまたがない（内側に収まるか、外側に出るか）。
       if (field && lines.some((L) => reach > L - 16 && dist(x, y, vx, vy) - Math.hypot(def.w, def.d) / 2 < L + 12)) continue;
-      if (overlapsAny(g, s, x, y, def.w, def.d + 12, margin, own)) continue;
+      if (overlapsAny(g, s, x, y, def.w, def.d + 12, margin, own) || (others.length && overlapsAny(g, s, x, y, def.w, def.d + 12, margin, others))) continue;
       if ((type !== 'brazier' || among) && onStreet(g, s, x, y, def.w, def.d, ch)) continue;
       // 家々の間の篝火は、戸口の前を塞がない（出入りの道に火を置かない）。
       if (among && own.some((b) => b.doorX != null && dist(x, y, b.doorX, b.doorY) < DOOR_CLEAR)) continue;
@@ -480,7 +482,8 @@ function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number 
   const reach = s.r * 1.4 + 1;
   const sp = siteProps(g, s, reach);
   const farms = g.buildings.filter((b) => b.type === 'farm' && Math.abs(b.x - s.x) < reach + def.w + 10 && Math.abs(b.y - s.y) < reach + def.d + 20);
-  const own = g.bOf(st).filter((b) => Math.abs(b.x - s.x) < reach + (b.w + def.w) / 2 + 10 && Math.abs(b.y - s.y) < reach + (b.d + def.d + 12) / 2 + 10);
+  // 自分の集落の建物だけでなく、ほかの集落の建物（住み直した集落の聖堂や墓地など）にも重ねない。
+  const own = g.buildings.filter((b) => !isWall(b.type) && Math.abs(b.x - s.x) < reach + (b.w + def.w) / 2 + 10 && Math.abs(b.y - s.y) < reach + (b.d + def.d + 12) / 2 + 10);
   // 安い確かめから先に行う（どれか一つでも当たれば、その候補は使えない）。
   for (let t = 0; t < 60; t++) {
     const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 7) * 0.2);
@@ -623,7 +626,7 @@ function markLineFarms(g: Game, s: Settlement): void {
 }
 
 /** 印の付いた畑を取り払い、資材の半分を蓄えに戻す。 */
-function clearFarm(g: Game, b: Building, text: string): void {
+export function clearFarm(g: Game, b: Building, text: string): void {
   const s = g.settlement(b.sid);
   if (s) {
     s.stock.wood += Math.floor((BUILD_DEFS.farm.cost.wood ?? 0) / 2);
