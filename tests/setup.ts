@@ -51,7 +51,9 @@ vi.mock('../src/game/game', async (importOriginal) => {
   const Real = mod.Game;
   // 鍵ごとに：一度目は作るだけ（'seen'）、二度目に作った物の写しを作り置く。一度しか作らない種で写す手間をかけない。
   // null は作り置きにしない鍵（作る間に localStorage へ書いた）。
-  const made = new Map<string, InstanceType<typeof Real> | 'seen' | null>();
+  // setup.ts はファイルごとに読み直される（この差し替えも作り直される）ので、作り置きは globalThis に置いて、ファイルをまたいで使う。
+  const box = globalThis as unknown as { __gameCache?: Map<string, InstanceType<typeof Real> | 'seen' | null> };
+  const made = (box.__gameCache ??= new Map());
   class Game extends Real {
     // @ts-expect-error super を呼ばずに写しを返す（World の作り置きと同じ）
     constructor(seed: number, save?: import('../src/game/game').SaveData, opts: import('../src/game/game').GameOpts = {}, world?: import('../src/world/world').World) {

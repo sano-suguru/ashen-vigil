@@ -43,10 +43,22 @@ test('写しの世界で始めたゲームは、作り直した世界で始め�
 // ゲームの作り置き（tests/setup.ts）：同じ種・同じ始め方の新しいゲームは、写しを渡す。
 const RealGame = (GameMod as unknown as { RealGame: typeof Game }).RealGame;
 
+/** 作り置きの写しを受け取ったことを確かめて返す（ゲームの始まりを置く手間 setupNew が呼ばれない）。 */
+function fromCache(make: () => Game): Game {
+  const setup = vi.spyOn(RealGame.prototype as unknown as { setupNew(): void }, 'setupNew');
+  try {
+    const g = make();
+    expect(setup, '作り置きの写し').not.toHaveBeenCalled();
+    return g;
+  } finally {
+    setup.mockRestore();
+  }
+}
+
 test.each([[12345, {}], [3, { birth: 'hunter' as const, first: false }]])('種 %i %o：写しのゲームは、作り直したゲームと同じ状態で始まり、進めても同じになる', (seed, opts) => {
   new Game(seed, undefined, opts); // 二度作ると、作り置きができる
   new Game(seed, undefined, opts);
-  const copy = new Game(seed, undefined, opts);
+  const copy = fromCache(() => new Game(seed, undefined, opts));
   const fresh = new RealGame(seed, undefined, opts);
   expect(Object.getPrototypeOf(copy)).toBe(Object.getPrototypeOf(fresh));
   expect(JSON.stringify(copy.save())).toBe(JSON.stringify(fresh.save()));
@@ -66,11 +78,13 @@ test.each([[12345, {}], [3, { birth: 'hunter' as const, first: false }]])('種 %
 });
 
 test('ゲームの写しを書き換えても、作り置きと次の写しには響かない', () => {
-  const a = new Game(12345);
+  new Game(12345);
+  new Game(12345);
+  const a = fromCache(() => new Game(12345));
   a.residents[0].name = '書き換え';
   a.home.stock.wood += 999;
   a.world.sites[0].purified = true;
-  const b = new Game(12345);
+  const b = fromCache(() => new Game(12345));
   expect(b.residents[0].name).not.toBe('書き換え');
   expect(b.home.stock.wood).toBe(a.home.stock.wood - 999);
   expect(b.world.sites[0].purified).toBe(false);
