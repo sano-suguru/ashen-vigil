@@ -163,6 +163,17 @@ export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, ste
   }));
 }
 
+/**
+ * 騎士でない主人公が手を動かす作業の姿（木を伐る時は斧）。住民の働く姿（4 コマ）と同じ組み立てで、鍛冶場の鎧・傷の姿はそのまま。
+ * 斧は両手で振るので、左手の丸盾・松明は持たない。
+ */
+export function heroWorkFigure(look: ResidentLook, hold: Hold, step: number, frame: number, armorTier = 0, sick = false, mark: Wound = {}): Sprite {
+  const l = toLook(look, { hold, ...(sick ? { sick: true } : {}), ...(armorTier > 0 ? { armor: Math.min(2, armorTier) } : {}), ...woundOf(mark, 'work') });
+  const f = wrap(frame, frames(RES_POSES, 'work'));
+  const name = `herowork:${hold}${lookKey(l)}:${f}`;
+  return figure(name, step, (a) => layers(name, resident(l, 'work', f), a, { trail: resTrail(l, 'work', f), arc: RES_ARC }));
+}
+
 /** 住民の亡骸（血の気のない灰へ寄せる。感染していれば病の色）。 */
 export function corpseFigure(look: ResidentLook, step: number, sick = false): Sprite {
   const l = toLook(look, sick ? { sick: true } : {});

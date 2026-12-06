@@ -87,6 +87,8 @@ export function startGather(g: Game, i: number): string | null {
   if (!p || p.amount <= 0) return 'もう何も取れない。';
   if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
+  // 幹（岩）の方を向いて振る。
+  g.body.facing = Math.atan2(p.y - g.body.y, p.x - g.body.x);
   start(g, p.kind === 'rock' ? 'mine' : 'chop', i);
   return null;
 }

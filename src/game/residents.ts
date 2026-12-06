@@ -54,6 +54,8 @@ import * as Motion from './motion';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
 import { hordeDay, hordeEvening, hordeLines } from './horde';
+/** 木を切る・石を割る間の拍子の進み（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
+const WORK_RATE = Motion.WORK_RATE;
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -1149,11 +1151,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (!p || p.amount <= 0) { r.task = null; return; }
         r.state = 'work';
         r.moving = false;
-        r.anim += dt * 3;
+        r.anim += dt * WORK_RATE;
         faceToward(r, p.x, p.y);
         t.t += dt;
         // 打つ瞬間（描く姿の「打つ」コマ）に、音と木屑・石片（薬草を摘む時は、小さな音と葉くず）。
-        if (Motion.beatHit(r.anim - dt * 3, r.anim)) {
+        if (Motion.beatHit(r.anim - dt * WORK_RATE, r.anim)) {
           const herb = p.kind === 'herb';
           g.play(herb ? 'pick_up' : t.kind === 'chop' ? 'chop' : 'mine', p.x, p.y, 0.5);
           const back = Math.atan2(r.y - p.y, r.x - p.x);

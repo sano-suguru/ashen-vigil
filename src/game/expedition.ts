@@ -21,6 +21,7 @@ import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/wor
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
 import { variantFor, applyVariant, hasTree, spawnTree } from './undead';
 import * as Miasma from './miasma';
+import * as Motion from './motion';
 import { skill, practice } from './skills';
 import * as Work from './work';
 import * as Jobs from './jobs';
@@ -587,7 +588,14 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   }
   const prev = c.t;
   c.t += dt;
-  if (c.kind === 'swear' || c.kind === 'unbind') {
+  if (c.kind === 'chop') {
+    // 木を伐る：住民と同じ拍子で斧を振り、打つ瞬間（描く姿の「打つ」コマ）に音と木屑を出す（motion.ts）。
+    const p = g.world.props[c.id];
+    if (p && Motion.beatHit(prev * Motion.WORK_RATE, c.t * Motion.WORK_RATE)) {
+      g.play('chop', p.x, p.y, 0.5);
+      g.addFx({ kind: 'chips', x: p.x, y: p.y, z: 9, life: 0.55, color: 'wood', angle: Math.atan2(g.body.y - p.y, g.body.x - p.x) });
+    }
+  } else if (c.kind === 'swear' || c.kind === 'unbind') {
     if (Math.floor(prev / 1.5) !== Math.floor(c.t / 1.5)) g.play('heal', g.body.x, g.body.y, 0.5);
   } else if (c.kind !== 'herb' && Math.floor(prev / 0.6) !== Math.floor(c.t / 0.6)) g.play(c.kind === 'altar' ? 'wall_hit' : 'build', g.body.x, g.body.y, 0.5);
   if (c.t >= c.total) finishChannel(g);
