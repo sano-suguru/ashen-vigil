@@ -6,6 +6,7 @@ import {
   LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, HERB_L, STRAW, STRAW_D, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET, ASH,
 } from './resmats';
 import type { Ctx, Rig, ResPose } from './resident';
+import { yaw } from './resident';
 import type { Look } from './resmats';
 
 // ---------------------------------------------------------------------------------------------
@@ -667,7 +668,7 @@ export function beltOf(c: Ctx): boolean {
       if (Math.abs(lz - belt) > 0.45) return 0;
       return (lx / 2.55) ** 2 + (ly / (ly > 0 ? 1.85 : 1.7)) ** 2 <= 1 ? BELT : 0;
     });
-    m.feature(T([-0.6, 1.8, belt]), rotX([0, 1, 0], [0, 0, 0], c.g.lean), BUCKLE);
+    m.feature(T([-0.6, 1.8, belt]), yaw(rotX([0, 1, 0], [0, 0, 0], c.g.lean), c.g.twist ?? 0), BUCKLE);
     return true;
   }
   const wd = G.broad ? 1.15 : 1;
@@ -692,7 +693,7 @@ export function beltOf(c: Ctx): boolean {
       if (Math.abs(lz - at) > 0.5) return 0;
       return (lx / rx) ** 2 + (ly / (ly > 0 ? ryF : ryB)) ** 2 <= 1 ? BELT : 0;
     });
-    m.feature(T([-1.2, ryF + 0.05, at]), rotX([0, 1, 0], [0, 0, 0], c.g.lean), BUCKLE);
+    m.feature(T([-1.2, ryF + 0.05, at]), yaw(rotX([0, 1, 0], [0, 0, 0], c.g.lean), c.g.twist ?? 0), BUCKLE);
   }
   if (G.coil) coil(c, rx, at);
   if (G.apron === 'short') apronTies(c);
@@ -1192,12 +1193,13 @@ export function rigHold(l: Look, pose: ResPose, f: number): Rig {
   }
   if (h === 'axe') {
     if (pose === 'work') {
-      // 木を伐る：右の肩の後ろへ引いて溜め、腰の高さで横へ振り抜いて、刃を幹へ水平に打ち込む（振り下ろさない）。
-      // 刃は柄と直角に、横へ振る向きの前（右から左へ）。
-      if (f === 0) { grip([-4.0, 1.2, 14.6 + dz], [-0.8, 0.1, 0.55], 3.2); r.stride = [0.4, -0.5]; }
-      if (f === 1) { grip([-4.6, -0.6, 14.6 + dz], [-0.75, -0.65, 0.12], 3.2); r.lean = -0.04; r.stride = [0.8, -0.9]; }
-      if (f === 2) { grip([-1.4, 4.6, 13.0 + dz], [0.2, 1, -0.02], 3.4); r.lean = 0.14; r.crouch = 0.8; r.stride = [1.8, -1.3]; }
-      if (f === 3) { grip([-0.6, 4.4, 13.2 + dz], [0.45, 0.9, 0.04], 3.4); r.lean = 0.1; r.crouch = 0.6; r.stride = [1.6, -1.2]; }
+      // 木を伐る：両手で柄を握り、胴を右へ大きくひねって右の肩の後ろへ引き（溜め）、腰からひねり戻して横へ振り抜き、
+      // 刃を幹へ水平に打ち込む（振り下ろさない）。溜めは握りを広く（右手は柄の中ほど）、打つ時は右手を柄の尻へ滑らせて
+      // 両手をそろえ、へその前で両肩と手が三角になる（両手で振っていると読めるように）。刃は横へ振る向きの前（右から左へ）。
+      if (f === 0) { grip([-4.0, 0.6, 14.4 + dz], [-0.8, 0, 0.55], 3.2); r.twist = 0.35; r.stride = [0.4, -0.5]; }
+      if (f === 1) { grip([-4.4, -1.6, 15.0 + dz], [-0.7, -0.7, 0.15], 3.4); r.twist = 0.75; r.lean = -0.04; r.stride = [0.8, -0.9]; }
+      if (f === 2) { grip([-0.6, 5.0, 12.6 + dz], [0.15, 1, -0.02], 1.5); r.twist = -0.2; r.lean = 0.14; r.crouch = 0.8; r.stride = [1.8, -1.3]; }
+      if (f === 3) { grip([0.2, 4.6, 13.0 + dz], [0.45, 0.9, 0.04], 1.5); r.twist = -0.4; r.lean = 0.1; r.crouch = 0.6; r.stride = [1.6, -1.2]; }
       r.blade = [r.tool[1], -r.tool[0], 0];
       return r;
     }

@@ -71,6 +71,8 @@ export interface Rig {
   sheaf?: V3;
   /** 斧の刃の向き（柄から刃先へ）。決めなければ柄の向きから求める（振り下ろす向きの前）。 */
   blade?: V3;
+  /** 胴をひねる角度（上から見て、正は胸が右を向き、右の肩が後ろへ下がる）。脚と頭の向きは変えない。 */
+  twist?: number;
 }
 
 function rigOf(l: Look, pose: ResPose, f: number): Rig {
@@ -415,9 +417,10 @@ function build(l: Look, g: Rig, r: number): Model {
   // 子どもは脚 6・胴 6（ドット絵の RIG_CHILD）。帯は腰のすぐ上。
   const hip = (kid ? 6 : elder ? 10 : 11) - g.crouch, belt = hip + (kid ? 0.55 : 1), sho = hip + (kid ? 5.6 : fem ? 7.3 : 8.2);
   const pivot: V3 = [0, 0, hip];
-  // 胴の傾き（前へ倒す）。胴の中の点を世界へ・世界の点を胴の中へ。
-  const T = (p: V3): V3 => rot(p, pivot, g.lean);
-  const Ti = (x: number, y: number, z: number): V3 => rot([x, y, z], pivot, -g.lean);
+  // 胴の傾き（前へ倒す）と、ひねり（腰を軸に回す）。胴の中の点を世界へ・世界の点を胴の中へ。
+  const tw = g.twist ?? 0;
+  const T = tw ? (p: V3): V3 => yaw(rot(p, pivot, g.lean), tw) : (p: V3): V3 => rot(p, pivot, g.lean);
+  const Ti = tw ? (x: number, y: number, z: number): V3 => rot(yaw([x, y, z], -tw), pivot, -g.lean) : (x: number, y: number, z: number): V3 => rot([x, y, z], pivot, -g.lean);
   const ctx: Ctx = { m, l, G, g, r, fem, kid, elder, hip, belt, sho, T, Ti, legs: [], hc: [0, 0, 0] };
 
   // 脚：ズボンと長靴。膝は前へ曲がる。
@@ -560,7 +563,7 @@ function build(l: Look, g: Rig, r: number): Model {
       if (Math.abs(lz - belt) > 0.45) return 0;
       return (lx / 2.55) ** 2 + (ly / (ly > 0 ? 1.85 : 1.6)) ** 2 <= 1 ? BELT : 0;
     });
-    m.feature(T([-0.6, 1.8, belt]), T2n([0, 1, 0], g.lean), BUCKLE);
+    m.feature(T([-0.6, 1.8, belt]), T2n([0, 1, 0], g.lean, tw), BUCKLE);
   } else {
     // 革の帯と留め金。
     m.fill(Part.Body, [-5, -4, belt - 1], [5, 5, belt + 1.5], (x, y, z) => {
@@ -568,7 +571,7 @@ function build(l: Look, g: Rig, r: number): Model {
       if (Math.abs(lz - belt - 0.4) > 0.5) return 0;
       return (lx / 3.45) ** 2 + (ly / 1.95) ** 2 <= 1 ? BELT : 0;
     });
-    m.feature(T([-1.5, 2, belt + 0.4]), T2n([0, 1, 0], g.lean), BUCKLE);
+    m.feature(T([-1.5, 2, belt + 0.4]), T2n([0, 1, 0], g.lean, tw), BUCKLE);
   }
 
   // 腕：袖は上着の色、手は肌。肘は外へ少し張る。女の肩は細い。
@@ -785,7 +788,13 @@ function rot(p: V3, c: V3, a: number): V3 {
   const dy = p[1] - c[1], dz = p[2] - c[2], co = Math.cos(a), si = Math.sin(a);
   return [p[0], c[1] + dy * co + dz * si, c[2] - dy * si + dz * co];
 }
-function T2n(n: V3, a: number): V3 { return rot(n, [0, 0, 0], a); }
+function T2n(n: V3, a: number, tw = 0): V3 { return yaw(rot(n, [0, 0, 0], a), tw); }
+/** z 軸（体の真ん中を通る縦の軸）まわりに角度 a だけ回す（胴のひねり）。 */
+export function yaw(p: V3, a: number): V3 {
+  if (!a) return p;
+  const co = Math.cos(a), si = Math.sin(a);
+  return [p[0] * co - p[1] * si, p[0] * si + p[1] * co, p[2]];
+}
 function dot(a: V3, b: V3): number { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 function sub(a: V3, b: V3): V3 { return [a[0] - b[0], a[1] - b[1], a[2] - b[2]]; }
 function cross(a: V3, b: V3): V3 { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
