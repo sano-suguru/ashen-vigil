@@ -11,6 +11,7 @@ interface Env {
 
 const COOKIE = 'lychgate_key';
 const ONE_YEAR = 60 * 60 * 24 * 365;
+// 公開の Actions（.github/workflows/deploy-staging.yml）も同じ形で合言葉を確かめる。変える時は両方を直す。
 const KEY_SHAPE = /^[A-Za-z0-9_-]{16,}$/;
 
 export default {

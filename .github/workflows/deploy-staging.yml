@@ -21,9 +21,10 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      # Secrets が両方ともまだない間は、何もせず成功で終える（Cloudflare の設定を済ませるまで × を付けない）。
+      # 先に合言葉の形を見る。Worker の受け付けない形なら誰も入れなくなるので、ほかの Secrets がどうであれ失敗にする。
+      # 形は worker/index.ts の KEY_SHAPE と同じにしておく。
+      # Cloudflare の Secrets が両方ともまだない間は、何もせず成功で終える（設定を済ませるまで × を付けない）。
       # 片方だけの時は入れ忘れか打ち間違いなので、失敗にして気づかせる。
-      # 合言葉が Worker の受け付けない形（16 文字以上の英数字・-・_ でない）なら、誰も入れなくなるので公開の前に止める。
       - id: secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -67,7 +68,7 @@ jobs:
           STAGING_KEY: ${{ secrets.STAGING_KEY }}
         run: |
           if [ -z "$STAGING_KEY" ]; then
-            echo "::notice::STAGING_KEY がまだ Secrets にないので、合言葉は入れない（Worker は「まだ準備中です」と出す）。"
+            echo "::notice::STAGING_KEY が Secrets にないので、合言葉は入れない。Worker の合言葉は前のまま（一度も入れていなければ「まだ準備中です」と出す）。"
             exit 0
           fi
           printf '%s' "$STAGING_KEY" | npx wrangler secret put STAGING_KEY
