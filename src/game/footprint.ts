@@ -1,7 +1,7 @@
 // 模型の上から見た形（足あと）。歩ける升目で物を塞ぐ形に使う（設計書 §31「絵と升目」）。
 // 膝より高い所（地面から 10 単位以上の高さに何かある柱）だけを形に入れ、低い土台・瓦礫・草は通れる。
 // 描画の側（src/art）を読み込まずに済むよう、模型から作った形を表（footprint-data.ts）にしまっておく。
-// 模型を作り直したら tests/rules/footprint.test.ts が食い違いを知らせ、FOOTPRINT_WRITE=1 で表を書き直せる。
+// 模型を作り直したら tests/rules/footprint.test.ts が食い違いを知らせ、npm run gen:footprints で表を書き直せる。
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from './constants';
 import { FOOTPRINT_DATA } from './footprint-data';
 // 確かめ（Vitest）で繰り返しの中の読み込んだ値が遅くならないよう、手元に写す（CLAUDE.md）。
@@ -91,7 +91,7 @@ export function footSources(): [string, string, number[], number][] {
   const B = 2.5;
   const out: [string, string, number[], number][] = [];
   for (let v = 0; v < 7; v++) out.push([`house:${v}`, 'house', [v], B]);
-  for (const [m, n] of [['chapel', 100], ['storehouse', 1], ['well', 1], ['watchtower', 1], ['brazier', 1], ['noticeboard', 1], ['smithy', 3], ['ashstele', 7], ['wallstair', 1]] as const)
+  for (const [m, n] of [['chapel', 100], ['storehouse', 1], ['well', 1], ['watchtower', 1], ['brazier', 1], ['noticeboard', 1], ['smithy', 6], ['ashstele', 7], ['wallstair', 1]] as const)
     out.push([m, m, range(n), B]);
   for (const [m, n, s] of [['rock', 4, 1.3], ['gravestone', 7, 1.3], ['cliff', 3, 1.5], ['ruin', 6, 2.5], ['landmark', 14, 2.5], ['townmark', 10, 2.5], ['camp', 1, 1], ['altar', 1, 2.5]] as const)
     for (let v = 0; v < n; v++) out.push([`${m}:${v}`, m, [v], s]);

@@ -331,7 +331,7 @@ describe('積もる物の手直し（レビューの指摘）', () => {
     s.tally.cleansed = 4;
     const ch = g.bOf(s).find((b) => b.type === 'chapel')!;
     teleport(g, ch.x, ch.y + 80);
-    nextLightFrame();
+    nextLightFrame(g);
     const lamps = lightSources(g).filter((l) => l.r === 44 && Math.abs(l.x - ch.x) < 200 && Math.abs(l.y - ch.y) < 200);
     expect(lamps.length).toBe(4);
     for (const l of lamps) {

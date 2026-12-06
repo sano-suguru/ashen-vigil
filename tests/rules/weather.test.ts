@@ -28,9 +28,9 @@ describe('天候', () => {
     toDusk(g);
     run(g, 120, { until: () => g.night }); // 篝火が燃えるのは夜だけ
     g.addBuilding(g.home, 'brazier', g.body.x + 30, g.body.y, 0, true); // 主人公のそばに篝火を一つ置く
-    g.weather = 'clear'; nextLightFrame();
+    g.weather = 'clear'; nextLightFrame(g);
     const lit0 = lightSources(g).filter((l) => l.fire).map((l) => l.r);
-    g.weather = 'rain'; nextLightFrame();
+    g.weather = 'rain'; nextLightFrame(g);
     const lit1 = lightSources(g).filter((l) => l.fire).map((l) => l.r);
     expect(lit0.length).toBeGreaterThan(0);
     expect(lit1[0] / lit0[0]).toBeCloseTo(0.75, 2);
