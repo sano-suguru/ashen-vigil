@@ -346,21 +346,24 @@ export function raise(g: Game, s: Settlement, x: number, y: number, cause?: Buil
   const cur = g.watchAlarm.get(s.id);
   const a = { ...cur, x, y, quiet: 0 };
   g.watchAlarm.set(s.id, a);
-  // 破れ目なら覚える。同じ所か：柵・門は位置か目印の言い方で（隣り合う柵が順に破れても、同じ目印のそばでも、続きとみなす）、
-  //   家・聖堂は建物そのもので見分ける。叫ばなかった破れ目も覚える。言い方は、叫ぶ（控える）時に決める。
+  // 破れ目なら覚える（叫ばなかった破れ目も）。同じ所か：柵・門は位置か「〇〇のそば」の言い方で（隣り合う柵が順に破れても、
+  //   同じ目印のすぐそばでも、続きとみなす）、家・聖堂は建物そのもので見分ける。柵どうし・門どうし・家と聖堂どうしで比べる。
   const told = a.told ?? [];
+  const night = g.watchNightTold.get(s.id) ?? [];
   const kind = cause ? kindOf(cause) : 'in';
-  let place: string | undefined;
-  const placeNow = () => (place ??= placeText(g, s, x, y, cause!));
-  // 柵どうし・門どうし・家と聖堂どうしで比べる（柵の隣の門が破られても、別の所として叫ぶ）。
-  const known = !!cause && told.some((t) => t.kind === kind && (kind === 'wall' || kind === 'gate'
-    ? Math.hypot(t.x - x, t.y - y) < SAME_R || (!!t.place && /のそば|の方/.test(t.place) && t.place === placeNow())
-    : t.bid === cause.id));
-  // 二つ目からの破れ目は「も」で言う（警鐘が止んでも、同じ夜に前の破れ目があれば）。
-  const again = told.length > 0 || g.watchNightBreach.has(s.id);
-  const spot = cause ? (!known ? { x, y, kind, place: placeNow(), again, ttl: PENDING_TTL } : undefined)
-    : !cur ? { x, y, kind: 'in', place: '', again: false, ttl: PENDING_TTL } : undefined;
-  if (cause) { a.told = [...told, { x, y, kind, bid: cause.id, place }]; g.watchNightBreach.add(s.id); }
+  const place = cause ? placeText(g, s, x, y, cause) : '';
+  const same = (t: Told) => t.kind === kind && (kind === 'wall' || kind === 'gate'
+    ? Math.hypot(t.x - x, t.y - y) < SAME_R || (t.place.includes('のそば') && t.place === place)
+    : t.bid === cause!.id);
+  const known = !!cause && told.some(same);
+  // 警鐘が止んだ後に、その夜に覚えた所がまた破られたら「また」で言う。
+  const spot: Spot | undefined = cause ? (!known ? { x, y, kind, place, repeat: night.some(same), ttl: PENDING_TTL } : undefined)
+    : !cur ? { x, y, kind: 'in', place: '', repeat: false, ttl: PENDING_TTL } : undefined;
+  if (cause) {
+    const t = { x, y, kind, bid: cause.id, place };
+    a.told = [...told, t];
+    g.watchNightTold.set(s.id, [...night, t]);
+  }
   // 叫びを控えている間・叫べる人がいない間・前に控えた破れ目が残っている間は、並べて覚え、順に叫ぶ（update）。
   if (spot && (cur && (a.hush ?? 0) > 0 || !ringerOf(g, s) || !!a.pending?.length)) {
     // 叫びを控えている間か、叫べる人がいない間は、並べて覚え、間が空いてから順に叫ぶ（update）。
@@ -399,8 +402,10 @@ const PENDING_MAX = 3;
 /** 控えた破れ目を叫ばずに捨てるまでの秒（叫べる人が長くいない間に、片付いた所を後から叫ばないように）。 */
 const PENDING_TTL = 20;
 
-/** 叫ぶ破れ目：位置・建物の種類・場所の言い方・二つ目からの破れ目か（「も」で言う）。どれも破られた時に決める。 */
-type Spot = { x: number; y: number; kind: string; place: string; again: boolean; ttl: number };
+/** 叫ぶ破れ目：位置・建物の種類・場所の言い方（破られた時に決める）・その夜に同じ所がもう破られていたか（「また」）・控えて待てる残りの秒。 */
+export type Spot = { x: number; y: number; kind: string; place: string; repeat: boolean; ttl: number };
+/** 覚えた破れ目（同じ所かを見分ける）。 */
+export type Told = { x: number; y: number; kind: string; bid: number; place: string };
 
 /** 警鐘を鳴らして叫ぶ人（鐘つき、いなければ見張り。獣の姿・獣の夜の後の眠り・匿われている・感染した人は叫ばない）。 */
 export function ringerOf(g: Game, s: Settlement): Resident | undefined {
@@ -412,9 +417,11 @@ export function ringerOf(g: Game, s: Settlement): Resident | undefined {
 function shout(g: Game, s: Settlement, a: NonNullable<ReturnType<Game['watchAlarm']['get']>>, spot: Spot): void {
   const ringer = ringerOf(g, s);
   if (!ringer) return;
-  ringer.sayText = alarmLine(g, s, ringer, spot, spot.again);
+  // 「も」は、その夜にもう破れ目を叫んでいた時だけ（叫ばなかった破れ目は数えない）。
+  ringer.sayText = alarmLine(g, s, ringer, spot, spot.kind !== 'in' && g.watchNightCried.has(s.id));
   ringer.sayT = 4;
   a.hush = ALARM_HUSH;
+  if (spot.kind !== 'in') g.watchNightCried.add(s.id);
 }
 
 /** 破られた建物の種類（叫びのくじ袋を分ける）。 */
@@ -448,10 +455,13 @@ function landmarkOf(g: Game, s: Settlement, x: number, y: number): { name: strin
   }
   if (best) {
     // 同じ種類の目印が二つ以上あれば、方角を足して見分ける（「北の見張り台」）。
+    //   方角を足しても見分けられなければ（同じ方角に二つ）、目印にしない（方角か家で言う）。
     const b0 = best;
-    const twin = g.bOf(s).some((o) => o !== b0 && o.type === b0.type && isStanding(o));
+    const twins = g.bOf(s).filter((o) => o !== b0 && o.type === b0.type && isStanding(o));
+    const dir0 = dirOf(s, best.x, best.y);
     const name = BUILD_DEFS[best.type].name;
-    return { name: twin ? `${dirOf(s, best.x, best.y)}の${name}` : name, d: bd };
+    if (!twins.length) return { name, d: bd };
+    if (!twins.some((o) => dirOf(s, o.x, o.y) === dir0)) return { name: `${dir0}の${name}`, d: bd };
   }
   // ほかの目印がなければ、住む人のいる家（その人の名で言う）。
   let owner: Resident | undefined;
@@ -512,8 +522,9 @@ const STARTLE = ['', '', '', 'くそっ、', 'まずい、'];
  * 顔見知りの集落なので、近くの目立つ建物（なければ方角）と家の主の名で言う。言い方はくじ袋で選び、同じ叫びばかりにしない。
  */
 function alarmLine(g: Game, s: Settlement, who: Resident, spot: Spot, again: boolean): string {
-  // 二つ目からの破れ目は「も」で言う（「南の柵もやられた！」）。
-  const hit = (place: string) => again ? [`${place}もやられた！`, `${place}も破られた！`, `今度は${place}だ！`] : [`${place}が破られた！`, `${place}がやられた！`, `${place}だ！`];
+  // 二つ目からの破れ目は「も」で言い（「南の柵もやられた！」）、その夜に同じ所がもう破られていたら「また」で言う。
+  const hit = (place: string) => spot.repeat ? [`${place}がまた破られた！`, `また${place}がやられた！`, `${place}がまたやられた！`]
+    : again ? [`${place}もやられた！`, `${place}も破られた！`, `今度は${place}だ！`] : [`${place}が破られた！`, `${place}がやられた！`, `${place}だ！`];
   let kind = spot.kind, heads: string[];
   if (kind === 'in') {
     // 入り込まれた時は、敵が今いる所ではなく、この警鐘で最後に破られた柵・門で言う（なければ敵のいる所）。
@@ -527,7 +538,7 @@ function alarmLine(g: Game, s: Settlement, who: Resident, spot: Spot, again: boo
     heads = hit(spot.place);
     if (kind === 'chapel' || kind === 'house') heads = heads.slice(0, 2);
   }
-  if (again) kind += '+';
+  if (spot.repeat) kind += '*'; else if (again) kind += '+';
   const head = draw(g, `h:${kind}`, heads);
   let tail = draw(g, `t:${who.job}`, who.job === 'bellringer' ? RINGER_TAILS : WATCH_TAILS);
   // 入り込まれた後に「来るぞ」「入ってくる」とは言わない。
@@ -584,7 +595,8 @@ export function update(g: Game, dt: number): void {
       else { a.quiet = 0; if (dist(a.x, a.y, p.x, p.y) > 60) { a.x = p.x; a.y = p.y; } }
     } else if (a) {
       a.quiet += 0.5;
-      if (a.quiet >= ALARM_QUIET) { g.watchAlarm.delete(s.id); endRouse(g, s.id); }
+      // 控えた破れ目が残っている間は止めない（叫ばずに消さない。控えた破れ目には期限がある）。
+      if (a.quiet >= ALARM_QUIET && !a.pending?.length) { g.watchAlarm.delete(s.id); endRouse(g, s.id); }
     }
   }
 }
@@ -600,7 +612,8 @@ export function onBroken(g: Game, b: Building): void {
 /** 夜明け：警鐘を止める。 */
 export function onDawn(g: Game): void {
   g.watchAlarm.clear();
-  g.watchNightBreach.clear();
+  g.watchNightTold.clear();
+  g.watchNightCried.clear();
   g.watchRoused.clear();
   g.watchSpent.clear();
   g.watchCry.clear();

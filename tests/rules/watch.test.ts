@@ -497,7 +497,7 @@ describe('警鐘（§36）', () => {
     const q = side(s, b, -130);
     well.x = q.x; well.y = q.y;
     g.watchAlarm.delete(s.id);
-    g.watchNightBreach.clear();
+    g.watchNightTold.clear(); g.watchNightCried.clear();
     Watch.raise(g, s, b.x, b.y, b);
     expect(ringer().sayText).toMatch(/井戸の方の(柵|石壁)/);
   });
@@ -563,13 +563,18 @@ describe('警鐘（§36）', () => {
     g.watchAlarm.delete(s.id);
     Watch.raise(g, s, b2.x, b2.y, b2);
     expect(ringer().sayText).toMatch(/もやられた|も破られた|今度は/);
+    // 警鐘が止んだ後、その夜にもう破られた所がまた破られたら「また」。
+    g.watchAlarm.delete(s.id);
+    Watch.raise(g, s, b1.x, b1.y, b1);
+    expect(ringer().sayText).toMatch(/また/);
     // 叫べる人がいないまま時が経てば、控えた破れ目は捨てる。
     g.watchAlarm.delete(s.id);
     const r = ringer();
     const job = r.job;
     const others = g.rOf(s).filter((o) => o !== r && (o.job === 'bellringer' || o.job === 'watchman'));
     for (const o of [r, ...others]) o.hidden = true;
-    Watch.raise(g, s, b1.x, b1.y, b1);
+    const b3 = walls.find((o) => Math.hypot(o.x - b1.x, o.y - b1.y) > 150 && Math.hypot(o.x - b2.x, o.y - b2.y) > 150) ?? b1;
+    Watch.raise(g, s, b3.x, b3.y, b3);
     expect(g.watchAlarm.get(s.id)!.pending!.length).toBe(1);
     run(g, 25, { each: () => { const a = g.watchAlarm.get(s.id); if (a) a.quiet = 0; } });
     expect(g.watchAlarm.get(s.id)?.pending?.length ?? 0).toBe(0);

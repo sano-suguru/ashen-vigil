@@ -335,7 +335,7 @@ export class Game {
    * 警鐘（集落ごと。保存しない。watch.ts）：駆けつける所・敵がいなくなってからの秒・叫び直すまでの秒・
    * この警鐘で覚えた破れ目の位置（同じ所の叫び直しを見分ける）・叫びを控えている間に起きた破れ目（言い方は破られた時に決める）。
    */
-  watchAlarm = new Map<number, { x: number; y: number; quiet: number; hush?: number; told?: { x: number; y: number; kind: string; bid: number; place?: string }[]; pending?: { x: number; y: number; kind: string; place: string; again: boolean; ttl: number }[] }>();
+  watchAlarm = new Map<number, { x: number; y: number; quiet: number; hush?: number; told?: import('./watch').Told[]; pending?: import('./watch').Spot[] }>();
   /** 昼に鴉を射ている狩人と、弓を手にしている時刻の終わり（保存しない。residents.ts の shootCrows）。 */
   crowShot = new Map<number, number>();
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */
@@ -387,8 +387,10 @@ export class Game {
   lineBag: string[] = [];
   /** 警鐘の叫びのくじ袋（言い方の種類ごと。同じ言い方が続かないように。保存しない。watch.ts）。 */
   alarmBag = new Map<string, number[]>();
-  /** その夜に破れ目を叫んだ（覚えた）集落（警鐘が止んでも、同じ夜の次の破れ目は「も」で言う。夜明けに空にする。保存しない。watch.ts）。 */
-  watchNightBreach = new Set<number>();
+  /** その夜に覚えた破れ目（集落ごと。警鐘が止んだ後に同じ所がまた破られたら「また」で言う。夜明けに空にする。保存しない。watch.ts）。 */
+  watchNightTold = new Map<number, import('./watch').Told[]>();
+  /** その夜に破れ目を叫んだ集落（同じ夜の次の破れ目は「も」で言う。夜明けに空にする。保存しない。watch.ts）。 */
+  watchNightCried = new Set<number>();
   private bIndex = new Map<number, Building>();
   private rIndex = new Map<number, Resident>();
   private bBySid = new Map<number, Building[]>();
