@@ -279,7 +279,9 @@ export class Renderer {
     if (tryGl2 && post?.gl2) {
       try {
         const shared = new GLShared(post.gl as WebGL2RenderingContext);
-        this.glScene = { shared, scene: new GLCanvas(shared, true), nrm: new GLCanvas(shared, false), shadow: new GLCanvas(shared, false) };
+        // ?gl2=nomsaa：場面のマルチサンプルを切る（縁のなめらかさと重さを比べる）。
+        const msaa = !/[?&]gl2=nomsaa\b/.test(location.search);
+        this.glScene = { shared, scene: new GLCanvas(shared, msaa), nrm: new GLCanvas(shared, false), shadow: new GLCanvas(shared, false) };
       } catch (e) {
         console.warn('[gl2] 器を作れなかったので 2D で描く', e);
         this.glScene = null;
