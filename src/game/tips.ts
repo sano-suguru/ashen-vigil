@@ -7,6 +7,7 @@ import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { dayLen, seasonEnd } from './time';
 import { sworn, youCall } from './hero';
+import { inPeril } from './watch';
 
 export type TipId = 'dusk' | 'corpse' | 'bite' | 'wound' | 'ruin' | 'altar' | 'town' | 'work' | 'carry' | 'horde';
 
@@ -160,7 +161,11 @@ export function update(g: Game, dt: number): void {
   const speaking = g.tipSpeaking;
   if (speaking) {
     const r = g.resident(speaking.rid);
-    if (!r || !r.alive || r.inside != null || g.body.dead) { g.tipSpeaking = null; g.tipRestT = 20; return; }
+    // 非常時になったら、話の途中でもやめる（言葉は、話し始めた時にできごとへ残してある）。
+    if (!r || !r.alive || r.inside != null || g.body.dead || inPeril(g, g.settlement(r.sid), r.x, r.y)) {
+      if (r && r.sayText === speaking.lines[speaking.i]) { r.sayText = null; r.sayT = 0; }
+      g.tipSpeaking = null; g.tipRestT = 20; return;
+    }
     speaking.t -= dt;
     r.thinkT = Math.max(r.thinkT, 10);
     if (speaking.t <= 0) {
@@ -185,6 +190,8 @@ export function update(g: Game, dt: number): void {
     const def = TIPS[id];
     const r = speakerFor(g, def);
     if (!r) continue;
+    // 非常時は話さず、収まるまで待つ。
+    if (inPeril(g, g.settlement(r.sid), r.x, r.y)) return;
     // ほかの住民のつぶやきと重ならないよう、近くで誰かが話していれば待つ。
     if (g.residents.some((o) => o !== r && o.alive && o.sayT > 0.5 && dist(o.x, o.y, r.x, r.y) < 260)) return;
     g.tipsPending = g.tipsPending.filter((x) => x !== id);

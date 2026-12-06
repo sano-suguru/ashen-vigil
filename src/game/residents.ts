@@ -17,7 +17,7 @@ import { chapelOf } from './settlement';
 import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
-import { pickLine, JOB_NAMES, personLabel } from './lines';
+import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, strikeWith, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
 import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_ } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
@@ -366,6 +366,12 @@ export function update(g: Game, dt: number): void {
 
 /** 住民の一言：感染・実際に起きたこと（くじ袋）・その時の様子から（設計書 §19）。 */
 export function lineFor(g: Game, r: Resident): string {
+  // 非常時は、普段の言葉を言わず、その時の短い叫びだけ（鴉から逃げる人は鴉のこと）。
+  const fleeing = r.task?.kind === 'flee';
+  if (fleeing || Watch.inPeril(g, sOf(g, r), r.x, r.y)) {
+    const list = perilLines(r.job, r.age, fleeing, fleeing && r.task!.targetId < 0);
+    return pickFresh(g, list) ?? g.rng.pick(list);
+  }
   if (!g.night && r.infectedDay != null && g.rng.chance(0.6)) return pickFresh(g, SICK_LINES) ?? g.rng.pick(SICK_LINES);
   // 人狼の兆し：呪われた本人のつぶやきと、泥だらけで戻った者・内から破られた戸の噂（設計書 §28）。
   const wolf = Werewolf.lineFor(g, r);
