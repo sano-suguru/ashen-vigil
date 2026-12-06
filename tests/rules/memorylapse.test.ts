@@ -5,7 +5,7 @@ import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
 import * as Memory from '../../src/game/memorylapse';
 import * as Hero from '../../src/game/hero';
-import { AGE_DAYS, eraOf, seasonOf } from '../../src/game/time';
+import { AGE_DAYS, eraOf, seasonOf, seasonEnd } from '../../src/game/time';
 import { newGame, addAdults } from '../helpers/game';
 
 /** 前の主人公の子（16 歳。世界の一日目より前に生まれた）。 */
@@ -146,6 +146,7 @@ describe('これまでの早送り（§33 の 31）', () => {
       expect(s).toBe(seasonOf(g.cal, day));
       expect(Memory.eraAt(g, m)).toBe(eraOf(g.cal, day));
       expect(seasonOf(g.cal, Memory.dayOfSeason(g, s))).toBe(s);
+      expect(seasonEnd(g.cal, Memory.dayOfSeason(g, s))).toBe(false); // 大群の日（季節の最後の日）は描かない
     }
     expect([...seasons].sort()).toEqual([0, 1, 2, 3]);
     // 終わり（いまの年齢）は、いまの暦の年を越えない。

@@ -4,10 +4,10 @@
 import type { Game } from './game';
 import type { Resident } from './types';
 import { memories, type StoryLine } from './birth';
-import { AGE_DAYS, eraOf, seasonOf } from './time';
+import { AGE_DAYS, dayLen, eraOf, nightLen, seasonEnd, seasonOf } from './time';
 
 /** 一年の長さ（秒）・Space を押している間の速さ・思い出の行が出た年に止まる長さ（ユーザーと決めた：一年約 2 秒、行の年はゆっくり）。 */
-export const MEMORY = { yearSec: 2, fast: 4, hold: 3.5 };
+export const MEMORY = { yearSec: 2, fast: 4, hold: 3.5, daysPerYear: 2 };
 
 /** 5 歳の問いが開いてから、選べない間（ミリ秒）。取り消せない問いなので、速めたり飛ばしたりするために続けて押した手で答えないように。 */
 export const ASK_GUARD_MS = 700;
@@ -119,7 +119,7 @@ export function skip(m: MemoryLapse): { lines: StoryLine[]; ask: boolean } {
  * 景色の中の年齢に当たる暦の日（生まれた季節から巡り、紀年も本当の暦の年で変わる）。
  * 年齢の一年は思い出の行の年（birth.ts の memories）と同じ AGE_DAYS で数え、見出しの年と行の出来事の年をそろえる。
  */
-function dayAt(g: Game, m: MemoryLapse): number {
+export function dayAt(g: Game, m: MemoryLapse): number {
   return Math.min(g.clock.day, Math.floor(m.bornDay + m.age * AGE_DAYS));
 }
 
@@ -137,6 +137,27 @@ export function eraAt(g: Game, m: MemoryLapse): number {
 export function dayOfSeason(g: Game, season: number): number {
   // 過ぎた日だけから探す（まだ来ていない日を描かない）。世界の一日目より前の日でもよい。
   const d0 = g.clock.day;
-  for (let k = 0; k <= g.cal.yearLen; k++) if (seasonOf(g.cal, d0 - k) === season) return d0 - k;
+  // 季節の最後の日は大群の日なので避ける（その夜を描くと、大群の夜の空と門の篝火が出る）。
+  for (let k = 0; k <= g.cal.yearLen; k++) if (seasonOf(g.cal, d0 - k) === season && !seasonEnd(g.cal, d0 - k)) return d0 - k;
   return d0;
+}
+
+/**
+ * 景色の時刻（描く日 day の、夜明けからの秒）。年齢の一年に MEMORY.daysPerYear 回、昼と夜がゆるやかに巡る（ユーザーと決めた）。
+ * 早送りで明暗がちらつかないよう、昼を長く、夕暮れと夜明けをなだらかに、夜は短くする。
+ */
+export function clockT(g: Game, m: MemoryLapse, day: number): number {
+  const p = m.age * MEMORY.daysPerYear;
+  const f = p - Math.floor(p);
+  const dl = dayLen(g.cal, day), nl = nightLen(g.cal, day);
+  // [進み, 時刻]：朝 → 昼 → 夕暮れ → 宵（夜の入り） → 明け方 → 朝。
+  const keys: [number, number][] = [[0, 30], [0.55, dl - 40], [0.72, dl], [0.8, dl + 12], [0.88, dl + nl - 12], [1, dl + nl + 30]];
+  for (let i = 1; i < keys.length; i++) {
+    const [f0, t0] = keys[i - 1], [f1, t1] = keys[i];
+    if (f <= f1) {
+      const t = t0 + ((f - f0) / (f1 - f0)) * (t1 - t0);
+      return t >= dl + nl ? t - dl - nl : t;
+    }
+  }
+  return 30;
 }

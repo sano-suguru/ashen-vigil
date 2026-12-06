@@ -14,7 +14,7 @@ import { clamp, dist } from './core/math';
 import { SQ } from './render/stack';
 import { SAVE_KEY } from './game/constants';
 import { tipSettings } from './game/tips';
-import type { Resident } from './game/types';
+import type { Building, Resident } from './game/types';
 import type { BodyInput } from './game/body';
 import { clampToWorld, lightRadius } from './game/body';
 import { approachers, groanSources } from './audio/sources';
@@ -25,6 +25,7 @@ import * as Birth from './game/birth';
 import * as Review from './game/review';
 import * as Flow from './game/flow';
 import * as Memory from './game/memorylapse';
+import * as Past from './game/past';
 import * as Events from './game/events';
 import * as Werewolf from './game/werewolf';
 import { World, type WorldStage } from './world/world';
@@ -94,14 +95,14 @@ function beginLapse(years: number): void {
  * これまでの早送り（§33 の 31・C3b）。世界の時は進めず、今の集落の景色に季節だけを巡らせ、年ごとに思い出の行を重ねる。
  * 一年はおよそ 2 秒、思い出の行が出た年はしばらく止まる。5 歳の所で止めて問いを出す。Space で速く、Enter で飛ばす。
  */
-let memory: { m: Memory.MemoryLapse; onStart: () => void; last: number; x: number; y: number; r: number; frame0: number } | null = null;
+let memory: { m: Memory.MemoryLapse; onStart: () => void; last: number; x: number; y: number; r: number; frame0: number; plan: Map<number, number>; pastDay?: number; pastList?: Building[] } | null = null;
 
 
 function beginMemory(onStart: () => void): void {
   const hero = Hero.heroOf(game);
   const m = hero ? Memory.start(game, hero) : null;
   if (!hero || !m) { ui.memoryEnd(onStart); return; }
-  memory = { m, onStart, last: performance.now(), ...lapseView(hero.sid), frame0: renderer.cam.frame };
+  memory = { m, onStart, last: performance.now(), ...lapseView(hero.sid), frame0: renderer.cam.frame, plan: Past.pastPlan(game) };
   ui.memoryLapse();
   ui.memoryHead(Memory.eraAt(game, m), Memory.seasonAt(game, m), 0);
 }
@@ -515,7 +516,9 @@ function musicState(): MusicState {
   };
 }
 
-/** これまでの早送りの一コマ：集落を引きで映し、景色の季節の昼として描き（世界の時は進めない）、思い出の行を進める。 */
+/**
+ * これまでの早送りの一コマ：集落を引きで映し、その年の建物を景色の季節と時刻（昼と夜が巡る）で描き（世界の時は進めない）、思い出の行を進める。
+ */
 function memoryFrame(dt: number): void {
   const mem = memory!;
   const cam = renderer.cam;
@@ -524,20 +527,34 @@ function memoryFrame(dt: number): void {
   cam.fit(window.innerHeight);
   cam.x += (mem.x - cam.x) * k;
   cam.y += (mem.y - cam.y) * k;
-  // 描く間だけ、時計を景色の季節の昼にする（描き終えたら戻す。ゲームの時は進まない）。
+  // 描く間だけ、時計を景色の季節と時刻に、建物をその年に建っていた物にする（描き終えたら戻す。ゲームの時は進まない）。
   const clock = game.clock;
   const day = Memory.dayOfSeason(game, Memory.seasonAt(game, mem.m));
   const weather = game.weather, lightning = game.lightning;
-  game.clock = { ...clock, day, t: dayLen(game.cal, day) * 0.45 };
-  game.weather = 'clear';
-  game.lightning = 0;
-  renderer.scenery = true;
+  const past = Memory.dayAt(game, mem.m);
+  // 差し替える物を先に作ってから差し替える（差し替えた後に投げても、finally で必ず戻す）。
+  // 年が変わった時だけ作り直す（墓の数え直しや写しを、コマごとにしない）。
+  if (mem.pastDay !== past || !mem.pastList) { mem.pastDay = past; mem.pastList = Past.buildingsAt(game, mem.plan, past); }
+  const pastBuildings = mem.pastList;
+  const t = Memory.clockT(game, mem.m, day);
+  const swords = game.settlements.map((s) => s.swords);
+  const buildings = game.swapBuildings(pastBuildings);
   try {
+    for (const s of game.settlements) s.swords = s.swords.filter((w) => w.day <= past);
+    game.clock = { ...clock, day, t };
+    game.weather = 'clear';
+    game.lightning = 0;
+    game.lights.scenery = { day: past, x: cam.x, y: cam.y };
+    renderer.scenery = true;
+    renderer.sceneryDay = past;
     renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
   } finally {
     game.clock = clock;
     game.weather = weather;
     game.lightning = lightning;
+    game.lights.scenery = null;
+    game.swapBuildings(buildings);
+    game.settlements.forEach((s, i) => { s.swords = swords[i]; });
   }
   const now = performance.now();
   const realDt = Math.min(0.25, (now - mem.last) / 1000);

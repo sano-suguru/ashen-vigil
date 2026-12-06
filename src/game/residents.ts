@@ -1639,6 +1639,7 @@ function faceToward(r: Resident, x: number, y: number): void {
 /** 建物が建った。 */
 export function completed(g: Game, b: Building, r: Resident | null): void {
   g.navDirty = true;
+  b.builtDay ??= g.clock.day;
   Village.kindle(g, b);
   const s = g.settlement(b.sid)!;
   const name = BUILD_DEFS[b.type].name;

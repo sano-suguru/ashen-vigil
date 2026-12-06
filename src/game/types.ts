@@ -66,6 +66,10 @@ export interface Building {
   names?: number[];
   /** 戸が内から破られた日（人狼が家の中で獣になって出ていった。設計書 §28）。 */
   clawedDay?: number;
+  /** 建ち上がった日（世界が始まってから建った物だけ。これまでの早送りで、昔の集落の姿を見せる。past.ts）。 */
+  builtDay?: number;
+  /** 取り払われた日（Game.gone に残した、昔の景色のための写しだけ）。 */
+  goneDay?: number;
 }
 
 export type ResidentState =
