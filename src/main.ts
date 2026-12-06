@@ -115,8 +115,8 @@ function pickSuccessor(c: Review.Successor): void {
   if (text) ui.toast(text);
   ui.tracked = null;
   lifeT = 0;
-  lifeBanner(game);
-  game.persist();
+  // 続ける人のこれまでを、年代記から見せてから始める（§33 の 31）。
+  ui.memoryScreen(game, () => { lifeBanner(game); game.persist(); });
 }
 let time = 0;
 let acc = 0;

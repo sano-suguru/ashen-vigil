@@ -1151,12 +1151,22 @@ export class UI {
     }
     p.appendChild(story);
     const row = el('div', 'start-row');
-    const young = Birth.childhood(g, r);
+    const young = Birth.memories(g, r);
     row.appendChild(this.optionList([young.length
       ? { label: 'これまでを辿る', action: () => this.childhoodScreen(g, onStart) }
       : { label: '今日を生きる', action: () => this.startLife(onStart) }], 0));
     p.appendChild(row);
     this.startTyping(typed);
+  }
+
+  /**
+   * 続ける人のこれまで（§33 の 31・C3）：生まれのくじの誰かでなくても（子・縁者・同じ集落の誰か）、
+   * その人が今までどう生きてきたかを、年代記から組み立てて見せてから始める。
+   */
+  memoryScreen(g: Game, onStart: () => void): void {
+    const r = Hero.heroOf(g);
+    if (!r || !Birth.memories(g, r).length) { onStart(); return; }
+    this.childhoodScreen(g, onStart);
   }
 
   /** これまで：生まれてから今の年まで、本当に起きたことを年ごとに。5 歳の問いを挟む（§26 K）。 */
@@ -1166,8 +1176,10 @@ export class UI {
     const p = this.openPanel('howto birth');
     p.appendChild(el('h1', 'title', 'これまで'));
     const box = el('div', 'chron parch');
-    const lines = Birth.childhood(g, r);
-    const upto = answered ? lines : lines.filter((l) => l.age < 5);
+    const lines = Birth.memories(g, r);
+    // 5 歳の問いに答えていない人だけ、5 歳の前で一度止める。
+    const asked = (r.answers ?? []).some((a) => a.age === 5);
+    const upto = answered || asked ? lines : lines.filter((l) => l.age < 5);
     const typed: { el: HTMLElement; text: string }[] = [];
     for (const l of upto) {
       const line = el('div', 'chron-line info');
@@ -1178,7 +1190,7 @@ export class UI {
     }
     p.appendChild(box);
     const row = el('div', 'start-row');
-    if (!answered && r.age >= 5) {
+    if (!answered && !asked && r.age >= 5) {
       const q = Milestones.questionFor(g, r, 5);
       p.appendChild(el('p', 'center', `五つの年。${q.q}`));
       row.appendChild(this.optionList(q.choices.map((c, i) => ({ label: c.label, action: () => { Milestones.answer(g, r, q, i); this.childhoodScreen(g, onStart, true); } })), 0));
@@ -1212,7 +1224,9 @@ export class UI {
     const r = Hero.heroOf(g);
     if (!r) { onDone(); return; }
     const q = Milestones.questionFor(g, r, age);
-    this.dialog(`${age}歳`, [`${r.name}は${age}歳になった。`, q.q], q.choices.map((c, i) => ({
+    // 15 歳で始まった人生は、成人の節目の場面から始める（§33 の 22）。
+    const adult = age === 15 && Milestones.startsAtAdulthood(g, r);
+    this.dialog(adult ? '成人の日' : `${age}歳`, adult ? [...Milestones.comingOfAge(g, r), q.q] : [`${r.name}は${age}歳になった。`, q.q], q.choices.map((c, i) => ({
       label: c.label,
       action: () => {
         Milestones.answer(g, r, q, i);

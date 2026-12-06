@@ -7,7 +7,7 @@ import type { Resident, BirthKind } from './types';
 import { personLabel } from './lines';
 import { SKILLS, SKILL_NAMES, skill } from './skills';
 import { relicName } from './expedition';
-import { BIRTHS, birthName } from './birth';
+import { BIRTHS, birthName, memories } from './birth';
 import { MILESTONE_AGES } from './milestones';
 import * as Hero from './hero';
 import { yearLabel, bornEra } from './calendar';
@@ -211,6 +211,8 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
   }
   // 家族がいなければ、騎士の聖堂の剣と鎧は聖堂に返る（§29）。
   if (!heir && dead.job === 'knight') g.addLog(`${dead.name}の剣と鎧は、${g.settlement(dead.sid)?.name ?? ''}の聖堂に返された。`, 'info');
+  // これまで（§33 の 31）を記録に残す。くじの誰かと同じく、手帳と次の振り返りに出る。
+  for (const l of memories(g, o)) o.record.push({ day: g.clock.day, age: l.age, text: l.text });
   g.note(o, `${dead.name}の死の後、その歩みを継いだ。`);
   Hero.possess(g, o);
   g.lifeOver = null;

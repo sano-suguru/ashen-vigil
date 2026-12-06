@@ -84,3 +84,20 @@ export function mainValue(r: Resident): ValueId | undefined {
 }
 
 export const VALUE_NAMES: Record<ValueId, string> = { family: '家族', faith: '祈り', duty: '務め', wander: '旅' };
+
+/** 15 歳で始まった人生か（始まった日に、まだ 16 にならない）。成人の節目の場面から始める（§33 の 22）。 */
+export function startsAtAdulthood(g: Game, r: Resident): boolean {
+  return r.age < 16 && g.life.since === g.clock.day;
+}
+
+/** 成人の節目の場面：集落の人に迎えられ、大人と認められる。いま生きている人の名前で書く（§15 の 5）。 */
+export function comingOfAge(g: Game, r: Resident): string[] {
+  const s = g.settlement(r.sid);
+  const out = [`${s ? s.name + 'の' : ''}聖堂の前に、集落の人たちが集まった。`];
+  const priest = s ? g.rOf(s).find((o) => o.job === 'priest' && o.age >= 15 && o.id !== r.id) : undefined;
+  out.push(priest ? `司祭の${priest.name}が、${r.name}の額に灰で印をつけ、大人として迎えた。` : `皆が、${r.name}を大人として迎えた。`);
+  const parent = r.parents.map((id) => g.resident(id)).find((p) => p?.alive);
+  if (parent) out.push(`${parent.sex === 'm' ? '父' : '母'}の${parent.name}が、少し誇らしげにうなずいた。`);
+  else out.push('見せたかった人たちは、もういない。');
+  return out;
+}
