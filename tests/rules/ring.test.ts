@@ -170,7 +170,7 @@ describe('柵の輪', () => {
     expect(g.building(ruined.id)).toBeUndefined();
     expect(g.building(farm.id)).toBeDefined();
     // 冬の夜明け。
-    while (seasonOf(g.clock.day) !== 3) g.clock.day++;
+    while (seasonOf(g.cal, g.clock.day) !== 3) g.clock.day++;
     Village.onDawn(g);
     expect(g.building(farm.id)).toBeUndefined();
   });

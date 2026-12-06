@@ -147,7 +147,7 @@ export const VARIANT_NAMES: Record<UndeadVariant, string> = { drowned: '溺れ�
 
 /** 土地と季節から、屍者の変わり種を選ぶ（なければ undefined）。 */
 export function variantFor(g: Game, biome: number | undefined, x: number, y: number): UndeadVariant | undefined {
-  const winter = seasonOf(g.clock.day) === 3;
+  const winter = seasonOf(g.cal, g.clock.day) === 3;
   const b = biome ?? g.world.biomeAt(x, y);
   const r = g.rng.next();
   if (b === B_SWAMP) return r < 0.4 ? 'drowned' : undefined;
@@ -268,9 +268,9 @@ const RESTLESS = { base: 0.03, perSite: 0.015, max: 0.15, quiet: 0.2 } as const;
 /** 季節の終わりの大群の倍率（その夜が季節の最後の夜の時）。 */
 export function hordeMul(g: Game, s: Settlement): number {
   const day = g.clock.day;
-  let m: number = seasonOf(day) === 3 ? HORDE.yearEnd : HORDE.season;
+  let m: number = seasonOf(g.cal, day) === 3 ? HORDE.yearEnd : HORDE.season;
   // 初めて遊ぶ人の最初の一回は、最後の山場として越えられる強さに（世界の最初の季節の終わり）。
-  if (g.life.gentle && day <= seasonDays(1)) m = HORDE.first;
+  if (g.life.gentle && day <= seasonDays(g.cal, 1)) m = HORDE.first;
   // 開いたばかりの集落にも、最初の大群は越えられる強さで来る（まだ柵も守り手も揃っていない）。
   if (ageOf(g, s) <= HORDE.young) m = Math.min(m, HORDE.first);
   // 人を失った直後は、来なくするのではなく弱める（大群で崩れた集落が、次の変わり目で必ず落ちる流れを避ける。§33 の 13）。
@@ -305,11 +305,11 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   // 鐘の音は死者も寄せる（§26 G）。
   if (s.belledDay === g.clock.day) mul *= 1.1;
   // 季節の最後の夜は、必ず大群が来る（§33 の 13）。揺らぎはくじない。
-  if (seasonEnd(g.clock.day)) return { budget: Math.floor(base * popF * hordeMul(g, s) * mul), size: 'horde' };
+  if (seasonEnd(g.cal, g.clock.day)) return { budget: Math.floor(base * popF * hordeMul(g, s) * mul), size: 'horde' };
   // 前の晩か昨晩に人を失った集落には、騒がしい夜は来ず、襲撃も和らぐ（§15 の 6：緊張と休みの波）。
   if (s.lossDay != null && g.clock.day - s.lossDay <= 1) { mul *= 0.6; restless = 0; }
   // 大群の前の晩も、騒がしい夜は来ない（二晩続けて山場にすると、予告の意味が薄れる）。
-  if (seasonEnd(g.clock.day + 1)) restless = 0;
+  if (seasonEnd(g.cal, g.clock.day + 1)) restless = 0;
   restless = Math.min(0.4, restless);
   const r = g.rng.next();
   const size: Exclude<RaidSize, 'horde'> = r < restless ? 'restless' : r < restless + pQuiet ? 'quiet' : 'normal';
@@ -406,7 +406,7 @@ export function endNight(g: Game): string {
   const killed = g.stats.killed - g.killedAtDusk;
   const deaths = g.stats.deaths - g.deathsAtDusk;
   // 明けた夜が季節の終わりの夜だったか（夜明けには日が変わっている）。集落が落ちていても、夜で決める。
-  const horde = seasonEnd(g.clock.day - 1);
+  const horde = seasonEnd(g.cal, g.clock.day - 1);
   // 主人公から遠くの集落は、今夜の襲撃を数字で決める。
   for (const s of g.settlements) {
     const raid = s.raid;
@@ -415,7 +415,7 @@ export function endNight(g: Game): string {
     const left = raid.budget - raid.spawned;
     if (left > 0) resolveRaid(g, s, left, raid.size);
     // 一人ずつ戦った大群の夜も、年代記にふつうの言葉で残す（数字で決めた夜襲は resolveRaid が書く。§33 の 29）。
-    else if (raid.size === 'horde' && raid.budget > 0) g.addChronicle(`${seasonName(g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた。`, 'bad');
+    else if (raid.size === 'horde' && raid.budget > 0) g.addChronicle(`${seasonName(g.cal, g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた。`, 'bad');
     if (s.fallen) continue;
     s.raidsSurvived++;
     Keepsakes.bellNight(g, s);
@@ -463,8 +463,8 @@ export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: n
 
 function updateSpawning(g: Game, dt: number): void {
   if (!g.night) return;
-  const nl = nightLen(g.clock.day);
-  const sinceDusk = g.clock.t - dayLen(g.clock.day);
+  const nl = nightLen(g.cal, g.clock.day);
+  const sinceDusk = g.clock.t - dayLen(g.cal, g.clock.day);
   // 夜の前半に、3 つの波に分けて出す。
   const waveTimes = [8, nl * 0.28, nl * 0.5];
   const waveShare = [0.4, 0.35, 0.25];
@@ -2288,7 +2288,7 @@ function leaveDebris(g: Game, u: Undead, byHand: boolean): void {
   if (Math.abs(u.x - g.body.x) > 1600 || Math.abs(u.y - g.body.y) > 1200) return;
   // 片付く時刻は屍者ごとに決める（ゲームのくじは引かない：見せるだけの物で、世界の成り行きを変えないため）。
   const h = Math.sin(u.id * 12.9898 + 4.1) * 43758.5453;
-  const dl = dayLen(g.clock.day + 1);
+  const dl = dayLen(g.cal, g.clock.day + 1);
   g.debris.push({ x: u.x, y: u.y, day: g.clock.day, bone: u.kind === 'skeleton' || u.kind === 'banner' || u.kind === 'horse', clear: dl * (0.12 + (h - Math.floor(h)) * 0.33) });
   if (g.debris.length > DEBRIS_CAP) g.debris.shift();
 }

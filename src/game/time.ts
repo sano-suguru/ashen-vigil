@@ -11,68 +11,68 @@ export interface Clock {
   t: number;
 }
 
-/** 季節ごとの日数（春・夏・秋・冬）。世界の性格「長い冬」では冬が長い（設計書 §17・§33 の 35）。 */
-let plan = [DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON];
-let yearLen = DAYS_PER_SEASON * 4;
-
-export function setSeasonPlan(days: number[]): void {
-  plan = days.slice(0, 4);
-  yearLen = plan.reduce((a, b) => a + b, 0);
+/**
+ * 世界の暦。季節ごとの日数（春・夏・秋・冬。世界の性格「長い冬」では冬が長い。設計書 §17・§33 の 35）と、
+ * 世界の一日目の紀年（大崩れから何年か。始まる前の歴史の「◯年前」。§27。世界の一日目は春の一日目）。
+ * 世界ごとに違うので Game が持つ（g.cal）。モジュールに置くと、同時にある別の種のゲームと食い違う。
+ */
+export interface WorldCalendar {
+  readonly plan: readonly number[];
+  readonly yearLen: number;
+  readonly eraBase: number;
 }
 
-/** 世界の一日目の紀年（大崩れから何年か。始まる前の歴史の「◯年前」）。§27。世界の一日目は春の一日目。 */
-let eraBase = 0;
-
-export function setEraBase(yearsAgo: number): void {
-  eraBase = yearsAgo;
+export function makeCalendar(plan: readonly number[], eraBase: number): WorldCalendar {
+  const p = plan.slice(0, 4);
+  return { plan: p, yearLen: p.reduce((x, y) => x + y, 0), eraBase };
 }
 
 /** 日（1 始まり）が、年の中の何日目か（0 始まり）と季節。 */
-function locate(day: number): { season: number; inSeason: number } {
-  let d = (((day - 1) % yearLen) + yearLen) % yearLen;
+function locate(cal: WorldCalendar, day: number): { season: number; inSeason: number } {
+  let d = (((day - 1) % cal.yearLen) + cal.yearLen) % cal.yearLen;
   for (let s = 0; s < 4; s++) {
-    if (d < plan[s]) return { season: s, inSeason: d };
-    d -= plan[s];
+    if (d < cal.plan[s]) return { season: s, inSeason: d };
+    d -= cal.plan[s];
   }
   return { season: 3, inSeason: 0 };
 }
 
-export function seasonOf(day: number): number {
-  return locate(day).season;
+export function seasonOf(cal: WorldCalendar, day: number): number {
+  return locate(cal, day).season;
 }
 
 /** その日が季節の始まりか。 */
-export function seasonStart(day: number): boolean {
-  return locate(day).inSeason === 0;
+export function seasonStart(cal: WorldCalendar, day: number): boolean {
+  return locate(cal, day).inSeason === 0;
 }
-export function seasonName(day: number): string {
-  return SEASON_NAMES[seasonOf(day)];
+export function seasonName(cal: WorldCalendar, day: number): string {
+  return SEASON_NAMES[seasonOf(cal, day)];
 }
 /** その日の季節の日数（長い冬の世界では冬だけ長い）。 */
-export function seasonDays(day: number): number {
-  return plan[seasonOf(day)];
+export function seasonDays(cal: WorldCalendar, day: number): number {
+  return cal.plan[seasonOf(cal, day)];
 }
 
 /** その日が季節の最後の日か（その夜が、季節の終わりの夜）。 */
-export function seasonEnd(day: number): boolean {
-  const l = locate(day);
-  return l.inSeason === plan[l.season] - 1;
+export function seasonEnd(cal: WorldCalendar, day: number): boolean {
+  const l = locate(cal, day);
+  return l.inSeason === cal.plan[l.season] - 1;
 }
 
 /** その日が年の始まり（春の一日目）か。年はここで変わり、人は一つ年を取る。 */
-export function yearStart(day: number): boolean {
-  const l = locate(day);
+export function yearStart(cal: WorldCalendar, day: number): boolean {
+  const l = locate(cal, day);
   return l.season === 0 && l.inSeason === 0;
 }
 
 /** 世界の一日目から、年が何度変わったか（一年＝四季）。一日目より前は負。 */
-export function yearsSinceStart(day: number): number {
-  return Math.floor((day - 1) / yearLen);
+export function yearsSinceStart(cal: WorldCalendar, day: number): number {
+  return Math.floor((day - 1) / cal.yearLen);
 }
 
 /** その日の紀年（大崩れから何年か。満で数え、疫病が始まった年が 0）。§27。 */
-export function eraOf(day: number): number {
-  return eraBase + yearsSinceStart(day);
+export function eraOf(cal: WorldCalendar, day: number): number {
+  return cal.eraBase + yearsSinceStart(cal, day);
 }
 
 /** 紀年を言葉に（「大崩れから14年」「大崩れの年」「大崩れの5年前」）。num で数字の書き方を変える（文の中は漢数字）。 */
@@ -83,35 +83,35 @@ export function eraText(era: number, num: (n: number) => string = String): strin
 }
 
 /** 紀年と季節（「大崩れから14年・春」）。 */
-export function calendarText(day: number): string {
-  return `${eraText(eraOf(day))}・${seasonName(day)}`;
+export function calendarText(cal: WorldCalendar, day: number): string {
+  return `${eraText(eraOf(cal, day))}・${seasonName(cal, day)}`;
 }
-export function dayLen(day: number): number {
-  return DAY_LEN[seasonOf(day)];
+export function dayLen(cal: WorldCalendar, day: number): number {
+  return DAY_LEN[seasonOf(cal, day)];
 }
-export function nightLen(day: number): number {
-  return NIGHT_LEN[seasonOf(day)];
+export function nightLen(cal: WorldCalendar, day: number): number {
+  return NIGHT_LEN[seasonOf(cal, day)];
 }
 /**
  * 傷の癒える速さ（腹が満ちている時。最大体力に対する割合／秒。設計書 §39）。
  * 外は遅く、家の中の昼は外の倍ほど、家で籠もる夜は一晩（季節で長さが違う）でおよそ 3 割。
  */
 export const MEND = { out: 0.00012, inDay: 0.00025, night: 0.3 };
-export function mendRate(day: number, night: boolean, inside: boolean): number {
+export function mendRate(cal: WorldCalendar, day: number, night: boolean, inside: boolean): number {
   if (!inside) return MEND.out;
-  return night ? MEND.night / nightLen(day) : MEND.inDay;
+  return night ? MEND.night / nightLen(cal, day) : MEND.inDay;
 }
-export function isNight(c: Clock): boolean {
-  return c.t >= dayLen(c.day);
+export function isNight(cal: WorldCalendar, c: Clock): boolean {
+  return c.t >= dayLen(cal, c.day);
 }
 /** 夜の残り秒（昼なら 0）。 */
-export function nightLeft(c: Clock): number {
-  return isNight(c) ? dayLen(c.day) + nightLen(c.day) - c.t : 0;
+export function nightLeft(cal: WorldCalendar, c: Clock): number {
+  return isNight(cal, c) ? dayLen(cal, c.day) + nightLen(cal, c.day) - c.t : 0;
 }
 
 /** 闇の濃さ 0..1。夕暮れ 40 秒と夜明け前 30 秒で移り変わる。 */
-export function darkness(c: Clock): number {
-  const dl = dayLen(c.day), nl = nightLen(c.day);
+export function darkness(cal: WorldCalendar, c: Clock): number {
+  const dl = dayLen(cal, c.day), nl = nightLen(cal, c.day);
   if (c.t < 25) return clamp(1 - c.t / 25, 0, 1) * 0.6;
   if (c.t < dl - 40) return 0;
   if (c.t < dl) return ((c.t - (dl - 40)) / 40) * 0.75;
@@ -122,19 +122,19 @@ export function darkness(c: Clock): number {
 }
 
 /** 夕方（休んで進める先）。 */
-export function duskTime(day: number): number {
-  return dayLen(day) - 40;
+export function duskTime(cal: WorldCalendar, day: number): number {
+  return dayLen(cal, day) - 40;
 }
 
 /** 昼と夜の中のどこにいるか（0..1。昼は夜明けから日没まで、夜は日没から夜明けまで）。画面上部の日の弧に使う（§33 の 28。数字の時刻は出さない）。 */
-export function dayArc(c: Clock): { night: boolean; at: number } {
-  const dl = dayLen(c.day), nl = nightLen(c.day);
+export function dayArc(cal: WorldCalendar, c: Clock): { night: boolean; at: number } {
+  const dl = dayLen(cal, c.day), nl = nightLen(cal, c.day);
   if (c.t < dl) return { night: false, at: clamp(c.t / dl, 0, 1) };
   return { night: true, at: clamp((c.t - dl) / nl, 0, 1) };
 }
 
-export function phaseName(c: Clock): string {
-  const dl = dayLen(c.day);
+export function phaseName(cal: WorldCalendar, c: Clock): string {
+  const dl = dayLen(cal, c.day);
   if (c.t < 30) return '夜明け';
   if (c.t < dl * 0.45) return '朝';
   if (c.t < dl - 60) return '昼';
@@ -143,6 +143,6 @@ export function phaseName(c: Clock): string {
 }
 
 /** 季節の中で何日目か（1 始まり）。 */
-export function dayOf(day: number): number {
-  return locate(day).inSeason + 1;
+export function dayOf(cal: WorldCalendar, day: number): number {
+  return locate(cal, day).inSeason + 1;
 }

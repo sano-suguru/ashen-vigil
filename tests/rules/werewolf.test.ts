@@ -18,7 +18,7 @@ import { newGame, run, noRaids, toDay, jumpToDusk, jumpToDawn, addAdults, adultO
 /** 夜にして、夕暮れから人狼が変わる時刻を過ぎるまで進める。 */
 function toTurn(g: Game): void {
   if (!g.night) jumpToDusk(g);
-  const at = dayLen(g.clock.day) + WOLF.after + 0.2;
+  const at = dayLen(g.cal, g.clock.day) + WOLF.after + 0.2;
   if (g.clock.t < at) run(g, at - g.clock.t);
 }
 

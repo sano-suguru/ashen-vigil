@@ -91,7 +91,7 @@ describe('重さ対策（§14）', () => {
     const g = newGame();
     const village = fencedOf(g);
     const camp = campOf(g);
-    g.clock.t = dayLen(1) + 10;
+    g.clock.t = dayLen(g.cal, 1) + 10;
     g.flowDirty = true;
     run(g, 1);
     const flow = g.flows.get(g.home.id);

@@ -410,10 +410,10 @@ export function birthScene(g: Game, r: Resident): { title: string; lines: string
   const s = g.settlement(r.sid);
   const f = g.resident(r.parents[0]), m = g.resident(r.parents[1]);
   const lines: string[] = [];
-  const now = eraOf(g.clock.day), era = Calendar.bornEra(g, r);
+  const now = eraOf(g.cal, g.clock.day), era = Calendar.bornEra(g, r);
   const yearsAgo = Math.max(0, now - era);
   {
-    const when = yearsAgo > 0 ? `いまから${kanjiNum(yearsAgo)}年前、${Calendar.yearLabel(g, era, kanjiNum)}。` : `${eraText(era, kanjiNum)}の${seasonName(g.clock.day)}。世界の${g.clock.day}日目。`;
+    const when = yearsAgo > 0 ? `いまから${kanjiNum(yearsAgo)}年前、${Calendar.yearLabel(g, era, kanjiNum)}。` : `${eraText(era, kanjiNum)}の${seasonName(g.cal, g.clock.day)}。世界の${g.clock.day}日目。`;
     lines.push(when);
     const place = s ? `${s.name}（${BIOME_NAMES[s.biome] ?? ''}の${KIND_NAMES[s.kind]}）` : 'どこかの集落';
     const parents = [f, m].filter((p): p is Resident => !!p);
@@ -438,7 +438,7 @@ export function childhood(g: Game, r: Resident): StoryLine[] {
   const years = Math.max(0, Math.round((now - (r.bornDay ?? now)) / yearDays(g)));
   if (years <= 0) return out;
   // 歴史の年は世界の一日目から数えているので、いまとの差を足す。
-  const since = eraOf(now) - eraOf(1);
+  const since = eraOf(g.cal, now) - eraOf(g.cal, 1);
   const f = g.resident(r.parents[0]), m = g.resident(r.parents[1]);
   const call = m?.alive ? '母さん' : f?.alive ? '父さん' : '鐘';
   out.push({ age: 1, text: '初めて歩いた。' });

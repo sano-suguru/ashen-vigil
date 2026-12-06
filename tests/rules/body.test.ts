@@ -38,7 +38,7 @@ describe('倒れる（§29：騎士も不死ではない）', () => {
     g.undead = [];
     expect(knockDown(g)).toBe(true);
     const day = g.clock.day;
-    run(g, dayLen(day) + nightLen(day) + 5, { keepKnight: false });
+    run(g, dayLen(g.cal, day) + nightLen(g.cal, day) + 5, { keepKnight: false });
     expect(g.body.dead).toBe(true);
     expect(Hero.heroOf(g)!.alive).toBe(false);
   });

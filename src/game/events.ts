@@ -318,7 +318,7 @@ export function daily(g: Game): void {
   if (!r || !r.alive || g.flowing || g.night || g.body.dead) return;
   const s = g.settlement(r.sid);
   if (!s || !inRing(s, g.body.x, g.body.y, 40)) return;
-  const dl = dayLen(g.clock.day);
+  const dl = dayLen(g.cal, g.clock.day);
   if (g.clock.t < dl * 0.3 || g.clock.t > dl * 0.8) return;
   const key = `m${g.clock.day}`;
   if (r.deedsOf?.[key]) return;

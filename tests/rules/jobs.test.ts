@@ -192,7 +192,7 @@ describe('鐘つき', () => {
     const s = g.home;
     withJob(g, 'bellringer');
     toDay(g);
-    g.clock.t = dayLen(g.clock.day) - 74;
+    g.clock.t = dayLen(g.cal, g.clock.day) - 74;
     run(g, 2);
     expect(s.belledDay).toBe(g.clock.day);
     // 襲撃の強さ（同じくじで比べる）。

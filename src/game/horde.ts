@@ -8,12 +8,12 @@ export const HORDE_WARN = 150;
 
 /** 今日が季節の終わりの日か（今夜、大群が来る）。 */
 export function hordeDay(g: Game): boolean {
-  return seasonEnd(g.clock.day);
+  return seasonEnd(g.cal, g.clock.day);
 }
 
 /** 大群の日の午後から夜明けまで（支度と篝火の時間）。 */
 export function hordeEvening(g: Game): boolean {
-  return hordeDay(g) && (g.night || g.clock.t >= dayLen(g.clock.day) - HORDE_WARN);
+  return hordeDay(g) && (g.night || g.clock.t >= dayLen(g.cal, g.clock.day) - HORDE_WARN);
 }
 
 /** 住民の言葉：前の日と当日（ふつうの言葉で。決まった呼び名は作らない）。 */
@@ -26,7 +26,7 @@ export const HORDE_LINES = {
 export function hordeLines(g: Game): string[] {
   if (g.night) return [];
   if (hordeDay(g)) return HORDE_LINES.day;
-  if (seasonEnd(g.clock.day + 1)) return HORDE_LINES.eve;
+  if (seasonEnd(g.cal, g.clock.day + 1)) return HORDE_LINES.eve;
   return [];
 }
 
