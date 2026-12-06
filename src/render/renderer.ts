@@ -151,6 +151,8 @@ export interface RenderExtras {
 }
 
 export class Renderer {
+  /** 景色だけを描く（人・獣・屍者・主人公・吹き出しを描かない）。これまでの早送り（§33 の 31）の間、main が立てる。 */
+  scenery = false;
   /** 場面を描く canvas（効果が切の時は、これがそのまま画面に出る）。 */
   readonly canvas: HTMLCanvasElement;
   /** 画面の上の文字の canvas（入力もこれが受ける）。 */
@@ -393,21 +395,23 @@ export class Renderer {
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     }
 
-    this.drawGroundMarks(g, ex);
+    // 景色だけの時（これまでの早送り）は、いまの跡（血・屍者の残骸・持ち場・粒・数字）を描かない。
+    const sc = this.scenery;
+    if (!sc) this.drawGroundMarks(g, ex);
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
     list.sort((a, b) => a.key - b.key);
     this.drawSunShadows(g, list, dk);
     this.beginXray();
     for (const d of list) d.draw();
-    this.drawFx(g, ex.time);
+    if (!sc) this.drawFx(g, ex.time);
     this.normalsOn = false;
 
     // 天候と灯り。
     if (post) {
       this.ectx.clearRect(0, 0, this.emisCv.width, this.emisCv.height);
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt);
-      this.emitFx(g, ex.time);
+      if (!sc) this.emitFx(g, ex.time);
       this.drawWeather(g, dt);
       this.drawGlows(g, ex.time);
       this.buildLightMap(g, ex.time, dk);
@@ -451,9 +455,9 @@ export class Renderer {
     o.imageSmoothingEnabled = false;
     this.endXray(o);
     for (const d of this.deferred) d();
-    this.drawTextFx(g);
+    if (!sc) this.drawTextFx(g);
     this.drawBubbles(g, ex);
-    this.drawMarks(g, ex);
+    if (!sc) this.drawMarks(g, ex);
     this.drawPrompt(ex);
     this.drawTracker(g, ex);
     this.drawFps(performance.now() - t0, realDt);
@@ -571,13 +575,13 @@ export class Renderer {
     });
     // 主人公の松明。
     const k = g.body;
-    if (!k.dead && k.offhand === 'torch' && dk > 0.05) {
+    if (!this.scenery && !k.dead && k.offhand === 'torch' && dk > 0.05) {
       const s = cam.toScreen(k.x, k.y, 24); // 胸の高さに掲げた松明の炎
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 6, '255,190,110', 0.75 * dk);
     }
     // 呪われた傷の疼き（§28）：暗い赤が、鼓動に合わせて内から淡く光る。
     for (const f of g.fx) {
-      if (f.kind !== 'heat' || g.body.dead || this.screenDir(g.body.x, g.body.y, 10, g.body.facing)[1] < -0.35) continue;
+      if (f.kind !== 'heat' || this.scenery || g.body.dead || this.screenDir(g.body.x, g.body.y, 10, g.body.facing)[1] < -0.35) continue;
       const w = this.woundPixels(g, f);
       if (w.a <= 0.02 || !w.px.length) continue;
       const c = w.px[Math.floor(w.px.length / 2)];
@@ -1073,7 +1077,8 @@ export class Renderer {
     const kn = g.body;
     const kScr = cam.toScreen(kn.x, kn.y), kKey = kScr.y;
     // 人物の体の真ん中を中心に、人物と周りの敵が見える大きさの穴。
-    this.hole = kn.inside != null ? null : { x: kScr.x, y: kScr.y - 9 * cam.zoom, r: 26 * cam.zoom };
+    // 景色だけの時（これまでの早送り）は主人公を描かないので、穴も開けない。
+    this.hole = kn.inside != null || this.scenery ? null : { x: kScr.x, y: kScr.y - 9 * cam.zoom, r: 26 * cam.zoom };
     // 物（木・岩・墓石・廃墟）。
     const season = seasonOf(g.cal, g.clock.day);
     const props = g.world.props;
@@ -1149,19 +1154,19 @@ export class Renderer {
 
     // 地面に落ちている物（麻袋と鉄）。
     for (const d of g.drops) {
-      if (!inView(d.x, d.y)) continue;
+      if (this.scenery || !inView(d.x, d.y)) continue;
       list.push({ key: keyOf(d.x, d.y), draw: () => this.drawDrop(d.x, d.y, ex.time) });
     }
 
     // 骨（設計書 §19）。
     for (const r of g.remains) {
-      if (!inView(r.x, r.y)) continue;
+      if (this.scenery || !inView(r.x, r.y)) continue;
       list.push({ key: keyOf(r.x, r.y) - 2, draw: () => this.drawSprite(bonesFigure(viewStep(worldStep(r.id * 2.4), cam.angle)), r.x, r.y) });
     }
 
     // 亡骸（運ばれている物は運び手の肩に）。
     for (const c of g.corpses) {
-      if (!inView(c.x, c.y)) continue;
+      if (this.scenery || !inView(c.x, c.y)) continue;
       if (c.carrier === BODY_CARRIER && (kn.dead || kn.corpse !== c.id)) continue;
       const carried = c.carrier != null;
       list.push({ key: keyOf(c.x, c.y) + (carried ? 1 : -1), draw: () => this.drawCorpse(g, c, carried, ex.time) });
@@ -1175,7 +1180,7 @@ export class Renderer {
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
       // 建て始める前の薄い下書きは人物が透けて見えるので、隠す物にしない。
       const occ = !BUILD_DEFS[b.type].walkable && b.progress > 0;
-      list.push({ key, draw: () => { this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false; if (b.trampledDay != null) this.drawTrampled(g, b); }, shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, b.type === 'chapel' ? lk.variant % 20 : lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
+      list.push({ key, draw: () => { this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false; if (b.trampledDay != null && !this.scenery) this.drawTrampled(g, b); }, shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, b.type === 'chapel' ? lk.variant % 20 : lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
       if (b.progress >= 1 && hasStair(b)) {
         const st = stairOf(b).mid;
@@ -1185,7 +1190,7 @@ export class Renderer {
     }
 
     // 大群の日の午後から夜明けまで、門の内側に足した篝火（§33 の 29）。
-    if (hordeEvening(g)) for (const p of hordeFires(g)) {
+    if (!this.scenery && hordeEvening(g)) for (const p of hordeFires(g)) {
       if (!inView(p.x, p.y, 30)) continue;
       list.push({ key: keyOf(p.x, p.y), draw: () => this.drawModel('brazier', 0, p.x, p.y, cam.angle, 0, 1, 1, BUILDING_SCALE), shadow: () => this.castShadow('brazier', 0, p.x, p.y, cam.angle, 0, 1, BUILDING_SCALE) });
     }
@@ -1201,7 +1206,8 @@ export class Renderer {
     }
 
     // 人生と人生の間の早送りの景色では、どの集落も数字で進めていて人は動かないので、人影・獣・屍者は描かない（§33 の 32）。
-    const lapsing = !!g.flowing?.between;
+    // これまでの早送り（§33 の 31）も、今の人を過去の景色に立たせないよう描かない。
+    const lapsing = !!g.flowing?.between || this.scenery;
     // 住民。
     for (const r of g.residents) {
       if (lapsing || !r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !inView(r.x, r.y)) continue;
@@ -1229,7 +1235,7 @@ export class Renderer {
     }
     // 穢れの樹の根：狙われた者の足元から突き出るので、その者より手前に描く（設計書 §28）。
     for (const u of g.undead) {
-      if (u.kind !== 'tree' || u.deadT > 0 || u.rootX == null || !inView(u.rootX, u.rootY!)) continue;
+      if (lapsing || u.kind !== 'tree' || u.deadT > 0 || u.rootX == null || !inView(u.rootX, u.rootY!)) continue;
       if (u.rootWarn == null && !((u.spikeT ?? 0) > 0)) continue;
       const rx = u.rootX, ry = u.rootY!;
       list.push({ key: keyOf(rx, ry) + 2, draw: () => {
@@ -1256,7 +1262,7 @@ export class Renderer {
 
     // 主人公の体。
     const k = g.body;
-    if (inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
+    if (!this.scenery && inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
       list.push({ key: keyOf(k.x, k.y), draw: () => { this.figTint = XRAY_HERO; this.figHero = true; this.drawBody(g, ex.time); this.figTint = null; this.figHero = false; } });
     }
   }
@@ -2312,7 +2318,7 @@ export class Renderer {
     ctx.textBaseline = 'top';
     // 住民と、NPC の騎士（主を討ちに行く時の台詞。設計書 §41）。
     const speakers: { x: number; y: number; z: number; text: string }[] = [];
-    if (!g.flowing?.between) {
+    if (!g.flowing?.between && !this.scenery) {
       for (const r of g.residents) if (r.alive && r.sayText && r.inside == null && r.sayT >= 0.25) speakers.push({ x: r.x, y: r.y, z: residentTopOf(r) + 6, text: r.sayText });
       for (const n of g.npcs) if (!n.dead && !n.gone && n.sayText && (n.sayT ?? 0) >= 0.25) speakers.push({ x: n.x, y: n.y, z: KNIGHT_TOP, text: n.sayText });
     }
