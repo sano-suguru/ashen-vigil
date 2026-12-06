@@ -2733,7 +2733,11 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
     const gr = b.growth ?? 0;
     variant = winter && gr < 0.05 ? 4 : gr >= 1 ? 3 : gr > 0.55 ? 2 : gr > 0.15 ? 1 : 0;
   }
-  if (b.type === 'smithy') variant = Math.max(0, (b.tier ?? 1) - 1);
+  // 鍛冶場は段ごとの姿。鍛冶屋がおらず誰も打っていなければ、火の落ちた炉の姿（3 を足す）。
+  if (b.type === 'smithy') {
+    const s = g.settlement(b.sid);
+    variant = Math.min(2, Math.max(0, (b.tier ?? 1) - 1)) + (s && (s.forge || hasBlacksmith(g, s)) ? 0 : 3);
+  }
   if (isGate(b.type)) variant = b.progress >= 1 ? gateLook(g, b) : 0;
   if (b.type === 'graveplot') variant = Math.min(6, b.graves?.length ?? 0);
   if (b.type === 'ashstele') variant = Keepsakes.steleLevel(b.names?.length ?? 0);

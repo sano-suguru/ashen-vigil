@@ -9,6 +9,7 @@ import * as Miasma from '../../src/game/miasma';
 import * as Residents from '../../src/game/residents';
 import * as Places from '../../src/game/settlement';
 import * as Oath from '../../src/game/oath';
+import * as Village from '../../src/game/village';
 import type { NpcKnight } from '../../src/game/types';
 import { findPath, cellCenter } from '../../src/world/nav';
 import { G_WATER } from '../../src/world/world';
@@ -211,8 +212,11 @@ export function addAdults(g: Game, s: Settlement, n: number): Resident[] {
   const jobs = ['farmer', 'gatherer', 'carpenter', 'hunter', 'watchman', 'farmer', 'gatherer', 'farmer'] as const;
   const out: Resident[] = [];
   for (let i = 0; i < n; i++) out.push(g.makeResident(s.id, i % 2 ? 'm' : 'f', 20 + i * 3, jobs[i % jobs.length], 'founder', s.x + (i % 4) * 12 - 20, s.y + 50));
-  g.addBuilding(s, 'house', s.x + 90, s.y - 90, 0, true);
-  g.addBuilding(s, 'house', s.x - 90, s.y - 90, 0, true);
+  // 家は大工と同じ探し方で空いた所に建てる（決めた位置だと聖堂などに重なり、重なりの確かめが誤って落ちる）。空きがなければ決めた位置に。
+  for (const [fx, fy] of [[s.x + 90, s.y - 90], [s.x - 90, s.y - 90]]) {
+    const at = Village.findSpot(g, s, 'house') ?? { x: fx, y: fy };
+    g.addBuilding(s, 'house', at.x, at.y, 0, true);
+  }
   Residents.assignHomes(g, s);
   g.residentsChanged();
   return out;

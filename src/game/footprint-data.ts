@@ -16,7 +16,7 @@ export const FOOTPRINT_DATA: Record<string, readonly [number, number, number, st
   'watchtower': [16, 16, 2.5, 'AAD+f/5//n/+f/5//n/+f/5//n/+f/5//n/+f/5/wAM='],
   'brazier': [9, 9, 2.5, 'EPj48/ffnz8+EAA='],
   'noticeboard': [12, 4, 2.5, '////////'],
-  'smithy': [34, 26, 2.5, '//8/APz//wDw////wf///3///////f////f////f////f//////9////9////9///w8A//8/APz//wDw//8DwP///wf///8//P//f/D//wPA//8PAP//PwD8//8A8P//O8D//w8A//9/AAAAAAAA'],
+  'smithy': [34, 26, 2.5, '//8/APz//wDw////wf///3///////f////f////f////f//////9////9////9///w8A//8/APz//wDw//8DwP///wf///8//P//f/D//wPA//8PAP//PwD8//8A8P//O8D//w8A//8/AADwHwAA'],
   'ashstele': [12, 8, 2.5, 'AAAAAAAP8AAPAAAA'],
   'wallstair': [16, 3, 2.5, '+P/4//j/'],
   'rock:0': [9, 8, 1.3, 'AAAAAAAAAAAA'],
@@ -85,7 +85,7 @@ export const MODEL_DATA: Record<string, { readonly size: readonly [number, numbe
   watchtower: { size: [16, 16], body: [[16, 16, 1, 1, 15, 16]], light: [7.5, 7.5, 32] },
   brazier: { size: [9, 9], body: [[9, 9, 0, 0, 9, 9]], light: [4.5, 4.5, 6] },
   noticeboard: { size: [12, 4], body: [[12, 4, 0, 0, 12, 4]] },
-  smithy: { size: [34, 26], body: [[34, 26, 0, 0, 33, 25]], light: [25.5, 8.5, 6] },
+  smithy: { size: [34, 26], body: [[34, 26, 0, 0, 33, 26]], light: [25.5, 8.5, 6] },
   graveplot: { size: [28, 20] },
   ashstele: { size: [12, 8], body: [[12, 8, 4, 3, 8, 6]] },
 };
