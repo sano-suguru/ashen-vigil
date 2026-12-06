@@ -177,6 +177,8 @@ export class Renderer {
   private motes: Mote[] = [];
   /** 建物ごとの、前のコマの姿（建ち上がった・崩れたを見て土煙を上げる）。世界を替えたら作り直す。 */
   private builds = new Map<number, number>();
+  /** 崩れ落ちている途中の建物と、崩れ始めた時刻（土煙の中で、瓦礫の高さまで沈んでいく）。 */
+  private fallAt = new Map<number, number>();
   private buildStamp = 0;
   private buildsReady = false;
   /** いまのコマが早送りの景色か（trackBuilds が決める）。 */
@@ -311,6 +313,7 @@ export class Renderer {
   setWorld(g: Game): void {
     this.ground = new Ground(g.world);
     this.builds.clear();
+    this.fallAt.clear();
     this.builtAt.clear();
     this.buildsReady = false;
     this.cam.x = g.body.x;
@@ -1218,7 +1221,7 @@ export class Renderer {
         this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false;
         if (scaffold > 0) this.drawScaffold(b, scaffold, true);
         if (b.trampledDay != null && !this.scenery) this.drawTrampled(g, b);
-      }, shadow: b.type === 'farm' ? undefined : () => { const lk = buildingLook(g, b); this.castShadow(lk.model, b.type === 'chapel' ? lk.variant % 20 : lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
+      }, shadow: b.type === 'farm' ? undefined : () => { const lk = this.lookOf(g, b); this.castShadow(lk.model, b.type === 'chapel' ? lk.variant % 20 : lk.variant, b.x, b.y, this.cam.angle + b.rot, lk.ruin, lk.cut, BUILDING_SCALE, lk.alpha); } });
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
         const pile = this.pileSpot(b);
@@ -1227,7 +1230,7 @@ export class Renderer {
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
       if (b.progress >= 1 && hasStair(b)) {
         const st = stairOf(b).mid;
-        const ruin = b.broken ? 1 : buildingLook(g, b).ruin;
+        const ruin = this.lookOf(g, b).ruin;
         list.push({ key: keyOf(st.x, st.y), draw: () => this.drawModel('wallstair', 0, st.x, st.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false) });
       }
     }
@@ -1433,9 +1436,22 @@ export class Renderer {
     if (weight <= BURST_MAX) for (const b of rise) { this.builtAt.set(b.id, time); this.burst(b, lapse, false); }
     // 崩れは本当に起きたこと（早送りの出入りでは覚え直すので数えない）。集落が落ちて一度に崩れた時も、いくつかから上げる。
     for (const b of fall.slice(0, BURST_MAX)) this.burst(b, lapse, true);
+    for (const b of fall) this.fallAt.set(b.id, time);
+    for (const [id, t] of this.fallAt) if (time - t > FALL_SEC) this.fallAt.delete(id);
     for (const [id, code] of seen) if (Math.floor(code / 4) !== stamp) seen.delete(id);
     this.buildsReady = true;
     for (const [id, t] of this.builtAt) if (time - t > 3 || !seen.has(id)) this.builtAt.delete(id);
+  }
+
+  /** 建物の姿（崩れ落ちている途中なら、傷みを 1 を超える値にして、瓦礫の高さへ沈んでいく姿にする。stack.ts）。 */
+  private lookOf(g: Game, b: Building): ReturnType<typeof buildingLook> {
+    const lk = buildingLook(g, b);
+    const t = b.broken ? this.fallAt.get(b.id) : undefined;
+    if (t == null) return lk;
+    const k = (this.now - t) / FALL_SEC;
+    if (k >= 1) return lk;
+    // 初めはゆっくり、やがて一気に落ちる。
+    return { ...lk, ruin: 1 + Math.max(0.01, k * k) };
   }
 
   /** 建物の足元に土煙の粒を撒く。 */
@@ -1833,7 +1849,7 @@ export class Renderer {
   }
 
   private drawBuilding(g: Game, b: Building, time: number, see = false): void {
-    const { model, variant, ruin, cut, alpha } = buildingLook(g, b);
+    const { model, variant, ruin, cut, alpha } = this.lookOf(g, b);
     this.drawModel(model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see);
     // 聖堂の鐘の傾いた姿（設計書 §41）を、カメラが止まっている間に先に焼いておく（鳴り始めに焼くと、そのコマが引っかかる）。
     if (b.type === 'chapel' && this.camStill && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
@@ -2959,6 +2975,8 @@ function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glo
 
 /** 聖堂の前に立つ剣の大きさ（人の背丈の三分の二ほど。聖堂の古い墓石に紛れないように）。 */
 const SWORD_SCALE = 2.2;
+/** 崩れ落ちるのにかかる秒。 */
+const FALL_SEC = 0.8;
 /** 一つのコマで土煙を上げる建物の数の上限（これを超えて変わった時は、上げずに覚え直す）。 */
 const BURST_MAX = 8;
 /** 早送りの景色の人影の濃さ（passersby.ts）。 */

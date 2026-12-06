@@ -59,11 +59,11 @@ export function angleIndex(angle: number): number {
 
 /**
  * 焼き込み済みの画像を返す。
- * ruin: 0..1 の傷み（0.95 以上は瓦礫）。cut: 0..1 建設の進み具合（1 で完成）。
+ * ruin: 0..1 の傷み（0.95 以上は瓦礫）。1 を超える値は崩れ落ちる途中（1 + 進み。瓦礫の高さまで沈んでいく）。cut: 0..1 建設の進み具合（1 で完成）。
  */
 export function getBaked(name: ModelName, variant: number, angle: number, ruin = 0, cut = 1, scale = 1): Baked {
   const ai = angleIndex(angle);
-  const rq = ruin >= 0.95 ? 4 : Math.min(3, Math.floor(ruin * 4));
+  const rq = ruinCode(ruin);
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
   const key = bakedKey(name, variant, ai, ruin, cut, scale);
   let b = baked.get(key);
@@ -72,15 +72,25 @@ export function getBaked(name: ModelName, variant: number, angle: number, ruin =
     baked.set(key, b);
     return b;
   }
-  b = bake(model(name, variant, snow), (ai / ANGLE_STEPS) * Math.PI * 2, rq / 4, cq / 8, scale);
+  b = bake(model(name, variant, snow), (ai / ANGLE_STEPS) * Math.PI * 2, ruinOfCode(rq), cq / 8, scale);
   bakeCount++;
   baked.set(key, b);
   if (baked.size > MAX_BAKED) baked.delete(baked.keys().next().value!);
   return b;
 }
 
+/** 傷みを、焼いて持つ段に丸める：0〜3 は傷みの段、4 は瓦礫、5〜7 は崩れ落ちる途中の段。 */
+function ruinCode(ruin: number): number {
+  if (ruin > 1) return 4 + Math.min(3, Math.max(1, Math.ceil((ruin - 1) * 4 - 1e-6)));
+  return ruin >= 0.95 ? 4 : Math.min(3, Math.floor(ruin * 4));
+}
+/** 段から、焼く時の傷みの値へ。 */
+function ruinOfCode(code: number): number {
+  return code <= 4 ? code / 4 : 1 + (code - 4) / 4;
+}
+
 function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cut: number, scale: number): string {
-  const rq = ruin >= 0.95 ? 4 : Math.min(3, Math.floor(ruin * 4));
+  const rq = ruinCode(ruin);
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
   return `${name}:${variant}:${ai}:${rq}:${cq}:${scale}${snow ? ':s' : ''}`;
 }
@@ -203,7 +213,9 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     if (ruin > 0) {
       // 焦げも斑ではなく、煤けた広がりとして。
       const n = noise3(x / 7, y / 7, z / 6, 29);
-      const burn = Math.max(0, Math.min(1, (ruin * 0.9 - n) * 3));
+      // 崩れ落ちる途中は、傷みの段の焦げから瓦礫の焦げへ、だんだん煤ける。
+      const rb = ruin > 1 ? 0.75 + (ruin - 1) * 0.25 : ruin;
+      const burn = Math.max(0, Math.min(1, (rb * 0.9 - n) * 3));
       if (burn > 0) col = shade(col, 1 - burn * (0.5 + 0.15 * hash3(x, y, z)));
     }
     return col;
@@ -393,9 +405,9 @@ export function getShadow(name: ModelName, variant: number, angle: number, ruin:
     shadows.set(key, sh);
     return sh;
   }
-  const rq = ruin >= 0.95 ? 4 : Math.min(3, Math.floor(ruin * 4));
+  const rq = ruinCode(ruin);
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
-  sh = buildShadow(model(name, variant, false), (ai / ANGLE_STEPS) * Math.PI * 2, rq / 4, cq / 8, scale, ux, uy);
+  sh = buildShadow(model(name, variant, false), (ai / ANGLE_STEPS) * Math.PI * 2, ruinOfCode(rq), cq / 8, scale, ux, uy);
   shadows.set(key, sh);
   if (shadows.size > MAX_SHADOWS) shadows.delete(shadows.keys().next().value!);
   return sh;
@@ -730,12 +742,16 @@ function sideNormal(x: number, y: number, z: number, c: number, s: number, prese
 
 /** 傷みで残る高さ（瓦礫は低く崩れる）。 */
 function keptHeight(m: VoxelModel, ruin: number): number {
-  return ruin >= 0.95 ? Math.max(2, Math.floor(m.h * 0.28)) : m.h;
+  // 崩れ落ちる途中は、いまの高さから瓦礫の高さへ沈んでいく。
+  if (ruin > 1) return Math.max(2, Math.floor(m.h * (1 - (ruin - 1) * (1 - RUBBLE_H))));
+  return ruin >= 0.95 ? Math.max(2, Math.floor(m.h * RUBBLE_H)) : m.h;
 }
+/** 瓦礫の高さ（元の高さに対して）。 */
+const RUBBLE_H = 0.28;
 
 /** そのボクセルが、傷み・建設の進み具合を踏まえて残っているか（焼く時と、影を作る時で同じ物を使う）。 */
 function presence(m: VoxelModel, ruin: number, topZ: number, keepH: number): (x: number, y: number, z: number) => number {
-  const rubble = ruin >= 0.95;
+  const rubble = ruin >= 0.95 && ruin <= 1, falling = ruin > 1;
   return (x, y, z) => {
     if (z >= topZ || z >= keepH) return 0;
     const v = m.vox[m.idx(x, y, z)];
@@ -744,6 +760,10 @@ function presence(m: VoxelModel, ruin: number, topZ: number, keepH: number): (x:
       const hz = z / m.h;
       if (rubble) {
         if (hash3(x, y, z * 7 + 3) < 0.3) return 0;
+      } else if (falling) {
+        // 崩れ落ちる途中：傷みの段の崩れに加えて、沈んだ上の縁ほど欠ける（瓦礫になりかけ）。
+        const n = noise3(x / 6, y / 6, z / 5, 11), edge = keepH > 0 ? z / keepH : 0;
+        if (n < 0.75 * (0.15 + 0.75 * hz * hz) - 0.05 || hash3(x, y, z * 7 + 3) < 0.3 * (ruin - 1) * edge) return 0;
       } else {
         // 崩れは塊で起きる。上ほど崩れやすい。
         const n = noise3(x / 6, y / 6, z / 5, 11);
