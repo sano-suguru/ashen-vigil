@@ -41,45 +41,49 @@ vi.mock('../src/world/world', async (importOriginal) => {
   return { ...mod, World, RealWorld: Real };
 });
 
-// 同じ種・同じ始め方の新しいゲームも一度だけ作り、二度目からは写しを渡す（世界の作り置きと同じ方式）。
+// 同じ種・同じ始め方の新しいゲームも一度だけ作り、写しを渡す（世界の作り置きと同じ方式）。
 // ゲームの始まりには、世界の写しのほかに集落や住民を置く手間（setupNew）が、作るたびにかかっていた。
+// 一度目も作った物そのものではなく写しを渡す。モジュールが物ごとに覚える作り置き（WeakMap）は写しに付いて来ないので、
+// どの確かめも同じ物（作りたてのゲームの写し）を受け取り、ファイルの並びで振る舞いが変わらない。
 // 読み込み（save）と、世界を渡して作るゲームは写さない。localStorage に何かある時（前の世界から来る人の記録）も、
 // 始まりがそれで変わるので写さない。元の Game は RealGame として残す。
 vi.mock('../src/game/game', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../src/game/game')>();
   const { deepClone } = await import('./world-cache');
   const Real = mod.Game;
-  // 鍵ごとに：一度目は作るだけ（'seen'）、二度目に作った物の写しを作り置く。一度しか作らない種で写す手間をかけない。
-  // null は作り置きにしない鍵（作る間に localStorage へ書いた）。
+  type G = InstanceType<typeof Real>;
   // setup.ts はファイルごとに読み直される（この差し替えも作り直される）ので、作り置きは globalThis に置いて、ファイルをまたいで使う。
-  // 写しは世界ごと持つので重い。持つのは最近使った GAME_KEEP 個までにする（追い出した鍵は、また二度目から作り置く）。
+  // null は作り置きにしない鍵（作る間に localStorage へ書いた）。写しは世界ごと持つので重く、持つのは最近使った GAME_KEEP 個まで。
   const GAME_KEEP = 6;
-  type Entry = InstanceType<typeof Real> | 'seen' | null;
-  const box = globalThis as unknown as { __gameCache?: Map<string, Entry>; __gameCacheForget?: (seed: number, opts?: object) => void };
-  const made = (box.__gameCache ??= new Map<string, Entry>());
-  const keyOf = (seed: number, opts: object) => `${seed}:${JSON.stringify(opts)}`;
+  const box = globalThis as unknown as { __gameCache?: Map<string, G | null>; __gameCacheForget?: (seed: number, opts?: object) => void };
+  const made = (box.__gameCache ??= new Map<string, G | null>());
+  // 鍵は種と始め方（書いた順に左右されないよう、名前の順に並べる）。
+  const keyOf = (seed: number, opts: object) => `${seed}:${JSON.stringify(opts, Object.keys(opts).sort())}`;
   box.__gameCacheForget = (seed, opts = {}) => { made.delete(keyOf(seed, opts)); };
-  const keep = (key: string, g: InstanceType<typeof Real>) => {
+  const hold = (key: string, g: G) => {
     made.delete(key);
-    made.set(key, g);
-    const held = [...made].filter(([, v]) => v && v !== 'seen');
-    for (const [k] of held.slice(0, Math.max(0, held.length - GAME_KEEP))) made.set(k, 'seen');
-  };
-  class Game extends Real {
-    // @ts-expect-error super を呼ばずに写しを返す（World の作り置きと同じ）
-    constructor(seed: number, save?: import('../src/game/game').SaveData, opts: import('../src/game/game').GameOpts = {}, world?: import('../src/world/world').World) {
-      if (save || world || localStorage.length) return new Real(seed, save, opts, world);
-      const key = keyOf(seed, opts);
-      const g = made.get(key);
-      if (g && g !== 'seen') { keep(key, g); return deepClone(g); }
-      const fresh = new Real(seed, undefined, opts);
-      // 作る間に localStorage へ書いたなら、写しではそれが起きないので、作り置きにしない。
-      // （store ではなく localStorage を見る。この差し替えはファイルごとに作り直され、前のファイルで読み込んだ所は古い store を持つ）
-      if (localStorage.length) made.set(key, null);
-      else if (g === undefined) made.set(key, 'seen');
-      else if (g === 'seen') keep(key, deepClone(fresh));
-      return fresh;
+    made.set(key, g); // Map は入れた順に並ぶので、頭がいちばん前に使った物
+    let held = 0;
+    for (const v of made.values()) if (v) held++;
+    for (const [k, v] of made) {
+      if (held <= GAME_KEEP) break;
+      if (v) { made.delete(k); held--; }
     }
+  };
+  // new の結果が写しでも元の形（Real.prototype）なので、差し替えも同じ prototype を持たせる（instanceof・vi.spyOn がそのまま効く）。
+  function Game(seed: number, save?: import('../src/game/game').SaveData, opts: import('../src/game/game').GameOpts = {}, world?: import('../src/world/world').World): G {
+    if (save || world || localStorage.length) return new Real(seed, save, opts, world);
+    const key = keyOf(seed, opts);
+    const g = made.get(key);
+    if (g) { hold(key, g); return deepClone(g); }
+    const fresh = new Real(seed, undefined, opts);
+    // 作る間に localStorage へ書いたなら、写しではそれが起きないので、作り置きにせず毎回作り直す。
+    // （store ではなく localStorage を見る。この差し替えはファイルごとに作り直され、前のファイルで読み込んだ所は古い store を持つ）
+    if (g === null || localStorage.length) { made.set(key, null); return fresh; }
+    hold(key, fresh);
+    return deepClone(fresh);
   }
-  return { ...mod, Game, RealGame: Real };
+  Game.prototype = Real.prototype;
+  Object.setPrototypeOf(Game, Real);
+  return { ...mod, Game: Game as unknown as typeof Real, RealGame: Real };
 });

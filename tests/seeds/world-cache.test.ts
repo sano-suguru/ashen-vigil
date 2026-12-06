@@ -56,8 +56,7 @@ function fromCache(make: () => Game): Game {
 }
 
 test.each([[12345, {}], [3, { birth: 'hunter' as const, first: false }]])('種 %i %o：写しのゲームは、作り直したゲームと同じ状態で始まり、進めても同じになる', (seed, opts) => {
-  new Game(seed, undefined, opts); // 二度作ると、作り置きができる
-  new Game(seed, undefined, opts);
+  new Game(seed, undefined, opts); // 作り置きを作る
   const copy = fromCache(() => new Game(seed, undefined, opts));
   const fresh = new RealGame(seed, undefined, opts);
   expect(Object.getPrototypeOf(copy)).toBe(Object.getPrototypeOf(fresh));
@@ -84,7 +83,6 @@ test.each([[12345, {}], [3, { birth: 'hunter' as const, first: false }]])('種 %
 
 test('ゲームの写しを書き換えても、作り置きと次の写しには響かない', () => {
   new Game(12345);
-  new Game(12345);
   const a = fromCache(() => new Game(12345));
   a.residents[0].name = '書き換え';
   a.home.stock.wood += 999;
@@ -97,7 +95,6 @@ test('ゲームの写しを書き換えても、作り置きと次の写しに�
 });
 
 test('localStorage に前の世界からの記録がある時は、写さずに作り直す（記録を受け取る）', () => {
-  new Game(12345);
   new Game(12345);
   // 作り直したかは、ゲームの始まりを置く手間（setupNew）が呼ばれたかで見る。
   const setup = vi.spyOn(RealGame.prototype as unknown as { setupNew(): void }, 'setupNew');
@@ -132,4 +129,10 @@ test('作る間に localStorage へ書いたゲームは、作り置きにしな
     setup.mockRestore();
     forget(4242);
   }
+});
+
+test('差し替えた Game で作った物も、Game の形を持つ（instanceof・prototype へのスパイが効く）', () => {
+  expect(new Game(12345)).toBeInstanceOf(Game);
+  expect(newGame()).toBeInstanceOf(Game);
+  expect(Game.prototype).toBe(RealGame.prototype);
 });
