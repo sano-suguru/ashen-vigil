@@ -1386,7 +1386,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           if (b.broken) {
             b.broken = false;
             g.navDirty = true;
-            Keepsakes.patched(b);
+            Keepsakes.patched(g, b);
             Village.kindle(g, b);
           }
           r.task = null;
@@ -1592,6 +1592,7 @@ function runUpgrade(g: Game, r: Resident, b: Building, dt: number): void {
   up.progress = Math.min(1, up.progress + dt / SMITHY_UPGRADE_WORK);
   if (up.progress >= 1) {
     b.tier = up.to;
+    (b.tierDays ??= []).push(g.clock.day);
     b.upgrade = undefined;
     g.addChronicle(`${r.name}が${home.name}の鍛冶場を${['', '', '二', '三'][b.tier]}段目に増築した。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
     g.note(r, '鍛冶場を増築した。');

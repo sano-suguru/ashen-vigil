@@ -77,6 +77,14 @@ export function pastPlan(g: Game): Map<number, number> {
   return plan;
 }
 
+/** 鍛冶場の、日 day の段（段のない建物は、いまのまま）。 */
+function pastTier(b: Building, day: number): number | undefined {
+  if (b.tier == null || !b.tierDays) return b.tier;
+  let n = b.tier;
+  for (const d of b.tierDays) if (d > day) n--;
+  return Math.max(1, n);
+}
+
 /** 建物 b の集落が、日 day までに落ちていたか（これまでの早送りで、落ちた後の年の集落は壊れたまま、灯りも煙もない）。 */
 export function fellBy(g: Game, b: Building, day: number): boolean {
   const s = g.settlement(b.sid);
@@ -101,16 +109,19 @@ export function buildingsAt(g: Game, plan: Map<number, number>, day: number): Bu
     const names = b.names?.length ? by(b.names) : b.names;
     // 落ちた後の年の集落は、いまの壊れた姿のまま（灯りも灯らない）。
     const worn = !fellBy(g, b, day) && (b.broken || b.hp < b.maxHp || !!b.emptyDays || b.clawedDay != null);
-    if (graves?.length === b.graves?.length && names?.length === b.names?.length && !worn && !b.upgrade) { out.push(b); continue; }
+    // 鍛冶場の段と壁の継ぎはぎは、その年までに増えた分だけ（増えた日を覚えている）。
+    const tier = pastTier(b, day), patched = !!b.patched && (b.patchedDay ?? -Infinity) <= day;
+    if (graves?.length === b.graves?.length && names?.length === b.names?.length && !worn && !b.upgrade && tier === b.tier && patched === !!b.patched) { out.push(b); continue; }
     out.push(worn
-      ? { ...b, graves, names, upgrade: undefined, broken: false, hp: b.maxHp, emptyDays: 0, clawedDay: undefined }
-      : { ...b, graves, names, upgrade: undefined });
+      ? { ...b, graves, names, tier, patched, upgrade: undefined, broken: false, hp: b.maxHp, emptyDays: 0, clawedDay: undefined }
+      : { ...b, graves, names, tier, patched, upgrade: undefined });
   }
   // 取り払われた物は、取り払われる前の年に描く。
   for (const b of g.gone) {
     if ((plan.get(b.id) ?? -Infinity) > day || b.goneDay! <= day) continue;
     const graves = b.graves && by(b.graves), names = b.names && by(b.names);
-    out.push(fellBy(g, b, day) ? { ...b, graves, names, upgrade: undefined } : { ...b, graves, names, upgrade: undefined, broken: false, hp: b.maxHp, emptyDays: 0, clawedDay: undefined });
+    const tier = pastTier(b, day), patched = !!b.patched && (b.patchedDay ?? -Infinity) <= day;
+    out.push(fellBy(g, b, day) ? { ...b, graves, names, tier, patched, upgrade: undefined } : { ...b, graves, names, tier, patched, upgrade: undefined, broken: false, hp: b.maxHp, emptyDays: 0, clawedDay: undefined });
   }
   return out;
 }

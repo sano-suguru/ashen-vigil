@@ -272,9 +272,10 @@ describe('中心の建物に積もる物（§32）', () => {
     const s = fencedOf(g);
     const wall = g.bOf(s).find((b) => b.type === 'palisade')!;
     const house = g.bOf(s).find((b) => b.type === 'house')!;
-    Keepsakes.patched(wall);
-    Keepsakes.patched(house);
+    Keepsakes.patched(g, wall);
+    Keepsakes.patched(g, house);
     expect(wall.patched).toBe(true);
+    expect(wall.patchedDay).toBe(g.clock.day); // これまでの早送りで、その日より前は継ぎはぎなしで描く
     expect(house.patched).toBeUndefined();
   });
 

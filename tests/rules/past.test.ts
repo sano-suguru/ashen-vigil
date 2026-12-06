@@ -6,6 +6,8 @@ import * as Memory from '../../src/game/memorylapse';
 import * as Residents from '../../src/game/residents';
 import * as Hero from '../../src/game/hero';
 import * as Funeral from '../../src/game/funeral';
+import * as Keepsakes from '../../src/game/keepsakes';
+import { tally } from '../../src/game/tally';
 import { isWall } from '../../src/game/buildings';
 import { AGE_DAYS, darkness, dayLen, nightLen } from '../../src/game/time';
 import { passersby } from '../../src/render/passersby';
@@ -151,6 +153,39 @@ describe('昔の集落の姿（これまでの早送り）', () => {
     expect(g.gone.length).toBe(400);
     expect(g.gone[g.gone.length - 1].id).toBe(farm.id);
     expect(g.gone.some((b) => b.id === 100000)).toBe(false);
+  });
+
+  test('聖堂の灯と祈りの帯、鍛冶場の段、壁の継ぎはぎは、増えた日を覚えて、その年までの分だけ描く', () => {
+    const g = newGame();
+    const s = g.home;
+    const lamps0 = Keepsakes.lampCount(s), ribbons0 = Keepsakes.ribbonLevel(s);
+    g.clock.day = 2 * YEAR;
+    tally(s, 'cleansed');
+    Keepsakes.lampLit(g, s);
+    s.duskBellDay = g.clock.day - 1;
+    const need = [1, 3, 6].find((n) => n > s.bellNights)!;
+    s.bellNights = need - 1;
+    Keepsakes.bellNight(g, s);
+    expect(Keepsakes.lampCount(s)).toBe(Math.min(4, lamps0 + 1));
+    expect(Keepsakes.lampCount(s, 2 * YEAR - 1)).toBe(Math.min(4, lamps0 + 1) - 1);
+    expect(Keepsakes.ribbonLevel(s, 2 * YEAR - 1)).toBe(Keepsakes.ribbonLevel(s) - 1);
+    expect(Keepsakes.chapelLook(s, 2 * YEAR)).toBe(Keepsakes.chapelLook(s));
+    expect(ribbons0).toBeLessThanOrEqual(Keepsakes.ribbonLevel(s));
+    // 鍛冶場の段と継ぎはぎ。
+    g.clock.day = 3 * YEAR;
+    const sm = g.addBuilding(s, 'smithy', s.x + 300, s.y - 300, 0, true);
+    sm.builtDay = YEAR; sm.tier = 3; sm.tierDays = [2 * YEAR, 2 * YEAR + 10];
+    const wall = g.addBuilding(s, 'palisade', s.x - 300, s.y - 300, 0, true);
+    wall.builtDay = YEAR;
+    g.clock.day = 2 * YEAR + 5;
+    Keepsakes.patched(g, wall);
+    g.clock.day = 3 * YEAR;
+    const plan = Past.pastPlan(g);
+    const at = (day: number, id: number) => Past.buildingsAt(g, plan, day).find((o) => o.id === id)!;
+    expect([at(YEAR + 1, sm.id).tier, at(2 * YEAR, sm.id).tier, at(2 * YEAR + 10, sm.id).tier]).toEqual([1, 2, 3]);
+    expect([at(2 * YEAR, wall.id).patched, at(2 * YEAR + 5, wall.id).patched]).toEqual([false, true]);
+    expect(sm.tier).toBe(3);
+    g.removeBuilding(sm); g.removeBuilding(wall);
   });
 
   test('描く間だけ建物の一覧を差し替え、戻せる', () => {
