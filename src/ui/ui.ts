@@ -6,7 +6,7 @@ import { settlementAt, watchCount } from '../game/settlement';
 import { followers, followMax } from '../game/travel';
 import type { Game } from '../game/game';
 import type { Resident, LogEntry } from '../game/types';
-import { phaseName, eraOf, eraText, seasonName, seasonDays, dayOf, dayArc, type Clock, type Calendar } from '../game/time';
+import { phaseName, eraOf, eraText, seasonName, seasonDays, dayOf, dayArc, type Clock, type WorldCalendar } from '../game/time';
 import { yearLabel, settlementAge } from '../game/calendar';
 import { tier, stageLine } from '../game/village';
 import { personLabel } from '../game/lines';
@@ -110,7 +110,7 @@ interface Typing {
 }
 
 /** 季節の日を並べた印（過ぎた日は塗り、今日は縁取り、最後の日だけ形を変える）。言葉は添えない（§33 の 28）。 */
-function seasonPips(cal: Calendar, day: number): HTMLElement {
+function seasonPips(cal: WorldCalendar, day: number): HTMLElement {
   const box = el('span', 'pips');
   const n = seasonDays(cal, day), d = dayOf(cal, day);
   for (let i = 1; i <= n; i++) box.appendChild(el('span', `pip${i < d ? ' past' : i === d ? ' now' : ''}${i === n ? ' last' : ''}`));
@@ -118,7 +118,7 @@ function seasonPips(cal: Calendar, day: number): HTMLElement {
 }
 
 /** 日の弧：昼は日が、夜は月が、弧の上を左から右へ渡る。 */
-function dayArcEl(cal: Calendar, c: Clock): HTMLElement {
+function dayArcEl(cal: WorldCalendar, c: Clock): HTMLElement {
   const a = dayArc(cal, c);
   const ang = Math.PI * (1 - a.at);
   const x = 13 + Math.cos(ang) * 10, y = 13 - Math.sin(ang) * 10;

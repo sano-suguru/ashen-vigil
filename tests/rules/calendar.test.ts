@@ -41,8 +41,10 @@ describe('紀年と季節（§27・§33）', () => {
 
   test('暦はゲームごとに持つ：別のゲームを作っても、先のゲームの季節は変わらない', () => {
     // 以前は暦をモジュールに置き、ゲームを作るたびに上書きしていた（並べて持つと、先のゲームが後のゲームの暦で動いた）。
-    const a = newGame();
-    a.cal = makeCalendar([5, 5, 5, 8], a.world.history.yearsAgo);
+    // 長い冬の世界（冬が 8 日）のゲームを作り、その後にふつうの世界のゲームを作る。
+    const w = newGame().world;
+    w.mods.winterDays = 8;
+    const a = new Game(w.seed, undefined, {}, w);
     const b = newGame();
     expect(seasonName(a.cal, 23)).toBe('冬');
     expect(seasonName(b.cal, 23)).toBe('春');

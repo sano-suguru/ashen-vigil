@@ -7,7 +7,7 @@ import { World } from '../world/world';
 import { FlowField } from '../world/nav';
 import { SAVE_KEY, EXPLORE_W, EXPLORE_H, EXPLORE_CELL, DAYS_PER_SEASON } from './constants';
 import { ringLv, ringR, segAngle } from './ring';
-import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonStart, yearStart, eraOf, eraText, makeCalendar, type Calendar } from './time';
+import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonStart, yearStart, eraOf, eraText, makeCalendar, type WorldCalendar } from './time';
 import * as Lore from './lore';
 import * as Tips from './tips';
 import type { BirthKind } from './types';
@@ -197,7 +197,7 @@ export class Game {
   rng: Rng;
   clock: Clock = { day: 1, t: 0 };
   /** 世界の暦（季節ごとの日数と紀年の基点。time.ts）。世界から決まるので保存しない。 */
-  cal: Calendar;
+  cal: WorldCalendar;
   nextId = 1;
   settlements: Settlement[] = [];
   /** 主人公の自分の集落（住んでいる集落。騎士は誓った集落に住む）。 */
