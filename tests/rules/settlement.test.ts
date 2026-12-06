@@ -160,6 +160,30 @@ describe('開拓と移り住み（§14）', () => {
     expect(g.rOf(donor).some((r) => r.job === 'carpenter')).toBe(true);
   });
 
+  test('騎士は誓った集落を離れず、開拓者に選ばれない（§29）', () => {
+    const g = newGame();
+    const donor = pioneerReady(g);
+    const n = knightOf(g, donor)!;
+    const kr = g.resident(n.rid!)!;
+    kr.age = 15;
+    untilPioneers(g, donor);
+    expect(kr.trip).toBeFalsy();
+    expect(kr.sid).toBe(donor.id);
+  });
+
+  test('主人公がそばにいて一人ずつ動かしている主人公の集落からも、住民が自分から移り住む（§3：近くと遠くで決まりは同じ）', () => {
+    const g = newGame();
+    const from = g.home;
+    for (const s of g.settlements) { s.nextPioneerDay = 1e9; s.nextMigrantDay = s === from ? 0 : 1e9; }
+    g.body.inside = null;
+    teleport(g, from.x, from.y + 60);
+    run(g, 1);
+    expect(g.detailed.has(from.id)).toBe(true);
+    fill(g, from, 14);
+    for (let i = 0; i < 10 && !g.residents.some((r) => r.alive && r.trip?.kind === 'migrant' && r.trip.from === from.id); i++) { from.nextMigrantDay = 0; lifeDawn(g); }
+    expect(g.residents.some((r) => r.alive && r.trip?.kind === 'migrant' && r.trip.from === from.id)).toBe(true);
+  });
+
   test('人の多い集落から少ない集落へ、住民が歩いて移り住む', () => {
     const g = newGame();
     away(g);

@@ -5,7 +5,7 @@
 import type { Game } from './game';
 import type { Settlement, RaidSize, Resident, Building } from './types';
 import { dist } from '../core/math';
-import { DETAIL_NEAR, DETAIL_FAR, MAX_SETTLEMENTS } from './constants';
+import { DETAIL_NEAR, DETAIL_FAR, MAX_SETTLEMENTS, RAID_RANGE } from './constants';
 import { ringLv, ringSegs } from './ring';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { seasonOf, seasonName } from './time';
@@ -234,7 +234,8 @@ export function defenseOf(g: Game, s: Settlement): number {
   for (const r of g.rOf(s)) if (r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid) d += guardValue(r);
   for (const n of knightsOf(g, s)) if (!n.dead) d += guardValue(Npc.residentOf(g, n), n.gear);
   const hr = g.heroRid >= 0 ? g.resident(g.heroRid) : undefined;
-  if (s.id === g.homeSid && hr && hr.alive && hr.age >= 15 && !g.body.dead) d += guardValue(hr, g.body.gear);
+  // 主人公は、その集落の夜襲の届く範囲にいる時だけ数える（遠くを旅している間は守れない）。
+  if (s.id === g.homeSid && hr && hr.alive && hr.age >= 15 && !g.body.dead && dist(g.body.x, g.body.y, s.x, s.y) <= RAID_RANGE) d += guardValue(hr, g.body.gear);
   return d;
 }
 
@@ -327,7 +328,8 @@ export function onDawn(g: Game): void {
 
 /** r が集落を出てよいか。leaving は一緒に出ていく人（欠かせない役目の残りを数える時に除く）。 */
 function canLeave(g: Game, s: Settlement, r: Resident, leaving: Resident[] = []): boolean {
-  if (r.age < 15 || r.greyDay != null || r.trip || r.inside != null && g.night || r.id === g.heroRid) return false;
+  // 騎士は誓った集落を離れない（§29）。
+  if (r.age < 15 || r.greyDay != null || r.trip || r.inside != null && g.night || r.id === g.heroRid || r.job === 'knight') return false;
   const adults = g.rOf(s).filter((o) => o.age >= 15 && !leaving.includes(o));
   // 欠かせない役目の最後の一人は残る。
   for (const j of ['priest', 'carpenter'] as const) if (r.job === j && adults.filter((o) => o.job === j).length <= 1) return false;
@@ -388,8 +390,6 @@ function maybeMigrate(g: Game, s: Settlement): void {
   const r = g.rOf(s).filter((o) => canLeave(g, s, o) && o.spouseId == null && o.age >= 16).sort(() => g.rng.next() - 0.5)[0];
   if (!r) return;
   s.nextMigrantDay = day + 3;
-  // 頼まれて連れていく人がいれば、そちらに任せる。
-  if (s.id === g.homeSid && g.detailed.has(s.id)) return;
   g.note(r, `人の多い${s.name}を離れ、${target.name}へ移り住むことにした。`);
   startTrip(g, r, 'migrant', target, target.x, target.y);
   g.report(s, `${r.name}が${s.name}を離れ、${target.name}へ移り住むために旅立った。`, 'info', true);
