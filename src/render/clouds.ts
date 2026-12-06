@@ -1,9 +1,11 @@
 // 空を流れる雲の影（設計書 §24「空」）。雲そのものは描かず、地面に落ちる影だけを仕上げ（post.ts）でかける。
 // 模様は繰り返す小さな絵（二つの層）を地面に貼り付け、風で流す。量と濃さは天候と季節で決まり、夜は消える。
+// 雲の量は日ごとに変わる：晴れの日は雲ひとつない日もあり、そうでなければ少ない日が多く、多い日はまれ。
+// 春と夏の晴れは、日が高くなるにつれ雲が湧き、昼過ぎに最も多くなる。
 import type { Game } from '../game/game';
 import type { Weather } from '../game/types';
 import type { Camera } from './camera';
-import { seasonOf } from '../game/time';
+import { seasonOf, dayLen } from '../game/time';
 import { SQ } from './stack';
 
 /** 模様の絵の一辺（画素）と、一枚が覆うワールドの広さ。二枚目は大きさを変えて重ね、繰り返しを目立たせない。 */
@@ -11,7 +13,8 @@ export const CLOUD_TEX = 128;
 const SPAN = 1500, SPAN2 = SPAN * 0.61;
 
 /** 天候ごとの、影に入る地面の割合と、影の濃さと、雲の速さ（単位／秒）。霧の日は空が見えないので影はない。
- * 雨・嵐・雪は空が厚く覆われて影の境目がぼやけるので、量は多く、濃さは薄い（全体はもう暗い）。 */
+ * 雨・嵐・雪は空が厚く覆われて影の境目がぼやけるので、量は多く、濃さは薄い（全体はもう暗い）。
+ * 晴れと曇りの量は、日ごとの量（daySky）がこれに代わる。 */
 const SKY: Record<Weather, { cov: number; k: number; speed: number }> = {
   clear: { cov: 0.36, k: 0.36, speed: 24 },
   cloudy: { cov: 0.62, k: 0.28, speed: 30 },
@@ -20,6 +23,25 @@ const SKY: Record<Weather, { cov: number; k: number; speed: number }> = {
   snow: { cov: 0.7, k: 0.1, speed: 18 },
   fog: { cov: 0.5, k: 0, speed: 10 },
 };
+
+/** 晴れの日が雲ひとつない日になる見込み（春・夏・秋・冬）。夏は晴れ渡りやすく、春は移ろいやすい。 */
+const CLEAR_SKY = [0.25, 0.4, 0.3, 0.35];
+
+/** その日の空：雲の量と速さの倍率。世界の種と日で決まる（同じ世界の同じ日は同じ空）。 */
+export function daySky(seed: number, day: number, w: Weather, season: number, dayFrac: number): { cov: number; speed: number } {
+  const base = SKY[w] ?? SKY.clear;
+  const speed = base.speed * (0.7 + 0.6 * hash01(seed, day, 3));
+  if (w === 'clear') {
+    if (hash01(seed, day, 1) < CLEAR_SKY[season]) return { cov: 0, speed };
+    // 少ない日が多く、多い日はまれ（順位の 1.6 乗で低い方へ寄せる）。
+    let cov = 0.1 + 0.42 * Math.pow(hash01(seed, day, 2), 1.6);
+    // 春と夏は日に温められて雲が湧く：朝は少なく、昼過ぎに最も多い。
+    if (season <= 1) cov *= 0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, Math.max(0, dayFrac * 0.85 - 0.01)));
+    return { cov, speed };
+  }
+  if (w === 'cloudy') return { cov: 0.5 + 0.3 * hash01(seed, day, 2), speed };
+  return { cov: base.cov, speed };
+}
 
 export interface CloudParams {
   /** 画面（0..1、上が 0）から模様の絵の座標への写し（一枚目・二枚目）。 */
@@ -40,16 +62,19 @@ export class Clouds {
   private vx = 0;
   private vy = 0;
   private started = false;
+  /** 仕上げに渡す濃さ（雲の量が少ない時は引いたもの）。 */
+  private shown = 0;
 
   /** 風で流し、天候の移り変わりにゆっくり追いつかせる。dt は止まっている間 0。 */
   step(g: Game, dt: number, dk: number): void {
-    const sky = SKY[g.weather] ?? SKY.clear;
+    const base = SKY[g.weather] ?? SKY.clear;
     const season = seasonOf(g.cal, g.clock.day);
-    // 夏の晴れは雲が少なく濃く、冬は日が弱いので影も淡い。
-    const cov = sky.cov * (season === 1 && g.weather === 'clear' ? 0.85 : 1);
-    const k = sky.k * (season === 3 ? 0.7 : 1) * Math.pow(Math.max(0, 1 - dk * 1.6), 2);
+    const sky = daySky(g.world.seed, g.clock.day, g.weather, season, g.clock.t / dayLen(g.cal, g.clock.day));
+    const cov = sky.cov;
+    // 冬は日が弱いので影も淡い。
+    const k = base.k * (season === 3 ? 0.7 : 1) * Math.pow(Math.max(0, 1 - dk * 1.6), 2);
     // 風の向きは世界と日で決まり、日が変わるとゆっくり向きを変える。
-    const a = hashAngle(g.world.seed, g.clock.day);
+    const a = hash01(g.world.seed, g.clock.day, 0) * Math.PI * 2;
     const tx = Math.cos(a) * sky.speed, ty = Math.sin(a) * sky.speed;
     if (!this.started) {
       this.started = true;
@@ -60,6 +85,8 @@ export class Clouds {
     this.k += (k - this.k) * tk;
     this.vx += (tx - this.vx) * t;
     this.vy += (ty - this.vy) * t;
+    // 雲がほとんどない時は影の濃さも引く（模様のいちばん濃い所だけが薄く残らないように）。
+    this.shown = this.k * Math.min(1, this.cov / 0.1);
     // 模様は繰り返すので、写しを作る時に一枚の広さで巻き戻す（params の frac）。ここでは足すだけ。
     this.offX -= this.vx * dt;
     this.offY -= this.vy * dt;
@@ -78,7 +105,7 @@ export class Clouds {
     const [u, v] = row(SPAN, this.offX, this.offY);
     // 二枚目は少しだけ別の向きへ流し、形が崩れては生まれるように見せる。
     const [u2, v2] = row(SPAN2, this.offX * 1.13 + this.offY * 0.2, this.offY * 1.13 - this.offX * 0.2);
-    return { u, v, u2, v2, cov: this.cov, k: this.k };
+    return { u, v, u2, v2, cov: this.cov, k: this.shown };
   }
 }
 
@@ -86,11 +113,14 @@ function frac(x: number): number {
   return x - Math.floor(x);
 }
 
-function hashAngle(seed: number, day: number): number {
-  let h = (seed * 374761393 + day * 668265263) | 0;
+/** 世界の種・日・用途から決まる 0..1。 */
+function hash01(seed: number, day: number, salt: number): number {
+  let h = (seed * 374761393 + day * 668265263 + salt * 2246822519) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
   h ^= h >>> 16;
-  return ((h >>> 0) / 4294967296) * Math.PI * 2;
+  h = Math.imul(h ^ (h >>> 15), 2246822507);
+  h ^= h >>> 13;
+  return (h >>> 0) / 4294967296;
 }
 
 /**
