@@ -384,9 +384,8 @@ export class Renderer {
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
 
+    // 場面は地面が画面を覆うので、下地は塗らない（カメラは世界の外を写さない。clampCam）。
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#0c0d0f';
-    ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     // 面の向きの絵：地面は上向き。物と人物は描くたびに上から重ねる。
     this.normalsOn = post;
     if (post) {
