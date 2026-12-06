@@ -54,11 +54,16 @@ export function dutyOf(g: Game, s: Settlement): number[] {
   return rids;
 }
 
-/** 今夜の夜番か（住民一人ずつ動かしている集落だけ。夜と夕暮れにだけ呼ぶ：まだ選んでいなければ、その夜の夜番を選ぶ）。 */
+/**
+ * 今夜の夜番か、警鐘で起きて駆けつけている大人か（住民一人ずつ動かしている集落だけ。夜と夕暮れにだけ呼ぶ：
+ * まだ選んでいなければ、その夜の夜番を選ぶ）。
+ */
 export function onWatch(g: Game, r: Resident): boolean {
   if (r.sid < 0 || !g.detailed.has(r.sid)) return false;
   const s = g.settlement(r.sid);
-  return !!s && dutyOf(g, s).includes(r.id);
+  if (!s) return false;
+  if (g.watchRoused.get(s.id)?.has(r.id) && canWatch(g, r)) return true;
+  return dutyOf(g, s).includes(r.id);
 }
 
 /** 昨夜の夜番か（朝は眠る）。 */
@@ -337,6 +342,9 @@ export function raise(g: Game, s: Settlement, x: number, y: number): void {
   g.play('bell_alarm', ch?.x ?? s.x, ch?.y ?? s.y, 0.9);
   const ringer = g.rOf(s).find((r) => r.job === 'bellringer' && r.age >= 15) ?? g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15);
   if (ringer) { ringer.sayText = g.rng.pick(ALARM_LINES); ringer.sayT = 4; }
+  // 夜番に立てる大人は、家から起きて破れ目へ駆けつける（数字の夜襲が大人の数を守りに数えている分を、実際の動きにする）。
+  const duty = dutyOf(g, s);
+  g.watchRoused.set(s.id, new Set(g.rOf(s).filter((r) => canWatch(g, r) && !duty.includes(r.id)).map((r) => r.id)));
   // 破れ目の近くの家にいる子どもを、聖堂へ移す（白髪の人は体が衰えないので移さない。§33）。
   if (ch && isStanding(ch)) {
     for (const b of g.bOf(s)) {
@@ -369,14 +377,14 @@ export function update(g: Game, dt: number): void {
   g.watchT -= dt;
   const tick = g.watchT <= 0;
   if (tick) g.watchT = 0.5;
-  if (!g.night) { if (g.watchAlarm.size) g.watchAlarm.clear(); if (g.watchCry.size) g.watchCry.clear(); return; }
+  if (!g.night) { if (g.watchAlarm.size) g.watchAlarm.clear(); if (g.watchCry.size) g.watchCry.clear(); if (g.watchRoused.size) g.watchRoused.clear(); return; }
   if (!tick) return;
   for (const [id, list] of g.watchCry) {
     const left = list.filter((c) => (c.t -= 0.5) > 0);
     if (left.length) g.watchCry.set(id, left); else g.watchCry.delete(id);
   }
   for (const s of g.settlements) {
-    if (s.fallen || !g.detailed.has(s.id) || !fenced(g, s)) { g.watchAlarm.delete(s.id); continue; }
+    if (s.fallen || !g.detailed.has(s.id) || !fenced(g, s)) { g.watchAlarm.delete(s.id); g.watchRoused.delete(s.id); continue; }
     const p = insider(g, s);
     const a = g.watchAlarm.get(s.id);
     if (p) {
@@ -384,7 +392,7 @@ export function update(g: Game, dt: number): void {
       else { a.quiet = 0; if (dist(a.x, a.y, p.x, p.y) > 60) { a.x = p.x; a.y = p.y; } }
     } else if (a) {
       a.quiet += 0.5;
-      if (a.quiet >= ALARM_QUIET) g.watchAlarm.delete(s.id);
+      if (a.quiet >= ALARM_QUIET) { g.watchAlarm.delete(s.id); g.watchRoused.delete(s.id); }
     }
   }
 }
@@ -400,6 +408,7 @@ export function onBroken(g: Game, b: Building): void {
 /** 夜明け：警鐘を止める。 */
 export function onDawn(g: Game): void {
   g.watchAlarm.clear();
+  g.watchRoused.clear();
   g.watchCry.clear();
   // 遠くの（数字で進める）集落では、狩人が昼のうちに作る矢を、夜明けにまとめて足す。
   for (const s of g.settlements) {

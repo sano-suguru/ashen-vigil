@@ -354,6 +354,34 @@ describe('警鐘（§36）', () => {
     expect(Math.hypot(r.x - b.x, r.y - b.y)).toBeLessThan(Math.max(30, d0 - 20));
   });
 
+  test('警鐘が鳴ると、夜番でない大人も家から起きて破れ目へ駆けつけ、警鐘が止めば家へ戻る', () => {
+    const g = newGame();
+    const s = village(g, 6);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    run(g, 1);
+    const duty = Watch.dutyOf(g, s);
+    // 夜番ではなく、家に籠もっている、夜番に立てる大人。
+    const sleeper = g.rOf(s).find((o) => Watch.canWatch(g, o) && !duty.includes(o.id) && o.inside != null)!;
+    expect(sleeper).toBeTruthy();
+    expect(Watch.onWatch(g, sleeper)).toBe(false);
+    damageBuilding(g, b, b.hp + 1);
+    expect(Watch.alarmOf(g, s)).not.toBeNull();
+    expect(Watch.onWatch(g, sleeper)).toBe(true);
+    const d0 = Math.hypot(sleeper.x - b.x, sleeper.y - b.y);
+    run(g, 8);
+    expect(sleeper.inside).toBeNull();
+    expect(Math.hypot(sleeper.x - b.x, sleeper.y - b.y)).toBeLessThan(Math.max(40, d0 - 20));
+    // 警鐘が止んだら（柵の内に敵がいないまま静かな時が過ぎたら）、家へ戻る。
+    const a = g.watchAlarm.get(s.id)!;
+    a.quiet = Watch.ALARM_QUIET;
+    run(g, 1);
+    expect(Watch.alarmOf(g, s)).toBeNull();
+    expect(Watch.onWatch(g, sleeper)).toBe(false);
+    run(g, 30, { until: () => sleeper.inside != null });
+    expect(sleeper.inside).not.toBeNull();
+  });
+
   test('昼には警鐘は鳴らない', () => {
     const g = newGame();
     const s = village(g);
