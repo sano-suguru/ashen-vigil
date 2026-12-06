@@ -120,7 +120,7 @@ interface Mote {
   vz: number;
   life: number;
   max: number;
-  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth' | 'mend' | 'forge' | 'miasma' | 'gust';
+  kind: 'ember' | 'ash' | 'dust' | 'smoke' | 'hearth' | 'idle' | 'mend' | 'forge' | 'miasma' | 'gust';
   /** 煙の根元が火に照らされるか（狼煙の煙）。 */
   lit?: boolean;
   /** 穢れの靄の濃さ（祭壇の境目への近さ 0..1）。風に飛ぶ粒では、1 が枯れ葉。 */
@@ -709,7 +709,7 @@ export class Renderer {
       if (!columnSeen(vx, vy, vz + 80, vz, hearthReach * cam.zoom)) continue;
       this.motes.push({ x: vx, y: vy, z: vz, vx: (2 + rng() * 2) * wx.drift, vy: -0.5 * wx.drift, vz: (6 + rng() * 4) * wx.rise, life: 0, max: (5 + rng() * 3) * wx.life, kind: 'hearth' });
     }
-    // 鍛冶場の煙突からは、いつも細い煙が上る（鍛冶屋のいる集落だけ。遠目に家と見分ける印）。
+    // 鍛冶場の煙突からは、いつも家より太い煙が上る（鍛冶屋のいる集落だけ。遠目に家と見分ける印）。
     // 武具を打っている間は、太く濃い煙になり、炉から火の粉が跳ねる（昼でも遠目に分かる。設計書 §41）。
     for (const b of g.buildings) {
       if (b.type !== 'smithy' || !isStanding(b) || b.progress < 1) continue;
@@ -718,7 +718,7 @@ export class Renderer {
       const forging = !!s.forge;
       // 鍛冶屋がいるかは、ゲームと同じ決まりで見る。重いので、煙か火の粉を出す時だけ確かめる。
       const ember = forging && !smokeOnly && rng() < dt * (low ? 5 : 10);
-      const puff = rng() < dt * (forging ? (low ? 6 : 12) : (low ? 2 : 4));
+      const puff = rng() < dt * (forging ? (low ? 6 : 12) : (low ? 3 : 6));
       if (!ember && !puff) continue;
       if (!forging && !hasBlacksmith(g, s)) continue;
       const md = stackModel('smithy', b.variant, false);
@@ -740,7 +740,7 @@ export class Renderer {
       // 天気で流れ方を変える（炉の煙と同じ）。根元が画面の外でも、上る煙は見えるので画面の上の位置で決める。
       if (!columnSeen(v.x, v.y, v.z + 120, v.z, (hearthReach + 20) * cam.zoom)) continue;
       if (forging) this.motes.push({ x: v.x, y: v.y, z: v.z, vx: (3 + rng() * 3) * wx.drift, vy: -0.5 * wx.drift, vz: (10 + rng() * 6) * wx.rise, life: 0, max: (5 + rng() * 4) * wx.life, kind: 'forge' });
-      else this.motes.push({ x: v.x, y: v.y, z: v.z, vx: (2 + rng() * 2) * wx.drift, vy: -0.5 * wx.drift, vz: (6 + rng() * 4) * wx.rise, life: 0, max: (5 + rng() * 3) * wx.life, kind: 'hearth' });
+      else this.motes.push({ x: v.x, y: v.y, z: v.z, vx: (2 + rng() * 2) * wx.drift, vy: -0.5 * wx.drift, vz: (7 + rng() * 4) * wx.rise, life: 0, max: (5 + rng() * 3) * wx.life, kind: 'idle' });
     }
     // 祭壇ができる手前まで穢れた場所（設計書 §41）：穢れた地面のあちこちから、灰緑の靄が湧いて低く這う。境目に近いほど多く濃い。
     // 湧く所は場所ごとに決めた 24 の点（縁寄りに多い。§15）から選ぶ。
@@ -805,12 +805,12 @@ export class Renderer {
       // 風に飛ぶ粒は、上下に波打つ。
       if (m.kind === 'gust') m.z += Math.sin(time * 9 + m.max * 40) * 8 * dt;
       if (m.life > m.max || m.z < 0) continue;
-      if (smokeOnly && m.kind !== 'smoke' && m.kind !== 'hearth' && m.kind !== 'forge' && m.kind !== 'miasma') continue;
+      if (smokeOnly && m.kind !== 'smoke' && m.kind !== 'hearth' && m.kind !== 'idle' && m.kind !== 'forge' && m.kind !== 'miasma') continue;
       const s = cam.toScreen(m.x, m.y, m.z);
-      if (m.kind === 'smoke' || m.kind === 'hearth' || m.kind === 'ember' || m.kind === 'forge' || m.kind === 'miasma') {
+      if (m.kind === 'smoke' || m.kind === 'hearth' || m.kind === 'idle' || m.kind === 'ember' || m.kind === 'forge' || m.kind === 'miasma') {
         // 煙と火の粉は画面の上の位置で消す（地面の位置で消すと、根元が外にある高い煙や火の粉が出たそばから消える）。
         // 煙は横へ流れる遠さだけ画面の外まで持つ。上る物なので、画面の下にあっても寿命のうちに上ってこられるなら持つ。
-        const pd = m.kind === 'smoke' ? Math.max(pad, (smokeReach + 5) * z) : m.kind === 'hearth' ? Math.max(pad, (hearthReach + 5) * z) : pad;
+        const pd = m.kind === 'smoke' ? Math.max(pad, (smokeReach + 5) * z) : m.kind === 'hearth' || m.kind === 'idle' ? Math.max(pad, (hearthReach + 5) * z) : pad;
         const below = m.kind === 'ember' ? 0 : Math.max(0, m.vz) * (m.max - m.life) * z;
         if (s.x < -pd || s.x > W + pd || s.y < -pd || s.y - below > H + pd) continue;
       } else if (m.kind !== 'gust' && (m.x < view.x0 - 60 || m.x > view.x1 + 60 || m.y < view.y0 - 60 || m.y > view.y1 + 60)) continue; // 風の粒は画面の外から吹き込むので、寿命で消す
@@ -851,6 +851,10 @@ export class Renderer {
         // 炉の煙：館の煙より細く、淡い。上るほど広がって薄れる。
         const t = m.life / m.max, k = hearthK * (1 + t * 0.12);
         this.smoke.splat(s.x, s.y, (1.8 + t * 5.5) * z, 1.1 * fade * hearthA * wx.dens * (1 - t * 0.7), 168 * k, 164 * k, 156 * k);
+      } else if (m.kind === 'idle') {
+        // 鍛冶屋のいる鍛冶場の、ふだんの煙：家の煙より太く明るく（暗い石壁の前でも見える）、炉を使う時の煙より細く薄い。
+        const t = m.life / m.max, k = hearthK * (1 + t * 0.1);
+        this.smoke.splat(s.x, s.y, (2.2 + t * 7) * z, 1.25 * fade * hearthA * wx.dens * (1 - t * 0.6), 176 * k, 172 * k, 164 * k);
       } else if (m.kind === 'miasma') {
         // 穢れの靄：地を這う、くすんだ灰緑（黒い穢れの地面の上でも見える）。広がって薄れる。
         // 横に平たく：小さな粒を左右に二つ並べて足す（重なって、つながった帯になる）。
