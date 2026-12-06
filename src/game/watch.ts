@@ -362,11 +362,11 @@ export function onStruck(g: Game, b: Building): void {
     }
     if (!old || c.t < old.t) old = c;
   }
+  // 覚えきれない時は、いちばん長く叩かれていない所と入れ替える（どれも叩かれたばかりなら、寄る所を求めずに済ませる）。
+  const full = list.length >= STRUCK_MAX;
+  if (full && !(old && old.t < STRUCK_T - 1)) return;
   const e = { x: b.x, y: b.y, bid: b.id, t: STRUCK_T, recheck: 1, ...struckSpot(g, s, b) };
-  if (list.length < STRUCK_MAX) list.push(e);
-  // 覚えきれない時は、いちばん長く叩かれていない所と入れ替える（どれも叩かれたばかりなら、入れ替えない）。
-  else if (old && old.t < STRUCK_T - 1) list[list.indexOf(old)] = e;
-  else return;
+  if (full) list[list.indexOf(old!)] = e; else list.push(e);
   g.watchStruck.set(s.id, list);
 }
 
@@ -395,10 +395,11 @@ const PERCH_WALK = 120;
  * 見張りは門を空けないよう持ち場の近くの柵にだけ寄る。持ち場が柵の数より少ないので、夜番は輪のどこへでも寄る。
  * 主人公が持ち場を決めた見張りは、その持ち場を離れない。
  */
-export function struckOf(g: Game, s: Settlement, r: Resident, base: { x: number; y: number }, skip?: { x: number; y: number }[]): Struck | null {
+export function struckOf(g: Game, s: Settlement, r: Resident, base: { x: number; y: number }, skip?: { x: number; y: number }[], close = false): Struck | null {
   const list = g.watchStruck.get(s.id);
   if (!list || (r.job === 'watchman' && r.postX != null)) return null;
-  let best: Struck | null = null, bd = r.job === 'watchman' ? STRUCK_R : Infinity;
+  // close：持ち場のそばに敵がいる時は、持ち場の近くの柵にだけ寄る。
+  let best: Struck | null = null, bd = r.job === 'watchman' || close ? STRUCK_R : Infinity;
   for (const c of list) {
     if (skip && skip.some((p) => Math.abs(p.x - c.at.x) < 20 && Math.abs(p.y - c.at.y) < 20)) continue;
     const d = Math.hypot(c.x - base.x, c.y - base.y);

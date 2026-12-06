@@ -1719,9 +1719,10 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
  */
 function guardPost(g: Game, home: Settlement, r: Resident, base: { x: number; y: number }): { x: number; y: number } {
   if (!g.watchStruck.has(home.id) || Watch.callOf(g, home, r.x, r.y, base)) return base;
-  // 見張りは、門（持ち場）が攻められている間は離れない（門が叩かれても、叩かれている柵には数えないため）。
-  if (r.job === 'watchman' && Watch.foeNear(g, base.x, base.y)) return base;
-  const c = Watch.struckOf(g, home, r, base, g.watchStruckSkip.get(r.id));
+  // 持ち場のそばに敵がいる間は、遠くの叩かれている柵へは行かない（見張りは門を空けない。門が叩かれても、叩かれている柵には数えないため）。
+  const near = Watch.foeNear(g, base.x, base.y);
+  if (near && r.job === 'watchman') return base;
+  const c = Watch.struckOf(g, home, r, base, g.watchStruckSkip.get(r.id), near);
   if (!c) return base;
   g.watchStruckGoing.set(r.id, c);
   return c.at;
@@ -1875,13 +1876,11 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
   const armed = Watch.armed(home);
   if (e) {
     r.moving = false;
-    // 上に残るのは、登った所が今の持ち場の時か、警鐘の破れ目・叩かれている柵の寄る所に射て届く時。
-    //   叩かれなくなって持ち場へ戻る時は、ほかの所で登った高い所から降りて戻る。
-    // 叩かれている柵へ寄る間は、その寄る所に届く高い所にだけ残る。叩かれなくなったら、そのために登った高い所からは降りて持ち場へ戻る
-    //   （持ち場で登った所は、持ち場の並びが変わっても今まで通り残る）。
+    // 警鐘の間は破れ目に、叩かれている柵へ寄る間はその柵に射て届く高い所にだけ残る。叩かれなくなったら、そのために登った高い所からは
+    //   降りて持ち場へ戻る（持ち場で登った所は、持ち場の並びが変わっても今まで通り残る）。
     const hit = post !== base ? g.watchStruckGoing.get(r.id) : undefined;
     const stay = alarm ? dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.reach
-      : hit ? dist(e.at.x, e.at.y, post.x, post.y) < 8 || dist(e.perch.x, e.perch.y, hit.x, hit.y) < e.perch.reach
+      : hit ? dist(e.perch.x, e.perch.y, hit.x, hit.y) < e.perch.reach
       : g.watchStruckPerch.get(r.id) !== e || dist(e.at.x, e.at.y, post.x, post.y) < 8;
     if (armed && stay) {
       Watch.climb(g, home, r, e.at, dt);
@@ -1912,7 +1911,8 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     r.moving = false;
     const dx = at.x - home.x, dy = at.y - home.y;
     faceToward(r, at.x + dx, at.y + dy);
-    if (!alarm && armed) {
+    // 叩かれている柵へ寄った時は、その柵に届くと決めた高い所の下でだけ登る。
+    if (!alarm && armed && (!toStruck || g.watchStruckGoing.get(r.id)?.perch)) {
       Watch.climb(g, home, r, at, dt);
       const e2 = toStruck && g.watchPerch.get(r.id);
       if (e2) g.watchStruckPerch.set(r.id, e2);
