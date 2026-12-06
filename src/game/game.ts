@@ -334,8 +334,11 @@ export class Game {
   chapelTend = new Map<number, number>();
   /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。 */
   watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number }>();
-  /** 警鐘が鳴っている集落と、駆けつける所・敵がいなくなってからの秒数。 */
-  watchAlarm = new Map<number, { x: number; y: number; quiet: number }>();
+  /**
+   * 警鐘（集落ごと。保存しない。watch.ts）：駆けつける所・敵がいなくなってからの秒・叫び直すまでの秒・
+   * この警鐘で覚えた破れ目（同じ所の叫び直しを見分ける）。
+   */
+  watchAlarm = new Map<number, { x: number; y: number; quiet: number; hush?: number; told?: import('./watch').Told[] }>();
   /** 昼に鴉を射ている狩人と、弓を手にしている時刻の終わり（保存しない。residents.ts の shootCrows）。 */
   crowShot = new Map<number, number>();
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */
@@ -392,6 +395,8 @@ export class Game {
    * 取り払われる前の年の景色に描く（past.ts）。主人公の一生より昔の物は捨てる。
    */
   gone: Building[] = [];
+  /** その夜に破れ目を叫んだ集落（同じ夜の次の破れ目は「も」で言う。夜明けに空にする。保存しない。watch.ts）。 */
+  watchNightCried = new Set<number>();
   private bIndex = new Map<number, Building>();
   private rIndex = new Map<number, Resident>();
   private bBySid = new Map<number, Building[]>();
