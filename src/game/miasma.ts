@@ -216,6 +216,7 @@ export function raiseAltar(g: Game, s: Site): void {
     if (owner && inRing(owner, b.x, b.y, 20)) continue;
     b.growth = 0;
     b.broken = true;
+    b.plug = undefined;
     b.hp = 0;
   }
   for (const r of g.residents) if (r.alive && (r.task?.kind === 'salvage' || r.task?.kind === 'cleanse') && r.task.targetId === s.id) r.task = null;

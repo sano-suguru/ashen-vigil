@@ -134,11 +134,10 @@ if (view === 'stack') {
   [4, 8, 12, 19].forEach((v, i) => { drawBaked('chapel', v, 0.6, 190 + i * 360, 740, 1.25); text(`灯 ${Math.floor(v / 4)}・帯 ${v % 4}`, 60 + i * 360, 756, DIM); });
   text('灰の碑：刻まれた名の段 0〜6', 24, 780, INK);
   for (let v = 0; v < 7; v++) { drawBaked('ashstele', v, 0.6, 70 + v * 110, 960, 1.4); text(`${v}`, 64 + v * 110, 976, DIM); }
-  text('壁：元と、継ぎはぎ', 830, 780, INK);
-  drawBaked('palisade', 0, 0.6, 900, 900, 1); drawBaked('palisade', 1, 0.6, 1100, 900, 1);
-  drawBaked('stonewall', 0, 0.6, 900, 1060, 0.8); drawBaked('stonewall', 1, 0.6, 1100, 1060, 0.8);
-  text('地に立つ剣', 1270, 780, INK);
-  drawBaked('keepsword', 0, 0.6, 1360, 1080, 2.2);
+  text('壁：元・継ぎはぎ・塞いだ山', 830, 780, INK);
+  for (let v = 0; v < 3; v++) { drawBaked('palisade', v, 0.6, 880 + v * 150, 900, 0.8); drawBaked('stonewall', v, 0.6, 880 + v * 150, 1060, 0.65); }
+  text('地に立つ剣', 1330, 780, INK);
+  drawBaked('keepsword', 0, 0.6, 1420, 1080, 2.2);
 } else if (view === 'place') {
   // 置き場所の作り直し（設計書 §15）：場面の小物と聖堂の跡。人物の背丈（騎士 30）と並べる。
   const RL = ['倒れた騎士の骸', '折れた剣', '錆びた兜', 'とまった鴉', 'ひっくり返った壺', '打ちつけた木箱', '折れた槍', '倒れた荷車', '外れた車輪', '裂けた麻袋', '枯れた花束', '燃え尽きた蝋燭', '花の咲いた草むら'];

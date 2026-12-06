@@ -134,6 +134,12 @@ export interface Perch {
 
 /** 石段の付いた石壁か（輪の区画の一枚おき。門には付かない）。描く時にも使う。 */
 export function hasStair(b: Building): boolean {
+  // 急ごしらえで塞いだ石壁は、真ん中が崩れたままなので、石段から上がれない（§36）。
+  return stairWall(b) && !b.plug;
+}
+
+/** 石段の付く石壁か（塞いだ山で上がれなくても。描く時に崩れた石段を描くため）。 */
+export function stairWall(b: Building): boolean {
   return b.type === 'stonewall' && b.ring != null && b.ring % 2 === 0;
 }
 
@@ -717,9 +723,12 @@ export function update(g: Game, dt: number): void {
 }
 
 /** 建物が破られた（village.ts の damageBuilding から）。柵・門・家・聖堂なら警鐘、柵・門なら破られた所を覚える。 */
-export function onBroken(g: Game, b: Building): void {
+export function onBroken(g: Game, b: Building, plugged = false): void {
   const s = g.settlement(b.sid);
   if (!s || !g.night) return;
+  // 急ごしらえで塞いだ山がまた破られたら、同じ所でも新しい破れ目として叫ぶ（叫んだ覚えから外す）。
+  const a = plugged ? g.watchAlarm.get(s.id) : undefined;
+  if (a?.told) a.told = a.told.filter((t) => t.bid !== b.id && Math.hypot(t.x - b.x, t.y - b.y) >= SAME_R);
   if (isWall(b.type)) g.watchBreach.set(s.id, { x: b.x, y: b.y });
   if (isWall(b.type) || b.type === 'house' || b.type === 'chapel') raise(g, s, b.x, b.y, b);
 }
@@ -732,6 +741,8 @@ export function onDawn(g: Game): void {
   g.watchSpent.clear();
   g.watchCry.clear();
   g.watchStruck.clear();
+  g.watchPlug.clear();
+  g.watchPlugSkip.clear();
   g.watchStruckGoing.clear();
   g.watchStruckSkip.clear();
   g.watchStruckPerch.clear();

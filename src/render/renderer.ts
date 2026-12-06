@@ -16,7 +16,7 @@ import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
-import { poseOf, climbLook, hasStair, stairOf } from '../game/watch';
+import { poseOf, climbLook, stairWall, stairOf } from '../game/watch';
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
@@ -1405,10 +1405,11 @@ export class Renderer {
         if (inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawPile(b, pile.x, pile.y) });
       }
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
-      if (b.progress >= 1 && hasStair(b)) {
+      if (b.progress >= 1 && stairWall(b)) {
         const st = stairOf(b).mid;
         // 壁が崩れ落ちている間、石段は、壁が立っている間は傷んだ姿、沈み始めたら瓦礫の姿にする（石段の沈む姿までは焼かない）。
-        const ruin = Math.min(1, shownRuin(this.lookOf(g, b).ruin));
+        //   急ごしらえで塞いだ壁の石段は、崩れたまま（上がれない）。
+        const ruin = b.plug ? 1 : Math.min(1, shownRuin(this.lookOf(g, b).ruin));
         list.push({ key: keyOf(st.x, st.y), draw: () => this.drawModel('wallstair', 0, st.x, st.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false) });
       }
     }
@@ -3210,9 +3211,10 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
   // 積もる物（§32）：聖堂の祈りの帯と灯、建て直した壁の継ぎはぎ。
   // 鳴っている間は、鐘の傾きの段を足す（20 ごと。設計書 §41）。
   if (b.type === 'chapel') variant = Keepsakes.chapelLook(g.settlement(b.sid), g.lights.scenery?.day) + 20 * bellFrame(g, b.sid);
-  if (b.type === 'palisade' || b.type === 'stonewall') variant = b.patched ? 1 : 0;
+  // 急ごしらえで塞いだ破れ目は、荷車・薪・戸板の山の姿（2）。傷みは山の姿で見せるので、傷んだ姿は重ねない。
+  if (b.type === 'palisade' || b.type === 'stonewall') variant = b.plug ? 2 : b.patched ? 1 : 0;
   // 住む人がいなくなった家は、空いた日の分だけ傷んで見える（§33 の 32）。
-  const ruin = b.broken ? 1 : b.progress >= 1 ? Math.max(clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9, b.type === 'house' ? emptyWear(b.emptyDays) : 0) : 0;
+  const ruin = b.broken ? 1 : b.plug ? 0 : b.progress >= 1 ? Math.max(clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9, b.type === 'house' ? emptyWear(b.emptyDays) : 0) : 0;
   const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
   const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
   return { model: def.model as ModelName, variant, ruin, cut, alpha };

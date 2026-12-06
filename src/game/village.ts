@@ -24,7 +24,7 @@ import type { Stock, Site, Settlement } from './types';
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
 const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_;
-const hasStair = Watch.hasStair;
+const stairWall = Watch.stairWall;
 
 /**
  * 建物が塞ぐ升目（建物ごとに覚える。位置・向き・形が同じなら升目も同じなので、作り直すたびに計算し直さない）。
@@ -35,7 +35,7 @@ const cellsOf = new WeakMap<Building, BuildingCells>();
 
 function buildingCells(b: Building): BuildingCells {
   const wall = isWall(b.type);
-  const key = `${b.type}:${b.x}:${b.y}:${b.rot}:${b.w}:${wall ? hasStair(b) : bodyFootKey(b)}`;
+  const key = `${b.type}:${b.x}:${b.y}:${b.rot}:${b.w}:${wall ? stairWall(b) : bodyFootKey(b)}`;
   const had = cellsOf.get(b);
   if (had && had.key === key) return had;
   const out: BuildingCells = { key, cells: [], door: [], stair: [] };
@@ -58,7 +58,7 @@ function buildingCells(b: Building): BuildingCells {
         }
       }
     // 石壁の内側の石段（一枚おき。§36）：段の膝より高い所は壁の一部として塞ぐ。低い登り口は通れる。
-    if (hasStair(b)) {
+    if (stairWall(b)) {
       const st = Watch.stairOf(b).mid;
       eachFootCell(footprint('wallstair')!, st.x, st.y, b.rot, (k) => { out.stair.push(k); });
     }
@@ -668,7 +668,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const own = g.bOf(s);
   // 壊れた・傷んだ建物の修理。
   const damaged = own
-    .filter((b) => b.progress >= 1 && (b.broken || b.hp < b.maxHp * 0.75) && b.maxHp < 9000)
+    .filter((b) => b.progress >= 1 && (b.broken || b.plug || b.hp < b.maxHp * 0.75) && b.maxHp < 9000)
     .sort((a, b) => repairUrgency(b) - repairUrgency(a));
   if (damaged.length) return damaged[0];
   // すでに計画済みのもの（増築中の鍛冶場を含む）。資材が揃わず手付かずの計画は、優先を先にするため後回し。
@@ -909,7 +909,9 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
   if (b.broken || b.maxHp >= 9000 || b.progress < 1) return false;
   b.hp = Math.max(0, b.hp - amt);
   if (b.hp <= 0) {
+    const plugged = !!b.plug;
     b.broken = true;
+    b.plug = undefined;
     g.navDirty = true;
     const name = BUILD_DEFS[b.type].name;
     const s = g.settlement(b.sid);
@@ -921,7 +923,7 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
     if (!isWall(b.type)) scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     g.shake = Math.max(g.shake, 0.4);
     // 夜に破られたら、警鐘を鳴らす（設計書 §36）。
-    Watch.onBroken(g, b);
+    Watch.onBroken(g, b, plugged);
     return true;
   }
   // 夜に外から叩かれている柵へ、夜番と見張りが寄る（設計書 §36）。

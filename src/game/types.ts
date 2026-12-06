@@ -62,6 +62,8 @@ export interface Building {
   doorY: number;
   /** 破られて建て直した壁（継ぎはぎが残る。§32）。 */
   patched?: boolean;
+  /** 夜に破られた所を、住民が急ごしらえで塞いだ壁（荷車・薪・戸板の山。昼に直し切るまで。§36）。 */
+  plug?: boolean;
   /** 初めて継ぎはぎが残った日（これまでの早送りで、その年より前は継ぎはぎなしで描く。past.ts）。 */
   patchedDay?: number;
   /** 墓地に眠る人（住民 ID）。設計書 §19。 */
