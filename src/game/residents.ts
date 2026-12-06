@@ -2029,17 +2029,12 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   if (!b) return false;
   if (climbDown(g, r, dt)) return true;
   // 破れ目の内側に立つ（瓦礫は通れるが、塞いだ後に閉じ込められないよう、内側から積む）。
-  const ox = b.x - s.x, oy = b.y - s.y, l = Math.hypot(ox, oy) || 1;
-  const spot = standPoint(g, b.x - (ox / l) * 16, b.y - (oy / l) * 16);
+  const spot = plugSpot(g, s, b);
+  if (!spot) { skipPlug(g, r, b); return false; }
   tookGiveUp(r);
   const arrived = walkTo(g, r, spot.x, spot.y, dt, 6, false);
   // 着けない破れ目（道がない・門の向こう）は、その夜は選ばない（道が見つからない時も walkTo は着いたことにするので、遠さも確かめる）。
-  if (arrived ? Math.hypot(r.x - spot.x, r.y - spot.y) > 20 : tookGiveUp(r)) {
-    const sk = skip ?? new Set<number>();
-    sk.add(b.id);
-    g.watchPlugSkip.set(r.id, sk);
-    return false;
-  }
+  if (arrived ? Math.hypot(r.x - spot.x, r.y - spot.y) > 20 : tookGiveUp(r)) { skipPlug(g, r, b); return false; }
   if (!arrived) return true;
   r.state = 'work';
   r.moving = false;
@@ -2048,7 +2043,7 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.4);
   const t = (g.watchPlug.get(b.id) ?? 0) + dt * (r.job === 'carpenter' ? 1.5 : 1);
   // 破れ目の中に誰か（住民・騎士・主人公・敵）が立っていれば、出るまで待ってから塞ぐ（壁の中に閉じ込めない）。
-  if (t < PLUG_WORK || inGap(g, s, b)) { g.watchPlug.set(b.id, Math.min(t, PLUG_WORK)); return true; }
+  if (t < PLUG_WORK || inGap(g, s, b, r)) { g.watchPlug.set(b.id, Math.min(t, PLUG_WORK)); return true; }
   g.watchPlug.delete(b.id);
   s.stock.wood -= PLUG_WOOD;
   b.broken = false;
@@ -2059,16 +2054,37 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   return true;
 }
 
-/** 壁の一枚の上（輪に沿った長さ・厚み）に、誰かが立っているか。 */
-function inGap(g: Game, s: Settlement, b: Building): boolean {
+/** その夜は、この破れ目を塞ぎに行かない（着けない・立つ所がない）。 */
+function skipPlug(g: Game, r: Resident, b: Building): void {
+  const sk = g.watchPlugSkip.get(r.id) ?? new Set<number>();
+  sk.add(b.id);
+  g.watchPlugSkip.set(r.id, sk);
+}
+
+/** 壁の一枚の上（輪に沿った長さ・厚み）に立っているか。 */
+function onWall(s: Settlement, b: Building, x: number, y: number): boolean {
   const nx = b.x - s.x, ny = b.y - s.y, l = Math.hypot(nx, ny) || 1;
-  const ux = -ny / l, uy = nx / l, hw = b.w / 2 + 4, hd = b.d / 2 + 6;
-  const on = (x: number, y: number) => { const dx = x - b.x, dy = y - b.y; return Math.abs(dx * ux + dy * uy) < hw && Math.abs((dx * nx + dy * ny) / l) < hd; };
-  if (!g.body.dead && g.body.inside == null && on(g.body.x, g.body.y)) return true;
-  for (const o of g.residents) if (o.alive && o.inside == null && on(o.x, o.y)) return true;
-  for (const n of g.npcs) if (!n.dead && !n.gone && on(n.x, n.y)) return true;
-  for (const u of g.undead) if (u.deadT <= 0 && (u.fly ?? 0) <= 10 && on(u.x, u.y)) return true;
+  const dx = x - b.x, dy = y - b.y;
+  return Math.abs((dx * -ny + dy * nx) / l) < b.w / 2 + 4 && Math.abs((dx * nx + dy * ny) / l) < b.d / 2 + 6;
+}
+
+/** 破れ目の中に、塞ぐ本人のほかの誰か（住民・騎士・主人公・地を歩く敵）が立っているか。死霊（壁を抜ける）・吊られた屍・舞う鴉は数えない。 */
+function inGap(g: Game, s: Settlement, b: Building, self: Resident): boolean {
+  if (!g.body.dead && g.body.inside == null && onWall(s, b, g.body.x, g.body.y)) return true;
+  for (const o of g.residents) if (o !== self && o.alive && o.inside == null && onWall(s, b, o.x, o.y)) return true;
+  for (const n of g.npcs) if (!n.dead && !n.gone && onWall(s, b, n.x, n.y)) return true;
+  for (const u of g.undead) if (u.deadT <= 0 && !u.hang && u.kind !== 'wraith' && (u.fly ?? 0) <= 10 && onWall(s, b, u.x, u.y)) return true;
   return false;
+}
+
+/** 破れ目を塞ぐ時に立つ所：破れ目の内側で、輪の内にあり、壁の上でない所（家が壁に寄って建っていれば、少し奥）。なければ null。 */
+function plugSpot(g: Game, s: Settlement, b: Building): { x: number; y: number } | null {
+  const ox = b.x - s.x, oy = b.y - s.y, l = Math.hypot(ox, oy) || 1;
+  for (const d of [16, 24, 34]) {
+    const p = standPoint(g, b.x - (ox / l) * d, b.y - (oy / l) * d);
+    if (Math.hypot(p.x - s.x, p.y - s.y) < ringR(s) - 8 && !onWall(s, b, p.x, p.y)) return p;
+  }
+  return null;
 }
 
 /** 退いて休んでいる所が聖堂（聖堂が建っていなければ、籠もっている所どこでも）なら true（§40）。 */
@@ -2114,8 +2130,8 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   const base = (roused && Watch.alarmOf(g, home)) || Watch.postOf(g, home, r);
   const post = roused ? base : guardPost(g, home, r, base);
   if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused, base)) return true;
-  // 戦う敵がいなければ、破られた柵を急ごしらえで塞ぐ。
-  if (plugBreach(g, r, dt, home)) return true;
+  // 戦う敵がいなければ、破られた柵を急ごしらえで塞ぐ（叩かれている柵へ寄っている間は、そこを離れない）。
+  if (post === base && plugBreach(g, r, dt, home)) return true;
   // 叩かれている柵へ寄っている間は、継ぎはぎに回らない。
   if (r.job === 'carpenter' && post === base && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return true;
   standGuard(g, r, dt, home, post, base);

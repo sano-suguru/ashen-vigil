@@ -1434,7 +1434,8 @@ function stonewall(v = 0): VoxelModel {
     for (let x = 8; x <= 23; x++)
       for (let y = 0; y < 6; y++)
         for (let z = 2; z < 20; z++) {
-          const keep = z < 3 + Math.floor(hh(x, y, 3, S) * 2) || Math.min(x - 8, 23 - x) + 15 - z * 0.9 < 0;
+          // 上ほど広く崩れた V の字（宙に浮く石を残さない）。
+          const keep = z < 3 + Math.floor(hh(x, y, 3, S) * 2) || Math.abs(x - 15.5) >= 2 + (z - 3) * 0.5;
           if (!keep) m.vox[m.idx(x, y, z)] = 0;
         }
     for (let x = 8; x <= 23; x++) for (let y = 0; y < 6; y++) if (hh(x, y, 9, S) < 0.5) m.put(x, y, 3, wallStone(x, y, 3, S + 5));
