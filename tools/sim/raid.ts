@@ -40,6 +40,8 @@ for (const seed of seeds) {
   const pop0 = g.rOf(home).length;
   const flow: Record<string, number> = {};
   const add = (k: string) => { flow[k] = (flow[k] ?? 0) + 1; };
+  /** 行商に出たことのある人（戻った時に「移ってきた」に数えない）。 */
+  const peddled = new Set<number>();
   const prev = new Map<number, { alive: boolean; sid: number }>(g.residents.map((r) => [r.id, { alive: r.alive, sid: r.sid }]));
   type Night = { day: number; size: string; budget: number; def: number; pop: number; watch: number; knights: number; spawned: number; killed0: number; dead: Record<string, number> };
   let night: Night | null = null, wasNight = g.night, fellDay = 0;
@@ -63,11 +65,16 @@ for (const seed of seeds) {
       if (!p) { if (r.alive && r.sid === hid) add('生まれた・来た'); prev.set(r.id, { alive: r.alive, sid: r.sid }); continue; }
       if (p.alive && !r.alive && p.sid === hid) {
         const k = causeOf(r.deathCause);
-        // 夜の記録が開いている間（数字の夜襲は夜明けの一コマで決まる）は、夜の死に数える。
-        add(`死（${g.night || night ? '夜' : '昼'}）${k}`);
-        if (night) night.dead[k] = (night.dead[k] ?? 0) + 1;
+        // 夜の死：夜の間の死と、夜明けの一コマで数字の夜襲（resolveRaid。死因が「夜襲」で始まる）が決めた死。
+        //   夜明けの一コマのほかの死（老衰・感染など）は昼に数える。
+        const ofNight = !!night && (g.night || (r.deathCause ?? '').startsWith('夜襲'));
+        add(`死（${ofNight ? '夜' : '昼'}）${k}`);
+        if (ofNight) night!.dead[k] = (night!.dead[k] ?? 0) + 1;
+      } else if (r.trip?.kind === 'peddler' || r.trip?.back) {
+        // 行商人の行き帰りは、出入りに数えない（戻ってくる旅）。
       } else if (p.alive && r.alive && p.sid === hid && r.sid !== hid) add(`出ていった${r.trip ? `（${r.trip.kind}）` : ''}`);
-      else if (p.alive && r.alive && p.sid !== hid && r.sid === hid) add('移ってきた');
+      else if (p.alive && r.alive && p.sid !== hid && r.sid === hid && !(r.trip == null && p.sid === -1 && peddled.has(r.id))) add('移ってきた');
+      if (r.trip?.kind === 'peddler') peddled.add(r.id);
       p.alive = r.alive;
       p.sid = r.sid;
     }
