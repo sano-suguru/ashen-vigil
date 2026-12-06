@@ -290,7 +290,7 @@ export function descend(g: Game, r: Resident, dt: number): boolean {
 }
 
 /** 持ち場のそばに敵がいるか（死霊・鴉・吊られた屍は数えない）。 */
-function foeNear(g: Game, x: number, y: number): boolean {
+export function foeNear(g: Game, x: number, y: number): boolean {
   const R = POST_R + 60;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || u.kind === 'wraith' || u.kind === 'crow' || u.hang) continue;

@@ -1719,6 +1719,8 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
  */
 function guardPost(g: Game, home: Settlement, r: Resident, base: { x: number; y: number }): { x: number; y: number } {
   if (!g.watchStruck.has(home.id) || Watch.callOf(g, home, r.x, r.y, base)) return base;
+  // 見張りは、門（持ち場）が攻められている間は離れない（門が叩かれても、叩かれている柵には数えないため）。
+  if (r.job === 'watchman' && Watch.foeNear(g, base.x, base.y)) return base;
   const c = Watch.struckOf(g, home, r, base, g.watchStruckSkip.get(r.id));
   if (!c) return base;
   g.watchStruckGoing.set(r.id, c);
@@ -1894,9 +1896,11 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
   const at = alarm ? standPoint(g, alarm.x, alarm.y) : post;
   const toStruck = !alarm && post !== base;
   if (toStruck) tookGiveUp(r);
-  const arrived = walkToSpot(g, r, at.x, at.y, dt, alarm ? 16 : 5);
-  // 道が見つからない時も walkTo は着いたことにするので、叩かれている柵へは本当に着いたかを確かめる。
-  if (toStruck && (arrived ? Math.hypot(r.x - at.x, r.y - at.y) > 20 : tookGiveUp(r))) {
+  // 叩かれている柵へは、門を開けさせずに輪の内を歩く（門から出ない。§31）。道が見つからない時も walkTo は着いたことにするので、
+  //   本当に着いたかを確かめる。
+  const sp = toStruck ? standPoint(g, at.x, at.y) : at;
+  const arrived = toStruck ? walkTo(g, r, sp.x, sp.y, dt, 5, false) : walkToSpot(g, r, at.x, at.y, dt, alarm ? 16 : 5);
+  if (toStruck && (arrived ? Math.hypot(r.x - sp.x, r.y - sp.y) > 20 : tookGiveUp(r))) {
     // 叩かれている柵の内側へ着けなければ（家と柵の間の隙間など）、その夜はそこへは寄らない。
     const sk = g.watchStruckSkip.get(r.id) ?? [];
     sk.push({ x: at.x, y: at.y });
