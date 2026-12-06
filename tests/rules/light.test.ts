@@ -1,8 +1,6 @@
 // 灯りの色：色は光る物ごとに選び、死霊を弱らせるかも光る物ごとに決める。設計書 §10。
 import { describe, expect, test } from 'vitest';
 import { lightSources, lightAt, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y } from '../../src/game/light';
-import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
-import { BUILDING_SCALE } from '../../src/game/constants';
 import { findSpot } from '../../src/game/village';
 import { newGame, run, toDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
@@ -74,15 +72,6 @@ describe('灯りと死霊（§19・§36）', () => {
 });
 
 describe('鍛冶場の炉の灯り', () => {
-  test('灯りの位置は、模型の炉の火と合っている（手で写した値が模型とずれたら知らせる）', () => {
-    for (let v = 0; v < MODEL_VARIANTS.smithy; v++) {
-      const m = buildModel('smithy', v);
-      const lt = m.lights[0];
-      expect(SMITHY_FORGE_X).toBeCloseTo((lt.x - m.w / 2) * BUILDING_SCALE);
-      expect(SMITHY_FORGE_Y).toBeCloseTo((lt.y - m.d / 2) * BUILDING_SCALE);
-    }
-  });
-
   test('炉の火は、鍛冶屋がいれば灯り、いなければ消える（打っている間は灯る）', () => {
     const g = newGame();
     run(g, 0.1);

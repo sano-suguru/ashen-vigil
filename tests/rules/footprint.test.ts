@@ -4,8 +4,8 @@ import { describe, expect, test } from 'vitest';
 import { MODEL_VARIANTS, type ModelName } from '../../src/art/models';
 import { BUILDING_SCALE, PROP_SCALE } from '../../src/game/constants';
 import { footSources, footprint } from '../../src/game/footprint';
-import { FOOTPRINT_DATA } from '../../src/game/footprint-data';
-import { footprintTable } from '../helpers/footprint';
+import { FOOTPRINT_DATA, MODEL_DATA } from '../../src/game/footprint-data';
+import { footprintTable, modelTable } from '../helpers/footprint';
 import type { Game } from '../../src/game/game';
 import type { Prop } from '../../src/game/types';
 import { CELL, GRID_W } from '../../src/game/constants';
@@ -44,6 +44,8 @@ describe('模型の上から見た形', () => {
       expect(v, `${k} の型は同じ大きさ`).not.toBeNull();
       expect([...FOOTPRINT_DATA[k]], k).toEqual(v);
     }
+    // 建物の模型の大きさ・体・灯り（敷地・当たり・灯りの位置に使う）も、模型から作った物と同じ。
+    expect(JSON.parse(JSON.stringify(MODEL_DATA))).toEqual(modelTable());
   });
 
   test('表の型の数と大きさは、描く時と同じ', () => {

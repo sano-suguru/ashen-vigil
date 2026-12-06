@@ -3,10 +3,11 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, BuildingType } from '../../src/game/types';
-import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
-import { BUILD_DEFS, BODY_VOX, BODY_MIN_Z, bodyRect, bodyDist, isWall, bodyFootKey } from '../../src/game/buildings';
+import { MODEL_VARIANTS } from '../../src/art/models';
+import { BUILD_DEFS, bodyRect, bodyDist, bodyFootKey } from '../../src/game/buildings';
+import { MODEL_DATA } from '../../src/game/footprint-data';
 import { footprint, eachFootCell } from '../../src/game/footprint';
-import { CELL, GRID_W } from '../../src/game/constants';
+import { CELL, GRID_W, BUILDING_SCALE } from '../../src/game/constants';
 import { N_FREE, N_BUILDING, friendlyPassable } from '../../src/world/nav';
 import * as Village from '../../src/game/village';
 import { moveFriendly } from '../../src/game/body';
@@ -74,27 +75,10 @@ describe('置き場所探し', () => {
 });
 
 describe('建物の体', () => {
-  test('体の表は模型の高さ 4 段より上の外枠と合っている（家は型ごと、ほかは型を通して一つ）', () => {
+  test('敷地は模型の大きさから決まり、手で違えた物（lot）のほかは模型と同じ', () => {
     for (const [type, def] of Object.entries(BUILD_DEFS)) {
-      if (def.walkable || isWall(type as BuildingType)) continue;
-      const rows = BODY_VOX[def.model];
-      expect(rows, `${def.name}の体がある`).toBeDefined();
-      const n = MODEL_VARIANTS[def.model];
-      const boxes: number[][] = [];
-      for (let v = 0; v < n; v++) {
-        const m = buildModel(def.model, v);
-        let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
-        for (let z = BODY_MIN_Z; z < m.h; z++)
-          for (let yy = 0; yy < m.d; yy++)
-            for (let xx = 0; xx < m.w; xx++)
-              if (m.get(xx, yy, z)) { x0 = Math.min(x0, xx); y0 = Math.min(y0, yy); x1 = Math.max(x1, xx + 1); y1 = Math.max(y1, yy + 1); }
-        boxes.push([m.w, m.d, x0, y0, x1, y1]);
-      }
-      if (rows!.length > 1) expect(rows!.map((r) => [...r]), def.name).toEqual(boxes);
-      else {
-        const u = boxes.reduce((a, b) => [a[0], a[1], Math.min(a[2], b[2]), Math.min(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])]);
-        expect([...rows![0]], def.name).toEqual(u);
-      }
+      const size = def.lot ?? MODEL_DATA[def.model].size;
+      expect([def.w, def.d], type).toEqual([Math.round(size[0] * BUILDING_SCALE), Math.round(size[1] * BUILDING_SCALE)]);
     }
   });
 
