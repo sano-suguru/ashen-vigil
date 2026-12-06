@@ -27,6 +27,7 @@ import type { GearSlot } from '../game/types';
 import * as Hero from '../game/hero';
 import * as Birth from '../game/birth';
 import * as Milestones from '../game/milestones';
+import * as Memory from '../game/memorylapse';
 import * as Review from '../game/review';
 import type * as Flow from '../game/flow';
 import * as Skills from '../game/skills';
@@ -1216,7 +1217,9 @@ export class UI {
       line.append(el('span', 'd', ageYear(l.age)), el('span', '', l.text));
       this.lapseLines.appendChild(line);
     }
-    while (this.lapseLines.children.length > 5) this.lapseLines.firstChild!.remove();
+    // ふだんは新しい 5 行だけ。飛ばした時などに一度に出た行は、すべて読めるように残す。
+    const keep = Math.max(5, lines.length);
+    while (this.lapseLines.children.length > keep) this.lapseLines.firstChild!.remove();
   }
 
   /** 5 歳の問い（§26 K）。景色を止めて聞き、答えたら続ける。閉じて逃げられないようにする。 */
@@ -1224,12 +1227,9 @@ export class UI {
     const r = Hero.heroOf(g);
     if (!r) { onAnswered(); return; }
     const q = Milestones.questionFor(g, r, 5);
-    // 取り消せない問いなので、開いた直後のクリック（飛ばすを続けて押した等）では答えない。
-    const opened = performance.now();
     this.dialog('五つの年', [q.q], q.choices.map((c, i) => ({
       label: c.label,
       action: () => {
-        if (performance.now() - opened < 700) return;
         Milestones.answer(g, r, q, i);
         this.modal.innerHTML = '';
         this.modal.classList.remove('open');
@@ -1242,6 +1242,12 @@ export class UI {
     // 問いには答えるしかない（閉じられない）。
     const hint = this.modal.querySelector('.hint');
     if (hint) hint.textContent = 'W/S：選ぶ　F/Enter：決める';
+    // 取り消せない問いなので、開いた直後は選べなくする（速めたり飛ばしたりするために続けて押した手で答えないように。キーもクリックも）。
+    const opts = this.opts;
+    for (const o of opts) { o.opt.disabled = true; o.el.classList.add('disabled'); }
+    setTimeout(() => {
+      for (const o of opts) { o.opt.disabled = false; o.el.classList.remove('disabled'); }
+    }, Memory.ASK_GUARD_MS);
   }
 
   /** これまでの早送りを終えて、遊び始める。 */
@@ -1537,5 +1543,6 @@ export class UI {
 
 /** 思い出の行の頭（「七つの年」「十二の年」）。 */
 function ageYear(a: number): string {
+  if (a < 1) return '生まれた年';
   return a < 10 ? `${kanjiNum(a)}つの年` : `${kanjiNum(a)}の年`;
 }

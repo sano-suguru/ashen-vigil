@@ -9,6 +9,9 @@ import { eraOf, seasonOf } from './time';
 /** 一年の長さ（秒）・Space を押している間の速さ・思い出の行が出た年に止まる長さ（ユーザーと決めた：一年約 2 秒、行の年はゆっくり）。 */
 export const MEMORY = { yearSec: 2, fast: 4, hold: 3.5 };
 
+/** 5 歳の問いが開いてから、選べない間（ミリ秒）。取り消せない問いなので、速めたり飛ばしたりするために続けて押した手で答えないように。 */
+export const ASK_GUARD_MS = 700;
+
 /** 5 歳の問い（§26 K）を挟む年。 */
 const ASK_AGE = 5;
 
@@ -127,11 +130,10 @@ export function eraAt(g: Game, m: MemoryLapse): number {
   return eraOf(g.cal, dayAt(g, m));
 }
 
-/** 季節 season の色で描くための日（いまの日の近くで、その季節の日。世界の時は進めず、描く間だけ使う）。 */
+/** 季節 season の色で描くための日（いまの日より前の、いちばん近いその季節の日。世界の時は進めず、描く間だけ使う）。 */
 export function dayOfSeason(g: Game, season: number): number {
+  // 過ぎた日だけから探す（まだ来ていない日を描かない）。世界の一日目より前の日でもよい。
   const d0 = g.clock.day;
-  for (let k = 0; k < 60; k++) {
-    for (const d of [d0 - k, d0 + k]) if (d >= 1 && seasonOf(g.cal, d) === season) return d;
-  }
+  for (let k = 0; k <= g.cal.yearLen; k++) if (seasonOf(g.cal, d0 - k) === season) return d0 - k;
   return d0;
 }

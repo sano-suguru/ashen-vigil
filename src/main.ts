@@ -94,25 +94,21 @@ function beginLapse(years: number): void {
  * これまでの早送り（§33 の 31・C3b）。世界の時は進めず、今の集落の景色に季節だけを巡らせ、年ごとに思い出の行を重ねる。
  * 一年はおよそ 2 秒、思い出の行が出た年はしばらく止まる。5 歳の所で止めて問いを出す。Space で速く、Enter で飛ばす。
  */
-let memory: { m: Memory.MemoryLapse; onStart: () => void; last: number; askAt: number; x: number; y: number; r: number; frame0: number } | null = null;
-/** 5 歳の問いが開いてから、キーの決定を受けない間（ミリ秒）。 */
-const ASK_GUARD_MS = 700;
+let memory: { m: Memory.MemoryLapse; onStart: () => void; last: number; x: number; y: number; r: number; frame0: number } | null = null;
+
 
 function beginMemory(onStart: () => void): void {
   const hero = Hero.heroOf(game);
   const m = hero ? Memory.start(game, hero) : null;
   if (!hero || !m) { ui.memoryEnd(onStart); return; }
-  memory = { m, onStart, last: performance.now(), askAt: 0, ...lapseView(hero.sid), frame0: renderer.cam.frame };
+  memory = { m, onStart, last: performance.now(), ...lapseView(hero.sid), frame0: renderer.cam.frame };
   ui.memoryLapse();
   ui.memoryHead(Memory.eraAt(game, m), Memory.seasonAt(game, m), 0);
 }
 
 function showMemory(res: { lines: Birth.StoryLine[]; ask: boolean }): void {
   if (res.lines.length) ui.memoryLines(res.lines);
-  if (res.ask && memory) {
-    memory.askAt = performance.now();
-    ui.memoryAsk(game, () => { if (memory) { Memory.answered(memory.m); memory.last = performance.now(); } });
-  }
+  if (res.ask) ui.memoryAsk(game, () => { if (memory) { Memory.answered(memory.m); memory.last = performance.now(); } });
 }
 
 function endMemory(): void {
@@ -421,11 +417,8 @@ input.onKey = (code) => {
     if (code === 'Enter') { ui.onLapseSkip?.(); return true; }
     return code !== 'Space';
   }
-  // 5 歳の問いは取り消せないので、速めるために押していた Space や、飛ばすために続けて押した Enter では答えない。
-  if (memory?.m.waiting) {
-    if (code === 'Space') return true;
-    if ((code === 'Enter' || code === 'KeyF' || /^Digit[1-9]$/.test(code)) && performance.now() - memory.askAt < ASK_GUARD_MS) return true;
-  }
+  // 5 歳の問いは取り消せないので、速めるために押していた Space では答えない（開いた直後に選べないのは ui.memoryAsk）。
+  if (memory?.m.waiting && code === 'Space') return true;
   if (lapse) {
     if (code === 'Enter') { ui.onLapseSkip?.(); return true; }
     return code !== 'Space';
@@ -509,8 +502,9 @@ let target: Target | null = null;
 function musicState(): MusicState {
   return {
     started,
-    time: !game.flowing && !game.lifeOver && !game.resting,
-    // これまでの早送り（§33 の 31）も、人生の間の早送りと同じ音楽（持続音と主題の欠片）。
+    time: !game.flowing && !game.lifeOver && !game.resting && !memory,
+    // これまでの早送り（§33 の 31）も、人生の間の早送りと同じ音楽（持続音と主題の欠片）。いまの時刻の音楽は鳴らさない。
+    // 新しい世界の最初の一生（題字の間）では、題字の一曲のまま。
     between: !!game.flowing?.between || !!memory,
     paused: document.hidden,
     day: game.clock.day,
@@ -765,7 +759,8 @@ function onResize(): void {
 }
 window.addEventListener('resize', onResize);
 onResize();
-const saveNow = () => { if (game && started && !game.flowing && ui.mode !== 'closing') game.persist(); };
+// これまでの早送りの間は保存しない（続ける人の知らせと、これまでを見せる前の世界を保存しないように。始まる時に保存する）。
+const saveNow = () => { if (game && started && !game.flowing && !memory && ui.mode !== 'closing') game.persist(); };
 window.addEventListener('pagehide', saveNow);
 document.addEventListener('visibilitychange', () => { if (document.hidden) saveNow(); });
 
