@@ -85,7 +85,8 @@ export function pastPlan(g: Game): Map<number, number> {
 export function buildingsAt(g: Game, plan: Map<number, number>, day: number): Building[] {
   // いまの年（早送りの終わり）は、いまの景色そのまま（建てている途中の物も）。
   if (day >= g.clock.day) return g.buildings;
-  const by = (ids: number[]) => ids.filter((id) => (g.resident(id)?.deathDay ?? -Infinity) <= day);
+  // 騎士（-1）や名の分からない骨（-2）は葬った日が分からないので、昔の景色には出さない（いまの年に現れる）。
+  const by = (ids: number[]) => ids.filter((id) => id >= 0 && (g.resident(id)?.deathDay ?? -Infinity) <= day);
   const out: Building[] = [];
   for (const b of g.buildings) {
     if ((plan.get(b.id) ?? -Infinity) > day) continue;

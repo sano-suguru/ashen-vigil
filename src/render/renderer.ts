@@ -1406,7 +1406,8 @@ export class Renderer {
       if (!this.buildsReady || (isWall(b.type) && !lapse && !prev)) continue;
       if (Math.abs(b.x - cam.x) > rx || Math.abs(b.y - cam.y) > ry) continue;
       if (done && !b.broken && !prev?.done) rise.push(b);
-      else if (prev && b.broken && !prev.broken) fall.push(b);
+      // これまでの早送りでは建物は崩れない（昔の景色は壊れのない姿で描き、終わりにいまの姿へ戻るだけ）。
+      else if (prev && b.broken && !prev.broken && !this.scenery) fall.push(b);
     }
     // 一度にたくさん変わった時（これまでの早送りを飛ばして、いまの景色に戻った時など）は、土煙を上げずに覚え直す。
     if (rise.length + fall.length <= BURST_MAX) {
@@ -2936,9 +2937,9 @@ function tintSprite(sp: Sprite, key: string, tint: [number, number, number], glo
 
 /** 聖堂の前に立つ剣の大きさ（人の背丈の三分の二ほど。聖堂の古い墓石に紛れないように）。 */
 const SWORD_SCALE = 2.2;
-/** 早送りの景色の人影の濃さ（passersby.ts）。 */
 /** 一つのコマで土煙を上げる建物の数の上限（これを超えて変わった時は、上げずに覚え直す）。 */
 const BURST_MAX = 8;
+/** 早送りの景色の人影の濃さ（passersby.ts）。 */
 const PASSER_ALPHA = 0.7;
 /** 足場を組む建物（柵・畑・井戸のような低い物には組まない）。 */
 const SCAFFOLDED = new Set<string>(['house', 'storehouse', 'smithy', 'chapel', 'watchtower']);

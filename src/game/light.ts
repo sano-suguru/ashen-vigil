@@ -62,10 +62,12 @@ export interface LightCache {
   /** 人の住む家（住民の家の番号）と、数えたコマ。 */
   livedFrame: number;
   lived: Set<number>;
+  /** これまでの早送りの景色を描いている間（main が描く間だけ立てる）。家の灯りを、いまの住民ではなく、その年に建っていた家に灯す。 */
+  scenery: boolean;
 }
 
 export function makeLightCache(): LightCache {
-  return { frame: 0, ruleFrame: 0, view: { frame: -1, out: [] }, rule: { frame: -1, out: [] }, livedFrame: -1, lived: new Set() };
+  return { frame: 0, ruleFrame: 0, view: { frame: -1, out: [] }, rule: { frame: -1, out: [] }, livedFrame: -1, lived: new Set(), scenery: false };
 }
 /** 描画で拾う灯りの範囲（主人公からの横・縦）と、決まり（死霊の弱まり）で拾う範囲（一人ずつ動かす集落の端まで届く広さ）。 */
 const VIEW_REACH = { x: 1300, y: 1000 }, RULE_REACH = { x: 1700, y: 1700 };
@@ -95,6 +97,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   if (c.frame === f) return c.out;
   c.frame = f;
   const reach = rule ? RULE_REACH : VIEW_REACH;
+  const scenery = !rule && L.scenery;
   const out: LightSource[] = [];
   const k = g.body;
   if (!k.dead) out.push({ x: k.x, y: k.y, z: 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch', person: true, hero: true });
@@ -135,9 +138,10 @@ export function lightSources(g: Game, rule = false): LightSource[] {
       }
     }
     // 家の灯り：中に人がいる家。数字で進めている集落（早送りの間も）は、人の住む家に灯す（§33 の 32）。
-    else if ((b.type === 'house' || b.type === 'storehouse') && (b.occupants.length > 0 || (b.type === 'house' && !g.detailed.has(b.sid) && livedIn(g).has(b.id)))) {
+    // これまでの早送りでは、その年に建っていた家すべてに灯す（いまの住民はその年の家とは限らない）。
+    else if (scenery ? b.type === 'house' : (b.type === 'house' || b.type === 'storehouse') && (b.occupants.length > 0 || (b.type === 'house' && !g.detailed.has(b.sid) && livedIn(g).has(b.id)))) {
       // 早送りの間は引いた眺めなので、灯りを大きく強く（人影のない景色で、人の住む家が分かるように）。
-      const far = !!g.flowing?.between;
+      const far = !!g.flowing?.between || scenery;
       out.push({ x: b.doorX, y: b.doorY - 8, z: 12, r: far ? 90 : 62, flicker: 0.3, warm: 0.9, power: far ? 0.75 : 0.35 });
     }
   }

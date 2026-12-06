@@ -9,6 +9,7 @@ import * as Funeral from '../../src/game/funeral';
 import { isWall } from '../../src/game/buildings';
 import { AGE_DAYS, darkness, dayLen, nightLen } from '../../src/game/time';
 import { passersby } from '../../src/render/passersby';
+import { lightSources, nextLightFrame } from '../../src/game/light';
 import { newGame, addAdults } from '../helpers/game';
 
 const YEAR = AGE_DAYS;
@@ -75,12 +76,13 @@ describe('昔の集落の姿（これまでの早送り）', () => {
     const [a, c] = addAdults(g, g.home, 2);
     a.alive = false; a.deathDay = YEAR;
     c.alive = false; c.deathDay = YEAR + 10;
-    plot.graves = [a.id, c.id];
+    plot.graves = [a.id, c.id, -1];
     const plan = Past.pastPlan(g);
     const at = (day: number) => Past.buildingsAt(g, plan, day).find((o) => o.id === plot.id)?.graves?.length;
     expect(at(YEAR + 5)).toBe(1);
-    expect(at(YEAR + 10)).toBe(2);
-    expect(plot.graves.length).toBe(2);
+    expect(at(YEAR + 10)).toBe(2); // 葬った日の分からない騎士の墓は、昔の景色に出さない
+    expect(at(g.clock.day)).toBe(3);
+    expect(plot.graves.length).toBe(3);
   });
 
   test('途中から出来上がった姿で置かれる墓地も、置かれた日を覚える（世界の始まりの物は覚えない）', () => {
@@ -148,6 +150,18 @@ describe('景色の時刻（これまでの早送りの昼と夜）', () => {
     expect(bright).toBeGreaterThan(N * 0.45);
     expect(dark).toBeGreaterThan(0);
     expect(dark).toBeLessThan(N * 0.3);
+  });
+});
+
+describe('これまでの早送りの家の灯り', () => {
+  test('景色を描いている間は、いまの住民に関わらず、その年に建っていた家すべてに灯す', () => {
+    const g = newGame();
+    const houses = g.buildings.filter((b) => b.type === 'house' && b.progress >= 1 && !b.broken);
+    const near = houses.filter((b) => Math.abs(b.x - g.body.x) < 1300 && Math.abs(b.y - g.body.y) < 1000);
+    const count = () => { nextLightFrame(g); return lightSources(g).filter((l) => near.some((b) => l.x === b.doorX && l.y === b.doorY - 8)).length; };
+    g.lights.scenery = true;
+    try { expect(count()).toBe(near.length); } finally { g.lights.scenery = false; }
+    expect(near.length).toBeGreaterThan(0);
   });
 });
 

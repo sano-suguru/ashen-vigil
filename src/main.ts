@@ -530,20 +530,25 @@ function memoryFrame(dt: number): void {
   const day = Memory.dayOfSeason(game, Memory.seasonAt(game, mem.m));
   const weather = game.weather, lightning = game.lightning;
   const past = Memory.dayAt(game, mem.m);
-  const buildings = game.swapBuildings(Past.buildingsAt(game, mem.plan, past));
+  // 差し替える物を先に作ってから差し替える（差し替えた後に投げても、finally で必ず戻す）。
+  const pastBuildings = Past.buildingsAt(game, mem.plan, past);
+  const t = Memory.clockT(game, mem.m, day);
   const swords = game.settlements.map((s) => s.swords);
-  for (const s of game.settlements) s.swords = s.swords.filter((w) => w.day <= past);
-  game.clock = { ...clock, day, t: Memory.clockT(game, mem.m, day) };
-  game.weather = 'clear';
-  game.lightning = 0;
-  renderer.scenery = true;
-  renderer.sceneryDay = past;
+  const buildings = game.swapBuildings(pastBuildings);
   try {
+    for (const s of game.settlements) s.swords = s.swords.filter((w) => w.day <= past);
+    game.clock = { ...clock, day, t };
+    game.weather = 'clear';
+    game.lightning = 0;
+    game.lights.scenery = true;
+    renderer.scenery = true;
+    renderer.sceneryDay = past;
     renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
   } finally {
     game.clock = clock;
     game.weather = weather;
     game.lightning = lightning;
+    game.lights.scenery = false;
     game.swapBuildings(buildings);
     game.settlements.forEach((s, i) => { s.swords = swords[i]; });
   }

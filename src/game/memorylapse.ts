@@ -4,7 +4,7 @@
 import type { Game } from './game';
 import type { Resident } from './types';
 import { memories, type StoryLine } from './birth';
-import { AGE_DAYS, dayLen, eraOf, nightLen, seasonOf } from './time';
+import { AGE_DAYS, dayLen, eraOf, nightLen, seasonEnd, seasonOf } from './time';
 
 /** 一年の長さ（秒）・Space を押している間の速さ・思い出の行が出た年に止まる長さ（ユーザーと決めた：一年約 2 秒、行の年はゆっくり）。 */
 export const MEMORY = { yearSec: 2, fast: 4, hold: 3.5, daysPerYear: 2 };
@@ -137,7 +137,8 @@ export function eraAt(g: Game, m: MemoryLapse): number {
 export function dayOfSeason(g: Game, season: number): number {
   // 過ぎた日だけから探す（まだ来ていない日を描かない）。世界の一日目より前の日でもよい。
   const d0 = g.clock.day;
-  for (let k = 0; k <= g.cal.yearLen; k++) if (seasonOf(g.cal, d0 - k) === season) return d0 - k;
+  // 季節の最後の日は大群の日なので避ける（その夜を描くと、大群の夜の空と門の篝火が出る）。
+  for (let k = 0; k <= g.cal.yearLen; k++) if (seasonOf(g.cal, d0 - k) === season && !seasonEnd(g.cal, d0 - k)) return d0 - k;
   return d0;
 }
 
