@@ -40,3 +40,28 @@ vi.mock('../src/world/world', async (importOriginal) => {
   }
   return { ...mod, World, RealWorld: Real };
 });
+
+// 同じ種・同じ始め方の新しいゲームも一度だけ作り、二度目からは写しを渡す（世界の作り置きと同じ方式）。
+// ゲームの始まりには、世界の写しのほかに集落や住民を置く手間（setupNew）が、作るたびにかかっていた。
+// 読み込み（save）と、世界を渡して作るゲームは写さない。localStorage に何かある時（前の世界から来る人の記録）も、
+// 始まりがそれで変わるので写さない。元の Game は RealGame として残す。
+vi.mock('../src/game/game', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('../src/game/game')>();
+  const { deepClone } = await import('./world-cache');
+  const Real = mod.Game;
+  const made = new Map<string, InstanceType<typeof Real> | null>();
+  class Game extends Real {
+    // @ts-expect-error super を呼ばずに写しを返す（World の作り置きと同じ）
+    constructor(seed: number, save?: import('../src/game/game').SaveData, opts: import('../src/game/game').GameOpts = {}, world?: import('../src/world/world').World) {
+      if (save || world || store.size) return new Real(seed, save, opts, world);
+      const key = `${seed}:${JSON.stringify(opts)}`;
+      const g = made.get(key);
+      if (g) return deepClone(g);
+      const fresh = new Real(seed, undefined, opts);
+      // 作る間に localStorage へ書いたなら、写しではそれが起きないので、作り置きにしない。
+      made.set(key, store.size || g === null ? null : deepClone(fresh));
+      return fresh;
+    }
+  }
+  return { ...mod, Game, RealGame: Real };
+});
