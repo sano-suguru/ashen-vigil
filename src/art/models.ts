@@ -5,7 +5,7 @@
 
 import { GATE_FRAMES } from './kinds';
 import { VoxelModel, hash3, shade, pick, MAT, withMat } from '../render/voxel';
-import { CHAPEL_LAMPS, CHAPEL_BELL_TILT } from '../game/constants';
+import { CHAPEL_LAMPS, CHAPEL_WINDOWS, CHAPEL_BELL_TILT } from '../game/constants';
 import { tuft, stones, bonebits, pot, crate as crateModel, relic, RELIC_COUNT } from './scatter';
 import { cliff, herb, landmark, townmark, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
@@ -804,9 +804,10 @@ function chapel(v = 0): VoxelModel {
     m.put(x, y, 12, C.stoneLight[0]);
     m.put(x + f.ax * 2, y + f.ay * 2, 12, C.stoneLight[0]);
   };
+  const lit = (face: Face, x: number) => CHAPEL_WINDOWS.some(([wx, , wf]) => wx === x && wf === face);
   [13, 20, 27, 34].forEach((cx, i) => {
-    lancet('s', cx, ny1, i === 1 || i === 3, 5 + i);
-    lancet('n', cx, ny0, i === 2, 15 + i);
+    lancet('s', cx, ny1, lit('s', cx), 5 + i);
+    lancet('n', cx, ny0, lit('n', cx), 15 + i);
   });
   // 屋根（スレート）
   const rs: RoofSpec = { x0: nx0 - 1, y0: ny0 - 2, x1: nx1 + 1, y1: ny1 + 2, z0: wallH - 1, axis: 'x', slope: 1.1, color: roofColor('slate', S, 0.4) };

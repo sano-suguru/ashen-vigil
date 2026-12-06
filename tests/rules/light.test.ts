@@ -6,6 +6,7 @@ import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { newGame, run, toDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
+import { CHAPEL_WINDOWS } from '../../src/game/constants';
 
 const fresh = (g: Parameters<typeof lightSources>[0]) => { nextLightFrame(g, true); return lightSources(g); };
 
@@ -33,7 +34,7 @@ describe('祈りと浄めの灯り', () => {
     if (sm) for (const o of fresh(g)) if (Math.hypot(o.x - sm.x, o.y - sm.y) < sm.w) expect(o.night).toBe(true);
   });
 
-  test('聖堂の灯りは金色で、夜は色ガラスの赤と青が両脇に落ちる（死霊は弱らない）', () => {
+  test('聖堂の灯りは金色で、夜は灯る色ガラスの窓ごとに赤と青が窓の外へ落ちる（死霊は弱らない）', () => {
     const g = newGame();
     run(g, 0.1);
     const ch = g.bOf(g.home).find((b) => b.type === 'chapel')!;
@@ -44,7 +45,12 @@ describe('祈りと浄めの灯り', () => {
     expect(main.color![0]).toBeGreaterThan(main.color![2]); // 金色（赤と緑が勝つ）
     expect(main.power).toBeGreaterThan(0);
     const glass = ls.filter((o) => o.night && o.power === 0 && Math.hypot(o.x - ch.x, o.y - ch.y) < ch.w);
-    expect(glass).toHaveLength(2);
+    expect(glass).toHaveLength(CHAPEL_WINDOWS.length);
+    for (const o of glass) {
+      // 窓の外向きの側の地面に落ち、隣の家まで届くほど大きくない。
+      expect((o.x - o.pane!.x) * o.pane!.nx + (o.y - o.pane!.y) * o.pane!.ny).toBeGreaterThan(0);
+      expect(o.r).toBeLessThan(40);
+    }
     expect(glass.some((o) => o.color![0] > o.color![2])).toBe(true);
     expect(glass.some((o) => o.color![2] > o.color![0])).toBe(true);
   });
