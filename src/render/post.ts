@@ -96,9 +96,12 @@ const FS: Record<string, string> = {
       gl_FragColor = vec4(cs, fbm(fp), tainted > 0. ? fbm(fp * 1.7 + time * 0.05) : 0., 1.);
     }`,
   // 灯りの地図（0..2 を半分にして入れてある）を掛け、光る物を足す。縮めた版を作る時に使う（4 点の平均）。
-  // 雲の影は灯りの地図の光にかける（縮めた版なので、昼の光と灯りの光を分けない。灯りの光は昼にはわずか）。光る物と雷にはかけない。
-  lit: `precision mediump float; varying vec2 uv; uniform sampler2D scene, light, emis, sky; uniform float flash, cK; uniform vec2 px;${VEIL}${SHADE}
-    vec3 lt(vec2 u){ return veiled(texture2D(scene, u).rgb, u) * (texture2D(light, u).rgb * 2.0 * shade(texture2D(sky, u).r * cK) + flash) + texture2D(emis, u).rgb; }
+  // 雲の影は、仕上げと同じく灯りのない所の明るさ（日と空の光）の分だけにかける。灯りの光・光る物・雷にはかけない。
+  lit: `precision mediump float; varying vec2 uv; uniform sampler2D scene, light, emis, sky; uniform float flash, cK; uniform vec3 amb; uniform vec2 px;${VEIL}${SHADE}
+    vec3 lt(vec2 u){
+      vec3 L = texture2D(light, u).rgb, a = min(L, amb);
+      return veiled(texture2D(scene, u).rgb, u) * ((a * shade(texture2D(sky, u).r * cK) + L - a) * 2.0 + flash) + texture2D(emis, u).rgb;
+    }
     void main(){
       vec3 c = lt(uv + vec2(-px.x, -px.y)) + lt(uv + vec2(px.x, -px.y)) + lt(uv + vec2(-px.x, px.y)) + lt(uv + px);
       gl_FragColor = vec4(c * 0.25, 1.);
@@ -179,7 +182,7 @@ ${NOISE}
       // 雲の影の中は日が遮られるので、面の向きの明暗も弱まる。
       if (sunK > 0. && !isFigure(N)) {
         float ds = dot(N, sun) - sun.z * N.z;
-        lit *= 1. + sunK * (1. - cs * 2.) * ds * (ds > 0. ? 1. : 0.6);
+        lit *= 1. + sunK * max(0., 1. - cs * 2.) * ds * (ds > 0. ? 1. : 0.6);
         if (ds < 0.) lit *= mix(vec3(1.), vec3(0.86, 0.93, 1.08), clamp(-ds * sunK * 1.6, 0., 1.));
       }
       // 人物の縁の光：人物の画素で、灯りの側（夜は月の側＝左上も）の隣が人物でなければ、縁として明るくする。
@@ -388,7 +391,7 @@ export class Post {
     const inputs = { scene: this.tex.scene, light: this.tex.light, emis: this.tex.emis, sky: sky.tex };
     // 箱庭のぼかし用：灯りをかけながら縮め、2 回ぼかす（引いていない時は作らない）。
     if (p.mini > 0) {
-      this.pass('lit', s1, inputs, { flash: p.flash, cK: cl.k, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA });
+      this.pass('lit', s1, inputs, { flash: p.flash, cK: cl.k, amb: p.amb, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA });
       for (let i = 0; i < 2; i++) {
         this.pass('blur', s2, { src: s1.tex }, { dir: [1 / w4, 0] });
         this.pass('blur', s1, { src: s2.tex }, { dir: [0, 1 / h4] });
@@ -396,7 +399,7 @@ export class Post {
     }
     const w8 = Math.ceil(W / (q * 2)), h8 = Math.ceil(H / (q * 2));
     const b1 = this.target('b1', w8, h8), b2 = this.target('b2', w8, h8);
-    this.pass('lit', s2, inputs, { flash: p.flash, cK: cl.k, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA });
+    this.pass('lit', s2, inputs, { flash: p.flash, cK: cl.k, amb: p.amb, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA });
     this.pass('bright', b1, { src: s2.tex }, { px: [0.5 / w8, 0.5 / h8] });
     for (let i = 0; i < 3; i++) {
       this.pass('blur', b2, { src: b1.tex }, { dir: [1.5 / w8, 0] });

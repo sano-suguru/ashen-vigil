@@ -425,7 +425,7 @@ export class Renderer {
     this.frameLights = this.lightsOf(g);
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
-    this.clouds.step(g, paused(dt) ? 0 : realDt, dk);
+    this.clouds.step(g, paused(dt) ? 0 : realDt, dk, this.scenery);
 
     // 場面はふつう地面が画面を覆うので、下地は塗らない（clampCam が世界の外を写さない）。
     // 窓が極端に横長な時や、揺れで画面の隅が世界の外へ出た時だけ塗る（塗らないと前のコマが残る）。
@@ -1225,6 +1225,14 @@ export class Renderer {
     this.shadowCtx = sc;
     for (const d of list) d.shadow?.();
     sc.setTransform(1, 0, 0, 1, 0, 0);
+    // 雲の影の中は日が遮られるので、物の影も薄れる（設計書 §24「空」）。画面の効果が「切」の時は雲の影がないので消さない。
+    const mask = this.usingPost ? this.clouds.sunMask(this.cam, cv.width, cv.height) : null;
+    if (mask) {
+      sc.globalCompositeOperation = 'destination-out';
+      sc.imageSmoothingEnabled = true;
+      sc.drawImage(mask, 0, 0, cv.width, cv.height);
+      sc.globalCompositeOperation = 'source-over';
+    }
     const ctx = this.ctx;
     ctx.globalAlpha = T.sh * sun.k;
     ctx.drawImage(cv, 0, 0);

@@ -16,9 +16,9 @@ export const CLOUD_MIX = 0.68;
 
 /** 天候ごとの、影に入る地面の割合と、影の濃さと、雲の速さ（単位／秒）。霧の日は空が見えないので影はない。
  * 雨・嵐・雪は空が厚く覆われて影の境目がぼやけるので、量は多く、濃さは薄い（全体はもう暗い）。
- * 晴れと曇りの量は、日ごとの量（daySky）がこれに代わる。 */
-const SKY: Record<Weather, { cov: number; k: number; speed: number }> = {
-  clear: { cov: 0.36, k: 0.36, speed: 24 },
+ * 量は日ごとに揺らす（daySky）。晴れは雲の多い日の上限。 */
+export const SKY: Record<Weather, { cov: number; k: number; speed: number }> = {
+  clear: { cov: 0.48, k: 0.36, speed: 24 },
   cloudy: { cov: 0.62, k: 0.28, speed: 30 },
   rain: { cov: 0.78, k: 0.12, speed: 38 },
   storm: { cov: 0.82, k: 0.14, speed: 52 },
@@ -36,15 +36,22 @@ export function daySky(seed: number, day: number, w: Weather, season: number, da
   if (w === 'clear') {
     if (hash01(seed, day, 1) < CLEAR_SKY[season]) return { cov: 0, speed };
     // 少ない日が多く、多い日はまれ（順位の 1.6 乗で低い方へ寄せる）。
-    let cov = 0.1 + 0.38 * Math.pow(hash01(seed, day, 2), 1.6);
+    let cov = 0.1 + (base.cov - 0.1) * Math.pow(hash01(seed, day, 2), 1.6);
     // 春と夏は日に温められて雲が湧く：朝は少なく、昼過ぎに最も多い。
     if (season <= 1) cov *= 0.55 + 0.45 * Math.sin(Math.PI * Math.min(1, Math.max(0, dayFrac * 0.85 - 0.01)));
     return { cov, speed };
   }
-  if (w === 'cloudy') return { cov: 0.5 + 0.3 * hash01(seed, day, 2), speed };
   if (w === 'fog') return { cov: base.cov, speed };
-  // 雨・嵐・雪も、日ごとに少しだけ空の厚さが違う。
-  return { cov: base.cov + (hash01(seed, day, 2) - 0.5) * 0.16, speed };
+  // 曇り・雨・嵐・雪も、日ごとに空の厚さが少し違う。
+  return { cov: base.cov + (hash01(seed, day, 2) - 0.5) * 0.24, speed };
+}
+
+/** 風の向き（ラジアン）：世界ごとに決まった吹きやすい向きがあり、日ごとにそのまわりで振れる（§15。一様には決めない）。 */
+export function windAngle(seed: number, day: number): number {
+  const prevail = hash01(seed, 0, 7) * Math.PI * 2;
+  // 振れは小さい日が多く、大きい日はまれ（二つの和で真ん中に寄せる。おおよそ ±70°まで）。
+  const dev = (hash01(seed, day, 0) + hash01(seed, day, 5) - 1) * 1.25;
+  return prevail + dev;
 }
 
 export interface CloudParams {
@@ -70,16 +77,22 @@ export class Clouds {
   /** 仕上げに渡す濃さ（雲の量が少ない時は引いたもの）。 */
   private shown = 0;
 
-  /** 風で流し、天候の移り変わりにゆっくり追いつかせる。dt は止まっている間 0。 */
-  step(g: Game, dt: number, dk: number): void {
+  /** 風で流し、天候の移り変わりにゆっくり追いつかせる。dt は止まっている間 0。
+   * hold の間（これまでの早送りの景色：日が何日も駆け足で過ぎる）は、日ごとの空と風を追わず、いまの空のまま流す。 */
+  step(g: Game, dt: number, dk: number, hold = false): void {
     const base = SKY[g.weather] ?? SKY.clear;
     const season = seasonOf(g.cal, g.clock.day);
-    const sky = daySky(g.world.seed, g.clock.day, g.weather, season, g.clock.t / dayLen(g.cal, g.clock.day));
-    const cov = sky.cov;
     // 冬は日が弱いので影も淡い。
     const k = base.k * (season === 3 ? 0.7 : 1) * Math.pow(Math.max(0, 1 - dk * 1.6), 2);
+    if (hold && this.started) {
+      this.k += (k - this.k) * Math.min(1, dt * 1.5);
+      this.drift(dt);
+      return;
+    }
+    const sky = daySky(g.world.seed, g.clock.day, g.weather, season, g.clock.t / dayLen(g.cal, g.clock.day));
+    const cov = sky.cov;
     // 風の向きは世界と日で決まり、日が変わるとゆっくり向きを変える。
-    const a = hash01(g.world.seed, g.clock.day, 0) * Math.PI * 2;
+    const a = windAngle(g.world.seed, g.clock.day);
     if (!this.started) {
       this.started = true;
       this.cov = cov; this.k = k; this.ang = a; this.spd = sky.speed;
@@ -92,11 +105,51 @@ export class Clouds {
     this.ang += da * t;
     this.spd += (sky.speed - this.spd) * t;
     // 雲がほとんどない時は影の濃さも引く（模様のいちばん濃い所だけが薄く残らないように）。
+    this.drift(dt);
+  }
+
+  private drift(dt: number): void {
+    // 雲がほとんどない時は影の濃さも引く（模様のいちばん濃い所だけが薄く残らないように）。
     this.shown = this.k * Math.min(1, this.cov / 0.1);
     // 模様は繰り返すので、写しを作る時に一枚の広さで巻き戻す（params の frac）。ここでは足すだけ。
     this.offX -= Math.cos(this.ang) * this.spd * dt;
     this.offY -= Math.sin(this.ang) * this.spd * dt;
   }
+
+  /**
+   * 雲の影の中で、日の影（建物・木などが落とす影）をどれだけ薄めるか 0..1 を、画面を 8 分の 1 に縮めた絵の透けぐあいで返す（雲がなければ null）。
+   * 雲が日を遮る所では、物の影もぼやけて消える。仕上げのシェーダーと同じ模様を、同じ写しで CPU で求める。
+   */
+  sunMask(cam: Camera, W: number, H: number): HTMLCanvasElement | null {
+    if (this.shown <= 0.002) return null;
+    const p = this.params(cam, W, H);
+    const w = Math.ceil(W / 8), h = Math.ceil(H / 8);
+    const cv = (this.maskCv ??= document.createElement('canvas'));
+    if (cv.width !== w || cv.height !== h) { cv.width = w; cv.height = h; this.maskImg = null; }
+    const cx = cv.getContext('2d')!;
+    const img = (this.maskImg ??= cx.createImageData(w, h));
+    const tex = texData(), d = img.data, cut = p.cut, mix = CLOUD_MIX;
+    // 影の濃さに比べて、日の影をどれだけ消すか（濃い雲ほど、物の影はほとんど消える）。
+    const fade = Math.min(1, this.shown / 0.3) * 255;
+    for (let y = 0; y < h; y++) {
+      const sy = (y + 0.5) / h;
+      for (let x = 0; x < w; x++) {
+        const sx = (x + 0.5) / w;
+        const a = sample(tex, 0, sx * p.u[0] + sy * p.u[1] + p.u[2], sx * p.v[0] + sy * p.v[1] + p.v[2]);
+        const b = sample(tex, 1, sx * p.u2[0] + sy * p.u2[1] + p.u2[2], sx * p.v2[0] + sy * p.v2[1] + p.v2[2]);
+        const m = b + (a - b) * mix;
+        let t = (m - (cut - 0.05)) / 0.1;
+        t = t < 0 ? 0 : t > 1 ? 1 : t;
+        const i = (y * w + x) * 4;
+        d[i] = d[i + 1] = d[i + 2] = 0;
+        d[i + 3] = t * t * (3 - 2 * t) * fade;
+      }
+    }
+    cx.putImageData(img, 0, 0);
+    return cv;
+  }
+  private maskCv: HTMLCanvasElement | null = null;
+  private maskImg: ImageData | null = null;
 
   /** いまのカメラ（zoom は画面の画素あたり）で、仕上げに渡す写しを作る。 */
   params(cam: Camera, W: number, H: number): CloudParams {
@@ -113,6 +166,22 @@ export class Clouds {
     const [u2, v2] = row(SPAN2, this.offX * 1.13 + this.offY * 0.2, this.offY * 1.13 - this.offX * 0.2);
     return { u, v, u2, v2, cut: coverCut(this.cov), k: this.shown };
   }
+}
+
+let texCache: Uint8Array | null = null;
+function texData(): Uint8Array {
+  return (texCache ??= cloudTexture());
+}
+
+/** 模様の絵の一つの色（ch）を、繰り返しで、なめらかに読む（WebGL の LINEAR・REPEAT と同じ）。0..1。 */
+function sample(tex: Uint8Array, ch: number, u: number, v: number): number {
+  const N = CLOUD_TEX;
+  const x = u * N - 0.5, y = v * N - 0.5;
+  const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
+  const xa = ((x0 % N) + N) % N, xb = (xa + 1) % N, ya = ((y0 % N) + N) % N, yb = (ya + 1) % N;
+  const p = (xx: number, yy: number) => tex[(yy * N + xx) * 4 + ch];
+  const top = p(xa, ya) + (p(xb, ya) - p(xa, ya)) * fx, bot = p(xa, yb) + (p(xb, yb) - p(xa, yb)) * fx;
+  return (top + (bot - top) * fy) / 255;
 }
 
 function frac(x: number): number {
