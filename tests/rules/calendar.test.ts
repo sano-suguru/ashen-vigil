@@ -10,7 +10,8 @@ import * as Residents from '../../src/game/residents';
 import * as Hero from '../../src/game/hero';
 import * as Birth from '../../src/game/birth';
 import * as Review from '../../src/game/review';
-import { newGame, reload, noRaids, addAdults, jumpToDawn, jumpToDusk, nearestRuin, breakAltar } from '../helpers/game';
+import { World } from '../../src/world/world';
+import { SEED, newGame, reload, noRaids, addAdults, jumpToDawn, jumpToDusk, nearestRuin, breakAltar } from '../helpers/game';
 
 describe('紀年と季節（§27・§33）', () => {
   test('世界の一日目は「大崩れから（歴史の◯年前）年」の春。季節は 5 日で、四季で一年（20 日）', () => {
@@ -42,7 +43,7 @@ describe('紀年と季節（§27・§33）', () => {
   test('暦はゲームごとに持つ：別のゲームを作っても、先のゲームの季節は変わらない', () => {
     // 以前は暦をモジュールに置き、ゲームを作るたびに上書きしていた（並べて持つと、先のゲームが後のゲームの暦で動いた）。
     // 長い冬の世界（冬が 8 日）のゲームを作り、その後にふつうの世界のゲームを作る。
-    const w = newGame().world;
+    const w = new World(SEED);
     w.mods.winterDays = 8;
     const a = new Game(w.seed, undefined, {}, w);
     const b = newGame();

@@ -73,7 +73,7 @@ describe('川', () => {
 describe('季節', () => {
   test('長い冬の世界では冬が 8 日', () => {
     const g = newGame();
-    g.cal = makeCalendar([5, 5, 5, 8]);
+    g.cal = makeCalendar([5, 5, 5, 8], g.world.history.yearsAgo);
     expect(seasonOf(g.cal, 16)).toBe(3);
     expect(seasonOf(g.cal, 23)).toBe(3);
     expect(seasonOf(g.cal, 24)).toBe(0);

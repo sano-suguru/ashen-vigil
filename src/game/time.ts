@@ -22,7 +22,7 @@ export interface WorldCalendar {
   readonly eraBase: number;
 }
 
-export function makeCalendar(plan: readonly number[] = [DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON], eraBase = 0): WorldCalendar {
+export function makeCalendar(plan: readonly number[], eraBase: number): WorldCalendar {
   const p = plan.slice(0, 4);
   return { plan: p, yearLen: p.reduce((x, y) => x + y, 0), eraBase };
 }
