@@ -66,6 +66,16 @@ export function onWatch(g: Game, r: Resident): boolean {
   return dutyOf(g, s).includes(r.id);
 }
 
+/** 警鐘で起きて駆けつけている大人なら、起きた時の体力（そうでなければ undefined）。 */
+export function rousedHp(g: Game, r: Resident): number | undefined {
+  return r.sid < 0 ? undefined : g.watchRoused.get(r.sid)?.get(r.id);
+}
+
+/** 警鐘で起きた大人を戻す（一撃受けて退く時）。その夜の警鐘の間は、もう駆けつけない。 */
+export function unrouse(g: Game, r: Resident): void {
+  g.watchRoused.get(r.sid)?.delete(r.id);
+}
+
 /** 昨夜の夜番か（朝は眠る）。 */
 export function watchedLastNight(g: Game, r: Resident): boolean {
   return g.watchServed.get(r.id)?.last === g.clock.day - 1;
@@ -344,7 +354,7 @@ export function raise(g: Game, s: Settlement, x: number, y: number): void {
   if (ringer) { ringer.sayText = g.rng.pick(ALARM_LINES); ringer.sayT = 4; }
   // 夜番に立てる大人は、家から起きて破れ目へ駆けつける（数字の夜襲が大人の数を守りに数えている分を、実際の動きにする）。
   const duty = dutyOf(g, s);
-  g.watchRoused.set(s.id, new Set(g.rOf(s).filter((r) => canWatch(g, r) && !duty.includes(r.id)).map((r) => r.id)));
+  g.watchRoused.set(s.id, new Map(g.rOf(s).filter((r) => canWatch(g, r) && !duty.includes(r.id)).map((r) => [r.id, r.hp])));
   // 破れ目の近くの家にいる子どもを、聖堂へ移す（白髪の人は体が衰えないので移さない。§33）。
   if (ch && isStanding(ch)) {
     for (const b of g.bOf(s)) {

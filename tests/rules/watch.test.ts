@@ -382,6 +382,45 @@ describe('警鐘（§36）', () => {
     expect(sleeper.inside).not.toBeNull();
   });
 
+  test('警鐘で起きた大人は、一撃受けたら聖堂へ退き、その警鐘の間はもう駆けつけない', () => {
+    const g = newGame();
+    const s = village(g, 6);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    run(g, 1);
+    const duty = Watch.dutyOf(g, s);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && !duty.includes(o.id) && o.inside != null)!;
+    damageBuilding(g, b, b.hp + 1);
+    run(g, 2);
+    expect(Watch.onWatch(g, r)).toBe(true);
+    r.hp -= 5;
+    run(g, 0.5);
+    expect(Watch.onWatch(g, r)).toBe(false);
+    const ch = chapelOf(g, s)!;
+    expect(r.task?.kind === 'flee' && r.task.targetId === ch.id || r.inside === ch.id).toBe(true);
+  });
+
+  test('警鐘で起きた大人は、ほかの守り手がそばにいない敵には一人で斬りかからず、下がって待つ', () => {
+    const g = newGame();
+    const s = village(g, 6);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    setDuty(g, s, []);
+    g.undead.length = 0;
+    run(g, 1);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.inside != null)!;
+    // 見張りは家に入れ、騎士は遠ざけて、そばに守り手がいないようにする。
+    for (const o of g.rOf(s)) if (o.job === 'watchman') { o.job = 'farmer'; }
+    for (const n of g.npcs) if (n.sid === s.id) { n.x = s.x + 2000; n.y = s.y; }
+    damageBuilding(g, b, b.hp + 1);
+    const inner = side(s, b, -40);
+    const z = UndeadSys.spawn(g, 'zombie', inner.x, inner.y, -1);
+    z.hp = z.maxHp = 9999;
+    run(g, 6);
+    expect(z.hp).toBe(9999);
+    expect(Math.hypot(r.x - z.x, r.y - z.y)).toBeGreaterThan(30);
+  });
+
   test('昼には警鐘は鳴らない', () => {
     const g = newGame();
     const s = village(g);

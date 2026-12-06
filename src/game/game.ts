@@ -345,8 +345,8 @@ export class Game {
   watchCry = new Map<number, { x: number; y: number; t: number }[]>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
   watchMove: { rid: number; to: number }[] = [];
-  /** 警鐘で家から起きて破れ目へ駆けつけた大人（集落ごと。警鐘が止めば家へ戻る。保存しない。watch.ts）。 */
-  watchRoused = new Map<number, Set<number>>();
+  /** 警鐘で家から起きて破れ目へ駆けつけた大人と、起きた時の体力（集落ごと。一撃受けるか警鐘が止めば戻る。保存しない。watch.ts）。 */
+  watchRoused = new Map<number, Map<number, number>>();
   watchT = 0;
   /** 住民一人ずつ動かしている集落。 */
   detailed = new Set<number>();
