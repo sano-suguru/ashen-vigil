@@ -2348,13 +2348,21 @@ export function assignJobs(g: Game, s: Settlement): void {
  */
 export function fillWatch(g: Game, s: Settlement): void {
   const adults = g.rOf(s).filter((r) => r.age >= 15);
-  const watch = adults.filter((r) => r.job === 'watchman' && watchable(g, r)).length;
+  const watch = adults.filter((r) => r.job === 'watchman' && staysWatch(g, r)).length;
   for (const c of watchPool(g, s, adults).slice(0, Math.max(0, watchWant(adults.length) - watch))) setJob(g, s, c, 'watchman');
 }
 
-/** 見張りとして立てる人か：主人公・感染した人・外の小屋の人・匿われている人・獣の姿の人・獣の夜の後で眠っている人は立たない。 */
+/** 見張りに回せる人か：主人公・感染した人・外の小屋の人・匿われている人・獣の姿の人・獣の夜の後で眠っている人・深手の人は回さない。 */
 function watchable(g: Game, r: Resident): boolean {
-  return r.id !== g.heroRid && r.infectedDay == null && r.exiled == null && !r.hidden && r.beast == null && r.slumberT == null;
+  return staysWatch(g, r) && !r.hidden && r.beast == null && r.slumberT == null && r.hp >= 50;
+}
+
+/**
+ * 見張りの数に入れるか：主人公と、感染した人・外の小屋の人は入れない（その分を補う）。
+ * 匿われている・獣の夜・深手は一時のことなので入れる（補うと、戻った後に見張りが余り、採集人に戻らない）。
+ */
+function staysWatch(g: Game, r: Resident): boolean {
+  return r.id !== g.heroRid && r.infectedDay == null && r.exiled == null;
 }
 
 /** 見張りを置きたい数（大人 4 人に一人・5 人から）。 */
@@ -2378,11 +2386,11 @@ export function watchPool(g: Game, s: Settlement, adults: Resident[]): Resident[
 }
 
 /**
- * 大人 adults の集落で、assignJobs と fillWatch の後にいる、立てる見張りの数（主人公を除く）。
+ * 大人 adults の集落で、assignJobs と fillWatch の後にいる見張りの数（fillWatch と同じ数え方）。
  * 欠けた司祭・大工・鍛冶屋が先に同じ人たちから補われる分は引く。
  */
 export function watchAfterDawn(g: Game, s: Settlement, adults: Resident[]): number {
-  const watch = adults.filter((r) => r.job === 'watchman' && watchable(g, r)).length;
+  const watch = adults.filter((r) => r.job === 'watchman' && staysWatch(g, r)).length;
   const needed = (smithy(g, s) ? ['priest', 'carpenter', 'blacksmith'] : ['priest', 'carpenter']).filter((j) => !adults.some((r) => r.job === j)).length;
   return watch + Math.min(Math.max(0, watchWant(adults.length) - watch), Math.max(0, watchPool(g, s, adults).length - needed));
 }

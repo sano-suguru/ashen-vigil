@@ -351,15 +351,24 @@ function maybePioneer(g: Game, s: Settlement): void {
   // 一人ずつ足す。同じ欠かせない役目の二人がそろって出ていかないように、
   // 残る集落の守りが少なくなりすぎる人は連れていかない（§26 J：守り手を絶やさない）。
   const may = (r: Resident, leaving: Resident[]) => canLeave(g, s, r, leaving) && guardsAfter(g, s, [...leaving, r]) >= PIONEER_GUARDS;
+  const spouseOf = (r: Resident) => {
+    const sp = r.spouseId != null ? g.resident(r.spouseId) : undefined;
+    return sp && sp.alive && !sp.trip && sp.sid === s.id && sp.age >= 15 ? sp : undefined;
+  };
+  // 連れ合いが出られる身なのに、二人そろって出ると守りが足りなくなる人は選ばない（夫婦を引き裂かない）。
+  const pair = (r: Resident, leaving: Resident[]) => {
+    const sp = spouseOf(r);
+    return may(r, leaving) && (!sp || leaving.includes(sp) || !canLeave(g, s, sp, [...leaving, r]) || may(sp, [...leaving, r]));
+  };
   const group: Resident[] = [];
-  for (const r of pool) if (group.length < (pop >= 12 ? 3 : 2) && may(r, group)) group.push(r);
+  for (const r of pool) if (group.length < (pop >= 12 ? 3 : 2) && pair(r, group)) group.push(r);
   const n = group.length;
   if (n < 2) return;
   // 連れ合いも共に発つ（同じ決まりで、出られる人だけ）。
   const spouses: Resident[] = [];
-  for (const r of group) if (r.spouseId != null) {
-    const sp = g.resident(r.spouseId);
-    if (sp && sp.alive && !sp.trip && sp.sid === s.id && sp.age >= 15 && !group.includes(sp) && !spouses.includes(sp) && may(sp, [...group, ...spouses])) spouses.push(sp);
+  for (const r of group) {
+    const sp = spouseOf(r);
+    if (sp && !group.includes(sp) && !spouses.includes(sp) && may(sp, [...group, ...spouses])) spouses.push(sp);
   }
   for (const r of group) {
     g.note(r, `開拓者として${s.name}を発った。`);
@@ -374,7 +383,7 @@ function maybePioneer(g: Game, s: Settlement): void {
     g.note(sp, `連れ合いの${r.name}と共に、開拓者として${s.name}を発った。`);
     startTrip(g, sp, 'pioneer', undefined, spot.x, spot.y, { siteId: spot.siteId });
   }
-  // 出ていった人の務めを、その夜のうちに埋める（守り手の数え方は、補われた後の見張りで数えている）。
+  // 出ていった人の務めを、夜明けのうちにすぐ埋める（守り手の数え方は、補われた後の見張りで数えている）。
   Residents.assignJobs(g, s);
   Residents.fillWatch(g, s);
 }
