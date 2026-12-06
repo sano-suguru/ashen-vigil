@@ -426,7 +426,7 @@ export class Renderer {
     this.frameLights = this.lightsOf(g);
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
-    this.clouds.step(g, paused(dt) ? 0 : realDt, dk, this.scenery, g.fx.find((f) => f.kind === 'wind')?.angle);
+    this.clouds.step(g, paused(dt) ? 0 : realDt, dk, this.scenery || !!g.flowing?.between, g.fx.find((f) => f.kind === 'wind')?.angle);
 
     // 場面はふつう地面が画面を覆うので、下地は塗らない（clampCam が世界の外を写さない）。
     // 窓が極端に横長な時や、揺れで画面の隅が世界の外へ出た時だけ塗る（塗らないと前のコマが残る）。

@@ -80,7 +80,7 @@ export class Clouds {
   private shown = 0;
 
   /** 風で流し、天候の移り変わりにゆっくり追いつかせる。dt は止まっている間 0。
-   * hold の間（これまでの早送りの景色：日が何日も駆け足で過ぎ、天候も仮の物になる）は、空と風を追わず、いまの空のまま流す。
+   * hold の間（これまでの早送りの景色や、時が流れる間：日が何日も駆け足で過ぎる）は、空と風を追わず、いまの空のまま流す。
    * gust は冷たい風（§41）の吹く向き。吹いている間は、雲もその向きへ流れる（二つの風が食い違わないように）。 */
   step(g: Game, dt: number, dk: number, hold = false, gust?: number): void {
     // 夜は消える（早送りの景色でも）。
@@ -108,7 +108,6 @@ export class Clouds {
     da -= Math.round(da / (Math.PI * 2)) * Math.PI * 2; // 近い回り方で
     this.ang += da * t;
     this.spd += (sky.speed - this.spd) * t;
-    // 雲がほとんどない時は影の濃さも引く（模様のいちばん濃い所だけが薄く残らないように）。
     this.drift(dt);
   }
 
