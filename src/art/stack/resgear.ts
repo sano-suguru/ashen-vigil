@@ -330,19 +330,18 @@ export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: numbe
     }
     case 'dodge': {
       // 回避（騎士と同じ型）。跳ぶ向きで姿を分ける：0・1 は後ろと横へ跳び退く、2・3 は前へ低く踏み込む。
-      const k = l.age === 'child' ? 0.6 : 1;
       if (f < 2) {
         // 盾を前に上げ、0 は両足が浮いて後ろ足を伸ばし（胴は少し反る）、1 は低く着地して踏ん張る。
-        if (f === 0) { r.crouch = -0.6; r.lean = -0.14; r.stride = [1.8 * k, -3.2 * k]; r.lift = [2.0 * k, 3.0 * k]; }
-        else { r.crouch = 3; r.lean = 0.2; r.stride = [2.4 * k, -3.2 * k]; }
+        if (f === 0) { r.crouch = -0.6; r.lean = -0.14; r.stride = [1.8, -3.2]; r.lift = [2.0, 3.0]; }
+        else { r.crouch = 3; r.lean = 0.2; r.stride = [2.4, -3.2]; }
         const hz = 13.6 + dz - r.crouch * 0.8;
         r.handR = [-3.9, 1.8, hz]; r.tool = [-0.15, 0.6, -0.78];
         if (off === 'shield') { r.handL = [2.0, 3.0, hz + 1.2]; r.shieldN = [0.3, 0.95, 0]; }
         else r.handL = [3.0, 2.8, hz + 2];
       } else {
         // 胴を前へ倒し、2 は前足を大きく出して後ろ足で蹴り、3 は前へ低く着地する。手の物は後ろへ引き、盾は正面に構える。
-        if (f === 2) { r.crouch = 1.2; r.lean = 0.3; r.stride = [2.8 * k, -2.8 * k]; r.lift = [0, 1.8 * k]; }
-        else { r.crouch = 2.6; r.lean = 0.34; r.stride = [3.0 * k, -3.0 * k]; }
+        if (f === 2) { r.crouch = 1.2; r.lean = 0.3; r.stride = [2.8, -2.8]; r.lift = [0, 1.8]; }
+        else { r.crouch = 2.6; r.lean = 0.34; r.stride = [3.0, -3.0]; }
         const hz = 13.0 + dz - r.crouch * 0.8;
         r.handR = [-3.9, -0.8, hz]; r.tool = [-0.2, -0.5, -0.84];
         if (off === 'shield') { r.handL = [1.6, 3.8, hz + 1.6]; r.shieldN = [0.15, 0.99, 0]; }
@@ -368,10 +367,11 @@ export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: numbe
       break;
     case 'down': r.handR = [-3.9, 0.5, 11.6 + dz]; r.tool = [0, 0.06, -1]; r.handL = [3.9, 0.6, 11.8 + dz]; r.shieldN = [0.2, 1, 0]; r.toolL = [0, 0.1, -1]; break;
   }
-  // 子どもは手の位置と腰の落とし方を体の大きさに縮める（上の数は大人の体の物。そのままだと手が頭の高さに来る）。
+  // 子どもは手の位置・腰の落とし方・歩幅を体の大きさに縮める（上の数は大人の体の物。そのままだと手が頭の高さに来る）。
   if (l.age === 'child') {
     const kid = (v: V3): V3 => [v[0] * 0.66, v[1] * 0.7, v[2] * 0.6];
     r.handR = kid(r.handR); r.handL = kid(r.handL); r.crouch *= 0.6;
+    r.stride = [r.stride[0] * 0.75, r.stride[1] * 0.75]; r.lift = [r.lift[0] * 0.75, r.lift[1] * 0.75]; // 子どもの歩幅（rigChild の 2.1 ほど）
     r.reach = 9; // 棒の長さ（hero.ts の heroTip と同じ）
   }
   return r;

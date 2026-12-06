@@ -46,7 +46,7 @@ function heroTip(l: Look, weapon: HeroWeapon): number {
     case 'carpenter': case 'blacksmith': return 5.6;
     case 'herbalist': case 'bellringer': case 'exorcist': return 4.5;
     case 'peddler': return 11.6;
-    default: return 6;
+    default: return 7.6; // 斧（resgear の axe）の頭まで
   }
 }
 

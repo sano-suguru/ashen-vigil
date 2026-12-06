@@ -2347,8 +2347,8 @@ export class Renderer {
     else if (k.blocking) pose = 'block';
     else if (k.moving) pose = 'walk';
     if (k.offhand === 'torch' && pose !== 'walk' && pose !== 'attack' && pose !== 'dodge') frame = Math.floor(time * 8);
-    // 回避の間は体のコマを回避のものにしたまま、松明の炎だけは時でゆらぐ。
-    const torchFlick = pose === 'dodge' ? Math.floor(time * 8) : undefined;
+    // 松明の炎は、体のコマ（回避・攻撃・手作業）と別に時でゆらぐ。歩く時は歩きのコマでゆらぐ（前のまま）。
+    const torchFlick = pose === 'walk' ? undefined : Math.floor(time * 8);
     if (k.channel && !k.dead) { pose = 'block'; frame = 0; }
     // 騎士でない主人公は、その人の姿のまま（§26）。騎士は聖堂の剣と鎧の姿。
     const hr = g.resident(k.rid ?? null);

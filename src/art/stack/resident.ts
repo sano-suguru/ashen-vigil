@@ -81,8 +81,9 @@ function rigOf(l: Look, pose: ResPose, f: number): Rig {
  * （左手に物を持つ姿・主人公の盾と松明はそのまま）。
  */
 export function wounded(l: Look, pose: string, g: Rig): Rig {
+  // 子どもの主人公の姿は大人の数を縮めて作る（resgear の rigHero）ので、沈みも同じ割合で縮める。
   if (pose !== 'idle' && pose !== 'walk') return g;
-  const kid = l.age === 'child', r: Rig = { ...g, lean: g.lean + 0.2, crouch: g.crouch + 0.8, stoop: (g.stoop ?? 0) + 0.6 };
+  const kid = l.age === 'child', r: Rig = { ...g, lean: g.lean + 0.2, crouch: g.crouch + (kid && g.hero ? 0.48 : 0.8), stoop: (g.stoop ?? 0) + 0.6 };
   if (!r.toolL && !r.stone && !r.drawn && !r.hero) r.handL = kid ? [1.1, 1.9, 6.8] : [1.6, 2.8, 12.4 - r.crouch];
   return r;
 }
