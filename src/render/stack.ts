@@ -515,7 +515,8 @@ function buildShadow(m: VoxelModel, angle: number, ruin: number, cut: number, re
       const qn = Math.round(Math.max(0, Math.min(1, nearA)) * 255), qf = Math.round(Math.max(0, Math.min(1, farA)) * 255);
       const pk = `${qn}:${qf}`;
       if (cv && painted === pk) return cv;
-      if (!cv) { cv = document.createElement('canvas'); cv.width = W; cv.height = H; }
+      // 塗り直す時は新しい絵にする（?gl2 の器は、一度渡した絵を書き換わらない物として持つ）。
+      cv = document.createElement('canvas'); cv.width = W; cv.height = H;
       const x = cv.getContext('2d')!;
       const img = x.createImageData(W, H), o = new Uint32Array(img.data.buffer);
       const alpha = [0, 255, qn, qf];

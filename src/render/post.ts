@@ -3,6 +3,11 @@
 // 箱庭のぼかしは、カメラを引いた時だけ画面の奥（上）にかける（設計書 §10）。
 // WebGL が使えない環境では作られず、描画はいまの Canvas 2D だけの方式に戻る（renderer.ts）。
 
+import type { GLImage } from './glcanvas';
+
+/** 場面の絵：2D の canvas か、同じ GL の上で描いたテクスチャ（?gl2）。 */
+export type PostSrc = HTMLCanvasElement | GLImage;
+
 export interface PostParams {
   /** 闇の濃さ 0..1。 */
   dk: number;
@@ -215,19 +220,23 @@ interface Target {
 
 export class Post {
   readonly canvas: HTMLCanvasElement;
-  private gl: WebGLRenderingContext;
+  readonly gl: WebGLRenderingContext;
+  /** WebGL2 の文脈か（?gl2 で場面も同じ文脈で描く時）。 */
+  readonly gl2: boolean;
   private progs: Record<string, WebGLProgram> = {};
   private locs = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private tex: Record<'scene' | 'light' | 'emis' | 'nrm', WebGLTexture>;
   private targets: Record<string, Target> = {};
+  private quadBuf: WebGLBuffer;
   /** 軽くする（にじみを、より粗い絵から作る）。 */
   lowQuality = false;
 
   /** WebGL が使えなければ null。 */
-  static create(): Post | null {
+  static create(webgl2 = false): Post | null {
     try {
       const cv = document.createElement('canvas');
-      const gl = cv.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
+      const attrs = { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false };
+      const gl = ((webgl2 ? cv.getContext('webgl2', attrs) : null) ?? cv.getContext('webgl', attrs)) as WebGLRenderingContext | null;
       if (!gl) return null;
       return new Post(cv, gl);
     } catch {
@@ -238,7 +247,9 @@ export class Post {
   private constructor(cv: HTMLCanvasElement, gl: WebGLRenderingContext) {
     this.canvas = cv;
     this.gl = gl;
-    const buf = gl.createBuffer();
+    this.gl2 = typeof WebGL2RenderingContext !== 'undefined' && gl instanceof WebGL2RenderingContext;
+    const buf = gl.createBuffer()!;
+    this.quadBuf = buf;
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     for (const [k, src] of Object.entries(FS)) this.progs[k] = this.program(src);
@@ -295,6 +306,7 @@ export class Post {
     gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.fb : null);
     gl.viewport(0, 0, out ? out.w : this.canvas.width, out ? out.h : this.canvas.height);
     gl.useProgram(p);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.quadBuf);
     gl.enableVertexAttribArray(0);
     gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
     let i = 0;
@@ -320,27 +332,37 @@ export class Post {
   }
 
   /** scene（場面）に light（灯りの地図）と emis（光る物）をかけて、この canvas に描く。 */
-  render(scene: HTMLCanvasElement, light: HTMLCanvasElement, emis: HTMLCanvasElement, nrm: HTMLCanvasElement, p: PostParams, mark?: (name: string) => void): void {
+  render(scene: PostSrc, light: HTMLCanvasElement, emis: HTMLCanvasElement, nrm: PostSrc, p: PostParams, mark?: (name: string) => void): void {
     const gl = this.gl, W = scene.width, H = scene.height;
     if (this.canvas.width !== W || this.canvas.height !== H) {
       this.canvas.width = W;
       this.canvas.height = H;
     }
+    // 同じ GL の上で場面を描く時（?gl2）は、場面の器が残した状態をそろえる。
+    if (this.gl2) {
+      (gl as WebGL2RenderingContext).bindVertexArray(null);
+      gl.disable(gl.BLEND);
+      gl.disable(gl.SCISSOR_TEST);
+      gl.disable(gl.STENCIL_TEST);
+      gl.colorMask(true, true, true, true);
+    }
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
-    this.upload(this.tex.scene, scene);
+    // 同じ GL の上で描いた場面と面の向きは、テクスチャのまま使う（渡し直さない）。
+    const sceneTex = 'glTex' in scene ? (scene.flush(), scene.glTex) : (this.upload(this.tex.scene, scene), this.tex.scene);
     this.upload(this.tex.light, light);
     // 光る物は、色に透けぐあいを掛けた形で受け取る（シェーダーは rgb を足すだけなので）。
     // 掛けずに渡すと、ブラウザが透けぐあいで割り戻した色が届き、消えかけの火の粉も光の縁も最も明るい色のまま足される。
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     this.upload(this.tex.emis, emis);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-    this.upload(this.tex.nrm, nrm);
+    const nrmTex = 'glTex' in nrm ? (nrm.flush(), nrm.glTex) : (this.upload(this.tex.nrm, nrm), this.tex.nrm);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     mark?.('仕上げ：絵を渡す');
     // にじみ：灯りをかけながら縮めた版から明るい所を取り出し、さらに縮めて広くぼかす。
     const q = this.lowQuality ? 8 : 4;
     const w4 = Math.ceil(W / q), h4 = Math.ceil(H / q);
     const s1 = this.target('s1', w4, h4), s2 = this.target('s2', w4, h4);
-    const inputs = { scene: this.tex.scene, light: this.tex.light, emis: this.tex.emis };
+    const inputs = { scene: sceneTex, light: this.tex.light, emis: this.tex.emis };
     // 箱庭のぼかし用：灯りをかけながら縮め、2 回ぼかす（引いていない時は作らない）。
     if (p.mini > 0) {
       this.pass('lit', s1, inputs, { flash: p.flash, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA });
@@ -370,7 +392,7 @@ export class Post {
     }
     const ld = this.target('ld', w4, h4);
     this.pass('ldir', ld, {}, { res: [W, H], la, lb });
-    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ld.tex }, {
+    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: nrmTex, ldir: ld.tex }, {
       amb: p.amb,
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, time: p.time % 1000, fogK: p.fog,
       fogDay: p.fogDay, camOff: [p.camX, p.camY], res: [W, H], taint, veil: p.veil, veilA: p.veilA,

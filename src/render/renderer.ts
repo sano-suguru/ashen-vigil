@@ -26,6 +26,7 @@ import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
 import { Post } from './post';
 import { FrameProf, profMode } from './prof';
+import { GLShared, GLCanvas, dynamicCanvases } from './glcanvas';
 import { BODY } from '../game/body';
 import * as Hero from '../game/hero';
 import { postOf } from '../game/residents';
@@ -159,6 +160,12 @@ export class Renderer {
   /** いま描いている先。場面の時は場面、文字の時は overlay。 */
   ctx: CanvasRenderingContext2D;
   private sctx: CanvasRenderingContext2D;
+  /** 場面の 2D の文脈（?gl2 の器と入れ替えるので、元を持っておく）。 */
+  private sctx2d: CanvasRenderingContext2D;
+  private nctx2d!: CanvasRenderingContext2D;
+  /** ?gl2：場面・面の向き・日の影を WebGL2 で描く器（glcanvas.ts）。仕上げを使う時だけ使う。 */
+  private glScene: { shared: GLShared; scene: GLCanvas; nrm: GLCanvas; shadow: GLCanvas } | null = null;
+  private glOn = false;
   private octx: CanvasRenderingContext2D;
   /** 吹き出しの台詞を行に分けた物（台詞と細かさごと）。 */
   private bubbleCache = new Map<string, string[]>();
@@ -253,6 +260,7 @@ export class Renderer {
     this.octx = overlay.getContext('2d')!;
     this.canvas = document.createElement('canvas');
     this.sctx = this.canvas.getContext('2d')!;
+    this.sctx2d = this.sctx;
     this.ctx = this.sctx;
     this.dark = document.createElement('canvas');
     this.dctx = this.dark.getContext('2d')!;
@@ -262,9 +270,21 @@ export class Renderer {
     this.ectx = this.emisCv.getContext('2d')!;
     this.nrmCv = document.createElement('canvas');
     this.nctx = this.nrmCv.getContext('2d')!;
+    this.nctx2d = this.nctx;
+    // 開発時の ?gl2：場面を WebGL2 で描く試し。仕上げも同じ WebGL2 の文脈で作る。
+    const tryGl2 = import.meta.env.DEV && typeof location !== 'undefined' && /[?&]gl2\b/.test(location.search);
     let post: Post | null = null;
-    try { post = Post.create(); } catch { post = null; }
+    try { post = Post.create(tryGl2); } catch { post = null; }
     this.post = post;
+    if (tryGl2 && post?.gl2) {
+      try {
+        const shared = new GLShared(post.gl as WebGL2RenderingContext);
+        this.glScene = { shared, scene: new GLCanvas(shared, true), nrm: new GLCanvas(shared, false), shadow: new GLCanvas(shared, false) };
+      } catch (e) {
+        console.warn('[gl2] 器を作れなかったので 2D で描く', e);
+        this.glScene = null;
+      }
+    }
     for (const c of [this.canvas, post?.canvas]) {
       if (!c) continue;
       c.className = 'view';
@@ -277,7 +297,8 @@ export class Renderer {
     if (pmode !== 'off') {
       // 待つ時は、毎コマ描く 2D の絵を 1 画素ずつ読み返して、描き終えるのを待つ。
       const prof = new FrameProf(pmode, () => {
-        for (const c of [this.sctx, this.nctx, this.lctx, this.ectx, this.octx, this.shadowCtx]) c?.getImageData(0, 0, 1, 1);
+        for (const c of [this.sctx, this.nctx, this.lctx, this.ectx, this.octx, this.shadowCtx]) if (c instanceof CanvasRenderingContext2D) c.getImageData(0, 0, 1, 1);
+        if (this.glOn) { this.glScene!.scene.flush(); this.glScene!.nrm.flush(); }
         this.post?.sync();
       });
       this.prof = prof;
@@ -340,6 +361,11 @@ export class Renderer {
     this.nrmCv.height = Math.ceil(this.canvas.height / 2);
     this.lightCv.width = this.emisCv.width = Math.ceil(this.canvas.width / 2);
     this.lightCv.height = this.emisCv.height = Math.ceil(this.canvas.height / 2);
+    if (this.glScene) {
+      this.glScene.scene.resize(this.canvas.width, this.canvas.height);
+      this.glScene.shadow.resize(this.canvas.width, this.canvas.height);
+      this.glScene.nrm.resize(this.nrmCv.width, this.nrmCv.height);
+    }
     this.cam.w = this.canvas.width;
     this.cam.h = this.canvas.height;
     this.cam.fit(h);
@@ -360,6 +386,11 @@ export class Renderer {
     const t0 = performance.now();
     this.game = g;
     nextLightFrame(g);
+    // ?gl2 の器は、仕上げを使う時だけ使う（効果が切の時は場面の canvas をそのまま見せるので 2D で描く）。
+    this.glOn = !!this.glScene && this.usingPost;
+    const gs = this.glOn ? this.glScene! : null;
+    this.sctx = gs ? (gs.scene as unknown as CanvasRenderingContext2D) : this.sctx2d;
+    this.nctx = gs ? (gs.nrm as unknown as CanvasRenderingContext2D) : this.nctx2d;
     this.ctx = this.sctx;
     this.deferred.length = 0;
     const ctx = this.ctx, cam = this.cam;
@@ -449,7 +480,7 @@ export class Renderer {
       });
       const rainy = g.weather === 'rain' || g.weather === 'storm';
       const veil = fogVeil(g);
-      this.post!.render(this.canvas, this.lightCv, this.emisCv, this.nrmCv, {
+      this.post!.render(gs ? gs.scene : this.canvas, this.lightCv, this.emisCv, gs ? gs.nrm : this.nrmCv, {
         dk, time: ex.time, mini: cam.miniature() * MINI_MAX, amb: this.frameAmb, lights: this.shadeLights,
         fog: (g.weather === 'fog' ? 2.4 : rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
         fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.haze * 0.7),
@@ -495,6 +526,7 @@ export class Renderer {
     // カメラが止まっている間に、回した時に要る向きの絵を少しずつ焼く（1 コマに 3ms まで）。
     if (this.camStill) bakeIdle(3);
     pm('先に焼く絵');
+    gs?.shared.endFrame();
     this.prof?.end();
 
     cam.x -= sx / cam.zoom;
@@ -1077,9 +1109,18 @@ export class Renderer {
     const sun = this.sunState(g, dk);
     this.frameSun = sun;
     if (sun.k <= 0.02 || T.sh <= 0) return;
-    const cv = (this.shadowCv ??= document.createElement('canvas'));
-    if (cv.width !== this.canvas.width || cv.height !== this.canvas.height) { cv.width = this.canvas.width; cv.height = this.canvas.height; }
-    const sc = cv.getContext('2d')!;
+    // ?gl2 では日の影も器に描き、場面の器へそのまま重ねる。
+    const gsh = this.glOn ? this.glScene!.shadow : null;
+    let cv: HTMLCanvasElement | GLCanvas, sc: CanvasRenderingContext2D;
+    if (gsh) {
+      cv = gsh;
+      sc = gsh as unknown as CanvasRenderingContext2D;
+    } else {
+      const c2 = (this.shadowCv ??= document.createElement('canvas'));
+      if (c2.width !== this.canvas.width || c2.height !== this.canvas.height) { c2.width = this.canvas.width; c2.height = this.canvas.height; }
+      cv = c2;
+      sc = c2.getContext('2d')!;
+    }
     sc.setTransform(1, 0, 0, 1, 0, 0);
     sc.clearRect(0, 0, cv.width, cv.height);
     sc.imageSmoothingEnabled = false;
@@ -1088,7 +1129,7 @@ export class Renderer {
     sc.setTransform(1, 0, 0, 1, 0, 0);
     const ctx = this.ctx;
     ctx.globalAlpha = T.sh * sun.k;
-    ctx.drawImage(cv, 0, 0);
+    ctx.drawImage(cv as CanvasImageSource, 0, 0);
     ctx.globalAlpha = 1;
   }
 
@@ -1652,7 +1693,8 @@ export class Renderer {
       if (alpha < 0.5) return;
       alpha = 1;
     }
-    const cv = (this.holeCv ??= document.createElement('canvas'));
+    if (!this.holeCv) { this.holeCv = document.createElement('canvas'); dynamicCanvases.add(this.holeCv); }
+    const cv = this.holeCv;
     if (cv.width < W || cv.height < H) {
       cv.width = Math.max(cv.width, W);
       cv.height = Math.max(cv.height, H);

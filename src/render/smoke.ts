@@ -1,3 +1,5 @@
+import { dynamicCanvases } from './glcanvas';
+
 /**
  * 煙を、画面の点の粗さに合わせた格子に描く。
  *
@@ -70,7 +72,11 @@ export class SmokeField {
   draw(ctx: CanvasRenderingContext2D, e: CanvasRenderingContext2D | null, esc: number): void {
     if (this.n === 0) return;
     const gw = this.gw, gh = this.gh;
-    if (!this.cv) { this.cv = document.createElement('canvas'); this.gcv = document.createElement('canvas'); }
+    if (!this.cv) {
+      this.cv = document.createElement('canvas'); this.gcv = document.createElement('canvas');
+      // 毎コマ書き換えるので、?gl2 の器には使うたびに渡し直させる。
+      dynamicCanvases.add(this.cv); dynamicCanvases.add(this.gcv);
+    }
     const cv = this.cv, gcv = this.gcv!;
     if (!this.img) {
       cv.width = gcv.width = gw;
