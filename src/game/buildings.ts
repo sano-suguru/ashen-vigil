@@ -2,7 +2,9 @@
 import type { BuildingType, Building, Stock } from './types';
 import type { ModelName } from '../art/models';
 import { BUILDING_SCALE } from './constants';
-import { MODEL_DATA } from './footprint-data';
+import { MODEL_DATA as MODEL_DATA_ } from './footprint-data';
+// 確かめ（Vitest）で、当たりの計算のたびに読み込んだ値を問い合わせないよう、手元に写す（CLAUDE.md）。
+const MODEL_DATA = MODEL_DATA_;
 
 export interface BuildDef {
   name: string;
@@ -45,7 +47,8 @@ const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
 
 // 敷地の大きさは、模型の大きさ（模型のマス）をワールドの単位へ写して決める。手で書かない（模型とずれないように）。
 export const BUILD_DEFS = Object.fromEntries(Object.entries(DEFS).map(([t, def]) => {
-  const [w, d] = def.lot ?? MODEL_DATA[def.model].size;
+  // 表にまだない模型（新しく足した建物）は 0 にしておく。表を作り直す道具がこのファイルを読めるように（表の確かめが落ちて知らせる）。
+  const [w, d] = def.lot ?? MODEL_DATA[def.model]?.size ?? [0, 0];
   return [t, { ...def, w: Math.round(w * BUILDING_SCALE), d: Math.round(d * BUILDING_SCALE) }];
 })) as Record<BuildingType, BuildDef>;
 

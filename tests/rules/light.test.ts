@@ -2,6 +2,8 @@
 import { describe, expect, test } from 'vitest';
 import { lightSources, lightAt, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y } from '../../src/game/light';
 import { findSpot } from '../../src/game/village';
+import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
+import { MODEL_DATA } from '../../src/game/footprint-data';
 import { newGame, run, toDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
 
@@ -72,6 +74,14 @@ describe('灯りと死霊（§19・§36）', () => {
 });
 
 describe('鍛冶場の炉の灯り', () => {
+  test('どの段の模型も、炉の火（一つ目の灯り）と大きさが表と同じ（表は一つ目の型から作る）', () => {
+    for (let v = 0; v < MODEL_VARIANTS.smithy; v++) {
+      const m = buildModel('smithy', v);
+      expect([m.w, m.d], `${v}`).toEqual([...MODEL_DATA.smithy.size]);
+      expect([m.lights[0].x, m.lights[0].y, m.lights[0].z], `${v}`).toEqual([...MODEL_DATA.smithy.light!]);
+    }
+  });
+
   test('炉の火は、鍛冶屋がいれば灯り、いなければ消える（打っている間は灯る）', () => {
     const g = newGame();
     run(g, 0.1);
