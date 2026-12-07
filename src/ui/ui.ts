@@ -1434,10 +1434,14 @@ export class UI {
     return {
       label: 'この世界を閉じる',
       note: '　（人物の記録を一人選んで、新しい世界へ）',
-      action: () => this.dialog('この世界を閉じる', ['この世界の集落も、住民も、年代記も、もう見ることはない。', '本当に閉じるか。'], [
-        { label: '閉じる', action: () => { this.mode = 'none'; this.closeWorld(g); } },
-        { label: 'やめる', action: back },
-      ]),
+      action: () => {
+        this.dialog('この世界を閉じる', ['この世界の集落も、住民も、年代記も、もう見ることはない。', '本当に閉じるか。'], [
+          { label: '閉じる', action: () => { this.mode = 'none'; this.closeWorld(g); } },
+          { label: 'やめる', action: back },
+        ]);
+        // 一生の終わりの間、main は 'dialog' の窓を閉じて振り返りを開き直すので、振り返りと同じ 'intro' にしておく。
+        this.mode = 'intro';
+      },
     };
   }
 
