@@ -2699,6 +2699,7 @@ export class Renderer {
     const cs = this.normalsOn ? [this.ctx, this.nctx] : [this.ctx];
     const b = g.building(perch.bid);
     let pts: { x: number; y: number }[] | null = null;
+    const holes: { x: number; y: number }[][] = [];
     if (b?.type === 'watchtower') {
       // 胸壁の上面の内の縁（板の厚み 1 マスの内側。真ん中から ±6 マス）の角を画面へ写し、下の側の縁をたどる。
       const h = 6 * BUILDING_SCALE, z = pr.z + 5 * BUILDING_SCALE - 1;
@@ -2714,6 +2715,20 @@ export class Renderer {
       for (let i = (li + d) % 4; i !== ri; i = (i + d) % 4) a.push(i);
       a.push(ri);
       pts = a.map((i) => q[i]);
+      // 手前の胸壁の切れ目（梯子の口と見張り口）からは、奥に立つ者の脚が見える。切れ目の形を画面へ写し、そこも描く所に足す。
+      // 切れ目は胸壁の内の面で取る。面ごとに、その面の縁の角（q の番号）と、面に沿った幅（真ん中からのマス）、高さ（立つ所からのマス）。
+      const S = BUILDING_SCALE, near = (i: number, j: number): boolean => a.some((v, k) => k > 0 && ((a[k - 1] === i && v === j) || (a[k - 1] === j && v === i)));
+      for (const [i, j, u0, u1, z0, z1] of TOWER_GAPS) {
+        if (!near(i, j)) continue;
+        // 面の上の点：角 i から角 j へ向かう向きに u（真ん中を 0 とする）。
+        const at = (u: number, zz: number) => {
+          const [ix, iy] = TOWER_CORNERS[i], [jx, jy] = TOWER_CORNERS[j];
+          const mx = (ix + jx) / 2, my = (iy + jy) / 2, dx = Math.sign(jx - ix), dy = Math.sign(jy - iy);
+          const ox = (mx * 6 + dx * u) * S, oy = (my * 6 + dy * u) * S;
+          return this.cam.toScreen(b.x + c * ox - sn * oy, b.y + sn * ox + c * oy, pr.z + zz * S);
+        };
+        holes.push([at(u0, z0), at(u1, z0), at(u1, z1), at(u0, z1)]);
+      }
     }
     for (const ctx of cs) {
       ctx.save();
@@ -2725,6 +2740,14 @@ export class Renderer {
         ctx.lineTo(1e5, pts[pts.length - 1].y);
         ctx.lineTo(1e5, -1e5);
         ctx.closePath();
+        // 切れ目は上の縁の道と同じ回りで足す（重なっても打ち消さないように。塗りは nonzero）。
+        const turn = area([{ x: -1e5, y: -1e5 }, { x: -1e5, y: pts[0].y }, ...pts, { x: 1e5, y: pts[pts.length - 1].y }, { x: 1e5, y: -1e5 }]) > 0;
+        for (const h of holes) {
+          const o = area(h) > 0 === turn ? h : [...h].reverse();
+          ctx.moveTo(o[0].x, o[0].y);
+          for (let k = 1; k < 4; k++) ctx.lineTo(o[k].x, o[k].y);
+          ctx.closePath();
+        }
       } else {
         const cut = this.cam.toScreen(pr.x, pr.y, pr.z + perch.cover).y;
         ctx.rect(-1e5, -1e5, 2e5, cut + 1e5);
@@ -3830,4 +3853,24 @@ function shadowBoxes(rect: number[], W: number, H: number, tile: number): number
     prev = cur;
   }
   return out;
+}
+
+/** 見張り台の胸壁の上面の内の縁の角（真ん中からの向き。clipAloft の q と同じ順）。 */
+const TOWER_CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
+/**
+ * 見張り台の胸壁の切れ目（models.ts の watchtower）。[面の縁の角 i, j, 面に沿った幅の始め・終わり（マス）, 立つ所からの高さの下・上（マス）]。
+ * 梯子の口（模型の南面）と、見張り口の切り欠き（ほかの三面）。
+ */
+const TOWER_GAPS: readonly (readonly [number, number, number, number, number, number])[] = [
+  [3, 2, -2, 2, 1, 4],
+  [0, 1, -1, 1, 3, 5],
+  [0, 3, -1, 1, 3, 5],
+  [1, 2, -1, 1, 3, 5],
+];
+
+/** 画面の多角形の符号付きの面積（向きを比べるのに使う）。 */
+function area(p: readonly { x: number; y: number }[]): number {
+  let s = 0;
+  for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a.x * b.y - b.x * a.y; }
+  return s;
 }
