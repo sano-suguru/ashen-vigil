@@ -2300,7 +2300,7 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
 // ---- 被害と死 ----
 
 /** 見張り台・石壁の上にも届く敵（空を舞う鴉と、宙を漂う死霊）。ほかの爪・牙・刃・根は下から届かない（§36）。 */
-const REACH_ALOFT = new Set(['crow', 'wraith']);
+export const REACH_ALOFT: ReadonlySet<string> = new Set(['crow', 'wraith']);
 
 export function hurtResident(g: Game, r: Resident, dmg: number, by: string): void {
   if (!r.alive) return;

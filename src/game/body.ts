@@ -15,7 +15,7 @@ import { die } from './residents';
 import { onHuntHit } from './work';
 import * as Watch from './watch';
 import { lightAt as lightAt_ } from './light';
-import { strikeFoe, ARROW_STUCK } from './residents';
+import { strikeFoe, ARROW_STUCK, REACH_ALOFT } from './residents';
 import { BOW_DRAW, DROP_WIND, channelHold } from './motion';
 
 // 重い繰り返し（狙い・着いた矢）で使う物は手元に写す（CLAUDE.md）。
@@ -113,7 +113,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   if (k.staminaDelay > 0) k.staminaDelay -= dt;
   else k.stamina = Math.min(k.maxStamina, k.stamina + BODY.regen * (gearDef(k, 'armor').regen ?? 1) * (gearDef(k, 'shield').regen ?? 1) * (k.blocking ? 0.35 : 1) * dt);
 
-  const inp: BodyInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false };
+  const inp: BodyInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false, cancelDraw: true }; // 手を離さずに休む・時が流れるなら、引いた弓は放たない
 
   // 見張り台・石壁の上（登り降りの途中も）では、歩かず斬らず、弓で射る（§36）。
   if (g.heroPerch && perchUpdate(g, dt, inp)) return;
@@ -321,7 +321,7 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
   // 時が流れている間、主人公は死なない（§26 D）。
   if (k.dead || k.inside != null || k.invulnT > 0 || g.flowing) return;
   // 見張り台・石壁の上には、下からの爪・牙・刃・根は届かない（鴉と死霊は届く。§36）。
-  if (k.perched && by !== 'crow' && by !== 'wraith') return;
+  if (k.perched && !REACH_ALOFT.has(by)) return; // 住民と同じ決まり
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
