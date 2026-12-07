@@ -88,7 +88,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   const k = g.body;
   updateShots(g, dt);
   if (k.dead) { Watch.dropHero(g); return; }
-  if (k.inside != null) { g.heroPerch = null; k.perched = false; return; }
+  if (k.inside != null) { Watch.dropHero(g); return; }
   k.eatCd = Math.max(0, k.eatCd - dt);
   if (k.slowT) k.slowT = Math.max(0, k.slowT - dt);
   k.invulnT = Math.max(0, k.invulnT - dt);
@@ -506,7 +506,8 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   e.stone = !bow && stone; // 矢も石も尽きれば、備えの弓を持つだけ
   if (!bow && !stone) { e.draw = 0; e.aim = null; return true; }
   if (e.draw <= 0) {
-    if ((inp.draw || inp.attack) && e.loose === 0 && k.stamina >= 10) { e.draw = 0.001; e.aim = null; e.tx = e.ty = undefined; }
+    // 押した時だけ引き始める（押したまま登り切っても射ない）。
+    if (inp.attack && e.loose === 0 && k.stamina >= 10) { e.draw = 0.001; e.aim = null; e.tx = e.ty = undefined; }
     return true;
   }
   e.draw += dt;

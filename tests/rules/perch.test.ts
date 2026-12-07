@@ -35,7 +35,7 @@ function dummy(g: Game, at: { x: number; y: number }): Game['undead'][number] {
 
 /** 狙い (x, y) で、引く（draw）か離すかの入力。 */
 function aimAt(x: number, y: number, draw: boolean): BodyInput {
-  return { mx: 0, my: 0, aimX: x, aimY: y, attack: false, draw, block: false, dodge: false, swap: false };
+  return { mx: 0, my: 0, aimX: x, aimY: y, attack: draw, draw, block: false, dodge: false, swap: false };
 }
 
 /** 台の上へ登り切らせる。 */

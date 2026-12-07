@@ -2111,9 +2111,9 @@ function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: n
     if (!wallBetween(g.world, o.x, o.y, foe.x, foe.y)) return true;
   }
   for (const n of g.npcs) if (!n.dead && !n.gone && n.sid === home.id && n.hp > n.maxHp * 0.3 && Math.hypot(n.x - foe.x, n.y - foe.y) <= FRIEND_R && !wallBetween(g.world, n.x, n.y, foe.x, foe.y)) return true;
-  // 主人公は、その集落の人で、外の地面に立っている時だけ（高い所から射る者は、そばで戦う加勢に数えない）。
+  // 主人公は、その集落の人で、外の地面に立っている時だけ（登り切って高い所から射る者は、そばで戦う加勢に数えない）。
   const hr = g.resident(g.heroRid);
-  return !!hr && hr.sid === home.id && !g.body.dead && g.body.inside == null && !g.heroPerch && Math.hypot(g.body.x - foe.x, g.body.y - foe.y) <= FRIEND_R && !wallBetween(g.world, g.body.x, g.body.y, foe.x, foe.y);
+  return !!hr && hr.sid === home.id && !g.body.dead && g.body.inside == null && !g.body.perched && Math.hypot(g.body.x - foe.x, g.body.y - foe.y) <= FRIEND_R && !wallBetween(g.world, g.body.x, g.body.y, foe.x, foe.y);
 }
 
 /** 昨夜の夜番は、朝のうち眠る（見張りの朝と同じ。§36）。眠っていれば true。 */
