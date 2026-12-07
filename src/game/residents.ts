@@ -2104,7 +2104,8 @@ function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: n
   const roused = g.watchRoused.get(home.id);
   for (const o of g.rOf(home)) {
     // 見張りは 30 まで踏みとどまる（§36）。夜番は退く体力まで。
-    if (o === r || !o.alive || o.inside != null || o.age < 15 || o.hp < (o.job === 'watchman' ? 30 : WATCH_RETREAT) || g.watchPerch.has(o.id)) continue;
+    // 主人公は下でまとめて見る（高い所の主人公は数えない）。
+    if (o === r || !o.alive || o.inside != null || o.age < 15 || o.hp < (o.job === 'watchman' ? 30 : WATCH_RETREAT) || g.watchPerch.has(o.id) || o.id === g.heroRid) continue;
     if (Math.abs(o.x - foe.x) > FRIEND_R || Math.hypot(o.x - foe.x, o.y - foe.y) > FRIEND_R) continue;
     if (!(o.job === 'watchman' || (duty && duty.includes(o.id)) || roused?.get(o.id) === false)) continue;
     if (!wallBetween(g.world, o.x, o.y, foe.x, foe.y)) return true;

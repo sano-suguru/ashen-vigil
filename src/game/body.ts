@@ -547,6 +547,7 @@ function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
   e.loose = 0.001;
   const dmg = BODY.damage * Hero.attackMul(g) * (bow ? 1 : STONE_DMG);
   const fly = bow ? 0.12 + d / 420 : 0.45;
+  const n = g.fx.length;
   if (bow) {
     s.arrows = (s.arrows ?? 0) - 1;
     g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: t ? 8 : 0, life: fly + 0.15, fly }); // 着いて少しで消える（外れれば着いた時に刺さった矢を置く）
@@ -556,7 +557,7 @@ function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
     g.addFx({ kind: 'stone', x: p.x, y: p.y, z: p.z + 12, tx, ty, tz: t ? 10 : 0, life: fly });
     g.play('heave', p.x, p.y, 0.5);
   }
-  g.heroShots.push({ x: tx, y: ty, uid: t ? t.id : null, rid: g.heroRid ?? null, t: fly, dmg, stone: !bow, fx: p.x, fy: p.y });
+  g.heroShots.push({ x: tx, y: ty, uid: t ? t.id : null, rid: g.heroRid ?? null, arrow: bow && g.fx.length > n ? g.fx[n] : undefined, t: fly, dmg, stone: !bow, fx: p.x, fy: p.y });
 }
 
 /** 主人公の放った矢・石が着く。狙った敵がまだそこにいれば当たり、離れていれば矢は地面に刺さる。 */
@@ -586,7 +587,7 @@ function updateShots(g: Game, dt: number): void {
       if (mine) { strikeByHero(false); practice(g, hr!, 'fight', 1.2); }
     } else if (!sh.stone) {
       // 外れた矢（狙った敵が動いた・闇へ当てずっぽうに射た）は、落ちた所の地面に刺さって残る。飛んできた矢は、刺さった矢に入れ替える。
-      for (const f of g.fx) if (f.kind === 'arrow' && f.tx === sh.x && f.ty === sh.y && f.life - (f.fly ?? 0) < 1) f.life = f.t;
+      if (sh.arrow) sh.arrow.life = sh.arrow.t;
       g.addFx({ kind: 'arrow', x: sh.fx ?? sh.x, y: sh.fy ?? sh.y, z: 30, tx: sh.x, ty: sh.y, tz: 0, life: ARROW_STUCK, fly: 0.0001 });
     }
   }

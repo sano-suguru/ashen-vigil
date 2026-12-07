@@ -1515,7 +1515,7 @@ function chargeTarget(g: Game, u: Undead): { x: number; y: number } | null {
   if (u.targetKind === 'body' && !gone(g.body)) return g.body;
   if (u.targetKind === 'resident') {
     const r = g.resident(u.targetId);
-    if (r && r.alive && r.inside == null) return r;
+    if (r && r.alive && r.inside == null && !perchOf(g, r)) return r; // 登り切った者には地上から届かない
   }
   return null;
 }
