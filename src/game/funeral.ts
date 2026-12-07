@@ -312,11 +312,19 @@ export function addRemains(g: Game, rid: number, x: number, y: number): void {
 
 // ---- 感染 ----
 
-/** 屍者に傷を負わされた。4 割で感染する。 */
-export function maybeInfect(g: Game, r: Resident): void {
+/**
+ * 屍者に傷を負わされた。何も着ていなければ 4 割で感染する。鎧を着ていれば、牙が肌まで通りにくく、
+ * 受ける傷の減り（take）に合わせて見込みが下がる（板金鎧で半分の 2 割）。盾で受けた一撃は噛まれていないので感染しない（body.ts）。
+ */
+export function maybeInfect(g: Game, r: Resident, take = 1): void {
   if (!r.alive || r.infectedDay != null) return;
-  if (!g.rng.chance(INFECT_CHANCE)) return;
+  if (!g.rng.chance(infectChance(take))) return;
   infect(g, r);
+}
+
+/** 鎧の受ける傷の倍率 take（1 は何も着ていない）から、噛まれて感染する見込み。take 0.65（板金鎧）で半分になり、それより下がらない。 */
+export function infectChance(take = 1): number {
+  return INFECT_CHANCE * Math.max(0.5, Math.min(1, 1 - (1 - take) / 0.7));
 }
 
 export function infect(g: Game, r: Resident): void {
