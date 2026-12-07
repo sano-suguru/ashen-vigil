@@ -8,7 +8,7 @@
 <body><canvas id="c"></canvas>
 <script type="module">
 import { buildModel, MODEL_VARIANTS } from '/src/art/models.ts';
-import { getBaked, SQ } from '/src/render/stack.ts';
+import { getBaked, beginBakeFrame, SQ } from '/src/render/stack.ts';
 import { BUILDING_SCALE, PROP_SCALE } from '/src/game/constants.ts';
 import * as F from '/src/art/figures.ts';
 // 人物は積み重ねの立体（16 方向）。ここでは前、左、右、後ろの 4 つの向きで並べる（0 前・1 左・2 右・3 後ろ → 立体の角度の番号）。
@@ -84,9 +84,10 @@ function exploded(m, angle, step, gap, k) {
 // ゲームと同じ大きさ（建物は BUILDING_SCALE、物は PROP_SCALE）で焼き、見た目の大きさは前と同じ（1 ボクセル 3 画素 × k）にそろえて描く。
 function drawBaked(name, v, angle, x, y, k, ruin = 0, cut = 1) {
   const sc = PROP_SCALE[name] ?? (name === 'scrap' || name === 'arms' || name === 'rubble' ? 1.4 : BUILDING_SCALE);
+  beginBakeFrame(); // 一つ描くごとを 1 コマとして数える（まとめ絵が上限を越えて増え続けないように）
   const b = getBaked(name, v, angle, ruin, cut, sc);
   const kk = (k * 3) / sc;
-  ctx.drawImage(b.canvas, x - b.ax * kk, y - b.ay * kk, b.canvas.width * kk, b.canvas.height * kk);
+  ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, x - b.ax * kk, y - b.ay * kk, b.sw * kk, b.sh * kk);
 }
 
 if (view === 'stack') {

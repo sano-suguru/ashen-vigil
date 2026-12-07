@@ -7,7 +7,7 @@
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather } from '../game/types';
 import { Ground } from './ground';
-import { getBaked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
+import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
 import { emptyWear, growScale } from '../game/growth';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
@@ -423,6 +423,7 @@ export class Renderer {
 
   render(g: Game, dt: number, ex: RenderExtras): void {
     beginFrame(); // 積み重ねの絵を新しく焼くのは、1 コマにいくつまで
+    beginBakeFrame(); // このコマに使ったまとめ絵は、空けない
     // 冬は、どの物にも雪を積もらせて焼く（§33 の 32）。
     setSnow(seasonOf(g.cal, g.clock.day) === 3);
     this.prof?.begin();
@@ -2024,9 +2025,9 @@ export class Renderer {
     // 焼いた絵の 1 画素はワールドの 1 単位なので、人物と同じ倍率で描く。
     const k = this.cam.zoom;
     const ctx = this.ctx;
-    const dx = Math.round(s.x - b.ax * k), dy = Math.round(s.y - b.ay * k), dw = b.canvas.width * k, dh = b.canvas.height * k;
+    const dx = Math.round(s.x - b.ax * k), dy = Math.round(s.y - b.ay * k), dw = b.sw * k, dh = b.sh * k;
     ctx.imageSmoothingEnabled = false;
-    if (this.occluding && ctx === this.sctx) this.xrayOcclude(b.canvas, dx, dy, dw, dh, lean, s.y);
+    if (this.occluding && ctx === this.sctx) this.xrayOcclude(b, dx, dy, dw, dh, lean, s.y);
     if (lean !== 0) {
       // 根元の高さ（s.y）はそのままに、上ほど横へずらす（場面と面の向きの絵の両方を同じだけ）。
       ctx.save();
@@ -2043,26 +2044,27 @@ export class Renderer {
     this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
   }
 
-  private drawModelAt(b: { canvas: HTMLCanvasElement; normal: HTMLCanvasElement }, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, h = this.hole): void {
+  private drawModelAt(b: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, h = this.hole): void {
     const ctx = this.ctx;
     if (see && h && h.x + h.r > dx && h.x - h.r < dx + dw && h.y + h.r > dy && h.y - h.r < dy + dh) {
       // 面の向きは、穴の中を書かない（穴から見える主人公の向きを残し、主人公として照らす）。
-      if (this.normalsOn && this.ctx === this.sctx) this.drawHoled(b.normal, dx, dy, dw, dh, alpha, h, this.nctx, true);
-      this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, h);
+      if (this.normalsOn && this.ctx === this.sctx) this.drawHoled(b.normal, dx, dy, dw, dh, alpha, h, this.nctx, true, b);
+      this.drawHoled(b.canvas, dx, dy, dw, dh, alpha, h, this.ctx, false, b);
       return;
     }
-    if (!flat) this.drawNormal(b.normal, dx, dy, dw, dh, alpha);
+    if (!flat) this.drawNormal(b.normal, dx, dy, dw, dh, alpha, b);
     if (alpha < 1) ctx.globalAlpha = alpha;
-    ctx.drawImage(b.canvas, dx, dy, dw, dh);
+    ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, dx, dy, dw, dh);
     if (alpha < 1) ctx.globalAlpha = 1;
   }
 
   /** 面の向きの絵に、物の形を同じ所へ描く（場面に描く時だけ。上に重なった物の向きで上書きされる）。
    * 向きは透けぐあいで混ぜない。混ぜると下の向きとの間の、どちらでもない向きになり、人物の目印（post.ts の isFigure）も外れて、
    * 避けている間の主人公（0.7）に日と月の光がかかり縁の光が消える。半分より濃ければ物の向き、薄ければ下の向きのまま。 */
-  private drawNormal(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha = 1): void {
+  private drawNormal(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha = 1, part?: Baked): void {
     if (!this.normalsOn || this.ctx !== this.sctx || alpha < 0.5) return;
-    this.nctx.drawImage(src, dx, dy, dw, dh);
+    if (part) this.nctx.drawImage(src, part.sx, part.sy, part.sw, part.sh, dx, dy, dw, dh);
+    else this.nctx.drawImage(src, dx, dy, dw, dh);
   }
 
   /** 人物の面の向きの絵：姿の形を、手前やや上を向いた向きで塗る（灯りが手前にあれば照らされ、奥にあれば影になる）。 */
@@ -2131,7 +2133,7 @@ export class Renderer {
     this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, res, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false });
   }
 
-  private xrayOcclude(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, lean = 0, by = 0): void {
+  private xrayOcclude(b: Baked, dx: number, dy: number, dw: number, dh: number, lean = 0, by = 0): void {
     const f = this.figs;
     let hit = false;
     // 傾いた物は、上の端のずれの分だけ横に広く見る。
@@ -2143,7 +2145,7 @@ export class Renderer {
       hit = true;
     }
     // この物は、ここまでに描いた人物（figs の前から upto 人）だけを隠す。
-    if (hit) this.occs.push({ src, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: f.length, lean, by });
+    if (hit) this.occs.push({ b, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: f.length, lean, by });
   }
 
   /** 隠れた所を、文字の層に描く。隠す物のかかった人物だけを一人ずつ：下書きに手前の物の形を描き、その形の所だけ輪郭の絵を残して写す。 */
@@ -2172,9 +2174,9 @@ export class Renderer {
           // 場面に描いた時と同じだけ傾ける。
           x.save();
           x.transform(1, 0, -q.lean, 1, q.lean * (q.by - oy), 0);
-          x.drawImage(q.src, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
+          x.drawImage(q.b.canvas, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
           x.restore();
-        } else x.drawImage(q.src, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
+        } else x.drawImage(q.b.canvas, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
         any = true;
       }
       if (!any) continue;
@@ -2194,7 +2196,8 @@ export class Renderer {
   }
 
   /** 絵を下書きの canvas に描き、穴の所を薄く抜いてから場面へ写す。穴の縁はぼかし、真ん中も少し残して物の形が分かるようにする。 */
-  private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, h: { x: number; y: number; r: number }, out: CanvasRenderingContext2D = this.ctx, clear = false): void {
+  /** part：src のうち描く所（まとめ絵から切り出す時）。 */
+  private drawHoled(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, alpha: number, h: { x: number; y: number; r: number }, out: CanvasRenderingContext2D = this.ctx, clear = false, part?: Baked): void {
     const ox = Math.floor(dx), oy = Math.floor(dy);
     const W = Math.ceil(dx + dw) - ox, H = Math.ceil(dy + dh) - oy;
     if (W <= 0 || H <= 0) return;
@@ -2212,7 +2215,8 @@ export class Renderer {
     c.clearRect(0, 0, W, H);
     c.imageSmoothingEnabled = false;
     c.globalAlpha = alpha;
-    c.drawImage(src, dx - ox, dy - oy, dw, dh);
+    if (part) c.drawImage(src, part.sx, part.sy, part.sw, part.sh, dx - ox, dy - oy, dw, dh);
+    else c.drawImage(src, dx - ox, dy - oy, dw, dh);
     c.globalAlpha = 1;
     c.globalCompositeOperation = 'destination-out';
     const hx = h.x - ox, hy = h.y - oy;
@@ -3654,7 +3658,7 @@ export function clampCam(cam: Camera): void {
 type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; res: number; x0: number; y0: number; x1: number; y1: number; hit: boolean };
 /** 人物にかかった背の高い物の絵と画面の四角。upto はこの物より前に描いた人物の数（その人物たちだけを隠す）。 */
 /** x0..y1 は傾ける前の絵の四角。lean・by は風の傾き（drawModel）：by の高さを軸に、上へ 1 画素ごとに lean だけ横へずれる。 */
-type XrayOcc = { src: HTMLCanvasElement; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number };
+type XrayOcc = { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number };
 /** 隠れた所を作る下書き。OffscreenCanvas が 2D で使えればそれを（Safari 16.3 までは OffscreenCanvas はあっても 2D を返さない）、なければ普通の canvas。 */
 function xrayCanvas(): { cv: OffscreenCanvas | HTMLCanvasElement; x: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D; off: boolean } {
   if (typeof OffscreenCanvas !== 'undefined') {
