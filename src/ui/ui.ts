@@ -591,6 +591,15 @@ export class UI {
     this.startTyping(typed);
   }
 
+  /**
+   * 閉じられない問い（答えるしかない）。'intro' にして Esc で閉じず、一生の終わりの間に main が閉じて振り返りを開き直すこともない。
+   * 案内からも Esc を外す。
+   */
+  ask(title: string, body: (string | HTMLElement)[], options: DialogOption[], cursorAt = 0, hint = 'W/S：選ぶ　F/Space：決める'): void {
+    this.dialog(title, body, options, cursorAt, hint);
+    this.mode = 'intro';
+  }
+
   // ---- 住民手帳 ----
 
   /** 手帳に載せる人：主人公の集落の住民（と、そこで亡くなった人）と、連れている人。 */
@@ -940,7 +949,7 @@ export class UI {
       { label: '再開する', action: () => this.closeModal() },
       { label: '世界の年代記', action: () => this.chronicle(g) },
       ...(g.body.relics.length ? [{ label: '武具を持ち替える', note: '（特別な場所で手に入れた物）', action: () => this.gearMenu(g) }] : []),
-      { label: '遊び方', action: () => this.howto(false) },
+      { label: '遊び方', action: () => this.howto(false, () => this.menu(g)) },
       { label: '設定', action: () => this.settings(g) },
     ], 0));
     const home = g.home;
@@ -1097,6 +1106,7 @@ export class UI {
     p.appendChild(this.optionList([{ label: '戻る', action: () => this.settings(g) }], 0));
   }
 
+  /** 遊び方。first でなければメニューから開いたので、「戻る」はメニューへ（onStart にメニューを開き直す関数を渡す）。 */
   howto(first: boolean, onStart?: () => void): void {
     this.mode = first ? 'intro' : 'menu';
     const p = this.openPanel('howto');
@@ -1133,7 +1143,8 @@ export class UI {
           this.modal.classList.remove('open');
           this.opts = [];
           onStart?.();
-        } else this.closeModal();
+        } else if (onStart) onStart();
+        else this.closeModal();
       },
     }], 0));
     p.appendChild(row);
@@ -1227,7 +1238,8 @@ export class UI {
     const r = Hero.heroOf(g);
     if (!r) { onAnswered(); return; }
     const q = Milestones.questionFor(g, r, 5);
-    this.dialog('五つの年', [q.q], q.choices.map((c, i) => ({
+    // 速めるために押していた Space では答えない（main.ts）ので、案内も F/Enter に。
+    this.ask('五つの年', [q.q], q.choices.map((c, i) => ({
       label: c.label,
       action: () => {
         Milestones.answer(g, r, q, i);
@@ -1237,11 +1249,7 @@ export class UI {
         this.mode = 'intro';
         onAnswered();
       },
-    })), 0);
-    this.mode = 'intro';
-    // 問いには答えるしかない（閉じられない）。
-    const hint = this.modal.querySelector('.hint');
-    if (hint) hint.textContent = 'W/S：選ぶ　F/Enter：決める';
+    })), 0, 'W/S：選ぶ　F/Enter：決める');
     // 取り消せない問いなので、開いた直後は選べなくする（速めたり飛ばしたりするために続けて押した手で答えないように。キーもクリックも）。
     const opts = this.opts;
     for (const o of opts) { o.opt.disabled = true; o.el.classList.add('disabled'); }
@@ -1315,7 +1323,7 @@ export class UI {
     const q = Milestones.questionFor(g, r, age);
     // 15 歳で始まった人生は、成人の節目の場面から始める（§33 の 22）。
     const adult = age === 15 && Milestones.startsAtAdulthood(g, r);
-    this.dialog(adult ? '成人の日' : `${age}歳`, adult ? [...Milestones.comingOfAge(g, r), q.q] : [`${r.name}は${age}歳になった。`, q.q], q.choices.map((c, i) => ({
+    this.ask(adult ? '成人の日' : `${age}歳`, adult ? [...Milestones.comingOfAge(g, r), q.q] : [`${r.name}は${age}歳になった。`, q.q], q.choices.map((c, i) => ({
       label: c.label,
       action: () => {
         Milestones.answer(g, r, q, i);
@@ -1323,25 +1331,24 @@ export class UI {
         else { this.startLifeQuiet(); onDone(); }
       },
     })), 0);
-    this.mode = 'intro';
   }
 
   /** 15 歳の分かれ道：家の仕事を継ぐ・別の務め・旅に出る・修道院に入る。 */
   pathChoice(g: Game, onDone: () => void): void {
     const r = Hero.heroOf(g)!;
     const body = ['大人になった。これから、何をして生きていくか。', '（務めは、あとで掲示板からも変えられる。）'];
-    this.dialog('分かれ道', body, Events.pathChoices(g, r).map((c) => ({
+    this.ask('分かれ道', body, Events.pathChoices(g, r).map((c) => ({
       label: c.label,
       note: `　${c.note}`,
       action: () => {
         Events.choosePath(g, r, c);
-        if (c.path === 'other') { this.mode = 'intro'; jobBoard(g, this, () => { this.startLifeQuiet(); onDone(); }); return; }
+        // 務めを選ぶ画面も、選ぶまで閉じられない（分かれ道はもう選んだので、戻れない）。
+        if (c.path === 'other') { jobBoard(g, this, () => { this.startLifeQuiet(); onDone(); }); return; }
         this.startLifeQuiet();
         this.toast(`${r.name}は${JOB_NAMES[r.job] || '村人'}として生きることにした。`);
         onDone();
       },
     })), 0);
-    this.mode = 'intro';
   }
 
   /** 感染した家族を匿うか（§26 K）。 */
@@ -1350,7 +1357,7 @@ export class UI {
     const r = Hero.heroOf(g);
     if (!o || !r || !o.alive || o.infectedDay == null) { onDone(); return; }
     const s = g.settlement(o.sid);
-    this.dialog('皆の目', [
+    this.ask('皆の目', [
       `${s?.name ?? ''}の住民たちが言う。薬草はもうない。感染した${o.name}を、柵の外の小屋へ移せ、と。`,
       `匿えば家族のそばに置けるが、同じ家の誰かに移るおそれがある。皆にも、しばらく怖がられる。外へ出せば、${o.name}は夜を一人で越えねばならない。`,
       `（${o.name}は${Funeral.infectionLeft(g, o) <= 1 ? '今日の夕暮れに死ぬ' : `あと${Funeral.infectionLeft(g, o)}日`}。薬草があれば治る。）`,
@@ -1358,7 +1365,6 @@ export class UI {
       { label: `${o.name}を匿う`, action: () => { Events.hide(g, o, true); this.startLifeQuiet(); onDone(); } },
       { label: '外の小屋へ出す', action: () => { Events.exile(g, o); this.startLifeQuiet(); onDone(); } },
     ], 0);
-    this.mode = 'intro';
   }
 
   // ---- 結婚の申し出（設計書 §26 B・§33 の 25） ----
@@ -1370,11 +1376,10 @@ export class UI {
     const s = g.settlement(o.sid);
     const body = [`${o.name}（${Math.floor(o.age)}歳・${personLabel(o.age, o.job, o.sex)}）が、連れ合いにと申し出てきた。`];
     if (s) body.push(`（結ばれれば、${s.name}のひとつ屋根の下で暮らす。守るものが増える。）`);
-    this.dialog('申し出', body, [
+    this.ask('申し出', body, [
       { label: `${o.name}と結ばれる`, action: () => { Events.answerProposal(g, true); this.startLifeQuiet(); onDone(); } },
       { label: '断る', action: () => { Events.answerProposal(g, false); this.startLifeQuiet(); onDone(); } },
     ], 0);
-    this.mode = 'intro';
   }
 
   // ---- 一生の振り返り（設計書 §26 C） ----
@@ -1435,13 +1440,11 @@ export class UI {
       label: 'この世界を閉じる',
       note: '　（人物の記録を一人選んで、新しい世界へ）',
       action: () => {
-        this.dialog('この世界を閉じる', ['この世界の集落も、住民も、年代記も、もう見ることはない。', '本当に閉じるか。'], [
+        // 一生の終わりの間、main は 'dialog' の窓を閉じて振り返りを開き直すので、振り返りと同じ閉じられない窓にする（戻るのは「やめる」で）。
+        this.ask('この世界を閉じる', ['この世界の集落も、住民も、年代記も、もう見ることはない。', '本当に閉じるか。'], [
           { label: '閉じる', action: () => { this.mode = 'none'; this.closeWorld(g); } },
           { label: 'やめる', action: back },
-        ], -1, 'W/S：選ぶ　F/Space：決める');
-        // 一生の終わりの間、main は 'dialog' の窓を閉じて振り返りを開き直すので、振り返りと同じ 'intro' にしておく。
-        // 'intro' の窓は Esc で閉じないので、案内からも Esc を外してある（戻るのは「やめる」で）。
-        this.mode = 'intro';
+        ], -1);
       },
     };
   }
