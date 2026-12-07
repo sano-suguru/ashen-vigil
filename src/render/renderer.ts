@@ -1476,11 +1476,17 @@ export class Renderer {
     const keyOf = (x: number, y: number) => cam.toScreen(x, y).y;
 
     const kn = g.body;
-    const kScr = cam.toScreen(kn.x, kn.y), kKey = kScr.y;
+    const kScr = cam.toScreen(kn.x, kn.y);
+    // 見張り台・石壁の上（登り降りの途中も）の主人公は、上っている建物より後に描く（§36。住民と同じ）。
+    // 穴を開ける物（主人公より手前の物）も、この奥行きで決める（足元の梯子の下で決めると、梯子が奥を向いた台では
+    // 立っている台そのものが手前になり、胸壁が抜けて下半身が消えて見える）。
+    const kp = heroPose(g), he = kp ? g.heroPerch : null;
+    const kOn = he && he.h >= 0.85 ? g.building(he.perch.bid) : undefined;
+    const kKey = kp ? Math.max(keyOf(kp.x, kp.y), kOn ? keyOf(kOn.x, kOn.y) + 1 : -Infinity) : kScr.y;
     // 人物の体の真ん中を中心に、人物と周りの敵が見える大きさの穴。
     // 景色だけの時（これまでの早送り）は主人公を描かないので、穴も開けない。
     // 見張り台・石壁の上（登り降りの途中も）では、描いている所（高い所）に開ける。
-    const kp = heroPose(g), hs = kp ? cam.toScreen(kp.x, kp.y, kp.z) : kScr;
+    const hs = kp ? cam.toScreen(kp.x, kp.y, kp.z) : kScr;
     this.hole = kn.inside != null || this.scenery ? null : { x: hs.x, y: hs.y - 9 * cam.zoom, r: 26 * cam.zoom };
     // 物（木・岩・墓石・廃墟）。
     const season = seasonOf(g.cal, g.clock.day);
@@ -1728,11 +1734,7 @@ export class Renderer {
     // 主人公の体。
     const k = g.body;
     if (!lapsing && inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
-      // 見張り台・石壁の上（登り降りの途中も）の主人公は、住民と同じく上っている建物より後に描く（§36）。
-      const hp = heroPose(g), he = hp ? g.heroPerch : null;
-      const hon = he && he.h >= 0.85 ? g.building(he.perch.bid) : undefined;
-      const key = hp ? Math.max(keyOf(hp.x, hp.y), hon ? keyOf(hon.x, hon.y) + 1 : -Infinity) : keyOf(k.x, k.y);
-      list.push({ key, draw: () => { this.figTint = XRAY_HERO; this.figHero = true; this.drawBody(g, ex.time); this.figTint = null; this.figHero = false; } });
+      list.push({ key: kKey, draw: () => { this.figTint = XRAY_HERO; this.figHero = true; this.drawBody(g, ex.time); this.figTint = null; this.figHero = false; } });
       // 作業の間に地面に立てた松明は、主人公とは別の物として、その場所の奥行きで描く（主人公の透けた輪郭を付けない）。
       const pt = !lapsing ? plantedTorch(k) : null;
       if (pt) list.push({ key: keyOf(pt.x, pt.y), draw: () => {
