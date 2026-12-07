@@ -77,13 +77,11 @@ export function findTarget(g: Game): Target | null {
   //   木や岩を切り出す時、夜に持ち場に立つ見張り・夜番（梯子の下に夜通し立つので、話すが先だと登れなくなる）だけ。
   if (g.heroPerch) return g.heroPerch.up === false ? null : { kind: 'perch', up: false, x: k.x, y: k.y }; // 降りている間は何もしない
   const t = findTargetInner(g);
+  const c = k.corpse == null ? Watch.heroClimbAt(g, k.x, k.y) : null;
   const climbFirst = !t || t.kind === 'gather'
-    || (t.kind === 'building' && (t.b.type === 'watchtower' || isWall(t.b.type)))
+    || (t.kind === 'building' && !!c && t.b.id === c.perch.bid) // 登る台・壁そのもの（ほかの柵・門は、調べるのが先）
     || (t.kind === 'resident' && g.night && (t.r.job === 'watchman' || Watch.onWatch(g, t.r))); // onWatch は夜にだけ呼ぶ（夜番を選んでしまう）
-  if (k.corpse == null && climbFirst) {
-    const c = Watch.heroClimbAt(g, k.x, k.y);
-    if (c) return { kind: 'perch', up: true, x: c.perch.foot.x, y: c.perch.foot.y };
-  }
+  if (c && climbFirst) return { kind: 'perch', up: true, x: c.perch.foot.x, y: c.perch.foot.y };
   // 亡骸を担いでいる時：集落の墓地・灰の碑・聖堂のそばで下ろせば弔いを頼める（設計書 §19）。
   if (k.corpse != null) {
     const s = settlementAt(g, k.x, k.y, 10);

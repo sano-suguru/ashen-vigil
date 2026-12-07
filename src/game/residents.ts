@@ -1836,7 +1836,7 @@ export function arrowMiss(g: Game, job: string, d: number, reach: number, foe: {
   let p = 0.05 + 0.25 * k * k;
   if (g.night && lightAt(g, foe.x, foe.y) < 0.1) p += 0.2;
   const w = g.weather;
-  p += w === 'storm' ? 0.12 : w === 'fog' ? 0.1 : w === 'rain' ? 0.06 : w === 'snow' ? 0.04 : 0;
+  p += w === 'storm' ? 0.12 : w === 'fog' ? 0.1 : w === 'rain' ? 0.06 : 0;
   p *= job === 'hunter' ? 0.6 : job === 'watchman' ? 0.8 : 1;
   return Math.max(0.03, Math.min(0.7, p));
 }

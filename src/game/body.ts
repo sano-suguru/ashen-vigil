@@ -546,7 +546,8 @@ function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
   k.stamina = Math.max(0, k.stamina - BODY.attackCost);
   k.staminaDelay = 0.8;
   e.loose = 0.001;
-  const dmg = BODY.damage * Hero.attackMul(g) * (bow ? 1 : STONE_DMG);
+  // 台に備えた弓・石で射るので、手にしている武器の強さは掛けない（技と生まれの強さだけ）。
+  const dmg = BODY.damage * (Hero.attackMul(g) / Hero.weaponOf(g).mul) * (bow ? 1 : STONE_DMG);
   const fly = bow ? 0.12 + d / 420 : 0.45;
   const n = g.fx.length;
   if (bow) {
