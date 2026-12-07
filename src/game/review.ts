@@ -233,13 +233,19 @@ function mergeMemories(g: Game, o: Resident): void {
   // 世界で育った人には、本当に記した「初めて」の行がある（言葉は、その時の親で決まったので文が違うことがある）。
   const firsts = new Set(o.firsts ?? []);
   const lived = (t: string) => (firsts.has('walk') && t === '初めて歩いた。') || (firsts.has('word') && t.startsWith('初めての言葉は')) || (firsts.has('adult') && t === '大人になった。');
+  // 家族の生まれと死は、本当に記した行（「子の◯◯が生まれた」「◯◯を亡くした」）と言い方が違うので、名前で見る。
+  const kinLine = (t: string) => {
+    const m = /^(?:父|母|連れ合い|息子|娘|弟|妹|兄|姉|祖父|祖母)の(.+?)が(死んだ|生まれた)。/.exec(t);
+    if (!m) return false;
+    return m[2] === '死んだ' ? have.has(`${m[1]}を亡くした。`) || have.has(`連れ合いの${m[1]}を亡くした。`) : have.has(`子の${m[1]}が生まれた。`);
+  };
   const add = memories(g, o)
-    .filter((l) => !have.has(l.text) && !lived(l.text) && !(worked && l.text.endsWith('の務めについた。')))
-    .map((l) => ({ day: g.clock.day, age: l.age, text: l.text, mem: true }));
-  // 同じ年なら、思い出の行を先に（日の分からない行なので）。ほかは元の順を崩さない。
-  const all = [...add, ...o.record.map((n) => ({ ...n, mem: false }))];
-  all.sort((a, b) => (a.age ?? 0) - (b.age ?? 0) || Number(b.mem) - Number(a.mem));
-  o.record = all.map(({ mem: _m, ...n }) => n);
+    .filter((l) => !have.has(l.text) && !lived(l.text) && !kinLine(l.text) && !(worked && l.text.endsWith('の務めについた。')))
+    .map((l) => ({ n: { day: g.clock.day, age: l.age, text: l.text }, at: l.day ?? -Infinity }));
+  // 年の順、同じ年なら起きた日の順（日の分からない思い出は、その年の初め）。本当に記した行どうしの順は崩さない。
+  const all = [...add, ...o.record.map((n) => ({ n, at: n.day }))];
+  all.sort((a, b) => (a.n.age ?? 0) - (b.n.age ?? 0) || a.at - b.at);
+  o.record = all.map((x) => x.n);
   // 記録の上限（g.note と同じく、最初の行は残して古い方から）。
   if (o.record.length > 60) o.record.splice(1, o.record.length - 60);
 }

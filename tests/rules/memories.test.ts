@@ -200,6 +200,26 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
     Review.continueAs(g, hero, kid);
     expect(kid.record.filter((e) => e.text.startsWith('初めての言葉は')).length).toBe(1);
   });
+
+  test('本当に記した家族の生まれと死は、言い方の違う思い出の行と重ならない', () => {
+    const g = newGame();
+    const { hero, kid } = family(g);
+    const [mate, baby] = addAdults(g, g.home, 2);
+    kid.spouseId = mate.id;
+    mate.spouseId = kid.id;
+    kid.children = [baby.id];
+    baby.parents = [kid.id, mate.id];
+    baby.age = 1;
+    baby.bornDay = 20;
+    g.clock.day = 40;
+    hero.alive = false;
+    hero.deathDay = 30;
+    hero.deathCause = '屍者に噛まれた';
+    kid.record = [{ day: 20, age: 16, text: `子の${baby.name}が生まれた。` }, { day: 30, age: 16, text: `${hero.name}を亡くした。` }];
+    Review.continueAs(g, hero, kid);
+    expect(kid.record.filter((e) => e.text.includes(`${baby.name}が生まれた`)).length).toBe(1);
+    expect(kid.record.filter((e) => e.text.includes(hero.name) && /死んだ|亡くした/.test(e.text)).length).toBe(1);
+  });
 });
 
 describe('15 歳の人生は成人の節目から（§33 の 22）', () => {
