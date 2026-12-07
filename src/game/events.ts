@@ -246,7 +246,7 @@ export function heroDawn(g: Game): void {
   if (g.body.inside != null) return;
   const s = g.settlement(r.sid);
   // 見張り台・石壁の上で夜を越した時は、登り口（輪の内）にいたものとして数える（石壁の上の立つ所は輪の線の上にある）。
-  const at = g.heroPerch?.at ?? g.body;
+  const at = Watch.heroAloft(g)?.at ?? g.body;
   if (s && !inRing(s, at.x, at.y, 0)) first(g, r, 'nightout', '初めて、柵の外で夜を越えた。もう、夜の音を怖がらなかった。');
 }
 

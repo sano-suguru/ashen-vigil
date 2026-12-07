@@ -22,6 +22,8 @@ import { damageUndead, strikeArmor, strikeWith, guardsFrom, crowedCorpse as crow
 import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_ } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
+/** 敵の高さに届くか（height.ts）。守り手ごとに敵の数だけ呼ぶので手元に写す。 */
+const hits = hits_, W_FOOT = W_FOOT_, W_BOW = W_BOW_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_;
 // 毎コマ住民ごとに使うので、手元の値に写す（CLAUDE.md：テストで読み込んだ値の問い合わせが重くならないように）。
 const FIELD_R = FIELD_R_;
 // undead.ts とは互いに読み込み合い、読み込んだ時にはまだ値がないので、初めて使う時に手元へ写す。
@@ -50,6 +52,8 @@ import { yieldMul, practice, skill as skillOf, JOB_SKILL } from './skills';
 import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
+import * as Height from './height';
+import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_ } from './height';
 import * as Motion from './motion';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
@@ -450,7 +454,7 @@ function nightShelter(g: Game, r: Resident): Building | undefined {
 
 /** 手当てを始められないほど近く（60）に敵がいるか。吊られている屍・高く舞う鴉は数えない（§40）。 */
 function enemyNear(g: Game, x: number, y: number): boolean {
-  return g.undead.some((u) => u.deadT <= 0 && u.hp > 0 && !u.hang && (u.fly ?? 0) <= 10 && dist(u.x, u.y, x, y) < 60);
+  return g.undead.some((u) => u.deadT <= 0 && u.hp > 0 && hits(W_FOOT, u) && dist(u.x, u.y, x, y) < 60);
 }
 
 /** 夜に聖堂の前の騎士を診に出た司祭の、その騎士と夜（診終えたか）。保存しない。 */
@@ -1764,7 +1768,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
 
 /** 地面での場所：高い所の上に立つ者は登り口（警鐘に応えるか・どこへ駆けつけるかは地面で測る）。 */
 function footOf(g: Game, r: Resident): { x: number; y: number } {
-  return g.watchPerch.get(r.id)?.at ?? (r.id === g.heroRid ? g.heroPerch?.at : undefined) ?? r;
+  return g.watchPerch.get(r.id)?.at ?? r; // 主人公も同じ記録（主人公である住民の ID の所）
 }
 
 /**
@@ -1800,7 +1804,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   const at = alarm ?? post;
   let foe = null as Game['undead'][number] | null, fd = 1e9;
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.burnT > 0 || u.hang || (u.fly ?? 0) > 10) continue; // 吊られている屍・高く舞う鴉には届かない
+    if (u.deadT > 0 || u.burnT > 0 || !hits(W_FOOT, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
     if (dist(u.x, u.y, at.x, at.y) > Watch.POST_R) continue;
     if (wallBetween(g.world, r.x, r.y, u.x, u.y)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
@@ -1918,7 +1922,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   const reach = bow ? p.reach : Watch.DROP_REACH;
   let foe = null as Game['undead'][number] | null, fd = reach;
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.burnT > 0 || u.hang || u.lurk || (u.fly ?? 0) > 10) continue; // 木に紛れた枝絡みは見えない
+    if (u.deadT > 0 || u.burnT > 0 || !hits(W_BOW, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
     const d = dist(u.x, u.y, p.x, p.y);
     if (d < fd) { fd = d; foe = u; }
   }
@@ -2143,7 +2147,7 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
     if (d >= bd) continue;
     let foe = false;
     for (const u of g.undead) {
-      if (u.deadT > 0 || u.burnT > 0 || u.hang || u.kind === 'wraith' || (u.fly ?? 0) > 10) continue;
+      if (u.deadT > 0 || u.burnT > 0 || u.kind === 'wraith' || !hits(W_FOOT, u)) continue;
       if (Math.abs(u.x - o.x) < PLUG_CLEAR && Math.hypot(u.x - o.x, u.y - o.y) < PLUG_CLEAR) { foe = true; break; }
     }
     if (!foe) { bd = d; b = o; }
@@ -2204,7 +2208,7 @@ function inGap(g: Game, b: Building, self: Resident): boolean {
   if (!g.body.dead && g.body.inside == null && onWall(b, g.body.x, g.body.y)) return true;
   for (const o of g.residents) if (o !== self && o.alive && o.inside == null && onWall(b, o.x, o.y)) return true;
   for (const n of g.npcs) if (!n.dead && !n.gone && onWall(b, n.x, n.y)) return true;
-  for (const u of g.undead) if (u.deadT <= 0 && !u.hang && u.kind !== 'wraith' && (u.fly ?? 0) <= 10 && onWall(b, u.x, u.y)) return true;
+  for (const u of g.undead) if (u.deadT <= 0 && u.kind !== 'wraith' && hits(W_FOOT, u) && onWall(b, u.x, u.y)) return true;
   // 破れ目で倒れた人の亡骸と、獣も（壁の中に閉じ込めると、運び出せず弔えない）。
   for (const c of g.corpses) if (c.carrier == null && onWall(b, c.x, c.y)) return true;
   for (const a of g.animals) if (a.hp > 0 && onWall(b, a.x, a.y)) return true;
@@ -2297,9 +2301,9 @@ function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: n
     if (!wallBetween(g.world, o.x, o.y, foe.x, foe.y)) return true;
   }
   for (const n of g.npcs) if (!n.dead && !n.gone && n.sid === home.id && n.hp > n.maxHp * 0.3 && Math.hypot(n.x - foe.x, n.y - foe.y) <= FRIEND_R && !wallBetween(g.world, n.x, n.y, foe.x, foe.y)) return true;
-  // 主人公は、その集落の人で、外の地面に立っている時だけ（登り切って高い所から射る者は、そばで戦う加勢に数えない）。
+  // 主人公は、その集落の人で、外の地面に立っている時だけ（高い所に上がっている者は、登り降りの途中も、そばで戦う加勢に数えない。住民と同じ。§36）。
   const hr = g.resident(g.heroRid);
-  return !!hr && hr.sid === home.id && !g.body.dead && g.body.inside == null && !g.body.perched && Math.hypot(g.body.x - foe.x, g.body.y - foe.y) <= FRIEND_R && !wallBetween(g.world, g.body.x, g.body.y, foe.x, foe.y);
+  return !!hr && hr.sid === home.id && bodyLevel(g) === H_GROUND && Math.hypot(g.body.x - foe.x, g.body.y - foe.y) <= FRIEND_R && !wallBetween(g.world, g.body.x, g.body.y, foe.x, foe.y);
 }
 
 /** 昨夜の夜番は、朝のうち眠る（見張りの朝と同じ。§36）。眠っていれば true。 */
@@ -2377,12 +2381,9 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
 
 // ---- 被害と死 ----
 
-/** 見張り台・石壁の上にも届く敵（空を舞う鴉と、宙を漂う死霊）。ほかの爪・牙・刃・根は下から届かない（§36）。 */
-export const REACH_ALOFT: ReadonlySet<string> = new Set(['crow', 'wraith']);
-
 export function hurtResident(g: Game, r: Resident, dmg: number, by: string): void {
-  if (!r.alive) return;
-  if (!REACH_ALOFT.has(by) && Watch.perchOf(g, r)) return;
+  // 届くかは、狙う時と同じ高さの表で決める（台の上には鴉と死霊だけ、家の中には死霊だけ。§36）。
+  if (!Height.reaches(Height.reachOf(by), Height.residentLevel(g, r))) return;
   r.hp -= dmg;
   r.hurtT = 0.3;
   // 警鐘で起きた大人なら、一撃受けた印を付ける（§36。退かせる）。

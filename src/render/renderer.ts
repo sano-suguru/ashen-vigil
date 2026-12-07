@@ -17,7 +17,7 @@ import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
-import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit, type Perch } from '../game/watch';
+import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit, heroAloft, onTop, type Perch } from '../game/watch';
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
@@ -41,6 +41,7 @@ import type { KnWork } from '../art/stack/knight';
 import * as Hero from '../game/hero';
 import * as Notice from '../game/notice';
 import { bellSwinging, BEAST, threatNear } from '../game/undead';
+import { undeadZ } from '../game/height';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
@@ -1218,7 +1219,8 @@ export class Renderer {
         ctx.fillRect(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.6, (i ? 1.2 : 2) * z, z);
       }
     }
-    if (g.heroPerch && g.heroPerch.draw > 0 && g.heroPerch.tx != null) this.drawLanding(g);
+    const ha = heroAloft(g);
+    if (ha && ha.draw > 0 && ha.tx != null) this.drawLanding(g);
     // 計画中の柵の区画（薄い線）。
     for (const b of g.buildings) {
       if (b.progress > 0 || !isWall(b.type)) continue;
@@ -1239,7 +1241,7 @@ export class Renderer {
    * 狙う敵がいればその足元に寄る。人物より下に描くので、敵の足が印に重なる。
    */
   private drawLanding(g: Game): void {
-    const e = g.heroPerch!, ctx = this.ctx;
+    const e = heroAloft(g)!, ctx = this.ctx;
     const wind = e.ammo === 'stone' ? Motion.DROP_WIND : Motion.BOW_DRAW; // 引き始めた時の矢・石で
     const ready = e.draw >= wind;
     const k = clamp(e.draw / wind, 0, 1);
@@ -1459,8 +1461,8 @@ export class Renderer {
     // 見張り台・石壁の上（登り降りの途中も）の主人公は、上っている建物より後に描く（§36。住民と同じ）。
     // 穴を開ける物（主人公より手前の物）も、この奥行きで決める（足元の梯子の下で決めると、梯子が奥を向いた台では
     // 立っている台そのものが手前になり、胸壁が抜けて下半身が消えて見える）。
-    const kp = heroPose(g), he = kp ? g.heroPerch : null;
-    const kOn = he && he.h >= 0.85 ? g.building(he.perch.bid) : undefined;
+    const kp = heroPose(g), he = kp ? heroAloft(g) : null;
+    const kOn = he && onTop(he) ? g.building(he.perch.bid) : undefined;
     const kKey = kp ? Math.max(keyOf(kp.x, kp.y), kOn ? keyOf(kOn.x, kOn.y) + 1 : -Infinity) : kScr.y;
     // 人物の体の真ん中を中心に、人物と周りの敵が見える大きさの穴。
     // 景色だけの時（これまでの早送り）は主人公を描かないので、穴も開けない。
@@ -1656,7 +1658,7 @@ export class Renderer {
       // 登っている途中は自分の位置で前後を決める（梯子・石段が奥にあれば、台や壁に隠れる）。
       const pr = poseOf(g, r);
       const pe = pr ? g.watchPerch.get(r.id) : undefined;
-      const on = pe && pe.h >= 0.85 ? g.building(pe.perch.bid) : undefined;
+      const on = pe && onTop(pe) ? g.building(pe.perch.bid) : undefined;
       const key = pr ? Math.max(keyOf(pr.x, pr.y), on ? keyOf(on.x, on.y) + 1 : -Infinity) : keyOf(r.x, r.y);
       list.push({ key, draw: () => { this.figTint = XRAY_ALLY; this.drawResident(g, r, ex); this.figTint = null; } });
     }
@@ -2404,7 +2406,7 @@ export class Renderer {
       const frame = af >= 0 ? af : ladder != null ? Math.floor(ladder * 12) : climbing ? Math.floor(ex.time * 6) : 0;
       const st = this.facing.step(r, worldStep(cl ? cl.face : r.heading), climbing && ladder == null, frame, ex.time);
       const sp = residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, climbing ? undefined : hold, undefined, { hurt: r.hp < 40, bandage: g.bandaged.get(r.id) === g.clock.day });
-      if (e && e.h >= 0.85) {
+      if (e && onTop(e)) {
         // 台・壁の上では、胸壁より下の体を描かない（胸壁の内に立っているように見せる）。
         const cs = this.clipAloft(g, pr, e.perch);
         this.drawSprite(sp, pr.x, pr.y, pr.z, 1, r.hurtT > 0);
@@ -2539,7 +2541,7 @@ export class Renderer {
       ctx.fill();
     }
     const alpha = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
-    const z = u.kind === 'werewolf' && !dead && (u.hopT ?? 0) > 0 ? Math.sin((1 - u.hopT! / BEAST.hop) * Math.PI) * 14 : u.kind === 'crow' && !dead ? (u.fly ?? 0) : u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : u.hang && !dead ? 12 + ((u.dropT ?? 0) > 0 ? Math.sin(time * 40) * 0.6 : 0) : 0;
+    const z = dead ? 0 : undeadZ(u, BEAST.hop, time);
     const boss = u.boss ? bossLook(u.boss) : null;
     const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
     const walking = pose === 'walk' && u.moving && !dead;
@@ -2550,7 +2552,7 @@ export class Renderer {
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。
-    const hp = this.game?.heroPerch;
+    const hp = this.game ? heroAloft(this.game) : null;
     if (!dead && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, z, boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
     this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1); // 倒れた者は白で覆わない
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
@@ -2658,7 +2660,7 @@ export class Renderer {
    * 騎士は騎士の姿のまま、騎士でない主人公は住民の弓・石・梯子の姿（鍛冶場の鎧はそのまま）。引いている間の印は、落ち先（drawGroundMarks）と狙う敵の縁（drawUndead）。
    */
   private drawBodyAloft(g: Game, time: number): void {
-    const k = g.body, e = g.heroPerch!, pr = heroPose(g)!, cl = heroLook(g);
+    const k = g.body, e = heroAloft(g)!, pr = heroPose(g)!, cl = heroLook(g);
     const ladder = cl?.ladder ?? null, climbing = !!cl;
     const stone = e.draw > 0 && e.ammo ? e.ammo === 'stone' : !!e.stone; // 引いている間は引き始めた時の矢・石で
     // 弓：つがえる（0）→ 引き絞る（1）→ 放つ（2）→ 下ろす（3）。石：持ち上げる（0）→ 投げ下ろす（1）→ 振り下ろし切る（2）→ 戻る（3）。
@@ -2680,7 +2682,7 @@ export class Renderer {
       const pose = ladder != null ? 'climb' : climbing ? 'walk' : af >= 0 ? (stone ? 'heave' : 'aim') : stone ? 'stoneIdle' : 'bowIdle';
       sp = knightFigure(k.offhand, step, pose, frame, k.gear, deep && climbing && ladder == null);
     }
-    if (e.h >= 0.85) {
+    if (onTop(e)) {
       // 台・壁の上では、胸壁より下の体を描かない（住民と同じ）。
       const cs = this.clipAloft(g, pr, e.perch);
       this.drawSprite(sp, pr.x, pr.y, pr.z, 1, k.action === 'hurt');
