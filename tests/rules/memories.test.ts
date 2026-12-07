@@ -175,6 +175,21 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
     Review.continueAs(g, hero, kid);
     expect(kid.record.some((e) => e.text === `父の${hero.name}が、${site.name}の祭壇を砕いた。`)).toBe(true);
   });
+
+  test('世界で暮らしてきた人を継ぐと、これまでは本当に記した行と年の順に並び、本当の務めと食い違う行は入らない', () => {
+    const g = newGame();
+    const { hero, kid } = family(g);
+    g.clock.day = 40;
+    kid.job = 'knight';
+    kid.record = [];
+    g.note(kid, `${hero.name}と同じ季節に生まれた。`);
+    g.note(kid, '大工の務めを負った。');
+    Review.continueAs(g, hero, kid);
+    const ages = kid.record.map((e) => e.age ?? 0);
+    expect(ages).toEqual([...ages].sort((a, b) => a - b));
+    expect(kid.record.some((e) => e.text === '初めて歩いた。')).toBe(true);
+    expect(kid.record.some((e) => e.text.endsWith('の務めについた。'))).toBe(false);
+  });
 });
 
 describe('15 歳の人生は成人の節目から（§33 の 22）', () => {

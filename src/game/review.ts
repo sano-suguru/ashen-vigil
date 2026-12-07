@@ -212,7 +212,7 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
   // 家族がいなければ、騎士の聖堂の剣と鎧は聖堂に返る（§29）。
   if (!heir && dead.job === 'knight') g.addLog(`${dead.name}の剣と鎧は、${g.settlement(dead.sid)?.name ?? ''}の聖堂に返された。`, 'info');
   // これまで（§33 の 31）を記録に残す。くじの誰かと同じく、手帳と次の振り返りに出る。
-  for (const l of memories(g, o)) o.record.push({ day: g.clock.day, age: l.age, text: l.text });
+  mergeMemories(g, o);
   g.note(o, `${dead.name}の死の後、その歩みを継いだ。`);
   Hero.possess(g, o);
   g.lifeOver = null;
@@ -221,6 +221,22 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
   g.life.since = g.clock.day;
   g.addLog(`${o.name}として、一生が続く。`, 'info', true);
   return text;
+}
+
+/**
+ * 世界で暮らしてきた人の記録に、これまで（§33 の 31）を年の順に差し込む。後ろに足すと、本当に記した行（同じ季節の生まれ・務め・誓い）より
+ * 幼い年の行が後に並ぶ。本当に記した行と重なる行と、本当の務めがあるのに「いまの務めに十五でついた」とする行は入れない。
+ */
+function mergeMemories(g: Game, o: Resident): void {
+  const have = new Set(o.record.map((n) => n.text));
+  const worked = o.record.some((n) => /務めを負った|誓いを立て/.test(n.text));
+  const add = memories(g, o)
+    .filter((l) => !have.has(l.text) && !(worked && l.text.endsWith('の務めについた。')))
+    .map((l) => ({ day: g.clock.day, age: l.age, text: l.text, mem: true }));
+  // 同じ年なら、思い出の行を先に（日の分からない行なので）。ほかは元の順を崩さない。
+  const all = [...add, ...o.record.map((n) => ({ ...n, mem: false }))];
+  all.sort((a, b) => (a.age ?? 0) - (b.age ?? 0) || Number(b.mem) - Number(a.mem));
+  o.record = all.map(({ mem: _m, ...n }) => n);
 }
 
 /** 流れ着いた誰かが持ってくる食べ物（家がないので、しばらくはこれで食いつなぐ）。 */
