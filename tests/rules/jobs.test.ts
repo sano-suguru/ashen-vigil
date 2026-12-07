@@ -100,7 +100,30 @@ describe('行商人', () => {
     for (let i = 0; i < 6 && !p.trip; i++) { g.clock.day++; Travel.peddle(g); }
     expect(p.trip?.kind).toBe('peddler');
     expect(p.carrying?.res).toBe('wood');
-    expect(s.stock.stone).toBe(57);
+    // ほかの行商人が石材を運び出していれば、その分は差し引く。
+    const out = g.residents.filter((o) => o.trip?.kind === 'peddler' && o.trip.from === s.id && o.carrying?.res === 'stone')
+      .reduce((n, o) => n + o.carrying!.amt, 0);
+    expect(s.stock.stone).toBe(57 - out);
+  });
+
+  test('着いた集落で礼の荷を担ぎ直しても、届けた荷はその集落の蓄えに残る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = withJob(g, 'peddler');
+    const other = g.settlements.find((o) => o !== g.home && !o.fallen)!;
+    other.stock.wood = 0;
+    other.stock.food = 400;
+    Travel.startTrip(g, p, 'peddler', other, other.x, other.y);
+    p.carrying = { res: 'wood', amt: 10 };
+    // 行き先の中に置いて、一コマで着かせる（道中の世界の成り行きを待たない）。
+    p.x = other.x;
+    p.y = other.y;
+    p.path = [];
+    Travel.update(g, 0.1);
+    expect(p.trip?.back).toBe(true);
+    expect(other.stock.wood).toBe(10);
+    expect(p.carrying?.res).not.toBe('wood');
   });
 });
 
