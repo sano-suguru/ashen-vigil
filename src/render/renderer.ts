@@ -38,6 +38,7 @@ import { FrameProf, profMode } from './prof';
 import { BODY, plantedTorch } from '../game/body';
 import type { KnWork } from '../art/stack/knight';
 import * as Hero from '../game/hero';
+import * as Notice from '../game/notice';
 import { postOf } from '../game/residents';
 import { bellSwinging, BEAST, threatNear } from '../game/undead';
 import { clamp, lerp } from '../core/math';
@@ -1624,7 +1625,9 @@ export class Renderer {
       // 倒れかけの者と、木の影に潜む枝絡み（近づくまで紛れている。設計書 §28）は輪郭を出さない。
       // 穢れの樹は、根の予兆が始まってから攻めている間だけ出す（動かず集落も襲わないので、遠くから居場所が透けると現れる驚きが消える）。
       const fa = u.kind === 'tree' ? (u.shown ?? 0) : 1;
-      list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = u.deadT > 0 || u.lurk || fa <= 0 ? null : XRAY_FOE; this.figAlpha = fa; this.drawUndead(u, ex.time); this.figTint = null; this.figAlpha = 1; } });
+      // 敵の赤い輪郭は、主人公か見張りが気づいている間だけ（設計書 §10。notice.ts）。
+      const tint = u.deadT > 0 || u.lurk || fa <= 0 || !Notice.known(g, u) ? null : XRAY_FOE;
+      list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = tint; this.figAlpha = fa; this.drawUndead(u, ex.time); this.figTint = null; this.figAlpha = 1; } });
     }
     // 地面に刺さって残る矢（§36）：刺さった所の奥行きで、建物や人に隠れる。
     if (!this.scenery) for (const f of g.fx) {
@@ -2508,21 +2511,23 @@ export class Renderer {
     this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1); // 倒れた者は白で覆わない
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
     const top = z + spriteTop(sp) * (boss?.scale ?? 1) + 3;
+    // 名札と体力・構えの棒は、気づいている敵にだけ出す（棒で居場所が透けないように。設計書 §10）。
+    const seen = !this.game || Notice.known(this.game, u);
     // 起き上がった住民と屍騎士の名札（設計書 §19）。
-    if (!dead && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.body.x - u.x, this.game.body.y - u.y) < 200) {
+    if (!dead && seen && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.body.x - u.x, this.game.body.y - u.y) < 200) {
       const mk = this.game.world.history.knights.find((k) => k.fate === 'missing');
       const text = rr ? `屍者となった${rr.name}` : `屍騎士${mk?.name ?? ''}`;
       this.deferred.push(() => this.labelAt(u.x, u.y, top + 6, text, '#b8c890'));
     }
-    if (!dead && u.boss && u.maxGuard > 0 && u.guard < u.maxGuard) {
+    if (!dead && seen && u.boss && u.maxGuard > 0 && u.guard < u.maxGuard) {
       const s = this.cam.toScreen(u.x, u.y, top + 3);
       this.bar(s.x, s.y, 22 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
     }
-    if (!dead && u.hp < u.maxHp) {
+    if (!dead && seen && u.hp < u.maxHp) {
       const s = this.cam.toScreen(u.x, u.y, top);
       this.bar(s.x, s.y, (u.kind === 'altarlord' || u.kind === 'cart' || u.kind === 'bell' || u.kind === 'tree' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80');
     }
-    if (!dead && (u.kind === 'skeleton' || u.kind === 'deadknight' || u.kind === 'armor') && u.guard < u.maxGuard) {
+    if (!dead && seen && (u.kind === 'skeleton' || u.kind === 'deadknight' || u.kind === 'armor') && u.guard < u.maxGuard) {
       const s = this.cam.toScreen(u.x, u.y, top + 3);
       this.bar(s.x, s.y, 10 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
     }
@@ -2571,7 +2576,9 @@ export class Renderer {
       ? heroFigure(hr.look, k.offhand, wk, step, pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, torchFlick)
       : knightFigure(k.offhand, step, pose, frame, k.gear, deep, torchFlick);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
-    this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
+    // はっとする（設計書 §10）：敵から離れる向きへ半歩身を引き、すぐ戻る。
+    const jolt = g.startleT > 0 ? Math.sin(Math.PI * (1 - g.startleT / Notice.STARTLE_T)) * 2.2 : 0;
+    this.drawSprite(sp, k.x + Math.cos(g.startleA) * jolt, k.y + Math.sin(g.startleA) * jolt, 0, flick, k.action === 'hurt');
     this.drawHeroWound(g);
     const top = spriteTop(sp) + 3;
     // 作業の進み具合。
