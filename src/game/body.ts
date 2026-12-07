@@ -4,7 +4,7 @@ import type { Game } from './game';
 import type { Body, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist as dist_ } from '../core/math';
 import { friendlyPassable, wallBetween } from '../world/nav';
-import { damageUndead, strikeByHero, strikeWith, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor } from './undead';
+import { damageUndead, strikeByHero, strikeWith, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
@@ -251,24 +251,20 @@ function swingHit(g: Game): void {
       strikeByHero(false);
       continue;
     }
-    // 骸骨兵は正面からの攻撃を盾で受ける。
-    if ((u.kind === 'skeleton' || u.kind === 'deadknight' || (u.boss && u.maxGuard > 0)) && u.guard > 0 && u.staggerT <= 0) {
-      const facingToBody = Math.atan2(k.y - u.y, k.x - u.x);
-      const uf = undeadFacing(u, facingToBody);
-      if (Math.abs(angleDiff(uf, facingToBody)) < 1.2) {
-        u.guard -= dmg * (sw.guardDmg ?? 1);
-        u.cooldown = Math.max(u.cooldown, 0.4);
-        g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 12, life: 0.25 });
-        if (u.guard <= 0) {
-          u.guard = 0;
-          u.staggerT = 2.4;
-          u.winding = false;
-          g.play('guard_break', u.x, u.y);
-          // 構えが崩れた：割れる音と飛び散る火花、よろめく姿で見せる（文字では書かない）。
-          for (let i = 0; i < 3; i++) g.addFx({ kind: 'spark', x: u.x + g.rng.range(-6, 6), y: u.y + g.rng.range(-3, 3), z: g.rng.range(8, 18), life: 0.4 });
-        } else g.play('block', u.x, u.y);
-        continue;
-      }
+    // 骸骨兵・屍騎士・構えを持つ主は、正面からの攻撃を盾で受ける。
+    if (guardsFrom(u, Math.atan2(k.y - u.y, k.x - u.x))) {
+      u.guard -= dmg * (sw.guardDmg ?? 1);
+      u.cooldown = Math.max(u.cooldown, 0.4);
+      g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 12, life: 0.25 });
+      if (u.guard <= 0) {
+        u.guard = 0;
+        u.staggerT = 2.4;
+        u.winding = false;
+        g.play('guard_break', u.x, u.y);
+        // 構えが崩れた：割れる音と飛び散る火花、よろめく姿で見せる（文字では書かない）。
+        for (let i = 0; i < 3; i++) g.addFx({ kind: 'spark', x: u.x + g.rng.range(-6, 6), y: u.y + g.rng.range(-3, 3), z: g.rng.range(8, 18), life: 0.4 });
+      } else g.play('block', u.x, u.y);
+      continue;
     }
     strikeByHero(true, k.offhand === 'torch');
     if (u.segs) strikeWorm(g, u, dmg, node);
@@ -308,11 +304,6 @@ function swingHit(g: Game): void {
     const r = Hero.heroOf(g);
     if (r) practice(g, r, 'fight', 1.2);
   }
-}
-
-/** アンデッドの向いている角度（攻撃対象の方を向いているとみなす。誰も狙っていない時は動きの向き）。 */
-function undeadFacing(u: Undead, fallback: number): number {
-  return u.targetKind !== 'none' ? fallback : u.heading;
 }
 
 /** 主人公が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。 */

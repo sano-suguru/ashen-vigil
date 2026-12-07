@@ -18,7 +18,7 @@ import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
-import { damageUndead, strikeArmor, strikeWith, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
+import { damageUndead, strikeArmor, strikeWith, guardsFrom, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
 import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_ } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
@@ -1744,8 +1744,9 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   dropDayTask(r);
   if (r.inside != null) { if (r.hp < 30 && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
   if (r.hp < 30) {
-    // 深手を負ったら聖堂へ退く。高い所にいれば、まず降りる。
+    // 深手を負ったら聖堂へ退く。高い所にいれば、まず降りる。担いでいた荷は置いて退く（蓄えに足す）。
     if (climbDown(g, r, dt)) return true;
+    deposit(g, r);
     const ch = chapelOf(g, home);
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s) {
@@ -1758,7 +1759,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   setDownLoad(g, r, post);
   if (defend(g, r, dt, home, post, spearDmg(g, home, r), false, base)) return settled(g, r);
   standGuard(g, r, dt, home, post, base);
-  return true;
+  return settled(g, r);
 }
 
 /** 地面での場所：高い所の上に立つ者は登り口（警鐘に応えるか・どこへ駆けつけるかは地面で測る）。 */
@@ -1843,10 +1844,13 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   return true;
 }
 
-/** 槍の一突き・矢の一本が敵に当たる（骸骨兵は盾で受け、空の鎧は鎧で受ける）。 */
+/**
+ * 槍の一突き・矢の一本が敵に当たる（a は打った者から敵への向き）。空の鎧は鎧で受ける。骸骨兵・屍騎士・構えを持つ主は、
+ * 主人公の剣と同じく、向いている側から来た一撃を盾で受けて構えが削れ、横・後ろからなら体力に通る（§28）。
+ */
 export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number, style: Strike): void {
   if (foe.kind === 'armor') strikeArmor(g, foe, dmg);
-  else if (foe.kind === 'skeleton' && foe.guard > 0 && foe.staggerT <= 0) {
+  else if (guardsFrom(foe, a + Math.PI)) {
     foe.guard -= dmg;
     g.play('block', foe.x, foe.y, 0.6);
     if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = 2; foe.winding = false; g.play('guard_break', foe.x, foe.y); } // 構えも崩れる（主人公・騎士が崩した時と同じ）
@@ -2022,7 +2026,7 @@ function setDownLoad(g: Game, r: Resident, post: { x: number; y: number }): void
   const st = storeFor(g, r);
   if ((st && dist(r.x, r.y, st.doorX, st.doorY) < 60) || dist(r.x, r.y, post.x, post.y) < SET_DOWN_AT || g.watchPerch.has(r.id)) deposit(g, r);
 }
-/** 持ち場へ着く前に戦い・塞ぎ・継ぎはぎに掛かった守り手も、荷を置いてから掛かる（その場で蓄えに足す）。歩いている間は担いだまま。常に true。 */
+/** 持ち場へ着く前に戦い・塞ぎ・継ぎはぎに掛かった守り手や、警鐘で破れ目に着いた守り手も、荷を置く（その場で蓄えに足す）。歩いている間は担いだまま。常に true。 */
 function settled(g: Game, r: Resident): boolean {
   if (r.carrying && (!r.moving || r.state === 'fight' || r.state === 'work')) deposit(g, r);
   return true;
@@ -2221,6 +2225,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
     // 高い所にいれば、まず降りる（降りるまでは駆けつけた者のまま。降りてから聖堂へ向かう）。
     if (r.inside == null && climbDown(g, r, dt)) return true;
     Watch.unrouse(g, r);
+    deposit(g, r); // 担いでいた荷は置いて退く（蓄えに足す）
     r.attackT = 0;
     // 聖堂の中なら、そのまま休む。家の中で（死霊に）襲われたなら、家を出て聖堂へ退く。
     if (r.inside != null) { if (g.building(r.inside)?.type === 'chapel') return false; leave(g, r); }
@@ -2232,8 +2237,9 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 聖堂へ退いている間は、手当てを受けて退く体力を超えるまで休む（§40）。
   if (r.inside != null) { if (r.hp < WATCH_RETREAT && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
   if (r.hp < WATCH_RETREAT) {
-    // 傷を負ったら聖堂へ退く。戦い慣れていないので、見張りより早く退く。高い所にいれば、まず降りる。
+    // 傷を負ったら聖堂へ退く。戦い慣れていないので、見張りより早く退く。高い所にいれば、まず降りる。担いでいた荷は置いて退く。
     if (climbDown(g, r, dt)) return true;
+    deposit(g, r);
     const ch = chapelOf(g, home);
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s && walkToDoor(g, r, s, dt, 5)) enter(g, r, s);
@@ -2250,7 +2256,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 叩かれている柵へ寄っている間は、継ぎはぎに回らない。
   if (r.job === 'carpenter' && post === base && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return settled(g, r);
   standGuard(g, r, dt, home, post, base);
-  return true;
+  return settled(g, r);
 }
 
 /**
