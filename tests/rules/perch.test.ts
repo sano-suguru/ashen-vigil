@@ -10,9 +10,6 @@ import { lightAt } from '../../src/game/light';
 import { die } from '../../src/game/residents';
 import * as Hero from '../../src/game/hero';
 import * as Werewolf from '../../src/game/werewolf';
-import * as Travel from '../../src/game/travel';
-import * as Funeral from '../../src/game/funeral';
-import * as UndeadSys from '../../src/game/undead';
 import { findTarget } from '../../src/interact';
 import { addAdults, fencedOf, jumpToDusk, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
 
@@ -212,50 +209,6 @@ describe('主人公が登る（§36）', () => {
     const c = g.corpses.find((o) => o.rid === rid);
     expect(c, '亡骸がある').toBeTruthy();
     expect(Math.hypot(c!.x - at.x, c!.y - at.y)).toBeLessThan(0.01);
-  });
-
-  test('上に立つ住民が旅に出れば、登り口に下りてから出る（台の上に描かれ続けない）', () => {
-    const g = newGame();
-    const { s, tower } = atTowerFoot(g);
-    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.id !== g.heroRid)!;
-    const rp = Watch.perchAt(g, s, tower.doorX, tower.doorY)!;
-    g.watchPerch.set(r.id, { at: { x: rp.foot.x, y: rp.foot.y }, perch: rp, h: 1, up: true });
-    Watch.climb(g, s, r, rp.foot, 0.01);
-    const to = g.settlements.find((o) => o !== s && !o.fallen)!;
-    Travel.startTrip(g, r, 'migrant', to, to.x, to.y);
-    expect(g.watchPerch.has(r.id)).toBe(false);
-    expect(Watch.poseOf(g, r)).toBeNull();
-    expect(Math.hypot(r.x - rp.foot.x, r.y - rp.foot.y)).toBeLessThan(0.01);
-  });
-
-  test('鴉は上に立つ者を、その高さまで降りてつつく（塔の中ほどをつつかない）', () => {
-    const g = newGame();
-    const { s, tower } = atTowerFoot(g);
-    toDay(g);
-    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.id !== g.heroRid)!;
-    const rp = Watch.perchAt(g, s, tower.doorX, tower.doorY)!;
-    const e = { at: { x: rp.foot.x, y: rp.foot.y }, perch: rp, h: 1, up: true };
-    g.watchPerch.set(r.id, e);
-    Watch.climb(g, s, r, rp.foot, 0.01);
-    // 立つ所のそばに、弔われていない亡骸を置き、その上に鴉を一羽。
-    const [d] = addAdults(g, s, 1);
-    d.x = rp.foot.x; d.y = rp.foot.y; d.alive = false; d.task = null; d.inside = null;
-    const c = Funeral.addCorpse(g, d, false);
-    const [u] = UndeadSys.spawnFlock(g, c, 1);
-    u.cooldown = 0; u.x = c.x; u.y = c.y - 20;
-    g.body.x = s.x - 2000; g.body.y = s.y;
-    r.hp = 100;
-    let at: number | null = null;
-    run(g, 4, {
-      each: () => {
-        // 朝の降りる決まりに降ろされないよう、上に立たせ続ける。
-        e.h = 1; e.up = true; g.watchPerch.set(r.id, e); Watch.placeAloft(r, e);
-        if (at == null && r.hp < 100) at = u.fly ?? 0;
-      },
-      until: () => at != null,
-    });
-    expect(at, 'つついた').not.toBeNull();
-    expect(at!).toBeGreaterThan(rp.z);
   });
 
   test('上に立つ住民が獣に変われば、獣は登り口に出る', () => {

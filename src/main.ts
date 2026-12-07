@@ -595,7 +595,10 @@ function frame(dt: number): void {
   if (paused) input.lmbLost = true;
   // 持ち場を指している間に、一生が終わった・その見張りが死んだ・村の見張りでなくなったなら、指すのをやめる
   //   （残すと次の一生で斬れず F も効かないまま、前の一生の見張りの持ち場を書き換えてしまう）。
-  if (placing && (game.lifeOver || !placing.alive || placing.sid !== game.homeSid || placing.job !== 'watchman')) placing = null;
+  if (placing && (game.lifeOver || !placing.alive || placing.sid !== game.homeSid || placing.job !== 'watchman')) {
+    if (!game.lifeOver) ui.toast(`${placing.name}の持ち場の指示をやめた。`);
+    placing = null;
+  }
 
   if (!paused) {
     if (input.wasPressed('KeyQ')) renderer.cam.rotate(1);

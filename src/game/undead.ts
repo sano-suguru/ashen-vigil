@@ -1089,16 +1089,18 @@ export function spawnFlock(g: Game, c: Corpse, n: number): Undead[] {
 function crowPrey(g: Game, u: Undead, c: Corpse): { x: number; y: number; z: number; hit: () => void } | null {
   let best: { x: number; y: number; z: number; hit: () => void } | null = null, bd = 1e9;
   const k = g.body;
-  const take = (x: number, y: number, hit: () => void, z = 0) => {
+  // 亡骸からの遠さは体の場所で測り、降りる先は描く所（梯子・石段の途中なら、その途中の点と高さ）にする。
+  const take = (x: number, y: number, hit: () => void, at: { x: number; y: number; z: number } | null = null) => {
     if (Math.abs(x - c.x) > CROW.r || dist(x, y, c.x, c.y) > CROW.r) return;
-    const d = dist(u.x, u.y, x, y);
-    if (d < bd) { bd = d; best = { x, y, z, hit }; }
+    const px = at ? at.x : x, py = at ? at.y : y;
+    const d = dist(u.x, u.y, px, py);
+    if (d < bd) { bd = d; best = { x: px, y: py, z: at ? at.z : 0, hit }; }
   };
-  if (!away(k)) take(k.x, k.y, () => hurtBody(g, CROW.hit, u.x, u.y, 1, 'crow'), heroPose(g)?.z);
+  if (!away(k)) take(k.x, k.y, () => hurtBody(g, CROW.hit, u.x, u.y, 1, 'crow'), heroPose(g));
   for (const n of g.npcs) if (!n.dead && !n.gone) take(n.x, n.y, () => hurtNpc(g, n, CROW.hit, 'crow'));
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight') continue;
-    take(r.x, r.y, () => hurtResident(g, r, CROW.hit, 'crow'), poseOf(g, r)?.z); // 噛まないので感染しない
+    take(r.x, r.y, () => hurtResident(g, r, CROW.hit, 'crow'), poseOf(g, r)); // 噛まないので感染しない
   }
   return best;
 }
@@ -1139,9 +1141,10 @@ function crowBehaviour(g: Game, u: Undead, dt: number): void {
     const p = crowPrey(g, u, c);
     if (!p || u.diveT > CROW.warn + 1.2) { u.diveT = undefined; u.cooldown = g.rng.range(CROW.cd[0], CROW.cd[1]); return; }
     if (u.diveT < CROW.warn) { u.fly = Math.min(30, (u.fly ?? 0) + 50 * dt); faceTo(u, p.x - u.x, p.y - u.y); return; }
-    // 獲物の高さへ、横に近づくのと同じ拍子で降りる（上り下りが遅れて、高い所の獲物の下をつつかない）。
-    const h = 8 + p.z, l0 = dist(u.x, u.y, p.x, p.y), f = u.fly ?? 0;
-    const l = flyTo(u, p.x, p.y, h, CROW.dive, dt, Math.max(40, Math.abs(h - f) * CROW.dive / Math.max(l0, 1)));
+    // 高い所の獲物へは、その高さへ横に近づくのと同じ拍子で上り下りする（遅れて獲物の下をつつかない）。地面の獲物へは今まで通り。
+    const h = 8 + p.z, f = u.fly ?? 0;
+    const vs = p.z > 0 ? Math.max(40, Math.abs(h - f) * CROW.dive / Math.max(dist(u.x, u.y, p.x, p.y), 1)) : 40;
+    const l = flyTo(u, p.x, p.y, h, CROW.dive, dt, vs);
     if (l < 6) {
       p.hit();
       u.diveT = undefined;
