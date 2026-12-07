@@ -677,7 +677,7 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
       const tx = miss ? miss.x : foe.x, ty = miss ? miss.y : foe.y;
       home.arrows = (home.arrows ?? 0) - 1;
       const fly = 0.12 + d / 420;
-      g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 18, tx, ty, tz: hit ? (foe.fly ?? 0) + 4 : 0, life: hit ? fly : fly + ARROW_STUCK, fly });
+      g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 18, tx, ty, tz: hit ? (foe.fly ?? 0) + 4 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly });
       g.play('bow', r.x, r.y, 0.45);
       if (hit) { strikeFoe(g, foe, CROW_SHOT.dmg, Math.atan2(foe.y - r.y, foe.x - r.x), 'pierce'); practice(g, r, 'fight', 1); }
     }
@@ -1284,7 +1284,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         const tx = hit ? an.x : an.x + Math.cos(a) * 12 + Math.cos(a + Math.PI / 2) * 9 * side;
         const ty = hit ? an.y : an.y + Math.sin(a) * 12 + Math.sin(a + Math.PI / 2) * 9 * side;
         const fly = 0.12 + d / 420;
-        g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 14, tx, ty, tz: hit ? 5 : 0, life: hit ? fly : fly + ARROW_STUCK, fly }); // 外れた矢は刺さって残る（§36）
+        g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 14, tx, ty, tz: hit ? 5 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly }); // 外れた矢は刺さって残る（§36）
         g.play('bow', r.x, r.y, 0.35);
         if (hit) {
           an.hp -= 40;
@@ -1880,7 +1880,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       if (bow) {
         home.arrows = (home.arrows ?? 0) - 1;
         const fly = 0.12 + fd / 420;
-        g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: hit ? 8 : 0, life: hit ? fly : fly + ARROW_STUCK, fly });
+        g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: hit ? 8 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly });
         g.play('bow', p.x, p.y, 0.45);
       } else {
         home.stock.stone -= 1;

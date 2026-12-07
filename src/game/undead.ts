@@ -730,7 +730,7 @@ function rootPrey(g: Game, u: Undead): { x: number; y: number } | null {
   const take = (x: number, y: number) => { const d = dist(u.x, u.y, x, y); if (d < bd) { bd = d; best = { x, y }; } };
   if (!gone(k)) take(k.x, k.y);
   for (const n of g.npcs) if (!n.dead && !n.gone) take(n.x, n.y);
-  for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && Math.abs(r.x - u.x) < TREE.r) take(r.x, r.y);
+  for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && Math.abs(r.x - u.x) < TREE.r && !perchOf(g, r)) take(r.x, r.y);
   return best;
 }
 
@@ -1627,7 +1627,7 @@ function hangBehaviour(g: Game, u: Undead, dt: number): void {
   const k = g.body;
   const near = (x: number, y: number) => Math.abs(x - u.x) < HANG.r && dist(x, y, u.x, u.y) < HANG.r;
   const someone = (!gone(k) && near(k.x, k.y))
-    || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && near(r.x, r.y))
+    || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && near(r.x, r.y) && !perchOf(g, r))
     || g.npcs.some((n) => !n.dead && !n.gone && near(n.x, n.y));
   if (!someone) return;
   u.dropT = HANG.warn;
@@ -1675,7 +1675,7 @@ export function updateRally(g: Game): void {
 /** 旗持ちの骸骨の歩き方：主人公が近ければ下がる。仲間より集落に近ければ、仲間が追い越すまで待つ。動いた（止まった）なら true。 */
 function bannerHold(g: Game, u: Undead, dt: number, speed: number): boolean {
   const k = g.body;
-  if (!gone(k) && dist(u.x, u.y, k.x, k.y) < RALLY.flee) {
+  if (!away(k) && dist(u.x, u.y, k.x, k.y) < RALLY.flee) {
     const dx = u.x - k.x, dy = u.y - k.y, l = Math.hypot(dx, dy) || 1;
     moveUndead(g, u, (dx / l) * speed * dt, (dy / l) * speed * dt);
     faceTo(u, k.x - u.x, k.y - u.y);
@@ -1746,7 +1746,7 @@ export function update(g: Game, dt: number): void {
     if ((u.kind === 'skeleton' || u.kind === 'deadknight' || u.boss) && u.maxGuard > 0 && u.guard < u.maxGuard) u.guard = Math.min(u.maxGuard, u.guard + dt * 6);
     // 枝絡み：誰かが近づくまで木の間に潜む。
     if (u.lurk) {
-      const near = (!gone(k) && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && Math.abs(r.x - u.x) < 70 && dist(r.x, r.y, u.x, u.y) < 70);
+      const near = (!away(k) && dist(u.x, u.y, k.x, k.y) < 70) || g.residents.some((r) => r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight' && Math.abs(r.x - u.x) < 70 && dist(r.x, r.y, u.x, u.y) < 70);
       if (!near) { u.moving = false; continue; }
       u.lurk = false;
       // 木の間から飛び出す：土埃とうめき声で見せる（文字では書かない）。
@@ -1906,7 +1906,7 @@ function updateCamp(g: Game): void {
   const camp = g.world.camp;
   if (!camp || !g.night || g.missingRest || g.campNight === g.clock.day) return;
   const k = g.body;
-  if (gone(k) || dist(k.x, k.y, camp.x, camp.y) > 300) return;
+  if (away(k) || dist(k.x, k.y, camp.x, camp.y) > 300) return;
   if (g.corpses.some((c) => c.knight) || g.undead.some((u) => u.kind === 'deadknight' && u.deadT <= 0)) return;
   g.campNight = g.clock.day;
   const mk = g.world.history.knights.find((o) => o.fate === 'missing');

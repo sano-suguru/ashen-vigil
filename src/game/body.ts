@@ -479,7 +479,7 @@ export function aimTarget(g: Game, ax: number, ay: number): Undead | null {
 function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   const k = g.body, e = g.heroPerch!;
   // 登り口から離された（旅・運ばれた）なら、高い所の記録を捨てる。
-  const top = Watch.heroPerchOf(g) ?? e.perch;
+  const top = e.perch; // 主人公の立つ所（住民の立つ所の隣。heroClimbAt で決めた）
   if (dist(k.x, k.y, e.at.x, e.at.y) > 40 && dist(k.x, k.y, top.x, top.y) > 40) { g.heroPerch = null; return false; }
   // 台・壁が壊れた（崩れた）なら、地面に落ちる。
   if (!Watch.perchStanding(g, e)) { Watch.dropHero(g); return false; }
@@ -543,7 +543,7 @@ function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
   const fly = bow ? 0.12 + d / 420 : 0.45;
   if (bow) {
     s.arrows = (s.arrows ?? 0) - 1;
-    g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: t ? 8 : 0, life: fly, fly });
+    g.addFx({ kind: 'arrow', x: p.x, y: p.y, z: p.z + 14, tx, ty, tz: t ? 8 : 0, life: fly + 0.15, fly }); // 着いて少しで消える（外れれば着いた時に刺さった矢を置く）
     g.play('bow', p.x, p.y, 0.6);
   } else {
     s.stock.stone -= 1;
