@@ -35,6 +35,7 @@ import { mothSky, mothCount, mothAt, mothLight } from './moths';
 import { Birds, birdSky, flockAt, birdOnGround, birdInFlight, CELL as BIRD_CELL, SHY, SHY_UNDEAD, type BirdLand, type BirdKind, type Flock, type FlockState, type Shy } from './birds';
 import { FrameProf, profMode } from './prof';
 import { BODY, plantedTorch } from '../game/body';
+import type { KnWork } from '../art/stack/knight';
 import * as Hero from '../game/hero';
 import { postOf } from '../game/residents';
 import { bellSwinging, BEAST, threatNear } from '../game/undead';
@@ -2442,25 +2443,26 @@ export class Renderer {
     else if (k.moving) pose = 'walk';
     // 松明の炎は、体のコマ（回避・攻撃・手作業）と別に時でゆらぐ。歩く時は歩きのコマでゆらぐ（前のまま）。
     const torchFlick = pose === 'walk' ? undefined : Math.floor(time * 8);
-    if (k.channel && !k.dead) { pose = 'block'; frame = 0; }
     // 騎士でない主人公は、その人の姿のまま（§26）。騎士は聖堂の剣と鎧の姿。
     const hr = g.resident(k.rid ?? null);
+    // 手作業の間は、住民と同じ物を持ち、同じ拍子で動く（motion.ts の heroWork）。祭壇は手の武器で打ち続ける（攻撃の姿）。
+    const hw = k.dead ? null : Motion.heroWork(k.channel, hr?.job);
+    if (hw?.attack) { pose = 'attack'; frame = hw.frame; }
     const wk = hr && hr.job !== 'knight' ? Hero.weaponOf(g).kind : 'sword';
     const aim = pose === 'attack' && wk === 'spear' ? Motion.aimAt(g, k.x, k.y, k.facing, BODY.spearRange + 4) : undefined;
     // 騎士でない主人公は、攻撃の終わりに引き戻すコマ（3）がある（槍は突き切った姿から立ち姿へつなぐ。§38）。
-    if (pose === 'attack' && frame === 2 && hr && hr.job !== 'knight' && k.actionT > BODY.attackEnd - 0.14) frame = 3;
+    if (pose === 'attack' && frame === 2 && hr && hr.job !== 'knight' && !hw && k.actionT > BODY.attackEnd - 0.14) frame = 3;
     // 深手（4 割未満）は前かがみ、手当てを受けた日は包帯（§40）。
     const deep = !k.dead && k.hp < k.maxHp * 0.4;
-    // 木を伐る・石を割る・瓦礫を掘る・建てる間は、住民と同じ 4 コマで斧・つるはし・槌を振る（騎士も）。拍子は作業の秒数から
-    // （住民の r.anim と同じ速さ）。道具を握るので盾・松明は持たず、松明は足元の脇の地面に立てる（game/body.ts の plantedTorch。
-    // 描くのは drawFigures の主人公の次）。
-    const work = k.dead ? null : Motion.channelHold(k.channel?.kind);
+    // ほかの手作業（伐る・割る・掘る・建てる・鍛える・耕す・刈る・摘む・捌く・手当て・弔う・清める・見守る・鐘・誓い）は、
+    // 住民の働く姿の 4 コマ（騎士も、騎士の体に写した同じ姿）。道具を握るので盾・松明は持たず、松明は足元の脇の地面に立てる
+    // （game/body.ts の plantedTorch。描くのは drawFigures の主人公の次）。
+    const work = hw && !hw.attack ? hw : null;
     const step = viewStep(worldStep(k.facing), this.cam.angle);
-    const wf = work ? Motion.workFrame(k.channel!.t * Motion.WORK_RATE) : 0;
     const sp = work && hr && hr.job !== 'knight'
-      ? heroWorkFigure(hr.look, work, step, wf, k.gear.armor, hr.infectedDay != null, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day })
+      ? heroWorkFigure(hr.look, work.hold, step, work.frame, k.gear.armor, hr.infectedDay != null, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day })
       : work
-      ? knightWorkFigure(work, step, wf, k.gear)
+      ? knightWorkFigure((work.hold ?? 'pray') as KnWork, step, work.frame, k.gear)
       : hr && hr.job !== 'knight'
       ? heroFigure(hr.look, k.offhand, wk, step, pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, torchFlick)
       : knightFigure(k.offhand, step, pose, frame, k.gear, deep, torchFlick);

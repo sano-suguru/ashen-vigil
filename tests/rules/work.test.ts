@@ -264,15 +264,19 @@ describe('主人公の仕事（§26 E）', () => {
     o.hp = 30;
     expect(Work.tendBlocker(g, o)).toContain('治す');
     r.skills = { ...r.skills, heal: 35 };
+    // 手当ては相手のそばで（話しかけられる隔たり）。相手は手当ての間その場にいる。
+    const stay = () => { o.task = null; o.x = g.body.x - 10; o.y = g.body.y; };
+    stay();
     Work.startTend(g, o);
-    finish(g);
+    run(g, (g.body.channel?.total ?? 0) + 0.3, { each: stay });
     expect(o.hp).toBeGreaterThan(45);
     Funeral.infect(g, o);
     s.stock.herb = 1;
     expect(Work.tendBlocker(g, o)).toContain('60');
     r.skills.heal = 61;
+    stay();
     Work.startTend(g, o);
-    finish(g);
+    run(g, (g.body.channel?.total ?? 0) + 0.3, { each: stay });
     expect(o.infectedDay).toBeUndefined();
   });
 
