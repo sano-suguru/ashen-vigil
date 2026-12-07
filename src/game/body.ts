@@ -335,7 +335,7 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
   // 屍者に噛まれると、住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
   if (!k.dead && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) {
     const r = Hero.heroOf(g);
-    if (r) maybeInfect(g, r);
+    if (r) maybeInfect(g, r, gearDef(k, 'armor').take ?? 1); // 鎧が牙を通しにくい
   }
   // 獣の姿の人狼に裂かれると、住民と同じく 3 割で呪われる（設計書 §28）。
   if (!k.dead && by === 'werewolf') Werewolf.maybeCurse(g, Hero.heroOf(g));

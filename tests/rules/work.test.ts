@@ -331,3 +331,27 @@ describe('主人公の仕事（§26 E）', () => {
     expect(g.body.maxHp).toBe(70);
   });
 });
+
+describe('狩りの矢の当たり外れ（§15・§36）', () => {
+  test('遠いほど・闇と悪い天気・小さな兎ほど外れ、狩りの腕が育つほど当たる。晴れた昼に並の腕なら約 6 割当たる', () => {
+    const g = adult('hunter');
+    const r = Hero.heroOf(g)!;
+    g.weather = 'clear';
+    r.skills = { ...(r.skills ?? {}), hunt: 25 };
+    const deer = { x: 0, y: 0, kind: 'deer' };
+    const at = (d: number, an = deer) => Residents.huntMiss(g, r, d, an);
+    expect(at(30)).toBeLessThan(at(70));
+    expect(at(65, { ...deer, kind: 'rabbit' })).toBeGreaterThan(at(65));
+    expect(at(65, { ...deer, kind: 'boar' })).toBeLessThan(at(65));
+    // 並の腕・晴れた昼・ふだん射る遠さ（60〜70）で、外れは 4 割ほど。
+    const mean = [60, 65, 70].reduce((a, d) => a + at(d), 0) / 3;
+    expect(mean).toBeGreaterThan(0.33);
+    expect(mean).toBeLessThan(0.47);
+    const clear = at(65);
+    g.weather = 'storm';
+    expect(at(65)).toBeGreaterThan(clear);
+    g.weather = 'clear';
+    r.skills!.hunt = 80;
+    expect(at(65)).toBeLessThan(clear);
+  });
+});

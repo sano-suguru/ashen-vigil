@@ -1279,8 +1279,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
         return;
       }
       const d = dist(r.x, r.y, an.x, an.y);
-      if (d > 70 || t.phase === 0) {
-        if (d <= 70) { t.phase = 1; t.t = 0; t.n = 0; }
+      if (d > HUNT_REACH || t.phase === 0) {
+        if (d <= HUNT_REACH) { t.phase = 1; t.t = 0; t.n = 0; }
         else {
           t.phase = 0;
           walkTo(g, r, an.x, an.y, dt, 60);
@@ -1297,11 +1297,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (t.t >= Motion.HUNT_SHOT) {
         t.t = 0;
         t.n = (t.n ?? 0) + 1;
-        const hit = g.rng.chance(0.6);
-        // 外れた矢は、獲物の脇の少し向こうに落ちる（左右は射た数で振り分け、偶然を使わない）。
-        const a = Math.atan2(an.y - r.y, an.x - r.x), side = t.n % 2 ? 1 : -1;
-        const tx = hit ? an.x : an.x + Math.cos(a) * 12 + Math.cos(a + Math.PI / 2) * 9 * side;
-        const ty = hit ? an.y : an.y + Math.sin(a) * 12 + Math.sin(a + Math.PI / 2) * 9 * side;
+        // 当たるかは、遠さ・闇・天気・獲物の大きさ・狩りの腕から（huntMiss）。
+        const hit = !g.rng.chance(huntMiss(g, r, d, an));
+        // 外れた矢は、獲物が動いていればその後ろへ、止まっていれば遠い時は手前・近い時は向こうへ落ちる（見張りの矢と同じ。missSpot）。
+        const miss = hit ? null : missSpot(r.x, r.y, { x: an.x, y: an.y, heading: an.heading, moving: an.state === 'run' || an.state === 'walk' }, d, HUNT_REACH);
+        const tx = miss ? miss.x : an.x, ty = miss ? miss.y : an.y;
         const fly = 0.12 + d / 420;
         g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 14, tx, ty, tz: hit ? 5 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly }); // 外れた矢は刺さって残る（§36）
         g.play('bow', r.x, r.y, 0.35);
@@ -1866,12 +1866,32 @@ const BOW_DRAW = Motion.BOW_DRAW, BOW_CD = 1.3;
  */
 export function arrowMiss(g: Game, job: string, d: number, reach: number, foe: { x: number; y: number }): number {
   const k = Math.min(1, d / reach);
-  let p = 0.05 + 0.25 * k * k;
-  if (g.night && lightAt(g, foe.x, foe.y) < 0.1) p += 0.2;
-  const w = g.weather;
-  p += w === 'storm' ? 0.12 : w === 'fog' ? 0.1 : w === 'rain' ? 0.06 : 0;
+  let p = 0.05 + 0.25 * k * k + sightMiss(g, foe);
   p *= job === 'hunter' ? 0.6 : job === 'watchman' ? 0.8 : 1;
   return Math.max(0.03, Math.min(0.7, p));
+}
+
+/** 狙う所が闇の中か、天気が悪いかで、矢が外れやすくなる分（見張りの矢・狩りの矢で同じ）。 */
+function sightMiss(g: Game, at: { x: number; y: number }): number {
+  let p = g.night && lightAt(g, at.x, at.y) < 0.1 ? 0.2 : 0;
+  const w = g.weather;
+  p += w === 'storm' ? 0.12 : w === 'fog' ? 0.1 : w === 'rain' ? 0.06 : 0;
+  return p;
+}
+
+/** 狩りの一矢を放つ遠さ（これより近づいてから射る）。 */
+const HUNT_REACH = 70;
+/**
+ * 狩りの一矢が外れる見込み（§15・§36）：見張りの矢と同じく遠さ・闇・天気で外れやすくなり、
+ * 獲物は人より小さく、気づけば跳ねるので、見張りの矢より外れやすい。小さな兎は外れやすく、大きな猪は当てやすい。
+ * 「狩る」の技が育つほど当たる。晴れた昼に並の腕（技 25 ほど）で放てば、前と同じく 6 割ほど当たる。
+ */
+export function huntMiss(g: Game, r: Resident, d: number, an: { x: number; y: number; kind: string }): number {
+  const k = Math.min(1, d / HUNT_REACH);
+  let p = 0.15 + 0.3 * k * k + sightMiss(g, an);
+  p *= an.kind === 'rabbit' ? 1.35 : an.kind === 'boar' ? 0.8 : 1;
+  p *= 1.25 - skillOf(r, 'hunt') * 0.006;
+  return Math.max(0.05, Math.min(0.85, p));
 }
 
 /**
