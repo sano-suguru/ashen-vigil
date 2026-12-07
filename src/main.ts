@@ -367,7 +367,7 @@ if (import.meta.env.DEV) {
     get game() { return game; }, renderer, ui, audio,
 
     /** 別の種の世界に切り替える（並べる試し用）。 */
-    setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); return game; },
+    setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); placing = null; return game; },
     /** 第6段階の場面を開く（撮影の道具が使う）。 */
     birth() { ui.birth(game, () => { started = true; }); },
     review() { ui.lifeReview(game, pickSuccessor, startInterlude); },

@@ -303,7 +303,7 @@ describe('高い所の者をつつく（§36）', () => {
       });
       expect(hit, 'つついた').not.toBeNull();
       expect(Math.hypot(hit!.x - hit!.pose.x, hit!.y - hit!.pose.y)).toBeLessThan(8);
-      expect(hit!.fly).toBeGreaterThan(hit!.pose.z);
+      expect(hit!.fly).toBeGreaterThan(hit!.pose.z + 4); // 獲物の胸の高さ（足元 + 8）の近くでつつく
     });
   }
 });
