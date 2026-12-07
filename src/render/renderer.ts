@@ -2695,12 +2695,14 @@ export class Renderer {
   /**
    * 台・壁の上に立つ者の、胸壁より下を描かないように切る（§36）。呼んだ側で restore する。
    * 見張り台は、手前の胸壁の上の縁の線で切る（立つ所の高さで切ると、立つ所と手前の胸壁の間の床の分だけ脚が消え、宙に浮いて見える）。
+   * 手前の胸壁の切れ目（梯子の口・見張り口）は、そこから脚が見えるよう、描く所に足す。
    * 石壁の通路は幅が狭いので、立つ所の高さで切る。
    */
   private clipAloft(g: Game, pr: { x: number; y: number; z: number }, perch: Perch): CanvasRenderingContext2D[] {
     const cs = this.normalsOn ? [this.ctx, this.nctx] : [this.ctx];
     const b = g.building(perch.bid);
     let pts: { x: number; y: number }[] | null = null;
+    const holes: { x: number; y: number }[][] = [];
     if (b?.type === 'watchtower') {
       // 胸壁の上面の内の縁（板の厚み 1 マスの内側。真ん中から ±6 マス）の角を画面へ写し、下の側の縁をたどる。
       const h = 6 * BUILDING_SCALE, z = pr.z + 5 * BUILDING_SCALE - 1;
@@ -2716,6 +2718,23 @@ export class Renderer {
       for (let i = (li + d) % 4; i !== ri; i = (i + d) % 4) a.push(i);
       a.push(ri);
       pts = a.map((i) => q[i]);
+      // 手前の胸壁の切れ目（梯子の口と見張り口）からは、奥に立つ者の脚が見える。切れ目の形を画面へ写し、そこも描く所に足す。
+      // 胸壁には板の厚みがあるので、切れ目の内の面（真ん中から 6 マス）と外の面（7 マス）を写した形の重なりだけが見通せる。
+      // 面ごとに、その面の縁の角（q の番号）と、面に沿った幅（真ん中からのマス）、高さ（立つ所からのマス）。
+      const S = BUILDING_SCALE, near = (i: number, j: number): boolean => a.some((v, k) => k > 0 && ((a[k - 1] === i && v === j) || (a[k - 1] === j && v === i)));
+      for (const [i, j, u0, u1, z0, z1] of TOWER_GAPS) {
+        if (!near(i, j)) continue;
+        // 面の上の点：真ん中から w マス離れた面で、角 i から角 j へ向かう向きに u（真ん中を 0 とする）。
+        const [ix, iy] = TOWER_CORNERS[i], [jx, jy] = TOWER_CORNERS[j];
+        const mx = (ix + jx) / 2, my = (iy + jy) / 2, dx = Math.sign(jx - ix), dy = Math.sign(jy - iy);
+        const at = (w: number, u: number, zz: number) => {
+          const ox = (mx * w + dx * u) * S, oy = (my * w + dy * u) * S;
+          return this.cam.toScreen(b.x + c * ox - sn * oy, b.y + sn * ox + c * oy, pr.z + zz * S);
+        };
+        const face = (w: number) => [at(w, u0, z0), at(w, u1, z0), at(w, u1, z1), at(w, u0, z1)];
+        const hole = clipConvex(face(6), face(7));
+        if (hole.length >= 3) holes.push(hole);
+      }
     }
     for (const ctx of cs) {
       ctx.save();
@@ -2727,6 +2746,14 @@ export class Renderer {
         ctx.lineTo(1e5, pts[pts.length - 1].y);
         ctx.lineTo(1e5, -1e5);
         ctx.closePath();
+        // 切れ目は上の縁の道と同じ回りで足す（重なっても打ち消さないように。塗りは nonzero）。
+        const turn = area([{ x: -1e5, y: -1e5 }, { x: -1e5, y: pts[0].y }, ...pts, { x: 1e5, y: pts[pts.length - 1].y }, { x: 1e5, y: -1e5 }]) > 0;
+        for (const h of holes) {
+          const o = area(h) > 0 === turn ? h : [...h].reverse();
+          ctx.moveTo(o[0].x, o[0].y);
+          for (let k = 1; k < o.length; k++) ctx.lineTo(o[k].x, o[k].y);
+          ctx.closePath();
+        }
       } else {
         const cut = this.cam.toScreen(pr.x, pr.y, pr.z + perch.cover).y;
         ctx.rect(-1e5, -1e5, 2e5, cut + 1e5);
@@ -3830,6 +3857,44 @@ function shadowBoxes(rect: number[], W: number, H: number, tile: number): number
       }
     }
     prev = cur;
+  }
+  return out;
+}
+
+/** 見張り台の胸壁の上面の内の縁の角（真ん中からの向き。clipAloft の q と同じ順）。 */
+const TOWER_CORNERS = [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const;
+/**
+ * 見張り台の胸壁の切れ目（models.ts の watchtower）。[面の縁の角 i, j, 面に沿った幅の始め・終わり（マス）, 立つ所からの高さの下・上（マス）]。
+ * 梯子の口（模型の南面）と、見張り口の切り欠き（ほかの三面）。
+ */
+const TOWER_GAPS: readonly (readonly [number, number, number, number, number, number])[] = [
+  [3, 2, -1, 1, 1, 4], // 梯子の口は x 6〜9 だが、両端の列は梯子の脚が通るので、その間だけ
+  [0, 1, -1, 1, 3, 5],
+  [0, 3, -1, 1, 3, 5],
+  [1, 2, -1, 1, 3, 5],
+];
+
+/** 画面の多角形の符号付きの面積（向きを比べるのに使う）。 */
+function area(p: readonly { x: number; y: number }[]): number {
+  let s = 0;
+  for (let i = 0; i < p.length; i++) { const a = p[i], b = p[(i + 1) % p.length]; s += a.x * b.y - b.x * a.y; }
+  return s;
+}
+
+/** 凸な多角形 p を、凸な多角形 k の内に切り詰める（二つの重なり）。 */
+function clipConvex(p: { x: number; y: number }[], k: readonly { x: number; y: number }[]): { x: number; y: number }[] {
+  const sg = area(k) > 0 ? 1 : -1;
+  let out = p;
+  for (let i = 0; i < k.length && out.length; i++) {
+    const a = k[i], b = k[(i + 1) % k.length];
+    const side = (q: { x: number; y: number }) => sg * ((b.x - a.x) * (q.y - a.y) - (b.y - a.y) * (q.x - a.x));
+    const inp = out;
+    out = [];
+    for (let j = 0; j < inp.length; j++) {
+      const c = inp[j], d = inp[(j + 1) % inp.length], sc = side(c), sd = side(d);
+      if (sc >= 0) out.push(c);
+      if ((sc >= 0) !== (sd >= 0)) { const t = sc / (sc - sd); out.push({ x: c.x + (d.x - c.x) * t, y: c.y + (d.y - c.y) * t }); }
+    }
   }
   return out;
 }

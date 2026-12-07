@@ -789,8 +789,11 @@ export function jobBoard(g: Game, ui: UI, after?: () => void): void {
     disabled: r.job === j,
     action: () => { Flow.setHeroJob(g, j); ui.toast(`${r.name}は${JOB_NAMES[j]}の務めを負った。`); if (after) after(); else close(ui, g); },
   }));
-  if (!after) opts.push({ label: 'やめる', action: () => close(ui, g) });
-  ui.dialog('務めを選ぶ', ['何をして暮らすか。務めによって、伸びやすい技と見た目、できることが変わる。'], opts);
+  const body = ['何をして暮らすか。務めによって、伸びやすい技と見た目、できることが変わる。'];
+  // 分かれ道から来た時（after がある時）は、選ぶまで閉じられない。
+  if (after) { ui.ask('務めを選ぶ', body, opts, -1); return; }
+  opts.push({ label: 'やめる', action: () => close(ui, g) });
+  ui.dialog('務めを選ぶ', body, opts);
 }
 
 function settlementBoard(g: Game, ui: UI, s: Settlement): void {
