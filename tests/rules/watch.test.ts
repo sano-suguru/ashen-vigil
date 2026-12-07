@@ -262,6 +262,34 @@ function standXY(g: Game, p: { x: number; y: number }): [number, number] {
 }
 
 describe('矢と石（§36）', () => {
+  test('矢の外れは原因から決まる：遠い・灯りの外・悪い天気ほど外れやすく、狩人は当てやすい', () => {
+    const g = newGame();
+    const s = village(g);
+    const foe = { x: s.x, y: s.y };
+    g.weather = 'clear';
+    const near = Residents.arrowMiss(g, 'farmer', 20, 130, foe), far = Residents.arrowMiss(g, 'farmer', 125, 130, foe);
+    expect(far).toBeGreaterThan(near);
+    expect(Residents.arrowMiss(g, 'hunter', 125, 130, foe)).toBeLessThan(far);
+    expect(Residents.arrowMiss(g, 'watchman', 125, 130, foe)).toBeLessThan(far);
+    g.weather = 'storm';
+    expect(Residents.arrowMiss(g, 'farmer', 125, 130, foe)).toBeGreaterThan(far);
+    g.weather = 'clear';
+    // 夜、灯りのない遠い所の敵は、灯りのそばの敵より外れやすい。
+    jumpToDusk(g);
+    run(g, 30);
+    g.body.offhand = 'torch';
+    const dark = { x: s.x + 2000, y: s.y + 2000 };
+    expect(Residents.arrowMiss(g, 'farmer', 60, 130, dark)).toBeGreaterThan(Residents.arrowMiss(g, 'farmer', 60, 130, { x: g.body.x, y: g.body.y }));
+  });
+
+  test('外れた矢は、動く敵の後ろへ、止まった敵なら遠い時は手前・近い時は向こうへ落ちる', () => {
+    const moving = { x: 100, y: 0, heading: 0, moving: true };
+    expect(Residents.missSpot(0, 0, moving, 100, 130).x).toBeLessThan(100);
+    const still = { x: 100, y: 0, heading: Math.PI / 2, moving: false };
+    expect(Residents.missSpot(0, 0, still, 100, 130).x).toBeLessThan(100); // 遠い：手前
+    expect(Residents.missSpot(0, 0, still, 40, 130).x).toBeGreaterThan(100); // 近い：向こう
+  });
+
   test('射るたびに集落の矢が一本ずつ減る', () => {
     const g = newGame();
     const s = village(g);

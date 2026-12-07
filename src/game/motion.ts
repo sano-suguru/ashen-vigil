@@ -5,15 +5,52 @@ import type { Game } from './game';
 import type { Resident } from './types';
 
 /** 手にする物（描く時に、務めの道具の代わりに持たせる。art の Hold と同じ）。 */
-export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife' | 'pluck' | 'pray' | 'reap';
+export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife' | 'pluck' | 'pray' | 'reap' | 'hoe' | 'smith' | 'butcher' | 'rope';
 
 /** 働く拍子ひとつの長さ（r.anim の単位。木を切る・石を割る時は r.anim が 1 秒に 3 進むので、0.8 秒に一振り）。 */
 export const BEAT = 2.4;
 /** 木を切る・石を割る間に r.anim が 1 秒に進む量（住民と、木を伐る主人公で同じ）。 */
 export const WORK_RATE = 3;
-/** 主人公の作業で振る道具（木を伐る斧・石を割る／瓦礫を掘るつるはし・建てる槌）。道具を振る作業でなければ null。 */
-export function channelHold(kind: string | undefined): 'axe' | 'pick' | 'hammer' | null {
-  return kind === 'chop' ? 'axe' : kind === 'mine' || kind === 'salvage' ? 'pick' : kind === 'build' ? 'hammer' : null;
+/** 主人公の手作業ごとの拍子の速さ（作業の秒数に掛けて、働く姿の拍子 BEAT の単位にする。住民の同じ仕事の r.anim と同じ速さ）。 */
+export const CHANNEL_RATE: Record<string, number> = {
+  chop: WORK_RATE, mine: WORK_RATE, salvage: WORK_RATE, build: WORK_RATE, forge: WORK_RATE, herb: WORK_RATE, altar: WORK_RATE,
+  tend: 2.5, harvest: 2.5, butcher: 2, tendwound: 2,
+};
+/** 鐘の綱を一度引く秒数（大きな鐘は、何度か引いて揺れを付けてから鳴る）。 */
+export const ROPE_PULL = 1.5;
+
+/** 主人公の手作業の姿：手にする物（なければ務めの道具の働く姿）と、働く姿のコマ。attack は手の武器で打つ（祭壇を砕く）。 */
+export interface HeroWork { hold?: Hold; frame: number; attack?: boolean }
+
+/**
+ * 主人公の手作業（g.body.channel）の姿。住民の同じ仕事と同じ物を持ち、同じ拍子で動く（描くためだけ）。
+ * 司祭の弔い・清めは司祭の祈りの姿、薬師の薬草摘みは鎌のまま（住民と同じ）。手作業でなければ null。
+ */
+export function heroWork(c: { kind: string; t: number } | null | undefined, job: string | undefined): HeroWork | null {
+  if (!c) return null;
+  const beat = (rate: number) => workFrame(c.t * rate);
+  switch (c.kind) {
+    case 'chop': return { hold: 'axe', frame: beat(WORK_RATE) };
+    case 'mine': case 'salvage': return { hold: 'pick', frame: beat(WORK_RATE) };
+    case 'build': return { hold: 'hammer', frame: beat(WORK_RATE) };
+    case 'forge': return { hold: 'smith', frame: beat(WORK_RATE) };
+    case 'tend': return { hold: 'hoe', frame: beat(2.5) };
+    case 'harvest': return { hold: 'reap', frame: beat(2.5) };
+    case 'herb': return { hold: job === 'herbalist' ? undefined : 'pluck', frame: beat(WORK_RATE) };
+    case 'butcher': return { hold: 'butcher', frame: beat(2) };
+    case 'tendwound': return { hold: 'tend', frame: beat(2) };
+    case 'bury': case 'cleanse': return job === 'priest' ? { frame: priestFrame(c.t) } : { hold: 'pray', frame: prayFrame(c.t) };
+    case 'keep': case 'swear': case 'unbind': return { hold: 'pray', frame: prayFrame(c.t) };
+    case 'bell': return { hold: 'rope', frame: workFrame((c.t * BEAT) / ROPE_PULL) };
+    // 祭壇は手の武器で打ち続ける：溜め（振り上げる途中・振り上げ切る）→ 打つ → 振り抜く。
+    case 'altar': return { attack: true, frame: [0, 0, 1, 2][beat(WORK_RATE)] };
+  }
+  return null;
+}
+
+/** 道具を握る手作業か（松明を地面に立てる。祭壇は手の武器で打つので、松明は手に持ったまま）。 */
+export function plantsTorch(kind: string | undefined): boolean {
+  return kind != null && kind !== 'altar';
 }
 
 /** 拍子の中で打つ所（0〜1）。ここで「打つ」のコマに入り、音と木屑が出る。 */

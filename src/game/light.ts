@@ -3,7 +3,7 @@ import type { Game } from './game';
 import { isStanding } from './buildings';
 import { lightRadius, plantedTorch } from './body';
 import { altarUp } from './miasma';
-import { onWatch, poseOf } from './watch';
+import { onWatch, poseOf, heroPose, heroTorchLit } from './watch';
 import { lampCount } from './keepsakes';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z } from './constants';
 import { MODEL_DATA } from './footprint-data';
@@ -44,6 +44,8 @@ export interface LightSource {
   person?: boolean;
   /** 主人公の灯り。 */
   hero?: boolean;
+  /** ゆっくり脈打つ光（描画用。穢れた祭壇）。火のように細かく揺れない。 */
+  pulse?: boolean;
   /** 人の住む家の灯り（描画用。蛾が寄る）。 */
   home?: boolean;
   /** 内から灯る窓の光（描画用）。窓のガラスの真ん中（世界の位置と高さ）と、壁の外向き。描画がガラスを淡く光らせ、壁がこちらを向く時だけ見せる。 */
@@ -110,9 +112,13 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   const scenery = rule ? null : L.scenery;
   const out: LightSource[] = [];
   const k = g.body;
+  // 見張り台・石壁の上の主人公は、上で灯る（住民と同じ。§36）。
+  const kp = heroPose(g);
+  // 梯子と上では弓か石を持ち、松明は持たない（絵と同じ。石段を歩いて上がる間は松明を持ったまま）。
+  const torch = heroTorchLit(g);
   // 道具を振る作業の間は、松明を地面に立てる（body.ts の plantedTorch）。灯りはそこから、少し低く出る。
-  const pt = plantedTorch(k);
-  if (!k.dead) out.push({ x: pt ? pt.x : k.x, y: pt ? pt.y : k.y, z: pt ? PLANTED_Z : 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch', person: true, hero: true });
+  const pt = kp ? null : plantedTorch(k);
+  if (!k.dead) out.push({ x: kp?.x ?? pt?.x ?? k.x, y: kp?.y ?? pt?.y ?? k.y, z: kp ? kp.z + 14 : pt ? PLANTED_Z : 14, r: torch || k.offhand !== 'torch' ? lightRadius(k) : lightRadius({ ...k, offhand: 'shield' }), flicker: torch ? 1 : 0.2, warm: torch ? 1 : 0.3, power: torch ? 1.2 : 0.3, fire: torch, person: true, hero: true });
   // 主人公の近く（画面と、その少し外）だけ。これまでの早送りでは景色の真ん中の近く。
   const cx = scenery ? scenery.x : k.x, cy = scenery ? scenery.y : k.y;
   const near = (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;
@@ -184,7 +190,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   // 穢れた祭壇の病んだ光と、浄めた祭壇の青白い光（どちらも死霊は弱らない）。
   for (const s of g.world.sites) {
     if (!near(s.altarX, s.altarY)) continue;
-    if (altarUp(g, s)) out.push({ x: s.altarX, y: s.altarY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35] });
+    if (altarUp(g, s)) out.push({ x: s.altarX, y: s.altarY, z: 10, r: 80, flicker: 0.5, warm: 0, power: 0, color: [0.55, 0.75, 0.35], pulse: true });
     else if (s.purified) out.push({ x: s.altarX, y: s.altarY, z: 10, r: 70, flicker: 0.15, warm: 0, power: 0, color: CLEANSED, night: true });
   }
   // 特別な場所の灯り：消えない礼拝堂の窓、狼煙、沈んだ宿場の篝火、燻る館（設計書 §17）。

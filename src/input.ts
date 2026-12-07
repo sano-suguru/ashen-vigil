@@ -8,6 +8,8 @@ export class Input {
   lmb = false;
   rmb = false;
   lmbPressed = false;
+  /** 左ボタンを離したのではなく、押している状態が消された（ウィンドウを離れた・画面を閉じた）。次に押すまで立つ。引いた弓を放たずにやめるのに使う。 */
+  lmbLost = false;
   wheel = 0;
   /** 何かキーかクリックが来たら呼ぶ（音の解錠など）。 */
   onGesture: (() => void) | null = null;
@@ -29,6 +31,7 @@ export class Input {
     window.addEventListener('keyup', (e) => this.down.delete(e.code));
     window.addEventListener('blur', () => {
       this.down.clear();
+      this.lmbLost = true;
       this.lmb = this.rmb = false;
     });
     canvas.addEventListener('mousemove', (e) => {
@@ -42,6 +45,7 @@ export class Input {
       if (e.button === 0) {
         this.lmb = true;
         this.lmbPressed = true;
+        this.lmbLost = false;
       }
       if (e.button === 2) this.rmb = true;
     });
@@ -75,6 +79,7 @@ export class Input {
   clear(): void {
     this.down.clear();
     this.pressed.clear();
+    this.lmbLost = true;
     this.lmb = this.rmb = this.lmbPressed = false;
   }
 }

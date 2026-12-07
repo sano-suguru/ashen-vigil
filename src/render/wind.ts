@@ -42,6 +42,11 @@ export class Wind {
     this.t += dt;
   }
 
+  /** 風の強さ（天候の強さに、冷たい風を足した物）。灯りの火のあおられ方に使う（flicker.ts）。 */
+  get strength(): number {
+    return this.str + this.gust * 1.2;
+  }
+
   /** 揺れていない（描く側が傾けずに済む）。 */
   get still(): boolean {
     return this.str * (1 + this.gust * 3) < 0.02;

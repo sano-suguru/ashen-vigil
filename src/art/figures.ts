@@ -159,8 +159,9 @@ const woundOf = (w: Wound, pose: string): Partial<Look> => ({
 
 
 /** 住民（立つ・歩き・働く・攻撃・倒れ・梯子を登る）。感染していれば病の色。hold は務めの道具の代わりに手にする物（斧・つるはし・槌・弓・石）。 */
-export function residentFigure(look: ResidentLook, step: number, pose: 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'climb', frame: number, sick = false, hold?: Hold, aim?: -1 | 1, mark: Wound = {}): Sprite {
-  const extra: Partial<Look> = { ...(sick ? { sick: true } : {}), ...(hold && look.age !== 'child' ? { hold } : {}), ...(aim && pose === 'attack' ? { aim } : {}), ...woundOf(mark, pose) };
+export function residentFigure(look: ResidentLook, step: number, pose: 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'climb', frame: number, sick = false, hold?: Hold, aim?: -1 | 1, mark: Wound = {}, armorTier = 0): Sprite {
+  // armorTier は騎士でない主人公が高い所で住民の姿（弓・石・梯子）になる時の、鍛冶場の鎧（§36）。
+  const extra: Partial<Look> = { ...(sick ? { sick: true } : {}), ...(hold && look.age !== 'child' ? { hold } : {}), ...(aim && pose === 'attack' ? { aim } : {}), ...woundOf(mark, pose), ...(armorTier > 0 ? { armor: Math.min(2, armorTier) } : {}) };
   const l = toLook(look, extra), f = wrap(frame, frames(RES_POSES, pose));
   const name = `res:${l.hold ?? ''}${lookKey(l)}:${pose}:${f}`;
   return figure(name, step, (a) => layers(name, resident(l, pose, f), a, { trail: resTrail(l, pose, f), arc: RES_ARC }));
@@ -180,10 +181,10 @@ export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, ste
  * 騎士でない主人公が手を動かす作業の姿（木を伐る時は斧）。住民の働く姿（4 コマ）と同じ組み立てで、鍛冶場の鎧・傷の姿はそのまま。
  * 斧は両手で振るので、左手の丸盾・松明は持たない。
  */
-export function heroWorkFigure(look: ResidentLook, hold: Hold, step: number, frame: number, armorTier = 0, sick = false, mark: Wound = {}): Sprite {
+export function heroWorkFigure(look: ResidentLook, hold: Hold | undefined, step: number, frame: number, armorTier = 0, sick = false, mark: Wound = {}): Sprite {
   const l = toLook(look, { hold, ...(sick ? { sick: true } : {}), ...(armorTier > 0 ? { armor: Math.min(2, armorTier) } : {}), ...woundOf(mark, 'work') });
   const f = wrap(frame, frames(RES_POSES, 'work'));
-  const name = `herowork:${hold}${lookKey(l)}:${f}`;
+  const name = `herowork:${hold ?? ''}${lookKey(l)}:${f}`;
   return figure(name, step, (a) => layers(name, resident(l, 'work', f), a, { trail: resTrail(l, 'work', f), arc: RES_ARC }));
 }
 
