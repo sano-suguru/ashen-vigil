@@ -112,8 +112,7 @@ function finishGather(g: Game, i: number, rock: boolean): void {
   const res = rock ? 'stone' : 'wood';
   g.body.carrying[res] = (g.body.carrying[res] ?? 0) + amt;
   practice(g, r, 'gather', 50);
-  // 木は一振りごとに斧の音が鳴っている（updateChannel）ので、伐り終わりには重ねない（溜めの姿で音が鳴らないように）。
-  if (rock) g.play('build', p.x, p.y, 0.6);
+  // 一振りごとに斧・つるはしの音が鳴っている（updateChannel）ので、伐り終わりには重ねない（溜めの姿で音が鳴らないように）。
   g.addFx({ kind: 'text', x: p.x, y: p.y, z: 20, life: 1.4, text: `${RES_NAMES[res]} +${amt}` });
   first(g, r, rock ? 'mine' : 'chop', rock ? '初めて、自分の手で石を割った。' : '初めて、自分の手で木を伐った。');
 }
@@ -171,6 +170,8 @@ export function buildBlocker(g: Game, b: Building): string | null {
 export function startBuild(g: Game, b: Building): string | null {
   const why = buildBlocker(g, b);
   if (why != null) return why || '手が出せない。';
+  // 建物の方を向いて槌を振る（住民と同じ。updateChannel）。
+  g.body.facing = Math.atan2(b.y - g.body.y, b.x - g.body.x);
   start(g, 'build', b.id);
   return null;
 }
@@ -200,7 +201,7 @@ function finishBuild(g: Game, b: Building | undefined): void {
     if (b.hp >= b.maxHp && b.plug) { b.plug = undefined; Keepsakes.patched(g, b); }
   }
   practice(g, r, 'build', 50);
-  g.play('build', b.x, b.y, 0.5);
+  // 一振りごとに槌の音が鳴っている（updateChannel）ので、終わりには重ねない。
 }
 
 // ---- 鍛える ----

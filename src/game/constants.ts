@@ -75,3 +75,6 @@ export const CHAPEL_BELL_TILT = [0, 0.16, 0.32, -0.16, -0.32] as const;
 
 /** 夜番（と警鐘で起きた大人）が持ち場を離れて聖堂へ退く体力（見張りは 30 まで踏みとどまる。§36）。 */
 export const WATCH_RETREAT = 60;
+
+/** 地面に立てた松明（作業の間。body.ts の plantedTorch）の炎の高さ。灯り（light.ts）と描く松明（art/stack/knight.ts）で同じにする。 */
+export const PLANTED_Z = 11;

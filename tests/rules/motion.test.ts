@@ -429,6 +429,30 @@ describe('剣の弧（騎士・主人公）', () => {
   });
 });
 
+describe('騎士が木を伐る・石を割る姿', () => {
+  test('住民と同じ 4 コマ：溜めで右の肩の後ろへ引き（斧は胴をひねる）、打つ姿は体の前。両手とも柄を握る', async () => {
+    const { rigWork, knWorkTrail } = await import('../../src/art/stack/knight');
+    for (const hold of ['axe', 'pick'] as const) {
+      const up = rigWork(hold, 1), hit = rigWork(hold, 2);
+      expect(hit.handR[1]).toBeGreaterThan(3); // 打つ時は体の前
+      expect(up.handR[1]).toBeLessThan(hit.handR[1] - 3); // 溜めは後ろへ引く
+      if (hold === 'axe') { expect(up.twist!).toBeGreaterThan(0.5); expect(hit.handR[2]).toBeLessThan(20); } // 腰の高さを横へ
+      else expect(up.handR[2]).toBeGreaterThan(24); // 頭の上から
+      for (let f = 0; f < 4; f++) {
+        const r = rigWork(hold, f), d = [r.handL[0] - r.handR[0], r.handL[1] - r.handR[1], r.handL[2] - r.handR[2]];
+        const len = Math.hypot(d[0], d[1], d[2]), t = r.tool!, along = -(d[0] * t[0] + d[1] * t[1] + d[2] * t[2]) / Math.hypot(t[0], t[1], t[2]);
+        expect(along).toBeCloseTo(len, 3); // 左手は柄の上（右手から柄の尻の側）
+      }
+      expect(knWorkTrail(hold, 2)).not.toBeNull();
+      expect(knWorkTrail(hold, 1)).toBeNull();
+    }
+    // 槌は片手で振り上げて打ち下ろす。
+    const up = rigWork('hammer', 1), hit = rigWork('hammer', 2);
+    expect(up.handR[2]).toBeGreaterThan(hit.handR[2] + 6);
+    expect(hit.handR[1]).toBeGreaterThan(3);
+  });
+});
+
 describe('槍の突き（§38）', () => {
   const near = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const tip = (h: number[], d: number[], len: number) => { const l = Math.hypot(d[0], d[1], d[2]); return h.map((v, i) => v + (d[i] / l) * len); };

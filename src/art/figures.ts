@@ -5,7 +5,7 @@
 // 焼くのは重いので、1 コマに新しく焼く数に上限を置く（beginFrame）。上限を越えたら、同じ姿の近い角度の焼いた絵で代わりに描く。
 import { bake, bakeTrail, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
 import { skeleton, skTrail, bannerSkel, bones, SK_POSES } from './stack/skeleton';
-import { knight, knTrail, knFlame, knightCorpse, deadKnight, KN_POSES, type KnPose, type Off, type KnGear } from './stack/knight';
+import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
 import { resident, corpse, resTrail, RES_POSES, type Hold } from './stack/resident';
 import { hero, heroTrail, heroFlame, HERO_POSES, type HeroWeapon } from './stack/hero';
 import type { Look } from './stack/resmats';
@@ -106,6 +106,9 @@ function layers(name: string, m: Model, a: number, opt: { tint?: [number, number
   return out;
 }
 
+// 住民の振りの軌跡は、騎士より淡く（手にしているのは武器でなく務めの道具。騎士が斧・つるはしを振る時も同じ）。
+const RES_ARC = 'rgba(232,224,204,0.5)';
+
 const gearKey = (g: KnGear) => `${Math.max(0, Math.min(2, g.sword))}${Math.max(0, Math.min(2, g.armor))}`;
 
 // ---------------------------------------------------------------------------------------------
@@ -120,6 +123,18 @@ export function knightFigure(off: Off, step: number, pose: KnPose, frame: number
   return figure(`${name}:${phase}`, step, (a) => layers(name, knight(off, pose, f, 1, gear, sag), a, {
     tint: pose === 'hurt' ? HURT : undefined, trail: knTrail(pose, f), arc: KNIGHT_ARC, flame: knFlame(off, pose, f), phase,
   }));
+}
+
+/** 木を伐る・石を割る騎士（住民と同じ働く姿の 4 コマ。両手で道具を握るので、盾・松明は持たない）。 */
+export function knightWorkFigure(hold: KnWork, step: number, frame: number, gear: KnGear): Sprite {
+  const f = wrap(frame, 4), name = `knw:${hold}:${f}:${gearKey(gear)}`;
+  return figure(name, step, (a) => layers(name, knightWork(hold, f, gear), a, { trail: knWorkTrail(hold, f), arc: RES_ARC }));
+}
+
+/** 地面に立てた松明（作業の間）。炎は時でゆらぐ。 */
+export function plantedTorchFigure(step: number, flick: number): Sprite {
+  const phase = wrap(flick, 4);
+  return figure(`torch:${phase}`, step, (a) => layers('torch', plantedTorch(), a, { flame: PLANTED_FLAME, phase }));
 }
 
 /** 騎士の亡骸（行方知れずの騎士）。錆びて色の抜けた鎧で仰向けに横たわる。 */
@@ -142,8 +157,6 @@ const woundOf = (w: Wound, pose: string): Partial<Look> => ({
   ...(w.bandage && pose !== 'down' ? { bandage: true } : {}),
 });
 
-// 住民の振りの軌跡は、騎士より淡く（手にしているのは武器でなく務めの道具）。
-const RES_ARC = 'rgba(232,224,204,0.5)';
 
 /** 住民（立つ・歩き・働く・攻撃・倒れ・梯子を登る）。感染していれば病の色。hold は務めの道具の代わりに手にする物（斧・つるはし・槌・弓・石）。 */
 export function residentFigure(look: ResidentLook, step: number, pose: 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'climb', frame: number, sick = false, hold?: Hold, aim?: -1 | 1, mark: Wound = {}): Sprite {
