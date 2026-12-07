@@ -10,7 +10,7 @@ import { Ground } from './ground';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
-import { ropeLineVariant } from '../art/ropeline';
+import { ropeLineVariant, ropeLineChunks } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
@@ -1590,11 +1590,15 @@ export class Renderer {
         // 足場も地面に影を落とす（柱と板の細い影）。
         if (scaffold > 0) { const sc = this.scaffoldLook(b); this.castShadow('scaffold', sc.variant, sc.x, sc.y, this.cam.angle + b.rot, 0, 1, 1, scaffold); }
       } });
-      // 新しい柵の線にかかる畑の杭と縄（§6）：辺ごとに、その辺の真ん中の前後で描く（手前の縄は畑の中の人の足を隠す）。
+      // 新しい柵の線にかかる畑の杭と縄（§6）：辺を短い切れに分け、切れごとにその真ん中の前後で描く（手前の縄は畑の中の人の足を隠す）。
       if (b.type === 'farm' && b.evict)
         for (const r of this.ropeSides(b)) {
-          const a = cam.angle + r.rot;
-          list.push({ key: keyOf(r.x, r.y), draw: () => this.drawModel('ropeline', r.variant, r.x, r.y, a, 0, 1), shadow: () => this.castShadow('ropeline', r.variant, r.x, r.y, a, 0, 1, 1) });
+          const a = cam.angle + r.rot, ux = Math.cos(r.rot), uy = Math.sin(r.rot);
+          const { width, count } = ropeLineChunks(r.len);
+          for (let k = 0; k < count; k++) {
+            const v = ropeLineVariant(r.len, r.seed, k), off = ((k + 0.5) * width) / count - width / 2;
+            list.push({ key: keyOf(r.x + ux * off, r.y + uy * off), draw: () => this.drawModel('ropeline', v, r.x, r.y, a, 0, 1), shadow: () => this.castShadow('ropeline', v, r.x, r.y, a, 0, 1, 1) });
+          }
         }
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
@@ -2301,15 +2305,15 @@ export class Renderer {
   }
 
   /**
-   * 新しい柵の線にかかる畑の周りに打った杭と縄（設計書 §6）。一辺ずつの模型（art/ropeline.ts）で、辺ごとに前後の順を決める。
+   * 新しい柵の線にかかる畑の周りに打った杭と縄（設計書 §6）。一辺ずつの模型（art/ropeline.ts）を、短い切れに分けて描く。
    * 縁の編み垣と重ならないよう、畑の外へ少し離して張る。
    */
-  private ropeSides(b: Building): { x: number; y: number; rot: number; variant: number }[] {
+  private ropeSides(b: Building): { x: number; y: number; rot: number; len: number; seed: number }[] {
     const hw = b.w / 2 + ROPE_OUT, hd = b.d / 2 + ROPE_OUT;
     const c = Math.cos(b.rot), sn = Math.sin(b.rot);
     // 辺 i は角 i から角 i+1 へ（模型の x の向き）。真ん中の位置と向き。
     const sides = [[0, -hd, 0, 2 * hw], [hw, 0, Math.PI / 2, 2 * hd], [0, hd, Math.PI, 2 * hw], [-hw, 0, -Math.PI / 2, 2 * hd]];
-    return sides.map(([lx, ly, r, len], i) => ({ x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly, rot: b.rot + r, variant: ropeLineVariant(len, (b.id * 4 + i) & 15) }));
+    return sides.map(([lx, ly, r, len], i) => ({ x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly, rot: b.rot + r, len, seed: (b.id * 4 + i) & 15 }));
   }
 
   /** 落とした物：口の開いた麻袋と、こぼれた鉄。 */
