@@ -10,7 +10,7 @@ const N_FREE = N_FREE_, N_WALL = N_WALL_, N_GATE = N_GATE_;
 import { cellCenter, wallBetween as wallBetween_ } from '../world/nav';
 /** 毎コマ一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
-const perchOf = perchOf_, heroTorchLit = heroTorchLit_;
+const perchOf = perchOf_, heroTorchLit = heroTorchLit_, poseOf = poseOf_, heroPose = heroPose_;
 import { passableNow as passableNow_ } from './gate';
 import { isStanding, isWall, isGate as isGate_, BUILD_DEFS, bodyDist } from './buildings';
 // 屍者が歩くたびに壁を確かめる blockingWall で使うので、手元に写す（CLAUDE.md：重い繰り返しで読み込んだ値を直接使わない）。
@@ -30,7 +30,7 @@ function away(k: Body): boolean {
   return k.dead || k.inside != null;
 }
 import { hurtResident, evacuate } from './residents';
-import { perchOf as perchOf_, heroTorchLit as heroTorchLit_ } from './watch';
+import { perchOf as perchOf_, heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_ } from './watch';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
 import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
@@ -1082,30 +1082,36 @@ export function spawnFlock(g: Game, c: Corpse, n: number): Undead[] {
 }
 
 /** 鴉の獲物：亡骸のまわり（半径 70）にいる生きた者のうち、鴉に一番近い者。 */
-function crowPrey(g: Game, u: Undead, c: Corpse): { x: number; y: number; hit: () => void } | null {
-  let best: { x: number; y: number; hit: () => void } | null = null, bd = 1e9;
+/**
+ * 鴉がつつく獲物。z は獲物の立つ高さ（見張り台・石壁の上や梯子の途中なら、その高さ。地面なら 0）。
+ * 体の場所（x, y）は上の立つ所なので、高さも合わせないと、塔の中ほどをつつくように見える（§36）。
+ */
+function crowPrey(g: Game, u: Undead, c: Corpse): { x: number; y: number; z: number; hit: () => void } | null {
+  let best: { x: number; y: number; z: number; hit: () => void } | null = null, bd = 1e9;
   const k = g.body;
-  const take = (x: number, y: number, hit: () => void) => {
+  // 亡骸からの遠さは体の場所で測り、降りる先は描く所（梯子・石段の途中なら、その途中の点と高さ）にする。
+  const take = (x: number, y: number, hit: () => void, at: { x: number; y: number; z: number } | null = null) => {
     if (Math.abs(x - c.x) > CROW.r || dist(x, y, c.x, c.y) > CROW.r) return;
-    const d = dist(u.x, u.y, x, y);
-    if (d < bd) { bd = d; best = { x, y, hit }; }
+    const px = at ? at.x : x, py = at ? at.y : y;
+    const d = dist(u.x, u.y, px, py);
+    if (d < bd) { bd = d; best = { x: px, y: py, z: at ? at.z : 0, hit }; }
   };
-  if (!away(k)) take(k.x, k.y, () => hurtBody(g, CROW.hit, u.x, u.y, 1, 'crow'));
+  if (!away(k)) take(k.x, k.y, () => hurtBody(g, CROW.hit, u.x, u.y, 1, 'crow'), heroPose(g));
   for (const n of g.npcs) if (!n.dead && !n.gone) take(n.x, n.y, () => hurtNpc(g, n, CROW.hit, 'crow'));
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight') continue;
-    take(r.x, r.y, () => hurtResident(g, r, CROW.hit, 'crow')); // 噛まないので感染しない
+    take(r.x, r.y, () => hurtResident(g, r, CROW.hit, 'crow'), poseOf(g, r)); // 噛まないので感染しない
   }
   return best;
 }
 
-/** 鴉を一歩、(tx, ty) の高さ h へ向けて飛ばす。 */
-function flyTo(u: Undead, tx: number, ty: number, h: number, sp: number, dt: number): number {
+/** 鴉を一歩、(tx, ty) の高さ h へ向けて飛ばす。vs は上り下りの速さ。 */
+function flyTo(u: Undead, tx: number, ty: number, h: number, sp: number, dt: number, vs = 40): number {
   const dx = tx - u.x, dy = ty - u.y, l = Math.hypot(dx, dy);
   const m = Math.min(l, sp * dt);
   if (l > 0.01) { u.x += (dx / l) * m; u.y += (dy / l) * m; faceTo(u, dx, dy); }
   const f = u.fly ?? 0;
-  u.fly = f + Math.sign(h - f) * Math.min(Math.abs(h - f), 40 * dt);
+  u.fly = f + Math.sign(h - f) * Math.min(Math.abs(h - f), vs * dt);
   u.moving = l > 1;
   return l;
 }
@@ -1134,8 +1140,12 @@ function crowBehaviour(g: Game, u: Undead, dt: number): void {
     u.diveT += dt;
     const p = crowPrey(g, u, c);
     if (!p || u.diveT > CROW.warn + 1.2) { u.diveT = undefined; u.cooldown = g.rng.range(CROW.cd[0], CROW.cd[1]); return; }
-    if (u.diveT < CROW.warn) { u.fly = Math.min(30, (u.fly ?? 0) + 50 * dt); faceTo(u, p.x - u.x, p.y - u.y); return; }
-    const l = flyTo(u, p.x, p.y, 8, CROW.dive, dt);
+    const h = 8 + p.z, f = u.fly ?? 0;
+    // 予兆に舞い上がる高さは、獲物の高さより上（高い所の獲物へも、上から降りてつつく）。
+    if (u.diveT < CROW.warn) { const top = Math.max(30, h + 22); if (f < top) u.fly = Math.min(top, f + 50 * dt); faceTo(u, p.x - u.x, p.y - u.y); return; }
+    // 高い所の獲物へは、つつける遠さ（6）に着くまでにその高さへ着くよう上り下りする（遅れて獲物の下をつつかない）。地面の獲物へは今まで通り。
+    const vs = p.z > 0 ? Math.max(40, Math.abs(h - f) * CROW.dive / Math.max(dist(u.x, u.y, p.x, p.y) - 6, 1)) : 40;
+    const l = flyTo(u, p.x, p.y, h, CROW.dive, dt, vs);
     if (l < 6) {
       p.hit();
       u.diveT = undefined;
@@ -1554,7 +1564,8 @@ function horseBehaviour(g: Game, u: Undead, dt: number): boolean {
       // 突っ込む：柵・石壁・建物なら大きな傷を与え、自分も倒れて起き上がれない。物や水なら止まるだけ。
       const b = g.building(g.world.navOwner[k]);
       if (b && isStanding(b)) {
-        damageBuilding(g, b, CHARGE.wallDmg);
+        // 家・聖堂を破ったら、中の者を外へ出す（ほかの破る道と同じ）。
+        if (damageBuilding(g, b, CHARGE.wallDmg) && b.occupants.length) evacuate(g, b);
         u.staggerT = CHARGE.down;
         g.play('wall_hit', u.x, u.y, 1.2);
         g.addFx({ kind: 'dust', x: nx, y: ny, z: 8, life: 0.8 });
