@@ -86,7 +86,7 @@ function drawBaked(name, v, angle, x, y, k, ruin = 0, cut = 1) {
   const sc = PROP_SCALE[name] ?? (name === 'scrap' || name === 'arms' || name === 'rubble' ? 1.4 : BUILDING_SCALE);
   const b = getBaked(name, v, angle, ruin, cut, sc);
   const kk = (k * 3) / sc;
-  ctx.drawImage(b.canvas, x - b.ax * kk, y - b.ay * kk, b.canvas.width * kk, b.canvas.height * kk);
+  ctx.drawImage(b.canvas, b.sx, b.sy, b.sw, b.sh, x - b.ax * kk, y - b.ay * kk, b.sw * kk, b.sh * kk);
 }
 
 if (view === 'stack') {

@@ -1,5 +1,5 @@
-// スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の画像に焼き込む。
-// 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。
+// スプライトスタッキング。ボクセルモデルを層ごとに回して重ね、1 枚の絵に焼き込む。
+// 角度（16 方向）・傷み・建設の進み具合ごとにキャッシュする。焼いた絵は、大きな画像（まとめ絵）に敷き詰めて持つ。
 import { VoxelModel, hash3, shade, matOf, MAT } from './voxel';
 import { buildModel, snowCover, type ModelName } from '../art/models';
 
@@ -11,13 +11,21 @@ export const SQ = 0.5;
 export const ANGLE_STEPS = 16;
 
 export interface Baked {
+  /**
+   * 絵の入っている画像。ふつうは、たくさんの絵を敷き詰めた大きな 1 枚（まとめ絵）で、この絵はその中の (sx, sy) から sw × sh の所。
+   * 描く時は、この四角だけを切り出して描く（drawImage の 9 引数の形）。
+   */
   canvas: HTMLCanvasElement;
   /**
-   * 面の向きの絵（canvas と同じ大きさ）。画素ごとに面の向きを色にして入れる（R：画面の右、G：手前、B：上。-1..1 を 0..255 に）。
+   * 面の向きの絵（canvas と同じ並びで、同じ所に入れる）。画素ごとに面の向きを色にして入れる（R：画面の右、G：手前、B：上。-1..1 を 0..255 に）。
    * 仕上げで、灯りに向いた面だけを照らすのに使う（post.ts）。
    */
   normal: HTMLCanvasElement;
-  /** 地面の中心が来る画素位置。 */
+  sx: number;
+  sy: number;
+  sw: number;
+  sh: number;
+  /** 地面の中心が来る画素位置（絵の左上から）。 */
   ax: number;
   ay: number;
   /** モデルの高さ（単位）。 */
@@ -25,13 +33,104 @@ export interface Baked {
 }
 
 const models = new Map<string, VoxelModel>();
-const baked = new Map<string, Baked>();
-// 見えている物に加えて、隣の向き（カメラを回した時に通る 4 つ）も先に焼いて持つので、多めに。
-// ただし大きな建物の絵は 1 枚で数百 KB になるので、増やしすぎない（見えている物 300 種 × 5 向きほど）。
-const MAX_BAKED = 1600;
-/** 崩れ落ちる途中の絵は一秒ほどしか使わないので、別の小さな置き場に持つ（長く使う絵を押し出さないように）。 */
+/** 焼いた絵（鍵 → 絵と、入っているまとめ絵）。 */
+const baked = new Map<string, { b: Baked; page: Page }>();
+/** 崩れ落ちる途中の絵は一秒ほどしか使わないので、まとめ絵に入れず、別の小さな置き場に一枚ずつ持つ（長く使う絵を押し出さないように）。影も同じ。 */
 const fallBaked = new Map<string, Baked>(), fallShadows = new Map<string, Shadow>();
 const MAX_FALL = 48;
+
+// まとめ絵：焼いた絵を大きな画像に敷き詰める。一枚ずつ別の画像だと、GPU は絵を替えるたびに描くのを区切るので、
+// 同じ画像から切り出して描く物を増やし、続けて描けるようにする。
+// 絵は一枚ずつ捨てられない（空いた所を詰め直さない）ので、いっぱいになったら、いちばん長く使っていないまとめ絵を丸ごと空ける。
+// このコマに描いた絵の入ったまとめ絵は、コマの途中では空けない（人物の透かしで、コマの終わりにもう一度描くので）。
+const PAGE = 1024;
+// 見えている物（ふつう 1 枚に収まる）と、カメラを回した時に通る隣の向きを先に焼く分。
+const MAX_PAGES = 6;
+/** 絵と絵の間の空き（隣の絵の縁を拾わないように。焼いた絵自体にも透明な縁がある）。 */
+const GAP = 1;
+interface Page {
+  canvas: HTMLCanvasElement;
+  normal: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  nctx: CanvasRenderingContext2D;
+  /** 棚詰め：いまの段の左上と、段の高さ。 */
+  x: number;
+  y: number;
+  rowH: number;
+  keys: string[];
+  /** 最後に使った（焼いた・描くのに取り出した）順番。空ける物を選ぶのに使う。 */
+  used: number;
+  /** 最後に描くのに取り出したコマ。このコマに描いた絵は、まだ空けない（人物の透かしで、コマの終わりにもう一度描くので）。 */
+  drawn: number;
+}
+const pages: Page[] = [];
+/** まとめ絵を空けた回数（確かめの道具用）。 */
+let cleared = 0, peak = 0;
+/** いまのコマの番号（renderer が毎コマ beginBakeFrame で進める）。 */
+let frameNo = 0, useNo = 0;
+/** 先に焼いている間か（描くための取り出しではない）。 */
+let ahead = false;
+export function beginBakeFrame(): void {
+  frameNo++;
+  // コマの途中で上限を越えて作った分は、まだ何も描いていないコマの始めに、最も長く使っていないものから捨てる。
+  // （どのまとめ絵にも見えている物が少しずつ混ざると、コマの途中では空けられる物がなくなる。）
+  while (pages.length > MAX_PAGES) {
+    let old = pages[0];
+    for (const p of pages) if (p.used < old.used) old = p;
+    emptyPage(old);
+    pages.splice(pages.indexOf(old), 1);
+  }
+}
+
+/** まとめ絵の中の絵を、すべて捨てる。 */
+function emptyPage(p: Page): void {
+  cleared++;
+  for (const k of p.keys) baked.delete(k);
+  p.keys.length = 0;
+  p.ctx.clearRect(0, 0, PAGE, PAGE);
+  p.nctx.clearRect(0, 0, PAGE, PAGE);
+  p.x = p.y = p.rowH = 0;
+}
+
+function newPage(): Page {
+  const canvas = document.createElement('canvas'), normal = document.createElement('canvas');
+  canvas.width = canvas.height = normal.width = normal.height = PAGE;
+  return { canvas, normal, ctx: canvas.getContext('2d')!, nctx: normal.getContext('2d')!, x: 0, y: 0, rowH: 0, keys: [], used: ++useNo, drawn: -1 };
+}
+
+/** W × H の空きを、まとめ絵の中に取る。収まらない大きさなら null。 */
+function allocate(W: number, H: number): { page: Page; x: number; y: number } | null {
+  if (W > PAGE || H > PAGE) return null;
+  const fit = (p: Page): { page: Page; x: number; y: number } | null => {
+    let { x, y, rowH } = p;
+    if (x + W > PAGE) {
+      x = 0;
+      y += rowH + GAP;
+      rowH = 0;
+    }
+    if (y + H > PAGE) return null;
+    p.x = x + W + GAP;
+    p.y = y;
+    p.rowH = Math.max(rowH, H);
+    return { page: p, x, y };
+  };
+  for (const p of pages) {
+    const at = fit(p);
+    if (at) return at;
+  }
+  // 空きがない：まだ増やせれば新しく作り、増やせなければ、このコマに使っていない中で最も長く使っていないものを空ける。
+  let victim: Page | null = null;
+  if (pages.length >= MAX_PAGES) for (const p of pages) if (p.drawn < frameNo && (!victim || p.used < victim.used)) victim = p;
+  if (victim) emptyPage(victim);
+  else {
+    // 全部このコマに描いている時は、描けないよりはよいので、上限を越えて作る（次のコマの始めに減らす）。
+    victim = newPage();
+    pages.push(victim);
+    peak = Math.max(peak, pages.length);
+  }
+  return fit(victim);
+}
+
 /** 先に焼く物の待ち行列（鍵 → 焼き方）。 */
 const pending = new Map<string, () => void>();
 const MAX_PENDING = 600;
@@ -69,18 +168,65 @@ export function getBaked(name: ModelName, variant: number, angle: number, ruin =
   const rq = ruinCode(ruin);
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
   const key = bakedKey(name, variant, ai, ruin, cut, scale);
-  const store = rq > 4 ? fallBaked : baked, max = rq > 4 ? MAX_FALL : MAX_BAKED;
-  let b = store.get(key);
-  if (b) {
-    store.delete(key);
-    store.set(key, b);
-    return b;
+  const e = baked.get(key);
+  if (e) {
+    touch(e.page);
+    return e.b;
   }
-  b = bake(model(name, variant, snow), (ai / ANGLE_STEPS) * Math.PI * 2, ruinOfCode(rq), cq / 8, scale);
+  const f = fallBaked.get(key);
+  if (f) return f;
+  const px = bake(model(name, variant, snow), (ai / ANGLE_STEPS) * Math.PI * 2, ruinOfCode(rq), cq / 8, scale);
   bakeCount++;
-  store.set(key, b);
-  if (store.size > max) store.delete(store.keys().next().value!);
+  const at = rq <= 4 ? allocate(px.W, px.H) : null;
+  if (!at) {
+    // まとめ絵に入れない絵（崩れ落ちる途中の絵と、まとめ絵より大きな絵）は、一枚ずつの画像で小さな置き場に持つ。
+    const one = standalone(px);
+    fallBaked.set(key, one);
+    if (fallBaked.size > MAX_FALL) fallBaked.delete(fallBaked.keys().next().value!);
+    return one;
+  }
+  const { page, x, y } = at;
+  page.ctx.putImageData(px.color, x, y);
+  page.nctx.putImageData(px.normal, x, y);
+  page.keys.push(key);
+  touch(page);
+  const b: Baked = { canvas: page.canvas, normal: page.normal, sx: x, sy: y, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h };
+  baked.set(key, { b, page });
   return b;
+}
+
+/** 先に焼く（描くためではない）として fn を走らせる。 */
+function aheadOf(fn: () => void): void {
+  ahead = true;
+  try {
+    fn();
+  } finally {
+    ahead = false;
+  }
+}
+
+function touch(p: Page): void {
+  p.used = ++useNo;
+  if (!ahead) p.drawn = frameNo;
+}
+
+/** 焼いた画素を、一枚ずつの画像にする（まとめ絵に入れない絵）。 */
+function standalone(px: BakedPixels): Baked {
+  const mk = (img: ImageData): HTMLCanvasElement => {
+    const c = document.createElement('canvas');
+    c.width = px.W;
+    c.height = px.H;
+    c.getContext('2d')!.putImageData(img, 0, 0);
+    return c;
+  };
+  return { canvas: mk(px.color), normal: mk(px.normal), sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h };
+}
+
+/** まとめ絵の数と、使っている面積の割合（確かめの道具用）。 */
+export function atlasStats(): { pages: number; peak: number; items: number; fill: number; cleared: number } {
+  let area = 0;
+  for (const p of pages) area += p.y * PAGE + p.x * p.rowH;
+  return { pages: pages.length, peak, items: baked.size, fill: pages.length ? area / (pages.length * PAGE * PAGE) : 0, cleared };
 }
 
 /**
@@ -143,7 +289,7 @@ export function fallIdle(budgetMs: number): void {
     let best = 0;
     for (let i = 1; i < fallPending.length; i++) if (fallPending[i].code < fallPending[best].code) best = i;
     const [p] = fallPending.splice(best, 1);
-    if (t0 <= p.until) p.fn();
+    if (t0 <= p.until) aheadOf(p.fn);
   }
 }
 
@@ -158,12 +304,23 @@ export function bakeIdle(budgetMs: number): void {
   for (const [key, fn] of pending) {
     if (performance.now() - t0 >= budgetMs) break;
     pending.delete(key);
-    fn();
+    aheadOf(fn);
   }
 }
 
+/** 焼いた画素（色と面の向き）。まとめ絵か一枚の画像に書き込む前の形。 */
+interface BakedPixels {
+  color: ImageData;
+  normal: ImageData;
+  W: number;
+  H: number;
+  ax: number;
+  ay: number;
+  h: number;
+}
+
 /** res：1 ボクセルを何画素で焼くか（ボクセルの大きさ＝ワールドの単位数）。 */
-function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: number): Baked {
+function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: number): BakedPixels {
   const c = Math.cos(angle), s = Math.sin(angle);
   const hw = m.w / 2, hd = m.d / 2;
   let minx = 1e9, maxx = -1e9, miny = 1e9, maxy = -1e9;
@@ -177,11 +334,6 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
   const lift = (z: number) => Math.round(z * res); // 層 z の底を持ち上げる画素
   const H = Math.ceil(maxy - miny + lift(topZ)) + 4;
   const ax = -minx + 2, ay = -miny + lift(topZ) + 2;
-  const out = document.createElement('canvas');
-  out.width = W;
-  out.height = H;
-  const ctx = out.getContext('2d')!;
-
   const keepH = keptHeight(m, ruin);
   // 崩れ落ちる途中は模型が下へずれているので、焦げの模様も元の層で決める（建物と一緒に沈む）。
   const drop = fallDrop(m, ruin, keepH);
@@ -400,17 +552,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     o32[o] = mulRgba(base, PF);
     if (PUP && !top) n32[o] = dUp[o];
   }
-  const img = ctx.createImageData(W, H);
-  img.data.set(od);
-  ctx.putImageData(img, 0, 0);
-  const nrm = document.createElement('canvas');
-  nrm.width = W;
-  nrm.height = H;
-  const nctx = nrm.getContext('2d')!;
-  const nimg = nctx.createImageData(W, H);
-  nimg.data.set(nd);
-  nctx.putImageData(nimg, 0, 0);
-  return { canvas: out, normal: nrm, ax, ay, h: topZ };
+  return { color: new ImageData(od, W, H), normal: new ImageData(nd, W, H), W, H, ax, ay, h: topZ };
 }
 
 /**
@@ -429,7 +571,7 @@ export interface Shadow {
 
 const shadows = new Map<string, Shadow>();
 // 物の絵と同じだけ持つ（隣の向きも先に作るので、少ないと見えている物の影を追い出して作り直し続ける）。
-const MAX_SHADOWS = MAX_BAKED;
+const MAX_SHADOWS = 1600;
 /** 先に作る影が、待ち行列に入れてよい数（物の絵を先に焼く分を残す。影は物より先に描くので、先に積まれる）。 */
 const MAX_PENDING_SHADOWS = MAX_PENDING / 2;
 /** 縁のうち、根元からこの画素数より遠い所を「遠い縁」とする。 */
