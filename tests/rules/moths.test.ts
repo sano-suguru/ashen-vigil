@@ -1,4 +1,4 @@
-// 灯りに寄る蛾（設計書 §10「灯りに寄る蛾」）：夕暮れから夜、据え置きの火と窓の灯りに寄る。数は季節・天気・土地・亡者の近さで決まる。描画の側の決まりだが、数の決め方だけを確かめる。
+// 灯りに寄る蛾（設計書 §10「灯りに寄る蛾」）：夕暮れから夜、据え置きの火と人の住む家の灯りに寄る。数は季節・天気・土地・亡者の近さで決まる。描画の側の決まりだが、数の決め方だけを確かめる。
 import { describe, expect, test } from 'vitest';
 import { mothSky, mothCount } from '../../src/render/moths';
 import type { LightSource } from '../../src/game/light';
@@ -28,5 +28,20 @@ describe('灯りに寄る蛾', () => {
     }
     expect(field).toBeGreaterThan(0);
     expect(swamp).toBeGreaterThan(field);
+  });
+
+  test('人の住む家の灯りにも寄るが火より少なく、祈りの灯りや色ガラスには寄らない', () => {
+    const sky = mothSky(night);
+    let fires = 0, homes = 0;
+    for (let i = 0; i < 40; i++) {
+      const l = fire(100 + i * 53, 200 + i * 31);
+      fires += mothCount(l, sky, 1);
+      const home: LightSource = { ...l, fire: false, home: true, flicker: 0.3, warm: 0.9, power: 0.35 };
+      homes += mothCount(home, sky, 1);
+      expect(mothCount({ ...l, fire: false, color: [1, 0.8, 0.42], night: true }, sky, 1)).toBe(0);
+      expect(mothCount({ ...l, fire: false, pane: { x: l.x, y: l.y, z: 8, nx: 0, ny: 1 } }, sky, 1)).toBe(0);
+    }
+    expect(homes).toBeGreaterThan(0);
+    expect(fires).toBeGreaterThan(homes);
   });
 });

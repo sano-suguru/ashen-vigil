@@ -1,7 +1,7 @@
-// 灯りに寄る蛾（設計書 §10「灯りに寄る蛾」）。夕暮れから夜、据え置きの火（篝火・松明台・炉）と窓の灯りのまわりをひらひら舞う。
+// 灯りに寄る蛾（設計書 §10「灯りに寄る蛾」）。夕暮れから夜、据え置きの火（篝火・松明台・炉）と人の住む家の灯りのまわりをひらひら舞う。
 // 蛾は場面の絵に描くので、火に照らされた所だけ淡く浮かび、灯りから離れると闇に溶ける。
 // 数は灯りごとに、季節（夏に多く冬はいない）・天気（雨・嵐・雪の夜は出ない）・土地（沼と森に多く、灰の荒野にはいない）で決まる（§15）。
-// 亡者が近いと消える（虫の声が途切れる決まり §35 と同じ合図）。動きは灯りと番号と時刻だけで決め、覚えておく状態は持たない。
+// 灯りのそばに亡者が来ると消える（虫の声が途切れる決まり §35 と同じ合図）。動きは灯りと番号と時刻だけで決め、覚えておく状態は持たない。
 import type { LightSource } from '../game/light';
 import type { Weather } from '../game/types';
 
@@ -17,7 +17,7 @@ export interface MothSky {
   weather: Weather;
   /** 闇の濃さ 0..1（夕暮れから増え始める）。 */
   dk: number;
-  /** 主人公のまわりの脅威 0..1（亡者が近いと消える）。 */
+  /** 灯りのまわりの脅威 0..1（亡者が近いと消える）。 */
   threat: number;
 }
 
@@ -29,17 +29,22 @@ function hashAt(x: number, y: number, i: number): number {
   return (h >>> 0) / 4294967296;
 }
 
-/** 夜の空の、蛾の多さの倍率（灯りによらない分）。0 なら一匹も出ない。 */
+/** 一つの灯りに寄る蛾の多さの倍率（季節・天気・闇の濃さと、その灯りのまわりの亡者から）。0 なら一匹も出ない。 */
 export function mothSky(s: MothSky): number {
   const night = Math.min(1, Math.max(0, (s.dk - 0.2) / 0.3));
   const calm = 1 - Math.min(1, Math.max(0, (s.threat - 0.3) / 0.3));
   return SEASON[s.season] * WEATHER[s.weather] * night * calm;
 }
 
-/** この灯りに寄る蛾の数。biome は灯りのある土地の倍率（沼・森は多く、灰の荒野は 0）。窓の灯りは火より少ない。 */
+/** 蛾が寄る灯りか。据え置きの火と、人の住む家の灯り（人の持つ松明・祈りの灯り・色ガラス・穢れの光には寄らない）。 */
+export function mothLight(l: LightSource): boolean {
+  return !l.person && (!!l.fire || !!l.home);
+}
+
+/** この灯りに寄る蛾の数。biome は灯りのある土地の倍率（沼・森は多く、灰の荒野は 0）。家の灯りは火より少ない。 */
 export function mothCount(l: LightSource, sky: number, biome: number): number {
-  if (sky <= 0 || l.person || (!l.fire && !l.pane)) return 0;
-  const k = sky * biome * (l.pane ? 0.5 : 1) * (0.4 + 1.2 * hashAt(l.x, l.y, 99));
+  if (sky <= 0 || !mothLight(l)) return 0;
+  const k = sky * biome * (l.home ? 0.5 : 1) * (0.4 + 1.2 * hashAt(l.x, l.y, 99));
   return Math.min(MAX, Math.floor(k + 0.5));
 }
 
@@ -48,12 +53,12 @@ export function mothCount(l: LightSource, sky: number, biome: number): number {
  * 火のまわりをいびつに回り、ときどき火へ飛び込みかけては離れる。
  */
 export function mothAt(l: LightSource, i: number, t: number): { x: number; y: number; z: number; wing: number } {
-  const p = l.pane;
-  const cx = p ? p.x + p.nx * 4 : l.x, cy = p ? p.y + p.ny * 4 : l.y, cz = p ? p.z : l.z + 6;
+  const h = !!l.home;
+  const cx = l.x, cy = l.y, cz = l.z + (h ? 0 : 6);
   const a0 = hashAt(cx, cy, i) * 6.283, sp = 1.4 + hashAt(cx, cy, i + 20) * 1.8, dir = hashAt(cx, cy, i + 40) < 0.5 ? -1 : 1;
   const a = a0 + dir * sp * t + 0.9 * Math.sin(t * 2.3 + a0 * 3);
   // 輪の大きさは、ゆっくり縮んでは広がる（火へ寄っては離れる）。
-  const r = (p ? 5 : 8) * (0.6 + 0.4 * Math.sin(t * 0.7 + a0 * 5)) + 2.5 * Math.sin(t * 5.1 + a0);
+  const r = (h ? 5 : 8) * (0.6 + 0.4 * Math.sin(t * 0.7 + a0 * 5)) + 2.5 * Math.sin(t * 5.1 + a0);
   const z = cz + 3 * Math.sin(t * 1.9 + a0 * 2) + 1.5 * Math.sin(t * 7.3 + a0);
   const wing = Math.sin(t * 38 + a0 * 7) > 0 ? 1 : 0;
   return { x: cx + Math.cos(a) * r, y: cy + Math.sin(a) * r * 0.8, z, wing };

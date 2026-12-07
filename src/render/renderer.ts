@@ -31,7 +31,7 @@ const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元�
 import { Post } from './post';
 import { Clouds } from './clouds';
 import { Wind } from './wind';
-import { mothSky, mothCount, mothAt } from './moths';
+import { mothSky, mothCount, mothAt, mothLight } from './moths';
 import { FrameProf, profMode } from './prof';
 import { BODY, plantedTorch } from '../game/body';
 import * as Hero from '../game/hero';
@@ -484,6 +484,7 @@ export class Renderer {
     pm('地面の印');
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
+    if (!sc) this.collectMoths(g, list, ex.time);
     list.sort((a, b) => a.key - b.key);
     pm('集める・並べる');
     this.drawSunShadows(g, list, dk);
@@ -492,7 +493,6 @@ export class Renderer {
     for (const d of list) d.draw();
     pm('物・人物');
     if (!sc) this.drawFx(g, ex.time);
-    if (!sc) this.drawMoths(g, ex.time);
     this.normalsOn = false;
     pm('効果');
 
@@ -2523,35 +2523,49 @@ export class Renderer {
     return [dx / l, dy / l];
   }
 
-  /** 灯りに寄る蛾（moths.ts）。場面の絵に描くので、火に照らされた所だけ浮かぶ。羽を開いた時に光を返す所は、あとで光る物の絵に描く（emitMoths）。 */
-  private drawMoths(g: Game, time: number): void {
+  /**
+   * 灯りに寄る蛾（moths.ts）。灯りごとの群れを、灯りの位置の奥行きで物の列に入れる（手前の建物に隠れ、向こうを向いた家の戸口の群れは家の裏に隠れる）。
+   * 場面の絵に描くので、火に照らされた所だけ浮かぶ。羽を開いた時に光を返す所は、あとで光る物の絵に描く（emitMoths）。
+   */
+  private collectMoths(g: Game, list: Drawable[], time: number): void {
+    this.mothTime = time;
     const pts = this.mothPts;
     pts.length = 0;
-    const sky = mothSky({ season: seasonOf(g.cal, g.clock.day), weather: g.weather, dk: this.frameDk, threat: threatNear(g, g.body.x, g.body.y) });
-    if (sky <= 0) return;
-    const ctx = this.ctx, cam = this.cam, z = cam.zoom;
-    const px = Math.max(1, Math.round(z * 0.8));
-    const W = this.canvas.width, H = this.canvas.height;
-    // 羽は淡い灰茶（火の粉の橙と見分けられるよう、色を抜いた色）。
-    ctx.fillStyle = 'rgb(176,168,150)';
+    const season = seasonOf(g.cal, g.clock.day), weather = g.weather, dk = this.frameDk;
+    if (mothSky({ season, weather, dk, threat: 0 }) <= 0) return;
+    const cam = this.cam, W = this.canvas.width, H = this.canvas.height;
     for (const l of this.frameLights) {
-      if (l.person || (!l.fire && !l.pane)) continue;
+      if (!mothLight(l)) continue;
       const c = cam.toScreen(l.x, l.y, l.z);
       if (c.x < -40 || c.y < -40 || c.x > W + 40 || c.y > H + 40) continue;
-      // 土地：沼と森は虫が多く、灰の荒野には生き物がいない。
+      // 土地：沼と森は虫が多く、灰の荒野には生き物がいない。灯りのそばに亡者が来ると消える。
       const b = g.world.biomeAt(l.x, l.y);
+      const sky = mothSky({ season, weather, dk, threat: threatNear(g, l.x, l.y) });
       const n = mothCount(l, sky, b === B_SWAMP ? 1.6 : b === B_FOREST ? 1.3 : b === B_ASH ? 0 : b === B_HIGH ? 0.6 : b === B_BATTLE ? 0.8 : 1);
-      for (let i = 0; i < n; i++) {
-        const m = mothAt(l, i, time);
-        const s = cam.toScreen(m.x, m.y, m.z);
-        const x = Math.round(s.x), y = Math.round(s.y);
-        // 羽を開くと横に二粒、閉じると一粒。
-        if (m.wing) { ctx.fillRect(x - px, y, px, px); ctx.fillRect(x + px, y, px, px); }
-        ctx.fillRect(x, y, px, px);
-        if (m.wing) pts.push(x, y, px);
-      }
+      if (n <= 0) continue;
+      // 光る物の絵は前後を知らないので、手前の建物に隠れた群れは光を返さない。
+      const glint = !this.paneHidden(g, { x: l.x, y: l.y, z: l.z, nx: 0, ny: 0 });
+      list.push({ key: cam.toScreen(l.x, l.y).y + 0.5, draw: () => this.drawMoths(l, n, glint) });
     }
   }
+
+  private drawMoths(l: LightSource, n: number, glint: boolean): void {
+    const ctx = this.ctx, cam = this.cam, time = this.mothTime, pts = this.mothPts;
+    const px = Math.max(1, Math.round(cam.zoom * 0.8));
+    // 羽は淡い灰茶（火の粉の橙と見分けられるよう、色を抜いた色）。
+    ctx.fillStyle = 'rgb(176,168,150)';
+    for (let i = 0; i < n; i++) {
+      const m = mothAt(l, i, time);
+      const s = cam.toScreen(m.x, m.y, m.z);
+      const x = Math.round(s.x), y = Math.round(s.y);
+      // 羽を開くと横に二粒、閉じると一粒。
+      if (m.wing) { ctx.fillRect(x - px, y, px, px); ctx.fillRect(x + px, y, px, px); }
+      ctx.fillRect(x, y, px, px);
+      if (m.wing && glint) pts.push(x, y, px);
+    }
+  }
+  /** 蛾を舞わせる時刻（このコマの ex.time）。 */
+  private mothTime = 0;
   /** このコマの、羽を開いた蛾（画面の x・y・粒の大きさ）。 */
   private mothPts: number[] = [];
 
