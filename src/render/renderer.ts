@@ -32,6 +32,7 @@ import { Post } from './post';
 import { Clouds } from './clouds';
 import { Wind } from './wind';
 import { mothSky, mothCount, mothAt, mothLight } from './moths';
+import { waver, breath, seedAt } from './flicker';
 import { Birds, birdSky, flockAt, birdOnGround, birdInFlight, CELL as BIRD_CELL, SHY, SHY_UNDEAD, type BirdLand, type BirdKind, type Flock, type FlockState, type Shy } from './birds';
 import { FrameProf, profMode } from './prof';
 import { BODY, plantedTorch } from '../game/body';
@@ -244,6 +245,8 @@ export class Renderer {
   private deferred: (() => void)[] = [];
   /** 今のフレームの灯り（ゆらぐ影に使う）。 */
   private frameLights: LightSource[] = [];
+  /** frameLights と同じ並びの、このコマの灯りの揺れの倍率（flicker.ts）。 */
+  private lightWaver: number[] = [];
   /** 主人公を隠す物に開ける丸い穴（画面の座標）。この一コマで穴を開けない時は null。 */
   private hole: { x: number; y: number; r: number } | null = null;
   private holeCv: HTMLCanvasElement | null = null;
@@ -458,6 +461,9 @@ export class Renderer {
       // 冷たい風の傾きは、雲の向きが追いつくのを待たず、粒と同じ向きへ。
       this.wind.step(g.weather, paused(dt) ? 0 : realDt, this.clouds.windDir, gs, gust?.angle ?? 0, cam.angle, this.scenery || !!g.flowing?.between);
     }
+    // このコマの灯りの揺れ（flicker.ts）。地面の灯りの輪と光る物の芯で同じ値を使う。
+    const wstr = this.wind.strength;
+    this.lightWaver = this.frameLights.map((l, i) => waver(l, ex.time, wstr, i));
     this.birds.step(paused(dt) ? 0 : realDt);
 
     // 場面はふつう地面が画面を覆うので、下地は塗らない（clampCam が世界の外を写さない）。
@@ -529,7 +535,7 @@ export class Renderer {
       pm('天候');
       this.drawGlows(g, ex.time);
       pm('光る物');
-      this.buildLightMap(g, ex.time, dk);
+      this.buildLightMap(g, dk);
       pm('灯りの地図');
       const taint = g.world.sites.filter((st) => altarUp(g, st)).map((st) => {
         const c = cam.toScreen(st.x, st.y);
@@ -561,7 +567,7 @@ export class Renderer {
       pm('粒・煙');
       this.drawWeather(g, dt);
       pm('天候');
-      this.drawDarkness(g, ex.time);
+      this.drawDarkness(g);
       if (g.lightning > 0) {
         ctx.fillStyle = `rgba(220,225,240,${g.lightning * 0.35})`;
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
@@ -636,7 +642,7 @@ export class Renderer {
     return c;
   }
 
-  private buildLightMap(g: Game, time: number, dk: number): void {
+  private buildLightMap(g: Game, dk: number): void {
     const cam = this.cam, lc = this.lctx, W = this.lightCv.width, H = this.lightCv.height;
     const sc = W / this.canvas.width;
     const amb = this.ambient(g, dk);
@@ -650,11 +656,12 @@ export class Renderer {
       if (face <= 0) return;
       // 火は夜だけ効く。穢れの光は昼もうっすら。
       // 主人公の灯りは主人公自身を白く飛ばさないよう控えめに。
-      const k = (l.color && !l.fire && !l.night ? Math.max(0.35, dk) : dk) * (l.hero ? 0.85 : 1.1) * 0.5 * LIGHT_GAIN * face;
+      // 揺れ（flicker.ts）：輪の大きさと明るさを同じ値で揺らす。光る物の芯（drawGlows）も同じ値なので、にじみも一緒に揺れる。
+      const wv = this.lightWaver[i];
+      const k = (l.color && !l.fire && !l.night ? Math.max(0.35, dk) : dk) * (l.hero ? 0.85 : 1.1) * 0.5 * LIGHT_GAIN * face * (0.6 + 0.4 * wv);
       if (k <= 0.01) return;
       const s = cam.toScreen(l.x, l.y, 0);
-      const fl = 1 + Math.sin(time * 11 + i * 2.1) * 0.06 * l.flicker + Math.sin(time * 23 + i) * 0.03 * l.flicker;
-      const r = l.r * cam.zoom * fl * sc * 1.15;
+      const r = l.r * cam.zoom * (1 + (wv - 1) * 0.7) * sc * 1.15;
       const cx = s.x * sc, cy = s.y * sc - l.z * cam.zoom * sc * 0.3;
       if (cx < -r || cy < -r || cx > W + r || cy > H + r) return;
       const col = l.color ?? mixRgb([0.55, 0.62, 0.82], [1.0, 0.64, 0.32], l.warm);
@@ -751,8 +758,8 @@ export class Renderer {
     };
     this.frameLights.forEach((l, i) => {
       if (!l.fire || dk <= 0.05 || l.hero) return;
-      const s = cam.toScreen(l.x, l.y, l.z + 4);
-      blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + Math.sin(time * 13 + i) * 1.2), '255,200,120', dk);
+      const s = cam.toScreen(l.x, l.y, l.z + 4), wv = this.lightWaver[i];
+      blob(s.x * sc, s.y * sc, cam.zoom * sc * 9 * (1 + (wv - 1) * 1.3), '255,200,120', Math.min(1, dk * wv));
     });
     // 内から灯る色ガラスの窓：ガラスを淡く光らせ、光が窓から出ていると分かるようにする。壁がこちらを向き、手前の建物に隠れていない時だけ。
     this.frameLights.forEach((l, i) => {
@@ -761,7 +768,7 @@ export class Renderer {
       const face = this.paneFacing(p);
       if (face <= 0 || this.paneHidden(g, p)) return;
       const rgb = l.color.map((v) => Math.round(Math.min(255, v * 255 + 40))).join(',');
-      const a = dk * 0.9 * face * (1 + Math.sin(time * 9 + i * 1.7) * 0.15 * l.flicker);
+      const a = dk * 0.9 * face * this.lightWaver[i];
       const r = cam.zoom * sc * 4.5;
       for (const dz of [-3.5, 0, 3.5]) {
         const q = cam.toScreen(p.x, p.y, p.z + dz);
@@ -774,7 +781,8 @@ export class Renderer {
       // 胸の高さに掲げた松明の炎（作業の間は、地面に立てた松明の炎）。
       const pt = plantedTorch(k);
       const s = pt ? cam.toScreen(pt.x, pt.y, PLANTED_Z + 2) : cam.toScreen(k.x, k.y, 24);
-      blob(s.x * sc, s.y * sc, cam.zoom * sc * 6, '255,190,110', 0.75 * dk);
+      const hi = this.frameLights.findIndex((l) => l.hero), wv = hi >= 0 ? this.lightWaver[hi] : 1;
+      blob(s.x * sc, s.y * sc, cam.zoom * sc * 6 * (1 + (wv - 1) * 1.3), '255,190,110', Math.min(1, 0.75 * dk * wv));
     }
     // 呪われた傷の疼き（§28）：暗い赤が、鼓動に合わせて内から淡く光る。
     for (const f of g.fx) {
@@ -787,7 +795,7 @@ export class Renderer {
     for (const st of g.world.sites) {
       if (!altarUp(g, st)) continue;
       const s = cam.toScreen(st.altarX, st.altarY, 10);
-      const pulse = 0.5 + 0.5 * Math.sin(time * 1.7 + st.id);
+      const pulse = breath(time, seedAt(st.altarX, st.altarY)); // 地面の光（flicker.ts の waver）と同じ鼓動
       blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3), '150,190,90', (0.4 + 0.45 * pulse) * Math.max(0.5, dk));
     }
     e.globalCompositeOperation = 'source-over';
@@ -1302,14 +1310,14 @@ export class Renderer {
     const ctx = this.ctx;
     // 夜、近くの火から離れる向きに、ゆらぐ影を伸ばす。
     if (this.usingPost && this.frameDk > 0.2) {
-      const t = this.lastTime;
       for (let i = 0; i < this.frameLights.length; i++) {
         const l = this.frameLights[i];
         if (!l.fire) continue;
         const dx = x - l.x, dy = y - l.y, d = Math.hypot(dx, dy);
         if (d < 4 || d > l.r * 0.8) continue;
         const k = (1 - d / (l.r * 0.8)) * this.frameDk;
-        const len = r * (1.6 + 1.2 * (d / l.r)) * (1 + Math.sin(t * 11 + i * 2.1) * 0.08 * l.flicker);
+        // 影の長さは火の揺れ（flicker.ts）に合わせる（火が伏せると影が伸びる）。
+        const len = r * (1.6 + 1.2 * (d / l.r)) * (1 - (this.lightWaver[i] - 1) * 0.9);
         const ux = dx / d, uy = dy / d;
         const ex = this.cam.toScreen(x + ux * len * 0.55, y + uy * len * 0.55);
         const ang = Math.atan2(ex.y - s.y, ex.x - s.x);
@@ -3219,7 +3227,7 @@ export class Renderer {
     }
   }
 
-  private drawDarkness(g: Game, time: number): void {
+  private drawDarkness(g: Game): void {
     let dk = darkness(g.cal, g.clock);
     if (g.weather === 'storm') dk = Math.min(1, dk + 0.08);
     // 大群の日の夕暮れは、空が沈む（§33 の 29）。
@@ -3233,10 +3241,11 @@ export class Renderer {
     dc.fillStyle = `rgba(4,8,26,${dk * 0.8})`;
     dc.fillRect(0, 0, W, H);
     dc.globalCompositeOperation = 'destination-out';
-    const lights = this.lightsOf(g);
+    // このコマの灯りと、その揺れ（flicker.ts）。画面の効果が入の時と同じ揺れ方にする。
+    const lights = this.frameLights, wvs = this.lightWaver;
     lights.forEach((l, i) => {
       const s = cam.toScreen(l.x, l.y, 0);
-      const fl = 1 + Math.sin(time * 11 + i * 2.1) * 0.04 * l.flicker + Math.sin(time * 23 + i) * 0.02 * l.flicker;
+      const fl = 1 + (wvs[i] - 1) * 0.5;
       const r = l.r * cam.zoom * fl * sc;
       dc.save();
       dc.translate(s.x * sc, s.y * sc - l.z * cam.zoom * sc * 0.3);
@@ -3259,7 +3268,7 @@ export class Renderer {
     lights.forEach((l, i) => {
       if (l.warm < 0.5) return;
       const s = cam.toScreen(l.x, l.y, 0);
-      const fl = 1 + Math.sin(time * 9 + i) * 0.06 * l.flicker;
+      const fl = 1 + (wvs[i] - 1) * 0.7;
       const r = l.r * 0.7 * cam.zoom * fl;
       ctx.save();
       ctx.translate(s.x, s.y);
