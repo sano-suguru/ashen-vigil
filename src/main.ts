@@ -593,6 +593,9 @@ function frame(dt: number): void {
   const paused = ui.blocking || document.hidden || Loading.isOpen();
   // 止まっている間に離されたボタンは見えないので、引いていた弓は放たずにやめる（次に押すまで）。
   if (paused) input.lmbLost = true;
+  // 持ち場を指している間に、一生が終わった・その見張りが死んだ・村の見張りでなくなったなら、指すのをやめる
+  //   （残すと次の一生で斬れず F も効かないまま、前の一生の見張りの持ち場を書き換えてしまう）。
+  if (placing && (game.lifeOver || !placing.alive || placing.sid !== game.homeSid || placing.job !== 'watchman')) placing = null;
 
   if (!paused) {
     if (input.wasPressed('KeyQ')) renderer.cam.rotate(1);
