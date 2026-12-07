@@ -488,6 +488,31 @@ describe('NPC の騎士は、近づけない敵を諦める（§31）', () => {
   });
 });
 
+describe('騎士の剣の届く所', () => {
+  test('振り始めた時に届く所の際にいた敵を、空振りし続けない（狙う敵と、剣の届く所が同じ）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    teleport(g, s.x, s.y);
+    run(g, 1);
+    const n = knightOf(g, s)!;
+    g.body.x = n.x; g.body.y = n.y; // 音が聞こえる所に主人公を置く
+    // 骸骨兵を、騎士の向いている先の REACH+7 に置く（動かない）。
+    const ux = n.x + Npc.REACH + 7, uy = n.y;
+    const u = g.spawnUndead('skeleton', ux, uy, -1);
+    u.sid = s.id; u.hp = 1e6; u.spd = 0;
+    const hp0 = u.hp, guard0 = u.guard;
+    n.facing = 0; n.action = 'attack'; n.actionT = 0; n.hitDone = false;
+    let whiffs = 0;
+    const play = g.play.bind(g);
+    g.play = (name, x, y, vol, delay) => { if (name === 'swing' && vol === 0.4 && x === n.x && y === n.y) whiffs++; play(name, x, y, vol, delay); };
+    run(g, 4, { each: () => { u.x = ux; u.y = uy; } });
+    expect(whiffs, '空振り').toBe(0);
+    // 近づいて、本当に打つ（盾で受けられても、構えは削れる）。
+    expect(u.hp < hp0 || u.guard < guard0 || u.staggerT > 0).toBe(true);
+  });
+});
+
 describe('止まった騎士の姿（描く姿を引きずらない）', () => {
   test('集落が数字に畳まれて止まった騎士は、歩く姿・剣を振る姿のまま立っていない', () => {
     const g = newGame();
