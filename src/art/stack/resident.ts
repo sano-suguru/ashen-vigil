@@ -12,7 +12,7 @@
 import { Model, Part, laid, hsh, add, lerp3, thrustTrail, type V3 } from './kit';
 
 import { SKIN, SKIN_SH, HAIR, CLOTH, CLOTH_D, PANTS_M, BOOTS, BELT, STRAW, STRAW_D, WOOD, IRON, BUCKLE, APRON, APRON_D, SCARF, SCARF_D, ROPE, HERB, HERB_L, STEEL, SHIRT, SHIRT_D, SICK_SPOT, BLOOD, FROST, ASH, WET, TWIG, TWIG_G, BANDAGE, matsOf, garbOf, type Look, type Garb3 } from './resmats';
-import { gearOf, holdGear, rigHold, headOf, rigJob, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
+import { gearOf, holdGear, hoeTool, RES_TOOL, rigHold, headOf, rigJob, rigRisen, risenFace, armMat, torsoOf, beltOf, girlHead, greyHead } from './resgear';
 export type { Look, Hold } from './resmats';
 
 export const FARMER: Look = { sex: 'm', age: 'adult', job: 'farmer', hair: 1, skin: 1, cloth: 0 };
@@ -71,6 +71,8 @@ export interface Rig {
   sheaf?: V3;
   /** 斧の刃の向き（柄から刃先へ）。決めなければ柄の向きから求める（振り下ろす向きの前）。 */
   blade?: V3;
+  /** 鐘の綱を握る所（両手の間。綱は上から垂れてここを通る）。 */
+  rope?: V3;
   /** 胴をひねる角度（上から見て、正は胸が右を向き、右の肩が後ろへ下がる）。肩でいっぱいに回し、帯から下と頭は回さない。 */
   twist?: number;
 }
@@ -95,6 +97,8 @@ export function wounded(l: Look, pose: string, g: Rig): Rig {
 function rigOf0(l: Look, pose: ResPose, f: number): Rig {
   if (pose === 'climb') return rigClimb(l, f);
   if (l.risen) return rigRisen(l, pose, f);
+  // 鍬（畑の世話）・火ばさみと大槌（鍛える）は、その務めの働く姿を借りる（農夫・鍛冶屋でない主人公も同じ姿で振る）。
+  if ((l.hold === 'hoe' || l.hold === 'smith') && l.age !== 'child') return rigOf0({ ...l, hold: undefined, job: l.hold === 'hoe' ? 'farmer' : 'blacksmith' }, pose, f);
   if (l.hold && l.age !== 'child') return rigHold(l, pose, f);
   // 狩人の働く姿（狩り）は、振る道具の拍子ではなく、弓を引いて放つ 4 コマ（resgear.ts の rigHunter）。
   if (pose === 'work' && l.job === 'hunter' && l.age === 'adult') return rigBase(l, pose, f);
@@ -403,6 +407,9 @@ export interface Ctx {
   /** 頭の中心（頭を作ってから入る）。 */
   hc: V3;
 }
+
+/** 働く姿の骨組み（騎士の働く姿が、住民の働く姿を写して使う。knight.ts の rigWork）。 */
+export function workRig(l: Look, f: number): Rig { return rigOf(l, 'work', f); }
 
 /** 住民の体を、決めた姿で組む（主人公など、ほかの絵が使う）。 */
 export function buildRes(l: Look, g: Rig, r: number): Model { return build(l, g, r); }
@@ -754,17 +761,8 @@ function build(l: Look, g: Rig, r: number): Model {
   if (g.hero) gearOf(ctx);
   if (g.bare || (g.hero && g.weapon && g.weapon !== 'tool')) return m;
   if (l.hold) { holdGear(ctx); return m; }
-  // 鍬：長い木の柄。先の鉄の刃は柄と直角に、刃先を前（使う人の側）へ向ける。
-  const td = norm(g.tool);
-  const a = add(g.handR, scale(td, -5)), b = add(g.handR, scale(td, 8.2));
-  m.cap(Part.ItemR, a, b, 0.6, WOOD, true);
-  const bladeDir = norm(sub(rotTo(td), scale(td, dot(rotTo(td), td))));
-  const across = norm(cross(td, bladeDir));
-  m.fill(Part.ItemR, add(b, [-5, -5, -5]), add(b, [5, 5, 5]), (x, y, z) => {
-    const d: V3 = [x - b[0], y - b[1], z - b[2]];
-    const s1 = dot(d, bladeDir), s2 = dot(d, across), s3 = dot(d, td);
-    return s1 > -0.3 && s1 < 3.2 && Math.abs(s2) <= 1.1 && Math.abs(s3) <= 0.55 ? IRON : 0;
-  });
+  // 鍬（農夫の務めの道具）。
+  hoeTool(m, g.handR, g.tool, RES_TOOL);
   return m;
 }
 
@@ -793,10 +791,6 @@ function boyHead(m: Model, g: Rig, T: (p: V3) => V3, sho: number): void {
   m.ell(Part.Head, T([0, 0.3 + 2.25, sho + 1.75 - g.bob]), 0.5, 0.5, 0.55, SKIN); // 鼻
 }
 
-/** 刃の向きの元：柄に対して「前（+y）寄り、少し下」。柄がほぼ前を向く時は下。 */
-function rotTo(td: V3): V3 {
-  return Math.abs(td[1]) > 0.8 ? [0, 0, -1] : [0, 1, -0.3];
-}
 /** x 軸まわりに、中心 c で角度 a だけ前へ倒す。 */
 function rot(p: V3, c: V3, a: number): V3 {
   const dy = p[1] - c[1], dz = p[2] - c[2], co = Math.cos(a), si = Math.sin(a);

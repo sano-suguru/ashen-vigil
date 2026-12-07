@@ -601,6 +601,8 @@ export interface Channel {
   id: number;
   t: number;
   total: number;
+  /** 弔う亡骸（bury。弔い始めに弔いの場へ下ろす）。 */
+  corpse?: number;
 }
 
 /** 地面に落ちている物（主人公が倒れて落とした物・空の鎧の鉄くずなど）。 */
