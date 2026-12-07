@@ -591,6 +591,8 @@ function frame(dt: number): void {
   }
   // 起動の画面が覆っている間（続きから始めて、薄れ終えるまで）は、時を進めない（操作できないまま襲われないように）。
   const paused = ui.blocking || document.hidden || Loading.isOpen();
+  // 止まっている間に離されたボタンは見えないので、引いていた弓は放たずにやめる（次に押すまで）。
+  if (paused) input.lmbLost = true;
 
   if (!paused) {
     if (input.wasPressed('KeyQ')) renderer.cam.rotate(1);

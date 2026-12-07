@@ -31,7 +31,7 @@ export class Input {
     window.addEventListener('keyup', (e) => this.down.delete(e.code));
     window.addEventListener('blur', () => {
       this.down.clear();
-      if (this.lmb) this.lmbLost = true;
+      this.lmbLost = true;
       this.lmb = this.rmb = false;
     });
     canvas.addEventListener('mousemove', (e) => {
@@ -79,7 +79,7 @@ export class Input {
   clear(): void {
     this.down.clear();
     this.pressed.clear();
-    if (this.lmb) this.lmbLost = true;
+    this.lmbLost = true;
     this.lmb = this.rmb = this.lmbPressed = false;
   }
 }
