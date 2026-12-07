@@ -491,12 +491,14 @@ export function openCache(g: Game, i: number): string {
     if (carryMax(g) - load(g) < c.amt) return `これ以上は持てない。（${carryText(g)}）`;
     const take = c.amt;
     g.cacheOpen[i] = true;
+    g.play(c.kind === 'pot' ? 'pot_break' : 'crate_break', c.x, c.y);
     g.body.carrying[c.res] = (g.body.carrying[c.res] ?? 0) + take;
-    g.play('pick_up', c.x, c.y);
+    g.play('pick_up', c.x, c.y, 0.8, 0.12); // 割れた中から拾い上げる
     g.addFx({ kind: 'text', x: c.x, y: c.y, z: 12, life: 1.4, text: `${RES_NAMES[c.res]} +${take}` });
     return `${what}の中に${RES_NAMES[c.res]}が残っていた。（運んでいる物 ${carryText(g)}）`;
   }
   g.cacheOpen[i] = true;
+  g.play(c.kind === 'pot' ? 'pot_break' : 'crate_break', c.x, c.y);
   return `${what}は空だった。`;
 }
 
