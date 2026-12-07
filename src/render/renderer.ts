@@ -17,7 +17,7 @@ import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
-import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit } from '../game/watch';
+import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit, type Perch } from '../game/watch';
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
@@ -2427,9 +2427,7 @@ export class Renderer {
       const sp = residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, climbing ? undefined : hold, undefined, { hurt: r.hp < 40, bandage: g.bandaged.get(r.id) === g.clock.day });
       if (e && e.h >= 0.85) {
         // 台・壁の上では、胸壁より下の体を描かない（胸壁の内に立っているように見せる）。
-        const cut = this.cam.toScreen(pr.x, pr.y, pr.z + e.perch.cover).y;
-        const cs = this.normalsOn ? [this.ctx, this.nctx] : [this.ctx];
-        for (const c of cs) { c.save(); c.beginPath(); c.rect(-1e5, -1e5, 2e5, cut + 1e5); c.clip(); }
+        const cs = this.clipAloft(g, pr, e.perch);
         this.drawSprite(sp, pr.x, pr.y, pr.z, 1, r.hurtT > 0);
         for (const c of cs) c.restore();
       } else this.drawSprite(sp, pr.x, pr.y, pr.z, 1, r.hurtT > 0);
@@ -2696,12 +2694,53 @@ export class Renderer {
     }
     if (e.h >= 0.85) {
       // 台・壁の上では、胸壁より下の体を描かない（住民と同じ）。
-      const cut = this.cam.toScreen(pr.x, pr.y, pr.z + e.perch.cover).y;
-      const cs = this.normalsOn ? [this.ctx, this.nctx] : [this.ctx];
-      for (const c of cs) { c.save(); c.beginPath(); c.rect(-1e5, -1e5, 2e5, cut + 1e5); c.clip(); }
+      const cs = this.clipAloft(g, pr, e.perch);
       this.drawSprite(sp, pr.x, pr.y, pr.z, 1, k.action === 'hurt');
       for (const c of cs) c.restore();
     } else this.drawSprite(sp, pr.x, pr.y, pr.z, 1, k.action === 'hurt');
+  }
+  /**
+   * 台・壁の上に立つ者の、胸壁より下を描かないように切る（§36）。呼んだ側で restore する。
+   * 見張り台は、手前の胸壁の上の縁の線で切る（立つ所の高さで切ると、立つ所と手前の胸壁の間の床の分だけ脚が消え、宙に浮いて見える）。
+   * 石壁の通路は幅が狭いので、立つ所の高さで切る。
+   */
+  private clipAloft(g: Game, pr: { x: number; y: number; z: number }, perch: Perch): CanvasRenderingContext2D[] {
+    const cs = this.normalsOn ? [this.ctx, this.nctx] : [this.ctx];
+    const b = g.building(perch.bid);
+    let pts: { x: number; y: number }[] | null = null;
+    if (b?.type === 'watchtower') {
+      // 胸壁の上面の内の縁（板の厚み 1 マスの内側。真ん中から ±6 マス）の角を画面へ写し、下の側の縁をたどる。
+      const h = 6 * BUILDING_SCALE, z = pr.z + 5 * BUILDING_SCALE - 1;
+      const c = Math.cos(b.rot), sn = Math.sin(b.rot);
+      const q = [[-h, -h], [h, -h], [h, h], [-h, h]].map(([ox, oy]) => this.cam.toScreen(b.x + c * ox - sn * oy, b.y + sn * ox + c * oy, z));
+      let li = 0, ri = 0;
+      for (let i = 1; i < 4; i++) { if (q[i].x < q[li].x) li = i; if (q[i].x > q[ri].x) ri = i; }
+      // 左の角から右の角へ、下（画面で y の大きい）側を通る道。
+      // 左の角の隣のうち、左右の角を結ぶ線より下にある方の向きへ回る。
+      const n1 = (li + 1) % 4, t = (q[n1].x - q[li].x) / ((q[ri].x - q[li].x) || 1);
+      const d = q[n1].y > q[li].y + (q[ri].y - q[li].y) * t ? 1 : 3;
+      const a = [li];
+      for (let i = (li + d) % 4; i !== ri; i = (i + d) % 4) a.push(i);
+      a.push(ri);
+      pts = a.map((i) => q[i]);
+    }
+    for (const ctx of cs) {
+      ctx.save();
+      ctx.beginPath();
+      if (pts) {
+        ctx.moveTo(-1e5, -1e5);
+        ctx.lineTo(-1e5, pts[0].y);
+        for (const p of pts) ctx.lineTo(p.x, p.y);
+        ctx.lineTo(1e5, pts[pts.length - 1].y);
+        ctx.lineTo(1e5, -1e5);
+        ctx.closePath();
+      } else {
+        const cut = this.cam.toScreen(pr.x, pr.y, pr.z + perch.cover).y;
+        ctx.rect(-1e5, -1e5, 2e5, cut + 1e5);
+      }
+      ctx.clip();
+    }
+    return cs;
   }
   private drawNpc(g: Game, n: NpcKnight, time: number): void {
     this.shadow(n.x, n.y, 6, 0.35);
