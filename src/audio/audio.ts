@@ -78,6 +78,7 @@ export type SfxName =
   | 'heal'
   | 'torch_swap'
   | 'crow_caw'
+  | 'startle'
   | 'bell_toll'
   | 'wings'
   | 'howl'
@@ -968,6 +969,14 @@ export class AudioEngine {
         this.clang(v, 0.01, 720 * r, 0.25, 0.12);
         // 苦悶の息
         this.noise(v, { start: 0.05, dur: 0.3, type: 'bandpass', f0: 650 * r, f1: 420, q: 4, gain: 0.25, attack: 0.03 });
+        break;
+      }
+      case 'startle': {
+        // すぐそばの敵にはっとする（設計書 §10）：胸を打つような低い一打と、鋭く吸い込む息。
+        const v = this.voice(bus, o, rv(0.2), lp);
+        this.tone(v, { type: 'sine', f0: 62 * r, f1: 38, dur: 0.45, gain: 0.8, attack: 0.004 });
+        this.tone(v, { type: 'triangle', f0: 124 * r, f1: 70, dur: 0.2, gain: 0.15, attack: 0.004 });
+        this.noise(v, { start: 0.02, dur: 0.22, type: 'bandpass', f0: 1400 * r, f1: 2300, q: 3, gain: 0.18, attack: 0.04 });
         break;
       }
       case 'knight_down': {

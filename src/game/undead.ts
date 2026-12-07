@@ -33,6 +33,7 @@ import { hurtResident, evacuate } from './residents';
 import { perchOf as perchOf_, heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_ } from './watch';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
+import { HOLD as SEEN_HOLD, HERO_REACH as SEEN_HIT_R } from './notice';
 import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
 import { FlowField } from '../world/nav';
 import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, PROWLING } from './constants';
@@ -2234,6 +2235,8 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   if (u.deadT > 0) return;
   u.hp -= dmg;
   u.hurtT = 0.2;
+  // 打たれた敵は居場所が知れる（主人公の目に届く所なら。設計書 §10）。
+  if (Math.hypot(u.x - g.body.x, u.y - g.body.y) < SEEN_HIT_R) g.foeSeen.set(u.id, SEEN_HOLD);
   if ((u.kind === 'zombie' || u.kind === 'hanged') && !u.rally) u.winding = false; // 屍者は怯む（旗のそばで勢いづいていれば怯まない）
   if (u.kind === 'tree') {
     // 幹は斬られても動かない。乾いた木の裂ける音と木屑。

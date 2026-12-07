@@ -185,7 +185,7 @@ const FS: Record<string, string> = {
     }`,
   final: `${HIGH}precision mediump float; varying vec2 uv;
     uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir, sky;
-    uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, cK;
+    uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, cK, taintN;
     uniform HP vec4 tF01, tF23;
     uniform vec4 grain;
     uniform vec3 sun;
@@ -246,6 +246,8 @@ ${NOISE}
       // 穢れの場所：濃く、病んだ色の霧。
       float tn = 0.;
       for (int i = 0; i < ${MAX_TAINT}; i++) {
+        // 画面に入る場所の数で打ち切る（空の分まで回すと、場所がない時でも重い GPU がある）。
+        if (float(i) >= taintN) break;
         vec4 t = taint[i];
         if (t.z <= 0.) continue;
         vec2 d = (px - t.xy) / vec2(t.z, t.z * 0.62);
@@ -300,8 +302,10 @@ export class Post {
   private locs = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private tex: Record<'scene' | 'light' | 'emis' | 'nrm', WebGLTexture>;
   private targets: Record<string, Target> = {};
-  /** 軽くする（にじみを、より粗い絵から作る）。 */
+  /** 軽くする（にじみを、より粗い絵から作り、仕上げの最後の一回を縦横半分で描いて引き伸ばす）。 */
   lowQuality = false;
+  /** WebGL を GPU でなく CPU で描いている（SwiftShader など）。画面の効果の初めの段階を決めるのに使う。 */
+  readonly software: boolean;
 
   /** WebGL が使えなければ null。 */
   static create(): Post | null {
@@ -318,6 +322,7 @@ export class Post {
   private constructor(cv: HTMLCanvasElement, gl: WebGLRenderingContext) {
     this.canvas = cv;
     this.gl = gl;
+    this.software = softwareGl(gl);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -328,8 +333,12 @@ export class Post {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, CLOUD_TEX, CLOUD_TEX, 0, gl.RGBA, gl.UNSIGNED_BYTE, texData());
+    this.noLight = this.newTex();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 0]));
   }
   private cloudTex: WebGLTexture;
+  /** 灯りの向きの絵の代わり（どこも向きなし：ldir の灯りがない時の出力と同じ）。 */
+  private noLight: WebGLTexture;
 
   private program(fs: string): WebGLProgram {
     const gl = this.gl, p = gl.createProgram()!;
@@ -411,9 +420,11 @@ export class Post {
   /** scene（場面）に light（灯りの地図）と emis（光る物）をかけて、この canvas に描く。 */
   render(scene: HTMLCanvasElement, light: HTMLCanvasElement, emis: HTMLCanvasElement, nrm: HTMLCanvasElement, p: PostParams, mark?: (name: string) => void, same?: { light: boolean; emis: boolean }): void {
     const gl = this.gl, W = scene.width, H = scene.height;
-    if (this.canvas.width !== W || this.canvas.height !== H) {
-      this.canvas.width = W;
-      this.canvas.height = H;
+    // 「低」では、画素ごとに走る最後の一回を縦横半分で描き、画面に置く時に引き伸ばす（GPU のない環境では、ここがいちばん重い）。
+    const cw = this.lowQuality ? Math.ceil(W / 2) : W, ch = this.lowQuality ? Math.ceil(H / 2) : H;
+    if (this.canvas.width !== cw || this.canvas.height !== ch) {
+      this.canvas.width = cw;
+      this.canvas.height = ch;
     }
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     this.upload(this.tex.scene, scene);
@@ -469,13 +480,18 @@ export class Post {
     const ta = (p.time % 1000) * 0.0062832, [tF01, tF23] = octaves(Math.cos(ta) * 5.4, Math.sin(ta) * 5.4);
     // zw は区画ごとのずらし（奇数：区画ごとに違う所を引く）。
     const gs = Math.floor((p.time % 1) * 997), grain = [gs % NOISE_P, Math.floor(gs / NOISE_P), 1 + 2 * ((gs * 7) % 16), 1 + 2 * ((gs * 13) % 16)];
-    const ld = this.target('ld', w4, h4);
-    this.pass('ldir', ld, {}, { res: [W, H], la, lb });
-    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ld.tex }, {
+    // 灯りの向き：照らす灯りが一つもなければ（昼など）、どこも「向きなし」の 1 画素の絵で足りる。
+    let ldTex = this.noLight;
+    if (lb.some((_, i) => i % 3 === 1 && lb[i] > 0)) {
+      const ld = this.target('ld', w4, h4);
+      this.pass('ldir', ld, {}, { res: [W, H], la, lb });
+      ldTex = ld.tex;
+    }
+    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ldTex }, {
       cK: cl.k,
       amb: p.amb,
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, fogK: p.fog,
-      fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, veil: p.veil, veilA: p.veilA, tF01, tF23, grain,
+      fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), veil: p.veil, veilA: p.veilA, tF01, tF23, grain,
     });
     mark?.('仕上げ：光と霧');
   }
@@ -487,4 +503,15 @@ export class Post {
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.px);
   }
   private px = new Uint8Array(4);
+}
+
+/** WebGL が CPU で描かれているか（描く物の名前で見分ける。名前が分からなければ GPU とみなす）。 */
+function softwareGl(gl: WebGLRenderingContext): boolean {
+  let name = '';
+  try {
+    name = String(gl.getParameter(gl.RENDERER) ?? '');
+    const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+    if (dbg) name += ' ' + String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '');
+  } catch { /* 分からない */ }
+  return /swiftshader|llvmpipe|softpipe|software|basic render driver/i.test(name);
 }
