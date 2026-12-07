@@ -169,6 +169,7 @@ describe('主人公の仕事（§26 E）', () => {
     const tree = g.world.props[i];
     g.body.x = tree.x + 10; g.body.y = tree.y;
     g.body.offhand = 'torch';
+    g.weather = 'clear'; // 雨では松明の灯りが縮むので、晴れで比べる
     const heroLight = () => { nextLightFrame(g, true); return lightSources(g).find((o) => o.hero)!; };
     expect(Body.plantedTorch(g.body)).toBeNull();
     expect(Work.startGather(g, i)).toBeNull();

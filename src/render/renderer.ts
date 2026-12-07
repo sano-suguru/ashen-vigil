@@ -39,6 +39,7 @@ import { FrameProf, profMode } from './prof';
 import { BODY, plantedTorch } from '../game/body';
 import type { KnWork } from '../art/stack/knight';
 import * as Hero from '../game/hero';
+import * as Notice from '../game/notice';
 import { postOf } from '../game/residents';
 import { bellSwinging, BEAST, threatNear } from '../game/undead';
 import { clamp, lerp } from '../core/math';
@@ -282,6 +283,17 @@ export class Renderer {
   /** 昼の影の絵と、このコマの太陽。 */
   private shadowCv: HTMLCanvasElement | null = null;
   private shadowCtx: CanvasRenderingContext2D | null = null;
+  /** 影の絵に雲の影を引いた写し（雲は毎コマ流れるので、影の絵は残したまま、こちらで引く）。 */
+  private shadowWork: HTMLCanvasElement | null = null;
+  /** このコマに描く影（影の絵・画面の四角 x, y, w, h）と、影の絵に今描いてあるもの。同じなら描き直さない。 */
+  private shadowDraws: ShadowDraws = { cvs: [], rect: [] };
+  private shadowDrawn: ShadowDraws = { cvs: [], rect: [] };
+  /** 影の絵の描き方（大きさ・縁の濃さ）。 */
+  private shadowLook = '';
+  /** 影の絵の中で、影のある所を囲む四角（x, y, w, h の並び）。雲を引く・場面に重ねるのはここだけ。 */
+  private shadowBoxes: number[] = [];
+  /** 雲を引いた写しに、影の絵を写してある四角。 */
+  private workBoxes: number[] = [];
   private frameSun: SunState = { k: 0, screen: [0, 0, 1], idx: 0, unit: [0, 0], nearA: 1, farA: 1 };
   /** 昼の光の強さ（見比べの道具が書き換える）。 */
   readonly sunTune = SUN_TUNE;
@@ -336,7 +348,7 @@ export class Renderer {
     if (pmode !== 'off') {
       // 待つ時は、毎コマ描く 2D の絵を 1 画素ずつ読み返して、描き終えるのを待つ。
       const prof = new FrameProf(pmode, () => {
-        for (const c of [this.sctx, this.nctx, this.lctx, this.ectx, this.octx, this.shadowCtx]) c?.getImageData(0, 0, 1, 1);
+        for (const c of [this.sctx, this.nctx, this.lctx, this.ectx, this.octx, this.shadowCtx, this.shadowWork?.getContext('2d')]) c?.getImageData(0, 0, 1, 1);
         this.post?.sync();
       });
       this.prof = prof;
@@ -1328,39 +1340,84 @@ export class Renderer {
     return { k, screen: [sx * ce, sy * ce, se], idx, unit: sunUnit(idx), nearA: 1 - ws, farA: 1 - Math.max(ws, T.farSoft) };
   }
 
-  /** 昼、建物・木・岩などの影を地面に落とす。影どうしは影の絵にまとめて描いてから一度だけ重ねる（重なっても二重に濃くならない）。 */
+  /**
+   * 昼、建物・木・岩などの影を地面に落とす。影どうしは影の絵にまとめて描いてから一度だけ重ねる（重なっても二重に濃くならない）。
+   * 日の向きは世界に決まっていて、日の強さは重ねる時の濃さなので、影の絵は、描く影（絵と画面の位置）が前のコマと同じなら描き直さない（設計書 §10「日の影」）。
+   */
   private drawSunShadows(g: Game, list: Drawable[], dk: number): void {
     const T = SUN_TUNE;
     const sun = this.sunState(g, dk);
     this.frameSun = sun;
     if (sun.k <= 0.02 || T.sh <= 0) return;
     const cv = (this.shadowCv ??= document.createElement('canvas'));
-    if (cv.width !== this.canvas.width || cv.height !== this.canvas.height) { cv.width = this.canvas.width; cv.height = this.canvas.height; }
-    const sc = cv.getContext('2d')!;
-    sc.setTransform(1, 0, 0, 1, 0, 0);
-    sc.clearRect(0, 0, cv.width, cv.height);
-    sc.imageSmoothingEnabled = false;
-    this.shadowCtx = sc;
+    const sc = (this.shadowCtx ??= cv.getContext('2d')!);
+    const draws = this.shadowDraws;
+    draws.cvs.length = draws.rect.length = 0;
     for (const d of list) d.shadow?.();
-    sc.setTransform(1, 0, 0, 1, 0, 0);
+    const W = this.canvas.width, H = this.canvas.height;
+    const look = `${W}x${H}:${sun.nearA}:${sun.farA}`;
+    if (look !== this.shadowLook || !sameDraws(draws, this.shadowDrawn)) {
+      if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+      else this.clearShadowBoxes(sc);
+      sc.setTransform(1, 0, 0, 1, 0, 0);
+      sc.imageSmoothingEnabled = false;
+      const r = draws.rect;
+      for (let i = 0; i < draws.cvs.length; i++) sc.drawImage(draws.cvs[i], r[i * 4], r[i * 4 + 1], r[i * 4 + 2], r[i * 4 + 3]);
+      this.shadowBoxes = shadowBoxes(r, W, H, SHADOW_TILE * this.dpr);
+      this.shadowLook = look;
+      // 描いた物を覚える（次のコマはもう一方の入れ物に集める）。
+      this.shadowDraws = this.shadowDrawn;
+      this.shadowDrawn = draws;
+    }
+    const boxes = this.shadowBoxes;
+    if (!boxes.length) return;
     // 雲の影の中は日が遮られるので、物の影も薄れる（設計書 §24「空」）。画面の効果が「切」の時は雲の影がないので消さない。
-    const mask = this.usingPost ? this.clouds.sunMask(this.cam, cv.width, cv.height) : null;
+    // 雲は毎コマ流れるので、影の絵の写しから引く。雲の影は画面いっぱいに引き伸ばすので重い。影のない所は引いても変わらないので、写す・引くのは影のある四角だけ。
+    const mask = this.usingPost ? this.clouds.sunMask(this.cam, W, H) : null;
+    let src = cv;
     if (mask) {
-      sc.globalCompositeOperation = 'destination-out';
-      sc.imageSmoothingEnabled = true;
-      sc.drawImage(mask, 0, 0, cv.width, cv.height);
-      sc.globalCompositeOperation = 'source-over';
+      const wk = (this.shadowWork ??= document.createElement('canvas'));
+      const wc = wk.getContext('2d')!;
+      wc.setTransform(1, 0, 0, 1, 0, 0);
+      // 写しの四角の外は透明にしておく（場面には写し全体を重ねる）。
+      if (wk.width !== W || wk.height !== H) { wk.width = W; wk.height = H; this.workBoxes = []; }
+      const old = this.workBoxes;
+      if (old !== boxes) for (let i = 0; i < old.length; i += 4) wc.clearRect(old[i], old[i + 1], old[i + 2], old[i + 3]);
+      this.workBoxes = boxes;
+      wc.imageSmoothingEnabled = false;
+      for (let i = 0; i < boxes.length; i += 4) {
+        wc.clearRect(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
+        wc.drawImage(cv, boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3], boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
+      }
+      wc.globalCompositeOperation = 'destination-out';
+      wc.imageSmoothingEnabled = true;
+      for (let i = 0; i < boxes.length; i += 4) {
+        wc.save();
+        wc.beginPath();
+        wc.rect(boxes[i], boxes[i + 1], boxes[i + 2], boxes[i + 3]);
+        wc.clip();
+        wc.drawImage(mask, 0, 0, W, H);
+        wc.restore();
+      }
+      wc.globalCompositeOperation = 'source-over';
+      src = wk;
     }
     const ctx = this.ctx;
     ctx.globalAlpha = T.sh * sun.k;
-    ctx.drawImage(cv, 0, 0);
+    ctx.drawImage(src, 0, 0);
     ctx.globalAlpha = 1;
   }
 
-  /** 物のボクセルから作った影の絵を、物の絵と同じ細かさで影の絵に描く（stack.ts の getShadow）。 */
+  /** 影の絵の、前に影を描いた四角だけを消す（ほかは透明のまま）。 */
+  private clearShadowBoxes(sc: CanvasRenderingContext2D): void {
+    sc.setTransform(1, 0, 0, 1, 0, 0);
+    const b = this.shadowBoxes;
+    for (let i = 0; i < b.length; i += 4) sc.clearRect(b[i], b[i + 1], b[i + 2], b[i + 3]);
+  }
+
+  /** 物のボクセルから作った影の絵を、物の絵と同じ細かさで影の絵に描く（stack.ts の getShadow）。描くのは drawSunShadows で、ここでは描く物を集める。 */
   private castShadow(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, scale: number, alpha = 1): void {
-    const sc = this.shadowCtx;
-    if (!sc || alpha < 0.5) return;
+    if (alpha < 0.5) return;
     const sun = this.frameSun;
     const sh = getShadow(name, variant, angle, ruin, cut, scale, sun.idx, sun.unit[0], sun.unit[1]);
     if (this.prefetchNow) {
@@ -1373,7 +1430,9 @@ export class Renderer {
     }
     const s = this.cam.toScreen(x, y), k = this.cam.zoom;
     const cv = sh.canvas(sun.nearA, sun.farA);
-    sc.drawImage(cv, Math.round(s.x - sh.ax * k), Math.round(s.y - sh.ay * k), cv.width * k, cv.height * k);
+    const d = this.shadowDraws;
+    d.cvs.push(cv);
+    d.rect.push(Math.round(s.x - sh.ax * k), Math.round(s.y - sh.ay * k), cv.width * k, cv.height * k);
   }
 
   private shadow(x: number, y: number, r: number, alpha = 0.3): void {
@@ -1629,7 +1688,9 @@ export class Renderer {
       // 倒れかけの者と、木の影に潜む枝絡み（近づくまで紛れている。設計書 §28）は輪郭を出さない。
       // 穢れの樹は、根の予兆が始まってから攻めている間だけ出す（動かず集落も襲わないので、遠くから居場所が透けると現れる驚きが消える）。
       const fa = u.kind === 'tree' ? (u.shown ?? 0) : 1;
-      list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = u.deadT > 0 || u.lurk || fa <= 0 ? null : XRAY_FOE; this.figAlpha = fa; this.drawUndead(u, ex.time); this.figTint = null; this.figAlpha = 1; } });
+      // 敵の赤い輪郭は、主人公か見張りが気づいている間だけ（設計書 §10。notice.ts）。
+      const tint = u.deadT > 0 || u.lurk || fa <= 0 || !Notice.known(g, u) ? null : XRAY_FOE;
+      list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = tint; this.figAlpha = fa; this.drawUndead(u, ex.time); this.figTint = null; this.figAlpha = 1; } });
     }
     // 地面に刺さって残る矢（§36）：刺さった所の奥行きで、建物や人に隠れる。
     if (!this.scenery) for (const f of g.fx) {
@@ -2508,21 +2569,23 @@ export class Renderer {
     this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1); // 倒れた者は白で覆わない
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
     const top = z + spriteTop(sp) * (boss?.scale ?? 1) + 3;
+    // 名札と体力・構えの棒は、気づいている敵にだけ出す（棒で居場所が透けないように。設計書 §10）。
+    const seen = !this.game || Notice.known(this.game, u);
     // 起き上がった住民と屍騎士の名札（設計書 §19）。
-    if (!dead && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.body.x - u.x, this.game.body.y - u.y) < 200) {
+    if (!dead && seen && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.body.x - u.x, this.game.body.y - u.y) < 200) {
       const mk = this.game.world.history.knights.find((k) => k.fate === 'missing');
       const text = rr ? `屍者となった${rr.name}` : `屍騎士${mk?.name ?? ''}`;
       this.deferred.push(() => this.labelAt(u.x, u.y, top + 6, text, '#b8c890'));
     }
-    if (!dead && u.boss && u.maxGuard > 0 && u.guard < u.maxGuard) {
+    if (!dead && seen && u.boss && u.maxGuard > 0 && u.guard < u.maxGuard) {
       const s = this.cam.toScreen(u.x, u.y, top + 3);
       this.bar(s.x, s.y, 22 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
     }
-    if (!dead && u.hp < u.maxHp) {
+    if (!dead && seen && u.hp < u.maxHp) {
       const s = this.cam.toScreen(u.x, u.y, top);
       this.bar(s.x, s.y, (u.kind === 'altarlord' || u.kind === 'cart' || u.kind === 'bell' || u.kind === 'tree' ? 22 : 10) * this.cam.zoom, u.hp / u.maxHp, '#3a3633', '#8a8f80');
     }
-    if (!dead && (u.kind === 'skeleton' || u.kind === 'deadknight' || u.kind === 'armor') && u.guard < u.maxGuard) {
+    if (!dead && seen && (u.kind === 'skeleton' || u.kind === 'deadknight' || u.kind === 'armor') && u.guard < u.maxGuard) {
       const s = this.cam.toScreen(u.x, u.y, top + 3);
       this.bar(s.x, s.y, 10 * this.cam.zoom, u.guard / u.maxGuard, '#3a3633', '#9c8040');
     }
@@ -2552,6 +2615,9 @@ export class Renderer {
     // 手作業の間は、住民と同じ物を持ち、同じ拍子で動く（motion.ts の heroWork）。祭壇は手の武器で打ち続ける（攻撃の姿）。
     const hw = k.dead ? null : Motion.heroWork(k.channel, hr?.job);
     if (hw?.attack) { pose = 'attack'; frame = hw.frame; }
+    // はっとする（設計書 §10）：敵の方へ姿だけ振り向き、盾（松明）を構える。攻撃・回避・打たれた・手作業の最中は出さない（音も鳴らない）。
+    const startled = g.startleT > 0 && Notice.canStartle(g);
+    if (startled) pose = 'block';
     const wk = hr && hr.job !== 'knight' ? Hero.weaponOf(g).kind : 'sword';
     const aim = pose === 'attack' && wk === 'spear' ? Motion.aimAt(g, k.x, k.y, k.facing, BODY.spearRange + 4) : undefined;
     // 騎士でない主人公は、攻撃の終わりに引き戻すコマ（3）がある（槍は突き切った姿から立ち姿へつなぐ。§38）。
@@ -2562,7 +2628,7 @@ export class Renderer {
     // 住民の働く姿の 4 コマ（騎士も、騎士の体に写した同じ姿）。道具を握るので盾・松明は持たず、松明は足元の脇の地面に立てる
     // （game/body.ts の plantedTorch。描くのは drawFigures の主人公の次）。
     const work = hw && !hw.attack ? hw : null;
-    const step = viewStep(worldStep(k.facing), this.cam.angle);
+    const step = viewStep(worldStep(startled ? g.startleA + Math.PI : k.facing), this.cam.angle);
     const sp = work && hr && hr.job !== 'knight'
       ? heroWorkFigure(hr.look, work.hold, step, work.frame, k.gear.armor, hr.infectedDay != null, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day })
       : work
@@ -2571,7 +2637,9 @@ export class Renderer {
       ? heroFigure(hr.look, k.offhand, wk, step, pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, torchFlick)
       : knightFigure(k.offhand, step, pose, frame, k.gear, deep, torchFlick);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
-    this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
+    // はっとする（設計書 §10）：敵から離れる向きへ半歩身を引き、すぐ戻る。
+    const jolt = startled ? Math.sin(Math.PI * (1 - g.startleT / Notice.STARTLE_T)) * 4.5 : 0;
+    this.drawSprite(sp, k.x + Math.cos(g.startleA) * jolt, k.y + Math.sin(g.startleA) * jolt, 0, flick, k.action === 'hurt');
     this.drawHeroWound(g);
     const top = spriteTop(sp) + 3;
     // 作業の進み具合。
@@ -3671,4 +3739,57 @@ function xrayCanvas(): { cv: OffscreenCanvas | HTMLCanvasElement; x: OffscreenCa
   }
   const cv = document.createElement('canvas');
   return { cv, x: cv.getContext('2d')!, off: false };
+}
+
+/** 影を描く物の並び：影の絵と、画面の四角（x, y, w, h を 4 つずつ）。 */
+interface ShadowDraws {
+  cvs: HTMLCanvasElement[];
+  rect: number[];
+}
+
+/** 影のある所を囲む升目の一辺（画面の 1 倍の画素）。 */
+const SHADOW_TILE = 64;
+
+function sameDraws(a: ShadowDraws, b: ShadowDraws): boolean {
+  if (a.cvs.length !== b.cvs.length) return false;
+  for (let i = 0; i < a.cvs.length; i++) if (a.cvs[i] !== b.cvs[i]) return false;
+  for (let i = 0; i < a.rect.length; i++) if (a.rect[i] !== b.rect[i]) return false;
+  return true;
+}
+
+/**
+ * 影を描いた四角（x, y, w, h の並び）が触れる升目を、画面の中で、横に続く升目をつなぎ、さらに同じ幅で縦に続く段をつないだ四角（x, y, w, h の並び）にする。
+ * 影の絵の中で影のある画素は、どれもこのどれかに入る。
+ */
+function shadowBoxes(rect: number[], W: number, H: number, tile: number): number[] {
+  const T = Math.max(1, Math.round(tile));
+  const tw = Math.ceil(W / T), th = Math.ceil(H / T);
+  const on = new Uint8Array(tw * th);
+  for (let i = 0; i < rect.length; i += 4) {
+    const x0 = Math.max(0, Math.floor(rect[i] / T)), y0 = Math.max(0, Math.floor(rect[i + 1] / T));
+    const x1 = Math.min(tw - 1, Math.floor((rect[i] + rect[i + 2]) / T)), y1 = Math.min(th - 1, Math.floor((rect[i + 1] + rect[i + 3]) / T));
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) on[y * tw + x] = 1;
+  }
+  const out: number[] = [];
+  // 前の段の四角（升目の x0, x1 → out の中の位置）。同じ升目の幅なら、縦に伸ばす。
+  let prev = new Map<number, number>();
+  for (let y = 0; y < th; y++) {
+    const cur = new Map<number, number>();
+    for (let x = 0; x < tw; ) {
+      if (!on[y * tw + x]) { x++; continue; }
+      const x0 = x;
+      while (x < tw && on[y * tw + x]) x++;
+      const key = x0 * 4096 + x;
+      const at = prev.get(key);
+      if (at != null) {
+        out[at + 3] = Math.min(H, (y + 1) * T) - out[at + 1];
+        cur.set(key, at);
+      } else {
+        cur.set(key, out.length);
+        out.push(x0 * T, y * T, Math.min(W, x * T) - x0 * T, Math.min(H, (y + 1) * T) - y * T);
+      }
+    }
+    prev = cur;
+  }
+  return out;
 }

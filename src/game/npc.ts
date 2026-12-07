@@ -30,7 +30,7 @@ const SPEED = 50;
 const DAMAGE = 34;
 export const REACH = 30;
 /** 一振りが敵に届く距離。狙う敵を選ぶ時も、振った剣が届くかを決める時も、これを使う（ずれると、選んだ敵に空振りする）。 */
-const SWING_REACH = REACH + 6;
+const SWING_REACH = REACH + 8;
 
 /**
  * 騎士が誓いを立てる。from を渡せば、その住民が誓って騎士になる（§26 I・§29）。渡さなければ、世界の始まる前から誓っていた騎士

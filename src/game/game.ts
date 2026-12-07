@@ -29,6 +29,7 @@ import * as Gate from './gate';
 import * as Watch from './watch';
 import * as UndeadSys from './undead';
 import * as Wildlife from './wildlife';
+import * as Notice from './notice';
 import * as Expedition from './expedition';
 import * as Places from './settlement';
 import * as Life from './life';
@@ -102,7 +103,7 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 37;
+export const SAVE_VERSION = 38;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -345,6 +346,17 @@ export class Game {
    * draw は弓を引いている秒（0 で引いていない）、loose は放った後の秒（姿のため）。aim は引いている間に印を付けた敵。
    */
   heroPerch: (import('./watch').Aloft & { sid: number; draw: number; loose: number; aim?: number | null; tx?: number; ty?: number; stone?: boolean; ammo?: 'bow' | 'stone' }) | null = null;
+  /**
+   * 敵に気づいているか（設計書 §10。notice.ts。保存しない）：亡者の ID から、見失ったあと赤が残る秒。
+   * noticeT はくじを引く間の経過、noticeRng は気づきのくじ（世界の乱数とは別。見え方だけに使うので、成り行きを変えない）。
+   * startleT はすぐそばで初めて気づいてはっとしている残り、startleGap は次にはっとできるまで、startleA は身を引く向き。
+   */
+  foeSeen = new Map<number, number>();
+  noticeT = 0;
+  noticeRng: Rng;
+  startleT = 0;
+  startleGap = 0;
+  startleA = 0;
   /** 主人公が放ち、まだ着いていない矢と石（着いた時に、狙った敵がそこにいれば当たる。§36。保存しない）。 */
   heroShots: { x: number; y: number; uid: number | null; rid: number | null; arrow?: Fx; t: number; dmg: number; stone: boolean; fx?: number; fy?: number }[] = [];
   /**
@@ -435,6 +447,7 @@ export class Game {
     const w = this.world.mods.winterDays;
     this.cal = makeCalendar([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w], this.world.history.yearsAgo);
     this.rng = new Rng(seed ^ 0x5bd1e995);
+    this.noticeRng = new Rng(seed ^ 0x2c1b3c6d);
     this.explored = new Uint8Array(EXPLORE_W * EXPLORE_H);
     this.body = BodySys.createBody(this.world.vx, this.world.vy + 30);
     this.piles = this.world.piles.map((p) => p.iron ?? IRON_PER_PILE);
@@ -776,6 +789,7 @@ export class Game {
     UndeadSys.update(this, dt);
     UndeadSys.updateGas(this, dt);
     Wildlife.update(this, dt);
+    Notice.update(this, dt);
     this.updateExplored();
     Lore.update(this, dt);
     Tips.update(this, dt);
