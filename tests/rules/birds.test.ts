@@ -1,4 +1,4 @@
-// 地面の小鳥（設計書 §10「地面の小鳥」）：昼、畑・森の縁の草地・集落の地面に群れがいて、近づくと飛び立ち、しばらくして誰もいなければ降りてくる。
+// 地面の小鳥（設計書 §10「地面の小鳥」）：昼、畑の跡・森の縁の草地・集落の地面に群れがいて、近づくと飛び立ち、しばらくして誰もいなければ降りてくる。
 // 描画の側の決まりだが、置き場所の決め方と、飛び立つ・降りる流れだけを確かめる。
 import { describe, expect, test } from 'vitest';
 import { birdSky, flockAt, Birds, FLY, SHY, type BirdLand, type Flock, type Shy } from '../../src/render/birds';
@@ -26,7 +26,7 @@ describe('地面の小鳥', () => {
     expect(birdSky({ season: 3, weather: 'clear', dk: 0 })).toBeLessThan(summer);
   });
 
-  test('畑に多く、ただの草地に少なく、道・灰の荒野・穢れた地面・歩けない所にはいない', () => {
+  test('畑の跡に多く、ただの草地に少なく、道・灰の荒野・穢れた地面・歩けない所にはいない', () => {
     const field = flocks(land(() => G_FIELD)).length, grass = flocks(land(() => G_GRASS)).length;
     expect(field).toBeGreaterThan(grass);
     expect(grass).toBeGreaterThan(0);
@@ -36,7 +36,7 @@ describe('地面の小鳥', () => {
     expect(flocks(land(() => G_FIELD, { freeAt: () => false }))).toHaveLength(0);
   });
 
-  test('森の縁の草地は鶸、畑は雲雀、集落は雀。森の縁の草地はただの草地より多い', () => {
+  test('森の縁の草地は鶸、畑の跡は雲雀、集落は雀。森の縁の草地はただの草地より多い', () => {
     // 縦の帯ごとに草地と森を交互にする（どの草地の点も 70 以内に森がある）。
     const edge = land((x) => (Math.floor(x / 100) % 2 ? G_FOREST : G_GRASS));
     const ef = flocks(edge);

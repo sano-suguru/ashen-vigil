@@ -1,6 +1,6 @@
 // 地面の小鳥（設計書 §10「地面の小鳥」）。昼、畑・草地・集落の地面で小さな群れが跳ねてついばみ、人や獣や亡者が近づくと一斉に飛び立つ。
 // 鴉（黒い群れが空を舞う。兆しと敵）と紛れないよう、小さく明るい色で、ふだんは地面にいて、飛ぶのは飛び立って去る間だけ。
-// 置き場所は §15 に従い、原因から決める：実りのある畑に多く、森の縁の草地と集落の地面にもいる。森の奥（梢にいて見えない）・道・水・灰の荒野・穢れた地面にはいない。
+// 置き場所は §15 に従い、原因から決める：農地の畑の跡（草の種）に多く、森の縁の草地と集落の地面にもいる。森の奥（梢にいて見えない）・道・水・灰の荒野・穢れた地面にはいない。
 // 大きなうねりで濃い所と何もない所を作り、季節（冬は少なく、群れは大きい）・天気（雨と嵐の日はいない）・昼の明るさで数が変わる。
 // 環境音（§19）の、農地の昼の雲雀・森の昼の鳥と同じ所に姿を置く。
 // 群れのいる所は世界の升目ごとに決まり（覚えておかない）、飛び立った・降りてくる間の動きだけを描く側が覚える（ゲームの状態には触れない）。
@@ -24,7 +24,7 @@ export const FLY = 1.7;
 /** 飛び立たせる近さ（ワールド単位）。亡者には遠くから逃げる。 */
 export const SHY = 55, SHY_UNDEAD = 110;
 
-/** 小鳥の種類：畑と草地の雲雀・森の縁の鶸・集落の雀。 */
+/** 小鳥の種類：畑の跡と草地の雲雀・森の縁の鶸・集落の雀。 */
 export type BirdKind = 'lark' | 'finch' | 'sparrow';
 
 export interface Flock {
@@ -70,12 +70,12 @@ export function birdSky(s: { season: number; weather: Weather; dk: number }): nu
 export function flockAt(land: BirdLand, ix: number, iy: number, season: number, sky: number): Flock | null {
   if (sky <= 0) return null;
   const pick = hash(ix, iy, 2);
-  // いちばん濃い所（実りの畑）でも、くじがこれより上の升目には来ない。先に安く外す。
+  // いちばん濃い所（畑の跡）でも、くじがこれより上の升目には来ない。先に安く外す。
   if (pick >= sky * 0.62 * 1.7) return null;
   const x = (ix + 0.15 + 0.7 * hash(ix, iy, 0)) * CELL, y = (iy + 0.15 + 0.7 * hash(ix, iy, 1)) * CELL;
   const g = land.groundAt(x, y);
   let w: number, kind: BirdKind;
-  if (g === G_FIELD) { w = season === 3 ? 0.3 : 0.62; kind = 'lark'; }
+  if (g === G_FIELD) { w = season === 3 ? 0.3 : 0.62; kind = 'lark'; } // 冬の畑の跡は種が尽きて少ない。
   else if (g === G_VILLAGE) { w = 0.3; kind = 'sparrow'; }
   else if (g === G_GRASS) {
     // 森の縁の草地は、梢と地面を行き来する鳥が多い。

@@ -2596,7 +2596,8 @@ export class Renderer {
     const m = SHY_UNDEAD + BIRD_CELL;
     const add = (x: number, y: number, r: number) => { if (x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m) shy.push([x, y, r * r]); };
     if (g.body.inside == null) add(g.body.x, g.body.y, SHY);
-    for (const r of g.residents) if (r.alive && r.inside == null) add(r.x, r.y, SHY);
+    // 住民は描く者だけ（主人公自身と騎士の住民は、主人公と騎士として数える）。
+    for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight') add(r.x, r.y, SHY);
     for (const n of g.npcs) if (!n.dead) add(n.x, n.y, SHY);
     for (const a of g.animals) if (a.state !== 'down') add(a.x, a.y, SHY);
     for (const u of g.undead) if (u.deadT <= 0 && !u.lurk && !u.hang) add(u.x, u.y, SHY_UNDEAD);
