@@ -84,7 +84,9 @@ export type SfxName =
   | 'howl'
   | 'heartbeat'
   | 'collapse_wood'
-  | 'collapse_stone';
+  | 'collapse_stone'
+  | 'pot_break'
+  | 'crate_break';
 
 export interface PlayOpts {
   volume?: number;
@@ -1176,6 +1178,32 @@ export class AudioEngine {
         const d = rand(0.35, 0.6);
         this.tone(v, { type: 'sawtooth', f0: 210 * r, f1: 150 * r, dur: d, gain: 0.06, attack: d * 0.3, vibrato: [11, 18] });
         this.noise(v, { dur: d, type: 'bandpass', f0: 700 * r, f1: 520 * r, q: 7, gain: 0.3, attack: d * 0.3 });
+        break;
+      }
+      case 'pot_break': {
+        // 素焼きの壺が割れる：鈍く短い胴の「ゴッ」と、焼き物の乾いた「カシャン」、散る破片の細かな音。
+        const v = this.voice(bus, o, rv(0.15), lp);
+        this.tone(v, { type: 'sine', f0: 210 * r, f1: 110, dur: 0.07, gain: 0.5, attack: 0.002 });
+        this.noise(v, { dur: 0.09, type: 'bandpass', f0: 2400 * r, f1: 1500, q: 1.8, gain: 0.55, attack: 0.001 });
+        this.tone(v, { type: 'triangle', f0: 1350 * r, f1: 1200 * r, dur: 0.05, gain: 0.12, attack: 0.001 });
+        for (let i = 0; i < 6; i++) {
+          const s = 0.03 + Math.pow(rand(0, 1), 0.7) * 0.28, fade = 1 - s * 1.5;
+          this.noise(v, { start: s, dur: 0.02, type: 'bandpass', f0: rand(2500, 5000), q: 6, gain: rand(0.15, 0.35) * fade, attack: 0.001 });
+          const f = rand(1600, 2800) * r;
+          this.tone(v, { start: s, type: 'sine', f0: f, f1: f * 0.9, dur: 0.03, gain: 0.06 * fade, attack: 0.001 });
+        }
+        break;
+      }
+      case 'crate_break': {
+        // 古い木箱を蹴り割る：板の鳴る「バキッ」と、裂けて落ちる板切れ。
+        const v = this.voice(bus, o, rv(0.15), lp);
+        this.tone(v, { type: 'sine', f0: 150 * r, f1: 70, dur: 0.14, gain: 0.7, attack: 0.002 });
+        this.noise(v, { dur: 0.08, type: 'bandpass', f0: 1300 * r, f1: 700, q: 2.5, gain: 0.6, attack: 0.001 });
+        for (let i = 0; i < 4; i++) {
+          const s = 0.03 + rand(0, 0.22);
+          this.noise(v, { start: s, dur: 0.03, type: 'bandpass', f0: rand(900, 2600), q: 4, gain: rand(0.12, 0.3), attack: 0.001 });
+          this.tone(v, { start: s, type: 'sine', f0: rand(140, 230) * r, f1: 90, dur: 0.05, gain: 0.15, attack: 0.002 });
+        }
         break;
       }
       case 'pick_up': {
