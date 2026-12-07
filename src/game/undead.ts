@@ -2207,17 +2207,20 @@ function separate(g: Game): void {
   }
 }
 
+/** 狙う者がこれより近ければ、盾はその者の方を向いているとみなす（打ち合う間合い）。 */
+const FACE_FOE_R = 60;
 /**
- * アンデッドの向いている角度：誰かを狙っていればその者の方、誰も狙っていない時は動きの向き（§12）。
- * 狙う者の方は今の居場所から測る（間合いの中で次の一撃を待つ間は動きの向きが変わらないので、それでは回り込まれる）。
+ * アンデッドの向いている角度：近くの狙う者（主人公・騎士・住民）と打ち合っていればその者の今いる方、それ以外は動きの向き（§12）。
+ * 打ち合う間は今の居場所から測る（間合いの中で次の一撃を待つ間は動きの向きが変わらないので、それでは回り込まれる）。
+ * 遠くの者へ回り道で歩いている間や建物を叩く間は、描く向きと同じ動きの向き。
  */
 export function undeadFacing(g: Game, u: Undead): number {
   const t = u.targetKind === 'body' ? g.body
     : u.targetKind === 'npc' ? g.npc(u.targetId)
     : u.targetKind === 'resident' ? g.resident(u.targetId)
-    : u.targetKind === 'building' ? g.building(u.targetId)
     : undefined;
-  return t && (t.x !== u.x || t.y !== u.y) ? Math.atan2(t.y - u.y, t.x - u.x) : u.heading;
+  if (!t || (t.x === u.x && t.y === u.y) || Math.abs(t.x - u.x) > FACE_FOE_R || dist(t.x, t.y, u.x, u.y) > FACE_FOE_R) return u.heading;
+  return Math.atan2(t.y - u.y, t.x - u.x);
 }
 
 /**
