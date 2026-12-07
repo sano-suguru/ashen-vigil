@@ -578,7 +578,8 @@ function updateShots(g: Game, dt: number): void {
       strikeFoe(g, foe, sh.dmg, Math.atan2(foe.y - (sh.fy ?? foe.y), foe.x - (sh.fx ?? foe.x)), sh.stone ? 'blunt' : 'pierce');
       if (mine) { strikeByHero(false); practice(g, hr!, 'fight', 1.2); }
     } else if (!sh.stone) {
-      // 外れた矢（狙った敵が動いた・闇へ当てずっぽうに射た）は、落ちた所の地面に刺さって残る。
+      // 外れた矢（狙った敵が動いた・闇へ当てずっぽうに射た）は、落ちた所の地面に刺さって残る。飛んできた矢は、刺さった矢に入れ替える。
+      for (const f of g.fx) if (f.kind === 'arrow' && f.tx === sh.x && f.ty === sh.y && f.life - (f.fly ?? 0) < 1) f.life = f.t;
       g.addFx({ kind: 'arrow', x: sh.fx ?? sh.x, y: sh.fy ?? sh.y, z: 30, tx: sh.x, ty: sh.y, tz: 0, life: ARROW_STUCK, fly: 0.0001 });
     }
   }

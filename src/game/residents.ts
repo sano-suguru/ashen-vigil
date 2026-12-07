@@ -1859,7 +1859,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   const reach = bow ? p.reach : Watch.DROP_REACH;
   let foe = null as Game['undead'][number] | null, fd = reach;
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.burnT > 0 || u.hang || (u.fly ?? 0) > 10) continue;
+    if (u.deadT > 0 || u.burnT > 0 || u.hang || u.lurk || (u.fly ?? 0) > 10) continue; // 木に紛れた枝絡みは見えない
     const d = dist(u.x, u.y, p.x, p.y);
     if (d < fd) { fd = d; foe = u; }
   }
