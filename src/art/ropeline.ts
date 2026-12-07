@@ -1,7 +1,6 @@
 // 新しい柵の線にかかる畑に張る、杭と縄のボクセルモデル（設計書 §6）。畑の一辺ぶんを一つの模型にし、描画側が四辺を回して並べる。
-// 一辺をさらに短い切れに分け（chunk）、描画側が切れごとに前後の順を決める。一辺を一つで並べると、カメラを回して辺が画面の奥へ向いた時、
-// 縄の遠い端の手前にいる人が縄の下になった（手前の縄は畑の中の人の足を隠し、奥の縄は隠さない）。切れは切れの幅だけの小さな模型で、
-// 描画側は辺の中心から切れの中心までずらして置く。切れの境は杭を避ける（杭が二つに割れて前後の順が食い違わないように）。
+// 前後の順は描画側が、焼いた一辺の絵を画面の帯に切り分けて、帯ごとに決める（一辺を一つで並べると、辺が画面の奥へ向いた時に
+// 縄の遠い端の手前にいる人が縄の下になる。模型を切れに分けて別々に焼くと、切れごとに画素の揃い方が違い、継ぎ目で縄が途切れた）。
 // 線や四角を画面に描き足すと、光も影も厚みもなく、畑を選んだ時の枠に見えた。足場と同じく模型にして影を落とす。
 // 人が手で打った杭なので、間・高さ・傾きは杭ごとに少しずつ違い、縄は杭の間で垂れる（垂れは高さの向きに付けるので、どの向きから見ても垂れて見える）。
 // 畑の縁の編み垣と見分けられるよう、杭は編み垣より高く、縄は編み垣より上を通る、白っぽい麻の色にする。
@@ -23,11 +22,6 @@ const STAKE_H = 14;
 /** 辺の長さの上限（番号に詰める）。 */
 const MAX_LEN = 255;
 
-/** 切れのおおよその長さ（人の幅ほど。これより長いと、辺が画面の奥へ向いた時に前後の順が狂って見える）。 */
-const CHUNK = 12;
-/** 切れの数の上限（番号に詰める）。 */
-const MAX_CHUNKS = 32;
-
 const lenOf = (len: number) => Math.max(8, Math.min(MAX_LEN, Math.round(len)));
 
 /** 杭の位置（辺の始めからの長さ）と、杭ごとの高さ・傾き・縄を結ぶ高さ。始めと終わりは角の杭。 */
@@ -41,55 +35,25 @@ function layout(len: number, seed: number) {
   for (let j = 0; j <= spans; j++) {
     const corner = j === 0 || j === spans;
     const a = Math.round((j * len) / spans + (corner ? 0 : (rnd(j, 2) - 0.5) * 6));
-    if (corner) { stakes.push({ a, top: STAKE_H + 1, lx: 0, ly: 0, tie: STAKE_H - 2 }); continue; }
+    if (corner) { stakes.push({ a, top: STAKE_H + 1, lx: 0, ly: 0, tie: ROPE_TIE }); continue; }
     const top = STAKE_H - 2 + Math.floor(rnd(j, 3) * 4);
     stakes.push({ a, top, lx: (rnd(j, 4) - 0.5) * 2.4, ly: (rnd(j, 5) - 0.5) * 2.4, tie: top - 3 - Math.floor(rnd(j, 6) * 2) });
   }
   return { stakes, rnd };
 }
 
-/**
- * 辺の長さ len・種 seed の模型の幅と、切れの境（模型の x。始めは 0、終わりは幅）。
- * 境はおおよそ等しく分け、杭（傾きと結び目の分を含む）にかかる境は杭の後ろへずらす。
- */
-export function ropeLineChunks(len: number, seed: number): { width: number; bounds: number[] } {
-  len = lenOf(len);
-  const width = len + 2 * PAD, n = Math.min(MAX_CHUNKS, Math.ceil(width / CHUNK));
-  const posts = layout(len, seed).stakes.map((s) => PAD + s.a);
-  const bounds = [0];
-  for (let k = 1; k < n; k++) {
-    let x = Math.round((k * width) / n);
-    for (const p of posts) if (x > p - 3 && x < p + 4) x = p + 4;
-    if (x > bounds[bounds.length - 1] && x < width) bounds.push(x);
-  }
-  bounds.push(width);
-  return { width, bounds };
+/** 模型の種類の番号に詰める（len：辺の長さ・seed：杭ごとの揃わなさの種 0..15）。 */
+export function ropeLineVariant(len: number, seed: number): number {
+  return lenOf(len) * 16 + (seed & 15);
 }
 
-/** 模型の種類の番号に詰める（len：辺の長さ・seed：杭ごとの揃わなさの種 0..15・chunk：切れの番号）。 */
-export function ropeLineVariant(len: number, seed: number, chunk: number): number {
-  return (lenOf(len) * 16 + (seed & 15)) * MAX_CHUNKS + Math.max(0, Math.min(MAX_CHUNKS - 1, chunk));
-}
+export const ROPE_LINE_VARIANTS = (MAX_LEN + 1) * 16;
 
-export const ROPE_LINE_VARIANTS = (MAX_LEN + 1) * 16 * MAX_CHUNKS;
-
-/** 一辺まるごとの模型（切れを続けて作るので、最後に作った一つだけ覚えておく）。 */
-let lastSide: { key: number; m: VoxelModel } | null = null;
+/** 縄を結ぶ高さのおおよそ（描画側が、帯の境を縄の高さで測るのに使う）。 */
+export const ROPE_TIE = STAKE_H - 2;
 
 export function ropeLine(variant: number): VoxelModel {
-  const chunk = variant % MAX_CHUNKS;
-  const key = Math.floor(variant / MAX_CHUNKS);
-  const len = Math.max(8, Math.floor(key / 16)), seed = key % 16;
-  if (lastSide?.key !== key) lastSide = { key, m: side(len, seed) };
-  const full = lastSide.m;
-  const { bounds } = ropeLineChunks(len, seed);
-  const k = Math.min(chunk, bounds.length - 2), lo = bounds[k], hi = bounds[k + 1];
-  const m = new VoxelModel(hi - lo, full.d, full.h);
-  for (let z = 0; z < full.h; z++) for (let y = 0; y < full.d; y++) for (let x = lo; x < hi; x++) {
-    const c = full.vox[full.idx(x, y, z)];
-    if (c) m.vox[m.idx(x - lo, y, z)] = c;
-  }
-  return m;
+  return side(Math.max(8, Math.floor(variant / 16)), variant % 16);
 }
 
 /** 一辺まるごとの模型。 */
@@ -132,7 +96,8 @@ function side(len: number, seed: number): VoxelModel {
       const t = i / n;
       const x = Math.round(ax + (bx - ax) * t), y = Math.round(ay + (by - ay) * t);
       const z = Math.round(za + (zb - za) * t - sag * 4 * t * (1 - t));
-      const c = hash3(x, j, seed) < 0.15 ? ROPE_DARK : pick(ROPE, x >> 1, j, 3);
+      // 撚りの影：縄目は決まった間で巡る（くじで散らさない）。
+      const c = (x + j) % 4 === 0 ? ROPE_DARK : pick(ROPE, x >> 1, j, 3);
       m.put(x, y, z, c);
       m.put(x, y + 1, z, shade(c, 0.82));
     }
