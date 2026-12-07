@@ -593,16 +593,22 @@ function workTarget(g: Game, c: NonNullable<Game['body']['channel']>): { x: numb
   switch (c.kind) {
     case 'chop': case 'mine': case 'herb': { const p = g.world.props[c.id]; return p && p.amount > 0 ? p : null; }
     case 'salvage': return pileLeft(g, c.id) > 0 ? g.world.piles[c.id] ?? null : null;
-    case 'build': case 'tend': case 'harvest': return g.building(c.id) ?? null;
+    case 'build': case 'tend': return g.building(c.id) ?? null;
+    // 刈り入れは、実った穂がもうなければ（住民が先に刈った）手を止める。
+    case 'harvest': { const b = g.building(c.id); return b && (b.growth ?? 0) >= 1 ? b : null; }
     case 'forge': { const s = g.settlement(c.id); const b = s && smithy(g, s); return b && isStanding(b) ? b : null; }
     case 'butcher': return g.animals.find((a) => a.id === c.id && a.state === 'down') ?? null;
-    case 'tendwound': { const o = g.resident(c.id); return o && o.alive ? o : null; }
+    // 手当ての相手が歩み去った（住民の手当てで追い直す隔たりより離れた）ら、手を止める。
+    case 'tendwound': { const o = g.resident(c.id); return o && o.alive && o.inside == null && dist(o.x, o.y, g.body.x, g.body.y) <= TEND_REACH ? o : null; }
     case 'keep': return g.corpses.find((o) => o.id === c.id && o.carrier == null) ?? null;
     case 'bury': return c.corpse == null ? g.body : g.corpses.find((o) => o.id === c.corpse && o.carrier == null) ?? null;
     case 'altar': { const st = g.world.sites[c.id]; return st ? { x: st.altarX, y: st.altarY } : null; }
     default: return g.body;
   }
 }
+
+/** 手当ての相手がこれより離れたら手を止める（住民の手当てが追い直す隔たりと同じ。residents.ts）。 */
+const TEND_REACH = 24;
 
 /** 静かな祈りの音の間（住民の弔い・清め・手当てと同じ）。 */
 const PRAY_SOUND = 2;

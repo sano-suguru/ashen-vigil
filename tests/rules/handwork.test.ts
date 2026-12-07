@@ -180,6 +180,43 @@ describe('手作業の音と向き', () => {
     expect(c.staged).toBe(true);
   });
 
+  test('弔う：主人公が弔っている間、司祭はその亡骸に手を出さない', () => {
+    const g = adult();
+    const r = Hero.heroOf(g)!;
+    const s = g.settlement(r.sid)!;
+    const o = g.rOf(s).find((x) => x !== r && x.age >= 15 && x.job !== 'priest')!;
+    if (!g.rOf(s).some((x) => x.job === 'priest')) { const p = g.rOf(s).find((x) => x !== r && x !== o && x.age >= 15)!; p.job = 'priest'; }
+    Residents.die(g, o, '確かめのため');
+    const c = g.corpses.find((x) => x.rid === o.id)!;
+    Funeral.shoulder(g, c);
+    r.skills = { ...r.skills, rite: 31 };
+    expect(Work.startBury(g, s)).toBeNull();
+    for (let n = 0; n < 30 * 4 && g.body.channel; n++) {
+      g.update(1 / 30, null);
+      expect(g.residents.some((x) => x.task?.kind === 'rite' && x.task.targetId === c.id)).toBe(false);
+    }
+  });
+
+  test('刈り入れ：住民が先に刈り終えたら手を止める。手当て：相手が歩み去ったら手を止める', () => {
+    const g = adult('priest');
+    const r = Hero.heroOf(g)!;
+    const s = g.settlement(r.sid)!;
+    const farm = g.bOf(s).find((b) => b.type === 'farm' && b.progress >= 1)!;
+    farm.growth = 1;
+    expect(Work.startFarm(g, farm)).toBeNull();
+    run(g, 0.5);
+    farm.growth = 0;
+    run(g, 0.2);
+    expect(g.body.channel).toBeNull();
+    const o = g.rOf(s).find((x) => x !== r && x.age >= 15)!;
+    o.hp = 40;
+    g.body.x = o.x + 10; g.body.y = o.y;
+    expect(Work.startTend(g, o)).toBeNull();
+    o.x += 60;
+    run(g, 0.2);
+    expect(g.body.channel).toBeNull();
+  });
+
   test('弔う：祈りの音で弔い終え、亡骸が弔われる', () => {
     const g = adult();
     const r = Hero.heroOf(g)!;

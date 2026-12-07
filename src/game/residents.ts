@@ -929,6 +929,9 @@ function corpseTask(g: Game, r: Resident, asPriest: boolean): boolean {
   if (!list.length) return false;
   const hasPriest = g.rOf(s).some((o) => o.job === 'priest' && o.age >= 15);
   const busy = new Set(g.rOf(s).filter((o) => o !== r && (o.task?.kind === 'haul' || o.task?.kind === 'rite')).map((o) => o.task!.targetId));
+  // 主人公が自分で弔っている亡骸（弔いの場に下ろして祈っている間）には手を出さない。
+  const ch = g.body.channel;
+  if (ch?.kind === 'bury' && ch.corpse != null) busy.add(ch.corpse);
   const canRite = asPriest || !hasPriest;
   for (const c of list) {
     if (busy.has(c.id) || c.carrier != null) continue;
