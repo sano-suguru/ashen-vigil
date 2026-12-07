@@ -628,7 +628,7 @@ export function memories(g: Game, r: Resident): StoryLine[] {
   const byAge = new Map<number, Cand>();
   for (const c of cands.filter((o) => o.pri >= 0).sort((a, b) => a.pri - b.pri)) if (!byAge.has(c.age)) byAge.set(c.age, c);
   const picked = [...byAge.values()].sort((a, b) => a.pri - b.pri || b.age - a.age).slice(0, MEMORY_MAX);
-  return [...always, ...picked].sort((a, b) => a.age - b.age || a.day - b.day).map(({ age, text }) => ({ age: Math.min(cap, age), text }));
+  return [...always, ...picked].sort((a, b) => a.age - b.age || a.day - b.day).map(({ age, text, day }) => ({ age: Math.min(cap, age), text, day }));
 }
 
 // ---- 世界の一日目に生まれを置く ----
