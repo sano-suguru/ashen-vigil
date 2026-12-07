@@ -526,7 +526,13 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
 /** 矢・石の落ちる所：狙う敵がいればその足元、いなければマウスの指す地面の点（届く広さまでに縮める）。 */
 function landing(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): { x: number; y: number } {
   const p = g.heroPerch!.perch, reach = bow ? p.reach : Watch.DROP_REACH;
-  const x = t ? t.x : inp.aimX, y = t ? t.y : inp.aimY;
+  let x = t ? t.x : inp.aimX, y = t ? t.y : inp.aimY;
+  if (t && t.moving) {
+    // 先を読む（§36）：マウスが動く敵の進む先にあれば、その分だけ前に落とす（後ろ・横へのずれは使わない）。
+    const hx = Math.cos(t.heading), hy = Math.sin(t.heading);
+    const lead = Math.min(AIM_SNAP, Math.max(0, (inp.aimX - t.x) * hx + (inp.aimY - t.y) * hy));
+    x += hx * lead; y += hy * lead;
+  }
   const d = dist(p.x, p.y, x, y);
   return d > reach ? { x: p.x + ((x - p.x) / d) * reach, y: p.y + ((y - p.y) / d) * reach } : { x, y };
 }
@@ -565,8 +571,9 @@ function updateShots(g: Game, dt: number): void {
     if (sh.uid != null) {
       const u = g.undead.find((o) => o.id === sh.uid);
       if (u && shootable(u) && dist(u.x, u.y, sh.x, sh.y) <= SHOT_HIT_R) foe = u;
-    } else {
-      // 狙いを付けずに射た矢も、着いた所に敵がいれば当たる。
+    }
+    if (!foe) {
+      // 狙った敵でなくても（狙いを付けずに射た矢も）、着いた所に敵がいれば当たる。
       let bd = SHOT_HIT_R * 0.8;
       for (const u of g.undead) if (shootable(u)) { const d = dist(u.x, u.y, sh.x, sh.y); if (d < bd) { bd = d; foe = u; } }
     }

@@ -319,6 +319,32 @@ describe('主人公が上から射る（§36）', () => {
     expect(g.fx.some((f) => f.kind === 'arrow' && f.life > 2)).toBe(false);
   });
 
+  test('走る敵は、足元を狙えば外れ、進む先にマウスを置いて射れば当たる', () => {
+    const shotAt = (lead: number): boolean => {
+      const g = newGame();
+      const { s } = atTowerFoot(g);
+      toDay(g);
+      const p = climbUp(g);
+      s.arrows = 10;
+      const at = outward(s, p, 110);
+      const u = dummy(g, at);
+      // 台から見て横へ走る（速い敵）。
+      const ox = at.x - p.x, oy = at.y - p.y, l = Math.hypot(ox, oy), hx = -oy / l, hy = ox / l, v = 45;
+      u.heading = Math.atan2(hy, hx);
+      let t = 0;
+      const each = () => { u.x = at.x + hx * v * t; u.y = at.y + hy * v * t; u.moving = true; t += 1 / 60; };
+      run(g, BOW_DRAW + 0.2, { input: () => aimAt(at.x, at.y, true), each: () => { u.x = at.x; u.y = at.y; u.moving = true; } });
+      run(g, 1 / 60, { input: () => aimAt(u.x + hx * lead, u.y + hy * lead, false), each: () => { u.moving = true; } });
+      const sh = g.heroShots[0];
+      expect(sh?.uid).toBe(u.id);
+      run(g, 1, { each, step: 1 / 60 });
+      // 外れた主人公の矢だけが、落ちた所に刺さって残る（住民の矢が当たっても数えない）。
+      return !g.fx.some((f) => f.kind === 'arrow' && f.life > 2 && f.tx === sh!.x && f.ty === sh!.y);
+    };
+    expect(shotAt(0)).toBe(false);
+    expect(shotAt(16)).toBe(true);
+  });
+
   test('夜、灯りの届かない所の敵には印が付かず、灯りの中の敵には付く', () => {
     const g = newGame();
     const { s } = atTowerFoot(g);
