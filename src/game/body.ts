@@ -352,7 +352,9 @@ function applyDamage(g: Game, dmg: number): void {
   g.shake = Math.max(g.shake, 0.3);
   if (dmg >= 1) {
     g.play('hurt', k.x, k.y);
-    g.addFx({ kind: 'blood', x: k.x, y: k.y, z: 10, life: 0.5 });
+    // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（§36）。
+    const pose = Watch.heroPose(g);
+    g.addFx({ kind: 'blood', x: pose?.x ?? k.x, y: pose?.y ?? k.y, z: (pose?.z ?? 0) + 10, life: 0.5 });
   }
   if (k.hp <= 0) bodyDown(g);
 }

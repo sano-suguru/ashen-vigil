@@ -2389,7 +2389,9 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
   // 警鐘で起きた大人なら、一撃受けた印を付ける（§36。退かせる）。
   const roused = r.sid >= 0 ? g.watchRoused.get(r.sid) : undefined;
   if (roused?.has(r.id)) roused.set(r.id, true);
-  g.addFx({ kind: 'blood', x: r.x, y: r.y, z: 8, life: 0.5 });
+  // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（体の場所は立つ所・登り口で、高さは持たない。§36）。
+  const pose = Watch.poseOf(g, r);
+  g.addFx({ kind: 'blood', x: pose?.x ?? r.x, y: pose?.y ?? r.y, z: (pose?.z ?? 0) + 8, life: 0.5 });
   g.play('hurt', r.x, r.y, 0.6);
   if (r.hp <= 0) {
     const house = by === 'wraith' && r.inside != null ? g.building(r.inside) : undefined;
