@@ -11,7 +11,7 @@ import { JOB_NAMES, MALE_NAMES, FEMALE_NAMES } from './lines';
 import * as Kin from './kin';
 import { chapelOf } from './settlement';
 import { kanjiNum, causeShort, townLabel } from '../world/history';
-import { BIOME_NAMES } from '../world/terrain';
+import { BIOME_NAMES, B_SWAMP, B_HIGH, B_ASH, B_BATTLE, B_FOREST } from '../world/terrain';
 import { KIND_NAMES } from '../world/names';
 import * as Npc from './npc';
 import * as Hero from './hero';
@@ -145,6 +145,39 @@ function addAdult(g: Game, s: Settlement, sex: 'm' | 'f', job: Job, age: number)
   return r;
 }
 
+/** 生まれる前に亡くなった人の死に方。 */
+export type PastCause = '疫病で死んだ' | '夜の襲撃で死んだ' | '冬を越せずに死んだ' | '噛まれて死んだ' | '産褥で死んだ';
+
+/**
+ * 生まれる前に亡くなった人の死に方を、その集落の土地と歴史から選ぶ（§15 の 5：別々に引かず、一つの歴史から）。
+ * 沼は疫病、高地は冬、灰の荒野と古戦場は夜の襲撃、森は噛まれることが多い。近くの町が落ちた訳（疫病・死者の群れと火・飢え）も同じ死に方を増やす。
+ * その頃にその集落で本当に死んだ人がいれば、その死に方をいちばん重く見る（同じ冬・同じ疫病で亡くなった、と読めるように）。
+ * pool は、その人に起こりうる死に方（産褥は連れ合いだけなど）。
+ */
+export function pastCause(g: Game, s: Settlement, yearsAgo: number, rng: Rng, pool: readonly PastCause[]): PastCause {
+  const w = new Map<PastCause, number>(pool.map((c) => [c, c === '噛まれて死んだ' ? 0.6 : c === '産褥で死んだ' ? 0.5 : 1]));
+  const add = (c: PastCause, m: number) => { const v = w.get(c); if (v != null) w.set(c, v * m); };
+  if (s.biome === B_SWAMP) add('疫病で死んだ', 2.5);
+  else if (s.biome === B_HIGH) add('冬を越せずに死んだ', 2.5);
+  else if (s.biome === B_ASH || s.biome === B_BATTLE) add('夜の襲撃で死んだ', 2);
+  else if (s.biome === B_FOREST) add('噛まれて死んだ', 2);
+  const town = g.world.history.towns.filter((t) => !t.home && Math.hypot(t.x - s.x, t.y - s.y) < 1100).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y))[0];
+  if (town?.cause === 'plague') add('疫病で死んだ', 2);
+  else if (town?.cause === 'horde' || town?.cause === 'fire') add('夜の襲撃で死んだ', 2);
+  else if (town?.cause === 'famine') add('冬を越せずに死んだ', 2);
+  // その頃（前後一年）に、その集落で本当に死んだ人の死に方。
+  const day = g.clock.day - yearsAgo * yearDays(g), span = yearDays(g);
+  for (const r of g.residents) {
+    if (r.alive || r.deathDay == null || Math.abs(r.deathDay - day) > span || (r.sid !== s.id && r.restSid !== s.id) || !r.deathCause) continue;
+    const c = r.deathCause;
+    const k: PastCause | null = /感染|疫病|病/.test(c) ? '疫病で死んだ' : /噛ま|屍者/.test(c) ? '噛まれて死んだ' : /飢え|冬|凍/.test(c) ? '冬を越せずに死んだ' : /襲|斬|啜|裂|貫/.test(c) ? '夜の襲撃で死んだ' : null;
+    if (k && w.has(k)) w.set(k, w.get(k)! + 3);
+  }
+  let t = rng.next() * [...w.values()].reduce((a, b) => a + b, 0);
+  for (const [c, v] of w) { t -= v; if (t < 0) return c; }
+  return pool[pool.length - 1];
+}
+
 /**
  * もう亡くなった両親（大人になった子の親）。亡くなった年と訳は、その親の年から決める
  * （老いの頃を越えていれば老衰、そうでなければ、この世界でよくある死に方）。
@@ -155,12 +188,12 @@ function lostParents(g: Game, s: Settlement, job: Job, childAge: number): [Resid
   const at = g.rng.int(Math.min(8, childAge - 1), childAge - 1);
   const yearsAgo = childAge - at;
   const age = Math.min(42, at + gap);
-  const cause = age >= OLD_AGE_MIN ? '老衰で死んだ' : g.rng.pick(['疫病で死んだ', '夜の襲撃で死んだ', '冬を越せずに死んだ', '噛まれて死んだ']);
+  const cause = age >= OLD_AGE_MIN ? '老衰で死んだ' : pastCause(g, s, yearsAgo, g.rng, ['疫病で死んだ', '夜の襲撃で死んだ', '冬を越せずに死んだ', '噛まれて死んだ']);
   const a = ghost(g, g.rng.chance(0.5) ? 'm' : 'f', age, job, yearsAgo, cause, s);
   // もう一人は、少し前か後に。
   const yb = Math.max(0.5, yearsAgo + g.rng.int(-3, 3));
   const ageB = Math.max(18, Math.min(42, age + g.rng.int(-3, 3) - (yb - yearsAgo)));
-  const causeB = ageB >= OLD_AGE_MIN ? '老衰で死んだ' : g.rng.pick(['疫病で死んだ', '夜の襲撃で死んだ', '冬を越せずに死んだ']);
+  const causeB = ageB >= OLD_AGE_MIN ? '老衰で死んだ' : pastCause(g, s, yb, g.rng, ['疫病で死んだ', '夜の襲撃で死んだ', '冬を越せずに死んだ']);
   const b = ghost(g, a.sex === 'm' ? 'f' : 'm', ageB, job === 'farmer' ? 'gatherer' : 'farmer', yb, causeB, s);
   a.spouseId = b.id; b.spouseId = a.id;
   return [a, b];
@@ -377,9 +410,10 @@ function family(g: Game, r: Resident, rng: Rng): void {
   let sp = g.rOf(s).find((o) => o.sex === sex && o.spouseId == null && o.id !== r.id && !o.vow && o.job !== 'knight' && Math.abs(o.age - r.age) <= 6 && !r.parents.includes(o.id));
   const widowed = rng.chance(0.2);
   if (!sp) {
-    sp = widowed
-      ? ghost(g, sex, Math.max(18, sAge - rng.int(1, 5)), rng.pick(['farmer', 'gatherer', 'hunter'] as Job[]), rng.int(1, 5), rng.pick(['疫病で死んだ', '夜の襲撃で死んだ', '産褥で死んだ', '冬を越せずに死んだ']), s)
-      : addAdult(g, s, sex, rng.pick(['farmer', 'gatherer', 'hunter', 'carpenter'] as Job[]), sAge);
+    if (widowed) {
+      const ago = rng.int(1, 5);
+      sp = ghost(g, sex, Math.max(18, sAge - rng.int(1, 5)), rng.pick(['farmer', 'gatherer', 'hunter'] as Job[]), ago, pastCause(g, s, ago, rng, sex === 'f' ? ['疫病で死んだ', '夜の襲撃で死んだ', '産褥で死んだ', '冬を越せずに死んだ'] : ['疫病で死んだ', '夜の襲撃で死んだ', '冬を越せずに死んだ']), s);
+    } else sp = addAdult(g, s, sex, rng.pick(['farmer', 'gatherer', 'hunter', 'carpenter'] as Job[]), sAge);
   }
   r.spouseId = sp.id;
   sp.spouseId = r.id;
