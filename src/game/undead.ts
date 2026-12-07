@@ -1863,7 +1863,8 @@ export function update(g: Game, dt: number): void {
       if (u.kind === 'altarlord') g.play('swing', u.x, u.y, 0.4);
       continue;
     }
-    if (inRange) { u.moving = false; continue; }
+    // 間合いの中で次の一撃を待つ間も、狙う者の方へ向き直る（描く向きと盾の向き。回り込まれても、待つ間に向き直る）。
+    if (inRange) { u.moving = false; if (tx != null && ty != null) faceTo(u, tx - u.x, ty - u.y); continue; }
     // 荷車の引き手：轅に繋がれているので、自分では歩かない（荷車が動かす）。
     if (u.hitch != null && hitchedTo(g, u)) continue;
 
@@ -2207,30 +2208,15 @@ function separate(g: Game): void {
   }
 }
 
-/** 狙う者がこれより近ければ、盾はその者の方を向いているとみなす（打ち合う間合い）。 */
-const FACE_FOE_R = 60;
-/**
- * アンデッドの向いている角度：近くの狙う者（主人公・騎士・住民）と打ち合っていればその者の今いる方、それ以外は動きの向き（§12）。
- * 打ち合う間は今の居場所から測る（間合いの中で次の一撃を待つ間は動きの向きが変わらないので、それでは回り込まれる）。
- * 遠くの者へ回り道で歩いている間や建物を叩く間は、描く向きと同じ動きの向き。
- */
-export function undeadFacing(g: Game, u: Undead): number {
-  const t = u.targetKind === 'body' ? g.body
-    : u.targetKind === 'npc' ? g.npc(u.targetId)
-    : u.targetKind === 'resident' ? g.resident(u.targetId)
-    : undefined;
-  if (!t || (t.x === u.x && t.y === u.y) || Math.abs(t.x - u.x) > FACE_FOE_R || dist(t.x, t.y, u.x, u.y) > FACE_FOE_R) return u.heading;
-  return Math.atan2(t.y - u.y, t.x - u.x);
-}
-
 /**
  * 構え（盾）で一撃を受ける者か：骸骨兵・屍騎士・構えを持つ主で、構えが残り、よろめいていない。
- * toward は受ける者から打った者への向き。盾は向いている側（左右およそ 69°）から来る一撃だけを受ける（§28）。
- * 打つ者が主人公でも住民・騎士でも同じ（ほかの者を狙っている間に横・後ろから打てば通る）。
+ * toward は受ける者から打った者への向き。盾は向いている側（u.heading。描く向きと同じ）の左右およそ 69° から来る一撃だけを受ける（§28）。
+ * 向きは、歩けば動きの向き、間合いの中では狙う者の方、振りかぶれば振る先。
+ * 打つ者が主人公でも住民・騎士でも同じ（ほかの者と打ち合っている間に横・後ろから打てば通る）。
  */
-export function guardsFrom(g: Game, u: Undead, toward: number): boolean {
+export function guardsFrom(u: Undead, toward: number): boolean {
   if (!(u.kind === 'skeleton' || u.kind === 'deadknight' || (u.boss && u.maxGuard > 0)) || u.guard <= 0 || u.staggerT > 0) return false;
-  return Math.abs(angleDiff(undeadFacing(g, u), toward)) < 1.2;
+  return Math.abs(angleDiff(u.heading, toward)) < 1.2;
 }
 
 export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: number): void {

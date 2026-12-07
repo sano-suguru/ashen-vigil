@@ -1744,8 +1744,9 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   dropDayTask(r);
   if (r.inside != null) { if (r.hp < 30 && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
   if (r.hp < 30) {
-    // 深手を負ったら聖堂へ退く。高い所にいれば、まず降りる。
+    // 深手を負ったら聖堂へ退く。高い所にいれば、まず降りる。担いでいた荷は置いて退く（蓄えに足す）。
     if (climbDown(g, r, dt)) return true;
+    deposit(g, r);
     const ch = chapelOf(g, home);
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s) {
@@ -1849,7 +1850,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
  */
 export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number, style: Strike): void {
   if (foe.kind === 'armor') strikeArmor(g, foe, dmg);
-  else if (guardsFrom(g, foe, a + Math.PI)) {
+  else if (guardsFrom(foe, a + Math.PI)) {
     foe.guard -= dmg;
     g.play('block', foe.x, foe.y, 0.6);
     if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = 2; foe.winding = false; g.play('guard_break', foe.x, foe.y); } // 構えも崩れる（主人公・騎士が崩した時と同じ）
@@ -2224,6 +2225,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
     // 高い所にいれば、まず降りる（降りるまでは駆けつけた者のまま。降りてから聖堂へ向かう）。
     if (r.inside == null && climbDown(g, r, dt)) return true;
     Watch.unrouse(g, r);
+    deposit(g, r); // 担いでいた荷は置いて退く（蓄えに足す）
     r.attackT = 0;
     // 聖堂の中なら、そのまま休む。家の中で（死霊に）襲われたなら、家を出て聖堂へ退く。
     if (r.inside != null) { if (g.building(r.inside)?.type === 'chapel') return false; leave(g, r); }
@@ -2235,8 +2237,9 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 聖堂へ退いている間は、手当てを受けて退く体力を超えるまで休む（§40）。
   if (r.inside != null) { if (r.hp < WATCH_RETREAT && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
   if (r.hp < WATCH_RETREAT) {
-    // 傷を負ったら聖堂へ退く。戦い慣れていないので、見張りより早く退く。高い所にいれば、まず降りる。
+    // 傷を負ったら聖堂へ退く。戦い慣れていないので、見張りより早く退く。高い所にいれば、まず降りる。担いでいた荷は置いて退く。
     if (climbDown(g, r, dt)) return true;
+    deposit(g, r);
     const ch = chapelOf(g, home);
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s && walkToDoor(g, r, s, dt, 5)) enter(g, r, s);

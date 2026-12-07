@@ -197,6 +197,20 @@ describe('荷を担いだまま（§36）', () => {
     expect(Math.hypot(r.x - post.x, r.y - post.y)).toBeGreaterThan(60);
   });
 
+  test('深手で聖堂へ退く夜番は、担いでいた荷を置いて退く（担いだまま聖堂に籠もらない）', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const r = g.rOf(s).find((o) => o.alive && o.age >= 15 && o.job !== 'watchman' && o.job !== 'knight' && o.id !== g.heroRid && Watch.canWatch(g, o))!;
+    setDuty(g, s, [r]);
+    const post = Watch.postOf(g, s, r);
+    r.inside = null; r.x = post.x; r.y = post.y;
+    r.hp = 5;
+    r.carrying = { res: 'stone', amt: 4 };
+    run(g, 0.1);
+    expect(r.carrying).toBeNull();
+  });
+
   test('担いでいた荷を蓄えに納める前に、次の荷（木を切った木材）を持っても、前の荷は消えずに蓄えに足される', () => {
     const g = newGame();
     const s = village(g);
