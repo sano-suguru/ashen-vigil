@@ -23,7 +23,7 @@ import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
 /** 敵の高さに届くか（height.ts）。守り手ごとに敵の数だけ呼ぶので手元に写す。 */
-const hits = hits_, W_FOOT = W_FOOT_, W_BOW = W_BOW_;
+const hits = hits_, W_FOOT = W_FOOT_, W_BOW = W_BOW_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_;
 // 毎コマ住民ごとに使うので、手元の値に写す（CLAUDE.md：テストで読み込んだ値の問い合わせが重くならないように）。
 const FIELD_R = FIELD_R_;
 // undead.ts とは互いに読み込み合い、読み込んだ時にはまだ値がないので、初めて使う時に手元へ写す。
@@ -53,7 +53,7 @@ import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
 import * as Height from './height';
-import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_ } from './height';
+import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_ } from './height';
 import * as Motion from './motion';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
@@ -2303,7 +2303,7 @@ function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: n
   for (const n of g.npcs) if (!n.dead && !n.gone && n.sid === home.id && n.hp > n.maxHp * 0.3 && Math.hypot(n.x - foe.x, n.y - foe.y) <= FRIEND_R && !wallBetween(g.world, n.x, n.y, foe.x, foe.y)) return true;
   // 主人公は、その集落の人で、外の地面に立っている時だけ（高い所に上がっている者は、登り降りの途中も、そばで戦う加勢に数えない。住民と同じ。§36）。
   const hr = g.resident(g.heroRid);
-  return !!hr && hr.sid === home.id && Height.bodyLevel(g) === Height.H_GROUND && Math.hypot(g.body.x - foe.x, g.body.y - foe.y) <= FRIEND_R && !wallBetween(g.world, g.body.x, g.body.y, foe.x, foe.y);
+  return !!hr && hr.sid === home.id && bodyLevel(g) === H_GROUND && Math.hypot(g.body.x - foe.x, g.body.y - foe.y) <= FRIEND_R && !wallBetween(g.world, g.body.x, g.body.y, foe.x, foe.y);
 }
 
 /** 昨夜の夜番は、朝のうち眠る（見張りの朝と同じ。§36）。眠っていれば true。 */

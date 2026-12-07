@@ -10,13 +10,13 @@ import { ringLv, ringR, onRing as onRing_ } from './ring';
 import { chapelOf } from './settlement';
 import { standCell as standCell_, cellCenter as cellCenter_, residentPassable as residentPassable_, wallBetween as wallBetween_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT } from './constants';
-import { hits as hits_, W_FOOT as W_FOOT_ } from './height';
+import { hits as hits_, W_FOOT as W_FOOT_, residentLevel as residentLevel_, bodyLevel as bodyLevel_, H_PERCH as H_PERCH_ } from './height';
 
 // 屍車・墓虫が毎コマ柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
 const isGate_ = isGate;
 // 主人公の F の札（登れる所を探す）が毎コマ呼ぶ物も、手元に写す（CLAUDE.md）。
 const dist = dist_, isStanding = isStanding_, onRing = onRing_, standCell = standCell_, cellCenter = cellCenter_, residentPassable = residentPassable_, wallBetween = wallBetween_;
-const hits = hits_, W_FOOT = W_FOOT_;
+const hits = hits_, W_FOOT = W_FOOT_, residentLevel = residentLevel_, bodyLevel = bodyLevel_, H_PERCH = H_PERCH_;
 
 /** 持ち場の数（見張りを含む）。輪の段ごと。 */
 export const POSTS = [2, 3, 4];
@@ -252,9 +252,8 @@ export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | n
 
 /** 登り切って、高い所に立っているか。立っていればその高い所。射る時・襲われる時に使う。 */
 export function perchOf(g: Game, r: Resident): Perch | null {
-  if (r.inside != null) return null;
-  const e = g.watchPerch.get(r.id);
-  return e && e.h >= 1 ? e.perch : null;
+  // 立っているかは height.ts の問いと同じ（登り切って、降り始めていない）。
+  return residentLevel(g, r) === H_PERCH ? g.watchPerch.get(r.id)!.perch : null;
 }
 
 /** 高い所にいるか（登りかけ・降りかけも含む）。 */
@@ -876,8 +875,7 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
 
 /** 主人公が登り切って高い所に立っているか。立っていればその高い所。 */
 export function heroPerchOf(g: Game): Perch | null {
-  const e = heroAloft(g);
-  return e && e.h >= 1 && !g.body.dead && g.body.inside == null ? e.perch : null;
+  return bodyLevel(g) === H_PERCH ? heroAloft(g)!.perch : null;
 }
 
 /**

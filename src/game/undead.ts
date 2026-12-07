@@ -14,7 +14,7 @@ const heroTorchLit = heroTorchLit_, poseOf = poseOf_, heroPose = heroPose_;
 // 狙える相手かは、すべて高さの問い（height.ts）を通す。毎コマ一体ずつ呼ぶので手元に写す。
 const preyResident = preyResident_, preyBody = preyBody_, preyNpc = preyNpc_, reachOf = reachOf_;
 const GROUND = R_GROUND_, AIR = R_AIR_, SPIRIT = R_SPIRIT_, NEAR = R_NEAR_;
-const hits = hits_, W_HUNT = W_HUNT_;
+const hits = hits_, W_HUNT = W_HUNT_, reachesH = reaches_, residentLevel = residentLevel_;
 import { passableNow as passableNow_ } from './gate';
 import { isStanding, isWall, isGate as isGate_, BUILD_DEFS, bodyDist } from './buildings';
 // 屍者が歩くたびに壁を確かめる blockingWall で使うので、手元に写す（CLAUDE.md：重い繰り返しで読み込んだ値を直接使わない）。
@@ -25,7 +25,7 @@ import { hurtBody, heroLightAt } from './body';
 import * as Hero from './hero';
 
 import { hurtResident, evacuate } from './residents';
-import { preyResident as preyResident_, preyBody as preyBody_, preyNpc as preyNpc_, reachOf as reachOf_, reaches as reachesH, residentLevel, hits as hits_, W_HUNT as W_HUNT_, R_GROUND as R_GROUND_, R_AIR as R_AIR_, R_SPIRIT as R_SPIRIT_, R_NEAR as R_NEAR_ } from './height';
+import { preyResident as preyResident_, preyBody as preyBody_, preyNpc as preyNpc_, reachOf as reachOf_, reaches as reaches_, residentLevel as residentLevel_, hits as hits_, W_HUNT as W_HUNT_, R_GROUND as R_GROUND_, R_AIR as R_AIR_, R_SPIRIT as R_SPIRIT_, R_NEAR as R_NEAR_ } from './height';
 import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_ } from './watch';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';

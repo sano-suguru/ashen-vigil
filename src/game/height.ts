@@ -24,7 +24,7 @@ export const H_INSIDE = 4;
 export type Level = typeof H_GONE | typeof H_GROUND | typeof H_CLIMB | typeof H_PERCH | typeof H_INSIDE;
 
 /** 高い所の記録（g.watchPerch の値）のうち、高さを決めるところ。 */
-interface Up { h: number; up?: boolean }
+interface Up { h: number; up?: boolean; hero?: true }
 
 /** 記録から：登り切って立っていれば上、登り降りの途中なら途中。降り始めた（up が false）なら、もう途中。 */
 function upLevel(e: Up): Level {
@@ -46,7 +46,7 @@ export function bodyLevel(g: Game): Level {
   const k = g.body;
   if (k.dead || k.inside != null) return H_GONE;
   const e = g.watchPerch.size === 0 ? undefined : g.watchPerch.get(g.heroRid);
-  return e ? upLevel(e) : H_GROUND;
+  return e?.hero ? upLevel(e) : H_GROUND; // 主人公の記録の印があるものだけ（watch.ts の heroAloft と同じ）
 }
 
 /** NPC の騎士の高さ（登らないので、いるかいないかだけ）。 */
