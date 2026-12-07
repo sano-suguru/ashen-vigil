@@ -7,7 +7,9 @@ import * as Hero from '../../src/game/hero';
 import * as Oath from '../../src/game/oath';
 import * as Events from '../../src/game/events';
 import type { BirthKind } from '../../src/game/types';
-import { SEED, run, toDusk } from '../helpers/game';
+import { SEED, run, toDusk, newGame, addAdults } from '../helpers/game';
+import { B_SWAMP, B_HIGH, B_FARM } from '../../src/world/terrain';
+import { AGE_DAYS } from '../../src/game/time';
 
 const KINDS = Object.keys(Birth.BIRTHS) as Exclude<BirthKind, 'legacy'>[];
 
@@ -149,5 +151,58 @@ describe('生まれ（§26 A）', () => {
     const g = born('lottery', SEED + 7, true);
     toDusk(g);
     expect(g.settlements.some((s) => !s.fallen)).toBe(true);
+  });
+});
+
+describe('生まれる前に亡くなった人の死に方（§15 の 5）', () => {
+  const ALL: Birth.PastCause[] = ['疫病で死んだ', '夜の襲撃で死んだ', '冬を越せずに死んだ'];
+  const tally = (g: Game, s: Game['settlements'][number], yearsAgo = 6) => {
+    const rng = new Rng(11), c: Record<string, number> = {};
+    for (let i = 0; i < 600; i++) { const k = Birth.pastCause(g, s, yearsAgo, rng, ALL); c[k] = (c[k] ?? 0) + 1; }
+    return c;
+  };
+
+  test('沼の集落は疫病、高地の集落は冬で亡くなった人が多い（土地と同じ歴史から選ぶ）', () => {
+    const g = newGame();
+    const s = g.home, biome = s.biome;
+    s.biome = B_FARM;
+    const farm = tally(g, s);
+    s.biome = B_SWAMP;
+    const swamp = tally(g, s);
+    s.biome = B_HIGH;
+    const high = tally(g, s);
+    s.biome = biome;
+    expect(swamp['疫病で死んだ']).toBeGreaterThan(farm['疫病で死んだ'] * 1.4);
+    expect(high['冬を越せずに死んだ']).toBeGreaterThan(farm['冬を越せずに死んだ'] * 1.4);
+  });
+
+  test('その頃にその集落で本当に亡くなった人がいれば、同じ死に方が多くなる', () => {
+    const g = newGame();
+    const s = g.home;
+    const before = tally(g, s, 3);
+    // 三年ほど前に、この集落で二人が飢えて死んだことにする。
+    for (const r of addAdults(g, s, 2)) { r.alive = false; r.deathDay = g.clock.day - 3 * AGE_DAYS; r.deathCause = '飢えて死んだ'; }
+    const after = tally(g, s, 3);
+    expect(after['冬を越せずに死んだ']).toBeGreaterThan(before['冬を越せずに死んだ'] * 1.5);
+  });
+
+  test('その頃の本当の死に方を正しく読む：夜襲で襲われたのは夜の襲撃、感染に蝕まれたのは噛まれて', () => {
+    const POOL: Birth.PastCause[] = ['疫病で死んだ', '夜の襲撃で死んだ', '冬を越せずに死んだ', '噛まれて死んだ'];
+    const count = (cause: string) => {
+      const gg = newGame();
+      for (const r of addAdults(gg, gg.home, 3)) { r.alive = false; r.deathDay = gg.clock.day - 3 * AGE_DAYS; r.deathCause = cause; }
+      const rng = new Rng(5), c: Record<string, number> = {};
+      for (let i = 0; i < 600; i++) { const k = Birth.pastCause(gg, gg.home, 3, rng, POOL); c[k] = (c[k] ?? 0) + 1; }
+      return c;
+    };
+    const raid = count('夜襲で屍者に襲われた'), bite = count('感染に蝕まれた');
+    expect(raid['夜の襲撃で死んだ']).toBeGreaterThan(raid['噛まれて死んだ'] ?? 0);
+    expect(bite['噛まれて死んだ']).toBeGreaterThan(bite['疫病で死んだ'] ?? 0);
+  });
+
+  test('産褥で亡くなるのは、起こりうる者の死に方に入れた時だけ', () => {
+    const g = newGame();
+    const rng = new Rng(3);
+    for (let i = 0; i < 200; i++) expect(Birth.pastCause(g, g.home, 2, rng, ALL)).not.toBe('産褥で死んだ');
   });
 });
