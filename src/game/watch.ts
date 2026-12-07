@@ -268,6 +268,14 @@ export function aloft(g: Game, r: Resident): boolean {
  * 登り切った所に着くのは h = 0.85（描く側が胸壁で体を隠し始める所）。
  */
 const LADDER_ON = 0.1, LADDER_OFF = 0.78, TOP_AT = 0.85;
+
+/**
+ * 登り切った所（台の縁・壁の上）に着いたか。描く側はここから、上っている建物より後に描き、胸壁で体を隠す。
+ * 上の見張りの目・手にする弓もここから。下から届かなくなるのは、立つ所まで進んだ時（height.ts の H_PERCH）。
+ */
+export function onTop(e: Aloft): boolean {
+  return e.h >= TOP_AT;
+}
 function knots(p: Perch): [number, Pt][] {
   const end: Pt = { x: p.x, y: p.y, z: p.z };
   return p.ladder

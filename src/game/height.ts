@@ -132,6 +132,18 @@ const UP: readonly number[] = [14, 10, 10, 30, Infinity];
 
 /** この攻撃が、この屍者の高さに届くか。吊られ屍と、潜んでいる枝絡みには、誰も届かない。 */
 export function hits(w: Weapon, u: Undead): boolean {
-  if (u.hang || u.lurk) return false;
-  return (u.fly ?? 0) <= UP[w];
+  const l = undeadLevel(u);
+  return l === U_GROUND || (l === U_AIR && u.fly! <= UP[w]);
+}
+
+/**
+ * 屍者を描く高さ（地面からの z）。描く側はここを読む。hop は人狼が柵を跳ぶ秒（undead.ts の BEAST.hop）、
+ * time は揺れ（死霊の漂い・落ちかけの吊られ屍の震え）にだけ使う。屍犬の跳びかかりは低く、地面に描く（地上の扱い）。
+ */
+export function undeadZ(u: Undead, hop: number, time: number): number {
+  if (u.kind === 'werewolf' && (u.hopT ?? 0) > 0) return Math.sin((1 - u.hopT! / hop) * Math.PI) * 14;
+  if (u.kind === 'crow') return u.fly ?? 0;
+  if (u.kind === 'wraith') return 3 + Math.sin(time * 3 + u.id) * 1.5;
+  if (u.hang) return 12 + ((u.dropT ?? 0) > 0 ? Math.sin(time * 40) * 0.6 : 0);
+  return 0;
 }

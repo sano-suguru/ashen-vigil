@@ -25,7 +25,7 @@ import { hurtBody, heroLightAt } from './body';
 import * as Hero from './hero';
 
 import { hurtResident, evacuate } from './residents';
-import { preyResident as preyResident_, preyBody as preyBody_, preyNpc as preyNpc_, reachOf as reachOf_, hits as hits_, W_HUNT as W_HUNT_, R_GROUND as R_GROUND_, R_AIR as R_AIR_, R_SPIRIT as R_SPIRIT_, R_NEAR as R_NEAR_ } from './height';
+import { preyResident as preyResident_, preyBody as preyBody_, preyNpc as preyNpc_, reachOf as reachOf_, reaches as reachesH, residentLevel, hits as hits_, W_HUNT as W_HUNT_, R_GROUND as R_GROUND_, R_AIR as R_AIR_, R_SPIRIT as R_SPIRIT_, R_NEAR as R_NEAR_ } from './height';
 import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_ } from './watch';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
@@ -2298,13 +2298,14 @@ export function updateGas(g: Game, dt: number): void {
     c.t += dt;
     const hero = Hero.heroOf(g);
     for (const r of g.residents) {
-      if (!r.alive || r === hero || r.inside != null || r.infectedDay != null || c.hit.includes(r.id)) continue;
+      // 瘴気は台の上にも届き、建物の中には届かない（height.ts）。
+      if (r === hero || r.infectedDay != null || c.hit.includes(r.id) || !reachesH(AIR, residentLevel(g, r))) continue;
       if (Math.abs(r.x - c.x) > c.r || dist(r.x, r.y, c.x, c.y) > c.r) continue;
       c.hit.push(r.id);
       if (g.rng.chance(GAS.infect)) Funeral.infect(g, r);
     }
     const k = g.body;
-    if (!k.dead && dist(k.x, k.y, c.x, c.y) < c.r) {
+    if (preyBody(g, AIR) && dist(k.x, k.y, c.x, c.y) < c.r) { // 建物の中の主人公には届かない（住民と同じ）
       k.slowT = Math.max(k.slowT ?? 0, 0.3);
       // 主人公も住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
       if (hero && hero.infectedDay == null && !c.hit.includes(hero.id)) {
