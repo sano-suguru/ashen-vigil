@@ -62,6 +62,22 @@ export function lightRadius(k: Body): number {
   return k.offhand === 'torch' ? BODY.torchLight : BODY.shieldLight;
 }
 
+/**
+ * 両手で道具を振る作業（木を伐る・石を割る）の間は、松明を足元の脇（幹と反対の後ろ、左手の側寄り）の地面に立てる。
+ * 明かりと、死霊を退ける力はそこから出る。作業をやめると手に戻る。立てていなければ null。
+ */
+export function plantedTorch(k: Body): { x: number; y: number } | null {
+  if (k.dead || k.offhand !== 'torch' || (k.channel?.kind !== 'chop' && k.channel?.kind !== 'mine')) return null;
+  const c = Math.cos(k.facing), s = Math.sin(k.facing);
+  return { x: k.x + s * PLANT_SIDE - c * PLANT_BACK, y: k.y - c * PLANT_SIDE - s * PLANT_BACK };
+}
+const PLANT_SIDE = 6, PLANT_BACK = 8;
+
+/** 主人公の灯りの出る所（手の松明・盾の時は体、立てた松明はその場所）。 */
+export function heroLightAt(k: Body): { x: number; y: number } {
+  return plantedTorch(k) ?? k;
+}
+
 /** 当たり判定付きで動かす。 */
 export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, dy: number): boolean {
   const w = g.world;

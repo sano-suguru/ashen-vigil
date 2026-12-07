@@ -17,7 +17,7 @@ import { isStanding, isWall, isGate as isGate_, BUILD_DEFS, bodyDist } from './b
 const passableNow = passableNow_, isGate = isGate_;
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
-import { hurtBody } from './body';
+import { hurtBody, heroLightAt } from './body';
 import * as Hero from './hero';
 import type { Body } from './types';
 
@@ -1256,11 +1256,11 @@ function dogBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
   }
   const t = dogTarget(g, u);
   if (!t) return false; // 的がなければ、ふつうに集落へ向かう
-  // 火を怖がる：灯りの中に入らず、松明を持った主人公には近づかない。
-  const k = g.body;
-  const torch = !gone(k) && k.offhand === 'torch' && dist(u.x, u.y, k.x, k.y) < PACK.torchKeep;
+  // 火を怖がる：灯りの中に入らず、松明を持った主人公（作業の間は地面に立てた松明）には近づかない。
+  const k = g.body, fire = heroLightAt(k);
+  const torch = !gone(k) && k.offhand === 'torch' && dist(u.x, u.y, fire.x, fire.y) < PACK.torchKeep;
   if (lightAt(g, u.x, u.y) > PACK.light || torch) {
-    const fx = torch ? k.x : t.x, fy = torch ? k.y : t.y;
+    const fx = torch ? fire.x : t.x, fy = torch ? fire.y : t.y;
     const dx = u.x - fx, dy = u.y - fy, l = Math.hypot(dx, dy) || 1;
     step(u.x + (dx / l) * 20, u.y + (dy / l) * 20, speed);
     faceTo(u, fx - u.x, fy - u.y);

@@ -1,7 +1,7 @@
 // 夜の灯り。描画（闇の穴）と、死霊が弱る判定の両方で使う。
 import type { Game } from './game';
 import { isStanding } from './buildings';
-import { lightRadius } from './body';
+import { lightRadius, plantedTorch } from './body';
 import { altarUp } from './miasma';
 import { onWatch, poseOf } from './watch';
 import { lampCount } from './keepsakes';
@@ -97,6 +97,9 @@ function livedIn(g: Game): Set<number> {
   return lived;
 }
 
+/** 地面に立てた松明の炎の高さ（描く松明の頭と同じ。src/art/stack/knight.ts の plantedTorch）。 */
+export const PLANTED_Z = 11;
+
 /** 灯りの一覧。rule は決まり（死霊の弱まり）のための広い範囲。 */
 export function lightSources(g: Game, rule = false): LightSource[] {
   const L = g.lights;
@@ -108,7 +111,9 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   const scenery = rule ? null : L.scenery;
   const out: LightSource[] = [];
   const k = g.body;
-  if (!k.dead) out.push({ x: k.x, y: k.y, z: 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch', person: true, hero: true });
+  // 木を伐る・石を割る間は、松明を地面に立てる（body.ts の plantedTorch）。灯りはそこから、少し低く出る。
+  const pt = plantedTorch(k);
+  if (!k.dead) out.push({ x: pt ? pt.x : k.x, y: pt ? pt.y : k.y, z: pt ? PLANTED_Z : 14, r: lightRadius(k), flicker: k.offhand === 'torch' ? 1 : 0.2, warm: k.offhand === 'torch' ? 1 : 0.3, power: k.offhand === 'torch' ? 1.2 : 0.3, fire: k.offhand === 'torch', person: true, hero: true });
   // 主人公の近く（画面と、その少し外）だけ。これまでの早送りでは景色の真ん中の近く。
   const cx = scenery ? scenery.x : k.x, cy = scenery ? scenery.y : k.y;
   const near = (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;

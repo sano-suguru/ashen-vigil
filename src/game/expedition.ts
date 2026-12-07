@@ -590,14 +590,15 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   }
   const prev = c.t;
   c.t += dt;
-  if (c.kind === 'chop') {
-    // 木を伐る：住民と同じ拍子で斧を振り、打つ瞬間（描く姿の「打つ」コマ）に音と木屑を出す（motion.ts）。
+  if (c.kind === 'chop' || c.kind === 'mine') {
+    // 木を伐る・石を割る：住民と同じ拍子で斧・つるはしを振り、打つ瞬間（描く姿の「打つ」コマ）に音と木屑・石片を出す（motion.ts）。
     const p = g.world.props[c.id];
-    // 伐っている間に、住民が先に伐り尽くした（切り株になった）ら手を止める。
+    // 伐っている（割っている）間に、住民が先に伐り尽くした（切り株になった・割り尽くした）ら手を止める。
     if (!p || p.amount <= 0) { g.body.channel = null; return; }
     if (beatHit(prev * WORK_RATE, c.t * WORK_RATE)) {
-      g.play('chop', p.x, p.y, 0.5);
-      g.addFx({ kind: 'chips', x: p.x, y: p.y, z: 9, life: 0.55, color: 'wood', angle: Math.atan2(g.body.y - p.y, g.body.x - p.x) });
+      const wood = c.kind === 'chop';
+      g.play(wood ? 'chop' : 'mine', p.x, p.y, 0.5);
+      g.addFx({ kind: 'chips', x: p.x, y: p.y, z: wood ? 9 : 4, life: 0.55, color: wood ? 'wood' : 'stone', angle: Math.atan2(g.body.y - p.y, g.body.x - p.x) });
     }
   } else if (c.kind === 'swear' || c.kind === 'unbind') {
     if (Math.floor(prev / 1.5) !== Math.floor(c.t / 1.5)) g.play('heal', g.body.x, g.body.y, 0.5);
