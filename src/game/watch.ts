@@ -823,6 +823,9 @@ const HERO_SIDE = 7;
 
 /** (x, y) のそばの、主人公が登れる高い所（住民と同じ、今の輪に接した見張り台か石段）。 */
 export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch: Perch } | null {
+  // 子どもは登らない（住民の子どもと同じ）。
+  const hr = g.heroRid != null ? g.resident(g.heroRid) : undefined;
+  if (hr && hr.age < 15) return null;
   let best: { sid: number; perch: Perch } | null = null, bd = HERO_CLIMB_R;
   for (const s of g.settlements) {
     if (Math.abs(s.x - x) > 700 || Math.abs(s.y - y) > 700) continue;

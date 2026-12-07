@@ -31,7 +31,6 @@ import { Post } from './post';
 import { Clouds } from './clouds';
 import { FrameProf, profMode } from './prof';
 import { BODY } from '../game/body';
-import { BOW_DRAW, DROP_WIND } from '../game/motion';
 import * as Hero from '../game/hero';
 import { postOf } from '../game/residents';
 import { bellSwinging, BEAST } from '../game/undead';
@@ -1203,8 +1202,8 @@ export class Renderer {
    */
   private drawLanding(g: Game): void {
     const e = g.heroPerch!, ctx = this.ctx;
-    const ready = e.draw >= (e.stone ? DROP_WIND : BOW_DRAW);
-    const k = clamp(e.draw / (e.stone ? DROP_WIND : BOW_DRAW), 0, 1);
+    const ready = e.draw >= (e.stone ? Motion.DROP_WIND : Motion.BOW_DRAW);
+    const k = clamp(e.draw / (e.stone ? Motion.DROP_WIND : Motion.BOW_DRAW), 0, 1);
     const r = lerp(15, 6, k * k), q = Math.max(1, Math.round(this.cam.zoom * 0.8));
     const c = this.cam.toScreen(e.tx!, e.ty!, 0);
     const rx = Math.round(r * this.cam.zoom), ry = Math.round(r * this.cam.zoom * SQ);
@@ -2514,7 +2513,7 @@ export class Renderer {
     // 弓：つがえる（0）→ 引き絞る（1）→ 放つ（2）→ 下ろす（3）。石：持ち上げる（0）→ 投げ下ろす（1）→ 振り下ろし切る（2）→ 戻る（3）。
     let af = -1;
     if (!climbing) {
-      if (e.draw > 0) af = stone ? 0 : e.draw < BOW_DRAW * 0.3 ? 0 : 1;
+      if (e.draw > 0) af = stone ? 0 : e.draw < Motion.BOW_DRAW * 0.3 ? 0 : 1;
       else if (e.loose > 0) af = stone ? (e.loose < 0.18 ? 1 : e.loose < 0.38 ? 2 : 3) : e.loose < 0.22 ? 2 : 3;
     }
     const frame = af >= 0 ? af : ladder != null ? Math.floor(ladder * 12) : climbing ? Math.floor(time * 6) : 0;

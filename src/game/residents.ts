@@ -773,7 +773,8 @@ function hurtTarget(g: Game, r: Resident, s: Settlement): { id: number; x: numbe
   const skip = gu && gu.until > nowOf(g) ? gu.id : -1;
   for (const o of g.rOf(s)) {
     if (o.id === skip || o.id === r.id || o.id === g.heroRid || o.job === 'knight' || o.hp >= 70 || o.inside != null || dist(o.x, o.y, s.x, s.y) >= RING_R + 40) continue;
-    if (!best || o.hp / 100 < best.f) best = { id: o.id, x: o.x, y: o.y, f: o.hp / 100 };
+    const f = footOf(g, o); // 高い所の見張りは、登り口で診る
+    if (!best || o.hp / 100 < best.f) best = { id: o.id, x: f.x, y: f.y, f: o.hp / 100 };
   }
   for (const n of g.npcs) {
     if (n.rid === skip || n.sid !== s.id || n.rid == null || n.dead || n.gone || n.assault != null || n.duel != null || n.hp >= n.maxHp * 0.7 || dist(n.x, n.y, s.x, s.y) >= RING_R + 40) continue;
@@ -863,7 +864,8 @@ function pickDayTask(g: Game, r: Resident): void {
       const sick = g.rOf(s).filter((o) => o.infectedDay != null && o.inside == null && (s.stock.herb >= 1 || o.treatedDay == null) && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
       if (sick.length) {
         const o = sick.sort((a, b) => (a.infectedDay ?? 0) - (b.infectedDay ?? 0))[0];
-        setTask(g, r, 'heal', o.x, o.y, o.id);
+        const f = footOf(g, o);
+        setTask(g, r, 'heal', f.x, f.y, o.id);
         return;
       }
       // 亡骸を弔う。
@@ -1424,7 +1426,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
       // 祭壇へ挑みに出た騎士は診ない（§39）。
       // 柵の輪の外へ離れた騎士も、追わない。
       if (o.job === 'knight' && (!kb || kb.assault != null || kb.duel != null || dist(kb.x, kb.y, home.x, home.y) >= RING_R + 40)) { r.task = null; return; }
-      const ox = kb ? kb.x : o.x, oy = kb ? kb.y : o.y;
+      const of = footOf(g, o); // 高い所の見張りは、登り口で診る（立つ所は建物の上で歩けない）
+      const ox = kb ? kb.x : of.x, oy = kb ? kb.y : of.y;
       // 相手との間が縮まらないまま 20 秒たったら、やめてほかの仕事へ（§40）。遠い相手へ歩いて近づいている間は数えない。
       // 諦めた相手は、しばらく選び直さない。
       const d = dist(r.x, r.y, ox, oy);
@@ -2055,11 +2058,11 @@ const PLUG_WORK = 6, PLUG_WOOD = 2, PLUG_HP = 60, PLUG_CLEAR = 70;
  */
 function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   if (s.stock.wood < PLUG_WOOD) return false;
-  const skip = g.watchPlugSkip.get(r.id);
+  const skip = g.watchPlugSkip.get(r.id), foot = footOf(g, r);
   let b: Building | undefined, bd = Infinity;
   for (const o of g.bOf(s)) {
     if (!o.broken || !isWall(o.type) || isGate(o.type) || o.progress < 1 || skip?.has(o.id)) continue;
-    const d = Math.hypot(o.x - r.x, o.y - r.y);
+    const d = Math.hypot(o.x - foot.x, o.y - foot.y);
     if (d >= bd) continue;
     let foe = false;
     for (const u of g.undead) {
