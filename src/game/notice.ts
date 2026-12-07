@@ -5,7 +5,9 @@ import type { Game } from './game';
 import type { Undead } from './types';
 import type { UndeadKind } from '../art/kinds';
 import { darkness } from './time';
-import { lightAt } from './light';
+import { lightAt as lightAt_ } from './light';
+// 亡者ごとに回る所で使うので、手元に写す（CLAUDE.md）。
+const lightAt = lightAt_;
 
 /** くじを引く間（秒）。 */
 const STEP = 0.25;
