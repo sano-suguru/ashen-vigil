@@ -2557,8 +2557,8 @@ export class Renderer {
     // 手作業の間は、住民と同じ物を持ち、同じ拍子で動く（motion.ts の heroWork）。祭壇は手の武器で打ち続ける（攻撃の姿）。
     const hw = k.dead ? null : Motion.heroWork(k.channel, hr?.job);
     if (hw?.attack) { pose = 'attack'; frame = hw.frame; }
-    // はっとする（設計書 §10）：敵の方へ姿だけ振り向き、盾（松明）を構える。攻撃・回避・打たれた・手作業の最中は邪魔しない。
-    const startled = !k.dead && !hw && g.startleT > 0 && (pose === 'idle' || pose === 'walk' || pose === 'block');
+    // はっとする（設計書 §10）：敵の方へ姿だけ振り向き、盾（松明）を構える。攻撃・回避・打たれた・手作業の最中は出さない（音も鳴らない）。
+    const startled = g.startleT > 0 && Notice.canStartle(g);
     if (startled) pose = 'block';
     const wk = hr && hr.job !== 'knight' ? Hero.weaponOf(g).kind : 'sword';
     const aim = pose === 'attack' && wk === 'spear' ? Motion.aimAt(g, k.x, k.y, k.facing, BODY.spearRange + 4) : undefined;

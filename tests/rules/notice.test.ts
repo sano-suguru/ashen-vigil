@@ -111,6 +111,19 @@ describe('敵に気づく', () => {
     expect(sounds).toContain('startle');
   });
 
+  test('攻めている最中にすぐそばで気づいても、はっとせず音も鳴らない（姿を変えない時は音も出さない）', () => {
+    const { g } = field(true);
+    const u = foe(g, 'wraith', Math.PI, 10);
+    g.body.action = 'attack';
+    const sounds: string[] = [];
+    const play = g.play.bind(g);
+    g.play = (name, ...rest) => { sounds.push(name); play(name, ...rest); };
+    look(g, 0.25);
+    expect(Notice.known(g, u)).toBe(true); // 気づきはする
+    expect(g.startleT).toBe(0);
+    expect(sounds).not.toContain('startle');
+  });
+
   test('潜む枝絡みは、すぐそばでも気づかせない（待ち伏せを明かさない）', () => {
     const { g } = field(false);
     const u = foe(g, 'zombie', 0, 10);

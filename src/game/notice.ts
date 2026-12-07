@@ -123,12 +123,21 @@ export function update(g: Game, dt: number): void {
         if (left <= 0 && g.noticeRng.chance(1 - Math.exp(-step * RATE * (1 - d / R)))) { noticed = true; break; }
       } else if (d < R * KEEP) keep = true;
     }
-    if (noticed && left <= 0 && byHero && hd < STARTLE_R && g.startleGap <= 0 && !k.dead) startle(g, u);
+    if (noticed && left <= 0 && byHero && hd < STARTLE_R && g.startleGap <= 0 && canStartle(g)) startle(g, u);
     if (noticed || (left > 0 && keep)) seen.set(u.id, HOLD);
     else if (left > 0) seen.set(u.id, left - step);
   }
   // 倒れた者・いなくなった者を忘れる。
   for (const id of seen.keys()) if (!live.has(id) || (seen.get(id) ?? 0) <= 0) seen.delete(id);
+}
+
+/**
+ * はっとできる時か：立っていて、攻撃・回避・打たれた・手作業の最中でなく、高い所にもいない。
+ * その最中は姿を変えないので、音も鳴らさない（描画も同じ決まりで構えの姿を出す）。
+ */
+export function canStartle(g: Game): boolean {
+  const k = g.body;
+  return !k.dead && k.action === 'none' && !k.channel && !g.heroPerch;
 }
 
 /** すぐそばで初めて気づいた：主人公が敵の方へ振り向いて構え、半歩身を引く（描画）と、短い低い音。 */
