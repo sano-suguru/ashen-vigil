@@ -16,7 +16,7 @@ import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
-import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook } from '../game/watch';
+import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit } from '../game/watch';
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
@@ -778,10 +778,11 @@ export class Renderer {
     });
     // 主人公の松明。
     const k = g.body;
-    if (!this.scenery && !k.dead && k.offhand === 'torch' && dk > 0.05) {
+    // 灯りの決まり（light.ts）と同じく、梯子と高い所の上では弓か石を持ち、松明は灯らない。石段を歩く間は、描く所の高さで灯る。
+    if (!this.scenery && !k.dead && heroTorchLit(g) && dk > 0.05) {
       // 胸の高さに掲げた松明の炎（作業の間は、地面に立てた松明の炎）。
-      const pt = plantedTorch(k);
-      const s = pt ? cam.toScreen(pt.x, pt.y, PLANTED_Z + 2) : cam.toScreen(k.x, k.y, 24);
+      const kp = heroPose(g), pt = kp ? null : plantedTorch(k);
+      const s = pt ? cam.toScreen(pt.x, pt.y, PLANTED_Z + 2) : kp ? cam.toScreen(kp.x, kp.y, kp.z + 24) : cam.toScreen(k.x, k.y, 24);
       const hi = this.frameLights.findIndex((l) => l.hero), wv = hi >= 0 ? this.lightWaver[hi] : 1;
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 6 * (1 + (wv - 1) * 1.3), '255,190,110', Math.min(1, 0.75 * dk * wv));
     }

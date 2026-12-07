@@ -8,7 +8,8 @@ import { canReach, inRing } from '../../src/game/settlement';
 import * as Village from '../../src/game/village';
 import { cellCenter } from '../../src/world/nav';
 import { CELL, GRID_W } from '../../src/game/constants';
-import { newGame, run, teleport, toDay, fieldSpot, moat, reload, adultOf, fencedOf, campOf } from '../helpers/game';
+import { newGame, run, teleport, toDay, fieldSpot, moat, reload, adultOf, fencedOf, campOf, noRaids, addAdults } from '../helpers/game';
+import * as Watch from '../../src/game/watch';
 
 describe('届ける', () => {
   test('ほかの集落には自動では納めず、聖堂・倉庫で手渡しで納める', () => {
@@ -250,5 +251,27 @@ describe('川を渡れない旅（橋も浅瀬もない川向こうの集落）'
     expect(r2.trip!.stuck).toBe(g2.clock.day);
     // 岸までは歩くが、堀は越えない。
     expect(Math.hypot(r2.x - b.x, r2.y - b.y)).toBeGreaterThan(inner);
+  });
+});
+
+describe('旅に出る', () => {
+  test('見張り台の上の住民が旅に出れば、登り口に下りてから出る（台の上に描かれ続けない。§36）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    addAdults(g, s, 4);
+    teleport(g, s.x, s.y);
+    run(g, 1);
+    const tower = g.bOf(s).find((b) => b.type === 'watchtower')!;
+    expect(tower, '柵の村に見張り台がある').toBeTruthy();
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.id !== g.heroRid)!;
+    const rp = Watch.perchAt(g, s, tower.doorX, tower.doorY)!;
+    g.watchPerch.set(r.id, { at: { x: rp.foot.x, y: rp.foot.y }, perch: rp, h: 1, up: true });
+    Watch.climb(g, s, r, rp.foot, 0.01);
+    const to = g.settlements.find((o) => o !== s && !o.fallen)!;
+    Travel.startTrip(g, r, 'migrant', to, to.x, to.y);
+    expect(g.watchPerch.has(r.id)).toBe(false);
+    expect(Watch.poseOf(g, r)).toBeNull();
+    expect(Math.hypot(r.x - rp.foot.x, r.y - rp.foot.y)).toBeLessThan(0.01);
   });
 });

@@ -18,7 +18,7 @@ import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
-import { damageUndead, strikeArmor, strikeWith, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
+import { damageUndead, strikeArmor, strikeWith, guardsFrom, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
 import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_ } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
@@ -1186,7 +1186,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (t.t >= 5.5) {
           p.amount--;
           const gm = yieldMul(r, 'gather');
-          r.carrying = p.kind === 'herb' ? { res: 'herb', amt: 1 } : t.kind === 'chop' ? { res: 'wood', amt: Math.round(5 * workMul(g, home, 'wood') * sickMul(r) * gm) } : { res: 'stone', amt: Math.round(3 * workMul(g, home, 'stone') * sickMul(r) * gm) };
+          pickUp(g, r, p.kind === 'herb' ? { res: 'herb', amt: 1 } : t.kind === 'chop' ? { res: 'wood', amt: Math.round(5 * workMul(g, home, 'wood') * sickMul(r) * gm) } : { res: 'stone', amt: Math.round(3 * workMul(g, home, 'stone') * sickMul(r) * gm) });
           if (p.amount <= 0) {
             if (p.kind === 'tree') p.kind = 'stump';
             g.world.clearProp(t.targetId);
@@ -1233,7 +1233,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
             const harvest = Math.round((seasonOf(g.cal, g.clock.day) === 2 ? 12 : 9) * workMul(g, home, 'farm') * sickMul(r) * yieldMul(r, 'farm'));
             b.growth = 0;
             harvestFx(g, b.x, b.y);
-            r.carrying = { res: 'food', amt: harvest };
+            pickUp(g, r, { res: 'food', amt: harvest });
             tally(home, 'harvest', harvest);
             Events.first(g, r, 'harvest', '初めて、自分の畑を刈り入れた。');
             t.phase = 2;
@@ -1271,7 +1271,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt') * yieldMul(r, 'hunt'));
           Events.first(g, r, 'hunt', '初めて、自分の矢で獲物を仕留めた。');
           g.animals = g.animals.filter((a) => a !== an);
-          r.carrying = { res: 'food', amt: food };
+          pickUp(g, r, { res: 'food', amt: food });
           t.phase = 2;
           const st = storeFor(g, r);
           if (st) { t.targetId = st.id; t.x = st.doorX; t.y = st.doorY; } else r.task = null;
@@ -1384,7 +1384,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         const stone = st.stone > 0 && (st.wood <= 0 || home.stock.stone * 1.4 < home.stock.wood || g.rng.chance(0.5));
         const amt = stone ? Math.min(4, st.stone) : Math.min(5, st.wood);
         if (stone) st.stone -= amt; else st.wood -= amt;
-        r.carrying = { res: stone ? 'stone' : 'wood', amt };
+        pickUp(g, r, { res: stone ? 'stone' : 'wood', amt });
         t.phase = 2;
         const store = storeFor(g, r);
         if (store) { t.x = store.doorX; t.y = store.doorY; t.targetId = store.id; } else r.task = null;
@@ -1654,6 +1654,18 @@ function carryHome(g: Game, r: Resident, dt: number): void {
   }
 }
 
+/**
+ * 運ぶ物を持つ。前の荷が残っていれば（運び終える前に日が暮れて、蓄えのそばを通らずに家に入った・夜番に就いたなど）、
+ * 上書きして消さずに、集落の蓄えに足したことにする。
+ */
+function pickUp(g: Game, r: Resident, load: NonNullable<Resident['carrying']>): void {
+  if (r.carrying) {
+    const s = sOf(g, r);
+    if (s) s.stock[r.carrying.res] += r.carrying.amt;
+  }
+  r.carrying = load;
+}
+
 export function deposit(g: Game, r: Resident): void {
   if (!r.carrying) return;
   const s = sOf(g, r);
@@ -1732,8 +1744,9 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   dropDayTask(r);
   if (r.inside != null) { if (r.hp < 30 && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
   if (r.hp < 30) {
-    // 深手を負ったら聖堂へ退く。高い所にいれば、まず降りる。
+    // 深手を負ったら聖堂へ退く。高い所にいれば、まず降りる。担いでいた荷は置いて退く（蓄えに足す）。
     if (climbDown(g, r, dt)) return true;
+    deposit(g, r);
     const ch = chapelOf(g, home);
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s) {
@@ -1743,9 +1756,10 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   }
   const base = postOf(g, home, r);
   const post = guardPost(g, home, r, base);
-  if (defend(g, r, dt, home, post, spearDmg(g, home, r), false, base)) return true;
+  setDownLoad(g, r, post);
+  if (defend(g, r, dt, home, post, spearDmg(g, home, r), false, base)) return settled(g, r);
   standGuard(g, r, dt, home, post, base);
-  return true;
+  return settled(g, r);
 }
 
 /** 地面での場所：高い所の上に立つ者は登り口（警鐘に応えるか・どこへ駆けつけるかは地面で測る）。 */
@@ -1830,13 +1844,16 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   return true;
 }
 
-/** 槍の一突き・矢の一本が敵に当たる（骸骨兵は盾で受け、空の鎧は鎧で受ける）。 */
+/**
+ * 槍の一突き・矢の一本が敵に当たる（a は打った者から敵への向き）。空の鎧は鎧で受ける。骸骨兵・屍騎士・構えを持つ主は、
+ * 主人公の剣と同じく、向いている側から来た一撃を盾で受けて構えが削れ、横・後ろからなら体力に通る（§28）。
+ */
 export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number, style: Strike): void {
   if (foe.kind === 'armor') strikeArmor(g, foe, dmg);
-  else if (foe.kind === 'skeleton' && foe.guard > 0 && foe.staggerT <= 0) {
+  else if (guardsFrom(foe, a + Math.PI)) {
     foe.guard -= dmg;
     g.play('block', foe.x, foe.y, 0.6);
-    if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = 2; g.play('guard_break', foe.x, foe.y); }
+    if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = 2; foe.winding = false; g.play('guard_break', foe.x, foe.y); } // 構えも崩れる（主人公・騎士が崩した時と同じ）
   } else { strikeWith(style); damageUndead(g, foe, dmg, Math.cos(a) * 5, Math.sin(a) * 5); strikeWith('cut'); }
 }
 
@@ -1997,6 +2014,22 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
  */
 function dropDayTask(r: Resident): void {
   if (r.task && r.task.kind !== 'flee') r.task = null;
+}
+
+/**
+ * 運んでいた荷（木材・石・食べ物）を持ったまま持ち場に就いた守り手は、蓄えのそばなら置いてから行き（夕暮れに帰る人と同じ。nightBehaviour）、
+ * 遠ければ持ち場まで担いで行き、着いた所で集落の蓄えに足したことにする（頭上に荷を載せたまま一晩立ち、戦わないように）。
+ */
+const SET_DOWN_AT = 24;
+function setDownLoad(g: Game, r: Resident, post: { x: number; y: number }): void {
+  if (!r.carrying) return;
+  const st = storeFor(g, r);
+  if ((st && dist(r.x, r.y, st.doorX, st.doorY) < 60) || dist(r.x, r.y, post.x, post.y) < SET_DOWN_AT || g.watchPerch.has(r.id)) deposit(g, r);
+}
+/** 持ち場へ着く前に戦い・塞ぎ・継ぎはぎに掛かった守り手や、警鐘で破れ目に着いた守り手も、荷を置く（その場で蓄えに足す）。歩いている間は担いだまま。常に true。 */
+function settled(g: Game, r: Resident): boolean {
+  if (r.carrying && (!r.moving || r.state === 'fight' || r.state === 'work')) deposit(g, r);
+  return true;
 }
 
 /** 高い所にいれば降りる（持ち場を離れる前に）。降りている途中なら true。 */
@@ -2192,6 +2225,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
     // 高い所にいれば、まず降りる（降りるまでは駆けつけた者のまま。降りてから聖堂へ向かう）。
     if (r.inside == null && climbDown(g, r, dt)) return true;
     Watch.unrouse(g, r);
+    deposit(g, r); // 担いでいた荷は置いて退く（蓄えに足す）
     r.attackT = 0;
     // 聖堂の中なら、そのまま休む。家の中で（死霊に）襲われたなら、家を出て聖堂へ退く。
     if (r.inside != null) { if (g.building(r.inside)?.type === 'chapel') return false; leave(g, r); }
@@ -2203,8 +2237,9 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 聖堂へ退いている間は、手当てを受けて退く体力を超えるまで休む（§40）。
   if (r.inside != null) { if (r.hp < WATCH_RETREAT && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
   if (r.hp < WATCH_RETREAT) {
-    // 傷を負ったら聖堂へ退く。戦い慣れていないので、見張りより早く退く。高い所にいれば、まず降りる。
+    // 傷を負ったら聖堂へ退く。戦い慣れていないので、見張りより早く退く。高い所にいれば、まず降りる。担いでいた荷は置いて退く。
     if (climbDown(g, r, dt)) return true;
+    deposit(g, r);
     const ch = chapelOf(g, home);
     const s = ch && isStanding(ch) ? ch : shelterOf(g, r);
     if (s && walkToDoor(g, r, s, dt, 5)) enter(g, r, s);
@@ -2214,13 +2249,14 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 起きた大人は、持ち場でなく破れ目に立つ。
   const base = (roused && Watch.alarmOf(g, home)) || Watch.postOf(g, home, r);
   const post = roused ? base : guardPost(g, home, r, base);
-  if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused, base)) return true;
+  setDownLoad(g, r, post);
+  if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused, base)) return settled(g, r);
   // 戦う敵がいなければ、破られた柵を急ごしらえで塞ぐ（叩かれている柵へ寄っている間は、そこを離れない）。
-  if (post === base && plugBreach(g, r, dt, home)) return true;
+  if (post === base && plugBreach(g, r, dt, home)) return settled(g, r);
   // 叩かれている柵へ寄っている間は、継ぎはぎに回らない。
-  if (r.job === 'carpenter' && post === base && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return true;
+  if (r.job === 'carpenter' && post === base && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return settled(g, r);
   standGuard(g, r, dt, home, post, base);
-  return true;
+  return settled(g, r);
 }
 
 /**
