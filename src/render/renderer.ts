@@ -10,6 +10,7 @@ import { Ground } from './ground';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
+import { ropeLineVariant } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
@@ -1589,6 +1590,12 @@ export class Renderer {
         // 足場も地面に影を落とす（柱と板の細い影）。
         if (scaffold > 0) { const sc = this.scaffoldLook(b); this.castShadow('scaffold', sc.variant, sc.x, sc.y, this.cam.angle + b.rot, 0, 1, 1, scaffold); }
       } });
+      // 新しい柵の線にかかる畑の杭と縄（§6）：辺ごとに、その辺の真ん中の前後で描く（手前の縄は畑の中の人の足を隠す）。
+      if (b.type === 'farm' && b.evict)
+        for (const r of this.ropeSides(b)) {
+          const a = cam.angle + r.rot;
+          list.push({ key: keyOf(r.x, r.y), draw: () => this.drawModel('ropeline', r.variant, r.x, r.y, a, 0, 1), shadow: () => this.castShadow('ropeline', r.variant, r.x, r.y, a, 0, 1, 1) });
+        }
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
         const pile = this.pileSpot(b);
@@ -2282,8 +2289,6 @@ export class Renderer {
     this.drawModel(model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see);
     // 聖堂の鐘の傾いた姿（設計書 §41）を、カメラが止まっている間に先に焼いておく（鳴り始めに焼くと、そのコマが引っかかる）。
     if (b.type === 'chapel' && this.camStill && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
-    // 新しい柵の線にかかる畑：四隅に杭を打ち、縄を張る（設計書 §6）。
-    if (b.type === 'farm' && b.evict) this.ropeStakes(b);
     // 篝火と見張り台の炎。
     if ((b.type === 'brazier' ? !b.unlit : b.type === 'watchtower') && b.progress >= 1 && !b.broken && darkness(g.cal, g.clock) > 0.05) {
       this.flame(b.x, b.y, b.type === 'brazier' ? 11 : 62, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
@@ -2295,34 +2300,16 @@ export class Renderer {
     }
   }
 
-  /** 畑の周りに打った杭と、杭のあいだにたるませて張った縄。 */
-  private ropeStakes(b: Building): void {
-    const ctx = this.ctx, z = this.cam.zoom;
-    const hw = b.w / 2 + 3, hd = b.d / 2 + 3;
-    // 四隅と、長い辺の真ん中に杭。
-    const ring = [[-hw, -hd], [0, -hd], [hw, -hd], [hw, hd], [0, hd], [-hw, hd]];
-    const pts = ring.map(([dx, dy]) => this.cam.toScreen(b.x + dx, b.y + dy, 0));
-    const top = 7 * z, tie = 5 * z;
-    // 縄（杭の上の方に結び、あいだでたるむ）。
-    ctx.strokeStyle = '#8f8160';
-    ctx.lineWidth = Math.max(1, z * 0.7);
-    ctx.beginPath();
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i], c = pts[(i + 1) % pts.length];
-      ctx.moveTo(a.x, a.y - tie);
-      ctx.quadraticCurveTo((a.x + c.x) / 2, (a.y + c.y) / 2 - tie + 3 * z, c.x, c.y - tie);
-    }
-    ctx.stroke();
-    // 杭。
-    for (const p of pts) {
-      const x = Math.round(p.x - z), y = Math.round(p.y - top), w = Math.max(2, Math.ceil(2 * z)), h = Math.ceil(top);
-      ctx.fillStyle = '#3e3022';
-      ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = '#8a7350';
-      ctx.fillRect(x, y, Math.max(1, Math.ceil(z)), h);
-      ctx.fillStyle = '#b39a6c';
-      ctx.fillRect(x, y, w, Math.max(1, Math.ceil(z)));
-    }
+  /**
+   * 新しい柵の線にかかる畑の周りに打った杭と縄（設計書 §6）。一辺ずつの模型（art/ropeline.ts）で、辺ごとに前後の順を決める。
+   * 縁の編み垣と重ならないよう、畑の外へ少し離して張る。
+   */
+  private ropeSides(b: Building): { x: number; y: number; rot: number; variant: number }[] {
+    const hw = b.w / 2 + ROPE_OUT, hd = b.d / 2 + ROPE_OUT;
+    const c = Math.cos(b.rot), sn = Math.sin(b.rot);
+    // 辺 i は角 i から角 i+1 へ（模型の x の向き）。真ん中の位置と向き。
+    const sides = [[0, -hd, 0, 2 * hw], [hw, 0, Math.PI / 2, 2 * hd], [0, hd, Math.PI, 2 * hw], [-hw, 0, -Math.PI / 2, 2 * hd]];
+    return sides.map(([lx, ly, r, len], i) => ({ x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly, rot: b.rot + r, variant: ropeLineVariant(len, (b.id * 4 + i) & 15) }));
   }
 
   /** 落とした物：口の開いた麻袋と、こぼれた鉄。 */
@@ -3719,6 +3706,8 @@ const FALL_SEC = 0.8, FALL_STEPS = [1.25, 1.5, 1.75];
 const BURST_MAX = 8;
 /** 早送りの景色の人影の濃さ（passersby.ts）。 */
 const PASSER_ALPHA = 0.7;
+/** 杭と縄を、畑の縁（編み垣）からこれだけ外へ離して張る。 */
+const ROPE_OUT = 6;
 /** 足場を組む建物（柵・畑・井戸のような低い物には組まない。家ははしごだけ）。 */
 const SCAFFOLDED = new Set<string>(['house', 'storehouse', 'smithy', 'chapel', 'watchtower']);
 /** 足場を、建ち上がった所よりこれだけ上まで見せる（ひと段ぶん）。 */
