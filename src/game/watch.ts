@@ -486,11 +486,10 @@ const PERCH_WALK = 120;
 /**
  * 夜番・見張りが寄る、叩かれている柵：持ち場（base）からいちばん近い物（警鐘も叫びもない時だけ呼ぶ）。なければ null。
  * 見張りは門を空けないよう持ち場の近くの柵にだけ寄る。持ち場が柵の数より少ないので、夜番は輪のどこへでも寄る。
- * 主人公が持ち場を決めた見張りは、その持ち場を離れない。
  */
 export function struckOf(g: Game, s: Settlement, r: Resident, base: { x: number; y: number }, skip?: { x: number; y: number }[], close = false): Struck | null {
   const list = g.watchStruck.get(s.id);
-  if (!list || (r.job === 'watchman' && r.postX != null)) return null;
+  if (!list) return null;
   // close：持ち場のそばに敵がいる時は、持ち場の近くの柵にだけ寄る。
   let best: Struck | null = null, bd = r.job === 'watchman' || close ? STRUCK_R : Infinity;
   for (const c of list) {

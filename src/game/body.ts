@@ -31,7 +31,7 @@ export interface BodyInput {
   attack: boolean;
   /** 攻撃のボタンを押し続けている（高い所で弓を引く。§36）。 */
   draw?: boolean;
-  /** 引いている弓を、放たずにやめる（持ち場を決める画面に入った時など。ボタンを離したのではない）。 */
+  /** 引いている弓を、放たずにやめる（時が止まっていて、ボタンを離したのが見えなかった時など）。 */
   cancelDraw?: boolean;
   block: boolean;
   dodge: boolean;

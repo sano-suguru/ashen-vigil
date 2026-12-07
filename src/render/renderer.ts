@@ -40,7 +40,6 @@ import { BODY, plantedTorch } from '../game/body';
 import type { KnWork } from '../art/stack/knight';
 import * as Hero from '../game/hero';
 import * as Notice from '../game/notice';
-import { postOf } from '../game/residents';
 import { bellSwinging, BEAST, threatNear } from '../game/undead';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
@@ -166,8 +165,6 @@ export interface RenderExtras {
   prompt: { x: number; y: number; z: number; text: string } | null;
   /** 住民手帳で選んでいる住民。 */
   tracked: number | null;
-  /** 持ち場を指している最中のマウス位置。 */
-  placing: { x: number; y: number } | null;
   time: number;
 }
 
@@ -517,7 +514,7 @@ export class Renderer {
     const sc = this.scenery;
     this.lookFrame++;
     this.trackBuilds(g, ex.time);
-    if (!sc) this.drawGroundMarks(g, ex);
+    if (!sc) this.drawGroundMarks(g);
     pm('地面の印');
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
@@ -1204,7 +1201,7 @@ export class Renderer {
 
   // ---- 地面に描くもの（影・持ち場の印など） ----
 
-  private drawGroundMarks(g: Game, ex: RenderExtras): void {
+  private drawGroundMarks(g: Game): void {
     const ctx = this.ctx, cam = this.cam;
     this.drawDebris(g);
     // 地面に落ちた血の跡（§38）。人物より下に描く。
@@ -1220,26 +1217,7 @@ export class Renderer {
         ctx.fillRect(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.6, (i ? 1.2 : 2) * z, z);
       }
     }
-    // 見張りの持ち場。
-    for (const r of g.living) {
-      if (r.job !== 'watchman') continue;
-      const p = postOf(g, g.home, r);
-      const s = cam.toScreen(p.x, p.y);
-      ctx.strokeStyle = 'rgba(156,128,64,0.45)';
-      ctx.lineWidth = 1.5 * this.dpr;
-      ctx.beginPath();
-      ctx.ellipse(s.x, s.y, 9 * cam.zoom, 9 * cam.zoom * SQ, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
     if (g.heroPerch && g.heroPerch.draw > 0 && g.heroPerch.tx != null) this.drawLanding(g);
-    if (ex.placing) {
-      const s = cam.toScreen(ex.placing.x, ex.placing.y);
-      ctx.strokeStyle = 'rgba(200,170,90,0.9)';
-      ctx.lineWidth = 2 * this.dpr;
-      ctx.beginPath();
-      ctx.ellipse(s.x, s.y, 10 * cam.zoom, 10 * cam.zoom * SQ, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
     // 計画中の柵の区画（薄い線）。
     for (const b of g.buildings) {
       if (b.progress > 0 || !isWall(b.type)) continue;

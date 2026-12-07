@@ -1030,7 +1030,7 @@ describe('叩かれている柵へ寄る（§36）', () => {
     expect(Math.hypot(r.x - post.x, r.y - post.y)).toBeLessThan(20);
   });
 
-  test('主人公が持ち場を決めた見張りは、叩かれている柵へ寄らない。昼に叩かれても覚えない', () => {
+  test('夜に叩かれた柵は見張りが寄る先になり、昼に叩かれても覚えない', () => {
     const g = newGame();
     const s = village(g);
     jumpToDusk(g);
@@ -1039,8 +1039,6 @@ describe('叩かれている柵へ寄る（§36）', () => {
     Watch.onStruck(g, b);
     r.job = 'watchman';
     expect(Watch.struckOf(g, s, r, b)).not.toBeNull();
-    r.postX = r.x; r.postY = r.y;
-    expect(Watch.struckOf(g, s, r, b)).toBeNull();
     toDay(g);
     g.watchStruck.clear();
     damageBuilding(g, b, 0.01);

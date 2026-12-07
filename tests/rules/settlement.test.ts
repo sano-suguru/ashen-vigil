@@ -180,17 +180,13 @@ describe('開拓と移り住み（§14）', () => {
     run(g, 1);
     expect(g.detailed.has(from.id)).toBe(true);
     fill(g, from, 14);
-    // 主人公が持ち場を指した見張りは出ていかない（主人公の手の中で急に消えない）。一人だけ何もない人を残す。
+    // 主人公の家族（ここでは子）は自分からは出ていかない（主人公の手の中で急に消えない）。一人だけ何もない人を残す。
     const single = g.rOf(from).filter((r) => r.age >= 16 && r.spouseId == null && r.job !== 'knight' && r.job !== 'priest' && r.job !== 'carpenter' && r.id !== g.heroRid);
     const free = single.pop()!;
-    // 主人公の家族（ここでは子）も、自分からは出ていかない。
     const hero = g.resident(g.heroRid)!;
-    const kin = single.shift()!;
-    hero.children = [...hero.children, kin.id];
-    for (const r of single) { r.job = 'watchman'; r.postX = from.x; r.postY = from.y; }
+    hero.children = [...hero.children, ...single.map((r) => r.id)];
     for (let i = 0; i < 20 && !free.trip; i++) { from.nextMigrantDay = 0; lifeDawn(g); }
     expect(free.trip?.kind).toBe('migrant');
-    expect(kin.trip).toBeFalsy();
     expect(single.some((r) => r.trip)).toBe(false);
   });
 

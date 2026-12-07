@@ -61,7 +61,6 @@ export function startTrip(g: Game, r: Resident, kind: TripKind, to: Settlement |
   r.sid = -1;
   r.task = null;
   r.homeId = null;
-  r.postX = r.postY = null;
   r.path = longPath(g, r.x, r.y, tx, ty);
   r.pathFor = 'trip';
   g.residentsChanged();

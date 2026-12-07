@@ -2368,7 +2368,6 @@ export function openingScene(g: Game): void {
 }
 
 export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: number } {
-  if (r.postX != null && r.postY != null) return { x: r.postX, y: r.postY };
   const watchmen = g.rOf(s).filter((o) => o.job === 'watchman');
   const i = Math.max(0, watchmen.indexOf(r));
   const gate = s.gates[i % s.gates.length];
