@@ -187,15 +187,17 @@ export function scaffold(variant: number): VoxelModel {
             put(f, a, OUT + 2, zl, shade(cl, 0.85));
           }
         if (!top2) continue;
-        // 板：短い板と編み垣を並べる。継ぎ目にすき間、板ごとに長さ・色・高さが少し違い、抜けている所もある。
+        // 板：短い板を並べる。継ぎ目にすき間、板ごとに長さ・色・高さが少し違う。
+        // 編み垣は区切りごと（その区切りを組んだ者が板の代わりに編み垣を使った）。下の段の板は、上へ移すのに一部はがしてある。
+        const hurdleBay = rnd(fi, j, 300) < 0.3, lower = h === boarded[0] && boarded.length > 1;
         let a = at[j] - 1, k = 0;
         while (a < at[j + 1] + 1) {
           const len = 5 + Math.floor(rnd(fi, h, 50 + j * 9 + k) * 8);
-          const hurdle = rnd(fi, h, 80 + j * 9 + k) < 0.3;
+          const hurdle = hurdleBay;
           const lift = rnd(fi, h, 90 + j * 9 + k) < 0.25 ? 1 : 0;
           const tone = 0.9 + rnd(fi, h, 70 + j * 9 + k) * 0.2;
           const gap = rnd(fi, h, 60 + j * 9 + k) < 0.5 ? 1 : 0;
-          const skip = rnd(fi, h, 100 + j * 9 + k) < 0.12;
+          const skip = lower && rnd(fi, h, 100 + j * 9 + k) < 0.3;
           if (!skip) for (let aa = a; aa < Math.min(at[j + 1] + 1, a + len); aa++)
             for (let o = 0; o <= OUT + 1; o++) {
               const col = hurdle ? pick(WATTLE, (aa + o) & 1 ? aa : o, h, k) : pick(PLANK, k, o >> 1, h);

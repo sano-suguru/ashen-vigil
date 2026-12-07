@@ -1420,7 +1420,8 @@ export class Renderer {
     if (alpha < 0.5) return;
     const sun = this.frameSun;
     const sh = getShadow(name, variant, angle, ruin, cut, scale, sun.idx, sun.unit[0], sun.unit[1]);
-    if (this.prefetchNow) {
+    // 足場は向きが変わると組む面も変わる（別の模型になる）ので、隣の向きを先に作っても使わない。
+    if (this.prefetchNow && name !== 'scaffold') {
       // カメラを回すと、物の向きと日の向きが同じ刻みだけずれる。その組を先に作っておく（drawModel の先に焼くのと同じ）。
       const step = (Math.PI * 2) / ANGLE_STEPS;
       for (const d of [-1, 1, -2, 2]) {
@@ -1933,9 +1934,9 @@ export class Renderer {
     const full = this.modelTop(BUILD_DEFS[b.type].model, b.variant);
     const done = b.upgrade ? 1 : Math.max(0, Math.min(1, b.progress));
     const top = Math.min(full + SCAFFOLD_ABOVE, Math.ceil((full * done + SCAFFOLD_ABOVE) / SCAFFOLD_LEVEL) * SCAFFOLD_LEVEL + 2);
-    // 家ははしごだけで、いちばん手前の面に立てかける。
+    // 家ははしごだけで、いちばん手前の面に立てかける。はしごの丈は建ち上がった壁に合わせる（何もない所に立てかけない）。
     const house = b.type === 'house';
-    const variant = scaffoldVariant({ hw, hd, top: house ? full : top, corner: house ? (near + 3) % 4 : corner, ladderOnly: house, hoist: HOISTED.has(b.type), seed: b.id & 15 });
+    const variant = scaffoldVariant({ hw, hd, top: house ? Math.max(14, Math.ceil((full * done + 6) / 4) * 4) : top, corner: house ? (near + 3) % 4 : corner, ladderOnly: house, hoist: HOISTED.has(b.type), seed: b.id & 15 });
     return { variant, x, y };
   }
 
@@ -2076,7 +2077,7 @@ export class Renderer {
   /** lean は風の傾き：根元（地面の点）を軸に、上へ 1 画素ごとに横へずらす画素（wind.ts）。 */
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
-    if (this.prefetchNow) {
+    if (this.prefetchNow && name !== 'scaffold') {
       // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。
       // 積むのは 20 コマに 1 度（描く物は多いので、毎コマ鍵を作らない。待ち行列は重なりを省く）。
       const step = (Math.PI * 2) / ANGLE_STEPS;
