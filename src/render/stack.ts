@@ -45,7 +45,7 @@ const MAX_BIG = 64;
 // まとめ絵：焼いた絵を大きな画像に敷き詰める。一枚ずつ別の画像だと、GPU は絵を替えるたびに描くのを区切るので、
 // 同じ画像から切り出して描く物を増やし、続けて描けるようにする。
 // 絵は一枚ずつ捨てられない（空いた所を詰め直さない）ので、いっぱいになったら、まとめ絵を丸ごと空ける。
-// - 描くために要る時は、このコマにも前のコマにも描いていない中で、描くのに使ったのがいちばん前のものを空ける
+// - 描くために要る時は、このコマにも前のコマにも描いていない中で、最後に使った（描いた・先に焼いた）のがいちばん前のものを空ける
 //   （見えている物の絵を捨てて焼き直さない。このコマに描いた絵は、人物の透かしでコマの終わりにもう一度描く）。どれも空けられなければ、上限を越えて作る。
 // - 先に焼く時は、しばらく誰も使っていないものしか空けない（空けて焼いた分をまた先に焼いて空ける、の繰り返しにしない）。
 //   空けられなければ、空きができるまで先に焼くのをやめる。
@@ -57,6 +57,8 @@ const MAX_PAGES = 6;
 const HARD_PAGES = MAX_PAGES * 2;
 /** 「しばらく」のコマ数（先に焼く時に空けてよい・上限を越えた分を捨ててよい）。 */
 const STALE = 300;
+/** 先に焼く絵の置き場があると見る、まとめ絵の下に残った空きの高さ（ふつうの絵が一段入る）。 */
+const ROOM_ROW = 64;
 /** 先に焼く場所がない時に、次に試すまでのコマ数。 */
 const AHEAD_RETRY = 60;
 /** 絵と絵の間の空き（隣の絵の縁を拾わないように。焼いた絵自体にも透明な縁がある）。 */
@@ -73,7 +75,7 @@ interface Page {
   keys: string[];
   /** 最後に描くのに取り出したコマ（-1 はまだ描いていない）。 */
   drawn: number;
-  /** 最後に焼いた・取り出したコマ（先に焼いた分も含む）。 */
+  /** 最後に焼いた・取り出したコマ（先に焼いた分も含む）。空けるものを選ぶ順に使う。 */
   touched: number;
 }
 const pages: Page[] = [];
@@ -87,12 +89,15 @@ export function beginBakeFrame(): void {
   frameNo++;
   // 上限を越えた分は、まだ何も描いていないコマの始めに捨てる。
   while (pages.length > MAX_PAGES) {
-    let old = pages[0];
-    for (const p of pages) if (p.drawn < old.drawn || (p.drawn === old.drawn && p.touched < old.touched)) old = p;
     // 天井までは、しばらく描いても先に焼いてもいないものだけ捨てる。天井を越えたら、前のコマに描いた物の入ったものだけ残す
-    // （捨ててもすぐ焼き直して、毎コマ繰り返すだけなので）。
-    const keep = pages.length > HARD_PAGES ? old.drawn >= frameNo - 1 : old.drawn >= frameNo - STALE || old.touched >= frameNo - STALE;
-    if (keep) break;
+    // （捨ててもすぐ焼き直して、毎コマ繰り返すだけなので）。その中で、最後に使ったのがいちばん前のものから。
+    const over = pages.length > HARD_PAGES;
+    let old: Page | null = null;
+    for (const p of pages) {
+      const keep = over ? p.drawn >= frameNo - 1 : p.touched >= frameNo - STALE;
+      if (!keep && (!old || p.touched < old.touched)) old = p;
+    }
+    if (!old) break;
     emptyPage(old);
     pages.splice(pages.indexOf(old), 1);
   }
@@ -113,6 +118,20 @@ function newPage(): Page {
   canvas.width = canvas.height = normal.width = normal.height = PAGE;
   aheadBlockedUntil = 0;
   return { canvas, normal, ctx: canvas.getContext('2d')!, nctx: normal.getContext('2d')!, x: 0, y: 0, rowH: 0, keys: [], drawn: -1, touched: frameNo };
+}
+
+/** 先に焼く絵の置き場がありそうか（まとめ絵を増やせる・しばらく使っていないものがある・どれかに空きが残っている）。 */
+function roomAhead(): boolean {
+  if (pages.length < MAX_PAGES) return true;
+  for (const p of pages) if (p.touched < frameNo - STALE || p.y + p.rowH + GAP < PAGE - ROOM_ROW) return true;
+  return false;
+}
+
+/** 先に焼くのを、しばらくやめる。まとめ絵が古くなれば空けられるようになるので、しばらくしたらまた試す。
+ * それまでに積まれていた物は、その時にはもう要らない向きや姿のことが多いので捨てる。 */
+function blockAhead(): void {
+  aheadBlockedUntil = frameNo + AHEAD_RETRY;
+  pending.clear();
 }
 
 /** W × H（まとめ絵に収まる大きさ）の空きを、まとめ絵の中に取る。先に焼く時に空きが作れなければ null。 */
@@ -139,11 +158,10 @@ function allocate(W: number, H: number): { page: Page; x: number; y: number } | 
     for (const p of pages) {
       // 描く時も、前のコマに描いた物（いまも見えている物）の入ったまとめ絵は空けない（空けると、そのコマのうちに見えている物を焼き直し続ける）。
       const ok = ahead ? p.touched < frameNo - STALE : p.drawn < frameNo - 1;
-      if (ok && (!victim || p.drawn < victim.drawn || (p.drawn === victim.drawn && p.touched < victim.touched))) victim = p;
+      if (ok && (!victim || p.touched < victim.touched)) victim = p;
     }
     if (!victim && ahead) {
-      // まとめ絵が古くなれば空けられるようになるので、しばらくしたらまた試す。
-      aheadBlockedUntil = frameNo + AHEAD_RETRY;
+      blockAhead();
       return null;
     }
   }
@@ -209,8 +227,11 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
     store.set(key, f);
     return f;
   }
-  // 先に焼く場所がないと分かっている間は、焼かない。
-  if (ahead && rq <= 4 && frameNo < aheadBlockedUntil) return null;
+  // 先に焼く場所がない（ないと分かっている）間は、焼かない（焼いてから置き場がないと分かると、焼いた分が無駄になる）。
+  if (ahead && rq <= 4 && (frameNo < aheadBlockedUntil || !roomAhead())) {
+    blockAhead();
+    return null;
+  }
   const px = bake(model(name, variant, snow), (ai / ANGLE_STEPS) * Math.PI * 2, ruinOfCode(rq), cq / 8, scale);
   if (rq > 4 || px.W > PAGE || px.H > PAGE) {
     bakeCount++;
@@ -288,7 +309,8 @@ function bakedKey(name: ModelName, variant: number, ai: number, ruin: number, cu
  */
 export function prefetchBaked(name: ModelName, variant: number, angle: number, ruin = 0, cut = 1, scale = 1): void {
   // 崩れ落ちる途中の絵は、隣の向きまでは焼かない（崩れ始めに prefetchFall で頼む）。
-  if (ruinCode(ruin) > 4) return;
+  // 先に焼くのをやめている間は積まない（積んでも、再開する頃には要らない物が多い）。
+  if (ruinCode(ruin) > 4 || frameNo < aheadBlockedUntil) return;
   const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale);
   if (baked.has(key) || bigBaked.has(key) || pending.has(key) || pending.size >= MAX_PENDING) return;
   const snowy = snow;
