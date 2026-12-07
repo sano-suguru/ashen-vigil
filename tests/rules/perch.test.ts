@@ -7,7 +7,7 @@ import * as Body from '../../src/game/body';
 import * as Watch from '../../src/game/watch';
 import { BOW_DRAW } from '../../src/game/motion';
 import { lightAt } from '../../src/game/light';
-import { die } from '../../src/game/residents';
+import { die, hurtResident } from '../../src/game/residents';
 import * as Hero from '../../src/game/hero';
 import * as Werewolf from '../../src/game/werewolf';
 import { findTarget } from '../../src/interact';
@@ -209,6 +209,30 @@ describe('主人公が登る（§36）', () => {
     const c = g.corpses.find((o) => o.rid === rid);
     expect(c, '亡骸がある').toBeTruthy();
     expect(Math.hypot(c!.x - at.x, c!.y - at.y)).toBeLessThan(0.01);
+  });
+
+  test('上で傷を負えば、血は上に立つ者の高さで散る（地面の近くに出ない）', () => {
+    const g = newGame();
+    const { s, tower } = atTowerFoot(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.id !== g.heroRid)!;
+    const rp = Watch.perchAt(g, s, tower.doorX, tower.doorY)!;
+    g.watchPerch.set(r.id, { at: { x: rp.foot.x, y: rp.foot.y }, perch: rp, h: 1, up: true });
+    Watch.climb(g, s, r, rp.foot, 0.01);
+    r.hp = 100;
+    g.fx.length = 0;
+    hurtResident(g, r, 5, 'crow');
+    const blood = g.fx.find((f) => f.kind === 'blood')!;
+    expect(blood, '血が散る').toBeTruthy();
+    expect(blood.z).toBeGreaterThan(rp.z);
+    // 主人公も。
+    climbUp(g);
+    g.fx.length = 0;
+    g.body.invulnT = 0;
+    Body.hurtBody(g, 5, g.body.x + 5, g.body.y, 1, 'crow');
+    const hb = g.fx.find((f) => f.kind === 'blood')!;
+    expect(hb, '主人公の血が散る').toBeTruthy();
+    expect(hb.z).toBeGreaterThan(g.heroPerch!.perch.z);
   });
 
   test('上に立つ住民が獣に変われば、獣は登り口に出る', () => {
