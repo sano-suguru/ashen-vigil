@@ -11,7 +11,7 @@ import { getBaked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallI
 import { treeVariant } from '../art/models';
 import { emptyWear, growScale } from '../game/growth';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { G_VILLAGE, N_BUILDING, N_WALL, propRot } from '../world/world';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
 import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
@@ -32,6 +32,7 @@ import { Post } from './post';
 import { Clouds } from './clouds';
 import { Wind } from './wind';
 import { mothSky, mothCount, mothAt, mothLight } from './moths';
+import { Birds, birdSky, flockAt, birdOnGround, birdInFlight, CELL as BIRD_CELL, SHY, SHY_UNDEAD, type BirdLand, type BirdKind, type Flock, type FlockState, type Shy } from './birds';
 import { FrameProf, profMode } from './prof';
 import { BODY, plantedTorch } from '../game/body';
 import * as Hero from '../game/hero';
@@ -103,6 +104,13 @@ interface SunState {
   nearA: number;
   farA: number;
 }
+
+/** 小鳥の色（birds.ts の種類ごと）。鴉と紛れないよう、明るい色。 */
+const BIRD_PAL: Record<BirdKind, { back: string; body: string; breast: string; head: string }> = {
+  lark: { back: '#6e5232', body: '#94744c', breast: '#cdb488', head: '#86683f' },
+  finch: { back: '#5f6b2a', body: '#8d9a3c', breast: '#f0cc3c', head: '#34343a' },
+  sparrow: { back: '#6c4e34', body: '#a07a52', breast: '#d6d0c2', head: '#6a6a70' },
+};
 
 interface Drawable {
   key: number;
@@ -227,6 +235,10 @@ export class Renderer {
   private clouds = new Clouds();
   /** 木を揺らす風（雲と同じ向き）。 */
   private wind = new Wind();
+  /** 地面の小鳥（birds.ts）。飛び立った群れを覚える。 */
+  private birds = new Birds();
+  private birdLand: BirdLand | null = null;
+  private birdShy: Shy[] = [];
   /** 文字の層に後で描く物（体力の棒など）。 */
   private deferred: (() => void)[] = [];
   /** 今のフレームの灯り（ゆらぐ影に使う）。 */
@@ -357,6 +369,9 @@ export class Renderer {
     this.buildsReady = false;
     this.clouds = new Clouds(); // 前の世界の空を持ち越さない
     this.wind = new Wind();
+    this.birds = new Birds();
+    const w = g.world;
+    this.birdLand = { groundAt: (x, y) => w.groundAt(x, y), biomeAt: (x, y) => w.biomeAt(x, y), blightAt: (x, y) => w.blightAt(x, y), freeAt: (x, y) => w.nav[w.cellOf(x, y)] === N_FREE };
     this.cam.x = g.body.x;
     this.cam.y = g.body.y;
   }
@@ -442,6 +457,7 @@ export class Renderer {
       // 冷たい風の傾きは、雲の向きが追いつくのを待たず、粒と同じ向きへ。
       this.wind.step(g.weather, paused(dt) ? 0 : realDt, this.clouds.windDir, gs, gust?.angle ?? 0, cam.angle, this.scenery || !!g.flowing?.between);
     }
+    this.birds.step(paused(dt) ? 0 : realDt);
 
     // 場面はふつう地面が画面を覆うので、下地は塗らない（clampCam が世界の外を写さない）。
     // 窓が極端に横長な時や、揺れで画面の隅が世界の外へ出た時だけ塗る（塗らないと前のコマが残る）。
@@ -485,6 +501,7 @@ export class Renderer {
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
     if (!sc) this.collectMoths(g, list, ex.time);
+    if (!sc && !g.flowing?.between) this.collectBirds(g, view, list);
     list.sort((a, b) => a.key - b.key);
     pm('集める・並べる');
     this.drawSunShadows(g, list, dk);
@@ -2565,6 +2582,71 @@ export class Renderer {
       if (m.wing && glint) pts.push(x, y, px);
     }
   }
+  /**
+   * 地面の小鳥（birds.ts）。画面のそばの升目の群れを、近づく者（主人公・住民・騎士・獣・亡者）と照らして進め、群れごとに奥行きの列に入れる。
+   * 待ち伏せている亡者（潜む枝絡み・吊られて待つ吊られ屍）からは逃げない（鳥で待ち伏せを明かさない）。
+   */
+  private collectBirds(g: Game, view: { x0: number; y0: number; x1: number; y1: number }, list: Drawable[]): void {
+    const birds = this.birds, land = this.birdLand;
+    if (!land) return;
+    const season = seasonOf(g.cal, g.clock.day);
+    const sky = birdSky({ season, weather: g.weather, dk: this.frameDk });
+    const shy = this.birdShy;
+    shy.length = 0;
+    const m = SHY_UNDEAD + BIRD_CELL;
+    const add = (x: number, y: number, r: number) => { if (x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m) shy.push([x, y, r * r]); };
+    if (g.body.inside == null) add(g.body.x, g.body.y, SHY);
+    for (const r of g.residents) if (r.alive && r.inside == null) add(r.x, r.y, SHY);
+    for (const n of g.npcs) if (!n.dead) add(n.x, n.y, SHY);
+    for (const a of g.animals) if (a.state !== 'down') add(a.x, a.y, SHY);
+    for (const u of g.undead) if (u.deadT <= 0 && !u.lurk && !u.hang) add(u.x, u.y, SHY_UNDEAD);
+    const cam = this.cam;
+    const ix0 = Math.floor(view.x0 / BIRD_CELL), ix1 = Math.floor(view.x1 / BIRD_CELL), iy0 = Math.floor(view.y0 / BIRD_CELL), iy1 = Math.floor(view.y1 / BIRD_CELL);
+    for (let iy = iy0; iy <= iy1; iy++) for (let ix = ix0; ix <= ix1; ix++) {
+      const s = birds.visit(iy * 4096 + ix, flockAt(land, ix, iy, season, sky), shy);
+      if (!s || !s.flock) continue;
+      const f = s.flock;
+      list.push({ key: cam.toScreen(f.x, f.y).y, draw: () => this.drawFlock(f, s) });
+    }
+    birds.sweep();
+  }
+
+  private drawFlock(f: Flock, s: FlockState): void {
+    const ctx = this.ctx, cam = this.cam, time = this.birds.time;
+    const px = Math.max(1, Math.round(cam.zoom * 0.75));
+    const pal = BIRD_PAL[f.kind];
+    // 画面の向き（右向きなら 1）。世界の向きの x の差を画面へ写す。
+    const face = (x: number, y: number, dx: number) => (cam.toScreen(x + dx, y, 0).x >= cam.toScreen(x, y, 0).x ? 1 : -1);
+    for (let i = 0; i < f.n; i++) {
+      if (s.st === 'ground') {
+        const b = birdOnGround(f, i, time);
+        const gp = cam.toScreen(b.x, b.y, 0), sp = cam.toScreen(b.x, b.y, b.z);
+        const x = Math.round(sp.x), y = Math.round(sp.y), fc = face(b.x, b.y, b.dx || 1);
+        // 一粒を、右向きの絵の升目 (cx, cy) に置く（左向きは裏返す）。
+        const dot = (cx: number, cy: number, col: string) => { ctx.fillStyle = col; ctx.fillRect(x + (fc > 0 ? cx : -cx - 1) * px, y + cy * px, px, px); };
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.fillRect(Math.round(gp.x) - 2 * px, Math.round(gp.y), 3 * px, px);
+        // 横から見た姿：上がった尾・背・胸と、前の頭（ついばむ時は頭を下げる）。
+        dot(-2, -2, pal.back); dot(-1, -2, pal.back); dot(0, -2, pal.body); dot(-1, -1, pal.body); dot(0, -1, pal.breast);
+        if (b.peck) { dot(1, -2, pal.head); dot(1, -1, pal.head); } else { dot(1, -3, pal.head); dot(1, -2, pal.head); }
+      } else {
+        const b = birdInFlight(f, i, s, time);
+        if (b.alpha <= 0) continue;
+        const gp = cam.toScreen(b.x, b.y, 0), sp = cam.toScreen(b.x, b.y, b.z);
+        const x = Math.round(sp.x), y = Math.round(sp.y), fc = face(b.x, b.y, b.dx);
+        const dot = (cx: number, cy: number, col: string) => { ctx.fillStyle = col; ctx.fillRect(x + (fc > 0 ? cx : -cx - 1) * px, y + cy * px, px, px); };
+        // 高く上がるほど、地面の影は薄く。
+        ctx.globalAlpha = b.alpha * Math.max(0, 0.22 - b.z * 0.003);
+        ctx.fillStyle = '#000';
+        ctx.fillRect(Math.round(gp.x) - px, Math.round(gp.y), 2 * px, px);
+        ctx.globalAlpha = b.alpha;
+        dot(-1, 0, pal.back); dot(0, 0, pal.breast); dot(1, 0, pal.head);
+        if (b.wing) { dot(-1, -1, pal.body); dot(0, -2, pal.body); } else dot(0, 1, pal.body);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
   /** 蛾を舞わせる時刻（このコマの ex.time）。 */
   private mothTime = 0;
   /** このコマの、羽を開いた蛾（画面の x・y・粒の大きさ）。 */
