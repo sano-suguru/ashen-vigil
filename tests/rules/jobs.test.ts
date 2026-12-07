@@ -123,7 +123,7 @@ describe('行商人', () => {
     Travel.update(g, 0.1);
     expect(p.trip?.back).toBe(true);
     expect(other.stock.wood).toBe(10);
-    expect(p.carrying?.res).not.toBe('wood');
+    expect(p.carrying?.res).toBe('food');
   });
 });
 
