@@ -75,7 +75,7 @@ export const USTATS: Record<UndeadKind, UStat> = {
   // 旗持ちの骸骨（設計書 §28）：自分は弱い。旗のまわりのアンデッドを勢いづかせる。
   banner: { name: '旗持ちの骸骨', hp: 50, guard: 0, speed: 19, dmg: 6, bdmg: 2, wind: 0.6, cd: 1.4, range: 22, cost: 2 },
   // 吊られ屍（設計書 §28）：森の木に吊られて待ち、真下に来た者へ落ちてくる。落ちた後は屍者と同じく歩く。
-  hanged: { name: '吊られ屍', hp: 40, guard: 0, speed: 13, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 0.5 },
+  hanged: { name: '吊られ屍', hp: 40, guard: 0, speed: 13, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 1 },
   // 屍馬（設計書 §28）：ふだんはゆっくり歩き、ひらけた所で獲物を見つけると、嘶いてからまっすぐ突進する。
   // 屍犬（設計書 §28）：一匹は弱く速い。群れで回り込み、身を沈めてから飛びかかる。火を怖がる。
   dog: { name: '屍犬', hp: 30, guard: 0, speed: 30, dmg: 12, bdmg: 1, wind: 0.3, cd: 1.0, range: 14, cost: 1 },
@@ -584,6 +584,17 @@ function updateSpawning(g: Game, dt: number): void {
     if (hangAt) u.hang = true;
     applyVariant(g, u, v);
     raid.spawned += USTATS[kind].cost;
+    // 屍者は二体ずつ連れ立って来る（§43 の試し）：一組で前の一体分。種類のくじの割合を変えずに、屍者の数だけを倍にする。
+    if (kind === 'zombie' && v !== 'thorn' && USTATS.zombie.cost <= raid.budget - raid.spawned) {
+      const b = g.rng.range(0, Math.PI * 2);
+      let mx = x + Math.cos(b) * 10, my = y + Math.sin(b) * 10;
+      if (g.world.nav[g.world.cellOf(mx, my)] !== N_FREE) { mx = x; my = y; }
+      const m = spawn(g, 'zombie', mx, my, s.id);
+      m.sid = st.id;
+      m.wave = wave;
+      applyVariant(g, m, v);
+      raid.spawned += USTATS.zombie.cost;
+    }
   }
 }
 
