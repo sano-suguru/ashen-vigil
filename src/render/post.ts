@@ -23,8 +23,8 @@ export interface PostParams {
   /** 霧の模様を地面に貼り付けるための、カメラの位置（ワールド単位を縮めたもの。大きくてよい：周期に巻き戻してから渡す）。 */
   camX: number;
   camY: number;
-  /** 穢れの場所（画面座標 px と半径 px）。最大 6。 */
-  taint: { x: number; y: number; r: number }[];
+  /** 穢れの場所（画面座標 px と半径 px と、場所の番号）。最大 6。番号は霧の縁の模様を場所ごとにずらすのに使う（画面に入る場所が変わっても形が跳ばないように）。 */
+  taint: { x: number; y: number; r: number; id: number }[];
   /** 雷の閃き 0..1。 */
   flash: number;
   /** 月の光の強さ 0..1（晴れた夜ほど強い）。左上を向いた面だけを薄い青で照らす。 */
@@ -191,7 +191,7 @@ const FS: Record<string, string> = {
     uniform vec3 sun;
     uniform vec3 amb;
     uniform vec3 fogDay;
-    uniform vec3 taint[${MAX_TAINT}];${VEIL}${SHADE}
+    uniform vec4 taint[${MAX_TAINT}];${VEIL}${SHADE}
 ${NOISE}
     // 人物の画素か：面の向きの絵で、人物だけに塗る向き（renderer.ts の spriteNormal。積み重ねの絵では出ない値）。
     bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && abs(n.z - 0.8) < 0.03; }
@@ -246,15 +246,15 @@ ${NOISE}
       // 穢れの場所：濃く、病んだ色の霧。
       float tn = 0.;
       for (int i = 0; i < ${MAX_TAINT}; i++) {
-        vec3 t = taint[i];
+        vec4 t = taint[i];
         if (t.z <= 0.) continue;
         vec2 d = (px - t.xy) / vec2(t.z, t.z * 0.62);
         // 下の揺れでは、縁は楕円の 1.72 倍（1 ÷ 0.58）より外へは出ないので、それより外ではノイズを振らない。
         if (length(d) > 1.75) continue;
         // 縁を、場所に貼り付いたノイズでちぎれた形にする（きれいな楕円にしない）。模様の大きさは霧の大きさに合わせる。
         // ノイズはゆっくり流れ、霧の縁が少しずつ形を変える（流れは JS で求めた tF。1000 秒で一周する円の上を動く）。
-        // 場所ごとに模様をずらす分は、オクターブごとに先に周期へ巻き戻す（16 ビットの精度でも細かい形が震えないように）。
-        float ci = float(i) * 5.1;
+        // 場所ごとに模様をずらす分（t.w。JS で周期に巻き戻した値）は、オクターブごとに先に周期へ巻き戻す（16 ビットの精度でも細かい形が震えないように）。
+        float ci = t.w;
         float w = fbm(d * 1.8, mod(mod(vec4(ci, 0., ci * ${OCT[1]}, 0.), ${NOISE_P}.) + tF01, ${NOISE_P}.), mod(mod(vec4(ci * ${OCT[2]}, 0., ci * ${OCT[3]}, 0.), ${NOISE_P}.) + tF23, ${NOISE_P}.));
         tn = max(tn, 1. - smoothstep(0.35, 1.0, length(d) * max(0.58, 0.3 + w * 1.4)));
       }
@@ -278,8 +278,10 @@ ${NOISE}
       vec2 q = sv - 0.5;
       c *= 1. - dot(q * vec2(1.1, 1.3), q * vec2(1.1, 1.3)) * 0.9;
       // 粒は画素ごとの格子の値（NOISE_P 画素ごとに繰り返す）。区画ごとに引く所をずらして、区画の繰り返しが見えないようにする（grain はコマごとのずれ）。
-      vec2 fc = floor(gl_FragCoord.xy);
-      c += (h(mod(fc, ${NOISE_P}.) + mod(floor(fc / ${NOISE_P}.) * grain.zw, ${NOISE_P}.) + grain.xy) - 0.5) * 0.018;
+      // 画素の位置は 2048 を超えると 16 ビットでは整数を表せないので、区画に分けるまでは HP で持つ。
+      HP vec2 fc = floor(gl_FragCoord.xy);
+      vec2 cell = mod(fc, ${NOISE_P}.), blk = mod(floor(fc / ${NOISE_P}.), ${NOISE_P}.);
+      c += (h(cell + mod(blk * grain.zw, ${NOISE_P}.) + grain.xy) - 0.5) * 0.018;
       gl_FragColor = vec4(c, 1.);
     }`,
 };
@@ -374,7 +376,8 @@ export class Post {
     return (this.targets[name] = { fb, tex, w, h });
   }
 
-  private pass(prog: string, out: Target | null, inputs: Record<string, WebGLTexture>, uni: Record<string, number | number[]> = {}): void {
+  /** uni の値：数は float、2〜4 個の配列は vec2〜vec4、それより長い配列は vec3 の並び、{ vec4 } は vec4 の並び。 */
+  private pass(prog: string, out: Target | null, inputs: Record<string, WebGLTexture>, uni: Record<string, number | number[] | { vec4: number[] }> = {}): void {
     const gl = this.gl, p = this.progs[prog];
     gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.fb : null);
     gl.viewport(0, 0, out ? out.w : this.canvas.width, out ? out.h : this.canvas.height);
@@ -390,6 +393,7 @@ export class Post {
     for (const [n, v] of Object.entries(uni)) {
       const l = this.loc(p, n);
       if (typeof v === 'number') gl.uniform1f(l, v);
+      else if (!Array.isArray(v)) gl.uniform4fv(l, v.vec4);
       else if (v.length === 2) gl.uniform2f(l, v[0], v[1]);
       else if (v.length === 3) gl.uniform3f(l, v[0], v[1], v[2]);
       else if (v.length === 4) gl.uniform4f(l, v[0], v[1], v[2], v[3]);
@@ -453,7 +457,7 @@ export class Post {
     const taint: number[] = [];
     for (let i = 0; i < MAX_TAINT; i++) {
       const t = p.taint[i];
-      taint.push(t ? t.x : 0, t ? t.y : 0, t ? t.r : 0);
+      taint.push(t ? t.x : 0, t ? t.y : 0, t ? t.r : 0, t ? (t.id * 5.1) % NOISE_P : 0);
     }
     const la: number[] = [], lb: number[] = [];
     for (let i = 0; i < MAX_LIGHTS; i++) {
@@ -471,7 +475,7 @@ export class Post {
       cK: cl.k,
       amb: p.amb,
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, fogK: p.fog,
-      fogDay: p.fogDay, res: [W, H], taint, veil: p.veil, veilA: p.veilA, tF01, tF23, grain,
+      fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, veil: p.veil, veilA: p.veilA, tF01, tF23, grain,
     });
     mark?.('仕上げ：光と霧');
   }

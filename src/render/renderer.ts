@@ -498,7 +498,7 @@ export class Renderer {
       pm('灯りの地図');
       const taint = g.world.sites.filter((st) => altarUp(g, st)).map((st) => {
         const c = cam.toScreen(st.x, st.y);
-        return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom };
+        return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom, id: st.id };
       }).filter((t) => {
         // 霧の縁は揺れて楕円の 1.75 倍まで出る（post.ts）。横は半径、縦は 0.62 倍の楕円。
         const mx = t.r * 1.75, my = t.r * 1.75 * 0.62;
