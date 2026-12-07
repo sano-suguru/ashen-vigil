@@ -572,7 +572,7 @@ export class UI {
   }
 
   /** 対話。話し手の名札、羊皮紙の本文、▶ の選択肢。カーソルは最後（立ち去る）に置く。 */
-  dialog(title: string, body: (string | HTMLElement)[], options: DialogOption[], cursorAt = -1): void {
+  dialog(title: string, body: (string | HTMLElement)[], options: DialogOption[], cursorAt = -1, hint = 'W/S：選ぶ　F/Space：決める　Esc：閉じる'): void {
     this.mode = 'dialog';
     const p = this.openPanel('dialog');
     p.appendChild(el('div', 'nametag iron', title));
@@ -587,7 +587,7 @@ export class UI {
     }
     p.appendChild(b);
     p.appendChild(this.optionList(options, cursorAt));
-    p.appendChild(el('div', 'hint small', 'W/S：選ぶ　F/Space：決める　Esc：閉じる'));
+    p.appendChild(el('div', 'hint small', hint));
     this.startTyping(typed);
   }
 
@@ -1438,12 +1438,10 @@ export class UI {
         this.dialog('この世界を閉じる', ['この世界の集落も、住民も、年代記も、もう見ることはない。', '本当に閉じるか。'], [
           { label: '閉じる', action: () => { this.mode = 'none'; this.closeWorld(g); } },
           { label: 'やめる', action: back },
-        ]);
+        ], -1, 'W/S：選ぶ　F/Space：決める');
         // 一生の終わりの間、main は 'dialog' の窓を閉じて振り返りを開き直すので、振り返りと同じ 'intro' にしておく。
-        // 'intro' の窓は Esc で閉じないので、案内からも Esc を外す（戻るのは「やめる」で）。
+        // 'intro' の窓は Esc で閉じないので、案内からも Esc を外してある（戻るのは「やめる」で）。
         this.mode = 'intro';
-        const hint = this.modal.querySelector('.hint');
-        if (hint) hint.textContent = 'W/S：選ぶ　F/Space：決める';
       },
     };
   }
