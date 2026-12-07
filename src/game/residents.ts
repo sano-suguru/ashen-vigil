@@ -50,6 +50,7 @@ import { yieldMul, practice, skill as skillOf, JOB_SKILL } from './skills';
 import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
+import * as Height from './height';
 import * as Motion from './motion';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
@@ -2377,12 +2378,9 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
 
 // ---- 被害と死 ----
 
-/** 見張り台・石壁の上にも届く敵（空を舞う鴉と、宙を漂う死霊）。ほかの爪・牙・刃・根は下から届かない（§36）。 */
-export const REACH_ALOFT: ReadonlySet<string> = new Set(['crow', 'wraith']);
-
 export function hurtResident(g: Game, r: Resident, dmg: number, by: string): void {
-  if (!r.alive) return;
-  if (!REACH_ALOFT.has(by) && Watch.perchOf(g, r)) return;
+  // 届くかは、狙う時と同じ高さの表で決める（台の上には鴉と死霊だけ、家の中には死霊だけ。§36）。
+  if (!Height.reaches(Height.reachOf(by), Height.residentLevel(g, r))) return;
   r.hp -= dmg;
   r.hurtT = 0.3;
   // 警鐘で起きた大人なら、一撃受けた印を付ける（§36。退かせる）。

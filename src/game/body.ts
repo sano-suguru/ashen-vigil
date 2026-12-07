@@ -15,7 +15,8 @@ import { die } from './residents';
 import { onHuntHit } from './work';
 import * as Watch from './watch';
 import { lightAt as lightAt_ } from './light';
-import { strikeFoe, ARROW_STUCK, REACH_ALOFT } from './residents';
+import { strikeFoe, ARROW_STUCK } from './residents';
+import * as Height from './height';
 import { BOW_DRAW, DROP_WIND, plantsTorch } from './motion';
 
 // 重い繰り返し（狙い・着いた矢）で使う物は手元に写す（CLAUDE.md）。
@@ -310,9 +311,9 @@ function swingHit(g: Game): void {
 export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false): void {
   const k = g.body;
   // 時が流れている間、主人公は死なない（§26 D）。
-  if (k.dead || k.inside != null || k.invulnT > 0 || g.flowing) return;
-  // 見張り台・石壁の上には、下からの爪・牙・刃・根は届かない（鴉と死霊は届く。§36）。
-  if (k.perched && !REACH_ALOFT.has(by)) return; // 住民と同じ決まり
+  if (k.invulnT > 0 || g.flowing) return;
+  // 届くかは、狙う時と同じ高さの表で決める（住民と同じ。台の上には鴉と死霊だけ。§36）。
+  if (!Height.reaches(Height.reachOf(by), Height.bodyLevel(g))) return;
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
