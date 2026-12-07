@@ -76,6 +76,20 @@ describe('調べる', () => {
     expect(g.cacheOpen[i]).toBe(true);
   });
 
+  test('開けると、空でも中身があっても割れる音がする（壺は焼き物、木箱は木）', () => {
+    const g = newGame();
+    const pot = fullIdx(g, 'pot'), crate = fullIdx(g, 'crate'), empty = emptyIdx(g);
+    const breakOf = (i: number) => (g.world.caches[i].kind === 'pot' ? 'pot_break' : 'crate_break');
+    for (const i of [pot, crate, empty]) {
+      const c = g.world.caches[i];
+      teleport(g, c.x + 4, c.y);
+      g.body.carrying = {};
+      g.sfx.length = 0;
+      Ex.openCache(g, i);
+      expect(g.sfx.map((e) => e.name)).toContain(breakOf(i));
+    }
+  });
+
   test('持てない時と亡骸を担いでいる時は開けない（調べた印も付かない）', () => {
     const g = newGame();
     const i = fullIdx(g, 'pot');
