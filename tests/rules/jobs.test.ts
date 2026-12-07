@@ -84,6 +84,24 @@ describe('行商人', () => {
       expect(p.trip).toBeNull();
     }
   });
+
+  test('届けそびれた荷を担いだまま行商に出ても、その荷は集落の蓄えに戻る', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    addAdults(g, s, 3);
+    const p = withJob(g, 'peddler');
+    s.stock.wood = 200;
+    const other = g.settlements.find((o) => o !== s && !o.fallen)!;
+    other.stock.wood = 0;
+    other.stock.food = 400;
+    s.stock.stone = 50;
+    p.carrying = { res: 'stone', amt: 7 };
+    for (let i = 0; i < 6 && !p.trip; i++) { g.clock.day++; Travel.peddle(g); }
+    expect(p.trip?.kind).toBe('peddler');
+    expect(p.carrying?.res).toBe('wood');
+    expect(s.stock.stone).toBe(57);
+  });
 });
 
 describe('行商人の主人公', () => {
