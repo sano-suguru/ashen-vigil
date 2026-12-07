@@ -810,7 +810,9 @@ function updateFront(g: Game, s: Settlement): void {
   let seen: Undead | null = null, sd = reach, left = 0;
   for (const u of g.undead) {
     if (u.sid !== s.id || u.wave == null || u.deadT > 0 || u.leash != null || u.kind === 'wraith' || u.kind === 'crow') continue;
-    if (f && !f.done && u.wave <= f.wave && !u.hang) left++; // 前の波の残りも数える（倒し切るまで前線を解かない）。木に吊られて待つ屍は、来るまで数えない
+    // 木に吊られて待つ屍・木に潜む枝絡みは、来るまで数えない（来なければ前線が朝まで解けない）。荷車は引き手を倒せば止まるので数えない。
+    if (u.hang || u.lurk) continue;
+    if (f && !f.done && u.wave <= f.wave && u.kind !== 'cart') left++; // 前の波の残りも数える（倒し切るまで前線を解かない）
     if (f && u.wave <= f.wave) continue;
     const d = Math.abs(u.x - s.x) > reach ? reach : dist(u.x, u.y, s.x, s.y);
     if (d < sd) { sd = d; seen = u; }
@@ -852,7 +854,9 @@ export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: 
   const duty = dutyOf(g, s);
   const i = Math.max(0, duty.indexOf(r.id));
   const tw = towers(g, s).length;
-  if (i < tw) return null;
+  // 持ち場が見張り台の者は動かさない（postOf と同じく、夜番が持ち場の数より多ければ並びを巡って数える）。
+  const n = tw + (g.watchBreach.get(s.id) ? 1 : 0) + RING_POSTS.length;
+  if (i % n < tw) return null;
   const k = i - tw;
   const off = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2);
   return ringPost(g, s, f.a + (off * FRONT.gap) / Math.max(40, ringR(s) - 22));

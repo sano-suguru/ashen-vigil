@@ -112,6 +112,23 @@ describe('前の波の残り（§43 の試し）', () => {
   });
 });
 
+describe('来ない者は数えない（§43 の試し）', () => {
+  test('木に潜む枝絡みは、倒し切るまでの数に入れない（前線が朝まで解けなくならない）', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    groundWatch(g, s);
+    const u = comer(g, s, 0, 150);
+    const lurker = comer(g, s, 0.4, 120);
+    lurker.lurk = true;
+    run(g, 1, { each: () => { lurker.x = s.x + Math.cos(0.4) * (ringR(s) + 120); lurker.y = s.y + Math.sin(0.4) * (ringR(s) + 120); } });
+    expect(g.watchFront.get(s.id)).toBeDefined();
+    u.hp = 0; u.deadT = 0.1;
+    run(g, 1, { each: () => { lurker.x = s.x + Math.cos(0.4) * (ringR(s) + 120); lurker.y = s.y + Math.sin(0.4) * (ringR(s) + 120); } });
+    expect(g.watchFront.get(s.id)?.done).toBe(true);
+  });
+});
+
 describe('主人公がそばで戦うと踏みとどまる（§43 の試し）', () => {
   test('退く体力を少し切った夜番も、主人公がそばで斬っている間は聖堂へ退かない', () => {
     const g = newGame();

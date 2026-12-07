@@ -815,6 +815,8 @@ export class Game {
     for (const f of this.fx) f.t += dt;
     if (this.bells.size) Places.stepBells(this, dt);
     this.fx = this.fx.filter((f) => f.t < f.life);
+    // 向きのない揺れで向きを付けた時より強く揺れたら、その向きは捨てる（揺れが引いた後に古い向きが戻らないように）。
+    if (this.shakeA != null && this.shake > this.shakeAMax + 1e-6) this.shakeA = null;
     this.shake = Math.max(0, this.shake - dt * 3);
     if (this.shake === 0) this.shakeA = null;
 

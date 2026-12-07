@@ -564,8 +564,10 @@ function updateSpawning(g: Game, dt: number): void {
     kind = promoteHorse(g, raid, s, ageOf(g, st), kind);
     // 屍犬：三〜四匹の群れで、まとめて出る。
     // 墓虫：墓所から来る群れの、屍者の枠の 1 割が一つの群れになる。
+    // 屍者は前の半分と数えるので、残りが屍者一体分しかない時に、それより重い物（墓虫の群れ・犬の群れ・吊られ屍）へ変えない（§43 の試し）。
+    const room = raid.budget - raid.spawned;
     const swarmN = kind === 'zombie' ? swarmSize(g, raid, s, ageOf(g, st)) : 0;
-    if (swarmN > 0) {
+    if (swarmN > 0 && room >= 1) {
       const n0 = g.undead.length;
       spawnSwarm(g, st, s, swarmN);
       tagWave(g, n0, wave);
@@ -573,14 +575,15 @@ function updateSpawning(g: Game, dt: number): void {
       continue;
     }
     const packN = kind === 'zombie' ? dogPackSize(g, raid, s, ageOf(g, st)) : 0;
-    if (packN > 0) {
+    if (packN > 0 && packN * USTATS.dog.cost <= room) {
       const n0 = g.undead.length;
       spawnPack(g, st, s, packN);
       tagWave(g, n0, wave);
       raid.spawned += packN * USTATS.dog.cost;
       continue;
     }
-    const hangAt = kind === 'zombie' ? hangSpot(g, s, st) : null;
+    let hangAt = kind === 'zombie' ? hangSpot(g, s, st) : null;
+    if (hangAt && USTATS.hanged.cost > room) hangAt = null;
     if (hangAt) { kind = 'hanged'; x = hangAt.x; y = hangAt.y; }
     let v: UndeadVariant | undefined = kind === 'zombie' ? variantFor(g, s.biome, x, y) : undefined;
     // 枝絡み：森の木の間で待ち伏せる（場所と集落の間の木のそば）。

@@ -135,6 +135,18 @@ describe('パリィ（§43 の試し）', () => {
     expect(k.parryT ?? 0).toBe(0);
   });
 
+  test('構えを押したまま振り終えて構えが戻っても、弾けない（弾けるのは押した瞬間だけ）', () => {
+    const g = hero('farmer');
+    const k = g.body;
+    k.offhand = 'shield'; k.stamina = 100;
+    g.update(STEP, still(g, { block: true, attack: true }));
+    expect(k.action).toBe('attack');
+    for (let t = 0; t < 1.2 && k.action === 'attack'; t += STEP) g.update(STEP, still(g, { block: true }));
+    g.update(STEP, still(g, { block: true }));
+    expect(k.blocking).toBe(true);
+    expect(k.parryT ?? 0).toBe(0);
+  });
+
   test('松明では弾けない（盾がないので受けもしない）', () => {
     const g = hero('farmer');
     const k = g.body;

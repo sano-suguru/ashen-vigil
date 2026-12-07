@@ -92,7 +92,7 @@ export const COMBO: Record<Hero.WeaponKind, ComboStep[]> = {
 const COMBO_GAP = 0.3;
 /** パリィ（§43 の試し）：盾を構えた瞬間から window 秒の間に正面から受けた一撃は弾く。続けて構え直しても cd 秒は弾けない。stagger は弾かれた敵がよろめく秒。 */
 export const PARRY = { window: 0.18, cd: 0.6, stagger: 1.2 } as const;
-/** 弾ける敵（重すぎる主・飛びかかる獣・突進・下から来るものは弾けない）。 */
+/** 弾ける敵（重すぎる主・人狼・突進・下から来るもの・鴉は弾けない）。 */
 const PARRIABLE = new Set(['zombie', 'skeleton', 'bloated', 'hanged', 'banner', 'deadknight', 'armor', 'dog']);
 
 /** 今の連撃の段。 */
@@ -204,9 +204,11 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   }
 
   // 防御。構えた瞬間だけ、受ければ弾ける（パリィ。§43 の試し）。構え直しを連打しても続けては弾けない。
-  const was = k.blocking;
+  // 弾けるのは構えを押した瞬間だけ（押したまま振り終えて・打たれて構えが戻った時は弾かない）。
+  const pressed = inp.block && !k.blockIn;
+  k.blockIn = inp.block;
   k.blocking = inp.block && k.offhand === 'shield' && k.action === 'none' && k.stamina > 0;
-  if (k.blocking && !was && !k.parryCd) { k.parryT = PARRY.window; k.parryCd = PARRY.cd; }
+  if (k.blocking && pressed && !k.parryCd) { k.parryT = PARRY.window; k.parryCd = PARRY.cd; }
   if (!k.blocking) k.parryT = 0;
 
   // 向き。

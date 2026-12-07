@@ -2572,7 +2572,8 @@ export class Renderer {
     }
     // のけぞり（§43 の試し）：打たれた直後の一瞬、よろめきの姿（後ろへ反る）を借りる。
     // 振りかぶっている者はのけぞらない（予兆を消さない。打たれても止まらない者だと見て分かる）。
-    if (!dead && u.hurtT > 0.08 && RECOIL.has(u.kind) && !u.winding && !u.hang && !u.rising && u.staggerT <= 0) { pose = 'stagger'; frame = u.kind === 'skeleton' ? 1 : 0; }
+    const warn = (u.crouchT ?? 0) > 0 || (u.leapT ?? 0) > 0 || (u.hopWarn ?? 0) > 0 || (u.hopT ?? 0) > 0; // 屍犬・人狼の跳ぶ予兆
+    if (!dead && u.hurtT > 0.08 && RECOIL.has(u.kind) && !u.winding && !warn && !u.hang && !u.rising && u.staggerT <= 0) { pose = 'stagger'; frame = u.kind === 'skeleton' ? 1 : 0; }
     // 祭壇の主のなぎ払いの予兆：地面に赤い扇が満ちていく。
     if (!dead && u.kind === 'altarlord' && u.winding && u.sweepA != null) {
       const p = clamp(u.attackT / 1.0, 0, 1);

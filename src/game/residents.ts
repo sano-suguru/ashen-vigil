@@ -2296,7 +2296,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 叩かれている柵へ寄っているか（前線に並ぶのとは分ける。前線は持ち場の代わりで、塞ぐ・継ぎはぎは止めない。§43 の試し）。
   const struck = post !== base && g.watchStruckGoing.get(r.id)?.at === post;
   setDownLoad(g, r, post);
-  if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused, base)) return settled(g, r);
+  if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused, struck ? base : post)) return settled(g, r); // 前線では、前線のそばの敵で叫びに応えるか決める（前線を離れない）
   // 戦う敵がいなければ、破られた柵を急ごしらえで塞ぐ（叩かれている柵へ寄っている間は、そこを離れない）。
   if (!struck && plugBreach(g, r, dt, home)) return settled(g, r);
   // 叩かれている柵へ寄っている間は、継ぎはぎに回らない。

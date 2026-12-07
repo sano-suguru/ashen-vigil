@@ -558,6 +558,8 @@ export interface Body {
   /** 盾を構えた瞬間の、受ければ弾く（パリィ）残り秒と、次に弾けるまでの秒（§43 の試し）。 */
   parryT?: number;
   parryCd?: number;
+  /** 前のコマに構えの入力があったか（パリィは押した瞬間だけ。押したまま振り終えて構えが戻っても弾かない）。 */
+  blockIn?: boolean;
   staminaDelay: number;
   invulnT: number;
   dodgeVx: number;
