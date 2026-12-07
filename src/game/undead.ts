@@ -1142,7 +1142,7 @@ function crowBehaviour(g: Game, u: Undead, dt: number): void {
     if (!p || u.diveT > CROW.warn + 1.2) { u.diveT = undefined; u.cooldown = g.rng.range(CROW.cd[0], CROW.cd[1]); return; }
     const h = 8 + p.z, f = u.fly ?? 0;
     // 予兆に舞い上がる高さは、獲物の高さより上（高い所の獲物へも、上から降りてつつく）。
-    if (u.diveT < CROW.warn) { u.fly = Math.min(Math.max(30, h + 22), f + 50 * dt); faceTo(u, p.x - u.x, p.y - u.y); return; }
+    if (u.diveT < CROW.warn) { const top = Math.max(30, h + 22); if (f < top) u.fly = Math.min(top, f + 50 * dt); faceTo(u, p.x - u.x, p.y - u.y); return; }
     // 高い所の獲物へは、つつける遠さ（6）に着くまでにその高さへ着くよう上り下りする（遅れて獲物の下をつつかない）。地面の獲物へは今まで通り。
     const vs = p.z > 0 ? Math.max(40, Math.abs(h - f) * CROW.dive / Math.max(dist(u.x, u.y, p.x, p.y) - 6, 1)) : 40;
     const l = flyTo(u, p.x, p.y, h, CROW.dive, dt, vs);

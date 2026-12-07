@@ -53,7 +53,8 @@ export function startTrip(g: Game, r: Resident, kind: TripKind, to: Settlement |
   const from = r.sid;
   // 見張り台・石壁の上にいる者（朝まだ降りていない夜番など）は、登り口に下ろしてから旅に出す。
   //   旅の間は住民の一コマが走らず、自分では降りないので、高い所の記録を残すと台の上に描かれ続ける（§36）。
-  if (g.watchPerch.has(r.id)) { dropResident(g, r); r.moving = false; r.state = 'idle'; r.attackT = 0; }
+  dropResident(g, r);
+  r.attackT = 0; // 射ていた・構えていた弓は下ろして出る（旅の間は住民の一コマが走らず、引いたままの姿で歩かない）
   Residents.leave(g, r);
   if (r.carrying) Residents.deposit(g, r);
   r.trip = { kind, from, to: to ? to.id : -1, tx, ty, siteId: opts.siteId, follow: opts.follow, day: g.clock.day };
