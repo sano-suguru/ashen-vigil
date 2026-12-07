@@ -16,6 +16,7 @@ import { lowerCorpse } from './funeral';
 import * as Npc from './npc';
 import { PROWLING } from './constants';
 import { WOLF } from './werewolf';
+import { dropResident } from './watch';
 
 
 
@@ -175,6 +176,8 @@ export function possess(g: Game, r: Resident, place = true): void {
       r.inside = null;
       if (b) { r.x = b.doorX; r.y = b.doorY + 6; }
     }
+    // 高い所の上の見張りに移るなら、登り口に下ろしてから（体を建物の上に置かない。§36）。
+    dropResident(g, r);
     k.x = r.x;
     k.y = r.y;
   }

@@ -67,6 +67,8 @@ export interface Fx {
   tx?: number;
   ty?: number;
   tz?: number;
+  /** 矢が飛ぶ秒（kind が 'arrow' の時）。life がこれより長ければ、着いた後は地面に刺さったまま残る（外れた矢。§36）。 */
+  fly?: number;
 }
 
 /** 音楽に知らせる人生の出来事（設計書 §35。音の側が拾う。保存しない）。 */
@@ -338,6 +340,13 @@ export class Game {
   chapelTend = new Map<number, number>();
   /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。up は登っている途中か降りている途中か（描く向きに使う）。 */
   watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number; up?: boolean }>();
+  /**
+   * 主人公が上がっている高い所（見張り台・石壁の上。§36。保存しない）。sid は高い所のある集落（矢と石を使う）。
+   * draw は弓を引いている秒（0 で引いていない）、loose は放った後の秒（姿のため）。aim は引いている間に印を付けた敵。
+   */
+  heroPerch: (import('./watch').Aloft & { sid: number; draw: number; loose: number; aim?: number | null; tx?: number; ty?: number; stone?: boolean; ammo?: 'bow' | 'stone' }) | null = null;
+  /** 主人公が放ち、まだ着いていない矢と石（着いた時に、狙った敵がそこにいれば当たる。§36。保存しない）。 */
+  heroShots: { x: number; y: number; uid: number | null; rid: number | null; arrow?: Fx; t: number; dmg: number; stone: boolean; fx?: number; fy?: number }[] = [];
   /**
    * 警鐘（集落ごと。保存しない。watch.ts）：駆けつける所・敵がいなくなってからの秒・叫び直すまでの秒・
    * この警鐘で覚えた破れ目（同じ所の叫び直しを見分ける）。
@@ -970,11 +979,12 @@ export class Game {
       homeSid: this.homeSid,
       buildings: this.buildings,
       gone: this.gone,
-      residents: this.residents,
+      // 高い所の上に立つ者は、建物の上（歩けない升目）にいるので、登り口に下ろして残す（高い所の記録は残さない）。
+      residents: this.watchPerch.size || this.heroPerch ? this.residents.map((r) => { const e = this.watchPerch.get(r.id) ?? (r.id === this.heroRid ? this.heroPerch : null); return e ? { ...r, x: e.at.x, y: e.at.y } : r; }) : this.residents,
       npcs: this.npcs,
       undead: this.undead,
       animals: this.animals,
-      body: this.body,
+      body: this.heroPerch ? { ...this.body, x: this.heroPerch.at.x, y: this.heroPerch.at.y, perched: false } : this.body,
       log: this.log.slice(-80),
       chronicle: this.chronicle,
       weather: this.weather,
@@ -1091,6 +1101,7 @@ export class Game {
     this.tipsPending = s.tipsPending as Tips.TipId[];
     this.world.scorches = s.scorches;
     this.body.corpse = null;
+    this.body.perched = false;
     for (const c of this.corpses) if (c.carrier != null) c.carrier = undefined;
     this.world.riverMode = s.riverMode;
     this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
