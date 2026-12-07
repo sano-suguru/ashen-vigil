@@ -31,12 +31,13 @@ const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元�
 import { Post } from './post';
 import { Clouds } from './clouds';
 import { Wind } from './wind';
+import { mothSky, mothCount, mothAt, mothLight } from './moths';
 import { FrameProf, profMode } from './prof';
 import { BODY, plantedTorch } from '../game/body';
 import type { KnWork } from '../art/stack/knight';
 import * as Hero from '../game/hero';
 import { postOf } from '../game/residents';
-import { bellSwinging, BEAST } from '../game/undead';
+import { bellSwinging, BEAST, threatNear } from '../game/undead';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
@@ -484,6 +485,7 @@ export class Renderer {
     pm('地面の印');
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
+    if (!sc) this.collectMoths(g, list, ex.time);
     list.sort((a, b) => a.key - b.key);
     pm('集める・並べる');
     this.drawSunShadows(g, list, dk);
@@ -504,6 +506,7 @@ export class Renderer {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt);
       pm('粒・煙');
       if (!sc) this.emitFx(g, ex.time);
+      if (!sc) this.emitMoths();
       pm('効果（光る物）');
       this.drawWeather(g, dt);
       pm('天候');
@@ -693,11 +696,12 @@ export class Renderer {
   /**
    * 窓が手前の建物に隠れているか。窓より手前（画面の下）に根元がある建物の、画面の上の外枠に窓が入るかで見る。
    * 光る物の層は場面の前後を知らないので、隠れた窓のガラスを光らせると、手前の家の壁を透けて光って見える。人は小さく動くので見ない（火の芯と同じ）。
+   * 聖堂は窓の持ち主なので見ない（chapel で、聖堂の外の物を隠すかも見る）。
    */
-  private paneHidden(g: Game, p: NonNullable<LightSource['pane']>): boolean {
+  private paneHidden(g: Game, p: NonNullable<LightSource['pane']>, chapel = false): boolean {
     const cam = this.cam, ps = cam.toScreen(p.x, p.y, p.z), base = cam.toScreen(p.x, p.y, 0).y;
     for (const b of g.buildings) {
-      if (b.type === 'chapel' || b.type === 'farm' || b.type === 'graveplot' || !isStanding(b)) continue;
+      if ((b.type === 'chapel' && !chapel) || b.type === 'farm' || b.type === 'graveplot' || !isStanding(b)) continue;
       if (Math.abs(b.x - p.x) > 160 || Math.abs(b.y - p.y) > 160) continue;
       if (cam.toScreen(b.x, b.y, 0).y <= base) continue;
       const top = this.modelTop(BUILD_DEFS[b.type].model, b.variant);
@@ -2520,6 +2524,64 @@ export class Renderer {
     const p0 = this.cam.toScreen(x, y, z), p1 = this.cam.toScreen(x + Math.cos(a) * 10, y + Math.sin(a) * 10, z);
     const dx = p1.x - p0.x, dy = p1.y - p0.y, l = Math.hypot(dx, dy) || 1;
     return [dx / l, dy / l];
+  }
+
+  /**
+   * 灯りに寄る蛾（moths.ts）。灯りごとの群れを、灯りの位置の奥行きで物の列に入れる（手前の建物に隠れ、向こうを向いた家の戸口の群れは家の裏に隠れる）。
+   * 場面の絵に描くので、火に照らされた所だけ浮かぶ。羽を開いた時に光を返す所は、あとで光る物の絵に描く（emitMoths）。
+   */
+  private collectMoths(g: Game, list: Drawable[], time: number): void {
+    this.mothTime = time;
+    const pts = this.mothPts;
+    pts.length = 0;
+    const season = seasonOf(g.cal, g.clock.day), weather = g.weather, dk = this.frameDk;
+    if (mothSky({ season, weather, dk, threat: 0 }) <= 0) return;
+    const cam = this.cam, W = this.canvas.width, H = this.canvas.height;
+    for (const l of this.frameLights) {
+      if (!mothLight(l)) continue;
+      const c = cam.toScreen(l.x, l.y, l.z);
+      if (c.x < -40 || c.y < -40 || c.x > W + 40 || c.y > H + 40) continue;
+      // 土地：沼と森は虫が多く、灰の荒野には生き物がいない。灯りのそばに亡者が来ると消える。
+      const b = g.world.biomeAt(l.x, l.y);
+      const sky = mothSky({ season, weather, dk, threat: threatNear(g, l.x, l.y) });
+      const n = mothCount(l, sky, b === B_SWAMP ? 1.6 : b === B_FOREST ? 1.3 : b === B_ASH ? 0 : b === B_HIGH ? 0.6 : b === B_BATTLE ? 0.8 : 1);
+      if (n <= 0) continue;
+      // 光る物の絵は前後を知らないので、手前の建物に隠れた群れは光を返さない。
+      const glint = !this.paneHidden(g, { x: l.x, y: l.y, z: l.z, nx: 0, ny: 0 }, true);
+      list.push({ key: cam.toScreen(l.x, l.y).y + 0.5, draw: () => this.drawMoths(l, n, glint) });
+    }
+  }
+
+  private drawMoths(l: LightSource, n: number, glint: boolean): void {
+    const ctx = this.ctx, cam = this.cam, time = this.mothTime, pts = this.mothPts;
+    const px = Math.max(1, Math.round(cam.zoom * 0.8));
+    // 羽は淡い灰茶（火の粉の橙と見分けられるよう、色を抜いた色）。
+    ctx.fillStyle = 'rgb(176,168,150)';
+    for (let i = 0; i < n; i++) {
+      const m = mothAt(l, i, time);
+      const s = cam.toScreen(m.x, m.y, m.z);
+      const x = Math.round(s.x), y = Math.round(s.y);
+      // 羽を開くと横に二粒、閉じると一粒。
+      if (m.wing) { ctx.fillRect(x - px, y, px, px); ctx.fillRect(x + px, y, px, px); }
+      ctx.fillRect(x, y, px, px);
+      if (m.wing && glint) pts.push(x, y, px);
+    }
+  }
+  /** 蛾を舞わせる時刻（このコマの ex.time）。 */
+  private mothTime = 0;
+  /** このコマの、羽を開いた蛾（画面の x・y・粒の大きさ）。 */
+  private mothPts: number[] = [];
+
+  /** 羽を開いた蛾は、火の光を白く返して瞬く（火の粉の橙と見分けがつく）。 */
+  private emitMoths(): void {
+    const pts = this.mothPts;
+    if (!pts.length) return;
+    const e = this.ectx, esc = this.emisCv.width / this.canvas.width;
+    e.fillStyle = 'rgba(235,228,210,0.32)';
+    for (let i = 0; i < pts.length; i += 3) {
+      const x = pts[i], y = pts[i + 1], px = pts[i + 2];
+      e.fillRect((x - px) * esc, y * esc, Math.max(1, px * 3 * esc), Math.max(1, px * esc));
+    }
   }
 
   private drawFx(g: Game, time: number): void {
