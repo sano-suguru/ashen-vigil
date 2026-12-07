@@ -1440,7 +1440,10 @@ export class UI {
           { label: 'やめる', action: back },
         ]);
         // 一生の終わりの間、main は 'dialog' の窓を閉じて振り返りを開き直すので、振り返りと同じ 'intro' にしておく。
+        // 'intro' の窓は Esc で閉じないので、案内からも Esc を外す（戻るのは「やめる」で）。
         this.mode = 'intro';
+        const hint = this.modal.querySelector('.hint');
+        if (hint) hint.textContent = 'W/S：選ぶ　F/Space：決める';
       },
     };
   }
