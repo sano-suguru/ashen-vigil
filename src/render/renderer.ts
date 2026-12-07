@@ -437,8 +437,8 @@ export class Renderer {
       // 冷たい風（§41）の強さは、吹き始めと終わりが弱い（粒の吹き込みと同じ形）。
       const gust = g.fx.find((f) => f.kind === 'wind');
       const gs = gust ? Math.pow(Math.max(0, Math.sin((Math.PI * gust.t) / gust.life)), 0.8) : 0;
-      // 冷たい風の間は、雲の向きが追いつくのを待たず、木も粒と同じ向きへ傾く。
-      this.wind.step(g.weather, paused(dt) ? 0 : realDt, gust?.angle != null && gs > 0 ? gust.angle : this.clouds.windDir, gs, cam.angle, this.scenery || !!g.flowing?.between);
+      // 冷たい風の傾きは、雲の向きが追いつくのを待たず、粒と同じ向きへ。
+      this.wind.step(g.weather, paused(dt) ? 0 : realDt, this.clouds.windDir, gs, gust?.angle ?? 0, cam.angle, this.scenery || !!g.flowing?.between);
     }
 
     // 場面はふつう地面が画面を覆うので、下地は塗らない（clampCam が世界の外を写さない）。

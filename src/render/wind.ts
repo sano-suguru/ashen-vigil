@@ -17,13 +17,16 @@ export class Wind {
   private gust = 0;
   /** 画面の横向きへの写し（風の向きを画面の x に）。 */
   private sx = 0;
+  /** 冷たい風の向きの、画面の横向きへの写し。 */
+  private gx = 0;
   private t = 0;
 
   /**
-   * dirAngle は風下への向き（ワールド、ラジアン）。gust は冷たい風の強さ 0..1（吹いていなければ 0）。camAngle はカメラの向き。
+   * dirAngle は風下への向き（ワールド、ラジアン）。gust は冷たい風の強さ 0..1（吹いていなければ 0）、gustAngle はその向き。camAngle はカメラの向き。
+   * ふだんの揺れと突風の帯は dirAngle に、冷たい風の傾きは gustAngle に従う（冷たい風の吹き始めと終わりに、ふだんの揺れが跳ばないように）。
    * hold の間（早送りの景色・時が流れる間）は揺らさない（木が細かく震えて見えるので）。
    */
-  step(weather: string, dt: number, dirAngle: number, gust: number, camAngle: number, hold: boolean): void {
+  step(weather: string, dt: number, dirAngle: number, gust: number, gustAngle: number, camAngle: number, hold: boolean): void {
     const want = hold ? 0 : (STRENGTH[weather] ?? 0.4);
     if (!this.started) { this.started = true; this.str = want; }
     this.str += (want - this.str) * Math.min(1, dt * 0.5);
@@ -33,8 +36,9 @@ export class Wind {
     // 画面の x：camera.ts の toScreen と同じ回し方。
     const c = Math.cos(camAngle), s = Math.sin(camAngle);
     // 風が画面の手前・奥へ吹く日も揺れが見えるよう、横の分は小さくしすぎない（向きの符号は保つ）。
-    const sx = this.cx * c - this.cy * s;
-    this.sx = (sx < 0 ? -1 : 1) * Math.max(Math.abs(sx), 0.45);
+    const side = (ax: number, ay: number) => { const v = ax * c - ay * s; return (v < 0 ? -1 : 1) * Math.max(Math.abs(v), 0.45); };
+    this.sx = side(this.cx, this.cy);
+    this.gx = side(Math.cos(gustAngle), Math.sin(gustAngle));
     this.t += dt;
   }
 
@@ -56,6 +60,6 @@ export class Wind {
     const sway = 0.25 * Math.sin(t * 1.7 + ph) + band * (0.9 + 0.2 * Math.sin(t * 5.3 + ph * 2));
     // 冷たい風は、帯を待たずにどの木も大きく風下へ傾け、細かく震わせる。
     const cold = this.gust * (1.6 + 0.4 * Math.sin(t * 9 + ph * 3));
-    return (this.str * sway + cold) * flex * LEAN * this.sx;
+    return (this.str * sway * this.sx + cold * this.gx) * flex * LEAN;
   }
 }
