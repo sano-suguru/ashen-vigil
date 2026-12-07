@@ -25,10 +25,11 @@ function nearSettlement(g: Game, x: number, y: number, m: number): boolean {
 /**
  * 獣の種類の重み（鹿・兎・猪）を土地から（§15）：深い森は猪がどんぐりを漁り、鹿も多い。畑の跡と草地は兎。
  * 沼は泥浴びの猪と、葦の兎。高地の岩場は鹿。灰の荒野と古戦場は、しぶとい兎と猪がわずかに。
+ * 狩りの実り（猪 10・鹿 8・兎 3）の見込みは、多くの集落が建つ畑の跡で前（どこでも同じ割合だった頃）とほぼ同じにする。森は少し多い。
  */
 const KIND_W: Record<number, [number, number, number]> = {
   [B_FOREST]: [0.45, 0.15, 0.4],
-  [B_FARM]: [0.3, 0.55, 0.15],
+  [B_FARM]: [0.4, 0.4, 0.2],
   [B_SWAMP]: [0.15, 0.4, 0.45],
   [B_HIGH]: [0.65, 0.25, 0.1],
   [B_ASH]: [0.1, 0.6, 0.3],
@@ -38,8 +39,8 @@ const KINDS: AnimalKind[] = ['deer', 'rabbit', 'boar'];
 
 /** (x, y) に湧く獣の種類。森の中（木の茂る地面）なら、土地にかかわらず森の重みに寄せる。 */
 export function kindAt(g: Game, x: number, y: number): AnimalKind {
-  const b = g.world.biomeAt(x, y);
-  const w = g.world.groundAt(x, y) === G_FOREST && b !== B_FOREST ? KIND_W[B_FOREST].map((v, i) => (v + KIND_W[b][i]) / 2) : KIND_W[b] ?? KIND_W[B_FARM];
+  const b = g.world.biomeAt(x, y), base = KIND_W[b] ?? KIND_W[B_FARM];
+  const w = g.world.groundAt(x, y) === G_FOREST && b !== B_FOREST ? KIND_W[B_FOREST].map((v, i) => (v + base[i]) / 2) : base;
   let r = g.rng.next() * (w[0] + w[1] + w[2]);
   for (let i = 0; i < 3; i++) { r -= w[i]; if (r < 0) return KINDS[i]; }
   return KINDS[2];
