@@ -20,7 +20,7 @@ export interface PostParams {
   /** 霧の日に、画面の遠く（上と端）ほど閉ざす白い帳の色と、いちばん濃い所の濃さ（0 ならかけない）。灯りの前の場面にかける。 */
   veil: [number, number, number];
   veilA: number;
-  /** 霧の模様を地面に貼り付けるための、カメラの位置（ワールド単位を縮めたもの）。 */
+  /** 霧の模様を地面に貼り付けるための、カメラの位置（ワールド単位を縮めたもの。大きくてよい：周期に巻き戻してから渡す）。 */
   camX: number;
   camY: number;
   /** 穢れの場所（画面座標 px と半径 px）。最大 6。 */
@@ -71,17 +71,55 @@ const VEIL = `
 const SHADE = `
     vec3 shade(float cs){ return vec3(1.) - cs * vec3(1., 0.9, 0.74); }`;
 
-/** なめらかなノイズ（霧の模様と穢れの霧の縁）。 */
+/**
+ * なめらかなノイズ（霧の模様と穢れの霧の縁）と、粒の乱数。
+ * スマホの GPU には mediump を 16 ビットの浮動小数で計算するものがあり、そこでは大きな値に精度がなく（512 を超えると 0.5 刻み）、
+ * 65504 を超えるとあふれる。大きな値を入れると模様がブロック状に崩れたり消えたりする。そのため：
+ * - 格子の値 h は NOISE_P 升ごとに繰り返す（格子の位置を巻き戻してから引く）。中の計算はどこも 32 を超えない。
+ * - fbm は、画面の位置 s（小さい）と、オクターブごとのずれを受け取る。カメラや流れで大きくなるずれは、
+ *   JS の倍精度でオクターブの倍率を掛けてから周期に巻き戻して渡す（octaves）。オクターブの倍率は 2.03 のまま（2 にすると格子が揃って筋が出る）。
+ * - 巻き戻したずれ（0..NOISE_P）も 16 ビットでは 1/64 升刻みになり、カメラを動かすと霧が数画素ずつ跳ねる。
+ *   ずれと、それを足した位置だけは highp で持つ（HP。使えない GPU では mediump のまま：崩れはしない）。
+ */
+const HIGH = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+#define HP highp
+#else
+#define HP mediump
+#endif
+`;
+export const NOISE_P = 32;
+/** fbm のオクターブの倍率（2.03 の累乗。シェーダーの fbm と同じ値）。 */
+export const OCT = [1, 2.03, 4.1209, 8.365427];
 const NOISE = `
-    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-    float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+    float h(vec2 i){
+      vec2 p = 1. + 1.5 * fract(mod(i, ${NOISE_P}.) * vec2(0.3183099, 0.3678794) + vec2(0.09, 0.813));
+      float b = 1. + 1.5 * fract(p.x * p.y * (p.x + p.y));
+      float c = 1. + 1.5 * fract(dot(p, vec2(0.7, 1.3)));
+      return fract(b * c * (b + c));
+    }
+    float n(HP vec2 p){ HP vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.-2.*f);
       return mix(mix(h(i), h(i+vec2(1.,0.)), f.x), mix(h(i+vec2(0.,1.)), h(i+vec2(1.,1.)), f.x), f.y); }
-    float fbm(vec2 p){ float v = 0., a = 0.5; for(int i=0;i<4;i++){ v += n(p)*a; p *= 2.03; a *= 0.5; } return v; }`;
+    float fbm(vec2 s, HP vec4 o01, HP vec4 o23){
+      return n(s + o01.xy) * 0.5 + n(s * ${OCT[1]} + o01.zw) * 0.25 + n(s * ${OCT[2]} + o23.xy) * 0.125 + n(s * ${OCT[3]} + o23.zw) * 0.0625;
+    }`;
+
+/** fbm のずれ (x, y) を、オクターブごとに倍率を掛けて周期に巻き戻す（倍精度で。シェーダーの o01・o23）。 */
+export function octaves(x: number, y: number): [number[], number[]] {
+  const w = (v: number) => v - Math.floor(v / NOISE_P) * NOISE_P;
+  return [[w(x * OCT[0]), w(y * OCT[0]), w(x * OCT[1]), w(y * OCT[1])], [w(x * OCT[2]), w(y * OCT[2]), w(x * OCT[3]), w(y * OCT[3])]];
+}
+
+/** 霧の模様（G）と穢れの霧のむら（B）のずれ。カメラの位置と流れ（time は巻き戻さない）から。 */
+export function fogOffsets(time: number, camX: number, camY: number): { oG01: number[]; oG23: number[]; oB01: number[]; oB23: number[] } {
+  const fx = camX + time * 0.03, fy = camY + time * 0.008;
+  const [oG01, oG23] = octaves(fx, fy), [oB01, oB23] = octaves(fx * 1.7 + time * 0.05, fy * 1.7 + time * 0.05);
+  return { oG01, oG23, oB01, oB23 };
+}
 
 const FS: Record<string, string> = {
   // 空と霧の模様：雲の影（R）、霧の模様（G）、穢れの霧のむら（B）。どれもなめらかに変わるので縮めた絵で求め、仕上げでは一度読むだけにする
   // （画面の画素ごとにノイズを重ねると、仕上げでいちばん重い所になる）。
-  sky: `precision mediump float; varying vec2 uv; uniform sampler2D cloud; uniform vec3 cU, cV, cU2, cV2; uniform float cCut, cK, time, tainted; uniform vec2 camOff, res;${NOISE}
+  sky: `${HIGH}precision mediump float; varying vec2 uv; uniform sampler2D cloud; uniform vec3 cU, cV, cU2, cV2; uniform float cCut, cK, tainted; uniform vec2 res; uniform HP vec4 oG01, oG23, oB01, oB23;${NOISE}
     void main(){
       vec2 sv = vec2(uv.x, 1. - uv.y);
       // 雲の影 0..1：地面に貼り付けた二枚の模様を重ね、影に入る割合で切る（縁はやわらかく）。
@@ -91,9 +129,9 @@ const FS: Record<string, string> = {
         float m = mix(texture2D(cloud, vec2(dot(p, cU2), dot(p, cV2))).g, texture2D(cloud, vec2(dot(p, cU), dot(p, cV))).r, ${CLOUD_MIX.toFixed(3)});
         cs = smoothstep(cCut - 0.05, cCut + 0.05, m);
       }
-      // 霧：地面に貼り付いて流れる雲の模様。
-      vec2 fp = (sv * res / res.y) * 3.0 + camOff + vec2(time * 0.03, time * 0.008);
-      gl_FragColor = vec4(cs, fbm(fp), tainted > 0. ? fbm(fp * 1.7 + time * 0.05) : 0., 1.);
+      // 霧：地面に貼り付いて流れる雲の模様。カメラと流れのずれは JS で巻き戻してある（oG・oB）。
+      vec2 s = (sv * res / res.y) * 3.0;
+      gl_FragColor = vec4(cs, fbm(s, oG01, oG23), tainted > 0. ? fbm(s * 1.7, oB01, oB23) : 0., 1.);
     }`,
   // 灯りの地図（0..2 を半分にして入れてある）を掛け、光る物を足す。縮めた版を作る時に使う（4 点の平均）。
   // 雲の影は、仕上げと同じく灯りのない所の明るさ（日と空の光）の分だけにかける。灯りの光・光る物・雷にはかけない。
@@ -145,9 +183,11 @@ const FS: Record<string, string> = {
       c += (texture2D(src, uv + dir*3.2308).rgb + texture2D(src, uv - dir*3.2308).rgb) * 0.0703;
       gl_FragColor = vec4(c, 1.);
     }`,
-  final: `precision mediump float; varying vec2 uv;
+  final: `${HIGH}precision mediump float; varying vec2 uv;
     uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir, sky;
-    uniform float mini, dk, time, fogK, flash, moon, sunK, grade, gradeWarm, cK;
+    uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, cK;
+    uniform HP vec4 tF01, tF23;
+    uniform vec4 grain;
     uniform vec3 sun;
     uniform vec3 amb;
     uniform vec3 fogDay;
@@ -212,10 +252,10 @@ ${NOISE}
         // 下の揺れでは、縁は楕円の 1.72 倍（1 ÷ 0.58）より外へは出ないので、それより外ではノイズを振らない。
         if (length(d) > 1.75) continue;
         // 縁を、場所に貼り付いたノイズでちぎれた形にする（きれいな楕円にしない）。模様の大きさは霧の大きさに合わせる。
-        // ノイズはゆっくり流れ、霧の縁が少しずつ形を変える。time は 1000 秒で巻き戻るので、
-        // 1000 秒で一周する円の上を動かし、巻き戻りで形が跳ばないようにする。
-        float ta = time * 0.0062832;
-        float w = fbm(d * 1.8 + vec2(float(i) * 5.1, 0.) + vec2(cos(ta), sin(ta)) * 5.4);
+        // ノイズはゆっくり流れ、霧の縁が少しずつ形を変える（流れは JS で求めた tF。1000 秒で一周する円の上を動く）。
+        // 場所ごとに模様をずらす分は、オクターブごとに先に周期へ巻き戻す（16 ビットの精度でも細かい形が震えないように）。
+        float ci = float(i) * 5.1;
+        float w = fbm(d * 1.8, mod(mod(vec4(ci, 0., ci * ${OCT[1]}, 0.), ${NOISE_P}.) + tF01, ${NOISE_P}.), mod(mod(vec4(ci * ${OCT[2]}, 0., ci * ${OCT[3]}, 0.), ${NOISE_P}.) + tF23, ${NOISE_P}.));
         tn = max(tn, 1. - smoothstep(0.35, 1.0, length(d) * max(0.58, 0.3 + w * 1.4)));
       }
       float tf = tn * (0.25 + 0.3 * sk.b);
@@ -237,7 +277,9 @@ ${NOISE}
       // 周辺を暗く。ごく薄い粒。
       vec2 q = sv - 0.5;
       c *= 1. - dot(q * vec2(1.1, 1.3), q * vec2(1.1, 1.3)) * 0.9;
-      c += (h(px + fract(time) * 91.) - 0.5) * 0.018;
+      // 粒は画素ごとの格子の値（NOISE_P 画素ごとに繰り返す）。区画ごとに引く所をずらして、区画の繰り返しが見えないようにする（grain はコマごとのずれ）。
+      vec2 fc = floor(gl_FragCoord.xy);
+      c += (h(mod(fc, ${NOISE_P}.) + mod(floor(fc / ${NOISE_P}.) * grain.zw, ${NOISE_P}.) + grain.xy) - 0.5) * 0.018;
       gl_FragColor = vec4(c, 1.);
     }`,
 };
@@ -350,6 +392,7 @@ export class Post {
       if (typeof v === 'number') gl.uniform1f(l, v);
       else if (v.length === 2) gl.uniform2f(l, v[0], v[1]);
       else if (v.length === 3) gl.uniform3f(l, v[0], v[1], v[2]);
+      else if (v.length === 4) gl.uniform4f(l, v[0], v[1], v[2], v[3]);
       else gl.uniform3fv(l, v);
     }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -384,10 +427,11 @@ export class Post {
     const w4 = Math.ceil(W / q), h4 = Math.ceil(H / q);
     const s1 = this.target('s1', w4, h4), s2 = this.target('s2', w4, h4);
     // 空と霧の模様は、にじみの粗さ（lowQuality）によらず 4 分の 1 の絵で求める（霧の細かい模様を潰さないように）。
-    const cl = p.cloud, time = p.time % 1000, camOff = [p.camX, p.camY];
+    // 霧の模様のずれ（カメラと流れ）は、time を巻き戻さずに倍精度で求めてから周期に巻き戻す（時が巻き戻っても模様が跳ばない）。
+    const cl = p.cloud;
     const sky = this.target('sky', Math.ceil(W / 4), Math.ceil(H / 4));
     this.pass('sky', sky, { cloud: this.cloudTex }, {
-      cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCut: cl.cut, cK: cl.k, time, camOff, res: [W, H], tainted: p.taint.length ? 1 : 0,
+      cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCut: cl.cut, cK: cl.k, res: [W, H], tainted: p.taint.length ? 1 : 0, ...fogOffsets(p.time, p.camX, p.camY),
     });
     const inputs = { scene: this.tex.scene, light: this.tex.light, emis: this.tex.emis, sky: sky.tex };
     // 箱庭のぼかし用：灯りをかけながら縮め、2 回ぼかす（引いていない時は作らない）。
@@ -417,13 +461,17 @@ export class Post {
       la.push(have ? p.lights[o] : 0, have ? p.lights[o + 1] : 0, have ? p.lights[o + 2] : 0);
       lb.push(have ? p.lights[o + 3] : 1, have ? p.lights[o + 4] : 0, 0);
     }
+    // 穢れの霧の縁の流れ：1000 秒で一周する円の上を動く。粒のずれはコマごとに変える。
+    const ta = (p.time % 1000) * 0.0062832, [tF01, tF23] = octaves(Math.cos(ta) * 5.4, Math.sin(ta) * 5.4);
+    // zw は区画ごとのずらし（奇数：区画ごとに違う所を引く）。
+    const gs = Math.floor((p.time % 1) * 997), grain = [gs % NOISE_P, Math.floor(gs / NOISE_P), 1 + 2 * ((gs * 7) % 16), 1 + 2 * ((gs * 13) % 16)];
     const ld = this.target('ld', w4, h4);
     this.pass('ldir', ld, {}, { res: [W, H], la, lb });
     this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ld.tex }, {
       cK: cl.k,
       amb: p.amb,
-      flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, time, fogK: p.fog,
-      fogDay: p.fogDay, res: [W, H], taint, veil: p.veil, veilA: p.veilA,
+      flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, fogK: p.fog,
+      fogDay: p.fogDay, res: [W, H], taint, veil: p.veil, veilA: p.veilA, tF01, tF23, grain,
     });
     mark?.('仕上げ：光と霧');
   }
