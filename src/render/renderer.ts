@@ -346,7 +346,7 @@ export class Renderer {
     if (pmode !== 'off') {
       // 待つ時は、毎コマ描く 2D の絵を 1 画素ずつ読み返して、描き終えるのを待つ。
       const prof = new FrameProf(pmode, () => {
-        for (const c of [this.sctx, this.nctx, this.lctx, this.ectx, this.octx, this.shadowCtx]) c?.getImageData(0, 0, 1, 1);
+        for (const c of [this.sctx, this.nctx, this.lctx, this.ectx, this.octx, this.shadowCtx, this.shadowWork?.getContext('2d')]) c?.getImageData(0, 0, 1, 1);
         this.post?.sync();
       });
       this.prof = prof;
