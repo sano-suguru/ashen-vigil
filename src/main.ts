@@ -31,6 +31,7 @@ import * as Werewolf from './game/werewolf';
 import { World, type WorldStage } from './world/world';
 import * as Loading from './loading';
 import { LoadMap, LAYERS, BEAT, type MapLayer } from './ui/loadmap';
+import { renderFirstPerson, type FpOptions } from './render/firstperson';
 
 const app = document.getElementById('app')!;
 const canvas = document.createElement('canvas');
@@ -376,6 +377,8 @@ if (import.meta.env.DEV) {
     get memory() { return memory; },
     /** これまでに積み重ねの絵を焼いた数（カメラを回した時の焼き直しを数える）。 */
     get bakeCount() { return bakeCount; },
+    /** 主人公の目の高さから見た一人称の絵（雰囲気を見るだけの開発用。PNG の data URL を返す。firstperson.ts）。 */
+    firstPerson(opt: FpOptions = {}) { return renderFirstPerson(game, renderer, opt).toDataURL('image/png'); },
     /** 1 コマの描画の内訳を、書き写せる文字で（?prof を付けて開いた時。render/prof.ts）。 */
     prof() { return renderer.profText(); },
   };

@@ -21,6 +21,8 @@
     "shots:atmos": "node tools/atmos/capture.cjs",
     "shots:compare": "node tools/compare/capture.cjs",
     "shots:place": "node tools/screens/capture-place.cjs",
+    "shots:fp": "node tools/screens/capture-fp.cjs",
+    "shots:fp-deaths": "node tools/screens/capture-fp-deaths.cjs",
     "sim:world": "node tools/sim/run.mjs --world",
     "sim:worlds": "node tools/sim/run.mjs --worlds",
     "sim:variety": "node tools/sim/run.mjs --variety",
