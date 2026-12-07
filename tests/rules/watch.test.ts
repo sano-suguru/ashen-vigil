@@ -175,6 +175,28 @@ describe('荷を担いだまま（§36）', () => {
     expect(Math.hypot(r.x - post.x, r.y - post.y)).toBeGreaterThan(60);
   });
 
+  test('警鐘で持ち場でない破れ目へ駆けつけた夜番も、着いたら荷を下ろす（担いだまま破れ目に立たない）', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const r = g.rOf(s).find((o) => o.alive && o.age >= 15 && o.job !== 'watchman' && o.job !== 'knight' && o.job !== 'carpenter' && o.id !== g.heroRid && Watch.canWatch(g, o))!;
+    setDuty(g, s, [r]);
+    const post = Watch.postOf(g, s, r);
+    const store = g.bOf(s).find((b) => b.type === 'storehouse');
+    // 持ち場からも蓄えからも遠い柵の内側で警鐘を鳴らし続ける。
+    const b = g.bOf(s).find((o) => isWall(o.type) && !isGate(o.type) && o.progress >= 1 && !o.broken
+      && Math.hypot(o.x - post.x, o.y - post.y) > 120 && (!store || Math.hypot(o.x - store.doorX, o.y - store.doorY) > 120))!;
+    const at = side(s, b, -16);
+    const from = side(s, b, -50); // 蓄えから遠い所から駆けつける
+    r.inside = null; r.x = from.x; r.y = from.y;
+    r.carrying = { res: 'stone', amt: 4 };
+    const ring = () => { const a = g.watchAlarm.get(s.id); if (a) { a.x = at.x; a.y = at.y; a.quiet = 0; } else g.watchAlarm.set(s.id, { x: at.x, y: at.y, quiet: 0 }); };
+    run(g, 30, { each: ring, until: () => !r.moving && Math.hypot(r.x - at.x, r.y - at.y) < 40 });
+    expect(Math.hypot(r.x - at.x, r.y - at.y)).toBeLessThan(40);
+    expect(r.carrying).toBeNull();
+    expect(Math.hypot(r.x - post.x, r.y - post.y)).toBeGreaterThan(60);
+  });
+
   test('担いでいた荷を蓄えに納める前に、次の荷（木を切った木材）を持っても、前の荷は消えずに蓄えに足される', () => {
     const g = newGame();
     const s = village(g);

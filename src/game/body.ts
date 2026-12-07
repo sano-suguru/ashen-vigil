@@ -252,7 +252,7 @@ function swingHit(g: Game): void {
       continue;
     }
     // 骸骨兵・屍騎士・構えを持つ主は、正面からの攻撃を盾で受ける。
-    if (guardsFrom(u, Math.atan2(k.y - u.y, k.x - u.x))) {
+    if (guardsFrom(g, u, Math.atan2(k.y - u.y, k.x - u.x))) {
       u.guard -= dmg * (sw.guardDmg ?? 1);
       u.cooldown = Math.max(u.cooldown, 0.4);
       g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 12, life: 0.25 });

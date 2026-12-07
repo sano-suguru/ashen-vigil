@@ -2207,18 +2207,27 @@ function separate(g: Game): void {
   }
 }
 
-/** アンデッドの向いている角度（攻撃対象の方を向いているとみなす。誰も狙っていない時は動きの向き）。 */
-export function undeadFacing(u: Undead, fallback: number): number {
-  return u.targetKind !== 'none' ? fallback : u.heading;
+/**
+ * アンデッドの向いている角度：誰かを狙っていればその者の方、誰も狙っていない時は動きの向き（§12）。
+ * 狙う者の方は今の居場所から測る（間合いの中で次の一撃を待つ間は動きの向きが変わらないので、それでは回り込まれる）。
+ */
+export function undeadFacing(g: Game, u: Undead): number {
+  const t = u.targetKind === 'body' ? g.body
+    : u.targetKind === 'npc' ? g.npc(u.targetId)
+    : u.targetKind === 'resident' ? g.resident(u.targetId)
+    : u.targetKind === 'building' ? g.building(u.targetId)
+    : undefined;
+  return t && (t.x !== u.x || t.y !== u.y) ? Math.atan2(t.y - u.y, t.x - u.x) : u.heading;
 }
 
 /**
  * 構え（盾）で一撃を受ける者か：骸骨兵・屍騎士・構えを持つ主で、構えが残り、よろめいていない。
  * toward は受ける者から打った者への向き。盾は向いている側（左右およそ 69°）から来る一撃だけを受ける（§28）。
+ * 打つ者が主人公でも住民・騎士でも同じ（ほかの者を狙っている間に横・後ろから打てば通る）。
  */
-export function guardsFrom(u: Undead, toward: number): boolean {
+export function guardsFrom(g: Game, u: Undead, toward: number): boolean {
   if (!(u.kind === 'skeleton' || u.kind === 'deadknight' || (u.boss && u.maxGuard > 0)) || u.guard <= 0 || u.staggerT > 0) return false;
-  return Math.abs(angleDiff(undeadFacing(u, toward), toward)) < 1.2;
+  return Math.abs(angleDiff(undeadFacing(g, u), toward)) < 1.2;
 }
 
 export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: number): void {

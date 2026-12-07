@@ -144,15 +144,29 @@ describe('住民・騎士の一撃と盾（主人公の剣と同じ決まり）'
     });
   }
 
+  test('ほかの者を狙っている盾持ちは、その者の方を向いているので、後ろから打つ見張りの槍は体力に通り、狙われている側から打てば盾に受けられる', () => {
+    const g = newGame();
+    const u = guarded(g, 'deadknight');
+    const r = g.residents.find((o) => o.alive)!;
+    r.inside = null; r.x = u.x + 20; r.y = u.y; // 東の住民を狙う
+    u.targetKind = 'resident'; u.targetId = r.id; u.heading = Math.PI / 2; // 動きの向きは南のまま
+    const hp = u.hp, guard = u.guard;
+    Residents.strikeFoe(g, u, 14, 0, 'pierce'); // 西（後ろ）から
+    expect(u.hp).toBeLessThan(hp);
+    expect(u.guard).toBe(guard);
+    Residents.strikeFoe(g, u, 14, Math.PI, 'pierce'); // 東（狙われている側）から
+    expect(u.guard).toBe(guard - 14);
+  });
+
   test('構えを持つ主も盾で受ける。構えのない主は受けない', () => {
     const g = newGame();
     const u = guarded(g, 'skeleton');
     u.kind = 'altarlord';
     u.boss = 'x' as unknown as Undead['boss'];
     u.maxGuard = u.guard = 80;
-    expect(UndeadSys.guardsFrom(u, 0)).toBe(true);
-    expect(UndeadSys.guardsFrom(u, Math.PI)).toBe(false);
+    expect(UndeadSys.guardsFrom(g, u, 0)).toBe(true);
+    expect(UndeadSys.guardsFrom(g, u, Math.PI)).toBe(false);
     u.maxGuard = 0;
-    expect(UndeadSys.guardsFrom(u, 0)).toBe(false);
+    expect(UndeadSys.guardsFrom(g, u, 0)).toBe(false);
   });
 });

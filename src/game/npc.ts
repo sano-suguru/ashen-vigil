@@ -348,9 +348,8 @@ export function swing(g: Game, n: NpcKnight, u: Undead): void {
   if (dist(n.x, n.y, u.x, u.y) > REACH + 6 || wallBetween(g.world, n.x, n.y, u.x, u.y)) { g.play('swing', n.x, n.y, 0.4); return; }
   if (u.kind === 'armor') { strikeArmor(g, u, DAMAGE); return; } // 空の鎧（設計書 §28）
   // 骸骨兵・屍騎士・構えを持つ主は、主人公の剣と同じく、向いている側から来た一撃を盾で受ける（§28）。
-  if (guardsFrom(u, a + Math.PI)) {
+  if (guardsFrom(g, u, a + Math.PI)) {
     u.guard -= DAMAGE;
-    u.cooldown = Math.max(u.cooldown, 0.4);
     g.play('block', u.x, u.y, 0.6);
     if (u.guard <= 0) { u.guard = 0; u.staggerT = 2.2; u.winding = false; g.play('guard_break', u.x, u.y); }
     return;

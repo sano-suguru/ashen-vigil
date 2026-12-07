@@ -1758,7 +1758,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   setDownLoad(g, r, post);
   if (defend(g, r, dt, home, post, spearDmg(g, home, r), false, base)) return settled(g, r);
   standGuard(g, r, dt, home, post, base);
-  return true;
+  return settled(g, r);
 }
 
 /** 地面での場所：高い所の上に立つ者は登り口（警鐘に応えるか・どこへ駆けつけるかは地面で測る）。 */
@@ -1849,9 +1849,8 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
  */
 export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number, style: Strike): void {
   if (foe.kind === 'armor') strikeArmor(g, foe, dmg);
-  else if (guardsFrom(foe, a + Math.PI)) {
+  else if (guardsFrom(g, foe, a + Math.PI)) {
     foe.guard -= dmg;
-    foe.cooldown = Math.max(foe.cooldown, 0.4);
     g.play('block', foe.x, foe.y, 0.6);
     if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = 2; foe.winding = false; g.play('guard_break', foe.x, foe.y); } // 構えも崩れる（主人公・騎士が崩した時と同じ）
   } else { strikeWith(style); damageUndead(g, foe, dmg, Math.cos(a) * 5, Math.sin(a) * 5); strikeWith('cut'); }
@@ -2026,7 +2025,7 @@ function setDownLoad(g: Game, r: Resident, post: { x: number; y: number }): void
   const st = storeFor(g, r);
   if ((st && dist(r.x, r.y, st.doorX, st.doorY) < 60) || dist(r.x, r.y, post.x, post.y) < SET_DOWN_AT || g.watchPerch.has(r.id)) deposit(g, r);
 }
-/** 持ち場へ着く前に戦い・塞ぎ・継ぎはぎに掛かった守り手も、荷を置いてから掛かる（その場で蓄えに足す）。歩いている間は担いだまま。常に true。 */
+/** 持ち場へ着く前に戦い・塞ぎ・継ぎはぎに掛かった守り手や、警鐘で破れ目に着いた守り手も、荷を置く（その場で蓄えに足す）。歩いている間は担いだまま。常に true。 */
 function settled(g: Game, r: Resident): boolean {
   if (r.carrying && (!r.moving || r.state === 'fight' || r.state === 'work')) deposit(g, r);
   return true;
@@ -2254,7 +2253,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 叩かれている柵へ寄っている間は、継ぎはぎに回らない。
   if (r.job === 'carpenter' && post === base && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return settled(g, r);
   standGuard(g, r, dt, home, post, base);
-  return true;
+  return settled(g, r);
 }
 
 /**
