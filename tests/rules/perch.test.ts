@@ -5,6 +5,7 @@ import type { Settlement } from '../../src/game/types';
 import type { BodyInput } from '../../src/game/body';
 import * as Body from '../../src/game/body';
 import * as Watch from '../../src/game/watch';
+import * as Height from '../../src/game/height';
 import { BOW_DRAW } from '../../src/game/motion';
 import { lightAt } from '../../src/game/light';
 import { die, hurtResident } from '../../src/game/residents';
@@ -63,17 +64,17 @@ describe('主人公が登る（§36）', () => {
     run(g, Watch.LADDER_TIME * 0.5);
     expect(Watch.heroPerchOf(g)).toBeNull();
     expect(Watch.heroPose(g)!.z).toBeGreaterThan(0);
-    expect(g.body.perched).toBeFalsy();
+    expect(Height.bodyLevel(g)).toBe(Height.H_CLIMB);
     run(g, Watch.LADDER_TIME);
     expect(Watch.heroPerchOf(g)).not.toBeNull();
-    expect(g.body.perched).toBe(true);
+    expect(Height.bodyLevel(g)).toBe(Height.H_PERCH);
     // 降りるにも時間がかかり、降り切れば地面に戻る。
     Watch.heroDescend(g);
     run(g, Watch.LADDER_TIME * 0.5);
-    expect(g.heroPerch).not.toBeNull();
-    expect(g.body.perched).toBe(false);
+    expect(Watch.heroAloft(g)).not.toBeNull();
+    expect(Height.bodyLevel(g)).not.toBe(Height.H_PERCH);
     run(g, Watch.LADDER_TIME);
-    expect(g.heroPerch).toBeNull();
+    expect(Watch.heroAloft(g)).toBeNull();
   });
 
   test('遠くからは登れない', () => {
@@ -126,10 +127,9 @@ describe('主人公が登る（§36）', () => {
     toDay(g);
     const p = climbUp(g);
     expect(Math.hypot(g.body.x - p.x, g.body.y - p.y)).toBeLessThan(0.01);
-    const at = g.heroPerch!.at;
+    const at = Watch.heroAloft(g)!.at;
     const saved = g.save().body;
     expect(Math.hypot(saved.x - at.x, saved.y - at.y)).toBeLessThan(0.01);
-    expect(saved.perched).toBe(false);
     Watch.heroDescend(g);
     run(g, 0.05);
     expect(Math.hypot(g.body.x - at.x, g.body.y - at.y)).toBeLessThan(0.01);
@@ -140,11 +140,11 @@ describe('主人公が登る（§36）', () => {
     const { tower } = atTowerFoot(g);
     toDay(g);
     climbUp(g);
-    const at = { ...g.heroPerch!.at };
+    const at = { ...Watch.heroAloft(g)!.at };
     tower.broken = true;
     run(g, 0.1);
-    expect(g.heroPerch).toBeNull();
-    expect(g.body.perched).toBe(false);
+    expect(Watch.heroAloft(g)).toBeNull();
+    expect(Height.bodyLevel(g)).not.toBe(Height.H_PERCH);
     // 建物の上に残らず、登り口に落ちる。
     expect(Math.hypot(g.body.x - at.x, g.body.y - at.y)).toBeLessThan(0.01);
     tower.broken = false;
@@ -200,12 +200,12 @@ describe('主人公が登る（§36）', () => {
     atTowerFoot(g);
     toDay(g);
     climbUp(g);
-    const at = { ...g.heroPerch!.at }, rid = g.heroRid!;
+    const at = { ...Watch.heroAloft(g)!.at }, rid = g.heroRid!;
     g.body.invulnT = 0;
     g.body.hp = 1;
     Body.hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'crow');
     run(g, 0.1);
-    expect(g.heroPerch).toBeNull();
+    expect(Watch.heroAloft(g)).toBeNull();
     const c = g.corpses.find((o) => o.rid === rid);
     expect(c, '亡骸がある').toBeTruthy();
     expect(Math.hypot(c!.x - at.x, c!.y - at.y)).toBeLessThan(0.01);
@@ -232,7 +232,7 @@ describe('主人公が登る（§36）', () => {
     Body.hurtBody(g, 5, g.body.x + 5, g.body.y, 1, 'crow');
     const hb = g.fx.find((f) => f.kind === 'blood')!;
     expect(hb, '主人公の血が散る').toBeTruthy();
-    expect(hb.z).toBeGreaterThan(g.heroPerch!.perch.z);
+    expect(hb.z).toBeGreaterThan(Watch.heroAloft(g)!.perch.z);
   });
 
   test('上に立つ住民が獣に変われば、獣は登り口に出る', () => {
@@ -283,12 +283,12 @@ describe('主人公が登る（§36）', () => {
     atTowerFoot(g);
     toDay(g);
     Watch.heroClimb(g);
-    const at = { ...g.heroPerch!.at };
+    const at = { ...Watch.heroAloft(g)!.at };
     run(g, Watch.LADDER_TIME * 0.4);
     Body.hurtBody(g, 5, g.body.x + 10, g.body.y, 1, 'zombie');
     run(g, 0.3);
     expect(Math.hypot(g.body.x - at.x, g.body.y - at.y)).toBeLessThan(0.01);
-    expect(g.heroPerch).not.toBeNull();
+    expect(Watch.heroAloft(g)).not.toBeNull();
   });
 });
 
@@ -303,7 +303,7 @@ describe('主人公が上から射る（§36）', () => {
     const u = dummy(g, at);
     // マウスは敵から少し外れていても吸い付く。
     run(g, BOW_DRAW + 0.2, { input: () => aimAt(at.x + 12, at.y, true) });
-    expect(g.heroPerch!.aim).toBe(u.id);
+    expect(Watch.heroAloft(g)!.aim).toBe(u.id);
     run(g, 0.05, { input: () => aimAt(at.x + 12, at.y, false), each: () => { u.x = at.x; u.y = at.y; } });
     expect(s.arrows).toBe(9);
     const hp = u.hp;
@@ -350,7 +350,7 @@ describe('主人公が上から射る（§36）', () => {
     const at = outward(s, p, 80);
     // 敵のいない所へ射て、飛んでいる間に敵が落ちる所へ来る。
     run(g, BOW_DRAW + 0.2, { input: () => aimAt(at.x, at.y, true) });
-    expect(g.heroPerch!.aim).toBeNull();
+    expect(Watch.heroAloft(g)!.aim).toBeNull();
     run(g, 0.03, { input: () => aimAt(at.x, at.y, false) });
     expect(s.arrows).toBe(9);
     expect(g.heroShots[0]?.uid).toBeNull();
@@ -433,7 +433,7 @@ describe('主人公が上から射る（§36）', () => {
     Body.unstick(g);
     expect(Math.hypot(g.body.x - p.x, g.body.y - p.y)).toBeLessThan(0.01);
     run(g, 0.1);
-    expect(g.heroPerch).not.toBeNull();
+    expect(Watch.heroAloft(g)).not.toBeNull();
   });
 
   test('矢が尽きたら石を落とし、集落の石が減る', () => {

@@ -16,7 +16,7 @@ import { lowerCorpse } from './funeral';
 import * as Npc from './npc';
 import { PROWLING } from './constants';
 import { WOLF } from './werewolf';
-import { dropResident } from './watch';
+import { dropResident, dropHero } from './watch';
 
 
 
@@ -136,6 +136,8 @@ export function possess(g: Game, r: Resident, place = true): void {
   // 死んだ後に続ける人として始まる：継ぐ人の主題（§35）。
   if (g.lifeOver) g.music.push('heir');
   const old = heroOf(g);
+  // 高い所の上から別の人に移るなら、前の体は登り口に下ろす（主人公の高い所の記録は、主人公である住民の ID の所にあるため。§36）。
+  if (old !== r) dropHero(g);
   if (old && old !== r && old.alive) {
     stashKit(g, old);
     // 生きたまま離れた騎士は、NPC の騎士の体で動き続ける（§29）。

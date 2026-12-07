@@ -273,8 +273,26 @@ function knots(p: Perch): [number, Pt][] {
     : [[0, p.foot], [TOP_AT, p.top], [1, end]];
 }
 
-/** 高い所に上がっている者の記録（住民は g.watchPerch、主人公は g.heroPerch）。 */
-export interface Aloft { at: { x: number; y: number }; perch: Perch; h: number; up?: boolean }
+/**
+ * 高い所に上がっている者の記録（g.watchPerch。住民の ID ごと。主人公も、主人公である住民の ID の所に入る）。
+ * 高さ（地上・途中・上）はここから height.ts が答える。保存しない。
+ */
+export interface Aloft { at: { x: number; y: number }; perch: Perch; h: number; up?: boolean; hero?: true }
+
+/** 主人公の記録：住民と同じ記録に、上から射る弓の引き具合などを添える（sid は矢・石を使う集落）。 */
+export type HeroAloft = Aloft & { hero: true; sid: number; draw: number; loose: number; aim?: number | null; tx?: number; ty?: number; stone?: boolean; ammo?: 'bow' | 'stone' };
+
+/** 主人公の高い所の記録（地面にいれば null）。 */
+export function heroAloft(g: Game): HeroAloft | null {
+  if (g.watchPerch.size === 0) return null;
+  const e = g.watchPerch.get(g.heroRid);
+  return e?.hero ? (e as HeroAloft) : null;
+}
+
+/** 主人公の高い所の記録を捨てる（体はそのまま）。 */
+export function clearHero(g: Game): void {
+  if (heroAloft(g)) g.watchPerch.delete(g.heroRid);
+}
 
 /** 道のりの h での点。 */
 function poseAt(e: Aloft): Pt {
@@ -351,11 +369,10 @@ export function dropResident(g: Game, r: Resident): void {
 
 /** 主人公を高い所から降ろさずに外す（死んだ・台が崩れた）：体は登り口に置く。 */
 export function dropHero(g: Game): void {
-  const e = g.heroPerch;
+  const e = heroAloft(g);
   if (!e) return;
   g.body.x = e.at.x; g.body.y = e.at.y;
-  g.body.perched = false;
-  g.heroPerch = null;
+  clearHero(g);
   // 主人公である住民の場所も（亡骸はこちらの場所に残る）。
   const r = g.heroRid != null ? g.resident(g.heroRid) : undefined;
   if (r) { r.x = e.at.x; r.y = e.at.y; }
@@ -806,7 +823,7 @@ export function onDawn(g: Game): void {
     s.stock.wood -= Math.ceil(n / ARROWS_PER_WOOD);
   }
   // 高い所の者は、朝に自分で降りる（residents.ts）。死んだ者だけ外す。
-  for (const id of [...g.watchPerch.keys()]) if (!g.resident(id)?.alive) g.watchPerch.delete(id);
+  for (const [id, e] of [...g.watchPerch]) if (!e.hero && !g.resident(id)?.alive) g.watchPerch.delete(id);
   g.watchMove.length = 0;
 }
 
@@ -849,7 +866,7 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
 
 /** 主人公が登り切って高い所に立っているか。立っていればその高い所。 */
 export function heroPerchOf(g: Game): Perch | null {
-  const e = g.heroPerch;
+  const e = heroAloft(g);
   return e && e.h >= 1 && !g.body.dead && g.body.inside == null ? e.perch : null;
 }
 
@@ -860,7 +877,7 @@ export function heroPerchOf(g: Game): Perch | null {
 export function heroTorchLit(g: Game): boolean {
   const k = g.body;
   if (k.offhand !== 'torch') return false;
-  if (!g.heroPerch) return true;
+  if (!heroAloft(g)) return true;
   if (heroPerchOf(g) || heroLook(g)?.ladder != null) return false;
   const hr = g.heroRid != null ? g.resident(g.heroRid) : undefined;
   return !hr || hr.job === 'knight';
@@ -868,29 +885,30 @@ export function heroTorchLit(g: Game): boolean {
 
 /** 主人公の描く所（地面にいれば null）。 */
 export function heroPose(g: Game): Pt | null {
-  const e = g.heroPerch;
+  const e = heroAloft(g);
   return e && !g.body.dead && g.body.inside == null ? poseAt(e) : null;
 }
 
 /** 主人公の登り降りの途中の姿（登り切っている・地面にいれば null）。 */
 export function heroLook(g: Game): { ladder: number | null; face: number } | null {
-  const e = g.heroPerch;
+  const e = heroAloft(g);
   return e && !g.body.dead && g.body.inside == null ? lookAt(e) : null;
 }
 
 /** 主人公が登り始める（登り口のそばにいれば）。登り始めたら true。 */
 export function heroClimb(g: Game): boolean {
-  if (g.heroPerch) return false;
+  if (heroAloft(g)) return false;
   const k = g.body, c = heroClimbAt(g, k.x, k.y);
   if (!c) return false;
   k.x = c.perch.foot.x; k.y = c.perch.foot.y;
-  g.heroPerch = { at: { x: k.x, y: k.y }, perch: c.perch, h: 0, up: true, sid: c.sid, draw: 0, loose: 0 };
+  const e: HeroAloft = { at: { x: k.x, y: k.y }, perch: c.perch, h: 0, up: true, hero: true, sid: c.sid, draw: 0, loose: 0 };
+  g.watchPerch.set(g.heroRid, e);
   return true;
 }
 
 /** 主人公が降り始める。 */
 export function heroDescend(g: Game): void {
-  const e = g.heroPerch;
+  const e = heroAloft(g);
   if (!e) return;
   e.up = false;
   e.draw = 0;

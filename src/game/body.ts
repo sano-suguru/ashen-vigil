@@ -117,8 +117,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   const inp: BodyInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false, cancelDraw: true }; // 手を離さずに休む・時が流れるなら、引いた弓は放たない
 
   // 見張り台・石壁の上（登り降りの途中も）では、歩かず斬らず、弓で射る（§36）。
-  if (g.heroPerch && perchUpdate(g, dt, inp)) return;
-  k.perched = false;
+  if (Watch.heroAloft(g) && perchUpdate(g, dt, inp)) return;
 
   // 手を動かす作業（漁る・祭壇を壊す）。動く・斬る・守る・避ける・傷を負うと止まる。
   if (k.channel) {
@@ -429,7 +428,7 @@ export function priestHeal(g: Game, s?: Settlement): string {
 export function unstick(g: Game): void {
   const k = g.body;
   const w = g.world;
-  if (g.heroPerch) return; // 高い所の上（建物の上の立つ所）・登り降りの途中は、川に関わらない
+  if (Watch.heroAloft(g)) return; // 高い所の上（建物の上の立つ所）・登り降りの途中は、川に関わらない
   if (friendlyPassable(w.nav[w.cellOf(k.x, k.y)]) && w.baseNav[w.cellOf(k.x, k.y)] === 0) return;
   for (let r = 8; r < 200; r += 8)
     for (let a = 0; a < Math.PI * 2; a += Math.PI / 8) {
@@ -464,7 +463,7 @@ function shootable(u: Undead): boolean {
 
 /** 高い所から射る（落とす）矢・石が届く広さ。矢が尽きていれば石の届く広さ。 */
 function perchReach(g: Game): number {
-  const e = g.heroPerch!, s = g.settlement(e.sid);
+  const e = Watch.heroAloft(g)!, s = g.settlement(e.sid);
   return s && (s.arrows ?? 0) >= 1 ? e.perch.reach : Watch.DROP_REACH;
 }
 
@@ -473,7 +472,7 @@ function perchReach(g: Game): number {
  * 夜は灯りの届く所の敵だけ（闇の中の敵には印が付かず、その方角へ当てずっぽうに射る）。
  */
 export function aimTarget(g: Game, ax: number, ay: number): Undead | null {
-  const e = g.heroPerch;
+  const e = Watch.heroAloft(g);
   if (!e) return null;
   const p = e.perch, reach = perchReach(g);
   let best: Undead | null = null, bd = AIM_SNAP;
@@ -489,10 +488,10 @@ export function aimTarget(g: Game, ax: number, ay: number): Undead | null {
 
 /** 高い所での一コマ。上にいる（登り降りの途中を含む）間は true。 */
 function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
-  const k = g.body, e = g.heroPerch!;
+  const k = g.body, e = Watch.heroAloft(g)!;
   // 登り口から離された（旅・運ばれた）なら、高い所の記録を捨てる。
   const top = e.perch; // 主人公の立つ所（住民の立つ所の隣。heroClimbAt で決めた）
-  if (dist(k.x, k.y, e.at.x, e.at.y) > 40 && dist(k.x, k.y, top.x, top.y) > 40) { g.heroPerch = null; return false; }
+  if (dist(k.x, k.y, e.at.x, e.at.y) > 40 && dist(k.x, k.y, top.x, top.y) > 40) { Watch.clearHero(g); return false; }
   // 台・壁が壊れた（崩れた）なら、地面に落ちる。
   if (!Watch.perchStanding(g, e)) { Watch.dropHero(g); return false; }
   // 体は、登り切っていれば上の立つ所に、登り降りの途中は登り口に置く（打たれても押し出されない。住民と同じ）。
@@ -502,13 +501,11 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   if (k.action !== 'none') { k.actionT += dt; if (k.actionT >= 0.3) k.action = 'none'; }
   if (e.up === false) {
     e.h -= dt / e.perch.time;
-    k.perched = false;
     Watch.placeAloft(k, e, top);
-    if (e.h <= 0) { g.heroPerch = null; return false; }
+    if (e.h <= 0) { Watch.clearHero(g); return false; }
     return true;
   }
-  if (e.h < 1) { e.h = Math.min(1, e.h + dt / e.perch.time); k.perched = e.h >= 1; Watch.placeAloft(k, e, top); return true; }
-  k.perched = true;
+  if (e.h < 1) { e.h = Math.min(1, e.h + dt / e.perch.time); Watch.placeAloft(k, e, top); return true; }
   const p = e.perch, s = g.settlement(e.sid);
   // 向きはマウスの指す地面の点の方。
   const ax = inp.aimX - p.x, ay = inp.aimY - p.y;
@@ -540,7 +537,7 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
 
 /** 矢・石の落ちる所：狙う敵がいればその足元、いなければマウスの指す地面の点（届く広さまでに縮める）。 */
 function landing(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): { x: number; y: number } {
-  const p = g.heroPerch!.perch, reach = bow ? p.reach : Watch.DROP_REACH;
+  const p = Watch.heroAloft(g)!.perch, reach = bow ? p.reach : Watch.DROP_REACH;
   let x = t ? t.x : inp.aimX, y = t ? t.y : inp.aimY;
   if (t && t.moving) {
     // 先を読む（§36）：マウスが動く敵の進む先にあれば、その分だけ前に落とす（後ろ・横へのずれは使わない）。
@@ -554,7 +551,7 @@ function landing(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): { x: 
 
 /** 放つ（落とす）。 */
 function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
-  const k = g.body, e = g.heroPerch!, p = e.perch, s = g.settlement(e.sid)!;
+  const k = g.body, e = Watch.heroAloft(g)!, p = e.perch, s = g.settlement(e.sid)!;
   const { x: tx, y: ty } = landing(g, inp, t, bow);
   const d = dist(p.x, p.y, tx, ty);
   k.stamina = Math.max(0, k.stamina - BODY.attackCost);

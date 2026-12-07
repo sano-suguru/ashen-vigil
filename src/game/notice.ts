@@ -6,6 +6,7 @@ import type { Undead } from './types';
 import type { UndeadKind } from '../art/kinds';
 import { darkness } from './time';
 import { lightAt as lightAt_ } from './light';
+import { heroAloft } from './watch';
 // 亡者ごとに回る所で使うので、手元に写す（CLAUDE.md）。
 const lightAt = lightAt_;
 
@@ -91,7 +92,7 @@ export function update(g: Game, dt: number): void {
   const dark = darkness(g.cal, g.clock);
   // 見張り台・石壁の上に立っている見張り（主人公が上にいる時は主人公の目で見る）。
   const eyes: { x: number; y: number }[] = [];
-  for (const e of g.watchPerch.values()) if (e.h >= 0.85) eyes.push(e.at);
+  for (const e of g.watchPerch.values()) if (!e.hero && e.h >= 0.85) eyes.push(e.at);
   const live = new Set<number>();
   for (const u of g.undead) {
     if (u.deadT > 0 || ALWAYS[u.kind]) continue;
@@ -139,7 +140,7 @@ export function update(g: Game, dt: number): void {
  */
 export function canStartle(g: Game): boolean {
   const k = g.body;
-  return !k.dead && k.action === 'none' && !k.channel && !g.heroPerch;
+  return !k.dead && k.action === 'none' && !k.channel && !heroAloft(g);
 }
 
 /** すぐそばで初めて気づいた：主人公が敵の方へ振り向いて構え、半歩身を引く（描画）と、短い低い音。 */

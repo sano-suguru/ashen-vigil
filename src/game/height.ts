@@ -45,7 +45,7 @@ export function residentLevel(g: Game, r: Resident): Level {
 export function bodyLevel(g: Game): Level {
   const k = g.body;
   if (k.dead || k.inside != null) return H_GONE;
-  const e = g.heroPerch;
+  const e = g.watchPerch.size === 0 ? undefined : g.watchPerch.get(g.heroRid);
   return e ? upLevel(e) : H_GROUND;
 }
 
