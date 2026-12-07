@@ -28,6 +28,7 @@ import * as Jobs from './jobs';
 import * as Werewolf from './werewolf';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
+import * as Watch from './watch';
 
 /** 一人ずつ動かす住民の、全体での目安（設計書 §14）。 */
 const DETAIL_CAP = 100;
@@ -77,12 +78,17 @@ function fold(g: Game, s: Settlement): void {
   Npc.fold(g, s);
   foldRaid(g, s);
   for (const r of g.rOf(s)) {
+    // 高い所の見張りは、登り口に下ろす（数字で進める間は高い所の記録を持たない。§36）。
+    Watch.dropResident(g, r);
     if (r.carrying) Residents.deposit(g, r);
     if (r.task?.kind === 'build' || r.task?.kind === 'forge') r.task = null;
     r.task = null;
     r.path = [];
     r.pathFor = '';
     r.moving = false;
+    // 止めた所で、働く・構えた姿のまま立たせない（描く姿は r.state と r.attackT で決まる。motion.ts の groundPose）。
+    r.attackT = 0;
+    if (r.inside == null) r.state = 'idle';
     r.sayText = null;
   }
   g.flows.delete(s.id);

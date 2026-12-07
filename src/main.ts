@@ -12,6 +12,7 @@ import { duskTime, darkness, seasonOf, dayLen, nightLen } from './game/time';
 import { threatNear } from './game/undead';
 import { clamp, dist } from './core/math';
 import { SQ } from './render/stack';
+import * as Watch from './game/watch';
 import { SAVE_KEY } from './game/constants';
 import { tipSettings } from './game/tips';
 import type { Building, Resident } from './game/types';
@@ -493,6 +494,7 @@ function bodyInput(): BodyInput {
     aimX: aim.x,
     aimY: aim.y,
     attack: input.lmbPressed && !placing,
+    draw: input.lmb && !placing, cancelDraw: !!placing || input.lmbLost,
     block: input.rmb,
     dodge: input.wasPressed('Space'),
     swap: input.wasPressed('KeyR'),
@@ -589,6 +591,8 @@ function frame(dt: number): void {
   }
   // 起動の画面が覆っている間（続きから始めて、薄れ終えるまで）は、時を進めない（操作できないまま襲われないように）。
   const paused = ui.blocking || document.hidden || Loading.isOpen();
+  // 止まっている間に離されたボタンは見えないので、引いていた弓は放たずにやめる（次に押すまで）。
+  if (paused) input.lmbLost = true;
 
   if (!paused) {
     if (input.wasPressed('KeyQ')) renderer.cam.rotate(1);
@@ -657,7 +661,14 @@ function frame(dt: number): void {
     cam.fit(window.innerHeight);
     cam.x += (lapse.x - cam.x) * (1 - Math.exp(-dt * 1.5));
     cam.y += (lapse.y - cam.y) * (1 - Math.exp(-dt * 1.5));
-  } else renderer.cam.update(dt, fx, fy);
+  } else {
+    // 見張り台・石壁の上（登り降りの途中も）では、描いている所（高い所）と、その下の射る地面との間を画面の真ん中に。
+    const hp = Watch.heroPose(game);
+    if (hp && !k.dead) {
+      const up = renderer.cam.screenDirToWorld(0, -hp.z * 0.5 / SQ);
+      renderer.cam.update(dt, hp.x + up.x, hp.y + up.y);
+    } else renderer.cam.update(dt, fx, fy);
+  }
 
   let prompt = null;
   if (target && !paused && !game.resting) {

@@ -487,3 +487,20 @@ describe('NPC の騎士は、近づけない敵を諦める（§31）', () => {
     expect(gave).toBeLessThan(Npc.CHASE_STUCK + 4);
   });
 });
+
+describe('止まった騎士の姿（描く姿を引きずらない）', () => {
+  test('集落が数字に畳まれて止まった騎士は、歩く姿・剣を振る姿のまま立っていない', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    teleport(g, s.x, s.y);
+    run(g, 1);
+    const n = knightOf(g, s)!;
+    expect(g.detailed.has(s.id)).toBe(true);
+    n.moving = true; n.action = 'attack'; n.actionT = 0.1;
+    teleport(g, s.x + 5000, s.y);
+    expect(g.detailed.has(s.id)).toBe(false);
+    expect(n.moving).toBe(false);
+    expect(n.action).toBe('none');
+  });
+});

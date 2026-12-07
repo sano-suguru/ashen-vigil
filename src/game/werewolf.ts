@@ -23,6 +23,7 @@ import { lowerCorpse } from './funeral';
 import { nearestSettlement, chapelOf } from './settlement';
 import { personLabel } from './lines';
 import { tally } from './tally';
+import * as Watch from './watch';
 
 export const WOLF = {
   /** 獣の姿に傷を負わされた時に呪われる見込み。 */
@@ -195,6 +196,8 @@ export function turn(g: Game, r: Resident): Undead {
   if (r.turnedDay == null) r.turnedDay = day;
   const isHero = r.id === g.heroRid;
   const k = g.body;
+  // 高い所の上で変われば、登り口に下りてから（獣を建物の上に出さない。§36）。
+  if (isHero) Watch.dropHero(g); else Watch.dropResident(g, r);
   const inside = isHero ? k.inside : r.inside;
   const b = inside != null && inside >= 0 ? g.building(inside) : undefined;
   let x = isHero ? k.x : r.x, y = isHero ? k.y : r.y;
@@ -224,6 +227,10 @@ export function turn(g: Game, r: Resident): Undead {
     k.inside = PROWLING;
     k.channel = null;
     k.moving = false;
+    // 振りかけの剣・守りの構えは解く（夜明けに人へ戻った所で、振りの続きから始めないように。Hero.shelter と同じ）。
+    k.action = 'none';
+    k.actionT = 0;
+    k.blocking = false;
     g.resting = 'dawn';
     g.banner = { text: '体が、裂ける', sub: '骨が軋み、喉の奥から獣の声が漏れた。', t: 0 };
   }

@@ -75,6 +75,10 @@ export class Clouds {
   /** 風の向き（ラジアン）と速さ。向きと速さを別に追いつかせ、向きが大きく変わる日にも雲が止まらないようにする。 */
   private ang = 0;
   private spd = 0;
+  /** 雲を流す風の向き（ワールド、風下へ。wind.ts の木の揺れも同じ向きを使う）。 */
+  get windDir(): number {
+    return this.ang;
+  }
   private started = false;
   /** 仕上げに渡す濃さ（雲の量が少ない時は引いたもの）。 */
   private shown = 0;

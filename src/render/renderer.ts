@@ -4,36 +4,42 @@
 //   2. 仕上げ（post.ts）：場面に灯り・にじみ・箱庭のぼかし（引いた時だけ）・霧・色調を WebGL でかける。
 //      WebGL が使えない時と「画面の効果：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
 //   3. 画面の上の文字（overlay）：吹き出し・調べる札・体力の棒・矢印。ぼかさず、灯りの影響も受けない。
-import type { Game } from '../game/game';
+import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather } from '../game/types';
 import { Ground } from './ground';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
 import { emptyWear, growScale } from '../game/growth';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { G_VILLAGE, N_BUILDING, N_WALL, propRot } from '../world/world';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
 import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
-import { poseOf, climbLook, stairWall, stairOf } from '../game/watch';
+import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook } from '../game/watch';
 import type { Sprite } from '../art/kinds';
-import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, heroWorkFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
+import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
+import { PLANTED_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
 
 const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
 import { Post } from './post';
 import { Clouds } from './clouds';
+import { Wind } from './wind';
+import { mothSky, mothCount, mothAt, mothLight } from './moths';
+import { waver, breath, seedAt } from './flicker';
+import { Birds, birdSky, flockAt, birdOnGround, birdInFlight, CELL as BIRD_CELL, SHY, SHY_UNDEAD, type BirdLand, type BirdKind, type Flock, type FlockState, type Shy } from './birds';
 import { FrameProf, profMode } from './prof';
-import { BODY } from '../game/body';
+import { BODY, plantedTorch } from '../game/body';
+import type { KnWork } from '../art/stack/knight';
 import * as Hero from '../game/hero';
 import { postOf } from '../game/residents';
-import { bellSwinging, BEAST } from '../game/undead';
+import { bellSwinging, BEAST, threatNear } from '../game/undead';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
@@ -100,6 +106,13 @@ interface SunState {
   nearA: number;
   farA: number;
 }
+
+/** 小鳥の色（birds.ts の種類ごと）。鴉と紛れないよう、明るい色。 */
+const BIRD_PAL: Record<BirdKind, { back: string; body: string; breast: string; head: string }> = {
+  lark: { back: '#6e5232', body: '#94744c', breast: '#cdb488', head: '#86683f' },
+  finch: { back: '#5f6b2a', body: '#8d9a3c', breast: '#f0cc3c', head: '#34343a' },
+  sparrow: { back: '#6c4e34', body: '#a07a52', breast: '#d6d0c2', head: '#6a6a70' },
+};
 
 interface Drawable {
   key: number;
@@ -222,10 +235,18 @@ export class Renderer {
   private lightSame = false;
   /** 地面を流れる雲の影（設計書 §24「空」）。 */
   private clouds = new Clouds();
+  /** 木を揺らす風（雲と同じ向き）。 */
+  private wind = new Wind();
+  /** 地面の小鳥（birds.ts）。飛び立った群れを覚える。 */
+  private birds = new Birds();
+  private birdLand: BirdLand | null = null;
+  private birdShy: Shy[] = [];
   /** 文字の層に後で描く物（体力の棒など）。 */
   private deferred: (() => void)[] = [];
   /** 今のフレームの灯り（ゆらぐ影に使う）。 */
   private frameLights: LightSource[] = [];
+  /** frameLights と同じ並びの、このコマの灯りの揺れの倍率（flicker.ts）。 */
+  private lightWaver: number[] = [];
   /** 主人公を隠す物に開ける丸い穴（画面の座標）。この一コマで穴を開けない時は null。 */
   private hole: { x: number; y: number; r: number } | null = null;
   private holeCv: HTMLCanvasElement | null = null;
@@ -351,6 +372,10 @@ export class Renderer {
     this.builtAt.clear();
     this.buildsReady = false;
     this.clouds = new Clouds(); // 前の世界の空を持ち越さない
+    this.wind = new Wind();
+    this.birds = new Birds();
+    const w = g.world;
+    this.birdLand = { groundAt: (x, y) => w.groundAt(x, y), biomeAt: (x, y) => w.biomeAt(x, y), blightAt: (x, y) => w.blightAt(x, y), freeAt: (x, y) => w.nav[w.cellOf(x, y)] === N_FREE };
     this.cam.x = g.body.x;
     this.cam.y = g.body.y;
   }
@@ -430,6 +455,17 @@ export class Renderer {
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
     this.clouds.step(g, paused(dt) ? 0 : realDt, dk, this.scenery || !!g.flowing?.between, g.fx.find((f) => f.kind === 'wind')?.angle);
+    {
+      // 冷たい風（§41）の強さは、吹き始めと終わりが弱い（粒の吹き込みと同じ形）。
+      const gust = g.fx.find((f) => f.kind === 'wind');
+      const gs = gust ? Math.pow(Math.max(0, Math.sin((Math.PI * gust.t) / gust.life)), 0.8) : 0;
+      // 冷たい風の傾きは、雲の向きが追いつくのを待たず、粒と同じ向きへ。
+      this.wind.step(g.weather, paused(dt) ? 0 : realDt, this.clouds.windDir, gs, gust?.angle ?? 0, cam.angle, this.scenery || !!g.flowing?.between);
+    }
+    // このコマの灯りの揺れ（flicker.ts）。地面の灯りの輪と光る物の芯で同じ値を使う。
+    const wstr = this.wind.strength;
+    this.lightWaver = this.frameLights.map((l, i) => waver(l, ex.time, wstr, i));
+    this.birds.step(paused(dt) ? 0 : realDt);
 
     // 場面はふつう地面が画面を覆うので、下地は塗らない（clampCam が世界の外を写さない）。
     // 窓が極端に横長な時や、揺れで画面の隅が世界の外へ出た時だけ塗る（塗らないと前のコマが残る）。
@@ -472,6 +508,8 @@ export class Renderer {
     pm('地面の印');
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
+    if (!sc) this.collectMoths(g, list, ex.time);
+    if (!sc && !g.flowing?.between) this.collectBirds(g, view, list);
     list.sort((a, b) => a.key - b.key);
     pm('集める・並べる');
     this.drawSunShadows(g, list, dk);
@@ -492,16 +530,17 @@ export class Renderer {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt);
       pm('粒・煙');
       if (!sc) this.emitFx(g, ex.time);
+      if (!sc) this.emitMoths();
       pm('効果（光る物）');
       this.drawWeather(g, dt);
       pm('天候');
       this.drawGlows(g, ex.time);
       pm('光る物');
-      this.buildLightMap(g, ex.time, dk);
+      this.buildLightMap(g, dk);
       pm('灯りの地図');
       const taint = g.world.sites.filter((st) => altarUp(g, st)).map((st) => {
         const c = cam.toScreen(st.x, st.y);
-        return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom };
+        return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom, id: st.id };
       }).filter((t) => {
         // 霧の縁は揺れて楕円の 1.75 倍まで出る（post.ts）。横は半径、縦は 0.62 倍の楕円。
         const mx = t.r * 1.75, my = t.r * 1.75 * 0.62;
@@ -529,7 +568,7 @@ export class Renderer {
       pm('粒・煙');
       this.drawWeather(g, dt);
       pm('天候');
-      this.drawDarkness(g, ex.time);
+      this.drawDarkness(g);
       if (g.lightning > 0) {
         ctx.fillStyle = `rgba(220,225,240,${g.lightning * 0.35})`;
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
@@ -604,7 +643,7 @@ export class Renderer {
     return c;
   }
 
-  private buildLightMap(g: Game, time: number, dk: number): void {
+  private buildLightMap(g: Game, dk: number): void {
     const cam = this.cam, lc = this.lctx, W = this.lightCv.width, H = this.lightCv.height;
     const sc = W / this.canvas.width;
     const amb = this.ambient(g, dk);
@@ -618,11 +657,12 @@ export class Renderer {
       if (face <= 0) return;
       // 火は夜だけ効く。穢れの光は昼もうっすら。
       // 主人公の灯りは主人公自身を白く飛ばさないよう控えめに。
-      const k = (l.color && !l.fire && !l.night ? Math.max(0.35, dk) : dk) * (l.hero ? 0.85 : 1.1) * 0.5 * LIGHT_GAIN * face;
+      // 揺れ（flicker.ts）：輪の大きさと明るさを同じ値で揺らす。光る物の芯（drawGlows）も同じ値なので、にじみも一緒に揺れる。
+      const wv = this.lightWaver[i];
+      const k = (l.color && !l.fire && !l.night ? Math.max(0.35, dk) : dk) * (l.hero ? 0.85 : 1.1) * 0.5 * LIGHT_GAIN * face * (0.6 + 0.4 * wv);
       if (k <= 0.01) return;
       const s = cam.toScreen(l.x, l.y, 0);
-      const fl = 1 + Math.sin(time * 11 + i * 2.1) * 0.06 * l.flicker + Math.sin(time * 23 + i) * 0.03 * l.flicker;
-      const r = l.r * cam.zoom * fl * sc * 1.15;
+      const r = l.r * cam.zoom * (1 + (wv - 1) * 0.7) * sc * 1.15;
       const cx = s.x * sc, cy = s.y * sc - l.z * cam.zoom * sc * 0.3;
       if (cx < -r || cy < -r || cx > W + r || cy > H + r) return;
       const col = l.color ?? mixRgb([0.55, 0.62, 0.82], [1.0, 0.64, 0.32], l.warm);
@@ -681,11 +721,12 @@ export class Renderer {
   /**
    * 窓が手前の建物に隠れているか。窓より手前（画面の下）に根元がある建物の、画面の上の外枠に窓が入るかで見る。
    * 光る物の層は場面の前後を知らないので、隠れた窓のガラスを光らせると、手前の家の壁を透けて光って見える。人は小さく動くので見ない（火の芯と同じ）。
+   * 聖堂は窓の持ち主なので見ない（chapel で、聖堂の外の物を隠すかも見る）。
    */
-  private paneHidden(g: Game, p: NonNullable<LightSource['pane']>): boolean {
+  private paneHidden(g: Game, p: NonNullable<LightSource['pane']>, chapel = false): boolean {
     const cam = this.cam, ps = cam.toScreen(p.x, p.y, p.z), base = cam.toScreen(p.x, p.y, 0).y;
     for (const b of g.buildings) {
-      if (b.type === 'chapel' || b.type === 'farm' || b.type === 'graveplot' || !isStanding(b)) continue;
+      if ((b.type === 'chapel' && !chapel) || b.type === 'farm' || b.type === 'graveplot' || !isStanding(b)) continue;
       if (Math.abs(b.x - p.x) > 160 || Math.abs(b.y - p.y) > 160) continue;
       if (cam.toScreen(b.x, b.y, 0).y <= base) continue;
       const top = this.modelTop(BUILD_DEFS[b.type].model, b.variant);
@@ -718,8 +759,8 @@ export class Renderer {
     };
     this.frameLights.forEach((l, i) => {
       if (!l.fire || dk <= 0.05 || l.hero) return;
-      const s = cam.toScreen(l.x, l.y, l.z + 4);
-      blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + Math.sin(time * 13 + i) * 1.2), '255,200,120', dk);
+      const s = cam.toScreen(l.x, l.y, l.z + 4), wv = this.lightWaver[i];
+      blob(s.x * sc, s.y * sc, cam.zoom * sc * 9 * (1 + (wv - 1) * 1.3), '255,200,120', Math.min(1, dk * wv));
     });
     // 内から灯る色ガラスの窓：ガラスを淡く光らせ、光が窓から出ていると分かるようにする。壁がこちらを向き、手前の建物に隠れていない時だけ。
     this.frameLights.forEach((l, i) => {
@@ -728,7 +769,7 @@ export class Renderer {
       const face = this.paneFacing(p);
       if (face <= 0 || this.paneHidden(g, p)) return;
       const rgb = l.color.map((v) => Math.round(Math.min(255, v * 255 + 40))).join(',');
-      const a = dk * 0.9 * face * (1 + Math.sin(time * 9 + i * 1.7) * 0.15 * l.flicker);
+      const a = dk * 0.9 * face * this.lightWaver[i];
       const r = cam.zoom * sc * 4.5;
       for (const dz of [-3.5, 0, 3.5]) {
         const q = cam.toScreen(p.x, p.y, p.z + dz);
@@ -738,8 +779,11 @@ export class Renderer {
     // 主人公の松明。
     const k = g.body;
     if (!this.scenery && !k.dead && k.offhand === 'torch' && dk > 0.05) {
-      const s = cam.toScreen(k.x, k.y, 24); // 胸の高さに掲げた松明の炎
-      blob(s.x * sc, s.y * sc, cam.zoom * sc * 6, '255,190,110', 0.75 * dk);
+      // 胸の高さに掲げた松明の炎（作業の間は、地面に立てた松明の炎）。
+      const pt = plantedTorch(k);
+      const s = pt ? cam.toScreen(pt.x, pt.y, PLANTED_Z + 2) : cam.toScreen(k.x, k.y, 24);
+      const hi = this.frameLights.findIndex((l) => l.hero), wv = hi >= 0 ? this.lightWaver[hi] : 1;
+      blob(s.x * sc, s.y * sc, cam.zoom * sc * 6 * (1 + (wv - 1) * 1.3), '255,190,110', Math.min(1, 0.75 * dk * wv));
     }
     // 呪われた傷の疼き（§28）：暗い赤が、鼓動に合わせて内から淡く光る。
     for (const f of g.fx) {
@@ -752,7 +796,7 @@ export class Renderer {
     for (const st of g.world.sites) {
       if (!altarUp(g, st)) continue;
       const s = cam.toScreen(st.altarX, st.altarY, 10);
-      const pulse = 0.5 + 0.5 * Math.sin(time * 1.7 + st.id);
+      const pulse = breath(time, seedAt(st.altarX, st.altarY)); // 地面の光（flicker.ts の waver）と同じ鼓動
       blob(s.x * sc, s.y * sc, cam.zoom * sc * (9 + pulse * 3), '150,190,90', (0.4 + 0.45 * pulse) * Math.max(0.5, dk));
     }
     e.globalCompositeOperation = 'source-over';
@@ -1173,6 +1217,7 @@ export class Renderer {
       ctx.ellipse(s.x, s.y, 9 * cam.zoom, 9 * cam.zoom * SQ, 0, 0, Math.PI * 2);
       ctx.stroke();
     }
+    if (g.heroPerch && g.heroPerch.draw > 0 && g.heroPerch.tx != null) this.drawLanding(g);
     if (ex.placing) {
       const s = cam.toScreen(ex.placing.x, ex.placing.y);
       ctx.strokeStyle = 'rgba(200,170,90,0.9)';
@@ -1194,6 +1239,73 @@ export class Renderer {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+  }
+
+  /**
+   * 主人公が上から射る矢・石の落ち先（§36）：地面に伏せた、ドットの四つの山形。引くほど締まり、引き切ると明るくなる。
+   * 狙う敵がいればその足元に寄る。人物より下に描くので、敵の足が印に重なる。
+   */
+  private drawLanding(g: Game): void {
+    const e = g.heroPerch!, ctx = this.ctx;
+    const wind = e.ammo === 'stone' ? Motion.DROP_WIND : Motion.BOW_DRAW; // 引き始めた時の矢・石で
+    const ready = e.draw >= wind;
+    const k = clamp(e.draw / wind, 0, 1);
+    const r = lerp(15, 6, k * k), q = Math.max(1, Math.round(this.cam.zoom * 0.8));
+    const c = this.cam.toScreen(e.tx!, e.ty!, 0);
+    const rx = Math.round(r * this.cam.zoom), ry = Math.round(r * this.cam.zoom * SQ);
+    const cx = Math.round(c.x), cy = Math.round(c.y);
+    // 四つの角の山形（内向き）。横は 2:1 の傾きで、地面の向きに合わせる。
+    const marks: [number, number, readonly (readonly [number, number])[]][] = [
+      [cx - rx, cy, CHEV_R], [cx + rx, cy, CHEV_L], [cx, cy - ry, CHEV_D], [cx, cy + ry, CHEV_U],
+    ];
+    ctx.save();
+    ctx.globalAlpha = ready ? 0.95 : 0.8;
+    ctx.fillStyle = '#09080a';
+    for (const [x, y, px] of marks) for (const [i, j] of px) ctx.fillRect(x + (i - 1) * q, y + (j - 1) * q, q * 3, q * 3);
+    ctx.fillStyle = ready ? '#e0c070' : '#b89c62';
+    for (const [x, y, px] of marks) for (const [i, j] of px) ctx.fillRect(x + i * q, y + j * q, q, q);
+    ctx.restore();
+  }
+
+  /**
+   * 射た矢（§36）：放物線を描いて飛ぶ。当たった矢は着いて少しで消え、外れた矢は地面に刺さって立ったまま残り、終わりに薄れる。
+   * ドットで描く（地面の絵と同じ画素の粗さ）：暗い木の矢柄、鉄の矢尻、淡い矢羽。光らせず、足元に影を落とす。
+   */
+  private drawArrow(f: Fx): void {
+    const ctx = this.ctx, cam = this.cam, z = cam.zoom;
+    const fly = f.fly ?? f.life * 0.8;
+    const fl = fly < 0.001 ? 1 : Math.min(1, f.t / fly); // 着いた所に刺さった矢として置いた物は、初めから着いている
+    const stuck = f.life - fly > 1;
+    const fade = stuck ? Math.min(1, (f.life - f.t) / 1.5) : f.t < fly ? 1 : Math.max(0, (f.life - f.t) / Math.max(0.01, f.life - fly));
+    if (fade <= 0) return;
+    const px = Math.max(1, Math.round(z * 0.8));
+    // 進む向き（世界）。
+    const wl = Math.hypot(f.tx! - f.x, f.ty! - f.y) || 1, ux = (f.tx! - f.x) / wl, uy = (f.ty! - f.y) / wl;
+    ctx.save();
+    ctx.globalAlpha = fade;
+    if (stuck && fl >= 1) {
+      // 刺さった矢：矢尻を地面に埋め、飛んできた方へ斜めに立つ。
+      const tip = cam.toScreen(f.tx!, f.ty!, 0), tail = cam.toScreen(f.tx! - ux * 3.5, f.ty! - uy * 3.5, 6);
+      const sh = cam.toScreen(f.tx! + 4, f.ty! - 2, 0);
+      pixelLine(ctx, tip.x, tip.y, sh.x, sh.y, px, 'rgba(10,8,8,0.35)');
+      pixelLine(ctx, tip.x, tip.y, tail.x, tail.y, px, '#76593c');
+      ctx.fillStyle = '#cfc6ae';
+      ctx.fillRect(Math.round(tail.x / px) * px, Math.round(tail.y / px) * px - px, px, px * 2);
+    } else {
+      const at = (q: number) => ({ x: lerp(f.x, f.tx!, q), y: lerp(f.y, f.ty!, q), h: lerp(f.z, f.tz!, q) + Math.sin(q * Math.PI) * 10 });
+      const a = at(fl), b = at(Math.max(0, fl - 0.02));
+      // 矢の長さは世界でいつも同じ（傾きは飛ぶ弧の向き）。
+      const dx = a.x - b.x, dy = a.y - b.y, dh = a.h - b.h, l = Math.hypot(dx, dy, dh) || 1, L = 7;
+      const tip = cam.toScreen(a.x, a.y, a.h), tail = cam.toScreen(a.x - dx / l * L, a.y - dy / l * L, a.h - dh / l * L);
+      const g0 = cam.toScreen(a.x, a.y, 0), g1 = cam.toScreen(a.x - ux * L * 0.8, a.y - uy * L * 0.8, 0);
+      pixelLine(ctx, g0.x, g0.y, g1.x, g1.y, px, 'rgba(10,8,8,0.28)');
+      pixelLine(ctx, tip.x, tip.y, tail.x, tail.y, px, '#76593c');
+      ctx.fillStyle = '#a8a69a';
+      ctx.fillRect(Math.round(tip.x / px) * px, Math.round(tip.y / px) * px, px, px);
+      ctx.fillStyle = '#cfc6ae';
+      ctx.fillRect(Math.round(tail.x / px) * px, Math.round(tail.y / px) * px, px, px);
+    }
+    ctx.restore();
   }
 
   /** 太陽の向き・強さ（昼の光。設計書 §10）。太陽は世界に決まった向きにあり、カメラを回すと照らされる面と影の向きも回る。 */
@@ -1267,14 +1379,14 @@ export class Renderer {
     const ctx = this.ctx;
     // 夜、近くの火から離れる向きに、ゆらぐ影を伸ばす。
     if (this.usingPost && this.frameDk > 0.2) {
-      const t = this.lastTime;
       for (let i = 0; i < this.frameLights.length; i++) {
         const l = this.frameLights[i];
         if (!l.fire) continue;
         const dx = x - l.x, dy = y - l.y, d = Math.hypot(dx, dy);
         if (d < 4 || d > l.r * 0.8) continue;
         const k = (1 - d / (l.r * 0.8)) * this.frameDk;
-        const len = r * (1.6 + 1.2 * (d / l.r)) * (1 + Math.sin(t * 11 + i * 2.1) * 0.08 * l.flicker);
+        // 影の長さは火の揺れ（flicker.ts）に合わせる（火が伏せると影が伸びる）。
+        const len = r * (1.6 + 1.2 * (d / l.r)) * (1 - (this.lightWaver[i] - 1) * 0.9);
         const ux = dx / d, uy = dy / d;
         const ex = this.cam.toScreen(x + ux * len * 0.55, y + uy * len * 0.55);
         const ang = Math.atan2(ex.y - s.y, ex.x - s.x);
@@ -1305,7 +1417,9 @@ export class Renderer {
     const kScr = cam.toScreen(kn.x, kn.y), kKey = kScr.y;
     // 人物の体の真ん中を中心に、人物と周りの敵が見える大きさの穴。
     // 景色だけの時（これまでの早送り）は主人公を描かないので、穴も開けない。
-    this.hole = kn.inside != null || this.scenery ? null : { x: kScr.x, y: kScr.y - 9 * cam.zoom, r: 26 * cam.zoom };
+    // 見張り台・石壁の上（登り降りの途中も）では、描いている所（高い所）に開ける。
+    const kp = heroPose(g), hs = kp ? cam.toScreen(kp.x, kp.y, kp.z) : kScr;
+    this.hole = kn.inside != null || this.scenery ? null : { x: hs.x, y: hs.y - 9 * cam.zoom, r: 26 * cam.zoom };
     // 物（木・岩・墓石・廃墟）。
     const season = seasonOf(g.cal, g.clock.day);
     const props = g.world.props;
@@ -1335,7 +1449,13 @@ export class Renderer {
       const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump';
       const see = occ && key > kKey;
       const casts = p.kind !== 'herb' && p.kind !== 'camp';
-      list.push({ key, draw: () => { this.occluding = occ; this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc, see); this.occluding = false; }, shadow: casts ? () => this.castShadow(name, variant, p.x, p.y, angle, 0, 1, sc) : undefined });
+      // 木は風に揺れる（設計書 §10「木の揺れ」）。若木はよくしなり、枯れ木は硬い。切り株は揺れない。
+      const flex = p.kind === 'tree' && name !== 'stump' ? (variant === 7 ? 0.45 : young ? 1.5 : 1) : 0;
+      list.push({ key, draw: () => {
+        this.occluding = occ;
+        this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc, see, false, flex && !this.wind.still ? this.wind.lean(p.x, p.y, flex) : 0);
+        this.occluding = false;
+      }, shadow: casts ? () => this.castShadow(name, variant, p.x, p.y, angle, 0, 1, sc) : undefined });
     }
 
     // 地面に散らした飾り（草むら・石・骨）と、調べられる壺・木箱（設計書 §10）。
@@ -1505,6 +1625,11 @@ export class Renderer {
       const fa = u.kind === 'tree' ? (u.shown ?? 0) : 1;
       list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = u.deadT > 0 || u.lurk || fa <= 0 ? null : XRAY_FOE; this.figAlpha = fa; this.drawUndead(u, ex.time); this.figTint = null; this.figAlpha = 1; } });
     }
+    // 地面に刺さって残る矢（§36）：刺さった所の奥行きで、建物や人に隠れる。
+    if (!this.scenery) for (const f of g.fx) {
+      if (f.kind !== 'arrow' || !arrowStuck(f) || !inView(f.tx!, f.ty!)) continue;
+      list.push({ key: keyOf(f.tx!, f.ty!), draw: () => this.drawArrow(f) });
+    }
     // 穢れの樹の根：狙われた者の足元から突き出るので、その者より手前に描く（設計書 §28）。
     for (const u of g.undead) {
       if (lapsing || u.kind !== 'tree' || u.deadT > 0 || u.rootX == null || !inView(u.rootX, u.rootY!)) continue;
@@ -1535,7 +1660,17 @@ export class Renderer {
     // 主人公の体。
     const k = g.body;
     if (!lapsing && inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
-      list.push({ key: keyOf(k.x, k.y), draw: () => { this.figTint = XRAY_HERO; this.figHero = true; this.drawBody(g, ex.time); this.figTint = null; this.figHero = false; } });
+      // 見張り台・石壁の上（登り降りの途中も）の主人公は、住民と同じく上っている建物より後に描く（§36）。
+      const hp = heroPose(g), he = hp ? g.heroPerch : null;
+      const hon = he && he.h >= 0.85 ? g.building(he.perch.bid) : undefined;
+      const key = hp ? Math.max(keyOf(hp.x, hp.y), hon ? keyOf(hon.x, hon.y) + 1 : -Infinity) : keyOf(k.x, k.y);
+      list.push({ key, draw: () => { this.figTint = XRAY_HERO; this.figHero = true; this.drawBody(g, ex.time); this.figTint = null; this.figHero = false; } });
+      // 作業の間に地面に立てた松明は、主人公とは別の物として、その場所の奥行きで描く（主人公の透けた輪郭を付けない）。
+      const pt = !lapsing ? plantedTorch(k) : null;
+      if (pt) list.push({ key: keyOf(pt.x, pt.y), draw: () => {
+        this.shadow(pt.x, pt.y, 1.5, 0.3);
+        this.drawSprite(plantedTorchFigure(viewStep(worldStep(k.facing), cam.angle), Math.floor(ex.time * 8)), pt.x, pt.y, 0);
+      } });
     }
   }
 
@@ -1876,7 +2011,8 @@ export class Renderer {
 
   /** see が真なら、主人公にかかる所を丸く抜いて描く（人物の手前にあって人物を隠す物）。 */
   /** flat：面の向きの絵を描かない（地面に散らした小さな飾り。下の地面と同じ上向きで照らす。描く回数を半分にする）。 */
-  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false): void {
+  /** lean は風の傾き：根元（地面の点）を軸に、上へ 1 画素ごとに横へずらす画素（wind.ts）。 */
+  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
     if (this.prefetchNow) {
       // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。
@@ -1890,8 +2026,25 @@ export class Renderer {
     const ctx = this.ctx;
     const dx = Math.round(s.x - b.ax * k), dy = Math.round(s.y - b.ay * k), dw = b.sw * k, dh = b.sh * k;
     ctx.imageSmoothingEnabled = false;
-    if (this.occluding && ctx === this.sctx) this.xrayOcclude(b, dx, dy, dw, dh);
-    const h = this.hole;
+    if (this.occluding && ctx === this.sctx) this.xrayOcclude(b, dx, dy, dw, dh, lean, s.y);
+    if (lean !== 0) {
+      // 根元の高さ（s.y）はそのままに、上ほど横へずらす（場面と面の向きの絵の両方を同じだけ）。
+      ctx.save();
+      ctx.transform(1, 0, -lean, 1, lean * s.y, 0);
+      const nOn = this.normalsOn && ctx === this.sctx;
+      if (nOn) { this.nctx.save(); this.nctx.transform(1, 0, -lean, 1, lean * s.y, 0); }
+      // 主人公のまわりの穴は、傾けた後に主人公の所へ来るよう、傾ける前の座標へ戻して渡す。
+      const h = this.hole;
+      this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, h ? { x: h.x - lean * (s.y - h.y), y: h.y, r: h.r } : null);
+      if (nOn) this.nctx.restore();
+      ctx.restore();
+      return;
+    }
+    this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
+  }
+
+  private drawModelAt(b: Baked, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, h = this.hole): void {
+    const ctx = this.ctx;
     if (see && h && h.x + h.r > dx && h.x - h.r < dx + dw && h.y + h.r > dy && h.y - h.r < dy + dh) {
       // 面の向きは、穴の中を書かない（穴から見える主人公の向きを残し、主人公として照らす）。
       if (this.normalsOn && this.ctx === this.sctx) this.drawHoled(b.normal, dx, dy, dw, dh, alpha, h, this.nctx, true, b);
@@ -1979,17 +2132,19 @@ export class Renderer {
     this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, res, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false });
   }
 
-  private xrayOcclude(b: Baked, dx: number, dy: number, dw: number, dh: number): void {
+  private xrayOcclude(b: Baked, dx: number, dy: number, dw: number, dh: number, lean = 0, by = 0): void {
     const f = this.figs;
     let hit = false;
+    // 傾いた物は、上の端のずれの分だけ横に広く見る。
+    const top = lean * (by - dy), lx = dx + Math.min(0, top), rx = dx + dw + Math.max(0, top);
     for (let i = 0; i < f.length; i++) {
       const p = f[i];
-      if (p.x0 >= dx + dw || p.x1 <= dx || p.y0 >= dy + dh || p.y1 <= dy) continue;
+      if (p.x0 >= rx || p.x1 <= lx || p.y0 >= dy + dh || p.y1 <= dy) continue;
       p.hit = true;
       hit = true;
     }
     // この物は、ここまでに描いた人物（figs の前から upto 人）だけを隠す。
-    if (hit) this.occs.push({ b, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: f.length });
+    if (hit) this.occs.push({ b, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: f.length, lean, by });
   }
 
   /** 隠れた所を、文字の層に描く。隠す物のかかった人物だけを一人ずつ：下書きに手前の物の形を描き、その形の所だけ輪郭の絵を残して写す。 */
@@ -2012,8 +2167,15 @@ export class Renderer {
       // 手前の物の形（この人物より後に描いた物）。
       let any = false;
       for (const q of oc) {
-        if (q.upto <= i || q.x0 >= p.x1 || q.x1 <= p.x0 || q.y0 >= p.y1 || q.y1 <= p.y0) continue;
-        x.drawImage(q.b.canvas, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
+        const top = q.lean * (q.by - q.y0);
+        if (q.upto <= i || q.x0 + Math.min(0, top) >= p.x1 || q.x1 + Math.max(0, top) <= p.x0 || q.y0 >= p.y1 || q.y1 <= p.y0) continue;
+        if (q.lean !== 0) {
+          // 場面に描いた時と同じだけ傾ける。
+          x.save();
+          x.transform(1, 0, -q.lean, 1, q.lean * (q.by - oy), 0);
+          x.drawImage(q.b.canvas, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
+          x.restore();
+        } else x.drawImage(q.b.canvas, q.b.sx, q.b.sy, q.b.sw, q.b.sh, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
         any = true;
       }
       if (!any) continue;
@@ -2147,6 +2309,17 @@ export class Renderer {
     ctx.fillRect(s.x - zz, s.y - 3 * size * zz, zz * 2, 3 * size * zz);
   }
 
+  /** 絵の縁取り：絵の形を一画素ずつ四方へずらして、絵の後ろに置く。 */
+  private drawRim(sp: Sprite, x: number, y: number, z: number, scale: number, alpha = 1): void {
+    const s = this.cam.toScreen(x, y, z), k = this.cam.zoom * scale, ctx = this.ctx;
+    const dx = Math.round(s.x - sp.ax * k), dy = Math.round(s.y - sp.ay * k), w = sp.canvas.width * k, h = sp.canvas.height * k;
+    const rim = rimOf(sp.canvas), o = Math.max(1, Math.round(k));
+    ctx.imageSmoothingEnabled = false;
+    ctx.globalAlpha = 0.7 * alpha;
+    for (const [i, j] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.drawImage(rim, dx + i * o, dy + j * o, w, h);
+    ctx.globalAlpha = 1;
+  }
+
   /** flash：打たれた光。true は明るく重ねるだけ。0〜1 の数は打たれてからの残り（1 が打たれた瞬間）で、始めの一瞬は白く塗りつぶす（§38）。 */
   private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash: boolean | number = false, scale = 1): void {
     const s = this.cam.toScreen(x, y, z);
@@ -2199,10 +2372,7 @@ export class Renderer {
     this.shadow(r.x, r.y, r.age < 15 ? 3.5 : 5);
     // 夜明けに人へ戻った人狼は、その場に倒れて眠っている（設計書 §28）。
     // 攻撃：溜め → 打つ → 振り抜く → 戻る。働く：振り上げる途中 → 振り上げ切る → 打つ → 跳ね返り（打つ瞬間に音と木屑。motion.ts）。
-    const hold = r.slumberT != null ? undefined : Motion.holdOf(g, r);
-    const af = r.slumberT == null && r.state === 'fight' ? Motion.attackFrame(r) : -1;
-    const pose = r.slumberT != null ? 'down' : af >= 0 ? 'attack' : r.state === 'work' ? 'work' : r.moving ? 'walk' : 'idle';
-    const frame = pose === 'attack' ? af : pose === 'work' ? Motion.workFrameOf(r, hold) : Math.floor(r.anim);
+    const { pose, frame, hold } = Motion.groundPose(g, r);
     const st = this.facing.step(r, worldStep(r.heading), pose === 'walk', frame, ex.time);
     // 見張りの槍は、狙う相手の高さで突く向きを変える（低い敵へ斜め下・宙の鴉へ斜め上。§38）。
     const aim = pose === 'attack' && r.job === 'watchman' && !hold ? Motion.aimAt(g, r.x, r.y, r.heading, 40) : undefined;
@@ -2294,8 +2464,8 @@ export class Renderer {
       else if (u.targetKind === 'building') { pose = 'attack'; frame = Math.floor(time * 8 + u.id); }
       else { pose = 'walk'; frame = 0; }
     }
-    // 穢れの樹：ふだんは枝先がゆっくり揺れ、根を突き出す予兆の間は幹が震える（設計書 §28）。
-    if (!dead && u.kind === 'tree') { if (u.rootWarn != null) { pose = 'attack'; frame = Math.floor(time * 20); } else { pose = 'walk'; frame = Math.floor(time * 1.2 + u.id); } }
+    // 穢れの樹：待つ間は風にも揺れず止まっていて、根を突き出す予兆の間だけ幹が震える（設計書 §10「木の揺れ」・§28）。
+    if (!dead && u.kind === 'tree') { if (u.rootWarn != null) { pose = 'attack'; frame = Math.floor(time * 20); } else { pose = 'walk'; frame = 0; } }
     // 弔い鐘：ふだんは静かに吊られ、鳴る前の 2 秒は大きく揺れる（設計書 §28）。
     if (!dead && u.kind === 'bell') { if (bellSwinging(u)) { pose = 'attack'; frame = Math.floor(time * 3); } else { pose = 'guard'; frame = 0; } }
     // 屍喰い鴉：飛ぶ時は羽ばたき、急降下の前は翼を高く上げ、地に降りるとついばむ（設計書 §28）
@@ -2331,6 +2501,9 @@ export class Renderer {
     if (boss) sp = tintSprite(sp, u.boss!, boss.tint, boss.glow);
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
+    // 主人公が上から狙っている敵は、縁が淡く光る（§36）。
+    const hp = this.game?.heroPerch;
+    if (!dead && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, z, boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
     this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1); // 倒れた者は白で覆わない
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
     const top = z + spriteTop(sp) * (boss?.scale ?? 1) + 3;
@@ -2356,6 +2529,7 @@ export class Renderer {
 
   private drawBody(g: Game, time: number): void {
     const k = g.body;
+    if (!k.dead && heroPose(g)) { this.drawBodyAloft(g, time); return; }
     this.shadow(k.x, k.y, 6, 0.35);
     let pose: 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down' = 'idle';
     let frame = Math.floor(k.anim);
@@ -2372,22 +2546,29 @@ export class Renderer {
     else if (k.moving) pose = 'walk';
     // 松明の炎は、体のコマ（回避・攻撃・手作業）と別に時でゆらぐ。歩く時は歩きのコマでゆらぐ（前のまま）。
     const torchFlick = pose === 'walk' ? undefined : Math.floor(time * 8);
-    if (k.channel && !k.dead) { pose = 'block'; frame = 0; }
     // 騎士でない主人公は、その人の姿のまま（§26）。騎士は聖堂の剣と鎧の姿。
     const hr = g.resident(k.rid ?? null);
+    // 手作業の間は、住民と同じ物を持ち、同じ拍子で動く（motion.ts の heroWork）。祭壇は手の武器で打ち続ける（攻撃の姿）。
+    const hw = k.dead ? null : Motion.heroWork(k.channel, hr?.job);
+    if (hw?.attack) { pose = 'attack'; frame = hw.frame; }
     const wk = hr && hr.job !== 'knight' ? Hero.weaponOf(g).kind : 'sword';
     const aim = pose === 'attack' && wk === 'spear' ? Motion.aimAt(g, k.x, k.y, k.facing, BODY.spearRange + 4) : undefined;
     // 騎士でない主人公は、攻撃の終わりに引き戻すコマ（3）がある（槍は突き切った姿から立ち姿へつなぐ。§38）。
-    if (pose === 'attack' && frame === 2 && hr && hr.job !== 'knight' && k.actionT > BODY.attackEnd - 0.14) frame = 3;
+    if (pose === 'attack' && frame === 2 && hr && hr.job !== 'knight' && !hw && k.actionT > BODY.attackEnd - 0.14) frame = 3;
     // 深手（4 割未満）は前かがみ、手当てを受けた日は包帯（§40）。
     const deep = !k.dead && k.hp < k.maxHp * 0.4;
-    // 木を伐る間は、住民と同じ 4 コマで斧を振る（騎士は構えの姿のまま）。拍子は作業の秒数から（住民の r.anim と同じ速さ）。
-    const chop = !k.dead && k.channel?.kind === 'chop' && hr && hr.job !== 'knight' && hr.age >= 15;
-    const sp = chop
-      ? heroWorkFigure(hr.look, 'axe', viewStep(worldStep(k.facing), this.cam.angle), Motion.workFrame(k.channel!.t * Motion.WORK_RATE), k.gear.armor, hr.infectedDay != null, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day })
+    // ほかの手作業（伐る・割る・掘る・建てる・鍛える・耕す・刈る・摘む・捌く・手当て・弔う・清める・見守る・鐘・誓い）は、
+    // 住民の働く姿の 4 コマ（騎士も、騎士の体に写した同じ姿）。道具を握るので盾・松明は持たず、松明は足元の脇の地面に立てる
+    // （game/body.ts の plantedTorch。描くのは drawFigures の主人公の次）。
+    const work = hw && !hw.attack ? hw : null;
+    const step = viewStep(worldStep(k.facing), this.cam.angle);
+    const sp = work && hr && hr.job !== 'knight'
+      ? heroWorkFigure(hr.look, work.hold, step, work.frame, k.gear.armor, hr.infectedDay != null, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day })
+      : work
+      ? knightWorkFigure((work.hold ?? 'pray') as KnWork, step, work.frame, k.gear)
       : hr && hr.job !== 'knight'
-      ? heroFigure(hr.look, k.offhand, wk, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, torchFlick)
-      : knightFigure(k.offhand, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear, deep, torchFlick);
+      ? heroFigure(hr.look, k.offhand, wk, step, pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, torchFlick)
+      : knightFigure(k.offhand, step, pose, frame, k.gear, deep, torchFlick);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
     this.drawHeroWound(g);
@@ -2412,6 +2593,43 @@ export class Renderer {
     }
   }
 
+
+  /**
+   * 見張り台・石壁の上（登り降りの途中も）の主人公（§36）。梯子では台の方を向いて登り、上では弓（矢が尽きたら石）を持つ。
+   * 騎士は騎士の姿のまま、騎士でない主人公は住民の弓・石・梯子の姿（鍛冶場の鎧はそのまま）。引いている間の印は、落ち先（drawGroundMarks）と狙う敵の縁（drawUndead）。
+   */
+  private drawBodyAloft(g: Game, time: number): void {
+    const k = g.body, e = g.heroPerch!, pr = heroPose(g)!, cl = heroLook(g);
+    const ladder = cl?.ladder ?? null, climbing = !!cl;
+    const stone = e.draw > 0 && e.ammo ? e.ammo === 'stone' : !!e.stone; // 引いている間は引き始めた時の矢・石で
+    // 弓：つがえる（0）→ 引き絞る（1）→ 放つ（2）→ 下ろす（3）。石：持ち上げる（0）→ 投げ下ろす（1）→ 振り下ろし切る（2）→ 戻る（3）。
+    let af = -1;
+    if (!climbing) {
+      if (e.draw > 0) af = stone ? 0 : e.draw < Motion.BOW_DRAW * 0.3 ? 0 : 1;
+      else if (e.loose > 0) af = stone ? (e.loose < 0.18 ? 1 : e.loose < 0.38 ? 2 : 3) : e.loose < 0.22 ? 2 : 3;
+    }
+    const frame = af >= 0 ? af : ladder != null ? Math.floor(ladder * 12) : climbing ? Math.floor(time * 6) : 0;
+    const st = this.facing.step(k, worldStep(cl ? cl.face : k.facing), climbing && ladder == null, frame, time);
+    const step = viewStep(st, this.cam.angle);
+    const hr = g.resident(k.rid ?? null);
+    const deep = k.hp < k.maxHp * 0.4;
+    let sp: Sprite;
+    if (hr && hr.job !== 'knight') {
+      const pose = ladder != null ? 'climb' : climbing ? 'walk' : af >= 0 ? 'attack' : 'idle';
+      sp = residentFigure(hr.look, step, pose, frame, hr.infectedDay != null, climbing ? undefined : stone ? 'stone' : 'bow', undefined, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, k.gear.armor);
+    } else {
+      const pose = ladder != null ? 'climb' : climbing ? 'walk' : af >= 0 ? (stone ? 'heave' : 'aim') : stone ? 'stoneIdle' : 'bowIdle';
+      sp = knightFigure(k.offhand, step, pose, frame, k.gear, deep && climbing && ladder == null);
+    }
+    if (e.h >= 0.85) {
+      // 台・壁の上では、胸壁より下の体を描かない（住民と同じ）。
+      const cut = this.cam.toScreen(pr.x, pr.y, pr.z + e.perch.cover).y;
+      const cs = this.normalsOn ? [this.ctx, this.nctx] : [this.ctx];
+      for (const c of cs) { c.save(); c.beginPath(); c.rect(-1e5, -1e5, 2e5, cut + 1e5); c.clip(); }
+      this.drawSprite(sp, pr.x, pr.y, pr.z, 1, k.action === 'hurt');
+      for (const c of cs) c.restore();
+    } else this.drawSprite(sp, pr.x, pr.y, pr.z, 1, k.action === 'hurt');
+  }
   private drawNpc(g: Game, n: NpcKnight, time: number): void {
     this.shadow(n.x, n.y, 6, 0.35);
     let pose: 'idle' | 'walk' | 'attack' | 'hurt' | 'down' = 'idle';
@@ -2463,6 +2681,130 @@ export class Renderer {
     const p0 = this.cam.toScreen(x, y, z), p1 = this.cam.toScreen(x + Math.cos(a) * 10, y + Math.sin(a) * 10, z);
     const dx = p1.x - p0.x, dy = p1.y - p0.y, l = Math.hypot(dx, dy) || 1;
     return [dx / l, dy / l];
+  }
+
+  /**
+   * 灯りに寄る蛾（moths.ts）。灯りごとの群れを、灯りの位置の奥行きで物の列に入れる（手前の建物に隠れ、向こうを向いた家の戸口の群れは家の裏に隠れる）。
+   * 場面の絵に描くので、火に照らされた所だけ浮かぶ。羽を開いた時に光を返す所は、あとで光る物の絵に描く（emitMoths）。
+   */
+  private collectMoths(g: Game, list: Drawable[], time: number): void {
+    this.mothTime = time;
+    const pts = this.mothPts;
+    pts.length = 0;
+    const season = seasonOf(g.cal, g.clock.day), weather = g.weather, dk = this.frameDk;
+    if (mothSky({ season, weather, dk, threat: 0 }) <= 0) return;
+    const cam = this.cam, W = this.canvas.width, H = this.canvas.height;
+    for (const l of this.frameLights) {
+      if (!mothLight(l)) continue;
+      const c = cam.toScreen(l.x, l.y, l.z);
+      if (c.x < -40 || c.y < -40 || c.x > W + 40 || c.y > H + 40) continue;
+      // 土地：沼と森は虫が多く、灰の荒野には生き物がいない。灯りのそばに亡者が来ると消える。
+      const b = g.world.biomeAt(l.x, l.y);
+      const sky = mothSky({ season, weather, dk, threat: threatNear(g, l.x, l.y) });
+      const n = mothCount(l, sky, b === B_SWAMP ? 1.6 : b === B_FOREST ? 1.3 : b === B_ASH ? 0 : b === B_HIGH ? 0.6 : b === B_BATTLE ? 0.8 : 1);
+      if (n <= 0) continue;
+      // 光る物の絵は前後を知らないので、手前の建物に隠れた群れは光を返さない。
+      const glint = !this.paneHidden(g, { x: l.x, y: l.y, z: l.z, nx: 0, ny: 0 }, true);
+      list.push({ key: cam.toScreen(l.x, l.y).y + 0.5, draw: () => this.drawMoths(l, n, glint) });
+    }
+  }
+
+  private drawMoths(l: LightSource, n: number, glint: boolean): void {
+    const ctx = this.ctx, cam = this.cam, time = this.mothTime, pts = this.mothPts;
+    const px = Math.max(1, Math.round(cam.zoom * 0.8));
+    // 羽は淡い灰茶（火の粉の橙と見分けられるよう、色を抜いた色）。
+    ctx.fillStyle = 'rgb(176,168,150)';
+    for (let i = 0; i < n; i++) {
+      const m = mothAt(l, i, time);
+      const s = cam.toScreen(m.x, m.y, m.z);
+      const x = Math.round(s.x), y = Math.round(s.y);
+      // 羽を開くと横に二粒、閉じると一粒。
+      if (m.wing) { ctx.fillRect(x - px, y, px, px); ctx.fillRect(x + px, y, px, px); }
+      ctx.fillRect(x, y, px, px);
+      if (m.wing && glint) pts.push(x, y, px);
+    }
+  }
+  /**
+   * 地面の小鳥（birds.ts）。画面のそばの升目の群れを、近づく者（主人公・住民・騎士・獣・亡者）と照らして進め、群れごとに奥行きの列に入れる。
+   * 待ち伏せている亡者（潜む枝絡み・吊られて待つ吊られ屍）からは逃げない（鳥で待ち伏せを明かさない）。
+   */
+  private collectBirds(g: Game, view: { x0: number; y0: number; x1: number; y1: number }, list: Drawable[]): void {
+    const birds = this.birds, land = this.birdLand;
+    if (!land) return;
+    const season = seasonOf(g.cal, g.clock.day);
+    const sky = birdSky({ season, weather: g.weather, dk: this.frameDk });
+    const shy = this.birdShy;
+    shy.length = 0;
+    const m = SHY_UNDEAD + BIRD_CELL;
+    const add = (x: number, y: number, r: number) => { if (x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m) shy.push([x, y, r * r]); };
+    if (g.body.inside == null) add(g.body.x, g.body.y, SHY);
+    // 住民は描く者だけ（主人公自身と騎士の住民は、主人公と騎士として数える）。
+    for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight') add(r.x, r.y, SHY);
+    for (const n of g.npcs) if (!n.dead) add(n.x, n.y, SHY);
+    for (const a of g.animals) if (a.state !== 'down') add(a.x, a.y, SHY);
+    for (const u of g.undead) if (u.deadT <= 0 && !u.lurk && !u.hang) add(u.x, u.y, SHY_UNDEAD);
+    const cam = this.cam;
+    const ix0 = Math.floor(view.x0 / BIRD_CELL), ix1 = Math.floor(view.x1 / BIRD_CELL), iy0 = Math.floor(view.y0 / BIRD_CELL), iy1 = Math.floor(view.y1 / BIRD_CELL);
+    for (let iy = iy0; iy <= iy1; iy++) for (let ix = ix0; ix <= ix1; ix++) {
+      const s = birds.visit(iy * 4096 + ix, flockAt(land, ix, iy, season, sky), shy);
+      if (!s || !s.flock) continue;
+      const f = s.flock;
+      list.push({ key: cam.toScreen(f.x, f.y).y, draw: () => this.drawFlock(f, s) });
+    }
+    birds.sweep();
+  }
+
+  private drawFlock(f: Flock, s: FlockState): void {
+    const ctx = this.ctx, cam = this.cam, time = this.birds.time;
+    const px = Math.max(1, Math.round(cam.zoom * 0.75));
+    const pal = BIRD_PAL[f.kind];
+    // 画面の向き（右向きなら 1）。世界の向きの x の差を画面へ写す。
+    const face = (x: number, y: number, dx: number) => (cam.toScreen(x + dx, y, 0).x >= cam.toScreen(x, y, 0).x ? 1 : -1);
+    for (let i = 0; i < f.n; i++) {
+      if (s.st === 'ground') {
+        const b = birdOnGround(f, i, time);
+        const gp = cam.toScreen(b.x, b.y, 0), sp = cam.toScreen(b.x, b.y, b.z);
+        const x = Math.round(sp.x), y = Math.round(sp.y), fc = face(b.x, b.y, b.dx || 1);
+        // 一粒を、右向きの絵の升目 (cx, cy) に置く（左向きは裏返す）。
+        const dot = (cx: number, cy: number, col: string) => { ctx.fillStyle = col; ctx.fillRect(x + (fc > 0 ? cx : -cx - 1) * px, y + cy * px, px, px); };
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.fillRect(Math.round(gp.x) - 2 * px, Math.round(gp.y), 3 * px, px);
+        // 横から見た姿：上がった尾・背・胸と、前の頭（ついばむ時は頭を下げる）。
+        dot(-2, -2, pal.back); dot(-1, -2, pal.back); dot(0, -2, pal.body); dot(-1, -1, pal.body); dot(0, -1, pal.breast);
+        if (b.peck) { dot(1, -2, pal.head); dot(1, -1, pal.head); } else { dot(1, -3, pal.head); dot(1, -2, pal.head); }
+      } else {
+        const b = birdInFlight(f, i, s, time);
+        if (b.alpha <= 0) continue;
+        const gp = cam.toScreen(b.x, b.y, 0), sp = cam.toScreen(b.x, b.y, b.z);
+        const x = Math.round(sp.x), y = Math.round(sp.y), fc = face(b.x, b.y, b.dx);
+        const dot = (cx: number, cy: number, col: string) => { ctx.fillStyle = col; ctx.fillRect(x + (fc > 0 ? cx : -cx - 1) * px, y + cy * px, px, px); };
+        // 高く上がるほど、地面の影は薄く。
+        ctx.globalAlpha = b.alpha * Math.max(0, 0.22 - b.z * 0.003);
+        ctx.fillStyle = '#000';
+        ctx.fillRect(Math.round(gp.x) - px, Math.round(gp.y), 2 * px, px);
+        ctx.globalAlpha = b.alpha;
+        dot(-1, 0, pal.back); dot(0, 0, pal.breast); dot(1, 0, pal.head);
+        if (b.wing) { dot(-1, -1, pal.body); dot(0, -2, pal.body); } else dot(0, 1, pal.body);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  /** 蛾を舞わせる時刻（このコマの ex.time）。 */
+  private mothTime = 0;
+  /** このコマの、羽を開いた蛾（画面の x・y・粒の大きさ）。 */
+  private mothPts: number[] = [];
+
+  /** 羽を開いた蛾は、火の光を白く返して瞬く（火の粉の橙と見分けがつく）。 */
+  private emitMoths(): void {
+    const pts = this.mothPts;
+    if (!pts.length) return;
+    const e = this.ectx, esc = this.emisCv.width / this.canvas.width;
+    e.fillStyle = 'rgba(235,228,210,0.32)';
+    for (let i = 0; i < pts.length; i += 3) {
+      const x = pts[i], y = pts[i + 1], px = pts[i + 2];
+      e.fillRect((x - px) * esc, y * esc, Math.max(1, px * 3 * esc), Math.max(1, px * esc));
+    }
   }
 
   private drawFx(g: Game, time: number): void {
@@ -2608,20 +2950,8 @@ export class Renderer {
           }
           break;
         case 'arrow': {
-          // 高い所から射た矢（§36）：放物線を描いて飛び、行き先に着いたら少し刺さったまま残る。
-          const fl = Math.min(1, p / 0.8);
-          const at = (q: number) => {
-            const x = lerp(f.x, f.tx!, q), y = lerp(f.y, f.ty!, q);
-            const h = lerp(f.z, f.tz!, q) + Math.sin(q * Math.PI) * 10;
-            return cam.toScreen(x, y, h);
-          };
-          const a = at(fl), b = at(Math.max(0, fl - 0.08));
-          ctx.strokeStyle = `rgba(214,196,150,${p < 0.8 ? 0.95 : (1 - p) * 5})`;
-          ctx.lineWidth = Math.max(1, 0.9 * z);
-          ctx.beginPath();
-          ctx.moveTo(b.x, b.y);
-          ctx.lineTo(a.x, a.y);
-          ctx.stroke();
+          // 刺さって残る矢は、建物や人に隠れるよう奥行きの順に描く（collect）。ここでは飛んでいる間だけ。
+          if (!arrowStuck(f)) this.drawArrow(f);
           break;
         }
         case 'chips': {
@@ -3017,7 +3347,7 @@ export class Renderer {
     }
   }
 
-  private drawDarkness(g: Game, time: number): void {
+  private drawDarkness(g: Game): void {
     let dk = darkness(g.cal, g.clock);
     if (g.weather === 'storm') dk = Math.min(1, dk + 0.08);
     // 大群の日の夕暮れは、空が沈む（§33 の 29）。
@@ -3031,10 +3361,11 @@ export class Renderer {
     dc.fillStyle = `rgba(4,8,26,${dk * 0.8})`;
     dc.fillRect(0, 0, W, H);
     dc.globalCompositeOperation = 'destination-out';
-    const lights = this.lightsOf(g);
+    // このコマの灯りと、その揺れ（flicker.ts）。画面の効果が入の時と同じ揺れ方にする。
+    const lights = this.frameLights, wvs = this.lightWaver;
     lights.forEach((l, i) => {
       const s = cam.toScreen(l.x, l.y, 0);
-      const fl = 1 + Math.sin(time * 11 + i * 2.1) * 0.04 * l.flicker + Math.sin(time * 23 + i) * 0.02 * l.flicker;
+      const fl = 1 + (wvs[i] - 1) * 0.5;
       const r = l.r * cam.zoom * fl * sc;
       dc.save();
       dc.translate(s.x * sc, s.y * sc - l.z * cam.zoom * sc * 0.3);
@@ -3057,7 +3388,7 @@ export class Renderer {
     lights.forEach((l, i) => {
       if (l.warm < 0.5) return;
       const s = cam.toScreen(l.x, l.y, 0);
-      const fl = 1 + Math.sin(time * 9 + i) * 0.06 * l.flicker;
+      const fl = 1 + (wvs[i] - 1) * 0.7;
       const r = l.r * 0.7 * cam.zoom * fl;
       ctx.save();
       ctx.translate(s.x, s.y);
@@ -3175,6 +3506,46 @@ function whiteOf(src: HTMLCanvasElement): HTMLCanvasElement {
   return w;
 }
 
+/** 地面に刺さって残っている矢か（着いた後の、外れた矢）。 */
+function arrowStuck(f: Fx): boolean {
+  const fly = f.fly ?? f.life * 0.8;
+  return f.life - fly > 1 && (f.t >= fly || fly < 0.001);
+}
+
+/** 画素の升目（大きさ px）に揃えた線（滑らかにしない。矢など、ドットの細い物）。 */
+function pixelLine(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, px: number, col: string): void {
+  const ax = Math.round(x0 / px), ay = Math.round(y0 / px), bx = Math.round(x1 / px), by = Math.round(y1 / px);
+  const n = Math.max(Math.abs(bx - ax), Math.abs(by - ay));
+  ctx.fillStyle = col;
+  for (let i = 0; i <= n; i++) {
+    const t = n ? i / n : 0;
+    ctx.fillRect(Math.round(ax + (bx - ax) * t) * px, Math.round(ay + (by - ay) * t) * px, px, px);
+  }
+}
+
+const rimCache = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+
+/** 縁取りの色の形（狙う敵の縁。落ち先の印と同じ金）。 */
+function rimOf(src: HTMLCanvasElement): HTMLCanvasElement {
+  let w = rimCache.get(src);
+  if (w) return w;
+  w = document.createElement('canvas');
+  w.width = src.width; w.height = src.height;
+  const c = w.getContext('2d')!;
+  c.drawImage(src, 0, 0);
+  c.globalCompositeOperation = 'source-in';
+  c.fillStyle = 'rgb(224,192,112)';
+  c.fillRect(0, 0, w.width, w.height);
+  rimCache.set(src, w);
+  return w;
+}
+
+/** 落ち先の印の山形（画素の並び。右向き・左向き・下向き・上向き）。 */
+const CHEV_R = [[-3, -1], [-2, -1], [-1, 0], [0, 0], [-3, 1], [-2, 1]] as const;
+const CHEV_L = CHEV_R.map(([i, j]) => [-i, j] as const);
+const CHEV_D = [[-3, -1], [-2, -1], [-1, 0], [0, 0], [1, 0], [2, -1], [3, -1]] as const;
+const CHEV_U = CHEV_D.map(([i, j]) => [i, -j] as const);
+
 const tintCache = new WeakMap<Sprite, Map<string, Sprite>>();
 
 /** ドット絵に色を掛ける（祭壇の主ごとの色合い）。光る色は目と刃に足す。 */
@@ -3285,7 +3656,8 @@ export function clampCam(cam: Camera): void {
 /** 輪郭を出す人物の、このコマの姿と画面の四角。hit は背の高い物がかかったか。 */
 type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; res: number; x0: number; y0: number; x1: number; y1: number; hit: boolean };
 /** 人物にかかった背の高い物の絵と画面の四角。upto はこの物より前に描いた人物の数（その人物たちだけを隠す）。 */
-type XrayOcc = { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number };
+/** x0..y1 は傾ける前の絵の四角。lean・by は風の傾き（drawModel）：by の高さを軸に、上へ 1 画素ごとに lean だけ横へずれる。 */
+type XrayOcc = { b: Baked; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number };
 /** 隠れた所を作る下書き。OffscreenCanvas が 2D で使えればそれを（Safari 16.3 までは OffscreenCanvas はあっても 2D を返さない）、なければ普通の canvas。 */
 function xrayCanvas(): { cv: OffscreenCanvas | HTMLCanvasElement; x: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D; off: boolean } {
   if (typeof OffscreenCanvas !== 'undefined') {

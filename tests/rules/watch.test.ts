@@ -9,6 +9,7 @@ import { chapelOf } from '../../src/game/settlement';
 import { damageBuilding } from '../../src/game/village';
 import * as Watch from '../../src/game/watch';
 import * as Residents from '../../src/game/residents';
+import * as Motion from '../../src/game/motion';
 import { dayLen } from '../../src/game/time';
 import { GRID_W } from '../../src/game/constants';
 import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay, toDusk } from '../helpers/game';
@@ -95,6 +96,39 @@ function dummy(g: Game, at: { x: number; y: number }): Game['undead'][number] {
   u.hp = 1e6; u.spd = 0;
   return u;
 }
+
+describe('日暮れの鐘で持ち場へ（§36）', () => {
+  test('夜番・見張りは、持ち場に就いたら昼の仕事（建てる・弔うなど）を置き、その道具を持ったまま持ち場へ行かない。逃げる仕事は残す', () => {
+    const g = newGame();
+    const s = village(g, 6);
+    toDay(g);
+    // 日暮れの鐘の後（夜番が持ち場へ向かい始める）、夜になる前。夜になれば昼の仕事は消える（Residents.onDusk）。
+    g.clock.t = Math.max(g.clock.t, dayLen(g.cal, g.clock.day) - 30);
+    const rs = g.rOf(s).filter((r) => r.alive && r.age >= 15 && r.job !== 'knight' && r.id !== g.heroRid);
+    const duty = rs.filter((r) => r.job !== 'watchman').slice(0, 2);
+    const watchman = rs.find((r) => r.job === 'watchman');
+    setDuty(g, s, duty);
+    const guards = watchman ? [...duty, watchman] : duty;
+    const house = g.bOf(s).find((b) => b.type === 'house')!;
+    for (const kind of ['build', 'rite'] as const) {
+      for (const r of guards) {
+        r.inside = null;
+        r.task = { kind, phase: 1, t: 0, targetId: house.id, x: r.x, y: r.y };
+        r.state = 'work'; r.moving = false;
+      }
+      run(g, 0.2);
+      for (const r of guards) {
+        expect(r.task?.kind, `${r.job} ${kind}`).not.toBe(kind);
+        if (r.inside == null && !g.watchPerch.has(r.id)) expect(Motion.holdOf(g, r), `${r.job} ${kind}`).toBeUndefined();
+      }
+    }
+    // 警鐘で退く途中の逃げる仕事は残る。
+    const r = duty[0];
+    Residents.setTask(g, r, 'flee', house.doorX, house.doorY, house.id);
+    run(g, 0.05);
+    expect(r.task?.kind).toBe('flee');
+  });
+});
 
 describe('高い所から（§36）', () => {
   test('見張り台は柵の内側にぴったり接して建ち、梯子は集落の真ん中を向く', () => {
@@ -262,6 +296,34 @@ function standXY(g: Game, p: { x: number; y: number }): [number, number] {
 }
 
 describe('矢と石（§36）', () => {
+  test('矢の外れは原因から決まる：遠い・灯りの外・悪い天気ほど外れやすく、狩人は当てやすい', () => {
+    const g = newGame();
+    const s = village(g);
+    const foe = { x: s.x, y: s.y };
+    g.weather = 'clear';
+    const near = Residents.arrowMiss(g, 'farmer', 20, 130, foe), far = Residents.arrowMiss(g, 'farmer', 125, 130, foe);
+    expect(far).toBeGreaterThan(near);
+    expect(Residents.arrowMiss(g, 'hunter', 125, 130, foe)).toBeLessThan(far);
+    expect(Residents.arrowMiss(g, 'watchman', 125, 130, foe)).toBeLessThan(far);
+    g.weather = 'storm';
+    expect(Residents.arrowMiss(g, 'farmer', 125, 130, foe)).toBeGreaterThan(far);
+    g.weather = 'clear';
+    // 夜、灯りのない遠い所の敵は、灯りのそばの敵より外れやすい。
+    jumpToDusk(g);
+    run(g, 30);
+    g.body.offhand = 'torch';
+    const dark = { x: s.x + 2000, y: s.y + 2000 };
+    expect(Residents.arrowMiss(g, 'farmer', 60, 130, dark)).toBeGreaterThan(Residents.arrowMiss(g, 'farmer', 60, 130, { x: g.body.x, y: g.body.y }));
+  });
+
+  test('外れた矢は、動く敵の後ろへ、止まった敵なら遠い時は手前・近い時は向こうへ落ちる', () => {
+    const moving = { x: 100, y: 0, heading: 0, moving: true };
+    expect(Residents.missSpot(0, 0, moving, 100, 130).x).toBeLessThan(100);
+    const still = { x: 100, y: 0, heading: Math.PI / 2, moving: false };
+    expect(Residents.missSpot(0, 0, still, 100, 130).x).toBeLessThan(100); // 遠い：手前
+    expect(Residents.missSpot(0, 0, still, 40, 130).x).toBeGreaterThan(100); // 近い：向こう
+  });
+
   test('射るたびに集落の矢が一本ずつ減る', () => {
     const g = newGame();
     const s = village(g);
