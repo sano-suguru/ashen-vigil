@@ -488,9 +488,12 @@ describe('矢と石（§36）', () => {
     toDay(g);
     s.arrows = 0;
     s.stock.wood = 30;
-    run(g, 60, { until: () => (s.arrows ?? 0) >= Watch.ARROWS_PER_WOOD });
+    // 木材は、ほかの住民（木こり）が同じ間に納めることもあるので、減った分だけを数える。
+    let used = 0, last = s.stock.wood;
+    run(g, 60, { until: () => (s.arrows ?? 0) >= Watch.ARROWS_PER_WOOD, each: () => { if (s.stock.wood < last) used += last - s.stock.wood; last = s.stock.wood; } });
+    if (s.stock.wood < last) used += last - s.stock.wood;
     expect(s.arrows).toBeGreaterThanOrEqual(Watch.ARROWS_PER_WOOD);
-    expect(s.stock.wood).toBeLessThan(30);
+    expect(used).toBeGreaterThan(0);
   });
 });
 

@@ -420,11 +420,14 @@ export function fall(g: Game, s: Settlement): void {
   }
   g.world.placePiles(rng, site, pileCount, 'rubble', undefined, spots);
   for (let i = before; i < g.world.piles.length; i++) g.piles.push(IRON_PER_PILE);
-  // 崩れた家のそばに、残された壺と木箱（設計書 §10）。
+  // 崩れた家のそばに、残された壺と木箱（設計書 §10）。壺か木箱か・中身が残るかは、落ちた時の蓄えから（§15 の 5）：
+  //   食料の尽きて落ちた集落の壺は空で、蓄えを抱えたまま破られた集落には残る。
+  const { food, wood } = s.stock;
+  const lean = { pot: food >= wood ? 0.65 : 0.4, food: Math.min(0.8, food / 30), wood: Math.min(0.8, wood / 40), amt: [1, food + wood > 40 ? 3 : 2] as const };
   for (const b of g.bOf(s)) {
     if (!b.broken || isWall(b.type) || isGate(b.type) || !rng.chance(0.6)) continue;
     const a = rng.range(0, Math.PI * 2), d = rng.range(22, 34);
-    const n = g.world.placeCaches(rng, b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, rng.int(1, 2), true);
+    const n = g.world.placeCaches(rng, b.x + Math.cos(a) * d, b.y + Math.sin(a) * d, rng.int(1, 2), true, undefined, lean);
     for (let i = 0; i < n; i++) g.cacheOpen.push(false);
   }
   g.siteState.push({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0, miasma: FALL_ADD });

@@ -7,6 +7,7 @@ import * as Records from '../../src/game/records';
 import * as Hero from '../../src/game/hero';
 import * as Flow from '../../src/game/flow';
 import * as Residents from '../../src/game/residents';
+import * as Body from '../../src/game/body';
 import { damageUndead } from '../../src/game/undead';
 import { GRAVE_SLOTS } from '../../src/game/buildings';
 import { SCORCH_REACH, RAGGED_OUT, G_RUIN, scorchEdge, scorchTouches, REGROW_DAYS } from '../../src/world/world';
@@ -186,6 +187,31 @@ describe('感染', () => {
       if (r.infectedDay != null) infected++;
     }
     expect(Math.abs(infected / hits - 0.4)).toBeLessThan(0.08);
+  });
+
+  test('鎧を着た主人公は噛まれても感染しにくい（板金鎧で半分の約 2 割）。盾で受けた一撃では感染しない', () => {
+    const rate = (armor: number, block: boolean) => {
+      const g = newGame();
+      toDay(g);
+      const k = g.body, r = Hero.heroOf(g)!;
+      k.gear.armor = armor; k.equip.armor = null;
+      let infected = 0;
+      for (let i = 0; i < 400; i++) {
+        r.infectedDay = undefined;
+        k.hp = k.maxHp; k.invulnT = 0; k.stamina = k.maxStamina; k.action = 'none'; k.dead = false;
+        k.blocking = block; k.facing = 0;
+        Body.hurtBody(g, 1, k.x + 5, k.y, 1, 'zombie');
+        if (r.infectedDay != null) infected++;
+      }
+      return infected / 400;
+    };
+    expect(Math.abs(rate(0, false) - 0.4)).toBeLessThan(0.08);
+    expect(Math.abs(rate(2, false) - 0.2)).toBeLessThan(0.07);
+    expect(rate(0, true)).toBe(0);
+    expect(Funeral.infectChance(1)).toBeCloseTo(0.4);
+    expect(Funeral.infectChance(0.8)).toBeLessThan(0.4);
+    expect(Funeral.infectChance(0.65)).toBeCloseTo(0.2);
+    expect(Funeral.infectChance(0.3)).toBeCloseTo(0.2); // 半分より下がらない
   });
 
   test('感染すると残り日数が出て、薬草がなければ治療しても一日延びるだけ（一度の感染につき一度）、薬草があれば司祭が治す', () => {

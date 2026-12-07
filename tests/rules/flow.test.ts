@@ -175,7 +175,7 @@ describe('流れる（§26 D）', () => {
     const o = g.makeResident(s.id, r.sex === 'm' ? 'f' : 'm', 23, 'farmer', 'founder', r.x, r.y);
     g.life.proposalDay = -99;
     // 申し出の相手が、待つ間に移り住んで出ていかないように。
-    for (const o2 of g.settlements) o2.nextMigrantDay = 1e9;
+    for (const o2 of g.settlements) { o2.nextMigrantDay = 1e9; o2.nextPioneerDay = 1e9; } // 開拓にも出ていかないように
     for (let i = 0; i < 300 && g.life.proposal == null; i++) jumpToDawn(g);
     const p = Events.pendingProposal(g)!;
     expect(p).toBeDefined();

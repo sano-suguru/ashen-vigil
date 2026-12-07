@@ -94,7 +94,7 @@ export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void
   g.addFx({ kind: 'blood', x: n.x, y: n.y, z: 10, life: 0.5 });
   // 屍者に噛まれれば、住民と同じく感染することがある（§29）。
   const r = residentOf(g, n);
-  if (r && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) maybeInfect(g, r);
+  if (r && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) maybeInfect(g, r, GEAR.armor[n.gear.armor]?.take ?? 1);
   // 獣の姿の人狼に裂かれると、3 割で呪われる（設計書 §28）。
   if (r && by === 'werewolf') Werewolf.maybeCurse(g, r);
   if (n.hp <= 0) {

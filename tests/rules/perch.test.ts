@@ -334,7 +334,8 @@ describe('主人公が上から射る（§36）', () => {
     const hp = u.hp;
     run(g, 1, { each: () => { u.x = at.x; u.y = at.y; } });
     expect(u.hp).toBeLessThan(hp);
-    expect(g.fx.some((f) => f.kind === 'arrow' && f.life > 2)).toBe(false);
+    // 落ちた所に刺さった矢は残らない（狩人など、ほかの者の外れた矢は数えない）。
+    expect(g.fx.some((f) => f.kind === 'arrow' && f.life > 2 && Math.hypot(f.tx! - at.x, f.ty! - at.y) < 30)).toBe(false);
   });
 
   test('走る敵は、足元を狙えば外れ、進む先にマウスを置いて射れば当たる', () => {
