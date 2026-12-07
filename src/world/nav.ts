@@ -387,29 +387,70 @@ export function cellCenter(k: number): { x: number; y: number } {
   return { x: (k % GRID_W) * CELL + CELL / 2, y: ((k / GRID_W) | 0) * CELL + CELL / 2 };
 }
 
+/** 流れ場の計算の、窓と途中の値。 */
+interface FlowBuf {
+  gx0: number;
+  gy0: number;
+  w: number;
+  h: number;
+  cost: Float32Array;
+  /** 窓の中の柵・門の、持ち主ごとの越える手間（計算した時の値）。 */
+  wallCosts: Map<number, number>;
+  /** 窓の中の柵・門の升目（窓の中の番号）を、持ち主ごとに。 */
+  wallCells: Map<number, number[]>;
+}
+
 /**
  * アンデッドの流れ場。集落の標的（住民のいる建物の扉、聖堂）からの距離。
  * 柵や門は壊せば通れるので、高い費用で通れるものとして扱う。
  * 世界全体ではなく、集落の周り（窓）だけを計算する。窓の外では -1 を返すので、呼ぶ側は集落へまっすぐ向かう。
+ *
+ * 一から計算するのは重い（集落一つで 10〜30 ms）。ゲームの中では begin で始めて step で何コマかに分けて進め、
+ * 出来上がるまでは前の答えを使う（夜に建物や住民の出入りで計算し直すたびに、コマが落ちないように）。
  */
 export class FlowField {
-  /** 窓の左上の格子と大きさ。 */
+  /** 窓の左上の格子と大きさ（出来上がった答え）。 */
   gx0 = 0;
   gy0 = 0;
   w = 0;
   h = 0;
-  cost = new Float32Array(0);
+  cost: Float32Array = new Float32Array(0);
+  /** FlowBuf と同じ。 */
+  wallCosts = new Map<number, number>();
+  wallCells = new Map<number, number[]>();
+  /** 途中の計算（なければ null）。 */
+  private job: FlowBuf | null = null;
+  /** 途中の計算の候補（集落ごとに、何コマかにまたがって持つ）。 */
+  private heap = new Heap();
+  /** 次の計算に使い回す、前の答えの入れ物。 */
+  private spare: FlowBuf | null = null;
 
-  /** 窓（中心 cx, cy・半径 half）を決めて計算する。 */
+  /** 計算の途中か。 */
+  get pending(): boolean {
+    return !!this.job;
+  }
+
+  /** 窓（中心 cx, cy・半径 half）を決めて、すぐに計算し切る。 */
   compute(world: World, cx: number, cy: number, half: number, targets: { x: number; y: number }[], wallCost: (owner: number) => number): void {
+    this.begin(world, cx, cy, half, targets, wallCost);
+    this.step(world, Infinity);
+  }
+
+  /** 計算を始める（途中の計算は捨てる）。step で進める。出来上がるまでは前の答えのまま。 */
+  begin(world: World, cx: number, cy: number, half: number, targets: { x: number; y: number }[], wallCost: (owner: number) => number): void {
     const gx0 = Math.max(1, Math.floor((cx - half) / CELL)), gy0 = Math.max(1, Math.floor((cy - half) / CELL));
     const gx1 = Math.min(GRID_W - 2, Math.ceil((cx + half) / CELL)), gy1 = Math.min(GRID_H - 2, Math.ceil((cy + half) / CELL));
     const w = gx1 - gx0 + 1, h = gy1 - gy0 + 1;
-    if (this.cost.length !== w * h) this.cost = new Float32Array(w * h);
-    this.gx0 = gx0; this.gy0 = gy0; this.w = w; this.h = h;
-    const cost = this.cost;
+    const job = this.job ?? this.spare ?? { gx0, gy0, w, h, cost: new Float32Array(0), wallCosts: new Map(), wallCells: new Map() };
+    this.spare = null;
+    this.job = job;
+    job.gx0 = gx0; job.gy0 = gy0; job.w = w; job.h = h;
+    if (job.cost.length !== w * h) job.cost = new Float32Array(w * h);
+    const cost = job.cost;
     cost.fill(1e9);
-    const open = flowHeap;
+    job.wallCosts.clear();
+    job.wallCells.clear();
+    const open = this.heap;
     open.clear();
     for (const t of targets) {
       const tx = Math.floor(t.x / CELL) - gx0, ty = Math.floor(t.y / CELL) - gy0;
@@ -418,32 +459,78 @@ export class FlowField {
       cost[k] = 0;
       open.push(k, 0);
     }
-    const nav = world.nav;
-    // ほかのファイルの値は、繰り返しに入る前に手元へ写す。テスト（Vitest）はほかのファイルの値を
-    // 読むたびに問い合わせる形に書き換えるので、何十万回も読むとそれだけで 10 倍ほど遅くなる。
-    const GW = GRID_W, NB = N_BLOCK, NBU = N_BUILDING, NW = N_WALL, NG = N_GATE;
-    while (open.size) {
-      const cur = open.pop();
-      const c0 = cost[cur];
-      // もっと近い値で入れ直された古い候補は飛ばす（その値で周りはもう調べてあり、調べ直しても何も変わらない）。
-      if (Math.fround(open.topPri) > c0) continue;
-      const lx = cur % w, ly = (cur / w) | 0;
-      for (let d = 0; d < 8; d++) {
-        const nx = lx + DX[d], ny = ly + DY[d];
-        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
-        const nk = nx + ny * w;
-        const wk = nx + gx0 + (ny + gy0) * GW;
+    // 窓の中の柵・門の升目を、持ち主ごとに覚える（削られた時に、そこから先だけを直すため。lower）。
+    const nav = world.nav, owners = world.navOwner;
+    const GW = GRID_W, NW = N_WALL, NG = N_GATE;
+    for (let ly = 0; ly < h; ly++)
+      for (let lx = 0, wk = gx0 + (ly + gy0) * GW; lx < w; lx++, wk++) {
         const v = nav[wk];
-        if (v === NB || v === NBU) continue;
-        let step = DC[d];
-        if (v === NW || v === NG) step += wallCost(world.navOwner[wk]);
-        const nc = c0 + step;
-        if (nc < cost[nk]) {
-          cost[nk] = nc;
-          open.push(nk, nc);
+        if (v !== NW && v !== NG) continue;
+        const o = owners[wk];
+        let cells = job.wallCells.get(o);
+        if (!cells) {
+          job.wallCells.set(o, (cells = []));
+          job.wallCosts.set(o, wallCost(o));
+        }
+        cells.push(lx + ly * w);
+      }
+  }
+
+  /**
+   * 途中の計算を、升目を budget 個取り出すまで進める。出来上がったら答えを入れ替える（pending が false になる）。残りの budget を返す。
+   * 時間ではなく数で区切るので、同じ種なら同じコマで出来上がる。
+   */
+  step(world: World, budget: number): number {
+    const job = this.job;
+    if (!job) return budget;
+    const left = spreadFlow(world, job, this.heap, budget);
+    if (this.heap.size) return left;
+    this.spare = { gx0: this.gx0, gy0: this.gy0, w: this.w, h: this.h, cost: this.cost, wallCosts: this.wallCosts, wallCells: this.wallCells };
+    this.gx0 = job.gx0; this.gy0 = job.gy0; this.w = job.w; this.h = job.h;
+    this.cost = job.cost;
+    this.wallCosts = job.wallCosts;
+    this.wallCells = job.wallCells;
+    this.job = null;
+    return left;
+  }
+
+  /**
+   * 柵・門が削られて越える手間が下がった時に、計算し直さず、その升目から先だけを直す（一から計算した答えと同じになる）。
+   * 道のりは短くなるだけなので、前の値はどれも、まだ通れる道のりの長さで、上から押さえている。
+   * 手間が上がった持ち主があれば何もせず false を返す（呼ぶ側が計算し直す）。途中の計算がある時も false。
+   */
+  lower(world: World, wallCost: (owner: number) => number): boolean {
+    if (this.job) return false;
+    const changed: number[] = [];
+    for (const [o, c] of this.wallCosts) {
+      const nc = wallCost(o);
+      if (nc > c) return false;
+      if (nc < c) changed.push(o);
+    }
+    if (!changed.length) return true;
+    const open = flowHeap;
+    open.clear();
+    const cost = this.cost, w = this.w, h = this.h;
+    for (const o of changed) {
+      const wc = wallCost(o);
+      this.wallCosts.set(o, wc);
+      for (const k of this.wallCells.get(o)!) {
+        const lx = k % w, ly = (k / w) | 0;
+        let best = cost[k];
+        for (let d = 0; d < 8; d++) {
+          const nx = lx + DX[d], ny = ly + DY[d];
+          if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+          const nc = cost[nx + ny * w] + DC[d] + wc;
+          if (nc < best) best = nc;
+        }
+        if (best < cost[k]) {
+          cost[k] = best;
+          open.push(k, best);
         }
       }
     }
+    spreadFlow(world, this, open, Infinity);
+    return true;
   }
 
   /** その地点の距離（窓の外・届かない所は 1e9）。 */
@@ -469,6 +556,40 @@ export class FlowField {
     }
     return best;
   }
+}
+
+/** ヒープに入っている升目から、近い順に周りへ広げる。取り出すのは budget 個まで（ヒープが空になったら終わり）。残りの budget を返す。 */
+function spreadFlow(world: World, buf: FlowBuf, open: Heap, budget: number): number {
+  const cost = buf.cost, w = buf.w, h = buf.h, gx0 = buf.gx0, gy0 = buf.gy0, wallCosts = buf.wallCosts;
+  const nav = world.nav, owners = world.navOwner;
+  // ほかのファイルの値は、繰り返しに入る前に手元へ写す。テスト（Vitest）はほかのファイルの値を
+  // 読むたびに問い合わせる形に書き換えるので、何十万回も読むとそれだけで 10 倍ほど遅くなる。
+  const GW = GRID_W, NB = N_BLOCK, NBU = N_BUILDING, NW = N_WALL, NG = N_GATE;
+  while (open.size) {
+    if (budget <= 0) return 0;
+    budget--;
+    const cur = open.pop();
+    const c0 = cost[cur];
+    // もっと近い値で入れ直された古い候補は飛ばす（その値で周りはもう調べてあり、調べ直しても何も変わらない）。
+    if (Math.fround(open.topPri) > c0) continue;
+    const lx = cur % w, ly = (cur / w) | 0;
+    for (let d = 0; d < 8; d++) {
+      const nx = lx + DX[d], ny = ly + DY[d];
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const nk = nx + ny * w;
+      const wk = nx + gx0 + (ny + gy0) * GW;
+      const v = nav[wk];
+      if (v === NB || v === NBU) continue;
+      let step = DC[d];
+      if (v === NW || v === NG) step += wallCosts.get(owners[wk])!;
+      const nc = c0 + step;
+      if (nc < cost[nk]) {
+        cost[nk] = nc;
+        open.push(nk, nc);
+      }
+    }
+  }
+  return budget;
 }
 
 export { N_FREE, N_BLOCK, N_BUILDING, N_WALL, N_GATE };

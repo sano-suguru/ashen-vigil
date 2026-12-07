@@ -152,6 +152,51 @@ describe('アンデッドの進路（流れ場）', () => {
     expect(at(sx + 14, sy + 1)).toBeLessThan(at(sx - 14, sy));
   });
 
+  test('柵・門が削られて手間が下がった時は、そこから先だけを直し、一から計算した答えと同じになる。上がった時は直さない', () => {
+    const { w, s } = walled();
+    const half = 400, targets = [{ x: s.x, y: s.y }];
+    const costs = new Map<number, number>([[1, 30], [2, 5]]);
+    const wallCost = (o: number) => costs.get(o) ?? 5;
+    const f = new FlowField();
+    f.compute(w, s.x, s.y, half, targets, wallCost);
+    const before = f.cost.slice();
+    // 柵（持ち主 1）を少しずつ削る。
+    for (const c of [22, 15, 6.5]) {
+      costs.set(1, c);
+      expect(f.lower(w, wallCost)).toBe(true);
+      const ref = new FlowField();
+      ref.compute(w, s.x, s.y, half, targets, wallCost);
+      let bad = 0;
+      for (let i = 0; i < ref.cost.length; i++) if (Math.abs(f.cost[i] - ref.cost[i]) > 1e-3 * Math.max(1, ref.cost[i])) bad++;
+      expect(bad).toBe(0);
+    }
+    expect([...f.cost].some((v, i) => v < before[i] - 1)).toBe(true); // 削った柵の外は近くなった
+    // 直して手間が上がった時は、直さずに知らせる（呼ぶ側が一から計算する）。
+    costs.set(1, 30);
+    expect(f.lower(w, wallCost)).toBe(false);
+  });
+
+  test('一から計算し直す時は何歩かに分けて進め、出来上がるまで前の答えを使う。出来上がった答えは一度に計算したものと同じ', () => {
+    const { w, s, wallCost } = walled();
+    const half = 400;
+    const f = new FlowField();
+    f.compute(w, s.x, s.y, half, [{ x: s.x, y: s.y }], wallCost);
+    const old = f.cost.slice();
+    // 目標を集落の外れへ移して、計算し直す。
+    const t2 = [{ x: s.x + 200, y: s.y }];
+    f.begin(w, s.x, s.y, half, t2, wallCost);
+    let steps = 0;
+    while (f.pending) {
+      f.step(w, 500);
+      if (f.pending) expect(f.cost).toEqual(old); // 途中は前の答えのまま
+      steps++;
+    }
+    expect(steps).toBeGreaterThan(3);
+    const ref = new FlowField();
+    ref.compute(w, s.x, s.y, half, t2, wallCost);
+    expect(f.cost).toEqual(ref.cost);
+  });
+
   test('重さ：集落一つ分の窓の計算 1 回は 50 ms 以内（以前はテストの中でだけ 100〜170 ms かかっていた）', () => {
     // ほかのファイルの値を繰り返しの中で読むと、テストの中でだけ 10 倍ほど遅くなっていた（ゲームでは 10〜16 ms）。
     const { w, s, wallCost } = walled();

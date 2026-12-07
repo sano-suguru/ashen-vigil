@@ -198,47 +198,67 @@ export function blockingWall(g: Game, x: number, y: number): Building | null {
 /** 流れ場の窓の半径（襲いに来る場所の遠さより少し広く）。 */
 const FLOW_HALF = RAID_RANGE + 60;
 
-/** 襲撃を受けている、住民一人ずつ動かしている集落の流れ場を計算し直す。 */
+/**
+ * 一から計算する流れ場を、ゲームの 1 歩でどこまで進めるか（取り出す升目の数。集落一つの窓は 30 万升ほど）。
+ * 一度に計算し切ると 10〜30 ms かかり、夜に建物や住民の出入りがあるたびにコマが落ちていた。
+ */
+const FLOW_BUDGET = 8000;
+
+/** 襲撃を受けている、住民一人ずつ動かしている集落の流れ場を計算し直す（一から計算するものは、始めるだけ。stepFlows で進める）。 */
 export function computeFlows(g: Game): void {
   for (const id of [...g.flows.keys()]) if (!g.detailed.has(id)) g.flows.delete(id);
   for (const s of g.settlements) {
     if (s.fallen || !g.detailed.has(s.id)) continue;
     if (!g.night && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0)) { g.flows.delete(s.id); continue; }
-    computeFlow(g, s);
+    computeFlow(g, s, false);
   }
 }
 
-/** 流れ場を最後に計算した時の入力（同じなら計算し直さない）。 */
+/** 途中の流れ場の計算を、決まった量だけ進める（毎歩）。出来上がるまでは前の答え（はじめはなし：集落へまっすぐ）を使う。 */
+export function stepFlows(g: Game): void {
+  let budget = FLOW_BUDGET;
+  for (const f of g.flows.values()) {
+    if (!f.pending) continue;
+    budget = f.step(g.world, budget);
+    // 計算の間に削られた柵・門の手間を、出来上がった答えに入れる（computeFlow の lower）。
+    if (!f.pending) g.flowDirty = true;
+    if (budget <= 0) break;
+  }
+}
+
+/** 流れ場を最後に計算し始めた時の入力（同じなら一から計算し直さない）。 */
 interface FlowInput {
   navVersion: number;
   /** 門の開け閉めの版（開いた門は通れる）。 */
   gateVersion: number;
   targets: string;
-  /** 計算の途中で通った柵・門と、その時の体力。 */
-  walls: Map<number, number>;
 }
 const flowInputs = new WeakMap<FlowField, FlowInput>();
 
-export function computeFlow(g: Game, s: Settlement): void {
+/** 柵・門を越える手間（体力が多いほど手間）。 */
+function wallCostOf(g: Game, owner: number): number {
+  const b = g.building(owner);
+  return b ? 4 + b.hp / 12 : 10;
+}
+
+/** 集落の流れ場を計算し直す。now でなければ、一から計算するものは始めるだけ（stepFlows で進める）。 */
+export function computeFlow(g: Game, s: Settlement, now = true): void {
   const targets = standingOccupied(g, s).map((b) => ({ x: b.doorX, y: b.doorY }));
   if (!targets.length) targets.push({ x: s.x, y: s.y });
   let f = g.flows.get(s.id);
   if (!f) g.flows.set(s.id, (f = new FlowField()));
-  // 通行の格子・目標・通った柵の体力がどれも前と同じなら、計算しても同じ答えになる。
+  const wallCost = (owner: number) => wallCostOf(g, owner);
+  // 通行の格子・目標が前と同じなら、一から計算し直さない。途中の計算はそのまま続け、出来上がった答えは
+  // 柵・門の手間が下がった所（夜の間に削られた柵）だけを直す。手間が上がった時（直した柵）は一から。
   const key = targets.map((t) => `${t.x},${t.y}`).join(';');
   const last = flowInputs.get(f);
   if (last && last.navVersion === g.world.navVersion && last.gateVersion === g.world.gateVersion && last.targets === key) {
-    let same = true;
-    for (const [id, hp] of last.walls) if (g.building(id)?.hp !== hp) { same = false; break; }
-    if (same) return;
+    if (f.pending) { if (now) f.step(g.world, Infinity); return; }
+    if (f.lower(g.world, wallCost)) return;
   }
-  const walls = new Map<number, number>();
-  f.compute(g.world, s.x, s.y, FLOW_HALF, targets, (owner) => {
-    const b = g.building(owner);
-    if (b) walls.set(owner, b.hp);
-    return b ? 4 + b.hp / 12 : 10;
-  });
-  flowInputs.set(f, { navVersion: g.world.navVersion, gateVersion: g.world.gateVersion, targets: key, walls });
+  f.begin(g.world, s.x, s.y, FLOW_HALF, targets, wallCost);
+  flowInputs.set(f, { navVersion: g.world.navVersion, gateVersion: g.world.gateVersion, targets: key });
+  if (now) f.step(g.world, Infinity);
 }
 
 // ---- 夜の始まりと終わり ----
