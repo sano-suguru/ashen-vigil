@@ -759,6 +759,10 @@ const GIVE_UP_WAIT = 60;
 /** 手当てを受けている者（住民・騎士の体）：手当てする者の居場所と、立ち止まっている時刻の終わり（§40）。保存しない。 */
 const held = new WeakMap<object, { x: number; y: number; until: number }>();
 export function nowOf(g: Game): number { return g.clock.day * 1e4 + g.clock.t; }
+/** 手当てを受ける者を、手当てする者（x, y）の前で少しの間立ち止まらせる（主人公の手当ても。expedition.ts）。 */
+export function holdFor(g: Game, who: object, x: number, y: number): void {
+  held.set(who, { x, y, until: nowOf(g) + 0.3 });
+}
 /** 手当てを受けて立ち止まっていれば、手当てする者の居場所（そちらを向く）。 */
 export function heldBy(g: Game, who: object): { x: number; y: number } | null {
   const h = held.get(who);

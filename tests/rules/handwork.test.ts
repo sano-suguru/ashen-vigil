@@ -153,7 +153,11 @@ describe('手作業の音と向き', () => {
     g.body.x = o.x + 10; g.body.y = o.y;
     expect(Work.startTend(g, o)).toBeNull();
     expect(Math.cos(g.body.facing)).toBeLessThan(-0.99);
-    const n = sounds(g, () => { o.x = g.body.x - 10; o.y = g.body.y; o.task = null; });
+    // 相手は手当ての間、その場に立ち止まる（仕事があっても歩き出さない）。
+    const x0 = o.x, y0 = o.y;
+    const n = sounds(g);
+    expect(Math.hypot(o.x - x0, o.y - y0)).toBeLessThan(2);
+    expect(o.hp).toBeGreaterThan(40);
     expect(n.get('heal') ?? 0).toBeGreaterThanOrEqual(2);
     expect(n.has('build')).toBe(false);
   });

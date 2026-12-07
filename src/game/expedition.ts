@@ -28,6 +28,7 @@ import { skill, practice } from './skills';
 import * as Work from './work';
 import * as Jobs from './jobs';
 import { heroOf as heroOfGame, mark as heroMark } from './hero';
+import { holdFor } from './residents';
 import { tally } from './tally';
 
 /** 運べる量の基本（鉄・食料・薬草・木材・石を合わせて）。 */
@@ -648,6 +649,8 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
       case 'altar': g.play('wall_hit', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: 6, life: 0.55, color: 'stone', angle: back }); break;
     }
   }
+  // 手当ての相手は、住民の手当てと同じく、手当ての間その場に立ち止まってこちらを向く。
+  if (c.kind === 'tendwound') holdFor(g, at, k.x, k.y);
   if (c.kind === 'swear' || c.kind === 'unbind') {
     if (Math.floor(prev / 1.5) !== Math.floor(c.t / 1.5)) g.play('heal', k.x, k.y, 0.5);
   } else if (c.kind === 'tendwound' || c.kind === 'bury' || c.kind === 'cleanse' || c.kind === 'keep') {
