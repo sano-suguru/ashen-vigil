@@ -28,7 +28,9 @@ import * as Watch from './watch';
 const NAMES = ['ヴァルト', 'ラーデグンデ', 'ゼーバルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
 const DAMAGE = 34;
-const REACH = 30;
+export const REACH = 30;
+/** 一振りが敵に届く距離。狙う敵を選ぶ時も、振った剣が届くかを決める時も、これを使う（ずれると、選んだ敵に空振りする）。 */
+const SWING_REACH = REACH + 6;
 
 /**
  * 騎士が誓いを立てる。from を渡せば、その住民が誓って騎士になる（§26 I・§29）。渡さなければ、世界の始まる前から誓っていた騎士
@@ -345,7 +347,7 @@ function nearestFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean): Undea
 /** 騎士の一振りが敵に届く（確かめからも呼ぶ）。 */
 export function swing(g: Game, n: NpcKnight, u: Undead): void {
   const a = Math.atan2(u.y - n.y, u.x - n.x);
-  if (dist(n.x, n.y, u.x, u.y) > REACH + 6 || wallBetween(g.world, n.x, n.y, u.x, u.y)) { g.play('swing', n.x, n.y, 0.4); return; }
+  if (dist(n.x, n.y, u.x, u.y) > SWING_REACH || wallBetween(g.world, n.x, n.y, u.x, u.y)) { g.play('swing', n.x, n.y, 0.4); return; }
   if (u.kind === 'armor') { strikeArmor(g, u, DAMAGE); return; } // 空の鎧（設計書 §28）
   // 骸骨兵・屍騎士・構えを持つ主は、主人公の剣と同じく、向いている側から来た一撃を盾で受ける（§28）。
   if (guardsFrom(u, a + Math.PI)) {
@@ -402,7 +404,7 @@ export function update(g: Game, dt: number): void {
       if (n.action === 'attack') {
         if (!n.hitDone && n.actionT >= 0.28) {
           n.hitDone = true;
-          const u = g.undead.find((o) => o.deadT <= 0 && o.burnT <= 0 && dist(o.x, o.y, n.x, n.y) < REACH + 8 && Math.abs(angleDiff(n.facing, Math.atan2(o.y - n.y, o.x - n.x))) < 1.2 && !wallBetween(g.world, n.x, n.y, o.x, o.y));
+          const u = g.undead.find((o) => o.deadT <= 0 && o.burnT <= 0 && dist(o.x, o.y, n.x, n.y) <= SWING_REACH && Math.abs(angleDiff(n.facing, Math.atan2(o.y - n.y, o.x - n.x))) < 1.2 && !wallBetween(g.world, n.x, n.y, o.x, o.y));
           if (u) swing(g, n, u);
         }
         if (n.actionT >= 0.7) n.action = 'none';
