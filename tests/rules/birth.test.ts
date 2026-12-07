@@ -186,6 +186,20 @@ describe('生まれる前に亡くなった人の死に方（§15 の 5）', () 
     expect(after['冬を越せずに死んだ']).toBeGreaterThan(before['冬を越せずに死んだ'] * 1.5);
   });
 
+  test('その頃の本当の死に方を正しく読む：夜襲で襲われたのは夜の襲撃、感染に蝕まれたのは噛まれて', () => {
+    const POOL: Birth.PastCause[] = ['疫病で死んだ', '夜の襲撃で死んだ', '冬を越せずに死んだ', '噛まれて死んだ'];
+    const count = (cause: string) => {
+      const gg = newGame();
+      for (const r of addAdults(gg, gg.home, 3)) { r.alive = false; r.deathDay = gg.clock.day - 3 * AGE_DAYS; r.deathCause = cause; }
+      const rng = new Rng(5), c: Record<string, number> = {};
+      for (let i = 0; i < 600; i++) { const k = Birth.pastCause(gg, gg.home, 3, rng, POOL); c[k] = (c[k] ?? 0) + 1; }
+      return c;
+    };
+    const raid = count('夜襲で屍者に襲われた'), bite = count('感染に蝕まれた');
+    expect(raid['夜の襲撃で死んだ']).toBeGreaterThan(raid['噛まれて死んだ'] ?? 0);
+    expect(bite['噛まれて死んだ']).toBeGreaterThan(bite['疫病で死んだ'] ?? 0);
+  });
+
   test('産褥で亡くなるのは、起こりうる者の死に方に入れた時だけ', () => {
     const g = newGame();
     const rng = new Rng(3);

@@ -170,7 +170,9 @@ export function pastCause(g: Game, s: Settlement, yearsAgo: number, rng: Rng, po
   for (const r of g.residents) {
     if (r.alive || r.deathDay == null || Math.abs(r.deathDay - day) > span || (r.sid !== s.id && r.restSid !== s.id) || !r.deathCause) continue;
     const c = r.deathCause;
-    const k: PastCause | null = /感染|疫病|病/.test(c) ? '疫病で死んだ' : /噛ま|屍者/.test(c) ? '噛まれて死んだ' : /飢え|冬|凍/.test(c) ? '冬を越せずに死んだ' : /襲|斬|啜|裂|貫/.test(c) ? '夜の襲撃で死んだ' : null;
+    // 夜襲・襲われた（屍者に襲われたも）は夜の襲撃、感染（噛まれた傷から）は噛まれて（なければ疫病）、飢えと冬は冬。
+    const bit: PastCause = w.has('噛まれて死んだ') ? '噛まれて死んだ' : '疫病で死んだ';
+    const k: PastCause | null = /夜襲|襲撃|襲われ|斬|啜|裂|貫/.test(c) ? '夜の襲撃で死んだ' : /感染|噛ま|屍者/.test(c) ? bit : /疫病|病/.test(c) ? '疫病で死んだ' : /飢え|冬|凍/.test(c) ? '冬を越せずに死んだ' : null;
     if (k && w.has(k)) w.set(k, w.get(k)! + 3);
   }
   let t = rng.next() * [...w.values()].reduce((a, b) => a + b, 0);
