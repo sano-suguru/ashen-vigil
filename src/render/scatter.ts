@@ -269,9 +269,19 @@ function villageIn(world: World, cx: number, cy: number, out: Decor[]): void {
     if (g === G_VILLAGE) {
       if (!byWall(world, gx, gy)) continue;
       name = r < 0.5 ? 'tuft' : r < 0.7 ? 'stones' : null;
-    } else if (g === G_RUIN && fallenAt(world, x, y)) {
-      // 落ちて荒れ地になった集落の跡：まばらな石と骨。
-      name = r < 0.08 ? 'stones' : r < 0.13 ? 'bonebits' : null;
+    } else if (g === G_RUIN) {
+      // 落ちて荒れ地になった集落の跡：石は崩れた家の脇（瓦礫の山のまわり）に、骨は人の倒れた所（祭壇の跡・残された壺と木箱のまわり）に寄せる
+      //   （§15 の置き場所の決まり 1・3。一様に撒かない）。
+      const site = fallenAt(world, x, y);
+      if (!site) continue;
+      let rub = 0, dead = near(Math.hypot(x - site.altarX, y - site.altarY), 10, 60);
+      for (const p of world.piles) if (p.siteId === site.id) rub = Math.max(rub, near(Math.hypot(p.x - x, p.y - y), 8, 46));
+      for (let i = world.genCacheCount; i < world.caches.length; i++) {
+        const c = world.caches[i];
+        if (Math.abs(c.x - x) < 30 && Math.abs(c.y - y) < 30) dead = Math.max(dead, 0.7 * near(Math.hypot(c.x - x, c.y - y), 6, 30));
+      }
+      const ps = 0.03 + 0.55 * rub, pb = 0.02 + 0.4 * dead;
+      name = r < ps ? 'stones' : r < ps + pb ? 'bonebits' : null;
     }
     if (!name) continue;
     const v = (hash2(k, cx + cy * 7, seed + 3) * 12) | 0;
@@ -279,13 +289,13 @@ function villageIn(world: World, cx: number, cy: number, out: Decor[]): void {
   }
 }
 
-/** 遊んでいる間に落ちた集落の跡（あとから増えた廃村）の中か。 */
-function fallenAt(world: World, x: number, y: number): boolean {
+/** 遊んでいる間に落ちた集落の跡（あとから増えた廃村）の中なら、その跡。 */
+function fallenAt(world: World, x: number, y: number): World['sites'][number] | null {
   for (let i = world.genSiteCount; i < world.sites.length; i++) {
     const s = world.sites[i];
-    if (Math.abs(s.x - x) < RING_R && Math.hypot(s.x - x, s.y - y) < RING_R) return true;
+    if (Math.abs(s.x - x) < RING_R && Math.hypot(s.x - x, s.y - y) < RING_R) return s;
   }
-  return false;
+  return null;
 }
 
 /** 建物・柵の際（2 升以内）で、門のそばではないか。 */

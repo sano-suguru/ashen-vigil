@@ -3,9 +3,10 @@ import type { Game } from './game';
 import type { Animal } from './types';
 import type { AnimalKind } from '../art/kinds';
 import { dist as dist_ } from '../core/math';
-import { G_WATER as G_WATER_, G_ROAD as G_ROAD_, G_VILLAGE as G_VILLAGE_, N_FREE as N_FREE_ } from '../world/world';
+import { G_WATER as G_WATER_, G_ROAD as G_ROAD_, G_VILLAGE as G_VILLAGE_, G_FOREST as G_FOREST_, N_FREE as N_FREE_ } from '../world/world';
+import { B_FARM, B_FOREST, B_SWAMP, B_HIGH, B_ASH, B_BATTLE } from '../world/terrain';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
-const G_WATER = G_WATER_, G_ROAD = G_ROAD_, G_VILLAGE = G_VILLAGE_, N_FREE = N_FREE_;
+const G_WATER = G_WATER_, G_ROAD = G_ROAD_, G_VILLAGE = G_VILLAGE_, G_FOREST = G_FOREST_, N_FREE = N_FREE_;
 import { animalMul } from './character';
 import { RING_R as RING_R_, WORLD_W, WORLD_H } from './constants';
 // 毎コマ獣の数だけ回る所で使うので、手元に写す（CLAUDE.md）。
@@ -21,6 +22,29 @@ function nearSettlement(g: Game, x: number, y: number, m: number): boolean {
   return g.settlements.some((s) => !s.fallen && Math.abs(x - s.x) < RING_R + m && dist(x, y, s.x, s.y) < RING_R + m);
 }
 
+/**
+ * 獣の種類の重み（鹿・兎・猪）を土地から（§15）：深い森は猪がどんぐりを漁り、鹿も多い。畑の跡と草地は兎。
+ * 沼は泥浴びの猪と、葦の兎。高地の岩場は鹿。灰の荒野と古戦場は、しぶとい兎と猪がわずかに。
+ */
+const KIND_W: Record<number, [number, number, number]> = {
+  [B_FOREST]: [0.45, 0.15, 0.4],
+  [B_FARM]: [0.3, 0.55, 0.15],
+  [B_SWAMP]: [0.15, 0.4, 0.45],
+  [B_HIGH]: [0.65, 0.25, 0.1],
+  [B_ASH]: [0.1, 0.6, 0.3],
+  [B_BATTLE]: [0.2, 0.5, 0.3],
+};
+const KINDS: AnimalKind[] = ['deer', 'rabbit', 'boar'];
+
+/** (x, y) に湧く獣の種類。森の中（木の茂る地面）なら、土地にかかわらず森の重みに寄せる。 */
+export function kindAt(g: Game, x: number, y: number): AnimalKind {
+  const b = g.world.biomeAt(x, y);
+  const w = g.world.groundAt(x, y) === G_FOREST && b !== B_FOREST ? KIND_W[B_FOREST].map((v, i) => (v + KIND_W[b][i]) / 2) : KIND_W[b] ?? KIND_W[B_FARM];
+  let r = g.rng.next() * (w[0] + w[1] + w[2]);
+  for (let i = 0; i < 3; i++) { r -= w[i]; if (r < 0) return KINDS[i]; }
+  return KINDS[2];
+}
+
 export function populate(g: Game): void {
   let tries = 0;
   let alive = g.animals.filter((a) => a.state !== 'down').length;
@@ -34,8 +58,7 @@ export function populate(g: Game): void {
     if (g.world.nav[g.world.cellOf(x, y)] !== N_FREE) continue;
     if (nearSettlement(g, x, y, 120)) continue;
     if (g.world.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 80)) continue;
-    const r = g.rng.next();
-    const kind: AnimalKind = r < 0.45 ? 'deer' : r < 0.8 ? 'rabbit' : 'boar';
+    const kind = kindAt(g, x, y);
     const n = kind === 'rabbit' ? 1 : g.rng.int(1, 3);
     for (let i = 0; i < n; i++) {
       const a: Animal = {

@@ -13,10 +13,10 @@ import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/ty
 import { rollTraits, modsOf, type TraitId, type WorldMods } from './traits';
 import { Terrain, TCELL, TW, TH, B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
 import { TOWN_NAMES, KNIGHT_NAMES } from './names';
-import { townLabel, townKindFor, causeFor, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
+import { townLabel, townKindFor, causeFor, type FallCause, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
 import { SPECIALS, SPECIAL_IDS, RARITY_WEIGHT, type SpecialId } from './specials';
 import { planTown, doorRot, HOUSE_R, STREET_HALF, type TownPlan } from './town';
-import { segDistance, growCluster, WeightedBag, type Anchor, type Blueprint } from './place';
+import { segDistance, growCluster, density, near, Clearing, WeightedBag, type Anchor, type Blueprint, type Layer, type Swell } from './place';
 import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
 // 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
@@ -168,6 +168,22 @@ export interface SiteLore {
 
 /** 世界を作る段（起動の画面が語りに使う。World.build が、この順に返す）。 */
 export type WorldStage = 'land' | 'rivers' | 'biomes' | 'settle' | 'history' | 'roads' | 'things' | 'dead';
+
+/**
+ * 壺・木箱の偏り（§15 の 5。町が落ちた訳から）：pot は壺である見込み、food・wood は壺に食料・木箱に木材が残る見込み、amt は残る量。
+ * 飢えた町の壺は空で、慌てて逃げた疫病の町には蓄えが残る。火に包まれた町では木箱が焼け、焼き物の壺が残る。
+ * 見捨てられた町からは、持ち出せる物を持って出た。死者の群れに破られた町は、蓄えを抱えたまま落ちた。
+ */
+export interface CacheLean { pot: number; food: number; wood: number; amt: readonly [number, number] }
+export const CACHE_LEAN: Record<FallCause | 'road', CacheLean> = {
+  famine: { pot: 0.7, food: 0.08, wood: 0.5, amt: [1, 1] },
+  plague: { pot: 0.55, food: 0.7, wood: 0.65, amt: [1, 3] },
+  fire: { pot: 0.8, food: 0.35, wood: 0.15, amt: [1, 2] },
+  abandoned: { pot: 0.45, food: 0.2, wood: 0.25, amt: [1, 2] },
+  horde: { pot: 0.45, food: 0.55, wood: 0.6, amt: [1, 3] },
+  // 道ばた：旅の荷を置いて逃げた跡。木箱が多い。
+  road: { pot: 0.35, food: 0.45, wood: 0.5, amt: [1, 2] },
+};
 
 export class World {
   readonly seed: number;
@@ -1047,17 +1063,19 @@ export class World {
 
   /**
    * 調べられる壺・木箱（設計書 §10）。町の跡では崩れた家のそばに寄せて、道ばたにはまれに。
-   * 中身は半分ほどが空、残りは壺なら食料・木箱なら木材が 1〜3。
+   * 壺なら食料・木箱なら木材が入る。壺か木箱か・中身が残るか・量は、町が落ちた訳から（CACHE_LEAN）。
    */
   private genCaches(rng: Rng): void {
-    const cluster = (x: number, y: number, n: number, avoid?: (x: number, y: number) => boolean): void => {
-      this.placeCaches(rng, x, y, n, false, avoid);
+    const cluster = (x: number, y: number, n: number, avoid?: (x: number, y: number) => boolean, lean?: CacheLean): void => {
+      this.placeCaches(rng, x, y, n, false, avoid, lean);
     };
     for (const s of this.sites) {
       if (s.kind !== 'ruin') continue;
       // 崩れた家の脇か裏の壁ぎわに寄せる（戸口の前と通りは空ける）。
       const plan = this.towns.find((t) => t.siteId === s.id);
       const onStreet = (x: number, y: number) => this.groundAt(x, y) === G_ROAD || !!plan?.streets.some((st) => segDistance(x, y, st) < STREET_HALF + 6);
+      // 壺か木箱か、中身が残るかは、町が落ちた訳から（§15 の 5）。
+      const lean = CACHE_LEAN[this.history.towns.find((t) => t.id === s.town)?.cause ?? 'horde'];
       for (const l of plan?.lots ?? []) {
         if (!l.house) continue;
         const n = rng.int(1, 2);
@@ -1065,7 +1083,7 @@ export class World {
         for (let i = 0; i < n; i++) {
           const a = l.door + sides[i], d = sides[i] === Math.PI ? rng.range(36, 42) : rng.range(42, 48);
           const along = rng.range(-14, 14);
-          cluster(l.x + Math.cos(a) * d - Math.sin(a) * along, l.y + Math.sin(a) * d + Math.cos(a) * along, rng.int(1, 3), onStreet);
+          cluster(l.x + Math.cos(a) * d - Math.sin(a) * along, l.y + Math.sin(a) * d + Math.cos(a) * along, rng.int(1, 3), onStreet, lean);
         }
       }
     }
@@ -1081,7 +1099,7 @@ export class World {
         const nx = -(b.y - a.y) / len, ny = (b.x - a.x) / len;
         const x = a.x + (b.x - a.x) * t + nx * off * side, y = a.y + (b.y - a.y) * t + ny * off * side;
         if (this.sites.some((s) => dist(x, y, s.x, s.y) < s.r + 30)) continue;
-        cluster(x, y, rng.int(1, 2));
+        cluster(x, y, rng.int(1, 2), (x, y) => this.groundAt(x, y) === G_ROAD); // 寄せた二つ目が道の上に出ないように
       }
     }
   }
@@ -1169,7 +1187,7 @@ export class World {
    * 壺・木箱を (x, y) のまわりに n 個まで寄せて置き、置いた数を返す。
    * inTown：落ちた集落の跡に置く時（集落のそばを避ける決まりを外し、建物と柵を避ける）。avoid：ほかに置かない所（町の跡の通りなど）。
    */
-  placeCaches(rng: Rng, x: number, y: number, n: number, inTown = false, avoid?: (x: number, y: number) => boolean): number {
+  placeCaches(rng: Rng, x: number, y: number, n: number, inTown = false, avoid?: (x: number, y: number) => boolean, lean: CacheLean = CACHE_LEAN.road): number {
     const put = (x: number, y: number): boolean => {
       if (avoid?.(x, y)) return false;
       if (inTown) {
@@ -1181,9 +1199,9 @@ export class World {
       if (this.caches.some((c) => Math.abs(c.x - x) < 9 && Math.abs(c.y - y) < 9)) return false;
       if (this.piles.some((p) => dist(p.x, p.y, x, y) < 16)) return false;
       if (this.sites.some((s) => dist(x, y, s.altarX, s.altarY) < 40)) return false;
-      const kind = rng.chance(0.55) ? 'pot' : 'crate';
-      const full = rng.chance(0.5);
-      this.caches.push({ x, y, kind, res: full ? (kind === 'pot' ? 'food' : 'wood') : null, amt: full ? rng.int(1, 3) : 0 });
+      const kind = rng.chance(lean.pot) ? 'pot' : 'crate';
+      const full = rng.chance(kind === 'pot' ? lean.food : lean.wood);
+      this.caches.push({ x, y, kind, res: full ? (kind === 'pot' ? 'food' : 'wood') : null, amt: full ? rng.int(lean.amt[0], lean.amt[1]) : 0 });
       return true;
     };
     // 寄せて置く（二つ三つ並ぶ）。
@@ -1549,14 +1567,25 @@ export class World {
       else variant = rng.chance(0.06) ? rng.int(5, 6) : fbm(x / 300, y / 300, this.seed + 41, 2) > 0.6 ? rng.int(3, 4) : rng.int(0, 2);
       tree(x, y, variant);
     }
-    // 岩（高地に多い）。
-    for (let i = 0; i < 700 * area; i++) {
+    // 岩：高地の岩場と崖の足元、町の跡の外れ（崩れた石垣・切り出した石）に寄せ、群れで置く（§15 の置き場所の決まり 3・4）。
+    //   沼の泥には沈んでほとんどなく、大きなうねりで岩の多い所と何もない所を分ける。
+    const cliffs = new Clearing(96);
+    for (const p of this.props) if (p.kind === 'cliff') cliffs.add(p.x, p.y, 0);
+    const ruinSites = this.sites.filter((o) => o.kind === 'ruin');
+    const ROCK_BASE: Record<number, number> = { [B_HIGH]: 0.7, [B_ASH]: 0.22, [B_BATTLE]: 0.18, [B_FARM]: 0.1, [B_FOREST]: 0.1, [B_SWAMP]: 0.02 };
+    const rockLayers: Layer[] = [
+      { w: 0.6, at: (x, y) => (cliffs.has(x, y, 70) ? 1 : 0) },
+      { w: 0.4, at: (x, y) => { let v = 0; for (const o of ruinSites) if (Math.abs(o.x - x) < o.r + 90) v = Math.max(v, near(Math.abs(dist(x, y, o.x, o.y) - o.r - 30), 0, 60)); return v; } },
+    ];
+    const rockSwell: Swell = { scale: 280, seed: this.seed + 5300, lo: 0.32, hi: 0.62 };
+    const rockOk = (x: number, y: number) => okBase(x, y, 60) && !nearSite(x, y, 0) && !onRoad(x, y, 16) && !crowded(x, y, 16);
+    for (let i = 0; i < 1150 * area; i++) {
       const x = rng.range(0, WORLD_W), y = rng.range(0, WORLD_H);
       const b = this.biomeAt(x, y);
-      if (b !== B_HIGH && !rng.chance(0.35)) continue;
-      if (!okBase(x, y, 60) || nearSite(x, y, 0) || onRoad(x, y, 16)) continue;
-      if (crowded(x, y, 16)) continue;
-      addProp({ kind: 'rock', variant: b === B_HIGH ? rng.int(0, 3) : rng.int(0, 2), x, y, r: 6, amount: 4 });
+      if (!rng.chance(density(x, y, ROCK_BASE[b] ?? 0.1, rockLayers, rockSwell))) continue;
+      for (const q of growCluster(rng, x, y, { step: 18, p0: 0.55, decay: 0.5, gens: 2, branch: 2, max: 4 }, rockOk)) {
+        addProp({ kind: 'rock', variant: b === B_HIGH ? rng.int(0, 3) : rng.int(0, 2), x: q.x, y: q.y, r: 6, amount: 4 });
+      }
     }
     // 集落の近くには必ず採れる木と岩を置く（土地によって割合を変える）。
     for (const st of this.starts) {
@@ -1570,14 +1599,19 @@ export class World {
         addProp(rock ? { kind: 'rock', variant: rng.int(0, 2), x, y, r: 6, amount: 4 } : { kind: 'tree', variant: b === B_HIGH ? rng.int(3, 4) : rng.int(0, 4), x, y, r: 4, amount: 3 });
       }
     }
-    // 茂み（通れる飾り）：沼は葦、荒野は枯れ藪。
-    for (let i = 0; i < 700 * area; i++) {
+    // 茂み（通れる飾り）：沼は葦、荒野は枯れ藪。水辺と沼に濃く、畑の跡は生け垣の名残でやや濃い。群れで置く（§15 の置き場所の決まり 3・4）。
+    const BUSH_BASE: Record<number, number> = { [B_SWAMP]: 0.55, [B_FOREST]: 0.3, [B_FARM]: 0.22, [B_HIGH]: 0.12, [B_ASH]: 0.16, [B_BATTLE]: 0.16 };
+    const wet: Layer = { w: 0.6, at: (x, y) => { const rv = this.riverAt(x, y); return near(rv.d - rv.w, 6, 90); } };
+    const bushSwell: Swell = { scale: 180, seed: this.seed + 5400, lo: 0.3, hi: 0.6 };
+    const bushOk = (x: number, y: number) => okBase(x, y, 20) && !nearSite(x, y, 0) && !onRoad(x, y, 12);
+    for (let i = 0; i < 1000 * area; i++) {
       const x = rng.range(0, WORLD_W), y = rng.range(0, WORLD_H);
-      if (!okBase(x, y, 20) || nearSite(x, y, 0) || onRoad(x, y, 12)) continue;
       const b = this.biomeAt(x, y);
-      if (b === B_FARM && !rng.chance(0.5)) continue;
-      const variant = b === B_SWAMP ? 2 : b === B_ASH || b === B_BATTLE ? 3 : rng.int(0, 1);
-      addProp({ kind: 'bush', variant, x, y, r: 0, amount: 0 });
+      if (!rng.chance(density(x, y, BUSH_BASE[b] ?? 0.2, [wet], bushSwell))) continue;
+      const variant = b === B_SWAMP ? 2 : b === B_ASH || b === B_BATTLE ? 3 : -1;
+      for (const q of growCluster(rng, x, y, { step: 10, p0: 0.7, decay: 0.55, gens: 3, branch: 2, max: 6 }, bushOk)) {
+        addProp({ kind: 'bush', variant: variant >= 0 ? variant : rng.int(0, 1), x: q.x, y: q.y, r: 0, amount: 0 });
+      }
     }
     // 古戦場の骨と錆びた武具（通れる飾り）。
     const bt = this.history.battle;
@@ -1587,14 +1621,18 @@ export class World {
       if (this.biomeAt(x, y) !== B_BATTLE || !okBase(x, y, 20) || nearSite(x, y, 10) || onRoad(x, y, 12)) continue;
       addProp({ kind: 'wreck', variant: rng.int(0, 4), x, y, r: 0, amount: 0 });
     }
-    // 薬草（沼地。設計書 §17）。
+    // 薬草（沼地。設計書 §17）：沼の中でも水際に寄せ、二つ三つの株で生える（§15 の置き場所の決まり 3・4）。
     let herbs = 0;
+    const herbOk = (x: number, y: number) => this.biomeAt(x, y) === B_SWAMP && okBase(x, y, 30) && !nearSite(x, y, 0) && !crowded(x, y, 10);
     for (let i = 0; i < 20000 && herbs < 90; i++) {
       const x = rng.range(0, WORLD_W), y = rng.range(0, WORLD_H);
       if (this.biomeAt(x, y) !== B_SWAMP) continue;
-      if (!okBase(x, y, 30) || nearSite(x, y, 0) || crowded(x, y, 10)) continue;
-      addProp({ kind: 'herb', variant: rng.int(0, 1), x, y, r: 0, amount: 2 });
-      herbs++;
+      if (!rng.chance(density(x, y, 0.08, [{ w: 0.9, at: wet.at }], null))) continue;
+      for (const q of growCluster(rng, x, y, { step: 12, p0: 0.7, decay: 0.5, gens: 2, branch: 2, max: 3 }, herbOk)) {
+        if (herbs >= 90) break;
+        addProp({ kind: 'herb', variant: rng.int(0, 1), x: q.x, y: q.y, r: 0, amount: 2 });
+        herbs++;
+      }
     }
   }
 

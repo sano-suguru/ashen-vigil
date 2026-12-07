@@ -111,8 +111,9 @@ describe('非常時の吹き出し', () => {
     Tips.update(g, 0.6);
     expect(g.tipSpeaking).toBeNull();
     expect(g.tipsSeen).not.toContain('work');
-    // 収まれば話し始め、また鳴れば途中でやめる。
+    // 収まれば話し始め、また鳴れば途中でやめる（ほかの住民のつぶやきと重ならないよう、つぶやきは止めておく）。
     g.watchAlarm.delete(s.id);
+    for (const o of g.residents) o.sayT = 0;
     g.tipRestT = 0; g.tipCheckT = 0;
     Tips.update(g, 0.6);
     expect(g.tipSpeaking).not.toBeNull();

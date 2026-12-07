@@ -7,7 +7,10 @@ import { WORLD_W, WORLD_H, GRID_W, GRID_H } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
 import { newGame, run, teleport, fencedOf, campOf, knightOf } from '../helpers/game';
 import { townLabel } from '../../src/world/history';
-import { World, G_RUIN, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, RAGGED_OUT } from '../../src/world/world';
+import { World, G_RUIN, G_VILLAGE, G_WATER, G_FORD, G_BRIDGE, G_FOREST, RAGGED_OUT, CACHE_LEAN } from '../../src/world/world';
+import { B_HIGH, B_SWAMP, B_FOREST, B_FARM } from '../../src/world/terrain';
+import { Rng } from '../../src/core/rng';
+import { kindAt } from '../../src/game/wildlife';
 import { valueNoise } from '../../src/core/rng';
 import { CELL, RING_R } from '../../src/game/constants';
 
@@ -172,5 +175,80 @@ describe('物の索引（近くの物だけを探す）', () => {
     for (const i of want) expect(got.has(i), `物 ${i}`).toBe(true);
     w.props.push({ kind: 'rock', variant: 0, x: 1000, y: 900, r: 4, amount: 3 });
     expect(inBox(x0, y0, x1, y1).has(w.props.length - 1), '足した物も渡す').toBe(true);
+  });
+});
+
+describe('岩・茂み・薬草・壺と木箱・獣の種類は原因から（§15）', () => {
+  const w = new World(12345);
+  const of = (k: string) => w.props.filter((p) => p.kind === k);
+  /** 一番近い同じ物までの平均の距離と、同じ数を一様に散らした時のそれとの比（小さいほど群れている）。 */
+  const clump = (a: { x: number; y: number }[], area: number): number => {
+    let sum = 0;
+    for (const p of a) { let best = 1e9; for (const q of a) if (q !== p) best = Math.min(best, Math.hypot(q.x - p.x, q.y - p.y)); sum += best; }
+    return sum / a.length / (0.5 / Math.sqrt(a.length / area));
+  };
+  /** 世界の格子点のうち、条件に合う割合（一様な点の目安）。 */
+  const share = (f: (x: number, y: number) => boolean): number => {
+    let n = 0, hit = 0;
+    for (let y = 40; y < WORLD_H; y += 61) for (let x = 40; x < WORLD_W; x += 67) { n++; if (f(x, y)) hit++; }
+    return hit / n;
+  };
+  const wet = (p: { x: number; y: number }) => { const rv = w.riverAt(p.x, p.y); return rv.d - rv.w < 90; };
+
+  test('岩は高地と崖の足元に寄り、沼にはほとんどなく、群れで置く', () => {
+    const rocks = of('rock');
+    expect(rocks.length).toBeGreaterThan(400);
+    const hi = rocks.filter((p) => w.biomeAt(p.x, p.y) === B_HIGH).length / rocks.length;
+    const sw = rocks.filter((p) => w.biomeAt(p.x, p.y) === B_SWAMP).length / rocks.length;
+    expect(hi).toBeGreaterThan(share((x, y) => w.biomeAt(x, y) === B_HIGH) * 2);
+    expect(sw).toBeLessThan(share((x, y) => w.biomeAt(x, y) === B_SWAMP) * 0.5);
+    expect(clump(rocks, WORLD_W * WORLD_H)).toBeLessThan(0.5);
+  });
+
+  test('茂みは水辺に寄り、群れで置く', () => {
+    const bush = of('bush');
+    expect(bush.filter(wet).length / bush.length).toBeGreaterThan(share((x, y) => wet({ x, y })) * 1.3);
+    expect(clump(bush, WORLD_W * WORLD_H)).toBeLessThan(0.5);
+  });
+
+  test('薬草は沼の中でも水際に寄り、二つ三つの株で生える', () => {
+    const herbs = of('herb');
+    expect(herbs.length).toBeGreaterThan(40);
+    for (const h of herbs) expect(w.biomeAt(h.x, h.y)).toBe(B_SWAMP);
+    const swampWet = share((x, y) => w.biomeAt(x, y) === B_SWAMP && wet({ x, y })) / share((x, y) => w.biomeAt(x, y) === B_SWAMP);
+    expect(herbs.filter(wet).length / herbs.length).toBeGreaterThan(swampWet * 1.2);
+    // 一番近い薬草が 20 より近い株が半分を超える（一つずつ散らばらない）。
+    const close = herbs.filter((h) => herbs.some((o) => o !== h && Math.hypot(o.x - h.x, o.y - h.y) < 20)).length;
+    expect(close / herbs.length).toBeGreaterThan(0.5);
+  });
+
+  test('壺か木箱か・中身が残るかは、町が落ちた訳で変わる（飢えた町の壺は空、火の町は壺が多く、疫病の町は蓄えが残る）', () => {
+    const tally = (lean: typeof CACHE_LEAN.famine) => {
+      const g = new World(12345), rng = new Rng(7);
+      g.caches.length = 0;
+      for (let y = 200; y < WORLD_H - 200; y += 37) for (let x = 200; x < WORLD_W - 200; x += 41) g.placeCaches(rng, x, y, 1, false, undefined, lean);
+      const pots = g.caches.filter((c) => c.kind === 'pot');
+      return { n: g.caches.length, pot: pots.length / g.caches.length, potFull: pots.filter((c) => c.res).length / pots.length, full: g.caches.filter((c) => c.res).length / g.caches.length };
+    };
+    const famine = tally(CACHE_LEAN.famine), plague = tally(CACHE_LEAN.plague), fire = tally(CACHE_LEAN.fire), horde = tally(CACHE_LEAN.horde);
+    expect(famine.n).toBeGreaterThan(200);
+    expect(famine.potFull).toBeLessThan(0.2);
+    expect(plague.full).toBeGreaterThan(famine.full + 0.2);
+    expect(fire.pot).toBeGreaterThan(horde.pot + 0.2);
+  });
+
+  test('獣の種類は土地で変わる（森は猪、畑の跡は兎が多い）', () => {
+    const g = newGame();
+    const spot = (b: number) => { for (let y = 60; y < WORLD_H; y += 47) for (let x = 60; x < WORLD_W; x += 53) if (g.world.biomeAt(x, y) === b && g.world.groundAt(x, y) !== G_FOREST) return { x, y }; return null; };
+    const count = (b: number) => {
+      const p = spot(b)!;
+      expect(p, `土地 ${b} がある`).toBeTruthy();
+      const c = { deer: 0, rabbit: 0, boar: 0 };
+      for (let i = 0; i < 600; i++) c[kindAt(g, p.x, p.y)]++;
+      return c;
+    };
+    const forest = count(B_FOREST), farm = count(B_FARM);
+    expect(forest.boar).toBeGreaterThan(farm.boar * 1.8);
+    expect(farm.rabbit).toBeGreaterThan(forest.rabbit * 2);
   });
 });
