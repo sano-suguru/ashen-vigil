@@ -185,7 +185,7 @@ const FS: Record<string, string> = {
     }`,
   final: `${HIGH}precision mediump float; varying vec2 uv;
     uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir, sky;
-    uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, cK;
+    uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, cK, taintN;
     uniform HP vec4 tF01, tF23;
     uniform vec4 grain;
     uniform vec3 sun;
@@ -246,6 +246,8 @@ ${NOISE}
       // 穢れの場所：濃く、病んだ色の霧。
       float tn = 0.;
       for (int i = 0; i < ${MAX_TAINT}; i++) {
+        // 画面に入る場所の数で打ち切る（空の分まで回すと、場所がない時でも重い GPU がある）。
+        if (float(i) >= taintN) break;
         vec4 t = taint[i];
         if (t.z <= 0.) continue;
         vec2 d = (px - t.xy) / vec2(t.z, t.z * 0.62);
@@ -328,8 +330,12 @@ export class Post {
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, CLOUD_TEX, CLOUD_TEX, 0, gl.RGBA, gl.UNSIGNED_BYTE, texData());
+    this.noLight = this.newTex();
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([128, 128, 128, 0]));
   }
   private cloudTex: WebGLTexture;
+  /** 灯りの向きの絵の代わり（どこも向きなし：ldir の灯りがない時の出力と同じ）。 */
+  private noLight: WebGLTexture;
 
   private program(fs: string): WebGLProgram {
     const gl = this.gl, p = gl.createProgram()!;
@@ -469,13 +475,18 @@ export class Post {
     const ta = (p.time % 1000) * 0.0062832, [tF01, tF23] = octaves(Math.cos(ta) * 5.4, Math.sin(ta) * 5.4);
     // zw は区画ごとのずらし（奇数：区画ごとに違う所を引く）。
     const gs = Math.floor((p.time % 1) * 997), grain = [gs % NOISE_P, Math.floor(gs / NOISE_P), 1 + 2 * ((gs * 7) % 16), 1 + 2 * ((gs * 13) % 16)];
-    const ld = this.target('ld', w4, h4);
-    this.pass('ldir', ld, {}, { res: [W, H], la, lb });
-    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ld.tex }, {
+    // 灯りの向き：照らす灯りが一つもなければ（昼など）、どこも「向きなし」の 1 画素の絵で足りる。
+    let ldTex = this.noLight;
+    if (lb.some((_, i) => i % 3 === 1 && lb[i] > 0)) {
+      const ld = this.target('ld', w4, h4);
+      this.pass('ldir', ld, {}, { res: [W, H], la, lb });
+      ldTex = ld.tex;
+    }
+    this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ldTex }, {
       cK: cl.k,
       amb: p.amb,
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, fogK: p.fog,
-      fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, veil: p.veil, veilA: p.veilA, tF01, tF23, grain,
+      fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), veil: p.veil, veilA: p.veilA, tF01, tF23, grain,
     });
     mark?.('仕上げ：光と霧');
   }
