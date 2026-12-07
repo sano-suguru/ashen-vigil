@@ -31,6 +31,8 @@ export interface BodyInput {
   attack: boolean;
   /** 攻撃のボタンを押し続けている（高い所で弓を引く。§36）。 */
   draw?: boolean;
+  /** 引いている弓を、放たずにやめる（持ち場を決める画面に入った時など。ボタンを離したのではない）。 */
+  cancelDraw?: boolean;
   block: boolean;
   dodge: boolean;
   swap: boolean;
@@ -510,6 +512,7 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
     if (inp.attack && e.loose === 0 && k.stamina >= 10) { e.draw = 0.001; e.aim = null; e.tx = e.ty = undefined; }
     return true;
   }
+  if (inp.cancelDraw) { e.draw = 0; e.aim = null; return true; }
   e.draw += dt;
   const t = aimTarget(g, inp.aimX, inp.aimY);
   e.aim = t ? t.id : null;

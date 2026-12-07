@@ -828,7 +828,7 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
   if (hr && hr.age < 15) return null;
   let best: { sid: number; perch: Perch } | null = null, bd = HERO_CLIMB_R;
   for (const s of g.settlements) {
-    if (Math.abs(s.x - x) > 700 || Math.abs(s.y - y) > 700) continue;
+    if (s.fallen || Math.abs(s.x - x) > 700 || Math.abs(s.y - y) > 700) continue; // 滅んだ集落の台には登らない（守る者も矢を作る者もいない）
     // 毎コマ（F の札を出すか）呼ぶので、遠い建物は登り口を求める前に外す。
     const near = (b: Building) => { const m = 40 + b.w / 2; return Math.abs(b.x - x) < m && Math.abs(b.y - y) < m; };
     const feet: { x: number; y: number }[] = towers(g, s).filter(near).map((b) => towerSpot(g, b));

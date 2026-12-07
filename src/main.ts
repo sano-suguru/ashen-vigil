@@ -494,7 +494,7 @@ function bodyInput(): BodyInput {
     aimX: aim.x,
     aimY: aim.y,
     attack: input.lmbPressed && !placing,
-    draw: input.lmb && !placing,
+    draw: input.lmb && !placing, cancelDraw: !!placing,
     block: input.rmb,
     dodge: input.wasPressed('Space'),
     swap: input.wasPressed('KeyR'),
