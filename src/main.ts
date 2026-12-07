@@ -187,6 +187,9 @@ input.onGesture = () => audio.unlock();
 
 // 画面の効果（光・にじみ・箱庭のぼかし・霧）と fps の表示。URL に ?fps を付けても fps が出る。
 ui.fxAvailable = !!renderer.post;
+// 選んだことがなければ、WebGL を CPU で描く環境（GPU がない）では「低」から始める（設計書 §10）。
+// 道具（Playwright のスクショ・測り）が動かす時は除く（「高」の見た目で撮る・比べるため）。
+if (renderer.post?.software && !navigator.webdriver) ui.fxLevel = 'low';
 try {
   const fx = localStorage.getItem('lychgate-fx');
   if (fx === 'high' || fx === 'low' || fx === 'off') ui.fxLevel = fx;
