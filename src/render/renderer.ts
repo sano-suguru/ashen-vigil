@@ -29,6 +29,7 @@ import { fellBy as fellBy_ } from '../game/past';
 const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
 import { Post } from './post';
 import { Clouds } from './clouds';
+import { Wind } from './wind';
 import { FrameProf, profMode } from './prof';
 import { BODY } from '../game/body';
 import * as Hero from '../game/hero';
@@ -222,6 +223,8 @@ export class Renderer {
   private lightSame = false;
   /** 地面を流れる雲の影（設計書 §24「空」）。 */
   private clouds = new Clouds();
+  /** 木を揺らす風（雲と同じ向き）。 */
+  private wind = new Wind();
   /** 文字の層に後で描く物（体力の棒など）。 */
   private deferred: (() => void)[] = [];
   /** 今のフレームの灯り（ゆらぐ影に使う）。 */
@@ -349,6 +352,7 @@ export class Renderer {
     this.builtAt.clear();
     this.buildsReady = false;
     this.clouds = new Clouds(); // 前の世界の空を持ち越さない
+    this.wind = new Wind();
     this.cam.x = g.body.x;
     this.cam.y = g.body.y;
   }
@@ -427,6 +431,12 @@ export class Renderer {
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
     this.clouds.step(g, paused(dt) ? 0 : realDt, dk, this.scenery || !!g.flowing?.between, g.fx.find((f) => f.kind === 'wind')?.angle);
+    {
+      // 冷たい風（§41）の強さは、吹き始めと終わりが弱い（粒の吹き込みと同じ形）。
+      const gust = g.fx.find((f) => f.kind === 'wind');
+      const gs = gust ? Math.pow(Math.max(0, Math.sin((Math.PI * gust.t) / gust.life)), 0.8) : 0;
+      this.wind.step(g.weather, paused(dt) ? 0 : realDt, this.clouds.windDir, gs, cam.angle, this.scenery || !!g.flowing?.between);
+    }
 
     // 場面はふつう地面が画面を覆うので、下地は塗らない（clampCam が世界の外を写さない）。
     // 窓が極端に横長な時や、揺れで画面の隅が世界の外へ出た時だけ塗る（塗らないと前のコマが残る）。
@@ -1332,7 +1342,13 @@ export class Renderer {
       const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump';
       const see = occ && key > kKey;
       const casts = p.kind !== 'herb' && p.kind !== 'camp';
-      list.push({ key, draw: () => { this.occluding = occ; this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc, see); this.occluding = false; }, shadow: casts ? () => this.castShadow(name, variant, p.x, p.y, angle, 0, 1, sc) : undefined });
+      // 木は風に揺れる（設計書 §10「木の揺れ」）。若木はよくしなり、枯れ木は硬い。切り株は揺れない。
+      const flex = p.kind === 'tree' && name !== 'stump' ? (variant === 7 ? 0.45 : young ? 1.5 : 1) : 0;
+      list.push({ key, draw: () => {
+        this.occluding = occ;
+        this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc, see, false, flex && !this.wind.still ? this.wind.lean(p.x, p.y, flex) : 0);
+        this.occluding = false;
+      }, shadow: casts ? () => this.castShadow(name, variant, p.x, p.y, angle, 0, 1, sc) : undefined });
     }
 
     // 地面に散らした飾り（草むら・石・骨）と、調べられる壺・木箱（設計書 §10）。
@@ -1871,7 +1887,8 @@ export class Renderer {
 
   /** see が真なら、主人公にかかる所を丸く抜いて描く（人物の手前にあって人物を隠す物）。 */
   /** flat：面の向きの絵を描かない（地面に散らした小さな飾り。下の地面と同じ上向きで照らす。描く回数を半分にする）。 */
-  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false): void {
+  /** lean は風の傾き：根元（地面の点）を軸に、上へ 1 画素ごとに横へずらす画素（wind.ts）。 */
+  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
     if (this.prefetchNow) {
       // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。
@@ -1886,6 +1903,22 @@ export class Renderer {
     const dx = Math.round(s.x - b.ax * k), dy = Math.round(s.y - b.ay * k), dw = b.canvas.width * k, dh = b.canvas.height * k;
     ctx.imageSmoothingEnabled = false;
     if (this.occluding && ctx === this.sctx) this.xrayOcclude(b.canvas, dx, dy, dw, dh);
+    if (lean !== 0) {
+      // 根元の高さ（s.y）はそのままに、上ほど横へずらす（場面と面の向きの絵の両方を同じだけ）。
+      ctx.save();
+      ctx.transform(1, 0, -lean, 1, lean * s.y, 0);
+      const nOn = this.normalsOn && ctx === this.sctx;
+      if (nOn) { this.nctx.save(); this.nctx.transform(1, 0, -lean, 1, lean * s.y, 0); }
+      this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
+      if (nOn) this.nctx.restore();
+      ctx.restore();
+      return;
+    }
+    this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
+  }
+
+  private drawModelAt(b: { canvas: HTMLCanvasElement; normal: HTMLCanvasElement }, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean): void {
+    const ctx = this.ctx;
     const h = this.hole;
     if (see && h && h.x + h.r > dx && h.x - h.r < dx + dw && h.y + h.r > dy && h.y - h.r < dy + dh) {
       // 面の向きは、穴の中を書かない（穴から見える主人公の向きを残し、主人公として照らす）。
@@ -2286,7 +2319,7 @@ export class Renderer {
       else { pose = 'walk'; frame = 0; }
     }
     // 穢れの樹：ふだんは枝先がゆっくり揺れ、根を突き出す予兆の間は幹が震える（設計書 §28）。
-    if (!dead && u.kind === 'tree') { if (u.rootWarn != null) { pose = 'attack'; frame = Math.floor(time * 20); } else { pose = 'walk'; frame = Math.floor(time * 1.2 + u.id); } }
+    if (!dead && u.kind === 'tree') { if (u.rootWarn != null) { pose = 'attack'; frame = Math.floor(time * 20); } else { pose = 'walk'; frame = 0; } } // 穢れの樹は風に揺れず、待つ間は止まっている（wind.ts）
     // 弔い鐘：ふだんは静かに吊られ、鳴る前の 2 秒は大きく揺れる（設計書 §28）。
     if (!dead && u.kind === 'bell') { if (bellSwinging(u)) { pose = 'attack'; frame = Math.floor(time * 3); } else { pose = 'guard'; frame = 0; } }
     // 屍喰い鴉：飛ぶ時は羽ばたき、急降下の前は翼を高く上げ、地に降りるとついばむ（設計書 §28）
