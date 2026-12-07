@@ -21,9 +21,9 @@ import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/wor
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
 import { variantFor, applyVariant, hasTree, spawnTree } from './undead';
 import * as Miasma from './miasma';
-import { WORK_RATE as WORK_RATE_, beatHit as beatHit_ } from './motion';
-/** 木を伐る拍子（作業の一つ一つの手で読む。重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
-const WORK_RATE = WORK_RATE_, beatHit = beatHit_;
+import { CHANNEL_RATE as CHANNEL_RATE_, beatHit as beatHit_ } from './motion';
+/** 手作業の拍子（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
+const CHANNEL_RATE = CHANNEL_RATE_, beatHit = beatHit_;
 import { skill, practice } from './skills';
 import * as Work from './work';
 import * as Jobs from './jobs';
@@ -509,6 +509,7 @@ export function canBreakAltar(g: Game, s: Site): boolean {
 }
 
 export function startBreakAltar(g: Game, s: Site): void {
+  g.body.facing = Math.atan2(s.altarY - g.body.y, s.altarX - g.body.x); // 祭壇の方を向いて打つ
   g.body.channel = { kind: 'altar', id: s.id, t: 0, total: ALTAR_TIME };
 }
 
@@ -554,6 +555,7 @@ export function startHerb(g: Game, i: number): string | null {
   if (!p || p.amount <= 0) return 'もう摘める物がない。';
   if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
+  g.body.facing = Math.atan2(p.y - g.body.y, p.x - g.body.x); // 草の方を向いて摘む
   g.body.channel = { kind: 'herb', id: i, t: 0, total: HERB_TIME };
   return null;
 }
@@ -583,14 +585,29 @@ function finishChannel(g: Game): void {
   }
 }
 
-/** 作業を進める（knight.ts から毎 tick）。動く・斬る・避けると止まる。 */
-/** 道具を振る作業の打つ先（木・岩・瓦礫の山・建物）。もう打つ物がなければ null。 */
+/**
+ * 手作業の打つ先・向かう先（木・岩・瓦礫の山・建物・鍛冶場・畑・獲物・手当ての相手・亡骸・祭壇）。
+ * 打つ先がもうなければ null（その時は手を止める）。打つ先を持たない作業（清める・誓い・鐘）は体の場所。
+ */
 function workTarget(g: Game, c: NonNullable<Game['body']['channel']>): { x: number; y: number } | null {
-  if (c.kind === 'chop' || c.kind === 'mine') { const p = g.world.props[c.id]; return p && p.amount > 0 ? p : null; }
-  if (c.kind === 'salvage') return pileLeft(g, c.id) > 0 ? g.world.piles[c.id] ?? null : null;
-  return g.building(c.id) ?? null;
+  switch (c.kind) {
+    case 'chop': case 'mine': case 'herb': { const p = g.world.props[c.id]; return p && p.amount > 0 ? p : null; }
+    case 'salvage': return pileLeft(g, c.id) > 0 ? g.world.piles[c.id] ?? null : null;
+    case 'build': case 'tend': case 'harvest': return g.building(c.id) ?? null;
+    case 'forge': { const s = g.settlement(c.id); const b = s && smithy(g, s); return b && isStanding(b) ? b : null; }
+    case 'butcher': return g.animals.find((a) => a.id === c.id && a.state === 'down') ?? null;
+    case 'tendwound': { const o = g.resident(c.id); return o && o.alive ? o : null; }
+    case 'keep': return g.corpses.find((o) => o.id === c.id && o.carrier == null) ?? null;
+    case 'bury': return c.corpse == null ? g.body : g.corpses.find((o) => o.id === c.corpse && o.carrier == null) ?? null;
+    case 'altar': { const st = g.world.sites[c.id]; return st ? { x: st.altarX, y: st.altarY } : null; }
+    default: return g.body;
+  }
 }
 
+/** 静かな祈りの音の間（住民の弔い・清め・手当てと同じ）。 */
+const PRAY_SOUND = 2;
+
+/** 作業を進める（body.ts から毎 tick）。動く・斬る・避けると止まる。 */
 export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   const c = g.body.channel;
   if (!c) return;
@@ -600,23 +617,37 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   }
   const prev = c.t;
   c.t += dt;
-  if (c.kind === 'chop' || c.kind === 'mine' || c.kind === 'salvage' || c.kind === 'build') {
-    // 木を伐る・石を割る・瓦礫を掘る・建てる：住民と同じ拍子で斧・つるはし・槌を振り、打つ瞬間（描く姿の「打つ」コマ）に
-    // 音と木屑・石片を出す（motion.ts）。打つ先がなくなった（住民が先に伐り尽くした・掘り尽くした・建物が消えた）ら手を止める。
-    const at = workTarget(g, c);
-    if (!at) { g.body.channel = null; return; }
-    if (beatHit(prev * WORK_RATE, c.t * WORK_RATE)) {
-      const back = Math.atan2(g.body.y - at.y, g.body.x - at.x);
-      if (c.kind === 'build') g.play('hammer', at.x, at.y, 0.45);
-      else {
-        const wood = c.kind === 'chop';
-        g.play(wood ? 'chop' : 'mine', at.x, at.y, 0.5);
-        g.addFx({ kind: 'chips', x: at.x, y: at.y, z: wood ? 9 : c.kind === 'mine' ? 4 : 3, life: 0.55, color: wood ? 'wood' : 'stone', angle: back });
+  // 住民と同じ物を持ち、同じ拍子で動き、打つ瞬間（描く姿の「打つ」コマ。motion.ts の heroWork）に住民と同じ音と屑を出す。
+  // 打つ先がなくなった（住民が先に伐り尽くした・掘り尽くした・獲物や亡骸が運ばれた・建物が消えた）ら手を止める。
+  const at = workTarget(g, c);
+  if (!at) { g.body.channel = null; return; }
+  const k = g.body, rate = CHANNEL_RATE[c.kind];
+  if (rate != null && beatHit(prev * rate, c.t * rate)) {
+    const back = Math.atan2(k.y - at.y, k.x - at.x);
+    const ahead = (d: number) => ({ x: k.x + Math.cos(k.facing) * d, y: k.y + Math.sin(k.facing) * d });
+    switch (c.kind) {
+      case 'chop': g.play('chop', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: 9, life: 0.55, color: 'wood', angle: back }); break;
+      case 'mine': case 'salvage': g.play('mine', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: c.kind === 'mine' ? 4 : 3, life: 0.55, color: 'stone', angle: back }); break;
+      case 'build': g.play('hammer', at.x, at.y, 0.45); break;
+      case 'forge': {
+        const b = at as Building;
+        g.play('anvil', b.x, b.y, 0.35);
+        g.addFx({ kind: 'spark', x: b.x + b.w * 0.1, y: b.y + b.d * 0.15, z: 8, life: 0.3 });
+        break;
       }
+      case 'tend': { const p = ahead(7); g.play('hoe', k.x, k.y, 0.3); g.addFx({ kind: 'chips', x: p.x, y: p.y, z: 1, life: 0.45, color: 'soil', angle: k.facing + Math.PI }); break; }
+      case 'harvest': { const p = ahead(4); g.play('reap', k.x, k.y, 0.3); g.addFx({ kind: 'chips', x: p.x, y: p.y, z: 3, life: 0.45, color: 'straw', angle: k.facing + Math.PI }); break; }
+      case 'herb': g.play('pick_up', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: 2, life: 0.4, color: 'leaf', angle: back }); break;
+      case 'butcher': g.play('whittle', at.x, at.y, 0.35); break;
+      case 'altar': g.play('wall_hit', at.x, at.y, 0.5); g.addFx({ kind: 'chips', x: at.x, y: at.y, z: 6, life: 0.55, color: 'stone', angle: back }); break;
     }
-  } else if (c.kind === 'swear' || c.kind === 'unbind') {
-    if (Math.floor(prev / 1.5) !== Math.floor(c.t / 1.5)) g.play('heal', g.body.x, g.body.y, 0.5);
-  } else if (c.kind !== 'herb' && Math.floor(prev / 0.6) !== Math.floor(c.t / 0.6)) g.play(c.kind === 'altar' ? 'wall_hit' : 'build', g.body.x, g.body.y, 0.5);
+  }
+  if (c.kind === 'swear' || c.kind === 'unbind') {
+    if (Math.floor(prev / 1.5) !== Math.floor(c.t / 1.5)) g.play('heal', k.x, k.y, 0.5);
+  } else if (c.kind === 'tendwound' || c.kind === 'bury' || c.kind === 'cleanse' || c.kind === 'keep') {
+    if (Math.floor(prev / PRAY_SOUND) !== Math.floor(c.t / PRAY_SOUND)) g.play('heal', at.x, at.y, 0.25);
+  }
+  // 鐘は、綱を引いて揺れを付けてから、終わりに鳴る（work.ts の finishBell）。
   if (c.t >= c.total) finishChannel(g);
 }
 

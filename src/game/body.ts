@@ -13,7 +13,7 @@ import * as Hero from './hero';
 import { practice } from './skills';
 import { die } from './residents';
 import { onHuntHit } from './work';
-import { channelHold } from './motion';
+import { plantsTorch } from './motion';
 
 export interface BodyInput {
   /** ワールド座標での移動方向（長さ 0..1）。 */
@@ -64,11 +64,11 @@ export function lightRadius(k: Body): number {
 }
 
 /**
- * 道具を振る作業（木を伐る・石を割る・瓦礫を掘る・建てる）の間は、松明を足元の脇（打つ先と反対の後ろ、左手の側寄り）の地面に立てる。
+ * 道具を握る手作業（祭壇を砕くほかのすべて）の間は、松明を足元の脇（打つ先と反対の後ろ、左手の側寄り）の地面に立てる。
  * 明かりと、死霊を退ける力はそこから出る。作業をやめると手に戻る。立てていなければ null。
  */
 export function plantedTorch(k: Body): { x: number; y: number } | null {
-  if (k.dead || k.offhand !== 'torch' || !channelHold(k.channel?.kind)) return null;
+  if (k.dead || k.offhand !== 'torch' || !plantsTorch(k.channel?.kind)) return null;
   const c = Math.cos(k.facing), s = Math.sin(k.facing);
   return { x: k.x + s * PLANT_SIDE - c * PLANT_BACK, y: k.y - c * PLANT_SIDE - s * PLANT_BACK };
 }
