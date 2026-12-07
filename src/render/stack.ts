@@ -38,6 +38,9 @@ const baked = new Map<string, { b: Baked; page: Page }>();
 /** 崩れ落ちる途中の絵は一秒ほどしか使わないので、まとめ絵に入れず、別の小さな置き場に一枚ずつ持つ（長く使う絵を押し出さないように）。影も同じ。 */
 const fallBaked = new Map<string, Baked>(), fallShadows = new Map<string, Shadow>();
 const MAX_FALL = 48;
+/** まとめ絵より大きな絵（今の模型にはない）は、一枚ずつ別に持つ。 */
+const bigBaked = new Map<string, Baked>();
+const MAX_BIG = 64;
 
 // まとめ絵：焼いた絵を大きな画像に敷き詰める。一枚ずつ別の画像だと、GPU は絵を替えるたびに描くのを区切るので、
 // 同じ画像から切り出して描く物を増やし、続けて描けるようにする。
@@ -54,6 +57,8 @@ const MAX_PAGES = 6;
 const HARD_PAGES = MAX_PAGES * 2;
 /** 「しばらく」のコマ数（先に焼く時に空けてよい・上限を越えた分を捨ててよい）。 */
 const STALE = 300;
+/** 先に焼く場所がない時に、次に試すまでのコマ数。 */
+const AHEAD_RETRY = 60;
 /** 絵と絵の間の空き（隣の絵の縁を拾わないように。焼いた絵自体にも透明な縁がある）。 */
 const GAP = 1;
 interface Page {
@@ -76,15 +81,16 @@ const pages: Page[] = [];
 let frameNo = 0;
 /** 先に焼いている間か（描くための取り出しではない）。 */
 let ahead = false;
-/** 先に焼く場所がなく、やめている。まとめ絵が空くか増えるまで。 */
-let aheadBlocked = false;
+/** 先に焼く場所がなく、このコマまでやめている（まとめ絵が空くか増えれば、すぐ再開する）。 */
+let aheadBlockedUntil = 0;
 export function beginBakeFrame(): void {
   frameNo++;
   // 上限を越えた分は、まだ何も描いていないコマの始めに捨てる。
   while (pages.length > MAX_PAGES) {
     let old = pages[0];
     for (const p of pages) if (p.drawn < old.drawn) old = p;
-    if (old.drawn >= frameNo - STALE && pages.length <= HARD_PAGES) break;
+    // 天井を越えていても、前のコマに描いた物は捨てない（捨ててもすぐ焼き直して、毎コマ繰り返すだけなので）。
+    if (old.drawn >= frameNo - (pages.length > HARD_PAGES ? 1 : STALE)) break;
     emptyPage(old);
     pages.splice(pages.indexOf(old), 1);
   }
@@ -97,13 +103,13 @@ function emptyPage(p: Page): void {
   p.ctx.clearRect(0, 0, PAGE, PAGE);
   p.nctx.clearRect(0, 0, PAGE, PAGE);
   p.x = p.y = p.rowH = 0;
-  aheadBlocked = false;
+  aheadBlockedUntil = 0;
 }
 
 function newPage(): Page {
   const canvas = document.createElement('canvas'), normal = document.createElement('canvas');
   canvas.width = canvas.height = normal.width = normal.height = PAGE;
-  aheadBlocked = false;
+  aheadBlockedUntil = 0;
   return { canvas, normal, ctx: canvas.getContext('2d')!, nctx: normal.getContext('2d')!, x: 0, y: 0, rowH: 0, keys: [], drawn: -1, touched: frameNo };
 }
 
@@ -133,7 +139,8 @@ function allocate(W: number, H: number): { page: Page; x: number; y: number } | 
       if (ok && (!victim || p.drawn < victim.drawn || (p.drawn === victim.drawn && p.touched < victim.touched))) victim = p;
     }
     if (!victim && ahead) {
-      aheadBlocked = true;
+      // まとめ絵が古くなれば空けられるようになるので、しばらくしたらまた試す。
+      aheadBlockedUntil = frameNo + AHEAD_RETRY;
       return null;
     }
   }
@@ -145,8 +152,8 @@ function allocate(W: number, H: number): { page: Page; x: number; y: number } | 
   return fit(victim);
 }
 
-/** 先に焼く物の待ち行列（鍵 → 焼き方）。 */
-const pending = new Map<string, () => void>();
+/** 先に焼く物の待ち行列（鍵 → 焼き方）。影は別の行列（まとめ絵が空かずに物を先に焼けない間も、影は作る）。 */
+const pending = new Map<string, () => void>(), shadowPending = new Map<string, () => void>();
 const MAX_PENDING = 600;
 /** これまでに焼いた数（確かめの道具が、回した直後に焼いた数を数えるのに使う）。 */
 export let bakeCount = 0;
@@ -178,6 +185,11 @@ export function angleIndex(angle: number): number {
  * ruin: 0..1 の傷み（0.95 以上は瓦礫）。1 を超える値は崩れ落ちる途中（1 + 進み。瓦礫の高さまで沈んでいく）。cut: 0..1 建設の進み具合（1 で完成）。
  */
 export function getBaked(name: ModelName, variant: number, angle: number, ruin = 0, cut = 1, scale = 1): Baked {
+  return lookupOrBake(name, variant, angle, ruin, cut, scale)!;
+}
+
+/** 先に焼いている間（ahead）に、まとめ絵に置き場がなければ、焼いた分を捨てて null を返す。描く時は null にならない。 */
+function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number): Baked | null {
   const ai = angleIndex(angle);
   const rq = ruinCode(ruin);
   const cq = cut >= 1 ? 8 : Math.max(1, Math.floor(cut * 8));
@@ -187,25 +199,24 @@ export function getBaked(name: ModelName, variant: number, angle: number, ruin =
     touch(e.page);
     return e.b;
   }
-  const f = fallBaked.get(key);
+  const store = rq > 4 ? fallBaked : bigBaked;
+  const f = store.get(key);
   if (f) {
-    fallBaked.delete(key);
-    fallBaked.set(key, f);
+    store.delete(key);
+    store.set(key, f);
     return f;
   }
   const px = bake(model(name, variant, snow), (ai / ANGLE_STEPS) * Math.PI * 2, ruinOfCode(rq), cq / 8, scale);
   bakeCount++;
-  const fits = rq <= 4 && px.W <= PAGE && px.H <= PAGE;
-  const at = fits ? allocate(px.W, px.H) : null;
-  // 先に焼いた分の置き場がない時は、持たずに捨てる（描く時にまた焼く）。
-  if (fits && !at) return standalone(px);
-  if (!at) {
-    // まとめ絵に入れない絵（崩れ落ちる途中の絵と、まとめ絵より大きな絵）は、一枚ずつの画像で小さな置き場に持つ。
+  if (rq > 4 || px.W > PAGE || px.H > PAGE) {
+    // まとめ絵に入れない絵（崩れ落ちる途中の絵と、まとめ絵より大きな絵）は、一枚ずつの画像で別の置き場に持つ。
     const one = standalone(px);
-    fallBaked.set(key, one);
-    if (fallBaked.size > MAX_FALL) fallBaked.delete(fallBaked.keys().next().value!);
+    store.set(key, one);
+    if (store.size > (rq > 4 ? MAX_FALL : MAX_BIG)) store.delete(store.keys().next().value!);
     return one;
   }
+  const at = allocate(px.W, px.H);
+  if (!at) return null;
   const { page, x, y } = at;
   page.ctx.putImageData(px.color, x, y);
   page.nctx.putImageData(px.normal, x, y);
@@ -273,12 +284,12 @@ export function prefetchBaked(name: ModelName, variant: number, angle: number, r
   // 崩れ落ちる途中の絵は、隣の向きまでは焼かない（崩れ始めに prefetchFall で頼む）。
   if (ruinCode(ruin) > 4) return;
   const key = bakedKey(name, variant, angleIndex(angle), ruin, cut, scale);
-  if (baked.has(key) || pending.has(key) || pending.size >= MAX_PENDING) return;
+  if (baked.has(key) || bigBaked.has(key) || pending.has(key) || pending.size >= MAX_PENDING) return;
   const snowy = snow;
   pending.set(key, () => {
-    if (baked.has(key)) return;
+    if (baked.has(key) || bigBaked.has(key)) return;
     // 積んだ時と焼く時で冬かどうかが変わっていれば、焼かない（違う絵を同じ鍵で持たないように）。
-    if (snowy === snow) getBaked(name, variant, angle, ruin, cut, scale);
+    if (snowy === snow) lookupOrBake(name, variant, angle, ruin, cut, scale);
   });
 }
 
@@ -315,8 +326,14 @@ export function shownRuin(ruin: number): number {
 /** 先に焼く物を、budgetMs ミリ秒まで焼く。 */
 export function bakeIdle(budgetMs: number): void {
   const t0 = performance.now();
+  // 影は物より先に描くので、先に作る。
+  for (const [key, fn] of shadowPending) {
+    if (performance.now() - t0 >= budgetMs) return;
+    shadowPending.delete(key);
+    fn();
+  }
   for (const [key, fn] of pending) {
-    if (aheadBlocked || performance.now() - t0 >= budgetMs) break;
+    if (frameNo < aheadBlockedUntil || performance.now() - t0 >= budgetMs) return;
     pending.delete(key);
     aheadOf(fn);
   }
@@ -586,7 +603,7 @@ export interface Shadow {
 const shadows = new Map<string, Shadow>();
 // 物の絵と同じだけ持つ（隣の向きも先に作るので、少ないと見えている物の影を追い出して作り直し続ける）。
 const MAX_SHADOWS = 1600;
-/** 先に作る影が、待ち行列に入れてよい数（物の絵を先に焼く分を残す。影は物より先に描くので、先に積まれる）。 */
+/** 先に作る影が、待ち行列に入れてよい数。 */
 const MAX_PENDING_SHADOWS = MAX_PENDING / 2;
 /** 縁のうち、根元からこの画素数より遠い所を「遠い縁」とする。 */
 const RIM_FAR = 10;
@@ -623,8 +640,8 @@ function shadowKey(name: ModelName, variant: number, ai: number, ruin: number, c
 export function prefetchShadow(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, sunIdx: number, ux: number, uy: number): void {
   if (ruinCode(ruin) > 4) return;
   const key = shadowKey(name, variant, angleIndex(angle), ruin, cut, scale, sunIdx, ux, uy);
-  if (shadows.has(key) || pending.has(key) || pending.size >= MAX_PENDING_SHADOWS) return;
-  pending.set(key, () => {
+  if (shadows.has(key) || shadowPending.has(key) || shadowPending.size >= MAX_PENDING_SHADOWS) return;
+  shadowPending.set(key, () => {
     if (!shadows.has(key)) getShadow(name, variant, angle, ruin, cut, scale, sunIdx, ux, uy);
   });
 }
