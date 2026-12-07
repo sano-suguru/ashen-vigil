@@ -1,6 +1,6 @@
 // 務めごとの装い・持ち物・姿（採集人から先の住民）。体の組み立ては resident.ts の build。
 // 農夫・薬師・男の子は resident.ts の中で作る（前に作った見た目を変えないため）。
-import { Part, hsh, add, lerp3, type V3 } from './kit';
+import { Part, hsh, add, lerp3, type Model, type V3 } from './kit';
 import {
   SKIN, SKIN_SH, HAIR, HAIR_D, CLOTH, CLOTH_D, BELT, BUCKLE, ROPE, ROPE_D, WOOD, IRON, IRON_D, STEEL, SHIRT, HOOD, HOOD_D,
   LEATHER, LEATHER_D, STICK_W, STRING, FEATHER, HERB_L, STRAW, STRAW_D, LINEN, LINEN_D, APRON, APRON_D, HOT, SHIRT_D, GOLD, BRONZE, EMBER, SMOKE, ZEYE, SOCKET, ASH,
@@ -916,13 +916,15 @@ function brim(c: Ctx): void {
 function longHair(c: Ctx): void {
   const { m, hc, sho, T } = c;
   const low = sho - 2.9;
+  const hcL = c.Ti(hc[0], hc[1], hc[2]); // 頭の中心を胴の中の座標で（頭の高さではひねりがないので、傾きを戻すだけ）
   m.fill(Part.Head, ...c.B([hc[0] - 3.2, hc[1] - 4.5, low - 1], [hc[0] + 3.2, hc[1] + 1.2, hc[2] + 1]), (x, y, z) => {
     if (z > hc[2] + 0.2 || z < low - 0.8) return 0;
-    // 背の面（頭の後ろの丸みから、首を越えて背へ）。幅も、肩から下は胴の中の横（胴をひねった時も背に沿う）。
+    // 背の面（頭の後ろの丸みから、首を越えて背へ）。高さのどこでも胴の中の座標で測る：胴のひねりは肩でいっぱい、
+    // 首の上（sho+2）で戻るので、その間の髪も同じだけ回り、襟・肩掛けとずれない（頭の高さではひねりがなく、頭に沿う）。
     const [lx, ly, lz] = c.Ti(x, y, z);
-    const dx = lz > sho + 0.6 ? x - hc[0] : lx - hc[0];
-    const back = lz > sho + 0.6 ? hc[1] - Math.sqrt(Math.max(0, 1 - ((z - hc[2]) / 2.75) ** 2)) * 2.7 : -1.65 - Math.max(0, sho + 0.6 - lz) * 0.06;
-    const yy = lz > sho + 0.6 ? y : ly;
+    const dx = lz > sho + 0.6 ? lx - hcL[0] : lx - hc[0];
+    const back = lz > sho + 0.6 ? hcL[1] - Math.sqrt(Math.max(0, 1 - ((lz - hcL[2]) / 2.75) ** 2)) * 2.7 : -1.65 - Math.max(0, sho + 0.6 - lz) * 0.06;
+    const yy = ly;
     const w = 2.35 - Math.max(0, sho - lz) * 0.12;
     if (Math.abs(dx) > w || yy > back + 0.35 || yy < back - 1.15) return 0;
     const tip = low + (hsh(x, 0, 0, 17) < 0.4 ? 0.7 : 0) + (Math.abs(dx) > w - 0.6 ? 0.6 : 0);
@@ -1056,8 +1058,17 @@ export function holdGear(c: Ctx): void {
  * 頭の向きは振る向き（振り上げた時は前後、打ち下ろした時は上下）。
  */
 function pickaxe(c: Ctx): void {
-  const { m, g } = c;
-  const td = norm(g.tool), hd = g.handR, len = 7.2;
+  pickTool(c.m, c.g.handR, c.g.tool, RES_TOOL);
+}
+
+/** 道具の色の番号（住民の色の表。騎士は自分の表に同じ色を置いて渡す）。 */
+export interface ToolMats { wood: number; iron: number; ironD: number; steel: number }
+const RES_TOOL: ToolMats = { wood: WOOD, iron: IRON, ironD: IRON_D, steel: STEEL };
+
+/** つるはし（住民と騎士で同じ形）。hd は右手（頭の側）、tool は柄の向き（手から頭へ）。 */
+export function pickTool(m: Model, hd: V3, tool: V3, k: ToolMats): void {
+  const { wood: WOOD, iron: IRON, ironD: IRON_D, steel: STEEL } = k;
+  const td = norm(tool), len = 7.2;
   m.cap(Part.ItemR, add(hd, scale(td, -2.4)), add(hd, scale(td, len + 0.5)), 0.6, WOOD, true);
   // 振る面（柄と、体の前後の向きが作る面）の中で、柄に直角な向き。
   let bd = cross(td, [1, 0, 0]);
@@ -1294,12 +1305,17 @@ function heroSword(c: Ctx): void {
  * 刃先は研いだ明るい縁で、刃は先へ広がる（髭のある斧）。刃の厚みは 1.2 より厚く（薄いと層の間が透ける）。
  */
 function axe(c: Ctx): void {
-  const { m, g } = c;
-  const td = norm(g.tool), hd = g.handR;
+  axeTool(c.m, c.g.handR, c.g.tool, c.g.blade, RES_TOOL);
+}
+
+/** 斧（住民と騎士で同じ形）。blade は刃の向き（決めなければ柄の向きから求める）。 */
+export function axeTool(m: Model, hd: V3, tool: V3, blade: V3 | undefined, k: ToolMats): void {
+  const { wood: WOOD, iron: IRON, ironD: IRON_D, steel: STEEL } = k;
+  const td = norm(tool);
   const top = add(hd, scale(td, 7.0));
   m.cap(Part.ItemR, add(hd, scale(td, -2.2)), add(hd, scale(td, 7.6)), 0.6, WOOD, true);
   let bd: V3;
-  if (g.blade) bd = norm(g.blade); // 木を伐る時は、横へ振る向きの前へ
+  if (blade) bd = norm(blade); // 木を伐る時は、横へ振る向きの前へ
   else {
     bd = cross(td, [1, 0, 0]);
     if (Math.hypot(...bd) < 0.35) bd = cross(td, [0, 0, 1]);
@@ -1373,8 +1389,13 @@ function bow(c: Ctx): void {
  * 頭の向きは振る向き（振り上げた時は前後、前へ振り出した時は上下）。big は鍛冶屋の重い槌。
  */
 function hammer(c: Ctx, big: boolean): void {
-  const { m, g } = c;
-  const td = norm(g.tool), hd = g.handR, len = big ? 5.4 : 5.0;
+  hammerTool(c.m, c.g.handR, c.g.tool, big, RES_TOOL);
+}
+
+/** 槌（住民と騎士で同じ形）。big は鍛冶屋の大槌。 */
+export function hammerTool(m: Model, hd: V3, tool: V3, big: boolean, k: ToolMats): void {
+  const { wood: WOOD, iron: IRON, ironD: IRON_D } = k;
+  const td = norm(tool), len = big ? 5.4 : 5.0;
   m.cap(Part.ItemR, add(hd, scale(td, -1.2)), add(hd, scale(td, len + 0.6)), 0.6, WOOD, true);
   let bd = cross(td, [1, 0, 0]);
   if (Math.hypot(...bd) < 0.35) bd = cross(td, [0, 0, 1]);
