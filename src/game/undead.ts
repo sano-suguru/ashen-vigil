@@ -495,6 +495,14 @@ function waveSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']>
   return pick;
 }
 
+/** 打たれて血でなく骨の火花が散る者。 */
+const boneOf = (u: Undead): boolean => u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
+
+/** n0 番目から後に湧いた者を、波 wave に入れる（§43 の試し）。 */
+function tagWave(g: Game, n0: number, wave: number): void {
+  for (let i = n0; i < g.undead.length; i++) g.undead[i].wave = wave;
+}
+
 function updateSpawning(g: Game, dt: number): void {
   if (!g.night) return;
   const nl = nightLen(g.cal, g.clock.day);
@@ -546,7 +554,9 @@ function updateSpawning(g: Game, dt: number): void {
     if (kind !== 'wraith' && g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = s.x; y = s.y; }
     // 死者の荷車：墓所と廃村から来る群れの、屍者の枠の 4%。屍者二体が引いてくる。
     if (kind === 'zombie' && USTATS.cart.cost <= raid.budget - raid.spawned && cartRoll(g, raid, s, ageOf(g, st))) {
+      const n0 = g.undead.length;
       spawnCart(g, st, s);
+      tagWave(g, n0, wave); // 荷車と引き手も同じ波（§43 の試し。鐘はその場を動かないので波に数えない）
       raid.spawned += USTATS.cart.cost;
       continue;
     }
@@ -556,13 +566,17 @@ function updateSpawning(g: Game, dt: number): void {
     // 墓虫：墓所から来る群れの、屍者の枠の 1 割が一つの群れになる。
     const swarmN = kind === 'zombie' ? swarmSize(g, raid, s, ageOf(g, st)) : 0;
     if (swarmN > 0) {
+      const n0 = g.undead.length;
       spawnSwarm(g, st, s, swarmN);
+      tagWave(g, n0, wave);
       raid.spawned += 1;
       continue;
     }
     const packN = kind === 'zombie' ? dogPackSize(g, raid, s, ageOf(g, st)) : 0;
     if (packN > 0) {
+      const n0 = g.undead.length;
       spawnPack(g, st, s, packN);
+      tagWave(g, n0, wave);
       raid.spawned += packN * USTATS.dog.cost;
       continue;
     }
@@ -2312,7 +2326,7 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   }
   // 押し戻しは一度に動かさず、打たれた向きへ数コマかけて滑らせる（§38）。
   if (kx || ky) { u.kbX = (u.kbX ?? 0) + kx; u.kbY = (u.kbY ?? 0) + ky; }
-  const bone = u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
+  const bone = boneOf(u);
   g.play(bone ? 'hit_bone' : 'hit_flesh', u.x, u.y);
   // 血・骨の火花は、打った向きの先へ飛ぶ。血の幾粒かは地面に落ちて少し残る。閃きは当たり方で形を変える（§38）。
   const angle = kx || ky ? Math.atan2(ky, kx) : undefined;
@@ -2329,10 +2343,12 @@ let strikeStyle: Strike = 'cut';
 export function strikeWith(style: Strike): void { strikeStyle = style; }
 
 /** 主人公の一太刀で倒したか（一生の印を数えるため）。fire は松明を持っての一太刀（膨れ屍が破れない）。 */
-let heroStrike = false, heroFire = false;
-export function strikeByHero(on: boolean, fire = false): void {
+let heroStrike = false, heroFire = false, heroMelee = false;
+/** 主人公の一撃の間だけ立てる。fire は松明を持っている、melee は手の武器で斬った（矢・石でない。とどめの見せ方に使う）。 */
+export function strikeByHero(on: boolean, fire = false, melee = false): void {
   heroStrike = on;
   heroFire = on && fire;
+  heroMelee = on && melee;
 }
 
 /** 膨れ屍が破れて、瘴気が広がる（設計書 §28）。 */
@@ -2392,10 +2408,9 @@ export const FINISH = { stop: 0.16, shake: 0.4, knock: 1.8 };
 function finishing(g: Game, u: Undead): void {
   const k = g.body, a = Math.atan2(u.y - k.y, u.x - k.x);
   g.hitStop = Math.max(g.hitStop, FINISH.stop);
-  g.shake = Math.max(g.shake, FINISH.shake);
-  g.shakeA = a;
+  g.kick(FINISH.shake, a);
   if (u.kbX != null || u.kbY != null) { u.kbX = (u.kbX ?? 0) * FINISH.knock; u.kbY = (u.kbY ?? 0) * FINISH.knock; }
-  const bone = u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor' || u.kind === 'deadknight';
+  const bone = boneOf(u);
   g.addFx({ kind: 'impact', x: u.x - Math.cos(a) * 4, y: u.y - Math.sin(a) * 4, z: 12, life: 0.5, angle: a, style: strikeStyle, big: true });
   g.addFx({ kind: bone ? 'spark' : 'blood', x: u.x, y: u.y, z: 10, life: 0.7, angle: a, big: true });
   if (!bone) g.addFx({ kind: 'stain', x: u.x, y: u.y, z: 0, life: 6, angle: a, big: true });
@@ -2466,7 +2481,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.play('wings', u.x, u.y, 0.8);
     g.play('crow_caw', u.x, u.y, 0.7);
   }
-  if (byHero && byHand && u.kind !== 'tree' && u.kind !== 'bell' && u.kind !== 'cart' && u.kind !== 'crow') finishing(g, u);
+  if (byHero && heroMelee && byHand && u.kind !== 'tree' && u.kind !== 'bell' && u.kind !== 'cart' && u.kind !== 'crow') finishing(g, u);
   leaveDebris(g, u, byHand);
   u.deadT = 0.01;
   u.hp = 0;

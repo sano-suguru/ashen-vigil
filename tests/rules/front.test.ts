@@ -61,14 +61,15 @@ describe('前線（§43 の試し）', () => {
     jumpToDusk(g);
     const r = groundWatch(g, s);
     const a = Math.atan2(r.y - s.y, r.x - s.x) + Math.PI; // 夜番から遠い側
-    comer(g, s, a, 150);
-    run(g, 1);
+    const u = comer(g, s, a, 150);
+    const hold = { each: () => { u.x = s.x + Math.cos(a) * (ringR(s) + 150); u.y = s.y + Math.sin(a) * (ringR(s) + 150); } }; // 群れは遠くに留める（柵を叩かせない）
+    run(g, 1, hold);
     const f = g.watchFront.get(s.id);
     expect(f).toBeDefined();
     expect(Math.abs(Math.atan2(Math.sin(f!.a - a), Math.cos(f!.a - a)))).toBeLessThan(0.05);
     const post = Watch.frontPost(g, s, r)!;
     expect(post).not.toBeNull();
-    expect(run(g, 40, { until: () => Math.hypot(r.x - post.x, r.y - post.y) < 30 })).toBe(true);
+    expect(run(g, 40, { ...hold, until: () => Math.hypot(r.x - post.x, r.y - post.y) < 30 })).toBe(true);
   });
 
   test('その波を倒し切ったら前線を解き、夜番は持ち場へ戻る。同じ波の残りでは叫び直さない', () => {
@@ -91,6 +92,26 @@ describe('前線（§43 の試し）', () => {
   });
 });
 
+describe('前の波の残り（§43 の試し）', () => {
+  test('次の波を倒し切っても、前の波の残りがいる間は前線を解かない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const r = groundWatch(g, s);
+    const old = comer(g, s, 0, 150);
+    const pin = { each: () => { old.x = s.x + ringR(s) + 150; old.y = s.y; } };
+    run(g, 1, pin);
+    const u = comer(g, s, Math.PI, 150);
+    u.wave = 1;
+    run(g, 1, pin);
+    expect(g.watchFront.get(s.id)?.wave).toBe(1);
+    u.hp = 0; u.deadT = 0.1;
+    run(g, 1, pin);
+    expect(g.watchFront.get(s.id)?.done).toBeFalsy();
+    expect(Watch.frontPost(g, s, r)).not.toBeNull();
+  });
+});
+
 describe('主人公がそばで戦うと踏みとどまる（§43 の試し）', () => {
   test('退く体力を少し切った夜番も、主人公がそばで斬っている間は聖堂へ退かない', () => {
     const g = newGame();
@@ -100,7 +121,8 @@ describe('主人公がそばで戦うと踏みとどまる（§43 の試し）',
     const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
     g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
     r.hp = 55;
-    const stay = run(g, 20, { each: () => { place(g, r.x + 20, r.y); g.heroFightT = RALLY.hold; }, until: () => r.inside === ch.id });
+    const post = Watch.postOf(g, s, r); // 踏みとどまるかは、守り手の立つ所のそばで測る
+    const stay = run(g, 20, { each: () => { place(g, post.x + 20, post.y); g.heroFightT = RALLY.hold; }, until: () => r.inside === ch.id });
     expect(stay).toBe(false);
     // 主人公が斬るのをやめれば、もとの退き方に戻る。
     expect(run(g, 40, { until: () => r.inside === ch.id })).toBe(true);

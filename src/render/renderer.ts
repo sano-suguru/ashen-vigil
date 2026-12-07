@@ -458,7 +458,7 @@ export class Renderer {
     const shake = g.shake;
     const sx = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0, sy = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0;
     // 向きのある揺れ（§43 の試し）：打った・打たれた向きへ画面が押され、揺れが引くにつれて戻る。でたらめな揺れは弱く残す。
-    const dir = g.shakeA != null && shake > 0, push = dir ? shake * 9 : 0;
+    const dir = g.shakeA != null && shake > 0 && shake <= g.shakeAMax + 1e-6, push = dir ? shake * 9 : 0;
     const jit = dir ? 0.35 : 1;
     cam.x += (sx * jit) / cam.zoom - (dir ? Math.cos(g.shakeA!) * push / cam.zoom : 0);
     cam.y += (sy * jit) / cam.zoom - (dir ? Math.sin(g.shakeA!) * push / cam.zoom : 0);
@@ -3052,10 +3052,10 @@ export class Renderer {
             }
             break;
           }
-          // 打った向きの先へ、骨の欠片と火花が速く散る（先ほど速く、細い筋を引く。§38）。
+          // 打った向きの先へ、骨の欠片と火花が速く散る（先ほど速く、細い筋を引く。§38）。とどめ（big）は多く遠くまで（§43 の試し）。
           const [ux, uy] = this.screenDir(f.x, f.y, f.z, f.angle);
-          for (let i = 0; i < 7; i++) {
-            const h = fxHash(f, i), a = Math.atan2(uy, ux) + (h - 0.5) * 1.5, sp = (12 + fxHash(f, i + 9) * 14) * z;
+          for (let i = 0; i < (f.big ? 14 : 7); i++) {
+            const h = fxHash(f, i), a = Math.atan2(uy, ux) + (h - 0.5) * (f.big ? 2 : 1.5), sp = (12 + fxHash(f, i + 9) * 14) * z * (f.big ? 1.6 : 1);
             const r = (1 - (1 - p) * (1 - p)) * sp, cx = s.x + Math.cos(a) * r, cy = s.y + Math.sin(a) * r * 0.75 - p * 3 * z;
             ctx.fillStyle = i % 3 ? `rgba(240,214,150,${1 - p})` : `rgba(226,220,204,${1 - p})`;
             ctx.fillRect(cx, cy, z, z);

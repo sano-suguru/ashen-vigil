@@ -173,6 +173,8 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   }
 
   if (k.comboGapT) k.comboGapT = Math.max(0, k.comboGapT - dt);
+  // 振りの途中で回避した・打たれた時は、溜めておいた次の段もつなぎの間も捨てる（何も押さずに振り出さないように）。
+  if (k.action !== 'attack' && k.action !== 'none') { k.comboQ = false; k.comboGapT = 0; k.combo = 0; }
   if (k.parryT) k.parryT = Math.max(0, k.parryT - dt);
   if (k.parryCd) k.parryCd = Math.max(0, k.parryCd - dt);
   // 行動の進行。
@@ -292,6 +294,7 @@ function swingHit(g: Game): void {
     // 柵・石壁・閉じた門の向こうには当たらない（§31）。
     if (wallBetween(g.world, k.x, k.y, at.x, at.y)) continue;
     hitAny = true;
+    g.heroFightT = RALLY.hold; // 構えや鎧に受けられた一撃も、そばで戦っている
     const sw = gearDef(k, 'sword');
     let dmg = BODY.damage * (sw.dmg ?? 1) * Hero.attackMul(g) * st.dmg;
     if (u.kind === 'wraith' && k.offhand === 'torch') dmg *= 1.6;
@@ -322,8 +325,7 @@ function swingHit(g: Game): void {
       } else g.play('block', u.x, u.y);
       continue;
     }
-    strikeByHero(true, k.offhand === 'torch');
-    g.heroFightT = RALLY.hold;
+    strikeByHero(true, k.offhand === 'torch', true);
     if (u.segs) strikeWorm(g, u, dmg, node);
     else damageUndead(g, u, dmg, Math.cos(a) * 10 * st.knock, Math.sin(a) * 10 * st.knock);
     // 棒の二打目：構えのない敵を短くよろめかせる。
@@ -356,8 +358,7 @@ function swingHit(g: Game): void {
   }
   strikeWith('cut');
   if (hitAny) {
-    g.shake = Math.max(g.shake, st.heavy ? 0.3 : 0.15);
-    g.shakeA = k.facing; // 振った向きへ押す
+    g.kick(st.heavy ? 0.3 : 0.15, k.facing); // 振った向きへ押す
     // 当たった瞬間、画面の進みをわずかに止める（主人公の一撃だけ。住民・騎士の一撃では止めない。§38）。重い一撃は長く止める。
     g.hitStop = Math.max(g.hitStop, st.heavy ? 0.1 : 0.06);
     // 戦うほど「戦う」の技が育つ（§26 E）。
@@ -377,7 +378,6 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
   if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25 && (k.parryT ?? 0) > 0 && PARRIABLE.has(by) && parry(g, fromX, fromY)) return;
-  g.shakeA = a + Math.PI; // 打たれた向き（打った者から離れる向き）へ画面が押される（§43 の試し）
   if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25) { // 背骨の長虫は低く、盾の下から来る
     k.stamina -= dmg * 1.4 * blockMul * (gearDef(k, 'shield').block ?? 1);
     k.staminaDelay = 0.6;
@@ -389,11 +389,11 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
       k.action = 'stagger';
       k.actionT = 0;
       g.play('guard_break', k.x, k.y);
-      applyDamage(g, dmg * 0.5);
-    } else applyDamage(g, dmg * 0.08);
+      applyDamage(g, dmg * 0.5, a);
+    } else applyDamage(g, dmg * 0.08, a);
     return;
   }
-  applyDamage(g, dmg);
+  applyDamage(g, dmg, a);
   // 屍者に噛まれると、住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
   if (!k.dead && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) {
     const r = Hero.heroOf(g);
@@ -431,17 +431,17 @@ function parry(g: Game, fromX: number, fromY: number): boolean {
   u.kbY = (u.kbY ?? 0) + Math.sin(a) * 14;
   g.play('guard_break', u.x, u.y);
   for (let i = 0; i < 4; i++) g.addFx({ kind: 'spark', x: k.x + Math.cos(a) * 9 + g.rng.range(-3, 3), y: k.y + Math.sin(a) * 9 + g.rng.range(-3, 3), z: g.rng.range(9, 16), life: 0.35 });
-  g.shake = Math.max(g.shake, 0.2);
-  g.shakeA = a;
+  g.kick(0.2, a);
   g.hitStop = Math.max(g.hitStop, 0.09);
   g.heroFightT = RALLY.hold;
   return true;
 }
 
-function applyDamage(g: Game, dmg: number): void {
+/** from は打った者の向き。画面は打った者から離れる向きへ押される（§43 の試し）。 */
+function applyDamage(g: Game, dmg: number, from: number): void {
   const k = g.body;
   k.hp = Math.max(0, k.hp - dmg);
-  g.shake = Math.max(g.shake, 0.3);
+  g.kick(0.3, from + Math.PI);
   if (dmg >= 1) {
     g.play('hurt', k.x, k.y);
     // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（§36）。

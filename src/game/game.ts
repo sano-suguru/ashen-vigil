@@ -419,6 +419,8 @@ export class Game {
   shake = 0;
   /** 揺れの向き（世界の角度。§43 の試し）。打った・打たれた向きへ画面が押される。null は向きのない揺れ。保存しない。 */
   shakeA: number | null = null;
+  /** 向きを付けた時の揺れの強さ。後から向きのない揺れでこれより強く揺れたら、向きは使わない。 */
+  shakeAMax = 0;
   /** ヒットストップ（主人公の一撃が当たった瞬間に、画面の進みを止める秒。§38）。描く側（main.ts）が使い、シミュレーションは止めない。保存しない。 */
   hitStop = 0;
   /** 主人公が最後にアンデッドを斬ってからの残り秒（夜の守り手が踏みとどまる。§43 の試し）。保存しない。 */
@@ -729,6 +731,13 @@ export class Game {
     if (r.record.length > 60) r.record.splice(1, 1);
   }
 
+  /** 打った・打たれた向き a（世界の角度）へ、強さ amount で画面を押す（§43 の試し）。 */
+  kick(amount: number, a: number): void {
+    this.shake = Math.max(this.shake, amount);
+    this.shakeA = a;
+    this.shakeAMax = this.shake;
+  }
+
   play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number, delay?: number): void {
     if ((this.resting || this.flowing) && name !== 'bell_dusk') return;
     if (this.flowing) return;
@@ -808,6 +817,7 @@ export class Game {
     this.fx = this.fx.filter((f) => f.t < f.life);
     this.shake = Math.max(0, this.shake - dt * 3);
     if (this.shake === 0) this.shakeA = null;
+
     if (this.heroFightT > 0) this.heroFightT -= dt;
     this.lightning = Math.max(0, this.lightning - dt * 2.5);
     if (this.weather === 'storm' && this.rng.chance(dt / 14)) {

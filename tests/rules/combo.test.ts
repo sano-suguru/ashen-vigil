@@ -5,7 +5,7 @@ import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
 import type { BodyInput } from '../../src/game/body';
 import { BODY, COMBO, PARRY, hurtBody } from '../../src/game/body';
-import { FINISH } from '../../src/game/undead';
+import { FINISH, damageUndead, strikeByHero } from '../../src/game/undead';
 import { noRaids, toDay } from '../helpers/game';
 
 /** 務め job（と剣）を持つ大人の主人公。敵は除く。 */
@@ -56,6 +56,20 @@ describe('武器ごとの連撃（§43 の試し）', () => {
     expect(COMBO.tool[0].dmg).toBeGreaterThan(1);
     expect(swings(hero('watchman'), 2.4).slice(0, 3)).toEqual([0, 1, 0]);
     expect(swings(hero('farmer'), 2.4).every((c) => c === 0)).toBe(true);
+  });
+
+  test('振りの途中で次の段を押してから回避すると、回避の後に何も押さずに振り出さない', () => {
+    const g = hero('farmer', true);
+    const k = g.body;
+    k.stamina = 100;
+    g.update(STEP, still(g, { attack: true }));
+    while (k.actionT <= BODY.attackHit + 0.06) g.update(STEP, still(g, { attack: true })); // 振っている間に押し直す（次の段を溜める）
+    expect(k.comboQ).toBe(true);
+    g.update(STEP, still(g, { dodge: true, mx: -1 }));
+    expect(k.action).toBe('dodge');
+    let swung = false;
+    for (let t = 0; t < 1; t += STEP) { g.update(STEP, still(g)); if (k.action === 'attack') swung = true; }
+    expect(swung).toBe(false);
   });
 
   test('間を置いてから振ると、一段目から', () => {
@@ -150,6 +164,18 @@ describe('とどめの一撃と、向きのある揺れ（§43 の試し）', ()
     expect(g.fx.some((f) => f.kind === 'impact' && f.big)).toBe(true);
     expect(g.fx.some((f) => f.kind === 'stain' && f.big)).toBe(true);
     expect(g.sfx.some((e) => e.name === 'finish')).toBe(true);
+  });
+
+  test('矢・石で倒した時は、とどめの見せ方にしない（手の武器で倒した時だけ）', () => {
+    const g = hero('farmer', true);
+    const u = g.spawnUndead('zombie', g.body.x + 60, g.body.y, -1);
+    u.hp = 1;
+    strikeByHero(true);
+    damageUndead(g, u, 10, 4, 0);
+    strikeByHero(false);
+    expect(u.deadT).toBeGreaterThan(0);
+    expect(g.fx.some((f) => f.big)).toBe(false);
+    expect(g.hitStop).toBeLessThan(FINISH.stop);
   });
 
   test('倒し切らない一撃は、ふつうの当たり', () => {

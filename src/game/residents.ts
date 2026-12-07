@@ -24,11 +24,14 @@ import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as
 const WATCH_RETREAT = WATCH_RETREAT_;
 const RALLY = RALLY_;
 
-/** 主人公がそばの地面で戦っている（夜の守り手が踏みとどまる。§43 の試し）。 */
-function rallied(g: Game, r: Resident): boolean {
+/**
+ * 主人公が、守り手の立つ所（持ち場か前線）のそばの地面で戦っている（夜の守り手が踏みとどまる。§43 の試し）。
+ * 守り手が今いる所でなく立つ所で測る（聖堂へ退く途中で主人公に近づいて引き返し、持ち場へ戻る途中で離れてまた退く、を繰り返さないように）。
+ */
+function rallied(g: Game, at: { x: number; y: number }): boolean {
   const k = g.body;
   if (g.heroFightT <= 0 || k.dead || k.inside != null || bodyAloft(g) || !g.night) return false;
-  return Math.abs(k.x - r.x) < RALLY.r && Math.hypot(k.x - r.x, k.y - r.y) < RALLY.r;
+  return Math.abs(k.x - at.x) < RALLY.r && Math.hypot(k.x - at.x, k.y - at.y) < RALLY.r;
 }
 /** 敵の高さに届くか（height.ts）。守り手ごとに敵の数だけ呼ぶので手元に写す。 */
 const hits = hits_, W_FOOT = W_FOOT_, W_BOW = W_BOW_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_, bodyAloft = bodyAloft_;
@@ -1754,7 +1757,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   }
   const home = sOf(g, r)!;
   dropDayTask(r);
-  const hold = rallied(g, r) ? RALLY.watch : 30;
+  const hold = g.heroFightT > 0 && rallied(g, postOf(g, home, r)) ? RALLY.watch : 30;
   if (r.inside != null) { if (r.hp < 30 && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
   if (r.hp < hold) {
     // 深手を負ったら聖堂へ退く。高い所にいれば、まず降りる。担いでいた荷は置いて退く（蓄えに足す）。
@@ -1785,16 +1788,19 @@ function footOf(g: Game, r: Resident): { x: number; y: number } {
  * なければ持ち場（base）。柵越しには打てないので、破られたらすぐ迎え撃てるよう寄っておく（§36）。
  */
 function guardPost(g: Game, home: Settlement, r: Resident, base: { x: number; y: number }): { x: number; y: number } {
+  // 叩かれている柵があれば、まずそこへ（§36）。前線（§43 の試し）より先に見る（来る群れより、今破られかけている柵が先）。
+  if (g.watchStruck.has(home.id)) {
+    const foot = footOf(g, r);
+    if (Watch.callOf(g, home, foot.x, foot.y, base)) return base;
+    // 持ち場のそばに敵がいる間は、遠くの叩かれている柵へは行かない（見張りは門を空けない。門が叩かれても、叩かれている柵には数えないため）。
+    const near = Watch.foeNear(g, base.x, base.y);
+    if (near && r.job === 'watchman') return base;
+    const c = Watch.struckOf(g, home, r, base, g.watchStruckSkip.get(r.id), near);
+    if (c) { g.watchStruckGoing.set(r.id, c); return c.at; }
+  }
   // 群れの来る方角に前線があれば、夜番はそこへ並ぶ（見張りは門を空けない。§43 の試し）。
   if (r.job !== 'watchman') { const fp = Watch.frontPost(g, home, r); if (fp) return fp; }
-  if (!g.watchStruck.has(home.id) || Watch.callOf(g, home, footOf(g, r).x, footOf(g, r).y, base)) return base;
-  // 持ち場のそばに敵がいる間は、遠くの叩かれている柵へは行かない（見張りは門を空けない。門が叩かれても、叩かれている柵には数えないため）。
-  const near = Watch.foeNear(g, base.x, base.y);
-  if (near && r.job === 'watchman') return base;
-  const c = Watch.struckOf(g, home, r, base, g.watchStruckSkip.get(r.id), near);
-  if (!c) return base;
-  g.watchStruckGoing.set(r.id, c);
-  return c.at;
+  return base;
 }
 
 /**
@@ -2257,7 +2263,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 警鐘で起きた大人（§36）：戦い慣れていないので、一撃受けたら（か、退く体力を切ったら）聖堂へ退き、その警鐘の間はもう出ない。
   const hit = g.watchRoused.get(home.id)?.get(r.id); // 毎コマ住民ごとに呼ぶので、Game の値を直に読む
   // 主人公がそばで戦っていれば踏みとどまる（一撃受けても退かず、退く体力も下がる。§43 の試し）。
-  const rally = rallied(g, r);
+  const rally = g.heroFightT > 0 && rallied(g, (hit != null && Watch.alarmOf(g, home)) || Watch.frontPost(g, home, r) || Watch.postOf(g, home, r));
   const hold = rally ? RALLY.retreat : WATCH_RETREAT;
   if (hit != null && ((hit && !rally) || r.hp < hold)) {
     // 高い所にいれば、まず降りる（降りるまでは駆けつけた者のまま。降りてから聖堂へ向かう）。
@@ -2287,13 +2293,15 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 起きた大人は、持ち場でなく破れ目に立つ。
   const base = (roused && Watch.alarmOf(g, home)) || Watch.postOf(g, home, r);
   const post = roused ? base : guardPost(g, home, r, base);
+  // 叩かれている柵へ寄っているか（前線に並ぶのとは分ける。前線は持ち場の代わりで、塞ぐ・継ぎはぎは止めない。§43 の試し）。
+  const struck = post !== base && g.watchStruckGoing.get(r.id)?.at === post;
   setDownLoad(g, r, post);
   if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused, base)) return settled(g, r);
   // 戦う敵がいなければ、破られた柵を急ごしらえで塞ぐ（叩かれている柵へ寄っている間は、そこを離れない）。
-  if (post === base && plugBreach(g, r, dt, home)) return settled(g, r);
+  if (!struck && plugBreach(g, r, dt, home)) return settled(g, r);
   // 叩かれている柵へ寄っている間は、継ぎはぎに回らない。
-  if (r.job === 'carpenter' && post === base && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return settled(g, r);
-  standGuard(g, r, dt, home, post, base);
+  if (r.job === 'carpenter' && !struck && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return settled(g, r);
+  standGuard(g, r, dt, home, post, struck ? base : post);
   return settled(g, r);
 }
 

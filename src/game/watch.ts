@@ -810,7 +810,7 @@ function updateFront(g: Game, s: Settlement): void {
   let seen: Undead | null = null, sd = reach, left = 0;
   for (const u of g.undead) {
     if (u.sid !== s.id || u.wave == null || u.deadT > 0 || u.leash != null || u.kind === 'wraith' || u.kind === 'crow') continue;
-    if (f && !f.done && u.wave === f.wave && !u.hang) left++; // 木に吊られて待つ屍は、来るまで数えない
+    if (f && !f.done && u.wave <= f.wave && !u.hang) left++; // 前の波の残りも数える（倒し切るまで前線を解かない）。木に吊られて待つ屍は、来るまで数えない
     if (f && u.wave <= f.wave) continue;
     const d = Math.abs(u.x - s.x) > reach ? reach : dist(u.x, u.y, s.x, s.y);
     if (d < sd) { sd = d; seen = u; }
