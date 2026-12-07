@@ -526,7 +526,7 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
   // 外の小屋へ出された感染者は、柵の外で夜を明かす（§26 K）。
   if (r.exiled != null) {
     const s = sOf(g, r);
-    if (s) { const p = Events.shedOf(g, s); if (walkToSpot(g, r, p.x, p.y, dt, 8)) { r.state = 'idle'; r.moving = false; } }
+    if (s) { const p = Events.shedOf(g, s); r.state = 'walk'; if (walkToSpot(g, r, p.x, p.y, dt, 8)) { r.state = 'idle'; r.moving = false; } }
     return;
   }
   if (r.task?.kind === 'flee') {
@@ -550,6 +550,8 @@ function nightBehaviour(g: Game, r: Resident, dt: number): void {
   const t = r.task!;
   const b = g.building(t.targetId);
   if (!b) { r.task = null; return; }
+  // 昼の仕事の姿（斧を振るなど）のまま帰らないように、歩く姿に戻す。
+  r.state = 'walk';
   if (walkToDoor(g, r, b, dt, 5)) {
     if (r.carrying) deposit(g, r);
     enter(g, r, b);
