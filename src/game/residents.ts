@@ -762,6 +762,10 @@ const GIVE_UP_WAIT = 60;
 /** 手当てを受けている者（住民・騎士の体）：手当てする者の居場所と、立ち止まっている時刻の終わり（§40）。保存しない。 */
 const held = new WeakMap<object, { x: number; y: number; until: number }>();
 export function nowOf(g: Game): number { return g.clock.day * 1e4 + g.clock.t; }
+/** 手当てを受ける者を、手当てする者（x, y）の前で少しの間立ち止まらせる（主人公の手当ても。expedition.ts）。 */
+export function holdFor(g: Game, who: object, x: number, y: number): void {
+  held.set(who, { x, y, until: nowOf(g) + 0.3 });
+}
 /** 手当てを受けて立ち止まっていれば、手当てする者の居場所（そちらを向く）。 */
 export function heldBy(g: Game, who: object): { x: number; y: number } | null {
   const h = held.get(who);
@@ -934,6 +938,9 @@ function corpseTask(g: Game, r: Resident, asPriest: boolean): boolean {
   if (!list.length) return false;
   const hasPriest = g.rOf(s).some((o) => o.job === 'priest' && o.age >= 15);
   const busy = new Set(g.rOf(s).filter((o) => o !== r && (o.task?.kind === 'haul' || o.task?.kind === 'rite')).map((o) => o.task!.targetId));
+  // 主人公が自分で弔っている亡骸（弔いの場に下ろして祈っている間）には手を出さない。
+  const ch = g.body.channel;
+  if (ch?.kind === 'bury' && ch.corpse != null) busy.add(ch.corpse);
   const canRite = asPriest || !hasPriest;
   for (const c of list) {
     if (busy.has(c.id) || c.carrier != null) continue;
