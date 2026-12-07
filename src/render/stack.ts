@@ -57,8 +57,8 @@ const MAX_PAGES = 6;
 const HARD_PAGES = MAX_PAGES * 2;
 /** 「しばらく」のコマ数（先に焼く時に空けてよい・上限を越えた分を捨ててよい）。 */
 const STALE = 300;
-/** 先に焼く絵の置き場があると見る、まとめ絵の下に残った空きの高さ（ふつうの絵が一段入る）。 */
-const ROOM_ROW = 64;
+/** 先に焼く絵の置き場があると見る、まとめ絵の下に残った空きの高さ（いちばん背の高い絵が入る。焼く前には絵の大きさが分からないので）。 */
+const ROOM_ROW = 256;
 /** 先に焼く場所がない時に、次に試すまでのコマ数。 */
 const AHEAD_RETRY = 60;
 /** 絵と絵の間の空き（隣の絵の縁を拾わないように。焼いた絵自体にも透明な縁がある）。 */
@@ -354,17 +354,21 @@ export function shownRuin(ruin: number): number {
 /** 先に焼く物を、budgetMs ミリ秒まで焼く。 */
 export function bakeIdle(budgetMs: number): void {
   const t0 = performance.now();
-  // 影は物より先に描くので、先に作る。
-  for (const [key, fn] of shadowPending) {
-    if (performance.now() - t0 >= budgetMs) return;
-    shadowPending.delete(key);
-    fn();
-  }
+  // 影と物で時間を分ける（影は物より先に描くので先に作るが、半分まで。物を先に焼けない時は、残りも影に使う）。
+  const shadows = (until: number): void => {
+    for (const [key, fn] of shadowPending) {
+      if (performance.now() - t0 >= until) return;
+      shadowPending.delete(key);
+      fn();
+    }
+  };
+  shadows(budgetMs / 2);
   for (const [key, fn] of pending) {
-    if (frameNo < aheadBlockedUntil || performance.now() - t0 >= budgetMs) return;
+    if (frameNo < aheadBlockedUntil || performance.now() - t0 >= budgetMs) break;
     pending.delete(key);
     aheadOf(fn);
   }
+  shadows(budgetMs);
 }
 
 /** 焼いた画素（色と面の向き）。まとめ絵か一枚の画像に書き込む前の形。 */
