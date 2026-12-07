@@ -182,7 +182,8 @@ describe('遊んでいる間に落ちた集落の跡（§15 の置き場所の�
     for (let y = s.y - 100; y < s.y + 100; y += 9) for (let x = s.x - 100; x < s.x + 100; x += 9) if (Math.hypot(x - s.x, y - s.y) < 100 && g.world.groundAt(x, y) === G_RUIN) pts.push({ x, y });
     const rate = (a: { x: number; y: number }[], f: (d: { x: number; y: number }) => boolean) => a.filter(f).length / Math.max(1, a.length);
     expect(rate(stones, nearPile)).toBeGreaterThan(rate(pts, nearPile));
-    if (bones.length >= 3) expect(rate(bones, nearDeath)).toBeGreaterThan(rate(pts, nearDeath));
+    expect(bones.length).toBeGreaterThanOrEqual(3);
+    expect(rate(bones, nearDeath)).toBeGreaterThan(rate(pts, nearDeath));
   });
 
   test('残された壺・木箱の中身は、落ちた時の蓄えから（蓄えがなければ空）', () => {

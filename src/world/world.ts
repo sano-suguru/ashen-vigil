@@ -16,7 +16,9 @@ import { TOWN_NAMES, KNIGHT_NAMES } from './names';
 import { townLabel, townKindFor, causeFor, type FallCause, loreRecords, missingLore, knightTitle, ORIGIN_NAMES, COLLAPSE_DEF, type History, type Town, type TownKind, type HistKnight, type LoreRecord, type Collapse, type KnightFate } from './history';
 import { SPECIALS, SPECIAL_IDS, RARITY_WEIGHT, type SpecialId } from './specials';
 import { planTown, doorRot, HOUSE_R, STREET_HALF, type TownPlan } from './town';
-import { segDistance, growCluster, density, near, Clearing, WeightedBag, type Anchor, type Blueprint, type Layer, type Swell } from './place';
+import { segDistance, growCluster, density as density_, near as near_, Clearing, WeightedBag, type Anchor, type Blueprint, type Layer, type Swell } from './place';
+// 世界を作る重い繰り返しで使うので、手元に写す（CLAUDE.md）。
+const density = density_, near = near_;
 import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
 // 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
@@ -1579,12 +1581,14 @@ export class World {
     ];
     const rockSwell: Swell = { scale: 280, seed: this.seed + 5300, lo: 0.32, hi: 0.62 };
     const rockOk = (x: number, y: number) => okBase(x, y, 60) && !nearSite(x, y, 0) && !onRoad(x, y, 16) && !crowded(x, y, 16);
-    for (let i = 0; i < 1150 * area; i++) {
+    for (let i = 0; i < 1550 * area; i++) {
       const x = rng.range(0, WORLD_W), y = rng.range(0, WORLD_H);
       const b = this.biomeAt(x, y);
       if (!rng.chance(density(x, y, ROCK_BASE[b] ?? 0.1, rockLayers, rockSwell))) continue;
       for (const q of growCluster(rng, x, y, { step: 18, p0: 0.55, decay: 0.5, gens: 2, branch: 2, max: 4 }, rockOk)) {
-        addProp({ kind: 'rock', variant: b === B_HIGH ? rng.int(0, 3) : rng.int(0, 2), x: q.x, y: q.y, r: 6, amount: 4 });
+        // 同じ群れの先に置いた岩とも重ねない（群れを広げる時は、まだ置いていない仲間を見ない）。
+        if (q.gen > 0 && crowded(q.x, q.y, 16)) continue;
+        addProp({ kind: 'rock', variant: this.biomeAt(q.x, q.y) === B_HIGH ? rng.int(0, 3) : rng.int(0, 2), x: q.x, y: q.y, r: 6, amount: 4 });
       }
     }
     // 集落の近くには必ず採れる木と岩を置く（土地によって割合を変える）。
@@ -1608,9 +1612,10 @@ export class World {
       const x = rng.range(0, WORLD_W), y = rng.range(0, WORLD_H);
       const b = this.biomeAt(x, y);
       if (!rng.chance(density(x, y, BUSH_BASE[b] ?? 0.2, [wet], bushSwell))) continue;
-      const variant = b === B_SWAMP ? 2 : b === B_ASH || b === B_BATTLE ? 3 : -1;
       for (const q of growCluster(rng, x, y, { step: 10, p0: 0.7, decay: 0.55, gens: 3, branch: 2, max: 6 }, bushOk)) {
-        addProp({ kind: 'bush', variant: variant >= 0 ? variant : rng.int(0, 1), x: q.x, y: q.y, r: 0, amount: 0 });
+        // 姿は、その株の立つ土地で（群れが沼の縁を越えれば、越えた先は葦でない）。
+        const qb = q.gen > 0 ? this.biomeAt(q.x, q.y) : b;
+        addProp({ kind: 'bush', variant: qb === B_SWAMP ? 2 : qb === B_ASH || qb === B_BATTLE ? 3 : rng.int(0, 1), x: q.x, y: q.y, r: 0, amount: 0 });
       }
     }
     // 古戦場の骨と錆びた武具（通れる飾り）。
@@ -1630,6 +1635,7 @@ export class World {
       if (!rng.chance(density(x, y, 0.08, [{ w: 0.9, at: wet.at }], null))) continue;
       for (const q of growCluster(rng, x, y, { step: 12, p0: 0.7, decay: 0.5, gens: 2, branch: 2, max: 3 }, herbOk)) {
         if (herbs >= 90) break;
+        if (q.gen > 0 && crowded(q.x, q.y, 10)) continue; // 同じ株の先に置いた薬草とも重ねない
         addProp({ kind: 'herb', variant: rng.int(0, 1), x: q.x, y: q.y, r: 0, amount: 2 });
         herbs++;
       }

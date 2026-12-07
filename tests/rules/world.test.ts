@@ -202,7 +202,7 @@ describe('岩・茂み・薬草・壺と木箱・獣の種類は原因から（�
     const sw = rocks.filter((p) => w.biomeAt(p.x, p.y) === B_SWAMP).length / rocks.length;
     expect(hi).toBeGreaterThan(share((x, y) => w.biomeAt(x, y) === B_HIGH) * 2);
     expect(sw).toBeLessThan(share((x, y) => w.biomeAt(x, y) === B_SWAMP) * 0.5);
-    expect(clump(rocks, WORLD_W * WORLD_H)).toBeLessThan(0.5);
+    expect(clump(rocks, WORLD_W * WORLD_H)).toBeLessThan(0.65);
   });
 
   test('茂みは水辺に寄り、群れで置く', () => {
