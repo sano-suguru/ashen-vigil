@@ -73,13 +73,14 @@ export function findTarget(g: Game): Target | null {
   if (k.dead) return null;
   if (k.channel) return null;
   // 高い所の上（登り降りの途中も）では、F は降りるだけ。梯子・石段の下では登る（亡骸を担いでいる間は登れない。§36）。
-  // 登り口のそばの亡骸・落とし物・人・門は、登るより先（そこで拾えない・話せない・開けられないことのないように）。ほかは登るのが先。
+  // 登り口のそばにほかの相手（物・人・戸口・門など）があれば、F はそちらが先。登るのが先なのは、登る台・壁そのものを調べる時、
+  //   木や岩を切り出す時、夜に持ち場に立つ見張り・夜番（梯子の下に夜通し立つので、話すが先だと登れなくなる）だけ。
   if (g.heroPerch) return g.heroPerch.up === false ? null : { kind: 'perch', up: false, x: k.x, y: k.y }; // 降りている間は何もしない
   const t = findTargetInner(g);
-  // 持ち場に立つ見張り・夜番は、登り口のそばにいても登るのが先（話すより、一緒に上がって守る）。
-  const first = !!t && (t.kind === 'corpse' || t.kind === 'remains' || t.kind === 'drop' || t.kind === 'pile' || t.kind === 'cache' || t.kind === 'carcass' || t.kind === 'herb'
-    || (t.kind === 'resident' && !(t.r.job === 'watchman' || (g.night && Watch.onWatch(g, t.r)))) || t.kind === 'npc' || t.kind === 'gate'); // onWatch は夜にだけ呼ぶ（夜番を選んでしまう）
-  if (k.corpse == null && !first) {
+  const climbFirst = !t || t.kind === 'gather'
+    || (t.kind === 'building' && (t.b.type === 'watchtower' || isWall(t.b.type)))
+    || (t.kind === 'resident' && g.night && (t.r.job === 'watchman' || Watch.onWatch(g, t.r))); // onWatch は夜にだけ呼ぶ（夜番を選んでしまう）
+  if (k.corpse == null && climbFirst) {
     const c = Watch.heroClimbAt(g, k.x, k.y);
     if (c) return { kind: 'perch', up: true, x: c.perch.foot.x, y: c.perch.foot.y };
   }
