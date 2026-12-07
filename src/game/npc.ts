@@ -24,6 +24,9 @@ import * as Residents from './residents';
 import * as Hero from './hero';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
+import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
+/** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
+const hits = hits_, W_KNIGHT = W_KNIGHT_;
 
 const NAMES = ['ヴァルト', 'ラーデグンデ', 'ゼーバルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
@@ -331,7 +334,7 @@ function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6,
 function nearestFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean): Undead | null {
   let best: Undead | null = null, bd = 1e9;
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.burnT > 0 || u.hang) continue; // 吊られている屍には届かない
+    if (u.deadT > 0 || u.burnT > 0 || !hits(W_KNIGHT, u)) continue; // 吊られている屍・潜む枝絡みには届かない（height.ts）
     const dn = dist(u.x, u.y, n.x, n.y);
     const near = dn < (n.patrol >= 0 || n.duel != null ? 170 : 120) || (night && u.sid === s.id && dist(u.x, u.y, s.x, s.y) < RING_R + 160);
     if (!near) continue;

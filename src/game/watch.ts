@@ -10,11 +10,13 @@ import { ringLv, ringR, onRing as onRing_ } from './ring';
 import { chapelOf } from './settlement';
 import { standCell as standCell_, cellCenter as cellCenter_, residentPassable as residentPassable_, wallBetween as wallBetween_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT } from './constants';
+import { hits as hits_, W_FOOT as W_FOOT_ } from './height';
 
 // 屍車・墓虫が毎コマ柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
 const isGate_ = isGate;
 // 主人公の F の札（登れる所を探す）が毎コマ呼ぶ物も、手元に写す（CLAUDE.md）。
 const dist = dist_, isStanding = isStanding_, onRing = onRing_, standCell = standCell_, cellCenter = cellCenter_, residentPassable = residentPassable_, wallBetween = wallBetween_;
+const hits = hits_, W_FOOT = W_FOOT_;
 
 /** 持ち場の数（見張りを含む）。輪の段ごと。 */
 export const POSTS = [2, 3, 4];
@@ -531,7 +533,7 @@ export function inPeril(g: Game, s: Settlement | undefined, x: number, y: number
   const R = s ? ringR(s) : 0;
   let crow = false;
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.hp <= 0 || u.hang || (u.fly ?? 0) > 10) continue;
+    if (u.deadT > 0 || u.hp <= 0 || !hits(W_FOOT, u)) continue; // 見えない（潜む）・手の届かない高さの敵は数えない（height.ts）
     const near = Math.hypot(u.x - x, u.y - y) < PERIL_NEAR;
     if (u.kind === 'crow') { if (near) crow = true; continue; }
     if (near || (s && Math.hypot(u.x - s.x, u.y - s.y) < R)) return 'foe';

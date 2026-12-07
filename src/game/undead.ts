@@ -14,6 +14,7 @@ const heroTorchLit = heroTorchLit_, poseOf = poseOf_, heroPose = heroPose_;
 // 狙える相手かは、すべて高さの問い（height.ts）を通す。毎コマ一体ずつ呼ぶので手元に写す。
 const preyResident = preyResident_, preyBody = preyBody_, preyNpc = preyNpc_, reachOf = reachOf_;
 const GROUND = R_GROUND_, AIR = R_AIR_, SPIRIT = R_SPIRIT_, NEAR = R_NEAR_;
+const hits = hits_, W_HUNT = W_HUNT_;
 import { passableNow as passableNow_ } from './gate';
 import { isStanding, isWall, isGate as isGate_, BUILD_DEFS, bodyDist } from './buildings';
 // 屍者が歩くたびに壁を確かめる blockingWall で使うので、手元に写す（CLAUDE.md：重い繰り返しで読み込んだ値を直接使わない）。
@@ -24,7 +25,7 @@ import { hurtBody, heroLightAt } from './body';
 import * as Hero from './hero';
 
 import { hurtResident, evacuate } from './residents';
-import { preyResident as preyResident_, preyBody as preyBody_, preyNpc as preyNpc_, reachOf as reachOf_, R_GROUND as R_GROUND_, R_AIR as R_AIR_, R_SPIRIT as R_SPIRIT_, R_NEAR as R_NEAR_ } from './height';
+import { preyResident as preyResident_, preyBody as preyBody_, preyNpc as preyNpc_, reachOf as reachOf_, hits as hits_, W_HUNT as W_HUNT_, R_GROUND as R_GROUND_, R_AIR as R_AIR_, R_SPIRIT as R_SPIRIT_, R_NEAR as R_NEAR_ } from './height';
 import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_ } from './watch';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
@@ -1029,7 +1030,7 @@ export function hasFlock(g: Game, c: Corpse): boolean {
 
 /** 弓で狙える鴉：亡骸に群がって低く飛んでいる物（散って高く舞う・飛び去る鴉は狙えない。§28）。 */
 export function lowCrows(g: Game, c: Corpse): Undead[] {
-  return g.undead.filter((u) => liveCrow(u) && u.flock === c.id && !((u.scatterT ?? 0) > 0) && (u.fly ?? 0) <= 30);
+  return g.undead.filter((u) => liveCrow(u) && u.flock === c.id && !((u.scatterT ?? 0) > 0) && hits(W_HUNT, u)); // 狩人の弓が届く高さ（height.ts）
 }
 
 /** 鴉の群れが降りている亡骸のうち、(x, y) が襲われる輪（と pad）の内にある物（住民が近づかないように。§28）。skip はその亡骸を見ない（運ぶ・弔う亡骸）。 */

@@ -22,6 +22,8 @@ import { damageUndead, strikeArmor, strikeWith, guardsFrom, crowedCorpse as crow
 import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_ } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
+/** 敵の高さに届くか（height.ts）。守り手ごとに敵の数だけ呼ぶので手元に写す。 */
+const hits = hits_, W_FOOT = W_FOOT_, W_BOW = W_BOW_;
 // 毎コマ住民ごとに使うので、手元の値に写す（CLAUDE.md：テストで読み込んだ値の問い合わせが重くならないように）。
 const FIELD_R = FIELD_R_;
 // undead.ts とは互いに読み込み合い、読み込んだ時にはまだ値がないので、初めて使う時に手元へ写す。
@@ -51,6 +53,7 @@ import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
 import * as Height from './height';
+import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_ } from './height';
 import * as Motion from './motion';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
@@ -451,7 +454,7 @@ function nightShelter(g: Game, r: Resident): Building | undefined {
 
 /** 手当てを始められないほど近く（60）に敵がいるか。吊られている屍・高く舞う鴉は数えない（§40）。 */
 function enemyNear(g: Game, x: number, y: number): boolean {
-  return g.undead.some((u) => u.deadT <= 0 && u.hp > 0 && !u.hang && (u.fly ?? 0) <= 10 && dist(u.x, u.y, x, y) < 60);
+  return g.undead.some((u) => u.deadT <= 0 && u.hp > 0 && hits(W_FOOT, u) && dist(u.x, u.y, x, y) < 60);
 }
 
 /** 夜に聖堂の前の騎士を診に出た司祭の、その騎士と夜（診終えたか）。保存しない。 */
@@ -1801,7 +1804,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   const at = alarm ?? post;
   let foe = null as Game['undead'][number] | null, fd = 1e9;
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.burnT > 0 || u.hang || (u.fly ?? 0) > 10) continue; // 吊られている屍・高く舞う鴉には届かない
+    if (u.deadT > 0 || u.burnT > 0 || !hits(W_FOOT, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
     if (dist(u.x, u.y, at.x, at.y) > Watch.POST_R) continue;
     if (wallBetween(g.world, r.x, r.y, u.x, u.y)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
@@ -1919,7 +1922,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   const reach = bow ? p.reach : Watch.DROP_REACH;
   let foe = null as Game['undead'][number] | null, fd = reach;
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.burnT > 0 || u.hang || u.lurk || (u.fly ?? 0) > 10) continue; // 木に紛れた枝絡みは見えない
+    if (u.deadT > 0 || u.burnT > 0 || !hits(W_BOW, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
     const d = dist(u.x, u.y, p.x, p.y);
     if (d < fd) { fd = d; foe = u; }
   }
@@ -2144,7 +2147,7 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
     if (d >= bd) continue;
     let foe = false;
     for (const u of g.undead) {
-      if (u.deadT > 0 || u.burnT > 0 || u.hang || u.kind === 'wraith' || (u.fly ?? 0) > 10) continue;
+      if (u.deadT > 0 || u.burnT > 0 || u.kind === 'wraith' || !hits(W_FOOT, u)) continue;
       if (Math.abs(u.x - o.x) < PLUG_CLEAR && Math.hypot(u.x - o.x, u.y - o.y) < PLUG_CLEAR) { foe = true; break; }
     }
     if (!foe) { bd = d; b = o; }
@@ -2205,7 +2208,7 @@ function inGap(g: Game, b: Building, self: Resident): boolean {
   if (!g.body.dead && g.body.inside == null && onWall(b, g.body.x, g.body.y)) return true;
   for (const o of g.residents) if (o !== self && o.alive && o.inside == null && onWall(b, o.x, o.y)) return true;
   for (const n of g.npcs) if (!n.dead && !n.gone && onWall(b, n.x, n.y)) return true;
-  for (const u of g.undead) if (u.deadT <= 0 && !u.hang && u.kind !== 'wraith' && (u.fly ?? 0) <= 10 && onWall(b, u.x, u.y)) return true;
+  for (const u of g.undead) if (u.deadT <= 0 && u.kind !== 'wraith' && hits(W_FOOT, u) && onWall(b, u.x, u.y)) return true;
   // 破れ目で倒れた人の亡骸と、獣も（壁の中に閉じ込めると、運び出せず弔えない）。
   for (const c of g.corpses) if (c.carrier == null && onWall(b, c.x, c.y)) return true;
   for (const a of g.animals) if (a.hp > 0 && onWall(b, a.x, a.y)) return true;

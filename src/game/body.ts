@@ -21,6 +21,8 @@ import { BOW_DRAW, DROP_WIND, plantsTorch } from './motion';
 
 // 重い繰り返し（狙い・着いた矢）で使う物は手元に写す（CLAUDE.md）。
 const dist = dist_, lightAt = lightAt_;
+/** 敵の高さに届くか（height.ts）。一振り・一矢ごとに敵の数だけ呼ぶので手元に写す。 */
+const hits = Height.hits, W_HERO = Height.W_HERO, W_BOW = Height.W_BOW;
 
 export interface BodyInput {
   /** ワールド座標での移動方向（長さ 0..1）。 */
@@ -224,7 +226,7 @@ function swingHit(g: Game): void {
   const range = spear ? BODY.spearRange : BODY.attackRange, arc = spear ? BODY.spearArc : BODY.attackArc;
   // 斬って分かれた長虫の後ろ半分を、同じ一振りでまた斬らないように、振った時のアンデッドだけを見る。
   for (const u of [...g.undead]) {
-    if (u.hp <= 0 || u.hang || (u.fly ?? 0) > 14) continue; // 吊られている屍・高く舞う鴉は高すぎて斬れない
+    if (u.hp <= 0 || !hits(W_HERO, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない（height.ts）
     // 背骨の長虫は、一番近い節を斬る（設計書 §28）。
     const node = u.segs ? nearestNode(u, k.x + Math.cos(k.facing) * 10, k.y + Math.sin(k.facing) * 10) : 0;
     const at = u.segs ? wormNode(u, node) : u;
@@ -456,9 +458,9 @@ const LOOSE_T = 0.45;
 /** 落とす石の強さ（一矢の何倍か。住民と同じ）。 */
 const STONE_DMG = 1.5;
 
-/** 狙える敵か（倒れていない・吊られていない・高く舞っていない）。 */
+/** 狙える敵か（倒れていない・上から射て届く高さにいる。吊られた屍・高く舞う鴉・潜む枝絡みには届かない）。 */
 function shootable(u: Undead): boolean {
-  return u.deadT <= 0 && u.burnT <= 0 && !u.hang && !u.lurk && (u.fly ?? 0) <= 10; // 木に紛れた枝絡みは、見えないので狙えない
+  return u.deadT <= 0 && u.burnT <= 0 && hits(W_BOW, u);
 }
 
 /** 高い所から射る（落とす）矢・石が届く広さ。矢が尽きていれば石の届く広さ。 */
