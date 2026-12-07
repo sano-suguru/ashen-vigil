@@ -23,7 +23,8 @@ import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
-import { lightSources, nextLightFrame, PLANTED_Z, type LightSource } from '../game/light';
+import { lightSources, nextLightFrame, type LightSource } from '../game/light';
+import { PLANTED_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
 
 const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
@@ -1533,6 +1534,12 @@ export class Renderer {
     const k = g.body;
     if (!lapsing && inView(k.x, k.y) && k.inside == null && (!k.dead || k.action === 'down') && !(g.lifeOver && k.dead && g.corpses.some((c) => c.rid === k.rid))) {
       list.push({ key: keyOf(k.x, k.y), draw: () => { this.figTint = XRAY_HERO; this.figHero = true; this.drawBody(g, ex.time); this.figTint = null; this.figHero = false; } });
+      // 作業の間に地面に立てた松明は、主人公とは別の物として、その場所の奥行きで描く（主人公の透けた輪郭を付けない）。
+      const pt = !lapsing ? plantedTorch(k) : null;
+      if (pt) list.push({ key: keyOf(pt.x, pt.y), draw: () => {
+        this.shadow(pt.x, pt.y, 1.5, 0.3);
+        this.drawSprite(plantedTorchFigure(viewStep(worldStep(k.facing), cam.angle), Math.floor(ex.time * 8)), pt.x, pt.y, 0);
+      } });
     }
   }
 
@@ -2374,9 +2381,10 @@ export class Renderer {
     if (pose === 'attack' && frame === 2 && hr && hr.job !== 'knight' && k.actionT > BODY.attackEnd - 0.14) frame = 3;
     // 深手（4 割未満）は前かがみ、手当てを受けた日は包帯（§40）。
     const deep = !k.dead && k.hp < k.maxHp * 0.4;
-    // 木を伐る・石を割る間は、住民と同じ 4 コマで斧・つるはしを振る（騎士も）。拍子は作業の秒数から（住民の r.anim と同じ速さ）。
-    // 両手で握るので盾・松明は持たず、松明は足元の脇の地面に立てる（game/body.ts の plantedTorch）。
-    const work = k.dead ? null : k.channel?.kind === 'chop' ? 'axe' : k.channel?.kind === 'mine' ? 'pick' : null;
+    // 木を伐る・石を割る・瓦礫を掘る・建てる間は、住民と同じ 4 コマで斧・つるはし・槌を振る（騎士も）。拍子は作業の秒数から
+    // （住民の r.anim と同じ速さ）。道具を握るので盾・松明は持たず、松明は足元の脇の地面に立てる（game/body.ts の plantedTorch。
+    // 描くのは drawFigures の主人公の次）。
+    const work = k.dead ? null : Motion.channelHold(k.channel?.kind);
     const step = viewStep(worldStep(k.facing), this.cam.angle);
     const wf = work ? Motion.workFrame(k.channel!.t * Motion.WORK_RATE) : 0;
     const sp = work && hr && hr.job !== 'knight'
@@ -2386,14 +2394,8 @@ export class Renderer {
       : hr && hr.job !== 'knight'
       ? heroFigure(hr.look, k.offhand, wk, step, pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, torchFlick)
       : knightFigure(k.offhand, step, pose, frame, k.gear, deep, torchFlick);
-    // 立てた松明は、画面で主人公より奥なら先に、手前なら後に描く。
-    const pt = plantedTorch(k);
-    const torch = () => { if (pt) { this.shadow(pt.x, pt.y, 1.5, 0.3); this.drawSprite(plantedTorchFigure(step, Math.floor(time * 8)), pt.x, pt.y, 0); } };
-    const torchFront = !!pt && this.cam.toScreen(pt.x, pt.y).y > this.cam.toScreen(k.x, k.y).y;
-    if (!torchFront) torch();
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
-    if (torchFront) torch();
     this.drawHeroWound(g);
     const top = spriteTop(sp) + 3;
     // 作業の進み具合。

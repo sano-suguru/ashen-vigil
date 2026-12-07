@@ -5,7 +5,8 @@
 //   背丈は飾り布まで 30（兜 24..28・肩 22・腰 15・帯 14・脚 0..12）。
 // 姿：立つ 2・歩き 4・攻撃 3（振りかぶる・横に薙ぐ＋軌跡・振り抜く）・受ける・回避 4（後ろへ跳び退く 宙・着地、前へ踏み込む 宙・着地）・怯む（赤み）・倒れ（仰向け）。
 import { Model, Part, laid, hsh, add, lerp3, mix, ramp, swingTrail, type Mat, type Ramp, type V3 } from './kit';
-import { rigHold, axeTool, pickTool, type ToolMats } from './resgear';
+import { rigHold, axeTool, pickTool, hammerTool, type ToolMats } from './resgear';
+import { PLANTED_Z } from '../../game/constants';
 
 const R = (a: number, b: number, c: number, d: number): Ramp => [a, b, c, d];
 const IRON = 1, IRON_HI = 2, TAB = 3, CAPE = 4, PLUME = 5, GOLD = 6, BLADE = 7, BLADE_TIP = 8, SLIT = 9, RIM = 10, FIELD = 11, WOOD = 12, LEATHER = 13, RIVET = 14, BELT = 15;
@@ -42,7 +43,7 @@ interface Rig {
   block: boolean;
   /** マントの裾が後ろへなびく量。 */
   sway: number;
-  /** 両手で振る道具（木を伐る斧・石を割るつるはし）。持つ間、剣は左の腰に下げ、盾・松明は持たない。 */
+  /** 振る道具（木を伐る斧・石を割るつるはし・建てる槌）。持つ間、剣は左の腰に下げ、盾・松明は持たない。 */
   hold?: KnWork;
   /** 道具の柄の向き（手から先へ）と、斧の刃の向き。 */
   tool?: V3; blade?: V3;
@@ -50,8 +51,8 @@ interface Rig {
   lean?: number; twist?: number;
 }
 
-/** 騎士が両手で振る道具。 */
-export type KnWork = 'axe' | 'pick';
+/** 騎士が作業で振る道具。 */
+export type KnWork = 'axe' | 'pick' | 'hammer';
 
 /** 深手の騎士（§40）：体を沈め、剣先を地へ垂らし、盾を下げる。 */
 function sagged(off: Off, g: Rig): Rig {
@@ -144,12 +145,14 @@ export function rigWork(hold: KnWork, f: number): Rig {
   // 住民の肩（resident.ts の build：腰 11・肩の付け根 18.4）と、騎士の肩（腰 12・肩の付け根 21.2）。
   const resSh = (side: number) => yawRot([side * 3.9, 0, 18.4 - rr.crouch], [0, 0, 11 - rr.crouch], lean, tw);
   const knSh = (side: number) => yawRot([side * 3.9, 0, 21.2 - bob], [0, 0, 12 - bob], lean, tw);
-  // 右手（柄の頭の側）を右肩から写し、左手は柄に沿って同じ比で下げる（左肩から写すと、肩幅の差だけ柄から外れる）。
-  const handR = add(knSh(-1), scale(sub(rr.handR, resSh(-1)), ARM_K));
+  // 右手（柄の頭の側）を右肩から写し、両手で握る道具の左手は柄に沿って同じ比で下げる（左肩から写すと、肩幅の差だけ柄から外れる）。
+  // 槌は片手で振るので、空いた左手は左肩から写す。
+  const map = (h: V3, side: number): V3 => add(knSh(side), scale(sub(h, resSh(side)), ARM_K));
+  const handR = map(rr.handR, -1);
   const gap = Math.hypot(...sub(rr.handR, rr.handL)) * ARM_K;
   return {
     bob, stride: [rr.stride[0] * 1.15, rr.stride[1] * 1.15], lift: [0, 0],
-    handR, handL: add(handR, scale(norm(rr.tool), -gap)), sword: [0, 0, -1], shieldN: [0.45, 0.89, 0], block: false, sway: 0.2,
+    handR, handL: hold === 'hammer' ? map(rr.handL, 1) : add(handR, scale(norm(rr.tool), -gap)), sword: [0, 0, -1], shieldN: [0.45, 0.89, 0], block: false, sway: 0.2,
     hold, tool: rr.tool, blade: rr.blade, lean, twist: tw,
   };
 }
@@ -160,8 +163,10 @@ const ARM_K = 1.2; // 騎士の腕の長さ ÷ 住民の腕の長さ
 export function knWorkTrail(hold: KnWork, f: number): { p: V3; w: number }[] | null {
   if (f !== 2) return null;
   const a = rigWork(hold, 1), b = rigWork(hold, 2);
-  return swingTrail(a.handR, a.tool!, b.handR, b.tool!, 7.6, 3.2);
+  return swingTrail(a.handR, a.tool!, b.handR, b.tool!, TOOL_TIP[hold], 3.2);
 }
+/** 手から道具の頭の先までの長さ（resgear の axeTool・pickTool・hammerTool）。 */
+const TOOL_TIP: Record<KnWork, number> = { axe: 7.6, pick: 7.2, hammer: 5.4 };
 
 /** 松明の炎の根元（立体の座標）。 */
 export function knFlame(off: Off, pose: KnPose, f: number): V3 | null {
@@ -190,7 +195,7 @@ export function knight(off: Off, pose: KnPose, f: number, r = 1, gear: KnGear = 
   return m;
 }
 
-/** 木を伐る・石を割る騎士（f は住民と同じ働く姿の 4 コマ）。 */
+/** 木を伐る・石を割る・建てる騎士（f は住民と同じ働く姿の 4 コマ）。 */
 export function knightWork(hold: KnWork, f: number, gear: KnGear = DEFAULT_GEAR, r = 1): Model {
   const s = Math.max(0, Math.min(2, gear.sword)), a = Math.max(0, Math.min(2, gear.armor));
   const key = `work:${hold}:${f}:${r}:${s}${a}`;
@@ -205,7 +210,7 @@ export function knightWork(hold: KnWork, f: number, gear: KnGear = DEFAULT_GEAR,
 
 /**
  * 地面に立てた松明（木を伐る・石を割る間。game/body.ts の plantedTorch）：手に持つ松明と同じ柄と焦げた頭を、少し傾けて地に挿す。
- * 炎の根元は PLANTED_FLAME（game/light.ts の灯りの高さと合わせる）。
+ * 炎の根元は PLANTED_FLAME（灯りの高さ PLANTED_Z と同じ。game/constants.ts）。
  */
 export function plantedTorch(r = 1): Model {
   const key = `planted:${r}`;
@@ -218,7 +223,7 @@ export function plantedTorch(r = 1): Model {
   }
   return m;
 }
-export const PLANTED_FLAME: V3 = [0.55, 0.2, 11];
+export const PLANTED_FLAME: V3 = [0.55, 0.2, PLANTED_Z];
 
 // 武具の段の色（ドット絵の IRONS・TABS・BLADES）。
 const IRONS: Ramp[] = [R(0x5d626e, 0x363944, 0x25272e, 0x17181d), R(0x76818f, 0x46505e, 0x2a313c, 0x181c23), R(0xb0b6c0, 0x6a707c, 0x3c414a, 0x22252b)];
@@ -344,7 +349,8 @@ function build(off: Off, g: Rig, r: number, f: number, bl = 12): Model {
   if (g.hold) {
     // 両手で振る道具。剣は鞘に納めて左の腰に下げ、盾・松明は持たない（松明は地面に立てる。描く側が別に描く）。
     if (g.hold === 'axe') axeTool(m, g.handR, g.tool!, g.blade, KN_TOOL);
-    else pickTool(m, g.handR, g.tool!, KN_TOOL);
+    else if (g.hold === 'pick') pickTool(m, g.handR, g.tool!, KN_TOOL);
+    else hammerTool(m, g.handR, g.tool!, false, KN_TOOL);
     const hilt = T([2.9, 0.4, waist + 0.6]), down = norm(sub(T([3.3, -1.4, waist - 9]), hilt));
     m.cap(Part.Extra, add(hilt, scale(down, -1.6)), hilt, 0.5, IRON);
     m.ell(Part.Extra, add(hilt, scale(down, -1.9)), 0.65, 0.65, 0.65, GOLD);

@@ -170,6 +170,8 @@ export function buildBlocker(g: Game, b: Building): string | null {
 export function startBuild(g: Game, b: Building): string | null {
   const why = buildBlocker(g, b);
   if (why != null) return why || '手が出せない。';
+  // 建物の方を向いて槌を振る（住民と同じ。updateChannel）。
+  g.body.facing = Math.atan2(b.y - g.body.y, b.x - g.body.x);
   start(g, 'build', b.id);
   return null;
 }
@@ -199,7 +201,7 @@ function finishBuild(g: Game, b: Building | undefined): void {
     if (b.hp >= b.maxHp && b.plug) { b.plug = undefined; Keepsakes.patched(g, b); }
   }
   practice(g, r, 'build', 50);
-  g.play('build', b.x, b.y, 0.5);
+  // 一振りごとに槌の音が鳴っている（updateChannel）ので、終わりには重ねない。
 }
 
 // ---- 鍛える ----

@@ -220,6 +220,24 @@ describe('主人公の仕事（§26 E）', () => {
     expect(w.broken).toBe(false);
   });
 
+  test('建てる間は、建物の方を向き、住民と同じ拍子で一振りごとに槌の音を鳴らす（終わりに重ねない）', () => {
+    const g = adult('carpenter');
+    const s = g.settlement(Hero.heroOf(g)!.sid)!;
+    s.stock.wood += 100; s.stock.stone += 100;
+    const spot = findHouseSpot(g, s)!;
+    const b = g.addBuilding(s, 'house', spot.x, spot.y, 0, false, undefined, spot.variant);
+    g.body.x = b.x + 30; g.body.y = b.y;
+    g.body.offhand = 'torch';
+    expect(Work.startBuild(g, b)).toBeNull();
+    expect(Math.cos(g.body.facing)).toBeLessThan(-0.99); // 西の建物の方を向く
+    expect(Body.plantedTorch(g.body)).not.toBeNull(); // 槌を振る間も松明は地面に立てる
+    g.sfx.length = 0;
+    finish(g);
+    const hits = g.sfx.filter((e) => e.name === 'hammer' && e.x === b.x && e.y === b.y).length;
+    expect(hits).toBeGreaterThanOrEqual(3);
+    expect(g.sfx.some((e) => e.name === 'build')).toBe(false);
+  });
+
   test('「鍛える」30 で、鍛冶場で自分で武具を打てる（「鍛える」60 なら鉄が少なくて済む）', () => {
     const g = adult();
     const r = Hero.heroOf(g)!;

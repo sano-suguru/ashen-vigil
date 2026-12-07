@@ -446,6 +446,10 @@ describe('騎士が木を伐る・石を割る姿', () => {
       expect(knWorkTrail(hold, 2)).not.toBeNull();
       expect(knWorkTrail(hold, 1)).toBeNull();
     }
+    // 槌は片手で振り上げて打ち下ろす。
+    const up = rigWork('hammer', 1), hit = rigWork('hammer', 2);
+    expect(up.handR[2]).toBeGreaterThan(hit.handR[2] + 6);
+    expect(hit.handR[1]).toBeGreaterThan(3);
   });
 });
 

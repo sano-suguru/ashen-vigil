@@ -1389,8 +1389,13 @@ function bow(c: Ctx): void {
  * 頭の向きは振る向き（振り上げた時は前後、前へ振り出した時は上下）。big は鍛冶屋の重い槌。
  */
 function hammer(c: Ctx, big: boolean): void {
-  const { m, g } = c;
-  const td = norm(g.tool), hd = g.handR, len = big ? 5.4 : 5.0;
+  hammerTool(c.m, c.g.handR, c.g.tool, big, RES_TOOL);
+}
+
+/** 槌（住民と騎士で同じ形）。big は鍛冶屋の大槌。 */
+export function hammerTool(m: Model, hd: V3, tool: V3, big: boolean, k: ToolMats): void {
+  const { wood: WOOD, iron: IRON, ironD: IRON_D } = k;
+  const td = norm(tool), len = big ? 5.4 : 5.0;
   m.cap(Part.ItemR, add(hd, scale(td, -1.2)), add(hd, scale(td, len + 0.6)), 0.6, WOOD, true);
   let bd = cross(td, [1, 0, 0]);
   if (Math.hypot(...bd) < 0.35) bd = cross(td, [0, 0, 1]);

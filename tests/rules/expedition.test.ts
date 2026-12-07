@@ -115,6 +115,38 @@ describe('土地の残骸（§17）', () => {
     expect(g.piles[i]).toBe(0);
   });
 
+  test('瓦礫を掘る間は、山の方を向き、住民と同じつるはしの拍子で一振りごとに石を割る音と石片（金槌の音は鳴らさない）', () => {
+    const g = newGame();
+    toDay(g);
+    const i = g.world.piles.findIndex((p) => p.kind === 'scrap');
+    const p = g.world.piles[i];
+    teleport(g, p.x + 6, p.y);
+    g.undead = [];
+    expect(Ex.startSalvage(g, i)).toBeNull();
+    expect(Math.cos(g.body.facing)).toBeLessThan(-0.99); // 西の山の方を向く
+    g.sfx.length = 0;
+    const chips = new Set<object>();
+    run(g, Ex.SALVAGE_TIME + 0.3, { each: () => { g.undead = []; for (const f of g.fx) if (f.kind === 'chips' && f.x === p.x && f.y === p.y) chips.add(f); } });
+    const hits = g.sfx.filter((e) => e.name === 'mine' && e.x === p.x && e.y === p.y).length;
+    expect(hits).toBeGreaterThanOrEqual(3);
+    expect(chips.size).toBe(hits);
+    expect(g.sfx.some((e) => e.name === 'build')).toBe(false);
+  });
+
+  test('掘っている間に山が尽きたら（住民などが先に掘り尽くした）、手を止める', () => {
+    const g = newGame();
+    toDay(g);
+    const i = g.world.piles.findIndex((p) => p.kind === 'scrap');
+    const p = g.world.piles[i];
+    teleport(g, p.x + 6, p.y);
+    g.undead = [];
+    expect(Ex.startSalvage(g, i)).toBeNull();
+    run(g, 0.5, { each: () => { g.undead = []; } });
+    g.piles[i] = 0;
+    run(g, 0.5, { each: () => { g.undead = []; } });
+    expect(g.body.channel).toBeNull();
+  });
+
   test('古戦場に武具の残骸がある', () => {
     const g = newGame();
     expect(g.world.piles.some((p) => p.kind === 'arms')).toBe(true);
