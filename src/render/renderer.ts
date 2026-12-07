@@ -1572,7 +1572,7 @@ export class Renderer {
 
     // 建物。
     for (const b of g.buildings) {
-      if (!inView(b.x, b.y, 60)) continue;
+      if (!inView(b.x, b.y, b.evict ? 100 : 60)) continue;
       if (b.progress <= 0 && isWall(b.type)) continue;
       const key = keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0);
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
@@ -1594,10 +1594,12 @@ export class Renderer {
       if (b.type === 'farm' && b.evict)
         for (const r of this.ropeSides(b)) {
           const a = cam.angle + r.rot, ux = Math.cos(r.rot), uy = Math.sin(r.rot);
-          const { width, count } = ropeLineChunks(r.len);
-          for (let k = 0; k < count; k++) {
-            const v = ropeLineVariant(r.len, r.seed, k), off = ((k + 0.5) * width) / count - width / 2;
-            list.push({ key: keyOf(r.x + ux * off, r.y + uy * off), draw: () => this.drawModel('ropeline', v, r.x, r.y, a, 0, 1), shadow: () => this.castShadow('ropeline', v, r.x, r.y, a, 0, 1, 1) });
+          const { width, bounds } = ropeLineChunks(r.len, r.seed);
+          for (let k = 0; k + 1 < bounds.length; k++) {
+            // 切れの模型の中心は、辺の模型の中心から、切れの中心までずれた所。
+            const v = ropeLineVariant(r.len, r.seed, k), off = (bounds[k] + bounds[k + 1]) / 2 - width / 2;
+            const x = r.x + ux * off, y = r.y + uy * off;
+            list.push({ key: keyOf(x, y), draw: () => this.drawModel('ropeline', v, x, y, a, 0, 1), shadow: () => this.castShadow('ropeline', v, x, y, a, 0, 1, 1) });
           }
         }
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
@@ -2313,7 +2315,7 @@ export class Renderer {
     const c = Math.cos(b.rot), sn = Math.sin(b.rot);
     // 辺 i は角 i から角 i+1 へ（模型の x の向き）。真ん中の位置と向き。
     const sides = [[0, -hd, 0, 2 * hw], [hw, 0, Math.PI / 2, 2 * hd], [0, hd, Math.PI, 2 * hw], [-hw, 0, -Math.PI / 2, 2 * hd]];
-    return sides.map(([lx, ly, r, len], i) => ({ x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly, rot: b.rot + r, len, seed: (b.id * 4 + i) & 15 }));
+    return sides.map(([lx, ly, r, len], i) => ({ x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly, rot: b.rot + r, len, seed: (b.id * 7 + i * 5) & 15 }));
   }
 
   /** 落とした物：口の開いた麻袋と、こぼれた鉄。 */

@@ -1,6 +1,7 @@
 // 新しい柵の線にかかる畑に張る、杭と縄のボクセルモデル（設計書 §6）。畑の一辺ぶんを一つの模型にし、描画側が四辺を回して並べる。
 // 一辺をさらに短い切れに分け（chunk）、描画側が切れごとに前後の順を決める。一辺を一つで並べると、カメラを回して辺が画面の奥へ向いた時、
-// 縄の遠い端の手前にいる人が縄の下になった（手前の縄は畑の中の人の足を隠し、奥の縄は隠さない）。切れは同じ大きさの模型から一部を残したもので、置く位置は辺と同じ。
+// 縄の遠い端の手前にいる人が縄の下になった（手前の縄は畑の中の人の足を隠し、奥の縄は隠さない）。切れは切れの幅だけの小さな模型で、
+// 描画側は辺の中心から切れの中心までずらして置く。切れの境は杭を避ける（杭が二つに割れて前後の順が食い違わないように）。
 // 線や四角を画面に描き足すと、光も影も厚みもなく、畑を選んだ時の枠に見えた。足場と同じく模型にして影を落とす。
 // 人が手で打った杭なので、間・高さ・傾きは杭ごとに少しずつ違い、縄は杭の間で垂れる（垂れは高さの向きに付けるので、どの向きから見ても垂れて見える）。
 // 畑の縁の編み垣と見分けられるよう、杭は編み垣より高く、縄は編み垣より上を通る、白っぽい麻の色にする。
@@ -29,10 +30,40 @@ const MAX_CHUNKS = 32;
 
 const lenOf = (len: number) => Math.max(8, Math.min(MAX_LEN, Math.round(len)));
 
-/** 辺の長さ len の模型の幅と、切れの数。 */
-export function ropeLineChunks(len: number): { width: number; count: number } {
-  const width = lenOf(len) + 2 * PAD;
-  return { width, count: Math.min(MAX_CHUNKS, Math.ceil(width / CHUNK)) };
+/** 杭の位置（辺の始めからの長さ）と、杭ごとの高さ・傾き・縄を結ぶ高さ。始めと終わりは角の杭。 */
+function layout(len: number, seed: number) {
+  const rnd = (i: number, j = 0) => hash3(i + seed * 7919, j + seed * 104729, 57);
+  // 杭の並び：始めの角と、間におおよそ等しく（手で歩幅を測って打つので、少しずつずれる）。終わりの角は次の辺の杭。
+  const spans = Math.max(1, Math.round(len / (26 + rnd(1) * 8)));
+  // 杭ごとの高さと傾き（縄を張る向きへの傾きは縄に引かれた分、横への傾きは打ち込みの癖）。
+  // 角の杭は隣の辺の模型が打つ物と同じでなければ縄の端が杭から浮くので、揃わなさを持たせず、まっすぐ少し高く打つ（角は縄を張る元の杭）。
+  const stakes = [];
+  for (let j = 0; j <= spans; j++) {
+    const corner = j === 0 || j === spans;
+    const a = Math.round((j * len) / spans + (corner ? 0 : (rnd(j, 2) - 0.5) * 6));
+    if (corner) { stakes.push({ a, top: STAKE_H + 1, lx: 0, ly: 0, tie: STAKE_H - 2 }); continue; }
+    const top = STAKE_H - 2 + Math.floor(rnd(j, 3) * 4);
+    stakes.push({ a, top, lx: (rnd(j, 4) - 0.5) * 2.4, ly: (rnd(j, 5) - 0.5) * 2.4, tie: top - 3 - Math.floor(rnd(j, 6) * 2) });
+  }
+  return { stakes, rnd };
+}
+
+/**
+ * 辺の長さ len・種 seed の模型の幅と、切れの境（模型の x。始めは 0、終わりは幅）。
+ * 境はおおよそ等しく分け、杭（傾きと結び目の分を含む）にかかる境は杭の後ろへずらす。
+ */
+export function ropeLineChunks(len: number, seed: number): { width: number; bounds: number[] } {
+  len = lenOf(len);
+  const width = len + 2 * PAD, n = Math.min(MAX_CHUNKS, Math.ceil(width / CHUNK));
+  const posts = layout(len, seed).stakes.map((s) => PAD + s.a);
+  const bounds = [0];
+  for (let k = 1; k < n; k++) {
+    let x = Math.round((k * width) / n);
+    for (const p of posts) if (x > p - 3 && x < p + 4) x = p + 4;
+    if (x > bounds[bounds.length - 1] && x < width) bounds.push(x);
+  }
+  bounds.push(width);
+  return { width, bounds };
 }
 
 /** 模型の種類の番号に詰める（len：辺の長さ・seed：杭ごとの揃わなさの種 0..15・chunk：切れの番号）。 */
@@ -42,29 +73,31 @@ export function ropeLineVariant(len: number, seed: number, chunk: number): numbe
 
 export const ROPE_LINE_VARIANTS = (MAX_LEN + 1) * 16 * MAX_CHUNKS;
 
+/** 一辺まるごとの模型（切れを続けて作るので、最後に作った一つだけ覚えておく）。 */
+let lastSide: { key: number; m: VoxelModel } | null = null;
+
 export function ropeLine(variant: number): VoxelModel {
   const chunk = variant % MAX_CHUNKS;
-  variant = Math.floor(variant / MAX_CHUNKS);
-  const len = Math.max(8, Math.floor(variant / 16)), seed = variant % 16;
+  const key = Math.floor(variant / MAX_CHUNKS);
+  const len = Math.max(8, Math.floor(key / 16)), seed = key % 16;
+  if (lastSide?.key !== key) lastSide = { key, m: side(len, seed) };
+  const full = lastSide.m;
+  const { bounds } = ropeLineChunks(len, seed);
+  const k = Math.min(chunk, bounds.length - 2), lo = bounds[k], hi = bounds[k + 1];
+  const m = new VoxelModel(hi - lo, full.d, full.h);
+  for (let z = 0; z < full.h; z++) for (let y = 0; y < full.d; y++) for (let x = lo; x < hi; x++) {
+    const c = full.vox[full.idx(x, y, z)];
+    if (c) m.vox[m.idx(x - lo, y, z)] = c;
+  }
+  return m;
+}
+
+/** 一辺まるごとの模型。 */
+function side(len: number, seed: number): VoxelModel {
   const w = len + 2 * PAD, d = 2 * PAD + 2, H = STAKE_H + 4;
   const m = new VoxelModel(w, d, H);
   const x0 = PAD, cy = Math.floor(d / 2);
-  const rnd = (i: number, j = 0) => hash3(i + seed * 7919, j + seed * 104729, 57);
-  // 杭の並び：始めの角と、間におおよそ等しく（手で歩幅を測って打つので、少しずつずれる）。終わりの角は次の辺の杭。
-  const spans = Math.max(1, Math.round(len / (26 + rnd(1) * 8)));
-  const at: number[] = [];
-  for (let j = 0; j <= spans; j++) {
-    const inner = j > 0 && j < spans;
-    at.push(Math.round((j * len) / spans + (inner ? (rnd(j, 2) - 0.5) * 6 : 0)));
-  }
-  // 杭ごとの高さと傾き（縄を張る向きへの傾きは縄に引かれた分、横への傾きは打ち込みの癖）。
-  // 角の杭は隣の辺の模型が打つ物と同じでなければ縄の端が杭から浮くので、揃わなさを持たせず、まっすぐ少し高く打つ（角は縄を張る元の杭）。
-  const stakes = at.map((a, j) => {
-    if (j === 0 || j === spans) return { a, top: STAKE_H + 1, lx: 0, ly: 0, tie: STAKE_H - 2 };
-    const top = STAKE_H - 2 + Math.floor(rnd(j, 3) * 4);
-    const lx = (rnd(j, 4) - 0.5) * 2.4, ly = (rnd(j, 5) - 0.5) * 2.4;
-    return { a, top, lx, ly, tie: top - 3 - Math.floor(rnd(j, 6) * 2) };
-  });
+  const { stakes, rnd } = layout(len, seed);
   /** 杭 j の高さ z の所の、傾きでずれた位置。 */
   const lean = (j: number, z: number): [number, number] => {
     const s = stakes[j];
@@ -103,13 +136,6 @@ export function ropeLine(variant: number): VoxelModel {
       m.put(x, y, z, c);
       m.put(x, y + 1, z, shade(c, 0.82));
     }
-  }
-  // 切れ：ほかの切れの所を消す（模型の大きさと置く位置は辺と同じまま）。
-  const { count } = ropeLineChunks(len);
-  const lo = Math.round((chunk * w) / count), hi = Math.round(((chunk + 1) * w) / count);
-  for (let x = 0; x < w; x++) {
-    if (x >= lo && x < hi) continue;
-    for (let z = 0; z < H; z++) for (let y = 0; y < d; y++) m.put(x, y, z, 0);
   }
   return m;
 }

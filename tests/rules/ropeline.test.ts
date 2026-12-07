@@ -11,24 +11,26 @@ function count(m: VoxelModel, x0 = 0, x1 = m.w): number {
 }
 
 describe('杭と縄の模型', () => {
-  it('切れは互いに重ならず、すべての切れに何かがある', () => {
-    for (const len of [92, 112]) {
-      const { width, count: n } = ropeLineChunks(len);
-      const seen = new Uint8Array(width);
-      for (let k = 0; k < n; k++) {
-        const m = ropeLine(ropeLineVariant(len, 5, k));
-        expect(m.w).toBe(width);
-        expect(count(m), `len ${len} 切れ ${k}`).toBeGreaterThan(0);
-        for (let x = 0; x < width; x++) if (count(m, x, x + 1)) { expect(seen[x], `len ${len} x ${x}`).toBe(0); seen[x] = 1; }
+  it('切れは辺を隙間なく分け、どの切れにも何かがあり、杭を二つに割らない', () => {
+    for (const len of [92, 112]) for (let seed = 0; seed < 16; seed++) {
+      const { width, bounds } = ropeLineChunks(len, seed);
+      expect(bounds[0]).toBe(0);
+      expect(bounds[bounds.length - 1]).toBe(width);
+      for (let k = 0; k + 1 < bounds.length; k++) {
+        const m = ropeLine(ropeLineVariant(len, seed, k));
+        const at = `len ${len} 種 ${seed} 切れ ${k}`;
+        expect(m.w, at).toBe(bounds[k + 1] - bounds[k]);
+        expect(count(m), at).toBeGreaterThan(0);
+        // 地面近くにあるのは杭の根元だけ。切れの両端の列に根元があれば、杭が境で割れている。
+        for (const x of [0, m.w - 1]) for (let y = 0; y < m.d; y++) for (let z = 0; z <= 2; z++) expect(m.get(x, y, z), `${at} x ${x}`).toBe(0);
       }
     }
   });
 
   it('角の杭は辺の揃わなさの種によらず同じ所・同じ高さに立ち、縄の端はその杭の結ぶ高さに届く', () => {
     const len = 112, PAD = 3, cy = 4;
-    const { count: n } = ropeLineChunks(len);
     const first = (seed: number) => ropeLine(ropeLineVariant(len, seed, 0));
-    const last = (seed: number) => ropeLine(ropeLineVariant(len, seed, n - 1));
+    const lastOf = (seed: number) => { const { bounds } = ropeLineChunks(len, seed); return { m: ropeLine(ropeLineVariant(len, seed, bounds.length - 2)), lo: bounds[bounds.length - 2] }; };
     // 始めの角の杭の柱（2 × 2）と、その頭の高さ。
     const pillar = (m: VoxelModel) => {
       const cells: string[] = [];
@@ -47,7 +49,8 @@ describe('杭と縄の模型', () => {
       expect(pillar(first(s)), `種 ${s}`).toEqual(base);
       // 終わりの角（次の辺が杭を打つ所）で、縄は同じ高さに着く。
       const zs: number[] = [];
-      for (let z = 0; z < 30; z++) if (last(s).get(PAD + len, cy, z)) zs.push(z);
+      const { m, lo } = lastOf(s);
+      for (let z = 0; z < 30; z++) if (m.get(PAD + len - lo, cy, z)) zs.push(z);
       expect(zs, `種 ${s}`).toEqual([tie]);
     }
   });
