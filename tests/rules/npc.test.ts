@@ -489,27 +489,33 @@ describe('NPC の騎士は、近づけない敵を諦める（§31）', () => {
 });
 
 describe('騎士の剣の届く所', () => {
-  test('振り始めた時に届く所の際にいた敵を、空振りし続けない（狙う敵と、剣の届く所が同じ）', () => {
+  /** 騎士に一振りさせ、向いている先 d の所に動かない骸骨兵を置く。back を渡せば、振りかぶる間に骸骨兵がそこまで下がる。 */
+  function strike(d: number, back = d) {
     const g = newGame();
     noRaids(g);
     const s = fencedOf(g);
     teleport(g, s.x, s.y);
     run(g, 1);
     const n = knightOf(g, s)!;
-    g.body.x = n.x; g.body.y = n.y; // 音が聞こえる所に主人公を置く
-    // 骸骨兵を、騎士の向いている先の REACH+7 に置く（動かない）。
-    const ux = n.x + Npc.REACH + 7, uy = n.y;
-    const u = g.spawnUndead('skeleton', ux, uy, -1);
+    const u = g.spawnUndead('skeleton', n.x + d, n.y, -1);
     u.sid = s.id; u.hp = 1e6; u.spd = 0;
     const hp0 = u.hp, guard0 = u.guard;
     n.facing = 0; n.action = 'attack'; n.actionT = 0; n.hitDone = false;
-    let whiffs = 0;
-    const play = g.play.bind(g);
-    g.play = (name, x, y, vol, delay) => { if (name === 'swing' && vol === 0.4 && x === n.x && y === n.y) whiffs++; play(name, x, y, vol, delay); };
-    run(g, 4, { each: () => { u.x = ux; u.y = uy; } });
-    expect(whiffs, '空振り').toBe(0);
-    // 近づいて、本当に打つ（盾で受けられても、構えは削れる）。
-    expect(u.hp < hp0 || u.guard < guard0 || u.staggerT > 0).toBe(true);
+    const x0 = n.x, y0 = n.y;
+    // 剣が振り下ろされる所まで（一振りの終わる前）。騎士も骸骨兵も動かさない。
+    run(g, 0.5, { each: () => { n.x = x0; n.y = y0; u.x = x0 + (n.actionT < 0.2 ? d : back); u.y = y0; } });
+    expect(n.hitDone, '振り下ろした').toBe(true);
+    // 盾で受けられても、構えは削れる。
+    return u.hp < hp0 || u.guard < guard0 || u.staggerT > 0;
+  }
+
+  test('狙った敵には剣が届く。届く所の際（REACH+7）にいた敵を空振りしない', () => {
+    expect(strike(Npc.REACH + 7)).toBe(true);
+  });
+
+  test('振りかぶる間に少し下がった敵にも、剣は届く', () => {
+    // 騎士は REACH-4 まで寄ってから振り始める。そこから 11 歩ぶん下がっても届く。
+    expect(strike(Npc.REACH - 4, Npc.REACH + 7)).toBe(true);
   });
 });
 
