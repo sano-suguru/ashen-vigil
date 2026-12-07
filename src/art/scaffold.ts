@@ -219,7 +219,7 @@ export function scaffold(variant: number): VoxelModel {
     // はしご：二つ目の面に一本、そこの区切りのいちばん上の板の段まで。板より上に少し突き出す。
     if (fi === 1) {
       const j = Math.floor(rnd(fi, 7) * bays), lv = levelsOf(bayTop[j]);
-      if (lv.length) ladder(m, P, f, Math.round((at[j] + at[j + 1]) / 2), PAD - 1, OUT + 2, lv[lv.length - 1] + 6);
+      if (lv.length) ladder(m, P, f, Math.round((at[j] + at[j + 1]) / 2), PAD - 2, OUT + 2, lv[lv.length - 1] + 6);
     }
     // 滑車：一つ目の面の端に、足場より高い柱を立て、先に外へ腕を出して滑車を吊る。縄の先に石を積んだ籠。
     if (fi === 0 && s.hoist) {

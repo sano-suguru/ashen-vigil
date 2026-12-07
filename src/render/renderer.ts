@@ -1593,7 +1593,7 @@ export class Renderer {
       const scaffold = this.scaffoldOf(b, ex.time);
       list.push({ key, draw: () => {
         this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false;
-        if (scaffold > 0) this.drawScaffold(b, scaffold);
+        if (scaffold > 0) this.drawScaffold(b, scaffold, see);
         if (b.trampledDay != null && !this.scenery) this.drawTrampled(g, b);
       // 崩れ落ちている間の影は、立っている間は傷んだ姿の影、沈み始めたら瓦礫の影（土煙の下なので、沈む姿の影までは作らない）。
       }, shadow: b.type === 'farm' ? undefined : () => {
@@ -1940,9 +1940,10 @@ export class Renderer {
     return { variant, x, y };
   }
 
-  private drawScaffold(b: Building, k: number): void {
+  private drawScaffold(b: Building, k: number, see: boolean): void {
     const s = this.scaffoldLook(b);
-    this.drawModel('scaffold', s.variant, s.x, s.y, this.cam.angle + b.rot, 0, 1, k);
+    // 建物が主人公を透かして見せる時は、手前の足場も同じ穴をあける（板で主人公を隠さないように）。
+    this.drawModel('scaffold', s.variant, s.x, s.y, this.cam.angle + b.rot, 0, 1, k, 1, see);
   }
 
   /** 模型の中身のいちばん上の高さ（世界の長さ。模型の枠には上に余白があるので、中身から測って覚えておく）。 */
