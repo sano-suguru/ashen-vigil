@@ -45,8 +45,8 @@ const MAX_BIG = 64;
 // まとめ絵：焼いた絵を大きな画像に敷き詰める。一枚ずつ別の画像だと、GPU は絵を替えるたびに描くのを区切るので、
 // 同じ画像から切り出して描く物を増やし、続けて描けるようにする。
 // 絵は一枚ずつ捨てられない（空いた所を詰め直さない）ので、いっぱいになったら、まとめ絵を丸ごと空ける。
-// - 描くために要る時は、このコマに描いていない中で、描くのに使ったのがいちばん前のものを空ける
-//   （このコマに描いた絵は、人物の透かしでコマの終わりにもう一度描くので空けない）。どれも空けられなければ、上限を越えて作る。
+// - 描くために要る時は、このコマにも前のコマにも描いていない中で、描くのに使ったのがいちばん前のものを空ける
+//   （見えている物の絵を捨てて焼き直さない。このコマに描いた絵は、人物の透かしでコマの終わりにもう一度描く）。どれも空けられなければ、上限を越えて作る。
 // - 先に焼く時は、しばらく誰も使っていないものしか空けない（空けて焼いた分をまた先に焼いて空ける、の繰り返しにしない）。
 //   空けられなければ、空きができるまで先に焼くのをやめる。
 // - 上限を越えた分は、しばらく描いていないものから、コマの始めに捨てる（見えている物を捨てて焼き直すのを、毎コマ繰り返さない）。
@@ -88,9 +88,11 @@ export function beginBakeFrame(): void {
   // 上限を越えた分は、まだ何も描いていないコマの始めに捨てる。
   while (pages.length > MAX_PAGES) {
     let old = pages[0];
-    for (const p of pages) if (p.drawn < old.drawn) old = p;
-    // 天井を越えていても、前のコマに描いた物は捨てない（捨ててもすぐ焼き直して、毎コマ繰り返すだけなので）。
-    if (old.drawn >= frameNo - (pages.length > HARD_PAGES ? 1 : STALE)) break;
+    for (const p of pages) if (p.drawn < old.drawn || (p.drawn === old.drawn && p.touched < old.touched)) old = p;
+    // 天井までは、しばらく描いても先に焼いてもいないものだけ捨てる。天井を越えたら、前のコマに描いた物の入ったものだけ残す
+    // （捨ててもすぐ焼き直して、毎コマ繰り返すだけなので）。
+    const keep = pages.length > HARD_PAGES ? old.drawn >= frameNo - 1 : old.drawn >= frameNo - STALE || old.touched >= frameNo - STALE;
+    if (keep) break;
     emptyPage(old);
     pages.splice(pages.indexOf(old), 1);
   }
@@ -135,7 +137,8 @@ function allocate(W: number, H: number): { page: Page; x: number; y: number } | 
   let victim: Page | null = null;
   if (pages.length >= MAX_PAGES) {
     for (const p of pages) {
-      const ok = ahead ? p.touched < frameNo - STALE : p.drawn < frameNo;
+      // 描く時も、前のコマに描いた物（いまも見えている物）の入ったまとめ絵は空けない（空けると、そのコマのうちに見えている物を焼き直し続ける）。
+      const ok = ahead ? p.touched < frameNo - STALE : p.drawn < frameNo - 1;
       if (ok && (!victim || p.drawn < victim.drawn || (p.drawn === victim.drawn && p.touched < victim.touched))) victim = p;
     }
     if (!victim && ahead) {
@@ -206,9 +209,11 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
     store.set(key, f);
     return f;
   }
+  // 先に焼く場所がないと分かっている間は、焼かない。
+  if (ahead && rq <= 4 && frameNo < aheadBlockedUntil) return null;
   const px = bake(model(name, variant, snow), (ai / ANGLE_STEPS) * Math.PI * 2, ruinOfCode(rq), cq / 8, scale);
-  bakeCount++;
   if (rq > 4 || px.W > PAGE || px.H > PAGE) {
+    bakeCount++;
     // まとめ絵に入れない絵（崩れ落ちる途中の絵と、まとめ絵より大きな絵）は、一枚ずつの画像で別の置き場に持つ。
     const one = standalone(px);
     store.set(key, one);
@@ -217,6 +222,7 @@ function lookupOrBake(name: ModelName, variant: number, angle: number, ruin: num
   }
   const at = allocate(px.W, px.H);
   if (!at) return null;
+  bakeCount++;
   const { page, x, y } = at;
   page.ctx.putImageData(px.color, x, y);
   page.nctx.putImageData(px.normal, x, y);
@@ -601,7 +607,7 @@ export interface Shadow {
 }
 
 const shadows = new Map<string, Shadow>();
-// 物の絵と同じだけ持つ（隣の向きも先に作るので、少ないと見えている物の影を追い出して作り直し続ける）。
+// 見えている物と、その隣の向きの分（まとめ絵に入る物の絵の数ほど）。少ないと、見えている物の影を追い出して作り直し続ける。
 const MAX_SHADOWS = 1600;
 /** 先に作る影が、待ち行列に入れてよい数。 */
 const MAX_PENDING_SHADOWS = MAX_PENDING / 2;
