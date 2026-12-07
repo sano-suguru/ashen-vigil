@@ -1,5 +1,6 @@
 // 主人公の体（プレイヤーが動かす体。騎士でも騎士でなくても）。設計書 §5・§26。
 //   名前・家族・年齢・技は乗り移った住民の物（hero.ts）。ここは位置・体力・スタミナ・武具・運ぶ物と、動き・戦い。
+import { RALLY } from './constants';
 import type { Game } from './game';
 import type { Body, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist as dist_ } from '../core/math';
@@ -267,6 +268,7 @@ function swingHit(g: Game): void {
       continue;
     }
     strikeByHero(true, k.offhand === 'torch');
+    g.heroFightT = RALLY.hold;
     if (u.segs) strikeWorm(g, u, dmg, node);
     else damageUndead(g, u, dmg, Math.cos(a) * 10, Math.sin(a) * 10);
     strikeByHero(false);

@@ -417,6 +417,8 @@ export interface Undead {
   siteId: number;
   /** 襲いに向かっている集落（番人は -1）。 */
   sid: number;
+  /** 夜の何番目の波で湧いたか（0〜2。§43 の試し）。番人・群れの外で湧いた物にはない。 */
+  wave?: number;
   burnT: number;
   /** 倒れてからの秒（0 は生きている）。 */
   deadT: number;
@@ -798,7 +800,7 @@ export interface Settlement {
   /** 鍛冶屋が打っている物（主人公の頼んだ物か、NPC の騎士の物）。 */
   forge: ForgeOrder | null;
   /** 今夜の襲撃。 */
-  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number } | null;
+  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number; waves?: number[] } | null;
   raidsSurvived: number;
   /** 段階の移り変わり（届いた日と段階。上がった時だけ足す。§32）。始まりの段階が先頭。 */
   stages: { day: number; i: number }[];

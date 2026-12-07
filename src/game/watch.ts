@@ -2,7 +2,7 @@
 // 夜番の動き（持ち場に立つ・戦う・継ぎはぎ）は residents.ts。どれも住民一人ずつ動かしている集落の中だけで、
 // 数字で進める集落の夜襲（life.ts）は変えない。割り当て・警鐘は保存しない（読み込み直したら、その場で選び直す）。
 import type { Game } from './game';
-import type { Building, Resident, Settlement } from './types';
+import type { Building, Resident, Settlement, Undead } from './types';
 import { dist as dist_ } from '../core/math';
 import { Rng } from '../core/rng';
 import { BUILD_DEFS, isStanding as isStanding_, isWall, isGate } from './buildings';
@@ -188,7 +188,7 @@ function nearStair(g: Game, s: Settlement, x: number, y: number): { x: number; y
 }
 
 /** 輪の上の、向き a の持ち場（柵の内側）。石壁の輪なら、いちばん近い石段の下。 */
-function ringPost(g: Game, s: Settlement, a: number): { x: number; y: number } {
+export function ringPost(g: Game, s: Settlement, a: number): { x: number; y: number } {
   const R = ringR(s) - 22;
   const x = s.x + Math.cos(a) * R, y = s.y + Math.sin(a) * R;
   return nearStair(g, s, x, y) ?? standAt(g, x, y);
@@ -769,7 +769,73 @@ export function update(g: Game, dt: number): void {
       a.quiet += 0.5;
       if (a.quiet >= ALARM_QUIET) { g.watchAlarm.delete(s.id); endRouse(g, s.id); }
     }
+    updateFront(g, s);
   }
+}
+
+// ---- 前線（§43 の試し） ----
+
+/** 群れの来る方角の前線。a は集落から見た向き、wave は夜の何番目の波か、x・y は前線の真ん中（柵の内側）。 */
+export type Front = { a: number; wave: number; x: number; y: number; done?: boolean };
+/** see は群れに気づく、集落の輪からの近さ。gap は前線に並ぶ者の間（輪に沿って）。 */
+export const FRONT = { see: 220, gap: 26 } as const;
+
+/** 場所の種類の呼び名（見張りの叫びで使う）。 */
+const SITE_WORD: Record<string, string> = { graveyard: '墓所', ruin: '廃村', special: '穢れた地', knightgrave: '騎士の墓', origin: '疫病の出どころ' };
+
+/** 群れに気づいたら方角を叫んで前線を作り、その波を倒し切ったら勝ち鬨を上げて前線を解く。 */
+function updateFront(g: Game, s: Settlement): void {
+  const f = g.watchFront.get(s.id);
+  const reach = ringR(s) + FRONT.see;
+  let seen: Undead | null = null, sd = reach, left = 0;
+  for (const u of g.undead) {
+    if (u.sid !== s.id || u.wave == null || u.deadT > 0 || u.leash != null || u.kind === 'wraith' || u.kind === 'crow') continue;
+    if (f && !f.done && u.wave === f.wave && !u.hang) left++; // 木に吊られて待つ屍は、来るまで数えない
+    if (f && u.wave <= f.wave) continue;
+    const d = Math.abs(u.x - s.x) > reach ? reach : dist(u.x, u.y, s.x, s.y);
+    if (d < sd) { sd = d; seen = u; }
+  }
+  if (seen) {
+    const site = g.world.sites.find((o) => o.id === seen!.siteId);
+    const from = site ?? seen;
+    const a = Math.atan2(from.y - s.y, from.x - s.x);
+    const p = ringPost(g, s, a);
+    g.watchFront.set(s.id, { a, wave: seen.wave!, x: p.x, y: p.y });
+    const who = ringerOf(g, s);
+    if (who && who.inside == null) {
+      const place = `${dirOf(s, from.x, from.y)}の${(site && SITE_WORD[site.kind]) ?? '闇'}`;
+      who.sayText = draw(g, 'front', [`${place}から来るぞ！`, `${place}の方だ、群れが来る！`, `来たぞ、${place}からだ！`, `${place}から群れだ！ 皆、${dirOf(s, from.x, from.y)}へ！`]);
+      who.sayT = 4;
+    }
+    return;
+  }
+  if (!f || f.done || left > 0) return;
+  // 押し返した：前線のそばの守り手が声を上げ、持ち場へ戻る（波の番号は覚えておき、残りの者で二度叫ばない）。
+  f.done = true;
+  let n = 0;
+  for (const r of g.rOf(s)) {
+    if (n >= 3 || !r.alive || r.inside != null || r.age < 15 || r.id === g.heroRid || dist(r.x, r.y, f.x, f.y) > 120) continue;
+    if (r.job !== 'watchman' && r.job !== 'knight' && !onWatch(g, r)) continue;
+    r.sayText = draw(g, 'cheer', ['押し返したぞ！', 'やったぞ！', 'よし、退いた！', 'まだ立っているぞ！', '次も来い！', 'おおお！']);
+    r.sayT = 3;
+    n++;
+  }
+}
+
+/**
+ * 夜番が前線に立つ所（§43 の試し）：群れの来る方角の柵の内側に、輪に沿って並ぶ。前線がなければ null。
+ * 見張り台の持ち場の者（上から射る）は動かさない。
+ */
+export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: number } | null {
+  const f = g.watchFront.get(s.id);
+  if (!f || f.done) return null;
+  const duty = dutyOf(g, s);
+  const i = Math.max(0, duty.indexOf(r.id));
+  const tw = towers(g, s).length;
+  if (i < tw) return null;
+  const k = i - tw;
+  const off = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2);
+  return ringPost(g, s, f.a + (off * FRONT.gap) / Math.max(40, ringR(s) - 22));
 }
 
 /** 建物が破られた（village.ts の damageBuilding から）。柵・門・家・聖堂なら警鐘、柵・門なら破られた所を覚える。 */
@@ -787,6 +853,7 @@ export function onBroken(g: Game, b: Building, plugged = false): void {
 export function onDawn(g: Game): void {
   g.watchAlarm.clear();
   g.watchNightCried.clear();
+  g.watchFront.clear();
   g.watchRoused.clear();
   g.watchSpent.clear();
   g.watchCry.clear();

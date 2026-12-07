@@ -1,0 +1,108 @@
+// 夜の戦いを群れと決戦にする（設計書 §43 の試し）：屍者は柔らかく多く、波は一つの場所からまとまって来る。
+// 見張りが群れの方角を叫び、夜番はその方角の柵の内側に並ぶ。波を倒し切れば声を上げて持ち場へ戻る。主人公がそばで戦えば踏みとどまる。
+import { describe, expect, test } from 'vitest';
+import type { Game } from '../../src/game/game';
+import type { Settlement } from '../../src/game/types';
+import { ringR } from '../../src/game/ring';
+import { chapelOf } from '../../src/game/settlement';
+import * as Watch from '../../src/game/watch';
+import * as UndeadSys from '../../src/game/undead';
+import { RALLY } from '../../src/game/constants';
+import { addAdults, fencedOf, jumpToDusk, newGame, noRaids, place, run, teleport } from '../helpers/game';
+
+/** 主人公のそばの（住民を一人ずつ動かす）柵の村。夜の襲撃は止める。 */
+function village(g: Game): Settlement {
+  noRaids(g);
+  const s = fencedOf(g);
+  addAdults(g, s, 4);
+  teleport(g, s.x, s.y);
+  run(g, 1);
+  return s;
+}
+
+/** 今夜の夜番を、夜番に立てる大人みなにし、見張り台の持ち場でない（地面に立つ）最後の一人を返す。 */
+function groundWatch(g: Game, s: Settlement) {
+  const all = g.rOf(s).filter((o) => Watch.canWatch(g, o));
+  g.watchDuty.set(s.id, { day: g.clock.day, rids: all.map((o) => o.id) });
+  return all[all.length - 1];
+}
+
+/** 集落から向き a・輪の外 d に、波 0 の屍者を一体置く。 */
+function comer(g: Game, s: Settlement, a: number, d: number) {
+  const R = ringR(s) + d;
+  const u = UndeadSys.spawn(g, 'zombie', s.x + Math.cos(a) * R, s.y + Math.sin(a) * R, -1);
+  u.sid = s.id;
+  u.wave = 0;
+  return u;
+}
+
+describe('屍者と波（§43 の試し）', () => {
+  test('屍者は一晩の強さの目安では半分と数え、柔らかい', () => {
+    expect(UndeadSys.USTATS.zombie.cost).toBe(0.5);
+    expect(UndeadSys.USTATS.zombie.hp).toBeLessThan(UndeadSys.USTATS.skeleton.hp);
+  });
+
+  test('一つの波は、一つの場所から湧く', () => {
+    const g = newGame();
+    const s = g.home;
+    jumpToDusk(g);
+    run(g, 20, { until: () => g.undead.filter((u) => u.sid === s.id && u.wave === 0).length >= 4 });
+    const first = g.undead.filter((u) => u.sid === s.id && u.wave === 0);
+    expect(first.length).toBeGreaterThan(0);
+    expect(new Set(first.map((u) => u.siteId)).size).toBe(1);
+    expect(s.raid?.waves?.[0]).toBe(first[0].siteId);
+  });
+});
+
+describe('前線（§43 の試し）', () => {
+  test('群れが近づくと、鐘つきか見張りが方角を叫び、夜番はその方角の柵の内側へ寄る', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const r = groundWatch(g, s);
+    const a = Math.atan2(r.y - s.y, r.x - s.x) + Math.PI; // 夜番から遠い側
+    comer(g, s, a, 150);
+    run(g, 1);
+    const f = g.watchFront.get(s.id);
+    expect(f).toBeDefined();
+    expect(Math.abs(Math.atan2(Math.sin(f!.a - a), Math.cos(f!.a - a)))).toBeLessThan(0.05);
+    const post = Watch.frontPost(g, s, r)!;
+    expect(post).not.toBeNull();
+    expect(run(g, 40, { until: () => Math.hypot(r.x - post.x, r.y - post.y) < 30 })).toBe(true);
+  });
+
+  test('その波を倒し切ったら前線を解き、夜番は持ち場へ戻る。同じ波の残りでは叫び直さない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const r = groundWatch(g, s);
+    const u = comer(g, s, 0, 150);
+    run(g, 1);
+    expect(Watch.frontPost(g, s, r)).not.toBeNull();
+    u.hp = 0;
+    u.deadT = 0.1;
+    run(g, 1);
+    expect(g.watchFront.get(s.id)?.done).toBe(true);
+    expect(Watch.frontPost(g, s, r)).toBeNull();
+    // 同じ波の遅れてきた一体では、前線を作り直さない。
+    comer(g, s, Math.PI, 150);
+    run(g, 1);
+    expect(g.watchFront.get(s.id)?.done).toBe(true);
+  });
+});
+
+describe('主人公がそばで戦うと踏みとどまる（§43 の試し）', () => {
+  test('退く体力を少し切った夜番も、主人公がそばで斬っている間は聖堂へ退かない', () => {
+    const g = newGame();
+    const s = village(g);
+    const ch = chapelOf(g, s)!;
+    jumpToDusk(g);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
+    g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
+    r.hp = 55;
+    const stay = run(g, 20, { each: () => { place(g, r.x + 20, r.y); g.heroFightT = RALLY.hold; }, until: () => r.inside === ch.id });
+    expect(stay).toBe(false);
+    // 主人公が斬るのをやめれば、もとの退き方に戻る。
+    expect(run(g, 40, { until: () => r.inside === ch.id })).toBe(true);
+  });
+});

@@ -418,6 +418,8 @@ export class Game {
   shake = 0;
   /** ヒットストップ（主人公の一撃が当たった瞬間に、画面の進みを止める秒。§38）。描く側（main.ts）が使い、シミュレーションは止めない。保存しない。 */
   hitStop = 0;
+  /** 主人公が最後にアンデッドを斬ってからの残り秒（夜の守り手が踏みとどまる。§43 の試し）。保存しない。 */
+  heroFightT = 0;
   lightning = 0;
   /** 主人公が倒れた直後などの演出用。 */
   banner: { text: string; sub: string; t: number } | null = null;
@@ -434,6 +436,8 @@ export class Game {
   gone: Building[] = [];
   /** その夜に破れ目を叫んだ集落（同じ夜の次の破れ目は「も」で言う。夜明けに空にする。保存しない。watch.ts）。 */
   watchNightCried = new Set<number>();
+  /** 群れの来る方角に作った前線（集落 ID → 向き・波・押し返したか。§43 の試し）。保存しない。 */
+  watchFront = new Map<number, import('./watch').Front>();
   private bIndex = new Map<number, Building>();
   private rIndex = new Map<number, Resident>();
   private bBySid = new Map<number, Building[]>();
@@ -800,6 +804,7 @@ export class Game {
     if (this.bells.size) Places.stepBells(this, dt);
     this.fx = this.fx.filter((f) => f.t < f.life);
     this.shake = Math.max(0, this.shake - dt * 3);
+    if (this.heroFightT > 0) this.heroFightT -= dt;
     this.lightning = Math.max(0, this.lightning - dt * 2.5);
     if (this.weather === 'storm' && this.rng.chance(dt / 14)) {
       this.lightning = 1;

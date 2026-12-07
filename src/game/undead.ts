@@ -63,7 +63,8 @@ interface UStat {
 }
 
 export const USTATS: Record<UndeadKind, UStat> = {
-  zombie: { name: '屍者', hp: 64, guard: 0, speed: 15, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 1 },
+  // 屍者は柔らかく、多く来る（§43 の試し）：一体の硬さでなく、数と囲まれることで怖くする。一晩の強さの目安では半分と数える。
+  zombie: { name: '屍者', hp: 40, guard: 0, speed: 15, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 0.5 },
   skeleton: { name: '骸骨兵', hp: 70, guard: 64, speed: 21, dmg: 16, bdmg: 4, wind: 0.55, cd: 1.2, range: 20, cost: 2 },
   wraith: { name: '死霊', hp: 46, guard: 0, speed: 27, dmg: 9, bdmg: 0, wind: 0.45, cd: 1.3, range: 16, cost: 2 },
   altarlord: { name: '祭壇の主', hp: 420, guard: 0, speed: 18, dmg: 30, bdmg: 14, wind: 1.0, cd: 1.6, range: 30, cost: 8 },
@@ -74,7 +75,7 @@ export const USTATS: Record<UndeadKind, UStat> = {
   // 旗持ちの骸骨（設計書 §28）：自分は弱い。旗のまわりのアンデッドを勢いづかせる。
   banner: { name: '旗持ちの骸骨', hp: 50, guard: 0, speed: 19, dmg: 6, bdmg: 2, wind: 0.6, cd: 1.4, range: 22, cost: 2 },
   // 吊られ屍（設計書 §28）：森の木に吊られて待ち、真下に来た者へ落ちてくる。落ちた後は屍者と同じく歩く。
-  hanged: { name: '吊られ屍', hp: 60, guard: 0, speed: 13, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 1 },
+  hanged: { name: '吊られ屍', hp: 40, guard: 0, speed: 13, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 0.5 },
   // 屍馬（設計書 §28）：ふだんはゆっくり歩き、ひらけた所で獲物を見つけると、嘶いてからまっすぐ突進する。
   // 屍犬（設計書 §28）：一匹は弱く速い。群れで回り込み、身を沈めてから飛びかかる。火を怖がる。
   dog: { name: '屍犬', hp: 30, guard: 0, speed: 30, dmg: 12, bdmg: 1, wind: 0.3, cd: 1.0, range: 14, cost: 1 },
@@ -468,6 +469,36 @@ export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: n
   return u;
 }
 
+/**
+ * 波の出方（§43 の試し）。rate は波の間に一秒あたり湧かせる見込み（前は 4 で、少しずつ湧いた）、spread は場所の半径に対する散らばり、
+ * near は波の場所を選ぶ時、前の夜に破られた方角に寄せる倍率。
+ */
+export const WAVE = { rate: 14, spread: 0.3, near: 2 } as const;
+
+/**
+ * 波 w が来る場所を一つ選ぶ（§43 の試し。§15：大きな場所ほど眠る死者が多く、前の夜に破った方角はまた狙われやすい）。
+ * 選んだ場所は raid.waves に覚え、その波の間は変えない。
+ */
+function waveSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']>, w: number, sites: ReturnType<typeof raidSites>): (typeof sites)[number] | null {
+  if (w < 0) return null;
+  const waves = raid.waves ?? (raid.waves = []);
+  const had = sites.find((o) => o.id === waves[w]);
+  if (had) return had;
+  const br = g.watchBreach.get(st.id);
+  const ba = br ? Math.atan2(br.y - st.y, br.x - st.x) : null;
+  let sum = 0;
+  const ws = sites.map((o) => {
+    let v = o.r;
+    if (ba != null && Math.abs(angleDiff(Math.atan2(o.y - st.y, o.x - st.x), ba)) < Math.PI / 4) v *= WAVE.near;
+    sum += v;
+    return v;
+  });
+  let r = g.rng.next() * sum, pick = sites[sites.length - 1];
+  for (let i = 0; i < sites.length; i++) { r -= ws[i]; if (r <= 0) { pick = sites[i]; break; } }
+  waves[w] = pick.id;
+  return pick;
+}
+
 function updateSpawning(g: Game, dt: number): void {
   if (!g.night) return;
   const nl = nightLen(g.cal, g.clock.day);
@@ -485,14 +516,20 @@ function updateSpawning(g: Game, dt: number): void {
     const gp = graveSwarmAt(g, st);
     if (gp) spawnSwarm(g, st, gp, g.rng.int(BEETLE.min, BEETLE.most));
   }
+  // 今の波（0〜2）。
+  let wave = -1;
+  waveTimes.forEach((t, i) => { if (sinceDusk >= t) wave = i; });
   for (const st of g.settlements) {
     const raid = st.raid;
     if (!raid || st.fallen || !g.detailed.has(st.id) || raid.spawned >= raid.budget) continue;
     const target = Math.round(raid.budget * Math.min(1, allowed + 1e-6));
     if (raid.spawned >= target) continue;
-    if (!g.rng.chance(dt * 4)) continue;
-    const sites = raidSites(g, st);
-    if (!sites.length) continue;
+    // 波は一つの場所からまとめて出る（§43 の試し）：少しずつ湧くと「来た」が分からないので、短い間に続けて出す。
+    if (!g.rng.chance(dt * WAVE.rate)) continue;
+    const all = raidSites(g, st);
+    if (!all.length) continue;
+    const ws = waveSite(g, st, raid, wave, all);
+    const sites = ws ? [ws] : all;
     // 弔い鐘：墓所から来る群れがある夜の 1 割。夕暮れの最初の波と一緒に、墓所と集落の間にせり上がる。
     if (!raid.bellRolled) {
       const gy = bellRoll(g, raid, sites, ageOf(g, st));
@@ -508,7 +545,7 @@ function updateSpawning(g: Game, dt: number): void {
     kind = promoteWorm(g, raid, s, ageOf(g, st), kind);
     kind = promoteArmor(g, raid, s, ageOf(g, st), kind);
     if (USTATS[kind].cost > raid.budget - raid.spawned) kind = 'zombie';
-    const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(0, s.r * 0.6);
+    const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(0, s.r * WAVE.spread);
     let x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
     if (kind !== 'wraith' && g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = s.x; y = s.y; }
     // 死者の荷車：墓所と廃村から来る群れの、屍者の枠の 4%。屍者二体が引いてくる。
@@ -543,6 +580,7 @@ function updateSpawning(g: Game, dt: number): void {
     }
     const u = spawn(g, kind, x, y, s.id);
     u.sid = st.id;
+    u.wave = wave;
     if (hangAt) u.hang = true;
     applyVariant(g, u, v);
     raid.spawned += USTATS[kind].cost;

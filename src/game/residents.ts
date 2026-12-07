@@ -19,9 +19,17 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, strikeWith, guardsFrom, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
-import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_ } from './constants';
+import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, RALLY as RALLY_ } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
+const RALLY = RALLY_;
+
+/** 主人公がそばの地面で戦っている（夜の守り手が踏みとどまる。§43 の試し）。 */
+function rallied(g: Game, r: Resident): boolean {
+  const k = g.body;
+  if (g.heroFightT <= 0 || k.dead || k.inside != null || g.heroPerch || !g.night) return false;
+  return Math.abs(k.x - r.x) < RALLY.r && Math.hypot(k.x - r.x, k.y - r.y) < RALLY.r;
+}
 // 毎コマ住民ごとに使うので、手元の値に写す（CLAUDE.md：テストで読み込んだ値の問い合わせが重くならないように）。
 const FIELD_R = FIELD_R_;
 // undead.ts とは互いに読み込み合い、読み込んだ時にはまだ値がないので、初めて使う時に手元へ写す。
@@ -1742,8 +1750,9 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   }
   const home = sOf(g, r)!;
   dropDayTask(r);
+  const hold = rallied(g, r) ? RALLY.watch : 30;
   if (r.inside != null) { if (r.hp < 30 && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
-  if (r.hp < 30) {
+  if (r.hp < hold) {
     // 深手を負ったら聖堂へ退く。高い所にいれば、まず降りる。担いでいた荷は置いて退く（蓄えに足す）。
     if (climbDown(g, r, dt)) return true;
     deposit(g, r);
@@ -1772,6 +1781,8 @@ function footOf(g: Game, r: Resident): { x: number; y: number } {
  * なければ持ち場（base）。柵越しには打てないので、破られたらすぐ迎え撃てるよう寄っておく（§36）。
  */
 function guardPost(g: Game, home: Settlement, r: Resident, base: { x: number; y: number }): { x: number; y: number } {
+  // 群れの来る方角に前線があれば、夜番はそこへ並ぶ（見張りは門を空けない。§43 の試し）。
+  if (r.job !== 'watchman') { const fp = Watch.frontPost(g, home, r); if (fp) return fp; }
   if (!g.watchStruck.has(home.id) || Watch.callOf(g, home, footOf(g, r).x, footOf(g, r).y, base)) return base;
   // 持ち場のそばに敵がいる間は、遠くの叩かれている柵へは行かない（見張りは門を空けない。門が叩かれても、叩かれている柵には数えないため）。
   const near = Watch.foeNear(g, base.x, base.y);
@@ -2241,7 +2252,10 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   dropDayTask(r);
   // 警鐘で起きた大人（§36）：戦い慣れていないので、一撃受けたら（か、退く体力を切ったら）聖堂へ退き、その警鐘の間はもう出ない。
   const hit = g.watchRoused.get(home.id)?.get(r.id); // 毎コマ住民ごとに呼ぶので、Game の値を直に読む
-  if (hit != null && (hit || r.hp < WATCH_RETREAT)) {
+  // 主人公がそばで戦っていれば踏みとどまる（一撃受けても退かず、退く体力も下がる。§43 の試し）。
+  const rally = rallied(g, r);
+  const hold = rally ? RALLY.retreat : WATCH_RETREAT;
+  if (hit != null && ((hit && !rally) || r.hp < hold)) {
     // 高い所にいれば、まず降りる（降りるまでは駆けつけた者のまま。降りてから聖堂へ向かう）。
     if (r.inside == null && climbDown(g, r, dt)) return true;
     Watch.unrouse(g, r);
@@ -2256,7 +2270,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   }
   // 聖堂へ退いている間は、手当てを受けて退く体力を超えるまで休む（§40）。
   if (r.inside != null) { if (r.hp < WATCH_RETREAT && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
-  if (r.hp < WATCH_RETREAT) {
+  if (r.hp < hold) {
     // 傷を負ったら聖堂へ退く。戦い慣れていないので、見張りより早く退く。高い所にいれば、まず降りる。担いでいた荷は置いて退く。
     if (climbDown(g, r, dt)) return true;
     deposit(g, r);
