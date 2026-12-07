@@ -2322,7 +2322,9 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
   const angle = kx || ky ? Math.atan2(ky, kx) : undefined;
   g.addFx({ kind: bone ? 'spark' : 'blood', x: u.x, y: u.y, z: 10, life: 0.5, angle });
   if (!bone && angle != null) g.addFx({ kind: 'stain', x: u.x, y: u.y, z: 0, life: 3.5, angle });
-  g.addFx({ kind: 'impact', x: u.x, y: u.y, z: 12, life: 0.2, angle, style: strikeStyle });
+  // 火の粉は、打った者の側の、体の縁（当たった所）から散る。
+  const ix = angle != null ? u.x - Math.cos(angle) * 4 : u.x, iy = angle != null ? u.y - Math.sin(angle) * 4 : u.y;
+  g.addFx({ kind: 'impact', x: ix, y: iy, z: 12, life: 0.32, angle, style: strikeStyle });
   if (u.hp <= 0) kill(g, u, true);
 }
 
