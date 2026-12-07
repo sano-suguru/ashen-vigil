@@ -144,6 +144,23 @@ describe('乗り移り（§26）', () => {
     expect(house.occupants).not.toContain(r.id);
   });
 
+  test('剣を振りかけたまま家に籠もっても、朝に家を出た時に振りの続きを始めない（攻撃・守りの構えは籠もる時に解く）', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const s = g.settlement(r.sid)!;
+    addAdults(g, s, 0);
+    const house = g.bOf(s).find((b) => b.type === 'house' && isStanding(b))!;
+    jumpToDusk(g);
+    const k = g.body;
+    k.action = 'attack'; k.actionT = 0.05; k.hitDone = false; k.blocking = true;
+    Hero.shelter(g, house.id);
+    jumpToDawn(g);
+    Hero.unshelter(g);
+    expect(k.inside).toBeNull();
+    expect(k.action).toBe('none');
+    expect(k.blocking).toBe(false);
+  });
+
   test('別の住民に乗り移ると、その人の体（体力）と持ち物になる', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;

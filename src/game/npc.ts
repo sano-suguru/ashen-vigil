@@ -241,6 +241,8 @@ export function fold(g: Game, s: Settlement): void {
     if (n.haul?.got) s.stock.iron += n.haul.got;
     n.haul = undefined;
     n.guardRid = undefined;
+    // 止まる騎士は、歩く姿・振りかけの剣のまま立たせない（挑みに出ている騎士は、主人公の近くでは歩き続けるので触らない）。
+    if (!n.dead && n.assault == null && n.duel == null) { n.moving = false; n.action = 'none'; n.actionT = 0; }
   }
 }
 

@@ -224,6 +224,10 @@ export function turn(g: Game, r: Resident): Undead {
     k.inside = PROWLING;
     k.channel = null;
     k.moving = false;
+    // 振りかけの剣・守りの構えは解く（夜明けに人へ戻った所で、振りの続きから始めないように。Hero.shelter と同じ）。
+    k.action = 'none';
+    k.actionT = 0;
+    k.blocking = false;
     g.resting = 'dawn';
     g.banner = { text: '体が、裂ける', sub: '骨が軋み、喉の奥から獣の声が漏れた。', t: 0 };
   }

@@ -261,6 +261,20 @@ describe('人狼：変わる夜と戻る朝', () => {
     expect(Werewolf.turnsOn(hero, g.clock.day + 2)).toBe(true);
   });
 
+  test('剣を振りかけたまま獣になった主人公は、人に戻った所で振りの続きを始めない', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const hero = g.resident(g.heroRid)!;
+    const k = g.body;
+    k.action = 'attack'; k.actionT = 0.05; k.hitDone = false; k.blocking = true;
+    Werewolf.turn(g, hero);
+    Werewolf.fold(g, g.settlement(hero.sid)!);
+    expect(k.inside).toBeNull();
+    expect(k.action).toBe('none');
+    expect(k.blocking).toBe(false);
+  });
+
   test('人の姿が別の理由で死んだ獣は消える', () => {
     const g = newGame();
     const r = cursedTonight(g);

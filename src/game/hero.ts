@@ -314,6 +314,10 @@ export function shelter(g: Game, buildingId: number): void {
   k.inside = b.id;
   k.channel = null;
   k.moving = false;
+  // 振りかけの剣・避けの途中・守りの構えは解く（籠もる間は体を動かさないので、朝に家を出た所で振りの続きから始めないように）。
+  k.action = 'none';
+  k.actionT = 0;
+  k.blocking = false;
   r.inside = b.id;
   if (!b.occupants.includes(r.id)) b.occupants.push(r.id);
   g.flowDirty = true;

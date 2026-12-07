@@ -135,6 +135,22 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
   return undefined;
 }
 
+/** 地面に立つ住民の描く姿（見張り台・石壁の上と、その登り降りは watch.ts の poseOf がある時に renderer.ts が別に決める）。 */
+export type GroundPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
+
+/**
+ * 地面にいる住民を描く姿とコマと、手にする物。renderer.ts の drawResident が使う（確かめからも、描く姿をこれで見る）。
+ * 夜明けに人へ戻って眠る人狼は倒れた姿。攻撃の最中（'fight' で攻撃のコマがある間）は攻撃、働く間は働く姿、ほかは歩く・立つ。
+ */
+export function groundPose(g: Game, r: Resident): { pose: GroundPose; frame: number; hold: Hold | undefined } {
+  if (r.slumberT != null) return { pose: 'down', frame: Math.floor(r.anim), hold: undefined };
+  const hold = holdOf(g, r);
+  const af = r.state === 'fight' ? attackFrame(r, hold) : -1;
+  if (af >= 0) return { pose: 'attack', frame: af, hold };
+  if (r.state === 'work') return { pose: 'work', frame: workFrameOf(r, hold), hold };
+  return { pose: r.moving ? 'walk' : 'idle', frame: Math.floor(r.anim), hold };
+}
+
 /** 地を這う・背の低い敵（槍は斜め下へ突く。§38）。 */
 const LOW = new Set(['dog', 'beetle', 'worm']);
 /**

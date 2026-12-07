@@ -1767,11 +1767,14 @@ export function update(g: Game, dt: number): void {
     let speed = USTATS[u.kind].speed * (u.spd ?? 1) * (u.kind === 'wraith' ? 1 : g.world.walkMul(u.x, u.y));
     if (u.rally) speed *= RALLY.speed;
     // 屍犬：群れで回り込み、身を沈めて飛びかかる。火を怖がり、群れが半分倒れると逃げる。
-    if (u.kind === 'dog' && dogBehaviour(g, u, dt, speed)) continue;
+    // 群れの動き（回り込む・跳ぶ・火から退く・逃げる）に移ったら、ふつうの攻撃の構え（建物をかじる時など）は解く
+    //   （構えた姿のまま走らず、後で古い的へ打ちかからないように）。
+    if (u.kind === 'dog' && dogBehaviour(g, u, dt, speed)) { u.winding = false; continue; }
     // 人狼：一人でいる者を狙い、柵を跳び越え、一撃離脱で裂く。傷を負うと闇へ退いて癒える。
     if (u.kind === 'werewolf') { wolfBehaviour(g, u, dt, speed); continue; }
     // 旗持ちの骸骨は前に出ず、仲間の後ろに付く。主人公が近づくと下がる。
-    if (u.kind === 'banner' && u.leash == null && bannerHold(g, u, dt, speed)) continue;
+    //   下がる・待つ間は、打ちかかる構えを解く（構えた姿のまま下がらないように）。
+    if (u.kind === 'banner' && u.leash == null && bannerHold(g, u, dt, speed)) { u.winding = false; continue; }
     // 死霊は灯りの近くで弱る。
     if (u.kind === 'wraith') {
       const light = lightAt(g, u.x, u.y);
