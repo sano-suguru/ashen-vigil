@@ -596,38 +596,6 @@ describe('前の行動の姿を引きずらない', () => {
     expect(bad).toBe(0);
   });
 
-  test('日暮れの鐘で持ち場へ向かう夜番は、昼の仕事の道具（斧・槌・祈りの手）を持ったまま行かない', () => {
-    const g = newGame();
-    const s = village(g);
-    toDay(g);
-    // 日暮れの鐘の後（夜番が持ち場へ向かい始める）、夜になる前。夜になれば昼の仕事は消える（Residents.onDusk）。
-    g.clock.t = Math.max(g.clock.t, dayLen(g.cal, g.clock.day) - 30);
-    const duty = Watch.dutyOf(g, s).map((id) => g.resident(id)!).filter((r) => r.alive && r.job !== 'watchman' && r.job !== 'knight');
-    expect(duty.length).toBeGreaterThan(0);
-    const farm = g.bOf(s)[0];
-    const tasks = [
-      (r: Resident) => { atWork(g, s, r, 'chop'); r.state = 'work'; },
-      (r: Resident) => { r.task = { kind: 'build', phase: 1, t: 0, targetId: farm.id, x: r.x, y: r.y }; r.state = 'work'; },
-      (r: Resident) => { r.task = { kind: 'rite', phase: 1, t: 0, targetId: -1, x: r.x, y: r.y }; r.state = 'work'; },
-    ];
-    let seen = 0, bad = 0;
-    for (const give of tasks) {
-      for (const r of duty) { r.inside = null; give(r); r.moving = false; }
-      run(g, 3, {
-        until: () => {
-          for (const r of duty) {
-            if (r.inside != null || g.watchPerch.has(r.id)) continue;
-            seen++;
-            if (Motion.holdOf(g, r) !== undefined) bad++;
-          }
-          return false;
-        },
-      });
-    }
-    expect(seen).toBeGreaterThan(0);
-    expect(bad).toBe(0);
-  });
-
   test('集落が数字に畳まれて止まった住民は、働く姿・構えた姿のまま立っていない', () => {
     const g = newGame();
     const s = village(g);

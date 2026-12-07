@@ -258,6 +258,7 @@ export function unfold(g: Game, s: Settlement): void {
     n.path = [];
     n.pathFor = '';
     n.action = 'none';
+    n.moving = false;
   }
 }
 
