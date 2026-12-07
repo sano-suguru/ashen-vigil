@@ -238,6 +238,8 @@ export class Renderer {
   /** いま描いている人物の輪郭の色（輪郭を出さない時は null）と、それが主人公か。 */
   private figTint: string | null = null;
   private figHero = false;
+  /** いま描いている人物の輪郭の濃さ（穢れの樹は攻めている間だけ出す。設計書 §28）。 */
+  private figAlpha = 1;
   /** いま描いている物が、人物を隠す背の高い物か。 */
   private occluding = false;
   /** 姿ごとの輪郭の絵（色と、主人公か＝塗らないかで分ける）。 */
@@ -499,7 +501,7 @@ export class Renderer {
       pm('灯りの地図');
       const taint = g.world.sites.filter((st) => altarUp(g, st)).map((st) => {
         const c = cam.toScreen(st.x, st.y);
-        return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom };
+        return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom, id: st.id };
       }).filter((t) => {
         // 霧の縁は揺れて楕円の 1.75 倍まで出る（post.ts）。横は半径、縦は 0.62 倍の楕円。
         const mx = t.r * 1.75, my = t.r * 1.75 * 0.62;
@@ -1501,7 +1503,9 @@ export class Renderer {
     for (const u of g.undead) {
       if (lapsing || !inView(u.x, u.y)) continue;
       // 倒れかけの者と、木の影に潜む枝絡み（近づくまで紛れている。設計書 §28）は輪郭を出さない。
-      list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = u.deadT > 0 || u.lurk ? null : XRAY_FOE; this.drawUndead(u, ex.time); this.figTint = null; } });
+      // 穢れの樹は、根の予兆が始まってから攻めている間だけ出す（動かず集落も襲わないので、遠くから居場所が透けると現れる驚きが消える）。
+      const fa = u.kind === 'tree' ? (u.shown ?? 0) : 1;
+      list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = u.deadT > 0 || u.lurk || fa <= 0 ? null : XRAY_FOE; this.figAlpha = fa; this.drawUndead(u, ex.time); this.figTint = null; this.figAlpha = 1; } });
     }
     // 穢れの樹の根：狙われた者の足元から突き出るので、その者より手前に描く（設計書 §28）。
     for (const u of g.undead) {
@@ -1979,7 +1983,7 @@ export class Renderer {
     const res = dw / src.width >= 2 ? 2 : 1;
     // 輪郭の絵の余白の分だけ広げた四角で覚える。
     const px = dw / src.width / res, py = dh / src.height / res;
-    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, res, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false });
+    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, res, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false });
   }
 
   private xrayOcclude(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number): void {
@@ -2002,7 +2006,7 @@ export class Renderer {
     // 下書きは OffscreenCanvas（中身を ImageBitmap に移して写せる）。2D で使えないブラウザでは普通の canvas をそのまま写す。
     const xc = (this.xcv ??= xrayCanvas());
     const { cv, x, off } = xc;
-    o.globalAlpha = 1 - XRAY_NIGHT_DIM * this.frameDk; // 夜は暗さに合わせて弱める（闇の中で光って見えないように）
+    const night = 1 - XRAY_NIGHT_DIM * this.frameDk; // 夜は暗さに合わせて弱める（闇の中で光って見えないように）
     for (let i = 0; i < f.length; i++) {
       const p = f[i];
       if (!p.hit) continue;
@@ -2024,6 +2028,7 @@ export class Renderer {
       x.globalCompositeOperation = 'source-in';
       x.drawImage(this.xraySprite(p.src, p.tint, p.hero, p.res), p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
       x.globalCompositeOperation = 'source-over';
+      o.globalAlpha = night * p.alpha;
       // 写し直しを起こさないよう、下書きの中身を ImageBitmap に移してから写す。
       if (off) {
         const bm = (cv as OffscreenCanvas).transferToImageBitmap();
@@ -3289,7 +3294,7 @@ export function clampCam(cam: Camera): void {
 }
 
 /** 輪郭を出す人物の、このコマの姿と画面の四角。hit は背の高い物がかかったか。 */
-type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; res: number; x0: number; y0: number; x1: number; y1: number; hit: boolean };
+type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; res: number; x0: number; y0: number; x1: number; y1: number; hit: boolean };
 /** 人物にかかった背の高い物の絵と画面の四角。upto はこの物より前に描いた人物の数（その人物たちだけを隠す）。 */
 type XrayOcc = { src: HTMLCanvasElement; x0: number; y0: number; x1: number; y1: number; upto: number };
 /** 隠れた所を作る下書き。OffscreenCanvas が 2D で使えればそれを（Safari 16.3 までは OffscreenCanvas はあっても 2D を返さない）、なければ普通の canvas。 */

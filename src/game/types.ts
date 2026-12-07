@@ -481,6 +481,9 @@ export interface Undead {
   rootY?: number;
   spikeT?: number;
   fireT?: number;
+  /** 穢れの樹：物の裏の輪郭を出し続ける残りの秒（予兆が始まるたびに満たす）と、いまの輪郭の濃さ（0〜1。薄れて現れ、薄れて消える）。 */
+  seenT?: number;
+  shown?: number;
   /** 祭壇の主：配下を呼んだか。 */
   summoned?: boolean;
   /** 祭壇の主：なぎ払いの向き（予備動作の始めに決める）。 */
