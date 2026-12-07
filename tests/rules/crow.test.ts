@@ -9,7 +9,7 @@ import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
 import { USTATS, CROW } from '../../src/game/undead';
 import { BODY } from '../../src/game/body';
-import { newGame, run, addAdults, noRaids, toDay, toDusk, standSpot } from '../helpers/game';
+import { newGame, run, addAdults, noRaids, toDay, toDusk, standSpot, fencedOf, teleport } from '../helpers/game';
 import * as Watch from '../../src/game/watch';
 
 /** 集落から離れた野に、弔われていない亡骸を置く（主人公は少し離れた所に）。 */
@@ -266,4 +266,44 @@ describe('住民が鴉から身を守る（§28）', () => {
     run(g, 6, { each: () => { for (const u of g.undead) if (u.kind === 'crow') u.cooldown = 99; } });
     expect(g.home.arrows).toBe(Watch.ARROW_LOW);
   });
+});
+
+describe('高い所の者をつつく（§36）', () => {
+  // 登り切って立つ者（h = 1）と、梯子の途中の者（h = 0.5。体は登り口、描く所は梯子の途中）。
+  for (const h of [1, 0.5]) {
+    test(`鴉は、見張り台の${h >= 1 ? '上に立つ' : '梯子を登る途中の'}者の描く所とその高さまで降りてつつく`, () => {
+      const g = newGame();
+      noRaids(g);
+      const s = fencedOf(g);
+      addAdults(g, s, 4);
+      teleport(g, s.x, s.y);
+      run(g, 1);
+      toDay(g);
+      const tower = g.bOf(s).find((b) => b.type === 'watchtower')!;
+      expect(tower, '柵の村に見張り台がある').toBeTruthy();
+      const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.id !== g.heroRid)!;
+      const rp = Watch.perchAt(g, s, tower.doorX, tower.doorY)!;
+      const e = { at: { x: rp.foot.x, y: rp.foot.y }, perch: rp, h, up: true };
+      // 登り口のそばに弔われていない亡骸を置き、その上に鴉を一羽。
+      const [d] = addAdults(g, s, 1);
+      d.x = rp.foot.x; d.y = rp.foot.y; d.alive = false; d.task = null; d.inside = null;
+      const c = Funeral.addCorpse(g, d, false);
+      const [u] = UndeadSys.spawnFlock(g, c, 1);
+      u.cooldown = 0; u.x = c.x; u.y = c.y - 20;
+      g.body.x = s.x - 2000; g.body.y = s.y;
+      r.hp = 100;
+      let hit: { x: number; y: number; fly: number; pose: { x: number; y: number; z: number } } | null = null;
+      run(g, 4, {
+        each: () => {
+          // 朝の降りる決まりに動かされないよう、同じ所に留め続ける。
+          e.h = h; e.up = true; g.watchPerch.set(r.id, e); Watch.placeAloft(r, e); r.task = null;
+          if (!hit && r.hp < 100) hit = { x: u.x, y: u.y, fly: u.fly ?? 0, pose: Watch.poseOf(g, r)! };
+        },
+        until: () => hit != null,
+      });
+      expect(hit, 'つついた').not.toBeNull();
+      expect(Math.hypot(hit!.x - hit!.pose.x, hit!.y - hit!.pose.y)).toBeLessThan(8);
+      expect(hit!.fly).toBeGreaterThan(hit!.pose.z + 4); // 獲物の胸の高さ（足元 + 8）の近くでつつく
+    });
+  }
 });

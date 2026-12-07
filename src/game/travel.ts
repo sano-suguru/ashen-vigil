@@ -11,6 +11,7 @@ import { chapelOf, inRing, settlementAt, nearestSettlement, found, roomFor, canR
 import { housingCapacity, tier } from './village';
 import { isStanding } from './buildings';
 import * as Residents from './residents';
+import { dropResident } from './watch';
 import type { Job } from '../art/kinds';
 import { wandererStory, townLabel, type Town } from '../world/history';
 import * as Records from './records';
@@ -50,6 +51,10 @@ function longPath(g: Game, x: number, y: number, tx: number, ty: number): number
 /** 旅に出す。 */
 export function startTrip(g: Game, r: Resident, kind: TripKind, to: Settlement | undefined, tx: number, ty: number, opts: { siteId?: number; follow?: boolean } = {}): void {
   const from = r.sid;
+  // 見張り台・石壁の上にいる者（朝まだ降りていない夜番など）は、登り口に下ろしてから旅に出す。
+  //   旅の間は住民の一コマが走らず、自分では降りないので、高い所の記録を残すと台の上に描かれ続ける（§36）。
+  dropResident(g, r);
+  r.attackT = 0; // 射ていた・構えていた弓は下ろして出る（旅の間は住民の一コマが走らず、引いたままの姿で歩かない）
   Residents.leave(g, r);
   if (r.carrying) Residents.deposit(g, r);
   r.trip = { kind, from, to: to ? to.id : -1, tx, ty, siteId: opts.siteId, follow: opts.follow, day: g.clock.day };
