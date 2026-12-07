@@ -509,24 +509,19 @@ describe('槍の突き（§38）', () => {
 });
 
 describe('仕事から帰る姿', () => {
-  test('夕暮れに木を伐っていた住民は、斧を振る姿のまま歩いて帰らない', () => {
+  test('夕暮れに木を伐っていた住民は、家へ帰る者も夜番の持ち場へ行く者も、斧を振る姿のまま歩かない', () => {
     const g = newGame();
     const s = village(g);
     toDay(g);
-    const r = g.rOf(s).find((o) => o.alive && o.age >= 15 && o.job !== 'watchman' && o.job !== 'knight')!;
-    atWork(g, s, r, 'chop');
-    run(g, 0.5);
-    expect(r.state).toBe('work');
-    // 夕暮れの直前へ飛ばし、帰り道を見る。
+    const rs = g.rOf(s).filter((o) => o.alive && o.age >= 15 && o.job !== 'watchman' && o.job !== 'knight');
+    // 夕暮れの直前へ飛ばし、皆を木を伐る最中にして、帰り道・持ち場への道を見る。
     g.clock.t = Math.max(g.clock.t, dayLen(g.cal, g.clock.day) - 0.2);
-    atWork(g, s, r, 'chop');
-    r.state = 'work';
+    for (const r of rs) { atWork(g, s, r, 'chop'); r.state = 'work'; r.moving = false; }
     let walked = 0, bad = 0;
     run(g, 20, {
       each: () => {
-        if (r.inside == null && r.task?.kind === 'home' && r.moving) { walked++; if (r.state === 'work') bad++; }
+        for (const r of rs) if (r.inside == null && r.moving) { walked++; if (r.state === 'work') bad++; }
       },
-      until: () => r.inside != null,
     });
     expect(walked).toBeGreaterThan(0);
     expect(bad).toBe(0);
