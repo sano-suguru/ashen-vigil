@@ -488,6 +488,37 @@ describe('NPC の騎士は、近づけない敵を諦める（§31）', () => {
   });
 });
 
+describe('騎士の剣の届く所', () => {
+  /** 騎士に一振りさせ、向いている先 d の所に動かない骸骨兵を置く。back を渡せば、振りかぶる間に骸骨兵がそこまで下がる。 */
+  function strike(d: number, back = d) {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    teleport(g, s.x, s.y);
+    run(g, 1);
+    const n = knightOf(g, s)!;
+    const u = g.spawnUndead('skeleton', n.x + d, n.y, -1);
+    u.sid = s.id; u.hp = 1e6; u.spd = 0;
+    const hp0 = u.hp, guard0 = u.guard;
+    n.facing = 0; n.action = 'attack'; n.actionT = 0; n.hitDone = false;
+    const x0 = n.x, y0 = n.y;
+    // 剣が振り下ろされる所まで（一振りの終わる前）。騎士も骸骨兵も動かさない。
+    run(g, 0.5, { each: () => { n.x = x0; n.y = y0; u.x = x0 + (n.actionT < 0.2 ? d : back); u.y = y0; } });
+    expect(n.hitDone, '振り下ろした').toBe(true);
+    // 盾で受けられても、構えは削れる。
+    return u.hp < hp0 || u.guard < guard0 || u.staggerT > 0;
+  }
+
+  test('狙った敵には剣が届く。届く所の際（REACH+7）にいた敵を空振りしない', () => {
+    expect(strike(Npc.REACH + 7)).toBe(true);
+  });
+
+  test('振りかぶる間に少し下がった敵にも、剣は届く', () => {
+    // 騎士は REACH-4 まで寄ってから振り始める。そこから 11 歩ぶん下がっても届く。
+    expect(strike(Npc.REACH - 4, Npc.REACH + 7)).toBe(true);
+  });
+});
+
 describe('止まった騎士の姿（描く姿を引きずらない）', () => {
   test('集落が数字に畳まれて止まった騎士は、歩く姿・剣を振る姿のまま立っていない', () => {
     const g = newGame();
