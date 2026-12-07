@@ -1324,7 +1324,7 @@ function wolfPrey(g: Game, u: Undead): WolfPrey | null {
 function crowdAt(g: Game, x: number, y: number, not: unknown): number {
   let n = 0;
   const k = g.body;
-  if (!gone(k) && k !== not && dist(x, y, k.x, k.y) < BEAST.crowd) n++;
+  if (!away(k) && k !== not && dist(x, y, k.x, k.y) < BEAST.crowd) n++; // 上にいても、そばにいる者として数える（住民と同じ）
   for (const o of g.npcs) if (!o.dead && !o.gone && o !== not && dist(x, y, o.x, o.y) < BEAST.crowd) n++;
   for (const r of g.residents) if (r.alive && r.inside == null && r !== not && r.id !== g.heroRid && r.job !== 'knight' && Math.abs(r.x - x) < BEAST.crowd && dist(x, y, r.x, r.y) < BEAST.crowd) n++;
   return n;
@@ -1391,7 +1391,7 @@ function wolfThreat(g: Game, u: Undead): { x: number; y: number; d: number } | n
   let best: { x: number; y: number; d: number } | null = null;
   const k = g.body;
   const take = (x: number, y: number) => { const d = dist(u.x, u.y, x, y); if (!best || d < best.d) best = { x, y, d }; };
-  if (!gone(k)) take(k.x, k.y);
+  if (!away(k)) take(k.x, k.y); // 上にいても怖れる（見張りと同じ）
   for (const n of g.npcs) if (!n.dead && !n.gone) take(n.x, n.y);
   for (const r of g.residents) if (r.alive && r.inside == null && r.job === 'watchman' && r.age >= 15 && Math.abs(r.x - u.x) < 400) take(r.x, r.y);
   if (best) return best;
