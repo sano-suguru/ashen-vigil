@@ -9,13 +9,13 @@ import { seasonOf } from './time';
 import { BUILD_DEFS, isStanding } from './buildings';
 import { workMul } from './character';
 import { practice, skill, yieldMul } from './skills';
-import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, trimGifts } from './expedition';
+import { GEAR, forgeIron, smithyTier, load, carryMax, carryText, RES_NAMES, trimGifts, knightForgeIron, postponeKnightForge } from './expedition';
 import { chapelOf, chapelStanding, settlementAt, swingBell } from './settlement';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
 import * as Miasma from './miasma';
 import * as Residents from './residents';
-import { repairCost, afterHarvest } from './village';
+import { repairCost, afterHarvest, kindle } from './village';
 import * as Events from './events';
 import * as Oath from './oath';
 import { tally } from './tally';
@@ -45,7 +45,7 @@ export function farmBlocker(g: Game, b: Building): string | null {
   if (b.type !== 'farm' || b.progress < 1 || b.broken) return 'まだ畑になっていない。';
   if (g.night) return '夜は畑に出られない。';
   if ((b.growth ?? 0) >= 1) return null;
-  if (seasonOf(g.clock.day) === 3 && skill(hero(g), 'farm') < 60) return `冬の畑は凍っている（${need('farm', 60, '耕す')}）`;
+  if (seasonOf(g.cal, g.clock.day) === 3 && skill(hero(g), 'farm') < 60) return `冬の畑は凍っている（${need('farm', 60, '耕す')}）`;
   if (g.world.blightAt(b.x, b.y)) return '穢れた地面では何も実らない。';
   return null;
 }
@@ -63,7 +63,7 @@ function finishFarm(g: Game, b: Building | undefined, harvest: boolean): void {
   const s = g.settlement(b.sid);
   if (harvest && (b.growth ?? 0) >= 1 && s) {
     const bonus = skill(r, 'farm') >= 30 ? 1.25 : 1;
-    const amt = Math.round((seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * yieldMul(r, 'farm') * bonus);
+    const amt = Math.round((seasonOf(g.cal, g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * yieldMul(r, 'farm') * bonus);
     b.growth = 0;
     Residents.harvestFx(g, b.x, b.y);
     s.stock.food += amt;
@@ -87,6 +87,8 @@ export function startGather(g: Game, i: number): string | null {
   if (!p || p.amount <= 0) return 'もう何も取れない。';
   if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
+  // 幹（岩）の方を向いて振る。
+  g.body.facing = Math.atan2(p.y - g.body.y, p.x - g.body.x);
   start(g, p.kind === 'rock' ? 'mine' : 'chop', i);
   return null;
 }
@@ -110,7 +112,8 @@ function finishGather(g: Game, i: number, rock: boolean): void {
   const res = rock ? 'stone' : 'wood';
   g.body.carrying[res] = (g.body.carrying[res] ?? 0) + amt;
   practice(g, r, 'gather', 50);
-  g.play(rock ? 'build' : 'chop', p.x, p.y, 0.6);
+  // 木は一振りごとに斧の音が鳴っている（updateChannel）ので、伐り終わりには重ねない（溜めの姿で音が鳴らないように）。
+  if (rock) g.play('build', p.x, p.y, 0.6);
   g.addFx({ kind: 'text', x: p.x, y: p.y, z: 20, life: 1.4, text: `${RES_NAMES[res]} +${amt}` });
   first(g, r, rock ? 'mine' : 'chop', rock ? '初めて、自分の手で石を割った。' : '初めて、自分の手で木を伐った。');
 }
@@ -192,7 +195,9 @@ function finishBuild(g: Game, b: Building | undefined): void {
     if (s.stock.wood < c) return;
     s.stock.wood -= c;
     b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * WORK_TIME.build * m * 1.5);
-    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); }
+    if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(g, b); kindle(g, b); }
+    // 急ごしらえで塞いだ破れ目は、直し切れば建て直した壁（継ぎはぎ）になる。
+    if (b.hp >= b.maxHp && b.plug) { b.plug = undefined; Keepsakes.patched(g, b); }
   }
   practice(g, r, 'build', 50);
   g.play('build', b.x, b.y, 0.5);
@@ -208,7 +213,8 @@ export function selfForgeBlocker(g: Game, s: Settlement, slot: GearSlot, level: 
   if (skill(r, 'smith') < 30 && r?.job !== 'blacksmith') return need('smith', 30, '鍛える');
   if (smithyTier(g, s) < def.tier) return `鍛冶場が${def.tier}段目になれば打てる`;
   if (g.night) return '夜は炉に火を入れない';
-  if (s.stock.iron < selfIron(g, s, slot, level)) return '鉄が足りない';
+  // 騎士の物を打っていれば、後回しにしてその鉄も使える（鍛冶屋に頼む時と同じ）。
+  if (s.stock.iron + knightForgeIron(g, s) < selfIron(g, s, slot, level)) return '鉄が足りない';
   return null;
 }
 
@@ -225,7 +231,11 @@ export function startForge(g: Game, s: Settlement, slot: GearSlot, level: number
 
 function finishForge(g: Game, s: Settlement | undefined, slot: GearSlot | undefined, level: number | undefined): void {
   const r = hero(g);
-  if (!r || !s || slot == null || level == null || selfForgeBlocker(g, s, slot, level)) return;
+  if (!r || !s || slot == null || level == null) return;
+  const why = selfForgeBlocker(g, s, slot, level);
+  if (why) { g.toasts.push(`打ち上げられなかった。（${why}）`); return; }
+  // 蔵の鉄で足りなければ、打ち上がる時に騎士の物を後回しにして（その鉄は蔵に戻る）払う。
+  if (s.stock.iron < selfIron(g, s, slot, level)) postponeKnightForge(g, s);
   s.stock.iron -= selfIron(g, s, slot, level);
   g.body.gear[slot] = Math.max(g.body.gear[slot], level);
   g.body.equip[slot] = null;

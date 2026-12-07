@@ -6,7 +6,7 @@ import type { Game } from '../../src/game/game';
 import type { Site, Undead } from '../../src/game/types';
 import type { BodyInput } from '../../src/game/body';
 import * as UndeadSys from '../../src/game/undead';
-import { USTATS, TREE } from '../../src/game/undead';
+import { USTATS, TREE, TREE_SEEN } from '../../src/game/undead';
 import { altarUp } from '../../src/game/miasma';
 import { newGame, run, addAdults, noRaids, toDay, teleport, breakAltar } from '../helpers/game';
 
@@ -84,6 +84,31 @@ describe('穢れの樹', () => {
     run(g, TREE.warn, { keepKnight: false, each: () => { k.blocking = true; k.facing = 0; k.invulnT = 0; } });
     expect(hp - k.hp).toBeGreaterThan(USTATS.tree.dmg * 0.5);
     expect(k.action).toBe('stagger');
+  });
+
+  test('物の裏の輪郭は、予兆が始まってから出し、攻めている間は途切れず、狙う相手がいなくなると薄れて消える', () => {
+    const g = newGame();
+    const u = treeAt(g);
+    const k = g.body;
+    // 根の届く所の外では出さない。
+    run(g, 3, { keepKnight: false });
+    expect(u.shown ?? 0).toBe(0);
+    // 届く所に入ると、予兆と一緒に出始めて、すぐ濃くなる。
+    k.x = u.x - 40; k.y = u.y;
+    run(g, 0.1, { keepKnight: false, each: () => { k.invulnT = 9; } });
+    expect(u.rootWarn).toBeGreaterThan(0);
+    expect(u.shown).toBeGreaterThan(0);
+    // 根が何本も来る間（予兆の合間も）ずっと出ている。
+    run(g, TREE_SEEN.fade * 2, { keepKnight: false, each: () => { k.invulnT = 9; k.x = u.x - 40; k.y = u.y; } });
+    let min = 1;
+    run(g, TREE.every * 3, { keepKnight: false, each: () => { k.invulnT = 9; k.x = u.x - 40; k.y = u.y; min = Math.min(min, u.shown ?? 0); } });
+    expect(min).toBeCloseTo(1);
+    // 離れると、少しして消える。
+    k.x = u.x - 300;
+    run(g, 1, { keepKnight: false });
+    expect(u.shown).toBe(1);
+    run(g, TREE_SEEN.hold + TREE_SEEN.fade, { keepKnight: false });
+    expect(u.shown).toBe(0);
   });
 
   test('回避の最中なら根はよけられる。根の届く所の外では何もしない', () => {

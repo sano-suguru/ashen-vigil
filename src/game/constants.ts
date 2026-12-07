@@ -63,9 +63,15 @@ export const PROWLING = -9;
  * 絵（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
  */
 export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [50, 28], [31, 32], [17, 32]];
-/** 聖堂の模型の大きさ（ボクセル）。 */
-export const CHAPEL_MODEL = { w: 56, d: 40 } as const;
+/**
+ * 聖堂の模型で、夜に内から灯る色ガラスの尖頭窓（模型の左下の x・壁の y・外向き。窓は幅 3）と、その光の色（0 が赤・1 が青）。
+ * 絵（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
+ */
+export const CHAPEL_WINDOWS: readonly (readonly [number, number, 's' | 'n', 0 | 1])[] = [[20, 29, 's', 0], [34, 29, 's', 1], [27, 11, 'n', 1]];
 /** 呪われた傷の鼓動の間（秒。設計書 §28）。音の鼓動と、描画の脈打ちを合わせる。 */
 export const HEART_BEAT = 0.55;
 /** 聖堂の鐘の傾き（ラジアン）。聖堂の模型の Math.floor(v / 20) 番目。0 が真っすぐ、1・2 が片側、3・4 が反対側（設計書 §41）。 */
 export const CHAPEL_BELL_TILT = [0, 0.16, 0.32, -0.16, -0.32] as const;
+
+/** 夜番（と警鐘で起きた大人）が持ち場を離れて聖堂へ退く体力（見張りは 30 まで踏みとどまる。§36）。 */
+export const WATCH_RETREAT = 60;

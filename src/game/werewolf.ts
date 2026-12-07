@@ -132,16 +132,15 @@ export function personOf(g: Game, u: Undead): Resident | undefined {
 // ---- 毎 tick ----
 
 /** 主人公が獣の姿で夜を過ごしたあと、野で目を覚ました（main.ts が「閂を外した」の代わりに使う。保存しない）。 */
-let wokeAfield = false;
-export function takeWoke(): boolean {
-  const w = wokeAfield;
-  wokeAfield = false;
+export function takeWoke(g: Game): boolean {
+  const w = g.wokeAfield;
+  g.wokeAfield = false;
   return w;
 }
 
 export function update(g: Game, dt: number): void {
   if (g.night) {
-    const since = g.clock.t - dayLen(g.clock.day);
+    const since = g.clock.t - dayLen(g.cal, g.clock.day);
     if (since >= WOLF.after) for (const r of g.residents) {
       if (!cursed(r) || r.beast != null || r.beastDay === g.clock.day || !turnsOn(r, g.clock.day)) continue;
       if (!here(g, r)) continue; // 遠くの集落・旅の途中は、夜明けに数字で決める
@@ -301,7 +300,7 @@ function unturn(g: Game, r: Resident, u: Undead, slumber: boolean): void {
     k.inside = null;
     k.x = p.x; k.y = p.y;
     if (slumber) {
-      wokeAfield = true;
+      g.wokeAfield = true;
       const v = u.victims ?? [];
       g.addLog(`見知らぬ場所で目を覚ました。体じゅうが泥と血にまみれている。${v.length ? `昨夜、${v.join('、')}が獣に襲われたという。` : '昨夜のことは、何も覚えていない。'}`, 'bad', true);
       g.banner = { text: '夜が明けた', sub: '口の中に、血の味が残っている。', t: 0 };

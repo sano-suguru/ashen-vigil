@@ -14,6 +14,10 @@ export default defineConfig({
     reporters: ['default'],
     // 確かめはどれも CPU を使い切るので、CPU の数だけ同時に走らせる。
     maxWorkers: '100%',
+    // ファイルごとにモジュールを読み直さない。世界の作り置き（tests/world-cache.ts）がファイルをまたいで効き、
+    // 同じ種の世界を作り直さずに済む（全体のおよそ 4 割が、ファイルごとの世界づくりだった）。
+    // そのため、ゲームの状態はモジュールに置かず Game に置く（前のファイルのゲームの値が、次のファイルに漏れる）。
+    isolate: false,
     projects: [
       { extends: true, test: { name: 'fast', include: ['tests/rules/**/*.test.ts', 'tests/flows/**/*.test.ts'] } },
       { extends: true, test: { name: 'slow', include: ['tests/seeds/**/*.test.ts', 'tests/long/**/*.test.ts'] } },

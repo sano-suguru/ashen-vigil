@@ -9,10 +9,12 @@ import * as Miasma from '../../src/game/miasma';
 import * as Residents from '../../src/game/residents';
 import * as Places from '../../src/game/settlement';
 import * as Oath from '../../src/game/oath';
+import * as Village from '../../src/game/village';
 import type { NpcKnight } from '../../src/game/types';
 import { findPath, cellCenter } from '../../src/world/nav';
 import { G_WATER } from '../../src/world/world';
 import { CELL } from '../../src/game/constants';
+import { bodyRect, isWall } from '../../src/game/buildings';
 import { ringR } from '../../src/game/ring';
 import { dayLen, nightLen } from '../../src/game/time';
 
@@ -95,13 +97,13 @@ export function toDawn(g: Game, opts: Omit<RunOpts, 'until'> = {}): void {
  */
 export function jumpToDusk(g: Game, opts: Omit<RunOpts, 'until'> = {}): void {
   if (g.night) jumpToDawn(g, opts);
-  g.clock.t = Math.max(g.clock.t, dayLen(g.clock.day) - 0.2);
+  g.clock.t = Math.max(g.clock.t, dayLen(g.cal, g.clock.day) - 0.2);
   run(g, 5, { ...opts, until: () => g.night });
 }
 
 export function jumpToDawn(g: Game, opts: Omit<RunOpts, 'until'> = {}): void {
   const d = g.clock.day;
-  g.clock.t = Math.max(g.clock.t, dayLen(d) + nightLen(d) - 0.2);
+  g.clock.t = Math.max(g.clock.t, dayLen(g.cal, d) + nightLen(g.cal, d) - 0.2);
   run(g, 5, { ...opts, until: () => g.clock.day > d });
 }
 
@@ -210,9 +212,16 @@ export function addAdults(g: Game, s: Settlement, n: number): Resident[] {
   const jobs = ['farmer', 'gatherer', 'carpenter', 'hunter', 'watchman', 'farmer', 'gatherer', 'farmer'] as const;
   const out: Resident[] = [];
   for (let i = 0; i < n; i++) out.push(g.makeResident(s.id, i % 2 ? 'm' : 'f', 20 + i * 3, jobs[i % jobs.length], 'founder', s.x + (i % 4) * 12 - 20, s.y + 50));
-  g.addBuilding(s, 'house', s.x + 90, s.y - 90, 0, true);
-  g.addBuilding(s, 'house', s.x - 90, s.y - 90, 0, true);
+  // 足した人がみな住めるまで家を建てる。大工と同じ探し方で空いた所に建てる（決めた位置だと聖堂などに重なり、重なりの確かめが誤って落ちる）。
+  // 輪の内に空きがなくなったら、残りの人は家なしのまま（重なる所へは建てない）。家に住むことを確かめる時は、返した人の homeId を見る。
+  g.residentsChanged();
   Residents.assignHomes(g, s);
+  while (out.some((r) => r.homeId == null)) {
+    const at = Village.findHouseSpot(g, s);
+    if (!at) break;
+    g.addBuilding(s, 'house', at.x, at.y, 0, true, undefined, at.variant);
+    Residents.assignHomes(g, s);
+  }
   g.residentsChanged();
   return out;
 }
@@ -322,4 +331,18 @@ export function moat(g: Game, s: Settlement, r = ringR(s) + 120, width = 40): nu
   w.rebuildBaseNav();
   g.navDirty = true;
   return r;
+}
+
+/** 体が重なっている建物の組（柵・門のほか、建て始めていない物と壊れた物は見ない）。重なりは縦横とも 2 より深い物。 */
+export function overlappingBuildings(g: Game): string[] {
+  const bs = g.buildings.filter((b) => !isWall(b.type) && b.progress > 0 && !b.broken);
+  const rs = bs.map((b) => bodyRect(b));
+  const out: string[] = [];
+  for (let i = 0; i < bs.length; i++)
+    for (let j = i + 1; j < bs.length; j++) {
+      const a = rs[i], b = rs[j];
+      const ox = Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0), oy = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+      if (ox > 2 && oy > 2) out.push(`${g.settlement(bs[i].sid)?.name}の${bs[i].type}と${g.settlement(bs[j].sid)?.name}の${bs[j].type}`);
+    }
+  return out;
 }

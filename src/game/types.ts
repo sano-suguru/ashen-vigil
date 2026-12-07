@@ -24,6 +24,10 @@ export interface Building {
   w: number;
   d: number;
   variant: number;
+  /** 家々の間に足した篝火（死霊に人を奪われた集落が足す。設計書 §36）。 */
+  amongHouses?: boolean;
+  /** 今夜、篝火に火が入っていない（日暮れに一晩分の薪をくべて決める。木材が足りない夜は灯らない。篝火が燃えるのは、夕暮れに暗くなり始めてから夜明けに明るくなるまで。§6）。 */
+  unlit?: boolean;
   hp: number;
   maxHp: number;
   /** 0..1。1 で完成。 */
@@ -52,16 +56,26 @@ export interface Building {
   tier?: number;
   /** 増築中（鍛冶場）。to は増築後の段階。 */
   upgrade?: { to: number; progress: number; supplied: boolean };
+  /** 段が上がった日（鍛冶場。これまでの早送りで、その年の段で描く。past.ts）。 */
+  tierDays?: number[];
   doorX: number;
   doorY: number;
   /** 破られて建て直した壁（継ぎはぎが残る。§32）。 */
   patched?: boolean;
+  /** 夜に破られた所を、住民が急ごしらえで塞いだ壁（荷車・薪・戸板の山。昼に直し切るまで。§36）。 */
+  plug?: boolean;
+  /** 初めて継ぎはぎが残った日（これまでの早送りで、その年より前は継ぎはぎなしで描く。past.ts）。 */
+  patchedDay?: number;
   /** 墓地に眠る人（住民 ID）。設計書 §19。 */
   graves?: number[];
   /** 灰の碑に名を刻まれた人（住民 ID）。 */
   names?: number[];
   /** 戸が内から破られた日（人狼が家の中で獣になって出ていった。設計書 §28）。 */
   clawedDay?: number;
+  /** 建ち上がった日（世界が始まってから建った物だけ。これまでの早送りで、昔の集落の姿を見せる。past.ts）。 */
+  builtDay?: number;
+  /** 取り払われた日（Game.gone に残した、昔の景色のための写しだけ）。 */
+  goneDay?: number;
 }
 
 export type ResidentState =
@@ -467,6 +481,9 @@ export interface Undead {
   rootY?: number;
   spikeT?: number;
   fireT?: number;
+  /** 穢れの樹：物の裏の輪郭を出し続ける残りの秒（予兆が始まるたびに満たす）と、いまの輪郭の濃さ（0〜1。薄れて現れ、薄れて消える）。 */
+  seenT?: number;
+  shown?: number;
   /** 祭壇の主：配下を呼んだか。 */
   summoned?: boolean;
   /** 祭壇の主：なぎ払いの向き（予備動作の始めに決める）。 */
@@ -789,6 +806,9 @@ export interface Settlement {
   swords: { rid: number; name: string; day: number; where: string }[];
   /** 鐘を鳴らして越えた夜の数（鐘楼に祈りの帯を結ぶ。§32）。 */
   bellNights: number;
+  /** 聖堂の灯が一つ増えた日と、祈りの帯が一段増えた日（これまでの早送りで、その年までの分だけ描く。keepsakes.ts）。 */
+  lampDays?: number[];
+  ribbonDays?: number[];
   /** 夕暮れに鐘が鳴った日（朝や昼に鳴らした鐘は、鐘で越えた夜に数えない）。 */
   duskBellDay?: number;
   /** 次に開拓者・移り住む人を出せる日。 */
@@ -804,6 +824,10 @@ export interface Settlement {
   belledDay?: number;
   /** 夜襲で人を失った日（§15 の 6：大きな被害の後は、しばらく襲撃が和らぐ）。 */
   lossDay?: number;
+  /** 篝火に薪をくべた日（夕暮れに一日一度。§6）。 */
+  fireDay?: number;
+  /** 死霊に命を啜られて死んだ人の数（家々の間に篝火を足す。§36）。 */
+  wraithDead?: number;
   /** 夜に建物が破られた日（騎士が誓いを破ったかを確かめるのに使う。§29）。 */
   harmDay?: number;
   /** 最後に誰かがこの聖堂で誓いを立てた日（§29）。 */

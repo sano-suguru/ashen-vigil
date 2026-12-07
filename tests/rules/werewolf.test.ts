@@ -18,7 +18,7 @@ import { newGame, run, noRaids, toDay, jumpToDusk, jumpToDawn, addAdults, adultO
 /** 夜にして、夕暮れから人狼が変わる時刻を過ぎるまで進める。 */
 function toTurn(g: Game): void {
   if (!g.night) jumpToDusk(g);
-  const at = dayLen(g.clock.day) + WOLF.after + 0.2;
+  const at = dayLen(g.cal, g.clock.day) + WOLF.after + 0.2;
   if (g.clock.t < at) run(g, at - g.clock.t);
 }
 
@@ -212,7 +212,7 @@ describe('人狼：変わる夜と戻る朝', () => {
     jumpToDawn(g);
     expect(g.body.inside).toBeNull();
     expect(hero.beast).toBeUndefined();
-    expect(Werewolf.takeWoke()).toBe(true);
+    expect(Werewolf.takeWoke(g)).toBe(true);
   });
 
   test('戸を破った傷で家が壊れたら、同じ家にいた者は逃げ出す', () => {

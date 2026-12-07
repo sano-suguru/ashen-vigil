@@ -2,7 +2,7 @@
 import type { Game } from './game';
 import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
-import { BUILD_DEFS, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_ } from './buildings';
+import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_ } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
 import { ringLv, ringR, ringSegs, segAngle, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET } from './ring';
@@ -11,10 +11,11 @@ import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_ } from '../world/world';
 const N_BUILDING = N_BUILDING_, N_WALL = N_WALL_;
 import * as Gate from './gate';
 import { dist as dist_, segDist as segDist_, angleDiff as angleDiff_ } from '../core/math';
-import { seasonOf } from './time';
-import { SMITHY_UPGRADE, knightsNeedTier } from './expedition';
+import { seasonOf, darkness, dayLen } from './time';
+import { nextLightFrame } from './light';
+import { SMITHY_UPGRADE, knightsNeedTier, knightGears, heroNextIron } from './expedition';
 import { chapelOf } from './settlement';
-import { KIND_LAYOUT } from './character';
+import { KIND_LAYOUT, KIND_HOUSES } from './character';
 import { scorch } from './funeral';
 import { altarUp } from './miasma';
 import { stageName } from '../world/names';
@@ -23,7 +24,7 @@ import type { Stock, Site, Settlement } from './types';
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
 const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_;
-const hasStair = Watch.hasStair;
+const stairWall = Watch.stairWall;
 
 /**
  * 建物が塞ぐ升目（建物ごとに覚える。位置・向き・形が同じなら升目も同じなので、作り直すたびに計算し直さない）。
@@ -34,7 +35,7 @@ const cellsOf = new WeakMap<Building, BuildingCells>();
 
 function buildingCells(b: Building): BuildingCells {
   const wall = isWall(b.type);
-  const key = `${b.type}:${b.x}:${b.y}:${b.rot}:${b.w}:${wall ? hasStair(b) : bodyFootKey(b)}`;
+  const key = `${b.type}:${b.x}:${b.y}:${b.rot}:${b.w}:${wall ? stairWall(b) : bodyFootKey(b)}`;
   const had = cellsOf.get(b);
   if (had && had.key === key) return had;
   const out: BuildingCells = { key, cells: [], door: [], stair: [] };
@@ -57,7 +58,7 @@ function buildingCells(b: Building): BuildingCells {
         }
       }
     // 石壁の内側の石段（一枚おき。§36）：段の膝より高い所は壁の一部として塞ぐ。低い登り口は通れる。
-    if (hasStair(b)) {
+    if (stairWall(b)) {
       const st = Watch.stairOf(b).mid;
       eachFootCell(footprint('wallstair')!, st.x, st.y, b.rot, (k) => { out.stair.push(k); });
     }
@@ -206,11 +207,21 @@ function onStreet(g: Game, s: Settlement, x: number, y: number, w: number, d: nu
   return false;
 }
 
+/** 死霊に人を奪われた集落が、家々の間に足す篝火の数の上限。 */
+const HOUSEFIRE_MAX = 3;
+/** 家々の間の篝火と、建物の戸口との間。 */
+const DOOR_CLEAR = 50;
+/** 家々の間の篝火を置かない、建物の裏の奥行き。 */
+const BEHIND_CLEAR = 44;
+
 /** 新しい建物の置き場所を探す。聖堂に近い空き地から。 */
-export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: number; y: number } | null {
-  const def = BUILD_DEFS[type];
+/** among：篝火を、柵の際ではなく家々の間に置く（死霊に人を奪われた集落。§36）。 */
+/** lot：敷地の大きさ（家は型ごとに違う。lotOf）。省くと BUILD_DEFS の大きさ。 */
+export function findSpot(g: Game, s: Settlement, type: BuildingType, among = false, lot?: { w: number; d: number }): { x: number; y: number } | null {
+  const def = lot ?? BUILD_DEFS[type];
   const { x: vx, y: vy } = s;
-  const margin = type === 'brazier' ? 6 : 10;
+  // 篝火は、まわりの建物から少し離す（木の壁のすぐ脇で火が燃えないように、屋根に重なって見えないように）。
+  const margin = type === 'brazier' ? 18 : 10;
   // 建物は柵の輪の内側に。畑と墓地は柵の外（集落の土地の内）にも作る。
   const field = type === 'farm' || type === 'graveplot';
   const R = ringR(s), land = field ? FIELD_R : R;
@@ -220,6 +231,8 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
   let best: { x: number; y: number } | null = null, bd = 1e9;
   // 重さ対策：集落の建物は一度だけ集め、田畑（広い所を探す）は目を粗くする。
   const own = g.bOf(s).filter((b) => !isWall(b.type));
+  // ほかの集落の建物（浄化した場所に作った畑など）にも重ねない。探す範囲に届きうる物だけを先に選ぶ。
+  const others = g.buildings.filter((b) => b.sid !== s.id && !isWall(b.type) && Math.abs(b.x - vx) < land + (b.w + def.w) / 2 + margin && Math.abs(b.y - vy) < land + (b.d + def.d + 12) / 2 + margin);
   const step = field ? 10 : 6;
   const ch = chapelOf(g, s) ?? null;
   const blocked = groundCheck(g, vx - land - def.w / 2, vy - land - def.d / 2, vx + land + def.w / 2, vy + land + def.d / 2);
@@ -230,14 +243,18 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType): { x: numbe
       if (reach > land - (type === 'watchtower' ? 0 : 16)) continue;
       // 畑と墓地は柵をまたがない（内側に収まるか、外側に出るか）。
       if (field && lines.some((L) => reach > L - 16 && dist(x, y, vx, vy) - Math.hypot(def.w, def.d) / 2 < L + 12)) continue;
-      if (overlapsAny(g, s, x, y, def.w, def.d + 12, margin, own)) continue;
-      if (type !== 'brazier' && onStreet(g, s, x, y, def.w, def.d, ch)) continue;
+      if (overlapsAny(g, s, x, y, def.w, def.d + 12, margin, own) || (others.length && overlapsAny(g, s, x, y, def.w, def.d + 12, margin, others))) continue;
+      if ((type !== 'brazier' || among) && onStreet(g, s, x, y, def.w, def.d, ch)) continue;
+      // 家々の間の篝火は、戸口の前を塞がない（出入りの道に火を置かない）。
+      if (among && own.some((b) => b.doorX != null && dist(x, y, b.doorX, b.doorY) < DOOR_CLEAR)) continue;
+      // 建物のすぐ裏（北）も避ける（屋根の陰に隠れ、屋根の上で燃えているように見える）。
+      if (among && own.some((b) => Math.abs(x - b.x) < b.w / 2 + 12 && y < b.y && y > b.y - b.d / 2 - BEHIND_CLEAR)) continue;
       if (blocked(x, y, def.w, def.d)) continue;
       // 種類ごとの好み。
       let score = dist(x, y, vx, vy);
       if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - Math.min(outer + 75, FIELD_R - 70)); // 柵のすぐ外の田畑
       if (type === 'watchtower') score = Math.abs(dist(x, y, vx, vy) - (R - TOWER_INSET)) * 2 + nearestTowerPenalty(g, s, x, y);
-      if (type === 'brazier') score = Math.abs(dist(x, y, vx, vy) - (R - 42)) + nearestOfType(g, s, 'brazier', x, y);
+      if (type === 'brazier') score = among ? nearestHouse(own, x, y) + nearestOfType(g, s, 'brazier', x, y) : Math.abs(dist(x, y, vx, vy) - (R - 42)) + nearestOfType(g, s, 'brazier', x, y);
       // 墓地は聖堂の裏手（北）に、灰の碑は墓地の脇に（設計書 §19）。
       // 墓地は聖堂の脇（東か西）に。聖堂の真裏だと屋根に隠れて見えない。
       if (type === 'graveplot') score = Math.min(dist(x, y, vx + 125, vy - 40), dist(x, y, vx - 125, vy - 40)) + nearestOfType(g, s, 'house', x, y) * 0.3;
@@ -320,6 +337,13 @@ function nearestTowerPenalty(g: Game, s: Settlement, x: number, y: number): numb
   for (const b of g.bOf(s)) if (b.type === 'watchtower' && onRing(s, b)) p += Math.max(0, 280 - dist(x, y, b.x, b.y)) * 3;
   return p;
 }
+/** いちばん近い家までの遠さ（家がなければ大きな値）。 */
+function nearestHouse(own: Building[], x: number, y: number): number {
+  let d = 1e4;
+  for (const b of own) if (b.type === 'house') d = Math.min(d, dist(x, y, b.x, b.y));
+  return d;
+}
+
 function nearestOfType(g: Game, s: Settlement, t: BuildingType, x: number, y: number): number {
   let p = 0;
   for (const b of g.bOf(s)) if (b.type === t) p += Math.max(0, 140 - dist(x, y, b.x, b.y)) * 3;
@@ -459,7 +483,8 @@ function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number 
   const reach = s.r * 1.4 + 1;
   const sp = siteProps(g, s, reach);
   const farms = g.buildings.filter((b) => b.type === 'farm' && Math.abs(b.x - s.x) < reach + def.w + 10 && Math.abs(b.y - s.y) < reach + def.d + 20);
-  const own = g.bOf(st).filter((b) => Math.abs(b.x - s.x) < reach + (b.w + def.w) / 2 + 10 && Math.abs(b.y - s.y) < reach + (b.d + def.d + 12) / 2 + 10);
+  // 自分の集落の建物だけでなく、ほかの集落の建物（住み直した集落の聖堂や墓地など）にも重ねない。
+  const own = g.buildings.filter((b) => !isWall(b.type) && Math.abs(b.x - s.x) < reach + (b.w + def.w) / 2 + 10 && Math.abs(b.y - s.y) < reach + (b.d + def.d + 12) / 2 + 10);
   // 安い確かめから先に行う（どれか一つでも当たれば、その候補は使えない）。
   for (let t = 0; t < 60; t++) {
     const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 7) * 0.2);
@@ -504,11 +529,29 @@ export function plan(g: Game, s: Settlement, type: BuildingType): Building | nul
     b.ringLv = lv;
     return b;
   }
+  if (type === 'house') {
+    const h = findHouseSpot(g, s);
+    return h && g.addBuilding(s, 'house', h.x, h.y, 0, false, undefined, h.variant);
+  }
   const spot = findSpot(g, s, type);
   if (!spot) return null;
   // 見張り台は梯子（模型の南面）を集落の真ん中へ向ける（§36）。
   const rot = type === 'watchtower' ? Math.atan2(spot.y - s.y, spot.x - s.x) + Math.PI / 2 : 0;
   return g.addBuilding(s, type, spot.x, spot.y, rot, false);
+}
+
+/**
+ * 家の型を先にくじで選び、その型の敷地で置き場所を探す。入らなければ、集落の性格に合うほかの型を順に試す
+ * （小さい型なら入るのに建てずにいると、輪を広げる合図が早く出てしまう）。
+ */
+export function findHouseSpot(g: Game, s: Settlement): { x: number; y: number; variant: number } | null {
+  const first = g.houseVariant(s);
+  const rest = [...new Set(KIND_HOUSES[s.kind] ?? [0, 1, 2, 3])].filter((v) => v !== first);
+  for (const variant of [first, ...rest]) {
+    const spot = findSpot(g, s, 'house', false, lotOf('house', variant));
+    if (spot) return { ...spot, variant };
+  }
+  return null;
 }
 
 export function housingCapacity(g: Game, s: Settlement): number {
@@ -602,7 +645,7 @@ function markLineFarms(g: Game, s: Settlement): void {
 }
 
 /** 印の付いた畑を取り払い、資材の半分を蓄えに戻す。 */
-function clearFarm(g: Game, b: Building, text: string): void {
+export function clearFarm(g: Game, b: Building, text: string): void {
   const s = g.settlement(b.sid);
   if (s) {
     s.stock.wood += Math.floor((BUILD_DEFS.farm.cost.wood ?? 0) / 2);
@@ -625,7 +668,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const own = g.bOf(s);
   // 壊れた・傷んだ建物の修理。
   const damaged = own
-    .filter((b) => b.progress >= 1 && (b.broken || b.hp < b.maxHp * 0.75) && b.maxHp < 9000)
+    .filter((b) => b.progress >= 1 && (b.broken || b.plug || b.hp < b.maxHp * 0.75) && b.maxHp < 9000)
     .sort((a, b) => repairUrgency(b) - repairUrgency(a));
   if (damaged.length) return damaged[0];
   // すでに計画済みのもの（増築中の鍛冶場を含む）。資材が揃わず手付かずの計画は、優先を先にするため後回し。
@@ -655,12 +698,13 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const evicted = own.some((b) => b.type === 'farm' && b.evict);
   // 今の輪に接した見張り台だけを数える（輪を広げたら、新しい輪に接して建て直す。§36）。
   const towers = own.filter((b) => b.type === 'watchtower' && onRing(s, b)).length;
-  const braziers = own.filter((b) => b.type === 'brazier').length;
+  // 柵の際の篝火だけを数える（家々の間に足した篝火は、輪の段の数に入れない）。
+  const braziers = own.filter((b) => b.type === 'brazier' && !b.amongHouses).length;
   const store = own.some((b) => b.type === 'storehouse');
   const ring = ringComplete(g, s);
-  const wants: (BuildingType | 'sitefarm' | 'smithyup')[] = [];
-  // 騎士のいる NPC の集落は、騎士の武具を打つ鍛冶場を自分で建て、育てる（主人公の集落は主人公が掲示板で選ぶ。設計書 §26 J）。
-  const npcSmith = s.id !== g.homeSid && g.npcs.some((n) => n.sid === s.id && !n.gone && !n.dead);
+  const wants: (BuildingType | 'sitefarm' | 'smithyup' | 'housefire')[] = [];
+  // 騎士のいる集落は、騎士の武具を打つ鍛冶場を自分で建て、育てる（主人公の集落も、騎士が主人公でも同じ。掲示板は先に頼む時に使う。設計書 §26 J）。
+  const npcSmith = knightGears(g, s).length > 0;
   // 柵の線にかかる畑の代わりは、取り払う前に外へ作っておく。
   if (evicted && farms < Math.max(1, Math.ceil(alive / 3))) wants.push('farm');
   if (houses < alive) wants.push('house');
@@ -670,6 +714,9 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (g.world.sites.some((o) => o.purified) && s.stock.wood >= 14) wants.push('sitefarm');
   if (houses < alive + 2 && s.stock.food > alive * 3) wants.push('house');
   if (braziers < 2) wants.push('brazier');
+  // 死霊に人を奪われた集落は、家々の間に篝火を足す（灯りが死霊を弱らせる。設計書 §36）。
+  const housefires = own.filter((b) => b.type === 'brazier' && b.amongHouses).length;
+  if (housefires < Math.min(HOUSEFIRE_MAX, s.wraithDead ?? 0)) wants.push('housefire');
   if (!store && alive >= 5) wants.push('storehouse');
   if (npcSmith && store && alive >= 6 && !smithyOf(g, s)) wants.push('smithy');
   // 鉄掘りの野営地は鍛冶場を早く建てる。石造りの砦村は石壁を急ぐ。
@@ -714,13 +761,24 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
       g.planFail.set(key, day);
       continue;
     }
+    if (t === 'housefire') {
+      if (!canAfford(g, s, 'brazier')) continue;
+      const spot = findSpot(g, s, 'brazier', true);
+      if (spot) { const b = g.addBuilding(s, 'brazier', spot.x, spot.y, 0, false); b.amongHouses = true; return b; }
+      g.planFail.set(key, day);
+      continue;
+    }
     if (t === 'smithyup') {
       // 石と鉄がそろえば、鍛冶場を一段増築する（鉄が足りなければ、騎士が廃村へ取りに行く。npc.ts の ironWanted）。
       const sm = smithyOf(g, s);
       const to = (sm?.tier ?? 1) + 1;
       const cost = SMITHY_UPGRADE[to];
       // 騎士の次の武具に上の段が要る時だけ（要らない増築で鉄や石を使わない）。
-      if (!sm || sm.progress < 1 || sm.broken || sm.upgrade || !cost || !knightsNeedTier(g, s) || !(Object.keys(cost) as (keyof Stock)[]).every((k) => s.stock[k] >= (cost[k] ?? 0))) continue;
+      // 自分の集落では、主人公が今の段で次に頼める物の鉄を残す（主人公の頼みを待たせない）。
+      const keep = s.id === g.homeSid ? heroNextIron(g, s, sm?.tier ?? 1) : 0;
+      // 主人公が自分の集落の炉で打っている間は、増築しない（打っている物の鉄を使わない）。
+      if (s.id === g.homeSid && g.body.channel?.kind === 'forge' && g.body.channel.id === s.id) continue;
+      if (!sm || sm.progress < 1 || sm.broken || sm.upgrade || !cost || !knightsNeedTier(g, s) || !(Object.keys(cost) as (keyof Stock)[]).every((k) => s.stock[k] >= (cost[k] ?? 0) + (k === 'iron' ? keep : 0))) continue;
       // 始めた時に払う（払う前に鉄を武具に使われて、払えない増築が残り、ほかを何も建てなくなるのを防ぐ）。
       for (const k of Object.keys(cost) as (keyof Stock)[]) s.stock[k] -= cost[k] ?? 0;
       sm.upgrade = { to, progress: 0, supplied: true };
@@ -754,7 +812,9 @@ export function repairCost(b: Building): number {
 // ---- 毎 tick ----
 
 export function update(g: Game, dt: number): void {
-  const winter = seasonOf(g.clock.day) === 3;
+  // 夕暮れに暗くなり始めたら、その日の篝火に薪をくべる（一日に一度）。
+  kindleIfDue(g);
+  const winter = seasonOf(g.cal, g.clock.day) === 3;
   for (const b of g.buildings) {
     if (b.type === 'farm' && b.progress >= 1 && !b.broken && !winter && b.growth! < 1 && !g.world.blightAt(b.x, b.y)) {
       // 手入れされていなくても、ゆっくり育つ。
@@ -763,12 +823,84 @@ export function update(g: Game, dt: number): void {
   }
 }
 
+/** 篝火一つが一晩に燃やす木材。 */
+export const BRAZIER_FUEL = 1;
+
+/** 篝火が燃えている頃か（夕暮れに暗くなり始めてから、夜明けに明るくなるまで）。 */
+export function firesBurning(g: Game): boolean {
+  return darkness(g.cal, g.clock) > 0;
+}
+
+/** 薪をくべる頃か（夕暮れに暗くなり始めてから夜の間。夜明けの薄暗がりは前の晩の薪で燃える）。 */
+function fuelTime(g: Game): boolean {
+  return g.night || (firesBurning(g) && g.clock.t >= dayLen(g.cal, g.clock.day) - 60);
+}
+
+/** 今日の篝火にまだ薪をくべていなければ、くべる（夕暮れに一度。時を飛ばす時も）。 */
+export function kindleIfDue(g: Game): void {
+  if (fuelTime(g) && g.settlements.some((s) => !s.fallen && s.fireDay !== g.clock.day)) onDusk(g);
+}
+
+/**
+ * 夕暮れ（暗くなり始めた時）：篝火に一晩分の薪をくべて火を入れる（設計書 §6）。柵の際の篝火から先に、木材が足りなければ残りは灯さない。
+ * 家々の間の篝火は後回し（木材を家や修理に回すか、火に回すかの引き換え）。
+ */
+export function onDusk(g: Game): void {
+  for (const s of g.settlements) {
+    // 今日もうくべた集落は飛ばす（夜に新しくできた集落のために、ほかの集落へ二度くべない）。
+    if (s.fallen || s.fireDay === g.clock.day) continue;
+    s.fireDay = g.clock.day;
+    // 壊れている篝火は今夜くべていない（夜のうちに直れば、その時にくべる）。
+    for (const b of g.bOf(s)) if (b.type === 'brazier' && !isStanding(b)) b.unlit = true;
+    const fires = g.bOf(s).filter((b) => b.type === 'brazier' && isStanding(b)).sort((a, b) => Number(!!a.amongHouses) - Number(!!b.amongHouses));
+    for (const b of fires) feed(s, b);
+  }
+  nextLightFrame(g, true); // 灯らなくなった篝火を、すぐ灯りの一覧に映す
+}
+
+/** 篝火に一晩分の薪をくべる。木材が足りなければ灯らない。 */
+function feed(s: Settlement, b: Building): void {
+  b.unlit = s.stock.wood < BRAZIER_FUEL;
+  if (!b.unlit) s.stock.wood -= BRAZIER_FUEL;
+}
+
+/** 篝火が建った・直った：夜ならその場で薪をくべて灯す（昼なら次の日暮れにくべる）。 */
+export function kindle(g: Game, b: Building): void {
+  if (b.type !== 'brazier') return;
+  const s = g.settlement(b.sid);
+  // 燃えている頃なら、その場でくべる。今夜もうくべてある篝火（壊れて直った）は、そのまま灯る（二度くべない）。
+  // 今夜の薪をもうくべた集落なら、その場でくべる（まだなら、夕暮れの onDusk でほかの篝火と一緒にくべる）。
+  if (fuelTime(g) && s) { if (s.fireDay === g.clock.day && b.unlit !== false) feed(s, b); }
+  // 夜明けの薄暗がりに直った篝火は、今夜まで灯さない（薪をくべていないので）。
+  else if (b.unlit !== false) b.unlit = firesBurning(g);
+  nextLightFrame(g, true);
+}
+
 export function onDawn(g: Game): void {
-  const winter = seasonOf(g.clock.day) === 3;
+  const winter = seasonOf(g.cal, g.clock.day) === 3;
   if (winter) {
     for (const b of g.buildings) if (b.type === 'farm' && b.growth! > 0 && b.growth! < 1) b.growth = Math.max(0, b.growth! - 0.15);
     // 冬は実らないので、柵の線にかかる畑は刈り入れを待たずに取り払う。
     for (const b of g.buildings.filter((o) => o.type === 'farm' && o.evict)) clearFarm(g, b, '冬が来たので、柵の線にかかる畑を取り払った。');
+  }
+}
+
+/** 一度に崩れた時に崩れる音を鳴らす建物の数（土煙と崩れ落ちる絵の数と同じ。renderer の BURST_MAX）。 */
+const COLLAPSE_MAX = 8;
+
+/**
+ * 建物が崩れ落ちる音（木か石か）。いくつも一度に崩れた時は、数を限って少しずつずらして鳴らす。
+ * 畑や墓地のような平らな物は崩れ落ちないので鳴らさない。
+ */
+export function collapseSound(g: Game, list: readonly Building[], volume = 1): void {
+  let i = 0;
+  for (const b of list) {
+    if (b.type === 'farm' || b.type === 'graveplot') continue;
+    if (i >= COLLAPSE_MAX) break;
+    const c = BUILD_DEFS[b.type].cost;
+    // 石を木と同じかそれより多く使う物（石壁・聖堂など）は石の音。
+    g.play((c.stone ?? 0) > 0 && (c.stone ?? 0) >= (c.wood ?? 0) ? 'collapse_stone' : 'collapse_wood', b.x, b.y, volume, i * 0.14);
+    i++;
   }
 }
 
@@ -777,22 +909,30 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
   if (b.broken || b.maxHp >= 9000 || b.progress < 1) return false;
   b.hp = Math.max(0, b.hp - amt);
   if (b.hp <= 0) {
+    const plugged = !!b.plug;
     b.broken = true;
+    b.plug = undefined;
     g.navDirty = true;
     const name = BUILD_DEFS[b.type].name;
     const s = g.settlement(b.sid);
     if (s && g.night) s.harmDay = g.clock.day;
     g.report(s, `${s && s.id !== g.homeSid ? s.name + 'の' : ''}${name}が破られた！`, 'bad', b.type === 'chapel' || b.type === 'house');
     g.play(isWall(b.type) ? 'wall_hit' : 'door_break', b.x, b.y, 1.3);
+    collapseSound(g, [b]);
     // 壊れた家のまわりに焦げ跡が残る（日がたつと草が戻る。設計書 §19）。
     if (!isWall(b.type)) scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     g.shake = Math.max(g.shake, 0.4);
     // 夜に破られたら、警鐘を鳴らす（設計書 §36）。
-    Watch.onBroken(g, b);
+    Watch.onBroken(g, b, plugged);
     return true;
   }
+  // 夜に外から叩かれている柵へ、夜番と見張りが寄る（設計書 §36）。
+  if (g.night && isWall(b.type)) (onStruck_ ??= Watch.onStruck)(g, b);
   return false;
 }
+
+/** 屍車・墓虫が毎コマ柵を叩くたびに呼ぶので、手元に写す（読み込みが巡るので、初めて呼ぶ時に写す。CLAUDE.md）。 */
+let onStruck_: typeof Watch.onStruck | undefined;
 
 /** 立っている建物のうち、標的になりうるもの。 */
 export function standingOccupied(g: Game, s: Settlement): Building[] {

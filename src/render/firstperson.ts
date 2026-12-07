@@ -121,8 +121,8 @@ export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HT
   if (!gl) throw new Error('WebGL2 が使えない');
 
   // 空と霧の色：昼の灰がかった空から、夜の青黒へ。
-  const dk = darkness(g.clock);
-  const winter = seasonOf(g.clock.day) === 3;
+  const dk = darkness(g.cal, g.clock);
+  const winter = seasonOf(g.cal, g.clock.day) === 3;
   const mixc = (a: number[], b: number[], t: number) => a.map((v, i) => v + (b[i] - v) * t);
   const mem = !!opt.memory;
   const sky = mixc(winter ? [0.74, 0.76, 0.8] : [0.62, 0.66, 0.68], mem ? [0.015, 0.018, 0.03] : [0.04, 0.05, 0.08], dk);
@@ -201,7 +201,7 @@ export function renderFirstPerson(g: Game, r: Renderer, opt: FpOptions = {}): HT
   const fwd = [Math.cos(yaw) * cp, Math.sin(yaw) * cp, Math.sin(pitch)];
   const vp = mul(perspective(2 * Math.atan(Math.tan(fovX / 2) * (H / W)), W / H, 1, far * 1.6), lookAt([ex, ey, ez], [ex + fwd[0], ey + fwd[1], ez + fwd[2]], [0, 0, 1]));
 
-  nextLightFrame(); // 灯りの並びはコマごとに覚えているので、いまの主人公の灯りで数え直す
+  nextLightFrame(g); // 灯りの並びはコマごとに覚えているので、いまの主人公の灯りで数え直す
   const all: { x: number; y: number; z: number; r: number; fire: boolean }[] = lightSources(g).map((l) => ({ x: l.x, y: l.y, z: l.z ?? 10, r: l.r, fire: !!l.fire }));
   // 思い出の一枚では、建物の模型にある灯り（窓・戸口・炉）も、暖かい光として置く。
   if (mem) for (const it of items) {

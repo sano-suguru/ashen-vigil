@@ -7,6 +7,7 @@ import type { Job } from '../art/kinds';
 import { dist } from '../core/math';
 import { dayLen, seasonEnd } from './time';
 import { sworn, youCall } from './hero';
+import { inPeril } from './watch';
 
 export type TipId = 'dusk' | 'corpse' | 'bite' | 'wound' | 'ruin' | 'altar' | 'town' | 'work' | 'carry' | 'horde';
 
@@ -102,10 +103,6 @@ function noteOf(g: Game, def: TipDef): string {
 /** 設定で切り替える（main が localStorage から読む）。 */
 export const tipSettings = { on: true };
 
-/** 話している最中の助言（保存しない）。 */
-let speaking: { rid: number; lines: string[]; i: number; t: number } | null = null;
-let checkT = 0;
-let restT = 0;
 
 function adultNear(g: Game, r: Resident): boolean {
   const k = g.body;
@@ -134,15 +131,15 @@ function detect(g: Game): void {
   const k = g.body;
   const home = g.settlement(g.homeSid);
   // 最初の夕方（主人公の集落の夕方の 35 秒）。
-  if (!g.night && g.clock.t > dayLen(g.clock.day) - 35) want(g, 'dusk');
+  if (!g.night && g.clock.t > dayLen(g.cal, g.clock.day) - 35) want(g, 'dusk');
   // 初めての大群の前の日か当日（昼のうち）。
-  if (!g.night && (seasonEnd(g.clock.day) || seasonEnd(g.clock.day + 1))) want(g, 'horde');
+  if (!g.night && (seasonEnd(g.cal, g.clock.day) || seasonEnd(g.cal, g.clock.day + 1))) want(g, 'horde');
   // 最初の亡骸（主人公の集落か、主人公の近く）。
   if (g.corpses.some((c) => !c.knight && (c.sid === g.homeSid || dist(c.x, c.y, k.x, k.y) < 400))) want(g, 'corpse');
   // 初めての感染（主人公の集落の住民）。
   if (home && g.rOf(home).some((r) => r.alive && r.infectedDay != null)) want(g, 'bite');
   // 傷を負ったまま朝を迎えた（夜明けから、昼の 3 割までに体力が 6 割を切っていたら）。
-  if (!g.night && !k.dead && g.clock.t < dayLen(g.clock.day) * 0.3 && k.hp < k.maxHp * 0.6) want(g, 'wound');
+  if (!g.night && !k.dead && g.clock.t < dayLen(g.cal, g.clock.day) * 0.3 && k.hp < k.maxHp * 0.6) want(g, 'wound');
   for (const s of g.world.sites) {
     const d = dist(k.x, k.y, s.x, s.y);
     if (d > s.r + 80) continue;
@@ -161,14 +158,23 @@ function detect(g: Game): void {
 
 /** 毎 tick 呼ぶ。 */
 export function update(g: Game, dt: number): void {
+  const speaking = g.tipSpeaking;
   if (speaking) {
     const r = g.resident(speaking.rid);
-    if (!r || !r.alive || r.inside != null || g.body.dead) { speaking = null; restT = 20; return; }
+    if (!r || !r.alive || r.inside != null || g.body.dead) { g.tipSpeaking = null; g.tipRestT = 20; return; }
+    // 非常時になったら、話の途中でもやめ、収まってから初めから話し直す。
+    if (inPeril(g, g.settlement(r.sid), r.x, r.y)) {
+      if (r.sayText === speaking.lines[speaking.i]) { r.sayText = null; r.sayT = 0; }
+      g.tipsSeen = g.tipsSeen.filter((x) => x !== speaking.id);
+      if (!g.tipsPending.includes(speaking.id)) g.tipsPending.unshift(speaking.id);
+      if (!g.tipsCut.includes(speaking.id)) g.tipsCut.push(speaking.id);
+      g.tipSpeaking = null; g.tipRestT = 20; return;
+    }
     speaking.t -= dt;
     r.thinkT = Math.max(r.thinkT, 10);
     if (speaking.t <= 0) {
       speaking.i++;
-      if (speaking.i >= speaking.lines.length) { speaking = null; restT = 20; return; }
+      if (speaking.i >= speaking.lines.length) { g.tipSpeaking = null; g.tipRestT = 20; return; }
       const text = speaking.lines[speaking.i];
       speaking.t = lineTime(text);
       r.sayText = text;
@@ -177,36 +183,35 @@ export function update(g: Game, dt: number): void {
     return;
   }
   if (!tipSettings.on || g.resting || g.flowing) return;
-  restT = Math.max(0, restT - dt);
-  checkT -= dt;
-  if (checkT > 0) return;
-  checkT = 0.5;
+  g.tipRestT = Math.max(0, g.tipRestT - dt);
+  g.tipCheckT -= dt;
+  if (g.tipCheckT > 0) return;
+  g.tipCheckT = 0.5;
   detect(g);
   g.tipsPending = g.tipsPending.filter((id) => TIPS[id].still?.(g) ?? true);
-  if (restT > 0 || g.body.dead || !g.tipsPending.length) return;
+  if (g.tipRestT > 0 || g.body.dead || !g.tipsPending.length) return;
   for (const id of g.tipsPending) {
     const def = TIPS[id];
     const r = speakerFor(g, def);
     if (!r) continue;
+    // 非常時は話さず、収まるまで待つ。
+    if (inPeril(g, g.settlement(r.sid), r.x, r.y)) return;
     // ほかの住民のつぶやきと重ならないよう、近くで誰かが話していれば待つ。
     if (g.residents.some((o) => o !== r && o.alive && o.sayT > 0.5 && dist(o.x, o.y, r.x, r.y) < 260)) return;
     g.tipsPending = g.tipsPending.filter((x) => x !== id);
     g.tipsSeen.push(id);
     const lines = linesOf(g, def);
-    g.addLog(`${r.name}「${lines.join('')}」`, 'info');
-    const note = noteOf(g, def);
-    if (note) g.addLog(note, 'info');
-    speaking = { rid: r.id, lines, i: 0, t: lineTime(lines[0]) };
+    // 途中でやめた手引きの話し直しは、できごとに二度残さない。
+    if (g.tipsCut.includes(id)) g.tipsCut = g.tipsCut.filter((x) => x !== id);
+    else {
+      g.addLog(`${r.name}「${lines.join('')}」`, 'info');
+      const note = noteOf(g, def);
+      if (note) g.addLog(note, 'info');
+    }
+    g.tipSpeaking = { id, rid: r.id, lines, i: 0, t: lineTime(lines[0]) };
     r.sayText = lines[0];
-    r.sayT = speaking.t;
+    r.sayT = g.tipSpeaking.t;
     r.thinkT = Math.max(r.thinkT, 10);
     return;
   }
-}
-
-/** 新しい世界・読み込みの時に、話している最中の助言を忘れる。 */
-export function reset(): void {
-  speaking = null;
-  checkT = 0;
-  restT = 0;
 }

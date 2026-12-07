@@ -135,7 +135,7 @@ export function riteSpot(g: Game, s: Settlement, kind: RiteKind): { x: number; y
 export function ensureGraveplot(g: Game, s: Settlement): void {
   if (s.fallen || g.bOf(s).some((b) => b.type === 'graveplot')) return;
   const b = Village.plan(g, s, 'graveplot');
-  if (b) { b.progress = 1; b.supplied = true; b.graves = []; }
+  if (b) { b.progress = 1; b.supplied = true; b.graves = []; if (g.clock.day > 1) b.builtDay = g.clock.day; }
 }
 
 /** 弔いを終える。できなければ false。 */
@@ -157,7 +157,7 @@ export function finishRite(g: Game, s: Settlement, c: Corpse, by: Resident | nul
     let st = ashStele(g, s);
     if (!st) {
       st = Village.plan(g, s, 'ashstele') ?? undefined;
-      if (st) { st.progress = 1; st.supplied = true; }
+      if (st) { st.progress = 1; st.supplied = true; st.builtDay = g.clock.day; } // 世界の始まりにはなかった物（これまでの早送りで、建った日から見せる）
     }
     if (st) (st.names ??= []).push(c.knight ? -1 : c.bones && c.rid < 0 ? -2 : c.rid);
     const p = riteSpot(g, s, 'cremation');
@@ -413,7 +413,7 @@ export function scorch(g: Game, x: number, y: number, r: number, regrow = false)
 function ageScorches(g: Game): void {
   const w = g.world;
   const wet = g.weather === 'rain' || g.weather === 'storm';
-  const winter = seasonOf(g.clock.day) === 3;
+  const winter = seasonOf(g.cal, g.clock.day) === 3;
   for (const s of w.scorches) {
     // 雨の日は早く、冬はほとんど戻らない。
     s.age += winter ? 0.25 : wet ? 2 : 1;

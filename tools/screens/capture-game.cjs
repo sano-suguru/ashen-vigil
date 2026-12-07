@@ -213,19 +213,30 @@ async function partB(p) {
   if (await shot(p, 'b', '08_altar_lord')) return;
   await p.evaluate(() => { window.__av.game.update = window.__upd2; });
   // 9. 鍛冶場（三段目）で武具を頼む
+  await p.evaluate(async () => { window.__buildings = await import('/src/game/buildings.ts'); window.__interact = await import('/src/interact.ts'); });
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
     g.undead.length = 0;
     g.home.stock.iron = 46; g.home.stock.wood += 40; g.home.stock.stone += 60;
     let sm = g.buildings.find((b) => b.type === 'smithy' && b.sid === g.homeSid);
     if (!sm) {
-      const spot = window.__findSpot(g, g.home, 'smithy') ?? { x: g.world.vx + 90, y: g.world.vy - 70 };
+      // 空きがなければ、畑を一つ取り払って跡（鍛冶場より広い）に置く。決めた位置に置くと、ほかの建物に重なることがある。
+      let spot = window.__findSpot(g, g.home, 'smithy');
+      if (!spot) { const f = g.bOf(g.home).find((b) => b.type === 'farm'); if (f) { spot = { x: f.x, y: f.y }; g.removeBuilding(f); } else spot = { x: g.world.vx + 90, y: g.world.vy - 70 }; }
       sm = g.addBuilding(g.home, 'smithy', spot.x, spot.y, 0, true);
     }
     sm.tier = 3;
     g.body.gear = { sword: 1, armor: 1, shield: 0 };
-    if (!g.residents.some((x) => x.alive && x.job === 'blacksmith')) { const x = g.living.find((o) => o.age >= 15 && o.job !== 'priest'); x.job = 'blacksmith'; x.look = { ...x.look, job: 'blacksmith' }; }
-    g.body.x = sm.doorX; g.body.y = sm.doorY - 4; g.residents.forEach((x) => { if (Math.hypot(x.x - sm.doorX, x.y - sm.doorY) < 40) { x.x += 60; x.task = null; } }); g.body.offhand = 'shield';
+    if (!g.residents.some((x) => x.alive && x.job === 'blacksmith' && x.sid === g.homeSid && x.age >= 15)) { const x = g.living.find((o) => o.sid === g.homeSid && o.age >= 15 && o.job !== 'priest'); x.job = 'blacksmith'; x.look = { ...x.look, job: 'blacksmith' }; }
+    g.residents.forEach((x) => { if (Math.hypot(x.x - sm.doorX, x.y - sm.doorY) < 40) { x.x += 60; x.task = null; } }); g.body.offhand = 'shield';
+    // 鍛冶場の南の縁の前に立つ。戸口の前に墓地などが重なっていると、F でそちらを調べてしまうので、
+    // 縁に沿って戸口に近い所から順に試し、調べる相手が鍛冶場になる所に立つ。
+    const { bodyRect } = window.__buildings;
+    const br = bodyRect(sm);
+    const xs = [];
+    for (let dx = 0; dx <= (br.x1 - br.x0) / 2; dx += 4) xs.push(sm.doorX - dx, sm.doorX + dx);
+    const at = xs.find((x) => { g.body.x = x; g.body.y = br.y1 + 2; const t = window.__interact.findTarget(g); return t?.kind === 'building' && t.b === sm; });
+    if (at == null) { g.body.x = sm.doorX; g.body.y = sm.doorY - 4; }
     r.cam.frame = 0.107; r.cam.fit(innerHeight); r.cam.x = sm.x; r.cam.y = sm.y + 20;
   });
   await p.waitForTimeout(600);
@@ -811,7 +822,7 @@ async function emptyWorld(b, errs) {
     const Ti = await import('/src/game/time.ts');
     g.world.mods.wandererMul = 0;
     const d = g.clock.day;
-    g.clock.t = Ti.dayLen(d) + Ti.nightLen(d) - 0.05;
+    g.clock.t = Ti.dayLen(g.cal, d) + Ti.nightLen(g.cal, d) - 0.05;
     let n = 0;
     while (g.clock.day === d && n++ < 200) g.update(1 / 30, null);
     for (let i = 0; i < 60; i++) g.update(1 / 30, null);

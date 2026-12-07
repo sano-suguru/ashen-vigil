@@ -112,6 +112,8 @@ export const WORM = { segs: 10, gap: 4, segHp: 8, minSplit: 6, end: 3, head: 2, 
 /** 穢れの樹（設計書 §28）。share は樹のある場所の割合、r は根の届く半径、warn は根が突き出る前の予兆、every は根の間、
  * hold は根に当たった主人公が足を取られる秒、spike は根が当たる幅、torch は松明の一撃の倍率、burn・burnDmg は幹に移った火の秒と傷、bones はこぼれる骨の数。 */
 export const TREE = { share: 0.5, r: 60, warn: 0.8, every: 2, hold: 1, spike: 10, torch: 2, burn: 5, burnDmg: 20, bones: 3 };
+/** 穢れの樹の、物の裏の輪郭（設計書 §28）：最後の予兆からこの秒だけ出し続け（予兆どうしの間は warn＋every 秒なので、攻めている間は途切れない）、fade 秒で現れて消える。 */
+export const TREE_SEEN = { hold: TREE.warn + TREE.every + 2, fade: 0.4 };
 
 /** 墓虫（設計書 §28）。chance は墓所の群れの屍者の枠が群れになる見込み、from は何日目から、max は一つの襲撃の群れの数、
  * min・most は一つの群れの数、graves・night は集落の墓地から湧く墓の数と見込み、after は夕暮れから湧くまでの秒、
@@ -147,7 +149,7 @@ export const VARIANT_NAMES: Record<UndeadVariant, string> = { drowned: '溺れ�
 
 /** 土地と季節から、屍者の変わり種を選ぶ（なければ undefined）。 */
 export function variantFor(g: Game, biome: number | undefined, x: number, y: number): UndeadVariant | undefined {
-  const winter = seasonOf(g.clock.day) === 3;
+  const winter = seasonOf(g.cal, g.clock.day) === 3;
   const b = biome ?? g.world.biomeAt(x, y);
   const r = g.rng.next();
   if (b === B_SWAMP) return r < 0.4 ? 'drowned' : undefined;
@@ -240,8 +242,6 @@ export function computeFlow(g: Game, s: Settlement): void {
 
 // ---- 夜の始まりと終わり ----
 
-let killedAtDusk = 0;
-let deathsAtDusk = 0;
 
 /** 集落の近くの、浄化していない場所。 */
 export function raidSites(g: Game, s: Settlement) {
@@ -270,9 +270,9 @@ const RESTLESS = { base: 0.03, perSite: 0.015, max: 0.15, quiet: 0.2 } as const;
 /** 季節の終わりの大群の倍率（その夜が季節の最後の夜の時）。 */
 export function hordeMul(g: Game, s: Settlement): number {
   const day = g.clock.day;
-  let m: number = seasonOf(day) === 3 ? HORDE.yearEnd : HORDE.season;
+  let m: number = seasonOf(g.cal, day) === 3 ? HORDE.yearEnd : HORDE.season;
   // 初めて遊ぶ人の最初の一回は、最後の山場として越えられる強さに（世界の最初の季節の終わり）。
-  if (g.life.gentle && day <= seasonDays(1)) m = HORDE.first;
+  if (g.life.gentle && day <= seasonDays(g.cal, 1)) m = HORDE.first;
   // 開いたばかりの集落にも、最初の大群は越えられる強さで来る（まだ柵も守り手も揃っていない）。
   if (ageOf(g, s) <= HORDE.young) m = Math.min(m, HORDE.first);
   // 人を失った直後は、来なくするのではなく弱める（大群で崩れた集落が、次の変わり目で必ず落ちる流れを避ける。§33 の 13）。
@@ -307,11 +307,11 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   // 鐘の音は死者も寄せる（§26 G）。
   if (s.belledDay === g.clock.day) mul *= 1.1;
   // 季節の最後の夜は、必ず大群が来る（§33 の 13）。揺らぎはくじない。
-  if (seasonEnd(g.clock.day)) return { budget: Math.floor(base * popF * hordeMul(g, s) * mul), size: 'horde' };
+  if (seasonEnd(g.cal, g.clock.day)) return { budget: Math.floor(base * popF * hordeMul(g, s) * mul), size: 'horde' };
   // 前の晩か昨晩に人を失った集落には、騒がしい夜は来ず、襲撃も和らぐ（§15 の 6：緊張と休みの波）。
   if (s.lossDay != null && g.clock.day - s.lossDay <= 1) { mul *= 0.6; restless = 0; }
   // 大群の前の晩も、騒がしい夜は来ない（二晩続けて山場にすると、予告の意味が薄れる）。
-  if (seasonEnd(g.clock.day + 1)) restless = 0;
+  if (seasonEnd(g.cal, g.clock.day + 1)) restless = 0;
   restless = Math.min(0.4, restless);
   const r = g.rng.next();
   const size: Exclude<RaidSize, 'horde'> = r < restless ? 'restless' : r < restless + pQuiet ? 'quiet' : 'normal';
@@ -355,8 +355,8 @@ function crowOmen(g: Game, s: Settlement): void {
 const OMEN_HEAR = 320;
 
 export function beginNight(g: Game): void {
-  killedAtDusk = g.stats.killed;
-  deathsAtDusk = g.stats.deaths;
+  g.killedAtDusk = g.stats.killed;
+  g.deathsAtDusk = g.stats.deaths;
   for (const s of g.settlements) {
     if (s.fallen) { s.raid = null; continue; }
     const { budget, size } = rollRaid(g, s);
@@ -405,10 +405,10 @@ export function beginNight(g: Game): void {
 export function endNight(g: Game): string {
   // 夜明けに崩れる。場所の番人（祭壇の主とその配下を含む）は昼も残る。
   for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.leash == null && u.kind !== 'crow' && u.kind !== 'werewolf') u.burnT = 0.01; // 屍喰い鴉は日の光でも崩れない。人狼は人へ戻る（werewolf.ts）
-  const killed = g.stats.killed - killedAtDusk;
-  const deaths = g.stats.deaths - deathsAtDusk;
+  const killed = g.stats.killed - g.killedAtDusk;
+  const deaths = g.stats.deaths - g.deathsAtDusk;
   // 明けた夜が季節の終わりの夜だったか（夜明けには日が変わっている）。集落が落ちていても、夜で決める。
-  const horde = seasonEnd(g.clock.day - 1);
+  const horde = seasonEnd(g.cal, g.clock.day - 1);
   // 主人公から遠くの集落は、今夜の襲撃を数字で決める。
   for (const s of g.settlements) {
     const raid = s.raid;
@@ -417,7 +417,7 @@ export function endNight(g: Game): string {
     const left = raid.budget - raid.spawned;
     if (left > 0) resolveRaid(g, s, left, raid.size);
     // 一人ずつ戦った大群の夜も、年代記にふつうの言葉で残す（数字で決めた夜襲は resolveRaid が書く。§33 の 29）。
-    else if (raid.size === 'horde' && raid.budget > 0) g.addChronicle(`${seasonName(g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた。`, 'bad');
+    else if (raid.size === 'horde' && raid.budget > 0) g.addChronicle(`${seasonName(g.cal, g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた。`, 'bad');
     if (s.fallen) continue;
     s.raidsSurvived++;
     Keepsakes.bellNight(g, s);
@@ -465,8 +465,8 @@ export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: n
 
 function updateSpawning(g: Game, dt: number): void {
   if (!g.night) return;
-  const nl = nightLen(g.clock.day);
-  const sinceDusk = g.clock.t - dayLen(g.clock.day);
+  const nl = nightLen(g.cal, g.clock.day);
+  const sinceDusk = g.clock.t - dayLen(g.cal, g.clock.day);
   // 夜の前半に、3 つの波に分けて出す。
   const waveTimes = [8, nl * 0.28, nl * 0.5];
   const waveShare = [0.4, 0.35, 0.25];
@@ -736,6 +736,10 @@ function treeBehaviour(g: Game, u: Undead, dt: number): void {
   u.moving = false;
   u.anim += dt;
   if (u.spikeT) u.spikeT = Math.max(0, u.spikeT - dt);
+  // 物の裏の輪郭：予兆が始まってから出し、根が狙う相手がいなくなって少しすると薄れて消える。
+  if (u.seenT) u.seenT = Math.max(0, u.seenT - dt);
+  const shown = u.shown ?? 0, want = u.seenT ? 1 : 0;
+  if (shown !== want) u.shown = want > shown ? Math.min(1, shown + dt / TREE_SEEN.fade) : Math.max(0, shown - dt / TREE_SEEN.fade);
   // 幹に移った火：少しずつ焼ける。
   if ((u.fireT ?? 0) > 0) {
     u.fireT! -= dt;
@@ -769,6 +773,7 @@ function treeBehaviour(g: Game, u: Undead, dt: number): void {
   u.rootT = TREE.every;
   u.rootWarn = TREE.warn;
   u.rootX = p.x; u.rootY = p.y;
+  u.seenT = TREE_SEEN.hold;
   g.addFx({ kind: 'dust', x: p.x, y: p.y, z: 1, life: TREE.warn });
   g.play('wall_hit', p.x, p.y, 0.3);
 }
@@ -1017,6 +1022,27 @@ function liveCrow(u: Undead): boolean {
   return u.kind === 'crow' && u.deadT <= 0 && u.leaveT == null;
 }
 
+/** その亡骸に鴉の群れが降りているか。 */
+export function hasFlock(g: Game, c: Corpse): boolean {
+  return g.undead.some((u) => liveCrow(u) && u.flock === c.id);
+}
+
+/** 弓で狙える鴉：亡骸に群がって低く飛んでいる物（散って高く舞う・飛び去る鴉は狙えない。§28）。 */
+export function lowCrows(g: Game, c: Corpse): Undead[] {
+  return g.undead.filter((u) => liveCrow(u) && u.flock === c.id && !((u.scatterT ?? 0) > 0) && (u.fly ?? 0) <= 30);
+}
+
+/** 鴉の群れが降りている亡骸のうち、(x, y) が襲われる輪（と pad）の内にある物（住民が近づかないように。§28）。skip はその亡骸を見ない（運ぶ・弔う亡骸）。 */
+export function crowedCorpse(g: Game, x: number, y: number, pad = 0, skip = -1): Corpse | null {
+  const R = CROW.r + pad;
+  for (const c of g.corpses) {
+    if (c.id === skip) continue;
+    if (Math.abs(c.x - x) > R || Math.hypot(c.x - x, c.y - y) > R) continue; // 毎コマ住民ごとに呼ぶので、読み込んだ関数を使わない
+    if (g.undead.some((u) => liveCrow(u) && u.flock === c.id)) return c;
+  }
+  return null;
+}
+
 /** 毎 tick：野ざらしの亡骸を数え、30 秒たてば鴉の群れが降りてくる。一つの集落のまわりに群れは三つまで。 */
 export function updateCrows(g: Game, dt: number): void {
   if (!g.corpses.length) return;
@@ -1156,10 +1182,9 @@ export function dogPackSize(g: Game, raid: { packs?: number }, site: { kind?: st
   return g.rng.int(3, 4);
 }
 
-let packSeq = 1;
 /** 屍犬の群れを、場所のそばにまとめて出す。受け持ちの向きは、正面・左・右・背後。 */
 export function spawnPack(g: Game, st: { id: number }, site: { x: number; y: number; r: number }, n: number): Undead[] {
-  const id = packSeq++;
+  const id = g.packSeq++;
   const slots = [0, 2.1, -2.1, Math.PI];
   const out: Undead[] = [];
   for (let i = 0; i < n; i++) {
@@ -1877,14 +1902,13 @@ export function update(g: Game, dt: number): void {
 }
 
 /** 行方知れずの騎士の最期の野営地：夜、主人公が近づくと屍騎士が起き上がる（設計書 §19）。 */
-let campNight = -1;
 function updateCamp(g: Game): void {
   const camp = g.world.camp;
-  if (!camp || !g.night || g.missingRest || campNight === g.clock.day) return;
+  if (!camp || !g.night || g.missingRest || g.campNight === g.clock.day) return;
   const k = g.body;
   if (gone(k) || dist(k.x, k.y, camp.x, camp.y) > 300) return;
   if (g.corpses.some((c) => c.knight) || g.undead.some((u) => u.kind === 'deadknight' && u.deadT <= 0)) return;
-  campNight = g.clock.day;
+  g.campNight = g.clock.day;
   const mk = g.world.history.knights.find((o) => o.fate === 'missing');
   const u = spawn(g, 'deadknight', camp.x + 18, camp.y + 10, -1);
   u.anchor = { x: camp.x, y: camp.y, r: 240 };
@@ -2064,12 +2088,26 @@ function reaches(g: Game, u: Undead, x: number, y: number): boolean {
   return u.kind === 'wraith' || !wallBetween(g.world, u.x, u.y, x, y);
 }
 
+/**
+ * 灯りが死霊の啜る力を弱める割合（灯りの強さ 1 で dim だけ弱まる）と、弱め始める灯りの強さ（主人公の盾の淡い光や家の窓くらいでは弱めない）、
+ * 蝋燭の灯る聖堂の中の灯りの強さ。
+ */
+const WRAITH_LIGHT = { dim: 0.8, from: 0.4, chapel: 1 };
+
+/** 灯りの強さ（0..1）での、死霊の一撃の倍率（火・松明・聖堂の灯りのそばほど弱い）。 */
+export function wraithDim(light: number): number {
+  const k = Math.max(0, Math.min(1, light) - WRAITH_LIGHT.from) / (1 - WRAITH_LIGHT.from);
+  return 1 - WRAITH_LIGHT.dim * k;
+}
+
 function resolveAttack(g: Game, u: Undead): void {
   const st = USTATS[u.kind];
   u.winding = false;
   u.cooldown = st.cd;
   const k = g.body;
-  const dmg = st.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1);
+  // 死霊は灯りの中では、啜る力も弱まる（設計書 §19）。
+  const dim = u.kind === 'wraith' ? wraithDim(lightAt(g, u.x, u.y)) : 1;
+  const dmg = st.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1) * dim;
   if (u.kind === 'altarlord') {
     // なぎ払い：予備動作の始めに向いた方へ、広く。盾で受けるとスタミナを大きく削られる。
     const a = u.sweepA ?? 0;
@@ -2109,8 +2147,9 @@ function resolveAttack(g: Game, u: Undead): void {
       const b = g.building(r.inside);
       if (!b) return;
       if (u.kind === 'wraith') {
-        // 壁越しに、中の住民の命を啜る。
-        hurtResident(g, r, st.dmg * 0.6 * (u.rally ? RALLY.dmg : 1), u.kind);
+        // 壁越しに、中の住民の命を啜る。蝋燭の灯る聖堂の中の人へは、灯りの中と同じく弱まる。
+        const inDim = b.type === 'chapel' ? Math.min(dim, wraithDim(WRAITH_LIGHT.chapel)) : dim;
+        hurtResident(g, r, st.dmg * 0.6 * (u.rally ? RALLY.dmg : 1) * inDim, u.kind);
         g.play('wraith_shriek', u.x, u.y, 0.6);
       } else hitBuilding(g, u, b);
       return;
@@ -2256,7 +2295,7 @@ function leaveDebris(g: Game, u: Undead, byHand: boolean): void {
   if (Math.abs(u.x - g.body.x) > 1600 || Math.abs(u.y - g.body.y) > 1200) return;
   // 片付く時刻は屍者ごとに決める（ゲームのくじは引かない：見せるだけの物で、世界の成り行きを変えないため）。
   const h = Math.sin(u.id * 12.9898 + 4.1) * 43758.5453;
-  const dl = dayLen(g.clock.day + 1);
+  const dl = dayLen(g.cal, g.clock.day + 1);
   g.debris.push({ x: u.x, y: u.y, day: g.clock.day, bone: u.kind === 'skeleton' || u.kind === 'banner' || u.kind === 'horse', clear: dl * (0.12 + (h - Math.floor(h)) * 0.33) });
   if (g.debris.length > DEBRIS_CAP) g.debris.shift();
 }

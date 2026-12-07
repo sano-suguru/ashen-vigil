@@ -33,7 +33,7 @@ export function onDawn(g: Game): void {
 
 /** 切り株から若木が生え、若木が育つ。 */
 function growTrees(g: Game): void {
-  const winter = seasonOf(g.clock.day) === 3;
+  const winter = seasonOf(g.cal, g.clock.day) === 3;
   const props = g.world.props;
   let grown = false;
   for (let i = 0; i < props.length; i++) {

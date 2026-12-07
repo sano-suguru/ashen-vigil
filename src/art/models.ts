@@ -5,7 +5,7 @@
 
 import { GATE_FRAMES } from './kinds';
 import { VoxelModel, hash3, shade, pick, MAT, withMat } from '../render/voxel';
-import { CHAPEL_LAMPS, CHAPEL_BELL_TILT } from '../game/constants';
+import { CHAPEL_LAMPS, CHAPEL_WINDOWS, CHAPEL_BELL_TILT } from '../game/constants';
 import { tuft, stones, bonebits, pot, crate as crateModel, relic, RELIC_COUNT } from './scatter';
 import { cliff, herb, landmark, townmark, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
@@ -57,15 +57,15 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   storehouse: 1,
   well: 1,
   farm: 5,
-  palisade: 2,
+  palisade: 3,
   palisade_gate: 3 + GATE_FRAMES * 2,
-  stonewall: 2,
+  stonewall: 3,
   stonewall_gate: 3 + GATE_FRAMES * 2,
   wallstair: 1,
   watchtower: 1,
   brazier: 1,
   noticeboard: 1,
-  smithy: 3,
+  smithy: 6,
   graveplot: 7,
   ashstele: 7,
   camp: 1,
@@ -183,6 +183,13 @@ const C = {
   water: 0x1b2326,
   ember: 0x6e2e1a,
   emberHot: 0x9a4a22,
+  // 鍛冶の炉の、強く焚いた火床（昼でも赤く見える明るさ）。
+  forgeHot: 0xc8642a,
+  forgeCore: 0xe8a040,
+  // 打たれて光る金床の面と、打ち上がった刃。
+  anvilFace: 0x8a8c94,
+  blade: 0xa0a4ae,
+  shieldRed: 0x8a2e22,
   leather: 0x4a3426,
   rope: 0x7a6a4c,
 };
@@ -505,7 +512,7 @@ function sack(m: VoxelModel, cx: number, cy: number, z: number): void {
 }
 
 /** 薪の山。axis に沿って丸太を積む。 */
-function woodpile(m: VoxelModel, x0: number, y0: number, len: number, depth: number, hgt: number, axis: 'x' | 'y'): void {
+function woodpile(m: VoxelModel, x0: number, y0: number, len: number, depth: number, hgt: number, axis: 'x' | 'y', z0 = 0): void {
   for (let z = 0; z < hgt; z++)
     for (let i = 0; i < len; i++)
       for (let j = 0; j < depth; j++) {
@@ -515,7 +522,7 @@ function woodpile(m: VoxelModel, x0: number, y0: number, len: number, depth: num
         const end = axis === 'x' ? j === 0 || j === depth - 1 : j === 0 || j === depth - 1;
         const ring = (i + z) % 2 === 0;
         const c = end ? (ring ? 0x5e4c38 : 0x51412f) : pick(C.bark, x, y, z);
-        m.put(x, y, z, jit(c, x, y, z, 0.08));
+        m.put(x, y, z0 + z, jit(c, x, y, z, 0.08));
       }
 }
 
@@ -797,9 +804,10 @@ function chapel(v = 0): VoxelModel {
     m.put(x, y, 12, C.stoneLight[0]);
     m.put(x + f.ax * 2, y + f.ay * 2, 12, C.stoneLight[0]);
   };
+  const lit = (face: Face, x: number) => CHAPEL_WINDOWS.some(([wx, , wf]) => wx === x && wf === face);
   [13, 20, 27, 34].forEach((cx, i) => {
-    lancet('s', cx, ny1, i === 1 || i === 3, 5 + i);
-    lancet('n', cx, ny0, i === 2, 15 + i);
+    lancet('s', cx, ny1, lit('s', cx), 5 + i);
+    lancet('n', cx, ny0, lit('n', cx), 15 + i);
   });
   // 屋根（スレート）
   const rs: RoofSpec = { x0: nx0 - 1, y0: ny0 - 2, x1: nx1 + 1, y1: ny1 + 2, z0: wallH - 1, axis: 'x', slope: 1.1, color: roofColor('slate', S, 0.4) };
@@ -1196,14 +1204,59 @@ function stake(m: VoxelModel, cx: number, cy: number, top: number, r: number, s:
   m.put(Math.round(cx), Math.round(cy), top, 0x766652);
 }
 
-/** 柵。v = 1 は破られて建て直した継ぎはぎ（新しい白っぽい杭と、縛り直した縄。§32）。 */
+/**
+ * 夜に破られた所を、住民が急ごしらえで塞いだ山（§36）：横倒しの荷車・木箱・樽・薪の束・立てかけた戸板。
+ * x0〜x1 の幅、奥行き 0〜d-1、z0 から積む。
+ */
+function barricade(m: VoxelModel, x0: number, x1: number, d: number, z0: number, s: number): void {
+  const w = x1 - x0 + 1;
+  // 家から引き出した物なので、柵の丸太より明るい、使い込んだ板の色。
+  const plank = (x: number, y: number, z: number) => jit(pick([0x8a7556, 0x7d6a4e, 0x957f5e], x >> 1, z, s), x, y, z, 0.07, s);
+  // 横倒しの荷車：板の箱を横に寝かせ、片側に車輪。
+  const cx0 = x0 + Math.floor(w * 0.18), cx1 = cx0 + Math.floor(w * 0.45);
+  m.box(cx0, 0, z0, cx1, d - 1, z0 + 5, (x, y, z) => {
+    const rim = z === z0 || z === z0 + 5 || x === cx0 || x === cx1;
+    return rim ? woodC(x, y, z, C.timber) : plank(x, y, z);
+  });
+  const wx = cx0 + 2, wz = z0 + 6;
+  for (let a = 0; a < 24; a++) {
+    const t = (a / 24) * Math.PI * 2;
+    m.put(Math.round(wx + Math.cos(t) * 2.5), 0, Math.round(wz + Math.sin(t) * 2.5), ironC(a, 0, wz));
+  }
+  for (let k = -2; k <= 2; k++) { m.put(wx + k, 0, wz, plank(wx + k, 0, wz)); m.put(wx, 0, wz + k, plank(wx, 0, wz + k)); }
+  // 木箱と樽を荷車の脇へ。
+  crate(m, cx1 + 1, 0, z0, 4, Math.min(3, d), 4, s);
+  crate(m, cx1 + 2, 0, z0 + 4, 3, Math.min(3, d), 3, s + 1);
+  if (x1 - (cx1 + 6) >= 2) barrel(m, cx1 + 7, Math.min(1.5, d / 2), z0, 5, 1.4);
+  // 薪の束を手前の端に。
+  woodpile(m, x0, 0, Math.max(2, cx0 - x0), Math.min(2, d), 3, 'x', z0);
+  // 麻袋を荷車の上に。
+  for (const [x, z] of [[cx0 + 4, z0 + 6], [cx0 + 6, z0 + 6], [cx0 + 5, z0 + 7]]) m.box(x, 0, z, x + 1, Math.min(2, d - 1), z, (xx, y, zz) => jit(0xb3a07c, xx, y, zz, 0.06, s));
+  // 立てかけた戸板（荷車に寄りかかる。黒い鉄の帯）。
+  for (let z = 0; z < 10; z++) {
+    const x = x1 - 1 - Math.floor(z / 3);
+    for (const xx of [x, x - 1, x - 2, x - 3]) if (xx >= x0) m.put(xx, d - 1, z0 + z, z === 2 || z === 7 ? ironC(xx, d - 1, z) : plank(xx, d - 1, z0 + z));
+  }
+}
+
+/** 柵。v = 1 は破られて建て直した継ぎはぎ（新しい白っぽい杭と、縛り直した縄。§32）。v = 2 は破れ目を急ごしらえで塞いだ山（§36）。 */
 function palisade(v = 0): VoxelModel {
   const m = new VoxelModel(32, 4, 15);
   const S = 501;
   for (let i = 0; i < 16; i++) {
     const cx = 0.75 + i * 2;
-    const top = 11 + Math.floor(hh(i, 0, S) * 3);
+    // 塞いだ山の所は、折れた杭の根元だけが残る。
+    if (v === 2 && i >= 4 && i <= 11) { stake(m, cx, 1.5, 1 + Math.floor(hh(i, 1, S) * 3), 1.15, i + S); continue; }
+    const top = (v === 2 && (i === 3 || i === 12) ? 7 : 11) + Math.floor(hh(i, 0, S) * 3);
     stake(m, cx, 1.5, top, 1.15, i + S);
+  }
+  if (v === 2) {
+    barricade(m, 8, 23, 4, 1, S + 7);
+    for (const z of [3, 9]) {
+      m.box(0, 3, z, 7, 3, z, (x, y, zz) => woodC(x, y, zz, C.timber));
+      m.box(24, 3, z, 31, 3, z, (x, y, zz) => woodC(x, y, zz, C.timber));
+    }
+    return m;
   }
   // 内側の横木と縄
   for (const z of [3, 9]) {
@@ -1356,7 +1409,7 @@ function crenels(m: VoxelModel, x0: number, x1: number, ys: number[], zWalk: num
   }
 }
 
-/** 石壁。v = 1 は破られて建て直した継ぎはぎ（色の違う新しい石と、木の当て板。§32）。 */
+/** 石壁。v = 1 は破られて建て直した継ぎはぎ（色の違う新しい石と、木の当て板。§32）。v = 2 は崩れた所を急ごしらえで塞いだ山（§36）。 */
 function stonewall(v = 0): VoxelModel {
   const m = new VoxelModel(32, 6, 20);
   const S = 601;
@@ -1376,6 +1429,18 @@ function stonewall(v = 0): VoxelModel {
   // 根元の草と苔
   mossTops(m, 0.2, S + 4);
   for (let x = 0; x < 32; x++) for (const y of [0, 5]) if (hh(x, y, 2, S) < 0.3) m.put(x, y, 2, jit(pick(C.moss, x, y, 2), x, y, 2, 0.1));
+  if (v === 2) {
+    // 真ん中が崩れ落ち、崩れた石の上に荷車や木箱を積んで塞いでいる。
+    for (let x = 8; x <= 23; x++)
+      for (let y = 0; y < 6; y++)
+        for (let z = 2; z < 20; z++) {
+          // 上ほど広く崩れた V の字（宙に浮く石を残さない）。
+          const keep = z < 3 + Math.floor(hh(x, y, 3, S) * 2) || Math.abs(x - 15.5) >= 2 + (z - 3) * 0.5;
+          if (!keep) m.vox[m.idx(x, y, z)] = 0;
+        }
+    for (let x = 8; x <= 23; x++) for (let y = 0; y < 6; y++) if (hh(x, y, 9, S) < 0.5) m.put(x, y, 3, wallStone(x, y, 3, S + 5));
+    barricade(m, 9, 22, 6, 3, S + 7);
+  }
   if (v === 1) {
     // 継ぎはぎ：崩れた所を、苔も煤もない明るい石で積み直し、木の当て板で押さえる。
     for (let x = 10; x <= 21; x++)
@@ -1611,94 +1676,131 @@ function noticeboard(): VoxelModel {
 // 鍛冶場
 // ---------------------------------------------------------------------------
 
-/** 鍛冶場。variant は段階（0 = 一段目、1 = 二段目、2 = 三段目）。 */
+/**
+ * 鍛冶場。variant は段階（0 = 一段目、1 = 二段目、2 = 三段目）。
+ * 遠目で家や倉と見分けられるよう、屋根は西の作業小屋だけに掛け、炉と金床は東の屋根のない庭に出す。
+ * 炉の火は上から見え、炉の太い石の煙突が屋根より高く立つ。打ち上がった武具は南（戸口の側）の軒先と庭に並べる。
+ */
+/** 鍛冶場。variant の 0〜2 が段（一〜三段目）、3 を足すと火の落ちた炉（鍛冶屋がいない）。 */
 function smithy(variant = 0): VoxelModel {
-  const m = new VoxelModel(34, 26, 27);
+  const m = new VoxelModel(34, 26, 32);
   const S = 901;
-  const eave = 15;
-  // 床（踏み固めた土と石）
-  m.box(2, 3, 0, 31, 23, 0, (x, y, z) => jit(hh(x >> 1, y >> 1, 0, S) < 0.5 ? C.stoneDark[2] : pick(C.soil, x, y, z), x, y, z, 0.06));
-  // 背面の石壁と西の腰壁
-  m.box(2, 2, 0, 31, 3, eave, (x, y, z) => masonry(x, z, S, x, y, { moss: 0.6, soot: 0.25 }));
-  m.box(2, 4, 0, 3, 22, 4, (x, y, z) => masonry(y, z, S + 1, x, y, { moss: 0.7 }));
-  m.box(2, 4, 5, 3, 22, 5, (x, y, z) => jit(C.stoneLight[0], x, y, z, 0.06));
-  // 柱
-  for (const [x, y] of [[2, 22], [16, 22], [30, 22], [30, 12], [2, 12]]) m.box(x, y, 0, x + 1, y + 1, eave, (xx, yy, z) => timberC(xx, yy, z));
-  m.box(2, 22, eave, 31, 23, eave, (x, y, z) => timberC(x, y, z));
-  m.box(30, 4, eave, 31, 23, eave, (x, y, z) => timberC(x, y, z));
-  m.beam([16.5, 22.5, eave - 4], [12, 22.5, eave], 0.5, C.timber[1]);
-  m.beam([16.5, 22.5, eave - 4], [21, 22.5, eave], 0.5, C.timber[1]);
-  // 屋根
-  const rs: RoofSpec = { x0: 0, y0: 0, x1: 33, y1: 24, z0: eave, axis: 'x', slope: 0.5, thick: 2, color: roofColor('shingle', S, 0.5) };
-  const ri = roof(m, rs);
-  // 東西の妻（上半分だけ板張り）
-  gables(m, rs, ri, 2, 2, 31, 23, eave + 1, (u, z, x, y) => boards(u, z, S + 2, x, y, C.woodGrey));
-  // 炉
-  m.box(6, 4, 0, 14, 10, 4, (x, y, z) => masonry(x + y, z, S + 3, x, y, { moss: 0, soot: 0.5 }));
-  m.box(7, 5, 4, 13, 9, 4, (x, y, z) => {
-    const d = Math.hypot(x - 10, y - 7);
-    return d < 1.6 ? C.emberHot : d < 2.8 ? C.ember : pick(C.char, x, y, z);
+  const tier = variant % 3, cold = variant >= 3;
+  // 段は遠目に分かる材料で見せる（屋根は草→こけら→スレート、壁は板→石、柱は木→石）。小物だけでは見分けられなかった。
+  const wallC = (u: number, x: number, y: number, z: number, s: number, moss: number) => (tier === 0 ? boards(u, z, s, x, y, C.woodGrey) : masonry(u, z, s, x, y, { moss, soot: 0.25 }));
+  const eave = 13;
+  const shedX1 = 19; // 作業小屋の東の端（ここから東が炉の庭）
+  // 床（小屋は踏み固めた土と石、庭は灰と煤で黒ずんだ土）
+  m.box(2, 3, 0, 31, 23, 0, (x, y, z) => {
+    if (x > shedX1 && hh(x >> 1, y >> 1, 1, S) < 0.55) return jit(pick(C.ash, x, y, z), x, y, z, 0.08);
+    return jit(hh(x >> 1, y >> 1, 0, S) < 0.5 ? C.stoneDark[2] : pick(C.soil, x, y, z), x, y, z, 0.06);
   });
-  m.box(8, 6, 5, 12, 8, 5, (x, y, z) => (hh(x, y, z, S) < 0.4 ? pick(C.char, x, y, z) : hh(x, y, z, S + 1) < 0.5 ? C.emberHot : 0));
-  // フード（煤けた石）と煙突
-  for (let z = 9; z <= eave + 2; z++) {
-    const k = Math.min(3, Math.floor((z - 9) / 1.4));
-    m.box(6 + k, 4, z, 14 - k, 10 - k, z, (x, y, zz) => masonry(x + y, zz, S + 4, x, y, { moss: 0, soot: 0.6 }));
+  // 小屋：背面の石壁と西の腰壁
+  m.box(2, 2, 0, shedX1, 3, eave, (x, y, z) => wallC(x, x, y, z, S, 0.6));
+  m.box(2, 4, 0, 3, 22, 4, (x, y, z) => wallC(y, x, y, z, S + 1, 0.7));
+  m.box(2, 4, 5, 3, 22, 5, (x, y, z) => jit(C.stoneLight[0], x, y, z, 0.06));
+  // 柱と桁
+  for (const [x, y] of [[2, 22], [10, 22], [shedX1 - 1, 22], [shedX1 - 1, 12]]) m.box(x, y, 0, x + 1, y + 1, eave, (xx, yy, z) => (tier === 2 ? masonry(xx + yy, z, S + 7, xx, yy, { moss: 0.3 }) : timberC(xx, yy, z)));
+  m.box(2, 22, eave, shedX1, 23, eave, (x, y, z) => timberC(x, y, z));
+  m.box(shedX1 - 1, 4, eave, shedX1, 23, eave, (x, y, z) => timberC(x, y, z));
+  // 屋根（作業小屋だけ）と、東西の妻（上半分だけ板張り）
+  const rs: RoofSpec = { x0: 0, y0: 0, x1: shedX1 + 2, y1: 24, z0: eave, axis: 'x', slope: 0.5, thick: 2, color: roofColor(tier === 0 ? 'thatch' : tier === 1 ? 'shingle' : 'slate', S, 0.5) };
+  const ri = roof(m, rs);
+  gables(m, rs, ri, 2, 2, shedX1, 23, eave + 1, (u, z, x, y) => boards(u, z, S + 2, x, y, C.woodGrey));
+  // 庭の北の背の低い石垣（炉の背）
+  m.box(shedX1 + 1, 2, 0, 31, 2, 3, (x, y, z) => masonry(x, z, S + 6, x, y, { moss: 0.5, soot: 0.3 }));
+
+  // 炉：庭の奥の大きな石の炉。炭の床は上が開いていて、昼でも赤く見える。火が落ちていれば、黒い炭と灰だけ。
+  const hot = (c: number, x: number, y: number, z: number) => (cold ? (c === C.forgeCore || c === C.forgeHot ? pick(C.ash, x, y, z) : pick(C.char, x, y, z)) : c);
+  const fx0 = 21, fx1 = 29, fy0 = 3, fy1 = 10, fz = 4;
+  m.box(fx0, fy0, 0, fx1, fy1, fz, (x, y, z) => masonry(x + y, z, S + 3, x, y, { moss: 0, soot: z >= fz - 1 ? 0.7 : 0.4 }));
+  const fcx = (fx0 + fx1) / 2, fcy = 8;
+  m.box(fx0 + 1, 6, fz, fx1 - 1, fy1 - 1, fz, (x, y, z) => {
+    const d = Math.hypot((x - fcx) * 0.8, y - fcy);
+    return d < 1.3 ? hot(C.forgeCore, x, y, z) : d < 2.6 ? hot(C.forgeHot, x, y, z) : d < 3.6 ? hot(C.emberHot, x, y, z) : pick(C.char, x, y, z);
+  });
+  // 盛った炭の上にも、燃えている塊
+  m.box(fx0 + 2, 7, fz + 1, fx1 - 2, 9, fz + 1, (x, y, z) => {
+    const r = hh(x, y, z, S);
+    if (Math.hypot((x - fcx) * 0.8, y - fcy) > 2.6 || r < 0.35) return 0;
+    return r < 0.6 ? hot(C.forgeHot, x, y, z) : r < 0.8 ? hot(C.emberHot, x, y, z) : pick(C.char, x, y, z);
+  });
+  // 炉の縁石（明るい石で、火床を縁取る）
+  m.box(fx0, fy1, fz, fx1, fy1, fz, (x, y, z) => jit(C.stoneLight[1], x, y, z, 0.08));
+  // 炉の奥のフード（炭の床の奥半分だけを覆い、太い煙突へつながる）
+  for (let z = fz + 1; z <= fz + 6; z++) {
+    const k = Math.min(2, Math.floor((z - fz - 1) / 2));
+    m.box(fx0 + k, fy0, z, fx1 - k, 5 - (z > fz + 3 ? 1 : 0), z, (x, y, zz) => masonry(x + y, zz, S + 4, x, y, { moss: 0, soot: 0.7 }));
   }
-  for (const x of [6, 14]) m.box(x, 10, 5, x, 10, 8, (xx, y, z) => masonry(y, z, S + 4, xx, y, { moss: 0, soot: 0.4 }));
-  chimney(m, 9, 3, 11, 5, eave + 2, Math.max(ri.top(10, 4), 22) + 2, S + 5);
-  m.light(10, 8, 6, 60);
-  // ふいご
-  m.box(15, 6, 2, 18, 8, 3, (x, y, z) => (x === 15 ? C.timber[0] : jit(C.leather, x, y, z, 0.1)));
-  m.box(18, 7, 4, 18, 7, 5, C.timber[1]);
-  // 金床（切り株の上）
-  m.cyl(12, 15, 0, 3, 1.7, (x, y, z) => (z === 3 ? jit(0x6a563c, x, y, z, 0.08) : pick(C.bark, x, y, z)));
-  m.box(10, 14, 4, 14, 16, 4, C.ironDark);
-  m.box(11, 15, 4, 13, 15, 4, C.iron);
-  m.box(9, 14, 5, 15, 16, 6, (_x, _y, z) => (z === 6 ? shade(C.iron, 1.15) : C.iron));
-  m.box(16, 15, 6, 16, 15, 6, C.iron);
-  m.put(13, 15, 7, C.ironDark); // 置かれた鎚
-  m.put(14, 15, 7, C.timber[0]);
-  m.put(15, 15, 7, C.timber[0]);
-  // 焼き入れの槽
-  m.box(19, 12, 0, 24, 14, 3, (x, y, z) => (z === 3 && x > 19 && x < 24 && y === 13 ? C.water : woodC(x, y, z, C.woodGrey)));
-  m.box(19, 12, 1, 24, 14, 1, (x, y, z) => (x === 19 || x === 24 || y === 12 || y === 14 ? ironC(x, y, z) : C.wood[0]));
-  // 壁の道具掛け
-  m.box(18, 4, 8, 28, 4, 8, C.timber[1]);
-  for (let x = 19; x <= 27; x += 2) {
+  // 太い石の煙突（家の煙突の倍ほど太く、屋根の棟より高い）
+  chimney(m, 23, 3, 27, 5, fz + 7, 27, S + 5);
+  // 煙突の頭に煤けた笠（一回り太い。煙突の笠石 z 28 と同じ高さ）。後ろに石の壁があっても、頭の形で煙突と分かる。
+  for (let z = 27; z <= 28; z++) for (let y = 2; y <= 6; y++) for (let x = 22; x <= 28; x++) if (z === 28 || x === 22 || x === 28 || y === 2 || y === 6) m.put(x, y, z, pick(C.char, x, y, z));
+  m.light(fcx + 0.5, fcy + 0.5, fz + 2, 70);
+  // ふいご（炉の東脇）
+  m.box(30, 4, 1, 30, 9, 3, C.timber[0]);
+  m.box(30, 5, 4, 30, 8, 5, (x, y, z) => jit(C.leather, x, y, z, 0.1));
+  m.box(30, 6, 6, 30, 7, 6, C.timber[1]);
+
+  // 金床：炉の前の庭の真ん中、切り株の上。上の面は打たれて光る。
+  m.cyl(25, 16, 0, 3, 2.2, (x, y, z) => (z === 3 ? jit(0x6a563c, x, y, z, 0.08) : pick(C.bark, x, y, z)));
+  m.box(24, 15, 4, 26, 17, 4, C.ironDark);
+  m.box(24, 16, 5, 26, 16, 5, C.iron);
+  m.box(22, 15, 6, 28, 17, 7, (x, _y, z) => (z === 7 ? (x === 22 ? C.iron : C.anvilFace) : C.iron));
+  m.box(29, 16, 7, 29, 16, 7, C.iron); // 角
+  m.box(21, 16, 7, 21, 16, 7, C.ironDark); // 尻
+  m.put(25, 15, 8, C.ironDark); // 置かれた鎚
+  m.put(25, 16, 8, C.timber[0]);
+  m.put(25, 17, 8, C.timber[0]);
+  // 焼き入れの槽（金床の脇）
+  m.box(28, 19, 0, 31, 22, 3, (x, y, z) => (z === 3 && x > 28 && x < 31 && y > 19 && y < 22 ? C.water : woodC(x, y, z, C.woodGrey)));
+  m.box(28, 19, 1, 31, 22, 1, (x, y, z) => (x === 28 || x === 31 || y === 19 || y === 22 ? ironC(x, y, z) : C.wood[0]));
+  // 炭の山（炉の西脇）
+  m.ell(20, 12, 0, 1.8, 2.4, 2, (x, y, z) => jit(pick(C.char, x, y, z), x, y, z, 0.1));
+
+  // 小屋の中：壁の道具掛け・研ぎ車・鉄くずと棒材・薪と樽
+  m.box(5, 4, 8, 16, 4, 8, C.timber[1]);
+  for (let x = 6; x <= 15; x += 2) {
     const len = 2 + Math.floor(hh(x, 0, 0, S) * 3);
-    for (let z = 8 - len; z < 8; z++) m.put(x, 4, z, z === 8 - len ? C.ironDark : x % 4 === 1 ? C.timber[0] : C.iron);
+    for (let z = 8 - len; z < 8; z++) m.put(x, 4, z, z === 8 - len ? C.iron : x % 4 === 2 ? C.timber[0] : shade(C.iron, 1.3));
   }
-  // 研ぎ車
-  for (let y = 16; y <= 20; y++) for (let z = 1; z <= 5; z++) if (Math.hypot(y - 18, z - 3) <= 2.3) m.put(25, y, z, Math.hypot(y - 18, z - 3) < 0.8 ? C.timber[0] : jit(C.stoneLight[1], 25, y, z, 0.08));
-  m.box(24, 17, 0, 24, 17, 3, C.timber[1]);
-  m.box(26, 19, 0, 26, 19, 3, C.timber[1]);
-  // 炭と鉄くずの山
-  m.ell(26, 7, 0, 3.5, 2.6, 2.4, (x, y, z) => jit(pick(C.char, x, y, z), x, y, z, 0.1));
-  m.ell(5, 18, 0, 1.8, 2.5, 1.5, (x, y, z) => (hh(x, y, z, S) < 0.4 ? C.rust : ironC(x, y, z)));
-  // 外の薪と樽
-  woodpile(m, 32, 5, 14, 2, 5, 'y');
-  barrel(m, 19, 21, 0, 4, 1.6);
-  // 鉄の棒材（くすんだ赤錆）
-  for (let i = 0; i < 4; i++) m.box(5 + i, 21, 1, 5 + i, 21, 6, hh(i, 0, 0, S) < 0.5 ? C.rust : C.iron);
-  if (variant >= 1) {
-    // 二段目：二つ目の金床と、打ち上がった剣の掛け台（西の腰壁）。
-    m.cyl(22, 18, 0, 3, 1.5, (x, y, z) => (z === 3 ? jit(0x6a563c, x, y, z, 0.08) : pick(C.bark, x, y, z)));
-    m.box(20, 17, 4, 24, 19, 5, (_x, _y, z) => (z === 5 ? shade(C.iron, 1.2) : C.ironDark));
-    m.box(4, 8, 6, 4, 20, 6, C.timber[1]);
-    for (let y = 9; y <= 19; y += 2) {
-      m.box(4, y, 1, 4, y, 5, shade(C.iron, 1.35));
-      m.put(4, y, 6, C.gold);
+  for (let y = 15; y <= 19; y++) for (let z = 1; z <= 5; z++) if (Math.hypot(y - 17, z - 3) <= 2.3) m.put(13, y, z, Math.hypot(y - 17, z - 3) < 0.8 ? C.timber[0] : jit(C.stoneLight[1], 13, y, z, 0.08));
+  m.box(12, 16, 0, 12, 16, 3, C.timber[1]);
+  m.box(14, 18, 0, 14, 18, 3, C.timber[1]);
+  m.ell(6, 9, 0, 2.5, 2.2, 1.8, (x, y, z) => (hh(x, y, z, S) < 0.4 ? C.rust : ironC(x, y, z)));
+  for (let i = 0; i < 4; i++) m.box(5 + i, 13, 1, 5 + i, 13, 6, hh(i, 0, 0, S) < 0.5 ? C.rust : C.iron);
+  woodpile(m, 32, 12, 9, 2, 4, 'y');
+  barrel(m, 16, 7, 0, 4, 1.6);
+  // 廃村の瓦礫から担いで戻った鉄くずの山（庭の手前、日の当たる所）。錆びた板や折れた刃の束で、鉄が廃村から来て打ち直されると分かる。
+  // 看板は掲げない：お金も商いもなく、皆が顔見知りの集落では、客に知らせる印が要らない。
+  m.ell(23, 21, 0, 2.8, 1.8, 2.4, (x, y, z) => {
+    const r = hh(x, y, z, S + 8);
+    return r < 0.45 ? jit(C.rust, x, y, z, 0.12) : r < 0.75 ? shade(C.rust, 0.7) : ironC(x, y, z);
+  });
+  for (const [x, y, len] of [[21, 20, 4], [24, 22, 3], [25, 20, 4]] as const) for (let k = 0; k < len; k++) m.put(x + (k >> 1), y, 2 + (k & 1), k % 3 === 0 ? C.rust : shade(C.iron, 1.2));
+
+  if (tier >= 1) {
+    // 二段目：二つ目の金床（小屋の中）と、南の軒先に打ち上がった剣の掛け台。
+    m.cyl(7, 17, 0, 3, 1.6, (x, y, z) => (z === 3 ? jit(0x6a563c, x, y, z, 0.08) : pick(C.bark, x, y, z)));
+    m.box(5, 16, 4, 9, 18, 5, (_x, _y, z) => (z === 5 ? C.anvilFace : C.ironDark));
+    m.box(3, 21, 7, 9, 21, 7, C.timber[1]);
+    m.box(3, 21, 0, 3, 21, 7, C.timber[0]);
+    m.box(9, 21, 0, 9, 21, 7, C.timber[0]);
+    for (let x = 4; x <= 8; x++) {
+      m.box(x, 21, 1, x, 21, 5, C.blade);
+      m.put(x, 21, 6, C.gold);
     }
   }
-  if (variant >= 2) {
-    // 三段目：鎧掛け（鎖帷子と板金）と、炉の脇の大きなふいご。
-    m.box(28, 9, 0, 28, 9, 7, C.timber[0]);
-    m.box(27, 9, 4, 29, 10, 7, (x, _y, z) => ((x + z) % 2 === 0 ? shade(C.iron, 1.3) : C.iron));
-    m.box(27, 9, 8, 29, 10, 9, shade(C.iron, 1.45));
-    m.box(28, 10, 6, 28, 10, 6, C.gold);
-    m.box(15, 10, 0, 18, 12, 2, (x, y, z) => (x === 15 ? C.timber[0] : jit(C.leather, x, y, z, 0.1)));
-    m.light(10, 8, 6, 80);
+  if (tier >= 2) {
+    // 三段目：庭の南東に鎧掛け（兜・板金の鎧・盾）と、炉の脇の大きなふいご。
+    m.box(24, 22, 0, 24, 22, 9, C.timber[0]);
+    m.box(23, 22, 5, 25, 22, 8, (x, _y, z) => (z === 5 ? C.leather : (x + z) % 2 === 0 ? shade(C.iron, 1.7) : shade(C.iron, 1.3)));
+    m.box(24, 22, 9, 24, 22, 10, shade(C.iron, 1.8));
+    m.put(24, 22, 11, C.gold);
+    // 立て掛けた盾（赤く塗り、金の鋲）
+    for (let y = 21; y <= 23; y++) for (let z = 1; z <= 5; z++) if (Math.hypot(y - 22, z - 3) <= 2.1) m.put(21, y, z, y === 22 && z === 3 ? C.gold : Math.hypot(y - 22, z - 3) > 1.5 ? C.ironDark : C.shieldRed);
+    m.box(30, 3, 1, 32, 10, 4, (x, y, z) => (x === 32 ? C.timber[0] : jit(C.leather, x, y, z, 0.1)));
+    m.light(fcx + 0.5, fcy + 0.5, fz + 2, 90);
   }
   return m;
 }
@@ -1910,7 +2012,7 @@ export function snowCover(m: VoxelModel, seed: number): void {
         if (!v) continue;
         // 燃えている炭（篝火・焚き火・鍛冶の炉）には積もらない。
         const rgb = v & 0xffffff;
-        if (rgb === C.ember || rgb === C.emberHot) break;
+        if (rgb === C.ember || rgb === C.emberHot || rgb === C.forgeHot || rgb === C.forgeCore) break;
         // 風で吹き溜まる所と、吹き払われる所（一様に塗らない）。
         if (hh(x, y, 0, seed) < 0.2 + (vn(x, y, 0, 3, seed) - 0.5) * 0.3) break;
         const c = mix(0xd4d8dc, 0xb8c0cc, hh(x, y, z, seed + 1) * 0.6);

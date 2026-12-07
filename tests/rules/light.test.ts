@@ -1,9 +1,14 @@
 // 灯りの色：色は光る物ごとに選び、死霊を弱らせるかも光る物ごとに決める。設計書 §10。
 import { describe, expect, test } from 'vitest';
-import { lightSources, lightAt, nextLightFrame } from '../../src/game/light';
+import { lightSources, lightAt, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y } from '../../src/game/light';
+import { findSpot } from '../../src/game/village';
+import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
+import { MODEL_DATA } from '../../src/game/footprint-data';
 import { newGame, run, toDusk, emptyWorld } from '../helpers/game';
+import { wraithDim } from '../../src/game/undead';
+import { CHAPEL_WINDOWS } from '../../src/game/constants';
 
-const fresh = (g: Parameters<typeof lightSources>[0]) => { nextLightFrame(); return lightSources(g); };
+const fresh = (g: Parameters<typeof lightSources>[0]) => { nextLightFrame(g, true); return lightSources(g); };
 
 describe('死者は光の源にならない', () => {
   test('夜の死霊は灯りを出さない（ユーザーと決めた：光らせない方が自然だった）', () => {
@@ -29,7 +34,7 @@ describe('祈りと浄めの灯り', () => {
     if (sm) for (const o of fresh(g)) if (Math.hypot(o.x - sm.x, o.y - sm.y) < sm.w) expect(o.night).toBe(true);
   });
 
-  test('聖堂の灯りは金色で、夜は色ガラスの赤と青が両脇に落ちる（死霊は弱らない）', () => {
+  test('聖堂の灯りは金色で、夜は灯る色ガラスの窓ごとに赤と青が窓の外へ落ちる（死霊は弱らない）', () => {
     const g = newGame();
     run(g, 0.1);
     const ch = g.bOf(g.home).find((b) => b.type === 'chapel')!;
@@ -40,7 +45,12 @@ describe('祈りと浄めの灯り', () => {
     expect(main.color![0]).toBeGreaterThan(main.color![2]); // 金色（赤と緑が勝つ）
     expect(main.power).toBeGreaterThan(0);
     const glass = ls.filter((o) => o.night && o.power === 0 && Math.hypot(o.x - ch.x, o.y - ch.y) < ch.w);
-    expect(glass).toHaveLength(2);
+    expect(glass).toHaveLength(CHAPEL_WINDOWS.length);
+    for (const o of glass) {
+      // 窓の外向きの側の地面に落ち、隣の家まで届くほど大きくない。
+      expect((o.x - o.pane!.x) * o.pane!.nx + (o.y - o.pane!.y) * o.pane!.ny).toBeGreaterThan(0);
+      expect(o.r).toBeLessThan(40);
+    }
     expect(glass.some((o) => o.color![0] > o.color![2])).toBe(true);
     expect(glass.some((o) => o.color![2] > o.color![0])).toBe(true);
   });
@@ -58,5 +68,62 @@ describe('祈りと浄めの灯り', () => {
     expect(clean).toBeDefined();
     expect(clean!.color![2]).toBeGreaterThan(clean!.color![0]);
     expect(clean!.power).toBe(0);
+  });
+});
+
+describe('灯りと死霊（§19・§36）', () => {
+  test('灯りの中では、死霊の啜る力が弱まる', () => {
+    expect(wraithDim(0)).toBe(1);
+    expect(wraithDim(1)).toBeLessThan(0.3);
+    expect(wraithDim(0.5)).toBeLessThan(wraithDim(0.2));
+  });
+});
+
+describe('鍛冶場の炉の灯り', () => {
+  test('どの段の模型も、炉の火（一つ目の灯り）と大きさが表と同じ（表は一つ目の型から作る）', () => {
+    for (let v = 0; v < MODEL_VARIANTS.smithy; v++) {
+      const m = buildModel('smithy', v);
+      expect([m.w, m.d], `${v}`).toEqual([...MODEL_DATA.smithy.size]);
+      expect([m.lights[0].x, m.lights[0].y, m.lights[0].z], `${v}`).toEqual([...MODEL_DATA.smithy.light!]);
+    }
+  });
+
+  test('炉の火は、鍛冶屋がいれば灯り、いなければ消える（打っている間は灯る）', () => {
+    const g = newGame();
+    run(g, 0.1);
+    let sm = g.bOf(g.home).find((b) => b.type === 'smithy');
+    if (!sm) { const sp = findSpot(g, g.home, 'smithy')!; sm = g.addBuilding(g.home, 'smithy', sp.x, sp.y, 0, true); }
+    g.body.x = sm.doorX; g.body.y = sm.doorY + 10;
+    const fx = sm.x + Math.cos(sm.rot) * SMITHY_FORGE_X - Math.sin(sm.rot) * SMITHY_FORGE_Y;
+    const fy = sm.y + Math.sin(sm.rot) * SMITHY_FORGE_X + Math.cos(sm.rot) * SMITHY_FORGE_Y;
+    const forgeLit = () => fresh(g).some((o) => Math.hypot(o.x - fx, o.y - fy) < 1);
+    const adults = g.rOf(g.home).filter((r) => r.age >= 15);
+    for (const r of adults) if (r.job === 'blacksmith') r.job = 'gatherer';
+    g.home.forge = null;
+    expect(forgeLit()).toBe(false);
+    adults.find((r) => r.job !== 'priest')!.job = 'blacksmith';
+    expect(forgeLit()).toBe(true);
+    for (const r of adults) if (r.job === 'blacksmith') r.job = 'gatherer';
+    g.home.forge = { slot: 'sword', level: 1, t: 0, total: 180 };
+    expect(forgeLit()).toBe(true);
+    // 鍛冶屋がいなくても、主人公が自分で打っている間は灯る。
+    g.home.forge = null;
+    g.body.channel = { kind: 'forge', id: g.home.id, t: 0, total: 60 };
+    expect(forgeLit()).toBe(true);
+    g.body.channel = null;
+    expect(forgeLit()).toBe(false);
+  });
+});
+
+describe('灯りの一覧の作り置き', () => {
+  test('作り置きはゲームごと：ほかのゲームが進んでも、自分の一覧は作り直さない（一つで進めた時と同じ道筋になる）', () => {
+    // 以前は作り置きと作り直す刻みをモジュールが一つだけ持ち、二つのゲームを交互に進めると互いの一覧を捨て合っていた。
+    const a = newGame(), b = newGame();
+    const mine = lightSources(a, true);
+    nextLightFrame(b, true);
+    lightSources(b, true);
+    expect(lightSources(a, true), 'ほかのゲームの刻みでは作り直さない').toBe(mine);
+    nextLightFrame(a, true);
+    expect(lightSources(a, true), '自分の刻みでは作り直す').not.toBe(mine);
   });
 });

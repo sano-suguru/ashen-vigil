@@ -19,7 +19,7 @@ describe('倒した屍者の跡（§41）', () => {
     expect(d.bone).toBe(true);
     // 片付く時刻は次の日の朝のうち。
     expect(d.clear).toBeGreaterThan(0);
-    expect(d.clear).toBeLessThan(dayLen(g.clock.day + 1) * 0.5);
+    expect(d.clear).toBeLessThan(dayLen(g.cal, g.clock.day + 1) * 0.5);
     // 二度目の夜明けには、記録からも消える。
     jumpToDusk(g); jumpToDawn(g);
     jumpToDusk(g); jumpToDawn(g);

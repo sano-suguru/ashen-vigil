@@ -6,7 +6,7 @@
 //   - 祭壇の主を倒して祭壇を壊すと浄化。その場所からは湧かず、住民が資材を回収し畑を作れる。
 //   - 鍛冶場は三段。主人公が鉄を払って頼むと、鍛冶屋が半日かけて打つ。
 import type { Game } from './game';
-import type { Building, GearSlot, Site, Stock, Undead, Settlement, Body } from './types';
+import type { Building, Gear, GearSlot, Site, Stock, Undead, Settlement, Body } from './types';
 import { RELICS, SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type BossDef, type RelicDef, type RelicId } from '../world/specials';
 import { B_SWAMP, B_BATTLE } from '../world/terrain';
 import { forgeMul } from './character';
@@ -21,6 +21,9 @@ import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/wor
 const N_FREE = N_FREE_, IRON_PER_PILE = IRON_PER_PILE_;
 import { variantFor, applyVariant, hasTree, spawnTree } from './undead';
 import * as Miasma from './miasma';
+import { WORK_RATE as WORK_RATE_, beatHit as beatHit_ } from './motion';
+/** 木を伐る拍子（作業の一つ一つの手で読む。重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
+const WORK_RATE = WORK_RATE_, beatHit = beatHit_;
 import { skill, practice } from './skills';
 import * as Work from './work';
 import * as Jobs from './jobs';
@@ -138,26 +141,62 @@ export function smithy(g: Game, s: Settlement): Building | undefined {
 
 /**
  * 集落の騎士の次の武具に、鍛冶場の上の段が要るか：今の段で打てる物がなく、上の段なら打てる物がある（設計書 §26 J）。
- * NPC の集落が鍛冶場を増築するか（village の smithyup）と、その鉄を騎士が取りに行くか（npc の ironWanted）で同じ決め方を使う。
+ * 騎士のいる集落（主人公の集落と、騎士が主人公の時も）が鍛冶場を増築するか（village の smithyup）と、その鉄を騎士が取りに行くか（npc の ironWanted）で同じ決め方を使う。
  */
 export function knightsNeedTier(g: Game, s: Settlement): boolean {
   const tier = smithy(g, s)?.tier ?? 1;
   let better = false;
-  for (const n of g.npcs) {
-    if (n.gone || n.sid !== s.id) continue;
+  const hero = heroKnightGear(g, s);
+  for (const gear of knightGears(g, s)) {
     for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
-      const def = GEAR[slot][n.gear[slot] + 1];
+      const def = GEAR[slot][gear[slot] + 1];
       if (!def) continue;
-      if (def.tier <= tier) return false;
+      // NPC の騎士に今の段で打てる物があれば、まずそれを打つ。主人公の武具は頼まれた時だけ打つので、上の段が要るかだけを見る。
+      if (def.tier <= tier) { if (gear !== hero) return false; continue; }
       better = true;
     }
   }
   return better && tier < 3;
 }
 
+/** 主人公が今の段で次に頼める物のうち、いちばん少ない鉄（頼める物がなければ 0）。 */
+export function heroNextIron(g: Game, s: Settlement, tier: number): number {
+  // 主人公がいない（倒れた・ほかの集落に住む）なら、残す分はない。
+  const hr = g.heroRid != null ? g.resident(g.heroRid) : undefined;
+  if (g.body.dead || !hr || !hr.alive || hr.sid !== s.id) return 0;
+  let need = 0;
+  for (const slot of ['sword', 'armor', 'shield'] as GearSlot[]) {
+    const level = g.body.gear[slot] + 1;
+    const def = GEAR[slot][level];
+    if (!def || def.tier > tier) continue;
+    const iron = forgeIron(s, slot, level);
+    if (need === 0 || iron < need) need = iron;
+  }
+  return need;
+}
+
+/** その集落に誓った騎士の武具（騎士の主人公も含む。主人公の武具は頼まれて打つので、増築が要るかを見るためだけに使う）。 */
+export function knightGears(g: Game, s: Settlement): Gear[] {
+  const out = g.npcs.filter((n) => !n.gone && !n.dead && n.sid === s.id).map((n) => n.gear);
+  const hero = heroKnightGear(g, s);
+  if (hero) out.push(hero);
+  return out;
+}
+
+/** 主人公がその集落に誓った騎士なら、主人公の武具。 */
+function heroKnightGear(g: Game, s: Settlement): Gear | null {
+  const hr = g.heroRid != null ? g.resident(g.heroRid) : undefined;
+  return hr && hr.alive && hr.job === 'knight' && hr.sid === s.id && !g.body.dead ? g.body.gear : null;
+}
+
 export function smithyTier(g: Game, s: Settlement): number {
   const b = smithy(g, s);
   return b && isStanding(b) ? b.tier ?? 1 : 0;
+}
+
+/** 鍛冶場の炉を使っているか：頼まれた武具を打っている間と、主人公が自分で打っている間。 */
+export function forging(g: Game, s: Settlement): boolean {
+  return !!s.forge || (g.body.channel?.kind === 'forge' && g.body.channel.id === s.id);
 }
 
 export function hasBlacksmith(g: Game, s: Settlement): boolean {
@@ -170,9 +209,13 @@ export function forgeBlocker(g: Game, s: Settlement, slot: GearSlot, level: numb
   if (g.body.gear[slot] >= level) return '持っている';
   const iron = forgeIron(s, slot, level);
   if (smithyTier(g, s) < def.tier) return `鍛冶場が${def.tier}段目になれば打てる`;
-  if (s.forge) return 'いま打っている物がある';
+  // 自分の集落の鍛冶屋が騎士の物を打っている最中なら、後回しにして主人公の物を先に打つ（騎士の物の鉄は蔵に戻る）。
+  // ほかの集落では、その集落の騎士の物を待つ。
+  if (s.forge && !(s.forge.npc != null && s.id === g.homeSid)) return 'いま打っている物がある';
+  // 主人公が自分でこの炉を使っている間は、鍛冶屋には頼めない（打っている物の鉄を取り合わない）。
+  if (g.body.channel?.kind === 'forge' && g.body.channel.id === s.id) return 'いま自分で打っている';
   if (!hasBlacksmith(g, s)) return '鍛冶屋がいない';
-  if (s.stock.iron < iron) return '鉄が足りない';
+  if (s.stock.iron + knightForgeIron(g, s) < iron) return '鉄が足りない';
   return null;
 }
 
@@ -181,9 +224,21 @@ export function forgeIron(s: Settlement, slot: GearSlot, level: number): number 
   return Math.round(GEAR[slot][level].iron * forgeMul(s).iron);
 }
 
-export function orderForge(_g: Game, s: Settlement, slot: GearSlot, level: number): void {
+/** 主人公の頼みで後回しにできる、騎士のために打っている物の鉄（自分の集落だけ。後回しにすると蔵に戻る）。 */
+export function knightForgeIron(g: Game, s: Settlement): number {
+  return s.id === g.homeSid && s.forge && s.forge.npc != null ? forgeIron(s, s.forge.slot, s.forge.level) : 0;
+}
+
+/** 自分の集落で騎士のために打っている物を後回しにする（鉄は蔵に戻り、騎士の物は後で打ち直す）。主人公が鍛冶場を使う時。 */
+export function postponeKnightForge(g: Game, s: Settlement): void {
+  if (s.forge?.npc == null || s.id !== g.homeSid) return;
+  s.stock.iron += knightForgeIron(g, s);
+  s.forge = null;
+}
+
+export function orderForge(g: Game, s: Settlement, slot: GearSlot, level: number): void {
   const iron = forgeIron(s, slot, level);
-  s.stock.iron -= iron;
+  s.stock.iron += knightForgeIron(g, s) - iron;
   s.forge = { slot, level, t: 0, total: Math.round(FORGE_TIME * forgeMul(s).time) };
 }
 
@@ -191,6 +246,8 @@ export function orderForge(_g: Game, s: Settlement, slot: GearSlot, level: numbe
 export function forgeWork(g: Game, s: Settlement, dt: number): boolean {
   const f = s.forge;
   if (!f) return false;
+  // 自分の集落で主人公が炉を使って自分で打っている間は、騎士の物は手を止めて待つ（その鉄は主人公が使えるまま）。
+  if (f.npc != null && s.id === g.homeSid && g.body.channel?.kind === 'forge' && g.body.channel.id === s.id) return false;
   f.t += dt;
   if (f.t < f.total) return false;
   const def = GEAR[f.slot][f.level];
@@ -533,7 +590,16 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   }
   const prev = c.t;
   c.t += dt;
-  if (c.kind === 'swear' || c.kind === 'unbind') {
+  if (c.kind === 'chop') {
+    // 木を伐る：住民と同じ拍子で斧を振り、打つ瞬間（描く姿の「打つ」コマ）に音と木屑を出す（motion.ts）。
+    const p = g.world.props[c.id];
+    // 伐っている間に、住民が先に伐り尽くした（切り株になった）ら手を止める。
+    if (!p || p.amount <= 0) { g.body.channel = null; return; }
+    if (beatHit(prev * WORK_RATE, c.t * WORK_RATE)) {
+      g.play('chop', p.x, p.y, 0.5);
+      g.addFx({ kind: 'chips', x: p.x, y: p.y, z: 9, life: 0.55, color: 'wood', angle: Math.atan2(g.body.y - p.y, g.body.x - p.x) });
+    }
+  } else if (c.kind === 'swear' || c.kind === 'unbind') {
     if (Math.floor(prev / 1.5) !== Math.floor(c.t / 1.5)) g.play('heal', g.body.x, g.body.y, 0.5);
   } else if (c.kind !== 'herb' && Math.floor(prev / 0.6) !== Math.floor(c.t / 0.6)) g.play(c.kind === 'altar' ? 'wall_hit' : 'build', g.body.x, g.body.y, 0.5);
   if (c.t >= c.total) finishChannel(g);

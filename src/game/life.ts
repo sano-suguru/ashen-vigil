@@ -5,7 +5,7 @@
 import type { Game } from './game';
 import type { Settlement, RaidSize, Resident, Building } from './types';
 import { dist } from '../core/math';
-import { DETAIL_NEAR, DETAIL_FAR, MAX_SETTLEMENTS } from './constants';
+import { DETAIL_NEAR, DETAIL_FAR, MAX_SETTLEMENTS, RAID_RANGE } from './constants';
 import { ringLv, ringSegs } from './ring';
 import { BUILD_DEFS, isStanding, isWall } from './buildings';
 import { seasonOf, seasonName } from './time';
@@ -23,6 +23,7 @@ import { workMul, animalMul } from './character';
 import { B_SWAMP } from '../world/terrain';
 import { avgMul, skill } from './skills';
 import { knightsOf } from './oath';
+import { tiedToHero } from './hero';
 import * as Jobs from './jobs';
 import * as Werewolf from './werewolf';
 import { tally } from './tally';
@@ -32,7 +33,6 @@ import * as Keepsakes from './keepsakes';
 const DETAIL_CAP = 100;
 /** 遠くの集落を進める間隔（秒）。 */
 const ABSTRACT_STEP = 5;
-let abstractT = 0;
 
 // ---- 詳しさの切り替え ----
 
@@ -113,10 +113,10 @@ function unfold(g: Game, s: Settlement, first: boolean): void {
 // ---- 遠くの集落を数字で進める ----
 
 export function update(g: Game, dt: number): void {
-  abstractT += dt;
-  if (abstractT < ABSTRACT_STEP) return;
-  const step = abstractT;
-  abstractT = 0;
+  g.abstractT += dt;
+  if (g.abstractT < ABSTRACT_STEP) return;
+  const step = g.abstractT;
+  g.abstractT = 0;
   for (const s of g.settlements) {
     if (s.fallen || g.detailed.has(s.id)) continue;
     abstractTick(g, s, step);
@@ -134,7 +134,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
   const adults = g.rOf(s).filter((r) => r.age >= 15);
   const count = (j: string) => adults.filter((r) => r.job === j).length;
   const own = g.bOf(s);
-  const winter = seasonOf(g.clock.day) === 3;
+  const winter = seasonOf(g.cal, g.clock.day) === 3;
   // 畑。
   const farms = own.filter((b) => b.type === 'farm' && b.progress >= 1 && !b.broken);
   const farmers = count('farmer');
@@ -142,7 +142,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     for (const f of farms) {
       if (f.growth! >= 1) {
         f.growth = 0;
-        const amt = (seasonOf(g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * avgMul(adults.filter((r) => r.job === 'farmer'), 'farm');
+        const amt = (seasonOf(g.cal, g.clock.day) === 2 ? 12 : 9) * workMul(g, s, 'farm') * avgMul(adults.filter((r) => r.job === 'farmer'), 'farm');
         s.stock.food += amt;
         tally(s, 'harvest', amt);
         Village.afterHarvest(g, f);
@@ -197,16 +197,16 @@ function buildAbstract(g: Game, s: Settlement, b: Building, dt: number): void {
     if (!Residents.payUpgrade(s, b)) return;
     b.upgrade.progress = Math.min(1, b.upgrade.progress + dt / SMITHY_UPGRADE_WORK);
     if (b.upgrade.progress >= 1) {
-      b.tier = b.upgrade.to;
-      b.upgrade = undefined;
-      g.addChronicle(`${s.name}の鍛冶場が${['', '', '二', '三'][b.tier]}段目になった。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
+      Residents.tierUp(g, b);
+      g.addChronicle(`${s.name}の鍛冶場が${['', '', '二', '三'][b.tier ?? 1]}段目になった。`, 'good'); // 見た目で分かるので、できごとには出さない（§41）
     }
     return;
   }
   if (b.progress >= 1) {
     if (!Residents.payFor(g, s, b, null)) return;
     b.hp = b.maxHp;
-    if (b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(b); }
+    if (b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(g, b); Village.kindle(g, b); }
+    if (b.plug) { b.plug = undefined; Keepsakes.patched(g, b); }
     return;
   }
   if (!Residents.payFor(g, s, b, null)) return;
@@ -228,15 +228,26 @@ export function defenseOf(g: Game, s: Settlement): number {
   const ring = Village.ringComplete(g, s);
   const stone = Village.stoneCount(g, s);
   const towers = own.filter((b) => b.type === 'watchtower' && isStanding(b)).length;
-  const braziers = own.filter((b) => b.type === 'brazier' && isStanding(b)).length;
+  const braziers = own.filter((b) => b.type === 'brazier' && isStanding(b) && !b.unlit).length;
   const adults = g.rOf(s).filter((r) => r.age >= 15).length;
   let d = 2 + adults * 0.4 + (ring ? 5 : 0) + (stone / ringSegs(ringLv(s))) * 10 + towers * 1.5 + braziers * 0.4;
-  // 守り手：見張りと騎士（§29：騎士も見張りと同じ「守り手の一人」として、技と武具で数える）。主人公も 15 歳以上なら一人に数える。
+  // 守り手：見張りと騎士（§29：騎士も見張りと同じ「守り手の一人」として、技と武具で数える）。主人公も 15 歳以上で、近くにいて自分の体で戦っていない時は一人に数える（heroGuards）。
   for (const r of g.rOf(s)) if (r.job === 'watchman' && r.age >= 15 && r.hp > 30 && r.id !== g.heroRid) d += guardValue(r);
   for (const n of knightsOf(g, s)) if (!n.dead) d += guardValue(Npc.residentOf(g, n), n.gear);
   const hr = g.heroRid >= 0 ? g.resident(g.heroRid) : undefined;
-  if (s.id === g.homeSid && hr && hr.alive && hr.age >= 15 && !g.body.dead) d += guardValue(hr, g.body.gear);
+  if (s.id === g.homeSid && hr && hr.alive && hr.age >= 15 && !g.body.dead && heroGuards(g, s)) d += guardValue(hr, g.body.gear);
   return d;
+}
+
+/**
+ * 主人公が、数字で進める集落 s の守り手に数えられるか。その集落の夜襲の届く範囲にいて（遠くを旅している間は守れない）、
+ * s がいちばん近い集落の時だけ（よその集落の守りに立っている間は数えない）。s を一人ずつ動かしている間は、
+ * 主人公は自分の体で戦うので、数字の守りには入れない（二重に数えない）。
+ */
+function heroGuards(g: Game, s: Settlement): boolean {
+  const d = dist(g.body.x, g.body.y, s.x, s.y);
+  if (g.detailed.has(s.id) || d > RAID_RANGE) return false;
+  return !g.settlements.some((o) => !o.fallen && o !== s && dist(g.body.x, g.body.y, o.x, o.y) < d);
 }
 
 /** 主人公から遠くの集落の夜襲を、強さと守りの数字で決める。 */
@@ -259,12 +270,15 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   const walls = own.filter((b) => isWall(b.type) && isStanding(b));
   const houses = own.filter((b) => (b.type === 'house' || b.type === 'storehouse' || b.type === 'smithy') && isStanding(b));
   let broke = 0;
+  const fell: Building[] = [];
   while (breaks-- > 0) {
     const pool = walls.length ? walls : houses;
     if (!pool.length) break;
     const b = pool.splice(g.rng.int(0, pool.length - 1), 1)[0];
     b.hp = 0;
     b.broken = true;
+    b.plug = undefined;
+    fell.push(b);
     if (b.occupants.length) Residents.evacuate(g, b);
     if (!isWall(b.type)) Funeral.scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);
     broke++;
@@ -274,8 +288,10 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   if (ch && isStanding(ch) && excess > 16 && g.rng.chance(0.3)) {
     ch.hp = 0;
     ch.broken = true;
+    fell.push(ch);
     lines.push('聖堂が崩された');
   }
+  Village.collapseSound(g, fell);
   // 死者。騎士から、次に見張りから倒れる（§29：群れと主に真っ先に立たされる）。
   // 鐘で早く籠もった集落は、死者が一人少ない（§26 G）。
   let deaths = Math.max(0, Math.floor(excess / 9 + g.rng.next() * 0.7) - (s.belledDay === g.clock.day - 1 || s.belledDay === g.clock.day ? 1 : 0));
@@ -300,7 +316,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   // 生き残った者のうち、噛まれた者は感染することがある。
   for (const r of pool) if (!victims.includes(r) && r.alive && !r.trip && g.rng.chance(Math.min(0.25, excess * 0.02))) Funeral.infect(g, r);
   // 大群は「季節の終わりの晩」と、ふつうの言葉で書く（決まった呼び名は作らない。§33 の 29）。
-  const text = `${size === 'horde' ? `${seasonName(g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた` : `${s.name}が夜襲を受けた`}。${lines.join('、')}${lines.length ? '。' : ''}${victims.length ? `${victims.length}人が死んだ。` : ''}`;
+  const text = `${size === 'horde' ? `${seasonName(g.cal, g.clock.day - 1)}の終わりの晩、死者の群れが${s.name}に押し寄せた` : `${s.name}が夜襲を受けた`}。${lines.join('、')}${lines.length ? '。' : ''}${victims.length ? `${victims.length}人が死んだ。` : ''}`;
   if (lines.length || victims.length) g.report(s, text, 'bad', true);
   for (const r of victims) {
     if (!r.alive) continue;
@@ -326,9 +342,16 @@ export function onDawn(g: Game): void {
   updateSeen(g);
 }
 
-function canLeave(g: Game, s: Settlement, r: Resident): boolean {
-  if (r.age < 15 || r.greyDay != null || r.trip || r.inside != null && g.night || r.id === g.heroRid) return false;
-  const adults = g.rOf(s).filter((o) => o.age >= 15);
+/** r が集落を出てよいか。leaving は一緒に出ていく人（欠かせない役目の残りを数える時に除く）。 */
+function canLeave(g: Game, s: Settlement, r: Resident, leaving: Resident[] = []): boolean {
+  // 騎士は誓った集落を離れない（§29）。感染した人・外の小屋の人・匿われている人・匿うかを問われている人・主人公への申し出の相手も出ていかない。
+  if (r.age < 15 || r.greyDay != null || r.trip || r.inside != null && g.night || r.id === g.heroRid || r.job === 'knight') return false;
+  if (r.infectedDay != null || r.exiled != null || r.hidden || g.pendingHide.includes(r.id) || g.life.proposal === r.id) return false;
+  // 主人公の家族（連れ合い・親・子・孫・兄弟）、主人公が手当てしている人、主人公が持ち場を指した見張りも、自分からは出ていかない
+  // （主人公の手の中で急に消えないように。家族は主人公が頼めば移る）。
+  if (tiedToHero(g, r)) return false;
+  if ((g.body.channel?.kind === 'tendwound' && g.body.channel.id === r.id) || (r.job === 'watchman' && r.postX != null && r.sid === g.homeSid)) return false;
+  const adults = g.rOf(s).filter((o) => o.age >= 15 && !leaving.includes(o));
   // 欠かせない役目の最後の一人は残る。
   for (const j of ['priest', 'carpenter'] as const) if (r.job === j && adults.filter((o) => o.job === j).length <= 1) return false;
   return true;
@@ -347,24 +370,29 @@ function maybePioneer(g: Game, s: Settlement): void {
   const spot = pickFoundingSpot(g, s);
   if (!spot) return;
   const pool = g.rOf(s).filter((r) => canLeave(g, s, r)).sort((a, b) => (a.job === 'watchman' ? 1 : 0) - (b.job === 'watchman' ? 1 : 0) || a.age - b.age);
-  const n = Math.min(pool.length, pop >= 12 ? 3 : 2);
+  // 一人ずつ足す（同じ欠かせない役目の二人が、そろって出ていかないように）。
+  const group: Resident[] = [];
+  for (const r of pool) if (group.length < (pop >= 12 ? 3 : 2) && canLeave(g, s, r, group)) group.push(r);
+  const n = group.length;
   if (n < 2) return;
-  const group = pool.slice(0, n);
   for (const r of group) {
     g.note(r, `開拓者として${s.name}を発った。`);
     startTrip(g, r, 'pioneer', undefined, spot.x, spot.y, { siteId: spot.siteId });
   }
-  s.stock.food -= n * 4;
   g.nextFoundDay = day + 2 * living;
   const where = spot.siteId != null ? `浄化された${g.world.sites[spot.siteId].name}へ` : '新しい土地を求めて';
   g.report(s, `${group.map((r) => r.name).join('と')}が、開拓者として${s.name}を発った。${where}向かう。`, 'info', true);
+  const spouses: Resident[] = [];
   for (const r of group) if (r.spouseId != null) {
     const sp = g.resident(r.spouseId);
-    if (sp && sp.alive && !sp.trip && sp.sid === s.id && sp.age >= 15 && !group.includes(sp) && canLeave(g, s, sp)) {
+    if (sp && sp.alive && !sp.trip && sp.sid === s.id && sp.age >= 15 && !group.includes(sp) && canLeave(g, s, sp, [...group, ...spouses])) {
+      spouses.push(sp);
       g.note(sp, `連れ合いの${r.name}と共に、開拓者として${s.name}を発った。`);
       startTrip(g, sp, 'pioneer', undefined, spot.x, spot.y, { siteId: spot.siteId });
     }
   }
+  // 連れ合いの分も、旅の食料を持たせる。
+  s.stock.food -= (n + spouses.length) * 4;
 }
 
 /** 人の多い集落から少ない集落へ、住民が歩いて移り住む。 */
@@ -383,8 +411,6 @@ function maybeMigrate(g: Game, s: Settlement): void {
   const r = g.rOf(s).filter((o) => canLeave(g, s, o) && o.spouseId == null && o.age >= 16).sort(() => g.rng.next() - 0.5)[0];
   if (!r) return;
   s.nextMigrantDay = day + 3;
-  // 頼まれて連れていく人がいれば、そちらに任せる。
-  if (s.id === g.homeSid && g.detailed.has(s.id)) return;
   g.note(r, `人の多い${s.name}を離れ、${target.name}へ移り住むことにした。`);
   startTrip(g, r, 'migrant', target, target.x, target.y);
   g.report(s, `${r.name}が${s.name}を離れ、${target.name}へ移り住むために旅立った。`, 'info', true);

@@ -218,8 +218,8 @@ export function update(g: Game, dt: number): void {
   r.anim = k.anim;
   r.hp = Math.max(0, (k.hp / Math.max(1, k.maxHp)) * 100);
   if (r.sid >= 0 && r.sid !== g.homeSid && !g.settlement(r.sid)?.fallen) g.homeSid = r.sid;
-  noticeT -= dt;
-  if (noticeT <= 0) { noticeT = 1; notice(g, r); }
+  g.heroNoticeT -= dt;
+  if (g.heroNoticeT <= 0) { g.heroNoticeT = 1; notice(g, r); }
   if (k.dead) return;
   if (!g.flowing && !housed(g)) settleIn(g, r);
   // 騎士が夜に誓った集落を遠く離れている（§29：誓いを破ったかを、夜明けに確かめる）。
@@ -229,7 +229,7 @@ export function update(g: Game, dt: number): void {
   }
   // 腹が減る（住民と同じ速さ。家の中で夜を明かす間は半分）。
   const inside = k.inside != null;
-  const cold = seasonOf(g.clock.day) === 3 ? winterHunger(g.settlement(r.sid)) : 1;
+  const cold = seasonOf(g.cal, g.clock.day) === 3 ? winterHunger(g.settlement(r.sid)) : 1;
   // 獣の呪いを受けていれば、住民と同じく、よく食べ、傷の治りが速い（設計書 §28）。
   const wolf = r.curseDay != null;
   r.satiety = Math.max(0, r.satiety - dt * (100 / 600) * (inside && g.night ? 0.5 : 1) * cold * (wolf ? WOLF.eat : 1));
@@ -241,7 +241,7 @@ export function update(g: Game, dt: number): void {
     if (k.hp <= 0) { k.hp = 0; diedOf(g, r, '飢え'); return; }
   } else if (r.satiety >= 30 && k.hp < k.maxHp && !k.dead) {
     // 食べていれば、少しずつ傷が癒える。
-    k.hp = Math.min(k.maxHp, k.hp + dt * k.maxHp * mendRate(g.clock.day, g.night, inside) * (wolf ? WOLF.heal : 1));
+    k.hp = Math.min(k.maxHp, k.hp + dt * k.maxHp * mendRate(g.cal, g.clock.day, g.night, inside) * (wolf ? WOLF.heal : 1));
   }
 }
 
@@ -360,7 +360,6 @@ export function marked(r: Resident, key: string): number {
   return r.deedsOf?.[key] ?? 0;
 }
 
-let noticeT = 0;
 /** 一秒ごと：初めて訪ねた集落、同じ季節に生まれた者との出会いを覚える。 */
 function notice(g: Game, r: Resident): void {
   const k = g.body;

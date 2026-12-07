@@ -20,11 +20,11 @@ export interface PostParams {
   /** 霧の日に、画面の遠く（上と端）ほど閉ざす白い帳の色と、いちばん濃い所の濃さ（0 ならかけない）。灯りの前の場面にかける。 */
   veil: [number, number, number];
   veilA: number;
-  /** 霧の模様を地面に貼り付けるための、カメラの位置（ワールド単位を縮めたもの）。 */
+  /** 霧の模様を地面に貼り付けるための、カメラの位置（ワールド単位を縮めたもの。大きくてよい：周期に巻き戻してから渡す）。 */
   camX: number;
   camY: number;
-  /** 穢れの場所（画面座標 px と半径 px）。最大 6。 */
-  taint: { x: number; y: number; r: number }[];
+  /** 穢れの場所（画面座標 px と半径 px と、場所の番号）。最大 6。番号は霧の縁の模様を場所ごとにずらすのに使う（画面に入る場所が変わっても形が跳ばないように）。 */
+  taint: { x: number; y: number; r: number; id: number }[];
   /** 雷の閃き 0..1。 */
   flash: number;
   /** 月の光の強さ 0..1（晴れた夜ほど強い）。左上を向いた面だけを薄い青で照らす。 */
@@ -36,7 +36,11 @@ export interface PostParams {
   grade: number;
   /** 明るい所を暖色へ寄せる強さ 0..1（冬は 0：雪が黄ばまないように）。 */
   gradeWarm: number;
+  /** 地面に落ちる雲の影（clouds.ts）。 */
+  cloud: CloudParams;
 }
+
+import { CLOUD_TEX, CLOUD_MIX, texData, type CloudParams } from './clouds';
 
 const MAX_TAINT = 6;
 /** 面の向きで照らす灯りの数（renderer.ts の MAX_SHADE_LIGHTS と同じ）。 */
@@ -63,10 +67,79 @@ const VEIL = `
       return mix(c, veil, mix(0.05, veilA, clamp(t, 0., 1.)));
     }`;
 
+/** 雲の影の中の、日と空の光の残り（暗く、少し青く）。cs は影の濃さ。 */
+const SHADE = `
+    vec3 shade(float cs){ return vec3(1.) - cs * vec3(1., 0.9, 0.74); }`;
+
+/**
+ * なめらかなノイズ（霧の模様と穢れの霧の縁）と、粒の乱数。
+ * スマホの GPU には mediump を 16 ビットの浮動小数で計算するものがあり、そこでは大きな値に精度がなく（512 を超えると 0.5 刻み）、
+ * 65504 を超えるとあふれる。大きな値を入れると模様がブロック状に崩れたり消えたりする。そのため：
+ * - 格子の値 h は NOISE_P 升ごとに繰り返す（格子の位置を巻き戻してから引く）。中の計算はどこも 32 を超えない。
+ * - fbm は、画面の位置 s（小さい）と、オクターブごとのずれを受け取る。カメラや流れで大きくなるずれは、
+ *   JS の倍精度でオクターブの倍率を掛けてから周期に巻き戻して渡す（octaves）。オクターブの倍率は 2.03 のまま（2 にすると格子が揃って筋が出る）。
+ * - 巻き戻したずれ（0..NOISE_P）も 16 ビットでは 1/64 升刻みになり、カメラを動かすと霧が数画素ずつ跳ねる。
+ *   ずれと、それを足した位置だけは highp で持つ（HP。使えない GPU では mediump のまま：崩れはしない）。
+ */
+const HIGH = `#ifdef GL_FRAGMENT_PRECISION_HIGH
+#define HP highp
+#else
+#define HP mediump
+#endif
+`;
+export const NOISE_P = 32;
+/** fbm のオクターブの倍率（2.03 の累乗。シェーダーの fbm と同じ値）。 */
+export const OCT = [1, 2.03, 4.1209, 8.365427];
+const NOISE = `
+    float h(vec2 i){
+      vec2 p = 1. + 1.5 * fract(mod(i, ${NOISE_P}.) * vec2(0.3183099, 0.3678794) + vec2(0.09, 0.813));
+      float b = 1. + 1.5 * fract(p.x * p.y * (p.x + p.y));
+      float c = 1. + 1.5 * fract(dot(p, vec2(0.7, 1.3)));
+      return fract(b * c * (b + c));
+    }
+    float n(HP vec2 p){ HP vec2 i = floor(p); vec2 f = fract(p); f = f*f*(3.-2.*f);
+      return mix(mix(h(i), h(i+vec2(1.,0.)), f.x), mix(h(i+vec2(0.,1.)), h(i+vec2(1.,1.)), f.x), f.y); }
+    float fbm(vec2 s, HP vec4 o01, HP vec4 o23){
+      return n(s + o01.xy) * 0.5 + n(s * ${OCT[1]} + o01.zw) * 0.25 + n(s * ${OCT[2]} + o23.xy) * 0.125 + n(s * ${OCT[3]} + o23.zw) * 0.0625;
+    }`;
+
+/** fbm のずれ (x, y) を、オクターブごとに倍率を掛けて周期に巻き戻す（倍精度で。シェーダーの o01・o23）。 */
+export function octaves(x: number, y: number): [number[], number[]] {
+  const w = (v: number) => v - Math.floor(v / NOISE_P) * NOISE_P;
+  return [[w(x * OCT[0]), w(y * OCT[0]), w(x * OCT[1]), w(y * OCT[1])], [w(x * OCT[2]), w(y * OCT[2]), w(x * OCT[3]), w(y * OCT[3])]];
+}
+
+/** 霧の模様（G）と穢れの霧のむら（B）のずれ。カメラの位置と流れ（time は巻き戻さない）から。 */
+export function fogOffsets(time: number, camX: number, camY: number): { oG01: number[]; oG23: number[]; oB01: number[]; oB23: number[] } {
+  const fx = camX + time * 0.03, fy = camY + time * 0.008;
+  const [oG01, oG23] = octaves(fx, fy), [oB01, oB23] = octaves(fx * 1.7 + time * 0.05, fy * 1.7 + time * 0.05);
+  return { oG01, oG23, oB01, oB23 };
+}
+
 const FS: Record<string, string> = {
+  // 空と霧の模様：雲の影（R）、霧の模様（G）、穢れの霧のむら（B）。どれもなめらかに変わるので縮めた絵で求め、仕上げでは一度読むだけにする
+  // （画面の画素ごとにノイズを重ねると、仕上げでいちばん重い所になる）。
+  sky: `${HIGH}precision mediump float; varying vec2 uv; uniform sampler2D cloud; uniform vec3 cU, cV, cU2, cV2; uniform float cCut, cK, tainted; uniform vec2 res; uniform HP vec4 oG01, oG23, oB01, oB23;${NOISE}
+    void main(){
+      vec2 sv = vec2(uv.x, 1. - uv.y);
+      // 雲の影 0..1：地面に貼り付けた二枚の模様を重ね、影に入る割合で切る（縁はやわらかく）。
+      float cs = 0.;
+      if (cK > 0.) {
+        vec3 p = vec3(sv, 1.);
+        float m = mix(texture2D(cloud, vec2(dot(p, cU2), dot(p, cV2))).g, texture2D(cloud, vec2(dot(p, cU), dot(p, cV))).r, ${CLOUD_MIX.toFixed(3)});
+        cs = smoothstep(cCut - 0.05, cCut + 0.05, m);
+      }
+      // 霧：地面に貼り付いて流れる雲の模様。カメラと流れのずれは JS で巻き戻してある（oG・oB）。
+      vec2 s = (sv * res / res.y) * 3.0;
+      gl_FragColor = vec4(cs, fbm(s, oG01, oG23), tainted > 0. ? fbm(s * 1.7, oB01, oB23) : 0., 1.);
+    }`,
   // 灯りの地図（0..2 を半分にして入れてある）を掛け、光る物を足す。縮めた版を作る時に使う（4 点の平均）。
-  lit: `precision mediump float; varying vec2 uv; uniform sampler2D scene, light, emis; uniform float flash; uniform vec2 px;${VEIL}
-    vec3 lt(vec2 u){ return veiled(texture2D(scene, u).rgb, u) * (texture2D(light, u).rgb * 2.0 + flash) + texture2D(emis, u).rgb; }
+  // 雲の影は、仕上げと同じく灯りのない所の明るさ（日と空の光）の分だけにかける。灯りの光・光る物・雷にはかけない。
+  lit: `precision mediump float; varying vec2 uv; uniform sampler2D scene, light, emis, sky; uniform float flash, cK; uniform vec3 amb; uniform vec2 px;${VEIL}${SHADE}
+    vec3 lt(vec2 u){
+      vec3 L = texture2D(light, u).rgb, a = min(L, amb);
+      return veiled(texture2D(scene, u).rgb, u) * ((a * shade(texture2D(sky, u).r * cK) + L - a) * 2.0 + flash) + texture2D(emis, u).rgb;
+    }
     void main(){
       vec3 c = lt(uv + vec2(-px.x, -px.y)) + lt(uv + vec2(px.x, -px.y)) + lt(uv + vec2(-px.x, px.y)) + lt(uv + px);
       gl_FragColor = vec4(c * 0.25, 1.);
@@ -110,23 +183,24 @@ const FS: Record<string, string> = {
       c += (texture2D(src, uv + dir*3.2308).rgb + texture2D(src, uv - dir*3.2308).rgb) * 0.0703;
       gl_FragColor = vec4(c, 1.);
     }`,
-  final: `precision mediump float; varying vec2 uv;
-    uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir;
-    uniform float mini, dk, time, fogK, flash, moon, sunK, grade, gradeWarm;
+  final: `${HIGH}precision mediump float; varying vec2 uv;
+    uniform sampler2D scene, light, emis, soft, bloom, nrm, ldir, sky;
+    uniform float mini, dk, fogK, flash, moon, sunK, grade, gradeWarm, cK;
+    uniform HP vec4 tF01, tF23;
+    uniform vec4 grain;
     uniform vec3 sun;
     uniform vec3 amb;
     uniform vec3 fogDay;
-    uniform vec2 camOff;
-    uniform vec3 taint[${MAX_TAINT}];${VEIL}
-    float h(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-    float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
-      return mix(mix(h(i), h(i+vec2(1.,0.)), f.x), mix(h(i+vec2(0.,1.)), h(i+vec2(1.,1.)), f.x), f.y); }
-    float fbm(vec2 p){ float v = 0., a = 0.5; for(int i=0;i<4;i++){ v += n(p)*a; p *= 2.03; a *= 0.5; } return v; }
+    uniform vec4 taint[${MAX_TAINT}];${VEIL}${SHADE}
+${NOISE}
     // 人物の画素か：面の向きの絵で、人物だけに塗る向き（renderer.ts の spriteNormal。積み重ねの絵では出ない値）。
     bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && abs(n.z - 0.8) < 0.03; }
     void main(){
       vec2 sv = vec2(uv.x, 1. - uv.y);
       vec2 px = sv * res;
+      // 空と霧の模様（縮めた絵で先に求めてある：sky）。
+      vec3 sk = texture2D(sky, uv).rgb;
+      float cs = sk.r * cK;
       // 面の向きで照らす：灯りの地図のうち、灯りのない所の明るさを超えた分（灯りの光）を、
       // 近くの灯りへ向いた面ほど強く、背を向けた面ほど弱くする。地面と屋根の上は中くらい。
       vec3 lm = texture2D(light, uv).rgb;
@@ -136,7 +210,8 @@ const FS: Record<string, string> = {
       vec3 D = ld.a > 0.01 ? normalize(ld.rgb * 2. - 1.) : vec3(0.);
       float face = 1.;
       if (ld.a > 0.01) face = mix(0.28, 1.55, clamp(dot(N, D) * 0.6 + 0.45, 0., 1.));
-      vec3 lit = amb + max(lm - amb, 0.) * face;
+      // 雲の影は日と空の光（灯りのない所の明るさ）だけを遮る。灯りの光・光る物・雷は遮らない。
+      vec3 lit = amb * shade(cs) + max(lm - amb, 0.) * face;
       // 月の光：左の空から。地面より月へ向いた面（建物・柵の左を向いた面、左へ傾いた屋根）だけを薄い青で照らす。
       // 地面と上を向いた面には足さない（闇の深さは変えず、火の橙と月の青が一つの建物の上でぶつかるように）。
       if (moon > 0. && !isFigure(N)) {
@@ -144,10 +219,12 @@ const FS: Record<string, string> = {
         lit += vec3(0.16, 0.21, 0.42) * max(dot(N, M) - M.z * N.z, 0.) * moon;
       }
       // 昼の光：日に向いた面は明るく、背を向けた面は暗く空の青みに（地面と同じ向きの所は変えない）。人物は絵に光が描いてあるのでかけない。
+      // 雲の影の中は日が遮られるので、面の向きの明暗も弱まる。
       if (sunK > 0. && !isFigure(N)) {
         float ds = dot(N, sun) - sun.z * N.z;
-        lit *= 1. + sunK * ds * (ds > 0. ? 1. : 0.6);
-        if (ds < 0.) lit *= mix(vec3(1.), vec3(0.86, 0.93, 1.08), clamp(-ds * sunK * 1.6, 0., 1.));
+        float sk2 = sunK * max(0., 1. - cs * 2.);
+        lit *= 1. + sk2 * ds * (ds > 0. ? 1. : 0.6);
+        if (ds < 0.) lit *= mix(vec3(1.), vec3(0.86, 0.93, 1.08), clamp(-ds * sk2 * 1.6, 0., 1.));
       }
       // 人物の縁の光：人物の画素で、灯りの側（夜は月の側＝左上も）の隣が人物でなければ、縁として明るくする。
       if (isFigure(N)) {
@@ -164,25 +241,24 @@ const FS: Record<string, string> = {
       // 光のにじみ。
       c += texture2D(bloom, uv).rgb * (0.5 + 0.6 * dk);
       // 霧：地面に貼り付いて流れる雲の模様。奥（画面の上）ほど濃い。
-      vec2 fp = (px / res.y) * 3.0 + camOff + vec2(time * 0.03, time * 0.008);
-      float fog = (smoothstep(0.35, 0.85, fbm(fp)) * mix(0.34, 0.1, sv.y) + 0.035) * fogK;
+      float fog = (smoothstep(0.35, 0.85, sk.g) * mix(0.34, 0.1, sv.y) + 0.035) * fogK;
       vec3 fogc = mix(fogDay, vec3(0.13, 0.17, 0.27), dk);
       // 穢れの場所：濃く、病んだ色の霧。
       float tn = 0.;
       for (int i = 0; i < ${MAX_TAINT}; i++) {
-        vec3 t = taint[i];
+        vec4 t = taint[i];
         if (t.z <= 0.) continue;
         vec2 d = (px - t.xy) / vec2(t.z, t.z * 0.62);
         // 下の揺れでは、縁は楕円の 1.72 倍（1 ÷ 0.58）より外へは出ないので、それより外ではノイズを振らない。
         if (length(d) > 1.75) continue;
         // 縁を、場所に貼り付いたノイズでちぎれた形にする（きれいな楕円にしない）。模様の大きさは霧の大きさに合わせる。
-        // ノイズはゆっくり流れ、霧の縁が少しずつ形を変える。time は 1000 秒で巻き戻るので、
-        // 1000 秒で一周する円の上を動かし、巻き戻りで形が跳ばないようにする。
-        float ta = time * 0.0062832;
-        float w = fbm(d * 1.8 + vec2(float(i) * 5.1, 0.) + vec2(cos(ta), sin(ta)) * 5.4);
+        // ノイズはゆっくり流れ、霧の縁が少しずつ形を変える（流れは JS で求めた tF。1000 秒で一周する円の上を動く）。
+        // 場所ごとに模様をずらす分（t.w。JS で周期に巻き戻した値）は、オクターブごとに先に周期へ巻き戻す（16 ビットの精度でも細かい形が震えないように）。
+        float ci = t.w;
+        float w = fbm(d * 1.8, mod(mod(vec4(ci, 0., ci * ${OCT[1]}, 0.), ${NOISE_P}.) + tF01, ${NOISE_P}.), mod(mod(vec4(ci * ${OCT[2]}, 0., ci * ${OCT[3]}, 0.), ${NOISE_P}.) + tF23, ${NOISE_P}.));
         tn = max(tn, 1. - smoothstep(0.35, 1.0, length(d) * max(0.58, 0.3 + w * 1.4)));
       }
-      float tf = tn * (0.25 + 0.3 * fbm(fp * 1.7 + time * 0.05));
+      float tf = tn * (0.25 + 0.3 * sk.b);
       fog = max(fog, tf);
       fogc = mix(fogc, mix(vec3(0.30, 0.33, 0.24), vec3(0.10, 0.14, 0.09), dk), tn);
       c = mix(c, fogc, clamp(fog, 0., 0.85));
@@ -201,7 +277,11 @@ const FS: Record<string, string> = {
       // 周辺を暗く。ごく薄い粒。
       vec2 q = sv - 0.5;
       c *= 1. - dot(q * vec2(1.1, 1.3), q * vec2(1.1, 1.3)) * 0.9;
-      c += (h(px + fract(time) * 91.) - 0.5) * 0.018;
+      // 粒は画素ごとの格子の値（NOISE_P 画素ごとに繰り返す）。区画ごとに引く所をずらして、区画の繰り返しが見えないようにする（grain はコマごとのずれ）。
+      // 画素の位置は 2048 を超えると 16 ビットでは整数を表せないので、区画に分けるまでは HP で持つ。
+      HP vec2 fc = floor(gl_FragCoord.xy);
+      vec2 cell = mod(fc, ${NOISE_P}.), blk = mod(floor(fc / ${NOISE_P}.), ${NOISE_P}.);
+      c += (h(cell + mod(blk * grain.zw, ${NOISE_P}.) + grain.xy) - 0.5) * 0.018;
       gl_FragColor = vec4(c, 1.);
     }`,
 };
@@ -243,7 +323,13 @@ export class Post {
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     for (const [k, src] of Object.entries(FS)) this.progs[k] = this.program(src);
     this.tex = { scene: this.newTex(), light: this.newTex(), emis: this.newTex(), nrm: this.newTex() };
+    // 雲の模様は一度だけ作り、地面に繰り返して貼る。
+    this.cloudTex = this.newTex();
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, CLOUD_TEX, CLOUD_TEX, 0, gl.RGBA, gl.UNSIGNED_BYTE, texData());
   }
+  private cloudTex: WebGLTexture;
 
   private program(fs: string): WebGLProgram {
     const gl = this.gl, p = gl.createProgram()!;
@@ -290,7 +376,8 @@ export class Post {
     return (this.targets[name] = { fb, tex, w, h });
   }
 
-  private pass(prog: string, out: Target | null, inputs: Record<string, WebGLTexture>, uni: Record<string, number | number[]> = {}): void {
+  /** uni の値：数は float、2〜4 個の配列は vec2〜vec4、それより長い配列は vec3 の並び、{ vec4 } は vec4 の並び。 */
+  private pass(prog: string, out: Target | null, inputs: Record<string, WebGLTexture>, uni: Record<string, number | number[] | { vec4: number[] }> = {}): void {
     const gl = this.gl, p = this.progs[prog];
     gl.bindFramebuffer(gl.FRAMEBUFFER, out ? out.fb : null);
     gl.viewport(0, 0, out ? out.w : this.canvas.width, out ? out.h : this.canvas.height);
@@ -306,8 +393,10 @@ export class Post {
     for (const [n, v] of Object.entries(uni)) {
       const l = this.loc(p, n);
       if (typeof v === 'number') gl.uniform1f(l, v);
+      else if (!Array.isArray(v)) gl.uniform4fv(l, v.vec4);
       else if (v.length === 2) gl.uniform2f(l, v[0], v[1]);
       else if (v.length === 3) gl.uniform3f(l, v[0], v[1], v[2]);
+      else if (v.length === 4) gl.uniform4f(l, v[0], v[1], v[2], v[3]);
       else gl.uniform3fv(l, v);
     }
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
@@ -320,7 +409,7 @@ export class Post {
   }
 
   /** scene（場面）に light（灯りの地図）と emis（光る物）をかけて、この canvas に描く。 */
-  render(scene: HTMLCanvasElement, light: HTMLCanvasElement, emis: HTMLCanvasElement, nrm: HTMLCanvasElement, p: PostParams): void {
+  render(scene: HTMLCanvasElement, light: HTMLCanvasElement, emis: HTMLCanvasElement, nrm: HTMLCanvasElement, p: PostParams, mark?: (name: string) => void, same?: { light: boolean; emis: boolean }): void {
     const gl = this.gl, W = scene.width, H = scene.height;
     if (this.canvas.width !== W || this.canvas.height !== H) {
       this.canvas.width = W;
@@ -328,21 +417,30 @@ export class Post {
     }
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     this.upload(this.tex.scene, scene);
-    this.upload(this.tex.light, light);
+    // 前のコマと同じ絵（renderer が見分ける）は、テクスチャが持っているので渡し直さない。
+    if (!same?.light) this.upload(this.tex.light, light);
     // 光る物は、色に透けぐあいを掛けた形で受け取る（シェーダーは rgb を足すだけなので）。
     // 掛けずに渡すと、ブラウザが透けぐあいで割り戻した色が届き、消えかけの火の粉も光の縁も最も明るい色のまま足される。
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
-    this.upload(this.tex.emis, emis);
+    if (!same?.emis) this.upload(this.tex.emis, emis);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     this.upload(this.tex.nrm, nrm);
+    mark?.('仕上げ：絵を渡す');
     // にじみ：灯りをかけながら縮めた版から明るい所を取り出し、さらに縮めて広くぼかす。
     const q = this.lowQuality ? 8 : 4;
     const w4 = Math.ceil(W / q), h4 = Math.ceil(H / q);
     const s1 = this.target('s1', w4, h4), s2 = this.target('s2', w4, h4);
-    const inputs = { scene: this.tex.scene, light: this.tex.light, emis: this.tex.emis };
+    // 空と霧の模様は、にじみの粗さ（lowQuality）によらず 4 分の 1 の絵で求める（霧の細かい模様を潰さないように）。
+    // 霧の模様のずれ（カメラと流れ）は、time を巻き戻さずに倍精度で求めてから周期に巻き戻す（時が巻き戻っても模様が跳ばない）。
+    const cl = p.cloud;
+    const sky = this.target('sky', Math.ceil(W / 4), Math.ceil(H / 4));
+    this.pass('sky', sky, { cloud: this.cloudTex }, {
+      cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCut: cl.cut, cK: cl.k, res: [W, H], tainted: p.taint.length ? 1 : 0, ...fogOffsets(p.time, p.camX, p.camY),
+    });
+    const inputs = { scene: this.tex.scene, light: this.tex.light, emis: this.tex.emis, sky: sky.tex };
     // 箱庭のぼかし用：灯りをかけながら縮め、2 回ぼかす（引いていない時は作らない）。
     if (p.mini > 0) {
-      this.pass('lit', s1, inputs, { flash: p.flash, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA });
+      this.pass('lit', s1, inputs, { flash: p.flash, cK: cl.k, amb: p.amb, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA });
       for (let i = 0; i < 2; i++) {
         this.pass('blur', s2, { src: s1.tex }, { dir: [1 / w4, 0] });
         this.pass('blur', s1, { src: s2.tex }, { dir: [0, 1 / h4] });
@@ -350,7 +448,7 @@ export class Post {
     }
     const w8 = Math.ceil(W / (q * 2)), h8 = Math.ceil(H / (q * 2));
     const b1 = this.target('b1', w8, h8), b2 = this.target('b2', w8, h8);
-    this.pass('lit', s2, inputs, { flash: p.flash, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA });
+    this.pass('lit', s2, inputs, { flash: p.flash, cK: cl.k, amb: p.amb, px: [0.25 / w4, 0.25 / h4], res: [W, H], veil: p.veil, veilA: p.veilA });
     this.pass('bright', b1, { src: s2.tex }, { px: [0.5 / w8, 0.5 / h8] });
     for (let i = 0; i < 3; i++) {
       this.pass('blur', b2, { src: b1.tex }, { dir: [1.5 / w8, 0] });
@@ -359,7 +457,7 @@ export class Post {
     const taint: number[] = [];
     for (let i = 0; i < MAX_TAINT; i++) {
       const t = p.taint[i];
-      taint.push(t ? t.x : 0, t ? t.y : 0, t ? t.r : 0);
+      taint.push(t ? t.x : 0, t ? t.y : 0, t ? t.r : 0, t ? (t.id * 5.1) % NOISE_P : 0);
     }
     const la: number[] = [], lb: number[] = [];
     for (let i = 0; i < MAX_LIGHTS; i++) {
@@ -367,12 +465,26 @@ export class Post {
       la.push(have ? p.lights[o] : 0, have ? p.lights[o + 1] : 0, have ? p.lights[o + 2] : 0);
       lb.push(have ? p.lights[o + 3] : 1, have ? p.lights[o + 4] : 0, 0);
     }
+    // 穢れの霧の縁の流れ：1000 秒で一周する円の上を動く。粒のずれはコマごとに変える。
+    const ta = (p.time % 1000) * 0.0062832, [tF01, tF23] = octaves(Math.cos(ta) * 5.4, Math.sin(ta) * 5.4);
+    // zw は区画ごとのずらし（奇数：区画ごとに違う所を引く）。
+    const gs = Math.floor((p.time % 1) * 997), grain = [gs % NOISE_P, Math.floor(gs / NOISE_P), 1 + 2 * ((gs * 7) % 16), 1 + 2 * ((gs * 13) % 16)];
     const ld = this.target('ld', w4, h4);
     this.pass('ldir', ld, {}, { res: [W, H], la, lb });
     this.pass('final', null, { ...inputs, soft: s1.tex, bloom: b1.tex, nrm: this.tex.nrm, ldir: ld.tex }, {
+      cK: cl.k,
       amb: p.amb,
-      flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, time: p.time % 1000, fogK: p.fog,
-      fogDay: p.fogDay, camOff: [p.camX, p.camY], res: [W, H], taint, veil: p.veil, veilA: p.veilA,
+      flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, fogK: p.fog,
+      fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, veil: p.veil, veilA: p.veilA, tF01, tF23, grain,
     });
+    mark?.('仕上げ：光と霧');
   }
+
+  /** ここまでの命令を GPU が終えるまで待つ（開発時の ?prof=sync だけ。1 画素を読み返す）。 */
+  sync(): void {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.px);
+  }
+  private px = new Uint8Array(4);
 }

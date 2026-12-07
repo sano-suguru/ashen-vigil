@@ -6,7 +6,7 @@
 // 集落の誕生・陥落で後から変わる地面と場所（廃村）は、Game が保存して読み込み時に描き直す。
 import { Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
-import { footprint as footprint_, eachFootCell as eachFootCell_ } from '../game/footprint';
+import { footprint as footprint_, eachFootCell as eachFootCell_, maxFootReach as maxFootReach_ } from '../game/footprint';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_ } from '../game/constants';
 import { makeGates as ringGates } from '../game/ring';
 import type { Prop, Site, Pile, Gate, SiteKind, Scorch, Cache } from '../game/types';
@@ -20,8 +20,10 @@ import { segDistance, growCluster, WeightedBag, type Anchor, type Blueprint } fr
 import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
 // 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
-const footprint = footprint_, eachFootCell = eachFootCell_;
+const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_;
+/** 物の索引の升の大きさ（World.eachPropNear）。 */
+const PROP_BIN = 128, PROP_COLS = Math.ceil(WORLD_W / PROP_BIN), PROP_ROWS = Math.ceil(WORLD_H / PROP_BIN);
 
 export const G_GRASS = 0, G_ROAD = 1, G_FOREST = 2, G_WATER = 3, G_GRAVE = 4, G_RUIN = 5, G_VILLAGE = 6, G_FORD = 7, G_BRIDGE = 8;
 /** 第4段階の土地の地面。沼・灰の荒野・岩場・古戦場・古い畑の跡。 */
@@ -786,8 +788,31 @@ export class World {
   /** 川の様子を変える。変わったら地面と通行を直す。 */
   setRiverMode(m: RiverMode): boolean {
     if (m === this.riverMode) return false;
+    const wasW = this.waterBlocks(G_WATER), wasF = this.waterBlocks(G_FORD);
     this.riverMode = m;
-    this.rebuildBaseNav();
+    const nowW = this.waterBlocks(G_WATER), nowF = this.waterBlocks(G_FORD);
+    // 通れるかが変わった水の升目だけを直す（地図全体は作り直さない）。
+    if (wasW !== nowW || wasF !== nowF) {
+      const opened = new Set<number>(), blocked: number[] = [];
+      const ground = this.ground, base = this.baseNav, nav = this.nav, owner = this.navOwner;
+      for (let gy = 1; gy < GRID_H - 1; gy++)
+        for (let k = gy * GRID_W + 1, end = gy * GRID_W + GRID_W - 1; k < end; k++) {
+          const g = ground[k];
+          let now: boolean;
+          if (g === G_WATER) { if (wasW === nowW) continue; now = nowW; }
+          else if (g === G_FORD) { if (wasF === nowF) continue; now = nowF; }
+          else continue;
+          // 水が塞ぐ升目には物の番号を付けない（rebuildBaseNav と同じ）。開いた升目は、かかる物で塞ぎ直す。
+          base[k] = now ? N_BLOCK : N_FREE;
+          this.propCell[k] = -1;
+          if (owner[k] < 0) nav[k] = base[k];
+          if (now) blocked.push(k); else opened.add(k);
+        }
+      this.remark(opened);
+      this.navVersion++;
+      if (blocked.length) this.noteLand(this.landBlocked, blocked);
+      if (opened.size) this.noteLand(this.landOpened, opened);
+    }
     for (const r of this.rivers) {
       let x0 = 1e9, x1 = -1e9;
       for (const p of r.pts) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); }
@@ -1650,13 +1675,35 @@ export class World {
 
   /** 円の中の物を片付ける（描かず、通れる）。 */
   clearAround(x: number, y: number, r: number, ragged = false): void {
-    for (const p of this.props) {
+    const gone = new Set<number>();
+    for (let i = 0; i < this.props.length; i++) {
+      const p = this.props[i];
       if (p.hidden || Math.abs(p.x - x) > r || Math.abs(p.y - y) > r) continue;
       const edge = ragged ? r * (0.78 + valueNoise(p.x / 70, p.y / 70, this.seed + 79) * 0.3) : r;
       if (dist(p.x, p.y, x, y) > edge) continue;
+      if (this.propSolid(p)) gone.add(i);
       p.hidden = true;
     }
-    this.rebuildBaseNav();
+    // 片付けた物の升目だけを開ける（地図全体は作り直さない）。
+    // 崖は升目に番号を付けないので、形の升目をすべて開け、ほかの理由で塞がる所は塞ぎ直しに任せる。
+    const opened = new Set<number>();
+    for (const i of gone) {
+      const p = this.props[i];
+      if (p.kind !== 'cliff') { this.openCells(i, opened); continue; }
+      const f = footprint(`${p.kind}:${p.variant}`);
+      if (!f) continue;
+      eachFootCell(f, p.x, p.y, propRot(p, i), (k) => {
+        const gx = k % GRID_W, gy = (k - gx) / GRID_W;
+        if (gx === 0 || gy === 0 || gx === GRID_W - 1 || gy === GRID_H - 1 || this.waterBlocks(this.ground[k])) return;
+        this.propCell[k] = -1;
+        this.baseNav[k] = N_FREE;
+        if (this.navOwner[k] < 0) this.nav[k] = N_FREE;
+        opened.add(k);
+      });
+    }
+    this.remark(opened, gone);
+    this.navVersion++;
+    this.noteLand(this.landOpened, opened);
   }
 
   /** 場所（落ちた集落の跡の廃村）を足す。 */
@@ -1689,6 +1736,40 @@ export class World {
   cellOf(x: number, y: number): number {
     const gx = clamp(Math.floor(x / CELL), 0, GRID_W - 1), gy = clamp(Math.floor(y / CELL), 0, GRID_H - 1);
     return gx + gy * GRID_W;
+  }
+
+  /**
+   * 物の真ん中による粗い升（PROP_BIN 四方）ごとの、物の番号の索引（升ごとに番号の若い順）。物の数が変わったら作り直す
+   * （物は動かず、増えるだけ。物を動かす・取り除く仕組みを足す時は、ここも直す）。配列そのものが差し替わった時も作り直す。
+   * 近くの物を探すたびに、世界じゅうの物をなめないため。
+   */
+  private propBins: { of: Prop[]; count: number; start: Int32Array; items: Int32Array } | null = null;
+
+  /** 真ん中が [x0, x1] × [y0, y1] にかかる升の物の番号を、一つずつ渡す（升の中の物は、四角の外のこともある）。 */
+  eachPropNear(x0: number, y0: number, x1: number, y1: number, each: (i: number) => void): void {
+    const B = PROP_BIN, cols = PROP_COLS, rows = PROP_ROWS;
+    let pb = this.propBins;
+    if (!pb || pb.of !== this.props || pb.count !== this.props.length) {
+      const props = this.props, n = props.length;
+      const binOf = new Int32Array(n), start = new Int32Array(cols * rows + 1);
+      for (let i = 0; i < n; i++) {
+        const c = clamp(Math.floor(props[i].x / B), 0, cols - 1), r = clamp(Math.floor(props[i].y / B), 0, rows - 1);
+        binOf[i] = c + r * cols;
+        start[binOf[i] + 1]++;
+      }
+      for (let b = 0; b < cols * rows; b++) start[b + 1] += start[b];
+      const fill = start.slice(0, cols * rows), items = new Int32Array(n);
+      for (let i = 0; i < n; i++) items[fill[binOf[i]]++] = i;
+      pb = this.propBins = { of: props, count: n, start, items };
+    }
+    const c0 = clamp(Math.floor(x0 / B), 0, cols - 1), c1 = clamp(Math.floor(x1 / B), 0, cols - 1);
+    const r0 = clamp(Math.floor(y0 / B), 0, rows - 1), r1 = clamp(Math.floor(y1 / B), 0, rows - 1);
+    const { start, items } = pb;
+    for (let r = r0; r <= r1; r++)
+      for (let c = c0; c <= c1; c++) {
+        const b = c + r * cols;
+        for (let j = start[b]; j < start[b + 1]; j++) each(items[j]);
+      }
   }
 
   /** 物の状態（伐採など）が変わったら呼ぶ。 */
@@ -1786,10 +1867,18 @@ export class World {
 
   /** 物を取り除いた後に、その周りの通行状態だけを直す。 */
   clearProp(i: number): void {
+    const opened = new Set<number>();
+    this.openCells(i, opened);
+    this.remark(opened, new Set([i]));
+    this.navVersion++;
+    this.noteLand(this.landOpened, opened);
+  }
+
+  /** 物 i が番号を付けた升目を開け、opened に足す。 */
+  private openCells(i: number, opened: Set<number>): void {
     const p = this.props[i];
     const f = p.kind === 'tree' ? null : footprint(`${p.kind}:${p.variant}`);
     const rr = Math.max(p.r, f ? f.reach : 0);
-    const opened = new Set<number>();
     for (let y = p.y - rr - CELL; y <= p.y + rr + CELL; y += CELL / 2)
       for (let x = p.x - rr - CELL; x <= p.x + rr + CELL; x += CELL / 2) {
         const k = this.cellOf(x, y);
@@ -1800,20 +1889,43 @@ export class World {
           opened.add(k);
         }
       }
-    // 開けた升目に、隣の物（重なって立つ木の幹など）がかかっていれば、塞ぎ直す。
-    // 升目には物の番号を一つしか持てないので、後から置いた物を取ると、前の物の幹にも穴が開いていた。
-    if (opened.size) {
-      const far = rr + CELL * 2;
-      this.props.forEach((q, j) => {
-        if (j === i || Math.abs(q.x - p.x) > far + 200 || Math.abs(q.y - p.y) > far + 200 || !this.propSolid(q)) return;
-        const fq = q.kind === 'tree' ? null : footprint(`${q.kind}:${q.variant}`);
-        const rq = Math.max(q.r, fq ? fq.reach : 0);
-        if (Math.abs(q.x - p.x) > far + rq || Math.abs(q.y - p.y) > far + rq) return;
-        this.markProp(j, opened);
-      });
+  }
+
+  /**
+   * 開けた升目に、ほかの物（重なって立つ木の幹など。skip は除く）や祭壇がかかっていれば、塞ぎ直す。
+   * 升目には物の番号を一つしか持てないので、後から置いた物を取ると、前の物にも穴が開く。番号の若い順に塞ぎ直し、
+   * 地図全体を作り直した時と同じ升目・同じ番号にする。かかりそうな物は、開けた升目の粗い升（8 マス四方）で選ぶ。
+   */
+  private remark(opened: Set<number>, skip?: Set<number>): void {
+    if (!opened.size) return;
+    const BW = Math.ceil(GRID_W / 8), BH = Math.ceil(GRID_H / 8);
+    const bins = new Uint8Array(BW * BH);
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const k of opened) {
+      const gx = k % GRID_W, gy = Math.floor(k / GRID_W);
+      bins[(gx >> 3) + (gy >> 3) * BW] = 1;
+      x0 = Math.min(x0, gx * CELL); x1 = Math.max(x1, gx * CELL + CELL);
+      y0 = Math.min(y0, gy * CELL); y1 = Math.max(y1, gy * CELL + CELL);
     }
-    this.navVersion++;
-    this.noteLand(this.landOpened, opened);
+    // 形を引く前に、開けた升目を囲む四角から、どの形でも届かない物を外す。
+    const far = maxFootReach() + CELL * 2;
+    const touches = (x: number, y: number, r: number): boolean => {
+      const bx0 = Math.max(0, Math.floor((x - r) / (CELL * 8))), bx1 = Math.min(BW - 1, Math.floor((x + r) / (CELL * 8)));
+      const by0 = Math.max(0, Math.floor((y - r) / (CELL * 8))), by1 = Math.min(BH - 1, Math.floor((y + r) / (CELL * 8)));
+      for (let by = by0; by <= by1; by++)
+        for (let bx = bx0; bx <= bx1; bx++) if (bins[bx + by * BW]) return true;
+      return false;
+    };
+    for (let j = 0; j < this.props.length; j++) {
+      const q = this.props[j];
+      const qr = q.r + far;
+      if (q.x < x0 - qr || q.x > x1 + qr || q.y < y0 - qr || q.y > y1 + qr) continue;
+      if ((skip && skip.has(j)) || !this.propSolid(q)) continue;
+      const fq = q.kind === 'tree' ? null : footprint(`${q.kind}:${q.variant}`);
+      if (touches(q.x, q.y, Math.max(q.r, fq ? fq.reach : 0) + CELL)) this.markProp(j, opened);
+    }
+    const altar = footprint('altar:0')!;
+    for (const s of this.sites) if (touches(s.altarX, s.altarY, altar.reach + CELL)) this.blockAltar(s);
   }
 }
 

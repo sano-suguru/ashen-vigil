@@ -9,6 +9,8 @@ export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife
 
 /** 働く拍子ひとつの長さ（r.anim の単位。木を切る・石を割る時は r.anim が 1 秒に 3 進むので、0.8 秒に一振り）。 */
 export const BEAT = 2.4;
+/** 木を切る・石を割る間に r.anim が 1 秒に進む量（住民と、木を伐る主人公で同じ）。 */
+export const WORK_RATE = 3;
 /** 拍子の中で打つ所（0〜1）。ここで「打つ」のコマに入り、音と木屑が出る。 */
 const HIT_AT = 0.55;
 
@@ -104,6 +106,8 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
     if (!s) return undefined;
     return (s.arrows ?? 0) >= 1 ? 'bow' : s.stock.stone >= 1 ? 'stone' : undefined;
   }
+  // 昼に鴉を射る狩人は弓（§28）。
+  if ((g.crowShot.get(r.id) ?? -1) > g.clock.day * 1e4 + g.clock.t) return 'bow';
   const t = r.task;
   if (!t || t.phase >= 2) return undefined;
   if (t.kind === 'chop') {

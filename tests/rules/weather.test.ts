@@ -2,12 +2,12 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import { lightSources, nextLightFrame } from '../../src/game/light';
-import { seasonOf, setSeasonPlan } from '../../src/game/time';
+import { seasonOf, makeCalendar } from '../../src/game/time';
 import { variantFor, applyVariant, USTATS } from '../../src/game/undead';
 import { B_SWAMP, B_ASH, B_FOREST, B_HIGH } from '../../src/world/terrain';
 import { G_WATER, G_FORD, N_BLOCK } from '../../src/world/world';
 import { GRID_W, GRID_H } from '../../src/game/constants';
-import { newGame } from '../helpers/game';
+import { newGame, toDusk, run } from '../helpers/game';
 
 /** 世界の端から離れた、川と浅瀬の格子。 */
 function riverCells(g: Game): { water: number; ford: number } {
@@ -25,10 +25,12 @@ describe('天候', () => {
 
   test('雨の日は篝火・松明の照らす範囲が 0.75 倍', () => {
     const g = newGame();
+    toDusk(g);
+    run(g, 120, { until: () => g.night }); // 篝火が燃えるのは夜だけ
     g.addBuilding(g.home, 'brazier', g.body.x + 30, g.body.y, 0, true); // 主人公のそばに篝火を一つ置く
-    g.weather = 'clear'; nextLightFrame();
+    g.weather = 'clear'; nextLightFrame(g);
     const lit0 = lightSources(g).filter((l) => l.fire).map((l) => l.r);
-    g.weather = 'rain'; nextLightFrame();
+    g.weather = 'rain'; nextLightFrame(g);
     const lit1 = lightSources(g).filter((l) => l.fire).map((l) => l.r);
     expect(lit0.length).toBeGreaterThan(0);
     expect(lit1[0] / lit0[0]).toBeCloseTo(0.75, 2);
@@ -70,12 +72,11 @@ describe('川', () => {
 
 describe('季節', () => {
   test('長い冬の世界では冬が 8 日', () => {
-    newGame();
-    setSeasonPlan([5, 5, 5, 8]);
-    expect(seasonOf(16)).toBe(3);
-    expect(seasonOf(23)).toBe(3);
-    expect(seasonOf(24)).toBe(0);
-    setSeasonPlan([5, 5, 5, 5]);
+    const g = newGame();
+    g.cal = makeCalendar([5, 5, 5, 8], g.world.history.yearsAgo);
+    expect(seasonOf(g.cal, 16)).toBe(3);
+    expect(seasonOf(g.cal, 23)).toBe(3);
+    expect(seasonOf(g.cal, 24)).toBe(0);
   });
 });
 

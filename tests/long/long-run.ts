@@ -19,7 +19,7 @@ import { Game } from '../../src/game/game';
 import * as WorldMod from '../../src/world/world';
 import { chooseConstruction } from '../../src/game/village';
 import { MAX_SETTLEMENTS, WORLD_W, WORLD_H } from '../../src/game/constants';
-import { STEP, guard, reload } from '../helpers/game';
+import { STEP, guard, reload, overlappingBuildings } from '../helpers/game';
 
 export const LIMIT = { chooseMs: 20, dayMs: 4000, tickMs: 500, genMs: 2000, saveBytes: 1 << 20, loadMs: 2000 };
 const now = () => performance.now();
@@ -40,6 +40,8 @@ export function broken(g: Game): string[] {
   for (const u of g.undead) if (!Number.isFinite(u.x) || !Number.isFinite(u.y) || !Number.isFinite(u.hp)) bad.push(`死者の数 ${u.kind}`);
   for (const st of g.siteState) if (st.miasma != null && !(st.miasma >= 0 && st.miasma <= 100)) bad.push(`穢れ ${st.miasma}`);
   if (g.settlements.filter((s) => !s.fallen).length > MAX_SETTLEMENTS) bad.push('集落が多すぎる');
+  // 建物どうしは体が重ならない（ほかの集落の建物とも）。
+  for (const o of overlappingBuildings(g)) bad.push(`建物が重なっている：${o}`);
   return bad;
 }
 

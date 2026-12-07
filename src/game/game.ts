@@ -1,19 +1,22 @@
 // ゲーム全体の状態と、1 tick の進行。
 // 世界にはいくつもの集落があり（設計書 §3）、主人公の近くの集落だけを住民一人ずつ動かす（詳しさの切り替え）。
+import { nextLightFrame, makeLightCache } from './light';
 import { Rng } from '../core/rng';
 import { dist } from '../core/math';
 import { World } from '../world/world';
 import { FlowField } from '../world/nav';
-import { SAVE_KEY, EXPLORE_W, EXPLORE_H, EXPLORE_CELL, DAYS_PER_SEASON } from './constants';
+import { SAVE_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CELL as EXPLORE_CELL_, DAYS_PER_SEASON } from './constants';
+// 毎コマ使うので手元に写す（テストでは、読み込んだ値を使うたびに問い合わせる形になり重い。CLAUDE.md）。
+const EXPLORE_W = EXPLORE_W_, EXPLORE_H = EXPLORE_H_, EXPLORE_CELL = EXPLORE_CELL_;
 import { ringLv, ringR, segAngle } from './ring';
-import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonStart, yearStart, setSeasonPlan, setEraBase, eraOf, eraText } from './time';
+import { AGE_DAYS, type Clock, isNight, dayLen, nightLen, phaseName, seasonOf, seasonStart, yearStart, eraOf, eraText, makeCalendar, type WorldCalendar } from './time';
 import * as Lore from './lore';
 import * as Tips from './tips';
 import type { BirthKind } from './types';
 import type { Building, BuildingType, Resident, Undead, Animal, Body, LogEntry, Weather, LifeNote, Drop, SiteState, Settlement, NpcKnight, Site, Pile, Cache, Corpse, Remains, Deed, Scorch, PersonRecord, YearMark } from './types';
 import { kanjiNum, type LoreRecord } from '../world/history';
 import type { UndeadKind } from '../art/kinds';
-import { BUILD_DEFS, isWall, bodyRect } from './buildings';
+import { BUILD_DEFS, isWall, bodyRect, lotOf } from './buildings';
 import type { SfxName } from '../audio/audio';
 import { LOOK_COUNTS, type Job } from '../art/kinds';
 import { MALE_NAMES, FEMALE_NAMES } from './lines';
@@ -74,6 +77,8 @@ export interface SfxEvent {
   x: number | null;
   y: number | null;
   volume?: number;
+  /** 鳴らすまでの秒（いくつも一度に崩れた時に、ずらして鳴らす）。 */
+  delay?: number;
 }
 
 /** 新しい世界の始め方（設計書 §26）。 */
@@ -91,8 +96,13 @@ export interface LifeOver {
   cause: string;
 }
 
+/** 決まりのために灯りの一覧を作り直す間（秒）。 */
+const LIGHT_REFRESH = 0.1;
+
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 29;
+export const SAVE_VERSION = 36;
+/** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
+const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
 export interface SaveData {
   version: number;
@@ -106,6 +116,7 @@ export interface SaveData {
   settlements: Settlement[];
   homeSid: number;
   buildings: Building[];
+  gone: Building[];
   residents: Resident[];
   npcs: NpcKnight[];
   undead: Undead[];
@@ -138,6 +149,10 @@ export interface SaveData {
   deeds: Deed[];
   extraLore: LoreRecord[];
   missingRest: boolean;
+  campNight: number;
+  abstractT: number;
+  killedAtDusk: number;
+  deathsAtDusk: number;
   scorches: Scorch[];
   riverMode: World['riverMode'];
   /** 前の世界から来る人物（まだ門に着いていない）。 */
@@ -188,6 +203,8 @@ export class Game {
   world: World;
   rng: Rng;
   clock: Clock = { day: 1, t: 0 };
+  /** 世界の暦（季節ごとの日数と紀年の基点。time.ts）。世界から決まるので保存しない。 */
+  cal: WorldCalendar;
   nextId = 1;
   settlements: Settlement[] = [];
   /** 主人公の自分の集落（住んでいる集落。騎士は誓った集落に住む）。 */
@@ -258,6 +275,29 @@ export class Game {
   planFail = new Map<string, number>();
   /** planFail を覚えている日（日が変わったら planFail を空にする）。 */
   planFailDay = -1;
+  // 仕組みの刻みと覚え。モジュールに置くと、読み込み直した時（同じページで新しい Game を作る）に前のゲームの値を持ち越すので、ここに置く。
+  /** 遠くの集落を数字で進める刻みの溜まり（life.ts。保存して、読み込み直しても同じ時に進める）。 */
+  abstractT = 0;
+  /** 夕暮れの時点の、倒した数と死んだ数（夜明けの知らせで一夜の数を出す。undead.ts。夜の間に保存しても、夕暮れから数える）。 */
+  killedAtDusk = 0;
+  deathsAtDusk = 0;
+  /** 行方知れずの騎士の野営地で、屍騎士が起き上がった日（undead.ts。読み込み直した同じ夜に、また起き上がらせない）。 */
+  campNight = -1;
+  /** 次の屍犬の群れの番号（undead.ts）。読み込んだ時は、残っている群れの番号の次から。 */
+  packSeq = 1;
+  /** 集落ごとの、弔えない亡骸の知らせを出した日（residents.ts。保存しない：読み込み直した日にもう一度知らせるだけ）。 */
+  noRiteWarned = new Map<number, number>();
+  /** 主人公が獣の姿で夜を過ごしたあと、野で目を覚ました（werewolf.ts。main.ts が拾う）。 */
+  wokeAfield = false;
+  /** 訪ねた場所を拾う間引き（lore.ts）と、主人公のまわりに気づく間引き（hero.ts）。保存しない（読み込み直すと、すぐに一度見る）。 */
+  loreVisitT = 0;
+  heroNoticeT = 0;
+  /** 話している最中の助言と、助言の間引き（tips.ts。保存しない）。 */
+  tipSpeaking: { id: Tips.TipId; rid: number; lines: string[]; i: number; t: number } | null = null;
+  /** 非常時に途中でやめ、話し直しを待つ手引き（できごとには残してあるので、話し直す時は残さない）。保存しない。 */
+  tipsCut: Tips.TipId[] = [];
+  tipCheckT = 0;
+  tipRestT = 0;
   jobT = 0;
   /** 主人公が決めるのを待っている、感染した家族（匿うか外へ出すか。§26 K）。 */
   pendingHide: number[] = [];
@@ -296,12 +336,41 @@ export class Game {
   bandaged = new Map<number, number>();
   /** 夜の聖堂で手当てしている時刻（聖堂の建物 ID → 日×1e4＋秒。窓の灯を強める。§40）。保存しない。 */
   chapelTend = new Map<number, number>();
-  /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。 */
-  watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number }>();
-  /** 警鐘が鳴っている集落と、駆けつける所・敵がいなくなってからの秒数。 */
-  watchAlarm = new Map<number, { x: number; y: number; quiet: number }>();
+  /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。up は登っている途中か降りている途中か（描く向きに使う）。 */
+  watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number; up?: boolean }>();
+  /**
+   * 警鐘（集落ごと。保存しない。watch.ts）：駆けつける所・敵がいなくなってからの秒・叫び直すまでの秒・
+   * この警鐘で覚えた破れ目（同じ所の叫び直しを見分ける）。
+   */
+  watchAlarm = new Map<number, { x: number; y: number; quiet: number; hush?: number; told?: import('./watch').Told[] }>();
+  /** 昼に鴉を射ている狩人と、弓を手にしている時刻の終わり（保存しない。residents.ts の shootCrows）。 */
+  crowShot = new Map<number, number>();
+  /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */
+  lightT = 0;
+  lights = makeLightCache();
+  /** 探った所を最後に塗った時の、主人公の升（updateExplored。保存しない）。 */
+  private exploredX = NaN;
+  private exploredY = NaN;
+  /** 家の中で死霊に襲われた人の叫び（集落ごと。近くの夜番と騎士だけが駆けつける。保存しない。watch.ts）。 */
+  watchCry = new Map<number, { x: number; y: number; t: number }[]>();
+  /** 外から叩かれている柵・門（集落ごと。夜番と見張りがその内側へ寄る。保存しない。watch.ts）。 */
+  watchStruck = new Map<number, import('./watch').Struck[]>();
+  /** 叩かれている柵へ寄りに行っている守り手と、その柵（住民ごと。保存しない。residents.ts）。 */
+  watchStruckGoing = new Map<number, import('./watch').Struck>();
+  /** 歩いて着けなかった、叩かれている柵の寄る所（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
+  watchStruckSkip = new Map<number, { x: number; y: number }[]>();
+  /** 叩かれている柵のために登った高い所（住民ごと。叩かれなくなったら降りて持ち場へ戻るため。保存しない。residents.ts）。 */
+  watchStruckPerch = new Map<number, object>();
+  /** 夜に破れ目を塞いでいる途中の手間（壁ごとの秒。夜明けに空にする。保存しない。residents.ts）。 */
+  watchPlug = new Map<number, number>();
+  /** 歩いて着けなかった破れ目（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
+  watchPlugSkip = new Map<number, Set<number>>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
   watchMove: { rid: number; to: number }[] = [];
+  /** 警鐘で家から起きて破れ目へ駆けつけた大人と、一撃受けたか（集落ごと。一撃受けるか警鐘が止めば戻る。保存しない。watch.ts）。 */
+  watchRoused = new Map<number, Map<number, boolean>>();
+  /** 一撃受けて退いた起きた大人（その夜はもう起こさない。夜明けに空にする。保存しない。watch.ts）。 */
+  watchSpent = new Set<number>();
   watchT = 0;
   /** 住民一人ずつ動かしている集落。 */
   detailed = new Set<number>();
@@ -335,6 +404,15 @@ export class Game {
   resting: false | 'dusk' | 'dawn' = false;
   /** 最近話した言葉（同じ言葉が続かないように。§15 の 4）。 */
   lineBag: string[] = [];
+  /** 警鐘の叫びのくじ袋（言い方の種類ごと。同じ言い方が続かないように。保存しない。watch.ts）。 */
+  alarmBag = new Map<string, number[]>();
+  /**
+   * 取り払われた建物の写し（建て替えで外した柵、輪を広げて外した柵、片づけた畑、住み直した跡など）。これまでの早送りで、
+   * 取り払われる前の年の景色に描く（past.ts）。主人公の一生より昔の物は捨てる。
+   */
+  gone: Building[] = [];
+  /** その夜に破れ目を叫んだ集落（同じ夜の次の破れ目は「も」で言う。夜明けに空にする。保存しない。watch.ts）。 */
+  watchNightCried = new Set<number>();
   private bIndex = new Map<number, Building>();
   private rIndex = new Map<number, Resident>();
   private bBySid = new Map<number, Building[]>();
@@ -344,11 +422,9 @@ export class Game {
 
   /** `world` は、起動の画面が段ごとに作り終えた同じ種の世界（なければここで作る）。 */
   constructor(seed: number, save?: SaveData, opts: GameOpts = {}, world?: World) {
-    Tips.reset();
     this.world = world ?? new World(seed);
     const w = this.world.mods.winterDays;
-    setSeasonPlan([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w]);
-    setEraBase(this.world.history.yearsAgo);
+    this.cal = makeCalendar([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w], this.world.history.yearsAgo);
     this.rng = new Rng(seed ^ 0x5bd1e995);
     this.explored = new Uint8Array(EXPLORE_W * EXPLORE_H);
     this.body = BodySys.createBody(this.world.vx, this.world.vy + 30);
@@ -357,7 +433,12 @@ export class Game {
     this.siteState = this.world.sites.map(() => ({ wood: 0, stone: 0, guardDay: 0, lordDownDay: 0 }));
     // 新しい世界は setupNew の中で歩ける升目を作り終えている（一日目の朝の置き方に要る）。
     if (save) { this.load(save); this.navDirty = true; }
-    else this.setupNew(opts);
+    else {
+      this.setupNew(opts);
+      this.killedAtDusk = this.stats.killed;
+      this.deathsAtDusk = this.stats.deaths;
+    }
+    for (const u of this.undead) if (u.pack != null && u.pack >= this.packSeq) this.packSeq = u.pack + 1;
     Life.updateDetail(this, true);
   }
 
@@ -436,12 +517,12 @@ export class Game {
   }
 
   get night(): boolean {
-    return isNight(this.clock);
+    return isNight(this.cal, this.clock);
   }
 
   /** 記録に添える時間帯（「朝」「夕暮れ」）。数字の時刻は出さない（§33 の 28）。 */
   timeText(): string {
-    return phaseName(this.clock);
+    return phaseName(this.cal, this.clock);
   }
 
   // ---- 新しい世界 ----
@@ -505,13 +586,20 @@ export class Game {
     return r;
   }
 
-  addBuilding(s: Settlement, type: BuildingType, x: number, y: number, rot: number, done: boolean, ring?: number): Building {
+  /** 集落の性格に合う家の型をくじで選ぶ（置き場所を探す前に決め、その型の敷地で探す）。 */
+  houseVariant(s: Settlement): number {
+    return this.rng.pick(KIND_HOUSES[s.kind] ?? [0, 1, 2, 3]);
+  }
+
+  /** variant を省くと、家は houseVariant で選ぶ。 */
+  addBuilding(s: Settlement, type: BuildingType, x: number, y: number, rot: number, done: boolean, ring?: number, variant?: number): Building {
     const def = BUILD_DEFS[type];
-    const variant = type === 'house' ? this.rng.pick(KIND_HOUSES[s.kind] ?? [0, 1, 2, 3]) : 0;
+    const v = variant ?? (type === 'house' ? this.houseVariant(s) : 0);
+    const { w, d } = lotOf(type, v);
     const b: Building = {
-      id: this.id(), sid: s.id, type, x, y, rot, w: def.w, d: def.d, variant,
+      id: this.id(), sid: s.id, type, x, y, rot, w, d, variant: v,
       hp: def.maxHp, maxHp: def.maxHp, progress: done ? 1 : 0, supplied: done, broken: false,
-      ring, occupants: [], doorX: x, doorY: y + def.d / 2 + 6,
+      ring, occupants: [], doorX: x, doorY: y + d / 2 + 6,
     };
     if (type === 'farm') b.growth = 0;
     if (isWall(type)) {
@@ -531,8 +619,26 @@ export class Game {
     return b;
   }
 
+  /**
+   * 描く間だけ、建物の一覧を差し替える（これまでの早送りで昔の集落を描く。past.ts）。前の一覧を返す。ゲームを進める前に必ず戻す。
+   * 差し替えるのは一覧（bOf も）だけで、番号で引く building(id) はいまの建物を返す（描く物は一覧から読む）。
+   */
+  swapBuildings(list: Building[]): Building[] {
+    const old = this.buildings;
+    this.buildings = list;
+    this.bDirty = true;
+    return old;
+  }
+
   removeBuilding(b: Building): void {
     this.buildings = this.buildings.filter((o) => o !== b);
+    // 世界の一日目より後に、建ち上がっていた物を取り払った時だけ、昔の景色のために残す。
+    if (b.progress >= 1 && this.clock.day > 1) {
+      const day = this.clock.day;
+      this.gone = this.gone.filter((o) => o.goneDay! > day - GONE_KEEP_YEARS * AGE_DAYS);
+      this.gone.push({ ...b, occupants: [], goneDay: day });
+      if (this.gone.length > GONE_MAX) this.gone.splice(0, this.gone.length - GONE_MAX);
+    }
     this.bIndex.delete(b.id);
     this.bDirty = true;
     this.navDirty = true;
@@ -594,11 +700,11 @@ export class Game {
     if (r.record.length > 60) r.record.splice(1, 1);
   }
 
-  play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number): void {
+  play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number, delay?: number): void {
     if ((this.resting || this.flowing) && name !== 'bell_dusk') return;
     if (this.flowing) return;
     if (x != null && y != null && dist(x, y, this.body.x, this.body.y) > 900) return;
-    this.sfx.push({ name, x, y, volume });
+    this.sfx.push({ name, x, y, volume, delay });
   }
 
   addFx(f: Omit<Fx, 't'>): void {
@@ -615,10 +721,12 @@ export class Game {
 
   /** 1 tick 進める。dt は秒。 */
   update(dt: number, input: BodySys.BodyInput | null): void {
+    // 灯りの一覧は、描画だけでなく死霊の弱まりなど決まりも見るので、画面のない sim・テストでも少しずつ作り直す（毎コマだと重い）。
+    if ((this.lightT += dt) >= LIGHT_REFRESH) { this.lightT = 0; nextLightFrame(this, true); }
     const wasNight = this.night;
     const prevDay = this.clock.day;
     this.clock.t += dt;
-    const total = dayLen(this.clock.day) + nightLen(this.clock.day);
+    const total = dayLen(this.cal, this.clock.day) + nightLen(this.cal, this.clock.day);
     if (this.clock.t >= total) {
       this.clock.t -= total;
       this.clock.day++;
@@ -688,6 +796,7 @@ export class Game {
     Jobs.keepVigil(this);
     Funeral.onDusk(this, (r, cause) => Residents.die(this, r, cause, true));
     Gate.onDusk(this);
+    Village.kindleIfDue(this); // 夜を飛ばす時（passNight）も、篝火に薪をくべる
     Residents.onDusk(this);
     Travel.onDusk(this);
     Npc.onDusk(this);
@@ -721,13 +830,13 @@ export class Game {
     Residents.onDawn(this);
     Growth.onDawn(this);
     Travel.onDawn(this);
-    if (seasonStart(this.clock.day)) {
+    if (seasonStart(this.cal, this.clock.day)) {
       // 季節の変わり目。年は春に変わり、人は一つ年を取る（§33 の 3）。
-      if (yearStart(this.clock.day)) Residents.ageUp(this);
-      const s = seasonOf(this.clock.day);
+      if (yearStart(this.cal, this.clock.day)) Residents.ageUp(this);
+      const s = seasonOf(this.cal, this.clock.day);
       const name = ['春', '夏', '秋', '冬'][s];
       const msg = ['土が緩む。', '夜が短い。', '刈り入れの時だ。', '畑は凍り、夜が長くなる。'][s];
-      this.addLog(`${yearStart(this.clock.day) ? `${eraText(eraOf(this.clock.day))}、` : ''}${name}が来た。${msg}`, 'info', true);
+      this.addLog(`${yearStart(this.cal, this.clock.day) ? `${eraText(eraOf(this.cal, this.clock.day))}、` : ''}${name}が来た。${msg}`, 'info', true);
       // 老いが来る人と、最期の季節（§33 の 18）。
       Residents.seasonTurn(this);
     }
@@ -746,7 +855,7 @@ export class Game {
   }
 
   rollWeather(): void {
-    const s = seasonOf(this.clock.day);
+    const s = seasonOf(this.cal, this.clock.day);
     const r = this.rng.next();
     let w: Weather;
     if (s === 3) w = r < 0.45 ? 'snow' : r < 0.8 ? 'cloudy' : 'clear';
@@ -762,7 +871,7 @@ export class Game {
 
   /** 天候と季節を、歩み・川に効かせる（設計書 §19）。 */
   applyWeather(): void {
-    const s = seasonOf(this.clock.day);
+    const s = seasonOf(this.cal, this.clock.day);
     this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
     const mode = s === 3 ? 'frozen' : s === 0 || this.weather === 'storm' ? 'flood' : 'normal';
     if (this.world.setRiverMode(mode)) {
@@ -779,6 +888,11 @@ export class Game {
   private updateExplored(): void {
     const k = this.body;
     const cx = Math.floor(k.x / EXPLORE_CELL), cy = Math.floor(k.y / EXPLORE_CELL);
+    // 主人公が同じ升にいる間は、塗る所も同じ（塗るのは 1 だけなので、塗り直さなくてよい）。
+    // 升は x と y を別に覚える（一つの番号にまとめると、格子の外にはみ出た升が中の升と同じ番号になる）。
+    if (cx === this.exploredX && cy === this.exploredY) return;
+    this.exploredX = cx;
+    this.exploredY = cy;
     // 画面に見えている広さほど（世界が広くなったので、第2段階より広く）。
     for (let dy = -11; dy <= 11; dy++)
       for (let dx = -11; dx <= 11; dx++) {
@@ -821,7 +935,7 @@ export class Game {
    */
   passNight(): void {
     if (!this.night) {
-      this.clock.t = dayLen(this.clock.day);
+      this.clock.t = dayLen(this.cal, this.clock.day);
       this.onDusk();
     }
     this.clock.t = 0;
@@ -855,6 +969,7 @@ export class Game {
       settlements: this.settlements,
       homeSid: this.homeSid,
       buildings: this.buildings,
+      gone: this.gone,
       residents: this.residents,
       npcs: this.npcs,
       undead: this.undead,
@@ -884,6 +999,10 @@ export class Game {
       deeds: this.deeds.slice(-80),
       extraLore: this.extraLore,
       missingRest: this.missingRest,
+      campNight: this.campNight,
+      abstractT: this.abstractT,
+      killedAtDusk: this.killedAtDusk,
+      deathsAtDusk: this.deathsAtDusk,
       scorches: this.world.scorches,
       riverMode: this.world.riverMode,
       incoming: this.incoming,
@@ -929,6 +1048,7 @@ export class Game {
     this.world.groundDirty.length = 0;
     this.world.rebuildBaseNav();
     this.buildings = s.buildings;
+    this.gone = s.gone;
     this.residents = s.residents;
     this.npcs = s.npcs;
     for (const b of this.buildings) this.bIndex.set(b.id, b);
@@ -960,6 +1080,10 @@ export class Game {
     this.deeds = s.deeds;
     this.extraLore = s.extraLore;
     this.missingRest = s.missingRest;
+    this.campNight = s.campNight;
+    this.abstractT = s.abstractT;
+    this.killedAtDusk = s.killedAtDusk;
+    this.deathsAtDusk = s.deathsAtDusk;
     this.incoming = s.incoming;
     this.fallSeen = s.fallSeen;
     this.yearMarks = s.yearMarks;

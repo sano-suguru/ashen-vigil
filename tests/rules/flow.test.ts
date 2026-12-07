@@ -7,9 +7,10 @@ import * as Npc from '../../src/game/npc';
 import * as Residents from '../../src/game/residents';
 import * as Oath from '../../src/game/oath';
 import * as Events from '../../src/game/events';
-import { eraOf, setSeasonPlan } from '../../src/game/time';
+import { eraOf, makeCalendar } from '../../src/game/time';
 import { noRaids, toDay, jumpToDawn, reload } from '../helpers/game';
 import * as Review from '../../src/game/review';
+import * as Life from '../../src/game/life';
 
 function atHome(birth: 'farmer' | 'knight' = 'farmer', age?: number): Game {
   const g = new Game(12345, undefined, { birth });
@@ -52,15 +53,14 @@ describe('流れる（§26 D）', () => {
 
   test('長い冬の世界（冬が 8 日）でも、二年を流せば年が二回変わり、ちょうど二つ年を取る（§27）', () => {
     const g = atHome('farmer', 20);
-    setSeasonPlan([5, 5, 5, 8]);
+    g.cal = makeCalendar([5, 5, 5, 8], g.world.history.yearsAgo);
     const r = Hero.heroOf(g)!;
     r.vow = true;
-    const era = eraOf(g.clock.day);
+    const era = eraOf(g.cal, g.clock.day);
     const f = Flow.run(g, 2);
-    setSeasonPlan([5, 5, 5, 5]);
     expect(f.stop).toBeNull();
     expect(r.age).toBe(22);
-    expect(eraOf(g.clock.day)).toBe(era + 2);
+    expect(eraOf(g.cal, g.clock.day)).toBe(era + 2);
     expect(Flow.summary(g, f).title).toContain('2年後');
   });
 
@@ -174,6 +174,8 @@ describe('流れる（§26 D）', () => {
     r.spouseId = null;
     const o = g.makeResident(s.id, r.sex === 'm' ? 'f' : 'm', 23, 'farmer', 'founder', r.x, r.y);
     g.life.proposalDay = -99;
+    // 申し出の相手が、待つ間に移り住んで出ていかないように。
+    for (const o2 of g.settlements) o2.nextMigrantDay = 1e9;
     for (let i = 0; i < 300 && g.life.proposal == null; i++) jumpToDawn(g);
     const p = Events.pendingProposal(g)!;
     expect(p).toBeDefined();
@@ -218,7 +220,7 @@ describe('人生と人生の間（§33 の 7・20）', () => {
     expect(g.lifeOver?.rid).toBe(dead.id);
     const day0 = g.clock.day;
     Flow.runBetween(g, 4);
-    expect(eraOf(g.clock.day) - eraOf(day0)).toBe(4);
+    expect(eraOf(g.cal, g.clock.day) - eraOf(g.cal, day0)).toBe(4);
     const res = Flow.endBetween(g)!;
     expect(res.title).toBe('4年後……');
     expect(res.lines[0]).toContain(`${dead.name}の死から、4年が過ぎた。`);
@@ -286,6 +288,9 @@ describe('人生と人生の間（§33 の 7・20）', () => {
   });
 
   test('早送りの景色の速さで刻んで進めても、一息に流した時と同じ結果になる（§33 の 32）', () => {
+    // 前のゲームの刻みの余りを、次のゲームに持ち越さない（読み込み直すと、同じページで新しいゲームを作る）。
+    // 別のゲームを先に半端に刻んでおく。刻みの余りが Game の外（モジュール）にあると、ここで a と b の結果が食い違う。
+    Life.update(new Game(1, undefined, { birth: 'farmer' }), 2.9);
     const a = diedWithChild();
     const b = reload(a.g);
     Flow.runBetween(a.g, 3);

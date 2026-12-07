@@ -422,11 +422,12 @@ function inspectAltarRuin(g: Game, ui: UI, s: Site): void {
 function smithyOptions(g: Game, ui: UI, s: Settlement, b: Building, body: string[]): DialogOption[] {
   const tierN = smithyTier(g, s);
   body.push(`段階：${['', '一', '二', '三'][tierN] ?? '一'}段目${b.upgrade ? `（${['', '', '二', '三'][b.upgrade.to]}段目へ増築中 ${Math.floor(b.upgrade.progress * 100)}%）` : ''}　蓄えの鉄：${Math.floor(s.stock.iron)}`);
-  if (tierN < 3 && !b.upgrade && s.id === g.homeSid) body.push(`増築は掲示板で選ぶ。（${['', '', '二', '三'][tierN + 1]}段目：${costText(SMITHY_UPGRADE[tierN + 1])}）`);
+  if (tierN < 3 && !b.upgrade && s.id === g.homeSid) body.push(`掲示板で選べば増築する。（${['', '', '二', '三'][tierN + 1]}段目：${costText(SMITHY_UPGRADE[tierN + 1])}）`);
   if (!hasBlacksmith(g, s)) body.push('鍛冶屋がいない。');
   if (s.forge) {
     const f = s.forge;
-    body.push(`鍛冶屋が${GEAR[f.slot][f.level].name}を打っている。（${Math.floor((f.t / f.total) * 100)}%・昼のうちだけ進む）`);
+    const forWhom = f.npc != null ? `騎士${g.npc(f.npc)?.name ?? ''}の` : '';
+    body.push(`鍛冶屋が${forWhom}${GEAR[f.slot][f.level].name}を打っている。（${Math.floor((f.t / f.total) * 100)}%・昼のうちだけ進む${f.npc != null && s.id === g.homeSid ? '・頼めば後回しにして先に打つ' : ''}）`);
   }
   const k = g.body;
   body.push(`身に着けた物：${(['sword', 'armor', 'shield'] as GearSlot[]).map((sl) => gearName(g, sl)).join('・')}`);
@@ -572,10 +573,11 @@ function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void 
     // 頼む：ほかの集落へ移り住んでくれ（主人公が連れていく）。
     const known = g.settlements.filter((o) => !o.fallen && o.id !== s.id && o.seen && !o.seen.fallen);
     const full = followers(g).length >= followMax(g);
+    const sworn = r.job === 'knight';
     opts.push({
       label: 'ほかの集落へ移り住んでくれ',
-      disabled: !known.length || full,
-      note: !known.length ? '（ほかの集落をまだ知らない）' : full ? `（連れていけるのは${followMax(g)}人まで）` : `（${Hero.heroCall(g)}が連れていく）`,
+      disabled: sworn || !known.length || full,
+      note: sworn ? '（騎士は誓った集落を離れない）' : !known.length ? '（ほかの集落をまだ知らない）' : full ? `（連れていけるのは${followMax(g)}人まで）` : `（${Hero.heroCall(g)}が連れていく）`,
       action: () => askMove(g, ui, r, known),
     });
   }

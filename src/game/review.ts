@@ -7,7 +7,7 @@ import type { Resident, BirthKind } from './types';
 import { personLabel } from './lines';
 import { SKILLS, SKILL_NAMES, skill } from './skills';
 import { relicName } from './expedition';
-import { BIRTHS, birthName } from './birth';
+import { BIRTHS, birthName, memories } from './birth';
 import { MILESTONE_AGES } from './milestones';
 import * as Hero from './hero';
 import { yearLabel, bornEra } from './calendar';
@@ -108,8 +108,8 @@ export function review(g: Game, r: Resident): Review {
   const s = g.settlement(r.sid);
   const head = `${birth ? birth + '。' : ''}${s ? s.name + 'の' : ''}${personLabel(r.age, r.job, r.sex)}・${r.sex === 'm' ? '男' : '女'}`;
   const born = `${yearLabel(g, bornEra(g, r), kanjiNum)}に生まれた。`;
-  const dEra = eraOf(r.deathDay ?? g.clock.day);
-  const death = (r.alive ? `${Math.floor(r.age)}歳。まだ生きている。` : `${eraText(dEra, kanjiNum)}の${seasonName(r.deathDay ?? g.clock.day)}（${r.deathDay}日目）、${Math.floor(r.age)}歳で死んだ。${r.deathCause ?? ''}。`) + grewWith(g, r);
+  const dEra = eraOf(g.cal, r.deathDay ?? g.clock.day);
+  const death = (r.alive ? `${Math.floor(r.age)}歳。まだ生きている。` : `${eraText(dEra, kanjiNum)}の${seasonName(g.cal, r.deathDay ?? g.clock.day)}（${r.deathDay}日目）、${Math.floor(r.age)}歳で死んだ。${r.deathCause ?? ''}。`) + grewWith(g, r);
   // 歩んだ道：大事な出来事を、古い順に。
   const key = /初めて|結ばれ|生まれた|亡くした|騎士|移り住|開いた|務め|弔|討|落ち|逃げ延|感染|大人になった|旅|誓い|形見|祖|預け|問い/;
   const notes = r.record.filter((n) => key.test(n.text));
@@ -211,6 +211,8 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
   }
   // 家族がいなければ、騎士の聖堂の剣と鎧は聖堂に返る（§29）。
   if (!heir && dead.job === 'knight') g.addLog(`${dead.name}の剣と鎧は、${g.settlement(dead.sid)?.name ?? ''}の聖堂に返された。`, 'info');
+  // これまで（§33 の 31）を記録に残す。くじの誰かと同じく、手帳と次の振り返りに出る。
+  for (const l of memories(g, o)) o.record.push({ day: g.clock.day, age: l.age, text: l.text });
   g.note(o, `${dead.name}の死の後、その歩みを継いだ。`);
   Hero.possess(g, o);
   g.lifeOver = null;
@@ -229,7 +231,7 @@ export const DRIFTER_FOOD = 4;
  * 夜や夕方なら、次の朝まで時を進めてから着く（最初の夜にすぐ倒れないよう、一日分の明るさを渡す）。
  */
 export function continueAsDrifter(g: Game, dead: Resident): Resident {
-  if (g.night || g.clock.t > dayLen(g.clock.day) / 2) g.passNight();
+  if (g.night || g.clock.t > dayLen(g.cal, g.clock.day) / 2) g.passNight();
   const o = Travel.drifter(g);
   if (dead.job === 'knight') g.addLog(`${dead.name}の剣と鎧は、弔う者もないまま野に残された。`, 'info');
   g.note(o, `${dead.name}の死の後、その土地に流れ着いた。`);

@@ -9,7 +9,8 @@ import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
 import { USTATS, CROW } from '../../src/game/undead';
 import { BODY } from '../../src/game/body';
-import { newGame, run, addAdults, noRaids, toDay, toDusk } from '../helpers/game';
+import { newGame, run, addAdults, noRaids, toDay, toDusk, standSpot } from '../helpers/game';
+import * as Watch from '../../src/game/watch';
 
 /** 集落から離れた野に、弔われていない亡骸を置く（主人公は少し離れた所に）。 */
 function bareCorpse(g: Game, dx = 900, dy = 0): Corpse {
@@ -171,5 +172,98 @@ describe('屍喰い鴉', () => {
     g.corpses = g.corpses.filter((o) => o !== c);
     run(g, CROW.leave + 1);
     expect(crowsOf(g, c).length).toBe(0);
+  });
+});
+
+/** 主人公の集落の田畑の内に、弔われていない亡骸を置き、鴉の群れを降ろす。 */
+function crowedAtHome(g: Game): Corpse {
+  const s = g.home;
+  const p = standSpot(g, s.x, s.y, 230, (x, y) => !g.bOf(s).some((b) => Math.hypot(b.x - x, b.y - y) < 60))!;
+  const [r] = addAdults(g, s, 1);
+  Residents.leave(g, r);
+  r.task = null; r.x = p.x; r.y = p.y;
+  r.alive = false;
+  const c = Funeral.addCorpse(g, r, false);
+  UndeadSys.spawnFlock(g, c, 4);
+  return c;
+}
+
+describe('住民が鴉から身を守る（§28）', () => {
+  test('鴉につつかれたら、亡骸から離れる向きへ、鴉の輪の外まで逃げる', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const c = crowedAtHome(g);
+    const [r] = addAdults(g, g.home, 1);
+    Residents.leave(g, r);
+    r.x = c.x + 30; r.y = c.y;
+    Residents.hurtResident(g, r, 1, 'crow');
+    expect(r.task?.kind).toBe('flee');
+    expect(Math.hypot(r.task!.x - c.x, r.task!.y - c.y)).toBeGreaterThan(CROW.r);
+    expect(r.task!.x).toBeGreaterThan(c.x - 10); // 亡骸を越えて逃げない
+  });
+
+  test('鴉の群がる亡骸のそばへ行く仕事は選ばない（運ぶ人は別）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const c = crowedAtHome(g);
+    run(g, 2, { each: () => { for (const u of g.undead) if (u.kind === 'crow') u.cooldown = 99; } });
+    for (const r of g.rOf(g.home)) {
+      const t = r.task;
+      if (!t || r.inside != null || (t.targetId === c.id && (t.kind === 'haul' || t.kind === 'rite'))) continue;
+      if (t.kind === 'flee') continue;
+      expect(Math.hypot(t.x - c.x, t.y - c.y)).toBeGreaterThan(CROW.r);
+    }
+  });
+
+  test('その亡骸を運ぶ人は、つつかれても手を止めない', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const c = crowedAtHome(g);
+    const [r] = addAdults(g, g.home, 1);
+    Residents.leave(g, r);
+    r.x = c.x; r.y = c.y;
+    r.task = { kind: 'haul', phase: 0, t: 0, x: c.x, y: c.y, targetId: c.id };
+    Residents.hurtResident(g, r, 1, 'crow');
+    expect(r.task?.kind).toBe('haul');
+  });
+
+  test('矢のある集落の狩人は、亡骸に群がる鴉を輪の外から射落とす', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const c = crowedAtHome(g);
+    const [h] = addAdults(g, g.home, 1);
+    Residents.leave(g, h);
+    h.job = 'hunter';
+    h.task = null;
+    const p = standSpot(g, c.x, c.y, 130)!;
+    h.x = p.x; h.y = p.y;
+    g.home.arrows = 40;
+    const crows = () => g.undead.filter((u) => u.kind === 'crow' && u.flock === c.id && u.deadT <= 0).length;
+    const n0 = crows();
+    // 鴉が狩人を襲わないよう、急降下だけ止める（射る確かめに絞る）。
+    run(g, 12, { each: () => { for (const u of g.undead) if (u.kind === 'crow') u.cooldown = 99; } });
+    expect(g.home.arrows).toBeLessThan(40);
+    expect(crows()).toBeLessThan(n0);
+    expect(Math.hypot(h.x - c.x, h.y - c.y)).toBeGreaterThan(CROW.r);
+  });
+
+  test('夜の見張りの矢は残す（それより少なければ鴉を射ない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const c = crowedAtHome(g);
+    const [h] = addAdults(g, g.home, 1);
+    Residents.leave(g, h);
+    h.job = 'hunter';
+    h.task = null;
+    const p = standSpot(g, c.x, c.y, 130)!;
+    h.x = p.x; h.y = p.y;
+    g.home.arrows = Watch.ARROW_LOW;
+    run(g, 6, { each: () => { for (const u of g.undead) if (u.kind === 'crow') u.cooldown = 99; } });
+    expect(g.home.arrows).toBe(Watch.ARROW_LOW);
   });
 });

@@ -3,14 +3,18 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, BuildingType } from '../../src/game/types';
-import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
-import { BUILD_DEFS, BODY_VOX, BODY_MIN_Z, bodyRect, bodyDist, isWall, bodyFootKey } from '../../src/game/buildings';
+import { MODEL_VARIANTS } from '../../src/art/models';
+import { BUILD_DEFS, bodyRect, bodyDist, bodyFootKey, lotOf } from '../../src/game/buildings';
+import { MODEL_DATA } from '../../src/game/footprint-data';
 import { footprint, eachFootCell } from '../../src/game/footprint';
-import { CELL, GRID_W } from '../../src/game/constants';
+import { CELL, GRID_W, BUILDING_SCALE, RING_R } from '../../src/game/constants';
+import * as Places from '../../src/game/settlement';
 import { N_FREE, N_BUILDING, friendlyPassable } from '../../src/world/nav';
 import * as Village from '../../src/game/village';
 import { moveFriendly } from '../../src/game/body';
-import { newGame, fieldSpot, place } from '../helpers/game';
+import { newGame, fieldSpot, place, fencedOf, noRaids, toDusk, overlappingBuildings } from '../helpers/game';
+import * as Residents from '../../src/game/residents';
+import { KIND_HOUSES } from '../../src/game/character';
 
 /** 野に平らな空き地を作り、そこに完成した建物を一つ建てる。 */
 function buildIn(g: Game, type: BuildingType, variant = 0, rot = 0): Building {
@@ -73,28 +77,63 @@ describe('置き場所探し', () => {
 });
 
 describe('建物の体', () => {
-  test('体の表は模型の高さ 4 段より上の外枠と合っている（家は型ごと、ほかは型を通して一つ）', () => {
+  test('敷地は模型の大きさから決まる（見張り台・篝火も模型どおり）', () => {
     for (const [type, def] of Object.entries(BUILD_DEFS)) {
-      if (def.walkable || isWall(type as BuildingType)) continue;
-      const rows = BODY_VOX[def.model];
-      expect(rows, `${def.name}の体がある`).toBeDefined();
-      const n = MODEL_VARIANTS[def.model];
-      const boxes: number[][] = [];
-      for (let v = 0; v < n; v++) {
-        const m = buildModel(def.model, v);
-        let x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;
-        for (let z = BODY_MIN_Z; z < m.h; z++)
-          for (let yy = 0; yy < m.d; yy++)
-            for (let xx = 0; xx < m.w; xx++)
-              if (m.get(xx, yy, z)) { x0 = Math.min(x0, xx); y0 = Math.min(y0, yy); x1 = Math.max(x1, xx + 1); y1 = Math.max(y1, yy + 1); }
-        boxes.push([m.w, m.d, x0, y0, x1, y1]);
-      }
-      if (rows!.length > 1) expect(rows!.map((r) => [...r]), def.name).toEqual(boxes);
-      else {
-        const u = boxes.reduce((a, b) => [a[0], a[1], Math.min(a[2], b[2]), Math.min(a[3], b[3]), Math.max(a[4], b[4]), Math.max(a[5], b[5])]);
-        expect([...rows![0]], def.name).toEqual(u);
-      }
+      const size = MODEL_DATA[def.model].size;
+      expect([def.w, def.d], type).toEqual([Math.round(size[0] * BUILDING_SCALE), Math.round(size[1] * BUILDING_SCALE)]);
     }
+  });
+
+  test('家の敷地は、その型の模型の大きさ（型を先に選んで、その大きさで置き場所を探す）', () => {
+    const rows = MODEL_DATA.house.body!;
+    for (let v = 0; v < MODEL_VARIANTS.house; v++)
+      expect(lotOf('house', v), `型 ${v}`).toEqual({ w: Math.round(rows[v][0] * BUILDING_SCALE), d: Math.round(rows[v][1] * BUILDING_SCALE) });
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    s.stock.wood += 500; s.stock.stone += 500;
+    const hs: Building[] = [];
+    for (let i = 0; i < 6; i++) { const b = Village.plan(g, s, 'house'); if (b) hs.push(b); }
+    expect(hs.length).toBeGreaterThan(2);
+    for (const b of hs) expect({ w: b.w, d: b.d }, `型 ${b.variant}`).toEqual(lotOf('house', b.variant));
+  });
+
+  test('家は、くじで引いた型が入らなくても、集落に合うほかの型が入るなら建てる', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    const area = (v: number) => lotOf('house', v).w * lotOf('house', v).d;
+    // 型の大きさのばらつきが一番大きい性格の集落にする。
+    const spread = (k: keyof typeof KIND_HOUSES) => { const a = KIND_HOUSES[k].map(area); return Math.max(...a) - Math.min(...a); };
+    s.kind = (Object.keys(KIND_HOUSES) as (keyof typeof KIND_HOUSES)[]).reduce((a, k) => (spread(k) > spread(a) ? k : a));
+    const kinds = [...new Set(KIND_HOUSES[s.kind])];
+    const big = kinds.reduce((a, v) => (area(v) > area(a) ? v : a)), small = kinds.reduce((a, v) => (area(v) < area(a) ? v : a));
+    expect(area(big)).toBeGreaterThan(area(small));
+    // くじはいつも一番大きい型を引く。その型が入らなくなるまで建てる。
+    g.houseVariant = () => big;
+    for (let at = Village.findSpot(g, s, 'house', false, lotOf('house', big)); at; at = Village.findSpot(g, s, 'house', false, lotOf('house', big)))
+      g.addBuilding(s, 'house', at.x, at.y, 0, true, undefined, big);
+    // 確かめの前提：大きい型は入らないが、小さい型なら入る所が残っている。
+    expect(Village.findSpot(g, s, 'house', false, lotOf('house', small))).not.toBeNull();
+    const h = Village.findHouseSpot(g, s);
+    expect(h).not.toBeNull();
+    expect(h!.variant).not.toBe(big);
+  });
+
+  test('篝火は、まわりの建物から離して建てる（木の壁のすぐ脇で火を燃やさない）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    s.stock.wood += 500; s.stock.stone += 500;
+    const fires: Building[] = [];
+    for (let i = 0; i < 4; i++) { const b = Village.plan(g, s, 'brazier'); if (b) fires.push(b); }
+    expect(fires.length).toBeGreaterThan(0);
+    for (const f of fires)
+      for (const b of g.bOf(s)) {
+        if (b === f || b.type === 'palisade' || b.type === 'palisade_gate' || b.type === 'stonewall' || b.type === 'stonewall_gate') continue;
+        const gap = Math.max(Math.abs(b.x - f.x) - (b.w + f.w) / 2, Math.abs(b.y - f.y) - (b.d + f.d) / 2);
+        expect(gap, `${b.type} との間`).toBeGreaterThanOrEqual(15);
+      }
   });
 
   test('家・聖堂・見張り台は、真ん中が模型の膝より高い所の上にある升目だけを、向きに合わせて塞ぐ', () => {
@@ -217,5 +256,140 @@ describe('置き場所探しの足もと', () => {
     }
     expect(yes).toBeGreaterThan(200);
     expect(no).toBeGreaterThan(200);
+  });
+});
+
+describe('篝火（§6・§36）', () => {
+  test('死霊に人を奪われた集落は、家々の間に篝火を足す', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    s.stock.wood = 400; s.stock.stone = 400; s.stock.food = 400;
+    const before = g.bOf(s).filter((b) => b.amongHouses).length;
+    expect(before).toBe(0);
+    s.wraithDead = 1;
+    let fire = null as ReturnType<typeof Village.chooseConstruction>;
+    for (let i = 0; i < 40 && !fire; i++) {
+      const b = Village.chooseConstruction(g, s);
+      if (!b) break;
+      if (b.amongHouses) fire = b; else { b.progress = 1; b.hp = b.maxHp; b.broken = false; }
+    }
+    expect(fire?.type).toBe('brazier');
+    // 柵の際ではなく、家のそば。
+    const near = Math.min(...g.bOf(s).filter((b) => b.type === 'house').map((b) => Math.hypot(b.x - fire!.x, b.y - fire!.y)));
+    expect(near).toBeLessThan(80);
+  });
+
+  test('篝火は日暮れに木材を燃やして灯る。足りなければ、家々の間の篝火から灯らない', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    const ring = g.bOf(s).filter((b) => b.type === 'brazier' && b.progress >= 1);
+    expect(ring.length).toBeGreaterThan(0);
+    const p = Village.findSpot(g, s, 'brazier', true)!;
+    const extra = g.addBuilding(s, 'brazier', p.x, p.y, 0, true);
+    extra.amongHouses = true;
+    // 木材が足りれば、すべて灯り、一つにつき木材を燃やす。
+    s.stock.wood = 100;
+    Village.onDusk(g);
+    expect([...ring, extra].every((b) => !b.unlit)).toBe(true);
+    expect(s.stock.wood).toBe(100 - (ring.length + 1) * Village.BRAZIER_FUEL);
+    // 柵の際の分しかなければ、家々の間の篝火は灯らない。
+    s.stock.wood = ring.length * Village.BRAZIER_FUEL;
+    s.fireDay = undefined; // 次の日の夕暮れとして
+    Village.onDusk(g);
+    expect(ring.every((b) => !b.unlit)).toBe(true);
+    expect(extra.unlit).toBe(true);
+  });
+
+  test('夜に建った篝火は、その時に薪をくべて灯る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDusk(g);
+    const s = g.home;
+    const p = Village.findSpot(g, s, 'brazier')!;
+    const b = g.addBuilding(s, 'brazier', p.x, p.y, 0, false);
+    b.progress = 1;
+    s.stock.wood = 10;
+    Residents.completed(g, b, null);
+    expect(b.unlit).toBe(false);
+    expect(s.stock.wood).toBe(10 - Village.BRAZIER_FUEL);
+  });
+});
+
+describe('建物は重ならない（ほかの集落の建物とも）', () => {
+  test('置き場所を探す時は、ほかの集落の建物も避ける', () => {
+    const g = newGame();
+    const s = g.home;
+    const other = g.settlements.find((o) => o !== s)!;
+    const p = Village.findSpot(g, s, 'storehouse')!;
+    // 自分の集落が選ぶはずの所に、ほかの集落の畑がある（浄化した場所の畑など）。
+    g.addBuilding(other, 'farm', p.x, p.y, 0, true);
+    const q = Village.findSpot(g, s, 'storehouse')!;
+    g.addBuilding(s, 'storehouse', q.x, q.y, 0, true);
+    expect(overlappingBuildings(g)).toEqual([]);
+  });
+
+  test('住み直した所にあったほかの集落の畑は取り払われ、聖堂や墓地と重ならない', () => {
+    const g = newGame();
+    const from = g.home;
+    const x = from.x + 1500, y = from.y;
+    // 聖堂が建つ所にかかる畑と、輪の外の畑。
+    const under = g.addBuilding(from, 'farm', x, y - 40, 0, true);
+    const far = g.addBuilding(from, 'farm', x + RING_R + 200, y, 0, true);
+    // 開拓者だけを作る（addAdults は家を決まった所に建てるので使わない）。
+    const founders = [0, 1].map((i) => g.makeResident(from.id, i ? 'm' : 'f', 24, 'farmer', 'founder', from.x, from.y + 50));
+    Places.found(g, x, y, founders, from);
+    expect(g.buildings.includes(under)).toBe(false);
+    expect(g.buildings.includes(far)).toBe(true);
+    expect(overlappingBuildings(g)).toEqual([]);
+  });
+
+  test('住み直しても、近くの生きている集落が自分の田畑に作った畑には触れない', () => {
+    const g = newGame();
+    const from = g.home;
+    // 自分の田畑の内（中心から FIELD_R まで）で、新しい集落の輪にもかかる畑。
+    const own = g.addBuilding(from, 'farm', from.x + 380, from.y, 0, true);
+    const founders = [0, 1].map((i) => g.makeResident(from.id, i ? 'm' : 'f', 24, 'farmer', 'founder', from.x, from.y + 50));
+    Places.found(g, from.x + 700, from.y, founders, from);
+    expect(g.buildings.includes(own)).toBe(true);
+  });
+
+  test('同じ所に何度住み直しても、前に落ちた集落の建物は残らない（名は一番新しく落ちた集落から継ぐ）', () => {
+    const g = newGame();
+    const from = g.home;
+    const x = from.x + 1500, y = from.y;
+    const settle = () => Places.found(g, x, y, [0, 1].map((i) => g.makeResident(from.id, i ? 'm' : 'f', 24, 'farmer', 'founder', from.x, from.y + 50)), from);
+    const first = settle();
+    Places.fall(g, first);
+    first.fallenDay = (first.fallenDay ?? 0) - 3; // 一つ目は先に落ちた
+    const second = settle();
+    second.name = '二度目の村';
+    Places.fall(g, second);
+    const third = settle();
+    expect(third.name).toBe('二度目の村');
+    expect(g.buildings.filter((b) => b.type === 'noticeboard' && Math.hypot(b.x - x, b.y - y) < RING_R)).toHaveLength(1);
+    expect(overlappingBuildings(g)).toEqual([]);
+  });
+});
+
+describe('崩れる音', () => {
+  test('建物が壊れると崩れる音が鳴る（木の柵は木、石壁は石）。集落が落ちた時は数を限ってずらして鳴らす', () => {
+    const g = newGame();
+    const s = fencedOf(g);
+    noRaids(g);
+    g.body.x = s.x; g.body.y = s.y;
+    const fence = g.bOf(s).find((b) => b.type === 'palisade' && b.progress >= 1 && !b.broken)!;
+    g.sfx.length = 0;
+    Village.damageBuilding(g, fence, fence.hp + 1);
+    expect(g.sfx.filter((e) => e.name === 'collapse_wood').length).toBe(1);
+    const stone = { ...fence, type: 'stonewall' as BuildingType };
+    g.sfx.length = 0;
+    Village.collapseSound(g, [stone]);
+    expect(g.sfx.map((e) => e.name)).toEqual(['collapse_stone']);
+    g.sfx.length = 0;
+    Places.fall(g, s);
+    const falls = g.sfx.filter((e) => e.name.startsWith('collapse_'));
+    expect(falls.length).toBeGreaterThan(1);
+    expect(falls.length).toBeLessThanOrEqual(8);
+    expect(new Set(falls.map((e) => e.delay)).size).toBe(falls.length);
   });
 });

@@ -16,7 +16,7 @@ import { N_BLOCK } from '../../src/world/world';
 import { cellCenter, standCell } from '../../src/world/nav';
 import { CELL } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
-const dayLenOf = (g: Game) => dayLen(g.clock.day);
+const dayLenOf = (g: Game) => dayLen(g.cal, g.clock.day);
 
 function village(g: Game) {
   const s = fencedOf(g);
@@ -269,7 +269,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     expect(ironAt(g, ruin.id)).toBeLessThan(before);
   });
 
-  test('鉄が足りている・鍛冶場がない・主人公の集落なら、取りに行かない', () => {
+  test('鉄が足りていれば、取りに行かない', () => {
     const g = newGame();
     const { s } = needsIron(g);
     s.stock.iron = 500;
@@ -277,7 +277,6 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
     g.detailed.delete(s.id);
     for (let i = 0; i < 40; i++) Npc.haulIron(g);
     expect(s.stock.iron).toBe(500);
-    expect(Npc.ironWanted(g, g.home)).toBe(0);
   });
 
   test('鍛冶場で武具を打っている最中は、鉄を取りに行かない（打ち上がるまで待つ）', () => {
@@ -334,8 +333,8 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
   });
 });
 
-describe('騎士のいる NPC の集落は、鍛冶場を自分で建てて育てる（§26 J）', () => {
-  test('倉があって人が足りれば鍛冶場を建てる。主人公の集落では自分からは建てない', () => {
+describe('騎士のいる集落は、鍛冶場を自分で建てて育てる（§26 J）', () => {
+  test('倉があって人が足りれば鍛冶場を建てる', () => {
     const g = newGame();
     const { s } = village(g);
     for (const b of g.bOf(s).filter((o) => o.type === 'smithy')) g.removeBuilding(b);
@@ -349,6 +348,38 @@ describe('騎士のいる NPC の集落は、鍛冶場を自分で建てて育�
       if (b.type === 'smithy') planned = true; else b.progress = 1; // ほかの物は建ったことにして次へ
     }
     expect(planned).toBe(true);
+  });
+
+  test('騎士が主人公だけの集落も、主人公の次の武具に要れば鍛冶場を自分で増築する', () => {
+    const g = newGame(); // 騎士の生まれ：主人公が始まりの町のただ一人の騎士
+    const s = g.home;
+    expect(g.npcs.some((n) => n.sid === s.id && !n.gone)).toBe(false);
+    for (const b of g.bOf(s).filter((o) => o.type === 'smithy')) g.removeBuilding(b);
+    const sm = g.addBuilding(s, 'smithy', s.x + 60, s.y + 60, 0, true);
+    sm.progress = 1; sm.tier = 1;
+    // 一段目では、主人公の次の武具はどれも打てない。
+    expect(Ex.knightsNeedTier(g, s)).toBe(true);
+    s.stock.stone = 400; s.stock.iron = 50; s.stock.wood = 400; s.stock.food = 400;
+    let up = false;
+    for (let i = 0; i < 80 && !up; i++) {
+      const b = Village.chooseConstruction(g, s);
+      if (!b) break;
+      if (b === sm && sm.upgrade) up = true; else { b.progress = 1; b.hp = b.maxHp; b.broken = false; } // 直す物も直ったことにして次へ
+    }
+    expect(up).toBe(true);
+  });
+
+  test('主人公の頼まれていない武具が今の段で打てても、NPC の騎士に要れば増築する', () => {
+    const g = newGame(); // 騎士の生まれ
+    const s = g.home;
+    const { n } = village(g);
+    n.sid = s.id;
+    n.gear = { sword: 1, armor: 1, shield: 1 }; // 二段目までの物はそろった（次は三段目）
+    for (const b of g.bOf(s).filter((o) => o.type === 'smithy')) g.removeBuilding(b);
+    const sm = g.addBuilding(s, 'smithy', s.x + 60, s.y + 60, 0, true);
+    sm.progress = 1; sm.tier = 2;
+    g.body.gear.shield = 0; // 主人公の補強した盾（二段目）は打てるが、頼まれていない
+    expect(Ex.knightsNeedTier(g, s)).toBe(true);
   });
 
   test('石と鉄がそろえば鍛冶場を増築する。鉄が足りなければ、騎士が取りに行く鉄に数える', () => {

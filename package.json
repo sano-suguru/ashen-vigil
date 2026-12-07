@@ -30,6 +30,7 @@
     "sim:lives": "node tools/sim/run.mjs --lives",
     "sim:walk": "node tools/sim/run.mjs --walk",
     "sim:stock": "node tools/sim/run.mjs --stock",
+    "sim:raid": "node tools/sim/run.mjs --raid",
     "gen:footprints": "node tools/sim/run.mjs --footprints",
     "bench:world": "node tools/sim/bench-world.mjs"
   },
@@ -43,6 +44,7 @@
   },
   "allowScripts": {
     "esbuild": true,
-    "workerd": true
+    "workerd": true,
+    "fsevents": false
   }
 }

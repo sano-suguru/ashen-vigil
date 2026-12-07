@@ -6,13 +6,14 @@ import { settlementAt, watchCount } from '../game/settlement';
 import { followers, followMax } from '../game/travel';
 import type { Game } from '../game/game';
 import type { Resident, LogEntry } from '../game/types';
-import { phaseName, eraOf, eraText, seasonName, seasonDays, dayOf, dayArc, type Clock } from '../game/time';
+import { phaseName, eraOf, eraText, seasonName, seasonDays, dayOf, dayArc, type Clock, type WorldCalendar } from '../game/time';
 import { yearLabel, settlementAge } from '../game/calendar';
 import { tier, stageLine } from '../game/village';
 import { personLabel } from '../game/lines';
 import { BUILD_DEFS } from '../game/buildings';
-import { PROWLING } from '../game/constants';
+import { PROWLING, SEASON_NAMES } from '../game/constants';
 import { iconURL, iconSize, installPixelArt, uiScale } from './pixelart';
+import { kanjiNum } from '../world/history';
 import { TRAITS } from '../world/traits';
 import { KIND_NAMES } from '../world/names';
 import { BIOME_NAMES } from '../world/terrain';
@@ -26,6 +27,7 @@ import type { GearSlot } from '../game/types';
 import * as Hero from '../game/hero';
 import * as Birth from '../game/birth';
 import * as Milestones from '../game/milestones';
+import * as Memory from '../game/memorylapse';
 import * as Review from '../game/review';
 import type * as Flow from '../game/flow';
 import * as Skills from '../game/skills';
@@ -110,16 +112,16 @@ interface Typing {
 }
 
 /** 季節の日を並べた印（過ぎた日は塗り、今日は縁取り、最後の日だけ形を変える）。言葉は添えない（§33 の 28）。 */
-function seasonPips(day: number): HTMLElement {
+function seasonPips(cal: WorldCalendar, day: number): HTMLElement {
   const box = el('span', 'pips');
-  const n = seasonDays(day), d = dayOf(day);
+  const n = seasonDays(cal, day), d = dayOf(cal, day);
   for (let i = 1; i <= n; i++) box.appendChild(el('span', `pip${i < d ? ' past' : i === d ? ' now' : ''}${i === n ? ' last' : ''}`));
   return box;
 }
 
 /** 日の弧：昼は日が、夜は月が、弧の上を左から右へ渡る。 */
-function dayArcEl(c: Clock): HTMLElement {
-  const a = dayArc(c);
+function dayArcEl(cal: WorldCalendar, c: Clock): HTMLElement {
+  const a = dayArc(cal, c);
   const ang = Math.PI * (1 - a.at);
   const x = 13 + Math.cos(ang) * 10, y = 13 - Math.sin(ang) * 10;
   const box = el('span', `arc${a.night ? ' night' : ''}`);
@@ -168,6 +170,9 @@ export class UI {
   private flowShown = 0;
   /** 早送りを飛ばす（「飛ばす」を押した・Enter）。 */
   onLapseSkip: (() => void) | null = null;
+  /** これまでを早送りの景色で見せる（main が景色とカメラを受け持つ。§33 の 31）。無ければ羊皮紙の頁で見せる。 */
+  onMemories: ((onStart: () => void) => void) | null = null;
+  private lapseHead: HTMLElement;
   private notebookSel: number | null = null;
   private notebookGame: Game | null = null;
   onNewWorld: (() => void) | null = null;
@@ -235,7 +240,8 @@ export class UI {
     this.lapseEl = el('div', 'lapse');
     this.lapseLines = el('div', 'lapse-lines');
     this.lapseHint = el('div', 'lapse-hint small');
-    this.lapseEl.append(this.lapseLines, this.lapseHint);
+    this.lapseHead = el('div', 'lapse-head');
+    this.lapseEl.append(this.lapseHead, this.lapseLines, this.lapseHint);
     this.root.appendChild(this.lapseEl);
 
     this.modal = el('div', 'modal');
@@ -370,15 +376,15 @@ export class UI {
     const s = place?.stock ?? { food: 0, wood: 0, stone: 0, iron: 0, herb: 0 };
     const t = place ? tier(g, place) : null;
     const pop = !place || place.fallen ? 0 : g.rOf(place).length;
-    const arc = dayArc(c);
-    const key = [c.day, Math.floor(arc.at * 24), phaseName(c), g.weather, place?.id, place?.name, t?.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), Math.floor(s.herb), place?.arrows ?? 0, g.night, g.homeSid].join('|');
+    const arc = dayArc(g.cal, c);
+    const key = [c.day, Math.floor(arc.at * 24), phaseName(g.cal, c), g.weather, place?.id, place?.name, t?.name, pop, Math.floor(s.food), Math.floor(s.wood), Math.floor(s.stone), Math.floor(s.iron), Math.floor(s.herb), place?.arrows ?? 0, g.night, g.homeSid].join('|');
     if (key === this.hudKey) return;
     this.hudKey = key;
     this.top.innerHTML = '';
     const sep = () => el('div', 'sep');
     const when = el('div', 'grp');
     // 暦：年と季節、季節の日を印で（最後の印だけ形が違う。§33 の 28）、日の弧と時間帯の名前。数字の時刻は出さない。
-    when.append(el('span', 'day', `${eraText(eraOf(c.day))}　${seasonName(c.day)}`), seasonPips(c.day), el('span', 'vsep'), dayArcEl(c), el('span', 'time', phaseName(c)));
+    when.append(el('span', 'day', `${eraText(eraOf(g.cal, c.day))}　${seasonName(g.cal, c.day)}`), seasonPips(g.cal, c.day), el('span', 'vsep'), dayArcEl(g.cal, c), el('span', 'time', phaseName(g.cal, c)));
     const wx = el('div', 'grp');
     wx.append(icon(WEATHER_ICON[g.weather]), el('span', '', WEATHER_NAMES[g.weather]));
     const vil = el('div', 'grp');
@@ -484,6 +490,8 @@ export class UI {
       row.onclick = () => {
         if (o.disabled) return;
         this.setCursor(i);
+        // 選択肢を押したのは、選んだということ。文字送りの途中でも、出し切ってそのまま進む（キーの決定は、まず全文を出す）。
+        this.finishTyping();
         this.confirm();
       };
       box.appendChild(row);
@@ -971,7 +979,7 @@ export class UI {
     // 年ごとに見出し（紀年・年の名前・終わった年は出来事の名前。§27）。
     let era: number | null = null;
     for (const e of items) {
-      const y = eraOf(e.day);
+      const y = eraOf(g.cal, e.day);
       if (y !== era) { era = y; box.appendChild(el('div', 'nb-head small', yearLabel(g, y))); }
       const line = el('div', `chron-line ${e.kind}`);
       line.append(el('span', 'd small', `${e.day}日目`), el('span', '', e.text));
@@ -1104,7 +1112,7 @@ export class UI {
     p.appendChild(story);
     const keys = el('div', 'keys');
     const rows: [string, string][] = [
-      ['WASD', '歩く'], ['左クリック', '斬る'], ['右クリック', '盾で守る'], ['Space', '転がって避ける'],
+      ['WASD', '歩く'], ['左クリック', '斬る'], ['右クリック', '盾で守る'], ['Space', '身をかわす'],
       ['F', '調べる・話す・働く'], ['R', '盾と松明'], ['Q / E', 'カメラを回す'], ['ホイール', '寄る・引く'],
       ['Tab', '手帳（あなた・住民…）'], ['Esc', 'メニュー'],
     ];
@@ -1151,12 +1159,103 @@ export class UI {
     }
     p.appendChild(story);
     const row = el('div', 'start-row');
-    const young = Birth.childhood(g, r);
+    const young = Birth.memories(g, r);
     row.appendChild(this.optionList([young.length
-      ? { label: 'これまでを辿る', action: () => this.childhoodScreen(g, onStart) }
+      ? { label: 'これまでを辿る', action: () => this.toMemories(g, onStart) }
       : { label: '今日を生きる', action: () => this.startLife(onStart) }], 0));
     p.appendChild(row);
     this.startTyping(typed);
+  }
+
+  /**
+   * 続ける人のこれまで（§33 の 31・C3）：生まれのくじの誰かでなくても（子・縁者・同じ集落の誰か）、
+   * その人が今までどう生きてきたかを、年代記から組み立てて見せてから始める。
+   */
+  memoryScreen(g: Game, onStart: () => void): void {
+    const r = Hero.heroOf(g);
+    if (!r || !Birth.memories(g, r).length) { onStart(); return; }
+    this.toMemories(g, onStart);
+  }
+
+  /** これまでを見せる：早送りの景色で（main が受け持つ）。景色を出せない時（確かめの道具など）は羊皮紙の頁で。 */
+  private toMemories(g: Game, onStart: () => void): void {
+    if (!this.onMemories) { this.childhoodScreen(g, onStart); return; }
+    this.modal.innerHTML = '';
+    this.modal.classList.remove('open');
+    this.opts = [];
+    this.mode = 'intro';
+    this.onMemories(onStart);
+  }
+
+  /** これまでの早送りの景色を始める（§33 の 31）。人生の間の早送りと同じ並べ方で、画面上部の暦も隠し、景色の中の年を見出しに出す。 */
+  memoryLapse(): void {
+    this.mode = 'intro';
+    this.root.classList.add('lapsing', 'remembering');
+    this.lapseLines.innerHTML = '';
+    this.lapseHead.textContent = '';
+    this.lapseHint.innerHTML = '';
+    const skip = el('span', 'lapse-skip', '飛ばす');
+    skip.addEventListener('click', () => this.onLapseSkip?.());
+    this.lapseHint.append(el('span', '', 'Space：押している間、速く　Enter：'), skip);
+  }
+
+  /** 景色の中の年（「大崩れの二年前・春　七つ」）。 */
+  memoryHead(era: number, season: number, age: number): void {
+    const text = `${eraText(era, kanjiNum)}・${SEASON_NAMES[season]}　${age < 1 ? '生まれた年' : age < 10 ? `${kanjiNum(age)}つ` : `${kanjiNum(age)}歳`}`;
+    if (this.lapseHead.textContent !== text) this.lapseHead.textContent = text;
+  }
+
+  /** 文字を打つ動き（ui.update を呼ばない場面で進める）。 */
+  typingTick(dt: number): void {
+    this.updateTyping(dt);
+  }
+
+  /** 思い出の行を重ねる（行の頭は「七つの年」）。 */
+  memoryLines(lines: Birth.StoryLine[]): void {
+    for (const l of lines) {
+      const line = el('div', 'lapse-line');
+      line.append(el('span', 'd', ageYear(l.age)), el('span', '', l.text));
+      this.lapseLines.appendChild(line);
+    }
+    // ふだんは新しい 5 行だけ。飛ばした時などに一度に出た行は、すべて読めるように残す。
+    const keep = Math.max(5, lines.length);
+    while (this.lapseLines.children.length > keep) this.lapseLines.firstChild!.remove();
+  }
+
+  /** 5 歳の問い（§26 K）。景色を止めて聞き、答えたら続ける。閉じて逃げられないようにする。 */
+  memoryAsk(g: Game, onAnswered: () => void): void {
+    const r = Hero.heroOf(g);
+    if (!r) { onAnswered(); return; }
+    const q = Milestones.questionFor(g, r, 5);
+    this.dialog('五つの年', [q.q], q.choices.map((c, i) => ({
+      label: c.label,
+      action: () => {
+        Milestones.answer(g, r, q, i);
+        this.modal.innerHTML = '';
+        this.modal.classList.remove('open');
+        this.opts = [];
+        this.mode = 'intro';
+        onAnswered();
+      },
+    })), 0);
+    this.mode = 'intro';
+    // 問いには答えるしかない（閉じられない）。
+    const hint = this.modal.querySelector('.hint');
+    if (hint) hint.textContent = 'W/S：選ぶ　F/Enter：決める';
+    // 取り消せない問いなので、開いた直後は選べなくする（速めたり飛ばしたりするために続けて押した手で答えないように。キーもクリックも）。
+    const opts = this.opts;
+    for (const o of opts) { o.opt.disabled = true; o.el.classList.add('disabled'); }
+    setTimeout(() => {
+      for (const o of opts) { o.opt.disabled = false; o.el.classList.remove('disabled'); }
+    }, Memory.ASK_GUARD_MS);
+  }
+
+  /** これまでの早送りを終えて、遊び始める。 */
+  memoryEnd(onStart: () => void): void {
+    this.root.classList.remove('lapsing', 'remembering');
+    this.lapseLines.innerHTML = '';
+    this.lapseHead.textContent = '';
+    this.startLife(onStart);
   }
 
   /** これまで：生まれてから今の年まで、本当に起きたことを年ごとに。5 歳の問いを挟む（§26 K）。 */
@@ -1166,8 +1265,10 @@ export class UI {
     const p = this.openPanel('howto birth');
     p.appendChild(el('h1', 'title', 'これまで'));
     const box = el('div', 'chron parch');
-    const lines = Birth.childhood(g, r);
-    const upto = answered ? lines : lines.filter((l) => l.age < 5);
+    const lines = Birth.memories(g, r);
+    // 5 歳の問いに答えていない人だけ、5 歳の前で一度止める。
+    const asked = (r.answers ?? []).some((a) => a.age === 5);
+    const upto = answered || asked ? lines : lines.filter((l) => l.age < 5);
     const typed: { el: HTMLElement; text: string }[] = [];
     for (const l of upto) {
       const line = el('div', 'chron-line info');
@@ -1178,7 +1279,7 @@ export class UI {
     }
     p.appendChild(box);
     const row = el('div', 'start-row');
-    if (!answered && r.age >= 5) {
+    if (!answered && !asked && r.age >= 5) {
       const q = Milestones.questionFor(g, r, 5);
       p.appendChild(el('p', 'center', `五つの年。${q.q}`));
       row.appendChild(this.optionList(q.choices.map((c, i) => ({ label: c.label, action: () => { Milestones.answer(g, r, q, i); this.childhoodScreen(g, onStart, true); } })), 0));
@@ -1212,7 +1313,9 @@ export class UI {
     const r = Hero.heroOf(g);
     if (!r) { onDone(); return; }
     const q = Milestones.questionFor(g, r, age);
-    this.dialog(`${age}歳`, [`${r.name}は${age}歳になった。`, q.q], q.choices.map((c, i) => ({
+    // 15 歳で始まった人生は、成人の節目の場面から始める（§33 の 22）。
+    const adult = age === 15 && Milestones.startsAtAdulthood(g, r);
+    this.dialog(adult ? '成人の日' : `${age}歳`, adult ? [...Milestones.comingOfAge(g, r), q.q] : [`${r.name}は${age}歳になった。`, q.q], q.choices.map((c, i) => ({
       label: c.label,
       action: () => {
         Milestones.answer(g, r, q, i);
@@ -1392,7 +1495,7 @@ export class UI {
     for (; this.flowShown < f.dropped + f.lines.length; this.flowShown++) {
       const e = f.lines[this.flowShown - f.dropped];
       const l = el('div', `lapse-line${e.big ? ` big ${e.big}` : ''}`);
-      l.append(el('span', 'd', `${eraOf(e.day)}年${seasonName(e.day)}`), el('span', '', e.text));
+      l.append(el('span', 'd', `${eraOf(g.cal, e.day)}年${seasonName(g.cal, e.day)}`), el('span', '', e.text));
       this.lapseLines.appendChild(l);
       if (e.big && big !== 'death' && big !== 'fall') big = e.big;
     }
@@ -1436,4 +1539,10 @@ export class UI {
     row.appendChild(this.optionList(opts, 0));
     p.appendChild(row);
   }
+}
+
+/** 思い出の行の頭（「七つの年」「十二の年」）。 */
+function ageYear(a: number): string {
+  if (a < 1) return '生まれた年';
+  return a < 10 ? `${kanjiNum(a)}つの年` : `${kanjiNum(a)}の年`;
 }
