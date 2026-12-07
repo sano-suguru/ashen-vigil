@@ -9,6 +9,7 @@ import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather } fro
 import { Ground } from './ground';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
+import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { emptyWear, growScale } from '../game/growth';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
@@ -1531,12 +1532,16 @@ export class Renderer {
       const occ = !BUILD_DEFS[b.type].walkable && b.progress > 0;
       const scaffold = this.scaffoldOf(b, ex.time);
       list.push({ key, draw: () => {
-        if (scaffold > 0) this.drawScaffold(b, scaffold, false);
         this.occluding = occ; this.drawBuilding(g, b, ex.time, see); this.occluding = false;
-        if (scaffold > 0) this.drawScaffold(b, scaffold, true);
+        if (scaffold > 0) this.drawScaffold(b, scaffold);
         if (b.trampledDay != null && !this.scenery) this.drawTrampled(g, b);
       // 崩れ落ちている間の影は、立っている間は傷んだ姿の影、沈み始めたら瓦礫の影（土煙の下なので、沈む姿の影までは作らない）。
-      }, shadow: b.type === 'farm' ? undefined : () => { const lk = this.lookOf(g, b); this.castShadow(lk.model, b.type === 'chapel' ? lk.variant % 20 : lk.variant, b.x, b.y, this.cam.angle + b.rot, Math.min(1, shownRuin(lk.ruin)), lk.cut, BUILDING_SCALE, lk.alpha); } });
+      }, shadow: b.type === 'farm' ? undefined : () => {
+        const lk = this.lookOf(g, b);
+        this.castShadow(lk.model, b.type === 'chapel' ? lk.variant % 20 : lk.variant, b.x, b.y, this.cam.angle + b.rot, Math.min(1, shownRuin(lk.ruin)), lk.cut, BUILDING_SCALE, lk.alpha);
+        // 足場も地面に影を落とす（柱と板の細い影）。
+        if (scaffold > 0) { const sc = this.scaffoldLook(b); this.castShadow('scaffold', sc.variant, sc.x, sc.y, this.cam.angle + b.rot, 0, 1, 1, scaffold); }
+      } });
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
         const pile = this.pileSpot(b);
@@ -1847,40 +1852,35 @@ export class Renderer {
   }
 
   /**
-   * 建てている建物を囲む木の足場：四隅の柱と、高さごとの横木、面ごとの筋交い。上へ、建った所より少し高く組む。
-   * いちばん奥の柱とそこから出る横木は建物より先に（front=false）、残りは後に描く。
+   * 建てている建物の木の足場（設計書 §33 普請の見た目）。足場はボクセルの模型（art/scaffold.ts）で、建物の大きさと
+   * 建ち上がった高さから組み、建物と同じように焼いて描き、影も落とす。組むのはカメラから見える二面だけ（カメラを回すと組む面も替わる）。
+   * 高さは、建ち上がった所よりひと段上までを段の刻みで決める（刻みごとに組み直す。板を置くのは上の二段だけなので、上を切るのでは足りない）。
+   * 建物より後に描く（どれも手前の面の外にある）。
    */
-  private drawScaffold(b: Building, k: number, front: boolean): void {
-    // 体（壁と軒）の外枠のすぐ外に組む。高さは模型の中身のいちばん上まで。
-    const body = bodyRect(b), cx = (body.x0 + body.x1) / 2, cy = (body.y0 + body.y1) / 2;
-    const W = (body.x1 - body.x0) / 2 + 2, D = (body.y1 - body.y0) / 2 + 2;
-    const done = b.upgrade ? 1 : b.progress;
-    const top = this.modelTop(BUILD_DEFS[b.type].model, b.variant) * Math.min(1, done + 0.3);
-    const c = Math.cos(b.rot), sn = Math.sin(b.rot), cam = this.cam, ctx = this.ctx;
-    const corners = [[-W, -D], [W, -D], [W, D], [-W, D]].map(([lx, ly]) => ({ x: cx + c * lx - sn * ly, y: cy + sn * lx + c * ly }));
-    let far = 0;
-    corners.forEach((p, i) => { if (cam.toScreen(p.x, p.y).y < cam.toScreen(corners[far].x, corners[far].y).y) far = i; });
-    const z = cam.zoom;
-    ctx.save();
-    ctx.globalAlpha = k;
-    ctx.lineWidth = Math.max(1, z * 0.9);
-    const line = (x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, col: string) => {
-      const a = cam.toScreen(x0, y0, z0), e = cam.toScreen(x1, y1, z1);
-      ctx.strokeStyle = col;
-      ctx.beginPath();
-      ctx.moveTo(Math.round(a.x) + 0.5, Math.round(a.y) + 0.5);
-      ctx.lineTo(Math.round(e.x) + 0.5, Math.round(e.y) + 0.5);
-      ctx.stroke();
-    };
-    for (let i = 0; i < 4; i++) {
-      const p = corners[i], q = corners[(i + 1) % 4];
-      const backEdge = i === far || (i + 1) % 4 === far;
-      if (backEdge !== !front) continue;
-      for (let h = 9; h < top; h += 10) line(p.x, p.y, h, q.x, q.y, h, SCAFFOLD_WOOD);
-      if (front) line(p.x, p.y, 2, q.x, q.y, Math.min(top, 24), SCAFFOLD_WOOD);
-    }
-    corners.forEach((p, i) => { if ((i === far) !== front) line(p.x, p.y, 0, p.x, p.y, top + 3, SCAFFOLD_POLE); });
-    ctx.restore();
+  private scaffoldLook(b: Building): { variant: number; x: number; y: number } {
+    const body = bodyRect(b);
+    const hw = (body.x1 - body.x0) / 2, hd = (body.y1 - body.y0) / 2;
+    const c = Math.cos(b.rot), sn = Math.sin(b.rot);
+    // 体の中心（建物の手元の座標で b からずれている分を、建物の向きに回す）。
+    const ox = (body.x0 + body.x1) / 2 - b.x, oy = (body.y0 + body.y1) / 2 - b.y;
+    const x = b.x + c * ox - sn * oy, y = b.y + sn * ox + c * oy;
+    // 手前の二面：壁の真ん中が画面のいちばん下に来る面と、その隣で次に下に来る面。
+    const mids = [[0, -hd], [hw, 0], [0, hd], [-hw, 0]].map(([lx, ly]) => this.cam.toScreen(x + c * lx - sn * ly, y + sn * lx + c * ly).y);
+    let near = 0;
+    for (let i = 1; i < 4; i++) if (mids[i] > mids[near]) near = i;
+    const corner = mids[(near + 1) % 4] >= mids[(near + 3) % 4] ? near : (near + 3) % 4;
+    const full = this.modelTop(BUILD_DEFS[b.type].model, b.variant);
+    const done = b.upgrade ? 1 : Math.max(0, Math.min(1, b.progress));
+    const top = Math.min(full + SCAFFOLD_ABOVE, Math.ceil((full * done + SCAFFOLD_ABOVE) / SCAFFOLD_LEVEL) * SCAFFOLD_LEVEL + 2);
+    // 家ははしごだけで、いちばん手前の面に立てかける。
+    const house = b.type === 'house';
+    const variant = scaffoldVariant({ hw, hd, top: house ? full : top, corner: house ? (near + 3) % 4 : corner, ladderOnly: house, hoist: HOISTED.has(b.type), seed: b.id & 15 });
+    return { variant, x, y };
+  }
+
+  private drawScaffold(b: Building, k: number): void {
+    const s = this.scaffoldLook(b);
+    this.drawModel('scaffold', s.variant, s.x, s.y, this.cam.angle + b.rot, 0, 1, k);
   }
 
   /** 模型の中身のいちばん上の高さ（世界の長さ。模型の枠には上に余白があるので、中身から測って覚えておく）。 */
@@ -3584,9 +3584,12 @@ const FALL_SEC = 0.8, FALL_STEPS = [1.25, 1.5, 1.75];
 const BURST_MAX = 8;
 /** 早送りの景色の人影の濃さ（passersby.ts）。 */
 const PASSER_ALPHA = 0.7;
-/** 足場を組む建物（柵・畑・井戸のような低い物には組まない）。 */
+/** 足場を組む建物（柵・畑・井戸のような低い物には組まない。家ははしごだけ）。 */
 const SCAFFOLDED = new Set<string>(['house', 'storehouse', 'smithy', 'chapel', 'watchtower']);
-const SCAFFOLD_WOOD = '#7a5a38', SCAFFOLD_POLE = '#5e4329';
+/** 足場を、建ち上がった所よりこれだけ上まで見せる（ひと段ぶん）。 */
+const SCAFFOLD_ABOVE = 12;
+/** 石を吊り上げる滑車を足場に立てる、大きな建物。 */
+const HOISTED = new Set<string>(['chapel', 'watchtower']);
 
 /** 建物の描き方（モデル・姿・傷み・建設の進み・透け）。描く時と、影を落とす時で同じ物を使う。 */
 function buildingLook(g: Game, b: Building): { model: ModelName; variant: number; ruin: number; cut: number; alpha: number } {
