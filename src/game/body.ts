@@ -509,10 +509,11 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   if (!bow && !stone) { e.draw = 0; e.aim = null; return true; }
   if (e.draw <= 0) {
     // 押した時だけ引き始める（押したまま登り切っても射ない）。
-    if (inp.attack && e.loose === 0 && k.stamina >= 10) { e.draw = 0.001; e.aim = null; e.tx = e.ty = undefined; }
+    if (inp.attack && e.loose === 0 && k.stamina >= 10) { e.draw = 0.001; e.aim = null; e.tx = e.ty = undefined; e.ammo = bow ? 'bow' : 'stone'; }
     return true;
   }
-  if (inp.cancelDraw) { e.draw = 0; e.aim = null; return true; }
+  // 引き始めた時の矢・石が引いている間に尽きた（ほかの者が射た）なら、放たずにやめる。
+  if (inp.cancelDraw || (e.ammo === 'bow') !== bow) { e.draw = 0; e.aim = null; return true; }
   e.draw += dt;
   const t = aimTarget(g, inp.aimX, inp.aimY);
   e.aim = t ? t.id : null;

@@ -1734,7 +1734,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
 
 /** 地面での場所：高い所の上に立つ者は登り口（警鐘に応えるか・どこへ駆けつけるかは地面で測る）。 */
 function footOf(g: Game, r: Resident): { x: number; y: number } {
-  return g.watchPerch.get(r.id)?.at ?? r;
+  return g.watchPerch.get(r.id)?.at ?? (r.id === g.heroRid ? g.heroPerch?.at : undefined) ?? r;
 }
 
 /**

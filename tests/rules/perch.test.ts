@@ -236,6 +236,24 @@ describe('主人公が登る（§36）', () => {
     g.watchPerch.delete(r.id);
   });
 
+  test('夜、上で倒れた見張りの亡骸が梯子の下にあっても、F で登れる（昼は亡骸が先）', () => {
+    const g = newGame();
+    const { s, tower } = atTowerFoot(g);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.id !== g.heroRid)!;
+    const rp = Watch.perchAt(g, s, tower.doorX, tower.doorY)!;
+    g.watchPerch.set(r.id, { at: { x: rp.foot.x, y: rp.foot.y }, perch: rp, h: 1, up: true });
+    Watch.climb(g, s, r, rp.foot, 0.01);
+    die(g, r, '死霊に命を啜られた');
+    g.body.x = rp.foot.x; g.body.y = rp.foot.y;
+    toDay(g);
+    expect(findTarget(g)?.kind).not.toBe('perch');
+    jumpToDusk(g);
+    run(g, 2);
+    g.body.x = rp.foot.x; g.body.y = rp.foot.y;
+    expect(g.night).toBe(true);
+    expect(findTarget(g)?.kind).toBe('perch');
+  });
+
   test('登っている途中に打たれても、体は登り口から押し出されない', () => {
     const g = newGame();
     atTowerFoot(g);

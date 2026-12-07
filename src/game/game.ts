@@ -344,7 +344,7 @@ export class Game {
    * 主人公が上がっている高い所（見張り台・石壁の上。§36。保存しない）。sid は高い所のある集落（矢と石を使う）。
    * draw は弓を引いている秒（0 で引いていない）、loose は放った後の秒（姿のため）。aim は引いている間に印を付けた敵。
    */
-  heroPerch: (import('./watch').Aloft & { sid: number; draw: number; loose: number; aim?: number | null; tx?: number; ty?: number; stone?: boolean }) | null = null;
+  heroPerch: (import('./watch').Aloft & { sid: number; draw: number; loose: number; aim?: number | null; tx?: number; ty?: number; stone?: boolean; ammo?: 'bow' | 'stone' }) | null = null;
   /** 主人公が放ち、まだ着いていない矢と石（着いた時に、狙った敵がそこにいれば当たる。§36。保存しない）。 */
   heroShots: { x: number; y: number; uid: number | null; rid: number | null; arrow?: Fx; t: number; dmg: number; stone: boolean; fx?: number; fy?: number }[] = [];
   /**

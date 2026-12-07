@@ -80,7 +80,8 @@ export function findTarget(g: Game): Target | null {
   const c = k.corpse == null ? Watch.heroClimbAt(g, k.x, k.y) : null;
   const climbFirst = !t || t.kind === 'gather'
     || (t.kind === 'building' && !!c && t.b.id === c.perch.bid) // 登る台・壁そのもの（ほかの柵・門は、調べるのが先）
-    || (t.kind === 'resident' && g.night && (t.r.job === 'watchman' || Watch.onWatch(g, t.r))); // onWatch は夜にだけ呼ぶ（夜番を選んでしまう）
+    || (t.kind === 'resident' && g.night && (t.r.job === 'watchman' || Watch.onWatch(g, t.r))) // onWatch は夜にだけ呼ぶ（夜番を選んでしまう）
+    || (g.night && (t.kind === 'corpse' || t.kind === 'remains' || t.kind === 'drop')); // 上で倒れた見張りは梯子の下に落ちる。夜は登るのが先
   if (c && climbFirst) return { kind: 'perch', up: true, x: c.perch.foot.x, y: c.perch.foot.y };
   // 亡骸を担いでいる時：集落の墓地・灰の碑・聖堂のそばで下ろせば弔いを頼める（設計書 §19）。
   if (k.corpse != null) {
