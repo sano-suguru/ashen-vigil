@@ -15,7 +15,7 @@ import { SQ } from './render/stack';
 import * as Watch from './game/watch';
 import { SAVE_KEY } from './game/constants';
 import { tipSettings } from './game/tips';
-import type { Building, Resident } from './game/types';
+import type { Building } from './game/types';
 import type { BodyInput } from './game/body';
 import { clampToWorld, lightRadius } from './game/body';
 import { approachers, groanSources } from './audio/sources';
@@ -45,7 +45,6 @@ const audio = new AudioEngine();
 
 let game: Game;
 let started = false;
-let placing: Resident | null = null;
 let saveT = 0;
 let lifeT = 0;
 
@@ -370,7 +369,7 @@ if (import.meta.env.DEV) {
     get game() { return game; }, renderer, ui, audio,
 
     /** 別の種の世界に切り替える（並べる試し用）。 */
-    setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); placing = null; return game; },
+    setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); return game; },
     /** 第6段階の場面を開く（撮影の道具が使う）。 */
     birth() { ui.birth(game, () => { started = true; }); },
     review() { ui.lifeReview(game, pickSuccessor, startInterlude); },
@@ -392,7 +391,6 @@ function newWorld(): void {
   ui.tracked = null;
   ui.resetWorld();
   ui.closeModal();
-  placing = null;
   started = false;
   ui.worldIntro = worldIntro(game);
   ui.birth(game, () => {
@@ -440,7 +438,6 @@ input.onKey = (code) => {
   }
   if (!started) return menuLike;
   if (code === 'Escape') {
-    if (placing) { placing = null; ui.toast('持ち場の指示をやめた。'); return true; }
     if (ui.mode === 'none') { ui.menu(game); game.play('ui_open'); }
     else if (ui.mode !== 'closing' && ui.mode !== 'intro') { ui.closeModal(); game.play('ui_close'); }
     return true;
@@ -476,10 +473,6 @@ function startShelter(buildingId: number): void {
 const hooks = {
   rest: startRest,
   shelter: startShelter,
-  beginPlacing: (r: Resident) => {
-    placing = r;
-    ui.toast(`${r.name}の持ち場を左クリックで指せ。（Esc でやめる）`);
-  },
 };
 
 function bodyInput(): BodyInput {
@@ -496,8 +489,8 @@ function bodyInput(): BodyInput {
     my: l > 0 ? w.y / l : 0,
     aimX: aim.x,
     aimY: aim.y,
-    attack: input.lmbPressed && !placing,
-    draw: input.lmb && !placing, cancelDraw: !!placing || input.lmbLost,
+    attack: input.lmbPressed,
+    draw: input.lmb, cancelDraw: input.lmbLost,
     block: input.rmb,
     dodge: input.wasPressed('Space'),
     swap: input.wasPressed('KeyR'),
@@ -554,7 +547,7 @@ function memoryFrame(dt: number): void {
     game.lights.scenery = { day: past, x: cam.x, y: cam.y };
     renderer.scenery = true;
     renderer.sceneryDay = past;
-    renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
+    renderer.render(game, dt, { prompt: null, tracked: null, time });
   } finally {
     game.clock = clock;
     game.weather = weather;
@@ -586,7 +579,7 @@ function frame(dt: number): void {
   }
   if (!started) {
     renderer.cam.update(dt, game.body.x, game.body.y);
-    renderer.render(game, dt, { prompt: null, tracked: null, placing: null, time });
+    renderer.render(game, dt, { prompt: null, tracked: null, time });
     // 題字の間はタイトルの一曲だけ（§35）。前の世界の環境音（風・夜のうねり・虫）は消す。
     audio.update({ night: 0, weather: 'clear', threat: 0, indoors: false, paused: true }, dt);
     audio.updateMusic(musicState());
@@ -596,12 +589,6 @@ function frame(dt: number): void {
   const paused = ui.blocking || document.hidden || Loading.isOpen();
   // 止まっている間に離されたボタンは見えないので、引いていた弓は放たずにやめる（次に押すまで）。
   if (paused) input.lmbLost = true;
-  // 持ち場を指している間に、一生が終わった・その見張りが死んだ・村の見張りでなくなったなら、指すのをやめる
-  //   （残すと次の一生で斬れず F も効かないまま、前の一生の見張りの持ち場を書き換えてしまう）。
-  if (placing && (game.lifeOver || !placing.alive || placing.sid !== game.homeSid || placing.job !== 'watchman')) {
-    if (!game.lifeOver) ui.toast(`${placing.name}の持ち場の指示をやめた。`);
-    placing = null;
-  }
 
   if (!paused) {
     if (input.wasPressed('KeyQ')) renderer.cam.rotate(1);
@@ -624,17 +611,6 @@ function frame(dt: number): void {
       }
     } else {
       const inp = bodyInput();
-      if (placing && input.lmbPressed) {
-        const p = screenToWorld(input.mouseX, input.mouseY);
-        if (dist(p.x, p.y, game.home.x, game.home.y) > RING_R + 60) ui.toast('持ち場は村の近くでなければならない。');
-        else {
-          placing.postX = p.x;
-          placing.postY = p.y;
-          ui.toast(`${placing.name}の持ち場を定めた。`);
-          game.play('ui_select');
-          placing = null;
-        }
-      }
       // ヒットストップ（§38）：主人公の一撃が当たった瞬間、世界の進みをわずかに止める。止まっている間に押した攻撃・身かわしは、動き出す時に使う。
       if (game.hitStop > 0) {
         game.hitStop -= dt;
@@ -653,7 +629,7 @@ function frame(dt: number): void {
       }
       clampToWorld(game.body, WORLD_W, WORLD_H);
       target = findTarget(game);
-      if (input.wasPressed('KeyF') && target && !placing) {
+      if (input.wasPressed('KeyF') && target) {
         interact(game, ui, target, hooks);
         input.clear();
       }
@@ -684,8 +660,7 @@ function frame(dt: number): void {
     const p = promptText(target, game);
     prompt = p;
   }
-  const placingAt = placing ? screenToWorld(input.mouseX, input.mouseY) : null;
-  renderer.render(game, paused && !lapse ? 0 : dt, { prompt, tracked: ui.tracked, placing: placingAt, time });
+  renderer.render(game, paused && !lapse ? 0 : dt, { prompt, tracked: ui.tracked, time });
   ui.camAngle = renderer.cam.angle;
   ui.update(game, dt);
 

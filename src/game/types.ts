@@ -128,8 +128,6 @@ export interface Resident {
   task: Task | null;
   path: number[];
   carrying: { res: Resource; amt: number } | null;
-  postX: number | null;
-  postY: number | null;
   cooldown: number;
   attackT: number;
   /** 一突きを当てた・矢を放った・石を落としてからの秒数（振り抜く姿を描くため。motion.ts）。 */

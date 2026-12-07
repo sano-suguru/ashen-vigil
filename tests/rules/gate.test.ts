@@ -356,8 +356,8 @@ describe('門の開け閉め（§31）', () => {
     run(g, 2);
     const [r] = addAdults(g, s, 1);
     r.job = 'watchman';
-    r.postX = side(s, b, -16).x; r.postY = side(s, b, -16).y;
-    r.x = r.postX; r.y = r.postY; r.task = null; r.inside = null;
+    const at = side(s, b, -16);
+    r.x = at.x; r.y = at.y; r.task = null; r.inside = null;
     const p = side(s, b, 34);
     const u = g.spawnUndead('zombie', p.x, p.y, -1);
     u.sid = s.id;

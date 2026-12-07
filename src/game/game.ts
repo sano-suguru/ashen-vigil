@@ -103,7 +103,7 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 38;
+export const SAVE_VERSION = 39;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -595,7 +595,7 @@ export class Game {
       homeId: null, spouseId: null, parents: [null, null], children: [],
       alive: true, origin, record: [], inside: null,
       state: 'idle', task: null, path: [], carrying: null,
-      postX: null, postY: null, cooldown: 0, attackT: 0, hurtT: 0,
+      cooldown: 0, attackT: 0, hurtT: 0,
       sayText: null, sayT: 0, thinkT: rng.range(0, 2), lastAte: 0, bornDay: this.clock.day - Math.round(age * AGE_DAYS),
     };
     // 家の名（§32）。子は生まれた所で親の家の名に置き換える。
