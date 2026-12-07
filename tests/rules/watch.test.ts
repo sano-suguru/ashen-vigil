@@ -151,6 +151,30 @@ describe('荷を担いだまま（§36）', () => {
     expect(Math.hypot(r.x - post.x, r.y - post.y)).toBeLessThan(30);
   });
 
+  test('持ち場へ着く前に継ぎはぎに掛かった夜番の大工も、荷を下ろしてから直す（担いだまま一晩直さない）', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const r = g.rOf(s).find((o) => o.job === 'carpenter' && Watch.canWatch(g, o))!;
+    setDuty(g, s, [r]);
+    s.stock.wood = 50;
+    const post = Watch.postOf(g, s, r);
+    const store = g.bOf(s).find((b) => b.type === 'storehouse');
+    const far = (o: { x: number; y: number }, x: number, y: number, d: number) => Math.hypot(o.x - x, o.y - y) > d;
+    // 持ち場からも蓄えからも遠い柵を傷ませ、その内側に立たせる。
+    const b = g.bOf(s).find((o) => isWall(o.type) && !isGate(o.type) && o.progress >= 1 && !o.broken
+      && far(o, post.x, post.y, 120) && (!store || far(o, store.doorX, store.doorY, 120)))!;
+    expect(b).toBeTruthy();
+    b.hp = b.maxHp * 0.3;
+    const p = side(s, b, -16);
+    r.inside = null; r.x = p.x; r.y = p.y;
+    r.carrying = { res: 'stone', amt: 4 };
+    run(g, 20, { until: () => r.state === 'work' });
+    expect(r.state).toBe('work');
+    expect(r.carrying).toBeNull();
+    expect(Math.hypot(r.x - post.x, r.y - post.y)).toBeGreaterThan(60);
+  });
+
   test('担いでいた荷を蓄えに納める前に、次の荷（木を切った木材）を持っても、前の荷は消えずに蓄えに足される', () => {
     const g = newGame();
     const s = village(g);

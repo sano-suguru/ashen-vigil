@@ -1756,7 +1756,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   const base = postOf(g, home, r);
   const post = guardPost(g, home, r, base);
   setDownLoad(g, r, post);
-  if (defend(g, r, dt, home, post, spearDmg(g, home, r), false, base)) return true;
+  if (defend(g, r, dt, home, post, spearDmg(g, home, r), false, base)) return settled(g, r);
   standGuard(g, r, dt, home, post, base);
   return true;
 }
@@ -2022,6 +2022,11 @@ function setDownLoad(g: Game, r: Resident, post: { x: number; y: number }): void
   const st = storeFor(g, r);
   if ((st && dist(r.x, r.y, st.doorX, st.doorY) < 60) || dist(r.x, r.y, post.x, post.y) < SET_DOWN_AT || g.watchPerch.has(r.id)) deposit(g, r);
 }
+/** 持ち場へ着く前に戦い・塞ぎ・継ぎはぎに掛かった守り手も、荷を置いてから掛かる（その場で蓄えに足す）。歩いている間は担いだまま。常に true。 */
+function settled(g: Game, r: Resident): boolean {
+  if (r.carrying && (!r.moving || r.state === 'fight' || r.state === 'work')) deposit(g, r);
+  return true;
+}
 
 /** 高い所にいれば降りる（持ち場を離れる前に）。降りている途中なら true。 */
 function climbDown(g: Game, r: Resident, dt: number): boolean {
@@ -2239,11 +2244,11 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   const base = (roused && Watch.alarmOf(g, home)) || Watch.postOf(g, home, r);
   const post = roused ? base : guardPost(g, home, r, base);
   setDownLoad(g, r, post);
-  if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused, base)) return true;
+  if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused, base)) return settled(g, r);
   // 戦う敵がいなければ、破られた柵を急ごしらえで塞ぐ（叩かれている柵へ寄っている間は、そこを離れない）。
-  if (post === base && plugBreach(g, r, dt, home)) return true;
+  if (post === base && plugBreach(g, r, dt, home)) return settled(g, r);
   // 叩かれている柵へ寄っている間は、継ぎはぎに回らない。
-  if (r.job === 'carpenter' && post === base && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return true;
+  if (r.job === 'carpenter' && post === base && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return settled(g, r);
   standGuard(g, r, dt, home, post, base);
   return true;
 }
