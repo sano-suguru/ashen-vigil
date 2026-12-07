@@ -1,0 +1,130 @@
+// 武器ごとの連撃とパリィ（設計書 §43 の試し）：剣は三連撃で三段目が広く重い、槍は二連の突き、棒は二連打の二打目でよろめかせ、
+// 仕事道具は連撃のない重い一振り。盾を構えた瞬間に受けた一撃は弾き、スタミナも体力も減らず、打った敵がよろめく。
+import { describe, expect, test } from 'vitest';
+import { Game } from '../../src/game/game';
+import * as Hero from '../../src/game/hero';
+import type { BodyInput } from '../../src/game/body';
+import { BODY, COMBO, PARRY, hurtBody } from '../../src/game/body';
+import { noRaids, toDay } from '../helpers/game';
+
+/** 務め job（と剣）を持つ大人の主人公。敵は除く。 */
+function hero(job: 'watchman' | 'farmer' | 'priest', sword = false): Game {
+  const g = new Game(12345, undefined, { birth: 'farmer' });
+  noRaids(g);
+  toDay(g);
+  const r = Hero.heroOf(g)!;
+  r.age = 25; r.job = job; Hero.refreshBody(g);
+  if (sword) g.body.gear.sword = 1;
+  g.undead.length = 0;
+  return g;
+}
+
+const STEP = 1 / 30;
+const still = (g: Game, o: Partial<BodyInput> = {}): BodyInput => ({ mx: 0, my: 0, aimX: g.body.x + 1, aimY: g.body.y, attack: false, block: false, dodge: false, swap: false, ...o });
+
+/** 攻撃を押し続けて（コマごとに押し直して）、振り出した段を順に返す。 */
+function swings(g: Game, sec: number): number[] {
+  const k = g.body, out: number[] = [];
+  let was = false;
+  for (let t = 0; t < sec; t += STEP) {
+    k.stamina = 100;
+    g.update(STEP, still(g, { attack: true }));
+    const now = k.action === 'attack' && k.actionT < 0.05;
+    if (now && !was) out.push(k.combo ?? 0);
+    was = now;
+  }
+  return out;
+}
+
+describe('武器ごとの連撃（§43 の試し）', () => {
+  test('剣は三連撃で、三段目は広く重い。三段の後は初めに戻る', () => {
+    const g = hero('farmer', true);
+    expect(Hero.weaponOf(g).kind).toBe('sword');
+    expect(swings(g, 3.2).slice(0, 4)).toEqual([0, 1, 2, 0]);
+    const last = COMBO.sword[2];
+    expect(last.heavy).toBe(true);
+    expect(last.arc).toBeGreaterThan(COMBO.sword[0].arc);
+    expect(last.dmg).toBeGreaterThan(COMBO.sword[0].dmg);
+  });
+
+  test('槍は二連、棒は二連、仕事道具は連撃のない重い一振り', () => {
+    expect(COMBO.spear).toHaveLength(2);
+    expect(COMBO.stick).toHaveLength(2);
+    expect(COMBO.tool).toHaveLength(1);
+    expect(COMBO.tool[0].heavy).toBe(true);
+    expect(COMBO.tool[0].dmg).toBeGreaterThan(1);
+    expect(swings(hero('watchman'), 2.4).slice(0, 3)).toEqual([0, 1, 0]);
+    expect(swings(hero('farmer'), 2.4).every((c) => c === 0)).toBe(true);
+  });
+
+  test('間を置いてから振ると、一段目から', () => {
+    const g = hero('farmer', true);
+    swings(g, 0.4);
+    for (let t = 0; t < 1.2; t += STEP) g.update(STEP, still(g));
+    expect(swings(g, 0.2)).toEqual([0]);
+  });
+
+  test('棒の二打目は、構えのない屍者を短くよろめかせる', () => {
+    const g = hero('priest');
+    expect(Hero.weaponOf(g).kind).toBe('stick');
+    const k = g.body;
+    k.facing = 0;
+    const u = g.spawnUndead('zombie', k.x + 20, k.y, -1);
+    u.hp = 1e5;
+    k.combo = 1; k.action = 'attack'; k.actionT = BODY.attackHit - 0.01; k.hitDone = false;
+    g.update(STEP, null);
+    expect(u.staggerT).toBeGreaterThan(0);
+  });
+});
+
+describe('パリィ（§43 の試し）', () => {
+  /** 主人公の正面に骸骨兵を置き、盾を構えた何秒後かに、その骸骨兵の一撃を受ける。 */
+  function block(after: number) {
+    const g = hero('farmer');
+    const k = g.body;
+    k.facing = 0; k.offhand = 'shield'; k.stamina = 100;
+    const u = g.spawnUndead('skeleton', k.x + 16, k.y, -1);
+    const hold = () => { u.cooldown = 99; u.winding = false; }; // 骸骨兵は自分からは振らない（一撃はこちらで与える）
+    for (let t = 0; t < 0.7; t += STEP) { hold(); g.update(STEP, still(g)); } // 前に構えていた分の待ちを抜く
+    k.stamina = 100;
+    hold();
+    g.update(STEP, still(g, { block: true }));
+    for (let t = 0; t < after; t += STEP) { hold(); g.update(STEP, still(g, { block: true })); }
+    const hp = k.hp, st = k.stamina;
+    hurtBody(g, 16, u.x, u.y, 1, 'skeleton');
+    return { g, u, hpLost: hp - k.hp, staminaLost: st - k.stamina };
+  }
+
+  test('構えた瞬間に受けると弾く：体力もスタミナも減らず、骸骨兵はよろめいて構えが崩れる', () => {
+    const { u, hpLost, staminaLost } = block(0);
+    expect(hpLost).toBe(0);
+    expect(staminaLost).toBeLessThanOrEqual(0);
+    expect(u.staggerT).toBeGreaterThan(0);
+    expect(u.guard).toBe(0);
+  });
+
+  test('構えてしばらく経ってから受けると、ふつうに盾で受ける（スタミナが減る）', () => {
+    const { u, staminaLost } = block(PARRY.window + 0.1);
+    expect(staminaLost).toBeGreaterThan(0);
+    expect(u.staggerT).toBe(0);
+  });
+
+  test('構え直しを連打しても、続けては弾けない', () => {
+    const g = hero('farmer');
+    const k = g.body;
+    k.offhand = 'shield';
+    g.update(STEP, still(g, { block: true }));
+    expect(k.parryT).toBeGreaterThan(0);
+    g.update(STEP, still(g));
+    g.update(STEP, still(g, { block: true }));
+    expect(k.parryT ?? 0).toBe(0);
+  });
+
+  test('松明では弾けない（盾がないので受けもしない）', () => {
+    const g = hero('farmer');
+    const k = g.body;
+    k.offhand = 'torch';
+    g.update(STEP, still(g, { block: true }));
+    expect(k.parryT ?? 0).toBe(0);
+  });
+});

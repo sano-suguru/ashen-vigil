@@ -550,7 +550,14 @@ export interface Body {
   actionT: number;
   /** 攻撃が当たったか（1 振りに 1 回）。 */
   hitDone: boolean;
+  /** 連撃の何段目か（0 から。§43 の試し）。comboQ は振っている間に次を押した、comboGapT は振り終えてから次の段へつなげる残り秒。 */
+  combo?: number;
+  comboQ?: boolean;
+  comboGapT?: number;
   blocking: boolean;
+  /** 盾を構えた瞬間の、受ければ弾く（パリィ）残り秒と、次に弾けるまでの秒（§43 の試し）。 */
+  parryT?: number;
+  parryCd?: number;
   staminaDelay: number;
   invulnT: number;
   dodgeVx: number;

@@ -60,6 +60,44 @@ export const BODY = {
   shieldLight: 58,
 };
 
+/**
+ * 武器ごとの連撃（§43 の試し）。どの武器も同じ三連撃にせず、武器の個性を出す。
+ * t は振りの長さの倍率、dmg は一撃の倍率、arc は斬る幅の倍率、range は届く長さに足す分、knock は押し戻しの倍率、
+ * cost はスタミナの倍率、heavy は重い一撃（画面の揺れと止めを強め、構えを削る）、daze は屍者などを短くよろめかせる秒。
+ * 剣：軽い二振りと、広く重い薙ぎの三連撃。槍：突きと、踏み込んで深く突く二連。棒：速い二連打の二打目でよろめかせる。
+ * 仕事道具：連撃はなく、遅いが重い一振り。
+ */
+type ComboStep = { t: number; dmg: number; arc: number; range: number; knock: number; cost: number; heavy?: boolean; daze?: number };
+const LIGHT: ComboStep = { t: 1, dmg: 1, arc: 1, range: 0, knock: 1, cost: 1 };
+export const COMBO: Record<Hero.WeaponKind, ComboStep[]> = {
+  sword: [
+    { ...LIGHT, t: 0.85, dmg: 0.85, cost: 0.75 },
+    { ...LIGHT, t: 0.85, dmg: 0.85, cost: 0.75 },
+    { t: 1.25, dmg: 1.5, arc: 1.5, range: 6, knock: 3, cost: 1.2, heavy: true },
+  ],
+  spear: [
+    { ...LIGHT, t: 0.9, dmg: 0.9, cost: 0.8 },
+    { t: 1.15, dmg: 1.35, arc: 1, range: 12, knock: 2.5, cost: 1.1, heavy: true },
+  ],
+  stick: [
+    { ...LIGHT, t: 0.75, dmg: 0.9, cost: 0.6 },
+    { ...LIGHT, t: 0.75, dmg: 0.9, cost: 0.6, daze: 0.6 },
+  ],
+  tool: [{ t: 1.2, dmg: 1.25, arc: 1.1, range: 0, knock: 2.2, cost: 1.15, heavy: true }],
+};
+/** 振り終えてから次の段へつなげられる秒。 */
+const COMBO_GAP = 0.3;
+/** パリィ（§43 の試し）：盾を構えた瞬間から window 秒の間に正面から受けた一撃は弾く。続けて構え直しても cd 秒は弾けない。stagger は弾かれた敵がよろめく秒。 */
+export const PARRY = { window: 0.18, cd: 0.6, stagger: 1.2 } as const;
+/** 弾ける敵（重すぎる主・飛びかかる獣・突進・下から来るものは弾けない）。 */
+const PARRIABLE = new Set(['zombie', 'skeleton', 'bloated', 'hanged', 'banner', 'deadknight', 'armor', 'dog']);
+
+/** 今の連撃の段。 */
+export function comboStep(g: Game): ComboStep {
+  const steps = COMBO[Hero.weaponOf(g).kind];
+  return steps[Math.min(steps.length - 1, g.body.combo ?? 0)];
+}
+
 export function createBody(x: number, y: number): Body {
   return {
     x, y, facing: Math.PI / 2, dir: 0, hp: 100, maxHp: 100, stamina: 100, maxStamina: 100,
@@ -132,10 +170,13 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     g.play('torch_swap');
   }
 
+  if (k.comboGapT) k.comboGapT = Math.max(0, k.comboGapT - dt);
+  if (k.parryT) k.parryT = Math.max(0, k.parryT - dt);
+  if (k.parryCd) k.parryCd = Math.max(0, k.parryCd - dt);
   // 行動の進行。
   if (k.action !== 'none') {
-    // 重い剣は振りが遅い（攻撃の時だけ時間をゆっくり進める）。
-    k.actionT += k.action === 'attack' ? (dt * Hero.swingSpeed(g)) / (gearDef(k, 'sword').slow ?? 1) : dt;
+    // 重い剣は振りが遅い（攻撃の時だけ時間をゆっくり進める）。連撃の段ごとに振りの長さが違う（§43 の試し）。
+    k.actionT += k.action === 'attack' ? (dt * Hero.swingSpeed(g)) / ((gearDef(k, 'sword').slow ?? 1) * comboStep(g).t) : dt;
     if (k.action === 'attack') {
       if (!k.hitDone && k.actionT >= BODY.attackHit) {
         k.hitDone = true;
@@ -144,7 +185,9 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
       if (k.actionT < BODY.attackHit + 0.08 && k.actionT > BODY.attackWind) {
         moveFriendly(g, k, Math.cos(k.facing) * 50 * dt, Math.sin(k.facing) * 50 * dt);
       }
-      if (k.actionT >= BODY.attackEnd) k.action = 'none';
+      // 振っている間に次を押せば、振り終えた所で次の段へつなぐ。
+      if (inp.attack && k.actionT > BODY.attackWind) k.comboQ = true;
+      if (k.actionT >= BODY.attackEnd) { k.action = 'none'; k.comboGapT = COMBO_GAP; }
     } else if (k.action === 'dodge') {
       const f = 1 - k.actionT / BODY.dodgeTime;
       moveFriendly(g, k, k.dodgeVx * f * dt, k.dodgeVy * f * dt);
@@ -156,8 +199,11 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     }
   }
 
-  // 防御。
+  // 防御。構えた瞬間だけ、受ければ弾ける（パリィ。§43 の試し）。構え直しを連打しても続けては弾けない。
+  const was = k.blocking;
   k.blocking = inp.block && k.offhand === 'shield' && k.action === 'none' && k.stamina > 0;
+  if (k.blocking && !was && !k.parryCd) { k.parryT = PARRY.window; k.parryCd = PARRY.cd; }
+  if (!k.blocking) k.parryT = 0;
 
   // 向き。
   if (k.action === 'none') {
@@ -165,18 +211,24 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
   }
 
-  // 攻撃。
-  const canChain = k.action === 'attack' && k.actionT > BODY.attackEnd - 0.12;
-  if (inp.attack && (k.action === 'none' || canChain) && k.stamina >= 10) {
+  // 攻撃。武器ごとの連撃（§43 の試し）：振っている間に押しておくか、振り終えてすぐ押せば次の段。最後の段の後は初めから。
+  const queued = k.action === 'none' && k.comboQ;
+  if ((inp.attack || queued) && k.action === 'none' && k.stamina >= 10) {
+    const steps = COMBO[Hero.weaponOf(g).kind];
+    const next = (k.comboQ || (k.comboGapT ?? 0) > 0) ? (k.combo ?? 0) + 1 : 0;
+    k.combo = next < steps.length ? next : 0;
+    const st = steps[k.combo];
+    k.comboQ = false;
+    k.comboGapT = 0;
     k.action = 'attack';
     k.actionT = 0;
     k.hitDone = false;
-    k.stamina -= BODY.attackCost;
+    k.stamina -= BODY.attackCost * st.cost;
     k.staminaDelay = 0.8;
     const ax = inp.aimX - k.x, ay = inp.aimY - k.y;
     if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
-    g.play(Hero.weaponOf(g).kind === 'spear' ? 'thrust' : 'swing', k.x, k.y);
-  }
+    g.play(Hero.weaponOf(g).kind === 'spear' ? 'thrust' : 'swing', k.x, k.y, st.heavy ? 1.25 : 1);
+  } else if (k.action === 'none') k.comboQ = false;
 
   // 回避。
   const canDodge = k.action === 'none' || (k.action === 'attack' && k.actionT > BODY.attackHit + 0.05) || k.action === 'hurt';
@@ -222,7 +274,8 @@ function swingHit(g: Game): void {
   const wk = Hero.weaponOf(g).kind, spear = wk === 'spear';
   // 騎士・剣・務めの道具は斬る、槍は突く、棒は打つ（当たりの閃きの形。§38）。
   strikeWith(spear ? 'pierce' : wk === 'stick' ? 'blunt' : 'cut');
-  const range = spear ? BODY.spearRange : BODY.attackRange, arc = spear ? BODY.spearArc : BODY.attackArc;
+  const st = comboStep(g);
+  const range = (spear ? BODY.spearRange : BODY.attackRange) + st.range, arc = (spear ? BODY.spearArc : BODY.attackArc) * st.arc;
   // 斬って分かれた長虫の後ろ半分を、同じ一振りでまた斬らないように、振った時のアンデッドだけを見る。
   for (const u of [...g.undead]) {
     if (u.hp <= 0 || u.hang || (u.fly ?? 0) > 14) continue; // 吊られている屍・高く舞う鴉は高すぎて斬れない
@@ -238,7 +291,7 @@ function swingHit(g: Game): void {
     if (wallBetween(g.world, k.x, k.y, at.x, at.y)) continue;
     hitAny = true;
     const sw = gearDef(k, 'sword');
-    let dmg = BODY.damage * (sw.dmg ?? 1) * Hero.attackMul(g);
+    let dmg = BODY.damage * (sw.dmg ?? 1) * Hero.attackMul(g) * st.dmg;
     if (u.kind === 'wraith' && k.offhand === 'torch') dmg *= 1.6;
     if (u.kind === 'cart' && k.offhand === 'torch') dmg *= CART.torch; // 死者の荷車は木なので燃える（設計書 §28）
     if (u.kind === 'tree' && k.offhand === 'torch') { dmg *= TREE.torch; u.fireT = TREE.burn; } // 穢れの樹は枯れ木なので燃え移る（設計書 §28）
@@ -254,7 +307,7 @@ function swingHit(g: Game): void {
     }
     // 骸骨兵・屍騎士・構えを持つ主は、正面からの攻撃を盾で受ける。
     if (guardsFrom(u, Math.atan2(k.y - u.y, k.x - u.x))) {
-      u.guard -= dmg * (sw.guardDmg ?? 1);
+      u.guard -= dmg * (sw.guardDmg ?? 1) * (st.heavy ? 1.5 : 1); // 重い一撃は構えを大きく削る
       u.cooldown = Math.max(u.cooldown, 0.4);
       g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 12, life: 0.25 });
       if (u.guard <= 0) {
@@ -270,7 +323,9 @@ function swingHit(g: Game): void {
     strikeByHero(true, k.offhand === 'torch');
     g.heroFightT = RALLY.hold;
     if (u.segs) strikeWorm(g, u, dmg, node);
-    else damageUndead(g, u, dmg, Math.cos(a) * 10, Math.sin(a) * 10);
+    else damageUndead(g, u, dmg, Math.cos(a) * 10 * st.knock, Math.sin(a) * 10 * st.knock);
+    // 棒の二打目：構えのない敵を短くよろめかせる。
+    if (st.daze && u.hp > 0 && u.maxGuard <= 0 && !u.boss && !u.segs) { u.staggerT = Math.max(u.staggerT, st.daze); u.winding = false; }
     strikeByHero(false);
     // 溺れ屍は斬られると泥を撒き、主人公の足を少し遅くする。
     if (u.variant === 'drowned') {
@@ -285,7 +340,7 @@ function swingHit(g: Game): void {
     if (d > range) continue;
     const a = Math.atan2(an.y - k.y, an.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > arc) continue;
-    an.hp -= BODY.damage * (gearDef(k, 'sword').dmg ?? 1) * Hero.attackMul(g);
+    an.hp -= BODY.damage * (gearDef(k, 'sword').dmg ?? 1) * Hero.attackMul(g) * st.dmg;
     onHuntHit(g);
     hitAny = true;
     g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 6, life: 0.6 });
@@ -299,9 +354,9 @@ function swingHit(g: Game): void {
   }
   strikeWith('cut');
   if (hitAny) {
-    g.shake = Math.max(g.shake, 0.15);
-    // 当たった瞬間、画面の進みをわずかに止める（主人公の一撃だけ。住民・騎士の一撃では止めない。§38）。
-    g.hitStop = Math.max(g.hitStop, 0.06);
+    g.shake = Math.max(g.shake, st.heavy ? 0.3 : 0.15);
+    // 当たった瞬間、画面の進みをわずかに止める（主人公の一撃だけ。住民・騎士の一撃では止めない。§38）。重い一撃は長く止める。
+    g.hitStop = Math.max(g.hitStop, st.heavy ? 0.1 : 0.06);
     // 戦うほど「戦う」の技が育つ（§26 E）。
     const r = Hero.heroOf(g);
     if (r) practice(g, r, 'fight', 1.2);
@@ -318,6 +373,7 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
+  if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25 && (k.parryT ?? 0) > 0 && PARRIABLE.has(by) && parry(g, fromX, fromY)) return;
   if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25) { // 背骨の長虫は低く、盾の下から来る
     k.stamina -= dmg * 1.4 * blockMul * (gearDef(k, 'shield').block ?? 1);
     k.staminaDelay = 0.6;
@@ -346,6 +402,35 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
     k.actionT = 0;
   }
   moveFriendly(g, k, -Math.cos(a) * 6, -Math.sin(a) * 6);
+}
+
+/**
+ * パリィ（§43 の試し）：構えた瞬間に受けた一撃を弾く。スタミナも体力も減らず、打った敵はよろめいて構えも崩れる（その間は正面からも斬れる）。
+ * 打った敵が見つからなければ弾かない（ふつうに盾で受ける）。
+ */
+function parry(g: Game, fromX: number, fromY: number): boolean {
+  const k = g.body;
+  let u: Undead | null = null, bd = 4;
+  for (const o of g.undead) {
+    if (o.deadT > 0) continue;
+    const d = Math.abs(o.x - fromX) + Math.abs(o.y - fromY);
+    if (d < bd) { bd = d; u = o; }
+  }
+  if (!u) return false;
+  k.parryT = 0;
+  u.staggerT = Math.max(u.staggerT, PARRY.stagger);
+  u.winding = false;
+  u.attackT = 0;
+  if (u.maxGuard > 0) u.guard = 0;
+  const a = Math.atan2(u.y - k.y, u.x - k.x);
+  u.kbX = (u.kbX ?? 0) + Math.cos(a) * 14;
+  u.kbY = (u.kbY ?? 0) + Math.sin(a) * 14;
+  g.play('guard_break', u.x, u.y);
+  for (let i = 0; i < 4; i++) g.addFx({ kind: 'spark', x: k.x + Math.cos(a) * 9 + g.rng.range(-3, 3), y: k.y + Math.sin(a) * 9 + g.rng.range(-3, 3), z: g.rng.range(9, 16), life: 0.35 });
+  g.shake = Math.max(g.shake, 0.2);
+  g.hitStop = Math.max(g.hitStop, 0.09);
+  g.heroFightT = RALLY.hold;
+  return true;
 }
 
 function applyDamage(g: Game, dmg: number): void {
