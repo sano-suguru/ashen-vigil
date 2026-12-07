@@ -33,6 +33,9 @@ export interface Baked {
 }
 
 const models = new Map<string, VoxelModel>();
+/** 足場の模型（最近使った順。焼き直す時にまた組めばよいので、多くは持たない）。 */
+const scaffoldModels = new Map<string, VoxelModel>();
+const MAX_SCAFFOLD_MODELS = 12;
 /** 焼いた絵（鍵 → 絵と、入っているまとめ絵）。 */
 const baked = new Map<string, { b: Baked; page: Page }>();
 /** 崩れ落ちる途中の絵は一秒ほどしか使わないので、まとめ絵に入れず、別の小さな置き場に一枚ずつ持つ（長く使う絵を押し出さないように）。影も同じ。 */
@@ -187,12 +190,17 @@ export function setSnow(on: boolean): void {
 
 export function model(name: ModelName, variant: number, snowy = snow): VoxelModel {
   const key = `${name}:${variant}${snowy ? ':s' : ''}`;
-  let m = models.get(key);
-  if (!m) {
-    m = buildModel(name, variant);
-    if (snowy) snowCover(m, name.length * 131 + variant);
-    models.set(key, m);
+  // 足場は建物ごと・段ごと・向きごとに組む大きな模型なので、決まった模型と分けて、最近使った幾つかだけを持つ。
+  const store = name === 'scaffold' ? scaffoldModels : models;
+  let m = store.get(key);
+  if (m) {
+    if (store === scaffoldModels) { store.delete(key); store.set(key, m); }
+    return m;
   }
+  m = buildModel(name, variant);
+  if (snowy) snowCover(m, name.length * 131 + variant);
+  store.set(key, m);
+  if (store === scaffoldModels && store.size > MAX_SCAFFOLD_MODELS) store.delete(store.keys().next().value!);
   return m;
 }
 

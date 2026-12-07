@@ -7,6 +7,7 @@ import { GATE_FRAMES } from './kinds';
 import { VoxelModel, hash3, shade, pick, MAT, withMat } from '../render/voxel';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, CHAPEL_BELL_TILT } from '../game/constants';
 import { tuft, stones, bonebits, pot, crate as crateModel, relic, RELIC_COUNT } from './scatter';
+import { scaffold, SCAFFOLD_VARIANTS } from './scaffold';
 import { cliff, herb, landmark, townmark, wreck, scrapPile, charredTree, crag, reedBush, graveExtra, ruinExtra, houseExtra } from './landmarks';
 
 export type ModelName =
@@ -48,7 +49,8 @@ export type ModelName =
   | 'pot'
   | 'crate'
   | 'relic'
-  | 'keepsword';
+  | 'keepsword'
+  | 'scaffold';
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   // 積もる物の 20 通り × 鐘の傾き 5 通り（20 ごとに一段。0 が真っすぐ）。
@@ -92,6 +94,8 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   crate: 2,
   relic: RELIC_COUNT,
   keepsword: 1,
+  // 建物ごとに大きさから組む（番号に大きさ・高さ・向きを詰める。scaffold.ts）。
+  scaffold: SCAFFOLD_VARIANTS,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -138,6 +142,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'crate': return crateModel(v);
     case 'relic': return relic(v);
     case 'keepsword': return keepSword();
+    case 'scaffold': return scaffold(v);
   }
   return new VoxelModel(1, 1, 1);
 }
