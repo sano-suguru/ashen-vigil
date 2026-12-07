@@ -41,11 +41,19 @@ const MAX_FALL = 48;
 
 // まとめ絵：焼いた絵を大きな画像に敷き詰める。一枚ずつ別の画像だと、GPU は絵を替えるたびに描くのを区切るので、
 // 同じ画像から切り出して描く物を増やし、続けて描けるようにする。
-// 絵は一枚ずつ捨てられない（空いた所を詰め直さない）ので、いっぱいになったら、いちばん長く使っていないまとめ絵を丸ごと空ける。
-// このコマに描いた絵の入ったまとめ絵は、コマの途中では空けない（人物の透かしで、コマの終わりにもう一度描くので）。
+// 絵は一枚ずつ捨てられない（空いた所を詰め直さない）ので、いっぱいになったら、まとめ絵を丸ごと空ける。
+// - 描くために要る時は、このコマに描いていない中で、描くのに使ったのがいちばん前のものを空ける
+//   （このコマに描いた絵は、人物の透かしでコマの終わりにもう一度描くので空けない）。どれも空けられなければ、上限を越えて作る。
+// - 先に焼く時は、しばらく誰も使っていないものしか空けない（空けて焼いた分をまた先に焼いて空ける、の繰り返しにしない）。
+//   空けられなければ、空きができるまで先に焼くのをやめる。
+// - 上限を越えた分は、しばらく描いていないものから、コマの始めに捨てる（見えている物を捨てて焼き直すのを、毎コマ繰り返さない）。
 const PAGE = 1024;
-// 見えている物（ふつう 1 枚に収まる）と、カメラを回した時に通る隣の向きを先に焼く分。
+// 見えている物（ふつう 1〜2 枚）と、カメラを回した時に通る隣の向きを先に焼く分。
 const MAX_PAGES = 6;
+/** 上限を越えても、これより多くは持たない（越えたら、見えている物の絵でも捨てる）。 */
+const HARD_PAGES = MAX_PAGES * 2;
+/** 「しばらく」のコマ数（先に焼く時に空けてよい・上限を越えた分を捨ててよい）。 */
+const STALE = 300;
 /** 絵と絵の間の空き（隣の絵の縁を拾わないように。焼いた絵自体にも透明な縁がある）。 */
 const GAP = 1;
 interface Page {
@@ -58,25 +66,25 @@ interface Page {
   y: number;
   rowH: number;
   keys: string[];
-  /** 最後に使った（焼いた・描くのに取り出した）順番。空ける物を選ぶのに使う。 */
-  used: number;
-  /** 最後に描くのに取り出したコマ。このコマに描いた絵は、まだ空けない（人物の透かしで、コマの終わりにもう一度描くので）。 */
+  /** 最後に描くのに取り出したコマ（-1 はまだ描いていない）。 */
   drawn: number;
+  /** 最後に焼いた・取り出したコマ（先に焼いた分も含む）。 */
+  touched: number;
 }
 const pages: Page[] = [];
-/** まとめ絵を空けた回数（確かめの道具用）。 */
-let cleared = 0, peak = 0;
 /** いまのコマの番号（renderer が毎コマ beginBakeFrame で進める）。 */
-let frameNo = 0, useNo = 0;
+let frameNo = 0;
 /** 先に焼いている間か（描くための取り出しではない）。 */
 let ahead = false;
+/** 先に焼く場所がなく、やめている。まとめ絵が空くか増えるまで。 */
+let aheadBlocked = false;
 export function beginBakeFrame(): void {
   frameNo++;
-  // コマの途中で上限を越えて作った分は、まだ何も描いていないコマの始めに、最も長く使っていないものから捨てる。
-  // （どのまとめ絵にも見えている物が少しずつ混ざると、コマの途中では空けられる物がなくなる。）
+  // 上限を越えた分は、まだ何も描いていないコマの始めに捨てる。
   while (pages.length > MAX_PAGES) {
     let old = pages[0];
-    for (const p of pages) if (p.used < old.used) old = p;
+    for (const p of pages) if (p.drawn < old.drawn) old = p;
+    if (old.drawn >= frameNo - STALE && pages.length <= HARD_PAGES) break;
     emptyPage(old);
     pages.splice(pages.indexOf(old), 1);
   }
@@ -84,23 +92,23 @@ export function beginBakeFrame(): void {
 
 /** まとめ絵の中の絵を、すべて捨てる。 */
 function emptyPage(p: Page): void {
-  cleared++;
   for (const k of p.keys) baked.delete(k);
   p.keys.length = 0;
   p.ctx.clearRect(0, 0, PAGE, PAGE);
   p.nctx.clearRect(0, 0, PAGE, PAGE);
   p.x = p.y = p.rowH = 0;
+  aheadBlocked = false;
 }
 
 function newPage(): Page {
   const canvas = document.createElement('canvas'), normal = document.createElement('canvas');
   canvas.width = canvas.height = normal.width = normal.height = PAGE;
-  return { canvas, normal, ctx: canvas.getContext('2d')!, nctx: normal.getContext('2d')!, x: 0, y: 0, rowH: 0, keys: [], used: ++useNo, drawn: -1 };
+  aheadBlocked = false;
+  return { canvas, normal, ctx: canvas.getContext('2d')!, nctx: normal.getContext('2d')!, x: 0, y: 0, rowH: 0, keys: [], drawn: -1, touched: frameNo };
 }
 
-/** W × H の空きを、まとめ絵の中に取る。収まらない大きさなら null。 */
+/** W × H（まとめ絵に収まる大きさ）の空きを、まとめ絵の中に取る。先に焼く時に空きが作れなければ null。 */
 function allocate(W: number, H: number): { page: Page; x: number; y: number } | null {
-  if (W > PAGE || H > PAGE) return null;
   const fit = (p: Page): { page: Page; x: number; y: number } | null => {
     let { x, y, rowH } = p;
     if (x + W > PAGE) {
@@ -118,15 +126,21 @@ function allocate(W: number, H: number): { page: Page; x: number; y: number } | 
     const at = fit(p);
     if (at) return at;
   }
-  // 空きがない：まだ増やせれば新しく作り、増やせなければ、このコマに使っていない中で最も長く使っていないものを空ける。
   let victim: Page | null = null;
-  if (pages.length >= MAX_PAGES) for (const p of pages) if (p.drawn < frameNo && (!victim || p.used < victim.used)) victim = p;
+  if (pages.length >= MAX_PAGES) {
+    for (const p of pages) {
+      const ok = ahead ? p.touched < frameNo - STALE : p.drawn < frameNo;
+      if (ok && (!victim || p.drawn < victim.drawn || (p.drawn === victim.drawn && p.touched < victim.touched))) victim = p;
+    }
+    if (!victim && ahead) {
+      aheadBlocked = true;
+      return null;
+    }
+  }
   if (victim) emptyPage(victim);
   else {
-    // 全部このコマに描いている時は、描けないよりはよいので、上限を越えて作る（次のコマの始めに減らす）。
     victim = newPage();
     pages.push(victim);
-    peak = Math.max(peak, pages.length);
   }
   return fit(victim);
 }
@@ -174,10 +188,17 @@ export function getBaked(name: ModelName, variant: number, angle: number, ruin =
     return e.b;
   }
   const f = fallBaked.get(key);
-  if (f) return f;
+  if (f) {
+    fallBaked.delete(key);
+    fallBaked.set(key, f);
+    return f;
+  }
   const px = bake(model(name, variant, snow), (ai / ANGLE_STEPS) * Math.PI * 2, ruinOfCode(rq), cq / 8, scale);
   bakeCount++;
-  const at = rq <= 4 ? allocate(px.W, px.H) : null;
+  const fits = rq <= 4 && px.W <= PAGE && px.H <= PAGE;
+  const at = fits ? allocate(px.W, px.H) : null;
+  // 先に焼いた分の置き場がない時は、持たずに捨てる（描く時にまた焼く）。
+  if (fits && !at) return standalone(px);
   if (!at) {
     // まとめ絵に入れない絵（崩れ落ちる途中の絵と、まとめ絵より大きな絵）は、一枚ずつの画像で小さな置き場に持つ。
     const one = standalone(px);
@@ -206,7 +227,7 @@ function aheadOf(fn: () => void): void {
 }
 
 function touch(p: Page): void {
-  p.used = ++useNo;
+  p.touched = frameNo;
   if (!ahead) p.drawn = frameNo;
 }
 
@@ -220,13 +241,6 @@ function standalone(px: BakedPixels): Baked {
     return c;
   };
   return { canvas: mk(px.color), normal: mk(px.normal), sx: 0, sy: 0, sw: px.W, sh: px.H, ax: px.ax, ay: px.ay, h: px.h };
-}
-
-/** まとめ絵の数と、使っている面積の割合（確かめの道具用）。 */
-export function atlasStats(): { pages: number; peak: number; items: number; fill: number; cleared: number } {
-  let area = 0;
-  for (const p of pages) area += p.y * PAGE + p.x * p.rowH;
-  return { pages: pages.length, peak, items: baked.size, fill: pages.length ? area / (pages.length * PAGE * PAGE) : 0, cleared };
 }
 
 /**
@@ -302,7 +316,7 @@ export function shownRuin(ruin: number): number {
 export function bakeIdle(budgetMs: number): void {
   const t0 = performance.now();
   for (const [key, fn] of pending) {
-    if (performance.now() - t0 >= budgetMs) break;
+    if (aheadBlocked || performance.now() - t0 >= budgetMs) break;
     pending.delete(key);
     aheadOf(fn);
   }
