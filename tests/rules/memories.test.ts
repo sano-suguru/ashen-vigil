@@ -175,6 +175,51 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
     Review.continueAs(g, hero, kid);
     expect(kid.record.some((e) => e.text === `父の${hero.name}が、${site.name}の祭壇を砕いた。`)).toBe(true);
   });
+
+  test('世界で暮らしてきた人を継ぐと、これまでは本当に記した行と年の順に並び、本当の務めと食い違う行は入らない', () => {
+    const g = newGame();
+    const { hero, kid } = family(g);
+    g.clock.day = 40;
+    kid.job = 'knight';
+    kid.record = [];
+    g.note(kid, `${hero.name}と同じ季節に生まれた。`);
+    g.note(kid, '大工の務めを負った。');
+    Review.continueAs(g, hero, kid);
+    const ages = kid.record.map((e) => e.age ?? 0);
+    expect(ages).toEqual([...ages].sort((a, b) => a - b));
+    expect(kid.record.some((e) => e.text === '初めて歩いた。')).toBe(true);
+    expect(kid.record.some((e) => e.text.endsWith('の務めについた。'))).toBe(false);
+  });
+
+  test('世界で育った人を継いでも、本当に記した「初めて」の行は重ならない', () => {
+    const g = newGame();
+    const { hero, kid } = family(g);
+    g.clock.day = 40;
+    kid.record = [{ day: 1, age: 2, text: '初めての言葉は「母さん」だった。' }];
+    kid.firsts = ['word'];
+    Review.continueAs(g, hero, kid);
+    expect(kid.record.filter((e) => e.text.startsWith('初めての言葉は')).length).toBe(1);
+  });
+
+  test('本当に記した家族の生まれと死は、言い方の違う思い出の行と重ならない', () => {
+    const g = newGame();
+    const { hero, kid } = family(g);
+    const [mate, baby] = addAdults(g, g.home, 2);
+    kid.spouseId = mate.id;
+    mate.spouseId = kid.id;
+    kid.children = [baby.id];
+    baby.parents = [kid.id, mate.id];
+    baby.age = 1;
+    baby.bornDay = 20;
+    g.clock.day = 40;
+    hero.alive = false;
+    hero.deathDay = 30;
+    hero.deathCause = '屍者に噛まれた';
+    kid.record = [{ day: 20, age: 16, text: `子の${baby.name}が生まれた。` }, { day: 30, age: 16, text: `${hero.name}を亡くした。` }];
+    Review.continueAs(g, hero, kid);
+    expect(kid.record.filter((e) => e.text.includes(`${baby.name}が生まれた`)).length).toBe(1);
+    expect(kid.record.filter((e) => e.text.includes(hero.name) && /死んだ|亡くした/.test(e.text)).length).toBe(1);
+  });
 });
 
 describe('15 歳の人生は成人の節目から（§33 の 22）', () => {

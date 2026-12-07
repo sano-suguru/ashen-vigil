@@ -212,7 +212,7 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
   // 家族がいなければ、騎士の聖堂の剣と鎧は聖堂に返る（§29）。
   if (!heir && dead.job === 'knight') g.addLog(`${dead.name}の剣と鎧は、${g.settlement(dead.sid)?.name ?? ''}の聖堂に返された。`, 'info');
   // これまで（§33 の 31）を記録に残す。くじの誰かと同じく、手帳と次の振り返りに出る。
-  for (const l of memories(g, o)) o.record.push({ day: g.clock.day, age: l.age, text: l.text });
+  mergeMemories(g, o);
   g.note(o, `${dead.name}の死の後、その歩みを継いだ。`);
   Hero.possess(g, o);
   g.lifeOver = null;
@@ -221,6 +221,33 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
   g.life.since = g.clock.day;
   g.addLog(`${o.name}として、一生が続く。`, 'info', true);
   return text;
+}
+
+/**
+ * 世界で暮らしてきた人の記録に、これまで（§33 の 31）を年の順に差し込む。後ろに足すと、本当に記した行（同じ季節の生まれ・務め・誓い）より
+ * 幼い年の行が後に並ぶ。本当に記した行と重なる行と、本当の務めがあるのに「いまの務めに十五でついた」とする行は入れない。
+ */
+function mergeMemories(g: Game, o: Resident): void {
+  const have = new Set(o.record.map((n) => n.text));
+  const worked = o.record.some((n) => /務めを負った|誓いを立て/.test(n.text));
+  // 世界で育った人には、本当に記した「初めて」の行がある（言葉は、その時の親で決まったので文が違うことがある）。
+  const firsts = new Set(o.firsts ?? []);
+  const lived = (t: string) => (firsts.has('walk') && t === '初めて歩いた。') || (firsts.has('word') && t.startsWith('初めての言葉は')) || (firsts.has('adult') && t === '大人になった。');
+  // 家族の生まれと死は、本当に記した行（「子の◯◯が生まれた」「◯◯を亡くした」）と言い方が違うので、名前で見る。
+  const kinLine = (t: string) => {
+    const m = /^(?:父|母|連れ合い|息子|娘|弟|妹|兄|姉|祖父|祖母)の(.+?)が(死んだ|生まれた)。/.exec(t);
+    if (!m) return false;
+    return m[2] === '死んだ' ? have.has(`${m[1]}を亡くした。`) || have.has(`連れ合いの${m[1]}を亡くした。`) : have.has(`子の${m[1]}が生まれた。`);
+  };
+  const add = memories(g, o)
+    .filter((l) => !have.has(l.text) && !lived(l.text) && !kinLine(l.text) && !(worked && l.text.endsWith('の務めについた。')))
+    .map((l) => ({ n: { day: g.clock.day, age: l.age, text: l.text }, at: l.day ?? -Infinity }));
+  // 年の順、同じ年なら起きた日の順（日の分からない思い出は、その年の初め）。本当に記した行どうしの順は崩さない。
+  const all = [...add, ...o.record.map((n) => ({ n, at: n.day }))];
+  all.sort((a, b) => (a.n.age ?? 0) - (b.n.age ?? 0) || a.at - b.at);
+  o.record = all.map((x) => x.n);
+  // 記録の上限（g.note と同じく、最初の行は残して古い方から）。
+  if (o.record.length > 60) o.record.splice(1, o.record.length - 60);
 }
 
 /** 流れ着いた誰かが持ってくる食べ物（家がないので、しばらくはこれで食いつなぐ）。 */
