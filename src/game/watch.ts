@@ -10,11 +10,15 @@ import { ringLv, ringR, onRing as onRing_ } from './ring';
 import { chapelOf } from './settlement';
 import { standCell as standCell_, cellCenter as cellCenter_, residentPassable as residentPassable_, wallBetween as wallBetween_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT } from './constants';
+import { hits as hits_, W_FOOT as W_FOOT_, residentLevel as residentLevel_, bodyLevel as bodyLevel_, H_PERCH as H_PERCH_, TOP_AT as TOP_AT_, onTop } from './height';
+// 描く側が読む、登り切った所に着いたか（height.ts）。
+export { onTop };
 
 // 屍車・墓虫が毎コマ柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
 const isGate_ = isGate;
 // 主人公の F の札（登れる所を探す）が毎コマ呼ぶ物も、手元に写す（CLAUDE.md）。
 const dist = dist_, isStanding = isStanding_, onRing = onRing_, standCell = standCell_, cellCenter = cellCenter_, residentPassable = residentPassable_, wallBetween = wallBetween_;
+const hits = hits_, W_FOOT = W_FOOT_, residentLevel = residentLevel_, bodyLevel = bodyLevel_, H_PERCH = H_PERCH_;
 
 /** 持ち場の数（見張りを含む）。輪の段ごと。 */
 export const POSTS = [2, 3, 4];
@@ -250,9 +254,8 @@ export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | n
 
 /** 登り切って、高い所に立っているか。立っていればその高い所。射る時・襲われる時に使う。 */
 export function perchOf(g: Game, r: Resident): Perch | null {
-  if (r.inside != null) return null;
-  const e = g.watchPerch.get(r.id);
-  return e && e.h >= 1 ? e.perch : null;
+  // 立っているかは height.ts の問いと同じ（登り切って、降り始めていない）。
+  return residentLevel(g, r) === H_PERCH ? g.watchPerch.get(r.id)!.perch : null;
 }
 
 /** 高い所にいるか（登りかけ・降りかけも含む）。 */
@@ -265,7 +268,7 @@ export function aloft(g: Game, r: Resident): boolean {
  * 梯子なら、登り口 → 梯子の下 → 梯子を縦に上がる → 台の縁を越える → 立つ所。石段は 登り口 → 登り切った所 → 立つ所。
  * 登り切った所に着くのは h = 0.85（描く側が胸壁で体を隠し始める所）。
  */
-const LADDER_ON = 0.1, LADDER_OFF = 0.78, TOP_AT = 0.85;
+const LADDER_ON = 0.1, LADDER_OFF = 0.78, TOP_AT = TOP_AT_; // 登り切った所（TOP_AT）は height.ts で決める
 function knots(p: Perch): [number, Pt][] {
   const end: Pt = { x: p.x, y: p.y, z: p.z };
   return p.ladder
@@ -273,8 +276,26 @@ function knots(p: Perch): [number, Pt][] {
     : [[0, p.foot], [TOP_AT, p.top], [1, end]];
 }
 
-/** 高い所に上がっている者の記録（住民は g.watchPerch、主人公は g.heroPerch）。 */
-export interface Aloft { at: { x: number; y: number }; perch: Perch; h: number; up?: boolean }
+/**
+ * 高い所に上がっている者の記録（g.watchPerch。住民の ID ごと。主人公も、主人公である住民の ID の所に入る）。
+ * 高さ（地上・途中・上）はここから height.ts が答える。保存しない。
+ */
+export interface Aloft { at: { x: number; y: number }; perch: Perch; h: number; up?: boolean; hero?: true }
+
+/** 主人公の記録：住民と同じ記録に、上から射る弓の引き具合などを添える（sid は矢・石を使う集落）。 */
+export type HeroAloft = Aloft & { hero: true; sid: number; draw: number; loose: number; aim?: number | null; tx?: number; ty?: number; stone?: boolean; ammo?: 'bow' | 'stone' };
+
+/** 主人公の高い所の記録（地面にいれば null）。 */
+export function heroAloft(g: Game): HeroAloft | null {
+  if (g.watchPerch.size === 0) return null;
+  const e = g.watchPerch.get(g.heroRid);
+  return e?.hero ? (e as HeroAloft) : null;
+}
+
+/** 主人公の高い所の記録を捨てる（体はそのまま）。 */
+export function clearHero(g: Game): void {
+  if (heroAloft(g)) g.watchPerch.delete(g.heroRid);
+}
 
 /** 道のりの h での点。 */
 function poseAt(e: Aloft): Pt {
@@ -351,11 +372,10 @@ export function dropResident(g: Game, r: Resident): void {
 
 /** 主人公を高い所から降ろさずに外す（死んだ・台が崩れた）：体は登り口に置く。 */
 export function dropHero(g: Game): void {
-  const e = g.heroPerch;
+  const e = heroAloft(g);
   if (!e) return;
   g.body.x = e.at.x; g.body.y = e.at.y;
-  g.body.perched = false;
-  g.heroPerch = null;
+  clearHero(g);
   // 主人公である住民の場所も（亡骸はこちらの場所に残る）。
   const r = g.heroRid != null ? g.resident(g.heroRid) : undefined;
   if (r) { r.x = e.at.x; r.y = e.at.y; }
@@ -514,7 +534,7 @@ export function inPeril(g: Game, s: Settlement | undefined, x: number, y: number
   const R = s ? ringR(s) : 0;
   let crow = false;
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.hp <= 0 || u.hang || (u.fly ?? 0) > 10) continue;
+    if (u.deadT > 0 || u.hp <= 0 || !hits(W_FOOT, u)) continue; // 見えない（潜む）・手の届かない高さの敵は数えない（height.ts）
     const near = Math.hypot(u.x - x, u.y - y) < PERIL_NEAR;
     if (u.kind === 'crow') { if (near) crow = true; continue; }
     if (near || (s && Math.hypot(u.x - s.x, u.y - s.y) < R)) return 'foe';
@@ -873,7 +893,7 @@ export function onDawn(g: Game): void {
     s.stock.wood -= Math.ceil(n / ARROWS_PER_WOOD);
   }
   // 高い所の者は、朝に自分で降りる（residents.ts）。死んだ者だけ外す。
-  for (const id of [...g.watchPerch.keys()]) if (!g.resident(id)?.alive) g.watchPerch.delete(id);
+  for (const [id, e] of [...g.watchPerch]) if (!e.hero && !g.resident(id)?.alive) g.watchPerch.delete(id);
   g.watchMove.length = 0;
 }
 
@@ -916,8 +936,7 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
 
 /** 主人公が登り切って高い所に立っているか。立っていればその高い所。 */
 export function heroPerchOf(g: Game): Perch | null {
-  const e = g.heroPerch;
-  return e && e.h >= 1 && !g.body.dead && g.body.inside == null ? e.perch : null;
+  return bodyLevel(g) === H_PERCH ? heroAloft(g)!.perch : null;
 }
 
 /**
@@ -927,7 +946,7 @@ export function heroPerchOf(g: Game): Perch | null {
 export function heroTorchLit(g: Game): boolean {
   const k = g.body;
   if (k.offhand !== 'torch') return false;
-  if (!g.heroPerch) return true;
+  if (!heroAloft(g)) return true;
   if (heroPerchOf(g) || heroLook(g)?.ladder != null) return false;
   const hr = g.heroRid != null ? g.resident(g.heroRid) : undefined;
   return !hr || hr.job === 'knight';
@@ -935,29 +954,30 @@ export function heroTorchLit(g: Game): boolean {
 
 /** 主人公の描く所（地面にいれば null）。 */
 export function heroPose(g: Game): Pt | null {
-  const e = g.heroPerch;
+  const e = heroAloft(g);
   return e && !g.body.dead && g.body.inside == null ? poseAt(e) : null;
 }
 
 /** 主人公の登り降りの途中の姿（登り切っている・地面にいれば null）。 */
 export function heroLook(g: Game): { ladder: number | null; face: number } | null {
-  const e = g.heroPerch;
+  const e = heroAloft(g);
   return e && !g.body.dead && g.body.inside == null ? lookAt(e) : null;
 }
 
 /** 主人公が登り始める（登り口のそばにいれば）。登り始めたら true。 */
 export function heroClimb(g: Game): boolean {
-  if (g.heroPerch) return false;
+  if (heroAloft(g)) return false;
   const k = g.body, c = heroClimbAt(g, k.x, k.y);
   if (!c) return false;
   k.x = c.perch.foot.x; k.y = c.perch.foot.y;
-  g.heroPerch = { at: { x: k.x, y: k.y }, perch: c.perch, h: 0, up: true, sid: c.sid, draw: 0, loose: 0 };
+  const e: HeroAloft = { at: { x: k.x, y: k.y }, perch: c.perch, h: 0, up: true, hero: true, sid: c.sid, draw: 0, loose: 0 };
+  g.watchPerch.set(g.heroRid, e);
   return true;
 }
 
 /** 主人公が降り始める。 */
 export function heroDescend(g: Game): void {
-  const e = g.heroPerch;
+  const e = heroAloft(g);
   if (!e) return;
   e.up = false;
   e.draw = 0;

@@ -105,7 +105,7 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 39;
+export const SAVE_VERSION = 41;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -341,13 +341,12 @@ export class Game {
   bandaged = new Map<number, number>();
   /** 夜の聖堂で手当てしている時刻（聖堂の建物 ID → 日×1e4＋秒。窓の灯を強める。§40）。保存しない。 */
   chapelTend = new Map<number, number>();
-  /** 高い所（見張り台・石壁の上）に上がっている住民と、その持ち場。up は登っている途中か降りている途中か（描く向きに使う）。 */
-  watchPerch = new Map<number, { at: { x: number; y: number }; perch: import('./watch').Perch; h: number; up?: boolean }>();
   /**
-   * 主人公が上がっている高い所（見張り台・石壁の上。§36。保存しない）。sid は高い所のある集落（矢と石を使う）。
-   * draw は弓を引いている秒（0 で引いていない）、loose は放った後の秒（姿のため）。aim は引いている間に印を付けた敵。
+   * 高い所（見張り台・石壁の上）に上がっている者と、その持ち場（住民の ID ごと。主人公も、主人公である住民の ID の所に入る。
+   * 主人公の記録には弓の引き具合などが添えてある。watch.ts の heroAloft）。up は登っている途中か降りている途中か（描く向きに使う）。
+   * 高さ（地上・途中・上）はここから height.ts が答える。保存しない（§36）。
    */
-  heroPerch: (import('./watch').Aloft & { sid: number; draw: number; loose: number; aim?: number | null; tx?: number; ty?: number; stone?: boolean; ammo?: 'bow' | 'stone' }) | null = null;
+  watchPerch = new Map<number, import('./watch').Aloft>();
   /**
    * 敵に気づいているか（設計書 §10。notice.ts。保存しない）：亡者の ID から、見失ったあと赤が残る秒。
    * noticeT はくじを引く間の経過、noticeRng は気づきのくじ（世界の乱数とは別。見え方だけに使うので、成り行きを変えない）。
@@ -989,6 +988,8 @@ export class Game {
   // ---- 保存 ----
 
   save(): SaveData {
+    // 高い所の上の主人公は、登り口に下ろして残す（住民と同じ）。
+    const hp = Watch.heroAloft(this);
     return {
       version: SAVE_VERSION,
       seed: this.world.seed,
@@ -1004,11 +1005,11 @@ export class Game {
       buildings: this.buildings,
       gone: this.gone,
       // 高い所の上に立つ者は、建物の上（歩けない升目）にいるので、登り口に下ろして残す（高い所の記録は残さない）。
-      residents: this.watchPerch.size || this.heroPerch ? this.residents.map((r) => { const e = this.watchPerch.get(r.id) ?? (r.id === this.heroRid ? this.heroPerch : null); return e ? { ...r, x: e.at.x, y: e.at.y } : r; }) : this.residents,
+      residents: this.watchPerch.size ? this.residents.map((r) => { const e = this.watchPerch.get(r.id); return e ? { ...r, x: e.at.x, y: e.at.y } : r; }) : this.residents,
       npcs: this.npcs,
       undead: this.undead,
       animals: this.animals,
-      body: this.heroPerch ? { ...this.body, x: this.heroPerch.at.x, y: this.heroPerch.at.y, perched: false } : this.body,
+      body: hp ? { ...this.body, x: hp.at.x, y: hp.at.y } : this.body,
       log: this.log.slice(-80),
       chronicle: this.chronicle,
       weather: this.weather,
@@ -1125,7 +1126,6 @@ export class Game {
     this.tipsPending = s.tipsPending as Tips.TipId[];
     this.world.scorches = s.scorches;
     this.body.corpse = null;
-    this.body.perched = false;
     for (const c of this.corpses) if (c.carrier != null) c.carrier = undefined;
     this.world.riverMode = s.riverMode;
     this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;

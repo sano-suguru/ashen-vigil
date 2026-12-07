@@ -74,7 +74,8 @@ export function findTarget(g: Game): Target | null {
   // 高い所の上（登り降りの途中も）では、F は降りるだけ。梯子・石段の下では登る（亡骸を担いでいる間は登れない。§36）。
   // 登り口のそばにほかの相手（物・人・戸口・門など）があれば、F はそちらが先。登るのが先なのは、登る台・壁そのものを調べる時、
   //   木や岩を切り出す時、夜に持ち場に立つ見張り・夜番（梯子の下に夜通し立つので、話すが先だと登れなくなる）だけ。
-  if (g.heroPerch) return g.heroPerch.up === false ? null : { kind: 'perch', up: false, x: k.x, y: k.y }; // 降りている間は何もしない
+  const hp = Watch.heroAloft(g);
+  if (hp) return hp.up === false ? null : { kind: 'perch', up: false, x: k.x, y: k.y }; // 降りている間は何もしない
   const t = findTargetInner(g);
   const c = k.corpse == null ? Watch.heroClimbAt(g, k.x, k.y) : null;
   const climbFirst = !t || t.kind === 'gather'

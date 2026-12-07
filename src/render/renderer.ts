@@ -10,6 +10,7 @@ import { Ground } from './ground';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
+import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
@@ -17,7 +18,7 @@ import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
-import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit, type Perch } from '../game/watch';
+import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit, heroAloft, onTop, type Perch } from '../game/watch';
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
@@ -45,6 +46,7 @@ const RECOIL = new Set<Undead['kind']>(['zombie', 'skeleton', 'bloated', 'dog', 
 import * as Hero from '../game/hero';
 import * as Notice from '../game/notice';
 import { bellSwinging, BEAST, threatNear } from '../game/undead';
+import { undeadZ } from '../game/height';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
@@ -1231,7 +1233,8 @@ export class Renderer {
         ctx.fillRect(Math.round(s.x + Math.cos(a) * r), Math.round(s.y + Math.sin(a) * r * 0.6), Math.max(1, Math.round((i % 3 === 0 ? 2 : 1.4) * z)), Math.max(1, Math.round(z)));
       }
     }
-    if (g.heroPerch && g.heroPerch.draw > 0 && g.heroPerch.tx != null) this.drawLanding(g);
+    const ha = heroAloft(g);
+    if (ha && ha.draw > 0 && ha.tx != null) this.drawLanding(g);
     // 計画中の柵の区画（薄い線）。
     for (const b of g.buildings) {
       if (b.progress > 0 || !isWall(b.type)) continue;
@@ -1252,7 +1255,7 @@ export class Renderer {
    * 狙う敵がいればその足元に寄る。人物より下に描くので、敵の足が印に重なる。
    */
   private drawLanding(g: Game): void {
-    const e = g.heroPerch!, ctx = this.ctx;
+    const e = heroAloft(g)!, ctx = this.ctx;
     const wind = e.ammo === 'stone' ? Motion.DROP_WIND : Motion.BOW_DRAW; // 引き始めた時の矢・石で
     const ready = e.draw >= wind;
     const k = clamp(e.draw / wind, 0, 1);
@@ -1412,8 +1415,8 @@ export class Renderer {
     if (alpha < 0.5) return;
     const sun = this.frameSun;
     const sh = getShadow(name, variant, angle, ruin, cut, scale, sun.idx, sun.unit[0], sun.unit[1]);
-    // 足場は向きが変わると組む面も変わる（別の模型になる）ので、隣の向きを先に作っても使わない。
-    if (this.prefetchNow && name !== 'scaffold') {
+    // 足場は向きが変わると組む面も変わる（別の模型になる）ので、隣の向きを先に作っても使わない。杭と縄も畑の印が付いている間だけの物なので、先に作らない。
+    if (this.prefetchNow && name !== 'scaffold' && name !== 'ropeline') {
       // カメラを回すと、物の向きと日の向きが同じ刻みだけずれる。その組を先に作っておく（drawModel の先に焼くのと同じ）。
       const step = (Math.PI * 2) / ANGLE_STEPS;
       for (const d of [-1, 1, -2, 2]) {
@@ -1472,8 +1475,8 @@ export class Renderer {
     // 見張り台・石壁の上（登り降りの途中も）の主人公は、上っている建物より後に描く（§36。住民と同じ）。
     // 穴を開ける物（主人公より手前の物）も、この奥行きで決める（足元の梯子の下で決めると、梯子が奥を向いた台では
     // 立っている台そのものが手前になり、胸壁が抜けて下半身が消えて見える）。
-    const kp = heroPose(g), he = kp ? g.heroPerch : null;
-    const kOn = he && he.h >= 0.85 ? g.building(he.perch.bid) : undefined;
+    const kp = heroPose(g), he = kp ? heroAloft(g) : null;
+    const kOn = he && onTop(he) ? g.building(he.perch.bid) : undefined;
     const kKey = kp ? Math.max(keyOf(kp.x, kp.y), kOn ? keyOf(kOn.x, kOn.y) + 1 : -Infinity) : kScr.y;
     // 人物の体の真ん中を中心に、人物と周りの敵が見える大きさの穴。
     // 景色だけの時（これまでの早送り）は主人公を描かないので、穴も開けない。
@@ -1582,7 +1585,7 @@ export class Renderer {
 
     // 建物。
     for (const b of g.buildings) {
-      if (!inView(b.x, b.y, 60)) continue;
+      if (!inView(b.x, b.y, b.evict ? 100 : 60)) continue;
       if (b.progress <= 0 && isWall(b.type)) continue;
       const key = keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0);
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
@@ -1600,6 +1603,18 @@ export class Renderer {
         // 足場も地面に影を落とす（柱と板の細い影）。
         if (scaffold > 0) { const sc = this.scaffoldLook(b); this.castShadow('scaffold', sc.variant, sc.x, sc.y, this.cam.angle + b.rot, 0, 1, 1, scaffold); }
       } });
+      // 新しい柵の線にかかる畑の杭と縄（§6）：辺ごとに一枚の絵で焼く。
+      // 外がカメラの向こうを向いた奥の辺は、畑の編み垣と穂の陰になるので、畑より先に描く（奥の辺のさらに奥に立つ人には縄がかぶらないが、
+      // 畑は地面と同じく誰よりも先に描くので、ほかの置き方では編み垣の上に杭が立って見えた）。
+      // 手前の辺は、画面の帯に切り分けて、帯ごとにその所の前後で描く（手前の縄は畑の中の人の足を隠す）。
+      if (b.type === 'farm' && b.evict)
+        for (const r of this.ropeSides(b)) {
+          const a = cam.angle + r.rot, v = ropeLineVariant(r.len, r.seed);
+          const draw = () => this.drawModel('ropeline', v, r.x, r.y, a, 0, 1), shadow = () => this.castShadow('ropeline', v, r.x, r.y, a, 0, 1, 1);
+          const out = cam.toScreen(r.x + Math.sin(r.rot), r.y - Math.cos(r.rot)).y - cam.toScreen(r.x, r.y).y; // 外向き（辺の向きを右へ回した向き）が画面の上へ向くか
+          if (out < 0) { list.push({ key: key - 1, draw, shadow }); continue; }
+          for (const st of this.ropeStrips(r)) list.push({ key: st.key, draw: () => this.drawClipped(st.clip, draw), shadow: st.first ? shadow : undefined });
+        }
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
         const pile = this.pileSpot(b);
@@ -1669,7 +1684,7 @@ export class Renderer {
       // 登っている途中は自分の位置で前後を決める（梯子・石段が奥にあれば、台や壁に隠れる）。
       const pr = poseOf(g, r);
       const pe = pr ? g.watchPerch.get(r.id) : undefined;
-      const on = pe && pe.h >= 0.85 ? g.building(pe.perch.bid) : undefined;
+      const on = pe && onTop(pe) ? g.building(pe.perch.bid) : undefined;
       const key = pr ? Math.max(keyOf(pr.x, pr.y), on ? keyOf(on.x, on.y) + 1 : -Infinity) : keyOf(r.x, r.y);
       list.push({ key, draw: () => { this.figTint = XRAY_ALLY; this.drawResident(g, r, ex); this.figTint = null; } });
     }
@@ -2072,7 +2087,7 @@ export class Renderer {
   /** lean は風の傾き：根元（地面の点）を軸に、上へ 1 画素ごとに横へずらす画素（wind.ts）。 */
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
-    if (this.prefetchNow && name !== 'scaffold') {
+    if (this.prefetchNow && name !== 'scaffold' && name !== 'ropeline') {
       // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。
       // 積むのは 20 コマに 1 度（描く物は多いので、毎コマ鍵を作らない。待ち行列は重なりを省く）。
       const step = (Math.PI * 2) / ANGLE_STEPS;
@@ -2293,8 +2308,6 @@ export class Renderer {
     this.drawModel(model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see);
     // 聖堂の鐘の傾いた姿（設計書 §41）を、カメラが止まっている間に先に焼いておく（鳴り始めに焼くと、そのコマが引っかかる）。
     if (b.type === 'chapel' && this.camStill && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
-    // 新しい柵の線にかかる畑：四隅に杭を打ち、縄を張る（設計書 §6）。
-    if (b.type === 'farm' && b.evict) this.ropeStakes(b);
     // 篝火と見張り台の炎。
     if ((b.type === 'brazier' ? !b.unlit : b.type === 'watchtower') && b.progress >= 1 && !b.broken && darkness(g.cal, g.clock) > 0.05) {
       this.flame(b.x, b.y, b.type === 'brazier' ? 11 : 62, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
@@ -2306,34 +2319,54 @@ export class Renderer {
     }
   }
 
-  /** 畑の周りに打った杭と、杭のあいだにたるませて張った縄。 */
-  private ropeStakes(b: Building): void {
-    const ctx = this.ctx, z = this.cam.zoom;
-    const hw = b.w / 2 + 3, hd = b.d / 2 + 3;
-    // 四隅と、長い辺の真ん中に杭。
-    const ring = [[-hw, -hd], [0, -hd], [hw, -hd], [hw, hd], [0, hd], [-hw, hd]];
-    const pts = ring.map(([dx, dy]) => this.cam.toScreen(b.x + dx, b.y + dy, 0));
-    const top = 7 * z, tie = 5 * z;
-    // 縄（杭の上の方に結び、あいだでたるむ）。
-    ctx.strokeStyle = '#8f8160';
-    ctx.lineWidth = Math.max(1, z * 0.7);
-    ctx.beginPath();
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i], c = pts[(i + 1) % pts.length];
-      ctx.moveTo(a.x, a.y - tie);
-      ctx.quadraticCurveTo((a.x + c.x) / 2, (a.y + c.y) / 2 - tie + 3 * z, c.x, c.y - tie);
+  /**
+   * 新しい柵の線にかかる畑の周りに打った杭と縄（設計書 §6）。一辺ずつの模型（art/ropeline.ts）。
+   * 縁の編み垣と重ならないよう、畑の外へ少し離して張る。
+   */
+  private ropeSides(b: Building): { x: number; y: number; rot: number; len: number; seed: number }[] {
+    const hw = b.w / 2 + ROPE_OUT, hd = b.d / 2 + ROPE_OUT;
+    const c = Math.cos(b.rot), sn = Math.sin(b.rot);
+    // 辺 i は角 i から角 i+1 へ（模型の x の向き）。真ん中の位置と向き。
+    const sides = [[0, -hd, 0, 2 * hw], [hw, 0, Math.PI / 2, 2 * hd], [0, hd, Math.PI, 2 * hw], [-hw, 0, -Math.PI / 2, 2 * hd]];
+    return sides.map(([lx, ly, r, len], i) => ({ x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly, rot: b.rot + r, len, seed: (b.id * 7 + i * 5) & 15 }));
+  }
+
+  /**
+   * 杭と縄の一辺を描く帯。辺が画面の横に寝ていれば一つ。そうでなければ辺を人の幅ほどの切れに分け、切れの境を画面に写した所で
+   * 絵を切る（画面の横に長い辺は縦の線で、縦に長い辺は縄の高さで測った横の線で）。端の帯は画面の外まで伸ばし、何も切り落とさない。
+   */
+  private ropeStrips(r: { x: number; y: number; rot: number; len: number }): { key: number; clip: number[] | null; first: boolean }[] {
+    const cam = this.cam, ux = Math.cos(r.rot), uy = Math.sin(r.rot), h = r.len / 2;
+    const at = (t: number, z = 0) => cam.toScreen(r.x + ux * t, r.y + uy * t, z);
+    const a = at(-h), b = at(h);
+    // 画面の高さの差（人物の画素の数）。
+    const rise = Math.abs(b.y - a.y) / cam.zoom;
+    if (rise < ROPE_STRIP) return [{ key: at(0).y, clip: null, first: true }];
+    const n = Math.max(2, Math.ceil(r.len / ROPE_STRIP));
+    const byX = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
+    // 境は偶数の画素に揃える（面の向きの絵は半分の大きさなので）。画素の途中で切ると、隣り合う帯がどちらも薄く描き、継ぎ目が透ける。
+    const cut: number[] = [];
+    for (let k = 1; k < n; k++) { const p = at(-h + (k * r.len) / n, byX ? 0 : ROPE_TIE); cut.push(2 * Math.round((byX ? p.x : p.y) / 2)); }
+    // 切る値が小さい方から並ぶように（辺の始めが画面の右か下にあれば逆になる）。
+    const rev = byX ? a.x > b.x : a.y > b.y;
+    const lim = 1e6, out: { key: number; clip: number[] | null; first: boolean }[] = [];
+    for (let k = 0; k < n; k++) {
+      const i0 = rev ? n - 1 - k : k; // 切れの番号（辺の始めから）
+      const lo = k === 0 ? -lim : (rev ? cut[n - 1 - k] : cut[k - 1]);
+      const hi = k === n - 1 ? lim : (rev ? cut[n - 2 - k] : cut[k]);
+      const key = at(-h + ((i0 + 0.5) * r.len) / n).y;
+      out.push({ key, clip: byX ? [lo, -lim, hi, lim] : [-lim, lo, lim, hi], first: k === 0 });
     }
-    ctx.stroke();
-    // 杭。
-    for (const p of pts) {
-      const x = Math.round(p.x - z), y = Math.round(p.y - top), w = Math.max(2, Math.ceil(2 * z)), h = Math.ceil(top);
-      ctx.fillStyle = '#3e3022';
-      ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = '#8a7350';
-      ctx.fillRect(x, y, Math.max(1, Math.ceil(z)), h);
-      ctx.fillStyle = '#b39a6c';
-      ctx.fillRect(x, y, w, Math.max(1, Math.ceil(z)));
-    }
+    return out;
+  }
+
+  /** 画面の四角 clip（x0, y0, x1, y1）の中だけに描く（色の絵と面の向きの絵の両方）。null なら切らない。 */
+  private drawClipped(clip: number[] | null, draw: () => void): void {
+    if (!clip) { draw(); return; }
+    const cs = [this.ctx, this.nctx];
+    for (const c of cs) { c.save(); c.beginPath(); c.rect(clip[0], clip[1], clip[2] - clip[0], clip[3] - clip[1]); c.clip(); }
+    draw();
+    for (const c of cs) c.restore();
   }
 
   /** 落とした物：口の開いた麻袋と、こぼれた鉄。 */
@@ -2419,7 +2452,7 @@ export class Renderer {
       const frame = af >= 0 ? af : ladder != null ? Math.floor(ladder * 12) : climbing ? Math.floor(ex.time * 6) : 0;
       const st = this.facing.step(r, worldStep(cl ? cl.face : r.heading), climbing && ladder == null, frame, ex.time);
       const sp = residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, climbing ? undefined : hold, undefined, { hurt: r.hp < 40, bandage: g.bandaged.get(r.id) === g.clock.day });
-      if (e && e.h >= 0.85) {
+      if (e && onTop(e)) {
         // 台・壁の上では、胸壁より下の体を描かない（胸壁の内に立っているように見せる）。
         const cs = this.clipAloft(g, pr, e.perch);
         this.drawSprite(sp, pr.x, pr.y, pr.z, 1, r.hurtT > 0);
@@ -2557,7 +2590,7 @@ export class Renderer {
       ctx.fill();
     }
     const alpha = dead ? clamp(1 - (u.deadT - 1.2) / 1.3, 0, 1) : u.burnT > 0 ? clamp(1 - u.burnT / 2.5, 0.2, 1) : 1;
-    const z = u.kind === 'werewolf' && !dead && (u.hopT ?? 0) > 0 ? Math.sin((1 - u.hopT! / BEAST.hop) * Math.PI) * 14 : u.kind === 'crow' && !dead ? (u.fly ?? 0) : u.kind === 'wraith' && !dead ? 3 + Math.sin(time * 3 + u.id) * 1.5 : u.hang && !dead ? 12 + ((u.dropT ?? 0) > 0 ? Math.sin(time * 40) * 0.6 : 0) : 0;
+    const z = dead ? 0 : undeadZ(u, BEAST.hop, time);
     const boss = u.boss ? bossLook(u.boss) : null;
     const rr = u.rid != null ? this.game?.resident(u.rid) : undefined;
     const walking = pose === 'walk' && u.moving && !dead;
@@ -2568,7 +2601,7 @@ export class Renderer {
     // 枝絡みは、近づくまで木の影に紛れている。
     const swayX = u.hang && !dead ? Math.sin(time * 1.1 + u.id) * 1.2 : 0; // 吊られて、ゆっくり揺れる
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。
-    const hp = this.game?.heroPerch;
+    const hp = this.game ? heroAloft(this.game) : null;
     if (!dead && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, z, boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
     this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1); // 倒れた者は白で覆わない
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
@@ -2677,7 +2710,7 @@ export class Renderer {
    * 騎士は騎士の姿のまま、騎士でない主人公は住民の弓・石・梯子の姿（鍛冶場の鎧はそのまま）。引いている間の印は、落ち先（drawGroundMarks）と狙う敵の縁（drawUndead）。
    */
   private drawBodyAloft(g: Game, time: number): void {
-    const k = g.body, e = g.heroPerch!, pr = heroPose(g)!, cl = heroLook(g);
+    const k = g.body, e = heroAloft(g)!, pr = heroPose(g)!, cl = heroLook(g);
     const ladder = cl?.ladder ?? null, climbing = !!cl;
     const stone = e.draw > 0 && e.ammo ? e.ammo === 'stone' : !!e.stone; // 引いている間は引き始めた時の矢・石で
     // 弓：つがえる（0）→ 引き絞る（1）→ 放つ（2）→ 下ろす（3）。石：持ち上げる（0）→ 投げ下ろす（1）→ 振り下ろし切る（2）→ 戻る（3）。
@@ -2699,7 +2732,7 @@ export class Renderer {
       const pose = ladder != null ? 'climb' : climbing ? 'walk' : af >= 0 ? (stone ? 'heave' : 'aim') : stone ? 'stoneIdle' : 'bowIdle';
       sp = knightFigure(k.offhand, step, pose, frame, k.gear, deep && climbing && ladder == null);
     }
-    if (e.h >= 0.85) {
+    if (onTop(e)) {
       // 台・壁の上では、胸壁より下の体を描かない（住民と同じ）。
       const cs = this.clipAloft(g, pr, e.perch);
       this.drawSprite(sp, pr.x, pr.y, pr.z, 1, k.action === 'hurt');
@@ -3737,6 +3770,10 @@ const FALL_SEC = 0.8, FALL_STEPS = [1.25, 1.5, 1.75];
 const BURST_MAX = 8;
 /** 早送りの景色の人影の濃さ（passersby.ts）。 */
 const PASSER_ALPHA = 0.7;
+/** 杭と縄を、畑の縁（編み垣）からこれだけ外へ離して張る。 */
+const ROPE_OUT = 6;
+/** 杭と縄の一辺を前後に並べる帯の長さ（人の幅ほど）。辺の両端の画面の高さの差（人物の画素の数）がこれより小さければ、切り分けない。 */
+const ROPE_STRIP = 12;
 /** 足場を組む建物（柵・畑・井戸のような低い物には組まない。家ははしごだけ）。 */
 const SCAFFOLDED = new Set<string>(['house', 'storehouse', 'smithy', 'chapel', 'watchtower']);
 /** 足場を、建ち上がった所よりこれだけ上まで見せる（ひと段ぶん）。 */
