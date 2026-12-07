@@ -6,6 +6,7 @@ import type { Game } from '../../src/game/game';
 import type { Undead } from '../../src/game/types';
 import type { BodyInput } from '../../src/game/body';
 import * as UndeadSys from '../../src/game/undead';
+import * as Residents from '../../src/game/residents';
 import { USTATS } from '../../src/game/undead';
 import { newGame, run, noRaids, toDay, jumpToDusk } from '../helpers/game';
 
@@ -85,5 +86,17 @@ describe('骸骨兵の盾', () => {
     }
     expect(checked).toBeGreaterThan(10);
     expect(diagonal).toBeGreaterThan(0);
+  });
+});
+
+describe('見張りが崩す盾', () => {
+  test('見張り・夜番の槍で盾が崩れた骸骨兵も、主人公が崩した時と同じく構えが崩れ、よろめきの後に構えの続きから打たない', () => {
+    const g = newGame();
+    const u = skeletonAt(g);
+    u.guard = 1; u.winding = true; u.attackT = 0.3;
+    Residents.strikeFoe(g, u, 14, 0, 'pierce');
+    expect(u.guard).toBe(0);
+    expect(u.staggerT).toBeGreaterThan(0);
+    expect(u.winding).toBe(false);
   });
 });

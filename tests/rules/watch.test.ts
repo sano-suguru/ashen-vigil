@@ -130,6 +130,50 @@ describe('日暮れの鐘で持ち場へ（§36）', () => {
   });
 });
 
+describe('荷を担いだまま（§36）', () => {
+  test('運んでいた荷を担いだまま持ち場に就いた夜番は、持ち場に着いたら下ろして蓄えに足し、頭上に荷を載せたまま立たない', () => {
+    const g = newGame();
+    const s = village(g, 6);
+    toDay(g);
+    g.clock.t = Math.max(g.clock.t, dayLen(g.cal, g.clock.day) - 30);
+    const r = g.rOf(s).find((o) => o.alive && o.age >= 15 && o.job !== 'watchman' && o.job !== 'knight' && o.id !== g.heroRid)!;
+    setDuty(g, s, [r]);
+    r.inside = null;
+    const post = Watch.postOf(g, s, r);
+    // 蓄えから遠い所（持ち場の側の柵の内）に立たせ、木材を担がせる。
+    r.x = post.x + (s.x - post.x) * 0.15; r.y = post.y + (s.y - post.y) * 0.15;
+    r.carrying = { res: 'wood', amt: 7 };
+    // 下ろした一コマの蓄えの増え方を見る（ほかの人も蓄えを使うので、全体の差では見ない）。
+    let before = s.stock.wood;
+    run(g, 20, { each: () => { before = s.stock.wood; }, until: () => !r.carrying });
+    expect(r.carrying).toBeNull();
+    expect(s.stock.wood - before).toBe(7);
+    expect(Math.hypot(r.x - post.x, r.y - post.y)).toBeLessThan(30);
+  });
+
+  test('担いでいた荷を蓄えに納める前に、次の荷（木を切った木材）を持っても、前の荷は消えずに蓄えに足される', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.alive && o.age >= 18 && o.job !== 'watchman' && o.job !== 'knight' && o.id !== g.heroRid)!;
+    let best = -1, bd = 1e9;
+    g.world.props.forEach((p, i) => {
+      if (p.kind !== 'tree' || p.amount <= 0) return;
+      const d = Math.hypot(p.x - s.x, p.y - s.y);
+      if (d < bd) { bd = d; best = i; }
+    });
+    const p = g.world.props[best];
+    r.inside = null;
+    r.x = p.x; r.y = p.y + 7;
+    r.task = { kind: 'chop', phase: 1, t: 5.4, targetId: best, x: p.x, y: p.y + 6 };
+    r.carrying = { res: 'stone', amt: 3 }; // 昨日の荷
+    const stone = s.stock.stone;
+    run(g, 0.5, { until: () => r.carrying?.res === 'wood' });
+    expect(r.carrying?.res).toBe('wood');
+    expect(s.stock.stone).toBe(stone + 3);
+  });
+});
+
 describe('高い所から（§36）', () => {
   test('見張り台は柵の内側にぴったり接して建ち、梯子は集落の真ん中を向く', () => {
     const g = newGame();
