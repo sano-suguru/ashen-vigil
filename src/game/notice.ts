@@ -6,7 +6,7 @@ import type { Undead } from './types';
 import type { UndeadKind } from '../art/kinds';
 import { darkness } from './time';
 import { lightAt as lightAt_ } from './light';
-import { heroAloft, onTop } from './watch';
+import { bodyAloft, onTop } from './height';
 // 亡者ごとに回る所で使うので、手元に写す（CLAUDE.md）。
 const lightAt = lightAt_;
 
@@ -140,7 +140,7 @@ export function update(g: Game, dt: number): void {
  */
 export function canStartle(g: Game): boolean {
   const k = g.body;
-  return !k.dead && k.action === 'none' && !k.channel && !heroAloft(g);
+  return !k.dead && k.action === 'none' && !k.channel && !bodyAloft(g);
 }
 
 /** すぐそばで初めて気づいた：主人公が敵の方へ振り向いて構え、半歩身を引く（描画）と、短い低い音。 */

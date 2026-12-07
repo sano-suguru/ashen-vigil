@@ -26,6 +26,22 @@ export type Level = typeof H_GONE | typeof H_GROUND | typeof H_CLIMB | typeof H_
 /** 高い所の記録（g.watchPerch の値）のうち、高さを決めるところ。 */
 interface Up { h: number; up?: boolean; hero?: true }
 
+/**
+ * 登り切った所（台の縁・壁の上）に着く進み（h）。描く側はここから、上っている建物より後に描き、胸壁で体を隠す。
+ * 上の見張りの目・手にする弓もここから。下から届かなくなるのは、立つ所まで進んだ時（H_PERCH）。
+ */
+export const TOP_AT = 0.85;
+
+/** 登り切った所に着いたか。 */
+export function onTop(e: Up): boolean {
+  return e.h >= TOP_AT;
+}
+
+/** 主人公が高い所に上がっているか（登り降りの途中も）。 */
+export function bodyAloft(g: Game): boolean {
+  return g.watchPerch.size !== 0 && !!g.watchPerch.get(g.heroRid)?.hero;
+}
+
 /** 記録から：登り切って立っていれば上、登り降りの途中なら途中。降り始めた（up が false）なら、もう途中。 */
 function upLevel(e: Up): Level {
   return e.h >= 1 && e.up !== false ? H_PERCH : H_CLIMB;

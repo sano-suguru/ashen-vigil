@@ -10,7 +10,9 @@ import { ringLv, ringR, onRing as onRing_ } from './ring';
 import { chapelOf } from './settlement';
 import { standCell as standCell_, cellCenter as cellCenter_, residentPassable as residentPassable_, wallBetween as wallBetween_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT } from './constants';
-import { hits as hits_, W_FOOT as W_FOOT_, residentLevel as residentLevel_, bodyLevel as bodyLevel_, H_PERCH as H_PERCH_ } from './height';
+import { hits as hits_, W_FOOT as W_FOOT_, residentLevel as residentLevel_, bodyLevel as bodyLevel_, H_PERCH as H_PERCH_, TOP_AT as TOP_AT_, onTop } from './height';
+// 描く側が読む、登り切った所に着いたか（height.ts）。
+export { onTop };
 
 // 屍車・墓虫が毎コマ柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
 const isGate_ = isGate;
@@ -266,15 +268,7 @@ export function aloft(g: Game, r: Resident): boolean {
  * 梯子なら、登り口 → 梯子の下 → 梯子を縦に上がる → 台の縁を越える → 立つ所。石段は 登り口 → 登り切った所 → 立つ所。
  * 登り切った所に着くのは h = 0.85（描く側が胸壁で体を隠し始める所）。
  */
-const LADDER_ON = 0.1, LADDER_OFF = 0.78, TOP_AT = 0.85;
-
-/**
- * 登り切った所（台の縁・壁の上）に着いたか。描く側はここから、上っている建物より後に描き、胸壁で体を隠す。
- * 上の見張りの目・手にする弓もここから。下から届かなくなるのは、立つ所まで進んだ時（height.ts の H_PERCH）。
- */
-export function onTop(e: Aloft): boolean {
-  return e.h >= TOP_AT;
-}
+const LADDER_ON = 0.1, LADDER_OFF = 0.78, TOP_AT = TOP_AT_; // 登り切った所（TOP_AT）は height.ts で決める
 function knots(p: Perch): [number, Pt][] {
   const end: Pt = { x: p.x, y: p.y, z: p.z };
   return p.ladder
