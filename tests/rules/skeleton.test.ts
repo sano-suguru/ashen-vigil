@@ -79,6 +79,8 @@ describe('骸骨兵の盾', () => {
       if (u.deadT > 0) break;
       const dx = u.x - x0, dy = u.y - y0;
       if (Math.hypot(dx, dy) < 1) continue;
+      // 木や岩に沿って滑った歩みは、向き（進もうとした向き）と動いた向きがずれるので数えない。
+      if (g.world.props.some((p) => p.r > 0 && !p.hidden && Math.hypot(p.x - u.x, p.y - u.y) < p.r + 12)) continue;
       const moved = Math.atan2(dy, dx);
       expect(Math.abs(Math.atan2(Math.sin(u.heading - moved), Math.cos(u.heading - moved)))).toBeLessThan(0.35);
       // 4 方向のちょうど真ん中あたり（斜め）を向いていた回数。

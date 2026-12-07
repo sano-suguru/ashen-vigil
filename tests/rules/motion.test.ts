@@ -167,6 +167,7 @@ describe('薬草を摘む姿', () => {
     const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50)!;
     r.inside = null;
     r.x = p.x; r.y = p.y + 7;
+    g.body.x = p.x + 40; g.body.y = p.y; // 音は主人公の近くでだけ鳴る
     const pick = () => { r.task = { kind: 'chop', phase: 1, t: 0, targetId: best, x: p.x, y: p.y + 6 }; };
     for (const job of ['farmer', 'carpenter', 'hunter', 'watchman'] as const) {
       r.job = job; pick();
