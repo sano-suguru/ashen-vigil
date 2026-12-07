@@ -1987,7 +1987,6 @@ export class Renderer {
     for (let i = 0; i < f.length; i++) {
       const p = f[i];
       if (!p.hit) continue;
-      o.globalAlpha = night * p.alpha;
       const ox = Math.floor(p.x0), oy = Math.floor(p.y0);
       const W = Math.ceil(p.x1) - ox, H = Math.ceil(p.y1) - oy;
       // 大きさを一人ごとに合わせる（合わせると中身も空になる）。
@@ -2006,6 +2005,7 @@ export class Renderer {
       x.globalCompositeOperation = 'source-in';
       x.drawImage(this.xraySprite(p.src, p.tint, p.hero, p.res), p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
       x.globalCompositeOperation = 'source-over';
+      o.globalAlpha = night * p.alpha;
       // 写し直しを起こさないよう、下書きの中身を ImageBitmap に移してから写す。
       if (off) {
         const bm = (cv as OffscreenCanvas).transferToImageBitmap();
