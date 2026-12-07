@@ -695,11 +695,12 @@ export class Renderer {
   /**
    * 窓が手前の建物に隠れているか。窓より手前（画面の下）に根元がある建物の、画面の上の外枠に窓が入るかで見る。
    * 光る物の層は場面の前後を知らないので、隠れた窓のガラスを光らせると、手前の家の壁を透けて光って見える。人は小さく動くので見ない（火の芯と同じ）。
+   * 聖堂は窓の持ち主なので見ない（chapel で、聖堂の外の物を隠すかも見る）。
    */
-  private paneHidden(g: Game, p: NonNullable<LightSource['pane']>): boolean {
+  private paneHidden(g: Game, p: NonNullable<LightSource['pane']>, chapel = false): boolean {
     const cam = this.cam, ps = cam.toScreen(p.x, p.y, p.z), base = cam.toScreen(p.x, p.y, 0).y;
     for (const b of g.buildings) {
-      if (b.type === 'chapel' || b.type === 'farm' || b.type === 'graveplot' || !isStanding(b)) continue;
+      if ((b.type === 'chapel' && !chapel) || b.type === 'farm' || b.type === 'graveplot' || !isStanding(b)) continue;
       if (Math.abs(b.x - p.x) > 160 || Math.abs(b.y - p.y) > 160) continue;
       if (cam.toScreen(b.x, b.y, 0).y <= base) continue;
       const top = this.modelTop(BUILD_DEFS[b.type].model, b.variant);
@@ -2544,7 +2545,7 @@ export class Renderer {
       const n = mothCount(l, sky, b === B_SWAMP ? 1.6 : b === B_FOREST ? 1.3 : b === B_ASH ? 0 : b === B_HIGH ? 0.6 : b === B_BATTLE ? 0.8 : 1);
       if (n <= 0) continue;
       // 光る物の絵は前後を知らないので、手前の建物に隠れた群れは光を返さない。
-      const glint = !this.paneHidden(g, { x: l.x, y: l.y, z: l.z, nx: 0, ny: 0 });
+      const glint = !this.paneHidden(g, { x: l.x, y: l.y, z: l.z, nx: 0, ny: 0 }, true);
       list.push({ key: cam.toScreen(l.x, l.y).y + 0.5, draw: () => this.drawMoths(l, n, glint) });
     }
   }
