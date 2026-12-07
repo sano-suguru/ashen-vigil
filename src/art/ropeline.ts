@@ -29,15 +29,20 @@ function layout(len: number, seed: number) {
   const rnd = (i: number, j = 0) => hash3(i + seed * 7919, j + seed * 104729, 57);
   // 杭の並び：始めの角と、間におおよそ等しく（手で歩幅を測って打つので、少しずつずれる）。終わりの角は次の辺の杭。
   const spans = Math.max(1, Math.round(len / (26 + rnd(1) * 8)));
-  // 杭ごとの高さと傾き（縄を張る向きへの傾きは縄に引かれた分、横への傾きは打ち込みの癖）。
+  const pos: number[] = [];
+  for (let j = 0; j <= spans; j++) pos.push(Math.round((j * len) / spans + (j === 0 || j === spans ? 0 : (rnd(j, 2) - 0.5) * 6)));
+  // 杭の高さと傾きには、それぞれ元がある（§15）：
+  // - 一辺の杭は一人が同じ束から切って打つので、長さも、横への傾き（打ち込みの癖）も辺ごとにほぼ揃い、杭ごとには少しだけ違う。
+  // - 縄を張る向きへの傾きは、縄に引かれた分で、両隣の間の長い方へ傾く。
   // 角の杭は隣の辺の模型が打つ物と同じでなければ縄の端が杭から浮くので、揃わなさを持たせず、まっすぐ少し高く打つ（角は縄を張る元の杭）。
+  const batch = STAKE_H - 2 + Math.floor(rnd(0, 9) * 3), habit = (rnd(0, 8) - 0.5) * 1.8;
   const stakes = [];
   for (let j = 0; j <= spans; j++) {
-    const corner = j === 0 || j === spans;
-    const a = Math.round((j * len) / spans + (corner ? 0 : (rnd(j, 2) - 0.5) * 6));
-    if (corner) { stakes.push({ a, top: STAKE_H + 1, lx: 0, ly: 0, tie: ROPE_TIE }); continue; }
-    const top = STAKE_H - 2 + Math.floor(rnd(j, 3) * 4);
-    stakes.push({ a, top, lx: (rnd(j, 4) - 0.5) * 2.4, ly: (rnd(j, 5) - 0.5) * 2.4, tie: top - 3 - Math.floor(rnd(j, 6) * 2) });
+    const a = pos[j];
+    if (j === 0 || j === spans) { stakes.push({ a, top: STAKE_H + 1, lx: 0, ly: 0, tie: ROPE_TIE }); continue; }
+    const top = batch + (rnd(j, 3) < 0.3 ? 1 : 0);
+    const pull = Math.max(-1.5, Math.min(1.5, (pos[j + 1] - a - (a - pos[j - 1])) * 0.25));
+    stakes.push({ a, top, lx: pull, ly: habit + (rnd(j, 5) - 0.5) * 0.6, tie: top - 3 - Math.floor(rnd(j, 6) * 2) });
   }
   return { stakes, rnd };
 }
