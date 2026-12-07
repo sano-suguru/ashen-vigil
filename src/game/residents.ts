@@ -1788,19 +1788,19 @@ function footOf(g: Game, r: Resident): { x: number; y: number } {
  * なければ持ち場（base）。柵越しには打てないので、破られたらすぐ迎え撃てるよう寄っておく（§36）。
  */
 function guardPost(g: Game, home: Settlement, r: Resident, base: { x: number; y: number }): { x: number; y: number } {
-  // 叩かれている柵があれば、まずそこへ（§36）。前線（§43 の試し）より先に見る（来る群れより、今破られかけている柵が先）。
+  // 群れの来る方角に前線があれば、夜番の持ち場はそこ（見張りは門を空けない。§43 の試し）。
+  const own = (r.job !== 'watchman' && Watch.frontPost(g, home, r)) || base;
+  // 叩かれている柵があれば、まずそこへ（§36）。前線より先に見る（来る群れより、今破られかけている柵が先）。
   if (g.watchStruck.has(home.id)) {
     const foot = footOf(g, r);
-    if (Watch.callOf(g, home, foot.x, foot.y, base)) return base;
+    if (Watch.callOf(g, home, foot.x, foot.y, own)) return own;
     // 持ち場のそばに敵がいる間は、遠くの叩かれている柵へは行かない（見張りは門を空けない。門が叩かれても、叩かれている柵には数えないため）。
-    const near = Watch.foeNear(g, base.x, base.y);
-    if (near && r.job === 'watchman') return base;
-    const c = Watch.struckOf(g, home, r, base, g.watchStruckSkip.get(r.id), near);
+    const near = Watch.foeNear(g, own.x, own.y);
+    if (near && r.job === 'watchman') return own;
+    const c = Watch.struckOf(g, home, r, own, g.watchStruckSkip.get(r.id), near);
     if (c) { g.watchStruckGoing.set(r.id, c); return c.at; }
   }
-  // 群れの来る方角に前線があれば、夜番はそこへ並ぶ（見張りは門を空けない。§43 の試し）。
-  if (r.job !== 'watchman') { const fp = Watch.frontPost(g, home, r); if (fp) return fp; }
-  return base;
+  return own;
 }
 
 /**

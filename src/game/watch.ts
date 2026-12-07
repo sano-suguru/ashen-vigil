@@ -812,7 +812,9 @@ function updateFront(g: Game, s: Settlement): void {
     if (u.sid !== s.id || u.wave == null || u.deadT > 0 || u.leash != null || u.kind === 'wraith' || u.kind === 'crow') continue;
     // 木に吊られて待つ屍・木に潜む枝絡みは、来るまで数えない（来なければ前線が朝まで解けない）。荷車は引き手を倒せば止まるので数えない。
     if (u.hang || u.lurk) continue;
-    if (f && !f.done && u.wave <= f.wave && u.kind !== 'cart') left++; // 前の波の残りも数える（倒し切るまで前線を解かない）
+    // 前の波の残りも数える（倒し切るまで前線を解かない）。ただし集落から遠く離れた者（はぐれた・水の向こうで詰まった）は数えない
+    //   （来ない者を待って、前線が朝まで解けなくならないように）。
+    if (f && !f.done && u.wave <= f.wave && u.kind !== 'cart' && u.leaveT == null && Math.abs(u.x - s.x) < reach * 2 && dist(u.x, u.y, s.x, s.y) < reach * 2) left++;
     if (f && u.wave <= f.wave) continue;
     const d = Math.abs(u.x - s.x) > reach ? reach : dist(u.x, u.y, s.x, s.y);
     if (d < sd) { sd = d; seen = u; }
@@ -824,7 +826,7 @@ function updateFront(g: Game, s: Settlement): void {
     const p = ringPost(g, s, a);
     g.watchFront.set(s.id, { a, wave: seen.wave!, x: p.x, y: p.y });
     const who = ringerOf(g, s);
-    if (who && who.inside == null) {
+    if (who && who.inside == null && who.id !== g.heroRid) { // 主人公には勝手に叫ばせない
       const place = `${dirOf(s, from.x, from.y)}の${(site && SITE_WORD[site.kind]) ?? '闇'}`;
       who.sayText = draw(g, 'front', [`${place}から来るぞ！`, `${place}の方だ、群れが来る！`, `来たぞ、${place}からだ！`, `${place}から群れだ！ 皆、${dirOf(s, from.x, from.y)}へ！`]);
       who.sayT = 4;
@@ -855,9 +857,11 @@ export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: 
   const i = Math.max(0, duty.indexOf(r.id));
   const tw = towers(g, s).length;
   // 持ち場が見張り台の者は動かさない（postOf と同じく、夜番が持ち場の数より多ければ並びを巡って数える）。
-  const n = tw + (g.watchBreach.get(s.id) ? 1 : 0) + RING_POSTS.length;
-  if (i % n < tw) return null;
-  const k = i - tw;
+  // 前の夜に破られた所の持ち場の者も動かさない（弱い所を空けない）。
+  const br = g.watchBreach.get(s.id) ? 1 : 0;
+  const n = tw + br + RING_POSTS.length;
+  if (i % n < tw + br) return null;
+  const k = i - tw - br;
   const off = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2);
   return ringPost(g, s, f.a + (off * FRONT.gap) / Math.max(40, ringR(s) - 22));
 }

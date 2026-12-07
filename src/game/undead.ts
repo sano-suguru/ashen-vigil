@@ -536,7 +536,7 @@ function updateSpawning(g: Game, dt: number): void {
     const sites = ws ? [ws] : all;
     // 弔い鐘：墓所から来る群れがある夜の 1 割。夕暮れの最初の波と一緒に、墓所と集落の間にせり上がる。
     if (!raid.bellRolled) {
-      const gy = bellRoll(g, raid, sites, ageOf(g, st));
+      const gy = bellRoll(g, raid, all, ageOf(g, st)); // 鐘は波の場所でなく、まわりの墓所から選ぶ（波の場所が廃村でも鐘は来る）
       if (gy && USTATS.bell.cost <= raid.budget - raid.spawned) {
         spawnBell(g, st, gy);
         raid.spawned += USTATS.bell.cost;
@@ -562,6 +562,7 @@ function updateSpawning(g: Game, dt: number): void {
     }
     // 吊られ屍：深い森から来る群れの、屍者の枠の 2 割。場所と集落の間の森の木に吊られて待つ（設計書 §28）。
     kind = promoteHorse(g, raid, s, ageOf(g, st), kind);
+    if (USTATS[kind].cost > raid.budget - raid.spawned) kind = 'zombie'; // 屍馬は重いので、残りの枠に収まらなければ屍者のまま
     // 屍犬：三〜四匹の群れで、まとめて出る。
     // 墓虫：墓所から来る群れの、屍者の枠の 1 割が一つの群れになる。
     // 屍者は前の半分と数えるので、残りが屍者一体分しかない時に、それより重い物（墓虫の群れ・犬の群れ・吊られ屍）へ変えない（§43 の試し）。
@@ -617,7 +618,7 @@ export function foldRaid(g: Game, s: Settlement): void {
   let back = 0;
   for (const u of g.undead) {
     if (u.sid !== s.id || u.leash != null || u.deadT > 0 || u.burnT > 0 || u.kind === 'werewolf') continue;
-    back += USTATS[u.kind].cost;
+    if (u.hitch == null) back += USTATS[u.kind].cost; // 荷車の引き手は、荷車の値に入っている
     u.deadT = 2.5;
   }
   s.raid.spawned = Math.max(0, s.raid.spawned - back);

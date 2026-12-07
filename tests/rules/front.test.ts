@@ -129,6 +129,38 @@ describe('来ない者は数えない（§43 の試し）', () => {
   });
 });
 
+describe('前線でも動かない持ち場（§43 の試し）', () => {
+  test('前の夜に破られた所の持ち場の夜番は、前線へ行かない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    g.watchBreach.set(s.id, { x: s.x, y: s.y + ringR(s) });
+    const all = g.rOf(s).filter((o) => Watch.canWatch(g, o));
+    g.watchDuty.set(s.id, { day: g.clock.day, rids: all.map((o) => o.id) });
+    comer(g, s, 0, 150);
+    run(g, 1);
+    expect(g.watchFront.get(s.id)).toBeDefined();
+    // 破れ目の持ち場の者（postOf が破れ目の内側を返す者）は、前線の持ち場を持たない。
+    const breach = all.find((o) => { const p = Watch.postOf(g, s, o); return Math.hypot(p.x - s.x, p.y - (s.y + ringR(s))) < 30; });
+    expect(breach).toBeDefined();
+    expect(Watch.frontPost(g, s, breach!)).toBeNull();
+  });
+
+  test('集落から遠く離れた前の波の者は、倒し切るまでの数に入れない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    groundWatch(g, s);
+    const u = comer(g, s, 0, 150);
+    const far = comer(g, s, 2, 1500);
+    const pin = { each: () => { far.x = s.x + Math.cos(2) * (ringR(s) + 1500); far.y = s.y + Math.sin(2) * (ringR(s) + 1500); } };
+    run(g, 1, pin);
+    u.hp = 0; u.deadT = 0.1;
+    run(g, 1, pin);
+    expect(g.watchFront.get(s.id)?.done).toBe(true);
+  });
+});
+
 describe('主人公がそばで戦うと踏みとどまる（§43 の試し）', () => {
   test('退く体力を少し切った夜番も、主人公がそばで斬っている間は聖堂へ退かない', () => {
     const g = newGame();

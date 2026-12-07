@@ -419,7 +419,7 @@ export class Game {
   shake = 0;
   /** 揺れの向き（世界の角度。§43 の試し）。打った・打たれた向きへ画面が押される。null は向きのない揺れ。保存しない。 */
   shakeA: number | null = null;
-  /** 向きを付けた時の揺れの強さ。後から向きのない揺れでこれより強く揺れたら、向きは使わない。 */
+  /** 向きを付けた揺れの、今の残りの強さ。後から向きのない揺れでこれより強く揺れたら、向きは捨てる。 */
   shakeAMax = 0;
   /** ヒットストップ（主人公の一撃が当たった瞬間に、画面の進みを止める秒。§38）。描く側（main.ts）が使い、シミュレーションは止めない。保存しない。 */
   hitStop = 0;
@@ -818,6 +818,7 @@ export class Game {
     // 向きのない揺れで向きを付けた時より強く揺れたら、その向きは捨てる（揺れが引いた後に古い向きが戻らないように）。
     if (this.shakeA != null && this.shake > this.shakeAMax + 1e-6) this.shakeA = null;
     this.shake = Math.max(0, this.shake - dt * 3);
+    this.shakeAMax = Math.max(0, this.shakeAMax - dt * 3); // 向きを付けた揺れの残り（同じ速さで引く）
     if (this.shake === 0) this.shakeA = null;
 
     if (this.heroFightT > 0) this.heroFightT -= dt;
