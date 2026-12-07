@@ -190,6 +190,16 @@ describe('年代記から作るこれまで（§33 の 31）', () => {
     expect(kid.record.some((e) => e.text === '初めて歩いた。')).toBe(true);
     expect(kid.record.some((e) => e.text.endsWith('の務めについた。'))).toBe(false);
   });
+
+  test('世界で育った人を継いでも、本当に記した「初めて」の行は重ならない', () => {
+    const g = newGame();
+    const { hero, kid } = family(g);
+    g.clock.day = 40;
+    kid.record = [{ day: 1, age: 2, text: '初めての言葉は「母さん」だった。' }];
+    kid.firsts = ['word'];
+    Review.continueAs(g, hero, kid);
+    expect(kid.record.filter((e) => e.text.startsWith('初めての言葉は')).length).toBe(1);
+  });
 });
 
 describe('15 歳の人生は成人の節目から（§33 の 22）', () => {

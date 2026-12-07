@@ -230,13 +230,18 @@ export function continueAs(g: Game, dead: Resident, o: Resident): string {
 function mergeMemories(g: Game, o: Resident): void {
   const have = new Set(o.record.map((n) => n.text));
   const worked = o.record.some((n) => /務めを負った|誓いを立て/.test(n.text));
+  // 世界で育った人には、本当に記した「初めて」の行がある（言葉は、その時の親で決まったので文が違うことがある）。
+  const firsts = new Set(o.firsts ?? []);
+  const lived = (t: string) => (firsts.has('walk') && t === '初めて歩いた。') || (firsts.has('word') && t.startsWith('初めての言葉は')) || (firsts.has('adult') && t === '大人になった。');
   const add = memories(g, o)
-    .filter((l) => !have.has(l.text) && !(worked && l.text.endsWith('の務めについた。')))
+    .filter((l) => !have.has(l.text) && !lived(l.text) && !(worked && l.text.endsWith('の務めについた。')))
     .map((l) => ({ day: g.clock.day, age: l.age, text: l.text, mem: true }));
   // 同じ年なら、思い出の行を先に（日の分からない行なので）。ほかは元の順を崩さない。
   const all = [...add, ...o.record.map((n) => ({ ...n, mem: false }))];
   all.sort((a, b) => (a.age ?? 0) - (b.age ?? 0) || Number(b.mem) - Number(a.mem));
   o.record = all.map(({ mem: _m, ...n }) => n);
+  // 記録の上限（g.note と同じく、最初の行は残して古い方から）。
+  if (o.record.length > 60) o.record.splice(1, o.record.length - 60);
 }
 
 /** 流れ着いた誰かが持ってくる食べ物（家がないので、しばらくはこれで食いつなぐ）。 */
