@@ -9,6 +9,7 @@ import { chapelOf } from '../../src/game/settlement';
 import { damageBuilding } from '../../src/game/village';
 import * as Watch from '../../src/game/watch';
 import * as Residents from '../../src/game/residents';
+import * as Motion from '../../src/game/motion';
 import { dayLen } from '../../src/game/time';
 import { GRID_W } from '../../src/game/constants';
 import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay, toDusk } from '../helpers/game';
@@ -95,6 +96,39 @@ function dummy(g: Game, at: { x: number; y: number }): Game['undead'][number] {
   u.hp = 1e6; u.spd = 0;
   return u;
 }
+
+describe('日暮れの鐘で持ち場へ（§36）', () => {
+  test('夜番・見張りは、持ち場に就いたら昼の仕事（建てる・弔うなど）を置き、その道具を持ったまま持ち場へ行かない。逃げる仕事は残す', () => {
+    const g = newGame();
+    const s = village(g, 6);
+    toDay(g);
+    // 日暮れの鐘の後（夜番が持ち場へ向かい始める）、夜になる前。夜になれば昼の仕事は消える（Residents.onDusk）。
+    g.clock.t = Math.max(g.clock.t, dayLen(g.cal, g.clock.day) - 30);
+    const rs = g.rOf(s).filter((r) => r.alive && r.age >= 15 && r.job !== 'knight' && r.id !== g.heroRid);
+    const duty = rs.filter((r) => r.job !== 'watchman').slice(0, 2);
+    const watchman = rs.find((r) => r.job === 'watchman');
+    setDuty(g, s, duty);
+    const guards = watchman ? [...duty, watchman] : duty;
+    const house = g.bOf(s).find((b) => b.type === 'house')!;
+    for (const kind of ['build', 'rite'] as const) {
+      for (const r of guards) {
+        r.inside = null;
+        r.task = { kind, phase: 1, t: 0, targetId: house.id, x: r.x, y: r.y };
+        r.state = 'work'; r.moving = false;
+      }
+      run(g, 0.2);
+      for (const r of guards) {
+        expect(r.task?.kind, `${r.job} ${kind}`).not.toBe(kind);
+        if (r.inside == null && !g.watchPerch.has(r.id)) expect(Motion.holdOf(g, r), `${r.job} ${kind}`).toBeUndefined();
+      }
+    }
+    // 警鐘で退く途中の逃げる仕事は残る。
+    const r = duty[0];
+    Residents.setTask(g, r, 'flee', house.doorX, house.doorY, house.id);
+    run(g, 0.05);
+    expect(r.task?.kind).toBe('flee');
+  });
+});
 
 describe('高い所から（§36）', () => {
   test('見張り台は柵の内側にぴったり接して建ち、梯子は集落の真ん中を向く', () => {

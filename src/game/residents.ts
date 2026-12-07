@@ -247,6 +247,12 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   r.moving = true;
   // 歩き出したら働く姿をやめる（夕暮れの帰り道・夜番の持ち場へ、斧を振る姿のまま歩かないように）。
   if (r.state === 'work') r.state = 'walk';
+  // 構えの途中（溜め・弓を引く間）で歩き出したら、構えを解く（夜明けの帰り道・深手で退く道・日暮れの帰り道を、構えた姿のまま歩かないように）。
+  //   戦う所は構えている間は歩かせないので、戦いの最中の姿は変わらない。打った後の振り抜き（strikeT）は、下がりながらでも描く。
+  if (r.attackT > 0) {
+    r.attackT = 0;
+    if (r.state === 'fight') r.state = 'walk';
+  }
   r.anim += dt * 6;
   if (dx || dy) r.heading = Math.atan2(dy, dx);
   if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
@@ -1723,6 +1729,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
     return false;
   }
   const home = sOf(g, r)!;
+  dropDayTask(r);
   if (r.inside != null) { if (r.hp < 30 && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
   if (r.hp < 30) {
     // 深手を負ったら聖堂へ退く。高い所にいれば、まず降りる。
@@ -1984,6 +1991,14 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
   }
 }
 
+/**
+ * 持ち場に就いた守り手（見張り・夜番）は、昼の仕事を置く。夜になれば onDusk で消えるが、日暮れの鐘で持ち場へ向かう時から置く
+ * （昼の仕事の道具：斧・槌・祈りの手などを持ったまま、持ち場へ歩き・立ち・戦わないように。持つ物は holdOf が仕事から決める）。逃げる仕事は残す。
+ */
+function dropDayTask(r: Resident): void {
+  if (r.task && r.task.kind !== 'flee') r.task = null;
+}
+
 /** 高い所にいれば降りる（持ち場を離れる前に）。降りている途中なら true。 */
 function climbDown(g: Game, r: Resident, dt: number): boolean {
   if (!Watch.descend(g, r, dt)) return false;
@@ -2170,6 +2185,7 @@ function restingInChapel(g: Game, r: Resident, home: Settlement): boolean {
 function nightWatch(g: Game, r: Resident, dt: number): boolean {
   const home = sOf(g, r);
   if (!home || !Watch.onWatch(g, r)) return false;
+  dropDayTask(r);
   // 警鐘で起きた大人（§36）：戦い慣れていないので、一撃受けたら（か、退く体力を切ったら）聖堂へ退き、その警鐘の間はもう出ない。
   const hit = g.watchRoused.get(home.id)?.get(r.id); // 毎コマ住民ごとに呼ぶので、Game の値を直に読む
   if (hit != null && (hit || r.hp < WATCH_RETREAT)) {

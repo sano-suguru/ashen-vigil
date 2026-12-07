@@ -6,7 +6,8 @@ import * as Motion from '../../src/game/motion';
 import * as Watch from '../../src/game/watch';
 import * as Funeral from '../../src/game/funeral';
 import { dayLen } from '../../src/game/time';
-import { addAdults, fencedOf, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
+import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
+import { leave as leaveOf } from '../../src/game/residents';
 
 function village(g: Game): Settlement {
   noRaids(g);
@@ -525,5 +526,86 @@ describe('仕事から帰る姿', () => {
     });
     expect(walked).toBeGreaterThan(0);
     expect(bad).toBe(0);
+  });
+});
+
+describe('前の行動の姿を引きずらない', () => {
+  /** 歩いている間に描かれた姿（攻撃・働く姿で歩いたら、その数を返す）。 */
+  const watchWalk = (g: Game, rs: Resident[], sec: number, also?: () => void) => {
+    let walked = 0, bad = 0;
+    // 一コマ進めた後の姿を見る（until は進めた後に呼ばれる）。
+    run(g, sec, {
+      each: also,
+      until: () => {
+        for (const r of rs) {
+          if (r.inside != null || !r.alive || !r.moving) continue;
+          walked++;
+          const p = Motion.groundPose(g, r).pose;
+          if (p === 'attack' || p === 'work') bad++;
+        }
+        return false;
+      },
+    });
+    return { walked, bad };
+  };
+
+  test('槍を引きかけたまま夜が明けた夜番は、構えた姿のまま家へ歩かない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const duty = Watch.dutyOf(g, s).map((id) => g.resident(id)!).filter((r) => r && r.alive);
+    expect(duty.length).toBeGreaterThan(0);
+    // 敵と打ち合う最中に夜が明けた所（構えの途中・溜め）にする。
+    jumpToDawn(g);
+    for (const r of duty) { if (r.inside != null) leaveOf(g, r); r.state = 'fight'; r.attackT = 0.2; r.moving = false; }
+    const { walked, bad } = watchWalk(g, duty, 15);
+    expect(walked).toBeGreaterThan(0);
+    expect(bad).toBe(0);
+  });
+
+  test('深手で聖堂へ退く見張りは、槍を構えた姿のまま歩かない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    run(g, 1);
+    const w = g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15 && r.alive)!;
+    expect(w).toBeDefined();
+    if (w.inside != null) w.inside = null;
+    g.watchPerch.delete(w.id);
+    w.x = s.x + 20; w.y = s.y + 20;
+    w.state = 'fight'; w.attackT = 0.2; w.hp = 25;
+    const { walked, bad } = watchWalk(g, [w], 6, () => { w.hp = Math.min(w.hp, 25); });
+    expect(walked).toBeGreaterThan(0);
+    expect(bad).toBe(0);
+  });
+
+  test('鴉へ弓を引きかけたまま日が暮れた狩人は、引いた姿のまま家へ歩かない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    // 夜番に当たらない狩人（夜番は持ち場で敵がいなければ構えを解く）。
+    const duty = Watch.dutyOf(g, s);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50 && o.job !== 'watchman' && !duty.includes(o.id))!;
+    r.job = 'hunter'; r.inside = null;
+    r.x = s.x + 30; r.y = s.y + 30;
+    g.clock.t = Math.max(g.clock.t, dayLen(g.cal, g.clock.day) - 0.2);
+    r.state = 'fight'; r.attackT = 0.3; r.moving = false;
+    g.crowShot.set(r.id, g.clock.day * 1e4 + g.clock.t + 0.5);
+    const { walked, bad } = watchWalk(g, [r], 15);
+    expect(walked).toBeGreaterThan(0);
+    expect(bad).toBe(0);
+  });
+
+  test('集落が数字に畳まれて止まった住民は、働く姿・構えた姿のまま立っていない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const [a, b] = g.rOf(s).filter((o) => o.age >= 18 && o.job !== 'knight' && o.id !== g.heroRid);
+    atWork(g, s, a, 'chop'); a.state = 'work'; a.moving = false;
+    b.inside = null; b.state = 'fight'; b.attackT = 0.2; b.moving = false;
+    teleport(g, s.x + 5000, s.y);
+    expect(g.detailed.has(s.id)).toBe(false);
+    expect(Motion.groundPose(g, a).pose).toBe('idle');
+    expect(Motion.groundPose(g, b).pose).toBe('idle');
   });
 });

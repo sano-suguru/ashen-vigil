@@ -104,6 +104,20 @@ describe('旗持ちの骸骨', () => {
     expect(Math.hypot(bn.x - g.body.x, bn.y - g.body.y)).toBeGreaterThanOrEqual(k0 - 1);
   });
 
+  test('打ちかかる構えの途中で騎士に寄られた旗持ちは、構えた姿のまま下がらない（構えを解いて下がる）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const p = field(g);
+    const bn = g.spawnUndead('banner', p.x, p.y, -1);
+    bn.sid = g.home.id;
+    bn.winding = true; bn.attackT = 0.1;
+    g.body.x = bn.x + 30; g.body.y = bn.y;
+    let moved = 0;
+    run(g, 1, { each: () => { for (const u of g.undead) u.burnT = 0; }, until: () => { if (bn.moving) { moved++; expect(bn.winding).toBe(false); } return false; } });
+    expect(moved).toBeGreaterThan(0);
+  });
+
   test('骸骨兵の枠から、古戦場の群れでは 15% ほど、ほかでは 5% ほどが旗持ちになり、一つの群れに二体まで', () => {
     const g = newGame();
     const N = 4000;
