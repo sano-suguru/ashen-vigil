@@ -5,6 +5,7 @@ import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
 import type { BodyInput } from '../../src/game/body';
 import { BODY, COMBO, PARRY, hurtBody } from '../../src/game/body';
+import { FINISH } from '../../src/game/undead';
 import { noRaids, toDay } from '../helpers/game';
 
 /** 務め job（と剣）を持つ大人の主人公。敵は除く。 */
@@ -126,5 +127,44 @@ describe('パリィ（§43 の試し）', () => {
     k.offhand = 'torch';
     g.update(STEP, still(g, { block: true }));
     expect(k.parryT ?? 0).toBe(0);
+  });
+});
+
+describe('とどめの一撃と、向きのある揺れ（§43 の試し）', () => {
+  /** 主人公の正面の屍者に一撃を当てる（体力 hp）。 */
+  function strike(hp: number) {
+    const g = hero('farmer', true);
+    const k = g.body;
+    k.facing = 0;
+    const u = g.spawnUndead('zombie', k.x + 16, k.y, -1);
+    u.hp = hp;
+    k.combo = 0; k.action = 'attack'; k.actionT = BODY.attackHit - 0.01; k.hitDone = false;
+    g.update(STEP, null);
+    return { g, u };
+  }
+
+  test('倒し切った一撃は、止めが長く、火の粉と血が多く、倒れた所に血の溜まりが残る', () => {
+    const { g, u } = strike(1);
+    expect(u.deadT).toBeGreaterThan(0);
+    expect(g.hitStop).toBeGreaterThan(0.1);
+    expect(g.fx.some((f) => f.kind === 'impact' && f.big)).toBe(true);
+    expect(g.fx.some((f) => f.kind === 'stain' && f.big)).toBe(true);
+    expect(g.sfx.some((e) => e.name === 'finish')).toBe(true);
+  });
+
+  test('倒し切らない一撃は、ふつうの当たり', () => {
+    const { g, u } = strike(1e5);
+    expect(u.deadT).toBe(0);
+    expect(g.hitStop).toBeLessThan(FINISH.stop);
+    expect(g.fx.some((f) => f.big)).toBe(false);
+  });
+
+  test('画面は、打った向きへ押され、打たれた時は打った者から離れる向きへ押される', () => {
+    const { g } = strike(1e5);
+    expect(g.shake).toBeGreaterThan(0);
+    expect(Math.cos(g.shakeA!)).toBeCloseTo(1, 5); // 東を向いて振った
+    const h = hero('farmer');
+    hurtBody(h, 5, h.body.x, h.body.y - 10); // 北から打たれる
+    expect(Math.sin(h.shakeA!)).toBeCloseTo(1, 5); // 南へ押される
   });
 });

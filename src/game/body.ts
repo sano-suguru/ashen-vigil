@@ -355,6 +355,7 @@ function swingHit(g: Game): void {
   strikeWith('cut');
   if (hitAny) {
     g.shake = Math.max(g.shake, st.heavy ? 0.3 : 0.15);
+    g.shakeA = k.facing; // 振った向きへ押す
     // 当たった瞬間、画面の進みをわずかに止める（主人公の一撃だけ。住民・騎士の一撃では止めない。§38）。重い一撃は長く止める。
     g.hitStop = Math.max(g.hitStop, st.heavy ? 0.1 : 0.06);
     // 戦うほど「戦う」の技が育つ（§26 E）。
@@ -374,6 +375,7 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
   if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25 && (k.parryT ?? 0) > 0 && PARRIABLE.has(by) && parry(g, fromX, fromY)) return;
+  g.shakeA = a + Math.PI; // 打たれた向き（打った者から離れる向き）へ画面が押される（§43 の試し）
   if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25) { // 背骨の長虫は低く、盾の下から来る
     k.stamina -= dmg * 1.4 * blockMul * (gearDef(k, 'shield').block ?? 1);
     k.staminaDelay = 0.6;
@@ -428,6 +430,7 @@ function parry(g: Game, fromX: number, fromY: number): boolean {
   g.play('guard_break', u.x, u.y);
   for (let i = 0; i < 4; i++) g.addFx({ kind: 'spark', x: k.x + Math.cos(a) * 9 + g.rng.range(-3, 3), y: k.y + Math.sin(a) * 9 + g.rng.range(-3, 3), z: g.rng.range(9, 16), life: 0.35 });
   g.shake = Math.max(g.shake, 0.2);
+  g.shakeA = a;
   g.hitStop = Math.max(g.hitStop, 0.09);
   g.heroFightT = RALLY.hold;
   return true;

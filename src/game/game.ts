@@ -64,6 +64,8 @@ export interface Fx {
   color?: string;
   /** 当たりの閃きの形（§38）：斬る（剣・斧）・突く（槍・矢）・打つ（棒・槌・石）。 */
   style?: Strike;
+  /** とどめの一撃の火の粉・血（§43 の試し）：多く、遠くまで散る。 */
+  big?: boolean;
   /** 矢・落とす石の行き先（kind が 'arrow'・'stone' の時。x・y・z から飛ぶ）。 */
   tx?: number;
   ty?: number;
@@ -416,6 +418,8 @@ export class Game {
   /** 新しい記録（UI が拾う）。 */
   newLog: LogEntry[] = [];
   shake = 0;
+  /** 揺れの向き（世界の角度。§43 の試し）。打った・打たれた向きへ画面が押される。null は向きのない揺れ。保存しない。 */
+  shakeA: number | null = null;
   /** ヒットストップ（主人公の一撃が当たった瞬間に、画面の進みを止める秒。§38）。描く側（main.ts）が使い、シミュレーションは止めない。保存しない。 */
   hitStop = 0;
   /** 主人公が最後にアンデッドを斬ってからの残り秒（夜の守り手が踏みとどまる。§43 の試し）。保存しない。 */
@@ -804,6 +808,7 @@ export class Game {
     if (this.bells.size) Places.stepBells(this, dt);
     this.fx = this.fx.filter((f) => f.t < f.life);
     this.shake = Math.max(0, this.shake - dt * 3);
+    if (this.shake === 0) this.shakeA = null;
     if (this.heroFightT > 0) this.heroFightT -= dt;
     this.lightning = Math.max(0, this.lightning - dt * 2.5);
     if (this.weather === 'storm' && this.rng.chance(dt / 14)) {

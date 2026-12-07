@@ -2387,6 +2387,24 @@ function leaveDebris(g: Game, u: Undead, byHand: boolean): void {
   if (g.debris.length > DEBRIS_CAP) g.debris.shift();
 }
 
+/**
+ * 主人公のとどめの一撃（§43 の試し）：ふつうの当たりとはっきり違って見えるようにする。止めを長く、画面を打った向きへ強く押し、
+ * 亡骸を遠くへ滑らせ、火の粉と血を多く遠くまで散らし、倒れた所に血の溜まりを残す。重く鈍い音を重ねる。
+ */
+export const FINISH = { stop: 0.16, shake: 0.4, knock: 1.8 };
+function finishing(g: Game, u: Undead): void {
+  const k = g.body, a = Math.atan2(u.y - k.y, u.x - k.x);
+  g.hitStop = Math.max(g.hitStop, FINISH.stop);
+  g.shake = Math.max(g.shake, FINISH.shake);
+  g.shakeA = a;
+  if (u.kbX != null || u.kbY != null) { u.kbX = (u.kbX ?? 0) * FINISH.knock; u.kbY = (u.kbY ?? 0) * FINISH.knock; }
+  const bone = u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor' || u.kind === 'deadknight';
+  g.addFx({ kind: 'impact', x: u.x - Math.cos(a) * 4, y: u.y - Math.sin(a) * 4, z: 12, life: 0.5, angle: a, style: strikeStyle, big: true });
+  g.addFx({ kind: bone ? 'spark' : 'blood', x: u.x, y: u.y, z: 10, life: 0.7, angle: a, big: true });
+  if (!bone) g.addFx({ kind: 'stain', x: u.x, y: u.y, z: 0, life: 6, angle: a, big: true });
+  g.play('finish', u.x, u.y);
+}
+
 function kill(g: Game, u: Undead, byHand: boolean): void {
   const byHero = heroStrike;
   // 旗持ちの骸骨が倒れると、勢いづいていた者が一度だけ足を止める（骸骨兵は構えも崩れる）。
@@ -2451,6 +2469,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.play('wings', u.x, u.y, 0.8);
     g.play('crow_caw', u.x, u.y, 0.7);
   }
+  if (byHero && byHand && u.kind !== 'tree' && u.kind !== 'bell' && u.kind !== 'cart' && u.kind !== 'crow') finishing(g, u);
   leaveDebris(g, u, byHand);
   u.deadT = 0.01;
   u.hp = 0;
