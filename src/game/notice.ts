@@ -22,7 +22,7 @@ export const HOLD = 4;
 const KEEP = 1.4;
 /** この近さで初めて気づいた時、主人公がはっとする。同じ驚きが続かないよう、間を置く。 */
 export const STARTLE_R = 40;
-export const STARTLE_T = 0.45;
+export const STARTLE_T = 0.6;
 const STARTLE_GAP = 3;
 /** 一本の木が隠す強さ（敵のまわりの木の数で距離を縮める）と、木を数える半径。 */
 const COVER_PER_TREE = 0.3;
@@ -131,7 +131,7 @@ export function update(g: Game, dt: number): void {
   for (const id of seen.keys()) if (!live.has(id) || (seen.get(id) ?? 0) <= 0) seen.delete(id);
 }
 
-/** すぐそばで初めて気づいた：主人公がはっと身構える（向きは敵から離れる向きに半歩）と、短い低い音。 */
+/** すぐそばで初めて気づいた：主人公が敵の方へ振り向いて構え、半歩身を引く（描画）と、短い低い音。 */
 function startle(g: Game, u: Undead): void {
   g.startleT = STARTLE_T;
   g.startleGap = STARTLE_GAP;

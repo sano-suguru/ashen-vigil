@@ -2557,6 +2557,9 @@ export class Renderer {
     // 手作業の間は、住民と同じ物を持ち、同じ拍子で動く（motion.ts の heroWork）。祭壇は手の武器で打ち続ける（攻撃の姿）。
     const hw = k.dead ? null : Motion.heroWork(k.channel, hr?.job);
     if (hw?.attack) { pose = 'attack'; frame = hw.frame; }
+    // はっとする（設計書 §10）：敵の方へ姿だけ振り向き、盾（松明）を構える。攻撃・回避・打たれた・手作業の最中は邪魔しない。
+    const startled = !k.dead && !hw && g.startleT > 0 && (pose === 'idle' || pose === 'walk' || pose === 'block');
+    if (startled) pose = 'block';
     const wk = hr && hr.job !== 'knight' ? Hero.weaponOf(g).kind : 'sword';
     const aim = pose === 'attack' && wk === 'spear' ? Motion.aimAt(g, k.x, k.y, k.facing, BODY.spearRange + 4) : undefined;
     // 騎士でない主人公は、攻撃の終わりに引き戻すコマ（3）がある（槍は突き切った姿から立ち姿へつなぐ。§38）。
@@ -2567,7 +2570,7 @@ export class Renderer {
     // 住民の働く姿の 4 コマ（騎士も、騎士の体に写した同じ姿）。道具を握るので盾・松明は持たず、松明は足元の脇の地面に立てる
     // （game/body.ts の plantedTorch。描くのは drawFigures の主人公の次）。
     const work = hw && !hw.attack ? hw : null;
-    const step = viewStep(worldStep(k.facing), this.cam.angle);
+    const step = viewStep(worldStep(startled ? g.startleA + Math.PI : k.facing), this.cam.angle);
     const sp = work && hr && hr.job !== 'knight'
       ? heroWorkFigure(hr.look, work.hold, step, work.frame, k.gear.armor, hr.infectedDay != null, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day })
       : work
@@ -2577,7 +2580,7 @@ export class Renderer {
       : knightFigure(k.offhand, step, pose, frame, k.gear, deep, torchFlick);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     // はっとする（設計書 §10）：敵から離れる向きへ半歩身を引き、すぐ戻る。
-    const jolt = g.startleT > 0 ? Math.sin(Math.PI * (1 - g.startleT / Notice.STARTLE_T)) * 2.2 : 0;
+    const jolt = startled ? Math.sin(Math.PI * (1 - g.startleT / Notice.STARTLE_T)) * 4.5 : 0;
     this.drawSprite(sp, k.x + Math.cos(g.startleA) * jolt, k.y + Math.sin(g.startleA) * jolt, 0, flick, k.action === 'hurt');
     this.drawHeroWound(g);
     const top = spriteTop(sp) + 3;
