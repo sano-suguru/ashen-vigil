@@ -40,7 +40,6 @@ import { BODY, plantedTorch } from '../game/body';
 import type { KnWork } from '../art/stack/knight';
 import * as Hero from '../game/hero';
 import * as Notice from '../game/notice';
-import { postOf } from '../game/residents';
 import { bellSwinging, BEAST, threatNear } from '../game/undead';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
@@ -166,8 +165,6 @@ export interface RenderExtras {
   prompt: { x: number; y: number; z: number; text: string } | null;
   /** 住民手帳で選んでいる住民。 */
   tracked: number | null;
-  /** 持ち場を指している最中のマウス位置。 */
-  placing: { x: number; y: number } | null;
   time: number;
 }
 
@@ -517,7 +514,7 @@ export class Renderer {
     const sc = this.scenery;
     this.lookFrame++;
     this.trackBuilds(g, ex.time);
-    if (!sc) this.drawGroundMarks(g, ex);
+    if (!sc) this.drawGroundMarks(g);
     pm('地面の印');
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
@@ -801,7 +798,7 @@ export class Renderer {
     }
     // 呪われた傷の疼き（§28）：暗い赤が、鼓動に合わせて内から淡く光る。
     for (const f of g.fx) {
-      if (f.kind !== 'heat' || this.scenery || g.body.dead || this.screenDir(g.body.x, g.body.y, 10, g.body.facing)[1] < -0.35) continue;
+      if (f.kind !== 'heat' || this.scenery || g.body.dead || this.screenDir(g.body.x, g.body.y, 10, heroLook(g)?.face ?? g.body.facing)[1] < -0.35) continue; // 梯子では台の方を向く
       const w = this.woundPixels(g, f);
       if (w.a <= 0.02 || !w.px.length) continue;
       const c = w.px[Math.floor(w.px.length / 2)];
@@ -821,7 +818,7 @@ export class Renderer {
     const f = g.fx.find((o) => o.kind === 'heat');
     if (!f || g.body.dead) return;
     // 画面の上で、主人公がこちらを向いているか（向こうへ歩く・背を向けている時は描かない）。
-    const [, uy] = this.screenDir(g.body.x, g.body.y, 10, g.body.facing);
+    const [, uy] = this.screenDir(g.body.x, g.body.y, 10, heroLook(g)?.face ?? g.body.facing); // 梯子では台の方を向く
     if (uy < -0.35) return;
     const w = this.woundPixels(g, f);
     if (w.a <= 0.02) return;
@@ -841,9 +838,10 @@ export class Renderer {
       const d2 = d - 0.17;
       if (d2 >= 0) a = Math.max(a, 0.6 * Math.exp(-d2 / 0.14));
     }
-    const cam = this.cam, k = cam.zoom, k0 = g.body;
-    const base = cam.toScreen(k0.x, k0.y, 0), rx = Math.round(base.x), ry = Math.round(base.y);
-    const c = cam.toScreen(k0.x, k0.y, WOUND_Z);
+    // 見張り台・石壁の上（登り降りの途中も）なら、描く所に（体の場所は立つ所・登り口で、高さを持たない）。
+    const cam = this.cam, k = cam.zoom, hp = heroPose(g), k0 = hp ?? { ...g.body, z: 0 };
+    const base = cam.toScreen(k0.x, k0.y, k0.z), rx = Math.round(base.x), ry = Math.round(base.y);
+    const c = cam.toScreen(k0.x, k0.y, k0.z + WOUND_Z);
     const px = WOUND_SHAPE.map(([dx, dy]) => {
       const x0 = Math.round(rx + Math.round((c.x - rx) / k + dx) * k), y0 = Math.round(ry + Math.round((c.y - ry) / k + dy) * k);
       return { x: x0, y: y0, w: Math.round(x0 + k) - x0 || 1, h: Math.round(y0 + k) - y0 || 1 };
@@ -1202,9 +1200,9 @@ export class Renderer {
     });
   }
 
-  // ---- 地面に描くもの（影・持ち場の印など） ----
+  // ---- 地面に描くもの（血の跡・落ち先・計画中の柵など） ----
 
-  private drawGroundMarks(g: Game, ex: RenderExtras): void {
+  private drawGroundMarks(g: Game): void {
     const ctx = this.ctx, cam = this.cam;
     this.drawDebris(g);
     // 地面に落ちた血の跡（§38）。人物より下に描く。
@@ -1220,26 +1218,7 @@ export class Renderer {
         ctx.fillRect(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.6, (i ? 1.2 : 2) * z, z);
       }
     }
-    // 見張りの持ち場。
-    for (const r of g.living) {
-      if (r.job !== 'watchman') continue;
-      const p = postOf(g, g.home, r);
-      const s = cam.toScreen(p.x, p.y);
-      ctx.strokeStyle = 'rgba(156,128,64,0.45)';
-      ctx.lineWidth = 1.5 * this.dpr;
-      ctx.beginPath();
-      ctx.ellipse(s.x, s.y, 9 * cam.zoom, 9 * cam.zoom * SQ, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
     if (g.heroPerch && g.heroPerch.draw > 0 && g.heroPerch.tx != null) this.drawLanding(g);
-    if (ex.placing) {
-      const s = cam.toScreen(ex.placing.x, ex.placing.y);
-      ctx.strokeStyle = 'rgba(200,170,90,0.9)';
-      ctx.lineWidth = 2 * this.dpr;
-      ctx.beginPath();
-      ctx.ellipse(s.x, s.y, 10 * cam.zoom, 10 * cam.zoom * SQ, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
     // 計画中の柵の区画（薄い線）。
     for (const b of g.buildings) {
       if (b.progress > 0 || !isWall(b.type)) continue;
@@ -2431,6 +2410,8 @@ export class Renderer {
         this.drawSprite(sp, pr.x, pr.y, pr.z, 1, r.hurtT > 0);
         for (const c of cs) c.restore();
       } else this.drawSprite(sp, pr.x, pr.y, pr.z, 1, r.hurtT > 0);
+      // 頭上の物（運ぶ荷・体力・見守りの印）は、上でも描く所の頭の上に。
+      this.drawOverhead(r, ex, pr.x, pr.y, pr.z);
       return;
     }
     this.shadow(r.x, r.y, r.age < 15 ? 3.5 : 5);
@@ -2442,22 +2423,26 @@ export class Renderer {
     const aim = pose === 'attack' && r.job === 'watchman' && !hold ? Motion.aimAt(g, r.x, r.y, r.heading, 40) : undefined;
     const mark = { hurt: r.hp < 40 && r.slumberT == null, bandage: g.bandaged.get(r.id) === g.clock.day };
     this.drawSprite(residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, hold, aim, mark), r.x, r.y, 0, 1, r.hurtT > 0);
-    // 頭上の物は頭の上から積む（大人・子ども・老人で背丈が違う）：運ぶ荷 → 体力 → 見守りの印。
-    let zt = residentTopOf(r) + 3;
+    this.drawOverhead(r, ex, r.x, r.y, 0);
+  }
+
+  /** 住民の頭上の物を、頭の上から積む（大人・子ども・老人で背丈が違う）：運ぶ荷 → 体力 → 見守りの印。(x, y, z) は描く足元。 */
+  private drawOverhead(r: Resident, ex: RenderExtras, x: number, y: number, z0: number): void {
+    let zt = z0 + residentTopOf(r) + 3;
     if (r.carrying) {
-      const s = this.cam.toScreen(r.x, r.y, zt + 1);
+      const s = this.cam.toScreen(x, y, zt + 1);
       zt += 6;
       const col = r.carrying.res === 'wood' ? '#7a5a3a' : r.carrying.res === 'stone' ? '#8a8a84' : '#9c8040';
       this.ctx.fillStyle = col;
       this.ctx.fillRect(s.x - 2.5 * this.cam.zoom, s.y - 2.5 * this.cam.zoom, 5 * this.cam.zoom, 4 * this.cam.zoom);
     }
     if (r.hp < 60) {
-      const s = this.cam.toScreen(r.x, r.y, zt);
+      const s = this.cam.toScreen(x, y, zt);
       zt += 3;
       this.bar(s.x, s.y, 10 * this.cam.zoom, r.hp / 100, LIFE_BG, LIFE_FG);
     }
     if (ex.tracked === r.id) {
-      const s = this.cam.toScreen(r.x, r.y, zt + 1);
+      const s = this.cam.toScreen(x, y, zt + 1);
       const ctx = this.ctx, z = this.cam.zoom;
       ctx.fillStyle = '#c8a860';
       ctx.beginPath();
@@ -2466,7 +2451,6 @@ export class Renderer {
       ctx.lineTo(s.x, s.y);
       ctx.fill();
     }
-    void g;
   }
 
   private drawUndead(u: Undead, time: number): void {
@@ -2649,10 +2633,14 @@ export class Renderer {
       const s = this.cam.toScreen(k.x, k.y, top + 3);
       this.bar(s.x, s.y, 16 * this.cam.zoom, k.channel.t / k.channel.total, '#3a3633', k.channel.kind === 'altar' ? '#b8c890' : '#c8a860');
     }
-    // 運んでいる物（背負い袋）。
+    if (!k.dead) this.drawLoad(g, k.x, k.y, top);
+  }
+
+  /** 主人公の運んでいる物（背負い袋）の棒。(x, y) の z の高さに。 */
+  private drawLoad(g: Game, x: number, y: number, top: number): void {
     const n = load(g);
-    if (n > 0 && !k.dead) {
-      const s = this.cam.toScreen(k.x, k.y, top);
+    if (n > 0) {
+      const s = this.cam.toScreen(x, y, top);
       const z = this.cam.zoom;
       this.deferred.push(() => {
         const ctx = this.ctx;
@@ -2696,8 +2684,11 @@ export class Renderer {
       // 台・壁の上では、胸壁より下の体を描かない（住民と同じ）。
       const cs = this.clipAloft(g, pr, e.perch);
       this.drawSprite(sp, pr.x, pr.y, pr.z, 1, k.action === 'hurt');
+      this.drawHeroWound(g); // 胸壁より下に隠れる所は、体と同じく描かない
       for (const c of cs) c.restore();
-    } else this.drawSprite(sp, pr.x, pr.y, pr.z, 1, k.action === 'hurt');
+    } else { this.drawSprite(sp, pr.x, pr.y, pr.z, 1, k.action === 'hurt'); this.drawHeroWound(g); }
+    // 運んでいる物は、上でも描く所の頭の上に（地面と同じ）。
+    this.drawLoad(g, pr.x, pr.y, pr.z + spriteTop(sp) + 3);
   }
   /**
    * 台・壁の上に立つ者の、胸壁より下を描かないように切る（§36）。呼んだ側で restore する。
@@ -3238,7 +3229,11 @@ export class Renderer {
     // 住民と、NPC の騎士（主を討ちに行く時の台詞。設計書 §41）。
     const speakers: { x: number; y: number; z: number; text: string }[] = [];
     if (!g.flowing?.between && !this.scenery) {
-      for (const r of g.residents) if (r.alive && r.sayText && r.inside == null && r.sayT >= 0.25) speakers.push({ x: r.x, y: r.y, z: residentTopOf(r) + 6, text: r.sayText });
+      for (const r of g.residents) {
+        if (!r.alive || !r.sayText || r.inside != null || r.sayT < 0.25) continue;
+        const p = poseOf(g, r); // 見張り台・石壁の上の者は、描く所の頭の上に
+        speakers.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + residentTopOf(r) + 6, text: r.sayText });
+      }
       for (const n of g.npcs) if (!n.dead && !n.gone && n.sayText && (n.sayT ?? 0) >= 0.25) speakers.push({ x: n.x, y: n.y, z: KNIGHT_TOP, text: n.sayText });
     }
     for (const r of speakers) {

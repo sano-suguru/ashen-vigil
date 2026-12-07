@@ -58,7 +58,6 @@ export type Target =
 export interface InteractHooks {
   rest: () => void;
   shelter: (buildingId: number) => void;
-  beginPlacing: (r: Resident) => void;
 }
 
 const RES_NAMES: Record<string, string> = { food: '食料', wood: '木材', stone: '石', iron: '鉄' };
@@ -271,7 +270,7 @@ export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void
   if (t.kind === 'resident') {
     if (t.r.trip?.waitAt != null) return talkWanderer(g, ui, t.r);
     if (t.r.trip) return talkTraveler(g, ui, t.r);
-    return talkResident(g, ui, t.r, hooks);
+    return talkResident(g, ui, t.r);
   }
   return inspectBuilding(g, ui, t.b, hooks);
 }
@@ -561,15 +560,11 @@ function talkNpc(g: Game, ui: UI, n: NpcKnight): void {
   ui.dialog(`騎士　${n.name}`, body, [{ label: '立ち去る', action: () => close(ui, g) }]);
 }
 
-function talkResident(g: Game, ui: UI, r: Resident, hooks: InteractHooks): void {
+function talkResident(g: Game, ui: UI, r: Resident): void {
   const s = g.settlement(r.sid)!;
   const bound = s.id === g.homeSid;
   const line = lineFor(g, r);
   const opts: DialogOption[] = [];
-  if (bound && r.job === 'watchman' && r.age >= 15) {
-    opts.push({ label: '持ち場を指す', note: '（次に左クリックした所）', action: () => { ui.closeModal(); hooks.beginPlacing(r); } });
-    if (r.postX != null) opts.push({ label: '持ち場を門に戻す', action: () => { r.postX = r.postY = null; ui.toast(`${r.name}は門の持ち場に戻る。`); close(ui, g); } });
-  }
   if (r.job === 'priest' && r.age >= 15) {
     const ch = chapelOf(g, s);
     const nearChapel = ch && isStanding(ch) && dist(r.x, r.y, ch.doorX, ch.doorY) < 90;
