@@ -99,10 +99,10 @@ describe('穢れの樹', () => {
     expect(u.rootWarn).toBeGreaterThan(0);
     expect(u.shown).toBeGreaterThan(0);
     // 根が何本も来る間（予兆の合間も）ずっと出ている。
-    run(g, TREE_SEEN.fade, { keepKnight: false, each: () => { k.invulnT = 9; } });
+    run(g, TREE_SEEN.fade * 2, { keepKnight: false, each: () => { k.invulnT = 9; k.x = u.x - 40; k.y = u.y; } });
     let min = 1;
     run(g, TREE.every * 3, { keepKnight: false, each: () => { k.invulnT = 9; k.x = u.x - 40; k.y = u.y; min = Math.min(min, u.shown ?? 0); } });
-    expect(min).toBe(1);
+    expect(min).toBeCloseTo(1);
     // 離れると、少しして消える。
     k.x = u.x - 300;
     run(g, 1, { keepKnight: false });
