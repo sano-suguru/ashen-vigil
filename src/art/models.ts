@@ -57,9 +57,9 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   storehouse: 1,
   well: 1,
   farm: 5,
-  palisade: 2,
+  palisade: 3,
   palisade_gate: 3 + GATE_FRAMES * 2,
-  stonewall: 2,
+  stonewall: 3,
   stonewall_gate: 3 + GATE_FRAMES * 2,
   wallstair: 1,
   watchtower: 1,
@@ -512,7 +512,7 @@ function sack(m: VoxelModel, cx: number, cy: number, z: number): void {
 }
 
 /** 薪の山。axis に沿って丸太を積む。 */
-function woodpile(m: VoxelModel, x0: number, y0: number, len: number, depth: number, hgt: number, axis: 'x' | 'y'): void {
+function woodpile(m: VoxelModel, x0: number, y0: number, len: number, depth: number, hgt: number, axis: 'x' | 'y', z0 = 0): void {
   for (let z = 0; z < hgt; z++)
     for (let i = 0; i < len; i++)
       for (let j = 0; j < depth; j++) {
@@ -522,7 +522,7 @@ function woodpile(m: VoxelModel, x0: number, y0: number, len: number, depth: num
         const end = axis === 'x' ? j === 0 || j === depth - 1 : j === 0 || j === depth - 1;
         const ring = (i + z) % 2 === 0;
         const c = end ? (ring ? 0x5e4c38 : 0x51412f) : pick(C.bark, x, y, z);
-        m.put(x, y, z, jit(c, x, y, z, 0.08));
+        m.put(x, y, z0 + z, jit(c, x, y, z, 0.08));
       }
 }
 
@@ -1204,14 +1204,59 @@ function stake(m: VoxelModel, cx: number, cy: number, top: number, r: number, s:
   m.put(Math.round(cx), Math.round(cy), top, 0x766652);
 }
 
-/** 柵。v = 1 は破られて建て直した継ぎはぎ（新しい白っぽい杭と、縛り直した縄。§32）。 */
+/**
+ * 夜に破られた所を、住民が急ごしらえで塞いだ山（§36）：横倒しの荷車・木箱・樽・薪の束・立てかけた戸板。
+ * x0〜x1 の幅、奥行き 0〜d-1、z0 から積む。
+ */
+function barricade(m: VoxelModel, x0: number, x1: number, d: number, z0: number, s: number): void {
+  const w = x1 - x0 + 1;
+  // 家から引き出した物なので、柵の丸太より明るい、使い込んだ板の色。
+  const plank = (x: number, y: number, z: number) => jit(pick([0x8a7556, 0x7d6a4e, 0x957f5e], x >> 1, z, s), x, y, z, 0.07, s);
+  // 横倒しの荷車：板の箱を横に寝かせ、片側に車輪。
+  const cx0 = x0 + Math.floor(w * 0.18), cx1 = cx0 + Math.floor(w * 0.45);
+  m.box(cx0, 0, z0, cx1, d - 1, z0 + 5, (x, y, z) => {
+    const rim = z === z0 || z === z0 + 5 || x === cx0 || x === cx1;
+    return rim ? woodC(x, y, z, C.timber) : plank(x, y, z);
+  });
+  const wx = cx0 + 2, wz = z0 + 6;
+  for (let a = 0; a < 24; a++) {
+    const t = (a / 24) * Math.PI * 2;
+    m.put(Math.round(wx + Math.cos(t) * 2.5), 0, Math.round(wz + Math.sin(t) * 2.5), ironC(a, 0, wz));
+  }
+  for (let k = -2; k <= 2; k++) { m.put(wx + k, 0, wz, plank(wx + k, 0, wz)); m.put(wx, 0, wz + k, plank(wx, 0, wz + k)); }
+  // 木箱と樽を荷車の脇へ。
+  crate(m, cx1 + 1, 0, z0, 4, Math.min(3, d), 4, s);
+  crate(m, cx1 + 2, 0, z0 + 4, 3, Math.min(3, d), 3, s + 1);
+  if (x1 - (cx1 + 6) >= 2) barrel(m, cx1 + 7, Math.min(1.5, d / 2), z0, 5, 1.4);
+  // 薪の束を手前の端に。
+  woodpile(m, x0, 0, Math.max(2, cx0 - x0), Math.min(2, d), 3, 'x', z0);
+  // 麻袋を荷車の上に。
+  for (const [x, z] of [[cx0 + 4, z0 + 6], [cx0 + 6, z0 + 6], [cx0 + 5, z0 + 7]]) m.box(x, 0, z, x + 1, Math.min(2, d - 1), z, (xx, y, zz) => jit(0xb3a07c, xx, y, zz, 0.06, s));
+  // 立てかけた戸板（荷車に寄りかかる。黒い鉄の帯）。
+  for (let z = 0; z < 10; z++) {
+    const x = x1 - 1 - Math.floor(z / 3);
+    for (const xx of [x, x - 1, x - 2, x - 3]) if (xx >= x0) m.put(xx, d - 1, z0 + z, z === 2 || z === 7 ? ironC(xx, d - 1, z) : plank(xx, d - 1, z0 + z));
+  }
+}
+
+/** 柵。v = 1 は破られて建て直した継ぎはぎ（新しい白っぽい杭と、縛り直した縄。§32）。v = 2 は破れ目を急ごしらえで塞いだ山（§36）。 */
 function palisade(v = 0): VoxelModel {
   const m = new VoxelModel(32, 4, 15);
   const S = 501;
   for (let i = 0; i < 16; i++) {
     const cx = 0.75 + i * 2;
-    const top = 11 + Math.floor(hh(i, 0, S) * 3);
+    // 塞いだ山の所は、折れた杭の根元だけが残る。
+    if (v === 2 && i >= 4 && i <= 11) { stake(m, cx, 1.5, 1 + Math.floor(hh(i, 1, S) * 3), 1.15, i + S); continue; }
+    const top = (v === 2 && (i === 3 || i === 12) ? 7 : 11) + Math.floor(hh(i, 0, S) * 3);
     stake(m, cx, 1.5, top, 1.15, i + S);
+  }
+  if (v === 2) {
+    barricade(m, 8, 23, 4, 1, S + 7);
+    for (const z of [3, 9]) {
+      m.box(0, 3, z, 7, 3, z, (x, y, zz) => woodC(x, y, zz, C.timber));
+      m.box(24, 3, z, 31, 3, z, (x, y, zz) => woodC(x, y, zz, C.timber));
+    }
+    return m;
   }
   // 内側の横木と縄
   for (const z of [3, 9]) {
@@ -1364,7 +1409,7 @@ function crenels(m: VoxelModel, x0: number, x1: number, ys: number[], zWalk: num
   }
 }
 
-/** 石壁。v = 1 は破られて建て直した継ぎはぎ（色の違う新しい石と、木の当て板。§32）。 */
+/** 石壁。v = 1 は破られて建て直した継ぎはぎ（色の違う新しい石と、木の当て板。§32）。v = 2 は崩れた所を急ごしらえで塞いだ山（§36）。 */
 function stonewall(v = 0): VoxelModel {
   const m = new VoxelModel(32, 6, 20);
   const S = 601;
@@ -1384,6 +1429,18 @@ function stonewall(v = 0): VoxelModel {
   // 根元の草と苔
   mossTops(m, 0.2, S + 4);
   for (let x = 0; x < 32; x++) for (const y of [0, 5]) if (hh(x, y, 2, S) < 0.3) m.put(x, y, 2, jit(pick(C.moss, x, y, 2), x, y, 2, 0.1));
+  if (v === 2) {
+    // 真ん中が崩れ落ち、崩れた石の上に荷車や木箱を積んで塞いでいる。
+    for (let x = 8; x <= 23; x++)
+      for (let y = 0; y < 6; y++)
+        for (let z = 2; z < 20; z++) {
+          // 上ほど広く崩れた V の字（宙に浮く石を残さない）。
+          const keep = z < 3 + Math.floor(hh(x, y, 3, S) * 2) || Math.abs(x - 15.5) >= 2 + (z - 3) * 0.5;
+          if (!keep) m.vox[m.idx(x, y, z)] = 0;
+        }
+    for (let x = 8; x <= 23; x++) for (let y = 0; y < 6; y++) if (hh(x, y, 9, S) < 0.5) m.put(x, y, 3, wallStone(x, y, 3, S + 5));
+    barricade(m, 9, 22, 6, 3, S + 7);
+  }
   if (v === 1) {
     // 継ぎはぎ：崩れた所を、苔も煤もない明るい石で積み直し、木の当て板で押さえる。
     for (let x = 10; x <= 21; x++)

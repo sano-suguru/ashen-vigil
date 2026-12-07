@@ -62,6 +62,8 @@ export interface Building {
   doorY: number;
   /** 破られて建て直した壁（継ぎはぎが残る。§32）。 */
   patched?: boolean;
+  /** 夜に破られた所を、住民が急ごしらえで塞いだ壁（荷車・薪・戸板の山。昼に直し切るまで。§36）。 */
+  plug?: boolean;
   /** 初めて継ぎはぎが残った日（これまでの早送りで、その年より前は継ぎはぎなしで描く。past.ts）。 */
   patchedDay?: number;
   /** 墓地に眠る人（住民 ID）。設計書 §19。 */
@@ -479,6 +481,9 @@ export interface Undead {
   rootY?: number;
   spikeT?: number;
   fireT?: number;
+  /** 穢れの樹：物の裏の輪郭を出し続ける残りの秒（予兆が始まるたびに満たす）と、いまの輪郭の濃さ（0〜1。薄れて現れ、薄れて消える）。 */
+  seenT?: number;
+  shown?: number;
   /** 祭壇の主：配下を呼んだか。 */
   summoned?: boolean;
   /** 祭壇の主：なぎ払いの向き（予備動作の始めに決める）。 */

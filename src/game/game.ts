@@ -102,7 +102,7 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 35;
+export const SAVE_VERSION = 37;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -370,6 +370,10 @@ export class Game {
   watchStruckSkip = new Map<number, { x: number; y: number }[]>();
   /** 叩かれている柵のために登った高い所（住民ごと。叩かれなくなったら降りて持ち場へ戻るため。保存しない。residents.ts）。 */
   watchStruckPerch = new Map<number, object>();
+  /** 夜に破れ目を塞いでいる途中の手間（壁ごとの秒。夜明けに空にする。保存しない。residents.ts）。 */
+  watchPlug = new Map<number, number>();
+  /** 歩いて着けなかった破れ目（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
+  watchPlugSkip = new Map<number, Set<number>>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
   watchMove: { rid: number; to: number }[] = [];
   /** 警鐘で家から起きて破れ目へ駆けつけた大人と、一撃受けたか（集落ごと。一撃受けるか警鐘が止めば戻る。保存しない。watch.ts）。 */

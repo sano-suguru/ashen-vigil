@@ -87,6 +87,8 @@ export function startGather(g: Game, i: number): string | null {
   if (!p || p.amount <= 0) return 'もう何も取れない。';
   if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
+  // 幹（岩）の方を向いて振る。
+  g.body.facing = Math.atan2(p.y - g.body.y, p.x - g.body.x);
   start(g, p.kind === 'rock' ? 'mine' : 'chop', i);
   return null;
 }
@@ -110,7 +112,8 @@ function finishGather(g: Game, i: number, rock: boolean): void {
   const res = rock ? 'stone' : 'wood';
   g.body.carrying[res] = (g.body.carrying[res] ?? 0) + amt;
   practice(g, r, 'gather', 50);
-  g.play(rock ? 'build' : 'chop', p.x, p.y, 0.6);
+  // 木は一振りごとに斧の音が鳴っている（updateChannel）ので、伐り終わりには重ねない（溜めの姿で音が鳴らないように）。
+  if (rock) g.play('build', p.x, p.y, 0.6);
   g.addFx({ kind: 'text', x: p.x, y: p.y, z: 20, life: 1.4, text: `${RES_NAMES[res]} +${amt}` });
   first(g, r, rock ? 'mine' : 'chop', rock ? '初めて、自分の手で石を割った。' : '初めて、自分の手で木を伐った。');
 }
@@ -193,6 +196,8 @@ function finishBuild(g: Game, b: Building | undefined): void {
     s.stock.wood -= c;
     b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * WORK_TIME.build * m * 1.5);
     if (b.hp >= b.maxHp && b.broken) { b.broken = false; g.navDirty = true; Keepsakes.patched(g, b); kindle(g, b); }
+    // 急ごしらえで塞いだ破れ目は、直し切れば建て直した壁（継ぎはぎ）になる。
+    if (b.hp >= b.maxHp && b.plug) { b.plug = undefined; Keepsakes.patched(g, b); }
   }
   practice(g, r, 'build', 50);
   g.play('build', b.x, b.y, 0.5);

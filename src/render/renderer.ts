@@ -16,9 +16,9 @@ import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
-import { poseOf, climbLook, hasStair, stairOf, heroPose, heroLook } from '../game/watch';
+import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook } from '../game/watch';
 import type { Sprite } from '../art/kinds';
-import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
+import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, heroWorkFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
@@ -28,6 +28,7 @@ import { fellBy as fellBy_ } from '../game/past';
 
 const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
 import { Post } from './post';
+import { Clouds } from './clouds';
 import { FrameProf, profMode } from './prof';
 import { BODY } from '../game/body';
 import { BOW_DRAW, DROP_WIND } from '../game/motion';
@@ -220,6 +221,8 @@ export class Renderer {
   /** 灯りの地図が今持っている、灯りのない一様な絵の鍵（同じなら塗り直さず、仕上げへ渡し直さない）。 */
   private lightKey = '';
   private lightSame = false;
+  /** 地面を流れる雲の影（設計書 §24「空」）。 */
+  private clouds = new Clouds();
   /** 文字の層に後で描く物（体力の棒など）。 */
   private deferred: (() => void)[] = [];
   /** 今のフレームの灯り（ゆらぐ影に使う）。 */
@@ -235,6 +238,8 @@ export class Renderer {
   /** いま描いている人物の輪郭の色（輪郭を出さない時は null）と、それが主人公か。 */
   private figTint: string | null = null;
   private figHero = false;
+  /** いま描いている人物の輪郭の濃さ（穢れの樹は攻めている間だけ出す。設計書 §28）。 */
+  private figAlpha = 1;
   /** いま描いている物が、人物を隠す背の高い物か。 */
   private occluding = false;
   /** 姿ごとの輪郭の絵（色と、主人公か＝塗らないかで分ける）。 */
@@ -346,6 +351,7 @@ export class Renderer {
     this.fallAt.clear();
     this.builtAt.clear();
     this.buildsReady = false;
+    this.clouds = new Clouds(); // 前の世界の空を持ち越さない
     this.cam.x = g.body.x;
     this.cam.y = g.body.y;
   }
@@ -423,6 +429,7 @@ export class Renderer {
     this.frameLights = this.lightsOf(g);
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
+    this.clouds.step(g, paused(dt) ? 0 : realDt, dk, this.scenery || !!g.flowing?.between, g.fx.find((f) => f.kind === 'wind')?.angle);
 
     // 場面はふつう地面が画面を覆うので、下地は塗らない（clampCam が世界の外を写さない）。
     // 窓が極端に横長な時や、揺れで画面の隅が世界の外へ出た時だけ塗る（塗らないと前のコマが残る）。
@@ -515,6 +522,7 @@ export class Renderer {
         sun: this.frameSun.screen, sunK: this.frameSun.k * SUN_TUNE.face,
         grade: 1 - dk, gradeWarm: season === 3 ? 0 : 1,
         veil: veil?.rgb ?? [0, 0, 0], veilA: veil?.a ?? 0,
+        cloud: this.clouds.params(cam, this.canvas.width, this.canvas.height),
       }, this.prof ? pm : undefined, { light: this.lightSame, emis: emisSame });
     } else {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt, true);
@@ -1288,6 +1296,14 @@ export class Renderer {
     this.shadowCtx = sc;
     for (const d of list) d.shadow?.();
     sc.setTransform(1, 0, 0, 1, 0, 0);
+    // 雲の影の中は日が遮られるので、物の影も薄れる（設計書 §24「空」）。画面の効果が「切」の時は雲の影がないので消さない。
+    const mask = this.usingPost ? this.clouds.sunMask(this.cam, cv.width, cv.height) : null;
+    if (mask) {
+      sc.globalCompositeOperation = 'destination-out';
+      sc.imageSmoothingEnabled = true;
+      sc.drawImage(mask, 0, 0, cv.width, cv.height);
+      sc.globalCompositeOperation = 'source-over';
+    }
     const ctx = this.ctx;
     ctx.globalAlpha = T.sh * sun.k;
     ctx.drawImage(cv, 0, 0);
@@ -1475,10 +1491,11 @@ export class Renderer {
         if (inView(pile.x, pile.y)) list.push({ key: keyOf(pile.x, pile.y), draw: () => this.drawPile(b, pile.x, pile.y) });
       }
       // 一枚おきの石壁の内側の石段（§36）。壁が崩れれば石段も崩れる。
-      if (b.progress >= 1 && hasStair(b)) {
+      if (b.progress >= 1 && stairWall(b)) {
         const st = stairOf(b).mid;
         // 壁が崩れ落ちている間、石段は、壁が立っている間は傷んだ姿、沈み始めたら瓦礫の姿にする（石段の沈む姿までは焼かない）。
-        const ruin = Math.min(1, shownRuin(this.lookOf(g, b).ruin));
+        //   急ごしらえで塞いだ壁の石段は、崩れたまま（上がれない）。
+        const ruin = b.plug ? 1 : Math.min(1, shownRuin(this.lookOf(g, b).ruin));
         list.push({ key: keyOf(st.x, st.y), draw: () => this.drawModel('wallstair', 0, st.x, st.y, this.cam.angle + b.rot, ruin, 1, 1, BUILDING_SCALE, false) });
       }
     }
@@ -1553,7 +1570,9 @@ export class Renderer {
     for (const u of g.undead) {
       if (lapsing || !inView(u.x, u.y)) continue;
       // 倒れかけの者と、木の影に潜む枝絡み（近づくまで紛れている。設計書 §28）は輪郭を出さない。
-      list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = u.deadT > 0 || u.lurk ? null : XRAY_FOE; this.drawUndead(u, ex.time); this.figTint = null; } });
+      // 穢れの樹は、根の予兆が始まってから攻めている間だけ出す（動かず集落も襲わないので、遠くから居場所が透けると現れる驚きが消える）。
+      const fa = u.kind === 'tree' ? (u.shown ?? 0) : 1;
+      list.push({ key: keyOf(u.x, u.y), draw: () => { this.figTint = u.deadT > 0 || u.lurk || fa <= 0 ? null : XRAY_FOE; this.figAlpha = fa; this.drawUndead(u, ex.time); this.figTint = null; this.figAlpha = 1; } });
     }
     // 地面に刺さって残る矢（§36）：刺さった所の奥行きで、建物や人に隠れる。
     if (!this.scenery) for (const f of g.fx) {
@@ -2034,7 +2053,7 @@ export class Renderer {
     const res = dw / src.width >= 2 ? 2 : 1;
     // 輪郭の絵の余白の分だけ広げた四角で覚える。
     const px = dw / src.width / res, py = dh / src.height / res;
-    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, res, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false });
+    this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, res, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false });
   }
 
   private xrayOcclude(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number): void {
@@ -2057,7 +2076,7 @@ export class Renderer {
     // 下書きは OffscreenCanvas（中身を ImageBitmap に移して写せる）。2D で使えないブラウザでは普通の canvas をそのまま写す。
     const xc = (this.xcv ??= xrayCanvas());
     const { cv, x, off } = xc;
-    o.globalAlpha = 1 - XRAY_NIGHT_DIM * this.frameDk; // 夜は暗さに合わせて弱める（闇の中で光って見えないように）
+    const night = 1 - XRAY_NIGHT_DIM * this.frameDk; // 夜は暗さに合わせて弱める（闇の中で光って見えないように）
     for (let i = 0; i < f.length; i++) {
       const p = f[i];
       if (!p.hit) continue;
@@ -2079,6 +2098,7 @@ export class Renderer {
       x.globalCompositeOperation = 'source-in';
       x.drawImage(this.xraySprite(p.src, p.tint, p.hero, p.res), p.x0 - ox, p.y0 - oy, p.x1 - p.x0, p.y1 - p.y0);
       x.globalCompositeOperation = 'source-over';
+      o.globalAlpha = night * p.alpha;
       // 写し直しを起こさないよう、下書きの中身を ImageBitmap に移してから写す。
       if (off) {
         const bm = (cv as OffscreenCanvas).transferToImageBitmap();
@@ -2431,11 +2451,17 @@ export class Renderer {
     let frame = Math.floor(k.anim);
     if (k.dead) pose = 'down';
     else if (k.action === 'attack') { pose = 'attack'; frame = k.actionT < BODY.attackWind ? 0 : k.actionT < BODY.attackHit + 0.1 ? 1 : 2; }
-    else if (k.action === 'dodge') pose = 'dodge';
+    else if (k.action === 'dodge') {
+      // 回避：宙と着地の 2 コマ。跳ぶ向きが体の正面から 60 度以内なら前へ踏み込む姿（2・3）、ほかは跳び退く姿（0・1）。
+      pose = 'dodge';
+      const fwd = k.dodgeVx * Math.cos(k.facing) + k.dodgeVy * Math.sin(k.facing) > 0.5 * Math.hypot(k.dodgeVx, k.dodgeVy);
+      frame = (fwd ? 2 : 0) + (k.actionT < BODY.dodgeTime * 0.45 ? 0 : 1);
+    }
     else if (k.action === 'hurt' || k.action === 'stagger') pose = 'hurt';
     else if (k.blocking) pose = 'block';
     else if (k.moving) pose = 'walk';
-    if (k.offhand === 'torch' && pose !== 'walk' && pose !== 'attack') frame = Math.floor(time * 8);
+    // 松明の炎は、体のコマ（回避・攻撃・手作業）と別に時でゆらぐ。歩く時は歩きのコマでゆらぐ（前のまま）。
+    const torchFlick = pose === 'walk' ? undefined : Math.floor(time * 8);
     if (k.channel && !k.dead) { pose = 'block'; frame = 0; }
     // 騎士でない主人公は、その人の姿のまま（§26）。騎士は聖堂の剣と鎧の姿。
     const hr = g.resident(k.rid ?? null);
@@ -2445,9 +2471,13 @@ export class Renderer {
     if (pose === 'attack' && frame === 2 && hr && hr.job !== 'knight' && k.actionT > BODY.attackEnd - 0.14) frame = 3;
     // 深手（4 割未満）は前かがみ、手当てを受けた日は包帯（§40）。
     const deep = !k.dead && k.hp < k.maxHp * 0.4;
-    const sp = hr && hr.job !== 'knight'
-      ? heroFigure(hr.look, k.offhand, wk, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day })
-      : knightFigure(k.offhand, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear, deep);
+    // 木を伐る間は、住民と同じ 4 コマで斧を振る（騎士は構えの姿のまま）。拍子は作業の秒数から（住民の r.anim と同じ速さ）。
+    const chop = !k.dead && k.channel?.kind === 'chop' && hr && hr.job !== 'knight' && hr.age >= 15;
+    const sp = chop
+      ? heroWorkFigure(hr.look, 'axe', viewStep(worldStep(k.facing), this.cam.angle), Motion.workFrame(k.channel!.t * Motion.WORK_RATE), k.gear.armor, hr.infectedDay != null, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day })
+      : hr && hr.job !== 'knight'
+      ? heroFigure(hr.look, k.offhand, wk, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, torchFlick)
+      : knightFigure(k.offhand, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear, deep, torchFlick);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
     this.drawHeroWound(g);
@@ -2518,9 +2548,8 @@ export class Renderer {
     else if (n.action === 'hurt') pose = 'hurt';
     else if (n.moving) pose = 'walk';
     const torch = g.night && !n.dead;
-    if (torch && pose !== 'walk' && pose !== 'attack') frame = Math.floor(time * 8);
     const step = this.facing.step(n, worldStep(n.facing), pose === 'walk', frame, time);
-    const sp = knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear, !n.dead && n.hp < n.maxHp * 0.4);
+    const sp = knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear, !n.dead && n.hp < n.maxHp * 0.4, pose === 'walk' ? undefined : Math.floor(time * 8));
     this.drawSprite(sp, n.x, n.y, 0, 1, n.action === 'hurt');
     // 廃村から持ち帰る鉄（§26 I）：肩に担いだ、鈍い鉄色の包み。
     if (!n.dead && n.haul?.phase === 2 && n.haul.got > 0) {
@@ -3364,9 +3393,10 @@ function buildingLook(g: Game, b: Building): { model: ModelName; variant: number
   // 積もる物（§32）：聖堂の祈りの帯と灯、建て直した壁の継ぎはぎ。
   // 鳴っている間は、鐘の傾きの段を足す（20 ごと。設計書 §41）。
   if (b.type === 'chapel') variant = Keepsakes.chapelLook(g.settlement(b.sid), g.lights.scenery?.day) + 20 * bellFrame(g, b.sid);
-  if (b.type === 'palisade' || b.type === 'stonewall') variant = b.patched ? 1 : 0;
+  // 急ごしらえで塞いだ破れ目は、荷車・薪・戸板の山の姿（2）。傷みは山の姿で見せるので、傷んだ姿は重ねない。
+  if (b.type === 'palisade' || b.type === 'stonewall') variant = b.plug ? 2 : b.patched ? 1 : 0;
   // 住む人がいなくなった家は、空いた日の分だけ傷んで見える（§33 の 32）。
-  const ruin = b.broken ? 1 : b.progress >= 1 ? Math.max(clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9, b.type === 'house' ? emptyWear(b.emptyDays) : 0) : 0;
+  const ruin = b.broken ? 1 : b.plug ? 0 : b.progress >= 1 ? Math.max(clamp(1 - b.hp / b.maxHp, 0, 0.9) * 0.9, b.type === 'house' ? emptyWear(b.emptyDays) : 0) : 0;
   const cut = b.progress >= 1 ? 1 : Math.max(0.12, b.progress);
   const alpha = b.progress >= 1 ? 1 : b.progress <= 0 ? 0.35 : 0.85;
   return { model: def.model as ModelName, variant, ruin, cut, alpha };
@@ -3408,7 +3438,7 @@ export function clampCam(cam: Camera): void {
 }
 
 /** 輪郭を出す人物の、このコマの姿と画面の四角。hit は背の高い物がかかったか。 */
-type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; res: number; x0: number; y0: number; x1: number; y1: number; hit: boolean };
+type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; res: number; x0: number; y0: number; x1: number; y1: number; hit: boolean };
 /** 人物にかかった背の高い物の絵と画面の四角。upto はこの物より前に描いた人物の数（その人物たちだけを隠す）。 */
 type XrayOcc = { src: HTMLCanvasElement; x0: number; y0: number; x1: number; y1: number; upto: number };
 /** 隠れた所を作る下書き。OffscreenCanvas が 2D で使えればそれを（Safari 16.3 までは OffscreenCanvas はあっても 2D を返さない）、なければ普通の canvas。 */

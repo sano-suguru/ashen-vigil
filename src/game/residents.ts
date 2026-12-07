@@ -9,9 +9,9 @@ const wallBetween = wallBetween_;
 // 重い繰り返し（木選び・夜明けの若木の確かめ）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
 const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_;
 const mendRate = mendRate_;
-const footprint = footprint_, ringR = ringR_;
+const footprint = footprint_, ringR = ringR_, isGate = isGate_, isWall = isWall_, wallLv = wallLv_;
 import * as Gate from './gate';
-import { BUILD_DEFS, isStanding, isWall } from './buildings';
+import { BUILD_DEFS, isStanding, isWall as isWall_, isGate as isGate_ } from './buildings';
 import { chooseConstruction, repairCost } from './village';
 import { chapelOf } from './settlement';
 import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
@@ -34,7 +34,7 @@ const crowRing = (): number => crowR || (crowR = CROW_.r);
 let arrowLowL = 0;
 const arrowLow = (): number => arrowLowL || (arrowLowL = Watch.ARROW_LOW);
 import { footprint as footprint_ } from './footprint';
-import { ringLv, ringR as ringR_, wallLv } from './ring';
+import { ringLv, ringR as ringR_, wallLv as wallLv_ } from './ring';
 import * as Village from './village';
 import { lightAt } from './light';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
@@ -54,6 +54,8 @@ import * as Motion from './motion';
 import { tally } from './tally';
 import * as Keepsakes from './keepsakes';
 import { hordeDay, hordeEvening, hordeLines } from './horde';
+/** 木を切る・石を割る間の拍子の進み（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
+const WORK_RATE = Motion.WORK_RATE, beatHit = Motion.beatHit;
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -1152,11 +1154,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (!p || p.amount <= 0) { r.task = null; return; }
         r.state = 'work';
         r.moving = false;
-        r.anim += dt * 3;
+        r.anim += dt * WORK_RATE;
         faceToward(r, p.x, p.y);
         t.t += dt;
         // 打つ瞬間（描く姿の「打つ」コマ）に、音と木屑・石片（薬草を摘む時は、小さな音と葉くず）。
-        if (Motion.beatHit(r.anim - dt * 3, r.anim)) {
+        if (beatHit(r.anim - dt * WORK_RATE, r.anim)) {
           const herb = p.kind === 'herb';
           g.play(herb ? 'pick_up' : t.kind === 'chop' ? 'chop' : 'mine', p.x, p.y, 0.5);
           const back = Math.atan2(r.y - p.y, r.x - p.x);
@@ -1200,7 +1202,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         t.t += dt;
         // 鍬が土に入る瞬間（描く姿の「打つ」コマ）に、土を打つ鈍い音と土くれ。
         // 実った畑では、穂を引き抜く瞬間に、茎のこすれる乾いた音と、こぼれる藁くず。
-        if (Motion.beatHit(r.anim - dt * 2.5, r.anim)) {
+        if (beatHit(r.anim - dt * 2.5, r.anim)) {
           if (b.growth! >= 1) {
             g.play('reap', r.x, r.y, 0.3);
             g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 4, y: r.y + Math.sin(r.heading) * 4, z: 3, life: 0.45, color: 'straw', angle: r.heading + Math.PI });
@@ -1307,7 +1309,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       r.anim += dt * 3;
       faceToward(r, b.x, b.y);
       t.t += dt;
-      if (Motion.beatHit(r.anim - dt * 3, r.anim)) {
+      if (beatHit(r.anim - dt * 3, r.anim)) {
         g.play('anvil', b.x, b.y, 0.35);
         g.addFx({ kind: 'spark', x: b.x + b.w * 0.1, y: b.y + b.d * 0.15, z: 8, life: 0.3 });
       }
@@ -1329,7 +1331,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       r.moving = false;
       r.anim += dt * 2;
       // 小刀を引き切る瞬間（描く姿の「削る」コマ）に、木を削る小さな音と削り屑。
-      if (Motion.beatHit(r.anim - dt * 2, r.anim)) {
+      if (beatHit(r.anim - dt * 2, r.anim)) {
         g.play('whittle', r.x, r.y, 0.35);
         g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 3, y: r.y + Math.sin(r.heading) * 3, z: 8, life: 0.4, color: 'shaving', angle: r.heading - Math.PI / 2 });
       }
@@ -1357,7 +1359,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       r.moving = false;
       r.anim += dt * 3;
       t.t += dt;
-      if (Motion.beatHit(r.anim - dt * 3, r.anim)) {
+      if (beatHit(r.anim - dt * 3, r.anim)) {
         g.play('mine', r.x, r.y, 0.4);
         g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 8, y: r.y + Math.sin(r.heading) * 8, z: 3, life: 0.5, color: 'stone', angle: r.heading + Math.PI });
       }
@@ -1391,7 +1393,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       faceToward(r, b.x, b.y);
       const work = BUILD_DEFS[b.type].work;
       t.t += dt;
-      if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
+      if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
       if (repairing) {
         b.hp = Math.min(b.maxHp, b.hp + (b.maxHp / (work * 0.8)) * dt);
         if (b.hp >= b.maxHp) {
@@ -1402,6 +1404,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
             Keepsakes.patched(g, b);
             Village.kindle(g, b);
           }
+          if (b.plug) { b.plug = undefined; Keepsakes.patched(g, b); }
           r.task = null;
         }
       } else {
@@ -1601,7 +1604,7 @@ function runUpgrade(g: Game, r: Resident, b: Building, dt: number): void {
   r.anim += dt * 3;
   faceToward(r, b.x, b.y);
   t.t += dt;
-  if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
+  if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.45);
   up.progress = Math.min(1, up.progress + dt / SMITHY_UPGRADE_WORK);
   if (up.progress >= 1) {
     tierUp(g, b);
@@ -1995,12 +1998,12 @@ const patching = new WeakMap<Resident, { id: number; owed: number }>();
 const patchSkip = new WeakMap<Resident, { day: number; ids: Set<number> }>();
 
 /**
- * 夜番の大工が、傷んだ柵・門を内側から少しずつ直す（§36）。木材を使う。壊れ切った物は直さず、近くに敵がいる間は直さない。
+ * 夜番の大工が、傷んだ柵・門を内側から少しずつ直す（§36）。木材を使う。壊れ切った物・急ごしらえで塞いだ山は直さず（昼に直す）、近くに敵がいる間は直さない。
  * 直していれば true。
  */
 function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: number; y: number }): boolean {
   if (s.stock.wood < 1) return false;
-  const ok = (b: Building | undefined): b is Building => !!b && b.sid === s.id && isWall(b.type) && b.progress >= 1 && !b.broken && b.hp < b.maxHp
+  const ok = (b: Building | undefined): b is Building => !!b && b.sid === s.id && isWall(b.type) && b.progress >= 1 && !b.broken && !b.plug && b.hp < b.maxHp
     && !g.undead.some((u) => u.deadT <= 0 && u.burnT <= 0 && Math.abs(u.x - b.x) < 60 && dist(u.x, u.y, b.x, b.y) < 60);
   let skip = patchSkip.get(r);
   if (!skip || skip.day !== g.clock.day) { skip = { day: g.clock.day, ids: new Set() }; patchSkip.set(r, skip); }
@@ -2039,9 +2042,106 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
   // 直した分だけ木材を払う（昼の直しと同じ割合：満ちるまで直すと、建てる資材の半分）。
   m!.owed += (gain / b.maxHp) * ((def.cost.wood ?? 0) + (def.cost.stone ?? 0)) * 0.5;
   while (m!.owed >= 1 && s.stock.wood >= 1) { s.stock.wood -= 1; m!.owed -= 1; }
-  if (Motion.beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.35);
+  if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.35);
   if (b.hp >= b.maxHp) { b.hp = b.maxHp; patching.delete(r); }
   return true;
+}
+
+/** 破れ目を塞ぐ：一人で塞ぎ切るまでの秒・使う木材・塞いだ山の強さ・そばに敵がいれば塞がない遠さ。 */
+const PLUG_WORK = 6, PLUG_WOOD = 2, PLUG_HP = 60, PLUG_CLEAR = 70;
+/**
+ * 夜番・起きた大人が、夜に破られた柵・石壁を、荷車・薪・戸板で急ごしらえに塞ぐ（§36。ユーザーと決めた）。
+ * 破れ目のそばに敵がいない間だけ、内側から塞ぐ（何人かで塞げば早い）。木材を使う。門は塞がない（昼に建て直す）。塞いでいれば true。
+ */
+function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
+  if (s.stock.wood < PLUG_WOOD) return false;
+  const skip = g.watchPlugSkip.get(r.id);
+  let b: Building | undefined, bd = Infinity;
+  for (const o of g.bOf(s)) {
+    if (!o.broken || !isWall(o.type) || isGate(o.type) || o.progress < 1 || skip?.has(o.id)) continue;
+    const d = Math.hypot(o.x - r.x, o.y - r.y);
+    if (d >= bd) continue;
+    let foe = false;
+    for (const u of g.undead) {
+      if (u.deadT > 0 || u.burnT > 0 || u.hang || u.kind === 'wraith' || (u.fly ?? 0) > 10) continue;
+      if (Math.abs(u.x - o.x) < PLUG_CLEAR && Math.hypot(u.x - o.x, u.y - o.y) < PLUG_CLEAR) { foe = true; break; }
+    }
+    if (!foe) { bd = d; b = o; }
+  }
+  if (!b) return false;
+  // 破れ目の内側に立つ（瓦礫は通れるが、塞いだ後に閉じ込められないよう、内側から積む）。立つ所がなければ、高い所からも降りない。
+  const spot = plugSpot(g, s, b);
+  if (!spot) { skipPlug(g, r, b); return false; }
+  if (climbDown(g, r, dt)) return true;
+  tookGiveUp(r);
+  const arrived = walkTo(g, r, spot.x, spot.y, dt, 6, false);
+  // 着けない破れ目（道がない・門の向こう）は、その夜は選ばない（道が見つからない時も walkTo は着いたことにするので、遠さも確かめる）。
+  if (arrived ? Math.hypot(r.x - spot.x, r.y - spot.y) > 20 : tookGiveUp(r)) { skipPlug(g, r, b); return false; }
+  if (!arrived) return true;
+  r.state = 'work';
+  r.moving = false;
+  r.anim += dt * 3;
+  faceToward(r, b.x, b.y);
+  if (beatHit(r.anim - dt * 3, r.anim)) g.play('hammer', b.x, b.y, 0.4);
+  const t = (g.watchPlug.get(b.id) ?? 0) + dt * (r.job === 'carpenter' ? 1.5 : 1);
+  // 破れ目の中に誰か（住民・騎士・主人公・敵）が立っていれば、出るまで待ってから塞ぐ（壁の中に閉じ込めない）。
+  if (t < PLUG_WORK || inGap(g, b, r)) { g.watchPlug.set(b.id, Math.min(t, PLUG_WORK)); return true; }
+  g.watchPlug.delete(b.id);
+  s.stock.wood -= PLUG_WOOD;
+  b.broken = false;
+  b.plug = true;
+  b.hp = Math.min(b.maxHp, PLUG_HP);
+  g.navDirty = true;
+  // 塞いだ山は見て分かるので、できごとには出さない（§41）。
+  return true;
+}
+
+/** その夜は、この破れ目を塞ぎに行かない（着けない・立つ所がない）。 */
+function skipPlug(g: Game, r: Resident, b: Building): void {
+  const sk = g.watchPlugSkip.get(r.id) ?? new Set<number>();
+  sk.add(b.id);
+  g.watchPlugSkip.set(r.id, sk);
+}
+
+/** 壁の一枚の上（壁の向きに沿った長さ・厚み）か、その石段の上（塞ぐと石段も通れなくなる）に立っているか。 */
+function onWall(b: Building, x: number, y: number): boolean {
+  const ca = Math.cos(b.rot), sa = Math.sin(b.rot);
+  const box = (cx: number, cy: number, hw: number, hd: number) => {
+    const dx = x - cx, dy = y - cy;
+    return Math.abs(dx * ca + dy * sa) < hw && Math.abs(-dx * sa + dy * ca) < hd;
+  };
+  if (box(b.x, b.y, b.w / 2 + 6, b.d / 2 + 6)) return true;
+  // 毎コマ人ごとに呼ぶので、読み込んだ関数を手元に写してから使う（CLAUDE.md。読み込みが巡るので、初めて呼ぶ時に写す）。
+  stairWall_ ??= Watch.stairWall; stairOf_ ??= Watch.stairOf;
+  if (!stairWall_(b)) return false;
+  const st = stairOf_(b).mid;
+  return box(st.x, st.y, 24, 10);
+}
+let stairWall_: typeof Watch.stairWall | undefined, stairOf_: typeof Watch.stairOf | undefined;
+
+/** 破れ目の中に、塞ぐ本人のほかの誰か（住民・騎士・主人公・地を歩く敵）が立っているか。死霊（壁を抜ける）・吊られた屍・舞う鴉は数えない。 */
+function inGap(g: Game, b: Building, self: Resident): boolean {
+  if (!g.body.dead && g.body.inside == null && onWall(b, g.body.x, g.body.y)) return true;
+  for (const o of g.residents) if (o !== self && o.alive && o.inside == null && onWall(b, o.x, o.y)) return true;
+  for (const n of g.npcs) if (!n.dead && !n.gone && onWall(b, n.x, n.y)) return true;
+  for (const u of g.undead) if (u.deadT <= 0 && !u.hang && u.kind !== 'wraith' && (u.fly ?? 0) <= 10 && onWall(b, u.x, u.y)) return true;
+  // 破れ目で倒れた人の亡骸と、獣も（壁の中に閉じ込めると、運び出せず弔えない）。
+  for (const c of g.corpses) if (c.carrier == null && onWall(b, c.x, c.y)) return true;
+  for (const a of g.animals) if (a.hp > 0 && onWall(b, a.x, a.y)) return true;
+  return false;
+}
+
+/** 破れ目を塞ぐ時に立つ所：破れ目の内側で、輪の内にあり、壁の上でない所（家が壁に寄って建っていれば、少し奥）。なければ null。 */
+function plugSpot(g: Game, s: Settlement, b: Building): { x: number; y: number } | null {
+  const ox = b.x - s.x, oy = b.y - s.y, l = Math.hypot(ox, oy) || 1;
+  for (const d of [16, 24, 34]) {
+    const qx = b.x - (ox / l) * d, qy = b.y - (oy / l) * d;
+    if (standCell(g.world, qx, qy) < 0) continue; // 家などで立てる升目がない
+    const p = standPoint(g, qx, qy);
+    // 輪を広げている間の外の輪の壁なら、その輪の内（ringR は今の輪）。
+    if (Math.hypot(p.x - s.x, p.y - s.y) < ringR(s, wallLv(b, s)) - 8 && !onWall(b, p.x, p.y)) return p;
+  }
+  return null;
 }
 
 /** 退いて休んでいる所が聖堂（聖堂が建っていなければ、籠もっている所どこでも）なら true（§40）。 */
@@ -2087,6 +2187,8 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   const base = (roused && Watch.alarmOf(g, home)) || Watch.postOf(g, home, r);
   const post = roused ? base : guardPost(g, home, r, base);
   if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused, base)) return true;
+  // 戦う敵がいなければ、破られた柵を急ごしらえで塞ぐ（叩かれている柵へ寄っている間は、そこを離れない）。
+  if (post === base && plugBreach(g, r, dt, home)) return true;
   // 叩かれている柵へ寄っている間は、継ぎはぎに回らない。
   if (r.job === 'carpenter' && post === base && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return true;
   standGuard(g, r, dt, home, post, base);

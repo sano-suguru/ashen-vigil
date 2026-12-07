@@ -134,11 +134,10 @@ if (view === 'stack') {
   [4, 8, 12, 19].forEach((v, i) => { drawBaked('chapel', v, 0.6, 190 + i * 360, 740, 1.25); text(`灯 ${Math.floor(v / 4)}・帯 ${v % 4}`, 60 + i * 360, 756, DIM); });
   text('灰の碑：刻まれた名の段 0〜6', 24, 780, INK);
   for (let v = 0; v < 7; v++) { drawBaked('ashstele', v, 0.6, 70 + v * 110, 960, 1.4); text(`${v}`, 64 + v * 110, 976, DIM); }
-  text('壁：元と、継ぎはぎ', 830, 780, INK);
-  drawBaked('palisade', 0, 0.6, 900, 900, 1); drawBaked('palisade', 1, 0.6, 1100, 900, 1);
-  drawBaked('stonewall', 0, 0.6, 900, 1060, 0.8); drawBaked('stonewall', 1, 0.6, 1100, 1060, 0.8);
-  text('地に立つ剣', 1270, 780, INK);
-  drawBaked('keepsword', 0, 0.6, 1360, 1080, 2.2);
+  text('壁：元・継ぎはぎ・塞いだ山', 830, 780, INK);
+  for (let v = 0; v < 3; v++) { drawBaked('palisade', v, 0.6, 880 + v * 150, 900, 0.8); drawBaked('stonewall', v, 0.6, 880 + v * 150, 1060, 0.65); }
+  text('地に立つ剣', 1330, 780, INK);
+  drawBaked('keepsword', 0, 0.6, 1420, 1080, 2.2);
 } else if (view === 'place') {
   // 置き場所の作り直し（設計書 §15）：場面の小物と聖堂の跡。人物の背丈（騎士 30）と並べる。
   const RL = ['倒れた騎士の骸', '折れた剣', '錆びた兜', 'とまった鴉', 'ひっくり返った壺', '打ちつけた木箱', '折れた槍', '倒れた荷車', '外れた車輪', '裂けた麻袋', '枯れた花束', '燃え尽きた蝋燭', '花の咲いた草むら'];
@@ -243,6 +242,34 @@ if (view === 'stack') {
     const look = { sex: row % 2 ? 'f' : 'm', age: j === 'none' ? 'child' : 'adult', job: j, hair: row % 6, skin: row % 4, cloth: row % 6 };
     text(j, 16, 80 + row * H + 50);
     cols.forEach(([p, f, o], i) => put(F.residentFigure(look, step, p, f, false, o.hold, o.aim, o.mark), 160 + i * W + W / 2, 80 + row * H + H - 10));
+  });
+} else if (view === 'dodge') {
+  // 回避の姿：騎士（盾・松明）と騎士でない主人公を、4 つの向きで、立ち姿と回避の各コマを並べる。
+  const z = Number(new URLSearchParams(location.search).get('z') ?? 4);
+  const { KN_POSES } = await import('/src/art/stack/knight.ts');
+  const n = KN_POSES.find(([p]) => p === 'dodge')[1];
+  const rows = [
+    ['騎士・盾', (d, p, f) => knightSprite('shield', d, p, f)],
+    ['騎士・松明', (d, p, f) => knightSprite('torch', d, p, f)],
+    ['農夫・板の盾', (d, p, f) => heroSprite({ sex: 'm', age: 'adult', job: 'farmer', hair: 1, skin: 0, cloth: 2 }, 'shield', 'tool', d, p, f)],
+    ['見張り・松明', (d, p, f) => heroSprite({ sex: 'f', age: 'adult', job: 'watchman', hair: 4, skin: 2, cloth: 1 }, 'torch', 'spear', d, p, f)],
+    ['子ども・棒', (d, p, f) => heroSprite({ sex: 'f', age: 'child', job: 'none', hair: 2, skin: 1, cloth: 3 }, 'shield', 'stick', d, p, f)],
+    ['子ども・剣と松明', (d, p, f) => heroSprite({ sex: 'm', age: 'child', job: 'none', hair: 1, skin: 2, cloth: 1 }, 'torch', 'sword', d, p, f)],
+  ];
+  const q = new URLSearchParams(location.search);
+  const cols = q.get('all') ? [['idle', 0], ['walk', 1], ['attack', 0], ['attack', 1], ['block', 0], ['hurt', 0]] : [['idle', 0]];
+  for (let f = 0; f < n; f++) cols.push(['dodge', f]);
+  const CW = 36 * z, RH = 40 * z, GAP = 24;
+  size(170 + 4 * (cols.length * CW + GAP), 120 + rows.length * RH);
+  text('回避の姿（向き：前・左・右・後ろ。各向きで 立つ・回避のコマ）', 24, 14, GOLD, 2);
+  const put = (sp, x, y) => ctx.drawImage(sp.canvas, x - sp.ax * z, y - sp.ay * z, sp.canvas.width * z, sp.canvas.height * z);
+  rows.forEach(([label, fn], row) => {
+    text(label, 16, 90 + row * RH + RH / 2);
+    [0, 1, 2, 3].forEach((d, di) => cols.forEach(([p, f], ci) => {
+      const x = 170 + di * (cols.length * CW + GAP) + ci * CW + CW / 2;
+      if (row === 0) text(`${p} ${f}`, x - 24, 60, DIM);
+      put(fn(d, p, f), x, 90 + row * RH + RH - 12);
+    }));
   });
 } else if (view === 'stage6') {
   // 第6段階：足した職業（墓守・薬師・行商人・鐘つき・祓い手）と、騎士でない主人公の戦う姿（§26）。

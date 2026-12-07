@@ -112,9 +112,9 @@ const gearKey = (g: KnGear) => `${Math.max(0, Math.min(2, g.sword))}${Math.max(0
 // 騎士
 // ---------------------------------------------------------------------------------------------
 
-/** 騎士（主人公の騎士・NPC の騎士）。松明の炎は止まった姿勢でも生の frame でゆらぐ（ドット絵と同じ）。 */
-export function knightFigure(off: Off, step: number, pose: KnPose, frame: number, gear: KnGear, hurt = false): Sprite {
-  const f = wrap(frame, frames(KN_POSES, pose)), phase = off === 'torch' ? wrap(frame, 4) : 0, g = gearKey(gear);
+/** 騎士（主人公の騎士・NPC の騎士）。松明の炎は止まった姿勢でも生の frame でゆらぐ（ドット絵と同じ）。flick を渡せば炎はそれでゆらぐ（体のコマと別に）。 */
+export function knightFigure(off: Off, step: number, pose: KnPose, frame: number, gear: KnGear, hurt = false, flick?: number): Sprite {
+  const f = wrap(frame, frames(KN_POSES, pose)), phase = off === 'torch' ? wrap(flick ?? frame, 4) : 0, g = gearKey(gear);
   const sag = hurt && (pose === 'idle' || pose === 'walk'); // 深手は立つ・歩く時に体を沈め、剣と盾を下げる（§40）
   const name = `kn:${off}:${pose}:${f}:${g}${sag ? ':w' : ''}`;
   return figure(`${name}:${phase}`, step, (a) => layers(name, knight(off, pose, f, 1, gear, sag), a, {
@@ -154,14 +154,25 @@ export function residentFigure(look: ResidentLook, step: number, pose: 'idle' | 
   return figure(name, step, (a) => layers(name, resident(l, pose, f), a, { trail: resTrail(l, pose, f), arc: RES_ARC }));
 }
 
-/** 騎士でない主人公（住民の姿のまま、右手の物と左手の丸盾か松明。鍛冶場の鎧は服の上に）。 */
-export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, step: number, pose: KnPose, frame: number, armorTier = 0, sick = false, aim?: -1 | 1, mark: Wound = {}): Sprite {
+/** 騎士でない主人公（住民の姿のまま、右手の物と左手の丸盾か松明。鍛冶場の鎧は服の上に）。flick は騎士と同じ。 */
+export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, step: number, pose: KnPose, frame: number, armorTier = 0, sick = false, aim?: -1 | 1, mark: Wound = {}, flick?: number): Sprite {
   const l = toLook(look, { ...(sick ? { sick: true } : {}), ...(armorTier > 0 ? { armor: Math.min(2, armorTier) } : {}), ...(aim && pose === 'attack' ? { aim } : {}), ...woundOf(mark, pose) });
-  const f = wrap(frame, frames(HERO_POSES, pose)), phase = off === 'torch' ? wrap(frame, 4) : 0;
+  const f = wrap(frame, frames(HERO_POSES, pose)), phase = off === 'torch' ? wrap(flick ?? frame, 4) : 0;
   const name = `hero:${lookKey(l)}:${off}:${weapon}:${pose}:${f}`;
   return figure(`${name}:${phase}`, step, (a) => layers(name, hero(l, off, pose, f, 1, weapon), a, {
     tint: pose === 'hurt' ? HURT : undefined, trail: heroTrail(l, off, weapon, pose, f), arc: KNIGHT_ARC, flame: heroFlame(l, off, pose, f, weapon), phase,
   }));
+}
+
+/**
+ * 騎士でない主人公が手を動かす作業の姿（木を伐る時は斧）。住民の働く姿（4 コマ）と同じ組み立てで、鍛冶場の鎧・傷の姿はそのまま。
+ * 斧は両手で振るので、左手の丸盾・松明は持たない。
+ */
+export function heroWorkFigure(look: ResidentLook, hold: Hold, step: number, frame: number, armorTier = 0, sick = false, mark: Wound = {}): Sprite {
+  const l = toLook(look, { hold, ...(sick ? { sick: true } : {}), ...(armorTier > 0 ? { armor: Math.min(2, armorTier) } : {}), ...woundOf(mark, 'work') });
+  const f = wrap(frame, frames(RES_POSES, 'work'));
+  const name = `herowork:${hold}${lookKey(l)}:${f}`;
+  return figure(name, step, (a) => layers(name, resident(l, 'work', f), a, { trail: resTrail(l, 'work', f), arc: RES_ARC }));
 }
 
 /** 住民の亡骸（血の気のない灰へ寄せる。感染していれば病の色）。 */

@@ -116,6 +116,8 @@ export const WORM = { segs: 10, gap: 4, segHp: 8, minSplit: 6, end: 3, head: 2, 
 /** 穢れの樹（設計書 §28）。share は樹のある場所の割合、r は根の届く半径、warn は根が突き出る前の予兆、every は根の間、
  * hold は根に当たった主人公が足を取られる秒、spike は根が当たる幅、torch は松明の一撃の倍率、burn・burnDmg は幹に移った火の秒と傷、bones はこぼれる骨の数。 */
 export const TREE = { share: 0.5, r: 60, warn: 0.8, every: 2, hold: 1, spike: 10, torch: 2, burn: 5, burnDmg: 20, bones: 3 };
+/** 穢れの樹の、物の裏の輪郭（設計書 §28）：最後の予兆からこの秒だけ出し続け（予兆どうしの間は warn＋every 秒なので、攻めている間は途切れない）、fade 秒で現れて消える。 */
+export const TREE_SEEN = { hold: TREE.warn + TREE.every + 2, fade: 0.4 };
 
 /** 墓虫（設計書 §28）。chance は墓所の群れの屍者の枠が群れになる見込み、from は何日目から、max は一つの襲撃の群れの数、
  * min・most は一つの群れの数、graves・night は集落の墓地から湧く墓の数と見込み、after は夕暮れから湧くまでの秒、
@@ -738,6 +740,10 @@ function treeBehaviour(g: Game, u: Undead, dt: number): void {
   u.moving = false;
   u.anim += dt;
   if (u.spikeT) u.spikeT = Math.max(0, u.spikeT - dt);
+  // 物の裏の輪郭：予兆が始まってから出し、根が狙う相手がいなくなって少しすると薄れて消える。
+  if (u.seenT) u.seenT = Math.max(0, u.seenT - dt);
+  const shown = u.shown ?? 0, want = u.seenT ? 1 : 0;
+  if (shown !== want) u.shown = want > shown ? Math.min(1, shown + dt / TREE_SEEN.fade) : Math.max(0, shown - dt / TREE_SEEN.fade);
   // 幹に移った火：少しずつ焼ける。
   if ((u.fireT ?? 0) > 0) {
     u.fireT! -= dt;
@@ -771,6 +777,7 @@ function treeBehaviour(g: Game, u: Undead, dt: number): void {
   u.rootT = TREE.every;
   u.rootWarn = TREE.warn;
   u.rootX = p.x; u.rootY = p.y;
+  u.seenT = TREE_SEEN.hold;
   g.addFx({ kind: 'dust', x: p.x, y: p.y, z: 1, life: TREE.warn });
   g.play('wall_hit', p.x, p.y, 0.3);
 }
