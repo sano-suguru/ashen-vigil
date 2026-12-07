@@ -11,6 +11,11 @@ export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife
 export const BEAT = 2.4;
 /** 木を切る・石を割る間に r.anim が 1 秒に進む量（住民と、木を伐る主人公で同じ）。 */
 export const WORK_RATE = 3;
+/** 主人公の作業で振る道具（木を伐る斧・石を割る／瓦礫を掘るつるはし・建てる槌）。道具を振る作業でなければ null。 */
+export function channelHold(kind: string | undefined): 'axe' | 'pick' | 'hammer' | null {
+  return kind === 'chop' ? 'axe' : kind === 'mine' || kind === 'salvage' ? 'pick' : kind === 'build' ? 'hammer' : null;
+}
+
 /** 拍子の中で打つ所（0〜1）。ここで「打つ」のコマに入り、音と木屑が出る。 */
 const HIT_AT = 0.55;
 

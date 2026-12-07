@@ -245,6 +245,8 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     else r.pathFor = '';
   }
   r.moving = true;
+  // 歩き出したら働く姿をやめる（夕暮れの帰り道・夜番の持ち場へ、斧を振る姿のまま歩かないように）。
+  if (r.state === 'work') r.state = 'walk';
   r.anim += dt * 6;
   if (dx || dy) r.heading = Math.atan2(dy, dx);
   if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;

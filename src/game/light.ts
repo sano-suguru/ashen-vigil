@@ -1,11 +1,11 @@
 // 夜の灯り。描画（闇の穴）と、死霊が弱る判定の両方で使う。
 import type { Game } from './game';
 import { isStanding } from './buildings';
-import { lightRadius } from './body';
+import { lightRadius, plantedTorch } from './body';
 import { altarUp } from './miasma';
 import { onWatch, poseOf, heroPose, heroTorchLit } from './watch';
 import { lampCount } from './keepsakes';
-import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE } from './constants';
+import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z } from './constants';
 import { MODEL_DATA } from './footprint-data';
 import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
@@ -44,6 +44,8 @@ export interface LightSource {
   person?: boolean;
   /** 主人公の灯り。 */
   hero?: boolean;
+  /** 人の住む家の灯り（描画用。蛾が寄る）。 */
+  home?: boolean;
   /** 内から灯る窓の光（描画用）。窓のガラスの真ん中（世界の位置と高さ）と、壁の外向き。描画がガラスを淡く光らせ、壁がこちらを向く時だけ見せる。 */
   pane?: { x: number; y: number; z: number; nx: number; ny: number };
 }
@@ -112,7 +114,9 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   const kp = heroPose(g);
   // 梯子と上では弓か石を持ち、松明は持たない（絵と同じ。石段を歩いて上がる間は松明を持ったまま）。
   const torch = heroTorchLit(g);
-  if (!k.dead) out.push({ x: kp?.x ?? k.x, y: kp?.y ?? k.y, z: (kp?.z ?? 0) + 14, r: torch || k.offhand !== 'torch' ? lightRadius(k) : lightRadius({ ...k, offhand: 'shield' }), flicker: torch ? 1 : 0.2, warm: torch ? 1 : 0.3, power: torch ? 1.2 : 0.3, fire: torch, person: true, hero: true });
+  // 道具を振る作業の間は、松明を地面に立てる（body.ts の plantedTorch）。灯りはそこから、少し低く出る。
+  const pt = kp ? null : plantedTorch(k);
+  if (!k.dead) out.push({ x: kp?.x ?? pt?.x ?? k.x, y: kp?.y ?? pt?.y ?? k.y, z: kp ? kp.z + 14 : pt ? PLANTED_Z : 14, r: torch || k.offhand !== 'torch' ? lightRadius(k) : lightRadius({ ...k, offhand: 'shield' }), flicker: torch ? 1 : 0.2, warm: torch ? 1 : 0.3, power: torch ? 1.2 : 0.3, fire: torch, person: true, hero: true });
   // 主人公の近く（画面と、その少し外）だけ。これまでの早送りでは景色の真ん中の近く。
   const cx = scenery ? scenery.x : k.x, cy = scenery ? scenery.y : k.y;
   const near = (x: number, y: number) => Math.abs(x - cx) < reach.x && Math.abs(y - cy) < reach.y;
@@ -157,7 +161,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
     else if (scenery ? b.type === 'house' && !fellBy(g, b, scenery.day) : (b.type === 'house' || b.type === 'storehouse') && (b.occupants.length > 0 || (b.type === 'house' && !g.detailed.has(b.sid) && livedIn(g).has(b.id)))) {
       // 早送りの間は引いた眺めなので、灯りを大きく強く（人影のない景色で、人の住む家が分かるように）。
       const far = !!g.flowing?.between || scenery;
-      out.push({ x: b.doorX, y: b.doorY - 8, z: 12, r: far ? 90 : 62, flicker: 0.3, warm: 0.9, power: far ? 0.75 : 0.35 });
+      out.push({ x: b.doorX, y: b.doorY - 8, z: 12, r: far ? 90 : 62, flicker: 0.3, warm: 0.9, power: far ? 0.75 : 0.35, home: true });
     }
   }
   // 大群の日の午後から夜明けまで、門の内側に篝火を足す（§33 の 29）。

@@ -449,6 +449,9 @@ export function startSalvage(g: Game, i: number): string | null {
   if (pileLeft(g, i) <= 0) return 'もう何も残っていない。';
   if (g.body.corpse != null) return '亡骸を担いでいる間は、ほかの物は持てない。';
   if (load(g) >= carryMax(g)) return `これ以上は持てない。（${carryText(g)}）`;
+  // 山の方を向いて掘る（住民と同じつるはしの姿。updateChannel）。
+  const p = g.world.piles[i];
+  g.body.facing = Math.atan2(p.y - g.body.y, p.x - g.body.x);
   g.body.channel = { kind: 'salvage', id: i, t: 0, total: SALVAGE_TIME };
   return null;
 }
@@ -581,6 +584,13 @@ function finishChannel(g: Game): void {
 }
 
 /** 作業を進める（knight.ts から毎 tick）。動く・斬る・避けると止まる。 */
+/** 道具を振る作業の打つ先（木・岩・瓦礫の山・建物）。もう打つ物がなければ null。 */
+function workTarget(g: Game, c: NonNullable<Game['body']['channel']>): { x: number; y: number } | null {
+  if (c.kind === 'chop' || c.kind === 'mine') { const p = g.world.props[c.id]; return p && p.amount > 0 ? p : null; }
+  if (c.kind === 'salvage') return pileLeft(g, c.id) > 0 ? g.world.piles[c.id] ?? null : null;
+  return g.building(c.id) ?? null;
+}
+
 export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   const c = g.body.channel;
   if (!c) return;
@@ -590,14 +600,19 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   }
   const prev = c.t;
   c.t += dt;
-  if (c.kind === 'chop') {
-    // 木を伐る：住民と同じ拍子で斧を振り、打つ瞬間（描く姿の「打つ」コマ）に音と木屑を出す（motion.ts）。
-    const p = g.world.props[c.id];
-    // 伐っている間に、住民が先に伐り尽くした（切り株になった）ら手を止める。
-    if (!p || p.amount <= 0) { g.body.channel = null; return; }
+  if (c.kind === 'chop' || c.kind === 'mine' || c.kind === 'salvage' || c.kind === 'build') {
+    // 木を伐る・石を割る・瓦礫を掘る・建てる：住民と同じ拍子で斧・つるはし・槌を振り、打つ瞬間（描く姿の「打つ」コマ）に
+    // 音と木屑・石片を出す（motion.ts）。打つ先がなくなった（住民が先に伐り尽くした・掘り尽くした・建物が消えた）ら手を止める。
+    const at = workTarget(g, c);
+    if (!at) { g.body.channel = null; return; }
     if (beatHit(prev * WORK_RATE, c.t * WORK_RATE)) {
-      g.play('chop', p.x, p.y, 0.5);
-      g.addFx({ kind: 'chips', x: p.x, y: p.y, z: 9, life: 0.55, color: 'wood', angle: Math.atan2(g.body.y - p.y, g.body.x - p.x) });
+      const back = Math.atan2(g.body.y - at.y, g.body.x - at.x);
+      if (c.kind === 'build') g.play('hammer', at.x, at.y, 0.45);
+      else {
+        const wood = c.kind === 'chop';
+        g.play(wood ? 'chop' : 'mine', at.x, at.y, 0.5);
+        g.addFx({ kind: 'chips', x: at.x, y: at.y, z: wood ? 9 : c.kind === 'mine' ? 4 : 3, life: 0.55, color: wood ? 'wood' : 'stone', angle: back });
+      }
     }
   } else if (c.kind === 'swear' || c.kind === 'unbind') {
     if (Math.floor(prev / 1.5) !== Math.floor(c.t / 1.5)) g.play('heal', g.body.x, g.body.y, 0.5);

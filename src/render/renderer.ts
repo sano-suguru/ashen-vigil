@@ -11,29 +11,33 @@ import { getBaked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallI
 import { treeVariant } from '../art/models';
 import { emptyWear, growScale } from '../game/growth';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { G_VILLAGE, N_BUILDING, N_WALL, propRot } from '../world/world';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
 import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
 import * as Motion from '../game/motion';
 import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook } from '../game/watch';
 import type { Sprite } from '../art/kinds';
-import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, heroWorkFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
+import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
 import { lightSources, nextLightFrame, type LightSource } from '../game/light';
+import { PLANTED_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
 
 const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
 import { Post } from './post';
 import { Clouds } from './clouds';
+import { Wind } from './wind';
+import { mothSky, mothCount, mothAt, mothLight } from './moths';
+import { Birds, birdSky, flockAt, birdOnGround, birdInFlight, CELL as BIRD_CELL, SHY, SHY_UNDEAD, type BirdLand, type BirdKind, type Flock, type FlockState, type Shy } from './birds';
 import { FrameProf, profMode } from './prof';
-import { BODY } from '../game/body';
+import { BODY, plantedTorch } from '../game/body';
 import * as Hero from '../game/hero';
 import { postOf } from '../game/residents';
-import { bellSwinging, BEAST } from '../game/undead';
+import { bellSwinging, BEAST, threatNear } from '../game/undead';
 import { clamp, lerp } from '../core/math';
 import { WORLD_W, WORLD_H, BUILDING_SCALE, PROP_SCALE } from '../game/constants';
 import type { ModelName } from '../art/models';
@@ -100,6 +104,13 @@ interface SunState {
   nearA: number;
   farA: number;
 }
+
+/** 小鳥の色（birds.ts の種類ごと）。鴉と紛れないよう、明るい色。 */
+const BIRD_PAL: Record<BirdKind, { back: string; body: string; breast: string; head: string }> = {
+  lark: { back: '#6e5232', body: '#94744c', breast: '#cdb488', head: '#86683f' },
+  finch: { back: '#5f6b2a', body: '#8d9a3c', breast: '#f0cc3c', head: '#34343a' },
+  sparrow: { back: '#6c4e34', body: '#a07a52', breast: '#d6d0c2', head: '#6a6a70' },
+};
 
 interface Drawable {
   key: number;
@@ -222,6 +233,12 @@ export class Renderer {
   private lightSame = false;
   /** 地面を流れる雲の影（設計書 §24「空」）。 */
   private clouds = new Clouds();
+  /** 木を揺らす風（雲と同じ向き）。 */
+  private wind = new Wind();
+  /** 地面の小鳥（birds.ts）。飛び立った群れを覚える。 */
+  private birds = new Birds();
+  private birdLand: BirdLand | null = null;
+  private birdShy: Shy[] = [];
   /** 文字の層に後で描く物（体力の棒など）。 */
   private deferred: (() => void)[] = [];
   /** 今のフレームの灯り（ゆらぐ影に使う）。 */
@@ -351,6 +368,10 @@ export class Renderer {
     this.builtAt.clear();
     this.buildsReady = false;
     this.clouds = new Clouds(); // 前の世界の空を持ち越さない
+    this.wind = new Wind();
+    this.birds = new Birds();
+    const w = g.world;
+    this.birdLand = { groundAt: (x, y) => w.groundAt(x, y), biomeAt: (x, y) => w.biomeAt(x, y), blightAt: (x, y) => w.blightAt(x, y), freeAt: (x, y) => w.nav[w.cellOf(x, y)] === N_FREE };
     this.cam.x = g.body.x;
     this.cam.y = g.body.y;
   }
@@ -429,6 +450,14 @@ export class Renderer {
     const post = this.usingPost;
     this.updateAtmo(g, realDt);
     this.clouds.step(g, paused(dt) ? 0 : realDt, dk, this.scenery || !!g.flowing?.between, g.fx.find((f) => f.kind === 'wind')?.angle);
+    {
+      // 冷たい風（§41）の強さは、吹き始めと終わりが弱い（粒の吹き込みと同じ形）。
+      const gust = g.fx.find((f) => f.kind === 'wind');
+      const gs = gust ? Math.pow(Math.max(0, Math.sin((Math.PI * gust.t) / gust.life)), 0.8) : 0;
+      // 冷たい風の傾きは、雲の向きが追いつくのを待たず、粒と同じ向きへ。
+      this.wind.step(g.weather, paused(dt) ? 0 : realDt, this.clouds.windDir, gs, gust?.angle ?? 0, cam.angle, this.scenery || !!g.flowing?.between);
+    }
+    this.birds.step(paused(dt) ? 0 : realDt);
 
     // 場面はふつう地面が画面を覆うので、下地は塗らない（clampCam が世界の外を写さない）。
     // 窓が極端に横長な時や、揺れで画面の隅が世界の外へ出た時だけ塗る（塗らないと前のコマが残る）。
@@ -471,6 +500,8 @@ export class Renderer {
     pm('地面の印');
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
+    if (!sc) this.collectMoths(g, list, ex.time);
+    if (!sc && !g.flowing?.between) this.collectBirds(g, view, list);
     list.sort((a, b) => a.key - b.key);
     pm('集める・並べる');
     this.drawSunShadows(g, list, dk);
@@ -491,6 +522,7 @@ export class Renderer {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt);
       pm('粒・煙');
       if (!sc) this.emitFx(g, ex.time);
+      if (!sc) this.emitMoths();
       pm('効果（光る物）');
       this.drawWeather(g, dt);
       pm('天候');
@@ -500,7 +532,7 @@ export class Renderer {
       pm('灯りの地図');
       const taint = g.world.sites.filter((st) => altarUp(g, st)).map((st) => {
         const c = cam.toScreen(st.x, st.y);
-        return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom };
+        return { x: c.x, y: c.y, r: st.r * 0.9 * cam.zoom, id: st.id };
       }).filter((t) => {
         // 霧の縁は揺れて楕円の 1.75 倍まで出る（post.ts）。横は半径、縦は 0.62 倍の楕円。
         const mx = t.r * 1.75, my = t.r * 1.75 * 0.62;
@@ -680,11 +712,12 @@ export class Renderer {
   /**
    * 窓が手前の建物に隠れているか。窓より手前（画面の下）に根元がある建物の、画面の上の外枠に窓が入るかで見る。
    * 光る物の層は場面の前後を知らないので、隠れた窓のガラスを光らせると、手前の家の壁を透けて光って見える。人は小さく動くので見ない（火の芯と同じ）。
+   * 聖堂は窓の持ち主なので見ない（chapel で、聖堂の外の物を隠すかも見る）。
    */
-  private paneHidden(g: Game, p: NonNullable<LightSource['pane']>): boolean {
+  private paneHidden(g: Game, p: NonNullable<LightSource['pane']>, chapel = false): boolean {
     const cam = this.cam, ps = cam.toScreen(p.x, p.y, p.z), base = cam.toScreen(p.x, p.y, 0).y;
     for (const b of g.buildings) {
-      if (b.type === 'chapel' || b.type === 'farm' || b.type === 'graveplot' || !isStanding(b)) continue;
+      if ((b.type === 'chapel' && !chapel) || b.type === 'farm' || b.type === 'graveplot' || !isStanding(b)) continue;
       if (Math.abs(b.x - p.x) > 160 || Math.abs(b.y - p.y) > 160) continue;
       if (cam.toScreen(b.x, b.y, 0).y <= base) continue;
       const top = this.modelTop(BUILD_DEFS[b.type].model, b.variant);
@@ -737,7 +770,9 @@ export class Renderer {
     // 主人公の松明。
     const k = g.body;
     if (!this.scenery && !k.dead && k.offhand === 'torch' && dk > 0.05) {
-      const s = cam.toScreen(k.x, k.y, 24); // 胸の高さに掲げた松明の炎
+      // 胸の高さに掲げた松明の炎（作業の間は、地面に立てた松明の炎）。
+      const pt = plantedTorch(k);
+      const s = pt ? cam.toScreen(pt.x, pt.y, PLANTED_Z + 2) : cam.toScreen(k.x, k.y, 24);
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 6, '255,190,110', 0.75 * dk);
     }
     // 呪われた傷の疼き（§28）：暗い赤が、鼓動に合わせて内から淡く光る。
@@ -1404,7 +1439,13 @@ export class Renderer {
       const occ = (p.kind === 'tree' || p.kind === 'ruin' || p.kind === 'landmark' || p.kind === 'townmark' || p.kind === 'cliff') && name !== 'stump';
       const see = occ && key > kKey;
       const casts = p.kind !== 'herb' && p.kind !== 'camp';
-      list.push({ key, draw: () => { this.occluding = occ; this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc, see); this.occluding = false; }, shadow: casts ? () => this.castShadow(name, variant, p.x, p.y, angle, 0, 1, sc) : undefined });
+      // 木は風に揺れる（設計書 §10「木の揺れ」）。若木はよくしなり、枯れ木は硬い。切り株は揺れない。
+      const flex = p.kind === 'tree' && name !== 'stump' ? (variant === 7 ? 0.45 : young ? 1.5 : 1) : 0;
+      list.push({ key, draw: () => {
+        this.occluding = occ;
+        this.drawModel(name, variant, p.x, p.y, angle, 0, 1, 1, sc, see, false, flex && !this.wind.still ? this.wind.lean(p.x, p.y, flex) : 0);
+        this.occluding = false;
+      }, shadow: casts ? () => this.castShadow(name, variant, p.x, p.y, angle, 0, 1, sc) : undefined });
     }
 
     // 地面に散らした飾り（草むら・石・骨）と、調べられる壺・木箱（設計書 §10）。
@@ -1614,6 +1655,12 @@ export class Renderer {
       const hon = he && he.h >= 0.85 ? g.building(he.perch.bid) : undefined;
       const key = hp ? Math.max(keyOf(hp.x, hp.y), hon ? keyOf(hon.x, hon.y) + 1 : -Infinity) : keyOf(k.x, k.y);
       list.push({ key, draw: () => { this.figTint = XRAY_HERO; this.figHero = true; this.drawBody(g, ex.time); this.figTint = null; this.figHero = false; } });
+      // 作業の間に地面に立てた松明は、主人公とは別の物として、その場所の奥行きで描く（主人公の透けた輪郭を付けない）。
+      const pt = !lapsing ? plantedTorch(k) : null;
+      if (pt) list.push({ key: keyOf(pt.x, pt.y), draw: () => {
+        this.shadow(pt.x, pt.y, 1.5, 0.3);
+        this.drawSprite(plantedTorchFigure(viewStep(worldStep(k.facing), cam.angle), Math.floor(ex.time * 8)), pt.x, pt.y, 0);
+      } });
     }
   }
 
@@ -1954,7 +2001,8 @@ export class Renderer {
 
   /** see が真なら、主人公にかかる所を丸く抜いて描く（人物の手前にあって人物を隠す物）。 */
   /** flat：面の向きの絵を描かない（地面に散らした小さな飾り。下の地面と同じ上向きで照らす。描く回数を半分にする）。 */
-  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false): void {
+  /** lean は風の傾き：根元（地面の点）を軸に、上へ 1 画素ごとに横へずらす画素（wind.ts）。 */
+  private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
     if (this.prefetchNow) {
       // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。
@@ -1968,8 +2016,25 @@ export class Renderer {
     const ctx = this.ctx;
     const dx = Math.round(s.x - b.ax * k), dy = Math.round(s.y - b.ay * k), dw = b.canvas.width * k, dh = b.canvas.height * k;
     ctx.imageSmoothingEnabled = false;
-    if (this.occluding && ctx === this.sctx) this.xrayOcclude(b.canvas, dx, dy, dw, dh);
-    const h = this.hole;
+    if (this.occluding && ctx === this.sctx) this.xrayOcclude(b.canvas, dx, dy, dw, dh, lean, s.y);
+    if (lean !== 0) {
+      // 根元の高さ（s.y）はそのままに、上ほど横へずらす（場面と面の向きの絵の両方を同じだけ）。
+      ctx.save();
+      ctx.transform(1, 0, -lean, 1, lean * s.y, 0);
+      const nOn = this.normalsOn && ctx === this.sctx;
+      if (nOn) { this.nctx.save(); this.nctx.transform(1, 0, -lean, 1, lean * s.y, 0); }
+      // 主人公のまわりの穴は、傾けた後に主人公の所へ来るよう、傾ける前の座標へ戻して渡す。
+      const h = this.hole;
+      this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat, h ? { x: h.x - lean * (s.y - h.y), y: h.y, r: h.r } : null);
+      if (nOn) this.nctx.restore();
+      ctx.restore();
+      return;
+    }
+    this.drawModelAt(b, dx, dy, dw, dh, alpha, see, flat);
+  }
+
+  private drawModelAt(b: { canvas: HTMLCanvasElement; normal: HTMLCanvasElement }, dx: number, dy: number, dw: number, dh: number, alpha: number, see: boolean, flat: boolean, h = this.hole): void {
+    const ctx = this.ctx;
     if (see && h && h.x + h.r > dx && h.x - h.r < dx + dw && h.y + h.r > dy && h.y - h.r < dy + dh) {
       // 面の向きは、穴の中を書かない（穴から見える主人公の向きを残し、主人公として照らす）。
       if (this.normalsOn && this.ctx === this.sctx) this.drawHoled(b.normal, dx, dy, dw, dh, alpha, h, this.nctx, true);
@@ -2056,17 +2121,19 @@ export class Renderer {
     this.figs.push({ src, tint: this.figTint!, hero: this.figHero, alpha: this.figAlpha, res, x0: dx - px, y0: dy - py, x1: dx + dw + px, y1: dy + dh + py, hit: false });
   }
 
-  private xrayOcclude(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number): void {
+  private xrayOcclude(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number, lean = 0, by = 0): void {
     const f = this.figs;
     let hit = false;
+    // 傾いた物は、上の端のずれの分だけ横に広く見る。
+    const top = lean * (by - dy), lx = dx + Math.min(0, top), rx = dx + dw + Math.max(0, top);
     for (let i = 0; i < f.length; i++) {
       const p = f[i];
-      if (p.x0 >= dx + dw || p.x1 <= dx || p.y0 >= dy + dh || p.y1 <= dy) continue;
+      if (p.x0 >= rx || p.x1 <= lx || p.y0 >= dy + dh || p.y1 <= dy) continue;
       p.hit = true;
       hit = true;
     }
     // この物は、ここまでに描いた人物（figs の前から upto 人）だけを隠す。
-    if (hit) this.occs.push({ src, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: f.length });
+    if (hit) this.occs.push({ src, x0: dx, y0: dy, x1: dx + dw, y1: dy + dh, upto: f.length, lean, by });
   }
 
   /** 隠れた所を、文字の層に描く。隠す物のかかった人物だけを一人ずつ：下書きに手前の物の形を描き、その形の所だけ輪郭の絵を残して写す。 */
@@ -2089,8 +2156,15 @@ export class Renderer {
       // 手前の物の形（この人物より後に描いた物）。
       let any = false;
       for (const q of oc) {
-        if (q.upto <= i || q.x0 >= p.x1 || q.x1 <= p.x0 || q.y0 >= p.y1 || q.y1 <= p.y0) continue;
-        x.drawImage(q.src, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
+        const top = q.lean * (q.by - q.y0);
+        if (q.upto <= i || q.x0 + Math.min(0, top) >= p.x1 || q.x1 + Math.max(0, top) <= p.x0 || q.y0 >= p.y1 || q.y1 <= p.y0) continue;
+        if (q.lean !== 0) {
+          // 場面に描いた時と同じだけ傾ける。
+          x.save();
+          x.transform(1, 0, -q.lean, 1, q.lean * (q.by - oy), 0);
+          x.drawImage(q.src, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
+          x.restore();
+        } else x.drawImage(q.src, q.x0 - ox, q.y0 - oy, q.x1 - q.x0, q.y1 - q.y0);
         any = true;
       }
       if (!any) continue;
@@ -2380,8 +2454,8 @@ export class Renderer {
       else if (u.targetKind === 'building') { pose = 'attack'; frame = Math.floor(time * 8 + u.id); }
       else { pose = 'walk'; frame = 0; }
     }
-    // 穢れの樹：ふだんは枝先がゆっくり揺れ、根を突き出す予兆の間は幹が震える（設計書 §28）。
-    if (!dead && u.kind === 'tree') { if (u.rootWarn != null) { pose = 'attack'; frame = Math.floor(time * 20); } else { pose = 'walk'; frame = Math.floor(time * 1.2 + u.id); } }
+    // 穢れの樹：待つ間は風にも揺れず止まっていて、根を突き出す予兆の間だけ幹が震える（設計書 §10「木の揺れ」・§28）。
+    if (!dead && u.kind === 'tree') { if (u.rootWarn != null) { pose = 'attack'; frame = Math.floor(time * 20); } else { pose = 'walk'; frame = 0; } }
     // 弔い鐘：ふだんは静かに吊られ、鳴る前の 2 秒は大きく揺れる（設計書 §28）。
     if (!dead && u.kind === 'bell') { if (bellSwinging(u)) { pose = 'attack'; frame = Math.floor(time * 3); } else { pose = 'guard'; frame = 0; } }
     // 屍喰い鴉：飛ぶ時は羽ばたき、急降下の前は翼を高く上げ、地に降りるとついばむ（設計書 §28）
@@ -2471,13 +2545,19 @@ export class Renderer {
     if (pose === 'attack' && frame === 2 && hr && hr.job !== 'knight' && k.actionT > BODY.attackEnd - 0.14) frame = 3;
     // 深手（4 割未満）は前かがみ、手当てを受けた日は包帯（§40）。
     const deep = !k.dead && k.hp < k.maxHp * 0.4;
-    // 木を伐る間は、住民と同じ 4 コマで斧を振る（騎士は構えの姿のまま）。拍子は作業の秒数から（住民の r.anim と同じ速さ）。
-    const chop = !k.dead && k.channel?.kind === 'chop' && hr && hr.job !== 'knight' && hr.age >= 15;
-    const sp = chop
-      ? heroWorkFigure(hr.look, 'axe', viewStep(worldStep(k.facing), this.cam.angle), Motion.workFrame(k.channel!.t * Motion.WORK_RATE), k.gear.armor, hr.infectedDay != null, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day })
+    // 木を伐る・石を割る・瓦礫を掘る・建てる間は、住民と同じ 4 コマで斧・つるはし・槌を振る（騎士も）。拍子は作業の秒数から
+    // （住民の r.anim と同じ速さ）。道具を握るので盾・松明は持たず、松明は足元の脇の地面に立てる（game/body.ts の plantedTorch。
+    // 描くのは drawFigures の主人公の次）。
+    const work = k.dead ? null : Motion.channelHold(k.channel?.kind);
+    const step = viewStep(worldStep(k.facing), this.cam.angle);
+    const wf = work ? Motion.workFrame(k.channel!.t * Motion.WORK_RATE) : 0;
+    const sp = work && hr && hr.job !== 'knight'
+      ? heroWorkFigure(hr.look, work, step, wf, k.gear.armor, hr.infectedDay != null, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day })
+      : work
+      ? knightWorkFigure(work, step, wf, k.gear)
       : hr && hr.job !== 'knight'
-      ? heroFigure(hr.look, k.offhand, wk, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, torchFlick)
-      : knightFigure(k.offhand, viewStep(worldStep(k.facing), this.cam.angle), pose, frame, k.gear, deep, torchFlick);
+      ? heroFigure(hr.look, k.offhand, wk, step, pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, torchFlick)
+      : knightFigure(k.offhand, step, pose, frame, k.gear, deep, torchFlick);
     const flick = k.invulnT > 0 && k.action === 'dodge' ? 0.7 : 1;
     this.drawSprite(sp, k.x, k.y, 0, flick, k.action === 'hurt');
     this.drawHeroWound(g);
@@ -2590,6 +2670,130 @@ export class Renderer {
     const p0 = this.cam.toScreen(x, y, z), p1 = this.cam.toScreen(x + Math.cos(a) * 10, y + Math.sin(a) * 10, z);
     const dx = p1.x - p0.x, dy = p1.y - p0.y, l = Math.hypot(dx, dy) || 1;
     return [dx / l, dy / l];
+  }
+
+  /**
+   * 灯りに寄る蛾（moths.ts）。灯りごとの群れを、灯りの位置の奥行きで物の列に入れる（手前の建物に隠れ、向こうを向いた家の戸口の群れは家の裏に隠れる）。
+   * 場面の絵に描くので、火に照らされた所だけ浮かぶ。羽を開いた時に光を返す所は、あとで光る物の絵に描く（emitMoths）。
+   */
+  private collectMoths(g: Game, list: Drawable[], time: number): void {
+    this.mothTime = time;
+    const pts = this.mothPts;
+    pts.length = 0;
+    const season = seasonOf(g.cal, g.clock.day), weather = g.weather, dk = this.frameDk;
+    if (mothSky({ season, weather, dk, threat: 0 }) <= 0) return;
+    const cam = this.cam, W = this.canvas.width, H = this.canvas.height;
+    for (const l of this.frameLights) {
+      if (!mothLight(l)) continue;
+      const c = cam.toScreen(l.x, l.y, l.z);
+      if (c.x < -40 || c.y < -40 || c.x > W + 40 || c.y > H + 40) continue;
+      // 土地：沼と森は虫が多く、灰の荒野には生き物がいない。灯りのそばに亡者が来ると消える。
+      const b = g.world.biomeAt(l.x, l.y);
+      const sky = mothSky({ season, weather, dk, threat: threatNear(g, l.x, l.y) });
+      const n = mothCount(l, sky, b === B_SWAMP ? 1.6 : b === B_FOREST ? 1.3 : b === B_ASH ? 0 : b === B_HIGH ? 0.6 : b === B_BATTLE ? 0.8 : 1);
+      if (n <= 0) continue;
+      // 光る物の絵は前後を知らないので、手前の建物に隠れた群れは光を返さない。
+      const glint = !this.paneHidden(g, { x: l.x, y: l.y, z: l.z, nx: 0, ny: 0 }, true);
+      list.push({ key: cam.toScreen(l.x, l.y).y + 0.5, draw: () => this.drawMoths(l, n, glint) });
+    }
+  }
+
+  private drawMoths(l: LightSource, n: number, glint: boolean): void {
+    const ctx = this.ctx, cam = this.cam, time = this.mothTime, pts = this.mothPts;
+    const px = Math.max(1, Math.round(cam.zoom * 0.8));
+    // 羽は淡い灰茶（火の粉の橙と見分けられるよう、色を抜いた色）。
+    ctx.fillStyle = 'rgb(176,168,150)';
+    for (let i = 0; i < n; i++) {
+      const m = mothAt(l, i, time);
+      const s = cam.toScreen(m.x, m.y, m.z);
+      const x = Math.round(s.x), y = Math.round(s.y);
+      // 羽を開くと横に二粒、閉じると一粒。
+      if (m.wing) { ctx.fillRect(x - px, y, px, px); ctx.fillRect(x + px, y, px, px); }
+      ctx.fillRect(x, y, px, px);
+      if (m.wing && glint) pts.push(x, y, px);
+    }
+  }
+  /**
+   * 地面の小鳥（birds.ts）。画面のそばの升目の群れを、近づく者（主人公・住民・騎士・獣・亡者）と照らして進め、群れごとに奥行きの列に入れる。
+   * 待ち伏せている亡者（潜む枝絡み・吊られて待つ吊られ屍）からは逃げない（鳥で待ち伏せを明かさない）。
+   */
+  private collectBirds(g: Game, view: { x0: number; y0: number; x1: number; y1: number }, list: Drawable[]): void {
+    const birds = this.birds, land = this.birdLand;
+    if (!land) return;
+    const season = seasonOf(g.cal, g.clock.day);
+    const sky = birdSky({ season, weather: g.weather, dk: this.frameDk });
+    const shy = this.birdShy;
+    shy.length = 0;
+    const m = SHY_UNDEAD + BIRD_CELL;
+    const add = (x: number, y: number, r: number) => { if (x > view.x0 - m && x < view.x1 + m && y > view.y0 - m && y < view.y1 + m) shy.push([x, y, r * r]); };
+    if (g.body.inside == null) add(g.body.x, g.body.y, SHY);
+    // 住民は描く者だけ（主人公自身と騎士の住民は、主人公と騎士として数える）。
+    for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight') add(r.x, r.y, SHY);
+    for (const n of g.npcs) if (!n.dead) add(n.x, n.y, SHY);
+    for (const a of g.animals) if (a.state !== 'down') add(a.x, a.y, SHY);
+    for (const u of g.undead) if (u.deadT <= 0 && !u.lurk && !u.hang) add(u.x, u.y, SHY_UNDEAD);
+    const cam = this.cam;
+    const ix0 = Math.floor(view.x0 / BIRD_CELL), ix1 = Math.floor(view.x1 / BIRD_CELL), iy0 = Math.floor(view.y0 / BIRD_CELL), iy1 = Math.floor(view.y1 / BIRD_CELL);
+    for (let iy = iy0; iy <= iy1; iy++) for (let ix = ix0; ix <= ix1; ix++) {
+      const s = birds.visit(iy * 4096 + ix, flockAt(land, ix, iy, season, sky), shy);
+      if (!s || !s.flock) continue;
+      const f = s.flock;
+      list.push({ key: cam.toScreen(f.x, f.y).y, draw: () => this.drawFlock(f, s) });
+    }
+    birds.sweep();
+  }
+
+  private drawFlock(f: Flock, s: FlockState): void {
+    const ctx = this.ctx, cam = this.cam, time = this.birds.time;
+    const px = Math.max(1, Math.round(cam.zoom * 0.75));
+    const pal = BIRD_PAL[f.kind];
+    // 画面の向き（右向きなら 1）。世界の向きの x の差を画面へ写す。
+    const face = (x: number, y: number, dx: number) => (cam.toScreen(x + dx, y, 0).x >= cam.toScreen(x, y, 0).x ? 1 : -1);
+    for (let i = 0; i < f.n; i++) {
+      if (s.st === 'ground') {
+        const b = birdOnGround(f, i, time);
+        const gp = cam.toScreen(b.x, b.y, 0), sp = cam.toScreen(b.x, b.y, b.z);
+        const x = Math.round(sp.x), y = Math.round(sp.y), fc = face(b.x, b.y, b.dx || 1);
+        // 一粒を、右向きの絵の升目 (cx, cy) に置く（左向きは裏返す）。
+        const dot = (cx: number, cy: number, col: string) => { ctx.fillStyle = col; ctx.fillRect(x + (fc > 0 ? cx : -cx - 1) * px, y + cy * px, px, px); };
+        ctx.fillStyle = 'rgba(0,0,0,0.22)';
+        ctx.fillRect(Math.round(gp.x) - 2 * px, Math.round(gp.y), 3 * px, px);
+        // 横から見た姿：上がった尾・背・胸と、前の頭（ついばむ時は頭を下げる）。
+        dot(-2, -2, pal.back); dot(-1, -2, pal.back); dot(0, -2, pal.body); dot(-1, -1, pal.body); dot(0, -1, pal.breast);
+        if (b.peck) { dot(1, -2, pal.head); dot(1, -1, pal.head); } else { dot(1, -3, pal.head); dot(1, -2, pal.head); }
+      } else {
+        const b = birdInFlight(f, i, s, time);
+        if (b.alpha <= 0) continue;
+        const gp = cam.toScreen(b.x, b.y, 0), sp = cam.toScreen(b.x, b.y, b.z);
+        const x = Math.round(sp.x), y = Math.round(sp.y), fc = face(b.x, b.y, b.dx);
+        const dot = (cx: number, cy: number, col: string) => { ctx.fillStyle = col; ctx.fillRect(x + (fc > 0 ? cx : -cx - 1) * px, y + cy * px, px, px); };
+        // 高く上がるほど、地面の影は薄く。
+        ctx.globalAlpha = b.alpha * Math.max(0, 0.22 - b.z * 0.003);
+        ctx.fillStyle = '#000';
+        ctx.fillRect(Math.round(gp.x) - px, Math.round(gp.y), 2 * px, px);
+        ctx.globalAlpha = b.alpha;
+        dot(-1, 0, pal.back); dot(0, 0, pal.breast); dot(1, 0, pal.head);
+        if (b.wing) { dot(-1, -1, pal.body); dot(0, -2, pal.body); } else dot(0, 1, pal.body);
+        ctx.globalAlpha = 1;
+      }
+    }
+  }
+
+  /** 蛾を舞わせる時刻（このコマの ex.time）。 */
+  private mothTime = 0;
+  /** このコマの、羽を開いた蛾（画面の x・y・粒の大きさ）。 */
+  private mothPts: number[] = [];
+
+  /** 羽を開いた蛾は、火の光を白く返して瞬く（火の粉の橙と見分けがつく）。 */
+  private emitMoths(): void {
+    const pts = this.mothPts;
+    if (!pts.length) return;
+    const e = this.ectx, esc = this.emisCv.width / this.canvas.width;
+    e.fillStyle = 'rgba(235,228,210,0.32)';
+    for (let i = 0; i < pts.length; i += 3) {
+      const x = pts[i], y = pts[i + 1], px = pts[i + 2];
+      e.fillRect((x - px) * esc, y * esc, Math.max(1, px * 3 * esc), Math.max(1, px * esc));
+    }
   }
 
   private drawFx(g: Game, time: number): void {
@@ -3440,7 +3644,8 @@ export function clampCam(cam: Camera): void {
 /** 輪郭を出す人物の、このコマの姿と画面の四角。hit は背の高い物がかかったか。 */
 type XrayFig = { src: HTMLCanvasElement; tint: string; hero: boolean; alpha: number; res: number; x0: number; y0: number; x1: number; y1: number; hit: boolean };
 /** 人物にかかった背の高い物の絵と画面の四角。upto はこの物より前に描いた人物の数（その人物たちだけを隠す）。 */
-type XrayOcc = { src: HTMLCanvasElement; x0: number; y0: number; x1: number; y1: number; upto: number };
+/** x0..y1 は傾ける前の絵の四角。lean・by は風の傾き（drawModel）：by の高さを軸に、上へ 1 画素ごとに lean だけ横へずれる。 */
+type XrayOcc = { src: HTMLCanvasElement; x0: number; y0: number; x1: number; y1: number; upto: number; lean: number; by: number };
 /** 隠れた所を作る下書き。OffscreenCanvas が 2D で使えればそれを（Safari 16.3 までは OffscreenCanvas はあっても 2D を返さない）、なければ普通の canvas。 */
 function xrayCanvas(): { cv: OffscreenCanvas | HTMLCanvasElement; x: OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D; off: boolean } {
   if (typeof OffscreenCanvas !== 'undefined') {

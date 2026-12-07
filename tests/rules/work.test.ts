@@ -8,6 +8,8 @@ import * as Funeral from '../../src/game/funeral';
 import * as Residents from '../../src/game/residents';
 import * as Miasma from '../../src/game/miasma';
 import * as Ex from '../../src/game/expedition';
+import * as Body from '../../src/game/body';
+import { lightSources, nextLightFrame } from '../../src/game/light';
 import { findSpot, findHouseSpot } from '../../src/game/village';
 import { noRaids, run, toDay, breakAltar } from '../helpers/game';
 
@@ -18,6 +20,14 @@ function adult(job: Parameters<Game['makeResident']>[3] = 'farmer', birth: 'farm
   const r = Hero.heroOf(g)!;
   if (birth !== 'knight') { r.age = 25; r.job = job; Hero.refreshBody(g); }
   return g;
+}
+
+/** 集落の近くの、場所の外で、東に立てる岩。 */
+function nearRock(g: Game, s: { x: number; y: number }): number {
+  const i = g.world.props.findIndex((p) => p.kind === 'rock' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 1200
+    && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x + 10, p.y));
+  expect(i).toBeGreaterThanOrEqual(0);
+  return i;
 }
 
 /** 作業を終わるまで進める（動かずに）。 */
@@ -109,6 +119,79 @@ describe('主人公の仕事（§26 E）', () => {
     expect(g.sfx.some((e) => e.name === 'chop' && e.x === tree.x && e.y === tree.y)).toBe(false);
   });
 
+  test('石を割る間は、岩の方を向き、住民と同じ拍子で一振りごとにつるはしの音と石片を出す（金槌の音は鳴らさない）', () => {
+    const g = adult('gatherer');
+    const s = g.settlement(Hero.heroOf(g)!.sid)!;
+    const i = nearRock(g, s);
+    const rock = g.world.props[i];
+    g.body.x = rock.x + 10; g.body.y = rock.y; g.body.facing = Math.PI / 2;
+    const keepOff = () => { for (const o of g.residents) if (o.task?.targetId === i) o.task = null; };
+    expect(Work.startGather(g, i)).toBeNull();
+    expect(g.body.channel?.kind).toBe('mine');
+    expect(Math.cos(g.body.facing)).toBeLessThan(-0.99); // 西の岩の方へ向き直る
+    g.sfx.length = 0;
+    const chips = new Set<object>();
+    for (let n = 0; n < 30 * 12 && g.body.channel; n++) {
+      keepOff();
+      g.update(1 / 30, null);
+      for (const f of g.fx) if (f.kind === 'chips' && f.x === rock.x && f.y === rock.y) chips.add(f);
+    }
+    expect(g.body.channel).toBeNull();
+    expect(g.body.carrying.stone).toBeGreaterThan(0);
+    const hits = g.sfx.filter((e) => e.name === 'mine' && e.x === rock.x && e.y === rock.y).length;
+    expect(hits).toBeGreaterThanOrEqual(3);
+    expect(chips.size).toBe(hits);
+    for (const f of g.fx) if (f.kind === 'chips' && f.x === rock.x) expect(f.color).toBe('stone');
+    expect(g.sfx.some((e) => e.name === 'build')).toBe(false); // 割り終わりにも鳴らさない
+  });
+
+  test('割っている間に住民が先に岩を割り尽くしたら、主人公は手を止める', () => {
+    const g = adult('gatherer');
+    const s = g.settlement(Hero.heroOf(g)!.sid)!;
+    const i = nearRock(g, s);
+    const rock = g.world.props[i];
+    g.body.x = rock.x + 10; g.body.y = rock.y;
+    expect(Work.startGather(g, i)).toBeNull();
+    run(g, 1);
+    expect(g.body.channel?.kind).toBe('mine');
+    rock.amount = 0;
+    g.sfx.length = 0;
+    run(g, 1);
+    expect(g.body.channel).toBeNull();
+    expect(g.sfx.some((e) => e.name === 'mine' && e.x === rock.x && e.y === rock.y)).toBe(false);
+  });
+
+  test('松明を持って木を伐る間は、松明を足元の脇に立て、灯りはそこから出る。手を止めると手に戻る', () => {
+    const g = adult('gatherer');
+    const s = g.settlement(Hero.heroOf(g)!.sid)!;
+    const i = g.world.props.findIndex((p) => p.kind === 'tree' && p.amount > 0 && !p.hidden && Math.hypot(p.x - s.x, p.y - s.y) < 600
+      && !g.world.sites.some((o) => Math.hypot(o.x - p.x, o.y - p.y) < o.r + 40) && Residents.canStand(g, p.x + 10, p.y));
+    const tree = g.world.props[i];
+    g.body.x = tree.x + 10; g.body.y = tree.y;
+    g.body.offhand = 'torch';
+    const heroLight = () => { nextLightFrame(g, true); return lightSources(g).find((o) => o.hero)!; };
+    expect(Body.plantedTorch(g.body)).toBeNull();
+    expect(Work.startGather(g, i)).toBeNull();
+    const pt = Body.plantedTorch(g.body)!;
+    expect(pt).not.toBeNull();
+    const d = Math.hypot(pt.x - g.body.x, pt.y - g.body.y);
+    expect(d).toBeGreaterThan(5);
+    expect(d).toBeLessThan(12);
+    expect(Math.hypot(pt.x - tree.x, pt.y - tree.y)).toBeGreaterThan(d); // 幹とは反対の側寄り（幹に重ねない）
+    const l = heroLight();
+    expect(l.x).toBe(pt.x); expect(l.y).toBe(pt.y);
+    expect(l.r).toBe(Body.lightRadius(g.body)); // 明るさと、死霊を弱らせる力はそのまま
+    expect(l.fire).toBe(true);
+    g.body.channel = null;
+    expect(Body.plantedTorch(g.body)).toBeNull();
+    const back = heroLight();
+    expect(back.x).toBe(g.body.x); expect(back.y).toBe(g.body.y);
+    // 盾の時は立てる物がない。
+    g.body.offhand = 'shield';
+    Work.startGather(g, i);
+    expect(Body.plantedTorch(g.body)).toBeNull();
+  });
+
   test('仕留めた獲物を捌くと食料になり、「狩る」が育つ', () => {
     const g = adult('hunter');
     const r = Hero.heroOf(g)!;
@@ -135,6 +218,24 @@ describe('主人公の仕事（§26 E）', () => {
     w.hp = 1; w.broken = true;
     for (let i = 0; i < 20 && w.broken; i++) { Work.startBuild(g, w); finish(g); }
     expect(w.broken).toBe(false);
+  });
+
+  test('建てる間は、建物の方を向き、住民と同じ拍子で一振りごとに槌の音を鳴らす（終わりに重ねない）', () => {
+    const g = adult('carpenter');
+    const s = g.settlement(Hero.heroOf(g)!.sid)!;
+    s.stock.wood += 100; s.stock.stone += 100;
+    const spot = findHouseSpot(g, s)!;
+    const b = g.addBuilding(s, 'house', spot.x, spot.y, 0, false, undefined, spot.variant);
+    g.body.x = b.x + 30; g.body.y = b.y;
+    g.body.offhand = 'torch';
+    expect(Work.startBuild(g, b)).toBeNull();
+    expect(Math.cos(g.body.facing)).toBeLessThan(-0.99); // 西の建物の方を向く
+    expect(Body.plantedTorch(g.body)).not.toBeNull(); // 槌を振る間も松明は地面に立てる
+    g.sfx.length = 0;
+    finish(g);
+    const hits = g.sfx.filter((e) => e.name === 'hammer' && e.x === b.x && e.y === b.y).length;
+    expect(hits).toBeGreaterThanOrEqual(3);
+    expect(g.sfx.some((e) => e.name === 'build')).toBe(false);
   });
 
   test('「鍛える」30 で、鍛冶場で自分で武具を打てる（「鍛える」60 なら鉄が少なくて済む）', () => {

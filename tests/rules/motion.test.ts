@@ -5,6 +5,7 @@ import type { Resident, Settlement } from '../../src/game/types';
 import * as Motion from '../../src/game/motion';
 import * as Watch from '../../src/game/watch';
 import * as Funeral from '../../src/game/funeral';
+import { dayLen } from '../../src/game/time';
 import { addAdults, fencedOf, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
 
 function village(g: Game): Settlement {
@@ -429,6 +430,30 @@ describe('剣の弧（騎士・主人公）', () => {
   });
 });
 
+describe('騎士が木を伐る・石を割る姿', () => {
+  test('住民と同じ 4 コマ：溜めで右の肩の後ろへ引き（斧は胴をひねる）、打つ姿は体の前。両手とも柄を握る', async () => {
+    const { rigWork, knWorkTrail } = await import('../../src/art/stack/knight');
+    for (const hold of ['axe', 'pick'] as const) {
+      const up = rigWork(hold, 1), hit = rigWork(hold, 2);
+      expect(hit.handR[1]).toBeGreaterThan(3); // 打つ時は体の前
+      expect(up.handR[1]).toBeLessThan(hit.handR[1] - 3); // 溜めは後ろへ引く
+      if (hold === 'axe') { expect(up.twist!).toBeGreaterThan(0.5); expect(hit.handR[2]).toBeLessThan(20); } // 腰の高さを横へ
+      else expect(up.handR[2]).toBeGreaterThan(24); // 頭の上から
+      for (let f = 0; f < 4; f++) {
+        const r = rigWork(hold, f), d = [r.handL[0] - r.handR[0], r.handL[1] - r.handR[1], r.handL[2] - r.handR[2]];
+        const len = Math.hypot(d[0], d[1], d[2]), t = r.tool!, along = -(d[0] * t[0] + d[1] * t[1] + d[2] * t[2]) / Math.hypot(t[0], t[1], t[2]);
+        expect(along).toBeCloseTo(len, 3); // 左手は柄の上（右手から柄の尻の側）
+      }
+      expect(knWorkTrail(hold, 2)).not.toBeNull();
+      expect(knWorkTrail(hold, 1)).toBeNull();
+    }
+    // 槌は片手で振り上げて打ち下ろす。
+    const up = rigWork('hammer', 1), hit = rigWork('hammer', 2);
+    expect(up.handR[2]).toBeGreaterThan(hit.handR[2] + 6);
+    expect(hit.handR[1]).toBeGreaterThan(3);
+  });
+});
+
 describe('槍の突き（§38）', () => {
   const near = (a: number[], b: number[]) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
   const tip = (h: number[], d: number[], len: number) => { const l = Math.hypot(d[0], d[1], d[2]); return h.map((v, i) => v + (d[i] / l) * len); };
@@ -480,5 +505,25 @@ describe('槍の突き（§38）', () => {
     const end = tr[tr.length - 1].p;
     expect(near(end, tip(b.handR, b.tool, 12.6))).toBeGreaterThan(4); // 穂先より先まで
     expect(end[1]).toBeGreaterThan(b.handR[1] + 12.6);
+  });
+});
+
+describe('仕事から帰る姿', () => {
+  test('夕暮れに木を伐っていた住民は、家へ帰る者も夜番の持ち場へ行く者も、斧を振る姿のまま歩かない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const rs = g.rOf(s).filter((o) => o.alive && o.age >= 15 && o.job !== 'watchman' && o.job !== 'knight');
+    // 夕暮れの直前へ飛ばし、皆を木を伐る最中にして、帰り道・持ち場への道を見る。
+    g.clock.t = Math.max(g.clock.t, dayLen(g.cal, g.clock.day) - 0.2);
+    for (const r of rs) { atWork(g, s, r, 'chop'); r.state = 'work'; r.moving = false; }
+    let walked = 0, bad = 0;
+    run(g, 20, {
+      each: () => {
+        for (const r of rs) if (r.inside == null && r.moving) { walked++; if (r.state === 'work') bad++; }
+      },
+    });
+    expect(walked).toBeGreaterThan(0);
+    expect(bad).toBe(0);
   });
 });
