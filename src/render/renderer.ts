@@ -1200,7 +1200,7 @@ export class Renderer {
     });
   }
 
-  // ---- 地面に描くもの（影・持ち場の印など） ----
+  // ---- 地面に描くもの（血の跡・落ち先・計画中の柵など） ----
 
   private drawGroundMarks(g: Game): void {
     const ctx = this.ctx, cam = this.cam;

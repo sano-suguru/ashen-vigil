@@ -356,7 +356,7 @@ function canLeave(g: Game, s: Settlement, r: Resident, leaving: Resident[] = [])
   // 主人公の家族（連れ合い・親・子・孫・兄弟）、主人公が手当てしている人も、自分からは出ていかない
   // （主人公の手の中で急に消えないように。家族は主人公が頼めば移る）。
   if (tiedToHero(g, r)) return false;
-  if ((g.body.channel?.kind === 'tendwound' && g.body.channel.id === r.id)) return false;
+  if (g.body.channel?.kind === 'tendwound' && g.body.channel.id === r.id) return false;
   const adults = g.rOf(s).filter((o) => o.age >= 15 && !leaving.includes(o));
   // 欠かせない役目の最後の一人は残る。
   for (const j of ['priest', 'carpenter'] as const) if (r.job === j && adults.filter((o) => o.job === j).length <= 1) return false;
