@@ -809,7 +809,7 @@ function updateFront(g: Game, s: Settlement): void {
   const reach = ringR(s) + FRONT.see;
   // 輪のすぐそば（柵を叩いている・破れ目から入った）の者はいつも数える。それより外は、まだ来ている者だけ（止まって詰まった者は来ない）。
   const near = ringR(s) + 40, far = ringR(s) + RAID_RANGE + 100, STUCK_T = 2;
-  let seen: Undead | null = null, sd = reach, left = 0;
+  let seen: Undead | null = null, sd = reach, left = 0, carts: Map<number, Undead> | undefined;
   for (const u of g.undead) {
     if (u.sid !== s.id || u.wave == null || u.deadT > 0 || u.leash != null || u.kind === 'wraith' || u.kind === 'crow') continue;
     // 木に吊られて待つ屍・木に潜む枝絡みは、来るまで数えない（来なければ前線が朝まで解けない）。荷車は引き手を倒せば止まるので数えない。
@@ -821,7 +821,11 @@ function updateFront(g: Game, s: Settlement): void {
     //   道の途中の遅い者は数える（まだ来るのに声を上げないように）。
     //   一度来ないとみなした者は、輪のすぐそばまで来るまで数えない（詰まっては少し動く者で、前線を解いては作り直さないように）。
     //   荷車の引き手は自分では歩かないので、荷車が詰まっているかで見る。
-    const cart = u.hitch != null ? g.undead.find((o) => o.id === u.hitch && o.kind === 'cart' && o.deadT <= 0) : undefined;
+    let cart: Undead | undefined;
+    if (u.hitch != null) {
+      if (!carts) { carts = new Map(); for (const o of g.undead) if (o.kind === 'cart' && o.deadT <= 0) carts.set(o.id, o); }
+      cart = carts.get(u.hitch);
+    }
     const comes = d < near || (d < far && (cart ?? u).stuckT < STUCK_T && !f?.gone?.has(u.id));
     if (f && !f.done && u.wave <= f.wave) {
       if (comes) left++;

@@ -7,6 +7,8 @@ import { ringR } from '../../src/game/ring';
 import { chapelOf } from '../../src/game/settlement';
 import * as Watch from '../../src/game/watch';
 import * as UndeadSys from '../../src/game/undead';
+import * as Residents from '../../src/game/residents';
+import * as Funeral from '../../src/game/funeral';
 import { STAND } from '../../src/game/constants';
 import { addAdults, fencedOf, jumpToDusk, newGame, noRaids, place, run, teleport } from '../helpers/game';
 
@@ -69,6 +71,20 @@ describe('数字の夜襲に畳む時（§44 の試し）', () => {
     free.sid = s.id;
     UndeadSys.foldRaid(g, s);
     expect(s.raid.spawned).toBeCloseTo(3.5, 5);
+  });
+
+  test('そばで弔われずに起き上がった屍者は、畳む時に、遠くで起き上がった時と同じだけ襲撃を強める', () => {
+    const g = newGame();
+    const s = g.home;
+    teleport(g, s.x, s.y);
+    g.undead.length = 0;
+    s.raid = { budget: 10, spawned: 10, size: 'normal' };
+    const v = addAdults(g, s, 1)[0];
+    Residents.die(g, v, '屍者に襲われた');
+    Funeral.rise(g, g.corpses.find((o) => o.rid === v.id)!);
+    expect(g.undead.some((o) => o.rid === v.id)).toBe(true);
+    UndeadSys.foldRaid(g, s);
+    expect(s.raid.budget - s.raid.spawned).toBeCloseTo(2, 5);
   });
 });
 

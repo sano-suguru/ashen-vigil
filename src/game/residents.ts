@@ -2027,6 +2027,7 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
   }
   const at = alarm ? standPoint(g, alarm.x, alarm.y) : post;
   const toStruck = !alarm && post !== base;
+  if (g.watchFrontPerch.has(r.id) && !frontPost(g, home, r)) g.watchFrontPerch.delete(r.id); // 降りたら、前線で登った覚えは捨てる
   if (toStruck) tookGiveUp(r);
   // 叩かれている柵へは、門を開けさせずに輪の内を歩く（門から出ない。§31）。道が見つからない時も walkTo は着いたことにするので、
   //   本当に着いたかを確かめる。

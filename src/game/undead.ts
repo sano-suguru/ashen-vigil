@@ -544,6 +544,7 @@ function tagWave(g: Game, n0: number, wave: number): void {
 /** n0 番目から後に湧いた者に、払った一晩の強さ cost を分けて持たせる（数字に畳む時に、払った分だけ返す）。 */
 function payFor(g: Game, n0: number, cost: number): void {
   const n = g.undead.length - n0;
+  if (n <= 0) return;
   for (let i = n0; i < g.undead.length; i++) g.undead[i].paid = cost / n;
 }
 
