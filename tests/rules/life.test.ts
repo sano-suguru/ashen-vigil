@@ -9,7 +9,8 @@ import * as Birth from '../../src/game/birth';
 import { Rng } from '../../src/core/rng';
 import { seasonOf, seasonStart, seasonDays, dayOf } from '../../src/game/time';
 import { hurtBody } from '../../src/game/body';
-import { noRaids, jumpToDusk, jumpToDawn, toDawn } from '../helpers/game';
+import { noRaids, jumpToDusk, jumpToDawn, toDawn, fencedOf, knightOf, teleport, newGame } from '../helpers/game';
+import * as Life from '../../src/game/life';
 
 /** 主人公を屍者の一撃で倒し、倒れ伏したところへもう一撃（§45：体力が尽きるとまず倒れ伏し、倒れている間に打たれると死ぬ）。 */
 function knockDown(g: Game): void {
@@ -217,5 +218,24 @@ describe('生まれのくじの年齢（§33 の 21）', () => {
     expect(g.clock.day).toBe(day + 1);
     const succ = Review.successors(g, r);
     expect(succ.map((c) => c.kind)).toEqual(['drifter']);
+  });
+});
+
+describe('詳しさの切り替え', () => {
+  test('夜に一人ずつ動かし始めた集落でも、騎士の住民は家へ入れない（騎士は体が動き、住民の規則では外へ出ない）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    const kr = g.resident(knightOf(g, s)!.rid!)!;
+    // 主人公をいちばん遠い集落へ置いて畳み、夜に戻って起こす。
+    const far = g.settlements.reduce((a, b) => (Math.hypot(b.x - s.x, b.y - s.y) > Math.hypot(a.x - s.x, a.y - s.y) ? b : a));
+    teleport(g, far.x, far.y + 60);
+    Life.updateDetail(g, false);
+    expect(g.detailed.has(s.id)).toBe(false);
+    jumpToDusk(g);
+    teleport(g, s.x, s.y + 60);
+    Life.updateDetail(g, false);
+    expect(g.detailed.has(s.id)).toBe(true);
+    expect(kr.inside).toBeNull();
   });
 });

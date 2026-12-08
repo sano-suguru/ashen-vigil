@@ -75,6 +75,80 @@ describe('司祭の手当て（§40）', () => {
     run(g, 5, { each: () => { o.x = s.x + 10; o.y = s.y + 10; if (p.task?.kind === 'heal' && p.task.targetId === o.id) again = true; } });
     expect(again).toBe(false);
   });
+
+  test('感染した騎士の主人公を、昼の司祭は診に行こうとして足踏みしない（主人公は話しかけて診てもらう）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    teleport(g, s.x, s.y + 60);
+    toDay(g);
+    const p = priestOf(g, s);
+    const hr = Hero.heroOf(g)!;
+    expect(hr.job).toBe('knight');
+    for (const o of g.rOf(s)) if (o !== hr) { o.infectedDay = undefined; o.hp = 100; }
+    hr.infectedDay = g.clock.day;
+    p.task = null;
+    // 仕事を選んではその場で捨てるのを繰り返すと、仕事のない「歩く姿」のまま一歩も動かない。
+    let stuck = 0;
+    run(g, 3, { each: () => { if (p.inside == null && p.task == null && p.state === 'walk') stuck++; } });
+    expect(stuck).toBe(0);
+  });
+
+  test('感染した騎士の主人公を、昼の薬師も診に行こうとして足踏みしない', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    teleport(g, s.x, s.y + 60);
+    toDay(g);
+    const hr = Hero.heroOf(g)!;
+    const h = g.rOf(s).find((o) => o !== hr && o.age >= 15 && o.job !== 'priest' && o.job !== 'knight' && o.inside == null)!;
+    h.job = 'herbalist';
+    s.stock.herb = 5;
+    for (const o of g.rOf(s)) if (o !== hr) { o.infectedDay = undefined; o.hp = 100; }
+    hr.infectedDay = g.clock.day;
+    h.task = null;
+    // 仕事を終えたコマに一度だけ仕事なしになるのは、ふつうの移り変わり。続けて止まるかを数える。
+    let run_ = 0, most = 0;
+    run(g, 3, { each: () => { run_ = h.inside == null && h.task == null && h.state === 'walk' ? run_ + 1 : 0; most = Math.max(most, run_); } });
+    expect(most).toBeLessThan(3);
+  });
+
+  test('感染した人を追って諦めた司祭は、しばらくその人を選び直さない（§40）', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const p = priestOf(g, s);
+    const o = g.rOf(s).find((r) => r !== p && r.age >= 15 && r.job !== 'knight' && r.job !== 'priest')!;
+    for (const x of g.rOf(s)) { x.infectedDay = undefined; x.hp = 100; }
+    o.infectedDay = g.clock.day;
+    p.task = { kind: 'heal', phase: 0, t: 0, targetId: o.id, x: o.x, y: o.y };
+    const task = p.task;
+    run(g, 22, { each: () => { o.x = p.x + 300; o.y = p.y; } });
+    expect(p.task).not.toBe(task);
+    o.x = s.x + 10; o.y = s.y + 10; o.task = null;
+    p.task = null;
+    let again = false;
+    run(g, 5, { each: () => { o.x = s.x + 10; o.y = s.y + 10; if (p.task?.kind === 'heal' && p.task.targetId === o.id) again = true; } });
+    expect(again).toBe(false);
+  });
+
+  test('傷ついた騎士の体が外にいても、住民の記録が建物の中なら、司祭は選んでは捨てる足踏みをしない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const p = priestOf(g, s);
+    const k = knightOf(g, s)!;
+    const kr = g.resident(k.rid!)!;
+    for (const o of g.rOf(s)) { o.infectedDay = undefined; o.hp = 100; }
+    k.hp = k.maxHp * 0.3;
+    k.assault = undefined;
+    k.x = s.x + 20; k.y = s.y + 20;
+    Residents.enter(g, kr, chapelOf(g, s)!);
+    p.task = null;
+    let stuck = 0;
+    run(g, 3, { each: () => { if (p.inside == null && p.task == null && p.state === 'walk') stuck++; } });
+    expect(stuck).toBe(0);
+  });
 });
 
 describe('夜の手当て（§40）', () => {
@@ -120,6 +194,23 @@ describe('夜の手当て（§40）', () => {
     n.hp = 15;
     expect(run(g, 60, { until: () => n.hp > 30 })).toBe(true);
     expect(run(g, 40, { until: () => p.inside === ch.id })).toBe(true);
+  });
+
+  test('診に行けない騎士（住民の記録が建物の中）へは、夜の司祭は出ては戻るを繰り返さない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const ch = chapelOf(g, s)!;
+    const p = priestOf(g, s);
+    run(g, 60, { until: () => p.inside === ch.id });
+    const n = knightOf(g, s)!;
+    n.assault = undefined;
+    const kr = g.resident(n.rid!)!;
+    Residents.enter(g, kr, g.bOf(s).find((b) => b.type === 'house')!);
+    const low = () => { n.hp = 15; n.x = ch.doorX + 10; n.y = ch.doorY + 12; };
+    let outs = 0, was = p.inside;
+    run(g, 20, { each: () => { low(); if (was === ch.id && p.inside !== ch.id) outs++; was = p.inside; } });
+    expect(outs).toBe(0);
   });
 
   test('診に出た騎士のそばへ敵が寄って諦めても、その夜のうちに診直す。敵がそばにいる間は出ていかない', () => {

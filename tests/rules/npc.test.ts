@@ -139,6 +139,37 @@ describe('儀式で騎士になる住民（§26 I）', () => {
     expect(k.gear.armor).toBe(1);
   });
 
+  test('夜明けに建物の中で誓った住民は、建物を出て騎士の体で動く（中にいる記録を残さない）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = campOf(g);
+    const [w] = addAdults(g, s, 6);
+    for (const o of g.rOf(s)) o.skills = { ...o.skills, fight: 5 };
+    w.skills = { ...w.skills, fight: 45 };
+    w.spouseId = null;
+    s.knightGoneDay = g.clock.day - 5;
+    const b = g.bOf(s).find((o) => o.type === 'chapel' || o.type === 'house')!;
+    Residents.enter(g, w, b);
+    for (let i = 0; i < 60 && !knightOf(g, s); i++) Npc.ritual(g);
+    expect(knightOf(g, s)?.rid).toBe(w.id);
+    // 騎士の住民は一人ずつの規則で動かさないので、中にいる記録が残ると、ずっと中にいることになる。
+    // 司祭は体を見て診に行こうとし、住民の記録を見てやめる、を繰り返していた。
+    expect(w.inside).toBeNull();
+    expect(b.occupants).not.toContain(w.id);
+  });
+
+  test('高い所にいる見張りが誓えば、台を降りてから騎士の体で動く（高い所の記録を残さない）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = campOf(g);
+    const [w] = addAdults(g, s, 1);
+    const foot = { x: w.x, y: w.y + 6 };
+    g.watchPerch.set(w.id, { at: foot, perch: { foot } as never, h: 1, up: true });
+    Npc.create(g, s, w);
+    expect(g.watchPerch.has(w.id)).toBe(false);
+    expect(w.y).toBe(foot.y);
+  });
+
   test('聖堂に誓えるのは、大人 8 人ごとに一人まで。主人公が騎士でも、空きがあれば住民も誓う（§29）', () => {
     const g = newGame();
     noRaids(g);
