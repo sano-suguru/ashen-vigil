@@ -417,6 +417,8 @@ export class Game {
   watchFoe = new Map<number, number>();
   /** 夜の守り手が、道が見つからずに少しの間狙わない敵（住民 ID → 敵の ID → 狙わない終わりの時。夜明けに空にする。保存しない。§46）。 */
   watchFoeSkip = new Map<number, Map<number, number>>();
+  /** 夜の守り手が、寄る先（回り込む先など）へ道が見つからず、少しの間まっすぐ寄る敵（住民 ID → 敵の ID → 終わりの時。夜明けに空にする。保存しない。§46）。 */
+  watchApSkip = new Map<number, Map<number, number>>();
   /** 歩いて着けなかった、叩かれている柵の寄る所（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
   watchStruckSkip = new Map<number, { x: number; y: number }[]>();
   /** 叩かれている柵のために登った高い所（住民ごと。叩かれなくなったら降りて持ち場へ戻るため。保存しない。residents.ts）。 */

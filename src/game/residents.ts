@@ -1940,7 +1940,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   let foe = null as Game['undead'][number] | null, fd = 1e9, best = 1e9;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_FOOT, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
-    if (skip && (skip.get(u.id) ?? 0) > now) continue; // 少し前に道が見つからなかった敵は、しばらく狙わない（§46）
+    if (skip && (skip.get(u.id) ?? 0) > now) continue; // 少し前に寄る道が見つからなかった敵は、しばらく狙わない（§46）
     if (dist(u.x, u.y, at.x, at.y) > Watch.POST_R) continue;
     if (wallBetween(g.world, r.x, r.y, u.x, u.y)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
@@ -1991,23 +1991,27 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   }
   // 寄る所：同じ敵に寄るほかの者のいない向き。技が高ければ、盾の向いていない側へ回り込む（§47）。
   const ap = approach(foe, me, sk, matesNear(g, home, foe, me), SPEAR_FAR - 4);
-  const apOk = canStand(g, ap.x, ap.y) && !wallBetween(g.world, r.x, r.y, ap.x, ap.y);
-  if (ap.flank && apOk) walkTo(g, r, ap.x, ap.y, dt, 3, false, FIGHT_PATH);
+  // 寄る先へ道が見つからなかった敵は、少しの間、寄る先を使わずに敵へまっすぐ寄る（寄る先が家の裏などに出ただけで、敵はあきらめない。§46）。
+  const apOk = canStand(g, ap.x, ap.y) && !wallBetween(g.world, r.x, r.y, ap.x, ap.y) && !skipping(g.watchApSkip, r, foe.id, now);
+  let toAp = false;
+  if (ap.flank && apOk) { walkTo(g, r, ap.x, ap.y, dt, 3, false, fightCap(dist(r.x, r.y, ap.x, ap.y))); toAp = true; }
   else if (fd > SPEAR_FAR) {
-    if (apOk && fd < SPEAR_FAR + 60) walkTo(g, r, ap.x, ap.y, dt, 3, false, FIGHT_PATH);
-    else walkTo(g, r, foe.x, foe.y, dt, SPEAR_FAR - 4, false, fightCap(fd));
+    if (apOk && fd < SPEAR_FAR + 60) { walkTo(g, r, ap.x, ap.y, dt, 3, false, FIGHT_PATH); toAp = true; }
+    else {
+      walkTo(g, r, foe.x, foe.y, dt, SPEAR_FAR - 4, false, fightCap(fd));
+      // 敵へまっすぐ寄る道も見つからなかった（上限まで探しても見つからない・川向こうなど）敵は、少しの間狙わない。柵をすり抜けている
+      //   途中の死霊が、柵と家に挟まれた袋のそばにいる時など。敵が動くたびに大きな道探しをくり返さないため。その間はほかの届く敵へ向かう。
+      if (g.walkNoPath) giveUpFoe(g, r, foe.id);
+    }
   }
   else if (fd < SPEAR_NEAR && r.cooldown > 0 && backOff(g, r, foe, dt)) { /* 槍の間合いまで下がる */ }
-  else if (r.cooldown > 0.2 && apOk && dist(r.x, r.y, ap.x, ap.y) > 8) walkTo(g, r, ap.x, ap.y, dt, 3, false, FIGHT_PATH); // 次の突きを待つ間に、空いた向きへ回る
+  else if (r.cooldown > 0.2 && apOk && dist(r.x, r.y, ap.x, ap.y) > 8) { walkTo(g, r, ap.x, ap.y, dt, 3, false, FIGHT_PATH); toAp = true; } // 次の突きを待つ間に、空いた向きへ回る
   else {
     r.moving = false;
     faceToward(r, foe.x, foe.y);
     if (r.cooldown <= 0) r.attackT = 0.001;
   }
-  // 槍の間合いの外の敵へ寄る道が見つからなかった（上限まで探しても見つからない・川向こうなど）敵は、少しの間狙わない。柵をすり抜けている
-  //   途中の死霊が、柵と家に挟まれた袋のそばにいる時など。敵が動くたびに大きな道探しをくり返さないため。その間はほかの届く敵へ向かう（§46）。
-  //   間合いの内なら、回り込む先へ道がなくても、その場で突けるのであきらめない。
-  if (fd > SPEAR_FAR && g.walkNoPath) { giveUpFoe(g, r, foe.id); r.pathFail = 0; }
+  if (toAp && g.walkNoPath) { skipFor(g.watchApSkip, r, foe.id, now); forgetPath(r); }
   return true;
 }
 
@@ -2146,14 +2150,31 @@ function fightCap(d: number): number {
 /** 道が見つからなかった敵を狙わない秒数。死霊は柵をすり抜けて入ってくるので、短くする（入ってきたらすぐ向かえるように）。 */
 const FOE_SKIP_SEC = 4;
 
-/** 道が見つからなかった敵を、少しの間狙わない（その夜のうち。夜明けに空にする）。 */
-function giveUpFoe(g: Game, r: Resident, id: number): void {
-  let m = g.watchFoeSkip.get(r.id);
-  if (!m) g.watchFoeSkip.set(r.id, (m = new Map()));
-  const now = nowOf(g);
-  for (const [k, t] of m) if (t <= now) m.delete(k); // 間の過ぎた覚えは捨てる
+/** 住民 r が、id の敵について、まだ間の過ぎていない覚えを持つか。 */
+function skipping(map: Map<number, Map<number, number>>, r: Resident, id: number, now: number): boolean {
+  return (map.get(r.id)?.get(id) ?? 0) > now;
+}
+
+/** 住民 r に、id の敵について少しの間の覚えを置く（その夜のうち。夜明けに空にする）。間の過ぎた覚えは捨てる。 */
+function skipFor(map: Map<number, Map<number, number>>, r: Resident, id: number, now: number): void {
+  let m = map.get(r.id);
+  if (!m) map.set(r.id, (m = new Map()));
+  for (const [k, t] of m) if (t <= now) m.delete(k);
   m.set(id, now + FOE_SKIP_SEC);
+}
+
+/** 見つからなかった道の覚えを捨てる（次にその敵へ寄る時は、必ず道を探し直す）。 */
+function forgetPath(r: Resident): void {
+  r.path = [];
+  r.pathFor = '';
+  r.pathFail = 0;
+}
+
+/** 寄る道が見つからなかった敵を、少しの間狙わない。 */
+function giveUpFoe(g: Game, r: Resident, id: number): void {
+  skipFor(g.watchFoeSkip, r, id, nowOf(g));
   g.watchFoe.delete(r.id);
+  forgetPath(r);
 }
 
 /** 敵から一歩下がる。下がれる所がなければ false（その場で戦う）。 */
