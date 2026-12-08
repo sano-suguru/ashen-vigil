@@ -733,9 +733,9 @@ export class Game {
 
   /** 打った・打たれた向き a（世界の角度）へ、強さ amount で画面を押す（§43 の試し）。 */
   kick(amount: number, a: number): void {
+    // 今の揺れより弱い一撃は、向きを付けない（強い揺れを弱い一撃の向きへ押さない）。
+    if (amount >= this.shake) { this.shakeA = a; this.shakeAMax = amount; }
     this.shake = Math.max(this.shake, amount);
-    this.shakeA = a;
-    this.shakeAMax = this.shake;
   }
 
   play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number, delay?: number): void {

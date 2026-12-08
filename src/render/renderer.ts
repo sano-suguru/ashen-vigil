@@ -460,8 +460,10 @@ export class Renderer {
     // 向きのある揺れ（§43 の試し）：打った・打たれた向きへ画面が押され、揺れが引くにつれて戻る。でたらめな揺れは弱く残す。
     const dir = g.shakeA != null && shake > 0 && shake <= g.shakeAMax + 1e-6, push = dir ? shake * 9 : 0;
     const jit = dir ? 0.35 : 1;
-    cam.x += (sx * jit) / cam.zoom - (dir ? Math.cos(g.shakeA!) * push / cam.zoom : 0);
-    cam.y += (sy * jit) / cam.zoom - (dir ? Math.sin(g.shakeA!) * push / cam.zoom : 0);
+    const offX = (sx * jit) / cam.zoom - (dir ? Math.cos(g.shakeA!) * push / cam.zoom : 0);
+    const offY = (sy * jit) / cam.zoom - (dir ? Math.sin(g.shakeA!) * push / cam.zoom : 0);
+    cam.x += offX;
+    cam.y += offY;
     const realDt = Math.min(0.05, Math.max(0, ex.time - this.lastTime));
     this.lastTime = ex.time;
     this.now = ex.time;
@@ -621,8 +623,8 @@ export class Renderer {
     pm('先に焼く絵');
     this.prof?.end();
 
-    cam.x -= sx / cam.zoom;
-    cam.y -= sy / cam.zoom;
+    cam.x -= offX; // 足した揺れの分だけ戻す（向きのある押しも）
+    cam.y -= offY;
     cam.zoom = zoom0;
   }
 

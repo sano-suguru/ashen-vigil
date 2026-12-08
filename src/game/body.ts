@@ -157,6 +157,10 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
 
   const inp: BodyInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false, cancelDraw: true }; // 手を離さずに休む・時が流れるなら、引いた弓は放たない
 
+  // 構えの入力は、早く戻る時（高い所・手作業）も覚えておく（降りた・手を止めた最初のコマに、押していない構えで弾かないように）。
+  const pressed = inp.block && !k.blockIn;
+  k.blockIn = inp.block;
+
   // 見張り台・石壁の上（登り降りの途中も）では、歩かず斬らず、弓で射る（§36）。
   if (Watch.heroAloft(g) && perchUpdate(g, dt, inp)) return;
 
@@ -205,8 +209,6 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
 
   // 防御。構えた瞬間だけ、受ければ弾ける（パリィ。§43 の試し）。構え直しを連打しても続けては弾けない。
   // 弾けるのは構えを押した瞬間だけ（押したまま振り終えて・打たれて構えが戻った時は弾かない）。
-  const pressed = inp.block && !k.blockIn;
-  k.blockIn = inp.block;
   k.blocking = inp.block && k.offhand === 'shield' && k.action === 'none' && k.stamina > 0;
   if (k.blocking && pressed && !k.parryCd) { k.parryT = PARRY.window; k.parryCd = PARRY.cd; }
   if (!k.blocking) k.parryT = 0;
@@ -379,7 +381,7 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
-  if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25 && (k.parryT ?? 0) > 0 && PARRIABLE.has(by) && parry(g, fromX, fromY)) return;
+  if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25 && (k.parryT ?? 0) > 0 && PARRIABLE.has(by) && parry(g, fromX, fromY, by)) return;
   if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25) { // 背骨の長虫は低く、盾の下から来る
     k.stamina -= dmg * 1.4 * blockMul * (gearDef(k, 'shield').block ?? 1);
     k.staminaDelay = 0.6;
@@ -414,11 +416,11 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
  * パリィ（§43 の試し）：構えた瞬間に受けた一撃を弾く。スタミナも体力も減らず、打った敵はよろめいて構えも崩れる（その間は正面からも斬れる）。
  * 打った敵が見つからなければ弾かない（ふつうに盾で受ける）。
  */
-function parry(g: Game, fromX: number, fromY: number): boolean {
+function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   const k = g.body;
   let u: Undead | null = null, bd = 4;
   for (const o of g.undead) {
-    if (o.deadT > 0) continue;
+    if (o.deadT > 0 || o.hp <= 0 || o.burnT > 0 || o.kind !== by) continue; // 打った者（同じ種類の、打った所にいる者）
     const d = Math.abs(o.x - fromX) + Math.abs(o.y - fromY);
     if (d < bd) { bd = d; u = o; }
   }

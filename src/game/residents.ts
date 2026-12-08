@@ -1788,19 +1788,15 @@ function footOf(g: Game, r: Resident): { x: number; y: number } {
  * なければ持ち場（base）。柵越しには打てないので、破られたらすぐ迎え撃てるよう寄っておく（§36）。
  */
 function guardPost(g: Game, home: Settlement, r: Resident, base: { x: number; y: number }): { x: number; y: number } {
-  // 群れの来る方角に前線があれば、夜番の持ち場はそこ（見張りは門を空けない。§43 の試し）。
-  const own = (r.job !== 'watchman' && Watch.frontPost(g, home, r)) || base;
-  // 叩かれている柵があれば、まずそこへ（§36）。前線より先に見る（来る群れより、今破られかけている柵が先）。
-  if (g.watchStruck.has(home.id)) {
-    const foot = footOf(g, r);
-    if (Watch.callOf(g, home, foot.x, foot.y, own)) return own;
-    // 持ち場のそばに敵がいる間は、遠くの叩かれている柵へは行かない（見張りは門を空けない。門が叩かれても、叩かれている柵には数えないため）。
-    const near = Watch.foeNear(g, own.x, own.y);
-    if (near && r.job === 'watchman') return own;
-    const c = Watch.struckOf(g, home, r, own, g.watchStruckSkip.get(r.id), near);
-    if (c) { g.watchStruckGoing.set(r.id, c); return c.at; }
-  }
-  return own;
+  // base は持ち場（前線があれば前線の持ち場。§43 の試し）。叩かれている柵があれば、まずそこへ（今破られかけている柵が先）。
+  if (!g.watchStruck.has(home.id) || Watch.callOf(g, home, footOf(g, r).x, footOf(g, r).y, base)) return base;
+  // 持ち場のそばに敵がいる間は、遠くの叩かれている柵へは行かない（見張りは門を空けない。門が叩かれても、叩かれている柵には数えないため）。
+  const near = Watch.foeNear(g, base.x, base.y);
+  if (near && r.job === 'watchman') return base;
+  const c = Watch.struckOf(g, home, r, base, g.watchStruckSkip.get(r.id), near);
+  if (!c) return base;
+  g.watchStruckGoing.set(r.id, c);
+  return c.at;
 }
 
 /**
@@ -2010,7 +2006,7 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     const hit = post !== base ? g.watchStruckGoing.get(r.id) : undefined;
     const stay = alarm ? dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.reach
       : hit ? dist(e.perch.x, e.perch.y, hit.x, hit.y) < e.perch.reach
-      : g.watchStruckPerch.get(r.id) !== e || dist(e.at.x, e.at.y, post.x, post.y) < 8;
+      : (g.watchStruckPerch.get(r.id) !== e && (r.job === 'watchman' || !Watch.frontPost(g, home, r))) || dist(e.at.x, e.at.y, post.x, post.y) < 8; // 前線ができたら、前線の持ち場でない高い所からは降りて並ぶ（§43 の試し）
     if (armed && stay) {
       Watch.climb(g, home, r, e.at, dt);
       r.state = 'idle';
@@ -2292,16 +2288,18 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   const roused = hit != null;
   // 起きた大人は、持ち場でなく破れ目に立つ。
   const base = (roused && Watch.alarmOf(g, home)) || Watch.postOf(g, home, r);
-  const post = roused ? base : guardPost(g, home, r, base);
-  // 叩かれている柵へ寄っているか（前線に並ぶのとは分ける。前線は持ち場の代わりで、塞ぐ・継ぎはぎは止めない。§43 の試し）。
-  const struck = post !== base && g.watchStruckGoing.get(r.id)?.at === post;
+  // 群れの来る方角に前線があれば、夜番の持ち場はそこ（§43 の試し）。叫びに応えるか・叩かれている柵へ寄るかも、前線のそばで決める（前線を離れない）。
+  const own = roused ? base : Watch.frontPost(g, home, r) ?? base;
+  const post = roused ? base : guardPost(g, home, r, own);
+  // 叩かれている柵へ寄っているか（前線に並ぶのとは分ける。前線は持ち場の代わりで、塞ぐ・継ぎはぎは止めない）。
+  const struck = post !== own;
   setDownLoad(g, r, post);
-  if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused, struck ? base : post)) return settled(g, r); // 前線では、前線のそばの敵で叫びに応えるか決める（前線を離れない）
+  if (defend(g, r, dt, home, post, watchDmg(g, home, r), roused, own)) return settled(g, r);
   // 戦う敵がいなければ、破られた柵を急ごしらえで塞ぐ（叩かれている柵へ寄っている間は、そこを離れない）。
   if (!struck && plugBreach(g, r, dt, home)) return settled(g, r);
   // 叩かれている柵へ寄っている間は、継ぎはぎに回らない。
   if (r.job === 'carpenter' && !struck && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return settled(g, r);
-  standGuard(g, r, dt, home, post, struck ? base : post);
+  standGuard(g, r, dt, home, post, own);
   return settled(g, r);
 }
 

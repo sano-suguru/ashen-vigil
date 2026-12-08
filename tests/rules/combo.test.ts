@@ -118,6 +118,20 @@ describe('パリィ（§43 の試し）', () => {
     expect(u.guard).toBe(0);
   });
 
+  test('弾いてよろめくのは打った者（打った所のそばの、ほかの種類の者ではない）', () => {
+    const { g, u } = block(0);
+    expect(u.staggerT).toBeGreaterThan(0);
+    const g2 = hero('farmer');
+    const k = g2.body;
+    k.facing = 0; k.offhand = 'shield'; k.stamina = 100;
+    const dog = g2.spawnUndead('dog', k.x + 16, k.y, -1);
+    for (let t = 0; t < 0.7; t += STEP) { dog.cooldown = 99; g2.update(STEP, still(g2)); }
+    g2.update(STEP, still(g2, { block: true }));
+    hurtBody(g2, 16, dog.x, dog.y, 1, 'zombie'); // 屍者の一撃（そばにいるのは屍犬だけ）
+    expect(dog.staggerT).toBe(0);
+    void g;
+  });
+
   test('構えてしばらく経ってから受けると、ふつうに盾で受ける（スタミナが減る）', () => {
     const { u, staminaLost } = block(PARRY.window + 0.1);
     expect(staminaLost).toBeGreaterThan(0);
@@ -195,6 +209,20 @@ describe('とどめの一撃と、向きのある揺れ（§43 の試し）', ()
     expect(u.deadT).toBe(0);
     expect(g.hitStop).toBeLessThan(FINISH.stop);
     expect(g.fx.some((f) => f.big)).toBe(false);
+  });
+
+  test('強い揺れの最中の弱い一撃は、揺れに向きを付けない。向きのない強い揺れが来たら、古い向きは捨てる', () => {
+    const g = hero('farmer');
+    g.shake = 0.4;
+    g.kick(0.15, 0);
+    expect(g.shakeA).toBeNull();
+    g.shake = 0;
+    g.kick(0.15, 0);
+    expect(g.shakeA).toBe(0);
+    g.update(STEP, null);
+    g.shake = 0.14; // 向きのない揺れ（残りの向きの揺れより強い）
+    g.update(STEP, null);
+    expect(g.shakeA).toBeNull();
   });
 
   test('画面は、打った向きへ押され、打たれた時は打った者から離れる向きへ押される', () => {

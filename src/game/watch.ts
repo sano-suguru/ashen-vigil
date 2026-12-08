@@ -796,7 +796,7 @@ export function update(g: Game, dt: number): void {
 // ---- 前線（§43 の試し） ----
 
 /** 群れの来る方角の前線。a は集落から見た向き、wave は夜の何番目の波か、x・y は前線の真ん中（柵の内側）。 */
-export type Front = { a: number; wave: number; x: number; y: number; done?: boolean };
+export type Front = { a: number; wave: number; x: number; y: number; done?: boolean; /** 夜番ごとの前線の持ち場（毎コマ求め直さない） */ posts?: Map<number, { x: number; y: number } | null> };
 /** see は群れに気づく、集落の輪からの近さ。gap は前線に並ぶ者の間（輪に沿って）。 */
 export const FRONT = { see: 220, gap: 26 } as const;
 
@@ -853,6 +853,16 @@ function updateFront(g: Game, s: Settlement): void {
 export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: number } | null {
   const f = g.watchFront.get(s.id);
   if (!f || f.done) return null;
+  // 前線ができてからは同じ所なので、夜番ごとに覚えておく（夜番ごとに毎コマ建物を見直さない）。破れ目が増えれば並びが変わるので別に覚える。
+  const key = r.id * 2 + (g.watchBreach.has(s.id) ? 1 : 0);
+  const memo = (f.posts ??= new Map()).get(key);
+  if (memo !== undefined) return memo;
+  const p = frontPostOf(g, s, r, f);
+  f.posts.set(key, p);
+  return p;
+}
+
+function frontPostOf(g: Game, s: Settlement, r: Resident, f: Front): { x: number; y: number } | null {
   const duty = dutyOf(g, s);
   const i = Math.max(0, duty.indexOf(r.id));
   const tw = towers(g, s).length;
