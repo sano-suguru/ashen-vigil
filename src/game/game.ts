@@ -408,6 +408,8 @@ export class Game {
   watchStruck = new Map<number, import('./watch').Struck[]>();
   /** 叩かれている柵へ寄りに行っている守り手と、その柵（住民ごと。保存しない。residents.ts）。 */
   watchStruckGoing = new Map<number, import('./watch').Struck>();
+  /** 夜の守り手がいま狙っている敵（住民 ID → 敵の ID。目移りしないため。§47）。保存しない。 */
+  watchFoe = new Map<number, number>();
   /** 歩いて着けなかった、叩かれている柵の寄る所（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
   watchStruckSkip = new Map<number, { x: number; y: number }[]>();
   /** 叩かれている柵のために登った高い所（住民ごと。叩かれなくなったら降りて持ち場へ戻るため。保存しない。residents.ts）。 */

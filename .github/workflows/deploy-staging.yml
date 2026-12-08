@@ -1,12 +1,13 @@
 # main に入った変更を、Cloudflare Workers のステージング（lychgate-staging）に公開する。
 # 招待リンク（?key=合言葉）を開いた人にだけ見せる（worker/index.ts）。
-# 要る Secrets：CLOUDFLARE_API_TOKEN（Workers の編集権限）・CLOUDFLARE_ACCOUNT_ID・STAGING_KEY（合言葉）。
+# 要る Secrets：CLOUDFLARE_API_TOKEN（Workers の編集権限）・STAGING_KEY（合言葉）。公開先のアカウントは wrangler.jsonc の account_id（秘密ではないので Secrets に置かない）。
 # 合言葉は公開のたびに Worker の secret へ入れ直す。変えた時は Secrets を書き換え、この Actions を手で走らせる。
 # 開発者に送る記録（docs/DESIGN.md §43）を読むには、もう一つ CLOUDFLARE_ANALYTICS_TOKEN を Secrets に入れる。
 #   作り方：Cloudflare の管理画面の「API トークン」→「カスタムトークンを作成」で、権限を Account / Account Analytics / Read の一つだけにする
-#   （読み取りだけ。CLOUDFLARE_API_TOKEN とは別のトークンにする）。アカウントは CLOUDFLARE_ACCOUNT_ID と同じものに絞る。
-#   公開のたびに、CLOUDFLARE_ACCOUNT_ID と一緒に Worker の secret へ入れる。ない間も記録は溜まり、集計の口（/__report）は「まだ鍵がない」と答える。
-#   記録の溜め場所（Analytics Engine のデータセット lychgate_report）は wrangler.jsonc にあり、初めて書いた時に作られる。管理画面では作らない。
+#   （読み取りだけ。CLOUDFLARE_API_TOKEN とは別のトークンにする）。アカウントは wrangler.jsonc の account_id と同じものに絞る。
+#   公開のたびに Worker の secret へ入れる（アカウントは wrangler.jsonc の vars で Worker に渡る）。ない間も記録は溜まり、集計の口（/__report）は「まだ鍵がない」と答える。
+#   記録の溜め場所（Analytics Engine のデータセット lychgate_report）は wrangler.jsonc にある。アカウントで Analytics Engine を有効にしておく
+#   （有効でないと wrangler deploy が code: 10089 で失敗する）。
 name: Deploy staging
 
 on:
@@ -28,25 +29,20 @@ jobs:
     steps:
       # 先に合言葉の形を見る。Worker の受け付けない形なら誰も入れなくなるので、ほかの Secrets がどうであれ失敗にする。
       # 形は worker/index.ts の KEY_SHAPE と同じにしておく。
-      # Cloudflare の Secrets が両方ともまだない間は、何もせず成功で終える（設定を済ませるまで × を付けない）。
-      # 片方だけの時は入れ忘れか打ち間違いなので、失敗にして気づかせる。
+      # CLOUDFLARE_API_TOKEN がまだない間は、何もせず成功で終える（設定を済ませるまで × を付けない）。
       - id: secrets
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           STAGING_KEY: ${{ secrets.STAGING_KEY }}
         run: |
           if [ -n "$STAGING_KEY" ] && ! [[ "$STAGING_KEY" =~ ^[A-Za-z0-9_-]{16,}$ ]]; then
             echo "::error::STAGING_KEY は 16 文字以上の英数字・-・_ だけにする（例：openssl rand -hex 16）。"
             exit 1
           fi
-          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+          if [ -n "$CLOUDFLARE_API_TOKEN" ]; then
             echo "ready=true" >> "$GITHUB_OUTPUT"
-          elif [ -z "$CLOUDFLARE_API_TOKEN" ] && [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
-            echo "::notice::CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID がまだ Secrets にないので、公開を飛ばす。"
           else
-            echo "::error::CLOUDFLARE_API_TOKEN と CLOUDFLARE_ACCOUNT_ID の片方しか Secrets にない。入れ忘れか名前の打ち間違い。"
-            exit 1
+            echo "::notice::CLOUDFLARE_API_TOKEN がまだ Secrets にないので、公開を飛ばす。"
           fi
       - if: steps.secrets.outputs.ready == 'true'
         uses: actions/checkout@v7
@@ -68,12 +64,10 @@ jobs:
         run: npx wrangler deploy
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       # 合言葉を Worker の secret に入れる（同じ値なら、入れ直しても招待リンクは変わらない）。
       - if: steps.secrets.outputs.ready == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           STAGING_KEY: ${{ secrets.STAGING_KEY }}
         run: |
           if [ -z "$STAGING_KEY" ]; then
@@ -85,7 +79,6 @@ jobs:
       - if: steps.secrets.outputs.ready == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
         run: |
           if [ -z "$CLOUDFLARE_ANALYTICS_TOKEN" ]; then
@@ -93,4 +86,3 @@ jobs:
             exit 0
           fi
           printf '%s' "$CLOUDFLARE_ANALYTICS_TOKEN" | npx wrangler secret put CLOUDFLARE_ANALYTICS_TOKEN
-          printf '%s' "$CLOUDFLARE_ACCOUNT_ID" | npx wrangler secret put CLOUDFLARE_ACCOUNT_ID
