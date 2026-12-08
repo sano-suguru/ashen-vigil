@@ -214,16 +214,20 @@ export function computeFlows(g: Game): void {
   }
 }
 
-/** 途中の流れ場の計算を、決まった量だけ進める（毎歩）。出来上がるまでは前の答え（はじめはなし：集落へまっすぐ）を使う。 */
+/**
+ * 途中の流れ場の計算を、決まった量だけ進める（毎歩）。出来上がるまでは前の答え（はじめはなし：集落へまっすぐ）を使う。
+ * まだ答えのない集落から先に進める。途中の計算は捨てないので、どの集落もいずれ出来上がる。
+ */
 export function stepFlows(g: Game): void {
   let budget = FLOW_BUDGET;
-  for (const f of g.flows.values()) {
-    if (!f.pending) continue;
-    budget = f.step(g.world, budget);
-    // 計算の間に削られた柵・門の手間を、出来上がった答えに入れる（computeFlow の lower）。
-    if (!f.pending) g.flowDirty = true;
-    if (budget <= 0) break;
-  }
+  for (const first of [true, false])
+    for (const f of g.flows.values()) {
+      if (!f.pending || f.empty !== first) continue;
+      budget = f.step(g.world, budget);
+      // 計算の間に変わった物（削られた柵・建物・住民の出入り）を、次の computeFlows で入れる。
+      if (!f.pending) g.flowDirty = true;
+      if (budget <= 0) return;
+    }
 }
 
 /** 流れ場を最後に計算し始めた時の入力（同じなら一から計算し直さない）。 */
@@ -241,23 +245,28 @@ function wallCostOf(g: Game, owner: number): number {
   return b ? 4 + b.hp / 12 : 10;
 }
 
-/** 集落の流れ場を計算し直す。now でなければ、一から計算するものは始めるだけ（stepFlows で進める）。 */
+/** 集落の流れ場を計算し直す。now でなければ、始めるだけ（stepFlows で進める）。 */
 export function computeFlow(g: Game, s: Settlement, now = true): void {
-  const targets = standingOccupied(g, s).map((b) => ({ x: b.doorX, y: b.doorY }));
-  if (!targets.length) targets.push({ x: s.x, y: s.y });
   let f = g.flows.get(s.id);
   if (!f) g.flows.set(s.id, (f = new FlowField()));
+  // 途中の計算は捨てない（夜は住民の出入りや門で入力がしきりに変わり、捨てて始め直すと、いつまでも出来上がらない）。
+  // 出来上がった時に stepFlows が flowDirty を立てるので、その間に変わった物は次に入れる。
+  if (f.pending) {
+    if (!now) return;
+    f.step(g.world, Infinity);
+  }
+  const targets = standingOccupied(g, s).map((b) => ({ x: b.doorX, y: b.doorY }));
+  if (!targets.length) targets.push({ x: s.x, y: s.y });
   const wallCost = (owner: number) => wallCostOf(g, owner);
-  // 通行の格子・目標が前と同じなら、一から計算し直さない。途中の計算はそのまま続け、出来上がった答えは
-  // 柵・門の手間が下がった所（夜の間に削られた柵）だけを直す。手間が上がった時（直した柵）は一から。
+  // 通行の格子・目標が前と同じなら、一から計算し直さず、柵・門の手間が下がった所（夜の間に削られた柵）から先だけを直す。
+  // 手間が上がった時（直した柵）は一から。
   const key = targets.map((t) => `${t.x},${t.y}`).join(';');
   const last = flowInputs.get(f);
-  if (last && last.navVersion === g.world.navVersion && last.gateVersion === g.world.gateVersion && last.targets === key) {
-    if (f.pending) { if (now) f.step(g.world, Infinity); return; }
-    if (f.lower(g.world, wallCost)) return;
+  const same = last && last.navVersion === g.world.navVersion && last.gateVersion === g.world.gateVersion && last.targets === key;
+  if (!same || !f.lower(wallCost)) {
+    f.begin(g.world, s.x, s.y, FLOW_HALF, targets, wallCost);
+    flowInputs.set(f, { navVersion: g.world.navVersion, gateVersion: g.world.gateVersion, targets: key });
   }
-  f.begin(g.world, s.x, s.y, FLOW_HALF, targets, wallCost);
-  flowInputs.set(f, { navVersion: g.world.navVersion, gateVersion: g.world.gateVersion, targets: key });
   if (now) f.step(g.world, Infinity);
 }
 
