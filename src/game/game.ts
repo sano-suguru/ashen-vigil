@@ -26,6 +26,7 @@ import * as Residents from './residents';
 import * as Growth from './growth';
 import * as BodySys from './body';
 import * as Gate from './gate';
+import * as Sortie from './sortie';
 import * as Watch from './watch';
 import * as UndeadSys from './undead';
 import * as Wildlife from './wildlife';
@@ -106,7 +107,7 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 45;
+export const SAVE_VERSION = 46;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -496,6 +497,18 @@ export class Game {
   watchNightCried = new Set<number>();
   /** 群れの来る方角に作った前線（集落 ID → 向き・波・押し返したか。§44 の試し）。保存しない。 */
   watchFront = new Map<number, import('./watch').Front>();
+  /** 打って出ている一団（集落 ID → 先頭と、ついて行った者。§45）。保存しない。 */
+  sorties = new Map<number, import('./sortie').Sortie>();
+  /** 打って出ている者（守り手の前線の並びから外す。§45）。 */
+  sortieOut = new Set<number>();
+  /** 先頭に立てる者が輪の外にいるか（集落と先頭ごと。内から外へ出た時に打って出る。§45）。 */
+  sortieSide = new Map<number, boolean>();
+  /** その夜、主人公がそばで戦って踏みとどまらせた守り手（ついて行く見込みが上がる。§45）。 */
+  sortieRallied = new Set<number>();
+  /** その夜に打って出た者と、先頭に立った者の名（柵の外で斃れたら記録に残す。§45）。 */
+  sortieWent = new Map<number, string>();
+  /** 夜に開いている門から主人公が離れていた秒（ついて来る者を待って閉める。§45）。 */
+  gateLeft = new Map<number, number>();
   /** 集落ごとに、別働隊の方角を叫んだ波（§44。夜明けに忘れる）。 */
   watchFlankCried = new Map<number, Set<number>>();
   private bIndex = new Map<number, Building>();
@@ -858,6 +871,7 @@ export class Game {
 
     Gate.update(this, dt);
     Watch.update(this, dt);
+    Sortie.update(this, dt);
     tm?.mark('門・見張り');
     BodySys.update(this, dt, input);
     Hero.update(this, dt);
@@ -965,6 +979,7 @@ export class Game {
     Village.onDawn(this);
     Gate.onDawn(this);
     Watch.onDawn(this);
+    Sortie.onDawn(this);
     Residents.onDawn(this);
     Downed.onDawn(this);
     tm?.mark('夜明け：集落・住民');

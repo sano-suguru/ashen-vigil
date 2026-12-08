@@ -114,10 +114,15 @@ export function wantsArrows(g: Game, s: Settlement, urgent: boolean): boolean {
   return s.stock.wood >= 1 && (s.arrows ?? 0) < (urgent ? ARROW_LOW : ARROW_CAP) && hasPerch(g, s);
 }
 
-/** 見張り台の上から射て届く広さ（台の上の立つ所から）。 */
-export const TOWER_REACH = 130;
+/** 見張り台の上から射て届く広さ（台の上の立つ所から）。柵の前の地面（打って出た仲間の帰り道）を覆う長さ（§45）。 */
+export const TOWER_REACH = 200;
 /** 石壁の上から射て届く広さ（壁の上の立つ所から）。 */
-export const WALL_REACH = 100;
+export const WALL_REACH = 150;
+/**
+ * 住民の射手が矢を放つ敵（§45）：hold は柵から外へこの内まで来た敵（それより遠い敵は引きつけて待ち、矢を残す）、
+ * cover は柵の外の仲間（主人公・打って出た者・倒れた者）にこの内まで迫った敵（遠くても先に射る）。
+ */
+export const VOLLEY = { hold: 70, cover: 60 } as const;
 /** 梯子・石段を登り切る（降り切る）までの秒数。 */
 export const LADDER_TIME = 1.6;
 export const STAIR_TIME = 1.2;
@@ -919,7 +924,7 @@ function flankCry(g: Game, s: Settlement, u: Undead): void {
  */
 export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: number } | null {
   const f = g.watchFront.get(s.id);
-  if (!f || f.done) return null;
+  if (!f || f.done || g.sortieOut.has(r.id)) return null; // 打って出た者は前線に持ち場を持たない（§45）
   // 前線ができてからは同じ所なので、夜番ごとに覚えておく（夜番ごとに毎コマ建物を見直さない）。
   // 持ち場の並びの元（見張り台の数・破れ目）はコマごとに一度だけ見て、変われば（崩れた・直った・破れた）求め直す。
   const now = g.clock.day * 1e5 + g.clock.t;
@@ -965,7 +970,7 @@ function frontPostOf(g: Game, s: Settlement, r: Resident, f: Front): { x: number
 function onLine(g: Game, id: number): boolean {
   const r = g.resident(id);
   // 主人公（の体に入った者）と、聖堂へ退いている途中の者は並ばない。
-  return !!r && r.alive && r.inside == null && id !== g.heroRid && r.task?.kind !== 'flee' && !g.watchFalling.has(id);
+  return !!r && r.alive && r.inside == null && id !== g.heroRid && r.task?.kind !== 'flee' && !g.watchFalling.has(id) && !g.sortieOut.has(id); // 打って出た者も並ばない（§45）
 }
 
 /** 持ち場に着いた夜番が、そこの高い所に上がってよいか。前線に並ぶ間は、前線の真ん中の一人だけ（§44 の試し）。 */

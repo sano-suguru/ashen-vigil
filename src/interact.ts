@@ -34,6 +34,7 @@ import * as Keepsakes from './game/keepsakes';
 import * as Werewolf from './game/werewolf';
 import { heroDecides } from './game/travel';
 import * as Watch from './game/watch';
+import * as Sortie from './game/sortie';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
@@ -323,7 +324,7 @@ export function toggleGate(g: Game, b: Building): string {
   }
   const open = !b.open;
   Gate.setOpen(g, b, open);
-  if (open) return g.night ? '門を開けた。閉めるまで、闇の者も入ってこられる。' : '門を開けた。';
+  if (open) return g.night ? '門を開けた。開いている間は闇の者も入ってこられる。離れれば、見張りが閉める。' : '門を開けた。';
   return Gate.passableNow(g, b) ? '門を閉める。門の中の者が出たら閉まる。' : '門を閉めた。';
 }
 
@@ -592,7 +593,8 @@ function talkNpc(g: Game, ui: UI, n: NpcKnight): void {
 function talkResident(g: Game, ui: UI, r: Resident): void {
   const s = g.settlement(r.sid)!;
   const bound = s.id === g.homeSid;
-  const line = lineFor(g, r);
+  // 打って出て柵の外で斃れた家族のことは、翌朝から最初に一度だけ言う（§45）。
+  const line = Sortie.griefLine(g, r) ?? lineFor(g, r);
   const opts: DialogOption[] = [];
   if (r.job === 'priest' && r.age >= 15) {
     const ch = chapelOf(g, s);

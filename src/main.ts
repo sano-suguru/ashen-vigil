@@ -684,6 +684,8 @@ function frame(dt: number): void {
   } else {
     // 見張り台・石壁の上（登り降りの途中も）では、描いている所（高い所）と、その下の射る地面との間を画面の真ん中に。
     const hp = Watch.heroPose(game);
+    // 登っている間は、射手の目で見渡せるよう自動で引く（§45）。
+    renderer.cam.liftTo(!!hp && !k.dead, dt, window.innerHeight);
     if (hp && !k.dead) {
       const up = renderer.cam.screenDirToWorld(0, -hp.z * 0.5 / SQ);
       renderer.cam.update(dt, hp.x + up.x, hp.y + up.y);
