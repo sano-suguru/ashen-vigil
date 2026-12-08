@@ -2285,7 +2285,8 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
   // 持ち場へ歩いて着けないと分かった夜は、着けずに止まった所で立つ（一晩じゅう向かい直して、すぐそばで足踏みし続けない）。
   //   止まった所を離れた後（戦い・警鐘・聖堂で休んだ後など）は、また持ち場へ歩く（離れた所で立ち尽くさない）。
   const held = toPost ? g.watchPostHold.get(r.id) : undefined;
-  if (held && held.day === g.clock.day && dist(held.x, held.y, at.x, at.y) < 8 && dist(held.sx, held.sy, r.x, r.y) < HOLD_NEAR) {
+  //   地面が変われば（囲んでいた建物が崩れたなど）、また持ち場へ歩いてみる。
+  if (held && held.day === g.clock.day && held.nav === g.world.navVersion && dist(held.x, held.y, at.x, at.y) < 8 && dist(held.sx, held.sy, r.x, r.y) < HOLD_NEAR) {
     r.state = 'idle';
     r.moving = false;
     faceToward(r, at.x + (at.x - home.x), at.y + (at.y - home.y));
@@ -2310,7 +2311,7 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     // 柵の内の、持ち場のすぐそばで止まった時だけ、その夜はそこで立つ。柵の外や遠くで止まったのなら、今までどおり
     //   着いたことにされた時は立ち（登り口でない所からは登らない）、諦めた時は次のコマから向かい直す。
     const hold = dist(r.x, r.y, sp.x, sp.y) < HOLD_POST && inRing(home, r.x, r.y) && !wallBetween(g.world, r.x, r.y, sp.x, sp.y);
-    if (hold) g.watchPostHold.set(r.id, { x: at.x, y: at.y, sx: r.x, sy: r.y, day: g.clock.day });
+    if (hold) g.watchPostHold.set(r.id, { x: at.x, y: at.y, sx: r.x, sy: r.y, day: g.clock.day, nav: g.world.navVersion });
     if (hold || far) {
       r.state = 'idle';
       r.moving = false;

@@ -1282,6 +1282,17 @@ describe('着けない持ち場（§36）', () => {
     expect(Math.hypot(r.x - x0, r.y - y0)).toBeLessThan(10);
     expect(Math.hypot(r.x - s.x, r.y - s.y)).toBeLessThan(ringR(s));
     expect(g.watchPostHold.has(r.id), '着けない持ち場を覚えた').toBe(true);
+    // 夜のうちに囲いが崩れて（地面が変われば）、また持ち場へ歩く。
+    const keep = w.nav.slice();
+    for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
+      const k = gx + x + (gy + y) * GRID_W;
+      if (Math.max(Math.abs(x), Math.abs(y)) === 4 && w.navOwner[k] < 0) w.nav[k] = 0;
+    }
+    w.navVersion++;
+    run(g, 10, { until: () => Math.hypot(r.x - p0.x, r.y - p0.y) < 8 });
+    expect(Math.hypot(r.x - p0.x, r.y - p0.y), '囲いが崩れたら持ち場へ着く').toBeLessThan(8);
+    w.nav.set(keep);
+    w.navVersion++;
     // 止まった所を離れれば（戦い・警鐘の後など）、離れた所で立ち尽くさず、また持ち場の方へ歩く。
     const q = side(s, p0, -100);
     r.x = q.x; r.y = q.y;
