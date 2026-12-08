@@ -192,6 +192,7 @@ export function possess(g: Game, r: Resident, place = true): void {
   r.task = null;
   r.path = [];
   r.sayText = null;
+  r.sayT = 0;
   if (r.sid >= 0) g.homeSid = r.sid;
   g.residentsChanged();
 }

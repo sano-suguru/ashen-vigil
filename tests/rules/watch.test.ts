@@ -681,6 +681,17 @@ describe('警鐘（§36）', () => {
     expect(ringer().sayText).toContain(`${owner.name}の家`);
   });
 
+  test('主人公は警鐘の叫び手に選ばれない（主人公には勝手に叫ばせない）', () => {
+    const g = newGame();
+    const s = village(g);
+    const first = Watch.ringerOf(g, s)!;
+    expect(first).toBeTruthy();
+    g.body.rid = first.id;
+    const next = Watch.ringerOf(g, s);
+    expect(next).toBeTruthy();
+    expect(next!.id).not.toBe(first.id);
+  });
+
   test('破れ目の近くに目立つ建物があれば、方角でなく「〇〇のそばの柵」と叫ぶ', () => {
     const g = newGame();
     const s = village(g);

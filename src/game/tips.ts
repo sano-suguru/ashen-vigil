@@ -162,8 +162,8 @@ export function update(g: Game, dt: number): void {
   if (speaking) {
     const r = g.resident(speaking.rid);
     if (!r || !r.alive || r.inside != null || g.body.dead) { g.tipSpeaking = null; g.tipRestT = 20; return; }
-    // 非常時になったら、話の途中でもやめ、収まってから初めから話し直す。
-    if (inPeril(g, g.settlement(r.sid), r.x, r.y)) {
+    // 非常時になったら、話の途中でもやめ、収まってから初めから話し直す。話し手に乗り移った時も、ほかの人が初めから話し直す。
+    if (r.id === g.heroRid || inPeril(g, g.settlement(r.sid), r.x, r.y)) {
       if (r.sayText === speaking.lines[speaking.i]) { r.sayText = null; r.sayT = 0; }
       g.tipsSeen = g.tipsSeen.filter((x) => x !== speaking.id);
       if (!g.tipsPending.includes(speaking.id)) g.tipsPending.unshift(speaking.id);

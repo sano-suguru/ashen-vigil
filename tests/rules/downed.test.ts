@@ -7,6 +7,7 @@ import * as Body from '../../src/game/body';
 import * as Downed from '../../src/game/downed';
 import * as Height from '../../src/game/height';
 import * as Funeral from '../../src/game/funeral';
+import * as Npc from '../../src/game/npc';
 import { newGame, run, teleport, toDay, noRaids, addAdults, walk, idle, standSpot, fieldSpot } from '../helpers/game';
 
 /** 主人公の集落を一人ずつ動かし、昼にする。 */
@@ -233,6 +234,19 @@ describe('仲間が主人公を見ている（§45）', () => {
     g.warnT = 0;
     Downed.update(g, 0.01);
     expect(g.residents.some((p) => (p.sayText ?? '').includes('後ろ'))).toBe(true);
+  });
+
+  test('そばに騎士しかいなければ、NPC の騎士の体が「後ろだ」と叫ぶ', () => {
+    const g = setup();
+    for (const p of g.residents) if (p.id !== g.heroRid) { p.x = g.body.x + 2000; p.y = g.body.y; }
+    const n = Npc.create(g, g.home);
+    n.x = g.body.x + 40; n.y = g.body.y;
+    g.body.facing = 0;
+    const z = g.spawnUndead('zombie', g.body.x - 30, g.body.y, -1);
+    z.targetKind = 'body';
+    g.warnT = 0;
+    Downed.update(g, 0.01);
+    expect(n.sayText ?? '').toContain('後ろ');
   });
 
   test('屍者に囲まれた主人公のそばには、守り手が助けに入る所ができる', () => {
