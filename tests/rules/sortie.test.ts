@@ -284,6 +284,36 @@ describe('連れ帰れた後（§45）', () => {
   });
 });
 
+describe('夜明けと先頭（§45）', () => {
+  test('柵の外に倒れたまま夜が明け、朝に斃れても、打って出て斃れたと書く', () => {
+    const g = newGame();
+    const s = night(g);
+    for (const r of g.rOf(s)) fit(r);
+    const { pin } = horde(g, s, 0);
+    goOut(g, s, 0, pin);
+    const r = g.resident([...g.sorties.get(s.id)!.members][0])!;
+    const o = at(s, 0, 60);
+    r.x = o.x; r.y = o.y;
+    Sortie.onDawn(g);
+    expect(g.sortieWent.has(r.id)).toBe(true);
+    Residents.die(g, r, '屍者に襲われた');
+    expect(r.record.some((n) => n.text.includes('打って出て、柵の外で斃れた'))).toBe(true);
+  });
+
+  test('騎士が先に立って斃れた時は、家族は主人公を「あんた」と責めない（名前が主人公と同じでも）', () => {
+    const g = newGame();
+    const s = night(g);
+    const r = g.rOf(s).find((o) => o.id !== g.heroRid && o.age >= 15)!;
+    const kin = g.rOf(s).find((o) => o !== r && o.id !== g.heroRid && o.age >= 15)!;
+    r.spouseId = kin.id; kin.spouseId = r.id;
+    g.sortieWent.set(r.id, { name: g.resident(g.heroRid)!.name, hero: false });
+    const o = at(s, 0, 60);
+    r.x = o.x; r.y = o.y;
+    Residents.die(g, r, '屍者に襲われた');
+    expect(kin.sortieWord?.text ?? '').not.toContain('あんた');
+  });
+});
+
 describe('門（§45 で §31 を直した）', () => {
   test('打って出てついて来る者が出終えるまでは、主人公が離れても門を閉めない', () => {
     const g = newGame();
@@ -301,6 +331,12 @@ describe('門（§45 で §31 を直した）', () => {
     Sortie.update(g, 1);
     expect(g.sorties.has(s.id)).toBe(true);
     expect(b.open).toBe(true);
+    // 倒れた者は出て来ないので待たない。
+    r.down = { t: 30, by: 'zombie', raise: 0, since: 0, cryT: 5 };
+    Sortie.update(g, 0.05);
+    expect(b.open).toBe(false);
+    r.down = undefined;
+    b.open = true;
     // 出て来ない者は長くは待たない。
     Sortie.update(g, Sortie.SORTIE.gateWait);
     expect(b.open).toBe(false);
@@ -322,6 +358,20 @@ describe('高い所の射手は引きつけて射る（§45）', () => {
     const a = Math.atan2(b.y - s.y, b.x - s.x);
     return { x: s.x + Math.cos(a) * (ringR(s) + d), y: s.y + Math.sin(a) * (ringR(s) + d) };
   };
+
+  test('届く遠さを延ばしても、同じ遠さの当たりやすさは前のまま（測るのは延ばす前の遠さ）', () => {
+    const g = newGame();
+    const s = night(g, 2);
+    const tower = g.bOf(s).find((b) => b.type === 'watchtower' && !b.broken)!;
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
+    g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
+    expect(run(g, 40, { until: () => Watch.perchOf(g, r) != null })).toBe(true);
+    const p = Watch.perchOf(g, r)!;
+    expect(p.reach).toBeGreaterThan(p.aim);
+    expect(p.aim).toBe(tower.type === 'watchtower' ? Watch.TOWER_AIM : Watch.WALL_AIM);
+    const foe = { x: g.body.x, y: g.body.y };
+    expect(Residents.arrowMiss(g, 'farmer', 100, p.aim, foe)).toBeCloseTo(Residents.arrowMiss(g, 'farmer', 100, 130, foe), 9);
+  });
 
   test('柵から遠い敵には矢を使わない', () => {
     const g = newGame();

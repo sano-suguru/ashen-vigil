@@ -119,6 +119,11 @@ export const TOWER_REACH = 200;
 /** 石壁の上から射て届く広さ（壁の上の立つ所から）。 */
 export const WALL_REACH = 150;
 /**
+ * 当たりやすさを測る遠さ（見張り台・石壁）。届く遠さを延ばしても、同じ遠さの当たりやすさは変えない（延ばす前の届く遠さ。
+ * これより遠い矢は、いちばん外れやすい）。§45
+ */
+export const TOWER_AIM = 130, WALL_AIM = 100;
+/**
  * 住民の射手が矢を放つ敵（§45）：hold は柵から外へこの内まで来た敵（それより遠い敵は引きつけて待ち、矢を残す）、
  * cover は柵の外の仲間（主人公・打って出た者・倒れた者）にこの内まで迫った敵（遠くても先に射る）。
  */
@@ -135,7 +140,7 @@ interface Pt { x: number; y: number; z: number }
  * 立つ所の x・y・z が、射る所と描く所。
  */
 export interface Perch {
-  x: number; y: number; z: number; reach: number; time: number; foot: Pt; top: Pt;
+  x: number; y: number; z: number; reach: number; /** 当たりやすさを測る遠さ */ aim: number; time: number; foot: Pt; top: Pt;
   /** 上っている建物（描く順に使う） */
   bid: number;
   /** 立つ者の体が胸壁に隠れる高さ（床から。描く時に使う） */
@@ -242,7 +247,7 @@ export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | n
     // 梯子は台の縁から 6〜7 マス外（下ほど外へ傾く）。登る者の体は、その少し外に来る。
     const on = (d: number, zz: number): Pt => ({ x: b.x + ux * d, y: b.y + uy * d, z: zz });
     return {
-      x: b.x - ux * 6, y: b.y - uy * 6, z, reach: TOWER_REACH, time: LADDER_TIME,
+      x: b.x - ux * 6, y: b.y - uy * 6, z, reach: TOWER_REACH, aim: TOWER_AIM, time: LADDER_TIME,
       foot: { x: p.x, y: p.y, z: 0 }, top: on(15, z), bid: b.id, cover: 4 * S - 1,
       ladder: { lo: on(7 * S + 2.5, 0), hi: on(6 * S + 3, z) },
     };
@@ -253,7 +258,7 @@ export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | n
     const f = standAt(g, st.foot.x, st.foot.y);
     if (dist(f.x, f.y, x, y) >= 8) continue;
     const z = WALL_Z * S;
-    return { x: b.x, y: b.y, z, reach: WALL_REACH, time: STAIR_TIME, foot: { x: f.x, y: f.y, z: 0 }, top: { x: st.top.x, y: st.top.y, z }, bid: b.id, cover: 3 * S - 1.5 };
+    return { x: b.x, y: b.y, z, reach: WALL_REACH, aim: WALL_AIM, time: STAIR_TIME, foot: { x: f.x, y: f.y, z: 0 }, top: { x: st.top.x, y: st.top.y, z }, bid: b.id, cover: 3 * S - 1.5 };
   }
   return null;
 }

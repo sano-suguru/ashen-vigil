@@ -66,6 +66,12 @@ function inside(s: Settlement, p: { x: number; y: number }): boolean {
 
 /** 先頭に立つ者が輪の外へ出たかを見て打って出る・戻るを決め、夜に主人公が開けた門を閉める（Game.update から）。 */
 export function update(g: Game, dt: number): void {
+  // 戻って柵の内まで着いた者は、連れ帰れた（その後に外で斃れても、打って出て斃れたとは書かない）。夜が明けても、外に残る者は見る。
+  if (g.sortieWent.size) for (const id of g.sortieWent.keys()) {
+    if (g.sortieOut.has(id)) continue;
+    const r = g.resident(id), s = r && g.settlement(r.sid);
+    if (!r?.alive || !s || dist(r.x, r.y, s.x, s.y) < ringR(s)) g.sortieWent.delete(id);
+  }
   if (!g.night) { if (g.sorties.size) clear(g); return; }
   for (const [sid, so] of g.sorties) {
     const s = g.settlement(sid);
@@ -78,12 +84,6 @@ export function update(g: Game, dt: number): void {
     else if (g.watchStruck.has(sid) || g.watchAlarm.has(sid)) end(g, sid, 'fence');
     // 見張りが群れに気づく遠さより先へは、ついて行かない（戻る間がなくなる）。
     else if (dist(at.x, at.y, s.x, s.y) > ringR(s) + seeR()) end(g, sid, 'far');
-  }
-  // 戻って柵の内まで着いた者は、連れ帰れた（その後に外で斃れても、打って出て斃れたとは書かない）。
-  for (const id of g.sortieWent.keys()) {
-    if (g.sortieOut.has(id)) continue;
-    const r = g.resident(id), s = r && g.settlement(r.sid);
-    if (!r?.alive || !s || dist(r.x, r.y, s.x, s.y) < ringR(s)) g.sortieWent.delete(id);
   }
   for (const [sid, f] of g.watchFront) {
     const s = g.settlement(sid);
@@ -173,7 +173,7 @@ export function begin(g: Game, s: Settlement, lead: number): void {
     }
     members.add(r.id);
     g.sortieOut.add(r.id);
-    g.sortieWent.set(r.id, leaderName(g, lead));
+    g.sortieWent.set(r.id, { name: leaderName(g, lead), hero: lead === HERO });
     say(r, 'join', Watch.drawLine(g, 'join', JOIN));
   }
   g.sorties.set(s.id, { leader: lead, name: leaderName(g, lead), members, t: 0 });
@@ -266,7 +266,7 @@ function coming(g: Game, b: Building): boolean {
   if (!so || !s) return false;
   for (const id of so.members) {
     const r = g.resident(id);
-    if (r?.alive && !outside(s, r)) return true;
+    if (r?.alive && !r.down && !outside(s, r)) return true; // 倒れた者は出て来ないので待たない
   }
   return false;
 }
@@ -294,16 +294,15 @@ const WORDS: Record<'spouse' | 'parent' | 'child', string[]> = {
 
 /** 住民が死んだ（residents.ts の die から）。その夜に打って出た者が柵の外で斃れたら、記録に残し、家族に言葉を持たせる。 */
 export function onDie(g: Game, r: Resident): void {
-  const lead = g.sortieWent.get(r.id);
-  if (lead == null) return;
+  const went = g.sortieWent.get(r.id);
+  if (!went) return;
   g.sortieOut.delete(r.id);
   for (const so of g.sorties.values()) so.members.delete(r.id);
   const s = g.settlement(r.sid);
   if (!s || dist(r.x, r.y, s.x, s.y) <= ringR(s)) return; // 柵の内まで戻れた者は、連れ帰れた
   g.sortieWent.delete(r.id);
-  g.note(r, `${lead}と打って出て、柵の外で斃れた。`);
-  const hero = Hero.heroOf(g);
-  const leadWord = hero && lead === hero.name ? 'あんた' : lead;
+  g.note(r, `${went.name}と打って出て、柵の外で斃れた。`);
+  const leadWord = went.hero ? 'あんた' : went.name; // 主人公が先に立った時だけ、主人公に向けて言う
   const kin: [Resident | undefined, keyof typeof WORDS][] = [
     [g.resident(r.spouseId ?? -1), 'spouse'],
     ...r.parents.map((id) => [g.resident(id ?? -1), 'parent'] as [Resident | undefined, keyof typeof WORDS]),
@@ -334,9 +333,12 @@ function clear(g: Game): void {
   g.gateLeft.clear();
 }
 
-/** 夜明け：打って出た一団を解き、その夜の覚えを忘れる。 */
+/** 夜明け：打って出た一団を解き、その夜の覚えを忘れる。柵の外に残っている者（倒れたままの者など）は、柵の内へ戻るか死ぬまで覚えておく。 */
 export function onDawn(g: Game): void {
   clear(g);
-  g.sortieWent.clear();
+  for (const [id] of g.sortieWent) {
+    const r = g.resident(id), s = r && g.settlement(r.sid);
+    if (!r?.alive || !s || dist(r.x, r.y, s.x, s.y) < ringR(s)) g.sortieWent.delete(id);
+  }
 }
 

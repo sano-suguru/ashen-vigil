@@ -314,7 +314,7 @@ export function mustKnock(g: Game, b: Building): boolean {
   return Gate.openable(g, b) && Gate.outside(g, b, g.body.x, g.body.y);
 }
 
-/** 門を開ける・閉める・叩く（§31）。夜に開ければ、閉めるまでアンデッドも通れる。 */
+/** 門を開ける・閉める・叩く（§31）。夜に開ければ、開いている間はアンデッドも通れる（離れれば見張りが閉める。§45）。 */
 export function toggleGate(g: Game, b: Building): string {
   if (mustKnock(g, b)) {
     if (Gate.passableNow(g, b)) { Gate.call(g, b); return '門は少し開いている。通るまで開けておいてくれる。'; }
@@ -324,7 +324,7 @@ export function toggleGate(g: Game, b: Building): string {
   }
   const open = !b.open;
   Gate.setOpen(g, b, open);
-  if (open) return g.night ? '門を開けた。開いている間は闇の者も入ってこられる。離れれば、見張りが閉める。' : '門を開けた。';
+  if (open) return !g.night ? '門を開けた。' : Gate.openable(g, b) ? '門を開けた。開いている間は闇の者も入ってこられる。離れれば、見張りが閉める。' : '門を開けた。閉める者はいない。闇の者も入ってこられる。';
   return Gate.passableNow(g, b) ? '門を閉める。門の中の者が出たら閉まる。' : '門を閉めた。';
 }
 

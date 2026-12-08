@@ -2099,9 +2099,11 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       r.attackT = 0;
       r.strikeT = 0;
       r.cooldown = bow ? BOW_CD : DROP_CD;
-      const hit = !g.rng.chance(bow ? arrowMiss(g, r.job, fd, reach, foe) : DROP_MISS);
+      // 当たりやすさは、延ばす前の届く遠さで測る（同じ遠さなら前と同じ当たりやすさ。§45）。
+      const aim = bow ? p.aim : reach;
+      const hit = !g.rng.chance(bow ? arrowMiss(g, r.job, fd, aim, foe) : DROP_MISS);
       // 外れた矢・石は、敵の動きの後ろか、遠ければ手前・近ければ向こうの地面に落ちる。
-      const miss = hit ? null : missSpot(p.x, p.y, foe, fd, reach);
+      const miss = hit ? null : missSpot(p.x, p.y, foe, fd, aim);
       const tx = miss ? miss.x : foe.x, ty = miss ? miss.y : foe.y;
       if (bow) {
         home.arrows = (home.arrows ?? 0) - 1;
@@ -2129,7 +2131,11 @@ let VOLLEY_HOLD = 0, VOLLEY_COVER = 0;
 /** 柵の外の仲間（主人公・打って出た者・倒れた住民）。射手が守って射る（§45）。 */
 function alliesOutside(g: Game, s: Settlement): { x: number; y: number }[] {
   if (!VOLLEY_HOLD) { VOLLEY_HOLD = Watch.VOLLEY.hold; VOLLEY_COVER = Watch.VOLLEY.cover; }
+  // 集落ごとにコマに一度だけ集める（射手ごとに集め直さない）。
+  const memo = g.alliesMemo.get(s.id);
+  if (memo && memo.frame === g.frame) return memo.list;
   const R = ringR(s), out: { x: number; y: number }[] = [];
+  g.alliesMemo.set(s.id, { frame: g.frame, list: out });
   const far = (x: number, y: number): boolean => dist(x, y, s.x, s.y) > R;
   const k = g.body;
   if (!k.dead && k.inside == null && bodyLevel(g) === H_GROUND && far(k.x, k.y)) out.push(k);
