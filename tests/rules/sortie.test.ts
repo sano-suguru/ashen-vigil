@@ -107,6 +107,38 @@ describe('打って出る（§45）', () => {
     }
   });
 
+  test('前線のない間に外へ出ていた主人公は、新しい前線ができても打って出たとはみなさない', () => {
+    const g = newGame();
+    const s = night(g);
+    for (const r of g.rOf(s)) fit(r);
+    const inn = at(s, 0, -40), out = at(s, 0, 60);
+    g.body.x = inn.x; g.body.y = inn.y;
+    run(g, 0.2);
+    // 群れがいない間に外へ出る。
+    g.body.x = out.x; g.body.y = out.y;
+    run(g, 0.2, { each: () => { g.body.x = out.x; g.body.y = out.y; } });
+    // 後から群れが来て前線ができる。
+    const { pin } = horde(g, s, 0);
+    run(g, 1, { each: () => { pin(); g.body.x = out.x; g.body.y = out.y; } });
+    expect(g.watchFront.get(s.id)).toBeDefined();
+    expect(g.sorties.has(s.id)).toBe(false);
+  });
+
+  test('夜番でなくなった者・逃げ出した者は、一団から外れる', () => {
+    const g = newGame();
+    const s = night(g);
+    for (const r of g.rOf(s)) fit(r);
+    const { pin } = horde(g, s, 0);
+    const out = goOut(g, s, 0, pin);
+    const so = g.sorties.get(s.id)!;
+    const r = g.resident([...so.members][0])!;
+    const cur = g.watchDuty.get(s.id)!;
+    g.watchDuty.set(s.id, { day: cur.day, rids: cur.rids.filter((id) => id !== r.id) });
+    run(g, 0.05, { each: () => { pin(); g.body.x = out.x; g.body.y = out.y; } });
+    expect(so.members.has(r.id)).toBe(false);
+    expect(g.sortieOut.has(r.id)).toBe(false);
+  });
+
   test('群れの来ない側から出ても、誰もついて行かない', () => {
     const g = newGame();
     const s = night(g);
@@ -300,6 +332,18 @@ describe('夜明けと先頭（§45）', () => {
     expect(r.record.some((n) => n.text.includes('打って出て、柵の外で斃れた'))).toBe(true);
   });
 
+  test('柵の外に残った者の覚えは、集落が数字で進むようになったら忘れる', () => {
+    const g = newGame();
+    const s = night(g);
+    const r = g.rOf(s).find((o) => o.id !== g.heroRid && o.age >= 15)!;
+    g.sortieWent.set(r.id, { name: 'x', hero: true });
+    const o = at(s, 0, 60);
+    r.x = o.x; r.y = o.y;
+    g.detailed.delete(s.id);
+    try { Sortie.update(g, 0.05); } finally { g.detailed.add(s.id); }
+    expect(g.sortieWent.has(r.id)).toBe(false);
+  });
+
   test('騎士が先に立って斃れた時は、家族は主人公を「あんた」と責めない（名前が主人公と同じでも）', () => {
     const g = newGame();
     const s = night(g);
@@ -320,7 +364,7 @@ describe('門（§45 で §31 を直した）', () => {
     const s = night(g);
     const b = g.bOf(s).find((o) => o.type === 'palisade_gate' || o.type === 'stonewall_gate')!;
     b.open = true;
-    const r = g.rOf(s).find((o) => o.id !== g.heroRid && o.age >= 15)!;
+    const r = g.resident(g.watchDuty.get(s.id)!.rids[0])!; // 今夜の夜番（夜番でない者は一団から外れる）
     g.sorties.set(s.id, { leader: Sortie.HERO, name: '', members: new Set([r.id]), t: 0 });
     g.sortieOut.add(r.id);
     r.x = s.x; r.y = s.y; // まだ輪の内

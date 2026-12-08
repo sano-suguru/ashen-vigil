@@ -70,13 +70,19 @@ export function update(g: Game, dt: number): void {
   if (g.sortieWent.size) for (const id of g.sortieWent.keys()) {
     if (g.sortieOut.has(id)) continue;
     const r = g.resident(id), s = r && g.settlement(r.sid);
-    if (!r?.alive || !s || dist(r.x, r.y, s.x, s.y) < ringR(s)) g.sortieWent.delete(id);
+    // 集落が数字で進むようになったら、居場所が分からなくなるので忘れる（後で別の死に方をした時に、打って出て斃れたと書かない）。
+    if (!r?.alive || !s || !g.detailed.has(s.id) || dist(r.x, r.y, s.x, s.y) < ringR(s)) g.sortieWent.delete(id);
   }
   if (!g.night) { if (g.sorties.size) clear(g); return; }
   for (const [sid, so] of g.sorties) {
     const s = g.settlement(sid);
     if (!s || !g.detailed.has(sid) || !g.watchFront.has(sid)) { end(g, sid, 'gone'); continue; }
     so.t += dt;
+    // 夜番でなくなった者・逃げ出した者は、一団から外す（前線の並びに戻す）。倒れた者は一団のまま（起こされれば、また並ぶ）。
+    for (const id of so.members) {
+      const r = g.resident(id);
+      if (!r?.alive || r.task?.kind === 'flee' || !Watch.onWatch(g, r)) { so.members.delete(id); g.sortieOut.delete(id); }
+    }
     const at = leaderAt(g, s, so.leader);
     if (!at) end(g, sid, 'gone');
     else if (inside(s, at)) end(g, sid, 'back');
@@ -85,17 +91,20 @@ export function update(g: Game, dt: number): void {
     // 見張りが群れに気づく遠さより先へは、ついて行かない（戻る間がなくなる）。
     else if (dist(at.x, at.y, s.x, s.y) > ringR(s) + seeR()) end(g, sid, 'far');
   }
-  for (const [sid, f] of g.watchFront) {
+  // 輪の内と外は、前線のない間（押し返した後・波の前）も見ておく（前線ができた時に、前から外にいた者を出たとみなさない）。
+  for (const sid of g.detailed) {
     const s = g.settlement(sid);
-    if (!s || f.done) continue;
-    seeLeave(g, s, HERO, f.a);
-    for (const n of g.npcs) if (n.sid === sid) seeLeave(g, s, n.id, f.a);
+    if (!s || s.fallen) continue;
+    const f = g.watchFront.get(sid);
+    const a = f && !f.done ? f.a : null;
+    seeLeave(g, s, HERO, a);
+    for (const n of g.npcs) if (n.sid === sid) seeLeave(g, s, n.id, a);
   }
   closeGates(g, dt);
 }
 
 /** 先頭に立てる者の、輪の内と外の移り変わりを見る。内から群れの来る側の外へ出たら打って出る。 */
-function seeLeave(g: Game, s: Settlement, id: number, a: number): void {
+function seeLeave(g: Game, s: Settlement, id: number, a: number | null): void {
   const at = leaderAt(g, s, id);
   const key = s.id * 100003 + id;
   if (!at) { g.sortieSide.delete(key); return; }
@@ -103,7 +112,7 @@ function seeLeave(g: Game, s: Settlement, id: number, a: number): void {
   const now = outside(s, at) ? true : inside(s, at) ? false : was;
   if (now == null) return;
   g.sortieSide.set(key, now);
-  if (was !== false || !now || g.sorties.has(s.id)) return;
+  if (was !== false || !now || a == null || g.sorties.has(s.id)) return;
   // 群れがもう柵に着いている（柵・門が叩かれている・警鐘が鳴っている）間は打って出ない（出てもすぐ戻ることになる）。
   if (g.watchStruck.has(s.id) || g.watchAlarm.has(s.id)) return;
   if (Math.abs(angleDiff(Math.atan2(at.y - s.y, at.x - s.x), a)) > SORTIE.side) return;

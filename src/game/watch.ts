@@ -507,7 +507,7 @@ function struckSpot(g: Game, s: Settlement, b: Building): { at: { x: number; y: 
     const d = dist(f.x, f.y, inside.x, inside.y);
     if (d >= bd) continue;
     const p = perchAt(g, s, f.x, f.y);
-    if (p && dist(p.x, p.y, b.x, b.y) < p.reach * 0.8) { bd = d; best = f; }
+    if (p && dist(p.x, p.y, b.x, b.y) < p.aim * 0.8) { bd = d; best = f; } // 延ばす前の届く遠さで（§45）
   }
   return best ? { at: best, perch: true } : { at: inside, perch: false };
 }

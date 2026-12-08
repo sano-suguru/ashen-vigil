@@ -2176,8 +2176,9 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     // 警鐘の間は破れ目に、叩かれている柵へ寄る間はその柵に射て届く高い所にだけ残る。叩かれなくなったら、そのために登った高い所からは
     //   降りて持ち場へ戻る（持ち場で登った所は、持ち場の並びが変わっても今まで通り残る）。
     const hit = post !== base ? g.watchStruckGoing.get(r.id) : undefined;
-    const stay = alarm ? dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.reach
-      : hit ? dist(e.perch.x, e.perch.y, hit.x, hit.y) < e.perch.reach
+    // 上に残るか・上がるかは、延ばす前の届く遠さ（aim）で決める（届く遠さを延ばして、破れ目へ駆け下りる者を減らさない。§45）。
+    const stay = alarm ? dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.aim
+      : hit ? dist(e.perch.x, e.perch.y, hit.x, hit.y) < e.perch.aim
       : (g.watchStruckPerch.get(r.id) !== e && g.watchFrontPerch.get(r.id) !== e && (r.job === 'watchman' || !frontPost(g, home, r))) || dist(e.at.x, e.at.y, post.x, post.y) < 8; // 前線ができたら、前線の持ち場でない高い所からは降りて並ぶ。前線で登った所からは、前線が解けたら降りる（§44 の試し）
     if (armed && stay) {
       Watch.climb(g, home, r, e.at, dt);
