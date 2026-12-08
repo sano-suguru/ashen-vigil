@@ -24,6 +24,8 @@ const workingGate = Gate.workingGate, openable = Gate.openable, setOpen = Gate.s
 // watch.ts とは読み込み合い（watch → npc → residents → この file）で、読み込んだ時にはまだ値がないので、初めて使う時に写す。
 let frontSee = 0;
 const seeR = (): number => frontSee || (frontSee = Watch.FRONT.see);
+let onWatchL: typeof Watch.onWatch | undefined;
+const onWatch: typeof Watch.onWatch = (g, r) => (onWatchL ??= Watch.onWatch)(g, r);
 
 /** 先頭に立つ者が主人公であることを示す印。 */
 export const HERO = -2;
@@ -71,7 +73,8 @@ export function update(g: Game, dt: number): void {
     if (g.sortieOut.has(id)) continue;
     const r = g.resident(id), s = r && g.settlement(r.sid);
     // 集落が数字で進むようになったら、居場所が分からなくなるので忘れる（後で別の死に方をした時に、打って出て斃れたと書かない）。
-    if (!r?.alive || !s || !g.detailed.has(s.id) || dist(r.x, r.y, s.x, s.y) < ringR(s)) g.sortieWent.delete(id);
+    //   昼は、柵の外に倒れたままの者だけを覚える（起こされた・歩いている者は、もう打って出た者ではない）。
+    if (!r?.alive || !s || !g.detailed.has(s.id) || (!g.night && !r.down) || dist(r.x, r.y, s.x, s.y) < ringR(s)) g.sortieWent.delete(id);
   }
   if (!g.night) { if (g.sorties.size) clear(g); return; }
   for (const [sid, so] of g.sorties) {
@@ -81,7 +84,7 @@ export function update(g: Game, dt: number): void {
     // 夜番でなくなった者・逃げ出した者は、一団から外す（前線の並びに戻す）。倒れた者は一団のまま（起こされれば、また並ぶ）。
     for (const id of so.members) {
       const r = g.resident(id);
-      if (!r?.alive || r.task?.kind === 'flee' || !Watch.onWatch(g, r)) { so.members.delete(id); g.sortieOut.delete(id); }
+      if (!r?.alive || r.task?.kind === 'flee' || !onWatch(g, r)) { so.members.delete(id); g.sortieOut.delete(id); }
     }
     const at = leaderAt(g, s, so.leader);
     if (!at) end(g, sid, 'gone');
@@ -106,7 +109,7 @@ export function update(g: Game, dt: number): void {
 /** 先頭に立てる者の、輪の内と外の移り変わりを見る。内から群れの来る側の外へ出たら打って出る。 */
 function seeLeave(g: Game, s: Settlement, id: number, a: number | null): void {
   const at = leaderAt(g, s, id);
-  const key = s.id * 100003 + id;
+  const key = `${s.id}:${id}`;
   if (!at) { g.sortieSide.delete(key); return; }
   const was = g.sortieSide.get(key);
   const now = outside(s, at) ? true : inside(s, at) ? false : was;
@@ -241,11 +244,6 @@ export function followSpot(g: Game, s: Settlement, r: Resident): { x: number; y:
   return { x, y };
 }
 
-/** 打って出ている者（守り手の並びからは外す）。 */
-export function isOut(g: Game, id: number): boolean {
-  return g.sortieOut.has(id);
-}
-
 // ---- 夜に主人公が開けた門 ----
 
 /**
@@ -342,12 +340,12 @@ function clear(g: Game): void {
   g.gateLeft.clear();
 }
 
-/** 夜明け：打って出た一団を解き、その夜の覚えを忘れる。柵の外に残っている者（倒れたままの者など）は、柵の内へ戻るか死ぬまで覚えておく。 */
+/** 夜明け：打って出た一団を解き、その夜の覚えを忘れる。柵の外に倒れたままの者だけは、起こされるか死ぬまで覚えておく。 */
 export function onDawn(g: Game): void {
   clear(g);
   for (const [id] of g.sortieWent) {
     const r = g.resident(id), s = r && g.settlement(r.sid);
-    if (!r?.alive || !s || dist(r.x, r.y, s.x, s.y) < ringR(s)) g.sortieWent.delete(id);
+    if (!r?.alive || !r.down || !s || dist(r.x, r.y, s.x, s.y) < ringR(s)) g.sortieWent.delete(id);
   }
 }
 

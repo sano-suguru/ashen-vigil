@@ -629,7 +629,7 @@ function frame(dt: number): void {
   if (!paused) {
     if (input.wasPressed('KeyQ')) { renderer.cam.rotate(1); perfSeen.rotate = performance.now(); }
     if (input.wasPressed('KeyE')) { renderer.cam.rotate(-1); perfSeen.rotate = performance.now(); }
-    if (input.wheel) renderer.cam.zoomBy(input.wheel, window.innerHeight);
+    if (input.wheel && renderer.cam.lift === 0) renderer.cam.zoomBy(input.wheel, window.innerHeight); // 高い所で引いている間はホイールで寄せない（§45）
 
     if (game.resting) {
       // 夕方まで早送り。

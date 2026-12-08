@@ -223,6 +223,18 @@ describe('打って出る（§45）', () => {
     expect(g.sorties.has(s.id)).toBe(false);
   });
 
+  test('ついて行った者も、主人公がそばで斬っていれば踏みとどまる（§44）', () => {
+    const g = newGame();
+    const s = night(g);
+    for (const r of g.rOf(s)) fit(r);
+    const { pin } = horde(g, s, 0);
+    const out = goOut(g, s, 0, pin);
+    const m = [...g.sorties.get(s.id)!.members];
+    g.sortieRallied.clear();
+    run(g, 0.2, { each: () => { pin(); g.body.x = out.x; g.body.y = out.y; g.heroFightT = 2; g.heroFightX = out.x; g.heroFightY = out.y; } });
+    expect(m.some((id) => g.sortieRallied.has(id))).toBe(true);
+  });
+
   test('深手を負った者は、一人で柵の内へ戻る', () => {
     const g = newGame();
     const s = night(g);
@@ -326,6 +338,7 @@ describe('夜明けと先頭（§45）', () => {
     const r = g.resident([...g.sorties.get(s.id)!.members][0])!;
     const o = at(s, 0, 60);
     r.x = o.x; r.y = o.y;
+    r.down = { t: 60, by: 'zombie', raise: 0, since: 0, cryT: 5 };
     Sortie.onDawn(g);
     expect(g.sortieWent.has(r.id)).toBe(true);
     Residents.die(g, r, '屍者に襲われた');
@@ -341,6 +354,19 @@ describe('夜明けと先頭（§45）', () => {
     r.x = o.x; r.y = o.y;
     g.detailed.delete(s.id);
     try { Sortie.update(g, 0.05); } finally { g.detailed.add(s.id); }
+    expect(g.sortieWent.has(r.id)).toBe(false);
+  });
+
+  test('柵の外で立ったまま夜が明けた者は、もう打って出た者として数えない', () => {
+    const g = newGame();
+    const s = night(g);
+    for (const r of g.rOf(s)) fit(r);
+    const { pin } = horde(g, s, 0);
+    goOut(g, s, 0, pin);
+    const r = g.resident([...g.sorties.get(s.id)!.members][0])!;
+    const o = at(s, 0, 60);
+    r.x = o.x; r.y = o.y;
+    Sortie.onDawn(g);
     expect(g.sortieWent.has(r.id)).toBe(false);
   });
 
@@ -415,6 +441,19 @@ describe('高い所の射手は引きつけて射る（§45）', () => {
     expect(p.aim).toBe(tower.type === 'watchtower' ? Watch.TOWER_AIM : Watch.WALL_AIM);
     const foe = { x: g.body.x, y: g.body.y };
     expect(Residents.arrowMiss(g, 'farmer', 100, p.aim, foe)).toBeCloseTo(Residents.arrowMiss(g, 'farmer', 100, 130, foe), 9);
+  });
+
+  test('柵の外で戦う騎士に迫る敵は、柵から遠くても射る', () => {
+    const g = newGame();
+    const s = night(g, 2);
+    const { tower } = archer(g, s);
+    const far = outFrom(s, tower, Watch.VOLLEY.hold + 40);
+    const u = g.spawnUndead('zombie', far.x, far.y, -1);
+    u.hp = 1e6;
+    const k = Npc.create(g, s);
+    const n0 = s.arrows!;
+    run(g, 6, { each: () => { u.x = far.x; u.y = far.y; k.x = far.x - 20; k.y = far.y; k.hp = k.maxHp; } });
+    expect(s.arrows).toBeLessThan(n0);
   });
 
   test('柵から遠い敵には矢を使わない', () => {

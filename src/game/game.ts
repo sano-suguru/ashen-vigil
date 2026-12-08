@@ -502,7 +502,7 @@ export class Game {
   /** 打って出ている者（守り手の前線の並びから外す。§45）。 */
   sortieOut = new Set<number>();
   /** 先頭に立てる者が輪の外にいるか（集落と先頭ごと。内から外へ出た時に打って出る。§45）。 */
-  sortieSide = new Map<number, boolean>();
+  sortieSide = new Map<string, boolean>();
   /** その夜、主人公がそばで戦って踏みとどまらせた守り手（ついて行く見込みが上がる。§45）。 */
   sortieRallied = new Set<number>();
   /** その夜に打って出た者と、先頭に立った者の名（柵の外で斃れたら記録に残す。§45）。 */

@@ -69,6 +69,9 @@ const rescueOf: typeof Downed.rescueOf = (g, r) => (rescueOfL ??= Downed.rescueO
 const tendDown: typeof Downed.tend = (g, r, w, dt) => (tendL ??= Downed.tend)(g, r, w, dt);
 const claimDown: typeof Downed.claim = (d, rid) => (claimL ??= Downed.claim)(d, rid);
 const aloftL: typeof Watch.aloft = (g, r) => (aloftFn ??= Watch.aloft)(g, r);
+// 打って出た者の立つ所（sortie.ts。読み込み合いのため、初めて使う時に写す）。
+let followSpotL: typeof Sortie.followSpot | undefined;
+const followSpot: typeof Sortie.followSpot = (g, s, r) => (followSpotL ??= Sortie.followSpot)(g, s, r);
 let climbsAtFrontL: typeof Watch.climbsAtFront | undefined;
 const climbsAtFront: typeof Watch.climbsAtFront = (g, s, r) => (climbsAtFrontL ??= Watch.climbsAtFront)(g, s, r);
 import { footprint as footprint_ } from './footprint';
@@ -2140,6 +2143,7 @@ function alliesOutside(g: Game, s: Settlement): { x: number; y: number }[] {
   const k = g.body;
   if (!k.dead && k.inside == null && bodyLevel(g) === H_GROUND && far(k.x, k.y)) out.push(k);
   for (const id of g.sortieOut) { const r = g.resident(id); if (r?.alive && r.inside == null && far(r.x, r.y)) out.push(r); }
+  for (const n of g.npcs) if (n.sid === s.id && !n.dead && !n.gone && far(n.x, n.y)) out.push(n); // 外で戦う騎士も守る
   for (const r of g.rOf(s)) if (r.alive && r.down && far(r.x, r.y)) out.push(r);
   return out;
 }
@@ -2434,7 +2438,9 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 警鐘で起きた大人（§36）：戦い慣れていないので、一撃受けたら（か、退く体力を切ったら）聖堂へ退き、その警鐘の間はもう出ない。
   const hit = g.watchRoused.get(home.id)?.get(r.id); // 毎コマ住民ごとに呼ぶので、Game の値を直に読む
   // 主人公がそばで戦っていれば踏みとどまる（一撃受けても退かず、退く体力も下がる。§44 の試し）。
-  const rally = g.heroFightT > 0 && rallied(g, (hit != null && alarmOf(g, home)) || frontPost(g, home, r) || watchPostOf(g, home, r));
+  // 打って出てついて行った者は、先頭のそばの立つ所で測る（§45）。
+  const sortie = g.sortieOut.size ? followSpot(g, home, r) : null;
+  const rally = g.heroFightT > 0 && rallied(g, sortie ?? ((hit != null && alarmOf(g, home)) || frontPost(g, home, r) || watchPostOf(g, home, r)));
   const hold = rally ? STAND.retreat : WATCH_RETREAT;
   if (rally) g.sortieRallied.add(r.id); // その夜、主人公がそばで踏みとどまらせた（打って出る時について行きやすい。§45）
   if (hit != null && ((hit && !rally) || r.hp < hold)) {
@@ -2465,7 +2471,6 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   }
   g.watchFalling.delete(r.id);
   // 打って出てついて行った（§45）：先頭に立つ者のそばに立ち、そのまわりの敵と戦う（柵の外でも §47 の戦い方のまま）。
-  const sortie = g.sortieOut.size ? Sortie.followSpot(g, home, r) : null;
   if (sortie) {
     if (defend(g, r, dt, home, sortie, watchDmg(g, home, r), false, sortie)) return settled(g, r);
     if (walkTo(g, r, sortie.x, sortie.y, dt, 6)) { r.moving = false; r.state = 'idle'; } else r.state = 'walk';
