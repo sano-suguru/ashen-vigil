@@ -362,16 +362,21 @@ export function standCell(world: World, tx: number, ty: number, allowOwner = -1)
 
 /**
  * standCell と同じく近くの立てる格子を選ぶが、建物・柵・木などに縦横を囲まれた小さな隙間（shutIn）も選ばない。
- * 立てても歩いて入れないので、そこを行き先にすると、すぐそばで足踏みし続ける。柵・石壁を挟んだ格子へもずらさない
- * （柵の内の立つ所を、柵の外にしない）。見つからなければ standCell と同じ。
+ * 立てても歩いて入れないので、そこを行き先にすると、すぐそばで足踏みし続ける。(tx, ty) から柵・石壁・閉じた門を挟んだ
+ * 格子へもずらさない（柵の内の立つ所を、柵の外にしない）。ただし (tx, ty) が柵の升目の上にある時と、開いた門の向こうは
+ * 見分けられない。どこにもなければ standCell と同じ。
  */
 export function openCell(world: World, tx: number, ty: number): number {
-  const k = nearestCell(world, tx, ty, (c) => {
+  const near = (c: number): boolean => {
     if (!residentPassable(world, c) || inPocket(world, c)) return false;
     const p = cellCenter(c);
     return !wallBetween(world, tx, ty, p.x, p.y);
-  }, (c) => !shutIn(world, c));
-  return k >= 0 ? k : standCell(world, tx, ty);
+  };
+  const k = nearestCell(world, tx, ty, near, (c) => !shutIn(world, c));
+  if (k >= 0) return k;
+  // 同じ側に入れる所がなければ、同じ側の隙間（歩いて着けなければ、その手前で立つ）。それもなければ standCell。
+  const k2 = nearestCell(world, tx, ty, near);
+  return k2 >= 0 ? k2 : standCell(world, tx, ty);
 }
 
 /** 隙間とみなす広さを数える時の入れ物（使い回す）。 */

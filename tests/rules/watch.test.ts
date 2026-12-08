@@ -1251,6 +1251,26 @@ describe('着けない持ち場（§36）', () => {
     expect(walking / n, '歩く姿のコマの割合').toBeLessThan(0.2);
   });
 
+  test('柵の内のそばに入れる所がなくても、柵の外の升目へはずらさない（閉じ込められた隙間でも内に残す）', () => {
+    const g = newGame();
+    const s = village(g);
+    // 柵のすぐ内側の点の、その升目を建物で塞ぎ、まわりの柵の内側は一升の隙間（縦横を塞いだ升目）だけにする。
+    const b = fenceOf(g, s), q = side(s, b, -14), h = side(s, b, -50);
+    const w = g.world, k0 = w.cellOf(q.x, q.y), gx = k0 % GRID_W, gy = (k0 / GRID_W) | 0;
+    const hole = w.cellOf(h.x, h.y);
+    for (let y = -7; y <= 7; y++) for (let x = -7; x <= 7; x++) {
+      const k = gx + x + (gy + y) * GRID_W;
+      const c = cellCenter(k);
+      if (w.nav[k] === 0 && !wallBetween(w, q.x, q.y, c.x, c.y)) w.nav[k] = 2;
+    }
+    w.nav[hole] = 0;
+    w.navVersion++;
+    const k = openCell(w, q.x, q.y);
+    const c = cellCenter(k);
+    expect(k).toBeGreaterThanOrEqual(0);
+    expect(wallBetween(w, q.x, q.y, c.x, c.y), '柵を挟まない').toBe(false);
+  });
+
   test('柵の外から持ち場へ着けない時は、柵の外で立ち止まらない', () => {
     const g = newGame();
     const s = village(g);
