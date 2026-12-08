@@ -169,7 +169,7 @@ export function residentFigure(look: ResidentLook, step: number, pose: 'idle' | 
 
 /** 騎士でない主人公（住民の姿のまま、右手の物と左手の丸盾か松明。鍛冶場の鎧は服の上に）。flick は騎士と同じ。 */
 export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, step: number, pose: KnPose, frame: number, armorTier = 0, sick = false, aim?: -1 | 1, mark: Wound = {}, flick?: number): Sprite {
-  const l = toLook(look, { ...(sick ? { sick: true } : {}), ...(armorTier > 0 ? { armor: Math.min(2, armorTier) } : {}), ...(aim && pose === 'attack' ? { aim } : {}), ...woundOf(mark, pose) });
+  const l = toLook(look, { ...(sick ? { sick: true } : {}), ...(armorTier > 0 ? { armor: Math.min(2, armorTier) } : {}), ...(aim && pose.startsWith('attack') ? { aim } : {}), ...woundOf(mark, pose) });
   const f = wrap(frame, frames(HERO_POSES, pose)), phase = off === 'torch' ? wrap(flick ?? frame, 4) : 0;
   const name = `hero:${lookKey(l)}:${off}:${weapon}:${pose}:${f}`;
   return figure(`${name}:${phase}`, step, (a) => layers(name, hero(l, off, pose, f, 1, weapon), a, {

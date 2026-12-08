@@ -19,8 +19,8 @@ function hangingAt(g: Game): ReturnType<Game['spawnUndead']> {
 const keepNight = (g: Game) => () => { for (const u of g.undead) u.burnT = 0; };
 
 describe('吊られ屍', () => {
-  test('屍者よりやや遅く、体力 60', () => {
-    expect(USTATS.hanged.hp).toBe(60);
+  test('屍者よりやや遅く、体力は屍者と同じ', () => {
+    expect(USTATS.hanged.hp).toBe(USTATS.zombie.hp);
     expect(USTATS.hanged.speed).toBeLessThan(USTATS.zombie.speed);
   });
 

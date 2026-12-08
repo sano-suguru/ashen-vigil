@@ -37,8 +37,12 @@ import { mothSky, mothCount, mothAt, mothLight } from './moths';
 import { waver, breath, seedAt } from './flicker';
 import { Birds, birdSky, flockAt, birdOnGround, birdInFlight, CELL as BIRD_CELL, SHY, SHY_UNDEAD, type BirdLand, type BirdKind, type Flock, type FlockState, type Shy } from './birds';
 import { FrameMarks, FrameProf, profMode } from './prof';
-import { BODY, plantedTorch } from '../game/body';
-import type { KnWork } from '../art/stack/knight';
+import { BODY, comboStep, plantedTorch } from '../game/body';
+import type { KnWork, KnPose } from '../art/stack/knight';
+/** 連撃の段ごとの姿（§44 の試し）：一段目は振り下ろし、二段目は斬り上げ（槍は低い二の突き・棒は横払い）、三段目は薙ぎ払い。 */
+const ATTACK_POSE: KnPose[] = ['attack', 'attack2', 'attack3'];
+/** 打たれてのけぞる姿のある者（よろめきの姿が後ろへ反る形の者。鎧の亡者のよろめきは崩れた姿なので除く）。 */
+const RECOIL = new Set<Undead['kind']>(['zombie', 'skeleton', 'bloated', 'dog', 'deadknight']); // 人狼は打たれても止まらないので、のけぞる姿も見せない
 import * as Hero from '../game/hero';
 import * as Notice from '../game/notice';
 import { bellSwinging, BEAST, threatNear } from '../game/undead';
@@ -472,8 +476,13 @@ export class Renderer {
     clampCam(cam);
     const shake = g.shake;
     const sx = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0, sy = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0;
-    cam.x += sx / cam.zoom;
-    cam.y += sy / cam.zoom;
+    // 向きのある揺れ（§44 の試し）：打った・打たれた向きへ画面が押され、揺れが引くにつれて戻る。でたらめな揺れは弱く残す。
+    const dir = g.shakeA != null && shake > 0 && shake <= g.shakeAMax + 1e-6, push = dir ? shake * 9 : 0;
+    const jit = dir ? 0.35 : 1;
+    const offX = (sx * jit) / cam.zoom - (dir ? Math.cos(g.shakeA!) * push / cam.zoom : 0);
+    const offY = (sy * jit) / cam.zoom - (dir ? Math.sin(g.shakeA!) * push / cam.zoom : 0);
+    cam.x += offX;
+    cam.y += offY;
     const realDt = Math.min(0.05, Math.max(0, ex.time - this.lastTime));
     this.lastTime = ex.time;
     this.now = ex.time;
@@ -633,8 +642,8 @@ export class Renderer {
     pm('先に焼く絵');
     this.prof?.end();
 
-    cam.x -= sx / cam.zoom;
-    cam.y -= sy / cam.zoom;
+    cam.x -= offX; // 足した揺れの分だけ戻す（向きのある押しも）
+    cam.y -= offY;
     cam.zoom = zoom0;
   }
 
@@ -1233,10 +1242,16 @@ export class Renderer {
       // 地面に落ちた血の跡：打った向きの先に数滴。終わりの 1 秒で薄れる（§38）。
       const [ux, uy] = this.screenDir(f.x, f.y, 0, f.angle ?? 0);
       const base = Math.atan2(uy, ux), k = Math.min(1, (f.life - f.t) / 1.0);
-      for (let i = 0; i < 4; i++) {
-        const h = fxHash(f, i), a = base + (h - 0.5) * 1.1, r = (6 + fxHash(f, i + 5) * 9) * z;
-        ctx.fillStyle = `rgba(58,16,14,${0.7 * k})`;
-        ctx.fillRect(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.6, (i ? 1.2 : 2) * z, z);
+      // 濃い赤と黒ずんだ赤の滴。とどめの一撃（big）は、倒れた所に広い溜まりと、遠くまで飛んだ滴（§44 の試し）。
+      const n = f.big ? 10 : 6, reach = f.big ? 1.6 : 1;
+      if (f.big) {
+        ctx.fillStyle = `rgba(70,14,12,${0.75 * k})`;
+        ctx.beginPath(); ctx.ellipse(s.x + ux * 3 * z, s.y + uy * 2 * z, 5 * z, 2.6 * z, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      for (let i = 0; i < n; i++) {
+        const h = fxHash(f, i), a = base + (h - 0.5) * 1.2, r = (5 + fxHash(f, i + 5) * 10) * z * reach;
+        ctx.fillStyle = i % 3 === 0 ? `rgba(120,24,20,${0.8 * k})` : `rgba(74,16,14,${0.8 * k})`;
+        ctx.fillRect(Math.round(s.x + Math.cos(a) * r), Math.round(s.y + Math.sin(a) * r * 0.6), Math.max(1, Math.round((i % 3 === 0 ? 2 : 1.4) * z)), Math.max(1, Math.round(z)));
       }
     }
     const ha = heroAloft(g);
@@ -2428,13 +2443,15 @@ export class Renderer {
     if (this.normalsOn) this.drawNormal(this.spriteNormal(sp.canvas), dx, dy, sp.canvas.width * k, sp.canvas.height * k, alpha);
     ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
     if (this.figTint && ctx === this.sctx) this.xrayFigure(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
-    if (typeof flash === 'number' && flash > 0.7) {
-      // 打たれた最初の 0.06 秒ほど：形のまま淡い白で覆う（仕上げの光のにじみで膨らまないよう、真っ白にはしない）。
-      ctx.globalAlpha = alpha * 0.72;
+    if (typeof flash === 'number' && flash > 0.84) {
+      // 打たれた最初の 0.03 秒ほど（1〜2 コマ）：形のまま淡い白で覆う（仕上げの光のにじみで膨らまないよう、真っ白にはしない）。
+      // 長く白いままだと、のけぞりと火の粉が白に埋もれるので短くする（§44 の試し）。
+      ctx.globalAlpha = alpha * 0.6;
       ctx.drawImage(whiteOf(sp.canvas), dx, dy, sp.canvas.width * k, sp.canvas.height * k);
     } else if (flash) {
       ctx.globalCompositeOperation = 'lighter';
-      ctx.globalAlpha = 0.5 * (typeof flash === 'number' ? flash / 0.7 : 1);
+      const fl = typeof flash === 'number' ? flash / 0.84 : 1;
+      ctx.globalAlpha = 0.5 * (typeof flash === 'number' ? fl * fl * 0.6 : 1);
       ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
       ctx.globalCompositeOperation = 'source-over';
     }
@@ -2532,7 +2549,8 @@ export class Renderer {
     let pose: 'walk' | 'attack' | 'guard' | 'stagger' | 'down' = 'walk';
     let frame = Math.floor(u.anim * (u.kind === 'zombie' || u.kind === 'bloated' ? 4 : u.kind === 'dog' || u.kind === 'werewolf' ? 8 : 6));
     if (dead) pose = 'down';
-    else if (u.staggerT > 0) pose = 'stagger';
+    // 空の鎧は、構えが尽きて膝をついた時だけ崩れた姿（弾かれてよろめいただけでは、鎧の固さは崩れない。§44 の試し）。
+    else if (u.staggerT > 0 && !(u.kind === 'armor' && u.guard > 0)) pose = 'stagger';
     else if (u.winding) { pose = 'attack'; frame = u.attackT < 0.6 * 0.8 ? 0 : 1; }
     else if (u.cooldown > 0.7 && !u.moving) { pose = 'attack'; frame = 2; }
     else if (u.kind === 'skeleton' && !u.moving && u.guard > 0) pose = 'guard';
@@ -2574,6 +2592,10 @@ export class Renderer {
       else if ((u.fly ?? 0) < 1) { pose = 'stagger'; frame = u.moving ? 0 : Math.floor(time * 3 + u.id) % 2; }
       else { pose = 'walk'; frame = Math.floor(time * ((u.scatterT ?? 0) > 0 || u.leaveT != null ? 14 : 10) + u.id); }
     }
+    // のけぞり（§44 の試し）：打たれた直後の一瞬、よろめきの姿（後ろへ反る）を借りる。
+    // 振りかぶっている者はのけぞらない（予兆を消さない。打たれても止まらない者だと見て分かる）。
+    const warn = (u.crouchT ?? 0) > 0 || (u.leapT ?? 0) > 0 || (u.hopWarn ?? 0) > 0 || (u.hopT ?? 0) > 0; // 屍犬・人狼の跳ぶ予兆
+    if (!dead && u.hurtT > 0.08 && RECOIL.has(u.kind) && !u.winding && !warn && !u.hang && !u.rising && u.staggerT <= 0) { pose = 'stagger'; frame = u.kind === 'skeleton' ? 1 : 0; }
     // 祭壇の主のなぎ払いの予兆：地面に赤い扇が満ちていく。
     if (!dead && u.kind === 'altarlord' && u.winding && u.sweepA != null) {
       const p = clamp(u.attackT / 1.0, 0, 1);
@@ -2633,10 +2655,10 @@ export class Renderer {
     const k = g.body;
     if (!k.dead && heroPose(g)) { this.drawBodyAloft(g, time); return; }
     this.shadow(k.x, k.y, 6, 0.35);
-    let pose: 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down' = 'idle';
+    let pose: KnPose = 'idle';
     let frame = Math.floor(k.anim);
     if (k.dead) pose = 'down';
-    else if (k.action === 'attack') { pose = 'attack'; frame = k.actionT < BODY.attackWind ? 0 : k.actionT < BODY.attackHit + 0.1 ? 1 : 2; }
+    else if (k.action === 'attack') { pose = ATTACK_POSE[k.combo ?? 0] ?? 'attack'; frame = k.actionT < BODY.attackWind ? 0 : k.actionT < BODY.attackHit + 0.1 ? 1 : 2; }
     else if (k.action === 'dodge') {
       // 回避：宙と着地の 2 コマ。跳ぶ向きが体の正面から 60 度以内なら前へ踏み込む姿（2・3）、ほかは跳び退く姿（0・1）。
       pose = 'dodge';
@@ -2657,9 +2679,10 @@ export class Renderer {
     const startled = g.startleT > 0 && Notice.canStartle(g);
     if (startled) pose = 'block';
     const wk = hr && hr.job !== 'knight' ? Hero.weaponOf(g).kind : 'sword';
-    const aim = pose === 'attack' && wk === 'spear' ? Motion.aimAt(g, k.x, k.y, k.facing, BODY.spearRange + 4) : undefined;
+    const attacking = pose === 'attack' || pose === 'attack2' || pose === 'attack3';
+    const aim = attacking && wk === 'spear' ? Motion.aimAt(g, k.x, k.y, k.facing, BODY.spearRange + comboStep(g).range + 4) : undefined; // 深く突く段は、届く所まで狙う
     // 騎士でない主人公は、攻撃の終わりに引き戻すコマ（3）がある（槍は突き切った姿から立ち姿へつなぐ。§38）。
-    if (pose === 'attack' && frame === 2 && hr && hr.job !== 'knight' && !hw && k.actionT > BODY.attackEnd - 0.14) frame = 3;
+    if (attacking && frame === 2 && hr && hr.job !== 'knight' && !hw && k.actionT > BODY.attackEnd - 0.14) frame = 3;
     // 深手（4 割未満）は前かがみ、手当てを受けた日は包帯（§40）。
     const deep = !k.dead && k.hp < k.maxHp * 0.4;
     // ほかの手作業（伐る・割る・掘る・建てる・鍛える・耕す・刈る・摘む・捌く・手当て・弔う・清める・見守る・鐘・誓い）は、
@@ -3052,10 +3075,10 @@ export class Renderer {
             }
             break;
           }
-          // 打った向きの先へ、骨の欠片と火花が速く散る（先ほど速く、細い筋を引く。§38）。
+          // 打った向きの先へ、骨の欠片と火花が速く散る（先ほど速く、細い筋を引く。§38）。とどめ（big）は多く遠くまで（§44 の試し）。
           const [ux, uy] = this.screenDir(f.x, f.y, f.z, f.angle);
-          for (let i = 0; i < 7; i++) {
-            const h = fxHash(f, i), a = Math.atan2(uy, ux) + (h - 0.5) * 1.5, sp = (12 + fxHash(f, i + 9) * 14) * z;
+          for (let i = 0; i < (f.big ? 14 : 7); i++) {
+            const h = fxHash(f, i), a = Math.atan2(uy, ux) + (h - 0.5) * (f.big ? 2 : 1.5), sp = (12 + fxHash(f, i + 9) * 14) * z * (f.big ? 1.6 : 1);
             const r = (1 - (1 - p) * (1 - p)) * sp, cx = s.x + Math.cos(a) * r, cy = s.y + Math.sin(a) * r * 0.75 - p * 3 * z;
             ctx.fillStyle = i % 3 ? `rgba(240,214,150,${1 - p})` : `rgba(226,220,204,${1 - p})`;
             ctx.fillRect(cx, cy, z, z);
@@ -3073,16 +3096,18 @@ export class Renderer {
             }
             break;
           }
-          // 打った向きの先へ、黒ずんだ血が弧を描いて飛び、地面へ落ちる（§38）。
+          // 打った向きの先へ、血が弧を描いて飛び、地面へ落ちる（§38）。夜の暗い地面に沈まないよう、濃い赤に明るい赤を混ぜ、
+          // 粒を多く大きめにする（§44 の試し）。とどめの一撃（big）は、さらに多く遠くまで飛ぶ。
           const [ux, uy] = this.screenDir(f.x, f.y, f.z, f.angle);
-          const base = Math.atan2(uy, ux), fall = f.z * z;
-          for (let i = 0; i < 8; i++) {
-            const h = fxHash(f, i), a = base + (h - 0.5) * 1.1, sp = (8 + fxHash(f, i + 5) * 12) * z;
-            const r = Math.min(1, p * 1.6) * sp, up = Math.sin(Math.min(1, p * 1.6) * Math.PI) * (2 + h * 3) * z;
+          const base = Math.atan2(uy, ux), fall = f.z * z, n = f.big ? 18 : 11, reach = f.big ? 1.7 : 1;
+          for (let i = 0; i < n; i++) {
+            const h = fxHash(f, i), a = base + (h - 0.5) * (f.big ? 1.6 : 1.2), sp = (8 + fxHash(f, i + 5) * 14) * z * reach;
+            const r = Math.min(1, p * 1.6) * sp, up = Math.sin(Math.min(1, p * 1.6) * Math.PI) * (2 + h * 4) * z;
             const drop = Math.min(1, p * 1.6) * fall;
-            const sz = (i % 3 === 0 ? 1.6 : 1.1) * z;
-            ctx.fillStyle = i % 2 ? `rgba(96,22,18,${1 - p * 0.7})` : `rgba(70,16,14,${1 - p * 0.7})`;
-            ctx.fillRect(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r * 0.6 - up + drop, sz, sz);
+            const sz = Math.max(1, Math.round((i % 4 === 0 ? 2 : i % 4 === 1 ? 1.5 : 1) * z));
+            const al = p < 0.6 ? 1 : 1 - (p - 0.6) / 0.4 * 0.7;
+            ctx.fillStyle = i % 3 === 0 ? `rgba(168,34,26,${al})` : i % 3 === 1 ? `rgba(122,24,20,${al})` : `rgba(84,16,14,${al})`;
+            ctx.fillRect(Math.round(s.x + Math.cos(a) * r), Math.round(s.y + Math.sin(a) * r * 0.6 - up + drop), sz, sz);
           }
           break;
         }
@@ -3164,47 +3189,46 @@ export class Renderer {
           break;
         }
         case 'impact': {
-          // 一撃が当たった瞬間の光（§38）。斬る：打った向きを横切る細く鋭い一筋。突く：打った向きへ伸びる鋭い点と光の筋。
-          // 打つ：広がる輪。向きのない当たりは十字。どれも始めの一瞬は芯が白く光る。
-          const k = 1 - p;
-          if (f.angle == null) {
-            const len = (3 + p * 7) * z;
-            ctx.fillStyle = `rgba(255,246,226,${0.95 * k})`;
-            ctx.fillRect(s.x - len, s.y - 0.5 * z, len * 2, z);
-            ctx.fillRect(s.x - 0.5 * z, s.y - len * 0.7, z, len * 1.4);
-          } else {
-            const [ux, uy] = this.screenDir(f.x, f.y, f.z, f.angle);
-            ctx.strokeStyle = `rgba(255,246,226,${0.95 * k})`;
-            ctx.lineCap = 'butt';
-            if (f.style === 'blunt') {
-              ctx.lineWidth = (1.6 - p) * z;
-              ctx.beginPath();
-              ctx.ellipse(s.x, s.y, (2 + p * 9) * z, (2 + p * 9) * z * 0.7, 0, 0, Math.PI * 2);
-              ctx.stroke();
-            } else if (f.style === 'pierce') {
-              const len = (6 + p * 12) * z;
-              ctx.lineWidth = 1.4 * z * k + 0.5 * z;
-              ctx.beginPath();
-              ctx.moveTo(s.x - ux * 3 * z, s.y - uy * 3 * z);
-              ctx.lineTo(s.x + ux * len, s.y + uy * len);
-              ctx.stroke();
-              ctx.lineWidth = z * 0.8;
-              ctx.beginPath(); // 穂先の左右へ短く散る光
-              ctx.moveTo(s.x + ux * 3 * z, s.y + uy * 3 * z); ctx.lineTo(s.x + (ux - uy * 0.8) * (4 + p * 5) * z, s.y + (uy + ux * 0.8) * (4 + p * 5) * z);
-              ctx.moveTo(s.x + ux * 3 * z, s.y + uy * 3 * z); ctx.lineTo(s.x + (ux + uy * 0.8) * (4 + p * 5) * z, s.y + (uy - ux * 0.8) * (4 + p * 5) * z);
-              ctx.stroke();
-            } else {
-              // 打った向きに直角より少し傾けた一筋（斬った跡）。伸びながら細くなる。
-              const c = Math.cos(1.2), sn = Math.sin(1.2), vx = ux * c - uy * sn, vy = ux * sn + uy * c;
-              const len = (5 + p * 8) * z;
-              ctx.lineWidth = (2.2 * k + 0.4) * z;
-              ctx.beginPath();
-              ctx.moveTo(s.x - vx * len, s.y - vy * len);
-              ctx.lineTo(s.x + vx * len, s.y + vy * len);
-              ctx.stroke();
+          // 一撃が当たった瞬間の火の粉（§38・§44 の試し）。線は引かず、当たった所から点の粒が散る。
+          // 斬る：打った向きの先へ扇に広く散り、斬った向きへ流れる。突く：打った向きへ細く速く抜ける。打つ：まわりへ丸く弾け、土埃の粒が落ちる。
+          // 向きのない当たりは、まわりへ少し。始めの一瞬だけ、当たった所の芯が小さく光る。
+          const style = f.angle == null ? 'none' : f.style ?? 'cut';
+          const base = f.angle ?? 0;
+          const n = (style === 'blunt' ? 10 : style === 'pierce' ? 6 : style === 'none' ? 5 : 8) * (f.big ? 2 : 1), far = f.big ? 1.6 : 1;
+          for (let i = 0; i < n; i++) {
+            const h = Math.sin(i * 12.9898 + f.x * 0.37 + f.y * 0.11) * 43758.5453, u = h - Math.floor(h);
+            const h2 = Math.sin(i * 78.233 + f.y * 0.29) * 12543.853, v = h2 - Math.floor(h2);
+            let a: number, sp: number, up: number;
+            if (style === 'pierce') { a = base + (u - 0.5) * 0.7; sp = 20 + v * 14; up = 2 + v * 4; }
+            else if (style === 'blunt') { a = base + (i / n) * Math.PI * 2 + (u - 0.5) * 0.5; sp = 8 + v * 8; up = 6 + u * 6; }
+            else if (style === 'none') { a = (i / n) * Math.PI * 2 + u; sp = 6 + v * 6; up = 5 + u * 4; }
+            else { a = base + (u - 0.5) * 2.0 + 0.35; sp = 12 + v * 14; up = 4 + u * 7; }
+            const life = 0.55 + v * 0.45; // 粒ごとに消える時を違える（一斉に消えない）
+            if (p > life) continue;
+            const t = p / life, ease = 1 - (1 - t) * (1 - t);
+            const hz = f.z + up * ease - 14 * t * t;
+            sp *= far;
+            const q = cam.toScreen(f.x + Math.cos(a) * sp * ease, f.y + Math.sin(a) * sp * ease, Math.max(0, hz));
+            // 白に近い黄から、橙、暗い赤へ冷える。打つ当たりの半分は、くすんだ土埃の粒。
+            const dust = style === 'blunt' && i % 2 === 1;
+            const col = dust ? [150, 140, 122] : t < 0.25 ? [255, 238, 190] : t < 0.6 ? [244, 170, 84] : [178, 84, 46];
+            const al = t < 0.6 ? 1 : (1 - t) / 0.4;
+            const sz = Math.max(1, Math.round((i % 3 === 0 && t < 0.5 ? 2 : 1) * z));
+            ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${al})`;
+            ctx.fillRect(Math.round(q.x - sz / 2), Math.round(q.y - sz / 2), sz, sz);
+            // 速い粒は、来た所に一つ淡い点を残す（線ではなく点の尾）。
+            if (!dust && t < 0.5 && style !== 'none') {
+              const b2 = Math.max(0, ease - 0.18);
+              const q2 = cam.toScreen(f.x + Math.cos(a) * sp * b2, f.y + Math.sin(a) * sp * b2, Math.max(0, f.z + up * b2));
+              ctx.fillStyle = `rgba(${col[0]},${col[1]},${col[2]},${al * 0.45})`;
+              ctx.fillRect(Math.round(q2.x - sz / 2), Math.round(q2.y - sz / 2), sz, sz);
             }
           }
-          if (p < 0.4) { ctx.fillStyle = `rgba(255,255,255,${1 - p / 0.4})`; ctx.fillRect(s.x - 1.5 * z, s.y - 1.5 * z, 3 * z, 3 * z); }
+          if (p < (f.big ? 0.3 : 0.22)) {
+            const c = Math.max(1, Math.round((p < 0.1 ? (f.big ? 5 : 3) : 2) * z));
+            ctx.fillStyle = `rgba(255,244,214,${1 - p / (f.big ? 0.3 : 0.22)})`;
+            ctx.fillRect(Math.round(s.x - c / 2), Math.round(s.y - c / 2), c, c);
+          }
           break;
         }
         case 'stone': {

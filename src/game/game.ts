@@ -64,6 +64,8 @@ export interface Fx {
   color?: string;
   /** 当たりの閃きの形（§38）：斬る（剣・斧）・突く（槍・矢）・打つ（棒・槌・石）。 */
   style?: Strike;
+  /** とどめの一撃の火の粉・血（§44 の試し）：多く、遠くまで散る。 */
+  big?: boolean;
   /** 矢・落とす石の行き先（kind が 'arrow'・'stone' の時。x・y・z から飛ぶ）。 */
   tx?: number;
   ty?: number;
@@ -103,7 +105,7 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 40;
+export const SAVE_VERSION = 41;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -388,6 +390,10 @@ export class Game {
   watchStruckSkip = new Map<number, { x: number; y: number }[]>();
   /** 叩かれている柵のために登った高い所（住民ごと。叩かれなくなったら降りて持ち場へ戻るため。保存しない。residents.ts）。 */
   watchStruckPerch = new Map<number, object>();
+  /** 前線の持ち場で登った高い所（住民ごと。前線が解けたら降りて持ち場へ戻るため。§44 の試し。保存しない。residents.ts）。 */
+  watchFrontPerch = new Map<number, object>();
+  /** 傷を負って聖堂へ退いている夜番（前線の並びから外して詰めるため。§44 の試し。保存しない。residents.ts）。 */
+  watchFalling = new Set<number>();
   /** 夜に破れ目を塞いでいる途中の手間（壁ごとの秒。夜明けに空にする。保存しない。residents.ts）。 */
   watchPlug = new Map<number, number>();
   /** 歩いて着けなかった破れ目（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
@@ -422,8 +428,23 @@ export class Game {
   /** 新しい記録（UI が拾う）。 */
   newLog: LogEntry[] = [];
   shake = 0;
+  /** 揺れの向き（世界の角度。§44 の試し）。打った・打たれた向きへ画面が押される。null は向きのない揺れ。保存しない。 */
+  shakeA: number | null = null;
+  /** 向きを付けた揺れの、今の残りの強さ。後から向きのない揺れでこれより強く揺れたら、向きは捨てる。 */
+  shakeAMax = 0;
+  /** とどめの止め・揺れ・音を出した時（一振りで何体倒しても一度だけ。§44 の試し）。保存しない。 */
+  finishAt = -1;
   /** ヒットストップ（主人公の一撃が当たった瞬間に、画面の進みを止める秒。§38）。描く側（main.ts）が使い、シミュレーションは止めない。保存しない。 */
   hitStop = 0;
+  /** 主人公が最後にアンデッドを斬ってからの残り秒（夜の守り手が踏みとどまる。§44 の試し）。保存しない。 */
+  heroFightT = 0;
+  /** 主人公の一撃を当てている間だけ立つ（undead.ts の strikeByHero）。fire は松明、melee は手の武器。保存しない。 */
+  heroStrike = false;
+  heroFire = false;
+  heroMelee = false;
+  /** 主人公が最後にアンデッドを斬った所（離れた所で斬ってから持ち場へ来ても、踏みとどまらせないように）。保存しない。 */
+  heroFightX = 0;
+  heroFightY = 0;
   lightning = 0;
   /** 主人公が倒れた直後などの演出用。 */
   banner: { text: string; sub: string; t: number } | null = null;
@@ -440,6 +461,8 @@ export class Game {
   gone: Building[] = [];
   /** その夜に破れ目を叫んだ集落（同じ夜の次の破れ目は「も」で言う。夜明けに空にする。保存しない。watch.ts）。 */
   watchNightCried = new Set<number>();
+  /** 群れの来る方角に作った前線（集落 ID → 向き・波・押し返したか。§44 の試し）。保存しない。 */
+  watchFront = new Map<number, import('./watch').Front>();
   private bIndex = new Map<number, Building>();
   private rIndex = new Map<number, Resident>();
   private bBySid = new Map<number, Building[]>();
@@ -728,6 +751,13 @@ export class Game {
     if (r.record.length > 60) r.record.splice(1, 1);
   }
 
+  /** 打った・打たれた向き a（世界の角度）へ、強さ amount で画面を押す（§44 の試し）。 */
+  kick(amount: number, a: number): void {
+    // 今の揺れより弱い一撃は、向きを付けない（強い揺れを弱い一撃の向きへ押さない）。
+    if (amount >= this.shake) { this.shakeA = a; this.shakeAMax = amount; }
+    this.shake = Math.max(this.shake, amount);
+  }
+
   play(name: SfxName, x: number | null = null, y: number | null = null, volume?: number, delay?: number): void {
     if ((this.resting || this.flowing) && name !== 'bell_dusk') return;
     if (this.flowing) return;
@@ -820,7 +850,13 @@ export class Game {
     for (const f of this.fx) f.t += dt;
     if (this.bells.size) Places.stepBells(this, dt);
     this.fx = this.fx.filter((f) => f.t < f.life);
+    // 向きのない揺れで向きを付けた時より強く揺れたら、その向きは捨てる（揺れが引いた後に古い向きが戻らないように）。
+    if (this.shakeA != null && this.shake > this.shakeAMax + 1e-6) this.shakeA = null;
     this.shake = Math.max(0, this.shake - dt * 3);
+    this.shakeAMax = Math.max(0, this.shakeAMax - dt * 3); // 向きを付けた揺れの残り（同じ速さで引く）
+    if (this.shake === 0) this.shakeA = null;
+
+    if (this.heroFightT > 0) this.heroFightT -= dt;
     this.lightning = Math.max(0, this.lightning - dt * 2.5);
     if (this.weather === 'storm' && this.rng.chance(dt / 14)) {
       this.lightning = 1;

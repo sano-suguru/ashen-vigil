@@ -6,7 +6,7 @@ import { rigHero } from './resgear';
 import type { Look } from './resmats';
 
 export type HeroOff = 'shield' | 'torch';
-export const HERO_POSES: [string, number][] = [['idle', 2], ['walk', 4], ['attack', 4], ['block', 1], ['dodge', 4], ['hurt', 1], ['down', 1]];
+export const HERO_POSES: [string, number][] = [['idle', 2], ['walk', 4], ['attack', 4], ['attack2', 4], ['attack3', 4], ['block', 1], ['dodge', 4], ['hurt', 1], ['down', 1]];
 
 const cache = new Map<string, Model>();
 export type HeroWeapon = 'sword' | 'spear' | 'stick' | 'tool';
@@ -27,10 +27,10 @@ export function hero(l: Look, off: HeroOff, pose: string, f: number, r = 1, weap
  * 長さは手の物ごと（剣・槍・棒・務めの道具）。
  */
 export function heroTrail(l: Look, off: HeroOff, weapon: HeroWeapon, pose: string, f: number): { p: V3; w: number }[] | null {
-  if (pose !== 'attack' || f !== 1) return null;
-  const a = rigHero(l, off, 'attack', 0, weapon), b = rigHero(l, off, 'attack', 1, weapon);
+  if (!pose.startsWith('attack') || f !== 1) return null;
+  const a = rigHero(l, off, pose, 0, weapon), b = rigHero(l, off, pose, 1, weapon);
   if (b.thrust) return thrustTrail(b.handR, b.tool, heroTip(l, weapon));
-  return swingTrail(a.handR, a.tool, b.handR, b.tool, heroTip(l, weapon), 3.2);
+  return swingTrail(a.handR, a.tool, b.handR, b.tool, heroTip(l, weapon), pose === 'attack3' ? 4 : 3.2);
 }
 
 /** 主人公の手の物の先までの長さ（resgear の heroGear で描く物と同じ）。 */
