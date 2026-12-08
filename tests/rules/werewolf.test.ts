@@ -13,7 +13,7 @@ import * as Funeral from '../../src/game/funeral';
 import { PROWLING } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
 import { ringR } from '../../src/game/ring';
-import { newGame, run, noRaids, toDay, jumpToDusk, jumpToDawn, addAdults, adultOf, reload, fieldSpot } from '../helpers/game';
+import { newGame, run, noRaids, toDay, jumpToDusk, jumpToDawn, addAdults, adultOf, reload, fieldSpot, fencedOf, knightOf } from '../helpers/game';
 
 /** 夜にして、夕暮れから人狼が変わる時刻を過ぎるまで進める。 */
 function toTurn(g: Game): void {
@@ -179,6 +179,29 @@ describe('人狼：変わる夜と戻る朝', () => {
     expect(r.exposedDay).toBeUndefined();
     g.body.x = r.x + 20; g.body.y = r.y;
     run(g, 0.2);
+    expect(r.exposedDay).toBe(g.clock.day);
+  });
+
+  test('眠っている所を見て正体を知るのは、NPC の騎士なら記録の所ではなく体の所', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 15 && o.job !== 'knight')!;
+    const n = knightOf(g, s)!;
+    const kr = g.resident(n.rid!)!;
+    const at = fieldSpot(g, s, 260);
+    r.x = at.x; r.y = at.y; r.task = null; r.inside = null;
+    r.curseDay = g.clock.day; r.slumberT = 30;
+    for (const o of g.rOf(s)) if (o !== r && o !== kr) { o.x = r.x + 3000; o.y = r.y; }
+    g.body.x = r.x + 3000; g.body.y = r.y;
+    // 記録はそば、体は遠く：見ていない。
+    kr.x = r.x + 10; kr.y = r.y; n.x = r.x + 600; n.y = r.y;
+    Werewolf.update(g, 0.01);
+    expect(r.exposedDay).toBeUndefined();
+    // 体がそば：見た。
+    n.x = r.x + 10;
+    Werewolf.update(g, 0.01);
     expect(r.exposedDay).toBe(g.clock.day);
   });
 

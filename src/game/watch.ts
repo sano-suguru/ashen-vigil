@@ -12,6 +12,9 @@ import { openCell as openCell_, cellCenter as cellCenter_, wallBetween as wallBe
 import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE } from './constants';
 import { hits as hits_, W_FOOT as W_FOOT_, residentLevel as residentLevel_, bodyLevel as bodyLevel_, H_PERCH as H_PERCH_, TOP_AT as TOP_AT_, onTop } from './height';
 import * as Npc from './npc';
+import { outdoorsOf as outdoorsOf_ } from './whereabouts';
+/** 人の居場所（whereabouts.ts）。住民の数だけ呼ぶので、手元に写す。 */
+const outdoorsOf = outdoorsOf_;
 // 描く側が読む、登り切った所に着いたか（height.ts）。
 export { onTop };
 
@@ -895,11 +898,10 @@ function updateFront(g: Game, s: Settlement): void {
   for (const r of g.rOf(s)) {
     if (n >= 3 || !r.alive || r.age < 15 || r.id === g.heroRid) continue;
     if (r.job !== 'watchman' && r.job !== 'knight' && !onWatch(g, r)) continue;
-    // 騎士の住民は描かれないので、NPC の騎士の体（npc.ts）が声を上げる。記録の位置や家の中かは古いままなので体で測る（体のない騎士は言わない）。
-    const body = r.job === 'knight' ? Npc.npcOf(g, r) : undefined;
-    if (r.job === 'knight' ? !body : r.inside != null || !canCry(g, r)) continue;
-    const who: { x: number; y: number; sayText?: string | null; sayT?: number } = body ?? r;
-    if (dist(who.x, who.y, f.x, f.y) > 120) continue;
+    // 騎士の住民は描かれないので、NPC の騎士の体（npc.ts）が声を上げる（体のない騎士は言わない）。
+    const at = outdoorsOf(g, r);
+    if (!at || (r.job !== 'knight' && !canCry(g, r)) || dist(at.x, at.y, f.x, f.y) > 120) continue;
+    const who: { sayText?: string | null; sayT?: number } = Npc.npcOf(g, r) ?? r;
     who.sayText = draw(g, 'cheer', ['押し返したぞ！', 'やったぞ！', 'よし、退いた！', 'まだ立っているぞ！', '次も来い！', 'おおお！']);
     who.sayT = 3;
     n++;

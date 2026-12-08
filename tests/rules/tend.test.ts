@@ -9,6 +9,7 @@ import * as Residents from '../../src/game/residents';
 import * as Hero from '../../src/game/hero';
 import * as Funeral from '../../src/game/funeral';
 import { priestHeal } from '../../src/game/body';
+import { RING_R } from '../../src/game/constants';
 import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport, toDay, walk, fieldSpot } from '../helpers/game';
 
 /** 主人公のそばの柵の村（大人を足し、夜の襲撃は止める）。 */
@@ -113,6 +114,97 @@ describe('司祭の手当て（§40）', () => {
     expect(most).toBeLessThan(3);
   });
 
+  test('感染した主人公は、騎士でなくても、昼の司祭・薬師は追わない（話しかけて診てもらう）', () => {
+    const g = new Game(12345, undefined, { birth: 'farmer' });
+    noRaids(g);
+    const s = g.home;
+    teleport(g, s.x, s.y + 60);
+    toDay(g);
+    const hr = Hero.heroOf(g)!;
+    expect(hr.job).not.toBe('knight');
+    const p = priestOf(g, s);
+    const h = g.rOf(s).find((o) => o !== hr && o !== p && o.age >= 15 && o.job !== 'knight' && o.inside == null)!;
+    h.job = 'herbalist';
+    s.stock.herb = 5;
+    for (const o of g.rOf(s)) if (o !== hr) { o.infectedDay = undefined; o.hp = 100; }
+    hr.infectedDay = g.clock.day;
+    p.task = null;
+    h.task = null;
+    let chased = false;
+    run(g, 3, { each: () => { for (const o of [p, h]) if (o.task?.kind === 'heal' && o.task.targetId === hr.id) chased = true; } });
+    expect(chased).toBe(false);
+  });
+
+  test('感染した騎士は、住民の記録が輪の外に残っていても、体が集落にいれば司祭が診に行く', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const p = priestOf(g, s);
+    const k = knightOf(g, s)!;
+    const kr = g.resident(k.rid!)!;
+    for (const o of g.rOf(s)) { o.infectedDay = undefined; o.hp = 100; }
+    k.assault = undefined;
+    k.x = s.x + 20; k.y = s.y + 20;
+    kr.x = s.x + 2000; kr.y = s.y;
+    kr.infectedDay = g.clock.day;
+    p.task = null;
+    expect(run(g, 3, { each: () => { k.x = s.x + 20; k.y = s.y + 20; }, until: () => p.task?.kind === 'heal' && p.task.targetId === kr.id })).toBe(true);
+  });
+
+  test('感染した騎士は、住民の記録が輪の外に残っていても、体が集落にいれば薬師が診に行く', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const k = knightOf(g, s)!;
+    const kr = g.resident(k.rid!)!;
+    const h = g.rOf(s).find((o) => o.age >= 15 && o.job !== 'priest' && o.job !== 'knight' && o.inside == null)!;
+    h.job = 'herbalist';
+    s.stock.herb = 5;
+    for (const o of g.rOf(s)) { o.infectedDay = undefined; o.hp = 100; }
+    k.assault = undefined;
+    k.x = s.x + 20; k.y = s.y + 20;
+    kr.x = s.x + 2000; kr.y = s.y;
+    kr.infectedDay = g.clock.day;
+    h.task = null;
+    expect(run(g, 3, { each: () => { k.x = s.x + 20; k.y = s.y + 20; }, until: () => h.task?.kind === 'heal' && h.task.targetId === kr.id })).toBe(true);
+  });
+
+  test('手当てに向かう相手が柵の輪の外へ離れたら、司祭は柵の外まで追わず、戻らなければ諦める（騎士でも同じ）', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const p = priestOf(g, s);
+    const k = knightOf(g, s)!;
+    const kr = g.resident(k.rid!)!;
+    for (const o of g.rOf(s)) { o.infectedDay = undefined; o.hp = 100; }
+    k.assault = undefined;
+    k.hp = k.maxHp * 0.3;
+    k.x = s.x + 20; k.y = s.y + 20;
+    p.task = { kind: 'heal', phase: 0, t: 0, targetId: kr.id, x: k.x, y: k.y };
+    const task = p.task;
+    let far = 0;
+    run(g, 22, { each: () => { k.x = s.x + 1200; k.y = s.y; far = Math.max(far, Math.hypot(p.x - s.x, p.y - s.y)); } });
+    expect(p.task).not.toBe(task);
+    expect(far).toBeLessThan(RING_R + 40);
+  });
+
+  test('手当ての最中に相手が柵の輪の外へ離れたら、手当ての姿のまま立ち止まらない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const p = priestOf(g, s);
+    const k = knightOf(g, s)!;
+    const kr = g.resident(k.rid!)!;
+    for (const o of g.rOf(s)) { o.infectedDay = undefined; o.hp = 100; }
+    k.assault = undefined;
+    k.x = s.x + 20; k.y = s.y + 20;
+    p.task = { kind: 'heal', phase: 0, t: 0, targetId: kr.id, x: k.x, y: k.y };
+    expect(run(g, 20, { each: () => { k.hp = k.maxHp * 0.3; k.x = s.x + 20; k.y = s.y + 20; }, until: () => p.task?.kind === 'heal' && p.task.phase === 1 && p.task.t > 0.5 })).toBe(true);
+    run(g, 1, { each: () => { k.x = s.x + 1200; k.y = s.y; } });
+    // 手当ての姿（phase 1）のままでなく、追う形に戻っている。
+    expect(p.task?.kind === 'heal' && p.task.phase === 1).toBe(false);
+  });
+
   test('感染した人を追って諦めた司祭は、しばらくその人を選び直さない（§40）', () => {
     const g = newGame();
     const s = village(g);
@@ -132,7 +224,7 @@ describe('司祭の手当て（§40）', () => {
     expect(again).toBe(false);
   });
 
-  test('傷ついた騎士の体が外にいても、住民の記録が建物の中なら、司祭は選んでは捨てる足踏みをしない', () => {
+  test('傷ついた騎士は、住民の記録が建物の中に残っていても、体が外にいれば司祭が診に行く', () => {
     const g = newGame();
     const s = village(g);
     toDay(g);
@@ -145,9 +237,7 @@ describe('司祭の手当て（§40）', () => {
     k.x = s.x + 20; k.y = s.y + 20;
     Residents.enter(g, kr, chapelOf(g, s)!);
     p.task = null;
-    let stuck = 0;
-    run(g, 3, { each: () => { if (p.inside == null && p.task == null && p.state === 'walk') stuck++; } });
-    expect(stuck).toBe(0);
+    expect(run(g, 3, { each: () => { k.x = s.x + 20; k.y = s.y + 20; }, until: () => p.task?.kind === 'heal' && p.task.targetId === kr.id })).toBe(true);
   });
 });
 
@@ -196,7 +286,7 @@ describe('夜の手当て（§40）', () => {
     expect(run(g, 40, { until: () => p.inside === ch.id })).toBe(true);
   });
 
-  test('診に行けない騎士（住民の記録が建物の中）へは、夜の司祭は出ては戻るを繰り返さない', () => {
+  test('夜に診に出た騎士が柵の輪の外へ離れたら、司祭は外で待たずに聖堂へ戻る', () => {
     const g = newGame();
     const s = village(g);
     jumpToDusk(g);
@@ -205,9 +295,20 @@ describe('夜の手当て（§40）', () => {
     run(g, 60, { until: () => p.inside === ch.id });
     const n = knightOf(g, s)!;
     n.assault = undefined;
-    const kr = g.resident(n.rid!)!;
-    Residents.enter(g, kr, g.bOf(s).find((b) => b.type === 'house')!);
-    const low = () => { n.hp = 15; n.x = ch.doorX + 10; n.y = ch.doorY + 12; };
+    n.hp = 15; n.x = ch.doorX + 10; n.y = ch.doorY + 12;
+    expect(run(g, 2, { each: () => { n.hp = 15; }, until: () => p.task?.kind === 'heal' })).toBe(true);
+    expect(run(g, 8, { each: () => { n.hp = 15; n.x = s.x + 1200; n.y = s.y; }, until: () => p.inside === ch.id })).toBe(true);
+  });
+
+  test('診に行けない騎士（祭壇へ挑みに出ている）へは、夜の司祭は出ては戻るを繰り返さない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const ch = chapelOf(g, s)!;
+    const p = priestOf(g, s);
+    run(g, 60, { until: () => p.inside === ch.id });
+    const n = knightOf(g, s)!;
+    const low = () => { n.hp = 15; n.x = ch.doorX + 10; n.y = ch.doorY + 12; n.assault = 0; };
     let outs = 0, was = p.inside;
     run(g, 20, { each: () => { low(); if (was === ch.id && p.inside !== ch.id) outs++; was = p.inside; } });
     expect(outs).toBe(0);

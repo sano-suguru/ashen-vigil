@@ -19,6 +19,7 @@ import { PROWLING } from './constants';
 import { WOLF } from './werewolf';
 import { dropResident, dropHero } from './watch';
 import { bodyCap } from './downed';
+import { whereIs } from './whereabouts';
 
 
 
@@ -409,7 +410,8 @@ function notice(g: Game, r: Resident): void {
   for (const id of g.life.peers) {
     if (id === r.id || marked(r, `p${id}`)) continue;
     const p = g.resident(id);
-    if (!p || !p.alive || p.sid === r.sid || Math.abs(p.x - k.x) > 60 || Math.hypot(p.x - k.x, p.y - k.y) > 60) continue;
+    const at = p && whereIs(g, p); // 騎士は体の所
+    if (!p || !at || p.sid === r.sid || Math.abs(at.x - k.x) > 60 || Math.hypot(at.x - k.x, at.y - k.y) > 60) continue;
     mark(g, `p${id}`);
     mark(g, 'peers');
     g.note(r, `同じ季節に生まれた${p.name}と、${g.settlement(p.sid)?.name ?? '旅の途中'}で出会った。`);

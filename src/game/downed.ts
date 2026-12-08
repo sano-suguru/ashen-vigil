@@ -18,9 +18,10 @@ import * as Residents from './residents';
 import * as Body from './body';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
+import { outdoorsOf as outdoorsOf_ } from './whereabouts';
 
 // 毎コマ使うので手元に写す（CLAUDE.md）。
-const dist = dist_, angleDiff = angleDiff_, wallBetween = wallBetween_;
+const dist = dist_, angleDiff = angleDiff_, wallBetween = wallBetween_, outdoorsOf = outdoorsOf_;
 const hits = Height.hits, W_FOOT = Height.W_FOOT, H_GROUND = Height.H_GROUND;
 
 /**
@@ -218,11 +219,11 @@ export function bodyStruckDown(g: Game, by = g.body.down?.by ?? 'zombie'): void 
 function guarded(g: Game, x: number, y: number, self: number): boolean {
   const R = DOWN.guardR;
   for (const o of g.residents) {
-    if (o.id === self || !o.alive || o.down || o.inside != null || o.age < 15 || o.trip || o.id === g.heroRid) continue;
-    if (Math.abs(o.x - x) > R || Math.abs(o.y - y) > R || dist(o.x, o.y, x, y) > R || g.watchPerch.has(o.id)) continue;
-    if (!wallBetween(g.world, o.x, o.y, x, y)) return true;
+    if (o.id === self || !o.alive || o.down || o.age < 15 || o.trip || o.id === g.heroRid) continue;
+    const at = outdoorsOf(g, o); // 騎士は体の所（whereabouts.ts）
+    if (!at || Math.abs(at.x - x) > R || Math.abs(at.y - y) > R || dist(at.x, at.y, x, y) > R || g.watchPerch.has(o.id)) continue;
+    if (!wallBetween(g.world, at.x, at.y, x, y)) return true;
   }
-  for (const n of g.npcs) if (!n.dead && !n.gone && dist(n.x, n.y, x, y) <= R && !wallBetween(g.world, n.x, n.y, x, y)) return true;
   const k = g.body;
   return self !== HERO && !k.dead && !k.down && k.inside == null && Height.bodyLevel(g) === H_GROUND && dist(k.x, k.y, x, y) <= R && !wallBetween(g.world, k.x, k.y, x, y);
 }

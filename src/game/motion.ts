@@ -5,6 +5,9 @@ import { DOWN_BLEED } from './constants';
 import type { Game } from './game';
 import type { Resident } from './types';
 import { onTop } from './height';
+import { whereIs as whereIs_ } from './whereabouts';
+/** 人の居場所（whereabouts.ts）。毎コマ住民の数だけ呼ぶので、手元に写す。 */
+const whereIs = whereIs_;
 
 /** 手にする物（描く時に、務めの道具の代わりに持たせる。art の Hold と同じ）。 */
 export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife' | 'pluck' | 'pray' | 'reap' | 'hoe' | 'smith' | 'butcher' | 'rope';
@@ -234,9 +237,9 @@ export function tendings(g: Game): { x: number; y: number; px: number; py: numbe
     const t = r.task;
     if (!t || t.kind !== 'heal' || t.phase !== 1 || t.t <= 0 || r.inside != null) continue;
     const o = g.resident(t.targetId);
-    if (!o) continue;
-    const kb = o.job === 'knight' ? g.npcs.find((n) => n.rid === o.id && !n.gone && !n.dead) : undefined;
-    out.push({ x: r.x, y: r.y, px: kb ? kb.x : o.x, py: kb ? kb.y : o.y, t: t.t });
+    const at = o && whereIs(g, o);
+    if (!at) continue;
+    out.push({ x: r.x, y: r.y, px: at.x, py: at.y, t: t.t });
   }
   return out;
 }

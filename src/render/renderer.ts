@@ -12,6 +12,7 @@ import { treeVariant } from '../art/models';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
+import { whereIs } from '../game/whereabouts';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
 import { RELIC } from '../art/scatter';
@@ -3530,9 +3531,10 @@ export class Renderer {
   private drawTracker(g: Game, ex: RenderExtras): void {
     if (ex.tracked == null) return;
     const r = g.resident(ex.tracked);
-    if (!r || !r.alive) return;
-    const b = r.inside != null ? g.building(r.inside) : null;
-    const x = b ? b.x : r.x, y = b ? b.y : r.y;
+    const at = r && whereIs(g, r); // 騎士は体の所
+    if (!at) return;
+    const b = at.inside != null ? g.building(at.inside) : null;
+    const x = b ? b.x : at.x, y = b ? b.y : at.y;
     const edge = this.edgeArrow(x, y, 10);
     if (!edge) return;
     const { px, py, dx, dy } = edge;

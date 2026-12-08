@@ -14,7 +14,7 @@ const heroTorchLit = heroTorchLit_, poseOf = poseOf_, heroPose = heroPose_;
 // 狙える相手かは、すべて高さの問い（height.ts）を通す。毎コマ一体ずつ呼ぶので手元に写す。
 const preyResident = preyResident_, preyBody = preyBody_, preyNpc = preyNpc_, reachOf = reachOf_;
 const GROUND = R_GROUND_, AIR = R_AIR_, SPIRIT = R_SPIRIT_, NEAR = R_NEAR_;
-const hits = hits_, W_HUNT = W_HUNT_, reachesH = reaches_, residentLevel = residentLevel_;
+const hits = hits_, W_HUNT = W_HUNT_, reachesH = reaches_;
 import { passableNow as passableNow_ } from './gate';
 import { isStanding, isWall, isGate as isGate_, BUILD_DEFS, bodyDist } from './buildings';
 // 屍者が歩くたびに壁を確かめる blockingWall で使うので、手元に写す（CLAUDE.md：重い繰り返しで読み込んだ値を直接使わない）。
@@ -25,7 +25,7 @@ import { hurtBody, heroLightAt } from './body';
 import * as Hero from './hero';
 
 import { hurtResident, evacuate } from './residents';
-import { preyResident as preyResident_, preyBody as preyBody_, preyNpc as preyNpc_, reachOf as reachOf_, reaches as reaches_, residentLevel as residentLevel_, hits as hits_, W_HUNT as W_HUNT_, R_GROUND as R_GROUND_, R_AIR as R_AIR_, R_SPIRIT as R_SPIRIT_, R_NEAR as R_NEAR_ } from './height';
+import { preyResident as preyResident_, preyBody as preyBody_, preyNpc as preyNpc_, reachOf as reachOf_, reaches as reaches_, hits as hits_, W_HUNT as W_HUNT_, R_GROUND as R_GROUND_, R_AIR as R_AIR_, R_SPIRIT as R_SPIRIT_, R_NEAR as R_NEAR_ } from './height';
 import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_ } from './watch';
 import { nightLen, dayLen } from './time';
 import { lightAt } from './light';
@@ -44,6 +44,9 @@ import { altarUp } from './miasma';
 import { swingBell, chapelOf } from './settlement';
 import * as Werewolf from './werewolf';
 import * as Keepsakes from './keepsakes';
+import { whereIs as whereIs_, levelOf as levelOf_ } from './whereabouts';
+/** 人の居場所と高さ（whereabouts.ts）。瘴気ごとに住民の数だけ呼ぶので、手元に写す。 */
+const whereIs = whereIs_, levelOf = levelOf_;
 
 interface UStat {
   name: string;
@@ -2550,15 +2553,9 @@ export function updateGas(g: Game, dt: number): void {
     const hero = Hero.heroOf(g);
     for (const r of g.residents) {
       // 瘴気は台の上にも届き、建物の中には届かない（height.ts）。
-      if (r === hero || r.infectedDay != null || c.hit.includes(r.id) || !reachesH(AIR, residentLevel(g, r))) continue;
-      // NPC の騎士は体（npc.ts）が動き、住民の記録の位置は動かないので、体の所で測る。体のない騎士は見えず、どこにもいない。
-      let x = r.x, y = r.y;
-      if (r.job === 'knight') {
-        const n = g.npcs.find((o) => o.rid === r.id && !o.gone && !o.dead);
-        if (!n) continue;
-        x = n.x; y = n.y;
-      }
-      if (Math.abs(x - c.x) > c.r || dist(x, y, c.x, c.y) > c.r) continue;
+      if (r === hero || r.infectedDay != null || c.hit.includes(r.id) || !reachesH(AIR, levelOf(g, r))) continue;
+      const at = whereIs(g, r); // 騎士は体の所
+      if (!at || Math.abs(at.x - c.x) > c.r || dist(at.x, at.y, c.x, c.y) > c.r) continue;
       c.hit.push(r.id);
       if (g.rng.chance(GAS.infect)) Funeral.infect(g, r);
     }

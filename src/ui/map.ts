@@ -2,6 +2,7 @@
 // どちらも踏んだ所だけを描き、世界の端も枠も描かない（世界全体の大きさが分からないように）。
 // 手帳の地図の地面は、起動の画面の地図と同じドット絵（src/ui/atlas.ts）で描く。
 import { followers } from '../game/travel';
+import { whereIs } from '../game/whereabouts';
 import type { Game } from '../game/game';
 import { WORLD_W, WORLD_H, GRID_W, GRID_H, CELL, EXPLORE_W, EXPLORE_H, EXPLORE_CELL, RING_R } from '../game/constants';
 import { G_WATER, G_FORD, G_BRIDGE, G_ROAD, G_FOREST, G_GRAVE, G_RUIN, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD } from '../world/world';
@@ -293,9 +294,10 @@ function drawMarks(ctx: CanvasRenderingContext2D, g: Game, v: View, tracked: num
   }
   for (const r of followers(g)) dot(r.x, r.y, 2, '#e8dcc0');
   const tr = g.resident(tracked);
-  if (tr && tr.alive) {
-    const b = tr.inside != null ? g.building(tr.inside) : null;
-    const x = b ? b.x : tr.x, y = b ? b.y : tr.y;
+  const at = tr && whereIs(g, tr); // 騎士は体の所
+  if (at) {
+    const b = at.inside != null ? g.building(at.inside) : null;
+    const x = b ? b.x : at.x, y = b ? b.y : at.y;
     // ミニマップでは点滅させる。手帳の地図は開いた時に一度だけ描くので、点滅させずに必ず描く。
     const blink = !local || Math.floor(performance.now() / 300) % 2 === 0;
     if (blink) dot(x, y, 4, '#e0c070');

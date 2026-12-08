@@ -25,6 +25,7 @@ import * as Hero from './hero';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
 import * as Brawl from './brawl';
+import { knightBody } from './whereabouts';
 import type { Fighter } from './brawl';
 import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
@@ -78,9 +79,7 @@ export function create(g: Game, s: Settlement, from?: Resident, gear?: Gear): Np
 
 /** 騎士の住民の、NPC の騎士の体（主人公が離れた時に集落が落ちていた騎士などは、体を持たない。騎士の住民は描かないので、体のない騎士は見えない）。 */
 export function npcOf(g: Game, r: Resident): NpcKnight | undefined {
-  if (r.job !== 'knight') return undefined;
-  for (const n of g.npcs) if (n.rid === r.id && !n.gone && !n.dead) return n;
-  return undefined;
+  return knightBody(g, r);
 }
 
 /** 出立する騎士を見送る住民（そばで外に立ち、話していない大人。主人公・騎士（騎士の住民は描かない）・倒れ伏した・獣の姿・眠る人狼・匿われている・感染した・追われた人は見送らない）。 */
