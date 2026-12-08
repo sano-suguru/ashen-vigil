@@ -9,3 +9,4 @@ tools/stacktest/out/
 __pycache__/
 .wrangler/
 .dev.vars
+.claude/review/
