@@ -5,7 +5,7 @@ import type { Game } from '../../src/game/game';
 import type { Resident, Task } from '../../src/game/types';
 import { GRID_W, CELL } from '../../src/game/constants';
 import { residentPassable, standCell, cellCenter, N_BUILDING } from '../../src/world/nav';
-import { N_WALL } from '../../src/world/world';
+import { N_WALL, N_BLOCK } from '../../src/world/world';
 import { isStanding } from '../../src/game/buildings';
 import * as Residents from '../../src/game/residents';
 import { HUNT_PICK } from '../../src/game/wildlife';
@@ -52,13 +52,13 @@ function block(g: Game, gx: number, gy: number): void {
   g.world.nav[gx + gy * GRID_W] = N_BUILDING;
 }
 
-/** 升目の輪（半径 rad 升）を水にする（地面の作り直しでも消えない囲い。川の向こうと同じく、道がない）。 */
+/** 升目の輪（半径 rad 升）を通れない地面にする（地面の作り直しでも消えない囲い。川の向こうと同じく、道がない）。 */
 function moat(g: Game, gx: number, gy: number, rad: number): void {
   const w = g.world;
   for (let y = -rad; y <= rad; y++) for (let x = -rad; x <= rad; x++) {
     if (Math.abs(x) !== rad && Math.abs(y) !== rad) continue;
     const k = gx + x + (gy + y) * GRID_W;
-    w.baseNav[k] = 1; w.nav[k] = 1;
+    w.baseNav[k] = N_BLOCK; w.nav[k] = N_BLOCK;
   }
   w.baseVersion++;
   w.navVersion++;
@@ -295,6 +295,21 @@ describe('人の歩き方（§31）', () => {
     for (let t = 0; t < 20 && g.remains.includes(b); t += STEP) { r.satiety = 100; g.update(STEP, null); }
     expect(g.remains.includes(b), '弔う').toBe(false);
     expect(r.y, '柵の手前（骨の側）から').toBeLessThan((gy + 1) * CELL);
+  });
+
+  test('清めに出た司祭は、柵越しにすぐそばの骨も外さず、柵を回り込んで骨の側から弔う', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    for (let x = -4; x <= 4; x++) g.world.nav[gx + x + (gy + 1) * GRID_W] = N_WALL;
+    g.world.navVersion++;
+    const bone = { x: gx * CELL + CELL / 2, y: gy * CELL + CELL - 1 };
+    const { r, b } = priestAtBone(g, bone, { x: bone.x, y: (gy + 2) * CELL + 0.5 });
+    expect(Math.hypot(r.x - bone.x, r.y - bone.y)).toBeLessThan(10);
+    for (let t = 0; t < 30 && g.remains.includes(b); t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(g.remains.includes(b), '弔う').toBe(false);
+    expect(r.y, '柵のこちら側（骨の側）から').toBeLessThan((gy + 1) * CELL);
   });
 
   test('清めに出た司祭は、手の届く所に立てない骨（塞がった所の奥）は、離れた所から弔わず、向かい続けずに清めへ移る', () => {
