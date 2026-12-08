@@ -38,6 +38,8 @@ export interface BodyInput {
   /** 引いている弓を、放たずにやめる（時が止まっていて、ボタンを離したのが見えなかった時など）。 */
   cancelDraw?: boolean;
   block: boolean;
+  /** 構えのボタンを、ゲームが止まっている間（当たりの止まり）に押した（押して離していても、押した瞬間として扱う）。 */
+  blockTap?: boolean;
   dodge: boolean;
   swap: boolean;
 }
@@ -91,7 +93,7 @@ export const COMBO: Record<Hero.WeaponKind, ComboStep[]> = {
 /** 振り終えてから次の段へつなげられる秒。 */
 const COMBO_GAP = 0.3;
 /** パリィ（§44 の試し）：盾を構えた瞬間から window 秒の間に正面から受けた一撃は弾く。続けて構え直しても cd 秒は弾けない。stagger は弾かれた敵がよろめく秒。 */
-export const PARRY = { window: 0.18, cd: 0.6, stagger: 1.2 } as const;
+export const PARRY = { window: 0.18, cd: 0.6, stagger: 1.2, buffer: 0.15 } as const;
 // 敵ごとの繰り返しの中で使うので、手元の値に写す（CLAUDE.md）。undead.ts とは互いに読み込み合うので、USTATS は初めて使う時に写す。
 const STAND_HOLD = STAND_.hold;
 let ustats: typeof USTATS | undefined;
@@ -152,12 +154,16 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   updateShots(g, dt);
   // 構えの入力と連撃のつなぎの間・続けて弾けない間は、早く戻る時（倒れた・建物の中・高い所・手作業）も進める（§44 の試し）。
   //   戻った最初のコマに、押していない構えで弾いたり、前の振りの続きの段が出たりしないように。
-  const blockNow = !!input?.block, pressed = blockNow && !k.blockIn;
+  const blockNow = !!input?.block, pressed = (blockNow && !k.blockIn) || !!input?.blockTap;
   k.blockIn = blockNow;
   if (k.comboGapT) k.comboGapT = Math.max(0, k.comboGapT - dt);
   if (k.parryCd) k.parryCd = Math.max(0, k.parryCd - dt);
+  if (k.parryBuf) k.parryBuf = Math.max(0, k.parryBuf - dt);
+  // 構えを押した瞬間は少しの間覚えておき、盾を構えられるようになった時に弾ける間を開く（振っている途中・当たりの止まりの間に押しても弾ける）。
+  //   続けて弾けない間に押したものは覚えない（連打で弾けないように）。
+  if (pressed && !k.parryCd) k.parryBuf = PARRY.buffer;
   // 倒れた・建物の中・高い所・手作業の間は、溜めた次の段も弾ける間も捨てる（振りを外から打ち切られた時に、戻って勝手に振らない・弾かない）。
-  if (k.dead || k.inside != null || k.channel || Watch.heroAloft(g)) { k.comboQ = false; k.comboGapT = 0; k.combo = 0; k.parryT = 0; }
+  if (k.dead || k.inside != null || k.channel || Watch.heroAloft(g)) { k.comboQ = false; k.comboGapT = 0; k.combo = 0; k.parryT = 0; k.parryBuf = 0; }
   if (k.dead) { Watch.dropHero(g); return; }
   if (k.inside != null) { Watch.dropHero(g); return; }
   k.eatCd = Math.max(0, k.eatCd - dt);
@@ -213,10 +219,12 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   }
 
   // 防御。構えた瞬間だけ、受ければ弾ける（パリィ。§44 の試し）。構え直しを連打しても続けては弾けない。
-  // 弾けるのは構えを押した瞬間だけ（押したまま振り終えて・打たれて構えが戻った時は弾かない）。
-  k.blocking = inp.block && k.offhand === 'shield' && k.action === 'none' && k.stamina > 0;
-  if (k.blocking && pressed && !k.parryCd) { k.parryT = PARRY.window; k.parryCd = PARRY.cd; }
-  if (!k.blocking) k.parryT = 0;
+  // 弾けるのは構えを押した瞬間（少し早く押した分は覚えておく）だけ（押したまま振り終えて・打たれて構えが戻った時は弾かない）。
+  //   押してすぐ離しても、弾ける間は弾く（構えた瞬間の盾で受ける）。
+  const canGuard = k.offhand === 'shield' && k.action === 'none' && k.stamina > 0;
+  k.blocking = inp.block && canGuard;
+  if (canGuard && k.parryBuf && !k.parryCd) { k.parryT = PARRY.window; k.parryCd = PARRY.cd; k.parryBuf = 0; }
+  if (!canGuard) k.parryT = 0;
 
   // 向き。
   if (k.action === 'none') {
@@ -398,7 +406,7 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
-  if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25 && (k.parryT ?? 0) > 0 && parriable && PARRIABLE.has(by) && parry(g, fromX, fromY, by)) return;
+  if (!unblockable && (k.parryT ?? 0) > 0 && Math.abs(angleDiff(k.facing, a)) < 1.25 && parriable && PARRIABLE.has(by) && parry(g, fromX, fromY, by)) return;
   if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25) { // 背骨の長虫は低く、盾の下から来る
     k.stamina -= dmg * 1.4 * blockMul * (gearDef(k, 'shield').block ?? 1);
     k.staminaDelay = 0.6;
