@@ -28,6 +28,10 @@ const hz = flag('hz', 60);
 const limit = flag('ms', 8);
 const seed = Number(process.argv[2] ?? 42);
 const days = Number(process.argv[3] ?? 8);
+if (!Number.isInteger(seed) || !Number.isInteger(days) || days < 1) {
+  console.error('使い方：npm run sim:frames -- <種（整数）> <日数（1 以上）> [fight|walk] [--hz=60] [--ms=8]');
+  process.exit(1);
+}
 const mode = process.argv[4] ?? 'fight';
 if (mode !== 'fight' && mode !== 'walk') {
   console.error(`操作は fight か walk（${mode} は知らない）`);
