@@ -291,8 +291,6 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
       if (m.nav !== w.navVersion) { m.nav = w.navVersion; m.bestLen = p && p.length ? p.length : Infinity; }
     }
   }
-  // 前に探して道が見つからなかった道を、行き先が近いので使い続けている時も、道がないとみなす（呼ぶ側が敵をあきらめられるように）。
-  if (!wait && !g.walkNoPath && (r.pathFail ?? 0) > 0 && !r.path.length) g.walkNoPath = true;
   let tx = x, ty = y;
   while (r.path.length) {
     const c = cellCenter(r.path[0]);
