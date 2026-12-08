@@ -187,11 +187,19 @@ interface WalkMem {
   t: number;
   /** 道が見つからないまま、この行き先へ向かって壁や柵に突き当たった所（道が見つかるか、行き先が変わるか、そこから一升より離れるまで）。 */
   blocked?: { x: number; y: number };
+  /** 着かずに最後に歩かせた時（nowOf）。 */
+  at?: number;
 }
 
-/** 道が見つからないまま突き当たって、その場に立っているか（姿と、着いたかの見分けのため）。 */
-function walkBlocked(r: Resident): boolean {
-  return !!walkMem.get(r)?.blocked;
+/** いまの行き先へ、道が見つかっていないか（着いたことにされて数が 0 に戻っても、突き当たった覚えで見る）。 */
+function noPathTo(r: Resident): boolean {
+  return !!r.pathFail || !!walkMem.get(r)?.blocked;
+}
+
+/** いま（このコマで）道がないまま突き当たって立っているか。歩かせるのをやめた人・着いたことにされた人は数えない。 */
+function walkBlocked(g: Game, r: Resident): boolean {
+  const m = walkMem.get(r);
+  return !!m?.blocked && m.at === nowOf(g);
 }
 const walkMem = new WeakMap<Resident, WalkMem>();
 /** 突き当たった所から、これより動けば（柵に沿って滑るなど）歩く姿に戻す（一升）。 */
@@ -301,6 +309,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   //   ずれた時など）。進み方の決まりは変えず、姿だけ。道が見つかる・行き先が変わる・柵に沿って一升より動けば歩く姿に戻る。
   if (m.blocked && dist(r.x, r.y, m.blocked.x, m.blocked.y) > BLOCK_SLIDE) m.blocked = undefined;
   r.moving = !m.blocked;
+  m.at = nowOf(g);
   // 歩き出したら働く姿をやめる（夕暮れの帰り道・夜番の持ち場へ、斧を振る姿のまま歩かないように）。
   if (r.state === 'work') r.state = 'walk';
   // 構えの途中（溜め・弓を引く間）で歩き出したら、構えを解く（夜明けの帰り道・深手で退く道・日暮れの帰り道を、構えた姿のまま歩かないように）。
@@ -316,6 +325,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   // 道が見つからないまま遠い時は諦める。
   if ((r.pathFail ?? 0) > 3 && d > 30) {
     r.pathFail = 0;
+    m.at = undefined;
     return true;
   }
   return false;
@@ -1347,6 +1357,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         const at = pickupSpot(g, an.x, an.y);
         if (!at) { r.task = null; return; }
         tookGiveUp(r);
+        const noPath = noPathTo(r);
         // 手の届く所まで来た時だけ拾う（道がないまま遠くで着いたことにされても、川や柵の向こうから拾わない）。
         const reached = walkTo(g, r, at.x, at.y, dt, 6);
         // 道がないまま遠くで着いたことにされたら、拾わずに諦める（川や柵の向こうから拾わない）。
@@ -1361,8 +1372,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
           if (st) { t.targetId = st.id; t.x = st.doorX; t.y = st.doorY; } else r.task = null;
           return;
         }
-        // 拾いに行けなければ（近づけずに諦めた。川の向こう・輪の外など）、今日はこの獲物を選ばない。
-        if (tookGiveUp(r)) quitHunt(g, r, an.id);
+        // 道がないまま近づけずに諦めたら（川の向こう・輪の外など）、今日はこの獲物を選ばない。
+        if (tookGiveUp(r) && noPath) quitHunt(g, r, an.id);
         return;
       }
       const d = dist(r.x, r.y, an.x, an.y);
@@ -1373,11 +1384,12 @@ function runTask(g: Game, r: Resident, dt: number): void {
           if (t.phase !== 0) t.t = 0;
           t.phase = 0;
           tookGiveUp(r);
+          const noPath = noPathTo(r);
           walkTo(g, r, an.x, an.y, dt, 60);
           t.t += dt;
-          // 近づけずに諦めたら、今日はこの獲物を選ばない（選び直すと、いちばん近い同じ獲物をまた選んで、柵や川の手前で
-          //   追い続けてしまう）。長く追っても届かない時は、今までどおりやめるだけ（足の速い獲物は、また選んでよい）。
-          if (tookGiveUp(r)) quitHunt(g, r, an.id);
+          // 道がないまま近づけずに諦めたら、今日はこの獲物を選ばない（選び直すと、いちばん近い同じ獲物をまた選んで、柵や川の
+          //   手前で追い続けてしまう）。道があって届かない時は、今までどおりやめるだけ（足の速い獲物は、また選んでよい）。
+          if (tookGiveUp(r) && noPath) quitHunt(g, r, an.id);
           else if (t.t > 40) r.task = null;
         }
         return;
@@ -1598,7 +1610,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           const spot = dist(below.x, below.y, bone.x, bone.y) <= PICKUP_REACH ? below : pickupSpot(g, bone.x, bone.y);
           if (!spot) { r.task = null; return; }
           if (!walkTo(g, r, spot.x, spot.y, dt, 8)) return;
-          if (dist(bone.x, bone.y, r.x, r.y) > PICKUP_REACH) { r.task = null; return; }
+          if (dist(spot.x, spot.y, r.x, r.y) > 8) { r.task = null; return; }
         }
         r.state = 'work';
         r.moving = false;
@@ -2182,7 +2194,7 @@ function setDownLoad(g: Game, r: Resident, post: { x: number; y: number }): void
 /** 持ち場へ着く前に戦い・塞ぎ・継ぎはぎに掛かった守り手や、警鐘で破れ目に着いた守り手も、荷を置く（その場で蓄えに足す）。歩いている間は担いだまま。常に true。 */
 function settled(g: Game, r: Resident): boolean {
   // 道がないまま突き当たって立っている間は、歩いている間と同じに担いだまま（立つ姿は姿だけ）。
-  if (r.carrying && ((!r.moving && !walkBlocked(r)) || r.state === 'fight' || r.state === 'work')) deposit(g, r);
+  if (r.carrying && ((!r.moving && !walkBlocked(g, r)) || r.state === 'fight' || r.state === 'work')) deposit(g, r);
   return true;
 }
 
