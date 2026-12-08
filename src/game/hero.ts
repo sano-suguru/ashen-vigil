@@ -5,8 +5,8 @@
 import type { Game } from './game';
 import type { Resident, Settlement, Kit, DeedHero } from './types';
 import { skill } from './skills';
-import { nearestSettlement, inRing, settlementAt } from './settlement';
-import { isKnight, AWAY_RANGE } from './oath';
+import { nearestSettlement, inRing, settlementAt, canReach } from './settlement';
+import { isKnight, AWAY_RANGE, returnGear } from './oath';
 import { dist } from '../core/math';
 import { seasonOf, mendRate } from './time';
 import { winterHunger } from './character';
@@ -14,6 +14,7 @@ import { die, assignHomes, assignJobs } from './residents';
 import { dropCarried } from './expedition';
 import { lowerCorpse } from './funeral';
 import * as Npc from './npc';
+import * as Travel from './travel';
 import { PROWLING } from './constants';
 import { WOLF } from './werewolf';
 import { dropResident, dropHero } from './watch';
@@ -131,6 +132,26 @@ export function stashKit(g: Game, r: Resident): void {
   r.kit = { gear: { ...k.gear }, relics: [...k.relics], equip: { ...k.equip } };
 }
 
+/**
+ * 仕える集落が落ちた騎士の誓いを終える：授かった聖堂の剣と鎧を手放し、務めのない人に戻り、流れ者として生き残りの集落へ向かう
+ * （落ちた集落の住民のままでは、住民の一コマが走らず動かないので）。
+ */
+function endOath(g: Game, r: Resident, s: Settlement | undefined): void {
+  const granted = r.oathGear?.sword != null || r.oathGear?.armor != null;
+  if (r.kit) returnGear(r.kit.gear, r.oathGear);
+  r.oathGear = undefined;
+  r.job = 'none';
+  r.look = { ...r.look, job: 'none' };
+  const where = s ? `仕えた${s.name}は落ち` : '仕える集落はなく';
+  g.note(r, `${where}、誓いは終わった。${granted ? '聖堂の剣と鎧を手放し、' : ''}流れ者として、生き残りの集落へ向かった。`);
+  g.addLog(`${r.name}の${where}、誓いは終わった。`, 'info');
+  // 歩いて行ける生き残りの集落（なければ、いちばん近い集落）。
+  const to = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && canReach(g, r.x, r.y, o)) ?? nearestSettlement(g, r.x, r.y);
+  Travel.startTrip(g, r, 'wanderer', to, to?.x ?? r.x, to?.y ?? r.y);
+  r.trip!.from = -1;
+  r.origin = 'wanderer';
+}
+
 /** 住民に乗り移る。place なら体をその人の位置に置く。 */
 export function possess(g: Game, r: Resident, place = true): void {
   const k = g.body;
@@ -141,8 +162,13 @@ export function possess(g: Game, r: Resident, place = true): void {
   if (old !== r) dropHero(g);
   if (old && old !== r && old.alive) {
     stashKit(g, old);
-    // 生きたまま離れた騎士は、NPC の騎士の体で動き続ける（§29）。
-    if (old.job === 'knight') { const s = g.settlement(old.sid); if (s && !s.fallen) Npc.create(g, s, old, old.kit?.gear); }
+    // 生きたまま離れた騎士は、NPC の騎士の体で動き続ける（§29）。仕える集落がもう落ちていれば、誓いは終わり、ふつうの人に戻る
+    // （騎士の住民は描かず動かさないので、体のない騎士を残さない）。
+    if (old.job === 'knight') {
+      const s = g.settlement(old.sid);
+      if (s && !s.fallen) Npc.create(g, s, old, old.kit?.gear);
+      else endOath(g, old, s);
+    }
   }
   // NPC の騎士に乗り移る：その体（位置・武具）を引き継ぐ。
   const npcBody = r.job === 'knight' ? g.npcs.find((n) => n.rid === r.id && !n.gone) : undefined;
