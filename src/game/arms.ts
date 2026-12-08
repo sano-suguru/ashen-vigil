@@ -51,7 +51,7 @@ export const CHAIN = { gap: 0.45, window: 0.6 } as const;
 
 /**
  * 段 i を振った後の間。base はその人の一振りずつの間（技と傷で決まる）。中の段は短く詰め、最後の段の後に長く休む。
- * 連撃を通した長さは、その傷の合計を一振りずつの間で与えた時と同じにする（連撃で一晩の強さの釣り合い（§14）を崩さない）。
+ * 連撃を通した長さは、その傷の合計を一振りずつの間で与えた時と同じにする（連撃の拍子だけで、傷を与える速さを変えない）。
  */
 export function chainGap(steps: readonly ComboStep[], i: number, base: number): number {
   if (i < steps.length - 1) return base * CHAIN.gap * steps[i].t;

@@ -203,7 +203,7 @@ describe('騎士（§47）', () => {
     z.hp = z.maxHp = 9999;
     z.targetKind = 'npc'; z.targetId = n.id; z.winding = true; z.attackT = 0; z.cooldown = 0;
     // この振りかぶりは弾かずに下がると決めておく（弾くかはくじ。弾く方は「パリィ」の確かめで見る）。
-    g.parryPlan.set(`n${n.id}`, { foe: z.id, start: Residents.nowOf(g), parry: false, last: -1e9 });
+    g.parryPlan.set(`n${n.id}`, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g), parry: false }] });
     const hp = n.hp;
     // 斬らせず（斬れば屍者が怯んで振りかぶりが止む）、下がるかだけを見る。
     run(g, UndeadSys.USTATS.zombie.wind + 0.1, { each: () => { n.cooldown = 99; z.x = at.x + 16; z.y = at.y; if (!z.winding) z.cooldown = 99; } });
@@ -251,6 +251,29 @@ describe('パリィ（§44・§47）', () => {
     for (let i = 0; i < 30; i++) { g.clock.t += 2; expect(Brawl.willParry(g, me(0, 0, 8), horse, 100, false)).toBe(false); }
   });
 
+  test('二体に続けて振りかぶられても、振りかぶりごとに一度だけ決め、弾こうと構えている間は構えを解かない', () => {
+    const g = newGame();
+    const a = UndeadSys.spawn(g, 'zombie', 10, 0, -1), b = UndeadSys.spawn(g, 'zombie', -10, 0, -1);
+    const m = me(0, 0, 7);
+    let rolls = 0;
+    const chance = g.rng.chance.bind(g.rng);
+    g.rng.chance = (p: number) => { rolls++; return chance(p); };
+    try {
+      for (let i = 0; i < 40; i++) {
+        g.clock.t += 2; // 前の振りかぶりは終わり、a と b が少しずれて振りかぶり直す
+        a.winding = true; a.attackT = 0.3; b.winding = true; b.attackT = 0.1;
+        const before = rolls;
+        const pa = Brawl.willParry(g, m, a, 90, false);
+        const pb = Brawl.willParry(g, m, b, 90, false);
+        // 交互に何度聞かれても、決めは変わらず、くじは増えない。
+        for (let k = 0; k < 10; k++) { expect(Brawl.willParry(g, m, a, 90, false)).toBe(pa || pb); expect(Brawl.willParry(g, m, b, 90, false)).toBe(pa || pb); }
+        expect(rolls - before).toBeLessThanOrEqual(2);
+        // a を弾こうと構えていれば、b の振りかぶりにも構えたまま（くじは振らない）。
+        if (pa) expect(rolls - before).toBe(1);
+      }
+    } finally { delete (g.rng as { chance?: unknown }).chance; }
+  });
+
   /** 柵の内の開けた所の騎士と、騎士を狙って振りかぶる屍者（斬り返させない）。 */
   function knightFacing(parry: boolean) {
     const g = newGame();
@@ -264,7 +287,7 @@ describe('パリィ（§44・§47）', () => {
     const z = UndeadSys.spawn(g, 'zombie', at.x + 16, at.y, -1);
     z.hp = z.maxHp = 9999;
     z.targetKind = 'npc'; z.targetId = n.id; z.winding = true; z.attackT = 0; z.cooldown = 0;
-    g.parryPlan.set(`n${n.id}`, { foe: z.id, start: Residents.nowOf(g), parry, last: -1e9 });
+    g.parryPlan.set(`n${n.id}`, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g), parry }] });
     return { g, n, z, at };
   }
 
@@ -311,7 +334,7 @@ describe('パリィ（§44・§47）', () => {
     // 気づく所まで振りかぶりを進め、その振りかぶりは弾くと決めておく。
     z.targetKind = 'resident'; z.targetId = r.id; z.winding = true; z.cooldown = 0;
     z.attackT = Brawl.reactOf(g, 80, r.x, r.y) + 0.01;
-    g.parryPlan.set(`r${r.id}`, { foe: z.id, start: Residents.nowOf(g) - z.attackT, parry: true, last: -1e9 });
+    g.parryPlan.set(`r${r.id}`, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g) - z.attackT, parry: true }] });
     run(g, UndeadSys.USTATS.zombie.wind, { each: () => { z.x = at.x + 16; z.y = at.y; z.targetKind = 'resident'; z.targetId = r.id; }, until: () => !z.winding });
     expect(r.hp).toBe(100);
     expect(z.staggerT).toBeGreaterThan(0);
