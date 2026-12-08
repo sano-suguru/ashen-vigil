@@ -65,7 +65,7 @@ export function create(g: Game, s: Settlement, from?: Resident, gear?: Gear): Np
   return n;
 }
 
-/** 騎士の住民の、NPC の騎士の体（主人公が離れた時に集落が落ちていた騎士などは、体を持たない）。 */
+/** 騎士の住民の、NPC の騎士の体（主人公が離れた時に集落が落ちていた騎士などは、体を持たない。騎士の住民は描かないので、体のない騎士は見えない）。 */
 export function npcOf(g: Game, r: Resident): NpcKnight | undefined {
   if (r.job !== 'knight') return undefined;
   for (const n of g.npcs) if (n.rid === r.id && !n.gone && !n.dead) return n;

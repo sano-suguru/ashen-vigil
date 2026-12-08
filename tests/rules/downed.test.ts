@@ -249,7 +249,7 @@ describe('仲間が主人公を見ている（§45）', () => {
     expect(n.sayText ?? '').toContain('後ろ');
   });
 
-  test('体のない騎士の住民は、住民の記録のまま「後ろだ」と叫ぶ', () => {
+  test('体のない騎士の住民は描かれないので、「後ろだ」と叫ばない', () => {
     const g = setup();
     const o = g.rOf(g.home).find((p) => p.id !== g.heroRid && p.age >= 15 && p.inside == null)!;
     for (const p of g.residents) if (p.id !== g.heroRid && p !== o) { p.x = g.body.x + 2000; p.y = g.body.y; }
@@ -261,7 +261,7 @@ describe('仲間が主人公を見ている（§45）', () => {
     z.targetKind = 'body';
     g.warnT = 0;
     Downed.update(g, 0.01);
-    expect(o.sayText ?? '').toContain('後ろ');
+    expect(o.sayText ?? '').not.toContain('後ろ');
   });
 
   test('屍者に囲まれた主人公のそばには、守り手が助けに入る所ができる', () => {

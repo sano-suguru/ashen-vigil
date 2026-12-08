@@ -18,7 +18,6 @@ import * as Residents from './residents';
 import * as Body from './body';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
-import * as Npc from './npc';
 
 // 毎コマ使うので手元に写す（CLAUDE.md）。
 const dist = dist_, angleDiff = angleDiff_, wallBetween = wallBetween_;
@@ -469,7 +468,7 @@ function warnHero(g: Game, dt: number): void {
     if (d < best.d) { best.d = d; best.who = o; }
   };
   for (const o of g.residents) {
-    if (!o.alive || o.down || o.inside != null || o.age < 15 || o.id === g.heroRid || o.trip || o.slumberT != null || Npc.npcOf(g, o)) continue;
+    if (!o.alive || o.down || o.inside != null || o.age < 15 || o.id === g.heroRid || o.trip || o.slumberT != null || o.job === 'knight') continue;
     near(o, o.x, o.y);
   }
   for (const n of g.npcs) if (!n.dead && !n.gone) near(n, n.x, n.y);

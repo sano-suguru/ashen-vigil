@@ -710,6 +710,11 @@ describe('警鐘（§36）', () => {
     Watch.raise(g, s, b.x, b.y, b);
     expect(bell.sayText).toBeNull();
     expect(w.sayText ?? '').not.toBe('');
+    // 外にいるほかの鐘つきがいれば、見張りより先にその人が叫ぶ。
+    const bell2 = g.rOf(s).find((r) => r.age >= 15 && r.id !== g.heroRid && r !== bell && r !== w && r.job !== 'watchman' && r.job !== 'knight')!;
+    bell2.job = 'bellringer';
+    bell2.inside = null;
+    expect(Watch.crierOf(g, s)).toBe(bell2);
     bell.inside = null;
   });
 

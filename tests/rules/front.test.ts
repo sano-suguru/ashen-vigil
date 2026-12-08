@@ -245,7 +245,7 @@ describe('前線（§44 の試し）', () => {
     expect(cheers).not.toContain(r.sayText);
   });
 
-  test('体のない騎士の住民は、住民の記録のまま勝ち鬨を上げる', () => {
+  test('体のない騎士の住民は描かれないので、勝ち鬨を上げない', () => {
     const g = newGame();
     const s = village(g);
     jumpToDusk(g);
@@ -261,7 +261,7 @@ describe('前線（§44 の試し）', () => {
     u.deadT = 0.1;
     run(g, 0.5, hold);
     expect(f.done).toBe(true);
-    expect(['押し返したぞ！', 'やったぞ！', 'よし、退いた！', 'まだ立っているぞ！', '次も来い！', 'おおお！']).toContain(kr.sayText);
+    expect(['押し返したぞ！', 'やったぞ！', 'よし、退いた！', 'まだ立っているぞ！', '次も来い！', 'おおお！']).not.toContain(kr.sayText);
   });
 
   test('その波を倒し切ったら前線を解き、夜番は持ち場へ戻る。同じ波の遅れてきた者が近づけば、また前線を作る', () => {
