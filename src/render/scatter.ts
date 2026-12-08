@@ -192,7 +192,7 @@ class Field {
 
 const fields = new WeakMap<World, Field>();
 
-/** 開発中の見比べ用に、地面の飾りを描かないか（window.__decorLevel = 'off'。tools/screens/capture-place.cjs）。 */
+/** 開発中の見比べ用に、地面の飾りを描かないか（window.__decorLevel = 'off'。tools/screens/capture-place.mjs）。 */
 export function decorOff(): boolean {
   return (globalThis as { __decorLevel?: string }).__decorLevel === 'off';
 }

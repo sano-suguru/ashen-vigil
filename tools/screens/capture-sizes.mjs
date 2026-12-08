@@ -6,10 +6,10 @@
 //        npm run shots:sizes -- day night commoner （場面を選ぶ。省けばすべて）
 // 場面：day＝誓った騎士の昼（HUD と窓）・night＝誓った騎士の夜（松明）・commoner＝騎士でない主人公の昼（空腹・感染。HUD と手帳）。
 // 見比べやすいよう、記録を 4 行・告知・運んでいる物を出した、HUD が一番混んだ状態で撮る。
-const { chromium } = require('playwright');
-const fs = require('fs');
-const path = require('path');
-const OUT = path.join(__dirname, 'out', 'sizes');
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+const OUT = path.join(import.meta.dirname, 'out', 'sizes');
 fs.mkdirSync(OUT, { recursive: true });
 const BASE = process.env.BASE_URL || 'http://localhost:5173';
 const ARGS = process.argv.slice(2);
@@ -67,33 +67,6 @@ async function busy(p, hungry = false) {
   await p.waitForTimeout(700);
 }
 
-(async () => {
-  const b = await chromium.launch();
-  const errs = [];
-  const report = [];
-  for (const scene of SCENES) {
-    const p = await b.newPage({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1 });
-    p.on('pageerror', (e) => errs.push(`${scene}: ${e.message}`));
-    await SETUP[scene](p);
-    for (const size of SIZES) {
-      const [w, h] = size.split('x').map(Number);
-      await p.setViewportSize({ width: w, height: h });
-      await p.waitForTimeout(400);
-      const shots = [];
-      const take = async (name) => {
-        await p.screenshot({ path: path.join(OUT, `${size}_${name}.png`) });
-        const bad = await overlaps(p);
-        shots.push(`${name}${bad.length ? '（' + bad.join('・') + '）' : ''}`);
-      };
-      await SHOOT[scene](p, take);
-      report.push(`${size}：${shots.join('、')}`);
-    }
-    await p.close();
-  }
-  console.log(report.join('\n'));
-  console.log(errs.join('\n') || 'no errors');
-  await b.close();
-})();
 
 /** 誓った騎士の世界を開き、昼（t=150）まで進める（撮影のため騎士を守る）。 */
 async function openBound(p) {
@@ -208,3 +181,29 @@ const SHOOT = {
     await p.waitForTimeout(200);
   },
 };
+
+const b = await chromium.launch();
+const errs = [];
+const report = [];
+for (const scene of SCENES) {
+  const p = await b.newPage({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1 });
+  p.on('pageerror', (e) => errs.push(`${scene}: ${e.message}`));
+  await SETUP[scene](p);
+  for (const size of SIZES) {
+    const [w, h] = size.split('x').map(Number);
+    await p.setViewportSize({ width: w, height: h });
+    await p.waitForTimeout(400);
+    const shots = [];
+    const take = async (name) => {
+      await p.screenshot({ path: path.join(OUT, `${size}_${name}.png`) });
+      const bad = await overlaps(p);
+      shots.push(`${name}${bad.length ? '（' + bad.join('・') + '）' : ''}`);
+    };
+    await SHOOT[scene](p, take);
+    report.push(`${size}：${shots.join('、')}`);
+  }
+  await p.close();
+}
+console.log(report.join('\n'));
+console.log(errs.join('\n') || 'no errors');
+await b.close();
