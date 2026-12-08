@@ -380,7 +380,7 @@ function swingHit(g: Game): void {
 }
 
 /** 主人公が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。 */
-export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false): void {
+export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false, parriable = true): void {
   const k = g.body;
   // 時が流れている間、主人公は死なない（§26 D）。
   if (k.invulnT > 0 || g.flowing) return;
@@ -389,7 +389,7 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
-  if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25 && (k.parryT ?? 0) > 0 && PARRIABLE.has(by) && parry(g, fromX, fromY, by)) return;
+  if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25 && (k.parryT ?? 0) > 0 && parriable && PARRIABLE.has(by) && parry(g, fromX, fromY, by)) return;
   if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25) { // 背骨の長虫は低く、盾の下から来る
     k.stamina -= dmg * 1.4 * blockMul * (gearDef(k, 'shield').block ?? 1);
     k.staminaDelay = 0.6;

@@ -180,8 +180,8 @@ function towers(g: Game, s: Settlement): Building[] {
 }
 
 /** (x, y) にいちばん近い石段の下（石壁の輪で、近くに石段があれば）。 */
-function nearStair(g: Game, s: Settlement, x: number, y: number): { x: number; y: number } | null {
-  let best: { x: number; y: number } | null = null, bd = 140;
+function nearStair(g: Game, s: Settlement, x: number, y: number, max = 140): { x: number; y: number } | null {
+  let best: { x: number; y: number } | null = null, bd = max;
   for (const b of g.bOf(s)) {
     if (!hasStair(b) || !isStanding(b)) continue;
     const f = stairOf(b).foot;
@@ -823,7 +823,8 @@ function updateFront(g: Game, s: Settlement): void {
     const site = g.world.sites.find((o) => o.id === seen!.siteId);
     const from = site ?? seen;
     const a = Math.atan2(from.y - s.y, from.x - s.x);
-    const p = ringPost(g, s, a);
+    // 前線の真ん中は、群れの来る方角の輪の上（石段へ寄せない。勝ち鬨を上げる者もここから測る）。
+    const R = ringR(s) - 22, p = standAt(g, s.x + Math.cos(a) * R, s.y + Math.sin(a) * R);
     g.watchFront.set(s.id, { a, wave: seen.wave!, x: p.x, y: p.y });
     const who = ringerOf(g, s);
     if (who && who.inside == null && who.id !== g.heroRid) { // 主人公には勝手に叫ばせない
@@ -858,7 +859,9 @@ export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: 
   const now = g.clock.day * 1e5 + g.clock.t;
   if (f.shapeAt !== now) {
     f.shapeAt = now;
-    const shape = towers(g, s).length * 2 + (g.watchBreach.has(s.id) ? 1 : 0);
+    let stairs = 0;
+    for (const b of g.bOf(s)) if (hasStair(b) && isStanding(b)) stairs++;
+    const shape = (stairs * 64 + towers(g, s).length) * 2 + (g.watchBreach.has(s.id) ? 1 : 0);
     if (shape !== f.shape) { f.shape = shape; f.posts?.clear(); }
   }
   const memo = (f.posts ??= new Map()).get(r.id);
@@ -881,10 +884,10 @@ function frontPostOf(g: Game, s: Settlement, r: Resident, f: Front): { x: number
   const k = (i % n) - tw - br + Math.floor(i / n) * RING_POSTS.length; // 巡って二周目の者も、並びの続きに隙間なく立つ
   const off = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2);
   const a = f.a + (off * FRONT.gap) / Math.max(40, ringR(s) - 22);
-  // 真ん中の一人だけが石段の下に寄って上がる。ほかは輪の内側の地面に並ぶ（皆が同じ石段に寄って登らないように）。
-  if (off === 0) return ringPost(g, s, a);
-  const R = ringR(s) - 22;
-  return standAt(g, s.x + Math.cos(a) * R, s.y + Math.sin(a) * R);
+  // 真ん中の一人だけが、すぐそばに石段があれば寄って上がる（離れた石段へ寄って前線を空けない）。ほかは輪の内側の地面に並ぶ
+  //   （皆が同じ石段に寄って登らないように）。
+  const R = ringR(s) - 22, x = s.x + Math.cos(a) * R, y = s.y + Math.sin(a) * R;
+  return (off === 0 && nearStair(g, s, x, y, FRONT.gap)) || standAt(g, x, y);
 }
 
 /** 建物が破られた（village.ts の damageBuilding から）。柵・門・家・聖堂なら警鐘、柵・門なら破られた所を覚える。 */
@@ -913,6 +916,7 @@ export function onDawn(g: Game): void {
   g.watchStruckGoing.clear();
   g.watchStruckSkip.clear();
   g.watchStruckPerch.clear();
+  g.watchFrontPerch.clear();
   // 遠くの（数字で進める）集落では、狩人が昼のうちに作る矢を、夜明けにまとめて足す。
   for (const s of g.settlements) {
     if (s.fallen || g.detailed.has(s.id) || !hasPerch(g, s)) continue;

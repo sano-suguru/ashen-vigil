@@ -2011,7 +2011,7 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     const hit = post !== base ? g.watchStruckGoing.get(r.id) : undefined;
     const stay = alarm ? dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.reach
       : hit ? dist(e.perch.x, e.perch.y, hit.x, hit.y) < e.perch.reach
-      : (g.watchStruckPerch.get(r.id) !== e && (r.job === 'watchman' || !frontPost(g, home, r))) || dist(e.at.x, e.at.y, post.x, post.y) < 8; // 前線ができたら、前線の持ち場でない高い所からは降りて並ぶ（§43 の試し）
+      : (g.watchStruckPerch.get(r.id) !== e && g.watchFrontPerch.get(r.id) !== e && (r.job === 'watchman' || !frontPost(g, home, r))) || dist(e.at.x, e.at.y, post.x, post.y) < 8; // 前線ができたら、前線の持ち場でない高い所からは降りて並ぶ。前線で登った所からは、前線が解けたら降りる（§43 の試し）
     if (armed && stay) {
       Watch.climb(g, home, r, e.at, dt);
       r.state = 'idle';
@@ -2044,8 +2044,9 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     // 叩かれている柵へ寄った時は、その柵に届くと決めた高い所の下でだけ登る。
     if (!alarm && armed && (!toStruck || g.watchStruckGoing.get(r.id)?.perch)) {
       Watch.climb(g, home, r, at, dt);
-      const e2 = toStruck && g.watchPerch.get(r.id);
-      if (e2) g.watchStruckPerch.set(r.id, e2);
+      const e2 = g.watchPerch.get(r.id);
+      if (e2 && toStruck) g.watchStruckPerch.set(r.id, e2);
+      else if (e2 && frontPost(g, home, r)) g.watchFrontPerch.set(r.id, e2); // 前線の持ち場で登った
     }
   }
 }

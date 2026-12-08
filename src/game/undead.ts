@@ -645,7 +645,8 @@ export function foldRaid(g: Game, s: Settlement): void {
     back += u.paid ?? 0; // 払った分だけ返す（荷車の引き手・墓虫の一匹ずつ・鐘が呼んだ屍者・降ろされた亡骸で返し過ぎない）
     u.deadT = 2.5;
   }
-  s.raid.spawned = Math.max(0, s.raid.spawned - back);
+  // 墓虫の一匹ずつ（強さの目安の何分の一）を足し合わせた端数で、目安に届かないまま湧き続けないように丸める。
+  s.raid.spawned = Math.max(0, Math.round((s.raid.spawned - back) * 1e6) / 1e6);
   g.undead = g.undead.filter((u) => !(u.sid === s.id && u.leash == null && u.deadT >= 2.5));
 }
 
@@ -1752,7 +1753,7 @@ export function drop(g: Game, u: Undead): void {
   let hit = false;
   const k = g.body;
   const under = (x: number, y: number) => dist(x, y, u.x, u.y) < HANG.hit;
-  if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind); hit = true; }
+  if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない（§43 の試し）
   for (const r of g.residents) {
     if (!under(r.x, r.y) || !preyResident(g, GROUND, r)) continue;
     hurtResident(g, r, dmg, u.kind);
