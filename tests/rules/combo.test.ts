@@ -101,6 +101,21 @@ describe('武器ごとの連撃（§43 の試し）', () => {
     g.update(STEP, null);
     expect(u.staggerT).toBeGreaterThan(0);
   });
+
+  test('棒の二打目は、跳びかかる途中の屍犬の跳びを打ち切る。重い屍馬はよろめかない', () => {
+    const g = hero('priest');
+    const k = g.body;
+    k.facing = 0;
+    const dog = g.spawnUndead('dog', k.x + 18, k.y, -1);
+    dog.hp = 1e5; dog.leapT = 0.3;
+    const horse = g.spawnUndead('horse', k.x + 20, k.y + 4, -1);
+    horse.hp = 1e5;
+    k.combo = 1; k.action = 'attack'; k.actionT = BODY.attackHit - 0.01; k.hitDone = false;
+    g.update(STEP, null);
+    expect(dog.staggerT).toBeGreaterThan(0);
+    expect(dog.leapT ?? 0).toBe(0);
+    expect(horse.staggerT).toBe(0);
+  });
 });
 
 describe('パリィ（§43 の試し）', () => {

@@ -853,12 +853,12 @@ function updateFront(g: Game, s: Settlement): void {
 export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: number } | null {
   const f = g.watchFront.get(s.id);
   if (!f || f.done) return null;
-  // 前線ができてからは同じ所なので、夜番ごとに覚えておく（夜番ごとに毎コマ建物を見直さない）。破れ目が増えれば並びが変わるので別に覚える。
-  const key = (r.id * 2 + (g.watchBreach.has(s.id) ? 1 : 0)) * 64 + towers(g, s).length; // 破れ目・見張り台の数が変われば並びが変わる
-  const memo = (f.posts ??= new Map()).get(key);
+  // 前線ができてからは同じ所なので、夜番ごとに覚えておく（夜番ごとに毎コマ建物を見直さない）。
+  // 建物が破られれば（破れ目ができる・見張り台が崩れる）並びが変わるので、onBroken で忘れる。
+  const memo = (f.posts ??= new Map()).get(r.id);
   if (memo !== undefined) return memo;
   const p = frontPostOf(g, s, r, f);
-  f.posts.set(key, p);
+  f.posts.set(r.id, p);
   return p;
 }
 
@@ -884,6 +884,7 @@ function frontPostOf(g: Game, s: Settlement, r: Resident, f: Front): { x: number
 export function onBroken(g: Game, b: Building, plugged = false): void {
   const s = g.settlement(b.sid);
   if (!s || !g.night) return;
+  g.watchFront.get(s.id)?.posts?.clear(); // 前線の持ち場の並びを求め直す（§43 の試し）
   // 急ごしらえで塞いだ山がまた破られたら、同じ所でも新しい破れ目として叫ぶ（叫んだ覚えから外す）。
   const a = plugged ? g.watchAlarm.get(s.id) : undefined;
   if (a?.told) a.told = a.told.filter((t) => t.bid !== b.id && Math.hypot(t.x - b.x, t.y - b.y) >= SAME_R);

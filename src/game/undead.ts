@@ -562,12 +562,13 @@ function updateSpawning(g: Game, dt: number): void {
     }
     // 吊られ屍：深い森から来る群れの、屍者の枠の 2 割。場所と集落の間の森の木に吊られて待つ（設計書 §28）。
     kind = promoteHorse(g, raid, s, ageOf(g, st), kind);
-    if (USTATS[kind].cost > raid.budget - raid.spawned) kind = 'zombie'; // 屍馬は重いので、残りの枠に収まらなければ屍者のまま
+    if (USTATS[kind].cost > raid.budget - raid.spawned) { if (kind === 'horse') raid.horses = (raid.horses ?? 1) - 1; kind = 'zombie'; } // 屍馬は重いので、残りの枠に収まらなければ屍者のまま
     // 屍犬：三〜四匹の群れで、まとめて出る。
     // 墓虫：墓所から来る群れの、屍者の枠の 1 割が一つの群れになる。
     // 屍者は前の半分と数えるので、残りが屍者一体分しかない時に、それより重い物（墓虫の群れ・犬の群れ・吊られ屍）へ変えない（§43 の試し）。
     const room = raid.budget - raid.spawned;
     const swarmN = kind === 'zombie' ? swarmSize(g, raid, s, ageOf(g, st)) : 0;
+    if (swarmN > 0 && room < 1) raid.swarms = (raid.swarms ?? 1) - 1; // 枠に収まらず湧かせなかった群れは、今夜の数に入れない
     if (swarmN > 0 && room >= 1) {
       const n0 = g.undead.length;
       spawnSwarm(g, st, s, swarmN);
@@ -576,6 +577,7 @@ function updateSpawning(g: Game, dt: number): void {
       continue;
     }
     const packN = kind === 'zombie' ? dogPackSize(g, raid, s, ageOf(g, st)) : 0;
+    if (packN > 0 && packN * USTATS.dog.cost > room) raid.packs = (raid.packs ?? 1) - 1;
     if (packN > 0 && packN * USTATS.dog.cost <= room) {
       const n0 = g.undead.length;
       spawnPack(g, st, s, packN);

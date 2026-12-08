@@ -309,7 +309,7 @@ function swingHit(g: Game): void {
     if (u.kind === 'wraith') dmg *= sw.wraith ?? 1;
     // 空の鎧：どこから斬っても構えで受け、構えが尽きて膝をついた間は倍で通る（設計書 §28）。
     if (u.kind === 'armor') {
-      strikeByHero(true, k.offhand === 'torch');
+      strikeByHero(true, k.offhand === 'torch', true);
       strikeArmor(g, u, dmg, sw.guardDmg ?? 1);
       strikeByHero(false);
       continue;
@@ -333,7 +333,12 @@ function swingHit(g: Game): void {
     if (u.segs) strikeWorm(g, u, dmg, node);
     else damageUndead(g, u, dmg, Math.cos(a) * 10 * st.knock, Math.sin(a) * 10 * st.knock);
     // 棒の二打目：構えのない敵を短くよろめかせる。
-    if (st.daze && u.hp > 0 && u.maxGuard <= 0 && !u.boss && !u.segs) { u.staggerT = Math.max(u.staggerT, st.daze); u.winding = false; }
+    //   重い屍馬・人狼は止まらない（弾けないのと同じ）。跳ぶ・駆ける最中の獣は、その跳び・駆けを打ち切る（よろめきの後に続きを跳ばない）。
+    if (st.daze && u.hp > 0 && u.maxGuard <= 0 && !u.boss && !u.segs && u.kind !== 'horse' && u.kind !== 'werewolf') {
+      u.staggerT = Math.max(u.staggerT, st.daze);
+      u.winding = false; u.attackT = 0;
+      u.crouchT = undefined; u.leapT = undefined; u.dashT = undefined; u.rearT = undefined;
+    }
     strikeByHero(false);
     // 溺れ屍は斬られると泥を撒き、主人公の足を少し遅くする。
     if (u.variant === 'drowned') {
