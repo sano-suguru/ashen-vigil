@@ -224,6 +224,21 @@ describe('大群を世界の中から伝える（§33 の 29）', () => {
     expect(g.log.slice(before).some((e) => e.text.includes('見張り'))).toBe(false);
   });
 
+  test('主人公・倒れ伏した見張りは、兆しを言わない', () => {
+    const g = newGame();
+    const s = g.home;
+    addAdults(g, s, 6);
+    const all = g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15);
+    expect(all.length).toBeGreaterThanOrEqual(1);
+    for (const r of all) r.down = { t: 99, by: 'zombie', raise: 0, since: 0 };
+    expect(Undead.omenWatch(g, s)).toBeUndefined();
+    const w = all[0];
+    w.down = undefined;
+    expect(Undead.omenWatch(g, s)).toBe(w);
+    g.body.rid = w.id;
+    expect(Undead.omenWatch(g, s)).toBeUndefined();
+  });
+
   test('主人公が遠くにいて聞けない時は、見張りの兆しをできごとに残す', () => {
     const { g, w, before } = omenEvening(false);
     expect(g.log.slice(before).some((e) => e.text.includes(`見張り${w.name}が言う。「`))).toBe(true);

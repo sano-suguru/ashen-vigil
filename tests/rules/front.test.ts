@@ -9,6 +9,8 @@ import * as Watch from '../../src/game/watch';
 import * as UndeadSys from '../../src/game/undead';
 import * as Residents from '../../src/game/residents';
 import * as Funeral from '../../src/game/funeral';
+import * as Npc from '../../src/game/npc';
+import * as Downed from '../../src/game/downed';
 import { STAND } from '../../src/game/constants';
 import { addAdults, fencedOf, jumpToDusk, newGame, noRaids, place, run, teleport } from '../helpers/game';
 
@@ -264,6 +266,52 @@ describe('前線（§44 の試し）', () => {
     run(g, 0.2, hold);
     expect(r1.inside).toBeNull();
     expect(Watch.frontPost(g, s, r2)).toEqual(mid);
+  });
+
+  test('波を押し返すと、前線のそばの騎士は体の頭の上で声を上げ、倒れ伏した見張りは声を上げない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const r = groundWatch(g, s);
+    const u = comer(g, s, 0, 150);
+    run(g, 1);
+    const f = g.watchFront.get(s.id)!;
+    // 騎士の体は前線のそば、住民の記録は遠くの家の中（古いまま）。
+    const kr = g.rOf(s).find((o) => o.age >= 15 && o.id !== g.heroRid && o !== r)!;
+    const n = Npc.create(g, s, kr);
+    kr.x = s.x - 2000; kr.inside = -1;
+    // 前線のそばで倒れ伏した夜番。
+    r.x = f.x; r.y = f.y; r.inside = null;
+    Downed.fall(g, r, 'zombie');
+    r.sayText = null; r.sayT = 0;
+    const hold = { each: () => { n.x = f.x; n.y = f.y; } };
+    u.hp = 0;
+    u.deadT = 0.1;
+    run(g, 0.5, hold);
+    expect(f.done).toBe(true);
+    const cheers = ['押し返したぞ！', 'やったぞ！', 'よし、退いた！', 'まだ立っているぞ！', '次も来い！', 'おおお！'];
+    expect(cheers).toContain(n.sayText);
+    expect(cheers).not.toContain(kr.sayText);
+    expect(cheers).not.toContain(r.sayText);
+  });
+
+  test('体のない騎士の住民は描かれないので、勝ち鬨を上げない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    groundWatch(g, s);
+    const u = comer(g, s, 0, 150);
+    run(g, 1);
+    const f = g.watchFront.get(s.id)!;
+    const kr = g.rOf(s).find((o) => o.age >= 15 && o.id !== g.heroRid && o.job !== 'knight')!;
+    kr.job = 'knight';
+    g.npcs = g.npcs.filter((n) => n.rid !== kr.id);
+    const hold = { each: () => { kr.x = f.x; kr.y = f.y; kr.inside = null; } };
+    u.hp = 0;
+    u.deadT = 0.1;
+    run(g, 0.5, hold);
+    expect(f.done).toBe(true);
+    expect(['押し返したぞ！', 'やったぞ！', 'よし、退いた！', 'まだ立っているぞ！', '次も来い！', 'おおお！']).not.toContain(kr.sayText);
   });
 
   test('その波を倒し切ったら前線を解き、夜番は持ち場へ戻る。同じ波の遅れてきた者が近づけば、また前線を作る', () => {
