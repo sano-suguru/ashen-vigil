@@ -364,6 +364,9 @@ async function boot(): Promise<void> {
   const devSeed = import.meta.env.DEV ? new URLSearchParams(location.search).get('seed') : null;
   if (devSeed != null) {
     const b = new URLSearchParams(location.search).get('birth');
+    // 知らない生まれは止める（通すと、名前の無い生まれの主人公ができて、手帳の「あなた」の頁で落ちる）。
+    const known = [...Object.keys(Birth.BIRTHS), 'knight', 'lottery'];
+    if (b && !known.includes(b)) throw new Error(`?birth=${b} は知らない生まれ。使えるのは ${known.join('・')}`);
     game = new Game(Number(devSeed), undefined, b ? { birth: b as never } : {});
     renderer.setWorld(game);
     Loading.dismiss();

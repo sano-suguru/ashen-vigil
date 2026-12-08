@@ -1,4 +1,4 @@
-"""capture.cjs が撮った画像を、場面ごとに「効果：切 / 低 / 高」と並べる。
+"""capture.mjs が撮った画像を、場面ごとに「効果：切 / 低 / 高」と並べる。
 python3 compose.py <出力フォルダ>
 """
 import sys
