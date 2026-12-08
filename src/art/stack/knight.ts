@@ -155,7 +155,7 @@ export function rigOf(off: Off, pose: KnPose, f: number): Rig {
       if (f === 1) { r.handR = [-0.6, 6.4, 16]; r.sword = [0.62, 0.78, -0.08]; r.stride = [2.6, -2]; r.bob = 1; r.sway = 1; }
       if (f === 2) { r.handR = [2.4, 5.2, 13.5]; r.sword = [0.75, 0.25, -0.6]; r.stride = [2, -2]; r.sway = 0.6; }
       break;
-    // 連撃の二段目（§44 の試し）：振り下ろした低い所から、手首を返して左下から右上へ斬り上げる。
+    // 連撃の二段目（§44）：振り下ろした低い所から、手首を返して左下から右上へ斬り上げる。
     case 'attack2':
       if (f === 0) { r.handR = [3.0, 2.0, 12.5]; r.sword = [0.7, -0.2, -0.68]; r.stride = [2, -1.8]; r.bob = 1; r.lean = 0.12; }
       if (f === 1) { r.handR = [-2.6, 6.0, 21]; r.sword = [-0.55, 0.6, 0.58]; r.stride = [2.6, -2.2]; r.sway = 1; r.lean = -0.04; }

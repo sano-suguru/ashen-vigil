@@ -350,7 +350,7 @@ function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6,
   return false;
 }
 
-/** 騎士の「戦う」の技（§47 の試し：下がる・回り込むは、技に関わらず技の高い人と同じにできる。振りの間は技のまま）。 */
+/** 騎士の「戦う」の技（§47：下がる・回り込むは、技に関わらず技の高い人と同じにできる。振りの間は技のまま）。 */
 function knightSkill(g: Game, n: NpcKnight): { skill: number; wits: number } {
   const skill = skillOf(residentOf(g, n), 'fight');
   return { skill, wits: Math.max(skill, brawl().flank) };

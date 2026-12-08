@@ -158,7 +158,7 @@ describe('振りの間（§47）', () => {
   });
 });
 
-describe('騎士（§47 の試し）', () => {
+describe('騎士（§47）', () => {
   test('騎士は、近くの敵より倒れた住民を襲う敵へ向かう', () => {
     const g = newGame();
     const s = village(g);

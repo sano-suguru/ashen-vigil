@@ -36,7 +36,7 @@ const stepAway: typeof Brawl.stepAway = (g, me, u, step, ok) => (awayL ??= Brawl
 const swingGap: typeof Brawl.swingGap = (b, sk, hurt) => (gapL ??= Brawl.swingGap)(b, sk, hurt);
 
 /**
- * 主人公が、守り手の立つ所（持ち場か前線）のそばの地面で戦っている（夜の守り手が踏みとどまる。§44 の試し）。
+ * 主人公が、守り手の立つ所（持ち場か前線）のそばの地面で戦っている（夜の守り手が踏みとどまる。§44）。
  * 守り手が今いる所でなく立つ所で測る（聖堂へ退く途中で主人公に近づいて引き返し、持ち場へ戻る途中で離れてまた退く、を繰り返さないように）。
  */
 function rallied(g: Game, at: { x: number; y: number }): boolean {
@@ -1975,7 +1975,7 @@ function footOf(g: Game, r: Resident): { x: number; y: number } {
  * なければ持ち場（base）。柵越しには打てないので、破られたらすぐ迎え撃てるよう寄っておく（§36）。
  */
 function guardPost(g: Game, home: Settlement, r: Resident, base: { x: number; y: number }): { x: number; y: number } {
-  // base は持ち場（前線があれば前線の持ち場。§44 の試し）。叩かれている柵があれば、まずそこへ（今破られかけている柵が先）。
+  // base は持ち場（前線があれば前線の持ち場。§44）。叩かれている柵があれば、まずそこへ（今破られかけている柵が先）。
   if (!g.watchStruck.has(home.id) || Watch.callOf(g, home, footOf(g, r).x, footOf(g, r).y, base)) return base;
   // 持ち場のそばに敵がいる間は、遠くの叩かれている柵へは行かない（見張りは門を空けない。門が叩かれても、叩かれている柵には数えないため）。
   const near = Watch.foeNear(g, base.x, base.y);
@@ -2270,7 +2270,7 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     // 上に残るか・上がるかは、延ばす前の届く遠さ（aim）で決める（届く遠さを延ばして、破れ目へ駆け下りる者を減らさない。§45）。
     const stay = alarm ? dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.aim
       : hit ? dist(e.perch.x, e.perch.y, hit.x, hit.y) < e.perch.aim
-      : (g.watchStruckPerch.get(r.id) !== e && g.watchFrontPerch.get(r.id) !== e && (r.job === 'watchman' || !frontPost(g, home, r))) || dist(e.at.x, e.at.y, post.x, post.y) < 8; // 前線ができたら、前線の持ち場でない高い所からは降りて並ぶ。前線で登った所からは、前線が解けたら降りる（§44 の試し）
+      : (g.watchStruckPerch.get(r.id) !== e && g.watchFrontPerch.get(r.id) !== e && (r.job === 'watchman' || !frontPost(g, home, r))) || dist(e.at.x, e.at.y, post.x, post.y) < 8; // 前線ができたら、前線の持ち場でない高い所からは降りて並ぶ。前線で登った所からは、前線が解けたら降りる（§44）
     if (armed && stay) {
       Watch.climb(g, home, r, e.at, dt);
       r.state = 'idle';
@@ -2553,7 +2553,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   dropDayTask(r);
   // 警鐘で起きた大人（§36）：戦い慣れていないので、一撃受けたら（か、退く体力を切ったら）聖堂へ退き、その警鐘の間はもう出ない。
   const hit = g.watchRoused.get(home.id)?.get(r.id); // 毎コマ住民ごとに呼ぶので、Game の値を直に読む
-  // 主人公がそばで戦っていれば踏みとどまる（一撃受けても退かず、退く体力も下がる。§44 の試し）。
+  // 主人公がそばで戦っていれば踏みとどまる（一撃受けても退かず、退く体力も下がる。§44）。
   // 打って出てついて行った者は、先頭のそばの立つ所で測る（§45）。
   const sortie = g.sortieOut.size ? followSpot(g, home, r) : null;
   const rally = g.heroFightT > 0 && rallied(g, sortie ?? ((hit != null && alarmOf(g, home)) || frontPost(g, home, r) || watchPostOf(g, home, r)));
@@ -2595,7 +2595,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   const roused = hit != null;
   // 起きた大人は、持ち場でなく破れ目に立つ。
   const base = (roused && alarmOf(g, home)) || watchPostOf(g, home, r);
-  // 群れの来る方角に前線があれば、夜番の持ち場はそこ（§44 の試し）。叫びに応えるか・叩かれている柵へ寄るかも、前線のそばで決める（前線を離れない）。
+  // 群れの来る方角に前線があれば、夜番の持ち場はそこ（§44）。叫びに応えるか・叩かれている柵へ寄るかも、前線のそばで決める（前線を離れない）。
   // 囲まれた主人公のそばにいれば、持ち場（前線）を少し離れて助けに入る（§45）。柵の向こうへは出ない。
   const bs = g.heroBeset;
   const assist = bs && !aloftL(g, r) && Math.abs(bs.x - r.x) < ASSIST_R && dist(bs.x, bs.y, r.x, r.y) < ASSIST_R && !wallBetween(g.world, r.x, r.y, bs.x, bs.y) ? bs : null;

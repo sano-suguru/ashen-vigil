@@ -1,4 +1,4 @@
-// 武器ごとの連撃とパリィ（設計書 §44 の試し）：剣は三連撃で三段目が広く重い、槍は二連の突き、棒は二連打の二打目でよろめかせ、
+// 武器ごとの連撃とパリィ（設計書 §44）：剣は三連撃で三段目が広く重い、槍は二連の突き、棒は二連打の二打目でよろめかせ、
 // 仕事道具は連撃のない重い一振り。盾を構えた瞬間に受けた一撃は弾き、スタミナも体力も減らず、打った敵がよろめく。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
@@ -37,7 +37,7 @@ function swings(g: Game, sec: number): number[] {
   return out;
 }
 
-describe('武器ごとの連撃（§44 の試し）', () => {
+describe('武器ごとの連撃（§44）', () => {
   test('剣は三連撃で、三段目は広く重い。三段の後は初めに戻る', () => {
     const g = hero('farmer', true);
     expect(Hero.weaponOf(g).kind).toBe('sword');
@@ -179,7 +179,7 @@ describe('武器ごとの連撃（§44 の試し）', () => {
   });
 });
 
-describe('パリィ（§44 の試し）', () => {
+describe('パリィ（§44）', () => {
   /** 主人公の正面に骸骨兵を置き、盾を構えた何秒後かに、その骸骨兵の一撃を受ける。 */
   function block(after: number) {
     const g = hero('farmer');
@@ -402,7 +402,7 @@ describe('パリィ（§44 の試し）', () => {
   });
 });
 
-describe('とどめの一撃と、向きのある揺れ（§44 の試し）', () => {
+describe('とどめの一撃と、向きのある揺れ（§44）', () => {
   /** 主人公の正面の屍者に一撃を当てる（体力 hp）。 */
   function strike(hp: number) {
     const g = hero('farmer', true);

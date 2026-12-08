@@ -40,7 +40,7 @@ import { Birds, birdSky, flockAt, birdOnGround, birdInFlight, CELL as BIRD_CELL,
 import { FrameMarks, FrameProf, profMode } from './prof';
 import { BODY, comboStep, plantedTorch } from '../game/body';
 import type { KnWork, KnPose } from '../art/stack/knight';
-/** 連撃の段ごとの姿（§44 の試し）：一段目は振り下ろし、二段目は斬り上げ（槍は低い二の突き・棒は横払い）、三段目は薙ぎ払い。 */
+/** 連撃の段ごとの姿（§44）：一段目は振り下ろし、二段目は斬り上げ（槍は低い二の突き・棒は横払い）、三段目は薙ぎ払い。 */
 const ATTACK_POSE: KnPose[] = ['attack', 'attack2', 'attack3'];
 /** 打たれてのけぞる姿のある者（よろめきの姿が後ろへ反る形の者。鎧の亡者のよろめきは崩れた姿なので除く）。 */
 const RECOIL = new Set<Undead['kind']>(['zombie', 'skeleton', 'bloated', 'dog', 'deadknight']); // 人狼は打たれても止まらないので、のけぞる姿も見せない
@@ -487,7 +487,7 @@ export class Renderer {
     clampCam(cam);
     const shake = g.shake;
     const sx = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0, sy = shake > 0 ? (Math.random() - 0.5) * shake * 10 : 0;
-    // 向きのある揺れ（§44 の試し）：打った・打たれた向きへ画面が押され、揺れが引くにつれて戻る。でたらめな揺れは弱く残す。
+    // 向きのある揺れ（§44）：打った・打たれた向きへ画面が押され、揺れが引くにつれて戻る。でたらめな揺れは弱く残す。
     const dir = g.shakeA != null && shake > 0 && shake <= g.shakeAMax + 1e-6, push = dir ? shake * 9 : 0;
     const jit = dir ? 0.35 : 1;
     const offX = (sx * jit) / cam.zoom - (dir ? Math.cos(g.shakeA!) * push / cam.zoom : 0);
@@ -1273,7 +1273,7 @@ export class Renderer {
       // 地面に落ちた血の跡：打った向きの先に数滴。終わりの 1 秒で薄れる（§38）。
       const [ux, uy] = this.screenDir(f.x, f.y, 0, f.angle ?? 0);
       const base = Math.atan2(uy, ux), k = Math.min(1, (f.life - f.t) / 1.0);
-      // 濃い赤と黒ずんだ赤の滴。とどめの一撃（big）は、倒れた所に広い溜まりと、遠くまで飛んだ滴（§44 の試し）。
+      // 濃い赤と黒ずんだ赤の滴。とどめの一撃（big）は、倒れた所に広い溜まりと、遠くまで飛んだ滴（§44）。
       const n = f.big ? 10 : 6, reach = f.big ? 1.6 : 1;
       if (f.big) {
         ctx.fillStyle = `rgba(70,14,12,${0.75 * k})`;
@@ -1443,7 +1443,7 @@ export class Renderer {
 
   /**
    * 昼、建物・木・岩などの影を地面に落とす。影どうしは影の絵にまとめて描いてから一度だけ重ねる（重なっても二重に濃くならない）。
-   * 日の向きは世界に決まっていて、日の強さは重ねる時の濃さなので、影の絵は、描く影（絵と画面の位置）が前のコマと同じなら描き直さない（設計書 §10「日の影」）。
+   * 日の向きは世界に決まっていて、日の強さは重ねる時の濃さなので、影の絵は、描く影（絵と画面の位置）が前のコマと同じなら描き直さない（設計書 §10「昼の光」）。
    */
   private drawSunShadows(g: Game, list: Drawable[], dk: number): void {
     const T = SUN_TUNE;
@@ -2545,7 +2545,7 @@ export class Renderer {
     if (this.figTint && ctx === this.sctx) this.xrayFigure(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
     if (typeof flash === 'number' && flash > 0.84) {
       // 打たれた最初の 0.03 秒ほど（1〜2 コマ）：形のまま淡い白で覆う（仕上げの光のにじみで膨らまないよう、真っ白にはしない）。
-      // 長く白いままだと、のけぞりと火の粉が白に埋もれるので短くする（§44 の試し）。
+      // 長く白いままだと、のけぞりと火の粉が白に埋もれるので短くする（§44）。
       ctx.globalAlpha = alpha * 0.6;
       ctx.drawImage(whiteOf(sp.canvas), dx, dy, sp.canvas.width * k, sp.canvas.height * k);
     } else if (flash) {
@@ -2660,7 +2660,7 @@ export class Renderer {
     let pose: 'walk' | 'attack' | 'guard' | 'stagger' | 'down' = 'walk';
     let frame = Math.floor(u.anim * (u.kind === 'zombie' || u.kind === 'bloated' ? 4 : u.kind === 'dog' || u.kind === 'werewolf' ? 8 : 6));
     if (dead) pose = 'down';
-    // 空の鎧は、構えが尽きて膝をついた時だけ崩れた姿（弾かれてよろめいただけでは、鎧の固さは崩れない。§44 の試し）。
+    // 空の鎧は、構えが尽きて膝をついた時だけ崩れた姿（弾かれてよろめいただけでは、鎧の固さは崩れない。§44）。
     else if (u.staggerT > 0 && !(u.kind === 'armor' && u.guard > 0)) pose = 'stagger';
     else if (u.winding) { pose = 'attack'; frame = u.attackT < 0.6 * 0.8 ? 0 : 1; }
     else if (u.cooldown > 0.7 && !u.moving) { pose = 'attack'; frame = 2; }
@@ -2703,7 +2703,7 @@ export class Renderer {
       else if ((u.fly ?? 0) < 1) { pose = 'stagger'; frame = u.moving ? 0 : Math.floor(time * 3 + u.id) % 2; }
       else { pose = 'walk'; frame = Math.floor(time * ((u.scatterT ?? 0) > 0 || u.leaveT != null ? 14 : 10) + u.id); }
     }
-    // のけぞり（§44 の試し）：打たれた直後の一瞬、よろめきの姿（後ろへ反る）を借りる。
+    // のけぞり（§44）：打たれた直後の一瞬、よろめきの姿（後ろへ反る）を借りる。
     // 振りかぶっている者はのけぞらない（予兆を消さない。打たれても止まらない者だと見て分かる）。
     const warn = (u.crouchT ?? 0) > 0 || (u.leapT ?? 0) > 0 || (u.hopWarn ?? 0) > 0 || (u.hopT ?? 0) > 0; // 屍犬・人狼の跳ぶ予兆
     if (!dead && u.hurtT > 0.08 && RECOIL.has(u.kind) && !u.winding && !warn && !u.hang && !u.rising && u.staggerT <= 0) { pose = 'stagger'; frame = u.kind === 'skeleton' ? 1 : 0; }
@@ -3189,7 +3189,7 @@ export class Renderer {
             }
             break;
           }
-          // 打った向きの先へ、骨の欠片と火花が速く散る（先ほど速く、細い筋を引く。§38）。とどめ（big）は多く遠くまで（§44 の試し）。
+          // 打った向きの先へ、骨の欠片と火花が速く散る（先ほど速く、細い筋を引く。§38）。とどめ（big）は多く遠くまで（§44）。
           const [ux, uy] = this.screenDir(f.x, f.y, f.z, f.angle);
           for (let i = 0; i < (f.big ? 14 : 7); i++) {
             const h = fxHash(f, i), a = Math.atan2(uy, ux) + (h - 0.5) * (f.big ? 2 : 1.5), sp = (12 + fxHash(f, i + 9) * 14) * z * (f.big ? 1.6 : 1);
@@ -3211,7 +3211,7 @@ export class Renderer {
             break;
           }
           // 打った向きの先へ、血が弧を描いて飛び、地面へ落ちる（§38）。夜の暗い地面に沈まないよう、濃い赤に明るい赤を混ぜ、
-          // 粒を多く大きめにする（§44 の試し）。とどめの一撃（big）は、さらに多く遠くまで飛ぶ。
+          // 粒を多く大きめにする（§44）。とどめの一撃（big）は、さらに多く遠くまで飛ぶ。
           const [ux, uy] = this.screenDir(f.x, f.y, f.z, f.angle);
           const base = Math.atan2(uy, ux), fall = f.z * z, n = f.big ? 18 : 11, reach = f.big ? 1.7 : 1;
           for (let i = 0; i < n; i++) {
@@ -3303,7 +3303,7 @@ export class Renderer {
           break;
         }
         case 'impact': {
-          // 一撃が当たった瞬間の火の粉（§38・§44 の試し）。線は引かず、当たった所から点の粒が散る。
+          // 一撃が当たった瞬間の火の粉（§38・§44）。線は引かず、当たった所から点の粒が散る。
           // 斬る：打った向きの先へ扇に広く散り、斬った向きへ流れる。突く：打った向きへ細く速く抜ける。打つ：まわりへ丸く弾け、土埃の粒が落ちる。
           // 向きのない当たりは、まわりへ少し。始めの一瞬だけ、当たった所の芯が小さく光る。
           const style = f.angle == null ? 'none' : f.style ?? 'cut';

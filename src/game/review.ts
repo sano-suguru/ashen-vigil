@@ -27,7 +27,7 @@ export interface Title {
 export interface Review {
   name: string;
   head: string;
-  /** 生まれた年（「大崩れから二年、凍ての年――灰原村が落ちた年に生まれた。」）。§27。 */
+  /** 生まれた年（「大崩れから二年――灰原村が落ちた年に生まれた。」）。§27。 */
   born: string;
   death: string;
   path: { age: number | null; day: number; text: string }[];
