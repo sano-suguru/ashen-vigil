@@ -893,13 +893,6 @@ function updateFront(g: Game, s: Settlement): void {
   }
 }
 
-/** 群れの方角を叫ぶ者：外にいる鐘つき、いなければ外にいる見張り（家で眠る鐘つきの代わりに、見張りが叫ぶ）。主人公には勝手に叫ばせない。 */
-function crierOf(g: Game, s: Settlement): Resident | undefined {
-  const out = (o: Resident) => o.inside == null && o.id !== g.heroRid;
-  const ringer = ringerOf(g, s);
-  return ringer && out(ringer) ? ringer : g.rOf(s).find((o) => o.job === 'watchman' && o.age >= 15 && !o.hidden && o.beast == null && o.slumberT == null && o.infectedDay == null && o.exiled == null && out(o));
-}
-
 /** 別働隊が近づいた：鐘つきか見張りが、その来る場所の方角を「も」で叫ぶ（§44。集落・波ごとに一度。叫べる者がいなければ、いる時にまた試す）。 */
 function flankCry(g: Game, s: Settlement, u: Undead): void {
   const done = g.watchFlankCried.get(s.id);
