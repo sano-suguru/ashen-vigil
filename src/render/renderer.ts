@@ -10,6 +10,7 @@ import { Ground } from './ground';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
+import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
@@ -1401,8 +1402,8 @@ export class Renderer {
     if (alpha < 0.5) return;
     const sun = this.frameSun;
     const sh = getShadow(name, variant, angle, ruin, cut, scale, sun.idx, sun.unit[0], sun.unit[1]);
-    // 足場は向きが変わると組む面も変わる（別の模型になる）ので、隣の向きを先に作っても使わない。
-    if (this.prefetchNow && name !== 'scaffold') {
+    // 足場は向きが変わると組む面も変わる（別の模型になる）ので、隣の向きを先に作っても使わない。杭と縄も畑の印が付いている間だけの物なので、先に作らない。
+    if (this.prefetchNow && name !== 'scaffold' && name !== 'ropeline') {
       // カメラを回すと、物の向きと日の向きが同じ刻みだけずれる。その組を先に作っておく（drawModel の先に焼くのと同じ）。
       const step = (Math.PI * 2) / ANGLE_STEPS;
       for (const d of [-1, 1, -2, 2]) {
@@ -1571,7 +1572,7 @@ export class Renderer {
 
     // 建物。
     for (const b of g.buildings) {
-      if (!inView(b.x, b.y, 60)) continue;
+      if (!inView(b.x, b.y, b.evict ? 100 : 60)) continue;
       if (b.progress <= 0 && isWall(b.type)) continue;
       const key = keyOf(b.x, b.y) + (b.type === 'farm' ? -1e5 : 0);
       const see = key > kKey && !BUILD_DEFS[b.type].walkable;
@@ -1589,6 +1590,18 @@ export class Renderer {
         // 足場も地面に影を落とす（柱と板の細い影）。
         if (scaffold > 0) { const sc = this.scaffoldLook(b); this.castShadow('scaffold', sc.variant, sc.x, sc.y, this.cam.angle + b.rot, 0, 1, 1, scaffold); }
       } });
+      // 新しい柵の線にかかる畑の杭と縄（§6）：辺ごとに一枚の絵で焼く。
+      // 外がカメラの向こうを向いた奥の辺は、畑の編み垣と穂の陰になるので、畑より先に描く（奥の辺のさらに奥に立つ人には縄がかぶらないが、
+      // 畑は地面と同じく誰よりも先に描くので、ほかの置き方では編み垣の上に杭が立って見えた）。
+      // 手前の辺は、画面の帯に切り分けて、帯ごとにその所の前後で描く（手前の縄は畑の中の人の足を隠す）。
+      if (b.type === 'farm' && b.evict)
+        for (const r of this.ropeSides(b)) {
+          const a = cam.angle + r.rot, v = ropeLineVariant(r.len, r.seed);
+          const draw = () => this.drawModel('ropeline', v, r.x, r.y, a, 0, 1), shadow = () => this.castShadow('ropeline', v, r.x, r.y, a, 0, 1, 1);
+          const out = cam.toScreen(r.x + Math.sin(r.rot), r.y - Math.cos(r.rot)).y - cam.toScreen(r.x, r.y).y; // 外向き（辺の向きを右へ回した向き）が画面の上へ向くか
+          if (out < 0) { list.push({ key: key - 1, draw, shadow }); continue; }
+          for (const st of this.ropeStrips(r)) list.push({ key: st.key, draw: () => this.drawClipped(st.clip, draw), shadow: st.first ? shadow : undefined });
+        }
       // 建てている途中の建物の脇の、運び込んだ資材の山（使うほど減る）。
       if (b.supplied && b.progress < 1 && !isWall(b.type)) {
         const pile = this.pileSpot(b);
@@ -2061,7 +2074,7 @@ export class Renderer {
   /** lean は風の傾き：根元（地面の点）を軸に、上へ 1 画素ごとに横へずらす画素（wind.ts）。 */
   private drawModel(name: ModelName, variant: number, x: number, y: number, angle: number, ruin: number, cut: number, alpha = 1, scale = 1, see = false, flat = false, lean = 0): void {
     const b = getBaked(name, variant, angle, ruin, cut, scale);
-    if (this.prefetchNow && name !== 'scaffold') {
+    if (this.prefetchNow && name !== 'scaffold' && name !== 'ropeline') {
       // カメラを回すと通る隣の向き（45° ＝ 2 刻みまで）を、止まっている間に先に焼いておく。
       // 積むのは 20 コマに 1 度（描く物は多いので、毎コマ鍵を作らない。待ち行列は重なりを省く）。
       const step = (Math.PI * 2) / ANGLE_STEPS;
@@ -2282,8 +2295,6 @@ export class Renderer {
     this.drawModel(model, variant, b.x, b.y, this.cam.angle + b.rot, ruin, cut, alpha, BUILDING_SCALE, see);
     // 聖堂の鐘の傾いた姿（設計書 §41）を、カメラが止まっている間に先に焼いておく（鳴り始めに焼くと、そのコマが引っかかる）。
     if (b.type === 'chapel' && this.camStill && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
-    // 新しい柵の線にかかる畑：四隅に杭を打ち、縄を張る（設計書 §6）。
-    if (b.type === 'farm' && b.evict) this.ropeStakes(b);
     // 篝火と見張り台の炎。
     if ((b.type === 'brazier' ? !b.unlit : b.type === 'watchtower') && b.progress >= 1 && !b.broken && darkness(g.cal, g.clock) > 0.05) {
       this.flame(b.x, b.y, b.type === 'brazier' ? 11 : 62, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
@@ -2295,34 +2306,54 @@ export class Renderer {
     }
   }
 
-  /** 畑の周りに打った杭と、杭のあいだにたるませて張った縄。 */
-  private ropeStakes(b: Building): void {
-    const ctx = this.ctx, z = this.cam.zoom;
-    const hw = b.w / 2 + 3, hd = b.d / 2 + 3;
-    // 四隅と、長い辺の真ん中に杭。
-    const ring = [[-hw, -hd], [0, -hd], [hw, -hd], [hw, hd], [0, hd], [-hw, hd]];
-    const pts = ring.map(([dx, dy]) => this.cam.toScreen(b.x + dx, b.y + dy, 0));
-    const top = 7 * z, tie = 5 * z;
-    // 縄（杭の上の方に結び、あいだでたるむ）。
-    ctx.strokeStyle = '#8f8160';
-    ctx.lineWidth = Math.max(1, z * 0.7);
-    ctx.beginPath();
-    for (let i = 0; i < pts.length; i++) {
-      const a = pts[i], c = pts[(i + 1) % pts.length];
-      ctx.moveTo(a.x, a.y - tie);
-      ctx.quadraticCurveTo((a.x + c.x) / 2, (a.y + c.y) / 2 - tie + 3 * z, c.x, c.y - tie);
+  /**
+   * 新しい柵の線にかかる畑の周りに打った杭と縄（設計書 §6）。一辺ずつの模型（art/ropeline.ts）。
+   * 縁の編み垣と重ならないよう、畑の外へ少し離して張る。
+   */
+  private ropeSides(b: Building): { x: number; y: number; rot: number; len: number; seed: number }[] {
+    const hw = b.w / 2 + ROPE_OUT, hd = b.d / 2 + ROPE_OUT;
+    const c = Math.cos(b.rot), sn = Math.sin(b.rot);
+    // 辺 i は角 i から角 i+1 へ（模型の x の向き）。真ん中の位置と向き。
+    const sides = [[0, -hd, 0, 2 * hw], [hw, 0, Math.PI / 2, 2 * hd], [0, hd, Math.PI, 2 * hw], [-hw, 0, -Math.PI / 2, 2 * hd]];
+    return sides.map(([lx, ly, r, len], i) => ({ x: b.x + c * lx - sn * ly, y: b.y + sn * lx + c * ly, rot: b.rot + r, len, seed: (b.id * 7 + i * 5) & 15 }));
+  }
+
+  /**
+   * 杭と縄の一辺を描く帯。辺が画面の横に寝ていれば一つ。そうでなければ辺を人の幅ほどの切れに分け、切れの境を画面に写した所で
+   * 絵を切る（画面の横に長い辺は縦の線で、縦に長い辺は縄の高さで測った横の線で）。端の帯は画面の外まで伸ばし、何も切り落とさない。
+   */
+  private ropeStrips(r: { x: number; y: number; rot: number; len: number }): { key: number; clip: number[] | null; first: boolean }[] {
+    const cam = this.cam, ux = Math.cos(r.rot), uy = Math.sin(r.rot), h = r.len / 2;
+    const at = (t: number, z = 0) => cam.toScreen(r.x + ux * t, r.y + uy * t, z);
+    const a = at(-h), b = at(h);
+    // 画面の高さの差（人物の画素の数）。
+    const rise = Math.abs(b.y - a.y) / cam.zoom;
+    if (rise < ROPE_STRIP) return [{ key: at(0).y, clip: null, first: true }];
+    const n = Math.max(2, Math.ceil(r.len / ROPE_STRIP));
+    const byX = Math.abs(b.x - a.x) >= Math.abs(b.y - a.y);
+    // 境は偶数の画素に揃える（面の向きの絵は半分の大きさなので）。画素の途中で切ると、隣り合う帯がどちらも薄く描き、継ぎ目が透ける。
+    const cut: number[] = [];
+    for (let k = 1; k < n; k++) { const p = at(-h + (k * r.len) / n, byX ? 0 : ROPE_TIE); cut.push(2 * Math.round((byX ? p.x : p.y) / 2)); }
+    // 切る値が小さい方から並ぶように（辺の始めが画面の右か下にあれば逆になる）。
+    const rev = byX ? a.x > b.x : a.y > b.y;
+    const lim = 1e6, out: { key: number; clip: number[] | null; first: boolean }[] = [];
+    for (let k = 0; k < n; k++) {
+      const i0 = rev ? n - 1 - k : k; // 切れの番号（辺の始めから）
+      const lo = k === 0 ? -lim : (rev ? cut[n - 1 - k] : cut[k - 1]);
+      const hi = k === n - 1 ? lim : (rev ? cut[n - 2 - k] : cut[k]);
+      const key = at(-h + ((i0 + 0.5) * r.len) / n).y;
+      out.push({ key, clip: byX ? [lo, -lim, hi, lim] : [-lim, lo, lim, hi], first: k === 0 });
     }
-    ctx.stroke();
-    // 杭。
-    for (const p of pts) {
-      const x = Math.round(p.x - z), y = Math.round(p.y - top), w = Math.max(2, Math.ceil(2 * z)), h = Math.ceil(top);
-      ctx.fillStyle = '#3e3022';
-      ctx.fillRect(x, y, w, h);
-      ctx.fillStyle = '#8a7350';
-      ctx.fillRect(x, y, Math.max(1, Math.ceil(z)), h);
-      ctx.fillStyle = '#b39a6c';
-      ctx.fillRect(x, y, w, Math.max(1, Math.ceil(z)));
-    }
+    return out;
+  }
+
+  /** 画面の四角 clip（x0, y0, x1, y1）の中だけに描く（色の絵と面の向きの絵の両方）。null なら切らない。 */
+  private drawClipped(clip: number[] | null, draw: () => void): void {
+    if (!clip) { draw(); return; }
+    const cs = [this.ctx, this.nctx];
+    for (const c of cs) { c.save(); c.beginPath(); c.rect(clip[0], clip[1], clip[2] - clip[0], clip[3] - clip[1]); c.clip(); }
+    draw();
+    for (const c of cs) c.restore();
   }
 
   /** 落とした物：口の開いた麻袋と、こぼれた鉄。 */
@@ -3719,6 +3750,10 @@ const FALL_SEC = 0.8, FALL_STEPS = [1.25, 1.5, 1.75];
 const BURST_MAX = 8;
 /** 早送りの景色の人影の濃さ（passersby.ts）。 */
 const PASSER_ALPHA = 0.7;
+/** 杭と縄を、畑の縁（編み垣）からこれだけ外へ離して張る。 */
+const ROPE_OUT = 6;
+/** 杭と縄の一辺を前後に並べる帯の長さ（人の幅ほど）。辺の両端の画面の高さの差（人物の画素の数）がこれより小さければ、切り分けない。 */
+const ROPE_STRIP = 12;
 /** 足場を組む建物（柵・畑・井戸のような低い物には組まない。家ははしごだけ）。 */
 const SCAFFOLDED = new Set<string>(['house', 'storehouse', 'smithy', 'chapel', 'watchtower']);
 /** 足場を、建ち上がった所よりこれだけ上まで見せる（ひと段ぶん）。 */
