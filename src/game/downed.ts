@@ -468,7 +468,7 @@ function warnHero(g: Game, dt: number): void {
     if (d < best.d) { best.d = d; best.who = o; }
   };
   for (const o of g.residents) {
-    if (!o.alive || o.down || o.inside != null || o.age < 15 || o.id === g.heroRid || o.trip || o.slumberT != null || o.job === 'knight') continue;
+    if (!o.alive || o.down || o.inside != null || o.age < 15 || o.id === g.heroRid || o.trip || o.job === 'knight' || o.slumberT != null) continue;
     near(o, o.x, o.y);
   }
   for (const n of g.npcs) if (!n.dead && !n.gone) near(n, n.x, n.y);

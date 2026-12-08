@@ -537,16 +537,20 @@ describe('止まった騎士の姿（描く姿を引きずらない）', () => {
 });
 
 describe('出立する騎士を見送る人（§41）', () => {
-  test('主人公・体のある騎士・倒れ伏した人は見送らない', () => {
+  test('主人公・騎士・倒れ伏した人は見送らない', () => {
     const g = newGame();
     const { s, n } = village(g);
     addAdults(g, s, 3);
-    const near = g.rOf(s).filter((o) => o.age >= 15 && o.id !== g.heroRid && !Npc.npcOf(g, o));
+    const near = g.rOf(s).filter((o) => o.age >= 15 && o.id !== g.heroRid && o.job !== 'knight');
     for (const o of g.rOf(s)) { o.x = n.x + 2000; o.y = n.y; }
     const [a, b] = near;
     for (const o of [a, b]) { o.x = n.x + 30; o.y = n.y; o.inside = null; o.sayT = 0; }
     a.down = { t: 99, by: 'zombie', raise: 0, since: 0 };
     expect(Npc.seerOff(g, s, n)).toBe(b);
+    // 騎士の住民（体がなくても）は描かれないので見送らない。
+    b.job = 'knight';
+    expect(Npc.seerOff(g, s, n)).toBeUndefined();
+    b.job = 'farmer';
     // 主人公は見送らない。
     g.body.rid = b.id;
     expect(Npc.seerOff(g, s, n)).toBeUndefined();

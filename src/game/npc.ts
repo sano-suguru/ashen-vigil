@@ -72,9 +72,9 @@ export function npcOf(g: Game, r: Resident): NpcKnight | undefined {
   return undefined;
 }
 
-/** 出立する騎士を見送る住民（そばで外に立ち、話していない大人。主人公・体のある騎士・倒れ伏した・獣の姿・眠る人狼・匿われている・感染した・追われた人は見送らない）。 */
+/** 出立する騎士を見送る住民（そばで外に立ち、話していない大人。主人公・騎士（騎士の住民は描かない）・倒れ伏した・獣の姿・眠る人狼・匿われている・感染した・追われた人は見送らない）。 */
 export function seerOff(g: Game, s: Settlement, n: NpcKnight): Resident | undefined {
-  return g.rOf(s).find((o) => o.alive && o.age >= 15 && o.inside == null && o.sayT <= 0 && o.id !== g.heroRid && !npcOf(g, o) && o.beast == null && o.slumberT == null && !o.down && !o.hidden && o.infectedDay == null && o.exiled == null && dist(o.x, o.y, n.x, n.y) < 160);
+  return g.rOf(s).find((o) => o.alive && o.age >= 15 && o.inside == null && o.sayT <= 0 && o.id !== g.heroRid && o.job !== 'knight' && o.beast == null && o.slumberT == null && !o.down && !o.hidden && o.infectedDay == null && o.exiled == null && dist(o.x, o.y, n.x, n.y) < 160);
 }
 
 /** 騎士の住民。 */
