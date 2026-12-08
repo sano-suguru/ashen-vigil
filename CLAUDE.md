@@ -48,6 +48,10 @@ npm run test:all       # 型チェック＋多くの種（tests/seeds）・長�
 
 画面に出るものを変えたら、`shots:*` で前後を撮ってユーザーに見せる。
 
+## レビュー
+
+変更をレビューして直すのを繰り返す時は `/review-loop`（`.claude/skills/review-loop/`）に従う。止めるのは本物のバグ（落ちるテストで再現できる指摘）が出なくなった時で、回数の上限は人に判断を返す合図にする。
+
 ## コミットと PR
 
 コミットと PR に Claude の署名を付けない。PR は `.github/pull_request_template.md` の見出し（目的・変更・検証・懸念）に沿って書く。確かめていないことを、確かめたかのように書かない。`main` に入ると Cloudflare Workers のステージング（`lychgate-staging`。招待リンクを開いた人だけが入れる。`worker/index.ts`）に公開される。
