@@ -111,7 +111,8 @@ function unfold(g: Game, s: Settlement, first: boolean): void {
       r.pathFor = '';
       if (r.inside != null) continue;
       const home = Residents.shelterOf(g, r, s);
-      if (night && home && r.job !== 'watchman') { Residents.enter(g, r, home); continue; }
+      // 騎士の住民は体（npc.ts）が動き、住民の規則では外へ出ないので入れない（中にいる記録が残り、司祭が診に行けなくなる）。
+      if (night && home && r.job !== 'watchman' && r.job !== 'knight') { Residents.enter(g, r, home); continue; }
       const base = home ?? chapelOf(g, s);
       const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(10, 60);
       const x = (base?.doorX ?? s.x) + Math.cos(a) * d, y = (base?.doorY ?? s.y) + 8 + Math.abs(Math.sin(a)) * d * 0.5;
