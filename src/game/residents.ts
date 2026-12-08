@@ -1,6 +1,6 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
 import type { Game, Strike } from './game';
-import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos } from './types';
+import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos, NpcKnight } from './types';
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff } from '../core/math';
 import { HUNT_PICK } from './wildlife';
@@ -879,6 +879,22 @@ export function heldBy(g: Game, who: object): { x: number; y: number } | null {
   return h && h.until > nowOf(g) ? h : null;
 }
 
+/**
+ * 司祭が診に行く所（相手の足元。騎士は体の所）。診られない相手なら null。
+ * 仕事を選ぶ所と進める所で同じ物を見る（選んだ仕事をその場で捨てると、毎コマ選び直して歩く姿のまま動かない）。
+ */
+function healAt(g: Game, o: Resident, home: Settlement): { x: number; y: number; kb: NpcKnight | undefined } | null {
+  if (!o.alive || o.inside != null) return null;
+  // 騎士は体（npc.ts）が動いているので、体の所へ行き、体の傷を診る（§39）。体のない騎士（騎士の主人公）は、話しかけて診てもらう（body.ts の priestHeal）。
+  const kb = o.job === 'knight' ? g.npcs.find((n) => n.rid === o.id && !n.gone && !n.dead) : undefined;
+  // 祭壇へ挑みに出た騎士は診ない（§39）。
+  // 柵の輪の外へ離れた騎士も、追わない。
+  if (o.job === 'knight' && (!kb || kb.assault != null || kb.duel != null || dist(kb.x, kb.y, home.x, home.y) >= RING_R + 40)) return null;
+  if (kb) return { x: kb.x, y: kb.y, kb };
+  const f = footOf(g, o); // 高い所の見張りは、登り口で診る（立つ所は建物の上で歩けない）
+  return { x: f.x, y: f.y, kb: undefined };
+}
+
 /** 司祭が診る相手：体力が 7 割を切った住民と騎士（騎士は体で測る。§39）。いちばん深い傷から。 */
 function hurtTarget(g: Game, r: Resident, s: Settlement): { id: number; x: number; y: number } | null {
   let best: { id: number; x: number; y: number; f: number } | null = null;
@@ -891,6 +907,8 @@ function hurtTarget(g: Game, r: Resident, s: Settlement): { id: number; x: numbe
   }
   for (const n of g.npcs) {
     if (n.rid === skip || n.sid !== s.id || n.rid == null || n.dead || n.gone || n.assault != null || n.duel != null || n.hp >= n.maxHp * 0.7 || dist(n.x, n.y, s.x, s.y) >= RING_R + 40) continue;
+    const o = g.resident(n.rid);
+    if (!o || !healAt(g, o, s)) continue;
     if (!best || n.hp / n.maxHp < best.f) best = { id: n.rid, x: n.x, y: n.y, f: n.hp / n.maxHp };
   }
   return best;
@@ -975,11 +993,10 @@ function pickDayTask(g: Game, r: Resident): void {
     case 'priest': {
       // 感染を診る（薬草があれば治し、なければ一日遅らせる）。設計書 §19。
       const sick = g.rOf(s).filter((o) => o.infectedDay != null && o.inside == null && (s.stock.herb >= 1 || o.treatedDay == null) && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
-      if (sick.length) {
-        const o = sick.sort((a, b) => (a.infectedDay ?? 0) - (b.infectedDay ?? 0))[0];
-        const f = footOf(g, o);
-        setTask(g, r, 'heal', f.x, f.y, o.id);
-        return;
+      sick.sort((a, b) => (a.infectedDay ?? 0) - (b.infectedDay ?? 0));
+      for (const o of sick) {
+        const at = healAt(g, o, s);
+        if (at) { setTask(g, r, 'heal', at.x, at.y, o.id); return; }
       }
       // 亡骸を弔う。
       if (corpseTask(g, r, true)) return;
@@ -1600,14 +1617,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
     }
     case 'heal': {
       const o = g.resident(t.targetId);
-      if (!o || !o.alive || o.inside != null) { r.task = null; return; }
-      // 騎士は体（npc.ts）が動いているので、体の所へ行き、体の傷を診る（§39）。
-      const kb = o.job === 'knight' ? g.npcs.find((n) => n.rid === o.id && !n.gone && !n.dead) : undefined;
-      // 祭壇へ挑みに出た騎士は診ない（§39）。
-      // 柵の輪の外へ離れた騎士も、追わない。
-      if (o.job === 'knight' && (!kb || kb.assault != null || kb.duel != null || dist(kb.x, kb.y, home.x, home.y) >= RING_R + 40)) { r.task = null; return; }
-      const of = footOf(g, o); // 高い所の見張りは、登り口で診る（立つ所は建物の上で歩けない）
-      const ox = kb ? kb.x : of.x, oy = kb ? kb.y : of.y;
+      const at = o ? healAt(g, o, home) : null;
+      if (!o || !at) { r.task = null; return; }
+      const kb = at.kb, ox = at.x, oy = at.y;
       // 相手との間が縮まらないまま 20 秒たったら、やめてほかの仕事へ（§40）。遠い相手へ歩いて近づいている間は数えない。
       // 諦めた相手は、しばらく選び直さない。
       const d = dist(r.x, r.y, ox, oy);

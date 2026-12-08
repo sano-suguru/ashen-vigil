@@ -75,6 +75,42 @@ describe('司祭の手当て（§40）', () => {
     run(g, 5, { each: () => { o.x = s.x + 10; o.y = s.y + 10; if (p.task?.kind === 'heal' && p.task.targetId === o.id) again = true; } });
     expect(again).toBe(false);
   });
+
+  test('感染した騎士の主人公を、昼の司祭は診に行こうとして足踏みしない（主人公は話しかけて診てもらう）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    teleport(g, s.x, s.y + 60);
+    toDay(g);
+    const p = priestOf(g, s);
+    const hr = Hero.heroOf(g)!;
+    expect(hr.job).toBe('knight');
+    for (const o of g.rOf(s)) if (o !== hr) { o.infectedDay = undefined; o.hp = 100; }
+    hr.infectedDay = g.clock.day;
+    p.task = null;
+    // 仕事を選んではその場で捨てるのを繰り返すと、仕事のない「歩く姿」のまま一歩も動かない。
+    let stuck = 0;
+    run(g, 3, { each: () => { if (p.inside == null && p.task == null && p.state === 'walk') stuck++; } });
+    expect(stuck).toBe(0);
+  });
+
+  test('傷ついた騎士の体が外にいても、住民の記録が建物の中なら、司祭は選んでは捨てる足踏みをしない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const p = priestOf(g, s);
+    const k = knightOf(g, s)!;
+    const kr = g.resident(k.rid!)!;
+    for (const o of g.rOf(s)) { o.infectedDay = undefined; o.hp = 100; }
+    k.hp = k.maxHp * 0.3;
+    k.assault = undefined;
+    k.x = s.x + 20; k.y = s.y + 20;
+    Residents.enter(g, kr, chapelOf(g, s)!);
+    p.task = null;
+    let stuck = 0;
+    run(g, 3, { each: () => { if (p.inside == null && p.task == null && p.state === 'walk') stuck++; } });
+    expect(stuck).toBe(0);
+  });
 });
 
 describe('夜の手当て（§40）', () => {
