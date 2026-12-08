@@ -1,6 +1,6 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
 import type { Game, Strike } from './game';
-import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement } from './types';
+import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains } from './types';
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff } from '../core/math';
 import { HUNT_PICK } from './wildlife';
@@ -214,8 +214,8 @@ function walkBlocked(g: Game, r: Resident): boolean {
   return !!m?.blocked && m.at === nowOf(g);
 }
 const walkMem = new WeakMap<Resident, WalkMem>();
-/** 突き当たった所から、これより動けば（柵に沿って滑るなど）歩く姿に戻す（半升）。 */
-const BLOCK_SLIDE = CELL_ / 2;
+/** 突き当たった所から、これより動けば（柵に沿って滑るなど）歩く姿に戻す（一升。行きつ戻りつの小さな滑りでは戻さない）。 */
+const BLOCK_SLIDE = CELL_;
 
 /**
  * 人が立てる場所。(x, y) に立てればそのまま、立てなければ（建物の中・柵の上など）そばの一番近い立てる格子の中心。
@@ -259,9 +259,11 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   const w = g.world;
   let m = walkMem.get(r);
   if (!m || m.task !== r.task || dist(m.tx, m.ty, x, y) > 16) {
-    // 道が見つかっていないかは、前の覚えから引き継ぐ（引いた道をそのまま使う間は、引き直さないので分からない。引き直せば書き直す）。
-    m = { task: r.task, tx: x, ty: y, best: d, bestLen: Infinity, nav: w.navVersion, t: 0, noPath: !!r.pathFail || !!m?.noPath };
+    // 道が見つからないまま行き先が変わったら、新しい行き先へ一度は道を引き直す（前の行き先の「道なし」を使い回さない）。
+    const fresh = !!r.pathFail;
+    m = { task: r.task, tx: x, ty: y, best: d, bestLen: Infinity, nav: w.navVersion, t: 0 };
     walkMem.set(r, m);
+    if (fresh) r.pathFor = '';
   }
   const key = `${Math.round(x)},${Math.round(y)},${w.navVersion}`;
   if (r.pathFor !== key && !keepPath(g, r.pathFor, x, y, d)) {
@@ -1614,15 +1616,21 @@ function runTask(g: Game, r: Resident, dt: number): void {
         return;
       }
       if (t.phase === 1) {
-        const bone = (t.n ?? 0) < 2 ? Miasma.bonesOf(g, site).sort((a, b) => dist(a.x, a.y, r.x, r.y) - dist(b.x, b.y, r.x, r.y))[0] : undefined;
-        // 骨のそばの立てる所に着くまで歩く。着いたかは walkToSpot に聞く（骨との距離で見ると、立てる所が骨から離れている時に
-        //   着いても歩き続ける姿のまま止まってしまう）。着いても骨に手が届かなければ（柵や川の向こう・道がなく着いたことにされた）、
-        //   弔いも清めもせずに戻る（離れた所から弔わない・清めない）。
-        //   立つ所は、骨に手の届く所から選ぶ（倒れた獲物と同じ。なければ弔えない）。
-        if (bone && dist(bone.x, bone.y, r.x, r.y) > 10) {
-          const below = standPoint(g, bone.x, bone.y + 6);
-          const spot = dist(below.x, below.y, bone.x, bone.y) <= PICKUP_REACH ? below : pickupSpot(g, bone.x, bone.y);
-          if (!spot) { r.task = null; return; }
+        // 弔う骨は、手の届く立つ所のある骨のうち、一番近いもの（立つ所は骨の下を先に。倒れた獲物と同じく手の届く所から選ぶ）。
+        let bone: Remains | undefined, spot: { x: number; y: number } | null = null;
+        if ((t.n ?? 0) < 2) {
+          let bd = Infinity;
+          for (const b of Miasma.bonesOf(g, site)) {
+            const db = dist(b.x, b.y, r.x, r.y);
+            if (db >= bd) continue;
+            const below = pickupSpot(g, b.x, b.y + 6);
+            const at = below && dist(below.x, below.y, b.x, b.y) <= PICKUP_REACH ? below : pickupSpot(g, b.x, b.y);
+            if (at) { bd = db; bone = b; spot = at; }
+          }
+        }
+        // 立つ所に着くまで歩く。着いたかは walkTo に聞く（骨との距離で見ると、立つ所が骨から離れている時に、着いても歩く姿のまま
+        //   止まってしまう）。道がなく着いたことにされたら、弔いも清めもせずに戻る（離れた所から弔わない・清めない）。
+        if (bone && spot && dist(bone.x, bone.y, r.x, r.y) > 10) {
           if (!walkTo(g, r, spot.x, spot.y, dt, 4)) return;
           if (dist(spot.x, spot.y, r.x, r.y) > 4) { r.task = null; return; }
         }

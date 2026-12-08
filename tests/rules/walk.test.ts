@@ -267,7 +267,23 @@ describe('人の歩き方（§31）', () => {
     expect(stood, '歩く姿のまま止まらない').toBeLessThan(1);
   });
 
-  test('清めに出た司祭は、手の届く所に立てない骨（塞がった所の奥）は、離れた所から弔わず、清めもせずに戻る', () => {
+  test('清めに出た司祭は、一番近い骨に手が届かなくても、手の届く別の骨を弔う', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) block(g, gx + x, gy + y);
+    g.world.navVersion++;
+    const { r, b, task, site } = priestAtBone(g, at(gx, gy), at(gx - 4, gy));
+    const open = at(gx - 10, gy);
+    const far = { id: g.id(), rid: -1, x: open.x, y: open.y, site: site.id };
+    g.remains.push(far);
+    for (let t = 0; t < 20 && g.remains.includes(far) && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(g.remains.includes(far), '手の届く骨を弔った').toBe(false);
+    expect(g.remains.includes(b), '手の届かない骨は残る').toBe(true);
+  });
+
+  test('清めに出た司祭は、手の届く所に立てない骨（塞がった所の奥）は弔わず、ほかの骨へ・清めへ移る（その骨へ向かい続けない）', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
@@ -278,9 +294,8 @@ describe('人の歩き方（§31）', () => {
     const c = at(gx, gy);
     const { r, b, task } = priestAtBone(g, c, at(gx - 6, gy));
     for (let t = 0; t < 30 && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
-    expect(r.task, 'やめて戻る').not.toBe(task);
+    expect(r.task, '向かい続けない').not.toBe(task);
     expect(g.remains.includes(b), '離れた所から弔わない').toBe(true);
-    expect(g.deeds.some((d) => d.kind === 'cleanse' && d.byRid === r.id), '清めない').toBe(false);
   });
 
   test('行き先が壁のすぐ向こうでも、壁をすり抜けずに回り込んで着く（回り道の間は諦めない）', () => {
