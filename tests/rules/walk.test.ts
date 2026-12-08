@@ -5,11 +5,15 @@ import type { Game } from '../../src/game/game';
 import type { Resident, Task } from '../../src/game/types';
 import { GRID_W, CELL } from '../../src/game/constants';
 import { residentPassable, standCell, cellCenter, N_BUILDING } from '../../src/world/nav';
+import { N_WALL, N_BLOCK } from '../../src/world/world';
 import { isStanding } from '../../src/game/buildings';
 import * as Residents from '../../src/game/residents';
+import { HUNT_PICK } from '../../src/game/wildlife';
 import * as Growth from '../../src/game/growth';
 import * as Village from '../../src/game/village';
 import { newGame, teleport, toDay, standSpot, fieldSpot, STEP } from '../helpers/game';
+
+const GIVE_UP = Residents.GIVE_UP_SEC;
 
 /** 主人公でない、集落の大人を一人。外に出して、腹を満たしておく。 */
 function someone(g: Game): Resident {
@@ -23,9 +27,9 @@ function someone(g: Game): Resident {
  * 野で、まわり（半径 rad 格子）がすべて人の通れる格子の、真ん中の格子。木や岩は誰も通れないので、
  * 木と岩のほかは開けた所を探し、そこの木と岩を片付ける。
  */
-function openCell(g: Game, rad = 14): { gx: number; gy: number } {
+function openCell(g: Game, rad = 14, far = 700): { gx: number; gy: number } {
   const w = g.world;
-  const f = fieldSpot(g, g.home, 700);
+  const f = fieldSpot(g, g.home, far);
   const fx = Math.floor(f.x / CELL), fy = Math.floor(f.y / CELL);
   const open = (k: number) => residentPassable(w, k) || (w.navOwner[k] < 0 && w.propCell[k] >= 0 && ['tree', 'rock'].includes(w.props[w.propCell[k]].kind));
   for (let r = 0; r < 60; r++)
@@ -46,6 +50,18 @@ function openCell(g: Game, rad = 14): { gx: number; gy: number } {
 
 function block(g: Game, gx: number, gy: number): void {
   g.world.nav[gx + gy * GRID_W] = N_BUILDING;
+}
+
+/** 升目の輪（半径 rad 升）を通れない地面にする（地面の作り直しでも消えない囲い。川の向こうと同じく、道がない）。 */
+function moat(g: Game, gx: number, gy: number, rad: number): void {
+  const w = g.world;
+  for (let y = -rad; y <= rad; y++) for (let x = -rad; x <= rad; x++) {
+    if (Math.abs(x) !== rad && Math.abs(y) !== rad) continue;
+    const k = gx + x + (gy + y) * GRID_W;
+    w.baseNav[k] = N_BLOCK; w.nav[k] = N_BLOCK;
+  }
+  w.baseVersion++;
+  w.navVersion++;
 }
 
 /** 格子の中心の座標。 */
@@ -119,6 +135,168 @@ describe('人の歩き方（§31）', () => {
     expect(res.end).toBe('gave-up');
     expect(r.task).toBeNull();
     expect(res.passedWall, '囲いをすり抜けない').toBe(false);
+  });
+
+  test('囲いの中に倒れた獲物は、道がなければ囲いの外から拾わない（着いたことにされても拾わない）', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g, 18);
+    moat(g, gx, gy, 10);
+    const c = at(gx, gy);
+    const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    g.animals = [an];
+    const r = someone(g);
+    r.job = 'hunter';
+    r.carrying = null as Resident['carrying'];
+    const from = at(gx - 12, gy);
+    r.x = from.x; r.y = from.y;
+    const task = Residents.setTask(g, r, 'hunt', an.x, an.y, an.id);
+    for (let t = 0; t < GIVE_UP + 5 && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(r.task, '諦める').not.toBe(task);
+    expect(r.carrying?.res, '拾わない').not.toBe('food');
+    expect(g.animals.includes(an), '獲物は残る').toBe(true);
+    expect(r.huntGaveUp?.includes(an.id), 'その日のうちは拾いに行かない').toBe(true);
+  });
+
+  test('狩人は、近づけない獲物（囲いの中）を諦めたら、その日のうちは選ばずに追い続けない', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    // 囲いは、外から矢の届かない広さ（囲いの外から射て仕留めることはできる）。
+    const { gx, gy } = openCell(g, 18, 400);
+    moat(g, gx, gy, 10);
+    const c = at(gx, gy);
+    // 囲いの中の、狩りに選べる唯一の獲物（ほかの獣は除く）。
+    const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 3, vx: 0, vy: 0, state: 'idle' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    g.animals = [an];
+    expect(Math.hypot(an.x - g.home.x, an.y - g.home.y), '狩りに選べる所').toBeLessThan(HUNT_PICK - 30);
+    const r = someone(g);
+    r.job = 'hunter';
+    const from = at(gx - 16, gy);
+    r.x = from.x; r.y = from.y;
+    Residents.setTask(g, r, 'hunt', an.x, an.y, an.id);
+    let chasing = 0;
+    for (let t = 0; t < 45; t += STEP) {
+      r.satiety = 100;
+      g.animals = g.animals.filter((a) => a === an);
+      an.x = c.x; an.y = c.y;
+      g.update(STEP, null);
+      if (r.task?.kind === 'hunt' && r.task.targetId === an.id) chasing += STEP;
+    }
+    // 一度追って（近づけずに諦めるまで）諦めたら、選び直さない（以前は 45 秒じゅう追い続けた）。
+    expect(chasing, '一度で諦め、選び直さない').toBeLessThan(GIVE_UP + 3);
+  });
+
+  /** 清めに出た司祭を、鎮まりかけの場所の骨一つへ向かわせる（骨を弔う段から）。 */
+  function priestAtBone(g: Game, bone: { x: number; y: number }, from: { x: number; y: number }) {
+    const site = g.world.sites.find((o) => o.kind === 'ruin')!;
+    g.siteState[site.id].calming = true;
+    g.remains = g.remains.filter((o) => o.site !== site.id);
+    const b = { id: g.id(), rid: -1, x: bone.x, y: bone.y, site: site.id };
+    g.remains.push(b);
+    const r = someone(g);
+    r.job = 'priest';
+    r.cleanseDay = g.clock.day;
+    r.x = from.x; r.y = from.y;
+    const task = Residents.setTask(g, r, 'cleanse', bone.x, bone.y, site.id);
+    // 清める所は、司祭の出た所（骨のそば。骨のない時はここへ戻って清める）。
+    task.phase = 1; task.t = 0; task.n = 0; task.x = from.x; task.y = from.y;
+    return { r, b, task, site };
+  }
+
+  test('清めに出た司祭は、骨のそばの立つ所に着いたら弔う（骨から 10 より離れて着いても、歩く姿のまま止まらない）', () => {
+    // 以前は骨との距離（10）で着いたかを見ていて、立つ所（骨の 6 下）の手前 8 で止まると、歩く姿のまま止まり続けた。
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    const c = at(gx, gy);
+    const { r, b } = priestAtBone(g, c, at(gx, gy + 6));
+    let stood = 0;
+    for (let t = 0; t < 20 && g.remains.includes(b); t += STEP) {
+      r.satiety = 100;
+      g.update(STEP, null);
+      if (g.remains.includes(b) && r.state === 'walk' && !r.moving) stood += STEP;
+    }
+    expect(g.remains.includes(b), '骨を弔った').toBe(false);
+    expect(stood, '歩く姿のまま止まらない').toBeLessThan(1);
+  });
+
+  test('清めに出た司祭は、一番近い骨に手が届かなくても、手の届く別の骨を弔う', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) block(g, gx + x, gy + y);
+    g.world.navVersion++;
+    const { r, b, task, site } = priestAtBone(g, at(gx, gy), at(gx - 5, gy));
+    const open = at(gx - 11, gy);
+    const far = { id: g.id(), rid: -1, x: open.x, y: open.y, site: site.id };
+    g.remains.push(far);
+    for (let t = 0; t < 20 && g.remains.includes(far) && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(g.remains.includes(far), '手の届く骨を弔った').toBe(false);
+    expect(g.remains.includes(b), '手の届かない骨は残る').toBe(true);
+  });
+
+  test('清めに出た司祭は、囲いの中の骨へ近づけずに諦めても、その骨だけを外して清めを続ける', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Math.abs(x) === 2 || Math.abs(y) === 2) block(g, gx + x, gy + y);
+    g.world.navVersion++;
+    const { r, b } = priestAtBone(g, at(gx, gy), at(gx - 3, gy));
+    for (let t = 0; t < GIVE_UP + 15 && !g.deeds.some((d) => d.kind === 'cleanse' && d.byRid === r.id); t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(g.remains.includes(b), '囲いの外から弔わない').toBe(true);
+    expect(g.deeds.some((d) => d.kind === 'cleanse' && d.byRid === r.id), '清めを続ける').toBe(true);
+  });
+
+  test('清めに出た司祭は、骨のすぐ下が柵でも、ほかの側に立って弔う（骨の下の立つ所が柵の向こうにずれても、その骨を外さない）', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    // 骨を家の升の下の端に置き、骨の 6 下を柵の列にする（骨の下から近い立つ所は、柵の向こうになる）。
+    for (let x = -6; x <= 6; x++) g.world.nav[gx + x + (gy + 1) * GRID_W] = N_WALL;
+    block(g, gx, gy);
+    g.world.navVersion++;
+    const bone = { x: gx * CELL + CELL / 2, y: gy * CELL + CELL - 1 };
+    const { r, b } = priestAtBone(g, bone, at(gx, gy - 4));
+    for (let t = 0; t < 20 && g.remains.includes(b); t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(g.remains.includes(b), '弔う').toBe(false);
+    expect(r.y, '柵の手前（骨の側）から').toBeLessThan((gy + 1) * CELL);
+  });
+
+  test('清めに出た司祭は、柵越しにすぐそばの骨も外さず、柵を回り込んで骨の側から弔う', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    for (let x = -4; x <= 4; x++) g.world.nav[gx + x + (gy + 1) * GRID_W] = N_WALL;
+    g.world.navVersion++;
+    const bone = { x: gx * CELL + CELL / 2, y: gy * CELL + CELL - 1 };
+    const { r, b } = priestAtBone(g, bone, { x: bone.x, y: (gy + 2) * CELL + 0.5 });
+    expect(Math.hypot(r.x - bone.x, r.y - bone.y)).toBeLessThan(10);
+    for (let t = 0; t < 30 && g.remains.includes(b); t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(g.remains.includes(b), '弔う').toBe(false);
+    expect(r.y, '柵のこちら側（骨の側）から').toBeLessThan((gy + 1) * CELL);
+  });
+
+  test('清めに出た司祭は、手の届く所に立てない骨（塞がった所の奥）は、離れた所から弔わず、向かい続けずに清めへ移る', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    // 骨のまわり 5×5 升を塞ぎ、立つ所を骨から 3 升（手の届かない所）にずらす。
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) block(g, gx + x, gy + y);
+    g.world.navVersion++;
+    const c = at(gx, gy);
+    const { r, b, task } = priestAtBone(g, c, at(gx - 6, gy));
+    for (let t = 0; t < 30 && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(r.task, '向かい続けない').not.toBe(task);
+    expect(g.deeds.some((d) => d.kind === 'cleanse' && d.byRid === r.id), '清めへ移る').toBe(true);
+    expect(g.remains.includes(b), '離れた所から弔わない').toBe(true);
   });
 
   test('行き先が壁のすぐ向こうでも、壁をすり抜けずに回り込んで着く（回り道の間は諦めない）', () => {

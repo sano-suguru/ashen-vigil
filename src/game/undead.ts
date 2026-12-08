@@ -202,14 +202,15 @@ export function blockingWall(g: Game, x: number, y: number): Building | null {
 const FLOW_HALF = RAID_RANGE + 60;
 
 /**
- * 一から計算する流れ場を、ゲームの 1 歩でどこまで進めるか（取り出す升目の数。集落一つの窓は 30 万升ほど）。
+ * 一から計算する流れ場を、ゲームの 1 歩でどこまで進めるか（取り出す升目の数。集落一つの窓を一から計算し切るのに 7〜8 万升ほど）。
  * 一度に計算し切ると 10〜30 ms かかり、夜に建物や住民の出入りがあるたびにコマが落ちていた。
  */
 const FLOW_BUDGET = 8000;
 
 /**
  * 夕暮れの何秒前から、流れ場を前もって計算し始めるか。夕暮れには、弔われずにいた死者が柵の内で起き上がり、すぐに流れ場を使う。
- * 夕暮れに一から計算し切るとコマが落ちるので、その前に何歩かに分けて計算しておく（住民を一人ずつ動かす集落が三つでも間に合う長さ）。
+ * 夕暮れに一から計算し切るとコマが落ちるので、その前に何歩かに分けて計算しておく（住民を一人ずつ動かす集落が三つで、
+ * 近づいている集落の先回りと一コマの量を分け合っていても、30 Hz で 4 倍ほどの余裕がある長さ）。
  */
 const PRE_DUSK = 8;
 
@@ -244,7 +245,8 @@ export function computeFlows(g: Game): void {
   for (const s of g.settlements) {
     if (!g.detailed.has(s.id)) continue;
     // 落ちた集落の途中の計算は、ほかの集落の分を使わないように捨てる。昼は屍者のいない集落の流れ場を持たない（夕暮れの少し前からは持つ）。
-    if (s.fallen || (!g.night && !dusk && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0))) { g.flows.delete(s.id); continue; }
+    // 夜明けに焼け崩れていく屍者は流れ場を使わないので、数えない（夜明けのコマに、使わない流れ場を計算し直さないように）。
+    if (s.fallen || (!g.night && !dusk && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0 && u.burnT <= 0))) { g.flows.delete(s.id); continue; }
     computeFlow(g, s, false);
   }
 }
@@ -253,8 +255,7 @@ export function computeFlows(g: Game): void {
  * 途中の流れ場の計算を、決まった量だけ進める（毎歩）。出来上がるまでは前の答えを使う。
  * 計算している集落どうしで等しく分ける（前の集落が計算し直し続けて、後の集落がいつまでも出来上がらないことがないように）。
  *
- * もうすぐ一人ずつ動かし始める集落（approaching）の流れ場は、ここで始めて、別の量で進める。
- * 一人ずつ動かしている集落の流れ場の計算の量・計算し直しの頃合い（flowDirty）を変えないため（屍者の動きを前と同じにする）。
+ * もうすぐ一人ずつ動かし始める集落（approaching）の流れ場も、ここで始めて、同じ一コマの量を分けて進める。
  * 出来上がっても計算し直しは頼まない（使う屍者がいない。一人ずつ動かし始めた時に、間に変わった物を入れて計算し直す。life.ts の unfold）。
  */
 export function stepFlows(g: Game): void {
@@ -272,18 +273,18 @@ export function stepFlows(g: Game): void {
     else if (!near && g.flows.has(s.id)) g.flows.delete(s.id);
   }
   for (const [id, f] of g.flows) if (f.pending) { if (g.detailed.has(id)) n++; else pre++; }
-  if (n) {
-    const share = Math.ceil(FLOW_BUDGET / n);
-    for (const [id, f] of g.flows) {
-      if (!f.pending || !g.detailed.has(id)) continue;
-      f.step(g.world, share);
-      // 計算の間に変わった物（削られた柵・建物・住民の出入り）を、次の computeFlows で入れる。
-      if (!f.pending) g.flowDirty = true;
-    }
-  }
-  if (pre) {
-    const share = Math.ceil(FLOW_BUDGET / pre);
-    for (const [id, f] of g.flows) if (f.pending && !g.detailed.has(id)) f.step(g.world, share);
+  if (!n && !pre) return;
+  // 一コマの量は、計算しているすべての流れ場で分ける（近づいている集落の分を別の量で進めると、一コマに倍の量が重なるため）。
+  // 両方ある時は半分ずつ。近づいている集落の分は、一人ずつ動かしている集落がいくつあっても半分を受け取り、
+  // 主人公が境目までの幅（PRE_NEAR）を歩く間に、4 倍ほどの余裕で出来上がる（切り替えた時に計算し切るコマ落ちを出さない）。
+  // 一人ずつ動かしている集落の分は出来上がりが遅れるが、それまでは前の答えを使う。
+  const half = n && pre ? FLOW_BUDGET / 2 : FLOW_BUDGET;
+  const share = Math.ceil(half / Math.max(1, n)), preShare = Math.ceil(half / Math.max(1, pre));
+  for (const [id, f] of g.flows) {
+    if (!f.pending) continue;
+    f.step(g.world, g.detailed.has(id) ? share : preShare);
+    // 計算の間に変わった物（削られた柵・建物・住民の出入り）を、次の computeFlows で入れる。
+    if (!f.pending && g.detailed.has(id)) g.flowDirty = true;
   }
 }
 
