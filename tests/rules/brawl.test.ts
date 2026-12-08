@@ -293,26 +293,25 @@ describe('道の見つからない敵（§46）', () => {
       run(g, 2, { each: pin });
       expect(g.watchFoe.get(r.id)).toBe(z2.id);
       expect(Math.hypot(r.x - q2.x, r.y - q2.y)).toBeLessThan(40);
-      // 狙わない間でも、槍の間合いまで来た敵には応じる（袋から出てきてすぐ襲ってくる敵）。
-      expect(g.watchFoeSkip.get(r.id)!.get(z1.id)!).toBeGreaterThan(Residents.nowOf(g));
-      p2 = { x: s.x + 3000, y: s.y };
-      const near = { x: r.x, y: r.y };
-      for (const [dx, dy] of [[16, 0], [-16, 0], [0, 16], [0, -16]]) {
-        if (residentPassable(g.world, g.world.cellOf(r.x + dx, r.y + dy)) && !wallBetween(g.world, r.x, r.y, r.x + dx, r.y + dy)) { near.x = r.x + dx; near.y = r.y + dy; break; }
-      }
-      z1.x = near.x; z1.y = near.y;
-      run(g, 0.1, { each: () => { z1.x = near.x; z1.y = near.y; z1.targetKind = 'none'; z2.x = p2.x; z2.y = p2.y; r.hp = 1000; } });
-      expect(g.watchFoe.get(r.id)).toBe(z1.id);
     } finally {
       // 囲みを解く（死霊が袋から出てきたのと同じ。確かめが途中で落ちても、世界の歩行格子を戻す）。
       unbox();
     }
-    // 囲みが解け、届く敵がいなくなれば、間が過ぎた後にまた狙って向かう。
+    // 囲みが解け、届く敵がいなくなっても、間が過ぎるまでは狙わず、過ぎた後にまた狙って向かう。
+    const until = g.watchFoeSkip.get(r.id)!.get(z1.id)!;
     g.undead.splice(g.undead.indexOf(z2), 1);
-    run(g, 8, { each: () => { z1.x = q1.x; z1.y = q1.y; z1.targetKind = 'none'; r.hp = 1000; }, until: () => Math.hypot(r.x - q1.x, r.y - q1.y) < 40 });
+    let early = false;
+    run(g, 8, {
+      each: () => {
+        z1.x = q1.x; z1.y = q1.y; z1.targetKind = 'none'; r.hp = 1000;
+        if (Residents.nowOf(g) < until && g.watchFoe.get(r.id) === z1.id) early = true;
+      },
+      until: () => Math.hypot(r.x - q1.x, r.y - q1.y) < 40,
+    });
+    expect(early).toBe(false);
+    expect(Residents.nowOf(g)).toBeGreaterThan(until);
     expect(g.watchFoe.get(r.id)).toBe(z1.id);
     expect(Math.hypot(r.x - q1.x, r.y - q1.y)).toBeLessThan(40);
-    expect(g.watchFoeSkip.get(r.id)!.get(z1.id)!).toBeLessThanOrEqual(Residents.nowOf(g));
     jumpToDawn(g);
     expect(g.watchFoeSkip.size).toBe(0);
     expect(g.watchApSkip.size).toBe(0);
@@ -344,5 +343,29 @@ describe('道の見つからない敵（§46）', () => {
     }
     jumpToDawn(g);
     expect(g.watchApSkip.size).toBe(0);
+  });
+
+  test('狙わない間でも、槍の間合いまで来た敵には応じる（袋から出てきてすぐ襲ってくる敵）', () => {
+    const { g, r, f1 } = scene();
+    const unbox = boxIn(g, f1.x, f1.y);
+    const z = UndeadSys.spawn(g, 'zombie', f1.x, f1.y, -1);
+    z.hp = z.maxHp = 9999;
+    let at = { x: f1.x, y: f1.y };
+    const pin = () => { z.x = at.x; z.y = at.y; z.targetKind = 'none'; r.hp = 1000; };
+    try {
+      pin();
+      g.update(1 / 60, null);
+      expect(g.watchFoeSkip.get(r.id)?.has(z.id)).toBe(true);
+    } finally {
+      unbox();
+    }
+    // 間が過ぎる前に、敵が夜番のすぐそばへ出てくる。
+    for (const [dx, dy] of [[16, 0], [-16, 0], [0, 16], [0, -16]]) {
+      if (residentPassable(g.world, g.world.cellOf(r.x + dx, r.y + dy)) && !wallBetween(g.world, r.x, r.y, r.x + dx, r.y + dy)) { at = { x: r.x + dx, y: r.y + dy }; break; }
+    }
+    expect(at.x !== f1.x || at.y !== f1.y).toBe(true);
+    run(g, 0.1, { each: pin });
+    expect(g.watchFoeSkip.get(r.id)!.get(z.id)!).toBeGreaterThan(Residents.nowOf(g));
+    expect(g.watchFoe.get(r.id)).toBe(z.id);
   });
 });
