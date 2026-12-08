@@ -290,8 +290,11 @@ export function stepFlows(g: Game): void {
 /**
  * 屍者が使う、集落の流れ場。まだ答えがなく計算の途中なら、ここで計算し切る（答えのないまま、柵へまっすぐ向かわないように）。
  * 出来上がった時は stepFlows と同じく、計算の間に変わった物を入れるよう計算し直しを頼む。
+ * まだ数字で進めている集落の分（近づいている時に先に計算している分。approaching）は渡さない。
+ * そうした集落へ向かう屍者（主人公のそばで起き上がった死者など）は、前と同じく集落へまっすぐ向かう。
  */
 function flowOf(g: Game, sid: number): FlowField | undefined {
+  if (!g.detailed.has(sid)) return undefined;
   const f = g.flows.get(sid);
   if (f && f.empty && f.pending) {
     f.step(g.world, Infinity);

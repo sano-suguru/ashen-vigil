@@ -147,11 +147,15 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
     const f = g.flows.get(o.id)!;
     expect(f).toBeDefined();
     expect(f.empty).toBe(true);
+    // 一人ずつ動かしている集落の分は先に計算し切っておく（出来上がると計算し直しを頼むので、隣の分と見分けられるように）。
+    for (const [id, h] of g.flows) if (id !== o.id) h.step(g.world, Infinity);
+    g.flowDirty = false;
     let steps = 0;
     while (f.pending) { UndeadSys.stepFlows(g); steps++; }
     expect(steps).toBeGreaterThan(1);
+    // 出来上がっても、計算し直しは頼まない（一人ずつ動かしている集落の流れ場の頃合いを変えない）。
+    expect(g.flowDirty).toBe(false);
     expect(f.cost).toEqual(freshCost(g, o));
-    // 出来上がっても、一人ずつ動かしている集落の計算し直しは頼まない（その集落の流れ場の頃合いを変えない）。
     expect(g.flows.get(o.id)).toBe(f);
     // 歩いて近づき、住民を一人ずつ動かし始めた：流れ場はもう答えを持っている（湧いた屍者がその場で計算し切らない）。
     placeFrom(g, o, DETAIL_NEAR - 100);
@@ -202,5 +206,28 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
       return steps;
     };
     expect(stepsFor(true)).toBe(stepsFor(false));
+  });
+
+  test('まだ数字で進めている集落へ向かう屍者は、先に計算している流れ場を使わず、前と同じく集落へまっすぐ向かう', () => {
+    const g = newGame();
+    jumpToDusk(g);
+    const o = neighbour(g);
+    placeFrom(g, o, DETAIL_NEAR + 100);
+    UndeadSys.stepFlows(g);
+    const f = g.flows.get(o.id)!;
+    expect(f.pending).toBe(true);
+    expect(f.empty).toBe(true);
+    // 主人公のそばで起き上がった死者のように、数字で進めている集落を襲いに行く屍者（funeral.ts）。
+    const z = g.spawnUndead('zombie', o.x + 400, o.y, -1);
+    z.sid = o.id;
+    const x0 = z.x, y0 = z.y;
+    UndeadSys.update(g, 1 / 30);
+    // 流れ場はその場で計算し切らず、途中のまま。
+    expect(f.pending).toBe(true);
+    expect(f.empty).toBe(true);
+    // 集落へまっすぐ（真西へ）向かった。
+    expect(z.x).toBeLessThan(x0);
+    expect(Math.abs(z.y - y0)).toBeLessThan(1e-6);
+    g.undead = g.undead.filter((u) => u !== z);
   });
 });

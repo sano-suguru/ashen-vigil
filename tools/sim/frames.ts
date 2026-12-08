@@ -16,7 +16,13 @@ import { dayLen } from '../../src/game/time';
 
 const flag = (name: string, def: number): number => {
   const i = process.argv.findIndex((a) => a.startsWith(`--${name}=`));
-  return i < 0 ? def : Number(process.argv.splice(i, 1)[0].slice(name.length + 3));
+  if (i < 0) return def;
+  const v = Number(process.argv.splice(i, 1)[0].slice(name.length + 3));
+  if (!Number.isFinite(v) || v <= 0) {
+    console.error(`--${name} は 0 より大きい数`);
+    process.exit(1);
+  }
+  return v;
 };
 const hz = flag('hz', 60);
 const limit = flag('ms', 8);
