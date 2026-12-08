@@ -662,7 +662,7 @@ function updateSpawning(g: Game, dt: number): void {
     raid.spawned += cost;
     u.paid = cost;
     // 屍者は二体ずつ連れ立って来る（§44 の試し）：一組で前の一体分。種類のくじの割合を変えずに、屍者の数だけを倍にする。
-    if (kind === 'zombie' && v !== 'thorn' && USTATS.zombie.cost <= raid.budget - raid.spawned) {
+    if (kind === 'zombie' && v !== 'thorn' && raid.spawned + USTATS.zombie.cost <= target) { // 連れも、その波の分の内で
       // 連れは、集落へ向かう向きの横に肩を並べて立つ（§15：一様に散らさない。並んで歩いて来る形）。
       const b = Math.atan2(st.y - y, st.x - x) + (g.rng.chance(0.5) ? 1 : -1) * Math.PI / 2;
       let mx = x + Math.cos(b) * 10, my = y + Math.sin(b) * 10;
@@ -684,6 +684,7 @@ export function foldRaid(g: Game, s: Settlement): void {
   for (const u of g.undead) {
     if (u.sid !== s.id || u.leash != null || u.deadT > 0 || u.burnT > 0 || u.kind === 'werewolf') continue;
     back += u.paid ?? 0; // 払った分だけ返す（荷車の引き手・墓虫の一匹ずつ・鐘が呼んだ屍者・降ろされた亡骸で返し過ぎない）
+    s.raid.budget += u.adds ?? 0; // 襲撃の枠の外から加わった者（そばで起き上がった屍者）は、その分だけ襲撃を強める
     u.deadT = 2.5;
   }
   // 墓虫の一匹ずつ（強さの目安の何分の一）を足し合わせた端数で、目安に届かないまま湧き続けないように丸める。

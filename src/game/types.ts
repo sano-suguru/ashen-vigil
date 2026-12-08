@@ -421,6 +421,8 @@ export interface Undead {
   parryGuard?: number;
   /** 湧いた時に払った一晩の強さ（数字の夜襲に畳む時に返す分）。 */
   paid?: number;
+  /** 襲撃の枠の外から加わった者（そばで起き上がった屍者）が、数字の夜襲に畳む時に足す強さ。 */
+  adds?: number;
   /** 夜の何番目の波で湧いたか（0〜2。§44 の試し）。番人・群れの外で湧いた物にはない。 */
   wave?: number;
   burnT: number;

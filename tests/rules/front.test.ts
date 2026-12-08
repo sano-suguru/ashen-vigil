@@ -83,6 +83,7 @@ describe('数字の夜襲に畳む時（§44 の試し）', () => {
     Residents.die(g, v, '屍者に襲われた');
     Funeral.rise(g, g.corpses.find((o) => o.rid === v.id)!);
     expect(g.undead.some((o) => o.rid === v.id)).toBe(true);
+    expect(s.raid.budget).toBe(10); // 一人ずつ動かす間は、襲撃の枠（波の割り振り）を変えない
     UndeadSys.foldRaid(g, s);
     expect(s.raid.budget - s.raid.spawned).toBeCloseTo(2, 5);
   });
