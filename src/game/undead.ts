@@ -217,16 +217,18 @@ export function computeFlows(g: Game): void {
 
 /**
  * 途中の流れ場の計算を、決まった量だけ進める（毎歩）。出来上がるまでは前の答えを使う。
- * 途中の計算は捨てないので、どの集落もいずれ出来上がる。
+ * 計算している集落どうしで等しく分ける（前の集落が計算し直し続けて、後の集落がいつまでも出来上がらないことがないように）。
  */
 export function stepFlows(g: Game): void {
-  let budget = FLOW_BUDGET;
+  let n = 0;
+  for (const f of g.flows.values()) if (f.pending) n++;
+  if (!n) return;
+  const share = Math.ceil(FLOW_BUDGET / n);
   for (const f of g.flows.values()) {
     if (!f.pending) continue;
-    budget = f.step(g.world, budget);
+    f.step(g.world, share);
     // 計算の間に変わった物（削られた柵・建物・住民の出入り）を、次の computeFlows で入れる。
     if (!f.pending) g.flowDirty = true;
-    if (budget <= 0) return;
   }
 }
 
@@ -248,7 +250,7 @@ function wallCostOf(g: Game, owner: number): number {
 /**
  * 集落の流れ場を計算し直す。now でなければ、始めるだけ（stepFlows で進める）。
  * まだ答えのない流れ場（夕暮れ・読み込んだ直後・近づいて住民を一人ずつ動かし始めた時）は、すぐに計算し切る
- * （出来上がるまで屍者が柵へまっすぐ向かわないように。読み込み直したゲームが、続けていたゲームと同じに動くように）。
+ * （出来上がるまで屍者が柵へまっすぐ向かわないように）。
  */
 export function computeFlow(g: Game, s: Settlement, now = true): void {
   let f = g.flows.get(s.id);
@@ -268,7 +270,7 @@ export function computeFlow(g: Game, s: Settlement, now = true): void {
   const key = targets.map((t) => `${t.x},${t.y}`).join(';');
   const last = flowInputs.get(f);
   const same = last && last.navVersion === g.world.navVersion && last.gateVersion === g.world.gateVersion && last.targets === key;
-  if (!same || !f.lower(wallCost)) {
+  if (!same || !f.lower(g.world, wallCost)) {
     f.begin(g.world, s.x, s.y, FLOW_HALF, targets, wallCost);
     flowInputs.set(f, { navVersion: g.world.navVersion, gateVersion: g.world.gateVersion, targets: key });
   }

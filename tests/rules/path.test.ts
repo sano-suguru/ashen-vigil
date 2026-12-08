@@ -163,7 +163,7 @@ describe('アンデッドの進路（流れ場）', () => {
     // 柵（持ち主 1）を少しずつ削る。
     for (const c of [22, 15, 6.5]) {
       costs.set(1, c);
-      expect(f.lower(wallCost)).toBe(true);
+      expect(f.lower(w, wallCost)).toBe(true);
       expect(f.pending).toBe(true);
       f.step(w, Infinity);
       const ref = new FlowField();
@@ -175,7 +175,7 @@ describe('アンデッドの進路（流れ場）', () => {
     expect([...f.cost].some((v, i) => v < before[i] - 1)).toBe(true); // 削った柵の外は近くなった
     // 直して手間が上がった時は、直さずに知らせる（呼ぶ側が一から計算する）。
     costs.set(1, 30);
-    expect(f.lower(wallCost)).toBe(false);
+    expect(f.lower(w, wallCost)).toBe(false);
   });
 
   test('一から計算し直す時は何歩かに分けて進め、出来上がるまで前の答えを使う。出来上がった答えは一度に計算したものと同じ', () => {
@@ -199,27 +199,40 @@ describe('アンデッドの進路（流れ場）', () => {
     expect(f.cost).toEqual(ref.cost);
   });
 
-  test('前の答えで下りの隣がどれも建物に塞がれたら、立ち止まらずに空いている隣へ向かう', () => {
+  test('計算し直している間に下りの隣に建物が建ったら、ほかの下りの隣へ向かう。どれも塞がれていれば、上りへは向かわない', () => {
     const { w, s, wallCost } = walled();
     const f = new FlowField();
     f.compute(w, s.x, s.y, 400, [{ x: s.x, y: s.y }], wallCost);
-    // 柵の外の一点（真ん中から西へ 20 升）。下りの隣に建物を建てる。
+    // 柵の外の一点（真ん中から西へ 20 升）。
     const gx = Math.floor(s.x / CELL) - 20, gy = Math.floor(s.y / CELL);
     const at = { x: gx * CELL + CELL / 2, y: gy * CELL + CELL / 2 };
     const here = f.costAt(w, at.x, at.y);
+    const costOf = (k: number) => { const c = cellCenter(k); return f.costAt(w, c.x, c.y); };
     const down: number[] = [];
     for (let dy = -1; dy <= 1; dy++)
       for (let dx = -1; dx <= 1; dx++) {
-        const k = gx + dx + (gy + dy) * GRID_W, c = cellCenter(k);
-        if ((dx || dy) && f.costAt(w, c.x, c.y) < here) down.push(k);
+        const k = gx + dx + (gy + dy) * GRID_W;
+        if ((dx || dy) && costOf(k) < here) down.push(k);
       }
-    expect(down.length).toBeGreaterThan(0);
+    expect(down.length).toBeGreaterThan(1);
+    const first = f.next(w, at.x, at.y);
     const saved = down.map((k) => w.nav[k]);
-    for (const k of down) w.nav[k] = N_BUILDING;
-    const nk = f.next(w, at.x, at.y);
-    expect(nk).toBeGreaterThanOrEqual(0);
-    expect(w.nav[nk]).not.toBe(N_BUILDING);
-    down.forEach((k, i) => (w.nav[k] = saved[i]));
+    const nav0 = w.navVersion;
+    try {
+      // いちばんの下りに建物が建った（通行の格子が変わった）。
+      w.nav[first] = N_BUILDING;
+      w.navVersion++;
+      const nk = f.next(w, at.x, at.y);
+      expect(nk).not.toBe(first);
+      expect(w.nav[nk]).not.toBe(N_BUILDING);
+      expect(costOf(nk)).toBeLessThan(here);
+      // 下りがどれも塞がれた：上りにも行き止まりにもせず、下りのまま（行き来しない）。
+      for (const k of down) w.nav[k] = N_BUILDING;
+      expect(f.next(w, at.x, at.y)).toBe(first);
+    } finally {
+      down.forEach((k, i) => (w.nav[k] = saved[i]));
+      w.navVersion = nav0;
+    }
   });
 
   test('計算の途中で門が閉じても、その門を越える手間を求めて越える（通れない所にしない）', () => {

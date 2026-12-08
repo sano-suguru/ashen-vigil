@@ -399,6 +399,8 @@ interface FlowBuf {
   wallCells: Map<number, number[]>;
   /** 柵・門を越える手間の求め方（計算の途中で建った柵・閉じた門の手間を、その場で求めるため）。 */
   wallCost: (owner: number) => number;
+  /** 計算を始めた時の通行の格子の版。 */
+  navVersion: number;
 }
 
 /**
@@ -420,6 +422,7 @@ export class FlowField {
   wallCosts = new Map<number, number>();
   wallCells = new Map<number, number[]>();
   wallCost: (owner: number) => number = () => 10;
+  navVersion = -1;
   /** 途中の計算（なければ null）。 */
   private job: FlowBuf | null = null;
   /** 途中の計算の候補（集落ごとに、何コマかにまたがって持つ）。 */
@@ -444,11 +447,11 @@ export class FlowField {
   }
 
   /** 途中の計算の入れ物（前の答えの入れ物を使い回す）。 */
-  private newJob(gx0: number, gy0: number, w: number, h: number, wallCost: (owner: number) => number): FlowBuf {
-    const job = this.job ?? this.spare ?? { gx0, gy0, w, h, cost: new Float32Array(0), wallCosts: new Map(), wallCells: new Map(), wallCost };
+  private newJob(world: World, gx0: number, gy0: number, w: number, h: number, wallCost: (owner: number) => number): FlowBuf {
+    const job = this.job ?? this.spare ?? { gx0, gy0, w, h, cost: new Float32Array(0), wallCosts: new Map(), wallCells: new Map(), wallCost, navVersion: -1 };
     this.spare = null;
     this.job = job;
-    job.gx0 = gx0; job.gy0 = gy0; job.w = w; job.h = h; job.wallCost = wallCost;
+    job.gx0 = gx0; job.gy0 = gy0; job.w = w; job.h = h; job.wallCost = wallCost; job.navVersion = world.navVersion;
     if (job.cost.length !== w * h) job.cost = new Float32Array(w * h);
     job.wallCosts.clear();
     job.wallCells.clear();
@@ -461,7 +464,7 @@ export class FlowField {
     const gx0 = Math.max(1, Math.floor((cx - half) / CELL)), gy0 = Math.max(1, Math.floor((cy - half) / CELL));
     const gx1 = Math.min(GRID_W - 2, Math.ceil((cx + half) / CELL)), gy1 = Math.min(GRID_H - 2, Math.ceil((cy + half) / CELL));
     const w = gx1 - gx0 + 1, h = gy1 - gy0 + 1;
-    const job = this.newJob(gx0, gy0, w, h, wallCost);
+    const job = this.newJob(world, gx0, gy0, w, h, wallCost);
     const cost = job.cost;
     cost.fill(1e9);
     const open = this.heap;
@@ -498,12 +501,13 @@ export class FlowField {
     if (!job) return budget;
     const left = spreadFlow(world, job, this.heap, budget);
     if (this.heap.size) return left;
-    this.spare = { gx0: this.gx0, gy0: this.gy0, w: this.w, h: this.h, cost: this.cost, wallCosts: this.wallCosts, wallCells: this.wallCells, wallCost: this.wallCost };
+    this.spare = { gx0: this.gx0, gy0: this.gy0, w: this.w, h: this.h, cost: this.cost, wallCosts: this.wallCosts, wallCells: this.wallCells, wallCost: this.wallCost, navVersion: this.navVersion };
     this.gx0 = job.gx0; this.gy0 = job.gy0; this.w = job.w; this.h = job.h;
     this.cost = job.cost;
     this.wallCosts = job.wallCosts;
     this.wallCells = job.wallCells;
     this.wallCost = job.wallCost;
+    this.navVersion = job.navVersion;
     this.job = null;
     return left;
   }
@@ -513,17 +517,20 @@ export class FlowField {
    * 道のりは短くなるだけなので、前の値はどれも、まだ通れる道のりの長さで、上から押さえている。
    * 手間が上がった持ち主があれば何もせず false を返す（呼ぶ側が一から計算する）。途中の計算がある時も false。
    */
-  lower(wallCost: (owner: number) => number): boolean {
+  lower(world: World, wallCost: (owner: number) => number): boolean {
     if (this.job || this.empty) return false;
     const changed: number[] = [];
     for (const [o, c] of this.wallCosts) {
       const nc = wallCost(o);
       if (nc > c) return false;
+      // 計算の途中で建った柵・閉じた門は升目を覚えていないので、直せない（一から）。
+      if (nc < c && !this.wallCells.has(o)) return false;
       if (nc < c) changed.push(o);
     }
     if (!changed.length) return true;
     // 前の答えを写した上で直す（出来上がるまでは前の答えのまま）。
-    const job = this.newJob(this.gx0, this.gy0, this.w, this.h, wallCost);
+    const job = this.newJob(world, this.gx0, this.gy0, this.w, this.h, wallCost);
+    job.navVersion = this.navVersion;
     job.cost.set(this.cost);
     for (const [o, c] of this.wallCosts) job.wallCosts.set(o, c);
     for (const [o, cells] of this.wallCells) job.wallCells.set(o, cells);
@@ -562,23 +569,26 @@ export class FlowField {
     const k = world.cellOf(x, y);
     const lx = (k % GRID_W) - this.gx0, ly = ((k / GRID_W) | 0) - this.gy0;
     if (lx < 0 || ly < 0 || lx >= this.w || ly >= this.h) return -1;
-    const here = this.cost[lx + ly * this.w];
-    if (here >= 1e9) return -1;
-    // 計算し直している間に建った物の升目へは向かわない（答えは前の通行の格子のものなので）。
-    // 下りの隣がどれもそうなら、空いている隣のうちいちばん近いものへ（行き止まりとして立ち止まらないように）。
-    let best = -1, bc = here, open = -1, oc = 1e9, cut = false;
+    let best = -1, bc = this.cost[lx + ly * this.w];
+    if (bc >= 1e9) return -1;
+    // 答えが前の通行の格子のもの（計算し直している間）なら、その間に建った物の升目を避けて、ほかの下りの隣へ。
+    // 下りの隣がどれも塞がれていれば、そのまま（行き止まりにも、上りにもしない。上りへ向かうと行き来してしまう）。
+    const stale = world.navVersion !== this.navVersion;
+    let free = -1, fc = bc;
     for (let d = 0; d < 8; d++) {
       const nx = lx + DX[d], ny = ly + DY[d];
       if (nx < 0 || ny < 0 || nx >= this.w || ny >= this.h) continue;
       const c = this.cost[nx + ny * this.w] + (d >= 4 ? 0.01 : 0);
-      if (c >= 1e9) continue;
-      const wk = nx + this.gx0 + (ny + this.gy0) * GRID_W, v = world.nav[wk];
-      if (v === N_BLOCK || v === N_BUILDING) { if (c < here) cut = true; continue; }
+      const wk = nx + this.gx0 + (ny + this.gy0) * GRID_W;
       if (c < bc) { bc = c; best = wk; }
-      if (c < oc) { oc = c; open = wk; }
+      if (stale && c < fc) {
+        const v = world.nav[wk];
+        if (v !== N_BLOCK && v !== N_BUILDING) { fc = c; free = wk; }
+      }
     }
-    return best >= 0 || !cut ? best : open;
+    return free >= 0 ? free : best;
   }
+
 
 }
 
