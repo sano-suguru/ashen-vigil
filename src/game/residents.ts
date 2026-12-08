@@ -1350,7 +1350,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (!at) { r.task = null; return; }
         tookGiveUp(r);
         const reached = walkTo(g, r, at.x, at.y, dt, 6);
-        // 拾うのは、拾う所に着いた時だけ。道がないまま遠くで着いたことにされた（川や柵の向こう）か、近づけずに諦めたら、今日はもう選ばない。
+        // 拾うのは、拾う所に着いた時だけ。道がないまま遠くで着いたことにされた（川や柵の向こう）か、近づけずに諦めたら、しばらく選ばない。
         if ((reached && dist(r.x, r.y, at.x, at.y) > 6) || tookGiveUp(r)) { quitHunt(g, r, an.id); return; }
         if (reached) {
           const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt') * yieldMul(r, 'hunt'));
@@ -1371,7 +1371,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           tookGiveUp(r);
           const reached = walkTo(g, r, an.x, an.y, dt, 60);
           t.t += dt;
-          // 近づけずに諦めたか、道がなく遠くで着いたことにされたら、今日はもう選ばない（選び直すと、集落に一番近い同じ獲物を
+          // 近づけずに諦めたか、道がなく遠くで着いたことにされたら、しばらく選ばない（選び直すと、集落に一番近い同じ獲物を
           //   また選んで、川や柵の向こうの獲物を一日じゅう追い続けた）。長く追っても届かないだけなら、やめて選び直す（遠い獲物へ
           //   歩いている途中のこともある）。
           if (tookGiveUp(r) || (reached && dist(r.x, r.y, an.x, an.y) > HUNT_REACH)) quitHunt(g, r, an.id);
@@ -1580,7 +1580,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       // 今夜起き上がる亡骸が集落にあれば、そちらを先に（引き返す）。
       if (Funeral.corpsesOf(g, home).some((c) => c.riseDay <= g.clock.day)) { r.task = null; return; }
       if (t.phase === 0) {
-        if (walkTo(g, r, t.x, t.y, dt, 14)) { t.phase = 1; t.t = 0; t.n = 0; }
+        if (walkTo(g, r, t.x, t.y, dt, 14)) { t.phase = 1; t.t = 0; t.n = 0; g.boneAim.delete(r.id); }
         else if ((r.pathFail ?? 0) > 2) r.task = null;
         return;
       }
@@ -1602,7 +1602,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         // 骨のそばの立つ所（boneSpot）に着くまで歩く。着いたかは walkTo に聞く（骨との距離で見ると、立つ所が骨から離れている時に、
         //   着いても歩く姿のまま止まり続けた）。近くても柵越しなら、立つ所へ回る。立つ所がない・近づけずに諦めた・道がなく
         //   遠くで着いたことにされた骨は、今日はもう選ばない（ほかの骨か清めへ移る。離れた所から弔わない）。
-        if (bone && (dist(bone.x, bone.y, r.x, r.y) > 10 || wallBetween(g.world, r.x, r.y, bone.x, bone.y))) {
+        if (bone && (dist(bone.x, bone.y, r.x, r.y) > 10 || wallBetween(g.world, r.x, r.y, bone.x, bone.y) || !sameLand(g.world, r.x, r.y, bone.x, bone.y))) {
           const sp = boneSpot(g, r, bone);
           if (!sp) { skipB.add(bone.id); return; }
           tookGiveUp(r);
@@ -1618,7 +1618,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (!bone) {
           const back = standPoint(g, t.x, t.y);
           if (dist(r.x, r.y, back.x, back.y) > 14) {
+            tookGiveUp(r);
             if (walkTo(g, r, back.x, back.y, dt, 14) && dist(r.x, r.y, back.x, back.y) > 14) { r.task = null; r.moving = false; }
+            tookGiveUp(r);
             return;
           }
         }
