@@ -188,7 +188,7 @@ describe('乗り移り（§26）', () => {
     expect(other.alive).toBe(true);
   });
 
-  test('乗り移った人が言いかけていた手引きの話は、やめて吹き出しも消える', () => {
+  test('乗り移った人が言いかけていた手引きの話は、やめて吹き出しも消え、ほかの人が話し直す', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
     const other = g.rOf(g.settlement(r.sid)!).find((o) => o.age >= 15 && o !== r)!;
@@ -200,6 +200,8 @@ describe('乗り移り（§26）', () => {
     run(g, 8, { keepKnight: false });
     expect(g.tipSpeaking).toBeNull();
     expect(other.sayText).toBeNull();
+    // 途中でやめた話は、ほかの人が初めから話し直す。
+    expect(g.tipsCut).toContain('work');
     // 乗り移った後に誰かが言わせても、残り時間が過ぎれば消える。
     other.sayText = '残る？';
     other.sayT = 1;
