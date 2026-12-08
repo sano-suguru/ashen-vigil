@@ -453,6 +453,7 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
   const out = expanded;
   out.done = true;
   out.path = null;
+  out.nodes = nodes;
   let spent = 0;
   while (open.size) {
     if (spent >= budget) { out.done = false; out.nodes = nodes; return out; }
@@ -472,9 +473,10 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
         c = cm[c];
       }
       out.path = path.reverse();
+      out.nodes = nodes;
       return out;
     }
-    if (++nodes > maxNodes) return out;
+    if (++nodes > maxNodes) { out.nodes = nodes; return out; }
     spent++;
     for (let d = 0; d < 8; d++) {
       const nx = cx + DX[d], ny = cy + DY[d];
@@ -499,8 +501,12 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
       open.push(nk, g + (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)) * 1.001);
     }
   }
+  out.nodes = nodes;
   return out;
 }
+
+/** 直前の findPath が調べた升目の数（一コマの道探しの量を数えるため）。 */
+export let lastPathNodes = 0;
 
 /**
  * A*。始点から終点までの格子番号の列を返す（始点を含まない）。
@@ -508,6 +514,7 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
  * allowCell: 目的の建物の格子は通れるとみなす（扉に入るため）。
  */
 export function findPath(world: World, sx: number, sy: number, tx: number, ty: number, allowOwner = -1, maxNodes = 30000): number[] | null {
+  lastPathNodes = 0;
   const start = world.cellOf(sx, sy);
   const goal = standCell(world, tx, ty, allowOwner);
   if (goal < 0) return null;
@@ -518,7 +525,9 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
     if (lab[start] >= 0 && lab[goal] >= 0 && lab[start] !== lab[goal]) return null;
   }
   begin(mainBuf, start, goal);
-  return expand(mainBuf, world, start, goal, allowOwner, maxNodes, 0, Infinity).path;
+  const r = expand(mainBuf, world, start, goal, allowOwner, maxNodes, 0, Infinity);
+  lastPathNodes = r.nodes;
+  return r.path;
 }
 
 export function cellCenter(k: number): { x: number; y: number } {

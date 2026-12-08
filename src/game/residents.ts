@@ -4,7 +4,7 @@ import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement }
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff } from '../core/math';
 import { HUNT_PICK } from './wildlife';
-import { findPath, cellCenter as cellCenter_, residentPassable, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
+import { findPath, lastPathNodes, cellCenter as cellCenter_, residentPassable, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
 /** 見張りが毎コマ近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
 // 重い繰り返し（木選び・夜明けの若木の確かめ）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
@@ -148,6 +148,12 @@ function keepPath(g: Game, pathFor: string | undefined, x: number, y: number, d:
   return dist(Number(p[0]), Number(p[1]), x, y) < Math.max(16, d / 4);
 }
 
+/**
+ * 住民の道探しで、一コマに調べてよい升目の数（Game.pathBudget。Game.update が毎コマ満たす）。朝に何人もが一斉に仕事へ
+ * 向かう時など、道探しが一コマに重なると重いので、使い切ったら残りの人は次のコマで道を引く。
+ */
+export const PATH_BUDGET = 6000;
+
 /** これだけの秒数、行き先へ近づけなければ、その仕事を諦める（設計書 §31）。 */
 export const GIVE_UP_SEC = 12;
 
@@ -209,7 +215,7 @@ export function walkToSpot(g: Game, r: Resident, x: number, y: number, dt: numbe
  * 建物や柵はすり抜けない。長く（GIVE_UP_SEC 秒）近づけなければ、仕事を諦めて（r.task を空にして）false を返す。
  * knock：閉じた門に突き当たったら開けてもらう（既定）。夜に柵の外の敵へ向かう見張りは開けさせない（§31）。
  */
-export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, near = 4, knock = true): boolean {
+export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, near = 4, knock = true, maxNodes = 30000): boolean {
   const d = dist(r.x, r.y, x, y);
   if (d <= near) {
     r.moving = false;
@@ -224,8 +230,11 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   }
   const key = `${Math.round(x)},${Math.round(y)},${w.navVersion}`;
   if (r.pathFor !== key && !keepPath(g, r.pathFor, x, y, d)) {
+    // このコマの道探しの量を使い切っていたら、道は次のコマで引く（その場で待つ。近づけない時間には数えない）。
+    if (g.pathBudget <= 0) { r.moving = false; return false; }
     r.pathFor = key;
-    const p = findPath(w, r.x, r.y, x, y);
+    const p = findPath(w, r.x, r.y, x, y, -1, maxNodes);
+    g.pathBudget -= lastPathNodes;
     r.path = p ?? [];
     r.pathFail = p ? 0 : (r.pathFail ?? 0) + 1;
     // 地面が変わって引き直した道は、前の道より長いことがある（回り道）。数え直しはせず、新しい道の長さから進みを測る。
@@ -1135,12 +1144,20 @@ function pickupSpot(g: Game, x: number, y: number): { x: number; y: number } | n
   return dist(c.x, c.y, x, y) <= PICKUP_REACH ? c : null;
 }
 
+/**
+ * 獲物を追う道探しの升目の上限。狩人は集落からの直線の遠さで獲物を選ぶので、川や森を大回りしないと届かない獲物を選ぶと、
+ * 獲物が動いて道を引き直すたびに大きな道探しになる（一コマが重くなる）。上限の中で届かない獲物は狙わない。
+ */
+const HUNT_PATH = 4000;
+/** 届かなかった獲物を覚える数（二頭を交互に狙い直して、道探しを繰り返さないように）。 */
+const HUNT_MISS_KEEP = 8;
+
 function pickAnimal(g: Game, r: Resident) {
   const home = sOf(g, r)!;
   let best = null as Game['animals'][number] | null, bd = HUNT_PICK;
   const taken = new Set(g.residents.filter((o) => o !== r && o.alive && o.task?.kind === 'hunt').map((o) => o.task!.targetId));
   for (const a of g.animals) {
-    if (taken.has(a.id)) continue;
+    if (taken.has(a.id) || r.huntMiss?.includes(a.id)) continue;
     // 倒れたまま拾えない所（水の中・幹の奥）にある獲物は選ばない。
     if (a.state === 'down' && !pickupSpot(g, a.x, a.y)) continue;
     const d = dist(a.x, a.y, home.x, home.y);
@@ -1325,7 +1342,10 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (d <= HUNT_REACH) { t.phase = 1; t.t = 0; t.n = 0; }
         else {
           t.phase = 0;
-          walkTo(g, r, an.x, an.y, dt, 60);
+          const was = r.pathFor;
+          walkTo(g, r, an.x, an.y, dt, 60, true, HUNT_PATH);
+          // このコマに引いた道が見つからなかった（回り道をしないと届かない）獲物は、あきらめて、もう狙わない。
+          if (r.pathFor !== was && !r.path.length && r.pathFail) { r.huntMiss = [an.id, ...(r.huntMiss ?? [])].slice(0, HUNT_MISS_KEEP); r.pathFail = 0; r.task = null; return; }
           t.t += dt;
           if (t.t > 40) r.task = null;
         }

@@ -384,6 +384,8 @@ export class Game {
    * 保存しない（読み込んだら、待っている旅人の道を初めから引き直す）。
    */
   tripPlan: { rid: number; tx: number; ty: number; job: PathJob } | null = null;
+  /** このコマに住民の道探しが調べてよい残りの升目の数（residents.ts の PATH_BUDGET）。コマの外（確かめなど）では限らない。 */
+  pathBudget = Infinity;
   /** persist した回数（保存しない。重さの記録が、直前に保存したかを見る）。 */
   persists = 0;
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */
@@ -804,6 +806,7 @@ export class Game {
   update(dt: number, input: BodySys.BodyInput | null): void {
     const tm = this.timing;
     tm?.begin();
+    this.pathBudget = Residents.PATH_BUDGET;
     // 灯りの一覧は、描画だけでなく死霊の弱まりなど決まりも見るので、画面のない sim・テストでも少しずつ作り直す（毎コマだと重い）。
     if ((this.lightT += dt) >= LIGHT_REFRESH) { this.lightT = 0; nextLightFrame(this, true); }
     const wasNight = this.night;
@@ -891,6 +894,7 @@ export class Game {
       this.banner.t += dt;
       if (this.banner.t > 5) this.banner = null;
     }
+    this.pathBudget = Infinity;
     tm?.mark('そのほか');
   }
 

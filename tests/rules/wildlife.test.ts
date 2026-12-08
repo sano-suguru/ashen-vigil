@@ -2,7 +2,9 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Animal } from '../../src/game/types';
-import { newGame, reload, STEP } from '../helpers/game';
+import { newGame, reload, STEP, teleport, toDay, noRaids } from '../helpers/game';
+import { N_BLOCK } from '../../src/world/world';
+import { CELL, GRID_W } from '../../src/game/constants';
 
 /** 主人公から縦横ともに far より遠い（near なら近い）、歩いている獣を一頭。 */
 function animalAt(g: Game, far: boolean): Animal {
@@ -42,6 +44,39 @@ describe('獣', () => {
     for (const o of [a, b]) {
       expect(o.x).toBeCloseTo(x0 + 0.1, 6);
       expect(o.lag).toBe(0);
+    }
+  });
+
+  test('狩人は、回り道をしないと届かない獲物をあきらめ、もう狙わない', () => {
+    const g = newGame();
+    noRaids(g);
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const s = g.home;
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50 && o.id !== g.heroRid)!;
+    r.job = 'hunter'; r.inside = null; r.task = null; r.satiety = 100;
+    r.x = s.x + 30; r.y = s.y + 60;
+    // 集落の外の獲物を、通れない升目の輪で囲う（どこからも届かない）。
+    const ax = s.x + 520, ay = s.y + 40;
+    const cx = Math.floor(ax / CELL), cy = Math.floor(ay / CELL);
+    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < 3) continue;
+      const k = cx + dx + (cy + dy) * GRID_W;
+      g.world.baseNav[k] = N_BLOCK; g.world.nav[k] = N_BLOCK;
+    }
+    g.world.baseVersion++;
+    g.world.navVersion++;
+    const an: Animal = { id: g.id(), kind: 'deer', x: ax, y: ay, dir: 0, heading: 0, hp: 999, vx: 0, vy: 0, state: 'idle', t: 999, anim: 0, homeX: ax, homeY: ay };
+    g.animals.push(an);
+    r.task = { kind: 'hunt', phase: 0, t: 0, n: 0, targetId: an.id, x: an.x, y: an.y };
+    for (let i = 0; i < 20 && r.task?.kind === 'hunt' && r.task.targetId === an.id; i++) { r.satiety = 100; g.update(STEP, null); }
+    expect(r.task?.kind === 'hunt' && r.task.targetId === an.id).toBe(false);
+    expect(r.huntMiss).toContain(an.id);
+    // その後、狩りに出ても、その獲物は選ばない。
+    for (let i = 0; i < 400; i++) {
+      r.satiety = 100;
+      g.update(STEP, null);
+      if (r.task?.kind === 'hunt') expect(r.task.targetId).not.toBe(an.id);
     }
   });
 });
