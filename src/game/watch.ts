@@ -793,7 +793,7 @@ export function update(g: Game, dt: number): void {
   }
 }
 
-// ---- 前線（§43 の試し） ----
+// ---- 前線（§44 の試し） ----
 
 /** 群れの来る方角の前線。a は集落から見た向き、wave は夜の何番目の波か、x・y は前線の真ん中（柵の内側）。 */
 export type Front = { a: number; wave: number; x: number; y: number; done?: boolean; /** 夜番ごとの前線の持ち場（毎コマ求め直さない） */ posts?: Map<number, { x: number; y: number } | null>; /** 持ち場の並びの元（見張り台の数・破れ目）と、それを見た時 */ shape?: number; shapeAt?: number; /** 前線の真ん中で石段に上がる夜番（ほかは地面に並び、そばに石段があっても上がらない） */ climber?: number; /** 輪の外で詰まって、来ないとみなした者（少し動いてはまた詰まるたびに、前線を作り直して叫ばないように） */ gone?: Set<number> };
@@ -864,7 +864,7 @@ function updateFront(g: Game, s: Settlement): void {
 }
 
 /**
- * 夜番が前線に立つ所（§43 の試し）：群れの来る方角の柵の内側に、輪に沿って並ぶ。前線がなければ null。
+ * 夜番が前線に立つ所（§44 の試し）：群れの来る方角の柵の内側に、輪に沿って並ぶ。前線がなければ null。
  * 見張り台の持ち場の者（上から射る）は動かさない。
  */
 export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: number } | null {
@@ -917,7 +917,7 @@ function onLine(g: Game, id: number): boolean {
   return !!r && r.alive && r.inside == null;
 }
 
-/** 持ち場に着いた夜番が、そこの高い所に上がってよいか。前線に並ぶ間は、前線の真ん中の一人だけ（§43 の試し）。 */
+/** 持ち場に着いた夜番が、そこの高い所に上がってよいか。前線に並ぶ間は、前線の真ん中の一人だけ（§44 の試し）。 */
 export function climbsAtFront(g: Game, s: Settlement, r: Resident): boolean {
   return !frontPost(g, s, r) || g.watchFront.get(s.id)?.climber === r.id;
 }
@@ -927,7 +927,7 @@ export function onBroken(g: Game, b: Building, plugged = false): void {
   const s = g.settlement(b.sid);
   if (!s || !g.night) return;
   const f = g.watchFront.get(s.id);
-  if (f) { f.posts?.clear(); f.climber = undefined; } // 破れ目・石段が変わったので、前線の持ち場を求め直す（§43 の試し）
+  if (f) { f.posts?.clear(); f.climber = undefined; } // 破れ目・石段が変わったので、前線の持ち場を求め直す（§44 の試し）
   // 急ごしらえで塞いだ山がまた破られたら、同じ所でも新しい破れ目として叫ぶ（叫んだ覚えから外す）。
   const a = plugged ? g.watchAlarm.get(s.id) : undefined;
   if (a?.told) a.told = a.told.filter((t) => t.bid !== b.id && Math.hypot(t.x - b.x, t.y - b.y) >= SAME_R);

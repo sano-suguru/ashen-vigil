@@ -902,7 +902,7 @@ export class AudioEngine {
         break;
       }
       case 'finish': {
-        // とどめの一撃（§43 の試し）：当たりの音に重ねる、低く重い打ちと、少し遅れて亡骸が地に落ちる鈍い音。
+        // とどめの一撃（§44 の試し）：当たりの音に重ねる、低く重い打ちと、少し遅れて亡骸が地に落ちる鈍い音。
         const v = this.voice(bus, o, rv(0.15), lp);
         this.tone(v, { type: 'sine', f0: 95 * r, f1: 32, dur: 0.38, gain: 0.9, attack: 0.002 });
         this.noise(v, { dur: 0.16, type: 'lowpass', f0: 900 * r, f1: 180, q: 1, gain: 0.6, attack: 0.002 });

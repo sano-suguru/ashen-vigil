@@ -152,6 +152,110 @@ describe('アンデッドの進路（流れ場）', () => {
     expect(at(sx + 14, sy + 1)).toBeLessThan(at(sx - 14, sy));
   });
 
+  test('柵・門が削られて手間が下がった時は、そこから先だけを直し、一から計算した答えと同じになる。上がった時は直さない', () => {
+    const { w, s } = walled();
+    const half = 400, targets = [{ x: s.x, y: s.y }];
+    const costs = new Map<number, number>([[1, 30], [2, 5]]);
+    const wallCost = (o: number) => costs.get(o) ?? 5;
+    const f = new FlowField();
+    f.compute(w, s.x, s.y, half, targets, wallCost);
+    const before = f.cost.slice();
+    // 柵（持ち主 1）を少しずつ削る。
+    for (const c of [22, 15, 6.5]) {
+      costs.set(1, c);
+      expect(f.lower(w, wallCost)).toBe(true);
+      expect(f.pending).toBe(true);
+      f.step(w, Infinity);
+      const ref = new FlowField();
+      ref.compute(w, s.x, s.y, half, targets, wallCost);
+      let bad = 0;
+      for (let i = 0; i < ref.cost.length; i++) if (Math.abs(f.cost[i] - ref.cost[i]) > 1e-3 * Math.max(1, ref.cost[i])) bad++;
+      expect(bad).toBe(0);
+    }
+    expect([...f.cost].some((v, i) => v < before[i] - 1)).toBe(true); // 削った柵の外は近くなった
+    // 直して手間が上がった時は、直さずに知らせる（呼ぶ側が一から計算する）。
+    costs.set(1, 30);
+    expect(f.lower(w, wallCost)).toBe(false);
+  });
+
+  test('一から計算し直す時は何歩かに分けて進め、出来上がるまで前の答えを使う。出来上がった答えは一度に計算したものと同じ', () => {
+    const { w, s, wallCost } = walled();
+    const half = 400;
+    const f = new FlowField();
+    f.compute(w, s.x, s.y, half, [{ x: s.x, y: s.y }], wallCost);
+    const old = f.cost.slice();
+    // 目標を集落の外れへ移して、計算し直す。
+    const t2 = [{ x: s.x + 200, y: s.y }];
+    f.begin(w, s.x, s.y, half, t2, wallCost);
+    let steps = 0;
+    while (f.pending) {
+      f.step(w, 500);
+      if (f.pending) expect(f.cost).toEqual(old); // 途中は前の答えのまま
+      steps++;
+    }
+    expect(steps).toBeGreaterThan(3);
+    const ref = new FlowField();
+    ref.compute(w, s.x, s.y, half, t2, wallCost);
+    expect(f.cost).toEqual(ref.cost);
+  });
+
+  test('計算し直している間に下りの隣に建物が建ったら、ほかの下りの隣へ向かう。どれも塞がれていれば、上りへは向かわない', () => {
+    const { w, s, wallCost } = walled();
+    const f = new FlowField();
+    f.compute(w, s.x, s.y, 400, [{ x: s.x, y: s.y }], wallCost);
+    // 柵の外の一点（真ん中から西へ 20 升）。
+    const gx = Math.floor(s.x / CELL) - 20, gy = Math.floor(s.y / CELL);
+    const at = { x: gx * CELL + CELL / 2, y: gy * CELL + CELL / 2 };
+    const here = f.costAt(w, at.x, at.y);
+    const costOf = (k: number) => { const c = cellCenter(k); return f.costAt(w, c.x, c.y); };
+    const down: number[] = [];
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const k = gx + dx + (gy + dy) * GRID_W;
+        if ((dx || dy) && costOf(k) < here) down.push(k);
+      }
+    expect(down.length).toBeGreaterThan(1);
+    const first = f.next(w, at.x, at.y);
+    const saved = down.map((k) => w.nav[k]);
+    const nav0 = w.navVersion;
+    try {
+      // いちばんの下りに建物が建った（通行の格子が変わった）。
+      w.nav[first] = N_BUILDING;
+      w.navVersion++;
+      const nk = f.next(w, at.x, at.y);
+      expect(nk).not.toBe(first);
+      expect(w.nav[nk]).not.toBe(N_BUILDING);
+      expect(costOf(nk)).toBeLessThan(here);
+      // 下りがどれも塞がれた：上りにも行き止まりにもせず、下りのまま（行き来しない）。
+      for (const k of down) w.nav[k] = N_BUILDING;
+      expect(f.next(w, at.x, at.y)).toBe(first);
+    } finally {
+      down.forEach((k, i) => (w.nav[k] = saved[i]));
+      w.navVersion = nav0;
+    }
+  });
+
+  test('計算の途中で門が閉じても、その門を越える手間を求めて越える（通れない所にしない）', () => {
+    const { w, s, wallCost } = walled();
+    const half = 400;
+    // 門（持ち主 2）を開けておいて計算を始め、途中で閉じる。
+    const gate: number[] = [];
+    for (let k = 0; k < w.nav.length; k++) if (w.nav[k] === N_GATE && w.navOwner[k] === 2) { gate.push(k); w.nav[k] = 0; }
+    expect(gate.length).toBeGreaterThan(0);
+    const f = new FlowField();
+    f.begin(w, s.x, s.y, half, [{ x: s.x, y: s.y }], wallCost);
+    f.step(w, 50);
+    for (const k of gate) w.nav[k] = N_GATE;
+    while (f.pending) f.step(w, 500);
+    const ref = new FlowField();
+    ref.compute(w, s.x, s.y, half, [{ x: s.x, y: s.y }], wallCost);
+    // 閉じた門の外も届く所になる（門の手間が抜けて NaN になり、越えられなくなっていた）。
+    let lost = 0;
+    for (let i = 0; i < ref.cost.length; i++) if (ref.cost[i] < 1e9 && !(f.cost[i] < 1e9)) lost++;
+    expect(lost).toBe(0);
+    for (const k of gate) expect(f.costAt(w, (k % GRID_W) * CELL + CELL / 2, Math.floor(k / GRID_W) * CELL + CELL / 2)).toBeLessThan(1e9);
+  });
+
   test('重さ：集落一つ分の窓の計算 1 回は 50 ms 以内（以前はテストの中でだけ 100〜170 ms かかっていた）', () => {
     // ほかのファイルの値を繰り返しの中で読むと、テストの中でだけ 10 倍ほど遅くなっていた（ゲームでは 10〜16 ms）。
     const { w, s, wallCost } = walled();

@@ -64,7 +64,7 @@ export interface Fx {
   color?: string;
   /** 当たりの閃きの形（§38）：斬る（剣・斧）・突く（槍・矢）・打つ（棒・槌・石）。 */
   style?: Strike;
-  /** とどめの一撃の火の粉・血（§43 の試し）：多く、遠くまで散る。 */
+  /** とどめの一撃の火の粉・血（§44 の試し）：多く、遠くまで散る。 */
   big?: boolean;
   /** 矢・落とす石の行き先（kind が 'arrow'・'stone' の時。x・y・z から飛ぶ）。 */
   tx?: number;
@@ -367,6 +367,13 @@ export class Game {
   watchAlarm = new Map<number, { x: number; y: number; quiet: number; hush?: number; told?: import('./watch').Told[] }>();
   /** 昼に鴉を射ている狩人と、弓を手にしている時刻の終わり（保存しない。residents.ts の shootCrows）。 */
   crowShot = new Map<number, number>();
+  /**
+   * 重さの記録（src/perf）が、各仕組みにかかった時間を測る区切り（保存しない）。
+   * 画面のない sim・テストでは null のままで、測らない。
+   */
+  timing: { begin(): void; mark(name: string): void } | null = null;
+  /** persist した回数（保存しない。重さの記録が、直前に保存したかを見る）。 */
+  persists = 0;
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */
   lightT = 0;
   lights = makeLightCache();
@@ -383,7 +390,7 @@ export class Game {
   watchStruckSkip = new Map<number, { x: number; y: number }[]>();
   /** 叩かれている柵のために登った高い所（住民ごと。叩かれなくなったら降りて持ち場へ戻るため。保存しない。residents.ts）。 */
   watchStruckPerch = new Map<number, object>();
-  /** 前線の持ち場で登った高い所（住民ごと。前線が解けたら降りて持ち場へ戻るため。§43 の試し。保存しない。residents.ts）。 */
+  /** 前線の持ち場で登った高い所（住民ごと。前線が解けたら降りて持ち場へ戻るため。§44 の試し。保存しない。residents.ts）。 */
   watchFrontPerch = new Map<number, object>();
   /** 夜に破れ目を塞いでいる途中の手間（壁ごとの秒。夜明けに空にする。保存しない。residents.ts）。 */
   watchPlug = new Map<number, number>();
@@ -419,15 +426,15 @@ export class Game {
   /** 新しい記録（UI が拾う）。 */
   newLog: LogEntry[] = [];
   shake = 0;
-  /** 揺れの向き（世界の角度。§43 の試し）。打った・打たれた向きへ画面が押される。null は向きのない揺れ。保存しない。 */
+  /** 揺れの向き（世界の角度。§44 の試し）。打った・打たれた向きへ画面が押される。null は向きのない揺れ。保存しない。 */
   shakeA: number | null = null;
   /** 向きを付けた揺れの、今の残りの強さ。後から向きのない揺れでこれより強く揺れたら、向きは捨てる。 */
   shakeAMax = 0;
-  /** とどめの止め・揺れ・音を出した時（一振りで何体倒しても一度だけ。§43 の試し）。保存しない。 */
+  /** とどめの止め・揺れ・音を出した時（一振りで何体倒しても一度だけ。§44 の試し）。保存しない。 */
   finishAt = -1;
   /** ヒットストップ（主人公の一撃が当たった瞬間に、画面の進みを止める秒。§38）。描く側（main.ts）が使い、シミュレーションは止めない。保存しない。 */
   hitStop = 0;
-  /** 主人公が最後にアンデッドを斬ってからの残り秒（夜の守り手が踏みとどまる。§43 の試し）。保存しない。 */
+  /** 主人公が最後にアンデッドを斬ってからの残り秒（夜の守り手が踏みとどまる。§44 の試し）。保存しない。 */
   heroFightT = 0;
   /** 主人公の一撃を当てている間だけ立つ（undead.ts の strikeByHero）。fire は松明、melee は手の武器。保存しない。 */
   heroStrike = false;
@@ -452,7 +459,7 @@ export class Game {
   gone: Building[] = [];
   /** その夜に破れ目を叫んだ集落（同じ夜の次の破れ目は「も」で言う。夜明けに空にする。保存しない。watch.ts）。 */
   watchNightCried = new Set<number>();
-  /** 群れの来る方角に作った前線（集落 ID → 向き・波・押し返したか。§43 の試し）。保存しない。 */
+  /** 群れの来る方角に作った前線（集落 ID → 向き・波・押し返したか。§44 の試し）。保存しない。 */
   watchFront = new Map<number, import('./watch').Front>();
   private bIndex = new Map<number, Building>();
   private rIndex = new Map<number, Resident>();
@@ -742,7 +749,7 @@ export class Game {
     if (r.record.length > 60) r.record.splice(1, 1);
   }
 
-  /** 打った・打たれた向き a（世界の角度）へ、強さ amount で画面を押す（§43 の試し）。 */
+  /** 打った・打たれた向き a（世界の角度）へ、強さ amount で画面を押す（§44 の試し）。 */
   kick(amount: number, a: number): void {
     // 今の揺れより弱い一撃は、向きを付けない（強い揺れを弱い一撃の向きへ押さない）。
     if (amount >= this.shake) { this.shakeA = a; this.shakeAMax = amount; }
@@ -770,6 +777,8 @@ export class Game {
 
   /** 1 tick 進める。dt は秒。 */
   update(dt: number, input: BodySys.BodyInput | null): void {
+    const tm = this.timing;
+    tm?.begin();
     // 灯りの一覧は、描画だけでなく死霊の弱まりなど決まりも見るので、画面のない sim・テストでも少しずつ作り直す（毎コマだと重い）。
     if ((this.lightT += dt) >= LIGHT_REFRESH) { this.lightT = 0; nextLightFrame(this, true); }
     const wasNight = this.night;
@@ -780,19 +789,22 @@ export class Game {
       this.clock.t -= total;
       this.clock.day++;
     }
-    if (this.clock.day !== prevDay) this.onDawn();
-    else if (!wasNight && this.night) this.onDusk();
+    tm?.mark('灯りの一覧');
+    if (this.clock.day !== prevDay) { this.onDawn(); tm?.mark('夜明け'); }
+    else if (!wasNight && this.night) { this.onDusk(); tm?.mark('夕暮れ'); }
 
     this.detailT -= dt;
     if (this.detailT <= 0) {
       this.detailT = 0.5;
       Life.updateDetail(this, false);
+      tm?.mark('詳しさの切り替え');
     }
 
     if (this.navDirty) {
       Village.rebuildNav(this);
       this.navDirty = false;
       this.flowDirty = true;
+      tm?.mark('歩行格子');
     }
     this.flowTimer -= dt;
     if (this.flowDirty && this.flowTimer <= 0) {
@@ -800,21 +812,31 @@ export class Game {
       this.flowDirty = false;
       this.flowTimer = 0.8;
     }
+    UndeadSys.stepFlows(this);
+    tm?.mark('流れ場');
 
     Gate.update(this, dt);
     Watch.update(this, dt);
+    tm?.mark('門・見張り');
     BodySys.update(this, dt, input);
     Hero.update(this, dt);
+    tm?.mark('主人公');
     Funeral.update(this);
     Npc.update(this, dt);
     Expedition.update(this);
+    tm?.mark('弔い・騎士・遠征');
     Village.update(this, dt);
+    tm?.mark('集落');
     Residents.update(this, dt);
+    tm?.mark('住民');
     Travel.update(this, dt);
+    tm?.mark('旅人');
     Life.update(this, dt);
+    tm?.mark('遠くの集落');
     Werewolf.update(this, dt);
     UndeadSys.update(this, dt);
     UndeadSys.updateGas(this, dt);
+    tm?.mark('アンデッド');
     Wildlife.update(this, dt);
     Notice.update(this, dt);
     this.updateExplored();
@@ -842,6 +864,7 @@ export class Game {
       this.banner.t += dt;
       if (this.banner.t > 5) this.banner = null;
     }
+    tm?.mark('そのほか');
   }
 
   private onDusk(): void {
@@ -864,7 +887,9 @@ export class Game {
     Places.swingBell(this, this.home, 2);
     // 前の日より古い屍者の跡は、もう片付いている（§41）。
     if (this.debris.length) this.debris = this.debris.filter((d) => d.day >= this.clock.day - 1);
+    const tm = this.timing;
     const lost = UndeadSys.endNight(this);
+    tm?.mark('夜明け：夜の終わり');
     // 人狼は人へ戻り、その場に倒れて眠る（設計書 §28）。
     Werewolf.onDawn(this);
     this.addChronicle(`夜が明けた。${this.clock.day}日目の朝。${lost}`, 'good');
@@ -880,12 +905,15 @@ export class Game {
     Npc.ritual(this);
     Npc.armKnights(this);
     Npc.haulIron(this);
+    tm?.mark('夜明け：騎士');
     Village.onDawn(this);
     Gate.onDawn(this);
     Watch.onDawn(this);
     Residents.onDawn(this);
     Growth.onDawn(this);
+    tm?.mark('夜明け：集落・住民');
     Travel.onDawn(this);
+    tm?.mark('夜明け：旅人');
     if (seasonStart(this.cal, this.clock.day)) {
       // 季節の変わり目。年は春に変わり、人は一つ年を取る（§33 の 3）。
       if (yearStart(this.cal, this.clock.day)) Residents.ageUp(this);
@@ -898,6 +926,7 @@ export class Game {
     }
     Residents.lastDays(this);
     Life.onDawn(this);
+    tm?.mark('夜明け：遠くの集落');
     Travel.peddle(this);
     Skills.daily(this);
     this.rollWeather();
@@ -906,6 +935,7 @@ export class Game {
     Events.heroDawn(this);
     // 薬草のない集落の感染者：住民は外の小屋へ移せと求める。主人公の家族なら、主人公が決める（§26 K）。
     for (const r of Events.demands(this)) if (!this.pendingHide.includes(r.id)) this.pendingHide.push(r.id);
+    tm?.mark('夜明け：弔い・出来事');
     Records.onDawn(this, (rec) => Travel.spawnLegacy(this, rec));
     Wildlife.populate(this);
   }
@@ -990,9 +1020,12 @@ export class Game {
    * 夜の間の暮らしは進めず、夕暮れと夜明けの切り替わりだけを走らせる。
    */
   passNight(): void {
+    // 重さの記録の区切りを、ここから測り直す（update を通らないので）。
+    this.timing?.begin();
     if (!this.night) {
       this.clock.t = dayLen(this.cal, this.clock.day);
       this.onDusk();
+      this.timing?.mark('夕暮れ');
     }
     this.clock.t = 0;
     this.clock.day++;
@@ -1166,6 +1199,7 @@ export class Game {
   }
 
   persist(): void {
+    this.persists++;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(this.save()));
     } catch {

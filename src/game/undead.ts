@@ -59,7 +59,7 @@ interface UStat {
 }
 
 export const USTATS: Record<UndeadKind, UStat> = {
-  // 屍者は柔らかく、多く来る（§43 の試し）：一体の硬さでなく、数と囲まれることで怖くする。一晩の強さの目安では半分と数える。
+  // 屍者は柔らかく、多く来る（§44 の試し）：一体の硬さでなく、数と囲まれることで怖くする。一晩の強さの目安では半分と数える。
   zombie: { name: '屍者', hp: 40, guard: 0, speed: 15, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 0.5 },
   skeleton: { name: '骸骨兵', hp: 70, guard: 64, speed: 21, dmg: 16, bdmg: 4, wind: 0.55, cd: 1.2, range: 20, cost: 2 },
   wraith: { name: '死霊', hp: 46, guard: 0, speed: 27, dmg: 9, bdmg: 0, wind: 0.45, cd: 1.3, range: 16, cost: 2 },
@@ -201,47 +201,83 @@ export function blockingWall(g: Game, x: number, y: number): Building | null {
 /** 流れ場の窓の半径（襲いに来る場所の遠さより少し広く）。 */
 const FLOW_HALF = RAID_RANGE + 60;
 
-/** 襲撃を受けている、住民一人ずつ動かしている集落の流れ場を計算し直す。 */
+/**
+ * 一から計算する流れ場を、ゲームの 1 歩でどこまで進めるか（取り出す升目の数。集落一つの窓は 30 万升ほど）。
+ * 一度に計算し切ると 10〜30 ms かかり、夜に建物や住民の出入りがあるたびにコマが落ちていた。
+ */
+const FLOW_BUDGET = 8000;
+
+/** 襲撃を受けている、住民一人ずつ動かしている集落の流れ場を計算し直す（答えのあるものは、始めるだけ。stepFlows で進める）。 */
 export function computeFlows(g: Game): void {
   for (const id of [...g.flows.keys()]) if (!g.detailed.has(id)) g.flows.delete(id);
   for (const s of g.settlements) {
-    if (s.fallen || !g.detailed.has(s.id)) continue;
-    if (!g.night && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0)) { g.flows.delete(s.id); continue; }
-    computeFlow(g, s);
+    if (!g.detailed.has(s.id)) continue;
+    // 落ちた集落の途中の計算は、ほかの集落の分を使わないように捨てる。
+    if (s.fallen || (!g.night && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0))) { g.flows.delete(s.id); continue; }
+    computeFlow(g, s, false);
   }
 }
 
-/** 流れ場を最後に計算した時の入力（同じなら計算し直さない）。 */
+/**
+ * 途中の流れ場の計算を、決まった量だけ進める（毎歩）。出来上がるまでは前の答えを使う。
+ * 計算している集落どうしで等しく分ける（前の集落が計算し直し続けて、後の集落がいつまでも出来上がらないことがないように）。
+ */
+export function stepFlows(g: Game): void {
+  let n = 0;
+  for (const f of g.flows.values()) if (f.pending) n++;
+  if (!n) return;
+  const share = Math.ceil(FLOW_BUDGET / n);
+  for (const f of g.flows.values()) {
+    if (!f.pending) continue;
+    f.step(g.world, share);
+    // 計算の間に変わった物（削られた柵・建物・住民の出入り）を、次の computeFlows で入れる。
+    if (!f.pending) g.flowDirty = true;
+  }
+}
+
+/** 流れ場を最後に計算し始めた時の入力（同じなら一から計算し直さない）。 */
 interface FlowInput {
   navVersion: number;
   /** 門の開け閉めの版（開いた門は通れる）。 */
   gateVersion: number;
   targets: string;
-  /** 計算の途中で通った柵・門と、その時の体力。 */
-  walls: Map<number, number>;
 }
 const flowInputs = new WeakMap<FlowField, FlowInput>();
 
-export function computeFlow(g: Game, s: Settlement): void {
-  const targets = standingOccupied(g, s).map((b) => ({ x: b.doorX, y: b.doorY }));
-  if (!targets.length) targets.push({ x: s.x, y: s.y });
+/** 柵・門を越える手間（体力が多いほど手間）。 */
+function wallCostOf(g: Game, owner: number): number {
+  const b = g.building(owner);
+  return b ? 4 + b.hp / 12 : 10;
+}
+
+/**
+ * 集落の流れ場を計算し直す。now でなければ、始めるだけ（stepFlows で進める）。
+ * まだ答えのない流れ場（夕暮れ・読み込んだ直後・近づいて住民を一人ずつ動かし始めた時）は、すぐに計算し切る
+ * （出来上がるまで屍者が柵へまっすぐ向かわないように）。
+ */
+export function computeFlow(g: Game, s: Settlement, now = true): void {
   let f = g.flows.get(s.id);
   if (!f) g.flows.set(s.id, (f = new FlowField()));
-  // 通行の格子・目標・通った柵の体力がどれも前と同じなら、計算しても同じ答えになる。
+  if (f.empty) now = true;
+  // 途中の計算は捨てない（夜は住民の出入りや門で入力がしきりに変わり、捨てて始め直すと、いつまでも出来上がらない）。
+  // 出来上がった時に stepFlows が flowDirty を立てるので、その間に変わった物は次に入れる。
+  if (f.pending) {
+    if (!now) return;
+    f.step(g.world, Infinity);
+  }
+  const targets = standingOccupied(g, s).map((b) => ({ x: b.doorX, y: b.doorY }));
+  if (!targets.length) targets.push({ x: s.x, y: s.y });
+  const wallCost = (owner: number) => wallCostOf(g, owner);
+  // 通行の格子・目標が前と同じなら、一から計算し直さず、柵・門の手間が下がった所（夜の間に削られた柵）から先だけを直す。
+  // 手間が上がった時（直した柵）は一から。
   const key = targets.map((t) => `${t.x},${t.y}`).join(';');
   const last = flowInputs.get(f);
-  if (last && last.navVersion === g.world.navVersion && last.gateVersion === g.world.gateVersion && last.targets === key) {
-    let same = true;
-    for (const [id, hp] of last.walls) if (g.building(id)?.hp !== hp) { same = false; break; }
-    if (same) return;
+  const same = last && last.navVersion === g.world.navVersion && last.gateVersion === g.world.gateVersion && last.targets === key;
+  if (!same || !f.lower(g.world, wallCost)) {
+    f.begin(g.world, s.x, s.y, FLOW_HALF, targets, wallCost);
+    flowInputs.set(f, { navVersion: g.world.navVersion, gateVersion: g.world.gateVersion, targets: key });
   }
-  const walls = new Map<number, number>();
-  f.compute(g.world, s.x, s.y, FLOW_HALF, targets, (owner) => {
-    const b = g.building(owner);
-    if (b) walls.set(owner, b.hp);
-    return b ? 4 + b.hp / 12 : 10;
-  });
-  flowInputs.set(f, { navVersion: g.world.navVersion, gateVersion: g.world.gateVersion, targets: key, walls });
+  if (now) f.step(g.world, Infinity);
 }
 
 // ---- 夜の始まりと終わり ----
@@ -468,13 +504,13 @@ export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: n
 }
 
 /**
- * 波の出方（§43 の試し）。rate は波の間に一秒あたり湧かせる見込み（前は 4 で、少しずつ湧いた）、spread は場所の半径に対する散らばり、
+ * 波の出方（§44 の試し）。rate は波の間に一秒あたり湧かせる見込み（前は 4 で、少しずつ湧いた）、spread は場所の半径に対する散らばり、
  * near は波の場所を選ぶ時、前の夜に破られた方角に寄せる倍率。
  */
 export const WAVE = { rate: 14, spread: 0.3, near: 2 } as const;
 
 /**
- * 波 w が来る場所を一つ選ぶ（§43 の試し。§15：大きな場所ほど眠る死者が多く、前の夜に破った方角はまた狙われやすい）。
+ * 波 w が来る場所を一つ選ぶ（§44 の試し。§15：大きな場所ほど眠る死者が多く、前の夜に破った方角はまた狙われやすい）。
  * 選んだ場所は raid.waves に覚え、その波の間は変えない。
  */
 function waveSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']>, w: number, sites: ReturnType<typeof raidSites>): (typeof sites)[number] | null {
@@ -500,7 +536,7 @@ function waveSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']>
 /** 打たれて血でなく骨の火花が散る者。 */
 const boneOf = (u: Undead): boolean => u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
 
-/** n0 番目から後に湧いた者を、波 wave に入れる（§43 の試し）。 */
+/** n0 番目から後に湧いた者を、波 wave に入れる（§44 の試し）。 */
 function tagWave(g: Game, n0: number, wave: number): void {
   for (let i = n0; i < g.undead.length; i++) g.undead[i].wave = wave;
 }
@@ -537,7 +573,7 @@ function updateSpawning(g: Game, dt: number): void {
     if (!raid || st.fallen || !g.detailed.has(st.id) || raid.spawned >= raid.budget) continue;
     const target = Math.round(raid.budget * Math.min(1, allowed + 1e-6));
     if (raid.spawned >= target) continue;
-    // 波は一つの場所からまとめて出る（§43 の試し）：少しずつ湧くと「来た」が分からないので、短い間に続けて出す。
+    // 波は一つの場所からまとめて出る（§44 の試し）：少しずつ湧くと「来た」が分からないので、短い間に続けて出す。
     if (!g.rng.chance(dt * WAVE.rate)) continue;
     const all = raidSites(g, st);
     if (!all.length) continue;
@@ -574,7 +610,7 @@ function updateSpawning(g: Game, dt: number): void {
     if (kind === 'zombie' && USTATS.cart.cost <= raid.budget - raid.spawned && cartRoll(g, raid, s, ageOf(g, st))) {
       const n0 = g.undead.length;
       spawnCart(g, st, s);
-      tagWave(g, n0, wave); // 荷車と引き手も同じ波（§43 の試し。鐘はその場を動かないので波に数えない）
+      tagWave(g, n0, wave); // 荷車と引き手も同じ波（§44 の試し。鐘はその場を動かないので波に数えない）
       payFor(g, n0, USTATS.cart.cost);
       raid.spawned += USTATS.cart.cost;
       continue;
@@ -584,7 +620,7 @@ function updateSpawning(g: Game, dt: number): void {
     if (USTATS[kind].cost > raid.budget - raid.spawned) { if (kind === 'horse') raid.horses = (raid.horses ?? 1) - 1; kind = 'zombie'; } // 屍馬は重いので、残りの枠に収まらなければ屍者のまま
     // 屍犬：三〜四匹の群れで、まとめて出る。
     // 墓虫：墓所から来る群れの、屍者の枠の 1 割が一つの群れになる。
-    // 屍者は前の半分と数えるので、残りが屍者一体分しかない時に、それより重い物（墓虫の群れ・犬の群れ・吊られ屍）へ変えない（§43 の試し）。
+    // 屍者は前の半分と数えるので、残りが屍者一体分しかない時に、それより重い物（墓虫の群れ・犬の群れ・吊られ屍）へ変えない（§44 の試し）。
     const room = raid.budget - raid.spawned;
     const swarmN = kind === 'zombie' ? swarmSize(g, raid, s, ageOf(g, st)) : 0;
     if (swarmN > 0 && room < 1) raid.swarms = (raid.swarms ?? 1) - 1; // 枠に収まらず湧かせなかった群れは、今夜の数に入れない
@@ -620,11 +656,11 @@ function updateSpawning(g: Game, dt: number): void {
     u.wave = wave;
     if (hangAt) u.hang = true;
     applyVariant(g, u, v);
-    // 枝絡みは連れ立たず一体で待つので、吊られ屍と同じく前の一体分（§43 の試し）。
+    // 枝絡みは連れ立たず一体で待つので、吊られ屍と同じく前の一体分（§44 の試し）。
     const cost = v === 'thorn' ? THORN_COST : USTATS[kind].cost;
     raid.spawned += cost;
     u.paid = cost;
-    // 屍者は二体ずつ連れ立って来る（§43 の試し）：一組で前の一体分。種類のくじの割合を変えずに、屍者の数だけを倍にする。
+    // 屍者は二体ずつ連れ立って来る（§44 の試し）：一組で前の一体分。種類のくじの割合を変えずに、屍者の数だけを倍にする。
     if (kind === 'zombie' && v !== 'thorn' && USTATS.zombie.cost <= raid.budget - raid.spawned) {
       // 連れは、集落へ向かう向きの横に肩を並べて立つ（§15：一様に散らさない。並んで歩いて来る形）。
       const b = Math.atan2(st.y - y, st.x - x) + (g.rng.chance(0.5) ? 1 : -1) * Math.PI / 2;
@@ -669,7 +705,7 @@ export function promoteArmor(g: Game, raid: { armors?: number }, site: { biome?:
 export function strikeArmor(g: Game, u: Undead, dmg: number, guardMul = 1): void {
   if (u.deadT > 0) return;
   if (u.staggerT > 0 && u.guard <= 0) {
-    // 膝をついた間：留め具が外れて、傷がそのまま（倍で）通る（弾かれてよろめいただけの間は、構えのまま受ける。§43 の試し）。
+    // 膝をついた間：留め具が外れて、傷がそのまま（倍で）通る（弾かれてよろめいただけの間は、構えのまま受ける。§44 の試し）。
     g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 8, life: 0.3 });
     damageUndead(g, u, dmg * ARMOR.brokenMul, 0, 0);
     return;
@@ -1757,7 +1793,7 @@ export function drop(g: Game, u: Undead): void {
   let hit = false;
   const k = g.body;
   const under = (x: number, y: number) => dist(x, y, u.x, u.y) < HANG.hit;
-  if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない（§43 の試し）
+  if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない（§44 の試し）
   for (const r of g.residents) {
     if (!under(r.x, r.y) || !preyResident(g, GROUND, r)) continue;
     hurtResident(g, r, dmg, u.kind);
@@ -1855,7 +1891,7 @@ export function update(g: Game, dt: number): void {
     if (u.staggerT > 0) {
       u.staggerT -= dt;
       if (u.staggerT <= 0) {
-        // 空の鎧は立ち直ると構えも戻る。弾かれてよろめいた者は、弾かれる前の構えに戻る（§43 の試し）。
+        // 空の鎧は立ち直ると構えも戻る。弾かれてよろめいた者は、弾かれる前の構えに戻る（§44 の試し）。
         u.guard = u.parryGuard != null ? u.parryGuard : u.kind === 'armor' ? (u.guard > 0 ? u.guard : u.maxGuard) : u.maxGuard * 0.5;
         u.parryGuard = undefined;
         u.rising = undefined;
@@ -2441,7 +2477,7 @@ function leaveDebris(g: Game, u: Undead, byHand: boolean): void {
 }
 
 /**
- * 主人公のとどめの一撃（§43 の試し）：ふつうの当たりとはっきり違って見えるようにする。止めを長く、画面を打った向きへ強く押し、
+ * 主人公のとどめの一撃（§44 の試し）：ふつうの当たりとはっきり違って見えるようにする。止めを長く、画面を打った向きへ強く押し、
  * 亡骸を遠くへ滑らせ、火の粉と血を多く遠くまで散らし、倒れた所に血の溜まりを残す。重く鈍い音を重ねる。
  */
 export const FINISH = { stop: 0.16, shake: 0.4, knock: 1.8 };

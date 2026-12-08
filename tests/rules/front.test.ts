@@ -1,4 +1,4 @@
-// 夜の戦いを群れと決戦にする（設計書 §43 の試し）：屍者は柔らかく多く、波は一つの場所からまとまって来る。
+// 夜の戦いを群れと決戦にする（設計書 §44 の試し）：屍者は柔らかく多く、波は一つの場所からまとまって来る。
 // 見張りが群れの方角を叫び、夜番はその方角の柵の内側に並ぶ。波を倒し切れば声を上げて持ち場へ戻る。主人公がそばで戦えば踏みとどまる。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
@@ -36,7 +36,7 @@ function comer(g: Game, s: Settlement, a: number, d: number) {
   return u;
 }
 
-describe('屍者と波（§43 の試し）', () => {
+describe('屍者と波（§44 の試し）', () => {
   test('屍者は一晩の強さの目安では半分と数え、柔らかい', () => {
     expect(UndeadSys.USTATS.zombie.cost).toBe(0.5);
     expect(UndeadSys.USTATS.zombie.hp).toBeLessThan(UndeadSys.USTATS.skeleton.hp);
@@ -57,7 +57,7 @@ describe('屍者と波（§43 の試し）', () => {
   });
 });
 
-describe('数字の夜襲に畳む時（§43 の試し）', () => {
+describe('数字の夜襲に畳む時（§44 の試し）', () => {
   test('払った分だけ返し、払っていない者（鐘が呼んだ屍者・荷車から降ろされた亡骸など）の分は返さない', () => {
     const g = newGame();
     const s = g.home;
@@ -72,7 +72,7 @@ describe('数字の夜襲に畳む時（§43 の試し）', () => {
   });
 });
 
-describe('前線（§43 の試し）', () => {
+describe('前線（§44 の試し）', () => {
   test('群れが近づくと、鐘つきか見張りが方角を叫び、夜番はその方角の柵の内側へ寄る', () => {
     const g = newGame();
     const s = village(g);
@@ -204,7 +204,7 @@ describe('前線（§43 の試し）', () => {
   });
 });
 
-describe('前の波の残り（§43 の試し）', () => {
+describe('前の波の残り（§44 の試し）', () => {
   test('前の波の残りがいる間は、次の波が見えても前線を向け直さない。前の波を倒し切ったら、声を上げずに次の波へ向ける', () => {
     const g = newGame();
     const s = village(g);
@@ -230,7 +230,7 @@ describe('前の波の残り（§43 の試し）', () => {
   });
 });
 
-describe('来ない者は数えない（§43 の試し）', () => {
+describe('来ない者は数えない（§44 の試し）', () => {
   test('木に潜む枝絡みは、倒し切るまでの数に入れない（前線が朝まで解けなくならない）', () => {
     const g = newGame();
     const s = village(g);
@@ -247,7 +247,7 @@ describe('来ない者は数えない（§43 の試し）', () => {
   });
 });
 
-describe('前線でも動かない持ち場（§43 の試し）', () => {
+describe('前線でも動かない持ち場（§44 の試し）', () => {
   test('前の夜に破られた所の持ち場の夜番は、前線へ行かない', () => {
     const g = newGame();
     const s = village(g);
@@ -279,7 +279,7 @@ describe('前線でも動かない持ち場（§43 の試し）', () => {
   });
 });
 
-describe('遅い者（§43 の試し）', () => {
+describe('遅い者（§44 の試し）', () => {
   test('波の湧く場所の遠さまでにいる同じ波の者は、まだ道の途中として数える', () => {
     const g = newGame();
     const s = village(g);
@@ -328,7 +328,7 @@ describe('遅い者（§43 の試し）', () => {
   });
 });
 
-describe('主人公がそばで戦うと踏みとどまる（§43 の試し）', () => {
+describe('主人公がそばで戦うと踏みとどまる（§44 の試し）', () => {
   test('退く体力を少し切った夜番も、主人公がそばで斬っている間は聖堂へ退かない', () => {
     const g = newGame();
     const s = village(g);
