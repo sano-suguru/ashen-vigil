@@ -5,7 +5,7 @@ import type { Resident, Settlement, Trip, TripKind, PersonRecord } from './types
 import { dist } from '../core/math';
 import { PathJob, findPath, cellCenter, sameLand, residentPassable, N_GATE } from '../world/nav';
 import * as Gate from './gate';
-import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H } from './constants';
+import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H, CELL } from './constants';
 import { personLabel, JOB_NAMES, WANDERER_STORIES } from './lines';
 import { chapelOf, inRing, settlementAt, nearestSettlement, found, roomFor, canReach } from './settlement';
 import { housingCapacity, tier } from './village';
@@ -529,6 +529,9 @@ export function update(g: Game, dt: number): void {
   }
   plan.budget = g.clock.t < dt ? 0 : PLAN_NODES * Math.max(1, Math.round(dt * 60)) * Math.min(PLAN_SHARE_MAX, Math.max(1, waiting));
   plan.held = false;
+  // 引きかけの道の持ち主が、もう道を待っていなければ（死んだ・聖堂に入った・連れられて歩く）、先に放す。
+  const owner = g.tripPlan ? g.resident(g.tripPlan.rid) : undefined;
+  if (g.tripPlan && (!owner || !owner.alive || !owner.trip || owner.pathFor !== PLAN || owner.trip.shelter != null || owner.trip.follow)) g.tripPlan = null;
   for (const r of g.residents) {
     if (!r.alive || !r.trip) continue;
     const t = r.trip;
@@ -632,8 +635,11 @@ function ready(g: Game, r: Resident, plan: typeof planState): boolean {
   let p = g.tripPlan;
   if (p && p.rid === r.id) plan.held = true;
   if (plan.budget > 0 && (!p || p.rid === r.id)) {
-    // 待つ間に行き先が変わった・動かされたら、引き直す。
-    if (p && (p.tx !== t.tx || p.ty !== t.ty || p.job.start !== g.world.cellOf(r.x, r.y))) p = null;
+    // 待つ間に行き先が変わった・大きく動かされたら、引き直す（数升のずれなら、道の初めの升目へ歩けばよい）。
+    if (p) {
+      const c = cellCenter(p.job.start);
+      if (p.tx !== t.tx || p.ty !== t.ty || dist(c.x, c.y, r.x, r.y) > CELL * 3) p = null;
+    }
     if (!p) p = g.tripPlan = { rid: r.id, tx: t.tx, ty: t.ty, job: new PathJob(g.world, r.x, r.y, t.tx, t.ty, -1, PATH_MAX) };
     p.job.step(plan.budget);
     // 調べた分だけ量を減らす（すぐに答えが出た道探しなら、次の人も同じコマで引ける）。

@@ -187,6 +187,7 @@ describe('何コマかに分ける道探し（遠い旅の道）', () => {
     const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
     const other = new PathJob(g.world, b.x, b.y, a.x, a.y, -1, 400000);
     for (let i = 0; !job.done; i++) {
+      expect(i, '引き終える').toBeLessThan(10000);
       job.step(300);
       findPath(g.world, a.x, a.y, a.x + 200, a.y + 100);
       if (i % 3 === 0) other.step(300); // 途中の値を取られたら、次は初めから引き直す

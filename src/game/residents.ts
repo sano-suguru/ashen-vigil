@@ -8,13 +8,13 @@ import { findPath, cellCenter as cellCenter_, residentPassable, standCell as sta
 /** 見張りが毎コマ近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
 // 重い繰り返し（木選び・夜明けの若木の確かめ）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
-const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_;
+const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_, inRing = inRing_;
 const mendRate = mendRate_;
 const footprint = footprint_, ringR = ringR_, isGate = isGate_, isWall = isWall_, wallLv = wallLv_;
 import * as Gate from './gate';
 import { BUILD_DEFS, isStanding, isWall as isWall_, isGate as isGate_ } from './buildings';
 import { chooseConstruction, repairCost } from './village';
-import { chapelOf, inRing } from './settlement';
+import { chapelOf, inRing as inRing_ } from './settlement';
 import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
