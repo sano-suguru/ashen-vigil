@@ -336,7 +336,7 @@ export function ended(g: Game, r: Resident, cause: string): void {
   g.play('knight_down', k.x, k.y);
 }
 
-// ---- 家で夜を明かす（騎士でない主人公。§26 の作る中で決めた細かいこと） ----
+// ---- 家で夜を明かす（騎士でない主人公。§26） ----
 
 /** 家に籠もる（夜は朝まで）。 */
 export function shelter(g: Game, buildingId: number): void {

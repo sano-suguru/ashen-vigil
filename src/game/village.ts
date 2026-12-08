@@ -719,7 +719,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   if (housefires < Math.min(HOUSEFIRE_MAX, s.wraithDead ?? 0)) wants.push('housefire');
   if (!store && alive >= 5) wants.push('storehouse');
   if (npcSmith && store && alive >= 6 && !smithyOf(g, s)) wants.push('smithy');
-  // 鉄掘りの野営地は鍛冶場を早く建てる。石造りの砦村は石壁を急ぐ。
+  // 鉄掘りの野営地は鍛冶場を早く建てる。石切りの里は石壁を急ぐ。
   if (s.kind === 'ironcamp' && alive >= 4 && !smithyOf(g, s)) wants.push('smithy');
   if (s.kind === 'stonefort' && ring && nextRingIndex(g, s, true) != null) wants.push('stonewall');
   // 見張り台と篝火の数は、柵の輪の広さに合わせる（小さな輪に並べると住まいの場所がなくなる）。
