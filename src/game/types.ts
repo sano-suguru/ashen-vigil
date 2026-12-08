@@ -417,6 +417,14 @@ export interface Undead {
   siteId: number;
   /** 襲いに向かっている集落（番人は -1）。 */
   sid: number;
+  /** パリィで崩れる前の構え（よろめきから立ち直る時に戻す。§44 の試し）。 */
+  parryGuard?: number;
+  /** 湧いた時に払った一晩の強さ（数字の夜襲に畳む時に返す分）。 */
+  paid?: number;
+  /** 襲撃の枠の外から加わった者（そばで起き上がった屍者）が、数字の夜襲に畳む時に足す強さ。 */
+  adds?: number;
+  /** 夜の何番目の波で湧いたか（0〜2。§44 の試し）。番人・群れの外で湧いた物にはない。 */
+  wave?: number;
   burnT: number;
   /** 倒れてからの秒（0 は生きている）。 */
   deadT: number;
@@ -548,7 +556,18 @@ export interface Body {
   actionT: number;
   /** 攻撃が当たったか（1 振りに 1 回）。 */
   hitDone: boolean;
+  /** 連撃の何段目か（0 から。§44 の試し）。comboQ は振っている間に次を押した、comboGapT は振り終えてから次の段へつなげる残り秒。 */
+  combo?: number;
+  comboQ?: boolean;
+  comboGapT?: number;
+  /** 連撃を始めた武器の種類（持ち替えたら一段目から）。 */
+  comboW?: string;
   blocking: boolean;
+  /** 盾を構えた瞬間の、受ければ弾く（パリィ）残り秒と、次に弾けるまでの秒（§44 の試し）。 */
+  parryT?: number;
+  parryCd?: number;
+  /** 前のコマに構えの入力があったか（パリィは押した瞬間だけ。押したまま振り終えて構えが戻っても弾かない）。 */
+  blockIn?: boolean;
   staminaDelay: number;
   invulnT: number;
   dodgeVx: number;
@@ -796,7 +815,7 @@ export interface Settlement {
   /** 鍛冶屋が打っている物（主人公の頼んだ物か、NPC の騎士の物）。 */
   forge: ForgeOrder | null;
   /** 今夜の襲撃。 */
-  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number } | null;
+  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number; waves?: number[]; /** 今の波（時で決まる。鐘が呼んだ屍者が加わる波） */ now?: number } | null;
   raidsSurvived: number;
   /** 段階の移り変わり（届いた日と段階。上がった時だけ足す。§32）。始まりの段階が先頭。 */
   stages: { day: number; i: number }[];

@@ -130,7 +130,7 @@ describe('ステージングの受け口', () => {
   const batch = {
     v: 1, sid: 'abc', build: 'b1',
     perf: {
-      gpu: 'Apple M1', fx: 'high', w: 1280, h: 800, dpr: 2, hist, dropped: 0,
+      gpu: 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1)', fx: 'high', w: 1280, h: 800, dpr: 2, hist, dropped: 0,
       frames: [{ phase: 'play', night: true, sinceRotate: 0.5, sinceSave: 100, moving: true, updates: 3, gap: 80, work: 60, t: 12, render: [['地面', 30], ['物・人物', 20]], game: [['住民', 8]] }],
     },
   };
@@ -146,7 +146,7 @@ describe('ステージングの受け口', () => {
     expect(points[0].blobs[0]).toBe('perf.hist');
     expect(points[0].doubles.slice(0, 11)).toEqual(hist);
     const f = points[1];
-    expect(f.blobs.slice(0, 7)).toEqual(['perf.frame', 'b1', 'Apple M1', 'high', 'play', '地面', '住民']);
+    expect(f.blobs.slice(0, 7)).toEqual(['perf.frame', 'b1', 'ANGLE (Apple, ANGLE Metal Renderer: Apple M1)', 'high', 'play', '地面', '住民']);
     expect(f.blobs[7]).toBe('地面:30,物・人物:20');
     expect(f.doubles[0]).toBe(80);
     expect(f.doubles[2]).toBe(50);

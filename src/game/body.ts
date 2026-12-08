@@ -1,10 +1,11 @@
 // 主人公の体（プレイヤーが動かす体。騎士でも騎士でなくても）。設計書 §5・§26。
 //   名前・家族・年齢・技は乗り移った住民の物（hero.ts）。ここは位置・体力・スタミナ・武具・運ぶ物と、動き・戦い。
+import { STAND as STAND_ } from './constants';
 import type { Game } from './game';
 import type { Body, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist as dist_ } from '../core/math';
 import { friendlyPassable, wallBetween } from '../world/nav';
-import { damageUndead, strikeByHero, strikeWith, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom } from './undead';
+import { damageUndead, strikeByHero, strikeWith, USTATS, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
@@ -62,6 +63,47 @@ export const BODY = {
   shieldLight: 58,
 };
 
+/**
+ * 武器ごとの連撃（§44 の試し）。どの武器も同じ三連撃にせず、武器の個性を出す。
+ * t は振りの長さの倍率、dmg は一撃の倍率、arc は斬る幅の倍率、range は届く長さに足す分、knock は押し戻しの倍率、
+ * cost はスタミナの倍率、heavy は重い一撃（画面の揺れと止めを強め、構えを削る）、daze は屍者などを短くよろめかせる秒。
+ * 剣：軽い二振りと、広く重い薙ぎの三連撃。槍：突きと、踏み込んで深く突く二連。棒：速い二連打の二打目でよろめかせる。
+ * 仕事道具：連撃はなく、遅いが重い一振り。
+ */
+type ComboStep = { t: number; dmg: number; arc: number; range: number; knock: number; cost: number; heavy?: boolean; daze?: number };
+const LIGHT: ComboStep = { t: 1, dmg: 1, arc: 1, range: 0, knock: 1, cost: 1 };
+export const COMBO: Record<Hero.WeaponKind, ComboStep[]> = {
+  sword: [
+    { ...LIGHT, t: 0.85, dmg: 0.85, cost: 0.75 },
+    { ...LIGHT, t: 0.85, dmg: 0.85, cost: 0.75 },
+    { t: 1.25, dmg: 1.5, arc: 1.5, range: 6, knock: 3, cost: 1.2, heavy: true },
+  ],
+  spear: [
+    { ...LIGHT, t: 0.9, dmg: 0.9, cost: 0.8 },
+    { t: 1.15, dmg: 1.35, arc: 1, range: 12, knock: 2.5, cost: 1.1, heavy: true },
+  ],
+  stick: [
+    { ...LIGHT, t: 0.75, dmg: 0.9, cost: 0.6 },
+    { ...LIGHT, t: 0.75, dmg: 0.9, cost: 0.6, daze: 0.6 },
+  ],
+  tool: [{ t: 1.2, dmg: 1.25, arc: 1.1, range: 0, knock: 2.2, cost: 1.15, heavy: true }],
+};
+/** 振り終えてから次の段へつなげられる秒。 */
+const COMBO_GAP = 0.3;
+/** パリィ（§44 の試し）：盾を構えた瞬間から window 秒の間に正面から受けた一撃は弾く。続けて構え直しても cd 秒は弾けない。stagger は弾かれた敵がよろめく秒。 */
+export const PARRY = { window: 0.18, cd: 0.6, stagger: 1.2 } as const;
+// 敵ごとの繰り返しの中で使うので、手元の値に写す（CLAUDE.md）。undead.ts とは互いに読み込み合うので、USTATS は初めて使う時に写す。
+const STAND_HOLD = STAND_.hold;
+let ustats: typeof USTATS | undefined;
+/** 弾ける敵（重すぎる主・人狼・突進・下から来るもの・鴉は弾けない）。 */
+const PARRIABLE = new Set(['zombie', 'skeleton', 'bloated', 'hanged', 'banner', 'deadknight', 'armor', 'dog']);
+
+/** 今の連撃の段。 */
+export function comboStep(g: Game): ComboStep {
+  const steps = COMBO[Hero.weaponOf(g).kind];
+  return steps[Math.min(steps.length - 1, g.body.combo ?? 0)];
+}
+
 export function createBody(x: number, y: number): Body {
   return {
     x, y, facing: Math.PI / 2, dir: 0, hp: 100, maxHp: 100, stamina: 100, maxStamina: 100,
@@ -108,6 +150,14 @@ export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, d
 export function update(g: Game, dt: number, input: BodyInput | null): void {
   const k = g.body;
   updateShots(g, dt);
+  // 構えの入力と連撃のつなぎの間・続けて弾けない間は、早く戻る時（倒れた・建物の中・高い所・手作業）も進める（§44 の試し）。
+  //   戻った最初のコマに、押していない構えで弾いたり、前の振りの続きの段が出たりしないように。
+  const blockNow = !!input?.block, pressed = blockNow && !k.blockIn;
+  k.blockIn = blockNow;
+  if (k.comboGapT) k.comboGapT = Math.max(0, k.comboGapT - dt);
+  if (k.parryCd) k.parryCd = Math.max(0, k.parryCd - dt);
+  // 倒れた・建物の中・高い所・手作業の間は、溜めた次の段も弾ける間も捨てる（振りを外から打ち切られた時に、戻って勝手に振らない・弾かない）。
+  if (k.dead || k.inside != null || k.channel || Watch.heroAloft(g)) { k.comboQ = false; k.comboGapT = 0; k.combo = 0; k.parryT = 0; }
   if (k.dead) { Watch.dropHero(g); return; }
   if (k.inside != null) { Watch.dropHero(g); return; }
   k.eatCd = Math.max(0, k.eatCd - dt);
@@ -133,10 +183,13 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     g.play('torch_swap');
   }
 
+  // 振りの途中で回避した・打たれた時は、溜めておいた次の段もつなぎの間も捨てる（何も押さずに振り出さないように）。
+  if (k.action !== 'attack' && k.action !== 'none') { k.comboQ = false; k.comboGapT = 0; k.combo = 0; }
+  if (k.parryT) k.parryT = Math.max(0, k.parryT - dt);
   // 行動の進行。
   if (k.action !== 'none') {
-    // 重い剣は振りが遅い（攻撃の時だけ時間をゆっくり進める）。
-    k.actionT += k.action === 'attack' ? (dt * Hero.swingSpeed(g)) / (gearDef(k, 'sword').slow ?? 1) : dt;
+    // 重い剣は振りが遅い（攻撃の時だけ時間をゆっくり進める）。連撃の段ごとに振りの長さが違う（§44 の試し）。
+    k.actionT += k.action === 'attack' ? (dt * Hero.swingSpeed(g)) / ((gearDef(k, 'sword').slow ?? 1) * comboStep(g).t) : dt;
     if (k.action === 'attack') {
       if (!k.hitDone && k.actionT >= BODY.attackHit) {
         k.hitDone = true;
@@ -145,7 +198,9 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
       if (k.actionT < BODY.attackHit + 0.08 && k.actionT > BODY.attackWind) {
         moveFriendly(g, k, Math.cos(k.facing) * 50 * dt, Math.sin(k.facing) * 50 * dt);
       }
-      if (k.actionT >= BODY.attackEnd) k.action = 'none';
+      // 振っている間に次を押せば、振り終えた所で次の段へつなぐ。
+      if (inp.attack) k.comboQ = true; // 振っている間に押せば、いつでも次の段を溜める（速い二度押しも落とさない）
+      if (k.actionT >= BODY.attackEnd) { k.action = 'none'; k.comboGapT = COMBO_GAP; }
     } else if (k.action === 'dodge') {
       const f = 1 - k.actionT / BODY.dodgeTime;
       moveFriendly(g, k, k.dodgeVx * f * dt, k.dodgeVy * f * dt);
@@ -157,8 +212,11 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     }
   }
 
-  // 防御。
+  // 防御。構えた瞬間だけ、受ければ弾ける（パリィ。§44 の試し）。構え直しを連打しても続けては弾けない。
+  // 弾けるのは構えを押した瞬間だけ（押したまま振り終えて・打たれて構えが戻った時は弾かない）。
   k.blocking = inp.block && k.offhand === 'shield' && k.action === 'none' && k.stamina > 0;
+  if (k.blocking && pressed && !k.parryCd) { k.parryT = PARRY.window; k.parryCd = PARRY.cd; }
+  if (!k.blocking) k.parryT = 0;
 
   // 向き。
   if (k.action === 'none') {
@@ -166,18 +224,29 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
   }
 
-  // 攻撃。
-  const canChain = k.action === 'attack' && k.actionT > BODY.attackEnd - 0.12;
-  if (inp.attack && (k.action === 'none' || canChain) && k.stamina >= 10) {
+  // 攻撃。武器ごとの連撃（§44 の試し）：振っている間に押しておくか、振り終えてすぐ押せば次の段。最後の段の後は初めから。
+  const guarding = inp.block && k.offhand === 'shield'; // 松明では構えられないので、連撃も切らない
+  if (guarding || inp.dodge) { k.comboQ = false; if (guarding) k.comboGapT = 0; } // 構えている間・回避を押した時は、溜めた次の段を出さない（盾を下ろして振らない・回避を呑まない）。構えたら連撃は切れる
+  const queued = k.action === 'none' && k.comboQ;
+  if ((inp.attack || queued) && !inp.dodge && k.action === 'none' && k.stamina >= 10) {
+    const wk = Hero.weaponOf(g).kind, steps = COMBO[wk];
+    // 持ち替えた時は、新しい武器の一段目から（前の武器の段の続きにしない）。
+    const next = (k.comboQ || (k.comboGapT ?? 0) > 0) && k.comboW === wk ? (k.combo ?? 0) + 1 : 0;
+    k.comboW = wk;
+    k.combo = next < steps.length ? next : 0;
+    const st = steps[k.combo];
+    k.comboQ = false;
+    k.comboGapT = 0;
+    k.blocking = false; k.parryT = 0; // 振り始めたら盾は下りている（同じコマの一撃を弾かない）
     k.action = 'attack';
     k.actionT = 0;
     k.hitDone = false;
-    k.stamina -= BODY.attackCost;
+    k.stamina = Math.max(0, k.stamina - BODY.attackCost * st.cost); // 重い段で大きく割り込まない
     k.staminaDelay = 0.8;
     const ax = inp.aimX - k.x, ay = inp.aimY - k.y;
     if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
-    g.play(Hero.weaponOf(g).kind === 'spear' ? 'thrust' : 'swing', k.x, k.y);
-  }
+    g.play(Hero.weaponOf(g).kind === 'spear' ? 'thrust' : 'swing', k.x, k.y, st.heavy ? 1.25 : 1);
+  } else if (k.action === 'none') k.comboQ = false;
 
   // 回避。
   const canDodge = k.action === 'none' || (k.action === 'attack' && k.actionT > BODY.attackHit + 0.05) || k.action === 'hurt';
@@ -223,7 +292,8 @@ function swingHit(g: Game): void {
   const wk = Hero.weaponOf(g).kind, spear = wk === 'spear';
   // 騎士・剣・務めの道具は斬る、槍は突く、棒は打つ（当たりの閃きの形。§38）。
   strikeWith(spear ? 'pierce' : wk === 'stick' ? 'blunt' : 'cut');
-  const range = spear ? BODY.spearRange : BODY.attackRange, arc = spear ? BODY.spearArc : BODY.attackArc;
+  const st = comboStep(g);
+  const range = (spear ? BODY.spearRange : BODY.attackRange) + st.range, arc = (spear ? BODY.spearArc : BODY.attackArc) * st.arc;
   // 斬って分かれた長虫の後ろ半分を、同じ一振りでまた斬らないように、振った時のアンデッドだけを見る。
   for (const u of [...g.undead]) {
     if (u.hp <= 0 || !hits(W_HERO, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない（height.ts）
@@ -238,8 +308,10 @@ function swingHit(g: Game): void {
     // 柵・石壁・閉じた門の向こうには当たらない（§31）。
     if (wallBetween(g.world, k.x, k.y, at.x, at.y)) continue;
     hitAny = true;
+    g.heroFightT = STAND_HOLD; // 構えや鎧に受けられた一撃も、そばで戦っている
+    g.heroFightX = k.x; g.heroFightY = k.y;
     const sw = gearDef(k, 'sword');
-    let dmg = BODY.damage * (sw.dmg ?? 1) * Hero.attackMul(g);
+    let dmg = BODY.damage * (sw.dmg ?? 1) * Hero.attackMul(g) * st.dmg;
     if (u.kind === 'wraith' && k.offhand === 'torch') dmg *= 1.6;
     if (u.kind === 'cart' && k.offhand === 'torch') dmg *= CART.torch; // 死者の荷車は木なので燃える（設計書 §28）
     if (u.kind === 'tree' && k.offhand === 'torch') { dmg *= TREE.torch; u.fireT = TREE.burn; } // 穢れの樹は枯れ木なので燃え移る（設計書 §28）
@@ -248,14 +320,14 @@ function swingHit(g: Game): void {
     if (u.kind === 'wraith') dmg *= sw.wraith ?? 1;
     // 空の鎧：どこから斬っても構えで受け、構えが尽きて膝をついた間は倍で通る（設計書 §28）。
     if (u.kind === 'armor') {
-      strikeByHero(true, k.offhand === 'torch');
+      strikeByHero(g, true, k.offhand === 'torch', true);
       strikeArmor(g, u, dmg, sw.guardDmg ?? 1);
-      strikeByHero(false);
+      strikeByHero(g, false);
       continue;
     }
     // 骸骨兵・屍騎士・構えを持つ主は、正面からの攻撃を盾で受ける。
     if (guardsFrom(u, Math.atan2(k.y - u.y, k.x - u.x))) {
-      u.guard -= dmg * (sw.guardDmg ?? 1);
+      u.guard -= dmg * (sw.guardDmg ?? 1) * (st.heavy ? 1.5 : 1); // 重い一撃は構えを大きく削る
       u.cooldown = Math.max(u.cooldown, 0.4);
       g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 12, life: 0.25 });
       if (u.guard <= 0) {
@@ -268,10 +340,18 @@ function swingHit(g: Game): void {
       } else g.play('block', u.x, u.y);
       continue;
     }
-    strikeByHero(true, k.offhand === 'torch');
+    strikeByHero(g, true, k.offhand === 'torch', true);
     if (u.segs) strikeWorm(g, u, dmg, node);
-    else damageUndead(g, u, dmg, Math.cos(a) * 10, Math.sin(a) * 10);
-    strikeByHero(false);
+    else damageUndead(g, u, dmg, Math.cos(a) * 10 * st.knock, Math.sin(a) * 10 * st.knock);
+    // 棒の二打目：構えのない敵を短くよろめかせる。
+    //   よろめくのは弾ける者と同じ（祭壇の主・屍馬・人狼など重い者は止まらない）。跳ぶ最中の獣は、その跳びを打ち切る（よろめきの後に続きを跳ばない）。
+    if (st.daze && u.hp > 0 && u.maxGuard <= 0 && !u.boss && !u.segs && PARRIABLE.has(u.kind)) {
+      u.staggerT = Math.max(u.staggerT, st.daze);
+      u.winding = false; u.attackT = 0;
+      if ((u.crouchT ?? 0) > 0 || (u.leapT ?? 0) > 0 || (u.dashT ?? 0) > 0) u.cooldown = Math.max(u.cooldown, (ustats ??= USTATS)[u.kind].cd); // 打ち切った跳びは、跳び終えた時と同じく間を置く
+      u.crouchT = undefined; u.leapT = undefined; u.dashT = undefined; u.rearT = undefined;
+    }
+    strikeByHero(g, false);
     // 溺れ屍は斬られると泥を撒き、主人公の足を少し遅くする。
     if (u.variant === 'drowned') {
       k.slowT = 2.2;
@@ -285,7 +365,7 @@ function swingHit(g: Game): void {
     if (d > range) continue;
     const a = Math.atan2(an.y - k.y, an.x - k.x);
     if (d > 8 && Math.abs(angleDiff(k.facing, a)) > arc) continue;
-    an.hp -= BODY.damage * (gearDef(k, 'sword').dmg ?? 1) * Hero.attackMul(g);
+    an.hp -= BODY.damage * (gearDef(k, 'sword').dmg ?? 1) * Hero.attackMul(g) * st.dmg;
     onHuntHit(g);
     hitAny = true;
     g.addFx({ kind: 'blood', x: an.x, y: an.y, z: 6, life: 0.6 });
@@ -299,9 +379,9 @@ function swingHit(g: Game): void {
   }
   strikeWith('cut');
   if (hitAny) {
-    g.shake = Math.max(g.shake, 0.15);
-    // 当たった瞬間、画面の進みをわずかに止める（主人公の一撃だけ。住民・騎士の一撃では止めない。§38）。
-    g.hitStop = Math.max(g.hitStop, 0.06);
+    g.kick(st.heavy ? 0.3 : 0.15, k.facing); // 振った向きへ押す
+    // 当たった瞬間、画面の進みをわずかに止める（主人公の一撃だけ。住民・騎士の一撃では止めない。§38）。重い一撃は長く止める。
+    g.hitStop = Math.max(g.hitStop, st.heavy ? 0.1 : 0.06);
     // 戦うほど「戦う」の技が育つ（§26 E）。
     const r = Hero.heroOf(g);
     if (r) practice(g, r, 'fight', 1.2);
@@ -309,7 +389,7 @@ function swingHit(g: Game): void {
 }
 
 /** 主人公が攻撃を受ける。fromX/Y は攻撃者の位置。blockMul は盾で受けた時のスタミナの減りの倍率（重い一撃ほど大きい）。 */
-export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false): void {
+export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blockMul = 1, by = 'zombie', unblockable = false, parriable = true): void {
   const k = g.body;
   // 時が流れている間、主人公は死なない（§26 D）。
   if (k.invulnT > 0 || g.flowing) return;
@@ -318,6 +398,7 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
+  if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25 && (k.parryT ?? 0) > 0 && parriable && PARRIABLE.has(by) && parry(g, fromX, fromY, by)) return;
   if (k.blocking && !unblockable && Math.abs(angleDiff(k.facing, a)) < 1.25) { // 背骨の長虫は低く、盾の下から来る
     k.stamina -= dmg * 1.4 * blockMul * (gearDef(k, 'shield').block ?? 1);
     k.staminaDelay = 0.6;
@@ -329,11 +410,11 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
       k.action = 'stagger';
       k.actionT = 0;
       g.play('guard_break', k.x, k.y);
-      applyDamage(g, dmg * 0.5);
-    } else applyDamage(g, dmg * 0.08);
+      applyDamage(g, dmg * 0.5, a);
+    } else applyDamage(g, dmg * 0.08, a);
     return;
   }
-  applyDamage(g, dmg);
+  applyDamage(g, dmg, a);
   // 屍者に噛まれると、住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
   if (!k.dead && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) {
     const r = Hero.heroOf(g);
@@ -348,10 +429,44 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
   moveFriendly(g, k, -Math.cos(a) * 6, -Math.sin(a) * 6);
 }
 
-function applyDamage(g: Game, dmg: number): void {
+/**
+ * パリィ（§44 の試し）：構えた瞬間に受けた一撃を弾く。スタミナも体力も減らず、打った敵はよろめいて構えも崩れる（その間は正面からも斬れる）。
+ * 打った敵が見つからなければ弾かない（ふつうに盾で受ける）。
+ */
+function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
+  const k = g.body;
+  let u: Undead | null = null, bd = 4;
+  for (const o of g.undead) {
+    if (o.deadT > 0 || o.hp <= 0 || o.burnT > 0 || o.kind !== by) continue; // 打った者（同じ種類の、打った所にいる者）
+    const d = Math.abs(o.x - fromX) + Math.abs(o.y - fromY);
+    if (d < bd) { bd = d; u = o; }
+  }
+  if (!u) return false;
+  k.parryT = 0;
+  u.staggerT = Math.max(u.staggerT, PARRY.stagger);
+  u.winding = false;
+  u.attackT = 0;
+  // 構えは弾かれている間だけ崩れ、立ち直れば弾かれる前の構えに戻る（削った構えが、弾いたことで満ちて戻らないように）。
+  //   空の鎧はよろめくだけで、鎧の固さは崩れない（弾いただけで膝をつかせず、構えを削る手順を飛ばさない。§28）。
+  if (u.maxGuard > 0 && u.kind !== 'armor') { if (u.guard > 0) u.parryGuard = Math.max(u.parryGuard ?? 0, u.guard); u.guard = 0; }
+  const a = Math.atan2(u.y - k.y, u.x - k.x);
+  u.kbX = (u.kbX ?? 0) + Math.cos(a) * 14;
+  u.kbY = (u.kbY ?? 0) + Math.sin(a) * 14;
+  g.play('guard_break', u.x, u.y);
+  // 火花は盾の縁に沿って、打った者の方へ扇に並べる（§15：散らさず、弾いた所と向きが分かる形に）。
+  for (let i = 0; i < 4; i++) { const b = a + (i - 1.5) * 0.4; g.addFx({ kind: 'spark', x: k.x + Math.cos(b) * 9, y: k.y + Math.sin(b) * 9, z: 10 + (i % 2) * 4, life: 0.35 }); }
+  g.kick(0.2, a);
+  g.hitStop = Math.max(g.hitStop, 0.09);
+  g.heroFightT = STAND_HOLD;
+  g.heroFightX = k.x; g.heroFightY = k.y;
+  return true;
+}
+
+/** from は打った者の向き。画面は打った者から離れる向きへ押される（§44 の試し）。 */
+function applyDamage(g: Game, dmg: number, from: number): void {
   const k = g.body;
   k.hp = Math.max(0, k.hp - dmg);
-  g.shake = Math.max(g.shake, 0.3);
+  g.kick(0.3, from + Math.PI);
   if (dmg >= 1) {
     g.play('hurt', k.x, k.y);
     // 見張り台・石壁の上（登り降りの途中も）なら、描く所の高さで血が散る（§36）。
@@ -597,9 +712,9 @@ function updateShots(g: Game, dt: number): void {
       // 主人公の手柄（倒した数・名のある屍の記録）と、戦いの技の伸び（剣で打った時と同じ）。
       // 飛んでいる間に射た者が倒れた・別の一生に移ったなら、手柄にしない。
       const hr = Hero.heroOf(g), mine = !!hr && hr.alive && hr.id === sh.rid && !g.body.dead;
-      if (mine) strikeByHero(true, false);
+      if (mine) strikeByHero(g, true, false);
       strikeFoe(g, foe, sh.dmg, Math.atan2(foe.y - (sh.fy ?? foe.y), foe.x - (sh.fx ?? foe.x)), sh.stone ? 'blunt' : 'pierce');
-      if (mine) { strikeByHero(false); practice(g, hr!, 'fight', 1.2); }
+      if (mine) { strikeByHero(g, false); practice(g, hr!, 'fight', 1.2); }
     } else if (!sh.stone) {
       // 外れた矢（狙った敵が動いた・闇へ当てずっぽうに射た）は、落ちた所の地面に刺さって残る。飛んできた矢は、刺さった矢に入れ替える。
       if (sh.arrow) sh.arrow.life = sh.arrow.t;

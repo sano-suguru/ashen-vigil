@@ -355,6 +355,33 @@ export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: numbe
       if (f === 1) { r.crouch = 1; r.lean = 0.12; r.stride = [2.4, -2]; r.handR = [-0.4, 5.6, 13.8 + dz]; r.tool = [0.62, 0.78, -0.08]; }
       if (f >= 2) { r.lean = 0.1; r.stride = [2, -2]; r.handR = [2.2, 4.6, 11.6 + dz]; r.tool = [0.75, 0.25, -0.6]; } // 3（戻り）は振り抜いた姿のまま
       break;
+    // 連撃の二段目・三段目（§44 の試し）。段ごとに振り方を変える（同じ振りの繰り返しに見えないように）。
+    case 'attack2':
+      if (weapon === 'spear' || (weapon === 'tool' && (l.job === 'watchman' || l.job === 'knight'))) {
+        // 槍の二の突き：腰を深く落とし、さらに大きく踏み込んで低く突く。
+        const hl = r.handL; thrustRig(r, f, dz, l.aim ?? 0);
+        if (f === 1 || f === 2) { r.handR = add(r.handR, [0, 1.4, -1.6]); r.handL = add(r.handL, [0, 1.4, -1.6]); r.crouch += 1.4; r.lean += 0.08; r.stride = [3.8, -2.8]; }
+        if (off === 'torch') r.handL = add(hl, [0, f ? 1.2 : -0.6, 0]);
+        break;
+      }
+      if (weapon === 'stick') {
+        // 棒の二打目：右の後ろへ引いて、体の前を水平に払う（足を払う低さ）。
+        if (f === 0) { r.handR = [-5.0, -1.6, 13.2 + dz]; r.tool = [-0.85, -0.4, 0.1]; r.lean = -0.04; r.stride = [1.2, -1.2]; r.twist = -0.3; }
+        if (f === 1) { r.crouch = 1.2; r.lean = 0.12; r.stride = [2.6, -2.2]; r.handR = [0.4, 6.0, 12.0 + dz]; r.tool = [0.55, 0.83, -0.1]; }
+        if (f >= 2) { r.crouch = 1; r.lean = 0.1; r.stride = [2.2, -2]; r.handR = [3.8, 3.4, 11.6 + dz]; r.tool = [0.9, -0.3, -0.1]; r.twist = 0.25; }
+        break;
+      }
+      // 剣の二段目：振り下ろした低い所から、手首を返して左下から右上へ斬り上げる。
+      if (f === 0) { r.crouch = 1; r.lean = 0.14; r.stride = [1.8, -1.6]; r.handR = [2.6, 2.0, 10.6 + dz]; r.tool = [0.7, -0.2, -0.68]; }
+      if (f === 1) { r.lean = -0.04; r.stride = [2.4, -2]; r.handR = [-2.2, 5.4, 18.0 + dz]; r.tool = [-0.55, 0.6, 0.58]; }
+      if (f >= 2) { r.lean = -0.06; r.stride = [2, -1.8]; r.handR = [-3.4, 2.6, 20.0 + dz]; r.tool = [-0.5, -0.1, 0.86]; }
+      break;
+    case 'attack3':
+      // 剣の三段目：右の後ろへ大きく引いて体をひねり、深く踏み込んで水平に薙ぎ払う。
+      if (f === 0) { r.lean = -0.04; r.stride = [1.4, -1.4]; r.handR = [-5.4, -2.2, 14.0 + dz]; r.tool = [-0.85, -0.45, 0.1]; r.twist = -0.35; }
+      if (f === 1) { r.crouch = 1.6; r.lean = 0.16; r.stride = [3.2, -2.6]; r.handR = [0.8, 6.4, 13.0 + dz]; r.tool = [0.6, 0.8, -0.05]; }
+      if (f >= 2) { r.crouch = 1.4; r.lean = 0.12; r.stride = [3, -2.6]; r.handR = [4.2, 3.8, 12.6 + dz]; r.tool = [0.9, -0.2, -0.1]; r.twist = 0.3; }
+      break;
     case 'block':
       r.crouch = 1; r.stride = [1.2, -1.2];
       if (off === 'shield') { r.handL = [1.1, 3.5, 15.2 + dz]; r.shieldN = [0.05, 1, 0]; }

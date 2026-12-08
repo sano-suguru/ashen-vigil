@@ -34,6 +34,7 @@ export type SfxName =
   | 'bow'
   | 'hit_flesh'
   | 'hit_bone'
+  | 'finish'
   | 'block'
   | 'guard_break'
   | 'dodge'
@@ -898,6 +899,15 @@ export class AudioEngine {
         this.tone(v, { type: 'sine', f0: 130 * r, f1: 45, dur: 0.22, gain: 0.95, attack: 0.003 });
         this.noise(v, { dur: 0.1, type: 'lowpass', f0: 1400 * r, f1: 300, q: 1, gain: 0.7, attack: 0.002 });
         this.noise(v, { start: 0.01, dur: 0.06, type: 'bandpass', f0: 900 * r, q: 2, gain: 0.35, attack: 0.002 });
+        break;
+      }
+      case 'finish': {
+        // とどめの一撃（§44 の試し）：当たりの音に重ねる、低く重い打ちと、少し遅れて亡骸が地に落ちる鈍い音。
+        const v = this.voice(bus, o, rv(0.15), lp);
+        this.tone(v, { type: 'sine', f0: 95 * r, f1: 32, dur: 0.38, gain: 0.9, attack: 0.002 });
+        this.noise(v, { dur: 0.16, type: 'lowpass', f0: 900 * r, f1: 180, q: 1, gain: 0.6, attack: 0.002 });
+        this.tone(v, { type: 'sine', start: 0.16, f0: 70 * r, f1: 38, dur: 0.2, gain: 0.55, attack: 0.004 });
+        this.noise(v, { start: 0.16, dur: 0.12, type: 'lowpass', f0: 500, f1: 150, q: 0.8, gain: 0.4, attack: 0.003 });
         break;
       }
       case 'hit_bone': {
