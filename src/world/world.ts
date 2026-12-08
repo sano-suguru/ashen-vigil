@@ -262,6 +262,11 @@ export class World {
   camp: { x: number; y: number } | null = null;
   /** 浄化で直した崩れた大橋の格子（再び穢れたら元に戻す）。 */
   private bridgeCells: number[] = [];
+  /**
+   * 世界の端を除いた、水と浅瀬の升目（左上から順。川の様子を変えるたびに地図全体をなめないための作り置き）。
+   * 初めて要った時に作り、水の升目が変わったら（大橋を直す・崩す）捨てる。
+   */
+  private riverCells: Int32Array | null = null;
 
   /**
    * 種から世界を作る。`stepwise` の時は作らずに返すので、`build()` を最後まで回して作る
@@ -803,6 +808,17 @@ export class World {
     return false;
   }
 
+  /** 世界の端を除いた、水と浅瀬の升目を左上から順に集める。 */
+  private findRiverCells(): Int32Array {
+    const out: number[] = [], ground = this.ground;
+    for (let gy = 1; gy < GRID_H - 1; gy++)
+      for (let k = gy * GRID_W + 1, end = gy * GRID_W + GRID_W - 1; k < end; k++) {
+        const g = ground[k];
+        if (g === G_WATER || g === G_FORD) out.push(k);
+      }
+    return Int32Array.from(out);
+  }
+
   /** 川の様子を変える。変わったら地面と通行を直す。 */
   setRiverMode(m: RiverMode): boolean {
     if (m === this.riverMode) return false;
@@ -811,25 +827,25 @@ export class World {
     const nowW = this.waterBlocks(G_WATER), nowF = this.waterBlocks(G_FORD);
     // 通れるかが変わった水の升目だけを直す（地図全体は作り直さない）。
     if (wasW !== nowW || wasF !== nowF) {
-      const opened = new Set<number>(), blocked: number[] = [];
+      const opened = new Set<number>();
       const ground = this.ground, base = this.baseNav, nav = this.nav, owner = this.navOwner;
-      for (let gy = 1; gy < GRID_H - 1; gy++)
-        for (let k = gy * GRID_W + 1, end = gy * GRID_W + GRID_W - 1; k < end; k++) {
-          const g = ground[k];
-          let now: boolean;
-          if (g === G_WATER) { if (wasW === nowW) continue; now = nowW; }
-          else if (g === G_FORD) { if (wasF === nowF) continue; now = nowF; }
-          else continue;
-          // 水が塞ぐ升目には物の番号を付けない（rebuildBaseNav と同じ）。開いた升目は、かかる物で塞ぎ直す。
-          base[k] = now ? N_BLOCK : N_FREE;
-          this.propCell[k] = -1;
-          if (owner[k] < 0) nav[k] = base[k];
-          if (now) blocked.push(k); else opened.add(k);
-        }
+      const cells = this.riverCells ?? (this.riverCells = this.findRiverCells());
+      for (let i = 0; i < cells.length; i++) {
+        const k = cells[i], g = ground[k];
+        let now: boolean;
+        if (g === G_WATER) { if (wasW === nowW) continue; now = nowW; }
+        else { if (wasF === nowF) continue; now = nowF; }
+        // 水が塞ぐ升目には物の番号を付けない（rebuildBaseNav と同じ）。開いた升目は、かかる物で塞ぎ直す。
+        base[k] = now ? N_BLOCK : N_FREE;
+        this.propCell[k] = -1;
+        if (owner[k] < 0) nav[k] = base[k];
+        if (!now) opened.add(k);
+      }
       this.remark(opened);
       this.navVersion++;
-      if (blocked.length) this.noteLand(this.landBlocked, blocked);
-      if (opened.size) this.noteLand(this.landOpened, opened);
+      // 川の様子が変わると、たいてい岸と岸がつながる・切れるので、陸の塊分けはまわりだけを直さず、初めから数え直させる
+      // （升目を書かずに版だけを上げる。直そうとして確かめる方が、数え直すより重い）。
+      this.baseVersion++;
     }
     for (const r of this.rivers) {
       let x0 = 1e9, x1 = -1e9;
@@ -1399,6 +1415,7 @@ export class World {
         const k = this.cellOf(x, y);
         if (this.ground[k] === G_WATER) { this.ground[k] = G_BRIDGE; this.bridgeCells.push(k); }
       }
+    this.riverCells = null;
     this.groundDirty.push({ x0: bb.x0 - 20, y0: bb.y - 30, x1: bb.x1 + 20, y1: bb.y + 30 });
     this.rebuildBaseNav();
   }
@@ -1409,6 +1426,7 @@ export class World {
     if (!bb || !this.bridgeCells.length) return;
     for (const k of this.bridgeCells) this.ground[k] = G_WATER;
     this.bridgeCells = [];
+    this.riverCells = null;
     this.groundDirty.push({ x0: bb.x0 - 20, y0: bb.y - 30, x1: bb.x1 + 20, y1: bb.y + 30 });
     this.rebuildBaseNav();
   }
@@ -1760,8 +1778,10 @@ export class World {
     s.biome = this.terrain.biomeAround(x, y, r);
     this.sites.push(s);
     // 後から足した祭壇も、作り直しを待たずに塞ぐ（読み込み直した時と同じ升目にする）。
-    this.blockAltar(s);
-    this.baseVersion++;
+    // 塞いだ升目を覚え、陸の塊分けはそのまわりだけを直す（集落が落ちた朝に、地図全体を数え直さない）。
+    const blocked: number[] = [];
+    this.blockAltar(s, blocked);
+    this.noteLand(this.landBlocked, blocked);
     return s;
   }
 
@@ -1787,28 +1807,36 @@ export class World {
    * （物は動かず、増えるだけ。物を動かす・取り除く仕組みを足す時は、ここも直す）。配列そのものが差し替わった時も作り直す。
    * 近くの物を探すたびに、世界じゅうの物をなめないため。
    */
-  private propBins: { of: Prop[]; count: number; start: Int32Array; items: Int32Array } | null = null;
+  private propBins: { of: Prop[]; count: number; start: Int32Array; items: Int32Array; maxR: number } | null = null;
 
-  /** 真ん中が [x0, x1] × [y0, y1] にかかる升の物の番号を、一つずつ渡す（升の中の物は、四角の外のこともある）。 */
-  eachPropNear(x0: number, y0: number, x1: number, y1: number, each: (i: number) => void): void {
+  /** 物の索引（物の数が変わった・配列が差し替わったら作り直す）。maxR は物の丸の半径のいちばん大きなもの。 */
+  private propIndex(): { start: Int32Array; items: Int32Array; maxR: number } {
     const B = PROP_BIN, cols = PROP_COLS, rows = PROP_ROWS;
     let pb = this.propBins;
     if (!pb || pb.of !== this.props || pb.count !== this.props.length) {
       const props = this.props, n = props.length;
       const binOf = new Int32Array(n), start = new Int32Array(cols * rows + 1);
+      let maxR = 0;
       for (let i = 0; i < n; i++) {
         const c = clamp(Math.floor(props[i].x / B), 0, cols - 1), r = clamp(Math.floor(props[i].y / B), 0, rows - 1);
         binOf[i] = c + r * cols;
         start[binOf[i] + 1]++;
+        if (props[i].r > maxR) maxR = props[i].r;
       }
       for (let b = 0; b < cols * rows; b++) start[b + 1] += start[b];
       const fill = start.slice(0, cols * rows), items = new Int32Array(n);
       for (let i = 0; i < n; i++) items[fill[binOf[i]]++] = i;
-      pb = this.propBins = { of: props, count: n, start, items };
+      pb = this.propBins = { of: props, count: n, start, items, maxR };
     }
+    return pb;
+  }
+
+  /** 真ん中が [x0, x1] × [y0, y1] にかかる升の物の番号を、一つずつ渡す（升の中の物は、四角の外のこともある）。 */
+  eachPropNear(x0: number, y0: number, x1: number, y1: number, each: (i: number) => void): void {
+    const B = PROP_BIN, cols = PROP_COLS, rows = PROP_ROWS;
+    const { start, items } = this.propIndex();
     const c0 = clamp(Math.floor(x0 / B), 0, cols - 1), c1 = clamp(Math.floor(x1 / B), 0, cols - 1);
     const r0 = clamp(Math.floor(y0 / B), 0, rows - 1), r1 = clamp(Math.floor(y1 / B), 0, rows - 1);
-    const { start, items } = pb;
     for (let r = r0; r <= r1; r++)
       for (let c = c0; c <= c1; c++) {
         const b = c + r * cols;
@@ -1872,8 +1900,9 @@ export class World {
   }
 
   /** 場所の祭壇（壊した後も台は残る）。重なった物を取っても開かないよう、物の番号を外す。 */
-  private blockAltar(s: Site): void {
+  private blockAltar(s: Site, blocked?: number[]): void {
     eachFootCell(footprint('altar:0')!, s.altarX, s.altarY, 0, (k) => {
+      if (blocked) blocked.push(k);
       this.baseNav[k] = N_BLOCK;
       this.propCell[k] = -1;
       if (this.navOwner[k] < 0) this.nav[k] = N_BLOCK;
@@ -1960,7 +1989,22 @@ export class World {
         for (let bx = bx0; bx <= bx1; bx++) if (bins[bx + by * BW]) return true;
       return false;
     };
-    for (let j = 0; j < this.props.length; j++) {
+    // 開けた升目の粗い升のまわりにある物だけを、番号の若い順に見る（川の様子を変えた時など、開けた所が地図に散らばっていても、
+    // 世界じゅうの物をなめない）。どの形でも届かない遠さ（物の丸のいちばん大きなもの・形の届く長さ）より外の物は見ない。
+    const { start, items, maxR } = this.propIndex();
+    const reach = maxR + maxFootReach() + CELL * 2, PB = PROP_BIN;
+    const near = new Uint8Array(PROP_COLS * PROP_ROWS);
+    for (let by = 0; by < BH; by++)
+      for (let bx = 0; bx < BW; bx++) {
+        if (!bins[bx + by * BW]) continue;
+        const c0 = clamp(Math.floor((bx * CELL * 8 - reach) / PB), 0, PROP_COLS - 1), c1 = clamp(Math.floor(((bx + 1) * CELL * 8 + reach) / PB), 0, PROP_COLS - 1);
+        const r0 = clamp(Math.floor((by * CELL * 8 - reach) / PB), 0, PROP_ROWS - 1), r1 = clamp(Math.floor(((by + 1) * CELL * 8 + reach) / PB), 0, PROP_ROWS - 1);
+        for (let r = r0; r <= r1; r++) near.fill(1, c0 + r * PROP_COLS, c1 + 1 + r * PROP_COLS);
+      }
+    const cand: number[] = [];
+    for (let b = 0; b < near.length; b++) if (near[b]) for (let j = start[b]; j < start[b + 1]; j++) cand.push(items[j]);
+    cand.sort((a, b) => a - b);
+    for (const j of cand) {
       const q = this.props[j];
       const qr = q.r + far;
       if (q.x < x0 - qr || q.x > x1 + qr || q.y < y0 - qr || q.y > y1 + qr) continue;

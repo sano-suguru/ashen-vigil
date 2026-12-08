@@ -204,13 +204,25 @@ const FLOW_HALF = RAID_RANGE + 60;
  */
 const FLOW_BUDGET = 8000;
 
+/**
+ * 夕暮れの何秒前から、流れ場を前もって計算し始めるか。夕暮れには、弔われずにいた死者が柵の内で起き上がり、すぐに流れ場を使う。
+ * 夕暮れに一から計算し切るとコマが落ちるので、その前に何歩かに分けて計算しておく（住民を一人ずつ動かす集落が三つでも間に合う長さ）。
+ */
+const PRE_DUSK = 8;
+
+/** 夕暮れの少し前（PRE_DUSK 秒）か。 */
+function nearDusk(g: Game): boolean {
+  return !g.night && dayLen(g.cal, g.clock.day) - g.clock.t <= PRE_DUSK;
+}
+
 /** 襲撃を受けている、住民一人ずつ動かしている集落の流れ場を計算し直す（答えのあるものは、始めるだけ。stepFlows で進める）。 */
 export function computeFlows(g: Game): void {
   for (const id of [...g.flows.keys()]) if (!g.detailed.has(id)) g.flows.delete(id);
+  const dusk = nearDusk(g);
   for (const s of g.settlements) {
     if (!g.detailed.has(s.id)) continue;
-    // 落ちた集落の途中の計算は、ほかの集落の分を使わないように捨てる。
-    if (s.fallen || (!g.night && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0))) { g.flows.delete(s.id); continue; }
+    // 落ちた集落の途中の計算は、ほかの集落の分を使わないように捨てる。昼は屍者のいない集落の流れ場を持たない（夕暮れの少し前からは持つ）。
+    if (s.fallen || (!g.night && !dusk && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0))) { g.flows.delete(s.id); continue; }
     computeFlow(g, s, false);
   }
 }
@@ -220,6 +232,10 @@ export function computeFlows(g: Game): void {
  * 計算している集落どうしで等しく分ける（前の集落が計算し直し続けて、後の集落がいつまでも出来上がらないことがないように）。
  */
 export function stepFlows(g: Game): void {
+  // 夕暮れが近いのに流れ場のない集落があれば、計算し始めるよう頼む（computeFlows）。
+  if (!g.flowDirty && nearDusk(g)) {
+    for (const s of g.settlements) if (g.detailed.has(s.id) && !s.fallen && !g.flows.has(s.id)) { g.flowDirty = true; break; }
+  }
   let n = 0;
   for (const f of g.flows.values()) if (f.pending) n++;
   if (!n) return;
@@ -230,6 +246,19 @@ export function stepFlows(g: Game): void {
     // 計算の間に変わった物（削られた柵・建物・住民の出入り）を、次の computeFlows で入れる。
     if (!f.pending) g.flowDirty = true;
   }
+}
+
+/**
+ * 屍者が使う、集落の流れ場。まだ答えがなく計算の途中なら、ここで計算し切る（答えのないまま、柵へまっすぐ向かわないように）。
+ * 出来上がった時は stepFlows と同じく、計算の間に変わった物を入れるよう計算し直しを頼む。
+ */
+function flowOf(g: Game, sid: number): FlowField | undefined {
+  const f = g.flows.get(sid);
+  if (f && f.empty && f.pending) {
+    f.step(g.world, Infinity);
+    g.flowDirty = true;
+  }
+  return f;
 }
 
 /** 流れ場を最後に計算し始めた時の入力（同じなら一から計算し直さない）。 */
@@ -249,13 +278,13 @@ function wallCostOf(g: Game, owner: number): number {
 
 /**
  * 集落の流れ場を計算し直す。now でなければ、始めるだけ（stepFlows で進める）。
- * まだ答えのない流れ場（夕暮れ・読み込んだ直後・近づいて住民を一人ずつ動かし始めた時）は、すぐに計算し切る
- * （出来上がるまで屍者が柵へまっすぐ向かわないように）。
+ * まだ答えのない流れ場（夕暮れの前・読み込んだ直後・近づいて住民を一人ずつ動かし始めた時）も、ほかと同じく何歩かに分けて進め、
+ * 出来上がる前に屍者が使おうとした時だけ、そこで計算し切る（flowOf。出来上がるまで屍者が柵へまっすぐ向かわないように）。
+ * 夕暮れの分は、その少し前から計算し始めるので（PRE_DUSK）、たいていは夕暮れまでに出来上がっている。
  */
 export function computeFlow(g: Game, s: Settlement, now = true): void {
   let f = g.flows.get(s.id);
   if (!f) g.flows.set(s.id, (f = new FlowField()));
-  if (f.empty) now = true;
   // 途中の計算は捨てない（夜は住民の出入りや門で入力がしきりに変わり、捨てて始め直すと、いつまでも出来上がらない）。
   // 出来上がった時に stepFlows が flowDirty を立てるので、その間に変わった物は次に入れる。
   if (f.pending) {
@@ -1022,7 +1051,7 @@ function cartBehaviour(g: Game, u: Undead, dt: number): void {
   if (u.halted || !st || st.fallen) { harness(g, u); return; }
   // 進む：流れ場に沿って集落へ（引き手が歩いている間だけ）。引き手が攻撃している間は止まる。
   if (pullers.some((z) => z.winding)) { harness(g, u); return; }
-  const flow = g.flows.get(st.id);
+  const flow = flowOf(g, st.id);
   const nk = flow ? flow.next(g.world, u.x, u.y) : -1;
   const c = nk >= 0 ? cellCenter(nk) : st;
   const mx = c.x - u.x, my = c.y - u.y, l = Math.hypot(mx, my);
@@ -1918,7 +1947,7 @@ export function update(g: Game, dt: number): void {
       mx = tx - u.x; my = ty - u.y;
     } else {
       const st = g.settlement(u.sid);
-      const flow = st && !st.fallen ? g.flows.get(st.id) : undefined;
+      const flow = st && !st.fallen ? flowOf(g, st.id) : undefined;
       const nk = flow ? flow.next(g.world, u.x, u.y) : -1;
       if (nk >= 0) {
         const c = cellCenter(nk);
