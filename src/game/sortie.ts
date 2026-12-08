@@ -86,7 +86,8 @@ export function update(g: Game, dt: number): void {
       if (!r?.alive || r.task?.kind === 'flee' || !onWatch(g, r)) { so.members.delete(id); g.sortieOut.delete(id); }
     }
     const at = leaderAt(g, s, so.leader);
-    if (!at) end(g, sid, 'gone');
+    if (!so.members.size) g.sorties.delete(sid); // ついて行った者が皆いなくなった一団は解く（ほかの先頭の邪魔をしない）
+    else if (!at) end(g, sid, 'gone');
     else if (inside(s, at)) end(g, sid, 'back');
     // 群れが柵に着いた（柵・門が叩かれている・破られた）：柵の内へ戻る。
     else if (g.watchStruck.has(sid) || g.watchAlarm.has(sid)) end(g, sid, 'fence');
@@ -114,13 +115,11 @@ function seeLeave(g: Game, s: Settlement, id: number, a: number | null, knight?:
   const was = g.sortieSide.get(key) ?? dist(at.x, at.y, s.x, s.y) > ringR(s);
   const now = outside(s, at) ? true : inside(s, at) ? false : was;
   if (was === false && now) {
-    // 前線のない時に出た者は、外にいると覚える（後から前線ができても、打って出たとはみなさない）。
-    // ほかの一団が出ている・群れがもう柵に着いている間は、出たことをまだ覚えずにおき、その間が過ぎた時に
-    //   まだ外にいれば、そこで打って出る（出た時を取りこぼさない）。
-    // 群れの来る側でない所から出た者は、外にいると覚える（回り込んでも打って出たとはみなさない）。
-    if (a == null) { g.sortieSide.set(key, true); return; }
-    if (g.sorties.has(s.id) || g.watchStruck.has(s.id) || g.watchAlarm.has(s.id)) return;
+    // 外にいると覚える。打って出るのは、出たその時に打って出られる時だけ（§45）：前線のない時・ほかの一団が出ている時・
+    //   群れがもう柵に着いている（柵・門が叩かれている・警鐘が鳴っている）時に出た者は、その後も外にいる間は打って出たとみなさない
+    //   （一度内へ戻れば、また出られる）。群れの来る側でない所から出た者も同じ（回り込んでも打って出たとはみなさない）。
     g.sortieSide.set(key, true);
+    if (a == null || g.sorties.has(s.id) || g.watchStruck.has(s.id) || g.watchAlarm.has(s.id)) return;
     if (Math.abs(angleDiff(Math.atan2(at.y - s.y, at.x - s.x), a)) > SORTIE.side) return;
     begin(g, s, id);
     return;
@@ -227,8 +226,13 @@ function end(g: Game, sid: number, why: Why): void {
 /** 一人だけ戻る（深手）。 */
 export function drop(g: Game, r: Resident): void {
   if (!g.sortieOut.delete(r.id)) return;
-  for (const so of g.sorties.values()) so.members.delete(r.id);
+  forget(g, r.id);
   if (r.alive && !r.down) { r.sayText = Watch.drawLine(g, 'back_hurt', ['下がる…！', '傷が深い、戻る！', 'すまない、先に戻る！']); r.sayT = 3; }
+}
+
+/** 一団から一人外す。皆いなくなった一団は解く（ほかの先頭の邪魔をしない）。 */
+function forget(g: Game, id: number): void {
+  for (const [sid, so] of g.sorties) if (so.members.delete(id) && !so.members.size) g.sorties.delete(sid);
 }
 
 /** ついて行った者の立つ所（先頭のそば。集落から見て先頭の少し内側に、横へ並ぶ）。ついて行っていなければ null。 */
@@ -282,7 +286,8 @@ function coming(g: Game, b: Building): boolean {
   for (const id of so.members) {
     const r = g.resident(id);
     // 柵を越えた者は出終えた。倒れた者・歩けずに立ち止まった者（道がない・詰まった）は出て来ないので待たない。
-    if (r?.alive && !r.down && r.moving && dist(r.x, r.y, s.x, s.y) <= ringR(s)) return true;
+    //   柵の内で戦っている者は、片付けば出て来るので待つ（待つのは gateWait まで）。
+    if (r?.alive && !r.down && (r.moving || r.state === 'fight') && dist(r.x, r.y, s.x, s.y) <= ringR(s)) return true;
   }
   return false;
 }
@@ -313,7 +318,7 @@ export function onDie(g: Game, r: Resident): void {
   const went = g.sortieWent.get(r.id);
   if (!went) return;
   g.sortieOut.delete(r.id);
-  for (const so of g.sorties.values()) so.members.delete(r.id);
+  forget(g, r.id);
   const s = g.settlement(r.sid);
   if (!s || dist(r.x, r.y, s.x, s.y) <= ringR(s)) return; // 柵の内まで戻れた者は、連れ帰れた
   g.sortieWent.delete(r.id);

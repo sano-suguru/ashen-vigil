@@ -466,6 +466,12 @@ describe('門（§45 で §31 を直した）', () => {
     r.x = s.x; r.y = s.y; r.moving = false;
     Sortie.update(g, 0.05);
     expect(b.open).toBe(false);
+    // 柵の内で戦っている者は、片付けば出て来るので待つ。
+    reopen();
+    r.state = 'fight';
+    Sortie.update(g, 0.05);
+    expect(b.open).toBe(true);
+    r.state = 'walk';
     // 歩いて来る者を、長くは待たない。
     reopen();
     r.moving = true;
@@ -504,7 +510,7 @@ describe('先頭と出た時（§45）', () => {
     expect(g.sorties.has(s.id)).toBe(false);
   });
 
-  test('群れが柵に着いている間に出た主人公も、それが止んだ時にまだ外にいれば打って出る', () => {
+  test('群れが柵に着いている間に出た主人公は、それが止んでも、外にいる間は打って出たとみなさない', () => {
     const g = newGame();
     const s = night(g);
     for (const r of g.rOf(s)) fit(r);
@@ -519,10 +525,20 @@ describe('先頭と出た時（§45）', () => {
     Sortie.update(g, 0.05);
     expect(g.sorties.has(s.id)).toBe(false);
     g.watchStruck.delete(s.id);
-    const spy = vi.spyOn(g.rng, 'chance').mockReturnValue(true);
     Sortie.update(g, 0.05);
-    spy.mockRestore();
-    expect(g.sorties.has(s.id)).toBe(true);
+    expect(g.sorties.has(s.id)).toBe(false);
+    expect(g.sortieWent.size).toBe(0);
+  });
+
+  test('ついて行った者が皆いなくなった一団は解き、ほかの先頭が打って出られる', () => {
+    const g = newGame();
+    const s = night(g);
+    for (const r of g.rOf(s)) fit(r);
+    const { pin } = horde(g, s, 0);
+    goOut(g, s, 0, pin);
+    const so = g.sorties.get(s.id)!;
+    for (const id of [...so.members]) Sortie.drop(g, g.resident(id)!);
+    expect(g.sorties.has(s.id)).toBe(false);
   });
 });
 

@@ -2077,14 +2077,17 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   const reach = bow ? p.reach : Watch.DROP_REACH;
   // 弓は引きつけて射る（§45）：柵の外の仲間に迫る敵を先に、ほかは柵に近づいた敵だけ。遠くの敵に矢を使わない。
   //   石は真下へ落とす物なので、届く敵をそのまま。
-  const allies = bow ? alliesOutside(g, home) : null;
+  // 柵の外の人は、届く所に敵がいる時だけ集める（敵のいない夜には集めない。集めるのは集落ごとにコマに一度）。
+  let allies: { x: number; y: number }[] | null = null;
+  if (!VOLLEY_HOLD) { VOLLEY_HOLD = Watch.VOLLEY.hold; VOLLEY_COVER = Watch.VOLLEY.cover; }
   const holdR = ringR(home) + VOLLEY_HOLD;
   let foe = null as Game['undead'][number] | null, fd = reach, cover = false;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_BOW, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
     const d = dist(u.x, u.y, p.x, p.y);
     if (d >= reach) continue;
-    if (allies) {
+    if (bow) {
+      allies ??= alliesOutside(g, home);
       let near = false;
       for (const a of allies) if (Math.abs(a.x - u.x) < VOLLEY_COVER && Math.hypot(a.x - u.x, a.y - u.y) < VOLLEY_COVER) { near = true; break; }
       if (!near && (cover || dist(u.x, u.y, home.x, home.y) > holdR)) continue;
