@@ -821,6 +821,9 @@ function updateFront(g: Game, s: Settlement): void {
     if (u.hang || u.lurk) continue;
     if (u.kind === 'cart' || u.leaveT != null) continue;
     const d = Math.abs(u.x - s.x) < far ? dist(u.x, u.y, s.x, s.y) : far;
+    // 別働隊（§44）：前線は本隊にだけ作り（少ない守り手を二つに割らない）、押し返した判定でも待たない。叩かれた柵へ寄る（§36）・警鐘で迎える。
+    //   近づいたら、見張りが「も」で方角を叫ぶ（波ごとに一度）。
+    if (u.flank) { if (d < reach && u.stuckT < STUCK_T) flankCry(g, s, u); continue; }
     // 前の波の残りも数える（倒し切るまで前線を解かない）。ただし、輪から離れた所で止まって詰まった者（水の向こうなど）と、
     //   波の湧く遠さ（集落から RAID_RANGE）より遠い者は数えない（来ない者を待って、前線が朝まで解けなくならないように）。
     //   道の途中の遅い者は数える（まだ来るのに声を上げないように）。
@@ -853,10 +856,7 @@ function updateFront(g: Game, s: Settlement): void {
     // 前線の真ん中は、群れの来る方角の輪の上（石段へ寄せない。勝ち鬨を上げる者もここから測る）。
     const R = ringR(s) - 22, p = standAt(g, s.x + Math.cos(a) * R, s.y + Math.sin(a) * R);
     g.watchFront.set(s.id, { a, wave: Math.max(seen.wave!, f?.wave ?? 0), x: p.x, y: p.y, gone: f?.gone });
-    // 叫ぶのは外にいる鐘つき、いなければ外にいる見張り（家で眠る鐘つきの代わりに、見張りが叫ぶ）。主人公には勝手に叫ばせない。
-    const out = (o: Resident) => o.inside == null && o.id !== g.heroRid;
-    const ringer = ringerOf(g, s);
-    const who = ringer && out(ringer) ? ringer : g.rOf(s).find((o) => o.job === 'watchman' && o.age >= 15 && !o.hidden && o.beast == null && o.slumberT == null && o.infectedDay == null && o.exiled == null && out(o));
+    const who = crierOf(g, s);
     if (who) {
       const place = `${dirOf(s, from.x, from.y)}の${(site && SITE_WORD[site.kind]) ?? '闇'}`;
       who.sayText = draw(g, 'front', [`${place}から来るぞ！`, `${place}の方だ、群れが来る！`, `来たぞ、${place}からだ！`, `${place}から群れだ！ 皆、${dirOf(s, from.x, from.y)}へ！`]);
@@ -875,6 +875,33 @@ function updateFront(g: Game, s: Settlement): void {
     r.sayT = 3;
     n++;
   }
+}
+
+/** 群れの方角を叫ぶ者：外にいる鐘つき、いなければ外にいる見張り（家で眠る鐘つきの代わりに、見張りが叫ぶ）。主人公には勝手に叫ばせない。 */
+function crierOf(g: Game, s: Settlement): Resident | undefined {
+  const out = (o: Resident) => o.inside == null && o.id !== g.heroRid;
+  const ringer = ringerOf(g, s);
+  return ringer && out(ringer) ? ringer : g.rOf(s).find((o) => o.job === 'watchman' && o.age >= 15 && !o.hidden && o.beast == null && o.slumberT == null && o.infectedDay == null && o.exiled == null && out(o));
+}
+
+/** 別働隊が近づいた：鐘つきか見張りが、その来る場所の方角を「も」で叫ぶ（§44。集落・波ごとに一度。叫べる者がいなければ、いる時にまた試す）。 */
+function flankCry(g: Game, s: Settlement, u: Undead): void {
+  const done = g.watchFlankCried.get(s.id);
+  if (done?.has(u.wave!)) return;
+  const who = crierOf(g, s);
+  if (!who) return;
+  (done ?? g.watchFlankCried.set(s.id, new Set()).get(s.id)!).add(u.wave!);
+  const site = g.world.sites.find((o) => o.id === u.siteId);
+  const from = site ?? u;
+  const dir = dirOf(s, from.x, from.y);
+  const place = `${dir}の${(site && SITE_WORD[site.kind]) ?? '闇'}`;
+  // 本隊がもう見えていれば「も」で言う。別働隊が先に着いた時は、ふつうに言う。
+  const f = g.watchFront.get(s.id);
+  const also = !!f && !f.done && f.wave >= u.wave!;
+  who.sayText = also
+    ? draw(g, 'flank', [`${place}からも来るぞ！`, `${dir}からもだ！`, `${place}からも来た！ ${dir}の柵を見ろ！`, `${dir}にもいるぞ！`])
+    : draw(g, 'flankFirst', [`${place}から来るぞ！`, `${dir}に何かいる！`, `${place}の方だ、来るぞ！`]);
+  who.sayT = 4;
 }
 
 /**
@@ -955,6 +982,7 @@ export function onDawn(g: Game): void {
   g.watchAlarm.clear();
   g.watchNightCried.clear();
   g.watchFront.clear();
+  g.watchFlankCried.clear();
   g.watchRoused.clear();
   g.watchSpent.clear();
   g.watchCry.clear();

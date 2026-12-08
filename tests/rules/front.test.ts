@@ -44,18 +44,47 @@ describe('屍者と波（§44 の試し）', () => {
     expect(UndeadSys.USTATS.zombie.hp).toBeLessThan(UndeadSys.USTATS.skeleton.hp);
   });
 
-  test('一つの波は、一つの場所から湧く', () => {
+  test('一つの波の本隊は一つの場所から湧き、別働隊は向きの離れた別の一つの場所から少しだけ湧く', () => {
     const g = newGame();
     const s = g.home;
     jumpToDusk(g);
     // 夜襲のくじに任せず、十分な強さの夜襲をこちらで置く（種のくじで小さな夜や、湧く場所のない夜にならないように）。
     g.undead.length = 0;
-    s.raid = { budget: 12, spawned: 0, size: 'normal' };
+    s.raid = { budget: 24, spawned: 0, size: 'normal' };
     run(g, 12); // 一つ目の波は夕暮れから少し後
     const first = g.undead.filter((u) => u.sid === s.id && u.wave === 0);
-    expect(first.length).toBeGreaterThan(0);
-    expect(new Set(first.map((u) => u.siteId)).size).toBe(1);
-    expect(s.raid?.waves?.[0]).toBe(first[0].siteId);
+    const main = first.filter((u) => !u.flank), flank = first.filter((u) => u.flank);
+    expect(main.length).toBeGreaterThan(0);
+    expect(new Set(main.map((u) => u.siteId)).size).toBe(1);
+    expect(s.raid?.waves?.[0]).toBe(main[0].siteId);
+    const fid = s.raid?.flanks?.[0];
+    expect(fid).toBeDefined();
+    if (fid! >= 0) {
+      // 別働隊の場所は、集落から見て本隊の場所と向きが離れている。数は本隊より少ない。
+      const at = (id: number) => { const o = g.world.sites.find((x) => x.id === id)!; return Math.atan2(o.y - s.y, o.x - s.x); };
+      const d = at(fid!) - at(main[0].siteId);
+      expect(Math.abs(Math.atan2(Math.sin(d), Math.cos(d)))).toBeGreaterThanOrEqual(UndeadSys.WAVE.apart - 1e-9);
+      expect(flank.every((u) => u.siteId === fid)).toBe(true);
+      expect(flank.length).toBeLessThan(main.length);
+    } else expect(flank.length).toBe(0);
+  });
+
+  test('まわりに本隊と向きの離れた眠る場所がなければ、別働隊は来ない', () => {
+    const g = newGame();
+    const s = g.home;
+    jumpToDusk(g);
+    g.undead.length = 0;
+    const all = UndeadSys.raidSites(g, s);
+    const main = all[0];
+    // 本隊の場所のほかは、浄化したことにする（眠る場所が一つだけの集落）。世界は確かめの間で使い回すので、終わりに戻す。
+    const others = all.filter((o) => o !== main && !o.purified);
+    try {
+      for (const o of others) o.purified = true;
+      s.raid = { budget: 24, spawned: 0, size: 'normal', waves: [main.id, main.id, main.id] };
+      run(g, 12);
+      expect(s.raid?.flanks?.[0]).toBe(-1);
+      expect(g.undead.some((u) => u.sid === s.id && u.flank)).toBe(false);
+    } finally { for (const o of others) o.purified = false; }
   });
 });
 
@@ -238,6 +267,48 @@ describe('前線（§44 の試し）', () => {
     expect(f.done).toBeFalsy();
     expect(Math.abs(Math.atan2(Math.sin(f.a - Math.PI), Math.cos(f.a - Math.PI)))).toBeLessThan(0.05);
     expect(Watch.frontPost(g, s, r)).not.toBeNull();
+  });
+});
+
+describe('別働隊（§44）', () => {
+  test('別働隊には前線を作らず、見張りが方角を「も」で叫ぶ。本隊を倒し切れば、別働隊が残っていても声を上げる', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const r = groundWatch(g, s);
+    const ringer = g.rOf(s).find((o) => o.job === 'watchman' || o.job === 'bellringer');
+    const mainU = comer(g, s, 0, 150);
+    run(g, 1, { each: () => { mainU.x = s.x + ringR(s) + 150; mainU.y = s.y; } });
+    const f = g.watchFront.get(s.id)!;
+    expect(f).toBeDefined();
+    const fl = comer(g, s, Math.PI, 150);
+    fl.flank = true;
+    const R = ringR(s) + 150;
+    const hold = { each: () => { mainU.x = s.x + R; mainU.y = s.y; fl.x = s.x - R; fl.y = s.y; fl.hp = 999; } };
+    if (ringer) ringer.sayT = 0;
+    run(g, 1, hold);
+    // 前線は本隊の方角のまま。
+    expect(Math.abs(g.watchFront.get(s.id)!.a)).toBeLessThan(0.05);
+    expect(g.watchFlankCried.get(s.id)?.has(0)).toBe(true);
+    expect(ringer?.sayText ?? '').toMatch(/も/);
+    // 本隊を倒し切る：別働隊が残っていても前線を解く。
+    mainU.hp = 0;
+    mainU.deadT = 0.1;
+    run(g, 1, { each: () => { fl.x = s.x - R; fl.y = s.y; fl.hp = 999; } });
+    expect(g.watchFront.get(s.id)?.done).toBe(true);
+    expect(Watch.frontPost(g, s, r)).toBeNull();
+  });
+
+  test('別働隊が本隊より先に近づいても、前線は作らない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    groundWatch(g, s);
+    const fl = comer(g, s, Math.PI, 150);
+    fl.flank = true;
+    run(g, 1, { each: () => { fl.x = s.x - ringR(s) - 150; fl.y = s.y; } });
+    expect(g.watchFront.get(s.id)).toBeUndefined();
+    expect(g.watchFlankCried.get(s.id)?.has(0)).toBe(true);
   });
 });
 
