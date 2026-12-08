@@ -185,8 +185,15 @@ interface WalkMem {
   nav: number;
   /** 近づけないまま過ぎた秒数。 */
   t: number;
+  /** 道が見つからないまま、この行き先へ向かって壁や柵に突き当たった（道が見つかるか、行き先が変わるまで）。 */
+  blocked?: boolean;
 }
 const walkMem = new WeakMap<Resident, WalkMem>();
+
+/** 道が見つからないまま、いまの行き先へ向かって突き当たって止まっているか（呼ぶ側が諦める時に見る）。 */
+export function walkBlocked(r: Resident): boolean {
+  return !!walkMem.get(r)?.blocked;
+}
 
 /**
  * 人が立てる場所。(x, y) に立てればそのまま、立てなければ（建物の中・柵の上など）そばの一番近い立てる格子の中心。
@@ -239,6 +246,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     const p = findPath(w, r.x, r.y, x, y);
     r.path = p ?? [];
     r.pathFail = p ? 0 : (r.pathFail ?? 0) + 1;
+    if (p) m.blocked = false;
     // 地面が変わって引き直した道は、前の道より長いことがある（回り道）。数え直しはせず、新しい道の長さから進みを測る。
     if (m.nav !== w.navVersion) { m.nav = w.navVersion; m.bestLen = p && p.length ? p.length : Infinity; }
   }
@@ -275,7 +283,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   const ox = r.x, oy = r.y;
   // 道がないまま一度壁や柵に突き当たったら、そこで止まる（押し続けると、柵の手前で突っ込み続けて見えた）。突き当たった時と
   //   同じに数え、遠ければ着いたことにする・近ければ諦めるまで待つ決まりは変えない。閉じ込められた人は外へ出るまで歩く。
-  const stuck = (r.pathFail ?? 0) > 1 && residentPassable(w, w.cellOf(r.x, r.y));
+  const stuck = !!m.blocked && !!r.pathFail && residentPassable(w, w.cellOf(r.x, r.y));
   if (!stuck) moveFriendly(g, r, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
   const moved = Math.hypot(r.x - ox, r.y - oy) > step * 0.4;
   if (!moved && Gate.gateAhead(g, r.x, r.y, dx, dy)) {
@@ -287,7 +295,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     const cx = c.x - r.x, cy = c.y - r.y, cl = Math.hypot(cx, cy);
     if (cl > 0.5) { r.x += (cx / cl) * Math.min(step, cl); r.y += (cy / cl) * Math.min(step, cl); }
     // 道が見つからなかった後は引き直さず、数えるだけにする（また見つからず、重いだけ）。
-    if (r.pathFail) r.pathFail++;
+    if (r.pathFail) { r.pathFail++; m.blocked = true; }
     else r.pathFor = '';
   }
   // 道がないまま突き当たって止まっている間は、歩く姿にしない（夜番の持ち場が柵の向こうにずれた時など、足踏みして見えた）。
@@ -1338,7 +1346,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
         const at = pickupSpot(g, an.x, an.y);
         if (!at) { r.task = null; return; }
         tookGiveUp(r);
-        if (walkTo(g, r, at.x, at.y, dt, 6)) {
+        // 道がないまま遠くで着いたことにされた時は、拾わない（川や柵の向こうから拾わない）。
+        if (walkTo(g, r, at.x, at.y, dt, 6) && !walkBlocked(r)) {
           const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt') * yieldMul(r, 'hunt'));
           Events.first(g, r, 'hunt', '初めて、自分の矢で獲物を仕留めた。');
           g.animals = g.animals.filter((a) => a !== an);
@@ -1349,7 +1358,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           return;
         }
         // 拾いに行けなければ（道がない・近づけずに諦めた。川の向こう・輪の外など）、今日はこの獲物を選ばない。
-        if (tookGiveUp(r) || (r.pathFail ?? 0) > 2) quitHunt(g, r, an.id);
+        if (tookGiveUp(r) || walkBlocked(r)) quitHunt(g, r, an.id);
         return;
       }
       const d = dist(r.x, r.y, an.x, an.y);
@@ -1362,7 +1371,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           t.t += dt;
           // 近づけない（道がない・近づけずに諦めた）か、長く追っても届かなければ、今日はこの獲物を選ばない。
           //   選び直すと、いちばん近い同じ獲物をまた選んで、柵や川の手前で追い続けてしまう。
-          if (tookGiveUp(r) || (r.pathFail ?? 0) > 2 || t.t > 40) quitHunt(g, r, an.id);
+          if (tookGiveUp(r) || walkBlocked(r) || t.t > 40) quitHunt(g, r, an.id);
         }
         return;
       }

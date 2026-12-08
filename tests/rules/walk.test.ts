@@ -140,6 +140,28 @@ describe('人の歩き方（§31）', () => {
     expect(walking, '突き当たった後は歩く姿にならない').toBeLessThan(0.2);
   });
 
+  test('囲いの中に倒れた獲物は、道がなければ囲いの外から拾わない（着いたことにされても拾わない）', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g, 18);
+    for (let y = -10; y <= 10; y++) for (let x = -10; x <= 10; x++) if (Math.abs(x) === 10 || Math.abs(y) === 10) block(g, gx + x, gy + y);
+    g.world.navVersion++;
+    const c = at(gx, gy);
+    const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    g.animals = [an];
+    const r = someone(g);
+    r.job = 'hunter';
+    r.carrying = null as Resident['carrying'];
+    const from = at(gx - 12, gy);
+    r.x = from.x; r.y = from.y;
+    const task = Residents.setTask(g, r, 'hunt', an.x, an.y, an.id);
+    for (let t = 0; t < 10 && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(r.task, '諦める').not.toBe(task);
+    expect(r.carrying?.res, '拾わない').not.toBe('food');
+    expect(g.animals.includes(an), '獲物は残る').toBe(true);
+  });
+
   test('狩人は、近づけない獲物（囲いの中）を諦めたら、その日はもう選ばずに追い続けない', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 30);
