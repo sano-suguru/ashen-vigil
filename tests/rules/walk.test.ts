@@ -266,6 +266,19 @@ describe('人の歩き方（§31）', () => {
     expect(g.remains.includes(b), '手の届かない骨は残る').toBe(true);
   });
 
+  test('清めに出た司祭は、囲いの中の骨へ近づけずに諦めても、その骨だけを外して清めを続ける', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Math.abs(x) === 2 || Math.abs(y) === 2) block(g, gx + x, gy + y);
+    g.world.navVersion++;
+    const { r, b } = priestAtBone(g, at(gx, gy), at(gx - 3, gy));
+    for (let t = 0; t < GIVE_UP + 15 && !g.deeds.some((d) => d.kind === 'cleanse' && d.byRid === r.id); t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(g.remains.includes(b), '囲いの外から弔わない').toBe(true);
+    expect(g.deeds.some((d) => d.kind === 'cleanse' && d.byRid === r.id), '清めを続ける').toBe(true);
+  });
+
   test('清めに出た司祭は、手の届く所に立てない骨（塞がった所の奥）は、離れた所から弔わず、向かい続けずに清めへ移る', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 30);

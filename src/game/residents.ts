@@ -1149,8 +1149,8 @@ function pickupSpot(g: Game, x: number, y: number): { x: number; y: number } | n
  * 獲物をやめる。道がなければ（川や柵の向こう）、今日はもう選ばない（g.huntSkip。夜明けに空にする）。
  * 道があって届かなかった獲物（逃げ続けた・足が速い）は、また選んでよい。
  */
-function quitHunt(g: Game, r: Resident, an: { id: number; x: number; y: number }, noPath = false): void {
-  if (noPath || !findPath(g.world, r.x, r.y, an.x, an.y)) {
+function quitHunt(g: Game, r: Resident, an: { id: number; x: number; y: number }, noPath = false, to: { x: number; y: number } = an): void {
+  if (noPath || !findPath(g.world, r.x, r.y, to.x, to.y)) {
     let skip = g.huntSkip.get(r.id);
     if (!skip) g.huntSkip.set(r.id, (skip = new Set()));
     skip.add(an.id);
@@ -1338,7 +1338,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         const reached = walkTo(g, r, at.x, at.y, dt, 6);
         // 拾うのは、拾う所に着いた時だけ。道がないまま遠くで着いたことにされた（川や柵の向こう）か、近づけずに諦めたら、やめる。
         if (reached && dist(r.x, r.y, at.x, at.y) > 6) { quitHunt(g, r, an, true); return; }
-        if (tookGiveUp(r)) { quitHunt(g, r, an); return; }
+        if (tookGiveUp(r)) { quitHunt(g, r, an, false, at); return; }
         if (reached) {
           const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt') * yieldMul(r, 'hunt'));
           Events.first(g, r, 'hunt', '初めて、自分の矢で獲物を仕留めた。');
@@ -1578,7 +1578,12 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (bone && dist(bone.x, bone.y, r.x, r.y) > 10) {
           const sp = standPoint(g, bone.x, bone.y + 6);
           if (dist(sp.x, sp.y, bone.x, bone.y) > PICKUP_REACH) { g.boneSkip.add(bone.id); return; }
-          if (!walkToSpot(g, r, bone.x, bone.y + 6, dt, 8)) return;
+          tookGiveUp(r);
+          if (!walkTo(g, r, sp.x, sp.y, dt, 8)) {
+            // 近づけずに諦めたら（walkTo は仕事を空にする）、その骨だけを外して清めを続ける。
+            if (tookGiveUp(r)) { g.boneSkip.add(bone.id); r.task = t; }
+            return;
+          }
           if (dist(sp.x, sp.y, r.x, r.y) > 8) { g.boneSkip.add(bone.id); return; }
         }
         r.state = 'work';
