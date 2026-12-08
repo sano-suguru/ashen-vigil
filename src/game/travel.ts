@@ -512,9 +512,9 @@ export function update(g: Game, dt: number): void {
   const k = g.body;
   // 夜が明けた一コマ（時刻が一コマぶんより前）は、夜明けの仕事で重いので、道は次のコマから引く。
   // 一コマの量は、コマの長さに比べる（時を流す間の長いコマでも、待つ時間が延びないように）。
-  let budget = g.clock.t < dt ? 0 : PLAN_NODES * Math.max(1, Math.round(dt * 60));
-  // 引きかけの道の持ち主が、このコマに道を待つ所まで来たか（聖堂に入った・門の外で待つなどで来なければ、ほかの人に譲る）。
-  let held = false;
+  const plan = planState;
+  plan.budget = g.clock.t < dt ? 0 : PLAN_NODES * Math.max(1, Math.round(dt * 60));
+  plan.held = false;
   for (const r of g.residents) {
     if (!r.alive || !r.trip) continue;
     const t = r.trip;
@@ -523,37 +523,10 @@ export function update(g: Game, dt: number): void {
     if (t.shelter != null) { r.state = 'inside'; continue; }
     // 主人公について歩く人は、旅の道が要らない。
     if (r.pathFor === PLAN && t.follow) { r.path = []; r.pathFor = 'trip'; }
-    /**
-     * 道を待っている旅人：引きかけの道があればその人、なければ並びの順の最初の人の道を、一コマに budget 升ずつ探す。
-     * 引き終えていれば true。まだなら、その場で待たせて false（夜に聖堂へ逃げる・門の外で待つなどは、道を待つ間も先に済ませる）。
-     */
-    const ready = (): boolean => {
-      if (r.pathFor !== PLAN) return true;
-      let p = g.tripPlan;
-      if (p && p.rid === r.id) held = true;
-      if (budget > 0 && (!p || p.rid === r.id)) {
-        // 待つ間に行き先が変わったら、引き直す。
-        if (p && (p.tx !== t.tx || p.ty !== t.ty)) p = null;
-        if (!p) p = g.tripPlan = { rid: r.id, tx: t.tx, ty: t.ty, job: new PathJob(g.world, r.x, r.y, t.tx, t.ty, -1, PATH_MAX) };
-        p.job.step(budget);
-        // 調べた分だけ量を減らす（すぐに答えが出た道探しなら、次の人も同じコマで引ける）。
-        budget -= p.job.spent;
-        held = true;
-        if (p.job.done) {
-          r.path = p.job.result ?? [];
-          r.pathFor = 'trip';
-          g.tripPlan = null;
-          return true;
-        }
-      }
-      r.moving = false;
-      r.state = 'idle';
-      return false;
-    };
     // 誰もいない世界の流れ者（§30）：廃村へ歩き、着いたらそこで待つ。
     if (t.ruin != null) {
       if (t.camp) { r.moving = false; r.state = 'idle'; continue; }
-      if (!ready()) continue;
+      if (!ready(g, r, plan)) continue;
       if (!roadOpen(g, r)) {
         if (r.path.length) { advance(g, r, dt); r.state = 'walk'; }
         else { r.moving = false; r.state = 'idle'; }
@@ -614,7 +587,7 @@ export function update(g: Game, dt: number): void {
     }
     // 夜に聖堂へ逃げかけてやめた旅人は、聖堂への道を持っている：旅の道を引き直させる。
     if (r.pathFor !== 'trip' && r.pathFor !== PLAN) planLater(r);
-    if (!ready()) continue;
+    if (!ready(g, r, plan)) continue;
     if (!roadOpen(g, r)) {
       // 岸で待つ（足止めに気づいた時に経路が残っていれば、岸までは歩く）。
       if (r.path.length) { advance(g, r, dt); r.state = 'walk'; }
@@ -626,7 +599,42 @@ export function update(g: Game, dt: number): void {
     r.state = 'walk';
     if (advance(g, r, dt) || (t.to >= 0 && inRing(g.settlement(t.to)!, r.x, r.y, -40))) arrive(g, r);
   }
-  if (!held) g.tripPlan = null;
+  if (!plan.held) g.tripPlan = null;
+}
+
+/**
+ * 一コマの旅の道探しの量の残りと、引きかけの道の持ち主がこのコマに道を待つ所まで来たか
+ * （聖堂に入った・門の外で待つなどで来なければ、ほかの人に譲る）。update の間だけ使う入れ物。
+ */
+const planState = { budget: 0, held: false };
+
+/**
+ * 道を待っている旅人：引きかけの道があればその人、なければ並びの順の最初の人の道を、一コマに残りの量ずつ探す。
+ * 引き終えていれば true。まだなら、その場で待たせて false（夜に聖堂へ逃げる・門の外で待つなどは、道を待つ間も先に済ませる）。
+ */
+function ready(g: Game, r: Resident, plan: typeof planState): boolean {
+  if (r.pathFor !== PLAN) return true;
+  const t = r.trip!;
+  let p = g.tripPlan;
+  if (p && p.rid === r.id) plan.held = true;
+  if (plan.budget > 0 && (!p || p.rid === r.id)) {
+    // 待つ間に行き先が変わったら、引き直す。
+    if (p && (p.tx !== t.tx || p.ty !== t.ty)) p = null;
+    if (!p) p = g.tripPlan = { rid: r.id, tx: t.tx, ty: t.ty, job: new PathJob(g.world, r.x, r.y, t.tx, t.ty, -1, PATH_MAX) };
+    p.job.step(plan.budget);
+    // 調べた分だけ量を減らす（すぐに答えが出た道探しなら、次の人も同じコマで引ける）。
+    plan.budget -= p.job.spent;
+    plan.held = true;
+    if (p.job.done) {
+      r.path = p.job.result ?? [];
+      r.pathFor = 'trip';
+      g.tripPlan = null;
+      return true;
+    }
+  }
+  r.moving = false;
+  r.state = 'idle';
+  return false;
 }
 
 export function onDusk(g: Game): void {

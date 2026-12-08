@@ -14,7 +14,7 @@ const footprint = footprint_, ringR = ringR_, isGate = isGate_, isWall = isWall_
 import * as Gate from './gate';
 import { BUILD_DEFS, isStanding, isWall as isWall_, isGate as isGate_ } from './buildings';
 import { chooseConstruction, repairCost } from './village';
-import { chapelOf } from './settlement';
+import { chapelOf, inRing } from './settlement';
 import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
@@ -239,10 +239,12 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     // 毎コマ同じ人が先に量を使うので、何コマか待った人は、量がなくても引く（いつまでも待たせない）。
     if (g.pathBudget <= 0) {
       // 待ったコマを数える（行き先によらず、一コマに一度だけ。動く的を追う人も、いつまでも待たない）。
+      // 続けて待った時だけ数える（前に待った分を持ち越さない）。
       let wt = g.pathWaits.get(r.id);
       if (!wt) g.pathWaits.set(r.id, (wt = { n: 0, frame: -1 }));
-      if (wt.frame !== g.frame) { wt.frame = g.frame; wt.n++; }
-      if (wt.n <= PATH_WAIT_MAX) { r.moving = false; return false; }
+      if (wt.frame !== g.frame) { wt.n = wt.frame === g.frame - 1 ? wt.n + 1 : 1; wt.frame = g.frame; }
+      // 待つ間も「止まった」とはしない（r.moving を変えない。止まったら荷を納める人などが、その場で納めないように）。
+      if (wt.n <= PATH_WAIT_MAX) return false;
     }
     g.pathWaits.delete(r.id);
     r.pathFor = key;
@@ -1356,9 +1358,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (d <= HUNT_REACH) { t.phase = 1; t.t = 0; t.n = 0; }
         else {
           t.phase = 0;
-          walkTo(g, r, an.x, an.y, dt, 60, true, HUNT_PATH);
+          // 柵の内からは、門まで回るだけで升目を多く調べるので、上限は柵の外へ出てから（柵の内では、ふだんの上限で探す）。
+          const outside = !inRing(home, r.x, r.y);
+          walkTo(g, r, an.x, an.y, dt, 60, true, outside ? HUNT_PATH : undefined);
           // このコマに引いた道が、上限まで探しても見つからなかった（回り道をしないと届かない）獲物は、あきらめて、もう狙わない。
-          if (g.walkNodes > HUNT_PATH) { r.huntMiss = [an.id, ...(r.huntMiss ?? [])].slice(0, HUNT_MISS_KEEP); r.pathFail = 0; r.task = null; return; }
+          if (outside && g.walkNodes > HUNT_PATH) { r.huntMiss = [an.id, ...(r.huntMiss ?? [])].slice(0, HUNT_MISS_KEEP); r.pathFail = 0; r.task = null; return; }
           t.t += dt;
           if (t.t > 40) r.task = null;
         }

@@ -2,7 +2,8 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Animal } from '../../src/game/types';
-import { newGame, reload, STEP, teleport, toDay, noRaids, jumpToDawn } from '../helpers/game';
+import { newGame, reload, STEP, teleport, toDay, noRaids, jumpToDawn, standSpot } from '../helpers/game';
+import { inRing } from '../../src/game/settlement';
 import { N_BLOCK } from '../../src/world/world';
 import { CELL, GRID_W } from '../../src/game/constants';
 
@@ -55,7 +56,6 @@ describe('獣', () => {
     const s = g.home;
     const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50 && o.id !== g.heroRid)!;
     r.job = 'hunter'; r.inside = null; r.task = null; r.satiety = 100;
-    r.x = s.x + 30; r.y = s.y + 60;
     // 集落と獲物の間に、南北に長い壁を立てる（端を大きく回らないと届かない）。
     const ax = s.x + 520, ay = s.y + 40;
     const wx = Math.floor((s.x + 420) / CELL), wy = Math.floor(ay / CELL);
@@ -65,6 +65,9 @@ describe('獣', () => {
     }
     g.world.baseVersion++;
     g.world.navVersion++;
+    // 狩人は柵の外、壁の手前に立たせる（柵の内からは、門まで回る分を数えない）。
+    const at = standSpot(g, s.x + 380, ay, 30, (x, y) => !inRing(s, x, y) && x < (wx - 1) * CELL)!;
+    r.x = at.x; r.y = at.y;
     const an: Animal = { id: g.id(), kind: 'deer', x: ax, y: ay, dir: 0, heading: 0, hp: 999, vx: 0, vy: 0, state: 'idle', t: 999, anim: 0, homeX: ax, homeY: ay };
     g.animals.push(an);
     r.task = { kind: 'hunt', phase: 0, t: 0, n: 0, targetId: an.id, x: an.x, y: an.y };

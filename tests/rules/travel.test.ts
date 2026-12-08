@@ -11,6 +11,7 @@ import { CELL, GRID_W } from '../../src/game/constants';
 import { newGame, run, teleport, toDay, fieldSpot, moat, reload, adultOf, fencedOf, campOf, noRaids, addAdults } from '../helpers/game';
 import * as Watch from '../../src/game/watch';
 import { dayLen, nightLen } from '../../src/game/time';
+import { PathJob } from '../../src/world/nav';
 import { STEP } from '../helpers/game';
 
 describe('届ける', () => {
@@ -349,9 +350,11 @@ describe('旅に出る', () => {
     noRaids(g);
     toDay(g);
     const [a, b] = twoTravellers(g);
-    g.update(STEP, null);
-    if (a.pathFor === 'trip') return; // 一コマで引き終えた（引きかけにならない世界）
-    expect(g.tripPlan?.rid).toBe(a.id);
+    // 引きかけの道を作る（少しだけ探した道探し）。
+    const job = new PathJob(g.world, a.x, a.y, a.trip!.tx, a.trip!.ty, -1, 400000);
+    job.step(1);
+    expect(job.done).toBe(false);
+    g.tripPlan = { rid: a.id, tx: a.trip!.tx, ty: a.trip!.ty, job };
     a.trip!.shelter = g.home.id;
     g.update(STEP, null);
     expect(g.tripPlan?.rid).not.toBe(a.id);

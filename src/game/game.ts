@@ -4,7 +4,7 @@ import { nextLightFrame, makeLightCache } from './light';
 import { Rng } from '../core/rng';
 import { dist } from '../core/math';
 import { World } from '../world/world';
-import { FlowField, type PathJob } from '../world/nav';
+import { FlowField, resetPathJobs, type PathJob } from '../world/nav';
 import { SAVE_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CELL as EXPLORE_CELL_, DAYS_PER_SEASON } from './constants';
 // 毎コマ使うので手元に写す（テストでは、読み込んだ値を使うたびに問い合わせる形になり重い。CLAUDE.md）。
 const EXPLORE_W = EXPLORE_W_, EXPLORE_H = EXPLORE_H_, EXPLORE_CELL = EXPLORE_CELL_;
@@ -503,6 +503,7 @@ export class Game {
 
   /** `world` は、起動の画面が段ごとに作り終えた同じ種の世界（なければここで作る）。 */
   constructor(seed: number, save?: SaveData, opts: GameOpts = {}, world?: World) {
+    resetPathJobs(); // 前のゲームの引きかけの旅の道を続けない
     this.world = world ?? new World(seed);
     const w = this.world.mods.winterDays;
     this.cal = makeCalendar([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w], this.world.history.yearsAgo);

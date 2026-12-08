@@ -426,9 +426,10 @@ export class PathJob {
     // 引く間に地面が変わった（建物が建った・木が切られた・川の様子が変わった）：目指す格子から決め直して、初めから引き直す。
     // 木が切られるたびに版は上がるので、引き直すのは REDO_MAX 回まで。それを越えたら古い地面のまま引き終える
     // （歩き出してから塞がっていれば、歩く側が引き直す）。
-    const changed = this.ver >= 0 && this.ver !== this.world.navVersion && this.redo < REDO_MAX;
+    // 途中の値をほかの道探しに取られていれば、どのみち初めから引くので、引き直しの数には数えない。
+    const changed = this.ver >= 0 && this.ver !== this.world.navVersion && (jobOn !== this || this.redo < REDO_MAX);
     if (changed) {
-      this.redo++;
+      if (jobOn === this) this.redo++;
       this.aim();
       if (this.done) return true;
     }
@@ -449,6 +450,11 @@ export class PathJob {
 }
 /** 地面が変わって道探しを初めから引き直す回数の上限。 */
 const REDO_MAX = 2;
+
+/** 何コマかに分ける道探しの途中の値を、どの道探しのものでもなくする（新しいゲームを始める時。前のゲームの道探しを続けない）。 */
+export function resetPathJobs(): void {
+  jobOn = null;
+}
 
 /** 道探しを始める：始点だけを候補に入れる。 */
 function begin(buf: SearchBuf, start: number, goal: number): void {
