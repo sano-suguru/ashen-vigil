@@ -175,7 +175,9 @@ describe('前線（§43 の試し）', () => {
     run(g, 1);
     expect(g.watchFront.get(s.id)?.done).toBe(true);
     expect(Watch.frontPost(g, s, r)).toBeNull();
-    // 同じ波の遅れてきた一体が近づけば、その方角にまた前線を作る。
+    // 同じ波の遅れてきた一体（鐘が呼んだ屍者など）が近づけば、波の湧く場所でなく、その者の来る方角にまた前線を作る。
+    const site = g.world.sites.find((o) => Math.abs(Math.atan2(Math.sin(Math.atan2(o.y - s.y, o.x - s.x) - Math.PI), Math.cos(Math.atan2(o.y - s.y, o.x - s.x) - Math.PI))) > 1)!;
+    s.raid = { budget: 0, spawned: 0, size: 'normal', waves: [site.id], now: 0 };
     comer(g, s, Math.PI, 150);
     run(g, 1);
     const f = g.watchFront.get(s.id)!;

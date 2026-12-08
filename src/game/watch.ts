@@ -830,8 +830,10 @@ function updateFront(g: Game, s: Settlement): void {
   // 前の波がまだ残っている間は、次の波が見えても前線を向け直さない（前の波の叩いている柵を空けない）。前の波を倒し切ったら、そのまま次の波へ向ける。
   if (seen && f && !f.done && left > 0) seen = null;
   if (seen) {
-    // 前線はその波の湧く場所へ向ける（先に見えたのが、鐘が近くに呼んだ屍者でも、波の本隊の来る方角を向くように）。
-    const sid = s.raid?.waves?.[seen.wave!] ?? seen.siteId;
+    // 新しい波の前線は、その波の湧く場所へ向ける（先に見えたのが、鐘が近くに呼んだ屍者でも、波の本隊の来る方角を向くように）。
+    //   押し返した後の遅れてきた者（鐘が呼んだ屍者など）には、その者の来る場所へ向ける（本隊はもう倒れている）。
+    const late = f && f.done && seen.wave! <= f.wave;
+    const sid = late ? seen.siteId : s.raid?.waves?.[seen.wave!] ?? seen.siteId;
     const site = g.world.sites.find((o) => o.id === sid);
     const from = site ?? seen;
     const a = Math.atan2(from.y - s.y, from.x - s.x);
