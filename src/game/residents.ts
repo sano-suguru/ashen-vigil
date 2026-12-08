@@ -2278,7 +2278,8 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     }
     return;
   }
-  const at = alarm ? standPoint(g, alarm.x, alarm.y) : post;
+  // 破れ目の立つ所も、持ち場と同じく歩いて入れる所（閉じ込められた隙間を選ばない）。
+  const at = alarm ? Watch.standAt(g, alarm.x, alarm.y) : post;
   const toStruck = !alarm && post !== base;
   if (g.watchFrontPerch.has(r.id) && !frontPost(g, home, r)) g.watchFrontPerch.delete(r.id); // 降りたら、前線で登った覚えは捨てる
   const toPost = !alarm && !toStruck;

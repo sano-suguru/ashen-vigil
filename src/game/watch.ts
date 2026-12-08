@@ -178,7 +178,7 @@ export function stairOf(b: Building): { foot: { x: number; y: number }; top: { x
  * 地面の点を、住民の立てる升目の真ん中に寄せる。建物・柵に縦横を囲まれた小さな隙間（石段の下に見張り台が建った所など）は、
  * 立てても歩いて入れないので、そばの入れる升目に寄せる（持ち場・登り口・寄る所をそこにすると、すぐそばで一晩じゅう足踏みする）。
  */
-function standAt(g: Game, x: number, y: number): { x: number; y: number } {
+export function standAt(g: Game, x: number, y: number): { x: number; y: number } {
   const k = openCell(g.world, x, y);
   return k >= 0 ? cellCenter(k) : { x, y };
 }

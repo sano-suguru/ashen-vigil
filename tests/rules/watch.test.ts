@@ -1226,6 +1226,31 @@ describe('着けない持ち場（§36）', () => {
     expect(wallBetween(w, q.x, q.y, c.x, c.y), '柵を挟んだ升目を選ばない').toBe(false);
   });
 
+  test('警鐘の破れ目が閉じ込められた隙間なら、駆けつける所はそばの入れる所（歩く姿のまま止まらない）', () => {
+    const g = newGame();
+    const s = village(g);
+    const r = onDuty(g, s);
+    const p0 = Watch.postOf(g, s, r);
+    // 破れ目の一升を残して、まわり 2 升を建物の升目で塞ぐ（入れる所は 3 升先）。
+    const q = side(s, p0, -40);
+    const w = g.world, k0 = w.cellOf(q.x, q.y), gx = k0 % GRID_W, gy = (k0 / GRID_W) | 0;
+    for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) {
+      const k = gx + x + (gy + y) * GRID_W, m = Math.max(Math.abs(x), Math.abs(y));
+      if (w.navOwner[k] >= 0) continue;
+      w.nav[k] = m === 0 || m === 3 ? 0 : 2;
+    }
+    w.navVersion++;
+    const c = cellCenter(k0);
+    const hold = () => g.watchAlarm.set(s.id, { x: c.x, y: c.y, quiet: 0 });
+    hold();
+    const p = side(s, p0, -100);
+    r.x = p.x; r.y = p.y;
+    run(g, 15, { each: hold });
+    let walking = 0, n = 0;
+    run(g, 10, { each: () => { hold(); n++; if (r.state === 'walk') walking++; } });
+    expect(walking / n, '歩く姿のコマの割合').toBeLessThan(0.2);
+  });
+
   test('柵の外から持ち場へ着けない時は、柵の外で立ち止まらない', () => {
     const g = newGame();
     const s = village(g);
