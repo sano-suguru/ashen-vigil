@@ -147,6 +147,8 @@ export const HANG = { r: 30, warn: 0.6, hit: 12, dmgMul: 2, missDown: 2 };
 export const GAS = { r: 40, life: 8, infect: 0.4 };
 
 /** 変わり種の名前（設計書 §19）。 */
+/** 枝絡み（一体で待ち伏せる屍者）の、一晩の強さの目安での重さ。 */
+const THORN_COST = 1;
 export const VARIANT_NAMES: Record<UndeadVariant, string> = { drowned: '溺れ屍', ashen: '灰被り', frost: '凍え屍', thorn: '枝絡み' };
 
 /** 土地と季節から、屍者の変わり種を選ぶ（なければ undefined）。 */
@@ -610,7 +612,7 @@ function updateSpawning(g: Game, dt: number): void {
     let v: UndeadVariant | undefined = kind === 'zombie' ? variantFor(g, s.biome, x, y) : undefined;
     // 枝絡み：森の木の間で待ち伏せる（場所と集落の間の木のそば）。
     if (v === 'thorn') {
-      const at = treeOnRoute(g, s, st);
+      const at = THORN_COST <= room ? treeOnRoute(g, s, st) : null;
       if (at) { x = at.x; y = at.y; } else v = undefined;
     }
     const u = spawn(g, kind, x, y, s.id);
@@ -618,8 +620,10 @@ function updateSpawning(g: Game, dt: number): void {
     u.wave = wave;
     if (hangAt) u.hang = true;
     applyVariant(g, u, v);
-    raid.spawned += USTATS[kind].cost;
-    u.paid = USTATS[kind].cost;
+    // 枝絡みは連れ立たず一体で待つので、吊られ屍と同じく前の一体分（§43 の試し）。
+    const cost = v === 'thorn' ? THORN_COST : USTATS[kind].cost;
+    raid.spawned += cost;
+    u.paid = cost;
     // 屍者は二体ずつ連れ立って来る（§43 の試し）：一組で前の一体分。種類のくじの割合を変えずに、屍者の数だけを倍にする。
     if (kind === 'zombie' && v !== 'thorn' && USTATS.zombie.cost <= raid.budget - raid.spawned) {
       // 連れは、集落へ向かう向きの横に肩を並べて立つ（§15：一様に散らさない。並んで歩いて来る形）。

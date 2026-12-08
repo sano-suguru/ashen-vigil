@@ -147,11 +147,12 @@ export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, d
 export function update(g: Game, dt: number, input: BodyInput | null): void {
   const k = g.body;
   updateShots(g, dt);
-  // 構えの入力と連撃のつなぎの間は、早く戻る時（倒れた・建物の中・高い所・手作業）も進める（§43 の試し）。
+  // 構えの入力と連撃のつなぎの間・続けて弾けない間は、早く戻る時（倒れた・建物の中・高い所・手作業）も進める（§43 の試し）。
   //   戻った最初のコマに、押していない構えで弾いたり、前の振りの続きの段が出たりしないように。
   const blockNow = !!input?.block, pressed = blockNow && !k.blockIn;
   k.blockIn = blockNow;
   if (k.comboGapT) k.comboGapT = Math.max(0, k.comboGapT - dt);
+  if (k.parryCd) k.parryCd = Math.max(0, k.parryCd - dt);
   // 倒れた・建物の中・高い所・手作業の間は、溜めた次の段も弾ける間も捨てる（振りを外から打ち切られた時に、戻って勝手に振らない・弾かない）。
   if (k.dead || k.inside != null || k.channel || Watch.heroAloft(g)) { k.comboQ = false; k.comboGapT = 0; k.combo = 0; k.parryT = 0; }
   if (k.dead) { Watch.dropHero(g); return; }
@@ -182,7 +183,6 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   // 振りの途中で回避した・打たれた時は、溜めておいた次の段もつなぎの間も捨てる（何も押さずに振り出さないように）。
   if (k.action !== 'attack' && k.action !== 'none') { k.comboQ = false; k.comboGapT = 0; k.combo = 0; }
   if (k.parryT) k.parryT = Math.max(0, k.parryT - dt);
-  if (k.parryCd) k.parryCd = Math.max(0, k.parryCd - dt);
   // 行動の進行。
   if (k.action !== 'none') {
     // 重い剣は振りが遅い（攻撃の時だけ時間をゆっくり進める）。連撃の段ごとに振りの長さが違う（§43 の試し）。
@@ -341,7 +341,7 @@ function swingHit(g: Game): void {
     if (st.daze && u.hp > 0 && u.maxGuard <= 0 && !u.boss && !u.segs && PARRIABLE.has(u.kind)) {
       u.staggerT = Math.max(u.staggerT, st.daze);
       u.winding = false; u.attackT = 0;
-      if (u.crouchT != null || u.leapT != null || u.dashT != null) u.cooldown = Math.max(u.cooldown, USTATS[u.kind].cd); // 打ち切った跳びは、跳び終えた時と同じく間を置く
+      if ((u.crouchT ?? 0) > 0 || (u.leapT ?? 0) > 0 || (u.dashT ?? 0) > 0) u.cooldown = Math.max(u.cooldown, USTATS[u.kind].cd); // 打ち切った跳びは、跳び終えた時と同じく間を置く
       u.crouchT = undefined; u.leapT = undefined; u.dashT = undefined; u.rearT = undefined;
     }
     strikeByHero(g, false);

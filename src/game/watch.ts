@@ -807,7 +807,7 @@ const SITE_WORD: Record<string, string> = { graveyard: '墓所', ruin: '廃村',
 function updateFront(g: Game, s: Settlement): void {
   const f = g.watchFront.get(s.id);
   const reach = ringR(s) + FRONT.see;
-  const far = ringR(s) + RAID_RANGE + 100;
+  const far = ringR(s) + RAID_RANGE + 100, STUCK_T = 2;
   let seen: Undead | null = null, sd = reach, left = 0;
   for (const u of g.undead) {
     if (u.sid !== s.id || u.wave == null || u.deadT > 0 || u.leash != null || u.kind === 'wraith' || u.kind === 'crow') continue;
@@ -817,8 +817,10 @@ function updateFront(g: Game, s: Settlement): void {
     //   （来ない者を待って、前線が朝まで解けなくならないように）。
     if (u.kind === 'cart' || u.leaveT != null) continue;
     if (f && !f.done && u.wave <= f.wave) {
-      // 波の湧く場所は集落から RAID_RANGE まで。そこより遠い者だけを、はぐれたとみなす（遅い者がまだ道の途中で、声を上げないように）。
-      if (Math.abs(u.x - s.x) < far && dist(u.x, u.y, s.x, s.y) < far) left++;
+      // 輪から遠い者は、まだ歩いて来ている間だけ数える（遅い者が道の途中なのに声を上げないように）。止まった・詰まった者（水の向こうなど）と、
+      //   波の湧く遠さ（集落から RAID_RANGE）より遠い者は、はぐれたとみなす。
+      const d = Math.abs(u.x - s.x) < far ? dist(u.x, u.y, s.x, s.y) : far;
+      if (d < reach || (d < far && u.moving && u.stuckT < STUCK_T)) left++;
       continue;
     }
     // 押し返した後も、同じ波の遅れてきた者（鐘が呼んだ屍者・荷車から降ろされた亡骸・木から落ちた屍など）が近づけば、また前線を作る。

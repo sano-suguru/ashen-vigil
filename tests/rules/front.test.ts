@@ -268,6 +268,20 @@ describe('遅い者（§43 の試し）', () => {
     run(g, 1, pin);
     expect(g.watchFront.get(s.id)?.done).toBeFalsy();
   });
+
+  test('輪から離れた所で詰まった者（水の向こうなど）は、倒し切るまでの数に入れない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    groundWatch(g, s);
+    const u = comer(g, s, 0, 150);
+    const stuck = comer(g, s, 2, 400);
+    const pin = { each: () => { stuck.x = s.x + Math.cos(2) * (ringR(s) + 400); stuck.y = s.y + Math.sin(2) * (ringR(s) + 400); stuck.stuckT = 5; } };
+    run(g, 1, pin);
+    u.hp = 0; u.deadT = 0.1;
+    run(g, 1, pin);
+    expect(g.watchFront.get(s.id)?.done).toBe(true);
+  });
 });
 
 describe('主人公がそばで戦うと踏みとどまる（§43 の試し）', () => {
