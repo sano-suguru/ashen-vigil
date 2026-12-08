@@ -250,7 +250,7 @@ if (view === 'stack') {
   const z = Number(q.get('z') ?? 4), W = 34 * z, H = 26 * z;
   const jobs = ['farmer', 'watchman', 'carpenter', 'hunter', 'herbalist', 'none'];
   const cols = [['亡骸', null, 0], ['倒れ伏す 0', 'fallen', 0], ['倒れ伏す 1', 'fallen', 1]];
-  const steps = [0, 4, 8, 12];
+  const steps = (q.get('all') ? [0, 2, 4, 6, 8, 10, 12, 14] : [0, 4, 8, 12]);
   size(140 + cols.length * steps.length * W, 80 + jobs.length * H);
   text('倒れ伏した姿と亡骸（§45）', 24, 14, GOLD, 2);
   cols.forEach(([lab], i) => text(lab, 140 + i * steps.length * W, 56, DIM));
