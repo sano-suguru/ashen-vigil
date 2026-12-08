@@ -456,7 +456,8 @@ function warnHero(g: Game, dt: number): void {
     if (Math.abs(u.x - k.x) > WARN_R || Math.abs(u.y - k.y) > WARN_R || g.warned.has(u.id)) continue;
     const d = dist(u.x, u.y, k.x, k.y);
     const a = angleDiff(k.facing, Math.atan2(u.y - k.y, u.x - k.x));
-    if (d < fd && Math.abs(a) > 1.2) { fd = d; foe = u; rel = a; }
+    // 柵・石壁・閉じた門の向こうの者は打って来られないので叫ばない（§31）。覚えにも入れず、破って入って来たら叫ぶ。
+    if (d < fd && Math.abs(a) > 1.2 && !wallBetween(g.world, k.x, k.y, u.x, u.y)) { fd = d; foe = u; rel = a; }
   }
   if (!foe) return;
   // 叫ぶのは、主人公を見ている（そばの外に立つ）守り手。主人公の集落の者でなくても叫ぶ。
@@ -489,6 +490,7 @@ function beset(g: Game): void {
     if (u.deadT > 0 || u.burnT > 0 || u.hp <= 0 || !hits(W_FOOT, u)) continue;
     if (Math.abs(u.x - k.x) > 90 || Math.abs(u.y - k.y) > 90) continue;
     const d = dist(u.x, u.y, k.x, k.y);
+    if (d >= 90 || wallBetween(g.world, k.x, k.y, u.x, u.y)) continue; // 柵の向こうの者には囲まれていない（§31）
     if (d < 90) near++;
     if (d < 45) close++;
   }

@@ -7,7 +7,8 @@ import * as Body from '../../src/game/body';
 import * as Downed from '../../src/game/downed';
 import * as Height from '../../src/game/height';
 import * as Funeral from '../../src/game/funeral';
-import { newGame, run, teleport, toDay, noRaids, addAdults, walk, idle, standSpot, fieldSpot } from '../helpers/game';
+import { newGame, run, teleport, toDay, noRaids, addAdults, walk, idle, standSpot, fieldSpot, fencedOf } from '../helpers/game';
+import { wallBetween } from '../../src/world/nav';
 
 /** 主人公の集落を一人ずつ動かし、昼にする。 */
 function setup(): Game {
@@ -233,6 +234,26 @@ describe('仲間が主人公を見ている（§45）', () => {
     g.warnT = 0;
     Downed.update(g, 0.01);
     expect(g.residents.some((p) => (p.sayText ?? '').includes('後ろ'))).toBe(true);
+  });
+
+  test('柵の向こうの屍者には「後ろだ」と叫ばず、囲まれたとも見ない（柵越しには打って来られない。§31）', () => {
+    const g = setup();
+    const s = fencedOf(g);
+    // 柵の一枚の内と外に、主人公と屍者を置く。主人公は柵に背を向ける。
+    const b = g.bOf(s).find((o) => o.type === 'palisade' && o.ring != null && !o.broken && o.progress >= 1)!;
+    const a = Math.atan2(b.y - s.y, b.x - s.x);
+    teleport(g, b.x - Math.cos(a) * 18, b.y - Math.sin(a) * 18);
+    g.body.facing = a + Math.PI;
+    const o = g.rOf(s).find((p) => p.id !== g.heroRid && p.age >= 15)!;
+    o.inside = null; o.x = g.body.x - Math.cos(a) * 40; o.y = g.body.y - Math.sin(a) * 40; o.sayText = null;
+    g.undead = [];
+    const zs = [0, 0.4, -0.4].map((d) => g.spawnUndead('zombie', b.x + Math.cos(a + d * 0.1) * 22, b.y + Math.sin(a + d * 0.1) * 22, -1));
+    for (const z of zs) z.targetKind = 'body';
+    expect(zs.every((z) => wallBetween(g.world, g.body.x, g.body.y, z.x, z.y))).toBe(true);
+    g.warnT = 0;
+    Downed.update(g, 0.01);
+    expect(g.residents.some((p) => (p.sayText ?? '').match(/後ろ|右|左/))).toBe(false);
+    expect(g.heroBeset).toBeNull();
   });
 
   test('屍者に囲まれた主人公のそばには、守り手が助けに入る所ができる', () => {
