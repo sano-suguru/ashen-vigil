@@ -71,10 +71,6 @@ export function populate(g: Game): void {
   }
 }
 
-function passable(g: Game, x: number, y: number): boolean {
-  return g.world.nav[g.world.cellOf(x, y)] === N_FREE;
-}
-
 export function update(g: Game, dt: number): void {
   const k = g.body;
   // 立っているアンデッドの位置（順番はそのまま。逃げる向きの足し合わせの順を変えないため）。
@@ -92,28 +88,40 @@ export function update(g: Game, dt: number): void {
     }
     return false;
   };
+  const nav = g.world.nav, w = g.world, FREE = N_FREE;
+  let rot = false;
   for (const a of g.animals) {
     if (a.state === 'down') {
       a.t += dt;
+      if (a.t >= 240) rot = true;
       continue;
     }
     a.t -= dt;
     // 主人公・住民・アンデッドが近いと逃げる。
+    // 縦か横に r 以上離れていれば、距離も r 以上なので何も変わらない（毎歩・獣ごとに関数を作らないよう、手で開いて書く）。
     let threatX = 0, threatY = 0, threat = false;
-    const scare = (x: number, y: number, r: number) => {
-      // 縦か横に r 以上離れていれば、距離も r 以上なので何も変わらない。
-      if (Math.abs(a.x - x) >= r || Math.abs(a.y - y) >= r) return;
+    if (!k.dead) {
+      const r = a.kind === 'boar' ? 50 : 90, x = k.x, y = k.y;
+      if (Math.abs(a.x - x) < r && Math.abs(a.y - y) < r) {
+        const d = dist(a.x, a.y, x, y);
+        if (d < r) { threatX += (a.x - x) / (d || 1); threatY += (a.y - y) / (d || 1); threat = true; }
+      }
+    }
+    for (let i = 0; i < ux.length; i++) {
+      const x = ux[i], y = uy[i];
+      if (Math.abs(x - a.x) >= 100 || Math.abs(a.y - y) >= 100) continue;
       const d = dist(a.x, a.y, x, y);
-      if (d < r) { threatX += (a.x - x) / (d || 1); threatY += (a.y - y) / (d || 1); threat = true; }
-    };
-    if (!k.dead) scare(k.x, k.y, a.kind === 'boar' ? 50 : 90);
-    for (let i = 0; i < ux.length; i++) if (Math.abs(ux[i] - a.x) < 100) scare(ux[i], uy[i], 100);
+      if (d < 100) { threatX += (a.x - x) / (d || 1); threatY += (a.y - y) / (d || 1); threat = true; }
+    }
+    // 向きは、速さを変えた時だけ求め直す（同じ速さなら同じ向き）。
+    let turned = false;
     if (threat) {
       const l = Math.hypot(threatX, threatY) || 1;
       a.vx = (threatX / l) * RUN[a.kind];
       a.vy = (threatY / l) * RUN[a.kind];
       a.state = 'run';
       a.t = 1.5;
+      turned = true;
     } else if (a.t <= 0) {
       if (a.state === 'idle' || a.state === 'run') {
         const ang = Math.atan2(a.homeY - a.y, a.homeX - a.x) + g.rng.range(-1.6, 1.6);
@@ -123,6 +131,7 @@ export function update(g: Game, dt: number): void {
         a.vy = Math.sin(ang2) * SPEED[a.kind];
         a.state = 'walk';
         a.t = g.rng.range(1.5, 4);
+        turned = true;
       } else {
         a.vx = 0;
         a.vy = 0;
@@ -132,16 +141,16 @@ export function update(g: Game, dt: number): void {
     }
     if (a.state === 'walk' || a.state === 'run') {
       const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt;
-      if (passable(g, nx, a.y) && !nearLiving(nx, a.y)) a.x = nx;
-      else a.vx = -a.vx;
-      if (passable(g, a.x, ny) && !nearLiving(a.x, ny)) a.y = ny;
-      else a.vy = -a.vy;
+      if (nav[w.cellOf(nx, a.y)] === FREE && !nearLiving(nx, a.y)) a.x = nx;
+      else { a.vx = -a.vx; turned = true; }
+      if (nav[w.cellOf(a.x, ny)] === FREE && !nearLiving(a.x, ny)) a.y = ny;
+      else { a.vy = -a.vy; turned = true; }
       a.anim += dt * (a.state === 'run' ? 10 : 5);
-      if (a.vx || a.vy) a.heading = Math.atan2(a.vy, a.vx);
+      if (turned && (a.vx || a.vy)) a.heading = Math.atan2(a.vy, a.vx);
       if (Math.abs(a.vx) > Math.abs(a.vy)) a.dir = a.vx < 0 ? 1 : 2;
       else a.dir = a.vy < 0 ? 3 : 0;
     }
   }
-  // 放っておかれた獲物は朽ちる。
-  g.animals = g.animals.filter((a) => a.state !== 'down' || a.t < 240);
+  // 放っておかれた獲物は朽ちる（朽ちるものがある歩だけ、一覧を作り直す）。
+  if (rot) g.animals = g.animals.filter((a) => a.state !== 'down' || a.t < 240);
 }

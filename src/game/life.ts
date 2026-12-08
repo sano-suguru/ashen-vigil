@@ -158,7 +158,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
         s.stock.food += amt;
         tally(s, 'harvest', amt);
         Village.afterHarvest(g, f);
-      } else if (!winter && !g.world.blightAt(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * 0.004 * Math.min(1, farmers / farms.length));
+      } else if (!winter && !g.world.blightSpot(f.x, f.y)) f.growth = Math.min(1, f.growth! + dt * 0.004 * Math.min(1, farmers / farms.length));
     }
   }
   // 採集（冬の農夫と、手の空いた者も）。

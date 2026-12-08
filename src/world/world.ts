@@ -856,6 +856,27 @@ export class World {
     return true;
   }
 
+  /** blightSpot の覚え（場所ごとの答え）と、覚えた時の穢れの広がり・穢れの入らない所。 */
+  private blightMemo = new Map<number, Map<number, boolean>>();
+  private blightMemoOf: [unknown, number, unknown, number] = [null, 0, null, 0];
+
+  /**
+   * 動かない場所（畑など）が穢れた地面の上か。答えは blightAt と同じで、穢れの広がりが変わるまで場所ごとに覚える
+   * （畑の育ちは毎歩・畑ごとに問うが、広がりは朝と読み込みの時にしか作り直さない。Funeral.updateBlight）。
+   */
+  blightSpot(x: number, y: number): boolean {
+    const of = this.blightMemoOf, b = this.blights, z = this.blightSafe;
+    if (of[0] !== b || of[1] !== b.length || of[2] !== z || of[3] !== z.length) {
+      this.blightMemo.clear();
+      of[0] = b; of[1] = b.length; of[2] = z; of[3] = z.length;
+    }
+    let row = this.blightMemo.get(x);
+    if (!row) this.blightMemo.set(x, (row = new Map()));
+    let v = row.get(y);
+    if (v === undefined) row.set(y, (v = this.blightAt(x, y)));
+    return v;
+  }
+
   /** 穢れた地面の上か（祭壇の周りの黒い地面）。 */
   blightAt(x: number, y: number): boolean {
     for (const z of this.blightSafe) {

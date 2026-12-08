@@ -816,7 +816,7 @@ export function update(g: Game, dt: number): void {
   kindleIfDue(g);
   const winter = seasonOf(g.cal, g.clock.day) === 3;
   for (const b of g.buildings) {
-    if (b.type === 'farm' && b.progress >= 1 && !b.broken && !winter && b.growth! < 1 && !g.world.blightAt(b.x, b.y)) {
+    if (b.type === 'farm' && b.progress >= 1 && !b.broken && !winter && b.growth! < 1 && !g.world.blightSpot(b.x, b.y)) {
       // 手入れされていなくても、ゆっくり育つ。
       b.growth = Math.min(1, b.growth! + dt / 1400);
     }
