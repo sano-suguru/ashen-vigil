@@ -326,6 +326,24 @@ describe('パリィ（§44 の試し）', () => {
     expect(opened).toBe(true);
   });
 
+  test('次の段を溜めていても、止まりの間に押した構えは振り終えた時に弾ける（溜めた段で打ち消さない）', () => {
+    const g = hero('farmer', true);
+    const k = g.body;
+    k.facing = 0; k.offhand = 'shield'; k.stamina = 100;
+    const u = g.spawnUndead('zombie', k.x + 14, k.y, -1);
+    u.hp = 1e5;
+    g.update(STEP, still(g, { attack: true }));
+    g.update(STEP, still(g));
+    g.update(STEP, still(g, { attack: true })); // 次の段を溜める
+    while (!k.hitDone && k.action === 'attack') { u.cooldown = 99; g.update(STEP, still(g)); }
+    u.cooldown = 99;
+    g.update(STEP, still(g, { blockTap: true }));
+    let opened = false, swung = false;
+    for (let t = 0; t < 1 && !opened; t += STEP) { u.cooldown = 99; g.update(STEP, still(g)); if ((k.parryT ?? 0) > 0) opened = true; if (k.combo === 1) swung = true; }
+    expect(opened).toBe(true);
+    expect(swung).toBe(false);
+  });
+
   test('構えと攻撃を同じコマに押して振り出したら、続けて弾けない間は残らない', () => {
     const g = hero('farmer');
     const k = g.body;

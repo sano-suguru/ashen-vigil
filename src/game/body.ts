@@ -234,7 +234,8 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   }
 
   // 攻撃。武器ごとの連撃（§44 の試し）：振っている間に押しておくか、振り終えてすぐ押せば次の段。最後の段の後は初めから。
-  const guarding = inp.block && k.offhand === 'shield'; // 松明では構えられないので、連撃も切らない
+  // 構えを押している・押したのを覚えている・弾ける間が開いている時は構えている（松明では構えられないので、連撃も切らない）。
+  const guarding = k.offhand === 'shield' && (inp.block || (k.parryBuf ?? 0) > 0 || (k.parryT ?? 0) > 0);
   if (guarding || inp.dodge) { k.comboQ = false; if (guarding) k.comboGapT = 0; } // 構えている間・回避を押した時は、溜めた次の段を出さない（盾を下ろして振らない・回避を呑まない）。構えたら連撃は切れる
   const queued = k.action === 'none' && k.comboQ;
   if ((inp.attack || queued) && !inp.dodge && k.action === 'none' && k.stamina >= 10) {
