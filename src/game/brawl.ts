@@ -20,7 +20,7 @@ const bodyLevel: typeof bodyLevel_ = (g) => (bodyLevelL ??= bodyLevel_)(g);
 /** 戦う者：住民（守り手）か NPC の騎士。 */
 export interface Fighter { kind: 'resident' | 'npc'; id: number; x: number; y: number }
 
-/** 回り込める「戦う」の技（中ほどを越えた人）。騎士は技に関わらず、この技の人と同じに下がり回り込む（§47 の試し）。 */
+/** 回り込める「戦う」の技（中ほどを越えた人）。騎士は技に関わらず、この技の人と同じに下がり回り込む（§47）。 */
 export const FLANK_SKILL = 55;
 
 /**

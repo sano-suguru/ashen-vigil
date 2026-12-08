@@ -355,7 +355,7 @@ export function rigHero(l: Look, off: 'shield' | 'torch', pose: string, f: numbe
       if (f === 1) { r.crouch = 1; r.lean = 0.12; r.stride = [2.4, -2]; r.handR = [-0.4, 5.6, 13.8 + dz]; r.tool = [0.62, 0.78, -0.08]; }
       if (f >= 2) { r.lean = 0.1; r.stride = [2, -2]; r.handR = [2.2, 4.6, 11.6 + dz]; r.tool = [0.75, 0.25, -0.6]; } // 3（戻り）は振り抜いた姿のまま
       break;
-    // 連撃の二段目・三段目（§44 の試し）。段ごとに振り方を変える（同じ振りの繰り返しに見えないように）。
+    // 連撃の二段目・三段目（§44）。段ごとに振り方を変える（同じ振りの繰り返しに見えないように）。
     case 'attack2':
       if (weapon === 'spear' || (weapon === 'tool' && (l.job === 'watchman' || l.job === 'knight'))) {
         // 槍の二の突き：腰を深く落とし、さらに大きく踏み込んで低く突く。
