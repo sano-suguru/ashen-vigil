@@ -895,6 +895,18 @@ function healAt(g: Game, o: Resident, home: Settlement): { x: number; y: number;
   return { x: f.x, y: f.y, kb: undefined };
 }
 
+/** 感染した人を、並べた順に診に行く（診に行けない人と、追って諦めたばかりの人は飛ばす）。診に行けば true。 */
+function healSick(g: Game, r: Resident, s: Settlement, sick: Resident[]): boolean {
+  const gu = healGaveUp.get(r);
+  const skip = gu && gu.until > nowOf(g) ? gu.id : -1;
+  for (const o of sick) {
+    if (o.id === skip) continue;
+    const at = healAt(g, o, s);
+    if (at) { setTask(g, r, 'heal', at.x, at.y, o.id); return true; }
+  }
+  return false;
+}
+
 /** 司祭が診る相手：体力が 7 割を切った住民と騎士（騎士は体で測る。§39）。いちばん深い傷から。 */
 function hurtTarget(g: Game, r: Resident, s: Settlement): { id: number; x: number; y: number } | null {
   let best: { id: number; x: number; y: number; f: number } | null = null;
@@ -963,7 +975,7 @@ function pickDayTask(g: Game, r: Resident): void {
       // 薬師：感染した人を薬草で治す。なければ遠くの沼まで薬草を摘みに行く（§26 G）。
       const cost = Jobs.herbCost(g, s);
       const sick = g.rOf(s).filter((o) => o.infectedDay != null && o.inside == null && s.stock.herb >= cost && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
-      if (sick.length) { setTask(g, r, 'heal', sick[0].x, sick[0].y, sick[0].id); return; }
+      if (healSick(g, r, s, sick)) return;
       if (s.stock.herb < 12) {
         const h = nearestProp(g, r, 'herb', 900);
         if (h != null) { const p = g.world.props[h]; setTask(g, r, 'chop', p.x, p.y + 5, h); return; }
@@ -994,10 +1006,7 @@ function pickDayTask(g: Game, r: Resident): void {
       // 感染を診る（薬草があれば治し、なければ一日遅らせる）。設計書 §19。
       const sick = g.rOf(s).filter((o) => o.infectedDay != null && o.inside == null && (s.stock.herb >= 1 || o.treatedDay == null) && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
       sick.sort((a, b) => (a.infectedDay ?? 0) - (b.infectedDay ?? 0));
-      for (const o of sick) {
-        const at = healAt(g, o, s);
-        if (at) { setTask(g, r, 'heal', at.x, at.y, o.id); return; }
-      }
+      if (healSick(g, r, s, sick)) return;
       // 亡骸を弔う。
       if (corpseTask(g, r, true)) return;
       // 近くの祭壇のない場所へ出向いて、骨を弔い清める（§20）。

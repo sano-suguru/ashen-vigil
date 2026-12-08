@@ -94,6 +94,44 @@ describe('司祭の手当て（§40）', () => {
     expect(stuck).toBe(0);
   });
 
+  test('感染した騎士の主人公を、昼の薬師も診に行こうとして足踏みしない', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.home;
+    teleport(g, s.x, s.y + 60);
+    toDay(g);
+    const hr = Hero.heroOf(g)!;
+    const h = g.rOf(s).find((o) => o !== hr && o.age >= 15 && o.job !== 'priest' && o.job !== 'knight' && o.inside == null)!;
+    h.job = 'herbalist';
+    s.stock.herb = 5;
+    for (const o of g.rOf(s)) if (o !== hr) { o.infectedDay = undefined; o.hp = 100; }
+    hr.infectedDay = g.clock.day;
+    h.task = null;
+    // 仕事を終えたコマに一度だけ仕事なしになるのは、ふつうの移り変わり。続けて止まるかを数える。
+    let run_ = 0, most = 0;
+    run(g, 3, { each: () => { run_ = h.inside == null && h.task == null && h.state === 'walk' ? run_ + 1 : 0; most = Math.max(most, run_); } });
+    expect(most).toBeLessThan(3);
+  });
+
+  test('感染した人を追って諦めた司祭は、しばらくその人を選び直さない（§40）', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const p = priestOf(g, s);
+    const o = g.rOf(s).find((r) => r !== p && r.age >= 15 && r.job !== 'knight' && r.job !== 'priest')!;
+    for (const x of g.rOf(s)) { x.infectedDay = undefined; x.hp = 100; }
+    o.infectedDay = g.clock.day;
+    p.task = { kind: 'heal', phase: 0, t: 0, targetId: o.id, x: o.x, y: o.y };
+    const task = p.task;
+    run(g, 22, { each: () => { o.x = p.x + 300; o.y = p.y; } });
+    expect(p.task).not.toBe(task);
+    o.x = s.x + 10; o.y = s.y + 10; o.task = null;
+    p.task = null;
+    let again = false;
+    run(g, 5, { each: () => { o.x = s.x + 10; o.y = s.y + 10; if (p.task?.kind === 'heal' && p.task.targetId === o.id) again = true; } });
+    expect(again).toBe(false);
+  });
+
   test('傷ついた騎士の体が外にいても、住民の記録が建物の中なら、司祭は選んでは捨てる足踏みをしない', () => {
     const g = newGame();
     const s = village(g);
