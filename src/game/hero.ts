@@ -20,6 +20,7 @@ import { WOLF } from './werewolf';
 import { dropResident, dropHero } from './watch';
 import { bodyCap } from './downed';
 import { whereIs } from './whereabouts';
+import { armsOf, type WeaponKind } from './arms';
 
 
 
@@ -97,17 +98,14 @@ export function bodyOf(r: Resident): { hp: number; stamina: number } {
   return { hp: 60, stamina: 80 };
 }
 
-export type WeaponKind = 'stick' | 'tool' | 'spear' | 'sword';
+export type { WeaponKind };
 
-/** 手にしている物（§26 F）：棒 0.4・仕事道具 0.7・槍 0.8・剣 1.0。 */
+/** 手にしている物（§26 F）：剣 1.0。剣がなければ、生まれと務めで決まる物（arms.ts）。 */
 export function weaponOf(g: Game): { kind: WeaponKind; mul: number } {
   const k = g.body;
   const r = heroOf(g);
   if (k.gear.sword > 0 || k.equip.sword) return { kind: 'sword', mul: 1 };
-  if (!r || r.age < 15) return { kind: 'stick', mul: 0.4 };
-  if (r.job === 'watchman') return { kind: 'spear', mul: 0.8 };
-  if (r.job === 'none' || r.job === 'priest' || r.job === 'bellringer') return { kind: 'stick', mul: 0.5 };
-  return { kind: 'tool', mul: 0.7 };
+  return armsOf(r?.job ?? 'none', r?.age ?? 0);
 }
 
 /** 攻撃の倍率（剣の出来は別に掛ける）。見張りと騎士は 1.15（§29：騎士の上乗せは見張りと同じ）。 */

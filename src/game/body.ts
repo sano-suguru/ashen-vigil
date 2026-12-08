@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Body, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist as dist_ } from '../core/math';
 import { friendlyPassable, wallBetween } from '../world/nav';
-import { damageUndead, strikeByHero, strikeWith, USTATS, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom } from './undead';
+import { damageUndead, strikeByHero, strikeWith, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom, dazeFoe, parried } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
@@ -20,6 +20,8 @@ import { strikeFoe, ARROW_STUCK } from './residents';
 import * as Height from './height';
 import * as Downed from './downed';
 import { BOW_DRAW, DROP_WIND, plantsTorch } from './motion';
+import { COMBO, PARRY, PARRIABLE as PARRIABLE_, type ComboStep } from './arms';
+export { COMBO, PARRY };
 
 // 重い繰り返し（狙い・着いた矢）で使う物は手元に写す（CLAUDE.md）。
 const dist = dist_, lightAt = lightAt_;
@@ -66,40 +68,11 @@ export const BODY = {
   shieldLight: 58,
 };
 
-/**
- * 武器ごとの連撃（§44）。どの武器も同じ三連撃にせず、武器の個性を出す。
- * t は振りの長さの倍率、dmg は一撃の倍率、arc は斬る幅の倍率、range は届く長さに足す分、knock は押し戻しの倍率、
- * cost はスタミナの倍率、heavy は重い一撃（画面の揺れと止めを強め、構えを削る）、daze は屍者などを短くよろめかせる秒。
- * 剣：軽い二振りと、広く重い薙ぎの三連撃。槍：突きと、踏み込んで深く突く二連。棒：速い二連打の二打目でよろめかせる。
- * 仕事道具：連撃はなく、遅いが重い一振り。
- */
-type ComboStep = { t: number; dmg: number; arc: number; range: number; knock: number; cost: number; heavy?: boolean; daze?: number };
-const LIGHT: ComboStep = { t: 1, dmg: 1, arc: 1, range: 0, knock: 1, cost: 1 };
-export const COMBO: Record<Hero.WeaponKind, ComboStep[]> = {
-  sword: [
-    { ...LIGHT, t: 0.85, dmg: 0.85, cost: 0.75 },
-    { ...LIGHT, t: 0.85, dmg: 0.85, cost: 0.75 },
-    { t: 1.25, dmg: 1.5, arc: 1.5, range: 6, knock: 3, cost: 1.2, heavy: true },
-  ],
-  spear: [
-    { ...LIGHT, t: 0.9, dmg: 0.9, cost: 0.8 },
-    { t: 1.15, dmg: 1.35, arc: 1, range: 12, knock: 2.5, cost: 1.1, heavy: true },
-  ],
-  stick: [
-    { ...LIGHT, t: 0.75, dmg: 0.9, cost: 0.6 },
-    { ...LIGHT, t: 0.75, dmg: 0.9, cost: 0.6, daze: 0.6 },
-  ],
-  tool: [{ t: 1.2, dmg: 1.25, arc: 1.1, range: 0, knock: 2.2, cost: 1.15, heavy: true }],
-};
 /** 振り終えてから次の段へつなげられる秒。 */
 const COMBO_GAP = 0.3;
-/** パリィ（§44）：盾を構えた瞬間から window 秒の間に正面から受けた一撃は弾く。続けて構え直しても cd 秒は弾けない。stagger は弾かれた敵がよろめく秒。 */
-export const PARRY = { window: 0.18, cd: 0.6, stagger: 1.2, buffer: 0.15 } as const;
-// 敵ごとの繰り返しの中で使うので、手元の値に写す（CLAUDE.md）。undead.ts とは互いに読み込み合うので、USTATS は初めて使う時に写す。
+// 敵ごとの繰り返しの中で使うので、手元の値に写す（CLAUDE.md）。
 const STAND_HOLD = STAND_.hold;
-let ustats: typeof USTATS | undefined;
-/** 弾ける敵（重すぎる主・人狼・突進・下から来るもの・鴉は弾けない）。 */
-const PARRIABLE = new Set(['zombie', 'skeleton', 'bloated', 'hanged', 'banner', 'deadknight', 'armor', 'dog']);
+const PARRIABLE = PARRIABLE_;
 
 /** 今の連撃の段。 */
 export function comboStep(g: Game): ComboStep {
@@ -362,13 +335,7 @@ function swingHit(g: Game): void {
     if (u.segs) strikeWorm(g, u, dmg, node);
     else damageUndead(g, u, dmg, Math.cos(a) * 10 * st.knock, Math.sin(a) * 10 * st.knock);
     // 棒の二打目：構えのない敵を短くよろめかせる。
-    //   よろめくのは弾ける者と同じ（祭壇の主・屍馬・人狼など重い者は止まらない）。跳ぶ最中の獣は、その跳びを打ち切る（よろめきの後に続きを跳ばない）。
-    if (st.daze && u.hp > 0 && u.maxGuard <= 0 && !u.boss && !u.segs && PARRIABLE.has(u.kind)) {
-      u.staggerT = Math.max(u.staggerT, st.daze);
-      u.winding = false; u.attackT = 0;
-      if ((u.crouchT ?? 0) > 0 || (u.leapT ?? 0) > 0 || (u.dashT ?? 0) > 0) u.cooldown = Math.max(u.cooldown, (ustats ??= USTATS)[u.kind].cd); // 打ち切った跳びは、跳び終えた時と同じく間を置く
-      u.crouchT = undefined; u.leapT = undefined; u.dashT = undefined; u.rearT = undefined;
-    }
+    if (st.daze) dazeFoe(u, st.daze);
     strikeByHero(g, false);
     // 溺れ屍は斬られると泥を撒き、主人公の足を少し遅くする。
     if (u.variant === 'drowned') {
@@ -463,19 +430,8 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   }
   if (!u) return false;
   k.parryT = 0;
-  u.staggerT = Math.max(u.staggerT, PARRY.stagger);
-  u.winding = false;
-  u.attackT = 0;
-  // 構えは弾かれている間だけ崩れ、立ち直れば弾かれる前の構えに戻る（削った構えが、弾いたことで満ちて戻らないように）。
-  //   空の鎧はよろめくだけで、鎧の固さは崩れない（弾いただけで膝をつかせず、構えを削る手順を飛ばさない。§28）。
-  if (u.maxGuard > 0 && u.kind !== 'armor') { if (u.guard > 0) u.parryGuard = Math.max(u.parryGuard ?? 0, u.guard); u.guard = 0; }
-  const a = Math.atan2(u.y - k.y, u.x - k.x);
-  u.kbX = (u.kbX ?? 0) + Math.cos(a) * 14;
-  u.kbY = (u.kbY ?? 0) + Math.sin(a) * 14;
-  g.play('guard_break', u.x, u.y);
-  // 火花は盾の縁に沿って、打った者の方へ扇に並べる（§15：散らさず、弾いた所と向きが分かる形に）。
-  for (let i = 0; i < 4; i++) { const b = a + (i - 1.5) * 0.4; g.addFx({ kind: 'spark', x: k.x + Math.cos(b) * 9, y: k.y + Math.sin(b) * 9, z: 10 + (i % 2) * 4, life: 0.35 }); }
-  g.kick(0.2, a);
+  parried(g, u, k.x, k.y);
+  g.kick(0.2, Math.atan2(u.y - k.y, u.x - k.x));
   g.hitStop = Math.max(g.hitStop, 0.09);
   g.heroFightT = STAND_HOLD;
   g.heroFightX = k.x; g.heroFightY = k.y;

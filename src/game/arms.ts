@@ -1,0 +1,79 @@
+// 手にする武器と、武器ごとの連撃・パリィ（設計書 §44）。主人公（body.ts）と、人の側（住民・騎士。residents.ts・npc.ts・brawl.ts）で同じ表を使う。
+// ほかの仕組みを読み込まない（どこからでも読めるように）。
+
+export type WeaponKind = 'stick' | 'tool' | 'spear' | 'sword';
+
+/** 剣を持たない者の手にしている物（§26 F）：子どもは棒 0.4、見張りは槍 0.8、務めの道具のない者は棒 0.5、ほかは仕事道具 0.7。 */
+export function armsOf(job: string, age: number): { kind: WeaponKind; mul: number } {
+  if (age < 15) return { kind: 'stick', mul: 0.4 };
+  if (job === 'watchman') return { kind: 'spear', mul: 0.8 };
+  if (job === 'none' || job === 'priest' || job === 'bellringer') return { kind: 'stick', mul: 0.5 };
+  return { kind: 'tool', mul: 0.7 };
+}
+
+/**
+ * 武器ごとの連撃。どの武器も同じ三連撃にせず、武器の個性を出す。
+ * t は振りの長さの倍率、dmg は一撃の倍率、arc は斬る幅の倍率、range は届く長さに足す分、knock は押し戻しの倍率、
+ * cost はスタミナの倍率、heavy は重い一撃（画面の揺れと止めを強め、構えを削る）、daze は屍者などを短くよろめかせる秒。
+ * 剣：軽い二振りと、広く重い薙ぎの三連撃。槍：突きと、踏み込んで深く突く二連。棒：速い二連打の二打目でよろめかせる。
+ * 仕事道具：連撃はなく、遅いが重い一振り。
+ */
+export type ComboStep = { t: number; dmg: number; arc: number; range: number; knock: number; cost: number; heavy?: boolean; daze?: number };
+const LIGHT: ComboStep = { t: 1, dmg: 1, arc: 1, range: 0, knock: 1, cost: 1 };
+export const COMBO: Record<WeaponKind, ComboStep[]> = {
+  sword: [
+    { ...LIGHT, t: 0.85, dmg: 0.85, cost: 0.75 },
+    { ...LIGHT, t: 0.85, dmg: 0.85, cost: 0.75 },
+    { t: 1.25, dmg: 1.5, arc: 1.5, range: 6, knock: 3, cost: 1.2, heavy: true },
+  ],
+  spear: [
+    { ...LIGHT, t: 0.9, dmg: 0.9, cost: 0.8 },
+    { t: 1.15, dmg: 1.35, arc: 1, range: 12, knock: 2.5, cost: 1.1, heavy: true },
+  ],
+  stick: [
+    { ...LIGHT, t: 0.75, dmg: 0.9, cost: 0.6 },
+    { ...LIGHT, t: 0.75, dmg: 0.9, cost: 0.6, daze: 0.6 },
+  ],
+  tool: [{ t: 1.2, dmg: 1.25, arc: 1.1, range: 0, knock: 2.2, cost: 1.15, heavy: true }],
+};
+
+/** パリィ：構えた瞬間から window 秒の間に正面から受けた一撃は弾く。続けて構え直しても cd 秒は弾けない。stagger は弾かれた敵がよろめく秒。 */
+export const PARRY = { window: 0.18, cd: 0.6, stagger: 1.2, buffer: 0.15 } as const;
+
+/** 弾ける敵（重すぎる主・人狼・突進・下から来るもの・鴉は弾けない）。 */
+export const PARRIABLE: ReadonlySet<string> = new Set(['zombie', 'skeleton', 'bloated', 'hanged', 'banner', 'deadknight', 'armor', 'dog']);
+
+/**
+ * 人の側（住民・騎士）の連撃の拍子。スタミナを持たないので、連撃の重さは段の間でなく、最後の段の後の長い間で払う。
+ * gap は連撃の中の段の間（一振りずつの間に対する倍率）。window は前の段の間が明けてから、次の段につなげられる秒。
+ */
+export const CHAIN = { gap: 0.45, window: 0.6 } as const;
+
+/**
+ * 段 i を振った後の間。base はその人の一振りずつの間（技と傷で決まる）。中の段は短く詰め、最後の段の後に長く休む。
+ * 連撃を通した長さは、その傷の合計を一振りずつの間で与えた時と同じにする（連撃で一晩の強さの釣り合い（§14）を崩さない）。
+ */
+export function chainGap(steps: readonly ComboStep[], i: number, base: number): number {
+  if (i < steps.length - 1) return base * CHAIN.gap * steps[i].t;
+  let sum = 0, inner = 0;
+  for (let j = 0; j < steps.length; j++) { sum += steps[j].dmg; if (j < steps.length - 1) inner += CHAIN.gap * steps[j].t; }
+  return base * (sum - inner);
+}
+
+/** 次に振る段：前の段の間が明けてすぐなら（until がまだ来ていなければ）続きの段、最後の段の後と、間が空いたら初めから。 */
+export function nextStep(steps: readonly ComboStep[], prev: number | undefined, until: number | undefined, now: number): number {
+  if (prev == null || until == null || now > until) return 0;
+  return prev + 1 < steps.length ? prev + 1 : 0;
+}
+
+/**
+ * 人の側が、気づいた振りかぶりを下がらずに弾こうとする見込み。気づいてから振り下ろしまでの残り slack（秒）が長いほど・
+ * 「戦う」の技が高いほど弾きにいき、深手では落ち着いて構えられず下がる方を選びやすい。
+ * 一様な乱れにはせず、原因（技・間合いの余裕・傷）で重みを付ける（§15・§47）。
+ */
+export function parryChance(skill: number, slack: number, hurt: boolean): number {
+  const s = Math.min(100, Math.max(0, skill)) / 100;
+  const room = Math.min(1, Math.max(0, slack) / 0.4);
+  const p = (0.1 + 0.55 * s) * (0.4 + 0.6 * room) * (hurt ? 0.6 : 1);
+  return Math.min(0.75, p);
+}

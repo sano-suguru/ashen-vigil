@@ -22,6 +22,7 @@ const passableNow = passableNow_, isGate = isGate_;
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
 import { hurtBody, heroLightAt } from './body';
+import { PARRY, PARRIABLE } from './arms';
 import * as Hero from './hero';
 
 import { hurtResident, evacuate } from './residents';
@@ -2486,6 +2487,36 @@ function separate(g: Game): void {
 export function guardsFrom(u: Undead, toward: number): boolean {
   if (!(u.kind === 'skeleton' || u.kind === 'deadknight' || (u.boss && u.maxGuard > 0)) || u.guard <= 0 || u.staggerT > 0) return false;
   return Math.abs(angleDiff(u.heading, toward)) < 1.2;
+}
+
+/**
+ * 棒の二打目（§44）：構えのない敵を sec 秒よろめかせる（主人公・住民・騎士とも）。よろめくのは弾ける者と同じ（祭壇の主・屍馬・人狼など
+ * 重い者は止まらない）。跳ぶ最中の獣は、その跳びを打ち切る（よろめきの後に続きを跳ばない）。
+ */
+export function dazeFoe(u: Undead, sec: number): void {
+  if (u.hp <= 0 || u.maxGuard > 0 || u.boss || u.segs || !PARRIABLE.has(u.kind)) return;
+  u.staggerT = Math.max(u.staggerT, sec);
+  u.winding = false; u.attackT = 0;
+  if ((u.crouchT ?? 0) > 0 || (u.leapT ?? 0) > 0 || (u.dashT ?? 0) > 0) u.cooldown = Math.max(u.cooldown, USTATS[u.kind].cd); // 打ち切った跳びは、跳び終えた時と同じく間を置く
+  u.crouchT = undefined; u.leapT = undefined; u.dashT = undefined; u.rearT = undefined;
+}
+
+/**
+ * 弾かれた（§44。主人公・住民・騎士とも）：敵はよろめいて構えも崩れ、弾いた者（x, y）から押し離される。
+ * 構えは弾かれている間だけ崩れ、立ち直れば弾かれる前の構えに戻る（削った構えが、弾いたことで満ちて戻らないように）。
+ * 空の鎧はよろめくだけで、鎧の固さは崩れない（弾いただけで膝をつかせず、構えを削る手順を飛ばさない。§28）。
+ */
+export function parried(g: Game, u: Undead, x: number, y: number): void {
+  u.staggerT = Math.max(u.staggerT, PARRY.stagger);
+  u.winding = false;
+  u.attackT = 0;
+  if (u.maxGuard > 0 && u.kind !== 'armor') { if (u.guard > 0) u.parryGuard = Math.max(u.parryGuard ?? 0, u.guard); u.guard = 0; }
+  const a = Math.atan2(u.y - y, u.x - x);
+  u.kbX = (u.kbX ?? 0) + Math.cos(a) * 14;
+  u.kbY = (u.kbY ?? 0) + Math.sin(a) * 14;
+  g.play('guard_break', u.x, u.y);
+  // 火花は盾（武器）の縁に沿って、打った者の方へ扇に並べる（§15：散らさず、弾いた所と向きが分かる形に）。
+  for (let i = 0; i < 4; i++) { const b = a + (i - 1.5) * 0.4; g.addFx({ kind: 'spark', x: x + Math.cos(b) * 9, y: y + Math.sin(b) * 9, z: 10 + (i % 2) * 4, life: 0.35 }); }
 }
 
 export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: number): void {
