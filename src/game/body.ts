@@ -1,6 +1,6 @@
 // 主人公の体（プレイヤーが動かす体。騎士でも騎士でなくても）。設計書 §5・§26。
 //   名前・家族・年齢・技は乗り移った住民の物（hero.ts）。ここは位置・体力・スタミナ・武具・運ぶ物と、動き・戦い。
-import { STAND } from './constants';
+import { STAND as STAND_ } from './constants';
 import type { Game } from './game';
 import type { Body, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist as dist_ } from '../core/math';
@@ -93,6 +93,9 @@ const COMBO_GAP = 0.3;
 /** パリィ（§43 の試し）：盾を構えた瞬間から window 秒の間に正面から受けた一撃は弾く。続けて構え直しても cd 秒は弾けない。stagger は弾かれた敵がよろめく秒。 */
 export const PARRY = { window: 0.18, cd: 0.6, stagger: 1.2 } as const;
 /** 弾ける敵（重すぎる主・人狼・突進・下から来るもの・鴉は弾けない）。 */
+// 敵ごとの繰り返しの中で使うので、手元の値に写す（CLAUDE.md）。undead.ts とは互いに読み込み合うので、USTATS は初めて使う時に写す。
+const STAND_HOLD = STAND_.hold;
+let ustats: typeof USTATS | undefined;
 const PARRIABLE = new Set(['zombie', 'skeleton', 'bloated', 'hanged', 'banner', 'deadknight', 'armor', 'dog']);
 
 /** 今の連撃の段。 */
@@ -222,7 +225,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   }
 
   // 攻撃。武器ごとの連撃（§43 の試し）：振っている間に押しておくか、振り終えてすぐ押せば次の段。最後の段の後は初めから。
-  if (inp.block || inp.dodge) k.comboQ = false; // 構えている間・回避を押した時は、溜めた次の段を出さない（盾を下ろして振らない・回避を呑まない）
+  if (inp.block || inp.dodge) { k.comboQ = false; if (inp.block) k.comboGapT = 0; } // 構えている間・回避を押した時は、溜めた次の段を出さない（盾を下ろして振らない・回避を呑まない）。構えたら連撃は切れる
   const queued = k.action === 'none' && k.comboQ;
   if ((inp.attack || queued) && !inp.dodge && k.action === 'none' && k.stamina >= 10) {
     const wk = Hero.weaponOf(g).kind, steps = COMBO[wk];
@@ -303,7 +306,7 @@ function swingHit(g: Game): void {
     // 柵・石壁・閉じた門の向こうには当たらない（§31）。
     if (wallBetween(g.world, k.x, k.y, at.x, at.y)) continue;
     hitAny = true;
-    g.heroFightT = STAND.hold; // 構えや鎧に受けられた一撃も、そばで戦っている
+    g.heroFightT = STAND_HOLD; // 構えや鎧に受けられた一撃も、そばで戦っている
     g.heroFightX = k.x; g.heroFightY = k.y;
     const sw = gearDef(k, 'sword');
     let dmg = BODY.damage * (sw.dmg ?? 1) * Hero.attackMul(g) * st.dmg;
@@ -343,7 +346,7 @@ function swingHit(g: Game): void {
     if (st.daze && u.hp > 0 && u.maxGuard <= 0 && !u.boss && !u.segs && PARRIABLE.has(u.kind)) {
       u.staggerT = Math.max(u.staggerT, st.daze);
       u.winding = false; u.attackT = 0;
-      if ((u.crouchT ?? 0) > 0 || (u.leapT ?? 0) > 0 || (u.dashT ?? 0) > 0) u.cooldown = Math.max(u.cooldown, USTATS[u.kind].cd); // 打ち切った跳びは、跳び終えた時と同じく間を置く
+      if ((u.crouchT ?? 0) > 0 || (u.leapT ?? 0) > 0 || (u.dashT ?? 0) > 0) u.cooldown = Math.max(u.cooldown, (ustats ??= USTATS)[u.kind].cd); // 打ち切った跳びは、跳び終えた時と同じく間を置く
       u.crouchT = undefined; u.leapT = undefined; u.dashT = undefined; u.rearT = undefined;
     }
     strikeByHero(g, false);
@@ -452,7 +455,7 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   for (let i = 0; i < 4; i++) { const b = a + (i - 1.5) * 0.4; g.addFx({ kind: 'spark', x: k.x + Math.cos(b) * 9, y: k.y + Math.sin(b) * 9, z: 10 + (i % 2) * 4, life: 0.35 }); }
   g.kick(0.2, a);
   g.hitStop = Math.max(g.hitStop, 0.09);
-  g.heroFightT = STAND.hold;
+  g.heroFightT = STAND_HOLD;
   g.heroFightX = k.x; g.heroFightY = k.y;
   return true;
 }
