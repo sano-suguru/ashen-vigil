@@ -296,7 +296,7 @@ describe('連れ帰れなかった（§45）', () => {
     const s = night(g);
     const [a, b, kin] = g.rOf(s).filter((o) => o.id !== g.heroRid && o.age >= 15);
     const night0 = g.clock.day;
-    for (const r of [a, b]) { g.sortieWent.set(r.id, { name: 'x', hero: true, day: night0 }); r.parents = [kin.id, null]; }
+    for (const r of [a, b]) { g.sortieWent.set(r.id, { name: 'x', hero: g.heroRid, day: night0 }); r.parents = [kin.id, null]; }
     kin.children = [a.id, b.id];
     const o = at(s, 0, 60);
     a.x = o.x; a.y = o.y;
@@ -369,7 +369,7 @@ describe('夜明けと先頭（§45）', () => {
     const g = newGame();
     const s = night(g);
     const r = g.rOf(s).find((o) => o.id !== g.heroRid && o.age >= 15)!;
-    g.sortieWent.set(r.id, { name: 'x', hero: true, day: g.clock.day });
+    g.sortieWent.set(r.id, { name: 'x', hero: g.heroRid, day: g.clock.day });
     const o = at(s, 0, 60);
     r.x = o.x; r.y = o.y;
     g.detailed.delete(s.id);
@@ -396,11 +396,38 @@ describe('夜明けと先頭（§45）', () => {
     const r = g.rOf(s).find((o) => o.id !== g.heroRid && o.age >= 15)!;
     const kin = g.rOf(s).find((o) => o !== r && o.id !== g.heroRid && o.age >= 15)!;
     r.spouseId = kin.id; kin.spouseId = r.id;
-    g.sortieWent.set(r.id, { name: g.resident(g.heroRid)!.name, hero: false, day: g.clock.day });
+    g.sortieWent.set(r.id, { name: g.resident(g.heroRid)!.name, hero: null, day: g.clock.day });
     const o = at(s, 0, 60);
     r.x = o.x; r.y = o.y;
     Residents.die(g, r, '屍者に襲われた');
     expect(kin.sortieWord?.text ?? '').not.toContain('あんた');
+  });
+});
+
+describe('家族の言葉の呼び方と、新しい夜（§45）', () => {
+  test('「あんた」と呼ぶのは、言う時の主人公が先に立った本人の時だけ', () => {
+    const g = newGame();
+    const s = night(g);
+    const kin = g.rOf(s).find((o) => o.id !== g.heroRid && o.age >= 15)!;
+    jumpToDawn(g);
+    kin.sortieWord = { text: '{lead}が連れ出した', day: g.clock.day - 1, lead: 'ハンス', rid: g.heroRid };
+    expect(Sortie.griefLine(g, kin)).toBe('あんたが連れ出した');
+    kin.sortieWord = { text: '{lead}が連れ出した', day: g.clock.day - 1, lead: 'ハンス', rid: g.heroRid + 999 };
+    expect(Sortie.griefLine(g, kin)).toBe('ハンスが連れ出した');
+  });
+
+  test('前の夜の言わずにいた言葉は、新しい夜に亡くした者の言葉に替わる', () => {
+    const g = newGame();
+    const s = night(g);
+    const [r, kin] = g.rOf(s).filter((o) => o.id !== g.heroRid && o.age >= 15);
+    r.spouseId = kin.id; kin.spouseId = r.id;
+    kin.sortieWord = { text: '昔の言葉', day: g.clock.day - 10, lead: 'x' };
+    g.sortieWent.set(r.id, { name: 'x', hero: null, day: g.clock.day });
+    const o = at(s, 0, 60);
+    r.x = o.x; r.y = o.y;
+    Residents.die(g, r, '屍者に襲われた');
+    expect(kin.sortieWord?.text).not.toBe('昔の言葉');
+    expect(kin.sortieWord?.day).toBe(g.clock.day);
   });
 });
 
@@ -410,6 +437,7 @@ describe('門（§45 で §31 を直した）', () => {
     const s = night(g);
     const b = g.bOf(s).find((o) => o.type === 'palisade_gate' || o.type === 'stonewall_gate')!;
     b.open = true;
+    g.heroOpened.add(b.id); // 主人公が夜に開けた
     const r = g.resident(g.watchDuty.get(s.id)!.rids[0])!; // 今夜の夜番（夜番でない者は一団から外れる）
     g.sorties.set(s.id, { leader: Sortie.HERO, name: '', members: new Set([r.id]) });
     g.sortieOut.add(r.id);
@@ -427,9 +455,22 @@ describe('門（§45 で §31 を直した）', () => {
     expect(b.open).toBe(false);
     r.down = undefined;
     b.open = true;
+    g.heroOpened.add(b.id);
     // 出て来ない者は長くは待たない。
     Sortie.update(g, Sortie.SORTIE.gateWait);
     expect(b.open).toBe(false);
+  });
+});
+
+describe('主人公の開けた門だけを閉める（§45）', () => {
+  test('主人公が開けたのでない門（住民のいない集落の日暮れに開けたままの門など）は閉めない', () => {
+    const g = newGame();
+    const s = night(g);
+    const b = g.bOf(s).find((o) => o.type === 'palisade_gate' || o.type === 'stonewall_gate')!;
+    b.open = true;
+    g.body.x = b.x + 500; g.body.y = b.y;
+    Sortie.update(g, Sortie.SORTIE.gateWait + 1);
+    expect(b.open).toBe(true);
   });
 });
 

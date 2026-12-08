@@ -133,7 +133,7 @@ export interface Resident {
   homeId: number | null;
   spouseId: number | null;
   /** 打って出て柵の外で斃れた家族のことで、翌朝から主人公に話しかけられた時に最初に言う言葉（§45）。day は斃れた日。 */
-  sortieWord?: { text: string; day: number };
+  sortieWord?: { text: string; day: number; /** 先に立った者の名 */ lead: string; /** 先に立ったのが主人公なら、その時の主人公（言う時に、今の主人公と同じなら「あんた」） */ rid?: number };
   parents: [number | null, number | null];
   children: number[];
   alive: boolean;

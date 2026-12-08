@@ -2473,7 +2473,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 打って出てついて行った（§45）：先頭に立つ者のそばに立ち、そのまわりの敵と戦う（柵の外でも §47 の戦い方のまま）。
   if (sortie) {
     if (defend(g, r, dt, home, sortie, watchDmg(g, home, r), false, sortie)) return settled(g, r);
-    if (walkTo(g, r, sortie.x, sortie.y, dt, 6)) { r.moving = false; r.state = 'idle'; } else r.state = 'walk';
+    if (walkToSpot(g, r, sortie.x, sortie.y, dt, 6)) { r.moving = false; r.state = 'idle'; } else r.state = 'walk'; // 立てる所へ寄せて歩く
     return settled(g, r);
   }
   const roused = hit != null;

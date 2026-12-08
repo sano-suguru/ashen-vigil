@@ -324,6 +324,7 @@ export function toggleGate(g: Game, b: Building): string {
   }
   const open = !b.open;
   Gate.setOpen(g, b, open);
+  if (open && g.night) g.heroOpened.add(b.id); else g.heroOpened.delete(b.id); // 夜に開けた門は、離れれば見張りが閉める（§45）
   if (open) return !g.night ? '門を開けた。' : Gate.openable(g, b) ? '門を開けた。開いている間は闇の者も入ってこられる。離れれば、見張りが閉める。' : '門を開けた。閉める者はいない。闇の者も入ってこられる。';
   return Gate.passableNow(g, b) ? '門を閉める。門の中の者が出たら閉まる。' : '門を閉めた。';
 }
