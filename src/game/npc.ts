@@ -60,8 +60,10 @@ export function create(g: Game, s: Settlement, from?: Resident, gear?: Gear): Np
   r.job = 'knight';
   r.look = { ...r.look, job: 'knight' };
   r.task = null;
-  // 夜明けの誓いは、家や聖堂で夜を明かした人が立てる。騎士の住民は体が動き、住民の規則では動かさないので、中にいる記録を残すとずっと中にいることになる。
+  // 夜明けの誓いは、家や聖堂・見張り台で夜を明かした人が立てる。騎士の住民は体が動き、住民の規則では動かさないので、
+  // 中にいる・高い所にいる記録を残すと、ずっとそこにいることになる。
   Residents.leave(g, r);
+  Watch.dropResident(g, r);
   g.residentsChanged();
   const body = 70;
   const n: NpcKnight = {

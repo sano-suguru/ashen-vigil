@@ -158,6 +158,18 @@ describe('儀式で騎士になる住民（§26 I）', () => {
     expect(b.occupants).not.toContain(w.id);
   });
 
+  test('高い所にいる見張りが誓えば、台を降りてから騎士の体で動く（高い所の記録を残さない）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = campOf(g);
+    const [w] = addAdults(g, s, 1);
+    const foot = { x: w.x, y: w.y + 6 };
+    g.watchPerch.set(w.id, { at: foot, perch: { foot } as never, h: 1, up: true });
+    Npc.create(g, s, w);
+    expect(g.watchPerch.has(w.id)).toBe(false);
+    expect(w.y).toBe(foot.y);
+  });
+
   test('聖堂に誓えるのは、大人 8 人ごとに一人まで。主人公が騎士でも、空きがあれば住民も誓う（§29）', () => {
     const g = newGame();
     noRaids(g);
