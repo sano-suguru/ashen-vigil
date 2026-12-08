@@ -1031,6 +1031,8 @@ export class Game {
     const mode = s === 3 ? 'frozen' : s === 0 || this.weather === 'storm' ? 'flood' : 'normal';
     if (this.world.setRiverMode(mode)) {
       // 歩行格子は setRiverMode が水の升目だけ直すので、作り直さない（作り直した時と同じ。tests/rules/weather.test.ts）。
+      // 建物・柵・門の升目（持ち主のある升目）は、作り直しても同じ印になるので触れない。持ち主の印が古い時（壊れた柵など）は、
+      // 壊した側が navDirty を立てていて、どのみち作り直す。
       this.flowDirty = true;
       // 解けた川の上にいた者を岸へ。
       BodySys.unstick(this);
