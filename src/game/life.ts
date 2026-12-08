@@ -37,6 +37,12 @@ const ABSTRACT_STEP = 5;
 
 // ---- 詳しさの切り替え ----
 
+/** 詳しさを決める中心：主人公。倒れている間は、画面が映している聖堂。 */
+export function detailFocus(g: Game): { x: number; y: number } {
+  const ch = g.body.dead ? g.chapel : undefined;
+  return ch ? { x: ch.x, y: ch.y } : g.body;
+}
+
 export function updateDetail(g: Game, force: boolean): void {
   // 時が流れている間は、すべての集落を数字で進める（§26 D）。
   if (g.flowing) {
@@ -44,8 +50,7 @@ export function updateDetail(g: Game, force: boolean): void {
     return;
   }
   // 倒れている間は、画面が映している聖堂のまわりを動かす。
-  const ch = g.body.dead ? g.chapel : undefined;
-  const k = ch ? { x: ch.x, y: ch.y } : g.body;
+  const k = detailFocus(g);
   const cands = g.settlements
     .filter((s) => !s.fallen)
     .map((s) => ({ s, d: dist(k.x, k.y, s.x, s.y) }))

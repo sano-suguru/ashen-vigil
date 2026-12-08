@@ -3,8 +3,10 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import * as UndeadSys from '../../src/game/undead';
 import { FlowField } from '../../src/world/nav';
-import { jumpToDusk, newGame, reload, run } from '../helpers/game';
+import { jumpToDusk, newGame, place, reload, run } from '../helpers/game';
 import { dayLen } from '../../src/game/time';
+import { DETAIL_NEAR } from '../../src/game/constants';
+import type { Settlement } from '../../src/game/types';
 
 /** 夜の自分の集落と、その出来上がった流れ場。 */
 function nightFlow(g: Game): FlowField {
@@ -17,13 +19,29 @@ function nightFlow(g: Game): FlowField {
 }
 
 /** 同じ集落の流れ場を、いますぐ一から計算し切った答え（比べる相手）。 */
-function freshCost(g: Game): Float32Array {
-  const keep = g.flows.get(g.home.id);
-  g.flows.set(g.home.id, new FlowField());
-  UndeadSys.computeFlow(g, g.home);
-  const cost = g.flows.get(g.home.id)!.cost;
-  if (keep) g.flows.set(g.home.id, keep);
+function freshCost(g: Game, s: Settlement = g.home): Float32Array {
+  const keep = g.flows.get(s.id);
+  g.flows.set(s.id, new FlowField());
+  UndeadSys.computeFlow(g, s);
+  const cost = g.flows.get(s.id)!.cost;
+  if (keep) g.flows.set(s.id, keep);
+  else g.flows.delete(s.id);
   return cost;
+}
+
+/** 自分の集落にいちばん近い、ほかの集落（まだ数字で進めている）。 */
+function neighbour(g: Game): Settlement {
+  const o = g.settlements
+    .filter((s) => s !== g.home && !s.fallen && !g.detailed.has(s.id))
+    .sort((a, b) => Math.hypot(a.x - g.home.x, a.y - g.home.y) - Math.hypot(b.x - g.home.x, b.y - g.home.y))[0];
+  expect(o).toBeDefined();
+  return o;
+}
+
+/** 主人公を、集落 s から自分の集落の方へ d だけ離れた所に置く（時は進めない）。 */
+function placeFrom(g: Game, s: Settlement, d: number): void {
+  const l = Math.hypot(g.home.x - s.x, g.home.y - s.y);
+  place(g, s.x + ((g.home.x - s.x) / l) * d, s.y + ((g.home.y - s.y) / l) * d);
 }
 
 describe('流れ場を何歩かに分けて計算し直す', () => {
@@ -116,5 +134,100 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
     UndeadSys.computeFlows(g);
     expect(g.flows.has(g.home.id)).toBe(false);
     g.home.fallen = false;
+  });
+
+  test('夜に主人公が近づいている集落の流れ場は、住民を一人ずつ動かし始める前から何歩かに分けて計算し、切り替えた時には出来上がっている', () => {
+    const g = newGame();
+    jumpToDusk(g);
+    const o = neighbour(g);
+    // 詳しさの境目の少し外：まだ数字で進めているが、流れ場は計算し始める。
+    placeFrom(g, o, DETAIL_NEAR + 100);
+    UndeadSys.stepFlows(g);
+    expect(g.detailed.has(o.id)).toBe(false);
+    const f = g.flows.get(o.id)!;
+    expect(f).toBeDefined();
+    expect(f.empty).toBe(true);
+    // 一人ずつ動かしている集落の分は先に計算し切っておく（出来上がると計算し直しを頼むので、隣の分と見分けられるように）。
+    for (const [id, h] of g.flows) if (id !== o.id) h.step(g.world, Infinity);
+    g.flowDirty = false;
+    let steps = 0;
+    while (f.pending) { UndeadSys.stepFlows(g); steps++; }
+    expect(steps).toBeGreaterThan(1);
+    // 出来上がっても、計算し直しは頼まない（一人ずつ動かしている集落の流れ場の頃合いを変えない）。
+    expect(g.flowDirty).toBe(false);
+    expect(f.cost).toEqual(freshCost(g, o));
+    expect(g.flows.get(o.id)).toBe(f);
+    // 歩いて近づき、住民を一人ずつ動かし始めた：流れ場はもう答えを持っている（湧いた屍者がその場で計算し切らない）。
+    placeFrom(g, o, DETAIL_NEAR - 100);
+    g.detailT = 0;
+    run(g, 0.1);
+    expect(g.detailed.has(o.id)).toBe(true);
+    expect(g.flows.get(o.id)).toBe(f);
+    expect(f.empty).toBe(false);
+  });
+
+  test('近づいている集落の流れ場は昼には計算せず、離れれば捨てる', () => {
+    const g = newGame();
+    run(g, 2);
+    const o = neighbour(g);
+    placeFrom(g, o, DETAIL_NEAR + 100);
+    UndeadSys.stepFlows(g);
+    expect(g.flows.has(o.id)).toBe(false);
+    jumpToDusk(g);
+    placeFrom(g, o, DETAIL_NEAR + 100);
+    UndeadSys.stepFlows(g);
+    expect(g.flows.has(o.id)).toBe(true);
+    // 離れた（詳しさの境目からずっと外）。
+    placeFrom(g, o, DETAIL_NEAR + 400);
+    UndeadSys.stepFlows(g);
+    expect(g.flows.has(o.id)).toBe(false);
+    // computeFlows も、近づいていない集落の分は捨てる。
+    placeFrom(g, o, DETAIL_NEAR + 100);
+    UndeadSys.stepFlows(g);
+    placeFrom(g, o, DETAIL_NEAR + 400);
+    UndeadSys.computeFlows(g);
+    expect(g.flows.has(o.id)).toBe(false);
+  });
+
+  test('近づいている集落の流れ場を計算している間も、一人ずつ動かしている集落の流れ場は前と同じ歩数で出来上がる', () => {
+    /** 自分の集落の流れ場を計算し直し始めてから、出来上がるまでの歩数。near なら、そのあいだ隣の集落にも近づいている。 */
+    const stepsFor = (near: boolean): number => {
+      const g = newGame();
+      const f = nightFlow(g);
+      const o = neighbour(g);
+      placeFrom(g, o, near ? DETAIL_NEAR + 100 : DETAIL_NEAR + 400);
+      g.world.gateVersion++;
+      UndeadSys.computeFlows(g);
+      g.flowDirty = false;
+      UndeadSys.stepFlows(g);
+      let steps = 1;
+      expect(g.flows.get(o.id)?.pending ?? false).toBe(near); // 隣の分も、同じ歩に計算している
+      while (f.pending) { UndeadSys.stepFlows(g); steps++; }
+      return steps;
+    };
+    expect(stepsFor(true)).toBe(stepsFor(false));
+  });
+
+  test('まだ数字で進めている集落へ向かう屍者は、先に計算している流れ場を使わず、前と同じく集落へまっすぐ向かう', () => {
+    const g = newGame();
+    jumpToDusk(g);
+    const o = neighbour(g);
+    placeFrom(g, o, DETAIL_NEAR + 100);
+    UndeadSys.stepFlows(g);
+    const f = g.flows.get(o.id)!;
+    expect(f.pending).toBe(true);
+    expect(f.empty).toBe(true);
+    // 主人公のそばで起き上がった死者のように、数字で進めている集落を襲いに行く屍者（funeral.ts）。
+    const z = g.spawnUndead('zombie', o.x + 400, o.y, -1);
+    z.sid = o.id;
+    const x0 = z.x, y0 = z.y;
+    UndeadSys.update(g, 1 / 30);
+    // 流れ場はその場で計算し切らず、途中のまま。
+    expect(f.pending).toBe(true);
+    expect(f.empty).toBe(true);
+    // 集落へまっすぐ（真西へ）向かった。
+    expect(z.x).toBeLessThan(x0);
+    expect(Math.abs(z.y - y0)).toBeLessThan(1e-6);
+    g.undead = g.undead.filter((u) => u !== z);
   });
 });
