@@ -858,7 +858,7 @@ export interface Settlement {
   /** 鍛冶屋が打っている物（主人公の頼んだ物か、NPC の騎士の物）。 */
   forge: ForgeOrder | null;
   /** 今夜の襲撃。 */
-  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number; waves?: number[]; /** 波ごとの別働隊の場所（来ない波は -1。§44） */ flanks?: number[]; /** 別働隊の場所を選んだ時の本隊の場所（本隊が選び直されたら、別働隊も見直す） */ flankOf?: number[]; /** 今の波（時で決まる。鐘が呼んだ屍者が加わる波） */ now?: number } | null;
+  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number; waves?: number[]; /** 波ごとの別働隊の場所（来ない波は -1。§44） */ flanks?: number[]; /** 別働隊の場所を選んだ時の本隊の場所（本隊が選び直されたら、別働隊も見直す） */ flankOf?: number[]; /** 今の波（時で決まる。鐘が呼んだ屍者が加わる波） */ now?: number; /** 屍者を引いた時に借りた、まだ湧いていない屍者の数（§44） */ owed?: number } | null;
   raidsSurvived: number;
   /** 段階の移り変わり（届いた日と段階。上がった時だけ足す。§32）。始まりの段階が先頭。 */
   stages: { day: number; i: number }[];

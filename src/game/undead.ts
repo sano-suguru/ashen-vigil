@@ -639,6 +639,13 @@ function flankSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']
 /** 打たれて血でなく骨の火花が散る者。 */
 const boneOf = (u: Undead): boolean => u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
 
+/** 場所 s の中で湧く所。集落に面した側に寄る（§15：一様に散らさない。群れは集落の方から歩き出す）。歩けない所なら場所の真ん中（死霊は歩けない所でもよい）。 */
+function spawnSpot(g: Game, st: Settlement, s: { x: number; y: number; r: number }, anywhere: boolean): { x: number; y: number } {
+  const a = Math.atan2(st.y - s.y, st.x - s.x) + g.rng.range(-1, 1), d = g.rng.range(0, s.r * WAVE.spread);
+  const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
+  return anywhere || g.world.nav[g.world.cellOf(x, y)] === N_FREE ? { x, y } : { x: s.x, y: s.y };
+}
+
 /** n0 番目から後に湧いた者を、波 wave に入れる（§44）。 */
 function tagWave(g: Game, n0: number, wave: number, flank: boolean): void {
   for (let i = n0; i < g.undead.length; i++) { g.undead[i].wave = wave; if (flank) g.undead[i].flank = true; }
@@ -686,6 +693,22 @@ function updateSpawning(g: Game, dt: number): void {
     const fs = ws ? flankSite(g, st, raid, wave, all, ws) : null;
     const flank = !!fs && g.rng.chance(WAVE.flank);
     const sites = flank ? [fs!] : ws ? [ws] : all;
+    const s = g.rng.pick(sites);
+    // 屍者を引いた時に借りた一体（下の、屍者の数を倍にする分）は、次に湧く拍子に一体だけで出す（連れ立たせない。§44）。
+    if (raid.owed && USTATS.zombie.cost <= raid.budget - raid.spawned) {
+      raid.owed--;
+      const at = spawnSpot(g, st, s, false);
+      let v = variantFor(g, s.biome, at.x, at.y);
+      if (v === 'thorn') v = undefined; // 枝絡みは木のそばで待つ者で、ここでは道に湧く一体なので、ふつうの屍者
+      const m = spawn(g, 'zombie', at.x, at.y, s.id);
+      m.sid = st.id;
+      m.wave = wave;
+      if (flank) m.flank = true;
+      applyVariant(g, m, v);
+      raid.spawned += USTATS.zombie.cost;
+      m.paid = USTATS.zombie.cost;
+      continue;
+    }
     // 弔い鐘：墓所から来る群れがある夜の 1 割。夕暮れの最初の波と一緒に、墓所と集落の間にせり上がる。
     if (!raid.bellRolled) {
       const gy = bellRoll(g, raid, all, ageOf(g, st)); // 鐘は波の場所でなく、まわりの墓所から選ぶ（波の場所が廃村でも鐘は来る）
@@ -697,7 +720,7 @@ function updateSpawning(g: Game, dt: number): void {
         continue;
       }
     }
-    const s = g.rng.pick(sites);
+    if (raid.owed) raid.owed = 0; // 枠に収まらなかった借りは捨てる
     let kind = spawnPlan(g, st, s);
     kind = promoteBanner(g, raid, s, kind);
     kind = promoteWorm(g, raid, s, ageOf(g, st), kind);
@@ -709,10 +732,7 @@ function updateSpawning(g: Game, dt: number): void {
       if (kind === 'armor') raid.armors = (raid.armors ?? 1) - 1;
       kind = 'zombie';
     }
-    // 湧く所は、場所の中の集落に面した側に寄る（§15：一様に散らさない。群れは集落の方から歩き出す）。
-    const a = Math.atan2(st.y - s.y, st.x - s.x) + g.rng.range(-1, 1), d = g.rng.range(0, s.r * WAVE.spread);
-    let x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-    if (kind !== 'wraith' && g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = s.x; y = s.y; }
+    let { x, y } = spawnSpot(g, st, s, kind === 'wraith');
     // 死者の荷車：墓所と廃村から来る群れの、屍者の枠の 4%。屍者二体が引いてくる。
     if (kind === 'zombie' && USTATS.cart.cost <= raid.budget - raid.spawned && cartRoll(g, raid, s, ageOf(g, st))) {
       const n0 = g.undead.length;
@@ -768,20 +788,10 @@ function updateSpawning(g: Game, dt: number): void {
     const cost = v === 'thorn' ? THORN_COST : USTATS[kind].cost;
     raid.spawned += cost;
     u.paid = cost;
-    // 屍者は二体ずつ連れ立って来る（§44）：一組で前の一体分。種類のくじの割合を変えずに、屍者の数だけを倍にする。
-    if (kind === 'zombie' && v !== 'thorn' && raid.spawned + USTATS.zombie.cost <= target) { // 連れも、その波の分の内で
-      // 連れは、集落へ向かう向きの横に肩を並べて立つ（§15：一様に散らさない。並んで歩いて来る形）。
-      const b = Math.atan2(st.y - y, st.x - x) + (g.rng.chance(0.5) ? 1 : -1) * Math.PI / 2;
-      let mx = x + Math.cos(b) * 10, my = y + Math.sin(b) * 10;
-      if (g.world.nav[g.world.cellOf(mx, my)] !== N_FREE) { mx = x; my = y; }
-      const m = spawn(g, 'zombie', mx, my, s.id);
-      m.sid = st.id;
-      m.wave = wave;
-      if (flank) m.flank = true;
-      applyVariant(g, m, v);
-      raid.spawned += USTATS.zombie.cost;
-      m.paid = USTATS.zombie.cost;
-    }
+    // 屍者は前の倍の数で来る（§44）：屍者を一体引くたびに、もう一体を借りておく（一体で前の半分と数える）。種類のくじの割合を変えずに、
+    //   屍者の数だけを倍にする。借りた一体は、その場に並べず、次に湧く拍子に別の所から一体で出す（二体ずつ連れ立って見えないように）。
+    if (kind === 'zombie' && v !== 'thorn' && raid.spawned + USTATS.zombie.cost <= target) raid.owed = (raid.owed ?? 0) + 1; // 借りる一体も、その波の分の内で
+
   }
 }
 
