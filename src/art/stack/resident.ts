@@ -19,11 +19,12 @@ export const FARMER: Look = { sex: 'm', age: 'adult', job: 'farmer', hair: 1, sk
 export const HERBALIST: Look = { sex: 'f', age: 'adult', job: 'herbalist', hair: 1, skin: 1, cloth: 0 };
 export const BOY: Look = { sex: 'm', age: 'child', job: 'none', hair: 1, skin: 1, cloth: 0 };
 
-export type ResPose = 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'climb';
+export type ResPose = 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'climb' | 'fallen';
 // 働く・攻撃は 4 コマ。働く：振り上げる途中 → 振り上げ切る（溜め） → 打つ → 跳ね返り。攻撃：溜め → 打つ → 振り抜く → 戻る。
 // 務めごとの姿は 2 コマ（働く）・3 コマ（攻撃）で作ってあり、足りないコマは前後の姿の間を取って作る（rigOf）。
 // 梯子を登る（§36）は 4 コマ：右手を上の段へ伸ばし左足を上げる → 両手両足が揃う → 左右を入れ替える → 揃う。
-export const RES_POSES: [ResPose, number][] = [['idle', 2], ['walk', 4], ['work', 4], ['attack', 4], ['down', 1], ['climb', 4]];
+// 倒れ伏す（§45）は 2 コマ：上体を沈めて手を地に這わせる → 片肘で上体を持ち上げ、もう片手を宙へ伸ばす（ゆっくり行き来させ、もがく姿にする）。
+export const RES_POSES: [ResPose, number][] = [['idle', 2], ['walk', 4], ['work', 4], ['attack', 4], ['down', 1], ['climb', 4], ['fallen', 2]];
 
 export interface Rig {
   crouch: number;
@@ -315,7 +316,7 @@ export function resident(l: Look, pose: ResPose, f: number, r = 1): Model {
   let m = cache.get(key);
   if (!m) {
     // 倒れ：道具を体に沿わせた立ち姿を、仰向けに寝かせる（薬師の籠は下ろす）。
-    m = pose === 'down' ? laid(build(l, downRig(l), r), 12) : build(l, rigOf(l, pose, f), r);
+    m = pose === 'down' ? laid(build(l, downRig(l), r), 12) : pose === 'fallen' ? laid(build(l, fallenRig(l, f), r), FALLEN_H) : build(l, rigOf(l, pose, f), r);
     if (l.sick) sickSpots(m);
     if (l.risen) risenRot(m);
     if (l.variant) variantDetail(m, l.variant, f);
@@ -383,6 +384,23 @@ export function sickSpots(m: Model): void {
     const x = i % m.w, y = Math.floor(i / m.w) % m.d, z = Math.floor(i / (m.w * m.d));
     if (hsh(x * 0.5, y * 0.5, z * 0.5, 77) < 0.24) m.mat[i] = SICK_SPOT;
   }
+}
+
+/** 倒れ伏した者を寝かせた時の高さ（上体を起こすので、亡骸より高い）。 */
+const FALLEN_H = 16;
+/**
+ * 倒れ伏した姿（§45。寝かせる前の立ち姿で作る）：亡骸（仰向けに伸び切って手の物もない）と見分けられるよう、
+ * 胴を前へ倒して（寝かせると上体が起きる）片手を体の脇について支え、もう片手を前（寝かせると頭の先）へ伸ばす。
+ * 手の物は落としている。f は 0 が上体を沈めて手を地に這わせた姿、1 が片肘で上体を持ち上げ、手を宙へ伸ばした姿。
+ */
+function fallenRig(l: Look, f: number): Rig {
+  const kid = l.age === 'child';
+  const k = kid ? 0.6 : 1;
+  const r: Rig = { ...rigOf(l, 'idle', 0), bare: true, noBasket: true, bob: 0, crouch: 0, stride: [0.4, -0.4], lift: [0, 0] };
+  r.lean = f ? 0.62 : 0.3;
+  r.handL = f ? [3.8 * k, 3.6 * k, 8.4 * k] : [3.6 * k, 1.6 * k, 9.6 * k];
+  r.handR = f ? [-2.2 * k, 8.0 * k, 21.5 * k] : [-2.8 * k, 2.6 * k, 20.0 * k];
+  return r;
 }
 
 /** 倒れの姿（道具を体に沿わせた立ち姿。寝かせる前）。 */

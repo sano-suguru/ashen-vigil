@@ -11,6 +11,7 @@ import type { Resident, Undead } from './types';
 import { dist as dist_, angleDiff as angleDiff_ } from '../core/math';
 import { wallBetween as wallBetween_ } from '../world/nav';
 import { dayLen } from './time';
+import { DOWN_BLEED, DOWN_HERO_BLEED } from './constants';
 import * as Watch from './watch';
 import * as Height from './height';
 import * as Residents from './residents';
@@ -30,7 +31,7 @@ const hits = Height.hits, W_FOOT = Height.W_FOOT, H_GROUND = Height.H_GROUND;
  * crawl は主人公が這う速さ、drag は引きずる時の歩みの倍率、gap は血の跡を置く間隔。
  */
 export const DOWN = {
-  bleed: 70, heroBleed: 60, raise: 3.5, raiseHp: 0.25, herbHp: 0.45, cut: 0.2, minCap: 0.3,
+  bleed: DOWN_BLEED, heroBleed: DOWN_HERO_BLEED, raise: 3.5, raiseHp: 0.25, herbHp: 0.45, cut: 0.2, minCap: 0.3,
   guardR: 60, foeR: 55, seeR: 160, callR: 320, callT: 6, crawl: 9, drag: 0.45, gap: 5, tether: 12,
 } as const;
 /** 主人公であることを示す、起こしに来ている者の印。 */

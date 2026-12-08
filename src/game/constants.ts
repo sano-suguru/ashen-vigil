@@ -83,3 +83,6 @@ export const STAND = { r: 110, hold: 8, retreat: 35, watch: 15 } as const;
 
 /** 地面に立てた松明（作業の間。body.ts の plantedTorch）の炎の高さ。灯り（light.ts）と描く松明（art/stack/knight.ts）で同じにする。 */
 export const PLANTED_Z = 11;
+
+/** 倒れ伏した住民・主人公が、起こされずに血を流し尽くすまでの秒（§45。downed.ts と、もがく姿の motion.ts が使う）。 */
+export const DOWN_BLEED = 70, DOWN_HERO_BLEED = 60;

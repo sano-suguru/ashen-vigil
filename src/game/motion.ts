@@ -1,6 +1,7 @@
 // 住民の動きの拍子（描く姿のコマと、打つ音・木屑が出る瞬間をそろえる）。ゲームの規則には響かない。
 // 働く：振り上げる途中 → 振り上げ切る（溜め） → 打つ → 跳ね返り を、拍子ひとつ（r.anim で BEAT）で回す。打つ瞬間に音と木屑・石片を出す。
 // 攻撃：溜め → 打つ（ここで当たる） → 振り抜く → 戻る。当たった後の姿は r.strikeT（当てて・放ってからの秒数）で決める。
+import { DOWN_BLEED } from './constants';
 import type { Game } from './game';
 import type { Resident } from './types';
 import { onTop } from './height';
@@ -176,19 +177,30 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
 }
 
 /** 地面に立つ住民の描く姿（見張り台・石壁の上と、その登り降りは watch.ts の poseOf がある時に renderer.ts が別に決める）。 */
-export type GroundPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
+export type GroundPose = 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'fallen';
 
 /**
  * 地面にいる住民を描く姿とコマと、手にする物。renderer.ts の drawResident が使う（確かめからも、描く姿をこれで見る）。
  * 夜明けに人へ戻って眠る人狼は倒れた姿。攻撃の最中（'fight' で攻撃のコマがある間）は攻撃、働く間は働く姿、ほかは歩く・立つ。
  */
 export function groundPose(g: Game, r: Resident): { pose: GroundPose; frame: number; hold: Hold | undefined } {
-  if (r.slumberT != null || r.down) return { pose: 'down', frame: Math.floor(r.anim), hold: undefined };
+  if (r.slumberT != null) return { pose: 'down', frame: Math.floor(r.anim), hold: undefined };
+  if (r.down) return { pose: 'fallen', frame: fallenFrame(r.down.since, r.down.t / DOWN_BLEED), hold: undefined };
   const hold = holdOf(g, r);
   const af = r.state === 'fight' ? attackFrame(r, hold) : -1;
   if (af >= 0) return { pose: 'attack', frame: af, hold };
   if (r.state === 'work') return { pose: 'work', frame: workFrameOf(r, hold), hold };
   return { pose: r.moving ? 'walk' : 'idle', frame: Math.floor(r.anim), hold };
+}
+
+/**
+ * 倒れ伏した者のもがくコマ（§45）：上体を沈める（0）と、片肘で持ち上げて手を伸ばす（1）を、ゆっくり行き来する。
+ * 血が減る（left が 0 へ近づく）ほど、持ち上げる間が短く、沈んでいる間が長くなる（弱っていく）。主人公も同じ。
+ */
+export function fallenFrame(since: number, left: number): 0 | 1 {
+  const l = Math.max(0, Math.min(1, left));
+  const period = 1.6 + (1 - l) * 2.2, up = 0.5 * l + 0.15;
+  return (since / period) % 1 < up ? 1 : 0;
 }
 
 /** 地を這う・背の低い敵（槍は斜め下へ突く。§38）。 */
