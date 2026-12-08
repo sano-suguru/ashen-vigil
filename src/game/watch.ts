@@ -820,7 +820,9 @@ function updateFront(g: Game, s: Settlement): void {
     if (d < sd) { sd = d; seen = u; }
   }
   if (seen) {
-    const site = g.world.sites.find((o) => o.id === seen!.siteId);
+    // 前線はその波の湧く場所へ向ける（先に見えたのが、鐘が近くに呼んだ屍者でも、波の本隊の来る方角を向くように）。
+    const sid = s.raid?.waves?.[seen.wave!] ?? seen.siteId;
+    const site = g.world.sites.find((o) => o.id === sid);
     const from = site ?? seen;
     const a = Math.atan2(from.y - s.y, from.x - s.x);
     // 前線の真ん中は、群れの来る方角の輪の上（石段へ寄せない。勝ち鬨を上げる者もここから測る）。

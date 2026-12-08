@@ -31,7 +31,8 @@ const RALLY = RALLY_;
 function rallied(g: Game, at: { x: number; y: number }): boolean {
   const k = g.body;
   if (g.heroFightT <= 0 || k.dead || k.inside != null || bodyAloft(g) || !g.night) return false;
-  return Math.abs(k.x - at.x) < RALLY.r && Math.hypot(k.x - at.x, k.y - at.y) < RALLY.r;
+  const near = (x: number, y: number): boolean => Math.abs(x - at.x) < RALLY.r && Math.hypot(x - at.x, y - at.y) < RALLY.r;
+  return near(k.x, k.y) && near(g.heroFightX, g.heroFightY);
 }
 /** 敵の高さに届くか（height.ts）。守り手ごとに敵の数だけ呼ぶので手元に写す。 */
 const hits = hits_, W_FOOT = W_FOOT_, W_BOW = W_BOW_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_, bodyAloft = bodyAloft_;
@@ -51,6 +52,8 @@ let frontPostL: typeof Watch.frontPost | undefined, alarmOfL: typeof Watch.alarm
 const frontPost: typeof Watch.frontPost = (g, s, r) => (frontPostL ??= Watch.frontPost)(g, s, r);
 const alarmOf: typeof Watch.alarmOf = (g, s) => (alarmOfL ??= Watch.alarmOf)(g, s);
 const watchPostOf: typeof Watch.postOf = (g, s, r) => (wPostOfL ??= Watch.postOf)(g, s, r);
+let climbsAtFrontL: typeof Watch.climbsAtFront | undefined;
+const climbsAtFront: typeof Watch.climbsAtFront = (g, s, r) => (climbsAtFrontL ??= Watch.climbsAtFront)(g, s, r);
 import { footprint as footprint_ } from './footprint';
 import { ringLv, ringR as ringR_, wallLv as wallLv_ } from './ring';
 import * as Village from './village';
@@ -2042,7 +2045,7 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     const dx = at.x - home.x, dy = at.y - home.y;
     faceToward(r, at.x + dx, at.y + dy);
     // 叩かれている柵へ寄った時は、その柵に届くと決めた高い所の下でだけ登る。
-    if (!alarm && armed && (toStruck ? g.watchStruckGoing.get(r.id)?.perch : Watch.climbsAtFront(g, home, r))) {
+    if (!alarm && armed && (toStruck ? g.watchStruckGoing.get(r.id)?.perch : climbsAtFront(g, home, r))) {
       Watch.climb(g, home, r, at, dt);
       const e2 = g.watchPerch.get(r.id);
       if (e2 && toStruck) g.watchStruckPerch.set(r.id, e2);

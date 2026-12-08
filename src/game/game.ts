@@ -429,6 +429,9 @@ export class Game {
   hitStop = 0;
   /** 主人公が最後にアンデッドを斬ってからの残り秒（夜の守り手が踏みとどまる。§43 の試し）。保存しない。 */
   heroFightT = 0;
+  /** 主人公が最後にアンデッドを斬った所（離れた所で斬ってから持ち場へ来ても、踏みとどまらせないように）。保存しない。 */
+  heroFightX = 0;
+  heroFightY = 0;
   lightning = 0;
   /** 主人公が倒れた直後などの演出用。 */
   banner: { text: string; sub: string; t: number } | null = null;

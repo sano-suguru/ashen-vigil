@@ -302,6 +302,7 @@ function swingHit(g: Game): void {
     if (wallBetween(g.world, k.x, k.y, at.x, at.y)) continue;
     hitAny = true;
     g.heroFightT = RALLY.hold; // 構えや鎧に受けられた一撃も、そばで戦っている
+    g.heroFightX = k.x; g.heroFightY = k.y;
     const sw = gearDef(k, 'sword');
     let dmg = BODY.damage * (sw.dmg ?? 1) * Hero.attackMul(g) * st.dmg;
     if (u.kind === 'wraith' && k.offhand === 'torch') dmg *= 1.6;
@@ -447,6 +448,7 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   g.kick(0.2, a);
   g.hitStop = Math.max(g.hitStop, 0.09);
   g.heroFightT = RALLY.hold;
+  g.heroFightX = k.x; g.heroFightY = k.y;
   return true;
 }
 

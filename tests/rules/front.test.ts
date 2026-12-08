@@ -148,6 +148,20 @@ describe('前線（§43 の試し）', () => {
     expect(Watch.climbsAtFront(g, s, r2)).toBe(false);
   });
 
+  test('前線はその波の湧く場所へ向く（先に見えたのが、鐘が近くに呼んだ屍者でも）', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    groundWatch(g, s);
+    const site = g.world.sites.find((o) => Math.hypot(o.x - s.x, o.y - s.y) < 1500)!;
+    const toSite = Math.atan2(site.y - s.y, site.x - s.x);
+    s.raid = { budget: 0, spawned: 0, size: 'normal', waves: [site.id], now: 0 };
+    const u = comer(g, s, toSite + Math.PI, 150); // 波の場所と反対側に、鐘が呼んだ屍者
+    run(g, 1, { each: () => { u.x = s.x + Math.cos(toSite + Math.PI) * (ringR(s) + 150); u.y = s.y + Math.sin(toSite + Math.PI) * (ringR(s) + 150); } });
+    const f = g.watchFront.get(s.id)!;
+    expect(Math.abs(Math.atan2(Math.sin(f.a - toSite), Math.cos(f.a - toSite)))).toBeLessThan(0.05);
+  });
+
   test('その波を倒し切ったら前線を解き、夜番は持ち場へ戻る。同じ波の残りでは叫び直さない', () => {
     const g = newGame();
     const s = village(g);
@@ -247,7 +261,7 @@ describe('主人公がそばで戦うと踏みとどまる（§43 の試し）',
     g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
     r.hp = 55;
     const post = Watch.postOf(g, s, r); // 踏みとどまるかは、守り手の立つ所のそばで測る
-    const stay = run(g, 20, { each: () => { place(g, post.x + 20, post.y); g.heroFightT = RALLY.hold; }, until: () => r.inside === ch.id });
+    const stay = run(g, 20, { each: () => { place(g, post.x + 20, post.y); g.heroFightT = RALLY.hold; g.heroFightX = post.x + 20; g.heroFightY = post.y; }, until: () => r.inside === ch.id });
     expect(stay).toBe(false);
     // 主人公が斬るのをやめれば、もとの退き方に戻る。
     expect(run(g, 40, { until: () => r.inside === ch.id })).toBe(true);
