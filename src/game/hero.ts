@@ -5,7 +5,7 @@
 import type { Game } from './game';
 import type { Resident, Settlement, Kit, DeedHero } from './types';
 import { skill } from './skills';
-import { nearestSettlement, inRing, settlementAt } from './settlement';
+import { nearestSettlement, inRing, settlementAt, canReach } from './settlement';
 import { isKnight, AWAY_RANGE, returnGear } from './oath';
 import { dist } from '../core/math';
 import { seasonOf, mendRate } from './time';
@@ -145,7 +145,8 @@ function endOath(g: Game, r: Resident, s: Settlement | undefined): void {
   const where = s ? `仕えた${s.name}は落ち` : '仕える集落はなく';
   g.note(r, `${where}、誓いは終わった。${granted ? '聖堂の剣と鎧を手放し、' : ''}流れ者として、生き残りの集落へ向かった。`);
   g.addLog(`${r.name}の${where}、誓いは終わった。`, 'info');
-  const to = nearestSettlement(g, r.x, r.y);
+  // 歩いて行ける生き残りの集落（なければ、いちばん近い集落）。
+  const to = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && canReach(g, r.x, r.y, o)) ?? nearestSettlement(g, r.x, r.y);
   Travel.startTrip(g, r, 'wanderer', to, to?.x ?? r.x, to?.y ?? r.y);
   r.trip!.from = -1;
   r.origin = 'wanderer';
