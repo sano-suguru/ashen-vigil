@@ -2297,19 +2297,25 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
   //   本当に着いたかを確かめる（持ち場へも同じ）。
   const sp = alarm ? at : standPoint(g, at.x, at.y);
   const arrived = toStruck ? walkTo(g, r, sp.x, sp.y, dt, 5, false) : alarm ? walkToSpot(g, r, at.x, at.y, dt, 16) : walkTo(g, r, sp.x, sp.y, dt, 5);
-  if (!alarm && (arrived ? Math.hypot(r.x - sp.x, r.y - sp.y) > 20 : tookGiveUp(r))) {
-    // 柵の内の、持ち場のすぐそばで止まった時だけ立つ（柵の外や遠くで止まったのなら、今までどおり向かい直す）。
-    if (toPost && dist(r.x, r.y, sp.x, sp.y) < HOLD_POST && inRing(home, r.x, r.y) && !wallBetween(g.world, r.x, r.y, sp.x, sp.y)) {
-      g.watchPostHold.set(r.id, { x: at.x, y: at.y, sx: r.x, sy: r.y, day: g.clock.day });
-      r.state = 'idle';
-      r.moving = false;
-      return;
-    }
-    if (toPost) return;
+  // 道のないまま遠くで着いたことにされたか。
+  const far = arrived && Math.hypot(r.x - sp.x, r.y - sp.y) > 20;
+  if (toStruck && (arrived ? far : tookGiveUp(r))) {
     // 叩かれている柵の内側へ着けなければ（家と柵の間の隙間など）、その夜はそこへは寄らない。
     const sk = g.watchStruckSkip.get(r.id) ?? [];
     sk.push({ x: at.x, y: at.y });
     g.watchStruckSkip.set(r.id, sk);
+    return;
+  }
+  if (toPost && (far || (!arrived && tookGiveUp(r)))) {
+    // 柵の内の、持ち場のすぐそばで止まった時だけ、その夜はそこで立つ。柵の外や遠くで止まったのなら、今までどおり
+    //   着いたことにされた時は立ち（登り口でない所からは登らない）、諦めた時は次のコマから向かい直す。
+    const hold = dist(r.x, r.y, sp.x, sp.y) < HOLD_POST && inRing(home, r.x, r.y) && !wallBetween(g.world, r.x, r.y, sp.x, sp.y);
+    if (hold) g.watchPostHold.set(r.id, { x: at.x, y: at.y, sx: r.x, sy: r.y, day: g.clock.day });
+    if (hold || far) {
+      r.state = 'idle';
+      r.moving = false;
+      faceToward(r, at.x + (at.x - home.x), at.y + (at.y - home.y));
+    }
     return;
   }
   if (arrived) {
