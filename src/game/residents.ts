@@ -2013,10 +2013,12 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   let foe = null as Game['undead'][number] | null, fd = 1e9, best = 1e9;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_FOOT, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
-    if (skip && (skip.get(u.id) ?? 0) > now) continue; // 少し前に寄る道が見つからなかった敵は、しばらく狙わない（§46）
     if (dist(u.x, u.y, at.x, at.y) > Watch.POST_R) continue;
     if (wallBetween(g.world, r.x, r.y, u.x, u.y)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
+    // 少し前に寄る道が見つからなかった敵は、しばらく狙わない。ただし槍の間合いまで来た敵は狙う（袋から出てきてすぐ襲ってくる敵に応じる。
+    //   間合いの内では歩かずに突くので、道は探さない）（§46）。
+    if (skip && d > SPEAR_FAR && (skip.get(u.id) ?? 0) > now) continue;
     const sc = aimScore(g, u, me, sk, cur, d);
     if (sc < best) { best = sc; fd = d; foe = u; }
   }

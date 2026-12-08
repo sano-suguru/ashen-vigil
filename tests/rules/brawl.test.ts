@@ -290,6 +290,16 @@ describe('道の見つからない敵（§46）', () => {
       run(g, 2, { each: pin });
       expect(g.watchFoe.get(r.id)).toBe(z2.id);
       expect(Math.hypot(r.x - q2.x, r.y - q2.y)).toBeLessThan(40);
+      // 狙わない間でも、槍の間合いまで来た敵には応じる（袋から出てきてすぐ襲ってくる敵）。
+      expect(g.watchFoeSkip.get(r.id)!.get(z1.id)!).toBeGreaterThan(Residents.nowOf(g));
+      p2 = { x: s.x + 3000, y: s.y };
+      const near = { x: r.x, y: r.y };
+      for (const [dx, dy] of [[16, 0], [-16, 0], [0, 16], [0, -16]]) {
+        if (residentPassable(g.world, g.world.cellOf(r.x + dx, r.y + dy)) && !wallBetween(g.world, r.x, r.y, r.x + dx, r.y + dy)) { near.x = r.x + dx; near.y = r.y + dy; break; }
+      }
+      z1.x = near.x; z1.y = near.y;
+      run(g, 0.1, { each: () => { z1.x = near.x; z1.y = near.y; z1.targetKind = 'none'; z2.x = p2.x; z2.y = p2.y; r.hp = 1000; } });
+      expect(g.watchFoe.get(r.id)).toBe(z1.id);
     } finally {
       // 囲みを解く（死霊が袋から出てきたのと同じ。確かめが途中で落ちても、世界の歩行格子を戻す）。
       unbox();
