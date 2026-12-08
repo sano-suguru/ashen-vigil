@@ -4,7 +4,7 @@ import { nextLightFrame, makeLightCache } from './light';
 import { Rng } from '../core/rng';
 import { dist } from '../core/math';
 import { World } from '../world/world';
-import { FlowField } from '../world/nav';
+import { FlowField, resetPathJobs, type PathJob } from '../world/nav';
 import { SAVE_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CELL as EXPLORE_CELL_, DAYS_PER_SEASON } from './constants';
 // 毎コマ使うので手元に写す（テストでは、読み込んだ値を使うたびに問い合わせる形になり重い。CLAUDE.md）。
 const EXPLORE_W = EXPLORE_W_, EXPLORE_H = EXPLORE_H_, EXPLORE_CELL = EXPLORE_CELL_;
@@ -106,7 +106,7 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 44;
+export const SAVE_VERSION = 45;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -379,6 +379,21 @@ export class Game {
    * 2：木の伐採と育ち（Growth.onDawn）、1：川の様子（applyWeather）と獣を増やす（川を変えた後の通行で置く）。0 は残りなし。
    */
   dawnStage = 0;
+  /**
+   * 引きかけの旅の道（travel.ts。遠い道は何コマかに分けて引く）。持ち主の旅人と、引き始めた時の行き先。
+   * 保存しない（読み込んだら、待っている旅人の道を初めから引き直す）。
+   */
+  tripPlan: { rid: number; tx: number; ty: number; job: PathJob } | null = null;
+  /** このコマに住民の道探しが調べてよい残りの升目の数（residents.ts の PATH_BUDGET）。コマの外（確かめなど）では限らない。 */
+  pathBudget = Infinity;
+  /** 直前の Residents.walkTo が道探しで調べた升目の数（道を引かなかったら 0）。保存しない。 */
+  walkNodes = 0;
+  /** 道探しの量を使い切ったコマに、住民が道を待ち始めたコマ（住民ごと。道を引いたら・夜明けに消す）。保存しない。 */
+  pathWaits = new Map<number, number>();
+  /** 進めたコマの数（一コマに一度だけ数えるため）。保存しない。 */
+  frame = 0;
+  /** 道探しの量がなくても、待ちすぎた住民が道を引いたコマ（一コマに一人まで）。保存しない。 */
+  pathForced = -1;
   /** persist した回数（保存しない。重さの記録が、直前に保存したかを見る）。 */
   persists = 0;
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */
@@ -492,6 +507,7 @@ export class Game {
 
   /** `world` は、起動の画面が段ごとに作り終えた同じ種の世界（なければここで作る）。 */
   constructor(seed: number, save?: SaveData, opts: GameOpts = {}, world?: World) {
+    resetPathJobs(); // 前のゲームの引きかけの旅の道を続けない
     this.world = world ?? new World(seed);
     const w = this.world.mods.winterDays;
     this.cal = makeCalendar([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w], this.world.history.yearsAgo);
@@ -801,6 +817,8 @@ export class Game {
   update(dt: number, input: BodySys.BodyInput | null): void {
     const tm = this.timing;
     tm?.begin();
+    this.frame++;
+    this.pathBudget = Residents.PATH_BUDGET * Math.max(1, Math.round(dt * 60)); // コマの長さに比べる（時を流す間の長いコマ）
     // 灯りの一覧は、描画だけでなく死霊の弱まりなど決まりも見るので、画面のない sim・テストでも少しずつ作り直す（毎コマだと重い）。
     if ((this.lightT += dt) >= LIGHT_REFRESH) { this.lightT = 0; nextLightFrame(this, true); }
     const wasNight = this.night;
@@ -888,6 +906,7 @@ export class Game {
       this.banner.t += dt;
       if (this.banner.t > 5) this.banner = null;
     }
+    this.pathBudget = Infinity;
     tm?.mark('そのほか');
   }
 

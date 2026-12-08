@@ -16,7 +16,7 @@ import { nextLightFrame } from './light';
 import { SMITHY_UPGRADE, knightsNeedTier, knightGears, heroNextIron } from './expedition';
 import { chapelOf } from './settlement';
 import { KIND_LAYOUT, KIND_HOUSES } from './character';
-import { scorch } from './funeral';
+import { scorch, ensureGraveplot } from './funeral';
 import { altarUp } from './miasma';
 import { stageName } from '../world/names';
 import type { Stock, Site, Settlement } from './types';
@@ -814,6 +814,17 @@ export function repairCost(b: Building): number {
 export function update(g: Game, dt: number): void {
   // 夕暮れに暗くなり始めたら、その日の篝火に薪をくべる（一日に一度）。
   kindleIfDue(g);
+  // 開いたばかりの集落の墓地と最初の畑：一コマに一つ（Settlement.startPlans）。
+  for (const s of g.settlements) {
+    const t = s.startPlans?.shift();
+    if (!t) continue;
+    if (!s.startPlans!.length) s.startPlans = undefined;
+    if (!s.fallen) {
+      if (t === 'graveplot') ensureGraveplot(g, s);
+      else if (!g.bOf(s).some((b) => b.type === 'farm')) plan(g, s, 'farm'); // 間に大工が縄を張っていれば足さない
+    }
+    break;
+  }
   const winter = seasonOf(g.cal, g.clock.day) === 3;
   for (const b of g.buildings) {
     if (b.type === 'farm' && b.progress >= 1 && !b.broken && !winter && b.growth! < 1 && !g.world.blightSpot(b.x, b.y)) {

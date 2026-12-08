@@ -340,9 +340,8 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
   ch.hp = Math.round(ch.maxHp * 0.4);
   g.addBuilding(s, 'noticeboard', x - 62, y + 20, 0, true);
   s.stock = { food: 10 + founders.length * 10, wood: 30, stone: 8, iron: 0, herb: 0 };
-  // 最初に畑を一面、耕すつもりで縄を張る。墓地は最初から（設計書 §19）。
-  Funeral.ensureGraveplot(g, s);
-  Village.plan(g, s, 'farm');
+  // 最初に畑を一面、耕すつもりで縄を張る。墓地は最初から（設計書 §19）。どちらも続くコマで一つずつ（Village.update）。
+  s.startPlans = ['graveplot', 'farm'];
   s.stages = [{ day: g.clock.day, i: 0 }];
   for (const r of founders) {
     r.sid = s.id;

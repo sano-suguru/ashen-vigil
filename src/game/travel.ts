@@ -3,9 +3,9 @@
 import type { Game } from './game';
 import type { Resident, Settlement, Trip, TripKind, PersonRecord } from './types';
 import { dist } from '../core/math';
-import { findPath, cellCenter, sameLand, residentPassable, N_GATE } from '../world/nav';
+import { PathJob, findPath, cellCenter, sameLand, residentPassable, N_GATE } from '../world/nav';
 import * as Gate from './gate';
-import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H } from './constants';
+import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H, CELL } from './constants';
 import { personLabel, JOB_NAMES, WANDERER_STORIES } from './lines';
 import { chapelOf, inRing, settlementAt, nearestSettlement, found, roomFor, canReach } from './settlement';
 import { housingCapacity, tier } from './village';
@@ -43,18 +43,21 @@ export function followers(g: Game): Resident[] {
 /** 川を渡れずに足止めされた旅人が、行き先を変えるまで待つ日数。 */
 export const WAIT_DAYS = 3;
 
-/** 旅の経路（世界の格子の上）。見つからなければ空（同じ陸の上なら、まっすぐ歩く。別の陸なら岸で待つ）。 */
-function longPath(g: Game, x: number, y: number, tx: number, ty: number): number[] {
-  return findPath(g.world, x, y, tx, ty, -1, 400000) ?? [];
-}
+/** 旅の道を探す升目の上限（地図のほぼ全体）。 */
+const PATH_MAX = 400000;
+/** 旅の道探しで、一コマに調べる升目の数。遠い道は何コマかに分けて引く。 */
+const PLAN_NODES = 2000;
+/** 道を待つ旅人が多い時に、一コマの量を何人分まで増やすか。 */
+const PLAN_SHARE_MAX = 4;
 
 /**
  * 旅の道を引くのを、旅人の一コマ（update）まで待たせる印（r.pathFor）。遠い道は一本で数 ms かかり、夜明けに何人もが
- * 一度に発つと、その一コマが重くなる。印のある人は、一コマに一人ずつ道を引いてもらい、それまではその場で待つ。
+ * 一度に発つと、その一コマが重くなる。印のある人は、並びの順に一人ずつ、一コマに PLAN_NODES 升ずつ道を探してもらい、
+ * 引き終えるまではその場で待つ。道が見つからなければ空の道（同じ陸の上なら、まっすぐ歩く。別の陸なら岸で待つ）。
  */
 const PLAN = 'trip?';
 
-/** 旅の道を、次の旅人の一コマで引かせる。 */
+/** 旅の道を、旅人の一コマで引かせる（旅に出る時・行き先を変えた時・道が塞がった時）。 */
 function planLater(r: Resident): void {
   r.path = [];
   r.pathFor = PLAN;
@@ -78,13 +81,13 @@ export function startTrip(g: Game, r: Resident, kind: TripKind, to: Settlement |
 }
 
 /** 行き先を変える。 */
-function retarget(g: Game, r: Resident, to: Settlement): void {
+function retarget(r: Resident, to: Settlement): void {
   const t = r.trip!;
   t.to = to.id;
   t.tx = to.x;
   t.ty = to.y;
   t.stuck = undefined;
-  r.path = longPath(g, r.x, r.y, to.x, to.y);
+  planLater(r);
   checkedAt.delete(t);
 }
 
@@ -139,7 +142,7 @@ function moveOn(g: Game, r: Resident, not: Settlement | undefined): void {
     g.residentsChanged();
     return;
   }
-  retarget(g, r, g.rng.pick(others));
+  retarget(r, g.rng.pick(others));
 }
 
 /** 着いた。 */
@@ -160,13 +163,13 @@ function arrive(g: Game, r: Resident): void {
     // 開けなかった：近くの集落に身を寄せる。
     t.kind = 'migrant';
     const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && canReach(g, r.x, r.y, o)) ?? nearestSettlement(g, r.x, r.y);
-    if (s) retarget(g, r, s);
+    if (s) retarget(r, s);
     return;
   }
   const s = g.settlement(t.to);
   if (!s || s.fallen) {
     const o = nearestSettlement(g, r.x, r.y, (x) => !x.fallen && x.id !== t.from && canReach(g, r.x, r.y, x));
-    if (o) retarget(g, r, o);
+    if (o) retarget(r, o);
     else moveOn(g, r, undefined);
     return;
   }
@@ -245,7 +248,7 @@ function peddlerArrive(g: Game, r: Resident, s: Settlement): void {
     if (home && !home.fallen) {
       t.back = true;
       t.kind = 'peddler';
-      retarget(g, r, home);
+      retarget(r, home);
       // 伝え聞いた様子は、家の集落の誰もが知る（主人公の集落なら、手帳の「知っている集落」に届く）。
       if (home.id === g.homeSid) s.seen = { day: g.clock.day, pop: g.rOf(s).length, stage: s.fallen ? -1 : tier(g, s).index, heard: true, watch: 0, knight: swornCount(g, s) > 0, fallen: s.fallen };
     } else {
@@ -296,7 +299,7 @@ export function follow(g: Game, r: Resident, on: boolean): string {
   r.trip.waitAt = undefined;
   r.path = [];
   r.pathFor = '';
-  if (!on) r.path = longPath(g, r.x, r.y, r.trip.tx, r.trip.ty);
+  if (!on) planLater(r);
   return on ? `${r.name}は${Hero.heroCall(g)}の後についてくる。（連れている人 ${followers(g).length}/${followMax(g)}）` : `${r.name}は一人で旅を続ける。`;
 }
 
@@ -402,8 +405,14 @@ function advance(g: Game, r: Resident, dt: number): boolean {
     if (next !== here && residentPassable(w, here) && !open(next)) {
       if (replannedAt.get(r) !== w.navVersion) {
         replannedAt.set(r, w.navVersion);
-        r.path = longPath(g, r.x, r.y, t.tx, t.ty);
-        continue;
+        // 渡れない川の岸へ向かう途中なら、行き先（川向こう）ではなく岸までの短い道をその場で引き直す。
+        if (t.stuck != null && r.path.length) {
+          const bank = cellCenter(r.path[r.path.length - 1]);
+          r.path = findPath(w, r.x, r.y, bank.x, bank.y) ?? [];
+          continue;
+        }
+        planLater(r);
+        break;
       }
       const sx = open(w.cellOf(r.x + dx * step, r.y)) ? dx * step : 0;
       const sy = !sx && open(w.cellOf(r.x, r.y + dy * step)) ? dy * step : 0;
@@ -454,10 +463,10 @@ function roadOpen(g: Game, r: Resident): boolean {
       // 水が引いた・川が凍った：また歩き出す。
       t.stuck = undefined;
       g.note(r, '川を渡れるようになり、また歩き出した。');
-      r.path = longPath(g, r.x, r.y, t.tx, t.ty);
+      planLater(r);
     } else if (r.path.some((k) => w.waterBlocks(w.ground[k]))) {
       // 経路の浅瀬が渡れなくなったが、橋で回り道できる。
-      r.path = longPath(g, r.x, r.y, t.tx, t.ty);
+      planLater(r);
     }
   }
   if (t.stuck == null) return true;
@@ -504,34 +513,43 @@ function giveUp(g: Game, r: Resident): void {
   if (t.kind === 'peddler' && to === home) t.back = true;
   else if (t.kind === 'peddler' || t.kind === 'pioneer') { t.kind = 'migrant'; t.back = undefined; t.siteId = undefined; }
   g.note(r, `川の水は引かず、${to.name}へ向かうことにした。`);
-  retarget(g, r, to);
+  retarget(r, to);
 }
 
 export function update(g: Game, dt: number): void {
   const k = g.body;
   // 夜が明けた一コマ（時刻が一コマぶんより前）は、夜明けの仕事で重いので、道は次のコマから引く。
-  let planned = g.clock.t < dt;
+  // 一コマの量は、コマの長さに比べる（時を流す間の長いコマでも、待つ時間が延びないように）。
+  const plan = planState;
+  // 道を待つ旅人が多い時は、待つ人数に合わせて（PLAN_SHARE_MAX 人分まで）量を増やす（長い道探しの後ろで何秒も待たせない）。
+  let waiting = 0;
+  for (const r of g.residents) {
+    const t = r.trip;
+    if (r.pathFor === PLAN && r.alive && t && !t.follow && t.shelter == null && !t.camp && t.waitAt == null) waiting++;
+  }
+  plan.budget = g.clock.t < dt ? 0 : PLAN_NODES * Math.max(1, Math.round(dt * 60)) * Math.min(PLAN_SHARE_MAX, Math.max(1, waiting));
+  plan.held = false;
+  // 引きかけの道の持ち主が、もう道を待っていなければ（死んだ・聖堂に入った・連れられて歩く）、先に放す。
+  const owner = g.tripPlan ? g.resident(g.tripPlan.rid) : undefined;
+  if (g.tripPlan && (!owner || !owner.alive || !owner.trip || owner.pathFor !== PLAN || owner.trip.shelter != null || owner.trip.follow)) g.tripPlan = null;
   for (const r of g.residents) {
     if (!r.alive || !r.trip) continue;
     const t = r.trip;
     if (r.sayT > 0) { r.sayT -= dt; if (r.sayT <= 0) r.sayText = null; }
     r.hurtT = Math.max(0, r.hurtT - dt);
     if (t.shelter != null) { r.state = 'inside'; continue; }
-    // 道を待っている旅人：一コマに一人ずつ（並びの順に）道を引く。引けるまでは、その場で待つ。
-    if (r.pathFor === PLAN) {
-      if (planned) { r.moving = false; r.state = 'idle'; continue; }
-      planned = true;
-      r.path = t.follow ? [] : longPath(g, r.x, r.y, t.tx, t.ty);
-      r.pathFor = 'trip';
-    }
+    // 主人公について歩く人は、旅の道が要らない。
+    if (r.pathFor === PLAN && t.follow) { r.path = []; r.pathFor = 'trip'; }
     // 誰もいない世界の流れ者（§30）：廃村へ歩き、着いたらそこで待つ。
     if (t.ruin != null) {
       if (t.camp) { r.moving = false; r.state = 'idle'; continue; }
+      if (!ready(g, r, plan)) continue;
       if (!roadOpen(g, r)) {
         if (r.path.length) { advance(g, r, dt); r.state = 'walk'; }
         else { r.moving = false; r.state = 'idle'; }
         continue;
       }
+      if (r.pathFor === PLAN) { r.moving = false; r.state = 'idle'; continue; }
       r.state = 'walk';
       if (advance(g, r, dt)) camp(g, r);
       continue;
@@ -584,15 +602,59 @@ export function update(g: Game, dt: number): void {
       else { r.dir = Math.abs(s.x - r.x) > Math.abs(s.y - r.y) ? (s.x < r.x ? 1 : 2) : s.y < r.y ? 3 : 0; r.heading = Math.atan2(s.y - r.y, s.x - r.x); }
       continue;
     }
+    // 夜に聖堂へ逃げかけてやめた旅人は、聖堂への道を持っている：旅の道を引き直させる。
+    if (r.pathFor !== 'trip' && r.pathFor !== PLAN) planLater(r);
+    if (!ready(g, r, plan)) continue;
     if (!roadOpen(g, r)) {
       // 岸で待つ（足止めに気づいた時に経路が残っていれば、岸までは歩く）。
       if (r.path.length) { advance(g, r, dt); r.state = 'walk'; }
       else { r.moving = false; r.state = 'idle'; }
       continue;
     }
+    // 川を渡れるようになった・浅瀬が塞がった：道を引き直す間は待つ（道のないまま、まっすぐ歩かない）。
+    if (r.pathFor === PLAN) { r.moving = false; r.state = 'idle'; continue; }
     r.state = 'walk';
     if (advance(g, r, dt) || (t.to >= 0 && inRing(g.settlement(t.to)!, r.x, r.y, -40))) arrive(g, r);
   }
+  if (!plan.held) g.tripPlan = null;
+}
+
+/**
+ * 一コマの旅の道探しの量の残りと、引きかけの道の持ち主がこのコマに道を待つ所まで来たか
+ * （聖堂に入った・門の外で待つなどで来なければ、ほかの人に譲る）。update の間だけ使う入れ物。
+ */
+const planState = { budget: 0, held: false };
+
+/**
+ * 道を待っている旅人：引きかけの道があればその人、なければ並びの順の最初の人の道を、一コマに残りの量ずつ探す。
+ * 引き終えていれば true。まだなら、その場で待たせて false（夜に聖堂へ逃げる・門の外で待つなどは、道を待つ間も先に済ませる）。
+ */
+function ready(g: Game, r: Resident, plan: typeof planState): boolean {
+  if (r.pathFor !== PLAN) return true;
+  const t = r.trip!;
+  let p = g.tripPlan;
+  if (p && p.rid === r.id) plan.held = true;
+  if (plan.budget > 0 && (!p || p.rid === r.id)) {
+    // 待つ間に行き先が変わった・大きく動かされたら、引き直す（数升のずれなら、道の初めの升目へ歩けばよい）。
+    if (p) {
+      const c = cellCenter(p.job.start);
+      if (p.tx !== t.tx || p.ty !== t.ty || dist(c.x, c.y, r.x, r.y) > CELL * 3) p = null;
+    }
+    if (!p) p = g.tripPlan = { rid: r.id, tx: t.tx, ty: t.ty, job: new PathJob(g.world, r.x, r.y, t.tx, t.ty, -1, PATH_MAX) };
+    p.job.step(plan.budget);
+    // 調べた分だけ量を減らす（すぐに答えが出た道探しなら、次の人も同じコマで引ける）。
+    plan.budget -= p.job.spent;
+    plan.held = true;
+    if (p.job.done) {
+      r.path = p.job.result ?? [];
+      r.pathFor = 'trip';
+      g.tripPlan = null;
+      return true;
+    }
+  }
+  r.moving = false;
+  r.state = 'idle';
+  return false;
 }
 
 export function onDusk(g: Game): void {
@@ -809,7 +871,7 @@ export function ruinDawn(g: Game): void {
       t.ruin = undefined;
       t.camp = undefined;
       g.note(r, `${to.name}に灯がともったと聞き、そちらへ向かった。`);
-      retarget(g, r, to);
+      retarget(r, to);
     }
     return;
   }
