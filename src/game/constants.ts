@@ -79,7 +79,7 @@ export const WATCH_RETREAT = 60;
  * 主人公がそばで戦っていると、夜の守り手が踏みとどまる（§43 の試し）。r はその近さ、hold は主人公が最後に斬ってから効き続ける秒、
  * retreat は夜番・起きた大人の退く体力、watch は見張りの退く体力（ふだんは WATCH_RETREAT と 30）。
  */
-export const RALLY = { r: 110, hold: 8, retreat: 35, watch: 15 } as const;
+export const STAND = { r: 110, hold: 8, retreat: 35, watch: 15 } as const;
 
 /** 地面に立てた松明（作業の間。body.ts の plantedTorch）の炎の高さ。灯り（light.ts）と描く松明（art/stack/knight.ts）で同じにする。 */
 export const PLANTED_Z = 11;

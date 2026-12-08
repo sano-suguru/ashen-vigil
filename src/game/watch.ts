@@ -9,7 +9,7 @@ import { BUILD_DEFS, isStanding as isStanding_, isWall, isGate } from './buildin
 import { ringLv, ringR, onRing as onRing_ } from './ring';
 import { chapelOf } from './settlement';
 import { standCell as standCell_, cellCenter as cellCenter_, residentPassable as residentPassable_, wallBetween as wallBetween_ } from '../world/nav';
-import { BUILDING_SCALE, WATCH_RETREAT } from './constants';
+import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE } from './constants';
 import { hits as hits_, W_FOOT as W_FOOT_, residentLevel as residentLevel_, bodyLevel as bodyLevel_, H_PERCH as H_PERCH_, TOP_AT as TOP_AT_, onTop } from './height';
 // 描く側が読む、登り切った所に着いたか（height.ts）。
 export { onTop };
@@ -192,7 +192,7 @@ function nearStair(g: Game, s: Settlement, x: number, y: number, max = 140): { x
 }
 
 /** 輪の上の、向き a の持ち場（柵の内側）。石壁の輪なら、いちばん近い石段の下。 */
-export function ringPost(g: Game, s: Settlement, a: number): { x: number; y: number } {
+function ringPost(g: Game, s: Settlement, a: number): { x: number; y: number } {
   const R = ringR(s) - 22;
   const x = s.x + Math.cos(a) * R, y = s.y + Math.sin(a) * R;
   return nearStair(g, s, x, y) ?? standAt(g, x, y);
@@ -807,6 +807,7 @@ const SITE_WORD: Record<string, string> = { graveyard: '墓所', ruin: '廃村',
 function updateFront(g: Game, s: Settlement): void {
   const f = g.watchFront.get(s.id);
   const reach = ringR(s) + FRONT.see;
+  const far = ringR(s) + RAID_RANGE + 100;
   let seen: Undead | null = null, sd = reach, left = 0;
   for (const u of g.undead) {
     if (u.sid !== s.id || u.wave == null || u.deadT > 0 || u.leash != null || u.kind === 'wraith' || u.kind === 'crow') continue;
@@ -816,7 +817,8 @@ function updateFront(g: Game, s: Settlement): void {
     //   （来ない者を待って、前線が朝まで解けなくならないように）。
     if (u.kind === 'cart' || u.leaveT != null) continue;
     if (f && !f.done && u.wave <= f.wave) {
-      if (Math.abs(u.x - s.x) < reach * 2 && dist(u.x, u.y, s.x, s.y) < reach * 2) left++;
+      // 波の湧く場所は集落から RAID_RANGE まで。そこより遠い者だけを、はぐれたとみなす（遅い者がまだ道の途中で、声を上げないように）。
+      if (Math.abs(u.x - s.x) < far && dist(u.x, u.y, s.x, s.y) < far) left++;
       continue;
     }
     // 押し返した後も、同じ波の遅れてきた者（鐘が呼んだ屍者・荷車から降ろされた亡骸・木から落ちた屍など）が近づけば、また前線を作る。

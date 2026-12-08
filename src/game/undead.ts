@@ -2467,7 +2467,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
       if (o === u || !o.rally || o.deadT > 0 || dist(o.x, o.y, u.x, u.y) > RALLY.r) continue;
       o.staggerT = Math.max(o.staggerT, RALLY.shaken);
       o.winding = false;
-      if (o.maxGuard > 0) o.guard = 0;
+      if (o.maxGuard > 0) { o.guard = 0; o.parryGuard = undefined; } // 弾かれてよろめいている間に崩れても、構えを返さない
       o.rally = false;
     }
     // 旗が倒れる：竿の倒れる音と土埃（まわりの者が足を止める姿で分かる）

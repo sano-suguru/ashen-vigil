@@ -141,6 +141,7 @@ describe('武器ごとの連撃（§43 の試し）', () => {
     g.update(STEP, null);
     expect(dog.staggerT).toBeGreaterThan(0);
     expect(dog.leapT ?? 0).toBe(0);
+    expect(dog.cooldown).toBeGreaterThan(dog.staggerT); // 打ち切られた跳びは、よろめきが解けてすぐには跳び直さない
     expect(horse.staggerT).toBe(0);
     // 祭壇の主も、棒の二打目では止まらない。
     g.undead.length = 0;
@@ -209,6 +210,21 @@ describe('パリィ（§43 の試し）', () => {
     expect(u.staggerT).toBeLessThanOrEqual(0);
     expect(u.guard).toBeGreaterThanOrEqual(10);
     expect(u.guard).toBeLessThan(u.maxGuard * 0.5);
+  });
+
+  test('弾かれてよろめく間に旗持ちが倒れて構えが崩れたら、立ち直っても弾かれる前の構えに戻らない', () => {
+    const { g, u } = block(0);
+    const k = g.body;
+    u.parryGuard = u.maxGuard; // 弾かれる前は構えが満ちていた
+    u.rally = true;
+    const flag = g.spawnUndead('banner', u.x + 10, u.y, -1);
+    flag.hp = 1;
+    damageUndead(g, flag, 10, 0, 0);
+    const hold = () => { u.cooldown = 99; u.winding = false; };
+    for (let t = 0; t < 10 && u.staggerT > 0; t += STEP) { hold(); g.update(STEP, still(g)); }
+    expect(u.staggerT).toBeLessThanOrEqual(0);
+    expect(u.guard).toBeLessThanOrEqual(u.maxGuard * 0.5 + 1); // 崩れた時の戻り（弾かれる前の満ちた構えではない）
+    void k;
   });
 
   test('構えてしばらく経ってから受けると、ふつうに盾で受ける（スタミナが減る）', () => {

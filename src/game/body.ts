@@ -1,11 +1,11 @@
 // 主人公の体（プレイヤーが動かす体。騎士でも騎士でなくても）。設計書 §5・§26。
 //   名前・家族・年齢・技は乗り移った住民の物（hero.ts）。ここは位置・体力・スタミナ・武具・運ぶ物と、動き・戦い。
-import { RALLY } from './constants';
+import { STAND } from './constants';
 import type { Game } from './game';
 import type { Body, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist as dist_ } from '../core/math';
 import { friendlyPassable, wallBetween } from '../world/nav';
-import { damageUndead, strikeByHero, strikeWith, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom } from './undead';
+import { damageUndead, strikeByHero, strikeWith, USTATS, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
@@ -301,7 +301,7 @@ function swingHit(g: Game): void {
     // 柵・石壁・閉じた門の向こうには当たらない（§31）。
     if (wallBetween(g.world, k.x, k.y, at.x, at.y)) continue;
     hitAny = true;
-    g.heroFightT = RALLY.hold; // 構えや鎧に受けられた一撃も、そばで戦っている
+    g.heroFightT = STAND.hold; // 構えや鎧に受けられた一撃も、そばで戦っている
     g.heroFightX = k.x; g.heroFightY = k.y;
     const sw = gearDef(k, 'sword');
     let dmg = BODY.damage * (sw.dmg ?? 1) * Hero.attackMul(g) * st.dmg;
@@ -341,6 +341,7 @@ function swingHit(g: Game): void {
     if (st.daze && u.hp > 0 && u.maxGuard <= 0 && !u.boss && !u.segs && PARRIABLE.has(u.kind)) {
       u.staggerT = Math.max(u.staggerT, st.daze);
       u.winding = false; u.attackT = 0;
+      if (u.crouchT != null || u.leapT != null || u.dashT != null) u.cooldown = Math.max(u.cooldown, USTATS[u.kind].cd); // 打ち切った跳びは、跳び終えた時と同じく間を置く
       u.crouchT = undefined; u.leapT = undefined; u.dashT = undefined; u.rearT = undefined;
     }
     strikeByHero(g, false);
@@ -447,7 +448,7 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   for (let i = 0; i < 4; i++) g.addFx({ kind: 'spark', x: k.x + Math.cos(a) * 9 + g.rng.range(-3, 3), y: k.y + Math.sin(a) * 9 + g.rng.range(-3, 3), z: g.rng.range(9, 16), life: 0.35 });
   g.kick(0.2, a);
   g.hitStop = Math.max(g.hitStop, 0.09);
-  g.heroFightT = RALLY.hold;
+  g.heroFightT = STAND.hold;
   g.heroFightX = k.x; g.heroFightY = k.y;
   return true;
 }

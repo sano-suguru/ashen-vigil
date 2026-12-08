@@ -19,10 +19,10 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, strikeWith, guardsFrom, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
-import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, RALLY as RALLY_ } from './constants';
+import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_ } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
-const RALLY = RALLY_;
+const STAND = STAND_;
 
 /**
  * 主人公が、守り手の立つ所（持ち場か前線）のそばの地面で戦っている（夜の守り手が踏みとどまる。§43 の試し）。
@@ -31,7 +31,7 @@ const RALLY = RALLY_;
 function rallied(g: Game, at: { x: number; y: number }): boolean {
   const k = g.body;
   if (g.heroFightT <= 0 || k.dead || k.inside != null || bodyAloft(g) || !g.night) return false;
-  const near = (x: number, y: number): boolean => Math.abs(x - at.x) < RALLY.r && Math.hypot(x - at.x, y - at.y) < RALLY.r;
+  const near = (x: number, y: number): boolean => Math.abs(x - at.x) < STAND.r && Math.hypot(x - at.x, y - at.y) < STAND.r;
   return near(k.x, k.y) && near(g.heroFightX, g.heroFightY);
 }
 /** 敵の高さに届くか（height.ts）。守り手ごとに敵の数だけ呼ぶので手元に写す。 */
@@ -1765,7 +1765,7 @@ function watchman(g: Game, r: Resident, dt: number, evening: boolean): boolean {
   }
   const home = sOf(g, r)!;
   dropDayTask(r);
-  const hold = g.heroFightT > 0 && rallied(g, postOf(g, home, r)) ? RALLY.watch : 30;
+  const hold = g.heroFightT > 0 && rallied(g, postOf(g, home, r)) ? STAND.watch : 30;
   if (r.inside != null) { if (r.hp < 30 && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
   if (r.hp < hold) {
     // 深手を負ったら聖堂へ退く。高い所にいれば、まず降りる。担いでいた荷は置いて退く（蓄えに足す）。
@@ -2269,7 +2269,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   const hit = g.watchRoused.get(home.id)?.get(r.id); // 毎コマ住民ごとに呼ぶので、Game の値を直に読む
   // 主人公がそばで戦っていれば踏みとどまる（一撃受けても退かず、退く体力も下がる。§43 の試し）。
   const rally = g.heroFightT > 0 && rallied(g, (hit != null && alarmOf(g, home)) || frontPost(g, home, r) || watchPostOf(g, home, r));
-  const hold = rally ? RALLY.retreat : WATCH_RETREAT;
+  const hold = rally ? STAND.retreat : WATCH_RETREAT;
   if (hit != null && ((hit && !rally) || r.hp < hold)) {
     // 高い所にいれば、まず降りる（降りるまでは駆けつけた者のまま。降りてから聖堂へ向かう）。
     if (r.inside == null && climbDown(g, r, dt)) return true;

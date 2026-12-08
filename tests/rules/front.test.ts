@@ -7,7 +7,7 @@ import { ringR } from '../../src/game/ring';
 import { chapelOf } from '../../src/game/settlement';
 import * as Watch from '../../src/game/watch';
 import * as UndeadSys from '../../src/game/undead';
-import { RALLY } from '../../src/game/constants';
+import { STAND } from '../../src/game/constants';
 import { addAdults, fencedOf, jumpToDusk, newGame, noRaids, place, run, teleport } from '../helpers/game';
 
 /** 主人公のそばの（住民を一人ずつ動かす）柵の村。夜の襲撃は止める。 */
@@ -254,6 +254,22 @@ describe('前線でも動かない持ち場（§43 の試し）', () => {
   });
 });
 
+describe('遅い者（§43 の試し）', () => {
+  test('波の湧く場所の遠さまでにいる同じ波の者は、まだ道の途中として数える', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    groundWatch(g, s);
+    const u = comer(g, s, 0, 150);
+    const slow = comer(g, s, 2, 1000);
+    const pin = { each: () => { slow.x = s.x + Math.cos(2) * (ringR(s) + 1000); slow.y = s.y + Math.sin(2) * (ringR(s) + 1000); } };
+    run(g, 1, pin);
+    u.hp = 0; u.deadT = 0.1;
+    run(g, 1, pin);
+    expect(g.watchFront.get(s.id)?.done).toBeFalsy();
+  });
+});
+
 describe('主人公がそばで戦うと踏みとどまる（§43 の試し）', () => {
   test('退く体力を少し切った夜番も、主人公がそばで斬っている間は聖堂へ退かない', () => {
     const g = newGame();
@@ -264,7 +280,7 @@ describe('主人公がそばで戦うと踏みとどまる（§43 の試し）',
     g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
     r.hp = 55;
     const post = Watch.postOf(g, s, r); // 踏みとどまるかは、守り手の立つ所のそばで測る
-    const stay = run(g, 20, { each: () => { place(g, post.x + 20, post.y); g.heroFightT = RALLY.hold; g.heroFightX = post.x + 20; g.heroFightY = post.y; }, until: () => r.inside === ch.id });
+    const stay = run(g, 20, { each: () => { place(g, post.x + 20, post.y); g.heroFightT = STAND.hold; g.heroFightX = post.x + 20; g.heroFightY = post.y; }, until: () => r.inside === ch.id });
     expect(stay).toBe(false);
     // 主人公が斬るのをやめれば、もとの退き方に戻る。
     expect(run(g, 40, { until: () => r.inside === ch.id })).toBe(true);
