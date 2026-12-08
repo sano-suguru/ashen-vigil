@@ -391,6 +391,8 @@ export class Game {
   pathBudget = Infinity;
   /** 直前の Residents.walkTo が道探しで調べた升目の数（道を引かなかったら 0）。保存しない。 */
   walkNodes = 0;
+  /** 直前の Residents.walkTo が道探しをして、道が見つからなかったか（上限で打ち切った時も。道を引かなかったら false）。保存しない。 */
+  walkNoPath = false;
   /** 道探しの量を使い切ったコマに、住民が道を待ち始めたコマ（住民ごと。道を引いたら・夜明けに消す）。保存しない。 */
   pathWaits = new Map<number, number>();
   /** 進めたコマの数（一コマに一度だけ数えるため）。保存しない。 */

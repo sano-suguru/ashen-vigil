@@ -24,6 +24,7 @@ import { damageUndead, strikeArmor, strikeWith, guardsFrom, crowedCorpse as crow
 import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_ } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
+const CELL = CELL_;
 const STAND = STAND_;
 // 守り手ごとに毎コマ呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す）。
 let aimScoreL: typeof Brawl.aimScore | undefined, threatOfL: typeof Brawl.threatOf | undefined, approachL: typeof Brawl.approach | undefined;
@@ -231,6 +232,7 @@ export function walkToSpot(g: Game, r: Resident, x: number, y: number, dt: numbe
  */
 export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, near = 4, knock = true, maxNodes = 30000): boolean {
   g.walkNodes = 0;
+  g.walkNoPath = false;
   const d = dist(r.x, r.y, x, y);
   if (d <= near) {
     r.moving = false;
@@ -273,6 +275,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
       const p = findPath(w, r.x, r.y, x, y, -1, maxNodes, searched);
       g.pathBudget -= searched.nodes;
       g.walkNodes = searched.nodes;
+      g.walkNoPath = !p;
       r.path = p ?? [];
       r.pathFail = p ? 0 : (r.pathFail ?? 0) + 1;
       // 地面が変わって引き直した道は、前の道より長いことがある（回り道）。数え直しはせず、新しい道の長さから進みを測る。
@@ -1992,13 +1995,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   if (ap.flank && apOk) walkTo(g, r, ap.x, ap.y, dt, 3, false, FIGHT_PATH);
   else if (fd > SPEAR_FAR) {
     if (apOk && fd < SPEAR_FAR + 60) walkTo(g, r, ap.x, ap.y, dt, 3, false, FIGHT_PATH);
-    else {
-      const cap = fightCap(fd);
-      walkTo(g, r, foe.x, foe.y, dt, SPEAR_FAR - 4, false, cap);
-      // 上限まで探しても道がなかった敵（柵をすり抜けている途中の死霊が、柵と家に挟まれた袋のそばにいるなど）は、少しの間狙わない。
-      // 敵が動くたびに大きな道探しをくり返さないため。その間はほかの届く敵へ向かう（§46）。
-      if (g.walkNodes > cap) { giveUpFoe(g, r, foe.id); r.pathFail = 0; }
-    }
+    else walkTo(g, r, foe.x, foe.y, dt, SPEAR_FAR - 4, false, fightCap(fd));
   }
   else if (fd < SPEAR_NEAR && r.cooldown > 0 && backOff(g, r, foe, dt)) { /* 槍の間合いまで下がる */ }
   else if (r.cooldown > 0.2 && apOk && dist(r.x, r.y, ap.x, ap.y) > 8) walkTo(g, r, ap.x, ap.y, dt, 3, false, FIGHT_PATH); // 次の突きを待つ間に、空いた向きへ回る
@@ -2007,6 +2004,10 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     faceToward(r, foe.x, foe.y);
     if (r.cooldown <= 0) r.attackT = 0.001;
   }
+  // 槍の間合いの外の敵へ寄る道が見つからなかった（上限まで探しても見つからない・川向こうなど）敵は、少しの間狙わない。柵をすり抜けている
+  //   途中の死霊が、柵と家に挟まれた袋のそばにいる時など。敵が動くたびに大きな道探しをくり返さないため。その間はほかの届く敵へ向かう（§46）。
+  //   間合いの内なら、回り込む先へ道がなくても、その場で突けるのであきらめない。
+  if (fd > SPEAR_FAR && g.walkNoPath) { giveUpFoe(g, r, foe.id); r.pathFail = 0; }
   return true;
 }
 
@@ -2135,10 +2136,12 @@ const SPEAR_NEAR = 24;
  * 敵が少し動くたびに探し直すので、重いコマが続く（§46）。
  */
 const FIGHT_PATH = 2500;
+/** 遠い敵へ寄る道探しの上限の天井（村の端から端まで回る道が入る広さ）。 */
+const FIGHT_PATH_FAR = 12000;
 /** 敵へまっすぐ寄る道探しの上限。警鐘で村の反対側の敵へ駆けつける時のように遠い敵は、探す広さが遠さの二乗で増えるので、そのぶん広げる。 */
 function fightCap(d: number): number {
-  const c = d / CELL_;
-  return Math.min(30000, FIGHT_PATH + Math.round(c * c));
+  const c = d / CELL;
+  return Math.min(FIGHT_PATH_FAR, FIGHT_PATH + Math.round(c * c));
 }
 /** 道が見つからなかった敵を狙わない秒数。死霊は柵をすり抜けて入ってくるので、短くする（入ってきたらすぐ向かえるように）。 */
 const FOE_SKIP_SEC = 4;
