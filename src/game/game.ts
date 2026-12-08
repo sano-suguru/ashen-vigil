@@ -425,6 +425,10 @@ export class Game {
   watchPlug = new Map<number, number>();
   /** 歩いて着けなかった破れ目（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
   watchPlugSkip = new Map<number, Set<number>>();
+  /** 司祭（住民 ID）が今日は弔いに行かない骨（手の届く所に立てない・近づけない・柵の向こう。夜明けに空にする。保存しない。residents.ts）。 */
+  boneSkip = new Map<number, Set<number>>();
+  /** 清めに出た司祭（住民 ID）が向かうと決めた骨（弔うか外すまで変えない。夜明けに空にする。保存しない。読み込み後は一番近い骨を選び直す。residents.ts）。 */
+  boneAim = new Map<number, number>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
   watchMove: { rid: number; to: number }[] = [];
   /** 警鐘で家から起きて破れ目へ駆けつけた大人と、一撃受けたか（集落ごと。一撃受けるか警鐘が止めば戻る。保存しない。watch.ts）。 */
@@ -975,6 +979,8 @@ export class Game {
     Village.onDawn(this);
     Gate.onDawn(this);
     Watch.onDawn(this);
+    this.boneSkip.clear();
+    this.boneAim.clear();
     Residents.onDawn(this);
     Downed.onDawn(this);
     tm?.mark('夜明け：集落・住民');
