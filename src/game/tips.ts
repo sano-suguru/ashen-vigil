@@ -161,7 +161,7 @@ export function update(g: Game, dt: number): void {
   const speaking = g.tipSpeaking;
   if (speaking) {
     const r = g.resident(speaking.rid);
-    if (!r || !r.alive || r.inside != null || g.body.dead) { g.tipSpeaking = null; g.tipRestT = 20; return; }
+    if (!r || !r.alive || r.inside != null || g.body.dead || r.id === g.heroRid) { g.tipSpeaking = null; g.tipRestT = 20; return; }
     // 非常時になったら、話の途中でもやめ、収まってから初めから話し直す。
     if (inPeril(g, g.settlement(r.sid), r.x, r.y)) {
       if (r.sayText === speaking.lines[speaking.i]) { r.sayText = null; r.sayT = 0; }

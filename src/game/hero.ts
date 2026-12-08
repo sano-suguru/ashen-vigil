@@ -191,6 +191,7 @@ export function possess(g: Game, r: Resident, place = true): void {
   r.task = null;
   r.path = [];
   r.sayText = null;
+  r.sayT = 0;
   if (r.sid >= 0) g.homeSid = r.sid;
   g.residentsChanged();
 }
@@ -222,6 +223,9 @@ export function update(g: Game, dt: number): void {
   r.moving = k.moving;
   r.anim = k.anim;
   r.hp = Math.max(0, (k.hp / Math.max(1, k.maxHp)) * 100);
+  // 主人公の住民は residents.update で動かないので、吹き出しの残りもここで減らす（乗り移る前に言いかけた台詞を残さない）。
+  if (r.sayT > 0) { r.sayT -= dt; if (r.sayT <= 0) r.sayText = null; }
+  else if (r.sayText) r.sayText = null;
   if (r.sid >= 0 && r.sid !== g.homeSid && !g.settlement(r.sid)?.fallen) g.homeSid = r.sid;
   g.heroNoticeT -= dt;
   if (g.heroNoticeT <= 0) { g.heroNoticeT = 1; notice(g, r); }

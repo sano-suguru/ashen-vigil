@@ -188,6 +188,25 @@ describe('乗り移り（§26）', () => {
     expect(other.alive).toBe(true);
   });
 
+  test('乗り移った人が言いかけていた手引きの話は、やめて吹き出しも消える', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const other = g.rOf(g.settlement(r.sid)!).find((o) => o.age >= 15 && o !== r)!;
+    const lines = ['一つ目。', '二つ目。'];
+    g.tipSpeaking = { id: 'work', rid: other.id, lines, i: 0, t: 0.1 };
+    other.sayText = lines[0];
+    other.sayT = 0.1;
+    Hero.possess(g, other);
+    run(g, 8, { keepKnight: false });
+    expect(g.tipSpeaking).toBeNull();
+    expect(other.sayText).toBeNull();
+    // 乗り移った後に誰かが言わせても、残り時間が過ぎれば消える。
+    other.sayText = '残る？';
+    other.sayT = 1;
+    run(g, 2, { keepKnight: false });
+    expect(other.sayText).toBeNull();
+  });
+
   test('戦いの強さ：騎士の上乗せは見張りと同じ 1.15 倍。務めのない人は棒で弱い（§29）', () => {
     const g = newGame();
     // 騎士・「戦う」25・剣：30 ×（剣 1.0）×（0.6 ＋ 25÷250）× 1.15。
