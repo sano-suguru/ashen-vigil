@@ -772,6 +772,7 @@ export class Game {
       this.flowDirty = false;
       this.flowTimer = 0.8;
     }
+    UndeadSys.stepFlows(this);
 
     Gate.update(this, dt);
     Watch.update(this, dt);

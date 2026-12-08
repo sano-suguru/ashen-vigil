@@ -198,47 +198,83 @@ export function blockingWall(g: Game, x: number, y: number): Building | null {
 /** 流れ場の窓の半径（襲いに来る場所の遠さより少し広く）。 */
 const FLOW_HALF = RAID_RANGE + 60;
 
-/** 襲撃を受けている、住民一人ずつ動かしている集落の流れ場を計算し直す。 */
+/**
+ * 一から計算する流れ場を、ゲームの 1 歩でどこまで進めるか（取り出す升目の数。集落一つの窓は 30 万升ほど）。
+ * 一度に計算し切ると 10〜30 ms かかり、夜に建物や住民の出入りがあるたびにコマが落ちていた。
+ */
+const FLOW_BUDGET = 8000;
+
+/** 襲撃を受けている、住民一人ずつ動かしている集落の流れ場を計算し直す（答えのあるものは、始めるだけ。stepFlows で進める）。 */
 export function computeFlows(g: Game): void {
   for (const id of [...g.flows.keys()]) if (!g.detailed.has(id)) g.flows.delete(id);
   for (const s of g.settlements) {
-    if (s.fallen || !g.detailed.has(s.id)) continue;
-    if (!g.night && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0)) { g.flows.delete(s.id); continue; }
-    computeFlow(g, s);
+    if (!g.detailed.has(s.id)) continue;
+    // 落ちた集落の途中の計算は、ほかの集落の分を使わないように捨てる。
+    if (s.fallen || (!g.night && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0))) { g.flows.delete(s.id); continue; }
+    computeFlow(g, s, false);
   }
 }
 
-/** 流れ場を最後に計算した時の入力（同じなら計算し直さない）。 */
+/**
+ * 途中の流れ場の計算を、決まった量だけ進める（毎歩）。出来上がるまでは前の答えを使う。
+ * 計算している集落どうしで等しく分ける（前の集落が計算し直し続けて、後の集落がいつまでも出来上がらないことがないように）。
+ */
+export function stepFlows(g: Game): void {
+  let n = 0;
+  for (const f of g.flows.values()) if (f.pending) n++;
+  if (!n) return;
+  const share = Math.ceil(FLOW_BUDGET / n);
+  for (const f of g.flows.values()) {
+    if (!f.pending) continue;
+    f.step(g.world, share);
+    // 計算の間に変わった物（削られた柵・建物・住民の出入り）を、次の computeFlows で入れる。
+    if (!f.pending) g.flowDirty = true;
+  }
+}
+
+/** 流れ場を最後に計算し始めた時の入力（同じなら一から計算し直さない）。 */
 interface FlowInput {
   navVersion: number;
   /** 門の開け閉めの版（開いた門は通れる）。 */
   gateVersion: number;
   targets: string;
-  /** 計算の途中で通った柵・門と、その時の体力。 */
-  walls: Map<number, number>;
 }
 const flowInputs = new WeakMap<FlowField, FlowInput>();
 
-export function computeFlow(g: Game, s: Settlement): void {
-  const targets = standingOccupied(g, s).map((b) => ({ x: b.doorX, y: b.doorY }));
-  if (!targets.length) targets.push({ x: s.x, y: s.y });
+/** 柵・門を越える手間（体力が多いほど手間）。 */
+function wallCostOf(g: Game, owner: number): number {
+  const b = g.building(owner);
+  return b ? 4 + b.hp / 12 : 10;
+}
+
+/**
+ * 集落の流れ場を計算し直す。now でなければ、始めるだけ（stepFlows で進める）。
+ * まだ答えのない流れ場（夕暮れ・読み込んだ直後・近づいて住民を一人ずつ動かし始めた時）は、すぐに計算し切る
+ * （出来上がるまで屍者が柵へまっすぐ向かわないように）。
+ */
+export function computeFlow(g: Game, s: Settlement, now = true): void {
   let f = g.flows.get(s.id);
   if (!f) g.flows.set(s.id, (f = new FlowField()));
-  // 通行の格子・目標・通った柵の体力がどれも前と同じなら、計算しても同じ答えになる。
+  if (f.empty) now = true;
+  // 途中の計算は捨てない（夜は住民の出入りや門で入力がしきりに変わり、捨てて始め直すと、いつまでも出来上がらない）。
+  // 出来上がった時に stepFlows が flowDirty を立てるので、その間に変わった物は次に入れる。
+  if (f.pending) {
+    if (!now) return;
+    f.step(g.world, Infinity);
+  }
+  const targets = standingOccupied(g, s).map((b) => ({ x: b.doorX, y: b.doorY }));
+  if (!targets.length) targets.push({ x: s.x, y: s.y });
+  const wallCost = (owner: number) => wallCostOf(g, owner);
+  // 通行の格子・目標が前と同じなら、一から計算し直さず、柵・門の手間が下がった所（夜の間に削られた柵）から先だけを直す。
+  // 手間が上がった時（直した柵）は一から。
   const key = targets.map((t) => `${t.x},${t.y}`).join(';');
   const last = flowInputs.get(f);
-  if (last && last.navVersion === g.world.navVersion && last.gateVersion === g.world.gateVersion && last.targets === key) {
-    let same = true;
-    for (const [id, hp] of last.walls) if (g.building(id)?.hp !== hp) { same = false; break; }
-    if (same) return;
+  const same = last && last.navVersion === g.world.navVersion && last.gateVersion === g.world.gateVersion && last.targets === key;
+  if (!same || !f.lower(g.world, wallCost)) {
+    f.begin(g.world, s.x, s.y, FLOW_HALF, targets, wallCost);
+    flowInputs.set(f, { navVersion: g.world.navVersion, gateVersion: g.world.gateVersion, targets: key });
   }
-  const walls = new Map<number, number>();
-  f.compute(g.world, s.x, s.y, FLOW_HALF, targets, (owner) => {
-    const b = g.building(owner);
-    if (b) walls.set(owner, b.hp);
-    return b ? 4 + b.hp / 12 : 10;
-  });
-  flowInputs.set(f, { navVersion: g.world.navVersion, gateVersion: g.world.gateVersion, targets: key, walls });
+  if (now) f.step(g.world, Infinity);
 }
 
 // ---- 夜の始まりと終わり ----
