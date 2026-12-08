@@ -222,6 +222,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   }
 
   // 攻撃。武器ごとの連撃（§43 の試し）：振っている間に押しておくか、振り終えてすぐ押せば次の段。最後の段の後は初めから。
+  if (inp.block) k.comboQ = false; // 構えている間は、溜めた次の段を出さない（盾を下ろして振らない）
   const queued = k.action === 'none' && k.comboQ;
   if ((inp.attack || queued) && k.action === 'none' && k.stamina >= 10) {
     const steps = COMBO[Hero.weaponOf(g).kind];
@@ -233,7 +234,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     k.action = 'attack';
     k.actionT = 0;
     k.hitDone = false;
-    k.stamina -= BODY.attackCost * st.cost;
+    k.stamina = Math.max(0, k.stamina - BODY.attackCost * st.cost); // 重い段で大きく割り込まない
     k.staminaDelay = 0.8;
     const ax = inp.aimX - k.x, ay = inp.aimY - k.y;
     if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);

@@ -531,6 +531,7 @@ function updateSpawning(g: Game, dt: number): void {
   waveTimes.forEach((t, i) => { if (sinceDusk >= t) wave = i; });
   for (const st of g.settlements) {
     const raid = st.raid;
+    if (raid) raid.now = wave; // 枠を使い切った後も、今の波は進む（鐘が呼んだ屍者が加わる）
     if (!raid || st.fallen || !g.detailed.has(st.id) || raid.spawned >= raid.budget) continue;
     const target = Math.round(raid.budget * Math.min(1, allowed + 1e-6));
     if (raid.spawned >= target) continue;
@@ -991,8 +992,8 @@ function bellBehaviour(g: Game, u: Undead, dt: number): void {
     const z = spawn(g, 'zombie', u.x + Math.cos(a) * d, u.y + Math.sin(a) * d, u.siteId);
     if (!passable(g, z, z.x, z.y)) { z.x = u.x + 14; z.y = u.y + 6; }
     z.sid = u.sid;
-    const ws = g.settlement(u.sid ?? -1)?.raid?.waves; // 鐘が呼んだ屍者は、今の波に加わる（集落へ向かうので、前線の残りに数える）
-    if (ws?.length) z.wave = ws.length - 1;
+    const now = g.settlement(u.sid ?? -1)?.raid?.now; // 鐘が呼んだ屍者は、今の波に加わる（集落へ向かうので、前線の残りに数える）
+    if (now != null && now >= 0) z.wave = now;
     z.rising = true;
     z.staggerT = BELL.rise;
     g.addFx({ kind: 'dust', x: z.x, y: z.y, z: 2, life: 0.8 });
@@ -2442,14 +2443,19 @@ function leaveDebris(g: Game, u: Undead, byHand: boolean): void {
 export const FINISH = { stop: 0.16, shake: 0.4, knock: 1.8 };
 function finishing(g: Game, u: Undead): void {
   const k = g.body, a = Math.atan2(u.y - k.y, u.x - k.x);
-  g.hitStop = Math.max(g.hitStop, FINISH.stop);
-  g.kick(FINISH.shake, a);
+  // 一振りで何体も倒した時は、止め・揺れ・音は一度だけ（亡骸ごとの飛び散りと滑りはそれぞれ）。
+  const now = g.clock.day * 1e5 + g.clock.t, first = g.finishAt !== now;
+  g.finishAt = now;
+  if (first) {
+    g.hitStop = Math.max(g.hitStop, FINISH.stop);
+    g.kick(FINISH.shake, a);
+    g.play('finish', u.x, u.y);
+  }
   if (u.kbX != null || u.kbY != null) { u.kbX = (u.kbX ?? 0) * FINISH.knock; u.kbY = (u.kbY ?? 0) * FINISH.knock; }
   const bone = boneOf(u);
   g.addFx({ kind: 'impact', x: u.x - Math.cos(a) * 4, y: u.y - Math.sin(a) * 4, z: 12, life: 0.5, angle: a, style: strikeStyle, big: true });
   g.addFx({ kind: bone ? 'spark' : 'blood', x: u.x, y: u.y, z: 10, life: 0.7, angle: a, big: true });
   if (!bone) g.addFx({ kind: 'stain', x: u.x, y: u.y, z: 0, life: 6, angle: a, big: true });
-  g.play('finish', u.x, u.y);
 }
 
 function kill(g: Game, u: Undead, byHand: boolean): void {

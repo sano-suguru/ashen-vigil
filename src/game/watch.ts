@@ -870,14 +870,15 @@ export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: 
 
 function frontPostOf(g: Game, s: Settlement, r: Resident, f: Front): { x: number; y: number } | null {
   const duty = dutyOf(g, s);
-  const i = Math.max(0, duty.indexOf(r.id));
+  const i = duty.indexOf(r.id);
+  if (i < 0) return null; // 今夜の夜番でない者（警鐘で起きた大人など）は前線に持ち場を持たない
   const tw = towers(g, s).length;
   // 持ち場が見張り台の者は動かさない（postOf と同じく、夜番が持ち場の数より多ければ並びを巡って数える）。
   // 前の夜に破られた所の持ち場の者も動かさない（弱い所を空けない）。
   const br = g.watchBreach.get(s.id) ? 1 : 0;
   const n = tw + br + RING_POSTS.length;
   if (i % n < tw + br) return null;
-  const k = i - tw - br;
+  const k = (i % n) - tw - br + Math.floor(i / n) * RING_POSTS.length; // 巡って二周目の者も、並びの続きに隙間なく立つ
   const off = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2);
   const a = f.a + (off * FRONT.gap) / Math.max(40, ringR(s) - 22);
   // 真ん中の一人だけが石段の下に寄って上がる。ほかは輪の内側の地面に並ぶ（皆が同じ石段に寄って登らないように）。

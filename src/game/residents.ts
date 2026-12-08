@@ -46,6 +46,11 @@ const hasFlock: typeof hasFlock_ = (g, c) => (hasFlockL ??= hasFlock_)(g, c);
 const crowRing = (): number => crowR || (crowR = CROW_.r);
 let arrowLowL = 0;
 const arrowLow = (): number => arrowLowL || (arrowLowL = Watch.ARROW_LOW);
+// 前線の持ち場（watch.ts）。夜番ごとに毎コマ呼ぶので手元に写す（読み込み合いのため、初めて使う時に）。
+let frontPostL: typeof Watch.frontPost | undefined, alarmOfL: typeof Watch.alarmOf | undefined, wPostOfL: typeof Watch.postOf | undefined;
+const frontPost: typeof Watch.frontPost = (g, s, r) => (frontPostL ??= Watch.frontPost)(g, s, r);
+const alarmOf: typeof Watch.alarmOf = (g, s) => (alarmOfL ??= Watch.alarmOf)(g, s);
+const watchPostOf: typeof Watch.postOf = (g, s, r) => (wPostOfL ??= Watch.postOf)(g, s, r);
 import { footprint as footprint_ } from './footprint';
 import { ringLv, ringR as ringR_, wallLv as wallLv_ } from './ring';
 import * as Village from './village';
@@ -2006,7 +2011,7 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     const hit = post !== base ? g.watchStruckGoing.get(r.id) : undefined;
     const stay = alarm ? dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.reach
       : hit ? dist(e.perch.x, e.perch.y, hit.x, hit.y) < e.perch.reach
-      : (g.watchStruckPerch.get(r.id) !== e && (r.job === 'watchman' || !Watch.frontPost(g, home, r))) || dist(e.at.x, e.at.y, post.x, post.y) < 8; // 前線ができたら、前線の持ち場でない高い所からは降りて並ぶ（§43 の試し）
+      : (g.watchStruckPerch.get(r.id) !== e && (r.job === 'watchman' || !frontPost(g, home, r))) || dist(e.at.x, e.at.y, post.x, post.y) < 8; // 前線ができたら、前線の持ち場でない高い所からは降りて並ぶ（§43 の試し）
     if (armed && stay) {
       Watch.climb(g, home, r, e.at, dt);
       r.state = 'idle';
@@ -2259,7 +2264,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 警鐘で起きた大人（§36）：戦い慣れていないので、一撃受けたら（か、退く体力を切ったら）聖堂へ退き、その警鐘の間はもう出ない。
   const hit = g.watchRoused.get(home.id)?.get(r.id); // 毎コマ住民ごとに呼ぶので、Game の値を直に読む
   // 主人公がそばで戦っていれば踏みとどまる（一撃受けても退かず、退く体力も下がる。§43 の試し）。
-  const rally = g.heroFightT > 0 && rallied(g, (hit != null && Watch.alarmOf(g, home)) || Watch.frontPost(g, home, r) || Watch.postOf(g, home, r));
+  const rally = g.heroFightT > 0 && rallied(g, (hit != null && alarmOf(g, home)) || frontPost(g, home, r) || watchPostOf(g, home, r));
   const hold = rally ? RALLY.retreat : WATCH_RETREAT;
   if (hit != null && ((hit && !rally) || r.hp < hold)) {
     // 高い所にいれば、まず降りる（降りるまでは駆けつけた者のまま。降りてから聖堂へ向かう）。
@@ -2287,9 +2292,9 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   }
   const roused = hit != null;
   // 起きた大人は、持ち場でなく破れ目に立つ。
-  const base = (roused && Watch.alarmOf(g, home)) || Watch.postOf(g, home, r);
+  const base = (roused && alarmOf(g, home)) || watchPostOf(g, home, r);
   // 群れの来る方角に前線があれば、夜番の持ち場はそこ（§43 の試し）。叫びに応えるか・叩かれている柵へ寄るかも、前線のそばで決める（前線を離れない）。
-  const own = roused ? base : Watch.frontPost(g, home, r) ?? base;
+  const own = roused ? base : frontPost(g, home, r) ?? base;
   const post = roused ? base : guardPost(g, home, r, own);
   // 叩かれている柵へ寄っているか（前線に並ぶのとは分ける。前線は持ち場の代わりで、塞ぐ・継ぎはぎは止めない）。
   const struck = post !== own;
@@ -2298,7 +2303,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 戦う敵がいなければ、破られた柵を急ごしらえで塞ぐ（叩かれている柵へ寄っている間は、そこを離れない）。
   if (!struck && plugBreach(g, r, dt, home)) return settled(g, r);
   // 叩かれている柵へ寄っている間は、継ぎはぎに回らない。
-  if (r.job === 'carpenter' && !struck && !Watch.alarmOf(g, home) && patch(g, r, dt, home, post)) return settled(g, r);
+  if (r.job === 'carpenter' && !struck && !alarmOf(g, home) && patch(g, r, dt, home, post)) return settled(g, r);
   standGuard(g, r, dt, home, post, own);
   return settled(g, r);
 }
