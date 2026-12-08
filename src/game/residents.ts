@@ -1145,12 +1145,20 @@ function pickupSpot(g: Game, x: number, y: number): { x: number; y: number } | n
   return dist(c.x, c.y, x, y) <= PICKUP_REACH ? c : null;
 }
 
+/** 道がないと決める時の道探しの広さ（ふだんの歩みより広く。長い回り道を「道なし」と取り違えないように。まれにしか呼ばない）。 */
+const REACH_NODES = 200000;
+
+/** (x, y) へ歩いて行けないか。 */
+function noWay(g: Game, r: Resident, x: number, y: number): boolean {
+  return !findPath(g.world, r.x, r.y, x, y, -1, REACH_NODES);
+}
+
 /**
- * 獲物をやめる。道がなければ（川や柵の向こう）、今日はもう選ばない（g.huntSkip。夜明けに空にする）。
- * 道があって届かなかった獲物（逃げ続けた・足が速い）は、また選んでよい。
+ * 獲物をやめる。道がなければ（川や柵の向こう。いる所にも、ねぐらにも）、今日はもう選ばない（g.huntSkip。夜明けに空にする）。
+ * 道があって届かなかった獲物（逃げ続けた・足が速い・たまたま入り込めない所にいた）は、また選んでよい。
  */
-function quitHunt(g: Game, r: Resident, an: { id: number; x: number; y: number }, noPath = false, to: { x: number; y: number } = an): void {
-  if (noPath || !findPath(g.world, r.x, r.y, to.x, to.y)) {
+function quitHunt(g: Game, r: Resident, an: { id: number; x: number; y: number; homeX: number; homeY: number }, noPath = false, to?: { x: number; y: number }): void {
+  if (noPath || (to ? noWay(g, r, to.x, to.y) : noWay(g, r, an.x, an.y) && noWay(g, r, an.homeX, an.homeY))) {
     let skip = g.huntSkip.get(r.id);
     if (!skip) g.huntSkip.set(r.id, (skip = new Set()));
     skip.add(an.id);
@@ -1570,21 +1578,24 @@ function runTask(g: Game, r: Resident, dt: number): void {
         return;
       }
       if (t.phase === 1) {
-        // 弔う骨は、今日は手が届かないと分かった骨（g.boneSkip）を除いた、一番近い骨。
-        const bone = (t.n ?? 0) < 2 ? Miasma.bonesOf(g, site).filter((b) => !g.boneSkip.has(b.id)).sort((a, b) => dist(a.x, a.y, r.x, r.y) - dist(b.x, b.y, r.x, r.y))[0] : undefined;
+        // 弔う骨は、今日は手が届かないと分かった骨（g.boneSkip。司祭ごと）を除いた、一番近い骨。
+        let bskip = g.boneSkip.get(r.id);
+        if (!bskip) g.boneSkip.set(r.id, (bskip = new Set()));
+        const skipB = bskip;
+        const bone = (t.n ?? 0) < 2 ? Miasma.bonesOf(g, site).filter((b) => !skipB.has(b.id)).sort((a, b) => dist(a.x, a.y, r.x, r.y) - dist(b.x, b.y, r.x, r.y))[0] : undefined;
         // 骨のそばの立つ所に着くまで歩く。着いたかは walkToSpot に聞く（骨との距離で見ると、立つ所が骨から離れている時に、
         //   着いても歩く姿のまま止まり続けた）。立つ所が骨に手の届かない所にずれた（塞がった所の向こう）か、道がなく遠くで
         //   着いたことにされたら、その骨は今日はもう選ばない（ほかの骨か清めへ移る。離れた所から弔わない）。
         if (bone && dist(bone.x, bone.y, r.x, r.y) > 10) {
           const sp = standPoint(g, bone.x, bone.y + 6);
-          if (dist(sp.x, sp.y, bone.x, bone.y) > PICKUP_REACH) { g.boneSkip.add(bone.id); return; }
+          if (dist(sp.x, sp.y, bone.x, bone.y) > PICKUP_REACH || wallBetween(g.world, sp.x, sp.y, bone.x, bone.y)) { skipB.add(bone.id); return; }
           tookGiveUp(r);
           if (!walkTo(g, r, sp.x, sp.y, dt, 8)) {
-            // 近づけずに諦めたら（walkTo は仕事を空にする）、その骨だけを外して清めを続ける。
-            if (tookGiveUp(r)) { g.boneSkip.add(bone.id); r.task = t; }
+            // 近づけずに諦めたら（walkTo は仕事を空にする）、清めは続け、道がなければその骨を外す（人だかりや門で待っただけなら、また選ぶ）。
+            if (tookGiveUp(r)) { if (noWay(g, r, sp.x, sp.y)) skipB.add(bone.id); r.task = t; }
             return;
           }
-          if (dist(sp.x, sp.y, r.x, r.y) > 8) { g.boneSkip.add(bone.id); return; }
+          if (dist(sp.x, sp.y, r.x, r.y) > 8) { skipB.add(bone.id); return; }
         }
         r.state = 'work';
         r.moving = false;
