@@ -460,6 +460,9 @@ input.onKey = (code) => {
     if (code === 'KeyW' || code === 'ArrowUp') { ui.moveCursor(-1); ui.notebookCursorChanged(); return true; }
     if (code === 'KeyS' || code === 'ArrowDown') { ui.moveCursor(1); ui.notebookCursorChanged(); return true; }
     if (code === 'KeyF' || code === 'Space' || code === 'Enter') { ui.confirm(); return true; }
+    // ←→（A/D）：選んでいる行の値を上げ下げする（設定の音量）。
+    if ((code === 'ArrowLeft' || code === 'KeyA') && ui.adjust(-1)) return true;
+    if ((code === 'ArrowRight' || code === 'KeyD') && ui.adjust(1)) return true;
     if (/^Digit[1-9]$/.test(code)) { ui.pickOption(Number(code.slice(5))); return true; }
   }
   if (!started) return menuLike;
