@@ -579,8 +579,9 @@ export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: n
 /**
  * 波の出方（§44 の試し）。rate は波の間に一秒あたり湧かせる見込み（前は 4 で、少しずつ湧いた）、spread は場所の半径に対する散らばり、
  * near は波の場所を選ぶ時、前の夜に破られた方角に寄せる倍率。
+ * flank は波の枠のうち別働隊に回す割合、apart は別働隊の場所が本隊の場所から離れているべき向きの差（集落から見て）。
  */
-export const WAVE = { rate: 14, spread: 0.3, near: 2 } as const;
+export const WAVE = { rate: 14, spread: 0.3, near: 2, flank: 0.2, apart: Math.PI / 3 } as const;
 
 /**
  * 波 w が来る場所を一つ選ぶ（§44 の試し。§15：大きな場所ほど眠る死者が多く、前の夜に破った方角はまた狙われやすい）。
@@ -606,12 +607,37 @@ function waveSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']>
   return pick;
 }
 
+/**
+ * 波 w の別働隊が来る場所を一つ選ぶ（§44）。本隊の場所 main と集落から見て向きの離れた、まわりの別の場所から（§15：眠る場所が
+ * ほかになければ来ない）。大きな場所ほど選ばれやすい。選んだ場所は raid.flanks に覚える（来ない波は -1）。
+ */
+function flankSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']>, w: number, sites: ReturnType<typeof raidSites>, main: (typeof sites)[number]): (typeof sites)[number] | null {
+  const flanks = raid.flanks ?? (raid.flanks = []);
+  const ma = Math.atan2(main.y - st.y, main.x - st.x);
+  const apart = (o: (typeof sites)[number]): boolean => o.id !== main.id && Math.abs(angleDiff(Math.atan2(o.y - st.y, o.x - st.x), ma)) >= WAVE.apart;
+  // 覚えた場所を使う。ただし本隊の場所が夜のうちに選び直された（祭壇を砕いて浄化した）時は、本隊と離れているかを見直す。
+  //   来ないと決めた波（-1）は、本隊の場所が同じなら来ないまま（選んだ時の本隊の場所は raid.flankOf に覚える）。
+  const had = flanks[w];
+  if (had != null && had >= 0) { const o = sites.find((x) => x.id === had); if (o && apart(o)) return o; }
+  else if (had != null && raid.flankOf?.[w] === main.id) return null;
+  const far = sites.filter(apart);
+  let pick: (typeof sites)[number] | null = null;
+  if (far.length) {
+    let r = g.rng.next() * far.reduce((a, o) => a + o.r, 0);
+    pick = far[far.length - 1];
+    for (const o of far) { r -= o.r; if (r <= 0) { pick = o; break; } }
+  }
+  flanks[w] = pick ? pick.id : -1;
+  (raid.flankOf ??= [])[w] = main.id;
+  return pick;
+}
+
 /** 打たれて血でなく骨の火花が散る者。 */
 const boneOf = (u: Undead): boolean => u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
 
 /** n0 番目から後に湧いた者を、波 wave に入れる（§44 の試し）。 */
-function tagWave(g: Game, n0: number, wave: number): void {
-  for (let i = n0; i < g.undead.length; i++) g.undead[i].wave = wave;
+function tagWave(g: Game, n0: number, wave: number, flank: boolean): void {
+  for (let i = n0; i < g.undead.length; i++) { g.undead[i].wave = wave; if (flank) g.undead[i].flank = true; }
 }
 
 /** n0 番目から後に湧いた者に、払った一晩の強さ cost を分けて持たせる（数字に畳む時に、払った分だけ返す）。 */
@@ -652,7 +678,10 @@ function updateSpawning(g: Game, dt: number): void {
     const all = raidSites(g, st);
     if (!all.length) continue;
     const ws = waveSite(g, st, raid, wave, all);
-    const sites = ws ? [ws] : all;
+    // 別働隊（§44）：本隊は一つの場所から濃く来るが、まわりに別の眠る場所があれば、そこから少しだけ同じ頃に来る。
+    const fs = ws ? flankSite(g, st, raid, wave, all, ws) : null;
+    const flank = !!fs && g.rng.chance(WAVE.flank);
+    const sites = flank ? [fs!] : ws ? [ws] : all;
     // 弔い鐘：墓所から来る群れがある夜の 1 割。夕暮れの最初の波と一緒に、墓所と集落の間にせり上がる。
     if (!raid.bellRolled) {
       const gy = bellRoll(g, raid, all, ageOf(g, st)); // 鐘は波の場所でなく、まわりの墓所から選ぶ（波の場所が廃村でも鐘は来る）
@@ -684,7 +713,7 @@ function updateSpawning(g: Game, dt: number): void {
     if (kind === 'zombie' && USTATS.cart.cost <= raid.budget - raid.spawned && cartRoll(g, raid, s, ageOf(g, st))) {
       const n0 = g.undead.length;
       spawnCart(g, st, s);
-      tagWave(g, n0, wave); // 荷車と引き手も同じ波（§44 の試し。鐘はその場を動かないので波に数えない）
+      tagWave(g, n0, wave, flank); // 荷車と引き手も同じ波（§44 の試し。鐘はその場を動かないので波に数えない）
       payFor(g, n0, USTATS.cart.cost);
       raid.spawned += USTATS.cart.cost;
       continue;
@@ -701,7 +730,7 @@ function updateSpawning(g: Game, dt: number): void {
     if (swarmN > 0 && room >= 1) {
       const n0 = g.undead.length;
       spawnSwarm(g, st, s, swarmN);
-      tagWave(g, n0, wave);
+      tagWave(g, n0, wave, flank);
       payFor(g, n0, 1);
       raid.spawned += 1;
       continue;
@@ -711,7 +740,7 @@ function updateSpawning(g: Game, dt: number): void {
     if (packN > 0 && packN * USTATS.dog.cost <= room) {
       const n0 = g.undead.length;
       spawnPack(g, st, s, packN);
-      tagWave(g, n0, wave);
+      tagWave(g, n0, wave, flank);
       payFor(g, n0, packN * USTATS.dog.cost);
       raid.spawned += packN * USTATS.dog.cost;
       continue;
@@ -728,6 +757,7 @@ function updateSpawning(g: Game, dt: number): void {
     const u = spawn(g, kind, x, y, s.id);
     u.sid = st.id;
     u.wave = wave;
+    if (flank) u.flank = true;
     if (hangAt) u.hang = true;
     applyVariant(g, u, v);
     // 枝絡みは連れ立たず一体で待つので、吊られ屍と同じく前の一体分（§44 の試し）。
@@ -743,6 +773,7 @@ function updateSpawning(g: Game, dt: number): void {
       const m = spawn(g, 'zombie', mx, my, s.id);
       m.sid = st.id;
       m.wave = wave;
+      if (flank) m.flank = true;
       applyVariant(g, m, v);
       raid.spawned += USTATS.zombie.cost;
       m.paid = USTATS.zombie.cost;
@@ -1040,7 +1071,7 @@ export function strikeWorm(g: Game, u: Undead, dmg: number, i: number): Undead |
   const total = u.hp, keep = Math.max(1, Math.round((total * i) / n));
   u.hp = keep; u.maxHp = i * WORM.segHp;
   o.hp = Math.max(1, total - keep); o.maxHp = (n - i) * WORM.segHp;
-  o.sid = u.sid; o.targetKind = u.targetKind; o.targetId = u.targetId; o.wave = u.wave; // 分かれた半分も同じ波（前線の残りに数える）
+  o.sid = u.sid; o.targetKind = u.targetKind; o.targetId = u.targetId; o.wave = u.wave; o.flank = u.flank; // 分かれた半分も同じ波・同じ隊（前線の残りに数える）
   o.staggerT = 0.5; // 新しい頭を持ち上げる
   faceTo(o, head.x - (o.segs[0]?.x ?? head.x + 1), head.y - (o.segs[0]?.y ?? head.y));
   g.play('hit_bone', head.x, head.y, 1);
@@ -1171,7 +1202,7 @@ function unloadOne(g: Game, u: Undead): Undead {
   const z = spawn(g, 'zombie', u.x + Math.cos(a) * 22, u.y + Math.sin(a) * 22, u.siteId);
   if (!passable(g, z, z.x, z.y)) { z.x = u.x; z.y = u.y; }
   z.sid = u.sid;
-  z.wave = u.wave; // 荷車から降ろされた亡骸も、荷車と同じ波
+  z.wave = u.wave; z.flank = u.flank; // 荷車から降ろされた亡骸も、荷車と同じ波・同じ隊
   z.rising = true;
   z.staggerT = CART.rise;
   u.load = (u.load ?? 1) - 1;

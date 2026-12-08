@@ -106,7 +106,7 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 42;
+export const SAVE_VERSION = 43;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -473,6 +473,8 @@ export class Game {
   watchNightCried = new Set<number>();
   /** 群れの来る方角に作った前線（集落 ID → 向き・波・押し返したか。§44 の試し）。保存しない。 */
   watchFront = new Map<number, import('./watch').Front>();
+  /** 集落ごとに、別働隊の方角を叫んだ波（§44。夜明けに忘れる）。 */
+  watchFlankCried = new Map<number, Set<number>>();
   private bIndex = new Map<number, Building>();
   private rIndex = new Map<number, Resident>();
   private bBySid = new Map<number, Building[]>();
