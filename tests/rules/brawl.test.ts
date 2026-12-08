@@ -1,0 +1,181 @@
+// 人の側の戦い方（設計書 §47）：狙う敵を選ぶ・振りかぶりを見て下がる・まわりを分け合い、技の高い人は構えの後ろへ回り込む・
+// 技と傷で振りの間が変わる。住民の守り手と騎士が同じ決め方で戦う。くじは振らない。
+import { describe, expect, test } from 'vitest';
+import type { Game } from '../../src/game/game';
+import type { Resident, Settlement } from '../../src/game/types';
+import * as Brawl from '../../src/game/brawl';
+import * as Watch from '../../src/game/watch';
+import * as Downed from '../../src/game/downed';
+import * as Residents from '../../src/game/residents';
+import * as UndeadSys from '../../src/game/undead';
+import { chapelOf } from '../../src/game/settlement';
+import { residentPassable } from '../../src/world/nav';
+import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport } from '../helpers/game';
+
+/** 主人公のそばの（住民を一人ずつ動かす）柵の村。夜の襲撃は止める。 */
+function village(g: Game): Settlement {
+  noRaids(g);
+  const s = fencedOf(g);
+  addAdults(g, s, 4);
+  teleport(g, s.x, s.y);
+  run(g, 1);
+  return s;
+}
+
+/** p のまわりで、立てる所（柵の内の開けた地面）を探す。 */
+function openSpot(g: Game, s: Settlement, room = 40): { x: number; y: number } {
+  const ok = (x: number, y: number) => residentPassable(g.world, g.world.cellOf(x, y));
+  for (let d = 20; d < 200; d += 8) {
+    for (let a = 0; a < Math.PI * 2; a += 0.4) {
+      const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
+      let all = true;
+      for (let b = 0; b < Math.PI * 2 && all; b += Math.PI / 4) all = ok(x + Math.cos(b) * room, y + Math.sin(b) * room) && ok(x + Math.cos(b) * room / 2, y + Math.sin(b) * room / 2);
+      if (all && ok(x, y)) return { x, y };
+    }
+  }
+  throw new Error('開けた地面がない');
+}
+
+const me = (x: number, y: number, id = 1, kind: 'resident' | 'npc' = 'resident'): Brawl.Fighter => ({ kind, id, x, y });
+
+describe('狙う敵を選ぶ（§47）', () => {
+  test('倒れた者を襲っている敵を、自分のそばの敵より先に狙う', () => {
+    const g = newGame();
+    const s = village(g);
+    const down = g.rOf(s).find((o) => o.age >= 15 && o.id !== g.heroRid)!;
+    Downed.fall(g, down, 'zombie');
+    expect(down.down).toBeTruthy();
+    const near = UndeadSys.spawn(g, 'zombie', s.x + 20, s.y, -1);
+    const far = UndeadSys.spawn(g, 'zombie', s.x + 90, s.y, -1);
+    far.targetKind = 'resident'; far.targetId = down.id;
+    near.targetKind = 'none';
+    const m = me(s.x, s.y, -5);
+    expect(Brawl.aimScore(g, far, m, 0, -1, 90)).toBeLessThan(Brawl.aimScore(g, near, m, 0, -1, 20));
+  });
+
+  test('盾をこちらに向けた骸骨兵は、回り込めない技の人には後回しで、技の高い人には後回しにしない', () => {
+    const g = newGame();
+    const sk = UndeadSys.spawn(g, 'skeleton', 100, 100, -1);
+    sk.heading = Math.PI; // 左（こちら）を向く
+    sk.targetKind = 'none';
+    const m = me(60, 100);
+    const low = Brawl.aimScore(g, sk, m, 0, -1, 40), high = Brawl.aimScore(g, sk, m, 90, -1, 40);
+    expect(low - high).toBeCloseTo(Brawl.AIM.guarded);
+    // 構えが崩れていれば、技が低くても先に狙う。
+    sk.staggerT = 1; sk.guard = 0;
+    expect(Brawl.aimScore(g, sk, m, 0, -1, 40)).toBeLessThan(40);
+  });
+
+  test('いま狙っている敵は、ほぼ同じ近さの敵が出たくらいでは変えない', () => {
+    const g = newGame();
+    const a = UndeadSys.spawn(g, 'zombie', 0, 0, -1), b = UndeadSys.spawn(g, 'zombie', 0, 0, -1);
+    a.targetKind = b.targetKind = 'none';
+    const m = me(0, 0);
+    expect(Brawl.aimScore(g, a, m, 0, a.id, 32)).toBeLessThan(Brawl.aimScore(g, b, m, 0, a.id, 30));
+  });
+});
+
+describe('振りかぶりを見て下がる（§47）', () => {
+  test('気づくまでの間は技が高いほど短く、気づく前と振り下ろした後は気づかない', () => {
+    const g = newGame();
+    expect(Brawl.reactOf(g, 90, 0, 0)).toBeLessThan(Brawl.reactOf(g, 0, 0, 0));
+    const z = UndeadSys.spawn(g, 'zombie', 10, 0, -1);
+    const m = me(0, 0, 7);
+    z.targetKind = 'resident'; z.targetId = 7; z.winding = true;
+    const react = Brawl.reactOf(g, 90, 0, 0);
+    z.attackT = react - 0.01;
+    expect(Brawl.threatOf(g, m, 90)).toBeNull();
+    z.attackT = react + 0.01;
+    expect(Brawl.threatOf(g, m, 90)).toBe(z);
+    // 技 0 の人は、屍者の振りかぶりには振り下ろしまでに気づけない。
+    expect(Brawl.reactOf(g, 0, 0, 0)).toBeGreaterThanOrEqual(UndeadSys.USTATS.zombie.wind);
+    // ほかの者を狙う振りかぶりは、自分には数えない。
+    z.targetId = 8;
+    expect(Brawl.threatOf(g, m, 90)).toBeNull();
+  });
+
+  /** 夜番の一人を持ち場で骸骨兵一体と向き合わせ、sec 秒の間に打たれた回数を返す（夜番は倒れないよう体力を保つ）。 */
+  function blows(skill: number, sec: number): number {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    g.undead.length = 0;
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.job !== 'watchman')!;
+    g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
+    for (const n of g.npcs) if (n.sid === s.id) { n.x = s.x + 3000; n.y = s.y; }
+    g.body.inside = chapelOf(g, s)!.id;
+    run(g, 0.5);
+    if (r.inside != null) Residents.leave(g, r);
+    // 持ち場で、柵に沿う向き（内でも外でもない横）に置く（下がる先が柵に塞がれないように）。
+    const at = Watch.postOf(g, s, r);
+    const ox = at.x - s.x, oy = at.y - s.y, l = Math.hypot(ox, oy);
+    r.x = at.x; r.y = at.y; r.hp = 1000; r.skills = { ...r.skills, fight: skill };
+    const z = UndeadSys.spawn(g, 'skeleton', at.x - (oy / l) * 16, at.y + (ox / l) * 16, -1);
+    z.hp = z.maxHp = 9999;
+    let n = 0, h = r.hp;
+    run(g, sec, { each: () => { z.targetKind = 'resident'; z.targetId = r.id; if (r.hp < h) n++; r.hp = h = 1000; } });
+    return n;
+  }
+
+  test('骸骨兵と向き合うと、技の高い夜番は振りかぶりに気づいて下がり、技の低い夜番より打たれない', () => {
+    const low = blows(0, 10), high = blows(95, 10);
+    expect(low).toBeGreaterThan(0);
+    expect(high).toBeLessThan(low);
+  });
+});
+
+describe('まわりを分け合い、回り込む（§47）', () => {
+  test('同じ敵に寄る味方のいる向きを避けて寄る', () => {
+    const g = newGame();
+    const z = UndeadSys.spawn(g, 'zombie', 0, 0, -1);
+    z.targetKind = 'none';
+    const ap = Brawl.approach(z, me(-30, 1), 0, [{ x: -26, y: 0 }], 26);
+    const a = Math.atan2(ap.y, ap.x), ao = Math.PI;
+    expect(Math.abs(Math.atan2(Math.sin(a - ao), Math.cos(a - ao)))).toBeGreaterThan(0.5);
+    expect(ap.flank).toBe(false);
+  });
+
+  test('盾をこちらに向けた骸骨兵に狙われていなければ、技の高い人は背の側へ回り込み、技の低い人と狙われている人は回らない', () => {
+    const g = newGame();
+    const sk = UndeadSys.spawn(g, 'skeleton', 0, 0, -1);
+    sk.heading = Math.PI; // こちら（左）を向く
+    sk.targetKind = 'resident'; sk.targetId = 99;
+    const high = Brawl.approach(sk, me(-26, 0), 90, [], 26);
+    expect(high.flank).toBe(true);
+    // 一度に回る角は限られ、敵の体を抜けずに横を回る。
+    expect(Math.abs(high.y)).toBeGreaterThan(10);
+    expect(Brawl.approach(sk, me(-26, 0), 10, [], 26).flank).toBe(false);
+    sk.targetId = 1;
+    expect(Brawl.approach(sk, me(-26, 0, 1), 90, [], 26).flank).toBe(false);
+  });
+});
+
+describe('振りの間（§47）', () => {
+  test('技が高いほど短く、深手で長い', () => {
+    expect(Brawl.swingGap(1.25, 90, false)).toBeLessThan(Brawl.swingGap(1.25, 0, false));
+    expect(Brawl.swingGap(1.25, 50, true)).toBeGreaterThan(Brawl.swingGap(1.25, 50, false));
+  });
+});
+
+describe('騎士（§47 の試し）', () => {
+  test('騎士は、近くの敵より倒れた住民を襲う敵へ向かう', () => {
+    const g = newGame();
+    const s = village(g);
+    const n = knightOf(g, s)!;
+    expect(n).toBeTruthy();
+    jumpToDusk(g);
+    g.undead.length = 0;
+    const at = openSpot(g, s, 30);
+    n.x = at.x; n.y = at.y; n.hp = n.maxHp;
+    const down = g.rOf(s).find((o: Resident) => o.age >= 15 && o.id !== g.heroRid && o.id !== n.rid)!;
+    if (down.inside != null) down.inside = null;
+    down.x = at.x - 70; down.y = at.y;
+    Downed.fall(g, down, 'zombie');
+    const near = UndeadSys.spawn(g, 'zombie', at.x + 45, at.y, -1);
+    const far = UndeadSys.spawn(g, 'zombie', at.x - 70, at.y + 12, -1);
+    for (const z of [near, far]) { z.hp = z.maxHp = 9999; z.cooldown = 99; }
+    const hold = { each: () => { near.x = at.x + 45; near.y = at.y; far.x = at.x - 70; far.y = at.y + 12; far.targetKind = 'resident'; far.targetId = down.id; near.targetKind = 'none'; near.cooldown = 99; far.cooldown = 99; } };
+    run(g, 2, hold);
+    expect(Math.hypot(n.x - far.x, n.y - far.y)).toBeLessThan(Math.hypot(n.x - near.x, n.y - near.y));
+  });
+});

@@ -12,6 +12,7 @@ const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand =
 const mendRate = mendRate_;
 const footprint = footprint_, ringR = ringR_, isGate = isGate_, isWall = isWall_, wallLv = wallLv_;
 import * as Gate from './gate';
+import * as Brawl from './brawl';
 import { BUILD_DEFS, isStanding, isWall as isWall_, isGate as isGate_ } from './buildings';
 import { chooseConstruction, repairCost } from './village';
 import { chapelOf } from './settlement';
@@ -24,6 +25,11 @@ import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
 const STAND = STAND_;
+// 守り手ごとに毎コマ呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す）。
+let aimScoreL: typeof Brawl.aimScore | undefined, threatOfL: typeof Brawl.threatOf | undefined, approachL: typeof Brawl.approach | undefined;
+const aimScore: typeof Brawl.aimScore = (g, u, me, sk, cur, d) => (aimScoreL ??= Brawl.aimScore)(g, u, me, sk, cur, d);
+const threatOf: typeof Brawl.threatOf = (g, me, sk) => (threatOfL ??= Brawl.threatOf)(g, me, sk);
+const approach: typeof Brawl.approach = (u, me, sk, o, reach) => (approachL ??= Brawl.approach)(u, me, sk, o, reach);
 
 /**
  * 主人公が、守り手の立つ所（持ち場か前線）のそばの地面で戦っている（夜の守り手が踏みとどまる。§44 の試し）。
@@ -1842,15 +1848,34 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   // 叫びに応えるかは、もとの持ち場（base）のそばの敵で決める（叩かれている柵へ寄っていても）。
   const alarm = Watch.callOf(g, home, footOf(g, r).x, footOf(g, r).y, base);
   const at = alarm ?? post;
-  let foe = null as Game['undead'][number] | null, fd = 1e9;
+  // 狙う敵は近さだけでなく、誰を襲っているか・構え・弱り具合から選ぶ（倒れた者を襲う敵が一番先。§47）。
+  const me: Brawl.Fighter = { kind: 'resident', id: r.id, x: r.x, y: r.y };
+  const sk = skillOf(r, 'fight');
+  const cur = g.watchFoe.get(r.id) ?? -1;
+  let foe = null as Game['undead'][number] | null, fd = 1e9, best = 1e9;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_FOOT, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
     if (dist(u.x, u.y, at.x, at.y) > Watch.POST_R) continue;
     if (wallBetween(g.world, r.x, r.y, u.x, u.y)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
-    if (d < fd) { fd = d; foe = u; }
+    const sc = aimScore(g, u, me, sk, cur, d);
+    if (sc < best) { best = sc; fd = d; foe = u; }
   }
-  if (!foe) { r.attackT = 0; return false; }
+  if (!foe) { r.attackT = 0; g.watchFoe.delete(r.id); return false; }
+  g.watchFoe.set(r.id, foe.id);
+  // 自分を狙う敵の振りかぶりに気づいたら、下がって空振りさせる（気づくのは技が高いほど・明るいほど早い。§47）。
+  //   突きを溜めている途中でも、振り出す前なら溜めを捨てて下がる。
+  if (r.attackT < Motion.MELEE_WIND) {
+    const th = threatOf(g, me, sk);
+    const to = th && Brawl.stepAway(g, me, th, DODGE_STEP, (x, y) => canStand(g, x, y));
+    if (to) {
+      r.attackT = 0;
+      r.state = 'fight';
+      walkTo(g, r, to.x, to.y, dt, 1, false);
+      faceToward(r, th.x, th.y);
+      return true;
+    }
+  }
   // 起きた大人（crowd）は、味方が一緒に立ち向かっている敵にだけ斬りかかる。一人の時は、間合いの外で待つ
   //   （近すぎれば下がり、遠ければ破れ目の方へ寄る）。
   if (crowd && r.attackT <= 0 && !backedUp(g, r, home, foe)) {
@@ -1870,7 +1895,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     if (r.attackT >= Motion.MELEE_HIT) {
       r.attackT = 0;
       r.strikeT = 0;
-      r.cooldown = 1.25;
+      r.cooldown = Brawl.swingGap(1.25, sk, r.hp < 40); // 技が高いほど短く、深手で長い（人ごとに拍子がずれる。§47）
       if (dist(r.x, r.y, foe.x, foe.y) < 32 && !wallBetween(g.world, r.x, r.y, foe.x, foe.y)) {
         strikeFoe(g, foe, dmg, Math.atan2(foe.y - r.y, foe.x - r.x), r.job === 'watchman' ? 'pierce' : 'blunt');
         practice(g, r, 'fight', 1);
@@ -1878,8 +1903,13 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     }
     return true;
   }
-  if (fd > SPEAR_FAR) walkTo(g, r, foe.x, foe.y, dt, SPEAR_FAR - 4, false);
+  // 寄る所：同じ敵に寄るほかの者のいない向き。技が高ければ、盾の向いていない側へ回り込む（§47）。
+  const ap = approach(foe, me, sk, Brawl.matesNear(g, home, foe, me), SPEAR_FAR - 4);
+  const apOk = canStand(g, ap.x, ap.y) && !wallBetween(g.world, r.x, r.y, ap.x, ap.y);
+  if (ap.flank && apOk) walkTo(g, r, ap.x, ap.y, dt, 3, false);
+  else if (fd > SPEAR_FAR) { if (apOk && fd < SPEAR_FAR + 60) walkTo(g, r, ap.x, ap.y, dt, 3, false); else walkTo(g, r, foe.x, foe.y, dt, SPEAR_FAR - 4, false); }
   else if (fd < SPEAR_NEAR && r.cooldown > 0 && backOff(g, r, foe, dt)) { /* 槍の間合いまで下がる */ }
+  else if (r.cooldown > 0.2 && apOk && dist(r.x, r.y, ap.x, ap.y) > 8) walkTo(g, r, ap.x, ap.y, dt, 3, false); // 次の突きを待つ間に、空いた向きへ回る
   else {
     r.moving = false;
     faceToward(r, foe.x, foe.y);
@@ -2005,6 +2035,8 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
 const SPEAR_FAR = 30;
 /** 起きた大人が、一人で敵に向かわず下がって待つ遠さ。 */
 const HOLD_R = 60;
+/** 振りかぶりに気づいて下がる一歩（敵の届く所の外へ。§47）。 */
+const DODGE_STEP = 14;
 const SPEAR_NEAR = 24;
 
 /** 敵から一歩下がる。下がれる所がなければ false（その場で戦う）。 */
