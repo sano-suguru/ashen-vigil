@@ -147,6 +147,11 @@ export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, d
 export function update(g: Game, dt: number, input: BodyInput | null): void {
   const k = g.body;
   updateShots(g, dt);
+  // 構えの入力と連撃のつなぎの間は、早く戻る時（倒れた・建物の中・高い所・手作業）も進める（§43 の試し）。
+  //   戻った最初のコマに、押していない構えで弾いたり、前の振りの続きの段が出たりしないように。
+  const blockNow = !!input?.block, pressed = blockNow && !k.blockIn;
+  k.blockIn = blockNow;
+  if (k.comboGapT) k.comboGapT = Math.max(0, k.comboGapT - dt);
   if (k.dead) { Watch.dropHero(g); return; }
   if (k.inside != null) { Watch.dropHero(g); return; }
   k.eatCd = Math.max(0, k.eatCd - dt);
@@ -156,10 +161,6 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   else k.stamina = Math.min(k.maxStamina, k.stamina + BODY.regen * (gearDef(k, 'armor').regen ?? 1) * (gearDef(k, 'shield').regen ?? 1) * (k.blocking ? 0.35 : 1) * dt);
 
   const inp: BodyInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false, cancelDraw: true }; // 手を離さずに休む・時が流れるなら、引いた弓は放たない
-
-  // 構えの入力は、早く戻る時（高い所・手作業）も覚えておく（降りた・手を止めた最初のコマに、押していない構えで弾かないように）。
-  const pressed = inp.block && !k.blockIn;
-  k.blockIn = inp.block;
 
   // 見張り台・石壁の上（登り降りの途中も）では、歩かず斬らず、弓で射る（§36）。
   if (Watch.heroAloft(g) && perchUpdate(g, dt, inp)) return;
@@ -176,7 +177,6 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     g.play('torch_swap');
   }
 
-  if (k.comboGapT) k.comboGapT = Math.max(0, k.comboGapT - dt);
   // 振りの途中で回避した・打たれた時は、溜めておいた次の段もつなぎの間も捨てる（何も押さずに振り出さないように）。
   if (k.action !== 'attack' && k.action !== 'none') { k.comboQ = false; k.comboGapT = 0; k.combo = 0; }
   if (k.parryT) k.parryT = Math.max(0, k.parryT - dt);

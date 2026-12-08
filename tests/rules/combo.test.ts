@@ -72,6 +72,17 @@ describe('武器ごとの連撃（§43 の試し）', () => {
     expect(swung).toBe(false);
   });
 
+  test('振ってすぐ建物に入り、しばらくして出てから振っても、一段目から', () => {
+    const g = hero('farmer', true);
+    const k = g.body;
+    swings(g, 0.4);
+    while (k.action === 'attack') g.update(STEP, still(g));
+    k.inside = -1; // 建物の中（体は動かない）
+    for (let t = 0; t < 1.2; t += STEP) g.update(STEP, still(g));
+    k.inside = null;
+    expect(swings(g, 0.2)).toEqual([0]);
+  });
+
   test('間を置いてから振ると、一段目から', () => {
     const g = hero('farmer', true);
     swings(g, 0.4);

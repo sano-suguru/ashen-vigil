@@ -46,7 +46,10 @@ describe('屍者と波（§43 の試し）', () => {
     const g = newGame();
     const s = g.home;
     jumpToDusk(g);
-    run(g, 20, { until: () => g.undead.filter((u) => u.sid === s.id && u.wave === 0).length >= 4 });
+    // 夜襲のくじに任せず、十分な強さの夜襲をこちらで置く（種のくじで小さな夜や、湧く場所のない夜にならないように）。
+    g.undead.length = 0;
+    s.raid = { budget: 12, spawned: 0, size: 'normal' };
+    run(g, 12); // 一つ目の波は夕暮れから少し後
     const first = g.undead.filter((u) => u.sid === s.id && u.wave === 0);
     expect(first.length).toBeGreaterThan(0);
     expect(new Set(first.map((u) => u.siteId)).size).toBe(1);

@@ -600,7 +600,8 @@ function updateSpawning(g: Game, dt: number): void {
     raid.spawned += USTATS[kind].cost;
     // 屍者は二体ずつ連れ立って来る（§43 の試し）：一組で前の一体分。種類のくじの割合を変えずに、屍者の数だけを倍にする。
     if (kind === 'zombie' && v !== 'thorn' && USTATS.zombie.cost <= raid.budget - raid.spawned) {
-      const b = g.rng.range(0, Math.PI * 2);
+      // 連れは、集落へ向かう向きの横に肩を並べて立つ（§15：一様に散らさない。並んで歩いて来る形）。
+      const b = Math.atan2(st.y - y, st.x - x) + (g.rng.chance(0.5) ? 1 : -1) * Math.PI / 2;
       let mx = x + Math.cos(b) * 10, my = y + Math.sin(b) * 10;
       if (g.world.nav[g.world.cellOf(mx, my)] !== N_FREE) { mx = x; my = y; }
       const m = spawn(g, 'zombie', mx, my, s.id);

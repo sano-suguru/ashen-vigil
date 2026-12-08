@@ -854,7 +854,7 @@ export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: 
   const f = g.watchFront.get(s.id);
   if (!f || f.done) return null;
   // 前線ができてからは同じ所なので、夜番ごとに覚えておく（夜番ごとに毎コマ建物を見直さない）。破れ目が増えれば並びが変わるので別に覚える。
-  const key = r.id * 2 + (g.watchBreach.has(s.id) ? 1 : 0);
+  const key = (r.id * 2 + (g.watchBreach.has(s.id) ? 1 : 0)) * 64 + towers(g, s).length; // 破れ目・見張り台の数が変われば並びが変わる
   const memo = (f.posts ??= new Map()).get(key);
   if (memo !== undefined) return memo;
   const p = frontPostOf(g, s, r, f);
@@ -873,7 +873,11 @@ function frontPostOf(g: Game, s: Settlement, r: Resident, f: Front): { x: number
   if (i % n < tw + br) return null;
   const k = i - tw - br;
   const off = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2);
-  return ringPost(g, s, f.a + (off * FRONT.gap) / Math.max(40, ringR(s) - 22));
+  const a = f.a + (off * FRONT.gap) / Math.max(40, ringR(s) - 22);
+  // 真ん中の一人だけが石段の下に寄って上がる。ほかは輪の内側の地面に並ぶ（皆が同じ石段に寄って登らないように）。
+  if (off === 0) return ringPost(g, s, a);
+  const R = ringR(s) - 22;
+  return standAt(g, s.x + Math.cos(a) * R, s.y + Math.sin(a) * R);
 }
 
 /** 建物が破られた（village.ts の damageBuilding から）。柵・門・家・聖堂なら警鐘、柵・門なら破られた所を覚える。 */
