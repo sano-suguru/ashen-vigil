@@ -291,6 +291,26 @@ describe('連れ帰れなかった（§45）', () => {
     expect(Sortie.griefLine(g, kin)).toBeNull(); // 一度だけ
   });
 
+  test('柵の外に倒れたまま翌日の昼に斃れても、家族はその日のうちに言う。同じ夜に二人亡くしても、先の言葉は消えない', () => {
+    const g = newGame();
+    const s = night(g);
+    const [a, b, kin] = g.rOf(s).filter((o) => o.id !== g.heroRid && o.age >= 15);
+    const night0 = g.clock.day;
+    for (const r of [a, b]) { g.sortieWent.set(r.id, { name: 'x', hero: true, day: night0 }); r.parents = [kin.id, null]; }
+    kin.children = [a.id, b.id];
+    const o = at(s, 0, 60);
+    a.x = o.x; a.y = o.y;
+    Residents.die(g, a, '屍者に襲われた');
+    const first = kin.sortieWord!.text;
+    b.x = o.x; b.y = o.y;
+    b.down = { t: 60, by: 'zombie', raise: 0, since: 0, cryT: 5 };
+    jumpToDawn(g);
+    b.x = o.x; b.y = o.y;
+    Residents.die(g, b, '屍者に襲われた');
+    expect(kin.sortieWord!.text).toBe(first);
+    expect(Sortie.griefLine(g, kin)).toBe(first); // 翌日（その日のうち）に言える
+  });
+
   test('柵の内まで戻ってから斃れた者は、連れ帰れたとして記録しない', () => {
     const g = newGame();
     const s = night(g);
@@ -349,7 +369,7 @@ describe('夜明けと先頭（§45）', () => {
     const g = newGame();
     const s = night(g);
     const r = g.rOf(s).find((o) => o.id !== g.heroRid && o.age >= 15)!;
-    g.sortieWent.set(r.id, { name: 'x', hero: true });
+    g.sortieWent.set(r.id, { name: 'x', hero: true, day: g.clock.day });
     const o = at(s, 0, 60);
     r.x = o.x; r.y = o.y;
     g.detailed.delete(s.id);
@@ -376,7 +396,7 @@ describe('夜明けと先頭（§45）', () => {
     const r = g.rOf(s).find((o) => o.id !== g.heroRid && o.age >= 15)!;
     const kin = g.rOf(s).find((o) => o !== r && o.id !== g.heroRid && o.age >= 15)!;
     r.spouseId = kin.id; kin.spouseId = r.id;
-    g.sortieWent.set(r.id, { name: g.resident(g.heroRid)!.name, hero: false });
+    g.sortieWent.set(r.id, { name: g.resident(g.heroRid)!.name, hero: false, day: g.clock.day });
     const o = at(s, 0, 60);
     r.x = o.x; r.y = o.y;
     Residents.die(g, r, '屍者に襲われた');
@@ -391,7 +411,7 @@ describe('門（§45 で §31 を直した）', () => {
     const b = g.bOf(s).find((o) => o.type === 'palisade_gate' || o.type === 'stonewall_gate')!;
     b.open = true;
     const r = g.resident(g.watchDuty.get(s.id)!.rids[0])!; // 今夜の夜番（夜番でない者は一団から外れる）
-    g.sorties.set(s.id, { leader: Sortie.HERO, name: '', members: new Set([r.id]), t: 0 });
+    g.sorties.set(s.id, { leader: Sortie.HERO, name: '', members: new Set([r.id]) });
     g.sortieOut.add(r.id);
     r.x = s.x; r.y = s.y; // まだ輪の内
     // 主人公は門から離れて外にいる（ついて行く遠さの内）。群れの前線もある。

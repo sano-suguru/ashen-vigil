@@ -38,7 +38,7 @@ export const HERO = -2;
 export const SORTIE = { out: 14, back: 10, side: Math.PI / 2, hurt: 80, stay: 2, slot: 22, gateR: 60, gateWait: 12 } as const;
 
 /** 打って出ている一団（集落ごとに一つ）。leader は主人公（HERO）か NPC の騎士の ID。 */
-export interface Sortie { leader: number; name: string; members: Set<number>; t: number }
+export interface Sortie { leader: number; name: string; members: Set<number> }
 
 type Why = 'back' | 'far' | 'fence' | 'gone';
 
@@ -80,7 +80,6 @@ export function update(g: Game, dt: number): void {
   for (const [sid, so] of g.sorties) {
     const s = g.settlement(sid);
     if (!s || !g.detailed.has(sid) || !g.watchFront.has(sid)) { end(g, sid, 'gone'); continue; }
-    so.t += dt;
     // 夜番でなくなった者・逃げ出した者は、一団から外す（前線の並びに戻す）。倒れた者は一団のまま（起こされれば、また並ぶ）。
     for (const id of so.members) {
       const r = g.resident(id);
@@ -109,7 +108,7 @@ export function update(g: Game, dt: number): void {
 /** 先頭に立てる者の、輪の内と外の移り変わりを見る。内から群れの来る側の外へ出たら打って出る。 */
 function seeLeave(g: Game, s: Settlement, id: number, a: number | null): void {
   const at = leaderAt(g, s, id);
-  const key = `${s.id}:${id}`;
+  const key = s.id * 1e9 + id + 2; // 集落と先頭ごと（主人公は HERO = -2）。毎コマ作るので文字にしない
   if (!at) { g.sortieSide.delete(key); return; }
   const was = g.sortieSide.get(key);
   const now = outside(s, at) ? true : inside(s, at) ? false : was;
@@ -185,10 +184,10 @@ export function begin(g: Game, s: Settlement, lead: number): void {
     }
     members.add(r.id);
     g.sortieOut.add(r.id);
-    g.sortieWent.set(r.id, { name: leaderName(g, lead), hero: lead === HERO });
+    g.sortieWent.set(r.id, { name: leaderName(g, lead), hero: lead === HERO, day: g.clock.day });
     say(r, 'join', Watch.drawLine(g, 'join', JOIN));
   }
-  g.sorties.set(s.id, { leader: lead, name: leaderName(g, lead), members, t: 0 });
+  g.sorties.set(s.id, { leader: lead, name: leaderName(g, lead), members });
   if (lead === HERO && line.length) {
     const names = line.filter((r) => members.has(r.id)).map((r) => r.name);
     g.addLog(names.length ? `${names.join('・')}がついて来た。` : '誰もついて来ない。柵の内で待つと言う。', 'info');
@@ -318,7 +317,7 @@ export function onDie(g: Game, r: Resident): void {
   for (const [o, rel] of kin) {
     if (!o?.alive || o.id === g.heroRid || o.age < 6) continue;
     const text = Watch.drawLine(g, `grief_${rel}`, WORDS[rel]).replaceAll('{dead}', r.name).replaceAll('{lead}', leadWord);
-    o.sortieWord = { text, day: g.clock.day };
+    o.sortieWord ??= { text, day: went.day }; // 打って出た夜の日（翌朝から言う）。同じ夜に二人亡くしても、先の言葉を消さない
   }
 }
 
