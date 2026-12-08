@@ -869,9 +869,10 @@ function updateFront(g: Game, s: Settlement): void {
   f.done = true;
   let n = 0;
   for (const r of g.rOf(s)) {
-    if (n >= 3 || !r.alive || r.inside != null || r.age < 15 || r.id === g.heroRid) continue;
+    if (n >= 3 || !r.alive || r.age < 15 || r.id === g.heroRid) continue;
     if (r.job !== 'watchman' && r.job !== 'knight' && !onWatch(g, r)) continue;
-    // NPC の騎士は、住民の記録ではなく体（npc.ts）が動いて吹き出しを出す。記録の位置は古いままなので体で測る。
+    // NPC の騎士は、住民の記録ではなく体（npc.ts）が動いて吹き出しを出す。記録の位置や家の中かは古いままなので体で測る。
+    if (r.job !== 'knight' && r.inside != null) continue;
     const who: { x: number; y: number; sayText?: string | null; sayT?: number } | undefined = r.job === 'knight' ? g.npcs.find((k) => k.rid === r.id && !k.dead && !k.gone) : r;
     if (!who || dist(who.x, who.y, f.x, f.y) > 120) continue;
     who.sayText = draw(g, 'cheer', ['押し返したぞ！', 'やったぞ！', 'よし、退いた！', 'まだ立っているぞ！', '次も来い！', 'おおお！']);

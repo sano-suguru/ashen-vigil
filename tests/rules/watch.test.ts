@@ -687,7 +687,9 @@ describe('警鐘（§36）', () => {
     const first = Watch.ringerOf(g, s)!;
     expect(first).toBeTruthy();
     g.body.rid = first.id;
-    expect(Watch.ringerOf(g, s)?.id).not.toBe(first.id);
+    const next = Watch.ringerOf(g, s);
+    expect(next).toBeTruthy();
+    expect(next!.id).not.toBe(first.id);
   });
 
   test('破れ目の近くに目立つ建物があれば、方角でなく「〇〇のそばの柵」と叫ぶ', () => {

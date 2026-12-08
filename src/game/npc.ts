@@ -471,7 +471,7 @@ export function update(g: Game, dt: number): void {
         // 出立：騎士が一言残し、近くの住民が見送る（設計書 §41）。
         n.sayText = `${target.name}の祭壇を砕いてくる。門を頼む。`;
         n.sayT = 5;
-        const by = g.rOf(s).find((o) => o.alive && o.age >= 15 && o.inside == null && o.sayT <= 0 && o.id !== g.heroRid && o.job !== 'knight' && o.beast == null && o.slumberT == null && dist(o.x, o.y, n.x, n.y) < 160);
+        const by = g.rOf(s).find((o) => o.alive && o.age >= 15 && o.inside == null && o.sayT <= 0 && o.id !== g.heroRid && o.job !== 'knight' && o.beast == null && o.slumberT == null && !o.down && !o.hidden && o.infectedDay == null && o.exiled == null && dist(o.x, o.y, n.x, n.y) < 160);
         if (by) { by.sayText = '武運を。必ず戻ってくれ。'; by.sayT = 4.5; }
         // 主人公が近くにいれば、ついて行ける（§26 J）。
         if (dist(n.x, n.y, g.body.x, g.body.y) < 400 && !g.body.dead) {

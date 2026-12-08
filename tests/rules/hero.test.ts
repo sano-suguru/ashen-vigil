@@ -197,6 +197,9 @@ describe('乗り移り（§26）', () => {
     other.sayText = lines[0];
     other.sayT = 0.1;
     Hero.possess(g, other);
+    // 乗り移った時に消えても、手引きが続きの台詞を言わせないかを見るため、言いかけの台詞を戻す。
+    other.sayText = lines[0];
+    other.sayT = 0.1;
     run(g, 8, { keepKnight: false });
     expect(g.tipSpeaking).toBeNull();
     expect(other.sayText).toBeNull();

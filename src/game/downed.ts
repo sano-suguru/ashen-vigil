@@ -460,14 +460,20 @@ function warnHero(g: Game, dt: number): void {
   }
   if (!foe) return;
   // 叫ぶのは、主人公を見ている（そばの外に立つ）守り手。主人公の集落の者でなくても叫ぶ。
-  let who: Resident | null = null, wd = WATCHER_R;
+  // NPC の騎士は住民の記録（位置が古い）ではなく体で測り、体の頭の上で叫ぶ。
+  const best: { who: { sayText?: string | null; sayT?: number } | null; d: number } = { who: null, d: WATCHER_R };
+  const near = (o: { sayText?: string | null; sayT?: number }, x: number, y: number) => {
+    if (Math.abs(x - k.x) > WATCHER_R || Math.abs(y - k.y) > WATCHER_R) return;
+    const d = dist(x, y, k.x, k.y);
+    if (d < best.d) { best.d = d; best.who = o; }
+  };
   for (const o of g.residents) {
     if (!o.alive || o.down || o.inside != null || o.age < 15 || o.id === g.heroRid || o.trip || o.job === 'knight' || o.slumberT != null) continue;
-    if (Math.abs(o.x - k.x) > WATCHER_R || Math.abs(o.y - k.y) > WATCHER_R) continue;
-    const d = dist(o.x, o.y, k.x, k.y);
-    if (d < wd) { wd = d; who = o; }
+    near(o, o.x, o.y);
   }
+  for (const n of g.npcs) if (!n.dead && !n.gone) near(n, n.x, n.y);
   g.warned.add(foe.id);
+  const who = best.who;
   if (!who) return;
   // 画面の y は下向きなので、向きから時計回り（正）は主人公の右。
   const list = Math.abs(rel) > 2.1 ? BEHIND : rel > 0 ? RIGHT : LEFT;
