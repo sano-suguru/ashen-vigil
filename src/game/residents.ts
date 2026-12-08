@@ -2016,9 +2016,9 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     if (dist(u.x, u.y, at.x, at.y) > Watch.POST_R) continue;
     if (wallBetween(g.world, r.x, r.y, u.x, u.y)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
-    // 少し前に寄る道が見つからなかった敵は、しばらく狙わない。ただし槍の間合いまで来た敵は狙う（袋から出てきてすぐ襲ってくる敵に応じる。
-    //   間合いの内では歩かずに突くので、道は探さない）（§46）。
-    if (skip && d > SPEAR_FAR && (skip.get(u.id) ?? 0) > now) continue;
+    // 少し前に寄る道が見つからなかった敵は、しばらく狙わない。ただし槍の間合いまで来た敵は狙い、狙っている間は狙い続ける（袋から出てきて
+    //   すぐ襲ってくる敵に応じる。間合いの内では歩かずに突くので道は探さない。間合いの境で目移りしないように）（§46）。
+    if (skip && d > SPEAR_FAR && u.id !== cur && (skip.get(u.id) ?? 0) > now) continue;
     const sc = aimScore(g, u, me, sk, cur, d);
     if (sc < best) { best = sc; fd = d; foe = u; }
   }
@@ -2260,12 +2260,14 @@ const SPEAR_NEAR = 24;
  * 敵が少し動くたびに探し直すので、重いコマが続く（§46）。
  */
 const FIGHT_PATH = 2500;
-/** 遠い敵へ寄る道探しの上限の天井（村の端から端まで回る道が入る広さ）。 */
-const FIGHT_PATH_FAR = 12000;
-/** 敵へまっすぐ寄る道探しの上限。警鐘で村の反対側の敵へ駆けつける時のように遠い敵は、探す広さが遠さの二乗で増えるので、そのぶん広げる。 */
+/**
+ * 敵へまっすぐ寄る道探しの上限。警鐘で村の反対側の敵へ駆けつける時のように遠い敵は、回り道を含めて探す広さが遠さの二乗で増えるので、
+ * 遠さを半径とする円より広く取る（届く敵をあきらめないように）。天井はふだんの歩みと同じ。届かない敵でも、探すのは狙わない間を
+ * おいて一度ずつなので、続く山にはならない。
+ */
 function fightCap(d: number): number {
   const c = d / CELL;
-  return Math.min(FIGHT_PATH_FAR, FIGHT_PATH + Math.round(c * c));
+  return Math.min(30000, FIGHT_PATH + Math.round(4 * c * c));
 }
 /** 道が見つからなかった敵を狙わない秒数。死霊は柵をすり抜けて入ってくるので、短くする（入ってきたらすぐ向かえるように）。 */
 const FOE_SKIP_SEC = 4;

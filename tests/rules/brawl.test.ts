@@ -253,7 +253,10 @@ describe('道の見つからない敵（§46）', () => {
     return { g, s, r, f0: f0!, f1: f1!, f2: f2! };
   }
 
-  /** (x, y) の升のまわり（2 升離れた一回り）を建物の升で囲む（柵と家に挟まれた袋と同じ。陸のつながりは変わらないので、道探しは上限まで探す）。戻す関数を返す。 */
+  /**
+   * (x, y) の升のまわり（2 升離れた一回り）を建物の升で囲む（柵と家に挟まれた袋と同じ）。陸の塊は建物と柵を見ずに数える（baseNav）ので、
+   * 本物の袋と同じく陸の塊では袋と分からず、道探しは上限まで探す。戻す関数を返す。
+   */
   function boxIn(g: Game, x: number, y: number): () => void {
     const w = g.world, c = w.cellOf(x, y), cx = c % GRID_W, cy = (c / GRID_W) | 0;
     const ring: { k: number; v: number }[] = [];
