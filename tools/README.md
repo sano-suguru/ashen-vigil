@@ -63,7 +63,7 @@
 
 ## スクリーンショット（`shots:*`）
 
-先に `npm run dev` で開発サーバーを起動しておく。Playwright が要る（`require('playwright')` で読み込める環境）。開発サーバーが別の場所なら `BASE_URL=http://localhost:5174 npm run shots:game` のように指定する。
+先に `npm run dev` で開発サーバーを起動しておく。Playwright は devDependencies に入っている（`npm install` で入る）。ブラウザは別に要るので、手元で初めて撮る時と Playwright の版を上げた時は `npx playwright install chromium` で入れる（版とブラウザが合わないと起動できない）。開発サーバーが別の場所なら `BASE_URL=http://localhost:5174 npm run shots:game` のように指定する。
 
 ```bash
 npm run shots:game                      # すべての場面を、人に見せる 2 倍の細かさで
@@ -74,7 +74,7 @@ npm run shots:game -- --light 41 43     # 組み合わせてもよい
 
 - 窓の大きさは `SHOTS_SIZE=1920x1080 npm run shots:game -- --light 06` のように変えられる（省略時は 1600x900）。見た目は 1920×1080 の等倍で前後を並べて比べる。
 - 全部を撮ると数分かかる。目で確かめるだけなら、`--light` と場面の指定で数秒〜数十秒で済む。
-- 撮る場面はいくつかの部分に分かれていて、前の場面の続きで作る場面もある。選んだ場面がない部分は丸ごと飛ばし、部分の中では最後に選んだ場面を撮ったら打ち切る。場面の一覧は `tools/screens/capture-game.cjs`。
+- 撮る場面はいくつかの部分に分かれていて、前の場面の続きで作る場面もある。選んだ場面がない部分は丸ごと飛ばし、部分の中では最後に選んだ場面を撮ったら打ち切る。場面の一覧は `tools/screens/capture-game.mjs`。
 - 見栄えのため、資材を足して早送りしたり、敵と騎士の位置を並べたりして撮る（実際のプレイ画面そのままではない）。
 - 撮った画像は大きいので、リポジトリにはコミットしない（`out/` は `.gitignore` 済み）。人に見せたい時は、縮めて PR の説明欄などに貼る。
 

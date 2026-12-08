@@ -125,6 +125,12 @@ describe('生まれ（§26 A）', () => {
     expect(any.get('scion') ?? 0).toBeGreaterThan(0);
   });
 
+  test('始まりに選べる生まれは、くじの生まれのすべてと既定の騎士とくじ。知らない生まれは選べない（開発の ?birth= と道具の --birth=）', () => {
+    expect([...Birth.START_BIRTHS].sort()).toEqual([...KINDS, 'knight', 'lottery'].sort());
+    for (const k of Birth.START_BIRTHS) expect(Birth.isStartBirth(k)).toBe(true);
+    for (const k of ['bound', 'legacy', '', 'Farmer']) expect(Birth.isStartBirth(k)).toBe(false);
+  });
+
   test('生まれのくじに「生まれつき縛られた者」はない。くじで最初から騎士として生まれることはない（§29）', () => {
     expect(Object.keys(Birth.BIRTHS)).not.toContain('bound');
     const g = born('farmer');

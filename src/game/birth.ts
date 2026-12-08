@@ -3,7 +3,7 @@
 //   - 年齢もくじで決まる（15〜40 歳。最初の一生は 18〜25 歳。設計書 §33 の 21）。子どもとして遊ぶ人生はない。
 //   - 新しい世界の最初の一生は「始まる前の歴史」の中で生まれ、その年齢で世界の一日目を迎える（幼いころは物語として見せる）。
 //   - 死んだ後に「生まれのくじを引く誰か」を選ぶと、いまの世界のどこかの集落の、くじの年齢の誰かになる。
-import type { Game } from './game';
+import type { Game, GameOpts } from './game';
 import type { Resident, Settlement, BirthKind } from './types';
 import type { Job } from '../art/kinds';
 import { Rng } from '../core/rng';
@@ -49,6 +49,15 @@ export const BIRTHS: Record<Exclude<BirthKind, 'legacy'>, BirthDef> = {
   foundling: { name: '修道院の捨て子', rarity: 'uncommon', hard: 'ふつう', desc: '聖堂の戸口に置かれていた。司祭に育てられた。' },
   scion: { name: '名のある騎士の末裔', rarity: 'rare', hard: 'ふつう', desc: '歴史に名を残した騎士の血を引く。' },
 };
+
+/** 始まりに選べる生まれ（開発の ?birth= と道具の --birth=）：くじの生まれのどれか・既定の騎士・くじ。 */
+export type StartBirth = Exclude<NonNullable<GameOpts['birth']>, 'legacy'>;
+export const START_BIRTHS: readonly StartBirth[] = [...(Object.keys(BIRTHS) as (keyof typeof BIRTHS)[]), 'knight', 'lottery'];
+
+/** 始まりに選べる生まれか（知らない生まれを通すと、名前の無い生まれの主人公ができる）。 */
+export function isStartBirth(k: string): k is StartBirth {
+  return (START_BIRTHS as readonly string[]).includes(k);
+}
 
 /** 出やすさ（§26 A）：よくある 6・たまに 3・まれ 1。 */
 function weightOf(k: Exclude<BirthKind, 'legacy'>): number {

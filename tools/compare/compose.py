@@ -1,4 +1,4 @@
-"""capture.cjs が撮った場所の画面を、種ごとに一列に並べて 1 枚にする（並べる試し）。
+"""capture.mjs が撮った場所の画面を、種ごとに一列に並べて 1 枚にする（並べる試し）。
 python3 compose.py <出力フォルダ>
 """
 import json
