@@ -196,7 +196,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
         moveFriendly(g, k, Math.cos(k.facing) * 50 * dt, Math.sin(k.facing) * 50 * dt);
       }
       // 振っている間に次を押せば、振り終えた所で次の段へつなぐ。
-      if (inp.attack && k.actionT > BODY.attackWind) k.comboQ = true;
+      if (inp.attack) k.comboQ = true; // 振っている間に押せば、いつでも次の段を溜める（速い二度押しも落とさない）
       if (k.actionT >= BODY.attackEnd) { k.action = 'none'; k.comboGapT = COMBO_GAP; }
     } else if (k.action === 'dodge') {
       const f = 1 - k.actionT / BODY.dodgeTime;
@@ -335,8 +335,8 @@ function swingHit(g: Game): void {
     if (u.segs) strikeWorm(g, u, dmg, node);
     else damageUndead(g, u, dmg, Math.cos(a) * 10 * st.knock, Math.sin(a) * 10 * st.knock);
     // 棒の二打目：構えのない敵を短くよろめかせる。
-    //   重い屍馬・人狼は止まらない（弾けないのと同じ）。跳ぶ・駆ける最中の獣は、その跳び・駆けを打ち切る（よろめきの後に続きを跳ばない）。
-    if (st.daze && u.hp > 0 && u.maxGuard <= 0 && !u.boss && !u.segs && u.kind !== 'horse' && u.kind !== 'werewolf') {
+    //   よろめくのは弾ける者と同じ（祭壇の主・屍馬・人狼など重い者は止まらない）。跳ぶ最中の獣は、その跳びを打ち切る（よろめきの後に続きを跳ばない）。
+    if (st.daze && u.hp > 0 && u.maxGuard <= 0 && !u.boss && !u.segs && PARRIABLE.has(u.kind)) {
       u.staggerT = Math.max(u.staggerT, st.daze);
       u.winding = false; u.attackT = 0;
       u.crouchT = undefined; u.leapT = undefined; u.dashT = undefined; u.rearT = undefined;

@@ -97,6 +97,19 @@ describe('武器ごとの連撃（§43 の試し）', () => {
     expect(swung).toBe(false);
   });
 
+  test('振り始めてすぐの二度押しも、次の段につなぐ', () => {
+    const g = hero('farmer', true);
+    const k = g.body;
+    k.stamina = 100;
+    g.update(STEP, still(g, { attack: true }));
+    g.update(STEP, still(g));
+    g.update(STEP, still(g, { attack: true })); // 溜めの間に押す
+    expect(k.actionT).toBeLessThan(BODY.attackWind);
+    let next = -1;
+    for (let t = 0; t < 1.2 && next < 0; t += STEP) { g.update(STEP, still(g)); if (k.action === 'attack' && k.combo === 1) next = 1; }
+    expect(next).toBe(1);
+  });
+
   test('間を置いてから振ると、一段目から', () => {
     const g = hero('farmer', true);
     swings(g, 0.4);
@@ -129,6 +142,14 @@ describe('武器ごとの連撃（§43 の試し）', () => {
     expect(dog.staggerT).toBeGreaterThan(0);
     expect(dog.leapT ?? 0).toBe(0);
     expect(horse.staggerT).toBe(0);
+    // 祭壇の主も、棒の二打目では止まらない。
+    g.undead.length = 0;
+    const lord = g.spawnUndead('altarlord', k.x + 18, k.y, -1);
+    lord.hp = 1e5; lord.winding = true; lord.attackT = 0.5;
+    k.combo = 1; k.action = 'attack'; k.actionT = BODY.attackHit - 0.01; k.hitDone = false;
+    g.update(STEP, null);
+    expect(lord.hp).toBeLessThan(1e5);
+    expect(lord.staggerT).toBe(0);
   });
 });
 
