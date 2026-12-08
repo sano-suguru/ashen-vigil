@@ -295,11 +295,11 @@ describe('旅に出る', () => {
     expect(a.pathFor).toBe('trip?');
     expect(b.pathFor).toBe('trip?');
     const bx = b.x, by = b.y;
-    // 先の人の道を引き終えるまで、後の人は道を探してもらえず、動かない。
-    expect(run(g, 5, { step: STEP, until: () => a.pathFor === 'trip' })).toBe(true);
+    // 先の人の道を引き終えるまで、後の人は道を探してもらえず、動かない（先の人が引き終えたコマに量が余れば、後の人も引き始める）。
+    let waited = true;
+    expect(run(g, 5, { step: STEP, each: () => { if (b.pathFor !== 'trip?' || b.x !== bx || b.y !== by) waited = false; }, until: () => a.pathFor === 'trip' })).toBe(true);
+    expect(waited).toBe(true);
     expect(a.path.length).toBeGreaterThan(0);
-    expect(b.pathFor).toBe('trip?');
-    expect([b.x, b.y]).toEqual([bx, by]);
     expect(run(g, 5, { step: STEP, until: () => b.pathFor === 'trip' })).toBe(true);
     expect(b.path.length).toBeGreaterThan(0);
   });
@@ -329,4 +329,19 @@ describe('旅に出る', () => {
     expect(a2.pathFor).toBe('trip');
     expect(a2.path.length).toBeGreaterThan(0);
   });
+
+  test('聖堂へ逃げかけて別の道（聖堂への道）を持ったままの旅人は、旅の道を引き直す（聖堂への道の続きで、まっすぐ歩かない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const [a] = twoTravellers(g);
+    expect(run(g, 5, { step: STEP, until: () => a.pathFor === 'trip' })).toBe(true);
+    // 聖堂へ逃げかけた時の、住民の歩みの道（行き先と地面の版の印）。
+    a.pathFor = `${Math.round(a.x)},${Math.round(a.y - 50)},${g.world.navVersion}`;
+    a.path = [];
+    g.update(STEP, null);
+    expect(['trip?', 'trip']).toContain(a.pathFor);
+    expect(run(g, 5, { step: STEP, until: () => a.pathFor === 'trip' && a.path.length > 0 })).toBe(true);
+  });
 });
+

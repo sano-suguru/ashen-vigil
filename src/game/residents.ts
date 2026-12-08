@@ -4,7 +4,7 @@ import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement }
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff } from '../core/math';
 import { HUNT_PICK } from './wildlife';
-import { findPath, lastPathNodes, cellCenter as cellCenter_, residentPassable, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
+import { findPath, cellCenter as cellCenter_, residentPassable, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
 /** 見張りが毎コマ近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
 // 重い繰り返し（木選び・夜明けの若木の確かめ）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
@@ -155,6 +155,10 @@ function keepPath(g: Game, pathFor: string | undefined, x: number, y: number, d:
 export const PATH_BUDGET = 6000;
 /** 量を使い切ったコマに、道のない住民が待つコマ数の上限。これより長く待った人は、量がなくても道を引く。 */
 export const PATH_WAIT_MAX = 3;
+/** 量を使い切ったコマに、道のない住民が続けて待ったコマ数（保存しない。行き先が変わっても数え続ける）。 */
+const pathWaits = new WeakMap<Resident, number>();
+/** findPath が調べた升目の数を受け取る入れ物（使い回す）。 */
+const searched = { nodes: 0 };
 
 /** これだけの秒数、行き先へ近づけなければ、その仕事を諦める（設計書 §31）。 */
 export const GIVE_UP_SEC = 12;
@@ -182,8 +186,6 @@ interface WalkMem {
   nav: number;
   /** 近づけないまま過ぎた秒数。 */
   t: number;
-  /** 道探しの量を使い切ったコマに、続けて待ったコマ数。 */
-  waits?: number;
 }
 const walkMem = new WeakMap<Resident, WalkMem>();
 
@@ -220,6 +222,7 @@ export function walkToSpot(g: Game, r: Resident, x: number, y: number, dt: numbe
  * knock：閉じた門に突き当たったら開けてもらう（既定）。夜に柵の外の敵へ向かう見張りは開けさせない（§31）。
  */
 export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, near = 4, knock = true, maxNodes = 30000): boolean {
+  g.walkNodes = 0;
   const d = dist(r.x, r.y, x, y);
   if (d <= near) {
     r.moving = false;
@@ -236,11 +239,16 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   if (r.pathFor !== key && !keepPath(g, r.pathFor, x, y, d)) {
     // このコマの道探しの量を使い切っていたら、道は次のコマで引く（その場で待つ。近づけない時間には数えない）。
     // 毎コマ同じ人が先に量を使うので、何コマか待った人は、量がなくても引く（いつまでも待たせない）。
-    if (g.pathBudget <= 0 && (m.waits = (m.waits ?? 0) + 1) <= PATH_WAIT_MAX) { r.moving = false; return false; }
-    m.waits = 0;
+    if (g.pathBudget <= 0) {
+      const n = (pathWaits.get(r) ?? 0) + 1;
+      pathWaits.set(r, n);
+      if (n <= PATH_WAIT_MAX) { r.moving = false; return false; }
+    }
+    pathWaits.delete(r);
     r.pathFor = key;
-    const p = findPath(w, r.x, r.y, x, y, -1, maxNodes);
-    g.pathBudget -= lastPathNodes;
+    const p = findPath(w, r.x, r.y, x, y, -1, maxNodes, searched);
+    g.pathBudget -= searched.nodes;
+    g.walkNodes = searched.nodes;
     r.path = p ?? [];
     r.pathFail = p ? 0 : (r.pathFail ?? 0) + 1;
     // 地面が変わって引き直した道は、前の道より長いことがある（回り道）。数え直しはせず、新しい道の長さから進みを測る。
@@ -1348,10 +1356,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (d <= HUNT_REACH) { t.phase = 1; t.t = 0; t.n = 0; }
         else {
           t.phase = 0;
-          const was = r.pathFor;
           walkTo(g, r, an.x, an.y, dt, 60, true, HUNT_PATH);
-          // このコマに引いた道が見つからなかった（回り道をしないと届かない）獲物は、あきらめて、もう狙わない。
-          if (r.pathFor !== was && lastPathNodes > HUNT_PATH) { r.huntMiss = [an.id, ...(r.huntMiss ?? [])].slice(0, HUNT_MISS_KEEP); r.pathFail = 0; r.task = null; return; }
+          // このコマに引いた道が、上限まで探しても見つからなかった（回り道をしないと届かない）獲物は、あきらめて、もう狙わない。
+          if (g.walkNodes > HUNT_PATH) { r.huntMiss = [an.id, ...(r.huntMiss ?? [])].slice(0, HUNT_MISS_KEEP); r.pathFail = 0; r.task = null; return; }
           t.t += dt;
           if (t.t > 40) r.task = null;
         }

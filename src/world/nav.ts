@@ -387,6 +387,8 @@ export class PathJob {
   readonly maxNodes: number;
   /** 調べた升目の数（初めから引き直すと 0 に戻る）。 */
   nodes = 0;
+  /** 直前の step で調べた升目の数（すぐに答えが出た道探しは 0）。 */
+  spent = 0;
   done = false;
   /** 引き終えた道（始点を含まない）。道がなければ null。 */
   result: number[] | null = null;
@@ -410,6 +412,7 @@ export class PathJob {
   }
   /** 升目を budget まで調べて進める。引き終えたら true（答えは result）。 */
   step(budget: number): boolean {
+    this.spent = 0;
     if (this.done) return true;
     if (jobOn !== this) {
       jobBuf ??= newBuf();
@@ -417,9 +420,11 @@ export class PathJob {
       jobOn = this;
       this.nodes = 0;
     }
+    const before = this.nodes;
     const r = expand(jobBuf!, this.world, this.start, this.goal, this.allowOwner, this.maxNodes, this.nodes, budget);
+    this.spent = r.nodes - before;
+    this.nodes = r.nodes;
     if (r.done) this.finish(r.path);
-    else this.nodes = r.nodes;
     return this.done;
   }
 }
@@ -505,16 +510,14 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
   return out;
 }
 
-/** 直前の findPath が調べた升目の数（一コマの道探しの量を数えるため）。 */
-export let lastPathNodes = 0;
-
 /**
  * A*。始点から終点までの格子番号の列を返す（始点を含まない）。
  * 終点が塞がっていれば、その手前の最も近い通れる格子まで。
  * allowCell: 目的の建物の格子は通れるとみなす（扉に入るため）。
  */
-export function findPath(world: World, sx: number, sy: number, tx: number, ty: number, allowOwner = -1, maxNodes = 30000): number[] | null {
-  lastPathNodes = 0;
+/** stats を渡すと、調べた升目の数を nodes に入れる（一コマの道探しの量を数えるため）。 */
+export function findPath(world: World, sx: number, sy: number, tx: number, ty: number, allowOwner = -1, maxNodes = 30000, stats?: { nodes: number }): number[] | null {
+  if (stats) stats.nodes = 0;
   const start = world.cellOf(sx, sy);
   const goal = standCell(world, tx, ty, allowOwner);
   if (goal < 0) return null;
@@ -526,7 +529,7 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
   }
   begin(mainBuf, start, goal);
   const r = expand(mainBuf, world, start, goal, allowOwner, maxNodes, 0, Infinity);
-  lastPathNodes = r.nodes;
+  if (stats) stats.nodes = r.nodes;
   return r.path;
 }
 

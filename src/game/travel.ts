@@ -539,7 +539,8 @@ export function update(g: Game, dt: number): void {
         if (p && (p.tx !== t.tx || p.ty !== t.ty)) p = null;
         if (!p) p = g.tripPlan = { rid: r.id, tx: t.tx, ty: t.ty, job: new PathJob(g.world, r.x, r.y, t.tx, t.ty, -1, PATH_MAX) };
         p.job.step(budget);
-        budget = 0;
+        // 調べた分だけ量を減らす（すぐに答えが出た道探しなら、次の人も同じコマで引ける）。
+        budget -= p.job.spent;
         if (p.job.done) {
           r.path = p.job.result ?? [];
           r.pathFor = 'trip';
@@ -612,6 +613,8 @@ export function update(g: Game, dt: number): void {
       else { r.dir = Math.abs(s.x - r.x) > Math.abs(s.y - r.y) ? (s.x < r.x ? 1 : 2) : s.y < r.y ? 3 : 0; r.heading = Math.atan2(s.y - r.y, s.x - r.x); }
       continue;
     }
+    // 夜に聖堂へ逃げかけてやめた旅人は、聖堂への道を持っている：旅の道を引き直させる。
+    if (r.pathFor !== 'trip' && r.pathFor !== PLAN) planLater(r);
     if (!ready()) continue;
     if (!roadOpen(g, r)) {
       // 岸で待つ（足止めに気づいた時に経路が残っていれば、岸までは歩く）。

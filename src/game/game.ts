@@ -386,6 +386,8 @@ export class Game {
   tripPlan: { rid: number; tx: number; ty: number; job: PathJob } | null = null;
   /** このコマに住民の道探しが調べてよい残りの升目の数（residents.ts の PATH_BUDGET）。コマの外（確かめなど）では限らない。 */
   pathBudget = Infinity;
+  /** 直前の Residents.walkTo が道探しで調べた升目の数（道を引かなかったら 0）。保存しない。 */
+  walkNodes = 0;
   /** persist した回数（保存しない。重さの記録が、直前に保存したかを見る）。 */
   persists = 0;
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */
