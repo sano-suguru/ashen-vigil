@@ -134,25 +134,6 @@ describe('人の歩き方（§31）', () => {
     expect(res.passedWall, '囲いをすり抜けない').toBe(false);
   });
 
-  test('道のない行き先（囲いの中）へ向かって壁に突き当たったら、その場で足踏みせず、立つ姿になる', () => {
-    // 以前は道がないまま柵の手前で歩く姿を続け、柵へ突っ込み続けて見えた（夜番の持ち場が柵の向こうにずれた時など）。
-    const g = newGame();
-    const { gx, gy } = openCell(g);
-    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Math.abs(x) === 2 || Math.abs(y) === 2) block(g, gx + x, gy + y);
-    g.world.navVersion++;
-    const r = someone(g);
-    const from = at(gx - 3, gy);
-    r.x = from.x; r.y = from.y;
-    const goal = at(gx, gy);
-    Residents.setTask(g, r, 'wander', goal.x, goal.y);
-    let walking = 0;
-    for (let t = 0; t < 3; t += STEP) {
-      Residents.walkTo(g, r, goal.x, goal.y, STEP);
-      if (t > 1 && r.moving) walking += STEP;
-    }
-    expect(walking, '突き当たった後は歩く姿にならない').toBeLessThan(0.2);
-  });
-
   test('囲いの中に倒れた獲物は、道がなければ囲いの外から拾わない（着いたことにされても拾わない）', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 30);
@@ -267,29 +248,13 @@ describe('人の歩き方（§31）', () => {
     expect(stood, '歩く姿のまま止まらない').toBeLessThan(1);
   });
 
-  test('清めに出た司祭は、一番近い骨に手が届かなくても、手の届く別の骨を弔う', () => {
+  test('清めに出た司祭は、手の届く所に立てない骨（塞がった所の奥）は、離れた所から弔わず、向かい続けずに戻る', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
     const { gx, gy } = openCell(g);
-    for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) block(g, gx + x, gy + y);
-    g.world.navVersion++;
-    const { r, b, task, site } = priestAtBone(g, at(gx, gy), at(gx - 4, gy));
-    const open = at(gx - 10, gy);
-    const far = { id: g.id(), rid: -1, x: open.x, y: open.y, site: site.id };
-    g.remains.push(far);
-    for (let t = 0; t < 20 && g.remains.includes(far) && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
-    expect(g.remains.includes(far), '手の届く骨を弔った').toBe(false);
-    expect(g.remains.includes(b), '手の届かない骨は残る').toBe(true);
-  });
-
-  test('清めに出た司祭は、手の届く所に立てない骨（塞がった所の奥）は弔わず、ほかの骨へ・清めへ移る（その骨へ向かい続けない）', () => {
-    const g = newGame();
-    teleport(g, g.home.x, g.home.y + 30);
-    toDay(g);
-    const { gx, gy } = openCell(g);
-    // 骨のまわり 3×3 升を塞ぎ、立つ所を骨から 2 升（手の届かない所）にずらす。
-    for (let y = -1; y <= 1; y++) for (let x = -1; x <= 1; x++) block(g, gx + x, gy + y);
+    // 骨のまわり 5×5 升を塞ぎ、立つ所を骨から 3 升（手の届かない所）にずらす。
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) block(g, gx + x, gy + y);
     g.world.navVersion++;
     const c = at(gx, gy);
     const { r, b, task } = priestAtBone(g, c, at(gx - 6, gy));
