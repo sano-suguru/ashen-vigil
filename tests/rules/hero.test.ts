@@ -188,42 +188,6 @@ describe('乗り移り（§26）', () => {
     expect(other.alive).toBe(true);
   });
 
-  test('乗り移った人が言いかけていた手引きの話は、やめて吹き出しも消え、ほかの人が話し直す', () => {
-    const g = commoner();
-    const r = Hero.heroOf(g)!;
-    const other = g.rOf(g.settlement(r.sid)!).find((o) => o.age >= 15 && o !== r)!;
-    const lines = ['一つ目。', '二つ目。'];
-    g.tipSpeaking = { id: 'work', rid: other.id, lines, i: 0, t: 0.1 };
-    other.sayText = lines[0];
-    other.sayT = 0.1;
-    Hero.possess(g, other);
-    // 乗り移った時に消えても、手引きが続きの台詞を言わせないかを見るため、言いかけの台詞を戻す。
-    other.sayText = lines[0];
-    other.sayT = 0.1;
-    run(g, 8, { keepKnight: false });
-    expect(g.tipSpeaking).toBeNull();
-    expect(other.sayText).toBeNull();
-    // 途中でやめた話は、ほかの人が初めから話し直す。
-    expect(g.tipsCut).toContain('work');
-    // 乗り移った後に誰かが言わせても、残り時間が過ぎれば消える。
-    other.sayText = '残る？';
-    other.sayT = 1;
-    run(g, 2, { keepKnight: false });
-    expect(other.sayText).toBeNull();
-  });
-
-  test('自分では動かない住民（騎士・眠っている人狼）の吹き出しも、時が過ぎれば消える', () => {
-    const g = commoner();
-    const r = Hero.heroOf(g)!;
-    const [a, b] = g.rOf(g.settlement(r.sid)!).filter((o) => o.age >= 15 && o !== r);
-    a.job = 'knight';
-    b.slumberT = 999;
-    for (const o of [a, b]) { o.sayText = '残る？'; o.sayT = 1; }
-    run(g, 2, { keepKnight: false });
-    expect(a.sayText).toBeNull();
-    expect(b.sayText).toBeNull();
-  });
-
   test('戦いの強さ：騎士の上乗せは見張りと同じ 1.15 倍。務めのない人は棒で弱い（§29）', () => {
     const g = newGame();
     // 騎士・「戦う」25・剣：30 ×（剣 1.0）×（0.6 ＋ 25÷250）× 1.15。

@@ -245,6 +245,25 @@ describe('前線（§44 の試し）', () => {
     expect(cheers).not.toContain(r.sayText);
   });
 
+  test('体のない騎士の住民は描かれないので、勝ち鬨を上げない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    groundWatch(g, s);
+    const u = comer(g, s, 0, 150);
+    run(g, 1);
+    const f = g.watchFront.get(s.id)!;
+    const kr = g.rOf(s).find((o) => o.age >= 15 && o.id !== g.heroRid && o.job !== 'knight')!;
+    kr.job = 'knight';
+    g.npcs = g.npcs.filter((n) => n.rid !== kr.id);
+    const hold = { each: () => { kr.x = f.x; kr.y = f.y; kr.inside = null; } };
+    u.hp = 0;
+    u.deadT = 0.1;
+    run(g, 0.5, hold);
+    expect(f.done).toBe(true);
+    expect(['押し返したぞ！', 'やったぞ！', 'よし、退いた！', 'まだ立っているぞ！', '次も来い！', 'おおお！']).not.toContain(kr.sayText);
+  });
+
   test('その波を倒し切ったら前線を解き、夜番は持ち場へ戻る。同じ波の遅れてきた者が近づけば、また前線を作る', () => {
     const g = newGame();
     const s = village(g);

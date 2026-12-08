@@ -11,6 +11,7 @@ import { chapelOf } from './settlement';
 import { standCell as standCell_, cellCenter as cellCenter_, residentPassable as residentPassable_, wallBetween as wallBetween_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE } from './constants';
 import { hits as hits_, W_FOOT as W_FOOT_, residentLevel as residentLevel_, bodyLevel as bodyLevel_, H_PERCH as H_PERCH_, TOP_AT as TOP_AT_, onTop } from './height';
+import * as Npc from './npc';
 // 描く側が読む、登り切った所に着いたか（height.ts）。
 export { onTop };
 
@@ -596,15 +597,25 @@ const SAME_R = 70;
 /** 覚えた破れ目（同じ所かを見分ける）。 */
 export type Told = { x: number; y: number; kind: string; bid: number };
 
-/** 警鐘を鳴らして叫ぶ人（鐘つき、いなければ見張り。主人公・獣の姿・獣の夜の後の眠り・匿われている・感染した人は叫ばない）。 */
-export function ringerOf(g: Game, s: Settlement): Resident | undefined {
-  const can = (r: Resident) => r.age >= 15 && r.id !== g.heroRid && !r.down && !r.hidden && r.beast == null && r.slumberT == null && r.infectedDay == null && r.exiled == null;
-  return g.rOf(s).find((r) => r.job === 'bellringer' && can(r)) ?? g.rOf(s).find((r) => r.job === 'watchman' && can(r));
+/** 叫べる人（主人公・倒れ伏した・獣の姿・獣の夜の後の眠り・匿われている・感染した・追われた人は叫ばない）。 */
+function canCry(g: Game, r: Resident): boolean {
+  return r.age >= 15 && r.id !== g.heroRid && !r.down && !r.hidden && r.beast == null && r.slumberT == null && r.infectedDay == null && r.exiled == null;
 }
 
-/** 警鐘を鳴らした人が叫ぶ（叫べる人がいなければ、叫ばずに流す）。「も」は、その夜にもう破れ目を叫んでいた時だけ。 */
+/** 警鐘を鳴らして叫ぶ人（鐘つき、いなければ見張り）。 */
+export function ringerOf(g: Game, s: Settlement): Resident | undefined {
+  return g.rOf(s).find((r) => r.job === 'bellringer' && canCry(g, r)) ?? g.rOf(s).find((r) => r.job === 'watchman' && canCry(g, r));
+}
+
+/** 実際に叫ぶ人：外にいる鐘つき、いなければ外にいる見張り（家の中の吹き出しは見えないので、家で眠る鐘つきの代わりに外の者が叫ぶ）。 */
+export function crierOf(g: Game, s: Settlement): Resident | undefined {
+  const out = (o: Resident) => o.inside == null && canCry(g, o);
+  return g.rOf(s).find((o) => o.job === 'bellringer' && out(o)) ?? g.rOf(s).find((o) => o.job === 'watchman' && out(o));
+}
+
+/** 警鐘を鳴らした人が叫ぶ（外に叫べる人がいなければ、叫ばずに流す）。「も」は、その夜にもう破れ目を叫んでいた時だけ。 */
 function shout(g: Game, s: Settlement, a: NonNullable<ReturnType<Game['watchAlarm']['get']>>, x: number, y: number, cause?: Building): boolean {
-  const ringer = ringerOf(g, s);
+  const ringer = crierOf(g, s);
   if (!ringer) return false;
   ringer.sayText = alarmLine(g, s, ringer, x, y, cause, !!cause && g.watchNightCried.has(s.id));
   ringer.sayT = 4;
@@ -853,10 +864,7 @@ function updateFront(g: Game, s: Settlement): void {
     // 前線の真ん中は、群れの来る方角の輪の上（石段へ寄せない。勝ち鬨を上げる者もここから測る）。
     const R = ringR(s) - 22, p = standAt(g, s.x + Math.cos(a) * R, s.y + Math.sin(a) * R);
     g.watchFront.set(s.id, { a, wave: Math.max(seen.wave!, f?.wave ?? 0), x: p.x, y: p.y, gone: f?.gone });
-    // 叫ぶのは外にいる鐘つき、いなければ外にいる見張り（家で眠る鐘つきの代わりに、見張りが叫ぶ）。主人公には勝手に叫ばせない。
-    const out = (o: Resident) => o.inside == null && o.id !== g.heroRid;
-    const ringer = ringerOf(g, s);
-    const who = ringer && out(ringer) ? ringer : g.rOf(s).find((o) => o.job === 'watchman' && o.age >= 15 && !o.down && !o.hidden && o.beast == null && o.slumberT == null && o.infectedDay == null && o.exiled == null && out(o));
+    const who = crierOf(g, s);
     if (who) {
       const place = `${dirOf(s, from.x, from.y)}の${(site && SITE_WORD[site.kind]) ?? '闇'}`;
       who.sayText = draw(g, 'front', [`${place}から来るぞ！`, `${place}の方だ、群れが来る！`, `来たぞ、${place}からだ！`, `${place}から群れだ！ 皆、${dirOf(s, from.x, from.y)}へ！`]);
@@ -871,10 +879,11 @@ function updateFront(g: Game, s: Settlement): void {
   for (const r of g.rOf(s)) {
     if (n >= 3 || !r.alive || r.age < 15 || r.id === g.heroRid) continue;
     if (r.job !== 'watchman' && r.job !== 'knight' && !onWatch(g, r)) continue;
-    // NPC の騎士は、住民の記録ではなく体（npc.ts）が動いて吹き出しを出す。記録の位置や家の中かは古いままなので体で測る。
-    if (r.job !== 'knight' && (r.inside != null || r.down || r.hidden || r.slumberT != null || r.infectedDay != null || r.exiled != null)) continue;
-    const who: { x: number; y: number; sayText?: string | null; sayT?: number } | undefined = r.job === 'knight' ? g.npcs.find((k) => k.rid === r.id && !k.dead && !k.gone) : r;
-    if (!who || dist(who.x, who.y, f.x, f.y) > 120) continue;
+    // 騎士の住民は描かれないので、NPC の騎士の体（npc.ts）が声を上げる。記録の位置や家の中かは古いままなので体で測る（体のない騎士は言わない）。
+    const body = r.job === 'knight' ? Npc.npcOf(g, r) : undefined;
+    if (r.job === 'knight' ? !body : r.inside != null || !canCry(g, r)) continue;
+    const who: { x: number; y: number; sayText?: string | null; sayT?: number } = body ?? r;
+    if (dist(who.x, who.y, f.x, f.y) > 120) continue;
     who.sayText = draw(g, 'cheer', ['押し返したぞ！', 'やったぞ！', 'よし、退いた！', 'まだ立っているぞ！', '次も来い！', 'おおお！']);
     who.sayT = 3;
     n++;
