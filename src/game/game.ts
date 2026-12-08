@@ -4,7 +4,7 @@ import { nextLightFrame, makeLightCache } from './light';
 import { Rng } from '../core/rng';
 import { dist } from '../core/math';
 import { World } from '../world/world';
-import { FlowField, resetPathJobs, type PathJob } from '../world/nav';
+import { FlowField, landParts, resetPathJobs, type PathJob } from '../world/nav';
 import { SAVE_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CELL as EXPLORE_CELL_, DAYS_PER_SEASON } from './constants';
 // 毎コマ使うので手元に写す（テストでは、読み込んだ値を使うたびに問い合わせる形になり重い。CLAUDE.md）。
 const EXPLORE_W = EXPLORE_W_, EXPLORE_H = EXPLORE_H_, EXPLORE_CELL = EXPLORE_CELL_;
@@ -105,7 +105,7 @@ export interface LifeOver {
 /** 決まりのために灯りの一覧を作り直す間（秒）。 */
 const LIGHT_REFRESH = 0.1;
 /** 夜明けの仕事の残り（Game.dawnStage）のうち、川の様子を変える段。 */
-const RIVER_STAGE = 2;
+const RIVER_STAGE = 3;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
 export const SAVE_VERSION = 46;
@@ -378,8 +378,8 @@ export class Game {
   timing: { begin(): void; mark(name: string): void } | null = null;
   /**
    * 夜明けの仕事の残り（夜明けの一コマを軽くするため、重い仕事を続くコマへ一つずつ回す）。
-   * 3：木の伐採と育ち（Growth.onDawn）、2：川の様子（applyWeather。コマの終わりに変える）、1：獣を増やす（川を変えた後の通行で置く）。
-   * 0 は残りなし。
+   * 4：木の伐採と育ち（Growth.onDawn）、3：川の様子（applyWeather。コマの終わりに変える）、2：陸のつながりを数え直す（川を変えた後）、
+   * 1：獣を増やす（川を変えた後の通行で置く）。0 は残りなし。
    */
   dawnStage = 0;
   /**
@@ -937,8 +937,10 @@ export class Game {
 
   /** 夜明けの仕事の残りを一つ進める。 */
   private dawnRest(): void {
-    if (this.dawnStage === 3) Growth.onDawn(this);
+    if (this.dawnStage === 4) Growth.onDawn(this);
     else if (this.dawnStage === RIVER_STAGE) this.applyWeather();
+    // 川を変えた後の数え直しは、獣を増やすコマと分ける（どちらも重い）。変わっていなければ何もしない。
+    else if (this.dawnStage === 2) landParts(this.world);
     // 獣は川を変えた後に置く（凍った川の上に置いた獣が、解けた水の中に取り残されないように）。
     else if (this.dawnStage === 1) Wildlife.populate(this);
     this.dawnStage--;
@@ -1002,7 +1004,7 @@ export class Game {
     tm?.mark('夜明け：弔い・出来事');
     Records.onDawn(this, (rec) => Travel.spawnLegacy(this, rec));
     // 木の伐採と育ち、川の様子、獣を増やすのは、続くコマで一つずつ（dawnStage）。
-    this.dawnStage = 3;
+    this.dawnStage = 4;
   }
 
   /** 天候を決める。river が false なら、川の様子は後で applyWeather で変える（雪の歩みの重さはすぐ効かせる）。 */

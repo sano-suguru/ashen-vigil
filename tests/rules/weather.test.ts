@@ -83,7 +83,7 @@ describe('川', () => {
     // その次のコマの終わりに川を変える（同じコマの住民に、陸のつながりを数え直させない）。獣はまだ増やさない。
     g.update(STEP, null);
     expect(g.world.riverMode).toBe(want);
-    expect(g.dawnStage).toBe(1);
+    expect(g.dawnStage).toBe(2);
     // 歩行格子は作り直さない（水の升目だけ直した格子が、作り直した格子と同じ）。
     expect(g.navDirty).toBe(false);
     const nav = g.world.nav.slice(), owner = g.world.navOwner.slice();
@@ -91,6 +91,9 @@ describe('川', () => {
     let diff = 0;
     for (let k = 0; k < nav.length; k++) if (nav[k] !== g.world.nav[k] || owner[k] !== g.world.navOwner[k]) diff++;
     expect(diff).toBe(0);
+    // 次のコマで陸のつながりを数え直し、その次のコマで獣を増やす（重い二つを一コマに重ねない）。
+    g.update(STEP, null);
+    expect(g.dawnStage).toBe(1);
     const before = g.animals.length;
     g.update(STEP, null);
     expect(g.dawnStage).toBe(0);
