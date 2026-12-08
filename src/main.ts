@@ -89,6 +89,7 @@ function beginLapse(years: number): void {
   Flow.startBetween(game, years);
   // 亡くなった人の集落を映す（落ちていても、その場所を映したまま）。
   const v = lapseView(game.flowing!.snap.sid);
+  renderer.cam.lift = 0; // 高い所で引いていた分は持ち越さない（§45）
   lapse = { credit: 0, slowT: 0, skip: false, last: performance.now(), ...v, frame0: renderer.cam.frame };
   ui.timelapse();
 }
@@ -104,6 +105,7 @@ function beginMemory(onStart: () => void): void {
   const hero = Hero.heroOf(game);
   const m = hero ? Memory.start(game, hero) : null;
   if (!hero || !m) { ui.memoryEnd(onStart); return; }
+  renderer.cam.lift = 0; // 高い所で引いていた分は持ち越さない（§45）
   memory = { m, onStart, last: performance.now(), ...lapseView(hero.sid), frame0: renderer.cam.frame, plan: Past.pastPlan(game) };
   ui.memoryLapse();
   ui.memoryHead(Memory.eraAt(game, m), Memory.seasonAt(game, m), 0);

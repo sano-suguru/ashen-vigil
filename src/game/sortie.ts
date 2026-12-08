@@ -11,15 +11,19 @@ import type { Game } from './game';
 import type { Building, Resident, Settlement } from './types';
 import { dist as dist_, angleDiff as angleDiff_ } from '../core/math';
 import { ringR as ringR_ } from './ring';
-import { isGate } from './buildings';
+import { isGate as isGate_ } from './buildings';
 import { skill } from './skills';
 import * as Watch from './watch';
 import * as Gate from './gate';
 import * as Hero from './hero';
-import { H_GROUND, bodyLevel } from './height';
+import { H_GROUND as H_GROUND_, bodyLevel as bodyLevel_ } from './height';
 
 // 毎コマ使うので手元に写す（CLAUDE.md）。
-const dist = dist_, angleDiff = angleDiff_, ringR = ringR_;
+const dist = dist_, angleDiff = angleDiff_, ringR = ringR_, isGate = isGate_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_;
+const workingGate = Gate.workingGate, openable = Gate.openable, setOpen = Gate.setOpen;
+// watch.ts とは読み込み合い（watch → npc → residents → この file）で、読み込んだ時にはまだ値がないので、初めて使う時に写す。
+let frontSee = 0;
+const seeR = (): number => frontSee || (frontSee = Watch.FRONT.see);
 
 /** 先頭に立つ者が主人公であることを示す印。 */
 export const HERO = -2;
@@ -73,7 +77,13 @@ export function update(g: Game, dt: number): void {
     // 群れが柵に着いた（柵・門が叩かれている・破られた）：柵の内へ戻る。
     else if (g.watchStruck.has(sid) || g.watchAlarm.has(sid)) end(g, sid, 'fence');
     // 見張りが群れに気づく遠さより先へは、ついて行かない（戻る間がなくなる）。
-    else if (dist(at.x, at.y, s.x, s.y) > ringR(s) + Watch.FRONT.see) end(g, sid, 'far');
+    else if (dist(at.x, at.y, s.x, s.y) > ringR(s) + seeR()) end(g, sid, 'far');
+  }
+  // 戻って柵の内まで着いた者は、連れ帰れた（その後に外で斃れても、打って出て斃れたとは書かない）。
+  for (const id of g.sortieWent.keys()) {
+    if (g.sortieOut.has(id)) continue;
+    const r = g.resident(id), s = r && g.settlement(r.sid);
+    if (!r?.alive || !s || dist(r.x, r.y, s.x, s.y) < ringR(s)) g.sortieWent.delete(id);
   }
   for (const [sid, f] of g.watchFront) {
     const s = g.settlement(sid);
@@ -94,6 +104,8 @@ function seeLeave(g: Game, s: Settlement, id: number, a: number): void {
   if (now == null) return;
   g.sortieSide.set(key, now);
   if (was !== false || !now || g.sorties.has(s.id)) return;
+  // 群れがもう柵に着いている（柵・門が叩かれている・警鐘が鳴っている）間は打って出ない（出てもすぐ戻ることになる）。
+  if (g.watchStruck.has(s.id) || g.watchAlarm.has(s.id)) return;
   if (Math.abs(angleDiff(Math.atan2(at.y - s.y, at.x - s.x), a)) > SORTIE.side) return;
   begin(g, s, id);
 }
@@ -104,6 +116,8 @@ const JOIN = ['行くぞ！', '俺も行く！', '背中は任せろ！', '置�
 const STAY_FEW = ['俺は柵を守る！', '誰かが柵に残らないと！', 'ここは任せろ、柵は俺が守る！', '柵が空になる、俺は残る！'];
 const STAY_HURT = ['この傷じゃ足手まといだ…', '悪い、もう走れない…', '柵の内で踏ん張る！'];
 const STAY_WEAK = ['俺には無理だ…！', '外は…外は無理だ！', 'すまない、ここで待つ！'];
+/** 残る守り手も足り、傷も技も足りるのに、くじで行かなかった者（ためらう）。 */
+const STAY_BALK = ['…俺は、ここで待つ。', 'すまない、足がすくむ…', '柵の内で迎え撃つ！'];
 
 /** 先頭に立つ者の名（記録と家族の言葉に使う）。 */
 function leaderName(g: Game, id: number): string {
@@ -137,7 +151,7 @@ export function begin(g: Game, s: Settlement, lead: number): void {
   const line = frontLine(g, s);
   // 柵の内に残る守り手：前線に並ばない夜番（見張り台・破られた所の持ち場）と見張り。
   const keep = g.rOf(s).filter((r) => r.alive && !r.down && r.inside == null && r.id !== g.heroRid && !line.includes(r)
-    && (r.job === 'watchman' || Watch.onWatch(g, r))).length;
+    && r.task?.kind !== 'flee' && !g.watchFalling.has(r.id) && (r.job === 'watchman' || Watch.onWatch(g, r))).length; // 傷で退いている者は数えない
   // 先に決めるのは、行く気の強い者から（強い者が先に名乗り出る）。
   const order = line.map((r) => ({ r, p: joinChance(g, lead, r) })).sort((a, b) => b.p - a.p || a.r.id - b.r.id);
   const maxGo = Math.max(0, line.length + keep - SORTIE.stay);
@@ -149,12 +163,12 @@ export function begin(g: Game, s: Settlement, lead: number): void {
     r.sayText = text; r.sayT = 3; said[kind]++;
   };
   for (const { r, p } of order) {
-    let why: 'few' | 'hurt' | 'weak' | null = null;
+    let why: 'few' | 'hurt' | 'weak' | 'balk' | null = null;
     if (r.hp < SORTIE.hurt) why = 'hurt';
     else if (members.size >= maxGo) why = 'few';
-    else if (!g.rng.chance(p)) why = skill(r, 'fight') < 40 ? 'weak' : 'few';
+    else if (!g.rng.chance(p)) why = skill(r, 'fight') < 40 ? 'weak' : 'balk';
     if (why) {
-      say(r, 'stay', Watch.drawLine(g, `stay_${why}`, why === 'few' ? STAY_FEW : why === 'hurt' ? STAY_HURT : STAY_WEAK));
+      say(r, 'stay', Watch.drawLine(g, `stay_${why}`, why === 'few' ? STAY_FEW : why === 'hurt' ? STAY_HURT : why === 'weak' ? STAY_WEAK : STAY_BALK));
       continue;
     }
     members.add(r.id);
@@ -211,7 +225,11 @@ export function followSpot(g: Game, s: Settlement, r: Resident): { x: number; y:
   const a = Math.atan2(at.y - s.y, at.x - s.x);
   const side = i === 0 ? 1 : (i % 2 ? -1 : 1) * Math.ceil((i + 1) / 2);
   const back = 14 + (i >> 1) * 6;
-  return { x: at.x - Math.cos(a) * back - Math.sin(a) * side * SORTIE.slot * 0.6, y: at.y - Math.sin(a) * back + Math.cos(a) * side * SORTIE.slot * 0.6 };
+  let x = at.x - Math.cos(a) * back - Math.sin(a) * side * SORTIE.slot * 0.6, y = at.y - Math.sin(a) * back + Math.cos(a) * side * SORTIE.slot * 0.6;
+  // 柵の上や内側に立つ所にしない（先頭が柵のすぐ外にいる時も、ついて行った者は輪の外に立つ）。
+  const R = ringR(s) + SORTIE.out + 4, d = dist(x, y, s.x, s.y);
+  if (d < R) { const b = Math.atan2(y - s.y, x - s.x); x = s.x + Math.cos(b) * R; y = s.y + Math.sin(b) * R; }
+  return { x, y };
 }
 
 /** 打って出ている者（守り手の並びからは外す）。 */
@@ -230,14 +248,14 @@ function closeGates(g: Game, dt: number): void {
   // 門の升目を覚えている門だけを見る（毎コマ、世界じゅうの建物をなめない）。
   for (const id of g.gateCells.keys()) {
     const b = g.building(id);
-    if (!b || !isGate(b.type) || !b.open || !Gate.workingGate(b) || !Gate.openable(g, b)) { if (g.gateLeft.size) g.gateLeft.delete(id); continue; }
+    if (!b || !isGate(b.type) || !b.open || !workingGate(b) || !openable(g, b)) { if (g.gateLeft.size) g.gateLeft.delete(id); continue; }
     const k = g.body;
     if (!k.dead && k.inside == null && dist(k.x, k.y, b.x, b.y) < SORTIE.gateR) { g.gateLeft.delete(b.id); continue; }
     const t = (g.gateLeft.get(b.id) ?? 0) + dt;
     g.gateLeft.set(b.id, t);
     if (t < SORTIE.gateWait && coming(g, b)) continue;
     g.gateLeft.delete(b.id);
-    Gate.setOpen(g, b, false);
+    setOpen(g, b, false);
   }
 }
 

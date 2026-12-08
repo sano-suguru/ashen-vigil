@@ -76,6 +76,37 @@ describe('打って出る（§45）', () => {
     for (const r of m) expect(Watch.frontPost(g, s, r)).toBeNull();
   });
 
+  test('群れがもう柵に着いている間（柵が叩かれている）に出ても、打って出たとはみなさない', () => {
+    const g = newGame();
+    const s = night(g);
+    for (const r of g.rOf(s)) fit(r);
+    const { pin } = horde(g, s, 0);
+    const b = g.bOf(s).find((o) => o.type === 'palisade' && !o.broken)!;
+    const strike = () => { pin(); g.watchStruck.set(s.id, [{ bid: b.id, t: 5, recheck: 0 } as never]); };
+    run(g, 1, { each: strike });
+    const inn = at(s, 0, -40), out = at(s, 0, 40);
+    g.body.x = inn.x; g.body.y = inn.y;
+    run(g, 0.1, { each: strike });
+    g.body.x = out.x; g.body.y = out.y;
+    run(g, 0.2, { each: () => { strike(); g.body.x = out.x; g.body.y = out.y; } });
+    expect(g.sorties.has(s.id)).toBe(false);
+    expect(g.sortieWent.size).toBe(0); // 誰も名乗り出ていない（始めてすぐ解いたのでもない）
+  });
+
+  test('先頭が柵のすぐ外にいても、ついて行った者の立つ所は輪の外', () => {
+    const g = newGame();
+    const s = night(g);
+    for (const r of g.rOf(s)) fit(r);
+    const { pin } = horde(g, s, 0);
+    goOut(g, s, 0, pin);
+    const near = at(s, 0, Sortie.SORTIE.out + 2);
+    g.body.x = near.x; g.body.y = near.y;
+    for (const id of g.sorties.get(s.id)!.members) {
+      const p = Sortie.followSpot(g, s, g.resident(id)!)!;
+      expect(Math.hypot(p.x - s.x, p.y - s.y)).toBeGreaterThan(ringR(s) + Sortie.SORTIE.out);
+    }
+  });
+
   test('群れの来ない側から出ても、誰もついて行かない', () => {
     const g = newGame();
     const s = night(g);
@@ -228,6 +259,28 @@ describe('連れ帰れなかった（§45）', () => {
     r.x = s.x; r.y = s.y;
     Residents.die(g, r, '屍者に襲われた');
     expect(kin.sortieWord).toBeUndefined();
+  });
+});
+
+describe('連れ帰れた後（§45）', () => {
+  test('一度柵の内まで戻った者は、その後に柵の外で斃れても、打って出て斃れたとは書かない', () => {
+    const g = newGame();
+    const s = night(g);
+    for (const r of g.rOf(s)) fit(r);
+    const { pin } = horde(g, s, 0);
+    goOut(g, s, 0, pin);
+    const r = g.resident([...g.sorties.get(s.id)!.members][0])!;
+    // 主人公が戻り、ついて行った者も柵の内まで戻る。
+    const inn = at(s, 0, -40);
+    g.body.x = inn.x; g.body.y = inn.y;
+    run(g, 0.1, { each: pin });
+    r.x = s.x; r.y = s.y;
+    run(g, 0.1, { each: pin });
+    // また外へ出て斃れる。
+    const o = at(s, 0, 60);
+    r.x = o.x; r.y = o.y;
+    Residents.die(g, r, '屍者に襲われた');
+    expect(r.record.some((n) => n.text.includes('打って出て'))).toBe(false);
   });
 });
 
