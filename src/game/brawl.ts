@@ -1,11 +1,13 @@
-// 人の側（住民の守り手と NPC の騎士）の戦い方（設計書 §47）：狙う敵を選ぶ・敵の振りかぶりを見て下がる・
+// 人の側（住民の守り手と NPC の騎士）の戦い方（設計書 §47）：狙う敵を選ぶ・敵の振りかぶりを見て下がるか弾く・
 // 同じ敵のまわりを分け合い、技の高い人は構えを持つ敵の後ろへ回り込む・技と傷で振りの間が変わる。
-// くじは振らない。違いは「戦う」の技・傷・灯り・場の形・敵が誰を狙っているかから出す（§15）。
+// 違いは「戦う」の技・傷・灯り・場の形・敵が誰を狙っているかから出す（§15）。くじを振るのは、弾くか下がるかの一つだけで、
+// その重みも同じ原因から決める（§47）。
 import type { Game } from './game';
 import type { Settlement, Undead } from './types';
 import { angleDiff } from '../core/math';
 import { wallBetween as wallBetween_ } from '../world/nav';
-import { guardsFrom as guardsFrom_, USTATS as USTATS_ } from './undead';
+import { guardsFrom as guardsFrom_, USTATS as USTATS_, parried as parried_ } from './undead';
+import { PARRY, PARRIABLE, parryChance } from './arms';
 import { lightAt as lightAt_ } from './light';
 import { bodyLevel as bodyLevel_, H_GROUND as H_GROUND_ } from './height';
 // 守り手ごと・敵ごとに毎コマ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。
@@ -165,3 +167,55 @@ export function matesNear(g: Game, s: Settlement, u: Undead, me: Fighter, R = 60
   if (!k.down && bodyLevel(g) === H_GROUND_ && Math.hypot(k.x - u.x, k.y - u.y) <= R) out.push(k);
   return out;
 }
+
+/** 気づいた振りかぶりを弾くかの決め（一つの振りかぶりに一度だけ決める。§44）。start は振りかぶり始めた時、last は前に弾いた時（nowOf の時）。 */
+export interface ParryPlan { foe: number; start: number; parry: boolean; last: number }
+
+const planKey = (me: Fighter): string => (me.kind === 'npc' ? 'n' : 'r') + me.id;
+const nowOf = (g: Game): number => g.clock.day * 1e4 + g.clock.t;
+
+/** 弾ける敵の一撃か（重すぎる主・人狼・突進・下から来るもの・鴉は弾けない。主人公と同じ）。 */
+export function canParry(u: Undead): boolean {
+  return PARRIABLE.has(u.kind) && !u.boss;
+}
+
+/**
+ * 気づいた振りかぶり u を、下がらずにその場で構えて弾きにいくか（§44）。見込みは技・気づいてから振り下ろしまでの余裕・傷から決め
+ * （arms.ts の parryChance）、一つの振りかぶりに一度だけくじを振る（毎コマ振り直すと、いつかは必ず弾くことになるため）。
+ * 前に弾いてから PARRY.cd の間は弾きにいかない（主人公の構え直しと同じ）。
+ */
+export function willParry(g: Game, me: Fighter, u: Undead, skill: number, hurt: boolean): boolean {
+  const now = nowOf(g), start = now - u.attackT, key = planKey(me);
+  const p = g.parryPlan.get(key);
+  if (p && p.foe === u.id && Math.abs(p.start - start) < 0.1) return p.parry;
+  const last = p?.last ?? -1e9;
+  let parry = false;
+  if (canParry(u) && now - last >= PARRY.cd) parry = g.rng.chance(parryChance(skill, ustats()[u.kind].wind - reactOf(g, skill, me.x, me.y), hurt));
+  g.parryPlan.set(key, { foe: u.id, start, parry, last });
+  return parry;
+}
+
+/** 弾こうと構えている間か（構えの姿を描くため）。 */
+export function parrying(g: Game, me: Fighter): boolean {
+  const p = g.parryPlan.get(planKey(me));
+  if (!p?.parry) return false;
+  const u = g.undead.find((o) => o.id === p.foe);
+  return !!u && u.winding && u.deadT <= 0 && Math.abs(nowOf(g) - u.attackT - p.start) < 0.1;
+}
+
+/**
+ * 弾こうと構えていた者が、その振りかぶりの一撃を正面から受けて弾く（§44）。弾けば true（傷は受けない）。facing はその者の向き。
+ * 弾いた敵はよろめき、構えも崩れる（主人公のパリィと同じ。画面の揺れと止めは主人公の時だけ）。
+ */
+export function parryBlow(g: Game, u: Undead, me: Fighter, facing: number): boolean {
+  const p = g.parryPlan.get(planKey(me));
+  if (!p?.parry || p.foe !== u.id) return false;
+  const now = nowOf(g);
+  if (Math.abs(now - u.attackT - p.start) >= 0.1) return false; // 前の振りかぶりで決めた構え
+  if (Math.abs(angleDiff(facing, Math.atan2(u.y - me.y, u.x - me.x))) >= 1.25) return false;
+  p.parry = false;
+  p.last = now;
+  (parriedL ??= parried_)(g, u, me.x, me.y);
+  return true;
+}
+let parriedL: typeof parried_ | undefined;

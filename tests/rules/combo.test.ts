@@ -17,6 +17,7 @@ function hero(job: 'watchman' | 'farmer' | 'priest', sword = false): Game {
   r.age = 25; r.job = job; Hero.refreshBody(g);
   if (sword) g.body.gear.sword = 1;
   g.undead.length = 0;
+  g.npcs.length = 0; // そばの騎士が、確かめの敵を斬らないように
   return g;
 }
 

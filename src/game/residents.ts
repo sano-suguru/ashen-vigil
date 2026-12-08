@@ -20,7 +20,7 @@ import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
-import { damageUndead, strikeArmor, strikeWith, guardsFrom, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
+import { damageUndead, strikeArmor, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
 import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_ } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
@@ -35,6 +35,8 @@ let matesL: typeof Brawl.matesNear | undefined, awayL: typeof Brawl.stepAway | u
 const matesNear: typeof Brawl.matesNear = (g, s, u, me, R) => (matesL ??= Brawl.matesNear)(g, s, u, me, R);
 const stepAway: typeof Brawl.stepAway = (g, me, u, step, ok) => (awayL ??= Brawl.stepAway)(g, me, u, step, ok);
 const swingGap: typeof Brawl.swingGap = (b, sk, hurt) => (gapL ??= Brawl.swingGap)(b, sk, hurt);
+let parryL: typeof Brawl.willParry | undefined;
+const willParry: typeof Brawl.willParry = (g, me, u, sk, hurt) => (parryL ??= Brawl.willParry)(g, me, u, sk, hurt);
 
 /**
  * 主人公が、守り手の立つ所（持ち場か前線）のそばの地面で戦っている（夜の守り手が踏みとどまる。§44）。
@@ -91,6 +93,9 @@ import { altarUp } from './miasma';
 import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
 import * as Hero from './hero';
+import { COMBO as COMBO_, CHAIN as CHAIN_, armsOf as armsOf_, chainGap as chainGap_, nextStep as nextStep_, type ComboStep } from './arms';
+// 守り手ごとに毎コマ使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
+const COMBO = COMBO_, CHAIN = CHAIN_, armsOf = armsOf_, chainGap = chainGap_, nextStep = nextStep_;
 import { swornCount } from './oath';
 import * as Jobs from './jobs';
 import * as Events from './events';
@@ -2059,6 +2064,14 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   //   突きを溜めている途中でも、振り出す前なら溜めを捨てて下がる。
   if (r.attackT < Motion.MELEE_WIND) {
     const th = threatOf(g, me, sk);
+    // 気づいた振りかぶりを、下がらずにその場で構えて手の武器で弾くこともある（技・余裕・傷で重みを付けて決める。§44・§47）。
+    if (th && willParry(g, me, th, sk, r.hp < 40)) {
+      r.attackT = 0;
+      r.state = 'fight';
+      r.moving = false;
+      faceToward(r, th.x, th.y);
+      return true;
+    }
     const to = th && stepAway(g, me, th, DODGE_STEP, (x, y) => canStand(g, x, y));
     if (to) {
       r.attackT = 0;
@@ -2080,16 +2093,20 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   }
   r.state = 'fight';
   if (r.attackT > 0) {
+    // 武器ごとの連撃（§44）：段ごとに振りの長さ・傷・届く長さ・押し戻しが違う。
+    const steps = COMBO[armsOf(r.job, r.age).kind], st = steps[Math.min(steps.length - 1, r.combo ?? 0)];
     const was = r.attackT;
-    r.attackT += dt;
+    r.attackT += dt / st.t;
     // 風を切る音は、溜めの後に振り出す瞬間に（溜めの始めではなく）。
     if (was < Motion.MELEE_WIND && r.attackT >= Motion.MELEE_WIND) g.play(r.job === 'watchman' ? 'thrust' : 'swing', r.x, r.y, 0.4);
     if (r.attackT >= Motion.MELEE_HIT) {
       r.attackT = 0;
       r.strikeT = 0;
-      r.cooldown = swingGap(1.25, sk, r.hp < 40); // 技が高いほど短く、深手で長い（人ごとに拍子がずれる。§47）
-      if (dist(r.x, r.y, foe.x, foe.y) < 32 && !wallBetween(g.world, r.x, r.y, foe.x, foe.y)) {
-        strikeFoe(g, foe, dmg, Math.atan2(foe.y - r.y, foe.x - r.x), r.job === 'watchman' ? 'pierce' : 'blunt');
+      // 技が高いほど短く、深手で長い（人ごとに拍子がずれる。§47）。連撃の中の段は詰め、最後の段の後に長く休む（§44）。
+      r.cooldown = chainGap(steps, r.combo ?? 0, swingGap(1.25, sk, r.hp < 40));
+      r.comboUntil = (r.combo ?? 0) + 1 < steps.length ? now + r.cooldown + CHAIN.window : undefined;
+      if (dist(r.x, r.y, foe.x, foe.y) < 32 + st.range && !wallBetween(g.world, r.x, r.y, foe.x, foe.y)) {
+        strikeFoe(g, foe, dmg * st.dmg, Math.atan2(foe.y - r.y, foe.x - r.x), r.job === 'watchman' ? 'pierce' : 'blunt', st);
         practice(g, r, 'fight', 1);
       }
     }
@@ -2115,7 +2132,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   else {
     r.moving = false;
     faceToward(r, foe.x, foe.y);
-    if (r.cooldown <= 0) r.attackT = 0.001;
+    if (r.cooldown <= 0) { r.combo = nextStep(COMBO[armsOf(r.job, r.age).kind], r.combo, r.comboUntil, now); r.attackT = 0.001; }
   }
   if (toAp && g.walkNoPath) { skipFor(g.watchApSkip, r, foe.id, now); forgetPath(r); }
   return true;
@@ -2125,13 +2142,17 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
  * 槍の一突き・矢の一本が敵に当たる（a は打った者から敵への向き）。空の鎧は鎧で受ける。骸骨兵・屍騎士・構えを持つ主は、
  * 主人公の剣と同じく、向いている側から来た一撃を盾で受けて構えが削れ、横・後ろからなら体力に通る（§28）。
  */
-export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number, style: Strike): void {
+export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number, style: Strike, st?: ComboStep): void {
   if (foe.kind === 'armor') strikeArmor(g, foe, dmg);
   else if (guardsFrom(foe, a + Math.PI)) {
-    foe.guard -= dmg;
+    foe.guard -= dmg * (st?.heavy ? 1.5 : 1); // 連撃の重い段は構えを大きく削る（主人公の重い一撃と同じ。§44）
     g.play('block', foe.x, foe.y, 0.6);
     if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = 2; foe.winding = false; g.play('guard_break', foe.x, foe.y); } // 構えも崩れる（主人公・騎士が崩した時と同じ）
-  } else { strikeWith(style); damageUndead(g, foe, dmg, Math.cos(a) * 5, Math.sin(a) * 5); strikeWith('cut'); }
+  } else {
+    const kb = 5 * (st?.knock ?? 1);
+    strikeWith(style); damageUndead(g, foe, dmg, Math.cos(a) * kb, Math.sin(a) * kb); strikeWith('cut');
+    if (st?.daze) dazeFoe(foe, st.daze); // 棒の二打目
+  }
 }
 
 /** 弓を引き絞る秒数と、射た後の間（§36）。 */

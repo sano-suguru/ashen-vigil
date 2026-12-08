@@ -47,6 +47,7 @@ const ATTACK_POSE: KnPose[] = ['attack', 'attack2', 'attack3'];
 const RECOIL = new Set<Undead['kind']>(['zombie', 'skeleton', 'bloated', 'dog', 'deadknight']); // 人狼は打たれても止まらないので、のけぞる姿も見せない
 import * as Hero from '../game/hero';
 import * as Notice from '../game/notice';
+import * as Brawl from '../game/brawl';
 import { bellSwinging, BEAST, threatNear } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { clamp, lerp } from '../core/math';
@@ -2952,11 +2953,12 @@ export class Renderer {
   }
   private drawNpc(g: Game, n: NpcKnight, time: number): void {
     this.shadow(n.x, n.y, 6, 0.35);
-    let pose: 'idle' | 'walk' | 'attack' | 'hurt' | 'down' = 'idle';
+    let pose: KnPose = 'idle';
     let frame = Math.floor(n.anim);
     if (n.dead) pose = 'down';
-    else if (n.action === 'attack') { pose = 'attack'; frame = n.actionT < 0.2 ? 0 : n.actionT < 0.38 ? 1 : 2; }
+    else if (n.action === 'attack') { pose = ATTACK_POSE[n.combo ?? 0] ?? 'attack'; frame = n.actionT < 0.2 ? 0 : n.actionT < 0.38 ? 1 : 2; } // 連撃の段ごとの姿（主人公と同じ。§44）
     else if (n.action === 'hurt') pose = 'hurt';
+    else if (Brawl.parrying(g, { kind: 'npc', id: n.id, x: n.x, y: n.y })) pose = 'block'; // 振りかぶりを弾こうと構えている（§44）
     else if (n.moving) pose = 'walk';
     const torch = g.night && !n.dead;
     const step = this.facing.step(n, worldStep(n.facing), pose === 'walk', frame, time);

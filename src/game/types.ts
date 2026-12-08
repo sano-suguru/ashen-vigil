@@ -152,6 +152,9 @@ export interface Resident {
   carrying: { res: Resource; amt: number } | null;
   cooldown: number;
   attackT: number;
+  /** 地面での連撃の、今振っている（振った）段と、次の段につなげられる時（nowOf の時。§44） */
+  combo?: number;
+  comboUntil?: number;
   /** 一突きを当てた・矢を放った・石を落としてからの秒数（振り抜く姿を描くため。motion.ts）。 */
   strikeT?: number;
   hurtT: number;
@@ -945,6 +948,9 @@ export interface NpcKnight {
   actionT: number;
   hitDone: boolean;
   cooldown: number;
+  /** 剣の連撃の、今振っている（振った）段と、次の段につなげられる時（nowOf の時。§44） */
+  combo?: number;
+  comboUntil?: number;
   anim: number;
   moving: boolean;
   /** 倒れた（その場で死ぬ。§29：もう目覚めない）。 */

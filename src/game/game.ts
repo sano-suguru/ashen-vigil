@@ -416,6 +416,8 @@ export class Game {
   watchStruckGoing = new Map<number, import('./watch').Struck>();
   /** 夜の守り手がいま狙っている敵（住民 ID → 敵の ID。目移りしないため。§47）。保存しない。 */
   watchFoe = new Map<number, number>();
+  /** 人の側が気づいた振りかぶりを弾くか（'r' + 住民 ID・'n' + 騎士 ID → 決め。brawl.ts。§44）。保存しない。 */
+  parryPlan = new Map<string, import('./brawl').ParryPlan>();
   /** 夜の守り手が、道が見つからずに少しの間狙わない敵（住民 ID → 敵の ID → 狙わない終わりの時。夜明けに空にする。保存しない。§46）。 */
   watchFoeSkip = new Map<number, Map<number, number>>();
   /** 夜の守り手が、寄る先（回り込む先など）へ道が見つからず、少しの間まっすぐ寄る敵（住民 ID → 敵の ID → 終わりの時。夜明けに空にする。保存しない。§46）。 */

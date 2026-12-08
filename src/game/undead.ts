@@ -23,6 +23,7 @@ import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
 import { hurtBody, heroLightAt } from './body';
 import { PARRY, PARRIABLE } from './arms';
+import * as Brawl from './brawl';
 import * as Hero from './hero';
 
 import { hurtResident, evacuate } from './residents';
@@ -2417,7 +2418,11 @@ function resolveAttack(g: Game, u: Undead): void {
   }
   if (u.targetKind === 'npc') {
     const n = g.npc(u.targetId);
-    if (n && preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < st.range + 6 && reaches(g, u, n.x, n.y)) hurtNpc(g, n, dmg, u.kind);
+    if (n && preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < st.range + 6 && reaches(g, u, n.x, n.y)) {
+      // 構えて待っていた騎士は、正面から受けた一撃を弾き、すぐ斬り返す（§44）。
+      if (Brawl.parryBlow(g, u, { kind: 'npc', id: n.id, x: n.x, y: n.y }, n.facing)) n.cooldown = 0;
+      else hurtNpc(g, n, dmg, u.kind);
+    }
     else g.play(u.kind === 'skeleton' || u.kind === 'deadknight' ? 'swing' : 'claw', u.x, u.y, 0.5);
     return;
   }
@@ -2436,6 +2441,8 @@ function resolveAttack(g: Game, u: Undead): void {
       return;
     }
     if (dist(u.x, u.y, r.x, r.y) < st.range + 6 && reaches(g, u, r.x, r.y)) {
+      // 構えて待っていた守り手は、正面から受けた一撃を手の武器で弾き、すぐ打ち返す（§44）。
+      if (!r.down && Brawl.parryBlow(g, u, { kind: 'resident', id: r.id, x: r.x, y: r.y }, r.heading)) { r.cooldown = 0; return; }
       hurtResident(g, r, dmg, u.kind);
       if (u.kind === 'wraith') g.play('wraith_shriek', u.x, u.y, 0.7);
     }
