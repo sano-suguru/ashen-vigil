@@ -462,7 +462,7 @@ function warnHero(g: Game, dt: number): void {
   // 叫ぶのは、主人公を見ている（そばの外に立つ）守り手。主人公の集落の者でなくても叫ぶ。
   let who: Resident | null = null, wd = WATCHER_R;
   for (const o of g.residents) {
-    if (!o.alive || o.down || o.inside != null || o.age < 15 || o.id === g.heroRid || o.trip) continue;
+    if (!o.alive || o.down || o.inside != null || o.age < 15 || o.id === g.heroRid || o.trip || o.job === 'knight' || o.slumberT != null) continue;
     if (Math.abs(o.x - k.x) > WATCHER_R || Math.abs(o.y - k.y) > WATCHER_R) continue;
     const d = dist(o.x, o.y, k.x, k.y);
     if (d < wd) { wd = d; who = o; }

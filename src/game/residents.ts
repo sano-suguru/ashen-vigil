@@ -377,7 +377,6 @@ export function update(g: Game, dt: number): void {
     // 倒れ伏している間は動かない（血・呼ぶ声・起こされるのは downed.ts。§45）。
     if (r.down) {
       r.moving = false; r.state = 'idle'; r.task = null;
-      if (r.sayT > 0 && (r.sayT -= dt) <= 0) r.sayText = null;
       continue;
     }
     r.cooldown = Math.max(0, r.cooldown - dt);
