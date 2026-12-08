@@ -694,6 +694,11 @@ function dirOf(s: Settlement, x: number, y: number): string {
  * くじ袋から一つ引く（袋が空になるまで同じ物を引かない。§15）。袋を詰め直す時は、世界の種と日と回数から作るくじで混ぜ、
  * 世界の成り行きのくじ（g.rng）は使わない（袋は保存しないので、読み込み直しても世界の流れが変わらないように）。
  */
+/** くじ袋から一言を引く（同じ言い方が続かないように。§15 の 4）。 */
+export function drawLine(g: Game, key: string, list: string[]): string {
+  return draw(g, key, list);
+}
+
 function draw<T>(g: Game, key: string, list: T[]): T {
   let bag = g.alarmBag.get(key);
   if (!bag || !bag.length) {

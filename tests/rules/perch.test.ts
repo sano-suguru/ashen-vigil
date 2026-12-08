@@ -195,7 +195,7 @@ describe('主人公が登る（§36）', () => {
     expect(Math.hypot(g.body.x - rp.foot.x, g.body.y - rp.foot.y)).toBeLessThan(0.01);
   });
 
-  test('上で倒れた主人公の亡骸は、登り口に残る', () => {
+  test('上で倒れた主人公は登り口に倒れ伏し、亡骸も登り口に残る', () => {
     const g = newGame();
     atTowerFoot(g);
     toDay(g);
@@ -206,6 +206,11 @@ describe('主人公が登る（§36）', () => {
     Body.hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'crow');
     run(g, 0.1);
     expect(Watch.heroAloft(g)).toBeNull();
+    // 体力が尽きると、まず登り口に倒れ伏す（§45）。倒れている間にまた打たれれば死ぬ。
+    expect(g.body.down).toBeTruthy();
+    expect(Math.hypot(g.body.x - at.x, g.body.y - at.y)).toBeLessThan(0.01);
+    Body.hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'crow');
+    run(g, 0.1);
     const c = g.corpses.find((o) => o.rid === rid);
     expect(c, '亡骸がある').toBeTruthy();
     expect(Math.hypot(c!.x - at.x, c!.y - at.y)).toBeLessThan(0.01);

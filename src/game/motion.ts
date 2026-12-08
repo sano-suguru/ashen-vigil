@@ -151,6 +151,8 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
   }
   // 昼に鴉を射る狩人は弓（§28）。
   if ((g.crowShot.get(r.id) ?? -1) > g.clock.day * 1e4 + g.clock.t) return 'bow';
+  // 倒れた者のそばで傷を縛る（§45）：手当てと同じく、両手をかざす。
+  if (g.rescuers.has(r.id)) return 'tend';
   const t = r.task;
   if (!t || t.phase >= 2) return undefined;
   if (t.kind === 'chop') {
@@ -181,7 +183,7 @@ export type GroundPose = 'idle' | 'walk' | 'work' | 'attack' | 'down';
  * 夜明けに人へ戻って眠る人狼は倒れた姿。攻撃の最中（'fight' で攻撃のコマがある間）は攻撃、働く間は働く姿、ほかは歩く・立つ。
  */
 export function groundPose(g: Game, r: Resident): { pose: GroundPose; frame: number; hold: Hold | undefined } {
-  if (r.slumberT != null) return { pose: 'down', frame: Math.floor(r.anim), hold: undefined };
+  if (r.slumberT != null || r.down) return { pose: 'down', frame: Math.floor(r.anim), hold: undefined };
   const hold = holdOf(g, r);
   const af = r.state === 'fight' ? attackFrame(r, hold) : -1;
   if (af >= 0) return { pose: 'attack', frame: af, hold };

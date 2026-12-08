@@ -18,6 +18,7 @@ import * as Watch from './watch';
 import { lightAt as lightAt_ } from './light';
 import { strikeFoe, ARROW_STUCK } from './residents';
 import * as Height from './height';
+import * as Downed from './downed';
 import { BOW_DRAW, DROP_WIND, plantsTorch } from './motion';
 
 // 重い繰り返し（狙い・着いた矢）で使う物は手元に写す（CLAUDE.md）。
@@ -166,7 +167,9 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   // 倒れた・建物の中・高い所・手作業の間は、溜めた次の段も弾ける間も捨てる（振りを外から打ち切られた時に、戻って勝手に振らない・弾かない）。
   if (k.dead || k.inside != null || k.channel || Watch.heroAloft(g)) { k.comboQ = false; k.comboGapT = 0; k.combo = 0; k.parryT = 0; k.parryBuf = 0; }
   if (k.dead) { Watch.dropHero(g); return; }
-  if (k.inside != null) { Watch.dropHero(g); return; }
+  if (k.inside != null) { Watch.dropHero(g); if (k.grip != null) Downed.release(g); return; }
+  // 倒れ伏している間は、這う・呼ぶだけ（§45）。
+  if (k.down) { k.comboQ = false; k.combo = 0; k.parryT = 0; k.parryBuf = 0; Downed.bodyUpdate(g, dt, input?.mx ?? 0, input?.my ?? 0); return; }
   k.eatCd = Math.max(0, k.eatCd - dt);
   if (k.slowT) k.slowT = Math.max(0, k.slowT - dt);
   k.invulnT = Math.max(0, k.invulnT - dt);
@@ -177,6 +180,9 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
 
   // 見張り台・石壁の上（登り降りの途中も）では、歩かず斬らず、弓で射る（§36）。
   if (Watch.heroAloft(g) && perchUpdate(g, dt, inp)) return;
+
+  // 倒れた住民をつかんでいる間は、止まれば傷を縛り、歩けば引きずる。打つ・守る・避ける・持ち替えると放す（§45）。
+  if (k.grip != null && Downed.gripUpdate(g, dt, inp.mx, inp.my, inp.attack || inp.block || inp.dodge || inp.swap || k.action !== 'none')) return;
 
   // 手を動かす作業（漁る・祭壇を壊す）。動く・斬る・守る・避ける・傷を負うと止まる。
   if (k.channel) {
@@ -407,6 +413,8 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
   if (k.invulnT > 0 || g.flowing) return;
   // 届くかは、狙う時と同じ高さの表で決める（住民と同じ。台の上には鴉と死霊だけ。§36）。
   if (!Height.reaches(Height.reachOf(by), Height.bodyLevel(g))) return;
+  // 倒れ伏している間にまた打たれたら、死ぬ（§45）。
+  if (k.down) { Downed.bodyStruckDown(g); return; }
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);
@@ -494,12 +502,20 @@ const DEATH_BY: Record<string, string> = {
 };
 
 function bodyDown(g: Game): void {
+  // 体力が尽きた主人公は、その場に倒れ伏す。起こされなければ血を流し尽くして死ぬ（§45。騎士も同じ）。
+  if (Downed.bodyCanFall(g)) { Downed.bodyFall(g, lastBy); return; }
+  heroDies(g, DEATH_BY[lastBy] ?? '倒れた');
+}
+
+/** 主人公の死（§26 F。騎士も同じ。§29）。一生はここで完成する。 */
+export function heroDies(g: Game, cause: string): void {
   const k = g.body;
-  // 主人公は、その場で死ぬ（§26 F。騎士も同じ。§29）。一生はここで完成する。
   // 高い所で倒れたら、登り口に落ちる（亡骸を建物の上に残さない）。
   Watch.dropHero(g);
+  if (k.grip != null) Downed.release(g);
+  k.down = undefined;
   const r = Hero.heroOf(g);
-  if (r && r.alive) { die(g, r, DEATH_BY[lastBy] ?? '倒れた'); return; }
+  if (r && r.alive) { die(g, r, cause); return; }
   k.dead = true;
   k.action = 'down';
   k.actionT = 0;
@@ -512,12 +528,12 @@ function bodyDown(g: Game): void {
 /** 食料を食べる（運んでいる食料があればそれを、なければ集落の蓄えから）。 */
 export function eat(g: Game, s: Settlement | null): string {
   const k = g.body;
-  if (k.hp >= k.maxHp) return '傷はない。';
+  if (k.hp >= Downed.bodyCap(g)) return '傷はない。';
   if (k.eatCd > 0) return 'まだ腹に入らない。';
   if ((k.carrying.food ?? 0) >= 1) k.carrying.food! -= 1;
   else if (s && s.stock.food >= 1) s.stock.food -= 1;
   else return '食料がない。';
-  k.hp = Math.min(k.maxHp, k.hp + 8);
+  k.hp = Math.min(Downed.bodyCap(g), k.hp + 8);
   k.eatCd = 25;
   g.play('eat', k.x, k.y);
   return '干し肉と黒パンを口にした。（体力 +8・食料 -1）';
@@ -537,14 +553,14 @@ export function priestHeal(g: Game, s?: Settlement): string {
   // 獣の呪いも、初めて変わる前なら、司祭が薬草で祓う（設計書 §28）。
   const wolf = Werewolf.heroCure(g, s);
   if (wolf) return wolf;
-  if (k.hp >= k.maxHp) return '「あなたに癒すべき傷はない。」';
+  if (k.hp >= Downed.bodyCap(g)) return '「あなたに癒すべき傷はない。」';
   // 夜に聖堂で司祭に診てもらった（residents.ts の夜の手当て）。傷の手当ては一日に一度（§40）。
   if (hr && g.nightTended.get(hr.id) === g.clock.day) return '「今夜はもう手当てをした。休みなされ。」';
   k.healedDay = g.clock.day;
   const herb = !!s && s.stock.herb >= 1;
   const amt = Math.round(60 * (s ? workMul(g, s, 'heal') : 1));
   if (herb) s!.stock.herb -= 1;
-  k.hp = Math.min(k.maxHp, k.hp + amt);
+  k.hp = Math.min(Downed.bodyCap(g), k.hp + amt);
   g.play('heal', k.x, k.y);
   g.addFx({ kind: 'heal', x: k.x, y: k.y, z: 10, life: 1.2 });
   // 包帯を巻き、薬草を煎じた時は緑の湯気（§40）。

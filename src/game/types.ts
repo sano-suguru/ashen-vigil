@@ -88,6 +88,20 @@ export interface LifeNote {
   age?: number;
 }
 
+/** 倒れ伏している間の記録（§45）。t は血を流し尽くすまでの秒、raise は起こす手当ての進み（0..1）、who は起こしに来ている者（主人公は -2）。 */
+export interface Down {
+  t: number;
+  by: string;
+  raise: number;
+  who?: number;
+  /** そばに立っている味方がいる（屍者は立っている者を先に狙う）。毎コマ downed.ts が求める。 */
+  safe?: boolean;
+  /** 倒れてからの秒（血だまりの広がり）。 */
+  since: number;
+  /** 弱く呼ぶまでの秒。 */
+  cryT?: number;
+}
+
 export interface Resident {
   id: number;
   /** 住んでいる集落 ID。旅の途中でどこにも属さない流れ者は -1。 */
@@ -133,6 +147,10 @@ export interface Resident {
   /** 一突きを当てた・矢を放った・石を落としてからの秒数（振り抜く姿を描くため。motion.ts）。 */
   strikeT?: number;
   hurtT: number;
+  /** 体力が尽きて倒れ伏している（§45）。起こされなければ血を流し尽くして死ぬ。 */
+  down?: Down;
+  /** 倒れるたびに減った最大体力（夜明けに戻る。§45）。 */
+  cut?: number;
   sayText: string | null;
   sayT: number;
   thinkT: number;
@@ -595,6 +613,14 @@ export interface Body {
   corpse?: number | null;
   /** 溺れ屍の泥で足が重い残り秒。 */
   slowT?: number;
+  /** 体力が尽きて倒れ伏している（§45）。 */
+  down?: Down & { callT: number };
+  /** 倒れるたびに減った最大体力（夜明けに戻る。§45）。 */
+  cut?: number;
+  /** つかんでいる倒れた住民（その場で傷を縛る・引きずる。§45）。 */
+  grip?: number | null;
+  /** 傷を縛っているか（つかんだまま立ち止まっている。描く姿のため）。 */
+  binding?: boolean;
   // ---- 第6段階（設計書 §26）：主人公の体 ----
   /** 乗り移っている住民 ID。 */
   rid?: number;

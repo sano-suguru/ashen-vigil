@@ -71,6 +71,8 @@ import { yieldMul, practice, skill as skillOf, JOB_SKILL } from './skills';
 import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
+import * as Downed from './downed';
+import { capOf } from './downed';
 import * as Height from './height';
 import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_, bodyAloft as bodyAloft_ } from './height';
 import * as Motion from './motion';
@@ -350,6 +352,9 @@ export function update(g: Game, dt: number): void {
   // 大群の日は、見張りは日暮れの 100 秒前に持ち場へ、大人は 70 秒前に籠もり始める（鐘を鳴らした日と同じ早さ）。
   const hordeToday = !g.night && hordeDay(g);
   const hero = g.heroRid;
+  // 倒れ伏した者がいるか（いなければ、起こしに行くかを住民ごとに見ない。§45）。
+  let downed = !!g.body.down;
+  if (!downed) for (const r of g.residents) if (r.down) { downed = true; break; }
   for (const r of g.residents) {
     if (!r.alive || r.trip || r.sid < 0 || r.id === hero || !g.detailed.has(r.sid)) continue;
     // 獣の姿で外にいる人狼は、獣の体（undead.ts）が動く。夜明けに倒れて眠っている間は動かない（werewolf.ts。設計書 §28）。
@@ -360,6 +365,12 @@ export function update(g: Game, dt: number): void {
     needs(g, r, dt);
     if (!r.alive) continue;
     r.hurtT = Math.max(0, r.hurtT - dt);
+    // 倒れ伏している間は動かない（血・呼ぶ声・起こされるのは downed.ts。§45）。
+    if (r.down) {
+      r.moving = false; r.state = 'idle'; r.task = null;
+      if (r.sayT > 0 && (r.sayT -= dt) <= 0) r.sayText = null;
+      continue;
+    }
     r.cooldown = Math.max(0, r.cooldown - dt);
     if (r.strikeT != null && r.strikeT < 9) r.strikeT += dt;
     if (r.sayT > 0) {
@@ -379,6 +390,9 @@ export function update(g: Game, dt: number): void {
     // 手当てを受けている間は、立ち止まって手当てする者の方を向く（§40）。
     const hb = r.inside == null ? heldBy(g, r) : null;
     if (hb) { r.moving = false; r.state = 'idle'; faceToward(r, hb.x, hb.y); continue; }
+    // 倒れた者がそばにいて、敵が近くにいなければ、起こしに行く（§45）。
+    if (downed && rescue(g, r, dt)) continue;
+    else if (g.rescuers.size) g.rescuers.delete(r.id);
     // 鐘つきが鐘を鳴らした集落では、皆が早めに籠もる（§26 G）。大群の日は、午後のうちに子どもを家に入れる（§33 の 29）。
     const ev = evening || (Jobs.belled(g, sOf(g, r)) && g.clock.t > dl - 70) || (r.age < 15 && hordeEve)
       || (hordeToday && g.clock.t > dl - (r.job === 'watchman' ? 100 : 70));
@@ -455,7 +469,7 @@ export function needs(g: Game, r: Resident, dt: number): void {
     r.hp -= dt * 0.035;
     if (r.hp <= 0) die(g, r, '飢え');
   } else if (r.satiety > 30 && r.hp < 100) {
-    r.hp = Math.min(100, r.hp + dt * 100 * mendRate(g.cal, g.clock.day, g.night, inside) * (wolf ? Werewolf.WOLF.heal : 1));
+    if (!r.down) r.hp = Math.min(capOf(r), r.hp + dt * 100 * mendRate(g.cal, g.clock.day, g.night, inside) * (wolf ? Werewolf.WOLF.heal : 1));
   }
 }
 
@@ -539,8 +553,8 @@ function nightPriest(g: Game, r: Resident, dt: number): boolean {
     // 主人公の住民の記録の体力は、毎コマ体の体力から写し直される（hero.ts）。体の方を、最大体力の 4 割癒やす。
     // 一日に一度の印は tended（夜の手当て）に付く。healedDay は付けない：話しかけて受ける感染・呪いの治療まで断らないように（body.ts の priestHeal）。
     const k = g.body;
-    k.hp = Math.min(k.maxHp, k.hp + 0.4 * k.maxHp * yieldMul(r, 'heal'));
-  } else o.hp = Math.min(100, o.hp + 40 * yieldMul(r, 'heal'));
+    k.hp = Math.min(Downed.bodyCap(g), k.hp + 0.4 * k.maxHp * yieldMul(r, 'heal'));
+  } else o.hp = Math.min(capOf(o), o.hp + 40 * yieldMul(r, 'heal'));
   g.bandaged.set(o.id, day);
   // 中は見えないので、戸口に金の粒と音を出す。
   g.addFx({ kind: 'heal', x: ch.doorX, y: ch.doorY, z: 10, life: 1.2 });
@@ -807,7 +821,7 @@ function hurtTarget(g: Game, r: Resident, s: Settlement): { id: number; x: numbe
   const gu = healGaveUp.get(r);
   const skip = gu && gu.until > nowOf(g) ? gu.id : -1;
   for (const o of g.rOf(s)) {
-    if (o.id === skip || o.id === r.id || o.id === g.heroRid || o.job === 'knight' || o.hp >= 70 || o.inside != null || dist(o.x, o.y, s.x, s.y) >= RING_R + 40) continue;
+    if (o.id === skip || o.id === r.id || o.id === g.heroRid || o.job === 'knight' || o.hp >= 70 || o.down || o.inside != null || dist(o.x, o.y, s.x, s.y) >= RING_R + 40) continue;
     const f = footOf(g, o); // 高い所の見張りは、登り口で診る
     if (!best || o.hp / 100 < best.f) best = { id: o.id, x: f.x, y: f.y, f: o.hp / 100 };
   }
@@ -1495,7 +1509,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (t.t >= 4) {
         if (o.infectedDay != null) Funeral.treatInfection(g, home, o, r);
         else if (kb) kb.hp = Math.min(kb.maxHp, kb.hp + 0.4 * kb.maxHp * yieldMul(r, 'heal'));
-        else o.hp = Math.min(100, o.hp + 40 * yieldMul(r, 'heal'));
+        else o.hp = Math.min(capOf(o), o.hp + 40 * yieldMul(r, 'heal'));
         g.bandaged.set(o.id, g.clock.day);
         g.addFx({ kind: 'heal', x: ox, y: oy, z: 10, life: 1 });
         g.play('heal', ox, oy, 0.5);
@@ -2301,8 +2315,11 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 起きた大人は、持ち場でなく破れ目に立つ。
   const base = (roused && alarmOf(g, home)) || watchPostOf(g, home, r);
   // 群れの来る方角に前線があれば、夜番の持ち場はそこ（§44 の試し）。叫びに応えるか・叩かれている柵へ寄るかも、前線のそばで決める（前線を離れない）。
-  const own = roused ? base : frontPost(g, home, r) ?? base;
-  const post = roused ? base : guardPost(g, home, r, own);
+  // 囲まれた主人公のそばにいれば、持ち場（前線）を少し離れて助けに入る（§45）。柵の向こうへは出ない。
+  const bs = g.heroBeset;
+  const assist = bs && !Watch.aloft(g, r) && Math.abs(bs.x - r.x) < ASSIST_R && dist(bs.x, bs.y, r.x, r.y) < ASSIST_R && !wallBetween(g.world, r.x, r.y, bs.x, bs.y) ? bs : null;
+  const own = assist ?? (roused ? base : frontPost(g, home, r) ?? base);
+  const post = assist ?? (roused ? base : guardPost(g, home, r, own));
   // 叩かれている柵へ寄っているか（前線に並ぶのとは分ける。前線は持ち場の代わりで、塞ぐ・継ぎはぎは止めない）。
   const struck = post !== own;
   setDownLoad(g, r, post);
@@ -2313,6 +2330,31 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   if (r.job === 'carpenter' && !struck && !alarmOf(g, home) && patch(g, r, dt, home, post)) return settled(g, r);
   standGuard(g, r, dt, home, post, own);
   return settled(g, r);
+}
+
+/** 囲まれた主人公を助けに入る守り手の遠さ（§45）。 */
+const ASSIST_R = 150;
+
+/**
+ * 倒れた者を起こしに行く（§45）：そばに倒れた住民か主人公がいて、どちらのそばにも敵がいなければ、歩いて行って傷を縛り、起こす。
+ * 起こしに行っていれば true。
+ */
+function rescue(g: Game, r: Resident, dt: number): boolean {
+  if (g.rescuers.size) g.rescuers.delete(r.id);
+  const t = Downed.rescueOf(g, r);
+  if (!t) return false;
+  if (climbDown(g, r, dt)) return true;
+  // 先に印を付ける（ほかの者が同じ人へ行かないように）。
+  const d = t.who ? t.who.down : g.body.down;
+  if (d) d.who = r.id;
+  dropDayTask(r);
+  if (!walkTo(g, r, t.x, t.y, dt, 8)) { r.state = 'walk'; return true; }
+  r.moving = false;
+  r.state = 'work';
+  g.rescuers.add(r.id); // 両手をかざして傷を縛る姿（motion.ts）
+  faceToward(r, t.x, t.y);
+  Downed.tend(g, r, t.who, dt);
+  return true;
 }
 
 /**
@@ -2416,6 +2458,8 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
 export function hurtResident(g: Game, r: Resident, dmg: number, by: string): void {
   // 届くかは、狙う時と同じ高さの表で決める（台の上には鴉と死霊だけ、家の中には死霊だけ。§36）。
   if (!Height.reaches(Height.reachOf(by), Height.residentLevel(g, r))) return;
+  // 倒れ伏している間にまた打たれたら、死ぬ（§45）。
+  if (r.down) { Downed.struckDown(g, r); return; }
   r.hp -= dmg;
   r.hurtT = 0.3;
   // 警鐘で起きた大人なら、一撃受けた印を付ける（§36。退かせる）。
@@ -2425,6 +2469,14 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
   const pose = Watch.poseOf(g, r);
   g.addFx({ kind: 'blood', x: pose?.x ?? r.x, y: pose?.y ?? r.y, z: (pose?.z ?? 0) + 8, life: 0.5 });
   g.play('hurt', r.x, r.y, 0.6);
+  // 体力が尽きた大人は、死なずにその場に倒れ伏す（起こされなければ血を流し尽くす。§45）。
+  if (r.hp <= 0 && Downed.canFall(g, r, by)) {
+    Watch.unrouse(g, r);
+    g.watchFalling.add(r.id); // 前線の並びから外す（残りの者が詰める）
+    deposit(g, r); // 担いでいた荷は、倒れた所で蓄えに足す
+    Downed.fall(g, r, by);
+    return;
+  }
   if (r.hp <= 0) {
     const house = by === 'wraith' && r.inside != null ? g.building(r.inside) : undefined;
     die(g, r, by === 'wraith' ? '死霊に命を啜られた' : by === 'skeleton' ? '骸骨兵に斬られた' : by === 'deadknight' ? '屍騎士に斬られた' : by === 'crow' ? '屍喰い鴉につつかれた' : by === 'worm' ? '背骨の長虫に噛まれた' : by === 'tree' ? '穢れの樹の根に貫かれた' : by === 'beetle' ? '墓虫に食われた' : by === 'armor' ? '空の鎧に斬られた' : by === 'werewolf' ? '獣に裂かれた' : '屍者に襲われた');
