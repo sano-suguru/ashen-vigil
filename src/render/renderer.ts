@@ -76,6 +76,12 @@ const XRAY_FILL = 0.22;
 const XRAY_NIGHT_DIM = 0.45;
 /** 面の向きで照らす灯りの数の上限（仕上げに渡す。強い物から）。post.ts の MAX_LIGHTS と同じ。 */
 const MAX_SHADE_LIGHTS = 16;
+/** 物を描くかを見る、画面の外のゆとり。背の高い物（これより大きなゆとりの物）は、物の索引の外から別に拾う（collect）。 */
+const PROP_MARGIN = 40;
+/** 物の種類ごとの、画面の外のゆとり。目印と町の印は高いので、画面の少し外からでも描く。 */
+function propMargin(kind: string): number {
+  return kind === 'landmark' ? 360 : kind === 'townmark' ? 120 : PROP_MARGIN;
+}
 /** 吹き出しの一行の字数の上限（全角）と、行の送り（UI の 1 倍の px）。 */
 const BUBBLE_COLS = 16;
 const BUBBLE_LH = 16;
@@ -308,7 +314,7 @@ export class Renderer {
   private decor: Decor[] = [];
   /** 今のコマで描くかを見る物の番号（毎コマ使い回す）。 */
   private propPick: number[] = [];
-  /** 画面の外からでも描く背の高い物（目印・町の印）の番号。物の配列が差し替わるか、数が変わったら作り直す（この二つは種類が変わらない）。 */
+  /** 画面の外からでも描く背の高い物（propMargin が PROP_MARGIN より大きい物）の番号。物の配列が差し替わるか、数が変わったら作り直す（目印・町の印は種類が変わらない）。 */
   private tallProps: { of: unknown[]; count: number; idx: number[] } | null = null;
   /** fps の表示。 */
   showFps = false;
@@ -1591,24 +1597,21 @@ export class Renderer {
     let tp = this.tallProps;
     if (!tp || tp.of !== props || tp.count !== props.length) {
       const idx: number[] = [];
-      for (let i = 0; i < props.length; i++) if (props[i].kind === 'landmark' || props[i].kind === 'townmark') idx.push(i);
+      for (let i = 0; i < props.length; i++) if (propMargin(props[i].kind) > PROP_MARGIN) idx.push(i);
       tp = this.tallProps = { of: props, count: props.length, idx };
     }
     const pick = this.propPick;
     pick.length = 0;
-    const PM = 40; // 背の高い物のほかの、画面の外のゆとり（下の inView と同じ）
+    const PM = PROP_MARGIN;
     g.world.eachPropNear(view.x0 - PM, view.y0 - PM, view.x1 + PM, view.y1 + PM, (i) => {
-      const k = props[i].kind;
-      if (k !== 'landmark' && k !== 'townmark') pick.push(i);
+      if (propMargin(props[i].kind) <= PM) pick.push(i);
     });
     for (const i of tp.idx) pick.push(i);
     pick.sort((a, b) => a - b);
     for (let j = 0; j < pick.length; j++) {
       const i = pick[j];
       const p = props[i];
-      // 目印は高いので、画面の少し外からでも描く。
-      const tall = p.kind === 'landmark';
-      if (!inView(p.x, p.y, tall ? 360 : p.kind === 'townmark' ? 120 : PM)) continue;
+      if (!inView(p.x, p.y, propMargin(p.kind))) continue;
       let name: ModelName = p.kind as ModelName;
       let variant = p.variant;
       if (p.hidden) continue;
