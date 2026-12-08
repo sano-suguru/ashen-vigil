@@ -3,6 +3,7 @@ import type { Game, Strike } from './game';
 import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement } from './types';
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff } from '../core/math';
+import { HUNT_PICK } from './wildlife';
 import { findPath, cellCenter as cellCenter_, residentPassable, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
 /** 見張りが毎コマ近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
@@ -1136,7 +1137,7 @@ function pickupSpot(g: Game, x: number, y: number): { x: number; y: number } | n
 
 function pickAnimal(g: Game, r: Resident) {
   const home = sOf(g, r)!;
-  let best = null as Game['animals'][number] | null, bd = 700;
+  let best = null as Game['animals'][number] | null, bd = HUNT_PICK;
   const taken = new Set(g.residents.filter((o) => o !== r && o.alive && o.task?.kind === 'hunt').map((o) => o.task!.targetId));
   for (const a of g.animals) {
     if (taken.has(a.id)) continue;

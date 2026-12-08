@@ -331,11 +331,6 @@ export function residentPassable(world: World, k: number): boolean {
   return world.nav[k] === N_FREE;
 }
 
-/** 住民の道を引く時に通れるとみなすか。閉じた門も通れるとみなす（着けば見張りが開けて通すので、道は開け閉めに関わらない）。 */
-function residentPlannable(world: World, k: number): boolean {
-  return world.nav[k] === N_GATE || residentPassable(world, k);
-}
-
 // 道のりは桁の多い数でしまう。以前は桁の少ない数（Float32）で、丸めで値がわずかに上がると、同じ升目を
 // 「もっと近い道が見つかった」と何度も入れ直し、遠い道探しが上限まで回って失敗していた。
 const gScore = new Float64Array(GRID_W * GRID_H);
@@ -377,7 +372,6 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
   const goal = standCell(world, tx, ty, allowOwner);
   if (goal < 0) return null;
   if (start === goal) return [];
-  const ok = (k: number) => residentPlannable(world, k) || (allowOwner >= 0 && world.navOwner[k] === allowOwner);
   // 別の陸の塊なら、道はない（地図全体をなめる前に分かる）。
   {
     const lab = landLabels(world);
@@ -385,46 +379,61 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
   }
   curStamp++;
   if (curStamp > 4e9) { stamp.fill(0); curStamp = 1; }
-  const gx1 = goal % GRID_W, gy1 = (goal / GRID_W) | 0;
-  const h = (k: number) => {
-    const dx = Math.abs((k % GRID_W) - gx1), dy = Math.abs(((k / GRID_W) | 0) - gy1);
-    return Math.max(dx, dy) + 0.414 * Math.min(dx, dy);
-  };
+  // 通れるとみなすのは、空いた升目・閉じた門（着けば見張りが開けて通すので、道は開け閉めに関わらない）・目的の建物の升目。
+  // 繰り返しの中は、関数を呼ばずに型付き配列を直に読む（遠い旅の道は数十万升をなめるので）。
+  const nav = world.nav, owner = world.navOwner, FREE = N_FREE, GATE = N_GATE, W = GRID_W, H = GRID_H;
+  const st = stamp, gs = gScore, cm = came, cs = curStamp;
+  const gx1 = goal % W, gy1 = (goal / W) | 0;
   const open = pathHeap;
   open.clear();
-  stamp[start] = curStamp;
-  gScore[start] = 0;
-  came[start] = -1;
-  open.push(start, h(start));
+  st[start] = cs;
+  gs[start] = 0;
+  cm[start] = -1;
+  {
+    const dx = Math.abs((start % W) - gx1), dy = Math.abs(((start / W) | 0) - gy1);
+    open.push(start, Math.max(dx, dy) + 0.414 * Math.min(dx, dy));
+  }
   let nodes = 0;
   while (open.size) {
     const cur = open.pop();
-    // もっと近い道で入れ直された古い候補は飛ばす（その升目の周りは、近い方でもう調べてある）。
-    if (open.topPri > gScore[cur] + h(cur) * 1.001 + 1e-6) continue;
+    const cx = cur % W, cy = (cur / W) | 0;
+    const g0 = gs[cur];
+    {
+      const dx = Math.abs(cx - gx1), dy = Math.abs(cy - gy1);
+      // もっと近い道で入れ直された古い候補は飛ばす（その升目の周りは、近い方でもう調べてある）。
+      if (open.topPri > g0 + (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)) * 1.001 + 1e-6) continue;
+    }
     if (cur === goal) {
       const out: number[] = [];
       let c = cur;
       while (c !== start && c >= 0) {
         out.push(c);
-        c = came[c];
+        c = cm[c];
       }
       return out.reverse();
     }
     if (++nodes > maxNodes) return null;
-    const cx = cur % GRID_W, cy = (cur / GRID_W) | 0;
     for (let d = 0; d < 8; d++) {
       const nx = cx + DX[d], ny = cy + DY[d];
-      if (nx < 0 || ny < 0 || nx >= GRID_W || ny >= GRID_H) continue;
-      const nk = nx + ny * GRID_W;
-      if (!ok(nk)) continue;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const nk = nx + ny * W;
+      let v = nav[nk];
+      if (v !== GATE && v !== FREE && !(allowOwner >= 0 && owner[nk] === allowOwner)) continue;
       // 斜めは角を切らない。
-      if (d >= 4 && (!ok(cx + DX[d] + cy * GRID_W) || !ok(cx + (cy + DY[d]) * GRID_W))) continue;
-      const g = gScore[cur] + DC[d];
-      if (stamp[nk] === curStamp && g >= gScore[nk]) continue;
-      stamp[nk] = curStamp;
-      gScore[nk] = g;
-      came[nk] = cur;
-      open.push(nk, g + h(nk) * 1.001);
+      if (d >= 4) {
+        const a = nx + cy * W, b = cx + ny * W;
+        v = nav[a];
+        if (v !== GATE && v !== FREE && !(allowOwner >= 0 && owner[a] === allowOwner)) continue;
+        v = nav[b];
+        if (v !== GATE && v !== FREE && !(allowOwner >= 0 && owner[b] === allowOwner)) continue;
+      }
+      const g = g0 + DC[d];
+      if (st[nk] === cs && g >= gs[nk]) continue;
+      st[nk] = cs;
+      gs[nk] = g;
+      cm[nk] = cur;
+      const dx = Math.abs(nx - gx1), dy = Math.abs(ny - gy1);
+      open.push(nk, g + (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)) * 1.001);
     }
   }
   return null;

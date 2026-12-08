@@ -8,8 +8,8 @@ import * as Residents from '../../src/game/residents';
 import { buildModel, snowCover, treeVariant } from '../../src/art/models';
 import { RING_R } from '../../src/game/constants';
 import * as Life from '../../src/game/life';
-import { newGame, reload, run, toDay } from '../helpers/game';
-import { seasonOf } from '../../src/game/time';
+import { newGame, reload, run, toDay, STEP } from '../helpers/game';
+import { seasonOf, dayLen, nightLen } from '../../src/game/time';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
 
@@ -256,6 +256,33 @@ describe('数字で進める集落も、採った木材の分だけ木を切る'
     expect((r.carrying as Resident['carrying'])?.res).not.toBe('wood');
     run(g, 8);
     expect(p.amount).toBe(0);
+  });
+
+  test('木を切る・育てるのは、夜が明けた一コマではなく次のコマ（夜明けのコマを軽くする）。読み込んでも続きのコマで切る', () => {
+    const g = newGame();
+    const s = g.settlements.find((o) => !o.fallen && !g.detailed.has(o.id))!;
+    const d = g.clock.day;
+    g.clock.t = dayLen(g.cal, d) + nightLen(g.cal, d) - STEP / 2;
+    s.woodCut = Growth.WOOD_PER_TREE * 5;
+    g.update(STEP, null);
+    expect(g.clock.day).toBe(d + 1);
+    expect(s.woodCut).toBe(Growth.WOOD_PER_TREE * 5);
+    const g2 = reload(g);
+    for (const x of [g, g2]) {
+      x.update(STEP, null);
+      expect(x.settlement(s.id)!.woodCut).toBeLessThanOrEqual(Growth.WOOD_PER_TREE);
+    }
+  });
+
+  test('コマを挟まずに夜明けが続いても（夜を飛ばす時）、前の夜明けの木切りを済ませてから次の夜明けに進む', () => {
+    const g = newGame();
+    const s = g.settlements.find((o) => !o.fallen && !g.detailed.has(o.id))!;
+    toDay(g);
+    g.passNight();
+    expect(g.dawnStage).toBeGreaterThan(0);
+    s.woodCut = Growth.WOOD_PER_TREE * 5;
+    g.passNight();
+    expect(s.woodCut).toBeLessThanOrEqual(Growth.WOOD_PER_TREE);
   });
 
   test('主人公の近くで一人ずつ動かしている集落では切らない（住民が実際に切る）', () => {

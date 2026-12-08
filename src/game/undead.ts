@@ -1337,7 +1337,8 @@ function crowPrey(g: Game, u: Undead, c: Corpse): { x: number; y: number; z: num
   if (preyBody(g, AIR)) take(k.x, k.y, () => hurtBody(g, CROW.hit, u.x, u.y, 1, 'crow'), heroPose(g));
   for (const n of g.npcs) if (preyNpc(AIR, n)) take(n.x, n.y, () => hurtNpc(g, n, CROW.hit, 'crow'));
   for (const r of g.residents) {
-    if (!preyResident(g, AIR, r)) continue;
+    // 亡骸から遠い人は take でも外れるので、先に外す（鴉ごとに、毎歩すべての人の高さを見ない）。
+    if (Math.abs(r.x - c.x) > CROW.r || Math.abs(r.y - c.y) > CROW.r || !preyResident(g, AIR, r)) continue;
     take(r.x, r.y, () => hurtResident(g, r, CROW.hit, 'crow'), poseOf(g, r)); // 噛まないので感染しない
   }
   return best;

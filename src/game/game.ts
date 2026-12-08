@@ -106,7 +106,7 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 43;
+export const SAVE_VERSION = 44;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -132,6 +132,7 @@ export interface SaveData {
   chronicle: LogEntry[];
   weather: Weather;
   weatherDay: number;
+  dawnStage: number;
   explored: string;
   sites: boolean[];
   extraSites: Site[];
@@ -373,6 +374,11 @@ export class Game {
    * 画面のない sim・テストでは null のままで、測らない。
    */
   timing: { begin(): void; mark(name: string): void } | null = null;
+  /**
+   * 夜明けの仕事の残り（夜明けの一コマを軽くするため、重い仕事を続くコマへ一つずつ回す）。
+   * 2：木の伐採と育ち（Growth.onDawn）、1：川の様子（applyWeather）と獣を増やす（川を変えた後の通行で置く）。0 は残りなし。
+   */
+  dawnStage = 0;
   /** persist した回数（保存しない。重さの記録が、直前に保存したかを見る）。 */
   persists = 0;
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */
@@ -806,6 +812,7 @@ export class Game {
     tm?.mark('灯りの一覧');
     if (this.clock.day !== prevDay) { this.onDawn(); tm?.mark('夜明け'); }
     else if (!wasNight && this.night) { this.onDusk(); tm?.mark('夕暮れ'); }
+    else if (this.dawnStage > 0) { this.dawnRest(); tm?.mark('夜明け'); }
 
     this.detailT -= dt;
     if (this.detailT <= 0) {
@@ -897,7 +904,20 @@ export class Game {
     Hero.onDusk(this);
   }
 
+  /** 夜明けの仕事の残りを一つ進める。 */
+  private dawnRest(): void {
+    if (this.dawnStage === 2) Growth.onDawn(this);
+    else if (this.dawnStage === 1) {
+      this.applyWeather();
+      // 獣は川を変えた後に置く（凍った川の上に置いた獣が、解けた水の中に取り残されないように）。
+      Wildlife.populate(this);
+    }
+    this.dawnStage--;
+  }
+
   private onDawn(): void {
+    // 前の夜明けの仕事が残っていれば（コマを挟まずに夜明けが続いた時など）、先に済ませる。
+    while (this.dawnStage > 0) this.dawnRest();
     this.play('bell_dawn');
     Places.swingBell(this, this.home, 2);
     // 前の日より古い屍者の跡は、もう片付いている（§41）。
@@ -926,7 +946,6 @@ export class Game {
     Watch.onDawn(this);
     Residents.onDawn(this);
     Downed.onDawn(this);
-    Growth.onDawn(this);
     tm?.mark('夜明け：集落・住民');
     Travel.onDawn(this);
     tm?.mark('夜明け：旅人');
@@ -945,7 +964,7 @@ export class Game {
     tm?.mark('夜明け：遠くの集落');
     Travel.peddle(this);
     Skills.daily(this);
-    this.rollWeather();
+    this.rollWeather(false);
     Funeral.onDawn(this);
     Events.onDawn(this);
     Events.heroDawn(this);
@@ -953,10 +972,12 @@ export class Game {
     for (const r of Events.demands(this)) if (!this.pendingHide.includes(r.id)) this.pendingHide.push(r.id);
     tm?.mark('夜明け：弔い・出来事');
     Records.onDawn(this, (rec) => Travel.spawnLegacy(this, rec));
-    Wildlife.populate(this);
+    // 木の伐採と育ち、川の様子と獣を増やすのは、続くコマで一つずつ（dawnStage）。
+    this.dawnStage = 2;
   }
 
-  rollWeather(): void {
+  /** 天候を決める。river が false なら、川の様子は後で applyWeather で変える（雪の歩みの重さはすぐ効かせる）。 */
+  rollWeather(river = true): void {
     const s = seasonOf(this.cal, this.clock.day);
     const r = this.rng.next();
     let w: Weather;
@@ -968,7 +989,8 @@ export class Game {
     if (w !== 'storm' && this.rng.chance(pFog)) w = 'fog';
     this.weather = w;
     this.weatherDay = this.clock.day;
-    this.applyWeather();
+    if (river) this.applyWeather();
+    else this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
   }
 
   /** 天候と季節を、歩み・川に効かせる（設計書 §19）。 */
@@ -1087,6 +1109,7 @@ export class Game {
       chronicle: this.chronicle,
       weather: this.weather,
       weatherDay: this.weatherDay,
+      dawnStage: this.dawnStage,
       explored: encodeBits(this.explored),
       sites: this.world.sites.slice(0, this.world.genSiteCount).map((s) => s.purified),
       extraSites: this.world.sites.slice(this.world.genSiteCount),
@@ -1169,6 +1192,7 @@ export class Game {
     this.chronicle = s.chronicle;
     this.weather = s.weather;
     this.weatherDay = s.weatherDay;
+    this.dawnStage = s.dawnStage;
     decodeBits(s.explored, this.explored);
     this.emptySince = s.emptySince;
     this.stats = s.stats;

@@ -10,6 +10,8 @@ import { cellCenter } from '../../src/world/nav';
 import { CELL, GRID_W } from '../../src/game/constants';
 import { newGame, run, teleport, toDay, fieldSpot, moat, reload, adultOf, fencedOf, campOf, noRaids, addAdults } from '../helpers/game';
 import * as Watch from '../../src/game/watch';
+import { dayLen, nightLen } from '../../src/game/time';
+import { STEP } from '../helpers/game';
 
 describe('届ける', () => {
   test('ほかの集落には自動では納めず、聖堂・倉庫で手渡しで納める', () => {
@@ -273,5 +275,58 @@ describe('旅に出る', () => {
     expect(g.watchPerch.has(r.id)).toBe(false);
     expect(Watch.poseOf(g, r)).toBeNull();
     expect(Math.hypot(r.x - rp.foot.x, r.y - rp.foot.y)).toBeLessThan(0.01);
+  });
+
+  /** 自分の集落の大人を二人、ほかの集落への旅に出す。 */
+  const twoTravellers = (g: ReturnType<typeof newGame>) => {
+    const to = g.settlements.find((o) => o !== g.home && !o.fallen && canReach(g, g.home.x, g.home.y, o))!;
+    const rs = g.rOf(g.home).filter((o) => o.id !== g.heroRid && o.age >= 15).slice(0, 2);
+    expect(rs.length).toBe(2);
+    for (const r of rs) Travel.startTrip(g, r, 'migrant', to, to.x, to.y);
+    return rs;
+  };
+
+  test('旅の道はその場では引かず、旅人のコマで一コマに一人ずつ引く。引くまではその場で待つ', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const [a, b] = twoTravellers(g);
+    expect(a.pathFor).toBe('trip?');
+    expect(b.pathFor).toBe('trip?');
+    const bx = b.x, by = b.y;
+    g.update(STEP, null);
+    expect(a.pathFor).toBe('trip');
+    expect(a.path.length).toBeGreaterThan(0);
+    expect(b.pathFor).toBe('trip?');
+    expect([b.x, b.y]).toEqual([bx, by]);
+    g.update(STEP, null);
+    expect(b.pathFor).toBe('trip');
+    expect(b.path.length).toBeGreaterThan(0);
+  });
+
+  test('夜が明けた一コマでは道を引かず、次のコマから引く', () => {
+    const g = newGame();
+    noRaids(g);
+    const d = g.clock.day;
+    g.clock.t = dayLen(g.cal, d) + nightLen(g.cal, d) - STEP / 2;
+    const [a] = twoTravellers(g);
+    g.update(STEP, null);
+    expect(g.clock.day).toBe(d + 1);
+    expect(a.pathFor).toBe('trip?');
+    g.update(STEP, null);
+    expect(a.pathFor).toBe('trip');
+  });
+
+  test('道を待っている旅人は、保存して読み込んでも、続きのコマで道を引く', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const [a] = twoTravellers(g);
+    const g2 = reload(g);
+    const a2 = g2.resident(a.id)!;
+    expect(a2.pathFor).toBe('trip?');
+    g2.update(STEP, null);
+    expect(a2.pathFor).toBe('trip');
+    expect(a2.path.length).toBeGreaterThan(0);
   });
 });
