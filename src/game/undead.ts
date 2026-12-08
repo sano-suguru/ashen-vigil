@@ -401,7 +401,7 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   if (near === 0) return { budget: 0, size: 'quiet' };
   const age = ageOf(g, s);
   // はじめの 10 日は第2段階と同じ伸び方。その後はゆっくり強くなり、40 日を過ぎると頭打ちに近づく
-  // （一生は何百日にもなるので、強さが際限なく伸びないように。§26 の作る中で決めた細かいこと）。
+  // （世界は何世代も続くので、強さが際限なく伸びないように。§26「世界が長く続くように」）。
   const base = 2 + growth(age) + near * 0.5;
   const pop = g.rOf(s).length;
   const popF = Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075));
