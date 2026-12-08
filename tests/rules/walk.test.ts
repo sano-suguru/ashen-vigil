@@ -156,7 +156,7 @@ describe('人の歩き方（§31）', () => {
     const from = at(gx - 12, gy);
     r.x = from.x; r.y = from.y;
     const task = Residents.setTask(g, r, 'hunt', an.x, an.y, an.id);
-    for (let t = 0; t < 10 && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    for (let t = 0; t < Residents.GIVE_UP_SEC + 5 && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
     expect(r.task, '諦める').not.toBe(task);
     expect(r.carrying?.res, '拾わない').not.toBe('food');
     expect(g.animals.includes(an), '獲物は残る').toBe(true);
@@ -180,14 +180,15 @@ describe('人の歩き方（§31）', () => {
     r.x = from.x; r.y = from.y;
     Residents.setTask(g, r, 'hunt', an.x, an.y, an.id);
     let chasing = 0;
-    for (let t = 0; t < 30; t += STEP) {
+    for (let t = 0; t < 45; t += STEP) {
       r.satiety = 100;
       g.animals = g.animals.filter((a) => a === an);
       an.x = c.x; an.y = c.y;
       g.update(STEP, null);
       if (r.task?.kind === 'hunt' && r.task.targetId === an.id) chasing += STEP;
     }
-    expect(chasing, 'すぐ諦め、選び直さない').toBeLessThan(2);
+    // 一度追って（近づけずに諦めるまで）諦めたら、その日はもう選び直さない（以前は 45 秒じゅう追い続けた）。
+    expect(chasing, '一度で諦め、選び直さない').toBeLessThan(Residents.GIVE_UP_SEC + 3);
   });
 
   /** 清めに出た司祭を、鎮まりかけの場所の骨一つへ向かわせる（骨を弔う段から）。 */
