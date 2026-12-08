@@ -814,8 +814,12 @@ function updateFront(g: Game, s: Settlement): void {
     if (u.hang || u.lurk) continue;
     // 前の波の残りも数える（倒し切るまで前線を解かない）。ただし集落から遠く離れた者（はぐれた・水の向こうで詰まった）は数えない
     //   （来ない者を待って、前線が朝まで解けなくならないように）。
-    if (f && !f.done && u.wave <= f.wave && u.kind !== 'cart' && u.leaveT == null && Math.abs(u.x - s.x) < reach * 2 && dist(u.x, u.y, s.x, s.y) < reach * 2) left++;
-    if (f && u.wave <= f.wave) continue;
+    if (u.kind === 'cart' || u.leaveT != null) continue;
+    if (f && !f.done && u.wave <= f.wave) {
+      if (Math.abs(u.x - s.x) < reach * 2 && dist(u.x, u.y, s.x, s.y) < reach * 2) left++;
+      continue;
+    }
+    // 押し返した後も、同じ波の遅れてきた者（鐘が呼んだ屍者・荷車から降ろされた亡骸・木から落ちた屍など）が近づけば、また前線を作る。
     const d = Math.abs(u.x - s.x) > reach ? reach : dist(u.x, u.y, s.x, s.y);
     if (d < sd) { sd = d; seen = u; }
   }
@@ -827,7 +831,7 @@ function updateFront(g: Game, s: Settlement): void {
     const a = Math.atan2(from.y - s.y, from.x - s.x);
     // 前線の真ん中は、群れの来る方角の輪の上（石段へ寄せない。勝ち鬨を上げる者もここから測る）。
     const R = ringR(s) - 22, p = standAt(g, s.x + Math.cos(a) * R, s.y + Math.sin(a) * R);
-    g.watchFront.set(s.id, { a, wave: seen.wave!, x: p.x, y: p.y });
+    g.watchFront.set(s.id, { a, wave: Math.max(seen.wave!, f?.wave ?? 0), x: p.x, y: p.y });
     const who = ringerOf(g, s);
     if (who && who.inside == null && who.id !== g.heroRid) { // 主人公には勝手に叫ばせない
       const place = `${dirOf(s, from.x, from.y)}の${(site && SITE_WORD[site.kind]) ?? '闇'}`;

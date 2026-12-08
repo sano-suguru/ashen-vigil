@@ -275,9 +275,9 @@ describe('とどめの一撃と、向きのある揺れ（§43 の試し）', ()
     const g = hero('farmer', true);
     const u = g.spawnUndead('zombie', g.body.x + 60, g.body.y, -1);
     u.hp = 1;
-    strikeByHero(true);
+    strikeByHero(g, true);
     damageUndead(g, u, 10, 4, 0);
-    strikeByHero(false);
+    strikeByHero(g, false);
     expect(u.deadT).toBeGreaterThan(0);
     expect(g.fx.some((f) => f.big)).toBe(false);
     expect(g.hitStop).toBeLessThan(FINISH.stop);

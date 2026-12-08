@@ -162,7 +162,7 @@ describe('前線（§43 の試し）', () => {
     expect(Math.abs(Math.atan2(Math.sin(f.a - toSite), Math.cos(f.a - toSite)))).toBeLessThan(0.05);
   });
 
-  test('その波を倒し切ったら前線を解き、夜番は持ち場へ戻る。同じ波の残りでは叫び直さない', () => {
+  test('その波を倒し切ったら前線を解き、夜番は持ち場へ戻る。同じ波の遅れてきた者が近づけば、また前線を作る', () => {
     const g = newGame();
     const s = village(g);
     jumpToDusk(g);
@@ -175,10 +175,13 @@ describe('前線（§43 の試し）', () => {
     run(g, 1);
     expect(g.watchFront.get(s.id)?.done).toBe(true);
     expect(Watch.frontPost(g, s, r)).toBeNull();
-    // 同じ波の遅れてきた一体では、前線を作り直さない。
+    // 同じ波の遅れてきた一体が近づけば、その方角にまた前線を作る。
     comer(g, s, Math.PI, 150);
     run(g, 1);
-    expect(g.watchFront.get(s.id)?.done).toBe(true);
+    const f = g.watchFront.get(s.id)!;
+    expect(f.done).toBeFalsy();
+    expect(Math.abs(Math.atan2(Math.sin(f.a - Math.PI), Math.cos(f.a - Math.PI)))).toBeLessThan(0.05);
+    expect(Watch.frontPost(g, s, r)).not.toBeNull();
   });
 });
 

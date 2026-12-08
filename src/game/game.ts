@@ -429,6 +429,10 @@ export class Game {
   hitStop = 0;
   /** 主人公が最後にアンデッドを斬ってからの残り秒（夜の守り手が踏みとどまる。§43 の試し）。保存しない。 */
   heroFightT = 0;
+  /** 主人公の一撃を当てている間だけ立つ（undead.ts の strikeByHero）。fire は松明、melee は手の武器。保存しない。 */
+  heroStrike = false;
+  heroFire = false;
+  heroMelee = false;
   /** 主人公が最後にアンデッドを斬った所（離れた所で斬ってから持ち場へ来ても、踏みとどまらせないように）。保存しない。 */
   heroFightX = 0;
   heroFightY = 0;

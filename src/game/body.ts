@@ -313,9 +313,9 @@ function swingHit(g: Game): void {
     if (u.kind === 'wraith') dmg *= sw.wraith ?? 1;
     // 空の鎧：どこから斬っても構えで受け、構えが尽きて膝をついた間は倍で通る（設計書 §28）。
     if (u.kind === 'armor') {
-      strikeByHero(true, k.offhand === 'torch', true);
+      strikeByHero(g, true, k.offhand === 'torch', true);
       strikeArmor(g, u, dmg, sw.guardDmg ?? 1);
-      strikeByHero(false);
+      strikeByHero(g, false);
       continue;
     }
     // 骸骨兵・屍騎士・構えを持つ主は、正面からの攻撃を盾で受ける。
@@ -333,7 +333,7 @@ function swingHit(g: Game): void {
       } else g.play('block', u.x, u.y);
       continue;
     }
-    strikeByHero(true, k.offhand === 'torch', true);
+    strikeByHero(g, true, k.offhand === 'torch', true);
     if (u.segs) strikeWorm(g, u, dmg, node);
     else damageUndead(g, u, dmg, Math.cos(a) * 10 * st.knock, Math.sin(a) * 10 * st.knock);
     // 棒の二打目：構えのない敵を短くよろめかせる。
@@ -343,7 +343,7 @@ function swingHit(g: Game): void {
       u.winding = false; u.attackT = 0;
       u.crouchT = undefined; u.leapT = undefined; u.dashT = undefined; u.rearT = undefined;
     }
-    strikeByHero(false);
+    strikeByHero(g, false);
     // 溺れ屍は斬られると泥を撒き、主人公の足を少し遅くする。
     if (u.variant === 'drowned') {
       k.slowT = 2.2;
@@ -702,9 +702,9 @@ function updateShots(g: Game, dt: number): void {
       // 主人公の手柄（倒した数・名のある屍の記録）と、戦いの技の伸び（剣で打った時と同じ）。
       // 飛んでいる間に射た者が倒れた・別の一生に移ったなら、手柄にしない。
       const hr = Hero.heroOf(g), mine = !!hr && hr.alive && hr.id === sh.rid && !g.body.dead;
-      if (mine) strikeByHero(true, false);
+      if (mine) strikeByHero(g, true, false);
       strikeFoe(g, foe, sh.dmg, Math.atan2(foe.y - (sh.fy ?? foe.y), foe.x - (sh.fx ?? foe.x)), sh.stone ? 'blunt' : 'pierce');
-      if (mine) { strikeByHero(false); practice(g, hr!, 'fight', 1.2); }
+      if (mine) { strikeByHero(g, false); practice(g, hr!, 'fight', 1.2); }
     } else if (!sh.stone) {
       // 外れた矢（狙った敵が動いた・闇へ当てずっぽうに射た）は、落ちた所の地面に刺さって残る。飛んできた矢は、刺さった矢に入れ替える。
       if (sh.arrow) sh.arrow.life = sh.arrow.t;

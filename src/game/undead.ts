@@ -2357,7 +2357,7 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
     return;
   }
   // 人狼：松明を持った主人公の一撃で負った傷は、闇へ退いても癒えない（設計書 §28）。
-  if (u.kind === 'werewolf' && heroStrike && heroFire) {
+  if (u.kind === 'werewolf' && g.heroStrike && g.heroFire) {
     u.scar = Math.min(u.maxHp, (u.scar ?? 0) + dmg);
     g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 14, life: 0.7 });
   }
@@ -2380,12 +2380,12 @@ let strikeStyle: Strike = 'cut';
 export function strikeWith(style: Strike): void { strikeStyle = style; }
 
 /** 主人公の一太刀で倒したか（一生の印を数えるため）。fire は松明を持っての一太刀（膨れ屍が破れない）。 */
-let heroStrike = false, heroFire = false, heroMelee = false;
-/** 主人公の一撃の間だけ立てる。fire は松明を持っている、melee は手の武器で斬った（矢・石でない。とどめの見せ方に使う）。 */
-export function strikeByHero(on: boolean, fire = false, melee = false): void {
-  heroStrike = on;
-  heroFire = on && fire;
-  heroMelee = on && melee;
+/** 主人公の一撃の間だけ立てる（Game に置く。確かめがファイルをまたいでも漏れないように）。fire は松明を持っている、melee は手の武器で斬った
+ *  （矢・石でない。とどめの見せ方に使う）。 */
+export function strikeByHero(g: Game, on: boolean, fire = false, melee = false): void {
+  g.heroStrike = on;
+  g.heroFire = on && fire;
+  g.heroMelee = on && melee;
 }
 
 /** 膨れ屍が破れて、瘴気が広がる（設計書 §28）。 */
@@ -2460,7 +2460,7 @@ function finishing(g: Game, u: Undead): void {
 }
 
 function kill(g: Game, u: Undead, byHand: boolean): void {
-  const byHero = heroStrike;
+  const byHero = g.heroStrike;
   // 旗持ちの骸骨が倒れると、勢いづいていた者が一度だけ足を止める（骸骨兵は構えも崩れる）。
   if (u.kind === 'banner') {
     for (const o of g.undead) {
@@ -2475,7 +2475,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.play('skeleton_rattle', u.x, u.y, 0.9);
   }
   // 膨れ屍は、手で倒されると破れて瘴気を撒く。火（松明を持った主人公のとどめ・夜明けの光）なら焼け崩れる。
-  if (u.kind === 'bloated' && byHand && !(byHero && heroFire)) burst(g, u.x, u.y);
+  if (u.kind === 'bloated' && byHand && !(byHero && g.heroFire)) burst(g, u.x, u.y);
   else if (u.kind === 'bloated' && byHand) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 8, life: 1 });
   // 空の鎧：手で倒すと、ばらばらに崩れて灰が散り、鉄くずが残る（夜明けに崩れた時は残らない）。
   if (u.kind === 'armor' && byHand) {
@@ -2523,7 +2523,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.play('wings', u.x, u.y, 0.8);
     g.play('crow_caw', u.x, u.y, 0.7);
   }
-  if (byHero && heroMelee && byHand && u.kind !== 'tree' && u.kind !== 'bell' && u.kind !== 'cart' && u.kind !== 'crow' && u.kind !== 'beetle') finishing(g, u);
+  if (byHero && g.heroMelee && byHand && u.kind !== 'tree' && u.kind !== 'bell' && u.kind !== 'cart' && u.kind !== 'crow' && u.kind !== 'beetle') finishing(g, u);
   leaveDebris(g, u, byHand);
   u.deadT = 0.01;
   u.hp = 0;
