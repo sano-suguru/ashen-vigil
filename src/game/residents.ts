@@ -2224,12 +2224,27 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
   const at = alarm ? standPoint(g, alarm.x, alarm.y) : post;
   const toStruck = !alarm && post !== base;
   if (g.watchFrontPerch.has(r.id) && !frontPost(g, home, r)) g.watchFrontPerch.delete(r.id); // 降りたら、前線で登った覚えは捨てる
-  if (toStruck) tookGiveUp(r);
+  const toPost = !alarm && !toStruck;
+  // 持ち場へ歩いて着けないと分かった夜は、着けずに止まった所で立つ（一晩じゅう向かい直して、すぐそばで足踏みし続けない）。
+  const held = toPost ? g.watchPostHold.get(r.id) : undefined;
+  if (held && held.day === g.clock.day && dist(held.x, held.y, at.x, at.y) < 8) {
+    r.state = 'idle';
+    r.moving = false;
+    faceToward(r, at.x + (at.x - home.x), at.y + (at.y - home.y));
+    return;
+  }
+  if (!alarm) tookGiveUp(r);
   // 叩かれている柵へは、門を開けさせずに輪の内を歩く（門から出ない。§31）。道が見つからない時も walkTo は着いたことにするので、
-  //   本当に着いたかを確かめる。
-  const sp = toStruck ? standPoint(g, at.x, at.y) : at;
-  const arrived = toStruck ? walkTo(g, r, sp.x, sp.y, dt, 5, false) : walkToSpot(g, r, at.x, at.y, dt, alarm ? 16 : 5);
-  if (toStruck && (arrived ? Math.hypot(r.x - sp.x, r.y - sp.y) > 20 : tookGiveUp(r))) {
+  //   本当に着いたかを確かめる（持ち場へも同じ）。
+  const sp = alarm ? at : standPoint(g, at.x, at.y);
+  const arrived = toStruck ? walkTo(g, r, sp.x, sp.y, dt, 5, false) : alarm ? walkToSpot(g, r, at.x, at.y, dt, 16) : walkTo(g, r, sp.x, sp.y, dt, 5);
+  if (!alarm && (arrived ? Math.hypot(r.x - sp.x, r.y - sp.y) > 20 : tookGiveUp(r))) {
+    if (toPost) {
+      g.watchPostHold.set(r.id, { x: at.x, y: at.y, day: g.clock.day });
+      r.state = 'idle';
+      r.moving = false;
+      return;
+    }
     // 叩かれている柵の内側へ着けなければ（家と柵の間の隙間など）、その夜はそこへは寄らない。
     const sk = g.watchStruckSkip.get(r.id) ?? [];
     sk.push({ x: at.x, y: at.y });

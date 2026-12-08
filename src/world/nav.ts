@@ -356,9 +356,48 @@ let jobOn: PathJob | null = null;
  * 近くに通れる格子がなければ -1。歩く側は、ここに着いたら着いたとみなす（設計書 §31）。
  */
 export function standCell(world: World, tx: number, ty: number, allowOwner = -1): number {
-  const goal = world.cellOf(tx, ty);
   // 木の幹の間の小さな隙間は、立てても出入りできないので選ばない。
-  const ok = (k: number) => (residentPassable(world, k) && !inPocket(world, k)) || (allowOwner >= 0 && world.navOwner[k] === allowOwner);
+  return nearestCell(world, tx, ty, (k) => (residentPassable(world, k) && !inPocket(world, k)) || (allowOwner >= 0 && world.navOwner[k] === allowOwner));
+}
+
+/**
+ * standCell と同じく近くの立てる格子を選ぶが、建物・柵・木などに縦横を囲まれた小さな隙間（shutIn）も選ばない。
+ * 立てても歩いて入れないので、そこを行き先にすると、すぐそばで足踏みし続ける。見つからなければ -1。
+ */
+export function openCell(world: World, tx: number, ty: number): number {
+  return nearestCell(world, tx, ty, (k) => residentPassable(world, k) && !inPocket(world, k) && !shutIn(world, k));
+}
+
+/** 隙間とみなす広さを数える時の入れ物（使い回す）。 */
+const shutQ = new Int32Array(POCKET);
+
+/**
+ * 格子 k が、建物・柵・木など（地面の陸の塊には数えない物）に囲まれた小さな隙間か：縦横にたどれる通れる格子
+ * （閉じた門は開けてもらえるので通れるとする）が POCKET に満たない。道探しは斜めに角を切らないので、縦横だけでたどる。
+ */
+export function shutIn(world: World, k: number): boolean {
+  const nav = world.nav;
+  let n = 0;
+  shutQ[n++] = k;
+  for (let i = 0; i < n; i++) {
+    const c = shutQ[i], gx = c % GRID_W;
+    for (let d = 0; d < 4; d++) {
+      if ((d === 0 && gx === GRID_W - 1) || (d === 1 && gx === 0)) continue;
+      const nk = c + (d === 0 ? 1 : d === 1 ? -1 : d === 2 ? GRID_W : -GRID_W);
+      if (nk < 0 || nk >= nav.length || (nav[nk] !== N_FREE && nav[nk] !== N_GATE)) continue;
+      let seen = false;
+      for (let j = 0; j < n; j++) if (shutQ[j] === nk) { seen = true; break; }
+      if (seen) continue;
+      if (n === POCKET) return false;
+      shutQ[n++] = nk;
+    }
+  }
+  return n < POCKET;
+}
+
+/** (tx, ty) の格子が ok ならその格子、でなければ近くの ok な格子のうち最も近いもの。なければ -1。 */
+function nearestCell(world: World, tx: number, ty: number, ok: (k: number) => boolean): number {
+  const goal = world.cellOf(tx, ty);
   if (ok(goal)) return goal;
   let best = -1, bd = 1e9;
   const gx0 = goal % GRID_W, gy0 = (goal / GRID_W) | 0;
