@@ -38,7 +38,7 @@ UIと文章はすべて日本語。PCブラウザ（キーボードとマウス�
   - `ResidentLines` / `FamilyTree`：住民のつぶやき、家系図。
   - `Regions` / `Districts` / `TownLife`：複数の街の誕生（開拓者が歩いて出ていき新しい集落を開く）、成長、街の間の移り住み、街の暮らしの決め方。遠くの街は人口などの数字だけで進め、一人ずつ動かす住民は全体で約100人に抑える（詳しさの切り替え）。
 - 参考から分かった「生きている感じ」の正体：住民一人ひとりは単純（空腹・体力・気分と、得意な仕事を選ぶだけ）で、つぶやきがその時の状態から選ばれるので暮らしているように見える。世界の動きは、街の誕生・成長・移り住みと、たまに起きる大きな出来事（疫病・戦争と、その後の復興）が担っている。天候は見た目だけ。通信はない。
-- 使わないもの：`HistoricalCards`、`HistoricalEvents`、`RareCast` / `RareArt`（他社・他作者のキャラクターを含むため一切流用しない）、`PackShow`、`CollectionBook` / `CollectionPanel`、`Orbital` / `OrbitalArt`、`IslandVoyages` / `Maritime`、`ExplorationShip`、`CityModels`、`LandmarkModels` / `WorldLandmarks`（実在の世界遺産）、`game-telemetry`、Cloudflareの計測スクリプト。
+- 使わないもの：`HistoricalCards`、`HistoricalEvents`、`RareCast` / `RareArt`（他社・他作者のキャラクターを含むため一切流用しない）、`PackShow`、`CollectionBook` / `CollectionPanel`、`Orbital` / `OrbitalArt`、`IslandVoyages` / `Maritime`、`ExplorationShip`、`CityModels`、`LandmarkModels` / `WorldLandmarks`（実在の世界遺産）。
 
 ## 3. 世界
 
