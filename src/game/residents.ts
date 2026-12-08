@@ -70,6 +70,8 @@ const tendDown: typeof Downed.tend = (g, r, w, dt) => (tendL ??= Downed.tend)(g,
 const claimDown: typeof Downed.claim = (d, rid) => (claimL ??= Downed.claim)(d, rid);
 const aloftL: typeof Watch.aloft = (g, r) => (aloftFn ??= Watch.aloft)(g, r);
 // 打って出た者の立つ所（sortie.ts。読み込み合いのため、初めて使う時に写す）。
+let fenceRL: typeof Sortie.fenceR | undefined;
+const fenceR: typeof Sortie.fenceR = (g, s) => (fenceRL ??= Sortie.fenceR)(g, s);
 let followSpotL: typeof Sortie.followSpot | undefined;
 const followSpot: typeof Sortie.followSpot = (g, s, r) => (followSpotL ??= Sortie.followSpot)(g, s, r);
 let climbsAtFrontL: typeof Watch.climbsAtFront | undefined;
@@ -2080,7 +2082,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   // 柵の外の人は、届く所に敵がいる時だけ集める（敵のいない夜には集めない。集めるのは集落ごとにコマに一度）。
   let allies: { x: number; y: number }[] | null = null;
   if (!VOLLEY_HOLD) { VOLLEY_HOLD = Watch.VOLLEY.hold; VOLLEY_COVER = Watch.VOLLEY.cover; }
-  const holdR = ringR(home) + VOLLEY_HOLD;
+  const holdR = fenceR(g, home) + VOLLEY_HOLD; // 輪を広げている間は、一番外の柵から測る
   let foe = null as Game['undead'][number] | null, fd = reach, cover = false;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_BOW, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
@@ -2140,7 +2142,7 @@ function alliesOutside(g: Game, s: Settlement): { x: number; y: number }[] {
   // 集落ごとにコマに一度だけ集める（射手ごとに集め直さない）。
   const memo = g.alliesMemo.get(s.id);
   if (memo && memo.frame === g.frame) return memo.list;
-  const R = ringR(s), out: { x: number; y: number }[] = [];
+  const R = fenceR(g, s), out: { x: number; y: number }[] = [];
   g.alliesMemo.set(s.id, { frame: g.frame, list: out });
   const far = (x: number, y: number): boolean => dist(x, y, s.x, s.y) > R;
   const k = g.body;

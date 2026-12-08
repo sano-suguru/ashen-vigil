@@ -562,6 +562,35 @@ describe('柵の外の人を射手が守る（§45）', () => {
   });
 });
 
+describe('輪を広げている間（§45）', () => {
+  test('外に新しい柵が建っていれば、柵の外かは一番外の柵で測り、二つの柵の間に出ても打って出たとはみなさない', () => {
+    const g = newGame();
+    const s = night(g);
+    for (const r of g.rOf(s)) fit(r);
+    const r0 = ringR(s);
+    // 一段外の輪の柵が一枚建っている（輪を広げている途中）。
+    const wall = g.bOf(s).find((o) => o.type === 'palisade' && !o.broken)!;
+    const lv0 = s.ringLv, keep = wall.ringLv;
+    expect(lv0 + 1).toBeLessThan(3); // 確かめの村は、まだ外へ広げられる
+    try {
+      wall.ringLv = lv0 + 1;
+      g.world.navVersion++;
+      const R = Sortie.fenceR(g, s);
+      expect(R).toBeGreaterThan(r0);
+      const { pin } = horde(g, s, 0);
+      run(g, 1, { each: pin });
+      const inn = at(s, 0, -40), between = { x: s.x + (r0 + R) / 2, y: s.y };
+      g.body.x = inn.x; g.body.y = inn.y;
+      Sortie.update(g, 0.05);
+      g.body.x = between.x; g.body.y = between.y;
+      const spy = vi.spyOn(g.rng, 'chance').mockReturnValue(true);
+      Sortie.update(g, 0.05);
+      spy.mockRestore();
+      expect(g.sorties.has(s.id)).toBe(false);
+    } finally { wall.ringLv = keep; g.world.navVersion++; }
+  });
+});
+
 describe('主人公の開けた門だけを閉める（§45）', () => {
   test('夜に主人公が開けた門は、読み込み直しても、離れれば閉まる', () => {
     const g0 = newGame();
@@ -574,6 +603,20 @@ describe('主人公の開けた門だけを閉める（§45）', () => {
     expect(g.night).toBe(true);
     run(g, 0.2, { each: () => { g.body.x = b.x + 500; g.body.y = b.y; } }); // 読み込み直した後の一コマ目に、門の升目を覚え直す
     expect(b.open).toBe(false);
+  });
+
+  test('門のそばで主人公が倒れたら、見張りが門を閉める', () => {
+    const g = newGame();
+    const s = night(g);
+    const b = g.bOf(s).find((o) => o.type === 'palisade_gate' || o.type === 'stonewall_gate')!;
+    b.open = true; b.heroOpen = true;
+    g.body.x = b.x - 20; g.body.y = b.y;
+    Sortie.update(g, 0.05);
+    expect(b.open).toBe(true);
+    g.body.down = { t: 30, by: 'zombie', raise: 0, since: 0, callT: 0 };
+    Sortie.update(g, 0.05);
+    expect(b.open).toBe(false);
+    g.body.down = undefined;
   });
 
   test('主人公が開けたのでない門（住民のいない集落の日暮れに開けたままの門など）は閉めない', () => {

@@ -507,6 +507,8 @@ export class Game {
   sortieRallied = new Set<number>();
   /** その夜に打って出た者と、先頭に立った者の名（柵の外で斃れたら記録に残す。§45）。 */
   sortieWent = new Map<number, { name: string; /** 先に立ったのが主人公なら、その時の主人公の住民 ID */ hero: number | null; day: number }>();
+  /** 一番外に建っている柵の輪の半径（集落ごと。歩ける升目が変わるまで覚える。§45）。 */
+  fenceMemo = new Map<number, { nav: number; r: number }>();
   /** 柵の外の仲間（射手が守って射る。集落ごとにコマに一度集める。§45）。 */
   alliesMemo = new Map<number, { frame: number; list: { x: number; y: number }[] }>();
   /** 夜に開いている門から主人公が離れていた秒（ついて来る者を待って閉める。§45）。 */
