@@ -585,8 +585,10 @@ function nightPriest(g: Game, r: Resident, dt: number): boolean {
   if (!Watch.alarmOf(g, s)) {
     const gu = healGaveUp.get(r);
     const skip = gu && gu.until > nowOf(g) ? gu.id : -1;
+    // 昼の手当てと同じく、診に行けない騎士へは出ていかない（出てすぐやめ、戻ってはまた出るのを繰り返す）。
+    const canHeal = (rid: number) => { const kr = g.resident(rid); return !!kr && healAt(g, kr, s) != null; };
     const n = g.npcs.find((o) => o.sid === s.id && o.rid != null && o.rid !== skip && !o.dead && !o.gone && o.hp < o.maxHp * 0.7
-      && tended.get(o.rid) !== day && dist(o.x, o.y, ch.doorX, ch.doorY) < 50 && !enemyNear(g, o.x, o.y));
+      && tended.get(o.rid) !== day && dist(o.x, o.y, ch.doorX, ch.doorY) < 50 && !enemyNear(g, o.x, o.y) && canHeal(o.rid));
     if (n) {
       tended.set(n.rid!, day);
       nightCall.set(r, { rid: n.rid!, day, done: false });

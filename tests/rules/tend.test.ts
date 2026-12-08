@@ -196,6 +196,23 @@ describe('夜の手当て（§40）', () => {
     expect(run(g, 40, { until: () => p.inside === ch.id })).toBe(true);
   });
 
+  test('診に行けない騎士（住民の記録が建物の中）へは、夜の司祭は出ては戻るを繰り返さない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const ch = chapelOf(g, s)!;
+    const p = priestOf(g, s);
+    run(g, 60, { until: () => p.inside === ch.id });
+    const n = knightOf(g, s)!;
+    n.assault = undefined;
+    const kr = g.resident(n.rid!)!;
+    Residents.enter(g, kr, g.bOf(s).find((b) => b.type === 'house')!);
+    const low = () => { n.hp = 15; n.x = ch.doorX + 10; n.y = ch.doorY + 12; };
+    let outs = 0, was = p.inside;
+    run(g, 20, { each: () => { low(); if (was === ch.id && p.inside !== ch.id) outs++; was = p.inside; } });
+    expect(outs).toBe(0);
+  });
+
   test('診に出た騎士のそばへ敵が寄って諦めても、その夜のうちに診直す。敵がそばにいる間は出ていかない', () => {
     const g = newGame();
     const s = village(g);
