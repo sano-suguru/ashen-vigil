@@ -271,6 +271,24 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   const dx = tx - r.x, dy = ty - r.y;
   const l = Math.hypot(dx, dy) || 1;
   const step = Math.min(sp, l);
+  // 道が見つからない時は、行き先へまっすぐ押さない（柵や川の手前で、向こうへ突っ込み続けてしまう）。その場で立ち止まり、
+  //   見つからなかった数を数え、遠ければ数回で着いたことにする（呼ぶ側が次へ移る）。近ければ、待つうちに諦める（GIVE_UP_SEC）。
+  //   足元に建物が建って閉じ込められた時は、道が引けないので、まっすぐ歩いて外へ出る（出たら引き直す）。
+  const trapped = !residentPassable(w, w.cellOf(r.x, r.y));
+  if (r.pathFail && trapped) r.pathFor = '';
+  else if (r.pathFail) {
+    r.pathFail++;
+    r.moving = false;
+    if (r.state === 'work') r.state = 'walk';
+    if (dx || dy) faceToward(r, tx, ty);
+    if (r.pathFail > 3 && d > 30) {
+      // 次に呼ばれた時は道を引き直す（まだ見つからなければ、また立ち止まる）。
+      r.pathFail = 0;
+      r.pathFor = '';
+      return true;
+    }
+    return false;
+  }
   const ox = r.x, oy = r.y;
   moveFriendly(g, r, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
   const moved = Math.hypot(r.x - ox, r.y - oy) > step * 0.4;
@@ -282,9 +300,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     const c = cellCenter(w.cellOf(r.x, r.y));
     const cx = c.x - r.x, cy = c.y - r.y, cl = Math.hypot(cx, cy);
     if (cl > 0.5) { r.x += (cx / cl) * Math.min(step, cl); r.y += (cy / cl) * Math.min(step, cl); }
-    // 道が見つからなかった後は引き直さず、数えるだけにする（また見つからず、重いだけ）。
-    if (r.pathFail) r.pathFail++;
-    else r.pathFor = '';
+    r.pathFor = '';
   }
   r.moving = true;
   // 歩き出したら働く姿をやめる（夕暮れの帰り道・夜番の持ち場へ、斧を振る姿のまま歩かないように）。
@@ -299,11 +315,6 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   if (dx || dy) r.heading = Math.atan2(dy, dx);
   if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
   else r.dir = dy < 0 ? 3 : 0;
-  // 道が見つからないまま遠い時は諦める。
-  if ((r.pathFail ?? 0) > 3 && d > 30) {
-    r.pathFail = 0;
-    return true;
-  }
   return false;
 }
 
@@ -1145,12 +1156,29 @@ function pickupSpot(g: Game, x: number, y: number): { x: number; y: number } | n
   return dist(c.x, c.y, x, y) <= PICKUP_REACH ? c : null;
 }
 
+/** 狩人が今日は追わない獲物（近づけずに諦めた獲物。保存しない）。 */
+const huntSkip = new WeakMap<Resident, { day: number; ids: Set<number> }>();
+
+/** 獲物を諦める。今日はもう選ばない。 */
+function quitHunt(g: Game, r: Resident, id: number): void {
+  let skip = huntSkip.get(r);
+  if (!skip || skip.day !== g.clock.day) { skip = { day: g.clock.day, ids: new Set() }; huntSkip.set(r, skip); }
+  skip.ids.add(id);
+  r.task = null;
+  r.path = [];
+  r.pathFor = '';
+  r.pathFail = 0;
+  r.moving = false;
+}
+
 function pickAnimal(g: Game, r: Resident) {
   const home = sOf(g, r)!;
   let best = null as Game['animals'][number] | null, bd = HUNT_PICK;
   const taken = new Set(g.residents.filter((o) => o !== r && o.alive && o.task?.kind === 'hunt').map((o) => o.task!.targetId));
+  const sk = huntSkip.get(r);
+  const skip = sk && sk.day === g.clock.day ? sk.ids : null;
   for (const a of g.animals) {
-    if (taken.has(a.id)) continue;
+    if (taken.has(a.id) || skip?.has(a.id)) continue;
     // 倒れたまま拾えない所（水の中・幹の奥）にある獲物は選ばない。
     if (a.state === 'down' && !pickupSpot(g, a.x, a.y)) continue;
     const d = dist(a.x, a.y, home.x, home.y);
@@ -1319,6 +1347,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         // 手の届くそばに立てる所がなければ、拾いに行けない。
         const at = pickupSpot(g, an.x, an.y);
         if (!at) { r.task = null; return; }
+        tookGiveUp(r);
         if (walkTo(g, r, at.x, at.y, dt, 6)) {
           const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt') * yieldMul(r, 'hunt'));
           Events.first(g, r, 'hunt', '初めて、自分の矢で獲物を仕留めた。');
@@ -1327,7 +1356,10 @@ function runTask(g: Game, r: Resident, dt: number): void {
           t.phase = 2;
           const st = storeFor(g, r);
           if (st) { t.targetId = st.id; t.x = st.doorX; t.y = st.doorY; } else r.task = null;
+          return;
         }
+        // 拾いに行けなければ（道がない・近づけずに諦めた。川の向こう・輪の外など）、今日はこの獲物を選ばない。
+        if (tookGiveUp(r) || (r.pathFail ?? 0) > 2) quitHunt(g, r, an.id);
         return;
       }
       const d = dist(r.x, r.y, an.x, an.y);
@@ -1335,9 +1367,12 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (d <= HUNT_REACH) { t.phase = 1; t.t = 0; t.n = 0; }
         else {
           t.phase = 0;
+          tookGiveUp(r);
           walkTo(g, r, an.x, an.y, dt, 60);
           t.t += dt;
-          if (t.t > 40) r.task = null;
+          // 近づけない（道がない・近づけずに諦めた）か、長く追っても届かなければ、今日はこの獲物を選ばない。
+          //   選び直すと、いちばん近い同じ獲物をまた選んで、柵や川の手前で追い続けてしまう。
+          if (tookGiveUp(r) || (r.pathFail ?? 0) > 2 || t.t > 40) quitHunt(g, r, an.id);
         }
         return;
       }
@@ -1548,7 +1583,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
       }
       if (t.phase === 1) {
         const bone = (t.n ?? 0) < 2 ? Miasma.bonesOf(g, site).sort((a, b) => dist(a.x, a.y, r.x, r.y) - dist(b.x, b.y, r.x, r.y))[0] : undefined;
-        if (bone && dist(bone.x, bone.y, r.x, r.y) > 10) { walkToSpot(g, r, bone.x, bone.y + 6, dt, 8); return; }
+        // 骨のそばの立てる所に着くまで歩く。着いたかは walkToSpot に聞く（骨との距離で見ると、立てる所が骨から離れている時に
+        //   着いても歩き続ける姿のまま止まってしまう）。
+        if (bone && dist(bone.x, bone.y, r.x, r.y) > 10 && !walkToSpot(g, r, bone.x, bone.y + 6, dt, 8)) return;
         r.state = 'work';
         r.moving = false;
         r.anim += dt * 2;
