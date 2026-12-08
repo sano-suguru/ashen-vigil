@@ -44,6 +44,9 @@ import { altarUp } from './miasma';
 import { swingBell, chapelOf } from './settlement';
 import * as Werewolf from './werewolf';
 import * as Keepsakes from './keepsakes';
+import { whereIs as whereIs_ } from './whereabouts';
+/** 人の居場所（whereabouts.ts）。瘴気ごとに住民の数だけ呼ぶので、手元に写す。 */
+const whereIs = whereIs_;
 
 interface UStat {
   name: string;
@@ -2551,14 +2554,8 @@ export function updateGas(g: Game, dt: number): void {
     for (const r of g.residents) {
       // 瘴気は台の上にも届き、建物の中には届かない（height.ts）。
       if (r === hero || r.infectedDay != null || c.hit.includes(r.id) || !reachesH(AIR, residentLevel(g, r))) continue;
-      // NPC の騎士は体（npc.ts）が動き、住民の記録の位置は動かないので、体の所で測る。体のない騎士は見えず、どこにもいない。
-      let x = r.x, y = r.y;
-      if (r.job === 'knight') {
-        const n = g.npcs.find((o) => o.rid === r.id && !o.gone && !o.dead);
-        if (!n) continue;
-        x = n.x; y = n.y;
-      }
-      if (Math.abs(x - c.x) > c.r || dist(x, y, c.x, c.y) > c.r) continue;
+      const at = whereIs(g, r); // 騎士は体の所
+      if (!at || Math.abs(at.x - c.x) > c.r || dist(at.x, at.y, c.x, c.y) > c.r) continue;
       c.hit.push(r.id);
       if (g.rng.chance(GAS.infect)) Funeral.infect(g, r);
     }

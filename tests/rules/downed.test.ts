@@ -85,6 +85,32 @@ describe('倒れ伏す（§45）', () => {
     Downed.update(g, 0.01);
     expect(Height.preyResident(g, Height.R_GROUND, r)).toBe(false);
   });
+
+  test('NPC の騎士は、住民の記録の所ではなく体の所で、倒れた者のそばに立つ', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    addAdults(g, s, 2);
+    teleport(g, s.x, s.y + 40);
+    toDay(g);
+    g.undead = [];
+    const r = g.rOf(s).find((o) => o.age >= 15 && o.job !== 'knight' && o.job !== 'priest')!;
+    const at = fieldSpot(g, s, 260);
+    r.x = at.x; r.y = at.y; r.task = null;
+    for (const o of g.rOf(s)) if (o !== r && o.job !== 'knight') { o.x = s.x; o.y = s.y; }
+    fell(g, r);
+    g.body.x = r.x + 2000; g.body.y = r.y;
+    const n = Npc.npcOf(g, g.rOf(s).find((o) => o.job === 'knight')!)!;
+    const kr = g.resident(n.rid!)!;
+    // 記録は倒れた者のそば、体は遠く：守っていない。
+    kr.x = r.x + 10; kr.y = r.y; n.x = r.x + 600; n.y = r.y;
+    Downed.update(g, 0.01);
+    expect(Height.preyResident(g, Height.R_GROUND, r)).toBe(true);
+    // 体がそば：守っている。
+    n.x = r.x + 10;
+    Downed.update(g, 0.01);
+    expect(Height.preyResident(g, Height.R_GROUND, r)).toBe(false);
+  });
 });
 
 describe('助け起こす（§45）', () => {

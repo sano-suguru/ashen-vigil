@@ -24,6 +24,9 @@ import { nearestSettlement, chapelOf } from './settlement';
 import { personLabel } from './lines';
 import { tally } from './tally';
 import * as Watch from './watch';
+import { outdoorsOf as outdoorsOf_ } from './whereabouts';
+/** 人の居場所（whereabouts.ts）。毎コマ住民の数だけ呼ぶので、手元に写す。 */
+const outdoorsOf = outdoorsOf_;
 
 export const WOLF = {
   /** 獣の姿に傷を負わされた時に呪われる見込み。 */
@@ -167,7 +170,11 @@ export function update(g: Game, dt: number): void {
     if (r.exposedDay == null) {
       if (!k.dead && k.inside == null && dist(k.x, k.y, r.x, r.y) < WOLF.seeHero) expose(g, r, 'hero');
       else {
-        const by = g.residents.find((o) => o !== r && o.alive && o.sid === r.sid && o.sid >= 0 && o.inside == null && o.slumberT == null && o.id !== g.heroRid && o.age >= 15 && Math.abs(o.x - r.x) < WOLF.seeResident && dist(o.x, o.y, r.x, r.y) < WOLF.seeResident);
+        const by = g.residents.find((o) => {
+          if (o === r || !o.alive || o.sid !== r.sid || o.sid < 0 || o.slumberT != null || o.id === g.heroRid || o.age < 15) return false;
+          const at = outdoorsOf(g, o); // 騎士は体の所（whereabouts.ts）
+          return !!at && Math.abs(at.x - r.x) < WOLF.seeResident && dist(at.x, at.y, r.x, r.y) < WOLF.seeResident;
+        });
         if (by) expose(g, r, 'resident', by);
       }
     }
@@ -175,9 +182,13 @@ export function update(g: Game, dt: number): void {
   }
   // 祓い手は、近くに寄れば見抜く（香炉の煙が乱れる）。
   for (const e of g.residents) {
-    if (!e.alive || e.job !== 'exorcist' || e.age < 15 || e.inside != null || e.sid < 0 || !g.detailed.has(e.sid)) continue;
+    if (!e.alive || e.job !== 'exorcist' || e.age < 15 || e.sid < 0 || !g.detailed.has(e.sid)) continue;
+    const ea = outdoorsOf(g, e);
+    if (!ea) continue;
     for (const r of g.rOf(g.settlement(e.sid)!)) {
-      if (r === e || !cursed(r) || r.exposedDay != null || r.inside != null || dist(e.x, e.y, r.x, r.y) > WOLF.scent) continue;
+      if (r === e || !cursed(r) || r.exposedDay != null) continue;
+      const at = outdoorsOf(g, r); // 騎士は体の所（whereabouts.ts）
+      if (!at || dist(ea.x, ea.y, at.x, at.y) > WOLF.scent) continue;
       expose(g, r, 'exorcist', e);
     }
   }

@@ -113,6 +113,61 @@ describe('司祭の手当て（§40）', () => {
     expect(most).toBeLessThan(3);
   });
 
+  test('感染した主人公は、騎士でなくても、昼の司祭・薬師は追わない（話しかけて診てもらう）', () => {
+    const g = new Game(12345, undefined, { birth: 'farmer' });
+    noRaids(g);
+    const s = g.home;
+    teleport(g, s.x, s.y + 60);
+    toDay(g);
+    const hr = Hero.heroOf(g)!;
+    expect(hr.job).not.toBe('knight');
+    const p = priestOf(g, s);
+    const h = g.rOf(s).find((o) => o !== hr && o !== p && o.age >= 15 && o.job !== 'knight' && o.inside == null)!;
+    h.job = 'herbalist';
+    s.stock.herb = 5;
+    for (const o of g.rOf(s)) if (o !== hr) { o.infectedDay = undefined; o.hp = 100; }
+    hr.infectedDay = g.clock.day;
+    p.task = null;
+    h.task = null;
+    let chased = false;
+    run(g, 3, { each: () => { for (const o of [p, h]) if (o.task?.kind === 'heal' && o.task.targetId === hr.id) chased = true; } });
+    expect(chased).toBe(false);
+  });
+
+  test('感染した騎士は、住民の記録が輪の外に残っていても、体が集落にいれば司祭が診に行く', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const p = priestOf(g, s);
+    const k = knightOf(g, s)!;
+    const kr = g.resident(k.rid!)!;
+    for (const o of g.rOf(s)) { o.infectedDay = undefined; o.hp = 100; }
+    k.assault = undefined;
+    k.x = s.x + 20; k.y = s.y + 20;
+    kr.x = s.x + 2000; kr.y = s.y;
+    kr.infectedDay = g.clock.day;
+    p.task = null;
+    expect(run(g, 3, { each: () => { k.x = s.x + 20; k.y = s.y + 20; }, until: () => p.task?.kind === 'heal' && p.task.targetId === kr.id })).toBe(true);
+  });
+
+  test('感染した騎士は、住民の記録が輪の外に残っていても、体が集落にいれば薬師が診に行く', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const k = knightOf(g, s)!;
+    const kr = g.resident(k.rid!)!;
+    const h = g.rOf(s).find((o) => o.age >= 15 && o.job !== 'priest' && o.job !== 'knight' && o.inside == null)!;
+    h.job = 'herbalist';
+    s.stock.herb = 5;
+    for (const o of g.rOf(s)) { o.infectedDay = undefined; o.hp = 100; }
+    k.assault = undefined;
+    k.x = s.x + 20; k.y = s.y + 20;
+    kr.x = s.x + 2000; kr.y = s.y;
+    kr.infectedDay = g.clock.day;
+    h.task = null;
+    expect(run(g, 3, { each: () => { k.x = s.x + 20; k.y = s.y + 20; }, until: () => h.task?.kind === 'heal' && h.task.targetId === kr.id })).toBe(true);
+  });
+
   test('感染した人を追って諦めた司祭は、しばらくその人を選び直さない（§40）', () => {
     const g = newGame();
     const s = village(g);
@@ -132,7 +187,7 @@ describe('司祭の手当て（§40）', () => {
     expect(again).toBe(false);
   });
 
-  test('傷ついた騎士の体が外にいても、住民の記録が建物の中なら、司祭は選んでは捨てる足踏みをしない', () => {
+  test('傷ついた騎士は、住民の記録が建物の中に残っていても、体が外にいれば司祭が診に行く', () => {
     const g = newGame();
     const s = village(g);
     toDay(g);
@@ -145,9 +200,7 @@ describe('司祭の手当て（§40）', () => {
     k.x = s.x + 20; k.y = s.y + 20;
     Residents.enter(g, kr, chapelOf(g, s)!);
     p.task = null;
-    let stuck = 0;
-    run(g, 3, { each: () => { if (p.inside == null && p.task == null && p.state === 'walk') stuck++; } });
-    expect(stuck).toBe(0);
+    expect(run(g, 3, { each: () => { k.x = s.x + 20; k.y = s.y + 20; }, until: () => p.task?.kind === 'heal' && p.task.targetId === kr.id })).toBe(true);
   });
 });
 
@@ -196,7 +249,7 @@ describe('夜の手当て（§40）', () => {
     expect(run(g, 40, { until: () => p.inside === ch.id })).toBe(true);
   });
 
-  test('診に行けない騎士（住民の記録が建物の中）へは、夜の司祭は出ては戻るを繰り返さない', () => {
+  test('診に行けない騎士（祭壇へ挑みに出ている）へは、夜の司祭は出ては戻るを繰り返さない', () => {
     const g = newGame();
     const s = village(g);
     jumpToDusk(g);
@@ -204,10 +257,7 @@ describe('夜の手当て（§40）', () => {
     const p = priestOf(g, s);
     run(g, 60, { until: () => p.inside === ch.id });
     const n = knightOf(g, s)!;
-    n.assault = undefined;
-    const kr = g.resident(n.rid!)!;
-    Residents.enter(g, kr, g.bOf(s).find((b) => b.type === 'house')!);
-    const low = () => { n.hp = 15; n.x = ch.doorX + 10; n.y = ch.doorY + 12; };
+    const low = () => { n.hp = 15; n.x = ch.doorX + 10; n.y = ch.doorY + 12; n.assault = 0; };
     let outs = 0, was = p.inside;
     run(g, 20, { each: () => { low(); if (was === ch.id && p.inside !== ch.id) outs++; was = p.inside; } });
     expect(outs).toBe(0);
