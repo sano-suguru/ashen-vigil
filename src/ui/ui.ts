@@ -181,10 +181,13 @@ export class UI {
   onFx: ((level: string) => void) | null = null;
   onFps: ((on: boolean) => void) | null = null;
   onTips: ((on: boolean) => void) | null = null;
+  onReport: ((on: boolean) => void) | null = null;
   fxLevel = 'high';
   fxAvailable = true;
   showFps = false;
   tipsOn = true;
+  /** 開発者に記録を送るか（設計書 §43）。 */
+  reportOn = true;
   onClose: (() => void) | null = null;
   /** カーソルを動かした・決めた時の音。 */
   onSound: ((kind: 'move' | 'select') => void) | null = null;
@@ -1037,6 +1040,9 @@ export class UI {
     const tipRow = el('div', 'set-row');
     tipRow.append(el('span', '', '住民の助言'), el('span', 'set-val', this.tipsOn ? '出す' : '出さない'));
     p.appendChild(tipRow);
+    const reportRow = el('div', 'set-row');
+    reportRow.append(el('span', '', '開発者への記録'), el('span', 'set-val', this.reportOn ? '送る' : '送らない'));
+    p.appendChild(reportRow);
     const order = ['high', 'low', 'off'];
     p.appendChild(this.optionList([
       { label: '音を大きく', action: () => setVol(0.1) },
@@ -1058,6 +1064,12 @@ export class UI {
         label: '住民の助言を切り替える',
         note: '（初めての場面で教わる）',
         action: () => { this.tipsOn = !this.tipsOn; this.onTips?.(this.tipsOn); this.settings(g); },
+      },
+      {
+        label: '開発者への記録を切り替える',
+        // 送っている中身と食い違わないよう、記録の種類を足したら一緒に直す（設計書 §43）。
+        note: '（動作が重くなった時の様子を開発者に送ります。名前や遊んだ内容は送りません）',
+        action: () => { this.reportOn = !this.reportOn; this.onReport?.(this.reportOn); this.settings(g); },
       },
       { label: 'クレジット', note: '（録音と文字）', action: () => this.credits(g) },
       {
