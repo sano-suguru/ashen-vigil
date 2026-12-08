@@ -441,7 +441,7 @@ describe('門（§45 で §31 を直した）', () => {
     const r = g.resident(g.watchDuty.get(s.id)!.rids[0])!; // 今夜の夜番（夜番でない者は一団から外れる）
     g.sorties.set(s.id, { leader: Sortie.HERO, name: '', members: new Set([r.id]) });
     g.sortieOut.add(r.id);
-    r.x = s.x; r.y = s.y; // まだ輪の内
+    r.x = s.x; r.y = s.y; r.moving = true; // まだ輪の内を、門へ歩いている
     // 主人公は門から離れて外にいる（ついて行く遠さの内）。群れの前線もある。
     const a = Math.atan2(b.y - s.y, b.x - s.x);
     g.watchFront.set(s.id, { a, wave: 0, x: b.x, y: b.y });
@@ -449,13 +449,28 @@ describe('門（§45 で §31 を直した）', () => {
     Sortie.update(g, 1);
     expect(g.sorties.has(s.id)).toBe(true);
     expect(b.open).toBe(true);
+    const reopen = () => { b.open = true; b.heroOpen = true; };
     // 倒れた者は出て来ないので待たない。
     r.down = { t: 30, by: 'zombie', raise: 0, since: 0, cryT: 5 };
     Sortie.update(g, 0.05);
     expect(b.open).toBe(false);
     r.down = undefined;
-    b.open = true;
-    b.heroOpen = true;
+    // 柵を越えて立ち止まった者は、出終えた（輪の外とみなす遠さの手前でも）。
+    reopen();
+    const past = { x: s.x + Math.cos(a) * (ringR(s) + 6), y: s.y + Math.sin(a) * (ringR(s) + 6) };
+    r.x = past.x; r.y = past.y; r.moving = false;
+    Sortie.update(g, 0.05);
+    expect(b.open).toBe(false);
+    // 輪の内で立ち止まった（歩けない）者も待たない。
+    reopen();
+    r.x = s.x; r.y = s.y; r.moving = false;
+    Sortie.update(g, 0.05);
+    expect(b.open).toBe(false);
+    // 歩いて来る者を、長くは待たない。
+    reopen();
+    r.moving = true;
+    Sortie.update(g, 1);
+    expect(b.open).toBe(true);
     // 出て来ない者は長くは待たない。
     Sortie.update(g, Sortie.SORTIE.gateWait);
     expect(b.open).toBe(false);
@@ -463,6 +478,23 @@ describe('門（§45 で §31 を直した）', () => {
 });
 
 describe('先頭と出た時（§45）', () => {
+  test('柵のそば（門の中など）で初めて見た主人公も、群れの来る側へ出れば打って出る', () => {
+    const g = newGame();
+    const s = night(g);
+    for (const r of g.rOf(s)) fit(r);
+    const { pin } = horde(g, s, 0);
+    run(g, 1, { each: pin });
+    g.sortieSide.clear(); // 柵のそばで読み込み直したのと同じ（まだ覚えがない）
+    const gateway = at(s, 0, 0), out = at(s, 0, 40);
+    g.body.x = gateway.x; g.body.y = gateway.y;
+    Sortie.update(g, 0.05);
+    g.body.x = out.x; g.body.y = out.y;
+    const spy = vi.spyOn(g.rng, 'chance').mockReturnValue(true);
+    Sortie.update(g, 0.05);
+    spy.mockRestore();
+    expect(g.sorties.has(s.id)).toBe(true);
+  });
+
   test('誰もついて来なければ一団を作らず、ほかの者が打って出るのを妨げない', () => {
     const g = newGame();
     const s = night(g);

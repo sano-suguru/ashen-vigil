@@ -8,7 +8,7 @@
  * 打って出ている間の状態は保存しない（読み込み直すと、外にいた者は持ち場へ戻る）。
  */
 import type { Game } from './game';
-import type { Building, Resident, Settlement } from './types';
+import type { Building, NpcKnight, Resident, Settlement } from './types';
 import { dist as dist_, angleDiff as angleDiff_ } from '../core/math';
 import { ringR as ringR_ } from './ring';
 import { isGate as isGate_ } from './buildings';
@@ -45,13 +45,13 @@ type Why = 'back' | 'far' | 'fence' | 'gone';
 // ---- 先頭に立つ者 ----
 
 /** 先頭に立つ者の今いる所（いなくなった・倒れて死んだ・建物の中なら null）。 */
-function leaderAt(g: Game, s: Settlement, id: number): { x: number; y: number } | null {
+function leaderAt(g: Game, s: Settlement, id: number, knight?: NpcKnight): { x: number; y: number } | null {
   if (id === HERO) {
     const k = g.body;
     if (k.dead || k.inside != null || bodyLevel(g) !== H_GROUND) return null;
     return k;
   }
-  const n = g.npcs.find((o) => o.id === id);
+  const n = knight ?? g.npcs.find((o) => o.id === id); // 毎コマ騎士の一覧を探し直さないよう、分かっていれば渡す
   return n && !n.dead && !n.gone && n.sid === s.id ? n : null;
 }
 
@@ -100,19 +100,19 @@ export function update(g: Game, dt: number): void {
     const f = g.watchFront.get(sid);
     const a = f && !f.done ? f.a : null;
     seeLeave(g, s, HERO, a);
-    for (const n of g.npcs) if (n.sid === sid) seeLeave(g, s, n.id, a);
+    for (const n of g.npcs) if (n.sid === sid) seeLeave(g, s, n.id, a, n);
   }
   closeGates(g, dt);
 }
 
 /** 先頭に立てる者の、輪の内と外の移り変わりを見る。内から群れの来る側の外へ出たら打って出る。 */
-function seeLeave(g: Game, s: Settlement, id: number, a: number | null): void {
-  const at = leaderAt(g, s, id);
+function seeLeave(g: Game, s: Settlement, id: number, a: number | null, knight?: NpcKnight): void {
+  const at = leaderAt(g, s, id, knight);
   const key = s.id * 1e9 + id + 2; // 集落と先頭ごと（主人公は HERO = -2）。毎コマ作るので文字にしない
   if (!at) { g.sortieSide.delete(key); return; }
-  const was = g.sortieSide.get(key);
+  // 初めて見た時は、柵のどちら側にいるかで決める（夕暮れに門の中に立っていた・柵のそばで読み込み直した者も、出れば出たとみなす）。
+  const was = g.sortieSide.get(key) ?? dist(at.x, at.y, s.x, s.y) > ringR(s);
   const now = outside(s, at) ? true : inside(s, at) ? false : was;
-  if (now == null) return;
   if (was === false && now) {
     // 前線のない時に出た者は、外にいると覚える（後から前線ができても、打って出たとはみなさない）。
     // ほかの一団が出ている・群れがもう柵に着いている間は、出たことをまだ覚えずにおき、その間が過ぎた時に
@@ -281,7 +281,8 @@ function coming(g: Game, b: Building): boolean {
   if (!so || !s) return false;
   for (const id of so.members) {
     const r = g.resident(id);
-    if (r?.alive && !r.down && !outside(s, r)) return true; // 倒れた者は出て来ないので待たない
+    // 柵を越えた者は出終えた。倒れた者・歩けずに立ち止まった者（道がない・詰まった）は出て来ないので待たない。
+    if (r?.alive && !r.down && r.moving && dist(r.x, r.y, s.x, s.y) <= ringR(s)) return true;
   }
   return false;
 }
