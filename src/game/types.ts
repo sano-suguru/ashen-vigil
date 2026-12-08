@@ -38,6 +38,8 @@ export interface Building {
   broken: boolean;
   /** 門が開いているか（門のみ。夜明けに開き、日暮れに閉まる。主人公も開け閉めできる。§31）。 */
   open?: boolean;
+  /** 夜に主人公が開けた門（離れれば見張りが閉める。夜明けに忘れる。§45）。保存する（読み込み直しても閉める）。 */
+  heroOpen?: boolean;
   /** 柵の輪の何番目か（壁のみ）。 */
   ring?: number;
   /** 柵・石壁がどの段の輪の物か。 */
@@ -132,6 +134,8 @@ export interface Resident {
   energy: number;
   homeId: number | null;
   spouseId: number | null;
+  /** 打って出て柵の外で斃れた家族のことで、翌朝から主人公に話しかけられた時に最初に言う言葉（§45）。day は斃れた日。 */
+  sortieWord?: { text: string; day: number; /** 先に立った者の名 */ lead: string; /** 先に立ったのが主人公なら、その時の主人公（言う時に、今の主人公と同じなら「あんた」） */ rid?: number };
   parents: [number | null, number | null];
   children: number[];
   alive: boolean;

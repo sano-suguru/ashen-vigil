@@ -14,10 +14,11 @@ import * as Downed from '../../src/game/downed';
 import { STAND } from '../../src/game/constants';
 import { addAdults, fencedOf, jumpToDusk, newGame, noRaids, place, run, teleport } from '../helpers/game';
 
-/** 主人公のそばの（住民を一人ずつ動かす）柵の村。夜の襲撃は止める。 */
+/** 主人公のそばの（住民を一人ずつ動かす）柵の村。夜の襲撃は止める。騎士は置かない（騎士が柵の外の敵へ打って出ると、前線の夜番がついて行くため。§45）。 */
 function village(g: Game): Settlement {
   noRaids(g);
   const s = fencedOf(g);
+  g.npcs = g.npcs.filter((n) => n.sid !== s.id);
   addAdults(g, s, 4);
   teleport(g, s.x, s.y);
   run(g, 1);

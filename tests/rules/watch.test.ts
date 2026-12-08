@@ -247,7 +247,7 @@ describe('高い所から（§36）', () => {
     const g = newGame();
     const s = village(g);
     const { r, tower } = atTower(g, s);
-    const out = side(s, tower, 100);
+    const out = side(s, tower, 60); // 柵に近づいた敵（遠くの敵は引きつけて待つ。§45）
     const u = dummy(g, out);
     const hp0 = u.hp;
     let arrows = 0;
@@ -433,7 +433,7 @@ describe('矢と石（§36）', () => {
     const s = village(g);
     const { tower } = atTower(g, s);
     s.arrows = 30;
-    const out = side(s, tower, 100);
+    const out = side(s, tower, 60);
     const u = dummy(g, out);
     run(g, 8, { each: () => { u.x = out.x; u.y = out.y; } });
     expect(s.arrows).toBeLessThan(30);

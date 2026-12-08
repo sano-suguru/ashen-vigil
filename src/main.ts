@@ -89,6 +89,7 @@ function beginLapse(years: number): void {
   Flow.startBetween(game, years);
   // 亡くなった人の集落を映す（落ちていても、その場所を映したまま）。
   const v = lapseView(game.flowing!.snap.sid);
+  renderer.cam.lift = 0; // 高い所で引いていた分は持ち越さない（§45）
   lapse = { credit: 0, slowT: 0, skip: false, last: performance.now(), ...v, frame0: renderer.cam.frame };
   ui.timelapse();
 }
@@ -104,6 +105,7 @@ function beginMemory(onStart: () => void): void {
   const hero = Hero.heroOf(game);
   const m = hero ? Memory.start(game, hero) : null;
   if (!hero || !m) { ui.memoryEnd(onStart); return; }
+  renderer.cam.lift = 0; // 高い所で引いていた分は持ち越さない（§45）
   memory = { m, onStart, last: performance.now(), ...lapseView(hero.sid), frame0: renderer.cam.frame, plan: Past.pastPlan(game) };
   ui.memoryLapse();
   ui.memoryHead(Memory.eraAt(game, m), Memory.seasonAt(game, m), 0);
@@ -627,7 +629,7 @@ function frame(dt: number): void {
   if (!paused) {
     if (input.wasPressed('KeyQ')) { renderer.cam.rotate(1); perfSeen.rotate = performance.now(); }
     if (input.wasPressed('KeyE')) { renderer.cam.rotate(-1); perfSeen.rotate = performance.now(); }
-    if (input.wheel) renderer.cam.zoomBy(input.wheel, window.innerHeight);
+    if (input.wheel && renderer.cam.lift === 0) renderer.cam.zoomBy(input.wheel, window.innerHeight); // 高い所で引いている間はホイールで寄せない（§45）
 
     if (game.resting) {
       // 夕方まで早送り。
@@ -684,6 +686,8 @@ function frame(dt: number): void {
   } else {
     // 見張り台・石壁の上（登り降りの途中も）では、描いている所（高い所）と、その下の射る地面との間を画面の真ん中に。
     const hp = Watch.heroPose(game);
+    // 登っている間は、射手の目で見渡せるよう自動で引く（§45）。
+    renderer.cam.liftTo(!!hp && !k.dead, dt, window.innerHeight);
     if (hp && !k.dead) {
       const up = renderer.cam.screenDirToWorld(0, -hp.z * 0.5 / SQ);
       renderer.cam.update(dt, hp.x + up.x, hp.y + up.y);
