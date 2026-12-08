@@ -7,6 +7,7 @@ import type { Resident, Settlement, Site, Undead } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
 import * as Miasma from '../../src/game/miasma';
 import * as Residents from '../../src/game/residents';
+import * as Downed from '../../src/game/downed';
 import * as Places from '../../src/game/settlement';
 import * as Oath from '../../src/game/oath';
 import * as Village from '../../src/game/village';
@@ -202,7 +203,9 @@ export function knockDown(g: Game, leash = -1): boolean {
   g.body.hp = 1;
   const z = g.spawnUndead('zombie', g.body.x + 8, g.body.y, leash);
   if (leash >= 0) z.leash = leash;
-  run(g, 20, { keepKnight: false, until: () => g.body.dead });
+  // 体力が尽きた主人公は倒れ伏す（§45）。そばに味方が立っていれば屍者は狙わないので、倒れたらとどめを刺す。
+  //   そばの住民が倒れ伏すと（§45）屍者が倒されることがあるので、屍者は主人公だけを狙い続け、倒されない。
+  run(g, 20, { keepKnight: false, each: () => { if (g.body.down) Downed.bodyStruckDown(g); z.targetKind = 'body'; z.hp = Math.max(z.hp, 1); z.deadT = 0; }, until: () => g.body.dead });
   g.undead = g.undead.filter((u) => u !== z);
   return g.body.dead;
 }

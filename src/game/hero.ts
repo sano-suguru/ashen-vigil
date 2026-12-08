@@ -17,6 +17,7 @@ import * as Npc from './npc';
 import { PROWLING } from './constants';
 import { WOLF } from './werewolf';
 import { dropResident, dropHero } from './watch';
+import { bodyCap } from './downed';
 
 
 
@@ -205,7 +206,7 @@ export function refreshBody(g: Game): void {
   const f = k.maxHp > 0 ? k.hp / k.maxHp : 1;
   k.maxHp = body.hp;
   k.maxStamina = body.stamina;
-  k.hp = Math.max(1, Math.round(body.hp * f));
+  if (!k.down) k.hp = Math.max(1, Math.round(body.hp * f));
   k.stamina = Math.min(k.stamina, body.stamina);
 }
 
@@ -244,9 +245,9 @@ export function update(g: Game, dt: number): void {
   if (r.satiety <= 0) {
     k.hp -= dt * 0.035 * (k.maxHp / 100);
     if (k.hp <= 0) { k.hp = 0; diedOf(g, r, '飢え'); return; }
-  } else if (r.satiety >= 30 && k.hp < k.maxHp && !k.dead) {
-    // 食べていれば、少しずつ傷が癒える。
-    k.hp = Math.min(k.maxHp, k.hp + dt * k.maxHp * mendRate(g.cal, g.clock.day, g.night, inside) * (wolf ? WOLF.heal : 1));
+  } else if (r.satiety >= 30 && k.hp < bodyCap(g) && !k.dead && !k.down) {
+    // 食べていれば、少しずつ傷が癒える（倒れて減った最大体力までしか戻らない。§45）。
+    k.hp = Math.min(bodyCap(g), k.hp + dt * k.maxHp * mendRate(g.cal, g.clock.day, g.night, inside) * (wolf ? WOLF.heal : 1));
   }
 }
 

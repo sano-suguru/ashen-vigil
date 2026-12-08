@@ -11,11 +11,12 @@ import { seasonOf, seasonStart, seasonDays, dayOf } from '../../src/game/time';
 import { hurtBody } from '../../src/game/body';
 import { noRaids, jumpToDusk, jumpToDawn, toDawn } from '../helpers/game';
 
-/** 主人公を屍者の一撃で倒す（騎士でなければ、その場で死ぬ）。 */
+/** 主人公を屍者の一撃で倒し、倒れ伏したところへもう一撃（§45：体力が尽きるとまず倒れ伏し、倒れている間に打たれると死ぬ）。 */
 function knockDown(g: Game): void {
   g.body.hp = 1;
   g.body.invulnT = 0;
   g.body.blocking = false;
+  hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'zombie');
   hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'zombie');
 }
 

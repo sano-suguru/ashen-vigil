@@ -45,6 +45,7 @@ import * as Jobs from './jobs';
 import * as Events from './events';
 import * as Oath from './oath';
 import * as Werewolf from './werewolf';
+import * as Downed from './downed';
 import { IRON_PER_PILE } from '../world/world';
 import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
@@ -105,7 +106,7 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 41;
+export const SAVE_VERSION = 42;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -445,6 +446,15 @@ export class Game {
   /** 主人公が最後にアンデッドを斬った所（離れた所で斬ってから持ち場へ来ても、踏みとどまらせないように）。保存しない。 */
   heroFightX = 0;
   heroFightY = 0;
+  /** 引きずった跡・這った跡・倒れた所の血だまり（§45）。見せるだけの物で、保存しない。 */
+  trails: import('./downed').Trail[] = [];
+  /** 「後ろだ！」と叫んだ屍者（同じ者で何度も叫ばない。夜明けに空にする）と、次に叫べるまでの秒（§45）。保存しない。 */
+  warned = new Set<number>();
+  warnT = 0;
+  /** 囲まれた主人公の所（近くの守り手が助けに入る。§45）。毎コマ downed.ts が求める。保存しない。 */
+  heroBeset: { x: number; y: number } | null = null;
+  /** 倒れた者のそばで傷を縛っている住民（描く姿のため。§45）。保存しない。 */
+  rescuers = new Set<number>();
   lightning = 0;
   /** 主人公が倒れた直後などの演出用。 */
   banner: { text: string; sub: string; t: number } | null = null;
@@ -830,6 +840,7 @@ export class Game {
     Village.update(this, dt);
     tm?.mark('集落');
     Residents.update(this, dt);
+    Downed.update(this, dt);
     tm?.mark('住民');
     Travel.update(this, dt);
     tm?.mark('旅人');
@@ -912,6 +923,7 @@ export class Game {
     Gate.onDawn(this);
     Watch.onDawn(this);
     Residents.onDawn(this);
+    Downed.onDawn(this);
     Growth.onDawn(this);
     tm?.mark('夜明け：集落・住民');
     Travel.onDawn(this);

@@ -22,6 +22,7 @@ import { poseOf, climbLook, stairWall, stairOf, heroPose, heroLook, heroTorchLit
 import type { Sprite } from '../art/kinds';
 import { knightFigure, knightCorpseFigure, residentFigure, heroFigure, heroWorkFigure, knightWorkFigure, plantedTorchFigure, corpseFigure, risenFigure, undeadFigure, wormSegFigure, rootFigure, animalFigure, bonesFigure, worldStep, viewStep, beginFrame } from '../art/figures';
 import { corpseName, BODY_CARRIER } from '../game/funeral';
+import { poolSize, DOWN } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
@@ -625,6 +626,7 @@ export class Renderer {
     o.imageSmoothingEnabled = false;
     this.endXray(o);
     pm('物の裏の人物');
+    if (g.body.down && !g.body.dead) this.drawFading(g, ex.time);
     for (const d of this.deferred) d();
     if (!sc) this.drawTextFx(g);
     this.drawBubbles(g, ex);
@@ -1230,6 +1232,25 @@ export class Renderer {
     });
   }
 
+  /**
+   * 倒れ伏した主人公の画面（§45）：縁から闇が狭まり、血が流れるほど狭く暗くなる。鼓動に合わせてわずかに脈打つ。
+   * 文字の層に描くので、名札・吹き出し（呼ぶ声・駆けつける住民の声）は闇の上に残る。
+   */
+  private drawFading(g: Game, time: number): void {
+    const o = this.octx, w = this.overlay.width, h = this.overlay.height, d = g.body.down!;
+    const left = clamp(d.t / DOWN.heroBleed, 0, 1);
+    const beat = 0.75 + (1 - left) * 0.9;
+    const pulse = Math.pow(Math.max(0, Math.cos(((d.since % beat) / beat) * Math.PI * 2)), 6) * 0.06;
+    const r0 = Math.min(w, h) * (0.12 + 0.3 * left + pulse), r1 = Math.hypot(w, h) * (0.32 + 0.25 * left);
+    const gr = o.createRadialGradient(w / 2, h / 2, r0, w / 2, h / 2, r1);
+    gr.addColorStop(0, 'rgba(8,2,2,0)');
+    gr.addColorStop(0.6, `rgba(18,3,3,${0.55 + 0.3 * (1 - left)})`);
+    gr.addColorStop(1, `rgba(6,1,1,${0.85 + 0.12 * (1 - left)})`);
+    o.fillStyle = gr;
+    o.fillRect(0, 0, w, h);
+    void time;
+  }
+
   // ---- 地面に描くもの（血の跡・落ち先・計画中の柵など） ----
 
   private drawGroundMarks(g: Game): void {
@@ -1254,6 +1275,7 @@ export class Renderer {
         ctx.fillRect(Math.round(s.x + Math.cos(a) * r), Math.round(s.y + Math.sin(a) * r * 0.6), Math.max(1, Math.round((i % 3 === 0 ? 2 : 1.4) * z)), Math.max(1, Math.round(z)));
       }
     }
+    this.drawTrails(g);
     const ha = heroAloft(g);
     if (ha && ha.draw > 0 && ha.tx != null) this.drawLanding(g);
     // 計画中の柵の区画（薄い線）。
@@ -1269,6 +1291,59 @@ export class Renderer {
       ctx.stroke();
       ctx.setLineDash([]);
     }
+  }
+
+  /**
+   * 血の跡（§45）：引きずった跡は体の幅の途切れがちな太い筋、這った跡は細い筋と手の跡、倒れた所は血だまり。
+   * 倒れている者の足元の血だまりは、倒れてからの秒で広がる。滴は画素にそろえて置く（線で描かない）。
+   */
+  private drawTrails(g: Game): void {
+    const ctx = this.ctx, cam = this.cam, z = cam.zoom, view = cam.viewRect(40);
+    const fract = (v: number) => v - Math.floor(v);
+    const seen = (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1;
+    const pool = (x: number, y: number, size: number, a: number, seed: number) => {
+      const s = cam.toScreen(x, y, 0);
+      ctx.fillStyle = `rgba(66,12,10,${0.78 * a})`;
+      ctx.beginPath(); ctx.ellipse(s.x, s.y + 1 * z, 6.5 * size * z, 3 * size * z, 0, 0, Math.PI * 2); ctx.fill();
+      // 縁のはねと、明るい赤の濡れた所。
+      for (let i = 0; i < 6; i++) {
+        const h = fract(Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453), b = h * Math.PI * 2, r = (6 + h * 4) * size * z;
+        ctx.fillStyle = i % 2 ? `rgba(112,22,18,${0.75 * a})` : `rgba(74,14,12,${0.75 * a})`;
+        ctx.fillRect(Math.round(s.x + Math.cos(b) * r), Math.round(s.y + Math.sin(b) * r * 0.5), Math.max(1, Math.round(1.4 * z)), Math.max(1, Math.round(z)));
+      }
+      ctx.fillStyle = `rgba(128,26,20,${0.55 * a})`;
+      ctx.fillRect(Math.round(s.x - 2 * size * z), Math.round(s.y - 0.5 * z), Math.max(1, Math.round(2.5 * size * z)), Math.max(1, Math.round(z)));
+    };
+    for (const t of g.trails) {
+      if (!seen(t.x, t.y)) continue;
+      if (t.kind === 'pool') { pool(t.x, t.y, t.size, t.alpha, t.x * 0.37 + t.y); continue; }
+      const s = cam.toScreen(t.x, t.y, 0);
+      const [ux, uy] = this.screenDir(t.x, t.y, 0, t.a);
+      const nx = -uy, ny = ux, h = fract(Math.sin(t.x * 12.9898 + t.y * 78.233) * 43758.5453);
+      if (t.kind === 'drag') {
+        // 体の幅の太い筋（ところどころ途切れ、両脇に掠れた滴）。
+        if (h < 0.15) continue;
+        ctx.fillStyle = `rgba(78,15,12,${0.7 * t.alpha})`;
+        for (let j = -2; j <= 2; j++) {
+          if (Math.abs(j) === 2 && h > 0.6) continue;
+          const w = Math.abs(j) === 2 ? 1 : 2.2;
+          ctx.fillRect(Math.round(s.x + nx * j * 1.3 * z - ux * w * z), Math.round(s.y + ny * j * 1.3 * z * 0.6 - uy * w * z), Math.max(1, Math.round(w * 2 * z * Math.abs(ux) + z)), Math.max(1, Math.round(z)));
+        }
+      } else {
+        // 這った跡：細い筋と、ときどき手の跡。
+        ctx.fillStyle = `rgba(84,16,13,${0.7 * t.alpha})`;
+        ctx.fillRect(Math.round(s.x - ux * 2 * z), Math.round(s.y - uy * 2 * z), Math.max(1, Math.round(2 * z)), Math.max(1, Math.round(z)));
+        if (h > 0.6) {
+          const side = h > 0.8 ? 1 : -1;
+          ctx.fillStyle = `rgba(104,20,16,${0.7 * t.alpha})`;
+          ctx.fillRect(Math.round(s.x + nx * side * 3 * z), Math.round(s.y + ny * side * 3 * z * 0.6), Math.max(1, Math.round(1.6 * z)), Math.max(1, Math.round(1.6 * z)));
+        }
+      }
+    }
+    // 今倒れている者の足元の血だまり（倒れてからの秒で広がる）。
+    for (const r of g.residents) if (r.down && r.alive && seen(r.x, r.y)) pool(r.x, r.y, poolSize(r.down.since), 1, r.id);
+    const k = g.body;
+    if (k.down && !k.dead) pool(k.x, k.y, poolSize(k.down.since), 1, 7);
   }
 
   /**
@@ -2487,11 +2562,19 @@ export class Renderer {
     // 夜明けに人へ戻った人狼は、その場に倒れて眠っている（設計書 §28）。
     // 攻撃：溜め → 打つ → 振り抜く → 戻る。働く：振り上げる途中 → 振り上げ切る → 打つ → 跳ね返り（打つ瞬間に音と木屑。motion.ts）。
     const { pose, frame, hold } = Motion.groundPose(g, r);
-    const st = this.facing.step(r, worldStep(r.heading), pose === 'walk', frame, ex.time);
+    // 倒れ伏した者（§45）は、倒れた向きのまま描く（向きを毎コマ追い直さない）。
+    const st = pose === 'fallen' ? worldStep(r.heading) : this.facing.step(r, worldStep(r.heading), pose === 'walk', frame, ex.time);
     // 見張りの槍は、狙う相手の高さで突く向きを変える（低い敵へ斜め下・宙の鴉へ斜め上。§38）。
     const aim = pose === 'attack' && r.job === 'watchman' && !hold ? Motion.aimAt(g, r.x, r.y, r.heading, 40) : undefined;
     const mark = { hurt: r.hp < 40 && r.slumberT == null, bandage: g.bandaged.get(r.id) === g.clock.day };
     this.drawSprite(residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, hold, aim, mark), r.x, r.y, 0, 1, r.hurtT > 0);
+    // 倒れ伏した者（§45）：体力の帯の代わりに、起こされている間の手当ての進みを金色で。近くでは名を出す（誰が倒れているか）。
+    if (r.down) {
+      if (r.down.raise > 0) { const s0 = this.cam.toScreen(r.x, r.y, 10); this.bar(s0.x, s0.y, 12 * this.cam.zoom, r.down.raise, LIFE_BG, '#e0c070'); }
+      if (Math.hypot(g.body.x - r.x, g.body.y - r.y) < 120) { const name = r.name; this.deferred.push(() => this.labelAt(r.x, r.y, 14, `倒れた${name}`, '#e0a890')); }
+      if (ex.tracked === r.id) this.trackMark(r.x, r.y, 12); // 追っている人の印は、倒れていても出す
+      return;
+    }
     this.drawOverhead(r, ex, r.x, r.y, 0);
   }
 
@@ -2510,16 +2593,19 @@ export class Renderer {
       zt += 3;
       this.bar(s.x, s.y, 10 * this.cam.zoom, r.hp / 100, LIFE_BG, LIFE_FG);
     }
-    if (ex.tracked === r.id) {
-      const s = this.cam.toScreen(x, y, zt + 1);
-      const ctx = this.ctx, z = this.cam.zoom;
-      ctx.fillStyle = '#c8a860';
-      ctx.beginPath();
-      ctx.moveTo(s.x - 3 * z, s.y - 4 * z);
-      ctx.lineTo(s.x + 3 * z, s.y - 4 * z);
-      ctx.lineTo(s.x, s.y);
-      ctx.fill();
-    }
+    if (ex.tracked === r.id) this.trackMark(x, y, zt + 1);
+  }
+
+  /** 見守っている人の頭上の印（下向きの小さな三角）。 */
+  private trackMark(x: number, y: number, z0: number): void {
+    const s = this.cam.toScreen(x, y, z0);
+    const ctx = this.ctx, z = this.cam.zoom;
+    ctx.fillStyle = '#c8a860';
+    ctx.beginPath();
+    ctx.moveTo(s.x - 3 * z, s.y - 4 * z);
+    ctx.lineTo(s.x + 3 * z, s.y - 4 * z);
+    ctx.lineTo(s.x, s.y);
+    ctx.fill();
   }
 
   private drawUndead(u: Undead, time: number): void {
@@ -2657,7 +2743,7 @@ export class Renderer {
     this.shadow(k.x, k.y, 6, 0.35);
     let pose: KnPose = 'idle';
     let frame = Math.floor(k.anim);
-    if (k.dead) pose = 'down';
+    if (k.dead || k.down) pose = 'down'; // 倒れ伏している間も（§45）
     else if (k.action === 'attack') { pose = ATTACK_POSE[k.combo ?? 0] ?? 'attack'; frame = k.actionT < BODY.attackWind ? 0 : k.actionT < BODY.attackHit + 0.1 ? 1 : 2; }
     else if (k.action === 'dodge') {
       // 回避：宙と着地の 2 コマ。跳ぶ向きが体の正面から 60 度以内なら前へ踏み込む姿（2・3）、ほかは跳び退く姿（0・1）。
@@ -2673,7 +2759,8 @@ export class Renderer {
     // 騎士でない主人公は、その人の姿のまま（§26）。騎士は聖堂の剣と鎧の姿。
     const hr = g.resident(k.rid ?? null);
     // 手作業の間は、住民と同じ物を持ち、同じ拍子で動く（motion.ts の heroWork）。祭壇は手の武器で打ち続ける（攻撃の姿）。
-    const hw = k.dead ? null : Motion.heroWork(k.channel, hr?.job);
+    // 倒れた住民の傷を縛っている間は、手当てと同じく両手をかざす（§45）。
+    const hw = k.dead || k.down ? null : Motion.heroWork(k.binding ? { kind: 'tendwound', t: time } : k.channel, hr?.job);
     if (hw?.attack) { pose = 'attack'; frame = hw.frame; }
     // はっとする（設計書 §10）：敵の方へ姿だけ振り向き、盾（松明）を構える。攻撃・回避・打たれた・手作業の最中は出さない（音も鳴らない）。
     const startled = g.startleT > 0 && Notice.canStartle(g);
@@ -2684,7 +2771,7 @@ export class Renderer {
     // 騎士でない主人公は、攻撃の終わりに引き戻すコマ（3）がある（槍は突き切った姿から立ち姿へつなぐ。§38）。
     if (attacking && frame === 2 && hr && hr.job !== 'knight' && !hw && k.actionT > BODY.attackEnd - 0.14) frame = 3;
     // 深手（4 割未満）は前かがみ、手当てを受けた日は包帯（§40）。
-    const deep = !k.dead && k.hp < k.maxHp * 0.4;
+    const deep = !k.dead && !k.down && k.hp < k.maxHp * 0.4;
     // ほかの手作業（伐る・割る・掘る・建てる・鍛える・耕す・刈る・摘む・捌く・手当て・弔う・清める・見守る・鐘・誓い）は、
     // 住民の働く姿の 4 コマ（騎士も、騎士の体に写した同じ姿）。道具を握るので盾・松明は持たず、松明は足元の脇の地面に立てる
     // （game/body.ts の plantedTorch。描くのは drawFigures の主人公の次）。
@@ -2694,6 +2781,8 @@ export class Renderer {
       ? heroWorkFigure(hr.look, work.hold, step, work.frame, k.gear.armor, hr.infectedDay != null, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day })
       : work
       ? knightWorkFigure((work.hold ?? 'pray') as KnWork, step, work.frame, k.gear)
+      : k.down && hr && hr.job !== 'knight'
+      ? residentFigure(hr.look, viewStep(worldStep(k.facing), this.cam.angle), 'fallen', Motion.fallenFrame(k.down.since, k.down.t / DOWN.heroBleed), hr.infectedDay != null) // 倒れ伏した主人公も、住民と同じもがく姿（§45）
       : hr && hr.job !== 'knight'
       ? heroFigure(hr.look, k.offhand, wk, step, pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, torchFlick)
       : knightFigure(k.offhand, step, pose, frame, k.gear, deep, torchFlick);
@@ -3976,3 +4065,4 @@ function clipConvex(p: { x: number; y: number }[], k: readonly { x: number; y: n
   }
   return out;
 }
+

@@ -1,0 +1,247 @@
+// 倒れ伏す・助け起こす（設計書 §45）。
+import { describe, expect, test } from 'vitest';
+import type { Game } from '../../src/game/game';
+import type { Resident } from '../../src/game/types';
+import * as Residents from '../../src/game/residents';
+import * as Body from '../../src/game/body';
+import * as Downed from '../../src/game/downed';
+import * as Height from '../../src/game/height';
+import * as Funeral from '../../src/game/funeral';
+import { newGame, run, teleport, toDay, noRaids, addAdults, walk, idle, standSpot, fieldSpot } from '../helpers/game';
+
+/** 主人公の集落を一人ずつ動かし、昼にする。 */
+function setup(): Game {
+  const g = newGame();
+  noRaids(g);
+  addAdults(g, g.home, 4);
+  teleport(g, g.home.x, g.home.y + 40);
+  toDay(g);
+  g.undead = [];
+  return g;
+}
+
+/** 集落の、主人公でない大人を一人、ほかの者から離れた所に立たせる。 */
+function lone(g: Game, at = fieldSpot(g, g.home, 260)): Resident {
+  const r = g.rOf(g.home).find((o) => o.age >= 15 && o.id !== g.heroRid && o.job !== 'knight' && o.job !== 'priest')!;
+  r.x = at.x; r.y = at.y; r.task = null;
+  return r;
+}
+
+/** 倒れ伏すまで打つ。 */
+function fell(g: Game, r: Resident): void {
+  Residents.hurtResident(g, r, r.hp + 5, 'zombie');
+}
+
+describe('倒れ伏す（§45）', () => {
+  test('一人ずつ動かす集落の大人は、体力が尽きると死なずに倒れ伏し、最大体力が減る', () => {
+    const g = setup();
+    const r = lone(g);
+    fell(g, r);
+    expect(r.alive).toBe(true);
+    expect(r.down).toBeTruthy();
+    expect(r.hp).toBe(0);
+    expect(Downed.capOf(r)).toBeLessThan(100);
+  });
+
+  test('倒れている間にまた打たれると死ぬ', () => {
+    const g = setup();
+    const r = lone(g);
+    fell(g, r);
+    Residents.hurtResident(g, r, 1, 'zombie');
+    expect(r.alive).toBe(false);
+    expect(r.deathCause).toBe('屍者に襲われた');
+  });
+
+  test('誰にも起こされなければ、血を流し尽くして死ぬ', () => {
+    const g = setup();
+    const r = lone(g);
+    fell(g, r);
+    r.down!.t = 0.2;
+    run(g, 0.5);
+    expect(r.alive).toBe(false);
+    expect(r.deathCause).toContain('血を流し尽くした');
+  });
+
+  test('数字で進める集落の住民は倒れ伏さない（今どおり死ぬ）', () => {
+    const g = setup();
+    const r = lone(g);
+    g.detailed.delete(r.sid);
+    expect(Downed.canFall(g, r, 'zombie')).toBe(false);
+  });
+
+  test('屍者は、そばに味方が立っている倒れた者を狙わず、誰もいなければ狙う', () => {
+    const g = setup();
+    const r = lone(g);
+    // ほかの住民は遠ざける（起こしに来ないように）。
+    for (const o of g.rOf(g.home)) if (o !== r && o.id !== g.heroRid) { o.x = g.home.x; o.y = g.home.y; }
+    fell(g, r);
+    g.body.x = r.x + 2000; g.body.y = r.y;
+    Downed.update(g, 0.01);
+    expect(Height.preyResident(g, Height.R_GROUND, r)).toBe(true);
+    const o = g.rOf(g.home).find((p) => p !== r && p.id !== g.heroRid && p.age >= 15)!;
+    o.x = r.x + 20; o.y = r.y;
+    Downed.update(g, 0.01);
+    expect(Height.preyResident(g, Height.R_GROUND, r)).toBe(false);
+  });
+});
+
+describe('助け起こす（§45）', () => {
+  test('倒れた住民を、そばの住民が傷を縛って起こす。起きた体力は少なく、最大体力は減ったまま', () => {
+    const g = setup();
+    const spot = standSpot(g, g.home.x, g.home.y, 60)!;
+    const r = lone(g, spot);
+    fell(g, r);
+    const o = g.rOf(g.home).find((p) => p !== r && p.id !== g.heroRid && p.age >= 15 && p.job !== 'knight')!;
+    o.x = r.x + 30; o.y = r.y; o.task = null; o.hp = 100;
+    expect(run(g, 20, { until: () => !r.down })).toBe(true);
+    expect(r.alive).toBe(true);
+    expect(r.hp).toBeGreaterThan(0);
+    expect(r.hp).toBeLessThan(50);
+    expect(Downed.capOf(r)).toBeLessThan(100);
+  });
+
+  test('主人公が倒れた住民をつかんで立ち止まれば、傷を縛って起こす', () => {
+    const g = setup();
+    for (const o of g.rOf(g.home)) if (o.id !== g.heroRid) { o.x = g.home.x - 200; o.y = g.home.y; }
+    const r = lone(g, standSpot(g, g.body.x, g.body.y, 14)!);
+    fell(g, r);
+    expect(Downed.grip(g, r)).toBeNull();
+    expect(run(g, 10, { input: () => idle(g), until: () => !r.down })).toBe(true);
+    expect(g.body.grip).toBeNull();
+    expect(r.alive).toBe(true);
+    expect(g.residents.find((o) => o.id === g.heroRid)!.record.some((n) => n.text.includes(r.name))).toBe(true);
+  });
+
+  test('つかんだまま歩けば、倒れた者を引きずり、血の跡が残る。打つと放す', () => {
+    const g = setup();
+    const r = lone(g, standSpot(g, g.body.x, g.body.y, 12)!);
+    fell(g, r);
+    Downed.grip(g, r);
+    const from = { x: r.x, y: r.y };
+    const a = Math.atan2(g.body.y - r.y, g.body.x - r.x);
+    run(g, 1.5, { input: () => walk(g, Math.cos(a), Math.sin(a)) });
+    expect(Math.hypot(r.x - from.x, r.y - from.y)).toBeGreaterThan(10);
+    expect(g.trails.some((t) => t.kind === 'drag')).toBe(true);
+    expect(r.down!.raise).toBe(0);
+    run(g, 0.1, { input: () => ({ ...idle(g), attack: true }) });
+    expect(g.body.grip).toBeNull();
+  });
+
+  test('主人公も倒れ伏し、そばの住民に助け起こされる。最大体力は夜明けに戻る', () => {
+    const g = setup();
+    const o = g.rOf(g.home).find((p) => p.id !== g.heroRid && p.age >= 15 && p.job !== 'knight')!;
+    o.x = g.body.x + 30; o.y = g.body.y; o.task = null; o.hp = 100;
+    g.body.invulnT = 0;
+    g.body.hp = 1;
+    Body.hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'zombie');
+    expect(g.body.down).toBeTruthy();
+    expect(g.body.dead).toBe(false);
+    expect(run(g, 20, { keepKnight: false, until: () => !g.body.down })).toBe(true);
+    expect(g.body.dead).toBe(false);
+    expect(g.body.hp).toBeGreaterThan(0);
+    expect(Downed.bodyCap(g)).toBeLessThan(g.body.maxHp);
+    expect(g.log.some((e) => e.text.includes(`${o.name}に助け起こされた`))).toBe(true);
+    Downed.onDawn(g);
+    expect(Downed.bodyCap(g)).toBe(g.body.maxHp);
+  });
+
+  test('倒れ伏した主人公は這うことができ、這った跡が残る', () => {
+    const g = setup();
+    for (const o of g.rOf(g.home)) if (o.id !== g.heroRid) { o.x = g.home.x - 300; o.y = g.home.y; }
+    g.body.invulnT = 0;
+    g.body.hp = 1;
+    Body.hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'zombie');
+    const from = { x: g.body.x, y: g.body.y };
+    run(g, 2, { keepKnight: false, input: () => walk(g, 1, 0) });
+    expect(g.body.down).toBeTruthy();
+    expect(Math.hypot(g.body.x - from.x, g.body.y - from.y)).toBeGreaterThan(5);
+    expect(Math.hypot(g.body.x - from.x, g.body.y - from.y)).toBeLessThan(30);
+    expect(g.trails.some((t) => t.kind === 'crawl')).toBe(true);
+  });
+
+  test('倒れた主人公は、誰にも起こされなければ血を流し尽くして死ぬ', () => {
+    const g = setup();
+    for (const o of g.rOf(g.home)) if (o.id !== g.heroRid) { o.x = g.home.x - 300; o.y = g.home.y; }
+    g.body.invulnT = 0;
+    g.body.hp = 1;
+    Body.hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'zombie');
+    g.body.down!.t = 0.2;
+    run(g, 0.5, { keepKnight: false });
+    expect(g.body.dead).toBe(true);
+  });
+});
+
+describe('起こしに来る印と、倒れた時の手の物（§45）', () => {
+  test('倒れた主人公のもとへ向かっていた住民が向かうのをやめたら、印が外れ、主人公はまた這える', () => {
+    const g = setup();
+    for (const o of g.rOf(g.home)) if (o.id !== g.heroRid) { o.x = g.home.x - 300; o.y = g.home.y; }
+    g.body.invulnT = 0;
+    g.body.hp = 1;
+    Body.hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'zombie');
+    const o = g.rOf(g.home).find((p) => p.id !== g.heroRid && p.age >= 15)!;
+    Downed.claim(g.body.down!, o.id);
+    run(g, 1, { keepKnight: false });
+    expect(g.body.down!.who).toBeUndefined();
+    const from = g.body.x;
+    run(g, 1, { keepKnight: false, input: () => walk(g, 1, 0) });
+    expect(Math.abs(g.body.x - from)).toBeGreaterThan(3);
+  });
+
+  test('住民が向かっているだけなら主人公がつかめ、そばで縛っている最中は断られる', () => {
+    const g = setup();
+    const r = lone(g, standSpot(g, g.body.x, g.body.y, 14)!);
+    fell(g, r);
+    const o = g.rOf(g.home).find((p) => p !== r && p.id !== g.heroRid && p.age >= 15)!;
+    Downed.claim(r.down!, o.id);
+    expect(Downed.grip(g, r)).toBeNull();
+    Downed.release(g);
+    Downed.tend(g, o, r, 0.01);
+    expect(Downed.grip(g, r)).toContain('手当てしている');
+  });
+
+  test('亡骸を担いだまま倒れたら、亡骸は倒れた所に落ちる', () => {
+    const g = setup();
+    const d = lone(g, standSpot(g, g.body.x, g.body.y, 10)!);
+    Residents.die(g, d, '確かめのため');
+    const c = g.corpses.find((o) => o.rid === d.id)!;
+    expect(Funeral.shoulder(g, c)).toBeNull();
+    g.body.invulnT = 0;
+    g.body.hp = 1;
+    Body.hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'zombie');
+    expect(g.body.down).toBeTruthy();
+    expect(g.body.corpse ?? null).toBeNull();
+    expect(c.carrier).toBeUndefined();
+  });
+
+  test('倒れている間にとどめを刺されたら、死因はとどめを刺した者で言う', () => {
+    const g = setup();
+    const r = lone(g);
+    fell(g, r);
+    Residents.hurtResident(g, r, 1, 'crow');
+    expect(r.deathCause).toBe('屍喰い鴉につつかれた');
+  });
+});
+
+describe('仲間が主人公を見ている（§45）', () => {
+  test('主人公の後ろから屍者が来ると、そばの住民が「後ろだ」と叫ぶ', () => {
+    const g = setup();
+    const o = g.rOf(g.home).find((p) => p.id !== g.heroRid && p.age >= 15 && p.inside == null)!;
+    o.x = g.body.x + 40; o.y = g.body.y;
+    g.body.facing = 0;
+    const z = g.spawnUndead('zombie', g.body.x - 30, g.body.y, -1);
+    z.targetKind = 'body';
+    g.warnT = 0;
+    Downed.update(g, 0.01);
+    expect(g.residents.some((p) => (p.sayText ?? '').includes('後ろ'))).toBe(true);
+  });
+
+  test('屍者に囲まれた主人公のそばには、守り手が助けに入る所ができる', () => {
+    const g = setup();
+    for (let i = 0; i < 3; i++) g.spawnUndead('zombie', g.body.x + Math.cos(i * 2) * 20, g.body.y + Math.sin(i * 2) * 20, -1);
+    Downed.update(g, 0.01);
+    expect(g.heroBeset).not.toBeNull();
+    g.undead = [];
+    Downed.update(g, 0.01);
+    expect(g.heroBeset).toBeNull();
+  });
+});

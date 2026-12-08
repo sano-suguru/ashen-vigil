@@ -2,6 +2,7 @@
 //   耕す（畑の世話・刈り入れ）・集める（木を伐る・石を割る）・狩る（獲物を捌く）・建てる（建てる・直す）・
 //   鍛える（自分で武具を打つ）・治す（手当て）・弔う（自分で弔う・清める）・墓守の見守り・鐘つきの鐘。
 //   誓いを立てる・立て直す・解く（§29）もここ。どれも手を動かす作業（チャンネル）で、動くと止まる。
+import { capOf } from './downed';
 import type { Game } from './game';
 import type { Building, Settlement, Corpse, GearSlot, Resident, Site } from './types';
 import { dist } from '../core/math';
@@ -300,7 +301,7 @@ function finishTend(g: Game, o: Resident | undefined): void {
     Hero.mark(g, 'healed');
     practice(g, r, 'heal', 80);
   } else {
-    o.hp = Math.min(100, o.hp + 30 * yieldMul(r, 'heal'));
+    o.hp = Math.min(capOf(o), o.hp + 30 * yieldMul(r, 'heal'));
     practice(g, r, 'heal', 40);
   }
   g.addFx({ kind: 'heal', x: o.x, y: o.y, z: 10, life: 1 });
