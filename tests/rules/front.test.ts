@@ -90,6 +90,21 @@ describe('前線（§43 の試し）', () => {
     expect(run(g, 40, { ...hold, until: () => Math.hypot(r.x - post.x, r.y - post.y) < 30 })).toBe(true);
   });
 
+  test('集落が数字で進むようになったら前線を解く（戻った時、誰も押し返していないのに声を上げないように）', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    groundWatch(g, s);
+    const u = comer(g, s, 0, 150);
+    run(g, 1);
+    expect(g.watchFront.get(s.id)).toBeDefined();
+    u.x = s.x + ringR(s) + 150; u.y = s.y;
+    teleport(g, s.x + 20000, s.y);
+    expect(run(g, 10, { until: () => !g.detailed.has(s.id) })).toBe(true);
+    run(g, 1);
+    expect(g.watchFront.get(s.id)).toBeUndefined();
+  });
+
   test('その波を倒し切ったら前線を解き、夜番は持ち場へ戻る。同じ波の残りでは叫び直さない', () => {
     const g = newGame();
     const s = village(g);

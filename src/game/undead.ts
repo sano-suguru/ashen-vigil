@@ -2522,7 +2522,7 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.play('wings', u.x, u.y, 0.8);
     g.play('crow_caw', u.x, u.y, 0.7);
   }
-  if (byHero && heroMelee && byHand && u.kind !== 'tree' && u.kind !== 'bell' && u.kind !== 'cart' && u.kind !== 'crow') finishing(g, u);
+  if (byHero && heroMelee && byHand && u.kind !== 'tree' && u.kind !== 'bell' && u.kind !== 'cart' && u.kind !== 'crow' && u.kind !== 'beetle') finishing(g, u);
   leaveDebris(g, u, byHand);
   u.deadT = 0.01;
   u.hp = 0;

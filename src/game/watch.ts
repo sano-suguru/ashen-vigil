@@ -778,7 +778,7 @@ export function update(g: Game, dt: number): void {
     if (left.length) g.watchStruck.set(id, left); else g.watchStruck.delete(id);
   }
   for (const s of g.settlements) {
-    if (s.fallen || !g.detailed.has(s.id) || !fenced(g, s)) { g.watchAlarm.delete(s.id); endRouse(g, s.id); continue; }
+    if (s.fallen || !g.detailed.has(s.id) || !fenced(g, s)) { g.watchAlarm.delete(s.id); g.watchFront.delete(s.id); endRouse(g, s.id); continue; }
     const p = insider(g, s);
     const a = g.watchAlarm.get(s.id);
     if (a && (a.hush ?? 0) > 0) a.hush! -= 0.5;
