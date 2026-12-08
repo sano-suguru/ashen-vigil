@@ -32,6 +32,7 @@ import * as Werewolf from './game/werewolf';
 import { World, type WorldStage } from './world/world';
 import * as Loading from './loading';
 import { LoadMap, LAYERS, BEAT, type MapLayer } from './ui/loadmap';
+import * as Perf from './perf/report';
 
 const app = document.getElementById('app')!;
 const canvas = document.createElement('canvas');
@@ -211,6 +212,15 @@ ui.onFps = (on) => {
   renderer.showFps = on;
   try { localStorage.setItem('lychgate-fps', on ? '1' : '0'); } catch { /* なし */ }
 };
+// 重さの記録（§43）。送るのはステージングの組み立てだけ（perf/report.ts）。
+ui.perfOn = Perf.loadSetting();
+ui.onPerf = (on) => {
+  Perf.saveSetting(on);
+  perf = on ? Perf.start(renderer) : (Perf.stop(), null);
+};
+let perf = ui.perfOn ? Perf.start(renderer) : null;
+/** 最後にカメラを回した時刻・保存を数えた回数と時刻・前のコマのカメラの位置（重さの記録が読む）。 */
+const perfSeen = { rotate: -1e9, game: null as Game | null, persists: 0, save: -1e9, camX: NaN, camY: NaN };
 
 /** 始まりの画面の、この世界の一言（性格と、滅びの始まり）。 */
 function worldIntro(g: Game): string {
@@ -591,8 +601,8 @@ function frame(dt: number): void {
   if (paused) input.lmbLost = true;
 
   if (!paused) {
-    if (input.wasPressed('KeyQ')) renderer.cam.rotate(1);
-    if (input.wasPressed('KeyE')) renderer.cam.rotate(-1);
+    if (input.wasPressed('KeyQ')) { renderer.cam.rotate(1); perfSeen.rotate = performance.now(); }
+    if (input.wasPressed('KeyE')) { renderer.cam.rotate(-1); perfSeen.rotate = performance.now(); }
     if (input.wheel) renderer.cam.zoomBy(input.wheel, window.innerHeight);
 
     if (game.resting) {
@@ -764,9 +774,32 @@ let last = performance.now();
 function loop(now: number): void {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+  perf?.frameStart(now);
+  if (game) game.timing = perf ? perf.game : null;
   frame(dt);
   input.endFrame();
+  if (perf) perf.frameEnd(perfCtx());
   requestAnimationFrame(loop);
+}
+
+/** 重さの記録に添える、このコマの状況。隠れている間は数えない（null）。 */
+function perfCtx(): Perf.FrameCtx | null {
+  if (document.hidden || !game) return null;
+  const now = performance.now(), cam = renderer.cam;
+  // 世界を作り直した時は、数え直しを保存と見なさない。
+  if (perfSeen.game !== game) perfSeen.game = game;
+  else if (game.persists !== perfSeen.persists) perfSeen.save = now;
+  perfSeen.persists = game.persists;
+  const moving = Math.abs(cam.x - perfSeen.camX) + Math.abs(cam.y - perfSeen.camY) > 0.5;
+  perfSeen.camX = cam.x;
+  perfSeen.camY = cam.y;
+  return {
+    phase: memory ? 'memory' : !started ? 'title' : game.flowing ? 'lapse' : game.resting ? 'rest' : ui.blocking ? 'menu' : 'play',
+    night: game.night,
+    sinceRotate: Math.min(600, (now - perfSeen.rotate) / 1000),
+    sinceSave: Math.min(600, (now - perfSeen.save) / 1000),
+    moving,
+  };
 }
 
 function onResize(): void {

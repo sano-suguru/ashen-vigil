@@ -36,7 +36,7 @@ import { Wind } from './wind';
 import { mothSky, mothCount, mothAt, mothLight } from './moths';
 import { waver, breath, seedAt } from './flicker';
 import { Birds, birdSky, flockAt, birdOnGround, birdInFlight, CELL as BIRD_CELL, SHY, SHY_UNDEAD, type BirdLand, type BirdKind, type Flock, type FlockState, type Shy } from './birds';
-import { FrameProf, profMode } from './prof';
+import { FrameMarks, FrameProf, profMode } from './prof';
 import { BODY, plantedTorch } from '../game/body';
 import type { KnWork } from '../art/stack/knight';
 import * as Hero from '../game/hero';
@@ -309,8 +309,10 @@ export class Renderer {
   private frameMs = 0;
   /** 開発時だけの、1 コマの内訳（?prof。prof.ts）。 */
   private prof: FrameProf | null = null;
-  /** 内訳の区切り（?prof の時だけ数える）。 */
+  /** 内訳の区切り（?prof か、重さの記録の時だけ数える）。 */
   private pm = (_name: string): void => {};
+  /** 重さの記録（src/perf）が読む、このコマの描画の区切り。記録しない時は null。 */
+  private marks: FrameMarks | null = null;
 
   /** overlay は画面に置かれた canvas。場面と仕上げの canvas は、その手前（下）に差し込む。 */
   constructor(overlay: HTMLCanvasElement) {
@@ -351,8 +353,19 @@ export class Renderer {
         this.post?.sync();
       });
       this.prof = prof;
-      this.pm = (name) => prof.mark(name);
     }
+    this.setPm();
+  }
+
+  /** 重さの記録（src/perf）に、このコマの描画の区切りを渡す。null で止める。 */
+  setMarks(m: FrameMarks | null): void {
+    this.marks = m;
+    this.setPm();
+  }
+
+  private setPm(): void {
+    const p = this.prof, m = this.marks;
+    this.pm = p && m ? (name) => { p.mark(name); m.mark(name); } : p ? (name) => p.mark(name) : m ? (name) => m.mark(name) : () => {};
   }
 
   /** 画面の効果の段階を変える。 */
@@ -373,6 +386,11 @@ export class Renderer {
   }
 
   /** 仕上げを使っているか。 */
+  /** GPU の名前（重さの記録。WebGL がなければ空）。 */
+  get gpuName(): string {
+    return this.post?.gpu ?? '';
+  }
+
   get usingPost(): boolean {
     return !!this.post && this.fx !== 'off';
   }
@@ -439,6 +457,7 @@ export class Renderer {
     // 冬は、どの物にも雪を積もらせて焼く（§33 の 32）。
     setSnow(seasonOf(g.cal, g.clock.day) === 3);
     this.prof?.begin();
+    this.marks?.begin();
     const pm = this.pm;
     const t0 = performance.now();
     this.game = g;
@@ -574,7 +593,7 @@ export class Renderer {
         grade: 1 - dk, gradeWarm: season === 3 ? 0 : 1,
         veil: veil?.rgb ?? [0, 0, 0], veilA: veil?.a ?? 0,
         cloud: this.clouds.params(cam, this.canvas.width, this.canvas.height),
-      }, this.prof ? pm : undefined, { light: this.lightSame, emis: emisSame });
+      }, this.prof || this.marks ? pm : undefined, { light: this.lightSame, emis: emisSame });
     } else {
       this.stepMotes(g, ex.time, paused(dt) ? 0 : realDt, true);
       pm('粒・煙');

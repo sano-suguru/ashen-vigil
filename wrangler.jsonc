@@ -9,5 +9,7 @@
     "binding": "ASSETS",
     // assets/ 以外はすべて鍵を確かめる（あとで足したページも守られる）。assets/ のファイルは Worker を通さずに配る。
     "run_worker_first": ["/*", "!/assets/*"]
-  }
+  },
+  // 重さの記録（docs/DESIGN.md §43。worker/index.ts の /__perf）。データセットは初めて書いた時に作られる。
+  "analytics_engine_datasets": [{ "binding": "PERF", "dataset": "lychgate_perf" }]
 }

@@ -306,6 +306,8 @@ export class Post {
   lowQuality = false;
   /** WebGL を GPU でなく CPU で描いている（SwiftShader など）。画面の効果の初めの段階を決めるのに使う。 */
   readonly software: boolean;
+  /** GPU の名前（重さの記録に添える。src/perf）。 */
+  readonly gpu: string;
 
   /** WebGL が使えなければ null。 */
   static create(): Post | null {
@@ -323,6 +325,7 @@ export class Post {
     this.canvas = cv;
     this.gl = gl;
     this.software = softwareGl(gl);
+    this.gpu = gpuName(gl);
     const buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, buf);
     gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
@@ -507,11 +510,16 @@ export class Post {
 
 /** WebGL が CPU で描かれているか（描く物の名前で見分ける。名前が分からなければ GPU とみなす）。 */
 function softwareGl(gl: WebGLRenderingContext): boolean {
+  return /swiftshader|llvmpipe|softpipe|software|basic render driver/i.test(gpuName(gl));
+}
+
+/** GPU の名前（WEBGL_debug_renderer_info があればその名前。なければブラウザが見せる名前）。 */
+function gpuName(gl: WebGLRenderingContext): string {
   let name = '';
   try {
     name = String(gl.getParameter(gl.RENDERER) ?? '');
     const dbg = gl.getExtension('WEBGL_debug_renderer_info');
     if (dbg) name += ' ' + String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) ?? '');
   } catch { /* 分からない */ }
-  return /swiftshader|llvmpipe|softpipe|software|basic render driver/i.test(name);
+  return name.trim();
 }

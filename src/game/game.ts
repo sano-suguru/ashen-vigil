@@ -365,6 +365,13 @@ export class Game {
   watchAlarm = new Map<number, { x: number; y: number; quiet: number; hush?: number; told?: import('./watch').Told[] }>();
   /** 昼に鴉を射ている狩人と、弓を手にしている時刻の終わり（保存しない。residents.ts の shootCrows）。 */
   crowShot = new Map<number, number>();
+  /**
+   * 重さの記録（src/perf）が、各仕組みにかかった時間を測る区切り（保存しない）。
+   * 画面のない sim・テストでは null のままで、測らない。
+   */
+  timing: { begin(): void; mark(name: string): void } | null = null;
+  /** persist した回数（保存しない。重さの記録が、直前に保存したかを見る）。 */
+  persists = 0;
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */
   lightT = 0;
   lights = makeLightCache();
@@ -742,6 +749,8 @@ export class Game {
 
   /** 1 tick 進める。dt は秒。 */
   update(dt: number, input: BodySys.BodyInput | null): void {
+    const tm = this.timing;
+    tm?.begin();
     // 灯りの一覧は、描画だけでなく死霊の弱まりなど決まりも見るので、画面のない sim・テストでも少しずつ作り直す（毎コマだと重い）。
     if ((this.lightT += dt) >= LIGHT_REFRESH) { this.lightT = 0; nextLightFrame(this, true); }
     const wasNight = this.night;
@@ -752,19 +761,22 @@ export class Game {
       this.clock.t -= total;
       this.clock.day++;
     }
-    if (this.clock.day !== prevDay) this.onDawn();
-    else if (!wasNight && this.night) this.onDusk();
+    tm?.mark('灯りの一覧');
+    if (this.clock.day !== prevDay) { this.onDawn(); tm?.mark('夜明け'); }
+    else if (!wasNight && this.night) { this.onDusk(); tm?.mark('夕暮れ'); }
 
     this.detailT -= dt;
     if (this.detailT <= 0) {
       this.detailT = 0.5;
       Life.updateDetail(this, false);
+      tm?.mark('詳しさの切り替え');
     }
 
     if (this.navDirty) {
       Village.rebuildNav(this);
       this.navDirty = false;
       this.flowDirty = true;
+      tm?.mark('歩行格子');
     }
     this.flowTimer -= dt;
     if (this.flowDirty && this.flowTimer <= 0) {
@@ -773,21 +785,30 @@ export class Game {
       this.flowTimer = 0.8;
     }
     UndeadSys.stepFlows(this);
+    tm?.mark('流れ場');
 
     Gate.update(this, dt);
     Watch.update(this, dt);
+    tm?.mark('門・見張り');
     BodySys.update(this, dt, input);
     Hero.update(this, dt);
+    tm?.mark('主人公');
     Funeral.update(this);
     Npc.update(this, dt);
     Expedition.update(this);
+    tm?.mark('弔い・騎士・遠征');
     Village.update(this, dt);
+    tm?.mark('集落');
     Residents.update(this, dt);
+    tm?.mark('住民');
     Travel.update(this, dt);
+    tm?.mark('旅人');
     Life.update(this, dt);
+    tm?.mark('遠くの集落');
     Werewolf.update(this, dt);
     UndeadSys.update(this, dt);
     UndeadSys.updateGas(this, dt);
+    tm?.mark('アンデッド');
     Wildlife.update(this, dt);
     Notice.update(this, dt);
     this.updateExplored();
@@ -809,6 +830,7 @@ export class Game {
       this.banner.t += dt;
       if (this.banner.t > 5) this.banner = null;
     }
+    tm?.mark('そのほか');
   }
 
   private onDusk(): void {
@@ -831,7 +853,9 @@ export class Game {
     Places.swingBell(this, this.home, 2);
     // 前の日より古い屍者の跡は、もう片付いている（§41）。
     if (this.debris.length) this.debris = this.debris.filter((d) => d.day >= this.clock.day - 1);
+    const tm = this.timing;
     const lost = UndeadSys.endNight(this);
+    tm?.mark('夜明け：夜の終わり');
     // 人狼は人へ戻り、その場に倒れて眠る（設計書 §28）。
     Werewolf.onDawn(this);
     this.addChronicle(`夜が明けた。${this.clock.day}日目の朝。${lost}`, 'good');
@@ -847,12 +871,15 @@ export class Game {
     Npc.ritual(this);
     Npc.armKnights(this);
     Npc.haulIron(this);
+    tm?.mark('夜明け：騎士');
     Village.onDawn(this);
     Gate.onDawn(this);
     Watch.onDawn(this);
     Residents.onDawn(this);
     Growth.onDawn(this);
+    tm?.mark('夜明け：集落・住民');
     Travel.onDawn(this);
+    tm?.mark('夜明け：旅人');
     if (seasonStart(this.cal, this.clock.day)) {
       // 季節の変わり目。年は春に変わり、人は一つ年を取る（§33 の 3）。
       if (yearStart(this.cal, this.clock.day)) Residents.ageUp(this);
@@ -865,6 +892,7 @@ export class Game {
     }
     Residents.lastDays(this);
     Life.onDawn(this);
+    tm?.mark('夜明け：遠くの集落');
     Travel.peddle(this);
     Skills.daily(this);
     this.rollWeather();
@@ -873,6 +901,7 @@ export class Game {
     Events.heroDawn(this);
     // 薬草のない集落の感染者：住民は外の小屋へ移せと求める。主人公の家族なら、主人公が決める（§26 K）。
     for (const r of Events.demands(this)) if (!this.pendingHide.includes(r.id)) this.pendingHide.push(r.id);
+    tm?.mark('夜明け：弔い・出来事');
     Records.onDawn(this, (rec) => Travel.spawnLegacy(this, rec));
     Wildlife.populate(this);
   }
@@ -1133,6 +1162,7 @@ export class Game {
   }
 
   persist(): void {
+    this.persists++;
     try {
       localStorage.setItem(SAVE_KEY, JSON.stringify(this.save()));
     } catch {
