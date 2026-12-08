@@ -7,6 +7,7 @@ import * as Brawl from '../../src/game/brawl';
 import * as Watch from '../../src/game/watch';
 import * as Downed from '../../src/game/downed';
 import * as Residents from '../../src/game/residents';
+import * as Npc from '../../src/game/npc';
 import * as UndeadSys from '../../src/game/undead';
 import { chapelOf } from '../../src/game/settlement';
 import { residentPassable } from '../../src/world/nav';
@@ -177,5 +178,42 @@ describe('騎士（§47 の試し）', () => {
     const hold = { each: () => { near.x = at.x + 45; near.y = at.y; far.x = at.x - 70; far.y = at.y + 12; far.targetKind = 'resident'; far.targetId = down.id; near.targetKind = 'none'; near.cooldown = 99; far.cooldown = 99; } };
     run(g, 2, hold);
     expect(Math.hypot(n.x - far.x, n.y - far.y)).toBeLessThan(Math.hypot(n.x - near.x, n.y - near.y));
+  });
+  /** 柵の内の開けた所に騎士を立たせ、夜にする（ほかの敵は消し、主人公は聖堂に入れる）。 */
+  function knightAlone(): { g: Game; s: Settlement; n: NonNullable<ReturnType<typeof knightOf>>; at: { x: number; y: number } } {
+    const g = newGame();
+    const s = village(g);
+    const n = knightOf(g, s)!;
+    jumpToDusk(g);
+    g.undead.length = 0;
+    g.body.inside = chapelOf(g, s)!.id;
+    const at = openSpot(g, s, 30);
+    n.x = at.x; n.y = at.y; n.hp = n.maxHp;
+    return { g, s, n, at };
+  }
+
+  test('技の高い騎士は、自分を狙う屍者の振りかぶりに気づいて下がり、空振りさせる', () => {
+    const { g, n, at } = knightAlone();
+    const r = Npc.residentOf(g, n)!;
+    r.skills = { ...r.skills, fight: 95 };
+    const z = UndeadSys.spawn(g, 'zombie', at.x + 16, at.y, -1);
+    z.hp = z.maxHp = 9999;
+    z.targetKind = 'npc'; z.targetId = n.id; z.winding = true; z.attackT = 0; z.cooldown = 0;
+    const hp = n.hp;
+    // 斬らせず（斬れば屍者が怯んで振りかぶりが止む）、下がるかだけを見る。
+    run(g, UndeadSys.USTATS.zombie.wind + 0.1, { each: () => { n.cooldown = 99; z.x = at.x + 16; z.y = at.y; if (!z.winding) z.cooldown = 99; } });
+    expect(n.hp).toBe(hp);
+    expect(Math.hypot(n.x - z.x, n.y - z.y)).toBeGreaterThan(UndeadSys.USTATS.zombie.range + 6);
+  });
+
+  test('騎士は、ほかの者を狙って盾をこちらに向けた骸骨兵の、背の側へ回り込む', () => {
+    const { g, n, at } = knightAlone();
+    const sk = UndeadSys.spawn(g, 'skeleton', at.x + 24, at.y, -1);
+    sk.hp = sk.maxHp = 9999;
+    const hold = { each: () => { sk.x = at.x + 24; sk.y = at.y; sk.heading = Math.PI; sk.targetKind = 'resident'; sk.targetId = 99999; sk.cooldown = 99; sk.winding = false; } };
+    run(g, 2, hold);
+    // 盾の向き（左）から離れ、横か背の側にいる。
+    const a = Math.atan2(n.y - sk.y, n.x - sk.x);
+    expect(Math.abs(Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI)))).toBeGreaterThan(1.2);
   });
 });

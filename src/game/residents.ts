@@ -30,6 +30,10 @@ let aimScoreL: typeof Brawl.aimScore | undefined, threatOfL: typeof Brawl.threat
 const aimScore: typeof Brawl.aimScore = (g, u, me, sk, cur, d) => (aimScoreL ??= Brawl.aimScore)(g, u, me, sk, cur, d);
 const threatOf: typeof Brawl.threatOf = (g, me, sk) => (threatOfL ??= Brawl.threatOf)(g, me, sk);
 const approach: typeof Brawl.approach = (u, me, sk, o, reach) => (approachL ??= Brawl.approach)(u, me, sk, o, reach);
+let matesL: typeof Brawl.matesNear | undefined, awayL: typeof Brawl.stepAway | undefined, gapL: typeof Brawl.swingGap | undefined;
+const matesNear: typeof Brawl.matesNear = (g, s, u, me, R) => (matesL ??= Brawl.matesNear)(g, s, u, me, R);
+const stepAway: typeof Brawl.stepAway = (g, me, u, step, ok) => (awayL ??= Brawl.stepAway)(g, me, u, step, ok);
+const swingGap: typeof Brawl.swingGap = (b, sk, hurt) => (gapL ??= Brawl.swingGap)(b, sk, hurt);
 
 /**
  * 主人公が、守り手の立つ所（持ち場か前線）のそばの地面で戦っている（夜の守り手が踏みとどまる。§44 の試し）。
@@ -1867,7 +1871,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   //   突きを溜めている途中でも、振り出す前なら溜めを捨てて下がる。
   if (r.attackT < Motion.MELEE_WIND) {
     const th = threatOf(g, me, sk);
-    const to = th && Brawl.stepAway(g, me, th, DODGE_STEP, (x, y) => canStand(g, x, y));
+    const to = th && stepAway(g, me, th, DODGE_STEP, (x, y) => canStand(g, x, y));
     if (to) {
       r.attackT = 0;
       r.state = 'fight';
@@ -1895,7 +1899,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     if (r.attackT >= Motion.MELEE_HIT) {
       r.attackT = 0;
       r.strikeT = 0;
-      r.cooldown = Brawl.swingGap(1.25, sk, r.hp < 40); // 技が高いほど短く、深手で長い（人ごとに拍子がずれる。§47）
+      r.cooldown = swingGap(1.25, sk, r.hp < 40); // 技が高いほど短く、深手で長い（人ごとに拍子がずれる。§47）
       if (dist(r.x, r.y, foe.x, foe.y) < 32 && !wallBetween(g.world, r.x, r.y, foe.x, foe.y)) {
         strikeFoe(g, foe, dmg, Math.atan2(foe.y - r.y, foe.x - r.x), r.job === 'watchman' ? 'pierce' : 'blunt');
         practice(g, r, 'fight', 1);
@@ -1904,7 +1908,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     return true;
   }
   // 寄る所：同じ敵に寄るほかの者のいない向き。技が高ければ、盾の向いていない側へ回り込む（§47）。
-  const ap = approach(foe, me, sk, Brawl.matesNear(g, home, foe, me), SPEAR_FAR - 4);
+  const ap = approach(foe, me, sk, matesNear(g, home, foe, me), SPEAR_FAR - 4);
   const apOk = canStand(g, ap.x, ap.y) && !wallBetween(g.world, r.x, r.y, ap.x, ap.y);
   if (ap.flank && apOk) walkTo(g, r, ap.x, ap.y, dt, 3, false);
   else if (fd > SPEAR_FAR) { if (apOk && fd < SPEAR_FAR + 60) walkTo(g, r, ap.x, ap.y, dt, 3, false); else walkTo(g, r, foe.x, foe.y, dt, SPEAR_FAR - 4, false); }

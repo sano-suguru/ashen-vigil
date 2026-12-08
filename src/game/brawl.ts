@@ -148,7 +148,7 @@ export function swingGap(base: number, skill: number, hurt: boolean): number {
   return base * (1.15 - 0.3 * Math.min(100, skill) / 100) * (hurt ? 1.15 : 1);
 }
 
-/** 同じ敵のそばで戦っている味方（まわりを分け合う相手）の居場所：集落 s の地面の守り手・騎士・主人公。me は除く。 */
+/** 同じ敵のそばで戦っている味方（まわりを分け合う相手）の居場所：集落 s の戦っている地面の守り手・その敵を向く騎士・主人公。me は除く。 */
 export function matesNear(g: Game, s: Settlement, u: Undead, me: Fighter, R = 60): { x: number; y: number }[] {
   const out: { x: number; y: number }[] = [];
   for (const o of g.rOf(s)) {
@@ -158,7 +158,8 @@ export function matesNear(g: Game, s: Settlement, u: Undead, me: Fighter, R = 60
   }
   for (const n of g.npcs) {
     if (n.dead || n.gone || n.sid !== s.id || (me.kind === 'npc' && n.id === me.id)) continue;
-    if (Math.hypot(n.x - u.x, n.y - u.y) <= R) out.push(n);
+    // その敵の方を向いている騎士だけ（そばで休んでいる・ほかの敵と戦っている騎士の向きは空いている）。
+    if (Math.hypot(n.x - u.x, n.y - u.y) <= R && Math.abs(angleDiff(n.facing, Math.atan2(u.y - n.y, u.x - n.x))) < 0.8) out.push(n);
   }
   const k = g.body;
   if (!k.down && bodyLevel(g) === H_GROUND_ && Math.hypot(k.x - u.x, k.y - u.y) <= R) out.push(k);

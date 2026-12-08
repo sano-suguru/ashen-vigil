@@ -25,9 +25,13 @@ import * as Hero from './hero';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
 import * as Brawl from './brawl';
+import type { Fighter } from './brawl';
 import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
 const hits = hits_, W_KNIGHT = W_KNIGHT_;
+// 騎士ごと・敵ごとに毎コマ呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す。CLAUDE.md「テストを書く時」）。
+let brawlL: { aim: typeof Brawl.aimScore; threat: typeof Brawl.threatOf; away: typeof Brawl.stepAway; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; flank: number } | undefined;
+const brawl = () => (brawlL ??= { aim: Brawl.aimScore, threat: Brawl.threatOf, away: Brawl.stepAway, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, flank: Brawl.FLANK_SKILL });
 
 const NAMES = ['ヴァルト', 'ラーデグンデ', 'ゼーバルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
@@ -349,7 +353,7 @@ function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6,
 /** 騎士の「戦う」の技（§47 の試し：下がる・回り込むは、技に関わらず技の高い人と同じにできる。振りの間は技のまま）。 */
 function knightSkill(g: Game, n: NpcKnight): { skill: number; wits: number } {
   const skill = skillOf(residentOf(g, n), 'fight');
-  return { skill, wits: Math.max(skill, Brawl.FLANK_SKILL) };
+  return { skill, wits: Math.max(skill, brawl().flank) };
 }
 
 /**
@@ -357,8 +361,9 @@ function knightSkill(g: Game, n: NpcKnight): { skill: number; wits: number } {
  * 騎士は剣で構えを崩せるので、盾の向きでは後回しにしない（回り込める技として測る）。
  */
 function aimFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean, wits: number): Undead | null {
-  const me: Brawl.Fighter = { kind: 'npc', id: n.id, x: n.x, y: n.y };
+  const me: Fighter = { kind: 'npc', id: n.id, x: n.x, y: n.y };
   const cur = chaseMem.get(n)?.foe ?? -1;
+  const aimScore = brawl().aim;
   let best: Undead | null = null, bd = 1e9;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_KNIGHT, u)) continue; // 吊られている屍・潜む枝絡みには届かない（height.ts）
@@ -369,7 +374,7 @@ function aimFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean, wits: numb
     if (u.kind === 'altarlord' && !(n.duel != null && u.leash === n.duel)) continue;
     // 近づけずに諦めた敵は、しばらく追わない。
     if (chaseMem.get(n)?.skip.has(u.id)) continue;
-    const sc = Brawl.aimScore(g, u, me, wits, cur, dn);
+    const sc = aimScore(g, u, me, wits, cur, dn);
     if (sc < bd) { bd = sc; best = u; }
   }
   return best;
@@ -462,10 +467,11 @@ export function update(g: Game, dt: number): void {
     const foe = aimFoe(g, n, s, night, ks.wits);
     if (foe) {
       const d = dist(n.x, n.y, foe.x, foe.y);
-      const me: Brawl.Fighter = { kind: 'npc', id: n.id, x: n.x, y: n.y };
+      const me: Fighter = { kind: 'npc', id: n.id, x: n.x, y: n.y };
+      const B = brawl();
       // 自分を狙う敵の振りかぶりに気づいたら、下がって空振りさせる（§47）。
-      const th = Brawl.threatOf(g, me, ks.wits);
-      const to = th && Brawl.stepAway(g, me, th, DODGE_STEP, (x, y) => residentPassable(g.world, g.world.cellOf(x, y)));
+      const th = B.threat(g, me, ks.wits);
+      const to = th && B.away(g, me, th, DODGE_STEP, (x, y) => residentPassable(g.world, g.world.cellOf(x, y)));
       if (to) {
         walk(g, n, to.x, to.y, dt, 1, false);
         n.facing = Math.atan2(th.y - n.y, th.x - n.x);
@@ -487,7 +493,7 @@ export function update(g: Game, dt: number): void {
       }
       else {
         // 狙われていない構えの敵には、盾の向いていない側へ回り込む。同じ敵に寄るほかの者のいない向きへ寄る（§47）。
-        const ap = Brawl.approach(foe, me, ks.wits, Brawl.matesNear(g, s, foe, me), REACH - 8);
+        const ap = B.approach(foe, me, ks.wits, B.mates(g, s, foe, me), REACH - 8);
         const apOk = residentPassable(g.world, g.world.cellOf(ap.x, ap.y)) && !wallBetween(g.world, n.x, n.y, ap.x, ap.y);
         if (apOk && (ap.flank || (n.cooldown > 0.2 && dist(n.x, n.y, ap.x, ap.y) > 8))) { walk(g, n, ap.x, ap.y, dt, 3, false); continue; }
         n.moving = false;
@@ -496,7 +502,7 @@ export function update(g: Game, dt: number): void {
           n.action = 'attack';
           n.actionT = 0;
           n.hitDone = false;
-          n.cooldown = Brawl.swingGap(1.0, ks.skill, n.hp < n.maxHp * 0.4); // 技が高いほど短く、深手で長い（§47）
+          n.cooldown = B.gap(1.0, ks.skill, n.hp < n.maxHp * 0.4); // 技が高いほど短く、深手で長い（§47）
           g.play('swing', n.x, n.y, 0.5);
         }
       }
