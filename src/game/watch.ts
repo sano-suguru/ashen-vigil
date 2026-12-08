@@ -875,9 +875,10 @@ export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: 
   const now = g.clock.day * 1e5 + g.clock.t;
   if (f.shapeAt !== now) {
     f.shapeAt = now;
-    let stairs = 0;
+    let stairs = 0, line = 0;
     for (const b of g.bOf(s)) if (hasStair(b) && isStanding(b)) stairs++;
-    const shape = (stairs * 64 + towers(g, s).length) * 2 + (g.watchBreach.has(s.id) ? 1 : 0);
+    for (const id of dutyOf(g, s)) if (onLine(g, id)) line = line * 31 + id + 1 >>> 0; // 外にいる夜番の顔ぶれ（退いた・戻ったら並び直す）
+    const shape = ((stairs * 64 + towers(g, s).length) * 2 + (g.watchBreach.has(s.id) ? 1 : 0)) * 4294967296 + line;
     if (shape !== f.shape) { f.shape = shape; f.posts?.clear(); f.climber = undefined; }
   }
   const memo = (f.posts ??= new Map()).get(r.id);
@@ -897,7 +898,9 @@ function frontPostOf(g: Game, s: Settlement, r: Resident, f: Front): { x: number
   const br = g.watchBreach.get(s.id) ? 1 : 0;
   const n = tw + br + RING_POSTS.length;
   if (i % n < tw + br) return null;
-  const k = (i % n) - tw - br + Math.floor(i / n) * RING_POSTS.length; // 巡って二周目の者も、並びの続きに隙間なく立つ
+  // 並ぶ順は、前線に並ぶ夜番のうち今外にいる者の中での順（倒れた・聖堂へ退いた者の所を空けず、詰めて並ぶ。真ん中が空かないように）。
+  let k = 0;
+  for (let j = 0; j < i; j++) if (j % n >= tw + br && onLine(g, duty[j])) k++;
   const off = k === 0 ? 0 : (k % 2 ? 1 : -1) * Math.ceil(k / 2);
   const a = f.a + (off * FRONT.gap) / Math.max(40, ringR(s) - 22);
   // 真ん中の一人だけが、すぐそばに石段があれば寄って上がる（離れた石段へ寄って前線を空けない）。ほかは輪の内側の地面に並ぶ
@@ -906,6 +909,12 @@ function frontPostOf(g: Game, s: Settlement, r: Resident, f: Front): { x: number
   const stair = off === 0 ? nearStair(g, s, x, y, FRONT.gap) : null;
   if (stair) f.climber = r.id;
   return stair ?? standAt(g, x, y);
+}
+
+/** 夜番が前線に並べるか（生きていて外にいる。聖堂へ退いた者は並ばない）。 */
+function onLine(g: Game, id: number): boolean {
+  const r = g.resident(id);
+  return !!r && r.alive && r.inside == null;
 }
 
 /** 持ち場に着いた夜番が、そこの高い所に上がってよいか。前線に並ぶ間は、前線の真ん中の一人だけ（§43 の試し）。 */

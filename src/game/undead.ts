@@ -2447,14 +2447,13 @@ function leaveDebris(g: Game, u: Undead, byHand: boolean): void {
 export const FINISH = { stop: 0.16, shake: 0.4, knock: 1.8 };
 function finishing(g: Game, u: Undead): void {
   const k = g.body, a = Math.atan2(u.y - k.y, u.x - k.x);
-  // 一振りで何体も倒した時は、止め・揺れ・音は一度だけ（亡骸ごとの飛び散りと滑りはそれぞれ）。
-  const now = g.clock.day * 1e5 + g.clock.t, first = g.finishAt !== now;
+  // 一振りで何体も倒した時は、とどめの見せ方は一体目だけ（二体目からはふつうに倒れる）。
+  const now = g.clock.day * 1e5 + g.clock.t;
+  if (g.finishAt === now) return;
   g.finishAt = now;
-  if (first) {
-    g.hitStop = Math.max(g.hitStop, FINISH.stop);
-    g.kick(FINISH.shake, a);
-    g.play('finish', u.x, u.y);
-  }
+  g.hitStop = Math.max(g.hitStop, FINISH.stop);
+  g.kick(FINISH.shake, a);
+  g.play('finish', u.x, u.y);
   if (u.kbX != null || u.kbY != null) { u.kbX = (u.kbX ?? 0) * FINISH.knock; u.kbY = (u.kbY ?? 0) * FINISH.knock; }
   const bone = boneOf(u);
   g.addFx({ kind: 'impact', x: u.x - Math.cos(a) * 4, y: u.y - Math.sin(a) * 4, z: 12, life: 0.5, angle: a, style: strikeStyle, big: true });

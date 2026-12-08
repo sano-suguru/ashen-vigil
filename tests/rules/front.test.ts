@@ -162,6 +162,23 @@ describe('前線（§43 の試し）', () => {
     expect(Math.abs(Math.atan2(Math.sin(f.a - toSite), Math.cos(f.a - toSite)))).toBeLessThan(0.05);
   });
 
+  test('前線の真ん中の夜番が聖堂へ退いたら、ほかの者が詰めて真ん中に立つ', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    for (const t of g.bOf(s).filter((o) => o.type === 'watchtower')) t.broken = true;
+    const [r1, r2] = g.rOf(s).filter((o) => Watch.canWatch(g, o) && o.job !== 'watchman');
+    g.watchDuty.set(s.id, { day: g.clock.day, rids: [r1.id, r2.id] });
+    const u = comer(g, s, 0, 150);
+    const hold = { each: () => { u.x = s.x + ringR(s) + 150; u.y = s.y; u.hp = 999; } };
+    run(g, 1, hold);
+    const mid = Watch.frontPost(g, s, r1)!;
+    expect(Watch.frontPost(g, s, r2)).not.toEqual(mid);
+    r1.inside = chapelOf(g, s)!.id; // 退いた
+    g.clock.t += 0.01; // 次のコマ（並びは、コマごとに一度見直す）
+    expect(Watch.frontPost(g, s, r2)).toEqual(mid);
+  });
+
   test('その波を倒し切ったら前線を解き、夜番は持ち場へ戻る。同じ波の遅れてきた者が近づけば、また前線を作る', () => {
     const g = newGame();
     const s = village(g);

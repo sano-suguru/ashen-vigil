@@ -72,6 +72,18 @@ describe('武器ごとの連撃（§43 の試し）', () => {
     expect(swung).toBe(false);
   });
 
+  test('溜めた次の段の出る時に回避を押すと、回避が勝つ', () => {
+    const g = hero('farmer', true);
+    const k = g.body;
+    k.stamina = 100;
+    g.update(STEP, still(g, { attack: true }));
+    g.update(STEP, still(g));
+    g.update(STEP, still(g, { attack: true })); // 次の段を溜める
+    while (k.action === 'attack' && k.actionT + STEP < BODY.attackEnd) g.update(STEP, still(g));
+    g.update(STEP, still(g, { dodge: true, mx: -1 })); // 振り終わるコマで回避
+    expect(k.action).toBe('dodge');
+  });
+
   test('振ってすぐ建物に入り、しばらくして出てから振っても、一段目から', () => {
     const g = hero('farmer', true);
     const k = g.body;
