@@ -611,7 +611,7 @@ function flankSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']
   const ma = Math.atan2(main.y - st.y, main.x - st.x);
   const apart = (o: (typeof sites)[number]): boolean => o.id !== main.id && Math.abs(angleDiff(Math.atan2(o.y - st.y, o.x - st.x), ma)) >= WAVE.apart;
   // 覚えた場所を使う。ただし本隊の場所が夜のうちに選び直された（祭壇を砕いて浄化した）時は、本隊と離れているかを見直す。
-  //   来ないと決めた波（-1）は、本隊の場所が同じなら来ないまま（覚えた本隊の場所は raid.waves にある）。
+  //   来ないと決めた波（-1）は、本隊の場所が同じなら来ないまま（選んだ時の本隊の場所は raid.flankOf に覚える）。
   const had = flanks[w];
   if (had != null && had >= 0) { const o = sites.find((x) => x.id === had); if (o && apart(o)) return o; }
   else if (had != null && raid.flankOf?.[w] === main.id) return null;
