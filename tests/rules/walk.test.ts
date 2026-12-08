@@ -156,6 +156,7 @@ describe('人の歩き方（§31）', () => {
     expect(r.task, '諦める').not.toBe(task);
     expect(r.carrying?.res, '拾わない').not.toBe('food');
     expect(g.animals.includes(an), '獲物は残る').toBe(true);
+    expect(r.huntGaveUp?.includes(an.id), 'その日のうちは拾いに行かない').toBe(true);
   });
 
   test('狩人は、近づけない獲物（囲いの中）を諦めたら、その日のうちは選ばずに追い続けない', () => {
