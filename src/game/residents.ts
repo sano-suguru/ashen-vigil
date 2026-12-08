@@ -235,9 +235,11 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   }
   const key = `${Math.round(x)},${Math.round(y)},${w.navVersion}`;
   if (r.pathFor !== key && !keepPath(g, r.pathFor, x, y, d)) {
-    // このコマの道探しの量を使い切っていたら、道は次のコマで引く（その場で待つ。近づけない時間には数えない）。
+    // このコマの道探しの量を使い切っていたら、道は次のコマで引く。前の道があれば、その続きを歩いて待つ（地面が変わるたびに
+    // 皆がそろって立ち止まらないように）。道のない人はその場で待つ（近づけない時間には数えない）。
     // 毎コマ同じ人が先に量を使うので、何コマか待った人は、量がなくても引く（いつまでも待たせない）。
     // 夜は量を限らない（夜襲の最中に守り手が道を待って固まらないように。夜の重い歩は住民の道探しではない）。
+    let wait = false;
     if (g.pathBudget <= 0 && !g.night) {
       // 待ったコマを数える（行き先によらず、一コマに一度だけ。動く的を追う人も、いつまでも待たない）。
       // 続けて待った時だけ数える（前に待った分を持ち越さない）。
@@ -245,19 +247,23 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
       if (!wt) g.pathWaits.set(r.id, (wt = { n: 0, frame: -1 }));
       if (wt.frame !== g.frame) { wt.n = wt.frame === g.frame - 1 ? wt.n + 1 : 1; wt.frame = g.frame; }
       // 待ちすぎた人は量がなくても引くが、一コマに一人まで（待ちすぎた人がそろって同じコマに引かないように）。
-      // 待つ間も「止まった」とはしない（r.moving を変えない。止まったら荷を納める人などが、その場で納めないように）。
-      if (wt.n <= PATH_WAIT_MAX || g.pathForced === g.frame) return false;
-      g.pathForced = g.frame;
+      if (wt.n <= PATH_WAIT_MAX || g.pathForced === g.frame) wait = true;
+      else g.pathForced = g.frame;
     }
-    g.pathWaits.delete(r.id);
-    r.pathFor = key;
-    const p = findPath(w, r.x, r.y, x, y, -1, maxNodes, searched);
-    g.pathBudget -= searched.nodes;
-    g.walkNodes = searched.nodes;
-    r.path = p ?? [];
-    r.pathFail = p ? 0 : (r.pathFail ?? 0) + 1;
-    // 地面が変わって引き直した道は、前の道より長いことがある（回り道）。数え直しはせず、新しい道の長さから進みを測る。
-    if (m.nav !== w.navVersion) { m.nav = w.navVersion; m.bestLen = p && p.length ? p.length : Infinity; }
+    if (wait) {
+      // 待つ間も「止まった」とはしない（r.moving を変えない。止まったら荷を納める人などが、その場で納めないように）。
+      if (!r.path.length) return false;
+    } else {
+      g.pathWaits.delete(r.id);
+      r.pathFor = key;
+      const p = findPath(w, r.x, r.y, x, y, -1, maxNodes, searched);
+      g.pathBudget -= searched.nodes;
+      g.walkNodes = searched.nodes;
+      r.path = p ?? [];
+      r.pathFail = p ? 0 : (r.pathFail ?? 0) + 1;
+      // 地面が変わって引き直した道は、前の道より長いことがある（回り道）。数え直しはせず、新しい道の長さから進みを測る。
+      if (m.nav !== w.navVersion) { m.nav = w.navVersion; m.bestLen = p && p.length ? p.length : Infinity; }
+    }
   }
   let tx = x, ty = y;
   while (r.path.length) {

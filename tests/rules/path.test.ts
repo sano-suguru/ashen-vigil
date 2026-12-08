@@ -122,6 +122,28 @@ describe('道探し', () => {
     expect(Math.hypot(r.x - from.x, r.y - from.y)).toBeGreaterThan(0);
   });
 
+  test('量を使い切ったコマに地面が変わっても、前の道のある住民はその続きを歩いて待つ（皆がそろって立ち止まらない）', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    const r = adultOf(g, g.home) as Resident;
+    const from = standSpot(g, g.home.x, g.home.y, 120)!;
+    const to = standSpot(g, g.home.x, g.home.y, 360)!;
+    r.x = from.x;
+    r.y = from.y;
+    r.inside = null;
+    r.pathFor = '';
+    Residents.walkTo(g, r, to.x, to.y, STEP);
+    const key = r.pathFor;
+    expect(r.path.length).toBeGreaterThan(0);
+    g.world.navVersion++;
+    g.pathBudget = 0;
+    g.frame++;
+    const x0 = r.x, y0 = r.y;
+    Residents.walkTo(g, r, to.x, to.y, STEP);
+    expect(r.pathFor, '道は引き直していない').toBe(key);
+    expect(Math.hypot(r.x - x0, r.y - y0)).toBeGreaterThan(0);
+  });
+
   test('道探しの量はコマごとに満たし、コマの外（確かめなど）では限らない', () => {
     const g = newGame();
     g.pathBudget = 0;
