@@ -153,6 +153,8 @@ function keepPath(g: Game, pathFor: string | undefined, x: number, y: number, d:
  * 向かう時など、道探しが一コマに重なると重いので、使い切ったら残りの人は次のコマで道を引く。
  */
 export const PATH_BUDGET = 6000;
+/** 量を使い切ったコマに、道のない住民が待つコマ数の上限。これより長く待った人は、量がなくても道を引く。 */
+export const PATH_WAIT_MAX = 3;
 
 /** これだけの秒数、行き先へ近づけなければ、その仕事を諦める（設計書 §31）。 */
 export const GIVE_UP_SEC = 12;
@@ -180,6 +182,8 @@ interface WalkMem {
   nav: number;
   /** 近づけないまま過ぎた秒数。 */
   t: number;
+  /** 道探しの量を使い切ったコマに、続けて待ったコマ数。 */
+  waits?: number;
 }
 const walkMem = new WeakMap<Resident, WalkMem>();
 
@@ -231,7 +235,9 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   const key = `${Math.round(x)},${Math.round(y)},${w.navVersion}`;
   if (r.pathFor !== key && !keepPath(g, r.pathFor, x, y, d)) {
     // このコマの道探しの量を使い切っていたら、道は次のコマで引く（その場で待つ。近づけない時間には数えない）。
-    if (g.pathBudget <= 0) { r.moving = false; return false; }
+    // 毎コマ同じ人が先に量を使うので、何コマか待った人は、量がなくても引く（いつまでも待たせない）。
+    if (g.pathBudget <= 0 && (m.waits = (m.waits ?? 0) + 1) <= PATH_WAIT_MAX) { r.moving = false; return false; }
+    m.waits = 0;
     r.pathFor = key;
     const p = findPath(w, r.x, r.y, x, y, -1, maxNodes);
     g.pathBudget -= lastPathNodes;
@@ -1345,7 +1351,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           const was = r.pathFor;
           walkTo(g, r, an.x, an.y, dt, 60, true, HUNT_PATH);
           // このコマに引いた道が見つからなかった（回り道をしないと届かない）獲物は、あきらめて、もう狙わない。
-          if (r.pathFor !== was && !r.path.length && r.pathFail) { r.huntMiss = [an.id, ...(r.huntMiss ?? [])].slice(0, HUNT_MISS_KEEP); r.pathFail = 0; r.task = null; return; }
+          if (r.pathFor !== was && lastPathNodes > HUNT_PATH) { r.huntMiss = [an.id, ...(r.huntMiss ?? [])].slice(0, HUNT_MISS_KEEP); r.pathFail = 0; r.task = null; return; }
           t.t += dt;
           if (t.t > 40) r.task = null;
         }

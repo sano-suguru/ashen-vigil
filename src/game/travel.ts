@@ -511,7 +511,8 @@ function giveUp(g: Game, r: Resident): void {
 export function update(g: Game, dt: number): void {
   const k = g.body;
   // 夜が明けた一コマ（時刻が一コマぶんより前）は、夜明けの仕事で重いので、道は次のコマから引く。
-  let budget = g.clock.t < dt ? 0 : PLAN_NODES;
+  // 一コマの量は、コマの長さに比べる（時を流す間の長いコマでも、待つ時間が延びないように）。
+  let budget = g.clock.t < dt ? 0 : PLAN_NODES * Math.max(1, Math.round(dt * 60));
   // 引きかけの道の持ち主が、もう道を待っていなければ捨てる。
   const held = g.tripPlan;
   if (held) {
@@ -524,30 +525,36 @@ export function update(g: Game, dt: number): void {
     if (r.sayT > 0) { r.sayT -= dt; if (r.sayT <= 0) r.sayText = null; }
     r.hurtT = Math.max(0, r.hurtT - dt);
     if (t.shelter != null) { r.state = 'inside'; continue; }
-    // 道を待っている旅人：引きかけの道があればその人、なければ並びの順の最初の人の道を、一コマに PLAN_NODES 升ずつ探す。
-    // 引き終えるまでは、その場で待つ。主人公について歩く人は道が要らない。
-    if (r.pathFor === PLAN) {
-      if (t.follow) { r.path = []; r.pathFor = 'trip'; }
-      else {
-        let p = g.tripPlan;
-        if (budget > 0 && (!p || p.rid === r.id)) {
-          // 待つ間に行き先が変わったら、引き直す。
-          if (p && (p.tx !== t.tx || p.ty !== t.ty)) p = null;
-          if (!p) p = g.tripPlan = { rid: r.id, tx: t.tx, ty: t.ty, job: new PathJob(g.world, r.x, r.y, t.tx, t.ty, -1, PATH_MAX) };
-          p.job.step(budget);
-          budget = 0;
-          if (p.job.done) {
-            r.path = p.job.result ?? [];
-            r.pathFor = 'trip';
-            g.tripPlan = null;
-          }
+    // 主人公について歩く人は、旅の道が要らない。
+    if (r.pathFor === PLAN && t.follow) { r.path = []; r.pathFor = 'trip'; }
+    /**
+     * 道を待っている旅人：引きかけの道があればその人、なければ並びの順の最初の人の道を、一コマに budget 升ずつ探す。
+     * 引き終えていれば true。まだなら、その場で待たせて false（夜に聖堂へ逃げる・門の外で待つなどは、道を待つ間も先に済ませる）。
+     */
+    const ready = (): boolean => {
+      if (r.pathFor !== PLAN) return true;
+      let p = g.tripPlan;
+      if (budget > 0 && (!p || p.rid === r.id)) {
+        // 待つ間に行き先が変わったら、引き直す。
+        if (p && (p.tx !== t.tx || p.ty !== t.ty)) p = null;
+        if (!p) p = g.tripPlan = { rid: r.id, tx: t.tx, ty: t.ty, job: new PathJob(g.world, r.x, r.y, t.tx, t.ty, -1, PATH_MAX) };
+        p.job.step(budget);
+        budget = 0;
+        if (p.job.done) {
+          r.path = p.job.result ?? [];
+          r.pathFor = 'trip';
+          g.tripPlan = null;
+          return true;
         }
-        if (r.pathFor === PLAN) { r.moving = false; r.state = 'idle'; continue; }
       }
-    }
+      r.moving = false;
+      r.state = 'idle';
+      return false;
+    };
     // 誰もいない世界の流れ者（§30）：廃村へ歩き、着いたらそこで待つ。
     if (t.ruin != null) {
       if (t.camp) { r.moving = false; r.state = 'idle'; continue; }
+      if (!ready()) continue;
       if (!roadOpen(g, r)) {
         if (r.path.length) { advance(g, r, dt); r.state = 'walk'; }
         else { r.moving = false; r.state = 'idle'; }
@@ -605,6 +612,7 @@ export function update(g: Game, dt: number): void {
       else { r.dir = Math.abs(s.x - r.x) > Math.abs(s.y - r.y) ? (s.x < r.x ? 1 : 2) : s.y < r.y ? 3 : 0; r.heading = Math.atan2(s.y - r.y, s.x - r.x); }
       continue;
     }
+    if (!ready()) continue;
     if (!roadOpen(g, r)) {
       // 岸で待つ（足止めに気づいた時に経路が残っていれば、岸までは歩く）。
       if (r.path.length) { advance(g, r, dt); r.state = 'walk'; }

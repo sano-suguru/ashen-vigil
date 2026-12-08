@@ -106,7 +106,7 @@ export interface LifeOver {
 const LIGHT_REFRESH = 0.1;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 44;
+export const SAVE_VERSION = 45;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -806,7 +806,7 @@ export class Game {
   update(dt: number, input: BodySys.BodyInput | null): void {
     const tm = this.timing;
     tm?.begin();
-    this.pathBudget = Residents.PATH_BUDGET;
+    this.pathBudget = Residents.PATH_BUDGET * Math.max(1, Math.round(dt * 60)); // コマの長さに比べる（時を流す間の長いコマ）
     // 灯りの一覧は、描画だけでなく死霊の弱まりなど決まりも見るので、画面のない sim・テストでも少しずつ作り直す（毎コマだと重い）。
     if ((this.lightT += dt) >= LIGHT_REFRESH) { this.lightT = 0; nextLightFrame(this, true); }
     const wasNight = this.night;

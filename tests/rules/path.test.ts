@@ -96,7 +96,7 @@ describe('道探し', () => {
     expect(r.pathFor).not.toBe(second);
   });
 
-  test('一コマの道探しの量を使い切ったら、道のまだない住民はその場で待ち、次のコマで道を引く（近づけない時間には数えない）', () => {
+  test('一コマの道探しの量を使い切ったら、道のまだない住民はその場で待ち、何コマか待っても量がなければ、そのまま道を引く', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 30);
     const r = adultOf(g, g.home) as Resident;
@@ -107,14 +107,12 @@ describe('道探し', () => {
     r.inside = null;
     r.pathFor = '';
     g.pathBudget = 0;
-    for (let i = 0; i < (Residents.GIVE_UP_SEC + 1) / STEP; i++) expect(Residents.walkTo(g, r, to.x, to.y, STEP)).toBe(false);
+    for (let i = 0; i < Residents.PATH_WAIT_MAX; i++) expect(Residents.walkTo(g, r, to.x, to.y, STEP)).toBe(false);
     expect([r.x, r.y]).toEqual([from.x, from.y]);
     expect(r.pathFor).toBe('');
-    // 量が戻れば（次のコマ）、道を引いて歩き出す。待った分で諦めてはいない。
-    g.pathBudget = Residents.PATH_BUDGET;
+    // 待ちすぎた人は、量がなくても道を引いて歩き出す（毎コマ先に量を使う人がいても、いつまでも待たない）。
     Residents.walkTo(g, r, to.x, to.y, STEP);
     expect(r.path.length).toBeGreaterThan(0);
-    expect(g.pathBudget).toBeLessThan(Residents.PATH_BUDGET);
     expect(Math.hypot(r.x - from.x, r.y - from.y)).toBeGreaterThan(0);
   });
 

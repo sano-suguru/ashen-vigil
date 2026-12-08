@@ -47,7 +47,7 @@ describe('獣', () => {
     }
   });
 
-  test('狩人は、回り道をしないと届かない獲物をあきらめ、もう狙わない', () => {
+  test('狩人は、大きく回り道をしないと届かない獲物をあきらめ、もう狙わない', () => {
     const g = newGame();
     noRaids(g);
     teleport(g, g.home.x, g.home.y + 30);
@@ -56,12 +56,11 @@ describe('獣', () => {
     const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50 && o.id !== g.heroRid)!;
     r.job = 'hunter'; r.inside = null; r.task = null; r.satiety = 100;
     r.x = s.x + 30; r.y = s.y + 60;
-    // 集落の外の獲物を、通れない升目の輪で囲う（どこからも届かない）。
+    // 集落と獲物の間に、南北に長い壁を立てる（端を大きく回らないと届かない）。
     const ax = s.x + 520, ay = s.y + 40;
-    const cx = Math.floor(ax / CELL), cy = Math.floor(ay / CELL);
-    for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
-      if (Math.max(Math.abs(dx), Math.abs(dy)) < 3) continue;
-      const k = cx + dx + (cy + dy) * GRID_W;
+    const wx = Math.floor((s.x + 420) / CELL), wy = Math.floor(ay / CELL);
+    for (let dy = -90; dy <= 90; dy++) for (let dx = 0; dx < 3; dx++) {
+      const k = wx + dx + (wy + dy) * GRID_W;
       g.world.baseNav[k] = N_BLOCK; g.world.nav[k] = N_BLOCK;
     }
     g.world.baseVersion++;
