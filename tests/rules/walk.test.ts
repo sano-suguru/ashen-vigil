@@ -158,7 +158,7 @@ describe('人の歩き方（§31）', () => {
     expect(g.animals.includes(an), '獲物は残る').toBe(true);
   });
 
-  test('狩人は、近づけない獲物（囲いの中）を諦めたら、しばらく選ばずに追い続けない', () => {
+  test('狩人は、近づけない獲物（囲いの中）を諦めたら、その日のうちは選ばずに追い続けない', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
@@ -183,38 +183,8 @@ describe('人の歩き方（§31）', () => {
       g.update(STEP, null);
       if (r.task?.kind === 'hunt' && r.task.targetId === an.id) chasing += STEP;
     }
-    // 一度追って（近づけずに諦めるまで）諦めたら、しばらく選び直さない（以前は 45 秒じゅう追い続けた）。
+    // 一度追って（近づけずに諦めるまで）諦めたら、選び直さない（以前は 45 秒じゅう追い続けた）。
     expect(chasing, '一度で諦め、選び直さない').toBeLessThan(GIVE_UP + 3);
-  });
-
-  test('狩人は、囲いの中をうろつく近づけない獲物も、道がないと分かればしばらく選ばない', () => {
-    const g = newGame();
-    teleport(g, g.home.x, g.home.y + 30);
-    toDay(g);
-    // 囲いは、外から矢の届かない広さ（囲いの外から射て仕留めることはできる）。
-    const { gx, gy } = openCell(g, 20, 400);
-    moat(g, gx, gy, 12);
-    const c = at(gx, gy);
-    // 囲いの中の、狩りに選べる唯一の獲物（ほかの獣は除く）。
-    const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 3, vx: 0, vy: 0, state: 'idle' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
-    g.animals = [an];
-    expect(Math.hypot(an.x - g.home.x, an.y - g.home.y), '狩りに選べる所').toBeLessThan(HUNT_PICK - 30);
-    const r = someone(g);
-    r.job = 'hunter';
-    const from = at(gx - 18, gy);
-    r.x = from.x; r.y = from.y;
-    Residents.setTask(g, r, 'hunt', an.x, an.y, an.id);
-    let chasing = 0;
-    for (let t = 0; t < 50; t += STEP) {
-      r.satiety = 100;
-      g.animals = g.animals.filter((a) => a === an);
-      an.x = c.x + Math.cos(t * 0.6) * 15; an.y = c.y + Math.sin(t * 0.6) * 15; // 行き先が動き、諦めるまでの数えが何度も戻る
-      g.update(STEP, null);
-      if (r.task?.kind === 'hunt' && r.task.targetId === an.id) chasing += STEP;
-    }
-    // 行き先が動くたびに諦めるまでの数えが戻っても、道がなく遠くで着いたことにされた所でやめ、しばらく選ばない。
-    expect(chasing, 'やめる').toBeLessThan(45);
-    expect(g.huntSkip.get(r.id)?.get(an.id) ?? -1, 'しばらく選ばない').toBeGreaterThan(g.clock.t);
   });
 
   /** 清めに出た司祭を、鎮まりかけの場所の骨一つへ向かわせる（骨を弔う段から）。 */

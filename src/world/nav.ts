@@ -333,10 +333,23 @@ export function residentPassable(world: World, k: number): boolean {
 
 // 道のりは桁の多い数でしまう。以前は桁の少ない数（Float32）で、丸めで値がわずかに上がると、同じ升目を
 // 「もっと近い道が見つかった」と何度も入れ直し、遠い道探しが上限まで回って失敗していた。
-const gScore = new Float64Array(GRID_W * GRID_H);
-const came = new Int32Array(GRID_W * GRID_H);
-const stamp = new Uint32Array(GRID_W * GRID_H);
-let curStamp = 1;
+/** A* の途中の値（升目ごとの道のり・来た升目・調べた印）と候補の山。 */
+interface SearchBuf {
+  heap: Heap;
+  g: Float64Array;
+  came: Int32Array;
+  stamp: Uint32Array;
+  cur: number;
+}
+function newBuf(heap = new Heap()): SearchBuf {
+  return { heap, g: new Float64Array(GRID_W * GRID_H), came: new Int32Array(GRID_W * GRID_H), stamp: new Uint32Array(GRID_W * GRID_H), cur: 1 };
+}
+/** その場で終える道探し（findPath）の途中の値。 */
+const mainBuf = newBuf(pathHeap);
+/** 何コマかに分ける道探し（PathJob）の途中の値。一度に一つの道探しだけが使う（ほかの道探しが間に走っても壊れないよう、別に持つ）。 */
+let jobBuf: SearchBuf | null = null;
+/** いま jobBuf を使っている道探し。 */
+let jobOn: PathJob | null = null;
 
 /**
  * 道探しが目指す格子。(tx, ty) の格子が通れればその格子、塞がっていれば（建物の中など）近くの最も近い通れる格子。
@@ -363,38 +376,119 @@ export function standCell(world: World, tx: number, ty: number, allowOwner = -1)
 }
 
 /**
- * A*。始点から終点までの格子番号の列を返す（始点を含まない）。
- * 終点が塞がっていれば、その手前の最も近い通れる格子まで。
- * allowCell: 目的の建物の格子は通れるとみなす（扉に入るため）。
+ * 何コマかに分けて進める A*（遠い旅の道。一本で数十万升をなめることがあり、一コマで引き終えると重い）。
+ * step で、調べる升目の数（budget）ずつ進める。世界が変わらなければ、答えは findPath と同じ。
+ * 途中の値は一つしか持たないので、ほかの PathJob が間に進めると、次の step で初めから引き直す（答えは同じ）。
+ * 引く間に地面が変わったら、何回かまでは初めから引き直す（古い地面の道にしない）。
  */
-export function findPath(world: World, sx: number, sy: number, tx: number, ty: number, allowOwner = -1, maxNodes = 30000): number[] | null {
-  const start = world.cellOf(sx, sy);
-  const goal = standCell(world, tx, ty, allowOwner);
-  if (goal < 0) return null;
-  if (start === goal) return [];
-  // 別の陸の塊なら、道はない（地図全体をなめる前に分かる）。
-  {
-    const lab = landLabels(world);
-    if (lab[start] >= 0 && lab[goal] >= 0 && lab[start] !== lab[goal]) return null;
+export class PathJob {
+  readonly start: number;
+  goal = -1;
+  readonly allowOwner: number;
+  readonly maxNodes: number;
+  /** 調べた升目の数（初めから引き直すと 0 に戻る）。 */
+  nodes = 0;
+  /** 直前の step で調べた升目の数（すぐに答えが出た道探しは 0）。 */
+  spent = 0;
+  /** 途中の値を作った時の地面の版。 */
+  private ver = -1;
+  /** 地面が変わって初めから引き直した数。 */
+  private redo = 0;
+  done = false;
+  /** 引き終えた道（始点を含まない）。道がなければ null。 */
+  result: number[] | null = null;
+  constructor(readonly world: World, sx: number, sy: number, private readonly tx: number, private readonly ty: number, allowOwner = -1, maxNodes = 30000) {
+    this.start = world.cellOf(sx, sy);
+    this.allowOwner = allowOwner;
+    this.maxNodes = maxNodes;
+    this.aim();
   }
-  curStamp++;
-  if (curStamp > 4e9) { stamp.fill(0); curStamp = 1; }
+  /** 目指す格子と、同じ陸の上かを決める（すぐに答えが出れば終える）。 */
+  private aim(): void {
+    this.goal = standCell(this.world, this.tx, this.ty, this.allowOwner);
+    if (this.goal < 0) this.finish(null);
+    else if (this.start === this.goal) this.finish([]);
+    else {
+      // 別の陸の塊なら、道はない（地図全体をなめる前に分かる）。
+      const lab = landLabels(this.world);
+      if (lab[this.start] >= 0 && lab[this.goal] >= 0 && lab[this.start] !== lab[this.goal]) this.finish(null);
+    }
+  }
+  private finish(r: number[] | null): void {
+    this.done = true;
+    this.result = r;
+    if (jobOn === this) jobOn = null;
+  }
+  /** 升目を budget まで調べて進める。引き終えたら true（答えは result）。 */
+  step(budget: number): boolean {
+    this.spent = 0;
+    if (this.done) return true;
+    // 引く間に地面が変わった（建物が建った・木が切られた・川の様子が変わった）：目指す格子から決め直して、初めから引き直す。
+    // 木が切られるたびに版は上がるので、引き直すのは REDO_MAX 回まで。それを越えたら古い地面のまま引き終える
+    // （歩き出してから塞がっていれば、歩く側が引き直す）。
+    // 途中の値をほかの道探しに取られていれば、どのみち初めから引くので、引き直しの数には数えない。
+    const changed = this.ver >= 0 && this.ver !== this.world.navVersion && (jobOn !== this || this.redo < REDO_MAX);
+    if (changed) {
+      if (jobOn === this) this.redo++;
+      this.aim();
+      if (this.done) return true;
+    }
+    if (jobOn !== this || changed) {
+      this.ver = this.world.navVersion;
+      jobBuf ??= newBuf();
+      begin(jobBuf, this.start, this.goal);
+      jobOn = this;
+      this.nodes = 0;
+    }
+    const before = this.nodes;
+    const r = expand(jobBuf!, this.world, this.start, this.goal, this.allowOwner, this.maxNodes, this.nodes, budget);
+    this.spent = r.nodes - before;
+    this.nodes = r.nodes;
+    if (r.done) this.finish(r.path);
+    return this.done;
+  }
+}
+/** 地面が変わって道探しを初めから引き直す回数の上限。 */
+const REDO_MAX = 2;
+
+/** 何コマかに分ける道探しの途中の値を、どの道探しのものでもなくする（新しいゲームを始める時。前のゲームの道探しを続けない）。 */
+export function resetPathJobs(): void {
+  jobOn = null;
+}
+
+/** 道探しを始める：始点だけを候補に入れる。 */
+function begin(buf: SearchBuf, start: number, goal: number): void {
+  buf.cur++;
+  if (buf.cur > 4e9) { buf.stamp.fill(0); buf.cur = 1; }
+  const W = GRID_W, gx1 = goal % W, gy1 = (goal / W) | 0;
+  buf.heap.clear();
+  buf.stamp[start] = buf.cur;
+  buf.g[start] = 0;
+  buf.came[start] = -1;
+  const dx = Math.abs((start % W) - gx1), dy = Math.abs(((start / W) | 0) - gy1);
+  buf.heap.push(start, Math.max(dx, dy) + 0.414 * Math.min(dx, dy));
+}
+
+/** expand の答え。done なら path が答え（道がなければ null）、まだなら nodes がそこまでに調べた升目の数。 */
+const expanded: { done: boolean; path: number[] | null; nodes: number } = { done: false, path: null, nodes: 0 };
+
+/**
+ * 候補を広げる。調べた升目が nodes から数えて maxNodes を越えたら道なし、この呼び出しで budget 升を調べたら、そこで止める
+ * （止めても候補の山と途中の値はそのままなので、続きから同じ順で調べる）。
+ */
+function expand(buf: SearchBuf, world: World, start: number, goal: number, allowOwner: number, maxNodes: number, nodes: number, budget: number): typeof expanded {
   // 通れるとみなすのは、空いた升目・閉じた門（着けば見張りが開けて通すので、道は開け閉めに関わらない）・目的の建物の升目。
   // 繰り返しの中は、関数を呼ばずに型付き配列を直に読む（遠い旅の道は数十万升をなめるので）。
   const nav = world.nav, owner = world.navOwner, FREE = N_FREE, GATE = N_GATE, W = GRID_W, H = GRID_H;
-  const st = stamp, gs = gScore, cm = came, cs = curStamp;
+  const st = buf.stamp, gs = buf.g, cm = buf.came, cs = buf.cur, open = buf.heap;
   const gx1 = goal % W, gy1 = (goal / W) | 0;
-  const open = pathHeap;
-  open.clear();
-  st[start] = cs;
-  gs[start] = 0;
-  cm[start] = -1;
-  {
-    const dx = Math.abs((start % W) - gx1), dy = Math.abs(((start / W) | 0) - gy1);
-    open.push(start, Math.max(dx, dy) + 0.414 * Math.min(dx, dy));
-  }
-  let nodes = 0;
+  const out = expanded;
+  out.done = true;
+  out.path = null;
+  out.nodes = nodes;
+  let spent = 0;
   while (open.size) {
+    if (spent >= budget) { out.done = false; out.nodes = nodes; return out; }
     const cur = open.pop();
     const cx = cur % W, cy = (cur / W) | 0;
     const g0 = gs[cur];
@@ -404,15 +498,18 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
       if (open.topPri > g0 + (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)) * 1.001 + 1e-6) continue;
     }
     if (cur === goal) {
-      const out: number[] = [];
+      const path: number[] = [];
       let c = cur;
       while (c !== start && c >= 0) {
-        out.push(c);
+        path.push(c);
         c = cm[c];
       }
-      return out.reverse();
+      out.path = path.reverse();
+      out.nodes = nodes;
+      return out;
     }
-    if (++nodes > maxNodes) return null;
+    if (++nodes > maxNodes) { out.nodes = nodes; return out; }
+    spent++;
     for (let d = 0; d < 8; d++) {
       const nx = cx + DX[d], ny = cy + DY[d];
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
@@ -436,7 +533,31 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
       open.push(nk, g + (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)) * 1.001);
     }
   }
-  return null;
+  out.nodes = nodes;
+  return out;
+}
+
+/**
+ * A*。始点から終点までの格子番号の列を返す（始点を含まない）。
+ * 終点が塞がっていれば、その手前の最も近い通れる格子まで。
+ * allowOwner: 目的の建物の格子は通れるとみなす（扉に入るため）。
+ * stats を渡すと、調べた升目の数を nodes に入れる（一コマの道探しの量を数えるため）。
+ */
+export function findPath(world: World, sx: number, sy: number, tx: number, ty: number, allowOwner = -1, maxNodes = 30000, stats?: { nodes: number }): number[] | null {
+  if (stats) stats.nodes = 0;
+  const start = world.cellOf(sx, sy);
+  const goal = standCell(world, tx, ty, allowOwner);
+  if (goal < 0) return null;
+  if (start === goal) return [];
+  // 別の陸の塊なら、道はない（地図全体をなめる前に分かる）。
+  {
+    const lab = landLabels(world);
+    if (lab[start] >= 0 && lab[goal] >= 0 && lab[start] !== lab[goal]) return null;
+  }
+  begin(mainBuf, start, goal);
+  const r = expand(mainBuf, world, start, goal, allowOwner, maxNodes, 0, Infinity);
+  if (stats) stats.nodes = r.nodes;
+  return r.path;
 }
 
 export function cellCenter(k: number): { x: number; y: number } {
@@ -450,11 +571,11 @@ interface FlowBuf {
   w: number;
   h: number;
   cost: Float32Array;
-  /** 窓の中の柵・門の、持ち主ごとの越える手間（計算した時の値）。 */
+  /** 計算で届いた柵・門の、持ち主ごとの越える手間（初めて届いた時の値）。 */
   wallCosts: Map<number, number>;
-  /** 窓の中の柵・門の升目（窓の中の番号）を、持ち主ごとに。 */
+  /** 計算で届いた柵・門の升目（窓の中の番号）を、持ち主ごとに。 */
   wallCells: Map<number, number[]>;
-  /** 柵・門を越える手間の求め方（計算の途中で建った柵・閉じた門の手間を、その場で求めるため）。 */
+  /** 柵・門を越える手間の求め方（初めて届いた時に求める）。 */
   wallCost: (owner: number) => number;
   /** 計算を始めた時の通行の格子の版。 */
   navVersion: number;
@@ -532,21 +653,8 @@ export class FlowField {
       cost[k] = 0;
       open.push(k, 0);
     }
-    // 窓の中の柵・門の升目を、持ち主ごとに覚える（削られた時に、そこから先だけを直すため。lower）。
-    const nav = world.nav, owners = world.navOwner;
-    const GW = GRID_W, NW = N_WALL, NG = N_GATE;
-    for (let ly = 0; ly < h; ly++)
-      for (let lx = 0, wk = gx0 + (ly + gy0) * GW; lx < w; lx++, wk++) {
-        const v = nav[wk];
-        if (v !== NW && v !== NG) continue;
-        const o = owners[wk];
-        let cells = job.wallCells.get(o);
-        if (!cells) {
-          job.wallCells.set(o, (cells = []));
-          job.wallCosts.set(o, wallCost(o));
-        }
-        cells.push(lx + ly * w);
-      }
+    // 柵・門の升目は、窓を一度なめて集めず、広げる途中で初めて届いた時に持ち主ごとに覚える（spreadFlow）。
+    // 窓全体をなめると、始める一コマが重くなるため。届かない柵・門は、削られても答えが変わらないので覚えなくてよい。
   }
 
   /**
@@ -580,8 +688,6 @@ export class FlowField {
     for (const [o, c] of this.wallCosts) {
       const nc = wallCost(o);
       if (nc > c) return false;
-      // 計算の途中で建った柵・閉じた門は升目を覚えていないので、直せない（一から）。
-      if (nc < c && !this.wallCells.has(o)) return false;
       if (nc < c) changed.push(o);
     }
     if (!changed.length) return true;
@@ -590,7 +696,8 @@ export class FlowField {
     job.navVersion = this.navVersion;
     job.cost.set(this.cost);
     for (const [o, c] of this.wallCosts) job.wallCosts.set(o, c);
-    for (const [o, cells] of this.wallCells) job.wallCells.set(o, cells);
+    // 升目の並びは写す（直す間に初めて届いた升目を、出来上がった答えの覚えに混ぜない）。
+    for (const [o, cells] of this.wallCells) job.wallCells.set(o, cells.slice());
     const cost = job.cost, w = job.w, h = job.h, open = this.heap;
     for (const o of changed) {
       const wc = wallCost(o);
@@ -651,7 +758,7 @@ export class FlowField {
 
 /** ヒープに入っている升目から、近い順に周りへ広げる。取り出すのは budget 個まで（ヒープが空になったら終わり）。残りの budget を返す。 */
 function spreadFlow(world: World, buf: FlowBuf, open: Heap, budget: number): number {
-  const cost = buf.cost, w = buf.w, h = buf.h, gx0 = buf.gx0, gy0 = buf.gy0, wallCosts = buf.wallCosts;
+  const cost = buf.cost, w = buf.w, h = buf.h, gx0 = buf.gx0, gy0 = buf.gy0, wallCosts = buf.wallCosts, wallCells = buf.wallCells;
   const nav = world.nav, owners = world.navOwner;
   // ほかのファイルの値は、繰り返しに入る前に手元へ写す。テスト（Vitest）はほかのファイルの値を
   // 読むたびに問い合わせる形に書き換えるので、何十万回も読むとそれだけで 10 倍ほど遅くなる。
@@ -672,15 +779,22 @@ function spreadFlow(world: World, buf: FlowBuf, open: Heap, budget: number): num
       const v = nav[wk];
       if (v === NB || v === NBU) continue;
       let step = DC[d];
+      let cells: number[] | undefined;
       if (v === NW || v === NG) {
-        // 計算の途中で建った柵・閉じた門は、始めた時の覚えにないので、その場で手間を求める。
+        // 初めて届いた持ち主の柵・門は、その場で越える手間を求め、升目を覚える（削られた時に、そこから先だけを直すため。lower）。
         const o = owners[wk];
         let wc = wallCosts.get(o);
-        if (wc === undefined) wallCosts.set(o, (wc = buf.wallCost(o)));
+        if (wc === undefined) {
+          wallCosts.set(o, (wc = buf.wallCost(o)));
+          wallCells.set(o, []);
+        }
         step += wc;
+        cells = wallCells.get(o);
       }
       const nc = c0 + step;
-      if (nc < cost[nk]) {
+      const was = cost[nk];
+      if (nc < was) {
+        if (cells && was >= 1e9) cells.push(nk);
         cost[nk] = nc;
         open.push(nk, nc);
       }

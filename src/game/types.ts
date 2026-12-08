@@ -162,6 +162,8 @@ export interface Resident {
   /** 経路の一時記憶。 */
   pathFor?: string;
   pathFail?: number;
+  /** 狩りで、回り道をしないと届かなかった獲物（その日のうちは狙わない。夜明けに忘れる。residents.ts の HUNT_PATH）。 */
+  huntGaveUp?: number[];
   /** 感染した日（設計書 §19）。治れば消える。 */
   infectedDay?: number;
   /** 薬草なしで感染を診てもらった日（一度の感染につき一度だけ、死を一日遅らせる）。 */
@@ -822,6 +824,11 @@ export interface SettlementSeen {
 /** 生き残りの集落。どれも聖堂を中心にする。設計書 §3・§14。 */
 export interface Settlement {
   id: number;
+  /**
+   * 開いた後に、続くコマで一つずつ縄を張る物（墓地・最初の畑。village.ts の update）。開いた一コマが重くならないように
+   * （置き場所探しは候補が数千あり、集落を開く一コマで全部探すと重い）。
+   */
+  startPlans?: ('graveplot' | 'farm')[];
   /** 数字で進める間に採った木材の、まだ木を切った形にしていない分（growth.ts が木を切り株にする）。 */
   woodCut?: number;
   name: string;

@@ -4,7 +4,7 @@ import { nextLightFrame, makeLightCache } from './light';
 import { Rng } from '../core/rng';
 import { dist } from '../core/math';
 import { World } from '../world/world';
-import { FlowField } from '../world/nav';
+import { FlowField, landParts, resetPathJobs, type PathJob } from '../world/nav';
 import { SAVE_KEY, EXPLORE_W as EXPLORE_W_, EXPLORE_H as EXPLORE_H_, EXPLORE_CELL as EXPLORE_CELL_, DAYS_PER_SEASON } from './constants';
 // 毎コマ使うので手元に写す（テストでは、読み込んだ値を使うたびに問い合わせる形になり重い。CLAUDE.md）。
 const EXPLORE_W = EXPLORE_W_, EXPLORE_H = EXPLORE_H_, EXPLORE_CELL = EXPLORE_CELL_;
@@ -104,9 +104,11 @@ export interface LifeOver {
 
 /** 決まりのために灯りの一覧を作り直す間（秒）。 */
 const LIGHT_REFRESH = 0.1;
+/** 夜明けの仕事の残り（Game.dawnStage）のうち、川の様子を変える段。 */
+const RIVER_STAGE = 3;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 44;
+export const SAVE_VERSION = 46;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -376,9 +378,25 @@ export class Game {
   timing: { begin(): void; mark(name: string): void } | null = null;
   /**
    * 夜明けの仕事の残り（夜明けの一コマを軽くするため、重い仕事を続くコマへ一つずつ回す）。
-   * 2：木の伐採と育ち（Growth.onDawn）、1：川の様子（applyWeather）と獣を増やす（川を変えた後の通行で置く）。0 は残りなし。
+   * 4：木の伐採と育ち（Growth.onDawn）、3：川の様子（applyWeather。コマの終わりに変える）、2：陸のつながりを数え直す（川を変えた後）、
+   * 1：獣を増やす（川を変えた後の通行で置く）。0 は残りなし。
    */
   dawnStage = 0;
+  /**
+   * 引きかけの旅の道（travel.ts。遠い道は何コマかに分けて引く）。持ち主の旅人と、引き始めた時の行き先。
+   * 保存しない（読み込んだら、待っている旅人の道を初めから引き直す）。
+   */
+  tripPlan: { rid: number; tx: number; ty: number; job: PathJob } | null = null;
+  /** このコマに住民の道探しが調べてよい残りの升目の数（residents.ts の PATH_BUDGET）。コマの外（確かめなど）では限らない。 */
+  pathBudget = Infinity;
+  /** 直前の Residents.walkTo が道探しで調べた升目の数（道を引かなかったら 0）。保存しない。 */
+  walkNodes = 0;
+  /** 道探しの量を使い切ったコマに、住民が道を待ち始めたコマ（住民ごと。道を引いたら・夜明けに消す）。保存しない。 */
+  pathWaits = new Map<number, number>();
+  /** 進めたコマの数（一コマに一度だけ数えるため）。保存しない。 */
+  frame = 0;
+  /** 道探しの量がなくても、待ちすぎた住民が道を引いたコマ（一コマに一人まで）。保存しない。 */
+  pathForced = -1;
   /** persist した回数（保存しない。重さの記録が、直前に保存したかを見る）。 */
   persists = 0;
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */
@@ -407,8 +425,6 @@ export class Game {
   watchPlug = new Map<number, number>();
   /** 歩いて着けなかった破れ目（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
   watchPlugSkip = new Map<number, Set<number>>();
-  /** 狩人（住民 ID）がしばらく追わない獲物と、追ってよくなる時（clock.t。近づけない獲物。夜明けに空にする。保存しない。residents.ts）。 */
-  huntSkip = new Map<number, Map<number, number>>();
   /** 司祭（住民 ID）が今日は弔いに行かない骨（手の届く所に立てない・近づけない・柵の向こう。夜明けに空にする。保存しない。residents.ts）。 */
   boneSkip = new Map<number, Set<number>>();
   /** 清めに出た司祭（住民 ID）が向かうと決めた骨（弔うか外すまで変えない。夜明けに空にする。保存しない。読み込み後は一番近い骨を選び直す。residents.ts）。 */
@@ -498,6 +514,7 @@ export class Game {
 
   /** `world` は、起動の画面が段ごとに作り終えた同じ種の世界（なければここで作る）。 */
   constructor(seed: number, save?: SaveData, opts: GameOpts = {}, world?: World) {
+    resetPathJobs(); // 前のゲームの引きかけの旅の道を続けない
     this.world = world ?? new World(seed);
     const w = this.world.mods.winterDays;
     this.cal = makeCalendar([DAYS_PER_SEASON, DAYS_PER_SEASON, DAYS_PER_SEASON, w], this.world.history.yearsAgo);
@@ -807,6 +824,8 @@ export class Game {
   update(dt: number, input: BodySys.BodyInput | null): void {
     const tm = this.timing;
     tm?.begin();
+    this.frame++;
+    this.pathBudget = Residents.PATH_BUDGET * Math.max(1, Math.round(dt * 60)); // コマの長さに比べる（時を流す間の長いコマ）
     // 灯りの一覧は、描画だけでなく死霊の弱まりなど決まりも見るので、画面のない sim・テストでも少しずつ作り直す（毎コマだと重い）。
     if ((this.lightT += dt) >= LIGHT_REFRESH) { this.lightT = 0; nextLightFrame(this, true); }
     const wasNight = this.night;
@@ -818,9 +837,13 @@ export class Game {
       this.clock.day++;
     }
     tm?.mark('灯りの一覧');
+    // 川の様子を変えるのはコマの終わり（RIVER_STAGE）なので、コマの初めには進めない。
+    // コマの初めに夜明け・夕暮れ・夜明けの残りの仕事のどれかを済ませたら、そのコマでは川を変えない（一コマに二つ重ねない）。
+    let busy = true;
     if (this.clock.day !== prevDay) { this.onDawn(); tm?.mark('夜明け'); }
     else if (!wasNight && this.night) { this.onDusk(); tm?.mark('夕暮れ'); }
-    else if (this.dawnStage > 0) { this.dawnRest(); tm?.mark('夜明け'); }
+    else if (this.dawnStage > 0 && this.dawnStage !== RIVER_STAGE) { this.dawnRest(); tm?.mark('夜明け'); }
+    else busy = false;
 
     this.detailT -= dt;
     if (this.detailT <= 0) {
@@ -894,6 +917,10 @@ export class Game {
       this.banner.t += dt;
       if (this.banner.t > 5) this.banner = null;
     }
+    // 川の様子は、コマの初めでなく終わりに変える。変えると陸のつながりを初めから数え直すことになり（nav.ts の countLand）、
+    // コマの初めに変えると、同じコマの住民がすぐに数え直させて、川を変える仕事と数え直しが一コマに重なるため。
+    if (!busy && this.dawnStage === RIVER_STAGE) this.dawnRest();
+    this.pathBudget = Infinity;
     tm?.mark('そのほか');
   }
 
@@ -914,12 +941,12 @@ export class Game {
 
   /** 夜明けの仕事の残りを一つ進める。 */
   private dawnRest(): void {
-    if (this.dawnStage === 2) Growth.onDawn(this);
-    else if (this.dawnStage === 1) {
-      this.applyWeather();
-      // 獣は川を変えた後に置く（凍った川の上に置いた獣が、解けた水の中に取り残されないように）。
-      Wildlife.populate(this);
-    }
+    if (this.dawnStage === 4) Growth.onDawn(this);
+    else if (this.dawnStage === RIVER_STAGE) this.applyWeather();
+    // 川を変えた後の数え直しは、獣を増やすコマと分ける（どちらも重い）。変わっていなければ何もしない。
+    else if (this.dawnStage === 2) landParts(this.world);
+    // 獣は川を変えた後に置く（凍った川の上に置いた獣が、解けた水の中に取り残されないように）。
+    else if (this.dawnStage === 1) Wildlife.populate(this);
     this.dawnStage--;
   }
 
@@ -952,7 +979,6 @@ export class Game {
     Village.onDawn(this);
     Gate.onDawn(this);
     Watch.onDawn(this);
-    this.huntSkip.clear();
     this.boneSkip.clear();
     this.boneAim.clear();
     Residents.onDawn(this);
@@ -983,8 +1009,8 @@ export class Game {
     for (const r of Events.demands(this)) if (!this.pendingHide.includes(r.id)) this.pendingHide.push(r.id);
     tm?.mark('夜明け：弔い・出来事');
     Records.onDawn(this, (rec) => Travel.spawnLegacy(this, rec));
-    // 木の伐採と育ち、川の様子と獣を増やすのは、続くコマで一つずつ（dawnStage）。
-    this.dawnStage = 2;
+    // 木の伐採と育ち、川の様子、獣を増やすのは、続くコマで一つずつ（dawnStage）。
+    this.dawnStage = 4;
   }
 
   /** 天候を決める。river が false なら、川の様子は後で applyWeather で変える（雪の歩みの重さはすぐ効かせる）。 */
@@ -1010,7 +1036,9 @@ export class Game {
     this.world.snowMul = this.weather === 'snow' ? 0.85 : 1;
     const mode = s === 3 ? 'frozen' : s === 0 || this.weather === 'storm' ? 'flood' : 'normal';
     if (this.world.setRiverMode(mode)) {
-      this.navDirty = true;
+      // 歩行格子は setRiverMode が水の升目だけ直すので、作り直さない（作り直した時と同じ。tests/rules/weather.test.ts）。
+      // 建物・柵・門の升目（持ち主のある升目）は、作り直しても同じ印になるので触れない。持ち主の印が古い時（壊れた柵など）は、
+      // 壊した側が navDirty を立てていて、どのみち作り直す。
       this.flowDirty = true;
       // 解けた川の上にいた者を岸へ。
       BodySys.unstick(this);

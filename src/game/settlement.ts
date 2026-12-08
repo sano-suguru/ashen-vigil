@@ -340,9 +340,8 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
   ch.hp = Math.round(ch.maxHp * 0.4);
   g.addBuilding(s, 'noticeboard', x - 62, y + 20, 0, true);
   s.stock = { food: 10 + founders.length * 10, wood: 30, stone: 8, iron: 0, herb: 0 };
-  // 最初に畑を一面、耕すつもりで縄を張る。墓地は最初から（設計書 §19）。
-  Funeral.ensureGraveplot(g, s);
-  Village.plan(g, s, 'farm');
+  // 最初に畑を一面、耕すつもりで縄を張る。墓地は最初から（設計書 §19）。どちらも続くコマで一つずつ（Village.update）。
+  s.startPlans = ['graveplot', 'farm'];
   s.stages = [{ day: g.clock.day, i: 0 }];
   for (const r of founders) {
     r.sid = s.id;
@@ -449,7 +448,7 @@ export function fall(g: Game, s: Settlement): void {
 
 /** 新しい集落を開ける場所か（ほかの集落・浄化していない場所から離れている）。 */
 export function roomFor(g: Game, x: number, y: number): boolean {
-  if (!g.world.settlementRoom(x, y)) return false;
+  // 軽い遠さの確かめを先に、土地をなめる確かめ（settlementRoom）は後に（開拓の行き先探しは夜明けのコマに何十か所も問う）。
   for (const s of g.settlements) {
     const d = dist(x, y, s.x, s.y);
     if (!s.fallen && d < 760) return false;
@@ -460,7 +459,7 @@ export function roomFor(g: Game, x: number, y: number): boolean {
     // 新しい集落は小さな輪から始まるので、その広さで離れていればよい。
     if (dist(x, y, st.x, st.y) < st.r + RING_RADII[0] + 140) return false;
   }
-  return true;
+  return g.world.settlementRoom(x, y);
 }
 
 /** 開拓の行き先を探す。浄化した廃村を空いた土地より優先する（設計書 §14）。 */

@@ -1,11 +1,11 @@
-// 道探し（重さ対策）：遠回りの道も上限の中で見つかる・畑へ向かう住民は毎コマ道を引き直さない・
+// 道探し（重さ対策）：遠回りの道も上限の中で見つかる・遠い道は何コマかに分けて引ける・畑へ向かう住民は毎コマ道を引き直さない・
 // 動く的は少し動いただけでは道を引き直さない。
 // アンデッドの進路（流れ場）：柵と建物を考えた近さが正しく、1 回の計算が軽い。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
 import { GRID_W, GRID_H, CELL, RAID_RANGE } from '../../src/game/constants';
-import { findPath, residentPassable, cellCenter, standCell, FlowField, N_BUILDING, N_BLOCK, N_WALL, N_GATE, N_FREE, sameLand, landParts } from '../../src/world/nav';
+import { findPath, PathJob, residentPassable, cellCenter, standCell, FlowField, N_BUILDING, N_BLOCK, N_WALL, N_GATE, N_FREE, sameLand, landParts } from '../../src/world/nav';
 import * as Residents from '../../src/game/residents';
 import * as Village from '../../src/game/village';
 import { G_WATER } from '../../src/world/world';
@@ -94,6 +94,145 @@ describe('道探し', () => {
     g.world.navVersion++;
     Residents.walkTo(g, r, to.x + d / 4 + CELL * 4, to.y, STEP);
     expect(r.pathFor).not.toBe(second);
+  });
+
+  test('一コマの道探しの量を使い切ったら、道のまだない住民はその場で待ち、何コマか待っても量がなければ、そのまま道を引く', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    const r = adultOf(g, g.home) as Resident;
+    const from = standSpot(g, g.home.x, g.home.y, 120)!;
+    const to = standSpot(g, g.home.x, g.home.y, 360)!;
+    r.x = from.x;
+    r.y = from.y;
+    r.inside = null;
+    r.pathFor = '';
+    g.pathBudget = 0;
+    // 一コマに何度呼ばれても、待ったのは一コマと数える。
+    for (let i = 0; i < Residents.PATH_WAIT_MAX; i++) {
+      g.frame++;
+      expect(Residents.walkTo(g, r, to.x, to.y, STEP)).toBe(false);
+      expect(Residents.walkTo(g, r, to.x, to.y, STEP)).toBe(false);
+    }
+    expect([r.x, r.y]).toEqual([from.x, from.y]);
+    expect(r.pathFor).toBe('');
+    // 待ちすぎた人は、量がなくても道を引いて歩き出す（毎コマ先に量を使う人がいても、いつまでも待たない）。
+    g.frame++;
+    Residents.walkTo(g, r, to.x, to.y, STEP);
+    expect(r.path.length).toBeGreaterThan(0);
+    expect(Math.hypot(r.x - from.x, r.y - from.y)).toBeGreaterThan(0);
+  });
+
+  test('量を使い切ったコマに地面が変わっても、前の道のある住民はその続きを歩いて待つ（皆がそろって立ち止まらない）', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    const r = adultOf(g, g.home) as Resident;
+    const from = standSpot(g, g.home.x, g.home.y, 120)!;
+    const to = standSpot(g, g.home.x, g.home.y, 360)!;
+    r.x = from.x;
+    r.y = from.y;
+    r.inside = null;
+    r.pathFor = '';
+    Residents.walkTo(g, r, to.x, to.y, STEP);
+    const key = r.pathFor;
+    expect(r.path.length).toBeGreaterThan(0);
+    g.world.navVersion++;
+    g.pathBudget = 0;
+    g.frame++;
+    const x0 = r.x, y0 = r.y;
+    Residents.walkTo(g, r, to.x, to.y, STEP);
+    expect(r.pathFor, '道は引き直していない').toBe(key);
+    expect(Math.hypot(r.x - x0, r.y - y0)).toBeGreaterThan(0);
+ 
+    // 行き先が変わった時は、前の道（別の所へ向かう）を歩かず、その場で待つ。
+    const other = standSpot(g, g.home.x, g.home.y - 300, 120)!;
+    g.frame++;
+    const x1 = r.x, y1 = r.y;
+    expect(Residents.walkTo(g, r, other.x, other.y, STEP)).toBe(false);
+    expect([r.x, r.y]).toEqual([x1, y1]);
+  });
+
+  test('道探しの量はコマごとに満たし、コマの外（確かめなど）では限らない', () => {
+    const g = newGame();
+    g.pathBudget = 0;
+    g.update(STEP, null);
+    expect(g.pathBudget).toBe(Infinity);
+  });
+});
+
+describe('何コマかに分ける道探し（遠い旅の道）', () => {
+  /** 遠く離れた二つの集落。 */
+  const far = (g: Game) => {
+    const ss = g.settlements.filter((s) => !s.fallen);
+    let best = [ss[0], ss[1]], bd = 0;
+    for (const a of ss) for (const b of ss) { const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > bd && sameLand(g.world, a.x, a.y, b.x, b.y)) { bd = d; best = [a, b]; } }
+    return best;
+  };
+
+  test('少しずつ進めても、答えは一度に引いた道と同じ', () => {
+    const g = newGame();
+    const [a, b] = far(g);
+    const whole = findPath(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    expect(whole && whole.length).toBeGreaterThan(50);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    let steps = 0;
+    while (!job.step(200)) steps++;
+    expect(steps).toBeGreaterThan(1);
+    expect(job.result).toEqual(whole);
+  });
+
+  test('間にほかの道探しや、ほかの分ける道探しが走っても、答えは変わらない', () => {
+    const g = newGame();
+    const [a, b] = far(g);
+    const whole = findPath(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    const other = new PathJob(g.world, b.x, b.y, a.x, a.y, -1, 400000);
+    for (let i = 0; !job.done; i++) {
+      expect(i, '引き終える').toBeLessThan(10000);
+      job.step(300);
+      findPath(g.world, a.x, a.y, a.x + 200, a.y + 100);
+      if (i % 3 === 0) other.step(300); // 途中の値を取られたら、次は初めから引き直す
+    }
+    expect(job.result).toEqual(whole);
+  });
+
+  test('引く間に地面が変わったら（建物が建つ・川の様子が変わる）、初めから引き直す', () => {
+    const g = newGame();
+    const [a, b] = far(g);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    for (let i = 0; i < 3; i++) job.step(50);
+    expect(job.done).toBe(false);
+    expect(job.nodes).toBe(150);
+    g.world.navVersion++;
+    job.step(50);
+    expect(job.nodes).toBe(50);
+    while (!job.step(5000));
+    expect(job.result).toEqual(findPath(g.world, a.x, a.y, b.x, b.y, -1, 400000));
+  });
+
+  test('地面が何度も変わっても（木が切られるたびなど）、引き直すのは数回までで、いつかは引き終える', () => {
+    const g = newGame();
+    const [a, b] = far(g);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    job.step(50);
+    let redone = 0;
+    for (let i = 0; i < 10 && !job.done; i++) {
+      const before = job.nodes;
+      g.world.navVersion++;
+      job.step(50);
+      if (job.nodes <= before) redone++;
+    }
+    expect(redone).toBeGreaterThan(0);
+    expect(redone).toBeLessThan(10);
+    while (!job.step(5000));
+    expect(job.done).toBe(true);
+  });
+
+  test('道のない所（別の陸・上限を越える）は、空でなく null を返す', () => {
+    const g = newGame();
+    const [a, b] = far(g);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 50);
+    while (!job.step(1000));
+    expect(job.result).toBeNull();
   });
 });
 
