@@ -436,7 +436,8 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   u.staggerT = Math.max(u.staggerT, PARRY.stagger);
   u.winding = false;
   u.attackT = 0;
-  if (u.maxGuard > 0) u.guard = 0;
+  // 構えは弾かれている間だけ崩れ、立ち直れば弾かれる前の構えに戻る（削った構えが、弾いたことで満ちて戻らないように）。
+  if (u.maxGuard > 0) { if (u.guard > 0) u.parryGuard = Math.max(u.parryGuard ?? 0, u.guard); u.guard = 0; }
   const a = Math.atan2(u.y - k.y, u.x - k.x);
   u.kbX = (u.kbX ?? 0) + Math.cos(a) * 14;
   u.kbY = (u.kbY ?? 0) + Math.sin(a) * 14;

@@ -57,6 +57,21 @@ describe('屍者と波（§43 の試し）', () => {
   });
 });
 
+describe('数字の夜襲に畳む時（§43 の試し）', () => {
+  test('払った分だけ返し、払っていない者（鐘が呼んだ屍者・荷車から降ろされた亡骸など）の分は返さない', () => {
+    const g = newGame();
+    const s = g.home;
+    g.undead.length = 0;
+    s.raid = { budget: 10, spawned: 4, size: 'normal' };
+    const paid = UndeadSys.spawn(g, 'zombie', s.x + 300, s.y, -1);
+    paid.sid = s.id; paid.paid = 0.5;
+    const free = UndeadSys.spawn(g, 'zombie', s.x + 310, s.y, -1);
+    free.sid = s.id;
+    UndeadSys.foldRaid(g, s);
+    expect(s.raid.spawned).toBeCloseTo(3.5, 5);
+  });
+});
+
 describe('前線（§43 の試し）', () => {
   test('群れが近づくと、鐘つきか見張りが方角を叫び、夜番はその方角の柵の内側へ寄る', () => {
     const g = newGame();

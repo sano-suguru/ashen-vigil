@@ -193,6 +193,24 @@ describe('パリィ（§43 の試し）', () => {
     void g;
   });
 
+  test('弾かれた骸骨兵は、立ち直ると弾かれる前の構えに戻る（削った構えが満ちて戻らない）', () => {
+    const g = hero('farmer');
+    const k = g.body;
+    k.facing = 0; k.offhand = 'shield'; k.stamina = 100;
+    const u = g.spawnUndead('skeleton', k.x + 16, k.y, -1);
+    const hold = () => { u.cooldown = 99; u.winding = false; };
+    for (let t = 0; t < 0.7; t += STEP) { hold(); g.update(STEP, still(g)); }
+    u.guard = 10;
+    hold();
+    g.update(STEP, still(g, { block: true }));
+    hurtBody(g, 16, u.x, u.y, 1, 'skeleton');
+    expect(u.guard).toBe(0);
+    for (let t = 0; t < PARRY.stagger + 0.3; t += STEP) { hold(); g.update(STEP, still(g)); }
+    expect(u.staggerT).toBeLessThanOrEqual(0);
+    expect(u.guard).toBeGreaterThanOrEqual(10);
+    expect(u.guard).toBeLessThan(u.maxGuard * 0.5);
+  });
+
   test('構えてしばらく経ってから受けると、ふつうに盾で受ける（スタミナが減る）', () => {
     const { u, staminaLost } = block(PARRY.window + 0.1);
     expect(staminaLost).toBeGreaterThan(0);

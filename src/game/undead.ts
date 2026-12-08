@@ -503,6 +503,12 @@ function tagWave(g: Game, n0: number, wave: number): void {
   for (let i = n0; i < g.undead.length; i++) g.undead[i].wave = wave;
 }
 
+/** n0 番目から後に湧いた者に、払った一晩の強さ cost を分けて持たせる（数字に畳む時に、払った分だけ返す）。 */
+function payFor(g: Game, n0: number, cost: number): void {
+  const n = g.undead.length - n0;
+  for (let i = n0; i < g.undead.length; i++) g.undead[i].paid = cost / n;
+}
+
 function updateSpawning(g: Game, dt: number): void {
   if (!g.night) return;
   const nl = nightLen(g.cal, g.clock.day);
@@ -538,7 +544,9 @@ function updateSpawning(g: Game, dt: number): void {
     if (!raid.bellRolled) {
       const gy = bellRoll(g, raid, all, ageOf(g, st)); // 鐘は波の場所でなく、まわりの墓所から選ぶ（波の場所が廃村でも鐘は来る）
       if (gy && USTATS.bell.cost <= raid.budget - raid.spawned) {
+        const n0 = g.undead.length;
         spawnBell(g, st, gy);
+        payFor(g, n0, USTATS.bell.cost);
         raid.spawned += USTATS.bell.cost;
         continue;
       }
@@ -548,8 +556,15 @@ function updateSpawning(g: Game, dt: number): void {
     kind = promoteBanner(g, raid, s, kind);
     kind = promoteWorm(g, raid, s, ageOf(g, st), kind);
     kind = promoteArmor(g, raid, s, ageOf(g, st), kind);
-    if (USTATS[kind].cost > raid.budget - raid.spawned) kind = 'zombie';
-    const a = g.rng.range(0, Math.PI * 2), d = g.rng.range(0, s.r * WAVE.spread);
+    if (USTATS[kind].cost > raid.budget - raid.spawned) {
+      // 枠に収まらず屍者に戻した物は、今夜の数に入れない（一晩に一つまでの物が、出ないまま尽きないように）。
+      if (kind === 'banner') raid.banners = (raid.banners ?? 1) - 1;
+      if (kind === 'worm') raid.worms = (raid.worms ?? 1) - 1;
+      if (kind === 'armor') raid.armors = (raid.armors ?? 1) - 1;
+      kind = 'zombie';
+    }
+    // 湧く所は、場所の中の集落に面した側に寄る（§15：一様に散らさない。群れは集落の方から歩き出す）。
+    const a = Math.atan2(st.y - s.y, st.x - s.x) + g.rng.range(-1, 1), d = g.rng.range(0, s.r * WAVE.spread);
     let x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
     if (kind !== 'wraith' && g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = s.x; y = s.y; }
     // 死者の荷車：墓所と廃村から来る群れの、屍者の枠の 4%。屍者二体が引いてくる。
@@ -557,6 +572,7 @@ function updateSpawning(g: Game, dt: number): void {
       const n0 = g.undead.length;
       spawnCart(g, st, s);
       tagWave(g, n0, wave); // 荷車と引き手も同じ波（§43 の試し。鐘はその場を動かないので波に数えない）
+      payFor(g, n0, USTATS.cart.cost);
       raid.spawned += USTATS.cart.cost;
       continue;
     }
@@ -573,6 +589,7 @@ function updateSpawning(g: Game, dt: number): void {
       const n0 = g.undead.length;
       spawnSwarm(g, st, s, swarmN);
       tagWave(g, n0, wave);
+      payFor(g, n0, 1);
       raid.spawned += 1;
       continue;
     }
@@ -582,6 +599,7 @@ function updateSpawning(g: Game, dt: number): void {
       const n0 = g.undead.length;
       spawnPack(g, st, s, packN);
       tagWave(g, n0, wave);
+      payFor(g, n0, packN * USTATS.dog.cost);
       raid.spawned += packN * USTATS.dog.cost;
       continue;
     }
@@ -600,6 +618,7 @@ function updateSpawning(g: Game, dt: number): void {
     if (hangAt) u.hang = true;
     applyVariant(g, u, v);
     raid.spawned += USTATS[kind].cost;
+    u.paid = USTATS[kind].cost;
     // 屍者は二体ずつ連れ立って来る（§43 の試し）：一組で前の一体分。種類のくじの割合を変えずに、屍者の数だけを倍にする。
     if (kind === 'zombie' && v !== 'thorn' && USTATS.zombie.cost <= raid.budget - raid.spawned) {
       // 連れは、集落へ向かう向きの横に肩を並べて立つ（§15：一様に散らさない。並んで歩いて来る形）。
@@ -611,6 +630,7 @@ function updateSpawning(g: Game, dt: number): void {
       m.wave = wave;
       applyVariant(g, m, v);
       raid.spawned += USTATS.zombie.cost;
+      m.paid = USTATS.zombie.cost;
     }
   }
 }
@@ -621,7 +641,7 @@ export function foldRaid(g: Game, s: Settlement): void {
   let back = 0;
   for (const u of g.undead) {
     if (u.sid !== s.id || u.leash != null || u.deadT > 0 || u.burnT > 0 || u.kind === 'werewolf') continue;
-    if (u.hitch == null) back += USTATS[u.kind].cost; // 荷車の引き手は、荷車の値に入っている
+    back += u.paid ?? 0; // 払った分だけ返す（荷車の引き手・墓虫の一匹ずつ・鐘が呼んだ屍者・降ろされた亡骸で返し過ぎない）
     u.deadT = 2.5;
   }
   s.raid.spawned = Math.max(0, s.raid.spawned - back);
@@ -1828,7 +1848,12 @@ export function update(g: Game, dt: number): void {
     if (u.kind === 'cart') { if (u.staggerT > 0) u.staggerT = 0; cartBehaviour(g, u, dt); continue; }
     if (u.staggerT > 0) {
       u.staggerT -= dt;
-      if (u.staggerT <= 0) { u.guard = u.kind === 'armor' ? u.maxGuard : u.maxGuard * 0.5; u.rising = undefined; } // 空の鎧は立ち直ると構えも戻る
+      if (u.staggerT <= 0) {
+        // 空の鎧は立ち直ると構えも戻る。弾かれてよろめいた者は、弾かれる前の構えに戻る（§43 の試し）。
+        u.guard = u.parryGuard != null ? u.parryGuard : u.kind === 'armor' ? u.maxGuard : u.maxGuard * 0.5;
+        u.parryGuard = undefined;
+        u.rising = undefined;
+      }
       continue;
     }
     if ((u.kind === 'skeleton' || u.kind === 'deadknight' || u.boss) && u.maxGuard > 0 && u.guard < u.maxGuard) u.guard = Math.min(u.maxGuard, u.guard + dt * 6);

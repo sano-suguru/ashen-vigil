@@ -890,6 +890,7 @@ function frontPostOf(g: Game, s: Settlement, r: Resident, f: Front): { x: number
 export function onBroken(g: Game, b: Building, plugged = false): void {
   const s = g.settlement(b.sid);
   if (!s || !g.night) return;
+  g.watchFront.get(s.id)?.posts?.clear(); // 破れ目・石段が変わったので、前線の持ち場を求め直す（§43 の試し）
   // 急ごしらえで塞いだ山がまた破られたら、同じ所でも新しい破れ目として叫ぶ（叫んだ覚えから外す）。
   const a = plugged ? g.watchAlarm.get(s.id) : undefined;
   if (a?.told) a.told = a.told.filter((t) => t.bid !== b.id && Math.hypot(t.x - b.x, t.y - b.y) >= SAME_R);
