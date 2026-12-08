@@ -444,6 +444,8 @@ const BEHIND = ['後ろだ！', '後ろ！', '後ろから来るぞ！', '振り
 const RIGHT = ['右だ！', '右から来るぞ！', '右！'];
 const LEFT = ['左だ！', '左から来るぞ！', '左！'];
 const WARN_R = 70, WATCHER_R = 170, WARN_GAP = 5;
+/** 柵・石壁に止められない者（壁を抜ける死霊・柵を跳び越える人狼。§28）。 */
+const overWall = (u: Undead): boolean => u.kind === 'wraith' || u.kind === 'werewolf';
 
 /** 主人公が向いていない側から屍者が近づいたら、主人公を見ている守り手が向きを叫ぶ（向きは主人公の向きから言う）。 */
 function warnHero(g: Game, dt: number): void {
@@ -457,18 +459,25 @@ function warnHero(g: Game, dt: number): void {
     const d = dist(u.x, u.y, k.x, k.y);
     const a = angleDiff(k.facing, Math.atan2(u.y - k.y, u.x - k.x));
     // 柵・石壁・閉じた門の向こうの者は打って来られないので叫ばない（§31）。覚えにも入れず、破って入って来たら叫ぶ。
-    if (d < fd && Math.abs(a) > 1.2 && !wallBetween(g.world, k.x, k.y, u.x, u.y)) { fd = d; foe = u; rel = a; }
+    //   柵を跳び越える人狼は叫ぶ（§28）。
+    if (d < fd && Math.abs(a) > 1.2 && (overWall(u) || !wallBetween(g.world, k.x, k.y, u.x, u.y))) { fd = d; foe = u; rel = a; }
   }
   if (!foe) return;
   // 叫ぶのは、主人公を見ている（そばの外に立つ）守り手。主人公の集落の者でなくても叫ぶ。
-  let who: Resident | null = null, wd = WATCHER_R;
+  // NPC の騎士は住民の記録（位置が古い）ではなく体で測り、体の頭の上で叫ぶ。
+  const best: { who: { sayText?: string | null; sayT?: number } | null; d: number } = { who: null, d: WATCHER_R };
+  const near = (o: { sayText?: string | null; sayT?: number }, x: number, y: number) => {
+    if (Math.abs(x - k.x) > WATCHER_R || Math.abs(y - k.y) > WATCHER_R) return;
+    const d = dist(x, y, k.x, k.y);
+    if (d < best.d) { best.d = d; best.who = o; }
+  };
   for (const o of g.residents) {
-    if (!o.alive || o.down || o.inside != null || o.age < 15 || o.id === g.heroRid || o.trip) continue;
-    if (Math.abs(o.x - k.x) > WATCHER_R || Math.abs(o.y - k.y) > WATCHER_R) continue;
-    const d = dist(o.x, o.y, k.x, k.y);
-    if (d < wd) { wd = d; who = o; }
+    if (!o.alive || o.down || o.inside != null || o.age < 15 || o.id === g.heroRid || o.trip || o.job === 'knight' || o.slumberT != null) continue;
+    near(o, o.x, o.y);
   }
+  for (const n of g.npcs) if (!n.dead && !n.gone) near(n, n.x, n.y);
   g.warned.add(foe.id);
+  const who = best.who;
   if (!who) return;
   // 画面の y は下向きなので、向きから時計回り（正）は主人公の右。
   const list = Math.abs(rel) > 2.1 ? BEHIND : rel > 0 ? RIGHT : LEFT;
@@ -490,8 +499,9 @@ function beset(g: Game): void {
     if (u.deadT > 0 || u.burnT > 0 || u.hp <= 0 || !hits(W_FOOT, u)) continue;
     if (Math.abs(u.x - k.x) > 90 || Math.abs(u.y - k.y) > 90) continue;
     const d = dist(u.x, u.y, k.x, k.y);
-    if (d >= 90 || wallBetween(g.world, k.x, k.y, u.x, u.y)) continue; // 柵の向こうの者には囲まれていない（§31）
-    if (d < 90) near++;
+    // 柵の向こうの者には囲まれていない（§31）。壁を抜ける死霊・柵を跳び越える人狼（§28）は数える。
+    if (d >= 90 || (!overWall(u) && wallBetween(g.world, k.x, k.y, u.x, u.y))) continue;
+    near++;
     if (d < 45) close++;
   }
   const busy = k.down != null || k.grip != null;
