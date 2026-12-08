@@ -10,7 +10,7 @@ interface Env {
   ASSETS: { fetch(request: Request): Promise<Response> };
   /** 開発者に送る記録の溜め場所（wrangler.jsonc の analytics_engine_datasets）。 */
   REPORT?: Dataset;
-  /** 記録を読む鍵（Account Analytics の読み取りだけ）と、そのアカウント。公開の Actions が入れる。 */
+  /** 記録を読む鍵（Account Analytics の読み取りだけ。公開の Actions が secret に入れる）と、そのアカウント（wrangler.jsonc の vars）。 */
   CLOUDFLARE_ANALYTICS_TOKEN?: string;
   CLOUDFLARE_ACCOUNT_ID?: string;
 }
@@ -163,7 +163,7 @@ const sum = (s: [string, number][]) => s.reduce((a, [, v]) => a + v, 0);
 /** 集計（開発者が読む）。?days=7（1〜90）・?build=組み立て で絞れる。種類ごとの欄に分けて返す（いまは perf）。 */
 async function summary(url: URL, env: Env): Promise<Response> {
   const token = env.CLOUDFLARE_ANALYTICS_TOKEN, account = env.CLOUDFLARE_ACCOUNT_ID;
-  if (!token || !account) return json(503, { error: 'まだ鍵がない（CLOUDFLARE_ANALYTICS_TOKEN と CLOUDFLARE_ACCOUNT_ID を Worker の secret に入れる。deploy-staging.yml の頭）。記録は溜めている。' });
+  if (!token || !account) return json(503, { error: 'まだ鍵がない（CLOUDFLARE_ANALYTICS_TOKEN を Worker の secret に入れる。deploy-staging.yml の頭。アカウントは wrangler.jsonc の vars）。記録は溜めている。' });
   const sql = async (q: string): Promise<unknown> => {
     let res: Response;
     try {
