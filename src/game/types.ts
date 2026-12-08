@@ -558,6 +558,8 @@ export interface Body {
   combo?: number;
   comboQ?: boolean;
   comboGapT?: number;
+  /** 連撃を始めた武器の種類（持ち替えたら一段目から）。 */
+  comboW?: string;
   blocking: boolean;
   /** 盾を構えた瞬間の、受ければ弾く（パリィ）残り秒と、次に弾けるまでの秒（§43 の試し）。 */
   parryT?: number;

@@ -292,6 +292,23 @@ describe('遅い者（§43 の試し）', () => {
     run(g, 3, pin); // 詰まった者で、前線を作り直さない
     expect(g.watchFront.get(s.id)?.done).toBe(true);
   });
+
+  test('詰まっては少し動く者で、前線を解いては作り直さない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    groundWatch(g, s);
+    const u = comer(g, s, 0, 150);
+    const stuck = comer(g, s, 2, 120);
+    let t = 0;
+    // 詰まって（stuckT が上がり）、少し動いて（下がり）、を繰り返す。
+    const pin = { each: () => { t += 1 / 30; stuck.x = s.x + Math.cos(2) * (ringR(s) + 120); stuck.y = s.y + Math.sin(2) * (ringR(s) + 120); stuck.stuckT = Math.floor(t) % 2 ? 5 : 0; } };
+    run(g, 1, pin);
+    u.hp = 0; u.deadT = 0.1;
+    expect(run(g, 3, { ...pin, until: () => g.watchFront.get(s.id)?.done === true })).toBe(true);
+    run(g, 4, { ...pin, until: () => !g.watchFront.get(s.id)?.done });
+    expect(g.watchFront.get(s.id)?.done).toBe(true);
+  });
 });
 
 describe('主人公がそばで戦うと踏みとどまる（§43 の試し）', () => {

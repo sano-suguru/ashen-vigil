@@ -5,7 +5,7 @@ import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
 import type { BodyInput } from '../../src/game/body';
 import { BODY, COMBO, PARRY, hurtBody } from '../../src/game/body';
-import { FINISH, damageUndead, strikeByHero } from '../../src/game/undead';
+import { ARMOR, FINISH, damageUndead, strikeArmor, strikeByHero } from '../../src/game/undead';
 import { noRaids, toDay } from '../helpers/game';
 
 /** 務め job（と剣）を持つ大人の主人公。敵は除く。 */
@@ -108,6 +108,19 @@ describe('武器ごとの連撃（§43 の試し）', () => {
     let next = -1;
     for (let t = 0; t < 1.2 && next < 0; t += STEP) { g.update(STEP, still(g)); if (k.action === 'attack' && k.combo === 1) next = 1; }
     expect(next).toBe(1);
+  });
+
+  test('振り終えてすぐ武器を持ち替えたら、新しい武器の一段目から', () => {
+    const g = hero('priest'); // 棒
+    const k = g.body;
+    k.stamina = 100;
+    g.update(STEP, still(g, { attack: true }));
+    for (let t = 0; t < 1.2 && k.action === 'attack'; t += STEP) g.update(STEP, still(g));
+    expect(k.comboGapT ?? 0).toBeGreaterThan(0);
+    k.gear.sword = 1; // 剣に持ち替える
+    g.update(STEP, still(g, { attack: true }));
+    expect(k.action).toBe('attack');
+    expect(k.combo).toBe(0);
   });
 
   test('間を置いてから振ると、一段目から', () => {
@@ -225,6 +238,24 @@ describe('パリィ（§43 の試し）', () => {
     expect(u.staggerT).toBeLessThanOrEqual(0);
     expect(u.guard).toBeLessThanOrEqual(u.maxGuard * 0.5 + 1); // 崩れた時の戻り（弾かれる前の満ちた構えではない）
     void k;
+  });
+
+  test('弾かれた空の鎧はよろめくだけで、膝はつかない（構えのまま受け、構えを削り切るまで傷はほとんど通らない）', () => {
+    const g = hero('farmer');
+    const k = g.body;
+    k.facing = 0; k.offhand = 'shield'; k.stamina = 100;
+    const u = g.spawnUndead('armor', k.x + 16, k.y, -1);
+    const hold = () => { u.cooldown = 99; u.winding = false; };
+    for (let t = 0; t < 0.7; t += STEP) { hold(); g.update(STEP, still(g)); }
+    const guard = u.guard;
+    hold();
+    g.update(STEP, still(g, { block: true }));
+    hurtBody(g, 16, u.x, u.y, 1, 'armor');
+    expect(u.staggerT).toBeGreaterThan(0);
+    expect(u.guard).toBe(guard);
+    const hp = u.hp;
+    strikeArmor(g, u, 10);
+    expect(hp - u.hp).toBeCloseTo(10 * ARMOR.through, 5);
   });
 
   test('構えてしばらく経ってから受けると、ふつうに盾で受ける（スタミナが減る）', () => {

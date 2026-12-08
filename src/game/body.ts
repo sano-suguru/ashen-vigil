@@ -225,8 +225,10 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   if (inp.block) k.comboQ = false; // 構えている間は、溜めた次の段を出さない（盾を下ろして振らない）
   const queued = k.action === 'none' && k.comboQ;
   if ((inp.attack || queued) && k.action === 'none' && k.stamina >= 10) {
-    const steps = COMBO[Hero.weaponOf(g).kind];
-    const next = (k.comboQ || (k.comboGapT ?? 0) > 0) ? (k.combo ?? 0) + 1 : 0;
+    const wk = Hero.weaponOf(g).kind, steps = COMBO[wk];
+    // 持ち替えた時は、新しい武器の一段目から（前の武器の段の続きにしない）。
+    const next = (k.comboQ || (k.comboGapT ?? 0) > 0) && k.comboW === wk ? (k.combo ?? 0) + 1 : 0;
+    k.comboW = wk;
     k.combo = next < steps.length ? next : 0;
     const st = steps[k.combo];
     k.comboQ = false;
@@ -440,12 +442,14 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   u.winding = false;
   u.attackT = 0;
   // 構えは弾かれている間だけ崩れ、立ち直れば弾かれる前の構えに戻る（削った構えが、弾いたことで満ちて戻らないように）。
-  if (u.maxGuard > 0) { if (u.guard > 0) u.parryGuard = Math.max(u.parryGuard ?? 0, u.guard); u.guard = 0; }
+  //   空の鎧はよろめくだけで、鎧の固さは崩れない（弾いただけで膝をつかせず、構えを削る手順を飛ばさない。§28）。
+  if (u.maxGuard > 0 && u.kind !== 'armor') { if (u.guard > 0) u.parryGuard = Math.max(u.parryGuard ?? 0, u.guard); u.guard = 0; }
   const a = Math.atan2(u.y - k.y, u.x - k.x);
   u.kbX = (u.kbX ?? 0) + Math.cos(a) * 14;
   u.kbY = (u.kbY ?? 0) + Math.sin(a) * 14;
   g.play('guard_break', u.x, u.y);
-  for (let i = 0; i < 4; i++) g.addFx({ kind: 'spark', x: k.x + Math.cos(a) * 9 + g.rng.range(-3, 3), y: k.y + Math.sin(a) * 9 + g.rng.range(-3, 3), z: g.rng.range(9, 16), life: 0.35 });
+  // 火花は盾の縁に沿って、打った者の方へ扇に並べる（§15：散らさず、弾いた所と向きが分かる形に）。
+  for (let i = 0; i < 4; i++) { const b = a + (i - 1.5) * 0.4; g.addFx({ kind: 'spark', x: k.x + Math.cos(b) * 9, y: k.y + Math.sin(b) * 9, z: 10 + (i % 2) * 4, life: 0.35 }); }
   g.kick(0.2, a);
   g.hitStop = Math.max(g.hitStop, 0.09);
   g.heroFightT = STAND.hold;

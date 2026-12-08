@@ -796,7 +796,7 @@ export function update(g: Game, dt: number): void {
 // ---- 前線（§43 の試し） ----
 
 /** 群れの来る方角の前線。a は集落から見た向き、wave は夜の何番目の波か、x・y は前線の真ん中（柵の内側）。 */
-export type Front = { a: number; wave: number; x: number; y: number; done?: boolean; /** 夜番ごとの前線の持ち場（毎コマ求め直さない） */ posts?: Map<number, { x: number; y: number } | null>; /** 持ち場の並びの元（見張り台の数・破れ目）と、それを見た時 */ shape?: number; shapeAt?: number; /** 前線の真ん中で石段に上がる夜番（ほかは地面に並び、そばに石段があっても上がらない） */ climber?: number };
+export type Front = { a: number; wave: number; x: number; y: number; done?: boolean; /** 夜番ごとの前線の持ち場（毎コマ求め直さない） */ posts?: Map<number, { x: number; y: number } | null>; /** 持ち場の並びの元（見張り台の数・破れ目）と、それを見た時 */ shape?: number; shapeAt?: number; /** 前線の真ん中で石段に上がる夜番（ほかは地面に並び、そばに石段があっても上がらない） */ climber?: number; /** 輪の外で詰まって、来ないとみなした者（少し動いてはまた詰まるたびに、前線を作り直して叫ばないように） */ gone?: Set<number> };
 /** see は群れに気づく、集落の輪からの近さ。gap は前線に並ぶ者の間（輪に沿って）。 */
 export const FRONT = { see: 220, gap: 26 } as const;
 
@@ -819,9 +819,11 @@ function updateFront(g: Game, s: Settlement): void {
     // 前の波の残りも数える（倒し切るまで前線を解かない）。ただし、輪から離れた所で止まって詰まった者（水の向こうなど）と、
     //   波の湧く遠さ（集落から RAID_RANGE）より遠い者は数えない（来ない者を待って、前線が朝まで解けなくならないように）。
     //   道の途中の遅い者は数える（まだ来るのに声を上げないように）。
-    const comes = d < near || (d < far && u.stuckT < STUCK_T);
+    //   一度来ないとみなした者は、輪のすぐそばまで来るまで数えない（詰まっては少し動く者で、前線を解いては作り直さないように）。
+    const comes = d < near || (d < far && u.stuckT < STUCK_T && !f?.gone?.has(u.id));
     if (f && !f.done && u.wave <= f.wave) {
       if (comes) left++;
+      else if (d < far) (f.gone ??= new Set()).add(u.id);
       continue;
     }
     // 押し返した後も、同じ波の遅れてきた者（鐘が呼んだ屍者・荷車から降ろされた亡骸・木から落ちた屍など）が近づけば、また前線を作る。
@@ -839,7 +841,7 @@ function updateFront(g: Game, s: Settlement): void {
     const a = Math.atan2(from.y - s.y, from.x - s.x);
     // 前線の真ん中は、群れの来る方角の輪の上（石段へ寄せない。勝ち鬨を上げる者もここから測る）。
     const R = ringR(s) - 22, p = standAt(g, s.x + Math.cos(a) * R, s.y + Math.sin(a) * R);
-    g.watchFront.set(s.id, { a, wave: Math.max(seen.wave!, f?.wave ?? 0), x: p.x, y: p.y });
+    g.watchFront.set(s.id, { a, wave: Math.max(seen.wave!, f?.wave ?? 0), x: p.x, y: p.y, gone: f?.gone });
     const who = ringerOf(g, s);
     if (who && who.inside == null && who.id !== g.heroRid) { // 主人公には勝手に叫ばせない
       const place = `${dirOf(s, from.x, from.y)}の${(site && SITE_WORD[site.kind]) ?? '闇'}`;

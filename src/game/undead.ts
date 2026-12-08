@@ -668,8 +668,8 @@ export function promoteArmor(g: Game, raid: { armors?: number }, site: { biome?:
 /** 空の鎧を斬る：構えが残る間は傷が 1 割しか通らず構えが削れる（前からでも横からでも）。構えが尽きると膝をつき、その間は倍で通る。 */
 export function strikeArmor(g: Game, u: Undead, dmg: number, guardMul = 1): void {
   if (u.deadT > 0) return;
-  if (u.staggerT > 0) {
-    // 膝をついた間：留め具が外れて、傷がそのまま（倍で）通る。
+  if (u.staggerT > 0 && u.guard <= 0) {
+    // 膝をついた間：留め具が外れて、傷がそのまま（倍で）通る（弾かれてよろめいただけの間は、構えのまま受ける。§43 の試し）。
     g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 8, life: 0.3 });
     damageUndead(g, u, dmg * ARMOR.brokenMul, 0, 0);
     return;
@@ -1856,7 +1856,7 @@ export function update(g: Game, dt: number): void {
       u.staggerT -= dt;
       if (u.staggerT <= 0) {
         // 空の鎧は立ち直ると構えも戻る。弾かれてよろめいた者は、弾かれる前の構えに戻る（§43 の試し）。
-        u.guard = u.parryGuard != null ? u.parryGuard : u.kind === 'armor' ? u.maxGuard : u.maxGuard * 0.5;
+        u.guard = u.parryGuard != null ? u.parryGuard : u.kind === 'armor' ? (u.guard > 0 ? u.guard : u.maxGuard) : u.maxGuard * 0.5;
         u.parryGuard = undefined;
         u.rising = undefined;
       }
