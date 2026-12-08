@@ -903,7 +903,7 @@ export function strikeWorm(g: Game, u: Undead, dmg: number, i: number): Undead |
   const total = u.hp, keep = Math.max(1, Math.round((total * i) / n));
   u.hp = keep; u.maxHp = i * WORM.segHp;
   o.hp = Math.max(1, total - keep); o.maxHp = (n - i) * WORM.segHp;
-  o.sid = u.sid; o.targetKind = u.targetKind; o.targetId = u.targetId;
+  o.sid = u.sid; o.targetKind = u.targetKind; o.targetId = u.targetId; o.wave = u.wave; // 分かれた半分も同じ波（前線の残りに数える）
   o.staggerT = 0.5; // 新しい頭を持ち上げる
   faceTo(o, head.x - (o.segs[0]?.x ?? head.x + 1), head.y - (o.segs[0]?.y ?? head.y));
   g.play('hit_bone', head.x, head.y, 1);
@@ -971,6 +971,8 @@ function bellBehaviour(g: Game, u: Undead, dt: number): void {
     const z = spawn(g, 'zombie', u.x + Math.cos(a) * d, u.y + Math.sin(a) * d, u.siteId);
     if (!passable(g, z, z.x, z.y)) { z.x = u.x + 14; z.y = u.y + 6; }
     z.sid = u.sid;
+    const ws = g.settlement(u.sid ?? -1)?.raid?.waves; // 鐘が呼んだ屍者は、今の波に加わる（集落へ向かうので、前線の残りに数える）
+    if (ws?.length) z.wave = ws.length - 1;
     z.rising = true;
     z.staggerT = BELL.rise;
     g.addFx({ kind: 'dust', x: z.x, y: z.y, z: 2, life: 0.8 });
@@ -1032,6 +1034,7 @@ function unloadOne(g: Game, u: Undead): Undead {
   const z = spawn(g, 'zombie', u.x + Math.cos(a) * 22, u.y + Math.sin(a) * 22, u.siteId);
   if (!passable(g, z, z.x, z.y)) { z.x = u.x; z.y = u.y; }
   z.sid = u.sid;
+  z.wave = u.wave; // 荷車から降ろされた亡骸も、荷車と同じ波
   z.rising = true;
   z.staggerT = CART.rise;
   u.load = (u.load ?? 1) - 1;

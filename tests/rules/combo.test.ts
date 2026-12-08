@@ -83,6 +83,20 @@ describe('武器ごとの連撃（§43 の試し）', () => {
     expect(swings(g, 0.2)).toEqual([0]);
   });
 
+  test('振りの途中で建物に入れられても、溜めた次の段と弾ける間は残らない', () => {
+    const g = hero('farmer', true);
+    const k = g.body;
+    k.comboQ = true; k.combo = 1; k.parryT = 0.1; k.action = 'none';
+    k.inside = -1;
+    g.update(STEP, still(g));
+    k.inside = null;
+    expect(k.comboQ).toBe(false);
+    expect(k.parryT ?? 0).toBe(0);
+    let swung = false;
+    for (let t = 0; t < 0.5; t += STEP) { g.update(STEP, still(g)); if ((k.action as string) === 'attack') swung = true; }
+    expect(swung).toBe(false);
+  });
+
   test('間を置いてから振ると、一段目から', () => {
     const g = hero('farmer', true);
     swings(g, 0.4);

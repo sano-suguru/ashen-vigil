@@ -42,7 +42,7 @@ import type { KnWork, KnPose } from '../art/stack/knight';
 /** 連撃の段ごとの姿（§43 の試し）：一段目は振り下ろし、二段目は斬り上げ（槍は低い二の突き・棒は横払い）、三段目は薙ぎ払い。 */
 const ATTACK_POSE: KnPose[] = ['attack', 'attack2', 'attack3'];
 /** 打たれてのけぞる姿のある者（よろめきの姿が後ろへ反る形の者。鎧の亡者のよろめきは崩れた姿なので除く）。 */
-const RECOIL = new Set<Undead['kind']>(['zombie', 'skeleton', 'bloated', 'dog', 'werewolf', 'deadknight']);
+const RECOIL = new Set<Undead['kind']>(['zombie', 'skeleton', 'bloated', 'dog', 'deadknight']); // 人狼は打たれても止まらないので、のけぞる姿も見せない
 import * as Hero from '../game/hero';
 import * as Notice from '../game/notice';
 import { bellSwinging, BEAST, threatNear } from '../game/undead';

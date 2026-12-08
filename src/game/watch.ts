@@ -796,7 +796,7 @@ export function update(g: Game, dt: number): void {
 // ---- 前線（§43 の試し） ----
 
 /** 群れの来る方角の前線。a は集落から見た向き、wave は夜の何番目の波か、x・y は前線の真ん中（柵の内側）。 */
-export type Front = { a: number; wave: number; x: number; y: number; done?: boolean; /** 夜番ごとの前線の持ち場（毎コマ求め直さない） */ posts?: Map<number, { x: number; y: number } | null> };
+export type Front = { a: number; wave: number; x: number; y: number; done?: boolean; /** 夜番ごとの前線の持ち場（毎コマ求め直さない） */ posts?: Map<number, { x: number; y: number } | null>; /** 持ち場の並びの元（見張り台の数・破れ目）と、それを見た時 */ shape?: number; shapeAt?: number };
 /** see は群れに気づく、集落の輪からの近さ。gap は前線に並ぶ者の間（輪に沿って）。 */
 export const FRONT = { see: 220, gap: 26 } as const;
 
@@ -854,7 +854,13 @@ export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: 
   const f = g.watchFront.get(s.id);
   if (!f || f.done) return null;
   // 前線ができてからは同じ所なので、夜番ごとに覚えておく（夜番ごとに毎コマ建物を見直さない）。
-  // 建物が破られれば（破れ目ができる・見張り台が崩れる）並びが変わるので、onBroken で忘れる。
+  // 持ち場の並びの元（見張り台の数・破れ目）はコマごとに一度だけ見て、変われば（崩れた・直った・破れた）求め直す。
+  const now = g.clock.day * 1e5 + g.clock.t;
+  if (f.shapeAt !== now) {
+    f.shapeAt = now;
+    const shape = towers(g, s).length * 2 + (g.watchBreach.has(s.id) ? 1 : 0);
+    if (shape !== f.shape) { f.shape = shape; f.posts?.clear(); }
+  }
   const memo = (f.posts ??= new Map()).get(r.id);
   if (memo !== undefined) return memo;
   const p = frontPostOf(g, s, r, f);
@@ -884,7 +890,6 @@ function frontPostOf(g: Game, s: Settlement, r: Resident, f: Front): { x: number
 export function onBroken(g: Game, b: Building, plugged = false): void {
   const s = g.settlement(b.sid);
   if (!s || !g.night) return;
-  g.watchFront.get(s.id)?.posts?.clear(); // 前線の持ち場の並びを求め直す（§43 の試し）
   // 急ごしらえで塞いだ山がまた破られたら、同じ所でも新しい破れ目として叫ぶ（叫んだ覚えから外す）。
   const a = plugged ? g.watchAlarm.get(s.id) : undefined;
   if (a?.told) a.told = a.told.filter((t) => t.bid !== b.id && Math.hypot(t.x - b.x, t.y - b.y) >= SAME_R);

@@ -152,6 +152,8 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   const blockNow = !!input?.block, pressed = blockNow && !k.blockIn;
   k.blockIn = blockNow;
   if (k.comboGapT) k.comboGapT = Math.max(0, k.comboGapT - dt);
+  // 倒れた・建物の中・高い所・手作業の間は、溜めた次の段も弾ける間も捨てる（振りを外から打ち切られた時に、戻って勝手に振らない・弾かない）。
+  if (k.dead || k.inside != null || k.channel || Watch.heroAloft(g)) { k.comboQ = false; k.comboGapT = 0; k.combo = 0; k.parryT = 0; }
   if (k.dead) { Watch.dropHero(g); return; }
   if (k.inside != null) { Watch.dropHero(g); return; }
   k.eatCd = Math.max(0, k.eatCd - dt);
