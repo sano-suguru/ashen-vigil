@@ -2666,7 +2666,7 @@ export class Renderer {
       frame = (fwd ? 2 : 0) + (k.actionT < BODY.dodgeTime * 0.45 ? 0 : 1);
     }
     else if (k.action === 'hurt' || k.action === 'stagger') pose = 'hurt';
-    else if (k.blocking) pose = 'block';
+    else if (k.blocking || (k.parryT ?? 0) > 0) pose = 'block'; // 押してすぐ離しても、弾ける間は盾を上げて見せる
     else if (k.moving) pose = 'walk';
     // 松明の炎は、体のコマ（回避・攻撃・手作業）と別に時でゆらぐ。歩く時は歩きのコマでゆらぐ（前のまま）。
     const torchFlick = pose === 'walk' ? undefined : Math.floor(time * 8);

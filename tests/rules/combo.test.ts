@@ -282,9 +282,103 @@ describe('パリィ（§44 の試し）', () => {
     k.offhand = 'shield';
     g.update(STEP, still(g, { block: true }));
     expect(k.parryT).toBeGreaterThan(0);
-    g.update(STEP, still(g));
+    for (let t = 0; t < PARRY.window + 0.05; t += STEP) g.update(STEP, still(g)); // 離して弾ける間が過ぎる
+    expect(k.parryT ?? 0).toBe(0);
     g.update(STEP, still(g, { block: true }));
     expect(k.parryT ?? 0).toBe(0);
+    for (let t = 0; t < 0.3; t += STEP) g.update(STEP, still(g, { block: true })); // 押し直した分も覚えない
+    expect(k.parryT ?? 0).toBe(0);
+  });
+
+  test('振っている途中に構えを押せば、振り終えて盾を構えられた時に弾ける（早すぎれば弾けない）', () => {
+    const g = hero('farmer');
+    const k = g.body;
+    k.offhand = 'shield'; k.stamina = 100;
+    g.update(STEP, still(g, { attack: true }));
+    while (k.action === 'attack' && k.actionT + 0.05 < BODY.attackEnd) g.update(STEP, still(g));
+    g.update(STEP, still(g, { block: true })); // 振り終わる少し前に押す
+    expect(k.parryT ?? 0).toBe(0);
+    let opened = false;
+    for (let t = 0; t < 0.3; t += STEP) { g.update(STEP, still(g, { block: true })); if ((k.parryT ?? 0) > 0) opened = true; }
+    expect(opened).toBe(true);
+    // 振り始めてすぐ押したまま振り終えても、弾けない。
+    const g2 = hero('farmer');
+    const k2 = g2.body;
+    k2.offhand = 'shield'; k2.stamina = 100;
+    for (let t = 0; t < 1.5 && (k2.parryCd ?? 0) <= 0; t += STEP) g2.update(STEP, still(g2, { attack: t === 0, block: t > 0 }));
+    expect(k2.parryCd ?? 0).toBe(0);
+  });
+
+  test('自分の一撃が当たって止まっている間に構えを押して離しても、振り終えた時に弾ける間が開く', () => {
+    const g = hero('farmer', true);
+    const k = g.body;
+    k.facing = 0; k.offhand = 'shield'; k.stamina = 100;
+    const u = g.spawnUndead('zombie', k.x + 14, k.y, -1);
+    u.hp = 1e5;
+    g.update(STEP, still(g, { attack: true }));
+    while (!k.hitDone && k.action === 'attack') { u.cooldown = 99; g.update(STEP, still(g)); }
+    expect(g.hitStop).toBeGreaterThan(0); // 当たって止まった
+    u.cooldown = 99;
+    g.update(STEP, still(g, { blockTap: true })); // 止まりの間に押して離した構えを、動き出したコマで渡す
+    expect(k.action).toBe('attack');
+    let opened = false;
+    for (let t = 0; t < 1 && !opened; t += STEP) { u.cooldown = 99; g.update(STEP, still(g)); if ((k.parryT ?? 0) > 0) opened = true; }
+    expect(opened).toBe(true);
+  });
+
+  test('次の段を溜めていても、止まりの間に押した構えは振り終えた時に弾ける（溜めた段で打ち消さない）', () => {
+    const g = hero('farmer', true);
+    const k = g.body;
+    k.facing = 0; k.offhand = 'shield'; k.stamina = 100;
+    const u = g.spawnUndead('zombie', k.x + 14, k.y, -1);
+    u.hp = 1e5;
+    g.update(STEP, still(g, { attack: true }));
+    g.update(STEP, still(g));
+    g.update(STEP, still(g, { attack: true })); // 次の段を溜める
+    while (!k.hitDone && k.action === 'attack') { u.cooldown = 99; g.update(STEP, still(g)); }
+    u.cooldown = 99;
+    g.update(STEP, still(g, { blockTap: true }));
+    let opened = false, swung = false;
+    for (let t = 0; t < 1 && !opened; t += STEP) { u.cooldown = 99; g.update(STEP, still(g)); if ((k.parryT ?? 0) > 0) opened = true; if (k.combo === 1) swung = true; }
+    expect(opened).toBe(true);
+    expect(swung).toBe(false);
+  });
+
+  test('振っている途中に構えを押してから攻撃を押し直せば、次の段が出る（後から押した方が勝つ）', () => {
+    const g = hero('farmer', true);
+    const k = g.body;
+    k.offhand = 'shield'; k.stamina = 100;
+    g.update(STEP, still(g, { attack: true }));
+    while (k.action === 'attack' && k.actionT < BODY.attackHit + 0.05) g.update(STEP, still(g));
+    g.update(STEP, still(g, { blockTap: true }));
+    g.update(STEP, still(g, { attack: true }));
+    let swung = false;
+    for (let t = 0; t < 1 && !swung; t += STEP) { g.update(STEP, still(g)); if (k.action === 'attack' && k.combo === 1) swung = true; }
+    expect(swung).toBe(true);
+  });
+
+  test('構えと攻撃を同じコマに押して振り出したら、続けて弾けない間は残らない', () => {
+    const g = hero('farmer');
+    const k = g.body;
+    k.offhand = 'shield'; k.stamina = 100;
+    g.update(STEP, still(g, { attack: true, block: true }));
+    expect(k.action).toBe('attack');
+    expect(k.parryCd ?? 0).toBe(0);
+  });
+
+  test('当たりの止まりの間に構えを押して離しても、動き出した時に弾ける間が開き、正面の一撃を弾く', () => {
+    const g = hero('farmer');
+    const k = g.body;
+    k.facing = 0; k.offhand = 'shield'; k.stamina = 100;
+    const u = g.spawnUndead('skeleton', k.x + 16, k.y, -1);
+    for (let t = 0; t < 0.7; t += STEP) { u.cooldown = 99; u.winding = false; g.update(STEP, still(g)); }
+    u.cooldown = 99; u.winding = false;
+    g.update(STEP, still(g, { blockTap: true })); // 止まりの間に押して離した（ボタンはもう押していない）
+    expect(k.parryT).toBeGreaterThan(0);
+    const hp = k.hp;
+    hurtBody(g, 16, u.x, u.y, 1, 'skeleton');
+    expect(k.hp).toBe(hp);
+    expect(u.staggerT).toBeGreaterThan(0);
   });
 
   test('構えを押したまま振り終えて構えが戻っても、弾けない（弾けるのは押した瞬間だけ）', () => {
