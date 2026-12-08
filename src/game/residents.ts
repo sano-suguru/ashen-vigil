@@ -1157,8 +1157,7 @@ function boneSpot(g: Game, bone: { x: number; y: number }): { x: number; y: numb
   }
   return null;
 }
-/** 清めの仕事ごとに、弔うと決めた骨の番号（保存しない。読み込み後は一番近い骨を選び直す）。 */
-const boneAim = new WeakMap<Task, number>();
+
 
 /**
  * 獲物をやめて、今日はもう選ばない（g.huntSkip。夜明けに空にする）。近づけずに諦めた・長く追っても届かなかった・
@@ -1370,9 +1369,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
           tookGiveUp(r);
           const reached = walkTo(g, r, an.x, an.y, dt, 60);
           t.t += dt;
-          // 近づけずに諦めたか、道がなく遠くで着いたことにされたか、長く追っても届かなければ、今日はもう選ばない（選び直すと、
-          //   集落に一番近い同じ獲物をまた選んで、川や柵の向こうの獲物を一日じゅう追い続けた）。
-          if (tookGiveUp(r) || (reached && dist(r.x, r.y, an.x, an.y) > HUNT_REACH) || t.t > 40) quitHunt(g, r, an.id);
+          // 近づけずに諦めたか、道がなく遠くで着いたことにされたら、今日はもう選ばない（選び直すと、集落に一番近い同じ獲物を
+          //   また選んで、川や柵の向こうの獲物を一日じゅう追い続けた）。長く追っても届かないだけなら、やめて選び直す（遠い獲物へ
+          //   歩いている途中のこともある）。
+          if (tookGiveUp(r) || (reached && dist(r.x, r.y, an.x, an.y) > HUNT_REACH)) quitHunt(g, r, an.id);
+          else if (t.t > 40) { r.task = null; r.moving = false; }
         }
         return;
       }
@@ -1590,9 +1591,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
         let bone: Remains | undefined;
         if ((t.n ?? 0) < 2) {
           const bones = Miasma.bonesOf(g, site).filter((b) => !skipB.has(b.id));
-          const aim = boneAim.get(t);
+          const aim = g.boneAim.get(r.id);
           bone = bones.find((b) => b.id === aim) ?? bones.sort((a, b) => dist(a.x, a.y, r.x, r.y) - dist(b.x, b.y, r.x, r.y))[0];
-          if (bone && bone.id !== aim) { boneAim.set(t, bone.id); t.t = 0; }
+          if (bone && bone.id !== aim) { g.boneAim.set(r.id, bone.id); t.t = 0; }
         }
         // 骨のそばの立つ所（boneSpot）に着くまで歩く。着いたかは walkTo に聞く（骨との距離で見ると、立つ所が骨から離れている時に、
         //   着いても歩く姿のまま止まり続けた）。近くても柵越しなら、立つ所へ回る。立つ所がない・近づけずに諦めた・道がなく
