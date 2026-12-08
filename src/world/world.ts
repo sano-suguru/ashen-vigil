@@ -834,7 +834,8 @@ export class World {
         const k = cells[i], g = ground[k];
         let now: boolean;
         if (g === G_WATER) { if (wasW === nowW) continue; now = nowW; }
-        else { if (wasF === nowF) continue; now = nowF; }
+        else if (g === G_FORD) { if (wasF === nowF) continue; now = nowF; }
+        else continue;
         // 水が塞ぐ升目には物の番号を付けない（rebuildBaseNav と同じ）。開いた升目は、かかる物で塞ぎ直す。
         base[k] = now ? N_BLOCK : N_FREE;
         this.propCell[k] = -1;
