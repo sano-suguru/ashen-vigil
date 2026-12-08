@@ -2142,9 +2142,15 @@ function alliesOutside(g: Game, s: Settlement): { x: number; y: number }[] {
   const far = (x: number, y: number): boolean => dist(x, y, s.x, s.y) > R;
   const k = g.body;
   if (!k.dead && k.inside == null && bodyLevel(g) === H_GROUND && far(k.x, k.y)) out.push(k);
-  for (const id of g.sortieOut) { const r = g.resident(id); if (r?.alive && r.inside == null && far(r.x, r.y)) out.push(r); }
-  for (const n of g.npcs) if (n.sid === s.id && !n.dead && !n.gone && far(n.x, n.y)) out.push(n); // 外で戦う騎士も守る
-  for (const r of g.rOf(s)) if (r.alive && r.down && far(r.x, r.y)) out.push(r);
+  // 柵の外の人はみな守る：打って出た者・戻る途中の者・倒れた者・夜に門へ逃げ込む旅人や家へ戻る住民（射手の届く所まで）。
+  const near = R + Watch.TOWER_REACH + VOLLEY_COVER;
+  for (const r of g.residents) {
+    if (!r.alive || r.inside != null || r.hidden || r.beast != null || r.id === g.heroRid) continue;
+    if (Math.abs(r.x - s.x) > near || Math.abs(r.y - s.y) > near) continue;
+    const d = dist(r.x, r.y, s.x, s.y);
+    if (d > R && d < near) out.push(r);
+  }
+  for (const n of g.npcs) if (!n.dead && !n.gone && far(n.x, n.y) && dist(n.x, n.y, s.x, s.y) < near) out.push(n); // 外で戦う騎士も守る
   return out;
 }
 

@@ -113,12 +113,19 @@ function seeLeave(g: Game, s: Settlement, id: number, a: number | null): void {
   const was = g.sortieSide.get(key);
   const now = outside(s, at) ? true : inside(s, at) ? false : was;
   if (now == null) return;
+  if (was === false && now) {
+    // 前線のない時に出た者は、外にいると覚える（後から前線ができても、打って出たとはみなさない）。
+    // ほかの一団が出ている・群れがもう柵に着いている間は、出たことをまだ覚えずにおき、その間が過ぎた時に
+    //   まだ外にいれば、そこで打って出る（出た時を取りこぼさない）。
+    // 群れの来る側でない所から出た者は、外にいると覚える（回り込んでも打って出たとはみなさない）。
+    if (a == null) { g.sortieSide.set(key, true); return; }
+    if (g.sorties.has(s.id) || g.watchStruck.has(s.id) || g.watchAlarm.has(s.id)) return;
+    g.sortieSide.set(key, true);
+    if (Math.abs(angleDiff(Math.atan2(at.y - s.y, at.x - s.x), a)) > SORTIE.side) return;
+    begin(g, s, id);
+    return;
+  }
   g.sortieSide.set(key, now);
-  if (was !== false || !now || a == null || g.sorties.has(s.id)) return;
-  // 群れがもう柵に着いている（柵・門が叩かれている・警鐘が鳴っている）間は打って出ない（出てもすぐ戻ることになる）。
-  if (g.watchStruck.has(s.id) || g.watchAlarm.has(s.id)) return;
-  if (Math.abs(angleDiff(Math.atan2(at.y - s.y, at.x - s.x), a)) > SORTIE.side) return;
-  begin(g, s, id);
 }
 
 // ---- 打って出る ----
@@ -187,7 +194,7 @@ export function begin(g: Game, s: Settlement, lead: number): void {
     g.sortieWent.set(r.id, { name: leaderName(g, lead), hero: lead === HERO ? g.heroRid : null, day: g.clock.day });
     say(r, 'join', Watch.drawLine(g, 'join', JOIN));
   }
-  g.sorties.set(s.id, { leader: lead, name: leaderName(g, lead), members });
+  if (members.size) g.sorties.set(s.id, { leader: lead, name: leaderName(g, lead), members }); // 誰も来なければ一団は作らない（ほかの先頭の邪魔をしない）
   if (lead === HERO && line.length) {
     const names = line.filter((r) => members.has(r.id)).map((r) => r.name);
     g.addLog(names.length ? `${names.join('・')}がついて来た。` : '誰もついて来ない。柵の内で待つと言う。', 'info');
@@ -255,14 +262,14 @@ function closeGates(g: Game, dt: number): void {
   for (const id of g.gateCells.keys()) {
     const b = g.building(id);
     // 閉めるのは、夜に主人公が開けた門だけ（住民のいない集落の日暮れに開けたままの門などは閉めない）。
-    if (!b || !g.heroOpened.has(id) || !b.open || !isGate(b.type) || !workingGate(b) || !openable(g, b)) { if (g.gateLeft.size) g.gateLeft.delete(id); if (b && !b.open) g.heroOpened.delete(id); continue; }
+    if (!b || !b.heroOpen || !b.open || !isGate(b.type) || !workingGate(b) || !openable(g, b)) { if (g.gateLeft.size) g.gateLeft.delete(id); if (b && !b.open) b.heroOpen = undefined; continue; }
     const k = g.body;
     if (!k.dead && k.inside == null && dist(k.x, k.y, b.x, b.y) < SORTIE.gateR) { g.gateLeft.delete(b.id); continue; }
     const t = (g.gateLeft.get(b.id) ?? 0) + dt;
     g.gateLeft.set(b.id, t);
     if (t < SORTIE.gateWait && coming(g, b)) continue;
     g.gateLeft.delete(b.id);
-    g.heroOpened.delete(b.id);
+    b.heroOpen = undefined;
     setOpen(g, b, false);
   }
 }
@@ -340,12 +347,12 @@ function clear(g: Game): void {
   g.sortieSide.clear();
   g.sortieRallied.clear();
   g.gateLeft.clear();
-  g.heroOpened.clear();
 }
 
 /** 夜明け：打って出た一団を解き、その夜の覚えを忘れる。柵の外に倒れたままの者だけは、起こされるか死ぬまで覚えておく。 */
 export function onDawn(g: Game): void {
   clear(g);
+  for (const id of g.gateCells.keys()) { const b = g.building(id); if (b?.heroOpen) b.heroOpen = undefined; } // 夜明けには、どのみち開く
   for (const [id] of g.sortieWent) {
     const r = g.resident(id), s = r && g.settlement(r.sid);
     if (!r?.alive || !r.down || !s || dist(r.x, r.y, s.x, s.y) < ringR(s)) g.sortieWent.delete(id);

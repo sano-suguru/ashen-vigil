@@ -11,7 +11,7 @@ import * as UndeadSys from '../../src/game/undead';
 import * as Residents from '../../src/game/residents';
 import * as Npc from '../../src/game/npc';
 import { Camera, FRAME_PERCH, FRAME_STD } from '../../src/render/camera';
-import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, run, teleport } from '../helpers/game';
+import { addAdults, fencedOf, jumpToDawn, jumpToDusk, newGame, noRaids, reload, run, teleport } from '../helpers/game';
 
 /** 騎士のいない柵の村の夜。前線を夜番みなで作るため、夜番に立てる大人みなを今夜の夜番にする。 */
 function night(g: Game, n = 4): Settlement {
@@ -437,7 +437,7 @@ describe('門（§45 で §31 を直した）', () => {
     const s = night(g);
     const b = g.bOf(s).find((o) => o.type === 'palisade_gate' || o.type === 'stonewall_gate')!;
     b.open = true;
-    g.heroOpened.add(b.id); // 主人公が夜に開けた
+    b.heroOpen = true; // 主人公が夜に開けた
     const r = g.resident(g.watchDuty.get(s.id)!.rids[0])!; // 今夜の夜番（夜番でない者は一団から外れる）
     g.sorties.set(s.id, { leader: Sortie.HERO, name: '', members: new Set([r.id]) });
     g.sortieOut.add(r.id);
@@ -455,14 +455,79 @@ describe('門（§45 で §31 を直した）', () => {
     expect(b.open).toBe(false);
     r.down = undefined;
     b.open = true;
-    g.heroOpened.add(b.id);
+    b.heroOpen = true;
     // 出て来ない者は長くは待たない。
     Sortie.update(g, Sortie.SORTIE.gateWait);
     expect(b.open).toBe(false);
   });
 });
 
+describe('先頭と出た時（§45）', () => {
+  test('誰もついて来なければ一団を作らず、ほかの者が打って出るのを妨げない', () => {
+    const g = newGame();
+    const s = night(g);
+    for (const r of g.rOf(s)) r.hp = Sortie.SORTIE.hurt - 10; // 皆、打って出るには深い傷
+    const { pin } = horde(g, s, 0);
+    goOut(g, s, 0, pin);
+    expect(g.sorties.has(s.id)).toBe(false);
+  });
+
+  test('群れが柵に着いている間に出た主人公も、それが止んだ時にまだ外にいれば打って出る', () => {
+    const g = newGame();
+    const s = night(g);
+    for (const r of g.rOf(s)) fit(r);
+    const { pin } = horde(g, s, 0);
+    const b = g.bOf(s).find((o) => o.type === 'palisade' && !o.broken)!;
+    run(g, 1, { each: pin });
+    const inn = at(s, 0, -40), out = at(s, 0, 40);
+    g.body.x = inn.x; g.body.y = inn.y;
+    run(g, 0.1, { each: pin });
+    g.body.x = out.x; g.body.y = out.y;
+    g.watchStruck.set(s.id, [{ bid: b.id, t: 5, recheck: 0 } as never]);
+    Sortie.update(g, 0.05);
+    expect(g.sorties.has(s.id)).toBe(false);
+    g.watchStruck.delete(s.id);
+    const spy = vi.spyOn(g.rng, 'chance').mockReturnValue(true);
+    Sortie.update(g, 0.05);
+    spy.mockRestore();
+    expect(g.sorties.has(s.id)).toBe(true);
+  });
+});
+
+describe('柵の外の人を射手が守る（§45）', () => {
+  test('打って出ていない住民（家へ戻る・逃げ込む人）に迫る敵も、柵から遠くても射る', () => {
+    const g = newGame();
+    const s = night(g, 2);
+    const tower = g.bOf(s).find((b) => b.type === 'watchtower' && !b.broken)!;
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
+    g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
+    s.arrows = 40;
+    expect(run(g, 40, { until: () => Watch.perchOf(g, r) != null })).toBe(true);
+    const a = Math.atan2(tower.y - s.y, tower.x - s.x), d = ringR(s) + Watch.VOLLEY.hold + 40;
+    const far = { x: s.x + Math.cos(a) * d, y: s.y + Math.sin(a) * d };
+    const u = g.spawnUndead('zombie', far.x, far.y, -1);
+    u.hp = 1e6;
+    const walker = g.rOf(s).find((o) => o !== r && o.id !== g.heroRid && o.age >= 15)!;
+    const n0 = s.arrows!;
+    run(g, 6, { each: () => { u.x = far.x; u.y = far.y; walker.inside = null; walker.x = far.x - 20; walker.y = far.y; walker.hp = 100; } });
+    expect(s.arrows).toBeLessThan(n0);
+  });
+});
+
 describe('主人公の開けた門だけを閉める（§45）', () => {
+  test('夜に主人公が開けた門は、読み込み直しても、離れれば閉まる', () => {
+    const g0 = newGame();
+    const s0 = night(g0);
+    const b0 = g0.bOf(s0).find((o) => o.type === 'palisade_gate' || o.type === 'stonewall_gate')!;
+    b0.open = true; b0.heroOpen = true;
+    const g = reload(g0);
+    const b = g.building(b0.id)!;
+    expect(b.heroOpen).toBe(true);
+    expect(g.night).toBe(true);
+    run(g, 0.2, { each: () => { g.body.x = b.x + 500; g.body.y = b.y; } }); // 読み込み直した後の一コマ目に、門の升目を覚え直す
+    expect(b.open).toBe(false);
+  });
+
   test('主人公が開けたのでない門（住民のいない集落の日暮れに開けたままの門など）は閉めない', () => {
     const g = newGame();
     const s = night(g);
