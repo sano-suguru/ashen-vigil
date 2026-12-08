@@ -306,6 +306,10 @@ export class Renderer {
   private frameNo = 0;
   /** このコマの飾りの小物（使い回す）。 */
   private decor: Decor[] = [];
+  /** 今のコマで描くかを見る物の番号（毎コマ使い回す）。 */
+  private propPick: number[] = [];
+  /** 画面の外からでも描く背の高い物（目印・町の印）の番号。物の配列が差し替わるか、数が変わったら作り直す（この二つは種類が変わらない）。 */
+  private tallProps: { of: unknown[]; count: number; idx: number[] } | null = null;
   /** fps の表示。 */
   showFps = false;
   private fpsT = 0;
@@ -1582,11 +1586,29 @@ export class Renderer {
     // 物（木・岩・墓石・廃墟）。
     const season = seasonOf(g.cal, g.clock.day);
     const props = g.world.props;
-    for (let i = 0; i < props.length; i++) {
+    // 世界じゅうの物をなめず、画面にかかる升の物だけを見る（World.eachPropNear）。背の高い物は画面の外からも描くので、別の一覧から足す。
+    // 番号の小さい順に並べ直し、描く順を世界じゅうをなめていた時と同じにする。
+    let tp = this.tallProps;
+    if (!tp || tp.of !== props || tp.count !== props.length) {
+      const idx: number[] = [];
+      for (let i = 0; i < props.length; i++) if (props[i].kind === 'landmark' || props[i].kind === 'townmark') idx.push(i);
+      tp = this.tallProps = { of: props, count: props.length, idx };
+    }
+    const pick = this.propPick;
+    pick.length = 0;
+    const PM = 40; // 背の高い物のほかの、画面の外のゆとり（下の inView と同じ）
+    g.world.eachPropNear(view.x0 - PM, view.y0 - PM, view.x1 + PM, view.y1 + PM, (i) => {
+      const k = props[i].kind;
+      if (k !== 'landmark' && k !== 'townmark') pick.push(i);
+    });
+    for (const i of tp.idx) pick.push(i);
+    pick.sort((a, b) => a - b);
+    for (let j = 0; j < pick.length; j++) {
+      const i = pick[j];
       const p = props[i];
       // 目印は高いので、画面の少し外からでも描く。
       const tall = p.kind === 'landmark';
-      if (!inView(p.x, p.y, tall ? 360 : p.kind === 'townmark' ? 120 : 40)) continue;
+      if (!inView(p.x, p.y, tall ? 360 : p.kind === 'townmark' ? 120 : PM)) continue;
       let name: ModelName = p.kind as ModelName;
       let variant = p.variant;
       if (p.hidden) continue;
