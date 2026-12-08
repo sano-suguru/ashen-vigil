@@ -608,10 +608,14 @@ function waveSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']>
  */
 function flankSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']>, w: number, sites: ReturnType<typeof raidSites>, main: (typeof sites)[number]): (typeof sites)[number] | null {
   const flanks = raid.flanks ?? (raid.flanks = []);
-  const had = flanks[w];
-  if (had != null) return had < 0 ? null : sites.find((o) => o.id === had) ?? null;
   const ma = Math.atan2(main.y - st.y, main.x - st.x);
-  const far = sites.filter((o) => o.id !== main.id && Math.abs(angleDiff(Math.atan2(o.y - st.y, o.x - st.x), ma)) >= WAVE.apart);
+  const apart = (o: (typeof sites)[number]): boolean => o.id !== main.id && Math.abs(angleDiff(Math.atan2(o.y - st.y, o.x - st.x), ma)) >= WAVE.apart;
+  // 覚えた場所を使う。ただし本隊の場所が夜のうちに選び直された（祭壇を砕いて浄化した）時は、本隊と離れているかを見直す。
+  //   来ないと決めた波（-1）は、本隊の場所が同じなら来ないまま（覚えた本隊の場所は raid.waves にある）。
+  const had = flanks[w];
+  if (had != null && had >= 0) { const o = sites.find((x) => x.id === had); if (o && apart(o)) return o; }
+  else if (had != null && raid.flankOf?.[w] === main.id) return null;
+  const far = sites.filter(apart);
   let pick: (typeof sites)[number] | null = null;
   if (far.length) {
     let r = g.rng.next() * far.reduce((a, o) => a + o.r, 0);
@@ -619,6 +623,7 @@ function flankSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']
     for (const o of far) { r -= o.r; if (r <= 0) { pick = o; break; } }
   }
   flanks[w] = pick ? pick.id : -1;
+  (raid.flankOf ??= [])[w] = main.id;
   return pick;
 }
 

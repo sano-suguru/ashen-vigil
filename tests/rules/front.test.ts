@@ -57,16 +57,37 @@ describe('屍者と波（§44 の試し）', () => {
     expect(main.length).toBeGreaterThan(0);
     expect(new Set(main.map((u) => u.siteId)).size).toBe(1);
     expect(s.raid?.waves?.[0]).toBe(main[0].siteId);
-    const fid = s.raid?.flanks?.[0];
-    expect(fid).toBeDefined();
-    if (fid! >= 0) {
-      // 別働隊の場所は、集落から見て本隊の場所と向きが離れている。数は本隊より少ない。
-      const at = (id: number) => { const o = g.world.sites.find((x) => x.id === id)!; return Math.atan2(o.y - s.y, o.x - s.x); };
-      const d = at(fid!) - at(main[0].siteId);
-      expect(Math.abs(Math.atan2(Math.sin(d), Math.cos(d)))).toBeGreaterThanOrEqual(UndeadSys.WAVE.apart - 1e-9);
-      expect(flank.every((u) => u.siteId === fid)).toBe(true);
-      expect(flank.length).toBeLessThan(main.length);
-    } else expect(flank.length).toBe(0);
+    // この種の家のまわりには、本隊と向きの離れた眠る場所がある（別働隊の場所が選ばれていなければ、確かめの前提が崩れている）。
+    const fid = s.raid!.flanks![0];
+    expect(fid).toBeGreaterThanOrEqual(0);
+    // 別働隊の場所は、集落から見て本隊の場所と向きが離れている。数は本隊より少ない。
+    const at = (id: number) => { const o = g.world.sites.find((x) => x.id === id)!; return Math.atan2(o.y - s.y, o.x - s.x); };
+    const d = at(fid) - at(main[0].siteId);
+    expect(Math.abs(Math.atan2(Math.sin(d), Math.cos(d)))).toBeGreaterThanOrEqual(UndeadSys.WAVE.apart - 1e-9);
+    expect(flank.every((u) => u.siteId === fid)).toBe(true);
+    expect(flank.length).toBeLessThan(main.length);
+  });
+
+  test('本隊の場所が夜のうちに選び直されたら、別働隊の場所も本隊と離れた所に見直す', () => {
+    const g = newGame();
+    const s = g.home;
+    jumpToDusk(g);
+    g.undead.length = 0;
+    const all = UndeadSys.raidSites(g, s);
+    const ang = (o: { x: number; y: number }) => Math.atan2(o.y - s.y, o.x - s.x);
+    const apart = (a: (typeof all)[number], b: (typeof all)[number]) => Math.abs(Math.atan2(Math.sin(ang(a) - ang(b)), Math.cos(ang(a) - ang(b)))) >= UndeadSys.WAVE.apart;
+    // 本隊 A と別働隊 B を覚えた夜に、A が浄化されて本隊が B に選び直された形を作る。
+    const B = all.find((b) => all.some((a) => a !== b && apart(a, b)))!;
+    const A = all.find((a) => a !== B && apart(a, B))!;
+    try {
+      A.purified = true;
+      s.raid = { budget: 24, spawned: 0, size: 'normal', waves: [B.id, B.id, B.id], flanks: [B.id, B.id, B.id], flankOf: [A.id, A.id, A.id] };
+      run(g, 12);
+      const f = s.raid!.flanks![0];
+      expect(f).not.toBe(B.id);
+      if (f >= 0) expect(apart(all.find((o) => o.id === f)!, B)).toBe(true);
+      expect(g.undead.filter((u) => u.sid === s.id && u.flank).every((u) => u.siteId !== B.id)).toBe(true);
+    } finally { A.purified = false; }
   });
 
   test('まわりに本隊と向きの離れた眠る場所がなければ、別働隊は来ない', () => {
@@ -276,7 +297,7 @@ describe('別働隊（§44）', () => {
     const s = village(g);
     jumpToDusk(g);
     const r = groundWatch(g, s);
-    const ringer = g.rOf(s).find((o) => o.job === 'watchman' || o.job === 'bellringer');
+    const others = () => g.rOf(s).filter((o) => o.id !== g.heroRid);
     const mainU = comer(g, s, 0, 150);
     run(g, 1, { each: () => { mainU.x = s.x + ringR(s) + 150; mainU.y = s.y; } });
     const f = g.watchFront.get(s.id)!;
@@ -285,12 +306,13 @@ describe('別働隊（§44）', () => {
     fl.flank = true;
     const R = ringR(s) + 150;
     const hold = { each: () => { mainU.x = s.x + R; mainU.y = s.y; fl.x = s.x - R; fl.y = s.y; fl.hp = 999; } };
-    if (ringer) ringer.sayT = 0;
+    for (const o of others()) { o.sayT = 0; o.sayText = null; }
     run(g, 1, hold);
     // 前線は本隊の方角のまま。
     expect(Math.abs(g.watchFront.get(s.id)!.a)).toBeLessThan(0.05);
     expect(g.watchFlankCried.get(s.id)?.has(0)).toBe(true);
-    expect(ringer?.sayText ?? '').toMatch(/も/);
+    // 叫ぶのは鐘つきか見張り（どちらかは村の顔ぶれで決まる）。本隊が見えているので「も」で言う。
+    expect(others().some((o) => (o.job === 'watchman' || o.job === 'bellringer') && /も/.test(o.sayText ?? ''))).toBe(true);
     // 本隊を倒し切る：別働隊が残っていても前線を解く。
     mainU.hp = 0;
     mainU.deadT = 0.1;
