@@ -821,7 +821,7 @@ export function update(g: Game, dt: number): void {
     if (!s.startPlans!.length) s.startPlans = undefined;
     if (!s.fallen) {
       if (t === 'graveplot') ensureGraveplot(g, s);
-      else plan(g, s, 'farm');
+      else if (!g.bOf(s).some((b) => b.type === 'farm')) plan(g, s, 'farm'); // 間に大工が縄を張っていれば足さない
     }
     break;
   }

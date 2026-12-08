@@ -513,12 +513,8 @@ export function update(g: Game, dt: number): void {
   // 夜が明けた一コマ（時刻が一コマぶんより前）は、夜明けの仕事で重いので、道は次のコマから引く。
   // 一コマの量は、コマの長さに比べる（時を流す間の長いコマでも、待つ時間が延びないように）。
   let budget = g.clock.t < dt ? 0 : PLAN_NODES * Math.max(1, Math.round(dt * 60));
-  // 引きかけの道の持ち主が、もう道を待っていなければ捨てる。
-  const held = g.tripPlan;
-  if (held) {
-    const o = g.resident(held.rid);
-    if (!o || !o.alive || !o.trip || o.pathFor !== PLAN) g.tripPlan = null;
-  }
+  // 引きかけの道の持ち主が、このコマに道を待つ所まで来たか（聖堂に入った・門の外で待つなどで来なければ、ほかの人に譲る）。
+  let held = false;
   for (const r of g.residents) {
     if (!r.alive || !r.trip) continue;
     const t = r.trip;
@@ -534,6 +530,7 @@ export function update(g: Game, dt: number): void {
     const ready = (): boolean => {
       if (r.pathFor !== PLAN) return true;
       let p = g.tripPlan;
+      if (p && p.rid === r.id) held = true;
       if (budget > 0 && (!p || p.rid === r.id)) {
         // 待つ間に行き先が変わったら、引き直す。
         if (p && (p.tx !== t.tx || p.ty !== t.ty)) p = null;
@@ -541,6 +538,7 @@ export function update(g: Game, dt: number): void {
         p.job.step(budget);
         // 調べた分だけ量を減らす（すぐに答えが出た道探しなら、次の人も同じコマで引ける）。
         budget -= p.job.spent;
+        held = true;
         if (p.job.done) {
           r.path = p.job.result ?? [];
           r.pathFor = 'trip';
@@ -561,6 +559,7 @@ export function update(g: Game, dt: number): void {
         else { r.moving = false; r.state = 'idle'; }
         continue;
       }
+      if (r.pathFor === PLAN) { r.moving = false; r.state = 'idle'; continue; }
       r.state = 'walk';
       if (advance(g, r, dt)) camp(g, r);
       continue;
@@ -622,9 +621,12 @@ export function update(g: Game, dt: number): void {
       else { r.moving = false; r.state = 'idle'; }
       continue;
     }
+    // 川を渡れるようになった・浅瀬が塞がった：道を引き直す間は待つ（道のないまま、まっすぐ歩かない）。
+    if (r.pathFor === PLAN) { r.moving = false; r.state = 'idle'; continue; }
     r.state = 'walk';
     if (advance(g, r, dt) || (t.to >= 0 && inRing(g.settlement(t.to)!, r.x, r.y, -40))) arrive(g, r);
   }
+  if (!held) g.tripPlan = null;
 }
 
 export function onDusk(g: Game): void {

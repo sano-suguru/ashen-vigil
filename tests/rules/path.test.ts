@@ -107,10 +107,16 @@ describe('道探し', () => {
     r.inside = null;
     r.pathFor = '';
     g.pathBudget = 0;
-    for (let i = 0; i < Residents.PATH_WAIT_MAX; i++) expect(Residents.walkTo(g, r, to.x, to.y, STEP)).toBe(false);
+    // 一コマに何度呼ばれても、待ったのは一コマと数える。
+    for (let i = 0; i < Residents.PATH_WAIT_MAX; i++) {
+      g.frame++;
+      expect(Residents.walkTo(g, r, to.x, to.y, STEP)).toBe(false);
+      expect(Residents.walkTo(g, r, to.x, to.y, STEP)).toBe(false);
+    }
     expect([r.x, r.y]).toEqual([from.x, from.y]);
     expect(r.pathFor).toBe('');
     // 待ちすぎた人は、量がなくても道を引いて歩き出す（毎コマ先に量を使う人がいても、いつまでも待たない）。
+    g.frame++;
     Residents.walkTo(g, r, to.x, to.y, STEP);
     expect(r.path.length).toBeGreaterThan(0);
     expect(Math.hypot(r.x - from.x, r.y - from.y)).toBeGreaterThan(0);
@@ -157,6 +163,20 @@ describe('何コマかに分ける道探し（遠い旅の道）', () => {
       if (i % 3 === 0) other.step(300); // 途中の値を取られたら、次は初めから引き直す
     }
     expect(job.result).toEqual(whole);
+  });
+
+  test('引く間に地面が変わったら（建物が建つ・川の様子が変わる）、初めから引き直す', () => {
+    const g = newGame();
+    const [a, b] = far(g);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    for (let i = 0; i < 3; i++) job.step(50);
+    expect(job.done).toBe(false);
+    expect(job.nodes).toBe(150);
+    g.world.navVersion++;
+    job.step(50);
+    expect(job.nodes).toBe(50);
+    while (!job.step(5000));
+    expect(job.result).toEqual(findPath(g.world, a.x, a.y, b.x, b.y, -1, 400000));
   });
 
   test('道のない所（別の陸・上限を越える）は、空でなく null を返す', () => {

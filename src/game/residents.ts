@@ -155,8 +155,6 @@ function keepPath(g: Game, pathFor: string | undefined, x: number, y: number, d:
 export const PATH_BUDGET = 6000;
 /** 量を使い切ったコマに、道のない住民が待つコマ数の上限。これより長く待った人は、量がなくても道を引く。 */
 export const PATH_WAIT_MAX = 3;
-/** 量を使い切ったコマに、道のない住民が続けて待ったコマ数（保存しない。行き先が変わっても数え続ける）。 */
-const pathWaits = new WeakMap<Resident, number>();
 /** findPath が調べた升目の数を受け取る入れ物（使い回す）。 */
 const searched = { nodes: 0 };
 
@@ -240,11 +238,13 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     // このコマの道探しの量を使い切っていたら、道は次のコマで引く（その場で待つ。近づけない時間には数えない）。
     // 毎コマ同じ人が先に量を使うので、何コマか待った人は、量がなくても引く（いつまでも待たせない）。
     if (g.pathBudget <= 0) {
-      const n = (pathWaits.get(r) ?? 0) + 1;
-      pathWaits.set(r, n);
-      if (n <= PATH_WAIT_MAX) { r.moving = false; return false; }
+      // 待ったコマを数える（同じ行き先で、一コマに一度だけ）。
+      let wt = g.pathWaits.get(r.id);
+      if (!wt || wt.key !== key) g.pathWaits.set(r.id, (wt = { key, n: 0, frame: -1 }));
+      if (wt.frame !== g.frame) { wt.frame = g.frame; wt.n++; }
+      if (wt.n <= PATH_WAIT_MAX) { r.moving = false; return false; }
     }
-    pathWaits.delete(r);
+    g.pathWaits.delete(r.id);
     r.pathFor = key;
     const p = findPath(w, r.x, r.y, x, y, -1, maxNodes, searched);
     g.pathBudget -= searched.nodes;
@@ -2666,7 +2666,10 @@ export function onDusk(g: Game): void {
 }
 
 export function onDawn(g: Game): void {
-  for (const r of g.residents) if (r.alive && r.task?.kind === 'flee') r.task = null;
+  for (const r of g.residents) {
+    if (r.alive && r.task?.kind === 'flee') r.task = null;
+    r.huntMiss = undefined; // 届かなかった獲物は、その日のうちだけ覚える（獲物も動き、川の様子も変わる）
+  }
   for (const s of g.settlements) {
     if (s.fallen) continue;
     assignHomes(g, s);

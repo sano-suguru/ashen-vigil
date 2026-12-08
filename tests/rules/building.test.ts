@@ -364,6 +364,17 @@ describe('建物は重ならない（ほかの集落の建物とも）', () => {
     expect(s.startPlans).toBeUndefined();
   });
 
+  test('縄を張る前に大工が畑の縄を張っていれば、最初の畑は足さない（畑が二つにならない）', () => {
+    const g = newGame();
+    const from = g.home;
+    const founders = [0, 1].map((i) => g.makeResident(from.id, i ? 'm' : 'f', 24, 'farmer', 'founder', from.x, from.y + 50));
+    const s = Places.found(g, from.x + 1500, from.y, founders, from);
+    Village.plan(g, s, 'farm');
+    g.update(STEP, null);
+    g.update(STEP, null);
+    expect(g.bOf(s).filter((b) => b.type === 'farm')).toHaveLength(1);
+  });
+
   test('住み直しても、近くの生きている集落が自分の田畑に作った畑には触れない', () => {
     const g = newGame();
     const from = g.home;

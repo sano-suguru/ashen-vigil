@@ -162,7 +162,7 @@ export interface Resident {
   /** 経路の一時記憶。 */
   pathFor?: string;
   pathFail?: number;
-  /** 狩りで、回り道をしないと届かなかった獲物（もう狙わない。新しい順に少しだけ覚える。residents.ts の HUNT_PATH）。 */
+  /** 狩りで、回り道をしないと届かなかった獲物（その日のうちは狙わない。新しい順に少しだけ覚える。residents.ts の HUNT_PATH）。 */
   huntMiss?: number[];
   /** 感染した日（設計書 §19）。治れば消える。 */
   infectedDay?: number;

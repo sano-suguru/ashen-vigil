@@ -388,6 +388,10 @@ export class Game {
   pathBudget = Infinity;
   /** 直前の Residents.walkTo が道探しで調べた升目の数（道を引かなかったら 0）。保存しない。 */
   walkNodes = 0;
+  /** 道探しの量を使い切ったコマに、道のない住民が待ったコマ数（住民ごと。行き先が変われば数え直す）。保存しない。 */
+  pathWaits = new Map<number, { key: string; n: number; frame: number }>();
+  /** 進めたコマの数（一コマに一度だけ数えるため）。保存しない。 */
+  frame = 0;
   /** persist した回数（保存しない。重さの記録が、直前に保存したかを見る）。 */
   persists = 0;
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */
@@ -808,6 +812,7 @@ export class Game {
   update(dt: number, input: BodySys.BodyInput | null): void {
     const tm = this.timing;
     tm?.begin();
+    this.frame++;
     this.pathBudget = Residents.PATH_BUDGET * Math.max(1, Math.round(dt * 60)); // コマの長さに比べる（時を流す間の長いコマ）
     // 灯りの一覧は、描画だけでなく死霊の弱まりなど決まりも見るので、画面のない sim・テストでも少しずつ作り直す（毎コマだと重い）。
     if ((this.lightT += dt) >= LIGHT_REFRESH) { this.lightT = 0; nextLightFrame(this, true); }

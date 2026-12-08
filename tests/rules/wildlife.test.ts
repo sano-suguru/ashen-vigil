@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Animal } from '../../src/game/types';
-import { newGame, reload, STEP, teleport, toDay, noRaids } from '../helpers/game';
+import { newGame, reload, STEP, teleport, toDay, noRaids, jumpToDawn } from '../helpers/game';
 import { N_BLOCK } from '../../src/world/world';
 import { CELL, GRID_W } from '../../src/game/constants';
 
@@ -77,5 +77,8 @@ describe('獣', () => {
       g.update(STEP, null);
       if (r.task?.kind === 'hunt') expect(r.task.targetId).not.toBe(an.id);
     }
+    // その日のうちだけ覚え、夜明けに忘れる。
+    jumpToDawn(g);
+    expect(r.huntMiss).toBeUndefined();
   });
 });

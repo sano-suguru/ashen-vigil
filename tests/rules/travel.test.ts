@@ -343,5 +343,19 @@ describe('旅に出る', () => {
     expect(['trip?', 'trip']).toContain(a.pathFor);
     expect(run(g, 5, { step: STEP, until: () => a.pathFor === 'trip' && a.path.length > 0 })).toBe(true);
   });
+
+  test('道を引きかけの旅人が聖堂に入る（道を待つ所まで来ない）と、引きかけの道を放し、ほかの旅人が引ける', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const [a, b] = twoTravellers(g);
+    g.update(STEP, null);
+    if (a.pathFor === 'trip') return; // 一コマで引き終えた（引きかけにならない世界）
+    expect(g.tripPlan?.rid).toBe(a.id);
+    a.trip!.shelter = g.home.id;
+    g.update(STEP, null);
+    expect(g.tripPlan?.rid).not.toBe(a.id);
+    expect(run(g, 5, { step: STEP, until: () => b.pathFor === 'trip' })).toBe(true);
+  });
 });
 

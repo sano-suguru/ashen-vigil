@@ -379,6 +379,7 @@ export function standCell(world: World, tx: number, ty: number, allowOwner = -1)
  * 何コマかに分けて進める A*（遠い旅の道。一本で数十万升をなめることがあり、一コマで引き終えると重い）。
  * step で、調べる升目の数（budget）ずつ進める。世界が変わらなければ、答えは findPath と同じ。
  * 途中の値は一つしか持たないので、ほかの PathJob が間に進めると、次の step で初めから引き直す（答えは同じ）。
+ * 引く間に地面が変わっても初めから引き直す（古い地面の道にしない）。
  */
 export class PathJob {
   readonly start: number;
@@ -389,6 +390,8 @@ export class PathJob {
   nodes = 0;
   /** 直前の step で調べた升目の数（すぐに答えが出た道探しは 0）。 */
   spent = 0;
+  /** 途中の値を作った時の地面の版（変わったら初めから引き直す）。 */
+  private ver = -1;
   done = false;
   /** 引き終えた道（始点を含まない）。道がなければ null。 */
   result: number[] | null = null;
@@ -414,7 +417,9 @@ export class PathJob {
   step(budget: number): boolean {
     this.spent = 0;
     if (this.done) return true;
-    if (jobOn !== this) {
+    // 途中の値を取られた、または引く間に地面が変わった（建物が建った・川の様子が変わった）：初めから引き直す。
+    if (jobOn !== this || this.ver !== this.world.navVersion) {
+      this.ver = this.world.navVersion;
       jobBuf ??= newBuf();
       begin(jobBuf, this.start, this.goal);
       jobOn = this;
