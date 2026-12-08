@@ -392,6 +392,8 @@ export class Game {
   pathWaits = new Map<number, { n: number; frame: number }>();
   /** 進めたコマの数（一コマに一度だけ数えるため）。保存しない。 */
   frame = 0;
+  /** 道探しの量がなくても、待ちすぎた住民が道を引いたコマ（一コマに一人まで）。保存しない。 */
+  pathForced = -1;
   /** persist した回数（保存しない。重さの記録が、直前に保存したかを見る）。 */
   persists = 0;
   /** 灯りの一覧を作り直してからの秒と、灯りの一覧の作り置き（light.ts。保存しない）。 */

@@ -540,9 +540,9 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
 /**
  * A*。始点から終点までの格子番号の列を返す（始点を含まない）。
  * 終点が塞がっていれば、その手前の最も近い通れる格子まで。
- * allowCell: 目的の建物の格子は通れるとみなす（扉に入るため）。
+ * allowOwner: 目的の建物の格子は通れるとみなす（扉に入るため）。
+ * stats を渡すと、調べた升目の数を nodes に入れる（一コマの道探しの量を数えるため）。
  */
-/** stats を渡すと、調べた升目の数を nodes に入れる（一コマの道探しの量を数えるため）。 */
 export function findPath(world: World, sx: number, sy: number, tx: number, ty: number, allowOwner = -1, maxNodes = 30000, stats?: { nodes: number }): number[] | null {
   if (stats) stats.nodes = 0;
   const start = world.cellOf(sx, sy);

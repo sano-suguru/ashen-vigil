@@ -47,6 +47,8 @@ export const WAIT_DAYS = 3;
 const PATH_MAX = 400000;
 /** 旅の道探しで、一コマに調べる升目の数。遠い道は何コマかに分けて引く。 */
 const PLAN_NODES = 2000;
+/** 道を待つ旅人が多い時に、一コマの量を何人分まで増やすか。 */
+const PLAN_SHARE_MAX = 4;
 
 /**
  * 旅の道を引くのを、旅人の一コマ（update）まで待たせる印（r.pathFor）。遠い道は一本で数 ms かかり、夜明けに何人もが
@@ -513,7 +515,10 @@ export function update(g: Game, dt: number): void {
   // 夜が明けた一コマ（時刻が一コマぶんより前）は、夜明けの仕事で重いので、道は次のコマから引く。
   // 一コマの量は、コマの長さに比べる（時を流す間の長いコマでも、待つ時間が延びないように）。
   const plan = planState;
-  plan.budget = g.clock.t < dt ? 0 : PLAN_NODES * Math.max(1, Math.round(dt * 60));
+  // 道を待つ旅人が多い時は、待つ人数に合わせて（PLAN_SHARE_MAX 人分まで）量を増やす（長い道探しの後ろで何秒も待たせない）。
+  let waiting = 0;
+  for (const r of g.residents) if (r.pathFor === PLAN && r.alive && r.trip && !r.trip.follow) waiting++;
+  plan.budget = g.clock.t < dt ? 0 : PLAN_NODES * Math.max(1, Math.round(dt * 60)) * Math.min(PLAN_SHARE_MAX, Math.max(1, waiting));
   plan.held = false;
   for (const r of g.residents) {
     if (!r.alive || !r.trip) continue;

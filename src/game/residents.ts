@@ -243,8 +243,10 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
       let wt = g.pathWaits.get(r.id);
       if (!wt) g.pathWaits.set(r.id, (wt = { n: 0, frame: -1 }));
       if (wt.frame !== g.frame) { wt.n = wt.frame === g.frame - 1 ? wt.n + 1 : 1; wt.frame = g.frame; }
+      // 待ちすぎた人は量がなくても引くが、一コマに一人まで（待ちすぎた人がそろって同じコマに引かないように）。
       // 待つ間も「止まった」とはしない（r.moving を変えない。止まったら荷を納める人などが、その場で納めないように）。
-      if (wt.n <= PATH_WAIT_MAX) return false;
+      if (wt.n <= PATH_WAIT_MAX || g.pathForced === g.frame) return false;
+      g.pathForced = g.frame;
     }
     g.pathWaits.delete(r.id);
     r.pathFor = key;
@@ -1165,8 +1167,6 @@ function pickupSpot(g: Game, x: number, y: number): { x: number; y: number } | n
  * 獲物が動いて道を引き直すたびに大きな道探しになる（一コマが重くなる）。上限の中で届かない獲物は狙わない。
  */
 const HUNT_PATH = 4000;
-/** 届かなかった獲物を覚える数（二頭を交互に狙い直して、道探しを繰り返さないように）。 */
-const HUNT_MISS_KEEP = 8;
 
 function pickAnimal(g: Game, r: Resident) {
   const home = sOf(g, r)!;
@@ -1174,6 +1174,8 @@ function pickAnimal(g: Game, r: Resident) {
   const taken = new Set(g.residents.filter((o) => o !== r && o.alive && o.task?.kind === 'hunt').map((o) => o.task!.targetId));
   for (const a of g.animals) {
     if (taken.has(a.id) || r.huntMiss?.includes(a.id)) continue;
+    // 別の陸（橋も浅瀬もない川向こうなど）の獲物は選ばない（道がなく、岸へまっすぐ歩くだけになる）。
+    if (!sameLand(g.world, home.x, home.y, a.x, a.y)) continue;
     // 倒れたまま拾えない所（水の中・幹の奥）にある獲物は選ばない。
     if (a.state === 'down' && !pickupSpot(g, a.x, a.y)) continue;
     const d = dist(a.x, a.y, home.x, home.y);
@@ -1362,7 +1364,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           const outside = !inRing(home, r.x, r.y);
           walkTo(g, r, an.x, an.y, dt, 60, true, outside ? HUNT_PATH : undefined);
           // このコマに引いた道が、上限まで探しても見つからなかった（回り道をしないと届かない）獲物は、あきらめて、もう狙わない。
-          if (outside && g.walkNodes > HUNT_PATH) { r.huntMiss = [an.id, ...(r.huntMiss ?? [])].slice(0, HUNT_MISS_KEEP); r.pathFail = 0; r.task = null; return; }
+          if (outside && g.walkNodes > HUNT_PATH) { (r.huntMiss ??= []).push(an.id); r.pathFail = 0; r.task = null; return; }
           t.t += dt;
           if (t.t > 40) r.task = null;
         }
