@@ -2562,12 +2562,12 @@ export class Renderer {
     // 夜明けに人へ戻った人狼は、その場に倒れて眠っている（設計書 §28）。
     // 攻撃：溜め → 打つ → 振り抜く → 戻る。働く：振り上げる途中 → 振り上げ切る → 打つ → 跳ね返り（打つ瞬間に音と木屑。motion.ts）。
     const { pose, frame, hold } = Motion.groundPose(g, r);
-    // 倒れ伏した者は、横か斜めから見える向きで描く（真正面・真後ろからでは、上体を起こした姿が立っているように見えるため。§45）。
-    const st = pose === 'fallen' ? fallenStep(worldStep(r.heading), this.cam.angle) : this.facing.step(r, worldStep(r.heading), pose === 'walk', frame, ex.time);
+    // 倒れ伏した者（§45）は、倒れた向きのまま描く（向きを毎コマ追い直さない）。
+    const st = pose === 'fallen' ? worldStep(r.heading) : this.facing.step(r, worldStep(r.heading), pose === 'walk', frame, ex.time);
     // 見張りの槍は、狙う相手の高さで突く向きを変える（低い敵へ斜め下・宙の鴉へ斜め上。§38）。
     const aim = pose === 'attack' && r.job === 'watchman' && !hold ? Motion.aimAt(g, r.x, r.y, r.heading, 40) : undefined;
     const mark = { hurt: r.hp < 40 && r.slumberT == null, bandage: g.bandaged.get(r.id) === g.clock.day };
-    this.drawSprite(residentFigure(r.look, pose === 'fallen' ? st : viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, hold, aim, mark), r.x, r.y, 0, 1, r.hurtT > 0);
+    this.drawSprite(residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, hold, aim, mark), r.x, r.y, 0, 1, r.hurtT > 0);
     // 倒れ伏した者（§45）：体力の帯の代わりに、起こされている間の手当ての進みを金色で。近くでは名を出す（誰が倒れているか）。
     if (r.down) {
       if (r.down.raise > 0) { const s0 = this.cam.toScreen(r.x, r.y, 10); this.bar(s0.x, s0.y, 12 * this.cam.zoom, r.down.raise, LIFE_BG, '#e0c070'); }
@@ -2778,7 +2778,7 @@ export class Renderer {
       : work
       ? knightWorkFigure((work.hold ?? 'pray') as KnWork, step, work.frame, k.gear)
       : k.down && hr && hr.job !== 'knight'
-      ? residentFigure(hr.look, fallenStep(worldStep(k.facing), this.cam.angle), 'fallen', Motion.fallenFrame(k.down.since, k.down.t / DOWN.heroBleed), hr.infectedDay != null) // 倒れ伏した主人公も、住民と同じもがく姿（§45）
+      ? residentFigure(hr.look, viewStep(worldStep(k.facing), this.cam.angle), 'fallen', Motion.fallenFrame(k.down.since, k.down.t / DOWN.heroBleed), hr.infectedDay != null) // 倒れ伏した主人公も、住民と同じもがく姿（§45）
       : hr && hr.job !== 'knight'
       ? heroFigure(hr.look, k.offhand, wk, step, pose, frame, k.gear.armor, hr.infectedDay != null, aim, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, torchFlick)
       : knightFigure(k.offhand, step, pose, frame, k.gear, deep, torchFlick);
@@ -4062,11 +4062,3 @@ function clipConvex(p: { x: number; y: number }[], k: readonly { x: number; y: n
   return out;
 }
 
-/**
- * 倒れ伏した者を描く向き（§45）：見える向き（16 方向）を、横から斜めの間（3〜5・11〜13）へ寄せる。
- * 真正面・真後ろからでは、上体を起こした姿が立っているように見えるため。
- */
-function fallenStep(world: number, camAngle: number): number {
-  const v = viewStep(world, camAngle);
-  return v < 8 ? Math.min(5, Math.max(3, v)) : Math.min(13, Math.max(11, v));
-}

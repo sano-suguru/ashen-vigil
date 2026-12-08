@@ -23,7 +23,7 @@ export type ResPose = 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'climb' | '
 // 働く・攻撃は 4 コマ。働く：振り上げる途中 → 振り上げ切る（溜め） → 打つ → 跳ね返り。攻撃：溜め → 打つ → 振り抜く → 戻る。
 // 務めごとの姿は 2 コマ（働く）・3 コマ（攻撃）で作ってあり、足りないコマは前後の姿の間を取って作る（rigOf）。
 // 梯子を登る（§36）は 4 コマ：右手を上の段へ伸ばし左足を上げる → 両手両足が揃う → 左右を入れ替える → 揃う。
-// 倒れ伏す（§45）は 2 コマ（うつ伏せ）：胸を沈めて手を頭の先へ伸ばす → 肘で胸を持ち上げて手を引き寄せる（ゆっくり行き来させ、這う・もがく姿にする）。
+// 倒れ伏す（§45）は 2 コマ（うつ伏せのほふく前進）：右の肘を前へ出す → 左の肘を前へ出す（ゆっくり行き来させ、這う・もがく姿にする）。
 export const RES_POSES: [ResPose, number][] = [['idle', 2], ['walk', 4], ['work', 4], ['attack', 4], ['down', 1], ['climb', 4], ['fallen', 2]];
 
 export interface Rig {
@@ -390,17 +390,22 @@ export function sickSpots(m: Model): void {
 const FALLEN_H = 16;
 /**
  * 倒れ伏した姿（§45。寝かせる前の立ち姿で作り、うつ伏せに寝かせる）：亡骸（仰向けに伸び切って手の物もない）と見分けられ、
- * 這う姿に見えるよう、胴を後ろへ反らせて（うつ伏せに寝かせると胸が起きる）両肘を胸の下につき、片手を頭の先へ伸ばして地を掻く。
- * 手の物は落としている。f は 0 が胸を沈めて手を前へ伸ばした姿、1 が肘で胸を持ち上げて手を引き寄せた姿（這う一掻き）。
+ * 這う姿に見えるよう、ほふく前進の形にする。胴はわずかに反らせて（うつ伏せに寝かせると胸が少し浮く）、両肘を地につき、
+ * 前腕を地に這わせる。片方の肘を頭の脇まで前へ出し、もう片方は胸の脇へ引いて、コマごとに左右を入れ替える（腕立てのように伸ばさない）。
+ * 手の物は落としている。前（+y）が地面の側、上（+z）が頭の先。
  */
 function fallenRig(l: Look, f: number): Rig {
-  const kid = l.age === 'child';
+  const kid = l.age === 'child', fem = l.sex === 'f';
   const k = kid ? 0.6 : 1;
   const r: Rig = { ...rigOf(l, 'idle', 0), bare: true, noBasket: true, bob: 0, crouch: 0, stride: [0.3, -0.3], lift: [0, 0] };
-  r.lean = f ? -0.55 : -0.25;
-  // 前（+y）が地面の側、上（+z）が頭の先。
-  r.handL = f ? [3.2 * k, 5.2 * k, 14.5 * k] : [3.4 * k, 4.2 * k, 16.5 * k];
-  r.handR = f ? [-3.0 * k, 5.6 * k, 17.5 * k] : [-2.2 * k, 2.6 * k, 26.5 * k];
+  r.lean = f ? -0.34 : -0.28; // 肘で胸と頭を持ち上げ、前を見る（亡骸のように伸び切らない）
+  // 肩の高さ（build の sho と同じ割り出し）から、肘と手を置く。地面の側（+y）は胸の前の面のすぐ外。
+  const sho = kid ? 11.6 : (l.age === 'elder' ? 10 : 11) + (fem ? 7.3 : 8.2);
+  const ground = 2.6 * k;
+  const fwd = (side: number): [V3, V3] => [[side * 3.0 * k, ground, sho + 3.2 * k], [side * 1.7 * k, ground + 0.4, sho + 7.4 * k]];
+  const back = (side: number): [V3, V3] => [[side * 3.8 * k, ground, sho - 3.0 * k], [side * 2.6 * k, ground + 0.4, sho + 1.0 * k]];
+  const [eR, hR] = f ? back(-1) : fwd(-1), [eL, hL] = f ? fwd(1) : back(1);
+  r.elbowR = eR; r.handR = hR; r.elbowL = eL; r.handL = hL;
   return r;
 }
 
