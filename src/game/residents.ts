@@ -1145,28 +1145,30 @@ function pickupSpot(g: Game, x: number, y: number): { x: number; y: number } | n
   return dist(c.x, c.y, x, y) <= PICKUP_REACH ? c : null;
 }
 
-/** 骨を弔う時に立つ所：骨の下・上・左・右・骨の上の順に、骨に手が届き柵や壁を挟まない所。どこにも立てなければ null。 */
+/** 骨を弔う時に立つ所：骨の下・上・左・右・骨の上の順に、骨に手が届き、柵や壁を挟まず、司祭と同じ陸（川の向こうでない）の所。どこにも立てなければ null。 */
 const BONE_SIDES = [[0, 6], [0, -6], [-6, 0], [6, 0], [0, 0]] as const;
-function boneSpot(g: Game, bone: { x: number; y: number }): { x: number; y: number } | null {
+function boneSpot(g: Game, r: Resident, bone: { x: number; y: number }): { x: number; y: number } | null {
   for (const [dx, dy] of BONE_SIDES) {
     const x = bone.x + dx, y = bone.y + dy;
     const k = standCell(g.world, x, y);
     if (k < 0) continue;
     const sp = k === g.world.cellOf(x, y) ? { x, y } : cellCenter(k);
-    if (dist(sp.x, sp.y, bone.x, bone.y) <= PICKUP_REACH && !wallBetween(g.world, sp.x, sp.y, bone.x, bone.y)) return sp;
+    if (dist(sp.x, sp.y, bone.x, bone.y) <= PICKUP_REACH && !wallBetween(g.world, sp.x, sp.y, bone.x, bone.y) && sameLand(g.world, r.x, r.y, sp.x, sp.y)) return sp;
   }
   return null;
 }
 
 
+/** 狩人が諦めた獲物を選ばない間（秒）。人だかりや門で待っただけ・道探しが一度届かなかっただけで一日を失わないよう、一日より短く。 */
+const HUNT_SKIP_SEC = 120;
 /**
- * 獲物をやめて、今日はもう選ばない（g.huntSkip。夜明けに空にする）。近づけずに諦めた・長く追っても届かなかった・
- * 道がなく遠くで着いたことにされた獲物（川や柵の向こう）を、選び直して一日じゅう追い続けないように。
+ * 獲物をやめて、しばらく選ばない（g.huntSkip。夜明けに空にする）。近づけずに諦めた・道がなく遠くで着いたことにされた
+ * 獲物（川や柵の向こう）を、選び直して一日じゅう追い続けないように。
  */
 function quitHunt(g: Game, r: Resident, id: number): void {
   let skip = g.huntSkip.get(r.id);
-  if (!skip) g.huntSkip.set(r.id, (skip = new Set()));
-  skip.add(id);
+  if (!skip) g.huntSkip.set(r.id, (skip = new Map()));
+  skip.set(id, g.clock.t + HUNT_SKIP_SEC);
   r.task = null;
   r.moving = false;
 }
@@ -1177,7 +1179,7 @@ function pickAnimal(g: Game, r: Resident) {
   const taken = new Set(g.residents.filter((o) => o !== r && o.alive && o.task?.kind === 'hunt').map((o) => o.task!.targetId));
   const skip = g.huntSkip.get(r.id);
   for (const a of g.animals) {
-    if (taken.has(a.id) || skip?.has(a.id)) continue;
+    if (taken.has(a.id) || (skip?.get(a.id) ?? -1) > g.clock.t) continue;
     // 倒れたまま拾えない所（水の中・幹の奥）にある獲物は選ばない。
     if (a.state === 'down' && !pickupSpot(g, a.x, a.y)) continue;
     const d = dist(a.x, a.y, home.x, home.y);
@@ -1595,11 +1597,13 @@ function runTask(g: Game, r: Resident, dt: number): void {
           bone = bones.find((b) => b.id === aim) ?? bones.sort((a, b) => dist(a.x, a.y, r.x, r.y) - dist(b.x, b.y, r.x, r.y))[0];
           if (bone && bone.id !== aim) { g.boneAim.set(r.id, bone.id); t.t = 0; }
         }
+        // 祈っていた骨がなくなった（ほかの者が弔った）ら、祈った時を清めに持ち越さない。
+        if (!bone && g.boneAim.delete(r.id)) t.t = 0;
         // 骨のそばの立つ所（boneSpot）に着くまで歩く。着いたかは walkTo に聞く（骨との距離で見ると、立つ所が骨から離れている時に、
         //   着いても歩く姿のまま止まり続けた）。近くても柵越しなら、立つ所へ回る。立つ所がない・近づけずに諦めた・道がなく
         //   遠くで着いたことにされた骨は、今日はもう選ばない（ほかの骨か清めへ移る。離れた所から弔わない）。
         if (bone && (dist(bone.x, bone.y, r.x, r.y) > 10 || wallBetween(g.world, r.x, r.y, bone.x, bone.y))) {
-          const sp = boneSpot(g, bone);
+          const sp = boneSpot(g, r, bone);
           if (!sp) { skipB.add(bone.id); return; }
           tookGiveUp(r);
           if (!walkTo(g, r, sp.x, sp.y, dt, 8)) {
@@ -1611,9 +1615,12 @@ function runTask(g: Game, r: Resident, dt: number): void {
         }
         // 弔う骨がもうなければ、清める所へ戻ってから清める（骨へ回り込んで諦めた所で清めないように）。戻れなければ
         //   （近づけずに諦めた・道がなく遠くで着いたことにされた）、今日の清めはやめる（離れた所から清めない）。
-        if (!bone && dist(r.x, r.y, t.x, t.y) > 14) {
-          if (walkTo(g, r, t.x, t.y, dt, 14) && dist(r.x, r.y, t.x, t.y) > 14) { r.task = null; r.moving = false; }
-          return;
+        if (!bone) {
+          const back = standPoint(g, t.x, t.y);
+          if (dist(r.x, r.y, back.x, back.y) > 14) {
+            if (walkTo(g, r, back.x, back.y, dt, 14) && dist(r.x, r.y, back.x, back.y) > 14) { r.task = null; r.moving = false; }
+            return;
+          }
         }
         r.state = 'work';
         r.moving = false;

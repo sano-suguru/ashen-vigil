@@ -158,7 +158,7 @@ describe('人の歩き方（§31）', () => {
     expect(g.animals.includes(an), '獲物は残る').toBe(true);
   });
 
-  test('狩人は、近づけない獲物（囲いの中）を諦めたら、その日はもう選ばずに追い続けない', () => {
+  test('狩人は、近づけない獲物（囲いの中）を諦めたら、しばらく選ばずに追い続けない', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
@@ -183,11 +183,11 @@ describe('人の歩き方（§31）', () => {
       g.update(STEP, null);
       if (r.task?.kind === 'hunt' && r.task.targetId === an.id) chasing += STEP;
     }
-    // 一度追って（近づけずに諦めるまで）諦めたら、その日はもう選び直さない（以前は 45 秒じゅう追い続けた）。
+    // 一度追って（近づけずに諦めるまで）諦めたら、しばらく選び直さない（以前は 45 秒じゅう追い続けた）。
     expect(chasing, '一度で諦め、選び直さない').toBeLessThan(GIVE_UP + 3);
   });
 
-  test('狩人は、囲いの中をうろつく近づけない獲物も、長く追った後はその日もう選ばない', () => {
+  test('狩人は、囲いの中をうろつく近づけない獲物も、道がないと分かればしばらく選ばない', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
@@ -212,9 +212,9 @@ describe('人の歩き方（§31）', () => {
       g.update(STEP, null);
       if (r.task?.kind === 'hunt' && r.task.targetId === an.id) chasing += STEP;
     }
-    // 行き先が動くたびに諦めるまでの数えが戻るので、長く追っても届かずにやめる。道がないので、その日はもう選ばない。
+    // 行き先が動くたびに諦めるまでの数えが戻っても、道がなく遠くで着いたことにされた所でやめ、しばらく選ばない。
     expect(chasing, 'やめる').toBeLessThan(45);
-    expect(g.huntSkip.get(r.id)?.has(an.id), 'その日はもう選ばない').toBe(true);
+    expect(g.huntSkip.get(r.id)?.get(an.id) ?? -1, 'しばらく選ばない').toBeGreaterThan(g.clock.t);
   });
 
   /** 清めに出た司祭を、鎮まりかけの場所の骨一つへ向かわせる（骨を弔う段から）。 */
