@@ -97,7 +97,7 @@ async function busy(p, hungry = false) {
 
 /** 誓った騎士の世界を開き、昼（t=150）まで進める（撮影のため騎士を守る）。 */
 async function openBound(p) {
-  await p.goto(`${BASE}/?seed=12345&birth=bound`);
+  await p.goto(`${BASE}/?seed=12345&birth=knight`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
   await p.waitForTimeout(500);
   await p.evaluate(() => {

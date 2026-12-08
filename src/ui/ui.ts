@@ -667,7 +667,9 @@ export class UI {
     if (r) {
       const s = g.settlement(r.sid);
       const role = Hero.sworn(g) ? `${g.home.name}の聖堂で誓いを立てた騎士` : `${s?.name ?? '旅の空'}の${personLabel(r.age, r.job, r.sex)}`;
-      line('', `${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}・${role}。${Birth.birthName(r.birth)}。`, 'good');
+      // 開発の既定の騎士（startKnight）には生まれが無いので、その時は生まれを書かない。
+      const born = Birth.birthName(r.birth);
+      line('', `${Math.floor(r.age)}歳・${r.sex === 'm' ? '男' : '女'}・${role}。${born ? `${born}。` : ''}`, 'good');
       line('', `満腹 ${Math.round(r.satiety)}　${r.infectedDay != null ? `感染している（あと${Funeral.infectionLeft(g, r)}日。薬草で治る）` : ''}${Oath.distrusted(g, r) ? '　誓いを破り、信頼を失っている' : (r.stigmaUntil ?? -1) > g.clock.day ? '　周りから怖がられている' : ''}`);
       box.appendChild(el('div', 'nb-head small', '技（30 と 60 で、できることが増える）'));
       for (const id of Skills.SKILLS) {
