@@ -271,27 +271,23 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   const dx = tx - r.x, dy = ty - r.y;
   const l = Math.hypot(dx, dy) || 1;
   const step = Math.min(sp, l);
-  // 道が見つからない時は、行き先へまっすぐ押さない（柵や川の手前で、向こうへ突っ込み続けてしまう）。その場で立ち止まり、
-  //   見つからなかった数を数え、遠ければ数回で着いたことにする（呼ぶ側が次へ移る）。近ければ、待つうちに諦める（GIVE_UP_SEC）。
-  //   足元に建物が建って閉じ込められた時は、道が引けないので、まっすぐ歩いて外へ出る（出たら引き直す）。
+  // 道が見つからない時は、行き先へまっすぐ押さない（柵や川の手前で、向こうへ突っ込み続けてしまう）。着いたことにもしない
+  //   （川や柵の向こうの物を、その場で拾う・弔うことになる）。その場に立ち止まって見つからなかった数を数え、呼ぶ側が諦めるか
+  //   （pathFail を見る）、長く近づけずに諦める（GIVE_UP_SEC）。地面が変われば道を引き直す（行き先の鍵に地面の版が入る）。
+  //   足元に建物が建って閉じ込められた時は、道が引けないので、まっすぐ歩いて外へ出る（出たら一度だけ引き直す）。
   const trapped = !residentPassable(w, w.cellOf(r.x, r.y));
-  if (r.pathFail && trapped) r.pathFor = '';
-  else if (r.pathFail) {
+  if (r.pathFail && !trapped) {
     r.pathFail++;
     r.moving = false;
-    if (r.state === 'work') r.state = 'walk';
+    r.attackT = 0;
+    if (r.state === 'work' || r.state === 'walk' || r.state === 'fight') r.state = 'idle';
     if (dx || dy) faceToward(r, tx, ty);
-    if (r.pathFail > 3 && d > 30) {
-      // 次に呼ばれた時は道を引き直す（まだ見つからなければ、また立ち止まる）。
-      r.pathFail = 0;
-      r.pathFor = '';
-      return true;
-    }
     return false;
   }
   const ox = r.x, oy = r.y;
   moveFriendly(g, r, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
   const moved = Math.hypot(r.x - ox, r.y - oy) > step * 0.4;
+  if (trapped && residentPassable(w, w.cellOf(r.x, r.y))) r.pathFor = '';
   if (!moved && Gate.gateAhead(g, r.x, r.y, dx, dy)) {
     // 閉じた門の前：開けてもらうのを待つ（開けさせない歩き方なら、ここで止まる）。道は閉じた門を通るので、
     // 引き直しても同じ道になる。引き直さない。
@@ -1156,13 +1152,10 @@ function pickupSpot(g: Game, x: number, y: number): { x: number; y: number } | n
   return dist(c.x, c.y, x, y) <= PICKUP_REACH ? c : null;
 }
 
-/** 狩人が今日は追わない獲物（近づけずに諦めた獲物。保存しない）。 */
-const huntSkip = new WeakMap<Resident, { day: number; ids: Set<number> }>();
-
-/** 獲物を諦める。今日はもう選ばない。 */
+/** 獲物を諦める。今日はもう選ばない（g.huntSkip）。 */
 function quitHunt(g: Game, r: Resident, id: number): void {
-  let skip = huntSkip.get(r);
-  if (!skip || skip.day !== g.clock.day) { skip = { day: g.clock.day, ids: new Set() }; huntSkip.set(r, skip); }
+  let skip = g.huntSkip.get(r.id);
+  if (!skip || skip.day !== g.clock.day) { skip = { day: g.clock.day, ids: new Set() }; g.huntSkip.set(r.id, skip); }
   skip.ids.add(id);
   r.task = null;
   r.path = [];
@@ -1175,7 +1168,7 @@ function pickAnimal(g: Game, r: Resident) {
   const home = sOf(g, r)!;
   let best = null as Game['animals'][number] | null, bd = HUNT_PICK;
   const taken = new Set(g.residents.filter((o) => o !== r && o.alive && o.task?.kind === 'hunt').map((o) => o.task!.targetId));
-  const sk = huntSkip.get(r);
+  const sk = g.huntSkip.get(r.id);
   const skip = sk && sk.day === g.clock.day ? sk.ids : null;
   for (const a of g.animals) {
     if (taken.has(a.id) || skip?.has(a.id)) continue;

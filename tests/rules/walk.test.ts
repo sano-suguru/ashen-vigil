@@ -127,20 +127,24 @@ describe('人の歩き方（§31）', () => {
     const { gx, gy } = openCell(g);
     for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (Math.abs(x) === 2 || Math.abs(y) === 2) block(g, gx + x, gy + y);
     g.world.navVersion++;
-    const r = someone(g);
-    const from = at(gx - 3, gy);
-    r.x = from.x; r.y = from.y;
     const goal = at(gx, gy);
-    Residents.setTask(g, r, 'wander', goal.x, goal.y);
-    let moved = 0, walking = 0;
-    for (let t = 0; t < 3; t += STEP) {
-      const x0 = r.x, y0 = r.y;
-      Residents.walkTo(g, r, goal.x, goal.y, STEP);
-      moved += Math.hypot(r.x - x0, r.y - y0);
-      if (r.moving) walking++;
+    // 近くからも、遠く（着いたことにしていた距離）からも。遠くても着いたことにしない（川や柵の向こうの物を、その場で拾わない）。
+    for (const far of [3, 8]) {
+      const r = someone(g);
+      const from = at(gx - far, gy);
+      r.x = from.x; r.y = from.y;
+      Residents.setTask(g, r, 'wander', goal.x, goal.y);
+      let moved = 0, walking = 0, arrived = false;
+      for (let t = 0; t < 3; t += STEP) {
+        const x0 = r.x, y0 = r.y;
+        if (Residents.walkTo(g, r, goal.x, goal.y, STEP)) arrived = true;
+        moved += Math.hypot(r.x - x0, r.y - y0);
+        if (r.moving) walking++;
+      }
+      expect(moved, `囲いへ向かって押さない（${far} 升離れて）`).toBeLessThan(1);
+      expect(walking, `歩く姿にならない（${far} 升離れて）`).toBe(0);
+      expect(arrived, `着いたことにしない（${far} 升離れて）`).toBe(false);
     }
-    expect(moved, '囲いへ向かって押さない').toBeLessThan(1);
-    expect(walking, '歩く姿にならない').toBe(0);
   });
 
   test('狩人は、近づけない獲物（囲いの中）を諦めたら、その日はもう選ばずに追い続けない', () => {

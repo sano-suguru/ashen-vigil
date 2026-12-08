@@ -407,6 +407,8 @@ export class Game {
   watchPlug = new Map<number, number>();
   /** 歩いて着けなかった破れ目（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
   watchPlugSkip = new Map<number, Set<number>>();
+  /** 狩人（住民 ID）がその日はもう追わない獲物（近づけずに諦めた獲物。保存しない）。 */
+  huntSkip = new Map<number, { day: number; ids: Set<number> }>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
   watchMove: { rid: number; to: number }[] = [];
   /** 警鐘で家から起きて破れ目へ駆けつけた大人と、一撃受けたか（集落ごと。一撃受けるか警鐘が止めば戻る。保存しない。watch.ts）。 */
