@@ -142,6 +142,13 @@ describe('道探し', () => {
     Residents.walkTo(g, r, to.x, to.y, STEP);
     expect(r.pathFor, '道は引き直していない').toBe(key);
     expect(Math.hypot(r.x - x0, r.y - y0)).toBeGreaterThan(0);
+ 
+    // 行き先が変わった時は、前の道（別の所へ向かう）を歩かず、その場で待つ。
+    const other = standSpot(g, g.home.x, g.home.y - 300, 120)!;
+    g.frame++;
+    const x1 = r.x, y1 = r.y;
+    expect(Residents.walkTo(g, r, other.x, other.y, STEP)).toBe(false);
+    expect([r.x, r.y]).toEqual([x1, y1]);
   });
 
   test('道探しの量はコマごとに満たし、コマの外（確かめなど）では限らない', () => {

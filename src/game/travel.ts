@@ -553,8 +553,6 @@ export function update(g: Game, dt: number): void {
     }
     const near = dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR;
     // 夜：近くの集落の聖堂に逃げ込む（主人公の近くにいる時。遠くでは夕方に数字で決める）。
-    // 引きかけの道の持ち主が夜に聖堂へ逃げる間も、引きかけの道は放さない（道を待つ所まで来なくても）。
-    if (r.pathFor === PLAN && g.tripPlan?.rid === r.id) plan.held = true;
     if (g.night && near && t.waitAt == null) {
       const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && canReach(g, r.x, r.y, o));
       const ch = s ? chapelOf(g, s) : undefined;

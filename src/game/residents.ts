@@ -225,6 +225,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   if (d <= near) {
     r.moving = false;
     walkMem.delete(r);
+    g.pathWaits.delete(r.id);
     return true;
   }
   const w = g.world;
@@ -232,6 +233,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   if (!m || m.task !== r.task || dist(m.tx, m.ty, x, y) > 16) {
     m = { task: r.task, tx: x, ty: y, best: d, bestLen: Infinity, nav: w.navVersion, t: 0 };
     walkMem.set(r, m);
+    g.pathWaits.delete(r.id); // 行き先が変わった：前の待ちを持ち越さない
   }
   const key = `${Math.round(x)},${Math.round(y)},${w.navVersion}`;
   // 道探しの量を待って、前の道の続きを歩いている（進みは測らない。短い残りの道で測ると、次に引く回り道で進めなくなる）。
@@ -250,10 +252,12 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
       if (g.frame - since < PATH_WAIT_MAX || g.pathForced === g.frame) wait = true;
       else g.pathForced = g.frame;
     }
-    if (wait) {
+    // 前の道の続きを歩いて待つのは、行き先が同じで地面の版だけが変わった時（行き先が変わったら、前の道は別の所へ向かう）。
+    if (wait && (!r.path.length || !r.pathFor?.startsWith(key.slice(0, key.lastIndexOf(',') + 1)))) {
       // 待つ間も「止まった」とはしない（r.moving を変えない。止まったら荷を納める人などが、その場で納めないように）。
-      if (!r.path.length) return false;
-    } else {
+      return false;
+    }
+    if (!wait) {
       g.pathWaits.delete(r.id);
       r.pathFor = key;
       const p = findPath(w, r.x, r.y, x, y, -1, maxNodes, searched);
