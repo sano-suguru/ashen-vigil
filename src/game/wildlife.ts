@@ -20,7 +20,9 @@ const RUN: Record<AnimalKind, number> = { deer: 70, rabbit: 64, boar: 55 };
  * 細かく動かす要がない）。一人ずつ動かす集落（主人公から DETAIL_FAR まで）の狩人が選ぶ獲物（集落から HUNT_PICK まで）と、
  * 追って逃げる道のりより外。FAR_STEP は、走っても一度に升目一つぶんは進まない長さ。
  */
-const HUNT_PICK = 700, FAR = DETAIL_FAR + HUNT_PICK + 300, FAR_STEP = 0.1;
+/** 狩人が獲物を選ぶ、集落からの遠さ（residents.ts の pickAnimal）。 */
+export const HUNT_PICK = 700;
+const FAR = DETAIL_FAR + HUNT_PICK + 300, FAR_STEP = 0.1;
 /** 世界全体の獲物の数（第2段階と同じ濃さ）。 */
 const TARGET = Math.round(26 * (WORLD_W * WORLD_H) / (3072 * 1536));
 
