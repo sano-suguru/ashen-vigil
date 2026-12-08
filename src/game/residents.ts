@@ -2194,6 +2194,9 @@ function backOff(g: Game, r: Resident, foe: { x: number; y: number }, dt: number
   return true;
 }
 
+/** 歩いて着けなかった持ち場の代わりに立つ所から、これより離れたら、また持ち場へ歩く。 */
+const HOLD_NEAR = 16;
+
 /**
  * 持ち場（警鐘の間は破れ目）に立つ。持ち場に着けば、上がれる所（見張り台・石段）に登る（§36）。
  * 高い所にいる者は、警鐘の破れ目が射て届く所なら降りずに射続け、届かなければ降りて駆けつける。
@@ -2226,13 +2229,15 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
   if (g.watchFrontPerch.has(r.id) && !frontPost(g, home, r)) g.watchFrontPerch.delete(r.id); // 降りたら、前線で登った覚えは捨てる
   const toPost = !alarm && !toStruck;
   // 持ち場へ歩いて着けないと分かった夜は、着けずに止まった所で立つ（一晩じゅう向かい直して、すぐそばで足踏みし続けない）。
+  //   止まった所を離れた後（戦い・警鐘・聖堂で休んだ後など）は、また持ち場へ歩く（離れた所で立ち尽くさない）。
   const held = toPost ? g.watchPostHold.get(r.id) : undefined;
-  if (held && held.day === g.clock.day && dist(held.x, held.y, at.x, at.y) < 8) {
+  if (held && held.day === g.clock.day && dist(held.x, held.y, at.x, at.y) < 8 && dist(held.sx, held.sy, r.x, r.y) < HOLD_NEAR) {
     r.state = 'idle';
     r.moving = false;
     faceToward(r, at.x + (at.x - home.x), at.y + (at.y - home.y));
     return;
   }
+  if (held) g.watchPostHold.delete(r.id);
   if (!alarm) tookGiveUp(r);
   // 叩かれている柵へは、門を開けさせずに輪の内を歩く（門から出ない。§31）。道が見つからない時も walkTo は着いたことにするので、
   //   本当に着いたかを確かめる（持ち場へも同じ）。
@@ -2240,7 +2245,7 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
   const arrived = toStruck ? walkTo(g, r, sp.x, sp.y, dt, 5, false) : alarm ? walkToSpot(g, r, at.x, at.y, dt, 16) : walkTo(g, r, sp.x, sp.y, dt, 5);
   if (!alarm && (arrived ? Math.hypot(r.x - sp.x, r.y - sp.y) > 20 : tookGiveUp(r))) {
     if (toPost) {
-      g.watchPostHold.set(r.id, { x: at.x, y: at.y, day: g.clock.day });
+      g.watchPostHold.set(r.id, { x: at.x, y: at.y, sx: r.x, sy: r.y, day: g.clock.day });
       r.state = 'idle';
       r.moving = false;
       return;

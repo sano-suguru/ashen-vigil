@@ -1193,7 +1193,7 @@ describe('着けない持ち場（§36）', () => {
   }
 
   test('持ち場の升目が、まわりの建物・柵に閉じ込められた隙間なら、そばの入れる所を持ち場にする', () => {
-    // 種 9 では、石壁の石段の下に見張り台が建ち、石段の下の一升だけが縦横を塞がれて、夜番が一晩じゅうそこへ歩こうとしていた。
+    // 種 9・12 では、石壁の石段のそばに見張り台が建ち、石段の下の一升だけが縦横を塞がれていた（立てても歩いて入れない）。
     const g = newGame();
     const s = village(g);
     const r = onDuty(g, s);
@@ -1217,15 +1217,16 @@ describe('着けない持ち場（§36）', () => {
     //   持ち場の向こうへずらし、持ち場のすぐ手前を囲いの壁にする（すぐそばまで来て、そこから入れない）。
     const w = g.world, k0 = w.cellOf(p0.x, p0.y);
     const ox = p0.x - s.x, oy = p0.y - s.y, horiz = Math.abs(ox) > Math.abs(oy);
-    const gx = (k0 % GRID_W) + (horiz ? 2 * Math.sign(ox) : 0), gy = ((k0 / GRID_W) | 0) + (horiz ? 0 : 2 * Math.sign(oy));
-    for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) {
+    const gx = (k0 % GRID_W) + (horiz ? 3 * Math.sign(ox) : 0), gy = ((k0 / GRID_W) | 0) + (horiz ? 0 : 3 * Math.sign(oy));
+    for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
       const k = gx + x + (gy + y) * GRID_W;
-      if (Math.max(Math.abs(x), Math.abs(y)) === 3) w.nav[k] = 2;
+      if (Math.max(Math.abs(x), Math.abs(y)) === 4) w.nav[k] = 2;
       else if (w.nav[k] !== 0 && w.navOwner[k] < 0) w.nav[k] = 0;
     }
     w.navVersion++;
     const c = inside(g, s);
     expect(findPath(w, c.x, c.y, p0.x, p0.y, -1, 60000), '持ち場には入れない').toBeNull();
+    expect(Watch.postOf(g, s, r), '囲いの中は広いので、持ち場はずれない').toEqual(p0);
     const p = side(s, p0, -60);
     r.x = p.x; r.y = p.y;
     run(g, Residents.GIVE_UP_SEC + 10);
@@ -1236,5 +1237,11 @@ describe('着けない持ち場（§36）', () => {
     expect(walking / n, '歩いているコマの割合').toBeLessThan(0.1);
     expect(Math.hypot(r.x - x0, r.y - y0)).toBeLessThan(10);
     expect(Math.hypot(r.x - s.x, r.y - s.y)).toBeLessThan(ringR(s));
+    expect(g.watchPostHold.has(r.id), '着けない持ち場を覚えた').toBe(true);
+    // 止まった所を離れれば（戦い・警鐘の後など）、離れた所で立ち尽くさず、また持ち場の方へ歩く。
+    const q = side(s, p0, -100);
+    r.x = q.x; r.y = q.y;
+    run(g, 3);
+    expect(Math.hypot(r.x - p0.x, r.y - p0.y), '持ち場の方へ戻る').toBeLessThan(Math.hypot(q.x - p0.x, q.y - p0.y) - 15);
   });
 });
