@@ -1,3 +1,20 @@
 {
-  "advisorModel": "fable"
+  "advisorModel": "fable",
+  "attribution": {
+    "commit": "",
+    "pr": ""
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node \"$CLAUDE_PROJECT_DIR/.claude/hooks/merge-message.mjs\""
+          }
+        ]
+      }
+    ]
+  }
 }

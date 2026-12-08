@@ -8,7 +8,7 @@ import { Rng } from '../core/rng';
 import { BUILD_DEFS, isStanding as isStanding_, isWall, isGate } from './buildings';
 import { ringLv, ringR, onRing as onRing_ } from './ring';
 import { chapelOf } from './settlement';
-import { standCell as standCell_, cellCenter as cellCenter_, residentPassable as residentPassable_, wallBetween as wallBetween_ } from '../world/nav';
+import { openCell as openCell_, cellCenter as cellCenter_, wallBetween as wallBetween_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE } from './constants';
 import { hits as hits_, W_FOOT as W_FOOT_, residentLevel as residentLevel_, bodyLevel as bodyLevel_, H_PERCH as H_PERCH_, TOP_AT as TOP_AT_, onTop } from './height';
 import * as Npc from './npc';
@@ -18,7 +18,7 @@ export { onTop };
 // 屍車・墓虫が毎コマ柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
 const isGate_ = isGate;
 // 主人公の F の札（登れる所を探す）が毎コマ呼ぶ物も、手元に写す（CLAUDE.md）。
-const dist = dist_, isStanding = isStanding_, onRing = onRing_, standCell = standCell_, cellCenter = cellCenter_, residentPassable = residentPassable_, wallBetween = wallBetween_;
+const dist = dist_, isStanding = isStanding_, onRing = onRing_, openCell = openCell_, cellCenter = cellCenter_, wallBetween = wallBetween_;
 const hits = hits_, W_FOOT = W_FOOT_, residentLevel = residentLevel_, bodyLevel = bodyLevel_, H_PERCH = H_PERCH_;
 
 /** 持ち場の数（見張りを含む）。輪の段ごと。 */
@@ -114,10 +114,20 @@ export function wantsArrows(g: Game, s: Settlement, urgent: boolean): boolean {
   return s.stock.wood >= 1 && (s.arrows ?? 0) < (urgent ? ARROW_LOW : ARROW_CAP) && hasPerch(g, s);
 }
 
-/** 見張り台の上から射て届く広さ（台の上の立つ所から）。 */
-export const TOWER_REACH = 130;
+/** 見張り台の上から射て届く広さ（台の上の立つ所から）。柵の前の地面（打って出た仲間の帰り道）を覆う長さ（§45）。 */
+export const TOWER_REACH = 200;
 /** 石壁の上から射て届く広さ（壁の上の立つ所から）。 */
-export const WALL_REACH = 100;
+export const WALL_REACH = 150;
+/**
+ * 当たりやすさを測る遠さ（見張り台・石壁）。届く遠さを延ばしても、同じ遠さの当たりやすさは変えない（延ばす前の届く遠さ。
+ * これより遠い矢は、いちばん外れやすい）。§45
+ */
+export const TOWER_AIM = 130, WALL_AIM = 100;
+/**
+ * 住民の射手が矢を放つ敵（§45）：hold は柵から外へこの内まで来た敵（それより遠い敵は引きつけて待ち、矢を残す）、
+ * cover は柵の外の仲間（主人公・打って出た者・倒れた者）にこの内まで迫った敵（遠くても先に射る）。
+ */
+export const VOLLEY = { hold: 70, cover: 60 } as const;
 /** 梯子・石段を登り切る（降り切る）までの秒数。 */
 export const LADDER_TIME = 1.6;
 export const STAIR_TIME = 1.2;
@@ -130,7 +140,7 @@ interface Pt { x: number; y: number; z: number }
  * 立つ所の x・y・z が、射る所と描く所。
  */
 export interface Perch {
-  x: number; y: number; z: number; reach: number; time: number; foot: Pt; top: Pt;
+  x: number; y: number; z: number; reach: number; /** 当たりやすさを測る遠さ */ aim: number; time: number; foot: Pt; top: Pt;
   /** 上っている建物（描く順に使う） */
   bid: number;
   /** 立つ者の体が胸壁に隠れる高さ（床から。描く時に使う） */
@@ -164,9 +174,12 @@ export function stairOf(b: Building): { foot: { x: number; y: number }; top: { x
   };
 }
 
-/** 地面の点を、住民の立てる升目の真ん中に寄せる。 */
-function standAt(g: Game, x: number, y: number): { x: number; y: number } {
-  const k = residentPassable(g.world, g.world.cellOf(x, y)) ? g.world.cellOf(x, y) : standCell(g.world, x, y);
+/**
+ * 地面の点を、住民の立てる升目の真ん中に寄せる。建物・柵に縦横を囲まれた小さな隙間（石段の下に見張り台が建った所など）は、
+ * 立てても歩いて入れないので、そばの入れる升目に寄せる（持ち場・登り口・寄る所をそこにすると、すぐそばで一晩じゅう足踏みする）。
+ */
+export function standAt(g: Game, x: number, y: number): { x: number; y: number } {
+  const k = openCell(g.world, x, y);
   return k >= 0 ? cellCenter(k) : { x, y };
 }
 
@@ -237,7 +250,7 @@ export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | n
     // 梯子は台の縁から 6〜7 マス外（下ほど外へ傾く）。登る者の体は、その少し外に来る。
     const on = (d: number, zz: number): Pt => ({ x: b.x + ux * d, y: b.y + uy * d, z: zz });
     return {
-      x: b.x - ux * 6, y: b.y - uy * 6, z, reach: TOWER_REACH, time: LADDER_TIME,
+      x: b.x - ux * 6, y: b.y - uy * 6, z, reach: TOWER_REACH, aim: TOWER_AIM, time: LADDER_TIME,
       foot: { x: p.x, y: p.y, z: 0 }, top: on(15, z), bid: b.id, cover: 4 * S - 1,
       ladder: { lo: on(7 * S + 2.5, 0), hi: on(6 * S + 3, z) },
     };
@@ -248,7 +261,7 @@ export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | n
     const f = standAt(g, st.foot.x, st.foot.y);
     if (dist(f.x, f.y, x, y) >= 8) continue;
     const z = WALL_Z * S;
-    return { x: b.x, y: b.y, z, reach: WALL_REACH, time: STAIR_TIME, foot: { x: f.x, y: f.y, z: 0 }, top: { x: st.top.x, y: st.top.y, z }, bid: b.id, cover: 3 * S - 1.5 };
+    return { x: b.x, y: b.y, z, reach: WALL_REACH, aim: WALL_AIM, time: STAIR_TIME, foot: { x: f.x, y: f.y, z: 0 }, top: { x: st.top.x, y: st.top.y, z }, bid: b.id, cover: 3 * S - 1.5 };
   }
   return null;
 }
@@ -497,7 +510,7 @@ function struckSpot(g: Game, s: Settlement, b: Building): { at: { x: number; y: 
     const d = dist(f.x, f.y, inside.x, inside.y);
     if (d >= bd) continue;
     const p = perchAt(g, s, f.x, f.y);
-    if (p && dist(p.x, p.y, b.x, b.y) < p.reach * 0.8) { bd = d; best = f; }
+    if (p && dist(p.x, p.y, b.x, b.y) < p.aim * 0.8) { bd = d; best = f; } // 延ばす前の届く遠さで（§45）
   }
   return best ? { at: best, perch: true } : { at: inside, perch: false };
 }
@@ -919,7 +932,7 @@ function flankCry(g: Game, s: Settlement, u: Undead): void {
  */
 export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: number } | null {
   const f = g.watchFront.get(s.id);
-  if (!f || f.done) return null;
+  if (!f || f.done || g.sortieOut.has(r.id)) return null; // 打って出た者は前線に持ち場を持たない（§45）
   // 前線ができてからは同じ所なので、夜番ごとに覚えておく（夜番ごとに毎コマ建物を見直さない）。
   // 持ち場の並びの元（見張り台の数・破れ目）はコマごとに一度だけ見て、変われば（崩れた・直った・破れた）求め直す。
   const now = g.clock.day * 1e5 + g.clock.t;
@@ -965,7 +978,7 @@ function frontPostOf(g: Game, s: Settlement, r: Resident, f: Front): { x: number
 function onLine(g: Game, id: number): boolean {
   const r = g.resident(id);
   // 主人公（の体に入った者）と、聖堂へ退いている途中の者は並ばない。
-  return !!r && r.alive && r.inside == null && id !== g.heroRid && r.task?.kind !== 'flee' && !g.watchFalling.has(id);
+  return !!r && r.alive && r.inside == null && id !== g.heroRid && r.task?.kind !== 'flee' && !g.watchFalling.has(id) && !g.sortieOut.has(id); // 打って出た者も並ばない（§45）
 }
 
 /** 持ち場に着いた夜番が、そこの高い所に上がってよいか。前線に並ぶ間は、前線の真ん中の一人だけ（§44 の試し）。 */
@@ -1003,6 +1016,7 @@ export function onDawn(g: Game): void {
   g.watchFoeSkip.clear();
   g.watchApSkip.clear();
   g.watchStruckSkip.clear();
+  g.watchPostHold.clear();
   g.watchStruckPerch.clear();
   g.watchFrontPerch.clear();
   g.watchFalling.clear();
