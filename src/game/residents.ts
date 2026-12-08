@@ -1653,7 +1653,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       ch.d = d;
       chaseT.set(t, ch);
       if (ch.t > HEAL_CHASE) { healGaveUp.set(r, { id: o.id, until: nowOf(g) + GIVE_UP_WAIT }); r.task = null; return; }
-      if (away) { r.moving = false; r.state = 'idle'; return; }
+      if (away) { t.phase = 0; t.t = 0; t.x = ox; t.y = oy; r.pathFor = ''; r.moving = false; r.state = 'idle'; return; }
       if (t.phase === 0) {
         if (walkTo(g, r, ox, oy, dt, 10)) { t.phase = 1; t.t = 0; }
         else if (dist(t.x, t.y, ox, oy) > 20) { t.x = ox; t.y = oy; r.pathFor = ''; }

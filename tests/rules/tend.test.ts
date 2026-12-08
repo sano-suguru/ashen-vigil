@@ -188,6 +188,23 @@ describe('司祭の手当て（§40）', () => {
     expect(far).toBeLessThan(RING_R + 40);
   });
 
+  test('手当ての最中に相手が柵の輪の外へ離れたら、手当ての姿のまま立ち止まらない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const p = priestOf(g, s);
+    const k = knightOf(g, s)!;
+    const kr = g.resident(k.rid!)!;
+    for (const o of g.rOf(s)) { o.infectedDay = undefined; o.hp = 100; }
+    k.assault = undefined;
+    k.x = s.x + 20; k.y = s.y + 20;
+    p.task = { kind: 'heal', phase: 0, t: 0, targetId: kr.id, x: k.x, y: k.y };
+    expect(run(g, 20, { each: () => { k.hp = k.maxHp * 0.3; k.x = s.x + 20; k.y = s.y + 20; }, until: () => p.task?.kind === 'heal' && p.task.phase === 1 && p.task.t > 0.5 })).toBe(true);
+    run(g, 1, { each: () => { k.x = s.x + 1200; k.y = s.y; } });
+    // 手当ての姿（phase 1）のままでなく、追う形に戻っている。
+    expect(p.task?.kind === 'heal' && p.task.phase === 1).toBe(false);
+  });
+
   test('感染した人を追って諦めた司祭は、しばらくその人を選び直さない（§40）', () => {
     const g = newGame();
     const s = village(g);
