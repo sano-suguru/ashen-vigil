@@ -562,20 +562,24 @@ export class FlowField {
     const k = world.cellOf(x, y);
     const lx = (k % GRID_W) - this.gx0, ly = ((k / GRID_W) | 0) - this.gy0;
     if (lx < 0 || ly < 0 || lx >= this.w || ly >= this.h) return -1;
-    let best = -1, bc = this.cost[lx + ly * this.w];
-    if (bc >= 1e9) return -1;
+    const here = this.cost[lx + ly * this.w];
+    if (here >= 1e9) return -1;
+    // 計算し直している間に建った物の升目へは向かわない（答えは前の通行の格子のものなので）。
+    // 下りの隣がどれもそうなら、空いている隣のうちいちばん近いものへ（行き止まりとして立ち止まらないように）。
+    let best = -1, bc = here, open = -1, oc = 1e9, cut = false;
     for (let d = 0; d < 8; d++) {
       const nx = lx + DX[d], ny = ly + DY[d];
       if (nx < 0 || ny < 0 || nx >= this.w || ny >= this.h) continue;
       const c = this.cost[nx + ny * this.w] + (d >= 4 ? 0.01 : 0);
-      if (c >= bc) continue;
-      // 計算し直している間に建った物の升目へは向かわない（答えは前の通行の格子のものなので）。
+      if (c >= 1e9) continue;
       const wk = nx + this.gx0 + (ny + this.gy0) * GRID_W, v = world.nav[wk];
-      if (v === N_BLOCK || v === N_BUILDING) continue;
-      bc = c; best = wk;
+      if (v === N_BLOCK || v === N_BUILDING) { if (c < here) cut = true; continue; }
+      if (c < bc) { bc = c; best = wk; }
+      if (c < oc) { oc = c; open = wk; }
     }
-    return best;
+    return best >= 0 || !cut ? best : open;
   }
+
 }
 
 /** ヒープに入っている升目から、近い順に周りへ広げる。取り出すのは budget 個まで（ヒープが空になったら終わり）。残りの budget を返す。 */

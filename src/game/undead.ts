@@ -204,30 +204,30 @@ const FLOW_HALF = RAID_RANGE + 60;
  */
 const FLOW_BUDGET = 8000;
 
-/** 襲撃を受けている、住民一人ずつ動かしている集落の流れ場を計算し直す（一から計算するものは、始めるだけ。stepFlows で進める）。 */
+/** 襲撃を受けている、住民一人ずつ動かしている集落の流れ場を計算し直す（答えのあるものは、始めるだけ。stepFlows で進める）。 */
 export function computeFlows(g: Game): void {
   for (const id of [...g.flows.keys()]) if (!g.detailed.has(id)) g.flows.delete(id);
   for (const s of g.settlements) {
-    if (s.fallen || !g.detailed.has(s.id)) continue;
-    if (!g.night && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0)) { g.flows.delete(s.id); continue; }
+    if (!g.detailed.has(s.id)) continue;
+    // 落ちた集落の途中の計算は、ほかの集落の分を使わないように捨てる。
+    if (s.fallen || (!g.night && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0))) { g.flows.delete(s.id); continue; }
     computeFlow(g, s, false);
   }
 }
 
 /**
- * 途中の流れ場の計算を、決まった量だけ進める（毎歩）。出来上がるまでは前の答え（はじめはなし：集落へまっすぐ）を使う。
- * まだ答えのない集落から先に進める。途中の計算は捨てないので、どの集落もいずれ出来上がる。
+ * 途中の流れ場の計算を、決まった量だけ進める（毎歩）。出来上がるまでは前の答えを使う。
+ * 途中の計算は捨てないので、どの集落もいずれ出来上がる。
  */
 export function stepFlows(g: Game): void {
   let budget = FLOW_BUDGET;
-  for (const first of [true, false])
-    for (const f of g.flows.values()) {
-      if (!f.pending || f.empty !== first) continue;
-      budget = f.step(g.world, budget);
-      // 計算の間に変わった物（削られた柵・建物・住民の出入り）を、次の computeFlows で入れる。
-      if (!f.pending) g.flowDirty = true;
-      if (budget <= 0) return;
-    }
+  for (const f of g.flows.values()) {
+    if (!f.pending) continue;
+    budget = f.step(g.world, budget);
+    // 計算の間に変わった物（削られた柵・建物・住民の出入り）を、次の computeFlows で入れる。
+    if (!f.pending) g.flowDirty = true;
+    if (budget <= 0) return;
+  }
 }
 
 /** 流れ場を最後に計算し始めた時の入力（同じなら一から計算し直さない）。 */
@@ -245,10 +245,15 @@ function wallCostOf(g: Game, owner: number): number {
   return b ? 4 + b.hp / 12 : 10;
 }
 
-/** 集落の流れ場を計算し直す。now でなければ、始めるだけ（stepFlows で進める）。 */
+/**
+ * 集落の流れ場を計算し直す。now でなければ、始めるだけ（stepFlows で進める）。
+ * まだ答えのない流れ場（夕暮れ・読み込んだ直後・近づいて住民を一人ずつ動かし始めた時）は、すぐに計算し切る
+ * （出来上がるまで屍者が柵へまっすぐ向かわないように。読み込み直したゲームが、続けていたゲームと同じに動くように）。
+ */
 export function computeFlow(g: Game, s: Settlement, now = true): void {
   let f = g.flows.get(s.id);
   if (!f) g.flows.set(s.id, (f = new FlowField()));
+  if (f.empty) now = true;
   // 途中の計算は捨てない（夜は住民の出入りや門で入力がしきりに変わり、捨てて始め直すと、いつまでも出来上がらない）。
   // 出来上がった時に stepFlows が flowDirty を立てるので、その間に変わった物は次に入れる。
   if (f.pending) {

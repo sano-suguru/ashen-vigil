@@ -199,6 +199,29 @@ describe('アンデッドの進路（流れ場）', () => {
     expect(f.cost).toEqual(ref.cost);
   });
 
+  test('前の答えで下りの隣がどれも建物に塞がれたら、立ち止まらずに空いている隣へ向かう', () => {
+    const { w, s, wallCost } = walled();
+    const f = new FlowField();
+    f.compute(w, s.x, s.y, 400, [{ x: s.x, y: s.y }], wallCost);
+    // 柵の外の一点（真ん中から西へ 20 升）。下りの隣に建物を建てる。
+    const gx = Math.floor(s.x / CELL) - 20, gy = Math.floor(s.y / CELL);
+    const at = { x: gx * CELL + CELL / 2, y: gy * CELL + CELL / 2 };
+    const here = f.costAt(w, at.x, at.y);
+    const down: number[] = [];
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const k = gx + dx + (gy + dy) * GRID_W, c = cellCenter(k);
+        if ((dx || dy) && f.costAt(w, c.x, c.y) < here) down.push(k);
+      }
+    expect(down.length).toBeGreaterThan(0);
+    const saved = down.map((k) => w.nav[k]);
+    for (const k of down) w.nav[k] = N_BUILDING;
+    const nk = f.next(w, at.x, at.y);
+    expect(nk).toBeGreaterThanOrEqual(0);
+    expect(w.nav[nk]).not.toBe(N_BUILDING);
+    down.forEach((k, i) => (w.nav[k] = saved[i]));
+  });
+
   test('計算の途中で門が閉じても、その門を越える手間を求めて越える（通れない所にしない）', () => {
     const { w, s, wallCost } = walled();
     const half = 400;
