@@ -571,11 +571,11 @@ interface FlowBuf {
   w: number;
   h: number;
   cost: Float32Array;
-  /** 窓の中の柵・門の、持ち主ごとの越える手間（計算した時の値）。 */
+  /** 計算で届いた柵・門の、持ち主ごとの越える手間（初めて届いた時の値）。 */
   wallCosts: Map<number, number>;
-  /** 窓の中の柵・門の升目（窓の中の番号）を、持ち主ごとに。 */
+  /** 計算で届いた柵・門の升目（窓の中の番号）を、持ち主ごとに。 */
   wallCells: Map<number, number[]>;
-  /** 柵・門を越える手間の求め方（計算の途中で建った柵・閉じた門の手間を、その場で求めるため）。 */
+  /** 柵・門を越える手間の求め方（初めて届いた時に求める）。 */
   wallCost: (owner: number) => number;
   /** 計算を始めた時の通行の格子の版。 */
   navVersion: number;
@@ -653,21 +653,8 @@ export class FlowField {
       cost[k] = 0;
       open.push(k, 0);
     }
-    // 窓の中の柵・門の升目を、持ち主ごとに覚える（削られた時に、そこから先だけを直すため。lower）。
-    const nav = world.nav, owners = world.navOwner;
-    const GW = GRID_W, NW = N_WALL, NG = N_GATE;
-    for (let ly = 0; ly < h; ly++)
-      for (let lx = 0, wk = gx0 + (ly + gy0) * GW; lx < w; lx++, wk++) {
-        const v = nav[wk];
-        if (v !== NW && v !== NG) continue;
-        const o = owners[wk];
-        let cells = job.wallCells.get(o);
-        if (!cells) {
-          job.wallCells.set(o, (cells = []));
-          job.wallCosts.set(o, wallCost(o));
-        }
-        cells.push(lx + ly * w);
-      }
+    // 柵・門の升目は、窓を一度なめて集めず、広げる途中で初めて届いた時に持ち主ごとに覚える（spreadFlow）。
+    // 窓全体をなめると、始める一コマが重くなるため。届かない柵・門は、削られても答えが変わらないので覚えなくてよい。
   }
 
   /**
@@ -701,8 +688,6 @@ export class FlowField {
     for (const [o, c] of this.wallCosts) {
       const nc = wallCost(o);
       if (nc > c) return false;
-      // 計算の途中で建った柵・閉じた門は升目を覚えていないので、直せない（一から）。
-      if (nc < c && !this.wallCells.has(o)) return false;
       if (nc < c) changed.push(o);
     }
     if (!changed.length) return true;
@@ -711,7 +696,8 @@ export class FlowField {
     job.navVersion = this.navVersion;
     job.cost.set(this.cost);
     for (const [o, c] of this.wallCosts) job.wallCosts.set(o, c);
-    for (const [o, cells] of this.wallCells) job.wallCells.set(o, cells);
+    // 升目の並びは写す（直す間に初めて届いた升目を、出来上がった答えの覚えに混ぜない）。
+    for (const [o, cells] of this.wallCells) job.wallCells.set(o, cells.slice());
     const cost = job.cost, w = job.w, h = job.h, open = this.heap;
     for (const o of changed) {
       const wc = wallCost(o);
@@ -772,7 +758,7 @@ export class FlowField {
 
 /** ヒープに入っている升目から、近い順に周りへ広げる。取り出すのは budget 個まで（ヒープが空になったら終わり）。残りの budget を返す。 */
 function spreadFlow(world: World, buf: FlowBuf, open: Heap, budget: number): number {
-  const cost = buf.cost, w = buf.w, h = buf.h, gx0 = buf.gx0, gy0 = buf.gy0, wallCosts = buf.wallCosts;
+  const cost = buf.cost, w = buf.w, h = buf.h, gx0 = buf.gx0, gy0 = buf.gy0, wallCosts = buf.wallCosts, wallCells = buf.wallCells;
   const nav = world.nav, owners = world.navOwner;
   // ほかのファイルの値は、繰り返しに入る前に手元へ写す。テスト（Vitest）はほかのファイルの値を
   // 読むたびに問い合わせる形に書き換えるので、何十万回も読むとそれだけで 10 倍ほど遅くなる。
@@ -793,15 +779,22 @@ function spreadFlow(world: World, buf: FlowBuf, open: Heap, budget: number): num
       const v = nav[wk];
       if (v === NB || v === NBU) continue;
       let step = DC[d];
+      let cells: number[] | undefined;
       if (v === NW || v === NG) {
-        // 計算の途中で建った柵・閉じた門は、始めた時の覚えにないので、その場で手間を求める。
+        // 初めて届いた持ち主の柵・門は、その場で越える手間を求め、升目を覚える（削られた時に、そこから先だけを直すため。lower）。
         const o = owners[wk];
         let wc = wallCosts.get(o);
-        if (wc === undefined) wallCosts.set(o, (wc = buf.wallCost(o)));
+        if (wc === undefined) {
+          wallCosts.set(o, (wc = buf.wallCost(o)));
+          wallCells.set(o, []);
+        }
         step += wc;
+        cells = wallCells.get(o);
       }
       const nc = c0 + step;
-      if (nc < cost[nk]) {
+      const was = cost[nk];
+      if (nc < was) {
+        if (cells && was >= 1e9) cells.push(nk);
         cost[nk] = nc;
         open.push(nk, nc);
       }

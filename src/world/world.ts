@@ -1274,7 +1274,13 @@ export class World {
       if (dist(x, y, s.altarX, s.altarY) < 100 || dist(x, y, s.x, s.y) > reach) return false;
       const rv = this.riverAt(x, y);
       if (rv.d < rv.w + 10) return false;
-      if (this.props.some((p) => !p.hidden && Math.abs(p.x - x) < 60 && Math.abs(p.y - y) < 60 && dist(p.x, p.y, x, y) < (p.kind === 'ruin' || p.kind === 'townmark' || p.kind === 'landmark' ? 46 : p.r + 8))) return false;
+      // 物は索引で近くだけを見る（陥落の跡に置く時は夜明けのコマで、世界じゅうの物を候補ごとになめると重い）。
+      let hit = false;
+      this.eachPropNear(x - 60, y - 60, x + 60, y + 60, (i) => {
+        const p = this.props[i];
+        if (!hit && !p.hidden && Math.abs(p.x - x) < 60 && Math.abs(p.y - y) < 60 && dist(p.x, p.y, x, y) < (p.kind === 'ruin' || p.kind === 'townmark' || p.kind === 'landmark' ? 46 : p.r + 8)) hit = true;
+      });
+      if (hit) return false;
       if (this.piles.some((p) => dist(p.x, p.y, x, y) < 26)) return false;
       this.piles.push(iron != null ? { siteId: s.id, x, y, kind, iron } : { siteId: s.id, x, y, kind });
       placed++;
