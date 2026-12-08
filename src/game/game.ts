@@ -991,6 +991,7 @@ export class Game {
     if (!this.night) {
       this.clock.t = dayLen(this.cal, this.clock.day);
       this.onDusk();
+      this.timing?.mark('夕暮れ');
     }
     this.clock.t = 0;
     this.clock.day++;
