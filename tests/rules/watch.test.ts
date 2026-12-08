@@ -4,7 +4,7 @@ import type { Game } from '../../src/game/game';
 import type { Building, Resident, Settlement } from '../../src/game/types';
 import { isGate, isWall } from '../../src/game/buildings';
 import { ringLv, ringR, TOWER_INSET } from '../../src/game/ring';
-import { cellCenter, residentPassable, standCell } from '../../src/world/nav';
+import { cellCenter, findPath, openCell, residentPassable, standCell, wallBetween } from '../../src/world/nav';
 import { chapelOf } from '../../src/game/settlement';
 import { damageBuilding } from '../../src/game/village';
 import * as Watch from '../../src/game/watch';
@@ -1175,5 +1175,174 @@ describe('破れ目ふさぎ（§36）', () => {
     expect(b.plug).toBeFalsy();
     expect(b.hp).toBe(b.maxHp);
     expect(b.patched).toBe(true);
+  });
+});
+
+describe('着けない持ち場（§36）', () => {
+  /** 夜番を一人決める（大工は傷んだ柵を継ぎはぎしに行くので外す）。 */
+  function onDuty(g: Game, s: Settlement): Resident {
+    jumpToDusk(g);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.job !== 'carpenter')!;
+    setDuty(g, s, [r]);
+    return r;
+  }
+
+  /** 集落の中の、立てる所（道探しの始め）。 */
+  function inside(g: Game, s: Settlement): { x: number; y: number } {
+    return cellCenter(standCell(g.world, s.x, s.y));
+  }
+
+  test('持ち場の升目が、まわりの建物・柵に閉じ込められた隙間なら、そばの入れる所を持ち場にする', () => {
+    // 種 9・12 では、石壁の石段のそばに見張り台が建ち、石段の下の一升だけが縦横を塞がれていた（立てても歩いて入れない）。
+    const g = newGame();
+    const s = village(g);
+    const r = onDuty(g, s);
+    const p0 = Watch.postOf(g, s, r);
+    const w = g.world, k0 = w.cellOf(p0.x, p0.y);
+    for (const d of [1, -1, GRID_W, -GRID_W]) w.nav[k0 + d] = 2;
+    w.navVersion++;
+    const c = inside(g, s);
+    expect(findPath(w, c.x, c.y, p0.x, p0.y, -1, 60000), '元の持ち場には入れない').toBeNull();
+    const p = Watch.postOf(g, s, r);
+    expect(findPath(w, c.x, c.y, p.x, p.y, -1, 60000), '持ち場へ歩いて行ける').not.toBeNull();
+    expect(Math.hypot(p.x - p0.x, p.y - p0.y)).toBeLessThan(30);
+  });
+
+  test('立つ所の内側がそばまで塞がっていても、柵の外の升目へはずらさない', () => {
+    const g = newGame();
+    const s = village(g);
+    // 柵のすぐ内側の点のまわり（6 升）の柵の内側を、その一升を残して建物の升目で塞ぐ（そばの空きは柵の外だけ）。
+    const q = side(s, fenceOf(g, s), -14);
+    const w = g.world, k0 = w.cellOf(q.x, q.y), gx = k0 % GRID_W, gy = (k0 / GRID_W) | 0;
+    w.nav[k0] = 0;
+    for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) {
+      const k = gx + x + (gy + y) * GRID_W;
+      const c = cellCenter(k);
+      if (k !== k0 && w.nav[k] === 0 && Math.hypot(c.x - s.x, c.y - s.y) < ringR(s) - 6) w.nav[k] = 2;
+    }
+    w.navVersion++;
+    const k = openCell(w, q.x, q.y);
+    expect(k).toBeGreaterThanOrEqual(0);
+    const c = cellCenter(k);
+    expect(wallBetween(w, q.x, q.y, c.x, c.y), '柵を挟んだ升目を選ばない').toBe(false);
+  });
+
+  test('警鐘の破れ目が閉じ込められた隙間なら、駆けつける所はそばの入れる所（歩く姿のまま止まらない）', () => {
+    const g = newGame();
+    const s = village(g);
+    const r = onDuty(g, s);
+    const p0 = Watch.postOf(g, s, r);
+    // 破れ目の一升を残して、まわり 2 升を建物の升目で塞ぐ（入れる所は 3 升先）。
+    const q = side(s, p0, -40);
+    const w = g.world, k0 = w.cellOf(q.x, q.y), gx = k0 % GRID_W, gy = (k0 / GRID_W) | 0;
+    for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) {
+      const k = gx + x + (gy + y) * GRID_W, m = Math.max(Math.abs(x), Math.abs(y));
+      if (w.navOwner[k] >= 0) continue;
+      w.nav[k] = m === 0 || m === 3 ? 0 : 2;
+    }
+    w.navVersion++;
+    const c = cellCenter(k0);
+    const hold = () => g.watchAlarm.set(s.id, { x: c.x, y: c.y, quiet: 0 });
+    hold();
+    const p = side(s, p0, -100);
+    r.x = p.x; r.y = p.y;
+    run(g, 15, { each: hold });
+    let walking = 0, n = 0;
+    run(g, 10, { each: () => { hold(); n++; if (r.state === 'walk') walking++; } });
+    expect(walking / n, '歩く姿のコマの割合').toBeLessThan(0.2);
+  });
+
+  test('柵の内のそばに入れる所がなくても、柵の外の升目へはずらさない（閉じ込められた隙間でも内に残す）', () => {
+    const g = newGame();
+    const s = village(g);
+    // 柵のすぐ内側の点の、その升目を建物で塞ぎ、まわりの柵の内側は一升の隙間（縦横を塞いだ升目）だけにする。
+    const b = fenceOf(g, s), q = side(s, b, -14), h = side(s, b, -50);
+    const w = g.world, k0 = w.cellOf(q.x, q.y), gx = k0 % GRID_W, gy = (k0 / GRID_W) | 0;
+    const hole = w.cellOf(h.x, h.y);
+    for (let y = -7; y <= 7; y++) for (let x = -7; x <= 7; x++) {
+      const k = gx + x + (gy + y) * GRID_W;
+      const c = cellCenter(k);
+      if (w.nav[k] === 0 && !wallBetween(w, q.x, q.y, c.x, c.y)) w.nav[k] = 2;
+    }
+    w.nav[hole] = 0;
+    w.navVersion++;
+    const k = openCell(w, q.x, q.y);
+    const c = cellCenter(k);
+    expect(k).toBeGreaterThanOrEqual(0);
+    expect(wallBetween(w, q.x, q.y, c.x, c.y), '柵を挟まない').toBe(false);
+  });
+
+  test('柵の外から持ち場へ着けない時は、柵の外で立ち止まらない', () => {
+    const g = newGame();
+    const s = village(g);
+    const r = onDuty(g, s);
+    const p0 = Watch.postOf(g, s, r);
+    const w = g.world, k0 = w.cellOf(p0.x, p0.y), gx = k0 % GRID_W, gy = (k0 / GRID_W) | 0;
+    for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
+      const k = gx + x + (gy + y) * GRID_W;
+      if (Math.max(Math.abs(x), Math.abs(y)) === 4) w.nav[k] = 2;
+      else if (w.nav[k] !== 0 && w.navOwner[k] < 0) w.nav[k] = 0;
+    }
+    w.navVersion++;
+    // 柵の外、持ち場の向かいに立たせる。
+    const p = side(s, p0, 70);
+    const c = cellCenter(standCell(w, p.x, p.y));
+    r.x = c.x; r.y = c.y;
+    expect(Math.hypot(r.x - s.x, r.y - s.y)).toBeGreaterThan(ringR(s));
+    run(g, Residents.GIVE_UP_SEC + 10);
+    const out = Math.hypot(r.x - s.x, r.y - s.y) > ringR(s) - 4;
+    expect(out && g.watchPostHold.has(r.id), '柵の外で立つ覚えを付けない').toBe(false);
+    // 道のないまま遠くで着いたことにされる間は、今までどおり立つ姿になる（歩く姿のまま柵に向かい続けない）。
+    let walking = 0, n = 0;
+    run(g, 10, { each: () => { n++; if (r.state === 'walk') walking++; } });
+    expect(walking / n, '歩く姿のコマの割合').toBeLessThan(0.5);
+  });
+
+  test('持ち場へ歩いて着けなければ、その夜は着けた所で立ち、一晩じゅう歩き続けない', () => {
+    const g = newGame();
+    const s = village(g);
+    const r = onDuty(g, s);
+    const p0 = Watch.postOf(g, s, r);
+    // 持ち場のまわりを、建物の升目の囲いで閉じる（囲いの中は空いているが、外からは入れない）。囲いは集落の真ん中から見て
+    //   持ち場の向こうへずらし、持ち場のすぐ手前を囲いの壁にする（すぐそばまで来て、そこから入れない）。
+    const w = g.world, k0 = w.cellOf(p0.x, p0.y);
+    const ox = p0.x - s.x, oy = p0.y - s.y, horiz = Math.abs(ox) > Math.abs(oy);
+    const gx = (k0 % GRID_W) + (horiz ? 3 * Math.sign(ox) : 0), gy = ((k0 / GRID_W) | 0) + (horiz ? 0 : 3 * Math.sign(oy));
+    for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
+      const k = gx + x + (gy + y) * GRID_W;
+      if (Math.max(Math.abs(x), Math.abs(y)) === 4) w.nav[k] = 2;
+      else if (w.nav[k] !== 0 && w.navOwner[k] < 0) w.nav[k] = 0;
+    }
+    w.navVersion++;
+    const c = inside(g, s);
+    expect(findPath(w, c.x, c.y, p0.x, p0.y, -1, 60000), '持ち場には入れない').toBeNull();
+    expect(Watch.postOf(g, s, r), '囲いの中は広いので、持ち場はずれない').toEqual(p0);
+    const p = side(s, p0, -60);
+    r.x = p.x; r.y = p.y;
+    run(g, Residents.GIVE_UP_SEC + 10);
+    // 着けないと分かった後は、歩く姿のまま止まらない（しばらくの間、歩いているコマを数える）。
+    let walking = 0, n = 0;
+    const x0 = r.x, y0 = r.y;
+    run(g, 20, { each: () => { n++; if (r.moving || r.state === 'walk') walking++; } });
+    expect(walking / n, '歩いているコマの割合').toBeLessThan(0.1);
+    expect(Math.hypot(r.x - x0, r.y - y0)).toBeLessThan(10);
+    expect(Math.hypot(r.x - s.x, r.y - s.y)).toBeLessThan(ringR(s));
+    expect(g.watchPostHold.has(r.id), '着けない持ち場を覚えた').toBe(true);
+    // 夜のうちに囲いが崩れて（地面が変われば）、また持ち場へ歩く。
+    const keep = w.nav.slice();
+    for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
+      const k = gx + x + (gy + y) * GRID_W;
+      if (Math.max(Math.abs(x), Math.abs(y)) === 4 && w.navOwner[k] < 0) w.nav[k] = 0;
+    }
+    w.navVersion++;
+    run(g, 10, { until: () => Math.hypot(r.x - p0.x, r.y - p0.y) < 8 });
+    expect(Math.hypot(r.x - p0.x, r.y - p0.y), '囲いが崩れたら持ち場へ着く').toBeLessThan(8);
+    w.nav.set(keep);
+    w.navVersion++;
+    // 止まった所を離れれば（戦い・警鐘の後など）、離れた所で立ち尽くさず、また持ち場の方へ歩く。
+    const q = side(s, p0, -100);
+    r.x = q.x; r.y = q.y;
+    run(g, 3);
+    expect(Math.hypot(r.x - p0.x, r.y - p0.y), '持ち場の方へ戻る').toBeLessThan(Math.hypot(q.x - p0.x, q.y - p0.y) - 15);
   });
 });

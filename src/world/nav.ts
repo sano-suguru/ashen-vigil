@@ -356,21 +356,75 @@ let jobOn: PathJob | null = null;
  * 近くに通れる格子がなければ -1。歩く側は、ここに着いたら着いたとみなす（設計書 §31）。
  */
 export function standCell(world: World, tx: number, ty: number, allowOwner = -1): number {
-  const goal = world.cellOf(tx, ty);
   // 木の幹の間の小さな隙間は、立てても出入りできないので選ばない。
-  const ok = (k: number) => (residentPassable(world, k) && !inPocket(world, k)) || (allowOwner >= 0 && world.navOwner[k] === allowOwner);
-  if (ok(goal)) return goal;
+  return nearestCell(world, tx, ty, (k) => (residentPassable(world, k) && !inPocket(world, k)) || (allowOwner >= 0 && world.navOwner[k] === allowOwner));
+}
+
+/**
+ * standCell と同じく近くの立てる格子を選ぶが、建物・柵・木などに縦横を囲まれた小さな隙間（shutIn）も選ばない。
+ * 立てても歩いて入れないので、そこを行き先にすると、すぐそばで足踏みし続ける。(tx, ty) から柵・石壁・閉じた門を挟んだ
+ * 格子へもずらさない（柵の内の立つ所を、柵の外にしない）。ただし (tx, ty) が柵の升目の上にある時と、開いた門の向こうは
+ * 見分けられない。どこにもなければ standCell と同じ。
+ */
+export function openCell(world: World, tx: number, ty: number): number {
+  const near = (c: number): boolean => {
+    if (!residentPassable(world, c) || inPocket(world, c)) return false;
+    const p = cellCenter(c);
+    return !wallBetween(world, tx, ty, p.x, p.y);
+  };
+  const k = nearestCell(world, tx, ty, near, (c) => !shutIn(world, c));
+  if (k >= 0) return k;
+  // 同じ側に入れる所がなければ、同じ側の隙間（歩いて着けなければ、その手前で立つ）。それもなければ standCell。
+  const k2 = nearestCell(world, tx, ty, near);
+  return k2 >= 0 ? k2 : standCell(world, tx, ty);
+}
+
+/** 隙間とみなす広さを数える時の入れ物（使い回す）。 */
+const shutQ = new Int32Array(POCKET);
+
+/**
+ * 格子 k が、建物・柵・木など（地面の陸の塊には数えない物）に囲まれた小さな隙間か：縦横にたどれる通れる格子が POCKET に
+ * 満たない。道探しは斜めに角を切らないので、縦横だけでたどる。門は開いていても閉じていても通れるとする（門の開け閉めで
+ * 持ち場や登り口が変わらないように。門の開け閉めでは地面の版が上がらない）。
+ */
+export function shutIn(world: World, k: number): boolean {
+  const nav = world.nav;
+  let n = 0;
+  shutQ[n++] = k;
+  for (let i = 0; i < n; i++) {
+    const c = shutQ[i], gx = c % GRID_W;
+    for (let d = 0; d < 4; d++) {
+      if ((d === 0 && gx === GRID_W - 1) || (d === 1 && gx === 0)) continue;
+      const nk = c + (d === 0 ? 1 : d === 1 ? -1 : d === 2 ? GRID_W : -GRID_W);
+      if (nk < 0 || nk >= nav.length || (nav[nk] !== N_FREE && nav[nk] !== N_GATE)) continue;
+      let seen = false;
+      for (let j = 0; j < n; j++) if (shutQ[j] === nk) { seen = true; break; }
+      if (seen) continue;
+      if (n === POCKET) return false;
+      shutQ[n++] = nk;
+    }
+  }
+  return n < POCKET;
+}
+
+/**
+ * (tx, ty) の格子が ok ならその格子、でなければ近くの ok な格子のうち最も近いもの。なければ -1。
+ * last は重い確かめで、ok な格子のうち、それまでの一番より近い物にだけ掛ける。
+ */
+function nearestCell(world: World, tx: number, ty: number, ok: (k: number) => boolean, last?: (k: number) => boolean): number {
+  const goal = world.cellOf(tx, ty);
+  if (ok(goal) && (!last || last(goal))) return goal;
   let best = -1, bd = 1e9;
   const gx0 = goal % GRID_W, gy0 = (goal / GRID_W) | 0;
   for (let r = 1; r < 6 && best < 0; r++)
     for (let dy = -r; dy <= r; dy++)
-      for (let dx = -r; dx <= r; dx++) {
+      for (let dx = -r; dx <= r; dx += Math.abs(dy) === r ? 1 : 2 * r) { // 輪の縁だけ（内は前の輪で見た）
         const gx = gx0 + dx, gy = gy0 + dy;
         if (gx < 0 || gy < 0 || gx >= GRID_W || gy >= GRID_H) continue;
         const k = gx + gy * GRID_W;
-        if (!ok(k)) continue;
         const d = dx * dx + dy * dy;
-        if (d < bd) { bd = d; best = k; }
+        if (d >= bd || !ok(k) || (last && !last(k))) continue;
+        bd = d; best = k;
       }
   return best;
 }

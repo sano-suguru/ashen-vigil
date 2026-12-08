@@ -74,6 +74,9 @@ let fenceRL: typeof Sortie.fenceR | undefined;
 const fenceR: typeof Sortie.fenceR = (g, s) => (fenceRL ??= Sortie.fenceR)(g, s);
 let followSpotL: typeof Sortie.followSpot | undefined;
 const followSpot: typeof Sortie.followSpot = (g, s, r) => (followSpotL ??= Sortie.followSpot)(g, s, r);
+// 警鐘の破れ目の立つ所（watch.ts。守り手ごとに毎コマ呼ぶので手元に写す。読み込み合いのため、初めて使う時に）。
+let standAtL: typeof Watch.standAt | undefined;
+const watchStandAt: typeof Watch.standAt = (g, x, y) => (standAtL ??= Watch.standAt)(g, x, y);
 let climbsAtFrontL: typeof Watch.climbsAtFront | undefined;
 const climbsAtFront: typeof Watch.climbsAtFront = (g, s, r) => (climbsAtFrontL ??= Watch.climbsAtFront)(g, s, r);
 import { footprint as footprint_ } from './footprint';
@@ -2245,6 +2248,11 @@ function backOff(g: Game, r: Resident, foe: { x: number; y: number }, dt: number
   return true;
 }
 
+/** 歩いて着けなかった持ち場の代わりに立つ所から、これより離れたら、また持ち場へ歩く。 */
+const HOLD_NEAR = 16;
+/** 歩いて着けなかった持ち場の、このそばで止まった時だけ、そこで立つ。 */
+const HOLD_POST = 40;
+
 /**
  * 持ち場（警鐘の間は破れ目）に立つ。持ち場に着けば、上がれる所（見張り台・石段）に登る（§36）。
  * 高い所にいる者は、警鐘の破れ目が射て届く所なら降りずに射続け、届かなければ降りて駆けつける。
@@ -2273,19 +2281,48 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     }
     return;
   }
-  const at = alarm ? standPoint(g, alarm.x, alarm.y) : post;
+  // 破れ目の立つ所も、持ち場と同じく歩いて入れる所（閉じ込められた隙間を選ばない）。
+  const at = alarm ? watchStandAt(g, alarm.x, alarm.y) : post;
   const toStruck = !alarm && post !== base;
   if (g.watchFrontPerch.has(r.id) && !frontPost(g, home, r)) g.watchFrontPerch.delete(r.id); // 降りたら、前線で登った覚えは捨てる
-  if (toStruck) tookGiveUp(r);
+  // 主人公を助けに入る所（主人公とともに動く）は、持ち場として覚えない。
+  const toPost = !alarm && !toStruck;
+  const fixed = toPost && post !== g.heroBeset;
+  // 持ち場へ歩いて着けないと分かった夜は、着けずに止まった所で立つ（一晩じゅう向かい直して、すぐそばで足踏みし続けない）。
+  //   止まった所を離れた後（戦い・警鐘・聖堂で休んだ後など）は、また持ち場へ歩く（離れた所で立ち尽くさない）。
+  const held = fixed ? g.watchPostHold.get(r.id) : undefined;
+  //   地面が変われば（囲んでいた建物が崩れたなど）、また持ち場へ歩いてみる。
+  if (held && held.day === g.clock.day && held.nav === g.world.navVersion && dist(held.x, held.y, at.x, at.y) < 8 && dist(held.sx, held.sy, r.x, r.y) < HOLD_NEAR) {
+    r.state = 'idle';
+    r.moving = false;
+    faceToward(r, at.x + (at.x - home.x), at.y + (at.y - home.y));
+    return;
+  }
+  if (held) g.watchPostHold.delete(r.id);
+  if (!alarm) tookGiveUp(r);
   // 叩かれている柵へは、門を開けさせずに輪の内を歩く（門から出ない。§31）。道が見つからない時も walkTo は着いたことにするので、
-  //   本当に着いたかを確かめる。
-  const sp = toStruck ? standPoint(g, at.x, at.y) : at;
-  const arrived = toStruck ? walkTo(g, r, sp.x, sp.y, dt, 5, false) : walkToSpot(g, r, at.x, at.y, dt, alarm ? 16 : 5);
-  if (toStruck && (arrived ? Math.hypot(r.x - sp.x, r.y - sp.y) > 20 : tookGiveUp(r))) {
+  //   本当に着いたかを確かめる（持ち場へも同じ）。
+  const sp = alarm ? at : standPoint(g, at.x, at.y);
+  const arrived = toStruck ? walkTo(g, r, sp.x, sp.y, dt, 5, false) : alarm ? walkToSpot(g, r, at.x, at.y, dt, 16) : walkTo(g, r, sp.x, sp.y, dt, 5);
+  // 道のないまま遠くで着いたことにされたか。
+  const far = arrived && Math.hypot(r.x - sp.x, r.y - sp.y) > 20;
+  if (toStruck && (arrived ? far : tookGiveUp(r))) {
     // 叩かれている柵の内側へ着けなければ（家と柵の間の隙間など）、その夜はそこへは寄らない。
     const sk = g.watchStruckSkip.get(r.id) ?? [];
     sk.push({ x: at.x, y: at.y });
     g.watchStruckSkip.set(r.id, sk);
+    return;
+  }
+  if (toPost && (far || (!arrived && tookGiveUp(r)))) {
+    // 柵の内の、持ち場のすぐそばで止まった時だけ、その夜はそこで立つ。柵の外や遠くで止まったのなら、今までどおり
+    //   着いたことにされた時は立ち（登り口でない所からは登らない）、諦めた時は次のコマから向かい直す。
+    const hold = fixed && dist(r.x, r.y, sp.x, sp.y) < HOLD_POST && inRing(home, r.x, r.y) && !wallBetween(g.world, r.x, r.y, sp.x, sp.y);
+    if (hold) g.watchPostHold.set(r.id, { x: at.x, y: at.y, sx: r.x, sy: r.y, day: g.clock.day, nav: g.world.navVersion });
+    if (hold || far) {
+      r.state = 'idle';
+      r.moving = false;
+      faceToward(r, at.x + (at.x - home.x), at.y + (at.y - home.y));
+    }
     return;
   }
   if (arrived) {

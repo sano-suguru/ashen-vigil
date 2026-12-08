@@ -8,7 +8,7 @@ import { Rng } from '../core/rng';
 import { BUILD_DEFS, isStanding as isStanding_, isWall, isGate } from './buildings';
 import { ringLv, ringR, onRing as onRing_ } from './ring';
 import { chapelOf } from './settlement';
-import { standCell as standCell_, cellCenter as cellCenter_, residentPassable as residentPassable_, wallBetween as wallBetween_ } from '../world/nav';
+import { openCell as openCell_, cellCenter as cellCenter_, wallBetween as wallBetween_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE } from './constants';
 import { hits as hits_, W_FOOT as W_FOOT_, residentLevel as residentLevel_, bodyLevel as bodyLevel_, H_PERCH as H_PERCH_, TOP_AT as TOP_AT_, onTop } from './height';
 import * as Npc from './npc';
@@ -18,7 +18,7 @@ export { onTop };
 // 屍車・墓虫が毎コマ柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
 const isGate_ = isGate;
 // 主人公の F の札（登れる所を探す）が毎コマ呼ぶ物も、手元に写す（CLAUDE.md）。
-const dist = dist_, isStanding = isStanding_, onRing = onRing_, standCell = standCell_, cellCenter = cellCenter_, residentPassable = residentPassable_, wallBetween = wallBetween_;
+const dist = dist_, isStanding = isStanding_, onRing = onRing_, openCell = openCell_, cellCenter = cellCenter_, wallBetween = wallBetween_;
 const hits = hits_, W_FOOT = W_FOOT_, residentLevel = residentLevel_, bodyLevel = bodyLevel_, H_PERCH = H_PERCH_;
 
 /** 持ち場の数（見張りを含む）。輪の段ごと。 */
@@ -174,9 +174,12 @@ export function stairOf(b: Building): { foot: { x: number; y: number }; top: { x
   };
 }
 
-/** 地面の点を、住民の立てる升目の真ん中に寄せる。 */
-function standAt(g: Game, x: number, y: number): { x: number; y: number } {
-  const k = residentPassable(g.world, g.world.cellOf(x, y)) ? g.world.cellOf(x, y) : standCell(g.world, x, y);
+/**
+ * 地面の点を、住民の立てる升目の真ん中に寄せる。建物・柵に縦横を囲まれた小さな隙間（石段の下に見張り台が建った所など）は、
+ * 立てても歩いて入れないので、そばの入れる升目に寄せる（持ち場・登り口・寄る所をそこにすると、すぐそばで一晩じゅう足踏みする）。
+ */
+export function standAt(g: Game, x: number, y: number): { x: number; y: number } {
+  const k = openCell(g.world, x, y);
   return k >= 0 ? cellCenter(k) : { x, y };
 }
 
@@ -1011,6 +1014,7 @@ export function onDawn(g: Game): void {
   g.watchStruckGoing.clear();
   g.watchFoe.clear();
   g.watchStruckSkip.clear();
+  g.watchPostHold.clear();
   g.watchStruckPerch.clear();
   g.watchFrontPerch.clear();
   g.watchFalling.clear();
