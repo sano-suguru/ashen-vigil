@@ -920,21 +920,17 @@ function healSick(g: Game, r: Resident, s: Settlement, sick: Resident[]): boolea
   return false;
 }
 
-/** 司祭が診る相手：体力が 7 割を切った住民と騎士（騎士は体で測る。§39）。いちばん深い傷から。 */
+/** 司祭が診る相手：体力が 7 割を切った住民と騎士（騎士は体で測る。§39。主人公は追わない。§40）。いちばん深い傷から。 */
 function hurtTarget(g: Game, r: Resident, s: Settlement): { id: number; x: number; y: number } | null {
   let best: { id: number; x: number; y: number; f: number } | null = null;
   const gu = healGaveUp.get(r);
   const skip = gu && gu.until > nowOf(g) ? gu.id : -1;
   for (const o of g.rOf(s)) {
-    if (o.id === skip || o.id === r.id || o.id === g.heroRid || o.job === 'knight' || o.hp >= 70 || o.down || o.inside != null || dist(o.x, o.y, s.x, s.y) >= RING_R + 40) continue;
-    const f = footOf(g, o); // 高い所の見張りは、登り口で診る
-    if (!best || o.hp / 100 < best.f) best = { id: o.id, x: f.x, y: f.y, f: o.hp / 100 };
-  }
-  for (const n of g.npcs) {
-    if (n.rid === skip || n.sid !== s.id || n.rid == null || n.dead || n.gone || n.assault != null || n.duel != null || n.hp >= n.maxHp * 0.7 || dist(n.x, n.y, s.x, s.y) >= RING_R + 40) continue;
-    const o = g.resident(n.rid);
-    if (!o || !healAt(g, o)) continue;
-    if (!best || n.hp / n.maxHp < best.f) best = { id: n.rid, x: n.x, y: n.y, f: n.hp / n.maxHp };
+    if (o.id === skip || o.id === r.id || o.down) continue;
+    const at = healAt(g, o); // 居場所（騎士は体）と、診られる相手か
+    if (!at || !inHealRange(at.x, at.y, s)) continue;
+    const f = at.kb ? at.kb.hp / at.kb.maxHp : o.hp / 100; // 騎士は体の傷で測る（§39）
+    if (f < 0.7 && (!best || f < best.f)) best = { id: o.id, x: at.x, y: at.y, f };
   }
   return best;
 }
