@@ -128,6 +128,26 @@ describe('前線（§43 の試し）', () => {
     expect(run(g, 20, { until: () => g.watchFront.get(s.id)?.done === true && Watch.perchOf(g, r) == null })).toBe(true);
   });
 
+  test('前線で石段に上がるのは真ん中の一人だけで、ほかはそばに石段があっても地面に並ぶ', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    for (const t of g.bOf(s).filter((o) => o.type === 'watchtower')) t.broken = true;
+    const [r1, r2] = g.rOf(s).filter((o) => Watch.canWatch(g, o) && o.job !== 'watchman');
+    g.watchDuty.set(s.id, { day: g.clock.day, rids: [r1.id, r2.id] });
+    const b = g.bOf(s).find((o) => o.type === 'palisade' && o.ring != null && o.ring % 2 === 0 && o.progress >= 1)!;
+    b.type = 'stonewall';
+    g.navDirty = true;
+    const foot = Watch.stairOf(b).foot;
+    const a = Math.atan2(foot.y - s.y, foot.x - s.x);
+    const u = comer(g, s, a, 150);
+    const R = ringR(s) + 150;
+    run(g, 1, { each: () => { u.x = s.x + Math.cos(a) * R; u.y = s.y + Math.sin(a) * R; u.hp = 999; } });
+    expect(Watch.frontPost(g, s, r2)).not.toBeNull();
+    expect(Watch.climbsAtFront(g, s, r1)).toBe(true);
+    expect(Watch.climbsAtFront(g, s, r2)).toBe(false);
+  });
+
   test('その波を倒し切ったら前線を解き、夜番は持ち場へ戻る。同じ波の残りでは叫び直さない', () => {
     const g = newGame();
     const s = village(g);

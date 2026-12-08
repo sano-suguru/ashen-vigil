@@ -2042,7 +2042,7 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     const dx = at.x - home.x, dy = at.y - home.y;
     faceToward(r, at.x + dx, at.y + dy);
     // 叩かれている柵へ寄った時は、その柵に届くと決めた高い所の下でだけ登る。
-    if (!alarm && armed && (!toStruck || g.watchStruckGoing.get(r.id)?.perch)) {
+    if (!alarm && armed && (toStruck ? g.watchStruckGoing.get(r.id)?.perch : Watch.climbsAtFront(g, home, r))) {
       Watch.climb(g, home, r, at, dt);
       const e2 = g.watchPerch.get(r.id);
       if (e2 && toStruck) g.watchStruckPerch.set(r.id, e2);

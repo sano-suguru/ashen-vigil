@@ -796,7 +796,7 @@ export function update(g: Game, dt: number): void {
 // ---- 前線（§43 の試し） ----
 
 /** 群れの来る方角の前線。a は集落から見た向き、wave は夜の何番目の波か、x・y は前線の真ん中（柵の内側）。 */
-export type Front = { a: number; wave: number; x: number; y: number; done?: boolean; /** 夜番ごとの前線の持ち場（毎コマ求め直さない） */ posts?: Map<number, { x: number; y: number } | null>; /** 持ち場の並びの元（見張り台の数・破れ目）と、それを見た時 */ shape?: number; shapeAt?: number };
+export type Front = { a: number; wave: number; x: number; y: number; done?: boolean; /** 夜番ごとの前線の持ち場（毎コマ求め直さない） */ posts?: Map<number, { x: number; y: number } | null>; /** 持ち場の並びの元（見張り台の数・破れ目）と、それを見た時 */ shape?: number; shapeAt?: number; /** 前線の真ん中で石段に上がる夜番（ほかは地面に並び、そばに石段があっても上がらない） */ climber?: number };
 /** see は群れに気づく、集落の輪からの近さ。gap は前線に並ぶ者の間（輪に沿って）。 */
 export const FRONT = { see: 220, gap: 26 } as const;
 
@@ -862,7 +862,7 @@ export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: 
     let stairs = 0;
     for (const b of g.bOf(s)) if (hasStair(b) && isStanding(b)) stairs++;
     const shape = (stairs * 64 + towers(g, s).length) * 2 + (g.watchBreach.has(s.id) ? 1 : 0);
-    if (shape !== f.shape) { f.shape = shape; f.posts?.clear(); }
+    if (shape !== f.shape) { f.shape = shape; f.posts?.clear(); f.climber = undefined; }
   }
   const memo = (f.posts ??= new Map()).get(r.id);
   if (memo !== undefined) return memo;
@@ -887,14 +887,22 @@ function frontPostOf(g: Game, s: Settlement, r: Resident, f: Front): { x: number
   // 真ん中の一人だけが、すぐそばに石段があれば寄って上がる（離れた石段へ寄って前線を空けない）。ほかは輪の内側の地面に並ぶ
   //   （皆が同じ石段に寄って登らないように）。
   const R = ringR(s) - 22, x = s.x + Math.cos(a) * R, y = s.y + Math.sin(a) * R;
-  return (off === 0 && nearStair(g, s, x, y, FRONT.gap)) || standAt(g, x, y);
+  const stair = off === 0 ? nearStair(g, s, x, y, FRONT.gap) : null;
+  if (stair) f.climber = r.id;
+  return stair ?? standAt(g, x, y);
+}
+
+/** 持ち場に着いた夜番が、そこの高い所に上がってよいか。前線に並ぶ間は、前線の真ん中の一人だけ（§43 の試し）。 */
+export function climbsAtFront(g: Game, s: Settlement, r: Resident): boolean {
+  return !frontPost(g, s, r) || g.watchFront.get(s.id)?.climber === r.id;
 }
 
 /** 建物が破られた（village.ts の damageBuilding から）。柵・門・家・聖堂なら警鐘、柵・門なら破られた所を覚える。 */
 export function onBroken(g: Game, b: Building, plugged = false): void {
   const s = g.settlement(b.sid);
   if (!s || !g.night) return;
-  g.watchFront.get(s.id)?.posts?.clear(); // 破れ目・石段が変わったので、前線の持ち場を求め直す（§43 の試し）
+  const f = g.watchFront.get(s.id);
+  if (f) { f.posts?.clear(); f.climber = undefined; } // 破れ目・石段が変わったので、前線の持ち場を求め直す（§43 の試し）
   // 急ごしらえで塞いだ山がまた破られたら、同じ所でも新しい破れ目として叫ぶ（叫んだ覚えから外す）。
   const a = plugged ? g.watchAlarm.get(s.id) : undefined;
   if (a?.told) a.told = a.told.filter((t) => t.bid !== b.id && Math.hypot(t.x - b.x, t.y - b.y) >= SAME_R);
