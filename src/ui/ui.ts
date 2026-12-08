@@ -78,6 +78,12 @@ export interface DialogOption {
   action: () => void;
   disabled?: boolean;
   note?: string;
+  /** 行の右に並べる今の値（設定の一覧）。 */
+  value?: string | HTMLElement;
+  /** ←→ で値を上げ下げする行（音量）。この行は決定では何もしない。 */
+  adjust?: (d: number) => void;
+  /** 選んでいる時だけ、一覧の下に一行出す説明。 */
+  desc?: string;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -156,6 +162,8 @@ export class UI {
   private typing: Typing | null = null;
   private opts: { el: HTMLElement; opt: DialogOption }[] = [];
   private cursor = 0;
+  /** 選んでいる行の説明を出す所（説明のある一覧の時だけ）。 */
+  private optDesc: HTMLElement | null = null;
   /** 開いている画面の種類。 */
   mode: 'none' | 'dialog' | 'notebook' | 'menu' | 'intro' | 'closing' = 'none';
   /** 住民手帳の頁（住民・集落）。 */
@@ -473,6 +481,7 @@ export class UI {
     this.modal.innerHTML = '';
     this.modal.classList.add('open');
     this.opts = [];
+    this.optDesc = null;
     this.typing = null;
     const panel = el('div', `panel iron ${cls}`);
     this.modal.appendChild(panel);
@@ -483,10 +492,17 @@ export class UI {
   private optionList(options: DialogOption[], def: number): HTMLElement {
     const box = el('div', 'options');
     this.opts = [];
+    this.optDesc = null;
     options.forEach((o, i) => {
       const row = el('div', `opt${o.disabled ? ' disabled' : ''}`);
       row.append(el('span', 'lbl', o.label));
       if (o.note) row.append(el('span', 'note small', o.note));
+      if (o.value != null) {
+        row.classList.add('has-val');
+        const v = el('span', 'opt-val');
+        v.append(o.value);
+        row.append(v);
+      }
       row.onmouseenter = () => {
         if (!o.disabled) this.setCursor(i);
       };
@@ -500,6 +516,10 @@ export class UI {
       box.appendChild(row);
       this.opts.push({ el: row, opt: o });
     });
+    if (options.some((o) => o.desc)) {
+      this.optDesc = el('div', 'opt-desc small');
+      box.appendChild(this.optDesc);
+    }
     let start = Math.min(Math.max(0, def < 0 ? options.length + def : def), options.length - 1);
     while (start > 0 && options[start]?.disabled) start--;
     this.setCursor(start, true);
@@ -511,6 +531,7 @@ export class UI {
     if (i !== this.cursor && !silent) this.onSound?.('move');
     this.cursor = i;
     this.opts.forEach((o, j) => o.el.classList.toggle('sel', j === i));
+    if (this.optDesc) this.optDesc.textContent = this.opts[i]?.opt.desc ?? '';
     this.opts[i]?.el.scrollIntoView({ block: 'nearest' });
   }
 
@@ -532,9 +553,17 @@ export class UI {
       return true;
     }
     const o = this.opts[this.cursor];
-    if (!o || o.opt.disabled) return false;
+    if (!o || o.opt.disabled || o.opt.adjust) return false;
     this.onSound?.('select');
     o.opt.action();
+    return true;
+  }
+
+  /** ←→ で、選んでいる行の値を上げ下げする（設定の音量）。上げ下げできる行でなければ false。 */
+  adjust(d: number): boolean {
+    const o = this.opts[this.cursor];
+    if (!o?.opt.adjust || o.opt.disabled) return false;
+    o.opt.adjust(d);
     return true;
   }
 
@@ -1003,76 +1032,63 @@ export class UI {
     p.appendChild(this.optionList([{ label: '戻る', action: () => this.menu(g) }], 0));
   }
 
+  /**
+   * 設定。一行に名前と今の値を並べ、その行で値を変える（設計書 §9）。決定で切り替え、音量は ←→ か目盛りを押して上げ下げする。
+   */
   settings(g: Game): void {
     this.mode = 'menu';
     const p = this.openPanel('settings');
     p.appendChild(el('h2', '', '設定'));
     const steps = 10;
-    // 音量の目盛り（10 段）。一段目をもう一度押すと 0（切る）。
-    const volRow = (label: string, get: () => number, set: (v: number) => void) => {
-      const row = el('div', 'set-row');
-      row.appendChild(el('span', '', label));
+    // 音量の行（10 段の目盛り）。目盛りの一段目をもう一度押すと 0（切る）。
+    const volOpt = (label: string, get: () => number, set: (v: number) => void, desc?: string): DialogOption => {
       const vol = el('div', 'vol');
       const paint = () => Array.from(vol.children).forEach((c, i) => c.classList.toggle('on', i < Math.round(get() * steps)));
       for (let i = 0; i < steps; i++) {
         const b = el('i');
-        b.onclick = () => {
+        b.onclick = (e) => {
+          e.stopPropagation();
           set((i + 1) / steps === get() && i === 0 ? 0 : (i + 1) / steps);
           paint();
         };
         vol.appendChild(b);
       }
       paint();
-      row.appendChild(vol);
-      p.appendChild(row);
-      return (d: number) => {
-        set(Math.max(0, Math.min(1, Math.round((get() + d) * steps) / steps)));
-        paint();
+      return {
+        label,
+        value: vol,
+        desc,
+        action: () => {},
+        adjust: (d) => {
+          const v = Math.max(0, Math.min(1, Math.round((get() + d / steps) * steps) / steps));
+          if (v === get()) return;
+          set(v);
+          paint();
+          this.onSound?.('select');
+        },
       };
     };
-    const setVol = volRow('音量', () => this.volume, (v) => { this.volume = v; this.onVolume?.(v); });
-    const setMusic = volRow('音楽', () => this.musicVolume, (v) => { this.musicVolume = v; this.onMusicVolume?.(v); });
     const fxNames: Record<string, string> = { high: '高', low: '低（軽くする）', off: '切' };
-    const fxRow = el('div', 'set-row');
-    fxRow.append(el('span', '', '画面の効果'), el('span', 'set-val', this.fxAvailable ? fxNames[this.fxLevel] : '切（この環境では使えない）'));
-    p.appendChild(fxRow);
-    const fpsRow = el('div', 'set-row');
-    fpsRow.append(el('span', '', 'fps の表示'), el('span', 'set-val', this.showFps ? '出す' : '出さない'));
-    p.appendChild(fpsRow);
-    const tipRow = el('div', 'set-row');
-    tipRow.append(el('span', '', '住民の助言'), el('span', 'set-val', this.tipsOn ? '出す' : '出さない'));
-    p.appendChild(tipRow);
-    const reportRow = el('div', 'set-row');
-    reportRow.append(el('span', '', '開発者への記録'), el('span', 'set-val', this.reportOn ? '送る' : '送らない'));
-    p.appendChild(reportRow);
     const order = ['high', 'low', 'off'];
-    p.appendChild(this.optionList([
-      { label: '音を大きく', action: () => setVol(0.1) },
-      { label: '音を小さく', action: () => setVol(-0.1) },
-      { label: '音楽を大きく', action: () => setMusic(0.1) },
-      { label: '音楽を小さく', note: '（いちばん小さくすると切る）', action: () => setMusic(-0.1) },
-      {
-        label: '画面の効果を切り替える',
-        note: '（光・にじみ・箱庭のぼかし・霧）',
-        disabled: !this.fxAvailable,
-        action: () => {
+    // 決定で値を切り替える行。開き直さずに、その場で値の表示だけを書き換える。
+    const toggle = (label: string, show: () => string, flip: () => void, desc?: string): DialogOption => {
+      const v = el('span', '', show());
+      return { label, value: v, desc, action: () => { flip(); v.textContent = show(); } };
+    };
+    const opts: DialogOption[] = [
+      volOpt('音量', () => this.volume, (v) => { this.volume = v; this.onVolume?.(v); }),
+      volOpt('音楽', () => this.musicVolume, (v) => { this.musicVolume = v; this.onMusicVolume?.(v); }, 'いちばん小さくすると切る'),
+      this.fxAvailable
+        ? toggle('画面の効果', () => fxNames[this.fxLevel], () => {
           this.fxLevel = order[(order.indexOf(this.fxLevel) + 1) % order.length];
           this.onFx?.(this.fxLevel);
-          this.settings(g);
-        },
-      },
-      { label: 'fps の表示を切り替える', action: () => { this.showFps = !this.showFps; this.onFps?.(this.showFps); this.settings(g); } },
-      {
-        label: '住民の助言を切り替える',
-        note: '（初めての場面で教わる）',
-        action: () => { this.tipsOn = !this.tipsOn; this.onTips?.(this.tipsOn); this.settings(g); },
-      },
-      {
-        label: '開発者への記録を切り替える',
-        // 送っている中身と食い違わないよう、記録の種類を足したら一緒に直す（設計書 §43）。
-        note: '（動作が重くなった時の様子を開発者に送ります。名前や遊んだ内容は送りません）',
-        action: () => { this.reportOn = !this.reportOn; this.onReport?.(this.reportOn); this.settings(g); },
-      },
+        }, '光・にじみ・箱庭のぼかし・霧')
+        : { label: '画面の効果', value: '切（この環境では使えない）', disabled: true, action: () => {} },
+      toggle('fps の表示', () => (this.showFps ? '出す' : '出さない'), () => { this.showFps = !this.showFps; this.onFps?.(this.showFps); }),
+      toggle('住民の助言', () => (this.tipsOn ? '出す' : '出さない'), () => { this.tipsOn = !this.tipsOn; this.onTips?.(this.tipsOn); }, '初めての場面で教わる'),
+      // 説明は、送っている中身と食い違わないよう、記録の種類を足したら一緒に直す（設計書 §43）。
+      toggle('開発者への記録', () => (this.reportOn ? '送る' : '送らない'), () => { this.reportOn = !this.reportOn; this.onReport?.(this.reportOn); },
+        '動作が重くなった時の様子を開発者に送ります。名前や遊んだ内容は送りません'),
       { label: 'クレジット', note: '（録音と文字）', action: () => this.credits(g) },
       {
         label: '新しい世界を始める',
@@ -1082,7 +1098,8 @@ export class UI {
         ]),
       },
       { label: '戻る', action: () => this.menu(g) },
-    ], -1));
+    ];
+    p.appendChild(this.optionList(opts, -1));
   }
 
   /** クレジット：借りた録音と文字の作者とライセンス（設計書 §35。出どころの詳しいことは src/assets の LICENSE.md）。 */

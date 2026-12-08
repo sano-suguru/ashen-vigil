@@ -93,31 +93,73 @@ function landLabels(world: World): Int32Array {
   return landOf!;
 }
 
-/** 陸の塊を初めから数える。 */
+/**
+ * 陸の塊を数える時の、行ごとの空いた升目の続き（run）の入れ物（使い回す）。始まり・終わり（含まない）・つながりの親。
+ * 続きの数は、どの行も升目の半分を越えない。
+ */
+const runStart = new Int32Array(Math.ceil(GRID_W / 2) * GRID_H);
+const runEnd = new Int32Array(runStart.length);
+const runParent = new Int32Array(runStart.length);
+/** 続きの、塊の番号（数え直しのたびに書き直す）。 */
+const runLabel = new Int32Array(runStart.length);
+
+function runRoot(i: number): number {
+  const p = runParent;
+  while (p[i] !== i) {
+    p[i] = p[p[i]];
+    i = p[i];
+  }
+  return i;
+}
+
+/**
+ * 陸の塊を初めから数える。升目を一つずつたどらず、行ごとの空いた升目の続きを、上の行の重なる続きとつなぐ
+ * （季節や嵐で川の様子が変わるたびに数え直すので、軽く。たどる升目の数ではなく続きの数で済む）。
+ * 塊の番号は、升目を左上から順に見て、初めて出会った順（一つずつたどる数え方と同じ番号）。
+ */
 function countLand(world: World): void {
   const n = GRID_W * GRID_H;
   const lab = landOf && landOf.length === n ? landOf : new Int32Array(n);
-  lab.fill(-1);
   // 読み込んだ値は手元に写す（全升目を回る繰り返しのため。CLAUDE.md）。
-  const base = world.baseNav, FREE = N_FREE, W = GRID_W;
-  const stack = new Int32Array(n);
-  const sizes: number[] = [];
-  let id = 0;
-  for (let k0 = 0; k0 < n; k0++) {
-    if (lab[k0] >= 0 || base[k0] !== FREE) continue;
-    let sp = 0, size = 0;
-    stack[sp++] = k0;
-    lab[k0] = id;
-    while (sp) {
-      const k = stack[--sp], x = k % W;
-      size++;
-      if (x > 0 && lab[k - 1] < 0 && base[k - 1] === FREE) { lab[k - 1] = id; stack[sp++] = k - 1; }
-      if (x < W - 1 && lab[k + 1] < 0 && base[k + 1] === FREE) { lab[k + 1] = id; stack[sp++] = k + 1; }
-      if (k >= W && lab[k - W] < 0 && base[k - W] === FREE) { lab[k - W] = id; stack[sp++] = k - W; }
-      if (k + W < n && lab[k + W] < 0 && base[k + W] === FREE) { lab[k + W] = id; stack[sp++] = k + W; }
+  const base = world.baseNav, FREE = N_FREE, W = GRID_W, H = GRID_H;
+  // 続きの始まりと終わりは、升目の番号で持つ。
+  const rs = runStart, re = runEnd, parent = runParent;
+  let nr = 0, prev0 = 0, prev1 = 0;
+  for (let y = 0; y < H; y++) {
+    const row = y * W, rowEnd = row + W, cur0 = nr;
+    for (let k = row; k < rowEnd; ) {
+      if (base[k] !== FREE) { k++; continue; }
+      rs[nr] = k;
+      while (k < rowEnd && base[k] === FREE) k++;
+      re[nr] = k;
+      parent[nr] = nr;
+      nr++;
     }
-    sizes.push(size);
-    id++;
+    // 上の行の続きのうち、横に重なるものとつなぐ（上下左右のつながり）。どちらも左から並んでいるので、二つの指で一度なめる。
+    let i = prev0, j = cur0;
+    while (i < prev1 && j < nr) {
+      const a0 = rs[i] + W, a1 = re[i] + W;
+      if (a1 > rs[j] && re[j] > a0) {
+        const a = runRoot(i), b = runRoot(j);
+        // 若い番号（先に出会った続き）を親にする。
+        if (a < b) parent[b] = a; else if (b < a) parent[a] = b;
+      }
+      if (a1 < re[j]) i++; else j++;
+    }
+    prev0 = cur0; prev1 = nr;
+  }
+  // 塊の番号は、根（その塊で先に出会った続き。若い番号を親にしたため）に出会った順。
+  lab.fill(-1);
+  const sizes: number[] = [];
+  const rl = runLabel;
+  for (let r = 0; r < nr; r++) {
+    const root = runRoot(r);
+    let id: number;
+    if (root === r) { id = sizes.length; sizes.push(0); }
+    else id = rl[root];
+    rl[r] = id;
+    sizes[id] += re[r] - rs[r];
+    lab.fill(id, rs[r], re[r]);
   }
   landOf = lab; landSize = sizes; landWorld = world; landVer = world.baseVersion;
   world.landOpened.length = 0;
@@ -226,6 +268,12 @@ function patchLand(world: World, lab: Int32Array): boolean {
   opened.length = 0;
   blocked.length = 0;
   return true;
+}
+
+/** 陸の塊の番号（升目ごと。塊の外は -1）と、塊ごとの升目の数（確かめ用）。 */
+export function landParts(world: World): { lab: Int32Array; sizes: readonly number[] } {
+  const lab = landLabels(world);
+  return { lab, sizes: landSize };
 }
 
 /** 升目が、物の間の小さな隙間（入れば出られない）か。 */

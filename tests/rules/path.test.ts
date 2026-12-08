@@ -5,10 +5,11 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
 import { GRID_W, GRID_H, CELL, RAID_RANGE } from '../../src/game/constants';
-import { findPath, residentPassable, cellCenter, standCell, FlowField, N_BUILDING, N_BLOCK, N_WALL, N_GATE, sameLand } from '../../src/world/nav';
+import { findPath, residentPassable, cellCenter, standCell, FlowField, N_BUILDING, N_BLOCK, N_WALL, N_GATE, N_FREE, sameLand, landParts } from '../../src/world/nav';
 import * as Residents from '../../src/game/residents';
 import * as Village from '../../src/game/village';
 import { G_WATER } from '../../src/world/world';
+import { Rng } from '../../src/core/rng';
 import { newGame, teleport, toDay, standSpot, adultOf, STEP } from '../helpers/game';
 
 /** (gx, gy) の格子から右下へ探して、住民が通れる格子。 */
@@ -428,7 +429,65 @@ describe('地図の部分的な直し', () => {
     sameAsRebuild(g, '崖を片付けた後');
   });
 
-  test('川が凍ると、凍った水の上を歩いて渡れる（陸の塊分けもまわりだけで直る）', () => {
+  /** 比べる相手：左上から順に升目を見て、まだ番号のない空いた升目から上下左右にたどって数えた陸の塊。 */
+  function countByWalking(w: Game['world']): { lab: Int32Array; sizes: number[] } {
+    const n = GRID_W * GRID_H, lab = new Int32Array(n).fill(-1), sizes: number[] = [];
+    const stack: number[] = [];
+    for (let k0 = 0; k0 < n; k0++) {
+      if (lab[k0] >= 0 || w.baseNav[k0] !== N_FREE) continue;
+      const id = sizes.length;
+      let size = 0;
+      lab[k0] = id;
+      stack.push(k0);
+      while (stack.length) {
+        const k = stack.pop()!, x = k % GRID_W;
+        size++;
+        for (const j of [x > 0 ? k - 1 : -1, x < GRID_W - 1 ? k + 1 : -1, k - GRID_W, k + GRID_W]) {
+          if (j < 0 || j >= n || lab[j] >= 0 || w.baseNav[j] !== N_FREE) continue;
+          lab[j] = id;
+          stack.push(j);
+        }
+      }
+      sizes.push(size);
+    }
+    return { lab, sizes };
+  }
+
+  test('陸の塊を初めから数えると、升目を一つずつたどった時と同じ塊・同じ番号・同じ大きさになる（川の様子を変えても）', () => {
+    const g = newGame();
+    const w = g.world;
+    for (const mode of ['normal', 'frozen', 'flood', 'normal'] as const) {
+      w.riverMode = mode;
+      w.rebuildBaseNav(); // 升目を書かずに版だけ上がるので、初めから数え直す
+      const got = landParts(w), want = countByWalking(w);
+      expect([...got.sizes], mode).toEqual(want.sizes);
+      expect(got.lab, mode).toEqual(want.lab);
+    }
+  });
+
+  test('後から場所（落ちた集落の跡）を足しても、陸の塊分けは祭壇のまわりだけを直し、初めから数えた時と同じ塊になる', () => {
+    const g = newGame();
+    const w = g.world;
+    landParts(w);
+    const s = g.settlements.find((o) => o.id !== g.homeSid) ?? g.home;
+    w.addSite('ruin', '跡', s.x, s.y, 150, new Rng(1));
+    expect(w.landNoted).toBe(w.baseVersion); // 塞いだ升目は覚えてある（数え直さずに直せる）
+    const got = landParts(w), want = countByWalking(w);
+    // 番号は違ってよい。同じ升目どうしが同じ塊か、塊の大きさが同じかを比べる。
+    const map = new Map<number, number>();
+    let diff = 0;
+    for (let k = 0; k < got.lab.length; k++) {
+      const a = got.lab[k], b = want.lab[k];
+      if ((a < 0) !== (b < 0)) { diff++; continue; }
+      if (a < 0) continue;
+      if (!map.has(a)) map.set(a, b);
+      if (map.get(a) !== b || got.sizes[a] !== want.sizes[b]) diff++;
+    }
+    expect(diff).toBe(0);
+    expect(new Set(map.values()).size).toBe(map.size);
+  });
+
+  test('川が凍ると、凍った水の上を歩いて渡れる（陸の塊分けも数え直る）', () => {
     const g = newGame();
     const w = g.world;
     // 凍らせた地図を作り直して、凍れば通れる水の升目（物のかからない所）を選ぶ。
