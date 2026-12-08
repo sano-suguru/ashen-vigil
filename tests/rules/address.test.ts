@@ -165,9 +165,9 @@ describe('主人公のした事を語る言葉（§31）', () => {
     const c = g.corpses.find((o) => o.rid === v.id)!;
     Funeral.rise(g, c);
     const u = g.undead.find((o) => o.rid === v.id)!;
-    strikeByHero(true);
+    strikeByHero(g, true);
     damageUndead(g, u, 999, 0, 0);
-    strikeByHero(false);
+    strikeByHero(g, false);
     expect(v.rest).toBe('slain');
     expect(Funeral.restText(g, v)).toBe(`屍者となり、${hr.name}に討たれた。`);
     const said = Records.memoryLines(g, g.home).filter((l) => l.includes(`起き上がった${v.name}`));

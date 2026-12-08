@@ -57,9 +57,9 @@ describe('膨れ屍', () => {
   test('松明を持った騎士がとどめを刺すと、破れずに焼け崩れる', () => {
     const g = newGame();
     const u = bloatedAt(g);
-    UndeadSys.strikeByHero(true, true);
+    UndeadSys.strikeByHero(g, true, true);
     UndeadSys.damageUndead(g, u, 999, 0, 0);
-    UndeadSys.strikeByHero(false);
+    UndeadSys.strikeByHero(g, false);
     expect(u.hp).toBeLessThanOrEqual(0);
     expect(g.gas).toHaveLength(0);
   });
@@ -67,9 +67,9 @@ describe('膨れ屍', () => {
   test('盾を持った騎士のとどめでは破れる', () => {
     const g = newGame();
     const u = bloatedAt(g);
-    UndeadSys.strikeByHero(true, false);
+    UndeadSys.strikeByHero(g, true, false);
     UndeadSys.damageUndead(g, u, 999, 0, 0);
-    UndeadSys.strikeByHero(false);
+    UndeadSys.strikeByHero(g, false);
     expect(g.gas).toHaveLength(1);
   });
 

@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
-import { BODY } from '../../src/game/body';
+import { BODY, comboStep } from '../../src/game/body';
 import { noRaids, toDay } from '../helpers/game';
 
 function hero(job: 'watchman' | 'farmer'): Game {
@@ -58,7 +58,7 @@ describe('当たりの手応え（§38）', () => {
     k.action = 'attack'; k.actionT = BODY.attackHit - 0.01; k.hitDone = false;
     g.update(1 / 30, null);
     const x1 = u.x;
-    expect(x1 - x0).toBeLessThan(8); // 当たったコマで全部は動かない
+    expect(x1 - x0).toBeLessThan(8 * comboStep(g).knock); // 当たったコマで全部は動かない（仕事道具は重い一振りで、押し戻しも大きい。§44 の試し）
     const xs: number[] = [];
     for (let i = 0; i < 10; i++) { g.update(1 / 30, null); xs.push(u.x); }
     expect(xs[2]).toBeGreaterThan(x1 + 2); // 続くコマで滑る

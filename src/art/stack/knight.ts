@@ -34,10 +34,10 @@ MATS[STONE] = { r: R(0x9a958a, 0x77736a, 0x58554e, 0x3c3a35) };
 MATS[STRING] = { r: R(0xd8d0bc, 0xd8d0bc, 0xa8a090, 0x807868) };
 MATS[BOW_WOOD] = { r: R(0xa47c4c, 0x7e5e38, 0x5c4428, 0x3e2e1c) };
 
-export type KnPose = 'idle' | 'walk' | 'attack' | 'block' | 'dodge' | 'hurt' | 'down' | 'climb' | 'bowIdle' | 'aim' | 'stoneIdle' | 'heave';
+export type KnPose = 'idle' | 'walk' | 'attack' | 'attack2' | 'attack3' | 'block' | 'dodge' | 'hurt' | 'down' | 'climb' | 'bowIdle' | 'aim' | 'stoneIdle' | 'heave';
 // 見張り台・石壁の上（§36）：梯子を登る 4・弓を下げて立つ・弓を射る 4（つがえる → 引き絞る → 放つ → 下ろす）・
 // 石を抱えて立つ・石を落とす 4（持ち上げる → 投げ下ろす → 振り下ろし切る → 戻る）。剣は腰に下げ、盾・松明は持たない。
-export const KN_POSES: [KnPose, number][] = [['idle', 2], ['walk', 4], ['attack', 3], ['block', 1], ['dodge', 4], ['hurt', 1], ['down', 1], ['climb', 4], ['bowIdle', 1], ['aim', 4], ['stoneIdle', 1], ['heave', 4]];
+export const KN_POSES: [KnPose, number][] = [['idle', 2], ['walk', 4], ['attack', 3], ['attack2', 3], ['attack3', 3], ['block', 1], ['dodge', 4], ['hurt', 1], ['down', 1], ['climb', 4], ['bowIdle', 1], ['aim', 4], ['stoneIdle', 1], ['heave', 4]];
 /** 高い所の姿か（剣を腰に下げ、盾・松明を持たない）。 */
 export function aloftPose(pose: KnPose): boolean {
   return pose === 'climb' || pose === 'bowIdle' || pose === 'aim' || pose === 'stoneIdle' || pose === 'heave';
@@ -155,6 +155,18 @@ export function rigOf(off: Off, pose: KnPose, f: number): Rig {
       if (f === 1) { r.handR = [-0.6, 6.4, 16]; r.sword = [0.62, 0.78, -0.08]; r.stride = [2.6, -2]; r.bob = 1; r.sway = 1; }
       if (f === 2) { r.handR = [2.4, 5.2, 13.5]; r.sword = [0.75, 0.25, -0.6]; r.stride = [2, -2]; r.sway = 0.6; }
       break;
+    // 連撃の二段目（§44 の試し）：振り下ろした低い所から、手首を返して左下から右上へ斬り上げる。
+    case 'attack2':
+      if (f === 0) { r.handR = [3.0, 2.0, 12.5]; r.sword = [0.7, -0.2, -0.68]; r.stride = [2, -1.8]; r.bob = 1; r.lean = 0.12; }
+      if (f === 1) { r.handR = [-2.6, 6.0, 21]; r.sword = [-0.55, 0.6, 0.58]; r.stride = [2.6, -2.2]; r.sway = 1; r.lean = -0.04; }
+      if (f === 2) { r.handR = [-4.0, 3.0, 24]; r.sword = [-0.5, -0.1, 0.86]; r.stride = [2, -2]; r.sway = 0.6; r.lean = -0.06; }
+      break;
+    // 三段目：剣を右の後ろへ大きく引いて体をひねり、深く踏み込んで体の前を水平に薙ぎ払う。
+    case 'attack3':
+      if (f === 0) { r.handR = [-6.0, -2.5, 17]; r.sword = [-0.85, -0.45, 0.1]; r.stride = [1.6, -1.6]; r.bob = 0.8; r.twist = -0.35; }
+      if (f === 1) { r.handR = [1.0, 7.0, 15.5]; r.sword = [0.6, 0.8, -0.05]; r.stride = [3.4, -2.6]; r.bob = 1.4; r.sway = 1.2; r.lean = 0.14; }
+      if (f === 2) { r.handR = [4.6, 4.2, 15]; r.sword = [0.9, -0.2, -0.1]; r.stride = [3.2, -2.6]; r.bob = 1.2; r.sway = 0.6; r.lean = 0.1; r.twist = 0.3; }
+      break;
     case 'block':
       r.bob = 1;
       r.stride = [1.2, -1.2];
@@ -195,9 +207,9 @@ export function rigOf(off: Off, pose: KnPose, f: number): Rig {
  * 前は体の前を水平に薙ぐ決まった形で、剣の動き（頭の上から前へ振り下ろす）と合っていなかった（設計書 §38）。
  */
 export function knTrail(pose: KnPose, f: number): { p: V3; w: number }[] | null {
-  if (pose !== 'attack' || f !== 1) return null;
-  const a = rigOf('shield', 'attack', 0), b = rigOf('shield', 'attack', 1);
-  return swingTrail(a.handR, a.sword, b.handR, b.sword, 12.6, 3.8);
+  if (!pose.startsWith('attack') || f !== 1) return null;
+  const a = rigOf('shield', pose, 0), b = rigOf('shield', pose, 1);
+  return swingTrail(a.handR, a.sword, b.handR, b.sword, 12.6, pose === 'attack3' ? 4.6 : 3.8);
 }
 
 /**

@@ -295,14 +295,20 @@ export function rise(g: Game, c: Corpse): void {
     u.sid = target?.id ?? -1;
     // 見張りだった者は少し手強い。
     if (r.job === 'watchman' && r.age >= 15) { u.maxHp = u.hp = Math.round(u.maxHp * 1.25); u.power = 1.15; }
+    // 数字で進むようになったら（畳む時に）、遠くで起き上がった時と同じだけその夜の襲撃を強める（§44 の試し）。
+    //   一人ずつ動かす間は襲撃の枠に入れない（波の割り振りを変えない）。
+    u.adds = RISEN_POWER;
     g.addFx({ kind: 'text', x: c.x, y: c.y, z: 34, life: 2, text: `屍者となった${r.name}`, color: '#b8c890' });
     g.play('undead_groan', c.x, c.y, 1);
   } else {
     // 数字で進む所：その夜の襲撃が強まり、朝には骨だけが残る。
-    if (target?.raid) target.raid.budget += 2;
+    if (target?.raid) target.raid.budget += RISEN_POWER;
     addRemains(g, r.id, c.x, c.y);
   }
 }
+
+/** 弔われずに起き上がった屍者一体が、その夜の襲撃に足す強さ。 */
+const RISEN_POWER = 2;
 
 /** 骨を残す（調べると名前が分かる）。 */
 export function addRemains(g: Game, rid: number, x: number, y: number): void {

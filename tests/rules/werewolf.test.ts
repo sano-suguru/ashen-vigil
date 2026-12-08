@@ -546,9 +546,9 @@ describe('人狼：獣の姿', () => {
     const g = newGame();
     const { u, x, y } = beastInField(g);
     g.body.x = x + 1500; g.body.y = y;
-    UndeadSys.strikeByHero(true, true);
+    UndeadSys.strikeByHero(g, true, true);
     UndeadSys.damageUndead(g, u, 50, 0, 0);
-    UndeadSys.strikeByHero(false);
+    UndeadSys.strikeByHero(g, false);
     expect(u.scar).toBe(50);
     UndeadSys.damageUndead(g, u, 30, 0, 0); // 火でない傷
     expect(u.scar).toBe(50);

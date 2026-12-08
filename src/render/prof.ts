@@ -78,3 +78,39 @@ export class FrameProf {
     return lines.join('\n');
   }
 }
+
+/**
+ * 1 コマの区切りごとの時間（ms）。重さの記録（src/perf）が、本番でも毎コマ使う。
+ * 平均にせず、そのコマの値をそのまま持つ（山を拾うため）。同じ名前は足し合わせる（1 コマに何度も呼ばれる区切り）。
+ */
+export class FrameMarks {
+  readonly ms = new Map<string, number>();
+  /** このコマで begin した回数（ゲームなら、進めた tick の数）。 */
+  begins = 0;
+  private last = 0;
+
+  /** コマの初めに呼ぶ。前のコマの値は消える。 */
+  reset(): void {
+    this.ms.clear();
+    this.begins = 0;
+  }
+
+  /** 測り始める。reset はしない（1 コマに何度も始まる区切り：ゲームの 1 tick など）。 */
+  begin(): void {
+    this.begins++;
+    this.last = performance.now();
+  }
+
+  /** 前の区切り（か begin）からここまでを name に足す。 */
+  mark(name: string): void {
+    const t = performance.now();
+    this.ms.set(name, (this.ms.get(name) ?? 0) + t - this.last);
+    this.last = t;
+  }
+
+  total(): number {
+    let s = 0;
+    for (const v of this.ms.values()) s += v;
+    return s;
+  }
+}
