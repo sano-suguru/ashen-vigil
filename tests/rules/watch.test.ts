@@ -1222,6 +1222,7 @@ describe('着けない持ち場（§36）', () => {
     }
     w.navVersion++;
     const k = openCell(w, q.x, q.y);
+    expect(k).toBeGreaterThanOrEqual(0);
     const c = cellCenter(k);
     expect(wallBetween(w, q.x, q.y, c.x, c.y), '柵を挟んだ升目を選ばない').toBe(false);
   });

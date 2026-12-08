@@ -383,8 +383,9 @@ export function openCell(world: World, tx: number, ty: number): number {
 const shutQ = new Int32Array(POCKET);
 
 /**
- * 格子 k が、建物・柵・木など（地面の陸の塊には数えない物）に囲まれた小さな隙間か：縦横にたどれる通れる格子
- * （閉じた門は開けてもらえるので通れるとする）が POCKET に満たない。道探しは斜めに角を切らないので、縦横だけでたどる。
+ * 格子 k が、建物・柵・木など（地面の陸の塊には数えない物）に囲まれた小さな隙間か：縦横にたどれる通れる格子が POCKET に
+ * 満たない。道探しは斜めに角を切らないので、縦横だけでたどる。閉じた門はたどらない（門の向こうは柵の外で、叩かれている柵へは
+ * 門を開けずに歩くため）。
  */
 export function shutIn(world: World, k: number): boolean {
   const nav = world.nav;
@@ -395,7 +396,7 @@ export function shutIn(world: World, k: number): boolean {
     for (let d = 0; d < 4; d++) {
       if ((d === 0 && gx === GRID_W - 1) || (d === 1 && gx === 0)) continue;
       const nk = c + (d === 0 ? 1 : d === 1 ? -1 : d === 2 ? GRID_W : -GRID_W);
-      if (nk < 0 || nk >= nav.length || (nav[nk] !== N_FREE && nav[nk] !== N_GATE)) continue;
+      if (nk < 0 || nk >= nav.length || nav[nk] !== N_FREE) continue;
       let seen = false;
       for (let j = 0; j < n; j++) if (shutQ[j] === nk) { seen = true; break; }
       if (seen) continue;
@@ -417,7 +418,7 @@ function nearestCell(world: World, tx: number, ty: number, ok: (k: number) => bo
   const gx0 = goal % GRID_W, gy0 = (goal / GRID_W) | 0;
   for (let r = 1; r < 6 && best < 0; r++)
     for (let dy = -r; dy <= r; dy++)
-      for (let dx = -r; dx <= r; dx++) {
+      for (let dx = -r; dx <= r; dx += Math.abs(dy) === r ? 1 : 2 * r) { // 輪の縁だけ（内は前の輪で見た）
         const gx = gx0 + dx, gy = gy0 + dy;
         if (gx < 0 || gy < 0 || gx >= GRID_W || gy >= GRID_H) continue;
         const k = gx + gy * GRID_W;
