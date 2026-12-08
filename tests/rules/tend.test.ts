@@ -9,6 +9,7 @@ import * as Residents from '../../src/game/residents';
 import * as Hero from '../../src/game/hero';
 import * as Funeral from '../../src/game/funeral';
 import { priestHeal } from '../../src/game/body';
+import { RING_R } from '../../src/game/constants';
 import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport, toDay, walk, fieldSpot } from '../helpers/game';
 
 /** 主人公のそばの柵の村（大人を足し、夜の襲撃は止める）。 */
@@ -168,7 +169,7 @@ describe('司祭の手当て（§40）', () => {
     expect(run(g, 3, { each: () => { k.x = s.x + 20; k.y = s.y + 20; }, until: () => h.task?.kind === 'heal' && h.task.targetId === kr.id })).toBe(true);
   });
 
-  test('手当てに向かう相手が柵の輪の外へ離れたら、司祭は追わずに諦める（騎士でも同じ）', () => {
+  test('手当てに向かう相手が柵の輪の外へ離れたら、司祭は柵の外まで追わず、戻らなければ諦める（騎士でも同じ）', () => {
     const g = newGame();
     const s = village(g);
     toDay(g);
@@ -181,8 +182,10 @@ describe('司祭の手当て（§40）', () => {
     k.x = s.x + 20; k.y = s.y + 20;
     p.task = { kind: 'heal', phase: 0, t: 0, targetId: kr.id, x: k.x, y: k.y };
     const task = p.task;
-    run(g, 0.5, { each: () => { k.x = s.x + 1200; k.y = s.y; } });
+    let far = 0;
+    run(g, 22, { each: () => { k.x = s.x + 1200; k.y = s.y; far = Math.max(far, Math.hypot(p.x - s.x, p.y - s.y)); } });
     expect(p.task).not.toBe(task);
+    expect(far).toBeLessThan(RING_R + 40);
   });
 
   test('感染した人を追って諦めた司祭は、しばらくその人を選び直さない（§40）', () => {

@@ -5,7 +5,9 @@ import { DOWN_BLEED } from './constants';
 import type { Game } from './game';
 import type { Resident } from './types';
 import { onTop } from './height';
-import { whereIs } from './whereabouts';
+import { whereIs as whereIs_ } from './whereabouts';
+/** 人の居場所（whereabouts.ts）。毎コマ住民の数だけ呼ぶので、手元に写す。 */
+const whereIs = whereIs_;
 
 /** 手にする物（描く時に、務めの道具の代わりに持たせる。art の Hold と同じ）。 */
 export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife' | 'pluck' | 'pray' | 'reap' | 'hoe' | 'smith' | 'butcher' | 'rope';

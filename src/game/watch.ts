@@ -12,7 +12,9 @@ import { openCell as openCell_, cellCenter as cellCenter_, wallBetween as wallBe
 import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE } from './constants';
 import { hits as hits_, W_FOOT as W_FOOT_, residentLevel as residentLevel_, bodyLevel as bodyLevel_, H_PERCH as H_PERCH_, TOP_AT as TOP_AT_, onTop } from './height';
 import * as Npc from './npc';
-import { outdoorsOf } from './whereabouts';
+import { outdoorsOf as outdoorsOf_ } from './whereabouts';
+/** 人の居場所（whereabouts.ts）。住民の数だけ呼ぶので、手元に写す。 */
+const outdoorsOf = outdoorsOf_;
 // 描く側が読む、登り切った所に着いたか（height.ts）。
 export { onTop };
 

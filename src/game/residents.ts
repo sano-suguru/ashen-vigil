@@ -592,7 +592,7 @@ function nightPriest(g: Game, r: Resident, dt: number): boolean {
     const gu = healGaveUp.get(r);
     const skip = gu && gu.until > nowOf(g) ? gu.id : -1;
     // 昼の手当てと同じく、診に行けない騎士へは出ていかない（出てすぐやめ、戻ってはまた出るのを繰り返す）。
-    const canHeal = (rid: number) => { const kr = g.resident(rid); return !!kr && healAt(g, kr) != null; };
+    const canHeal = (rid: number) => { const kr = g.resident(rid), at = kr && healAt(g, kr); return !!at && inHealRange(at.x, at.y, s); };
     const n = g.npcs.find((o) => o.sid === s.id && o.rid != null && o.rid !== skip && !o.dead && !o.gone && o.hp < o.maxHp * 0.7
       && tended.get(o.rid) !== day && dist(o.x, o.y, ch.doorX, ch.doorY) < 50 && !enemyNear(g, o.x, o.y) && canHeal(o.rid));
     if (n) {
@@ -1643,13 +1643,15 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (!o || !at) { r.task = null; return; }
       const kb = at.kb, ox = at.x, oy = at.y;
       // 相手との間が縮まらないまま 20 秒たったら、やめてほかの仕事へ（§40）。遠い相手へ歩いて近づいている間は数えない。
-      // 柵の輪の外へ離れた相手は、すぐ諦める（柵の外まで追わない）。諦めた相手は、しばらく選び直さない。
+      // 柵の輪の外へ離れた相手は、柵の外まで追わず、その場で待つ（待つ間も数える）。諦めた相手は、しばらく選び直さない。
       const d = dist(r.x, r.y, ox, oy);
+      const away = !inHealRange(ox, oy, home);
       const ch = chaseT.get(t) ?? { t: 0, d };
-      if (t.phase === 0 && d > ch.d - dt * 4) ch.t += dt;
+      if (away || (t.phase === 0 && d > ch.d - dt * 4)) ch.t += dt;
       ch.d = d;
       chaseT.set(t, ch);
-      if (ch.t > HEAL_CHASE || !inHealRange(ox, oy, home)) { healGaveUp.set(r, { id: o.id, until: nowOf(g) + GIVE_UP_WAIT }); r.task = null; return; }
+      if (ch.t > HEAL_CHASE) { healGaveUp.set(r, { id: o.id, until: nowOf(g) + GIVE_UP_WAIT }); r.task = null; return; }
+      if (away) { r.moving = false; r.state = 'idle'; return; }
       if (t.phase === 0) {
         if (walkTo(g, r, ox, oy, dt, 10)) { t.phase = 1; t.t = 0; }
         else if (dist(t.x, t.y, ox, oy) > 20) { t.x = ox; t.y = oy; r.pathFor = ''; }
