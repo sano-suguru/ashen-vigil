@@ -188,6 +188,31 @@ describe('乗り移り（§26）', () => {
     expect(other.alive).toBe(true);
   });
 
+  test('仕える集落が落ちた騎士から離れると、その人は誓いを終えてふつうの人に戻る（体のない騎士を残さない）', () => {
+    const g = newGame();
+    const r = Hero.heroOf(g)!;
+    expect(r.job).toBe('knight');
+    const s = g.settlement(r.sid)!;
+    const other = g.rOf(s).find((o) => o.age >= 15 && o !== r && o.job !== 'knight')!;
+    s.fallen = true;
+    Hero.possess(g, other);
+    s.fallen = false;
+    expect(r.alive).toBe(true);
+    expect(r.job).toBe('none');
+    expect(r.oathGear).toBeUndefined();
+    expect(g.npcs.some((n) => n.rid === r.id)).toBe(false);
+    expect(r.record.some((n) => n.text.includes('誓いは終わった'))).toBe(true);
+  });
+
+  test('仕える集落が残っていれば、離れた騎士は NPC の騎士の体で動き続ける', () => {
+    const g = newGame();
+    const r = Hero.heroOf(g)!;
+    const other = g.rOf(g.settlement(r.sid)!).find((o) => o.age >= 15 && o !== r && o.job !== 'knight')!;
+    Hero.possess(g, other);
+    expect(r.job).toBe('knight');
+    expect(g.npcs.some((n) => n.rid === r.id && !n.gone)).toBe(true);
+  });
+
   test('戦いの強さ：騎士の上乗せは見張りと同じ 1.15 倍。務めのない人は棒で弱い（§29）', () => {
     const g = newGame();
     // 騎士・「戦う」25・剣：30 ×（剣 1.0）×（0.6 ＋ 25÷250）× 1.15。
