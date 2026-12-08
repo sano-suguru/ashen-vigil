@@ -440,7 +440,7 @@ function omen(g: Game, s: Settlement, text: string, kind: 'info' | 'bad'): void 
   const where = s.id === g.homeSid ? '' : s.name + 'で、';
   if (text.startsWith('遠くで鴉')) crowOmen(g, s);
   if (!text.startsWith('「')) { g.report(s, where + text, kind); return; }
-  const w = g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15).sort((a, b) => dist(a.x, a.y, g.body.x, g.body.y) - dist(b.x, b.y, g.body.x, g.body.y))[0];
+  const w = g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15 && r.id !== g.heroRid && r.beast == null && r.slumberT == null && !r.down && !r.hidden && r.infectedDay == null && r.exiled == null).sort((a, b) => dist(a.x, a.y, g.body.x, g.body.y) - dist(b.x, b.y, g.body.x, g.body.y))[0];
   if (w) { w.sayText = text.slice(1, -1); w.sayT = 6; }
   const heard = w && w.inside == null && !g.body.dead && dist(w.x, w.y, g.body.x, g.body.y) < OMEN_HEAR;
   if (!heard) g.report(s, `${where}見張り${w ? w.name : ''}が言う。${text}`, kind);
