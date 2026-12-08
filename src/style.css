@@ -137,7 +137,6 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .carry { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 3px); color: #c8ccd4; text-shadow: var(--shadow); white-space: nowrap; }
 .who { display: flex; align-items: center; gap: calc(var(--s) * 3px); padding: 0 calc(var(--s) * 4px) 0 calc(var(--s) * 2px); color: var(--gold); text-shadow: var(--shadow); white-space: nowrap; }
 .who .warn { color: #c87a5a; }
-.set-val { color: var(--gold, #c8a860); margin-left: auto; }
 
 /* ---- 記録（できごと） ---- */
 .log {
@@ -292,7 +291,7 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 
 /* メニュー・年代記・設定 */
 .panel.menu { width: calc(var(--s) * 240px); }
-.panel.settings { width: calc(var(--s) * 300px); }
+.panel.settings { width: calc(var(--s) * 560px); }
 .panel.chronicle { width: calc(var(--s) * 480px); }
 .panel.settings.credits { width: calc(var(--s) * 440px); }
 .credit-head { color: #6a4a20 !important; margin: calc(var(--s) * 4px) 0 calc(var(--s) * 2px); }
@@ -306,7 +305,13 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .chron-line { display: flex; gap: calc(var(--s) * 4px); }
 .chron-line .d { color: var(--ink-soft); flex: none; }
 .chron-line.death { color: #7a2418; }
-.set-row { display: flex; gap: calc(var(--s) * 6px); align-items: center; margin: calc(var(--s) * 2px) 0 calc(var(--s) * 6px); }
+/* 設定の一覧：名前のすぐ右に今の値を並べる（値が名前から離れないよう、名前の欄の幅をそろえる）。 */
+.opt.has-val { flex-wrap: nowrap; align-items: center; }
+.opt.has-val .lbl { min-width: calc(var(--s) * 126px); }
+.opt-val { color: var(--gold); white-space: nowrap; }
+.opt.disabled .opt-val { color: #5c5852; }
+/* 選んでいる行の説明。いつも一行ぶんの高さにする（高さが変わると窓が上下に動き、マウスの下の行が入れ替わってしまう）。 */
+.opt-desc { height: var(--lh); white-space: nowrap; margin-top: calc(var(--s) * 4px); padding-left: calc(var(--s) * 10px); }
 .vol { display: flex; gap: var(--u); }
 .vol i { width: calc(var(--s) * 5px); height: calc(var(--s) * 8px); background: #2a2729; display: block; cursor: pointer; }
 .vol i.on { background: var(--gold-dim); }
