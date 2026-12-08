@@ -100,6 +100,10 @@ export interface Down {
   since: number;
   /** 弱く呼ぶまでの秒。 */
   cryT?: number;
+  /** 起こしに来ている住民が、まだこちらへ向かっている間の残り秒（向かうのをやめたら印を外す）。 */
+  claimT?: number;
+  /** 起こしに来た住民が、そばで傷を縛っている間の残り秒（その間だけ、主人公はつかめず、倒れた主人公は這わない）。 */
+  tendT?: number;
 }
 
 export interface Resident {

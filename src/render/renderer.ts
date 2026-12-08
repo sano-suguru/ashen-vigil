@@ -2572,6 +2572,7 @@ export class Renderer {
     if (r.down) {
       if (r.down.raise > 0) { const s0 = this.cam.toScreen(r.x, r.y, 10); this.bar(s0.x, s0.y, 12 * this.cam.zoom, r.down.raise, LIFE_BG, '#e0c070'); }
       if (Math.hypot(g.body.x - r.x, g.body.y - r.y) < 120) { const name = r.name; this.deferred.push(() => this.labelAt(r.x, r.y, 14, `倒れた${name}`, '#e0a890')); }
+      if (ex.tracked === r.id) this.trackMark(r.x, r.y, 12); // 追っている人の印は、倒れていても出す
       return;
     }
     this.drawOverhead(r, ex, r.x, r.y, 0);
@@ -2592,16 +2593,19 @@ export class Renderer {
       zt += 3;
       this.bar(s.x, s.y, 10 * this.cam.zoom, r.hp / 100, LIFE_BG, LIFE_FG);
     }
-    if (ex.tracked === r.id) {
-      const s = this.cam.toScreen(x, y, zt + 1);
-      const ctx = this.ctx, z = this.cam.zoom;
-      ctx.fillStyle = '#c8a860';
-      ctx.beginPath();
-      ctx.moveTo(s.x - 3 * z, s.y - 4 * z);
-      ctx.lineTo(s.x + 3 * z, s.y - 4 * z);
-      ctx.lineTo(s.x, s.y);
-      ctx.fill();
-    }
+    if (ex.tracked === r.id) this.trackMark(x, y, zt + 1);
+  }
+
+  /** 見守っている人の頭上の印（下向きの小さな三角）。 */
+  private trackMark(x: number, y: number, z0: number): void {
+    const s = this.cam.toScreen(x, y, z0);
+    const ctx = this.ctx, z = this.cam.zoom;
+    ctx.fillStyle = '#c8a860';
+    ctx.beginPath();
+    ctx.moveTo(s.x - 3 * z, s.y - 4 * z);
+    ctx.lineTo(s.x + 3 * z, s.y - 4 * z);
+    ctx.lineTo(s.x, s.y);
+    ctx.fill();
   }
 
   private drawUndead(u: Undead, time: number): void {

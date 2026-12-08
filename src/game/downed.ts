@@ -7,7 +7,7 @@
  * 住民が倒れるのは一人ずつ動かす集落だけ（数字で進める集落では、倒れている者は仲間に起こされたことにする）。
  */
 import type { Game } from './game';
-import type { Resident, Undead } from './types';
+import type { Down, Resident, Undead } from './types';
 import { dist as dist_, angleDiff as angleDiff_ } from '../core/math';
 import { wallBetween as wallBetween_ } from '../world/nav';
 import { dayLen } from './time';
@@ -17,6 +17,7 @@ import * as Height from './height';
 import * as Residents from './residents';
 import * as Body from './body';
 import * as Hero from './hero';
+import * as Funeral from './funeral';
 
 // 毎コマ使うので手元に写す（CLAUDE.md）。
 const dist = dist_, angleDiff = angleDiff_, wallBetween = wallBetween_;
@@ -124,6 +125,8 @@ export function bodyFall(g: Game, by: string): void {
   k.grip = null;
   k.binding = false;
   k.moving = false;
+  // 担いでいた亡骸は、倒れた所に落ちる（倒れたまま担いで這わない）。
+  if (k.corpse != null) Funeral.lowerCorpse(g);
   untarget(g, 'body', -1);
   g.addLog('倒れた。血が流れていく。誰かが来てくれれば……', 'bad');
   g.play('hurt', k.x, k.y, 1.2);
@@ -201,12 +204,12 @@ export function causeOf(by: string, bled: boolean): string {
   return bled ? `${first}。倒れたまま、血を流し尽くした` : first;
 }
 
-/** 倒れている者が、また打たれた（死ぬ）。 */
-export function struckDown(g: Game, r: Resident): void {
-  residentDies(g, r, causeOf(r.down?.by ?? 'zombie', false));
+/** 倒れている者が、また打たれた（死ぬ）。by はとどめを刺した者（死因はそれで言う）。 */
+export function struckDown(g: Game, r: Resident, by = r.down?.by ?? 'zombie'): void {
+  residentDies(g, r, causeOf(by, false));
 }
-export function bodyStruckDown(g: Game): void {
-  bodyDies(g, causeOf(g.body.down?.by ?? 'zombie', false));
+export function bodyStruckDown(g: Game, by = g.body.down?.by ?? 'zombie'): void {
+  bodyDies(g, causeOf(by, false));
 }
 
 // ---- 毎コマ ----
@@ -245,11 +248,7 @@ export function update(g: Game, dt: number): void {
     d.t -= dt;
     if (d.t <= 0) { residentDies(g, r, causeOf(d.by, true)); continue; }
     d.safe = guarded(g, r.x, r.y, r.id);
-    // 起こしに来ている者が離れた・倒れた・退いたら、また誰かを待つ。
-    if (d.who != null && d.who !== HERO) {
-      const w = g.resident(d.who);
-      if (!w || !w.alive || w.down || w.inside != null || dist(w.x, w.y, r.x, r.y) > DOWN.seeR + 40) { d.who = undefined; d.raise = 0; }
-    }
+    dropClaim(g, d, r.x, r.y, dt);
     if (d.who === HERO && g.body.grip !== r.id) d.who = undefined;
     // 弱く助けを呼ぶ（起こされている間は呼ばない）。
     if (d.who == null && (d.cryT = (d.cryT ?? 6) - dt) <= 0) {
@@ -259,10 +258,29 @@ export function update(g: Game, dt: number): void {
     }
   }
   const k = g.body;
-  if (k.down) k.down.safe = guarded(g, k.x, k.y, HERO);
+  if (k.down) { k.down.safe = guarded(g, k.x, k.y, HERO); dropClaim(g, k.down, k.x, k.y, dt); }
   fadeTrails(g, dt);
   warnHero(g, dt);
   beset(g);
+}
+
+/**
+ * 起こしに来ている住民が、向かうのをやめた（敵に寄られて戦い始めた・退いた・倒れた・離れた）なら、印を外して、ほかの者が来られるようにする。
+ * 向かっている間は、住民が毎コマ claimT を満たし直す（residents.ts の rescue）。
+ */
+function dropClaim(g: Game, d: Down, x: number, y: number, dt: number): void {
+  if (d.tendT) d.tendT = Math.max(0, d.tendT - dt);
+  if (d.who == null || d.who === HERO) return;
+  d.claimT = (d.claimT ?? 0) - dt;
+  const w = g.resident(d.who);
+  if (d.claimT <= 0 || !w || !w.alive || w.down || w.inside != null || dist(w.x, w.y, x, y) > DOWN.seeR + 40) { d.who = undefined; d.raise = 0; d.tendT = 0; }
+}
+
+/** 起こしに来ている住民の印を、この先 CLAIM 秒は保つ（向かっている・縛っている間、毎コマ呼ぶ）。 */
+const CLAIM = 0.5;
+export function claim(d: Down, rid: number): void {
+  d.who = rid;
+  d.claimT = CLAIM;
 }
 
 /** 血の跡：夜のうちは消さず、朝の光の中で薄れて昼のうちに消える。雨の日は早く流れる。 */
@@ -287,8 +305,8 @@ export function bodyUpdate(g: Game, dt: number, mx: number, my: number): void {
   if (d.t <= 0) { bodyDies(g, causeOf(d.by, true)); return; }
   k.moving = false;
   const len = Math.hypot(mx, my);
-  // 起こされている間は這わない（手当てを受ける）。
-  if (len > 0.01 && d.who == null) {
+  // 傷を縛られている間は這わない（手当てを受ける）。向かってくる者を待つ間は這える。
+  if (len > 0.01 && !(d.tendT ?? 0)) {
     const sp = DOWN.crawl * g.world.walkMul(k.x, k.y);
     k.moving = Body.moveFriendly(g, k, (mx / Math.max(1, len)) * sp * dt, (my / Math.max(1, len)) * sp * dt);
     if (k.moving) {
@@ -317,7 +335,8 @@ export function grip(g: Game, r: Resident): string | null {
   const k = g.body;
   if (!r.down) return null;
   if (k.corpse != null) return '亡骸を担いでいる間は、つかめない。';
-  if (r.down.who != null && r.down.who !== HERO) { const w = g.resident(r.down.who); if (w) return `${w.name}が手当てしている。`; }
+  // 住民がそばで傷を縛っている最中だけ断る（向かっているだけなら、主人公が代わる）。
+  if (r.down.who != null && r.down.who !== HERO && (r.down.tendT ?? 0) > 0) { const w = g.resident(r.down.who); if (w) return `${w.name}が手当てしている。`; }
   k.grip = r.id;
   r.down.who = HERO;
   k.action = 'none';
@@ -409,7 +428,8 @@ export function tend(g: Game, r: Resident, who: Resident | null, dt: number): bo
   const k = g.body;
   const d = who ? who.down : k.down;
   if (!d) return true;
-  d.who = r.id;
+  claim(d, r.id);
+  d.tendT = 0.2;
   const quick = r.job === 'priest' || r.job === 'herbalist' ? 1.4 : 1;
   d.raise += (dt / DOWN.raise) * quick;
   if (d.raise < 1) return false;

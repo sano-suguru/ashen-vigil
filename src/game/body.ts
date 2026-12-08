@@ -414,7 +414,7 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
   // 届くかは、狙う時と同じ高さの表で決める（住民と同じ。台の上には鴉と死霊だけ。§36）。
   if (!Height.reaches(Height.reachOf(by), Height.bodyLevel(g))) return;
   // 倒れ伏している間にまた打たれたら、死ぬ（§45）。
-  if (k.down) { Downed.bodyStruckDown(g); return; }
+  if (k.down) { Downed.bodyStruckDown(g, by); return; }
   lastBy = by;
   dmg *= gearDef(k, 'armor').take ?? 1;
   const a = Math.atan2(fromY - k.y, fromX - k.x);

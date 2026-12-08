@@ -52,6 +52,12 @@ let frontPostL: typeof Watch.frontPost | undefined, alarmOfL: typeof Watch.alarm
 const frontPost: typeof Watch.frontPost = (g, s, r) => (frontPostL ??= Watch.frontPost)(g, s, r);
 const alarmOf: typeof Watch.alarmOf = (g, s) => (alarmOfL ??= Watch.alarmOf)(g, s);
 const watchPostOf: typeof Watch.postOf = (g, s, r) => (wPostOfL ??= Watch.postOf)(g, s, r);
+// 倒れた者を起こしに行く（downed.ts）・高い所にいるか（watch.ts）。住民ごとに毎コマ呼ぶので手元に写す（読み込み合いのため、初めて使う時に）。
+let rescueOfL: typeof Downed.rescueOf | undefined, tendL: typeof Downed.tend | undefined, claimL: typeof Downed.claim | undefined, aloftFn: typeof Watch.aloft | undefined;
+const rescueOf: typeof Downed.rescueOf = (g, r) => (rescueOfL ??= Downed.rescueOf)(g, r);
+const tendDown: typeof Downed.tend = (g, r, w, dt) => (tendL ??= Downed.tend)(g, r, w, dt);
+const claimDown: typeof Downed.claim = (d, rid) => (claimL ??= Downed.claim)(d, rid);
+const aloftL: typeof Watch.aloft = (g, r) => (aloftFn ??= Watch.aloft)(g, r);
 let climbsAtFrontL: typeof Watch.climbsAtFront | undefined;
 const climbsAtFront: typeof Watch.climbsAtFront = (g, s, r) => (climbsAtFrontL ??= Watch.climbsAtFront)(g, s, r);
 import { footprint as footprint_ } from './footprint';
@@ -2317,7 +2323,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 群れの来る方角に前線があれば、夜番の持ち場はそこ（§44 の試し）。叫びに応えるか・叩かれている柵へ寄るかも、前線のそばで決める（前線を離れない）。
   // 囲まれた主人公のそばにいれば、持ち場（前線）を少し離れて助けに入る（§45）。柵の向こうへは出ない。
   const bs = g.heroBeset;
-  const assist = bs && !Watch.aloft(g, r) && Math.abs(bs.x - r.x) < ASSIST_R && dist(bs.x, bs.y, r.x, r.y) < ASSIST_R && !wallBetween(g.world, r.x, r.y, bs.x, bs.y) ? bs : null;
+  const assist = bs && !aloftL(g, r) && Math.abs(bs.x - r.x) < ASSIST_R && dist(bs.x, bs.y, r.x, r.y) < ASSIST_R && !wallBetween(g.world, r.x, r.y, bs.x, bs.y) ? bs : null;
   const own = assist ?? (roused ? base : frontPost(g, home, r) ?? base);
   const post = assist ?? (roused ? base : guardPost(g, home, r, own));
   // 叩かれている柵へ寄っているか（前線に並ぶのとは分ける。前線は持ち場の代わりで、塞ぐ・継ぎはぎは止めない）。
@@ -2341,19 +2347,19 @@ const ASSIST_R = 150;
  */
 function rescue(g: Game, r: Resident, dt: number): boolean {
   if (g.rescuers.size) g.rescuers.delete(r.id);
-  const t = Downed.rescueOf(g, r);
+  const t = rescueOf(g, r);
   if (!t) return false;
   if (climbDown(g, r, dt)) return true;
   // 先に印を付ける（ほかの者が同じ人へ行かないように）。
   const d = t.who ? t.who.down : g.body.down;
-  if (d) d.who = r.id;
+  if (d) claimDown(d, r.id);
   dropDayTask(r);
   if (!walkTo(g, r, t.x, t.y, dt, 8)) { r.state = 'walk'; return true; }
   r.moving = false;
   r.state = 'work';
   g.rescuers.add(r.id); // 両手をかざして傷を縛る姿（motion.ts）
   faceToward(r, t.x, t.y);
-  Downed.tend(g, r, t.who, dt);
+  tendDown(g, r, t.who, dt);
   return true;
 }
 
@@ -2459,7 +2465,7 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
   // 届くかは、狙う時と同じ高さの表で決める（台の上には鴉と死霊だけ、家の中には死霊だけ。§36）。
   if (!Height.reaches(Height.reachOf(by), Height.residentLevel(g, r))) return;
   // 倒れ伏している間にまた打たれたら、死ぬ（§45）。
-  if (r.down) { Downed.struckDown(g, r); return; }
+  if (r.down) { Downed.struckDown(g, r, by); return; }
   r.hp -= dmg;
   r.hurtT = 0.3;
   // 警鐘で起きた大人なら、一撃受けた印を付ける（§36。退かせる）。
