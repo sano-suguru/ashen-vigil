@@ -269,6 +269,20 @@ describe('夜の手当て（§40）', () => {
     expect(run(g, 40, { until: () => p.inside === ch.id })).toBe(true);
   });
 
+  test('夜に診に出た騎士が柵の輪の外へ離れたら、司祭は外で待たずに聖堂へ戻る', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const ch = chapelOf(g, s)!;
+    const p = priestOf(g, s);
+    run(g, 60, { until: () => p.inside === ch.id });
+    const n = knightOf(g, s)!;
+    n.assault = undefined;
+    n.hp = 15; n.x = ch.doorX + 10; n.y = ch.doorY + 12;
+    expect(run(g, 2, { each: () => { n.hp = 15; }, until: () => p.task?.kind === 'heal' })).toBe(true);
+    expect(run(g, 8, { each: () => { n.hp = 15; n.x = s.x + 1200; n.y = s.y; }, until: () => p.inside === ch.id })).toBe(true);
+  });
+
   test('診に行けない騎士（祭壇へ挑みに出ている）へは、夜の司祭は出ては戻るを繰り返さない', () => {
     const g = newGame();
     const s = village(g);

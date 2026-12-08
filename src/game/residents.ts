@@ -1643,9 +1643,11 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (!o || !at) { r.task = null; return; }
       const kb = at.kb, ox = at.x, oy = at.y;
       // 相手との間が縮まらないまま 20 秒たったら、やめてほかの仕事へ（§40）。遠い相手へ歩いて近づいている間は数えない。
-      // 柵の輪の外へ離れた相手は、柵の外まで追わず、その場で待つ（待つ間も数える）。諦めた相手は、しばらく選び直さない。
+      // 柵の輪の外へ離れた相手は、柵の外まで追わず、その場で待つ（昼。待つ間も数える）。諦めた相手は、しばらく選び直さない。
       const d = dist(r.x, r.y, ox, oy);
       const away = !inHealRange(ox, oy, home);
+      // 夜は外で待たず、聖堂へ戻る（外は危ない。§40。戻れば nightPriest がその夜のうちにまた診られるようにする）。
+      if (away && g.night) { r.task = null; return; }
       const ch = chaseT.get(t) ?? { t: 0, d };
       if (away || (t.phase === 0 && d > ch.d - dt * 4)) ch.t += dt;
       ch.d = d;
