@@ -287,7 +287,8 @@ function onDusk(g: Game, f: FlowState): void {
 }
 
 function onDawn(g: Game, f: FlowState): void {
-  g.huntSkip.clear(); // 狩人が諦めた獲物は、その日だけ（Game.onDawn と同じ）
+  g.huntSkip.clear(); // 狩人と司祭が諦めた獲物・骨は、その日だけ（Game.onDawn と同じ）
+  g.boneSkip.clear();
   // 人生と人生の間は、主人公がいないので、年を数えるだけ（§33 の 20）。
   if (f.between) {
     if (yearStart(g.cal, g.clock.day)) f.left--;

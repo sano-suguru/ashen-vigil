@@ -12,6 +12,8 @@ import * as Growth from '../../src/game/growth';
 import * as Village from '../../src/game/village';
 import { newGame, teleport, toDay, standSpot, fieldSpot, STEP } from '../helpers/game';
 
+const GIVE_UP = Residents.GIVE_UP_SEC;
+
 /** 主人公でない、集落の大人を一人。外に出して、腹を満たしておく。 */
 function someone(g: Game): Resident {
   const r = g.rOf(g.home).find((o) => o.age >= 15 && o.id !== g.heroRid && o.job !== 'priest' && o.job !== 'watchman')!;
@@ -149,7 +151,7 @@ describe('人の歩き方（§31）', () => {
     const from = at(gx - 12, gy);
     r.x = from.x; r.y = from.y;
     const task = Residents.setTask(g, r, 'hunt', an.x, an.y, an.id);
-    for (let t = 0; t < Residents.GIVE_UP_SEC + 5 && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    for (let t = 0; t < GIVE_UP + 5 && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
     expect(r.task, '諦める').not.toBe(task);
     expect(r.carrying?.res, '拾わない').not.toBe('food');
     expect(g.animals.includes(an), '獲物は残る').toBe(true);
@@ -181,7 +183,7 @@ describe('人の歩き方（§31）', () => {
       if (r.task?.kind === 'hunt' && r.task.targetId === an.id) chasing += STEP;
     }
     // 一度追って（近づけずに諦めるまで）諦めたら、その日はもう選び直さない（以前は 45 秒じゅう追い続けた）。
-    expect(chasing, '一度で諦め、選び直さない').toBeLessThan(Residents.GIVE_UP_SEC + 3);
+    expect(chasing, '一度で諦め、選び直さない').toBeLessThan(GIVE_UP + 3);
   });
 
   test('狩人は、囲いの中をうろつく近づけない獲物も、長く追った後はその日もう選ばない', () => {
@@ -248,7 +250,23 @@ describe('人の歩き方（§31）', () => {
     expect(stood, '歩く姿のまま止まらない').toBeLessThan(1);
   });
 
-  test('清めに出た司祭は、手の届く所に立てない骨（塞がった所の奥）は、離れた所から弔わず、向かい続けずに戻る', () => {
+  test('清めに出た司祭は、一番近い骨に手が届かなくても、手の届く別の骨を弔う', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) block(g, gx + x, gy + y);
+    g.world.navVersion++;
+    const { r, b, task, site } = priestAtBone(g, at(gx, gy), at(gx - 5, gy));
+    const open = at(gx - 11, gy);
+    const far = { id: g.id(), rid: -1, x: open.x, y: open.y, site: site.id };
+    g.remains.push(far);
+    for (let t = 0; t < 20 && g.remains.includes(far) && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(g.remains.includes(far), '手の届く骨を弔った').toBe(false);
+    expect(g.remains.includes(b), '手の届かない骨は残る').toBe(true);
+  });
+
+  test('清めに出た司祭は、手の届く所に立てない骨（塞がった所の奥）は、離れた所から弔わず、向かい続けずに清めへ移る', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
@@ -260,6 +278,7 @@ describe('人の歩き方（§31）', () => {
     const { r, b, task } = priestAtBone(g, c, at(gx - 6, gy));
     for (let t = 0; t < 30 && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
     expect(r.task, '向かい続けない').not.toBe(task);
+    expect(g.deeds.some((d) => d.kind === 'cleanse' && d.byRid === r.id), '清めへ移る').toBe(true);
     expect(g.remains.includes(b), '離れた所から弔わない').toBe(true);
   });
 

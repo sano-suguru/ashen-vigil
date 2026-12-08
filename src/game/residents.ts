@@ -1135,8 +1135,6 @@ export function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb'
 
 /** 倒れた獲物を拾える距離（立つ所の真ん中から獲物まで）。 */
 const PICKUP_REACH = 14;
-/** 司祭が骨を弔える遠さ（骨の下の立つ所に、着いたとみなす近さまで来た所から）。 */
-const BONE_REACH = 22;
 
 /** 倒れた獲物を拾う時に立つ所：獲物のそばの立てる所。手の届くそばに立てる所がなければ null。 */
 function pickupSpot(g: Game, x: number, y: number): { x: number; y: number } | null {
@@ -1147,11 +1145,16 @@ function pickupSpot(g: Game, x: number, y: number): { x: number; y: number } | n
   return dist(c.x, c.y, x, y) <= PICKUP_REACH ? c : null;
 }
 
-/** 獲物を諦める。今日はもう選ばない（g.huntSkip。夜明けに空にする）。 */
-function quitHunt(g: Game, r: Resident, id: number): void {
-  let skip = g.huntSkip.get(r.id);
-  if (!skip) g.huntSkip.set(r.id, (skip = new Set()));
-  skip.add(id);
+/**
+ * 獲物をやめる。道がなければ（川や柵の向こう）、今日はもう選ばない（g.huntSkip。夜明けに空にする）。
+ * 道があって届かなかった獲物（逃げ続けた・足が速い）は、また選んでよい。
+ */
+function quitHunt(g: Game, r: Resident, an: { id: number; x: number; y: number }, noPath = false): void {
+  if (noPath || !findPath(g.world, r.x, r.y, an.x, an.y)) {
+    let skip = g.huntSkip.get(r.id);
+    if (!skip) g.huntSkip.set(r.id, (skip = new Set()));
+    skip.add(an.id);
+  }
   r.task = null;
   r.moving = false;
 }
@@ -1333,9 +1336,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (!at) { r.task = null; return; }
         tookGiveUp(r);
         const reached = walkTo(g, r, at.x, at.y, dt, 6);
-        // 拾うのは、拾う所に着いた時だけ。道がないまま遠くで着いたことにされた（川や柵の向こう）か、近づけずに諦めたら、
-        //   今日はこの獲物を選ばない。
-        if ((reached && dist(r.x, r.y, at.x, at.y) > 6) || tookGiveUp(r)) { quitHunt(g, r, an.id); return; }
+        // 拾うのは、拾う所に着いた時だけ。道がないまま遠くで着いたことにされた（川や柵の向こう）か、近づけずに諦めたら、やめる。
+        if (reached && dist(r.x, r.y, at.x, at.y) > 6) { quitHunt(g, r, an, true); return; }
+        if (tookGiveUp(r)) { quitHunt(g, r, an); return; }
         if (reached) {
           const food = Math.round((an.kind === 'boar' ? 10 : an.kind === 'deer' ? 8 : 3) * workMul(g, home, 'hunt') * yieldMul(r, 'hunt'));
           Events.first(g, r, 'hunt', '初めて、自分の矢で獲物を仕留めた。');
@@ -1355,9 +1358,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
           tookGiveUp(r);
           walkTo(g, r, an.x, an.y, dt, 60);
           t.t += dt;
-          // 近づけずに諦めたか、長く追っても届かなければ、今日はこの獲物を選ばない（選び直すと、集落に一番近い同じ獲物を
-          //   また選んで、川や柵の向こうの獲物を一日じゅう追い続けた）。
-          if (tookGiveUp(r) || t.t > 40) quitHunt(g, r, an.id);
+          // 近づけずに諦めたか、長く追っても届かなければ、やめる。道がなければ今日はもう選ばない（選び直すと、集落に一番近い
+          //   同じ獲物をまた選んで、川や柵の向こうの獲物を一日じゅう追い続けた）。
+          if (tookGiveUp(r) || t.t > 40) quitHunt(g, r, an);
         }
         return;
       }
@@ -1567,13 +1570,16 @@ function runTask(g: Game, r: Resident, dt: number): void {
         return;
       }
       if (t.phase === 1) {
-        const bone = (t.n ?? 0) < 2 ? Miasma.bonesOf(g, site).sort((a, b) => dist(a.x, a.y, r.x, r.y) - dist(b.x, b.y, r.x, r.y))[0] : undefined;
+        // 弔う骨は、今日は手が届かないと分かった骨（g.boneSkip）を除いた、一番近い骨。
+        const bone = (t.n ?? 0) < 2 ? Miasma.bonesOf(g, site).filter((b) => !g.boneSkip.has(b.id)).sort((a, b) => dist(a.x, a.y, r.x, r.y) - dist(b.x, b.y, r.x, r.y))[0] : undefined;
         // 骨のそばの立つ所に着くまで歩く。着いたかは walkToSpot に聞く（骨との距離で見ると、立つ所が骨から離れている時に、
-        //   着いても歩く姿のまま止まり続けた）。着いても骨に手が届かなければ（道がなく遠くで着いたことにされた・立つ所が
-        //   塞がった所の向こうにずれた）、弔いも清めもせずに戻る。
+        //   着いても歩く姿のまま止まり続けた）。立つ所が骨に手の届かない所にずれた（塞がった所の向こう）か、道がなく遠くで
+        //   着いたことにされたら、その骨は今日はもう選ばない（ほかの骨か清めへ移る。離れた所から弔わない）。
         if (bone && dist(bone.x, bone.y, r.x, r.y) > 10) {
+          const sp = standPoint(g, bone.x, bone.y + 6);
+          if (dist(sp.x, sp.y, bone.x, bone.y) > PICKUP_REACH) { g.boneSkip.add(bone.id); return; }
           if (!walkToSpot(g, r, bone.x, bone.y + 6, dt, 8)) return;
-          if (dist(bone.x, bone.y, r.x, r.y) > BONE_REACH) { r.task = null; return; }
+          if (dist(sp.x, sp.y, r.x, r.y) > 8) { g.boneSkip.add(bone.id); return; }
         }
         r.state = 'work';
         r.moving = false;
