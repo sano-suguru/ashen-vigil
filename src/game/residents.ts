@@ -21,9 +21,10 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, strikeWith, guardsFrom, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
-import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_ } from './constants';
+import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_ } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
+const CELL = CELL_;
 const STAND = STAND_;
 // 守り手ごとに毎コマ呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す）。
 let aimScoreL: typeof Brawl.aimScore | undefined, threatOfL: typeof Brawl.threatOf | undefined, approachL: typeof Brawl.approach | undefined;
@@ -240,6 +241,7 @@ export function walkToSpot(g: Game, r: Resident, x: number, y: number, dt: numbe
  */
 export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, near = 4, knock = true, maxNodes = 30000): boolean {
   g.walkNodes = 0;
+  g.walkNoPath = false;
   const d = dist(r.x, r.y, x, y);
   if (d <= near) {
     r.moving = false;
@@ -282,6 +284,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
       const p = findPath(w, r.x, r.y, x, y, -1, maxNodes, searched);
       g.pathBudget -= searched.nodes;
       g.walkNodes = searched.nodes;
+      g.walkNoPath = !p;
       r.path = p ?? [];
       r.pathFail = p ? 0 : (r.pathFail ?? 0) + 1;
       // 地面が変わって引き直した道は、前の道より長いことがある（回り道）。数え直しはせず、新しい道の長さから進みを測る。
@@ -2029,12 +2032,16 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   const me: Brawl.Fighter = { kind: 'resident', id: r.id, x: r.x, y: r.y };
   const sk = skillOf(r, 'fight');
   const cur = g.watchFoe.get(r.id) ?? -1;
+  const skip = g.watchFoeSkip.get(r.id), now = nowOf(g);
   let foe = null as Game['undead'][number] | null, fd = 1e9, best = 1e9;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_FOOT, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
     if (dist(u.x, u.y, at.x, at.y) > Watch.POST_R) continue;
     if (wallBetween(g.world, r.x, r.y, u.x, u.y)) continue;
     const d = dist(u.x, u.y, r.x, r.y);
+    // 少し前に寄る道が見つからなかった敵は、しばらく狙わない。ただし槍の間合いまで来た敵は狙い、狙っている間は狙い続ける（袋から出てきて
+    //   すぐ襲ってくる敵に応じる。間合いの内では歩かずに突くので道は探さない。間合いの境で目移りしないように）（§46）。
+    if (skip && d > SPEAR_FAR && u.id !== cur && (skip.get(u.id) ?? 0) > now) continue;
     const sc = aimScore(g, u, me, sk, cur, d);
     if (sc < best) { best = sc; fd = d; foe = u; }
   }
@@ -2048,7 +2055,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     if (to) {
       r.attackT = 0;
       r.state = 'fight';
-      walkTo(g, r, to.x, to.y, dt, 1, false);
+      walkTo(g, r, to.x, to.y, dt, 1, false, FIGHT_PATH);
       faceToward(r, th.x, th.y);
       return true;
     }
@@ -2082,16 +2089,27 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   }
   // 寄る所：同じ敵に寄るほかの者のいない向き。技が高ければ、盾の向いていない側へ回り込む（§47）。
   const ap = approach(foe, me, sk, matesNear(g, home, foe, me), SPEAR_FAR - 4);
-  const apOk = canStand(g, ap.x, ap.y) && !wallBetween(g.world, r.x, r.y, ap.x, ap.y);
-  if (ap.flank && apOk) walkTo(g, r, ap.x, ap.y, dt, 3, false);
-  else if (fd > SPEAR_FAR) { if (apOk && fd < SPEAR_FAR + 60) walkTo(g, r, ap.x, ap.y, dt, 3, false); else walkTo(g, r, foe.x, foe.y, dt, SPEAR_FAR - 4, false); }
+  // 寄る先へ道が見つからなかった敵は、少しの間、寄る先を使わずに敵へまっすぐ寄る（寄る先が家の裏などに出ただけで、敵はあきらめない。§46）。
+  const apOk = canStand(g, ap.x, ap.y) && !wallBetween(g.world, r.x, r.y, ap.x, ap.y) && !skipping(g.watchApSkip, r, foe.id, now);
+  let toAp = false;
+  if (ap.flank && apOk) { walkTo(g, r, ap.x, ap.y, dt, 3, false, fightCap(dist(r.x, r.y, ap.x, ap.y))); toAp = true; }
+  else if (fd > SPEAR_FAR) {
+    if (apOk && fd < SPEAR_FAR + 60) { walkTo(g, r, ap.x, ap.y, dt, 3, false, FIGHT_PATH); toAp = true; }
+    else {
+      walkTo(g, r, foe.x, foe.y, dt, SPEAR_FAR - 4, false, fightCap(fd));
+      // 敵へまっすぐ寄る道も見つからなかった（上限まで探しても見つからない・川向こうなど）敵は、少しの間狙わない。柵をすり抜けている
+      //   途中の死霊が、柵と家に挟まれた袋のそばにいる時など。敵が動くたびに大きな道探しをくり返さないため。その間はほかの届く敵へ向かう。
+      if (g.walkNoPath) giveUpFoe(g, r, foe.id);
+    }
+  }
   else if (fd < SPEAR_NEAR && r.cooldown > 0 && backOff(g, r, foe, dt)) { /* 槍の間合いまで下がる */ }
-  else if (r.cooldown > 0.2 && apOk && dist(r.x, r.y, ap.x, ap.y) > 8) walkTo(g, r, ap.x, ap.y, dt, 3, false); // 次の突きを待つ間に、空いた向きへ回る
+  else if (r.cooldown > 0.2 && apOk && dist(r.x, r.y, ap.x, ap.y) > 8) { walkTo(g, r, ap.x, ap.y, dt, 3, false, FIGHT_PATH); toAp = true; } // 次の突きを待つ間に、空いた向きへ回る
   else {
     r.moving = false;
     faceToward(r, foe.x, foe.y);
     if (r.cooldown <= 0) r.attackT = 0.001;
   }
+  if (toAp && g.walkNoPath) { skipFor(g.watchApSkip, r, foe.id, now); forgetPath(r); }
   return true;
 }
 
@@ -2260,13 +2278,56 @@ const HOLD_R = 60;
 /** 振りかぶりに気づいて下がる一歩（敵の届く所の外へ。§47）。 */
 const DODGE_STEP = 14;
 const SPEAR_NEAR = 24;
+/**
+ * 夜の戦いで、敵へ寄る道探しの升目の上限。寄る先はふつう近く（届く道は小さな探しで見つかる）。届かない敵へ上限まで探すと一コマが重く、
+ * 敵が少し動くたびに探し直すので、重いコマが続く（§46）。
+ */
+const FIGHT_PATH = 2500;
+/**
+ * 敵へまっすぐ寄る道探しの上限。警鐘で村の反対側の敵へ駆けつける時のように遠い敵は、回り道を含めて探す広さが遠さの二乗で増えるので、
+ * 遠さを半径とする円より広く取る（届く敵をあきらめないように）。天井はふだんの歩みと同じ。届かない敵でも、探すのは狙わない間を
+ * おいて敵ごとに一度ずつで、敵が動くたびには探さない。
+ */
+function fightCap(d: number): number {
+  const c = d / CELL;
+  return Math.min(30000, FIGHT_PATH + Math.round(4 * c * c));
+}
+/** 道が見つからなかった敵を狙わない秒数。死霊は柵をすり抜けて入ってくるので、短くする（入ってきたらすぐ向かえるように）。 */
+const FOE_SKIP_SEC = 4;
+
+/** 住民 r が、id の敵について、まだ間の過ぎていない覚えを持つか。 */
+function skipping(map: Map<number, Map<number, number>>, r: Resident, id: number, now: number): boolean {
+  return (map.get(r.id)?.get(id) ?? 0) > now;
+}
+
+/** 住民 r に、id の敵について少しの間の覚えを置く（その夜のうち。夜明けに空にする）。間の過ぎた覚えは捨てる。 */
+function skipFor(map: Map<number, Map<number, number>>, r: Resident, id: number, now: number): void {
+  let m = map.get(r.id);
+  if (!m) map.set(r.id, (m = new Map()));
+  for (const [k, t] of m) if (t <= now) m.delete(k);
+  m.set(id, now + FOE_SKIP_SEC);
+}
+
+/** 見つからなかった道の覚えを捨てる（次にその敵へ寄る時は、必ず道を探し直す）。 */
+function forgetPath(r: Resident): void {
+  r.path = [];
+  r.pathFor = '';
+  r.pathFail = 0;
+}
+
+/** 寄る道が見つからなかった敵を、少しの間狙わない。 */
+function giveUpFoe(g: Game, r: Resident, id: number): void {
+  skipFor(g.watchFoeSkip, r, id, nowOf(g));
+  g.watchFoe.delete(r.id);
+  forgetPath(r);
+}
 
 /** 敵から一歩下がる。下がれる所がなければ false（その場で戦う）。 */
 function backOff(g: Game, r: Resident, foe: { x: number; y: number }, dt: number): boolean {
   const dx = r.x - foe.x, dy = r.y - foe.y, l = Math.hypot(dx, dy) || 1;
   const x = r.x + (dx / l) * 12, y = r.y + (dy / l) * 12;
   if (!canStand(g, x, y) || wallBetween(g.world, r.x, r.y, x, y)) return false;
-  walkTo(g, r, x, y, dt, 2, false);
+  walkTo(g, r, x, y, dt, 2, false, FIGHT_PATH);
   faceToward(r, foe.x, foe.y);
   return true;
 }

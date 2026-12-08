@@ -392,6 +392,8 @@ export class Game {
   pathBudget = Infinity;
   /** 直前の Residents.walkTo が道探しで調べた升目の数（道を引かなかったら 0）。保存しない。 */
   walkNodes = 0;
+  /** 直前の Residents.walkTo が道探しをして、道が見つからなかったか（上限で打ち切った時も。道を引かなかったら false）。保存しない。 */
+  walkNoPath = false;
   /** 道探しの量を使い切ったコマに、住民が道を待ち始めたコマ（住民ごと。道を引いたら・夜明けに消す）。保存しない。 */
   pathWaits = new Map<number, number>();
   /** 進めたコマの数（一コマに一度だけ数えるため）。保存しない。 */
@@ -414,6 +416,10 @@ export class Game {
   watchStruckGoing = new Map<number, import('./watch').Struck>();
   /** 夜の守り手がいま狙っている敵（住民 ID → 敵の ID。目移りしないため。§47）。保存しない。 */
   watchFoe = new Map<number, number>();
+  /** 夜の守り手が、道が見つからずに少しの間狙わない敵（住民 ID → 敵の ID → 狙わない終わりの時。夜明けに空にする。保存しない。§46）。 */
+  watchFoeSkip = new Map<number, Map<number, number>>();
+  /** 夜の守り手が、寄る先（回り込む先など）へ道が見つからず、少しの間まっすぐ寄る敵（住民 ID → 敵の ID → 終わりの時。夜明けに空にする。保存しない。§46）。 */
+  watchApSkip = new Map<number, Map<number, number>>();
   /** 歩いて着けなかった、叩かれている柵の寄る所（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
   watchStruckSkip = new Map<number, { x: number; y: number }[]>();
   /** 歩いて着けなかった持ち場と、着けずに止まった所・その時の地面の版（住民ごと・その夜だけ。そこで立つ。夜明けに空にする。保存しない。residents.ts）。 */

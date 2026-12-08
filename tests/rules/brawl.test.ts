@@ -10,8 +10,10 @@ import * as Residents from '../../src/game/residents';
 import * as Npc from '../../src/game/npc';
 import * as UndeadSys from '../../src/game/undead';
 import { chapelOf } from '../../src/game/settlement';
-import { residentPassable } from '../../src/world/nav';
-import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport } from '../helpers/game';
+import { residentPassable, wallBetween } from '../../src/world/nav';
+import { GRID_W } from '../../src/game/constants';
+import { N_BUILDING } from '../../src/world/world';
+import { addAdults, fencedOf, jumpToDawn, jumpToDusk, knightOf, newGame, noRaids, run, teleport } from '../helpers/game';
 
 /** 主人公のそばの（住民を一人ずつ動かす）柵の村。夜の襲撃は止める。 */
 function village(g: Game): Settlement {
@@ -215,5 +217,155 @@ describe('騎士（§47）', () => {
     // 盾の向き（左）から離れ、横か背の側にいる。
     const a = Math.atan2(n.y - sk.y, n.x - sk.x);
     expect(Math.abs(Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI)))).toBeGreaterThan(1.2);
+  });
+});
+
+describe('道の見つからない敵（§46）', () => {
+  /** 柵の村の夜番を一人、持ち場の近くの開けた所に立たせる。f1・f2 は持ち場をはさんで夜番から遠い所と、持ち場の横の所（どちらも開けている）。 */
+  function scene() {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    g.undead.length = 0;
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.job !== 'watchman' && o.job !== 'carpenter')!;
+    g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
+    for (const n of g.npcs) if (n.sid === s.id) { n.x = s.x + 3000; n.y = s.y; }
+    g.body.inside = chapelOf(g, s)!.id;
+    run(g, 0.5);
+    if (r.inside != null) Residents.leave(g, r);
+    r.hp = 1000; r.skills = { ...r.skills, fight: 0 };
+    // 持ち場の近くの開けた所に、届かない敵・届く敵・夜番を置く（届かない敵は、回り込む所へ寄るのでなく、敵へまっすぐ道を引く遠さ）。
+    const at = Watch.postOf(g, s, r);
+    const w = g.world;
+    const open = (x: number, y: number) => {
+      for (let dy = -8; dy <= 8; dy += 4) for (let dx = -8; dx <= 8; dx += 4) if (!residentPassable(w, w.cellOf(x + dx, y + dy))) return false;
+      return true;
+    };
+    let f1 = null as { x: number; y: number } | null, f2 = f1, f0 = f1;
+    for (let a = 0; a < Math.PI * 2 && !f1; a += 0.1) for (const sg of [1, -1]) {
+      if (f1) break;
+      const cx = Math.cos(a), cy = Math.sin(a);
+      const q1 = { x: at.x + cx * 60, y: at.y + cy * 60 }, q2 = { x: at.x - sg * cy * 60, y: at.y + sg * cx * 60 }, q0 = { x: at.x - cx * 40, y: at.y - cy * 40 };
+      if (open(q1.x, q1.y) && open(q2.x, q2.y) && open(q0.x, q0.y) && !wallBetween(w, q0.x, q0.y, q1.x, q1.y) && !wallBetween(w, q0.x, q0.y, q2.x, q2.y)) { f1 = q1; f2 = q2; f0 = q0; }
+    }
+    expect(f1, '持ち場のそばの開けた所').toBeTruthy();
+    r.x = f0!.x; r.y = f0!.y;
+    return { g, s, r, f0: f0!, f1: f1!, f2: f2! };
+  }
+
+  /**
+   * (x, y) の升のまわり（2 升離れた一回り）を建物の升で囲む（柵と家に挟まれた袋と同じ）。陸の塊は建物と柵を見ずに数える（baseNav）ので、
+   * 本物の袋と同じく陸の塊では袋と分からず、道探しは上限まで探す。戻す関数を返す。
+   */
+  function boxIn(g: Game, x: number, y: number): () => void {
+    const w = g.world, c = w.cellOf(x, y), cx = c % GRID_W, cy = (c / GRID_W) | 0;
+    const ring: { k: number; v: number }[] = [];
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
+      const k = cx + dx + (cy + dy) * GRID_W;
+      ring.push({ k, v: w.nav[k] });
+      w.nav[k] = N_BUILDING;
+    }
+    w.navVersion++;
+    return () => { for (const { k, v } of ring) w.nav[k] = v; w.navVersion++; };
+  }
+
+  test('寄る道が見つからない敵は、道探しを上限で打ち切って少しの間狙わず、届く別の敵へ向かう。間が過ぎればまた狙い、夜明けに忘れる', () => {
+    const { g, s, r, f1, f2 } = scene();
+    const q1 = f1, q2 = f2;
+    const unbox = boxIn(g, q1.x, q1.y);
+    const z1 = UndeadSys.spawn(g, 'zombie', q1.x, q1.y, -1), z2 = UndeadSys.spawn(g, 'zombie', q2.x, q2.y, -1);
+    z1.hp = z1.maxHp = z2.hp = z2.maxHp = 9999;
+    // 届く敵は、はじめは持ち場から遠くに置いておく（まず届かない敵へ寄ろうとさせる）。
+    let p2 = { x: s.x + 3000, y: s.y };
+    const pin = () => { for (const [z, p] of [[z1, q1], [z2, p2]] as const) { z.x = p.x; z.y = p.y; z.targetKind = 'none'; } r.hp = 1000; };
+    try {
+      // 最初のコマで寄る道を探し、上限で打ち切って、その敵を狙わなくなる。
+      // （柵の内に入った敵には警鐘が鳴り、ほかの夜番は警鐘の所へ歩くので、道探しの升目の数はこの人のものだけを見られない。）
+      pin();
+      g.update(1 / 60, null);
+      expect(g.watchFoeSkip.get(r.id)?.has(z1.id)).toBe(true);
+      expect(g.watchFoe.has(r.id)).toBe(false);
+      run(g, 0.5, { each: pin });
+      expect(g.watchFoe.has(r.id)).toBe(false);
+      // 狙わない間は、届く敵へ向かう。
+      p2 = q2;
+      run(g, 2, { each: pin });
+      expect(g.watchFoe.get(r.id)).toBe(z2.id);
+      expect(Math.hypot(r.x - q2.x, r.y - q2.y)).toBeLessThan(40);
+    } finally {
+      // 囲みを解く（死霊が袋から出てきたのと同じ。確かめが途中で落ちても、世界の歩行格子を戻す）。
+      unbox();
+    }
+    // 囲みが解け、届く敵がいなくなっても、間が過ぎるまでは狙わず、過ぎた後にまた狙って向かう。
+    const until = g.watchFoeSkip.get(r.id)!.get(z1.id)!;
+    g.undead.splice(g.undead.indexOf(z2), 1);
+    let early = false;
+    run(g, 8, {
+      each: () => {
+        z1.x = q1.x; z1.y = q1.y; z1.targetKind = 'none'; r.hp = 1000;
+        if (Residents.nowOf(g) < until && g.watchFoe.get(r.id) === z1.id) early = true;
+      },
+      until: () => Math.hypot(r.x - q1.x, r.y - q1.y) < 40,
+    });
+    expect(early).toBe(false);
+    expect(Residents.nowOf(g)).toBeGreaterThan(until);
+    expect(g.watchFoe.get(r.id)).toBe(z1.id);
+    expect(Math.hypot(r.x - q1.x, r.y - q1.y)).toBeLessThan(40);
+    jumpToDawn(g);
+    expect(g.watchFoeSkip.size).toBe(0);
+    expect(g.watchApSkip.size).toBe(0);
+  });
+
+  test('敵のそばの寄る先へ道がないだけなら、敵はあきらめず、寄る先を使わずに敵へまっすぐ寄る', () => {
+    const { g, s, r, f0, f1 } = scene();
+    const dx = (f1.x - f0.x) / 100, dy = (f1.y - f0.y) / 100;
+    const zp = { x: f0.x + dx * 60, y: f0.y + dy * 60 };
+    expect(residentPassable(g.world, g.world.cellOf(zp.x, zp.y))).toBe(true);
+    const z = UndeadSys.spawn(g, 'zombie', zp.x, zp.y, -1);
+    z.hp = z.maxHp = 9999; z.targetKind = 'none';
+    // 夜番が寄ろうとする先（技の低い人は、敵の手前の、味方のいない向き）だけを囲む。
+    const me: Brawl.Fighter = { kind: 'resident', id: r.id, x: r.x, y: r.y };
+    const ap = Brawl.approach(z, me, 0, Brawl.matesNear(g, s, z, me), 26);
+    expect(ap.flank).toBe(false);
+    const unbox = boxIn(g, ap.x, ap.y);
+    try {
+      const pin = () => { z.x = zp.x; z.y = zp.y; z.targetKind = 'none'; r.hp = 1000; };
+      pin();
+      g.update(1 / 60, null);
+      expect(g.watchApSkip.get(r.id)?.has(z.id)).toBe(true);
+      expect(g.watchFoeSkip.get(r.id)?.has(z.id) ?? false).toBe(false);
+      run(g, 3, { each: pin, until: () => Math.hypot(r.x - zp.x, r.y - zp.y) < 32 });
+      expect(g.watchFoe.get(r.id)).toBe(z.id);
+      expect(Math.hypot(r.x - zp.x, r.y - zp.y)).toBeLessThan(32);
+    } finally {
+      unbox();
+    }
+    jumpToDawn(g);
+    expect(g.watchApSkip.size).toBe(0);
+  });
+
+  test('狙わない間でも、槍の間合いまで来た敵には応じる（袋から出てきてすぐ襲ってくる敵）', () => {
+    const { g, r, f1 } = scene();
+    const unbox = boxIn(g, f1.x, f1.y);
+    const z = UndeadSys.spawn(g, 'zombie', f1.x, f1.y, -1);
+    z.hp = z.maxHp = 9999;
+    let at = { x: f1.x, y: f1.y };
+    const pin = () => { z.x = at.x; z.y = at.y; z.targetKind = 'none'; r.hp = 1000; };
+    try {
+      pin();
+      g.update(1 / 60, null);
+      expect(g.watchFoeSkip.get(r.id)?.has(z.id)).toBe(true);
+    } finally {
+      unbox();
+    }
+    // 間が過ぎる前に、敵が夜番のすぐそばへ出てくる。
+    for (const [dx, dy] of [[16, 0], [-16, 0], [0, 16], [0, -16]]) {
+      if (residentPassable(g.world, g.world.cellOf(r.x + dx, r.y + dy)) && !wallBetween(g.world, r.x, r.y, r.x + dx, r.y + dy)) { at = { x: r.x + dx, y: r.y + dy }; break; }
+    }
+    expect(at.x !== f1.x || at.y !== f1.y).toBe(true);
+    run(g, 0.1, { each: pin });
+    expect(g.watchFoeSkip.get(r.id)!.get(z.id)!).toBeGreaterThan(Residents.nowOf(g));
+    expect(g.watchFoe.get(r.id)).toBe(z.id);
   });
 });
