@@ -4,7 +4,7 @@ import type { Game } from '../../src/game/game';
 import * as UndeadSys from '../../src/game/undead';
 import { USTATS, GAS } from '../../src/game/undead';
 import { B_SWAMP, B_FARM } from '../../src/world/terrain';
-import { newGame, run, addAdults, noRaids, toDay } from '../helpers/game';
+import { newGame, run, addAdults, noRaids, toDay, fencedOf, knightOf } from '../helpers/game';
 
 /** 集落から離れた空き地に膨れ屍を一体置く。 */
 function bloatedAt(g: Game): ReturnType<Game['spawnUndead']> {
@@ -80,6 +80,24 @@ describe('膨れ屍', () => {
     run(g, 4);
     expect(u.deadT).toBeGreaterThan(0);
     expect(g.gas).toHaveLength(0);
+  });
+
+  test('NPC の騎士は、住民の記録の所ではなく体の所で瘴気を受ける', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    const n = knightOf(g, s)!;
+    const kr = g.resident(n.rid!)!;
+    kr.inside = null; kr.infectedDay = undefined;
+    // 記録は瘴気の中、体は遠く：届かない。
+    kr.x = s.x; kr.y = s.y; n.x = s.x + 400; n.y = s.y;
+    g.gas = [{ x: s.x, y: s.y, r: GAS.r, t: 0, life: 5, hit: [] }];
+    UndeadSys.updateGas(g, 0.1);
+    expect(g.gas[0].hit).not.toContain(kr.id);
+    // 体が瘴気の中：届く。
+    n.x = s.x + 5;
+    UndeadSys.updateGas(g, 0.1);
+    expect(g.gas[0].hit).toContain(kr.id);
   });
 
   test('騎士は瘴気の中で足が遅くなるが、感染しない', () => {
