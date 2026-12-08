@@ -208,8 +208,10 @@ describe('門の開け閉め（§31）', () => {
     u.sid = s.id;
     u.hp = 1e6;
     const hp = b.hp;
-    away(g, s);
-    run(g, 6, { until: () => Math.hypot(u.x - s.x, u.y - s.y) < ringR(s) - 12 });
+    // 主人公が門のそばの内にいる間は開いたまま（離れれば見張りが閉める。§45）。門の戸口からはどいて立つ。
+    const by = side(s, b, -40);
+    g.body.x = by.x; g.body.y = by.y;
+    run(g, 6, { until: () => Math.hypot(u.x - s.x, u.y - s.y) < ringR(s) - 12, each: () => { g.body.x = by.x; g.body.y = by.y; g.body.hp = g.body.maxHp; } });
     expect(Math.hypot(u.x - s.x, u.y - s.y)).toBeLessThan(ringR(s) - 12);
     expect(b.hp).toBe(hp);
     // 閉めると、また壊さないと通れない。
@@ -218,6 +220,27 @@ describe('門の開け閉め（§31）', () => {
     Gate.setOpen(g, b, false);
     run(g, 0.2);
     expect(cellsOf(g, b).every((v) => v === N_GATE)).toBe(true);
+  });
+
+  test('夜に主人公が開けた門は、主人公が門から離れたら見張りが閉める（§45）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const { s, b } = gateOf(g);
+    away(g, s);
+    jumpToDusk(g);
+    run(g, 2);
+    const inn = side(s, b, -9);
+    g.body.x = inn.x; g.body.y = inn.y;
+    toggleGate(g, b);
+    expect(b.open).toBe(true);
+    // そばにいる間は開いたまま。
+    run(g, 3, { each: () => { g.body.x = inn.x; g.body.y = inn.y; } });
+    expect(b.open).toBe(true);
+    // 離れれば閉まる。
+    away(g, s);
+    run(g, 1);
+    expect(b.open).toBe(false);
   });
 
   test('夜、閉じた門の外からは開けられず、叩いて見張りに少しだけ開けてもらう', () => {
