@@ -309,6 +309,32 @@ describe('パリィ（§44 の試し）', () => {
     expect(k2.parryCd ?? 0).toBe(0);
   });
 
+  test('自分の一撃が当たって止まっている間に構えを押して離しても、振り終えた時に弾ける間が開く', () => {
+    const g = hero('farmer', true);
+    const k = g.body;
+    k.facing = 0; k.offhand = 'shield'; k.stamina = 100;
+    const u = g.spawnUndead('zombie', k.x + 14, k.y, -1);
+    u.hp = 1e5;
+    g.update(STEP, still(g, { attack: true }));
+    while (!k.hitDone && k.action === 'attack') { u.cooldown = 99; g.update(STEP, still(g)); }
+    expect(g.hitStop).toBeGreaterThan(0); // 当たって止まった
+    u.cooldown = 99;
+    g.update(STEP, still(g, { blockTap: true })); // 止まりの間に押して離した構えを、動き出したコマで渡す
+    expect(k.action).toBe('attack');
+    let opened = false;
+    for (let t = 0; t < 1 && !opened; t += STEP) { u.cooldown = 99; g.update(STEP, still(g)); if ((k.parryT ?? 0) > 0) opened = true; }
+    expect(opened).toBe(true);
+  });
+
+  test('構えと攻撃を同じコマに押して振り出したら、続けて弾けない間は残らない', () => {
+    const g = hero('farmer');
+    const k = g.body;
+    k.offhand = 'shield'; k.stamina = 100;
+    g.update(STEP, still(g, { attack: true, block: true }));
+    expect(k.action).toBe('attack');
+    expect(k.parryCd ?? 0).toBe(0);
+  });
+
   test('当たりの止まりの間に構えを押して離しても、動き出した時に弾ける間が開き、正面の一撃を弾く', () => {
     const g = hero('farmer');
     const k = g.body;

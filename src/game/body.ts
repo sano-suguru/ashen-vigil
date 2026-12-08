@@ -158,7 +158,8 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   k.blockIn = blockNow;
   if (k.comboGapT) k.comboGapT = Math.max(0, k.comboGapT - dt);
   if (k.parryCd) k.parryCd = Math.max(0, k.parryCd - dt);
-  if (k.parryBuf) k.parryBuf = Math.max(0, k.parryBuf - dt);
+  // 振りが当たった後の戻りの間は、覚えた構えを減らさない（当たりの止まりの間・戻りの間に押した構えは、振り終えた時に弾ける）。
+  if (k.parryBuf && !(k.action === 'attack' && k.actionT >= BODY.attackHit)) k.parryBuf = Math.max(0, k.parryBuf - dt);
   // 構えを押した瞬間は少しの間覚えておき、盾を構えられるようになった時に弾ける間を開く（振っている途中・当たりの止まりの間に押しても弾ける）。
   //   続けて弾けない間に押したものは覚えない（連打で弾けないように）。
   if (pressed && !k.parryCd) k.parryBuf = PARRY.buffer;
@@ -245,7 +246,9 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     const st = steps[k.combo];
     k.comboQ = false;
     k.comboGapT = 0;
-    k.blocking = false; k.parryT = 0; // 振り始めたら盾は下りている（同じコマの一撃を弾かない）
+    // 振り始めたら盾は下りている（同じコマの一撃を弾かない）。同じコマに開いたばかりの弾ける間なら、続けて弾けない間も戻す（使わずに費やさない）。
+    if (k.parryT === PARRY.window) k.parryCd = 0;
+    k.blocking = false; k.parryT = 0;
     k.action = 'attack';
     k.actionT = 0;
     k.hitDone = false;
