@@ -136,6 +136,22 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
     g.home.fallen = false;
   });
 
+  test('昼は、焼け崩れていく屍者しかいない集落の流れ場を計算し直さない（夜明けのコマを軽く）。動ける屍者がいれば計算する', () => {
+    const g = newGame();
+    nightFlow(g);
+    g.clock.t = 30; // 昼の初め（夕暮れの近くではない）
+    expect(g.night).toBe(false);
+    g.undead.length = 0;
+    const u = g.spawnUndead('zombie', g.home.x + 300, g.home.y, -1);
+    u.sid = g.home.id;
+    u.burnT = 0.01;
+    UndeadSys.computeFlows(g);
+    expect(g.flows.has(g.home.id)).toBe(false);
+    u.burnT = 0;
+    UndeadSys.computeFlows(g);
+    expect(g.flows.has(g.home.id)).toBe(true);
+  });
+
   test('夜に主人公が近づいている集落の流れ場は、住民を一人ずつ動かし始める前から何歩かに分けて計算し、切り替えた時には出来上がっている', () => {
     const g = newGame();
     jumpToDusk(g);
@@ -189,9 +205,9 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
     expect(g.flows.has(o.id)).toBe(false);
   });
 
-  test('近づいている集落の流れ場を計算している間も、一人ずつ動かしている集落の流れ場は前と同じ歩数で出来上がる', () => {
-    /** 自分の集落の流れ場を計算し直し始めてから、出来上がるまでの歩数。near なら、そのあいだ隣の集落にも近づいている。 */
-    const stepsFor = (near: boolean): number => {
+  test('近づいている集落の流れ場も、一人ずつ動かしている集落の流れ場と一コマの量を分け合い、一コマに倍の量を進めない。どちらも出来上がる', () => {
+    /** 自分の集落の流れ場を計算し直し始めた歩に、流れ場ごとに渡した量と、出来上がるまでの歩数。near なら、そのあいだ隣の集落にも近づいている。 */
+    const stepsFor = (near: boolean): { budgets: number[]; steps: number } => {
       const g = newGame();
       const f = nightFlow(g);
       const o = neighbour(g);
@@ -199,13 +215,22 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
       g.world.gateVersion++;
       UndeadSys.computeFlows(g);
       g.flowDirty = false;
-      UndeadSys.stepFlows(g);
+      const budgets: number[] = [];
+      const orig = FlowField.prototype.step;
+      FlowField.prototype.step = function (this: FlowField, w, b) { budgets.push(b); return orig.call(this, w, b); };
+      try { UndeadSys.stepFlows(g); } finally { FlowField.prototype.step = orig; }
       let steps = 1;
       expect(g.flows.get(o.id)?.pending ?? false).toBe(near); // 隣の分も、同じ歩に計算している
-      while (f.pending) { UndeadSys.stepFlows(g); steps++; }
-      return steps;
+      while (f.pending || g.flows.get(o.id)?.pending) { UndeadSys.stepFlows(g); steps++; }
+      return { budgets, steps };
     };
-    expect(stepsFor(true)).toBe(stepsFor(false));
+    const alone = stepsFor(false), both = stepsFor(true);
+    expect(alone.budgets.length).toBe(1);
+    expect(both.budgets.length).toBe(2);
+    // 二つで分けても、一コマに渡す量の合計は一つの時と（割り切れない端数のほかは）同じ。
+    expect(both.budgets[0]).toBe(both.budgets[1]);
+    expect(both.budgets[0] + both.budgets[1]).toBeLessThanOrEqual(alone.budgets[0] + 1);
+    expect(both.steps).toBeGreaterThan(alone.steps);
   });
 
   test('まだ数字で進めている集落へ向かう屍者は、先に計算している流れ場を使わず、前と同じく集落へまっすぐ向かう', () => {

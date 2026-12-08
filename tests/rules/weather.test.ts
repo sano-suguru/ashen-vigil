@@ -7,6 +7,7 @@ import { variantFor, applyVariant, USTATS } from '../../src/game/undead';
 import { B_SWAMP, B_ASH, B_FOREST, B_HIGH } from '../../src/world/terrain';
 import { G_WATER, G_FORD, N_BLOCK } from '../../src/world/world';
 import { GRID_W, GRID_H } from '../../src/game/constants';
+import * as Village from '../../src/game/village';
 import { newGame, toDusk, run, STEP } from '../helpers/game';
 
 /** 世界の端から離れた、川と浅瀬の格子。 */
@@ -74,9 +75,24 @@ describe('川', () => {
     const want = s === 3 ? 'frozen' : s === 0 || g.weather === 'storm' ? 'flood' : 'normal';
     // 川を変えるより先に、天候を決めた時に、雪の日の歩みの重さは効いている。
     expect(g.world.snowMul).toBe(g.weather === 'snow' ? 0.85 : 1);
-    run(g, STEP * 2.5, { step: STEP });
-    expect(g.dawnStage).toBe(0);
+    // 必ず川の様子が変わるように、いまの様子をずらしておく。
+    if (g.world.riverMode === want) g.world.setRiverMode(want === 'frozen' ? 'normal' : 'frozen');
+    // 次のコマは木の伐採と育ち。川はまだ変えない。
+    g.update(STEP, null);
+    expect(g.world.riverMode).not.toBe(want);
+    // その次のコマの終わりに川を変える（同じコマの住民に、陸のつながりを数え直させない）。獣はまだ増やさない。
+    g.update(STEP, null);
     expect(g.world.riverMode).toBe(want);
+    expect(g.animals.length).toBe(10);
+    // 歩行格子は作り直さない（水の升目だけ直した格子が、作り直した格子と同じ）。
+    expect(g.navDirty).toBe(false);
+    const nav = g.world.nav.slice(), owner = g.world.navOwner.slice();
+    Village.rebuildNav(g);
+    let diff = 0;
+    for (let k = 0; k < nav.length; k++) if (nav[k] !== g.world.nav[k] || owner[k] !== g.world.navOwner[k]) diff++;
+    expect(diff).toBe(0);
+    g.update(STEP, null);
+    expect(g.dawnStage).toBe(0);
     expect(g.animals.length).toBeGreaterThan(10);
   });
 
