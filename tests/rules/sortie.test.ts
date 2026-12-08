@@ -681,8 +681,11 @@ describe('高い所の射手は引きつけて射る（§45）', () => {
     const u = g.spawnUndead('zombie', far.x, far.y, -1);
     u.hp = 1e6;
     const n0 = s.arrows!;
+    const r = g.rOf(s).find((o) => Watch.perchOf(g, o) != null)!;
     run(g, 6, { each: () => { u.x = far.x; u.y = far.y; } });
     expect(s.arrows).toBe(n0);
+    expect(Watch.perchOf(g, r)).not.toBeNull(); // 引きつけて待つ間も、上に留まる
+
   });
 
   test('柵の外の主人公に迫る敵は、柵から遠くても射る', () => {

@@ -215,7 +215,7 @@ export function begin(g: Game, s: Settlement, lead: number): void {
 }
 
 const BACK: Record<Why, string[]> = {
-  back: [],
+  back: ['戻るぞ！', '柵の内へ戻れ！', '引き上げるぞ！'],
   gone: ['下がれ、柵の内へ！', '戻るぞ！'],
   far: ['ここまでだ、戻るぞ！', 'これ以上は離れられない！', '柵から離れすぎる、戻る！'],
   fence: ['柵が叩かれてる、戻るぞ！', '柵だ！ 戻れ！', '群れが柵に着いた！ 戻るぞ！'],

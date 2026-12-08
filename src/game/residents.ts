@@ -2083,7 +2083,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   let allies: { x: number; y: number }[] | null = null;
   if (!VOLLEY_HOLD) { VOLLEY_HOLD = Watch.VOLLEY.hold; VOLLEY_COVER = Watch.VOLLEY.cover; }
   const holdR = fenceR(g, home) + VOLLEY_HOLD; // 輪を広げている間は、一番外の柵から測る
-  let foe = null as Game['undead'][number] | null, fd = reach, cover = false;
+  let foe = null as Game['undead'][number] | null, fd = reach, cover = false, held: Game['undead'][number] | null = null;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_BOW, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
     const d = dist(u.x, u.y, p.x, p.y);
@@ -2092,11 +2092,13 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       allies ??= alliesOutside(g, home);
       let near = false;
       for (const a of allies) if (Math.abs(a.x - u.x) < VOLLEY_COVER && Math.hypot(a.x - u.x, a.y - u.y) < VOLLEY_COVER) { near = true; break; }
-      if (!near && (cover || dist(u.x, u.y, home.x, home.y) > holdR)) continue;
+      if (!near && (cover || dist(u.x, u.y, home.x, home.y) > holdR)) { held ??= u; continue; } // 引きつけて待つ
       if (near && !cover) { cover = true; fd = reach; }
     }
     if (d < fd) { fd = d; foe = u; }
   }
+  // 引きつけて待っている間も、上に留まって狙っている（ほかの仕事へ降りない）。
+  if (!foe && held) { r.attackT = 0; r.moving = false; r.state = 'idle'; faceToward(r, held.x, held.y); return true; }
   if (!foe) { r.attackT = 0; return false; }
   r.state = 'fight';
   r.moving = false;
@@ -2136,6 +2138,8 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
 
 /** 引きつけて射る遠さと、外の仲間を守って射る近さ（watch.ts の VOLLEY。射手ごとに毎コマ使うので手元に写す）。 */
 let VOLLEY_HOLD = 0, VOLLEY_COVER = 0;
+/** 柵の外の人とみなす、柵からの遠さ（柵の上や門の中に立つ守り手を外の人に数えない。sortie.ts の SORTIE.out と同じ）。 */
+const OUT_MARGIN = 14;
 /** 柵の外の仲間（主人公・打って出た者・倒れた住民）。射手が守って射る（§45）。 */
 function alliesOutside(g: Game, s: Settlement): { x: number; y: number }[] {
   if (!VOLLEY_HOLD) { VOLLEY_HOLD = Watch.VOLLEY.hold; VOLLEY_COVER = Watch.VOLLEY.cover; }
@@ -2144,16 +2148,16 @@ function alliesOutside(g: Game, s: Settlement): { x: number; y: number }[] {
   if (memo && memo.frame === g.frame) return memo.list;
   const R = fenceR(g, s), out: { x: number; y: number }[] = [];
   g.alliesMemo.set(s.id, { frame: g.frame, list: out });
-  const far = (x: number, y: number): boolean => dist(x, y, s.x, s.y) > R;
+  const far = (x: number, y: number): boolean => dist(x, y, s.x, s.y) > R + OUT_MARGIN;
   const k = g.body;
   if (!k.dead && k.inside == null && bodyLevel(g) === H_GROUND && far(k.x, k.y)) out.push(k);
   // 柵の外の人はみな守る：打って出た者・戻る途中の者・倒れた者・夜に門へ逃げ込む旅人や家へ戻る住民（射手の届く所まで）。
   const near = R + Watch.TOWER_REACH + VOLLEY_COVER;
   for (const r of g.residents) {
-    if (!r.alive || r.inside != null || r.hidden || r.beast != null || r.id === g.heroRid) continue;
+    if (!r.alive || r.inside != null || r.hidden || r.beast != null || r.id === g.heroRid || aloftL(g, r)) continue; // 壁や台の上の射手は外の人でない
     if (Math.abs(r.x - s.x) > near || Math.abs(r.y - s.y) > near) continue;
     const d = dist(r.x, r.y, s.x, s.y);
-    if (d > R && d < near) out.push(r);
+    if (d > R + OUT_MARGIN && d < near) out.push(r); // 柵の上・門の中に立つ守り手は数えない
   }
   for (const n of g.npcs) if (!n.dead && !n.gone && far(n.x, n.y) && dist(n.x, n.y, s.x, s.y) < near) out.push(n); // 外で戦う騎士も守る
   return out;
