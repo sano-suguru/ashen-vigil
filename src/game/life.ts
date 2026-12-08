@@ -2,6 +2,7 @@
 //   - 主人公の近く（DETAIL_NEAR）の集落は、住民一人ずつ歩いて暮らす（residents.ts）。
 //   - 遠く（DETAIL_FAR より遠い）の集落は、住民の位置を止め、仕事の量・食べる量・建てる早さ・夜襲の被害を数字で進める。
 //     住民の名前・家族・記録はそのまま残るので、近づけばまた一人ずつ動き出す。
+import { capOf } from './downed';
 import type { Game } from './game';
 import type { Settlement, RaidSize, Resident, Building } from './types';
 import { dist } from '../core/math';
@@ -37,6 +38,12 @@ const ABSTRACT_STEP = 5;
 
 // ---- 詳しさの切り替え ----
 
+/** 詳しさを決める中心：主人公。倒れている間は、画面が映している聖堂。 */
+export function detailFocus(g: Game): { x: number; y: number } {
+  const ch = g.body.dead ? g.chapel : undefined;
+  return ch ? { x: ch.x, y: ch.y } : g.body;
+}
+
 export function updateDetail(g: Game, force: boolean): void {
   // 時が流れている間は、すべての集落を数字で進める（§26 D）。
   if (g.flowing) {
@@ -44,8 +51,7 @@ export function updateDetail(g: Game, force: boolean): void {
     return;
   }
   // 倒れている間は、画面が映している聖堂のまわりを動かす。
-  const ch = g.body.dead ? g.chapel : undefined;
-  const k = ch ? { x: ch.x, y: ch.y } : g.body;
+  const k = detailFocus(g);
   const cands = g.settlements
     .filter((s) => !s.fallen)
     .map((s) => ({ s, d: dist(k.x, k.y, s.x, s.y) }))
@@ -191,7 +197,7 @@ export function abstractTick(g: Game, s: Settlement, dt: number): void {
     const kn = knightsOf(g, s).filter((n) => !n.dead && n.hp < n.maxHp * 0.7).sort((a, b) => a.hp / a.maxHp - b.hp / b.maxHp)[0];
     const mul = 0.04 * dt * workMul(g, s, 'heal');
     if (kn && (!hurt || kn.hp / kn.maxHp < hurt.hp / 100)) kn.hp = Math.min(kn.maxHp, kn.hp + kn.maxHp * mul);
-    else if (hurt) hurt.hp = Math.min(100, hurt.hp + 100 * mul);
+    else if (hurt) hurt.hp = Math.min(capOf(hurt), hurt.hp + 100 * mul);
   }
   // 亡骸を弔う。司祭は近くの祭壇のない場所へ清めに出向く（§20）。
   Funeral.abstractRites(g, s, dt);

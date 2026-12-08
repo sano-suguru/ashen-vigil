@@ -46,7 +46,7 @@ describe('乗り移り（§26）', () => {
     expect(z.targetKind === 'resident' && z.targetId === r.id).toBe(false);
   });
 
-  test('騎士でない主人公は、倒れればその場で死に、亡骸が残り、一生の振り返りを待つ。世界は続く', () => {
+  test('騎士でない主人公は、倒れ伏してとどめを刺されれば死に、亡骸が残り、一生の振り返りを待つ。世界は続く', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
     // 見張りや騎士が屍者を先に倒さないよう、集落を離れた野で。
@@ -62,7 +62,7 @@ describe('乗り移り（§26）', () => {
     expect(g.body.dead).toBe(true);
   });
 
-  test('騎士の主人公も、倒れればその場で死ぬ。鐘が鳴っても聖堂では目覚めない（§29）', () => {
+  test('騎士の主人公も、倒れ伏してとどめを刺されれば死ぬ。鐘が鳴っても聖堂では目覚めない（§29）', () => {
     const g = newGame();
     const r = Hero.heroOf(g)!;
     knockDown(g);

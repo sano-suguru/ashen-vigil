@@ -1,6 +1,6 @@
 // tools/sim/entry.ts を esbuild で束ね、ブラウザの代わりの最小限の土台を用意して node で走らせる。
 // 使い方：npm run sim -- <種> <日数> [fight|idle]
-//        npm run sim:world・sim:worlds・sim:variety・sim:infection（第2引数で道具を選ぶ。tools/README.md）
+//        npm run sim:world・sim:worlds・sim:variety・sim:infection・sim:frames など（第2引数で道具を選ぶ。tools/README.md）
 import { build } from 'esbuild';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -8,7 +8,7 @@ import { rmSync } from 'node:fs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // 第2引数が --world などなら、それぞれの道具を走らせる。
-const modes = { '--world': 'world', '--worlds': 'worlds', '--variety': 'variety', '--infection': 'infection', '--lives': 'lives', '--footprints': 'footprints', '--walk': 'walk', '--stock': 'stock', '--raid': 'raid' };
+const modes = { '--world': 'world', '--worlds': 'worlds', '--variety': 'variety', '--infection': 'infection', '--lives': 'lives', '--footprints': 'footprints', '--walk': 'walk', '--stock': 'stock', '--raid': 'raid', '--frames': 'frames' };
 const mode = modes[process.argv[2]] ?? 'entry';
 if (mode !== 'entry') process.argv.splice(2, 1);
 // 同時に走らせても書き出しがぶつからないよう、プロセスごとに別の名前にし、終わったら消す。

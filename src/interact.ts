@@ -1,4 +1,5 @@
 // F キー：調べる・拾う・話す。近くの対象を選び、対話を開く。
+import * as Downed from './game/downed';
 import type { Game } from './game/game';
 import type { Building, Resident, BuildingType, Drop, Site, GearSlot, NpcKnight, Settlement, Corpse, Remains } from './game/types';
 import { townLabel } from './world/history';
@@ -53,7 +54,11 @@ export type Target =
   | { kind: 'carcass'; id: number; x: number; y: number }
   | { kind: 'gather'; i: number; x: number; y: number; rock: boolean }
   /** 見張り台・石段に登る（up）・降りる（§36）。 */
-  | { kind: 'perch'; up: boolean; x: number; y: number };
+  | { kind: 'perch'; up: boolean; x: number; y: number }
+  /** 倒れた住民をつかむ（止まれば傷を縛り、歩けば引きずる。§45）・つかんだ手を放す・倒れた主人公が助けを呼ぶ。 */
+  | { kind: 'downed'; r: Resident }
+  | { kind: 'release'; r: Resident }
+  | { kind: 'call' };
 
 export interface InteractHooks {
   rest: () => void;
@@ -70,6 +75,9 @@ function buildingReach(k: { x: number; y: number }, b: Building): number {
 export function findTarget(g: Game): Target | null {
   const k = g.body;
   if (k.dead) return null;
+  // 倒れ伏している間は、助けを呼ぶだけ。つかんでいる間は、放すだけ（§45）。
+  if (k.down) return { kind: 'call' };
+  if (k.grip != null) { const r = g.resident(k.grip); return r ? { kind: 'release', r } : null; }
   if (k.channel) return null;
   // 高い所の上（登り降りの途中も）では、F は降りるだけ。梯子・石段の下では登る（亡骸を担いでいる間は登れない。§36）。
   // 登り口のそばにほかの相手（物・人・戸口・門など）があれば、F はそちらが先。登るのが先なのは、登る台・壁そのものを調べる時、
@@ -118,6 +126,14 @@ function findTargetInner(g: Game): Target | null {
     if (dist(k.x, k.y, s.altarX, s.altarY) > 34) continue;
     return { kind: 'altar', s };
   }
+  // 倒れ伏した住民（亡骸より先。§45）。
+  bd = 22;
+  if (k.corpse == null) for (const r of g.residents) {
+    if (!r.down || !r.alive || Math.abs(r.x - k.x) > 30) continue;
+    const dd = dist(k.x, k.y, r.x, r.y);
+    if (dd < bd) { bd = dd; best = { kind: 'downed', r }; }
+  }
+  if (best) return best;
   // 亡骸（運ばれていない物）と骨。
   bd = 22;
   for (const c of g.corpses) {
@@ -209,6 +225,15 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
     const p = Watch.heroPose(g);
     return p ? { x: p.x, y: p.y, z: p.z + 34, text: 'F：降りる' } : { x: t.x, y: t.y, z: 30, text: 'F：登る' };
   }
+  if (t.kind === 'downed') return { x: t.r.x, y: t.r.y, z: 16, text: `F：倒れた${t.r.name}をつかむ（止まれば傷を縛る・歩けば引きずる）` };
+  if (t.kind === 'release') {
+    const k = g.body, pct = Math.floor((t.r.down?.raise ?? 0) * 100);
+    return { x: k.x, y: k.y, z: 36, text: k.binding ? `F：放す（${t.r.name}の傷を縛っている…${pct}%）` : `F：放す（${t.r.name}を引きずっている）` };
+  }
+  if (t.kind === 'call') {
+    const k = g.body;
+    return { x: k.x, y: k.y, z: 20, text: (k.down?.callT ?? 0) > 0 ? 'F：助けを呼んだ…' : 'F：助けを呼ぶ（這うには移動キー）' };
+  }
   if (t.kind === 'drop') return { x: t.d.x, y: t.d.y, z: 14, text: `F：落とした${RES_NAMES[t.d.res]}を拾う（${t.d.amt}）` };
   if (t.kind === 'corpse') return { x: t.c.x, y: t.c.y, z: 12, text: t.c.bones ? `F：${Funeral.corpseName(g, t.c)}を調べる` : `F：${Funeral.corpseName(g, t.c)}の亡骸を調べる` };
   if (t.kind === 'remains') return { x: t.r.x, y: t.r.y, z: 10, text: `F：骨を調べる` };
@@ -239,6 +264,9 @@ export function promptText(t: Target, g: Game): { x: number; y: number; z: numbe
 
 export function interact(g: Game, ui: UI, t: Target, hooks: InteractHooks): void {
   if (t.kind === 'perch') { if (t.up) Watch.heroClimb(g); else Watch.heroDescend(g); return; }
+  if (t.kind === 'downed') { const why = Downed.grip(g, t.r); if (why) ui.toast(why); return; }
+  if (t.kind === 'release') { Downed.release(g); return; }
+  if (t.kind === 'call') { const m = Downed.call(g); if (m) ui.toast(m); return; }
   g.play('ui_open');
   if (t.kind === 'drop') { ui.toast(pickDrop(g, t.d.id)); return; }
   if (t.kind === 'corpse') return inspectCorpse(g, ui, t.c);

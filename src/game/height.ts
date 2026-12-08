@@ -107,11 +107,14 @@ export function reachOf(by: string): Reach {
  */
 export function preyResident(g: Game, reach: Reach, r: Resident): boolean {
   if (r.id === g.heroRid || r.job === 'knight') return false;
+  // 倒れ伏した者は、そばに立っている味方がいる間は狙わない（立っている者が先。§45）。
+  if (r.down?.safe) return false;
   return reaches(reach, residentLevel(g, r));
 }
 
 /** 屍者などが主人公の体を狙える・数えるか。 */
 export function preyBody(g: Game, reach: Reach): boolean {
+  if (g.body.down?.safe) return false; // 倒れ伏した主人公も同じ（§45）
   return reaches(reach, bodyLevel(g));
 }
 
