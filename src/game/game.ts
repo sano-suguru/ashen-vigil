@@ -407,9 +407,9 @@ export class Game {
   watchPlug = new Map<number, number>();
   /** 歩いて着けなかった破れ目（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */
   watchPlugSkip = new Map<number, Set<number>>();
-  /** 狩人（住民 ID）がその日はもう追わない獲物（道がない獲物。夜明けに空にする。保存しない。residents.ts）。 */
+  /** 狩人（住民 ID）がその日はもう追わない獲物（近づけない・届かない獲物。夜明けに空にする。保存しない。residents.ts）。 */
   huntSkip = new Map<number, Set<number>>();
-  /** 司祭（住民 ID）が今日は弔いに行かない骨（手の届く所に立てない・道がない。夜明けに空にする。保存しない。residents.ts）。 */
+  /** 司祭（住民 ID）が今日は弔いに行かない骨（手の届く所に立てない・近づけない・柵の向こう。夜明けに空にする。保存しない。residents.ts）。 */
   boneSkip = new Map<number, Set<number>>();
   /** 警鐘で聖堂へ移す子ども・老人。 */
   watchMove: { rid: number; to: number }[] = [];
