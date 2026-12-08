@@ -51,10 +51,11 @@ export const BIRTHS: Record<Exclude<BirthKind, 'legacy'>, BirthDef> = {
 };
 
 /** 始まりに選べる生まれ（開発の ?birth= と道具の --birth=）：くじの生まれのどれか・既定の騎士・くじ。 */
-export const START_BIRTHS: readonly NonNullable<GameOpts['birth']>[] = [...(Object.keys(BIRTHS) as (keyof typeof BIRTHS)[]), 'knight', 'lottery'];
+export type StartBirth = Exclude<NonNullable<GameOpts['birth']>, 'legacy'>;
+export const START_BIRTHS: readonly StartBirth[] = [...(Object.keys(BIRTHS) as (keyof typeof BIRTHS)[]), 'knight', 'lottery'];
 
 /** 始まりに選べる生まれか（知らない生まれを通すと、名前の無い生まれの主人公ができる）。 */
-export function isStartBirth(k: string): k is NonNullable<GameOpts['birth']> {
+export function isStartBirth(k: string): k is StartBirth {
   return (START_BIRTHS as readonly string[]).includes(k);
 }
 
