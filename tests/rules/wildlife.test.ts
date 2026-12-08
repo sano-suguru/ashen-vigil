@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Animal } from '../../src/game/types';
-import { newGame, reload, STEP, teleport, toDay, noRaids, jumpToDawn, standSpot } from '../helpers/game';
+import { newGame, reload, STEP, teleport, toDay, noRaids, jumpToDawn, standSpot, fencedOf } from '../helpers/game';
 import { inRing } from '../../src/game/settlement';
 import { N_BLOCK } from '../../src/world/world';
 import { CELL, GRID_W } from '../../src/game/constants';
@@ -88,7 +88,7 @@ describe('獣', () => {
   test('柵の内にいる狩人は、外の獲物へ向かう時、まず獲物に近い門から外へ出る', () => {
     const g = newGame();
     noRaids(g);
-    const s = g.settlements.find((o) => !o.fallen && o.gates.length > 0)!;
+    const s = fencedOf(g); // 柵の立っている集落
     teleport(g, s.x, s.y + 30);
     toDay(g);
     const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50 && o.id !== g.heroRid)!;

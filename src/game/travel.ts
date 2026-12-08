@@ -3,7 +3,7 @@
 import type { Game } from './game';
 import type { Resident, Settlement, Trip, TripKind, PersonRecord } from './types';
 import { dist } from '../core/math';
-import { PathJob, cellCenter, sameLand, residentPassable, N_GATE } from '../world/nav';
+import { PathJob, findPath, cellCenter, sameLand, residentPassable, N_GATE } from '../world/nav';
 import * as Gate from './gate';
 import { RING_R, DETAIL_NEAR, MAX_SETTLEMENTS, WORLD_W, WORLD_H } from './constants';
 import { personLabel, JOB_NAMES, WANDERER_STORIES } from './lines';
@@ -405,6 +405,12 @@ function advance(g: Game, r: Resident, dt: number): boolean {
     if (next !== here && residentPassable(w, here) && !open(next)) {
       if (replannedAt.get(r) !== w.navVersion) {
         replannedAt.set(r, w.navVersion);
+        // 渡れない川の岸へ向かう途中なら、行き先（川向こう）ではなく岸までの短い道をその場で引き直す。
+        if (t.stuck != null && r.path.length) {
+          const bank = cellCenter(r.path[r.path.length - 1]);
+          r.path = findPath(w, r.x, r.y, bank.x, bank.y) ?? [];
+          continue;
+        }
         planLater(r);
         break;
       }
@@ -517,7 +523,10 @@ export function update(g: Game, dt: number): void {
   const plan = planState;
   // 道を待つ旅人が多い時は、待つ人数に合わせて（PLAN_SHARE_MAX 人分まで）量を増やす（長い道探しの後ろで何秒も待たせない）。
   let waiting = 0;
-  for (const r of g.residents) if (r.pathFor === PLAN && r.alive && r.trip && !r.trip.follow) waiting++;
+  for (const r of g.residents) {
+    const t = r.trip;
+    if (r.pathFor === PLAN && r.alive && t && !t.follow && t.shelter == null && !t.camp && t.waitAt == null) waiting++;
+  }
   plan.budget = g.clock.t < dt ? 0 : PLAN_NODES * Math.max(1, Math.round(dt * 60)) * Math.min(PLAN_SHARE_MAX, Math.max(1, waiting));
   plan.held = false;
   for (const r of g.residents) {

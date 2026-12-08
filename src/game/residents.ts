@@ -149,7 +149,7 @@ function keepPath(g: Game, pathFor: string | undefined, x: number, y: number, d:
 }
 
 /**
- * 住民の道探しで、一コマに調べてよい升目の数（Game.pathBudget。Game.update が毎コマ満たす）。朝に何人もが一斉に仕事へ
+ * 住民の道探しで、昼の一コマに調べてよい升目の数（Game.pathBudget。Game.update が毎コマ満たす。夜は限らない）。朝に何人もが一斉に仕事へ
  * 向かう時など、道探しが一コマに重なると重いので、使い切ったら残りの人は次のコマで道を引く。
  */
 export const PATH_BUDGET = 6000;
@@ -237,7 +237,8 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   if (r.pathFor !== key && !keepPath(g, r.pathFor, x, y, d)) {
     // このコマの道探しの量を使い切っていたら、道は次のコマで引く（その場で待つ。近づけない時間には数えない）。
     // 毎コマ同じ人が先に量を使うので、何コマか待った人は、量がなくても引く（いつまでも待たせない）。
-    if (g.pathBudget <= 0) {
+    // 夜は量を限らない（夜襲の最中に守り手が道を待って固まらないように。夜の重い歩は住民の道探しではない）。
+    if (g.pathBudget <= 0 && !g.night) {
       // 待ったコマを数える（行き先によらず、一コマに一度だけ。動く的を追う人も、いつまでも待たない）。
       // 続けて待った時だけ数える（前に待った分を持ち越さない）。
       let wt = g.pathWaits.get(r.id);
@@ -1376,12 +1377,15 @@ function runTask(g: Game, r: Resident, dt: number): void {
         else {
           t.phase = 0;
           // 柵の内にいて獲物が外なら、まず獲物に近い門の外へ出る（柵の内から獲物まで道を引くと、門まで回るだけで升目を多く調べる）。
-          const gate = home.gates.length && inRing(home, r.x, r.y) && !inRing(home, an.x, an.y) ? nearestGate(home, an.x, an.y) : null;
+          // 柵が立っている集落だけ（門の位置は、柵がなくても決まっている）。
+          const fenced = home.gates.length > 0 && g.bOf(home).some((b) => isWall(b.type) && b.progress >= 1 && !b.broken);
+          const gate = fenced && inRing(home, r.x, r.y) && !inRing(home, an.x, an.y) ? nearestGate(home, an.x, an.y) : null;
           if (gate) {
             const l = Math.hypot(gate.x - home.x, gate.y - home.y) || 1;
-            walkToSpot(g, r, gate.x + ((gate.x - home.x) / l) * GATE_OUT, gate.y + ((gate.y - home.y) / l) * GATE_OUT, dt, 8);
+            const there = walkToSpot(g, r, gate.x + ((gate.x - home.x) / l) * GATE_OUT, gate.y + ((gate.y - home.y) / l) * GATE_OUT, dt, 8);
             t.t += dt;
-            if (t.t > 40) r.task = null;
+            // 門の外へ出られない（門の先が塞がっている・歩みを諦めた）：その獲物は、その日のうちはあきらめる。
+            if ((there && inRing(home, r.x, r.y)) || r.task !== t || t.t > 40) { (r.huntGaveUp ??= []).push(an.id); r.task = null; }
             return;
           }
           walkTo(g, r, an.x, an.y, dt, 60, true, HUNT_PATH);
