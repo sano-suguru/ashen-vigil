@@ -388,8 +388,8 @@ export class Game {
   pathBudget = Infinity;
   /** 直前の Residents.walkTo が道探しで調べた升目の数（道を引かなかったら 0）。保存しない。 */
   walkNodes = 0;
-  /** 道探しの量を使い切ったコマに、道のない住民が待ったコマ数（住民ごと。行き先が変われば数え直す）。保存しない。 */
-  pathWaits = new Map<number, { key: string; n: number; frame: number }>();
+  /** 道探しの量を使い切ったコマに、道のない住民が待ったコマ数（住民ごと。道を引いたら消す）。保存しない。 */
+  pathWaits = new Map<number, { n: number; frame: number }>();
   /** 進めたコマの数（一コマに一度だけ数えるため）。保存しない。 */
   frame = 0;
   /** persist した回数（保存しない。重さの記録が、直前に保存したかを見る）。 */

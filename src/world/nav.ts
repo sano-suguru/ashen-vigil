@@ -379,32 +379,38 @@ export function standCell(world: World, tx: number, ty: number, allowOwner = -1)
  * 何コマかに分けて進める A*（遠い旅の道。一本で数十万升をなめることがあり、一コマで引き終えると重い）。
  * step で、調べる升目の数（budget）ずつ進める。世界が変わらなければ、答えは findPath と同じ。
  * 途中の値は一つしか持たないので、ほかの PathJob が間に進めると、次の step で初めから引き直す（答えは同じ）。
- * 引く間に地面が変わっても初めから引き直す（古い地面の道にしない）。
+ * 引く間に地面が変わったら、何回かまでは初めから引き直す（古い地面の道にしない）。
  */
 export class PathJob {
   readonly start: number;
-  readonly goal: number;
+  goal = -1;
   readonly allowOwner: number;
   readonly maxNodes: number;
   /** 調べた升目の数（初めから引き直すと 0 に戻る）。 */
   nodes = 0;
   /** 直前の step で調べた升目の数（すぐに答えが出た道探しは 0）。 */
   spent = 0;
-  /** 途中の値を作った時の地面の版（変わったら初めから引き直す）。 */
+  /** 途中の値を作った時の地面の版。 */
   private ver = -1;
+  /** 地面が変わって初めから引き直した数。 */
+  private redo = 0;
   done = false;
   /** 引き終えた道（始点を含まない）。道がなければ null。 */
   result: number[] | null = null;
-  constructor(readonly world: World, sx: number, sy: number, tx: number, ty: number, allowOwner = -1, maxNodes = 30000) {
+  constructor(readonly world: World, sx: number, sy: number, private readonly tx: number, private readonly ty: number, allowOwner = -1, maxNodes = 30000) {
     this.start = world.cellOf(sx, sy);
-    this.goal = standCell(world, tx, ty, allowOwner);
     this.allowOwner = allowOwner;
     this.maxNodes = maxNodes;
+    this.aim();
+  }
+  /** 目指す格子と、同じ陸の上かを決める（すぐに答えが出れば終える）。 */
+  private aim(): void {
+    this.goal = standCell(this.world, this.tx, this.ty, this.allowOwner);
     if (this.goal < 0) this.finish(null);
     else if (this.start === this.goal) this.finish([]);
     else {
       // 別の陸の塊なら、道はない（地図全体をなめる前に分かる）。
-      const lab = landLabels(world);
+      const lab = landLabels(this.world);
       if (lab[this.start] >= 0 && lab[this.goal] >= 0 && lab[this.start] !== lab[this.goal]) this.finish(null);
     }
   }
@@ -417,8 +423,16 @@ export class PathJob {
   step(budget: number): boolean {
     this.spent = 0;
     if (this.done) return true;
-    // 途中の値を取られた、または引く間に地面が変わった（建物が建った・川の様子が変わった）：初めから引き直す。
-    if (jobOn !== this || this.ver !== this.world.navVersion) {
+    // 引く間に地面が変わった（建物が建った・木が切られた・川の様子が変わった）：目指す格子から決め直して、初めから引き直す。
+    // 木が切られるたびに版は上がるので、引き直すのは REDO_MAX 回まで。それを越えたら古い地面のまま引き終える
+    // （歩き出してから塞がっていれば、歩く側が引き直す）。
+    const changed = this.ver >= 0 && this.ver !== this.world.navVersion && this.redo < REDO_MAX;
+    if (changed) {
+      this.redo++;
+      this.aim();
+      if (this.done) return true;
+    }
+    if (jobOn !== this || changed) {
       this.ver = this.world.navVersion;
       jobBuf ??= newBuf();
       begin(jobBuf, this.start, this.goal);
@@ -433,6 +447,8 @@ export class PathJob {
     return this.done;
   }
 }
+/** 地面が変わって道探しを初めから引き直す回数の上限。 */
+const REDO_MAX = 2;
 
 /** 道探しを始める：始点だけを候補に入れる。 */
 function begin(buf: SearchBuf, start: number, goal: number): void {

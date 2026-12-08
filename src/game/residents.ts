@@ -238,9 +238,9 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     // このコマの道探しの量を使い切っていたら、道は次のコマで引く（その場で待つ。近づけない時間には数えない）。
     // 毎コマ同じ人が先に量を使うので、何コマか待った人は、量がなくても引く（いつまでも待たせない）。
     if (g.pathBudget <= 0) {
-      // 待ったコマを数える（同じ行き先で、一コマに一度だけ）。
+      // 待ったコマを数える（行き先によらず、一コマに一度だけ。動く的を追う人も、いつまでも待たない）。
       let wt = g.pathWaits.get(r.id);
-      if (!wt || wt.key !== key) g.pathWaits.set(r.id, (wt = { key, n: 0, frame: -1 }));
+      if (!wt) g.pathWaits.set(r.id, (wt = { n: 0, frame: -1 }));
       if (wt.frame !== g.frame) { wt.frame = g.frame; wt.n++; }
       if (wt.n <= PATH_WAIT_MAX) { r.moving = false; return false; }
     }
@@ -2670,6 +2670,7 @@ export function onDawn(g: Game): void {
     if (r.alive && r.task?.kind === 'flee') r.task = null;
     r.huntMiss = undefined; // 届かなかった獲物は、その日のうちだけ覚える（獲物も動き、川の様子も変わる）
   }
+  g.pathWaits.clear(); // 道を引かないまま、いなくなった人の覚えを残さない
   for (const s of g.settlements) {
     if (s.fallen) continue;
     assignHomes(g, s);

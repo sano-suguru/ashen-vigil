@@ -179,6 +179,24 @@ describe('何コマかに分ける道探し（遠い旅の道）', () => {
     expect(job.result).toEqual(findPath(g.world, a.x, a.y, b.x, b.y, -1, 400000));
   });
 
+  test('地面が何度も変わっても（木が切られるたびなど）、引き直すのは数回までで、いつかは引き終える', () => {
+    const g = newGame();
+    const [a, b] = far(g);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    job.step(50);
+    let redone = 0;
+    for (let i = 0; i < 10 && !job.done; i++) {
+      const before = job.nodes;
+      g.world.navVersion++;
+      job.step(50);
+      if (job.nodes <= before) redone++;
+    }
+    expect(redone).toBeGreaterThan(0);
+    expect(redone).toBeLessThan(10);
+    while (!job.step(5000));
+    expect(job.done).toBe(true);
+  });
+
   test('道のない所（別の陸・上限を越える）は、空でなく null を返す', () => {
     const g = newGame();
     const [a, b] = far(g);
