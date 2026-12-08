@@ -10,8 +10,10 @@ import * as Residents from '../../src/game/residents';
 import * as Npc from '../../src/game/npc';
 import * as UndeadSys from '../../src/game/undead';
 import { chapelOf } from '../../src/game/settlement';
-import { residentPassable } from '../../src/world/nav';
-import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport } from '../helpers/game';
+import { residentPassable, wallBetween } from '../../src/world/nav';
+import { GRID_W } from '../../src/game/constants';
+import { N_BUILDING } from '../../src/world/world';
+import { addAdults, fencedOf, jumpToDawn, jumpToDusk, knightOf, newGame, noRaids, run, teleport } from '../helpers/game';
 
 /** 主人公のそばの（住民を一人ずつ動かす）柵の村。夜の襲撃は止める。 */
 function village(g: Game): Settlement {
@@ -215,5 +217,76 @@ describe('騎士（§47 の試し）', () => {
     // 盾の向き（左）から離れ、横か背の側にいる。
     const a = Math.atan2(n.y - sk.y, n.x - sk.x);
     expect(Math.abs(Math.atan2(Math.sin(a - Math.PI), Math.cos(a - Math.PI)))).toBeGreaterThan(1.2);
+  });
+});
+
+describe('道の見つからない敵（§46）', () => {
+  test('寄る道が見つからない敵は、道探しを上限で打ち切って少しの間狙わず、届く別の敵へ向かう。間が過ぎればまた狙い、夜明けに忘れる', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    g.undead.length = 0;
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.job !== 'watchman' && o.job !== 'carpenter')!;
+    g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
+    for (const n of g.npcs) if (n.sid === s.id) { n.x = s.x + 3000; n.y = s.y; }
+    g.body.inside = chapelOf(g, s)!.id;
+    run(g, 0.5);
+    if (r.inside != null) Residents.leave(g, r);
+    r.hp = 1000; r.skills = { ...r.skills, fight: 0 };
+    // 持ち場の近くの開けた所に、届かない敵・届く敵・夜番を置く（届かない敵は、回り込む所へ寄るのでなく、敵へまっすぐ道を引く遠さ）。
+    const at = Watch.postOf(g, s, r);
+    const w = g.world;
+    const open = (x: number, y: number) => {
+      for (let dy = -8; dy <= 8; dy += 4) for (let dx = -8; dx <= 8; dx += 4) if (!residentPassable(w, w.cellOf(x + dx, y + dy))) return false;
+      return true;
+    };
+    let f1 = null as { x: number; y: number } | null, f2 = f1, f0 = f1;
+    for (let a = 0; a < Math.PI * 2 && !f1; a += 0.1) for (const sg of [1, -1]) {
+      if (f1) break;
+      const cx = Math.cos(a), cy = Math.sin(a);
+      const q1 = { x: at.x + cx * 60, y: at.y + cy * 60 }, q2 = { x: at.x - sg * cy * 60, y: at.y + sg * cx * 60 }, q0 = { x: at.x - cx * 40, y: at.y - cy * 40 };
+      if (open(q1.x, q1.y) && open(q2.x, q2.y) && open(q0.x, q0.y) && !wallBetween(w, q0.x, q0.y, q1.x, q1.y) && !wallBetween(w, q0.x, q0.y, q2.x, q2.y)) { f1 = q1; f2 = q2; f0 = q0; }
+    }
+    expect(f1, '持ち場のそばの開けた所').toBeTruthy();
+    r.x = f0!.x; r.y = f0!.y;
+    // 届かない敵のまわりを、建物の升で囲む（柵と家に挟まれた袋と同じ。陸のつながりは変わらないので、道探しは上限まで探す）。
+    const c1 = w.cellOf(f1!.x, f1!.y), cx = c1 % GRID_W, cy = (c1 / GRID_W) | 0;
+    const ring: { k: number; v: number }[] = [];
+    for (let dy = -2; dy <= 2; dy++) for (let dx = -2; dx <= 2; dx++) {
+      if (Math.max(Math.abs(dx), Math.abs(dy)) !== 2) continue;
+      const k = cx + dx + (cy + dy) * GRID_W;
+      ring.push({ k, v: w.nav[k] });
+      w.nav[k] = N_BUILDING;
+    }
+    w.navVersion++;
+    const q1 = f1!, q2 = f2!;
+    const z1 = UndeadSys.spawn(g, 'zombie', q1.x, q1.y, -1), z2 = UndeadSys.spawn(g, 'zombie', q2.x, q2.y, -1);
+    z1.hp = z1.maxHp = z2.hp = z2.maxHp = 9999;
+    // 届く敵は、はじめは持ち場から遠くに置いておく（まず届かない敵へ寄ろうとさせる）。
+    let p2 = { x: s.x + 3000, y: s.y };
+    const pin = () => { for (const [z, p] of [[z1, q1], [z2, p2]] as const) { z.x = p.x; z.y = p.y; z.targetKind = 'none'; } r.hp = 1000; };
+    // 最初のコマで寄る道を探し、上限で打ち切って、その敵を狙わなくなる。
+    // （柵の内に入った敵には警鐘が鳴り、ほかの夜番は警鐘の所へ歩くので、道探しの升目の数はこの人のものだけを見られない。）
+    pin();
+    g.update(1 / 60, null);
+    expect(g.watchFoeSkip.get(r.id)?.has(z1.id)).toBe(true);
+    expect(g.watchFoe.has(r.id)).toBe(false);
+    run(g, 0.5, { each: pin });
+    expect(g.watchFoe.has(r.id)).toBe(false);
+    // 狙わない間は、届く敵へ向かう。
+    p2 = q2;
+    run(g, 2, { each: pin });
+    expect(g.watchFoe.get(r.id)).toBe(z2.id);
+    expect(Math.hypot(r.x - q2.x, r.y - q2.y)).toBeLessThan(40);
+    // 囲みが解けて（死霊が袋から出てきたのと同じ）、届く敵がいなくなれば、間が過ぎた後にまた狙って向かう。
+    for (const { k, v } of ring) w.nav[k] = v;
+    w.navVersion++;
+    g.undead.splice(g.undead.indexOf(z2), 1);
+    run(g, 8, { each: () => { z1.x = q1.x; z1.y = q1.y; z1.targetKind = 'none'; r.hp = 1000; }, until: () => Math.hypot(r.x - q1.x, r.y - q1.y) < 40 });
+    expect(g.watchFoe.get(r.id)).toBe(z1.id);
+    expect(Math.hypot(r.x - q1.x, r.y - q1.y)).toBeLessThan(40);
+    expect(g.watchFoeSkip.get(r.id)!.get(z1.id)!).toBeLessThanOrEqual(Residents.nowOf(g));
+    jumpToDawn(g);
+    expect(g.watchFoeSkip.size).toBe(0);
   });
 });
