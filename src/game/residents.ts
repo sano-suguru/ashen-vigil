@@ -4,9 +4,10 @@ import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement }
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff } from '../core/math';
 import { HUNT_PICK } from './wildlife';
-import { findPath, cellCenter as cellCenter_, residentPassable, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
+import { findPath, cellCenter as cellCenter_, residentPassable as residentPassable_, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
 /** 見張りが毎コマ近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
+const residentPassable = residentPassable_;
 // 重い繰り返し（木選び・夜明けの若木の確かめ）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
 const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_;
 const mendRate = mendRate_;
@@ -271,23 +272,12 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   const dx = tx - r.x, dy = ty - r.y;
   const l = Math.hypot(dx, dy) || 1;
   const step = Math.min(sp, l);
-  // 道が見つからない時は、行き先へまっすぐ押さない（柵や川の手前で、向こうへ突っ込み続けてしまう）。着いたことにもしない
-  //   （川や柵の向こうの物を、その場で拾う・弔うことになる）。その場に立ち止まって見つからなかった数を数え、呼ぶ側が諦めるか
-  //   （pathFail を見る）、長く近づけずに諦める（GIVE_UP_SEC）。地面が変われば道を引き直す（行き先の鍵に地面の版が入る）。
-  //   足元に建物が建って閉じ込められた時は、道が引けないので、まっすぐ歩いて外へ出る（出たら一度だけ引き直す）。
-  const trapped = !residentPassable(w, w.cellOf(r.x, r.y));
-  if (r.pathFail && !trapped) {
-    r.pathFail++;
-    r.moving = false;
-    r.attackT = 0;
-    if (r.state === 'work' || r.state === 'walk' || r.state === 'fight') r.state = 'idle';
-    if (dx || dy) faceToward(r, tx, ty);
-    return false;
-  }
   const ox = r.x, oy = r.y;
-  moveFriendly(g, r, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
+  // 道がないまま一度壁や柵に突き当たったら、そこで止まる（押し続けると、柵の手前で突っ込み続けて見えた）。突き当たった時と
+  //   同じに数え、遠ければ着いたことにする・近ければ諦めるまで待つ決まりは変えない。閉じ込められた人は外へ出るまで歩く。
+  const stuck = (r.pathFail ?? 0) > 1 && residentPassable(w, w.cellOf(r.x, r.y));
+  if (!stuck) moveFriendly(g, r, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
   const moved = Math.hypot(r.x - ox, r.y - oy) > step * 0.4;
-  if (trapped && residentPassable(w, w.cellOf(r.x, r.y))) r.pathFor = '';
   if (!moved && Gate.gateAhead(g, r.x, r.y, dx, dy)) {
     // 閉じた門の前：開けてもらうのを待つ（開けさせない歩き方なら、ここで止まる）。道は閉じた門を通るので、
     // 引き直しても同じ道になる。引き直さない。
@@ -296,9 +286,12 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     const c = cellCenter(w.cellOf(r.x, r.y));
     const cx = c.x - r.x, cy = c.y - r.y, cl = Math.hypot(cx, cy);
     if (cl > 0.5) { r.x += (cx / cl) * Math.min(step, cl); r.y += (cy / cl) * Math.min(step, cl); }
-    r.pathFor = '';
+    // 道が見つからなかった後は引き直さず、数えるだけにする（また見つからず、重いだけ）。
+    if (r.pathFail) r.pathFail++;
+    else r.pathFor = '';
   }
-  r.moving = true;
+  // 道がないまま突き当たって止まっている間は、歩く姿にしない（夜番の持ち場が柵の向こうにずれた時など、足踏みして見えた）。
+  r.moving = !(r.pathFail && !moved);
   // 歩き出したら働く姿をやめる（夕暮れの帰り道・夜番の持ち場へ、斧を振る姿のまま歩かないように）。
   if (r.state === 'work') r.state = 'walk';
   // 構えの途中（溜め・弓を引く間）で歩き出したら、構えを解く（夜明けの帰り道・深手で退く道・日暮れの帰り道を、構えた姿のまま歩かないように）。
@@ -311,6 +304,11 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   if (dx || dy) r.heading = Math.atan2(dy, dx);
   if (Math.abs(dx) > Math.abs(dy)) r.dir = dx < 0 ? 1 : 2;
   else r.dir = dy < 0 ? 3 : 0;
+  // 道が見つからないまま遠い時は諦める。
+  if ((r.pathFail ?? 0) > 3 && d > 30) {
+    r.pathFail = 0;
+    return true;
+  }
   return false;
 }
 
@@ -1155,8 +1153,8 @@ function pickupSpot(g: Game, x: number, y: number): { x: number; y: number } | n
 /** 獲物を諦める。今日はもう選ばない（g.huntSkip）。 */
 function quitHunt(g: Game, r: Resident, id: number): void {
   let skip = g.huntSkip.get(r.id);
-  if (!skip || skip.day !== g.clock.day) { skip = { day: g.clock.day, ids: new Set() }; g.huntSkip.set(r.id, skip); }
-  skip.ids.add(id);
+  if (!skip) g.huntSkip.set(r.id, (skip = new Set()));
+  skip.add(id);
   r.task = null;
   r.path = [];
   r.pathFor = '';
@@ -1168,8 +1166,7 @@ function pickAnimal(g: Game, r: Resident) {
   const home = sOf(g, r)!;
   let best = null as Game['animals'][number] | null, bd = HUNT_PICK;
   const taken = new Set(g.residents.filter((o) => o !== r && o.alive && o.task?.kind === 'hunt').map((o) => o.task!.targetId));
-  const sk = g.huntSkip.get(r.id);
-  const skip = sk && sk.day === g.clock.day ? sk.ids : null;
+  const skip = g.huntSkip.get(r.id);
   for (const a of g.animals) {
     if (taken.has(a.id) || skip?.has(a.id)) continue;
     // 倒れたまま拾えない所（水の中・幹の奥）にある獲物は選ばない。
@@ -1577,8 +1574,12 @@ function runTask(g: Game, r: Resident, dt: number): void {
       if (t.phase === 1) {
         const bone = (t.n ?? 0) < 2 ? Miasma.bonesOf(g, site).sort((a, b) => dist(a.x, a.y, r.x, r.y) - dist(b.x, b.y, r.x, r.y))[0] : undefined;
         // 骨のそばの立てる所に着くまで歩く。着いたかは walkToSpot に聞く（骨との距離で見ると、立てる所が骨から離れている時に
-        //   着いても歩き続ける姿のまま止まってしまう）。
-        if (bone && dist(bone.x, bone.y, r.x, r.y) > 10 && !walkToSpot(g, r, bone.x, bone.y + 6, dt, 8)) return;
+        //   着いても歩き続ける姿のまま止まってしまう）。着いても骨に手が届かなければ（柵や川の向こう・道がなく着いたことにされた）、
+        //   骨はそれ以上弔わずに清める（その場から弔わない）。
+        if (bone && dist(bone.x, bone.y, r.x, r.y) > 10) {
+          if (!walkToSpot(g, r, bone.x, bone.y + 6, dt, 8)) return;
+          if (dist(bone.x, bone.y, r.x, r.y) > PICKUP_REACH || wallBetween(g.world, r.x, r.y, bone.x, bone.y)) { t.n = 2; t.t = 0; return; }
+        }
         r.state = 'work';
         r.moving = false;
         r.anim += dt * 2;
