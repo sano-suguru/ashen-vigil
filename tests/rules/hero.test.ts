@@ -202,6 +202,11 @@ describe('乗り移り（§26）', () => {
     expect(r.oathGear).toBeUndefined();
     expect(g.npcs.some((n) => n.rid === r.id)).toBe(false);
     expect(r.record.some((n) => n.text.includes('誓いは終わった'))).toBe(true);
+    // 落ちた集落の住民のままでは動かないので、流れ者として生き残りの集落へ向かい、実際に歩き出す。
+    expect(r.trip?.kind).toBe('wanderer');
+    const x0 = r.x, y0 = r.y;
+    run(g, 3, { keepKnight: false });
+    expect(Math.hypot(r.x - x0, r.y - y0)).toBeGreaterThan(5);
   });
 
   test('仕える集落が残っていれば、離れた騎士は NPC の騎士の体で動き続ける', () => {
