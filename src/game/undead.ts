@@ -435,12 +435,17 @@ const OMEN: Record<RaidSize, string[]> = {
   horde: [],
 };
 
+/** 夕方の兆しを言う見張り（主人公のいちばん近く。主人公・倒れ伏した・獣の姿・眠る人狼・匿われている・感染した・追われた人は言わない）。 */
+export function omenWatch(g: Game, s: Settlement): Resident | undefined {
+  return g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15 && r.id !== g.heroRid && r.beast == null && r.slumberT == null && !r.down && !r.hidden && r.infectedDay == null && r.exiled == null).sort((a, b) => dist(a.x, a.y, g.body.x, g.body.y) - dist(b.x, b.y, g.body.x, g.body.y))[0];
+}
+
 /** 見張りが夕方の兆しを知らせる。台詞は見張りの頭の上で言い、主人公がそばで聞けない時だけできごとに残す。 */
 function omen(g: Game, s: Settlement, text: string, kind: 'info' | 'bad'): void {
   const where = s.id === g.homeSid ? '' : s.name + 'で、';
   if (text.startsWith('遠くで鴉')) crowOmen(g, s);
   if (!text.startsWith('「')) { g.report(s, where + text, kind); return; }
-  const w = g.rOf(s).filter((r) => r.job === 'watchman' && r.age >= 15 && r.id !== g.heroRid && r.beast == null && r.slumberT == null && !r.down && !r.hidden && r.infectedDay == null && r.exiled == null).sort((a, b) => dist(a.x, a.y, g.body.x, g.body.y) - dist(b.x, b.y, g.body.x, g.body.y))[0];
+  const w = omenWatch(g, s);
   if (w) { w.sayText = text.slice(1, -1); w.sayT = 6; }
   const heard = w && w.inside == null && !g.body.dead && dist(w.x, w.y, g.body.x, g.body.y) < OMEN_HEAR;
   if (!heard) g.report(s, `${where}見張り${w ? w.name : ''}が言う。${text}`, kind);

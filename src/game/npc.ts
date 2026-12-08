@@ -65,6 +65,18 @@ export function create(g: Game, s: Settlement, from?: Resident, gear?: Gear): Np
   return n;
 }
 
+/** 騎士の住民の、NPC の騎士の体（主人公が離れた時に集落が落ちていた騎士などは、体を持たない）。 */
+export function npcOf(g: Game, r: Resident): NpcKnight | undefined {
+  if (r.job !== 'knight') return undefined;
+  for (const n of g.npcs) if (n.rid === r.id && !n.gone && !n.dead) return n;
+  return undefined;
+}
+
+/** 出立する騎士を見送る住民（そばで外に立ち、話していない大人。主人公・体のある騎士・倒れ伏した・獣の姿・眠る人狼・匿われている・感染した・追われた人は見送らない）。 */
+export function seerOff(g: Game, s: Settlement, n: NpcKnight): Resident | undefined {
+  return g.rOf(s).find((o) => o.alive && o.age >= 15 && o.inside == null && o.sayT <= 0 && o.id !== g.heroRid && !npcOf(g, o) && o.beast == null && o.slumberT == null && !o.down && !o.hidden && o.infectedDay == null && o.exiled == null && dist(o.x, o.y, n.x, n.y) < 160);
+}
+
 /** 騎士の住民。 */
 export function residentOf(g: Game, n: NpcKnight): Resident | undefined {
   return n.rid == null ? undefined : g.resident(n.rid);
@@ -471,7 +483,7 @@ export function update(g: Game, dt: number): void {
         // 出立：騎士が一言残し、近くの住民が見送る（設計書 §41）。
         n.sayText = `${target.name}の祭壇を砕いてくる。門を頼む。`;
         n.sayT = 5;
-        const by = g.rOf(s).find((o) => o.alive && o.age >= 15 && o.inside == null && o.sayT <= 0 && o.id !== g.heroRid && o.job !== 'knight' && o.beast == null && o.slumberT == null && !o.down && !o.hidden && o.infectedDay == null && o.exiled == null && dist(o.x, o.y, n.x, n.y) < 160);
+        const by = seerOff(g, s, n);
         if (by) { by.sayText = '武運を。必ず戻ってくれ。'; by.sayT = 4.5; }
         // 主人公が近くにいれば、ついて行ける（§26 J）。
         if (dist(n.x, n.y, g.body.x, g.body.y) < 400 && !g.body.dead) {
