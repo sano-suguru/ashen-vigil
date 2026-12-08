@@ -315,6 +315,7 @@ describe('道の見つからない敵（§46）', () => {
     expect(g.watchFoeSkip.get(r.id)!.get(z1.id)!).toBeLessThanOrEqual(Residents.nowOf(g));
     jumpToDawn(g);
     expect(g.watchFoeSkip.size).toBe(0);
+    expect(g.watchApSkip.size).toBe(0);
   });
 
   test('敵のそばの寄る先へ道がないだけなら、敵はあきらめず、寄る先を使わずに敵へまっすぐ寄る', () => {
@@ -341,5 +342,7 @@ describe('道の見つからない敵（§46）', () => {
     } finally {
       unbox();
     }
+    jumpToDawn(g);
+    expect(g.watchApSkip.size).toBe(0);
   });
 });

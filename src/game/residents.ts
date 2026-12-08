@@ -291,6 +291,8 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
       if (m.nav !== w.navVersion) { m.nav = w.navVersion; m.bestLen = p && p.length ? p.length : Infinity; }
     }
   }
+  // 前に探して道が見つからなかった道を、行き先が近いので使い続けている時も、道がないとみなす（呼ぶ側が敵をあきらめられるように）。
+  if (!wait && !g.walkNoPath && (r.pathFail ?? 0) > 0 && !r.path.length) g.walkNoPath = true;
   let tx = x, ty = y;
   while (r.path.length) {
     const c = cellCenter(r.path[0]);
@@ -2263,7 +2265,7 @@ const FIGHT_PATH = 2500;
 /**
  * 敵へまっすぐ寄る道探しの上限。警鐘で村の反対側の敵へ駆けつける時のように遠い敵は、回り道を含めて探す広さが遠さの二乗で増えるので、
  * 遠さを半径とする円より広く取る（届く敵をあきらめないように）。天井はふだんの歩みと同じ。届かない敵でも、探すのは狙わない間を
- * おいて一度ずつなので、続く山にはならない。
+ * おいて敵ごとに一度ずつで、敵が動くたびには探さない。
  */
 function fightCap(d: number): number {
   const c = d / CELL;
