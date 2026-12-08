@@ -146,9 +146,9 @@ export const HANG = { r: 30, warn: 0.6, hit: 12, dmgMul: 2, missDown: 2 };
 /** 膨れ屍の瘴気（設計書 §28）。 */
 export const GAS = { r: 40, life: 8, infect: 0.4 };
 
-/** 変わり種の名前（設計書 §19）。 */
 /** 枝絡み（一体で待ち伏せる屍者）の、一晩の強さの目安での重さ。 */
 const THORN_COST = 1;
+/** 変わり種の名前（設計書 §19）。 */
 export const VARIANT_NAMES: Record<UndeadVariant, string> = { drowned: '溺れ屍', ashen: '灰被り', frost: '凍え屍', thorn: '枝絡み' };
 
 /** 土地と季節から、屍者の変わり種を選ぶ（なければ undefined）。 */
@@ -2383,9 +2383,8 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
 let strikeStyle: Strike = 'cut';
 export function strikeWith(style: Strike): void { strikeStyle = style; }
 
-/** 主人公の一太刀で倒したか（一生の印を数えるため）。fire は松明を持っての一太刀（膨れ屍が破れない）。 */
-/** 主人公の一撃の間だけ立てる（Game に置く。確かめがファイルをまたいでも漏れないように）。fire は松明を持っている、melee は手の武器で斬った
- *  （矢・石でない。とどめの見せ方に使う）。 */
+/** 主人公の一撃の間だけ立てる（主人公の一太刀で倒したかを一生の印に数える。Game に置く。確かめがファイルをまたいでも漏れないように）。
+ *  fire は松明を持っている（膨れ屍が破れない）、melee は手の武器で斬った（矢・石でない。とどめの見せ方に使う）。 */
 export function strikeByHero(g: Game, on: boolean, fire = false, melee = false): void {
   g.heroStrike = on;
   g.heroFire = on && fire;

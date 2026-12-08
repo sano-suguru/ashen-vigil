@@ -186,22 +186,28 @@ describe('前線（§43 の試し）', () => {
 });
 
 describe('前の波の残り（§43 の試し）', () => {
-  test('次の波を倒し切っても、前の波の残りがいる間は前線を解かない', () => {
+  test('前の波の残りがいる間は、次の波が見えても前線を向け直さない。前の波を倒し切ったら、声を上げずに次の波へ向ける', () => {
     const g = newGame();
     const s = village(g);
     jumpToDusk(g);
     const r = groundWatch(g, s);
     const old = comer(g, s, 0, 150);
-    const pin = { each: () => { old.x = s.x + ringR(s) + 150; old.y = s.y; } };
-    run(g, 1, pin);
-    const u = comer(g, s, Math.PI, 150);
+    const at = (o: typeof old, a: number) => { o.x = s.x + Math.cos(a) * (ringR(s) + 150); o.y = s.y + Math.sin(a) * (ringR(s) + 150); };
+    run(g, 1, { each: () => at(old, 0) });
+    const u = comer(g, s, Math.PI, 150); // 前線ができてから次の波が見える
     u.wave = 1;
+    const pin = { each: () => { at(old, 0); at(u, Math.PI); } };
     run(g, 1, pin);
-    expect(g.watchFront.get(s.id)?.wave).toBe(1);
-    u.hp = 0; u.deadT = 0.1;
-    run(g, 1, pin);
-    expect(g.watchFront.get(s.id)?.done).toBeFalsy();
+    let f = g.watchFront.get(s.id)!;
+    expect(f.wave).toBe(0);
+    expect(Math.abs(Math.atan2(Math.sin(f.a), Math.cos(f.a)))).toBeLessThan(0.05);
     expect(Watch.frontPost(g, s, r)).not.toBeNull();
+    old.hp = 0; old.deadT = 0.1;
+    run(g, 1, pin);
+    f = g.watchFront.get(s.id)!;
+    expect(f.wave).toBe(1);
+    expect(f.done).toBeFalsy();
+    expect(Math.abs(Math.atan2(Math.sin(f.a - Math.PI), Math.cos(f.a - Math.PI)))).toBeLessThan(0.05);
   });
 });
 
@@ -275,11 +281,13 @@ describe('遅い者（§43 の試し）', () => {
     jumpToDusk(g);
     groundWatch(g, s);
     const u = comer(g, s, 0, 150);
-    const stuck = comer(g, s, 2, 400);
-    const pin = { each: () => { stuck.x = s.x + Math.cos(2) * (ringR(s) + 400); stuck.y = s.y + Math.sin(2) * (ringR(s) + 400); stuck.stuckT = 5; } };
+    const stuck = comer(g, s, 2, 120); // 輪の外のすぐ見える所で詰まった
+    const pin = { each: () => { stuck.x = s.x + Math.cos(2) * (ringR(s) + 120); stuck.y = s.y + Math.sin(2) * (ringR(s) + 120); stuck.stuckT = 5; } };
     run(g, 1, pin);
     u.hp = 0; u.deadT = 0.1;
     run(g, 1, pin);
+    expect(g.watchFront.get(s.id)?.done).toBe(true);
+    run(g, 3, pin); // 詰まった者で、前線を作り直さない
     expect(g.watchFront.get(s.id)?.done).toBe(true);
   });
 });

@@ -807,26 +807,28 @@ const SITE_WORD: Record<string, string> = { graveyard: '墓所', ruin: '廃村',
 function updateFront(g: Game, s: Settlement): void {
   const f = g.watchFront.get(s.id);
   const reach = ringR(s) + FRONT.see;
-  const far = ringR(s) + RAID_RANGE + 100, STUCK_T = 2;
+  // 輪のすぐそば（柵を叩いている・破れ目から入った）の者はいつも数える。それより外は、まだ来ている者だけ（止まって詰まった者は来ない）。
+  const near = ringR(s) + 40, far = ringR(s) + RAID_RANGE + 100, STUCK_T = 2;
   let seen: Undead | null = null, sd = reach, left = 0;
   for (const u of g.undead) {
     if (u.sid !== s.id || u.wave == null || u.deadT > 0 || u.leash != null || u.kind === 'wraith' || u.kind === 'crow') continue;
     // 木に吊られて待つ屍・木に潜む枝絡みは、来るまで数えない（来なければ前線が朝まで解けない）。荷車は引き手を倒せば止まるので数えない。
     if (u.hang || u.lurk) continue;
-    // 前の波の残りも数える（倒し切るまで前線を解かない）。ただし集落から遠く離れた者（はぐれた・水の向こうで詰まった）は数えない
-    //   （来ない者を待って、前線が朝まで解けなくならないように）。
     if (u.kind === 'cart' || u.leaveT != null) continue;
+    const d = Math.abs(u.x - s.x) < far ? dist(u.x, u.y, s.x, s.y) : far;
+    // 前の波の残りも数える（倒し切るまで前線を解かない）。ただし、輪から離れた所で止まって詰まった者（水の向こうなど）と、
+    //   波の湧く遠さ（集落から RAID_RANGE）より遠い者は数えない（来ない者を待って、前線が朝まで解けなくならないように）。
+    //   道の途中の遅い者は数える（まだ来るのに声を上げないように）。
+    const comes = d < near || (d < far && u.stuckT < STUCK_T);
     if (f && !f.done && u.wave <= f.wave) {
-      // 輪から遠い者は、まだ歩いて来ている間だけ数える（遅い者が道の途中なのに声を上げないように）。止まった・詰まった者（水の向こうなど）と、
-      //   波の湧く遠さ（集落から RAID_RANGE）より遠い者は、はぐれたとみなす。
-      const d = Math.abs(u.x - s.x) < far ? dist(u.x, u.y, s.x, s.y) : far;
-      if (d < reach || (d < far && u.moving && u.stuckT < STUCK_T)) left++;
+      if (comes) left++;
       continue;
     }
     // 押し返した後も、同じ波の遅れてきた者（鐘が呼んだ屍者・荷車から降ろされた亡骸・木から落ちた屍など）が近づけば、また前線を作る。
-    const d = Math.abs(u.x - s.x) > reach ? reach : dist(u.x, u.y, s.x, s.y);
-    if (d < sd) { sd = d; seen = u; }
+    if (comes && d < sd) { sd = d; seen = u; }
   }
+  // 前の波がまだ残っている間は、次の波が見えても前線を向け直さない（前の波の叩いている柵を空けない）。前の波を倒し切ったら、そのまま次の波へ向ける。
+  if (seen && f && !f.done && left > 0) seen = null;
   if (seen) {
     // 前線はその波の湧く場所へ向ける（先に見えたのが、鐘が近くに呼んだ屍者でも、波の本隊の来る方角を向くように）。
     const sid = s.raid?.waves?.[seen.wave!] ?? seen.siteId;
