@@ -225,7 +225,7 @@ describe('人の歩き方（§31）', () => {
     expect(stood, '歩く姿のまま止まらない').toBeLessThan(1);
   });
 
-  test('清めに出た司祭は、手の届く所に立てない骨（塞がった所の奥）は弔わず、そのまま清めを終える（離れた所から弔わない）', () => {
+  test('清めに出た司祭は、手の届く所に立てない骨（塞がった所の奥）は、離れた所から弔わず、清めもせずに戻る', () => {
     const g = newGame();
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
@@ -236,8 +236,9 @@ describe('人の歩き方（§31）', () => {
     const c = at(gx, gy);
     const { r, b, task } = priestAtBone(g, c, at(gx - 6, gy));
     for (let t = 0; t < 30 && r.task === task; t += STEP) { r.satiety = 100; g.update(STEP, null); }
-    expect(r.task, '清めを終える').not.toBe(task);
+    expect(r.task, 'やめて戻る').not.toBe(task);
     expect(g.remains.includes(b), '離れた所から弔わない').toBe(true);
+    expect(g.deeds.some((d) => d.kind === 'cleanse' && d.byRid === r.id), '清めない').toBe(false);
   });
 
   test('行き先が壁のすぐ向こうでも、壁をすり抜けずに回り込んで着く（回り道の間は諦めない）', () => {

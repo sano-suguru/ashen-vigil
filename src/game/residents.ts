@@ -276,10 +276,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   const l = Math.hypot(dx, dy) || 1;
   const step = Math.min(sp, l);
   const ox = r.x, oy = r.y;
-  // 道がないまま一度壁や柵に突き当たったら、そこで止まる（押し続けると、柵の手前で突っ込み続けて見えた）。突き当たった時と
-  //   同じに数え、遠ければ着いたことにする・近ければ諦めるまで待つ決まりは変えない。閉じ込められた人は外へ出るまで歩く。
-  const stuck = !!m.blocked && residentPassable(w, w.cellOf(r.x, r.y));
-  if (!stuck) moveFriendly(g, r, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
+  moveFriendly(g, r, (dx / l) * step, (dy / l) * step, knock ? dt : 0);
   const moved = Math.hypot(r.x - ox, r.y - oy) > step * 0.4;
   if (!moved && Gate.gateAhead(g, r.x, r.y, dx, dy)) {
     // 閉じた門の前：開けてもらうのを待つ（開けさせない歩き方なら、ここで止まる）。道は閉じた門を通るので、
@@ -289,12 +286,13 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     const c = cellCenter(w.cellOf(r.x, r.y));
     const cx = c.x - r.x, cy = c.y - r.y, cl = Math.hypot(cx, cy);
     if (cl > 0.5) { r.x += (cx / cl) * Math.min(step, cl); r.y += (cy / cl) * Math.min(step, cl); }
-    // 道が見つからなかった後は引き直さず、数えるだけにする（また見つからず、重いだけ）。行き先が動くか地面が変われば引き直す。
-    if (r.pathFail || m.blocked) { r.pathFail = (r.pathFail ?? 0) + 1; m.blocked = true; }
+    // 道が見つからなかった後は引き直さず、数えるだけにする（また見つからず、重いだけ）。
+    if (r.pathFail) { r.pathFail++; m.blocked = true; }
     else r.pathFor = '';
   }
-  // 道がないまま突き当たって止まっている間は、歩く姿にしない（夜番の持ち場が柵の向こうにずれた時など、足踏みして見えた）。
-  r.moving = !(r.pathFail && !moved);
+  // 道がないまま突き当たった後は、歩く姿にしない（柵の手前で足踏みして、突っ込み続けて見えた。夜番の持ち場が柵の向こうに
+  //   ずれた時など）。進み方の決まりは変えず、姿だけ。道が見つかるか、行き先が変われば歩く姿に戻る。
+  r.moving = !m.blocked;
   // 歩き出したら働く姿をやめる（夕暮れの帰り道・夜番の持ち場へ、斧を振る姿のまま歩かないように）。
   if (r.state === 'work') r.state = 'walk';
   // 構えの途中（溜め・弓を引く間）で歩き出したら、構えを解く（夜明けの帰り道・深手で退く道・日暮れの帰り道を、構えた姿のまま歩かないように）。
@@ -1366,9 +1364,10 @@ function runTask(g: Game, r: Resident, dt: number): void {
           tookGiveUp(r);
           walkTo(g, r, an.x, an.y, dt, 60);
           t.t += dt;
-          // 近づけずに諦めたか、長く追っても届かなければ、今日はこの獲物を選ばない。
-          //   選び直すと、いちばん近い同じ獲物をまた選んで、柵や川の手前で追い続けてしまう。
-          if (tookGiveUp(r) || t.t > 40) quitHunt(g, r, an.id);
+          // 近づけずに諦めたら、今日はこの獲物を選ばない（選び直すと、いちばん近い同じ獲物をまた選んで、柵や川の手前で
+          //   追い続けてしまう）。長く追っても届かない時は、今までどおりやめるだけ（足の速い獲物は、また選んでよい）。
+          if (tookGiveUp(r)) quitHunt(g, r, an.id);
+          else if (t.t > 40) r.task = null;
         }
         return;
       }
@@ -1581,10 +1580,10 @@ function runTask(g: Game, r: Resident, dt: number): void {
         const bone = (t.n ?? 0) < 2 ? Miasma.bonesOf(g, site).sort((a, b) => dist(a.x, a.y, r.x, r.y) - dist(b.x, b.y, r.x, r.y))[0] : undefined;
         // 骨のそばの立てる所に着くまで歩く。着いたかは walkToSpot に聞く（骨との距離で見ると、立てる所が骨から離れている時に
         //   着いても歩き続ける姿のまま止まってしまう）。着いても骨に手が届かなければ（柵や川の向こう・道がなく着いたことにされた）、
-        //   骨はそれ以上弔わずに清める（その場から弔わない）。
+        //   弔いも清めもせずに戻る（離れた所から弔わない・清めない）。
         if (bone && dist(bone.x, bone.y, r.x, r.y) > 10) {
           if (!walkToSpot(g, r, bone.x, bone.y + 6, dt, 8)) return;
-          if (dist(bone.x, bone.y, r.x, r.y) > PICKUP_REACH) { t.n = 2; t.t = 0; return; }
+          if (dist(bone.x, bone.y, r.x, r.y) > PICKUP_REACH) { r.task = null; return; }
         }
         r.state = 'work';
         r.moving = false;
