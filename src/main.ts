@@ -17,7 +17,7 @@ import { SAVE_KEY } from './game/constants';
 import { tipSettings } from './game/tips';
 import type { Building } from './game/types';
 import type { BodyInput } from './game/body';
-import { clampToWorld, lightRadius } from './game/body';
+import { PARRY, clampToWorld, lightRadius } from './game/body';
 import { approachers, groanSources } from './audio/sources';
 import { WORLD_W, WORLD_H, RING_R } from './game/constants';
 import { TRAITS } from './world/traits';
@@ -164,6 +164,8 @@ let time = 0;
 let acc = 0;
 /** ヒットストップの間に押された攻撃・身かわし・持ち替え（§38）。 */
 let held = { attack: false, dodge: false, swap: false, block: false };
+/** 止まりの間に押した構えを、動き出してから弾ける間だけ押したままにする残り秒。 */
+let blockHoldT = 0;
 const STEP = 1 / 60;
 
 try {
@@ -645,8 +647,11 @@ function frame(dt: number): void {
         acc += dt;
         let first = true;
         while (acc >= STEP) {
-          // 止まっている間に構えを押して離しても、動き出すコマでは構えたことにする（止まりの長い一撃の後でも弾けるように。§44 の試し）。
-          const now = first ? { ...inp, attack: inp.attack || held.attack, dodge: inp.dodge || held.dodge, swap: inp.swap || held.swap, block: inp.block || held.block } : { ...inp, attack: false, dodge: false, swap: false };
+          // 止まっている間に構えを押して離しても、動き出してから弾ける間は構えたことにする（止まりの長い一撃の後でも弾けるように。§44 の試し）。
+          if (first && held.block) blockHoldT = PARRY.window;
+          const block = inp.block || blockHoldT > 0;
+          blockHoldT = Math.max(0, blockHoldT - STEP);
+          const now = first ? { ...inp, attack: inp.attack || held.attack, dodge: inp.dodge || held.dodge, swap: inp.swap || held.swap, block } : { ...inp, attack: false, dodge: false, swap: false, block };
           game.update(STEP, now);
           if (first) held = { attack: false, dodge: false, swap: false, block: false };
           first = false;

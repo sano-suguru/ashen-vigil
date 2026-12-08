@@ -148,6 +148,25 @@ describe('前線（§44 の試し）', () => {
     expect(Watch.climbsAtFront(g, s, r2)).toBe(false);
   });
 
+  test('鐘つきが家にいれば、外にいる見張りが方角を叫ぶ', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    groundWatch(g, s);
+    const adults = g.rOf(s).filter((o) => o.age >= 15 && o.alive && o.id !== g.heroRid);
+    for (const o of adults) if (o.job === 'bellringer' || o.job === 'watchman') o.job = 'farmer';
+    const [ringer, watchman] = adults;
+    ringer.job = 'bellringer';
+    ringer.inside = g.bOf(s).find((b) => b.type === 'house')!.id;
+    watchman.job = 'watchman';
+    watchman.inside = null;
+    watchman.sayT = 0;
+    const u = comer(g, s, 0, 150);
+    run(g, 1, { each: () => { u.x = s.x + ringR(s) + 150; u.y = s.y; ringer.inside = ringer.inside ?? g.bOf(s).find((b) => b.type === 'house')!.id; } });
+    expect(g.watchFront.get(s.id)).toBeDefined();
+    expect(watchman.sayText ?? '').toMatch(/来|群れ/);
+  });
+
   test('前線はその波の湧く場所へ向く（先に見えたのが、鐘が近くに呼んだ屍者でも）', () => {
     const g = newGame();
     const s = village(g);
@@ -174,12 +193,9 @@ describe('前線（§44 の試し）', () => {
     run(g, 1, hold);
     const mid = Watch.frontPost(g, s, r1)!;
     expect(Watch.frontPost(g, s, r2)).not.toEqual(mid);
-    r1.task = { kind: 'flee', x: r1.x, y: r1.y } as typeof r1.task; // 聖堂へ退いている途中
-    g.clock.t += 0.01; // 次のコマ（並びは、コマごとに一度見直す）
-    expect(Watch.frontPost(g, s, r2)).toEqual(mid);
-    r1.task = null;
-    r1.inside = chapelOf(g, s)!.id; // 退いた
-    g.clock.t += 0.01;
+    r1.hp = 10; // 深手を負って聖堂へ退き始める
+    run(g, 0.2, hold);
+    expect(r1.inside).toBeNull();
     expect(Watch.frontPost(g, s, r2)).toEqual(mid);
   });
 

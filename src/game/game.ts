@@ -392,6 +392,8 @@ export class Game {
   watchStruckPerch = new Map<number, object>();
   /** 前線の持ち場で登った高い所（住民ごと。前線が解けたら降りて持ち場へ戻るため。§44 の試し。保存しない。residents.ts）。 */
   watchFrontPerch = new Map<number, object>();
+  /** 傷を負って聖堂へ退いている夜番（前線の並びから外して詰めるため。§44 の試し。保存しない。residents.ts）。 */
+  watchFalling = new Set<number>();
   /** 夜に破れ目を塞いでいる途中の手間（壁ごとの秒。夜明けに空にする。保存しない。residents.ts）。 */
   watchPlug = new Map<number, number>();
   /** 歩いて着けなかった破れ目（住民ごと・その夜だけ。夜明けに空にする。保存しない。residents.ts）。 */

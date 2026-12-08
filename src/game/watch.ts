@@ -844,8 +844,11 @@ function updateFront(g: Game, s: Settlement): void {
     // 前線の真ん中は、群れの来る方角の輪の上（石段へ寄せない。勝ち鬨を上げる者もここから測る）。
     const R = ringR(s) - 22, p = standAt(g, s.x + Math.cos(a) * R, s.y + Math.sin(a) * R);
     g.watchFront.set(s.id, { a, wave: Math.max(seen.wave!, f?.wave ?? 0), x: p.x, y: p.y, gone: f?.gone });
-    const who = ringerOf(g, s);
-    if (who && who.inside == null && who.id !== g.heroRid) { // 主人公には勝手に叫ばせない
+    // 叫ぶのは外にいる鐘つき、いなければ外にいる見張り（家で眠る鐘つきの代わりに、見張りが叫ぶ）。主人公には勝手に叫ばせない。
+    const out = (o: Resident) => o.inside == null && o.id !== g.heroRid;
+    const ringer = ringerOf(g, s);
+    const who = ringer && out(ringer) ? ringer : g.rOf(s).find((o) => o.job === 'watchman' && o.age >= 15 && !o.hidden && o.beast == null && o.slumberT == null && o.infectedDay == null && o.exiled == null && out(o));
+    if (who) {
       const place = `${dirOf(s, from.x, from.y)}の${(site && SITE_WORD[site.kind]) ?? '闇'}`;
       who.sayText = draw(g, 'front', [`${place}から来るぞ！`, `${place}の方だ、群れが来る！`, `来たぞ、${place}からだ！`, `${place}から群れだ！ 皆、${dirOf(s, from.x, from.y)}へ！`]);
       who.sayT = 4;
@@ -917,7 +920,7 @@ function frontPostOf(g: Game, s: Settlement, r: Resident, f: Front): { x: number
 function onLine(g: Game, id: number): boolean {
   const r = g.resident(id);
   // 主人公（の体に入った者）と、聖堂へ退いている途中の者は並ばない。
-  return !!r && r.alive && r.inside == null && id !== g.heroRid && r.task?.kind !== 'flee';
+  return !!r && r.alive && r.inside == null && id !== g.heroRid && r.task?.kind !== 'flee' && !g.watchFalling.has(id);
 }
 
 /** 持ち場に着いた夜番が、そこの高い所に上がってよいか。前線に並ぶ間は、前線の真ん中の一人だけ（§44 の試し）。 */
@@ -953,6 +956,7 @@ export function onDawn(g: Game): void {
   g.watchStruckSkip.clear();
   g.watchStruckPerch.clear();
   g.watchFrontPerch.clear();
+  g.watchFalling.clear();
   // 遠くの（数字で進める）集落では、狩人が昼のうちに作る矢を、夜明けにまとめて足す。
   for (const s of g.settlements) {
     if (s.fallen || g.detailed.has(s.id) || !hasPerch(g, s)) continue;

@@ -2287,6 +2287,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   if (r.inside != null) { if (r.hp < WATCH_RETREAT && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
   if (r.hp < hold) {
     // 傷を負ったら聖堂へ退く。戦い慣れていないので、見張りより早く退く。高い所にいれば、まず降りる。担いでいた荷は置いて退く。
+    g.watchFalling.add(r.id); // 前線の並びから外す（残りの者が詰める）
     if (climbDown(g, r, dt)) return true;
     deposit(g, r);
     const ch = chapelOf(g, home);
@@ -2294,6 +2295,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
     if (s && walkToDoor(g, r, s, dt, 5)) enter(g, r, s);
     return true;
   }
+  g.watchFalling.delete(r.id);
   const roused = hit != null;
   // 起きた大人は、持ち場でなく破れ目に立つ。
   const base = (roused && alarmOf(g, home)) || watchPostOf(g, home, r);
