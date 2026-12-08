@@ -310,6 +310,24 @@ describe('遅い者（§44 の試し）', () => {
     expect(g.watchFront.get(s.id)?.done).toBe(true);
   });
 
+  test('輪の外で詰まった荷車の引き手は、倒し切るまでの数に入れない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    groundWatch(g, s);
+    const u = comer(g, s, 0, 150);
+    const R = ringR(s) + 300, a = 2;
+    const cart = UndeadSys.spawnCart(g, s, { x: s.x + Math.cos(a) * R, y: s.y + Math.sin(a) * R });
+    cart.load = 0;
+    const pullers = g.undead.filter((o) => o.hitch === cart.id);
+    for (const p of pullers) p.wave = 0;
+    const pin = { each: () => { cart.x = s.x + Math.cos(a) * R; cart.y = s.y + Math.sin(a) * R; cart.stuckT = 5; for (const p of pullers) p.hp = 999; } };
+    run(g, 1, pin);
+    u.hp = 0; u.deadT = 0.1;
+    run(g, 1, pin);
+    expect(g.watchFront.get(s.id)?.done).toBe(true);
+  });
+
   test('詰まっては少し動く者で、前線を解いては作り直さない', () => {
     const g = newGame();
     const s = village(g);

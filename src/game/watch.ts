@@ -820,7 +820,9 @@ function updateFront(g: Game, s: Settlement): void {
     //   波の湧く遠さ（集落から RAID_RANGE）より遠い者は数えない（来ない者を待って、前線が朝まで解けなくならないように）。
     //   道の途中の遅い者は数える（まだ来るのに声を上げないように）。
     //   一度来ないとみなした者は、輪のすぐそばまで来るまで数えない（詰まっては少し動く者で、前線を解いては作り直さないように）。
-    const comes = d < near || (d < far && u.stuckT < STUCK_T && !f?.gone?.has(u.id));
+    //   荷車の引き手は自分では歩かないので、荷車が詰まっているかで見る。
+    const cart = u.hitch != null ? g.undead.find((o) => o.id === u.hitch && o.kind === 'cart' && o.deadT <= 0) : undefined;
+    const comes = d < near || (d < far && (cart ?? u).stuckT < STUCK_T && !f?.gone?.has(u.id));
     if (f && !f.done && u.wave <= f.wave) {
       if (comes) left++;
       else if (d < far) (f.gone ??= new Set()).add(u.id);

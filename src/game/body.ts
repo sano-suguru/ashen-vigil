@@ -236,6 +236,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     const st = steps[k.combo];
     k.comboQ = false;
     k.comboGapT = 0;
+    k.blocking = false; k.parryT = 0; // 振り始めたら盾は下りている（同じコマの一撃を弾かない）
     k.action = 'attack';
     k.actionT = 0;
     k.hitDone = false;
