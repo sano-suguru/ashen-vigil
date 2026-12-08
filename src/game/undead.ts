@@ -32,9 +32,9 @@ import { lightAt } from './light';
 import { HOLD as SEEN_HOLD, HERO_REACH as SEEN_HIT_R } from './notice';
 import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
 import { FlowField } from '../world/nav';
-import { WORLD_W, WORLD_H, RAID_RANGE, RING_R } from './constants';
+import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR } from './constants';
 import { hurtNpc } from './npc';
-import { resolveRaid } from './life';
+import { resolveRaid, detailFocus } from './life';
 import { blessed } from './character';
 import { originCleansed } from './lore';
 import { B_SWAMP, B_FOREST, B_BATTLE, B_ASH, B_HIGH, B_FARM } from '../world/terrain';
@@ -218,10 +218,29 @@ function nearDusk(g: Game): boolean {
   return !g.night && dayLen(g.cal, g.clock.day) - g.clock.t <= PRE_DUSK;
 }
 
+/**
+ * 詳しさの境目（DETAIL_NEAR）の外の、この幅の内まで主人公が来ていれば、住民を一人ずつ動かし始める前から流れ場を計算し始める（夜と、夕暮れの少し前だけ）。
+ * 夜に近づいて切り替えると、数字で進めていた襲撃がすぐに屍者になって流れ場を使うので、答えがないとその場で計算し切ることになり、コマが落ちていた。
+ * 歩いて幅を越える間に出来上がる幅で、DETAIL_FAR より狭い（数字に畳んだ直後に、また計算し始めない）。
+ */
+const PRE_NEAR = 150;
+const APPROACH_R = DETAIL_NEAR + PRE_NEAR;
+
+/** 夜（か夕暮れの少し前）に、まだ数字で進めている集落のそばまで主人公が来ていて、もうすぐ住民を一人ずつ動かし始めるか（時が流れる間は、どの集落も動かさない）。 */
+function approaching(g: Game, s: Settlement, focus: { x: number; y: number }, dusk: boolean): boolean {
+  return (g.night || dusk) && !g.flowing && !g.detailed.has(s.id) && !s.fallen && dist(focus.x, focus.y, s.x, s.y) < APPROACH_R;
+}
+
 /** 襲撃を受けている、住民一人ずつ動かしている集落の流れ場を計算し直す（答えのあるものは、始めるだけ。stepFlows で進める）。 */
 export function computeFlows(g: Game): void {
-  for (const id of [...g.flows.keys()]) if (!g.detailed.has(id)) g.flows.delete(id);
   const dusk = nearDusk(g);
+  const focus = detailFocus(g);
+  // 一人ずつ動かしていない集落の流れ場は捨てる（もうすぐ動かし始める集落の分は残す。stepFlows）。
+  for (const id of [...g.flows.keys()]) {
+    if (g.detailed.has(id)) continue;
+    const s = g.settlement(id);
+    if (!s || !approaching(g, s, focus, dusk)) g.flows.delete(id);
+  }
   for (const s of g.settlements) {
     if (!g.detailed.has(s.id)) continue;
     // 落ちた集落の途中の計算は、ほかの集落の分を使わないように捨てる。昼は屍者のいない集落の流れ場を持たない（夕暮れの少し前からは持つ）。
@@ -233,21 +252,38 @@ export function computeFlows(g: Game): void {
 /**
  * 途中の流れ場の計算を、決まった量だけ進める（毎歩）。出来上がるまでは前の答えを使う。
  * 計算している集落どうしで等しく分ける（前の集落が計算し直し続けて、後の集落がいつまでも出来上がらないことがないように）。
+ *
+ * もうすぐ一人ずつ動かし始める集落（approaching）の流れ場は、ここで始めて、別の量で進める。
+ * 一人ずつ動かしている集落の流れ場の計算の量・計算し直しの頃合い（flowDirty）を変えないため（屍者の動きを前と同じにする）。
+ * 出来上がっても計算し直しは頼まない（使う屍者がいない。一人ずつ動かし始めた時に、間に変わった物を入れて計算し直す。life.ts の unfold）。
  */
 export function stepFlows(g: Game): void {
+  const dusk = nearDusk(g);
   // 夕暮れが近いのに流れ場のない集落があれば、計算し始めるよう頼む（computeFlows）。
-  if (!g.flowDirty && nearDusk(g)) {
+  if (!g.flowDirty && dusk) {
     for (const s of g.settlements) if (g.detailed.has(s.id) && !s.fallen && !g.flows.has(s.id)) { g.flowDirty = true; break; }
   }
-  let n = 0;
-  for (const f of g.flows.values()) if (f.pending) n++;
-  if (!n) return;
-  const share = Math.ceil(FLOW_BUDGET / n);
-  for (const f of g.flows.values()) {
-    if (!f.pending) continue;
-    f.step(g.world, share);
-    // 計算の間に変わった物（削られた柵・建物・住民の出入り）を、次の computeFlows で入れる。
-    if (!f.pending) g.flowDirty = true;
+  let n = 0, pre = 0;
+  const focus = detailFocus(g);
+  for (const s of g.settlements) {
+    if (g.detailed.has(s.id)) continue;
+    const near = approaching(g, s, focus, dusk);
+    if (near && !g.flows.has(s.id)) computeFlow(g, s, false);
+    else if (!near && g.flows.has(s.id)) g.flows.delete(s.id);
+  }
+  for (const [id, f] of g.flows) if (f.pending) { if (g.detailed.has(id)) n++; else pre++; }
+  if (n) {
+    const share = Math.ceil(FLOW_BUDGET / n);
+    for (const [id, f] of g.flows) {
+      if (!f.pending || !g.detailed.has(id)) continue;
+      f.step(g.world, share);
+      // 計算の間に変わった物（削られた柵・建物・住民の出入り）を、次の computeFlows で入れる。
+      if (!f.pending) g.flowDirty = true;
+    }
+  }
+  if (pre) {
+    const share = Math.ceil(FLOW_BUDGET / pre);
+    for (const [id, f] of g.flows) if (f.pending && !g.detailed.has(id)) f.step(g.world, share);
   }
 }
 
@@ -281,9 +317,9 @@ function wallCostOf(g: Game, owner: number): number {
 
 /**
  * 集落の流れ場を計算し直す。now でなければ、始めるだけ（stepFlows で進める）。
- * まだ答えのない流れ場（夕暮れの前・読み込んだ直後・近づいて住民を一人ずつ動かし始めた時）も、ほかと同じく何歩かに分けて進め、
+ * まだ答えのない流れ場（夕暮れの前・読み込んだ直後・近づいて住民を一人ずつ動かし始める時）も、ほかと同じく何歩かに分けて進め、
  * 出来上がる前に屍者が使おうとした時だけ、そこで計算し切る（flowOf。出来上がるまで屍者が柵へまっすぐ向かわないように）。
- * 夕暮れの分は、その少し前から計算し始めるので（PRE_DUSK）、たいていは夕暮れまでに出来上がっている。
+ * 夕暮れの分はその少し前から（PRE_DUSK）、夜に近づいた集落の分は一人ずつ動かし始める前から（PRE_NEAR）計算し始めるので、たいていは使う時までに出来上がっている。
  */
 export function computeFlow(g: Game, s: Settlement, now = true): void {
   let f = g.flows.get(s.id);
