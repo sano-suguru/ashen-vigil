@@ -15,6 +15,11 @@ const dist = dist_, RING_R = RING_R_;
 const HP: Record<AnimalKind, number> = { deer: 40, rabbit: 10, boar: 60 };
 const SPEED: Record<AnimalKind, number> = { deer: 22, rabbit: 26, boar: 18 };
 const RUN: Record<AnimalKind, number> = { deer: 70, rabbit: 64, boar: 55 };
+/**
+ * 主人公からこれより遠い獣は（縦か横に。人の一コマで狩られる集落のまわりより外）、毎コマではなく FAR_STEP 秒ぶんずつ
+ * まとめて動かす（画面にも狩りにも出ないので、細かく動かす要がない）。走っても一度に升目一つぶんは進まない長さ。
+ */
+const FAR = 1600, FAR_STEP = 0.1;
 /** 世界全体の獲物の数（第2段階と同じ濃さ）。 */
 const TARGET = Math.round(26 * (WORLD_W * WORLD_H) / (3072 * 1536));
 
@@ -71,7 +76,7 @@ export function populate(g: Game): void {
   }
 }
 
-export function update(g: Game, dt: number): void {
+export function update(g: Game, dt0: number): void {
   const k = g.body;
   // 立っているアンデッドの位置（順番はそのまま。逃げる向きの足し合わせの順を変えないため）。
   const ux: number[] = [], uy: number[] = [];
@@ -92,10 +97,18 @@ export function update(g: Game, dt: number): void {
   let rot = false;
   for (const a of g.animals) {
     if (a.state === 'down') {
-      a.t += dt;
+      a.t += dt0;
       if (a.t >= 240) rot = true;
       continue;
     }
+    // 遠い獣は、溜めた時間でまとめて動かす。近づいたら、溜めた分を足して毎コマに戻る。
+    let dt = dt0;
+    if (Math.abs(a.x - k.x) > FAR || Math.abs(a.y - k.y) > FAR) {
+      a.lag = (a.lag ?? 0) + dt0;
+      if (a.lag < FAR_STEP) continue;
+      dt = a.lag;
+      a.lag = 0;
+    } else if (a.lag) { dt = dt0 + a.lag; a.lag = 0; }
     a.t -= dt;
     // 主人公・住民・アンデッドが近いと逃げる。
     // 縦か横に r 以上離れていれば、距離も r 以上なので何も変わらない（毎歩・獣ごとに関数を作らないよう、手で開いて書く）。

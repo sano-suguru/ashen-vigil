@@ -48,6 +48,18 @@ function longPath(g: Game, x: number, y: number, tx: number, ty: number): number
   return findPath(g.world, x, y, tx, ty, -1, 400000) ?? [];
 }
 
+/**
+ * 旅の道を引くのを、旅人の一コマ（update）まで待たせる印（r.pathFor）。遠い道は一本で数 ms かかり、夜明けに何人もが
+ * 一度に発つと、その一コマが重くなる。印のある人は、一コマに一人ずつ道を引いてもらい、それまではその場で待つ。
+ */
+const PLAN = 'trip?';
+
+/** 旅の道を、次の旅人の一コマで引かせる。 */
+function planLater(r: Resident): void {
+  r.path = [];
+  r.pathFor = PLAN;
+}
+
 /** 旅に出す。 */
 export function startTrip(g: Game, r: Resident, kind: TripKind, to: Settlement | undefined, tx: number, ty: number, opts: { siteId?: number; follow?: boolean } = {}): void {
   const from = r.sid;
@@ -61,8 +73,7 @@ export function startTrip(g: Game, r: Resident, kind: TripKind, to: Settlement |
   r.sid = -1;
   r.task = null;
   r.homeId = null;
-  r.path = longPath(g, r.x, r.y, tx, ty);
-  r.pathFor = 'trip';
+  planLater(r);
   g.residentsChanged();
 }
 
@@ -349,8 +360,7 @@ export function spawnWanderer(g: Game): Resident | null {
     // 呪われた流れ者（傷を隠して門に来る。設計書 §28）。
     Werewolf.maybeCursedWanderer(g, r);
     r.trip = { kind: 'wanderer', from: -1, to: to.id, tx: to.x, ty: to.y, day: g.clock.day };
-    r.path = longPath(g, x, y, to.x, to.y);
-    r.pathFor = 'trip';
+    planLater(r);
     g.residentsChanged();
     return r;
   }
@@ -499,12 +509,21 @@ function giveUp(g: Game, r: Resident): void {
 
 export function update(g: Game, dt: number): void {
   const k = g.body;
+  // 夜が明けた一コマ（時刻が一コマぶんより前）は、夜明けの仕事で重いので、道は次のコマから引く。
+  let planned = g.clock.t < dt;
   for (const r of g.residents) {
     if (!r.alive || !r.trip) continue;
     const t = r.trip;
     if (r.sayT > 0) { r.sayT -= dt; if (r.sayT <= 0) r.sayText = null; }
     r.hurtT = Math.max(0, r.hurtT - dt);
     if (t.shelter != null) { r.state = 'inside'; continue; }
+    // 道を待っている旅人：一コマに一人ずつ（並びの順に）道を引く。引けるまでは、その場で待つ。
+    if (r.pathFor === PLAN) {
+      if (planned) { r.moving = false; r.state = 'idle'; continue; }
+      planned = true;
+      r.path = t.follow ? [] : longPath(g, r.x, r.y, t.tx, t.ty);
+      r.pathFor = 'trip';
+    }
     // 誰もいない世界の流れ者（§30）：廃村へ歩き、着いたらそこで待つ。
     if (t.ruin != null) {
       if (t.camp) { r.moving = false; r.state = 'idle'; continue; }
@@ -608,7 +627,7 @@ export function onDawn(g: Game): void {
     if (!r.alive || !r.trip || r.trip.shelter == null) continue;
     Residents.leave(g, r);
     r.trip.shelter = undefined;
-    if (!r.trip.follow) r.path = longPath(g, r.x, r.y, r.trip.tx, r.trip.ty);
+    if (!r.trip.follow) planLater(r);
   }
 }
 
@@ -620,8 +639,7 @@ export function spawnLegacy(g: Game, rec: PersonRecord): Resident | null {
   const p = Records.nearGate(g, to);
   const r = Records.residentFrom(g, rec, p.x, p.y);
   r.trip = { kind: 'wanderer', from: -1, to: to.id, tx: to.x, ty: to.y, day: g.clock.day };
-  r.path = longPath(g, p.x, p.y, to.x, to.y);
-  r.pathFor = 'trip';
+  planLater(r);
   g.residentsChanged();
   g.addLog(`遠い土地から、${r.name}という${JOB_NAMES[r.job] || '流れ者'}が${to.name}へ向かってくる。`, 'info', true);
   return r;
@@ -724,8 +742,7 @@ export function edgeSpot(g: Game, s: Settlement, far: number): { x: number; y: n
 function toRuin(g: Game, r: Resident, s: Settlement): void {
   r.sid = -1;
   r.trip = { kind: 'wanderer', from: -1, to: -1, tx: s.x, ty: s.y, ruin: s.id, day: g.clock.day };
-  r.path = longPath(g, r.x, r.y, s.x, s.y);
-  r.pathFor = 'trip';
+  planLater(r);
   g.residentsChanged();
 }
 
