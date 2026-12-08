@@ -7,6 +7,7 @@ import { GRID_W, CELL } from '../../src/game/constants';
 import { residentPassable, standCell, cellCenter, N_BUILDING } from '../../src/world/nav';
 import { isStanding } from '../../src/game/buildings';
 import * as Residents from '../../src/game/residents';
+import { HUNT_PICK } from '../../src/game/wildlife';
 import * as Growth from '../../src/game/growth';
 import * as Village from '../../src/game/village';
 import { newGame, teleport, toDay, standSpot, fieldSpot, STEP } from '../helpers/game';
@@ -23,9 +24,9 @@ function someone(g: Game): Resident {
  * 野で、まわり（半径 rad 格子）がすべて人の通れる格子の、真ん中の格子。木や岩は誰も通れないので、
  * 木と岩のほかは開けた所を探し、そこの木と岩を片付ける。
  */
-function openCell(g: Game, rad = 14): { gx: number; gy: number } {
+function openCell(g: Game, rad = 14, far = 700): { gx: number; gy: number } {
   const w = g.world;
-  const f = fieldSpot(g, g.home, 700);
+  const f = fieldSpot(g, g.home, far);
   const fx = Math.floor(f.x / CELL), fy = Math.floor(f.y / CELL);
   const open = (k: number) => residentPassable(w, k) || (w.navOwner[k] < 0 && w.propCell[k] >= 0 && ['tree', 'rock'].includes(w.props[w.propCell[k]].kind));
   for (let r = 0; r < 60; r++)
@@ -46,6 +47,18 @@ function openCell(g: Game, rad = 14): { gx: number; gy: number } {
 
 function block(g: Game, gx: number, gy: number): void {
   g.world.nav[gx + gy * GRID_W] = N_BUILDING;
+}
+
+/** 升目の輪（半径 rad 升）を水にする（地面の作り直しでも消えない囲い。川の向こうと同じく、道がない）。 */
+function moat(g: Game, gx: number, gy: number, rad: number): void {
+  const w = g.world;
+  for (let y = -rad; y <= rad; y++) for (let x = -rad; x <= rad; x++) {
+    if (Math.abs(x) !== rad && Math.abs(y) !== rad) continue;
+    const k = gx + x + (gy + y) * GRID_W;
+    w.baseNav[k] = 1; w.nav[k] = 1;
+  }
+  w.baseVersion++;
+  w.navVersion++;
 }
 
 /** 格子の中心の座標。 */
@@ -145,8 +158,7 @@ describe('人の歩き方（§31）', () => {
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
     const { gx, gy } = openCell(g, 18);
-    for (let y = -10; y <= 10; y++) for (let x = -10; x <= 10; x++) if (Math.abs(x) === 10 || Math.abs(y) === 10) block(g, gx + x, gy + y);
-    g.world.navVersion++;
+    moat(g, gx, gy, 10);
     const c = at(gx, gy);
     const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
     g.animals = [an];
@@ -167,13 +179,13 @@ describe('人の歩き方（§31）', () => {
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
     // 囲いは、外から矢の届かない広さ（囲いの外から射て仕留めることはできる）。
-    const { gx, gy } = openCell(g, 18);
-    for (let y = -10; y <= 10; y++) for (let x = -10; x <= 10; x++) if (Math.abs(x) === 10 || Math.abs(y) === 10) block(g, gx + x, gy + y);
-    g.world.navVersion++;
+    const { gx, gy } = openCell(g, 18, 400);
+    moat(g, gx, gy, 10);
     const c = at(gx, gy);
     // 囲いの中の、狩りに選べる唯一の獲物（ほかの獣は除く）。
     const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 3, vx: 0, vy: 0, state: 'idle' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
     g.animals = [an];
+    expect(Math.hypot(an.x - g.home.x, an.y - g.home.y), '狩りに選べる所').toBeLessThan(HUNT_PICK - 30);
     const r = someone(g);
     r.job = 'hunter';
     const from = at(gx - 16, gy);
@@ -189,6 +201,36 @@ describe('人の歩き方（§31）', () => {
     }
     // 一度追って（近づけずに諦めるまで）諦めたら、その日はもう選び直さない（以前は 45 秒じゅう追い続けた）。
     expect(chasing, '一度で諦め、選び直さない').toBeLessThan(Residents.GIVE_UP_SEC + 3);
+  });
+
+  test('狩人は、囲いの中をうろつく近づけない獲物も、長く追った後はその日もう選ばない', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    // 囲いは、外から矢の届かない広さ（囲いの外から射て仕留めることはできる）。
+    const { gx, gy } = openCell(g, 20, 400);
+    moat(g, gx, gy, 12);
+    const c = at(gx, gy);
+    // 囲いの中の、狩りに選べる唯一の獲物（ほかの獣は除く）。
+    const an = { id: g.id(), kind: 'deer' as const, x: c.x, y: c.y, dir: 0 as const, heading: 0, hp: 3, vx: 0, vy: 0, state: 'idle' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
+    g.animals = [an];
+    expect(Math.hypot(an.x - g.home.x, an.y - g.home.y), '狩りに選べる所').toBeLessThan(HUNT_PICK - 30);
+    const r = someone(g);
+    r.job = 'hunter';
+    const from = at(gx - 18, gy);
+    r.x = from.x; r.y = from.y;
+    Residents.setTask(g, r, 'hunt', an.x, an.y, an.id);
+    let chasing = 0;
+    for (let t = 0; t < 50; t += STEP) {
+      r.satiety = 100;
+      g.animals = g.animals.filter((a) => a === an);
+      an.x = c.x + Math.cos(t * 0.6) * 15; an.y = c.y + Math.sin(t * 0.6) * 15; // 行き先が動き、諦めるまでの数えが何度も戻る
+      g.update(STEP, null);
+      if (r.task?.kind === 'hunt' && r.task.targetId === an.id) chasing += STEP;
+    }
+    // 行き先が動くたびに諦めるまでの数えが戻るので、長く追っても届かずにやめる。道がないので、その日はもう選ばない。
+    expect(chasing, 'やめる').toBeLessThan(45);
+    expect(g.huntSkip.get(r.id)?.has(an.id), 'その日はもう選ばない').toBe(true);
   });
 
   /** 清めに出た司祭を、鎮まりかけの場所の骨一つへ向かわせる（骨を弔う段から）。 */

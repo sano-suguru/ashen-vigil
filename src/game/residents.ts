@@ -170,7 +170,17 @@ const gaveUp = new WeakSet<Resident>();
 
 /** 直前の walkTo が、近づけずに諦めたか（読んだら消す）。 */
 function tookGiveUp(r: Resident): boolean {
+  gaveUpNoPath.delete(r);
   return gaveUp.delete(r);
+}
+
+/** walkTo が諦めた時、その行き先への道が見つかっていなかった住民（gaveUp と一緒に立てる）。 */
+const gaveUpNoPath = new WeakSet<Resident>();
+
+/** 直前の walkTo が、道の見つからないまま近づけずに諦めたか（読んだら消す。諦めたかも一緒に消す）。 */
+function tookGiveUpNoPath(r: Resident): boolean {
+  const np = gaveUpNoPath.has(r);
+  return tookGiveUp(r) && np;
 }
 
 /** 歩みの覚え（保存しない。読み込み直せば数え直す）。 */
@@ -189,11 +199,13 @@ interface WalkMem {
   blocked?: { x: number; y: number };
   /** 着かずに最後に歩かせた時（nowOf）。 */
   at?: number;
+  /** この行き先への道が見つかっていない（引き直して見つかるまで）。 */
+  noPath?: boolean;
 }
 
-/** いまの行き先へ、道が見つかっていないか（着いたことにされて数が 0 に戻っても、突き当たった覚えで見る）。 */
+/** いまの行き先へ、道が見つかっていないか（直前の walkTo の後に見る）。 */
 function noPathTo(r: Resident): boolean {
-  return !!r.pathFail || !!walkMem.get(r)?.blocked;
+  return !!walkMem.get(r)?.noPath;
 }
 
 /** いま（このコマで）道がないまま突き当たって立っているか。歩かせるのをやめた人・着いたことにされた人は数えない。 */
@@ -202,8 +214,8 @@ function walkBlocked(g: Game, r: Resident): boolean {
   return !!m?.blocked && m.at === nowOf(g);
 }
 const walkMem = new WeakMap<Resident, WalkMem>();
-/** 突き当たった所から、これより動けば（柵に沿って滑るなど）歩く姿に戻す（一升）。 */
-const BLOCK_SLIDE = CELL_;
+/** 突き当たった所から、これより動けば（柵に沿って滑るなど）歩く姿に戻す（半升）。 */
+const BLOCK_SLIDE = CELL_ / 2;
 
 /**
  * 人が立てる場所。(x, y) に立てればそのまま、立てなければ（建物の中・柵の上など）そばの一番近い立てる格子の中心。
@@ -247,7 +259,8 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
   const w = g.world;
   let m = walkMem.get(r);
   if (!m || m.task !== r.task || dist(m.tx, m.ty, x, y) > 16) {
-    m = { task: r.task, tx: x, ty: y, best: d, bestLen: Infinity, nav: w.navVersion, t: 0 };
+    // 道が見つかっていないかは、前の覚えから引き継ぐ（引いた道をそのまま使う間は、引き直さないので分からない。引き直せば書き直す）。
+    m = { task: r.task, tx: x, ty: y, best: d, bestLen: Infinity, nav: w.navVersion, t: 0, noPath: !!r.pathFail || !!m?.noPath };
     walkMem.set(r, m);
   }
   const key = `${Math.round(x)},${Math.round(y)},${w.navVersion}`;
@@ -257,6 +270,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     r.path = p ?? [];
     r.pathFail = p ? 0 : (r.pathFail ?? 0) + 1;
     if (p) m.blocked = undefined;
+    m.noPath = !p;
     // 地面が変わって引き直した道は、前の道より長いことがある（回り道）。数え直しはせず、新しい道の長さから進みを測る。
     if (m.nav !== w.navVersion) { m.nav = w.navVersion; m.bestLen = p && p.length ? p.length : Infinity; }
   }
@@ -277,6 +291,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
       const kind = m.task?.kind ?? 'なし';
       giveUps[kind] = (giveUps[kind] ?? 0) + 1;
       gaveUp.add(r);
+      if (m.noPath) gaveUpNoPath.add(r);
       walkMem.delete(r);
       if (r.task === m.task) r.task = null;
       r.path = [];
@@ -1357,7 +1372,6 @@ function runTask(g: Game, r: Resident, dt: number): void {
         const at = pickupSpot(g, an.x, an.y);
         if (!at) { r.task = null; return; }
         tookGiveUp(r);
-        const noPath = noPathTo(r);
         // 手の届く所まで来た時だけ拾う（道がないまま遠くで着いたことにされても、川や柵の向こうから拾わない）。
         const reached = walkTo(g, r, at.x, at.y, dt, 6);
         // 道がないまま遠くで着いたことにされたら、拾わずに諦める（川や柵の向こうから拾わない）。
@@ -1373,7 +1387,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           return;
         }
         // 道がないまま近づけずに諦めたら（川の向こう・輪の外など）、今日はこの獲物を選ばない。
-        if (tookGiveUp(r) && noPath) quitHunt(g, r, an.id);
+        if (tookGiveUpNoPath(r)) quitHunt(g, r, an.id);
         return;
       }
       const d = dist(r.x, r.y, an.x, an.y);
@@ -1384,13 +1398,13 @@ function runTask(g: Game, r: Resident, dt: number): void {
           if (t.phase !== 0) t.t = 0;
           t.phase = 0;
           tookGiveUp(r);
-          const noPath = noPathTo(r);
           walkTo(g, r, an.x, an.y, dt, 60);
           t.t += dt;
           // 道がないまま近づけずに諦めたら、今日はこの獲物を選ばない（選び直すと、いちばん近い同じ獲物をまた選んで、柵や川の
-          //   手前で追い続けてしまう）。道があって届かない時は、今までどおりやめるだけ（足の速い獲物は、また選んでよい）。
-          if (tookGiveUp(r) && noPath) quitHunt(g, r, an.id);
-          else if (t.t > 40) r.task = null;
+          //   手前で追い続けてしまう）。長く追っても届かない時も、道がなければ同じ（うろつく獲物は、行き先が動くたびに諦めるまでの
+          //   数え直しになる）。道があって届かない時は、今までどおりやめるだけ（足の速い獲物は、また選んでよい）。
+          if (tookGiveUpNoPath(r)) quitHunt(g, r, an.id);
+          else if (r.task === t && t.t > 40) { if (noPathTo(r)) quitHunt(g, r, an.id); else r.task = null; }
         }
         return;
       }
@@ -1609,8 +1623,8 @@ function runTask(g: Game, r: Resident, dt: number): void {
           const below = standPoint(g, bone.x, bone.y + 6);
           const spot = dist(below.x, below.y, bone.x, bone.y) <= PICKUP_REACH ? below : pickupSpot(g, bone.x, bone.y);
           if (!spot) { r.task = null; return; }
-          if (!walkTo(g, r, spot.x, spot.y, dt, 8)) return;
-          if (dist(spot.x, spot.y, r.x, r.y) > 8) { r.task = null; return; }
+          if (!walkTo(g, r, spot.x, spot.y, dt, 4)) return;
+          if (dist(spot.x, spot.y, r.x, r.y) > 4) { r.task = null; return; }
         }
         r.state = 'work';
         r.moving = false;
