@@ -174,8 +174,12 @@ describe('前線（§44 の試し）', () => {
     run(g, 1, hold);
     const mid = Watch.frontPost(g, s, r1)!;
     expect(Watch.frontPost(g, s, r2)).not.toEqual(mid);
-    r1.inside = chapelOf(g, s)!.id; // 退いた
+    r1.task = { kind: 'flee', x: r1.x, y: r1.y } as typeof r1.task; // 聖堂へ退いている途中
     g.clock.t += 0.01; // 次のコマ（並びは、コマごとに一度見直す）
+    expect(Watch.frontPost(g, s, r2)).toEqual(mid);
+    r1.task = null;
+    r1.inside = chapelOf(g, s)!.id; // 退いた
+    g.clock.t += 0.01;
     expect(Watch.frontPost(g, s, r2)).toEqual(mid);
   });
 

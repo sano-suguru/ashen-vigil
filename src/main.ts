@@ -163,7 +163,7 @@ function pickSuccessor(c: Review.Successor): void {
 let time = 0;
 let acc = 0;
 /** ヒットストップの間に押された攻撃・身かわし・持ち替え（§38）。 */
-let held = { attack: false, dodge: false, swap: false };
+let held = { attack: false, dodge: false, swap: false, block: false };
 const STEP = 1 / 60;
 
 try {
@@ -640,14 +640,15 @@ function frame(dt: number): void {
       // ヒットストップ（§38）：主人公の一撃が当たった瞬間、世界の進みをわずかに止める。止まっている間に押した攻撃・身かわしは、動き出す時に使う。
       if (game.hitStop > 0) {
         game.hitStop -= dt;
-        held = { attack: held.attack || inp.attack, dodge: held.dodge || inp.dodge, swap: held.swap || inp.swap };
+        held = { attack: held.attack || inp.attack, dodge: held.dodge || inp.dodge, swap: held.swap || inp.swap, block: held.block || inp.block };
       } else {
         acc += dt;
         let first = true;
         while (acc >= STEP) {
-          const now = first ? { ...inp, attack: inp.attack || held.attack, dodge: inp.dodge || held.dodge, swap: inp.swap || held.swap } : { ...inp, attack: false, dodge: false, swap: false };
+          // 止まっている間に構えを押して離しても、動き出すコマでは構えたことにする（止まりの長い一撃の後でも弾けるように。§44 の試し）。
+          const now = first ? { ...inp, attack: inp.attack || held.attack, dodge: inp.dodge || held.dodge, swap: inp.swap || held.swap, block: inp.block || held.block } : { ...inp, attack: false, dodge: false, swap: false };
           game.update(STEP, now);
-          if (first) held = { attack: false, dodge: false, swap: false };
+          if (first) held = { attack: false, dodge: false, swap: false, block: false };
           first = false;
           acc -= STEP;
           if (game.hitStop > 0) { acc = 0; break; } // 当たったコマで止める

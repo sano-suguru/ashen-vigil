@@ -92,10 +92,10 @@ export const COMBO: Record<Hero.WeaponKind, ComboStep[]> = {
 const COMBO_GAP = 0.3;
 /** パリィ（§44 の試し）：盾を構えた瞬間から window 秒の間に正面から受けた一撃は弾く。続けて構え直しても cd 秒は弾けない。stagger は弾かれた敵がよろめく秒。 */
 export const PARRY = { window: 0.18, cd: 0.6, stagger: 1.2 } as const;
-/** 弾ける敵（重すぎる主・人狼・突進・下から来るもの・鴉は弾けない）。 */
 // 敵ごとの繰り返しの中で使うので、手元の値に写す（CLAUDE.md）。undead.ts とは互いに読み込み合うので、USTATS は初めて使う時に写す。
 const STAND_HOLD = STAND_.hold;
 let ustats: typeof USTATS | undefined;
+/** 弾ける敵（重すぎる主・人狼・突進・下から来るもの・鴉は弾けない）。 */
 const PARRIABLE = new Set(['zombie', 'skeleton', 'bloated', 'hanged', 'banner', 'deadknight', 'armor', 'dog']);
 
 /** 今の連撃の段。 */

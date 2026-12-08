@@ -37,7 +37,7 @@ import { mothSky, mothCount, mothAt, mothLight } from './moths';
 import { waver, breath, seedAt } from './flicker';
 import { Birds, birdSky, flockAt, birdOnGround, birdInFlight, CELL as BIRD_CELL, SHY, SHY_UNDEAD, type BirdLand, type BirdKind, type Flock, type FlockState, type Shy } from './birds';
 import { FrameMarks, FrameProf, profMode } from './prof';
-import { BODY, plantedTorch } from '../game/body';
+import { BODY, comboStep, plantedTorch } from '../game/body';
 import type { KnWork, KnPose } from '../art/stack/knight';
 /** 連撃の段ごとの姿（§44 の試し）：一段目は振り下ろし、二段目は斬り上げ（槍は低い二の突き・棒は横払い）、三段目は薙ぎ払い。 */
 const ATTACK_POSE: KnPose[] = ['attack', 'attack2', 'attack3'];
@@ -2680,7 +2680,7 @@ export class Renderer {
     if (startled) pose = 'block';
     const wk = hr && hr.job !== 'knight' ? Hero.weaponOf(g).kind : 'sword';
     const attacking = pose === 'attack' || pose === 'attack2' || pose === 'attack3';
-    const aim = attacking && wk === 'spear' ? Motion.aimAt(g, k.x, k.y, k.facing, BODY.spearRange + 4) : undefined;
+    const aim = attacking && wk === 'spear' ? Motion.aimAt(g, k.x, k.y, k.facing, BODY.spearRange + comboStep(g).range + 4) : undefined; // 深く突く段は、届く所まで狙う
     // 騎士でない主人公は、攻撃の終わりに引き戻すコマ（3）がある（槍は突き切った姿から立ち姿へつなぐ。§38）。
     if (attacking && frame === 2 && hr && hr.job !== 'knight' && !hw && k.actionT > BODY.attackEnd - 0.14) frame = 3;
     // 深手（4 割未満）は前かがみ、手当てを受けた日は包帯（§40）。

@@ -913,10 +913,11 @@ function frontPostOf(g: Game, s: Settlement, r: Resident, f: Front): { x: number
   return stair ?? standAt(g, x, y);
 }
 
-/** 夜番が前線に並べるか（生きていて外にいる。聖堂へ退いた者は並ばない）。 */
+/** 夜番が前線に並べるか（生きていて外にいる。聖堂へ退いた・退いている者は並ばない）。 */
 function onLine(g: Game, id: number): boolean {
   const r = g.resident(id);
-  return !!r && r.alive && r.inside == null;
+  // 主人公（の体に入った者）と、聖堂へ退いている途中の者は並ばない。
+  return !!r && r.alive && r.inside == null && id !== g.heroRid && r.task?.kind !== 'flee';
 }
 
 /** 持ち場に着いた夜番が、そこの高い所に上がってよいか。前線に並ぶ間は、前線の真ん中の一人だけ（§44 の試し）。 */
