@@ -21,7 +21,7 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, strikeWith, guardsFrom, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
-import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_ } from './constants';
+import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_ } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
 const STAND = STAND_;
@@ -1993,10 +1993,11 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   else if (fd > SPEAR_FAR) {
     if (apOk && fd < SPEAR_FAR + 60) walkTo(g, r, ap.x, ap.y, dt, 3, false, FIGHT_PATH);
     else {
-      walkTo(g, r, foe.x, foe.y, dt, SPEAR_FAR - 4, false, FIGHT_PATH);
+      const cap = fightCap(fd);
+      walkTo(g, r, foe.x, foe.y, dt, SPEAR_FAR - 4, false, cap);
       // 上限まで探しても道がなかった敵（柵をすり抜けている途中の死霊が、柵と家に挟まれた袋のそばにいるなど）は、少しの間狙わない。
       // 敵が動くたびに大きな道探しをくり返さないため。その間はほかの届く敵へ向かう（§46）。
-      if (g.walkNodes > FIGHT_PATH) { giveUpFoe(g, r, foe.id); r.pathFail = 0; }
+      if (g.walkNodes > cap) { giveUpFoe(g, r, foe.id); r.pathFail = 0; }
     }
   }
   else if (fd < SPEAR_NEAR && r.cooldown > 0 && backOff(g, r, foe, dt)) { /* 槍の間合いまで下がる */ }
@@ -2134,6 +2135,11 @@ const SPEAR_NEAR = 24;
  * 敵が少し動くたびに探し直すので、重いコマが続く（§46）。
  */
 const FIGHT_PATH = 2500;
+/** 敵へまっすぐ寄る道探しの上限。警鐘で村の反対側の敵へ駆けつける時のように遠い敵は、探す広さが遠さの二乗で増えるので、そのぶん広げる。 */
+function fightCap(d: number): number {
+  const c = d / CELL_;
+  return Math.min(30000, FIGHT_PATH + Math.round(c * c));
+}
 /** 道が見つからなかった敵を狙わない秒数。死霊は柵をすり抜けて入ってくるので、短くする（入ってきたらすぐ向かえるように）。 */
 const FOE_SKIP_SEC = 4;
 
@@ -2141,7 +2147,9 @@ const FOE_SKIP_SEC = 4;
 function giveUpFoe(g: Game, r: Resident, id: number): void {
   let m = g.watchFoeSkip.get(r.id);
   if (!m) g.watchFoeSkip.set(r.id, (m = new Map()));
-  m.set(id, nowOf(g) + FOE_SKIP_SEC);
+  const now = nowOf(g);
+  for (const [k, t] of m) if (t <= now) m.delete(k); // 間の過ぎた覚えは捨てる
+  m.set(id, now + FOE_SKIP_SEC);
   g.watchFoe.delete(r.id);
 }
 
@@ -2338,15 +2346,9 @@ function plugBreach(g: Game, r: Resident, dt: number, s: Settlement): boolean {
   if (!spot) { skipPlug(g, r, b); return false; }
   if (climbDown(g, r, dt)) return true;
   tookGiveUp(r);
-  const arrived = walkTo(g, r, spot.x, spot.y, dt, 6, false, FIGHT_PATH);
-  // 着けない破れ目（道がない・上限まで探しても道がない・門の向こう）は、その夜は選ばない（道が見つからない時も walkTo は
-  // 着いたことにするので、遠さも確かめる）。
-  if (g.walkNodes > FIGHT_PATH || (arrived ? Math.hypot(r.x - spot.x, r.y - spot.y) > 20 : tookGiveUp(r))) {
-    tookGiveUp(r);
-    r.pathFail = 0;
-    skipPlug(g, r, b);
-    return false;
-  }
+  const arrived = walkTo(g, r, spot.x, spot.y, dt, 6, false);
+  // 着けない破れ目（道がない・門の向こう）は、その夜は選ばない（道が見つからない時も walkTo は着いたことにするので、遠さも確かめる）。
+  if (arrived ? Math.hypot(r.x - spot.x, r.y - spot.y) > 20 : tookGiveUp(r)) { skipPlug(g, r, b); return false; }
   if (!arrived) return true;
   r.state = 'work';
   r.moving = false;

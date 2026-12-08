@@ -265,22 +265,26 @@ describe('道の見つからない敵（§46）', () => {
     // 届く敵は、はじめは持ち場から遠くに置いておく（まず届かない敵へ寄ろうとさせる）。
     let p2 = { x: s.x + 3000, y: s.y };
     const pin = () => { for (const [z, p] of [[z1, q1], [z2, p2]] as const) { z.x = p.x; z.y = p.y; z.targetKind = 'none'; } r.hp = 1000; };
-    // 最初のコマで寄る道を探し、上限で打ち切って、その敵を狙わなくなる。
-    // （柵の内に入った敵には警鐘が鳴り、ほかの夜番は警鐘の所へ歩くので、道探しの升目の数はこの人のものだけを見られない。）
-    pin();
-    g.update(1 / 60, null);
-    expect(g.watchFoeSkip.get(r.id)?.has(z1.id)).toBe(true);
-    expect(g.watchFoe.has(r.id)).toBe(false);
-    run(g, 0.5, { each: pin });
-    expect(g.watchFoe.has(r.id)).toBe(false);
-    // 狙わない間は、届く敵へ向かう。
-    p2 = q2;
-    run(g, 2, { each: pin });
-    expect(g.watchFoe.get(r.id)).toBe(z2.id);
-    expect(Math.hypot(r.x - q2.x, r.y - q2.y)).toBeLessThan(40);
-    // 囲みが解けて（死霊が袋から出てきたのと同じ）、届く敵がいなくなれば、間が過ぎた後にまた狙って向かう。
-    for (const { k, v } of ring) w.nav[k] = v;
-    w.navVersion++;
+    try {
+      // 最初のコマで寄る道を探し、上限で打ち切って、その敵を狙わなくなる。
+      // （柵の内に入った敵には警鐘が鳴り、ほかの夜番は警鐘の所へ歩くので、道探しの升目の数はこの人のものだけを見られない。）
+      pin();
+      g.update(1 / 60, null);
+      expect(g.watchFoeSkip.get(r.id)?.has(z1.id)).toBe(true);
+      expect(g.watchFoe.has(r.id)).toBe(false);
+      run(g, 0.5, { each: pin });
+      expect(g.watchFoe.has(r.id)).toBe(false);
+      // 狙わない間は、届く敵へ向かう。
+      p2 = q2;
+      run(g, 2, { each: pin });
+      expect(g.watchFoe.get(r.id)).toBe(z2.id);
+      expect(Math.hypot(r.x - q2.x, r.y - q2.y)).toBeLessThan(40);
+    } finally {
+      // 囲みを解く（死霊が袋から出てきたのと同じ。確かめが途中で落ちても、世界の歩行格子を戻す）。
+      for (const { k, v } of ring) w.nav[k] = v;
+      w.navVersion++;
+    }
+    // 囲みが解け、届く敵がいなくなれば、間が過ぎた後にまた狙って向かう。
     g.undead.splice(g.undead.indexOf(z2), 1);
     run(g, 8, { each: () => { z1.x = q1.x; z1.y = q1.y; z1.targetKind = 'none'; r.hp = 1000; }, until: () => Math.hypot(r.x - q1.x, r.y - q1.y) < 40 });
     expect(g.watchFoe.get(r.id)).toBe(z1.id);
