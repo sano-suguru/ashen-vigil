@@ -384,8 +384,8 @@ const shutQ = new Int32Array(POCKET);
 
 /**
  * 格子 k が、建物・柵・木など（地面の陸の塊には数えない物）に囲まれた小さな隙間か：縦横にたどれる通れる格子が POCKET に
- * 満たない。道探しは斜めに角を切らないので、縦横だけでたどる。閉じた門はたどらない（門の向こうは柵の外で、叩かれている柵へは
- * 門を開けずに歩くため）。
+ * 満たない。道探しは斜めに角を切らないので、縦横だけでたどる。門は開いていても閉じていても通れるとする（門の開け閉めで
+ * 持ち場や登り口が変わらないように。門の開け閉めでは地面の版が上がらない）。
  */
 export function shutIn(world: World, k: number): boolean {
   const nav = world.nav;
@@ -396,7 +396,7 @@ export function shutIn(world: World, k: number): boolean {
     for (let d = 0; d < 4; d++) {
       if ((d === 0 && gx === GRID_W - 1) || (d === 1 && gx === 0)) continue;
       const nk = c + (d === 0 ? 1 : d === 1 ? -1 : d === 2 ? GRID_W : -GRID_W);
-      if (nk < 0 || nk >= nav.length || nav[nk] !== N_FREE) continue;
+      if (nk < 0 || nk >= nav.length || (nav[nk] !== N_FREE && nav[nk] !== N_GATE)) continue;
       let seen = false;
       for (let j = 0; j < n; j++) if (shutQ[j] === nk) { seen = true; break; }
       if (seen) continue;

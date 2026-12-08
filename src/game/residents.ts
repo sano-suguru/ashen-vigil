@@ -74,6 +74,9 @@ let fenceRL: typeof Sortie.fenceR | undefined;
 const fenceR: typeof Sortie.fenceR = (g, s) => (fenceRL ??= Sortie.fenceR)(g, s);
 let followSpotL: typeof Sortie.followSpot | undefined;
 const followSpot: typeof Sortie.followSpot = (g, s, r) => (followSpotL ??= Sortie.followSpot)(g, s, r);
+// 警鐘の破れ目の立つ所（watch.ts。守り手ごとに毎コマ呼ぶので手元に写す。読み込み合いのため、初めて使う時に）。
+let standAtL: typeof Watch.standAt | undefined;
+const watchStandAt: typeof Watch.standAt = (g, x, y) => (standAtL ??= Watch.standAt)(g, x, y);
 let climbsAtFrontL: typeof Watch.climbsAtFront | undefined;
 const climbsAtFront: typeof Watch.climbsAtFront = (g, s, r) => (climbsAtFrontL ??= Watch.climbsAtFront)(g, s, r);
 import { footprint as footprint_ } from './footprint';
@@ -2279,7 +2282,7 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     return;
   }
   // 破れ目の立つ所も、持ち場と同じく歩いて入れる所（閉じ込められた隙間を選ばない）。
-  const at = alarm ? Watch.standAt(g, alarm.x, alarm.y) : post;
+  const at = alarm ? watchStandAt(g, alarm.x, alarm.y) : post;
   const toStruck = !alarm && post !== base;
   if (g.watchFrontPerch.has(r.id) && !frontPost(g, home, r)) g.watchFrontPerch.delete(r.id); // 降りたら、前線で登った覚えは捨てる
   // 主人公を助けに入る所（主人公とともに動く）は、持ち場として覚えない。
