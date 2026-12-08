@@ -1173,13 +1173,15 @@ function pickAnimal(g: Game, r: Resident) {
   let best = null as Game['animals'][number] | null, bd = HUNT_PICK;
   const taken = new Set(g.residents.filter((o) => o !== r && o.alive && o.task?.kind === 'hunt').map((o) => o.task!.targetId));
   for (const a of g.animals) {
-    if (taken.has(a.id) || r.huntMiss?.includes(a.id)) continue;
+    if (taken.has(a.id) || r.huntGaveUp?.includes(a.id)) continue;
+    const d = dist(a.x, a.y, home.x, home.y);
+    if (d >= bd) continue;
     // 別の陸（橋も浅瀬もない川向こうなど）の獲物は選ばない（道がなく、岸へまっすぐ歩くだけになる）。
     if (!sameLand(g.world, home.x, home.y, a.x, a.y)) continue;
     // 倒れたまま拾えない所（水の中・幹の奥）にある獲物は選ばない。
     if (a.state === 'down' && !pickupSpot(g, a.x, a.y)) continue;
-    const d = dist(a.x, a.y, home.x, home.y);
-    if (d < bd) { bd = d; best = a; }
+    bd = d;
+    best = a;
   }
   return best;
 }
@@ -1364,7 +1366,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
           const outside = !inRing(home, r.x, r.y);
           walkTo(g, r, an.x, an.y, dt, 60, true, outside ? HUNT_PATH : undefined);
           // このコマに引いた道が、上限まで探しても見つからなかった（回り道をしないと届かない）獲物は、あきらめて、もう狙わない。
-          if (outside && g.walkNodes > HUNT_PATH) { (r.huntMiss ??= []).push(an.id); r.pathFail = 0; r.task = null; return; }
+          if (outside && g.walkNodes > HUNT_PATH) { (r.huntGaveUp ??= []).push(an.id); r.pathFail = 0; r.task = null; return; }
           t.t += dt;
           if (t.t > 40) r.task = null;
         }
@@ -2674,7 +2676,7 @@ export function onDusk(g: Game): void {
 export function onDawn(g: Game): void {
   for (const r of g.residents) {
     if (r.alive && r.task?.kind === 'flee') r.task = null;
-    r.huntMiss = undefined; // 届かなかった獲物は、その日のうちだけ覚える（獲物も動き、川の様子も変わる）
+    r.huntGaveUp = undefined; // 届かなかった獲物は、その日のうちだけ覚える（獲物も動き、川の様子も変わる）
   }
   g.pathWaits.clear(); // 道を引かないまま、いなくなった人の覚えを残さない
   for (const s of g.settlements) {

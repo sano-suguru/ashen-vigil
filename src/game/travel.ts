@@ -544,6 +544,8 @@ export function update(g: Game, dt: number): void {
     }
     const near = dist(r.x, r.y, k.x, k.y) < DETAIL_NEAR;
     // 夜：近くの集落の聖堂に逃げ込む（主人公の近くにいる時。遠くでは夕方に数字で決める）。
+    // 引きかけの道の持ち主が夜に聖堂へ逃げる間も、引きかけの道は放さない（道を待つ所まで来なくても）。
+    if (r.pathFor === PLAN && g.tripPlan?.rid === r.id) plan.held = true;
     if (g.night && near && t.waitAt == null) {
       const s = nearestSettlement(g, r.x, r.y, (o) => !o.fallen && canReach(g, r.x, r.y, o));
       const ch = s ? chapelOf(g, s) : undefined;
@@ -623,8 +625,8 @@ function ready(g: Game, r: Resident, plan: typeof planState): boolean {
   let p = g.tripPlan;
   if (p && p.rid === r.id) plan.held = true;
   if (plan.budget > 0 && (!p || p.rid === r.id)) {
-    // 待つ間に行き先が変わったら、引き直す。
-    if (p && (p.tx !== t.tx || p.ty !== t.ty)) p = null;
+    // 待つ間に行き先が変わった・動かされたら、引き直す。
+    if (p && (p.tx !== t.tx || p.ty !== t.ty || p.job.start !== g.world.cellOf(r.x, r.y))) p = null;
     if (!p) p = g.tripPlan = { rid: r.id, tx: t.tx, ty: t.ty, job: new PathJob(g.world, r.x, r.y, t.tx, t.ty, -1, PATH_MAX) };
     p.job.step(plan.budget);
     // 調べた分だけ量を減らす（すぐに答えが出た道探しなら、次の人も同じコマで引ける）。

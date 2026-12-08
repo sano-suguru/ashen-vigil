@@ -73,7 +73,7 @@ describe('獣', () => {
     r.task = { kind: 'hunt', phase: 0, t: 0, n: 0, targetId: an.id, x: an.x, y: an.y };
     for (let i = 0; i < 20 && r.task?.kind === 'hunt' && r.task.targetId === an.id; i++) { r.satiety = 100; g.update(STEP, null); }
     expect(r.task?.kind === 'hunt' && r.task.targetId === an.id).toBe(false);
-    expect(r.huntMiss).toContain(an.id);
+    expect(r.huntGaveUp).toContain(an.id);
     // その後、狩りに出ても、その獲物は選ばない。
     for (let i = 0; i < 400; i++) {
       r.satiety = 100;
@@ -82,6 +82,6 @@ describe('獣', () => {
     }
     // その日のうちだけ覚え、夜明けに忘れる。
     jumpToDawn(g);
-    expect(r.huntMiss).toBeUndefined();
+    expect(r.huntGaveUp).toBeUndefined();
   });
 });

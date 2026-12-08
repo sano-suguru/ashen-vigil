@@ -163,7 +163,7 @@ export interface Resident {
   pathFor?: string;
   pathFail?: number;
   /** 狩りで、回り道をしないと届かなかった獲物（その日のうちは狙わない。夜明けに忘れる。residents.ts の HUNT_PATH）。 */
-  huntMiss?: number[];
+  huntGaveUp?: number[];
   /** 感染した日（設計書 §19）。治れば消える。 */
   infectedDay?: number;
   /** 薬草なしで感染を診てもらった日（一度の感染につき一度だけ、死を一日遅らせる）。 */
