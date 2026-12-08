@@ -2,6 +2,8 @@
 // 第9段階で API と D1 をここにつなぐ（docs/DESIGN.md §8・§12）。
 {
   "name": "lychgate-staging",
+  // 公開先の Cloudflare アカウント。秘密ではない（管理画面の URL にも出る）。ここに書くと、Actions のログで伏せられずに公開先が分かる。
+  "account_id": "884857df2a89e019754ef2c52ce15016",
   "main": "worker/index.ts",
   "compatibility_date": "2026-11-01",
   "assets": {
@@ -11,5 +13,7 @@
     "run_worker_first": ["/*", "!/assets/*"]
   },
   // 開発者に送る記録（docs/DESIGN.md §43。worker/index.ts の /__report）。データセットは初めて書いた時に作られる。
-  "analytics_engine_datasets": [{ "binding": "REPORT", "dataset": "lychgate_report" }]
+  "analytics_engine_datasets": [{ "binding": "REPORT", "dataset": "lychgate_report" }],
+  // 集計の口が Analytics Engine の SQL API を呼ぶ時のアカウント。account_id と同じ値にしておく。
+  "vars": { "CLOUDFLARE_ACCOUNT_ID": "884857df2a89e019754ef2c52ce15016" }
 }
