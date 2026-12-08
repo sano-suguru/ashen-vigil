@@ -3333,7 +3333,8 @@ export class Renderer {
     const speakers: { x: number; y: number; z: number; text: string }[] = [];
     if (!g.flowing?.between && !this.scenery) {
       for (const r of g.residents) {
-        if (!r.alive || !r.sayText || r.inside != null || r.sayT < 0.25) continue;
+        // 主人公（体を描く）と NPC の騎士（下で体の頭の上に出す）は、住民の記録の吹き出しを出さない。
+        if (!r.alive || !r.sayText || r.inside != null || r.sayT < 0.25 || r.id === g.heroRid || r.job === 'knight') continue;
         const p = poseOf(g, r); // 見張り台・石壁の上の者は、描く所の頭の上に
         speakers.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + residentTopOf(r) + 6, text: r.sayText });
       }

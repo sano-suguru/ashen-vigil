@@ -207,6 +207,18 @@ describe('乗り移り（§26）', () => {
     expect(other.sayText).toBeNull();
   });
 
+  test('自分では動かない住民（騎士・眠っている人狼）の吹き出しも、時が過ぎれば消える', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const [a, b] = g.rOf(g.settlement(r.sid)!).filter((o) => o.age >= 15 && o !== r);
+    a.job = 'knight';
+    b.slumberT = 999;
+    for (const o of [a, b]) { o.sayText = '残る？'; o.sayT = 1; }
+    run(g, 2, { keepKnight: false });
+    expect(a.sayText).toBeNull();
+    expect(b.sayText).toBeNull();
+  });
+
   test('戦いの強さ：騎士の上乗せは見張りと同じ 1.15 倍。務めのない人は棒で弱い（§29）', () => {
     const g = newGame();
     // 騎士・「戦う」25・剣：30 ×（剣 1.0）×（0.6 ＋ 25÷250）× 1.15。

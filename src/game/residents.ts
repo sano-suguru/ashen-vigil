@@ -351,7 +351,10 @@ export function update(g: Game, dt: number): void {
   const hordeToday = !g.night && hordeDay(g);
   const hero = g.heroRid;
   for (const r of g.residents) {
-    if (!r.alive || r.trip || r.sid < 0 || r.id === hero || !g.detailed.has(r.sid)) continue;
+    if (!r.alive || r.trip) continue;
+    // 吹き出しの残りは、下で動かさない人（主人公・騎士・獣の姿・眠っている人狼）でも減らす。残すと出たままになる。
+    if (r.sayT > 0) { r.sayT -= dt; if (r.sayT <= 0) r.sayText = null; }
+    if (r.sid < 0 || r.id === hero || !g.detailed.has(r.sid)) continue;
     // 獣の姿で外にいる人狼は、獣の体（undead.ts）が動く。夜明けに倒れて眠っている間は動かない（werewolf.ts。設計書 §28）。
     if (r.beast != null) continue;
     if (r.slumberT != null) { needs(g, r, dt); r.state = 'sleep'; continue; }
@@ -362,10 +365,6 @@ export function update(g: Game, dt: number): void {
     r.hurtT = Math.max(0, r.hurtT - dt);
     r.cooldown = Math.max(0, r.cooldown - dt);
     if (r.strikeT != null && r.strikeT < 9) r.strikeT += dt;
-    if (r.sayT > 0) {
-      r.sayT -= dt;
-      if (r.sayT <= 0) r.sayText = null;
-    }
     // 主人公の近くで、ときどきつぶやく。
     r.thinkT -= dt;
     if (r.thinkT <= 0) {
