@@ -344,6 +344,19 @@ describe('パリィ（§44 の試し）', () => {
     expect(swung).toBe(false);
   });
 
+  test('振っている途中に構えを押してから攻撃を押し直せば、次の段が出る（後から押した方が勝つ）', () => {
+    const g = hero('farmer', true);
+    const k = g.body;
+    k.offhand = 'shield'; k.stamina = 100;
+    g.update(STEP, still(g, { attack: true }));
+    while (k.action === 'attack' && k.actionT < BODY.attackHit + 0.05) g.update(STEP, still(g));
+    g.update(STEP, still(g, { blockTap: true }));
+    g.update(STEP, still(g, { attack: true }));
+    let swung = false;
+    for (let t = 0; t < 1 && !swung; t += STEP) { g.update(STEP, still(g)); if (k.action === 'attack' && k.combo === 1) swung = true; }
+    expect(swung).toBe(true);
+  });
+
   test('構えと攻撃を同じコマに押して振り出したら、続けて弾けない間は残らない', () => {
     const g = hero('farmer');
     const k = g.body;

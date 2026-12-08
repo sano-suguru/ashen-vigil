@@ -206,7 +206,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
         moveFriendly(g, k, Math.cos(k.facing) * 50 * dt, Math.sin(k.facing) * 50 * dt);
       }
       // 振っている間に次を押せば、振り終えた所で次の段へつなぐ。
-      if (inp.attack) k.comboQ = true; // 振っている間に押せば、いつでも次の段を溜める（速い二度押しも落とさない）
+      if (inp.attack) { k.comboQ = true; k.parryBuf = 0; } // 振っている間に押せば、いつでも次の段を溜める（速い二度押しも落とさない）。後から押した方が勝つ（覚えた構えは捨てる）
       if (k.actionT >= BODY.attackEnd) { k.action = 'none'; k.comboGapT = COMBO_GAP; }
     } else if (k.action === 'dodge') {
       const f = 1 - k.actionT / BODY.dodgeTime;
