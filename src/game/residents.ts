@@ -1145,6 +1145,16 @@ function pickupSpot(g: Game, x: number, y: number): { x: number; y: number } | n
   return dist(c.x, c.y, x, y) <= PICKUP_REACH ? c : null;
 }
 
+/** 骨を弔う時に立つ所：骨の下・上・左・右・骨の上の順に、骨に手が届き柵や壁を挟まない所。どこにも立てなければ null。 */
+const BONE_SIDES = [[0, 6], [0, -6], [-6, 0], [6, 0], [0, 0]] as const;
+function boneSpot(g: Game, bone: { x: number; y: number }): { x: number; y: number } | null {
+  for (const [dx, dy] of BONE_SIDES) {
+    const sp = standPoint(g, bone.x + dx, bone.y + dy);
+    if (dist(sp.x, sp.y, bone.x, bone.y) <= PICKUP_REACH && !wallBetween(g.world, sp.x, sp.y, bone.x, bone.y)) return sp;
+  }
+  return null;
+}
+
 /**
  * 獲物をやめて、今日はもう選ばない（g.huntSkip。夜明けに空にする）。近づけずに諦めた・長く追っても届かなかった・
  * 道がなく遠くで着いたことにされた獲物（川や柵の向こう）を、選び直して一日じゅう追い続けないように。
@@ -1572,13 +1582,13 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (!bskip) g.boneSkip.set(r.id, (bskip = new Set()));
         const skipB = bskip;
         const bone = (t.n ?? 0) < 2 ? Miasma.bonesOf(g, site).filter((b) => !skipB.has(b.id)).sort((a, b) => dist(a.x, a.y, r.x, r.y) - dist(b.x, b.y, r.x, r.y))[0] : undefined;
-        // 骨のそばの立つ所に着くまで歩く。着いたかは walkToSpot に聞く（骨との距離で見ると、立つ所が骨から離れている時に、
-        //   着いても歩く姿のまま止まり続けた）。立つ所が骨に手の届かない所にずれた（塞がった所の向こう）か、道がなく遠くで
-        //   着いたことにされたら、その骨は今日はもう選ばない（ほかの骨か清めへ移る。離れた所から弔わない）。
+        // 骨のそばの立つ所（boneSpot）に着くまで歩く。着いたかは walkTo に聞く（骨との距離で見ると、立つ所が骨から離れている時に、
+        //   着いても歩く姿のまま止まり続けた）。立つ所がない・柵越しに近い・近づけずに諦めた・道がなく遠くで着いたことに
+        //   された骨は、今日はもう選ばない（ほかの骨か清めへ移る。離れた所から弔わない）。
         if (bone && dist(bone.x, bone.y, r.x, r.y) <= 10 && wallBetween(g.world, r.x, r.y, bone.x, bone.y)) { skipB.add(bone.id); return; }
         if (bone && dist(bone.x, bone.y, r.x, r.y) > 10) {
-          const sp = standPoint(g, bone.x, bone.y + 6);
-          if (dist(sp.x, sp.y, bone.x, bone.y) > PICKUP_REACH || wallBetween(g.world, sp.x, sp.y, bone.x, bone.y)) { skipB.add(bone.id); return; }
+          const sp = boneSpot(g, bone);
+          if (!sp) { skipB.add(bone.id); return; }
           tookGiveUp(r);
           if (!walkTo(g, r, sp.x, sp.y, dt, 8)) {
             // 近づけずに諦めたら（walkTo は仕事を空にする）、その骨を外して清めを続ける。
@@ -1586,6 +1596,15 @@ function runTask(g: Game, r: Resident, dt: number): void {
             return;
           }
           if (dist(sp.x, sp.y, r.x, r.y) > 8) { skipB.add(bone.id); return; }
+        }
+        // 弔う骨がもうなければ、清める所へ戻ってから清める（骨へ回り込んで諦めた所で清めないように）。
+        //   戻れずに諦めたら、その場で清める。
+        if (!bone && dist(r.x, r.y, t.x, t.y) > 14) {
+          tookGiveUp(r);
+          if (!walkTo(g, r, t.x, t.y, dt, 14)) {
+            if (tookGiveUp(r)) { t.x = r.x; t.y = r.y; r.task = t; }
+            return;
+          }
         }
         r.state = 'work';
         r.moving = false;

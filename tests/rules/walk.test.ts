@@ -5,6 +5,7 @@ import type { Game } from '../../src/game/game';
 import type { Resident, Task } from '../../src/game/types';
 import { GRID_W, CELL } from '../../src/game/constants';
 import { residentPassable, standCell, cellCenter, N_BUILDING } from '../../src/world/nav';
+import { N_WALL } from '../../src/world/world';
 import { isStanding } from '../../src/game/buildings';
 import * as Residents from '../../src/game/residents';
 import { HUNT_PICK } from '../../src/game/wildlife';
@@ -228,7 +229,8 @@ describe('人の歩き方（§31）', () => {
     r.cleanseDay = g.clock.day;
     r.x = from.x; r.y = from.y;
     const task = Residents.setTask(g, r, 'cleanse', bone.x, bone.y, site.id);
-    task.phase = 1; task.t = 0; task.n = 0;
+    // 清める所は、司祭の出た所（骨のそば。骨のない時はここへ戻って清める）。
+    task.phase = 1; task.t = 0; task.n = 0; task.x = from.x; task.y = from.y;
     return { r, b, task, site };
   }
 
@@ -277,6 +279,22 @@ describe('人の歩き方（§31）', () => {
     for (let t = 0; t < GIVE_UP + 15 && !g.deeds.some((d) => d.kind === 'cleanse' && d.byRid === r.id); t += STEP) { r.satiety = 100; g.update(STEP, null); }
     expect(g.remains.includes(b), '囲いの外から弔わない').toBe(true);
     expect(g.deeds.some((d) => d.kind === 'cleanse' && d.byRid === r.id), '清めを続ける').toBe(true);
+  });
+
+  test('清めに出た司祭は、骨のすぐ下が柵でも、ほかの側に立って弔う（骨の下の立つ所が柵の向こうにずれても、その骨を外さない）', () => {
+    const g = newGame();
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const { gx, gy } = openCell(g);
+    // 骨を家の升の下の端に置き、骨の 6 下を柵の列にする（骨の下から近い立つ所は、柵の向こうになる）。
+    for (let x = -6; x <= 6; x++) g.world.nav[gx + x + (gy + 1) * GRID_W] = N_WALL;
+    block(g, gx, gy);
+    g.world.navVersion++;
+    const bone = { x: gx * CELL + CELL / 2, y: gy * CELL + CELL - 1 };
+    const { r, b } = priestAtBone(g, bone, at(gx, gy - 4));
+    for (let t = 0; t < 20 && g.remains.includes(b); t += STEP) { r.satiety = 100; g.update(STEP, null); }
+    expect(g.remains.includes(b), '弔う').toBe(false);
+    expect(r.y, '柵の手前（骨の側）から').toBeLessThan((gy + 1) * CELL);
   });
 
   test('清めに出た司祭は、手の届く所に立てない骨（塞がった所の奥）は、離れた所から弔わず、向かい続けずに清めへ移る', () => {
