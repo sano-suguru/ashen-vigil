@@ -3,10 +3,10 @@
 // 住民の居場所を見る規則は、記録（r.x・r.y・r.inside）を直に読まず、ここを通す（騎士かどうかで規則を変えない）。
 import type { Game } from './game';
 import type { NpcKnight, Resident } from './types';
-import { bodyLevel as bodyLevel_, residentLevel as residentLevel_, H_GONE, H_GROUND, type Level } from './height';
+import { bodyLevel as bodyLevel_, residentLevel as residentLevel_, H_GONE as H_GONE_, H_GROUND as H_GROUND_, type Level } from './height';
 
-/** 住民ごとに毎コマ呼ばれるので、読み込んだ関数を手元に写す。 */
-const bodyLevel = bodyLevel_, residentLevel = residentLevel_;
+/** 住民ごとに毎コマ呼ばれるので、読み込んだ関数と値を手元に写す。 */
+const bodyLevel = bodyLevel_, residentLevel = residentLevel_, H_GONE = H_GONE_, H_GROUND = H_GROUND_;
 
 /** 居場所：立っている所と、入っている建物（入っていなければ null か無し）。体か記録そのものを返すので、書き換えない。 */
 export interface Whereabouts {
