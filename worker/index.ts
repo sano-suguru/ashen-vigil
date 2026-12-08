@@ -91,6 +91,7 @@ const MAX_BODY = 64 * 1024;
 
 async function receive(request: Request, env: Env): Promise<Response> {
   if (!env.REPORT) return new Response(null, { status: 204 });
+  if (Number(request.headers.get('Content-Length') ?? 0) > MAX_BODY) return json(413, { error: '大きすぎる。' });
   const text = await request.text();
   if (text.length > MAX_BODY) return json(413, { error: '大きすぎる。' });
   let b: Record<string, unknown>;
@@ -100,14 +101,14 @@ async function receive(request: Request, env: Env): Promise<Response> {
     return json(400, { error: '読めない。' });
   }
   if (!b || typeof b !== 'object' || b.v !== 1) return json(400, { error: '形が違う。' });
-  const sid = str(b.sid, 16), build = str(b.build, 12);
+  const sid = text_(b.sid, 16), build = text_(b.build, 12);
   if (b.perf && typeof b.perf === 'object') writePerf(env.REPORT, sid, build, b.perf as Record<string, unknown>);
   return new Response(null, { status: 204 });
 }
 
 /** 重さの記録（src/perf/record.ts の PerfPart）。 */
 function writePerf(ds: Dataset, sid: string, build: string, b: Record<string, unknown>): void {
-  const gpu = str(b.gpu, 120), fx = str(b.fx, 8);
+  const gpu = text_(b.gpu, 120), fx = text_(b.fx, 8);
   const w = num(b.w, 20000), h = num(b.h, 20000), dpr = num(b.dpr, 8);
   const hist = Array.isArray(b.hist) ? b.hist : [];
   const counts = Array.from({ length: BUCKETS }, (_, i) => num(hist[i], 1e6));
@@ -123,7 +124,7 @@ function writePerf(ds: Dataset, sid: string, build: string, b: Record<string, un
     const night = f.night === true;
     ds.writeDataPoint({
       indexes: [sid],
-      blobs: ['perf.frame', build, gpu, fx, str(f.phase, 8), r[0]?.[0] ?? '', g[0]?.[0] ?? '', segText(r), segText(g), night ? 'night' : 'day'],
+      blobs: ['perf.frame', build, gpu, fx, text_(f.phase, 8), r[0]?.[0] ?? '', g[0]?.[0] ?? '', segText(r), segText(g), night ? 'night' : 'day'],
       doubles: [
         num(f.gap, 60000), num(f.work, 60000), sum(r), sum(g), r[0]?.[1] ?? 0, g[0]?.[1] ?? 0,
         num(f.sinceRotate, 600), num(f.sinceSave, 600), f.moving === true ? 1 : 0, num(f.updates, 10000), num(f.t, 1e7),
@@ -133,7 +134,12 @@ function writePerf(ds: Dataset, sid: string, build: string, b: Record<string, un
   }
 }
 
-/** 名前の文字（区切りに使う , : と、制御文字を除く）。 */
+/** 文字（制御文字を除く）。 */
+function text_(v: unknown, max: number): string {
+  return typeof v === 'string' ? v.replace(/[\u0000-\u001f]/g, '').slice(0, max) : '';
+}
+
+/** 段・仕組みの名前（区切りに使う , : と、制御文字を除く）。 */
 function str(v: unknown, max: number): string {
   return typeof v === 'string' ? v.replace(/[\u0000-\u001f,:]/g, '').slice(0, max) : '';
 }
@@ -159,11 +165,16 @@ async function summary(url: URL, env: Env): Promise<Response> {
   const token = env.CLOUDFLARE_ANALYTICS_TOKEN, account = env.CLOUDFLARE_ACCOUNT_ID;
   if (!token || !account) return json(503, { error: 'まだ鍵がない（CLOUDFLARE_ANALYTICS_TOKEN と CLOUDFLARE_ACCOUNT_ID を Worker の secret に入れる。deploy-staging.yml の頭）。記録は溜めている。' });
   const sql = async (q: string): Promise<unknown> => {
-    const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/analytics_engine/sql`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: `${q} FORMAT JSON`,
-    });
+    let res: Response;
+    try {
+      res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/analytics_engine/sql`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}` },
+        body: `${q} FORMAT JSON`,
+      });
+    } catch (e) {
+      return { error: `つながらない：${String(e).slice(0, 200)}` };
+    }
     if (!res.ok) return { error: `${res.status} ${(await res.text()).slice(0, 300)}` };
     return ((await res.json()) as { data?: unknown }).data ?? [];
   };
@@ -180,9 +191,9 @@ async function summary(url: URL, env: Env): Promise<Response> {
     // 重かったコマを、ゲームでいちばん重かった仕組みごとに。
     byGame: `SELECT blob7 AS segment, SUM(${n}) AS frames, avg(double6) AS avgMs, max(double6) AS maxMs, avg(double1) AS avgGap FROM ${DATASET} WHERE ${where('perf.frame')} GROUP BY segment ORDER BY frames DESC LIMIT 30`,
     // 重かったコマの状況。outside は、こちらの処理の外（ブラウザ・GPU・GC）にかかった時間の平均。
-    byContext: `SELECT blob5 AS phase, blob10 AS time, SUM(${n}) AS frames, avg(double1) AS avgGap, avg(double1 - double2) AS outside, avg(double3) AS render, avg(double4) AS game, sumIf(${n}, double9 > 0) AS moving, sumIf(${n}, double7 < 2) AS afterRotate, sumIf(${n}, double8 < 2) AS afterSave, avg(double10) AS ticks FROM ${DATASET} WHERE ${where('perf.frame')} GROUP BY phase, time ORDER BY frames DESC`,
+    byContext: `SELECT blob5 AS phase, blob10 AS dayNight, SUM(${n}) AS frames, avg(double1) AS avgGap, avg(double1 - double2) AS outside, avg(double3) AS render, avg(double4) AS game, sumIf(${n}, double9 > 0) AS moving, sumIf(${n}, double7 < 2) AS afterRotate, sumIf(${n}, double8 < 2) AS afterSave, avg(double10) AS ticks FROM ${DATASET} WHERE ${where('perf.frame')} GROUP BY phase, dayNight ORDER BY frames DESC`,
     // 近ごろの重かったコマ（中身のまま）。
-    recent: `SELECT timestamp, blob2 AS build, blob3 AS gpu, blob4 AS fx, blob5 AS phase, blob10 AS time, double1 AS gap, double2 AS work, double3 AS render, double4 AS game, double7 AS sinceRotate, double8 AS sinceSave, double9 AS moving, double10 AS ticks, double12 AS w, double13 AS h, double14 AS dpr, blob8 AS renderSegs, blob9 AS gameSegs FROM ${DATASET} WHERE ${where('perf.frame')} ORDER BY timestamp DESC LIMIT 50`,
+    recent: `SELECT timestamp, blob2 AS build, blob3 AS gpu, blob4 AS fx, blob5 AS phase, blob10 AS dayNight, double1 AS gap, double2 AS work, double3 AS render, double4 AS game, double7 AS sinceRotate, double8 AS sinceSave, double9 AS moving, double10 AS ticks, double12 AS w, double13 AS h, double14 AS dpr, blob8 AS renderSegs, blob9 AS gameSegs FROM ${DATASET} WHERE ${where('perf.frame')} ORDER BY timestamp DESC LIMIT 50`,
   };
   const perfOut: Record<string, unknown> = {};
   await Promise.all(Object.entries(perf).map(async ([k, q]) => { perfOut[k] = await sql(q); }));

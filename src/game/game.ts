@@ -986,6 +986,8 @@ export class Game {
    * 夜の間の暮らしは進めず、夕暮れと夜明けの切り替わりだけを走らせる。
    */
   passNight(): void {
+    // 重さの記録の区切りを、ここから測り直す（update を通らないので）。
+    this.timing?.begin();
     if (!this.night) {
       this.clock.t = dayLen(this.cal, this.clock.day);
       this.onDusk();
