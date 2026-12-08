@@ -7,6 +7,12 @@ const KNIGHT_TALL = 30;
 /** 寄せ具合：騎士の背丈が画面の高さに占める割合の標準・下限・上限と、ホイール 1 目盛りの変化（設計書 §10）。 */
 export const FRAME_STD = 0.12, FRAME_MIN = 0.09, FRAME_MAX = 0.15;
 const FRAME_WHEEL = 0.0075;
+/**
+ * 見張り台・石壁の上に登っている間の寄せ具合（§45）。射手の目で、矢の届く所とその先から来る群れを見渡せるよう、自動で引く。
+ * ホイールで決めた寄せ具合は変えず、それより引いた所まで寄せ具合を移す（降りれば戻る）。LIFT_RATE は移る速さ。
+ */
+export const FRAME_PERCH = 0.075;
+const LIFT_RATE = 2.5;
 
 export class Camera {
   x = 0;
@@ -20,10 +26,23 @@ export class Camera {
   frame = FRAME_STD;
   w = 800;
   h = 600;
+  /** 高い所に登って引いている度合い 0..1（§45）。 */
+  lift = 0;
 
-  /** 窓の高さ（CSS 画素）に合わせて寄せ具合を決め直す。 */
+  /** 窓の高さ（CSS 画素）に合わせて寄せ具合を決め直す。高い所では引いた寄せ具合へ移る。 */
   fit(viewH: number): void {
-    this.zoom = (this.frame * viewH) / KNIGHT_TALL;
+    const f = this.frame + (Math.min(this.frame, FRAME_PERCH) - this.frame) * this.lift;
+    this.zoom = (f * viewH) / KNIGHT_TALL;
+  }
+
+  /** 高い所に登っているか（aloft）で、引いている度合いを滑らかに移す。 */
+  liftTo(aloft: boolean, dt: number, viewH: number): void {
+    const to = aloft ? 1 : 0;
+    if (this.lift === to) return;
+    const k = 1 - Math.exp(-dt * LIFT_RATE);
+    this.lift += (to - this.lift) * k;
+    if (Math.abs(to - this.lift) < 0.002) this.lift = to;
+    this.fit(viewH);
   }
 
   /** 箱庭のぼかしの強さ 0..1：標準より引いた分だけ強くなり、いちばん引くと最大（設計書 §10）。標準とそれより寄せた時は 0。 */

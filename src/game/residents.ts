@@ -69,6 +69,11 @@ const rescueOf: typeof Downed.rescueOf = (g, r) => (rescueOfL ??= Downed.rescueO
 const tendDown: typeof Downed.tend = (g, r, w, dt) => (tendL ??= Downed.tend)(g, r, w, dt);
 const claimDown: typeof Downed.claim = (d, rid) => (claimL ??= Downed.claim)(d, rid);
 const aloftL: typeof Watch.aloft = (g, r) => (aloftFn ??= Watch.aloft)(g, r);
+// 打って出た者の立つ所（sortie.ts。読み込み合いのため、初めて使う時に写す）。
+let fenceRL: typeof Sortie.fenceR | undefined;
+const fenceR: typeof Sortie.fenceR = (g, s) => (fenceRL ??= Sortie.fenceR)(g, s);
+let followSpotL: typeof Sortie.followSpot | undefined;
+const followSpot: typeof Sortie.followSpot = (g, s, r) => (followSpotL ??= Sortie.followSpot)(g, s, r);
 let climbsAtFrontL: typeof Watch.climbsAtFront | undefined;
 const climbsAtFront: typeof Watch.climbsAtFront = (g, s, r) => (climbsAtFrontL ??= Watch.climbsAtFront)(g, s, r);
 import { footprint as footprint_ } from './footprint';
@@ -89,6 +94,7 @@ import * as Kin from './kin';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
 import * as Downed from './downed';
+import * as Sortie from './sortie';
 import { capOf } from './downed';
 import * as Height from './height';
 import { hits as hits_, W_FOOT as W_FOOT_, W_BOW as W_BOW_, bodyLevel as bodyLevel_, H_GROUND as H_GROUND_, bodyAloft as bodyAloft_ } from './height';
@@ -2135,12 +2141,28 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   const bow = (home.arrows ?? 0) >= 1;
   if (!bow && home.stock.stone < 1) { r.attackT = 0; return false; }
   const reach = bow ? p.reach : Watch.DROP_REACH;
-  let foe = null as Game['undead'][number] | null, fd = reach;
+  // 弓は引きつけて射る（§45）：柵の外の仲間に迫る敵を先に、ほかは柵に近づいた敵だけ。遠くの敵に矢を使わない。
+  //   石は真下へ落とす物なので、届く敵をそのまま。
+  // 柵の外の人は、届く所に敵がいる時だけ集める（敵のいない夜には集めない。集めるのは集落ごとにコマに一度）。
+  let allies: { x: number; y: number }[] | null = null;
+  if (!VOLLEY_HOLD) { VOLLEY_HOLD = Watch.VOLLEY.hold; VOLLEY_COVER = Watch.VOLLEY.cover; }
+  const holdR = fenceR(g, home) + VOLLEY_HOLD; // 輪を広げている間は、一番外の柵から測る
+  let foe = null as Game['undead'][number] | null, fd = reach, cover = false, held: Game['undead'][number] | null = null;
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_BOW, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
     const d = dist(u.x, u.y, p.x, p.y);
+    if (d >= reach) continue;
+    if (bow) {
+      allies ??= alliesOutside(g, home);
+      let near = false;
+      for (const a of allies) if (Math.abs(a.x - u.x) < VOLLEY_COVER && Math.hypot(a.x - u.x, a.y - u.y) < VOLLEY_COVER) { near = true; break; }
+      if (!near && (cover || dist(u.x, u.y, home.x, home.y) > holdR)) { held ??= u; continue; } // 引きつけて待つ
+      if (near && !cover) { cover = true; fd = reach; }
+    }
     if (d < fd) { fd = d; foe = u; }
   }
+  // 引きつけて待っている間も、上に留まって狙っている（ほかの仕事へ降りない）。
+  if (!foe && held) { r.attackT = 0; r.moving = false; r.state = 'idle'; faceToward(r, held.x, held.y); return true; }
   if (!foe) { r.attackT = 0; return false; }
   r.state = 'fight';
   r.moving = false;
@@ -2151,9 +2173,11 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       r.attackT = 0;
       r.strikeT = 0;
       r.cooldown = bow ? BOW_CD : DROP_CD;
-      const hit = !g.rng.chance(bow ? arrowMiss(g, r.job, fd, reach, foe) : DROP_MISS);
+      // 当たりやすさは、延ばす前の届く遠さで測る（同じ遠さなら前と同じ当たりやすさ。§45）。
+      const aim = bow ? p.aim : reach;
+      const hit = !g.rng.chance(bow ? arrowMiss(g, r.job, fd, aim, foe) : DROP_MISS);
       // 外れた矢・石は、敵の動きの後ろか、遠ければ手前・近ければ向こうの地面に落ちる。
-      const miss = hit ? null : missSpot(p.x, p.y, foe, fd, reach);
+      const miss = hit ? null : missSpot(p.x, p.y, foe, fd, aim);
       const tx = miss ? miss.x : foe.x, ty = miss ? miss.y : foe.y;
       if (bow) {
         home.arrows = (home.arrows ?? 0) - 1;
@@ -2174,6 +2198,33 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   }
   if (r.cooldown <= 0) r.attackT = 0.001;
   return true;
+}
+
+/** 引きつけて射る遠さと、外の仲間を守って射る近さ（watch.ts の VOLLEY。射手ごとに毎コマ使うので手元に写す）。 */
+let VOLLEY_HOLD = 0, VOLLEY_COVER = 0;
+/** 柵の外の人とみなす、柵からの遠さ（柵の上や門の中に立つ守り手を外の人に数えない。sortie.ts の SORTIE.out と同じ）。 */
+const OUT_MARGIN = 14;
+/** 柵の外の仲間（主人公・打って出た者・倒れた住民）。射手が守って射る（§45）。 */
+function alliesOutside(g: Game, s: Settlement): { x: number; y: number }[] {
+  if (!VOLLEY_HOLD) { VOLLEY_HOLD = Watch.VOLLEY.hold; VOLLEY_COVER = Watch.VOLLEY.cover; }
+  // 集落ごとにコマに一度だけ集める（射手ごとに集め直さない）。
+  const memo = g.alliesMemo.get(s.id);
+  if (memo && memo.frame === g.frame) return memo.list;
+  const R = fenceR(g, s), out: { x: number; y: number }[] = [];
+  g.alliesMemo.set(s.id, { frame: g.frame, list: out });
+  const far = (x: number, y: number): boolean => dist(x, y, s.x, s.y) > R + OUT_MARGIN;
+  const k = g.body;
+  if (!k.dead && k.inside == null && bodyLevel(g) === H_GROUND && far(k.x, k.y)) out.push(k);
+  // 柵の外の人はみな守る：打って出た者・戻る途中の者・倒れた者・夜に門へ逃げ込む旅人や家へ戻る住民（射手の届く所まで）。
+  const near = R + Watch.TOWER_REACH + VOLLEY_COVER;
+  for (const r of g.residents) {
+    if (!r.alive || r.inside != null || r.hidden || r.beast != null || r.id === g.heroRid || aloftL(g, r)) continue; // 壁や台の上の射手は外の人でない
+    if (Math.abs(r.x - s.x) > near || Math.abs(r.y - s.y) > near) continue;
+    const d = dist(r.x, r.y, s.x, s.y);
+    if (d > R + OUT_MARGIN && d < near) out.push(r); // 柵の上・門の中に立つ守り手は数えない
+  }
+  for (const n of g.npcs) if (!n.dead && !n.gone && far(n.x, n.y) && dist(n.x, n.y, s.x, s.y) < near) out.push(n); // 外で戦う騎士も守る
+  return out;
 }
 
 /** 槍の間合い：これより遠ければ寄り、突いた後これより近ければ下がる（屍者の手は 18 まで。槍は 32 まで届く）。 */
@@ -2208,8 +2259,9 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     // 警鐘の間は破れ目に、叩かれている柵へ寄る間はその柵に射て届く高い所にだけ残る。叩かれなくなったら、そのために登った高い所からは
     //   降りて持ち場へ戻る（持ち場で登った所は、持ち場の並びが変わっても今まで通り残る）。
     const hit = post !== base ? g.watchStruckGoing.get(r.id) : undefined;
-    const stay = alarm ? dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.reach
-      : hit ? dist(e.perch.x, e.perch.y, hit.x, hit.y) < e.perch.reach
+    // 上に残るか・上がるかは、延ばす前の届く遠さ（aim）で決める（届く遠さを延ばして、破れ目へ駆け下りる者を減らさない。§45）。
+    const stay = alarm ? dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.aim
+      : hit ? dist(e.perch.x, e.perch.y, hit.x, hit.y) < e.perch.aim
       : (g.watchStruckPerch.get(r.id) !== e && g.watchFrontPerch.get(r.id) !== e && (r.job === 'watchman' || !frontPost(g, home, r))) || dist(e.at.x, e.at.y, post.x, post.y) < 8; // 前線ができたら、前線の持ち場でない高い所からは降りて並ぶ。前線で登った所からは、前線が解けたら降りる（§44 の試し）
     if (armed && stay) {
       Watch.climb(g, home, r, e.at, dt);
@@ -2465,8 +2517,11 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 警鐘で起きた大人（§36）：戦い慣れていないので、一撃受けたら（か、退く体力を切ったら）聖堂へ退き、その警鐘の間はもう出ない。
   const hit = g.watchRoused.get(home.id)?.get(r.id); // 毎コマ住民ごとに呼ぶので、Game の値を直に読む
   // 主人公がそばで戦っていれば踏みとどまる（一撃受けても退かず、退く体力も下がる。§44 の試し）。
-  const rally = g.heroFightT > 0 && rallied(g, (hit != null && alarmOf(g, home)) || frontPost(g, home, r) || watchPostOf(g, home, r));
+  // 打って出てついて行った者は、先頭のそばの立つ所で測る（§45）。
+  const sortie = g.sortieOut.size ? followSpot(g, home, r) : null;
+  const rally = g.heroFightT > 0 && rallied(g, sortie ?? ((hit != null && alarmOf(g, home)) || frontPost(g, home, r) || watchPostOf(g, home, r)));
   const hold = rally ? STAND.retreat : WATCH_RETREAT;
+  if (rally) g.sortieRallied.add(r.id); // その夜、主人公がそばで踏みとどまらせた（打って出る時について行きやすい。§45）
   if (hit != null && ((hit && !rally) || r.hp < hold)) {
     // 高い所にいれば、まず降りる（降りるまでは駆けつけた者のまま。降りてから聖堂へ向かう）。
     if (r.inside == null && climbDown(g, r, dt)) return true;
@@ -2483,6 +2538,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   // 聖堂へ退いている間は、手当てを受けて退く体力を超えるまで休む（§40）。
   if (r.inside != null) { if (r.hp < WATCH_RETREAT && restingInChapel(g, r, home)) { r.state = 'inside'; return true; } leave(g, r); }
   if (r.hp < hold) {
+    if (g.sortieOut.has(r.id)) Sortie.drop(g, r); // 打って出ていれば、深手で柵の内へ戻る（§45）
     // 傷を負ったら聖堂へ退く。戦い慣れていないので、見張りより早く退く。高い所にいれば、まず降りる。担いでいた荷は置いて退く。
     g.watchFalling.add(r.id); // 前線の並びから外す（残りの者が詰める）
     if (climbDown(g, r, dt)) return true;
@@ -2493,6 +2549,12 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
     return true;
   }
   g.watchFalling.delete(r.id);
+  // 打って出てついて行った（§45）：先頭に立つ者のそばに立ち、そのまわりの敵と戦う（柵の外でも §47 の戦い方のまま）。
+  if (sortie) {
+    if (defend(g, r, dt, home, sortie, watchDmg(g, home, r), false, sortie)) return settled(g, r);
+    if (walkToSpot(g, r, sortie.x, sortie.y, dt, 6)) { r.moving = false; r.state = 'idle'; } else r.state = 'walk'; // 立てる所へ寄せて歩く
+    return settled(g, r);
+  }
   const roused = hit != null;
   // 起きた大人は、持ち場でなく破れ目に立つ。
   const base = (roused && alarmOf(g, home)) || watchPostOf(g, home, r);
@@ -2744,6 +2806,7 @@ export function evacuate(g: Game, b: Building): void {
 
 export function die(g: Game, r: Resident, cause: string, infected = false): void {
   if (!r.alive) return;
+  Sortie.onDie(g, r); // 打って出て柵の外で斃れた（§45）
   // 高い所で倒れた者は、登り口に落ちる（亡骸を建物の上に残さない。§36）。
   Watch.dropResident(g, r);
   if (r.id === g.heroRid) Watch.dropHero(g);
