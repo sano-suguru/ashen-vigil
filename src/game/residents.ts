@@ -1,6 +1,6 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
 import type { Game, Strike } from './game';
-import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement } from './types';
+import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Gate as GatePos } from './types';
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff } from '../core/math';
 import { HUNT_PICK } from './wildlife';
@@ -1168,6 +1168,19 @@ function pickupSpot(g: Game, x: number, y: number): { x: number; y: number } | n
  */
 const HUNT_PATH = 4000;
 
+/** 狩人が門を出て立つ、門の外への遠さ。 */
+const GATE_OUT = 24;
+
+/** (x, y) にいちばん近い門。 */
+function nearestGate(s: Settlement, x: number, y: number): GatePos {
+  let best = s.gates[0], bd = Infinity;
+  for (const gt of s.gates) {
+    const d = dist(gt.x, gt.y, x, y);
+    if (d < bd) { bd = d; best = gt; }
+  }
+  return best;
+}
+
 function pickAnimal(g: Game, r: Resident) {
   const home = sOf(g, r)!;
   let best = null as Game['animals'][number] | null, bd = HUNT_PICK;
@@ -1362,11 +1375,18 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (d <= HUNT_REACH) { t.phase = 1; t.t = 0; t.n = 0; }
         else {
           t.phase = 0;
-          // 柵の内からは、門まで回るだけで升目を多く調べるので、上限は柵の外へ出てから（柵の内では、ふだんの上限で探す）。
-          const outside = !inRing(home, r.x, r.y);
-          walkTo(g, r, an.x, an.y, dt, 60, true, outside ? HUNT_PATH : undefined);
+          // 柵の内にいて獲物が外なら、まず獲物に近い門の外へ出る（柵の内から獲物まで道を引くと、門まで回るだけで升目を多く調べる）。
+          const gate = home.gates.length && inRing(home, r.x, r.y) && !inRing(home, an.x, an.y) ? nearestGate(home, an.x, an.y) : null;
+          if (gate) {
+            const l = Math.hypot(gate.x - home.x, gate.y - home.y) || 1;
+            walkToSpot(g, r, gate.x + ((gate.x - home.x) / l) * GATE_OUT, gate.y + ((gate.y - home.y) / l) * GATE_OUT, dt, 8);
+            t.t += dt;
+            if (t.t > 40) r.task = null;
+            return;
+          }
+          walkTo(g, r, an.x, an.y, dt, 60, true, HUNT_PATH);
           // このコマに引いた道が、上限まで探しても見つからなかった（回り道をしないと届かない）獲物は、あきらめて、もう狙わない。
-          if (outside && g.walkNodes > HUNT_PATH) { (r.huntGaveUp ??= []).push(an.id); r.pathFail = 0; r.task = null; return; }
+          if (g.walkNodes > HUNT_PATH) { (r.huntGaveUp ??= []).push(an.id); r.pathFail = 0; r.task = null; return; }
           t.t += dt;
           if (t.t > 40) r.task = null;
         }

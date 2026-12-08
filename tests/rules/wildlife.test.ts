@@ -84,4 +84,33 @@ describe('獣', () => {
     jumpToDawn(g);
     expect(r.huntGaveUp).toBeUndefined();
   });
+
+  test('柵の内にいる狩人は、外の獲物へ向かう時、まず獲物に近い門から外へ出る', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = g.settlements.find((o) => !o.fallen && o.gates.length > 0)!;
+    teleport(g, s.x, s.y + 30);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50 && o.id !== g.heroRid)!;
+    r.job = 'hunter'; r.inside = null; r.task = null;
+    const in0 = standSpot(g, s.x, s.y + 40, 60, (x, y) => inRing(s, x, y, -40))!;
+    r.x = in0.x; r.y = in0.y;
+    // 門の一つの外、少し離れた所に獲物を置く。
+    const gt = s.gates[0];
+    const l = Math.hypot(gt.x - s.x, gt.y - s.y);
+    const ax = gt.x + ((gt.x - s.x) / l) * 200, ay = gt.y + ((gt.y - s.y) / l) * 200;
+    const an: Animal = { id: g.id(), kind: 'deer', x: ax, y: ay, dir: 0, heading: 0, hp: 999, vx: 0, vy: 0, state: 'idle', t: 999, anim: 0, homeX: ax, homeY: ay };
+    g.animals.push(an);
+    r.task = { kind: 'hunt', phase: 0, t: 0, n: 0, targetId: an.id, x: an.x, y: an.y };
+    let out = false;
+    for (let i = 0; i < 30 / STEP && r.task?.targetId === an.id && !out; i++) {
+      r.satiety = 100;
+      g.update(STEP, null);
+      if (!inRing(s, r.x, r.y)) out = true;
+    }
+    expect(out, '柵の外へ出た').toBe(true);
+    // 出た所は、獲物に近い門のそば。
+    expect(Math.hypot(r.x - gt.x, r.y - gt.y)).toBeLessThan(80);
+  });
 });
+
