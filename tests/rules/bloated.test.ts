@@ -5,6 +5,8 @@ import * as UndeadSys from '../../src/game/undead';
 import { USTATS, GAS } from '../../src/game/undead';
 import { B_SWAMP, B_FARM } from '../../src/world/terrain';
 import { newGame, run, addAdults, noRaids, toDay, fencedOf, knightOf } from '../helpers/game';
+import * as Residents from '../../src/game/residents';
+import { chapelOf } from '../../src/game/settlement';
 
 /** 集落から離れた空き地に膨れ屍を一体置く。 */
 function bloatedAt(g: Game): ReturnType<Game['spawnUndead']> {
@@ -88,7 +90,8 @@ describe('膨れ屍', () => {
     const s = fencedOf(g);
     const n = knightOf(g, s)!;
     const kr = g.resident(n.rid!)!;
-    kr.inside = null; kr.infectedDay = undefined;
+    // 記録が建物の中に残っていても、体の所で受ける。
+    Residents.enter(g, kr, chapelOf(g, s)!); kr.infectedDay = undefined;
     // 記録は瘴気の中、体は遠く：届かない。
     kr.x = s.x; kr.y = s.y; n.x = s.x + 400; n.y = s.y;
     g.gas = [{ x: s.x, y: s.y, r: GAS.r, t: 0, life: 5, hit: [] }];

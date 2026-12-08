@@ -3,6 +3,7 @@
 // 住民の居場所を見る規則は、記録（r.x・r.y・r.inside）を直に読まず、ここを通す（騎士かどうかで規則を変えない）。
 import type { Game } from './game';
 import type { NpcKnight, Resident } from './types';
+import { bodyLevel, residentLevel, H_GONE, H_GROUND, type Level } from './height';
 
 /** 居場所：立っている所と、入っている建物（入っていなければ null か無し）。体か記録そのものを返すので、書き換えない。 */
 export interface Whereabouts {
@@ -33,4 +34,12 @@ export function knightBody(g: Game, r: Resident): NpcKnight | undefined {
 export function outdoorsOf(g: Game, r: Resident): Whereabouts | null {
   const w = whereIs(g, r);
   return w && w.inside == null ? w : null;
+}
+
+/** その人のいまの高さ（height.ts）。主人公は体の高さ、NPC の騎士は地上（登らない）、体のない騎士はいない、ほかは記録から。 */
+export function levelOf(g: Game, r: Resident): Level {
+  if (!r.alive) return H_GONE;
+  if (r.id === g.heroRid) return g.body.dead ? H_GONE : bodyLevel(g);
+  if (r.job === 'knight') return knightBody(g, r) ? H_GROUND : H_GONE;
+  return residentLevel(g, r);
 }
