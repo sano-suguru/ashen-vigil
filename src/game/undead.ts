@@ -274,10 +274,13 @@ export function stepFlows(g: Game): void {
   for (const [id, f] of g.flows) if (f.pending) { if (g.detailed.has(id)) n++; else pre++; }
   if (!n && !pre) return;
   // 一コマの量は、計算しているすべての流れ場で分ける（近づいている集落の分を別の量で進めると、一コマに倍の量が重なるため）。
-  const share = Math.ceil(FLOW_BUDGET / (n + pre));
+  // 両方ある時は半分ずつ。近づいている集落の分は、一人ずつ動かしている集落がいくつあっても半分を受け取り、
+  // 主人公が境目までの幅（PRE_NEAR）を歩く間に出来上がる（切り替えた時に計算し切るコマ落ちを出さない）。
+  const half = n && pre ? FLOW_BUDGET / 2 : FLOW_BUDGET;
+  const share = Math.ceil(half / Math.max(1, n)), preShare = Math.ceil(half / Math.max(1, pre));
   for (const [id, f] of g.flows) {
     if (!f.pending) continue;
-    f.step(g.world, share);
+    f.step(g.world, g.detailed.has(id) ? share : preShare);
     // 計算の間に変わった物（削られた柵・建物・住民の出入り）を、次の computeFlows で入れる。
     if (!f.pending && g.detailed.has(id)) g.flowDirty = true;
   }

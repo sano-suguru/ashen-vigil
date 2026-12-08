@@ -834,10 +834,12 @@ export class Game {
     }
     tm?.mark('灯りの一覧');
     // 川の様子を変えるのはコマの終わり（RIVER_STAGE）なので、コマの初めには進めない。
-    const stage0 = this.dawnStage;
+    // コマの初めに夜明け・夕暮れ・夜明けの残りの仕事のどれかを済ませたら、そのコマでは川を変えない（一コマに二つ重ねない）。
+    let busy = true;
     if (this.clock.day !== prevDay) { this.onDawn(); tm?.mark('夜明け'); }
     else if (!wasNight && this.night) { this.onDusk(); tm?.mark('夕暮れ'); }
     else if (this.dawnStage > 0 && this.dawnStage !== RIVER_STAGE) { this.dawnRest(); tm?.mark('夜明け'); }
+    else busy = false;
 
     this.detailT -= dt;
     if (this.detailT <= 0) {
@@ -913,8 +915,7 @@ export class Game {
     }
     // 川の様子は、コマの初めでなく終わりに変える。変えると陸のつながりを初めから数え直すことになり（nav.ts の countLand）、
     // コマの初めに変えると、同じコマの住民がすぐに数え直させて、川を変える仕事と数え直しが一コマに重なるため。
-    // このコマの初めに夜明けの仕事（木の伐採と育ち・夜明けそのもの）を進めていたら、次のコマで変える（一コマに二つ重ねない）。
-    if (stage0 === RIVER_STAGE && this.dawnStage === RIVER_STAGE) this.dawnRest();
+    if (!busy && this.dawnStage === RIVER_STAGE) this.dawnRest();
     this.pathBudget = Infinity;
     tm?.mark('そのほか');
   }

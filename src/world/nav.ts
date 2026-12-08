@@ -696,7 +696,8 @@ export class FlowField {
     job.navVersion = this.navVersion;
     job.cost.set(this.cost);
     for (const [o, c] of this.wallCosts) job.wallCosts.set(o, c);
-    for (const [o, cells] of this.wallCells) job.wallCells.set(o, cells);
+    // 升目の並びは写す（直す間に初めて届いた升目を、出来上がった答えの覚えに混ぜない）。
+    for (const [o, cells] of this.wallCells) job.wallCells.set(o, cells.slice());
     const cost = job.cost, w = job.w, h = job.h, open = this.heap;
     for (const o of changed) {
       const wc = wallCost(o);
