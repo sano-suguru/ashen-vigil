@@ -188,40 +188,34 @@ describe('乗り移り（§26）', () => {
     expect(other.alive).toBe(true);
   });
 
-  test('乗り移った人が言いかけていた手引きの話は、やめて吹き出しも消え、ほかの人が話し直す', () => {
-    const g = commoner();
+  test('仕える集落が落ちた騎士から離れると、その人は誓いを終えてふつうの人に戻る（体のない騎士を残さない）', () => {
+    const g = newGame();
     const r = Hero.heroOf(g)!;
-    const other = g.rOf(g.settlement(r.sid)!).find((o) => o.age >= 15 && o !== r)!;
-    const lines = ['一つ目。', '二つ目。'];
-    g.tipSpeaking = { id: 'work', rid: other.id, lines, i: 0, t: 0.1 };
-    other.sayText = lines[0];
-    other.sayT = 0.1;
+    expect(r.job).toBe('knight');
+    const s = g.settlement(r.sid)!;
+    const other = g.rOf(s).find((o) => o.age >= 15 && o !== r && o.job !== 'knight')!;
+    s.fallen = true;
     Hero.possess(g, other);
-    // 乗り移った時に消えても、手引きが続きの台詞を言わせないかを見るため、言いかけの台詞を戻す。
-    other.sayText = lines[0];
-    other.sayT = 0.1;
-    run(g, 8, { keepKnight: false });
-    expect(g.tipSpeaking).toBeNull();
-    expect(other.sayText).toBeNull();
-    // 途中でやめた話は、ほかの人が初めから話し直す。
-    expect(g.tipsCut).toContain('work');
-    // 乗り移った後に誰かが言わせても、残り時間が過ぎれば消える。
-    other.sayText = '残る？';
-    other.sayT = 1;
-    run(g, 2, { keepKnight: false });
-    expect(other.sayText).toBeNull();
+    s.fallen = false;
+    expect(r.alive).toBe(true);
+    expect(r.job).toBe('none');
+    expect(r.oathGear).toBeUndefined();
+    expect(g.npcs.some((n) => n.rid === r.id)).toBe(false);
+    expect(r.record.some((n) => n.text.includes('誓いは終わった'))).toBe(true);
+    // 落ちた集落の住民のままでは動かないので、流れ者として生き残りの集落へ向かい、実際に歩き出す。
+    expect(r.trip?.kind).toBe('wanderer');
+    const x0 = r.x, y0 = r.y;
+    run(g, 3, { keepKnight: false });
+    expect(Math.hypot(r.x - x0, r.y - y0)).toBeGreaterThan(5);
   });
 
-  test('自分では動かない住民（騎士・眠っている人狼）の吹き出しも、時が過ぎれば消える', () => {
-    const g = commoner();
+  test('仕える集落が残っていれば、離れた騎士は NPC の騎士の体で動き続ける', () => {
+    const g = newGame();
     const r = Hero.heroOf(g)!;
-    const [a, b] = g.rOf(g.settlement(r.sid)!).filter((o) => o.age >= 15 && o !== r);
-    a.job = 'knight';
-    b.slumberT = 999;
-    for (const o of [a, b]) { o.sayText = '残る？'; o.sayT = 1; }
-    run(g, 2, { keepKnight: false });
-    expect(a.sayText).toBeNull();
-    expect(b.sayText).toBeNull();
+    const other = g.rOf(g.settlement(r.sid)!).find((o) => o.age >= 15 && o !== r && o.job !== 'knight')!;
+    Hero.possess(g, other);
+    expect(r.job).toBe('knight');
+    expect(g.npcs.some((n) => n.rid === r.id && !n.gone)).toBe(true);
   });
 
   test('戦いの強さ：騎士の上乗せは見張りと同じ 1.15 倍。務めのない人は棒で弱い（§29）', () => {

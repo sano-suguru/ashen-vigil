@@ -8,7 +8,8 @@ import * as Downed from '../../src/game/downed';
 import * as Height from '../../src/game/height';
 import * as Funeral from '../../src/game/funeral';
 import * as Npc from '../../src/game/npc';
-import { newGame, run, teleport, toDay, noRaids, addAdults, walk, idle, standSpot, fieldSpot } from '../helpers/game';
+import { newGame, run, teleport, toDay, noRaids, addAdults, walk, idle, standSpot, fieldSpot, fencedOf } from '../helpers/game';
+import { wallBetween } from '../../src/world/nav';
 
 /** 主人公の集落を一人ずつ動かし、昼にする。 */
 function setup(): Game {
@@ -236,6 +237,36 @@ describe('仲間が主人公を見ている（§45）', () => {
     expect(g.residents.some((p) => (p.sayText ?? '').includes('後ろ'))).toBe(true);
   });
 
+  test('柵の向こうの屍者には「後ろだ」と叫ばず、囲まれたとも見ない（柵越しには打って来られない。§31）', () => {
+    const g = setup();
+    const s = fencedOf(g);
+    // 柵の一枚の内と外に、主人公と屍者を置く。主人公は柵に背を向ける。
+    const b = g.bOf(s).find((o) => o.type === 'palisade' && o.ring != null && !o.broken && o.progress >= 1)!;
+    const a = Math.atan2(b.y - s.y, b.x - s.x);
+    teleport(g, b.x - Math.cos(a) * 18, b.y - Math.sin(a) * 18);
+    g.body.facing = a + Math.PI;
+    const o = g.rOf(s).find((p) => p.id !== g.heroRid && p.age >= 15)!;
+    o.inside = null; o.x = g.body.x - Math.cos(a) * 40; o.y = g.body.y - Math.sin(a) * 40;
+    const at = (d: number) => ({ x: b.x + Math.cos(a + d * 0.1) * 22, y: b.y + Math.sin(a + d * 0.1) * 22 });
+    g.undead = [];
+    const zs = [0, 0.4, -0.4].map((d) => g.spawnUndead('zombie', at(d).x, at(d).y, -1));
+    for (const z of zs) z.targetKind = 'body';
+    expect(zs.every((z) => wallBetween(g.world, g.body.x, g.body.y, z.x, z.y))).toBe(true);
+    g.warnT = 0;
+    Downed.update(g, 0.01);
+    // 叫べば、その屍者を覚えて次の叫びまで間を置く。どちらも起きていない（叫ぶのが住民でも騎士の体でも同じ）。
+    expect(zs.some((z) => g.warned.has(z.id))).toBe(false);
+    expect(g.warnT).toBe(0);
+    expect(g.heroBeset).toBeNull();
+    // 柵を跳び越える人狼は、柵の向こうにいても囲む数に入り、向きも叫ぶ。
+    g.body.hp = 1;
+    const w = g.spawnUndead('werewolf', at(0).x, at(0).y, -1);
+    w.targetKind = 'body';
+    Downed.update(g, 0.01);
+    expect(g.warned.has(w.id)).toBe(true);
+    expect(g.heroBeset).not.toBeNull();
+  });
+
   test('そばに騎士しかいなければ、NPC の騎士の体が「後ろだ」と叫ぶ', () => {
     const g = setup();
     for (const p of g.residents) if (p.id !== g.heroRid) { p.x = g.body.x + 2000; p.y = g.body.y; }
@@ -247,6 +278,21 @@ describe('仲間が主人公を見ている（§45）', () => {
     g.warnT = 0;
     Downed.update(g, 0.01);
     expect(n.sayText ?? '').toContain('後ろ');
+  });
+
+  test('体のない騎士の住民は描かれないので、「後ろだ」と叫ばない', () => {
+    const g = setup();
+    const o = g.rOf(g.home).find((p) => p.id !== g.heroRid && p.age >= 15 && p.inside == null)!;
+    for (const p of g.residents) if (p.id !== g.heroRid && p !== o) { p.x = g.body.x + 2000; p.y = g.body.y; }
+    o.job = 'knight';
+    g.npcs = g.npcs.filter((n) => n.rid !== o.id);
+    o.x = g.body.x + 40; o.y = g.body.y;
+    g.body.facing = 0;
+    const z = g.spawnUndead('zombie', g.body.x - 30, g.body.y, -1);
+    z.targetKind = 'body';
+    g.warnT = 0;
+    Downed.update(g, 0.01);
+    expect(o.sayText ?? '').not.toContain('後ろ');
   });
 
   test('屍者に囲まれた主人公のそばには、守り手が助けに入る所ができる', () => {

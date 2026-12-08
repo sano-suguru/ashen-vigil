@@ -479,6 +479,8 @@ export class Game {
   watchNightCried = new Set<number>();
   /** 群れの来る方角に作った前線（集落 ID → 向き・波・押し返したか。§44 の試し）。保存しない。 */
   watchFront = new Map<number, import('./watch').Front>();
+  /** 集落ごとに、別働隊の方角を叫んだ波（§44。夜明けに忘れる）。 */
+  watchFlankCried = new Map<number, Set<number>>();
   private bIndex = new Map<number, Building>();
   private rIndex = new Map<number, Resident>();
   private bBySid = new Map<number, Building[]>();

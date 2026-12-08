@@ -444,6 +444,8 @@ const BEHIND = ['後ろだ！', '後ろ！', '後ろから来るぞ！', '振り
 const RIGHT = ['右だ！', '右から来るぞ！', '右！'];
 const LEFT = ['左だ！', '左から来るぞ！', '左！'];
 const WARN_R = 70, WATCHER_R = 170, WARN_GAP = 5;
+/** 柵・石壁に止められない者（壁を抜ける死霊・柵を跳び越える人狼。§28）。 */
+const overWall = (u: Undead): boolean => u.kind === 'wraith' || u.kind === 'werewolf';
 
 /** 主人公が向いていない側から屍者が近づいたら、主人公を見ている守り手が向きを叫ぶ（向きは主人公の向きから言う）。 */
 function warnHero(g: Game, dt: number): void {
@@ -456,7 +458,9 @@ function warnHero(g: Game, dt: number): void {
     if (Math.abs(u.x - k.x) > WARN_R || Math.abs(u.y - k.y) > WARN_R || g.warned.has(u.id)) continue;
     const d = dist(u.x, u.y, k.x, k.y);
     const a = angleDiff(k.facing, Math.atan2(u.y - k.y, u.x - k.x));
-    if (d < fd && Math.abs(a) > 1.2) { fd = d; foe = u; rel = a; }
+    // 柵・石壁・閉じた門の向こうの者は打って来られないので叫ばない（§31）。覚えにも入れず、破って入って来たら叫ぶ。
+    //   柵を跳び越える人狼は叫ぶ（§28）。
+    if (d < fd && Math.abs(a) > 1.2 && (overWall(u) || !wallBetween(g.world, k.x, k.y, u.x, u.y))) { fd = d; foe = u; rel = a; }
   }
   if (!foe) return;
   // 叫ぶのは、主人公を見ている（そばの外に立つ）守り手。主人公の集落の者でなくても叫ぶ。
@@ -495,7 +499,9 @@ function beset(g: Game): void {
     if (u.deadT > 0 || u.burnT > 0 || u.hp <= 0 || !hits(W_FOOT, u)) continue;
     if (Math.abs(u.x - k.x) > 90 || Math.abs(u.y - k.y) > 90) continue;
     const d = dist(u.x, u.y, k.x, k.y);
-    if (d < 90) near++;
+    // 柵の向こうの者には囲まれていない（§31）。壁を抜ける死霊・柵を跳び越える人狼（§28）は数える。
+    if (d >= 90 || (!overWall(u) && wallBetween(g.world, k.x, k.y, u.x, u.y))) continue;
+    near++;
     if (d < 45) close++;
   }
   const busy = k.down != null || k.grip != null;

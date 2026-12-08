@@ -46,18 +46,68 @@ describe('屍者と波（§44 の試し）', () => {
     expect(UndeadSys.USTATS.zombie.hp).toBeLessThan(UndeadSys.USTATS.skeleton.hp);
   });
 
-  test('一つの波は、一つの場所から湧く', () => {
+  test('一つの波の本隊は一つの場所から湧き、別働隊は向きの離れた別の一つの場所から少しだけ湧く', () => {
     const g = newGame();
     const s = g.home;
     jumpToDusk(g);
     // 夜襲のくじに任せず、十分な強さの夜襲をこちらで置く（種のくじで小さな夜や、湧く場所のない夜にならないように）。
     g.undead.length = 0;
-    s.raid = { budget: 12, spawned: 0, size: 'normal' };
+    s.raid = { budget: 24, spawned: 0, size: 'normal' };
     run(g, 12); // 一つ目の波は夕暮れから少し後
     const first = g.undead.filter((u) => u.sid === s.id && u.wave === 0);
-    expect(first.length).toBeGreaterThan(0);
-    expect(new Set(first.map((u) => u.siteId)).size).toBe(1);
-    expect(s.raid?.waves?.[0]).toBe(first[0].siteId);
+    const main = first.filter((u) => !u.flank), flank = first.filter((u) => u.flank);
+    expect(main.length).toBeGreaterThan(0);
+    expect(new Set(main.map((u) => u.siteId)).size).toBe(1);
+    expect(s.raid?.waves?.[0]).toBe(main[0].siteId);
+    // この種の家のまわりには、本隊と向きの離れた眠る場所がある（別働隊の場所が選ばれていなければ、確かめの前提が崩れている）。
+    const fid = s.raid!.flanks![0];
+    expect(fid).toBeGreaterThanOrEqual(0);
+    // 別働隊の場所は、集落から見て本隊の場所と向きが離れている。数は本隊より少ない。
+    const at = (id: number) => { const o = g.world.sites.find((x) => x.id === id)!; return Math.atan2(o.y - s.y, o.x - s.x); };
+    const d = at(fid) - at(main[0].siteId);
+    expect(Math.abs(Math.atan2(Math.sin(d), Math.cos(d)))).toBeGreaterThanOrEqual(UndeadSys.WAVE.apart - 1e-9);
+    expect(flank.every((u) => u.siteId === fid)).toBe(true);
+    expect(flank.length).toBeLessThan(main.length);
+  });
+
+  test('本隊の場所が夜のうちに選び直されたら、別働隊の場所も本隊と離れた所に見直す', () => {
+    const g = newGame();
+    const s = g.home;
+    jumpToDusk(g);
+    g.undead.length = 0;
+    const all = UndeadSys.raidSites(g, s);
+    const ang = (o: { x: number; y: number }) => Math.atan2(o.y - s.y, o.x - s.x);
+    const apart = (a: (typeof all)[number], b: (typeof all)[number]) => Math.abs(Math.atan2(Math.sin(ang(a) - ang(b)), Math.cos(ang(a) - ang(b)))) >= UndeadSys.WAVE.apart;
+    // 本隊 A と別働隊 B を覚えた夜に、A が浄化されて本隊が B に選び直された形を作る。
+    const B = all.find((b) => all.some((a) => a !== b && apart(a, b)))!;
+    const A = all.find((a) => a !== B && apart(a, B))!;
+    try {
+      A.purified = true;
+      s.raid = { budget: 24, spawned: 0, size: 'normal', waves: [B.id, B.id, B.id], flanks: [B.id, B.id, B.id], flankOf: [A.id, A.id, A.id] };
+      run(g, 12);
+      const f = s.raid!.flanks![0];
+      expect(f).not.toBe(B.id);
+      if (f >= 0) expect(apart(all.find((o) => o.id === f)!, B)).toBe(true);
+      expect(g.undead.filter((u) => u.sid === s.id && u.flank).every((u) => u.siteId !== B.id)).toBe(true);
+    } finally { A.purified = false; }
+  });
+
+  test('まわりに本隊と向きの離れた眠る場所がなければ、別働隊は来ない', () => {
+    const g = newGame();
+    const s = g.home;
+    jumpToDusk(g);
+    g.undead.length = 0;
+    const all = UndeadSys.raidSites(g, s);
+    const main = all[0];
+    // 本隊の場所のほかは、浄化したことにする（眠る場所が一つだけの集落）。世界は確かめの間で使い回すので、終わりに戻す。
+    const others = all.filter((o) => o !== main && !o.purified);
+    try {
+      for (const o of others) o.purified = true;
+      s.raid = { budget: 24, spawned: 0, size: 'normal', waves: [main.id, main.id, main.id] };
+      run(g, 12);
+      expect(s.raid?.flanks?.[0]).toBe(-1);
+      expect(g.undead.some((u) => u.sid === s.id && u.flank)).toBe(false);
+    } finally { for (const o of others) o.purified = false; }
   });
 });
 
@@ -245,6 +295,25 @@ describe('前線（§44 の試し）', () => {
     expect(cheers).not.toContain(r.sayText);
   });
 
+  test('体のない騎士の住民は描かれないので、勝ち鬨を上げない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    groundWatch(g, s);
+    const u = comer(g, s, 0, 150);
+    run(g, 1);
+    const f = g.watchFront.get(s.id)!;
+    const kr = g.rOf(s).find((o) => o.age >= 15 && o.id !== g.heroRid && o.job !== 'knight')!;
+    kr.job = 'knight';
+    g.npcs = g.npcs.filter((n) => n.rid !== kr.id);
+    const hold = { each: () => { kr.x = f.x; kr.y = f.y; kr.inside = null; } };
+    u.hp = 0;
+    u.deadT = 0.1;
+    run(g, 0.5, hold);
+    expect(f.done).toBe(true);
+    expect(['押し返したぞ！', 'やったぞ！', 'よし、退いた！', 'まだ立っているぞ！', '次も来い！', 'おおお！']).not.toContain(kr.sayText);
+  });
+
   test('その波を倒し切ったら前線を解き、夜番は持ち場へ戻る。同じ波の遅れてきた者が近づけば、また前線を作る', () => {
     const g = newGame();
     const s = village(g);
@@ -267,6 +336,49 @@ describe('前線（§44 の試し）', () => {
     expect(f.done).toBeFalsy();
     expect(Math.abs(Math.atan2(Math.sin(f.a - Math.PI), Math.cos(f.a - Math.PI)))).toBeLessThan(0.05);
     expect(Watch.frontPost(g, s, r)).not.toBeNull();
+  });
+});
+
+describe('別働隊（§44）', () => {
+  test('別働隊には前線を作らず、見張りが方角を「も」で叫ぶ。本隊を倒し切れば、別働隊が残っていても声を上げる', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    const r = groundWatch(g, s);
+    const others = () => g.rOf(s).filter((o) => o.id !== g.heroRid);
+    const mainU = comer(g, s, 0, 150);
+    run(g, 1, { each: () => { mainU.x = s.x + ringR(s) + 150; mainU.y = s.y; } });
+    const f = g.watchFront.get(s.id)!;
+    expect(f).toBeDefined();
+    const fl = comer(g, s, Math.PI, 150);
+    fl.flank = true;
+    const R = ringR(s) + 150;
+    const hold = { each: () => { mainU.x = s.x + R; mainU.y = s.y; fl.x = s.x - R; fl.y = s.y; fl.hp = 999; } };
+    for (const o of others()) { o.sayT = 0; o.sayText = null; }
+    run(g, 1, hold);
+    // 前線は本隊の方角のまま。
+    expect(Math.abs(g.watchFront.get(s.id)!.a)).toBeLessThan(0.05);
+    expect(g.watchFlankCried.get(s.id)?.has(0)).toBe(true);
+    // 叫ぶのは鐘つきか見張り（どちらかは村の顔ぶれで決まる）。本隊が見えているので「も」で言う。
+    expect(others().some((o) => (o.job === 'watchman' || o.job === 'bellringer') && /も/.test(o.sayText ?? ''))).toBe(true);
+    // 本隊を倒し切る：別働隊が残っていても前線を解く。
+    mainU.hp = 0;
+    mainU.deadT = 0.1;
+    run(g, 1, { each: () => { fl.x = s.x - R; fl.y = s.y; fl.hp = 999; } });
+    expect(g.watchFront.get(s.id)?.done).toBe(true);
+    expect(Watch.frontPost(g, s, r)).toBeNull();
+  });
+
+  test('別働隊が本隊より先に近づいても、前線は作らない', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    groundWatch(g, s);
+    const fl = comer(g, s, Math.PI, 150);
+    fl.flank = true;
+    run(g, 1, { each: () => { fl.x = s.x - ringR(s) - 150; fl.y = s.y; } });
+    expect(g.watchFront.get(s.id)).toBeUndefined();
+    expect(g.watchFlankCried.get(s.id)?.has(0)).toBe(true);
   });
 });
 

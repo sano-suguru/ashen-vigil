@@ -692,6 +692,32 @@ describe('警鐘（§36）', () => {
     expect(next!.id).not.toBe(first.id);
   });
 
+  test('鐘つきが家の中にいれば、外にいる見張りが代わりに叫ぶ（家の中の吹き出しは見えない）', () => {
+    const g = newGame();
+    const s = village(g, 8);
+    const b = fenceOf(g, s);
+    jumpToDusk(g);
+    run(g, 1);
+    const bell = g.rOf(s).find((r) => r.age >= 15 && r.id !== g.heroRid && r.job !== 'watchman' && r.job !== 'knight')!;
+    bell.job = 'bellringer';
+    bell.inside = g.bOf(s).find((o) => o.type === 'house')!.id;
+    const w = g.rOf(s).find((r) => r.job === 'watchman' && r.age >= 15)!;
+    w.inside = null;
+    expect(Watch.ringerOf(g, s)).toBe(bell);
+    expect(Watch.crierOf(g, s)).toBe(w);
+    g.watchAlarm.delete(s.id);
+    bell.sayText = null;
+    Watch.raise(g, s, b.x, b.y, b);
+    expect(bell.sayText).toBeNull();
+    expect(w.sayText ?? '').not.toBe('');
+    // 外にいるほかの鐘つきがいれば、見張りより先にその人が叫ぶ。
+    const bell2 = g.rOf(s).find((r) => r.age >= 15 && r.id !== g.heroRid && r !== bell && r !== w && r.job !== 'watchman' && r.job !== 'knight')!;
+    bell2.job = 'bellringer';
+    bell2.inside = null;
+    expect(Watch.crierOf(g, s)).toBe(bell2);
+    bell.inside = null;
+  });
+
   test('破れ目の近くに目立つ建物があれば、方角でなく「〇〇のそばの柵」と叫ぶ', () => {
     const g = newGame();
     const s = village(g);
