@@ -12,7 +12,7 @@ import * as Places from '../../src/game/settlement';
 import { N_FREE, N_BUILDING, friendlyPassable } from '../../src/world/nav';
 import * as Village from '../../src/game/village';
 import { moveFriendly } from '../../src/game/body';
-import { newGame, fieldSpot, place, fencedOf, noRaids, toDusk, overlappingBuildings } from '../helpers/game';
+import { newGame, fieldSpot, place, fencedOf, noRaids, toDusk, overlappingBuildings, STEP } from '../helpers/game';
 import * as Residents from '../../src/game/residents';
 import { KIND_HOUSES } from '../../src/game/character';
 
@@ -337,10 +337,31 @@ describe('建物は重ならない（ほかの集落の建物とも）', () => {
     const far = g.addBuilding(from, 'farm', x + RING_R + 200, y, 0, true);
     // 開拓者だけを作る（addAdults は家を決まった所に建てるので使わない）。
     const founders = [0, 1].map((i) => g.makeResident(from.id, i ? 'm' : 'f', 24, 'farmer', 'founder', from.x, from.y + 50));
-    Places.found(g, x, y, founders, from);
+    const s = Places.found(g, x, y, founders, from);
     expect(g.buildings.includes(under)).toBe(false);
     expect(g.buildings.includes(far)).toBe(true);
+    // 墓地と最初の畑は続くコマで縄を張る。
+    g.update(STEP, null);
+    g.update(STEP, null);
+    expect(g.bOf(s).some((b) => b.type === 'graveplot')).toBe(true);
     expect(overlappingBuildings(g)).toEqual([]);
+  });
+
+  test('開いた一コマでは墓地と最初の畑の縄を張らず、続くコマで一つずつ張る（開く一コマを軽くする）', () => {
+    const g = newGame();
+    const from = g.home;
+    const founders = [0, 1].map((i) => g.makeResident(from.id, i ? 'm' : 'f', 24, 'farmer', 'founder', from.x, from.y + 50));
+    const s = Places.found(g, from.x + 1500, from.y, founders, from);
+    const has = (t: BuildingType) => g.bOf(s).some((b) => b.type === t);
+    expect(has('chapel')).toBe(true);
+    expect(has('graveplot')).toBe(false);
+    expect(has('farm')).toBe(false);
+    g.update(STEP, null);
+    expect(has('graveplot')).toBe(true);
+    expect(has('farm')).toBe(false);
+    g.update(STEP, null);
+    expect(has('farm')).toBe(true);
+    expect(s.startPlans).toBeUndefined();
   });
 
   test('住み直しても、近くの生きている集落が自分の田畑に作った畑には触れない', () => {

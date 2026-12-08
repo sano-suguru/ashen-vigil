@@ -333,10 +333,23 @@ export function residentPassable(world: World, k: number): boolean {
 
 // 道のりは桁の多い数でしまう。以前は桁の少ない数（Float32）で、丸めで値がわずかに上がると、同じ升目を
 // 「もっと近い道が見つかった」と何度も入れ直し、遠い道探しが上限まで回って失敗していた。
-const gScore = new Float64Array(GRID_W * GRID_H);
-const came = new Int32Array(GRID_W * GRID_H);
-const stamp = new Uint32Array(GRID_W * GRID_H);
-let curStamp = 1;
+/** A* の途中の値（升目ごとの道のり・来た升目・調べた印）と候補の山。 */
+interface SearchBuf {
+  heap: Heap;
+  g: Float64Array;
+  came: Int32Array;
+  stamp: Uint32Array;
+  cur: number;
+}
+function newBuf(heap = new Heap()): SearchBuf {
+  return { heap, g: new Float64Array(GRID_W * GRID_H), came: new Int32Array(GRID_W * GRID_H), stamp: new Uint32Array(GRID_W * GRID_H), cur: 1 };
+}
+/** その場で終える道探し（findPath）の途中の値。 */
+const mainBuf = newBuf(pathHeap);
+/** 何コマかに分ける道探し（PathJob）の途中の値。一度に一つの道探しだけが使う（ほかの道探しが間に走っても壊れないよう、別に持つ）。 */
+let jobBuf: SearchBuf | null = null;
+/** いま jobBuf を使っている道探し。 */
+let jobOn: PathJob | null = null;
 
 /**
  * 道探しが目指す格子。(tx, ty) の格子が通れればその格子、塞がっていれば（建物の中など）近くの最も近い通れる格子。
@@ -363,38 +376,86 @@ export function standCell(world: World, tx: number, ty: number, allowOwner = -1)
 }
 
 /**
- * A*。始点から終点までの格子番号の列を返す（始点を含まない）。
- * 終点が塞がっていれば、その手前の最も近い通れる格子まで。
- * allowCell: 目的の建物の格子は通れるとみなす（扉に入るため）。
+ * 何コマかに分けて進める A*（遠い旅の道。一本で数十万升をなめることがあり、一コマで引き終えると重い）。
+ * step で、調べる升目の数（budget）ずつ進める。世界が変わらなければ、答えは findPath と同じ。
+ * 途中の値は一つしか持たないので、ほかの PathJob が間に進めると、次の step で初めから引き直す（答えは同じ）。
  */
-export function findPath(world: World, sx: number, sy: number, tx: number, ty: number, allowOwner = -1, maxNodes = 30000): number[] | null {
-  const start = world.cellOf(sx, sy);
-  const goal = standCell(world, tx, ty, allowOwner);
-  if (goal < 0) return null;
-  if (start === goal) return [];
-  // 別の陸の塊なら、道はない（地図全体をなめる前に分かる）。
-  {
-    const lab = landLabels(world);
-    if (lab[start] >= 0 && lab[goal] >= 0 && lab[start] !== lab[goal]) return null;
+export class PathJob {
+  readonly start: number;
+  readonly goal: number;
+  readonly allowOwner: number;
+  readonly maxNodes: number;
+  /** 調べた升目の数（初めから引き直すと 0 に戻る）。 */
+  nodes = 0;
+  done = false;
+  /** 引き終えた道（始点を含まない）。道がなければ null。 */
+  result: number[] | null = null;
+  constructor(readonly world: World, sx: number, sy: number, tx: number, ty: number, allowOwner = -1, maxNodes = 30000) {
+    this.start = world.cellOf(sx, sy);
+    this.goal = standCell(world, tx, ty, allowOwner);
+    this.allowOwner = allowOwner;
+    this.maxNodes = maxNodes;
+    if (this.goal < 0) this.finish(null);
+    else if (this.start === this.goal) this.finish([]);
+    else {
+      // 別の陸の塊なら、道はない（地図全体をなめる前に分かる）。
+      const lab = landLabels(world);
+      if (lab[this.start] >= 0 && lab[this.goal] >= 0 && lab[this.start] !== lab[this.goal]) this.finish(null);
+    }
   }
-  curStamp++;
-  if (curStamp > 4e9) { stamp.fill(0); curStamp = 1; }
+  private finish(r: number[] | null): void {
+    this.done = true;
+    this.result = r;
+    if (jobOn === this) jobOn = null;
+  }
+  /** 升目を budget まで調べて進める。引き終えたら true（答えは result）。 */
+  step(budget: number): boolean {
+    if (this.done) return true;
+    if (jobOn !== this) {
+      jobBuf ??= newBuf();
+      begin(jobBuf, this.start, this.goal);
+      jobOn = this;
+      this.nodes = 0;
+    }
+    const r = expand(jobBuf!, this.world, this.start, this.goal, this.allowOwner, this.maxNodes, this.nodes, budget);
+    if (r.done) this.finish(r.path);
+    else this.nodes = r.nodes;
+    return this.done;
+  }
+}
+
+/** 道探しを始める：始点だけを候補に入れる。 */
+function begin(buf: SearchBuf, start: number, goal: number): void {
+  buf.cur++;
+  if (buf.cur > 4e9) { buf.stamp.fill(0); buf.cur = 1; }
+  const W = GRID_W, gx1 = goal % W, gy1 = (goal / W) | 0;
+  buf.heap.clear();
+  buf.stamp[start] = buf.cur;
+  buf.g[start] = 0;
+  buf.came[start] = -1;
+  const dx = Math.abs((start % W) - gx1), dy = Math.abs(((start / W) | 0) - gy1);
+  buf.heap.push(start, Math.max(dx, dy) + 0.414 * Math.min(dx, dy));
+}
+
+/** expand の答え。done なら path が答え（道がなければ null）、まだなら nodes がそこまでに調べた升目の数。 */
+const expanded: { done: boolean; path: number[] | null; nodes: number } = { done: false, path: null, nodes: 0 };
+
+/**
+ * 候補を広げる。調べた升目が nodes から数えて maxNodes を越えたら道なし、この呼び出しで budget 升を調べたら、そこで止める
+ * （止めても候補の山と途中の値はそのままなので、続きから同じ順で調べる）。
+ */
+function expand(buf: SearchBuf, world: World, start: number, goal: number, allowOwner: number, maxNodes: number, nodes: number, budget: number): typeof expanded {
   // 通れるとみなすのは、空いた升目・閉じた門（着けば見張りが開けて通すので、道は開け閉めに関わらない）・目的の建物の升目。
   // 繰り返しの中は、関数を呼ばずに型付き配列を直に読む（遠い旅の道は数十万升をなめるので）。
   const nav = world.nav, owner = world.navOwner, FREE = N_FREE, GATE = N_GATE, W = GRID_W, H = GRID_H;
-  const st = stamp, gs = gScore, cm = came, cs = curStamp;
+  const st = buf.stamp, gs = buf.g, cm = buf.came, cs = buf.cur, open = buf.heap;
   const gx1 = goal % W, gy1 = (goal / W) | 0;
-  const open = pathHeap;
-  open.clear();
-  st[start] = cs;
-  gs[start] = 0;
-  cm[start] = -1;
-  {
-    const dx = Math.abs((start % W) - gx1), dy = Math.abs(((start / W) | 0) - gy1);
-    open.push(start, Math.max(dx, dy) + 0.414 * Math.min(dx, dy));
-  }
-  let nodes = 0;
+  const out = expanded;
+  out.done = true;
+  out.path = null;
+  let spent = 0;
   while (open.size) {
+    if (spent >= budget) { out.done = false; out.nodes = nodes; return out; }
     const cur = open.pop();
     const cx = cur % W, cy = (cur / W) | 0;
     const g0 = gs[cur];
@@ -404,15 +465,17 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
       if (open.topPri > g0 + (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)) * 1.001 + 1e-6) continue;
     }
     if (cur === goal) {
-      const out: number[] = [];
+      const path: number[] = [];
       let c = cur;
       while (c !== start && c >= 0) {
-        out.push(c);
+        path.push(c);
         c = cm[c];
       }
-      return out.reverse();
+      out.path = path.reverse();
+      return out;
     }
-    if (++nodes > maxNodes) return null;
+    if (++nodes > maxNodes) return out;
+    spent++;
     for (let d = 0; d < 8; d++) {
       const nx = cx + DX[d], ny = cy + DY[d];
       if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
@@ -436,7 +499,26 @@ export function findPath(world: World, sx: number, sy: number, tx: number, ty: n
       open.push(nk, g + (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)) * 1.001);
     }
   }
-  return null;
+  return out;
+}
+
+/**
+ * A*。始点から終点までの格子番号の列を返す（始点を含まない）。
+ * 終点が塞がっていれば、その手前の最も近い通れる格子まで。
+ * allowCell: 目的の建物の格子は通れるとみなす（扉に入るため）。
+ */
+export function findPath(world: World, sx: number, sy: number, tx: number, ty: number, allowOwner = -1, maxNodes = 30000): number[] | null {
+  const start = world.cellOf(sx, sy);
+  const goal = standCell(world, tx, ty, allowOwner);
+  if (goal < 0) return null;
+  if (start === goal) return [];
+  // 別の陸の塊なら、道はない（地図全体をなめる前に分かる）。
+  {
+    const lab = landLabels(world);
+    if (lab[start] >= 0 && lab[goal] >= 0 && lab[start] !== lab[goal]) return null;
+  }
+  begin(mainBuf, start, goal);
+  return expand(mainBuf, world, start, goal, allowOwner, maxNodes, 0, Infinity).path;
 }
 
 export function cellCenter(k: number): { x: number; y: number } {

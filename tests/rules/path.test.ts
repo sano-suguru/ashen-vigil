@@ -1,11 +1,11 @@
-// 道探し（重さ対策）：遠回りの道も上限の中で見つかる・畑へ向かう住民は毎コマ道を引き直さない・
+// 道探し（重さ対策）：遠回りの道も上限の中で見つかる・遠い道は何コマかに分けて引ける・畑へ向かう住民は毎コマ道を引き直さない・
 // 動く的は少し動いただけでは道を引き直さない。
 // アンデッドの進路（流れ場）：柵と建物を考えた近さが正しく、1 回の計算が軽い。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident } from '../../src/game/types';
 import { GRID_W, GRID_H, CELL, RAID_RANGE } from '../../src/game/constants';
-import { findPath, residentPassable, cellCenter, standCell, FlowField, N_BUILDING, N_BLOCK, N_WALL, N_GATE, N_FREE, sameLand, landParts } from '../../src/world/nav';
+import { findPath, PathJob, residentPassable, cellCenter, standCell, FlowField, N_BUILDING, N_BLOCK, N_WALL, N_GATE, N_FREE, sameLand, landParts } from '../../src/world/nav';
 import * as Residents from '../../src/game/residents';
 import * as Village from '../../src/game/village';
 import { G_WATER } from '../../src/world/world';
@@ -94,6 +94,50 @@ describe('道探し', () => {
     g.world.navVersion++;
     Residents.walkTo(g, r, to.x + d / 4 + CELL * 4, to.y, STEP);
     expect(r.pathFor).not.toBe(second);
+  });
+});
+
+describe('何コマかに分ける道探し（遠い旅の道）', () => {
+  /** 遠く離れた二つの集落。 */
+  const far = (g: Game) => {
+    const ss = g.settlements.filter((s) => !s.fallen);
+    let best = [ss[0], ss[1]], bd = 0;
+    for (const a of ss) for (const b of ss) { const d = Math.hypot(a.x - b.x, a.y - b.y); if (d > bd && sameLand(g.world, a.x, a.y, b.x, b.y)) { bd = d; best = [a, b]; } }
+    return best;
+  };
+
+  test('少しずつ進めても、答えは一度に引いた道と同じ', () => {
+    const g = newGame();
+    const [a, b] = far(g);
+    const whole = findPath(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    expect(whole && whole.length).toBeGreaterThan(50);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    let steps = 0;
+    while (!job.step(200)) steps++;
+    expect(steps).toBeGreaterThan(1);
+    expect(job.result).toEqual(whole);
+  });
+
+  test('間にほかの道探しや、ほかの分ける道探しが走っても、答えは変わらない', () => {
+    const g = newGame();
+    const [a, b] = far(g);
+    const whole = findPath(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 400000);
+    const other = new PathJob(g.world, b.x, b.y, a.x, a.y, -1, 400000);
+    for (let i = 0; !job.done; i++) {
+      job.step(300);
+      findPath(g.world, a.x, a.y, a.x + 200, a.y + 100);
+      if (i % 3 === 0) other.step(300); // 途中の値を取られたら、次は初めから引き直す
+    }
+    expect(job.result).toEqual(whole);
+  });
+
+  test('道のない所（別の陸・上限を越える）は、空でなく null を返す', () => {
+    const g = newGame();
+    const [a, b] = far(g);
+    const job = new PathJob(g.world, a.x, a.y, b.x, b.y, -1, 50);
+    while (!job.step(1000));
+    expect(job.result).toBeNull();
   });
 });
 

@@ -822,6 +822,11 @@ export interface SettlementSeen {
 /** 生き残りの集落。どれも聖堂を中心にする。設計書 §3・§14。 */
 export interface Settlement {
   id: number;
+  /**
+   * 開いた後に、続くコマで一つずつ縄を張る物（墓地・最初の畑。village.ts の update）。開いた一コマが重くならないように
+   * （置き場所探しは候補が数千あり、集落を開く一コマで全部探すと重い）。
+   */
+  startPlans?: ('graveplot' | 'farm')[];
   /** 数字で進める間に採った木材の、まだ木を切った形にしていない分（growth.ts が木を切り株にする）。 */
   woodCut?: number;
   name: string;
