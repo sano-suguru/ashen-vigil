@@ -67,7 +67,7 @@ export const BODY = {
 };
 
 /**
- * 武器ごとの連撃（§44 の試し）。どの武器も同じ三連撃にせず、武器の個性を出す。
+ * 武器ごとの連撃（§44）。どの武器も同じ三連撃にせず、武器の個性を出す。
  * t は振りの長さの倍率、dmg は一撃の倍率、arc は斬る幅の倍率、range は届く長さに足す分、knock は押し戻しの倍率、
  * cost はスタミナの倍率、heavy は重い一撃（画面の揺れと止めを強め、構えを削る）、daze は屍者などを短くよろめかせる秒。
  * 剣：軽い二振りと、広く重い薙ぎの三連撃。槍：突きと、踏み込んで深く突く二連。棒：速い二連打の二打目でよろめかせる。
@@ -93,7 +93,7 @@ export const COMBO: Record<Hero.WeaponKind, ComboStep[]> = {
 };
 /** 振り終えてから次の段へつなげられる秒。 */
 const COMBO_GAP = 0.3;
-/** パリィ（§44 の試し）：盾を構えた瞬間から window 秒の間に正面から受けた一撃は弾く。続けて構え直しても cd 秒は弾けない。stagger は弾かれた敵がよろめく秒。 */
+/** パリィ（§44）：盾を構えた瞬間から window 秒の間に正面から受けた一撃は弾く。続けて構え直しても cd 秒は弾けない。stagger は弾かれた敵がよろめく秒。 */
 export const PARRY = { window: 0.18, cd: 0.6, stagger: 1.2, buffer: 0.15 } as const;
 // 敵ごとの繰り返しの中で使うので、手元の値に写す（CLAUDE.md）。undead.ts とは互いに読み込み合うので、USTATS は初めて使う時に写す。
 const STAND_HOLD = STAND_.hold;
@@ -153,7 +153,7 @@ export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, d
 export function update(g: Game, dt: number, input: BodyInput | null): void {
   const k = g.body;
   updateShots(g, dt);
-  // 構えの入力と連撃のつなぎの間・続けて弾けない間は、早く戻る時（倒れた・建物の中・高い所・手作業）も進める（§44 の試し）。
+  // 構えの入力と連撃のつなぎの間・続けて弾けない間は、早く戻る時（倒れた・建物の中・高い所・手作業）も進める（§44）。
   //   戻った最初のコマに、押していない構えで弾いたり、前の振りの続きの段が出たりしないように。
   const blockNow = !!input?.block, pressed = (blockNow && !k.blockIn) || !!input?.blockTap;
   k.blockIn = blockNow;
@@ -201,7 +201,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   if (k.parryT) k.parryT = Math.max(0, k.parryT - dt);
   // 行動の進行。
   if (k.action !== 'none') {
-    // 重い剣は振りが遅い（攻撃の時だけ時間をゆっくり進める）。連撃の段ごとに振りの長さが違う（§44 の試し）。
+    // 重い剣は振りが遅い（攻撃の時だけ時間をゆっくり進める）。連撃の段ごとに振りの長さが違う（§44）。
     k.actionT += k.action === 'attack' ? (dt * Hero.swingSpeed(g)) / ((gearDef(k, 'sword').slow ?? 1) * comboStep(g).t) : dt;
     if (k.action === 'attack') {
       if (!k.hitDone && k.actionT >= BODY.attackHit) {
@@ -225,7 +225,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     }
   }
 
-  // 防御。構えた瞬間だけ、受ければ弾ける（パリィ。§44 の試し）。構え直しを連打しても続けては弾けない。
+  // 防御。構えた瞬間だけ、受ければ弾ける（パリィ。§44）。構え直しを連打しても続けては弾けない。
   // 弾けるのは構えを押した瞬間（少し早く押した分は覚えておく）だけ（押したまま振り終えて・打たれて構えが戻った時は弾かない）。
   //   押してすぐ離しても、弾ける間は弾く（構えた瞬間の盾で受ける）。
   const canGuard = k.offhand === 'shield' && k.action === 'none' && k.stamina > 0;
@@ -239,7 +239,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
   }
 
-  // 攻撃。武器ごとの連撃（§44 の試し）：振っている間に押しておくか、振り終えてすぐ押せば次の段。最後の段の後は初めから。
+  // 攻撃。武器ごとの連撃（§44）：振っている間に押しておくか、振り終えてすぐ押せば次の段。最後の段の後は初めから。
   // 構えを押している・押したのを覚えている・弾ける間が開いている時は構えている（松明では構えられないので、連撃も切らない）。
   const guarding = k.offhand === 'shield' && (inp.block || (k.parryBuf ?? 0) > 0 || (k.parryT ?? 0) > 0);
   if (guarding || inp.dodge) { k.comboQ = false; if (guarding) k.comboGapT = 0; } // 構えている間・回避を押した時は、溜めた次の段を出さない（盾を下ろして振らない・回避を呑まない）。構えたら連撃は切れる
@@ -450,7 +450,7 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
 }
 
 /**
- * パリィ（§44 の試し）：構えた瞬間に受けた一撃を弾く。スタミナも体力も減らず、打った敵はよろめいて構えも崩れる（その間は正面からも斬れる）。
+ * パリィ（§44）：構えた瞬間に受けた一撃を弾く。スタミナも体力も減らず、打った敵はよろめいて構えも崩れる（その間は正面からも斬れる）。
  * 打った敵が見つからなければ弾かない（ふつうに盾で受ける）。
  */
 function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
@@ -482,7 +482,7 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   return true;
 }
 
-/** from は打った者の向き。画面は打った者から離れる向きへ押される（§44 の試し）。 */
+/** from は打った者の向き。画面は打った者から離れる向きへ押される（§44）。 */
 function applyDamage(g: Game, dmg: number, from: number): void {
   const k = g.body;
   k.hp = Math.max(0, k.hp - dmg);

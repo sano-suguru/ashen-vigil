@@ -66,7 +66,7 @@ export interface Fx {
   color?: string;
   /** 当たりの閃きの形（§38）：斬る（剣・斧）・突く（槍・矢）・打つ（棒・槌・石）。 */
   style?: Strike;
-  /** とどめの一撃の火の粉・血（§44 の試し）：多く、遠くまで散る。 */
+  /** とどめの一撃の火の粉・血（§44）：多く、遠くまで散る。 */
   big?: boolean;
   /** 矢・落とす石の行き先（kind が 'arrow'・'stone' の時。x・y・z から飛ぶ）。 */
   tx?: number;
@@ -426,9 +426,9 @@ export class Game {
   watchPostHold = new Map<number, { x: number; y: number; sx: number; sy: number; day: number; nav: number }>();
   /** 叩かれている柵のために登った高い所（住民ごと。叩かれなくなったら降りて持ち場へ戻るため。保存しない。residents.ts）。 */
   watchStruckPerch = new Map<number, object>();
-  /** 前線の持ち場で登った高い所（住民ごと。前線が解けたら降りて持ち場へ戻るため。§44 の試し。保存しない。residents.ts）。 */
+  /** 前線の持ち場で登った高い所（住民ごと。前線が解けたら降りて持ち場へ戻るため。§44。保存しない。residents.ts）。 */
   watchFrontPerch = new Map<number, object>();
-  /** 傷を負って聖堂へ退いている夜番（前線の並びから外して詰めるため。§44 の試し。保存しない。residents.ts）。 */
+  /** 傷を負って聖堂へ退いている夜番（前線の並びから外して詰めるため。§44。保存しない。residents.ts）。 */
   watchFalling = new Set<number>();
   /** 夜に破れ目を塞いでいる途中の手間（壁ごとの秒。夜明けに空にする。保存しない。residents.ts）。 */
   watchPlug = new Map<number, number>();
@@ -468,15 +468,15 @@ export class Game {
   /** 新しい記録（UI が拾う）。 */
   newLog: LogEntry[] = [];
   shake = 0;
-  /** 揺れの向き（世界の角度。§44 の試し）。打った・打たれた向きへ画面が押される。null は向きのない揺れ。保存しない。 */
+  /** 揺れの向き（世界の角度。§44）。打った・打たれた向きへ画面が押される。null は向きのない揺れ。保存しない。 */
   shakeA: number | null = null;
   /** 向きを付けた揺れの、今の残りの強さ。後から向きのない揺れでこれより強く揺れたら、向きは捨てる。 */
   shakeAMax = 0;
-  /** とどめの止め・揺れ・音を出した時（一振りで何体倒しても一度だけ。§44 の試し）。保存しない。 */
+  /** とどめの止め・揺れ・音を出した時（一振りで何体倒しても一度だけ。§44）。保存しない。 */
   finishAt = -1;
   /** ヒットストップ（主人公の一撃が当たった瞬間に、画面の進みを止める秒。§38）。描く側（main.ts）が使い、シミュレーションは止めない。保存しない。 */
   hitStop = 0;
-  /** 主人公が最後にアンデッドを斬ってからの残り秒（夜の守り手が踏みとどまる。§44 の試し）。保存しない。 */
+  /** 主人公が最後にアンデッドを斬ってからの残り秒（夜の守り手が踏みとどまる。§44）。保存しない。 */
   heroFightT = 0;
   /** 主人公の一撃を当てている間だけ立つ（undead.ts の strikeByHero）。fire は松明、melee は手の武器。保存しない。 */
   heroStrike = false;
@@ -510,7 +510,7 @@ export class Game {
   gone: Building[] = [];
   /** その夜に破れ目を叫んだ集落（同じ夜の次の破れ目は「も」で言う。夜明けに空にする。保存しない。watch.ts）。 */
   watchNightCried = new Set<number>();
-  /** 群れの来る方角に作った前線（集落 ID → 向き・波・押し返したか。§44 の試し）。保存しない。 */
+  /** 群れの来る方角に作った前線（集落 ID → 向き・波・押し返したか。§44）。保存しない。 */
   watchFront = new Map<number, import('./watch').Front>();
   /** 打って出ている一団（集落 ID → 先頭と、ついて行った者。§45）。保存しない。 */
   sorties = new Map<number, import('./sortie').Sortie>();
@@ -819,7 +819,7 @@ export class Game {
     if (r.record.length > 60) r.record.splice(1, 1);
   }
 
-  /** 打った・打たれた向き a（世界の角度）へ、強さ amount で画面を押す（§44 の試し）。 */
+  /** 打った・打たれた向き a（世界の角度）へ、強さ amount で画面を押す（§44）。 */
   kick(amount: number, a: number): void {
     // 今の揺れより弱い一撃は、向きを付けない（強い揺れを弱い一撃の向きへ押さない）。
     if (amount >= this.shake) { this.shakeA = a; this.shakeAMax = amount; }

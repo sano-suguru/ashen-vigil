@@ -59,7 +59,7 @@ interface UStat {
 }
 
 export const USTATS: Record<UndeadKind, UStat> = {
-  // 屍者は柔らかく、多く来る（§44 の試し）：一体の硬さでなく、数と囲まれることで怖くする。一晩の強さの目安では半分と数える。
+  // 屍者は柔らかく、多く来る（§44）：一体の硬さでなく、数と囲まれることで怖くする。一晩の強さの目安では半分と数える。
   zombie: { name: '屍者', hp: 40, guard: 0, speed: 15, dmg: 12, bdmg: 3, wind: 0.75, cd: 1.1, range: 18, cost: 0.5 },
   skeleton: { name: '骸骨兵', hp: 70, guard: 64, speed: 21, dmg: 16, bdmg: 4, wind: 0.55, cd: 1.2, range: 20, cost: 2 },
   wraith: { name: '死霊', hp: 46, guard: 0, speed: 27, dmg: 9, bdmg: 0, wind: 0.45, cd: 1.3, range: 16, cost: 2 },
@@ -578,14 +578,14 @@ export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: n
 }
 
 /**
- * 波の出方（§44 の試し）。rate は波の間に一秒あたり湧かせる見込み（前は 4 で、少しずつ湧いた）、spread は場所の半径に対する散らばり、
+ * 波の出方（§44）。rate は波の間に一秒あたり湧かせる見込み（前は 4 で、少しずつ湧いた）、spread は場所の半径に対する散らばり、
  * near は波の場所を選ぶ時、前の夜に破られた方角に寄せる倍率。
  * flank は波の枠のうち別働隊に回す割合、apart は別働隊の場所が本隊の場所から離れているべき向きの差（集落から見て）。
  */
 export const WAVE = { rate: 14, spread: 0.3, near: 2, flank: 0.2, apart: Math.PI / 3 } as const;
 
 /**
- * 波 w が来る場所を一つ選ぶ（§44 の試し。§15：大きな場所ほど眠る死者が多く、前の夜に破った方角はまた狙われやすい）。
+ * 波 w が来る場所を一つ選ぶ（§44。§15：大きな場所ほど眠る死者が多く、前の夜に破った方角はまた狙われやすい）。
  * 選んだ場所は raid.waves に覚え、その波の間は変えない。
  */
 function waveSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']>, w: number, sites: ReturnType<typeof raidSites>): (typeof sites)[number] | null {
@@ -636,7 +636,7 @@ function flankSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']
 /** 打たれて血でなく骨の火花が散る者。 */
 const boneOf = (u: Undead): boolean => u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
 
-/** n0 番目から後に湧いた者を、波 wave に入れる（§44 の試し）。 */
+/** n0 番目から後に湧いた者を、波 wave に入れる（§44）。 */
 function tagWave(g: Game, n0: number, wave: number, flank: boolean): void {
   for (let i = n0; i < g.undead.length; i++) { g.undead[i].wave = wave; if (flank) g.undead[i].flank = true; }
 }
@@ -674,7 +674,7 @@ function updateSpawning(g: Game, dt: number): void {
     if (!raid || st.fallen || !g.detailed.has(st.id) || raid.spawned >= raid.budget) continue;
     const target = Math.round(raid.budget * Math.min(1, allowed + 1e-6));
     if (raid.spawned >= target) continue;
-    // 波は一つの場所からまとめて出る（§44 の試し）：少しずつ湧くと「来た」が分からないので、短い間に続けて出す。
+    // 波は一つの場所からまとめて出る（§44）：少しずつ湧くと「来た」が分からないので、短い間に続けて出す。
     if (!g.rng.chance(dt * WAVE.rate)) continue;
     const all = raidSites(g, st);
     if (!all.length) continue;
@@ -714,7 +714,7 @@ function updateSpawning(g: Game, dt: number): void {
     if (kind === 'zombie' && USTATS.cart.cost <= raid.budget - raid.spawned && cartRoll(g, raid, s, ageOf(g, st))) {
       const n0 = g.undead.length;
       spawnCart(g, st, s);
-      tagWave(g, n0, wave, flank); // 荷車と引き手も同じ波（§44 の試し。鐘はその場を動かないので波に数えない）
+      tagWave(g, n0, wave, flank); // 荷車と引き手も同じ波（§44。鐘はその場を動かないので波に数えない）
       payFor(g, n0, USTATS.cart.cost);
       raid.spawned += USTATS.cart.cost;
       continue;
@@ -724,7 +724,7 @@ function updateSpawning(g: Game, dt: number): void {
     if (USTATS[kind].cost > raid.budget - raid.spawned) { if (kind === 'horse') raid.horses = (raid.horses ?? 1) - 1; kind = 'zombie'; } // 屍馬は重いので、残りの枠に収まらなければ屍者のまま
     // 屍犬：三〜四匹の群れで、まとめて出る。
     // 墓虫：墓所から来る群れの、屍者の枠の 1 割が一つの群れになる。
-    // 屍者は前の半分と数えるので、残りが屍者一体分しかない時に、それより重い物（墓虫の群れ・犬の群れ・吊られ屍）へ変えない（§44 の試し）。
+    // 屍者は前の半分と数えるので、残りが屍者一体分しかない時に、それより重い物（墓虫の群れ・犬の群れ・吊られ屍）へ変えない（§44）。
     const room = raid.budget - raid.spawned;
     const swarmN = kind === 'zombie' ? swarmSize(g, raid, s, ageOf(g, st)) : 0;
     if (swarmN > 0 && room < 1) raid.swarms = (raid.swarms ?? 1) - 1; // 枠に収まらず湧かせなかった群れは、今夜の数に入れない
@@ -761,11 +761,11 @@ function updateSpawning(g: Game, dt: number): void {
     if (flank) u.flank = true;
     if (hangAt) u.hang = true;
     applyVariant(g, u, v);
-    // 枝絡みは連れ立たず一体で待つので、吊られ屍と同じく前の一体分（§44 の試し）。
+    // 枝絡みは連れ立たず一体で待つので、吊られ屍と同じく前の一体分（§44）。
     const cost = v === 'thorn' ? THORN_COST : USTATS[kind].cost;
     raid.spawned += cost;
     u.paid = cost;
-    // 屍者は二体ずつ連れ立って来る（§44 の試し）：一組で前の一体分。種類のくじの割合を変えずに、屍者の数だけを倍にする。
+    // 屍者は二体ずつ連れ立って来る（§44）：一組で前の一体分。種類のくじの割合を変えずに、屍者の数だけを倍にする。
     if (kind === 'zombie' && v !== 'thorn' && raid.spawned + USTATS.zombie.cost <= target) { // 連れも、その波の分の内で
       // 連れは、集落へ向かう向きの横に肩を並べて立つ（§15：一様に散らさない。並んで歩いて来る形）。
       const b = Math.atan2(st.y - y, st.x - x) + (g.rng.chance(0.5) ? 1 : -1) * Math.PI / 2;
@@ -812,7 +812,7 @@ export function promoteArmor(g: Game, raid: { armors?: number }, site: { biome?:
 export function strikeArmor(g: Game, u: Undead, dmg: number, guardMul = 1): void {
   if (u.deadT > 0) return;
   if (u.staggerT > 0 && u.guard <= 0) {
-    // 膝をついた間：留め具が外れて、傷がそのまま（倍で）通る（弾かれてよろめいただけの間は、構えのまま受ける。§44 の試し）。
+    // 膝をついた間：留め具が外れて、傷がそのまま（倍で）通る（弾かれてよろめいただけの間は、構えのまま受ける。§44）。
     g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 8, life: 0.3 });
     damageUndead(g, u, dmg * ARMOR.brokenMul, 0, 0);
     return;
@@ -1901,7 +1901,7 @@ export function drop(g: Game, u: Undead): void {
   let hit = false;
   const k = g.body;
   const under = (x: number, y: number) => dist(x, y, u.x, u.y) < HANG.hit;
-  if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない（§44 の試し）
+  if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない（§44）
   for (const r of g.residents) {
     if (!under(r.x, r.y) || !preyResident(g, GROUND, r)) continue;
     hurtResident(g, r, dmg, u.kind);
@@ -1999,7 +1999,7 @@ export function update(g: Game, dt: number): void {
     if (u.staggerT > 0) {
       u.staggerT -= dt;
       if (u.staggerT <= 0) {
-        // 空の鎧は立ち直ると構えも戻る。弾かれてよろめいた者は、弾かれる前の構えに戻る（§44 の試し）。
+        // 空の鎧は立ち直ると構えも戻る。弾かれてよろめいた者は、弾かれる前の構えに戻る（§44）。
         u.guard = u.parryGuard != null ? u.parryGuard : u.kind === 'armor' ? (u.guard > 0 ? u.guard : u.maxGuard) : u.maxGuard * 0.5;
         u.parryGuard = undefined;
         u.rising = undefined;
@@ -2551,7 +2551,14 @@ export function updateGas(g: Game, dt: number): void {
     for (const r of g.residents) {
       // 瘴気は台の上にも届き、建物の中には届かない（height.ts）。
       if (r === hero || r.infectedDay != null || c.hit.includes(r.id) || !reachesH(AIR, residentLevel(g, r))) continue;
-      if (Math.abs(r.x - c.x) > c.r || dist(r.x, r.y, c.x, c.y) > c.r) continue;
+      // NPC の騎士は体（npc.ts）が動き、住民の記録の位置は動かないので、体の所で測る。体のない騎士は見えず、どこにもいない。
+      let x = r.x, y = r.y;
+      if (r.job === 'knight') {
+        const n = g.npcs.find((o) => o.rid === r.id && !o.gone && !o.dead);
+        if (!n) continue;
+        x = n.x; y = n.y;
+      }
+      if (Math.abs(x - c.x) > c.r || dist(x, y, c.x, c.y) > c.r) continue;
       c.hit.push(r.id);
       if (g.rng.chance(GAS.infect)) Funeral.infect(g, r);
     }
@@ -2585,7 +2592,7 @@ function leaveDebris(g: Game, u: Undead, byHand: boolean): void {
 }
 
 /**
- * 主人公のとどめの一撃（§44 の試し）：ふつうの当たりとはっきり違って見えるようにする。止めを長く、画面を打った向きへ強く押し、
+ * 主人公のとどめの一撃（§44）：ふつうの当たりとはっきり違って見えるようにする。止めを長く、画面を打った向きへ強く押し、
  * 亡骸を遠くへ滑らせ、火の粉と血を多く遠くまで散らし、倒れた所に血の溜まりを残す。重く鈍い音を重ねる。
  */
 export const FINISH = { stop: 0.16, shake: 0.4, knock: 1.8 };

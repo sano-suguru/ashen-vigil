@@ -1,6 +1,6 @@
 // 住民。欲求（満腹・体力・健康）、職業ごとの仕事、夜の籠城、出生と死。設計書 §6。
 import type { Game, Strike } from './game';
-import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos } from './types';
+import type { Corpse, Resident, Task, TaskKind, Building, Resource, Settlement, Remains, Gate as GatePos, NpcKnight } from './types';
 import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff } from '../core/math';
 import { HUNT_PICK } from './wildlife';
@@ -37,7 +37,7 @@ const stepAway: typeof Brawl.stepAway = (g, me, u, step, ok) => (awayL ??= Brawl
 const swingGap: typeof Brawl.swingGap = (b, sk, hurt) => (gapL ??= Brawl.swingGap)(b, sk, hurt);
 
 /**
- * 主人公が、守り手の立つ所（持ち場か前線）のそばの地面で戦っている（夜の守り手が踏みとどまる。§44 の試し）。
+ * 主人公が、守り手の立つ所（持ち場か前線）のそばの地面で戦っている（夜の守り手が踏みとどまる。§44）。
  * 守り手が今いる所でなく立つ所で測る（聖堂へ退く途中で主人公に近づいて引き返し、持ち場へ戻る途中で離れてまた退く、を繰り返さないように）。
  */
 function rallied(g: Game, at: { x: number; y: number }): boolean {
@@ -588,8 +588,10 @@ function nightPriest(g: Game, r: Resident, dt: number): boolean {
   if (!Watch.alarmOf(g, s)) {
     const gu = healGaveUp.get(r);
     const skip = gu && gu.until > nowOf(g) ? gu.id : -1;
+    // 昼の手当てと同じく、診に行けない騎士へは出ていかない（出てすぐやめ、戻ってはまた出るのを繰り返す）。
+    const canHeal = (rid: number) => { const kr = g.resident(rid); return !!kr && healAt(g, kr, s) != null; };
     const n = g.npcs.find((o) => o.sid === s.id && o.rid != null && o.rid !== skip && !o.dead && !o.gone && o.hp < o.maxHp * 0.7
-      && tended.get(o.rid) !== day && dist(o.x, o.y, ch.doorX, ch.doorY) < 50 && !enemyNear(g, o.x, o.y));
+      && tended.get(o.rid) !== day && dist(o.x, o.y, ch.doorX, ch.doorY) < 50 && !enemyNear(g, o.x, o.y) && canHeal(o.rid));
     if (n) {
       tended.set(n.rid!, day);
       nightCall.set(r, { rid: n.rid!, day, done: false });
@@ -882,6 +884,34 @@ export function heldBy(g: Game, who: object): { x: number; y: number } | null {
   return h && h.until > nowOf(g) ? h : null;
 }
 
+/**
+ * 司祭が診に行く所（相手の足元。騎士は体の所）。診られない相手なら null。
+ * 仕事を選ぶ所と進める所で同じ物を見る（選んだ仕事をその場で捨てると、毎コマ選び直して歩く姿のまま動かない）。
+ */
+function healAt(g: Game, o: Resident, home: Settlement): { x: number; y: number; kb: NpcKnight | undefined } | null {
+  if (!o.alive || o.inside != null) return null;
+  // 騎士は体（npc.ts）が動いているので、体の所へ行き、体の傷を診る（§39）。体のない騎士（騎士の主人公）は、話しかけて診てもらう（body.ts の priestHeal）。
+  const kb = o.job === 'knight' ? g.npcs.find((n) => n.rid === o.id && !n.gone && !n.dead) : undefined;
+  // 祭壇へ挑みに出た騎士は診ない（§39）。
+  // 柵の輪の外へ離れた騎士も、追わない。
+  if (o.job === 'knight' && (!kb || kb.assault != null || kb.duel != null || dist(kb.x, kb.y, home.x, home.y) >= RING_R + 40)) return null;
+  if (kb) return { x: kb.x, y: kb.y, kb };
+  const f = footOf(g, o); // 高い所の見張りは、登り口で診る（立つ所は建物の上で歩けない）
+  return { x: f.x, y: f.y, kb: undefined };
+}
+
+/** 感染した人を、並べた順に診に行く（診に行けない人と、追って諦めたばかりの人は飛ばす）。診に行けば true。 */
+function healSick(g: Game, r: Resident, s: Settlement, sick: Resident[]): boolean {
+  const gu = healGaveUp.get(r);
+  const skip = gu && gu.until > nowOf(g) ? gu.id : -1;
+  for (const o of sick) {
+    if (o.id === skip) continue;
+    const at = healAt(g, o, s);
+    if (at) { setTask(g, r, 'heal', at.x, at.y, o.id); return true; }
+  }
+  return false;
+}
+
 /** 司祭が診る相手：体力が 7 割を切った住民と騎士（騎士は体で測る。§39）。いちばん深い傷から。 */
 function hurtTarget(g: Game, r: Resident, s: Settlement): { id: number; x: number; y: number } | null {
   let best: { id: number; x: number; y: number; f: number } | null = null;
@@ -894,6 +924,8 @@ function hurtTarget(g: Game, r: Resident, s: Settlement): { id: number; x: numbe
   }
   for (const n of g.npcs) {
     if (n.rid === skip || n.sid !== s.id || n.rid == null || n.dead || n.gone || n.assault != null || n.duel != null || n.hp >= n.maxHp * 0.7 || dist(n.x, n.y, s.x, s.y) >= RING_R + 40) continue;
+    const o = g.resident(n.rid);
+    if (!o || !healAt(g, o, s)) continue;
     if (!best || n.hp / n.maxHp < best.f) best = { id: n.rid, x: n.x, y: n.y, f: n.hp / n.maxHp };
   }
   return best;
@@ -948,7 +980,7 @@ function pickDayTask(g: Game, r: Resident): void {
       // 薬師：感染した人を薬草で治す。なければ遠くの沼まで薬草を摘みに行く（§26 G）。
       const cost = Jobs.herbCost(g, s);
       const sick = g.rOf(s).filter((o) => o.infectedDay != null && o.inside == null && s.stock.herb >= cost && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
-      if (sick.length) { setTask(g, r, 'heal', sick[0].x, sick[0].y, sick[0].id); return; }
+      if (healSick(g, r, s, sick)) return;
       if (s.stock.herb < 12) {
         const h = nearestProp(g, r, 'herb', 900);
         if (h != null) { const p = g.world.props[h]; setTask(g, r, 'chop', p.x, p.y + 5, h); return; }
@@ -978,12 +1010,8 @@ function pickDayTask(g: Game, r: Resident): void {
     case 'priest': {
       // 感染を診る（薬草があれば治し、なければ一日遅らせる）。設計書 §19。
       const sick = g.rOf(s).filter((o) => o.infectedDay != null && o.inside == null && (s.stock.herb >= 1 || o.treatedDay == null) && dist(o.x, o.y, s.x, s.y) < RING_R + 40);
-      if (sick.length) {
-        const o = sick.sort((a, b) => (a.infectedDay ?? 0) - (b.infectedDay ?? 0))[0];
-        const f = footOf(g, o);
-        setTask(g, r, 'heal', f.x, f.y, o.id);
-        return;
-      }
+      sick.sort((a, b) => (a.infectedDay ?? 0) - (b.infectedDay ?? 0));
+      if (healSick(g, r, s, sick)) return;
       // 亡骸を弔う。
       if (corpseTask(g, r, true)) return;
       // 近くの祭壇のない場所へ出向いて、骨を弔い清める（§20）。
@@ -1603,14 +1631,9 @@ function runTask(g: Game, r: Resident, dt: number): void {
     }
     case 'heal': {
       const o = g.resident(t.targetId);
-      if (!o || !o.alive || o.inside != null) { r.task = null; return; }
-      // 騎士は体（npc.ts）が動いているので、体の所へ行き、体の傷を診る（§39）。
-      const kb = o.job === 'knight' ? g.npcs.find((n) => n.rid === o.id && !n.gone && !n.dead) : undefined;
-      // 祭壇へ挑みに出た騎士は診ない（§39）。
-      // 柵の輪の外へ離れた騎士も、追わない。
-      if (o.job === 'knight' && (!kb || kb.assault != null || kb.duel != null || dist(kb.x, kb.y, home.x, home.y) >= RING_R + 40)) { r.task = null; return; }
-      const of = footOf(g, o); // 高い所の見張りは、登り口で診る（立つ所は建物の上で歩けない）
-      const ox = kb ? kb.x : of.x, oy = kb ? kb.y : of.y;
+      const at = o ? healAt(g, o, home) : null;
+      if (!o || !at) { r.task = null; return; }
+      const kb = at.kb, ox = at.x, oy = at.y;
       // 相手との間が縮まらないまま 20 秒たったら、やめてほかの仕事へ（§40）。遠い相手へ歩いて近づいている間は数えない。
       // 諦めた相手は、しばらく選び直さない。
       const d = dist(r.x, r.y, ox, oy);
@@ -1978,7 +2001,7 @@ function footOf(g: Game, r: Resident): { x: number; y: number } {
  * なければ持ち場（base）。柵越しには打てないので、破られたらすぐ迎え撃てるよう寄っておく（§36）。
  */
 function guardPost(g: Game, home: Settlement, r: Resident, base: { x: number; y: number }): { x: number; y: number } {
-  // base は持ち場（前線があれば前線の持ち場。§44 の試し）。叩かれている柵があれば、まずそこへ（今破られかけている柵が先）。
+  // base は持ち場（前線があれば前線の持ち場。§44）。叩かれている柵があれば、まずそこへ（今破られかけている柵が先）。
   if (!g.watchStruck.has(home.id) || Watch.callOf(g, home, footOf(g, r).x, footOf(g, r).y, base)) return base;
   // 持ち場のそばに敵がいる間は、遠くの叩かれている柵へは行かない（見張りは門を空けない。門が叩かれても、叩かれている柵には数えないため）。
   const near = Watch.foeNear(g, base.x, base.y);
@@ -2331,7 +2354,7 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     // 上に残るか・上がるかは、延ばす前の届く遠さ（aim）で決める（届く遠さを延ばして、破れ目へ駆け下りる者を減らさない。§45）。
     const stay = alarm ? dist(e.perch.x, e.perch.y, alarm.x, alarm.y) < e.perch.aim
       : hit ? dist(e.perch.x, e.perch.y, hit.x, hit.y) < e.perch.aim
-      : (g.watchStruckPerch.get(r.id) !== e && g.watchFrontPerch.get(r.id) !== e && (r.job === 'watchman' || !frontPost(g, home, r))) || dist(e.at.x, e.at.y, post.x, post.y) < 8; // 前線ができたら、前線の持ち場でない高い所からは降りて並ぶ。前線で登った所からは、前線が解けたら降りる（§44 の試し）
+      : (g.watchStruckPerch.get(r.id) !== e && g.watchFrontPerch.get(r.id) !== e && (r.job === 'watchman' || !frontPost(g, home, r))) || dist(e.at.x, e.at.y, post.x, post.y) < 8; // 前線ができたら、前線の持ち場でない高い所からは降りて並ぶ。前線で登った所からは、前線が解けたら降りる（§44）
     if (armed && stay) {
       Watch.climb(g, home, r, e.at, dt);
       r.state = 'idle';
@@ -2614,7 +2637,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   dropDayTask(r);
   // 警鐘で起きた大人（§36）：戦い慣れていないので、一撃受けたら（か、退く体力を切ったら）聖堂へ退き、その警鐘の間はもう出ない。
   const hit = g.watchRoused.get(home.id)?.get(r.id); // 毎コマ住民ごとに呼ぶので、Game の値を直に読む
-  // 主人公がそばで戦っていれば踏みとどまる（一撃受けても退かず、退く体力も下がる。§44 の試し）。
+  // 主人公がそばで戦っていれば踏みとどまる（一撃受けても退かず、退く体力も下がる。§44）。
   // 打って出てついて行った者は、先頭のそばの立つ所で測る（§45）。
   const sortie = g.sortieOut.size ? followSpot(g, home, r) : null;
   const rally = g.heroFightT > 0 && rallied(g, sortie ?? ((hit != null && alarmOf(g, home)) || frontPost(g, home, r) || watchPostOf(g, home, r)));
@@ -2656,7 +2679,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   const roused = hit != null;
   // 起きた大人は、持ち場でなく破れ目に立つ。
   const base = (roused && alarmOf(g, home)) || watchPostOf(g, home, r);
-  // 群れの来る方角に前線があれば、夜番の持ち場はそこ（§44 の試し）。叫びに応えるか・叩かれている柵へ寄るかも、前線のそばで決める（前線を離れない）。
+  // 群れの来る方角に前線があれば、夜番の持ち場はそこ（§44）。叫びに応えるか・叩かれている柵へ寄るかも、前線のそばで決める（前線を離れない）。
   // 囲まれた主人公のそばにいれば、持ち場（前線）を少し離れて助けに入る（§45）。柵の向こうへは出ない。
   const bs = g.heroBeset;
   const assist = bs && !aloftL(g, r) && Math.abs(bs.x - r.x) < ASSIST_R && dist(bs.x, bs.y, r.x, r.y) < ASSIST_R && !wallBetween(g.world, r.x, r.y, bs.x, bs.y) ? bs : null;
