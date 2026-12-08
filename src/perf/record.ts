@@ -1,8 +1,8 @@
-// 重さの記録（設計書 §43）。重かったコマ（HEAVY_MS 超え）の様子と、ふだんのコマの時間の分布を手元に溜め、まとめて送る。
+// 重さの記録（設計書 §43。開発者に送る記録の一つ）。重かったコマ（HEAVY_MS 超え）の様子と、ふだんのコマの時間の分布を手元に溜める。
 // 送るのは、描画の各段とゲームの各仕組みの時間・その時の状況（夜か・休む早送りか・直前にカメラを回したか…）・画面と GPU だけ。
 // 名前や遊んだ内容（人物・世界の中身）は送らない。
 // 毎コマ走るので軽くする：重くないコマは、分布の数を一つ足すだけ。重いコマだけ、区切りの値を写す。
-// 画面（document・navigator）には触れない。送る手段は外から渡す（main.ts。node のテストでも動かせる）。
+// 画面（document・navigator）には触れない（node のテストでも動かせる）。送るのは src/report が、take() で取り出して。
 
 import { FrameMarks } from '../render/prof';
 
@@ -43,12 +43,8 @@ export interface HeavyFrame extends FrameCtx {
   game: [string, number][];
 }
 
-/** 一度に送る形。Worker（worker/index.ts）の readBatch と合わせる。 */
-export interface PerfBatch {
-  v: 1;
-  /** 開くたびに新しく決める、この回の印（人とは結びつかない）。 */
-  sid: string;
-  build: string;
+/** 一度に送る形（送る記録の perf の欄）。Worker（worker/index.ts の writePerf）と合わせる。 */
+export interface PerfPart {
   gpu: string;
   fx: string;
   w: number;
@@ -62,12 +58,8 @@ export interface PerfBatch {
 }
 
 export interface PerfEnv {
-  sid: string;
-  build: string;
-  /** 送る時の画面と GPU（送るたびに読む。途中で効果の段階や窓の大きさが変わる）。 */
+  /** 取り出す時の画面と GPU（取り出すたびに読む。途中で効果の段階や窓の大きさが変わる）。 */
   screen(): { gpu: string; fx: string; w: number; h: number; dpr: number };
-  /** 送る。届いたかは見ない。 */
-  send(batch: PerfBatch): void;
   now(): number;
 }
 
@@ -129,14 +121,14 @@ export class PerfRecorder {
     if (this.frames[mi].gap < gap) this.frames[mi] = f;
   }
 
-  /** 溜めた分を送り、空にする。数えたコマがなければ送らない。 */
-  flush(): void {
-    if (!this.hist.some((n) => n > 0)) return;
-    const s = this.env.screen();
-    this.env.send({ v: 1, sid: this.env.sid, build: this.env.build, ...s, hist: this.hist, frames: this.frames, dropped: this.dropped });
+  /** 溜めた分を取り出し、空にする。数えたコマがなければ null。 */
+  take(): PerfPart | null {
+    if (!this.hist.some((n) => n > 0)) return null;
+    const out: PerfPart = { ...this.env.screen(), hist: this.hist, frames: this.frames, dropped: this.dropped };
     this.hist = new Array(BUCKETS.length + 1).fill(0);
     this.frames = [];
     this.dropped = 0;
+    return out;
   }
 }
 

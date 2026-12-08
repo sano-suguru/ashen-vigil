@@ -2,11 +2,11 @@
 # 招待リンク（?key=合言葉）を開いた人にだけ見せる（worker/index.ts）。
 # 要る Secrets：CLOUDFLARE_API_TOKEN（Workers の編集権限）・CLOUDFLARE_ACCOUNT_ID・STAGING_KEY（合言葉）。
 # 合言葉は公開のたびに Worker の secret へ入れ直す。変えた時は Secrets を書き換え、この Actions を手で走らせる。
-# 重さの記録（docs/DESIGN.md §43）を読むには、もう一つ CLOUDFLARE_ANALYTICS_TOKEN を Secrets に入れる。
+# 開発者に送る記録（docs/DESIGN.md §43）を読むには、もう一つ CLOUDFLARE_ANALYTICS_TOKEN を Secrets に入れる。
 #   作り方：Cloudflare の管理画面の「API トークン」→「カスタムトークンを作成」で、権限を Account / Account Analytics / Read の一つだけにする
 #   （読み取りだけ。CLOUDFLARE_API_TOKEN とは別のトークンにする）。アカウントは CLOUDFLARE_ACCOUNT_ID と同じものに絞る。
-#   公開のたびに、CLOUDFLARE_ACCOUNT_ID と一緒に Worker の secret へ入れる。ない間も記録は溜まり、集計の口（/__perf）は「まだ鍵がない」と答える。
-#   記録の溜め場所（Analytics Engine のデータセット lychgate_perf）は wrangler.jsonc にあり、初めて書いた時に作られる。管理画面では作らない。
+#   公開のたびに、CLOUDFLARE_ACCOUNT_ID と一緒に Worker の secret へ入れる。ない間も記録は溜まり、集計の口（/__report）は「まだ鍵がない」と答える。
+#   記録の溜め場所（Analytics Engine のデータセット lychgate_report）は wrangler.jsonc にあり、初めて書いた時に作られる。管理画面では作らない。
 name: Deploy staging
 
 on:
@@ -57,11 +57,11 @@ jobs:
           cache: npm
       - if: steps.secrets.outputs.ready == 'true'
         run: npm ci
-      # ステージング向けの組み立てだけが、重さの記録を送る（src/perf/report.ts）。
+      # ステージング向けの組み立てだけが、開発者に記録を送る（src/report/report.ts）。
       - if: steps.secrets.outputs.ready == 'true'
         run: npm run build
         env:
-          VITE_PERF_REPORT: '1'
+          VITE_REPORT: '1'
           VITE_BUILD: ${{ github.sha }}
       # wrangler は package.json の版を使う（手元・クラウド・ここで同じ版）。
       - if: steps.secrets.outputs.ready == 'true'
@@ -81,7 +81,7 @@ jobs:
             exit 0
           fi
           printf '%s' "$STAGING_KEY" | npx wrangler secret put STAGING_KEY
-      # 重さの記録を読む鍵（読み取りだけ）を Worker の secret に入れる。集計の口が Analytics Engine の SQL API を呼ぶのに使う。
+      # 記録を読む鍵（読み取りだけ）を Worker の secret に入れる。集計の口が Analytics Engine の SQL API を呼ぶのに使う。
       - if: steps.secrets.outputs.ready == 'true'
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -89,7 +89,7 @@ jobs:
           CLOUDFLARE_ANALYTICS_TOKEN: ${{ secrets.CLOUDFLARE_ANALYTICS_TOKEN }}
         run: |
           if [ -z "$CLOUDFLARE_ANALYTICS_TOKEN" ]; then
-            echo "::notice::CLOUDFLARE_ANALYTICS_TOKEN が Secrets にないので、重さの記録を読む鍵は入れない（記録は溜まる。集計の口は「まだ鍵がない」と答える）。"
+            echo "::notice::CLOUDFLARE_ANALYTICS_TOKEN が Secrets にないので、記録を読む鍵は入れない（記録は溜まる。集計の口は「まだ鍵がない」と答える）。"
             exit 0
           fi
           printf '%s' "$CLOUDFLARE_ANALYTICS_TOKEN" | npx wrangler secret put CLOUDFLARE_ANALYTICS_TOKEN

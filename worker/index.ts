@@ -4,16 +4,18 @@
 // 合言葉は GitHub の Secrets（STAGING_KEY）に置き、公開の Actions が Worker の secret に入れる。リポジトリには書かない。変えれば全員を締め出せる。
 // 合言葉は 16 文字以上の英数字・-・_ だけ（例：openssl rand -hex 16）。URL にそのまま載せられ、総当たりで当てられない長さにするため。
 
-// 使う所だけの形（Workers の型名を使わない：確かめ tests/rules/perf.test.ts がブラウザの型のまま読み込むため）。
+// 使う所だけの形（Workers の型名を使わない：確かめ tests/rules/report.test.ts がブラウザの型のまま読み込むため）。
 interface Env {
   STAGING_KEY?: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
-  /** 重さの記録の溜め場所（wrangler.jsonc の analytics_engine_datasets）。 */
-  PERF?: { writeDataPoint(point: { indexes?: string[]; blobs?: string[]; doubles?: number[] }): void };
-  /** 重さの記録を読む鍵（Account Analytics の読み取りだけ）と、そのアカウント。公開の Actions が入れる。 */
+  /** 開発者に送る記録の溜め場所（wrangler.jsonc の analytics_engine_datasets）。 */
+  REPORT?: Dataset;
+  /** 記録を読む鍵（Account Analytics の読み取りだけ）と、そのアカウント。公開の Actions が入れる。 */
   CLOUDFLARE_ANALYTICS_TOKEN?: string;
   CLOUDFLARE_ACCOUNT_ID?: string;
 }
+
+type Dataset = { writeDataPoint(point: { indexes?: string[]; blobs?: string[]; doubles?: number[] }): void };
 
 const COOKIE = 'lychgate_key';
 const ONE_YEAR = 60 * 60 * 24 * 365;
@@ -29,7 +31,7 @@ export default {
     const url = new URL(request.url);
     const given = url.searchParams.get('key');
     const remembered = same(readCookie(request, COOKIE) ?? '', key);
-    if (url.pathname === PERF_PATH) {
+    if (url.pathname === REPORT_PATH) {
       // 記録を受けるのは、招待を通った人（Cookie）からだけ。集計を返すのは、合言葉を添えた時（Cookie か ?key=）だけ。
       if (!remembered && !(given !== null && same(given, key))) return json(403, { error: '招待リンクから開いてください。' });
       if (request.method === 'POST' && remembered) return receive(request, env);
@@ -68,26 +70,27 @@ export default {
   },
 };
 
-// ---- 重さの記録（docs/DESIGN.md §43。送る側は src/perf） ----
-// Analytics Engine の一点の形（データセット lychgate_perf）。列の意味は種類（blob1）で変わる。
-//   frame（重かったコマ）  index1 回の印
+// ---- 開発者に送る記録（docs/DESIGN.md §43。送る側は src/report） ----
+// 一度の送りは { v: 1, sid, build, <種類>: … }。種類ごとに読む関数を足す（いまは perf：重さの記録。src/perf）。
+// Analytics Engine の一点の形（データセット lychgate_report）。blob1 が種類で、列の意味は種類で変わる。index1 は回の印、blob2 は組み立て。
+//   perf.frame（重かったコマ）
 //     blob2 組み立て  blob3 GPU  blob4 効果の段階  blob5 何をしている間か  blob6 描画でいちばん重い段  blob7 ゲームでいちばん重い仕組み
 //     blob8 描画の段（名前:ms,…）  blob9 ゲームの仕組み（同じ形）  blob10 night・day
 //     double1 コマの間（ms）  double2 こちらの処理  double3 描画の計  double4 ゲームの計  double5 描画でいちばん重い段  double6 ゲームでいちばん重い仕組み
 //     double7 カメラを回してからの秒  double8 保存してからの秒  double9 カメラが動いたか  double10 ゲームの tick の数  double11 開いてからの秒
 //     double12・13 窓の幅と高さ  double14 画素の倍率  double15 夜か
-//   hist（ふだんのコマの時間の分布。1 回の送りに一点）  index1 回の印  blob2〜4 は frame と同じ
+//   perf.hist（ふだんのコマの時間の分布。1 回の送りに一点）  blob2〜4 は perf.frame と同じ
 //     double1〜11 箱ごとのコマの数（src/perf/record.ts の BUCKETS）  double12〜14 は frame と同じ  double15 上限で捨てた重いコマの数
 
-const PERF_PATH = '/__perf';
-const DATASET = 'lychgate_perf';
+const REPORT_PATH = '/__report';
+const DATASET = 'lychgate_report';
 /** 一度に受ける重いコマの数（src/perf/record.ts の MAX_FRAMES と同じ）。 */
 const MAX_FRAMES = 40;
 const BUCKETS = 11;
 const MAX_BODY = 64 * 1024;
 
 async function receive(request: Request, env: Env): Promise<Response> {
-  if (!env.PERF) return new Response(null, { status: 204 });
+  if (!env.REPORT) return new Response(null, { status: 204 });
   const text = await request.text();
   if (text.length > MAX_BODY) return json(413, { error: '大きすぎる。' });
   let b: Record<string, unknown>;
@@ -97,13 +100,20 @@ async function receive(request: Request, env: Env): Promise<Response> {
     return json(400, { error: '読めない。' });
   }
   if (!b || typeof b !== 'object' || b.v !== 1) return json(400, { error: '形が違う。' });
-  const sid = str(b.sid, 16), build = str(b.build, 12), gpu = str(b.gpu, 120), fx = str(b.fx, 8);
+  const sid = str(b.sid, 16), build = str(b.build, 12);
+  if (b.perf && typeof b.perf === 'object') writePerf(env.REPORT, sid, build, b.perf as Record<string, unknown>);
+  return new Response(null, { status: 204 });
+}
+
+/** 重さの記録（src/perf/record.ts の PerfPart）。 */
+function writePerf(ds: Dataset, sid: string, build: string, b: Record<string, unknown>): void {
+  const gpu = str(b.gpu, 120), fx = str(b.fx, 8);
   const w = num(b.w, 20000), h = num(b.h, 20000), dpr = num(b.dpr, 8);
   const hist = Array.isArray(b.hist) ? b.hist : [];
   const counts = Array.from({ length: BUCKETS }, (_, i) => num(hist[i], 1e6));
-  env.PERF.writeDataPoint({
+  ds.writeDataPoint({
     indexes: [sid],
-    blobs: ['hist', build, gpu, fx],
+    blobs: ['perf.hist', build, gpu, fx],
     doubles: [...counts, w, h, dpr, num(b.dropped, 1e6)],
   });
   const frames = Array.isArray(b.frames) ? b.frames.slice(0, MAX_FRAMES) : [];
@@ -111,9 +121,9 @@ async function receive(request: Request, env: Env): Promise<Response> {
     if (!f || typeof f !== 'object') continue;
     const r = segs(f.render), g = segs(f.game);
     const night = f.night === true;
-    env.PERF.writeDataPoint({
+    ds.writeDataPoint({
       indexes: [sid],
-      blobs: ['frame', build, gpu, fx, str(f.phase, 8), r[0]?.[0] ?? '', g[0]?.[0] ?? '', segText(r), segText(g), night ? 'night' : 'day'],
+      blobs: ['perf.frame', build, gpu, fx, str(f.phase, 8), r[0]?.[0] ?? '', g[0]?.[0] ?? '', segText(r), segText(g), night ? 'night' : 'day'],
       doubles: [
         num(f.gap, 60000), num(f.work, 60000), sum(r), sum(g), r[0]?.[1] ?? 0, g[0]?.[1] ?? 0,
         num(f.sinceRotate, 600), num(f.sinceSave, 600), f.moving === true ? 1 : 0, num(f.updates, 10000), num(f.t, 1e7),
@@ -121,7 +131,6 @@ async function receive(request: Request, env: Env): Promise<Response> {
       ],
     });
   }
-  return new Response(null, { status: 204 });
 }
 
 /** 名前の文字（区切りに使う , : と、制御文字を除く）。 */
@@ -145,38 +154,39 @@ function segs(v: unknown): [string, number][] {
 const segText = (s: [string, number][]) => s.map(([k, v]) => `${k}:${Math.round(v * 10) / 10}`).join(',');
 const sum = (s: [string, number][]) => s.reduce((a, [, v]) => a + v, 0);
 
-/** 集計（開発者が読む）。?days=7（1〜90）・?build=組み立て で絞れる。 */
+/** 集計（開発者が読む）。?days=7（1〜90）・?build=組み立て で絞れる。種類ごとの欄に分けて返す（いまは perf）。 */
 async function summary(url: URL, env: Env): Promise<Response> {
   const token = env.CLOUDFLARE_ANALYTICS_TOKEN, account = env.CLOUDFLARE_ACCOUNT_ID;
   if (!token || !account) return json(503, { error: 'まだ鍵がない（CLOUDFLARE_ANALYTICS_TOKEN と CLOUDFLARE_ACCOUNT_ID を Worker の secret に入れる。deploy-staging.yml の頭）。記録は溜めている。' });
+  const sql = async (q: string): Promise<unknown> => {
+    const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/analytics_engine/sql`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+      body: `${q} FORMAT JSON`,
+    });
+    if (!res.ok) return { error: `${res.status} ${(await res.text()).slice(0, 300)}` };
+    return ((await res.json()) as { data?: unknown }).data ?? [];
+  };
   const days = Math.max(1, Math.min(90, Math.floor(Number(url.searchParams.get('days') ?? 7)) || 7));
   const build = (url.searchParams.get('build') ?? '').replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
   const where = (kind: string) => `blob1 = '${kind}' AND timestamp > NOW() - INTERVAL '${days}' DAY${build ? ` AND blob2 = '${build}'` : ''}`;
   const n = '_sample_interval';
   const buckets = Array.from({ length: BUCKETS }, (_, i) => `SUM(${n} * double${i + 1}) AS b${i}`).join(', ');
-  const queries = {
+  const perf = {
     // GPU・効果の段階ごとの、ふだんのコマの時間の分布（b0 は 12ms 未満 … b10 は 200ms 以上。src/perf/record.ts の BUCKETS）。
-    byGpu: `SELECT blob3 AS gpu, blob4 AS fx, count(DISTINCT index1) AS sessions, ${buckets} FROM ${DATASET} WHERE ${where('hist')} GROUP BY gpu, fx ORDER BY sessions DESC LIMIT 50`,
+    byGpu: `SELECT blob3 AS gpu, blob4 AS fx, count(DISTINCT index1) AS sessions, ${buckets} FROM ${DATASET} WHERE ${where('perf.hist')} GROUP BY gpu, fx ORDER BY sessions DESC LIMIT 50`,
     // 重かったコマを、描画でいちばん重かった段ごとに。
-    byRender: `SELECT blob6 AS segment, SUM(${n}) AS frames, avg(double5) AS avgMs, max(double5) AS maxMs, avg(double1) AS avgGap FROM ${DATASET} WHERE ${where('frame')} GROUP BY segment ORDER BY frames DESC LIMIT 30`,
+    byRender: `SELECT blob6 AS segment, SUM(${n}) AS frames, avg(double5) AS avgMs, max(double5) AS maxMs, avg(double1) AS avgGap FROM ${DATASET} WHERE ${where('perf.frame')} GROUP BY segment ORDER BY frames DESC LIMIT 30`,
     // 重かったコマを、ゲームでいちばん重かった仕組みごとに。
-    byGame: `SELECT blob7 AS segment, SUM(${n}) AS frames, avg(double6) AS avgMs, max(double6) AS maxMs, avg(double1) AS avgGap FROM ${DATASET} WHERE ${where('frame')} GROUP BY segment ORDER BY frames DESC LIMIT 30`,
+    byGame: `SELECT blob7 AS segment, SUM(${n}) AS frames, avg(double6) AS avgMs, max(double6) AS maxMs, avg(double1) AS avgGap FROM ${DATASET} WHERE ${where('perf.frame')} GROUP BY segment ORDER BY frames DESC LIMIT 30`,
     // 重かったコマの状況。outside は、こちらの処理の外（ブラウザ・GPU・GC）にかかった時間の平均。
-    byContext: `SELECT blob5 AS phase, blob10 AS time, SUM(${n}) AS frames, avg(double1) AS avgGap, avg(double1 - double2) AS outside, avg(double3) AS render, avg(double4) AS game, sumIf(${n}, double9 > 0) AS moving, sumIf(${n}, double7 < 2) AS afterRotate, sumIf(${n}, double8 < 2) AS afterSave, avg(double10) AS ticks FROM ${DATASET} WHERE ${where('frame')} GROUP BY phase, time ORDER BY frames DESC`,
+    byContext: `SELECT blob5 AS phase, blob10 AS time, SUM(${n}) AS frames, avg(double1) AS avgGap, avg(double1 - double2) AS outside, avg(double3) AS render, avg(double4) AS game, sumIf(${n}, double9 > 0) AS moving, sumIf(${n}, double7 < 2) AS afterRotate, sumIf(${n}, double8 < 2) AS afterSave, avg(double10) AS ticks FROM ${DATASET} WHERE ${where('perf.frame')} GROUP BY phase, time ORDER BY frames DESC`,
     // 近ごろの重かったコマ（中身のまま）。
-    recent: `SELECT timestamp, blob2 AS build, blob3 AS gpu, blob4 AS fx, blob5 AS phase, blob10 AS time, double1 AS gap, double2 AS work, double3 AS render, double4 AS game, double7 AS sinceRotate, double8 AS sinceSave, double9 AS moving, double10 AS ticks, double12 AS w, double13 AS h, double14 AS dpr, blob8 AS renderSegs, blob9 AS gameSegs FROM ${DATASET} WHERE ${where('frame')} ORDER BY timestamp DESC LIMIT 50`,
+    recent: `SELECT timestamp, blob2 AS build, blob3 AS gpu, blob4 AS fx, blob5 AS phase, blob10 AS time, double1 AS gap, double2 AS work, double3 AS render, double4 AS game, double7 AS sinceRotate, double8 AS sinceSave, double9 AS moving, double10 AS ticks, double12 AS w, double13 AS h, double14 AS dpr, blob8 AS renderSegs, blob9 AS gameSegs FROM ${DATASET} WHERE ${where('perf.frame')} ORDER BY timestamp DESC LIMIT 50`,
   };
-  const out: Record<string, unknown> = { days, build: build || null };
-  await Promise.all(Object.entries(queries).map(async ([k, sql]) => {
-    const res = await fetch(`https://api.cloudflare.com/client/v4/accounts/${account}/analytics_engine/sql`, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${token}` },
-      body: `${sql} FORMAT JSON`,
-    });
-    if (!res.ok) { out[k] = { error: `${res.status} ${(await res.text()).slice(0, 300)}` }; return; }
-    out[k] = ((await res.json()) as { data?: unknown }).data ?? [];
-  }));
-  return json(200, out);
+  const perfOut: Record<string, unknown> = {};
+  await Promise.all(Object.entries(perf).map(async ([k, q]) => { perfOut[k] = await sql(q); }));
+  return json(200, { days, build: build || null, perf: perfOut });
 }
 
 function json(status: number, body: unknown): Response {

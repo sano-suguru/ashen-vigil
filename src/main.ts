@@ -32,7 +32,8 @@ import * as Werewolf from './game/werewolf';
 import { World, type WorldStage } from './world/world';
 import * as Loading from './loading';
 import { LoadMap, LAYERS, BEAT, type MapLayer } from './ui/loadmap';
-import * as Perf from './perf/report';
+import * as Report from './report/report';
+import { PerfRecorder, type FrameCtx } from './perf/record';
 
 const app = document.getElementById('app')!;
 const canvas = document.createElement('canvas');
@@ -212,13 +213,28 @@ ui.onFps = (on) => {
   renderer.showFps = on;
   try { localStorage.setItem('lychgate-fps', on ? '1' : '0'); } catch { /* なし */ }
 };
-// 重さの記録（§43）。送るのはステージングの組み立てだけ（perf/report.ts）。
-ui.perfOn = Perf.loadSetting();
-ui.onPerf = (on) => {
-  Perf.saveSetting(on);
-  perf = on ? Perf.start(renderer) : (Perf.stop(), null);
-};
-let perf = ui.perfOn ? Perf.start(renderer) : null;
+// 開発者に送る記録（§43）。送るのはステージングの組み立てだけ（report/report.ts）。いまは重さの記録（perf/record.ts）だけ。
+let perf: PerfRecorder | null = null;
+function setReport(on: boolean): void {
+  if (on && Report.available && !perf) {
+    const rec = new PerfRecorder({
+      screen: () => ({ gpu: renderer.gpuName, fx: renderer.usingPost ? renderer.fxLevel : 'off', w: innerWidth, h: innerHeight, dpr: renderer.scale }),
+      now: () => performance.now(),
+    });
+    perf = rec;
+    renderer.setMarks(rec.render);
+    Report.start({ perf: () => rec.take() });
+  } else if (!on && perf) {
+    Report.stop();
+    renderer.setMarks(null);
+    perf = null;
+  }
+}
+ui.reportOn = Report.loadSetting();
+ui.onReport = (on) => { Report.saveSetting(on); setReport(on); };
+setReport(ui.reportOn);
+// 隠れていた間は、次のコマとの間を重さに数えない。
+document.addEventListener('visibilitychange', () => perf?.skip());
 /** 最後にカメラを回した時刻・保存を数えた回数と時刻・前のコマのカメラの位置（重さの記録が読む）。 */
 const perfSeen = { rotate: -1e9, game: null as Game | null, persists: 0, save: -1e9, camX: NaN, camY: NaN };
 
@@ -783,7 +799,7 @@ function loop(now: number): void {
 }
 
 /** 重さの記録に添える、このコマの状況。隠れている間は数えない（null）。 */
-function perfCtx(): Perf.FrameCtx | null {
+function perfCtx(): FrameCtx | null {
   if (document.hidden || !game) return null;
   const now = performance.now(), cam = renderer.cam;
   // 世界を作り直した時は、数え直しを保存と見なさない。

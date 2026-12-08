@@ -1,7 +1,8 @@
-// 重さの記録（設計書 §43）：重かったコマだけ中身を写し、ふだんのコマは分布の数だけ数える。
+// 開発者に送る記録（設計書 §43）。
+// 重さの記録：重かったコマだけ中身を写し、ふだんのコマは分布の数だけ数える。
 // ステージングの Worker が、招待を通った人の記録だけを受けて溜める。
 import { describe, expect, it } from 'vitest';
-import { BUCKETS, HEAVY_MS, MAX_FRAMES, PerfRecorder, bucketOf, type FrameCtx, type PerfBatch } from '../../src/perf/record';
+import { BUCKETS, HEAVY_MS, MAX_FRAMES, PerfRecorder, bucketOf, type FrameCtx, type PerfPart } from '../../src/perf/record';
 import { Game } from '../../src/game/game';
 import worker from '../../worker/index';
 
@@ -9,14 +10,14 @@ const ctx: FrameCtx = { phase: 'play', night: false, sinceRotate: 600, sinceSave
 
 /** 時計を手で進める記録係。 */
 function recorder() {
-  const sent: PerfBatch[] = [];
+  const sent: PerfPart[] = [];
   let clock = 0;
   const rec = new PerfRecorder({
-    sid: 'abc', build: 'b1',
     screen: () => ({ gpu: 'テストの GPU', fx: 'high', w: 1280, h: 800, dpr: 2 }),
-    send: (b) => sent.push(JSON.parse(JSON.stringify(b))),
     now: () => clock,
   });
+  /** 取り出して、送ったことにする。 */
+  const flush = () => { const p = rec.take(); if (p) sent.push(JSON.parse(JSON.stringify(p))); };
   /** start の時刻にコマを始め、work だけ処理して終える。 */
   const frame = (start: number, work: number, c: FrameCtx | null = ctx) => {
     clock = start;
@@ -27,18 +28,18 @@ function recorder() {
     clock = start + work;
     rec.frameEnd(c);
   };
-  return { rec, sent, frame };
+  return { rec, sent, frame, flush };
 }
 
 describe('重さの記録', () => {
   it('重いコマだけ中身を写し、ふだんのコマは分布に数える', () => {
-    const { rec, sent, frame } = recorder();
+    const { sent, frame, flush } = recorder();
     let t = 1000;
     for (let i = 0; i < 10; i++) { frame(t, 5); t += 16.6; }
     frame(t, 70); // このコマが重い（次のコマの始まりまで 80ms）
     t += 80;
     frame(t, 5);
-    rec.flush();
+    flush();
     expect(sent).toHaveLength(1);
     const b = sent[0];
     expect(b.hist.reduce((a, n) => a + n, 0)).toBe(11);
@@ -54,30 +55,30 @@ describe('重さの記録', () => {
     expect(b.gpu).toBe('テストの GPU');
   });
 
-  it('送った後は空になり、数えたコマがなければ送らない', () => {
-    const { rec, sent, frame } = recorder();
+  it('取り出した後は空になり、数えたコマがなければ何も出さない', () => {
+    const { sent, frame, flush } = recorder();
     frame(100, 5);
     frame(117, 5);
-    rec.flush();
-    rec.flush();
+    flush();
+    flush();
     expect(sent).toHaveLength(1);
   });
 
   it('隠れていたコマ・止めた後の間・長すぎる間は数えない', () => {
-    const { rec, sent, frame } = recorder();
+    const { rec, sent, frame, flush } = recorder();
     frame(100, 5, null); // 隠れていた
     frame(300, 5);
     rec.skip();
     frame(500, 5);
     frame(9000, 5); // タブを隠していた間
     frame(9016, 5);
-    rec.flush();
+    flush();
     expect(sent[0].hist.reduce((a, n) => a + n, 0)).toBe(1);
     expect(sent[0].frames).toHaveLength(0);
   });
 
   it('重いコマが多すぎる時は、重いほうを残す', () => {
-    const { rec, sent, frame } = recorder();
+    const { sent, frame, flush } = recorder();
     let t = 100;
     for (let i = 0; i < MAX_FRAMES + 10; i++) {
       const gap = HEAVY_MS + 1 + i;
@@ -85,7 +86,7 @@ describe('重さの記録', () => {
       t += gap;
     }
     frame(t, 5);
-    rec.flush();
+    flush();
     const b = sent[0];
     expect(b.frames).toHaveLength(MAX_FRAMES);
     expect(b.dropped).toBe(10);
@@ -121,16 +122,19 @@ describe('ステージングの受け口', () => {
       e: {
         STAGING_KEY: KEY,
         ASSETS: { fetch: async () => new Response('page') },
-        PERF: { writeDataPoint: (p: { indexes: string[]; blobs: string[]; doubles: number[] }) => points.push(p) },
+        REPORT: { writeDataPoint: (p: { indexes: string[]; blobs: string[]; doubles: number[] }) => points.push(p) },
       },
     };
   }
+  const hist = [0, 50, 3, 0, 0, 0, 1, 0, 0, 0, 0];
   const batch = {
-    v: 1, sid: 'abc', build: 'b1', gpu: 'Apple M1', fx: 'high', w: 1280, h: 800, dpr: 2,
-    hist: [0, 50, 3, 0, 0, 0, 1, 0, 0, 0, 0], dropped: 0,
-    frames: [{ phase: 'play', night: true, sinceRotate: 0.5, sinceSave: 100, moving: true, updates: 3, gap: 80, work: 60, t: 12, render: [['地面', 30], ['物・人物', 20]], game: [['住民', 8]] }],
+    v: 1, sid: 'abc', build: 'b1',
+    perf: {
+      gpu: 'Apple M1', fx: 'high', w: 1280, h: 800, dpr: 2, hist, dropped: 0,
+      frames: [{ phase: 'play', night: true, sinceRotate: 0.5, sinceSave: 100, moving: true, updates: 3, gap: 80, work: 60, t: 12, render: [['地面', 30], ['物・人物', 20]], game: [['住民', 8]] }],
+    },
   };
-  const post = (cookie: string | null, body: unknown) => new Request('https://x.test/__perf', {
+  const post = (cookie: string | null, body: unknown) => new Request('https://x.test/__report', {
     method: 'POST', body: JSON.stringify(body), headers: cookie ? { Cookie: `lychgate_key=${cookie}` } : {},
   });
 
@@ -139,10 +143,10 @@ describe('ステージングの受け口', () => {
     const res = await worker.fetch(post(KEY, batch), e as never);
     expect(res.status).toBe(204);
     expect(points).toHaveLength(2);
-    expect(points[0].blobs[0]).toBe('hist');
-    expect(points[0].doubles.slice(0, 11)).toEqual(batch.hist);
+    expect(points[0].blobs[0]).toBe('perf.hist');
+    expect(points[0].doubles.slice(0, 11)).toEqual(hist);
     const f = points[1];
-    expect(f.blobs.slice(0, 7)).toEqual(['frame', 'b1', 'Apple M1', 'high', 'play', '地面', '住民']);
+    expect(f.blobs.slice(0, 7)).toEqual(['perf.frame', 'b1', 'Apple M1', 'high', 'play', '地面', '住民']);
     expect(f.blobs[7]).toBe('地面:30,物・人物:20');
     expect(f.doubles[0]).toBe(80);
     expect(f.doubles[2]).toBe(50);
@@ -156,6 +160,12 @@ describe('ステージングの受け口', () => {
     expect(points).toHaveLength(0);
   });
 
+  it('知らない種類の記録は溜めない', async () => {
+    const { e, points } = env();
+    expect((await worker.fetch(post(KEY, { v: 1, sid: 'abc', build: 'b1', other: { x: 1 } }), e as never)).status).toBe(204);
+    expect(points).toHaveLength(0);
+  });
+
   it('読めない記録・形の違う記録は捨てる', async () => {
     const { e, points } = env();
     expect((await worker.fetch(post(KEY, 'xx'), e as never)).status).toBe(400);
@@ -165,9 +175,9 @@ describe('ステージングの受け口', () => {
 
   it('集計の口は、読む鍵がまだない間はそう答える', async () => {
     const { e } = env();
-    const res = await worker.fetch(new Request(`https://x.test/__perf?key=${KEY}`), e as never);
+    const res = await worker.fetch(new Request(`https://x.test/__report?key=${KEY}`), e as never);
     expect(res.status).toBe(503);
     expect(((await res.json()) as { error: string }).error).toContain('まだ鍵がない');
-    expect((await worker.fetch(new Request('https://x.test/__perf'), e as never)).status).toBe(403);
+    expect((await worker.fetch(new Request('https://x.test/__report'), e as never)).status).toBe(403);
   });
 });
