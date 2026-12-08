@@ -1136,7 +1136,7 @@ function pickupSpot(g: Game, x: number, y: number): { x: number; y: number } | n
 
 function pickAnimal(g: Game, r: Resident) {
   const home = sOf(g, r)!;
-  let best = null as Game['animals'][number] | null, bd = 700;
+  let best = null as Game['animals'][number] | null, bd = 700; // wildlife.ts の HUNT_PICK と揃える（遠い獣をまとめて動かす境）
   const taken = new Set(g.residents.filter((o) => o !== r && o.alive && o.task?.kind === 'hunt').map((o) => o.task!.targetId));
   for (const a of g.animals) {
     if (taken.has(a.id)) continue;

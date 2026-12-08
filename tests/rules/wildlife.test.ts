@@ -7,7 +7,7 @@ import { newGame, reload, STEP } from '../helpers/game';
 /** 主人公から縦横ともに far より遠い（near なら近い）、歩いている獣を一頭。 */
 function animalAt(g: Game, far: boolean): Animal {
   const k = g.body;
-  const a = g.animals.find((o) => o.state !== 'down' && (far ? Math.abs(o.x - k.x) > 2000 || Math.abs(o.y - k.y) > 2000 : Math.abs(o.x - k.x) < 1000 && Math.abs(o.y - k.y) < 1000));
+  const a = g.animals.find((o) => o.state !== 'down' && (far ? Math.abs(o.x - k.x) > 2600 || Math.abs(o.y - k.y) > 2600 : Math.abs(o.x - k.x) < 1000 && Math.abs(o.y - k.y) < 1000));
   expect(a, far ? '遠い獣' : '近い獣').toBeTruthy();
   // 逃げも向きの変え直しもしない、まっすぐ歩いている獣にする。
   a!.state = 'walk';

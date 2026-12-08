@@ -376,7 +376,7 @@ export class Game {
   timing: { begin(): void; mark(name: string): void } | null = null;
   /**
    * 夜明けの仕事の残り（夜明けの一コマを軽くするため、重い仕事を続くコマへ一つずつ回す）。
-   * 2：木の伐採と育ち（Growth.onDawn）、1：川の様子（applyWeather）。0 は残りなし。
+   * 2：木の伐採と育ち（Growth.onDawn）、1：川の様子（applyWeather）と獣を増やす（川を変えた後の通行で置く）。0 は残りなし。
    */
   dawnStage = 0;
   /** persist した回数（保存しない。重さの記録が、直前に保存したかを見る）。 */
@@ -905,7 +905,11 @@ export class Game {
   /** 夜明けの仕事の残りを一つ進める。 */
   private dawnRest(): void {
     if (this.dawnStage === 2) Growth.onDawn(this);
-    else if (this.dawnStage === 1) this.applyWeather();
+    else if (this.dawnStage === 1) {
+      this.applyWeather();
+      // 獣は川を変えた後に置く（凍った川の上に置いた獣が、解けた水の中に取り残されないように）。
+      Wildlife.populate(this);
+    }
     this.dawnStage--;
   }
 
@@ -966,8 +970,7 @@ export class Game {
     for (const r of Events.demands(this)) if (!this.pendingHide.includes(r.id)) this.pendingHide.push(r.id);
     tm?.mark('夜明け：弔い・出来事');
     Records.onDawn(this, (rec) => Travel.spawnLegacy(this, rec));
-    Wildlife.populate(this);
-    // 木の伐採と育ち、川の様子は、続くコマで一つずつ（dawnStage）。
+    // 木の伐採と育ち、川の様子と獣を増やすのは、続くコマで一つずつ（dawnStage）。
     this.dawnStage = 2;
   }
 

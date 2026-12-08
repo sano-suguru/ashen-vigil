@@ -8,7 +8,7 @@ import { B_FARM, B_FOREST, B_SWAMP, B_HIGH, B_ASH, B_BATTLE } from '../world/ter
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const G_WATER = G_WATER_, G_ROAD = G_ROAD_, G_VILLAGE = G_VILLAGE_, G_FOREST = G_FOREST_, N_FREE = N_FREE_;
 import { animalMul } from './character';
-import { RING_R as RING_R_, WORLD_W, WORLD_H } from './constants';
+import { RING_R as RING_R_, WORLD_W, WORLD_H, DETAIL_FAR } from './constants';
 // 毎コマ獣の数だけ回る所で使うので、手元に写す（CLAUDE.md）。
 const dist = dist_, RING_R = RING_R_;
 
@@ -16,10 +16,11 @@ const HP: Record<AnimalKind, number> = { deer: 40, rabbit: 10, boar: 60 };
 const SPEED: Record<AnimalKind, number> = { deer: 22, rabbit: 26, boar: 18 };
 const RUN: Record<AnimalKind, number> = { deer: 70, rabbit: 64, boar: 55 };
 /**
- * 主人公からこれより遠い獣は（縦か横に。人の一コマで狩られる集落のまわりより外）、毎コマではなく FAR_STEP 秒ぶんずつ
- * まとめて動かす（画面にも狩りにも出ないので、細かく動かす要がない）。走っても一度に升目一つぶんは進まない長さ。
+ * 主人公からこれより遠い獣は（縦か横に）、毎コマではなく FAR_STEP 秒ぶんずつまとめて動かす（画面にも狩りにも出ないので、
+ * 細かく動かす要がない）。一人ずつ動かす集落（主人公から DETAIL_FAR まで）の狩人が選ぶ獲物（集落から HUNT_PICK まで）と、
+ * 追って逃げる道のりより外。FAR_STEP は、走っても一度に升目一つぶんは進まない長さ。
  */
-const FAR = 1600, FAR_STEP = 0.1;
+const HUNT_PICK = 700, FAR = DETAIL_FAR + HUNT_PICK + 300, FAR_STEP = 0.1;
 /** 世界全体の獲物の数（第2段階と同じ濃さ）。 */
 const TARGET = Math.round(26 * (WORLD_W * WORLD_H) / (3072 * 1536));
 

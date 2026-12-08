@@ -60,13 +60,16 @@ describe('川', () => {
     if (ford >= 0) expect(g.world.baseNav[ford]).toBe(N_BLOCK);
   });
 
-  test('夜明けに天候を決め、川の様子は続くコマで変える（夜明けのコマを軽くする）', () => {
+  test('夜明けに天候を決め、川の様子は続くコマで変え、獣はその後に増やす（夜明けのコマを軽くする）', () => {
     const g = newGame();
     const d = g.clock.day;
     g.clock.t = dayLen(g.cal, d) + nightLen(g.cal, d) - STEP / 2;
+    // 獣を減らしておく（夜明けの仕事で増える。増やすのは川を変えた後）。
+    g.animals = g.animals.slice(0, 10);
     g.update(STEP, null);
     expect(g.clock.day).toBe(d + 1);
     expect(g.weatherDay).toBe(d + 1);
+    expect(g.animals.length).toBe(10);
     const s = seasonOf(g.cal, g.clock.day);
     const want = s === 3 ? 'frozen' : s === 0 || g.weather === 'storm' ? 'flood' : 'normal';
     // 川を変えるより先に、天候を決めた時に、雪の日の歩みの重さは効いている。
@@ -74,6 +77,7 @@ describe('川', () => {
     run(g, STEP * 2.5, { step: STEP });
     expect(g.dawnStage).toBe(0);
     expect(g.world.riverMode).toBe(want);
+    expect(g.animals.length).toBeGreaterThan(10);
   });
 
   test('ふだんは浅瀬が渡れ、川は渡れない', () => {
