@@ -4,7 +4,7 @@ import type { Game } from '../../src/game/game';
 import type { Building, Resident, Settlement } from '../../src/game/types';
 import { isGate, isWall } from '../../src/game/buildings';
 import { ringLv, ringR, TOWER_INSET } from '../../src/game/ring';
-import { cellCenter, findPath, residentPassable, standCell } from '../../src/world/nav';
+import { cellCenter, findPath, openCell, residentPassable, standCell, wallBetween } from '../../src/world/nav';
 import { chapelOf } from '../../src/game/settlement';
 import { damageBuilding } from '../../src/game/village';
 import * as Watch from '../../src/game/watch';
@@ -1206,6 +1206,46 @@ describe('着けない持ち場（§36）', () => {
     const p = Watch.postOf(g, s, r);
     expect(findPath(w, c.x, c.y, p.x, p.y, -1, 60000), '持ち場へ歩いて行ける').not.toBeNull();
     expect(Math.hypot(p.x - p0.x, p.y - p0.y)).toBeLessThan(30);
+  });
+
+  test('立つ所の内側がそばまで塞がっていても、柵の外の升目へはずらさない', () => {
+    const g = newGame();
+    const s = village(g);
+    // 柵のすぐ内側の点のまわり（6 升）の柵の内側を、その一升を残して建物の升目で塞ぐ（そばの空きは柵の外だけ）。
+    const q = side(s, fenceOf(g, s), -14);
+    const w = g.world, k0 = w.cellOf(q.x, q.y), gx = k0 % GRID_W, gy = (k0 / GRID_W) | 0;
+    w.nav[k0] = 0;
+    for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) {
+      const k = gx + x + (gy + y) * GRID_W;
+      const c = cellCenter(k);
+      if (k !== k0 && w.nav[k] === 0 && Math.hypot(c.x - s.x, c.y - s.y) < ringR(s) - 6) w.nav[k] = 2;
+    }
+    w.navVersion++;
+    const k = openCell(w, q.x, q.y);
+    const c = cellCenter(k);
+    expect(wallBetween(w, q.x, q.y, c.x, c.y), '柵を挟んだ升目を選ばない').toBe(false);
+  });
+
+  test('柵の外から持ち場へ着けない時は、柵の外で立ち止まらない', () => {
+    const g = newGame();
+    const s = village(g);
+    const r = onDuty(g, s);
+    const p0 = Watch.postOf(g, s, r);
+    const w = g.world, k0 = w.cellOf(p0.x, p0.y), gx = k0 % GRID_W, gy = (k0 / GRID_W) | 0;
+    for (let y = -4; y <= 4; y++) for (let x = -4; x <= 4; x++) {
+      const k = gx + x + (gy + y) * GRID_W;
+      if (Math.max(Math.abs(x), Math.abs(y)) === 4) w.nav[k] = 2;
+      else if (w.nav[k] !== 0 && w.navOwner[k] < 0) w.nav[k] = 0;
+    }
+    w.navVersion++;
+    // 柵の外、持ち場の向かいに立たせる。
+    const p = side(s, p0, 70);
+    const c = cellCenter(standCell(w, p.x, p.y));
+    r.x = c.x; r.y = c.y;
+    expect(Math.hypot(r.x - s.x, r.y - s.y)).toBeGreaterThan(ringR(s));
+    run(g, Residents.GIVE_UP_SEC + 10);
+    const out = Math.hypot(r.x - s.x, r.y - s.y) > ringR(s) - 4;
+    expect(out && g.watchPostHold.has(r.id), '柵の外で立つ覚えを付けない').toBe(false);
   });
 
   test('持ち場へ歩いて着けなければ、その夜は着けた所で立ち、一晩じゅう歩き続けない', () => {

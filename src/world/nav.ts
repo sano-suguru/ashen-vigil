@@ -362,10 +362,16 @@ export function standCell(world: World, tx: number, ty: number, allowOwner = -1)
 
 /**
  * standCell と同じく近くの立てる格子を選ぶが、建物・柵・木などに縦横を囲まれた小さな隙間（shutIn）も選ばない。
- * 立てても歩いて入れないので、そこを行き先にすると、すぐそばで足踏みし続ける。見つからなければ -1。
+ * 立てても歩いて入れないので、そこを行き先にすると、すぐそばで足踏みし続ける。柵・石壁を挟んだ格子へもずらさない
+ * （柵の内の立つ所を、柵の外にしない）。見つからなければ standCell と同じ。
  */
 export function openCell(world: World, tx: number, ty: number): number {
-  return nearestCell(world, tx, ty, (k) => residentPassable(world, k) && !inPocket(world, k) && !shutIn(world, k));
+  const k = nearestCell(world, tx, ty, (c) => {
+    if (!residentPassable(world, c) || inPocket(world, c)) return false;
+    const p = cellCenter(c);
+    return !wallBetween(world, tx, ty, p.x, p.y);
+  }, (c) => !shutIn(world, c));
+  return k >= 0 ? k : standCell(world, tx, ty);
 }
 
 /** 隙間とみなす広さを数える時の入れ物（使い回す）。 */
@@ -395,10 +401,13 @@ export function shutIn(world: World, k: number): boolean {
   return n < POCKET;
 }
 
-/** (tx, ty) の格子が ok ならその格子、でなければ近くの ok な格子のうち最も近いもの。なければ -1。 */
-function nearestCell(world: World, tx: number, ty: number, ok: (k: number) => boolean): number {
+/**
+ * (tx, ty) の格子が ok ならその格子、でなければ近くの ok な格子のうち最も近いもの。なければ -1。
+ * last は重い確かめで、ok な格子のうち、それまでの一番より近い物にだけ掛ける。
+ */
+function nearestCell(world: World, tx: number, ty: number, ok: (k: number) => boolean, last?: (k: number) => boolean): number {
   const goal = world.cellOf(tx, ty);
-  if (ok(goal)) return goal;
+  if (ok(goal) && (!last || last(goal))) return goal;
   let best = -1, bd = 1e9;
   const gx0 = goal % GRID_W, gy0 = (goal / GRID_W) | 0;
   for (let r = 1; r < 6 && best < 0; r++)
@@ -407,9 +416,9 @@ function nearestCell(world: World, tx: number, ty: number, ok: (k: number) => bo
         const gx = gx0 + dx, gy = gy0 + dy;
         if (gx < 0 || gy < 0 || gx >= GRID_W || gy >= GRID_H) continue;
         const k = gx + gy * GRID_W;
-        if (!ok(k)) continue;
         const d = dx * dx + dy * dy;
-        if (d < bd) { bd = d; best = k; }
+        if (d >= bd || !ok(k) || (last && !last(k))) continue;
+        bd = d; best = k;
       }
   return best;
 }
