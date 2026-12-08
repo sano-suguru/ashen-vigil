@@ -234,20 +234,20 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     walkMem.set(r, m);
   }
   const key = `${Math.round(x)},${Math.round(y)},${w.navVersion}`;
+  // 道探しの量を待って、前の道の続きを歩いている（進みは測らない。短い残りの道で測ると、次に引く回り道で進めなくなる）。
+  let wait = false;
   if (r.pathFor !== key && !keepPath(g, r.pathFor, x, y, d)) {
     // このコマの道探しの量を使い切っていたら、道は次のコマで引く。前の道があれば、その続きを歩いて待つ（地面が変わるたびに
     // 皆がそろって立ち止まらないように）。道のない人はその場で待つ（近づけない時間には数えない）。
     // 毎コマ同じ人が先に量を使うので、何コマか待った人は、量がなくても引く（いつまでも待たせない）。
     // 夜は量を限らない（夜襲の最中に守り手が道を待って固まらないように。夜の重い歩は住民の道探しではない）。
-    let wait = false;
     if (g.pathBudget <= 0 && !g.night) {
-      // 待ったコマを数える（行き先によらず、一コマに一度だけ。動く的を追う人も、いつまでも待たない）。
-      // 続けて待った時だけ数える（前に待った分を持ち越さない）。
-      let wt = g.pathWaits.get(r.id);
-      if (!wt) g.pathWaits.set(r.id, (wt = { n: 0, frame: -1 }));
-      if (wt.frame !== g.frame) { wt.n = wt.frame === g.frame - 1 ? wt.n + 1 : 1; wt.frame = g.frame; }
+      // 待ち始めたコマから数える（行き先によらず。毎コマ walkTo に来ない人・動く的を追う人も、いつまでも待たない）。
+      // 道を引いたら（または夜明けに）消す。
+      let since = g.pathWaits.get(r.id);
+      if (since == null) g.pathWaits.set(r.id, (since = g.frame));
       // 待ちすぎた人は量がなくても引くが、一コマに一人まで（待ちすぎた人がそろって同じコマに引かないように）。
-      if (wt.n <= PATH_WAIT_MAX || g.pathForced === g.frame) wait = true;
+      if (g.frame - since < PATH_WAIT_MAX || g.pathForced === g.frame) wait = true;
       else g.pathForced = g.frame;
     }
     if (wait) {
@@ -272,7 +272,9 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     else { tx = c.x; ty = c.y; break; }
   }
   // 近づいているか。残りの道が短くなるか、行き先に近づけば、進んでいる。
-  if (d < m.best - 2 || (r.path.length && r.path.length < m.bestLen)) {
+  if (wait) {
+    // 量を待つ間は測らない。
+  } else if (d < m.best - 2 || (r.path.length && r.path.length < m.bestLen)) {
     m.best = Math.min(m.best, d);
     if (r.path.length) m.bestLen = Math.min(m.bestLen, r.path.length);
     m.t = 0;
@@ -1383,15 +1385,15 @@ function runTask(g: Game, r: Resident, dt: number): void {
         else {
           t.phase = 0;
           // 柵の内にいて獲物が外なら、まず獲物に近い門の外へ出る（柵の内から獲物まで道を引くと、門まで回るだけで升目を多く調べる）。
-          // 柵が立っている集落だけ（門の位置は、柵がなくても決まっている）。
-          const fenced = home.gates.length > 0 && g.bOf(home).some((b) => isWall(b.type) && b.progress >= 1 && !b.broken);
-          const gate = fenced && inRing(home, r.x, r.y) && !inRing(home, an.x, an.y) ? nearestGate(home, an.x, an.y) : null;
+          // 柵が立っている集落だけ（門の位置は、柵がなくても決まっている）。柵の内外を先に見て、建物をなめる回数を減らす。
+          const gate = home.gates.length > 0 && inRing(home, r.x, r.y) && !inRing(home, an.x, an.y)
+            && g.bOf(home).some((b) => isWall(b.type) && b.progress >= 1 && !b.broken) ? nearestGate(home, an.x, an.y) : null;
           if (gate) {
             const l = Math.hypot(gate.x - home.x, gate.y - home.y) || 1;
             const there = walkToSpot(g, r, gate.x + ((gate.x - home.x) / l) * GATE_OUT, gate.y + ((gate.y - home.y) / l) * GATE_OUT, dt, 8);
-            t.t += dt;
+            // 門まで出る間は、獲物を追う時間（40 秒）に数えない。
             // 門の外へ出られない（門の先が塞がっている・歩みを諦めた）：その獲物は、その日のうちはあきらめる。
-            if ((there && inRing(home, r.x, r.y)) || r.task !== t || t.t > 40) { (r.huntGaveUp ??= []).push(an.id); r.task = null; }
+            if ((there && inRing(home, r.x, r.y)) || r.task !== t) { (r.huntGaveUp ??= []).push(an.id); r.task = null; }
             return;
           }
           walkTo(g, r, an.x, an.y, dt, 60, true, HUNT_PATH);
