@@ -2,10 +2,10 @@
 // 先に npm run dev を起動しておく（開発時だけある window.__av を使う）。出力は tools/screens/out/game/。
 // 見栄えのため、資材を足して数日分早送りし、夜の襲撃はアンデッドと騎士の位置を並べて撮る。
 // 場面ごとの寄せは、ゲームと同じ「騎士の背丈が画面の高さに占める割合」（cam.frame。ゲームで選べる 0.09〜0.15 の中）で決め、fit で寄せ具合に直す（設計書 §10）。
-const { chromium } = require('playwright');
-const fs = require('fs');
-const path = require('path');
-const OUT = path.join(__dirname, 'out', 'game');
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import path from 'node:path';
+const OUT = path.join(import.meta.dirname, 'out', 'game');
 fs.mkdirSync(OUT, { recursive: true });
 const BASE = process.env.BASE_URL || 'http://localhost:5173';
 // 使い方：npm run shots:game                 （すべての場面を、人に見せる 2 倍の細かさで）
@@ -40,25 +40,23 @@ async function shot(p, part, name) {
   return !list.slice(list.indexOf(name) + 1).some(want);
 }
 
-(async () => {
-  const b = await chromium.launch();
-  const errs = [];
-  if (need('a') || need('b')) {
-    const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
-    p.on('pageerror', (e) => errs.push(e.message));
-    if (need('a')) await partA(p);
-    if (need('b')) await partB(p);
-    // 次の部分を撮る前に閉じる（二つのゲームが同時に動くと、撮るのが倍ほど遅くなる）。
-    await p.close();
-  }
-  if (need('c')) await sixth(b, errs);
-  if (need('d')) await oath(b, errs);
-  if (need('e')) await emptyWorld(b, errs);
-  if (need('f')) await gates(b, errs);
-  console.log(`撮った場面 ${done.length}（${LIGHT ? '1 倍・確かめ用' : '2 倍'}）：${done.join('・') || 'なし'}`);
-  console.log(errs.join('\n') || 'no errors');
-  await b.close();
-})();
+const b = await chromium.launch();
+const errs = [];
+if (need('a') || need('b')) {
+  const p = await b.newPage({ viewport: { width: VW, height: VH }, deviceScaleFactor: SCALE });
+  p.on('pageerror', (e) => errs.push(e.message));
+  if (need('a')) await partA(p);
+  if (need('b')) await partB(p);
+  // 次の部分を撮る前に閉じる（二つのゲームが同時に動くと、撮るのが倍ほど遅くなる）。
+  await p.close();
+}
+if (need('c')) await sixth(b, errs);
+if (need('d')) await oath(b, errs);
+if (need('e')) await emptyWorld(b, errs);
+if (need('f')) await gates(b, errs);
+console.log(`撮った場面 ${done.length}（${LIGHT ? '1 倍・確かめ用' : '2 倍'}）：${done.join('・') || 'なし'}`);
+console.log(errs.join('\n') || 'no errors');
+await b.close();
 
 /** タイトル・生まれ・これまで（新しく始める）。 */
 async function partA(p) {

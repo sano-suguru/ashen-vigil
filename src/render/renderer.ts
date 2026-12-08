@@ -1620,7 +1620,7 @@ export class Renderer {
     // 地面に散らした飾り（草むら・石・骨）と、調べられる壺・木箱（設計書 §10）。
     const DC = DECOR_CELL;
     this.decor.length = 0;
-    // 開発中の見比べ用：window.__decorLevel = 'off' で地面の飾りを描かない（tools/screens/capture-place.cjs）。
+    // 開発中の見比べ用：window.__decorLevel = 'off' で地面の飾りを描かない（tools/screens/capture-place.mjs）。
     if (!(import.meta.env.DEV && decorOff()))
       for (let cy = Math.floor((view.y0 - 10) / DC); cy <= Math.floor((view.y1 + 10) / DC); cy++)
         for (let cx = Math.floor((view.x0 - 10) / DC); cx <= Math.floor((view.x1 + 10) / DC); cx++) decorIn(g.world, cx, cy, this.decor);
