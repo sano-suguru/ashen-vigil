@@ -142,10 +142,11 @@ function aimsAt(u: Undead, t: Tell, me: Fighter): boolean {
 
 /**
  * 自分に来る一撃の予兆に、もう気づいた敵（応じる相手）。気づくのは予兆が始まってから reactOf の秒が過ぎた所で、
- * 一撃が届くまでに残りがなければ間に合わない。壁の向こうの敵・届かない遠さの敵は数えない。
+ * 一撃が届くまでに残りがなければ間に合わない。壁の向こうの敵・届かない遠さの敵は数えない。いくつもあれば、盾で受けられない・
+ * 横へ跳ばないとよけられない一撃を先に選ぶ。
  */
 export function threatOf(g: Game, me: Fighter, skill: number): Undead | null {
-  let react = -1;
+  let react = -1, first: Undead | null = null;
   for (const u of g.undead) {
     if (!u.winding && !u.crouchT && !u.leapT && !u.rearT && !u.dashT && !u.dropT && !u.rootWarn) continue;
     const t = tellOf(u);
@@ -154,9 +155,11 @@ export function threatOf(g: Game, me: Fighter, skill: number): Undead | null {
     if (react < 0) react = reactOf(g, skill, me.x, me.y);
     if (t.elapsed < react || t.elapsed >= t.total) continue;
     if (wallBetween(g.world, me.x, me.y, t.x, t.y)) continue;
-    return u;
+    // 盾で受けられない・横へ跳ばないとよけられない一撃を先に応じる（受けて済む一撃に構えている間に、根や突進を見落とさない）。
+    if (!t.block || t.side) return u;
+    first ??= u;
   }
-  return null;
+  return first;
 }
 
 /** 跳び退く遠さ（跳ぶ間に進むおよその道のり。主人公と同じ跳び方）。 */
@@ -288,9 +291,9 @@ export function matesNear(g: Game, s: Settlement, u: Undead, me: Fighter, R = 60
 
 /**
  * 気づいた予兆への応じ方の決め（§44）。一人の守り手について、予兆ごとに一度だけ決めた物（foe・start は予兆が始まった時・parry・dodge・
- * end はその一撃が届き終えるまで）と、前に弾いた時 last（nowOf の時）を持つ。何体にも狙われていても、予兆ごとに決めは一つ。
+ * end はその一撃が届き終えるまで・jumped はもう跳んだ）と、前に弾いた時 last（nowOf の時）を持つ。何体にも狙われていても、予兆ごとに決めは一つ。
  */
-export interface ParryPlan { last: number; plans: { foe: number; start: number; parry: boolean; dodge: boolean; end: number }[] }
+export interface ParryPlan { last: number; plans: { foe: number; start: number; parry: boolean; dodge: boolean; end: number; jumped?: boolean }[] }
 type Plan = ParryPlan['plans'][number];
 
 const planKey = (me: Fighter): string => (me.kind === 'npc' ? 'n' : 'r') + me.id;
@@ -332,7 +335,8 @@ export function decide(g: Game, me: Fighter, u: Undead, skill: number, hurt: boo
   let book = g.parryPlan.get(key);
   if (!book) g.parryPlan.set(key, (book = { last: -1e9, plans: [] }));
   book.plans = book.plans.filter((p) => live(g, p, now));
-  if (book.plans.some((p) => p.parry)) return 'parry';
+  // 弾こうと構えている間は、ほかの弾ける一撃にもその構えのまま待つ。弾けない一撃（突進・根など）は構えでは防げないので、決め直す。
+  if (book.plans.some((p) => p.parry) && tell.parry && canParry(u)) return 'parry';
   const had = book.plans.find((p) => p.foe === u.id);
   if (had) return had.parry ? 'parry' : had.dodge ? 'dodge' : 'guard';
   const slack = tell.total - reactOf(g, skill, me.x, me.y);
@@ -362,6 +366,8 @@ export function answerTell(g: Game, me: Fighter, o: Tiring & { x: number; y: num
     if (dir) {
       startDodge(g, o, max, dir);
       couldNotDodge(g, me, th); // 跳ぶのはこの予兆に一度だけ
+      const p = g.parryPlan.get(planKey(me))?.plans.find((q) => q.foe === th.id);
+      if (p) p.jumped = true; // 跳んだ者は、その予兆の間も盾を構えた者と数えない（構えの姿・スタミナの戻り）
       return th;
     }
     couldNotDodge(g, me, th); // 跳べなければ盾で受ける
@@ -399,7 +405,7 @@ export function guarding(g: Game, me: Fighter): boolean {
   const book = g.parryPlan.get(planKey(me));
   if (!book) return false;
   const now = nowOf(g);
-  return book.plans.some((p) => !p.dodge && live(g, p, now) && blockable(g.undead.find((o) => o.id === p.foe)!));
+  return book.plans.some((p) => !p.dodge && !p.jumped && live(g, p, now) && blockable(g.undead.find((o) => o.id === p.foe)!));
 }
 
 /** 松明を持つ手か（手の一撃の火の上乗せに使う）。 */

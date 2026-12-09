@@ -752,6 +752,42 @@ describe('予兆を読んで跳び退く（§44・§47）', () => {
     expect(r.hp).toBe(100);
   });
 
+  test('跳び終えた守り手は、その予兆の間も盾を構えた者と数えない（構えの姿にならず、スタミナの戻りも遅くならない）', () => {
+    const { g, r, z, zAt } = guardFacing();
+    const m = (): Brawl.Fighter => ({ kind: 'resident', id: r.id, x: r.x, y: r.y });
+    let landed = false, jumped = false;
+    run(g, 2, { each: () => { z.x = zAt.x; z.y = zAt.y; if (r.dodge) jumped = true; else if (jumped) landed = true; }, until: () => landed });
+    expect(landed).toBe(true);
+    expect(Brawl.busy(g, m())).toBe(true); // 予兆の決めは、まだ続いている
+    expect(Brawl.guarding(g, m())).toBe(false);
+    expect(Brawl.braced(g, m())).toBe(false);
+  });
+
+  test('弾こうと構えている間でも、弾けない一撃（下から来る根）には構えのまま待たず、跳ぶか受けるかを決める', () => {
+    const g = newGame();
+    const on = me(43, 0, 7);
+    const z = UndeadSys.spawn(g, 'zombie', 60, 0, -1);
+    z.winding = true; z.attackT = 0.1; z.targetKind = 'resident'; z.targetId = 7;
+    const start = Residents.nowOf(g) - z.attackT;
+    g.parryPlan.set('r7', { last: -1e9, plans: [{ foe: z.id, start, parry: true, dodge: false, end: start + 9 }] });
+    const tree = UndeadSys.spawn(g, 'tree', 0, 0, -1);
+    tree.rootWarn = 0.3; tree.rootX = 40; tree.rootY = 0;
+    (g.rng as { chance?: unknown }).chance = () => true;
+    try { expect(Brawl.decide(g, on, tree, 100, false)).toBe('dodge'); } finally { delete (g.rng as { chance?: unknown }).chance; }
+  });
+
+  test('いくつもの予兆に気づいていれば、盾で受けられない一撃（根）を先に応じる相手に選ぶ', () => {
+    const g = newGame();
+    const on = me(43, 0, 7);
+    const z = UndeadSys.spawn(g, 'zombie', 60, 0, -1);
+    z.targetKind = 'resident'; z.targetId = 7; z.winding = true;
+    z.attackT = Brawl.reactOf(g, 100, on.x, on.y) + 0.01;
+    expect(z.attackT).toBeLessThan(UndeadSys.USTATS.zombie.wind);
+    const tree = UndeadSys.spawn(g, 'tree', 0, 0, -1);
+    tree.rootWarn = 0.01; tree.rootX = 40; tree.rootY = 0;
+    expect(Brawl.threatOf(g, on, 100)).toBe(tree);
+  });
+
   test('跳ぶと決めた屍馬の突進は、走り出して向きが決まってから横へ跳んでよけ、一つの突進に一度だけ跳ぶ', () => {
     const g = newGame();
     const s = village(g);
