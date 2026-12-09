@@ -3,10 +3,10 @@
 // 数字で進める集落の夜襲（life.ts）は変えない。割り当て・警鐘は保存しない（読み込み直したら、その場で選び直す）。
 import type { Game } from './game';
 import type { Building, Resident, Settlement, Undead } from './types';
-import { dist as dist_ } from '../core/math';
+import { dist as dist_, angleDiff } from '../core/math';
 import { Rng } from '../core/rng';
 import { BUILD_DEFS, isStanding as isStanding_, isWall, isGate } from './buildings';
-import { ringLv, ringR, onRing as onRing_ } from './ring';
+import { ringLv, ringR, ringSegs, wallLv, onRing as onRing_ } from './ring';
 import { chapelOf } from './settlement';
 import { openCell as openCell_, cellCenter as cellCenter_, wallBetween as wallBetween_ } from '../world/nav';
 import { BUILDING_SCALE, WATCH_RETREAT, RAID_RANGE } from './constants';
@@ -300,7 +300,11 @@ function knots(p: Perch): [number, Pt][] {
 export interface Aloft { at: { x: number; y: number }; perch: Perch; h: number; up?: boolean; hero?: true }
 
 /** 主人公の記録：住民と同じ記録に、上から射る弓の引き具合などを添える（sid は矢・石を使う集落）。 */
-export type HeroAloft = Aloft & { hero: true; sid: number; draw: number; loose: number; aim?: number | null; tx?: number; ty?: number; stone?: boolean; ammo?: 'bow' | 'stone' };
+export type HeroAloft = Aloft & {
+  hero: true; sid: number; draw: number; loose: number; aim?: number | null; tx?: number; ty?: number; stone?: boolean; ammo?: 'bow' | 'stone';
+  /** 登り切った時の立つ所（上を歩いた後、降りる前にここまで歩いて戻る）と、戻っている途中か。 */
+  home?: { x: number; y: number }; back?: boolean;
+};
 
 /** 主人公の高い所の記録（地面にいれば null）。 */
 export function heroAloft(g: Game): HeroAloft | null {
@@ -1074,6 +1078,39 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
   return best;
 }
 
+/** 見張り台の上で歩ける広さ（台の真ん中から、台の向きに沿った縦横の半分。胸壁の内）。 */
+export const DECK_HALF = 5 * BUILDING_SCALE;
+/** 石壁の上で歩ける広さ：登った石段の壁から、両隣の壁まで（壁の何枚ぶんか。真ん中から）。 */
+const WALK_SEGS = 1.5;
+
+/**
+ * 高い所の上で (x, y) へ歩けるか。歩ければ立つ所を返す（歩けなければ null）。主人公だけが歩く（§36）。
+ * 見張り台は台の上の広さの内。石壁は、登った石段の壁と両隣の壁の上の通路だけで、通路に沿って（輪の半径のまま）動く。
+ * 門・破れた壁・急ごしらえで塞いだ壁の上は通れない。遠くへは、降りて地面を歩き、別の石段から上がり直す
+ * （壁の上を一周できると、降りて駆けつける手間がなくなり、高い所にいる間は遠くを守れない引き換えが薄れるため）。
+ */
+export function perchStep(g: Game, e: Aloft, x: number, y: number): { x: number; y: number } | null {
+  const b = g.building(e.perch.bid);
+  if (!b || !isStanding(b)) return null;
+  if (b.type === 'watchtower') {
+    const c = Math.cos(b.rot), sn = Math.sin(b.rot), dx = x - b.x, dy = y - b.y;
+    return Math.abs(dx * c + dy * sn) <= DECK_HALF && Math.abs(-dx * sn + dy * c) <= DECK_HALF ? { x, y } : null;
+  }
+  const s = g.settlement(b.sid);
+  if (!s) return null;
+  const R = Math.hypot(b.x - s.x, b.y - s.y) || 1;
+  const seg = (Math.PI * 2) / ringSegs(wallLv(b, s)); // 壁一枚ぶんの向き
+  const a = Math.atan2(y - s.y, x - s.x);
+  if (Math.abs(angleDiff(a, Math.atan2(b.y - s.y, b.x - s.x))) > WALK_SEGS * seg) return null;
+  const px = s.x + Math.cos(a) * R, py = s.y + Math.sin(a) * R;
+  // 足もとが、同じ輪の立っている石壁（門・破れ目・塞いだ山でない）の上か。
+  for (const o of g.bOf(s)) {
+    if (o.type !== 'stonewall' || !isStanding(o) || o.plug || Math.abs(o.x - px) > R * seg || Math.abs(o.y - py) > R * seg) continue;
+    if (Math.abs(angleDiff(a, Math.atan2(o.y - s.y, o.x - s.x))) <= seg / 2 && Math.abs(Math.hypot(o.x - s.x, o.y - s.y) - R) < 6) return { x: px, y: py };
+  }
+  return null;
+}
+
 /** 主人公が登り切って高い所に立っているか。立っていればその高い所。 */
 export function heroPerchOf(g: Game): Perch | null {
   return bodyLevel(g) === H_PERCH ? heroAloft(g)!.perch : null;
@@ -1110,7 +1147,7 @@ export function heroClimb(g: Game): boolean {
   const k = g.body, c = heroClimbAt(g, k.x, k.y);
   if (!c) return false;
   k.x = c.perch.foot.x; k.y = c.perch.foot.y;
-  const e: HeroAloft = { at: { x: k.x, y: k.y }, perch: c.perch, h: 0, up: true, hero: true, sid: c.sid, draw: 0, loose: 0 };
+  const e: HeroAloft = { at: { x: k.x, y: k.y }, perch: c.perch, h: 0, up: true, hero: true, sid: c.sid, draw: 0, loose: 0, home: { x: c.perch.x, y: c.perch.y } };
   g.watchPerch.set(g.heroRid, e);
   return true;
 }
@@ -1119,6 +1156,8 @@ export function heroClimb(g: Game): boolean {
 export function heroDescend(g: Game): void {
   const e = heroAloft(g);
   if (!e) return;
-  e.up = false;
   e.draw = 0;
+  // 上を歩いて登り切った所から離れていれば、まずそこまで歩いて戻る（遠い所から降りると、体が登り口へ飛ぶため）。
+  if (e.home && e.h >= 1 && Math.hypot(e.perch.x - e.home.x, e.perch.y - e.home.y) > 1) { e.back = true; return; }
+  e.up = false;
 }

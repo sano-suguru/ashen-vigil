@@ -2868,17 +2868,19 @@ export class Renderer {
       if (e.draw > 0) af = stone ? 0 : e.draw < Motion.BOW_DRAW * 0.3 ? 0 : 1;
       else if (e.loose > 0) af = stone ? (e.loose < 0.18 ? 1 : e.loose < 0.38 ? 2 : 3) : e.loose < 0.22 ? 2 : 3;
     }
-    const frame = af >= 0 ? af : ladder != null ? Math.floor(ladder * 12) : climbing ? Math.floor(time * 6) : 0;
-    const st = this.facing.step(k, worldStep(cl ? cl.face : k.facing), climbing && ladder == null, frame, time);
+    // 上を歩いている間（台の上・石壁の通路。§36）は、歩く姿。
+    const walking = !climbing && af < 0 && k.moving;
+    const frame = af >= 0 ? af : ladder != null ? Math.floor(ladder * 12) : climbing || walking ? Math.floor(time * 6) : 0;
+    const st = this.facing.step(k, worldStep(cl ? cl.face : k.facing), (climbing && ladder == null) || walking, frame, time);
     const step = viewStep(st, this.cam.angle);
     const hr = g.resident(k.rid ?? null);
     const deep = k.hp < k.maxHp * 0.4;
     let sp: Sprite;
     if (hr && hr.job !== 'knight') {
-      const pose = ladder != null ? 'climb' : climbing ? 'walk' : af >= 0 ? 'attack' : 'idle';
+      const pose = ladder != null ? 'climb' : climbing || walking ? 'walk' : af >= 0 ? 'attack' : 'idle';
       sp = residentFigure(hr.look, step, pose, frame, hr.infectedDay != null, climbing ? undefined : stone ? 'stone' : 'bow', undefined, { hurt: deep, bandage: g.bandaged.get(hr.id) === g.clock.day }, k.gear.armor);
     } else {
-      const pose = ladder != null ? 'climb' : climbing ? 'walk' : af >= 0 ? (stone ? 'heave' : 'aim') : stone ? 'stoneIdle' : 'bowIdle';
+      const pose = ladder != null ? 'climb' : climbing || walking ? 'walk' : af >= 0 ? (stone ? 'heave' : 'aim') : stone ? 'stoneIdle' : 'bowIdle';
       sp = knightFigure(k.offhand, step, pose, frame, k.gear, deep && climbing && ladder == null);
     }
     if (onTop(e)) {
