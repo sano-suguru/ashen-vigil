@@ -304,7 +304,7 @@ export class Post {
   private targets: Record<string, Target> = {};
   /** 軽くする（にじみを、より粗い絵から作り、仕上げの最後の一回を縦横半分で描いて引き伸ばす）。 */
   lowQuality = false;
-  /** WebGL を GPU でなく CPU で描いている（SwiftShader など）。画面の効果の初めの段階を決めるのに使う。 */
+  /** WebGL を GPU でなく CPU で描いている（SwiftShader など）。画面エフェクトの初めの段階を決めるのに使う。 */
   readonly software: boolean;
   /** GPU の名前（負荷の記録に添える。src/perf）。 */
   readonly gpu: string;
