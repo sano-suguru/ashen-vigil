@@ -241,7 +241,7 @@ export function defenseOf(g: Game, s: Settlement): number {
   const ring = Village.ringComplete(g, s);
   const stone = Village.stoneCount(g, s);
   const towers = own.filter((b) => b.type === 'watchtower' && isStanding(b)).length;
-  // 灯っている火（篝火と見張り台の火皿）。見張り台の重みのうち灯りの分は、薪がなく灯らない夜には数えない。
+  // 灯っている火（篝火と見張り台の火籠）。見張り台の重みのうち灯りの分は、薪がなく灯らない夜には数えない。
   const fires = own.filter((b) => (b.type === 'brazier' || b.type === 'watchtower') && isStanding(b) && !b.unlit).length;
   const adults = g.rOf(s).filter((r) => r.age >= 15).length;
   let d = 2 + adults * 0.4 + (ring ? 5 : 0) + (stone / ringSegs(ringLv(s))) * 10 + towers * 1.1 + fires * 0.4;
