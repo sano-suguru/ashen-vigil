@@ -116,6 +116,9 @@ export function heroLightAt(k: Body): { x: number; y: number } {
 export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, dy: number): boolean {
   const w = g.world;
   let moved = false;
+  // 水の中では足が重い。
+  const sp = w.wadeSpeed(o.x, o.y);
+  dx *= sp; dy *= sp;
   // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
   const trapped = !friendlyPassable(w.nav[w.cellOf(o.x, o.y)]);
   const nx = o.x + dx;

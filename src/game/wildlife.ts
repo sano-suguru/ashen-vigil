@@ -74,7 +74,9 @@ export function populate(g: Game): void {
         id: g.id(), kind, x: x + g.rng.range(-20, 20), y: y + g.rng.range(-20, 20), dir: 0, heading: Math.PI / 2, hp: HP[kind],
         vx: 0, vy: 0, state: 'idle', t: g.rng.range(1, 4), anim: 0, homeX: x, homeY: y,
       };
-      if (g.world.nav[g.world.cellOf(a.x, a.y)] === N_FREE) { g.animals.push(a); alive++; }
+      // 水の中には生まない（浅い所は歩けるが、増水で塞がると閉じ込められる）。
+      const k = g.world.cellOf(a.x, a.y);
+      if (g.world.nav[k] === N_FREE && g.world.water.edge[k] >= 0) { g.animals.push(a); alive++; }
     }
   }
 }
@@ -156,7 +158,7 @@ export function update(g: Game, dt0: number): void {
       }
     }
     if (a.state === 'walk' || a.state === 'run') {
-      const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt;
+      const sp = w.wadeSpeed(a.x, a.y), nx = a.x + a.vx * dt * sp, ny = a.y + a.vy * dt * sp;
       if (nav[w.cellOf(nx, a.y)] === FREE && w.canWade(a.x, a.y, nx, a.y) && !nearLiving(nx, a.y)) a.x = nx;
       else { a.vx = -a.vx; turned = true; }
       if (nav[w.cellOf(a.x, ny)] === FREE && w.canWade(a.x, a.y, a.x, ny) && !nearLiving(a.x, ny)) a.y = ny;

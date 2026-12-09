@@ -508,6 +508,8 @@ export class WaterField {
   readonly lake = new Int16Array(GRID_W * GRID_H);
   /** 湖だけから測った岸からの距離（湖の中は負。湖から BAND より遠い所は BAND）。 */
   readonly lakeEdge = new Float32Array(GRID_W * GRID_H);
+  /** 水の浅さ（0 深い..1 歩いて入れる）。水の外は 0。歩ける・水の色・足の沈みが同じ値を読む（設計書 §48）。 */
+  readonly shoal = new Float32Array(GRID_W * GRID_H);
 
   build(rivers: readonly River[], lakes: readonly Lake[], h: Float32Array, comp: Int32Array): void {
     const edge = this.edge, near = this.near;
@@ -593,6 +595,81 @@ export class WaterField {
       edge[k] = Math.max(BAND, Math.sqrt(f[k]) * CELL);
       near[k] = 0x7fffffff;
     }
+    this.buildShoal(rivers, lakes, h, lakeId);
+  }
+
+  /**
+   * 浅い所は、水が運んだ土がたまる所だけ（設計書 §48・§15）。
+   * 川の曲がりの内側は流れが遅く州ができる（外側は削られて深いまま。早瀬には州ができない）。
+   * 湖は窪みの底が水面に近い所（なだらかな岸ほど広く、急な岸にはない）と、川が流れ込む口。
+   */
+  private buildShoal(rivers: readonly River[], lakes: readonly Lake[], h: Float32Array, lakeId: Int32Array): void {
+    const edge = this.edge, near = this.near, sh = this.shoal;
+    sh.fill(0);
+    // 湖：底が水面からこの高さより浅い所（高さの差。岸の出入りと同じむらで、浅い所の縁も崩す）。
+    const LAKE_SHALLOW = 0.004, LAKE_SOFT = 0.002;
+    for (let k = 0; k < sh.length; k++) {
+      const li = lakeId[k];
+      if (li < 0) continue;
+      const gx = k % GRID_W, gy = (k - gx) / GRID_W, x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2, l = lakes[li];
+      const d = l.level - hSample(h, x, y) + (valueNoise(x / 31, y / 31, l.seed + 7) - 0.5) * 0.004;
+      sh[k] = clamp((LAKE_SHALLOW - d) / LAKE_SOFT + 0.5, 0, 1);
+    }
+    // 曲がりの強さ（前後 3 点の折れ角の和。左に曲がると正）。
+    const bends = rivers.map((r) => {
+      const P = r.pts, n = P.length, bend = new Float32Array(n);
+      for (let i = 4; i < n - 4; i++) {
+        let s = 0;
+        for (let j = i - 3; j <= i + 3; j++) {
+          const a = P[j - 1], c = P[j], d = P[j + 1], ax = c.x - a.x, ay = c.y - a.y, bx = d.x - c.x, by = d.y - c.y;
+          s += (ax * by - ay * bx) / ((Math.hypot(ax, ay) || 1) * (Math.hypot(bx, by) || 1));
+        }
+        bend[i] = s;
+      }
+      return bend;
+    });
+    // 曲がりの内側の州：内側の水際から、曲がりが強く流れが遅いほど川の真ん中の手前まで（真ん中は深いまま。川を歩いて渡れるのは浅瀬と橋と湖の口だけ）。
+    for (let k = 0; k < sh.length; k++) {
+      const v = near[k];
+      if (edge[k] >= 0 || v < 0 || v === 0x7fffffff || lakeId[k] >= 0) continue;
+      const ri = v >>> 16, i = v & 0xffff, P = rivers[ri].pts, n = P.length, b = bends[ri][i];
+      const st = clamp((Math.abs(b) - 0.3) / 0.5, 0, 1) * clamp(1.3 - P[i].v * 1.3, 0, 1);
+      if (st <= 0) continue;
+      const gx = k % GRID_W, gy = (k - gx) / GRID_W, x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
+      const a = P[Math.max(0, i - 1)], c = P[Math.min(n - 1, i + 1)];
+      if ((-(c.y - a.y) * (x - P[i].x) + (c.x - a.x) * (y - P[i].y)) * b <= 0) continue;
+      const reach = st * P[i].w * 0.55;
+      sh[k] = Math.max(sh[k], clamp((reach + edge[k]) / 4 + 0.5, 0, 1));
+    }
+    // 湖への流れ込み口：湖の外から湖に入る最初の点のまわり。
+    rivers.forEach((r) => {
+      const P = r.pts;
+      for (let i = 1; i < P.length; i++) {
+        if (lakeId[this.cellAt(P[i - 1].x, P[i - 1].y)] >= 0 || lakeId[this.cellAt(P[i].x, P[i].y)] < 0) continue;
+        const R = P[i].w * 3 + 24, gx0 = Math.max(0, Math.floor((P[i].x - R) / CELL)), gx1 = Math.min(GRID_W - 1, Math.ceil((P[i].x + R) / CELL));
+        const gy0 = Math.max(0, Math.floor((P[i].y - R) / CELL)), gy1 = Math.min(GRID_H - 1, Math.ceil((P[i].y + R) / CELL));
+        for (let gy = gy0; gy <= gy1; gy++)
+          for (let gx = gx0; gx <= gx1; gx++) {
+            const k = gx + gy * GRID_W;
+            if (edge[k] >= 0) continue;
+            const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
+            const t = Math.hypot(x - P[i].x, y - P[i].y) / R + (valueNoise(x / 19, y / 19, r.seed + 9) - 0.5) * 0.5;
+            sh[k] = Math.max(sh[k], clamp((1 - t) * 2.5, 0, 1));
+          }
+      }
+    });
+  }
+
+  private cellAt(x: number, y: number): number {
+    return clamp(Math.floor(x / CELL), 0, GRID_W - 1) + clamp(Math.floor(y / CELL), 0, GRID_H - 1) * GRID_W;
+  }
+
+  /** 水の浅さ（at と同じく直線でつなぐ。0.5 を超えると歩いて入れる）。 */
+  shoalAt(x: number, y: number): number {
+    const fx = clamp(x / CELL - 0.5, 0, GRID_W - 1.001), fy = clamp(y / CELL - 0.5, 0, GRID_H - 1.001);
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, i = x0 + y0 * GRID_W, e = this.shoal;
+    const a = e[i] + (e[i + 1] - e[i]) * tx, b = e[i + GRID_W] + (e[i + GRID_W + 1] - e[i + GRID_W]) * tx;
+    return a + (b - a) * ty;
   }
 
   /** 水の縁からの距離（水の中は負）。マスの真ん中の値を直線でつなぐ。 */

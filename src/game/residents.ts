@@ -156,6 +156,9 @@ export function canStand(g: Game, x: number, y: number): boolean {
 
 export function moveFriendly(g: Game, r: Resident, dx: number, dy: number, dt = 0): void {
   const w = g.world;
+  // 水の中では足が重い。
+  const sp = w.wadeSpeed(r.x, r.y);
+  dx *= sp; dy *= sp;
   // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
   const trapped = !residentPassable(w, w.cellOf(r.x, r.y));
   // 閉じた門に突き当たったら、開けてもらう（設計書 §31）。

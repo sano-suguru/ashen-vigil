@@ -469,7 +469,7 @@ function roadOpen(g: Game, r: Resident): boolean {
       t.stuck = undefined;
       g.note(r, '川を渡れるようになり、また歩き出した。');
       planLater(r);
-    } else if (r.path.some((k) => w.waterBlocks(w.ground[k]))) {
+    } else if (r.path.some((k) => w.cellBlocks(k))) {
       // 経路の浅瀬が渡れなくなったが、橋で回り道できる。
       planLater(r);
     }

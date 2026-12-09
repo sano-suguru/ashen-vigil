@@ -376,6 +376,7 @@ export class Ground {
         const inWater = g === G_WATER || g === G_FORD || g === G_BRIDGE;
         if (inWater || wedge[wk] < SHORE) {
           const sh = shoreAt(world, x, y, shoreTmp);
+          if (flood) sh.walk = 0;
           if (inWater) { waterColor(sh, g === G_FORD && !flood, x, y, h, seed); r = OUT[0]; gg = OUT[1]; b = OUT[2]; }
           else if (sh.e < SHORE && bankColor(sh, x, y, h, seed, r, gg, b)) { r = OUT[0]; gg = OUT[1]; b = OUT[2]; }
         }

@@ -193,6 +193,9 @@ export interface RenderExtras {
   time: number;
 }
 
+/** 水に浸かり切った時に絵を沈める深さと、水面の線を足元からどれだけ上に引くか（ワールドの単位）。 */
+const WADE_SINK = 5, WADE_LINE = 1;
+
 export class Renderer {
   /** 景色だけを描く（人・獣・屍者・主人公・吹き出しを描かない）。これまでの早送り（§33 の 31）の間、main が立てる。 */
   scenery = false;
@@ -1603,6 +1606,8 @@ export class Renderer {
   private shadow(x: number, y: number, r: number, alpha = 0.3): void {
     const s = this.cam.toScreen(x, y, deckLift(this.bridgesShown, x, y));
     const ctx = this.ctx;
+    // 水に浸かった足元の影は、水の底に薄く落ちる。
+    if (this.game && this.game.world.soakAt(x, y) > 0.04) alpha *= 0.35;
     // 夜、近くの火から離れる向きに、ゆらぐ影を伸ばす。
     if (this.usingPost && this.frameDk > 0.2) {
       for (let i = 0; i < this.frameLights.length; i++) {
@@ -2600,13 +2605,54 @@ export class Renderer {
   }
 
   /** flash：打たれた光。true は明るく重ねるだけ。0〜1 の数は打たれてからの残り（1 が打たれた瞬間）で、始めの一瞬は白く塗りつぶす（§38）。 */
-  private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash: boolean | number = false, scale = 1): void {
+  private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash: boolean | number = false, scale = 1, wade = true): void {
     const s = this.cam.toScreen(x, y, z + deckLift(this.bridgesShown, x, y));
     const k = this.cam.zoom * scale;
     const ctx = this.ctx;
+    // 水の中に立つ者は、浸かった深さだけ沈めて、水面より下を薄く透かし、水面に輪を描く（world.soakAt）。
+    const soak = wade && z <= 0.01 && this.game ? this.game.world.soakAt(x, y) : 0;
+    if (soak > 0.04) {
+      const sink = Math.round(soak * WADE_SINK * k), wl = Math.round(s.y) - Math.round(WADE_LINE * k);
+      if (sink > 0) {
+        const W = ctx.canvas.width, H = ctx.canvas.height, cx = Math.round(s.x);
+        // 水面の輪（脚のまわりの楕円）：奥の半分は体より先に、手前の半分は後に描く（脚が輪の中に立つ）。
+        const px = Math.max(1, Math.round(k)), rx = Math.round((5 + 2 * soak) * k * Math.min(1, scale)), ry = Math.max(px, Math.round(rx * SQ * 0.55));
+        this.wadeRing(cx, wl, rx, ry, px, alpha, true);
+        ctx.save(); ctx.beginPath(); ctx.rect(0, 0, W, wl); ctx.clip();
+        this.drawSpriteAt(sp, s.x, s.y + sink, k, alpha, flash);
+        ctx.restore();
+        // 水面より下は、水の色に沈んで薄く透ける。
+        ctx.save(); ctx.beginPath(); ctx.rect(0, wl, W, H - wl); ctx.clip();
+        this.drawSpriteAt(sp, s.x, s.y + sink, k, alpha * 0.3, false, false);
+        ctx.restore();
+        this.wadeRing(cx, wl, rx, ry, px, alpha, false);
+        return;
+      }
+    }
+    this.drawSpriteAt(sp, s.x, s.y, k, alpha, flash);
+  }
+
+  /** 水面の輪の半分（back は奥の上の弧、でなければ手前の下の弧）。点で描く（線を引くとぼやける）。 */
+  private wadeRing(cx: number, cy: number, rx: number, ry: number, px: number, alpha: number, back: boolean): void {
+    const ctx = this.ctx;
+    ctx.globalAlpha = (back ? 0.35 : 0.55) * alpha;
+    ctx.fillStyle = back ? '#9fb4b2' : '#c4d4d0';
+    for (let i = -rx; i <= rx; i += px) {
+      const u = i / rx, o = Math.round((Math.sqrt(Math.max(0, 1 - u * u)) * ry) / px) * px;
+      // 輪は途切れ途切れに（ずっとつながった線は、置いた輪っかに見える）。
+      if (Math.abs(u) > 0.25 && Math.abs(u) < 0.45) continue;
+      ctx.fillRect(cx + i, back ? cy - o : cy + o, px, px);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  /** 絵を、画面の (sx, sy) を足元にして描く（drawSprite の中身）。 */
+  private drawSpriteAt(sp: Sprite, sx: number, sy: number, k: number, alpha: number, flash: boolean | number, extra = true): void {
+    const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
     if (alpha < 1) ctx.globalAlpha = alpha;
-    const dx = Math.round(s.x - sp.ax * k), dy = Math.round(s.y - sp.ay * k);
+    const dx = Math.round(sx - sp.ax * k), dy = Math.round(sy - sp.ay * k);
+    if (!extra) { ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k); ctx.globalAlpha = 1; return; }
     if (this.normalsOn) this.drawNormal(this.spriteNormal(sp.canvas), dx, dy, sp.canvas.width * k, sp.canvas.height * k, alpha);
     ctx.drawImage(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
     if (this.figTint && ctx === this.sctx) this.xrayFigure(sp.canvas, dx, dy, sp.canvas.width * k, sp.canvas.height * k);
@@ -2806,7 +2852,7 @@ export class Renderer {
     // 主人公が上から狙っている敵は、縁が淡く光る（§36）。
     const hp = this.game ? heroAloft(this.game) : null;
     if (!dead && hp && hp.draw > 0 && hp.aim === u.id) this.drawRim(sp, u.x + swayX, u.y, z, boss?.scale ?? 1, u.lurk ? alpha * 0.28 : alpha);
-    this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1); // 倒れた者は白で覆わない
+    this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1, u.kind !== 'wraith' && u.kind !== 'crow'); // 倒れた者は白で覆わない
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
     const top = z + spriteTop(sp) * (boss?.scale ?? 1) + 3;
     // 名札と体力・構えのバーは、気づいている敵にだけ出す（棒で居場所が透けないように。設計書 §10）。

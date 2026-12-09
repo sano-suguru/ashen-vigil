@@ -191,6 +191,8 @@ function moveUndead(g: Game, u: Undead, dx: number, dy: number): boolean {
   let moved = false;
   // 飛ぶ者のほかは、絵の水際を越えて水へ踏み込まない（world.canWade）。
   const fly = u.kind === 'wraith' || u.kind === 'crow', w = g.world;
+  // 水の中では足が重い（飛ぶ者のほか）。
+  if (!fly) { const sp = w.wadeSpeed(u.x, u.y); dx *= sp; dy *= sp; }
   let wet = false; // 水際で止められた（壁ではなく）
   if (dx !== 0 && passable(g, u, u.x + dx, u.y)) { if (fly || w.canWade(u.x, u.y, u.x + dx, u.y)) { u.x += dx; moved = true; } else wet = true; }
   if (dy !== 0 && passable(g, u, u.x, u.y + dy)) { if (fly || w.canWade(u.x, u.y, u.x, u.y + dy)) { u.y += dy; moved = true; } else wet = true; }

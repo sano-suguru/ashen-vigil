@@ -37,11 +37,13 @@ export interface Shore {
   /** この深さで底が見えなくなる（川の幅から）。 */
   deep: number;
   lake: boolean;
+  /** 歩いて入れる浅さ（water.shoal。0..1、0.5 を超えると入れる）。増水の時は 0。 */
+  walk: number;
 }
 
 /** 繰り返しの中で使い回す Shore を作る。 */
 export function newShore(): Shore {
-  return { e: 0, inner: 0, v: 0, fx: 0, fy: 0, pool: 0, eddy: 0, tr: 0, tg: 0, tb: 0, deep: 1, lake: false };
+  return { e: 0, inner: 0, v: 0, fx: 0, fy: 0, pool: 0, eddy: 0, tr: 0, tg: 0, tb: 0, deep: 1, lake: false, walk: 0 };
 }
 
 /** 色の受け渡し（塊を焼く繰り返しの中で物を作らないように）。 */
@@ -231,6 +233,7 @@ const CELLS: Cell[] = [0, 1, 2, 3].map(() => ({ inner: 0, v: 0, deep: 0, lake: 0
 export function shoreAt(world: World, x: number, y: number, o: Shore): Shore {
   const wf = world.water;
   o.e = wf.at(x, y);
+  o.walk = wf.shoalAt(x, y);
   const fx = Math.max(0, Math.min(GRID_W - 1.001, x / CELL - 0.5)), fy = Math.max(0, Math.min(GRID_H - 1.001, y / CELL - 0.5));
   const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k0 = x0 + y0 * GRID_W;
   const near = wf.near, lake = wf.lake, L = riverLooks(world);
@@ -250,7 +253,8 @@ export function shoreAt(world: World, x: number, y: number, o: Shore): Shore {
   // 湖の中では、深さも湖だけから測る（川の深い筋が湖の中に続いて見えないように）。
   if (lw > 0 && (lake[k0] >= 0 || lake[k1] >= 0 || lake[k2] >= 0 || lake[k3] >= 0)) {
     const le = wf.lakeAt(x, y);
-    if (le < 0) o.e = o.e + (le - o.e) * Math.min(1, lw * 1.5);
+    // 湖の縁の線のそば（川が湖へ広がって入る所）は、川から測った深さのまま（湖の縁の線に沿って浅く測ると、水の中に岸のきらめきの筋が出る）。
+    if (le < 0) o.e = o.e + (le - o.e) * Math.min(1, lw * 1.5) * Math.min(1, -le / 6);
   }
   o.pool = a.pool * w0 + b.pool * w1 + c.pool * w2 + d.pool * w3;
   o.eddy = a.eddy * w0 + b.eddy * w1 + c.eddy * w2 + d.eddy * w3;
@@ -263,7 +267,7 @@ export function shoreAt(world: World, x: number, y: number, o: Shore): Shore {
 }
 
 // 水は地面（暗い緑）と明るさが近いので、青みを強くして色で分ける。深い所も黒くしない。
-const SHALLOW = [76, 88, 80], MID = [44, 64, 76], DEEP = [26, 42, 60];
+const SHALLOW = [76, 88, 80], MID = [44, 64, 76], DEEP = [26, 42, 60], WALK = [54, 82, 88];
 
 /** 水の色。ford は川底の石が見える浅瀬。 */
 export function waterColor(s: Shore, ford: boolean, x: number, y: number, h: number, seed: number): void {
@@ -278,6 +282,10 @@ export function waterColor(s: Shore, ford: boolean, x: number, y: number, h: num
     t = Math.min(1, t * (1 - 0.35 * riffle) * (1 + 0.45 * s.pool));
   }
   if (ford) t = Math.min(t, 0.35);
+  // 歩いて入れる浅い所は、明るい浅い水の色で底が透ける（暗い水には入れない、と色で分かるように）。
+  // 浅い所の縁は底が急に落ちるので、そこで色がはっきり変わる。
+  const wk = Math.max(0, Math.min(1, (s.walk - 0.38) / 0.2));
+  if (wk > 0) t = t + (Math.min(t, 0.3) - t) * wk;
   // 澱み：曲がりの内の岸寄りで流れの遅い所と、合流の角。
   const bendEddy = s.inner > 0.4 ? Math.min(1, (s.inner - 0.4) / 0.35) * Math.max(0, 1 - v * 1.6) * Math.max(0, Math.min(1, (s.deep * 0.8 - d) / (s.deep * 0.3))) : 0;
   const eddy = s.lake ? 0 : Math.max(s.eddy, bendEddy);
@@ -290,6 +298,12 @@ export function waterColor(s: Shore, ford: boolean, x: number, y: number, h: num
   r += s.tr * tk; g += s.tg * tk; b += s.tb * tk;
   // 砂州の続きは砂の色が透ける。
   if (shoal > 0.3 && t < 0.3) { const k = (shoal - 0.3) * (0.3 - t) * 2.2; r += 30 * k; g += 22 * k; b += 8 * k; }
+  // 浅い所は草の緑と見分けられるよう青緑に寄せ、底の小石のむらを薄く透かす。
+  if (wk > 0) {
+    const bed = valueNoise(x / 5, y / 5, seed + 91) * 0.6 + valueNoise(x / 1.8, y / 1.8, seed + 92) * 0.4;
+    const k = wk * 0.7;
+    r += (WALK[0] - r + (bed - 0.5) * 16) * k; g += (WALK[1] - g + (bed - 0.5) * 16) * k; b += (WALK[2] - b + (bed - 0.5) * 12) * k;
+  }
   // 澱みは波が立たず、暗く沈んだ色。
   if (eddy > 0) { const k = 1 - 0.14 * eddy; r *= k; g *= k * 1.01; b *= k; }
   r *= m; g *= m; b *= m;

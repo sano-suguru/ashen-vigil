@@ -285,10 +285,10 @@ function anyFootPoint(x: number, y: number, w: number, d: number, hit: (xx: numb
   return false;
 }
 
-/** 足場の下に水や物（木・岩・廃墟）があるか。 */
+/** 足場の下に水や物（木・岩・廃墟）があるか。歩いて入れる浅い水も、建てる所には数える。 */
 export function blockedGround(g: Game, x: number, y: number, w: number, d: number): boolean {
-  const nav = g.world.baseNav;
-  return anyFootPoint(x, y, w, d, (xx, yy) => nav[g.world.cellOf(xx, yy)] !== 0);
+  const nav = g.world.baseNav, wet = g.world.water.edge;
+  return anyFootPoint(x, y, w, d, (xx, yy) => { const k = g.world.cellOf(xx, yy); return nav[k] !== 0 || wet[k] < 0; });
 }
 
 /**
@@ -299,7 +299,7 @@ export function blockedGround(g: Game, x: number, y: number, w: number, d: numbe
  */
 export function groundCheck(g: Game, x0: number, y0: number, x1: number, y1: number): (x: number, y: number, w: number, d: number) => boolean {
   if (GROUND_STEP >= CELL) return (x, y, w, d) => blockedGround(g, x, y, w, d);
-  const nav = g.world.baseNav;
+  const nav = g.world.baseNav, wet = g.world.water.edge;
   const col = (x: number) => clampCell(Math.floor(x / CELL), GRID_W);
   const row = (y: number) => clampCell(Math.floor(y / CELL), GRID_H);
   const c0 = col(x0), c1 = col(x1), r0 = row(y0), r1 = row(y1);
@@ -309,7 +309,7 @@ export function groundCheck(g: Game, x0: number, y0: number, x1: number, y1: num
   for (let r = r0; r <= r1; r++) {
     let line = 0;
     for (let c = c0; c <= c1; c++) {
-      if (nav[c + r * GRID_W] !== 0) line++;
+      if (nav[c + r * GRID_W] !== 0 || wet[c + r * GRID_W] < 0) line++;
       sum[(r - r0 + 1) * W + (c - c0 + 1)] = sum[(r - r0) * W + (c - c0 + 1)] + line;
     }
   }
@@ -590,7 +590,7 @@ export function growRing(g: Game, s: Settlement): void {
     const p = g.ringPos(s, i, lv + 1);
     if (p.x < 20 || p.y < 20 || p.x > WORLD_W - 20 || p.y > WORLD_H - 20) return;
     const k = g.world.cellOf(p.x, p.y);
-    if (g.world.waterBlocks(g.world.ground[k]) || (g.world.baseNav[k] !== 0 && g.world.propCell[k] < 0)) return;
+    if (g.world.waterBlocks(g.world.ground[k]) || g.world.waterEdge(p.x, p.y) < 0 || (g.world.baseNav[k] !== 0 && g.world.propCell[k] < 0)) return;
   }
   s.ringGrow = lv + 1;
   g.addChronicle(`${where}柵の内が手狭になった。外に一回り大きな柵を立て始める。`, 'info'); // 見た目で分かるので、できごとには出さない（§41）

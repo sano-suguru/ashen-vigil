@@ -28,6 +28,8 @@ const TCELL = TCELL_, TW = TW_, TH = TH_, flowDir = flowDir_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_;
 /** 歩く者が、絵の水際を越えて水へ踏み込める深さ（足が水際にかかる程度）。 */
 const WADE = 1.5;
+/** 水の浅さ（water.shoal）がこれを超えると歩いて入れる。 */
+export const SHOAL_WALK = 0.5;
 /** 物の索引のマスの大きさ（World.eachPropNear）。 */
 const PROP_BIN = 128, PROP_COLS = Math.ceil(WORLD_W / PROP_BIN), PROP_ROWS = Math.ceil(WORLD_H / PROP_BIN);
 
@@ -456,6 +458,8 @@ export class World {
   wadeDepth(x: number, y: number): number {
     const e = this.water.at(x, y);
     if (e >= 0 || this.riverMode === 'frozen') return 0;
+    // 浅い所（州・湖の浅い岸・川の流れ込む口）は歩いて入れる。増水の時は浅い所も深い。
+    if (this.riverMode !== 'flood' && this.water.shoalAt(x, y) > SHOAL_WALK) return 0;
     // 浅瀬と橋のマスと、その隣（浅瀬と橋の両の岸の水際）は渡る所なので、水の上でも深さを数えない。
     const k = this.cellOf(x, y), gr = this.ground;
     for (let dy = -GRID_W; dy <= GRID_W; dy += GRID_W)
@@ -464,6 +468,32 @@ export class World {
         if (g === G_FORD || g === G_BRIDGE) return 0;
       }
     return -e;
+  }
+
+  /**
+   * 足が水に浸かる深さ（0..1。陸・橋・凍った水の上は 0）。浅い所の奥ほど深く、歩く速さと足の沈む絵が読む。
+   * 浅瀬は川を渡る所なので、真ん中でも膝の下ほど。
+   */
+  soakAt(x: number, y: number): number {
+    if (this.riverMode === 'frozen') return 0;
+    const e = this.water.at(x, y);
+    if (e >= 0) return 0;
+    const g = this.ground[this.cellOf(x, y)];
+    if (g === G_BRIDGE) return 0;
+    const s = g === G_FORD ? 0.5 : 1 - Math.max(0, this.water.shoalAt(x, y) - SHOAL_WALK) / (1 - SHOAL_WALK) * 0.5;
+    return Math.min(1, -e / 6) * s;
+  }
+
+  /** 水の中を歩く速さの倍率（膝まで浸かると 7 割。水際に足がかかる程度では落ちない）。 */
+  wadeSpeed(x: number, y: number): number {
+    return 1 - 0.3 * Math.min(1, this.soakAt(x, y) * 2);
+  }
+
+  /** マス k を水が塞ぐか（浅い水のマスは、増水の時だけ塞ぐ）。 */
+  cellBlocks(k: number, mode: RiverMode = this.riverMode): boolean {
+    const g = this.ground[k];
+    if (g === G_WATER && this.water.shoal[k] > SHOAL_WALK) return mode === 'flood';
+    return this.waterBlocks(g, mode);
   }
 
   /**
@@ -843,9 +873,9 @@ export class World {
   // ---- 川・穢れの広がり・焦げ跡（設計書 §19） ----
 
   /** 水が通れないか（凍った川は渡れ、増水した浅瀬は渡れない）。 */
-  waterBlocks(g: number): boolean {
-    if (g === G_WATER) return this.riverMode !== 'frozen';
-    if (g === G_FORD) return this.riverMode === 'flood';
+  waterBlocks(g: number, mode: RiverMode = this.riverMode): boolean {
+    if (g === G_WATER) return mode !== 'frozen';
+    if (g === G_FORD) return mode === 'flood';
     return false;
   }
 
@@ -863,32 +893,36 @@ export class World {
   /** 川の様子を変える。変わったら地面と通行を直す。 */
   setRiverMode(m: RiverMode): boolean {
     if (m === this.riverMode) return false;
-    const wasW = this.waterBlocks(G_WATER), wasF = this.waterBlocks(G_FORD);
+    const was = this.riverMode;
     this.riverMode = m;
-    const nowW = this.waterBlocks(G_WATER), nowF = this.waterBlocks(G_FORD);
     // 通れるかが変わった水のマスだけを直す（地図全体は作り直さない）。
-    if (wasW !== nowW || wasF !== nowF) {
+    {
       const opened = new Set<number>();
-      const ground = this.ground, base = this.baseNav, nav = this.nav, owner = this.navOwner;
+      const base = this.baseNav, nav = this.nav, owner = this.navOwner;
       const cells = this.riverCells ?? (this.riverCells = this.findRiverCells());
+      let changed = false;
       for (let i = 0; i < cells.length; i++) {
-        const k = cells[i], g = ground[k];
-        let now: boolean;
-        if (g === G_WATER) { if (wasW === nowW) continue; now = nowW; }
-        else if (g === G_FORD) { if (wasF === nowF) continue; now = nowF; }
-        else continue;
+        const k = cells[i], now = this.cellBlocks(k, m);
+        if (now === this.cellBlocks(k, was)) continue;
+        changed = true;
         // 水が塞ぐマスには物の番号を付けない（rebuildBaseNav と同じ）。開いたマスは、かかる物で塞ぎ直す。
         base[k] = now ? N_BLOCK : N_FREE;
         this.propCell[k] = -1;
         if (owner[k] < 0) nav[k] = base[k];
         if (!now) opened.add(k);
       }
+      if (!changed) return this.redrawWater();
       this.remark(opened);
       this.navVersion++;
       // 川の様子が変わると、たいてい岸と岸がつながる・切れるので、陸の塊分けはまわりだけを直さず、初めから数え直させる
       // （マスを書かずに版だけを上げる。直そうとして確かめる方が、数え直すより重い）。
       this.baseVersion++;
     }
+    return this.redrawWater();
+  }
+
+  /** 川と湖のまわりの地面を描き直させる。 */
+  private redrawWater(): true {
     for (const r of this.rivers) {
       let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
       for (const p of r.pts) { x0 = Math.min(x0, p.x - p.w); x1 = Math.max(x1, p.x + p.w); y0 = Math.min(y0, p.y - p.w); y1 = Math.max(y1, p.y + p.w); }
@@ -2045,7 +2079,7 @@ export class World {
       if (!f) continue;
       eachFootCell(f, p.x, p.y, propRot(p, i), (k) => {
         const gx = k % GRID_W, gy = (k - gx) / GRID_W;
-        if (gx === 0 || gy === 0 || gx === GRID_W - 1 || gy === GRID_H - 1 || this.waterBlocks(this.ground[k])) return;
+        if (gx === 0 || gy === 0 || gx === GRID_W - 1 || gy === GRID_H - 1 || this.cellBlocks(k)) return;
         this.propCell[k] = -1;
         this.baseNav[k] = N_FREE;
         if (this.navOwner[k] < 0) this.nav[k] = N_FREE;
@@ -2140,7 +2174,7 @@ export class World {
     this.riverCells = null;
     this.landOpened.length = 0;
     this.landBlocked.length = 0;
-    for (let k = 0; k < this.ground.length; k++) this.baseNav[k] = this.waterBlocks(this.ground[k]) ? N_BLOCK : N_FREE;
+    for (let k = 0; k < this.ground.length; k++) this.baseNav[k] = this.cellBlocks(k) ? N_BLOCK : N_FREE;
     // 世界の端。
     for (let gx = 0; gx < GRID_W; gx++) {
       this.baseNav[gx] = N_BLOCK;
@@ -2248,7 +2282,7 @@ export class World {
         const k = this.cellOf(x, y);
         if (this.propCell[k] === i) {
           this.propCell[k] = -1;
-          this.baseNav[k] = this.waterBlocks(this.ground[k]) ? N_BLOCK : N_FREE;
+          this.baseNav[k] = this.cellBlocks(k) ? N_BLOCK : N_FREE;
           if (this.navOwner[k] < 0) this.nav[k] = this.baseNav[k];
           opened.add(k);
         }
