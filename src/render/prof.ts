@@ -73,7 +73,7 @@ export class FrameProf {
 
   /** 書き写せる形の文字。 */
   text(head: string): string {
-    const lines = [head, `描画 ${this.renderMs.toFixed(2)}ms　コマの間隔 ${this.intervalMs.toFixed(1)}ms（${this.intervalMs > 0 ? Math.round(1000 / this.intervalMs) : 0} fps）`];
+    const lines = [head, `描画 ${this.renderMs.toFixed(2)}ms　フレーム間隔 ${this.intervalMs.toFixed(1)}ms（${this.intervalMs > 0 ? Math.round(1000 / this.intervalMs) : 0} fps）`];
     for (const [k, v] of this.rows) lines.push(`${v.toFixed(2).padStart(6)}ms  ${k}`);
     return lines.join('\n');
   }

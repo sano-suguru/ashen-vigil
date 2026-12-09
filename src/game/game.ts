@@ -168,7 +168,7 @@ export interface SaveData {
   riverMode: World['riverMode'];
   /** 前の世界から来る人物（まだ門に着いていない）。 */
   incoming: PersonRecord[];
-  /** この世界の記録で開いた頁（陥落した集落の ID）。 */
+  /** この世界の記録で開いたページ（陥落した集落の ID）。 */
   fallSeen: number[];
   /** 住民の助言（§21）：もう聞いた場面と、言う機会を待っている場面。 */
   tipsSeen: string[];

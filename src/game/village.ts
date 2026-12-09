@@ -171,7 +171,7 @@ export function stageOn(s: Settlement, day: number): number {
   return i;
 }
 
-/** 手帳の集落の頁の一文（「開墾地から始まり、いまは石垣の郷」）。now を渡せば、その段階を「いま」とする。 */
+/** 手帳の集落のページの一文（「開墾地から始まり、いまは石垣の郷」）。now を渡せば、その段階を「いま」とする。 */
 export function stageLine(s: Settlement, now: number): string {
   const first = s.stages[0]?.i ?? now;
   const nowName = stageName(s.kind, now);

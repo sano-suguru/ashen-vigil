@@ -2,7 +2,7 @@
 // 3 つの層に分けて描く。
 //   1. 場面（scene）：地面・建物・人物・天候。Canvas 2D。
 //   2. 仕上げ（post.ts）：場面に灯り・にじみ・箱庭のぼかし（引いた時だけ）・霧・色調を WebGL でかける。
-//      WebGL が使えない時と「画面の効果：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
+//      WebGL が使えない時と「画面エフェクト：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
 //   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather } from '../game/types';
@@ -180,7 +180,7 @@ const SMOKE_WEATHER: Record<Weather, { drift: number; rise: number; life: number
   storm: { drift: 3, rise: 0.45, life: 0.5, dens: 0.6 },
 };
 
-/** 画面の効果：高・低（軽くする）・切（第1段階の描き方）。 */
+/** 画面エフェクト：高・低（軽くする）・切（第1段階の描き方）。 */
 export type FxLevel = 'high' | 'low' | 'off';
 
 export interface RenderExtras {
@@ -196,7 +196,7 @@ export class Renderer {
   scenery = false;
   /** これまでの早送りで描いている年の日（人影を、その年の集落の姿から決める）。 */
   sceneryDay = 0;
-  /** 場面を描く canvas（効果が切の時は、これがそのまま画面に出る）。 */
+  /** 場面を描く canvas（画面エフェクトが切の時は、これがそのまま画面に出る）。 */
   readonly canvas: HTMLCanvasElement;
   /** 画面の上の文字の canvas（入力もこれが受ける）。 */
   readonly overlay: HTMLCanvasElement;
@@ -393,7 +393,7 @@ export class Renderer {
     this.pm = p && m ? (name) => { p.mark(name); m.mark(name); } : p ? (name) => p.mark(name) : m ? (name) => m.mark(name) : () => {};
   }
 
-  /** 画面の効果の段階を変える。 */
+  /** 画面エフェクトの段階を変える。 */
   setFx(level: FxLevel): void {
     this.fx = level;
     const usePost = !!this.post && level !== 'off';
@@ -635,7 +635,7 @@ export class Renderer {
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       }
       this.drawVignette();
-      pm('闇（効果：切）');
+      pm('闇（エフェクト：切）');
     }
 
     // 画面の上の文字。
@@ -924,13 +924,13 @@ export class Renderer {
 
   /**
    * 火の粉（光る物の層）、煙と灰と昼の塵（場面）を動かして描く。
-   * smokeOnly は画面の効果が切の時：光る物の層がないので、煙だけを動かして描く（煙は人の住む家の合図でもある。§33 の 32）。
+   * smokeOnly は画面エフェクトが切の時：光る物の層がないので、煙だけを動かして描く（煙は人の住む家の合図でもある。§33 の 32）。
    */
   private stepMotes(g: Game, time: number, dt: number, smokeOnly = false): void {
     const cam = this.cam, dk = this.frameDk;
     const view = cam.viewRect(0);
     const rng = Math.random;
-    // 効果が切の時も軽い方に寄せる（煙だけを描く）。
+    // 画面エフェクトが切の時も軽い方に寄せる（煙だけを描く）。
     const low = this.fx !== 'high';
     const W = this.canvas.width, H = this.canvas.height;
     // 画面の上で、高さ z0 から z1 までの柱が窓（と margin 画素の外まわり）にかかるか。
@@ -1106,7 +1106,7 @@ export class Renderer {
         const a = ef * (0.7 + 0.3 * Math.sin(time * 20 + m.max * 30));
         const gch = 150 + Math.round(70 * (1 - m.life / m.max));
         const ex = s.x * esc, ey = s.y * esc, hr = z * esc * 2.2;
-        // 光の輪は火の粉ごとに毎フレーム作るので、効果が低の時は描かない（芯の点だけ）。
+        // 光の輪は火の粉ごとに毎フレーム作るので、画面エフェクトが低の時は描かない（芯の点だけ）。
         if (!low) {
           const halo = e.createRadialGradient(ex, ey, 0, ex, ey, hr);
           halo.addColorStop(0, `rgba(255,${gch - 30},50,${0.35 * a})`);
@@ -1199,7 +1199,7 @@ export class Renderer {
     this.fpsT += dt;
     this.fpsN++;
     if (this.fpsT >= 0.5) {
-      this.fpsText = `${Math.round(this.fpsN / this.fpsT)} fps　描画 ${this.frameMs.toFixed(1)}ms　${this.usingPost ? (this.fx === 'low' ? '効果：低' : '効果：高') : this.post ? '効果：切' : 'WebGLなし'}`;
+      this.fpsText = `${Math.round(this.fpsN / this.fpsT)} fps　描画 ${this.frameMs.toFixed(1)}ms　${this.usingPost ? (this.fx === 'low' ? 'エフェクト：低' : 'エフェクト：高') : this.post ? 'エフェクト：切' : 'WebGLなし'}`;
       this.fpsT = 0;
       this.fpsN = 0;
     }
@@ -1215,10 +1215,10 @@ export class Renderer {
     ctx.fillText(this.fpsText, x, y);
   }
 
-  /** ?prof の見出し（大きさと効果の段階）。 */
+  /** ?prof の見出し（大きさとエフェクトの段階）。 */
   private profHead(): string {
     const p = this.prof!;
-    return `内訳 ${p.mode === 'sync' ? '（区切りごとに待つ）' : '（待たない）'}　${this.canvas.width}×${this.canvas.height}　効果：${this.usingPost ? (this.fx === 'low' ? '低' : '高') : '切'}`;
+    return `内訳 ${p.mode === 'sync' ? '（区切りごとに待つ）' : '（待たない）'}　${this.canvas.width}×${this.canvas.height}　エフェクト：${this.usingPost ? (this.fx === 'low' ? '低' : '高') : '切'}`;
   }
 
   /** 書き写せる形の内訳（開発時の window.__av.prof()）。 */
@@ -1482,7 +1482,7 @@ export class Renderer {
     }
     const boxes = this.shadowBoxes;
     if (!boxes.length) return;
-    // 雲の影の中は日が遮られるので、物の影も薄れる（設計書 §24「空」）。画面の効果が「切」の時は雲の影がないので消さない。
+    // 雲の影の中は日が遮られるので、物の影も薄れる（設計書 §24「空」）。画面エフェクトが「切」の時は雲の影がないので消さない。
     // 雲は毎フレーム流れるので、影の絵の写しから引く。雲の影は画面いっぱいに引き伸ばすので重い。影のない所は引いても変わらないので、写す・引くのは影のある四角だけ。
     const mask = this.usingPost ? this.clouds.sunMask(this.cam, W, H) : null;
     let src = cv;
@@ -3722,7 +3722,7 @@ export class Renderer {
     dc.fillStyle = `rgba(4,8,26,${dk * 0.8})`;
     dc.fillRect(0, 0, W, H);
     dc.globalCompositeOperation = 'destination-out';
-    // このフレームの灯りと、その揺れ（flicker.ts）。画面の効果が入の時と同じ揺れ方にする。
+    // このフレームの灯りと、その揺れ（flicker.ts）。画面エフェクトが入の時と同じ揺れ方にする。
     const lights = this.frameLights, wvs = this.lightWaver;
     lights.forEach((l, i) => {
       const s = cam.toScreen(l.x, l.y, 0);
