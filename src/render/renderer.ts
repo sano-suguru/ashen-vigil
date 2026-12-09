@@ -14,7 +14,7 @@ import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot, type Bridge } from '../world/world';
 import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
@@ -65,6 +65,8 @@ import { pileLeft, load, carryMax, cacheShown } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
 import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 import { SteadyFacing } from './facing';
+import { bridgePieces, pieceVariant, deckLift } from './bridges';
+import { BRIDGE_SCALE } from '../art/bridges';
 import { destinations, type MarkIcon } from '../game/marks';
 import * as Keepsakes from '../game/keepsakes';
 import { hordeEvening, hordeFires } from '../game/horde';
@@ -242,6 +244,8 @@ export class Renderer {
   private nctx: CanvasRenderingContext2D;
   /** この 1 フレームで面の向きの絵も描くか（仕上げを使う時だけ）。 */
   private normalsOn = false;
+  /** 橋の上の人を持ち上げて描くための、いまの世界の橋（drawBridges で入れる）。 */
+  private bridgesShown: readonly Bridge[] = [];
   /** 人物の面の向きの絵（姿の形に、手前やや上を向いた向きを塗った物）。 */
   private spriteNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
   /** この 1 フレームの、面の向きで照らす灯り（画面の画素で：位置 x・y、高さ、半径、強さ）。 */
@@ -565,6 +569,8 @@ export class Renderer {
     const sc = this.scenery;
     this.lookFrame++;
     this.trackBuilds(g, ex.time);
+    this.drawBridges(g, view);
+    pm('橋');
     if (!sc) this.drawGroundMarks(g);
     pm('地面の印');
     const list: Drawable[] = [];
@@ -1272,6 +1278,19 @@ export class Renderer {
   }
 
   // ---- 地面に描くもの（血の跡・落ち先・計画中の柵など） ----
+
+  /** 橋（設計書 §48）。地面の印より先、物と人物より先に描く（render/bridges.ts）。部品は画面の奥から順に、橋脚を先に。 */
+  private drawBridges(g: Game, view: { x0: number; y0: number; x1: number; y1: number }): void {
+    const cam = this.cam, bridges = g.world.bridges;
+    this.bridgesShown = bridges;
+    for (const b of bridges) {
+      const r = b.half + 40;
+      if (b.x + r < view.x0 || b.x - r > view.x1 || b.y + r < view.y0 || b.y - r > view.y1) continue;
+      const ps = bridgePieces(b).map((p) => ({ p, k: (p.part === 'pier' ? -1e6 : 0) + cam.toScreen(p.x, p.y).y }));
+      ps.sort((a, c) => a.k - c.k);
+      for (const { p } of ps) this.drawModel('bridge', pieceVariant(b, p), p.x, p.y, cam.angle + p.ang, 0, 1, 1, BRIDGE_SCALE);
+    }
+  }
 
   private drawGroundMarks(g: Game): void {
     const ctx = this.ctx, cam = this.cam;
@@ -2546,7 +2565,7 @@ export class Renderer {
 
   /** flash：打たれた光。true は明るく重ねるだけ。0〜1 の数は打たれてからの残り（1 が打たれた瞬間）で、始めの一瞬は白く塗りつぶす（§38）。 */
   private drawSprite(sp: Sprite, x: number, y: number, z = 0, alpha = 1, flash: boolean | number = false, scale = 1): void {
-    const s = this.cam.toScreen(x, y, z);
+    const s = this.cam.toScreen(x, y, z + deckLift(this.bridgesShown, x, y));
     const k = this.cam.zoom * scale;
     const ctx = this.ctx;
     ctx.imageSmoothingEnabled = false;
