@@ -26,7 +26,7 @@ export const OUT: [number, number, number] = [0, 0, 0];
 const bends = new WeakMap<River, Float32Array>();
 
 /** 川の点ごとの曲がり：前後いくつかの点の向きの変わりの和（右回りが正。外積の向きで、点の側と比べる）。 */
-function bendOf(r: River): Float32Array {
+export function bendOf(r: River): Float32Array {
   let k = bends.get(r);
   if (k) return k;
   const p = r.pts, n = p.length, turn = new Float32Array(n);

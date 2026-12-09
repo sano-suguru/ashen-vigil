@@ -6,7 +6,7 @@
 import { GATE_FRAMES } from './kinds';
 import { VoxelModel, hash3, shade, pick, MAT, withMat } from '../render/voxel';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, CHAPEL_BELL_TILT } from '../game/constants';
-import { tuft, stones, bonebits, pot, crate as crateModel, relic, RELIC_COUNT } from './scatter';
+import { tuft, stones, bonebits, pot, crate as crateModel, relic, RELIC_COUNT, reeds, wetRock, driftwood } from './scatter';
 import { scaffold, SCAFFOLD_VARIANTS } from './scaffold';
 import { ropeLine, ROPE_LINE_VARIANTS } from './ropeline';
 import { buildBridge, BRIDGE_VARIANTS } from './bridges';
@@ -54,7 +54,10 @@ export type ModelName =
   | 'keepsword'
   | 'scaffold'
   | 'ropeline'
-  | 'bridge';
+  | 'bridge'
+  | 'reeds'
+  | 'wetrock'
+  | 'driftwood';
 
 export const MODEL_VARIANTS: Record<ModelName, number> = {
   // 積もる物の 20 通り × 鐘の傾き 5 通り（20 ごとに一段。0 が真っすぐ）。
@@ -104,6 +107,9 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   ropeline: ROPE_LINE_VARIANTS,
   // 橋の種類 × 部品（bridges.ts の bridgeVariant）。
   bridge: BRIDGE_VARIANTS,
+  reeds: 6,
+  wetrock: 3,
+  driftwood: 3,
 };
 
 /** モデルを組む。純粋・決定的（呼び出し側でキャッシュする）。 */
@@ -153,6 +159,9 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'scaffold': return scaffold(v);
     case 'ropeline': return ropeLine(v);
     case 'bridge': return buildBridge(v);
+    case 'reeds': return reeds(v);
+    case 'wetrock': return wetRock(v);
+    case 'driftwood': return driftwood(v);
   }
   return new VoxelModel(1, 1, 1);
 }

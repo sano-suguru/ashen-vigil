@@ -1,8 +1,8 @@
-// 地面に散らす飾り（草むら・石・骨）：置き場所はシードと座標で決まり、集落の中は建物・柵の際だけ、焦げ跡では草が消え、穢れた地面では枯れる（設計書 §10）。
+// 地面に散らす飾り（草むら・石・骨と、水辺の葦・岩・流木）：置き場所はシードと座標で決まり、集落の中は建物・柵の際だけ、焦げ跡では草が消え、穢れた地面では枯れる（設計書 §10）。
 // 野では原因の層と群れで置き、道と見るべき所のまわりは空ける（設計書 §15 の置き場所の決まり 3〜5）。
 import { describe, expect, test } from 'vitest';
 import { decorIn, DECOR_CELL, type Decor } from '../../src/render/scatter';
-import { World, G_VILLAGE, G_ROAD, G_RUIN, N_FREE, N_BUILDING, N_WALL, N_GATE, scorchEdge } from '../../src/world/world';
+import { World, G_VILLAGE, G_ROAD, G_RUIN, G_BRIDGE, N_FREE, N_BUILDING, N_WALL, N_GATE, scorchEdge } from '../../src/world/world';
 import { CELL, GRID_W } from '../../src/game/constants';
 import { newGame, run, fencedOf } from '../helpers/game';
 import * as Places from '../../src/game/settlement';
@@ -15,6 +15,7 @@ function around(g: Game | { world: World }, x: number, y: number, r: number): De
     for (let cx = Math.floor((x - r) / DECOR_CELL); cx <= Math.floor((x + r) / DECOR_CELL); cx++) decorIn(g.world, cx, cy, out);
   return out;
 }
+const WATERSIDE = new Set(['reeds', 'wetrock', 'driftwood']);
 const cellOf = (d: { x: number; y: number }) => Math.floor(d.x / CELL) + Math.floor(d.y / CELL) * GRID_W;
 
 describe('飾りの置き場所', () => {
@@ -27,7 +28,33 @@ describe('飾りの置き場所', () => {
     const g = newGame();
     const ds = around(g, g.home.x + 600, g.home.y + 200, 500);
     expect(ds.filter((d) => d.name === 'tuft').length).toBeGreaterThan(20);
-    for (const d of ds) expect(g.world.nav[cellOf(d)]).toBe(N_FREE);
+    for (const d of ds) if (!WATERSIDE.has(d.name)) expect(g.world.nav[cellOf(d)]).toBe(N_FREE);
+  });
+
+  test('水辺の物は原因の所にだけ出る：葦は水際、水の中の岩は流れの速い所か橋脚のそば、流木は州の上。道と橋の上には置かない', () => {
+    const g = newGame(), w = g.world;
+    const ds: Decor[] = [];
+    // 川に沿って見る（どの川も、点ごとのまわり）。
+    const seen = new Set<number>();
+    for (const r of w.rivers)
+      for (let i = 0; i < r.pts.length; i += 8) {
+        const p = r.pts[i], cx = Math.floor(p.x / DECOR_CELL), cy = Math.floor(p.y / DECOR_CELL);
+        if (seen.has(cx * 4096 + cy)) continue;
+        seen.add(cx * 4096 + cy);
+        decorIn(w, cx, cy, ds);
+      }
+    const reeds = ds.filter((d) => d.name === 'reeds'), rocks = ds.filter((d) => d.name === 'wetrock'), drift = ds.filter((d) => d.name === 'driftwood');
+    expect(reeds.length).toBeGreaterThan(10);
+    expect(rocks.length).toBeGreaterThan(0);
+    for (const d of reeds) expect(Math.abs(w.waterEdge(d.x, d.y))).toBeLessThan(6);
+    for (const d of drift) expect(w.waterEdge(d.x, d.y)).toBeGreaterThan(-3);
+    for (const d of rocks) {
+      const nr = w.riverNear(d.x, d.y);
+      const fast = nr ? w.rivers[nr.river].pts[nr.i].v > 0.55 : false;
+      const byBridge = w.bridges.some((b) => Math.hypot(b.x - d.x, b.y - d.y) < b.half + 30);
+      expect(fast || byBridge).toBe(true);
+    }
+    for (const d of [...reeds, ...rocks, ...drift]) expect([G_ROAD, G_BRIDGE, G_VILLAGE]).not.toContain(w.ground[cellOf(d)]);
   });
 
   test('集落の中では、建物・柵の際だけに置き、門のそばと骨は置かない', () => {
