@@ -4,7 +4,7 @@ import { lightSources, lightAt, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y, 
 import { findSpot } from '../../src/game/village';
 import { buildModel, MODEL_VARIANTS, WATCHTOWER_PARAPET_TOP } from '../../src/art/models';
 import { MODEL_DATA } from '../../src/game/footprint-data';
-import { newGame, run, toDay, toDusk, emptyWorld } from '../helpers/game';
+import { newGame, run, toDay, toDusk, jumpToDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
 import { CHAPEL_WINDOWS, BUILDING_SCALE, LAMP_CHAPEL, PROP_SCALE } from '../../src/game/constants';
 import { SPECIAL_IDS } from '../../src/world/specials';
@@ -165,8 +165,7 @@ describe('灯りの消えない礼拝堂', () => {
     const near = () => fresh(g).filter((o) => Math.hypot(o.x - s.x, o.y - s.y) < 120);
     g.body.x = s.x; g.body.y = s.y + 150;
     expect(near().filter((o) => o.pane), '昼は窓が灯らない').toHaveLength(0);
-    toDusk(g);
-    run(g, 120, { until: () => g.night });
+    jumpToDusk(g);
     g.body.x = s.x; g.body.y = s.y + 150;
     const m = buildModel('landmark', SPECIAL_IDS.indexOf('lamp'));
     expect([m.w, m.d]).toEqual([...L.size]);

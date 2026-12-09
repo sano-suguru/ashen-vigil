@@ -67,8 +67,10 @@ export interface LightSource {
   home?: boolean;
   /** 内から灯る窓の光（描画用）。窓のガラスの真ん中（世界の位置と高さ）と、壁の外向き。描画がガラスを淡く光らせ、壁がこちらを向く時だけ見せる。 */
   pane?: { x: number; y: number; z: number; nx: number; ny: number };
-  /** 灯そのものが光って見える芯の大きさ（描画用。世界の長さ）。火の芯と違い、火の粉も影も出さない（礼拝堂の灯塔の灯。四方が開いていて、どの向きからも隠れない）。 */
+  /** 灯そのものが光って見える芯の大きさ（描画用。世界の長さ）。火の芯と違い、火の粉も影も出さない（礼拝堂の灯塔の灯）。手前の建物や木に隠れた時は描かない。 */
   core?: number;
+  /** 森の中に立つ灯り（描画用。灯りの消えない礼拝堂）。芯や窓が、手前の建物に加えて木にも隠れる。村の窓は木の向こうに置かないので見ない。 */
+  forest?: boolean;
 }
 
 // 灯りの色（設計書 §10）：色は光る物ごとに選ぶ。人の火は橙、祈りの灯りは金色、浄めた祭壇は青白。
@@ -250,15 +252,15 @@ function lampChapelLights(s: { x: number; y: number }, out: LightSource[], night
   const wx = (mx: number) => s.x + (mx - L.size[0] / 2) * k, wy = (my: number) => s.y + (my - L.size[1] / 2) * k;
   out.push({ x: s.x, y: s.y + 10, z: 20, r: 170, flicker: 0.3, warm: 1, power: 0.9, color: PRAYER, night: true });
   const [lx, ly, lz] = L.lamp;
-  out.push({ x: wx(lx + 0.5), y: wy(ly + 0.5), z: (lz + 0.5) * k, r: 130, flicker: 0.25, warm: 1, power: 0, color: PRAYER, night: true, core: 10 });
+  out.push({ x: wx(lx + 0.5), y: wy(ly + 0.5), z: (lz + 0.5) * k, r: 130, flicker: 0.25, warm: 1, power: 0, color: PRAYER, night: true, core: 10, forest: true });
   // 窓の光は夜だけ（村の聖堂の窓と同じ。夕暮れの暗がりに、向こう向きの窓の光を置かない）。
   if (!night) return;
   const [rx, ry, rz] = L.rose;
   const rose = { x: wx(rx + 0.5), y: wy(ry + 1), z: (rz + 0.5) * k, nx: 0, ny: 1 };
-  out.push({ x: rose.x, y: rose.y + 14, z: 4, r: 36, flicker: 0.2, warm: 0, power: 0, color: PRAYER, night: true, pane: rose });
+  out.push({ x: rose.x, y: rose.y + 14, z: 4, r: 36, flicker: 0.2, warm: 0, power: 0, color: PRAYER, night: true, pane: rose, forest: true });
   for (const y of L.sideWindows)
     for (const [x, nx] of [[L.walls[1] + 1, 1], [L.walls[0], -1]] as const) {
       const pane = { x: wx(x), y: wy(y + 1.5), z: 7.5 * k, nx, ny: 0 };
-      out.push({ x: pane.x + nx * 12, y: pane.y, z: 4, r: 30, flicker: 0.2, warm: 0, power: 0, color: PRAYER, night: true, pane });
+      out.push({ x: pane.x + nx * 12, y: pane.y, z: 4, r: 30, flicker: 0.2, warm: 0, power: 0, color: PRAYER, night: true, pane, forest: true });
     }
 }
