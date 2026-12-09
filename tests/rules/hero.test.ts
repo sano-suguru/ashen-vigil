@@ -131,7 +131,7 @@ describe('乗り移り（§26）', () => {
     expect(s.stock.food).toBe(8);
   });
 
-  test('勝手に食べた時は、何から食べたかを知らせる。時が流れる間は知らせない', () => {
+  test('勝手に食べた時は、何から食べたかを知らせる。時が流れる間と休んで飛ばす間は知らせない', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;
     const s = g.settlement(r.sid)!;
@@ -154,6 +154,15 @@ describe('乗り移り（§26）', () => {
     r.satiety = 39;
     Hero.update(g, 0.1);
     g.flowing = null;
+    expect(r.satiety).toBeGreaterThan(80);
+    expect(g.toasts.some((t) => t.includes('一つ食べた'))).toBe(false);
+
+    // 休んで夕方・朝まで飛ばす間も、知らせが溜まって後でまとめて出ないように黙って食べる。
+    g.resting = 'dusk';
+    g.toasts.length = 0;
+    r.satiety = 39;
+    Hero.update(g, 0.1);
+    g.resting = false;
     expect(r.satiety).toBeGreaterThan(80);
     expect(g.toasts.some((t) => t.includes('一つ食べた'))).toBe(false);
   });

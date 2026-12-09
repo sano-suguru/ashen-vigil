@@ -290,8 +290,9 @@ function autoEat(g: Game, r: Resident): void {
   }
   r.satiety = Math.min(100, r.satiety + 55);
   r.lastAte = g.clock.day;
-  // 勝手に食べたことを遊ぶ人に見せる（減った食料がどこへ行ったか分かるように）。時が流れる間は黙って食べる。
-  if (!g.flowing) {
+  // 勝手に食べたことを遊ぶ人に見せる（減った食料がどこへ行ったか分かるように）。時が流れる間と、休んで飛ばす間は
+  // 黙って食べる（知らせが溜まって、後でまとめて出ないように）。
+  if (!g.flowing && !g.resting) {
     g.toasts.push(`腹が減り、${from}から一つ食べた。`);
     g.play('eat', k.x, k.y);
   }
