@@ -3,7 +3,7 @@
 //
 // 重さの上限：いまの値の 5〜10 倍ほどに置き、たまたまの揺れでは落ちず、桁が変わる重くなり方
 // （以前の「浄化した場所が増えると、次に建てる物を選ぶ 1 回に最大 172 ミリ秒」など）を捕まえる。
-// 上限と、決めた時の値（4 コアの開発環境・単独で走らせた時）：
+// 時間は CPU の時間で測る（tests/helpers/cpu.ts）。上限と、決めた時の値（4 コアの開発環境・単独で走らせた時）：
 //   次に建てる物を選ぶ 1 回（場所をすべて浄化した状態でも） 20 ms（1.7 ms）
 //   1 日（600 秒）分の進行                                  4 秒（0.9〜1.1 秒）
 //   一番重い 1 コマ（1/20 秒分の進行。夜明け・夕暮れ以外）      500 ms（30〜90 ms）
@@ -20,9 +20,10 @@ import * as WorldMod from '../../src/world/world';
 import { chooseConstruction } from '../../src/game/village';
 import { MAX_SETTLEMENTS, WORLD_W, WORLD_H } from '../../src/game/constants';
 import { STEP, guard, reload, overlappingBuildings } from '../helpers/game';
+import { cpuMs } from '../helpers/cpu';
 
 export const LIMIT = { chooseMs: 20, dayMs: 4000, tickMs: 500, genMs: 2000, saveBytes: 1 << 20, loadMs: 2000 };
-const now = () => performance.now();
+const now = cpuMs;
 /** 作り置きを通さない、本物の世界の作り方（tests/setup.ts）。 */
 const RealWorld = (WorldMod as unknown as { RealWorld: typeof WorldMod.World }).RealWorld;
 

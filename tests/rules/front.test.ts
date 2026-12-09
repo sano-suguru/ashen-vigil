@@ -71,6 +71,25 @@ describe('屍者と波（§44）', () => {
     expect(flank.length).toBeLessThan(main.length);
   });
 
+  test('屍者は数を倍にしても二体ずつ連れ立たず、一体ずつ別の拍子に湧く', () => {
+    const g = newGame();
+    const s = g.home;
+    jumpToDusk(g);
+    g.undead.length = 0;
+    s.raid = { budget: 24, spawned: 0, size: 'normal' };
+    const seen = new Set<number>();
+    let zombies = 0;
+    run(g, 14, { each: () => {
+      const fresh = g.undead.filter((u) => u.sid === s.id && !seen.has(u.id));
+      for (const u of fresh) seen.add(u.id);
+      if (fresh.some((u) => u.kind === 'cart')) return; // 荷車を引く屍者二体は、荷車と一緒に出る
+      const z = fresh.filter((u) => u.kind === 'zombie' && !u.hang);
+      zombies += z.length;
+      expect(z.length).toBeLessThanOrEqual(1);
+    } });
+    expect(zombies).toBeGreaterThan(4);
+  });
+
   test('本隊の場所が夜のうちに選び直されたら、別働隊の場所も本隊と離れた所に見直す', () => {
     const g = newGame();
     const s = g.home;
