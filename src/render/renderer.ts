@@ -1714,7 +1714,9 @@ export class Renderer {
         for (let cx = Math.floor((view.x0 - 10) / DC); cx <= Math.floor((view.x1 + 10) / DC); cx++) decorIn(g.world, cx, cy, this.decor);
     for (const d of this.decor) {
       if (!inView(d.x, d.y, 10)) continue;
-      list.push({ key: keyOf(d.x, d.y), draw: () => this.drawModel(d.name, d.variant, d.x, d.y, cam.angle + d.rot, 0, 1, 1, 1, false, true) });
+      // 水の中の大きな物（大岩・倒れ込んだ木）は面の向きも描く。描かないと下の水面の向きで照らされ、水の色に白く透ける。
+      const flat = d.name !== 'boulder' && d.name !== 'snag' && d.name !== 'wetrock';
+      list.push({ key: keyOf(d.x, d.y), draw: () => this.drawModel(d.name, d.variant, d.x, d.y, cam.angle + d.rot, 0, 1, 1, 1, false, flat) });
     }
     // 場面の物（倒れた騎士・逃げ遅れた者など。設計書 §15 の置き場所の決まり 2）。集落が建った所と、浄める前の花は見せない。
     g.world.sceneItems.forEach((it, i) => {

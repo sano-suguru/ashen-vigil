@@ -35,6 +35,15 @@ function openGround(g: Game): { x: number; y: number } {
 }
 
 describe('獣', () => {
+  test('始まりの獣は、どれも歩けるマス（動く時に見るのと同じ nav）に立っている', () => {
+    for (const seed of [12345, 7, 2024]) {
+      const g = newGame(seed);
+      expect(g.animals.length, `シード ${seed} の獣`).toBeGreaterThan(0);
+      const stuck = g.animals.filter((a) => g.world.nav[g.world.cellOf(a.x, a.y)] !== N_FREE);
+      expect(stuck.map((a) => `${a.kind}@${Math.round(a.x)},${Math.round(a.y)}`), `シード ${seed}`).toEqual([]);
+    }
+  });
+
   test('主人公の近くの獣は毎フレーム動く', () => {
     const g = newGame();
     // 木も水も集落も屍者もない開けた所に獣を置き、東へまっすぐ歩かせる。主人公はその東に。
@@ -105,6 +114,43 @@ describe('獣', () => {
     // その日のうちだけ覚え、夜明けに忘れる。
     jumpToDawn(g);
     expect(r.huntGaveUp).toBeUndefined();
+  });
+
+  test('狩人は、まわりを塞がれて道のまったくない獲物を、すぐにあきらめ、もう狙わない', () => {
+    const g = newGame();
+    noRaids(g);
+    teleport(g, g.home.x, g.home.y + 30);
+    toDay(g);
+    const s = g.home;
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.age < 50 && o.id !== g.heroRid)!;
+    r.job = 'hunter'; r.inside = null; r.task = null; r.satiety = 100;
+    // 獲物のまわりを空け、その外を堀のような塞がりの輪で囲む（輪の内は広く、外とつながらない）。
+    const ax = s.x + 420, ay = s.y + 40;
+    const cx = Math.floor(ax / CELL), cy = Math.floor(ay / CELL);
+    for (let dy = -14; dy <= 14; dy++) for (let dx = -14; dx <= 14; dx++) {
+      const k = cx + dx + (cy + dy) * GRID_W;
+      const d = Math.hypot(dx, dy);
+      const v = d >= 6 && d < 9 ? N_BLOCK : N_FREE;
+      if (v === N_BLOCK || g.world.baseNav[k] === N_BLOCK) { g.world.baseNav[k] = v; g.world.nav[k] = v; }
+    }
+    g.world.baseVersion++;
+    g.world.navVersion++;
+    // 狩人は柵の外、輪の手前に立たせる。
+    const at = standSpot(g, ax - 140, ay, 20, (x, y) => !inRing(s, x, y))!;
+    r.x = at.x; r.y = at.y;
+    const an: Animal = { id: g.id(), kind: 'deer', x: ax, y: ay, dir: 0, heading: 0, hp: 999, vx: 0, vy: 0, state: 'idle', t: 999, anim: 0, homeX: ax, homeY: ay };
+    g.animals.push(an);
+    r.task = { kind: 'hunt', phase: 0, t: 0, n: 0, targetId: an.id, x: an.x, y: an.y };
+    // 歩みを諦める時間（GIVE_UP_SEC）を待たず、道を引いてすぐにあきらめる。
+    for (let i = 0; i < 20 && r.task?.kind === 'hunt' && r.task.targetId === an.id; i++) { r.satiety = 100; g.update(STEP, null); }
+    expect(r.task?.kind === 'hunt' && r.task.targetId === an.id).toBe(false);
+    expect(r.huntGaveUp).toContain(an.id);
+    // その後、狩りに出ても、その獲物は選ばない。
+    for (let i = 0; i < 400; i++) {
+      r.satiety = 100;
+      g.update(STEP, null);
+      if (r.task?.kind === 'hunt') expect(r.task.targetId).not.toBe(an.id);
+    }
   });
 
   test('柵の内にいる狩人は、外の獲物へ向かう時、まず獲物に近い門から外へ出る', () => {

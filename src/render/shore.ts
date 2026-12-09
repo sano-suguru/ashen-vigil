@@ -128,7 +128,7 @@ export function riverLooks(world: World): Looks {
     const r = rivers[ri], p = r.pts, n = p.length, bend = bendOf(r), sm = smooth[ri];
     const speed = new Float32Array(n);
     // 湖の中を抜ける所は流れがなく、湖の出入り口の前後で緩む。
-    const inLake = p.map((q) => world.water.nearLake(q.x, q.y) >= 0);
+    const inLake = p.map((q) => world.water.lake[Math.min(GRID_W - 1, Math.max(0, Math.floor(q.x / CELL))) + Math.min(GRID_H - 1, Math.max(0, Math.floor(q.y / CELL))) * GRID_W] >= 0);
     for (let i = 0; i < n; i++) {
       let mw = 0, c = 0;
       for (let j = Math.max(0, i - 12); j <= Math.min(n - 1, i + 12); j++) { mw += p[j].w; c++; }
@@ -233,17 +233,25 @@ export function shoreAt(world: World, x: number, y: number, o: Shore): Shore {
   o.e = wf.at(x, y);
   const fx = Math.max(0, Math.min(GRID_W - 1.001, x / CELL - 0.5)), fy = Math.max(0, Math.min(GRID_H - 1.001, y / CELL - 0.5));
   const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k0 = x0 + y0 * GRID_W;
-  const near = wf.near, L = riverLooks(world);
-  cellShore(world, L, near[k0], x, y, CELLS[0]);
-  cellShore(world, L, near[k0 + 1], x, y, CELLS[1]);
-  cellShore(world, L, near[k0 + GRID_W], x, y, CELLS[2]);
-  cellShore(world, L, near[k0 + GRID_W + 1], x, y, CELLS[3]);
+  const near = wf.near, lake = wf.lake, L = riverLooks(world);
+  // 湖の中のマスは、川が抜けていても湖として描く（湖の中に川の筋が見えないように）。
+  const k1 = k0 + 1, k2 = k0 + GRID_W, k3 = k0 + GRID_W + 1;
+  cellShore(world, L, lake[k0] >= 0 ? -lake[k0] - 1 : near[k0], x, y, CELLS[0]);
+  cellShore(world, L, lake[k1] >= 0 ? -lake[k1] - 1 : near[k1], x, y, CELLS[1]);
+  cellShore(world, L, lake[k2] >= 0 ? -lake[k2] - 1 : near[k2], x, y, CELLS[2]);
+  cellShore(world, L, lake[k3] >= 0 ? -lake[k3] - 1 : near[k3], x, y, CELLS[3]);
   const w0 = (1 - tx) * (1 - ty), w1 = tx * (1 - ty), w2 = (1 - tx) * ty, w3 = tx * ty;
   const [a, b, c, d] = CELLS;
   o.inner = a.inner * w0 + b.inner * w1 + c.inner * w2 + d.inner * w3;
   o.v = a.v * w0 + b.v * w1 + c.v * w2 + d.v * w3;
   o.deep = a.deep * w0 + b.deep * w1 + c.deep * w2 + d.deep * w3;
-  o.lake = a.lake * w0 + b.lake * w1 + c.lake * w2 + d.lake * w3 > 0.5;
+  const lw = a.lake * w0 + b.lake * w1 + c.lake * w2 + d.lake * w3;
+  o.lake = lw > 0.5;
+  // 湖の中では、深さも湖だけから測る（川の深い筋が湖の中に続いて見えないように）。
+  if (lw > 0 && (lake[k0] >= 0 || lake[k1] >= 0 || lake[k2] >= 0 || lake[k3] >= 0)) {
+    const le = wf.lakeAt(x, y);
+    if (le < 0) o.e = o.e + (le - o.e) * Math.min(1, lw * 1.5);
+  }
   o.pool = a.pool * w0 + b.pool * w1 + c.pool * w2 + d.pool * w3;
   o.eddy = a.eddy * w0 + b.eddy * w1 + c.eddy * w2 + d.eddy * w3;
   o.tr = a.tr * w0 + b.tr * w1 + c.tr * w2 + d.tr * w3;
@@ -301,6 +309,12 @@ export function waterColor(s: Shore, ford: boolean, x: number, y: number, h: num
       r = 98 * tone; g = 95 * tone; b = 86 * tone;
       if (ly === -1) { r += 24; g += 24; b += 22; } else if (ly === 1) { r *= 0.62; g *= 0.64; b *= 0.68; }
     } else if (clump > 0.45 && h > 0.3 && valueNoise(fu / 6, fw / 1.6, seed + 84) > 0.74) { r = 140 + h * 14; g = 150 + h * 14; b = 148 + h * 12; }
+  } else if (lily(s, eddy, d, x, y, seed)) {
+    // 睡蓮の葉：丸い葉の上の縁が明るく、ときどき白い花。
+    const ly = LILY[1], tone = LILY[2];
+    r = 46 * tone; g = 70 * tone; b = 38 * tone;
+    if (ly < -0.5) { r += 18; g += 22; b += 10; } else if (ly > 0.6) { r *= 0.7; g *= 0.72; b *= 0.75; }
+    if (LILY[3] > 0) { r = 196 + h * 20; g = 188 + h * 20; b = 180 + h * 14; }
   } else if (eddy > 0.3) {
     // 澱みに溜まる泡と落ち葉（固まって浮かぶ）。
     // 形はノイズの塊で決める（粒で散らすと塩を撒いたように見える）。落ち葉だけは一枚ずつ。
@@ -322,6 +336,32 @@ export function waterColor(s: Shore, ford: boolean, x: number, y: number, h: num
     }
   }
   OUT[0] = r; OUT[1] = g; OUT[2] = b;
+}
+
+/** 睡蓮の葉の内側か（LILY に葉の中の上下の位置・色の揺れ・花かを入れる）。
+ * 流れのない所（湖の岸寄りの浅い所と川の澱み）にだけ、大きなむらで群れて浮かぶ。沼や森の水（黄みの強い水）ほど多い。 */
+const LILY = [0, 0, 1, 0];
+function lily(s: Shore, eddy: number, d: number, x: number, y: number, seed: number): boolean {
+  const still = s.lake ? 1 - Math.min(1, s.v * 4) : eddy;
+  if (still < 0.4 || d < 1.5 || d > s.deep * 0.7) return false;
+  const warm = Math.max(0, Math.min(1, (s.tr - s.tb) / 12));
+  const clump = valueNoise(x / 45, y / 45, seed + 87) * 0.7 + valueNoise(x / 12, y / 12, seed + 88) * 0.3;
+  const th = 0.7 - warm * 0.18 - (still - 0.4) * 0.05;
+  if (clump < th) return false;
+  // 6 ドットのマスに葉を一枚置くか。むらの濃い所ほど詰まる。
+  const cx = Math.floor(x / 6), cy = Math.floor(y / 6);
+  if (hash2(cx, cy, seed + 89) > (clump - th) * 6) return false;
+  const rad = 1.6 + hash2(cx, cy, seed + 92) * 1.2;
+  const ox = cx * 6 + 3 + (hash2(cx, cy, seed + 93) - 0.5) * 2, oy = cy * 6 + 3 + (hash2(cx, cy, seed + 94) - 0.5) * 2;
+  const lx = x + 0.5 - ox, ly = y + 0.5 - oy;
+  if (lx * lx + ly * ly > rad * rad) return false;
+  // 葉の切れ込み：中心から一つの向きへ細い隙間。
+  const a = hash2(cx, cy, seed + 95) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+  if (lx * ca + ly * sa > 0 && Math.abs(-lx * sa + ly * ca) < 0.6) return false;
+  LILY[1] = ly / rad;
+  LILY[2] = 0.85 + hash2(cx, cy, seed + 96) * 0.3;
+  LILY[3] = hash2(cx, cy, seed + 97) < 0.12 && lx * lx + ly * ly < 0.6 ? 1 : 0;
+  return true;
 }
 
 /** 岸の地面の色。色を変えたら true（OUT に入る）。 */

@@ -1,6 +1,7 @@
 // 水の見た目の値：速さと色の寄り（設計書 §48「見た目」。render/shore.ts）。
 import { describe, expect, test } from 'vitest';
-import { riverLooks, shoreAt, newShore } from '../../src/render/shore';
+import { riverLooks, shoreAt, newShore, waterColor, OUT } from '../../src/render/shore';
+import { CELL, GRID_W } from '../../src/game/constants';
 import { newGame } from '../helpers/game';
 
 describe('水の見た目の値', () => {
@@ -38,5 +39,45 @@ describe('水の見た目の値', () => {
     const dist = (u: number[], v: number[]) => Math.hypot(u[0] - v[0], u[1] - v[1], u[2] - v[2]);
     if (dist(own, trib) < 1) return; // 同じ色の水どうしなら違いは出ない
     expect(dist(tint(1), trib)).toBeLessThan(dist(tint(-1), trib));
+  });
+
+  test('湖の中を抜ける川は、湖の中では水の深さに筋を残さない（湖の岸からの深さだけで決まる）', () => {
+    const s = newShore();
+    let seen = 0;
+    for (const r of w.rivers)
+      for (const p of r.pts) {
+        const k = Math.floor(p.x / CELL) + Math.floor(p.y / CELL) * GRID_W;
+        if (w.water.lake[k] < 0 || w.water.lakeAt(p.x, p.y) > -12) continue; // 岸から離れた湖の中だけ
+        seen++;
+        shoreAt(w, p.x, p.y, s);
+        expect(s.lake).toBe(true);
+        expect(Math.abs(s.e - w.water.lakeAt(p.x, p.y))).toBeLessThan(0.5);
+      }
+    expect(seen).toBeGreaterThan(0);
+  });
+
+  test('睡蓮の葉は流れのない所（湖の岸寄り）に群れて出て、流れの速い所には出ない', () => {
+    const s = newShore(), seed = w.seed;
+    // 葉の色は暗い緑（緑が赤と青より強い）。
+    const leafy = (x: number, y: number) => {
+      shoreAt(w, x, y, s);
+      if (s.e >= 0) return false;
+      waterColor(s, false, x, y, 0.5, seed);
+      return OUT[1] > OUT[0] + 15 && OUT[1] > OUT[2] + 15;
+    };
+    let lakeLeaf = 0, fastLeaf = 0, fastSeen = 0;
+    for (const l of w.lakes)
+      for (let a = 0; a < 6.28; a += 0.02)
+        for (let d = 0.6; d < 1; d += 0.05) if (leafy(l.x + Math.cos(a) * l.r * d, l.y + Math.sin(a) * l.r * d)) lakeLeaf++;
+    L.rivers.forEach((lk, ri) =>
+      w.rivers[ri].pts.forEach((p, i) => {
+        if (lk.speed[i] < 0.6) return;
+        fastSeen++;
+        for (let o = -0.5; o <= 0.5; o += 0.25) if (leafy(p.x + o * p.w, p.y)) fastLeaf++;
+      }),
+    );
+    expect(lakeLeaf).toBeGreaterThan(0);
+    expect(fastSeen).toBeGreaterThan(0);
+    expect(fastLeaf).toBe(0);
   });
 });

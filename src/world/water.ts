@@ -504,10 +504,15 @@ const BAND = 64;
 export class WaterField {
   readonly edge = new Float32Array(GRID_W * GRID_H);
   readonly near = new Int32Array(GRID_W * GRID_H);
+  /** マスがどの湖の中か（-1 は湖の外）。川が湖を抜ける所も湖（見た目で、湖の中に川の筋を描かないため）。 */
+  readonly lake = new Int16Array(GRID_W * GRID_H);
+  /** 湖だけから測った岸からの距離（湖の中は負。湖から BAND より遠い所は BAND）。 */
+  readonly lakeEdge = new Float32Array(GRID_W * GRID_H);
 
   build(rivers: readonly River[], lakes: readonly Lake[], h: Float32Array, comp: Int32Array): void {
     const edge = this.edge, near = this.near;
     edge.fill(Infinity); near.fill(0x7fffffff);
+    this.lake.fill(-1); this.lakeEdge.fill(BAND);
     // 岸の線の出入りは、マスごとに川ごとに一度だけ求める（一つのマスは近くの多くの区間から測られるため）。
     const wobs = new Float32Array(GRID_W * GRID_H);
     rivers.forEach((r, ri) => {
@@ -559,6 +564,8 @@ export class WaterField {
       edt2d(fo, GRID_W, GRID_H); edt2d(fi, GRID_W, GRID_H);
       for (let k = 0; k < fo.length; k++) {
         const d = lakeId[k] >= 0 ? -(Math.sqrt(fi[k]) - 0.5) * CELL : (Math.sqrt(fo[k]) - 0.5) * CELL;
+        this.lake[k] = lakeId[k];
+        if (d < BAND) this.lakeEdge[k] = d;
         if (d >= BAND || d >= edge[k]) continue;
         edge[k] = d;
         // 近い湖の番号：湖の中はその湖、外はまわりで一番近い湖のマス。
@@ -592,6 +599,14 @@ export class WaterField {
   at(x: number, y: number): number {
     const fx = clamp(x / CELL - 0.5, 0, GRID_W - 1.001), fy = clamp(y / CELL - 0.5, 0, GRID_H - 1.001);
     const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, i = x0 + y0 * GRID_W, e = this.edge;
+    const a = e[i] + (e[i + 1] - e[i]) * tx, b = e[i + GRID_W] + (e[i + GRID_W + 1] - e[i + GRID_W]) * tx;
+    return a + (b - a) * ty;
+  }
+
+  /** 湖だけから測った岸からの距離（at と同じく直線でつなぐ）。 */
+  lakeAt(x: number, y: number): number {
+    const fx = clamp(x / CELL - 0.5, 0, GRID_W - 1.001), fy = clamp(y / CELL - 0.5, 0, GRID_H - 1.001);
+    const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, i = x0 + y0 * GRID_W, e = this.lakeEdge;
     const a = e[i] + (e[i + 1] - e[i]) * tx, b = e[i + GRID_W] + (e[i + GRID_W + 1] - e[i + GRID_W]) * tx;
     return a + (b - a) * ty;
   }

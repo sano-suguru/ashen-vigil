@@ -11,11 +11,12 @@ import { Rng, hash2, valueNoise } from '../core/rng';
 import { growCluster, density, near, Clearing, type Growth, type Layer, type Swell } from '../world/place';
 import { bendOf, riverLooks } from './shore';
 import { bridgePieces } from './bridges';
+import { B_FOREST, B_HIGH } from '../world/terrain';
 // 描くたびに通る判断で使うので、読み込んだ値は手元に写しておく（Vitest で読み込んだ値を使うたびに問い合わせる形になり、重くなるため）。
 const SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
 const near_ = near;
 
-export type DecorName = 'tuft' | 'stones' | 'bonebits' | 'reeds' | 'wetrock' | 'driftwood';
+export type DecorName = 'tuft' | 'stones' | 'bonebits' | 'reeds' | 'wetrock' | 'driftwood' | 'snag' | 'boulder';
 
 export interface Decor {
   name: DecorName;
@@ -205,21 +206,23 @@ class Field {
    * 水辺の物を原因から置く（設計書 §48・§15）：
    *   葦は流れの緩い曲がりの内側の水際と、湖・沼の岸に群れる。早瀬（速い所）には水の中に岩が転がり、橋脚の上流側にも岩が溜まる。
    *   流木は強く曲がる所の内側の州（流れが運んで置いていく所）に、ときどき一本。
+   *   大岩は山の川（速い所ほど多い）と、石の多い岸の沖（川も湖も）に、二つ三つ固まって転がる。
+   *   森の中の川では、外側の曲がり（岸が削られる所）に木が根ごと倒れ込み、梢を下流へ向けて沈む。
    * 川の点ごとに見るので、川から遠い区画では何もしない。
    */
   private waterside(qx: number, qy: number, rng: Rng, focus: Clearing): void {
     const w = this.world, X0 = qx * CHUNK, Y0 = qy * CHUNK, X1 = X0 + CHUNK, Y1 = Y0 + CHUNK;
     const seed = w.seed;
-    const add = (name: DecorName, x: number, y: number, n: number): void => {
+    const add = (name: DecorName, x: number, y: number, n: number, rot?: number): void => {
       if (x < X0 || y < Y0 || x >= X1 || y >= Y1 || x < 16 || y < 16 || x > WORLD_W - 16 || y > WORLD_H - 16) return;
       if (focus.has(x, y)) return;
       const g = w.ground[Math.floor(x / CELL) + Math.floor(y / CELL) * GRID_W];
       if (g === G_ROAD || g === G_BRIDGE || g === G_VILLAGE) return;
       // 川の幅は点ごとの値なので、置いた所が本当に水の中か州の上かを見て確かめる。
       const e = w.waterEdge(x, y);
-      if (name === 'wetrock' ? e > -2 : name === 'driftwood' ? e < -1 || e > 6 : false) return;
+      if (name === 'wetrock' ? e > -2 : name === 'boulder' ? e > -4 : name === 'snag' ? e > -1 : name === 'driftwood' ? e < -1 || e > 6 : false) return;
       const h = hash2(Math.round(x * 3), Math.round(y * 3), seed + 7013);
-      this.put({ cls: WATERSIDE, name, variant: (h * n) | 0, x, y, rot: hash2(Math.round(y), Math.round(x), seed + 7014) * Math.PI * 2 });
+      this.put({ cls: WATERSIDE, name, variant: (h * n) | 0, x, y, rot: rot ?? hash2(Math.round(y), Math.round(x), seed + 7014) * Math.PI * 2 });
     };
     // 葦の群れ：水際（水の中の浅い所から岸の少し上まで）に沿って広げる。
     const reedOk = (x: number, y: number): boolean => {
@@ -229,6 +232,14 @@ class Field {
     const reedClump = (x: number, y: number, max: number): void => {
       for (const p of growCluster(rng, x, y, { step: 6, p0: 0.85, decay: 0.55, gens: 3, branch: 3, max }, reedOk)) add('reeds', p.x, p.y, 6);
     };
+    // 大岩の固まり：一つ置いたら、そばの水の中に二つ三つ寄せる。
+    const boulderOk = (x: number, y: number): boolean => w.waterEdge(x, y) < -4;
+    const boulders = (x: number, y: number, max: number): void => {
+      for (const p of growCluster(rng, x, y, { step: 9, p0: 0.7, decay: 0.5, gens: 2, branch: 2, max }, boulderOk)) add('boulder', p.x, p.y, 3);
+    };
+    // 岸の種類（shore.ts の bankColor と同じむら）：石の多い岸の沖には大岩が転がる。
+    const stony = (x: number, y: number): boolean => valueNoise(x / 70, y / 70, seed + 90) < 0.32;
+    const biome = (x: number, y: number): number => w.terrain.biome[Math.max(0, Math.min(GRID_W - 1, Math.floor(x / CELL))) + Math.max(0, Math.min(GRID_H - 1, Math.floor(y / CELL))) * GRID_W];
     const looks = riverLooks(w);
     for (let ri = 0; ri < w.rivers.length; ri++) {
       const r = w.rivers[ri], pts = r.pts, bend = bendOf(r), speed = looks.rivers[ri].speed;
@@ -247,6 +258,21 @@ class Field {
             add('wetrock', p.x - fy * off + fx * along, p.y + fx * off + fy * along, 3);
           }
         }
+        // 山の川と石の多い岸：速い所ほど大岩が多い。山の川は緩い所にもときどき転がる。
+        const high = biome(p.x, p.y) === B_HIGH, stone = stony(p.x, p.y);
+        if ((high || stone) && rng.chance((high ? 0.1 : 0.04) + Math.max(0, v - 0.4) * (high ? 1.2 : 0.6))) {
+          const off = rng.range(-0.6, 0.6) * p.w;
+          boulders(p.x - fy * off, p.y + fx * off, 2 + Math.floor(rng.range(0, 2)));
+        }
+        // 倒れ込んだ木：森の中の川の外側の曲がり（岸が削られる所）で、木が根ごと水へ倒れる。梢は下流へ流される。
+        if (bk > 0.25 && rng.chance(0.04 + bk * 0.16)) {
+          const rx = p.x - sx * (p.w + 3), ry = p.y - sy * (p.w + 3);
+          const gi = Math.floor(rx / CELL) + Math.floor(ry / CELL) * GRID_W;
+          if ((biome(rx, ry) === B_FOREST || w.ground[gi] === G_FOREST) && w.waterEdge(rx, ry) > 0) {
+            const dx = sx * 0.75 + fx * 0.65, dy = sy * 0.75 + fy * 0.65, dl = Math.hypot(dx, dy);
+            add('snag', rx + (dx / dl) * 12, ry + (dy / dl) * 12, 3, Math.atan2(dy, dx));
+          }
+        }
         if (bk > 0.45 && rng.chance(0.14)) {
           const d = p.w + rng.range(1, 4);
           add('driftwood', p.x + sx * d, p.y + sy * d, 3);
@@ -258,7 +284,12 @@ class Field {
     for (let k = 0; k < 40; k++) {
       const x = X0 + rng.range(0, CHUNK), y = Y0 + rng.range(0, CHUNK);
       const e = w.waterEdge(x, y);
-      if (e < -4 || e > 6) continue;
+      // 石の多い湖岸：岸から少し沖に大岩が寄り集まる。
+      if (e < -4) {
+        if (e > -16 && stony(x, y) && w.water.lake[Math.floor(x / CELL) + Math.floor(y / CELL) * GRID_W] >= 0 && rng.chance(0.3)) boulders(x, y, 3);
+        continue;
+      }
+      if (e > 6) continue;
       const lake = w.water.nearLake(x, y) >= 0, swamp = w.ground[Math.floor(x / CELL) + Math.floor(y / CELL) * GRID_W] === G_SWAMP;
       if (!lake && !swamp) continue;
       if (valueNoise(x / 90, y / 90, seed + 7015) < 0.45) continue;

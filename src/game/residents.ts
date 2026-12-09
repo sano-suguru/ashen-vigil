@@ -1491,8 +1491,10 @@ function runTask(g: Game, r: Resident, dt: number): void {
             return;
           }
           walkTo(g, r, an.x, an.y, dt, 60, true, HUNT_PATH);
-          // このフレームに引いた道が、上限まで探しても見つからなかった（回り道をしないと届かない）獲物は、あきらめて、もう狙わない。
-          if (g.walkNodes > HUNT_PATH) { (r.huntGaveUp ??= []).push(an.id); r.pathFail = 0; r.task = null; return; }
+          // このフレームに引いた道が、上限まで探しても見つからなかった（回り道をしないと届かない）か、まったくない（水や塞がりに
+          //   囲まれている）獲物は、あきらめて、もう狙わない。道がない時は walkTo が数えるのを打ち切って歩き続けるので、ここで見る。
+          //   立っているマスが歩けない（建物に押し込まれた）時は道が引けないだけなので、道がないとは数えない。
+          if (g.walkNodes > HUNT_PATH || (g.walkNoPath && residentPassable(g.world, g.world.cellOf(r.x, r.y)))) { (r.huntGaveUp ??= []).push(an.id); r.pathFail = 0; r.task = null; return; }
           t.t += dt;
           if (t.t > 40) r.task = null;
         }
@@ -2083,7 +2085,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
       if (backOff(g, r, foe, dt)) { r.state = 'idle'; return true; }
       // 下がれない所で、槍の間合いまで詰め寄られたら、斬り返す（下の、ふつうの戦い方へ）。
       if (fd >= SPEAR_FAR) { r.moving = false; r.state = 'idle'; faceToward(r, foe.x, foe.y); return true; }
-    } else if (fd < HOLD_R + 30) { r.moving = false; r.state = 'idle'; faceToward(r, foe.x, foe.y); return true; }
+    } else if (fd < WAIT_R) { r.moving = false; r.state = 'idle'; faceToward(r, foe.x, foe.y); return true; }
     else { r.attackT = 0; return false; }
   }
   r.state = 'fight';
@@ -2318,6 +2320,8 @@ function alliesOutside(g: Game, s: Settlement): { x: number; y: number }[] {
 const SPEAR_FAR = 30;
 /** 起きた大人が、一人で敵に向かわず下がって待つ遠さ。 */
 const HOLD_R = 60;
+/** 起きた大人が、敵を向いて立ち止まって待つ遠さの上限（これより遠ければ破れ目の方へ寄る）。 */
+const WAIT_R = HOLD_R + 30;
 const SPEAR_NEAR = 24;
 /**
  * 夜の戦いで、敵へ寄る経路探索のマスの上限。寄る先はふつう近く（届く道は小さな探しで見つかる）。届かない敵へ上限まで探すと 1 フレームが重く、
@@ -2768,9 +2772,11 @@ function rescue(g: Game, r: Resident, dt: number): boolean {
 /**
  * 起きた大人が斬りかかれる敵：そのそば（FRIEND_R）の地面に、自分のほかの守り手（見張り・今夜の夜番・ほかの起きた大人・騎士・主人公）がいる。
  * 数で囲んで叩く（ユーザーと決めた）。退く体力を切った人・一撃受けた起きた大人・高い所から射ている人・壁の向こうの人は数えない。
+ * 同じ敵を狙って間合いの外で待っている守り手も数える。待つ遠さは FRIEND_R の外なので、数えないと、動かない敵の前で
+ * 起きた大人どうしが互いを加勢と見ずに、いつまでも待ち合う。
  */
 const FRIEND_R = 55;
-function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: number }): boolean {
+function backedUp(g: Game, r: Resident, home: Settlement, foe: { id: number; x: number; y: number }): boolean {
   const cur = g.watchDuty.get(home.id);
   const duty = cur && cur.day === g.clock.day ? cur.rids : undefined;
   const roused = g.watchRoused.get(home.id);
@@ -2778,7 +2784,9 @@ function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: n
     // 見張りは 30 まで踏みとどまる（§36）。夜番は退く体力まで。
     // 主人公は下でまとめて見る（高い所の主人公は数えない）。
     if (o === r || !o.alive || o.inside != null || o.age < 15 || o.hp < (o.job === 'watchman' ? 30 : WATCH_RETREAT) || g.watchPerch.has(o.id) || o.id === g.heroRid) continue;
-    if (Math.abs(o.x - foe.x) > FRIEND_R || Math.hypot(o.x - foe.x, o.y - foe.y) > FRIEND_R) continue;
+    if (Math.abs(o.x - foe.x) >= WAIT_R) continue;
+    const d = Math.hypot(o.x - foe.x, o.y - foe.y);
+    if (d > FRIEND_R && !(d < WAIT_R && g.watchFoe.get(o.id) === foe.id)) continue;
     if (!(o.job === 'watchman' || (duty && duty.includes(o.id)) || roused?.get(o.id) === false)) continue;
     if (!wallBetween(g.world, o.x, o.y, foe.x, foe.y)) return true;
   }

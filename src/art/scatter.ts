@@ -415,3 +415,57 @@ export function driftwood(v: number): VoxelModel {
   m.beam([8 + 1, y0 + tilt * 0.2, 1], [8 + 3, y0 + 3, 1.6], 0.4, bleach);
   return m;
 }
+
+/** 倒れ込んだ木：岸から水へ斜めに沈む幹と、岸の側に立った根の板。根は土をつけたまま。 */
+export function snag(v: number): VoxelModel {
+  const m = new VoxelModel(30, 14, 9);
+  const s = 950 + v;
+  const L = 20 + (v % 3) * 3, y0 = 7 + (hh(0, 0, 0, s) - 0.5) * 2, bow = (hh(1, 0, 0, s) - 0.5) * 3;
+  const bark = (x: number, y: number, z: number) => jit(mix(pick(C.wood, x >> 1, 0, s), 0x2e2a24, z < 1 ? 0.5 : 0.15), x, y, z, 0.06);
+  // 幹：根の側（x 小）は高く、梢の側は水に沈む。
+  const x0 = 4, x1 = x0 + L;
+  m.beam([x0, y0, 3.2], [x0 + L * 0.55, y0 + bow, 1.6], 1.4, bark);
+  m.beam([x0 + L * 0.55, y0 + bow, 1.6], [x1, y0 + bow * 0.4, 0.3], 1.0, bark);
+  // 折れた太い枝が二、三本、水面から突き出す。
+  for (let k = 0; k < 2 + (v % 2); k++) {
+    const t = 0.45 + k * 0.17, bx = x0 + L * t, by = y0 + bow * (1 - t * 0.6);
+    const side = hh(k, 2, 0, s) < 0.5 ? -1 : 1;
+    m.beam([bx, by, 1.4], [bx + 2, by + side * (3 + hh(k, 3, 0, s) * 2), 3 + hh(k, 4, 0, s) * 3], 0.5, bark);
+  }
+  // 根の板：幹の付け根に立つ平たい円盤。土と根の筋。
+  m.ell(x0 - 1, y0, 4, 1.4, 4.2, 4, (x, y, z) => {
+    const c = hh(x, y, z, s) < 0.4 ? pick(C.soil, x, y, z) : pick(C.wood, x, y, z);
+    return jit(mix(c, 0x3a3026, 0.3), x, y, z, 0.07);
+  });
+  for (let k = 0; k < 6; k++) {
+    const a = (k / 6) * Math.PI * 2 + hh(k, 5, 0, s);
+    m.beam([x0 - 1, y0, 4], [x0 - 2, y0 + Math.cos(a) * 6, 4 + Math.sin(a) * 4.5], 0.35, (x, y, z) => jit(0x3e342a, x, y, z, 0.08));
+  }
+  return m;
+}
+
+/** 水の中の大岩：早瀬や石の多い岸に、二つ三つ寄り添う。上は苔、下は濡れて黒く、上流の側に泡。 */
+export function boulder(v: number): VoxelModel {
+  const m = new VoxelModel(20, 20, 9);
+  const s = 980 + v;
+  const n = 1 + (v % 3);
+  for (let i = 0; i < n; i++) {
+    const r = (i === 0 ? 4.2 : 2.4) + hh(i, 0, 0, s) * 1.2;
+    const cx = 10 + (i === 0 ? 0 : (hh(i, 1, 0, s) - 0.5) * 10), cy = 10 + (i === 0 ? 0 : (hh(i, 2, 0, s) - 0.5) * 10);
+    m.ell(cx, cy, 0, r * 1.15, r, r * 0.9, (x, y, z) => {
+      // 川の岩は濡れて、岸の岩より暗い。上の乾いた所に苔。
+      let c = jit(mix(pick(C.stoneDark, x >> 1, y >> 1, s), 0x2c3432, 0.25), x, y, z, 0.08);
+      if (z < 1.5) c = mix(c, 0x1e2624, 0.55);
+      else if (z > r * 0.45 && hh(x >> 1, y >> 1, 0, s) < 0.5) c = mix(c, pick(C.moss, x, y, z), 0.6);
+      return c;
+    });
+    for (let k = 0; k < 22; k++) {
+      const a = (k / 22) * Math.PI * 2;
+      if (hh(k, 7, i, s) < 0.6) continue;
+      const fx = cx + Math.cos(a) * (r * 1.15 + 1), fy = cy + Math.sin(a) * (r + 1);
+      if (m.get(Math.round(fx), Math.round(fy), 0)) continue;
+      m.put(fx, fy, 0, jit(0x9ea6a4, k, i, 0, 0.05));
+    }
+  }
+  return m;
+}

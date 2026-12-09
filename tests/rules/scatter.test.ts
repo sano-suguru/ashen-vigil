@@ -1,10 +1,12 @@
-// 地面に散らす飾り（草むら・石・骨と、水辺の葦・岩・流木）：置き場所はシードと座標で決まり、集落の中は建物・柵の際だけ、焦げ跡では草が消え、穢れた地面では枯れる（設計書 §10）。
+// 地面に散らす飾り（草むら・石・骨と、水辺の葦・岩・流木・大岩・倒れ込んだ木）：置き場所はシードと座標で決まり、集落の中は建物・柵の際だけ、焦げ跡では草が消え、穢れた地面では枯れる（設計書 §10）。
 // 野では原因の層と群れで置き、道と見るべき所のまわりは空ける（設計書 §15 の置き場所の決まり 3〜5）。
 import { describe, expect, test } from 'vitest';
 import { decorIn, DECOR_CELL, type Decor } from '../../src/render/scatter';
 import { riverLooks } from '../../src/render/shore';
-import { World, G_VILLAGE, G_ROAD, G_RUIN, G_BRIDGE, N_FREE, N_BUILDING, N_WALL, N_GATE, scorchEdge } from '../../src/world/world';
+import { World, G_FOREST, G_VILLAGE, G_ROAD, G_RUIN, G_BRIDGE, N_FREE, N_BUILDING, N_WALL, N_GATE, scorchEdge } from '../../src/world/world';
 import { CELL, GRID_W } from '../../src/game/constants';
+import { valueNoise } from '../../src/core/rng';
+import { B_FOREST, B_HIGH } from '../../src/world/terrain';
 import { newGame, run, fencedOf } from '../helpers/game';
 import * as Places from '../../src/game/settlement';
 import type { Game } from '../../src/game/game';
@@ -16,7 +18,7 @@ function around(g: Game | { world: World }, x: number, y: number, r: number): De
     for (let cx = Math.floor((x - r) / DECOR_CELL); cx <= Math.floor((x + r) / DECOR_CELL); cx++) decorIn(g.world, cx, cy, out);
   return out;
 }
-const WATERSIDE = new Set(['reeds', 'wetrock', 'driftwood']);
+const WATERSIDE = new Set(['reeds', 'wetrock', 'driftwood', 'snag', 'boulder']);
 const cellOf = (d: { x: number; y: number }) => Math.floor(d.x / CELL) + Math.floor(d.y / CELL) * GRID_W;
 
 describe('飾りの置き場所', () => {
@@ -58,6 +60,43 @@ describe('飾りの置き場所', () => {
       expect(fast || byBridge).toBe(true);
     }
     for (const d of [...reeds, ...rocks, ...drift]) expect([G_ROAD, G_BRIDGE, G_VILLAGE]).not.toContain(w.ground[cellOf(d)]);
+  });
+
+  test('大岩は山の川か石の多い岸の水の中に、倒れ込んだ木は森の川の水の中に出て、どちらも一様には散らない', () => {
+    // 川も湖も、水の中と水際を広く見る。いくつかのシードで、どこかに出ることも確かめる。
+    let nb = 0, ns = 0;
+    for (const seed of [12345, 7, 6]) {
+      const w = seed === 12345 ? newGame().world : new World(seed);
+      const ds: Decor[] = [], seen = new Set<number>();
+      const look = (x: number, y: number) => {
+        const cx = Math.floor(x / DECOR_CELL), cy = Math.floor(y / DECOR_CELL);
+        if (seen.has(cx * 4096 + cy)) return;
+        seen.add(cx * 4096 + cy);
+        decorIn(w, cx, cy, ds);
+      };
+      for (const r of w.rivers) for (let i = 0; i < r.pts.length; i += 8) look(r.pts[i].x, r.pts[i].y);
+      for (const l of w.lakes) for (let a = 0; a < 6.28; a += 0.3) look(l.x + Math.cos(a) * l.r, l.y + Math.sin(a) * l.r);
+      const biome = (x: number, y: number) => w.terrain.biome[Math.floor(x / CELL) + Math.floor(y / CELL) * GRID_W];
+      for (const d of ds.filter((d) => d.name === 'boulder')) {
+        nb++;
+        expect(w.waterEdge(d.x, d.y)).toBeLessThan(-3);
+        // 山の川の近くか、石の多い岸（どちらも固まりで少し広がるので、境目は少し甘く見る）。
+        const stony = valueNoise(d.x / 70, d.y / 70, w.seed + 90) < 0.36;
+        let high = false;
+        for (let dy = -30; dy <= 30 && !high; dy += 10) for (let dx = -30; dx <= 30 && !high; dx += 10) if (biome(d.x + dx, d.y + dy) === B_HIGH) high = true;
+        expect(stony || high).toBe(true);
+      }
+      for (const d of ds.filter((d) => d.name === 'snag')) {
+        ns++;
+        expect(w.waterEdge(d.x, d.y)).toBeLessThan(0);
+        // 根（向きの逆へ 12）は岸の上の森。
+        const rx = d.x - Math.cos(d.rot) * 12, ry = d.y - Math.sin(d.rot) * 12;
+        expect(w.waterEdge(rx, ry)).toBeGreaterThan(-1);
+        expect(biome(rx, ry) === B_FOREST || w.ground[cellOf({ x: rx, y: ry })] === G_FOREST).toBe(true);
+      }
+    }
+    expect(nb).toBeGreaterThan(0);
+    expect(ns).toBeGreaterThan(0);
   });
 
   test('集落の中では、建物・柵の際だけに置き、門のそばと骨は置かない', () => {
