@@ -1115,7 +1115,7 @@ export class UI {
     p.appendChild(this.optionList(opts, -1));
   }
 
-  /** クレジット：借りた録音と文字の作者とライセンス（設計書 §35。出どころの詳しいことは src/assets の LICENSE.md）。 */
+  /** クレジット：借りた音源とフォントの作者とライセンス（設計書 §35。出どころの詳しいことは src/assets の LICENSE.md）。 */
   private credits(g: Game): void {
     this.mode = 'menu';
     const p = this.openPanel('settings credits');

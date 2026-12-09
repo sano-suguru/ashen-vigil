@@ -635,7 +635,7 @@ export class Renderer {
         ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       }
       this.drawVignette();
-      pm('闇（効果：切）');
+      pm('闇（エフェクト：切）');
     }
 
     // 画面の上の文字。
@@ -1215,10 +1215,10 @@ export class Renderer {
     ctx.fillText(this.fpsText, x, y);
   }
 
-  /** ?prof の見出し（大きさと効果の段階）。 */
+  /** ?prof の見出し（大きさとエフェクトの段階）。 */
   private profHead(): string {
     const p = this.prof!;
-    return `内訳 ${p.mode === 'sync' ? '（区切りごとに待つ）' : '（待たない）'}　${this.canvas.width}×${this.canvas.height}　効果：${this.usingPost ? (this.fx === 'low' ? '低' : '高') : '切'}`;
+    return `内訳 ${p.mode === 'sync' ? '（区切りごとに待つ）' : '（待たない）'}　${this.canvas.width}×${this.canvas.height}　エフェクト：${this.usingPost ? (this.fx === 'low' ? '低' : '高') : '切'}`;
   }
 
   /** 書き写せる形の内訳（開発時の window.__av.prof()）。 */
