@@ -5,13 +5,13 @@
 # Node と cf は ~/.local/bin に置くので、そこがセッションの PATH に入っているサービスで使う（Claude Code のクラウドは入っている）。
 set -euo pipefail
 
-# 版を固定する（latest だと作り直すたびにふるまいが変わりうる）。Node は .nvmrc の版に合わせる
+# 版を固定する（latest だと作り直すたびにふるまいが変わりうる）。NODE_VER は手で .nvmrc の版の範囲に保つ
 NODE_VER=v26.13.1
 NPM_VER=12.2.3
 CF_VER=1.0.0
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BIN="${HOME:-/root}/.local/bin"
+BIN="$HOME/.local/bin"
 mkdir -p "$BIN"
 export PATH="$BIN:$PATH"
 
@@ -27,9 +27,9 @@ if [ "$(node -v 2>/dev/null || true)" != "$NODE_VER" ]; then
   # 途中で切れた展開を入れ終えたと見なさないよう、同じ /opt の中の別の場所に広げ終えてから名前を変える
   if [ ! -d "$NODE_DIR" ]; then
     TMP="$(mktemp -d /opt/.node-XXXXXX)"
+    trap 'rm -rf "$TMP"' EXIT
     curl -fsSL "https://nodejs.org/dist/${NODE_VER}/${NAME}.tar.xz" | tar -xJ -C "$TMP"
     mv "$TMP/$NAME" "$NODE_DIR"
-    rmdir "$TMP"
   fi
   ln -sf "$NODE_DIR/bin/"{node,npm,npx} "$BIN/"
 fi
