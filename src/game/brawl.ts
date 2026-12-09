@@ -5,15 +5,15 @@
 import type { Game } from './game';
 import type { Settlement, Undead } from './types';
 import { angleDiff } from '../core/math';
-import { wallBetween as wallBetween_ } from '../world/nav';
+import { wallBetween as wallBetween_, residentPassable as residentPassable_ } from '../world/nav';
 import { guardsFrom as guardsFrom_, USTATS as USTATS_, parried as parried_, PACK as PACK_, BEAST as BEAST_, CHARGE as CHARGE_, HANG as HANG_, TREE as TREE_ } from './undead';
-import { PARRY, PARRIABLE, DODGE, parryChance, dodgeChance, type Dodge, type Tiring } from './arms';
+import { PARRY, PARRIABLE, DODGE, parryChance, dodgeChance, canDodge, type Dodge, type Tiring } from './arms';
 import { lightAt as lightAt_ } from './light';
 import { holdsTorch as holdsTorch_ } from './hands';
 let holdsTorchL: typeof holdsTorch_ | undefined;
 import { bodyLevel as bodyLevel_, H_GROUND as H_GROUND_ } from './height';
 // 守り手ごと・敵ごとに毎コマ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。
-const wallBetween = wallBetween_;
+const wallBetween = wallBetween_, residentPassable = residentPassable_;
 let guardsFromL: typeof guardsFrom_ | undefined, lightAtL: typeof lightAt_ | undefined, ustatsL: typeof USTATS_ | undefined;
 const guardsFrom: typeof guardsFrom_ = (u, a) => (guardsFromL ??= guardsFrom_)(u, a);
 const lightAt: typeof lightAt_ = (g, x, y) => (lightAtL ??= lightAt_)(g, x, y);
@@ -344,6 +344,32 @@ export function decide(g: Game, me: Fighter, u: Undead, skill: number, hurt: boo
   const dodge = !parry && g.rng.chance(dodgeChance(skill, slack, hurt, torch || !tell.block));
   book.plans.push({ foe: u.id, start, parry, dodge, end: start + tell.total + tell.after });
   return parry ? 'parry' : dodge ? 'dodge' : 'guard';
+}
+
+/**
+ * 自分に来る一撃の予兆に気づいていれば応じる（住民の守り手と騎士で同じ。§44・§47）。弾く・盾で受けるならその場で構えて待ち、
+ * 跳ぶなら跳び始める（突進は向きが決まるまで身構えて待つ）。跳べなければ盾で受ける。
+ * 足を止めて向き合う敵を返す（呼ぶ側はその敵を向いて、ほかに何もしない）。応じなくてよい（予兆に気づいていない・
+ * 松明の手や下から来る根で受けられない）なら null で、そのまま戦う。max はスタミナの上限。
+ */
+export function answerTell(g: Game, me: Fighter, o: Tiring & { x: number; y: number; dodge?: Dodge }, skill: number, hurt: boolean, max: number): Undead | null {
+  const th = threatOf(g, me, skill);
+  if (!th) return null;
+  let ans = decide(g, me, th, skill, hurt);
+  if (ans === 'dodge') {
+    if (!dodgeReady(th)) return th;
+    const dir = canDodge(o) ? dodgeDir(g, me, th, (x, y) => residentPassable(g.world, g.world.cellOf(x, y))) : null;
+    if (dir) {
+      startDodge(g, o, max, dir);
+      couldNotDodge(g, me, th); // 跳ぶのはこの予兆に一度だけ
+      return th;
+    }
+    couldNotDodge(g, me, th); // 跳べなければ盾で受ける
+    ans = 'guard';
+  }
+  // 松明の手・下から来る根は盾で受けられないので、構えずにそのまま戦う。
+  if (ans === 'parry' || (!(holdsTorchL ??= holdsTorch_)(g, planKey(me)) && blockable(th))) return th;
+  return null;
 }
 
 /** 気づいた振りかぶり u を、その場で構えて弾きにいくか（decide の決めのうち、弾くか）。 */

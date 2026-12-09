@@ -26,21 +26,18 @@ import * as Werewolf from './werewolf';
 import * as Watch from './watch';
 import * as Brawl from './brawl';
 import { knightBody } from './whereabouts';
-import { COMBO, CHAIN as CHAIN_, STAMINA, bodyOf, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, canDodge as canDodge_, type ComboStep } from './arms';
+import { COMBO, CHAIN as CHAIN_, STAMINA, bodyOf, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, type ComboStep } from './arms';
 // 騎士ごとに毎コマ使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
-const SWORD = COMBO.sword, CHAIN = CHAIN_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_, canDodge = canDodge_;
+const SWORD = COMBO.sword, CHAIN = CHAIN_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_;
 /** 騎士の体（主人公の騎士と同じ。§44）。 */
 const KNIGHT_BODY = bodyOf('knight', 30), ATTACK_COST = STAMINA.attack;
 import type { Fighter } from './brawl';
-import { holdsTorch as holdsTorch_ } from './hands';
-let holdsTorchL: typeof holdsTorch_ | undefined;
-const holdsTorch: typeof holdsTorch_ = (g, key) => (holdsTorchL ??= holdsTorch_)(g, key);
 import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
 const hits = hits_, W_KNIGHT = W_KNIGHT_;
 // 騎士ごと・敵ごとに毎コマ呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す。CLAUDE.md「テストを書く時」）。
-let brawlL: { aim: typeof Brawl.aimScore; threat: typeof Brawl.threatOf; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; decide: typeof Brawl.decide; dir: typeof Brawl.dodgeDir; ready: typeof Brawl.dodgeReady; blockable: typeof Brawl.blockable; start: typeof Brawl.startDodge; step: typeof Brawl.stepDodge; cannot: typeof Brawl.couldNotDodge; flank: number } | undefined;
-const brawl = () => (brawlL ??= { aim: Brawl.aimScore, threat: Brawl.threatOf, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, decide: Brawl.decide, dir: Brawl.dodgeDir, ready: Brawl.dodgeReady, blockable: Brawl.blockable, start: Brawl.startDodge, step: Brawl.stepDodge, cannot: Brawl.couldNotDodge, flank: Brawl.FLANK_SKILL });
+let brawlL: { aim: typeof Brawl.aimScore; answer: typeof Brawl.answerTell; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; step: typeof Brawl.stepDodge; flank: number } | undefined;
+const brawl = () => (brawlL ??= { aim: Brawl.aimScore, answer: Brawl.answerTell, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, step: Brawl.stepDodge, flank: Brawl.FLANK_SKILL });
 
 const NAMES = ['ヴァルト', 'ラーデグンデ', 'ゼーバルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
@@ -522,29 +519,11 @@ export function update(g: Game, dt: number): void {
     const B = brawl();
     // 自分に来る一撃の予兆に気づいたら、弾くか跳び退くか盾で受けるかを決めて応じる（住民と同じ。§44・§47）。
     //   狙う敵を選ぶ前に見る（遠くで嘶いた屍馬のように、まだ狙っていない敵の一撃も自分に来る）。
-    const th = B.threat(g, me, ks.wits);
+    const th = B.answer(g, me, n, ks.wits, n.hp < n.maxHp * 0.4, KNIGHT_BODY.stamina);
     if (th) {
-      let ans = B.decide(g, me, th, ks.wits, n.hp < n.maxHp * 0.4);
-      if (ans === 'dodge') {
-        // 突進は向きが決まるまで、身構えて待つ。
-        if (!B.ready(th)) { n.moving = false; n.facing = Math.atan2(th.y - n.y, th.x - n.x); continue; }
-        const dir = canDodge(n) ? B.dir(g, me, th, (x, y) => residentPassable(g.world, g.world.cellOf(x, y))) : null;
-        if (dir) {
-          n.moving = false;
-          n.facing = Math.atan2(th.y - n.y, th.x - n.x);
-          B.start(g, n, KNIGHT_BODY.stamina, dir);
-          B.cannot(g, me, th); // 跳ぶのはこの予兆に一度だけ
-          continue;
-        }
-        B.cannot(g, me, th); // 跳べなければ盾で受ける
-        ans = 'guard';
-      }
-      // 弾く・盾で受ける：その場で敵を向いて構えて待つ。松明の手・下から来る根は受けられないので、構えずにそのまま戦う。
-      if (ans === 'parry' || (!holdsTorch(g, 'n' + n.id) && B.blockable(th))) {
-        n.moving = false;
-        n.facing = Math.atan2(th.y - n.y, th.x - n.x);
-        continue;
-      }
+      n.moving = false;
+      n.facing = Math.atan2(th.y - n.y, th.x - n.x);
+      continue;
     }
     const foe = aimFoe(g, n, s, night, ks.wits);
     if (foe) {

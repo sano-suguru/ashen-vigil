@@ -27,18 +27,14 @@ const WATCH_RETREAT = WATCH_RETREAT_;
 const CELL = CELL_;
 const STAND = STAND_;
 // 守り手ごとに毎コマ呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す）。
-let aimScoreL: typeof Brawl.aimScore | undefined, threatOfL: typeof Brawl.threatOf | undefined, approachL: typeof Brawl.approach | undefined;
+let aimScoreL: typeof Brawl.aimScore | undefined, approachL: typeof Brawl.approach | undefined;
 const aimScore: typeof Brawl.aimScore = (g, u, me, sk, cur, d) => (aimScoreL ??= Brawl.aimScore)(g, u, me, sk, cur, d);
-const threatOf: typeof Brawl.threatOf = (g, me, sk) => (threatOfL ??= Brawl.threatOf)(g, me, sk);
 const approach: typeof Brawl.approach = (u, me, sk, o, reach) => (approachL ??= Brawl.approach)(u, me, sk, o, reach);
 let matesL: typeof Brawl.matesNear | undefined, gapL: typeof Brawl.swingGap | undefined;
 const matesNear: typeof Brawl.matesNear = (g, s, u, me, R) => (matesL ??= Brawl.matesNear)(g, s, u, me, R);
-import { holdsTorch as holdsTorch_ } from './hands';
-let holdsTorchL: typeof holdsTorch_ | undefined;
-const holdsTorch: typeof holdsTorch_ = (g, key) => (holdsTorchL ??= holdsTorch_)(g, key);
 const swingGap: typeof Brawl.swingGap = (b, sk, hurt) => (gapL ??= Brawl.swingGap)(b, sk, hurt);
-let dodgeL: { decide: typeof Brawl.decide; dir: typeof Brawl.dodgeDir; ready: typeof Brawl.dodgeReady; blockable: typeof Brawl.blockable; start: typeof Brawl.startDodge; step: typeof Brawl.stepDodge; cannot: typeof Brawl.couldNotDodge } | undefined;
-const dodgeB = () => (dodgeL ??= { decide: Brawl.decide, dir: Brawl.dodgeDir, ready: Brawl.dodgeReady, blockable: Brawl.blockable, start: Brawl.startDodge, step: Brawl.stepDodge, cannot: Brawl.couldNotDodge });
+let dodgeL: { answer: typeof Brawl.answerTell; step: typeof Brawl.stepDodge } | undefined;
+const dodgeB = () => (dodgeL ??= { answer: Brawl.answerTell, step: Brawl.stepDodge });
 
 /**
  * 主人公が、守り手の立つ所（持ち場か前線）のそばの地面で戦っている（夜の守り手が踏みとどまる。§44）。
@@ -95,9 +91,9 @@ import { altarUp } from './miasma';
 import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
 import * as Hero from './hero';
-import { COMBO as COMBO_, CHAIN as CHAIN_, STAMINA as STAMINA_, armsOf as armsOf_, bodyOf as bodyOf_, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, canDodge as canDodge_, type ComboStep } from './arms';
+import { COMBO as COMBO_, CHAIN as CHAIN_, STAMINA as STAMINA_, armsOf as armsOf_, bodyOf as bodyOf_, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, type ComboStep } from './arms';
 // 守り手ごとに毎コマ使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
-const COMBO = COMBO_, CHAIN = CHAIN_, STAMINA = STAMINA_, armsOf = armsOf_, bodyOf = bodyOf_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_, canDodge = canDodge_;
+const COMBO = COMBO_, CHAIN = CHAIN_, STAMINA = STAMINA_, armsOf = armsOf_, bodyOf = bodyOf_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_;
 /** その住民のスタミナの上限（主人公と同じ体。§44）。 */
 const staminaOf = (r: Resident): number => bodyOf(r.job, r.age).stamina;
 import { swornCount } from './oath';
@@ -2054,34 +2050,13 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   // 自分に来る一撃の予兆に気づいたら、弾くか跳び退くか盾で受けるかを決めて応じる（気づくのは技が高いほど・明るいほど早い。§44・§47）。
   //   突きを溜めている途中でも、振り出す前なら溜めを捨てて応じる。狙う敵を選ぶ前に見る（遠くで嘶いた屍馬のように、まだ狙っていない敵の一撃も自分に来る）。
   if (r.attackT < Motion.MELEE_WIND) {
-    const th = threatOf(g, me, sk);
+    const th = dodgeB().answer(g, me, r, sk, r.hp < 40, staminaOf(r));
     if (th) {
-      const D = dodgeB();
-      let ans = D.decide(g, me, th, sk, r.hp < 40);
-      if (ans === 'dodge') {
-        // 突進は向きが決まるまで、身構えて待つ。
-        if (!D.ready(th)) { r.attackT = 0; r.state = 'fight'; r.moving = false; faceToward(r, th.x, th.y); return true; }
-        const dir = canDodge(r) ? D.dir(g, me, th, (x, y) => canStand(g, x, y)) : null;
-        if (dir) {
-          r.attackT = 0;
-          r.state = 'fight';
-          r.moving = false;
-          faceToward(r, th.x, th.y);
-          D.start(g, r, staminaOf(r), dir);
-          D.cannot(g, me, th); // 跳ぶのはこの予兆に一度だけ
-          return true;
-        }
-        D.cannot(g, me, th); // 跳べなければ盾で受ける
-        ans = 'guard';
-      }
-      // 弾く・盾で受ける：その場で敵を向いて構えて待つ。松明の手・下から来る根は受けられないので、構えずにそのまま戦う。
-      if (ans === 'parry' || (!holdsTorch(g, 'r' + r.id) && D.blockable(th))) {
-        r.attackT = 0;
-        r.state = 'fight';
-        r.moving = false;
-        faceToward(r, th.x, th.y);
-        return true;
-      }
+      r.attackT = 0;
+      r.state = 'fight';
+      r.moving = false;
+      faceToward(r, th.x, th.y);
+      return true;
     }
   }
   // 狙う敵は近さだけでなく、誰を襲っているか・構え・弱り具合から選ぶ（倒れた者を襲う敵が一番先。§47）。
