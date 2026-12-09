@@ -3075,7 +3075,7 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
     if (o && o.alive) g.note(o, `${r.name}を亡くした。`);
   }
   if (body && s) s.knightGoneDay = g.clock.day;
-  // 主人公の一生は、ここで完成する（§26 C）。
+  // 主人公の一生は、ここで閉じる（§26 C）。
   if (Hero.isHero(g, r)) Hero.ended(g, r, cause);
   if (s) g.checkFall(s);
 }
