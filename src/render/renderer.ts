@@ -32,7 +32,7 @@ import { PLANTED_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
 
 const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
-import { Post } from './post';
+import { Post, fogMap } from './post';
 import { Clouds } from './clouds';
 import { Wind } from './wind';
 import { mothSky, mothCount, mothAt, mothLight } from './moths';
@@ -627,7 +627,7 @@ export class Renderer {
         dk, time: ex.time, mini: cam.miniature() * MINI_MAX, amb: this.frameAmb, lights: this.shadeLights,
         fog: (g.weather === 'fog' ? 2.4 : rainy ? 1.35 : g.weather === 'snow' ? 1.2 : g.weather === 'cloudy' ? 1.1 : 0.9) * this.atmo.fog * g.world.mods.fogMul,
         fogDay: mixRgb(mixRgb(season === 3 ? [0.84, 0.86, 0.9] : rainy ? [0.66, 0.68, 0.7] : [0.8, 0.78, 0.72], [0.56, 0.62, 0.52], this.atmo.green), [0.5, 0.48, 0.46], this.atmo.haze * 0.7),
-        camX: cam.x / 260, camY: (cam.y / 260) * SQ, taint, flash: g.lightning * 0.6,
+        fogMap: fogMap(cam, this.canvas.width, this.canvas.height), taint, flash: g.lightning * 0.6,
         // 月の光：晴れた夜に強く、曇り・霧の夜は弱く、雨・嵐・雪の夜はない。深い森では木々に遮られて弱い。
         moon: dk * (g.weather === 'clear' ? 1 : g.weather === 'cloudy' ? 0.35 : g.weather === 'fog' ? 0.3 : 0) * (1 - this.atmo.dark),
         sun: this.frameSun.screen, sunK: this.frameSun.k * SUN_TUNE.face,
