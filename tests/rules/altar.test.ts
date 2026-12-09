@@ -6,6 +6,7 @@ import type { Site } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
 import * as Miasma from '../../src/game/miasma';
 import * as Lore from '../../src/game/lore';
+import * as Village from '../../src/game/village';
 import { blessed } from '../../src/game/character';
 import { SPECIALS } from '../../src/world/specials';
 import { newGame, run, teleport, guard, fighter, walk, cleanse, breakAltar, finishCleanse, toDay, guardsOf, nearestRuin } from '../helpers/game';
@@ -89,6 +90,10 @@ describe('浄化した後', () => {
   test('住民が浄化した場所へ回収に行き、その場所の資材が減り、畑が作られる', () => {
     const g = newGame();
     const site = nearestRuin(g);
+    // 畑を置く余地を作る（場所のまわりの木と岩を、切り株も残さずに除く。廃墟はそのまま）。この場所は湖のそばで、木を除かないと畑の入る所がない。
+    for (const p of g.world.props) if ((p.kind === 'tree' || p.kind === 'rock') && Math.hypot(p.x - site.x, p.y - site.y) < site.r * 1.6) { p.hidden = true; p.r = 0; }
+    g.world.rebuildBaseNav();
+    Village.rebuildNav(g);
     g.siteState[site.id].miasma = 60;
     breakAltar(g, site);
     expect(site.purified).toBe(true);
@@ -97,7 +102,8 @@ describe('浄化した後', () => {
     const before = { ...g.siteState[site.id] };
     const day0 = g.clock.day;
     let salvaging = false;
-    while (g.clock.day < day0 + 4) {
+    // 集落は柵の輪を先に建てるので、浄化した場所の畑に手が回るまで数日待つ。
+    while (g.clock.day < day0 + 6) {
       run(g, 5, { each: () => guard(g) });
       if (g.residents.some((r) => r.alive && r.task?.kind === 'salvage')) salvaging = true;
     }
@@ -122,10 +128,12 @@ describe('特別な場所と歴史の場所（§17）', () => {
   });
 
   test('武具の報酬のある特別な場所を浄化すると、その武具を受け取る', () => {
-    // シード 12345 の最初の特別な場所が武具でない時も確かめられるよう、武具の報酬の場所を選ぶ。
+    // 武具の報酬の場所を選ぶ。世界になければ、特別な場所の一つを武具の報酬の場所にする。
     const g = newGame();
-    const target = g.world.sites.find((s) => s.kind === 'special' && SPECIALS[s.special as keyof typeof SPECIALS].reward.kind === 'gear');
-    expect(target, '武具の報いの場所がない').toBeDefined();
+    const gear = (Object.keys(SPECIALS) as (keyof typeof SPECIALS)[]).find((id) => SPECIALS[id].reward.kind === 'gear')!;
+    const target = g.world.sites.find((s) => s.kind === 'special' && SPECIALS[s.special as keyof typeof SPECIALS].reward.kind === 'gear')
+      ?? Object.assign(g.world.sites.find((s) => s.kind === 'special' && s.special !== 'bridge')!, { special: gear });
+    expect(target, '特別な場所がない').toBeDefined();
     cleanse(g, target!);
     const rw = SPECIALS[target!.special as keyof typeof SPECIALS].reward;
     expect(rw.kind === 'gear' && g.body.relics.includes(rw.relic)).toBe(true);
@@ -166,7 +174,7 @@ describe('特別な場所と歴史の場所（§17）', () => {
     const g = new Game(BRIDGE_SEED);
     const bb = g.world.brokenBridge!;
     expect(bb).toBeTruthy();
-    const k = g.world.cellOf((bb.x0 + bb.x1) / 2, bb.y);
+    const k = g.world.cellOf(bb.x, bb.y);
     expect(g.world.baseNav[k]).not.toBe(0);
     g.world.sites[bb.siteId].purified = true;
     g.world.repairBridge();

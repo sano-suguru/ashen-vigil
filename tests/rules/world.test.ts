@@ -193,7 +193,7 @@ describe('岩・茂み・薬草・壺と木箱・獣の種類は原因から（�
     for (let y = 40; y < WORLD_H; y += 61) for (let x = 40; x < WORLD_W; x += 67) { n++; if (f(x, y)) hit++; }
     return hit / n;
   };
-  const wet = (p: { x: number; y: number }) => { const rv = w.riverAt(p.x, p.y); return rv.d - rv.w < 90; };
+  const wet = (p: { x: number; y: number }) => w.waterEdge(p.x, p.y) < 90;
 
   test('岩は高地と崖の足元に寄り、沼にはほとんどなく、群れで置く', () => {
     const rocks = of('rock');

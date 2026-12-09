@@ -49,7 +49,7 @@ export class Atlas {
   paint(img: ImageData, rivers: boolean, typed: boolean, roads: boolean): void {
     const world = this.world;
     if (!this.shade) this.shade = this.makeShade();
-    if (rivers && !this.water) this.water = this.sample((x, y) => { const r = world.riverAt(x, y); return r.d < r.w + 10 ? 1 : 0; });
+    if (rivers && !this.water) this.water = this.sample((x, y) => (world.waterEdge(x, y) < 10 ? 1 : 0));
     if (typed && !this.biome) this.biome = this.sample((x, y) => world.biomeAt(x, y));
     if (roads && !this.road) this.road = this.roads();
     const W = img.width, H = img.height, d = img.data;

@@ -149,7 +149,7 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
 
   test('草むらは水辺と木の根元に寄る', () => {
     const tufts = big.filter((d) => d.name === 'tuft');
-    const near = (d: Decor) => { const rv = w.riverAt(d.x, d.y); if (rv.d - rv.w < 70) return true; return w.props.some((p) => p.kind === 'tree' && Math.abs(p.x - d.x) < 26 && Math.hypot(p.x - d.x, p.y - d.y) < 26); };
+    const near = (d: Decor) => { if (w.waterEdge(d.x, d.y) < 70) return true; return w.props.some((p) => p.kind === 'tree' && Math.abs(p.x - d.x) < 26 && Math.hypot(p.x - d.x, p.y - d.y) < 26); };
     // 同じ広さの一様な点と比べる。
     let rnd = 0;
     for (let i = 0; i < 400; i++) { const x = w.vx - 200 + ((i * 7919) % 1800), y = w.vy - 600 + ((i * 104729) % 1800); if (near({ x, y } as Decor)) rnd++; }
@@ -157,8 +157,10 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
   });
 
   test('前の置き方（48 四方に候補 6 つのうち半分ほど）より少ない', () => {
-    // 前は 1000 四方で 1000 を超えていた。いまはそのおよそ半分。
-    expect(around(W, w.vx + 700, w.vy + 300, 500).length).toBeLessThan(700);
+    // 前は 1000 四方で 1000 を超えていた。いまはそのおよそ半分。水辺は草むらが寄るので、水から離れた野で比べる。
+    const at = [[700, 300], [-700, 300], [700, -700], [-700, -700], [1500, 300]].map(([dx, dy]) => ({ x: w.vx + dx, y: w.vy + dy })).find((p) => w.waterEdge(p.x, p.y) > 600)!;
+    expect(at).toBeTruthy();
+    expect(around(W, at.x, at.y, 500).length).toBeLessThan(700);
   });
 });
 

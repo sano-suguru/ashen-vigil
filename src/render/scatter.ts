@@ -121,7 +121,7 @@ class Field {
     const graves = w.sites.filter((s) => s.kind === 'graveyard' || s.kind === 'knightgrave');
     const deathSpots = w.anchors.filter((a) => a.kind === 'door' || a.kind === 'altar' || a.kind === 'square');
     // 原因の層。
-    const water: Layer = { w: 0.7, at: (x, y) => { const rv = w.riverAt(x, y); return near(rv.d - rv.w, 0, 70); } };
+    const water: Layer = { w: 0.7, at: (x, y) => near(w.waterEdge(x, y), 0, 70) };
     const nearKind = (x: number, y: number, kinds: string[], d0: number, d1: number): number => {
       let best = 0;
       this.around(x, y, d1 + 30, (i) => {

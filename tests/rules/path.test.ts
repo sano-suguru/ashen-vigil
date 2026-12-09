@@ -191,7 +191,7 @@ describe('何フレームかに分ける経路探索（遠い旅の道）', () =
       expect(i, '引き終える').toBeLessThan(10000);
       job.step(300);
       findPath(g.world, a.x, a.y, a.x + 200, a.y + 100);
-      if (i % 3 === 0) other.step(300); // 途中の値を取られたら、次は初めから引き直す
+      if (i % 3 === 0 && i < 30) other.step(300); // 途中の値を取られたら、次は初めから引き直す（取られ続ければ長い道は引き終えないので、初めの間だけ）
     }
     expect(job.result).toEqual(whole);
   });
@@ -243,6 +243,8 @@ describe('アンデッドの進路（フローフィールド）', () => {
     const g = newGame();
     const w = g.world, s = g.home;
     const cx = Math.floor(s.x / CELL), cy = Math.floor(s.y / CELL);
+    // 輪の内とすぐ外は、もとの家や物を除いて開けた地面にする（門の内へ寄る道が、集落の家の並びで塞がらないように）。
+    for (let y = -15; y <= 15; y++) for (let x = -15; x <= 15; x++) w.nav[cx + x + (cy + y) * GRID_W] = N_FREE;
     for (let a = 0; a < 360; a += 1) {
       const t = (a * Math.PI) / 180;
       const k = Math.round(cx + Math.cos(t) * 12) + Math.round(cy + Math.sin(t) * 12) * GRID_W;

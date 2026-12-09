@@ -91,6 +91,7 @@ describe('騎士の傷の癒え方（§39）', () => {
     const g = newGame();
     noRaids(g);
     const { s, n } = village(g);
+    n.assaultDay = 1e9; // 祭壇へ挑みに出ず、集落に留まる
     teleport(g, s.x, s.y + 60);
     toDay(g);
     n.hp = 30;
@@ -273,6 +274,8 @@ describe('騎士のいない集落の見張りも祭壇に挑む（§29）', () 
 });
 
 describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () => {
+  /** 騎士の集落から、騎士が往き来できる近さ（RAID_RANGE の内）に廃村のある世界。 */
+  const ironGame = () => newGame(3);
   /** 騎士の集落に鍛冶場と鍛冶屋を置き、鉄を空にし、近くに鉄の残る鎮まった廃村を作る。 */
   function needsIron(g: Game) {
     const { s, n } = village(g);
@@ -290,7 +293,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
   const ironAt = (g: Game, site: number) => g.world.piles.reduce((a, q, i) => a + (q.siteId === site ? g.piles[i] : 0), 0);
 
   test('数字で進める集落の騎士は、武具を打つ鉄が足りなければ、鎮まった廃村から持ち帰ったことにする', () => {
-    const g = newGame();
+    const g = ironGame();
     const { s, ruin } = needsIron(g);
     expect(Npc.ironWanted(g, s)).toBeGreaterThan(0);
     g.detailed.delete(s.id);
@@ -301,7 +304,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
   });
 
   test('鉄が足りていれば、取りに行かない', () => {
-    const g = newGame();
+    const g = ironGame();
     const { s } = needsIron(g);
     s.stock.iron = 500;
     expect(Npc.ironWanted(g, s)).toBe(0);
@@ -311,7 +314,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
   });
 
   test('鍛冶場で武具を打っている最中は、鉄を取りに行かない（打ち上がるまで待つ）', () => {
-    const g = newGame();
+    const g = ironGame();
     const { s, n } = needsIron(g);
     expect(Npc.ironWanted(g, s)).toBeGreaterThan(0);
     s.forge = { npc: n.id, slot: 'sword', level: n.gear.sword + 1, t: 0, total: 100 };
@@ -319,7 +322,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
   });
 
   test('鉄を担いだ騎士が倒れると、鉄はその場に落ちる。集落が畳まれる時は、担いでいた分を納めて鉄取りを終える', () => {
-    const g = newGame();
+    const g = ironGame();
     const { s, n, ruin } = needsIron(g);
     n.haul = { site: ruin.id, phase: 2, t: 0, got: 7 };
     Npc.fold(g, s);
@@ -332,7 +335,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
   });
 
   test('鉄を担いだ騎士が、戦い以外（老衰など）で死んでも、鉄はその場に落ちる', () => {
-    const g = newGame();
+    const g = ironGame();
     const { n, ruin } = needsIron(g);
     n.haul = { site: ruin.id, phase: 2, t: 0, got: 6 };
     const drops = g.drops.length;
@@ -342,7 +345,7 @@ describe('鉄を運ぶのはプレイヤーだけではない（§26 I）', () =
   });
 
   test('一人ずつ動かしている集落の騎士は、午後に廃村まで歩いて掘り、鉄を担いで戻って納める', () => {
-    const g = newGame();
+    const g = ironGame();
     noRaids(g);
     toDay(g);
     const { s, n, ruin } = needsIron(g);

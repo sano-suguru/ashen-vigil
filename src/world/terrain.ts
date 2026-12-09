@@ -46,6 +46,27 @@ export class Terrain {
       }
   }
 
+  /**
+   * 水の抜ける辺を開ける（設計書 §48）：その辺の帯では、まわりの山の縁を取り払って低くし、世界全体をその辺へ向けてゆるく傾ける。
+   * 川は低い所を流れて、ここから世界の外へ出る。傾けるので、高地は水の抜ける辺から遠い側に寄る（上流は山、下流は開けた低地）。
+   */
+  openOutlet(edge: 0 | 1 | 2 | 3, a0: number, a1: number): void {
+    const across = edge === 0 || edge === 2 ? WORLD_H : WORLD_W;
+    const fade = (a1 - a0) * 0.25;
+    for (let ty = 0; ty < TH; ty++)
+      for (let tx = 0; tx < TW; tx++) {
+        const x = tx * TCELL + TCELL / 2, y = ty * TCELL + TCELL / 2;
+        const a = edge === 0 || edge === 2 ? x : y;
+        const d = edge === 0 ? y : edge === 1 ? WORLD_W - x : edge === 2 ? WORLD_H - y : x;
+        const t = d / across;
+        // 帯の中ほど 1、帯の端でなめらかに 0。
+        const inBand = Math.max(0, Math.min(1, (a - a0) / fade, (a1 - a) / fade));
+        const band = inBand * inBand * (3 - 2 * inBand);
+        const near = Math.max(0, 1 - d / (across * 0.18));
+        this.h[tx + ty * TW] += 0.14 * t - band * near * near * 0.09;
+      }
+  }
+
   hAt(x: number, y: number): number {
     return this.sample(this.h, x, y);
   }
@@ -62,12 +83,12 @@ export class Terrain {
     return a0 + (a1 - a0) * ty;
   }
 
-  /** 川ができた後：川の近さと低さで湿り気を足し、土地の種類を決める。 */
+  /** 川と湖ができた後：水の近さと低さで湿り気を足し、土地の種類を決める。 */
   classify(riverDist: (x: number, y: number) => number): void {
     const N = TW * TH, mods = this.mods;
     for (let i = 0; i < N; i++) {
       const x = (i % TW) * TCELL + TCELL / 2, y = Math.floor(i / TW) * TCELL + TCELL / 2;
-      const rd = riverDist(x, y); // 520 を変えたら World.MOIST_REACH も合わせる（それより遠い所は測らずに Infinity が来る）。
+      const rd = riverDist(x, y);
       this.m[i] = this.m[i] + Math.max(0, 1 - rd / 520) * 0.32 + (0.5 - this.h[i]) * 0.25;
     }
     // 並べた時に下から p の所の値。並べ直しは重いので、並べた配列を渡す（sorted が並べる）。

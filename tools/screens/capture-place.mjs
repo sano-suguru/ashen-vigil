@@ -52,7 +52,7 @@ for (const seed of SEEDS) {
         }
       return null;
     };
-    const water = nearest((x, y) => { const rv = W.riverAt(x, y); return rv.d - rv.w > 25 && rv.d - rv.w < 60 && W.groundAt(x, y) !== 1; });
+    const water = nearest((x, y) => { const e = W.waterEdge(x, y); return e > 25 && e < 60 && W.groundAt(x, y) !== 1; });
     if (water) out.push({ name: 'water', ...water, winter: false });
     const edge = nearest((x, y) => W.groundAt(x, y) === 0 && [[90, 0], [-90, 0], [0, 70], [0, -70]].some(([dx, dy]) => W.groundAt(x + dx, y + dy) === 2));
     if (edge) out.push({ name: 'forest_edge', ...edge, winter: false });

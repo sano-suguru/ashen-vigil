@@ -70,8 +70,8 @@ describe('町の跡の骨組み', () => {
       if (t.kind === 'mill' || t.kind === 'ferry') {
         // 町のそばに川があれば、川べり。
         let river = false;
-        for (let a = 0; a < 6.28 && !river; a += 0.26) for (let d = 0; d < s.r * 1.2; d += 16) { const rv = w.riverAt(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d); if (rv.d < rv.w) river = true; }
-        if (river) { const rv = w.riverAt(m.x, m.y); expect(rv.d - rv.w).toBeLessThan(80); }
+        for (let a = 0; a < 6.28 && !river; a += 0.26) for (let d = 0; d < s.r * 1.2; d += 16) { if (w.waterEdge(s.x + Math.cos(a) * d, s.y + Math.sin(a) * d) < 0) river = true; }
+        if (river) expect(w.waterEdge(m.x, m.y)).toBeLessThan(80);
       }
     }
   });
@@ -82,7 +82,7 @@ describe('町の跡の骨組み', () => {
       if (t.kind !== 'market' && t.kind !== 'abbey') for (const st of t.streets) expect(segDistance(m.x, m.y, st)).toBeGreaterThanOrEqual(26 + 8);
       if (t.kind === 'mill' || t.kind === 'ferry') {
         // 町の中心から目印までの間に、水はない（向こう岸ではない）。
-        for (let k = 0; k <= 20; k++) { const x = s.x + (m.x - s.x) * (k / 20), y = s.y + (m.y - s.y) * (k / 20); const rv = w.riverAt(x, y); expect(rv.d).toBeGreaterThanOrEqual(rv.w); }
+        for (let k = 0; k <= 20; k++) { const x = s.x + (m.x - s.x) * (k / 20), y = s.y + (m.y - s.y) * (k / 20); expect(w.waterEdge(x, y)).toBeGreaterThanOrEqual(0); }
       }
     }
   });
@@ -112,7 +112,9 @@ describe('町の跡の名もない骨（§20）', () => {
     let n = 0;
     for (const t of g.world.towns) {
       const a = g.world.anchors.filter((o) => o.site === t.siteId && (o.kind === 'door' || o.kind === 'square' || o.kind === 'altar'));
-      for (const r of g.remains.filter((o) => o.site === t.siteId && o.rid === -1)) {
+      // 古戦場の骨は、いちばん近い場所（町の跡のこともある）の物になるので除く。
+      const b = g.world.history.battle;
+      for (const r of g.remains.filter((o) => o.site === t.siteId && o.rid === -1 && Math.hypot(o.x - b.x, o.y - b.y) > b.r * 0.7)) {
         expect(a.some((o) => Math.hypot(o.x - r.x, o.y - r.y) < 40)).toBe(true);
         n++;
       }

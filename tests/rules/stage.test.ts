@@ -16,6 +16,7 @@ import { tallyOf } from '../../src/game/tally';
 import { ringSegs, ringLv } from '../../src/game/ring';
 import { KIND_NAMES, KIND_SUFFIX, STAGE_NAMES, PEAK_NAMES, stageName, type SettlementKind } from '../../src/world/names';
 import { B_FARM } from '../../src/world/terrain';
+import { RING_R } from '../../src/game/constants';
 import { newGame, campOf, fencedOf, addAdults, adultOf, run, teleport, toDay, nearestRuin, jumpToDusk } from '../helpers/game';
 
 const KINDS = Object.keys(KIND_NAMES) as SettlementKind[];
@@ -117,8 +118,11 @@ describe('集落の名前の決まり（§32）', () => {
 
   test('すぐそばに滅んだ町があれば、その町の名を借りることがある（「◯◯外れの里」）', () => {
     const g = newGame();
-    const t0 = g.world.history.towns.find((o) => !o.home)!;
-    const x = t0.x + 700, y = t0.y;
+    // 滅んだ町の外（町の跡の輪にかからない）で、町のそば。
+    const towns = g.world.history.towns;
+    const spot = towns.filter((o) => !o.home).flatMap((o) => [0, 1, 2, 3, 4, 5].map((i) => ({ x: o.x + Math.cos(i) * 700, y: o.y + Math.sin(i) * 700 })))
+      .find((p) => towns.every((o) => Math.hypot(o.x - p.x, o.y - p.y) > RING_R + 60))!;
+    const { x, y } = spot;
     const t = g.world.history.towns.slice().sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
     const name = Places.makeName(g, always, x, y, 'farm', B_FARM);
     expect(name).toBe(`${t.name}外れ${KIND_SUFFIX.farm.find((x) => x.startsWith('の'))}`);

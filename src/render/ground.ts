@@ -370,8 +370,7 @@ export class Ground {
         if (f !== 1) { r *= f; gg *= f; b *= f; if (f > 1 && TUFT_GROUND.has(g)) { gg += 4; b -= 3; } }
         if (g === G_WATER || g === G_FORD) {
           // 岸に近いほど明るく、流れの筋。
-          const rv = world.riverAt(x, y), rd = rv.d, w = rv.w;
-          const edge = Math.max(0, 1 - (w - rd) / 6);
+          const edge = Math.max(0, 1 + world.waterEdge(x, y) / 6);
           r += edge * 22; gg += edge * 20; b += edge * 14;
           const streak = Math.sin(y * 0.22 + valueNoise(x / 9, y / 30, seed) * 6);
           if (streak > 0.93) { r += 14; gg += 16; b += 16; }
