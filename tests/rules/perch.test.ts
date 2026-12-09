@@ -14,6 +14,9 @@ import * as Werewolf from '../../src/game/werewolf';
 import { findTarget } from '../../src/interact';
 import { addAdults, fencedOf, jumpToDusk, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
 import { ringSegs, wallLv } from '../../src/game/ring';
+import { segDist } from '../../src/core/math';
+import { BUILDING_SCALE } from '../../src/game/constants';
+import { N_BUILDING } from '../../src/world/world';
 
 /** 主人公のそばの柵の村（夜の襲撃は止める）と、その見張り台。主人公は梯子の下に立つ。 */
 function atTowerFoot(g: Game): { s: Settlement; tower: Game['buildings'][number] } {
@@ -476,13 +479,63 @@ describe('石段の登り口（§36）', () => {
     expect(Watch.heroClimbAt(g, at.x, at.y)).not.toBeNull();
     // 登り始めは立っている所から（下の端へ飛ばない）。
     expect(Watch.heroClimbAt(g, at.x, at.y)!.perch.foot).toMatchObject({ x: at.x, y: at.y });
-    // 下の端を少し越えた、集落の側の所からも登れる（壁の端の近くでも、輪の半径で測って断らない）。
+    expect(Watch.heroClimbAt(g, at.x, at.y)!.perch.bid).toBe(w.id);
+    // 下の端を少し越えた、集落の側の所からも登れる（壁の端の近くでも、壁の内向きで測るので断らない）。
     const ux = Math.cos(w.rot), uy = Math.sin(w.rot);
     const past = { x: st.foot.x - ux * 10, y: st.foot.y - uy * 10 };
     expect(Watch.heroClimbAt(g, past.x, past.y)).not.toBeNull();
-    // 壁の外（石段の線から登れる遠さの内）からは登れない。
-    const outside = { x: st.mid.x - nx * 18, y: st.mid.y - ny * 18 };
+    // 壁のすぐ外（石段の線から登れる遠さの内）からは登れない。石段は壁から内へ off だけ寄っている。
+    const off = Math.hypot(st.mid.x - (w.x - ux * 8 * BUILDING_SCALE), st.mid.y - (w.y - uy * 8 * BUILDING_SCALE));
+    const outside = { x: st.mid.x - nx * (off + 2), y: st.mid.y - ny * (off + 2) };
+    expect(segDist(outside.x, outside.y, st.foot.x, st.foot.y, st.top.x, st.top.y)).toBeLessThan(Watch.HERO_CLIMB_R);
     expect(Watch.heroClimbAt(g, outside.x, outside.y)).toBeNull();
+  });
+
+  test('石段の端を越えた所から登る時、端の先が建物で塞がれていれば登れない', () => {
+    const g = newGame();
+    const { s } = atTowerFoot(g);
+    toDay(g);
+    for (const b of g.bOf(s)) if (b.type === 'palisade' && b.progress >= 1) b.type = 'stonewall';
+    g.navDirty = true;
+    run(g, 0.2);
+    const w = g.bOf(s).find((b) => Watch.hasStair(b) && b.progress >= 1 && !b.broken)!;
+    const st = Watch.stairOf(w), nx = -Math.sin(w.rot), ny = Math.cos(w.rot), ux = Math.cos(w.rot), uy = Math.sin(w.rot);
+    const past = { x: st.foot.x - ux * 10, y: st.foot.y - uy * 10 };
+    expect(Watch.heroClimbAt(g, past.x, past.y)).not.toBeNull();
+    // 立っている所と、石段の下の端の内の縁との間のマスを建物にする。
+    const S = BUILDING_SCALE, ex = st.foot.x + nx * 4 * S, ey = st.foot.y + ny * 4 * S;
+    const k = g.world.cellOf((past.x + ex) / 2, (past.y + ey) / 2), was = g.world.nav[k];
+    expect(k).not.toBe(g.world.cellOf(past.x, past.y));
+    g.world.nav[k] = N_BUILDING;
+    expect(Watch.heroClimbAt(g, past.x, past.y)).toBeNull();
+    g.world.nav[k] = was;
+  });
+
+  test('見張り台は梯子の下から HERO_CLIMB_R の内でだけ登れる（石段より先に選んでも、遠くからは登らない）', () => {
+    const g = newGame();
+    const { tower } = atTowerFoot(g);
+    toDay(g);
+    const f = Watch.heroClimbAt(g, tower.doorX, tower.doorY)!.perch.foot;
+    const ix = tower.doorX - tower.x, iy = tower.doorY - tower.y, l = Math.hypot(ix, iy);
+    const far = { x: f.x + (ix / l) * 25, y: f.y + (iy / l) * 25 };
+    expect(Watch.heroClimbAt(g, far.x, far.y)?.perch.bid).not.toBe(tower.id);
+  });
+
+  test('石段の下に見張り台が建っていても、石段の横からは石段を登る（台の梯子へ取り違えない）', () => {
+    const g = newGame();
+    const { s, tower } = atTowerFoot(g);
+    toDay(g);
+    for (const b of g.bOf(s)) if (b.type === 'palisade' && b.progress >= 1) b.type = 'stonewall';
+    g.navDirty = true;
+    run(g, 0.2);
+    const w = g.bOf(s).find((b) => Watch.hasStair(b) && b.progress >= 1 && !b.broken)!;
+    const st = Watch.stairOf(w), nx = -Math.sin(w.rot), ny = Math.cos(w.rot);
+    // 台の梯子の下（戸口で決まる）を、石段の下の端に重ねる。
+    const sf = Watch.perchAt(g, s, st.foot.x, st.foot.y)!.foot;
+    tower.doorX = sf.x; tower.doorY = sf.y;
+    const at = { x: st.mid.x + nx * 14, y: st.mid.y + ny * 14 };
+    expect(Watch.perchAt(g, s, sf.x, sf.y)?.bid, '石段の下の端で、台が先に見つかる').toBe(tower.id);
+    expect(Watch.heroClimbAt(g, at.x, at.y)?.perch.bid).toBe(w.id);
   });
 });
 
