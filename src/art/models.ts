@@ -1604,10 +1604,17 @@ function watchtower(): VoxelModel {
   m.box(9, 13, pz + 11, 12, 13, pz + 11, C.timber[1]);
   m.box(10, 13, pz + 9, 10, 13, pz + 10, C.iron);
   m.ell(10, 12.5, pz + 7.5, 1.4, 1.4, 1.5, (x, y, z) => jit(C.bronze, x, y, z, 0.08));
-  // 灯り（火皿）
-  m.box(3, 3, pz + 1, 4, 4, pz + 2, C.iron);
-  m.put(3, 3, pz + 3, C.ember);
-  m.light(7.5, 7.5, pz + 3, 70);
+  // 灯り（火籠）：外向きの角に立てた鉄の柱の先に、胸壁より高く吊る。台の床から直に火が出ると、台そのものが燃えて見えるため。
+  m.box(2, 2, pz + 1, 3, 3, pz + 5, (x, y, z) => ironC(x, y, z));
+  for (let z = pz + 6; z <= pz + 8; z++)
+    for (let y = 0; y <= 5; y++)
+      for (let x = 0; x <= 5; x++) {
+        const r = Math.hypot(x - 2.5, y - 2.5), rr = 1.6 + (z - pz - 6) * 0.6;
+        // 籠の縁（上の縁は鈍い金色の帯で灯りを拾い、夜でも籠の形が見える）と、中で燃える薪。
+        if (r <= rr && (r > rr - 1 || z === pz + 6)) m.put(x, y, z, z === pz + 8 ? (hh(x, y, z) < 0.5 ? C.bronze : C.gold) : ironC(x, y, z));
+        else if (r <= rr - 1 && z === pz + 7) m.put(x, y, z, hh(x, y, z) < 0.5 ? C.emberHot : C.ember);
+      }
+  m.light(3, 3, pz + 8, 70);
   // 梯子（南面）
   const ly = 14.5;
   for (const x of [6, 9]) m.beam([x, ly + 0.5, 0], [x, ly - 0.5, pz + 3], 0.5, (xx, yy, z) => jit(C.wood[2], xx, yy, z, 0.08));

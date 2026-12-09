@@ -1,12 +1,12 @@
 // 灯りの色：色は光る物ごとに選び、死霊を弱らせるかも光る物ごとに決める。設計書 §10。
 import { describe, expect, test } from 'vitest';
-import { lightSources, lightAt, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y } from '../../src/game/light';
+import { lightSources, lightAt, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y, towerFire, TOWER_FIRE_X, TOWER_FIRE_Y, TOWER_FIRE_Z } from '../../src/game/light';
 import { findSpot } from '../../src/game/village';
 import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { newGame, run, toDay, toDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
-import { CHAPEL_WINDOWS } from '../../src/game/constants';
+import { CHAPEL_WINDOWS, BUILDING_SCALE } from '../../src/game/constants';
 
 const fresh = (g: Parameters<typeof lightSources>[0]) => { nextLightFrame(g, true); return lightSources(g); };
 
@@ -79,13 +79,14 @@ describe('灯りと死霊（§19・§36）', () => {
   });
 });
 
-describe('見張り台の火皿', () => {
+describe('見張り台の火籠', () => {
   test('薪をくべた夜だけ灯る（木材がなく灯らない夜と、昼は光らない）', () => {
     const g = newGame();
     const sp = findSpot(g, g.home, 'watchtower')!;
     const t = g.addBuilding(g.home, 'watchtower', sp.x, sp.y, 0, true);
     g.body.x = t.x; g.body.y = t.y + 40;
-    const lit = () => fresh(g).some((o) => o.x === t.x && o.y === t.y && o.fire);
+    const f = towerFire(t);
+    const lit = () => fresh(g).some((o) => o.x === f.x && o.y === f.y && o.fire);
     toDay(g);
     run(g, 15); // 朝の薄暗がり（火がまだ燃えている頃）を過ぎるまで
     t.unlit = false;
@@ -95,6 +96,14 @@ describe('見張り台の火皿', () => {
     expect(lit()).toBe(true);
     t.unlit = true;
     expect(lit()).toBe(false);
+  });
+
+  test('火は台の床ではなく、角の柱の先の火籠から上がる（模型の一つ目の灯りと表が同じ）', () => {
+    const m = buildModel('watchtower', 0);
+    expect([m.lights[0].x, m.lights[0].y, m.lights[0].z]).toEqual([...MODEL_DATA.watchtower.light!]);
+    // 台の真ん中から外れ、胸壁より高い。
+    expect(Math.hypot(TOWER_FIRE_X, TOWER_FIRE_Y)).toBeGreaterThan(5);
+    expect(TOWER_FIRE_Z).toBeGreaterThan((29 + 4) * BUILDING_SCALE); // 床（29）と胸壁（+4）の高さは models.ts の watchtower
   });
 });
 

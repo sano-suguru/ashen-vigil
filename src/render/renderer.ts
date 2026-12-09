@@ -27,7 +27,7 @@ import { poolSize, DOWN } from '../game/downed';
 import { altarUp, miasma, blightRadius, ALTAR_AT, RISE_ADD } from '../game/miasma';
 import { darkness, seasonOf } from '../game/time';
 import { hasBlacksmith, forging as forgingAt } from '../game/expedition';
-import { lightSources, nextLightFrame, type LightSource } from '../game/light';
+import { lightSources, nextLightFrame, towerFire, TOWER_FIRE_Z, type LightSource } from '../game/light';
 import { PLANTED_Z } from '../game/constants';
 import { fellBy as fellBy_ } from '../game/past';
 
@@ -2441,7 +2441,9 @@ export class Renderer {
     if (b.type === 'chapel' && this.camStill && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
     // 篝火と見張り台の炎。
     if ((b.type === 'brazier' || b.type === 'watchtower') && !b.unlit && b.progress >= 1 && !b.broken && darkness(g.cal, g.clock) > 0.05) {
-      this.flame(b.x, b.y, b.type === 'brazier' ? 11 : 62, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
+      // 見張り台の火は、台の角に立てた柱の先の火籠から上がる（台の床からではない）。
+      const f = b.type === 'watchtower' ? towerFire(b) : b;
+      this.flame(f.x, f.y, b.type === 'brazier' ? 11 : TOWER_FIRE_Z - 2, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
     }
     // 傷んだ建物の体力（近くにいる時だけ）。
     if (b.progress >= 1 && b.hp < b.maxHp && b.maxHp < 9000 && Math.hypot(g.body.x - b.x, g.body.y - b.y) < 140) {

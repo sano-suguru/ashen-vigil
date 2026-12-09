@@ -25,6 +25,17 @@ const npcAfoot = npcAfoot_;
 const SMITHY = MODEL_DATA.smithy;
 export const SMITHY_FORGE_X = (SMITHY.light![0] - SMITHY.size[0] / 2) * BUILDING_SCALE;
 export const SMITHY_FORGE_Y = (SMITHY.light![1] - SMITHY.size[1] / 2) * BUILDING_SCALE;
+/** 見張り台の火籠の、建物の真ん中からのずれと高さ（世界の長さ）。模型の一つ目の灯りから写す。 */
+const TOWER = MODEL_DATA.watchtower;
+export const TOWER_FIRE_X = (TOWER.light![0] - TOWER.size[0] / 2) * BUILDING_SCALE;
+export const TOWER_FIRE_Y = (TOWER.light![1] - TOWER.size[1] / 2) * BUILDING_SCALE;
+export const TOWER_FIRE_Z = TOWER.light![2] * BUILDING_SCALE;
+
+/** 見張り台の火籠の世界の位置（建物の向きに回す）。 */
+export function towerFire(b: { x: number; y: number; rot: number }): { x: number; y: number } {
+  const c = Math.cos(b.rot), sn = Math.sin(b.rot);
+  return { x: b.x + c * TOWER_FIRE_X - sn * TOWER_FIRE_Y, y: b.y + sn * TOWER_FIRE_X + c * TOWER_FIRE_Y };
+}
 /** 聖堂の模型の大きさ（模型のマス）。 */
 const CHAPEL_MODEL = { w: MODEL_DATA.chapel.size[0], d: MODEL_DATA.chapel.size[1] };
 
@@ -132,7 +143,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   for (const b of g.buildings) {
     if (!isStanding(b) || !near(b.x, b.y)) continue;
     if (b.type === 'brazier') { if (dark && !b.unlit) out.push({ x: b.x, y: b.y, z: 12, r: 115, flicker: 1, warm: 1, power: 1, fire: true }); }
-    else if (b.type === 'watchtower') { if (dark && !b.unlit) out.push({ x: b.x, y: b.y, z: 60, r: 140, flicker: 0.8, warm: 1, power: 0.8, fire: true }); }
+    else if (b.type === 'watchtower') { if (dark && !b.unlit) { const f = towerFire(b); out.push({ x: f.x, y: f.y, z: TOWER_FIRE_Z, r: 140, flicker: 0.8, warm: 1, power: 0.8, fire: true }); } }
     else if (b.type === 'smithy') {
       // 炉の火は、打っている間と、鍛冶屋がいて火を絶やさない間だけ（鍛冶屋がいなければ、煙突の煙と同じく火も消える）。
       const s = g.settlement(b.sid);

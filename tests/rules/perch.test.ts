@@ -402,7 +402,7 @@ describe('主人公が上から射る（§36）', () => {
     expect(g.night).toBe(true);
     const p = Watch.heroPerchOf(g)!;
     g.body.offhand = 'shield';
-    // 届く広さの内で、灯りの届かない所（見張り台の火皿の明かりの端より外）を探す。
+    // 届く広さの内で、灯りの届かない所（見張り台の火籠の明かりの端より外）を探す。
     let dark: { x: number; y: number } | null = null;
     for (let d = 100; d < p.reach - 2 && !dark; d += 2) {
       const q = outward(s, p, d);
