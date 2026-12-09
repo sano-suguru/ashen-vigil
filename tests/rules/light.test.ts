@@ -7,6 +7,7 @@ import { MODEL_DATA } from '../../src/game/footprint-data';
 import { newGame, run, toDay, toDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
 import { CHAPEL_WINDOWS, BUILDING_SCALE } from '../../src/game/constants';
+import { FOOT_MIN_H } from '../../src/game/footprint';
 
 const fresh = (g: Parameters<typeof lightSources>[0]) => { nextLightFrame(g, true); return lightSources(g); };
 
@@ -104,6 +105,16 @@ describe('見張り台の火籠', () => {
     // 台の真ん中から外れ、胸壁より高い。
     expect(Math.hypot(TOWER_FIRE_X, TOWER_FIRE_Y)).toBeGreaterThan(5);
     expect(TOWER_FIRE_Z).toBeGreaterThan((29 + 4) * BUILDING_SCALE); // 床（29）と胸壁（+4）の高さは models.ts の watchtower
+  });
+
+  test('火籠は台の敷地の縁にはみ出さない（台の下の地面の升目を新しく塞がない）', () => {
+    const m = buildModel('watchtower', 0);
+    // 膝より低い物（脚の根元の石）は升目を塞がないので、膝より上だけを見る。
+    for (let z = FOOT_MIN_H; z < m.h; z++)
+      for (let i = 0; i < m.w; i++) {
+        expect(m.get(i, 0, z), `x${i} z${z}`).toBe(0);
+        expect(m.get(0, i, z), `y${i} z${z}`).toBe(0);
+      }
   });
 });
 
