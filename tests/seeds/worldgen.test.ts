@@ -1,4 +1,4 @@
-// 多くの種での約束：世界の生成の「最低限と上限」（設計書 §15・§17・§18）。種 1〜8 で、どの世界でも守られるかを見る。
+// 多くのシードでの約束：世界の生成の「下限と上限」（設計書 §15・§17・§18）。シード 1〜8 で、どの世界でも守られるかを見る。
 import { describe, expect, test } from 'vitest';
 import { World } from '../../src/world/world';
 import { TRAITS, type TraitId } from '../../src/world/traits';
@@ -14,7 +14,7 @@ const world = (sd: number) => { let w = cache.get(sd); if (!w) cache.set(sd, (w 
 const specialsOf = (w: World) => w.sites.filter((s) => s.kind === 'special');
 const ruinsOf = (w: World) => w.sites.filter((s) => s.kind === 'ruin');
 
-describe.each(SEEDS)('種 %i', (sd) => {
+describe.each(SEEDS)('シード %i', (sd) => {
   test('性格は一つか二つで、ぶつからない', () => {
     const w = world(sd);
     expect(w.traits.length).toBeGreaterThanOrEqual(1);
@@ -128,7 +128,7 @@ describe.each(SEEDS)('種 %i', (sd) => {
     expect(unreachable).toEqual([]);
   });
 
-  test('道の上に木が生えていない（幹は誰もすり抜けないので、道を塞ぐ。§31「絵と升目」）', () => {
+  test('道の上に木が生えていない（幹は誰もすり抜けないので、道を塞ぐ。§31「絵とマス」）', () => {
     const w = world(sd);
     const roads = (w as unknown as { roads: { x: number; y: number }[][] }).roads;
     const on = new Set<number>();

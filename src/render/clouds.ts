@@ -26,10 +26,10 @@ export const SKY: Record<Weather, { cov: number; k: number; speed: number }> = {
   fog: { cov: 0.5, k: 0, speed: 10 },
 };
 
-/** 晴れの日が雲ひとつない日になる見込み（春・夏・秋・冬）。夏は晴れ渡りやすく、春は移ろいやすい。 */
+/** 晴れの日が雲ひとつない日になる確率（春・夏・秋・冬）。夏は晴れ渡りやすく、春は移ろいやすい。 */
 const CLEAR_SKY = [0.25, 0.4, 0.3, 0.35];
 
-/** その日の空：雲の量と速さの倍率。世界の種と日で決まる（同じ世界の同じ日は同じ空）。 */
+/** その日の空：雲の量と速さの倍率。世界のシードと日で決まる（同じ世界の同じ日は同じ空）。 */
 export function daySky(seed: number, day: number, w: Weather, season: number, dayFrac: number): { cov: number; speed: number } {
   const base = SKY[w] ?? SKY.clear;
   const speed = base.speed * (0.7 + 0.6 * hash01(seed, day, 3));
@@ -209,7 +209,7 @@ export function coverCut(cov: number): number {
   return 1 - Math.sqrt(2 * a * b * (1 - F));
 }
 
-/** 世界の種・日・用途から決まる 0..1。 */
+/** 世界のシード・日・用途から決まる 0..1。 */
 function hash01(seed: number, day: number, salt: number): number {
   let h = (Math.imul(seed, 374761393) + Math.imul(day, 668265263) + Math.imul(salt, -2048144777)) | 0;
   h = Math.imul(h ^ (h >>> 13), 1274126177);
@@ -221,7 +221,7 @@ function hash01(seed: number, day: number, salt: number): number {
 
 /**
  * 模様の絵：つなぎ目なく繰り返す、なめらかなノイズを重ねた雲の形。R が一枚目、G が二枚目。
- * 値は大きさの順位に置き直して 0..1 に均す（重ねた後の切り目は coverCut で求める）。種は決まっている（どの世界でも同じ模様で、流れ方が違う）。
+ * 値は大きさの順位に置き直して 0..1 に均す（重ねた後の切り目は coverCut で求める）。シードは決まっている（どの世界でも同じ模様で、流れ方が違う）。
  */
 export function cloudTexture(): Uint8Array {
   const N = CLOUD_TEX, out = new Uint8Array(N * N * 4);

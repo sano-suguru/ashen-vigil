@@ -1,15 +1,15 @@
-// 長く流す確かめの共通部分：世界を何十日も流しながら、毎朝「壊れていないか」を見て、重さを測る。
+// 長く流すテストの共通部分：世界を何十日も流しながら、毎朝「壊れていないか」を見て、負荷を測る。
 // 主人公の居場所ごとに一つのファイル（away.test.ts・home.test.ts）から呼び、同時に走らせる。
 //
-// 重さの上限：いまの値の 5〜10 倍ほどに置き、たまたまの揺れでは落ちず、桁が変わる重くなり方
+// 負荷の上限：いまの値の 5〜10 倍ほどに置き、たまたまの揺れでは落ちず、桁が変わる重くなり方
 // （以前の「浄化した場所が増えると、次に建てる物を選ぶ 1 回に最大 172 ミリ秒」など）を捕まえる。
 // 時間は CPU の時間で測る（tests/helpers/cpu.ts）。上限と、決めた時の値（4 コアの開発環境・単独で走らせた時）：
 //   次に建てる物を選ぶ 1 回（場所をすべて浄化した状態でも） 20 ms（1.7 ms）
 //   1 日（600 秒）分の進行                                  4 秒（0.9〜1.1 秒）
-//   一番重い 1 コマ（1/20 秒分の進行。夜明け・夕暮れ以外）      500 ms（30〜90 ms）
-//   一番重い 1 コマ（夜明け・夕暮れの切り替わり）               500 ms（自分の集落 60〜70 ms・世界の隅 180〜190 ms）
-//     ※ 以前は旅の人の長い道探し一回に 0.5 秒ほどかかり、超えていた（道探しの丸めの不具合。tests/rules/path.test.ts）。
-//     ※ 自分の集落にいる時の重いコマ（100〜200 ms）は、ほぼすべてアンデッドの進路の計算だった。テストの中でだけ
+//   一番重い 1 フレーム（1/20 秒分の進行。夜明け・夕暮れ以外）      500 ms（30〜90 ms）
+//   一番重い 1 フレーム（夜明け・夕暮れの切り替わり）               500 ms（自分の集落 60〜70 ms・世界の隅 180〜190 ms）
+//     ※ 以前は旅の人の長い経路探索一回に 0.5 秒ほどかかり、超えていた（経路探索の丸めの不具合。tests/rules/path.test.ts）。
+//     ※ 自分の集落にいる時の重いフレーム（100〜200 ms）は、ほぼすべてアンデッドの進路の計算だった。テストの中でだけ
 //       ほかのファイルの値を読むのが遅く、ゲームの 10 倍ほどかかっていた（ゲームでは 10〜16 ms。src/world/nav.ts）。
 //   世界を作る                                              2 秒（0.5 秒）
 //   30 日後の保存データの大きさ                              1 MB（166 KB）
@@ -56,7 +56,7 @@ interface Run {
 }
 
 /**
- * 主人公を決まった所に置いたまま days 日流す確かめを並べる。
+ * 主人公を決まった所に置いたまま days 日流すテストを並べる。
  *   away：主人公は世界の隅にいて、すべての集落を数字で進める。
  *   home：主人公は自分の集落を守り、住民は一人ずつ暮らす。
  */
@@ -85,11 +85,11 @@ export function longRunTests(title: string, seed: number, mode: 'away' | 'home',
     r = { g, problems, maxTick, maxTurn, maxDay };
   }, 600_000);
 
-  describe(`${title}（種 ${seed}・${days} 日）`, () => {
+  describe(`${title}（シード ${seed}・${days} 日）`, () => {
     test('何十日流しても壊れない（毎朝、数・位置・穢れ・集落の数を見る）', () => {
       expect(r.g.clock.day).toBeGreaterThan(days);
       if (mode === 'home') expect(r.g.home.fallen).toBe(false);
-      // 隅の主人公が倒れると、詳しさが聖堂のまわりへ移り、数字で進める確かめではなくなる。
+      // 隅の主人公が倒れると、詳しさが聖堂のまわりへ移り、数字で進めるテストではなくなる。
       else expect(r.g.body.dead).toBe(false);
       expect(r.problems).toEqual([]);
     });
@@ -102,7 +102,7 @@ export function longRunTests(title: string, seed: number, mode: 'away' | 'home',
       expect(broken(g2)).toEqual([]);
     });
 
-    test(`重さ：保存データは 1 MB 以内で、${LIMIT.loadMs / 1000} 秒以内に読み込める`, () => {
+    test(`負荷：保存データは 1 MB 以内で、${LIMIT.loadMs / 1000} 秒以内に読み込める`, () => {
       const text = JSON.stringify(r.g.save());
       expect(text.length).toBeLessThan(LIMIT.saveBytes);
       const t = now();
@@ -110,19 +110,19 @@ export function longRunTests(title: string, seed: number, mode: 'away' | 'home',
       expect(now() - t).toBeLessThan(LIMIT.loadMs);
     });
 
-    test(`重さ：1 日分の進行は ${LIMIT.dayMs / 1000} 秒以内`, () => {
+    test(`負荷：1 日分の進行は ${LIMIT.dayMs / 1000} 秒以内`, () => {
       expect(r.maxDay).toBeLessThan(LIMIT.dayMs);
     });
 
-    test(`重さ：一番重い 1 コマ（夜明け・夕暮れ以外）は ${LIMIT.tickMs} ms 以内`, () => {
+    test(`負荷：一番重い 1 フレーム（夜明け・夕暮れ以外）は ${LIMIT.tickMs} ms 以内`, () => {
       expect(r.maxTick).toBeLessThan(LIMIT.tickMs);
     });
 
-    test(`重さ：一番重い 1 コマ（夜明け・夕暮れの切り替わり）は ${LIMIT.tickMs} ms 以内`, () => {
+    test(`負荷：一番重い 1 フレーム（夜明け・夕暮れの切り替わり）は ${LIMIT.tickMs} ms 以内`, () => {
       expect(r.maxTurn).toBeLessThan(LIMIT.tickMs);
     });
 
-    test(`重さ：各集落が次に建てる物を選ぶ 1 回は ${LIMIT.chooseMs} ms 以内（場所をすべて浄化しても）`, () => {
+    test(`負荷：各集落が次に建てる物を選ぶ 1 回は ${LIMIT.chooseMs} ms 以内（場所をすべて浄化しても）`, () => {
       const g = r.g;
       for (const purified of [false, true]) {
         if (purified) for (const s of g.world.sites) s.purified = true;
@@ -143,9 +143,9 @@ export function longRunTests(title: string, seed: number, mode: 'away' | 'home',
   });
 }
 
-/** 重さ：世界を作るのにかかる時間（作り置きを通さずに作る）。 */
+/** 負荷：世界を作るのにかかる時間（作り置きを通さずに作る）。 */
 export function worldGenTest(seeds: number[]): void {
-  test(`重さ：世界を作るのは ${LIMIT.genMs / 1000} 秒以内`, () => {
+  test(`負荷：世界を作るのは ${LIMIT.genMs / 1000} 秒以内`, () => {
     let max = 0;
     for (const sd of seeds) { const t = now(); new RealWorld(sd); max = Math.max(max, now() - t); }
     expect(max).toBeLessThan(LIMIT.genMs);

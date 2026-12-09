@@ -1,4 +1,4 @@
-// 集落（設計書 §3・§6・§14・§19）：詳しさの切り替え・NPC の騎士・開拓・移り住み・育つ・陥落と跡・最後の記録・
+// 集落（設計書 §3・§6・§14・§19）：LOD・NPC の騎士・開拓・移り住み・育つ・陥落と跡・最後の記録・
 // 住み直し・世界の終わり・集落の性格。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
@@ -30,7 +30,7 @@ function skipTrip(r: Resident): void {
   r.x = t.tx; r.y = t.ty + 1; r.path = [];
 }
 
-describe('詳しさの切り替え（§14）', () => {
+describe('LOD（§14）', () => {
   test('はじめは近くの集落だけが一人ずつ動き、遠くの集落は住民が止まったまま数字で暮らしが進む', () => {
     const g = newGame();
     const vs = fenced(g), camp = campOf(g);

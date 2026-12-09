@@ -109,7 +109,7 @@ export function nextStep(steps: readonly ComboStep[], prev: number | undefined, 
 }
 
 /**
- * 人の側が、気づいた振りかぶりを弾こうとする見込み。気づいてから振り下ろしまでの残り slack（秒）が長いほど・
+ * 人の側が、気づいた振りかぶりを弾こうとする確率。気づいてから振り下ろしまでの残り slack（秒）が長いほど・
  * 「戦う」の技が高いほど弾きにいき、深手では落ち着いて構えられない。
  * 一様な乱れにはせず、原因（技・間合いの余裕・傷）で重みを付ける（§15・§47）。
  */
@@ -121,7 +121,7 @@ export function parryChance(skill: number, slack: number, hurt: boolean): number
 }
 
 /**
- * 気づいた予兆を、弾かずに跳び退いてよける見込み（parryChance と同じ原因で重みを付ける）。技が高く、余裕があるほど跳び、
+ * 気づいた予兆を、弾かずに跳び退いてよける確率（parryChance と同じ原因で重みを付ける）。技が高く、余裕があるほど跳び、
  * 深手では足が出ない。上限を 1 より下に置き、技が高くてもいつも避けることはない。
  */
 export function dodgeChance(skill: number, slack: number, hurt: boolean, noGuard = false): number {

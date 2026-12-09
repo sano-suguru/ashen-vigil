@@ -1,4 +1,4 @@
-// 住民の動きの拍子（描く姿のコマと、打つ音・木屑が出る瞬間をそろえる）。ゲームの規則には響かない。
+// 住民の動きの拍子（描く姿のフレームと、打つ音・木屑が出る瞬間をそろえる）。ゲームの規則には響かない。
 // 働く：振り上げる途中 → 振り上げ切る（溜め） → 打つ → 跳ね返り を、拍子ひとつ（r.anim で BEAT）で回す。打つ瞬間に音と木屑・石片を出す。
 // 攻撃：溜め → 打つ（ここで当たる） → 振り抜く → 戻る。当たった後の姿は r.strikeT（当てて・放ってからの秒数）で決める。
 import { DOWN_BLEED } from './constants';
@@ -7,7 +7,7 @@ import type { Resident } from './types';
 import { onTop } from './height';
 import { personAt as personAt_ } from './whereabouts';
 import { parrying } from './brawl';
-/** 人の居場所（whereabouts.ts）。毎コマ住民の数だけ呼ぶので、手元に写す。 */
+/** 人の居場所（whereabouts.ts）。毎フレーム住民の数だけ呼ぶので、手元に写す。 */
 const personAt = personAt_;
 
 /** 手にする物（描く時に、務めの道具の代わりに持たせる。art の Hold と同じ）。 */
@@ -25,7 +25,7 @@ export const CHANNEL_RATE: Record<string, number> = {
 /** 鐘の綱を一度引く秒数（大きな鐘は、何度か引いて揺れを付けてから鳴る）。 */
 export const ROPE_PULL = 1.5;
 
-/** 主人公の手作業の姿：手にする物（なければ務めの道具の働く姿）と、働く姿のコマ。attack は手の武器で打つ（祭壇を砕く）。 */
+/** 主人公の手作業の姿：手にする物（なければ務めの道具の働く姿）と、働く姿のフレーム。attack は手の武器で打つ（祭壇を砕く）。 */
 export interface HeroWork { hold?: Hold; frame: number; attack?: boolean }
 
 /**
@@ -59,10 +59,10 @@ export function plantsTorch(kind: string | undefined): boolean {
   return kind != null && kind !== 'altar';
 }
 
-/** 拍子の中で打つ所（0〜1）。ここで「打つ」のコマに入り、音と木屑が出る。 */
+/** 拍子の中で打つ所（0〜1）。ここで「打つ」のフレームに入り、音と木屑が出る。 */
 const HIT_AT = 0.55;
 
-/** 働く姿のコマ（0 振り上げる途中・1 振り上げ切る・2 打つ・3 跳ね返り）。溜めを長く、打つのは一瞬。 */
+/** 働く姿のフレーム（0 振り上げる途中・1 振り上げ切る・2 打つ・3 跳ね返り）。溜めを長く、打つのは一瞬。 */
 export function workFrame(anim: number): number {
   const p = (((anim / BEAT) % 1) + 1) % 1;
   return p < 0.25 ? 0 : p < HIT_AT ? 1 : p < 0.68 ? 2 : 3;
@@ -77,7 +77,7 @@ export function beatHit(prev: number, now: number): boolean {
 export const HUNT_SHOT = 2.2, HUNT_FOLLOW = 0.4;
 
 /**
- * 狩りの姿のコマ（0 弓を上げて矢をつがえる・1 引き絞って狙う・2 放つ・3 弓を下ろす）。task.t は弓を上げ始めてから
+ * 狩りの姿のフレーム（0 弓を上げて矢をつがえる・1 引き絞って狙う・2 放つ・3 弓を下ろす）。task.t は弓を上げ始めてから
  * （射た後は放ってから）の秒数、task.n は射た数。引き絞ってからしばらく狙いを定め、放つ。
  */
 export function huntFrame(t: { t: number; n?: number }): number {
@@ -93,7 +93,7 @@ export function huntFrame(t: { t: number; n?: number }): number {
 export const PRAY_CYCLE = 4;
 
 /**
- * 祈る姿のコマ（0 手を合わせる・1 頭を垂れていく・2 深く頭を垂れる・3 頭を上げていく）。打つ拍子より遅く、
+ * 祈る姿のフレーム（0 手を合わせる・1 頭を垂れていく・2 深く頭を垂れる・3 頭を上げていく）。打つ拍子より遅く、
  * 手を合わせたまま静かにいる間を長くとる。t は祈り始めてからの秒数。
  */
 export function prayFrame(t: number): number {
@@ -102,7 +102,7 @@ export function prayFrame(t: number): number {
 }
 
 /**
- * 司祭が弔い・清めで祈る姿のコマ（0 両手を天へ掲げる・1 手を合わせて頭を垂れる）。祈りの一巡り（PRAY_CYCLE）ごとに、
+ * 司祭が弔い・清めで祈る姿のフレーム（0 両手を天へ掲げる・1 手を合わせて頭を垂れる）。祈りの一巡り（PRAY_CYCLE）ごとに、
  * 癒しの音の鳴る時に掲げ、残りは手を合わせて静かにいる。t は祈り始めてからの秒数。
  */
 export function priestFrame(t: number): number {
@@ -110,7 +110,7 @@ export function priestFrame(t: number): number {
   return p < 1.4 ? 0 : 1;
 }
 
-/** 働く姿のコマ（狩りは矢を放つ拍子、祈りはゆっくりの拍子、ほかは打つ拍子）。hold は手にする物（holdOf）。 */
+/** 働く姿のフレーム（狩りは矢を放つ拍子、祈りはゆっくりの拍子、ほかは打つ拍子）。hold は手にする物（holdOf）。 */
 export function workFrameOf(r: Resident, hold?: Hold): number {
   if (r.task?.kind === 'hunt') return huntFrame(r.task);
   if (hold === 'pray' && r.task) return prayFrame(r.task.t);
@@ -124,7 +124,7 @@ export const MELEE_WIND = 0.3, MELEE_HIT = 0.45;
 export const BOW_DRAW = 0.6, DROP_WIND = 0.5;
 
 /**
- * 攻撃の姿のコマ。攻撃していなければ -1。
+ * 攻撃の姿のフレーム。攻撃していなければ -1。
  * 地面：溜め（0）→ 打つ（1）→ 当てた後に振り抜く（2）→ 戻る（3）。弓：つがえる（0）→ 引き絞る（1）→ 放つ（2）→ 下ろす（3）。
  * 石：持ち上げる（0）→ 投げ下ろす（1）→ 振り下ろし切る（2）→ 戻る（3）。
  */
@@ -184,8 +184,8 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
 export type GroundPose = 'idle' | 'walk' | 'work' | 'attack' | 'down' | 'fallen';
 
 /**
- * 地面にいる住民を描く姿とコマと、手にする物。renderer.ts の drawResident が使う（確かめからも、描く姿をこれで見る）。
- * 夜明けに人へ戻って眠る人狼は倒れた姿。攻撃の最中（'fight' で攻撃のコマがある間）は攻撃、働く間は働く姿、ほかは歩く・立つ。
+ * 地面にいる住民を描く姿とフレームと、手にする物。renderer.ts の drawResident が使う（テストからも、描く姿をこれで見る）。
+ * 夜明けに人へ戻って眠る人狼は倒れた姿。攻撃の最中（'fight' で攻撃のフレームがある間）は攻撃、働く間は働く姿、ほかは歩く・立つ。
  */
 export function groundPose(g: Game, r: Resident): { pose: GroundPose; frame: number; hold: Hold | undefined } {
   if (r.slumberT != null) return { pose: 'down', frame: Math.floor(r.anim), hold: undefined };
@@ -200,7 +200,7 @@ export function groundPose(g: Game, r: Resident): { pose: GroundPose; frame: num
 }
 
 /**
- * 倒れ伏した者のもがくコマ（§45）：上体を沈める（0）と、片肘で持ち上げて手を伸ばす（1）を、ゆっくり行き来する。
+ * 倒れ伏した者のもがくフレーム（§45）：上体を沈める（0）と、片肘で持ち上げて手を伸ばす（1）を、ゆっくり行き来する。
  * 血が減る（left が 0 へ近づく）ほど、持ち上げる間が短く、沈んでいる間が長くなる（弱っていく）。主人公も同じ。
  */
 export function fallenFrame(since: number, left: number): 0 | 1 {

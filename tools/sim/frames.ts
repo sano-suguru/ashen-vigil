@@ -1,7 +1,7 @@
-// ゲームの進行の 1 歩（Game.update 1 回）ずつの時間を測り、重い歩を並べる。npm run sim:frames -- <種> <日数> [fight|walk] [--hz=60] [--ms=8]
+// ゲームの進行の 1 歩（Game.update 1 回）ずつの時間を測り、重い歩を並べる。npm run sim:frames -- <シード> <日数> [fight|walk] [--hz=60] [--ms=8]
 //   fight：主人公は自分の集落に近い敵へ向かって斬るだけ（npm run sim と同じ自動操作）。
 //   walk ：夜ごとに、主人公を自分の集落にいちばん近いほかの集落へ歩かせ、次の夜は家へ戻す（昼は立っているだけ）。
-//          夜に詳しさが切り替わる時の重さ（数字の襲撃が屍者になる・流れ場を計算し始める）を出す。
+//          夜に詳しさが切り替わる時の負荷（数字の襲撃が屍者になる・フローフィールドを計算し始める）を出す。
 //   --hz：1 秒を何歩で進めるか（省略時はブラウザと同じ 60。npm run sim は 30）。
 //   --ms：重いとみなす 1 歩の時間（省略時は 8ms）。
 // 同じ流れを 2 回流し、2 回とも --ms を超えた歩だけを数える（このマシンの揺れで一度だけ重かった歩を外す）。
@@ -29,7 +29,7 @@ const limit = flag('ms', 8);
 const seed = Number(process.argv[2] ?? 42);
 const days = Number(process.argv[3] ?? 8);
 if (!Number.isInteger(seed) || !Number.isInteger(days) || days < 1) {
-  console.error('使い方：npm run sim:frames -- <種（整数）> <日数（1 以上）> [fight|walk] [--hz=60] [--ms=8]');
+  console.error('使い方：npm run sim:frames -- <シード（整数）> <日数（1 以上）> [fight|walk] [--hz=60] [--ms=8]');
   process.exit(1);
 }
 const mode = process.argv[4] ?? 'fight';
@@ -52,7 +52,7 @@ function runOnce(): { heavy: Map<number, Heavy>; times: Float64Array; end: strin
     begin() { parts.length = 0; last = performance.now(); },
     mark(name: string) { const now = performance.now(); parts.push([name, now - last]); last = now; },
   };
-  /** 自動操作の乱数。ゲームの g.rng とは別の種から作り、成り行きを変えずに毎回同じ操作にする（npm run sim と同じ）。 */
+  /** 自動操作の乱数。ゲームの g.rng とは別のシードから作り、成り行きを変えずに毎回同じ操作にする（npm run sim と同じ）。 */
   const pilot = new Rng(seed ^ 0x5eed);
   const fight = (): BodyInput | null => {
     const k = g.body;
@@ -111,7 +111,7 @@ function runOnce(): { heavy: Map<number, Heavy>; times: Float64Array; end: strin
 
 const a = runOnce();
 const b = runOnce();
-console.log(`種 ${seed}・${days} 日・${mode}・1 歩 1/${hz} 秒（2 回流して、2 回とも ${limit}ms を超えた歩）`);
+console.log(`シード ${seed}・${days} 日・${mode}・1 歩 1/${hz} 秒（2 回流して、2 回とも ${limit}ms を超えた歩）`);
 if (a.end !== b.end) console.log(`※ 2 回の終わりの状態が違う（前に流した覚えが残った）。歩の番号が揃わないので、数は当てにならない。\n  1 回目 ${a.end}\n  2 回目 ${b.end}`);
 const both: Heavy[] = [];
 const steps: number[] = [];

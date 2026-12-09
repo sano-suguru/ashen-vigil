@@ -203,7 +203,7 @@ export function rigOf(off: Off, pose: KnPose, f: number): Rig {
 }
 
 /**
- * 攻撃 2 コマ目の軌跡：振りかぶった姿（1 コマ目）から打つ姿（2 コマ目）まで、剣先が通った跡。
+ * 攻撃 2 フレーム目の軌跡：振りかぶった姿（1 フレーム目）から打つ姿（2 フレーム目）まで、剣先が通った跡。
  * 前は体の前を水平に薙ぐ決まった形で、剣の動き（頭の上から前へ振り下ろす）と合っていなかった（設計書 §38）。
  */
 export function knTrail(pose: KnPose, f: number): { p: V3; w: number }[] | null {
@@ -213,7 +213,7 @@ export function knTrail(pose: KnPose, f: number): { p: V3; w: number }[] | null 
 }
 
 /**
- * 手作業の姿（住民と同じ 4 コマ・同じ拍子）：住民の大人の男の働く姿（resident.ts の workRig）を、騎士の体の大きさへ写す。
+ * 手作業の姿（住民と同じ 4 フレーム・同じ拍子）：住民の大人の男の働く姿（resident.ts の workRig）を、騎士の体の大きさへ写す。
  * 手の位置は、肩からの隔たりを腕の長さの比で伸ばす（騎士は背が高く腕が長い）。しゃがみは体の沈みに、前への倒れとひねりはそのまま。
  */
 export function rigWork(hold: KnWork, f: number): Rig {
@@ -242,7 +242,7 @@ export function rigWork(hold: KnWork, f: number): Rig {
 const WORKER = { sex: 'm', age: 'adult', job: 'gatherer', hair: 0, skin: 0, cloth: 0 } as const;
 const ARM_K = 1.2; // 騎士の腕の長さ ÷ 住民の腕の長さ
 
-/** 働く姿の「打つ」コマの軌跡：振り上げ切った姿から打つ姿まで、道具の頭が通った跡。 */
+/** 働く姿の「打つ」フレームの軌跡：振り上げ切った姿から打つ姿まで、道具の頭が通った跡。 */
 export function knWorkTrail(hold: KnWork, f: number): { p: V3; w: number }[] | null {
   if (f !== 2 || !(hold in TOOL_TIP)) return null;
   const a = rigWork(hold, 1), b = rigWork(hold, 2);
@@ -279,7 +279,7 @@ export function knight(off: Off, pose: KnPose, f: number, r = 1, gear: KnGear = 
   return m;
 }
 
-/** 木を伐る・石を割る・建てる騎士（f は住民と同じ働く姿の 4 コマ）。 */
+/** 木を伐る・石を割る・建てる騎士（f は住民と同じ働く姿の 4 フレーム）。 */
 export function knightWork(hold: KnWork, f: number, gear: KnGear = DEFAULT_GEAR, r = 1): Model {
   const s = Math.max(0, Math.min(2, gear.sword)), a = Math.max(0, Math.min(2, gear.armor));
   const key = `work:${hold}:${f}:${r}:${s}${a}`;
@@ -433,7 +433,7 @@ function build(off: Off, g: Rig, r: number, f: number, bl = 12): Model {
   if (g.item) {
     aloftItems(m, g, waist, bl);
   } else if (g.hold) {
-    // 手作業の物（住民と同じ形）。剣は鞘に納めて左の腰に下げ、盾・松明は持たない（松明は地面に立てる。描く側が別に描く）。
+    // 手作業の物（住民と同じ形）。剣は鞘に納めて左の腰に下げ、盾・松明は持たない（松明は地面に立てる。描画側が別に描く）。
     const t = g.tool!;
     switch (g.hold) {
       case 'axe': axeTool(m, g.handR, t, g.blade, KN_TOOL); break;

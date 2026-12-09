@@ -1,5 +1,5 @@
 // 開発者に送る記録（設計書 §43）。
-// 重さの記録：重かったコマだけ中身を写し、ふだんのコマは分布の数だけ数える。
+// 負荷の記録：重かったフレームだけ中身を写し、ふだんのフレームは分布の数だけ数える。
 // ステージングの Worker が、招待を通った人の記録だけを受けて溜める。
 import { describe, expect, it } from 'vitest';
 import { BUCKETS, HEAVY_MS, MAX_FRAMES, PerfRecorder, bucketOf, type FrameCtx, type PerfPart } from '../../src/perf/record';
@@ -18,7 +18,7 @@ function recorder() {
   });
   /** 取り出して、送ったことにする。 */
   const flush = () => { const p = rec.take(); if (p) sent.push(JSON.parse(JSON.stringify(p))); };
-  /** start の時刻にコマを始め、work だけ処理して終える。 */
+  /** start の時刻にフレームを始め、work だけ処理して終える。 */
   const frame = (start: number, work: number, c: FrameCtx | null = ctx) => {
     clock = start;
     rec.frameStart(start);
@@ -31,12 +31,12 @@ function recorder() {
   return { rec, sent, frame, flush };
 }
 
-describe('重さの記録', () => {
-  it('重いコマだけ中身を写し、ふだんのコマは分布に数える', () => {
+describe('負荷の記録', () => {
+  it('重いフレームだけ中身を写し、ふだんのフレームは分布に数える', () => {
     const { sent, frame, flush } = recorder();
     let t = 1000;
     for (let i = 0; i < 10; i++) { frame(t, 5); t += 16.6; }
-    frame(t, 70); // このコマが重い（次のコマの始まりまで 80ms）
+    frame(t, 70); // このフレームが重い（次のフレームの始まりまで 80ms）
     t += 80;
     frame(t, 5);
     flush();
@@ -55,7 +55,7 @@ describe('重さの記録', () => {
     expect(b.gpu).toBe('テストの GPU');
   });
 
-  it('取り出した後は空になり、数えたコマがなければ何も出さない', () => {
+  it('取り出した後は空になり、数えたフレームがなければ何も出さない', () => {
     const { sent, frame, flush } = recorder();
     frame(100, 5);
     frame(117, 5);
@@ -64,7 +64,7 @@ describe('重さの記録', () => {
     expect(sent).toHaveLength(1);
   });
 
-  it('隠れていたコマ・止めた後の間・長すぎる間は数えない', () => {
+  it('隠れていたフレーム・止めた後の間・長すぎる間は数えない', () => {
     const { rec, sent, frame, flush } = recorder();
     frame(100, 5, null); // 隠れていた
     frame(300, 5);
@@ -77,7 +77,7 @@ describe('重さの記録', () => {
     expect(sent[0].frames).toHaveLength(0);
   });
 
-  it('重いコマが多すぎる時は、重いほうを残す', () => {
+  it('重いフレームが多すぎる時は、重いほうを残す', () => {
     const { sent, frame, flush } = recorder();
     let t = 100;
     for (let i = 0; i < MAX_FRAMES + 10; i++) {
@@ -138,7 +138,7 @@ describe('ステージングの受け口', () => {
     method: 'POST', body: JSON.stringify(body), headers: cookie ? { Cookie: `lychgate_key=${cookie}` } : {},
   });
 
-  it('招待を通った人の記録を、分布と重いコマに分けて溜める', async () => {
+  it('招待を通った人の記録を、分布と重いフレームに分けて溜める', async () => {
     const { e, points } = env();
     const res = await worker.fetch(post(KEY, batch), e as never);
     expect(res.status).toBe(204);

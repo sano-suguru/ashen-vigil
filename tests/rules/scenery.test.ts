@@ -26,7 +26,7 @@ describe('倒した屍者の跡（§41）', () => {
     expect(g.debris.length).toBe(0);
   });
 
-  test('跡を残しても、ゲームのくじは進まない（同じ種なら同じ成り行き）', () => {
+  test('跡を残しても、ゲームのくじは進まない（同じシードなら同じ成り行き）', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -87,7 +87,7 @@ describe('刈り入れ・荒らされた畑（§41）', () => {
     const farms = [0, 1, 2, 3, 4, 5].map((i) => g.addBuilding(s, 'farm', s.x + 600 + i * 50, s.y + 600, 0, true));
     for (const b of farms) { b.progress = 1; b.growth = 1; }
     const before = g.log.length;
-    // 荒らされるのは三割の見込みなので、何晩か重ねる。
+    // 荒らされるのは三割の確率なので、何晩か重ねる。
     for (let i = 0; i < 8; i++) Ex.trampleOutsideFarms(g, s, 10);
     expect(farms.some((b) => b.trampledDay === g.clock.day)).toBe(true);
     expect(g.log.length - before).toBeLessThanOrEqual(8);

@@ -143,7 +143,7 @@ describe('荷を担いだまま（§36）', () => {
     // 蓄えから遠い所（持ち場の側の柵の内）に立たせ、木材を担がせる。
     r.x = post.x + (s.x - post.x) * 0.15; r.y = post.y + (s.y - post.y) * 0.15;
     r.carrying = { res: 'wood', amt: 7 };
-    // 下ろした一コマの蓄えの増え方を見る（ほかの人も蓄えを使うので、全体の差では見ない）。
+    // 下ろした 1 フレームの蓄えの増え方を見る（ほかの人も蓄えを使うので、全体の差では見ない）。
     let before = s.stock.wood;
     run(g, 20, { each: () => { before = s.stock.wood; }, until: () => !r.carrying });
     expect(r.carrying).toBeNull();
@@ -350,7 +350,7 @@ describe('高い所から（§36）', () => {
   test('石壁は一枚おきに石段があり、石段から上がった者は石壁の上から射る', () => {
     const g = newGame();
     const s = village(g);
-    // 確かめのため、柵の一枚（区画の番号が偶数）を石壁に建て替える。
+    // テストのため、柵の一枚（区画の番号が偶数）を石壁に建て替える。
     const b = g.bOf(s).find((o) => o.type === 'palisade' && o.ring != null && o.ring % 2 === 0 && o.progress >= 1)!;
     b.type = 'stonewall';
     g.navDirty = true;
@@ -392,7 +392,7 @@ describe('高い所から（§36）', () => {
   });
 });
 
-/** 地面の点を、住民の立てる升目の真ん中に寄せる（perchAt に渡す形）。 */
+/** 地面の点を、住民の立てるマスの真ん中に寄せる（perchAt に渡す形）。 */
 function standXY(g: Game, p: { x: number; y: number }): [number, number] {
   const k = residentPassable(g.world, g.world.cellOf(p.x, p.y)) ? g.world.cellOf(p.x, p.y) : standCell(g.world, p.x, p.y);
   const c = cellCenter(k);
@@ -722,7 +722,7 @@ describe('警鐘（§36）', () => {
     const g = newGame();
     const s = village(g);
     // ほかの目印（聖堂・鍛冶場・倉庫・井戸・見張り台・墓地）がいちばん遠い柵を選ぶ。
-    // 確かめの井戸のほかに井戸があれば片付ける（同じ種類が二つあると方角を足すため）。
+    // テストの井戸のほかに井戸があれば片付ける（同じ種類が二つあると方角を足すため）。
     for (const o of g.bOf(s).filter((o2) => o2.type === 'well')) o.hp = 0, o.broken = true;
     const marks = g.bOf(s).filter((o) => ['chapel', 'smithy', 'storehouse', 'watchtower', 'graveplot'].includes(o.type));
     const far = (o: { x: number; y: number }) => Math.min(...marks.map((m) => Math.hypot(m.x - o.x, m.y - o.y)), 1e9);
@@ -883,7 +883,7 @@ describe('大工の継ぎはぎと、夜番の朝（§36）', () => {
     const a = fences[0], b = fences.find((o) => Math.hypot(o.x - a.x, o.y - a.y) > 80)!;
     a.hp = a.maxHp * 0.3;
     b.hp = b.maxHp * 0.3;
-    // a の内側の立つ所を、建物の升目の囲いで閉じる（囲いの中は空いているが、外からは入れない）。
+    // a の内側の立つ所を、建物のマスの囲いで閉じる（囲いの中は空いているが、外からは入れない）。
     const w = g.world, c = side(s, a, -14), k0 = w.cellOf(c.x, c.y), gx = k0 % GRID_W, gy = (k0 / GRID_W) | 0;
     for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) {
       const k = gx + x + (gy + y) * GRID_W;
@@ -1187,13 +1187,13 @@ describe('着けない持ち場（§36）', () => {
     return r;
   }
 
-  /** 集落の中の、立てる所（道探しの始め）。 */
+  /** 集落の中の、立てる所（経路探索の始め）。 */
   function inside(g: Game, s: Settlement): { x: number; y: number } {
     return cellCenter(standCell(g.world, s.x, s.y));
   }
 
-  test('持ち場の升目が、まわりの建物・柵に閉じ込められた隙間なら、そばの入れる所を持ち場にする', () => {
-    // 種 9・12 では、石壁の石段のそばに見張り台が建ち、石段の下の一升だけが縦横を塞がれていた（立てても歩いて入れない）。
+  test('持ち場のマスが、まわりの建物・柵に閉じ込められた隙間なら、そばの入れる所を持ち場にする', () => {
+    // シード 9・12 では、石壁の石段のそばに見張り台が建ち、石段の下の一マスだけが縦横を塞がれていた（立てても歩いて入れない）。
     const g = newGame();
     const s = village(g);
     const r = onDuty(g, s);
@@ -1208,10 +1208,10 @@ describe('着けない持ち場（§36）', () => {
     expect(Math.hypot(p.x - p0.x, p.y - p0.y)).toBeLessThan(30);
   });
 
-  test('立つ所の内側がそばまで塞がっていても、柵の外の升目へはずらさない', () => {
+  test('立つ所の内側がそばまで塞がっていても、柵の外のマスへはずらさない', () => {
     const g = newGame();
     const s = village(g);
-    // 柵のすぐ内側の点のまわり（6 升）の柵の内側を、その一升を残して建物の升目で塞ぐ（そばの空きは柵の外だけ）。
+    // 柵のすぐ内側の点のまわり（6 マス）の柵の内側を、その一マスを残して建物のマスで塞ぐ（そばの空きは柵の外だけ）。
     const q = side(s, fenceOf(g, s), -14);
     const w = g.world, k0 = w.cellOf(q.x, q.y), gx = k0 % GRID_W, gy = (k0 / GRID_W) | 0;
     w.nav[k0] = 0;
@@ -1232,7 +1232,7 @@ describe('着けない持ち場（§36）', () => {
     const s = village(g);
     const r = onDuty(g, s);
     const p0 = Watch.postOf(g, s, r);
-    // 破れ目の一升を残して、まわり 2 升を建物の升目で塞ぐ（入れる所は 3 升先）。
+    // 破れ目の一マスを残して、まわり 2 マスを建物のマスで塞ぐ（入れる所は 3 マス先）。
     const q = side(s, p0, -40);
     const w = g.world, k0 = w.cellOf(q.x, q.y), gx = k0 % GRID_W, gy = (k0 / GRID_W) | 0;
     for (let y = -3; y <= 3; y++) for (let x = -3; x <= 3; x++) {
@@ -1252,10 +1252,10 @@ describe('着けない持ち場（§36）', () => {
     expect(walking / n, '歩く姿のコマの割合').toBeLessThan(0.2);
   });
 
-  test('柵の内のそばに入れる所がなくても、柵の外の升目へはずらさない（閉じ込められた隙間でも内に残す）', () => {
+  test('柵の内のそばに入れる所がなくても、柵の外のマスへはずらさない（閉じ込められた隙間でも内に残す）', () => {
     const g = newGame();
     const s = village(g);
-    // 柵のすぐ内側の点の、その升目を建物で塞ぎ、まわりの柵の内側は一升の隙間（縦横を塞いだ升目）だけにする。
+    // 柵のすぐ内側の点の、そのマスを建物で塞ぎ、まわりの柵の内側は一マスの隙間（縦横を塞いだマス）だけにする。
     const b = fenceOf(g, s), q = side(s, b, -14), h = side(s, b, -50);
     const w = g.world, k0 = w.cellOf(q.x, q.y), gx = k0 % GRID_W, gy = (k0 / GRID_W) | 0;
     const hole = w.cellOf(h.x, h.y);
@@ -1303,7 +1303,7 @@ describe('着けない持ち場（§36）', () => {
     const s = village(g);
     const r = onDuty(g, s);
     const p0 = Watch.postOf(g, s, r);
-    // 持ち場のまわりを、建物の升目の囲いで閉じる（囲いの中は空いているが、外からは入れない）。囲いは集落の真ん中から見て
+    // 持ち場のまわりを、建物のマスの囲いで閉じる（囲いの中は空いているが、外からは入れない）。囲いは集落の真ん中から見て
     //   持ち場の向こうへずらし、持ち場のすぐ手前を囲いの壁にする（すぐそばまで来て、そこから入れない）。
     const w = g.world, k0 = w.cellOf(p0.x, p0.y);
     const ox = p0.x - s.x, oy = p0.y - s.y, horiz = Math.abs(ox) > Math.abs(oy);
@@ -1320,7 +1320,7 @@ describe('着けない持ち場（§36）', () => {
     const p = side(s, p0, -60);
     r.x = p.x; r.y = p.y;
     run(g, Residents.GIVE_UP_SEC + 10);
-    // 着けないと分かった後は、歩く姿のまま止まらない（しばらくの間、歩いているコマを数える）。
+    // 着けないと分かった後は、歩く姿のまま止まらない（しばらくの間、歩いているフレームを数える）。
     let walking = 0, n = 0;
     const x0 = r.x, y0 = r.y;
     run(g, 20, { each: () => { n++; if (r.moving || r.state === 'walk') walking++; } });

@@ -27,7 +27,7 @@ export const PLACE_PREFIX: Record<Biome, string[]> = {
 
 export type SettlementKind = 'farm' | 'hunter' | 'stilt' | 'ironcamp' | 'stonefort' | 'abbey' | 'woodcut';
 
-/** 集落の性格の名前。手帳の集落の頁にだけ出す（段階の名前が性格を言うので、名前の札には並べない。§32）。 */
+/** 集落の性格の名前。手帳の集落の頁にだけ出す（段階の名前が性格を言うので、名前の表示には並べない。§32）。 */
 export const KIND_NAMES: Record<SettlementKind, string> = {
   farm: '畑の村', hunter: '狩人の里', stilt: '高床の村', ironcamp: '鉄掘りの里', stonefort: '石切りの里', abbey: '修道院の村', woodcut: '木こりの村',
 };
@@ -45,7 +45,7 @@ export const KIND_SUFFIX: Record<SettlementKind, string[]> = {
 
 /**
  * 段階の名前（一の段・二の段・三の段）。性格ごとに手で書く（§32）。
- * 名前の札には出さず、文の中の言葉として使う（「開墾地から始まり、いまは石垣の郷」）。
+ * 名前の表示には出さず、文の中の言葉として使う（「開墾地から始まり、いまは石垣の郷」）。
  */
 export const STAGE_NAMES: Record<SettlementKind, readonly [string, string, string]> = {
   farm: ['開墾地', '垣の村', '石垣の郷'],

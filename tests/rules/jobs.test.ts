@@ -116,7 +116,7 @@ describe('行商人', () => {
     other.stock.food = 400;
     Travel.startTrip(g, p, 'peddler', other, other.x, other.y);
     p.carrying = { res: 'wood', amt: 10 };
-    // 行き先の中に置いて、一コマで着かせる（道中の世界の成り行きを待たない）。
+    // 行き先の中に置いて、1 フレームで着かせる（道中の世界の成り行きを待たない）。
     p.x = other.x;
     p.y = other.y;
     p.path = [];
@@ -150,7 +150,7 @@ describe('行商人の主人公', () => {
     const got = g.body.carrying.iron ?? 0;
     expect(got).toBeGreaterThan(0);
     expect(Ex.giftedFrom(g, vs.id, 'iron')).toBe(got);
-    // 札は出ず、納めても何も起こらない。
+    // 表示は出ず、納めても何も起こらない。
     expect(canDeliverAt(g, store)).toBe(false);
     const iron0 = vs.stock.iron;
     const skills0 = { ...hr.skills };
@@ -191,7 +191,7 @@ describe('行商人の主人公', () => {
     expect(g.body.gifts?.some((e) => e.sid === vs.id) ?? false).toBe(false);
   });
 
-  test('納める札の文には、くれた集落にもらった物を出さない', () => {
+  test('納める表示の文には、くれた集落にもらった物を出さない', () => {
     const { g, vs } = peddlerHero();
     g.body.carrying = { wood: 6 };
     Ex.deliver(g, vs);

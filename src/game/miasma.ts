@@ -153,7 +153,7 @@ export function breakAltar(g: Game, s: Site, by: string | null, byRid?: number, 
   }
 }
 
-/** 浄化された（穢れが 25 を切った）。報いは、近くにいればプレイヤーが受け取り、いなければ祭壇の跡に残る。 */
+/** 浄化された（穢れが 25 を切った）。報酬は、近くにいればプレイヤーが受け取り、いなければ祭壇の跡に残る。 */
 export function finishPurify(g: Game, s: Site): void {
   const st = g.siteState[s.id];
   s.purified = true;
@@ -191,7 +191,7 @@ export function finishPurify(g: Game, s: Site): void {
   } else if (st.rewardLeft) g.addLog(`${s.name}の祭壇の跡に、何かが残されているという。`, 'info', true);
 }
 
-/** 祭壇の跡に残された報いを受け取る。 */
+/** 祭壇の跡に残された報酬を受け取る。 */
 export function claimReward(g: Game, s: Site): string | null {
   const st = g.siteState[s.id];
   if (st.rewarded) return null;
@@ -257,7 +257,7 @@ export function placeBones(g: Game): void {
       placed++;
     }
   };
-  /** 錨のまわりに寄せて n 本置き、置けなかった数を返す。 */
+  /** アンカーのまわりに寄せて n 本置き、置けなかった数を返す。 */
   const nearAnchors = (siteId: number, spots: { x: number; y: number; dir: number; front: boolean; w: number }[], n: number, town?: number): number => {
     let left = n;
     const sum = spots.reduce((a, o) => a + o.w, 0);

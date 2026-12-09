@@ -69,7 +69,7 @@ const YOUNG: BirthKind[] = ['priest', 'pioneer', 'infected', 'foundling'];
 
 /**
  * くじの年齢（設計書 §33 の 21）。一様にせず、15〜24 歳 45%・25〜34 歳 35%・35〜40 歳 20%。
- * 最初の一生（初めて遊ぶ人）は 18〜25 歳。親がそばにいて成り立つ生まれは 15〜19 歳。
+ * 最初の一生（初めて遊ぶプレイヤー）は 18〜25 歳。親がそばにいて成り立つ生まれは 15〜19 歳。
  */
 export function drawAge(rng: Rng, first: boolean, kind: BirthKind): number {
   if (YOUNG.includes(kind)) return rng.int(15, 19);
@@ -711,7 +711,7 @@ export function birthName(k: BirthKind | undefined): string {
 }
 
 /**
- * 開発と確かめの既定の始まり：始まりの町の聖堂で誓いを立てた、身寄りのない大人の騎士（§29）。
+ * 開発とテストの既定の始まり：始まりの町の聖堂で誓いを立てた、身寄りのない大人の騎士（§29）。
  * 生まれのくじには無い（遊ぶ時は、いつもくじで生まれる）。世界の成り行き（g.rng）を変えないよう、自分のくじで決める。
  */
 export function startKnight(g: Game): Resident {

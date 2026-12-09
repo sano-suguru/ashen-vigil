@@ -20,7 +20,7 @@ const SCENES_ALL = ['day', 'night', 'commoner'];
 const SCENE_PICK = ARGS.filter((a) => SCENES_ALL.includes(a));
 const SCENES = SCENE_PICK.length ? SCENE_PICK : SCENES_ALL;
 
-/** HUD の要素どうしの重なりと、画面からのはみ出しを調べる（見た目の確かめの補い）。 */
+/** HUD の要素どうしの重なりと、画面からのはみ出しを調べる（見た目のチェックの補い）。 */
 async function overlaps(p) {
   return p.evaluate(() => {
     const vis = (e) => e && getComputedStyle(e).display !== 'none' && Number(getComputedStyle(e).opacity) > 0;

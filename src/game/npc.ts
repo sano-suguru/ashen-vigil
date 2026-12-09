@@ -26,7 +26,7 @@ import * as Watch from './watch';
 import * as Brawl from './brawl';
 import { knightBody, npcPresent as npcPresent_ } from './whereabouts';
 import { COMBO, CHAIN as CHAIN_, STAMINA, bodyOf, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, HIT, GUARD_BITE, type ComboStep } from './arms';
-// 騎士ごとに毎コマ使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
+// 騎士ごとに毎フレーム使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
 const SWORD = COMBO.sword, CHAIN = CHAIN_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_;
 /** 騎士の体（主人公の騎士と同じ。§44）。 */
 const KNIGHT_BODY = bodyOf('knight', 30), ATTACK_COST = STAMINA.attack;
@@ -34,7 +34,7 @@ import type { Fighter } from './brawl';
 import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
 const hits = hits_, W_KNIGHT = W_KNIGHT_, PROWLING = PROWLING_, npcPresent = npcPresent_;
-// 騎士ごと・敵ごとに毎コマ呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す。CLAUDE.md「テストを書く時」）。
+// 騎士ごと・敵ごとに毎フレーム呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す。CLAUDE.md「テストを書く時」）。
 let brawlL: { aim: typeof Brawl.aimScore; answer: typeof Brawl.answerTell; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; step: typeof Brawl.stepDodge; braced: typeof Brawl.braced; torch: typeof Brawl.torchHand; flank: number } | undefined;
 const brawl = () => (brawlL ??= { aim: Brawl.aimScore, answer: Brawl.answerTell, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, step: Brawl.stepDodge, braced: Brawl.braced, torch: Brawl.torchHand, flank: Brawl.FLANK_SKILL });
 
@@ -215,7 +215,7 @@ export function lostAssault(g: Game, n: NpcKnight, s: Settlement, st: import('./
   }
 }
 
-/** 負けた時に斃れる見込み（§29 で作る時に決めた。残りは深手で戻る）。 */
+/** 負けた時に斃れる確率（§29 で作る時に決めた。残りは深手で戻る）。 */
 export const LOSS_DEATH = 0.5;
 /** 見張りが率いて祭壇に挑める「戦う」の技（§29：騎士のいない集落）。 */
 export const WATCH_LEAD = 60;
@@ -340,7 +340,7 @@ function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6,
     n.pathFor = key;
     const p = findPath(g.world, n.x, n.y, x, y, -1, 20000);
     n.path = p ?? [];
-    // 立っている升目が歩けない（建物に押し込まれた）時は道が引けないだけなので、道がないとは数えない（まっすぐ歩いて出る）。
+    // 立っているマスが歩けない（建物に押し込まれた）時は道が引けないだけなので、道がないとは数えない（まっすぐ歩いて出る）。
     const cm = chaseOf(n);
     cm.noPath = !p && residentPassable(g.world, g.world.cellOf(n.x, n.y));
     cm.bestLen = Infinity; // 引き直した道の長さから、進みを測り直す
@@ -393,7 +393,7 @@ function aimFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean, wits: numb
   return best;
 }
 
-/** 騎士の一振りが敵に届く（確かめからも呼ぶ）。st は連撃の段（§44。省けば一段目の重さのない一振り）。 */
+/** 騎士の一振りが敵に届く（テストからも呼ぶ）。st は連撃の段（§44。省けば一段目の重さのない一振り）。 */
 export function swing(g: Game, n: NpcKnight, u: Undead, st: ComboStep = PLAIN): void {
   if (dist(n.x, n.y, u.x, u.y) > SWING_REACH + st.range || wallBetween(g.world, n.x, n.y, u.x, u.y)) { g.play('swing', n.x, n.y, 0.4); return; }
   // 当たり方（空の鎧・盾の向き・構えを重い段で大きく削る・押し戻し）は、誰の手の武器でも同じ（§28）。
@@ -767,7 +767,7 @@ function takeIron(g: Game, site: number): number {
 /** 鉄を取りに行くかを調べ直す間（秒）と、最後に調べた時刻（騎士ごと。保存しない）。 */
 const IRON_CHECK = 8;
 const ironChecked = new WeakMap<NpcKnight, number>();
-/** 道の長さ（升目の真ん中を順にたどる。斜めの歩みも数える）。 */
+/** 道の長さ（マスの真ん中を順にたどる。斜めの歩みも数える）。 */
 function pathLength(x: number, y: number, path: number[]): number {
   let d = 0;
   for (const k of path) { const c = cellCenter(k); d += Math.hypot(c.x - x, c.y - y); x = c.x; y = c.y; }
@@ -821,7 +821,7 @@ function guardTraveler(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: num
     n.guardRid = undefined;
     return false;
   }
-  // 旅人の少し後ろ、横に並んで歩く。行き先は粗い升目に丸めて、旅人が少し動くたびに道を引き直さない。
+  // 旅人の少し後ろ、横に並んで歩く。行き先は粗いマスに丸めて、旅人が少し動くたびに道を引き直さない。
   const a = Math.atan2(r!.y - s.y, r!.x - s.x);
   const tx = r!.x - Math.cos(a) * 14 + Math.sin(a) * 12, ty = r!.y - Math.sin(a) * 14 - Math.cos(a) * 12;
   if (dist(n.x, n.y, tx, ty) > 18) walk(g, n, Math.round(tx / 40) * 40, Math.round(ty / 40) * 40, dt, 10);

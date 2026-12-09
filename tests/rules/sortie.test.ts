@@ -172,7 +172,7 @@ describe('打って出る（§45）', () => {
     expect(keep).toBeGreaterThanOrEqual(Math.min(Sortie.SORTIE.stay, keep + so.members.size));
   });
 
-  test('ついて行く見込みは、体力・技・家族・その夜踏みとどまらせたかで上がる', () => {
+  test('ついて行く確率は、体力・技・家族・その夜踏みとどまらせたかで上がる', () => {
     const g = newGame();
     const s = night(g);
     const r = g.rOf(s).find((o) => o.id !== g.heroRid && o.age >= 15)!;
@@ -571,7 +571,7 @@ describe('輪を広げている間（§45）', () => {
     // 一段外の輪の柵が一枚建っている（輪を広げている途中）。
     const wall = g.bOf(s).find((o) => o.type === 'palisade' && !o.broken)!;
     const lv0 = s.ringLv, keep = wall.ringLv;
-    expect(lv0 + 1).toBeLessThan(3); // 確かめの村は、まだ外へ広げられる
+    expect(lv0 + 1).toBeLessThan(3); // テストの村は、まだ外へ広げられる
     try {
       wall.ringLv = lv0 + 1;
       g.world.navVersion++;
@@ -601,7 +601,7 @@ describe('主人公の開けた門だけを閉める（§45）', () => {
     const b = g.building(b0.id)!;
     expect(b.heroOpen).toBe(true);
     expect(g.night).toBe(true);
-    run(g, 0.2, { each: () => { g.body.x = b.x + 500; g.body.y = b.y; } }); // 読み込み直した後の一コマ目に、門の升目を覚え直す
+    run(g, 0.2, { each: () => { g.body.x = b.x + 500; g.body.y = b.y; } }); // 読み込み直した後の 1 フレーム目に、門のマスを覚え直す
     expect(b.open).toBe(false);
   });
 

@@ -156,7 +156,7 @@ describe('誰が浄化するか', () => {
   });
 
   test('NPC の騎士は、近くの弱い祭壇に挑んで砕き（負けることもある）、自分より強い主には挑まない', () => {
-    // 負けて斃れた時は、確かめのために同じ騎士をもう一度立たせる（斃れることの確かめは oath.test.ts）。
+    // 負けて斃れた時は、テストのために同じ騎士をもう一度立たせる（斃れることのテストは oath.test.ts）。
     const g = newGame();
     const other = fencedOf(g);
     const npc = knightOf(g, other)!;

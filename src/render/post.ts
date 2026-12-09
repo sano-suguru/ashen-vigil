@@ -75,10 +75,10 @@ const SHADE = `
  * なめらかなノイズ（霧の模様と穢れの霧の縁）と、粒の乱数。
  * スマホの GPU には mediump を 16 ビットの浮動小数で計算するものがあり、そこでは大きな値に精度がなく（512 を超えると 0.5 刻み）、
  * 65504 を超えるとあふれる。大きな値を入れると模様がブロック状に崩れたり消えたりする。そのため：
- * - 格子の値 h は NOISE_P 升ごとに繰り返す（格子の位置を巻き戻してから引く）。中の計算はどこも 32 を超えない。
+ * - グリッドの値 h は NOISE_P マスごとに繰り返す（グリッドの位置を巻き戻してから引く）。中の計算はどこも 32 を超えない。
  * - fbm は、画面の位置 s（小さい）と、オクターブごとのずれを受け取る。カメラや流れで大きくなるずれは、
- *   JS の倍精度でオクターブの倍率を掛けてから周期に巻き戻して渡す（octaves）。オクターブの倍率は 2.03 のまま（2 にすると格子が揃って筋が出る）。
- * - 巻き戻したずれ（0..NOISE_P）も 16 ビットでは 1/64 升刻みになり、カメラを動かすと霧が数画素ずつ跳ねる。
+ *   JS の倍精度でオクターブの倍率を掛けてから周期に巻き戻して渡す（octaves）。オクターブの倍率は 2.03 のまま（2 にするとグリッドが揃って筋が出る）。
+ * - 巻き戻したずれ（0..NOISE_P）も 16 ビットでは 1/64 マス刻みになり、カメラを動かすと霧が数画素ずつ跳ねる。
  *   ずれと、それを足した位置だけは highp で持つ（HP。使えない GPU では mediump のまま：崩れはしない）。
  */
 const HIGH = `#ifdef GL_FRAGMENT_PRECISION_HIGH
@@ -306,7 +306,7 @@ export class Post {
   lowQuality = false;
   /** WebGL を GPU でなく CPU で描いている（SwiftShader など）。画面の効果の初めの段階を決めるのに使う。 */
   readonly software: boolean;
-  /** GPU の名前（重さの記録に添える。src/perf）。 */
+  /** GPU の名前（負荷の記録に添える。src/perf）。 */
   readonly gpu: string;
 
   /** WebGL が使えなければ null。 */
@@ -431,7 +431,7 @@ export class Post {
     }
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
     this.upload(this.tex.scene, scene);
-    // 前のコマと同じ絵（renderer が見分ける）は、テクスチャが持っているので渡し直さない。
+    // 前のフレームと同じ絵（renderer が見分ける）は、テクスチャが持っているので渡し直さない。
     if (!same?.light) this.upload(this.tex.light, light);
     // 光る物は、色に透けぐあいを掛けた形で受け取る（シェーダーは rgb を足すだけなので）。
     // 掛けずに渡すと、ブラウザが透けぐあいで割り戻した色が届き、消えかけの火の粉も光の縁も最も明るい色のまま足される。
@@ -479,7 +479,7 @@ export class Post {
       la.push(have ? p.lights[o] : 0, have ? p.lights[o + 1] : 0, have ? p.lights[o + 2] : 0);
       lb.push(have ? p.lights[o + 3] : 1, have ? p.lights[o + 4] : 0, 0);
     }
-    // 穢れの霧の縁の流れ：1000 秒で一周する円の上を動く。粒のずれはコマごとに変える。
+    // 穢れの霧の縁の流れ：1000 秒で一周する円の上を動く。粒のずれはフレームごとに変える。
     const ta = (p.time % 1000) * 0.0062832, [tF01, tF23] = octaves(Math.cos(ta) * 5.4, Math.sin(ta) * 5.4);
     // zw は区画ごとのずらし（奇数：区画ごとに違う所を引く）。
     const gs = Math.floor((p.time % 1) * 997), grain = [gs % NOISE_P, Math.floor(gs / NOISE_P), 1 + 2 * ((gs * 7) % 16), 1 + 2 * ((gs * 13) % 16)];

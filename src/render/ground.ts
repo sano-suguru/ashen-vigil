@@ -50,7 +50,7 @@ function microShape(g: number, x: number, y: number, seed: number): number {
   if (td) {
     const ci = Math.floor(x / 6), cj = Math.floor(y / 6);
     // 古い畑の跡は、草が戻ってきた所と、まだ土の多い所のむらがある（一様に散らさない。§15）。
-    // 房の形が途中で切れないよう、濃さは房を置く升目ごとに一つに決める。
+    // 房の形が途中で切れないよう、濃さは房を置くマスごとに一つに決める。
     if (g === G_FIELD) td *= 0.3 + valueNoise(ci / 9, cj / 9, seed + 163) * 1.4;
     const hc = hash2(ci, cj, seed + 101);
     if (hc < td) {
@@ -157,7 +157,7 @@ const BALK = 2;
  * どの向きから見ても起伏が画面の真横・真縦に並ばない（真横に同じ間隔で並ぶと、画面の走査線や描画の乱れに見える）。
  */
 function fieldRidge(x: number, y: number, seed: number, lo: FieldLow): number {
-  // 区画は、少しゆがめた格子で分ける（境が定規で引いたように真っ直ぐにならないように）。
+  // 区画は、少しゆがめたグリッドで分ける（境が定規で引いたように真っ直ぐにならないように）。
   const wx = x + lo.ox, wy = y + lo.oy;
   const si = Math.floor(wx / SB), sj = Math.floor(wy / SB);
   const sbEdge = Math.min(wx - si * SB, (si + 1) * SB - wx, wy - sj * SB, (sj + 1) * SB - wy);
@@ -186,7 +186,7 @@ function fieldRidge(x: number, y: number, seed: number, lo: FieldLow): number {
   // 区画を見分ける番号（大きな塊・並べる向き・列・列の中の位置）。
   const pi = ((col * 2 + (vert ? 1 : 0)) << 5) + (si & 31), pj = (row << 5) + (sj & 31);
   // 畦の幅もところどころで変わる（草と土が寄って、太い所と途切れかけた所がある）。
-  // 畦も、畝と同じく畑の縁と均された所では消える（縁が格子の線で終わらないように）。
+  // 畦も、畝と同じく畑の縁と均された所では消える（縁がグリッドの線で終わらないように）。
   if (edge < 4.5 && lo.k > 0.08 && edge < 1.5 + valueNoise(x / 9, y / 9, seed + 143) * 3) return BALK + Math.min(1, lo.k * 2.5);
   if (pi !== lo.pi || pj !== lo.pj) {
     // 区画の向きは塊の主な向き。三割ほどは直角に耕してあり、どれも少しずつ傾きが違う（±3°）。
@@ -240,7 +240,7 @@ export class Ground {
   /** このフレームで、まだ焼き直してよい塊の数。 */
   private rebake = 0;
   private frame = 0;
-  /** これまでに焼いた塊の数（確かめ用）。 */
+  /** これまでに焼いた塊の数（テスト用）。 */
   baked = 0;
 
   constructor(private world: World) {}
@@ -282,7 +282,7 @@ export class Ground {
     return e.c;
   }
 
-  /** 起動の画面で、見える範囲の塊を前もって焼く。一つ焼くたびに、焼いた数と全部の数を返す（最初のコマが重くならないように）。 */
+  /** 起動の画面で、見える範囲の塊を前もって焼く。一つ焼くたびに、焼いた数と全部の数を返す（最初のフレームが重くならないように）。 */
   *warm(view: { x0: number; y0: number; x1: number; y1: number }): Generator<{ done: number; total: number }> {
     this.takeDirty();
     const cx0 = Math.max(0, Math.floor(view.x0 / CHUNK)), cx1 = Math.min(this.cols - 1, Math.floor(view.x1 / CHUNK));
@@ -485,7 +485,7 @@ export class Ground {
             }
             if (TUFT_GROUND.has(g)) {
               // 草の房は、ほとんど朽ちて土だけになる。残るのは、穢れが届いたばかりの縁の近くに多く、奥ほど少ない（§15：原因から結果）。
-              // 残り方は大きなむらで固まりにし、一様には散らさない。残るかは房を置く升目ごとに決める（房の形が途中で切れないように）。
+              // 残り方は大きなむらで固まりにし、一様には散らさない。残るかは房を置くマスごとに決める（房の形が途中で切れないように）。
               // 深さは奥では細かいノイズを振らないおおよその値だが、残る割合を決めるだけなので足りる。
               if (f !== 1) {
                 const ci = Math.floor(x / 6), cj = Math.floor(y / 6);

@@ -6,7 +6,7 @@ import { placeBlueprint, WeightedBag, density, growCluster, Clearing, near, type
 const anchor: Anchor = { kind: 'door', x: 0, y: 0, dir: 0, r: 4, site: -1 };
 
 describe('場面の設計図', () => {
-  test('「前」の部品は錨の正面の扇に、「後ろ」は背に置く', () => {
+  test('「前」の部品はアンカーの正面の扇に、「後ろ」は背に置く', () => {
     const bp: Blueprint<'bone' | 'pot'> = { id: 't', rarity: 'common', anchors: ['door'], clear: 20, parts: [{ item: 'bone', rel: 'front', d: [4, 10], n: [3, 3] }, { item: 'pot', rel: 'behind', d: [4, 10], n: [2, 2] }] };
     const out = placeBlueprint(bp, anchor, new Rng(3), () => true)!;
     expect(out.filter((p) => p.item === 'bone')).toHaveLength(3);
@@ -62,7 +62,7 @@ describe('密度の地図', () => {
 });
 
 describe('群れの広がり', () => {
-  test('種の点から広がり、真ん中が濃く縁がまばら。通れない所へは広がらない', () => {
+  test('シード点から広がり、真ん中が濃く縁がまばら。通れない所へは広がらない', () => {
     const g = { step: 8, p0: 0.9, decay: 0.6, gens: 5, branch: 3, max: 40 };
     let inner = 0, outer = 0, total = 0;
     for (let sd = 1; sd <= 20; sd++) {

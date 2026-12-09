@@ -23,7 +23,7 @@ export function hero(l: Look, off: HeroOff, pose: string, f: number, r = 1, weap
 }
 
 /**
- * 攻撃 2 コマ目の軌跡：振りかぶった姿から打つ姿まで、手の物の先が通った跡（騎士と同じ考え。設計書 §38）。
+ * 攻撃 2 フレーム目の軌跡：振りかぶった姿から打つ姿まで、手の物の先が通った跡（騎士と同じ考え。設計書 §38）。
  * 長さは手の物ごと（剣・槍・棒・務めの道具）。
  */
 export function heroTrail(l: Look, off: HeroOff, weapon: HeroWeapon, pose: string, f: number): { p: V3; w: number }[] | null {

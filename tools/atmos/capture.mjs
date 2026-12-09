@@ -88,7 +88,7 @@ await scene('4_raid', () => {
   r.cam.frame = 0.1; r.cam.fit(innerHeight); r.cam.rotIndex = 0; r.cam.angle = 0;
 });
 
-// 重さの目安：各段階で 4 秒間のフレーム間隔を測る（GPU のない環境では、段階どうしの比較にしか使えない）。
+// 負荷の目安：各段階で 4 秒間のフレーム間隔を測る（GPU のない環境では、段階どうしの比較にしか使えない）。
 await thaw();
 const perf = {};
 for (const m of MODES) {

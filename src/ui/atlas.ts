@@ -1,5 +1,5 @@
 // ドット絵の地図（設計書 §9・§42）。起動の画面の「育つ地図」（src/ui/loadmap.ts）と、手帳の地図（src/ui/map.ts）が同じ描き方を使う。
-// 世界を 32 単位の升目に分け、升目一つを 3×3 ドットで描く。明るさは高さと北西からの光で三段、森は木、高地は山の印、
+// 世界を 32 単位のマスに分け、マス一つを 3×3 ドットで描く。明るさは高さと北西からの光で三段、森は木、高地は山の印、
 // 川は光の筋、道は点線。描くのは土地だけで、集落の灯や滅んだ町の跡は、使う側が描き足す。
 import type { World } from '../world/world';
 import { G_ROAD } from '../world/world';
@@ -7,9 +7,9 @@ import { B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, B_FARM } from '../world/ter
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
 import { hash2 } from '../core/rng';
 
-/** 地図の升目の広さ（ワールドの単位）と、升目一つを描くドットの数（3×3）。 */
+/** 地図のマスの広さ（ワールドの単位）と、マス一つを描くドットの数（3×3）。 */
 export const PX = 32, D = 3;
-/** 世界全体の升目の数。 */
+/** 世界全体のマスの数。 */
 export const FW = WORLD_W / PX, FH = WORLD_H / PX;
 /** 世界全体の地図のドットの数（576×288）。 */
 export const AW = FW * D, AH = FH * D;
@@ -27,12 +27,12 @@ const EMBER: RGB = [118, 64, 46];
 
 export const mul = (c: RGB, k: number): RGB => [c[0] * k, c[1] * k, c[2] * k];
 
-/** 地形の明るさ：高さ `h` と、北西へ 1 升（32 単位）の所の高さ `nw` から。高い所は明るく、北西に向いた坂は明るく、南東に向いた坂は暗く。 */
+/** 地形の明るさ：高さ `h` と、北西へ 1 マス（32 単位）の所の高さ `nw` から。高い所は明るく、北西に向いた坂は明るく、南東に向いた坂は暗く。 */
 export const shadeOf = (h: number, nw: number): number => 0.9 + h * 0.55 + (h - nw) * 9;
 /** 明るさを三段に分ける（段の境はくっきり。等高線の地図のように）。ミニマップの地面も同じ段を使う（src/ui/map.ts）。 */
 export const level = (s: number): number => (s < 0.97 ? 0.84 : s < 1.13 ? 1 : 1.14);
 
-/** 世界から地図の升目ごとの値を取り出したもの。値は使う時に一度だけ作る（起動の画面では、世界を作る段に合わせて）。 */
+/** 世界から地図のマスごとの値を取り出したもの。値は使う時に一度だけ作る（起動の画面では、世界を作る段に合わせて）。 */
 export class Atlas {
   private shade: Float32Array | null = null;
   private water: Uint8Array | null = null;
@@ -44,7 +44,7 @@ export class Atlas {
   /**
    * 地面をドットで描く。明るさは高さと坂の向きで三段に分け、段の境はくっきり（等高線の地図のように。点描でならさない）。
    * `rivers` で川、`typed` で土地の種類と記号（森は木・高地は山・沼は水の筋・灰の荒野は燃え殻・古戦場は黒ずみ）、`roads` で道を描く。
-   * 記号をどの土地に置くかは土地の種類が決め、升目の場所から決まる揺らぎは、木や山の間の空きと、少しのずれだけに使う（§15）。
+   * 記号をどの土地に置くかは土地の種類が決め、マスの場所から決まる揺らぎは、木や山の間の空きと、少しのずれだけに使う（§15）。
    */
   paint(img: ImageData, rivers: boolean, typed: boolean, roads: boolean): void {
     const world = this.world;
@@ -62,7 +62,7 @@ export class Atlas {
       d[i] = c[0]; d[i + 1] = c[1]; d[i + 2] = c[2]; d[i + 3] = 255;
     };
     const biomeAt = (cx: number, cy: number) => (biome && cx >= 0 && cy >= 0 && cx < FW && cy < FH ? biome[cx + cy * FW] : -1);
-    // 下地：升目ごとに一色（明るさ三段）。川は真ん中の列に、ところどころ光の筋。
+    // 下地：マスごとに一色（明るさ三段）。川は真ん中の列に、ところどころ光の筋。
     for (let cy = 0; cy < FH; cy++)
       for (let cx = 0; cx < FW; cx++) {
         const i = cx + cy * FW, b = biomeAt(cx, cy);
@@ -80,7 +80,7 @@ export class Atlas {
           }
       }
     if (typed) {
-      // 記号：木と山。升目の格子からずらして置き、重なりは下（手前）の記号が上に来るよう、上の行から描く。
+      // 記号：木と山。マスのグリッドからずらして置き、重なりは下（手前）の記号が上に来るよう、上の行から描く。
       // 濃さは土地で決める（§15）：同じ土地に深く囲まれた所ほど密に、縁や川のそばは疎らに
       // （道は数えない。起動の画面では道は後の層で現れるので、数えると道の層で木が並び替わって見える）。
       const depth = (cx: number, cy: number, b: number) => {
@@ -119,7 +119,7 @@ export class Atlas {
         }
     }
     if (roads && this.road) {
-      // 道：升目の真ん中に点、隣の道の升目へ点線でつなぐ（川の上には描かない）。
+      // 道：マスの真ん中に点、隣の道のマスへ点線でつなぐ（川の上には描かない）。
       const road = this.road;
       for (let cy = 0; cy < FH; cy++)
         for (let cx = 0; cx < FW; cx++) {
@@ -155,7 +155,7 @@ export class Atlas {
     return s;
   }
 
-  /** 道の通る升目（地図の升目に、道の格子が一つでもあれば）。 */
+  /** 道の通るマス（地図のマスに、道の格子が一つでもあれば）。 */
   private roads(): Uint8Array {
     const a = new Uint8Array(FW * FH);
     const ground = this.world.ground;

@@ -4,28 +4,28 @@
 import { fbm as fbm_, valueNoise as valueNoise_, hash2 as hash2_ } from '../core/rng';
 import { WORLD_W as WORLD_W_, WORLD_H as WORLD_H_, CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
 import type { WorldMods } from './traits';
-// 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
-// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
+// テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
+// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const fbm = fbm_, valueNoise = valueNoise_, hash2 = hash2_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
 
 export const B_FARM = 0, B_FOREST = 1, B_SWAMP = 2, B_ASH = 3, B_HIGH = 4, B_BATTLE = 5;
 export type Biome = 0 | 1 | 2 | 3 | 4 | 5;
 export const BIOME_NAMES = ['荒れた農地', '深い森', '沼地', '灰の荒野', '高地・岩場', '古戦場'];
-/** 地図や確かめの画像で使う色。 */
+/** 地図やテストの画像で使う色。 */
 export const BIOME_COLORS = ['#7a7a50', '#2f4a2c', '#4a5a4c', '#3a3432', '#8a8478', '#6a4a38'];
 
-/** 高さと湿り気を持つ粗い升目の大きさ。 */
+/** 高さと湿り気を持つ粗いマスの大きさ。 */
 export const TCELL = 16;
 export const TW = WORLD_W / TCELL;
 export const TH = WORLD_H / TCELL;
 
 export class Terrain {
-  /** 粗い升目の高さ・湿り気（0..1）。 */
+  /** 粗いマスの高さ・湿り気（0..1）。 */
   readonly h = new Float32Array(TW * TH);
   readonly m = new Float32Array(TW * TH);
-  /** 粗い升目の土地の種類。 */
+  /** 粗いマスの土地の種類。 */
   readonly cb = new Uint8Array(TW * TH);
-  /** 細かい升目（歩行格子と同じ）の土地の種類。 */
+  /** 細かいマス（歩行グリッドと同じ）の土地の種類。 */
   readonly biome = new Uint8Array(GRID_W * GRID_H);
   /** 高地の崖の高さ（高地の始まりより少し上）。 */
   cliffLevels: number[] = [];
@@ -106,7 +106,7 @@ export class Terrain {
     this.refine();
   }
 
-  /** 細かい升目へ。境目は少しぎざぎざに。 */
+  /** 細かいマスへ。境目は少しぎざぎざに。 */
   refine(): void {
     const s = this.seed;
     for (let gy = 0; gy < GRID_H; gy++)
@@ -169,7 +169,7 @@ export class Terrain {
     return { biome: best as Biome, share: all ? cnt[best] / all : 0 };
   }
 
-  /** 土地の種類の割合（確かめ用）。 */
+  /** 土地の種類の割合（テスト用）。 */
   shares(): number[] {
     const cnt = [0, 0, 0, 0, 0, 0];
     for (let i = 0; i < this.cb.length; i++) cnt[this.cb[i]]++;

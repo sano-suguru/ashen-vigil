@@ -1,7 +1,7 @@
 // 置き場所の見比べ（設計書 §15「置き場所の決まり」）：同じ場面（町の跡・冬の村・野原）を、同じ寄せと時刻で撮る。
 // 先に npm run dev を起動しておく。出力は tools/screens/out/place/。窓は 1920×1080 の等倍が既定（SHOTS_SIZE で変えられる）。
-// 使い方：npm run shots:place                       （種 12345・7・99 の町の跡と、冬の村・野原）
-//        npm run shots:place -- --seeds 3,4 ruin    （種を選ぶ・場面の名前の一部で絞る）
+// 使い方：npm run shots:place                       （シード 12345・7・99 の町の跡と、冬の村・野原）
+//        npm run shots:place -- --seeds 3,4 ruin    （シードを選ぶ・場面の名前の一部で絞る）
 //        npm run shots:place -- --decor on,off      （地面の小物を描いた姿と消した姿を並べて撮る。名前の末尾に付く）
 import { chromium } from 'playwright';
 import fs from 'node:fs';

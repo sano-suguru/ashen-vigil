@@ -1,4 +1,4 @@
-// 村：歩行格子の再構築、建設計画、畑の生育、村の段階。
+// 村：歩行グリッドの再構築、建設計画、畑の生育、村の段階。
 import type { Game } from './game';
 import * as Watch from './watch';
 import type { Building, BuildingType } from './types';
@@ -20,15 +20,15 @@ import { scorch, ensureGraveplot } from './funeral';
 import { altarUp } from './miasma';
 import { stageName } from '../world/names';
 import type { Stock, Site, Settlement } from './types';
-// 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
-// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
+// テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
+// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
 const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_;
 const stairWall = Watch.stairWall;
 
 /**
- * 建物が塞ぐ升目（建物ごとに覚える。位置・向き・形が同じなら升目も同じなので、作り直すたびに計算し直さない）。
- * cells は塞ぐ升目、door は門の戸の升目、stair は石段の升目。
+ * 建物が塞ぐマス（建物ごとに覚える。位置・向き・形が同じならマスも同じなので、作り直すたびに計算し直さない）。
+ * cells は塞ぐマス、door は門の戸のマス、stair は石段のマス。
  */
 interface BuildingCells { key: string; cells: number[]; door: number[]; stair: number[] }
 const cellsOf = new WeakMap<Building, BuildingCells>();
@@ -63,7 +63,7 @@ function buildingCells(b: Building): BuildingCells {
       eachFootCell(footprint('wallstair')!, st.x, st.y, b.rot, (k) => { out.stair.push(k); });
     }
   } else {
-    // 体（壁と軒）：模型の膝より高い所の上に真ん中がある升目を、向きに合わせて塞ぐ（footprint.ts）。
+    // 体（壁と軒）：模型の膝より高い所の上に真ん中があるマスを、向きに合わせて塞ぐ（footprint.ts）。
     // 敷地の余白や膝より低い小物は通れる。壊れた家も瓦礫として塞ぐ。
     const foot = footprint(bodyFootKey(b));
     if (!foot || eachFootCell(foot, b.x, b.y, b.rot, (k) => { out.cells.push(k); }) === 0) {
@@ -77,7 +77,7 @@ function buildingCells(b: Building): BuildingCells {
   return out;
 }
 
-/** 歩行格子を地形＋建物から作り直す。 */
+/** 歩行グリッドを地形＋建物から作り直す。 */
 export function rebuildNav(g: Game): void {
   const w = g.world;
   const nav = w.nav, owner = w.navOwner;
@@ -130,7 +130,7 @@ export function stoneCount(g: Game, s: Settlement): number {
 
 /**
  * 集落の段階（設計書 §32）：一の段（小屋）→ 二の段（柵の輪が閉じた）→ 三の段（石壁が輪の半分・見張り台 2）→ 四の段（頂）。
- * 名前は性格ごとに違う（world/names.ts の STAGE_NAMES）。段階は札にせず、文の中の言葉として使う。
+ * 名前は性格ごとに違う（world/names.ts の STAGE_NAMES）。段階は表示にせず、文の中の言葉として使う。
  */
 export function tier(g: Game, s: Settlement): Tier {
   if (s.fallen) return { index: -1, name: '廃村' };
@@ -229,7 +229,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const lines = s.ringGrow != null ? [R, ringR(s, s.ringGrow)] : [R];
   const outer = lines[lines.length - 1];
   let best: { x: number; y: number } | null = null, bd = 1e9;
-  // 重さ対策：集落の建物は一度だけ集め、田畑（広い所を探す）は目を粗くする。
+  // 負荷対策：集落の建物は一度だけ集め、田畑（広い所を探す）は目を粗くする。
   const own = g.bOf(s).filter((b) => !isWall(b.type));
   // ほかの集落の建物（浄化した場所に作った畑など）にも重ねない。探す範囲に届きうる物だけを先に選ぶ。
   const others = g.buildings.filter((b) => b.sid !== s.id && !isWall(b.type) && Math.abs(b.x - vx) < land + (b.w + def.w) / 2 + margin && Math.abs(b.y - vy) < land + (b.d + def.d + 12) / 2 + margin);
@@ -274,7 +274,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   return best;
 }
 
-/** 足場を調べる間隔。groundCheck は、これが升目（CELL）より細かいことを前提にする。 */
+/** 足場を調べる間隔。groundCheck は、これがマス（CELL）より細かいことを前提にする。 */
 const GROUND_STEP = 6;
 
 /** 足場（中心 (x, y)・幅 w・奥行き d）の点を GROUND_STEP おきに調べ、どれか一点で hit が真なら真。 */
@@ -293,9 +293,9 @@ export function blockedGround(g: Game, x: number, y: number, w: number, d: numbe
 
 /**
  * blockedGround と同じ答えを、(x0, y0)〜(x1, y1) の中だけ速く出す（置き場所探しは候補が数千あるため）。
- * 調べる点（GROUND_STEP おき）は升目（CELL）より細かいので、調べる升目は「最初の点の升目から最後の点の升目まで」の四角になる。
- * そこで、塞がった升目の数を四角の範囲で一度だけ累積しておき、候補ごとには四隅の引き算で答える。
- * 範囲の外にはみ出す問いは blockedGround に任せる。間隔が升目より粗ければ、升目を飛ばすので、すべて blockedGround に任せる。
+ * 調べる点（GROUND_STEP おき）はマス（CELL）より細かいので、調べるマスは「最初の点のマスから最後の点のマスまで」の四角になる。
+ * そこで、塞がったマスの数を四角の範囲で一度だけ累積しておき、候補ごとには四隅の引き算で答える。
+ * 範囲の外にはみ出す問いは blockedGround に任せる。間隔がマスより粗ければ、マスを飛ばすので、すべて blockedGround に任せる。
  */
 export function groundCheck(g: Game, x0: number, y0: number, x1: number, y1: number): (x: number, y: number, w: number, d: number) => boolean {
   if (GROUND_STEP >= CELL) return (x, y, w, d) => blockedGround(g, x, y, w, d);
@@ -304,7 +304,7 @@ export function groundCheck(g: Game, x0: number, y0: number, x1: number, y1: num
   const row = (y: number) => clampCell(Math.floor(y / CELL), GRID_H);
   const c0 = col(x0), c1 = col(x1), r0 = row(y0), r1 = row(y1);
   const W = c1 - c0 + 2;
-  // sum[(r - r0 + 1) * W + (c - c0 + 1)]：r0..r、c0..c の塞がった升目の数。
+  // sum[(r - r0 + 1) * W + (c - c0 + 1)]：r0..r、c0..c の塞がったマスの数。
   const sum = new Int32Array(W * (r1 - r0 + 2));
   for (let r = r0; r <= r1; r++) {
     let line = 0;
@@ -430,8 +430,8 @@ export function priorityBlocker(g: Game, s: Settlement, type: BuildingType): str
 }
 
 /**
- * 浄化した場所のまわりの物（木・岩・廃墟。片付けて隠した物も含む）を、升（SITE_BIN 四方）ごとに分けたもの。
- * 一つの物は、間（+4）を含めた円がかかるすべての升に入る。点を調べる時は、その点の升の物だけを見ればよい。
+ * 浄化した場所のまわりの物（木・岩・廃墟。片付けて隠した物も含む）を、マス（SITE_BIN 四方）ごとに分けたもの。
+ * 一つの物は、間（+4）を含めた円がかかるすべてのマスに入る。点を調べる時は、その点のマスの物だけを見ればよい。
  * 物は動かず、大きさ（r）も変わらず、増えるだけなので、物の数が変わった時だけ作り直す（物を動かす・大きさを変える時は、ここも直す）。
  */
 interface SiteProps { count: number; reach: number; x0: number; y0: number; cols: number; rows: number; bins: Float64Array[] }
@@ -463,7 +463,7 @@ function siteProps(g: Game, s: Site, reach: number): SiteProps {
   return sp;
 }
 
-/** 点が、浄化した場所のまわりの物の円（間を含む）にかかるか。升の外の点は物から遠い。 */
+/** 点が、浄化した場所のまわりの物の円（間を含む）にかかるか。マスの外の点は物から遠い。 */
 function nearSiteProp(sp: SiteProps, x: number, y: number): boolean {
   const c = Math.floor((x - sp.x0) / SITE_BIN), r = Math.floor((y - sp.y0) / SITE_BIN);
   if (c < 0 || r < 0 || c >= sp.cols || r >= sp.rows) return false;
@@ -485,7 +485,7 @@ function findSiteSpot(g: Game, st: Settlement, s: Site): { x: number; y: number 
   const farms = g.buildings.filter((b) => b.type === 'farm' && Math.abs(b.x - s.x) < reach + def.w + 10 && Math.abs(b.y - s.y) < reach + def.d + 20);
   // 自分の集落の建物だけでなく、ほかの集落の建物（住み直した集落の聖堂や墓地など）にも重ねない。
   const own = g.buildings.filter((b) => !isWall(b.type) && Math.abs(b.x - s.x) < reach + (b.w + def.w) / 2 + 10 && Math.abs(b.y - s.y) < reach + (b.d + def.d + 12) / 2 + 10);
-  // 安い確かめから先に行う（どれか一つでも当たれば、その候補は使えない）。
+  // 安いチェックから先に行う（どれか一つでも当たれば、その候補は使えない）。
   for (let t = 0; t < 60; t++) {
     const a = (t * 2.399) % (Math.PI * 2), d = s.r * (0.2 + (t % 7) * 0.2);
     const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
@@ -749,7 +749,7 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
     return (siteState = `${farms}:${farmId}:${g.world.sites.filter((o) => o.purified).map((o) => o.id).join(',')}:${g.settlements.length}:${g.settlements.filter((o) => o.fallen).length}`);
   };
   for (const t of wants) {
-    // 置き場所が見つからなかった物は、その日はもう探さない（重さ対策。§26 で一生が長くなったため）。
+    // 置き場所が見つからなかった物は、その日はもう探さない（負荷対策。§26 で一生が長くなったため）。
     // 自分の集落が変わった時（建物が建った・無くなった・建ち上がった、柵の輪が広がった）だけ、同じ日でも探し直す。
     // 木や地形の変わりでは探し直さず、次の日を待つ（世界のどこかで木が切られるたびに探し直すと、同じ失敗を何度も繰り返す）。
     // 浄化した場所の畑は、ほかの集落の畑と、場所に住み直した集落も見るので、それらが変わった時も探し直す。
@@ -814,7 +814,7 @@ export function repairCost(b: Building): number {
 export function update(g: Game, dt: number): void {
   // 夕暮れに暗くなり始めたら、その日の篝火に薪をくべる（一日に一度）。
   kindleIfDue(g);
-  // 開いたばかりの集落の墓地と最初の畑：一コマに一つ（Settlement.startPlans）。
+  // 開いたばかりの集落の墓地と最初の畑：1 フレームに一つ（Settlement.startPlans）。
   for (const s of g.settlements) {
     const t = s.startPlans?.shift();
     if (!t) continue;
@@ -859,7 +859,7 @@ export function kindleIfDue(g: Game): void {
 
 /**
  * 夕暮れ（暗くなり始めた時）：篝火と見張り台の火籠に一晩分の薪をくべて火を入れる（設計書 §6）。柵の際の火（篝火と見張り台）から先に、木材が足りなければ残りは灯さない。
- * 家々の間の篝火は後回し（木材を家や修理に回すか、火に回すかの引き換え）。
+ * 家々の間の篝火は後回し（木材を家や修理に回すか、火に回すかのトレードオフ）。
  */
 export function onDusk(g: Game): void {
   for (const s of g.settlements) {
@@ -947,7 +947,7 @@ export function damageBuilding(g: Game, b: Building, amt: number): boolean {
   return false;
 }
 
-/** 屍車・墓虫が毎コマ柵を叩くたびに呼ぶので、手元に写す（読み込みが巡るので、初めて呼ぶ時に写す。CLAUDE.md）。 */
+/** 屍車・墓虫が毎フレーム柵を叩くたびに呼ぶので、手元に写す（読み込みが巡るので、初めて呼ぶ時に写す。CLAUDE.md）。 */
 let onStruck_: typeof Watch.onStruck | undefined;
 
 /** 立っている建物のうち、標的になりうるもの。 */

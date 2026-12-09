@@ -1,4 +1,4 @@
-// 種から決まる乱数とノイズ。
+// シードから決まる乱数とノイズ。
 
 export class Rng {
   private s: number;

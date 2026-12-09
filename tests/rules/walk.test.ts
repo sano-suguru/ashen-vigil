@@ -24,7 +24,7 @@ function someone(g: Game): Resident {
 }
 
 /**
- * 野で、まわり（半径 rad 格子）がすべて人の通れる格子の、真ん中の格子。木や岩は誰も通れないので、
+ * 野で、まわり（半径 rad グリッド）がすべて人の通れるマスの、真ん中のグリッド。木や岩は誰も通れないので、
  * 木と岩のほかは開けた所を探し、そこの木と岩を片付ける。
  */
 function openCell(g: Game, rad = 14, far = 700): { gx: number; gy: number } {
@@ -52,7 +52,7 @@ function block(g: Game, gx: number, gy: number): void {
   g.world.nav[gx + gy * GRID_W] = N_BUILDING;
 }
 
-/** 升目の輪（半径 rad 升）を通れない地面にする（地面の作り直しでも消えない囲い。川の向こうと同じく、道がない）。 */
+/** マスの輪（半径 rad マス）を通れない地面にする（地面の作り直しでも消えない囲い。川の向こうと同じく、道がない）。 */
 function moat(g: Game, gx: number, gy: number, rad: number): void {
   const w = g.world;
   for (let y = -rad; y <= rad; y++) for (let x = -rad; x <= rad; x++) {
@@ -69,7 +69,7 @@ const at = (gx: number, gy: number) => ({ x: gx * CELL + CELL / 2, y: gy * CELL 
 
 /**
  * walkTo を直に呼んで歩かせる。着いたら 'arrived'、仕事を諦めたら 'gave-up'、時間内にどちらもなければ 'walking'。
- * 歩いている間、一度でも通れない格子に入ったら passedWall を立てる。
+ * 歩いている間、一度でも通れないグリッドに入ったら passedWall を立てる。
  */
 function walkFor(g: Game, r: Resident, x: number, y: number, sec: number, near = 4) {
   const task = r.task;
@@ -257,7 +257,7 @@ describe('人の歩き方（§31）', () => {
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
     const { gx, gy } = openCell(g);
-    // 骨を家の升の下の端に置き、骨の 6 下を柵の列にする（骨の下から近い立つ所は、柵の向こうになる）。
+    // 骨を家のマスの下の端に置き、骨の 6 下を柵の列にする（骨の下から近い立つ所は、柵の向こうになる）。
     for (let x = -6; x <= 6; x++) g.world.nav[gx + x + (gy + 1) * GRID_W] = N_WALL;
     block(g, gx, gy);
     g.world.navVersion++;
@@ -288,7 +288,7 @@ describe('人の歩き方（§31）', () => {
     teleport(g, g.home.x, g.home.y + 30);
     toDay(g);
     const { gx, gy } = openCell(g);
-    // 骨のまわり 5×5 升を塞ぎ、立つ所を骨から 3 升（手の届かない所）にずらす。
+    // 骨のまわり 5×5 マスを塞ぎ、立つ所を骨から 3 マス（手の届かない所）にずらす。
     for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) block(g, gx + x, gy + y);
     g.world.navVersion++;
     const c = at(gx, gy);
@@ -340,7 +340,7 @@ describe('人の歩き方（§31）', () => {
     for (let y = 0; y <= 3; y++) for (let x = 0; x <= 3; x++) block(g, gx + x, gy + y);
     g.world.navVersion++;
     const r = someone(g);
-    // 角（左上）のすぐ左下から、角のすぐ右上へ。まっすぐ行けば角の升目を横切る。
+    // 角（左上）のすぐ左下から、角のすぐ右上へ。まっすぐ行けば角のマスを横切る。
     r.x = gx * CELL - 3; r.y = gy * CELL + 5;
     const goal = { x: gx * CELL + 5, y: gy * CELL - 3 };
     expect(Math.hypot(goal.x - r.x, goal.y - r.y)).toBeLessThan(14);
@@ -461,8 +461,8 @@ describe('人の歩き方（§31）', () => {
   });
 });
 
-describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
-  /** 木を一本立てて、歩ける升目を作り直す。物の番号を返す。 */
+describe('木と岩をすり抜けない（§31「絵とマス」）', () => {
+  /** 木を一本立てて、歩けるマスを作り直す。物の番号を返す。 */
   function addTree(g: Game, x: number, y: number): number {
     g.world.props.push({ kind: 'tree', variant: 0, x, y, r: 4, amount: 3 });
     g.world.rebuildBaseNav();
@@ -525,7 +525,7 @@ describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
     const { gx, gy } = openCell(g, 20);
     const c = at(gx, gy);
     addTree(g, c.x, c.y);
-    // 獲物は幹の升目の下の端に倒れている。一番近い立てる升目（上）からは、幹の升目をまたいで 6 より遠い。
+    // 獲物は幹のマスの下の端に倒れている。一番近い立てるマス（上）からは、幹のマスをまたいで 6 より遠い。
     const w = g.world;
     const an = { id: g.id(), kind: 'rabbit' as const, x: c.x + 5, y: c.y + 3.5, dir: 0 as const, heading: 0, hp: 0, vx: 0, vy: 0, state: 'down' as const, t: 0, anim: 0, homeX: c.x, homeY: c.y };
     g.animals.push(an);
@@ -551,7 +551,7 @@ describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
     const c = at(gx, gy);
     const blocked: number[] = [], field: number[] = [];
     const stump = (x: number, y: number, list: number[]) => { w.props.push({ kind: 'stump', variant: 0, x, y, r: 4, amount: 0 }); list.push(w.props.length - 1); };
-    // 建てかけの畑（歩ける建物で、歩ける升目の上では建物の印がない）。
+    // 建てかけの畑（歩ける建物で、歩けるマスの上では建物の印がない）。
     const farm = g.addBuilding(g.home, 'farm', c.x - 60, c.y - 60, 0, false);
     expect(farm.progress).toBeLessThan(1);
     // 人が立っている所。
@@ -577,7 +577,7 @@ describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
     toDay(g);
     const { gx, gy } = openCell(g, 20);
     const c = at(gx, gy);
-    // 獲物のまわり 5 升を、誰も立てない所にする。
+    // 獲物のまわり 5 マスを、誰も立てない所にする。
     const w = g.world;
     for (let y = -5; y <= 5; y++) for (let x = -5; x <= 5; x++) { const k = gx + x + (gy + y) * GRID_W; w.baseNav[k] = 1; w.nav[k] = 1; }
     w.baseVersion++;
@@ -600,7 +600,7 @@ describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
     const i = Residents.nearestProp(g, r, 'tree')!;
     expect(i).not.toBeNull();
     const p = w.props[i];
-    // 木のまわりの空いた升目を、建物で塞いだことにする（歩ける所の版だけが変わる）。
+    // 木のまわりの空いたマスを、建物で塞いだことにする（歩ける所の版だけが変わる）。
     const k0 = w.cellOf(p.x, p.y), gx0 = k0 % GRID_W, gy0 = (k0 / GRID_W) | 0;
     for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
       const k = gx0 + dx + (gy0 + dy) * GRID_W;
@@ -620,7 +620,7 @@ describe('木と岩をすり抜けない（§31「絵と升目」）', () => {
     const g = newGame();
     const { gx, gy } = openCell(g, 20);
     const c = at(gx, gy);
-    // 14 ずつ（木どうしの一番狭い間）の 3×3 に並べると、真ん中の木のまわりの升目はすべて幹で塞がる。
+    // 14 ずつ（木どうしの一番狭い間）の 3×3 に並べると、真ん中の木のまわりのマスはすべて幹で塞がる。
     let mid = -1;
     for (let dy = -14; dy <= 14; dy += 14) for (let dx = -14; dx <= 14; dx += 14) {
       const i = addTree(g, c.x + dx, c.y + dy);

@@ -108,7 +108,7 @@ describe('司祭の手当て（§40）', () => {
     for (const o of g.rOf(s)) if (o !== hr) { o.infectedDay = undefined; o.hp = 100; }
     hr.infectedDay = g.clock.day;
     h.task = null;
-    // 仕事を終えたコマに一度だけ仕事なしになるのは、ふつうの移り変わり。続けて止まるかを数える。
+    // 仕事を終えたフレームに一度だけ仕事なしになるのは、ふつうの移り変わり。続けて止まるかを数える。
     let run_ = 0, most = 0;
     run(g, 3, { each: () => { run_ = h.inside == null && h.task == null && h.state === 'walk' ? run_ + 1 : 0; most = Math.max(most, run_); } });
     expect(most).toBeLessThan(3);
@@ -379,7 +379,7 @@ describe('聖堂に籠もった主人公（§40）', () => {
     g.body.hp = g.body.maxHp * 0.3;
     const before = g.body.hp;
     expect(run(g, 10, { keepKnight: false, until: () => g.body.hp >= before + g.body.maxHp * 0.3 })).toBe(true);
-    // 住民の記録は、次のコマで体から写される。
+    // 住民の記録は、次のフレームで体から写される。
     run(g, 0.1, { keepKnight: false });
     expect(r.hp).toBeGreaterThan(55);
     expect(g.bandaged.get(r.id)).toBe(g.clock.day);

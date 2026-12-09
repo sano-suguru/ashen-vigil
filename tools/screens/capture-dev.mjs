@@ -1,4 +1,4 @@
-// 開発用スクショ（スプライトスタッキングの仕組み・モデル一覧・傷み・人物・地図・流れ場）を撮る。
+// 開発用スクショ（スプライトスタッキングの仕組み・モデル一覧・傷み・人物・地図・フローフィールド）を撮る。
 // 先に npm run dev を起動しておく。出力は tools/screens/out/dev/。
 import { chromium } from 'playwright';
 import fs from 'node:fs';

@@ -20,7 +20,7 @@ const ctx2d = new Proxy({}, {
 
 beforeEach(() => store.clear());
 
-// 同じ種の世界は一度だけ作り、二度目からは写しを渡す（tests/world-cache.ts）。元の World は RealWorld として残す。
+// 同じシードの世界は一度だけ作り、二度目からは写しを渡す（tests/world-cache.ts）。元の World は RealWorld として残す。
 vi.mock('../src/world/world', async (importOriginal) => {
   const mod = await importOriginal<typeof import('../src/world/world')>();
   const { deepClone } = await import('./world-cache');
@@ -41,10 +41,10 @@ vi.mock('../src/world/world', async (importOriginal) => {
   return { ...mod, World, RealWorld: Real };
 });
 
-// 同じ種・同じ始め方の新しいゲームも一度だけ作り、写しを渡す（世界の作り置きと同じ方式）。
+// 同じシード・同じ始め方の新しいゲームも一度だけ作り、写しを渡す（世界の作り置きと同じ方式）。
 // ゲームの始まりには、世界の写しのほかに集落や住民を置く手間（setupNew）が、作るたびにかかっていた。
 // 一度目も作った物そのものではなく写しを渡す。モジュールが物ごとに覚える作り置き（WeakMap）は写しに付いて来ないので、
-// どの確かめも同じ物（作りたてのゲームの写し）を受け取り、ファイルの並びで振る舞いが変わらない。
+// どのテストも同じ物（作りたてのゲームの写し）を受け取り、ファイルの並びで振る舞いが変わらない。
 // 読み込み（save）と、世界を渡して作るゲームは写さない。localStorage に何かある時（前の世界から来る人の記録）も、
 // 始まりがそれで変わるので写さない。元の Game は RealGame として残す。
 vi.mock('../src/game/game', async (importOriginal) => {
@@ -57,7 +57,7 @@ vi.mock('../src/game/game', async (importOriginal) => {
   const GAME_KEEP = 6;
   const box = globalThis as unknown as { __gameCache?: Map<string, G | null>; __gameCacheForget?: (seed: number, opts?: object) => void };
   const made = (box.__gameCache ??= new Map<string, G | null>());
-  // 鍵は種と始め方（書いた順に左右されないよう、名前の順に並べる）。
+  // 鍵はシードと始め方（書いた順に左右されないよう、名前の順に並べる）。
   const keyOf = (seed: number, opts: object) => `${seed}:${JSON.stringify(Object.entries(opts).sort(([a], [b]) => (a < b ? -1 : 1)))}`;
   box.__gameCacheForget = (seed, opts = {}) => { made.delete(keyOf(seed, opts)); };
   const hold = (key: string, g: G) => {

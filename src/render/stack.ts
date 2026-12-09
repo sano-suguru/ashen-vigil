@@ -48,21 +48,21 @@ const MAX_BIG = 64;
 // まとめ絵：焼いた絵を大きな画像に敷き詰める。一枚ずつ別の画像だと、GPU は絵を替えるたびに描くのを区切るので、
 // 同じ画像から切り出して描く物を増やし、続けて描けるようにする。
 // 絵は一枚ずつ捨てられない（空いた所を詰め直さない）ので、いっぱいになったら、まとめ絵を丸ごと空ける。
-// - 描くために要る時は、このコマにも前のコマにも描いていない中で、最後に使った（描いた・先に焼いた）のがいちばん前のものを空ける
-//   （見えている物の絵を捨てて焼き直さない。このコマに描いた絵は、人物の透かしでコマの終わりにもう一度描く）。どれも空けられなければ、上限を越えて作る。
+// - 描くために要る時は、このフレームにも前のフレームにも描いていない中で、最後に使った（描いた・先に焼いた）のがいちばん前のものを空ける
+//   （見えている物の絵を捨てて焼き直さない。このフレームに描いた絵は、人物の透かしでフレームの終わりにもう一度描く）。どれも空けられなければ、上限を越えて作る。
 // - 先に焼く時は、しばらく誰も使っていないものしか空けない（空けて焼いた分をまた先に焼いて空ける、の繰り返しにしない）。
 //   空けられなければ、空きができるまで先に焼くのをやめる。
-// - 上限を越えた分は、しばらく描いていないものから、コマの始めに捨てる（見えている物を捨てて焼き直すのを、毎コマ繰り返さない）。
+// - 上限を越えた分は、しばらく描いていないものから、フレームの始めに捨てる（見えている物を捨てて焼き直すのを、毎フレーム繰り返さない）。
 const PAGE = 1024;
 // 見えている物（ふつう 1〜2 枚）と、カメラを回した時に通る隣の向きを先に焼く分。
 const MAX_PAGES = 6;
 /** 上限を越えても、これより多くは持たない（越えたら、見えている物の絵でも捨てる）。 */
 const HARD_PAGES = MAX_PAGES * 2;
-/** 「しばらく」のコマ数（先に焼く時に空けてよい・上限を越えた分を捨ててよい）。 */
+/** 「しばらく」のフレーム数（先に焼く時に空けてよい・上限を越えた分を捨ててよい）。 */
 const STALE = 300;
 /** 先に焼く絵の置き場があると見る、まとめ絵の下に残った空きの高さ（いちばん背の高い絵が入る。焼く前には絵の大きさが分からないので）。 */
 const ROOM_ROW = 256;
-/** 先に焼く場所がない時に、次に試すまでのコマ数。 */
+/** 先に焼く場所がない時に、次に試すまでのフレーム数。 */
 const AHEAD_RETRY = 60;
 /** 絵と絵の間の空き（隣の絵の縁を拾わないように。焼いた絵自体にも透明な縁がある）。 */
 const GAP = 1;
@@ -76,24 +76,24 @@ interface Page {
   y: number;
   rowH: number;
   keys: string[];
-  /** 最後に描くのに取り出したコマ（-1 はまだ描いていない）。 */
+  /** 最後に描くのに取り出したフレーム（-1 はまだ描いていない）。 */
   drawn: number;
-  /** 最後に焼いた・取り出したコマ（先に焼いた分も含む）。空けるものを選ぶ順に使う。 */
+  /** 最後に焼いた・取り出したフレーム（先に焼いた分も含む）。空けるものを選ぶ順に使う。 */
   touched: number;
 }
 const pages: Page[] = [];
-/** いまのコマの番号（renderer が毎コマ beginBakeFrame で進める）。 */
+/** いまのフレームの番号（renderer が毎フレーム beginBakeFrame で進める）。 */
 let frameNo = 0;
 /** 先に焼いている間か（描くための取り出しではない）。 */
 let ahead = false;
-/** 先に焼く場所がなく、このコマまでやめている（まとめ絵が空くか増えれば、すぐ再開する）。 */
+/** 先に焼く場所がなく、このフレームまでやめている（まとめ絵が空くか増えれば、すぐ再開する）。 */
 let aheadBlockedUntil = 0;
 export function beginBakeFrame(): void {
   frameNo++;
-  // 上限を越えた分は、まだ何も描いていないコマの始めに捨てる。
+  // 上限を越えた分は、まだ何も描いていないフレームの始めに捨てる。
   while (pages.length > MAX_PAGES) {
-    // 天井までは、しばらく描いても先に焼いてもいないものだけ捨てる。天井を越えたら、前のコマに描いた物の入ったものだけ残す
-    // （捨ててもすぐ焼き直して、毎コマ繰り返すだけなので）。その中で、最後に使ったのがいちばん前のものから。
+    // 天井までは、しばらく描いても先に焼いてもいないものだけ捨てる。天井を越えたら、前のフレームに描いた物の入ったものだけ残す
+    // （捨ててもすぐ焼き直して、毎フレーム繰り返すだけなので）。その中で、最後に使ったのがいちばん前のものから。
     const over = pages.length > HARD_PAGES;
     let old: Page | null = null;
     for (const p of pages) {
@@ -159,7 +159,7 @@ function allocate(W: number, H: number): { page: Page; x: number; y: number } | 
   let victim: Page | null = null;
   if (pages.length >= MAX_PAGES) {
     for (const p of pages) {
-      // 描く時も、前のコマに描いた物（いまも見えている物）の入ったまとめ絵は空けない（空けると、そのコマのうちに見えている物を焼き直し続ける）。
+      // 描く時も、前のフレームに描いた物（いまも見えている物）の入ったまとめ絵は空けない（空けると、そのフレームのうちに見えている物を焼き直し続ける）。
       const ok = ahead ? p.touched < frameNo - STALE : p.drawn < frameNo - 1;
       if (ok && (!victim || p.touched < victim.touched)) victim = p;
     }
@@ -179,10 +179,10 @@ function allocate(W: number, H: number): { page: Page; x: number; y: number } | 
 /** 先に焼く物の待ち行列（鍵 → 焼き方）。影は別の行列（まとめ絵が空かずに物を先に焼けない間も、影は作る）。 */
 const pending = new Map<string, () => void>(), shadowPending = new Map<string, () => void>();
 const MAX_PENDING = 600;
-/** これまでに焼いた数（確かめの道具が、回した直後に焼いた数を数えるのに使う）。 */
+/** これまでに焼いた数（テストの道具が、回した直後に焼いた数を数えるのに使う）。 */
 export let bakeCount = 0;
 
-/** 冬の間は、どの物にも上に雪を積もらせて焼く（§33 の 32。renderer が毎コマ決める）。 */
+/** 冬の間は、どの物にも上に雪を積もらせて焼く（§33 の 32。renderer が毎フレーム決める）。 */
 let snow = false;
 export function setSnow(on: boolean): void {
   snow = on;
@@ -333,7 +333,7 @@ export function prefetchBaked(name: ModelName, variant: number, angle: number, r
 const fallPending: { key: string; code: number; until: number; fn: () => void }[] = [];
 
 /**
- * 崩れ落ちる途中の絵を、崩れ始めた時に頼む。カメラが動いていても毎コマ fallIdle で焼く（ふつうの先焼きの行列に並べると、
+ * 崩れ落ちる途中の絵を、崩れ始めた時に頼む。カメラが動いていても毎フレーム fallIdle で焼く（ふつうの先焼きの行列に並べると、
  * 隣の向きの物の後ろで待たされたり、溢れて捨てられたりして、結局描く所で焼くことになった）。
  */
 export function prefetchFall(name: ModelName, variant: number, angle: number, ruin: number, cut: number, scale: number, untilMs: number): void {
@@ -343,7 +343,7 @@ export function prefetchFall(name: ModelName, variant: number, angle: number, ru
   fallPending.push({ key, code: ruinCode(ruin), until: untilMs, fn: () => { if (!fallBaked.has(key) && snowy === snow) getBaked(name, variant, angle, ruin, cut, scale); } });
 }
 
-/** 崩れ落ちる途中の絵を、budgetMs ミリ秒まで焼く（毎コマ）。 */
+/** 崩れ落ちる途中の絵を、budgetMs ミリ秒まで焼く（毎フレーム）。 */
 export function fallIdle(budgetMs: number): void {
   const t0 = performance.now();
   while (fallPending.length && performance.now() - t0 < budgetMs) {
@@ -604,7 +604,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
     else roofPat(dU[o], z, dV[o], face, mat);
     let base = o32[o];
     if (PCU === PCU) {
-      // 一つの石・板・瓦の中は、その中心のボクセルの色で塗る（ボクセルの升目でなく、模様の形で色が変わる）。
+      // 一つの石・板・瓦の中は、その中心のボクセルの色で塗る（ボクセルのマスでなく、模様の形で色が変わる）。
       const cu = Math.floor(PCU / res);
       let tx = vx, ty = vy, tz = z;
       if (face) {
@@ -629,7 +629,7 @@ function bake(m: VoxelModel, angle: number, ruin: number, cut: number, res: numb
 /**
  * 昼の影の絵。ボクセルの柱ごとに、日と反対の向きへ倒した形を、焼いた絵と同じ細かさ（1 画素 ＝ ワールドの 1 単位）で地面に描く。
  * 物の本当の足元と高さから作るので、斜めに長い壁や柵でも影が根元から離れず、見えている屋根や壁の上の面を高さに数えて伸びすぎることもない。
- * 画素の升目は焼いた絵の升目にそろえる（影の縁と物の縁が、絵の画素の途中でずれない）。
+ * 画素のマスは焼いた絵のマスにそろえる（影の縁と物の縁が、絵の画素の途中でずれない）。
  * 縁の 1 画素は、根元に近い所と遠い所に分けて覚え、遠い所や曇りの日に縁をやわらげる（canvas に渡す濃さ）。
  */
 export interface Shadow {
@@ -718,7 +718,7 @@ function buildShadow(m: VoxelModel, angle: number, ruin: number, cut: number, re
       }
     }
   if (!polys.length) { minx = maxx = miny = maxy = 0; }
-  // 焼いた絵の中心の画素位置（bake と同じ求め方）の端数にそろえ、影の画素を絵の画素と同じ升目に置く。
+  // 焼いた絵の中心の画素位置（bake と同じ求め方）の端数にそろえ、影の画素を絵の画素と同じマスに置く。
   let bminx = Infinity, bminy = Infinity;
   for (const [x, y] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) {
     bminx = Math.min(bminx, (x * c - y * s) * res);
@@ -825,7 +825,7 @@ function hull(p: number[]): number[] {
 /**
  * ボクセルの中の 1 画素の明るさの倍率（建物など、1 ボクセルを 2 画素以上で焼くモデルだけ）。
  * 模様はモデルの座標に結びつけるので、カメラを回しても同じ所に同じ模様が出る。
- * - 細かい升目ごとのわずかなむら（石の肌・木目）。
+ * - 細かいマスごとのわずかなむら（石の肌・木目）。
  * - ボクセルの境目の一部を暗い目地にする（石積み・板の継ぎ目）。全部に入れると縞になるので、ボクセルごとにまばらに。
  */
 function fineShade(x: number, y: number, z: number, su: number, sv: number, k: number, top: boolean, edge: number, thick: number): number {

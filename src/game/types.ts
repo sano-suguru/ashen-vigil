@@ -96,7 +96,7 @@ export interface Down {
   by: string;
   raise: number;
   who?: number;
-  /** そばに立っている味方がいる（屍者は立っている者を先に狙う）。毎コマ downed.ts が求める。 */
+  /** そばに立っている味方がいる（屍者は立っている者を先に狙う）。毎フレーム downed.ts が求める。 */
   safe?: boolean;
   /** 倒れてからの秒（血だまりの広がり）。 */
   since: number;
@@ -366,7 +366,7 @@ export interface PersonRecord {
   events: string[];
   /** 亡くなっていれば、その日と理由。 */
   death?: { day: number; cause: string };
-  /** 中身の確かめ（書き換えを見分ける）。 */
+  /** 中身のチェック（書き換えを見分ける）。 */
   check: string;
 }
 
@@ -448,7 +448,7 @@ export interface Undead {
   anim: number;
   moving: boolean;
   hurtT: number;
-  /** 押し戻しの残り（打たれた向きへ、数コマかけて滑る。§38）。 */
+  /** 押し戻しの残り（打たれた向きへ、数フレームかけて滑る。§38）。 */
   kbX?: number; kbY?: number;
   siteId: number;
   /** 襲いに向かっている集落（番人は -1）。 */
@@ -472,7 +472,7 @@ export interface Undead {
   leash?: number;
   /** 強さの倍率（祭壇の主は場所によって違う）。 */
   power?: number;
-  /** 旗持ちの骸骨の旗のそばで勢いづいている（設計書 §28）。毎コマ数え直す。 */
+  /** 旗持ちの骸骨の旗のそばで勢いづいている（設計書 §28）。毎フレーム数え直す。 */
   rally?: boolean;
   /** 吊られ屍が枝に吊られて待っている（設計書 §28）。dropT は落ちる予兆の残り。 */
   hang?: boolean;
@@ -574,7 +574,7 @@ export interface Animal {
   anim: number;
   homeX: number;
   homeY: number;
-  /** 主人公から遠くて、まだ動かしていない時間（秒）。遠い獣は何コマかぶんをまとめて動かす（wildlife.ts の FAR_STEP）。 */
+  /** 主人公から遠くて、まだ動かしていない時間（秒）。遠い獣は何フレームかぶんをまとめて動かす（wildlife.ts の FAR_STEP）。 */
   lag?: number;
 }
 
@@ -608,7 +608,7 @@ export interface Body {
   parryCd?: number;
   /** 構えを押した瞬間を覚えておく残り秒（振っている途中・当たりの止まりの間に押しても、構えられるようになった時に弾ける）。 */
   parryBuf?: number;
-  /** 前のコマに構えの入力があったか（パリィは押した瞬間だけ。押したまま振り終えて構えが戻っても弾かない）。 */
+  /** 前のフレームに構えの入力があったか（パリィは押した瞬間だけ。押したまま振り終えて構えが戻っても弾かない）。 */
   blockIn?: boolean;
   staminaDelay: number;
   invulnT: number;
@@ -706,7 +706,7 @@ export interface SiteState {
   blight?: number;
   /** 穢れの樹を倒した（二度と生えない。設計書 §28）。 */
   treeDown?: boolean;
-  /** 特別な場所の報いを受け取った（二度はもらえない）。 */
+  /** 特別な場所の報酬を受け取った（二度はもらえない）。 */
   rewarded?: boolean;
   /** 再び穢れた回数。 */
   defiled?: number;
@@ -714,7 +714,7 @@ export interface SiteState {
   miasma?: number;
   /** 鎮まりかけ（祭壇は砕かれたが、穢れが 25 以上残る）。 */
   calming?: boolean;
-  /** 報いが祭壇の跡に残っている（プレイヤーのいない所で浄化された）。 */
+  /** 報酬が祭壇の跡に残っている（プレイヤーのいない所で浄化された）。 */
   rewardLeft?: boolean;
   /** 一度でも浄化された（拾える資材は最初の一度だけ置く）。 */
   everPurified?: boolean;
@@ -833,8 +833,8 @@ export interface SettlementSeen {
 export interface Settlement {
   id: number;
   /**
-   * 開いた後に、続くコマで一つずつ縄を張る物（墓地・最初の畑。village.ts の update）。開いた一コマが重くならないように
-   * （置き場所探しは候補が数千あり、集落を開く一コマで全部探すと重い）。
+   * 開いた後に、続くフレームで一つずつ縄を張る物（墓地・最初の畑。village.ts の update）。開いた 1 フレームが重くならないように
+   * （置き場所探しは候補が数千あり、集落を開く 1 フレームで全部探すと重い）。
    */
   startPlans?: ('graveplot' | 'farm')[];
   /** 数字で進める間に採った木材の、まだ木を切った形にしていない分（growth.ts が木を切り株にする）。 */

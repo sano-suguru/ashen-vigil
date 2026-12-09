@@ -40,7 +40,7 @@ export interface ScaffoldSpec {
   ladderOnly: boolean;
   /** 石を吊り上げる滑車を立てる（大きな建物）。 */
   hoist: boolean;
-  /** 建物ごとの揃わなさの種（0..15）。 */
+  /** 建物ごとの揃わなさのシード（0..15）。 */
   seed: number;
 }
 
@@ -177,7 +177,7 @@ export function scaffold(variant: number): VoxelModel {
           for (let o = -1; o <= stick; o++) put(f, a, o, h - 1, shade(pick(POLE, a, o, h), top2 ? 1 : 0.82));
           if (top2 && k !== 1) { put(f, a, OUT, h, ROPE); put(f, a + 1, OUT, h - 1, ROPE); }
         });
-        // 横木：柱の列に沿って、短い材を柱に縛る（端は少し出る）。下の段は、残っている所と外した所がある（格子に揃えない）。
+        // 横木：柱の列に沿って、短い材を柱に縛る（端は少し出る）。下の段は、残っている所と外した所がある（グリッドに揃えない）。
         // 平面でも 2 ボクセルの幅にする（1 ボクセルだと、斜めから見て焼くと途切れて点線になる）。
         const zl = h - 2 - (j % 2);
         if (top2 || rnd(fi, h, 200 + j) < 0.35)

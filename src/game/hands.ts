@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Resident } from './types';
 import { lightAt } from './light';
 import { onWatch as onWatch_, poseOf as poseOf_ } from './watch';
-// 住民ごとに毎コマ呼ぶので、手元に写す（CLAUDE.md「テストを書く時」。読み込み合う順に左右されないよう、初めて使う時に写す）。
+// 住民ごとに毎フレーム呼ぶので、手元に写す（CLAUDE.md「テストを書く時」。読み込み合う順に左右されないよう、初めて使う時に写す）。
 let watchL: { onWatch: typeof onWatch_; poseOf: typeof poseOf_ } | undefined;
 const onWatch: typeof onWatch_ = (g, r) => (watchL ??= { onWatch: onWatch_, poseOf: poseOf_ }).onWatch(g, r);
 const poseOf: typeof poseOf_ = (g, r) => (watchL ??= { onWatch: onWatch_, poseOf: poseOf_ }).poseOf(g, r);

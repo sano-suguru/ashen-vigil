@@ -1,17 +1,17 @@
 // 置き場所の部品（設計書 §15「置き場所の決まり」）。
 // 場所の円の中のでたらめな一点で置かず、次の部品を組み合わせて置く。町の跡・地面の小物・場面のほか、
 // これから作る景色（第7段階の土地ごとの景色・海辺・地下）も同じ部品で置く。
-//   錨（Anchor）      ：戸口・祭壇・墓石・崩れた壁・倒木・道の分かれ目など、場面を寄せる点。向き（前）を持つ。
-//   場面の設計図      ：役目を持った物の組と、錨との関係（前・脇・壁ぎわ・まわり）。
+//   アンカー（Anchor）      ：戸口・祭壇・墓石・崩れた壁・倒木・道の分かれ目など、場面を寄せる点。向き（前）を持つ。
+//   場面の設計図      ：役目を持った物の組と、アンカーとの関係（前・脇・壁ぎわ・まわり）。
 //   密度の地図        ：原因の層（水辺・木の根元・壁の日陰など）を重ね、大きなうねりで濃い所と何もない所を作る。
-//   群れの広がり      ：種の点から、世代ごとに広がる確率を下げて広げる（真ん中が濃く、縁がまばら）。
+//   群れの広がり      ：シード点から、世代ごとに広がる確率を下げて広げる（真ん中が濃く、縁がまばら）。
 //   焦点のまわりを空ける：祭壇・壺・瓦礫・場面のまわりには細かい物を置かない。
-// どれも乱数は呼び手から受け取り（または種と座標から引き）、同じ種なら同じ結果になる。
+// どれも乱数は呼び手から受け取り（またはシードと座標から引き）、同じシードなら同じ結果になる。
 import { Rng, valueNoise as valueNoise_ } from '../core/rng';
 
 const valueNoise = valueNoise_;
 
-// ---- 錨 ----
+// ---- アンカー ----
 
 export type AnchorKind =
   | 'door' // 戸口（前＝外へ向かう向き）
@@ -32,11 +32,11 @@ export interface Anchor {
   kind: AnchorKind;
   x: number;
   y: number;
-  /** 錨の前の向き（ラジアン）。 */
+  /** アンカーの前の向き（ラジアン）。 */
   dir: number;
-  /** 錨そのものの大きさ（この内側には物を置かない）。 */
+  /** アンカーそのものの大きさ（この内側には物を置かない）。 */
   r: number;
-  /** どの場所の錨か（なければ -1）。 */
+  /** どの場所のアンカーか（なければ -1）。 */
   site: number;
 }
 
@@ -81,13 +81,13 @@ export class WeightedBag<T> {
 
 // ---- 場面の設計図 ----
 
-/** 錨との関係：前（正面の扇）・後ろ・脇（左右）・壁ぎわ（錨の体に沿って）・まわり（どの向きでも）。 */
+/** アンカーとの関係：前（正面の扇）・後ろ・脇（左右）・壁ぎわ（アンカーの体に沿って）・まわり（どの向きでも）。 */
 export type Relation = 'front' | 'behind' | 'beside' | 'wall' | 'around';
 
 export interface Part<I extends string = string> {
   item: I;
   rel: Relation;
-  /** 錨の縁からの距離の幅。 */
+  /** アンカーの縁からの距離の幅。 */
   d: [number, number];
   /** 置く数の幅。 */
   n: [number, number];
@@ -98,7 +98,7 @@ export interface Part<I extends string = string> {
 export interface Blueprint<I extends string = string, C = unknown> {
   id: string;
   rarity: Rarity;
-  /** 寄せられる錨の種類。 */
+  /** 寄せられるアンカーの種類。 */
   anchors: readonly AnchorKind[];
   parts: readonly Part<I>[];
   /** 置いた場面のまわりで、細かい物を置かない半径。 */
@@ -111,12 +111,12 @@ export interface Placed<I extends string = string> {
   item: I;
   x: number;
   y: number;
-  /** 置いた物の向き（錨の向きから決める）。 */
+  /** 置いた物の向き（アンカーの向きから決める）。 */
   rot: number;
 }
 
 /**
- * 設計図を錨に組ごと置く。ok(x, y, item) が false の所には置かない（通り道・水・ほかの物の上など）。
+ * 設計図をアンカーに組ごと置く。ok(x, y, item) が false の所には置かない（通り道・水・ほかの物の上など）。
  * 置けない部品があれば（optional の部品を除き）場面ごとやめて null を返す。
  */
 export function placeBlueprint<I extends string>(bp: Blueprint<I, never>, a: Anchor, rng: Rng, ok: (x: number, y: number, item: I) => boolean): Placed<I>[] | null {
@@ -133,7 +133,7 @@ export function placeBlueprint<I extends string>(bp: Blueprint<I, never>, a: Anc
         case 'behind': ang = a.dir + Math.PI + rng.range(-0.55, 0.55); break;
         case 'beside': ang = a.dir + (rng.chance(0.5) ? 1 : -1) * (Math.PI / 2 + rng.range(-0.35, 0.35)); break;
         case 'wall': {
-          // 壁に沿って：錨の前の向きに直角の向きへずらし、壁のすぐ外に。
+          // 壁に沿って：アンカーの前の向きに直角の向きへずらし、壁のすぐ外に。
           const along = rng.range(-1, 1) * (a.r + part.d[1]);
           const tx = -Math.sin(a.dir), ty = Math.cos(a.dir);
           const off = rng.range(part.d[0], part.d[1]);
@@ -221,12 +221,12 @@ export interface Growth {
 export interface Grown {
   x: number;
   y: number;
-  /** 何世代目か（0 が種の点）。 */
+  /** 何世代目か（0 がシード点）。 */
   gen: number;
 }
 
 /**
- * 種の点 (x, y) から群れを広げる（Brogue の地形の広がりの方式）。真ん中が濃く、縁がまばらになる。
+ * シード点 (x, y) から群れを広げる（Brogue の地形の広がりの方式）。真ん中が濃く、縁がまばらになる。
  * ok(x, y) が false の所へは広がらない。物どうしは step の半分より近づけない。
  */
 export function growCluster(rng: Rng, x: number, y: number, g: Growth, ok: (x: number, y: number) => boolean): Grown[] {
@@ -259,7 +259,7 @@ export function growCluster(rng: Rng, x: number, y: number, g: Growth, ok: (x: n
 // ---- 焦点のまわりを空ける・物ごとの間隔 ----
 
 /**
- * 点と半径の集まりを、粗い升目で引けるように持つ。焦点のまわりを空ける時と、
+ * 点と半径の集まりを、粗いマスで引けるように持つ。焦点のまわりを空ける時と、
  * 物ごとに近くへほかを置かない範囲（Horizon Zero Dawn の植生の方式）を守る時に使う。
  */
 export class Clearing {

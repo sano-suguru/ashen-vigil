@@ -1,8 +1,8 @@
 // 地面に散らす飾りの小物（草むら・石・骨。設計書 §10・§15 の置き場所の決まり 3〜5）。当たらず、調べられず、保存もしない。
-// 置き場所は世界の種と座標だけで決まり、一様には散らさない：
+// 置き場所は世界のシードと座標だけで決まり、一様には散らさない：
 //   原因の層（水辺・木の根元・壁ぎわ・崖や岩の足元・戦いと死のあった所）から密度を作り、大きなうねりで濃い所と何もない所を分け、
-//   種の点から群れで広げる（真ん中が濃く、縁がまばら）。道・広場・祭壇・瓦礫・壺・場面のまわりは空ける。
-// 区画（CHUNK 四方）ごとに、初めて要った時に一度だけ作って持っておく（世界を作る重さに響かないように）。
+//   シード点から群れで広げる（真ん中が濃く、縁がまばら）。道・広場・祭壇・瓦礫・壺・場面のまわりは空ける。
+// 区画（CHUNK 四方）ごとに、初めて要った時に一度だけ作って持っておく（世界を作る負荷に響かないように）。
 // 何を見せるか（見せないか）は、その時の地面・建物・穢れ・焦げ跡で毎回決める。集落が建てば消え、焦げ跡では草が消え、穢れれば枯れる。
 // 生きている集落の中は、建物・柵の際の空いた所だけに置く（人の通る所は踏み固められている）。
 import { World, REGROW_DAYS, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorchEdge__, G_GRASS, G_ROAD, G_FOREST, G_WATER, G_FORD, G_BRIDGE, G_GRAVE, G_RUIN, G_VILLAGE, G_SWAMP, G_WASTE, G_ROCK, G_BATTLE, G_FIELD, N_FREE, N_BUILDING, N_WALL, N_GATE } from '../world/world';
@@ -24,16 +24,16 @@ export interface Decor {
   rot: number;
 }
 
-/** 飾りを引く升目の大きさ（描く時はこの升目ごとに引く）。 */
+/** 飾りを引くマスの大きさ（描く時はこのマスごとに引く）。 */
 export const DECOR_CELL = 48;
 /** 飾りを作る区画の大きさ。 */
 const CHUNK = 256;
-/** 群れが種の点から広がる遠さの上限（区画の縁をまたぐ分）。 */
+/** 群れがシード点から広がる遠さの上限（区画の縁をまたぐ分）。 */
 const REACH = 48;
 
 /**
  * 濃さ（設計書 §15 の置き場所の決まり。前の置き方のおよそ 1/2。三つの案を見比べてユーザーが選んだ）。
- * seeds：区画ごとの種の点の数、grow：群れの大きさの倍率。
+ * seeds：区画ごとのシード点の数、grow：群れの大きさの倍率。
  */
 export const DECOR_DENSITY = { seeds: 44, grow: 1.1 } as const;
 
@@ -62,7 +62,7 @@ interface Item extends Decor {
   cls: number;
 }
 
-/** 世界ごとの飾りの畑（作った区画と、升目ごとの飾り）。 */
+/** 世界ごとの飾りの畑（作った区画と、マスごとの飾り）。 */
 class Field {
   readonly done = new Set<number>();
   readonly cells = new Map<number, Item[]>();
@@ -70,7 +70,7 @@ class Field {
   private clear: Clearing | null = null;
   constructor(readonly world: World) {}
 
-  /** 物を粗い升目（64）に入れる（原因の層を引くため）。 */
+  /** 物を粗いマス（64）に入れる（原因の層を引くため）。 */
   private props(): Map<number, number[]> {
     if (this.propBins) return this.propBins;
     const bins = new Map<number, number[]>();
@@ -204,9 +204,9 @@ function fieldOf(world: World): Field {
 }
 
 /**
- * 升目 (cx, cy) の飾りを out に足す。
+ * マス (cx, cy) の飾りを out に足す。
  * 野では、原因の層と群れで作った飾りのうち、いまの地面・建物・焦げ跡・穢れに合う物を見せる。
- * 生きている集落の中（村の地面）では、建物・柵の際（2 升以内）の空いた所だけに置き、門のそば・開けた真ん中・道には置かない。
+ * 生きている集落の中（村の地面）では、建物・柵の際（2 マス以内）の空いた所だけに置き、門のそば・開けた真ん中・道には置かない。
  * 壺・木箱・骨は置かない（調べられる壺・木箱と紛れないように）。
  */
 export function decorIn(world: World, cx: number, cy: number, out: Decor[]): void {
@@ -290,7 +290,7 @@ function villageIn(world: World, cx: number, cy: number, out: Decor[]): void {
   }
 }
 
-/** 落ちた集落の跡ごとの瓦礫の山（毎コマ、世界じゅうの山をなめ直さない。山の数が変われば作り直す）。 */
+/** 落ちた集落の跡ごとの瓦礫の山（毎フレーム、世界じゅうの山をなめ直さない。山の数が変われば作り直す）。 */
 const sitePiles = new WeakMap<World, { n: number; by: Map<number, World['piles']> }>();
 function pilesOf(world: World, siteId: number): World['piles'] {
   let c = sitePiles.get(world);
@@ -311,7 +311,7 @@ function fallenAt(world: World, x: number, y: number): World['sites'][number] | 
   return null;
 }
 
-/** 建物・柵の際（2 升以内）で、門のそばではないか。 */
+/** 建物・柵の際（2 マス以内）で、門のそばではないか。 */
 function byWall(world: World, gx: number, gy: number): boolean {
   let wall = false;
   for (let dy = -2; dy <= 2; dy++)

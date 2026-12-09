@@ -1,5 +1,5 @@
 // 敵に気づく（設計書 §10）。物の裏や闇の中の亡者は、主人公か見張りが気づいた時だけ赤い輪郭で見せる。
-// 気づく距離は、明るさ・天気・木の茂り・向き・敵の種類・動きで大きく変わり、その中にいる間、近いほど早く気づく見込みが高まる。
+// 気づく距離は、明るさ・天気・木の茂り・向き・敵の種類・動きで大きく変わり、その中にいる間、近いほど早く気づく確率が高まる。
 // 気づいたかは見え方だけに使い、ほかの決まりは読まない。くじは世界の乱数とは別に振る（sim の成り行きを変えない）。
 import type { Game } from './game';
 import type { Undead } from './types';
@@ -16,7 +16,7 @@ const STEP = 0.25;
 export const HERO_REACH = 120;
 /** 見張り台・石壁の上の見張りが気づく距離（見回しているので向きは問わない）。 */
 const WATCH_REACH = 140;
-/** 距離の中の、いちばん近い所で 1 秒に気づく見込みの強さ。 */
+/** 距離の中の、いちばん近い所で 1 秒に気づく確率の強さ。 */
 const RATE = 5;
 /** この近さに来れば、ほかの条件によらず気づく（触れるほど近い）。 */
 const TOUCH = 12;
@@ -39,7 +39,7 @@ const LOUD: Partial<Record<UndeadKind, number>> = {
 /** いつも見せる者：祭壇の主は自分から挑む相手、穢れの樹は攻めている間だけ姿が出る（§28）。 */
 const ALWAYS: Partial<Record<UndeadKind, true>> = { altarlord: true, tree: true };
 
-/** この亡者に、いま誰かが気づいているか（描画が輪郭と体力の棒を出すかに使う）。 */
+/** この亡者に、いま誰かが気づいているか（描画が輪郭と体力バーを出すかに使う）。 */
 export function known(g: Game, u: Undead): boolean {
   return !!ALWAYS[u.kind] || (g.foeSeen.get(u.id) ?? 0) > 0;
 }

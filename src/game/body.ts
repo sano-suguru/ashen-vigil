@@ -129,7 +129,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   const k = g.body;
   updateShots(g, dt);
   // 構えの入力と連撃のつなぎの間・続けて弾けない間は、早く戻る時（倒れた・建物の中・高い所・手作業）も進める（§44）。
-  //   戻った最初のコマに、押していない構えで弾いたり、前の振りの続きの段が出たりしないように。
+  //   戻った最初のフレームに、押していない構えで弾いたり、前の振りの続きの段が出たりしないように。
   const blockNow = !!input?.block, pressed = (blockNow && !k.blockIn) || !!input?.blockTap;
   k.blockIn = blockNow;
   if (k.comboGapT) k.comboGapT = Math.max(0, k.comboGapT - dt);
@@ -228,7 +228,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     const st = steps[k.combo];
     k.comboQ = false;
     k.comboGapT = 0;
-    // 振り始めたら盾は下りている（同じコマの一撃を弾かない）。同じコマに開いたばかりの弾ける間なら、続けて弾けない間も戻す（使わずに費やさない）。
+    // 振り始めたら盾は下りている（同じフレームの一撃を弾かない）。同じフレームに開いたばかりの弾ける間なら、続けて弾けない間も戻す（使わずに費やさない）。
     if (k.parryT === PARRY.window) k.parryCd = 0;
     k.blocking = false; k.parryT = 0;
     k.action = 'attack';
@@ -613,7 +613,7 @@ export function aimTarget(g: Game, ax: number, ay: number): Undead | null {
   return best;
 }
 
-/** 高い所での一コマ。上にいる（登り降りの途中を含む）間は true。 */
+/** 高い所での 1 フレーム。上にいる（登り降りの途中を含む）間は true。 */
 function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   const k = g.body, e = Watch.heroAloft(g)!;
   // 登り口から離された（旅・運ばれた）なら、高い所の記録を捨てる。

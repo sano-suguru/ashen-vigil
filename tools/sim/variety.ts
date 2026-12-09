@@ -1,6 +1,6 @@
 // 世界の骨組みのばらつきを数える（設計書 §15 の「並べる試し」の数字版）。
-// 使い方：npm run sim:variety -- [種...]（省略時は 1〜20）
-// 種ごとに骨組み（プレイヤーの集落の性格・騎士の数と役・二つ名と名前・疫病の出どころ・落ちた町の数と最後の季節・鉄の総量）を取り出し、
+// 使い方：npm run sim:variety -- [シード...]（省略時は 1〜20）
+// シードごとに骨組み（プレイヤーの集落の性格・騎士の数と役・二つ名と名前・疫病の出どころ・落ちた町の数と最後の季節・鉄の総量）を取り出し、
 // 項目ごとに「何通り出たか」「一番多い物がどれだけを占めたか」と内訳を表にする。
 import { Game } from '../../src/game/game';
 import { BIOME_NAMES } from '../../src/world/terrain';
@@ -12,7 +12,7 @@ if (!seeds.length) for (let i = 1; i <= 20; i++) seeds.push(i);
 
 const FATE: Record<string, string> = { battle: '戦死', grave: '墓', missing: '行方知れず', fell: '町と共に' };
 
-/** 項目名 → 種ごとの値（一つの種で複数の値を持つ項目もある）。 */
+/** 項目名 → シードごとの値（一つのシードで複数の値を持つ項目もある）。 */
 const cols = new Map<string, string[][]>();
 const add = (k: string, v: string | string[]) => {
   if (!cols.has(k)) cols.set(k, []);
@@ -46,7 +46,7 @@ for (const seed of seeds) {
   rows.push(`| ${seed} | ${KIND_NAMES[home.kind]}・${BIOME_NAMES[home.biome]} | ${h.knights.map((k) => `${k.title}${k.name}(${FATE[k.fate] ?? k.fate})`).join(' ')} | ${h.originName} | ${ruins.length} | ${last ? whenText(h, last) : '-'} | ${iron} |`);
 }
 
-console.log(`# 世界の骨組みのばらつき（種 ${seeds.join(',')}、${seeds.length} 個）\n`);
+console.log(`# 世界の骨組みのばらつき（シード ${seeds.join(',')}、${seeds.length} 個）\n`);
 console.log('## 項目ごと\n');
 console.log('| 項目 | 何通り | 一番多い物（割合） | 内訳 |');
 console.log('|---|---|---|---|');
@@ -63,8 +63,8 @@ for (const [k, vals] of cols) {
   const detail = sorted.slice(0, 8).map(([v, c]) => `${v}×${c}`).join('、') + (sorted.length > 8 ? `、ほか${sorted.length - 8}` : '');
   console.log(`| ${k} | ${count.size} | ${share} | ${detail} |`);
 }
-console.log('\n## 種ごと\n');
-console.log('| 種 | プレイヤーの集落 | 騎士 | 疫病の出どころ | 落ちた町 | 最後 | 鉄 |');
+console.log('\n## シードごと\n');
+console.log('| シード | プレイヤーの集落 | 騎士 | 疫病の出どころ | 落ちた町 | 最後 | 鉄 |');
 console.log('|---|---|---|---|---|---|---|');
 for (const r of rows) console.log(r);
 
@@ -87,7 +87,7 @@ const tally = (title: string, m: Map<string, number>, total: number) => {
 const bump = (m: Map<string, number>, k: string) => m.set(k, (m.get(k) ?? 0) + 1);
 
 console.log('\n## 一生（第6段階）\n');
-// 生まれのくじ：種ごとの世界で、二度目からの一生として千回ずつ引く。
+// 生まれのくじ：シードごとの世界で、二度目からの一生として千回ずつ引く。
 const births = new Map<string, number>();
 let drawn = 0;
 for (const seed of seeds) {
@@ -97,7 +97,7 @@ for (const seed of seeds) {
 }
 tally('生まれのくじ（二度目からの一生）', births, drawn);
 
-// 一生を流してみる：最初の 8 つの種で、くじの生まれから死ぬまで（家で時を流し続け、問いと分かれ道は一つ目を選ぶ）。
+// 一生を流してみる：最初の 8 つのシードで、くじの生まれから死ぬまで（家で時を流し続け、問いと分かれ道は一つ目を選ぶ）。
 const jobs = new Map<string, number>(), titles = new Map<string, number>(), causes = new Map<string, number>(), ages: number[] = [];
 const lifeRows: string[] = [];
 let livesN = 0;
@@ -127,6 +127,6 @@ tally('一生の終わりの務め', jobs, livesN);
 tally('珍しい経歴', titles, livesN);
 if (ages.length) console.log(`\n死んだ年齢：平均 ${Math.round(ages.reduce((a, b) => a + b, 0) / ages.length)}歳（${Math.min(...ages)}〜${Math.max(...ages)}）`);
 tally('死因', causes, Math.max(1, ages.length));
-console.log('\n| 種 | 生まれ | 務め | 終わり | 経歴 |');
+console.log('\n| シード | 生まれ | 務め | 終わり | 経歴 |');
 console.log('|---|---|---|---|---|');
 for (const r of lifeRows) console.log(r);

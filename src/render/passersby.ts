@@ -12,7 +12,7 @@ export interface Passer {
   alpha: number;
   /** 見た目を借りる住民の番号（その集落の住民から、決まった順に）。 */
   look: number;
-  /** 歩きのコマ。 */
+  /** 歩きのフレーム。 */
   frame: number;
 }
 
@@ -39,7 +39,7 @@ function hash(n: number): number {
 }
 
 /**
- * 集落 s の、いまのコマの人影。bs は景色に描く建物（これまでの早送りでは、その年に建っていた物）。
+ * 集落 s の、いまのフレームの人影。bs は景色に描く建物（これまでの早送りでは、その年に建っていた物）。
  * 人の数は住民の数（これまでの早送りでは、その年の家の数で抑える）。夜は家に帰って少なくなる。
  */
 export function passersby(s: Settlement, bs: Building[], people: number, time: number, dk: number, season: number): Passer[] {
@@ -64,7 +64,7 @@ export function passersby(s: Settlement, bs: Building[], people: number, time: n
     if (h1 > out_) continue;
     // 家に入る境目の人影は、消える前に薄れる。
     const fade = Math.min(1, (out_ - h1) / 0.05);
-    // 家と行き先は、建物ごとの札で選ぶ（いちばん小さい札の物）。建物が増え減りしても、ほかの人影の家と行き先は変わらない。
+    // 家と行き先は、建物ごとのハッシュ値で選ぶ（いちばん小さい値の建物）。建物が増え減りしても、ほかの人影の家と行き先は変わらない。
     let home = houses[0], hb = Infinity;
     for (const b of houses) { const v = hash(seed * 31 + b.id * 7 + 2); if (v < hb) { hb = v; home = b; } }
     let dest = dests[0].b, db = Infinity;

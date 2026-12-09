@@ -8,10 +8,10 @@ import { N_FREE as N_FREE_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from '../worl
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, N_WALL = N_WALL_, N_GATE = N_GATE_;
 import { cellCenter, wallBetween as wallBetween_ } from '../world/nav';
-/** 毎コマ一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
+/** 毎フレーム一体ずつ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
 const heroTorchLit = heroTorchLit_, poseOf = poseOf_, heroPose = heroPose_;
-// 狙える相手かは、すべて高さの問い（height.ts）を通す。毎コマ一体ずつ呼ぶので手元に写す。
+// 狙える相手かは、すべて高さの問い（height.ts）を通す。毎フレーム一体ずつ呼ぶので手元に写す。
 const preyResident = preyResident_, preyBody = preyBody_, preyNpc = preyNpc_, reachOf = reachOf_;
 const GROUND = R_GROUND_, AIR = R_AIR_, SPIRIT = R_SPIRIT_, NEAR = R_NEAR_;
 const hits = hits_, W_HUNT = W_HUNT_, reachesH = reaches_;
@@ -110,7 +110,7 @@ export const BEAST = { hopWarn: 0.5, hop: 0.45, hopLen: 30, crouch: 0.5, leap: 0
  * うごめいてから起き上がるまでの秒、reach は荷車の中心から引き手までの間、torch は松明を持った主人公の一撃の倍率、push は空の荷車が柵を押す一秒あたりの傷。 */
 export const CART = { stop: 60, load: 4, drop: 4, rise: 2, reach: 24, torch: 2, push: 4, chance: 0.04, from: 6 };
 
-/** 弔い鐘（設計書 §28）。chance はその夜に出る見込み、from は集落が何日目から、near・far は柵から外へ置く間、every は鳴る間、
+/** 弔い鐘（設計書 §28）。chance はその夜に出る確率、from は集落が何日目から、near・far は柵から外へ置く間、every は鳴る間、
  * warn は鳴る前に揺れはじめる秒、call は一度に呼び寄せる数、max は一晩に呼べる数、guards は番の屍者の数、rise は這い出す秒。 */
 export const BELL = { chance: 0.1, from: 7, near: 250, far: 350, every: 20, warn: 2, call: 2, max: 12, guards: 3, guardR: 80, rise: 1.5 };
 
@@ -124,8 +124,8 @@ export const TREE = { share: 0.5, r: 60, warn: 0.8, every: 2, hold: 1, spike: 10
 /** 穢れの樹の、物の裏の輪郭（設計書 §28）：最後の予兆からこの秒だけ出し続け（予兆どうしの間は warn＋every 秒なので、攻めている間は途切れない）、fade 秒で現れて消える。 */
 export const TREE_SEEN = { hold: TREE.warn + TREE.every + 2, fade: 0.4 };
 
-/** 墓虫（設計書 §28）。chance は墓所の群れの屍者の枠が群れになる見込み、from は何日目から、max は一つの襲撃の群れの数、
- * min・most は一つの群れの数、graves・night は集落の墓地から湧く墓の数と見込み、after は夕暮れから湧くまでの秒、
+/** 墓虫（設計書 §28）。chance は墓所の群れの屍者の枠が群れになる確率、from は何日目から、max は一つの襲撃の群れの数、
+ * min・most は一つの群れの数、graves・night は集落の墓地から湧く墓の数と確率、after は夕暮れから湧くまでの秒、
  * gnaw は一匹が一秒に建物へ与える傷、bite は人に噛みつく間合い。 */
 export const BEETLE = { chance: 0.1, from: 4, max: 2, min: 6, most: 10, graves: 6, night: 1 / 3, after: 20, gnaw: 1, bite: 14 };
 
@@ -153,7 +153,7 @@ export const HANG = { r: 30, warn: 0.6, hit: 12, dmgMul: 2, missDown: 2 };
 /** 膨れ屍の瘴気（設計書 §28）。 */
 export const GAS = { r: 40, life: 8, infect: 0.4 };
 
-/** 枝絡み（一体で待ち伏せる屍者）の、一晩の強さの目安での重さ。 */
+/** 枝絡み（一体で待ち伏せる屍者）の、一晩の強さの目安での負荷。 */
 const THORN_COST = 1;
 /** 変わり種の名前（設計書 §19）。 */
 export const VARIANT_NAMES: Record<UndeadVariant, string> = { drowned: '溺れ屍', ashen: '灰被り', frost: '凍え屍', thorn: '枝絡み' };
@@ -205,19 +205,19 @@ export function blockingWall(g: Game, x: number, y: number): Building | null {
   return b ?? null;
 }
 
-/** 流れ場の窓の半径（襲いに来る場所の遠さより少し広く）。 */
+/** フローフィールドの窓の半径（襲いに来る場所の遠さより少し広く）。 */
 const FLOW_HALF = RAID_RANGE + 60;
 
 /**
- * 一から計算する流れ場を、ゲームの 1 歩でどこまで進めるか（取り出す升目の数。集落一つの窓を一から計算し切るのに 7〜8 万升ほど）。
- * 一度に計算し切ると 10〜30 ms かかり、夜に建物や住民の出入りがあるたびにコマが落ちていた。
+ * 一から計算するフローフィールドを、ゲームの 1 歩でどこまで進めるか（取り出すマスの数。集落一つの窓を一から計算し切るのに 7〜8 万マスほど）。
+ * 一度に計算し切ると 10〜30 ms かかり、夜に建物や住民の出入りがあるたびにフレームが落ちていた。
  */
 const FLOW_BUDGET = 8000;
 
 /**
- * 夕暮れの何秒前から、流れ場を前もって計算し始めるか。夕暮れには、弔われずにいた死者が柵の内で起き上がり、すぐに流れ場を使う。
- * 夕暮れに一から計算し切るとコマが落ちるので、その前に何歩かに分けて計算しておく（住民を一人ずつ動かす集落が三つで、
- * 近づいている集落の先回りと一コマの量を分け合っていても、30 Hz で 4 倍ほどの余裕がある長さ）。
+ * 夕暮れの何秒前から、フローフィールドを前もって計算し始めるか。夕暮れには、弔われずにいた死者が柵の内で起き上がり、すぐにフローフィールドを使う。
+ * 夕暮れに一から計算し切るとフレームが落ちるので、その前に何歩かに分けて計算しておく（住民を一人ずつ動かす集落が三つで、
+ * 近づいている集落の先回りと 1 フレームの量を分け合っていても、30 Hz で 4 倍ほどの余裕がある長さ）。
  */
 const PRE_DUSK = 8;
 
@@ -227,8 +227,8 @@ function nearDusk(g: Game): boolean {
 }
 
 /**
- * 詳しさの境目（DETAIL_NEAR）の外の、この幅の内まで主人公が来ていれば、住民を一人ずつ動かし始める前から流れ場を計算し始める（夜と、夕暮れの少し前だけ）。
- * 夜に近づいて切り替えると、数字で進めていた襲撃がすぐに屍者になって流れ場を使うので、答えがないとその場で計算し切ることになり、コマが落ちていた。
+ * 詳しさの境目（DETAIL_NEAR）の外の、この幅の内まで主人公が来ていれば、住民を一人ずつ動かし始める前からフローフィールドを計算し始める（夜と、夕暮れの少し前だけ）。
+ * 夜に近づいて切り替えると、数字で進めていた襲撃がすぐに屍者になってフローフィールドを使うので、答えがないとその場で計算し切ることになり、フレームが落ちていた。
  * 歩いて幅を越える間に出来上がる幅で、DETAIL_FAR より狭い（数字に畳んだ直後に、また計算し始めない）。
  */
 const PRE_NEAR = 150;
@@ -239,11 +239,11 @@ function approaching(g: Game, s: Settlement, focus: { x: number; y: number }, du
   return (g.night || dusk) && !g.flowing && !g.detailed.has(s.id) && !s.fallen && dist(focus.x, focus.y, s.x, s.y) < APPROACH_R;
 }
 
-/** 襲撃を受けている、住民一人ずつ動かしている集落の流れ場を計算し直す（答えのあるものは、始めるだけ。stepFlows で進める）。 */
+/** 襲撃を受けている、住民一人ずつ動かしている集落のフローフィールドを計算し直す（答えのあるものは、始めるだけ。stepFlows で進める）。 */
 export function computeFlows(g: Game): void {
   const dusk = nearDusk(g);
   const focus = detailFocus(g);
-  // 一人ずつ動かしていない集落の流れ場は捨てる（もうすぐ動かし始める集落の分は残す。stepFlows）。
+  // 一人ずつ動かしていない集落のフローフィールドは捨てる（もうすぐ動かし始める集落の分は残す。stepFlows）。
   for (const id of [...g.flows.keys()]) {
     if (g.detailed.has(id)) continue;
     const s = g.settlement(id);
@@ -251,23 +251,23 @@ export function computeFlows(g: Game): void {
   }
   for (const s of g.settlements) {
     if (!g.detailed.has(s.id)) continue;
-    // 落ちた集落の途中の計算は、ほかの集落の分を使わないように捨てる。昼は屍者のいない集落の流れ場を持たない（夕暮れの少し前からは持つ）。
-    // 夜明けに焼け崩れていく屍者は流れ場を使わないので、数えない（夜明けのコマに、使わない流れ場を計算し直さないように）。
+    // 落ちた集落の途中の計算は、ほかの集落の分を使わないように捨てる。昼は屍者のいない集落のフローフィールドを持たない（夕暮れの少し前からは持つ）。
+    // 夜明けに焼け崩れていく屍者はフローフィールドを使わないので、数えない（夜明けのフレームに、使わないフローフィールドを計算し直さないように）。
     if (s.fallen || (!g.night && !dusk && !g.undead.some((u) => u.sid === s.id && u.deadT <= 0 && u.burnT <= 0))) { g.flows.delete(s.id); continue; }
     computeFlow(g, s, false);
   }
 }
 
 /**
- * 途中の流れ場の計算を、決まった量だけ進める（毎歩）。出来上がるまでは前の答えを使う。
+ * 途中のフローフィールドの計算を、決まった量だけ進める（毎歩）。出来上がるまでは前の答えを使う。
  * 計算している集落どうしで等しく分ける（前の集落が計算し直し続けて、後の集落がいつまでも出来上がらないことがないように）。
  *
- * もうすぐ一人ずつ動かし始める集落（approaching）の流れ場も、ここで始めて、同じ一コマの量を分けて進める。
+ * もうすぐ一人ずつ動かし始める集落（approaching）のフローフィールドも、ここで始めて、同じ 1 フレームの量を分けて進める。
  * 出来上がっても計算し直しは頼まない（使う屍者がいない。一人ずつ動かし始めた時に、間に変わった物を入れて計算し直す。life.ts の unfold）。
  */
 export function stepFlows(g: Game): void {
   const dusk = nearDusk(g);
-  // 夕暮れが近いのに流れ場のない集落があれば、計算し始めるよう頼む（computeFlows）。
+  // 夕暮れが近いのにフローフィールドのない集落があれば、計算し始めるよう頼む（computeFlows）。
   if (!g.flowDirty && dusk) {
     for (const s of g.settlements) if (g.detailed.has(s.id) && !s.fallen && !g.flows.has(s.id)) { g.flowDirty = true; break; }
   }
@@ -281,7 +281,7 @@ export function stepFlows(g: Game): void {
   }
   for (const [id, f] of g.flows) if (f.pending) { if (g.detailed.has(id)) n++; else pre++; }
   if (!n && !pre) return;
-  // 一コマの量は、計算しているすべての流れ場で分ける（近づいている集落の分を別の量で進めると、一コマに倍の量が重なるため）。
+  // 1 フレームの量は、計算しているすべてのフローフィールドで分ける（近づいている集落の分を別の量で進めると、1 フレームに倍の量が重なるため）。
   // 両方ある時は半分ずつ。近づいている集落の分は、一人ずつ動かしている集落がいくつあっても半分を受け取り、
   // 主人公が境目までの幅（PRE_NEAR）を歩く間に、4 倍ほどの余裕で出来上がる（切り替えた時に計算し切るコマ落ちを出さない）。
   // 一人ずつ動かしている集落の分は出来上がりが遅れるが、それまでは前の答えを使う。
@@ -296,7 +296,7 @@ export function stepFlows(g: Game): void {
 }
 
 /**
- * 屍者が使う、集落の流れ場。まだ答えがなく計算の途中なら、ここで計算し切る（答えのないまま、柵へまっすぐ向かわないように）。
+ * 屍者が使う、集落のフローフィールド。まだ答えがなく計算の途中なら、ここで計算し切る（答えのないまま、柵へまっすぐ向かわないように）。
  * 出来上がった時は stepFlows と同じく、計算の間に変わった物を入れるよう計算し直しを頼む。
  * まだ数字で進めている集落の分（近づいている時に先に計算している分。approaching）は渡さない。
  * そうした集落へ向かう屍者（主人公のそばで起き上がった死者など）は、前と同じく集落へまっすぐ向かう。
@@ -311,7 +311,7 @@ function flowOf(g: Game, sid: number): FlowField | undefined {
   return f;
 }
 
-/** 流れ場を最後に計算し始めた時の入力（同じなら一から計算し直さない）。 */
+/** フローフィールドを最後に計算し始めた時の入力（同じなら一から計算し直さない）。 */
 interface FlowInput {
   navVersion: number;
   /** 門の開け閉めの版（開いた門は通れる）。 */
@@ -327,8 +327,8 @@ function wallCostOf(g: Game, owner: number): number {
 }
 
 /**
- * 集落の流れ場を計算し直す。now でなければ、始めるだけ（stepFlows で進める）。
- * まだ答えのない流れ場（夕暮れの前・読み込んだ直後・近づいて住民を一人ずつ動かし始める時）も、ほかと同じく何歩かに分けて進め、
+ * 集落のフローフィールドを計算し直す。now でなければ、始めるだけ（stepFlows で進める）。
+ * まだ答えのないフローフィールド（夕暮れの前・読み込んだ直後・近づいて住民を一人ずつ動かし始める時）も、ほかと同じく何歩かに分けて進め、
  * 出来上がる前に屍者が使おうとした時だけ、そこで計算し切る（flowOf。出来上がるまで屍者が柵へまっすぐ向かわないように）。
  * 夕暮れの分はその少し前から（PRE_DUSK）、夜に近づいた集落の分は一人ずつ動かし始める前から（PRE_NEAR）計算し始めるので、たいていは使う時までに出来上がっている。
  */
@@ -344,7 +344,7 @@ export function computeFlow(g: Game, s: Settlement, now = true): void {
   const targets = standingOccupied(g, s).map((b) => ({ x: b.doorX, y: b.doorY }));
   if (!targets.length) targets.push({ x: s.x, y: s.y });
   const wallCost = (owner: number) => wallCostOf(g, owner);
-  // 通行の格子・目標が前と同じなら、一から計算し直さず、柵・門の手間が下がった所（夜の間に削られた柵）から先だけを直す。
+  // 通行のグリッド・目標が前と同じなら、一から計算し直さず、柵・門の手間が下がった所（夜の間に削られた柵）から先だけを直す。
   // 手間が上がった時（直した柵）は一から。
   const key = targets.map((t) => `${t.x},${t.y}`).join(';');
   const last = flowInputs.get(f);
@@ -380,20 +380,20 @@ export function growth(age: number): number {
 const SIZE_MUL: Record<Exclude<RaidSize, 'horde'>, number> = { quiet: 0.5, normal: 1, restless: 1.3 };
 /** 季節の終わりの大群の倍率（一年の最後の夜はもっと大きい）。最初の一生の最初の大群は、ふつうより少し強い程度に抑える（§33 の 30）。 */
 export const HORDE = { season: 1.6, yearEnd: 2.0, first: 1.3, young: 6, afterLoss: 0.6, bell: 0.8 } as const;
-/** 夜ごとの揺らぎ（§33 の 14 と「B を作った」）。騒がしい夜の見込みは、3% に近くの浄化していない場所一つにつき 1.5% を足し、15% まで。静かな夜は 2 割。 */
+/** 夜ごとの揺らぎ（§33 の 14 と「B を作った」）。騒がしい夜の確率は、3% に近くの浄化していない場所一つにつき 1.5% を足し、15% まで。静かな夜は 2 割。 */
 const RESTLESS = { base: 0.03, perSite: 0.015, max: 0.15, quiet: 0.2 } as const;
 
 /** 季節の終わりの大群の倍率（その夜が季節の最後の夜の時）。 */
 export function hordeMul(g: Game, s: Settlement): number {
   const day = g.clock.day;
   let m: number = seasonOf(g.cal, day) === 3 ? HORDE.yearEnd : HORDE.season;
-  // 初めて遊ぶ人の最初の一回は、最後の山場として越えられる強さに（世界の最初の季節の終わり）。
+  // 初めて遊ぶプレイヤーの最初の一回は、最後の山場として越えられる強さに（世界の最初の季節の終わり）。
   if (g.life.gentle && day <= seasonDays(g.cal, 1)) m = HORDE.first;
   // 開いたばかりの集落にも、最初の大群は越えられる強さで来る（まだ柵も守り手も揃っていない）。
   if (ageOf(g, s) <= HORDE.young) m = Math.min(m, HORDE.first);
   // 人を失った直後は、来なくするのではなく弱める（大群で崩れた集落が、次の変わり目で必ず落ちる流れを避ける。§33 の 13）。
   if (s.lossDay != null && day - s.lossDay <= 1) m = Math.max(1, m * HORDE.afterLoss);
-  // 鐘の恵みは、群れを和らげる（§17：前は大きな群れの見込みを半分にした）。
+  // 鐘の恵みは、群れを和らげる（§17：前は大きな群れの確率を半分にした）。
   if (blessed(g, s, 'bell')) m = Math.max(1, m * HORDE.bell);
   return m;
 }
@@ -412,7 +412,7 @@ export function rollRaid(g: Game, s: Settlement): { budget: number; size: RaidSi
   const base = 2 + growth(age) + near * 0.5;
   const pop = g.rOf(s).length;
   const popF = Math.max(0.75, Math.min(1.3, 0.55 + pop * 0.075));
-  // 騒がしい夜の見込み（§33 の 14）。季節の終わりの大群が主役になるよう、前の「大きな群れ」の半分ほどにする。
+  // 騒がしい夜の確率（§33 の 14）。季節の終わりの大群が主役になるよう、前の「大きな群れ」の半分ほどにする。
   const pRestless = age <= 2 ? 0 : Math.min(RESTLESS.max, RESTLESS.base + RESTLESS.perSite * near);
   const pQuiet = age <= 2 ? 0 : RESTLESS.quiet;
   // 世界の性格・疫病の出どころ・鐘の恵み（設計書 §17）。
@@ -585,7 +585,7 @@ export function spawn(g: Game, kind: UndeadKind, x: number, y: number, siteId: n
 }
 
 /**
- * 波の出方（§44）。rate は波の間に一秒あたり湧かせる見込み（前は 4 で、少しずつ湧いた）、spread は場所の半径に対する散らばり、
+ * 波の出方（§44）。rate は波の間に一秒あたり湧かせる確率（前は 4 で、少しずつ湧いた）、spread は場所の半径に対する散らばり、
  * near は波の場所を選ぶ時、前の夜に破られた方角に寄せる倍率。
  * flank は波の枠のうち別働隊に回す割合、apart は別働隊の場所が本隊の場所から離れているべき向きの差（集落から見て）。
  */
@@ -1243,7 +1243,7 @@ function cartBehaviour(g: Game, u: Undead, dt: number): void {
     return;
   }
   if (u.halted || !st || st.fallen) { harness(g, u); return; }
-  // 進む：流れ場に沿って集落へ（引き手が歩いている間だけ）。引き手が攻撃している間は止まる。
+  // 進む：フローフィールドに沿って集落へ（引き手が歩いている間だけ）。引き手が攻撃している間は止まる。
   if (pullers.some((z) => z.winding)) { harness(g, u); return; }
   const flow = flowOf(g, st.id);
   const nk = flow ? flow.next(g.world, u.x, u.y) : -1;
@@ -1297,7 +1297,7 @@ export function crowedCorpse(g: Game, x: number, y: number, pad = 0, skip = -1):
   const R = CROW.r + pad;
   for (const c of g.corpses) {
     if (c.id === skip) continue;
-    if (Math.abs(c.x - x) > R || Math.hypot(c.x - x, c.y - y) > R) continue; // 毎コマ住民ごとに呼ぶので、読み込んだ関数を使わない
+    if (Math.abs(c.x - x) > R || Math.hypot(c.x - x, c.y - y) > R) continue; // 毎フレーム住民ごとに呼ぶので、読み込んだ関数を使わない
     if (g.undead.some((u) => liveCrow(u) && u.flock === c.id)) return c;
   }
   return null;
@@ -1984,7 +1984,7 @@ export function update(g: Game, dt: number): void {
   for (const u of g.undead) {
     // 打たれた光と押し戻しは、倒れた後も続ける（止めの一撃でも亡骸が打たれた向きへ滑り、光は引く。§38）。
     u.hurtT = Math.max(0, u.hurtT - dt);
-    // 押し戻し：残りの多くを始めの数コマで滑り、0.2 秒ほどで止まる。
+    // 押し戻し：残りの多くを始めの数フレームで滑り、0.2 秒ほどで止まる。
     if (u.kbX != null || u.kbY != null) {
       const f = 1 - Math.exp(-dt * 22), mx = (u.kbX ?? 0) * f, my = (u.kbY ?? 0) * f;
       moveUndead(g, u, mx, my);
@@ -2154,10 +2154,10 @@ export function update(g: Game, dt: number): void {
         const c = cellCenter(nk);
         mx = c.x - u.x; my = c.y - u.y;
       } else if (st && !st.fallen && (!flow || flow.costAt(g.world, u.x, u.y) >= 1e9)) {
-        // 流れ場の外（まだ遠い・計算前）：集落へまっすぐ向かう。
+        // フローフィールドの外（まだ遠い・計算前）：集落へまっすぐ向かう。
         mx = st.x - u.x; my = st.y - u.y;
       } else {
-        // 流れ場の終点：扉の前。近くの建物を叩く。
+        // フローフィールドの終点：扉の前。近くの建物を叩く。
         const b = nearestTargetBuilding(g, u);
         if (b) { u.targetKind = 'building'; u.targetId = b.id; }
       }
@@ -2614,7 +2614,7 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
     u.scar = Math.min(u.maxHp, (u.scar ?? 0) + dmg);
     g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 14, life: 0.7 });
   }
-  // 押し戻しは一度に動かさず、打たれた向きへ数コマかけて滑らせる（§38）。
+  // 押し戻しは一度に動かさず、打たれた向きへ数フレームかけて滑らせる（§38）。
   if (kx || ky) { u.kbX = (u.kbX ?? 0) + kx; u.kbY = (u.kbY ?? 0) + ky; }
   const bone = boneOf(u);
   g.play(bone ? 'hit_bone' : 'hit_flesh', u.x, u.y);
@@ -2647,7 +2647,7 @@ export function torchBlow(u: Undead, torch: boolean): number {
   return m;
 }
 
-/** 主人公の一撃の間だけ立てる（主人公の一太刀で倒したかを一生の印に数える。Game に置く。確かめがファイルをまたいでも漏れないように）。
+/** 主人公の一撃の間だけ立てる（主人公の一太刀で倒したかを一生の印に数える。Game に置く。テストがファイルをまたいでも漏れないように）。
  *  fire は松明を持っている（膨れ屍が破れない）、melee は手の武器で斬った（矢・石でない。とどめの見せ方に使う）。 */
 export function strikeByHero(g: Game, on: boolean, fire = false, melee = false): void {
   g.heroStrike = on;
@@ -2662,7 +2662,7 @@ export function burst(g: Game, x: number, y: number): void {
   g.play('door_break', x, y, 0.5);
 }
 
-/** 瘴気：中にいる住民は一つの瘴気につき一度、感染の見込みを引く。主人公は中で足が遅くなる。 */
+/** 瘴気：中にいる住民は一つの瘴気につき一度、感染の確率を引く。主人公は中で足が遅くなる。 */
 export function updateGas(g: Game, dt: number): void {
   if (!g.gas.length) return;
   for (const c of g.gas) {

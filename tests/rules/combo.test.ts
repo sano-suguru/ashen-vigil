@@ -17,14 +17,14 @@ function hero(job: 'watchman' | 'farmer' | 'priest', sword = false): Game {
   r.age = 25; r.job = job; Hero.refreshBody(g);
   if (sword) g.body.gear.sword = 1;
   g.undead.length = 0;
-  g.npcs.length = 0; // そばの騎士が、確かめの敵を斬らないように
+  g.npcs.length = 0; // そばの騎士が、テストの敵を斬らないように
   return g;
 }
 
 const STEP = 1 / 30;
 const still = (g: Game, o: Partial<BodyInput> = {}): BodyInput => ({ mx: 0, my: 0, aimX: g.body.x + 1, aimY: g.body.y, attack: false, block: false, dodge: false, swap: false, ...o });
 
-/** 攻撃を押し続けて（コマごとに押し直して）、振り出した段を順に返す。 */
+/** 攻撃を押し続けて（フレームごとに押し直して）、振り出した段を順に返す。 */
 function swings(g: Game, sec: number): number[] {
   const k = g.body, out: number[] = [];
   let was = false;
@@ -81,7 +81,7 @@ describe('武器ごとの連撃（§44）', () => {
     g.update(STEP, still(g));
     g.update(STEP, still(g, { attack: true })); // 次の段を溜める
     while (k.action === 'attack' && k.actionT + STEP < BODY.attackEnd) g.update(STEP, still(g));
-    g.update(STEP, still(g, { dodge: true, mx: -1 })); // 振り終わるコマで回避
+    g.update(STEP, still(g, { dodge: true, mx: -1 })); // 振り終わるフレームで回避
     expect(k.action).toBe('dodge');
   });
 
@@ -320,7 +320,7 @@ describe('パリィ（§44）', () => {
     while (!k.hitDone && k.action === 'attack') { u.cooldown = 99; g.update(STEP, still(g)); }
     expect(g.hitStop).toBeGreaterThan(0); // 当たって止まった
     u.cooldown = 99;
-    g.update(STEP, still(g, { blockTap: true })); // 止まりの間に押して離した構えを、動き出したコマで渡す
+    g.update(STEP, still(g, { blockTap: true })); // 止まりの間に押して離した構えを、動き出したフレームで渡す
     expect(k.action).toBe('attack');
     let opened = false;
     for (let t = 0; t < 1 && !opened; t += STEP) { u.cooldown = 99; g.update(STEP, still(g)); if ((k.parryT ?? 0) > 0) opened = true; }
@@ -358,7 +358,7 @@ describe('パリィ（§44）', () => {
     expect(swung).toBe(true);
   });
 
-  test('構えと攻撃を同じコマに押して振り出したら、続けて弾けない間は残らない', () => {
+  test('構えと攻撃を同じフレームに押して振り出したら、続けて弾けない間は残らない', () => {
     const g = hero('farmer');
     const k = g.body;
     k.offhand = 'shield'; k.stamina = 100;

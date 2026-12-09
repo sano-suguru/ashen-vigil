@@ -97,7 +97,7 @@ describe('町の跡の骨組み', () => {
     }
   });
 
-  test('骨組みの錨（戸口・広場・祭壇）がある', () => {
+  test('骨組みのアンカー（戸口・広場・祭壇）がある', () => {
     for (const { w, s } of towns) {
       const a = w.anchors.filter((o) => o.site === s.id);
       for (const k of ['door', 'square', 'altar', 'chapel'] as const) expect(a.some((o) => o.kind === k)).toBe(true);

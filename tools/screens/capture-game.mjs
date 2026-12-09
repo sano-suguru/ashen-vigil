@@ -10,7 +10,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const BASE = process.env.BASE_URL || 'http://localhost:5173';
 // 使い方：npm run shots:game                 （すべての場面を、人に見せる 2 倍の細かさで）
 //        npm run shots:game -- 34 43         （名前が 34・43 で始まる場面だけ。名前の一部でもよい：-- review）
-//        npm run shots:game -- --light 41    （確かめ用に 1 倍の細かさで軽く撮る。SHOTS_LIGHT=1 でも同じ）
+//        npm run shots:game -- --light 41    （テスト用に 1 倍の細かさで軽く撮る。SHOTS_LIGHT=1 でも同じ）
 // 選んだ場面がない部分は丸ごと飛ばし、部分の中では最後に選んだ場面を撮ったら打ち切る。
 const ARGS = process.argv.slice(2);
 const LIGHT = ARGS.includes('--light') || process.env.SHOTS_LIGHT === '1';
@@ -80,7 +80,7 @@ async function partA(p) {
 
 /** 第1〜第5段階の場面（始まりの町で誓いを立てた騎士の世界）。 */
 async function partB(p) {
-  // ここからの第5段階までの場面は、始まりの町の聖堂で誓いを立てた騎士の世界で撮る（開発と確かめの既定の始まり。§29）。
+  // ここからの第5段階までの場面は、始まりの町の聖堂で誓いを立てた騎士の世界で撮る（開発とテストの既定の始まり。§29）。
   await p.goto(`${BASE}/?seed=12345&birth=knight`);
   await p.waitForFunction(() => window.__av && window.__av.game, null, { timeout: 30000 });
   await p.waitForTimeout(500);

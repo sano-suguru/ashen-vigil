@@ -99,7 +99,7 @@ describe('屍喰い鴉', () => {
     noRaids(g);
     toDay(g);
     const c = bareCorpse(g);
-    // 一撃の強さを一コマの減りで測るので、鴉は一羽にする（群れだと二羽が同じコマにつつくことがある）。
+    // 一撃の強さを 1 フレームの減りで測るので、鴉は一羽にする（群れだと二羽が同じフレームにつつくことがある）。
     const flock = UndeadSys.spawnFlock(g, c, 1);
     // 舞い降りてくる遠さはくじで決まるので、亡骸の上まで来た所から始める。
     for (const u of flock) { u.cooldown = 0; u.x = c.x; u.y = c.y - 20; }
@@ -123,7 +123,7 @@ describe('屍喰い鴉', () => {
     noRaids(g);
     toDay(g);
     const c = bareCorpse(g);
-    // 一撃の強さを一コマの減りで測るので、鴉は一羽にする（群れだと二羽が同じコマにつつくことがある）。
+    // 一撃の強さを 1 フレームの減りで測るので、鴉は一羽にする（群れだと二羽が同じフレームにつつくことがある）。
     const flock = UndeadSys.spawnFlock(g, c, 1);
     for (const u of flock) u.cooldown = 0;
     const [r] = addAdults(g, g.home, 1);
@@ -245,7 +245,7 @@ describe('住民が鴉から身を守る（§28）', () => {
     g.home.arrows = 40;
     const crows = () => g.undead.filter((u) => u.kind === 'crow' && u.flock === c.id && u.deadT <= 0).length;
     const n0 = crows();
-    // 鴉が狩人を襲わないよう、急降下だけ止める（射る確かめに絞る）。
+    // 鴉が狩人を襲わないよう、急降下だけ止める（射るテストに絞る）。
     run(g, 12, { each: () => { for (const u of g.undead) if (u.kind === 'crow') u.cooldown = 99; } });
     expect(g.home.arrows).toBeLessThan(40);
     expect(crows()).toBeLessThan(n0);

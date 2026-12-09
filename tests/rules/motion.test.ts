@@ -1,4 +1,4 @@
-// 住民の動きの拍子（src/game/motion.ts）：描く姿のコマと、打つ音・木屑が出る瞬間がそろうこと。持ち替える物。攻撃の姿のコマ。
+// 住民の動きの拍子（src/game/motion.ts）：描く姿のフレームと、打つ音・木屑が出る瞬間がそろうこと。持ち替える物。攻撃の姿のフレーム。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
@@ -35,7 +35,7 @@ function atWork(g: Game, s: Settlement, r: Resident, kind: 'chop' | 'mine'): num
 }
 
 describe('働く拍子', () => {
-  test('打つ瞬間（音と木屑が出る所）は、いつも「打つ」コマに入る所', () => {
+  test('打つ瞬間（音と木屑が出る所）は、いつも「打つ」フレームに入る所', () => {
     let hits = 0;
     for (let a = 0; a < Motion.BEAT * 6; a += 0.01) {
       if (!Motion.beatHit(a, a + 0.01)) continue;
@@ -433,7 +433,7 @@ describe('剣の弧（騎士・主人公）', () => {
 });
 
 describe('騎士が木を伐る・石を割る姿', () => {
-  test('住民と同じ 4 コマ：溜めで右の肩の後ろへ引き（斧は胴をひねる）、打つ姿は体の前。両手とも柄を握る', async () => {
+  test('住民と同じ 4 フレーム：溜めで右の肩の後ろへ引き（斧は胴をひねる）、打つ姿は体の前。両手とも柄を握る', async () => {
     const { rigWork, knWorkTrail } = await import('../../src/art/stack/knight');
     for (const hold of ['axe', 'pick'] as const) {
       const up = rigWork(hold, 1), hit = rigWork(hold, 2);
@@ -534,7 +534,7 @@ describe('前の行動の姿を引きずらない', () => {
   /** 歩いている間に描かれた姿（攻撃・働く姿で歩いたら、その数を返す）。 */
   const watchWalk = (g: Game, rs: Resident[], sec: number, also?: () => void) => {
     let walked = 0, bad = 0;
-    // 一コマ進めた後の姿を見る（until は進めた後に呼ばれる）。
+    // 1 フレーム進めた後の姿を見る（until は進めた後に呼ばれる）。
     run(g, sec, {
       each: also,
       until: () => {

@@ -65,7 +65,7 @@ describe('保存と読み込み', () => {
   });
 
   test('直した橋は、読み込んでも渡れる', () => {
-    const g = new Game(6); // 崩れた大橋のある種
+    const g = new Game(6); // 崩れた大橋のあるシード
     const bb = g.world.brokenBridge!;
     const k = g.world.cellOf((bb.x0 + bb.x1) / 2, bb.y);
     g.world.sites[bb.siteId].purified = true;

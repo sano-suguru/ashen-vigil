@@ -24,7 +24,7 @@ function packNearBody(g: Game, n: number, offhand: 'shield' | 'torch' = 'shield'
   return pack;
 }
 
-/** 群れが的を見失わないように、毎コマ的を主人公に保つ（ほかの者を狙わせない）。 */
+/** 群れが的を見失わないように、毎フレーム的を主人公に保つ（ほかの者を狙わせない）。 */
 const holdTarget = (g: Game) => () => { for (const u of g.undead) { u.burnT = 0; if (u.kind === 'dog' && u.flee == null) u.targetKind = 'body'; } };
 
 describe('屍犬', () => {

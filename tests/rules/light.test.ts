@@ -107,9 +107,9 @@ describe('見張り台の火籠', () => {
     expect(TOWER_FIRE_Z).toBeGreaterThan(WATCHTOWER_PARAPET_TOP * BUILDING_SCALE);
   });
 
-  test('火籠は台の敷地の縁にはみ出さない（台の下の地面の升目を新しく塞がない）', () => {
+  test('火籠は台の敷地の縁にはみ出さない（台の下の地面のマスを新しく塞がない）', () => {
     const m = buildModel('watchtower', 0);
-    // 膝より低い物（脚の根元の石）は升目を塞がないので、膝より上だけを見る。
+    // 膝より低い物（脚の根元の石）はマスを塞がないので、膝より上だけを見る。
     for (let z = FOOT_MIN_H; z < m.h; z++)
       for (let i = 0; i < m.w; i++) {
         expect(m.get(i, 0, z), `x${i} z${z}`).toBe(0);

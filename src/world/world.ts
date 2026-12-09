@@ -1,8 +1,8 @@
-// 世界の手続き生成と、歩行判定の格子。
+// 世界のプロシージャル生成と、歩行判定のグリッド。
 // 生成は §15 の決まりに従い、原因から結果の順に作る（設計書 §17）：
 //   世界の性格 → 高さ → 川（低い所をたどる）→ 湿り気 → 土地の種類 → 最初の集落 →
 //   始まる前の歴史（町・疫病の出どころ・大きな戦い・名のある騎士）→ 廃村・墓所・歴史の場所 → 特別な場所 → 道 → 地面と物。
-// 地形は種から毎回同じに生成される。変化する物（伐られた木など）は Prop の amount として保存する。
+// 地形はシードから毎回同じに生成される。変化する物（伐られた木など）は Prop の amount として保存する。
 // 集落の誕生・陥落で後から変わる地面と場所（廃村）は、Game が保存して読み込み時に描き直す。
 import { Rng, fbm as fbm_, valueNoise as valueNoise_ } from '../core/rng';
 import { dist as dist_, segDist as segDist_, clamp as clamp_ } from '../core/math';
@@ -20,11 +20,11 @@ import { segDistance, growCluster, density as density_, near as near_, Clearing,
 // 世界を作る重い繰り返しで使うので、手元に写す（CLAUDE.md）。
 const density = density_, near = near_;
 import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type SceneThing } from './scenes';
-// 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
-// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
+// テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
+// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_;
-/** 物の索引の升の大きさ（World.eachPropNear）。 */
+/** 物の索引のマスの大きさ（World.eachPropNear）。 */
 const PROP_BIN = 128, PROP_COLS = Math.ceil(WORLD_W / PROP_BIN), PROP_ROWS = Math.ceil(WORLD_H / PROP_BIN);
 
 export const G_GRASS = 0, G_ROAD = 1, G_FOREST = 2, G_WATER = 3, G_GRAVE = 4, G_RUIN = 5, G_VILLAGE = 6, G_FORD = 7, G_BRIDGE = 8;
@@ -37,7 +37,7 @@ export function fieldNoise(x: number, y: number, seed: number): number {
   return fbm(x / 260, y / 260, seed + 33, 3);
 }
 
-/** 格子の通行状態。 */
+/** グリッドの通行状態。 */
 export const N_FREE = 0, N_BLOCK = 1, N_BUILDING = 2, N_WALL = 3, N_GATE = 4;
 
 /** 川の様子（設計書 §19）：ふだん・増水（浅瀬が渡れない）・凍結（どこでも渡れる）。 */
@@ -108,7 +108,7 @@ export function blightDepth(x: number, y: number, b: { x: number; y: number; r: 
   }
   if (d + up <= lo || d - down >= hi) return d;
   // 飛び地のしみ：ところどころ、縁の外へ小さな塊が飛ぶ。抜けた所：縁の近くで、黒い地面がところどころ抜ける。
-  // 一つのノイズの高い所をしみ、低い所を抜けた所にする（重さを抑えるため）。
+  // 一つのノイズの高い所をしみ、低い所を抜けた所にする（負荷を抑えるため）。
   const sp = valueNoise(x / 22, y / 22, seed + 195);
   if (sp > 0.64) d += ((sp - 0.64) / 0.36) * BL_SPOT * r;
   else if (sp < 0.34) d -= ((0.34 - sp) / 0.34) * BL_HOLE * r;
@@ -172,7 +172,7 @@ export interface SiteLore {
 export type WorldStage = 'land' | 'rivers' | 'biomes' | 'settle' | 'history' | 'roads' | 'things' | 'dead';
 
 /**
- * 壺・木箱の偏り（§15 の 5。町が落ちた訳から）：pot は壺である見込み、food・wood は壺に食料・木箱に木材が残る見込み、amt は残る量。
+ * 壺・木箱の偏り（§15 の 5。町が落ちた訳から）：pot は壺である確率、food・wood は壺に食料・木箱に木材が残る確率、amt は残る量。
  * 飢えた町の壺は空で、慌てて逃げた疫病の町には蓄えが残る。火に包まれた町では木箱が焼け、焼き物の壺が残る。
  * 見捨てられた町からは、持ち出せる物を持って出た。死者の群れに破られた町は、蓄えを抱えたまま落ちた。
  */
@@ -201,13 +201,13 @@ export class World {
   readonly sites: Site[] = [];
   /** 廃村の瓦礫。 */
   readonly piles: Pile[] = [];
-  /** 調べられる壺・木箱（世界の種から決まる。調べたかは Game.cacheOpen）。 */
+  /** 調べられる壺・木箱（世界のシードから決まる。調べたかは Game.cacheOpen）。 */
   readonly caches: Cache[] = [];
-  /** 町の跡の骨組み（通り・広場・聖堂の跡・区画。設計書 §15 の置き場所の決まり）。種から決まり、保存しない。 */
+  /** 町の跡の骨組み（通り・広場・聖堂の跡・区画。設計書 §15 の置き場所の決まり）。シードから決まり、保存しない。 */
   readonly towns: TownPlan[] = [];
-  /** 場面と小物を寄せる錨（戸口・広場・祭壇など）。種から決まり、保存しない。 */
+  /** 場面と小物を寄せるアンカー（戸口・広場・祭壇など）。シードから決まり、保存しない。 */
   readonly anchors: Anchor[] = [];
-  /** 場面（倒れた騎士・逃げ遅れた者など）の物と、置いた場面。種から決まり、保存しない（設計書 §15 の置き場所の決まり 2）。 */
+  /** 場面（倒れた騎士・逃げ遅れた者など）の物と、置いた場面。シードから決まり、保存しない（設計書 §15 の置き場所の決まり 2）。 */
   readonly sceneItems: SceneItem[] = [];
   readonly scenes: PlacedScene[] = [];
   /** 最初からある集落の位置（0 番がプレイヤーの集落）。 */
@@ -229,18 +229,18 @@ export class World {
   readonly nav: Uint8Array;
   /** 格子ごとの建物 ID（-1 はなし）。 */
   readonly navOwner: Int32Array;
-  /** 格子ごとの、その升目を塞いでいる物の番号（-1 はなし）。物を取り除いた時に、その物の升目だけを開け直すのに使う。 */
+  /** 格子ごとの、そのマスを塞いでいる物の番号（-1 はなし）。物を取り除いた時に、その物のマスだけを開け直すのに使う。 */
   readonly propCell: Int32Array;
   /** 建物の配置が変わるたびに増える。 */
   navVersion = 0;
-  /** 門が開いた・閉じたたびに増える（アンデッドの流れ場を計算し直すため。住民の道は引き直さない）。 */
+  /** 門が開いた・閉じたたびに増える（アンデッドのフローフィールドを計算し直すため。住民の道は引き直さない）。 */
   gateVersion = 0;
   /** 地形と物の通行（baseNav）が変わるたびに増える（陸のつながりを数え直すため。nav.ts）。 */
   baseVersion = 0;
   /**
-   * 陸の塊分け（nav.ts の landLabels）を数えた後に開いた・塞がった升目。塊分けはその升目のまわりだけを直す（木一本で地図全体を数え直さない）。
-   * landNoted は、baseVersion がここまで上がった分の変わった升目は、すべてこの二つに書いてあるという印。
-   * 升目を書かずに baseVersion だけを上げると（地図全体を作り直した時など）印と合わなくなり、塊分けは初めから数え直す。
+   * 陸の塊分け（nav.ts の landLabels）を数えた後に開いた・塞がったマス。塊分けはそのマスのまわりだけを直す（木一本で地図全体を数え直さない）。
+   * landNoted は、baseVersion がここまで上がった分の変わったマスは、すべてこの二つに書いてあるという印。
+   * マスを書かずに baseVersion だけを上げると（地図全体を作り直した時など）印と合わなくなり、塊分けは初めから数え直す。
    */
   landOpened: number[] = [];
   landBlocked: number[] = [];
@@ -260,16 +260,16 @@ export class World {
   scorches: Scorch[] = [];
   /** 行方知れずの騎士の最期の野営地（結末が「起き上がった」の世界だけ）。 */
   camp: { x: number; y: number } | null = null;
-  /** 浄化で直した崩れた大橋の格子（再び穢れたら元に戻す）。 */
+  /** 浄化で直した崩れた大橋のグリッド（再び穢れたら元に戻す）。 */
   private bridgeCells: number[] = [];
   /**
-   * 世界の端を除いた、水と浅瀬の升目（左上から順。川の様子を変えるたびに地図全体をなめないための作り置き）。
-   * 初めて要った時に作り、水の升目が変わったら（大橋を直す・崩す）捨てる。
+   * 世界の端を除いた、水と浅瀬のマス（左上から順。川の様子を変えるたびに地図全体をなめないための作り置き）。
+   * 初めて要った時に作り、水のマスが変わったら（大橋を直す・崩す）捨てる。
    */
   private riverCells: Int32Array | null = null;
 
   /**
-   * 種から世界を作る。`stepwise` の時は作らずに返すので、`build()` を最後まで回して作る
+   * シードから世界を作る。`stepwise` の時は作らずに返すので、`build()` を最後まで回して作る
    * （起動の画面が、段ごとに語りを描き直しながら作るため。作る物と順は同じ）。
    */
   constructor(seed: number, stepwise = false) {
@@ -697,7 +697,7 @@ export class World {
     const bTown = byBattle[0] ?? towns[0];
     const battleName = `${bTown.name}の${rng.pick(['野', '原', '平原'])}`;
     // 名のある騎士 2〜4 人（§18）：墓の騎士 1・戦死 1〜2・行方知れず 0〜1・町と共に倒れた 0〜1。それぞれ別の町を守っていた。
-    // 人数は種だけで決める（地形や置き方の作りが変わっても、出やすさが崩れないように）。
+    // 人数はシードだけで決める（地形や置き方の作りが変わっても、出やすさが崩れないように）。
     const knightCount = weighted(new Rng(Math.imul(this.seed, 2654435761) ^ 0x6b1d7a3), [[2, 3], [3, 5], [4, 2]]);
     // 人数の出やすさ（§18）は変えず、3 人・4 人の世界には必ず行方知れずの騎士を出す（約 7 割。§20）。
     const missing = knightCount >= 3;
@@ -808,7 +808,7 @@ export class World {
     return false;
   }
 
-  /** 世界の端を除いた、水と浅瀬の升目を左上から順に集める。 */
+  /** 世界の端を除いた、水と浅瀬のマスを左上から順に集める。 */
   private findRiverCells(): Int32Array {
     const out: number[] = [], ground = this.ground;
     for (let gy = 1; gy < GRID_H - 1; gy++)
@@ -825,7 +825,7 @@ export class World {
     const wasW = this.waterBlocks(G_WATER), wasF = this.waterBlocks(G_FORD);
     this.riverMode = m;
     const nowW = this.waterBlocks(G_WATER), nowF = this.waterBlocks(G_FORD);
-    // 通れるかが変わった水の升目だけを直す（地図全体は作り直さない）。
+    // 通れるかが変わった水のマスだけを直す（地図全体は作り直さない）。
     if (wasW !== nowW || wasF !== nowF) {
       const opened = new Set<number>();
       const ground = this.ground, base = this.baseNav, nav = this.nav, owner = this.navOwner;
@@ -836,7 +836,7 @@ export class World {
         if (g === G_WATER) { if (wasW === nowW) continue; now = nowW; }
         else if (g === G_FORD) { if (wasF === nowF) continue; now = nowF; }
         else continue;
-        // 水が塞ぐ升目には物の番号を付けない（rebuildBaseNav と同じ）。開いた升目は、かかる物で塞ぎ直す。
+        // 水が塞ぐマスには物の番号を付けない（rebuildBaseNav と同じ）。開いたマスは、かかる物で塞ぎ直す。
         base[k] = now ? N_BLOCK : N_FREE;
         this.propCell[k] = -1;
         if (owner[k] < 0) nav[k] = base[k];
@@ -845,7 +845,7 @@ export class World {
       this.remark(opened);
       this.navVersion++;
       // 川の様子が変わると、たいてい岸と岸がつながる・切れるので、陸の塊分けはまわりだけを直さず、初めから数え直させる
-      // （升目を書かずに版だけを上げる。直そうとして確かめる方が、数え直すより重い）。
+      // （マスを書かずに版だけを上げる。直そうとして確かめる方が、数え直すより重い）。
       this.baseVersion++;
     }
     for (const r of this.rivers) {
@@ -1274,7 +1274,7 @@ export class World {
       if (dist(x, y, s.altarX, s.altarY) < 100 || dist(x, y, s.x, s.y) > reach) return false;
       const rv = this.riverAt(x, y);
       if (rv.d < rv.w + 10) return false;
-      // 物は索引で近くだけを見る（陥落の跡に置く時は夜明けのコマで、世界じゅうの物を候補ごとになめると重い）。
+      // 物は索引で近くだけを見る（陥落の跡に置く時は夜明けのフレームで、世界じゅうの物を候補ごとになめると重い）。
       let hit = false;
       this.eachPropNear(x - 60, y - 60, x + 60, y + 60, (i) => {
         const p = this.props[i];
@@ -1460,7 +1460,7 @@ export class World {
   }
 
   private genProps(rng: Rng, roads: { x: number; y: number }[][]): void {
-    // 道の近さは、粗い升目に道の点を入れて引く。
+    // 道の近さは、粗いマスに道の点を入れて引く。
     const RB = 128, rbW = Math.ceil(WORLD_W / RB), rbH = Math.ceil(WORLD_H / RB);
     const roadBins: number[][][] = Array.from({ length: rbW * rbH }, () => []);
     roads.forEach((road, ri) => road.forEach((p, i) => {
@@ -1491,7 +1491,7 @@ export class World {
       if (nearStart(x, y, clear)) return false;
       return true;
     };
-    // 物の重なりは、粗い升目で引く。
+    // 物の重なりは、粗いマスで引く。
     const PB = 32, pbW = Math.ceil(WORLD_W / PB), pbH = Math.ceil(WORLD_H / PB);
     const propBins: number[][] = Array.from({ length: pbW * pbH }, () => []);
     const addProp = (p: Prop) => {
@@ -1514,7 +1514,7 @@ export class World {
       return false;
     };
     const tree = (x: number, y: number, variant: number) => addProp({ kind: 'tree', variant, x, y, r: 4, amount: 3 });
-    // 場所のまわりの木は、場所へ入る道の上には生えない（幹は誰もすり抜けないので、道を塞ぐ。設計書 §31「絵と升目」）。
+    // 場所のまわりの木は、場所へ入る道の上には生えない（幹は誰もすり抜けないので、道を塞ぐ。設計書 §31「絵とマス」）。
     // くじは呼ぶ側で引き終えているので、場所の中身を置く間のくじの並びは変わらない（後で置く物は、すでにある物を避けて
     // 置くので、生やさなかった木のそばでは置き方が変わりうる）。
     const siteTree = (x: number, y: number, variant: number) => { if (!onRoad(x, y, 14)) tree(x, y, variant); };
@@ -1746,7 +1746,7 @@ export class World {
   }
 
   private paintDisc(x: number, y: number, r: number, g: number, ragged = false): void {
-    // 揺れた縁のいちばん外まで見る（半径までだと、縁が外へ揺れた所が格子の四角で直線に切れる）。
+    // 揺れた縁のいちばん外まで見る（半径までだと、縁が外へ揺れた所がグリッドの四角で直線に切れる）。
     const R = ragged ? r * RAGGED_OUT : r;
     const x0 = Math.max(0, Math.floor((x - R - 20) / CELL)), x1 = Math.min(GRID_W - 1, Math.ceil((x + R + 20) / CELL));
     const y0 = Math.max(0, Math.floor((y - R - 20) / CELL)), y1 = Math.min(GRID_H - 1, Math.ceil((y + R + 20) / CELL));
@@ -1774,8 +1774,8 @@ export class World {
       if (this.propSolid(p)) gone.add(i);
       p.hidden = true;
     }
-    // 片付けた物の升目だけを開ける（地図全体は作り直さない）。
-    // 崖は升目に番号を付けないので、形の升目をすべて開け、ほかの理由で塞がる所は塞ぎ直しに任せる。
+    // 片付けた物のマスだけを開ける（地図全体は作り直さない）。
+    // 崖はマスに番号を付けないので、形のマスをすべて開け、ほかの理由で塞がる所は塞ぎ直しに任せる。
     const opened = new Set<number>();
     for (const i of gone) {
       const p = this.props[i];
@@ -1805,8 +1805,8 @@ export class World {
     s.altarY = y + Math.sin(a) * r * 0.5;
     s.biome = this.terrain.biomeAround(x, y, r);
     this.sites.push(s);
-    // 後から足した祭壇も、作り直しを待たずに塞ぐ（読み込み直した時と同じ升目にする）。
-    // 塞いだ升目を覚え、陸の塊分けはそのまわりだけを直す（集落が落ちた朝に、地図全体を数え直さない）。
+    // 後から足した祭壇も、作り直しを待たずに塞ぐ（読み込み直した時と同じマスにする）。
+    // 塞いだマスを覚え、陸の塊分けはそのまわりだけを直す（集落が落ちた朝に、地図全体を数え直さない）。
     const blocked: number[] = [];
     this.blockAltar(s, blocked);
     this.noteLand(this.landBlocked, blocked);
@@ -1831,7 +1831,7 @@ export class World {
   }
 
   /**
-   * 物の真ん中による粗い升（PROP_BIN 四方）ごとの、物の番号の索引（升ごとに番号の若い順）。物の数が変わったら作り直す
+   * 物の真ん中による粗いマス（PROP_BIN 四方）ごとの、物の番号の索引（マスごとに番号の若い順）。物の数が変わったら作り直す
    * （物は動かず、増えるだけ。物を動かす・取り除く仕組みを足す時は、ここも直す）。配列そのものが差し替わった時も作り直す。
    * 近くの物を探すたびに、世界じゅうの物をなめないため。
    */
@@ -1859,7 +1859,7 @@ export class World {
     return pb;
   }
 
-  /** 真ん中が [x0, x1] × [y0, y1] にかかる升の物の番号を、一つずつ渡す（升の中の物は、四角の外のこともある）。 */
+  /** 真ん中が [x0, x1] × [y0, y1] にかかるマスの物の番号を、一つずつ渡す（マスの中の物は、四角の外のこともある）。 */
   eachPropNear(x0: number, y0: number, x1: number, y1: number, each: (i: number) => void): void {
     const B = PROP_BIN, cols = PROP_COLS, rows = PROP_ROWS;
     const { start, items } = this.propIndex();
@@ -1898,15 +1898,15 @@ export class World {
     return !((p.kind === 'tree' || p.kind === 'rock') && p.amount <= 0);
   }
 
-  /** 物 i の塞ぐ升目を塞ぐ。only を渡せば、その升目だけ。added を渡せば、塞いだ升目を足し、建物を含めた通行（nav）も直す。 */
+  /** 物 i の塞ぐマスを塞ぐ。only を渡せば、そのマスだけ。added を渡せば、塞いだマスを足し、建物を含めた通行（nav）も直す。 */
   private markProp(i: number, only?: Set<number>, added?: number[]): void {
     const p = this.props[i];
     if (!this.propSolid(p)) return;
-    // 崖は取り除けないので、物の番号を付けない（重なった木を取っても、崖の升目は開かない）。
+    // 崖は取り除けないので、物の番号を付けない（重なった木を取っても、崖のマスは開かない）。
     const solid = p.kind === 'cliff';
     const mark = (k: number) => {
       if (only && !only.has(k)) return;
-      // 崖・水など、ほかの理由でも塞がっている升目には物の番号を付けない（付けると、物を取った時に穴が開く）。
+      // 崖・水など、ほかの理由でも塞がっているマスには物の番号を付けない（付けると、物を取った時に穴が開く）。
       if (solid) this.propCell[k] = -1;
       else if (this.baseNav[k] !== N_BLOCK || this.propCell[k] >= 0) this.propCell[k] = i;
       this.baseNav[k] = N_BLOCK;
@@ -1922,7 +1922,7 @@ export class World {
           mark(this.cellOf(x, y));
         }
     }
-    // 木のほかは、模型の膝より高い所も塞ぐ（向きも絵と同じ。設計書 §31「絵と升目」）。
+    // 木のほかは、模型の膝より高い所も塞ぐ（向きも絵と同じ。設計書 §31「絵とマス」）。
     const f = p.kind === 'tree' ? null : footprint(`${p.kind}:${p.variant}`);
     if (f) eachFootCell(f, p.x, p.y, propRot(p, i), mark);
   }
@@ -1938,8 +1938,8 @@ export class World {
   }
 
   /**
-   * 物 i が新しく塞ぐようになった後に（若木が育ちきった時）、その升目だけを塞ぐ。地図全体は作り直さない。
-   * 塞いだ升目は landBlocked に足し、陸の塊分けはそのまわりだけを直す（nav.ts）。
+   * 物 i が新しく塞ぐようになった後に（若木が育ちきった時）、そのマスだけを塞ぐ。地図全体は作り直さない。
+   * 塞いだマスは landBlocked に足し、陸の塊分けはそのまわりだけを直す（nav.ts）。
    */
   propSolidified(i: number): void {
     const added: number[] = [];
@@ -1950,7 +1950,7 @@ export class World {
   }
 
   /**
-   * baseVersion を上げ、開いた・塞がった升目を覚える。それまでの変わりがすべて書いてあった時だけ、印（landNoted）を進める。
+   * baseVersion を上げ、開いた・塞がったマスを覚える。それまでの変わりがすべて書いてあった時だけ、印（landNoted）を進める。
    * 溜まりすぎたら（塊分けを長く問われていない）、覚えを捨てて初めから数え直させる。
    */
   private noteLand(list: number[], cells: Iterable<number>): void {
@@ -1975,7 +1975,7 @@ export class World {
     this.noteLand(this.landOpened, opened);
   }
 
-  /** 物 i が番号を付けた升目を開け、opened に足す。 */
+  /** 物 i が番号を付けたマスを開け、opened に足す。 */
   private openCells(i: number, opened: Set<number>): void {
     const p = this.props[i];
     const f = p.kind === 'tree' ? null : footprint(`${p.kind}:${p.variant}`);
@@ -1993,9 +1993,9 @@ export class World {
   }
 
   /**
-   * 開けた升目に、ほかの物（重なって立つ木の幹など。skip は除く）や祭壇がかかっていれば、塞ぎ直す。
-   * 升目には物の番号を一つしか持てないので、後から置いた物を取ると、前の物にも穴が開く。番号の若い順に塞ぎ直し、
-   * 地図全体を作り直した時と同じ升目・同じ番号にする。かかりそうな物は、開けた升目の粗い升（8 マス四方）で選ぶ。
+   * 開けたマスに、ほかの物（重なって立つ木の幹など。skip は除く）や祭壇がかかっていれば、塞ぎ直す。
+   * マスには物の番号を一つしか持てないので、後から置いた物を取ると、前の物にも穴が開く。番号の若い順に塞ぎ直し、
+   * 地図全体を作り直した時と同じマス・同じ番号にする。かかりそうな物は、開けたマスの粗いマス（8 マス四方）で選ぶ。
    */
   private remark(opened: Set<number>, skip?: Set<number>): void {
     if (!opened.size) return;
@@ -2008,7 +2008,7 @@ export class World {
       x0 = Math.min(x0, gx * CELL); x1 = Math.max(x1, gx * CELL + CELL);
       y0 = Math.min(y0, gy * CELL); y1 = Math.max(y1, gy * CELL + CELL);
     }
-    // 形を引く前に、開けた升目を囲む四角から、どの形でも届かない物を外す。
+    // 形を引く前に、開けたマスを囲む四角から、どの形でも届かない物を外す。
     const far = maxFootReach() + CELL * 2;
     const touches = (x: number, y: number, r: number): boolean => {
       const bx0 = Math.max(0, Math.floor((x - r) / (CELL * 8))), bx1 = Math.min(BW - 1, Math.floor((x + r) / (CELL * 8)));
@@ -2017,7 +2017,7 @@ export class World {
         for (let bx = bx0; bx <= bx1; bx++) if (bins[bx + by * BW]) return true;
       return false;
     };
-    // 開けた升目の粗い升のまわりにある物だけを、番号の若い順に見る（川の様子を変えた時など、開けた所が地図に散らばっていても、
+    // 開けたマスの粗いマスのまわりにある物だけを、番号の若い順に見る（川の様子を変えた時など、開けた所が地図に散らばっていても、
     // 世界じゅうの物をなめない）。どの形でも届かない遠さ（物の丸のいちばん大きなもの・形の届く長さ）より外の物は見ない。
     const { start, items, maxR } = this.propIndex();
     const reach = maxR + maxFootReach() + CELL * 2, PB = PROP_BIN;

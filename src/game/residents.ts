@@ -5,9 +5,9 @@ import type { Job } from '../art/kinds';
 import { dist as dist_, angleDiff } from '../core/math';
 import { HUNT_PICK } from './wildlife';
 import { findPath, cellCenter as cellCenter_, residentPassable, standCell as standCell_, sameLand as sameLand_, wallBetween as wallBetween_ } from '../world/nav';
-/** 見張りが毎コマ近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
+/** 見張りが毎フレーム近くのアンデッドごとに呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。 */
 const wallBetween = wallBetween_;
-// 重い繰り返し（木選び・夜明けの若木の確かめ）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
+// 重い繰り返し（木選び・夜明けの若木のテスト）で使う物は、手元の値に写しておく（CLAUDE.md「テストを書く時」）。
 const dist = dist_, cellCenter = cellCenter_, standCell = standCell_, sameLand = sameLand_, inRing = inRing_;
 const mendRate = mendRate_;
 const footprint = footprint_, ringR = ringR_, isGate = isGate_, isWall = isWall_, wallLv = wallLv_;
@@ -26,7 +26,7 @@ import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as
 const WATCH_RETREAT = WATCH_RETREAT_;
 const CELL = CELL_;
 const STAND = STAND_;
-// 守り手ごとに毎コマ呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す）。
+// 守り手ごとに毎フレーム呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す）。
 let aimScoreL: typeof Brawl.aimScore | undefined, approachL: typeof Brawl.approach | undefined;
 const aimScore: typeof Brawl.aimScore = (g, u, me, sk, cur, d) => (aimScoreL ??= Brawl.aimScore)(g, u, me, sk, cur, d);
 const approach: typeof Brawl.approach = (u, me, sk, o, reach) => (approachL ??= Brawl.approach)(u, me, sk, o, reach);
@@ -48,7 +48,7 @@ function rallied(g: Game, at: { x: number; y: number }): boolean {
 }
 /** 敵の高さに届くか（height.ts）。守り手ごとに敵の数だけ呼ぶので手元に写す。 */
 const hits = hits_, W_FOOT = W_FOOT_, W_BOW = W_BOW_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_, bodyAloft = bodyAloft_;
-// 毎コマ住民ごとに使うので、手元の値に写す（CLAUDE.md：テストで読み込んだ値の問い合わせが重くならないように）。
+// 毎フレーム住民ごとに使うので、手元の値に写す（CLAUDE.md：テストで読み込んだ値の問い合わせが重くならないように）。
 const FIELD_R = FIELD_R_;
 // undead.ts とは互いに読み込み合い、読み込んだ時にはまだ値がないので、初めて使う時に手元へ写す。
 let crowedCorpseL: typeof crowedCorpse_ | undefined, lowCrowsL: typeof lowCrows_ | undefined, crowR = 0;
@@ -59,12 +59,12 @@ const hasFlock: typeof hasFlock_ = (g, c) => (hasFlockL ??= hasFlock_)(g, c);
 const crowRing = (): number => crowR || (crowR = CROW_.r);
 let arrowLowL = 0;
 const arrowLow = (): number => arrowLowL || (arrowLowL = Watch.ARROW_LOW);
-// 前線の持ち場（watch.ts）。夜番ごとに毎コマ呼ぶので手元に写す（読み込み合いのため、初めて使う時に）。
+// 前線の持ち場（watch.ts）。夜番ごとに毎フレーム呼ぶので手元に写す（読み込み合いのため、初めて使う時に）。
 let frontPostL: typeof Watch.frontPost | undefined, alarmOfL: typeof Watch.alarmOf | undefined, wPostOfL: typeof Watch.postOf | undefined;
 const frontPost: typeof Watch.frontPost = (g, s, r) => (frontPostL ??= Watch.frontPost)(g, s, r);
 const alarmOf: typeof Watch.alarmOf = (g, s) => (alarmOfL ??= Watch.alarmOf)(g, s);
 const watchPostOf: typeof Watch.postOf = (g, s, r) => (wPostOfL ??= Watch.postOf)(g, s, r);
-// 倒れた者を起こしに行く（downed.ts）・高い所にいるか（watch.ts）。住民ごとに毎コマ呼ぶので手元に写す（読み込み合いのため、初めて使う時に）。
+// 倒れた者を起こしに行く（downed.ts）・高い所にいるか（watch.ts）。住民ごとに毎フレーム呼ぶので手元に写す（読み込み合いのため、初めて使う時に）。
 let rescueOfL: typeof Downed.rescueOf | undefined, tendL: typeof Downed.tend | undefined, claimL: typeof Downed.claim | undefined, aloftFn: typeof Watch.aloft | undefined;
 const rescueOf: typeof Downed.rescueOf = (g, r) => (rescueOfL ??= Downed.rescueOf)(g, r);
 const tendDown: typeof Downed.tend = (g, r, w, dt) => (tendL ??= Downed.tend)(g, r, w, dt);
@@ -75,7 +75,7 @@ let fenceRL: typeof Sortie.fenceR | undefined;
 const fenceR: typeof Sortie.fenceR = (g, s) => (fenceRL ??= Sortie.fenceR)(g, s);
 let followSpotL: typeof Sortie.followSpot | undefined;
 const followSpot: typeof Sortie.followSpot = (g, s, r) => (followSpotL ??= Sortie.followSpot)(g, s, r);
-// 警鐘の破れ目の立つ所（watch.ts。守り手ごとに毎コマ呼ぶので手元に写す。読み込み合いのため、初めて使う時に）。
+// 警鐘の破れ目の立つ所（watch.ts。守り手ごとに毎フレーム呼ぶので手元に写す。読み込み合いのため、初めて使う時に）。
 let standAtL: typeof Watch.standAt | undefined;
 const watchStandAt: typeof Watch.standAt = (g, x, y) => (standAtL ??= Watch.standAt)(g, x, y);
 let climbsAtFrontL: typeof Watch.climbsAtFront | undefined;
@@ -92,7 +92,7 @@ import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
 import * as Hero from './hero';
 import { COMBO as COMBO_, CHAIN as CHAIN_, STAMINA as STAMINA_, armsOf as armsOf_, bodyOf as bodyOf_, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, HIT as HIT_, GUARD_BITE as GUARD_BITE_, type ComboStep } from './arms';
-// 守り手ごとに毎コマ使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
+// 守り手ごとに毎フレーム使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
 const HIT = HIT_, GUARD_BITE = GUARD_BITE_, COMBO = COMBO_, CHAIN = CHAIN_, STAMINA = STAMINA_, armsOf = armsOf_, bodyOf = bodyOf_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_;
 /** その住民のスタミナの上限（主人公と同じ体。§44）。 */
 const staminaOf = (r: Resident): number => bodyOf(r.job, r.age).stamina;
@@ -114,7 +114,7 @@ import * as Keepsakes from './keepsakes';
 import { hordeDay, hordeEvening, hordeLines } from './horde';
 /** 木を切る・石を割る間の拍子の進み（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
 const WORK_RATE = Motion.WORK_RATE, beatHit = Motion.beatHit;
-/** 人の居場所（whereabouts.ts）。住民ごとに毎コマ呼ぶので、手元に写す。 */
+/** 人の居場所（whereabouts.ts）。住民ごとに毎フレーム呼ぶので、手元に写す。 */
 const knightBody = knightBody_, outdoorsOf = outdoorsOf_, npcAfoot = npcAfoot_;
 
 /** 住民の集落（旅の途中なら undefined）。 */
@@ -177,13 +177,13 @@ function keepPath(g: Game, pathFor: string | undefined, x: number, y: number, d:
 }
 
 /**
- * 住民の道探しで、昼の一コマに調べてよい升目の数（Game.pathBudget。Game.update が毎コマ満たす。夜は限らない）。朝に何人もが一斉に仕事へ
- * 向かう時など、道探しが一コマに重なると重いので、使い切ったら残りの人は次のコマで道を引く。
+ * 住民の経路探索で、昼の 1 フレームに調べてよいマスの数（Game.pathBudget。Game.update が毎フレーム満たす。夜は限らない）。朝に何人もが一斉に仕事へ
+ * 向かう時など、経路探索が1 フレームに重なると重いので、使い切ったら残りの人は次のフレームで道を引く。
  */
 export const PATH_BUDGET = 6000;
-/** 量を使い切ったコマに、道のない住民が待つコマ数の上限。これより長く待った人は、量がなくても道を引く。 */
+/** 量を使い切ったフレームに、道のない住民が待つフレーム数の上限。これより長く待った人は、量がなくても道を引く。 */
 export const PATH_WAIT_MAX = 3;
-/** findPath が調べた升目の数を受け取る入れ物（使い回す）。 */
+/** findPath が調べたマスの数を受け取る入れ物（使い回す）。 */
 const searched = { nodes: 0 };
 
 /** これだけの秒数、行き先へ近づけなければ、その仕事を諦める（設計書 §31）。 */
@@ -216,7 +216,7 @@ interface WalkMem {
 const walkMem = new WeakMap<Resident, WalkMem>();
 
 /**
- * 人が立てる場所。(x, y) に立てればそのまま、立てなければ（建物の中・柵の上など）そばの一番近い立てる格子の中心。
+ * 人が立てる場所。(x, y) に立てればそのまま、立てなければ（建物の中・柵の上など）そばの一番近い立てるマスの中心。
  * そばに立てる所がなければ (x, y) のまま（歩いても着けず、時間切れで諦める）。設計書 §31。
  */
 export function standPoint(g: Game, x: number, y: number): { x: number; y: number } {
@@ -265,19 +265,19 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     g.pathWaits.delete(r.id); // 行き先が変わった：前の待ちを持ち越さない
   }
   const key = `${Math.round(x)},${Math.round(y)},${w.navVersion}`;
-  // 道探しの量を待って、前の道の続きを歩いている（進みは測らない。短い残りの道で測ると、次に引く回り道で進めなくなる）。
+  // 経路探索の量を待って、前の道の続きを歩いている（進みは測らない。短い残りの道で測ると、次に引く回り道で進めなくなる）。
   let wait = false;
   if (r.pathFor !== key && !keepPath(g, r.pathFor, x, y, d)) {
-    // このコマの道探しの量を使い切っていたら、道は次のコマで引く。前の道があれば、その続きを歩いて待つ（地面が変わるたびに
+    // このフレームの経路探索の量を使い切っていたら、道は次のフレームで引く。前の道があれば、その続きを歩いて待つ（地面が変わるたびに
     // 皆がそろって立ち止まらないように）。道のない人はその場で待つ（近づけない時間には数えない）。
-    // 毎コマ同じ人が先に量を使うので、何コマか待った人は、量がなくても引く（いつまでも待たせない）。
-    // 夜は量を限らない（夜襲の最中に守り手が道を待って固まらないように。夜の重い歩は住民の道探しではない）。
+    // 毎フレーム同じ人が先に量を使うので、何フレームか待った人は、量がなくても引く（いつまでも待たせない）。
+    // 夜は量を限らない（夜襲の最中に守り手が道を待って固まらないように。夜の重い歩は住民の経路探索ではない）。
     if (g.pathBudget <= 0 && !g.night) {
-      // 待ち始めたコマから数える（行き先によらず。毎コマ walkTo に来ない人・動く的を追う人も、いつまでも待たない）。
+      // 待ち始めたフレームから数える（行き先によらず。毎フレーム walkTo に来ない人・動く的を追う人も、いつまでも待たない）。
       // 道を引いたら（または夜明けに）消す。
       let since = g.pathWaits.get(r.id);
       if (since == null) g.pathWaits.set(r.id, (since = g.frame));
-      // 待ちすぎた人は量がなくても引くが、一コマに一人まで（待ちすぎた人がそろって同じコマに引かないように）。
+      // 待ちすぎた人は量がなくても引くが、1 フレームに一人まで（待ちすぎた人がそろって同じフレームに引かないように）。
       if (g.frame - since < PATH_WAIT_MAX || g.pathForced === g.frame) wait = true;
       else g.pathForced = g.frame;
     }
@@ -338,7 +338,7 @@ export function walkTo(g: Game, r: Resident, x: number, y: number, dt: number, n
     // 閉じた門の前：開けてもらうのを待つ（開けさせない歩き方なら、ここで止まる）。道は閉じた門を通るので、
     // 引き直しても同じ道になる。引き直さない。
   } else if (!moved) {
-    // 角に引っかかったら、いまの格子の中心へ寄ってから道を引き直す。
+    // 角に引っかかったら、いまのマスの中心へ寄ってから道を引き直す。
     const c = cellCenter(w.cellOf(r.x, r.y));
     const cx = c.x - r.x, cy = c.y - r.y, cl = Math.hypot(cx, cy);
     if (cl > 0.5) { r.x += (cx / cl) * Math.min(step, cl); r.y += (cy / cl) * Math.min(step, cl); }
@@ -630,7 +630,7 @@ function nightPriest(g: Game, r: Resident, dt: number): boolean {
   tending.delete(r);
   tended.set(o.id, day);
   if (o.id === g.heroRid) {
-    // 主人公の住民の記録の体力は、毎コマ体の体力から写し直される（hero.ts）。体の方を、最大体力の 4 割癒やす。
+    // 主人公の住民の記録の体力は、毎フレーム体の体力から写し直される（hero.ts）。体の方を、最大体力の 4 割癒やす。
     // 一日に一度の印は tended（夜の手当て）に付く。healedDay は付けない：話しかけて受ける感染・呪いの治療まで断らないように（body.ts の priestHeal）。
     const k = g.body;
     k.hp = Math.min(Downed.bodyCap(g), k.hp + 0.4 * k.maxHp * yieldMul(r, 'heal'));
@@ -878,7 +878,7 @@ function fleeFrom(g: Game, r: Resident, c: Corpse): void {
 
 /** 手当てする相手に着くまで待つ秒（§40）。 */
 const HEAL_CHASE = 20;
-/** 手当ての相手を追った秒（仕事ごと）と、前のコマの相手までの距離。間が縮まっている間は数えない。 */
+/** 手当ての相手を追った秒（仕事ごと）と、前のフレームの相手までの距離。間が縮まっている間は数えない。 */
 const chaseT = new WeakMap<Task, { t: number; d: number }>();
 /** 追いきれずに諦めた相手と、また診に行けるようになる時刻（司祭ごと）。すぐに同じ相手を選び直さない（§40）。 */
 const healGaveUp = new WeakMap<Resident, { id: number; until: number }>();
@@ -898,7 +898,7 @@ export function heldBy(g: Game, who: object): { x: number; y: number } | null {
 
 /**
  * 司祭が診に行く所（相手の居場所。高い所の見張りは登り口）。診られない相手なら null。
- * 仕事を選ぶ所と進める所で同じ物を見る（選んだ仕事をその場で捨てると、毎コマ選び直して歩く姿のまま動かない）。
+ * 仕事を選ぶ所と進める所で同じ物を見る（選んだ仕事をその場で捨てると、毎フレーム選び直して歩く姿のまま動かない）。
  */
 function healAt(g: Game, o: Resident): { x: number; y: number; kb: NpcKnight | undefined } | null {
   // 主人公は、騎士でもそうでなくても追わない。司祭・薬師に話しかけて診てもらう（body.ts の priestHeal・herbalistCure。§40）。
@@ -952,7 +952,7 @@ function pickDayTask(g: Game, r: Resident): void {
     case 'farmer': {
       if (!winter) {
         const farm = pickFarm(g, r);
-        // 畑のどこに立つかは、仕事を決めた時に一度だけ決める（毎コマ変えると、そのたびに道を引き直す）。
+        // 畑のどこに立つかは、仕事を決めた時に一度だけ決める（毎フレーム変えると、そのたびに道を引き直す）。
         if (farm) { setTask(g, r, 'farm', farm.x + g.rng.range(-8, 8), farm.y, farm.id); return; }
       }
       if (gatherTask(g, r)) return;
@@ -1149,8 +1149,8 @@ const GATHER_REACH = 12;
 
 /**
  * 木・岩を採る時に立つ所：幹・岩のそばの、人の立てる所。ふつうは手前（南）に立ち、手前が塞がっていれば
- * 幹のまわりで一番近い立てる升目の真ん中。木は誰もすり抜けないので、混んだ林の奥で、まわりを木に囲まれた木は
- * 立つ所がなく null（採りに行かない。設計書 §31「絵と升目」）。
+ * 幹のまわりで一番近い立てるマスの真ん中。木は誰もすり抜けないので、混んだ林の奥で、まわりを木に囲まれた木は
+ * 立つ所がなく null（採りに行かない。設計書 §31「絵とマス」）。
  */
 export function gatherSpot(g: Game, i: number): { x: number; y: number } | null {
   const w = g.world, p = w.props[i];
@@ -1199,7 +1199,7 @@ export function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb'
   const props = g.world.props;
   // 墓所や廃村には近づかない（祭壇の立つ場所のうち、この範囲にかかる物だけを先に選ぶ）。
   const avoid = g.world.sites.filter((s) => Math.abs(s.x - vx) < range + s.r + 60 && Math.abs(s.y - vy) < range + s.r + 60 && altarUp(g, s));
-  // 集落のまわりの升の物だけを見る（世界じゅうの物をなめない。World.eachPropNear）。
+  // 集落のまわりのマスの物だけを見る（世界じゅうの物をなめない。World.eachPropNear）。
   g.world.eachPropNear(vx - range, vy - range, vx + range, vy + range, (i) => {
     const p = props[i];
     if (p.kind !== kind || p.amount <= 0 || p.hidden || taken.has(i)) return;
@@ -1208,7 +1208,7 @@ export function nearestProp(g: Game, r: Resident, kind: 'tree' | 'rock' | 'herb'
     const d = dist(p.x, p.y, vx, vy);
     if (d < range) near.push({ i, d });
   });
-  // 近い順。同じ近さなら番号の若い順（升の順に拾うので、番号で揃える）。
+  // 近い順。同じ近さなら番号の若い順（マスの順に拾うので、番号で揃える）。
   near.sort((a, b) => a.d - b.d || a.i - b.i);
   // 木と岩は、そばに立つ所があり、そこへ歩いて行ける物だけ（まわりを木に囲まれた木・木の輪の中の木は採れない）。
   // 立つ所のない物は、地面の版と歩ける所の版ごとに覚え、深い森で、囲まれた木を何度も調べ直さない。
@@ -1262,8 +1262,8 @@ function quitHunt(r: Resident, id: number): void {
 }
 
 /**
- * 獲物を追う道探しの升目の上限。狩人は集落からの直線の遠さで獲物を選ぶので、川や森を大回りしないと届かない獲物を選ぶと、
- * 獲物が動いて道を引き直すたびに大きな道探しになる（一コマが重くなる）。上限の中で届かない獲物は狙わない。
+ * 獲物を追う経路探索のマスの上限。狩人は集落からの直線の遠さで獲物を選ぶので、川や森を大回りしないと届かない獲物を選ぶと、
+ * 獲物が動いて道を引き直すたびに大きな経路探索になる（1 フレームが重くなる）。上限の中で届かない獲物は狙わない。
  */
 const HUNT_PATH = 4000;
 
@@ -1365,7 +1365,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         r.anim += dt * WORK_RATE;
         faceToward(r, p.x, p.y);
         t.t += dt;
-        // 打つ瞬間（描く姿の「打つ」コマ）に、音と木屑・石片（薬草を摘む時は、小さな音と葉くず）。
+        // 打つ瞬間（描く姿の「打つ」フレーム）に、音と木屑・石片（薬草を摘む時は、小さな音と葉くず）。
         if (beatHit(r.anim - dt * WORK_RATE, r.anim)) {
           const herb = p.kind === 'herb';
           g.play(herb ? 'pick_up' : t.kind === 'chop' ? 'chop' : 'mine', p.x, p.y, 0.5);
@@ -1408,7 +1408,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         const side = (b.x - r.x) * ca + (b.y - r.y) * sa >= 0 ? 1 : -1;
         faceToward(r, r.x + ca * side, r.y + sa * side);
         t.t += dt;
-        // 鍬が土に入る瞬間（描く姿の「打つ」コマ）に、土を打つ鈍い音と土くれ。
+        // 鍬が土に入る瞬間（描く姿の「打つ」フレーム）に、土を打つ鈍い音と土くれ。
         // 実った畑では、穂を引き抜く瞬間に、茎のこすれる乾いた音と、こぼれる藁くず。
         if (beatHit(r.anim - dt * 2.5, r.anim)) {
           if (b.growth! >= 1) {
@@ -1478,7 +1478,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
         if (d <= HUNT_REACH) { t.phase = 1; t.t = 0; t.n = 0; }
         else {
           t.phase = 0;
-          // 柵の内にいて獲物が外なら、まず獲物に近い門の外へ出る（柵の内から獲物まで道を引くと、門まで回るだけで升目を多く調べる）。
+          // 柵の内にいて獲物が外なら、まず獲物に近い門の外へ出る（柵の内から獲物まで道を引くと、門まで回るだけでマスを多く調べる）。
           // 柵が立っている集落だけ（門の位置は、柵がなくても決まっている）。柵の内外を先に見て、建物をなめる回数を減らす。
           const gate = home.gates.length > 0 && inRing(home, r.x, r.y) && !inRing(home, an.x, an.y)
             && g.bOf(home).some((b) => isWall(b.type) && b.progress >= 1 && !b.broken) ? nearestGate(home, an.x, an.y) : null;
@@ -1491,7 +1491,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
             return;
           }
           walkTo(g, r, an.x, an.y, dt, 60, true, HUNT_PATH);
-          // このコマに引いた道が、上限まで探しても見つからなかった（回り道をしないと届かない）獲物は、あきらめて、もう狙わない。
+          // このフレームに引いた道が、上限まで探しても見つからなかった（回り道をしないと届かない）獲物は、あきらめて、もう狙わない。
           if (g.walkNodes > HUNT_PATH) { (r.huntGaveUp ??= []).push(an.id); r.pathFail = 0; r.task = null; return; }
           t.t += dt;
           if (t.t > 40) r.task = null;
@@ -1556,7 +1556,7 @@ function runTask(g: Game, r: Resident, dt: number): void {
       r.state = 'work';
       r.moving = false;
       r.anim += dt * 2;
-      // 小刀を引き切る瞬間（描く姿の「削る」コマ）に、木を削る小さな音と削り屑。
+      // 小刀を引き切る瞬間（描く姿の「削る」フレーム）に、木を削る小さな音と削り屑。
       if (beatHit(r.anim - dt * 2, r.anim)) {
         g.play('whittle', r.x, r.y, 0.35);
         g.addFx({ kind: 'chips', x: r.x + Math.cos(r.heading) * 3, y: r.y + Math.sin(r.heading) * 3, z: 8, life: 0.4, color: 'shaving', angle: r.heading - Math.PI / 2 });
@@ -2118,7 +2118,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     else {
       walkTo(g, r, foe.x, foe.y, dt, SPEAR_FAR - 4, false, fightCap(fd));
       // 敵へまっすぐ寄る道も見つからなかった（上限まで探しても見つからない・川向こうなど）敵は、少しの間狙わない。柵をすり抜けている
-      //   途中の死霊が、柵と家に挟まれた袋のそばにいる時など。敵が動くたびに大きな道探しをくり返さないため。その間はほかの届く敵へ向かう。
+      //   途中の死霊が、柵と家に挟まれた袋のそばにいる時など。敵が動くたびに大きな経路探索をくり返さないため。その間はほかの届く敵へ向かう。
       if (g.walkNoPath) giveUpFoe(g, r, foe.id);
     }
   }
@@ -2171,7 +2171,7 @@ export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: 
 const BOW_DRAW = Motion.BOW_DRAW, BOW_CD = 1.3;
 
 /**
- * 矢の外れる見込み（§36）：原因から決める。遠いほど・狙う敵が灯りの外にいるほど・雨や嵐や霧の日ほど外れやすい。
+ * 矢の外れる確率（§36）：原因から決める。遠いほど・狙う敵が灯りの外にいるほど・雨や嵐や霧の日ほど外れやすい。
  * 狩人は当てやすく、見張りが次ぐ。reach は届く広さ（その遠さで外れが最も多い）。
  */
 export function arrowMiss(g: Game, job: string, d: number, reach: number, foe: { x: number; y: number }): number {
@@ -2192,7 +2192,7 @@ function sightMiss(g: Game, at: { x: number; y: number }): number {
 /** 狩りの一矢を放つ遠さ（これより近づいてから射る）。 */
 const HUNT_REACH = 70;
 /**
- * 狩りの一矢が外れる見込み（§15・§36）：見張りの矢と同じく遠さ・闇・天気で外れやすくなり、
+ * 狩りの一矢が外れる確率（§15・§36）：見張りの矢と同じく遠さ・闇・天気で外れやすくなり、
  * 獲物は人より小さく、気づけば跳ねるので、見張りの矢より外れやすい。小さな兎は外れやすく、大きな猪は当てやすい。
  * 「狩る」の技が育つほど当たる。晴れた昼に並の腕（技 25 ほど）で放てば、前と同じく 6 割ほど当たる。
  */
@@ -2228,7 +2228,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   const reach = bow ? p.reach : Watch.DROP_REACH;
   // 弓は引きつけて射る（§45）：柵の外の仲間に迫る敵を先に、ほかは柵に近づいた敵だけ。遠くの敵に矢を使わない。
   //   石は真下へ落とす物なので、届く敵をそのまま。
-  // 柵の外の人は、届く所に敵がいる時だけ集める（敵のいない夜には集めない。集めるのは集落ごとにコマに一度）。
+  // 柵の外の人は、届く所に敵がいる時だけ集める（敵のいない夜には集めない。集めるのは集落ごとにフレームに一度）。
   let allies: { x: number; y: number }[] | null = null;
   if (!VOLLEY_HOLD) { VOLLEY_HOLD = Watch.VOLLEY.hold; VOLLEY_COVER = Watch.VOLLEY.cover; }
   const holdR = fenceR(g, home) + VOLLEY_HOLD; // 輪を広げている間は、一番外の柵から測る
@@ -2286,14 +2286,14 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   return true;
 }
 
-/** 引きつけて射る遠さと、外の仲間を守って射る近さ（watch.ts の VOLLEY。射手ごとに毎コマ使うので手元に写す）。 */
+/** 引きつけて射る遠さと、外の仲間を守って射る近さ（watch.ts の VOLLEY。射手ごとに毎フレーム使うので手元に写す）。 */
 let VOLLEY_HOLD = 0, VOLLEY_COVER = 0;
 /** 柵の外の人とみなす、柵からの遠さ（柵の上や門の中に立つ守り手を外の人に数えない。sortie.ts の SORTIE.out と同じ）。 */
 const OUT_MARGIN = 14;
 /** 柵の外の仲間（主人公・打って出た者・倒れた住民）。射手が守って射る（§45）。 */
 function alliesOutside(g: Game, s: Settlement): { x: number; y: number }[] {
   if (!VOLLEY_HOLD) { VOLLEY_HOLD = Watch.VOLLEY.hold; VOLLEY_COVER = Watch.VOLLEY.cover; }
-  // 集落ごとにコマに一度だけ集める（射手ごとに集め直さない）。
+  // 集落ごとにフレームに一度だけ集める（射手ごとに集め直さない）。
   const memo = g.alliesMemo.get(s.id);
   if (memo && memo.frame === g.frame) return memo.list;
   const R = fenceR(g, s), out: { x: number; y: number }[] = [];
@@ -2320,12 +2320,12 @@ const SPEAR_FAR = 30;
 const HOLD_R = 60;
 const SPEAR_NEAR = 24;
 /**
- * 夜の戦いで、敵へ寄る道探しの升目の上限。寄る先はふつう近く（届く道は小さな探しで見つかる）。届かない敵へ上限まで探すと一コマが重く、
- * 敵が少し動くたびに探し直すので、重いコマが続く（§46）。
+ * 夜の戦いで、敵へ寄る経路探索のマスの上限。寄る先はふつう近く（届く道は小さな探しで見つかる）。届かない敵へ上限まで探すと 1 フレームが重く、
+ * 敵が少し動くたびに探し直すので、重いフレームが続く（§46）。
  */
 const FIGHT_PATH = 2500;
 /**
- * 敵へまっすぐ寄る道探しの上限。警鐘で村の反対側の敵へ駆けつける時のように遠い敵は、回り道を含めて探す広さが遠さの二乗で増えるので、
+ * 敵へまっすぐ寄る経路探索の上限。警鐘で村の反対側の敵へ駆けつける時のように遠い敵は、回り道を含めて探す広さが遠さの二乗で増えるので、
  * 遠さを半径とする円より広く取る（届く敵をあきらめないように）。天井はふだんの歩みと同じ。届かない敵でも、探すのは狙わない間を
  * おいて敵ごとに一度ずつで、敵が動くたびには探さない。
  */
@@ -2440,7 +2440,7 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
   }
   if (toPost && (far || (!arrived && tookGiveUp(r)))) {
     // 柵の内の、持ち場のすぐそばで止まった時だけ、その夜はそこで立つ。柵の外や遠くで止まったのなら、今までどおり
-    //   着いたことにされた時は立ち（登り口でない所からは登らない）、諦めた時は次のコマから向かい直す。
+    //   着いたことにされた時は立ち（登り口でない所からは登らない）、諦めた時は次のフレームから向かい直す。
     const hold = fixed && dist(r.x, r.y, sp.x, sp.y) < HOLD_POST && inRing(home, r.x, r.y) && !wallBetween(g.world, r.x, r.y, sp.x, sp.y);
     if (hold) g.watchPostHold.set(r.id, { x: at.x, y: at.y, sx: r.x, sy: r.y, day: g.clock.day, nav: g.world.navVersion });
     if (hold || far) {
@@ -2628,7 +2628,7 @@ function onWall(b: Building, x: number, y: number): boolean {
     return Math.abs(dx * ca + dy * sa) < hw && Math.abs(-dx * sa + dy * ca) < hd;
   };
   if (box(b.x, b.y, b.w / 2 + 6, b.d / 2 + 6)) return true;
-  // 毎コマ人ごとに呼ぶので、読み込んだ関数を手元に写してから使う（CLAUDE.md。読み込みが巡るので、初めて呼ぶ時に写す）。
+  // 毎フレーム人ごとに呼ぶので、読み込んだ関数を手元に写してから使う（CLAUDE.md。読み込みが巡るので、初めて呼ぶ時に写す）。
   stairWall_ ??= Watch.stairWall; stairOf_ ??= Watch.stairOf;
   if (!stairWall_(b)) return false;
   const st = stairOf_(b).mid;
@@ -2655,7 +2655,7 @@ function plugSpot(g: Game, s: Settlement, b: Building): { x: number; y: number }
   const ox = b.x - s.x, oy = b.y - s.y, l = Math.hypot(ox, oy) || 1;
   for (const d of [16, 24, 34]) {
     const qx = b.x - (ox / l) * d, qy = b.y - (oy / l) * d;
-    if (standCell(g.world, qx, qy) < 0) continue; // 家などで立てる升目がない
+    if (standCell(g.world, qx, qy) < 0) continue; // 家などで立てるマスがない
     const p = standPoint(g, qx, qy);
     // 輪を広げている間の外の輪の壁なら、その輪の内（ringR は今の輪）。
     if (Math.hypot(p.x - s.x, p.y - s.y) < ringR(s, wallLv(b, s)) - 8 && !onWall(b, p.x, p.y)) return p;
@@ -2679,7 +2679,7 @@ function nightWatch(g: Game, r: Resident, dt: number): boolean {
   if (!home || !Watch.onWatch(g, r)) return false;
   dropDayTask(r);
   // 警鐘で起きた大人（§36）：戦い慣れていないので、一撃受けたら（か、退く体力を切ったら）聖堂へ退き、その警鐘の間はもう出ない。
-  const hit = g.watchRoused.get(home.id)?.get(r.id); // 毎コマ住民ごとに呼ぶので、Game の値を直に読む
+  const hit = g.watchRoused.get(home.id)?.get(r.id); // 毎フレーム住民ごとに呼ぶので、Game の値を直に読む
   // 主人公がそばで戦っていれば踏みとどまる（一撃受けても退かず、退く体力も下がる。§44）。
   // 打って出てついて行った者は、先頭のそばの立つ所で測る（§45）。
   const sortie = g.sortieOut.size ? followSpot(g, home, r) : null;
@@ -2952,7 +2952,7 @@ function wakeFromWraith(g: Game, r: Resident): void {
   }
   for (const id of [...b.occupants]) {
     const o = g.resident(id);
-    // 主人公は、逃げるかどうかを遊ぶ人が決める。もう逃げ始めている人はそのまま。
+    // 主人公は、逃げるかどうかをプレイヤーが決める。もう逃げ始めている人はそのまま。
     if (!o || !o.alive || o.id === g.heroRid || o.task?.kind === 'flee') continue;
     leave(g, o);
     setTask(g, o, 'flee', ch.doorX, ch.doorY, ch.id);
@@ -3117,7 +3117,7 @@ function marriages(g: Game, s: Settlement): void {
   const women = g.rOf(s).filter((r) => r.sex === 'f' && single(r));
   for (const m of g.rng.shuffle(men)) {
     const w = women.find((w) => Math.abs(w.age - m.age) < 14 && !w.parents.some((p) => p != null && m.parents.includes(p)));
-    // 一年は二十日（§33）。一年あたりの結ばれやすさを前と同じに保つため、一夜ごとの見込みは小さい。
+    // 一年は二十日（§33）。一年あたりの結ばれやすさを前と同じに保つため、一夜ごとの確率は小さい。
     if (!w || !g.rng.chance(0.05)) continue;
     // 墓守は皆に少し避けられる（§26 G）。
     if ((m.job === 'gravekeeper' || w.job === 'gravekeeper') && g.rng.chance(0.5)) continue;
@@ -3140,7 +3140,7 @@ export function births(g: Game, s: Settlement): void {
     const m = g.resident(f.spouseId);
     if (!m || !m.alive) continue;
     if (f.children.some((c) => { const ch = g.resident(c); return ch && ch.age < 2; })) continue;
-    // 一年は二十日（§33）。一夜ごとの見込みは、一年あたりで前と釣り合うように小さくする。
+    // 一年は二十日（§33）。一夜ごとの確率は、一年あたりで前と釣り合うように小さくする。
     if (!g.rng.chance(0.05)) continue;
     const sex = g.rng.chance(0.5) ? 'm' : 'f';
     const home = g.building(f.homeId);
@@ -3294,7 +3294,7 @@ export function regrowBlocked(g: Game, x: number, y: number, r: number): boolean
     if (at && near(at.x, at.y)) return true;
   }
   for (const a of g.animals) if (near(a.x, a.y)) return true;
-  // 屍者も（屍者は塞がった升目から歩き出せず、閉じ込められる）。宙を行く屍者（亡霊・鴉）は幹に当たらない。
+  // 屍者も（屍者は塞がったマスから歩き出せず、閉じ込められる）。宙を行く屍者（亡霊・鴉）は幹に当たらない。
   for (const u of g.undead) if (u.deadT <= 0 && u.burnT <= 0 && u.kind !== 'wraith' && u.kind !== 'crow' && near(u.x, u.y)) return true;
   return false;
 }

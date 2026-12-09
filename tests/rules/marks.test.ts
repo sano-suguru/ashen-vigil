@@ -1,4 +1,4 @@
-// 行き先の印（設計書 §31）：運んでいる資源・担いでいる亡骸・連れている人の届け先・画面端の矢印・F の札・初めて拾った時の助言。
+// 行き先の印（設計書 §31）：運んでいる資源・担いでいる亡骸・連れている人の届け先・画面端の矢印・F の表示・初めて拾った時の助言。
 import { describe, expect, test } from 'vitest';
 import * as Marks from '../../src/game/marks';
 import * as Funeral from '../../src/game/funeral';
@@ -12,7 +12,7 @@ import type { Settlement } from '../../src/game/types';
 import type { Game } from '../../src/game/game';
 import { newGame, run, teleport, place, toDay, fieldSpot, fencedOf, adultOf, addAdults } from '../helpers/game';
 
-/** 柵と門のある集落（始まりの柵の村）を主人公の集落にする（印の確かめだけのため。時を進めると戻る）。 */
+/** 柵と門のある集落（始まりの柵の村）を主人公の集落にする（印のテストだけのため。時を進めると戻る）。 */
 function fenced(g: Game): Settlement {
   const s = fencedOf(g);
   g.homeSid = s.id;
@@ -148,12 +148,12 @@ describe('資源の届け先', () => {
   });
 });
 
-describe('F の札', () => {
-  /** 建物の前に立たせて、札の言葉を返す。 */
+describe('F の表示', () => {
+  /** 建物の前に立たせて、表示の言葉を返す。 */
   function promptAt(g: Game, type: 'storehouse' | 'chapel', sid = g.home.id): string {
     const b = g.buildings.find((o) => o.sid === sid && o.type === type && o.progress >= 1)!;
     teleport(g, b.x, bodyRect(b).y1 + 4); // 触る距離は体（壁と軒）の縁から測る
-    // 話しかけられる人が近くにいれば札がそちらに取られるので、離しておく。
+    // 話しかけられる人が近くにいれば表示がそちらに取られるので、離しておく。
     for (const r of g.residents) if (Math.hypot(r.x - b.x, r.y - b.y) < 120) { r.x += 400; r.y += 400; }
     for (const n of g.npcs) if (Math.hypot(n.x - b.x, n.y - b.y) < 120) { n.x += 400; n.y += 400; }
     const t = findTarget(g);

@@ -23,7 +23,7 @@ function atHome(birth: 'farmer' | 'knight' = 'farmer', age?: number): Game {
   r.spouseId = null;
   r.children = [];
   r.answers = [5, 15, 30].filter((a) => a <= r.age).map((a) => ({ age: a, q: '', a: '' }));
-  // 結婚の申し出で止まらないように（申し出の確かめでは戻す）。
+  // 結婚の申し出で止まらないように（申し出のテストでは戻す）。
   g.life.proposalDay = 1e9;
   toDay(g);
   // 家のない騎士には、家を一つ建てておく（騎士も自分の家で流す。§29）。
@@ -94,10 +94,10 @@ describe('流れる（§26 D）', () => {
     const sp = g.makeResident(s.id, r.sex === 'm' ? 'f' : 'm', 25, 'gatherer', 'founder', r.x, r.y);
     // ほかの夫婦を解いておく（子は一つの集落で一夜に一人。一年は二十日なので、待つと長くなる）。
     for (const o of g.residents) if (o.spouseId != null && o !== r && o !== sp) o.spouseId = null;
-    // 獣の呪いを受けた人がいると、夜に家族が裂かれることがある（§28）。この確かめでは外しておく。
+    // 獣の呪いを受けた人がいると、夜に家族が裂かれることがある（§28）。このテストでは外しておく。
     for (const o of g.residents) o.curseDay = undefined;
     (g.world.mods as { wandererMul: number }).wandererMul = 0;
-    // 連れ合いが開拓者として発つと子は生まれないので、この確かめでは開拓者を出さない。
+    // 連れ合いが開拓者として発つと子は生まれないので、このテストでは開拓者を出さない。
     g.nextFoundDay = 1e9;
     Flow.marry(g, r, sp);
     s.stock.food += 500;
@@ -295,7 +295,7 @@ describe('人生と人生の間（§33 の 7・20）', () => {
     const b = reload(a.g);
     Flow.runBetween(a.g, 3);
     Flow.startBetween(b, 3);
-    // 一コマぶんずつ（世界の時で 30〜400 秒、ばらばらに）進める。
+    // 1 フレームぶんずつ（世界の時で 30〜400 秒、ばらばらに）進める。
     let k = 0;
     while (!b.flowing!.done) Flow.advance(b, 1e9, 30 + ((k++ * 97) % 370));
     expect(Flow.endBetween(b)).toEqual(Flow.endBetween(a.g));
