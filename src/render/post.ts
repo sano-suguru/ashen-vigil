@@ -76,7 +76,7 @@ const SHADE = `
  * スマホの GPU には mediump を 16 ビットの浮動小数で計算するものがあり、そこでは大きな値に精度がなく（512 を超えると 0.5 刻み）、
  * 65504 を超えるとあふれる。大きな値を入れると模様がブロック状に崩れたり消えたりする。そのため：
  * - グリッドの値 h は NOISE_P マスごとに繰り返す（グリッドの位置を巻き戻してから引く）。中の計算はどこも 32 を超えない。
- * - fbm は、画面の位置 s（小さい）と、オクターブごとのずれを受け取る。カメラや流れで大きくなるずれは、
+ * - fbm は、小さな位置 s（霧の模様では画面の真ん中から地面の上のずれ。引くほど大きくなるが数マスに収まる）と、オクターブごとのずれを受け取る。カメラや流れで大きくなるずれは、
  *   JS の倍精度でオクターブの倍率を掛けてから周期に巻き戻して渡す（octaves）。オクターブの倍率は 2.03 のまま（2 にするとグリッドが揃って筋が出る）。
  * - 巻き戻したずれ（0..NOISE_P）も 16 ビットでは 1/64 マス刻みになり、カメラを動かすと霧が数画素ずつ跳ねる。
  *   ずれと、それを足した位置だけは highp で持つ（HP。使えない GPU では mediump のまま：崩れはしない）。
@@ -116,13 +116,16 @@ export const FOG_SPAN = 85;
  * 霧の模様を地面に貼り付けるための写し。画面の真ん中からのずれ（0..1 の画面の割合）を、地面の上のずれ（模様のマス）へ移す行列 m と、
  * カメラの位置（模様のマス。大きくてよい：fogOffsets が周期に巻き戻す）。模様は地面の上で縦横同じ細かさなので、画面では縦に潰れ、カメラを回すと一緒に回る。
  */
-export interface FogMap { m: [number, number, number, number]; x: number; y: number }
+export interface FogMap { m: [number, number, number, number]; x: number; y: number; /** カメラの回転の cos・sin（穢れの霧の縁を地面に貼り付ける）。 */ rot: [number, number] }
 
-/** いまのカメラ（zoom は画面の画素あたり。W・H は画面の画素）で、霧の模様の写しを作る（camera.ts の toWorld と同じ写し）。 */
+/**
+ * いまのカメラで、霧の模様の写しを作る（camera.ts の toWorld と同じ写し）。zoom と W・H は同じ画素で測る
+ * （描画中の cam.zoom は dpr 倍で、cam.w・cam.h は CSS 画素なので、ここでは読まずに画面の画素の W・H を受け取る）。
+ */
 export function fogMap(cam: { x: number; y: number; angle: number; zoom: number }, W: number, H: number): FogMap {
   const c = Math.cos(cam.angle), s = Math.sin(cam.angle);
   const ax = W / cam.zoom / FOG_SPAN, ay = H / (cam.zoom * SQ) / FOG_SPAN;
-  return { m: [ax * c, ay * s, -ax * s, ay * c], x: cam.x / FOG_SPAN, y: cam.y / FOG_SPAN };
+  return { m: [ax * c, ay * s, -ax * s, ay * c], x: cam.x / FOG_SPAN, y: cam.y / FOG_SPAN, rot: [c, s] };
 }
 
 /** 霧の模様（G）と穢れの霧のむら（B）のずれ。カメラの位置（模様のマス）と流れ（time は巻き戻さない）から。 */
@@ -208,7 +211,7 @@ const FS: Record<string, string> = {
     uniform vec3 sun;
     uniform vec3 amb;
     uniform vec3 fogDay;
-    uniform vec4 taint[${MAX_TAINT}];${VEIL}${SHADE}
+    uniform vec4 taint[${MAX_TAINT}]; uniform vec2 tRot;${VEIL}${SHADE}
 ${NOISE}
     // 人物の画素か：面の向きの絵で、人物だけに塗る向き（renderer.ts の spriteNormal。積み重ねの絵では出ない値）。
     bool isFigure(vec3 n){ return abs(n.x) < 0.03 && abs(n.y - 0.6) < 0.03 && abs(n.z - 0.8) < 0.03; }
@@ -273,8 +276,10 @@ ${NOISE}
         // 縁を、場所に貼り付いたノイズでちぎれた形にする（きれいな楕円にしない）。模様の大きさは霧の大きさに合わせる。
         // ノイズはゆっくり流れ、霧の縁が少しずつ形を変える（流れは JS で求めた tF。1000 秒で一周する円の上を動く）。
         // 場所ごとに模様をずらす分（t.w。JS で周期に巻き戻した値）は、オクターブごとに先に周期へ巻き戻す（16 ビットの精度でも細かい形が震えないように）。
+        // ノイズは、カメラの回転を戻した地面の向きで引く（中のむらと一緒に、カメラを回すと地面と回るように）。
         float ci = t.w;
-        float w = fbm(d * 1.8, mod(mod(vec4(ci, 0., ci * ${OCT[1]}, 0.), ${NOISE_P}.) + tF01, ${NOISE_P}.), mod(mod(vec4(ci * ${OCT[2]}, 0., ci * ${OCT[3]}, 0.), ${NOISE_P}.) + tF23, ${NOISE_P}.));
+        vec2 dg = vec2(tRot.x * d.x + tRot.y * d.y, tRot.x * d.y - tRot.y * d.x);
+        float w = fbm(dg * 1.8, mod(mod(vec4(ci, 0., ci * ${OCT[1]}, 0.), ${NOISE_P}.) + tF01, ${NOISE_P}.), mod(mod(vec4(ci * ${OCT[2]}, 0., ci * ${OCT[3]}, 0.), ${NOISE_P}.) + tF23, ${NOISE_P}.));
         tn = max(tn, 1. - smoothstep(0.35, 1.0, length(d) * max(0.58, 0.3 + w * 1.4)));
       }
       float tf = tn * (0.25 + 0.3 * sk.b);
@@ -511,7 +516,7 @@ export class Post {
       cK: cl.k,
       amb: p.amb,
       flash: p.flash, moon: p.moon, sun: p.sun, sunK: p.sunK, grade: p.grade, gradeWarm: p.gradeWarm, mini: p.mini, dk: p.dk, fogK: p.fog,
-      fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), veil: p.veil, veilA: p.veilA, tF01, tF23, grain,
+      fogDay: p.fogDay, res: [W, H], taint: { vec4: taint }, taintN: Math.min(MAX_TAINT, p.taint.length), tRot: p.fogMap.rot, veil: p.veil, veilA: p.veilA, tF01, tF23, grain,
     });
     mark?.('仕上げ：光と霧');
   }
