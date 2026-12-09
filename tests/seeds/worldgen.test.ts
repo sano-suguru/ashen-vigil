@@ -1,4 +1,4 @@
-// 多くの種での約束：世界の生成の「最低限と上限」（設計書 §15・§17・§18）。種 1〜8 で、どの世界でも守られるかを見る。
+// 多くの種での約束：世界の生成の「下限と上限」（設計書 §15・§17・§18）。種 1〜8 で、どの世界でも守られるかを見る。
 import { describe, expect, test } from 'vitest';
 import { World } from '../../src/world/world';
 import { TRAITS, type TraitId } from '../../src/world/traits';
