@@ -13,7 +13,11 @@ import * as Funeral from '../../src/game/funeral';
 import { PROWLING } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
 import { ringR } from '../../src/game/ring';
-import { newGame, run, noRaids, toDay, jumpToDusk, jumpToDawn, addAdults, adultOf, reload, fieldSpot, fencedOf, knightOf } from '../helpers/game';
+import { newGame, run, noRaids, toDay, jumpToDusk, jumpToDawn, addAdults, adultOf, reload, fieldSpot, fencedOf, knightOf, teleport } from '../helpers/game';
+import type { NpcKnight, Settlement } from '../../src/game/types';
+import { outdoorsOf, whereIs, levelOf } from '../../src/game/whereabouts';
+import { preyNpc, R_GROUND, H_GONE } from '../../src/game/height';
+import * as Oath from '../../src/game/oath';
 
 /** 夜にして、夕暮れから人狼が変わる時刻を過ぎるまで進める。 */
 function toTurn(g: Game): void {
@@ -332,6 +336,116 @@ describe('人狼：変わる夜と戻る朝', () => {
     expect(g2.undead.some((u) => u.kind === 'werewolf')).toBe(false);
     expect(r2.inside).not.toBe(PROWLING);
     expect(r2.beast).toBeUndefined();
+  });
+});
+
+describe('人狼：呪われた NPC の騎士（§28）', () => {
+  /** 主人公のそばの柵の村の騎士を、今夜変わるように呪う。記録の位置は体から遠くへ離しておく（記録は誓った時のまま動かない）。 */
+  function cursedKnight(): { g: Game; s: Settlement; n: NpcKnight; kr: Resident } {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    addAdults(g, s, 4);
+    teleport(g, s.x, s.y + 60);
+    toDay(g);
+    const n = knightOf(g, s)!;
+    const kr = g.resident(n.rid!)!;
+    kr.curseDay = g.clock.day - (WOLF.first - 1);
+    kr.x = n.x + 900; kr.y = n.y;
+    return { g, s, n, kr };
+  }
+
+  /** 騎士が獣になるコマまで進める。 */
+  function toKnightTurn(g: Game, kr: Resident): Undead {
+    jumpToDusk(g);
+    expect(run(g, WOLF.after + 5, { until: () => kr.beast != null })).toBe(true);
+    return beastOf(g, kr);
+  }
+
+  test('変わる夜、騎士は体のいる所で獣になる。その間、体は外にいない（狙われず、見回りにも出ない）', () => {
+    const { g, n, kr } = cursedKnight();
+    const u = toKnightTurn(g, kr);
+    expect(Math.hypot(u.x - n.x, u.y - n.y)).toBeLessThan(20);
+    expect(whereIs(g, kr)?.inside).toBe(PROWLING);
+    expect(outdoorsOf(g, kr)).toBeNull();
+    expect(levelOf(g, kr)).toBe(H_GONE);
+    expect(preyNpc(R_GROUND, n)).toBe(false);
+    const at = { x: n.x, y: n.y };
+    run(g, 3);
+    expect(n.x).toBe(at.x);
+    expect(n.y).toBe(at.y);
+    expect(n.moving).toBe(false);
+  });
+
+  test('夜明けに、獣のいた所で騎士の体に戻って眠り込む。眠っている間は動かず、そばで体を見た住民に正体が知られる', () => {
+    const { g, s, n, kr } = cursedKnight();
+    const u = toKnightTurn(g, kr);
+    u.x += 10;
+    const at = { x: u.x, y: u.y };
+    jumpToDawn(g);
+    expect(kr.beast).toBeUndefined();
+    expect(Math.hypot(n.x - at.x, n.y - at.y)).toBeLessThan(12);
+    expect(kr.slumberT).toBeGreaterThan(0);
+    expect(outdoorsOf(g, kr)).toBe(n);
+    expect(preyNpc(R_GROUND, n)).toBe(true);
+    // 眠っている間は動かない。
+    const p = { x: n.x, y: n.y };
+    for (const o of g.rOf(s)) if (o !== kr) { if (o.inside != null) Residents.leave(g, o); o.x = n.x + 3000; o.y = n.y; o.task = null; }
+    g.body.x = n.x; g.body.y = n.y + 150; // 見えない所に（離れすぎると集落が数字に畳まれる）
+    kr.exposedDay = undefined;
+    run(g, 1);
+    expect(g.detailed.has(s.id)).toBe(true);
+    expect(n.x).toBe(p.x);
+    expect(n.y).toBe(p.y);
+    // 記録の所ではなく、体の所で見つかる。
+    kr.x = n.x + 900;
+    const o = g.rOf(s).find((x) => x !== kr && x.age >= 15 && x.job !== 'knight' && x.id !== g.heroRid)!;
+    o.x = kr.x + 5; o.y = kr.y;
+    Werewolf.update(g, 0.01);
+    expect(kr.exposedDay).toBeUndefined();
+    o.x = n.x + 10; o.y = n.y;
+    Werewolf.update(g, 0.01);
+    expect(kr.exposedDay).toBe(g.clock.day);
+  });
+
+  test('獣が討たれれば、騎士も死ぬ。亡骸は獣の倒れた所に残る', () => {
+    const { g, n, kr } = cursedKnight();
+    const u = toKnightTurn(g, kr);
+    u.x = n.x + 40; u.y = n.y;
+    Werewolf.slain(g, u);
+    expect(kr.alive).toBe(false);
+    expect(n.dead).toBe(true);
+    const c = g.corpses.find((o) => o.rid === kr.id)!;
+    expect(Math.hypot(c.x - u.x, c.y - u.y)).toBeLessThan(12);
+  });
+
+  test('獣の姿のまま保存して読み込むと、騎士は体で人へ戻る', () => {
+    const { g, kr } = cursedKnight();
+    toKnightTurn(g, kr);
+    const g2 = reload(g);
+    const kr2 = g2.resident(kr.id)!;
+    expect(kr2.beast).toBeUndefined();
+    const n2 = g2.npcs.find((o) => o.rid === kr.id)!;
+    expect(outdoorsOf(g2, kr2)).toBe(n2);
+  });
+
+  test('正体が知られて追い出された騎士は、誓いを終えて体が消え、務めのない流れ者になる（同じ人が二人にならない）', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s = fencedOf(g);
+    const n = knightOf(g, s)!;
+    const kr = g.resident(n.rid!)!;
+    kr.curseDay = g.clock.day - 5;
+    kr.turnedDay = g.clock.day - 3;
+    kr.exposedDay = g.clock.day;
+    jumpToDusk(g);
+    kr.beastDay = g.clock.day; // 今夜は変わったことにする（遠くの夜の決め方で数がずれないように）
+    jumpToDawn(g);
+    expect(kr.trip?.kind).toBe('wanderer');
+    expect(kr.job).toBe('none');
+    expect(g.npcs.some((o) => o.rid === kr.id && !o.gone)).toBe(false);
+    expect(Oath.knightsOf(g, s)).not.toContain(n);
   });
 });
 

@@ -12,7 +12,7 @@ import { treeVariant } from '../art/models';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
-import { whereIs } from '../game/whereabouts';
+import { whereIs, npcAfoot } from '../game/whereabouts';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
 import { RELIC } from '../art/scatter';
@@ -62,7 +62,7 @@ import { hordeEvening, hordeFires } from '../game/horde';
 import { iconCanvas } from '../ui/pixelart';
 import { wrapLines } from './wrap';
 import { bellFrame } from '../game/settlement';
-import { HEART_BEAT } from '../game/constants';
+import { HEART_BEAT, PROWLING } from '../game/constants';
 
 export { Camera, FRAME_STD, FRAME_MIN, FRAME_MAX } from './camera';
 /** 箱庭のぼかしの、いちばん引いた時の強さ（画面の上端でぼかした絵をどれだけ混ぜるか）。 */
@@ -1813,7 +1813,7 @@ export class Renderer {
 
     // NPC の騎士。
     for (const n of g.npcs) {
-      if (lapsing || n.gone || !inView(n.x, n.y)) continue;
+      if (lapsing || n.gone || n.inside === PROWLING || !inView(n.x, n.y)) continue; // 獣の姿で出ている騎士の体はどこにもいない
       if (n.dead && n.actionT > 6) continue;
       list.push({ key: keyOf(n.x, n.y), draw: () => { this.figTint = n.dead ? null : XRAY_ALLY; this.drawNpc(g, n, ex.time); this.figTint = null; } });
     }
@@ -2954,7 +2954,8 @@ export class Renderer {
     this.shadow(n.x, n.y, 6, 0.35);
     let pose: 'idle' | 'walk' | 'attack' | 'hurt' | 'down' = 'idle';
     let frame = Math.floor(n.anim);
-    if (n.dead) pose = 'down';
+    // 倒れた騎士と、夜明けに人へ戻って眠り込んだ呪われた騎士（§28）は、伏せた姿。
+    if (n.dead || (n.rid != null && g.resident(n.rid)?.slumberT != null)) pose = 'down';
     else if (n.action === 'attack') { pose = 'attack'; frame = n.actionT < 0.2 ? 0 : n.actionT < 0.38 ? 1 : 2; }
     else if (n.action === 'hurt') pose = 'hurt';
     else if (n.moving) pose = 'walk';
@@ -3060,7 +3061,7 @@ export class Renderer {
     if (g.body.inside == null) add(g.body.x, g.body.y, SHY);
     // 住民は描く者だけ（主人公自身と騎士の住民は、主人公と騎士として数える）。
     for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight') add(r.x, r.y, SHY);
-    for (const n of g.npcs) if (!n.dead) add(n.x, n.y, SHY);
+    for (const n of g.npcs) if (npcAfoot(n)) add(n.x, n.y, SHY);
     for (const a of g.animals) if (a.state !== 'down') add(a.x, a.y, SHY);
     for (const u of g.undead) if (u.deadT <= 0 && !u.lurk && !u.hang) add(u.x, u.y, SHY_UNDEAD);
     const cam = this.cam;
@@ -3453,7 +3454,7 @@ export class Renderer {
         const p = poseOf(g, r); // 見張り台・石壁の上の者は、描く所の頭の上に
         speakers.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + residentTopOf(r) + 6, text: r.sayText });
       }
-      for (const n of g.npcs) if (!n.dead && !n.gone && n.sayText && (n.sayT ?? 0) >= 0.25) speakers.push({ x: n.x, y: n.y, z: KNIGHT_TOP, text: n.sayText });
+      for (const n of g.npcs) if (npcAfoot(n) && n.sayText && (n.sayT ?? 0) >= 0.25) speakers.push({ x: n.x, y: n.y, z: KNIGHT_TOP, text: n.sayText });
     }
     for (const r of speakers) {
       const s = cam.toScreen(r.x, r.y, r.z);

@@ -24,9 +24,9 @@ import { nearestSettlement, chapelOf } from './settlement';
 import { personLabel } from './lines';
 import { tally } from './tally';
 import * as Watch from './watch';
-import { outdoorsOf as outdoorsOf_ } from './whereabouts';
+import { outdoorsOf as outdoorsOf_, whereIs as whereIs_, knightBody } from './whereabouts';
 /** 人の居場所（whereabouts.ts）。毎コマ住民の数だけ呼ぶので、手元に写す。 */
-const outdoorsOf = outdoorsOf_;
+const outdoorsOf = outdoorsOf_, whereIs = whereIs_;
 
 export const WOLF = {
   /** 獣の姿に傷を負わされた時に呪われる見込み。 */
@@ -167,13 +167,15 @@ export function update(g: Game, dt: number): void {
     r.slumberT -= dt;
     r.moving = false;
     r.task = null;
-    if (r.exposedDay == null) {
-      if (!k.dead && k.inside == null && dist(k.x, k.y, r.x, r.y) < WOLF.seeHero) expose(g, r, 'hero');
+    // 眠っている所（騎士は体の所。whereabouts.ts）。
+    const lie = whereIs(g, r);
+    if (r.exposedDay == null && lie) {
+      if (!k.dead && k.inside == null && dist(k.x, k.y, lie.x, lie.y) < WOLF.seeHero) expose(g, r, 'hero');
       else {
         const by = g.residents.find((o) => {
           if (o === r || !o.alive || o.sid !== r.sid || o.sid < 0 || o.slumberT != null || o.id === g.heroRid || o.age < 15) return false;
-          const at = outdoorsOf(g, o); // 騎士は体の所（whereabouts.ts）
-          return !!at && Math.abs(at.x - r.x) < WOLF.seeResident && dist(at.x, at.y, r.x, r.y) < WOLF.seeResident;
+          const at = outdoorsOf(g, o); // 見る側も、騎士は体の所
+          return !!at && Math.abs(at.x - lie.x) < WOLF.seeResident && dist(at.x, at.y, lie.x, lie.y) < WOLF.seeResident;
         });
         if (by) expose(g, r, 'resident', by);
       }
@@ -197,10 +199,11 @@ export function update(g: Game, dt: number): void {
 /** 一人ずつ動かしている所にいるか（その夜、本当に獣になる）。 */
 function here(g: Game, r: Resident): boolean {
   if (r.id === g.heroRid) return !g.body.dead && !g.flowing;
-  return !r.trip && r.sid >= 0 && g.detailed.has(r.sid);
+  // 体のない騎士（whereIs が null）は、変わる所がない。
+  return !r.trip && r.sid >= 0 && g.detailed.has(r.sid) && whereIs(g, r) != null;
 }
 
-/** 獣になる。家の中にいれば、戸を内から破って出る。 */
+/** 獣になる。その人のいる所（騎士は体の所）で変わり、家の中にいれば、戸を内から破って出る。 */
 export function turn(g: Game, r: Resident): Undead {
   const day = g.clock.day;
   r.beastDay = day;
@@ -209,9 +212,27 @@ export function turn(g: Game, r: Resident): Undead {
   const k = g.body;
   // 高い所の上で変われば、登り口に下りてから（獣を建物の上に出さない。§36）。
   if (isHero) Watch.dropHero(g); else Watch.dropResident(g, r);
-  const inside = isHero ? k.inside : r.inside;
+  const at = whereIs(g, r) ?? r;
+  const inside = at.inside;
   const b = inside != null && inside >= 0 ? g.building(inside) : undefined;
-  let x = isHero ? k.x : r.x, y = isHero ? k.y : r.y;
+  let x = at.x, y = at.y;
+  // 騎士の体は、獣の間どこにもいない（見回り・守りに出ない）。務めの途中なら、やめる。
+  const n = knightBody(g, r);
+  if (n) {
+    n.inside = PROWLING;
+    n.moving = false;
+    n.action = 'none';
+    n.actionT = 0;
+    n.path = [];
+    n.pathFor = '';
+    n.patrol = -1;
+    n.assault = undefined;
+    n.duel = undefined;
+    n.guardRid = undefined;
+    // 担いでいた鉄は、変わった所に落ちる（世界から消さない。npc.ts の fall と同じ）。
+    if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, res: 'iron', amt: n.haul.got });
+    n.haul = undefined;
+  }
   if (b) {
     b.occupants = b.occupants.filter((id) => id !== r.id);
     x = b.doorX; y = b.doorY + 4;
@@ -303,20 +324,26 @@ export function onDawn(g: Game): void {
   if (cursedCount(g) > 0) g.wolfFree = g.clock.day;
 }
 
-/** 人へ戻す。slumber なら、その場に倒れて眠る（主人公は眠らずに目を覚ます）。 */
-function unturn(g: Game, r: Resident, u: Undead, slumber: boolean): void {
+/** 獣のいた所で、人の体に戻す（主人公は体、騎士は騎士の体も）。 */
+function backToPerson(g: Game, r: Resident, u: Undead): { x: number; y: number } {
   const p = Residents.standPoint(g, u.x, u.y);
   r.beast = undefined;
   r.inside = null;
   r.x = p.x; r.y = p.y;
+  if (r.id === g.heroRid) { g.body.inside = null; g.body.x = p.x; g.body.y = p.y; }
+  const n = knightBody(g, r);
+  if (n) { n.inside = null; n.x = p.x; n.y = p.y; n.moving = false; n.path = []; n.pathFor = ''; }
+  return p;
+}
+
+/** 人へ戻す。slumber なら、その場に倒れて眠る（主人公は眠らずに目を覚ます。騎士も体で眠る）。 */
+function unturn(g: Game, r: Resident, u: Undead, slumber: boolean): void {
+  backToPerson(g, r, u);
   r.task = null;
   r.path = [];
   r.state = 'idle';
   r.muddyDay = g.clock.day;
   if (r.id === g.heroRid) {
-    const k = g.body;
-    k.inside = null;
-    k.x = p.x; k.y = p.y;
     if (slumber) {
       g.wokeAfield = true;
       const v = u.victims ?? [];
@@ -360,6 +387,7 @@ export function banish(g: Game, r: Resident, byHero: boolean): string {
   const innocent = r.curseDay == null;
   const to = nearestSettlement(g, s.x, s.y, (o) => !o.fallen && o.id !== s.id);
   if (r.inside != null && r.inside >= 0) Residents.leave(g, r);
+  if (r.job === 'knight') leaveOath(g, r, s); // 体の所から旅立つ
   startTrip(g, r, 'wanderer', to, to?.x ?? r.x, to?.y ?? r.y);
   r.trip!.from = -1;
   r.origin = 'wanderer';
@@ -378,6 +406,24 @@ export function banish(g: Game, r: Resident, byHero: boolean): string {
     : `${s.id === g.homeSid ? '' : s.name + 'で、'}皆が${r.name}を人狼と${known ? 'して' : '疑い'}、集落から追い出した。`;
   g.report(s, text, 'bad', true);
   return text;
+}
+
+/**
+ * 追い出された騎士は、誓いを終えて務めのない人に戻る（§28）。体を集落に残さない（同じ人が二人にならない）。
+ * 聖堂の剣と鎧は聖堂に返る（体ごと消すので、持っていかない）。仕える集落が落ちた騎士の誓いの終わり方（hero.ts の endOath）にならう。
+ */
+function leaveOath(g: Game, r: Resident, s: Settlement): void {
+  const n = knightBody(g, r);
+  if (n) {
+    r.x = n.x; r.y = n.y;
+    if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, res: 'iron', amt: n.haul.got });
+    g.npcs = g.npcs.filter((o) => o !== n);
+  }
+  r.oathGear = undefined;
+  r.job = 'none';
+  r.look = { ...r.look, job: 'none' };
+  s.knightGoneDay = g.clock.day;
+  g.residentsChanged();
 }
 
 /** 正体の知られていない集落で、獣が出た翌朝：住民は兆しの多い者を疑い、追い出すことがある。兆しには紛れがある。 */
@@ -430,11 +476,9 @@ function farNight(g: Game, r: Resident, night: number): void {
 export function slain(g: Game, u: Undead): void {
   const r = personOf(g, u);
   if (!r || !r.alive) return;
-  const p = Residents.standPoint(g, u.x, u.y);
-  r.beast = undefined;
-  r.inside = null;
-  r.x = p.x; r.y = p.y;
-  if (r.id === g.heroRid) { g.body.inside = null; g.body.x = p.x; g.body.y = p.y; g.resting = false; }
+  // 亡骸は獣の倒れた所に（騎士は体ごと。Residents.die が体の所に亡骸を置く）。
+  backToPerson(g, r, u);
+  if (r.id === g.heroRid) g.resting = false;
   r.exposedDay = r.exposedDay ?? g.clock.day;
   const s = g.settlement(r.sid);
   g.report(s, `獣が倒れ、人の姿に戻った。${s && s.id !== g.homeSid ? s.name + 'の' : ''}${r.name}（${personLabel(r.age, r.job, r.sex)}）だった。`, 'death', true);
@@ -449,7 +493,7 @@ export function fold(g: Game, s: Settlement): void {
     u.deadT = 9;
     if (!r || !r.alive) continue;
     unturn(g, r, u, false);
-    if (r.id === g.heroRid) continue; // 主人公は獣のいた所で人に戻る（家には入れない）
+    if (r.id === g.heroRid || r.job === 'knight') continue; // 主人公は獣のいた所で人に戻る（家には入れない）。騎士は体で立つ（家に入らない）
     const home = Residents.shelterOf(g, r, s);
     if (home) Residents.enter(g, r, home);
   }
@@ -467,6 +511,7 @@ export function onLoad(g: Game): void {
   g.undead = g.undead.filter((u) => u.kind !== 'werewolf');
   for (const r of g.residents) if (r.inside === PROWLING) { r.inside = null; r.beast = undefined; }
   if (g.body.inside === PROWLING) g.body.inside = null;
+  for (const n of g.npcs) if (n.inside === PROWLING) n.inside = null;
 }
 
 // ---- 流れ者が持ち込む ----

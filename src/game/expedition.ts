@@ -30,6 +30,7 @@ import * as Jobs from './jobs';
 import { heroOf as heroOfGame, mark as heroMark } from './hero';
 import { holdFor } from './residents';
 import { tally } from './tally';
+import { npcAfoot } from './whereabouts';
 
 /** 運べる量の基本（鉄・食料・薬草・木材・石を合わせて）。 */
 export const CARRY_MAX = 10;
@@ -732,7 +733,7 @@ function updateSites(g: Game): void {
   const day = g.clock.day;
   const knights: { x: number; y: number }[] = [];
   if (!k.dead) knights.push(k);
-  for (const n of g.npcs) if (!n.dead && !n.gone && (n.patrol >= 0 || n.duel != null)) knights.push(n);
+  for (const n of g.npcs) if (npcAfoot(n) && (n.patrol >= 0 || n.duel != null)) knights.push(n);
   if (!knights.length) return;
   for (const s of g.world.sites) {
     if (!Miasma.altarUp(g, s)) continue;

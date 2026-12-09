@@ -978,4 +978,6 @@ export interface NpcKnight {
   ironDay?: number;
   /** 付き添っている旅人の住民 ID（§26 I）。 */
   guardRid?: number;
+  /** 呪われた騎士が獣の姿で外にいる間は PROWLING（住民・主人公と同じ。その間、体はどこにもいない。§28）。 */
+  inside?: number | null;
 }

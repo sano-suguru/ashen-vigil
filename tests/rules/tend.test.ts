@@ -8,7 +8,7 @@ import { chapelOf } from '../../src/game/settlement';
 import * as Residents from '../../src/game/residents';
 import * as Hero from '../../src/game/hero';
 import * as Funeral from '../../src/game/funeral';
-import { priestHeal } from '../../src/game/body';
+import { herbalistCure, priestHeal } from '../../src/game/body';
 import { RING_R } from '../../src/game/constants';
 import { addAdults, fencedOf, jumpToDusk, knightOf, newGame, noRaids, run, teleport, toDay, walk, fieldSpot } from '../helpers/game';
 
@@ -414,6 +414,89 @@ describe('聖堂に籠もった主人公（§40）', () => {
     const before = g.body.hp;
     expect(run(g, 10, { keepKnight: false, until: () => o.hp >= 80 })).toBe(true);
     expect(g.body.hp).toBeLessThan(before + g.body.maxHp * 0.1);
+  });
+});
+
+describe('話しかけて感染を治してもらう（§40）', () => {
+  test('昼に司祭に傷を診てもらった日でも、話しかければ感染は治してもらえる（傷の手当てだけが一日に一度）', () => {
+    const g = newGame();
+    const s = g.home;
+    const r = Hero.heroOf(g)!;
+    g.body.hp = g.body.maxHp * 0.3;
+    s.stock.herb = 5;
+    priestHeal(g, s);
+    expect(g.body.healedDay).toBe(g.clock.day);
+    Funeral.infect(g, r);
+    expect(priestHeal(g, s)).toContain('感染が引いていく');
+    expect(r.infectedDay).toBeUndefined();
+    // 傷はもう診ない。
+    g.body.hp = g.body.maxHp * 0.3;
+    const hp = g.body.hp;
+    expect(priestHeal(g, s)).toContain('今日はもう');
+    expect(g.body.hp).toBe(hp);
+  });
+
+  /** 集落の薬師（いなければ大人の一人を薬師にする）を、柵のそばに立たせる。 */
+  function herbalist(g: Game, s: Settlement): Resident {
+    const h = g.rOf(s).find((o) => o.job === 'herbalist' && o.age >= 15)
+      ?? g.rOf(s).find((o) => o.age >= 15 && o.id !== g.heroRid && o.job !== 'knight' && o.job !== 'priest')!;
+    h.job = 'herbalist';
+    if (h.inside != null) Residents.leave(g, h);
+    h.x = s.x; h.y = s.y + 20;
+    return h;
+  }
+
+  test('薬師に話しかければ、薬草で主人公の感染を治してもらえる（司祭のいない集落でも）', () => {
+    const g = newGame();
+    const s = g.home;
+    for (const p of g.rOf(s).filter((o) => o.job === 'priest')) p.job = 'farmer';
+    const h = herbalist(g, s);
+    const r = Hero.heroOf(g)!;
+    Funeral.infect(g, r);
+    s.stock.herb = 3;
+    const msg = herbalistCure(g, s, h);
+    expect(msg).toContain(h.name);
+    expect(msg).toContain('感染');
+    expect(r.infectedDay).toBeUndefined();
+    // 薬師のいる集落では、薬草一つで二人を治せる（§26 G）。
+    expect(s.stock.herb).toBe(2.5);
+  });
+
+  test('薬草が足りなければ、薬師は治せない（祈りで遅らせることもしない）', () => {
+    const g = newGame();
+    const s = g.home;
+    const h = herbalist(g, s);
+    const r = Hero.heroOf(g)!;
+    Funeral.infect(g, r);
+    const day = r.infectedDay;
+    s.stock.herb = 0;
+    expect(herbalistCure(g, s, h)).toContain('薬草');
+    expect(r.infectedDay).toBe(day);
+  });
+
+  test('柵から遠く離れた薬師（沼へ摘みに出ている）は、蓄えの薬草を使えないので治せない', () => {
+    const g = newGame();
+    const s = g.home;
+    const h = herbalist(g, s);
+    const r = Hero.heroOf(g)!;
+    Funeral.infect(g, r);
+    s.stock.herb = 3;
+    h.x = s.x + RING_R + 400;
+    herbalistCure(g, s, h);
+    expect(r.infectedDay).not.toBeUndefined();
+    expect(s.stock.herb).toBe(3);
+  });
+
+  test('昼に傷を診てもらった日でも、薬師は感染を治す', () => {
+    const g = newGame();
+    const s = g.home;
+    const h = herbalist(g, s);
+    const r = Hero.heroOf(g)!;
+    g.body.healedDay = g.clock.day;
+    Funeral.infect(g, r);
+    s.stock.herb = 3;
+    herbalistCure(g, s, h);
+    expect(r.infectedDay).toBeUndefined();
   });
 });
 

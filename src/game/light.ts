@@ -14,6 +14,8 @@ import { darkness } from './time';
 const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
 import { forging, hasBlacksmith } from './expedition';
 import { fellBy as fellBy_ } from './past';
+import { npcAfoot as npcAfoot_ } from './whereabouts';
+const npcAfoot = npcAfoot_;
 
 /** 鍛冶場の炉の真ん中の、建物の真ん中からのずれ（世界の長さ）。模型の一つ目の灯り（炉の火）を、模型から作った表から写す。 */
 const SMITHY = MODEL_DATA.smithy;
@@ -169,7 +171,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   // 大群の日の午後から夜明けまで、門の内側に篝火を足す（§33 の 29）。
   if (hordeEvening(g)) for (const p of hordeFires(g)) if (near(p.x, p.y)) out.push({ x: p.x, y: p.y, z: 12, r: 110, flicker: 1, warm: 1, power: 0.9, fire: true });
   for (const n of g.npcs) {
-    if (n.dead || n.gone || !near(n.x, n.y)) continue;
+    if (!npcAfoot(n) || !near(n.x, n.y)) continue;
     // NPC の騎士は夜に松明を持つ。
     if (g.night) out.push({ x: n.x, y: n.y, z: 14, r: 130, flicker: 1, warm: 1, power: 1.1, fire: true, person: true });
   }

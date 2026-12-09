@@ -2,7 +2,7 @@
 //   名前・家族・年齢・技は乗り移った住民の物（hero.ts）。ここは位置・体力・スタミナ・武具・運ぶ物と、動き・戦い。
 import { STAND as STAND_ } from './constants';
 import type { Game } from './game';
-import type { Body, Undead, Settlement } from './types';
+import type { Body, Undead, Settlement, Resident } from './types';
 import { clamp, angleDiff, dist as dist_ } from '../core/math';
 import { friendlyPassable, wallBetween } from '../world/nav';
 import { damageUndead, strikeByHero, strikeWith, USTATS, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom } from './undead';
@@ -17,6 +17,8 @@ import { onHuntHit } from './work';
 import * as Watch from './watch';
 import { lightAt as lightAt_ } from './light';
 import { strikeFoe, ARROW_STUCK } from './residents';
+import * as Residents from './residents';
+import * as Jobs from './jobs';
 import * as Height from './height';
 import * as Downed from './downed';
 import { BOW_DRAW, DROP_WIND, plantsTorch } from './motion';
@@ -542,8 +544,8 @@ export function eat(g: Game, s: Settlement | null): string {
 /** 司祭の治療。1日に1度。蓄えに薬草があればよく治る（設計書 §17）。 */
 export function priestHeal(g: Game, s?: Settlement): string {
   const k = g.body;
-  if (k.healedDay === g.clock.day) return '「今日はもう、これ以上はできぬ。休みなされ。」';
-  // 騎士でない者の感染も、ここで診てもらう（薬草があれば治る）。
+  // 一日に一度なのは傷の手当てだけ。感染・呪いの治療は、傷を診てもらった日でも受けられる（§40）。
+  // 感染を治してもらう（薬草があれば治る）。
   const hr = Hero.heroOf(g);
   if (hr && hr.infectedDay != null && s) {
     const res = treatInfection(g, s, hr, null);
@@ -554,6 +556,7 @@ export function priestHeal(g: Game, s?: Settlement): string {
   const wolf = Werewolf.heroCure(g, s);
   if (wolf) return wolf;
   if (k.hp >= Downed.bodyCap(g)) return '「あなたに癒すべき傷はない。」';
+  if (k.healedDay === g.clock.day) return '「今日はもう、これ以上はできぬ。休みなされ。」';
   // 夜に聖堂で司祭に診てもらった（residents.ts の夜の手当て）。傷の手当ては一日に一度（§40）。
   if (hr && g.nightTended.get(hr.id) === g.clock.day) return '「今夜はもう手当てをした。休みなされ。」';
   k.healedDay = g.clock.day;
@@ -567,6 +570,23 @@ export function priestHeal(g: Game, s?: Settlement): string {
   if (hr) g.bandaged.set(hr.id, g.clock.day);
   if (herb) g.addFx({ kind: 'herb', x: k.x, y: k.y, z: 10, life: 1.6 });
   return herb ? `司祭が薬草を煎じ、傷に当てて祈りを唱えた。（体力 +${amt}・薬草 -1）` : `司祭が傷に手を当て、祈りを唱えた。（体力 +${amt}）`;
+}
+
+/**
+ * 薬師に主人公の感染を治してもらう（§40。司祭のいない集落でも、村人と同じく薬師が治す。§26 G）。
+ * 薬草を使うのは柵のそばにいる時だけ（沼へ摘みに出ている薬師は、蓄えを持っていない）。薬師は祈らないので、薬草がなければ遅らせもしない。
+ */
+export function herbalistCure(g: Game, s: Settlement, by: Resident): string {
+  const hr = Hero.heroOf(g);
+  if (!hr || hr.infectedDay == null) return '「傷は黒ずんでいない。薬は要らないよ。」';
+  if (!Residents.inHealRange(by.x, by.y, s)) return '「ここでは煎じられない。集落へ戻ってからだ。」';
+  if (s.stock.herb < Jobs.herbCost(g, s)) return '「薬草が足りない……沼で摘んでこなければ。」';
+  treatInfection(g, s, hr, by);
+  const k = g.body;
+  g.play('heal', k.x, k.y);
+  g.addFx({ kind: 'herb', x: k.x, y: k.y, z: 10, life: 1.6 });
+  g.bandaged.set(hr.id, g.clock.day);
+  return `${by.name}が薬草を煎じ、黒ずんだ傷に当てた。感染が引いていく。（薬草 -${Jobs.herbCost(g, s)}）`;
 }
 
 /** 解けた川・増した浅瀬の上にいたら、近くの岸へ寄せる（設計書 §19）。 */

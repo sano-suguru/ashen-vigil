@@ -8,6 +8,8 @@ import { wallBetween as wallBetween_ } from '../world/nav';
 import { guardsFrom as guardsFrom_, USTATS as USTATS_ } from './undead';
 import { lightAt as lightAt_ } from './light';
 import { bodyLevel as bodyLevel_, H_GROUND as H_GROUND_ } from './height';
+import { npcAfoot as npcAfoot_ } from './whereabouts';
+const npcAfoot = npcAfoot_;
 // 守り手ごと・敵ごとに毎コマ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。
 const wallBetween = wallBetween_;
 let guardsFromL: typeof guardsFrom_ | undefined, lightAtL: typeof lightAt_ | undefined, ustatsL: typeof USTATS_ | undefined;
@@ -157,7 +159,7 @@ export function matesNear(g: Game, s: Settlement, u: Undead, me: Fighter, R = 60
     out.push(o);
   }
   for (const n of g.npcs) {
-    if (n.dead || n.gone || n.sid !== s.id || (me.kind === 'npc' && n.id === me.id)) continue;
+    if (!npcAfoot(n) || n.sid !== s.id || (me.kind === 'npc' && n.id === me.id)) continue;
     // その敵の方を向いている騎士だけ（そばで休んでいる・ほかの敵と戦っている騎士の向きは空いている）。
     if (Math.hypot(n.x - u.x, n.y - u.y) <= R && Math.abs(angleDiff(n.facing, Math.atan2(u.y - n.y, u.x - n.x))) < 0.8) out.push(n);
   }

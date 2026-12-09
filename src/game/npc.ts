@@ -7,7 +7,7 @@ import { dist, angleDiff } from '../core/math';
 import { findPath, cellCenter, residentPassable, wallBetween } from '../world/nav';
 import * as Gate from './gate';
 import { dayLen, mendRate } from './time';
-import { RING_R } from './constants';
+import { RING_R, PROWLING } from './constants';
 import { chapelOf } from './settlement';
 import { damageUndead, strikeArmor, guardsFrom } from './undead';
 import { altarUp } from './miasma';
@@ -25,7 +25,7 @@ import * as Hero from './hero';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
 import * as Brawl from './brawl';
-import { knightBody } from './whereabouts';
+import { knightBody, npcAfoot } from './whereabouts';
 import type { Fighter } from './brawl';
 import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
@@ -112,7 +112,7 @@ export function fall(g: Game, n: NpcKnight, cause: string, text?: string): void 
 }
 
 export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void {
-  if (n.dead || n.gone) return;
+  if (!npcAfoot(n)) return;
   n.hp = Math.max(0, n.hp - dmg * (GEAR.armor[n.gear.armor]?.take ?? 1));
   if (n.action !== 'attack') { n.action = 'hurt'; n.actionT = 0; }
   g.play('hurt', n.x, n.y, 0.6);
@@ -420,6 +420,7 @@ export function update(g: Game, dt: number): void {
   for (const n of g.npcs) {
     if (n.gone) continue;
     if (n.sayT) { n.sayT = Math.max(0, n.sayT - dt); if (n.sayT <= 0) n.sayText = null; }
+    if (n.inside === PROWLING) continue; // 獣の姿で出ている（§28）。体はどこにもいない
     const s = g.settlement(n.sid);
     if (!s || s.fallen) continue;
     if (!n.dead) mend(g, n, s, dt);
@@ -435,6 +436,8 @@ export function update(g: Game, dt: number): void {
       }
     }
     if (n.dead) { n.actionT += dt; continue; }
+    // 夜明けに人へ戻った騎士は、ほかの人狼と同じくその場で眠り込む（werewolf.ts の unturn）。
+    if (residentOf(g, n)?.slumberT != null) { n.moving = false; n.action = 'none'; continue; }
     const cm = chaseOf(n);
     for (const [id, t] of cm.skip) { if (t - dt > 0) cm.skip.set(id, t - dt); else cm.skip.delete(id); }
     n.cooldown = Math.max(0, n.cooldown - dt);

@@ -86,7 +86,7 @@ import * as Village from './village';
 import { lightAt } from './light';
 import { forgeWork, smithy, smithyTier, SMITHY_UPGRADE, SMITHY_UPGRADE_WORK } from './expedition';
 import * as Funeral from './funeral';
-import { knightBody as knightBody_, outdoorsOf as outdoorsOf_ } from './whereabouts';
+import { knightBody as knightBody_, outdoorsOf as outdoorsOf_, npcAfoot as npcAfoot_ } from './whereabouts';
 import { altarUp } from './miasma';
 import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
@@ -110,7 +110,7 @@ import { hordeDay, hordeEvening, hordeLines } from './horde';
 /** 木を切る・石を割る間の拍子の進み（重い繰り返しで読み込んだ値を直接使わないよう、手元に写す）。 */
 const WORK_RATE = Motion.WORK_RATE, beatHit = Motion.beatHit;
 /** 人の居場所（whereabouts.ts）。住民ごとに毎コマ呼ぶので、手元に写す。 */
-const knightBody = knightBody_, outdoorsOf = outdoorsOf_;
+const knightBody = knightBody_, outdoorsOf = outdoorsOf_, npcAfoot = npcAfoot_;
 
 /** 住民の集落（旅の途中なら undefined）。 */
 export function sOf(g: Game, r: Resident): Settlement | undefined {
@@ -593,7 +593,7 @@ function nightPriest(g: Game, r: Resident, dt: number): boolean {
     const skip = gu && gu.until > nowOf(g) ? gu.id : -1;
     // 昼の手当てと同じく、診に行けない騎士へは出ていかない（出てすぐやめ、戻ってはまた出るのを繰り返す）。
     const canHeal = (rid: number) => { const kr = g.resident(rid), at = kr && healAt(g, kr); return !!at && inHealRange(at.x, at.y, s); };
-    const n = g.npcs.find((o) => o.sid === s.id && o.rid != null && o.rid !== skip && !o.dead && !o.gone && o.hp < o.maxHp * 0.7
+    const n = g.npcs.find((o) => o.sid === s.id && o.rid != null && o.rid !== skip && npcAfoot(o) && o.hp < o.maxHp * 0.7
       && tended.get(o.rid) !== day && dist(o.x, o.y, ch.doorX, ch.doorY) < 50 && !enemyNear(g, o.x, o.y) && canHeal(o.rid));
     if (n) {
       tended.set(n.rid!, day);
@@ -892,7 +892,7 @@ export function heldBy(g: Game, who: object): { x: number; y: number } | null {
  * 仕事を選ぶ所と進める所で同じ物を見る（選んだ仕事をその場で捨てると、毎コマ選び直して歩く姿のまま動かない）。
  */
 function healAt(g: Game, o: Resident): { x: number; y: number; kb: NpcKnight | undefined } | null {
-  // 主人公は、騎士でもそうでなくても追わない。司祭に話しかけて診てもらう（body.ts の priestHeal。§40）。
+  // 主人公は、騎士でもそうでなくても追わない。司祭・薬師に話しかけて診てもらう（body.ts の priestHeal・herbalistCure。§40）。
   if (o.id === g.heroRid) return null;
   if (!outdoorsOf(g, o)) return null;
   // 騎士は体の傷を診る（§39）。祭壇へ挑みに出た騎士は診ない。
@@ -903,7 +903,7 @@ function healAt(g: Game, o: Resident): { x: number; y: number; kb: NpcKnight | u
 }
 
 /** 司祭・薬師が診に行く範囲（柵の輪のそば）。 */
-function inHealRange(x: number, y: number, s: Settlement): boolean {
+export function inHealRange(x: number, y: number, s: Settlement): boolean {
   return dist(x, y, s.x, s.y) < RING_R + 40;
 }
 
@@ -2271,7 +2271,7 @@ function alliesOutside(g: Game, s: Settlement): { x: number; y: number }[] {
   const near = R + Watch.TOWER_REACH + VOLLEY_COVER;
   // 外で戦う騎士も守る（騎士は体の所。whereabouts.ts）。
   for (const r of g.residents) {
-    if (r.hidden || r.beast != null || r.id === g.heroRid || aloftL(g, r)) continue; // 壁や台の上の射手は外の人でない
+    if (r.hidden || r.id === g.heroRid || aloftL(g, r)) continue; // 壁や台の上の射手は外の人でない（獣の姿で出ている人は outdoorsOf が外さない）
     const at = outdoorsOf(g, r);
     if (!at || Math.abs(at.x - s.x) > near || Math.abs(at.y - s.y) > near) continue;
     const d = dist(at.x, at.y, s.x, s.y);
@@ -2750,7 +2750,7 @@ function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: n
     if (!(o.job === 'watchman' || (duty && duty.includes(o.id)) || roused?.get(o.id) === false)) continue;
     if (!wallBetween(g.world, o.x, o.y, foe.x, foe.y)) return true;
   }
-  for (const n of g.npcs) if (!n.dead && !n.gone && n.sid === home.id && n.hp > n.maxHp * 0.3 && Math.hypot(n.x - foe.x, n.y - foe.y) <= FRIEND_R && !wallBetween(g.world, n.x, n.y, foe.x, foe.y)) return true;
+  for (const n of g.npcs) if (npcAfoot(n) && n.sid === home.id && n.hp > n.maxHp * 0.3 && Math.hypot(n.x - foe.x, n.y - foe.y) <= FRIEND_R && !wallBetween(g.world, n.x, n.y, foe.x, foe.y)) return true;
   // 主人公は、その集落の人で、外の地面に立っている時だけ（高い所に上がっている者は、登り降りの途中も、そばで戦う加勢に数えない。住民と同じ。§36）。
   const hr = g.resident(g.heroRid);
   return !!hr && hr.sid === home.id && bodyLevel(g) === H_GROUND && Math.hypot(g.body.x - foe.x, g.body.y - foe.y) <= FRIEND_R && !wallBetween(g.world, g.body.x, g.body.y, foe.x, foe.y);

@@ -67,7 +67,7 @@ export function bodyLevel(g: Game): Level {
 
 /** NPC の騎士の高さ（登らないので、いるかいないかだけ）。 */
 export function npcLevel(n: NpcKnight): Level {
-  return n.dead || n.gone ? H_GONE : H_GROUND;
+  return n.dead || n.gone || n.inside === PROWLING ? H_GONE : H_GROUND;
 }
 
 // ---- 下から上へ：屍者などの攻撃が、人に届くか ----

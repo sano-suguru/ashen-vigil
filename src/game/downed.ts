@@ -18,10 +18,10 @@ import * as Residents from './residents';
 import * as Body from './body';
 import * as Hero from './hero';
 import * as Funeral from './funeral';
-import { outdoorsOf as outdoorsOf_ } from './whereabouts';
+import { outdoorsOf as outdoorsOf_, npcAfoot as npcAfoot_ } from './whereabouts';
 
 // 毎コマ使うので手元に写す（CLAUDE.md）。
-const dist = dist_, angleDiff = angleDiff_, wallBetween = wallBetween_, outdoorsOf = outdoorsOf_;
+const dist = dist_, angleDiff = angleDiff_, wallBetween = wallBetween_, outdoorsOf = outdoorsOf_, npcAfoot = npcAfoot_;
 const hits = Height.hits, W_FOOT = Height.W_FOOT, H_GROUND = Height.H_GROUND;
 
 /**
@@ -476,7 +476,7 @@ function warnHero(g: Game, dt: number): void {
     if (!o.alive || o.down || o.inside != null || o.age < 15 || o.id === g.heroRid || o.trip || o.job === 'knight' || o.slumberT != null) continue;
     near(o, o.x, o.y);
   }
-  for (const n of g.npcs) if (!n.dead && !n.gone) near(n, n.x, n.y);
+  for (const n of g.npcs) if (npcAfoot(n)) near(n, n.x, n.y);
   g.warned.add(foe.id);
   const who = best.who;
   if (!who) return;

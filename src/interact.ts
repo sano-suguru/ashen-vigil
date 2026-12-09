@@ -10,7 +10,7 @@ import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pick
 import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
 import { personLabel } from './game/lines';
-import { eat, priestHeal } from './game/body';
+import { eat, herbalistCure, priestHeal } from './game/body';
 import { canDeliverAt } from './game/marks';
 import { acceptWanderer, refuseWanderer, follow, followers, askToMove, followMax, TRIP_NAMES } from './game/travel';
 import { chapelOf, watchCount } from './game/settlement';
@@ -35,6 +35,9 @@ import * as Werewolf from './game/werewolf';
 import { heroDecides } from './game/travel';
 import * as Watch from './game/watch';
 import * as Sortie from './game/sortie';
+import * as Residents from './game/residents';
+import * as Jobs from './game/jobs';
+import { npcAfoot } from './game/whereabouts';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
@@ -185,7 +188,7 @@ function findTargetInner(g: Game): Target | null {
   }
   bd = 26;
   for (const n of g.npcs) {
-    if (n.dead || n.gone) continue;
+    if (!npcAfoot(n)) continue;
     const d = dist(k.x, k.y, n.x, n.y);
     if (d < bd) { bd = d; best = { kind: 'npc', n }; }
   }
@@ -606,6 +609,11 @@ function talkResident(g: Game, ui: UI, r: Resident): void {
       note: nearChapel ? '' : '（聖堂のそばでなければできない）',
       action: () => { ui.toast(priestHeal(g, s)); close(ui, g); },
     });
+  }
+  // 薬師に感染を治してもらう（§40。司祭のいない集落でも助かるように）。
+  if (r.job === 'herbalist' && r.age >= 15 && Hero.heroOf(g)?.infectedDay != null) {
+    const why = !Residents.inHealRange(r.x, r.y, s) ? '（集落のそばでなければできない）' : s.stock.herb < Jobs.herbCost(g, s) ? '（薬草が足りない）' : '';
+    opts.push({ label: '感染を診てもらう', disabled: !!why, note: why, action: () => { ui.toast(herbalistCure(g, s, r)); close(ui, g); } });
   }
   // 手当てする（「治す」。§26 E）。
   const tw = Work.tendBlocker(g, r);

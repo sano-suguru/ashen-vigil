@@ -17,6 +17,8 @@ import * as Watch from './watch';
 import * as Gate from './gate';
 import * as Hero from './hero';
 import { H_GROUND as H_GROUND_, bodyLevel as bodyLevel_ } from './height';
+import { npcAfoot as npcAfoot_ } from './whereabouts';
+const npcAfoot = npcAfoot_;
 
 // 毎コマ使うので手元に写す（CLAUDE.md）。
 const dist = dist_, angleDiff = angleDiff_, ringR = ringR_, isGate = isGate_, bodyLevel = bodyLevel_, H_GROUND = H_GROUND_;
@@ -52,7 +54,7 @@ function leaderAt(g: Game, s: Settlement, id: number, knight?: NpcKnight): { x: 
     return k;
   }
   const n = knight ?? g.npcs.find((o) => o.id === id); // 毎コマ騎士の一覧を探し直さないよう、分かっていれば渡す
-  return n && !n.dead && !n.gone && n.sid === s.id ? n : null;
+  return n && npcAfoot(n) && n.sid === s.id ? n : null;
 }
 
 /**
