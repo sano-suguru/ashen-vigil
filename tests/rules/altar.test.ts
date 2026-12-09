@@ -2,6 +2,8 @@
 // （設計書 §5・§17・§20）。穢れの数そのものは miasma.test.ts。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
+import { findPath } from '../../src/world/nav';
+import { CELL } from '../../src/game/constants';
 import type { Site } from '../../src/game/types';
 import * as Ex from '../../src/game/expedition';
 import * as Miasma from '../../src/game/miasma';
@@ -179,6 +181,24 @@ describe('特別な場所と歴史の場所（§17）', () => {
     g.world.sites[bb.siteId].purified = true;
     g.world.repairBridge();
     expect(g.world.baseNav[k]).toBe(0);
+  });
+
+  test('直した大橋は端から端まで歩いて渡れ、また崩れると渡れない（落ちた石と旗竿は渡る道にかからない）', () => {
+    const g = new Game(BRIDGE_SEED), w = g.world, bb = w.brokenBridge!;
+    const ax = Math.cos(bb.ang), ay = Math.sin(bb.ang), reach = bb.half + 24;
+    const a = { x: bb.x - ax * reach, y: bb.y - ay * reach }, b = { x: bb.x + ax * reach, y: bb.y + ay * reach };
+    const crossing = () => {
+      const path = findPath(w, a.x, a.y, b.x, b.y, -1, 4000);
+      // 橋の上を通る短い道だけを数える（遠くの橋や浅瀬を回る道は、渡れたことにしない）。
+      return path !== null && path.length * CELL < reach * 2 + 80;
+    };
+    w.sites[bb.siteId].purified = true;
+    w.repairBridge();
+    Village.rebuildNav(g);
+    expect(crossing()).toBe(true);
+    w.breakBridge();
+    Village.rebuildNav(g);
+    expect(crossing()).toBe(false);
   });
 });
 

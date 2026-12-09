@@ -14,7 +14,7 @@ import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
 import { personAt, npcAfoot, npcPresent } from '../game/whereabouts';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
-import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot, type Bridge } from '../world/world';
+import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
 import { RELIC } from '../art/scatter';
 import { BUILD_DEFS, isWall, isGate, isStanding, bodyRect } from '../game/buildings';
 import { gateLook } from '../game/gate';
@@ -65,7 +65,7 @@ import { pileLeft, load, carryMax, cacheShown } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
 import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 import { SteadyFacing } from './facing';
-import { bridgePieces, brokenBridgeOf, deckLift, type BridgePiece } from './bridges';
+import { bridgePieces, brokenBridgeOf, deckLift, type BridgePiece, type LiftBridge } from './bridges';
 import { BRIDGE_SCALE } from '../art/bridges';
 import { destinations, type MarkIcon } from '../game/marks';
 import * as Keepsakes from '../game/keepsakes';
@@ -245,7 +245,7 @@ export class Renderer {
   /** この 1 フレームで面の向きの絵も描くか（仕上げを使う時だけ）。 */
   private normalsOn = false;
   /** 橋の上の人を持ち上げて描くための、いまの世界の橋（drawBridges で入れる）。 */
-  private bridgesShown: readonly Bridge[] = [];
+  private bridgesShown: readonly LiftBridge[] = [];
   private bridgePiecesShown: readonly (readonly BridgePiece[])[] = [];
   /** 人物の面の向きの絵（姿の形に、手前やや上を向いた向きを塗った物）。 */
   private spriteNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
@@ -1283,7 +1283,7 @@ export class Renderer {
 
   /** 橋（設計書 §48。並べ方と描く順は render/bridges.ts）。橋脚は水の高さなので、ここで地面のすぐ後に描く。 */
   private drawBridges(g: Game, view: { x0: number; y0: number; x1: number; y1: number }): void {
-    const cam = this.cam, shown: Bridge[] = [], pieces: BridgePiece[][] = [];
+    const cam = this.cam, shown: LiftBridge[] = [], pieces: BridgePiece[][] = [];
     const seen = (b: { x: number; y: number; half: number }) => {
       const r = b.half + 40;
       return !(b.x + r < view.x0 || b.x - r > view.x1 || b.y + r < view.y0 || b.y - r > view.y1);
@@ -1293,11 +1293,11 @@ export class Renderer {
       shown.push(b);
       pieces.push(bridgePieces(b));
     }
-    // 崩れた大橋：渡れる間だけ、その上の人を持ち上げる。
+    // 崩れた大橋：落ちた所は、渡れるようになるまで持ち上げない。
     const bb = g.world.brokenBridge;
     if (bb && seen(bb)) {
       const br = brokenBridgeOf(bb), open = g.world.brokenBridgeOpen;
-      if (open) shown.push(br.as);
+      shown.push(open ? br.as : br.asShut);
       pieces.push(open ? br.open : br.shut);
     }
     for (const ps of pieces) for (const p of ps) if (p.part === 'pier') this.drawModel('bridge', p.variant, p.x, p.y, cam.angle + p.ang, 0, 1, 1, BRIDGE_SCALE);

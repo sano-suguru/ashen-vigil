@@ -151,9 +151,9 @@ function brokenBridge(): VoxelModel {
       const top = 2 + Math.round((x - 13) * 0.9);
       for (let z = 0; z <= top; z++) m.put(x, y, z, z === top ? jit(mix(pick(C.stoneLight, x >> 1, y >> 1, 9), 0x8c826e, 0.55), x, y, z, 0.05) : wetStone(x, y, z));
     }
-  // 折れた旗竿と、水に垂れた旗。
-  m.beam([18, 20, 4], [22, 15, 10], 0.4, C.ironDark);
-  m.box(20, 15, 3, 21, 17, 6, (x, y, z) => jit(0x4a2a24, x, y, z, 0.08));
+  // 折れた旗竿と、水に垂れた旗（下流の石の山に刺さり、渡る道にはかからない）。
+  m.beam([14, 22, 4], [21, 19, 10], 0.4, C.ironDark);
+  m.box(19, 20, 3, 21, 22, 6, (x, y, z) => jit(0x4a2a24, x, y, z, 0.08));
   return m;
 }
 

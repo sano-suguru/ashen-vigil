@@ -375,7 +375,7 @@ export class Ground {
         const wk = Math.min(GRID_W - 1, (x / CELL) | 0) + Math.min(GRID_H - 1, (y / CELL) | 0) * GRID_W;
         const inWater = g === G_WATER || g === G_FORD || g === G_BRIDGE;
         if (inWater || wedge[wk] < SHORE) {
-          const sh = shoreAt(world, x, y, wk, shoreTmp);
+          const sh = shoreAt(world, x, y, shoreTmp);
           if (inWater) { waterColor(sh, g === G_FORD && !flood, x, y, h, seed); r = OUT[0]; gg = OUT[1]; b = OUT[2]; }
           else if (sh.e < SHORE && bankColor(sh, x, y, h, seed, r, gg, b)) { r = OUT[0]; gg = OUT[1]; b = OUT[2]; }
         }
@@ -425,14 +425,13 @@ export class Ground {
           r = 50 + mud * 10 + h * 4; gg = 52 + mud * 8 + h * 4; b = 46 + mud * 4 + h * 3;
         }
         // 穢れの入らない所からの距離（負なら内）。縁は揺れているので、穢れた土はその縁でも千切れた形で切れる。
-        // 穢れのかからない塊・水・橋の板の上では、ノイズを振らずに済ませる。
+        // 穢れのかからない塊・水・橋の下（水。橋は模型で描く）では、ノイズを振らずに済ませる。
         // 距離は、この点がどれかの穢れの届く所に入った時に初めて測る（穢れの塊の中でも、届かない点ではノイズを振らない）。
         let sd = NaN;
-        if (!wet) {
+        if (!wet && g !== G_BRIDGE) {
           // 枯れかけた草の黄ばみは、重なった穢れのうちいちばん強いものを、穢れた土にならなかった時だけ最後にまぜる。
           let dryQ = 0, soiled = false;
-          // 橋の板の上は穢れた土にしない。
-          for (const bl of g === G_BRIDGE ? [] : blights) {
+          for (const bl of blights) {
             const dx = x - bl.x, dy = y - bl.y;
             if (Math.abs(dx) > bl.reach || Math.abs(dy) > bl.reach) continue;
             if (sd !== sd) {

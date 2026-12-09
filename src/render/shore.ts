@@ -4,6 +4,9 @@
 import type { World } from '../world/world';
 import type { River } from '../world/water';
 import { hash2, valueNoise } from '../core/rng';
+import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
+// 地面の塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す。
+const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
 
 /** 岸の色を付ける、水の縁からの幅（これより外の地面は元のまま）。 */
 export const SHORE = 18;
@@ -46,20 +49,44 @@ export function bendOf(r: River): Float32Array {
   return k;
 }
 
-export function shoreAt(world: World, x: number, y: number, wk: number, o: Shore): Shore {
-  o.e = world.water.at(x, y);
-  const nv = world.water.near[wk];
-  o.inner = 0; o.v = 0.3; o.deep = 16; o.lake = false;
-  if (nv < 0) { o.lake = true; o.v = 0; o.deep = 46; o.inner = 0.35; return o; }
-  if (nv === 0x7fffffff) return o;
+/** 一つのマスの近くの川の点（か湖）から見た、(x, y) の曲がり・速さ・深さ。cell に入れて返す。 */
+function cellShore(world: World, nv: number, x: number, y: number, c: Cell): void {
+  c.inner = 0; c.v = 0.3; c.deep = 16; c.lake = 0;
+  if (nv < 0) { c.lake = 1; c.v = 0; c.deep = 46; c.inner = 0.35; return; }
+  if (nv === 0x7fffffff) return;
   const r = world.rivers[nv >>> 16];
-  if (!r) return o;
+  if (!r) return;
   const i = nv & 0xffff, p = r.pts[i], a = r.pts[Math.max(0, i - 1)], b = r.pts[Math.min(r.pts.length - 1, i + 1)];
   // 川の真ん中からの横の距離。内と外は真ん中で入れ替わるので、真ん中へ寄るほど曲がりの効きを弱め、色が線で切れないようにする。
   const across = ((b.x - a.x) * (y - p.y) - (b.y - a.y) * (x - p.x)) / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
   const k = bendOf(r)[i] * Math.min(1, Math.abs(across) / (p.w * 0.7 + 1));
-  o.inner = Math.max(-1, Math.min(1, (across > 0 ? k : -k) / 0.55));
-  o.v = p.v; o.deep = p.w * 0.85 + 3;
+  c.inner = Math.max(-1, Math.min(1, (across > 0 ? k : -k) / 0.55));
+  c.v = p.v; c.deep = p.w * 0.85 + 3;
+}
+
+interface Cell { inner: number; v: number; deep: number; lake: number }
+const CELLS: Cell[] = [0, 1, 2, 3].map(() => ({ inner: 0, v: 0, deep: 0, lake: 0 }));
+
+/**
+ * (x, y) の岸の様子。近くの川の点はマス（CELL）ごとに一つなので、まわりの四つのマスから見た値を、
+ * 水の縁の距離（water.at）と同じく直線でつなぐ（マスの境で色が段になって切れないように）。
+ */
+export function shoreAt(world: World, x: number, y: number, o: Shore): Shore {
+  const wf = world.water;
+  o.e = wf.at(x, y);
+  const fx = Math.max(0, Math.min(GRID_W - 1.001, x / CELL - 0.5)), fy = Math.max(0, Math.min(GRID_H - 1.001, y / CELL - 0.5));
+  const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k0 = x0 + y0 * GRID_W;
+  const near = wf.near;
+  cellShore(world, near[k0], x, y, CELLS[0]);
+  cellShore(world, near[k0 + 1], x, y, CELLS[1]);
+  cellShore(world, near[k0 + GRID_W], x, y, CELLS[2]);
+  cellShore(world, near[k0 + GRID_W + 1], x, y, CELLS[3]);
+  const w0 = (1 - tx) * (1 - ty), w1 = tx * (1 - ty), w2 = (1 - tx) * ty, w3 = tx * ty;
+  const [a, b, c, d] = CELLS;
+  o.inner = a.inner * w0 + b.inner * w1 + c.inner * w2 + d.inner * w3;
+  o.v = a.v * w0 + b.v * w1 + c.v * w2 + d.v * w3;
+  o.deep = a.deep * w0 + b.deep * w1 + c.deep * w2 + d.deep * w3;
+  o.lake = a.lake * w0 + b.lake * w1 + c.lake * w2 + d.lake * w3 > 0.5;
   return o;
 }
 
