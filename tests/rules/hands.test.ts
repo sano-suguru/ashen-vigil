@@ -191,7 +191,7 @@ describe('盾で受ける（§44）', () => {
       r.task = null;
       strike();
       expect(g.watchRoused.get(s.id)!.get(r.id), `崩れた ${broke}`).toBe(broke);
-      expect(r.task?.kind === 'flee', `崩れた ${broke}`).toBe(broke);
+      expect((r.task as { kind: string } | null)?.kind === 'flee', `崩れた ${broke}`).toBe(broke);
       expect(r.hp).toBeLessThan(100);
     }
   });
