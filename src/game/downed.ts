@@ -382,7 +382,7 @@ export function gripUpdate(g: Game, dt: number, mx: number, my: number, act: boo
     k.facing = Math.atan2(r.y - k.y, r.x - k.x);
     return true;
   }
-  // 立ち止まって傷を縛る。近くに敵が来ても続けられる（そこで手を止めるかは遊ぶ人が決める）。
+  // 立ち止まって傷を縛る。近くに敵が来ても続けられる（そこで手を止めるかはプレイヤーが決める）。
   k.facing = Math.atan2(r.y - k.y, r.x - k.x);
   k.binding = true;
   const hr = Hero.heroOf(g);

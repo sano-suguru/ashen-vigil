@@ -2952,7 +2952,7 @@ function wakeFromWraith(g: Game, r: Resident): void {
   }
   for (const id of [...b.occupants]) {
     const o = g.resident(id);
-    // 主人公は、逃げるかどうかを遊ぶ人が決める。もう逃げ始めている人はそのまま。
+    // 主人公は、逃げるかどうかをプレイヤーが決める。もう逃げ始めている人はそのまま。
     if (!o || !o.alive || o.id === g.heroRid || o.task?.kind === 'flee') continue;
     leave(g, o);
     setTask(g, o, 'flee', ch.doorX, ch.doorY, ch.id);

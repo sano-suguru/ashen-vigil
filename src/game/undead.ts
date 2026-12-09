@@ -387,7 +387,7 @@ const RESTLESS = { base: 0.03, perSite: 0.015, max: 0.15, quiet: 0.2 } as const;
 export function hordeMul(g: Game, s: Settlement): number {
   const day = g.clock.day;
   let m: number = seasonOf(g.cal, day) === 3 ? HORDE.yearEnd : HORDE.season;
-  // 初めて遊ぶ人の最初の一回は、最後の山場として越えられる強さに（世界の最初の季節の終わり）。
+  // 初めて遊ぶプレイヤーの最初の一回は、最後の山場として越えられる強さに（世界の最初の季節の終わり）。
   if (g.life.gentle && day <= seasonDays(g.cal, 1)) m = HORDE.first;
   // 開いたばかりの集落にも、最初の大群は越えられる強さで来る（まだ柵も守り手も揃っていない）。
   if (ageOf(g, s) <= HORDE.young) m = Math.min(m, HORDE.first);

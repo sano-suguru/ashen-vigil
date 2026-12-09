@@ -253,7 +253,7 @@ function newSeed(): number {
   return (Math.random() * 2 ** 31) | 0;
 }
 
-/** 生まれのくじを引いて、新しい世界を作る。初めて遊ぶ人の最初の一生は、穏やかな生まれだけ（設計書 §26 A）。 */
+/** 生まれのくじを引いて、新しい世界を作る。初めて遊ぶプレイヤーの最初の一生は、穏やかな生まれだけ（設計書 §26 A）。 */
 function newGame(seed: number, world?: World): Game {
   let first = true;
   try { first = localStorage.getItem(LIVED_KEY) !== '1'; localStorage.setItem(LIVED_KEY, '1'); } catch { /* なし */ }
