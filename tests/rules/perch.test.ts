@@ -513,4 +513,57 @@ describe('高い所の上を歩く（§36）', () => {
     next.broken = true;
     expect(Watch.perchStep(g, e, next.x, next.y)).toBeNull();
   });
+
+  test('隣の壁の上に立っている間にその壁が破られたら、石段の下へ落ちる', () => {
+    const { g, s, e, w, seg, R, a0 } = onWall();
+    const next = neighbor(g, s, w, seg, R, a0);
+    e.perch.x = next.x; e.perch.y = next.y;
+    Watch.placeAloft(g.body, e);
+    run(g, 0.1);
+    expect(Watch.heroPerchOf(g)).not.toBeNull();
+    next.broken = true;
+    run(g, 0.1);
+    expect(Watch.heroAloft(g)).toBeNull();
+  });
+
+  test('石段から離れた所で降りる時は、石段の上まで歩いて戻ってから降りる（体が飛ばない）', () => {
+    const { g, s, e, w, seg, R, a0 } = onWall();
+    const home = { x: e.perch.x, y: e.perch.y };
+    const next = neighbor(g, s, w, seg, R, a0);
+    e.perch.x = next.x; e.perch.y = next.y;
+    Watch.placeAloft(g.body, e);
+    Watch.heroDescend(g);
+    let jump = 0, last = { x: g.body.x, y: g.body.y };
+    run(g, 6, { each: () => { jump = Math.max(jump, Math.hypot(g.body.x - last.x, g.body.y - last.y)); last = { x: g.body.x, y: g.body.y }; }, until: () => !Watch.heroAloft(g) });
+    expect(Watch.heroAloft(g)).toBeNull();
+    // 歩いて戻る間は少しずつ動き、飛ぶのは、登り切った所から降りる時（もとからの、立つ所から登り口まで）だけ。
+    expect(jump).toBeLessThanOrEqual(Math.hypot(home.x - e.at.x, home.y - e.at.y) + 2); // 戻り切る最後の一歩の分
+    expect(Math.hypot(next.x - e.at.x, next.y - e.at.y)).toBeGreaterThan(Math.hypot(home.x - e.at.x, home.y - e.at.y) + 10);
+  });
 });
+
+/** 石壁の輪にして、石段から石壁の上へ登り切った主人公。 */
+function onWall() {
+  const g = newGame();
+  const { s } = atTowerFoot(g);
+  toDay(g);
+  for (const b of g.bOf(s)) if (b.type === 'palisade' && b.progress >= 1) b.type = 'stonewall';
+  g.navDirty = true;
+  run(g, 0.2);
+  const w = g.bOf(s).find((b) => Watch.hasStair(b) && b.progress >= 1 && !b.broken)!;
+  const f = Watch.stairOf(w).foot;
+  const c = Watch.heroClimbAt(g, f.x, f.y)!;
+  g.body.x = c.perch.foot.x; g.body.y = c.perch.foot.y;
+  expect(Watch.heroClimb(g)).toBe(true);
+  run(g, Watch.STAIR_TIME + 0.2);
+  const e = Watch.heroAloft(g)!;
+  const R = Math.hypot(w.x - s.x, w.y - s.y), a0 = Math.atan2(w.y - s.y, w.x - s.x), seg = (Math.PI * 2) / ringSegs(wallLv(w, s));
+  return { g, s, e, w, seg, R, a0 };
+}
+
+/** 石段の壁の隣の石壁。 */
+function neighbor(g: Game, s: Settlement, w: Game['buildings'][number], seg: number, R: number, a0: number): Game['buildings'][number] {
+  const at = (k: number) => ({ x: s.x + Math.cos(a0 + k * seg) * R, y: s.y + Math.sin(a0 + k * seg) * R });
+  return g.bOf(s).find((o) => o !== w && o.type === 'stonewall' && Math.hypot(o.x - at(1).x, o.y - at(1).y) < 6)
+    ?? g.bOf(s).find((o) => o !== w && o.type === 'stonewall' && Math.hypot(o.x - at(-1).x, o.y - at(-1).y) < 6)!;
+}

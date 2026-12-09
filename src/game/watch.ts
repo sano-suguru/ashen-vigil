@@ -300,7 +300,11 @@ function knots(p: Perch): [number, Pt][] {
 export interface Aloft { at: { x: number; y: number }; perch: Perch; h: number; up?: boolean; hero?: true }
 
 /** 主人公の記録：住民と同じ記録に、上から射る弓の引き具合などを添える（sid は矢・石を使う集落）。 */
-export type HeroAloft = Aloft & { hero: true; sid: number; draw: number; loose: number; aim?: number | null; tx?: number; ty?: number; stone?: boolean; ammo?: 'bow' | 'stone' };
+export type HeroAloft = Aloft & {
+  hero: true; sid: number; draw: number; loose: number; aim?: number | null; tx?: number; ty?: number; stone?: boolean; ammo?: 'bow' | 'stone';
+  /** 登り切った時の立つ所（上を歩いた後、降りる前にここまで歩いて戻る）と、戻っている途中か。 */
+  home?: { x: number; y: number }; back?: boolean;
+};
 
 /** 主人公の高い所の記録（地面にいれば null）。 */
 export function heroAloft(g: Game): HeroAloft | null {
@@ -1143,7 +1147,7 @@ export function heroClimb(g: Game): boolean {
   const k = g.body, c = heroClimbAt(g, k.x, k.y);
   if (!c) return false;
   k.x = c.perch.foot.x; k.y = c.perch.foot.y;
-  const e: HeroAloft = { at: { x: k.x, y: k.y }, perch: c.perch, h: 0, up: true, hero: true, sid: c.sid, draw: 0, loose: 0 };
+  const e: HeroAloft = { at: { x: k.x, y: k.y }, perch: c.perch, h: 0, up: true, hero: true, sid: c.sid, draw: 0, loose: 0, home: { x: c.perch.x, y: c.perch.y } };
   g.watchPerch.set(g.heroRid, e);
   return true;
 }
@@ -1152,6 +1156,8 @@ export function heroClimb(g: Game): boolean {
 export function heroDescend(g: Game): void {
   const e = heroAloft(g);
   if (!e) return;
-  e.up = false;
   e.draw = 0;
+  // 上を歩いて登り切った所から離れていれば、まずそこまで歩いて戻る（遠い所から降りると、体が登り口へ飛ぶため）。
+  if (e.home && e.h >= 1 && Math.hypot(e.perch.x - e.home.x, e.perch.y - e.home.y) > 1) { e.back = true; return; }
+  e.up = false;
 }

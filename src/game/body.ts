@@ -637,6 +637,16 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   }
   if (e.h < 1) { e.h = Math.min(1, e.h + dt / e.perch.time); Watch.placeAloft(k, e, top); return true; }
   const p = e.perch, s = g.settlement(e.sid);
+  // 足もとの壁（石段の隣の壁）が破れた・塞がれたなら、石段の下へ落ちる（台・壁が崩れた時と同じ）。
+  if (!Watch.perchStep(g, e, p.x, p.y)) { Watch.dropHero(g); return false; }
+  // 降りる前に、登り切った所まで歩いて戻る（Watch.heroDescend）。
+  if (e.back && e.home) {
+    const dx = e.home.x - p.x, dy = e.home.y - p.y, d = Math.hypot(dx, dy), step = BODY.speed * PERCH_WALK * dt;
+    if (d <= step) { p.x = e.home.x; p.y = e.home.y; e.back = false; e.up = false; }
+    else { const q = Watch.perchStep(g, e, p.x + (dx / d) * step, p.y + (dy / d) * step) ?? e.home; p.x = q.x; p.y = q.y; k.moving = true; k.facing = Math.atan2(dy, dx); }
+    Watch.placeAloft(k, e, p);
+    return true;
+  }
   // 上を歩く（弓を引いている間は止まる）：見張り台の上の広さと、石壁なら登った石段の壁と両隣の壁の上だけ（Watch.perchStep）。
   const len = Math.hypot(inp.mx, inp.my);
   if (e.draw <= 0 && len > 0.01) {
