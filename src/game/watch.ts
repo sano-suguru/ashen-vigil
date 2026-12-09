@@ -22,7 +22,7 @@ export { onTop };
 // 屍車・墓虫が毎フレーム柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
 const isGate_ = isGate;
 // 主人公の F の表示（登れる所を探す）が毎フレーム呼ぶ物も、手元に写す（CLAUDE.md）。
-const CELL = CELL_, N_FREE = N_FREE_;
+const CELL = CELL_, N_FREE = N_FREE_, BUILDING_SCALE_ = BUILDING_SCALE;
 const dist = dist_, isStanding = isStanding_, onRing = onRing_, openCell = openCell_, cellCenter = cellCenter_, wallBetween = wallBetween_;
 const hits = hits_, W_FOOT = W_FOOT_, residentLevel = residentLevel_, bodyLevel = bodyLevel_, H_PERCH = H_PERCH_;
 
@@ -193,6 +193,8 @@ export interface Perch {
   cover: number;
   /** 梯子（見張り台）：登る者の体が梯子の前に来る、下の端と上の端。石段にはない（歩いて上がる）。 */
   ladder?: { lo: Pt; hi: Pt };
+  /** 石段の横から登る時、横から踏み上がる石段の上の点（そこからは石段に沿って上がる）。 */
+  onto?: Pt;
   /** 踏み台：前の柵（建物 ID）。上から柵越しに、この柵に取りついた敵を手の武器で突ける（§36）。 */
   fence?: number;
 }
@@ -287,7 +289,7 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
 
 /** 石段のある壁の上の高い所（石段の下の端から登る）。 */
 function stairPerch(g: Game, b: Building): Perch {
-  const S = BUILDING_SCALE, st = stairOf(b), f = standAt(g, st.foot.x, st.foot.y), z = WALL_Z * S;
+  const S = BUILDING_SCALE_, st = stairOf(b), f = standAt(g, st.foot.x, st.foot.y), z = WALL_Z * S;
   return { x: b.x, y: b.y, z, reach: WALL_REACH, aim: WALL_AIM, time: STAIR_TIME, foot: { x: f.x, y: f.y, z: 0 }, top: { x: st.top.x, y: st.top.y, z }, bid: b.id, cover: 3 * S - 1.5 };
 }
 
@@ -345,12 +347,12 @@ export function aloft(g: Game, r: Resident): boolean {
  * 梯子なら、登り口 → 梯子の下 → 梯子を縦に上がる → 台の縁を越える → 立つ所。石段は 登り口 → 登り切った所 → 立つ所。
  * 登り切った所に着くのは h = 0.85（描画側が胸壁で体を隠し始める所）。
  */
-const LADDER_ON = 0.1, LADDER_OFF = 0.78, TOP_AT = TOP_AT_; // 登り切った所（TOP_AT）は height.ts で決める
+const LADDER_ON = 0.1, LADDER_OFF = 0.78, ONTO_AT = 0.2, TOP_AT = TOP_AT_; // 登り切った所（TOP_AT）は height.ts で決める
 function knots(p: Perch): [number, Pt][] {
   const end: Pt = { x: p.x, y: p.y, z: p.z };
   return p.ladder
     ? [[0, p.foot], [LADDER_ON, p.ladder.lo], [LADDER_OFF, p.ladder.hi], [TOP_AT, p.top], [1, end]]
-    : [[0, p.foot], [TOP_AT, p.top], [1, end]];
+    : p.onto ? [[0, p.foot], [ONTO_AT, p.onto], [TOP_AT, p.top], [1, end]] : [[0, p.foot], [TOP_AT, p.top], [1, end]];
 }
 
 /**
@@ -1160,7 +1162,9 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
       // 横の登り口：立っている所と同じ高さの、石段の内の縁の立てる所。そこまで柵・石壁・建物を抜けない。
       const f = standAt(g, b.x + ux * t + nx * STAIR_CLEAR, b.y + uy * t + ny * STAIR_CLEAR), d = dist(f.x, f.y, x, y);
       if (d >= HERO_CLIMB_R || d + STAIR_BIAS >= bk || !openLine(g, x, y, f.x, f.y)) continue;
-      take(s.id, p, d + STAIR_BIAS, { x: f.x, y: f.y, z: 0 });
+      // 横から石段の上へ踏み上がり、残りを石段に沿って上がる（登る秒数も残りの長さの分）。
+      const left = -t / STAIR_LEN, z = p.z * (1 - left);
+      take(s.id, { ...p, time: p.time * left, onto: { x: b.x + ux * t + nx * STAIR_OFF, y: b.y + uy * t + ny * STAIR_OFF, z } }, d + STAIR_BIAS, { x: f.x, y: f.y, z: 0 });
     }
   }
   return best;

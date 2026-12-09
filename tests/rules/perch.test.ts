@@ -491,6 +491,31 @@ describe('石段の登り口（§36）', () => {
     expect(Math.hypot(at.x - end.x, at.y - end.y)).toBeGreaterThan(Watch.HERO_CLIMB_R);
   });
 
+  test('石段の横から登る時は、横から石段の上へ踏み上がり、石段の面より下を通らない。登る秒数は残りの長さの分', () => {
+    const { g, w, beside } = stairVillage();
+    const at = beside(0.3, SIDE);
+    g.body.x = at.x; g.body.y = at.y;
+    const c = Watch.heroClimbAt(g, at.x, at.y)!;
+    const full = Watch.perchAt(g, g.settlements.find((q) => q.id === c.sid)!, Watch.stairOf(w).foot.x, Watch.stairOf(w).foot.y)!;
+    expect(full.bid).toBe(w.id);
+    expect(c.perch.time).toBeLessThan(full.time);
+    expect(c.perch.onto, '石段の上へ踏み上がる点').toBeTruthy();
+    expect(Watch.heroClimb(g)).toBe(true);
+    const st = Watch.stairOf(w), len = Math.hypot(st.top.x - st.foot.x, st.top.y - st.foot.y), ux = (st.top.x - st.foot.x) / len, uy = (st.top.y - st.foot.y) / len;
+    const zTop = c.perch.top.z, o = c.perch.onto!, kOnto = ((o.x - st.foot.x) * ux + (o.y - st.foot.y) * uy) / len;
+    let onStair = false;
+    for (let i = 0; i < 60 && Watch.heroPerchOf(g) == null; i++) {
+      run(g, c.perch.time / 30);
+      const q = Watch.heroPose(g);
+      if (!q) continue;
+      // 踏み上がった後、石段の線の上では、その所の石段の面より下にいない。
+      const k = ((q.x - st.foot.x) * ux + (q.y - st.foot.y) * uy) / len, off = Math.abs((q.x - st.foot.x) * -uy + (q.y - st.foot.y) * ux);
+      if (off < 1 && k > kOnto + 0.01 && k < 1) { onStair = true; expect(q.z).toBeGreaterThanOrEqual(zTop * k - 0.5); }
+    }
+    expect(onStair, '石段の線の上を通る').toBe(true);
+    expect(Watch.heroPerchOf(g)).not.toBeNull();
+  });
+
   test('石段の上半分の横からは登らない（横から見れば壁ほどの高さ）', () => {
     const { g, w, beside } = stairVillage();
     const at = beside(0.85, SIDE);
@@ -507,7 +532,7 @@ describe('石段の登り口（§36）', () => {
 
   test('壁のすぐ外からは登れない', () => {
     const { g, w, n } = stairVillage();
-    for (const k of [0.6, 0.75, 0.9]) {
+    for (const k of [0.1, 0.3, 0.45, 0.6, 0.75, 0.9]) {
       const along = { x: w.x - Math.cos(w.rot) * 17 * BUILDING_SCALE * (1 - k), y: w.y - Math.sin(w.rot) * 17 * BUILDING_SCALE * (1 - k) };
       const outside = { x: along.x - n.x * 3, y: along.y - n.y * 3 };
       expect(Watch.heroClimbAt(g, outside.x, outside.y)).toBeNull();
