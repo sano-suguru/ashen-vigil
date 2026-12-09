@@ -208,9 +208,9 @@ export function stairWall(b: Building): boolean {
   return b.type === 'stonewall' && b.ring != null && b.ring % 2 === 0;
 }
 
-/** 石段の形（描く時と、登る道筋に使う）：壁の内側に沿って、区画の端から真ん中へ上る。 */
 /** 石段は壁の内へ STAIR_OFF 寄り、壁の真ん中（上の端）から STAIR_LEN だけ下る。 */
 const STAIR_OFF = 4.5 * BUILDING_SCALE, STAIR_LEN = 17 * BUILDING_SCALE;
+/** 石段の形（描く時と、登る道筋に使う）：壁の内側に沿って、区画の端から真ん中へ上る。 */
 export function stairOf(b: Building): { foot: { x: number; y: number }; top: { x: number; y: number }; mid: { x: number; y: number } } {
   const S = BUILDING_SCALE;
   const ax = Math.cos(b.rot), ay = Math.sin(b.rot);
@@ -1117,8 +1117,7 @@ export function onDawn(g: Game): void {
 
 /** 登り口からこの遠さの内なら F で登れる。 */
 export const HERO_CLIMB_R = 16;
-/** 石段の横から登れるのは、壁の線から集落の側へこれより内（石段の上に立つ所）と、石段の内の縁より内の点（壁の線から）。 */
-/** 石段の横から登れるのは壁の内の面より内に立つ時（壁の向こうから登らない）。石段の内の縁。見張り台と石段のどちらにも近い時、台を選ぶ差。 */
+/** 石段の横から登れるのは壁の内の面より内に立つ時（壁の向こうから登らない）。石段の内の縁（壁の線から）。見張り台と石段がほぼ同じ遠さの時、台を選ぶ差。 */
 const STAIR_SIDE = 1.5 * BUILDING_SCALE, STAIR_CLEAR = 8.5 * BUILDING_SCALE, STAIR_BIAS = 2;
 /** 主人公の立つ所を、住民の立つ所からずらす幅（台にも石段にも二人立てる）。 */
 const HERO_SIDE = 7;
@@ -1128,7 +1127,7 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
   // 子どもは登らない（住民の子どもと同じ）。
   const hr = g.heroRid != null ? g.resident(g.heroRid) : undefined;
   if (hr && hr.age < 15) return null;
-  // 見張り台を石段より先に選ぶ（台のそばに石段があっても、梯子の前に立てば台に登る）。登れる遠さはどちらも HERO_CLIMB_R。
+  // 近い登り口を選ぶ。見張り台と石段がほぼ同じ遠さなら台（梯子の前に立てば、そばの石段より台に登る）。登れる遠さはどちらも HERO_CLIMB_R。
   let best: { sid: number; perch: Perch } | null = null, bk = Infinity;
   const take = (sid: number, p: Perch, key: number, foot?: Pt) => {
     bk = key;
@@ -1148,29 +1147,20 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
       const p = perchAt(g, s, f.x, f.y);
       if (p) take(s.id, p, d);
     }
-    // 石段は下の端の一点ではなく、下の端から上の端までのどこの横に立っていても登れる（石段は長いので、一点だけだと F が出る所を探して歩き回る）。
+    // 石段は下の端の登り口のほか、石段の下半分の横（集落の側）からも登れる（石段は長いので、一点だけだと F が出る所を探して歩き回る）。
+    //   上半分は横から見れば壁ほどの高さなので、横からは登らない。
     for (const b of g.bOf(s)) {
       if (!hasStair(b) || !near(b) || !isStanding(b)) continue;
+      const p = stairPerch(g, b);
+      const d0 = dist(p.foot.x, p.foot.y, x, y);
+      if (d0 < HERO_CLIMB_R && d0 + STAIR_BIAS < bk && !wallBetween(g.world, x, y, p.foot.x, p.foot.y)) take(s.id, p, d0 + STAIR_BIAS);
       const nx = -Math.sin(b.rot), ny = Math.cos(b.rot), ux = Math.cos(b.rot), uy = Math.sin(b.rot);
-      const t = (x - b.x) * ux + (y - b.y) * uy, n = (x - b.x) * nx + (y - b.y) * ny;
-      if (t < -STAIR_LEN || t > 0) {
-        // 石段の長さの外：下の端の登り口から測る（上の端の先からは登らない）。体は登り口へ寄ってから上がる（見張り台の梯子と同じ）。
-        if (t > 0) continue;
-        const p = stairPerch(g, b), d = dist(p.foot.x, p.foot.y, x, y);
-        if (d >= HERO_CLIMB_R || d + STAIR_BIAS >= bk || wallBetween(g.world, x, y, p.foot.x, p.foot.y)) continue;
-        take(s.id, p, d + STAIR_BIAS);
-        continue;
-      }
-      // 石段の横：壁より集落の側に立ち（壁の内向きで測る）、石段の線から登れる遠さの内。立っている所から上がり始める（下の端へ飛ばない）。
-      const d = n - STAIR_OFF;
-      if (n < STAIR_SIDE || Math.abs(d) >= HERO_CLIMB_R || Math.abs(d) + STAIR_BIAS >= bk) continue;
-      // 上がる道（立っている所から上の端へ）が石段の内の縁に掛かるまでに、柵・石壁・建物を抜けない。
-      const st = stairOf(b);
-      if (n > STAIR_CLEAR) {
-        const f = (n - STAIR_CLEAR) / (n - STAIR_OFF);
-        if (!openLine(g, x, y, x + (st.top.x - x) * f, y + (st.top.y - y) * f)) continue;
-      }
-      take(s.id, stairPerch(g, b), Math.abs(d) + STAIR_BIAS, { x, y, z: 0 });
+      const t = (x - b.x) * ux + (y - b.y) * uy;
+      if (t < -STAIR_LEN || t > -STAIR_LEN / 2 || (x - b.x) * nx + (y - b.y) * ny < STAIR_SIDE) continue;
+      // 横の登り口：立っている所と同じ高さの、石段の内の縁の立てる所。そこまで柵・石壁・建物を抜けない。
+      const f = standAt(g, b.x + ux * t + nx * STAIR_CLEAR, b.y + uy * t + ny * STAIR_CLEAR), d = dist(f.x, f.y, x, y);
+      if (d >= HERO_CLIMB_R || d + STAIR_BIAS >= bk || !openLine(g, x, y, f.x, f.y)) continue;
+      take(s.id, p, d + STAIR_BIAS, { x: f.x, y: f.y, z: 0 });
     }
   }
   return best;

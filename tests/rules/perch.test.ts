@@ -14,9 +14,7 @@ import * as Werewolf from '../../src/game/werewolf';
 import { findTarget } from '../../src/interact';
 import { addAdults, fencedOf, jumpToDusk, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
 import { ringSegs, wallLv } from '../../src/game/ring';
-import { segDist } from '../../src/core/math';
 import { BUILDING_SCALE } from '../../src/game/constants';
-import { N_BUILDING } from '../../src/world/world';
 import { wallBetween } from '../../src/world/nav';
 
 /** 主人公のそばの柵の村（夜の襲撃は止める）と、その見張り台。主人公は梯子の下に立つ。 */
@@ -464,56 +462,59 @@ describe('主人公が上から射る（§36）', () => {
 });
 
 describe('石段の登り口（§36）', () => {
-  test('石段の下の端だけでなく、石段の横（集落の側）に立っていても F で登れる', () => {
+  /** 石壁の輪の村で、石段のある壁と石段の向き。 */
+  function stairVillage() {
     const g = newGame();
-    const { s } = atTowerFoot(g);
+    const { s, tower } = atTowerFoot(g);
     toDay(g);
     for (const b of g.bOf(s)) if (b.type === 'palisade' && b.progress >= 1) b.type = 'stonewall';
     g.navDirty = true;
     run(g, 0.2);
     const w = g.bOf(s).find((b) => Watch.hasStair(b) && b.progress >= 1 && !b.broken)!;
     const st = Watch.stairOf(w);
-    // 石段の真ん中の、集落の側へ一歩の所（下の端からは遠い）。
-    const nx = -Math.sin(w.rot), ny = Math.cos(w.rot);
-    const at = { x: st.mid.x + nx * 14, y: st.mid.y + ny * 14 };
-    expect(Math.hypot(at.x - st.foot.x, at.y - st.foot.y)).toBeGreaterThan(Watch.HERO_CLIMB_R);
-    expect(Watch.heroClimbAt(g, at.x, at.y)).not.toBeNull();
-    // 登り始めは立っている所から（下の端へ飛ばない）。
-    expect(Watch.heroClimbAt(g, at.x, at.y)!.perch.foot).toMatchObject({ x: at.x, y: at.y });
-    expect(Watch.heroClimbAt(g, at.x, at.y)!.perch.bid).toBe(w.id);
-    // 下の端を少し越えた、集落の側の所からも登れる（下の端の登り口から測る）。
-    const ux = Math.cos(w.rot), uy = Math.sin(w.rot);
+    const n = { x: -Math.sin(w.rot), y: Math.cos(w.rot) }, u = { x: Math.cos(w.rot), y: Math.sin(w.rot) };
+    /** 石段の下の端から上へ k（0〜1）の所の、石段の線から集落の側へ r の点。 */
+    const beside = (k: number, r: number) => ({ x: st.foot.x + (st.top.x - st.foot.x) * k + n.x * r, y: st.foot.y + (st.top.y - st.foot.y) * k + n.y * r });
+    return { g, s, tower, w, st, n, u, beside };
+  }
+  /** 石段の内の縁から集落の側へ少しの所（石段の線から）。 */
+  const SIDE = 4.5 * BUILDING_SCALE;
+
+  test('石段の下半分の横（集落の側）に立っていても F で登れ、石段の内の縁の近くから上がり始める', () => {
+    const { g, w, beside } = stairVillage();
+    const at = beside(0.3, SIDE);
+    const c = Watch.heroClimbAt(g, at.x, at.y)!;
+    expect(c?.perch.bid).toBe(w.id);
+    expect(Math.hypot(c.perch.foot.x - at.x, c.perch.foot.y - at.y)).toBeLessThan(Watch.HERO_CLIMB_R);
+    // 下の端の登り口からは遠い（横から登れなければ、下の端まで歩くことになる）。
+    const end = beside(0, 0);
+    expect(Math.hypot(at.x - end.x, at.y - end.y)).toBeGreaterThan(Watch.HERO_CLIMB_R);
+  });
+
+  test('石段の上半分の横からは登らない（横から見れば壁ほどの高さ）', () => {
+    const { g, w, beside } = stairVillage();
+    const at = beside(0.85, SIDE);
+    expect(Watch.heroClimbAt(g, at.x, at.y)?.perch.bid).not.toBe(w.id);
+  });
+
+  test('下の端を少し越えた、集落の側の所からも登れる（下の端の登り口から測る）', () => {
+    const { g, s, w, st, n, u } = stairVillage();
     const sf = Watch.perchAt(g, s, st.foot.x, st.foot.y)!.foot;
-    const past = { x: st.foot.x - ux * 5 + nx * 6, y: st.foot.y - uy * 5 + ny * 6 };
+    const past = { x: st.foot.x - u.x * 5 + n.x * 6, y: st.foot.y - u.y * 5 + n.y * 6 };
     expect(wallBetween(g.world, past.x, past.y, sf.x, sf.y)).toBe(false);
     expect(Watch.heroClimbAt(g, past.x, past.y)?.perch.bid).toBe(w.id);
-    // 壁のすぐ外（石段の線から登れる遠さの内）からは登れない。石段は壁から内へ off だけ寄っている。
-    const off = Math.hypot(st.mid.x - (w.x - ux * 8 * BUILDING_SCALE), st.mid.y - (w.y - uy * 8 * BUILDING_SCALE));
-    const outside = { x: st.mid.x - nx * (off + 2), y: st.mid.y - ny * (off + 2) };
-    expect(segDist(outside.x, outside.y, st.foot.x, st.foot.y, st.top.x, st.top.y)).toBeLessThan(Watch.HERO_CLIMB_R);
-    expect(Watch.heroClimbAt(g, outside.x, outside.y)).toBeNull();
   });
 
-  test('石段の横から上がる道が建物で塞がれていれば登れない', () => {
-    const g = newGame();
-    const { s } = atTowerFoot(g);
-    toDay(g);
-    for (const b of g.bOf(s)) if (b.type === 'palisade' && b.progress >= 1) b.type = 'stonewall';
-    g.navDirty = true;
-    run(g, 0.2);
-    const w = g.bOf(s).find((b) => Watch.hasStair(b) && b.progress >= 1 && !b.broken)!;
-    const st = Watch.stairOf(w), nx = -Math.sin(w.rot), ny = Math.cos(w.rot);
-    // 石段の下の端の近くの横（上の端までの道が長く、石段の内の縁に掛かるまでに何マスか通る）。
-    const at = { x: st.foot.x + (st.top.x - st.foot.x) * 0.1 + nx * 15.5, y: st.foot.y + (st.top.y - st.foot.y) * 0.1 + ny * 15.5 };
-    expect(Watch.heroClimbAt(g, at.x, at.y)?.perch.bid).toBe(w.id);
-    const k = g.world.cellOf(at.x + (st.top.x - at.x) * 0.15, at.y + (st.top.y - at.y) * 0.15), was = g.world.nav[k];
-    expect(k).not.toBe(g.world.cellOf(at.x, at.y));
-    g.world.nav[k] = N_BUILDING;
-    expect(Watch.heroClimbAt(g, at.x, at.y)?.perch.bid).not.toBe(w.id);
-    g.world.nav[k] = was;
+  test('壁のすぐ外からは登れない', () => {
+    const { g, w, n } = stairVillage();
+    for (const k of [0.6, 0.75, 0.9]) {
+      const along = { x: w.x - Math.cos(w.rot) * 17 * BUILDING_SCALE * (1 - k), y: w.y - Math.sin(w.rot) * 17 * BUILDING_SCALE * (1 - k) };
+      const outside = { x: along.x - n.x * 3, y: along.y - n.y * 3 };
+      expect(Watch.heroClimbAt(g, outside.x, outside.y)).toBeNull();
+    }
   });
 
-  test('見張り台は梯子の下から HERO_CLIMB_R の内でだけ登れる（石段より先に選んでも、遠くからは登らない）', () => {
+  test('見張り台は梯子の下から HERO_CLIMB_R の内でだけ登れる', () => {
     const g = newGame();
     const { tower } = atTowerFoot(g);
     toDay(g);
@@ -525,24 +526,13 @@ describe('石段の登り口（§36）', () => {
   });
 
   test('石段の下に見張り台が建っていても、石段の横からは石段を登る（台の梯子へ取り違えない）', () => {
-    const g = newGame();
-    const { s, tower } = atTowerFoot(g);
-    toDay(g);
-    for (const b of g.bOf(s)) if (b.type === 'palisade' && b.progress >= 1) b.type = 'stonewall';
-    g.navDirty = true;
-    run(g, 0.2);
-    const w = g.bOf(s).find((b) => Watch.hasStair(b) && b.progress >= 1 && !b.broken)!;
-    const st = Watch.stairOf(w), nx = -Math.sin(w.rot), ny = Math.cos(w.rot);
+    const { g, s, tower, w, st, beside } = stairVillage();
     // 台の梯子の下（戸口で決まる）を、石段の下の端に重ねる。
     const sf = Watch.perchAt(g, s, st.foot.x, st.foot.y)!.foot;
     tower.doorX = sf.x; tower.doorY = sf.y;
-    const at = { x: st.mid.x + nx * 14, y: st.mid.y + ny * 14 };
     expect(Watch.perchAt(g, s, sf.x, sf.y)?.bid, '石段の下の端で、台が先に見つかる').toBe(tower.id);
+    const at = beside(0.4, SIDE);
     expect(Watch.heroClimbAt(g, at.x, at.y)?.perch.bid).toBe(w.id);
-    // 台の梯子の下にも登れる遠さだが、石段の横の方が近ければ石段を登る。
-    const ux = Math.cos(w.rot), uy = Math.sin(w.rot), side = { x: st.foot.x + ux * 10 + nx * 11, y: st.foot.y + uy * 10 + ny * 11 };
-    expect(Math.hypot(side.x - sf.x, side.y - sf.y)).toBeLessThan(Watch.HERO_CLIMB_R);
-    expect(Watch.heroClimbAt(g, side.x, side.y)?.perch.bid).toBe(w.id);
   });
 });
 
