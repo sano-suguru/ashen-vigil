@@ -316,7 +316,7 @@ describe('パリィ（§44・§47）', () => {
     expect(z.staggerT).toBeGreaterThan(0);
   });
 
-  test('弾くと決めた守り手は、盾がなくても手の武器で弾く', () => {
+  test('弾くと決めた守り手は、正面から受けた一撃を盾で弾く', () => {
     const g = newGame();
     const s = village(g);
     jumpToDusk(g);

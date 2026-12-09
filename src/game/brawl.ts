@@ -9,6 +9,8 @@ import { wallBetween as wallBetween_ } from '../world/nav';
 import { guardsFrom as guardsFrom_, USTATS as USTATS_, parried as parried_ } from './undead';
 import { PARRY, PARRIABLE, parryChance } from './arms';
 import { lightAt as lightAt_ } from './light';
+import { holdsTorch as holdsTorch_ } from './hands';
+let holdsTorchL: typeof holdsTorch_ | undefined;
 import { bodyLevel as bodyLevel_, H_GROUND as H_GROUND_ } from './height';
 // 守り手ごと・敵ごとに毎コマ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。
 const wallBetween = wallBetween_;
@@ -202,9 +204,24 @@ export function willParry(g: Game, me: Fighter, u: Undead, skill: number, hurt: 
   const had = book.plans.find((p) => p.foe === u.id);
   if (had) return had.parry;
   let parry = false;
-  if (canParry(u) && now - book.last >= PARRY.cd) parry = g.rng.chance(parryChance(skill, ustats()[u.kind].wind - reactOf(g, skill, me.x, me.y), hurt));
+  // 松明を持つ手では弾けない（気づいたことは覚える：構えている間は持ち替えない。hands.ts）。
+  if (canParry(u) && now - book.last >= PARRY.cd && !(holdsTorchL ??= holdsTorch_)(g, key)) parry = g.rng.chance(parryChance(skill, ustats()[u.kind].wind - reactOf(g, skill, me.x, me.y), hurt));
   book.plans.push({ foe: u.id, start, parry });
   return parry;
+}
+
+/** 気づいた振りかぶりが、まだ一つでも続いているか（その間は盾と松明を持ち替えない。hands.ts）。 */
+export function busy(g: Game, me: Fighter): boolean {
+  const book = g.parryPlan.get(planKey(me));
+  if (!book) return false;
+  const now = nowOf(g);
+  return book.plans.some((p) => live(g, p.foe, p.start, now));
+}
+
+/** その振りかぶりの一撃に気づいていたか（下がれずに間合いに残っていれば、盾で受ける。§44）。 */
+export function noticed(g: Game, u: Undead, me: Fighter): boolean {
+  const now = nowOf(g);
+  return !!g.parryPlan.get(planKey(me))?.plans.some((o) => o.foe === u.id && Math.abs(now - u.attackT - o.start) < 0.1);
 }
 
 /** 弾こうと構えている間か（構えの姿を描くため）。 */

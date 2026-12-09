@@ -22,7 +22,9 @@ const passableNow = passableNow_, isGate = isGate_;
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
 import { hurtBody, heroLightAt } from './body';
-import { PARRY, PARRIABLE } from './arms';
+import { PARRY, PARRIABLE, bodyOf, type Tiring } from './arms';
+import { torchOf } from './hands';
+import { GEAR } from './expedition';
 import * as Brawl from './brawl';
 import * as Hero from './hero';
 
@@ -35,7 +37,7 @@ import { HOLD as SEEN_HOLD, HERO_REACH as SEEN_HIT_R } from './notice';
 import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
 import { FlowField } from '../world/nav';
 import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR } from './constants';
-import { hurtNpc } from './npc';
+import { hurtNpc, chipNpc } from './npc';
 import { resolveRaid, detailFocus } from './life';
 import { blessed } from './character';
 import { originCleansed } from './lore';
@@ -2402,11 +2404,11 @@ function resolveAttack(g: Game, u: Undead): void {
     }
     for (const n of g.npcs) {
       if (!preyNpc(GROUND, n)) continue;
-      if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3 && reaches(g, u, n.x, n.y)) hurtNpc(g, n, dmg, u.kind);
+      if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3 && reaches(g, u, n.x, n.y)) npcTakes(g, u, n, dmg, 2.2);
     }
     for (const r of g.residents) {
       if (!preyResident(g, GROUND, r)) continue;
-      if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3 && reaches(g, u, r.x, r.y)) hurtResident(g, r, dmg, u.kind);
+      if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3 && reaches(g, u, r.x, r.y)) residentTakes(g, u, r, dmg, 2.2);
     }
     return;
   }
@@ -2421,7 +2423,7 @@ function resolveAttack(g: Game, u: Undead): void {
     if (n && preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < st.range + 6 && reaches(g, u, n.x, n.y)) {
       // 構えて待っていた騎士は、正面から受けた一撃を弾き、すぐ斬り返す（§44）。
       if (Brawl.parryBlow(g, u, { kind: 'npc', id: n.id, x: n.x, y: n.y }, n.facing)) n.cooldown = 0;
-      else hurtNpc(g, n, dmg, u.kind);
+      else npcTakes(g, u, n, dmg, 1);
     }
     else g.play(u.kind === 'skeleton' || u.kind === 'deadknight' ? 'swing' : 'claw', u.x, u.y, 0.5);
     return;
@@ -2441,9 +2443,9 @@ function resolveAttack(g: Game, u: Undead): void {
       return;
     }
     if (dist(u.x, u.y, r.x, r.y) < st.range + 6 && reaches(g, u, r.x, r.y)) {
-      // 構えて待っていた守り手は、正面から受けた一撃を手の武器で弾き、すぐ打ち返す（§44）。
+      // 構えて待っていた守り手は、正面から受けた一撃を盾で弾き、すぐ打ち返す（§44）。
       if (!r.down && Brawl.parryBlow(g, u, { kind: 'resident', id: r.id, x: r.x, y: r.y }, r.heading)) { r.cooldown = 0; return; }
-      hurtResident(g, r, dmg, u.kind);
+      residentTakes(g, u, r, dmg, 1);
       if (u.kind === 'wraith') g.play('wraith_shriek', u.x, u.y, 0.7);
     }
     return;
@@ -2452,6 +2454,41 @@ function resolveAttack(g: Game, u: Undead): void {
     const b = g.building(u.targetId);
     if (b) hitBuilding(g, u, b);
   }
+}
+
+/**
+ * 気づいていた一撃を、盾で受ける（§44。主人公の盾と同じ決まり）：受けた傷の重さだけスタミナが減り、傷は少しだけ通る。
+ * スタミナが尽きると構えが崩れ、半分の傷を受けてよろめく。松明を持つ手・気づかなかった一撃・横や後ろからの一撃・下から来る長虫は受けられない。
+ * blockMul は重い一撃ほど大きい（祭壇の主のなぎ払い）。受ければ 'held'、崩れれば 'broke'、受けなければ null。
+ */
+function shieldBlow(g: Game, u: Undead, me: Brawl.Fighter, facing: number, o: Tiring, max: number, dmg: number, blockMul: number, shield: number): 'held' | 'broke' | null {
+  if (u.kind === 'worm' || (o.stamina ?? max) <= 0 || torchOf(g, me) || !Brawl.noticed(g, u, me)) return null;
+  const a = Math.atan2(u.y - me.y, u.x - me.x);
+  if (Math.abs(angleDiff(facing, a)) >= 1.25) return null;
+  o.stamina = (o.stamina ?? max) - dmg * 1.4 * blockMul * (GEAR.shield[shield]?.block ?? 1);
+  o.staminaDelay = 0.6;
+  g.play('block', me.x, me.y, 0.6);
+  g.addFx({ kind: 'spark', x: me.x + Math.cos(a) * 8, y: me.y + Math.sin(a) * 8, z: 12, life: 0.25 });
+  if (o.stamina > 0) return 'held';
+  o.stamina = 0;
+  g.play('guard_break', me.x, me.y, 0.6);
+  return 'broke';
+}
+/** 盾が崩れてよろめく秒（主人公のよろめきと同じくらい）。 */
+const GUARD_BROKE = 1;
+
+function npcTakes(g: Game, u: Undead, n: NpcKnight, dmg: number, blockMul: number): void {
+  const b = shieldBlow(g, u, { kind: 'npc', id: n.id, x: n.x, y: n.y }, n.facing, n, bodyOf('knight', 30).stamina, dmg, blockMul, n.gear.shield);
+  if (!b) { hurtNpc(g, n, dmg, u.kind); return; }
+  chipNpc(g, n, dmg * (b === 'held' ? 0.08 : 0.5), u.kind);
+  if (b === 'broke' && !n.dead) { n.action = 'hurt'; n.actionT = 0; n.cooldown = Math.max(n.cooldown, GUARD_BROKE); }
+}
+
+function residentTakes(g: Game, u: Undead, r: Resident, dmg: number, blockMul: number): void {
+  const b = r.down ? null : shieldBlow(g, u, { kind: 'resident', id: r.id, x: r.x, y: r.y }, r.heading, r, bodyOf(r.job, r.age).stamina, dmg, blockMul, 0);
+  if (!b) { hurtResident(g, r, dmg, u.kind); return; }
+  hurtResident(g, r, dmg * (b === 'held' ? 0.08 : 0.5), u.kind, true);
+  if (b === 'broke' && r.alive && !r.down) { r.attackT = 0; r.hurtT = 0.3; r.cooldown = Math.max(r.cooldown, GUARD_BROKE); }
 }
 
 function hitBuilding(g: Game, u: Undead, b: Building): void {

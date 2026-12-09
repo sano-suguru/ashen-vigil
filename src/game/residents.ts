@@ -2068,7 +2068,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   //   突きを溜めている途中でも、振り出す前なら溜めを捨てて下がる。
   if (r.attackT < Motion.MELEE_WIND) {
     const th = threatOf(g, me, sk);
-    // 気づいた振りかぶりを、下がらずにその場で構えて手の武器で弾くこともある（技・余裕・傷で重みを付けて決める。§44・§47）。
+    // 気づいた振りかぶりを、下がらずにその場で構えて盾で弾くこともある。下がれなければ盾で受ける（技・余裕・傷で重みを付けて決める。§44・§47）。
     if (th && willParry(g, me, th, sk, r.hp < 40)) {
       r.attackT = 0;
       r.state = 'fight';
@@ -2863,7 +2863,11 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
 
 // ---- 被害と死 ----
 
-export function hurtResident(g: Game, r: Resident, dmg: number, by: string): void {
+/**
+ * 住民が傷を受ける。blocked は盾で受けて通った傷（§44）：主人公が盾で受けた時と同じく、噛まれても感染せず、呪われない。
+ * 打ちかかられたことは同じなので、退く・逃げ出すかの決めは変わらない。
+ */
+export function hurtResident(g: Game, r: Resident, dmg: number, by: string, blocked = false): void {
   // 届くかは、狙う時と同じ高さの表で決める（台の上には鴉と死霊だけ、家の中には死霊だけ。§36）。
   if (!Height.reaches(Height.reachOf(by), Height.residentLevel(g, r))) return;
   // 倒れ伏している間にまた打たれたら、死ぬ（§45）。
@@ -2895,9 +2899,9 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
     return;
   }
   // 屍者に噛まれると、4 割で感染する（骸骨兵・死霊では感染しない。設計書 §19）。
-  if (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog') Funeral.maybeInfect(g, r); // 膨れ屍・吊られ屍も屍者の仲間（噛まれると感染する）
+  if (!blocked && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) Funeral.maybeInfect(g, r); // 膨れ屍・吊られ屍も屍者の仲間（噛まれると感染する）
   // 獣の姿の人狼に裂かれると、3 割で呪われる（屍者の感染とは別。設計書 §28）。
-  if (by === 'werewolf') Werewolf.maybeCurse(g, r);
+  if (!blocked && by === 'werewolf') Werewolf.maybeCurse(g, r);
   // 亡骸を運ぶ・弔う人は、どの鴉につつかれても手を止めない（運び出せば鴉は去る）。
   const own = ownedCorpse(r);
   const crowAt = by === 'crow' && r.inside == null && r.job !== 'watchman' && own < 0 ? crowedCorpse(g, r.x, r.y, CROW_WARY) : null;

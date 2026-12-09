@@ -134,6 +134,13 @@ export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void
   }
 }
 
+/** 盾で受けて通った傷（§44。主人公が盾で受けた時と同じく、噛まれても感染せず、怯まない）。これで倒れるなら、ふつうの傷として倒れる。 */
+export function chipNpc(g: Game, n: NpcKnight, dmg: number, by: string): void {
+  const x = dmg * (GEAR.armor[n.gear.armor]?.take ?? 1);
+  if (n.hp - x <= 0) hurtNpc(g, n, dmg, by);
+  else n.hp -= x;
+}
+
 const DEATH_BY: Record<string, string> = {
   zombie: '屍者に襲われ、騎士として斃れた', skeleton: '骸骨兵に斬られ、騎士として斃れた', wraith: '死霊に命を啜られた', altarlord: '祭壇の主に打ち倒された', deadknight: '屍騎士に斬られた', werewolf: '獣に裂かれ、騎士として斃れた',
 };
