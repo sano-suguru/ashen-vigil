@@ -394,7 +394,8 @@ export class Ground {
         if (g === G_SWAMP) {
           // 水たまりと、泥の濃淡。
           const pud = valueNoise(x / 22, y / 22, seed + 31);
-          if (pud > 0.7) { const t = Math.min(1, (pud - 0.7) * 8); r = r * (1 - t) + 30 * t; gg = gg * (1 - t) + 42 * t; b = b * (1 - t) + 44 * t; if (h > 0.9 && t > 0.8) { r += 18; gg += 22; b += 22; } }
+          // 水たまりは川の水（青い）と見分けがつくよう、濁った緑がかった泥水の色にする。光る粒は散らさない。
+          if (pud > 0.7) { const t = Math.min(1, (pud - 0.7) * 8) * 0.85; r = r * (1 - t) + 40 * t; gg = gg * (1 - t) + 48 * t; b = b * (1 - t) + 36 * t; }
         }
         if (g === G_WASTE) {
           // 風で寄った灰の吹きだまり（短い明るい筋と、その下の影）と、ところどころの燠火の赤。

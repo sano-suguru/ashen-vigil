@@ -387,18 +387,19 @@ export function wetRock(v: number): VoxelModel {
   const r = 2.2 + (v % 3) * 0.7;
   const cx = 6 + (hh(0, 0, 0, s) - 0.5), cy = 6 + (hh(1, 0, 0, s) - 0.5);
   m.ell(cx, cy, 0, r * 1.25, r, r * 0.85, (x, y, z) => {
-    let c = jit(pick(C.stone, x >> 1, y >> 1, s), x, y, z, 0.06);
-    if (z < 1.5) c = mix(c, 0x2a3230, 0.5); // 濡れた所
+    // 川の石は濡れて暗い（明るい石の色のままだと、水の上で白く浮く）。
+    let c = jit(mix(pick(C.stoneDark, x >> 1, y >> 1, s), 0x2c3432, 0.2), x, y, z, 0.07);
+    if (z < 1.5) c = mix(c, 0x1e2624, 0.5); // 濡れた所
     else if (hh(x, y, z, s) < 0.25) c = mix(c, pick(C.moss, x, y, z), 0.5);
     return c;
   });
   // 泡：水際を途切れ途切れに回る。
   for (let k = 0; k < 18; k++) {
     const a = (k / 18) * Math.PI * 2;
-    if (hh(k, 7, 0, s) < 0.35) continue;
+    if (hh(k, 7, 0, s) < 0.55) continue;
     const fx = cx + Math.cos(a) * (r * 1.25 + 1), fy = cy + Math.sin(a) * (r + 1);
     if (m.get(Math.round(fx), Math.round(fy), 0)) continue;
-    m.put(fx, fy, 0, jit(0x9ea6a4, k, 0, 0, 0.05));
+    m.put(fx, fy, 0, jit(0x88908e, k, 0, 0, 0.05));
   }
   return m;
 }
@@ -464,7 +465,7 @@ export function boulder(v: number): VoxelModel {
       if (hh(k, 7, i, s) < 0.6) continue;
       const fx = cx + Math.cos(a) * (r * 1.15 + 1), fy = cy + Math.sin(a) * (r + 1);
       if (m.get(Math.round(fx), Math.round(fy), 0)) continue;
-      m.put(fx, fy, 0, jit(0x9ea6a4, k, i, 0, 0.05));
+      m.put(fx, fy, 0, jit(0x88908e, k, i, 0, 0.05));
     }
   }
   return m;

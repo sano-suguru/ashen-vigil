@@ -423,6 +423,11 @@ function advance(g: Game, r: Resident, dt: number): boolean {
       moved = true;
       continue;
     }
+    // 道はマスの真ん中をつなぐので、水際では角を切って水の上を通ることがある。水際に沿って回る（回れなければそのまま進む）。
+    if (!w.canWade(r.x, r.y, r.x + dx * step, r.y + dy * step)) {
+      const s = w.shoreSlide(r.x, r.y, dx * step, dy * step);
+      if (s) { r.x = s.x; r.y = s.y; budget -= step; moved = true; continue; }
+    }
     r.x += dx * step;
     r.y += dy * step;
     budget -= step;

@@ -252,3 +252,34 @@ describe('岩・茂み・薬草・壺と木箱・獣の種類は原因から（�
     expect(farm.rabbit).toBeGreaterThan(forest.rabbit * 2);
   });
 });
+
+describe('森の中の水辺の開け（§48・§15）', () => {
+  test('森の中の川は所々で開け（曲がりの内側の州と、ところどころの水飲み場）、ほかは森が水際まで来る', () => {
+    const w = new World(12345);
+    const trees = w.props.filter((p) => p.kind === 'tree');
+    let inner = 0, innerOpen = 0, outer = 0, outerOpen = 0;
+    for (const r of w.rivers)
+      for (let i = 6; i < r.pts.length - 6; i += 2) {
+        const P = r.pts;
+        let k = 0;
+        for (let j = i - 3; j <= i + 3; j++) {
+          const a = P[j - 1], c = P[j], d = P[j + 1], ax = c.x - a.x, ay = c.y - a.y, bx = d.x - c.x, by = d.y - c.y;
+          k += (ax * by - ay * bx) / ((Math.hypot(ax, ay) || 1) * (Math.hypot(bx, by) || 1));
+        }
+        if (Math.abs(k) < 0.45) continue;
+        const a = P[i - 1], b = P[i + 1], l = Math.hypot(b.x - a.x, b.y - a.y) || 1, nx = -(b.y - a.y) / l, ny = (b.x - a.x) / l;
+        for (const s of [1, -1]) {
+          const x = P[i].x + nx * s * (P[i].w + 14), y = P[i].y + ny * s * (P[i].w + 14);
+          if (w.groundAt(x, y) !== G_FOREST) continue;
+          const open = !trees.some((t) => Math.abs(t.x - x) < 16 && Math.abs(t.y - y) < 16);
+          // (-fy, fx) の側が、外積が正の曲がりの内側。
+          if (s * k > 0) { inner++; if (open) innerOpen++; } else { outer++; if (open) outerOpen++; }
+        }
+      }
+    expect(inner).toBeGreaterThan(10);
+    expect(outer).toBeGreaterThan(10);
+    // 内側（州）は開け、外側（削られる岸）は森が水際まで来る。
+    expect(innerOpen / inner).toBeGreaterThan(outerOpen / outer + 0.3);
+    expect(outerOpen / outer).toBeLessThan(0.6);
+  });
+});

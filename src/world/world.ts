@@ -26,6 +26,8 @@ import { placeScenes, type SceneItem, type PlacedScene, type SceneCtx, type Scen
 const footprint = footprint_, eachFootCell = eachFootCell_, maxFootReach = maxFootReach_;
 const TCELL = TCELL_, TW = TW_, TH = TH_, flowDir = flowDir_;
 const fbm = fbm_, valueNoise = valueNoise_, dist = dist_, segDist = segDist_, clamp = clamp_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_;
+/** 歩く者が、絵の水際を越えて水へ踏み込める深さ（足が水際にかかる程度）。 */
+const WADE = 1.5;
 /** 物の索引のマスの大きさ（World.eachPropNear）。 */
 const PROP_BIN = 128, PROP_COLS = Math.ceil(WORLD_W / PROP_BIN), PROP_ROWS = Math.ceil(WORLD_H / PROP_BIN);
 
@@ -448,6 +450,44 @@ export class World {
   /** 水の縁からの距離（水の中は負。川・湖とも）。 */
   waterEdge(x: number, y: number): number {
     return this.water.at(x, y);
+  }
+
+  /** 足元の水の深さ（絵の水際の線から水の中へ測る。陸・浅瀬・橋・凍った水の上は 0）。 */
+  wadeDepth(x: number, y: number): number {
+    const e = this.water.at(x, y);
+    if (e >= 0 || this.riverMode === 'frozen') return 0;
+    // 浅瀬と橋のマスと、その隣（浅瀬と橋の両の岸の水際）は渡る所なので、水の上でも深さを数えない。
+    const k = this.cellOf(x, y), gr = this.ground;
+    for (let dy = -GRID_W; dy <= GRID_W; dy += GRID_W)
+      for (let dx = -1; dx <= 1; dx++) {
+        const g = gr[k + dx + dy];
+        if (g === G_FORD || g === G_BRIDGE) return 0;
+      }
+    return -e;
+  }
+
+  /**
+   * (fx, fy) から (x, y) へ足を出せるか。歩けるマスは真ん中で水か陸かを決めるので、水際のマスの端は水の上にかかる。
+   * マスより細かく、絵の水際を少し越えた所で止める（水の中まで歩き込んで見えないように）。
+   */
+  canWade(fx: number, fy: number, x: number, y: number): boolean {
+    // 入ってしまっている者（よそから押し込まれた・旅の道が水際の角を切った）は、今より深くならない向きへは動ける（止まって出られなくならない）。
+    const d = this.wadeDepth(x, y);
+    return d <= WADE || d <= this.wadeDepth(fx, fy);
+  }
+
+  /**
+   * 水際で足を止められた時の、水際に沿った一歩（(dx, dy) を水際の線の向きへ写したもの。写した先も水に入りすぎるなら null）。
+   * 道は歩けるマスの真ん中をつなぐので、水際のマスを通る道は、横と縦に分けて動くと水の上へはみ出して止まることがある。
+   */
+  shoreSlide(x: number, y: number, dx: number, dy: number): { x: number; y: number } | null {
+    const gx = this.water.at(x + 2, y) - this.water.at(x - 2, y), gy = this.water.at(x, y + 2) - this.water.at(x, y - 2);
+    const gl = Math.hypot(gx, gy);
+    if (gl < 1e-6) return null;
+    const tx = -gy / gl, ty = gx / gl, s = dx * tx + dy * ty;
+    // 写した一歩は少し陸の側へ寄せる（水際の線に沿うだけだと、曲がった水際では少しずつ水へ入る）。
+    const nx = x + tx * s + (gx / gl) * Math.abs(s) * 0.3, ny = y + ty * s + (gy / gl) * Math.abs(s) * 0.3;
+    return Math.abs(s) > 1e-6 && this.canWade(x, y, nx, ny) ? { x: nx, y: ny } : null;
   }
 
   /** (x, y) のそばの川の点（川の番号と点の番号。湖と、水から遠い所は null）。 */
@@ -1789,6 +1829,26 @@ export class World {
           addProp({ kind: 'cliff', variant: rng.int(0, 2), x: x + rng.range(-2, 2), y: y + rng.range(-2, 2), r: 9, amount: 0, rot });
         }
       }
+    // 森の中の水辺の開け（設計書 §48・§15）：曲がりの内側の州は増水のたびに洗われて木が根づかず、
+    //   ほかにも獣が水を飲みに降りる所が、大きなむらで所々に開く。開けていない所は森が水際まで来る。
+    const waterOpen = (x: number, y: number): boolean => {
+      const e = this.waterEdge(x, y);
+      if (e > 70) return false;
+      if (e < 40 && valueNoise(x / 170, y / 170, this.seed + 5500) > 0.72) return true;
+      const nr = this.riverNear(x, y);
+      if (!nr) return false;
+      const P = this.rivers[nr.river].pts, i = nr.i;
+      if (i < 4 || i > P.length - 5) return false;
+      let k = 0;
+      for (let j = i - 3; j <= i + 3; j++) {
+        const a = P[j - 1], c = P[j], d = P[j + 1], ax = c.x - a.x, ay = c.y - a.y, bx = d.x - c.x, by = d.y - c.y;
+        k += (ax * by - ay * bx) / ((Math.hypot(ax, ay) || 1) * (Math.hypot(bx, by) || 1));
+      }
+      const fl = Math.hypot(P[i + 1].x - P[i - 1].x, P[i + 1].y - P[i - 1].y) || 1;
+      const fx = (P[i + 1].x - P[i - 1].x) / fl, fy = (P[i + 1].y - P[i - 1].y) / fl;
+      const side = -fy * (x - P[i].x) + fx * (y - P[i].y);
+      return Math.abs(k) > 0.35 && side * k > 0 && e < 12 + 30 * Math.min(1, Math.abs(k));
+    };
     // 木（土地ごとの濃さと種類）。
     const area = (WORLD_W * WORLD_H) / (3072 * 1536);
     for (let i = 0; i < 9000 * area; i++) {
@@ -1804,6 +1864,7 @@ export class World {
       else if (b === B_BATTLE) dens = 0.02;
       if (!rng.chance(dens)) continue;
       if (!okBase(x, y, 70)) continue;
+      if (g === G_FOREST && waterOpen(x, y)) continue;
       if (nearSite(x, y, 10)) continue;
       if (crowded(x, y, 14)) continue;
       if (onRoad(x, y, 16)) continue;

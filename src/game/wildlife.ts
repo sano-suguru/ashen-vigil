@@ -157,9 +157,9 @@ export function update(g: Game, dt0: number): void {
     }
     if (a.state === 'walk' || a.state === 'run') {
       const nx = a.x + a.vx * dt, ny = a.y + a.vy * dt;
-      if (nav[w.cellOf(nx, a.y)] === FREE && !nearLiving(nx, a.y)) a.x = nx;
+      if (nav[w.cellOf(nx, a.y)] === FREE && w.canWade(a.x, a.y, nx, a.y) && !nearLiving(nx, a.y)) a.x = nx;
       else { a.vx = -a.vx; turned = true; }
-      if (nav[w.cellOf(a.x, ny)] === FREE && !nearLiving(a.x, ny)) a.y = ny;
+      if (nav[w.cellOf(a.x, ny)] === FREE && w.canWade(a.x, a.y, a.x, ny) && !nearLiving(a.x, ny)) a.y = ny;
       else { a.vy = -a.vy; turned = true; }
       a.anim += dt * (a.state === 'run' ? 10 : 5);
       if (turned && (a.vx || a.vy)) a.heading = Math.atan2(a.vy, a.vx);

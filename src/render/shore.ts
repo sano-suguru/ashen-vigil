@@ -262,7 +262,8 @@ export function shoreAt(world: World, x: number, y: number, o: Shore): Shore {
   return o;
 }
 
-const SHALLOW = [74, 80, 66], MID = [42, 57, 62], DEEP = [22, 34, 44];
+// 水は地面（暗い緑）と明るさが近いので、青みを強くして色で分ける。深い所も黒くしない。
+const SHALLOW = [76, 88, 80], MID = [44, 64, 76], DEEP = [26, 42, 60];
 
 /** 水の色。ford は川底の石が見える浅瀬。 */
 export function waterColor(s: Shore, ford: boolean, x: number, y: number, h: number, seed: number): void {
@@ -331,8 +332,9 @@ export function waterColor(s: Shore, ford: boolean, x: number, y: number, h: num
       // 早瀬の白波：流れの向きに伸び、固まって出る。
       // 粒で散らすと塩を撒いたように見えるので、形はノイズの塊だけで決め、粒は明るさの揺れにだけ使う。
       const foam = valueNoise(fu / 16, fw / 2.4, seed + 75) * 0.75 + valueNoise(fu / 5, fw / 3, seed + 85) * 0.25;
-      const th = 0.8 - (v - 0.6) * 0.6;
-      if (foam > th) { const k = Math.min(1, (foam - th) * 12); r += (150 + h * 12 - r) * k; g += (160 + h * 12 - g) * k; b += (158 + h * 10 - b) * k; }
+      // 白は少し抑えた灰白にし、塊の芯だけを明るくする（真っ白に塗ると、暗い水の上で白い板のように浮く）。
+      const th = 0.83 - (v - 0.6) * 0.45;
+      if (foam > th) { const k = Math.min(0.75, (foam - th) * 8); r += (124 + h * 12 - r) * k; g += (134 + h * 12 - g) * k; b += (134 + h * 10 - b) * k; }
     }
   }
   OUT[0] = r; OUT[1] = g; OUT[2] = b;
@@ -348,19 +350,19 @@ function lily(s: Shore, eddy: number, d: number, x: number, y: number, seed: num
   const clump = valueNoise(x / 45, y / 45, seed + 87) * 0.7 + valueNoise(x / 12, y / 12, seed + 88) * 0.3;
   const th = 0.7 - warm * 0.18 - (still - 0.4) * 0.05;
   if (clump < th) return false;
-  // 6 ドットのマスに葉を一枚置くか。むらの濃い所ほど詰まる。
-  const cx = Math.floor(x / 6), cy = Math.floor(y / 6);
-  if (hash2(cx, cy, seed + 89) > (clump - th) * 6) return false;
-  const rad = 1.6 + hash2(cx, cy, seed + 92) * 1.2;
-  const ox = cx * 6 + 3 + (hash2(cx, cy, seed + 93) - 0.5) * 2, oy = cy * 6 + 3 + (hash2(cx, cy, seed + 94) - 0.5) * 2;
+  // 10 ドットのマスに葉を一枚置くか。むらの濃い所ほど詰まる。葉は引いて見ても葉の形が分かる大きさにする（小さいと粒に見える）。
+  const cx = Math.floor(x / 10), cy = Math.floor(y / 10);
+  if (hash2(cx, cy, seed + 89) > (clump - th) * 4) return false;
+  const rad = 2.6 + hash2(cx, cy, seed + 92) * 1.4;
+  const ox = cx * 10 + 5 + (hash2(cx, cy, seed + 93) - 0.5) * 3, oy = cy * 10 + 5 + (hash2(cx, cy, seed + 94) - 0.5) * 3;
   const lx = x + 0.5 - ox, ly = y + 0.5 - oy;
   if (lx * lx + ly * ly > rad * rad) return false;
   // 葉の切れ込み：中心から一つの向きへ細い隙間。
   const a = hash2(cx, cy, seed + 95) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
-  if (lx * ca + ly * sa > 0 && Math.abs(-lx * sa + ly * ca) < 0.6) return false;
+  if (lx * ca + ly * sa > 0 && Math.abs(-lx * sa + ly * ca) < 0.7) return false;
   LILY[1] = ly / rad;
   LILY[2] = 0.85 + hash2(cx, cy, seed + 96) * 0.3;
-  LILY[3] = hash2(cx, cy, seed + 97) < 0.12 && lx * lx + ly * ly < 0.6 ? 1 : 0;
+  LILY[3] = hash2(cx, cy, seed + 97) < 0.15 && lx * lx + ly * ly < 1.1 ? 1 : 0;
   return true;
 }
 
@@ -388,18 +390,22 @@ export function bankColor(s: Shore, x: number, y: number, h: number, seed: numbe
     const slump = valueNoise(x / 13, y / 13, seed + 93);
     const w = (2 + 4 * -s.inner + (slump > 0.64 ? (slump - 0.64) * 22 : 0)) * wob;
     if (e < w) {
-      const lip = e < 1.2;
-      OUT[0] = lip ? 30 : 50 + h * 6; OUT[1] = lip ? 27 : 42 + h * 5; OUT[2] = lip ? 24 : 34 + h * 4;
+      // 崖の面は上（陸の側）ほど明るい土。水際の縁だけ細く濡れて暗い。外の縁は草へなじませる（くっきりした黒い線にしない）。
+      const u = Math.min(1, e / w), lip = e < 0.8;
+      let cr = 58 + 24 * u + h * 6, cg = 49 + 19 * u + h * 5, cb = 39 + 14 * u + h * 4;
+      if (lip) { cr *= 0.72; cg *= 0.74; cb *= 0.78; }
+      const k = Math.min(1, (w - e) / 1.6);
+      OUT[0] = r + (cr - r) * k; OUT[1] = g + (cg - g) * k; OUT[2] = b + (cb - b) * k;
       return true;
     }
-    if (e < w + 3) { OUT[0] = r * 0.86; OUT[1] = g * 0.86; OUT[2] = b * 0.84; return true; } // 崖の上に張り出した草の影
+    if (e < w + 3) { OUT[0] = r * 0.92; OUT[1] = g * 0.92; OUT[2] = b * 0.9; return true; } // 崖の上に張り出した草の影
   }
   // ほかの岸は場所で姿が変わる（大きなむらで分ける）：草が水際まで張り出す所・石の岸・泥の岸。
   // 引いて見ても違いが分かるよう、帯の幅と色の差をはっきりさせる（細い帯だと遠目には同じ線に見える）。
   const kind = valueNoise(x / 70, y / 70, seed + 90);
   if (kind > 0.6 && !s.lake) {
     // 草が水の上に張り出し、その下は暗くえぐれている。水を吸った草は濃く青い。
-    if (e < 1.4 * wob) { OUT[0] = r * 0.42; OUT[1] = g * 0.48; OUT[2] = b * 0.45; return true; }
+    if (e < 1.1 * wob) { OUT[0] = r * 0.62; OUT[1] = g * 0.68; OUT[2] = b * 0.64; return true; }
     const w = 7 * wob;
     if (e < w) { const k = 1 - (e / w); OUT[0] = r * (1 - 0.18 * k); OUT[1] = g * (1 + 0.06 * k); OUT[2] = b * (1 - 0.22 * k); return true; }
     return false;

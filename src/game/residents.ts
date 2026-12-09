@@ -160,8 +160,15 @@ export function moveFriendly(g: Game, r: Resident, dx: number, dy: number, dt = 
   const trapped = !residentPassable(w, w.cellOf(r.x, r.y));
   // 閉じた門に突き当たったら、開けてもらう（設計書 §31）。
   if (dt > 0) Gate.knockAhead(g, r.x, r.y, dx, dy, dt);
-  if (dx !== 0 && (trapped || residentPassable(w, w.cellOf(r.x + dx, r.y)))) r.x += dx;
-  if (dy !== 0 && (trapped || residentPassable(w, w.cellOf(r.x, r.y + dy)))) r.y += dy;
+  const x0 = r.x, y0 = r.y;
+  let wet = false; // 水際で止められた（壁ではなく）
+  if (dx !== 0 && (trapped || residentPassable(w, w.cellOf(r.x + dx, r.y)))) { if (trapped || w.canWade(r.x, r.y, r.x + dx, r.y)) r.x += dx; else wet = true; }
+  if (dy !== 0 && (trapped || residentPassable(w, w.cellOf(r.x, r.y + dy)))) { if (trapped || w.canWade(r.x, r.y, r.x, r.y + dy)) r.y += dy; else wet = true; }
+  // 水際で止められたら、水際に沿って進む（world.shoreSlide）。
+  if (wet && r.x === x0 && r.y === y0) {
+    const s = w.shoreSlide(r.x, r.y, dx, dy);
+    if (s && residentPassable(w, w.cellOf(s.x, s.y))) { r.x = s.x; r.y = s.y; }
+  }
 }
 
 /**

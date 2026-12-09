@@ -119,9 +119,15 @@ export function moveFriendly(g: Game, o: { x: number; y: number }, dx: number, d
   // 足元に建物が建って閉じ込められた時は、外へ出られるようにする。
   const trapped = !friendlyPassable(w.nav[w.cellOf(o.x, o.y)]);
   const nx = o.x + dx;
-  if (dx !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(nx, o.y)]))) { o.x = nx; moved = true; }
+  let wet = false; // 水際で止められた（壁ではなく）
+  if (dx !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(nx, o.y)]))) { if (trapped || w.canWade(o.x, o.y, nx, o.y)) { o.x = nx; moved = true; } else wet = true; }
   const ny = o.y + dy;
-  if (dy !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(o.x, ny)]))) { o.y = ny; moved = true; }
+  if (dy !== 0 && (trapped || friendlyPassable(w.nav[w.cellOf(o.x, ny)]))) { if (trapped || w.canWade(o.x, o.y, o.x, ny)) { o.y = ny; moved = true; } else wet = true; }
+  // 水際で止められたら、水際に沿って進む（world.shoreSlide）。
+  if (!moved && wet) {
+    const s = w.shoreSlide(o.x, o.y, dx, dy);
+    if (s && friendlyPassable(w.nav[w.cellOf(s.x, s.y)])) { o.x = s.x; o.y = s.y; moved = true; }
+  }
   return moved;
 }
 
