@@ -543,7 +543,7 @@ export function finish(g: Game, c: NonNullable<Game['body']['channel']>): boolea
   }
 }
 
-/** 作業の名前（手を動かしている間の札）。 */
+/** 作業の名前（手を動かしている間の表示）。 */
 export const WORK_NAMES: Record<string, string> = {
   tend: '畑の世話', harvest: '刈り入れ', chop: '木を伐る', mine: '石を割る', butcher: '獲物を捌く', build: '建てる', forge: '鉄を打つ',
   tendwound: '手当て', bury: '弔い', cleanse: '清め', keep: '見守り', bell: '鐘', swear: '誓い', unbind: '誓いを解く',

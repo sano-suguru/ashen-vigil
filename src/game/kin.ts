@@ -63,7 +63,7 @@ export function inherit(father: Resident | null, mother: Resident | null, r: Res
   if (h) r.house = h;
 }
 
-/** 家の名を添えた呼び方（「粉挽きのハンス」）。人物の札・墓碑・手帳の見出しに使う。 */
+/** 家の名を添えた呼び方（「粉挽きのハンス」）。人物の表示・墓碑・手帳の見出しに使う。 */
 export function fullName(r: Pick<Resident, 'name' | 'house'>): string {
   return r.house ? `${r.house}の${r.name}` : r.name;
 }

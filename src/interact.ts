@@ -736,7 +736,7 @@ function inspectBuilding(g: Game, ui: UI, b: Building, hooks: InteractHooks): vo
   if ((b.type === 'chapel' || b.type === 'storehouse') && usable) {
     const own = bound ? s : null;
     const food = (g.body.carrying.food ?? 0) + (own ? own.stock.food : 0);
-    // 運ぶ・届ける（設計書 §14）。札が「納める」なので、一番上に置く（§31）。
+    // 運ぶ・届ける（設計書 §14）。表示が「納める」なので、一番上に置く（§31）。
     if (canDeliverAt(g, b)) {
       opts.push({ label: `運んできた物を${s.name}に納める`, note: `（${deliverText(g, s.id)}）`, action: () => { ui.toast(deliver(g, s)); close(ui, g); } });
     }

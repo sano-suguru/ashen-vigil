@@ -130,7 +130,7 @@ export function stoneCount(g: Game, s: Settlement): number {
 
 /**
  * 集落の段階（設計書 §32）：一の段（小屋）→ 二の段（柵の輪が閉じた）→ 三の段（石壁が輪の半分・見張り台 2）→ 四の段（頂）。
- * 名前は性格ごとに違う（world/names.ts の STAGE_NAMES）。段階は札にせず、文の中の言葉として使う。
+ * 名前は性格ごとに違う（world/names.ts の STAGE_NAMES）。段階は表示にせず、文の中の言葉として使う。
  */
 export function tier(g: Game, s: Settlement): Tier {
   if (s.fallen) return { index: -1, name: '廃村' };
@@ -859,7 +859,7 @@ export function kindleIfDue(g: Game): void {
 
 /**
  * 夕暮れ（暗くなり始めた時）：篝火と見張り台の火皿に一晩分の薪をくべて火を入れる（設計書 §6）。柵の際の火（篝火と見張り台）から先に、木材が足りなければ残りは灯さない。
- * 家々の間の篝火は後回し（木材を家や修理に回すか、火に回すかの引き換え）。
+ * 家々の間の篝火は後回し（木材を家や修理に回すか、火に回すかのトレードオフ）。
  */
 export function onDusk(g: Game): void {
   for (const s of g.settlements) {

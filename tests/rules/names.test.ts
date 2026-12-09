@@ -1,4 +1,4 @@
-// 人物の名前と家の名（設計書 §32）：一覧は重ならず、家の名は親から子へ受け継がれ、札と墓碑に添えられる。
+// 人物の名前と家の名（設計書 §32）：一覧は重ならず、家の名は親から子へ受け継がれ、表示と墓碑に添えられる。
 import { describe, expect, test } from 'vitest';
 import { MALE_NAMES, FEMALE_NAMES } from '../../src/game/lines';
 import { KNIGHT_NAMES, TOWN_NAMES } from '../../src/world/names';
@@ -79,7 +79,7 @@ describe('家の名（§32）', () => {
     for (const r of g.residents) expect(words.has(r.house), `${r.name}：${r.house}`).toBe(true);
   });
 
-  test('人物の札・墓碑・灰の碑には「家の名の名」と出す', () => {
+  test('人物の表示・墓碑・灰の碑には「家の名の名」と出す', () => {
     const g = newGame();
     const s = g.settlements[0];
     const r = g.makeResident(s.id, 'f', 40, 'farmer', 'founder', s.x, s.y);

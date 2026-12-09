@@ -821,7 +821,7 @@ export class UI {
       box.appendChild(line);
       if (!seen?.fallen) {
         const sub = el('div', 'chron-line info');
-        // 段階は札にせず、文の中の言葉として書く（§32）。ほかの集落は、最後に見た時の段階。
+        // 段階は表示にせず、文の中の言葉として書く（§32）。ほかの集落は、最後に見た時の段階。
         const now = here ? tier(g, s).index : seen?.stage ?? 0;
         sub.append(el('span', 'd small', ''), el('span', 'small', `${KIND_NAMES[s.kind]}・${BIOME_NAMES[s.biome] ?? ''}・${settlementAge(g, s, true)}。${stageLine(s, now)}。`));
         box.appendChild(sub);

@@ -524,7 +524,7 @@ export function purify(g: Game, s: Site): void {
   Miasma.breakAltar(g, s, null);
 }
 
-/** 特別な場所・歴史の場所の報酬（設計書 §17）。浄化の札に出す一言を返す。 */
+/** 特別な場所・歴史の場所の報酬（設計書 §17）。浄化の表示に出す一言を返す。 */
 export function rewardOf(g: Game, s: Site): string | null {
   if (!s.special) return null;
   reveal(g, `after:${s.id}`);

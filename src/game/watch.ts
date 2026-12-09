@@ -20,7 +20,7 @@ export { onTop };
 
 // 屍車・墓虫が毎フレーム柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
 const isGate_ = isGate;
-// 主人公の F の札（登れる所を探す）が毎フレーム呼ぶ物も、手元に写す（CLAUDE.md）。
+// 主人公の F の表示（登れる所を探す）が毎フレーム呼ぶ物も、手元に写す（CLAUDE.md）。
 const dist = dist_, isStanding = isStanding_, onRing = onRing_, openCell = openCell_, cellCenter = cellCenter_, wallBetween = wallBetween_;
 const hits = hits_, W_FOOT = W_FOOT_, residentLevel = residentLevel_, bodyLevel = bodyLevel_, H_PERCH = H_PERCH_;
 
@@ -1055,7 +1055,7 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
   let best: { sid: number; perch: Perch } | null = null, bd = HERO_CLIMB_R;
   for (const s of g.settlements) {
     if (s.fallen || Math.abs(s.x - x) > 700 || Math.abs(s.y - y) > 700) continue; // 滅んだ集落の台には登らない（守る者も矢を作る者もいない）
-    // 毎フレーム（F の札を出すか）呼ぶので、遠い建物は登り口を求める前に外す。
+    // 毎フレーム（F の表示を出すか）呼ぶので、遠い建物は登り口を求める前に外す。
     const near = (b: Building) => { const m = 40 + b.w / 2; return Math.abs(b.x - x) < m && Math.abs(b.y - y) < m; };
     const feet: { x: number; y: number }[] = towers(g, s).filter(near).map((b) => towerSpot(g, b));
     for (const b of g.bOf(s)) if (hasStair(b) && near(b) && isStanding(b)) { const f = stairOf(b).foot; feet.push(standAt(g, f.x, f.y)); }

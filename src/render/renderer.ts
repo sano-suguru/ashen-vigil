@@ -3,7 +3,7 @@
 //   1. 場面（scene）：地面・建物・人物・天候。Canvas 2D。
 //   2. 仕上げ（post.ts）：場面に灯り・にじみ・箱庭のぼかし（引いた時だけ）・霧・色調を WebGL でかける。
 //      WebGL が使えない時と「画面の効果：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
-//   3. 画面の上の文字（overlay）：吹き出し・調べる札・体力バー・矢印。ぼかさず、灯りの影響も受けない。
+//   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game, Fx } from '../game/game';
 import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather } from '../game/types';
 import { Ground } from './ground';
@@ -2752,7 +2752,7 @@ export class Renderer {
     this.drawSprite(sp, u.x + swayX, u.y, z, u.lurk ? alpha * 0.28 : alpha, dead ? Math.min(0.7, u.hurtT / 0.2) : u.hurtT / 0.2, boss?.scale ?? 1); // 倒れた者は白で覆わない
     // 棒と名札は、絵の一番上（頭や角）のすぐ上に置く。
     const top = z + spriteTop(sp) * (boss?.scale ?? 1) + 3;
-    // 名札と体力・構えの棒は、気づいている敵にだけ出す（棒で居場所が透けないように。設計書 §10）。
+    // 名札と体力・構えのバーは、気づいている敵にだけ出す（棒で居場所が透けないように。設計書 §10）。
     const seen = !this.game || Notice.known(this.game, u);
     // 起き上がった住民と屍騎士の名札（設計書 §19）。
     if (!dead && seen && this.game && (rr || u.kind === 'deadknight') && Math.hypot(this.game.body.x - u.x, this.game.body.y - u.y) < 200) {
@@ -3465,7 +3465,7 @@ export class Renderer {
   private drawBubbles(g: Game, ex: RenderExtras): void {
     const ctx = this.ctx, cam = this.cam, u = this.up;
     ctx.font = this.pixelFont();
-    // 「F：話す」などの案内の札（drawPrompt と同じ高さ）。吹き出しが重なれば、札の上へ逃がす。
+    // 「F：話す」などの案内の表示（drawPrompt と同じ高さ）。吹き出しが重なれば、表示の上へ逃がす。
     const ps = ex.prompt ? cam.toScreen(ex.prompt.x, ex.prompt.y, ex.prompt.z) : null;
     const pw = ex.prompt ? Math.ceil(ctx.measureText(ex.prompt.text.replace(/^F：/, '')).width) + 26 * u : 0;
     ctx.textAlign = 'left';
@@ -3540,7 +3540,7 @@ export class Renderer {
     const w = tw + key + 12 * u, h = 20 * u;
     const bx = Math.round(s.x - w / 2), by = Math.round(s.y - h);
     this.pixelBox(bx, by, w, h, 'iron');
-    // キーの札。
+    // キーの表示。
     ctx.fillStyle = '#c8a860';
     ctx.fillRect(bx + 3 * u, by + 3 * u, key, h - 6 * u);
     ctx.fillStyle = '#09080a';
@@ -3593,7 +3593,7 @@ export class Renderer {
     this.markBadge(arrow.icons, edge.px - edge.dx * 30 * u, edge.py - edge.dy * 24 * u + 12 * u, false);
   }
 
-  /** 絵を並べた小さな札（絵は 2 倍）。下端の中ほどが (x, y)。tail なら下に小さな尖りを付ける。 */
+  /** 絵を並べた小さな表示（絵は 2 倍）。下端の中ほどが (x, y)。tail なら下に小さな尖りを付ける。 */
   private markBadge(icons: MarkIcon[], x: number, y: number, tail: boolean): void {
     const ctx = this.ctx, u = this.up, q = 2 * u;
     const cvs = icons.map((i) => iconCanvas(i)).filter((c): c is HTMLCanvasElement => !!c);
