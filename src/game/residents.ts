@@ -2156,9 +2156,12 @@ function stepFight(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.
     const d = dist(u.x, u.y, p.x, p.y);
     if (d < fd) { fd = d; foe = u; }
   }
+  // 突くのと射るのとを替える時は、振りかけ・引きかけを持ち越さない（はじめから構え直す）。
+  if (!!foe !== g.watchFoe.has(r.id)) { r.attackT = 0; r.combo = 0; }
   if (!foe) {
     g.watchFoe.delete(r.id);
-    return (home.arrows ?? 0) >= 1 && shoot(g, r, dt, home, p, dmg);
+    const f = p.fence != null ? g.building(p.fence) : undefined;
+    return (home.arrows ?? 0) >= 1 && !!f && shoot(g, r, dt, home, p, dmg, (u) => Watch.beyondFence(g, f, u));
   }
   g.watchFoe.set(r.id, foe.id); // 描く側が、弓ではなく手の武器を持たせる（motion.ts の holdOf）
   const me: Brawl.Fighter = { kind: 'resident', id: r.id, x: r.x, y: r.y };
@@ -2253,7 +2256,7 @@ const DROP_WIND = Motion.DROP_WIND, DROP_CD = 1.6, DROP_MISS = 0.1, DROP_DMG = 1
  * 高い所から戦う。射ていれば（構えている間も）true。
  * 矢があれば弓で射る（一本ずつ減る）。尽きたら、柵・壁の足元に取りついた敵へ石を落とす（集落の石を一つずつ使う。§36）。
  */
-function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perch, dmg: number): boolean {
+function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perch, dmg: number, only?: (u: Game['undead'][number]) => boolean): boolean {
   const bow = (home.arrows ?? 0) >= 1;
   if (!bow && home.stock.stone < 1) { r.attackT = 0; return false; }
   const reach = bow ? p.reach : Watch.DROP_REACH;
@@ -2267,7 +2270,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_BOW, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
     const d = dist(u.x, u.y, p.x, p.y);
-    if (d >= reach) continue;
+    if (d >= reach || (only && !only(u))) continue;
     if (bow) {
       allies ??= alliesOutside(g, home);
       let near = false;

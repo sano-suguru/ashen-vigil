@@ -135,10 +135,14 @@ function steps(g: Game, s: Settlement): Building[] {
  */
 export function overFence(g: Game, p: Perch, u: { x: number; y: number }): boolean {
   if (p.fence == null || Math.abs(u.x - p.x) > STEP_STRIKE || Math.abs(u.y - p.y) > STEP_STRIKE || dist(u.x, u.y, p.x, p.y) > STEP_STRIKE) return false;
-  const f = g.building(p.fence), s = f && g.settlement(f.sid);
-  if (!f || !s || !isStanding(f) || f.plug) return false;
-  // 柵の線より外（集落の真ん中から遠い側）にいる。
-  return Math.hypot(u.x - s.x, u.y - s.y) > Math.hypot(f.x - s.x, f.y - s.y);
+  const f = g.building(p.fence);
+  return !!f && isStanding(f) && !f.plug && beyondFence(g, f, u);
+}
+
+/** 敵が柵 f の線より外（集落の真ん中から遠い側）にいるか。踏み台の上から射る・突くのは、柵の外の敵だけ（§36）。 */
+export function beyondFence(g: Game, f: Building, u: { x: number; y: number }): boolean {
+  const s = g.settlement(f.sid);
+  return !!s && Math.hypot(u.x - s.x, u.y - s.y) > Math.hypot(f.x - s.x, f.y - s.y);
 }
 
 /** 狩人が矢を作るべきか（上がる所があり、木材があり、矢が上限より少ない）。urgent なら狩りより先に。 */

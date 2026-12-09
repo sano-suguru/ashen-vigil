@@ -160,6 +160,51 @@ describe('踏み台の上から戦う（§36）', () => {
     expect(Watch.overFence(g, p, out(s, f, 12))).toBe(false);
   });
 
+  test('柵の前に取りついた敵がいなければ、踏み台の上からは柵の外の敵だけを弓で射る（柵の内の敵は射ない）', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const f = openFence(g, s);
+    const st = buildStep(g, s, f);
+    jumpToDusk(g);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.job !== 'carpenter')!;
+    g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
+    const foot = Watch.stepFoot(g, st);
+    r.x = foot.x; r.y = foot.y; r.inside = null; r.task = null;
+    g.watchPerch.set(r.id, { at: foot, perch: Watch.perchAt(g, s, foot.x, foot.y)!, h: 1, up: true });
+    s.arrows = 20;
+    const inside = out(s, f, -50);
+    const u = dummy(g, inside);
+    run(g, 4, { each: () => { u.x = inside.x; u.y = inside.y; } });
+    expect(s.arrows).toBe(20);
+  });
+
+  test('柵越しに突く間と射る間で、振りかけ・引きかけを持ち越さない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const f = openFence(g, s);
+    const st = buildStep(g, s, f);
+    jumpToDusk(g);
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.job !== 'carpenter')!;
+    g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
+    const foot = Watch.stepFoot(g, st);
+    r.x = foot.x; r.y = foot.y; r.inside = null; r.task = null;
+    g.watchPerch.set(r.id, { at: foot, perch: Watch.perchAt(g, s, foot.x, foot.y)!, h: 1, up: true });
+    s.arrows = 20;
+    // 柵の前に寄った敵を射ている途中で（引き絞りかけ）、その敵が柵に取りつく。
+    const near = out(s, f, 45), at = out(s, f, 12);
+    const u = dummy(g, near);
+    run(g, 0.4, { each: () => { u.x = near.x; u.y = near.y; } });
+    expect(r.attackT, '弓を引いている').toBeGreaterThan(0);
+    const a0 = s.arrows;
+    u.x = at.x; u.y = at.y;
+    run(g, 1 / 30, { each: () => { u.x = at.x; u.y = at.y; } });
+    // 引きかけの弓を、突きの溜めとして持ち越さない（はじめから振り直す）。
+    expect(r.attackT).toBeLessThan(0.1);
+    expect(s.arrows).toBe(a0);
+  });
+
   test('前の柵が破れたら、踏み台の上の者は降りる', () => {
     const g = newGame();
     const s = village(g);
