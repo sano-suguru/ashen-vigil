@@ -192,6 +192,24 @@ describe('灯りの消えない礼拝堂', () => {
 });
 
 describe('灯りの消えない礼拝堂の灯塔', () => {
+  test('礼拝堂の窓の尖頭は屋根に埋もれず、正面の十字は妻の上に載り、灯塔の灯籠は鎖で天井につながる', () => {
+    const m = buildModel('landmark', SPECIAL_IDS.indexOf('lamp'));
+    const L = LAMP_CHAPEL;
+    const amber = (v: number) => ((v >> 16) & 255) > (v & 255) + 40;
+    // 尖頭窓は、両脇の列が窓の上まで（横の桟を除いて）琥珀のガラスで、真ん中の尖頭もガラス（屋根の殻に埋もれない）。
+    for (const y of L.sideWindows) for (const x of L.walls) {
+      const sides = [y, y + 2].flatMap((yy) => [4, 5, 6, 8, 9].map((z) => m.get(x, yy, z)));
+      expect(sides.every(amber), `${x},${y}`).toBe(true);
+      expect(amber(m.get(x, y + 1, 10)), `${x},${y + 1} の尖頭`).toBe(true);
+    }
+    // 正面の十字は妻の上に載る（屋根は正面に張り出さないので、妻より前の宙には何もない）。
+    const cx = (L.walls[0] + L.walls[1]) / 2;
+    for (let z = 13; z < m.h; z++) expect(m.get(cx, L.front + 1, z), `z=${z}`).toBe(0);
+    // 灯籠の笠から天井まで、鎖が途切れない。
+    const [lx, ly, lz] = L.lamp;
+    for (let z = lz + 2; z <= lz + 4; z++) expect(m.get(lx, ly, z), `z=${z}`).not.toBe(0);
+  });
+
   test('灯室の四面のアーチは頂まで開いていて、灯はどの向きからも見通せる', () => {
     const m = buildModel('landmark', SPECIAL_IDS.indexOf('lamp'));
     const [lx, ly, lz] = LAMP_CHAPEL.lamp;

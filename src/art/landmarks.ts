@@ -212,7 +212,7 @@ function lampChapel(): VoxelModel {
   const m = new VoxelModel(L.size[0], L.size[1], 56);
   const S = 3500;
   const amber = (i: number, j: number, seed: number) => shade(pick(LAMP_GLASS, i, j, seed), 0.95 + hh(i, j, seed) * 0.12);
-  const [nx0, nx1] = L.walls, ny0 = 8, ny1 = L.front, wallH = 10, ncx = (nx0 + nx1) / 2;
+  const [nx0, nx1] = L.walls, ny0 = 8, ny1 = L.front, wallH = 13, ncx = (nx0 + nx1) / 2;
   // 基壇と壁
   m.box(nx0 - 1, ny0 - 1, 0, nx1 + 1, ny1 + 1, 0, (x, y, z) => masonry(x + y, z, S + 1, x, y, { moss: 1, dark: true }));
   walls(m, nx0, ny0, nx1, ny1, 1, wallH, (u, z, _l, _f, x, y) => masonry(u, z, S, x, y, { moss: 0.7, soot: 0.08 }));
@@ -262,8 +262,8 @@ function lampChapel(): VoxelModel {
       m.put(x, ry, z, d > 2.1 || d < 0.5 ? C.stoneLight[0] : shade(amber(x, z, 7), Math.round(Math.atan2(z - rz, x - rx) * 4 / Math.PI + 8) % 2 ? 1 : 0.8));
     }
   const gt = ri.top(Math.round(ncx), ny1);
-  m.box(ncx, ny1 + 1, gt + 1, ncx, ny1 + 1, gt + 4, C.stoneLight[2]);
-  m.box(ncx - 1, ny1 + 1, gt + 3, ncx + 1, ny1 + 1, gt + 3, C.stoneLight[2]);
+  m.box(ncx, ny1, gt + 1, ncx, ny1, gt + 4, C.stoneLight[2]);
+  m.box(ncx - 1, ny1, gt + 3, ncx + 1, ny1, gt + 3, C.stoneLight[2]);
   // 後陣（北の半円）と細い窓
   const ar = 5;
   for (let y = 0; y < ny0; y++)
@@ -296,7 +296,7 @@ function lampChapel(): VoxelModel {
   });
   m.box(lx - 2, ly - 2, cap + 1, lx + 2, ly + 2, cap + 1, (x, y, z) => jit(C.stoneLight[(x + y) % 3], x, y, z, 0.05));
   // 灯：鎖で吊った小さな灯籠（鉄の笠と台に、琥珀のガラス）
-  m.put(lx, ly, cap, C.ironDark);
+  m.box(lx, ly, lz + 3, lx, ly, cap, C.ironDark);
   m.put(lx, ly, lz + 2, C.iron);
   m.put(lx, ly, lz + 1, LAMP_FLAME);
   m.put(lx, ly, lz, LAMP_FLAME);

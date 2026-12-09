@@ -76,7 +76,7 @@ export const CHAPEL_WINDOWS: readonly (readonly [number, number, 's' | 'n', 0 | 
 export const LAMP_CHAPEL = {
   size: [40, 36] as const,
   lamp: [32, 15, 33] as const,
-  rose: [13, 26, 14] as const,
+  rose: [13, 26, 13] as const,
   walls: [6, 20] as const,
   buttresses: [9, 15, 21] as const,
   sideWindows: [11, 17, 23] as const,
