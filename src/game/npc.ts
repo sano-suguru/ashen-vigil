@@ -39,8 +39,8 @@ import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
 const hits = hits_, W_KNIGHT = W_KNIGHT_;
 // 騎士ごと・敵ごとに毎コマ呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す。CLAUDE.md「テストを書く時」）。
-let brawlL: { aim: typeof Brawl.aimScore; threat: typeof Brawl.threatOf; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; decide: typeof Brawl.decide; dir: typeof Brawl.dodgeDir; start: typeof Brawl.startDodge; step: typeof Brawl.stepDodge; cannot: typeof Brawl.couldNotDodge; flank: number } | undefined;
-const brawl = () => (brawlL ??= { aim: Brawl.aimScore, threat: Brawl.threatOf, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, decide: Brawl.decide, dir: Brawl.dodgeDir, start: Brawl.startDodge, step: Brawl.stepDodge, cannot: Brawl.couldNotDodge, flank: Brawl.FLANK_SKILL });
+let brawlL: { aim: typeof Brawl.aimScore; threat: typeof Brawl.threatOf; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; decide: typeof Brawl.decide; dir: typeof Brawl.dodgeDir; ready: typeof Brawl.dodgeReady; start: typeof Brawl.startDodge; step: typeof Brawl.stepDodge; cannot: typeof Brawl.couldNotDodge; flank: number } | undefined;
+const brawl = () => (brawlL ??= { aim: Brawl.aimScore, threat: Brawl.threatOf, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, decide: Brawl.decide, dir: Brawl.dodgeDir, ready: Brawl.dodgeReady, start: Brawl.startDodge, step: Brawl.stepDodge, cannot: Brawl.couldNotDodge, flank: Brawl.FLANK_SKILL });
 
 const NAMES = ['ヴァルト', 'ラーデグンデ', 'ゼーバルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
@@ -518,33 +518,37 @@ export function update(g: Game, dt: number): void {
       continue;
     }
     const ks = knightSkill(g, n);
+    const me: Fighter = { kind: 'npc', id: n.id, x: n.x, y: n.y };
+    const B = brawl();
+    // 自分に来る一撃の予兆に気づいたら、弾くか跳び退くか盾で受けるかを決めて応じる（住民と同じ。§44・§47）。
+    //   狙う敵を選ぶ前に見る（遠くで嘶いた屍馬のように、まだ狙っていない敵の一撃も自分に来る）。
+    const th = B.threat(g, me, ks.wits);
+    if (th) {
+      let ans = B.decide(g, me, th, ks.wits, n.hp < n.maxHp * 0.4);
+      if (ans === 'dodge') {
+        // 突進は向きが決まるまで、身構えて待つ。
+        if (!B.ready(th)) { n.moving = false; n.facing = Math.atan2(th.y - n.y, th.x - n.x); continue; }
+        const dir = canDodge(n) ? B.dir(g, me, th, (x, y) => residentPassable(g.world, g.world.cellOf(x, y))) : null;
+        if (dir) {
+          n.moving = false;
+          n.facing = Math.atan2(th.y - n.y, th.x - n.x);
+          B.start(g, n, KNIGHT_BODY.stamina, dir);
+          B.cannot(g, me, th); // 跳ぶのはこの予兆に一度だけ
+          continue;
+        }
+        B.cannot(g, me, th); // 跳べなければ盾で受ける
+        ans = 'guard';
+      }
+      // 弾く・盾で受ける：その場で敵を向いて構えて待つ。松明の手では受けられないので、構えずにそのまま戦う。
+      if (ans === 'parry' || !holdsTorch(g, 'n' + n.id)) {
+        n.moving = false;
+        n.facing = Math.atan2(th.y - n.y, th.x - n.x);
+        continue;
+      }
+    }
     const foe = aimFoe(g, n, s, night, ks.wits);
     if (foe) {
       const d = dist(n.x, n.y, foe.x, foe.y);
-      const me: Fighter = { kind: 'npc', id: n.id, x: n.x, y: n.y };
-      const B = brawl();
-      // 自分に来る一撃の予兆に気づいたら、弾くか跳び退くか盾で受けるかを決めて応じる（住民と同じ。§44・§47）。
-      const th = B.threat(g, me, ks.wits);
-      if (th) {
-        let ans = B.decide(g, me, th, ks.wits, n.hp < n.maxHp * 0.4);
-        if (ans === 'dodge') {
-          const dir = canDodge(n) ? B.dir(g, me, th, (x, y) => residentPassable(g.world, g.world.cellOf(x, y))) : null;
-          if (dir) {
-            n.moving = false;
-            n.facing = Math.atan2(th.y - n.y, th.x - n.x);
-            B.start(g, n, KNIGHT_BODY.stamina, dir);
-            continue;
-          }
-          B.cannot(g, me, th); // 跳べなければ盾で受ける
-          ans = 'guard';
-        }
-        // 弾く・盾で受ける：その場で敵を向いて構えて待つ。松明の手では受けられないので、構えずにそのまま戦う。
-        if (ans === 'parry' || !holdsTorch(g, 'n' + n.id)) {
-          n.moving = false;
-          n.facing = Math.atan2(th.y - n.y, th.x - n.x);
-          continue;
-        }
-      }
       // 柵の外の敵には、門を開けさせて打って出る（見張りが少し開けて通し、すぐ閉める。§31）。
       // 柵・石壁・閉じた門越しには剣が届かないので、門を回って敵のそばまで行く。
       const walled = wallBetween(g.world, n.x, n.y, foe.x, foe.y);

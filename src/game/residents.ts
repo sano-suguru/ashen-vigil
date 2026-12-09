@@ -37,8 +37,8 @@ import { holdsTorch as holdsTorch_ } from './hands';
 let holdsTorchL: typeof holdsTorch_ | undefined;
 const holdsTorch: typeof holdsTorch_ = (g, key) => (holdsTorchL ??= holdsTorch_)(g, key);
 const swingGap: typeof Brawl.swingGap = (b, sk, hurt) => (gapL ??= Brawl.swingGap)(b, sk, hurt);
-let dodgeL: { decide: typeof Brawl.decide; dir: typeof Brawl.dodgeDir; start: typeof Brawl.startDodge; step: typeof Brawl.stepDodge; cannot: typeof Brawl.couldNotDodge } | undefined;
-const dodgeB = () => (dodgeL ??= { decide: Brawl.decide, dir: Brawl.dodgeDir, start: Brawl.startDodge, step: Brawl.stepDodge, cannot: Brawl.couldNotDodge });
+let dodgeL: { decide: typeof Brawl.decide; dir: typeof Brawl.dodgeDir; ready: typeof Brawl.dodgeReady; start: typeof Brawl.startDodge; step: typeof Brawl.stepDodge; cannot: typeof Brawl.couldNotDodge } | undefined;
+const dodgeB = () => (dodgeL ??= { decide: Brawl.decide, dir: Brawl.dodgeDir, ready: Brawl.dodgeReady, start: Brawl.startDodge, step: Brawl.stepDodge, cannot: Brawl.couldNotDodge });
 
 /**
  * 主人公が、守り手の立つ所（持ち場か前線）のそばの地面で戦っている（夜の守り手が踏みとどまる。§44）。
@@ -2049,9 +2049,42 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   // 叫びに応えるかは、もとの持ち場（base）のそばの敵で決める（叩かれている柵へ寄っていても）。
   const alarm = Watch.callOf(g, home, footOf(g, r).x, footOf(g, r).y, base);
   const at = alarm ?? post;
-  // 狙う敵は近さだけでなく、誰を襲っているか・構え・弱り具合から選ぶ（倒れた者を襲う敵が一番先。§47）。
   const me: Brawl.Fighter = { kind: 'resident', id: r.id, x: r.x, y: r.y };
   const sk = skillOf(r, 'fight');
+  // 自分に来る一撃の予兆に気づいたら、弾くか跳び退くか盾で受けるかを決めて応じる（気づくのは技が高いほど・明るいほど早い。§44・§47）。
+  //   突きを溜めている途中でも、振り出す前なら溜めを捨てて応じる。狙う敵を選ぶ前に見る（遠くで嘶いた屍馬のように、まだ狙っていない敵の一撃も自分に来る）。
+  if (r.attackT < Motion.MELEE_WIND) {
+    const th = threatOf(g, me, sk);
+    if (th) {
+      const D = dodgeB();
+      let ans = D.decide(g, me, th, sk, r.hp < 40);
+      if (ans === 'dodge') {
+        // 突進は向きが決まるまで、身構えて待つ。
+        if (!D.ready(th)) { r.attackT = 0; r.state = 'fight'; r.moving = false; faceToward(r, th.x, th.y); return true; }
+        const dir = canDodge(r) ? D.dir(g, me, th, (x, y) => canStand(g, x, y)) : null;
+        if (dir) {
+          r.attackT = 0;
+          r.state = 'fight';
+          r.moving = false;
+          faceToward(r, th.x, th.y);
+          D.start(g, r, staminaOf(r), dir);
+          D.cannot(g, me, th); // 跳ぶのはこの予兆に一度だけ
+          return true;
+        }
+        D.cannot(g, me, th); // 跳べなければ盾で受ける
+        ans = 'guard';
+      }
+      // 弾く・盾で受ける：その場で敵を向いて構えて待つ。松明の手では受けられないので、構えずにそのまま戦う。
+      if (ans === 'parry' || !holdsTorch(g, 'r' + r.id)) {
+        r.attackT = 0;
+        r.state = 'fight';
+        r.moving = false;
+        faceToward(r, th.x, th.y);
+        return true;
+      }
+    }
+  }
+  // 狙う敵は近さだけでなく、誰を襲っているか・構え・弱り具合から選ぶ（倒れた者を襲う敵が一番先。§47）。
   const cur = g.watchFoe.get(r.id) ?? -1;
   const skip = g.watchFoeSkip.get(r.id), now = nowOf(g);
   let foe = null as Game['undead'][number] | null, fd = 1e9, best = 1e9;
@@ -2068,36 +2101,6 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   }
   if (!foe) { r.attackT = 0; g.watchFoe.delete(r.id); return false; }
   g.watchFoe.set(r.id, foe.id);
-  // 自分に来る一撃の予兆に気づいたら、弾くか跳び退くか盾で受けるかを決めて応じる（気づくのは技が高いほど・明るいほど早い。§44・§47）。
-  //   突きを溜めている途中でも、振り出す前なら溜めを捨てて応じる。
-  if (r.attackT < Motion.MELEE_WIND) {
-    const th = threatOf(g, me, sk);
-    if (th) {
-      const D = dodgeB();
-      let ans = D.decide(g, me, th, sk, r.hp < 40);
-      if (ans === 'dodge') {
-        const dir = canDodge(r) ? D.dir(g, me, th, (x, y) => canStand(g, x, y)) : null;
-        if (dir) {
-          r.attackT = 0;
-          r.state = 'fight';
-          r.moving = false;
-          faceToward(r, th.x, th.y);
-          D.start(g, r, staminaOf(r), dir);
-          return true;
-        }
-        D.cannot(g, me, th); // 跳べなければ盾で受ける
-        ans = 'guard';
-      }
-      // 弾く・盾で受ける：その場で敵を向いて構えて待つ。松明の手では受けられないので、構えずにそのまま戦う。
-      if (ans === 'parry' || !holdsTorch(g, 'r' + r.id)) {
-        r.attackT = 0;
-        r.state = 'fight';
-        r.moving = false;
-        faceToward(r, th.x, th.y);
-        return true;
-      }
-    }
-  }
   // 起きた大人（crowd）は、味方が一緒に立ち向かっている敵にだけ斬りかかる。一人の時は、間合いの外で待つ
   //   （近すぎれば下がり、遠ければ破れ目の方へ寄る）。
   if (crowd && r.attackT <= 0 && !backedUp(g, r, home, foe)) {

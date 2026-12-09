@@ -111,7 +111,8 @@ export function tellOf(u: Undead): Tell | null {
   }
   if (u.kind === 'horse' && ((u.rearT ?? 0) > 0 || (u.dashT ?? 0) > 0)) {
     const elapsed = (u.rearT ?? 0) > 0 ? K.CHARGE.rear - u.rearT! : K.CHARGE.rear + K.CHARGE.time - u.dashT!;
-    return { elapsed, total: K.CHARGE.rear + 0.3, after: K.CHARGE.time, reach: K.CHARGE.max + 20, parry: false, side: true };
+    // 走り抜けるまでが一撃の続き（跳んだ後も、走り終えるまでは持ち場へ戻って通り道に立たない）。
+    return { elapsed, total: K.CHARGE.rear + K.CHARGE.time, after: 0.2, reach: K.CHARGE.max + 20, parry: false, side: true };
   }
   if (u.hang && (u.dropT ?? 0) > 0) return { elapsed: K.HANG.warn - u.dropT!, total: K.HANG.warn, after: 0.2, reach: K.HANG.r, parry: false, side: false };
   return null;
@@ -145,14 +146,26 @@ export function threatOf(g: Game, me: Fighter, skill: number): Undead | null {
 /** 跳び退く遠さ（跳ぶ間に進むおよその道のり。主人公と同じ跳び方）。 */
 const DODGE_REACH = DODGE.speed * DODGE.time * 0.5;
 
+/** 跳んだ先に味方が立っているとみなす近さ。 */
+const MATE_GAP = 10;
+/** (x, y) に自分でない味方（住民・騎士・主人公）が立っているか。 */
+function mateAt(g: Game, me: Fighter, x: number, y: number): boolean {
+  const near = (ox: number, oy: number) => Math.abs(ox - x) < MATE_GAP && Math.hypot(ox - x, oy - y) < MATE_GAP;
+  const k = g.body;
+  if (!k.dead && k.inside == null && near(k.x, k.y)) return true;
+  for (const n of g.npcs) if (!n.dead && !n.gone && !(me.kind === 'npc' && n.id === me.id) && near(n.x, n.y)) return true;
+  for (const r of g.residents) if (r.alive && r.inside == null && !(me.kind === 'resident' && r.id === me.id) && r.id !== g.heroRid && near(r.x, r.y)) return true;
+  return false;
+}
+
 /**
  * 跳ぶ向き（長さ 1）。まっすぐ来る突進には横へ（自分のいる側へ）、ほかは敵から離れる向きへ（真後ろが塞がれば斜め後ろ・横へ）。
- * 跳んだ先に立てない・壁を越える向きしかなければ null（跳べない）。
+ * 跳んだ先に立てない・壁を越える・味方が立っている向きしかなければ null（跳べない）。
  */
 export function dodgeDir(g: Game, me: Fighter, u: Undead, ok: (x: number, y: number) => boolean): { x: number; y: number } | null {
   const free = (ux: number, uy: number) => {
     const x = me.x + ux * DODGE_REACH, y = me.y + uy * DODGE_REACH;
-    return ok(x, y) && ok(me.x + ux * DODGE_REACH * 0.5, me.y + uy * DODGE_REACH * 0.5) && !wallBetween(g.world, me.x, me.y, x, y);
+    return ok(x, y) && ok(me.x + ux * DODGE_REACH * 0.5, me.y + uy * DODGE_REACH * 0.5) && !wallBetween(g.world, me.x, me.y, x, y) && !mateAt(g, me, x, y);
   };
   if (tellOf(u)?.side) {
     const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
@@ -167,6 +180,14 @@ export function dodgeDir(g: Game, me: Fighter, u: Undead, ok: (x: number, y: num
     if (free(ux, uy)) return { x: ux, y: uy };
   }
   return null;
+}
+
+/**
+ * いま跳んでよい時か。まっすぐ来る突進は、嘶く間は的の方へ向きを合わせ続けるので、走り出して向きが決まってから横へ跳ぶ
+ * （先に跳ぶと、跳んだ先へ向け直されて跳び損になる）。ほかは気づいたらすぐ跳ぶ。
+ */
+export function dodgeReady(u: Undead): boolean {
+  return !tellOf(u)?.side || (u.dashT ?? 0) > 0;
 }
 
 /** 跳び始める（主人公の回避と同じスタミナ・速さ・打たれない間。arms.ts の DODGE）。 */
@@ -244,20 +265,26 @@ export function matesNear(g: Game, s: Settlement, u: Undead, me: Fighter, R = 60
  * 気づいた予兆への応じ方の決め（§44）。一人の守り手について、予兆ごとに一度だけ決めた物（foe・start は予兆が始まった時・parry・dodge・
  * end はその一撃が届き終えるまで）と、前に弾いた時 last（nowOf の時）を持つ。何体にも狙われていても、予兆ごとに決めは一つ。
  */
-export interface ParryPlan { last: number; plans: { foe: number; start: number; parry: boolean; dodge?: boolean; end?: number }[] }
+export interface ParryPlan { last: number; plans: { foe: number; start: number; parry: boolean; dodge: boolean; end: number }[] }
 type Plan = ParryPlan['plans'][number];
 
 const planKey = (me: Fighter): string => (me.kind === 'npc' ? 'n' : 'r') + me.id;
 const nowOf = (g: Game): number => g.clock.day * 1e4 + g.clock.t;
+/** 予兆の始まりが同じとみなすずれ（秒）。 */
+const SAME_START = 0.1;
+/** u がいま予兆の途中なら、決めた時と同じ予兆か（怯んで振りかぶり直した・次の予兆に入ったなら別）。予兆が終わって一撃が届く所なら true。 */
+const sameTell = (u: Undead, p: Plan, now: number): boolean => {
+  const t = tellOf(u);
+  return !t || Math.abs(now - t.elapsed - p.start) < SAME_START;
+};
 /** 決めた時の予兆（とその一撃）が、まだ続いているか。 */
 const live = (g: Game, p: Plan, now: number): boolean => {
+  if (now > p.end) return false;
   const u = g.undead.find((o) => o.id === p.foe);
-  if (!u || u.deadT > 0) return false;
-  if (p.end != null) return now <= p.end;
-  return u.winding && Math.abs(now - u.attackT - p.start) < 0.1;
+  return !!u && u.deadT <= 0 && sameTell(u, p, now);
 };
 /** その決めが、いま届いた u の一撃の物か（前の予兆で決めた物では応じられない）。 */
-const sameBlow = (u: Undead, p: Plan, now: number): boolean => p.foe === u.id && (p.end != null ? now <= p.end : Math.abs(now - u.attackT - p.start) < 0.1);
+const sameBlow = (u: Undead, p: Plan, now: number): boolean => p.foe === u.id && now <= p.end && sameTell(u, p, now);
 
 /** 弾ける敵の一撃か（重すぎる主・人狼・突進・下から来るもの・鴉は弾けない。主人公と同じ）。 */
 export function canParry(u: Undead): boolean {
@@ -297,7 +324,10 @@ export function willParry(g: Game, me: Fighter, u: Undead, skill: number, hurt: 
   return decide(g, me, u, skill, hurt) === 'parry';
 }
 
-/** 跳ぶと決めたが跳べなかった（スタミナが足りない・跳ぶ所がない）：その予兆には盾で受ける。 */
+/**
+ * 跳ぶと決めたが跳べなかった（スタミナが足りない・跳ぶ所がない）、または跳び終えた：その予兆には、あとは盾で受ける
+ * （跳び終えても予兆が続いていれば、もう一度跳んでスタミナを二度使わないように）。
+ */
 export function couldNotDodge(g: Game, me: Fighter, u: Undead): void {
   const p = g.parryPlan.get(planKey(me))?.plans.find((o) => o.foe === u.id);
   if (p) p.dodge = false;

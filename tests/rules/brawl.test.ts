@@ -288,7 +288,7 @@ describe('パリィ（§44・§47）', () => {
     const z = UndeadSys.spawn(g, 'zombie', at.x + 16, at.y, -1);
     z.hp = z.maxHp = 9999;
     z.targetKind = 'npc'; z.targetId = n.id; z.winding = true; z.attackT = 0; z.cooldown = 0;
-    g.parryPlan.set(`n${n.id}`, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g), parry }] });
+    g.parryPlan.set(`n${n.id}`, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g), parry, dodge: false, end: Residents.nowOf(g) + 9 }] });
     return { g, n, z, at };
   }
 
@@ -335,7 +335,7 @@ describe('パリィ（§44・§47）', () => {
     // 気づく所まで振りかぶりを進め、その振りかぶりは弾くと決めておく。
     z.targetKind = 'resident'; z.targetId = r.id; z.winding = true; z.cooldown = 0;
     z.attackT = Brawl.reactOf(g, 80, r.x, r.y) + 0.01;
-    g.parryPlan.set(`r${r.id}`, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g) - z.attackT, parry: true }] });
+    g.parryPlan.set(`r${r.id}`, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g) - z.attackT, parry: true, dodge: false, end: Residents.nowOf(g) + 9 }] });
     run(g, UndeadSys.USTATS.zombie.wind, { each: () => { z.x = at.x + 16; z.y = at.y; z.targetKind = 'resident'; z.targetId = r.id; }, until: () => !z.winding });
     expect(r.hp).toBe(100);
     expect(z.staggerT).toBeGreaterThan(0);
@@ -719,6 +719,56 @@ describe('予兆を読んで跳び退く（§44・§47）', () => {
     // 跳び始めの間は、届いた一撃も受けない。
     r.dodge = { vx: 0, vy: 0, t: 0 };
     Residents.hurtResident(g, r, 30, 'zombie');
+    expect(r.hp).toBe(100);
+  });
+
+  test('跳ぶと決めた屍馬の突進は、走り出して向きが決まってから横へ跳んでよけ、一つの突進に一度だけ跳ぶ', () => {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    g.undead.length = 0;
+    for (const n of g.npcs) if (n.sid === s.id) { n.x = s.x + 3000; n.y = s.y; }
+    g.body.inside = chapelOf(g, s)!.id;
+    // 夜番を地面に立たせる（屍馬は登った者には届かない）：見張り台は崩れているとする。突進は柵の内の側から来させる。
+    for (const b of g.bOf(s)) if (b.type === 'watchtower') b.broken = true;
+    let r: Resident | undefined, hx = 0, hy = 0;
+    for (const o of g.rOf(s).filter((c) => Watch.canWatch(g, c) && c.job !== 'watchman')) {
+      g.watchDuty.set(s.id, { day: g.clock.day, rids: [o.id] });
+      const at = Watch.postOf(g, s, o);
+      if (Watch.perchAt(g, s, at.x, at.y)) continue;
+      const ix = s.x - at.x, iy = s.y - at.y, l = Math.hypot(ix, iy);
+      const x = at.x + (ix / l) * 100, y = at.y + (iy / l) * 100;
+      // 通り道とその両脇が開けている所（物に当たって逸れた突進でなく、まっすぐの突進をよけるかを見る）。
+      let open = !wallBetween(g.world, at.x, at.y, x, y);
+      for (let t = 0; t <= 1 && open; t += 0.1) for (let w = -50; w <= 50 && open; w += 10) open = residentPassable(g.world, g.world.cellOf(at.x + (x - at.x) * t - (iy / l) * w, at.y + (y - at.y) * t + (ix / l) * w));
+      if (!open) continue;
+      r = o; hx = x; hy = y;
+      o.x = at.x; o.y = at.y;
+      break;
+    }
+    if (!r) throw new Error('登る所のない持ち場がない');
+    run(g, 0.5);
+    if (r.inside != null) Residents.leave(g, r);
+    const post = Watch.postOf(g, s, r);
+    r.x = post.x; r.y = post.y; r.hp = 100; r.skills = { ...r.skills, fight: 100 };
+    const horse = UndeadSys.spawn(g, 'horse', hx, hy, -1);
+    horse.hp = horse.maxHp = 9999;
+    horse.targetKind = 'resident'; horse.targetId = r.id;
+    horse.rearT = UndeadSys.CHARGE.rear;
+    const K = UndeadSys.CHARGE, start = Residents.nowOf(g);
+    g.parryPlan.set(`r${r.id}`, { last: -1e9, plans: [{ foe: horse.id, start, parry: false, dodge: true, end: start + K.rear + K.time + 0.2 }] });
+    let jumps = 0, was = false, early = false, noticed = false;
+    run(g, K.rear + K.time, { each: () => {
+      // ほかの守り手の矢で押されて逸れた突進でなく、まっすぐの突進をよけるかを見る。
+      delete horse.kbX; delete horse.kbY;
+      // 嘶く間に気づいている（跳ぶのを待っている）ことも確かめる。
+      if ((horse.rearT ?? 0) > 0 && r!.state === 'fight' && !g.watchPerch.has(r!.id)) noticed = true;
+      if (r!.dodge && !was) { jumps++; if ((horse.rearT ?? 0) > 0) early = true; }
+      was = !!r!.dodge;
+    }, until: () => (horse.restT ?? 0) > 0 || (horse.staggerT ?? 0) > 0 });
+    expect(noticed).toBe(true);
+    expect(jumps).toBe(1);
+    expect(early).toBe(false);
     expect(r.hp).toBe(100);
   });
 

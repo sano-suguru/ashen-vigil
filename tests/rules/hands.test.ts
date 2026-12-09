@@ -112,9 +112,12 @@ describe('盾か松明か（§44）', () => {
     g.hands.set(key, { torch: false, t: 0 });
     const z = UndeadSys.spawn(g, 'zombie', dark.x + 16, dark.y, -1);
     z.winding = true; z.attackT = 0.1;
-    g.parryPlan.set(key, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g) - z.attackT, parry: false }] });
+    const start = Residents.nowOf(g) - z.attackT;
+    g.parryPlan.set(key, { last: -1e9, plans: [{ foe: z.id, start, parry: false, dodge: false, end: start + UndeadSys.USTATS.zombie.wind + 0.1 }] });
     expect(decide(g, key)).toBe(false);
+    // 振り下ろして、届いた後の間も過ぎた。
     z.winding = false;
+    g.clock.t += UndeadSys.USTATS.zombie.wind + 0.1;
     expect(decide(g, key)).toBe(true);
     jumpToDawn(g);
     Hands.update(g, 0.01);
@@ -150,7 +153,7 @@ describe('盾で受ける（§44）', () => {
     const z = UndeadSys.spawn(g, kind, r.x + 14, r.y, -1);
     z.hp = z.maxHp = 9999;
     z.targetKind = 'resident'; z.targetId = r.id; z.winding = true; z.attackT = UndeadSys.USTATS[kind].wind - 0.001; z.cooldown = 0;
-    g.parryPlan.set('r' + r.id, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g) - z.attackT, parry: false }] });
+    g.parryPlan.set('r' + r.id, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g) - z.attackT, parry: false, dodge: false, end: Residents.nowOf(g) + 9 }] });
     g.hands.set('r' + r.id, { torch, t: 99 });
     const strike = () => { z.x = r.x + 14; z.y = r.y; r.heading = 0; UndeadSys.update(g, 0.01); };
     return { g, s, r, z, strike };
@@ -194,7 +197,7 @@ describe('盾で受ける（§44）', () => {
     const z = UndeadSys.spawn(g, 'zombie', n.x + 14, n.y, -1);
     z.hp = z.maxHp = 9999;
     z.targetKind = 'npc'; z.targetId = n.id; z.winding = true; z.attackT = UndeadSys.USTATS.zombie.wind - 0.001; z.cooldown = 0;
-    g.parryPlan.set('n' + n.id, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g) - z.attackT, parry: false }] });
+    g.parryPlan.set('n' + n.id, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g) - z.attackT, parry: false, dodge: false, end: Residents.nowOf(g) + 9 }] });
     g.hands.set('n' + n.id, { torch: false, t: 99 });
     z.x = n.x + 14; z.y = n.y; n.facing = 0;
     UndeadSys.update(g, 0.01);
