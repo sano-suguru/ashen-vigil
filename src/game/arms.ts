@@ -75,9 +75,9 @@ export const COMBO: Record<WeaponKind, ComboStep[]> = {
 
 /**
  * 武器ごとの、盾の構え（と空の鎧）を削る強さの倍率。弾いて崩すのは腕（「戦う」の技）で、構えを削るのは武器で分ける：
- * 剣が最も削り、ほかの手の物は削りにくい（骸骨兵には剣を持つ者が強い。§28）。剣の出来（鍛えた長剣など）はこの上に掛ける。
+ * 剣が最も削り、見張りの槍が次ぎ、仕事道具と棒は削りにくい（骸骨兵には剣を持つ者が強い。夜の守りの務めの見張りは弱めない。§28）。剣の出来（鍛えた長剣など）はこの上に掛ける。
  */
-export const GUARD_BITE: Record<WeaponKind, number> = { sword: 1, spear: 0.75, tool: 0.6, stick: 0.45 };
+export const GUARD_BITE: Record<WeaponKind, number> = { sword: 1, spear: 0.9, tool: 0.6, stick: 0.45 };
 
 /**
  * 一撃が敵に当たった時の押し戻しの強さ（knock。連撃の段の knock を掛ける）と、構えを崩した時に敵がよろめく秒（broke）。
