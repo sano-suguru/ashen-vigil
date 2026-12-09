@@ -155,6 +155,9 @@ export interface Resident {
   /** 地面での連撃の、今振っている（振った）段と、次の段につなげられる時（nowOf の時。§44） */
   combo?: number;
   comboUntil?: number;
+  /** スタミナ（主人公と同じ決まり。arms.ts）と、戻り始めるまでの秒。満ちていれば持たない。 */
+  stamina?: number;
+  staminaDelay?: number;
   /** 一突きを当てた・矢を放った・石を落としてからの秒数（振り抜く姿を描くため。motion.ts）。 */
   strikeT?: number;
   hurtT: number;
@@ -951,6 +954,9 @@ export interface NpcKnight {
   /** 剣の連撃の、今振っている（振った）段と、次の段につなげられる時（nowOf の時。§44） */
   combo?: number;
   comboUntil?: number;
+  /** スタミナ（主人公と同じ決まり。arms.ts）と、戻り始めるまでの秒。満ちていれば持たない。 */
+  stamina?: number;
+  staminaDelay?: number;
   anim: number;
   moving: boolean;
   /** 倒れた（その場で死ぬ。§29：もう目覚めない）。 */

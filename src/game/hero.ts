@@ -20,7 +20,7 @@ import { WOLF } from './werewolf';
 import { dropResident, dropHero } from './watch';
 import { bodyCap } from './downed';
 import { whereIs } from './whereabouts';
-import { armsOf, type WeaponKind } from './arms';
+import { armsOf, bodyOf as bodyOf_, type WeaponKind } from './arms';
 
 
 
@@ -91,11 +91,9 @@ export function stamp(g: Game): DeedHero | undefined {
   return r ? { rid: r.id, name: r.name, knight: isKnight(r) } : undefined;
 }
 
-/** 体の大きさ（§26 F・§29）：子ども 40・大人 60・見張りと騎士 70。 */
+/** 体の大きさ（arms.ts。住民・騎士と同じ）。 */
 export function bodyOf(r: Resident): { hp: number; stamina: number } {
-  if (r.age < 15) return { hp: 40, stamina: 60 };
-  if (r.job === 'watchman' || r.job === 'knight') return { hp: 70, stamina: 85 };
-  return { hp: 60, stamina: 80 };
+  return bodyOf_(r.job, r.age);
 }
 
 export type { WeaponKind };

@@ -20,7 +20,7 @@ import { strikeFoe, ARROW_STUCK } from './residents';
 import * as Height from './height';
 import * as Downed from './downed';
 import { BOW_DRAW, DROP_WIND, plantsTorch } from './motion';
-import { COMBO, PARRY, PARRIABLE as PARRIABLE_, type ComboStep } from './arms';
+import { COMBO, PARRY, PARRIABLE as PARRIABLE_, STAMINA, type ComboStep } from './arms';
 export { COMBO, PARRY };
 
 // 重い繰り返し（狙い・着いた矢）で使う物は手元に写す（CLAUDE.md）。
@@ -50,7 +50,7 @@ export interface BodyInput {
 export const BODY = {
   speed: 56,
   blockSpeed: 26,
-  attackCost: 22,
+  attackCost: STAMINA.attack,
   dodgeCost: 26,
   attackWind: 0.22,
   attackHit: 0.26,
@@ -63,7 +63,7 @@ export const BODY = {
   damage: 30,
   dodgeTime: 0.4,
   dodgeSpeed: 175,
-  regen: 24,
+  regen: STAMINA.regen,
   torchLight: 150,
   shieldLight: 58,
 };
@@ -217,7 +217,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   const guarding = k.offhand === 'shield' && (inp.block || (k.parryBuf ?? 0) > 0 || (k.parryT ?? 0) > 0);
   if (guarding || inp.dodge) { k.comboQ = false; if (guarding) k.comboGapT = 0; } // 構えている間・回避を押した時は、溜めた次の段を出さない（盾を下ろして振らない・回避を呑まない）。構えたら連撃は切れる
   const queued = k.action === 'none' && k.comboQ;
-  if ((inp.attack || queued) && !inp.dodge && k.action === 'none' && k.stamina >= 10) {
+  if ((inp.attack || queued) && !inp.dodge && k.action === 'none' && k.stamina >= STAMINA.min) {
     const wk = Hero.weaponOf(g).kind, steps = COMBO[wk];
     // 持ち替えた時は、新しい武器の一段目から（前の武器の段の続きにしない）。
     const next = (k.comboQ || (k.comboGapT ?? 0) > 0) && k.comboW === wk ? (k.combo ?? 0) + 1 : 0;
@@ -233,7 +233,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     k.actionT = 0;
     k.hitDone = false;
     k.stamina = Math.max(0, k.stamina - BODY.attackCost * st.cost); // 重い段で大きく割り込まない
-    k.staminaDelay = 0.8;
+    k.staminaDelay = STAMINA.delay;
     const ax = inp.aimX - k.x, ay = inp.aimY - k.y;
     if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
     g.play(Hero.weaponOf(g).kind === 'spear' ? 'thrust' : 'swing', k.x, k.y, st.heavy ? 1.25 : 1);
@@ -241,7 +241,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
 
   // 回避。
   const canDodge = k.action === 'none' || (k.action === 'attack' && k.actionT > BODY.attackHit + 0.05) || k.action === 'hurt';
-  if (inp.dodge && canDodge && k.stamina >= 10) {
+  if (inp.dodge && canDodge && k.stamina >= STAMINA.min) {
     let dx = inp.mx, dy = inp.my;
     if (dx * dx + dy * dy < 0.01) { dx = -Math.cos(k.facing); dy = -Math.sin(k.facing); }
     const l = Math.hypot(dx, dy) || 1;
@@ -617,7 +617,7 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   if (!bow && !stone) { e.draw = 0; e.aim = null; return true; }
   if (e.draw <= 0) {
     // 押した時だけ引き始める（押したまま登り切っても射ない）。
-    if (inp.attack && e.loose === 0 && k.stamina >= 10) { e.draw = 0.001; e.aim = null; e.tx = e.ty = undefined; e.ammo = bow ? 'bow' : 'stone'; }
+    if (inp.attack && e.loose === 0 && k.stamina >= STAMINA.min) { e.draw = 0.001; e.aim = null; e.tx = e.ty = undefined; e.ammo = bow ? 'bow' : 'stone'; }
     return true;
   }
   // 引き始めた時の矢・石が引いている間に尽きた（ほかの者が射た）なら、放たずにやめる。
@@ -656,7 +656,7 @@ function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
   const { x: tx, y: ty } = landing(g, inp, t, bow);
   const d = dist(p.x, p.y, tx, ty);
   k.stamina = Math.max(0, k.stamina - BODY.attackCost);
-  k.staminaDelay = 0.8;
+  k.staminaDelay = STAMINA.delay;
   e.loose = 0.001;
   // 台に備えた弓・石で射るので、手にしている武器の強さは掛けない（技と生まれの強さだけ）。
   const dmg = BODY.damage * (Hero.attackMul(g) / Hero.weaponOf(g).mul) * (bow ? 1 : STONE_DMG);

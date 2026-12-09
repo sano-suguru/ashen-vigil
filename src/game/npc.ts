@@ -26,9 +26,11 @@ import * as Werewolf from './werewolf';
 import * as Watch from './watch';
 import * as Brawl from './brawl';
 import { knightBody } from './whereabouts';
-import { COMBO, CHAIN as CHAIN_, chainGap as chainGap_, nextStep as nextStep_, type ComboStep } from './arms';
+import { COMBO, CHAIN as CHAIN_, STAMINA, bodyOf, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, type ComboStep } from './arms';
 // 騎士ごとに毎コマ使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
-const SWORD = COMBO.sword, CHAIN = CHAIN_, chainGap = chainGap_, nextStep = nextStep_;
+const SWORD = COMBO.sword, CHAIN = CHAIN_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_;
+/** 騎士の体（主人公の騎士と同じ。§44）。 */
+const KNIGHT_BODY = bodyOf('knight', 30), ATTACK_COST = STAMINA.attack;
 import type { Fighter } from './brawl';
 import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
@@ -69,7 +71,7 @@ export function create(g: Game, s: Settlement, from?: Resident, gear?: Gear): Np
   Residents.leave(g, r);
   Watch.dropResident(g, r);
   g.residentsChanged();
-  const body = 70;
+  const body = KNIGHT_BODY.hp;
   const n: NpcKnight = {
     id: g.id(), name, sid: s.id, x: ch ? ch.doorX : s.x, y: ch ? ch.doorY + 10 : s.y, facing: Math.PI / 2, dir: 0,
     hp: body, maxHp: body, action: 'none', actionT: 0, hitDone: false, cooldown: 0, anim: 0, moving: false,
@@ -412,8 +414,10 @@ function stepOf(n: NpcKnight): ComboStep {
  * 騎士が剣を振り出す（§44）：間が明けてすぐなら連撃の次の段。連撃の中の段は詰め、最後の段の後に長く休む。base は一振りずつの間。
  */
 function startSwing(g: Game, n: NpcKnight, base: number): void {
+  if (!fresh(n)) return; // スタミナが尽きていれば振れない（主人公と同じ）
   const now = Residents.nowOf(g);
   n.combo = nextStep(SWORD, n.combo, n.comboUntil, now);
+  spend(n, KNIGHT_BODY.stamina, ATTACK_COST * SWORD[n.combo].cost);
   n.action = 'attack';
   n.actionT = 0;
   n.hitDone = false;
@@ -474,6 +478,8 @@ export function update(g: Game, dt: number): void {
     const cm = chaseOf(n);
     for (const [id, t] of cm.skip) { if (t - dt > 0) cm.skip.set(id, t - dt); else cm.skip.delete(id); }
     n.cooldown = Math.max(0, n.cooldown - dt);
+    // スタミナは主人公の騎士と同じ速さで戻る。
+    if (n.stamina != null) recover(n, KNIGHT_BODY.stamina, dt);
     if (n.action !== 'none') {
       n.actionT += n.action === 'attack' ? dt / stepOf(n).t : dt; // 連撃の段ごとに振りの長さが違う（§44）
       if (n.action === 'attack') {
@@ -539,7 +545,7 @@ export function update(g: Game, dt: number): void {
         // 狙われていない構えの敵には、盾の向いていない側へ回り込む。同じ敵に寄るほかの者のいない向きへ寄る（§47）。
         const ap = B.approach(foe, me, ks.wits, B.mates(g, s, foe, me), REACH - 8);
         const apOk = residentPassable(g.world, g.world.cellOf(ap.x, ap.y)) && !wallBetween(g.world, n.x, n.y, ap.x, ap.y);
-        if (apOk && (ap.flank || (n.cooldown > 0.2 && dist(n.x, n.y, ap.x, ap.y) > 8))) { walk(g, n, ap.x, ap.y, dt, 3, false); continue; }
+        if (apOk && (ap.flank || ((n.cooldown > 0.2 || !fresh(n)) && dist(n.x, n.y, ap.x, ap.y) > 8))) { walk(g, n, ap.x, ap.y, dt, 3, false); continue; }
         n.moving = false;
         n.facing = Math.atan2(foe.y - n.y, foe.x - n.x);
         if (n.cooldown <= 0) startSwing(g, n, B.gap(1.0, ks.skill, n.hp < n.maxHp * 0.4)); // 技が高いほど短く、深手で長い（§47）

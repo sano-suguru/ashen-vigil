@@ -13,7 +13,7 @@ import { chapelOf } from '../../src/game/settlement';
 import { residentPassable, wallBetween } from '../../src/world/nav';
 import { GRID_W } from '../../src/game/constants';
 import { N_BUILDING } from '../../src/world/world';
-import { COMBO, armsOf, chainGap, nextStep, parryChance } from '../../src/game/arms';
+import { COMBO, STAMINA, armsOf, bodyOf, chainGap, fresh, nextStep, parryChance, recover, spend } from '../../src/game/arms';
 import { addAdults, fencedOf, jumpToDawn, jumpToDusk, knightOf, newGame, noRaids, run, teleport } from '../helpers/game';
 
 /** 主人公のそばの（住民を一人ずつ動かす）柵の村。夜の襲撃は止める。 */
@@ -342,14 +342,36 @@ describe('パリィ（§44・§47）', () => {
 });
 
 describe('連撃（§44）', () => {
-  test('人の側の連撃は、通した長さを一振りずつの間で同じ傷を与えた時と同じにする（中の段は詰め、最後の段の後に長く休む）', () => {
+  test('人の側の連撃は、中の段を詰め、最後の段の後は一振りずつの間に戻る', () => {
     for (const wk of ['sword', 'spear', 'stick', 'tool'] as const) {
       const steps = COMBO[wk];
-      let time = 0, dmg = 0;
-      for (let i = 0; i < steps.length; i++) { time += chainGap(steps, i, 1); dmg += steps[i].dmg; }
-      expect(time).toBeCloseTo(dmg);
-      if (steps.length > 1) expect(chainGap(steps, steps.length - 1, 1)).toBeGreaterThan(chainGap(steps, 0, 1));
+      expect(chainGap(steps, steps.length - 1, 1)).toBe(1);
+      for (let i = 0; i < steps.length - 1; i++) expect(chainGap(steps, i, 1)).toBeLessThan(1);
     }
+  });
+
+  test('スタミナは主人公と同じ決まり：振るたびに使い、尽きれば振れず、少し待つと戻る。満ちれば持たない', () => {
+    const o: { stamina?: number; staminaDelay?: number } = {};
+    const max = bodyOf('watchman', 30).stamina;
+    expect(fresh(o)).toBe(true);
+    let n = 0;
+    while (fresh(o) && n < 20) { spend(o, max, STAMINA.attack * COMBO.sword[n % 3].cost); n++; }
+    expect(n).toBeGreaterThanOrEqual(3); // 剣の三連撃は通せる
+    expect(n).toBeLessThan(20);
+    recover(o, max, STAMINA.delay / 2);
+    expect(fresh(o)).toBe(false); // 使ってすぐは戻らない
+    for (let t = 0; t < 10; t += 0.1) recover(o, max, 0.1);
+    expect(o.stamina).toBeUndefined();
+    expect(fresh(o)).toBe(true);
+  });
+
+  test('住民も主人公と同じ体の大きさで傷を受ける（同じ一撃が、体の大きさに対して同じだけ効く）', () => {
+    const g = newGame();
+    const s = village(g);
+    const r = g.rOf(s).find((o) => o.age >= 15 && o.job !== 'watchman' && o.id !== g.heroRid)!;
+    r.hp = 100;
+    Residents.hurtResident(g, r, 6, 'skeleton');
+    expect(100 - r.hp).toBeCloseTo(6 * 100 / bodyOf(r.job, r.age).hp);
   });
 
   test('間が明けてすぐなら次の段、最後の段の後と間が空いたら初めから', () => {
@@ -415,10 +437,15 @@ describe('連撃（§44）', () => {
     run(g, 6, { each: () => {
       a.x = at.x + 22; a.y = at.y - 10; b.x = at.x + 22; b.y = at.y + 10;
       for (const z of [a, b]) { z.cooldown = 99; z.winding = false; z.targetKind = 'npc'; z.targetId = n.id; }
+      n.stamina = undefined; // 段の並びだけを見る（スタミナ切れで切れるのは別の確かめ）
       if (n.action === 'attack' && was !== 'attack') steps.push(n.combo ?? 0);
       was = n.action;
     } });
     expect(steps.slice(0, 6)).toEqual([0, 1, 2, 0, 1, 2]);
+    // スタミナが尽きれば振れない。
+    n.action = 'none'; n.cooldown = 0; n.stamina = STAMINA.min - 1; n.staminaDelay = 99;
+    run(g, 0.5, { each: () => { a.x = at.x + 22; a.y = at.y - 10; b.x = at.x + 22; b.y = at.y + 10; for (const z of [a, b]) { z.cooldown = 99; z.winding = false; } } });
+    expect(n.action).toBe('none');
     // 三段目の薙ぎ：一振りで二体とも斬る。
     const ha = a.hp, hb = b.hp;
     n.combo = 2; n.action = 'attack'; n.actionT = 0.27; n.hitDone = false; n.facing = 0;

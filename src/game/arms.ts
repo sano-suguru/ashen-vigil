@@ -3,6 +3,41 @@
 
 export type WeaponKind = 'stick' | 'tool' | 'spear' | 'sword';
 
+/** 体の大きさ（§26 F・§29）：子ども 40・大人 60・見張りと騎士 70。主人公も住民も騎士も同じ（§44）。 */
+export function bodyOf(job: string, age: number): { hp: number; stamina: number } {
+  if (age < 15) return { hp: 40, stamina: 60 };
+  if (job === 'watchman' || job === 'knight') return { hp: 70, stamina: 85 };
+  return { hp: 60, stamina: 80 };
+}
+
+/**
+ * スタミナ（§5・§44）：主人公・住民・騎士で同じ。振る・射るたびに attack（連撃の段の cost を掛ける）を使い、min より少なければ振れない。
+ * 使ってから delay 秒たつと、毎秒 regen ずつ戻る。
+ */
+export const STAMINA = { attack: 22, regen: 24, delay: 0.8, min: 10 } as const;
+
+/** スタミナを持つ者（住民・騎士）。stamina がなければ満ちている。 */
+export interface Tiring { stamina?: number; staminaDelay?: number }
+
+/** スタミナを戻す（max はその者のスタミナの上限、mul は戻りの倍率）。 */
+export function recover(o: Tiring, max: number, dt: number, mul = 1): void {
+  if (o.stamina == null) return;
+  if ((o.staminaDelay ?? 0) > 0) { o.staminaDelay = Math.max(0, o.staminaDelay! - dt); return; }
+  o.stamina += STAMINA.regen * mul * dt;
+  if (o.stamina >= max) { o.stamina = undefined; o.staminaDelay = undefined; } // 満ちたら持たない（保存を軽くする）
+}
+
+/** 振れるだけのスタミナがあるか。 */
+export function fresh(o: Tiring): boolean {
+  return o.stamina == null || o.stamina >= STAMINA.min;
+}
+
+/** スタミナを cost だけ使う（主人公と同じく、振り出せば足りなくても 0 まで使う）。 */
+export function spend(o: Tiring, max: number, cost: number): void {
+  o.stamina = Math.max(0, (o.stamina ?? max) - cost);
+  o.staminaDelay = STAMINA.delay;
+}
+
 /** 剣を持たない者の手にしている物（§26 F）：子どもは棒 0.4、見張りは槍 0.8、務めの道具のない者は棒 0.5、ほかは仕事道具 0.7。 */
 export function armsOf(job: string, age: number): { kind: WeaponKind; mul: number } {
   if (age < 15) return { kind: 'stick', mul: 0.4 };
@@ -44,20 +79,14 @@ export const PARRY = { window: 0.18, cd: 0.6, stagger: 1.2, buffer: 0.15 } as co
 export const PARRIABLE: ReadonlySet<string> = new Set(['zombie', 'skeleton', 'bloated', 'hanged', 'banner', 'deadknight', 'armor', 'dog']);
 
 /**
- * 人の側（住民・騎士）の連撃の拍子。スタミナを持たないので、連撃の重さは段の間でなく、最後の段の後の長い間で払う。
- * gap は連撃の中の段の間（一振りずつの間に対する倍率）。window は前の段の間が明けてから、次の段につなげられる秒。
+ * 人の側（住民・騎士）の連撃の拍子。gap は連撃の中の段の間（一振りずつの間に対する倍率）。window は前の段の間が明けてから、次の段に
+ * つなげられる秒。連撃の重さは、主人公と同じくスタミナで払う（重い段ほど使い、尽きれば振れない）。
  */
 export const CHAIN = { gap: 0.45, window: 0.6 } as const;
 
-/**
- * 段 i を振った後の間。base はその人の一振りずつの間（技と傷で決まる）。中の段は短く詰め、最後の段の後に長く休む。
- * 連撃を通した長さは、その傷の合計を一振りずつの間で与えた時と同じにする（連撃の拍子だけで、傷を与える速さを変えない）。
- */
+/** 段 i を振った後の間。base はその人の一振りずつの間（技と傷で決まる）。中の段は短く詰め、最後の段の後は一振りずつの間。 */
 export function chainGap(steps: readonly ComboStep[], i: number, base: number): number {
-  if (i < steps.length - 1) return base * CHAIN.gap * steps[i].t;
-  let sum = 0, inner = 0;
-  for (let j = 0; j < steps.length; j++) { sum += steps[j].dmg; if (j < steps.length - 1) inner += CHAIN.gap * steps[j].t; }
-  return base * (sum - inner);
+  return i < steps.length - 1 ? base * CHAIN.gap * steps[i].t : base;
 }
 
 /** 次に振る段：前の段の間が明けてすぐなら（until がまだ来ていなければ）続きの段、最後の段の後と、間が空いたら初めから。 */

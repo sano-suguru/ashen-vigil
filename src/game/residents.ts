@@ -93,9 +93,11 @@ import { altarUp } from './miasma';
 import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
 import * as Hero from './hero';
-import { COMBO as COMBO_, CHAIN as CHAIN_, armsOf as armsOf_, chainGap as chainGap_, nextStep as nextStep_, type ComboStep } from './arms';
+import { COMBO as COMBO_, CHAIN as CHAIN_, STAMINA as STAMINA_, armsOf as armsOf_, bodyOf as bodyOf_, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, type ComboStep } from './arms';
 // 守り手ごとに毎コマ使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
-const COMBO = COMBO_, CHAIN = CHAIN_, armsOf = armsOf_, chainGap = chainGap_, nextStep = nextStep_;
+const COMBO = COMBO_, CHAIN = CHAIN_, STAMINA = STAMINA_, armsOf = armsOf_, bodyOf = bodyOf_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_;
+/** その住民のスタミナの上限（主人公と同じ体。§44）。 */
+const staminaOf = (r: Resident): number => bodyOf(r.job, r.age).stamina;
 import { swornCount } from './oath';
 import * as Jobs from './jobs';
 import * as Events from './events';
@@ -451,6 +453,7 @@ export function update(g: Game, dt: number): void {
       continue;
     }
     r.cooldown = Math.max(0, r.cooldown - dt);
+    recover(r, staminaOf(r), dt);
     if (r.strikeT != null && r.strikeT < 9) r.strikeT += dt;
     // 主人公の近くで、ときどきつぶやく。
     r.thinkT -= dt;
@@ -795,6 +798,7 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
       r.attackT = 0;
       r.strikeT = 0;
       r.cooldown = BOW_CD;
+      spend(r, staminaOf(r), STAMINA.attack); // 射るのもスタミナを使う（主人公と同じ）
       const d = dist(r.x, r.y, foe.x, foe.y);
       const hit = !g.rng.chance(arrowMiss(g, r.job, d, CROW_SHOT.reach, foe));
       const miss = hit ? null : missSpot(r.x, r.y, foe, d, CROW_SHOT.reach);
@@ -805,7 +809,7 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
       g.play('bow', r.x, r.y, 0.45);
       if (hit) { strikeFoe(g, foe, CROW_SHOT.dmg, Math.atan2(foe.y - r.y, foe.x - r.x), 'pierce'); practice(g, r, 'fight', 1); }
     }
-  } else if (r.cooldown <= 0) r.attackT = 0.001;
+  } else if (r.cooldown <= 0 && fresh(r)) r.attackT = 0.001;
   return true;
 }
 
@@ -2127,12 +2131,18 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
       if (g.walkNoPath) giveUpFoe(g, r, foe.id);
     }
   }
-  else if (fd < SPEAR_NEAR && r.cooldown > 0 && backOff(g, r, foe, dt)) { /* 槍の間合いまで下がる */ }
-  else if (r.cooldown > 0.2 && apOk && dist(r.x, r.y, ap.x, ap.y) > 8) { walkTo(g, r, ap.x, ap.y, dt, 3, false, FIGHT_PATH); toAp = true; } // 次の突きを待つ間に、空いた向きへ回る
+  else if (fd < SPEAR_NEAR && (r.cooldown > 0 || !fresh(r)) && backOff(g, r, foe, dt)) { /* 槍の間合いまで下がる（息を整える間も） */ }
+  else if ((r.cooldown > 0.2 || !fresh(r)) && apOk && dist(r.x, r.y, ap.x, ap.y) > 8) { walkTo(g, r, ap.x, ap.y, dt, 3, false, FIGHT_PATH); toAp = true; } // 次の突きを待つ間に、空いた向きへ回る
   else {
     r.moving = false;
     faceToward(r, foe.x, foe.y);
-    if (r.cooldown <= 0) { r.combo = nextStep(COMBO[armsOf(r.job, r.age).kind], r.combo, r.comboUntil, now); r.attackT = 0.001; }
+    // スタミナが尽きていれば振れない（主人公と同じ。重い段ほど使う。§44）。
+    if (r.cooldown <= 0 && fresh(r)) {
+      const steps = COMBO[armsOf(r.job, r.age).kind];
+      r.combo = nextStep(steps, r.combo, r.comboUntil, now);
+      spend(r, staminaOf(r), STAMINA.attack * steps[r.combo].cost);
+      r.attackT = 0.001;
+    }
   }
   if (toAp && g.walkNoPath) { skipFor(g.watchApSkip, r, foe.id, now); forgetPath(r); }
   return true;
@@ -2246,6 +2256,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       r.attackT = 0;
       r.strikeT = 0;
       r.cooldown = bow ? BOW_CD : DROP_CD;
+      spend(r, staminaOf(r), STAMINA.attack); // 射る・落とすのもスタミナを使う（主人公と同じ）
       // 当たりやすさは、延ばす前の届く遠さで測る（同じ遠さなら前と同じ当たりやすさ。§45）。
       const aim = bow ? p.aim : reach;
       const hit = !g.rng.chance(bow ? arrowMiss(g, r.job, fd, aim, foe) : DROP_MISS);
@@ -2269,7 +2280,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
     }
     return true;
   }
-  if (r.cooldown <= 0) r.attackT = 0.001;
+  if (r.cooldown <= 0 && fresh(r)) r.attackT = 0.001;
   return true;
 }
 
@@ -2857,7 +2868,8 @@ export function hurtResident(g: Game, r: Resident, dmg: number, by: string): voi
   if (!Height.reaches(Height.reachOf(by), Height.residentLevel(g, r))) return;
   // 倒れ伏している間にまた打たれたら、死ぬ（§45）。
   if (r.down) { Downed.struckDown(g, r, by); return; }
-  r.hp -= dmg;
+  // 健康（r.hp）は体の大きさに対する割合なので、受けた傷は体の大きさで割る（主人公と同じ体で、同じ一撃が同じだけ効く。§44）。
+  r.hp -= dmg * 100 / bodyOf(r.job, r.age).hp;
   r.hurtT = 0.3;
   // 警鐘で起きた大人なら、一撃受けた印を付ける（§36。退かせる）。
   const roused = r.sid >= 0 ? g.watchRoused.get(r.sid) : undefined;
