@@ -5,7 +5,7 @@
 //      WebGL が使えない時と「画面エフェクト：切」の時は、場面にそのまま闇を重ねる（第1段階の方式）。
 //   3. 画面の上の文字（overlay）：吹き出し・調べる表示・体力バー・矢印。ぼかさず、灯りの影響も受けない。
 import type { Game, Fx } from '../game/game';
-import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather } from '../game/types';
+import type { Building, Resident, Undead, NpcKnight, Corpse, Site, Weather, Prop } from '../game/types';
 import { Ground } from './ground';
 import { getBaked, beginBakeFrame, type Baked, getShadow, prefetchBaked, prefetchShadow, prefetchFall, fallIdle, shownRuin, bakeIdle, angleIndex, SQ, ANGLE_STEPS, setSnow, model as stackModel } from './stack';
 import { treeVariant } from '../art/models';
@@ -189,6 +189,17 @@ export interface RenderExtras {
   /** 住民手帳で選んでいる住民。 */
   tracked: number | null;
   time: number;
+}
+
+/**
+ * 木の描く姿（模型の番号）。切り株なら -1。切り株から生え直した若木は木として描く（§33 の 32）。
+ * 穢れた地面の上の木は枯れて見え（設計書 §19）、広葉樹は季節の姿（春の若葉と花・夏・秋の紅葉・冬の裸の枝）。
+ */
+function treeLook(g: Game, p: Prop, season: number): number {
+  const young = p.grow != null && p.grow < 1;
+  if (p.amount <= 0 && !young) return -1;
+  if (g.world.blights.length && g.world.blightAt(p.x, p.y)) return 7;
+  return treeVariant(p.variant, season);
 }
 
 export class Renderer {
@@ -783,9 +794,9 @@ export class Renderer {
   /**
    * 窓が手前の建物に隠れているか。窓より手前（画面の下）に根元がある建物の、画面の上の外枠に窓が入るかで見る。
    * 光る物の層は場面の前後を知らないので、隠れた窓のガラスを光らせると、手前の家の壁を透けて光って見える。人は小さく動くので見ない（火の芯と同じ）。
-   * 聖堂は窓の持ち主なので見ない（chapel で、聖堂の外の物を隠すかも見る）。
+   * 聖堂は窓の持ち主なので見ない（chapel で、聖堂の外の物を隠すかも見る）。trees で、手前の木に隠れるかも見る（森の中の灯り）。
    */
-  private paneHidden(g: Game, p: NonNullable<LightSource['pane']>, chapel = false): boolean {
+  private paneHidden(g: Game, p: NonNullable<LightSource['pane']>, chapel = false, trees = false): boolean {
     const cam = this.cam, ps = cam.toScreen(p.x, p.y, p.z), base = cam.toScreen(p.x, p.y, 0).y;
     for (const b of g.buildings) {
       if ((b.type === 'chapel' && !chapel) || b.type === 'farm' || b.type === 'graveplot' || !isStanding(b)) continue;
@@ -800,7 +811,25 @@ export class Renderer {
       }
       if (ps.x > x0 && ps.x < x1 && ps.y > y0 && ps.y < y1) return true;
     }
-    return false;
+    if (!trees) return false;
+    // 手前の木（森の中に立つ灯りの消えない礼拝堂の窓と灯塔の灯だけ。まわりの木に隠れる向きがある）。
+    let hidden = false;
+    const season = seasonOf(g.cal, g.clock.day);
+    g.world.eachPropNear(p.x - 120, p.y - 120, p.x + 120, p.y + 120, (i) => {
+      const t = g.world.props[i];
+      if (hidden || t.kind !== 'tree' || t.hidden || cam.toScreen(t.x, t.y, 0).y <= base) return;
+      const v = treeLook(g, t, season);
+      if (v < 0) return; // 切り株は低く、灯りを隠さない
+      const md = stackModel('tree', v, false), sc = PROP_SCALE.tree * growScale(t.grow);
+      const hw = (md.w / 2) * sc, top = this.modelTop('tree', v) / BUILDING_SCALE * sc;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const [dx, dy] of [[-hw, -hw], [hw, -hw], [hw, hw], [-hw, hw]]) for (const z of [0, top]) {
+        const q = cam.toScreen(t.x + dx, t.y + dy, z);
+        x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y);
+      }
+      if (ps.x > x0 && ps.x < x1 && ps.y > y0 && ps.y < y1) hidden = true;
+    });
+    return hidden;
   }
 
   /** 光る物：火の芯・穢れた祭壇の刻印・色ガラスの窓。 */
@@ -824,12 +853,19 @@ export class Renderer {
       const s = cam.toScreen(l.x, l.y, l.z + 4), wv = this.lightWaver[i];
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 9 * (1 + (wv - 1) * 1.3), '255,200,120', Math.min(1, dk * wv));
     });
+    // 灯の芯（灯りの消えない礼拝堂の灯塔の灯）：灯りの色で、灯そのものを光らせる。手前の建物や木に隠れた時は光らせない。
+    this.frameLights.forEach((l, i) => {
+      if (!l.core || dk <= 0.05 || this.paneHidden(g, { x: l.x, y: l.y, z: l.z, nx: 0, ny: 0 }, true, true)) return;
+      const s = cam.toScreen(l.x, l.y, l.z), wv = this.lightWaver[i];
+      const rgb = (l.color ?? [1, 0.8, 0.5]).map((v) => Math.round(Math.min(255, v * 255 + 30))).join(',');
+      blob(s.x * sc, s.y * sc, cam.zoom * sc * l.core * wv, rgb, Math.min(1, dk * wv));
+    });
     // 内から灯る色ガラスの窓：ガラスを淡く光らせ、光が窓から出ていると分かるようにする。壁がこちらを向き、手前の建物に隠れていない時だけ。
     this.frameLights.forEach((l, i) => {
       const p = l.pane;
       if (!p || !l.color || dk <= 0.05) return;
       const face = this.paneFacing(p);
-      if (face <= 0 || this.paneHidden(g, p)) return;
+      if (face <= 0 || this.paneHidden(g, p, false, !!l.forest)) return;
       const rgb = l.color.map((v) => Math.round(Math.min(255, v * 255 + 40))).join(',');
       const a = dk * 0.9 * face * this.lightWaver[i];
       const r = cam.zoom * sc * 4.5;
@@ -1627,11 +1663,11 @@ export class Renderer {
       if (p.hidden) continue;
       // 切り株から生え直した若木は、育ちに応じて小さく描く（§33 の 32）。
       const young = p.kind === 'tree' && p.grow != null && p.grow < 1;
-      if (p.kind === 'tree' && p.amount <= 0 && !young) { name = 'stump'; variant = 0; }
-      // 穢れた地面の上の木は枯れて見える（設計書 §19）。
-      else if (p.kind === 'tree' && g.world.blights.length && g.world.blightAt(p.x, p.y)) variant = 7;
-      // 広葉樹は季節の姿（春の若葉と花・夏・秋の紅葉・冬の裸の枝）。
-      else if (p.kind === 'tree') variant = treeVariant(variant, season);
+      if (p.kind === 'tree') {
+        const tv = treeLook(g, p, season);
+        if (tv < 0) { name = 'stump'; variant = 0; }
+        else variant = tv;
+      }
       if (p.kind === 'rock' && p.amount <= 0) continue;
       if (p.kind === 'herb' && p.amount <= 0) continue;
       if (p.kind === 'stump') { name = 'stump'; variant = 0; }
