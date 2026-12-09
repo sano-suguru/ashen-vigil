@@ -2,6 +2,7 @@
 // 野では原因の層と群れで置き、道と見るべき所のまわりは空ける（設計書 §15 の置き場所の決まり 3〜5）。
 import { describe, expect, test } from 'vitest';
 import { decorIn, DECOR_CELL, type Decor } from '../../src/render/scatter';
+import { riverLooks } from '../../src/render/shore';
 import { World, G_VILLAGE, G_ROAD, G_RUIN, G_BRIDGE, N_FREE, N_BUILDING, N_WALL, N_GATE, scorchEdge } from '../../src/world/world';
 import { CELL, GRID_W } from '../../src/game/constants';
 import { newGame, run, fencedOf } from '../helpers/game';
@@ -50,7 +51,9 @@ describe('飾りの置き場所', () => {
     for (const d of drift) expect(w.waterEdge(d.x, d.y)).toBeGreaterThan(-3);
     for (const d of rocks) {
       const nr = w.riverNear(d.x, d.y);
-      const fast = nr ? w.rivers[nr.river].pts[nr.i].v > 0.55 : false;
+      // 岩は速い点のまわりに散るので、近くの点のうち最も速い所で見る。
+      const sp = nr ? riverLooks(w).rivers[nr.river].speed : null;
+      const fast = nr && sp ? Math.max(...sp.slice(Math.max(0, nr.i - 2), nr.i + 3)) > 0.55 : false;
       const byBridge = w.bridges.some((b) => Math.hypot(b.x - d.x, b.y - d.y) < b.half + 30);
       expect(fast || byBridge).toBe(true);
     }

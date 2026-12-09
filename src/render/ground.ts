@@ -4,7 +4,7 @@ import { World, REGROW_DAYS, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorc
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
 import { hash2, valueNoise } from '../core/rng';
 import { B_ASH } from '../world/terrain';
-import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, type Shore } from './shore';
+import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, newShore, type Shore } from './shore';
 
 export const CHUNK = 256;
 // 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
@@ -325,7 +325,7 @@ export class Ground {
     // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣の塊にはみ出した所が塊の境で直線に切れる）。
     const scorches = world.scorches.filter((s) => scorchTouches(s, X0, Y0, X1, Y1));
     const frozen = world.riverMode === 'frozen', flood = world.riverMode === 'flood';
-    const wedge = world.water.edge, shoreTmp: Shore = { e: 0, inner: 0, v: 0, deep: 1, lake: false };
+    const wedge = world.water.edge, shoreTmp: Shore = newShore();
     // 畑の跡のゆっくり変わる値の表は、塊の中で初めて畑の跡のドットを描く時に作る。
     let low: Float32Array | null = null;
     const lo: FieldLow = { ox: 0, oy: 0, k: 0, soil: 0, pi: NaN, pj: NaN, c: 0, s: 0, period: 1, si: NaN, sj: NaN, base: 0, vert: false, rk: NaN, len: 1, shift: 0 };

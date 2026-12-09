@@ -129,31 +129,31 @@ function gallows(): VoxelModel {
 /** 崩れた大橋：両岸の橋脚とアーチ、真ん中が落ちている（x の向きに長い）。 */
 function brokenBridge(): VoxelModel {
   // 崩れた大橋の、落ちた真ん中の区間の跡（橋そのものは石のアーチ橋の部品で描く：render/bridges.ts の brokenBridgeOf）。
-  // 川の中に落ちた石の山と、傾いて水から突き出た桁の塊、折れた旗竿。x が橋の向き、y が流れの向き。
-  // 渡る道（真ん中の y 9..14）の上は膝より低い石だけにして、直した後に渡れるようにする。
-  const m = new VoxelModel(24, 24, 12);
+  // 落ちた石は水の中に低く積もるだけにする（桁より高いと、橋の形と落ちた所が石の山に埋もれて読めない）。
+  // x が橋の向き（落ちた所は真ん中の x 8..16）、y が流れの向き（+y が下流）。渡る道（真ん中の y 8..16）の上は膝より低い石だけ。
+  const m = new VoxelModel(24, 24, 10);
   const S = 3300;
   const wetStone = (x: number, y: number, z: number) => {
     const c = masonry(x + y, z, S, x, y, { moss: 0.5 });
     return z < 2 ? mix(c, 0x2a3230, 0.45) : c;
   };
-  // 渡る道の上：低い石（膝より低い）。
-  for (let i = 0; i < 14; i++) {
-    const x = 3 + hh(i, 0, 0, S) * 18, y = 9 + hh(i, 1, 0, S) * 6, r = 1 + hh(i, 2, 0, S) * 1.4;
-    m.ell(x, y, 0, r * 1.2, r, Math.min(2.5, r), wetStone);
+  // 渡る道の下：水から頭を出す石（落ちた所に固まる）。
+  for (let i = 0; i < 12; i++) {
+    const x = 8 + hh(i, 0, 0, S) * 8, y = 8 + hh(i, 1, 0, S) * 8, r = 0.8 + hh(i, 2, 0, S) * 1.2;
+    m.ell(x, y, 0, r * 1.2, r, Math.min(1.5, r), wetStone);
   }
-  // 上流と下流の石の山（落ちたアーチの石）。
-  rubble(m, 7, 4, 5, 3, 4, S, 0);
-  rubble(m, 16, 20, 6, 3, 5, S + 1, 0);
-  // 傾いて突き出た桁の塊：敷石の面が斜めに見える。
-  for (let x = 13; x <= 20; x++)
-    for (let y = 1; y <= 6; y++) {
-      const top = 2 + Math.round((x - 13) * 0.9);
+  // 流れに押されて下流へ寄った石の山（上流の側は小さい）。
+  rubble(m, 12, 5, 3, 2, 2, S, 0);
+  rubble(m, 17, 19, 3, 2, 3, S + 1, 0);
+  // 下流に落ちて傾いた桁の塊：敷石の面が斜めに見え、上の縁は桁の高さに届かない。
+  for (let x = 7; x <= 13; x++)
+    for (let y = 18; y <= 22; y++) {
+      const top = 1 + Math.round((x - 7) * 0.5);
       for (let z = 0; z <= top; z++) m.put(x, y, z, z === top ? jit(mix(pick(C.stoneLight, x >> 1, y >> 1, 9), 0x8c826e, 0.55), x, y, z, 0.05) : wetStone(x, y, z));
     }
   // 折れた旗竿と、水に垂れた旗（下流の石の山に刺さり、渡る道にはかからない）。
-  m.beam([14, 22, 4], [21, 19, 10], 0.4, C.ironDark);
-  m.box(19, 20, 3, 21, 22, 6, (x, y, z) => jit(0x4a2a24, x, y, z, 0.08));
+  m.beam([16, 21, 2], [21, 18, 9], 0.4, C.ironDark);
+  m.box(19, 19, 3, 21, 21, 6, (x, y, z) => jit(0x4a2a24, x, y, z, 0.08));
   return m;
 }
 

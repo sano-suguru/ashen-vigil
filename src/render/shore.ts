@@ -1,12 +1,17 @@
 // 水と岸の地面の色（設計書 §48）。地面の塊を焼く時（ground.ts）に、水と岸の近くの点だけで呼ぶ。
 // 形は原因から決める（§15）：深い所ほど暗く、川の曲がりの内側は流れが緩んで砂や礫が溜まり（流れが速ければ礫）、外側は削れて暗い土の崖になる。
-// 速い所（早瀬）には泡、浅瀬には川底の石。流れの向きの筋は動きで見せる（第3段階）ので、ここでは焼かない。
+// 速さは傾きと川幅の狭まりと、曲がりの間の瀬（曲がりの頂は淵）から。速い所は流れの向きに伸びた波立ちと白波、
+// 遅い所は曲がりの内と合流の角に澱み（泡と落ち葉が溜まる）。水の色は流れてきた土地の色を帯び（沼の水は茶色い）、
+// 支流の水は合流の後しばらく本流の片側に色を残す。岸は場所で姿を変える（泥・草が水際まで張り出す・石の岸・崩れ）。
+// 流れの動きそのものは第3段階で見せるので、ここでは焼かない。
 import type { World } from '../world/world';
 import type { River } from '../world/water';
+import { B_SWAMP as B_SWAMP_, B_FOREST as B_FOREST_, B_HIGH as B_HIGH_, B_ASH as B_ASH_, B_BATTLE as B_BATTLE_ } from '../world/terrain';
 import { hash2, valueNoise } from '../core/rng';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
 // 地面の塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
+const B_SWAMP = B_SWAMP_, B_FOREST = B_FOREST_, B_HIGH = B_HIGH_, B_ASH = B_ASH_, B_BATTLE = B_BATTLE_;
 
 /** 岸の色を付ける、水の縁からの幅（これより外の地面は元のまま）。 */
 export const SHORE = 18;
@@ -16,11 +21,27 @@ export interface Shore {
   e: number;
   /** 曲がりの内側ほど 1、外側ほど -1。 */
   inner: number;
-  /** 流れの速さ（0 淀み..1 早瀬）。 */
+  /** 流れの速さ（0 淀み..1 早瀬）。riverLooks の speed。 */
   v: number;
+  /** 流れの向き（湖では 0）。 */
+  fx: number;
+  fy: number;
+  /** 曲がりの強さ（0..1、横の位置によらない）。曲がりの頂は淵で深く、曲がりの間は瀬で浅い。 */
+  pool: number;
+  /** 合流の角の澱み（0..1）。曲がりの内の澱みは waterColor で inner と v から出す。 */
+  eddy: number;
+  /** 水の色の寄り（流れてきた土地の色）。 */
+  tr: number;
+  tg: number;
+  tb: number;
   /** この深さで底が見えなくなる（川の幅から）。 */
   deep: number;
   lake: boolean;
+}
+
+/** 繰り返しの中で使い回す Shore を作る。 */
+export function newShore(): Shore {
+  return { e: 0, inner: 0, v: 0, fx: 0, fy: 0, pool: 0, eddy: 0, tr: 0, tg: 0, tb: 0, deep: 1, lake: false };
 }
 
 /** 色の受け渡し（塊を焼く繰り返しの中で物を作らないように）。 */
@@ -49,23 +70,159 @@ export function bendOf(r: River): Float32Array {
   return k;
 }
 
-/** 一つのマスの近くの川の点（か湖）から見た、(x, y) の曲がり・速さ・深さ。cell に入れて返す。 */
-function cellShore(world: World, nv: number, x: number, y: number, c: Cell): void {
-  c.inner = 0; c.v = 0.3; c.deep = 16; c.lake = 0;
-  if (nv < 0) { c.lake = 1; c.v = 0; c.deep = 46; c.inner = 0.35; return; }
-  if (nv === 0x7fffffff) return;
-  const r = world.rivers[nv >>> 16];
-  if (!r) return;
-  const i = nv & 0xffff, p = r.pts[i], a = r.pts[Math.max(0, i - 1)], b = r.pts[Math.min(r.pts.length - 1, i + 1)];
-  // 川の真ん中からの横の距離。内と外は真ん中で入れ替わるので、真ん中へ寄るほど曲がりの効きを弱め、色が線で切れないようにする。
-  const across = ((b.x - a.x) * (y - p.y) - (b.y - a.y) * (x - p.x)) / (Math.hypot(b.x - a.x, b.y - a.y) || 1);
-  const k = bendOf(r)[i] * Math.min(1, Math.abs(across) / (p.w * 0.7 + 1));
-  c.inner = Math.max(-1, Math.min(1, (across > 0 ? k : -k) / 0.55));
-  c.v = p.v; c.deep = p.w * 0.85 + 3;
+/** 土地ごとに水が帯びる色（足す量）。沼は泥炭で茶色く、森は落ち葉で少し茶色く、高地は澄んで青い。 */
+function biomeTint(b: number): [number, number, number] {
+  if (b === B_SWAMP) return [12, 4, -10];
+  if (b === B_FOREST) return [2, 1, -3];
+  if (b === B_HIGH) return [-5, 2, 6];
+  if (b === B_ASH || b === B_BATTLE) return [4, 2, 0];
+  return [3, 1, -2]; // 畑の土の濁り
 }
 
-interface Cell { inner: number; v: number; deep: number; lake: number }
-const CELLS: Cell[] = [0, 1, 2, 3].map(() => ({ inner: 0, v: 0, deep: 0, lake: 0 }));
+/** 川ごとの、点ごとの見た目の値。 */
+export interface RiverLook {
+  /** 流れの速さ（0..1）。 */
+  speed: Float32Array;
+  /** 水の色の寄り（点ごとに 3 つ）。 */
+  tint: Float32Array;
+  /** 支流の色が残る強さと、その色（点ごとに 4 つ：強さ・r・g・b）。side は支流の来た側（外積の符号）。 */
+  plume: Float32Array;
+  side: Int8Array;
+  /** 合流の角の澱みの強さ（支流の来た側の、合流の少し下流）。 */
+  ceddy: Float32Array;
+}
+
+interface Looks { rivers: RiverLook[]; lakes: Float32Array }
+const looks = new WeakMap<readonly River[], Looks>();
+
+function biomeAt(world: World, x: number, y: number): number {
+  const gx = Math.max(0, Math.min(GRID_W - 1, Math.floor(x / CELL))), gy = Math.max(0, Math.min(GRID_H - 1, Math.floor(y / CELL)));
+  return world.terrain.biome[gx + gy * GRID_W];
+}
+
+/**
+ * 川と湖の見た目の値（世界ごとに一度だけ作る）。
+ * 速さ：傾き（world の v）を世界の中で比べた値に、川幅の狭まりと瀬と淵（曲がりの間は浅く速い瀬、曲がりの頂は深く遅い淵）を足す。
+ * 色：源の土地の色から始め、流れる土地の色へ少しずつ寄り、合流では支流の色を幅の割合で混ぜる。
+ */
+export function riverLooks(world: World): Looks {
+  const rivers = world.rivers;
+  let L = looks.get(rivers);
+  if (L) return L;
+  const out: RiverLook[] = [];
+  const smooth: Float32Array[] = [];
+  const all: number[] = [];
+  for (const r of rivers) {
+    const p = r.pts, n = p.length, sm = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      let a = 0, c = 0;
+      for (let j = Math.max(0, i - 6); j <= Math.min(n - 1, i + 6); j++) { a += p[j].v; c++; }
+      sm[i] = a / c;
+      all.push(sm[i]);
+    }
+    smooth.push(sm);
+  }
+  all.sort((a, b) => a - b);
+  const p90 = Math.max(1e-4, all[Math.floor(all.length * 0.9)] ?? 0);
+  for (let ri = 0; ri < rivers.length; ri++) {
+    const r = rivers[ri], p = r.pts, n = p.length, bend = bendOf(r), sm = smooth[ri];
+    const speed = new Float32Array(n);
+    // 湖の中を抜ける所は流れがなく、湖の出入り口の前後で緩む。
+    const inLake = p.map((q) => world.water.nearLake(q.x, q.y) >= 0);
+    for (let i = 0; i < n; i++) {
+      let mw = 0, c = 0;
+      for (let j = Math.max(0, i - 12); j <= Math.min(n - 1, i + 12); j++) { mw += p[j].w; c++; }
+      mw /= c;
+      const narrow = Math.max(0, Math.min(0.4, ((mw - p[i].w) / mw) * 4));
+      const riffle = 0.3 * (1 - Math.min(1, Math.abs(bend[i]) / 0.35)) - 0.1;
+      let still = 6;
+      for (let j = Math.max(0, i - 6); j <= Math.min(n - 1, i + 6); j++) if (inLake[j]) still = Math.min(still, Math.abs(j - i));
+      speed[i] = Math.max(0, Math.min(1, 0.55 * (sm[i] / p90) + narrow + riffle)) * (still / 6);
+    }
+    out.push({ speed, tint: new Float32Array(n * 3), plume: new Float32Array(n * 4), side: new Int8Array(n), ceddy: new Float32Array(n) });
+  }
+  // 色は支流から先に（支流の番号は本流より大きい）。
+  for (let ri = rivers.length - 1; ri >= 0; ri--) {
+    const r = rivers[ri], p = r.pts, n = p.length, lk = out[ri];
+    // 合流する支流：本流のどの点に、どちらの側から入るか。
+    const joins: { j: number; side: number; t: [number, number, number]; share: number }[] = [];
+    for (let ci = ri + 1; ci < rivers.length; ci++) {
+      const ch = rivers[ci];
+      if (ch.parent !== ri || ch.pts.length < 2) continue;
+      const end = ch.pts[ch.pts.length - 1], pre = ch.pts[Math.max(0, ch.pts.length - 4)];
+      let j = 0, best = Infinity;
+      for (let i = 0; i < n; i++) { const d = (p[i].x - end.x) ** 2 + (p[i].y - end.y) ** 2; if (d < best) { best = d; j = i; } }
+      const a = p[Math.max(0, j - 1)], b = p[Math.min(n - 1, j + 1)];
+      const side = (b.x - a.x) * (pre.y - p[j].y) - (b.y - a.y) * (pre.x - p[j].x) > 0 ? 1 : -1;
+      const ct = out[ci].tint, k = (ch.pts.length - 1) * 3;
+      joins.push({ j, side, t: [ct[k], ct[k + 1], ct[k + 2]], share: end.w / (end.w + p[j].w) });
+    }
+    let t = biomeTint(biomeAt(world, p[0].x, p[0].y));
+    let tr = t[0], tg = t[1], tb = t[2];
+    for (let i = 0; i < n; i++) {
+      t = biomeTint(biomeAt(world, p[i].x, p[i].y));
+      tr += (t[0] - tr) * 0.03; tg += (t[1] - tg) * 0.03; tb += (t[2] - tb) * 0.03;
+      for (const jn of joins) {
+        if (jn.j !== i) continue;
+        tr += (jn.t[0] - tr) * jn.share; tg += (jn.t[1] - tg) * jn.share; tb += (jn.t[2] - tb) * jn.share;
+      }
+      lk.tint[i * 3] = tr; lk.tint[i * 3 + 1] = tg; lk.tint[i * 3 + 2] = tb;
+    }
+    // 支流の色の残り（合流から下流へ PLUME 点）と、合流の角の澱み。
+    const PLUME = 16;
+    for (const jn of joins) {
+      for (let i = jn.j; i < Math.min(n, jn.j + PLUME); i++) {
+        const k = 1 - (i - jn.j) / PLUME;
+        if (k <= lk.plume[i * 4]) continue;
+        lk.plume[i * 4] = k; lk.plume[i * 4 + 1] = jn.t[0]; lk.plume[i * 4 + 2] = jn.t[1]; lk.plume[i * 4 + 3] = jn.t[2];
+        lk.side[i] = jn.side;
+        if (i - jn.j < 4) lk.ceddy[i] = Math.max(lk.ceddy[i], 1 - (i - jn.j) / 4);
+      }
+    }
+  }
+  const lakes = new Float32Array(world.lakes.length * 3);
+  world.lakes.forEach((lk, i) => { const t = biomeTint(biomeAt(world, lk.x, lk.y)); lakes[i * 3] = t[0]; lakes[i * 3 + 1] = t[1]; lakes[i * 3 + 2] = t[2]; });
+  L = { rivers: out, lakes };
+  looks.set(rivers, L);
+  return L;
+}
+
+/** 一つのマスの近くの川の点（か湖）から見た、(x, y) の曲がり・速さ・深さ。cell に入れて返す。 */
+function cellShore(world: World, L: Looks, nv: number, x: number, y: number, c: Cell): void {
+  c.inner = 0; c.v = 0.3; c.deep = 16; c.lake = 0; c.pool = 0; c.fx = 0; c.fy = 0; c.eddy = 0; c.tr = 0; c.tg = 0; c.tb = 0;
+  if (nv === 0x7fffffff) return;
+  if (nv < 0) {
+    const li = -nv - 1;
+    c.lake = 1; c.v = 0; c.deep = 46; c.inner = 0.35;
+    c.tr = L.lakes[li * 3] ?? 0; c.tg = L.lakes[li * 3 + 1] ?? 0; c.tb = L.lakes[li * 3 + 2] ?? 0;
+    return;
+  }
+  const ri = nv >>> 16, r = world.rivers[ri];
+  if (!r) return;
+  const lk = L.rivers[ri];
+  const i = nv & 0xffff, p = r.pts[i], a = r.pts[Math.max(0, i - 1)], b = r.pts[Math.min(r.pts.length - 1, i + 1)];
+  const dl = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  // 川の真ん中からの横の距離。内と外は真ん中で入れ替わるので、真ん中へ寄るほど曲がりの効きを弱め、色が線で切れないようにする。
+  const across = ((b.x - a.x) * (y - p.y) - (b.y - a.y) * (x - p.x)) / dl;
+  const bk = bendOf(r)[i], k = bk * Math.min(1, Math.abs(across) / (p.w * 0.7 + 1));
+  c.pool = Math.min(1, Math.abs(bk) / 0.55);
+  c.inner = Math.max(-1, Math.min(1, (across > 0 ? k : -k) / 0.55));
+  c.v = lk.speed[i]; c.deep = p.w * 0.85 + 3;
+  c.fx = (b.x - a.x) / dl; c.fy = (b.y - a.y) / dl;
+  c.tr = lk.tint[i * 3]; c.tg = lk.tint[i * 3 + 1]; c.tb = lk.tint[i * 3 + 2];
+  const pk = lk.plume[i * 4];
+  if (pk > 0) {
+    // 支流の来た側だけ、支流の色が残る（真ん中あたりで混ざり始める）。
+    const sa = (across * lk.side[i]) / (p.w + 1);
+    const m = pk * Math.max(0, Math.min(1, 0.4 + sa * 1.2));
+    c.tr += (lk.plume[i * 4 + 1] - c.tr) * m; c.tg += (lk.plume[i * 4 + 2] - c.tg) * m; c.tb += (lk.plume[i * 4 + 3] - c.tb) * m;
+    const ce = lk.ceddy[i];
+    if (ce > 0) c.eddy = ce * Math.max(0, Math.min(1, (sa - 0.25) * 3));
+  }
+}
+
+interface Cell { inner: number; v: number; deep: number; lake: number; pool: number; fx: number; fy: number; eddy: number; tr: number; tg: number; tb: number }
+const CELLS: Cell[] = [0, 1, 2, 3].map(() => ({ inner: 0, v: 0, deep: 0, lake: 0, pool: 0, fx: 0, fy: 0, eddy: 0, tr: 0, tg: 0, tb: 0 }));
 
 /**
  * (x, y) の岸の様子。近くの川の点はマス（CELL）ごとに一つなので、まわりの四つのマスから見た値を、
@@ -76,17 +233,24 @@ export function shoreAt(world: World, x: number, y: number, o: Shore): Shore {
   o.e = wf.at(x, y);
   const fx = Math.max(0, Math.min(GRID_W - 1.001, x / CELL - 0.5)), fy = Math.max(0, Math.min(GRID_H - 1.001, y / CELL - 0.5));
   const x0 = Math.floor(fx), y0 = Math.floor(fy), tx = fx - x0, ty = fy - y0, k0 = x0 + y0 * GRID_W;
-  const near = wf.near;
-  cellShore(world, near[k0], x, y, CELLS[0]);
-  cellShore(world, near[k0 + 1], x, y, CELLS[1]);
-  cellShore(world, near[k0 + GRID_W], x, y, CELLS[2]);
-  cellShore(world, near[k0 + GRID_W + 1], x, y, CELLS[3]);
+  const near = wf.near, L = riverLooks(world);
+  cellShore(world, L, near[k0], x, y, CELLS[0]);
+  cellShore(world, L, near[k0 + 1], x, y, CELLS[1]);
+  cellShore(world, L, near[k0 + GRID_W], x, y, CELLS[2]);
+  cellShore(world, L, near[k0 + GRID_W + 1], x, y, CELLS[3]);
   const w0 = (1 - tx) * (1 - ty), w1 = tx * (1 - ty), w2 = (1 - tx) * ty, w3 = tx * ty;
   const [a, b, c, d] = CELLS;
   o.inner = a.inner * w0 + b.inner * w1 + c.inner * w2 + d.inner * w3;
   o.v = a.v * w0 + b.v * w1 + c.v * w2 + d.v * w3;
   o.deep = a.deep * w0 + b.deep * w1 + c.deep * w2 + d.deep * w3;
   o.lake = a.lake * w0 + b.lake * w1 + c.lake * w2 + d.lake * w3 > 0.5;
+  o.pool = a.pool * w0 + b.pool * w1 + c.pool * w2 + d.pool * w3;
+  o.eddy = a.eddy * w0 + b.eddy * w1 + c.eddy * w2 + d.eddy * w3;
+  o.tr = a.tr * w0 + b.tr * w1 + c.tr * w2 + d.tr * w3;
+  o.tg = a.tg * w0 + b.tg * w1 + c.tg * w2 + d.tg * w3;
+  o.tb = a.tb * w0 + b.tb * w1 + c.tb * w2 + d.tb * w3;
+  const dx = a.fx * w0 + b.fx * w1 + c.fx * w2 + d.fx * w3, dy = a.fy * w0 + b.fy * w1 + c.fy * w2 + d.fy * w3, dl = Math.hypot(dx, dy);
+  o.fx = dl > 1e-3 ? dx / dl : 0; o.fy = dl > 1e-3 ? dy / dl : 0;
   return o;
 }
 
@@ -94,24 +258,39 @@ const SHALLOW = [74, 80, 66], MID = [42, 57, 62], DEEP = [22, 34, 44];
 
 /** 水の色。ford は川底の石が見える浅瀬。 */
 export function waterColor(s: Shore, ford: boolean, x: number, y: number, h: number, seed: number): void {
-  const d = Math.max(0, -s.e);
-  // 曲がりの内は浅く（砂州が水の下に続く）、外は深く掘れている。
-  const shoal = s.inner > 0 ? s.inner * (1 - s.v * 0.6) : 0;
+  const d = Math.max(0, -s.e), v = s.v;
+  // 曲がりの内は浅く（砂州が水の下に続く）、外は深く掘れている（淵）。
+  const shoal = s.inner > 0 ? s.inner * (1 - v * 0.6) : 0;
   let t = Math.min(1, d / s.deep) * (1 - 0.6 * shoal);
-  if (s.inner < 0) t = Math.min(1, t * (1 - s.inner * 0.5));
+  if (s.inner < 0) t = Math.min(1, t * (1 - s.inner * 0.7));
+  if (!s.lake) {
+    // 瀬と淵：曲がりの間で流れの速い所は川幅いっぱい浅く明るく、曲がりの頂は深く暗い。川に沿って明るさが入れ替わる。
+    const riffle = Math.max(0, 1 - s.pool * 2) * Math.min(1, v * 1.6);
+    t = Math.min(1, t * (1 - 0.5 * riffle) * (1 + 0.6 * s.pool));
+  }
   if (ford) t = Math.min(t, 0.35);
+  // 澱み：曲がりの内の岸寄りで流れの遅い所と、合流の角。
+  const bendEddy = s.inner > 0.4 ? Math.min(1, (s.inner - 0.4) / 0.35) * Math.max(0, 1 - v * 1.6) * Math.max(0, Math.min(1, (s.deep * 0.8 - d) / (s.deep * 0.3))) : 0;
+  const eddy = s.lake ? 0 : Math.max(s.eddy, bendEddy);
   const m = 0.96 + valueNoise(x / 31, y / 31, seed + 66) * 0.08;
   let r: number, g: number, b: number;
   if (t < 0.4) { const u = t / 0.4; r = SHALLOW[0] + (MID[0] - SHALLOW[0]) * u; g = SHALLOW[1] + (MID[1] - SHALLOW[1]) * u; b = SHALLOW[2] + (MID[2] - SHALLOW[2]) * u; }
   else { const u = (t - 0.4) / 0.6; r = MID[0] + (DEEP[0] - MID[0]) * u; g = MID[1] + (DEEP[1] - MID[1]) * u; b = MID[2] + (DEEP[2] - MID[2]) * u; }
+  // 流れてきた土地の色（浅いほどよく見える）。
+  const tk = 0.3 + 0.7 * (1 - t);
+  r += s.tr * tk; g += s.tg * tk; b += s.tb * tk;
   // 砂州の続きは砂の色が透ける。
   if (shoal > 0.3 && t < 0.3) { const k = (shoal - 0.3) * (0.3 - t) * 2.2; r += 30 * k; g += 22 * k; b += 8 * k; }
+  // 澱みは波が立たず、暗く沈んだ色。
+  if (eddy > 0) { const k = 1 - 0.14 * eddy; r *= k; g *= k * 1.01; b *= k; }
   r *= m; g *= m; b *= m;
-  // 水際のきらめき（途切れ途切れ）。
-  if (d < 1.6 && h > 0.35) { r += 16; g += 18; b += 18; }
+  // 水際のきらめき（途切れ途切れで、ある所とない所がある）。
+  if (d < 1.6 && h > 0.35 && eddy < 0.5 && valueNoise(x / 11, y / 11, seed + 83) > 0.5) { r += 16; g += 18; b += 18; }
+  // 流れに沿った向きの座標（流れの向きに長く伸びた模様にする）。
+  const fu = x * s.fx + y * s.fy, fw = -x * s.fy + y * s.fx;
   if (ford) {
     // 浅瀬の石：5 ドットのマスごとに丸い石を一つ置くかを決め、置き方はむらで固まりにする（一様に散らさない）。
-    // 石は上の縁が明るく、下に影。石の間には泡が少し。
+    // 石は上の縁が明るく、下に影。石の間には流れに沿って伸びた泡。
     const cx = Math.floor(x / 5), cy = Math.floor(y / 5);
     const ox = cx * 5 + 2 + Math.floor((hash2(cx, cy, seed + 77) - 0.5) * 2), oy = cy * 5 + 2 + Math.floor((hash2(cx, cy, seed + 78) - 0.5) * 2);
     const big = hash2(cx, cy, seed + 79) > 0.6 ? 1 : 0;
@@ -121,11 +300,26 @@ export function waterColor(s: Shore, ford: boolean, x: number, y: number, h: num
       const tone = 0.85 + hash2(cx, cy, seed + 73) * 0.3;
       r = 98 * tone; g = 95 * tone; b = 86 * tone;
       if (ly === -1) { r += 24; g += 24; b += 22; } else if (ly === 1) { r *= 0.62; g *= 0.64; b *= 0.68; }
-    } else if (h > 0.88 && clump > 0.5) { r = 140 + h * 14; g = 150 + h * 14; b = 148 + h * 12; }
-  } else if (s.v > 0.62 && !s.lake) {
-    // 早瀬の泡：固まって白く、速いほど多い。
-    const foam = valueNoise(x / 7, y / 7, seed + 75);
-    if (foam > 0.62 && h > 1 - (s.v - 0.62) * 1.6) { r = 146 + h * 20; g = 156 + h * 20; b = 154 + h * 18; }
+    } else if (clump > 0.45 && h > 0.3 && valueNoise(fu / 6, fw / 1.6, seed + 84) > 0.74) { r = 140 + h * 14; g = 150 + h * 14; b = 148 + h * 12; }
+  } else if (eddy > 0.3) {
+    // 澱みに溜まる泡と落ち葉（固まって浮かぶ）。
+    // 形はノイズの塊で決める（粒で散らすと塩を撒いたように見える）。落ち葉だけは一枚ずつ。
+    const n = valueNoise(x / 7, y / 7, seed + 81) * 0.7 + valueNoise(x / 2.5, y / 2.5, seed + 86) * 0.3;
+    const th = 0.8 - eddy * 0.08;
+    if (n > th) { const k = Math.min(0.75, (n - th) * 10); r += (92 + h * 10 - r) * k; g += (92 + h * 10 - g) * k; b += (76 + h * 6 - b) * k; }
+    else if (h < 0.012 * eddy) { r = 86; g = 62; b = 38; }
+  } else if (v > 0.45 && !s.lake) {
+    // 速い所の波立ち：流れの向きに伸びた明るい筋と暗い筋。速いほど強い。
+    const k = Math.min(1, (v - 0.45) * 2.5);
+    const chop = valueNoise(fu / 9, fw / 2.2, seed + 82);
+    if (chop > 0.72) { r += 16 * k; g += 18 * k; b += 17 * k; } else if (chop < 0.22) { r *= 1 - 0.14 * k; g *= 1 - 0.13 * k; b *= 1 - 0.11 * k; }
+    if (v > 0.6) {
+      // 早瀬の白波：流れの向きに伸び、固まって出る。
+      // 粒で散らすと塩を撒いたように見えるので、形はノイズの塊だけで決め、粒は明るさの揺れにだけ使う。
+      const foam = valueNoise(fu / 16, fw / 2.4, seed + 75) * 0.75 + valueNoise(fu / 5, fw / 3, seed + 85) * 0.25;
+      const th = 0.8 - (v - 0.6) * 0.6;
+      if (foam > th) { const k = Math.min(1, (foam - th) * 12); r += (150 + h * 12 - r) * k; g += (160 + h * 12 - g) * k; b += (158 + h * 10 - b) * k; }
+    }
   }
   OUT[0] = r; OUT[1] = g; OUT[2] = b;
 }
@@ -133,23 +327,26 @@ export function waterColor(s: Shore, ford: boolean, x: number, y: number, h: num
 /** 岸の地面の色。色を変えたら true（OUT に入る）。 */
 export function bankColor(s: Shore, x: number, y: number, h: number, seed: number, r: number, g: number, b: number): boolean {
   const e = s.e;
-  const wob = 0.7 + valueNoise(x / 9, y / 9, seed + 76) * 0.6;
+  const wob = 0.45 + valueNoise(x / 9, y / 9, seed + 76) * 0.5 + valueNoise(x / 37, y / 37, seed + 91) * 0.6;
   if (s.inner > 0.25) {
     // 曲がりの内：砂州（緩い流れ）か礫州（速い流れ）。曲がりが強いほど広い。
     const w = (3 + 13 * (s.inner - 0.25) * (1.2 - s.v)) * wob;
     if (e < w) {
-      const gravel = s.v > 0.55;
+      const gravel = s.v > 0.5;
       const fade = Math.min(1, (w - e) / 3);
       let cr = gravel ? 98 : 124, cg = gravel ? 96 : 110, cb = gravel ? 88 : 84;
       if (h > (gravel ? 0.7 : 0.93)) { const k = 0.75 + h * 0.4; cr = 92 * k; cg = 90 * k; cb = 84 * k; } // 小石
       else if (h < 0.06) { cr *= 0.8; cg *= 0.8; cb *= 0.8; }
+      // 増水の跡：水際に沿って、流れ着いた枯れ草と小枝の細い筋が何本か残る。
+      else if (!gravel && e > 2 && (e + valueNoise(x / 20, y / 20, seed + 92) * 5) % 3.4 < 0.5 && h > 0.3) { cr *= 0.78; cg *= 0.76; cb *= 0.72; }
       if (e < 1.5) { cr *= 0.82; cg *= 0.84; cb *= 0.86; } // 濡れた縁
       OUT[0] = r + (cr - r) * fade; OUT[1] = g + (cg - g) * fade; OUT[2] = b + (cb - b) * fade;
       return true;
     }
   } else if (s.inner < -0.2 && !s.lake) {
-    // 曲がりの外：流れが削った土の崖。水際は崖の影で暗い。
-    const w = (2 + 4 * -s.inner) * wob;
+    // 曲がりの外：流れが削った土の崖。ところどころ崩れて、土が奥まで覗く。水際は崖の影で暗い。
+    const slump = valueNoise(x / 13, y / 13, seed + 93);
+    const w = (2 + 4 * -s.inner + (slump > 0.64 ? (slump - 0.64) * 22 : 0)) * wob;
     if (e < w) {
       const lip = e < 1.2;
       OUT[0] = lip ? 30 : 50 + h * 6; OUT[1] = lip ? 27 : 42 + h * 5; OUT[2] = lip ? 24 : 34 + h * 4;
@@ -157,8 +354,33 @@ export function bankColor(s: Shore, x: number, y: number, h: number, seed: numbe
     }
     if (e < w + 3) { OUT[0] = r * 0.86; OUT[1] = g * 0.86; OUT[2] = b * 0.84; return true; } // 崖の上に張り出した草の影
   }
-  // ほかの岸：濡れた泥の細い帯。湖の岸は少し広い。
-  const w = (s.lake ? 3.5 : 2) * wob;
+  // ほかの岸は場所で姿が変わる（大きなむらで分ける）：草が水際まで張り出す所・石の岸・泥の岸。
+  const kind = valueNoise(x / 70, y / 70, seed + 90);
+  if (kind > 0.62 && !s.lake) {
+    // 草が水の上に張り出し、その下は暗くえぐれている。
+    if (e < 1.2 * wob) { OUT[0] = r * 0.45; OUT[1] = g * 0.5; OUT[2] = b * 0.46; return true; }
+    if (e < 3.5 * wob) { const k = 0.8 + 0.12 * (e / (3.5 * wob)); OUT[0] = r * k * 0.95; OUT[1] = g * k * 1.04; OUT[2] = b * k * 0.9; return true; }
+    return false;
+  }
+  if (kind < 0.3) {
+    // 石の岸：泥の上に丸い石が固まる。
+    const w = 5.5 * wob;
+    if (e < w) {
+      const cx = Math.floor(x / 5), cy = Math.floor(y / 5), lx = x - cx * 5 - 2, ly = y - cy * 5 - 2;
+      if (hash2(cx, cy, seed + 94) < 0.62 && lx * lx + ly * ly < 4.5) {
+        const tone = 0.85 + hash2(cx, cy, seed + 95) * 0.4;
+        OUT[0] = 104 * tone; OUT[1] = 100 * tone; OUT[2] = 90 * tone;
+        if (ly < 0) { OUT[0] += 18; OUT[1] += 18; OUT[2] += 16; } else if (ly > 0) { OUT[0] *= 0.7; OUT[1] *= 0.7; OUT[2] *= 0.72; }
+        return true;
+      }
+      const k = 0.55 * Math.min(1, (w - e) / 1.5);
+      OUT[0] = r + (60 - r) * k; OUT[1] = g + (55 - g) * k; OUT[2] = b + (44 - b) * k;
+      return true;
+    }
+    return false;
+  }
+  // 濡れた泥の帯。湖の岸は少し広い。
+  const w = (s.lake ? 3.5 : 2.2) * wob;
   if (e < w) {
     const k = 0.6 * Math.min(1, (w - e) / 1.5);
     OUT[0] = r + (58 - r) * k; OUT[1] = g + (52 - g) * k; OUT[2] = b + (40 - b) * k;

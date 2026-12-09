@@ -9,7 +9,7 @@ import { World, REGROW_DAYS, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorc
 import { CELL, GRID_W, GRID_H, RING_R, WORLD_W, WORLD_H } from '../game/constants';
 import { Rng, hash2, valueNoise } from '../core/rng';
 import { growCluster, density, near, Clearing, type Growth, type Layer, type Swell } from '../world/place';
-import { bendOf } from './shore';
+import { bendOf, riverLooks } from './shore';
 import { bridgePieces } from './bridges';
 // 描くたびに通る判断で使うので、読み込んだ値は手元に写しておく（Vitest で読み込んだ値を使うたびに問い合わせる形になり、重くなるため）。
 const SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
@@ -229,17 +229,18 @@ class Field {
     const reedClump = (x: number, y: number, max: number): void => {
       for (const p of growCluster(rng, x, y, { step: 6, p0: 0.85, decay: 0.55, gens: 3, branch: 3, max }, reedOk)) add('reeds', p.x, p.y, 6);
     };
-    for (const r of w.rivers) {
-      const pts = r.pts, bend = bendOf(r);
+    const looks = riverLooks(w);
+    for (let ri = 0; ri < w.rivers.length; ri++) {
+      const r = w.rivers[ri], pts = r.pts, bend = bendOf(r), speed = looks.rivers[ri].speed;
       for (let i = 1; i < pts.length - 1; i += 2) {
         const p = pts[i];
         if (p.x < X0 - 30 || p.y < Y0 - 30 || p.x >= X1 + 30 || p.y >= Y1 + 30) continue;
         const a = pts[i - 1], b = pts[i + 1], l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
         const fx = (b.x - a.x) / l, fy = (b.y - a.y) / l, k = bend[i];
         // 曲がりの内側への向き（外積が正の側が (-fy, fx)）。
-        const sx = k > 0 ? -fy : fy, sy = k > 0 ? fx : -fx, bk = Math.abs(k);
-        if (p.v < 0.45 && bk > 0.2 && rng.chance(0.25 + bk * 0.5)) reedClump(p.x + sx * (p.w + 1), p.y + sy * (p.w + 1), 4 + Math.round(bk * 8));
-        if (p.v > 0.62 && rng.chance((p.v - 0.62) * 1.8)) {
+        const sx = k > 0 ? -fy : fy, sy = k > 0 ? fx : -fx, bk = Math.abs(k), v = speed[i];
+        if (v < 0.45 && bk > 0.2 && rng.chance(0.25 + bk * 0.5)) reedClump(p.x + sx * (p.w + 1), p.y + sy * (p.w + 1), 4 + Math.round(bk * 8));
+        if (v > 0.62 && rng.chance((v - 0.62) * 1.8)) {
           const n = 1 + Math.floor(rng.range(0, 3));
           for (let j = 0; j < n; j++) {
             const off = rng.range(-0.7, 0.7) * p.w, along = rng.range(-6, 6);
