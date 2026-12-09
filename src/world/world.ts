@@ -854,7 +854,15 @@ export class World {
       for (const p of r.pts) { x0 = Math.min(x0, p.x - p.w); x1 = Math.max(x1, p.x + p.w); y0 = Math.min(y0, p.y - p.w); y1 = Math.max(y1, p.y + p.w); }
       this.groundDirty.push({ x0: x0 - 30, y0: y0 - 30, x1: x1 + 30, y1: y1 + 30 });
     }
-    for (const l of this.lakes) this.groundDirty.push({ x0: l.x - l.r * 1.3, y0: l.y - l.r * 1.3, x1: l.x + l.r * 1.3, y1: l.y + l.r * 1.3 });
+    // 湖は半径 r より遠くまで伸びることがあるので、湖のマスの広がりで描き直す。
+    const lb = this.lakes.map(() => [1e9, 1e9, -1e9, -1e9]), lk = this.water.lake;
+    for (let k = 0; k < lk.length; k++) {
+      const id = lk[k];
+      if (id < 0) continue;
+      const b = lb[id], x = (k % GRID_W) * CELL, y = Math.floor(k / GRID_W) * CELL;
+      if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y;
+    }
+    for (const b of lb) if (b[2] >= b[0]) this.groundDirty.push({ x0: b[0] - 40, y0: b[1] - 40, x1: b[2] + 40, y1: b[3] + 40 });
     return true;
   }
 
@@ -1471,7 +1479,7 @@ export class World {
       for (let i = 10; i < r.pts.length - 10; i += 3) {
         const p = r.pts[i];
         if (p.x < 300 || p.y < 300 || p.x > WORLD_W - 300 || p.y > WORLD_H - 300) continue;
-        if (this.lakes.some((l) => dist(l.x, l.y, p.x, p.y) < l.r * 1.3 + 200)) continue;
+        if (this.lakes.some((l) => dist(l.x, l.y, p.x, p.y) < l.r * 1.3 + 200) || this.water.lakeAt(p.x, p.y) < 60) continue;
         const a = flowDir(r, i - 6), b = flowDir(r, i + 6);
         const straight = a.x * b.x + a.y * b.y;
         if (straight < 0.9 || nearOther(ri, p.x, p.y)) continue;
@@ -1508,7 +1516,8 @@ export class World {
       const ok = (i: number) => {
         const p = r.pts[i];
         if (p.x < 60 || p.y < 60 || p.x > WORLD_W - 60 || p.y > WORLD_H - 60) return false;
-        if (this.lakes.some((l) => dist(l.x, l.y, p.x, p.y) < l.r * 1.8 + p.w + 40)) return false;
+        // 湖の広さは窪みの形で決まり、半径 r より遠くまで伸びることがある。湖の本当の縁（lakeAt）でも離す。
+        if (this.lakes.some((l) => dist(l.x, l.y, p.x, p.y) < l.r * 1.8 + p.w + 40) || this.water.lakeAt(p.x, p.y) < 60) return false;
         if (bb && dist(bb.x, bb.y, p.x, p.y) < 260) return false;
         if (this.bridges.some((b) => dist(b.x, b.y, p.x, p.y) < 200)) return false;
         return !this.rivers.some((o, oi) => oi !== ri && o.pts.some((q) => Math.abs(q.x - p.x) < 60 && Math.abs(q.y - p.y) < 60));

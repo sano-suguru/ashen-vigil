@@ -83,4 +83,11 @@ describe('橋は水をまたぐ', () => {
       }
     }
   });
+
+  test('浅瀬と橋は湖の中や湖の縁には置かない（湖は窪みの形で広がり、半径より遠くまで伸びることがある）', () => {
+    for (const seed of [12345, 7, 6]) {
+      const w = newGame(seed).world;
+      for (const c of [...w.fords, ...w.bridges]) expect(w.water.lakeAt(c.x, c.y)).toBeGreaterThanOrEqual(60);
+    }
+  });
 });
