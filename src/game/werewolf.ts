@@ -10,7 +10,7 @@ import type { Game } from './game';
 import type { Resident, Settlement, Undead, Building } from './types';
 import { dist } from '../core/math';
 import { Rng } from '../core/rng';
-import { PROWLING } from './constants';
+import { PROWLING, BEAST_SLAIN } from './constants';
 import { dayLen } from './time';
 import { isStanding } from './buildings';
 import { damageBuilding } from './village';
@@ -25,6 +25,7 @@ import { personLabel } from './lines';
 import { tally } from './tally';
 import * as Watch from './watch';
 import { returnGear } from './oath';
+import { forgeIron } from './expedition';
 import { outdoorsOf as outdoorsOf_, whereIs as whereIs_, knightBody } from './whereabouts';
 /** 人の居場所（whereabouts.ts）。毎コマ住民の数だけ呼ぶので、手元に写す。 */
 const outdoorsOf = outdoorsOf_, whereIs = whereIs_;
@@ -149,6 +150,8 @@ export function update(g: Game, dt: number): void {
     if (since >= WOLF.after) for (const r of g.residents) {
       if (!cursed(r) || r.beast != null || r.beastDay === g.clock.day || !turnsOn(r, g.clock.day)) continue;
       if (!here(g, r)) continue; // 遠くの集落・旅の途中は、夜明けに数字で決める
+      // 体のない騎士は、どこにもいないので変わらない。夜明けに数字でも決めない（一人ずつ動かしている集落で、見えない獣に人を死なせない）。
+      if (!whereIs(g, r)) { r.beastDay = g.clock.day; continue; }
       turn(g, r);
     }
     // 人の姿が別の理由（飢えなど）で死んだ獣は消える。
@@ -200,8 +203,7 @@ export function update(g: Game, dt: number): void {
 /** 一人ずつ動かしている所にいるか（その夜、本当に獣になる）。 */
 function here(g: Game, r: Resident): boolean {
   if (r.id === g.heroRid) return !g.body.dead && !g.flowing;
-  // 体のない騎士（whereIs が null）は、変わる所がない。
-  return !r.trip && r.sid >= 0 && g.detailed.has(r.sid) && whereIs(g, r) != null;
+  return !r.trip && r.sid >= 0 && g.detailed.has(r.sid);
 }
 
 /** 獣になる。その人のいる所（騎士は体の所）で変わり、家の中にいれば、戸を内から破って出る。 */
@@ -411,16 +413,22 @@ export function banish(g: Game, r: Resident, byHero: boolean): string {
 
 /**
  * 追い出された騎士は、誓いを終えて務めのない人に戻る（§28）。体を集落に残さない（同じ人が二人にならない）。
- * 聖堂の剣と鎧は聖堂に返る（体ごと消すので、持っていかない）。仕える集落が落ちた騎士の誓いの終わり方（hero.ts の endOath）にならう。
+ * 聖堂の剣と鎧は聖堂に返し、ほかの武具は持っていく。仕える集落が落ちた騎士の誓いの終わり方（hero.ts の endOath）にならう。
  */
 function leaveOath(g: Game, r: Resident, s: Settlement): void {
   const n = knightBody(g, r);
   if (n) {
     r.x = n.x; r.y = n.y;
     if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, res: 'iron', amt: n.haul.got });
+    // 体の武具は本人の物として持っていく（鍛冶場が打った物も。乗り移る時と同じく、聖堂の物は下で返す）。
+    r.kit = { gear: { ...n.gear }, relics: r.kit?.relics ?? [], equip: r.kit?.equip ?? { sword: null, armor: null, shield: null } };
+    r.oathGear ??= { sword: 0, armor: 0 };
+    // 打ちかけの物の鉄は、蓄えに戻す（打ち上がっても渡す相手がいない）。
+    const f = s.forge;
+    if (f && f.npc === n.id) { s.stock.iron += forgeIron(s, f.slot, f.level); s.forge = null; }
     g.npcs = g.npcs.filter((o) => o !== n);
   }
-  if (r.kit) returnGear(r.kit.gear, r.oathGear); // 主人公だった頃に持っていた聖堂の物も返す
+  if (r.kit) returnGear(r.kit.gear, r.oathGear); // 聖堂の剣と鎧は返す
   r.oathGear = undefined;
   r.job = 'none';
   r.look = { ...r.look, job: 'none' };
@@ -465,7 +473,7 @@ function farNight(g: Game, r: Resident, night: number): void {
     s.wolfDay = night;
     r.exposedDay = g.clock.day;
     g.addChronicle(`${s.name}で、夜の獣が討たれた。人の姿に戻ったそれは、${r.name}だった。`, 'bad');
-    Residents.die(g, r, '獣の姿のまま討たれた');
+    Residents.die(g, r, BEAST_SLAIN);
     return;
   }
   if (r.exposedDay == null && rng.chance(WOLF.farExpose)) {
@@ -484,7 +492,7 @@ export function slain(g: Game, u: Undead): void {
   r.exposedDay = r.exposedDay ?? g.clock.day;
   const s = g.settlement(r.sid);
   g.report(s, `獣が倒れ、人の姿に戻った。${s && s.id !== g.homeSid ? s.name + 'の' : ''}${r.name}（${personLabel(r.age, r.job, r.sex)}）だった。`, 'death', true);
-  Residents.die(g, r, '獣の姿のまま討たれた');
+  Residents.die(g, r, BEAST_SLAIN);
 }
 
 /** 集落が数字に畳まれる：外にいる獣は、人の姿に戻って家へ帰る（その夜の残りは、夜明けに数字で決めない）。 */

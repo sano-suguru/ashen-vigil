@@ -21,7 +21,7 @@ import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
 import { damageUndead, strikeArmor, strikeWith, guardsFrom, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
-import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_ } from './constants';
+import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_, BEAST_SLAIN } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
 const CELL = CELL_;
@@ -2962,7 +2962,8 @@ export function die(g: Game, r: Resident, cause: string, infected = false): void
     body.guardRid = undefined;
   }
   // 集落を守って倒れた騎士は、聖堂の前に剣が立つ（§32）。NPC の騎士は、体の倒れた所で見る。
-  Keepsakes.knightFell(g, r);
+  // 獣の姿で討たれた騎士は、守って倒れたのではない（§28）。
+  if (cause !== BEAST_SLAIN) Keepsakes.knightFell(g, r);
   // 亡骸を残す（弔わなければ翌晩起き上がる。設計書 §19）。
   Funeral.addCorpse(g, r, infected || r.infectedDay != null);
   r.alive = false;

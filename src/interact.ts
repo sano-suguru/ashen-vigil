@@ -37,7 +37,7 @@ import * as Watch from './game/watch';
 import * as Sortie from './game/sortie';
 import * as Residents from './game/residents';
 import * as Jobs from './game/jobs';
-import { npcAfoot } from './game/whereabouts';
+import { npcPresent } from './game/whereabouts';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
@@ -188,7 +188,7 @@ function findTargetInner(g: Game): Target | null {
   }
   bd = 26;
   for (const n of g.npcs) {
-    if (!npcAfoot(g, n)) continue;
+    if (!npcPresent(n)) continue; // 眠り込んだ騎士にも話しかけられる（正体が知られた騎士を言い渡すため）
     const d = dist(k.x, k.y, n.x, n.y);
     if (d < bd) { bd = d; best = { kind: 'npc', n }; }
   }

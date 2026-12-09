@@ -419,6 +419,29 @@ describe('人狼：呪われた NPC の騎士（§28）', () => {
     expect(Math.hypot(c.x - u.x, c.y - u.y)).toBeLessThan(12);
   });
 
+  test('獣の姿で討たれた騎士には、集落を守って倒れた剣は立たない', () => {
+    const { g, s, n, kr } = cursedKnight();
+    const u = toKnightTurn(g, kr);
+    u.x = s.x + 20; u.y = s.y + 20;
+    Werewolf.slain(g, u);
+    expect(n.dead).toBe(true);
+    expect(s.swords.some((w) => w.rid === kr.id)).toBe(false);
+  });
+
+  test('体のない騎士の変わる夜は、獣も出ず、夜明けに数字でも決めない（一人ずつ動かしている集落で、見えない獣に人が死なない）', () => {
+    const { g, s, n, kr } = cursedKnight();
+    g.npcs = g.npcs.filter((o) => o !== n);
+    jumpToDusk(g);
+    run(g, WOLF.after + 5);
+    expect(kr.beast).toBeUndefined();
+    const before = g.rOf(s);
+    const night = g.clock.day;
+    jumpToDawn(g);
+    expect(kr.beastDay).toBe(night);
+    expect(before.every((o) => o.alive)).toBe(true);
+    expect(s.wolfDay).toBeUndefined();
+  });
+
   test('獣の姿のまま保存して読み込むと、騎士は体で人へ戻る', () => {
     const { g, kr } = cursedKnight();
     toKnightTurn(g, kr);
@@ -461,6 +484,25 @@ describe('人狼：呪われた NPC の騎士（§28）', () => {
     Werewolf.banish(g, kr, false);
     expect(kr.kit.gear.sword).toBe(0);
     expect(kr.kit.gear.armor).toBe(0);
+  });
+
+  test('追い出された騎士は、鍛冶場が打った自分の武具（聖堂の物でない）を持って出る。打ちかけの物の鉄は蓄えに戻る', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s = fencedOf(g);
+    const n = knightOf(g, s)!;
+    const kr = g.resident(n.rid!)!;
+    n.gear = { sword: Oath.CHAPEL_GEAR.sword, armor: 2, shield: 1 };
+    s.forge = { npc: n.id, slot: 'sword', level: 2, t: 0, total: 100 };
+    const iron = s.stock.iron;
+    kr.curseDay = g.clock.day - 5; kr.turnedDay = g.clock.day - 3; kr.exposedDay = g.clock.day;
+    Werewolf.banish(g, kr, false);
+    expect(kr.kit?.gear.sword).toBe(0);
+    expect(kr.kit?.gear.armor).toBe(2);
+    expect(kr.kit?.gear.shield).toBe(1);
+    expect(s.forge).toBeFalsy();
+    expect(s.stock.iron).toBeGreaterThan(iron);
   });
 
   test('眠り込んでいる騎士は、立って戦える者に数えない', () => {
