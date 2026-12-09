@@ -584,6 +584,19 @@ describe('人狼：獣の姿で出ている人を継ぐ（§28）', () => {
     Hero.possess(g, r);
     expectWokeAsPerson(g, r, at);
   });
+
+  test('夜明けに眠り込んでいる人を継ぐと、目を覚まして始まる（自分の寝姿を見て、正体が知られたことにならない）', () => {
+    const g = newGame();
+    const r = cursedTonight(g);
+    toTurn(g);
+    jumpToDawn(g);
+    expect(r.slumberT).toBeGreaterThan(0);
+    Hero.possess(g, r);
+    run(g, 0.5);
+    expect(r.slumberT).toBeUndefined();
+    expect(r.exposedDay).toBeUndefined();
+  });
+
 });
 
 describe('人狼：治す・追い出す', () => {
