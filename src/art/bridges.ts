@@ -6,9 +6,10 @@ import { VoxelModel, shade, pick, MAT, withMat } from '../render/voxel';
 import { C, hh, jit, mix, vn, masonry, timberC, woodC } from './models';
 
 export type BridgeKind = 'log' | 'wood' | 'stone';
-export type BridgePart = 'end' | 'span' | 'pier' | 'rail';
+export type BridgePart = 'end' | 'span' | 'pier' | 'rail' | 'broken' | 'patch';
 export const BRIDGE_KINDS: readonly BridgeKind[] = ['log', 'wood', 'stone'];
-export const BRIDGE_PARTS: readonly BridgePart[] = ['end', 'span', 'pier', 'rail'];
+/** broken は落ちた所の手前の、崩れかけた桁（崩れた側が +x）。patch は落ちた所に渡した板（石の桁の高さ）。崩れた大橋が使う。 */
+export const BRIDGE_PARTS: readonly BridgePart[] = ['end', 'span', 'pier', 'rail', 'broken', 'patch'];
 /** 模型のマス一つのワールドでの大きさ（建物と同じ）。 */
 export const BRIDGE_SCALE = 2.5;
 /** 橋桁の一区間の長さ・たもとの長さ・桁の幅（模型のマス）。欄干は桁の両端の列に立つ。 */
@@ -26,6 +27,8 @@ export function buildBridge(v: number): VoxelModel {
   const kind = BRIDGE_KINDS[Math.floor(v / BRIDGE_PARTS.length)] ?? 'wood';
   const part = BRIDGE_PARTS[v % BRIDGE_PARTS.length];
   const none = () => new VoxelModel(1, 1, 1);
+  if (part === 'broken') return stoneBroken();
+  if (part === 'patch') return plankPatch();
   if (kind === 'log') return part === 'end' ? logEnd() : part === 'span' ? logSpan() : none();
   if (kind === 'wood') return part === 'end' ? woodEnd() : part === 'span' ? woodSpan() : part === 'pier' ? woodPier() : woodRail();
   return part === 'end' ? stoneEnd() : part === 'span' ? stoneSpan() : part === 'pier' ? stonePier() : stoneRail();
@@ -196,5 +199,31 @@ function stonePier(): VoxelModel {
       for (let z = 0; z < h - 1; z++) m.put(x, y, z, wet(masonry(x + y, z, 3806, x, y, { moss: 0.8 }), z, 2));
     }
   }
+  return m;
+}
+
+// ---- 崩れた大橋（設計書 §19 の特別な場所）：石のアーチ橋の真ん中の一区間が落ちた姿と、直した後の板。----
+
+function stoneBroken(): VoxelModel {
+  // 石の桁の一区間で、+x の側が崩れている：敷石は端ほど欠け、横の面はもっと深く欠けて、ぎざぎざの端になる。
+  const m = stoneSpan(), h = DECK_H.stone;
+  for (let x = 3; x < SPAN_LEN; x++)
+    for (let y = 0; y < DECK_W; y++)
+      for (let z = 0; z < h; z++) {
+        if (!m.get(x, y, z)) continue;
+        const keep = 1 - (x - 3) / 4.5 - (z < h - 1 ? 0.25 : 0) + (hh(x, y, z, 3900) - 0.5) * 0.7;
+        if (keep < 0.35) m.put(x, y, z, 0);
+      }
+  return m;
+}
+
+function plankPatch(): VoxelModel {
+  // 落ちた所に渡した板：両側の石の桁に乗る二本の太い梁と、その上の板（石の桁と同じ高さ）。縄の手すり代わりの杭。
+  const h = DECK_H.stone, m = new VoxelModel(SPAN_LEN, DECK_W, h + 3);
+  for (let x = 0; x < SPAN_LEN; x++) {
+    for (const y of [1, DECK_W - 2]) m.put(x, y, h - 2, timberC(x, y, h - 2));
+    for (let y = 1; y < DECK_W - 1; y++) if (hh(x, y, 0, 3901) > 0.06) m.put(x, y, h - 1, plankC(x, y, h - 1));
+  }
+  for (const [x, y] of [[0, 0], [SPAN_LEN - 1, 0], [0, DECK_W - 1], [SPAN_LEN - 1, DECK_W - 1]] as const) for (let z = h - 2; z <= h + 2; z++) m.put(x, y, z, timberC(x, y, z));
   return m;
 }

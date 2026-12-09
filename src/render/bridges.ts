@@ -65,3 +65,39 @@ export function deckLift(bridges: readonly Bridge[], x: number, y: number): numb
   }
   return 0;
 }
+
+type BrokenBridge = NonNullable<import('../world/world').World['brokenBridge']>;
+const brokenCache = new WeakMap<BrokenBridge, { as: Bridge; open: BridgePiece[]; shut: BridgePiece[] }>();
+
+/**
+ * 崩れた大橋（設計書 §19）：石のアーチ橋と同じ部品で、川幅に合わせて組み、真ん中の一区間を落とす。
+ * 落ちた所の両側の桁は崩れかけた姿で、胸壁もない。浄化して渡れるようになると（open）、落ちた所に板を渡す。
+ * as は、渡れる間の桁の高さを持ち上げる時（deckLift）に使う、ふつうの橋としての形。
+ */
+export function brokenBridgeOf(bb: BrokenBridge): { as: Bridge; open: BridgePiece[]; shut: BridgePiece[] } {
+  const got = brokenCache.get(bb);
+  if (got) return got;
+  const as: Bridge = { x: bb.x, y: bb.y, ang: bb.ang, half: bb.half, kind: 'stone', river: -1, i: -1, roads: 0, link: false };
+  const all = bridgePieces(as);
+  cache.delete(as);
+  const spans = all.filter((p) => p.part === 'span'), n = spans.length, m = Math.floor(n / 2), gap = spans[m];
+  const half = gap.hl, ax = Math.cos(bb.ang), ay = Math.sin(bb.ang);
+  // 落ちた区間からの、橋に沿った距離（どの区間の物かを見分ける）。
+  const from = (p: BridgePiece) => (p.x - gap.x) * ax + (p.y - gap.y) * ay;
+  const shut: BridgePiece[] = [];
+  for (const p of all) {
+    const d = from(p);
+    if ((p.part === 'span' || p.part === 'rail') && Math.abs(d) < half) continue; // 落ちた区間
+    if (p.part === 'rail' && Math.abs(d) < half * 3) continue; // 両隣の胸壁も落ちた
+    if (p.part === 'span' && Math.abs(d) < half * 3 && n >= 3) {
+      // 崩れかけた桁：崩れた側（+x）を落ちた所へ向ける。
+      shut.push({ ...p, part: 'broken', variant: bridgeVariant('stone', 'broken'), ang: d < 0 ? bb.ang : bb.ang + Math.PI });
+      continue;
+    }
+    shut.push(p);
+  }
+  const open = [...shut, { ...gap, part: 'patch' as const, variant: bridgeVariant('stone', 'patch') }];
+  const out = { as, open, shut };
+  brokenCache.set(bb, out);
+  return out;
+}

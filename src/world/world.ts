@@ -1624,6 +1624,11 @@ export class World {
     });
   }
 
+  /** 崩れた大橋が、直されていまは渡れるか（描く側が、落ちた所に渡した板を描くのに使う）。 */
+  get brokenBridgeOpen(): boolean {
+    return this.bridgeCells.length > 0;
+  }
+
   /** 崩れた大橋を渡れるようにする（浄化した時と、読み込んだ時）。 */
   repairBridge(): void {
     const bb = this.brokenBridge;

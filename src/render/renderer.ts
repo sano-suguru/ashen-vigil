@@ -65,7 +65,7 @@ import { pileLeft, load, carryMax, cacheShown } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
 import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 import { SteadyFacing } from './facing';
-import { bridgePieces, deckLift } from './bridges';
+import { bridgePieces, brokenBridgeOf, deckLift, type BridgePiece } from './bridges';
 import { BRIDGE_SCALE } from '../art/bridges';
 import { destinations, type MarkIcon } from '../game/marks';
 import * as Keepsakes from '../game/keepsakes';
@@ -246,6 +246,7 @@ export class Renderer {
   private normalsOn = false;
   /** 橋の上の人を持ち上げて描くための、いまの世界の橋（drawBridges で入れる）。 */
   private bridgesShown: readonly Bridge[] = [];
+  private bridgePiecesShown: readonly (readonly BridgePiece[])[] = [];
   /** 人物の面の向きの絵（姿の形に、手前やや上を向いた向きを塗った物）。 */
   private spriteNormals = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
   /** この 1 フレームの、面の向きで照らす灯り（画面の画素で：位置 x・y、高さ、半径、強さ）。 */
@@ -1282,21 +1283,33 @@ export class Renderer {
 
   /** 橋（設計書 §48。並べ方と描く順は render/bridges.ts）。橋脚は水の高さなので、ここで地面のすぐ後に描く。 */
   private drawBridges(g: Game, view: { x0: number; y0: number; x1: number; y1: number }): void {
-    const cam = this.cam, shown: Bridge[] = [];
-    for (const b of g.world.bridges) {
+    const cam = this.cam, shown: Bridge[] = [], pieces: BridgePiece[][] = [];
+    const seen = (b: { x: number; y: number; half: number }) => {
       const r = b.half + 40;
-      if (b.x + r < view.x0 || b.x - r > view.x1 || b.y + r < view.y0 || b.y - r > view.y1) continue;
+      return !(b.x + r < view.x0 || b.x - r > view.x1 || b.y + r < view.y0 || b.y - r > view.y1);
+    };
+    for (const b of g.world.bridges) {
+      if (!seen(b)) continue;
       shown.push(b);
-      for (const p of bridgePieces(b)) if (p.part === 'pier') this.drawModel('bridge', p.variant, p.x, p.y, cam.angle + p.ang, 0, 1, 1, BRIDGE_SCALE);
+      pieces.push(bridgePieces(b));
     }
+    // 崩れた大橋：渡れる間だけ、その上の人を持ち上げる。
+    const bb = g.world.brokenBridge;
+    if (bb && seen(bb)) {
+      const br = brokenBridgeOf(bb), open = g.world.brokenBridgeOpen;
+      if (open) shown.push(br.as);
+      pieces.push(open ? br.open : br.shut);
+    }
+    for (const ps of pieces) for (const p of ps) if (p.part === 'pier') this.drawModel('bridge', p.variant, p.x, p.y, cam.angle + p.ang, 0, 1, 1, BRIDGE_SCALE);
     this.bridgesShown = shown;
+    this.bridgePiecesShown = pieces;
   }
 
   /** 桁・たもと・欄干を、ほかの物と一緒に並べる。桁とたもとは奥の縁、欄干は自分の位置を鍵にする。 */
   private collectBridges(list: Drawable[]): void {
     const cam = this.cam;
-    for (const b of this.bridgesShown) {
-      for (const p of bridgePieces(b)) {
+    for (const ps of this.bridgePiecesShown) {
+      for (const p of ps) {
         if (p.part === 'pier') continue;
         let key = cam.toScreen(p.x, p.y).y;
         if (p.part !== 'rail') {
