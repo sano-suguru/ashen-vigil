@@ -47,3 +47,17 @@ test('霧の模様は地面に貼り付く：カメラが動いても回って�
     expect(o[1]).toBeCloseTo(base[1], 9);
   }
 });
+
+test('穢れの霧の縁を回す向き（rot）は、画面の向きを地面の向きへ戻すカメラの計算と同じ', () => {
+  const cam = new Camera();
+  for (const angle of [0, Math.PI / 4, Math.PI * 0.75, Math.PI * 1.5]) {
+    Object.assign(cam, { angle });
+    const [c, s] = fogMap(cam, 1600, 900).rot;
+    for (const [x, y] of [[1, 0], [0, 1], [0.6, -0.8]]) {
+      const w = cam.screenDirToWorld(x, y);
+      // シェーダーの dg と同じ式。
+      expect(c * x + s * y).toBeCloseTo(w.x, 9);
+      expect(c * y - s * x).toBeCloseTo(w.y, 9);
+    }
+  }
+});

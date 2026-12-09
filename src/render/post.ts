@@ -278,7 +278,9 @@ ${NOISE}
         // 場所ごとに模様をずらす分（t.w。JS で周期に巻き戻した値）は、オクターブごとに先に周期へ巻き戻す（16 ビットの精度でも細かい形が震えないように）。
         // ノイズは、カメラの回転を戻した地面の向きで引く（中のむらと一緒に、カメラを回すと地面と回るように）。
         float ci = t.w;
-        vec2 dg = vec2(tRot.x * d.x + tRot.y * d.y, tRot.x * d.y - tRot.y * d.x);
+        // 縦は画面で 0.62 に潰した楕円で測っているので、地面の潰れ（SQ）に直して縦横を揃えてから回す（回す間に形が歪まないように）。
+        vec2 de = vec2(d.x, d.y * ${(0.62 / SQ).toFixed(4)});
+        vec2 dg = vec2(tRot.x * de.x + tRot.y * de.y, tRot.x * de.y - tRot.y * de.x);
         float w = fbm(dg * 1.8, mod(mod(vec4(ci, 0., ci * ${OCT[1]}, 0.), ${NOISE_P}.) + tF01, ${NOISE_P}.), mod(mod(vec4(ci * ${OCT[2]}, 0., ci * ${OCT[3]}, 0.), ${NOISE_P}.) + tF23, ${NOISE_P}.));
         tn = max(tn, 1. - smoothstep(0.35, 1.0, length(d) * max(0.58, 0.3 + w * 1.4)));
       }
