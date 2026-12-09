@@ -2145,14 +2145,16 @@ function startSwing(r: Resident, now: number): void {
   r.attackT = 0.001;
 }
 
+let overFence: typeof Watch.overFence | undefined;
 /**
  * 踏み台の上から戦う（§36）：前の柵に取りついた敵がいれば、手の武器で柵越しに突く（矢を使わない）。
  * いなければ、柵の前に寄った敵を弓で射る（届く遠さは短い。矢が尽きていれば射ない。石は落とさない）。戦っていれば true。
  */
 function stepFight(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perch, dmg: number): boolean {
   let foe = null as Game['undead'][number] | null, fd = 1e9;
+  overFence ??= Watch.overFence; // 屍者ごとに毎フレーム呼ぶので手元に写す（読み込みが巡るので、初めて呼ぶ時に。CLAUDE.md）
   for (const u of g.undead) {
-    if (u.deadT > 0 || u.burnT > 0 || !hits(W_FOOT, u) || !Watch.overFence(g, p, u)) continue;
+    if (u.deadT > 0 || u.burnT > 0 || !hits(W_FOOT, u) || !overFence(g, p, u)) continue;
     const d = dist(u.x, u.y, p.x, p.y);
     if (d < fd) { fd = d; foe = u; }
   }

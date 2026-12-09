@@ -247,7 +247,7 @@ function fireCount(own: Building[]): number {
 export function tidySteps(g: Game, s: Settlement): void {
   for (const b of g.bOf(s)) {
     if (b.type !== 'fencestep' || (b.fence != null && g.building(b.fence)?.type === 'palisade')) continue;
-    if (b.progress >= 1) s.stock.wood += Math.floor((BUILD_DEFS.fencestep.cost.wood ?? 0) / 2);
+    if (b.progress >= 1 || b.supplied) s.stock.wood += Math.floor((BUILD_DEFS.fencestep.cost.wood ?? 0) / 2); // 払い済みの建てかけも
     g.removeBuilding(b);
   }
 }
