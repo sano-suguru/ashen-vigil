@@ -67,7 +67,11 @@ function near(g: Game, x: number, y: number): boolean {
 function step(g: Game, me: Fighter, fighting: boolean, dt: number): void {
   const key = keyOf(me);
   let h = g.hands.get(key);
-  if (!h) g.hands.set(key, (h = { torch: false, t: 0 }));
+  if (!h) {
+    // 手に取る時は、明るい所でなければ松明（灯りの縁の明るさでも、夜に武器を取る者は火を持って出る）。
+    g.hands.set(key, { torch: lightAt(g, me.x, me.y, true) <= HANDS.bright, t: HANDS.every });
+    return;
+  }
   if ((h.t -= dt) > 0) return;
   h.t = HANDS.every;
   if (busy(g, me)) return;

@@ -83,6 +83,26 @@ describe('盾か松明か（§44）', () => {
     expect(decide(g, key)).toBe(false);
   });
 
+  test('夜に武器を取る時は、明るい所でなければ松明を持って出る', () => {
+    const { g, s } = night();
+    const n = knightOf(g, s)!;
+    const key = 'n' + n.id;
+    const { lit } = spots(g, s);
+    let mid = null as { x: number; y: number } | null;
+    for (let d = 0; d < 600 && !mid; d += 3) for (let a = 0; a < Math.PI * 2 && !mid; a += 0.2) {
+      const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d, l = lightAt(g, x, y, true);
+      if (l > Hands.HANDS.dark + 0.03 && l < Hands.HANDS.bright - 0.03) mid = { x, y };
+    }
+    n.x = mid!.x; n.y = mid!.y;
+    g.hands.delete(key);
+    Hands.update(g, 0.01);
+    expect(Hands.holdsTorch(g, key)).toBe(true);
+    n.x = lit.x; n.y = lit.y;
+    g.hands.delete(key);
+    Hands.update(g, 0.01);
+    expect(Hands.holdsTorch(g, key)).toBe(false);
+  });
+
   test('振りかぶりに気づいて構えている間は持ち替えない。昼は誰も松明を持たない', () => {
     const { g, s } = night();
     const n = knightOf(g, s)!;
@@ -137,8 +157,9 @@ describe('盾で受ける（§44）', () => {
   }
 
   test('気づいた一撃を盾で受けると、スタミナが減り、傷は少しだけ通る。噛まれても感染しない', () => {
-    const { r, z, strike } = guardFacing(false);
-    strike();
+    const { g, r, z, strike } = guardFacing(false);
+    (g.rng as { chance?: unknown }).chance = () => true; // 噛まれれば必ず感染するくじにしても
+    try { strike(); } finally { delete (g.rng as { chance?: unknown }).chance; }
     expect(z.winding).toBe(false);
     const full = UndeadSys.USTATS.zombie.dmg * 100 / bodyOf(r.job, r.age).hp;
     expect(r.stamina).toBeLessThan(bodyOf(r.job, r.age).stamina);
@@ -164,5 +185,22 @@ describe('盾で受ける（§44）', () => {
       expect(r.stamina).toBeUndefined();
       expect(100 - r.hp).toBeCloseTo(UndeadSys.USTATS[kind].dmg * 100 / bodyOf(r.job, r.age).hp, 3);
     }
+  });
+
+  test('騎士も、気づいた一撃を盾で受ける（鎧を通った後の重さだけスタミナが減る）', () => {
+    const { g, s } = night();
+    const n = knightOf(g, s)!;
+    n.hp = n.maxHp; n.stamina = undefined; n.facing = 0; n.action = 'none';
+    const z = UndeadSys.spawn(g, 'zombie', n.x + 14, n.y, -1);
+    z.hp = z.maxHp = 9999;
+    z.targetKind = 'npc'; z.targetId = n.id; z.winding = true; z.attackT = UndeadSys.USTATS.zombie.wind - 0.001; z.cooldown = 0;
+    g.parryPlan.set('n' + n.id, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g) - z.attackT, parry: false }] });
+    g.hands.set('n' + n.id, { torch: false, t: 99 });
+    z.x = n.x + 14; z.y = n.y; n.facing = 0;
+    UndeadSys.update(g, 0.01);
+    expect(z.winding).toBe(false);
+    expect(n.stamina).toBeLessThan(bodyOf('knight', 30).stamina);
+    expect(n.maxHp - n.hp).toBeGreaterThan(0);
+    expect(n.maxHp - n.hp).toBeLessThan(UndeadSys.USTATS.zombie.dmg * 0.2);
   });
 });

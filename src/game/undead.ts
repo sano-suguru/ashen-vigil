@@ -2478,7 +2478,8 @@ function shieldBlow(g: Game, u: Undead, me: Brawl.Fighter, facing: number, o: Ti
 const GUARD_BROKE = 1;
 
 function npcTakes(g: Game, u: Undead, n: NpcKnight, dmg: number, blockMul: number): void {
-  const b = shieldBlow(g, u, { kind: 'npc', id: n.id, x: n.x, y: n.y }, n.facing, n, bodyOf('knight', 30).stamina, dmg, blockMul, n.gear.shield);
+  // スタミナの減りは、主人公と同じく鎧を通った後の重さで。
+  const b = shieldBlow(g, u, { kind: 'npc', id: n.id, x: n.x, y: n.y }, n.facing, n, bodyOf('knight', 30).stamina, dmg * (GEAR.armor[n.gear.armor]?.take ?? 1), blockMul, n.gear.shield);
   if (!b) { hurtNpc(g, n, dmg, u.kind); return; }
   chipNpc(g, n, dmg * (b === 'held' ? 0.08 : 0.5), u.kind);
   if (b === 'broke' && !n.dead) { n.action = 'hurt'; n.actionT = 0; n.cooldown = Math.max(n.cooldown, GUARD_BROKE); }
