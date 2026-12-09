@@ -3,7 +3,7 @@
 // 数字で進める集落の夜襲（life.ts）は変えない。割り当て・警鐘は保存しない（読み込み直したら、その場で選び直す）。
 import type { Game } from './game';
 import type { Building, Resident, Settlement, Undead } from './types';
-import { dist as dist_, angleDiff, segDist } from '../core/math';
+import { dist as dist_, angleDiff, segDist as segDist_ } from '../core/math';
 import { Rng } from '../core/rng';
 import { BUILD_DEFS, isStanding as isStanding_, isWall, isGate } from './buildings';
 import { ringLv, ringR, ringSegs, wallLv, onRing as onRing_ } from './ring';
@@ -21,7 +21,7 @@ export { onTop };
 // 屍車・墓虫が毎フレーム柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
 const isGate_ = isGate;
 // 主人公の F の表示（登れる所を探す）が毎フレーム呼ぶ物も、手元に写す（CLAUDE.md）。
-const dist = dist_, isStanding = isStanding_, onRing = onRing_, openCell = openCell_, cellCenter = cellCenter_, wallBetween = wallBetween_;
+const dist = dist_, segDist = segDist_, isStanding = isStanding_, onRing = onRing_, openCell = openCell_, cellCenter = cellCenter_, wallBetween = wallBetween_;
 const hits = hits_, W_FOOT = W_FOOT_, residentLevel = residentLevel_, bodyLevel = bodyLevel_, H_PERCH = H_PERCH_;
 
 /** 持ち場の数（見張りを含む）。輪の段ごと。 */
@@ -1110,6 +1110,8 @@ export function onDawn(g: Game): void {
 
 /** 登り口からこの遠さの内なら F で登れる。 */
 export const HERO_CLIMB_R = 16;
+/** 石段の横から登れるのは、壁の線から集落の側へこれより内（石段の上に立つ所）と、石段の内の縁より内の点（壁の線から）。 */
+const STAIR_SIDE = 4, STAIR_CLEAR = 8.5 * BUILDING_SCALE;
 /** 主人公の立つ所を、住民の立つ所からずらす幅（台にも石段にも二人立てる）。 */
 const HERO_SIDE = 7;
 
@@ -1127,11 +1129,18 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
     const feet: { x: number; y: number; to?: { x: number; y: number }; wall?: Building }[] = towers(g, s).filter(near).map((b) => towerSpot(g, b));
     for (const b of g.bOf(s)) if (hasStair(b) && near(b) && isStanding(b)) { const st = stairOf(b); feet.push({ ...standAt(g, st.foot.x, st.foot.y), to: st.top, wall: b }); }
     for (const f of feet) {
-      const d = f.to ? segDist(x, y, f.x, f.y, f.to.x, f.to.y) : dist(f.x, f.y, x, y);
+      // 見張り台は梯子の下の一点で測り、石段より先に選ぶ（台のそばに石段があっても、梯子の前に立てば台に登る）。
+      const d = f.to ? segDist(x, y, f.x, f.y, f.to.x, f.to.y) : dist(f.x, f.y, x, y) * 0.5;
       if (d >= bd) continue;
-      // 柵・石壁の向こうの登り口からは登れない（越える道にしない）。石段は、壁より集落の側に立っている時だけ（石段そのものが道を塞ぐので、
-      //   登り口との間を壁で測ると、石段の横からは登れなくなる）。
-      if (f.wall ? Math.hypot(x - s.x, y - s.y) >= Math.hypot(f.wall.x - s.x, f.wall.y - s.y) - 4 : wallBetween(g.world, x, y, f.x, f.y)) continue;
+      if (f.wall) {
+        // 石段：壁より集落の側に立ち（壁の内向きで測る）、石段の内の縁より内の点との間に柵・石壁がない時だけ（石段そのものは道を塞ぐので、
+        //   登り口との間を測ると石段の横からは登れない）。越える道にしない。
+        const b = f.wall, nx = -Math.sin(b.rot), ny = Math.cos(b.rot);
+        if ((x - b.x) * nx + (y - b.y) * ny < STAIR_SIDE) continue;
+        const ux = Math.cos(b.rot), uy = Math.sin(b.rot), t = (x - b.x) * ux + (y - b.y) * uy;
+        const ex = b.x + ux * t + nx * STAIR_CLEAR, ey = b.y + uy * t + ny * STAIR_CLEAR;
+        if (wallBetween(g.world, x, y, ex, ey)) continue;
+      } else if (wallBetween(g.world, x, y, f.x, f.y)) continue; // 柵・石壁の向こうの登り口からは登れない
       const p = perchAt(g, s, f.x, f.y);
       if (!p) continue;
       bd = d;
@@ -1139,6 +1148,8 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
       const ax = p.top.x - p.foot.x, ay = p.top.y - p.foot.y, l = Math.hypot(ax, ay) || 1;
       const [ox, oy] = p.ladder ? [-ay / l, ax / l] : [ax / l, ay / l];
       best = { sid: s.id, perch: { ...p, x: p.x + ox * HERO_SIDE, y: p.y + oy * HERO_SIDE } };
+      // 石段は、立っている所から上がり始める（下の端へ飛ばない）。
+      if (f.wall) best.perch.foot = { x, y, z: 0 };
     }
   }
   return best;

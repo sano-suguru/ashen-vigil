@@ -474,8 +474,14 @@ describe('石段の登り口（§36）', () => {
     const at = { x: st.mid.x + nx * 14, y: st.mid.y + ny * 14 };
     expect(Math.hypot(at.x - st.foot.x, at.y - st.foot.y)).toBeGreaterThan(Watch.HERO_CLIMB_R);
     expect(Watch.heroClimbAt(g, at.x, at.y)).not.toBeNull();
-    // 壁の外からは登れない。
-    const outside = { x: w.x - nx * 30, y: w.y - ny * 30 };
+    // 登り始めは立っている所から（下の端へ飛ばない）。
+    expect(Watch.heroClimbAt(g, at.x, at.y)!.perch.foot).toMatchObject({ x: at.x, y: at.y });
+    // 下の端を少し越えた、集落の側の所からも登れる（壁の端の近くでも、輪の半径で測って断らない）。
+    const ux = Math.cos(w.rot), uy = Math.sin(w.rot);
+    const past = { x: st.foot.x - ux * 10, y: st.foot.y - uy * 10 };
+    expect(Watch.heroClimbAt(g, past.x, past.y)).not.toBeNull();
+    // 壁の外（石段の線から登れる遠さの内）からは登れない。
+    const outside = { x: st.mid.x - nx * 18, y: st.mid.y - ny * 18 };
     expect(Watch.heroClimbAt(g, outside.x, outside.y)).toBeNull();
   });
 });
