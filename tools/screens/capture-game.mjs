@@ -127,7 +127,7 @@ async function partB(p) {
   await p.keyboard.press('KeyS');
   await p.waitForTimeout(300);
   if (await shot(p, 'b', '04_notebook')) return;
-  await p.keyboard.press('Escape'); // 手帳を閉じる（Tab は集落の頁へ移る）
+  await p.keyboard.press('Escape'); // 手帳を閉じる（Tab は集落のページへ移る）
   // 5. 夜の襲撃（門が破られ、騎士が村の中で迎え撃つ）
   await p.evaluate(() => {
     const { game: g, renderer: r } = window.__av;
@@ -292,7 +292,7 @@ async function partB(p) {
   });
   await p.waitForTimeout(800);
   if (await shot(p, 'b', '12_escort')) return;
-  // 13. 住民手帳の「集落」の頁
+  // 13. 住民手帳の「集落」のページ
   await p.keyboard.press('Tab');
   await p.waitForTimeout(400);
   await p.keyboard.press('Tab');
@@ -349,7 +349,7 @@ async function partB(p) {
   await p.waitForTimeout(3500);
   if (await shot(p, 'b', '16_legend')) return;
   await p.keyboard.press('Escape');
-  // 17. 住民手帳の「古い記録」の頁（いくつか場所を訪ねたことにする）
+  // 17. 住民手帳の「古い記録」のページ（いくつか場所を訪ねたことにする）
   await p.evaluate(() => {
     const g = window.__av.game;
     for (const r of g.world.lore) if (!r.id.startsWith('after:') && Math.random() < 0.6) if (!g.loreSeen.includes(r.id)) g.loreSeen.push(r.id);
@@ -553,7 +553,7 @@ async function partB(p) {
   });
   await p.waitForTimeout(1500);
   if (await shot(p, 'b', '28_frozen_river')) return;
-  // 29. 住民手帳の「この世界の記録」の頁
+  // 29. 住民手帳の「この世界の記録」のページ
   await p.evaluate(() => { const g = window.__av.game; g.fallSeen = g.settlements.filter((s) => s.fallen).map((s) => s.id); });
   await p.keyboard.press('Tab'); await p.waitForTimeout(300);
   await p.keyboard.press('Tab'); await p.waitForTimeout(300);
@@ -624,7 +624,7 @@ async function sixth(b, errs) {
   });
   await p.waitForTimeout(1500);
   if (await shot(p, 'c', '36_commoner')) return;
-  // 37. 手帳「あなた」の頁
+  // 37. 手帳「あなた」のページ
   await p.evaluate(() => { const r = window.__av.game.resident(window.__av.game.body.rid); r.skills = { ...r.skills, farm: 34, gather: 12, talk: 18 }; window.__av.ui.self(window.__av.game); });
   await p.waitForTimeout(1200);
   if (await shot(p, 'c', '37_self_page')) return;
@@ -723,7 +723,7 @@ async function oath(b, errs) {
   await p.keyboard.press('KeyF');
   await p.waitForTimeout(5000); // 本文が一文字ずつ出るのを待つ
   if (await shot(p, 'd', '44_oath')) return;
-  // 45. 誓いを立てた騎士（聖堂の剣と鎧の姿）と、手帳の「あなた」の頁
+  // 45. 誓いを立てた騎士（聖堂の剣と鎧の姿）と、手帳の「あなた」のページ
   await p.keyboard.press('Escape');
   await p.evaluate(async () => {
     const { game: g, renderer: r } = window.__av;

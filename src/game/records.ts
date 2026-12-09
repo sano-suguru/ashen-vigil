@@ -117,7 +117,7 @@ export function pickFile(onLoad: (text: string) => void): void {
 /** 記録を読み込んで、今の世界に流れ者として迎える（次の朝、門に来る）。結果の一言を返す。 */
 export function importText(g: Game, text: string): string {
   let raw: unknown;
-  try { raw = JSON.parse(text); } catch { return '記録が読めなかった。'; }
+  try { raw = JSON.parse(text); } catch { return 'ファイルを読み込めなかった。'; }
   const rec = validate(raw);
   if (typeof rec === 'string') return rec;
   if (rec.death) return `${rec.name}はもう亡くなっている。亡き人は流れ者にはなれない。`;
