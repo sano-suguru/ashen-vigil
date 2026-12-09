@@ -196,7 +196,7 @@ export class Renderer {
   scenery = false;
   /** これまでの早送りで描いている年の日（人影を、その年の集落の姿から決める）。 */
   sceneryDay = 0;
-  /** 場面を描く canvas（効果が切の時は、これがそのまま画面に出る）。 */
+  /** 場面を描く canvas（画面エフェクトが切の時は、これがそのまま画面に出る）。 */
   readonly canvas: HTMLCanvasElement;
   /** 画面の上の文字の canvas（入力もこれが受ける）。 */
   readonly overlay: HTMLCanvasElement;
@@ -930,7 +930,7 @@ export class Renderer {
     const cam = this.cam, dk = this.frameDk;
     const view = cam.viewRect(0);
     const rng = Math.random;
-    // 効果が切の時も軽い方に寄せる（煙だけを描く）。
+    // 画面エフェクトが切の時も軽い方に寄せる（煙だけを描く）。
     const low = this.fx !== 'high';
     const W = this.canvas.width, H = this.canvas.height;
     // 画面の上で、高さ z0 から z1 までの柱が窓（と margin 画素の外まわり）にかかるか。
@@ -1106,7 +1106,7 @@ export class Renderer {
         const a = ef * (0.7 + 0.3 * Math.sin(time * 20 + m.max * 30));
         const gch = 150 + Math.round(70 * (1 - m.life / m.max));
         const ex = s.x * esc, ey = s.y * esc, hr = z * esc * 2.2;
-        // 光の輪は火の粉ごとに毎フレーム作るので、効果が低の時は描かない（芯の点だけ）。
+        // 光の輪は火の粉ごとに毎フレーム作るので、画面エフェクトが低の時は描かない（芯の点だけ）。
         if (!low) {
           const halo = e.createRadialGradient(ex, ey, 0, ex, ey, hr);
           halo.addColorStop(0, `rgba(255,${gch - 30},50,${0.35 * a})`);
