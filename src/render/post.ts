@@ -20,9 +20,8 @@ export interface PostParams {
   /** 霧の日に、画面の遠く（上と端）ほど閉ざす白い帳の色と、いちばん濃い所の濃さ（0 ならかけない）。灯りの前の場面にかける。 */
   veil: [number, number, number];
   veilA: number;
-  /** 霧の模様を地面に貼り付けるための、カメラの位置（ワールド単位を縮めたもの。大きくてよい：周期に巻き戻してから渡す）。 */
-  camX: number;
-  camY: number;
+  /** 霧の模様を地面に貼り付けるための写し（fogMap）。 */
+  fogMap: FogMap;
   /** 穢れの場所（画面座標 px と半径 px と、場所の番号）。最大 6。番号は霧の縁の模様を場所ごとにずらすのに使う（画面に入る場所が変わっても形が跳ばないように）。 */
   taint: { x: number; y: number; r: number; id: number }[];
   /** 雷の閃き 0..1。 */
@@ -41,6 +40,7 @@ export interface PostParams {
 }
 
 import { CLOUD_TEX, CLOUD_MIX, texData, type CloudParams } from './clouds';
+import { SQ } from './stack';
 
 const MAX_TAINT = 6;
 /** 面の向きで照らす灯りの数（renderer.ts の MAX_SHADE_LIGHTS と同じ）。 */
@@ -109,7 +109,23 @@ export function octaves(x: number, y: number): [number[], number[]] {
   return [[w(x * OCT[0]), w(y * OCT[0]), w(x * OCT[1]), w(y * OCT[1])], [w(x * OCT[2]), w(y * OCT[2]), w(x * OCT[3]), w(y * OCT[3])]];
 }
 
-/** 霧の模様（G）と穢れの霧のむら（B）のずれ。カメラの位置と流れ（time は巻き戻さない）から。 */
+/** 霧の模様の一マスの広さ（ワールド単位）。 */
+export const FOG_SPAN = 85;
+
+/**
+ * 霧の模様を地面に貼り付けるための写し。画面の真ん中からのずれ（0..1 の画面の割合）を、地面の上のずれ（模様のマス）へ移す行列 m と、
+ * カメラの位置（模様のマス。大きくてよい：fogOffsets が周期に巻き戻す）。模様は地面の上で縦横同じ細かさなので、画面では縦に潰れ、カメラを回すと一緒に回る。
+ */
+export interface FogMap { m: [number, number, number, number]; x: number; y: number }
+
+/** いまのカメラ（zoom は画面の画素あたり。W・H は画面の画素）で、霧の模様の写しを作る（camera.ts の toWorld と同じ写し）。 */
+export function fogMap(cam: { x: number; y: number; angle: number; zoom: number }, W: number, H: number): FogMap {
+  const c = Math.cos(cam.angle), s = Math.sin(cam.angle);
+  const ax = W / cam.zoom / FOG_SPAN, ay = H / (cam.zoom * SQ) / FOG_SPAN;
+  return { m: [ax * c, ay * s, -ax * s, ay * c], x: cam.x / FOG_SPAN, y: cam.y / FOG_SPAN };
+}
+
+/** 霧の模様（G）と穢れの霧のむら（B）のずれ。カメラの位置（模様のマス）と流れ（time は巻き戻さない）から。 */
 export function fogOffsets(time: number, camX: number, camY: number): { oG01: number[]; oG23: number[]; oB01: number[]; oB23: number[] } {
   const fx = camX + time * 0.03, fy = camY + time * 0.008;
   const [oG01, oG23] = octaves(fx, fy), [oB01, oB23] = octaves(fx * 1.7 + time * 0.05, fy * 1.7 + time * 0.05);
@@ -119,7 +135,7 @@ export function fogOffsets(time: number, camX: number, camY: number): { oG01: nu
 const FS: Record<string, string> = {
   // 空と霧の模様：雲の影（R）、霧の模様（G）、穢れの霧のむら（B）。どれもなめらかに変わるので縮めた絵で求め、仕上げでは一度読むだけにする
   // （画面の画素ごとにノイズを重ねると、仕上げでいちばん重い所になる）。
-  sky: `${HIGH}precision mediump float; varying vec2 uv; uniform sampler2D cloud; uniform vec3 cU, cV, cU2, cV2; uniform float cCut, cK, tainted; uniform vec2 res; uniform HP vec4 oG01, oG23, oB01, oB23;${NOISE}
+  sky: `${HIGH}precision mediump float; varying vec2 uv; uniform sampler2D cloud; uniform vec3 cU, cV, cU2, cV2; uniform float cCut, cK, tainted; uniform vec4 fogM; uniform HP vec4 oG01, oG23, oB01, oB23;${NOISE}
     void main(){
       vec2 sv = vec2(uv.x, 1. - uv.y);
       // 雲の影 0..1：地面に貼り付けた二枚の模様を重ね、影に入る割合で切る（縁はやわらかく）。
@@ -129,8 +145,9 @@ const FS: Record<string, string> = {
         float m = mix(texture2D(cloud, vec2(dot(p, cU2), dot(p, cV2))).g, texture2D(cloud, vec2(dot(p, cU), dot(p, cV))).r, ${CLOUD_MIX.toFixed(3)});
         cs = smoothstep(cCut - 0.05, cCut + 0.05, m);
       }
-      // 霧：地面に貼り付いて流れる雲の模様。カメラと流れのずれは JS で巻き戻してある（oG・oB）。
-      vec2 s = (sv * res / res.y) * 3.0;
+      // 霧：地面に貼り付いて流れる雲の模様。画面の真ん中からのずれを地面の上のずれに移し、カメラと流れのずれ（JS で巻き戻してある oG・oB）を足す。
+      vec2 d = sv - 0.5;
+      vec2 s = vec2(dot(fogM.xy, d), dot(fogM.zw, d));
       gl_FragColor = vec4(cs, fbm(s, oG01, oG23), tainted > 0. ? fbm(s * 1.7, oB01, oB23) : 0., 1.);
     }`,
   // 灯りの地図（0..2 を半分にして入れてある）を掛け、光る物を足す。縮めた版を作る時に使う（4 点の平均）。
@@ -449,7 +466,7 @@ export class Post {
     const cl = p.cloud;
     const sky = this.target('sky', Math.ceil(W / 4), Math.ceil(H / 4));
     this.pass('sky', sky, { cloud: this.cloudTex }, {
-      cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCut: cl.cut, cK: cl.k, res: [W, H], tainted: p.taint.length ? 1 : 0, ...fogOffsets(p.time, p.camX, p.camY),
+      cU: cl.u, cV: cl.v, cU2: cl.u2, cV2: cl.v2, cCut: cl.cut, cK: cl.k, tainted: p.taint.length ? 1 : 0, fogM: p.fogMap.m, ...fogOffsets(p.time, p.fogMap.x, p.fogMap.y),
     });
     const inputs = { scene: this.tex.scene, light: this.tex.light, emis: this.tex.emis, sky: sky.tex };
     // 箱庭のぼかし用：灯りをかけながら縮め、2 回ぼかす（引いていない時は作らない）。

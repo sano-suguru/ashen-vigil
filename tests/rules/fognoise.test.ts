@@ -1,7 +1,8 @@
 // 仕上げの霧のノイズ（src/render/post.ts）：16 ビットの精度の GPU でも崩れないよう、大きなずれは JS で周期に巻き戻してから渡す。
 // シェーダーそのものは確かめられないので、渡すずれの決まりだけを確かめる。
 import { expect, test } from 'vitest';
-import { fogOffsets, octaves, NOISE_P, OCT } from '../../src/render/post';
+import { fogOffsets, fogMap, octaves, NOISE_P, OCT } from '../../src/render/post';
+import { Camera } from '../../src/render/camera';
 
 const P = NOISE_P;
 /** 周期の上での差（-P/2..P/2）。 */
@@ -26,5 +27,23 @@ test('時が長く流れても、霧の模様は跳ばずになめらかに流�
     const a = at(t), b = at(t + 0.1);
     // 0.1 秒で動くのは、いちばん細かいオクターブでもマスの数分の一。
     for (let i = 0; i < a.length; i++) expect(Math.abs(wrapDiff(b[i], a[i]))).toBeLessThan(0.1);
+  }
+});
+
+test('霧の模様は地面に貼り付く：カメラが動いても回っても寄っても、地面の同じ所には模様の同じ所が来る', () => {
+  const W = 1600, H = 900, wx = 1234.5, wy = 678.9;
+  /** 地面の (wx, wy) が画面に映る所での、模様の位置（シェーダーの s とカメラのずれの和）。 */
+  const at = (x: number, y: number, angle: number, zoom: number) => {
+    const cam = new Camera();
+    Object.assign(cam, { x, y, angle, zoom, w: W, h: H });
+    const p = cam.toScreen(wx, wy), f = fogMap(cam, W, H);
+    const dx = p.x / W - 0.5, dy = p.y / H - 0.5;
+    return [f.m[0] * dx + f.m[1] * dy + f.x, f.m[2] * dx + f.m[3] * dy + f.y];
+  };
+  const base = at(1200, 700, 0, 3.6);
+  for (const [x, y, angle, zoom] of [[1260, 650, 0, 3.6], [1200, 700, Math.PI / 4, 3.6], [1180, 720, Math.PI * 1.3, 2.2], [1230, 690, 0.4, 7.2]]) {
+    const o = at(x, y, angle, zoom);
+    expect(o[0]).toBeCloseTo(base[0], 9);
+    expect(o[1]).toBeCloseTo(base[1], 9);
   }
 });
