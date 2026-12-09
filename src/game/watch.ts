@@ -1079,7 +1079,7 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
 }
 
 /** 見張り台の上で歩ける広さ（台の真ん中から、台の向きに沿った縦横の半分。胸壁の内）。 */
-const DECK_HALF = 5 * BUILDING_SCALE;
+export const DECK_HALF = 5 * BUILDING_SCALE;
 /** 石壁の上で歩ける広さ：登った石段の壁から、両隣の壁まで（壁の何枚ぶんか。真ん中から）。 */
 const WALK_SEGS = 1.5;
 

@@ -473,7 +473,7 @@ describe('高い所の上を歩く（§36）', () => {
       run(g, 3, { input: () => walk(mx, my) });
       const p = Watch.heroPerchOf(g)!;
       expect(p, '上に立ったまま').not.toBeNull();
-      expect(Math.hypot(p.x - tower.x, p.y - tower.y)).toBeLessThan(5 * 2.5 * Math.SQRT2 + 0.5);
+      expect(Math.hypot(p.x - tower.x, p.y - tower.y)).toBeLessThan(Watch.DECK_HALF * Math.SQRT2 + 0.5);
     }
     const p = Watch.heroPerchOf(g)!;
     expect(Math.hypot(p.x - p0.x, p.y - p0.y)).toBeGreaterThan(3);
