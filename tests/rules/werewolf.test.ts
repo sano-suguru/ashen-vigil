@@ -7,13 +7,14 @@ import type { Resident, Undead } from '../../src/game/types';
 import * as UndeadSys from '../../src/game/undead';
 import { USTATS, BEAST } from '../../src/game/undead';
 import * as Werewolf from '../../src/game/werewolf';
+import * as Hero from '../../src/game/hero';
 import { WOLF } from '../../src/game/werewolf';
 import * as Residents from '../../src/game/residents';
 import * as Funeral from '../../src/game/funeral';
 import { PROWLING } from '../../src/game/constants';
 import { dayLen } from '../../src/game/time';
 import { ringR } from '../../src/game/ring';
-import { newGame, run, noRaids, toDay, jumpToDusk, jumpToDawn, addAdults, adultOf, reload, fieldSpot, fencedOf, knightOf, teleport } from '../helpers/game';
+import { idle, newGame, run, noRaids, toDay, jumpToDusk, jumpToDawn, addAdults, adultOf, reload, fieldSpot, fencedOf, knightOf, teleport } from '../helpers/game';
 import type { NpcKnight, Settlement } from '../../src/game/types';
 import { outdoorsOf, whereIs, levelOf, npcAfoot } from '../../src/game/whereabouts';
 import { preyNpc, R_GROUND, H_GONE } from '../../src/game/height';
@@ -538,6 +539,77 @@ describe('人狼：呪われた NPC の騎士（§28）', () => {
     kr.slumberT = 20;
     expect(npcAfoot(g, n)).toBe(false);
   });
+});
+
+describe('人狼：獣の姿で出ている人を継ぐ（§28）', () => {
+  /** 獣の姿で出ている人に乗り移ったら、人へ戻して引き継ぐ：獣は消え、獣のいた所で人として目を覚ます。 */
+  function expectWokeAsPerson(g: Game, r: Resident, at: { x: number; y: number }): void {
+    expect(r.beast).toBeUndefined();
+    expect(g.undead.some((o) => o.kind === 'werewolf' && o.deadT <= 0)).toBe(false);
+    expect(g.body.inside).toBeNull();
+    expect(Math.hypot(g.body.x - at.x, g.body.y - at.y)).toBeLessThan(12);
+    // 獣へ引きずられず、その夜はもう変わらない。
+    const p = { x: g.body.x, y: g.body.y };
+    run(g, 1, { input: () => idle(g) });
+    expect(Math.hypot(g.body.x - p.x, g.body.y - p.y)).toBeLessThan(2);
+    expect(r.beast).toBeUndefined();
+    expect(g.npcs.some((o) => o.rid === r.id && !o.gone)).toBe(false);
+  }
+
+  test('獣の姿で出ている騎士に乗り移ると、人へ戻して引き継ぐ（獣のいた所で目を覚ます）', () => {
+    const g = newGame();
+    noRaids(g);
+    const s = fencedOf(g);
+    addAdults(g, s, 4);
+    teleport(g, s.x, s.y + 60);
+    toDay(g);
+    const n = knightOf(g, s)!;
+    const kr = g.resident(n.rid!)!;
+    kr.curseDay = g.clock.day - (WOLF.first - 1);
+    jumpToDusk(g);
+    expect(run(g, WOLF.after + 5, { until: () => kr.beast != null })).toBe(true);
+    const u = beastOf(g, kr);
+    u.x += 60;
+    const at = Residents.standPoint(g, u.x, u.y);
+    Hero.possess(g, kr);
+    expectWokeAsPerson(g, kr, at);
+  });
+
+  test('獣の姿で出ている住民に乗り移っても、人へ戻して引き継ぐ', () => {
+    const g = newGame();
+    const r = cursedTonight(g);
+    toTurn(g);
+    const u = beastOf(g, r);
+    const at = Residents.standPoint(g, u.x, u.y);
+    Hero.possess(g, r);
+    expectWokeAsPerson(g, r, at);
+  });
+
+  test('夜明けに眠り込んでいる人を継ぐと、目を覚まして始まる（自分の寝姿を見て、正体が知られたことにならない）', () => {
+    const g = newGame();
+    const r = cursedTonight(g);
+    toTurn(g);
+    jumpToDawn(g);
+    expect(r.slumberT).toBeGreaterThan(0);
+    Hero.possess(g, r);
+    run(g, 0.5);
+    expect(r.slumberT).toBeUndefined();
+    expect(r.exposedDay).toBeUndefined();
+  });
+
+  test('傷を負った NPC の騎士を継ぐと、体の傷のまま始まる', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s = fencedOf(g);
+    const n = knightOf(g, s)!;
+    const kr = g.resident(n.rid!)!;
+    n.hp = n.maxHp * 0.2;
+    kr.hp = 100;
+    Hero.possess(g, kr);
+    expect(g.body.hp / g.body.maxHp).toBeCloseTo(0.2, 1);
+  });
+
 });
 
 describe('人狼：治す・追い出す', () => {

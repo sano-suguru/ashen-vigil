@@ -360,6 +360,14 @@ function unturn(g: Game, r: Resident, u: Undead, slumber: boolean): void {
   if (slumber) r.slumberT = WOLF.slumber;
 }
 
+/** 獣の姿で出ている人を、獣のいた所で人へ戻す（主人公がその人を継ぐ時。眠り込まずに目を覚ます。§28）。 */
+export function wake(g: Game, r: Resident): void {
+  const u = r.beast == null ? undefined : g.undead.find((o) => o.id === r.beast);
+  if (!u) { r.beast = undefined; if (r.inside === PROWLING) r.inside = null; return; }
+  unturn(g, r, u, false);
+  g.undead = g.undead.filter((o) => o !== u);
+}
+
 /** 正体が知られた。 */
 export function expose(g: Game, r: Resident, how: 'hero' | 'resident' | 'exorcist' | 'slain', by?: Resident): void {
   if (r.exposedDay != null) return;

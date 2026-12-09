@@ -17,6 +17,7 @@ import * as Npc from './npc';
 import * as Travel from './travel';
 import { PROWLING } from './constants';
 import { WOLF } from './werewolf';
+import * as Werewolf from './werewolf';
 import { dropResident, dropHero } from './watch';
 import { bodyCap } from './downed';
 import { personAt } from './whereabouts';
@@ -167,6 +168,10 @@ export function possess(g: Game, r: Resident, place = true): void {
       else endOath(g, old, s);
     }
   }
+  // 獣の姿で出ている人を継ぐなら、獣のいた所で人へ戻して引き継ぐ（候補から外すと、顔ぶれで正体が漏れる。§28）。
+  if (r.beast != null) Werewolf.wake(g, r);
+  // 夜明けに眠り込んでいた人なら、目を覚まして始まる（主人公は眠り込まない。眠ったままだと自分の寝姿を見て正体が知られる）。
+  r.slumberT = undefined;
   // NPC の騎士に乗り移る：その体（位置・武具）を引き継ぐ。
   const npcBody = r.job === 'knight' ? g.npcs.find((n) => n.rid === r.id && !n.gone) : undefined;
   if (npcBody) {
@@ -174,6 +179,7 @@ export function possess(g: Game, r: Resident, place = true): void {
     r.oathGear = r.oathGear ?? { sword: 0, armor: 0 };
     r.x = npcBody.x;
     r.y = npcBody.y;
+    r.hp = Math.max(1, (npcBody.hp / Math.max(1, npcBody.maxHp)) * 100); // 傷は体から写す（騎士の記録は誓った時のまま動かない）
     g.npcs = g.npcs.filter((n) => n !== npcBody);
   }
   k.rid = r.id;
