@@ -48,7 +48,12 @@ export function levelOf(g: Game, r: Resident): Level {
   return residentLevel(g, r);
 }
 
-/** NPC の騎士の体が、その場に立っているか（倒れていない・獣の姿で出ていない）。体を見る規則（加勢・灯り・話しかける…）はここを通す。 */
-export function npcAfoot(n: NpcKnight): boolean {
+/** NPC の騎士の体が世界にあるか（倒れていない・獣の姿で出ていない。眠り込んでいても、体はそこにある）。 */
+export function npcPresent(n: NpcKnight): boolean {
   return !n.dead && !n.gone && n.inside !== PROWLING;
+}
+
+/** NPC の騎士の体が、その場に立って動けるか（体があり、夜明けに人へ戻って眠り込んでいない。§28）。加勢・灯り・話しかける…はここを通す。 */
+export function npcAfoot(g: Game, n: NpcKnight): boolean {
+  return npcPresent(n) && (n.rid == null || g.resident(n.rid)?.slumberT == null);
 }

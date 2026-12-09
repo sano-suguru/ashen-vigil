@@ -476,7 +476,7 @@ function warnHero(g: Game, dt: number): void {
     if (!o.alive || o.down || o.inside != null || o.age < 15 || o.id === g.heroRid || o.trip || o.job === 'knight' || o.slumberT != null) continue;
     near(o, o.x, o.y);
   }
-  for (const n of g.npcs) if (npcAfoot(n)) near(n, n.x, n.y);
+  for (const n of g.npcs) if (npcAfoot(g, n)) near(n, n.x, n.y);
   g.warned.add(foe.id);
   const who = best.who;
   if (!who) return;

@@ -159,7 +159,7 @@ export function matesNear(g: Game, s: Settlement, u: Undead, me: Fighter, R = 60
     out.push(o);
   }
   for (const n of g.npcs) {
-    if (!npcAfoot(n) || n.sid !== s.id || (me.kind === 'npc' && n.id === me.id)) continue;
+    if (!npcAfoot(g, n) || n.sid !== s.id || (me.kind === 'npc' && n.id === me.id)) continue;
     // その敵の方を向いている騎士だけ（そばで休んでいる・ほかの敵と戦っている騎士の向きは空いている）。
     if (Math.hypot(n.x - u.x, n.y - u.y) <= R && Math.abs(angleDiff(n.facing, Math.atan2(u.y - n.y, u.x - n.x))) < 0.8) out.push(n);
   }

@@ -12,8 +12,8 @@ import { N_FREE as N_FREE_, N_GATE as N_GATE_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, N_GATE = N_GATE_;
 import { GATE_FRAMES } from '../art/kinds';
-import { npcAfoot as npcAfoot_ } from './whereabouts';
-const npcAfoot = npcAfoot_;
+import { npcPresent as npcPresent_ } from './whereabouts';
+const npcPresent = npcPresent_;
 
 /**
  * 戸の升目を選ぶ半幅（門の真ん中から、門の向きに）。中心がこの内にある升目だけが開け閉めされ、外は柵と同じく塞がる。
@@ -95,7 +95,7 @@ function occupied(g: Game, cells: number[]): boolean {
     if (!r.trip && !g.detailed.has(r.sid)) continue;
     return true;
   }
-  for (const n of g.npcs) if (npcAfoot(n) && on(n.x, n.y)) return true;
+  for (const n of g.npcs) if (npcPresent(n) && on(n.x, n.y)) return true;
   for (const u of g.undead) if (u.deadT <= 0 && on(u.x, u.y)) return true;
   for (const a of g.animals) if (on(a.x, a.y)) return true;
   return false;

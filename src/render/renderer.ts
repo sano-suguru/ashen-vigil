@@ -12,7 +12,7 @@ import { treeVariant } from '../art/models';
 import { scaffoldVariant, SCAFFOLD_LEVEL } from '../art/scaffold';
 import { ropeLineVariant, ROPE_TIE } from '../art/ropeline';
 import { emptyWear, growScale } from '../game/growth';
-import { whereIs, npcAfoot } from '../game/whereabouts';
+import { whereIs, npcAfoot, npcPresent } from '../game/whereabouts';
 import { decorIn, decorOff, DECOR_CELL, type Decor } from './scatter';
 import { G_VILLAGE, N_BUILDING, N_WALL, N_FREE, propRot } from '../world/world';
 import { RELIC } from '../art/scatter';
@@ -3061,7 +3061,7 @@ export class Renderer {
     if (g.body.inside == null) add(g.body.x, g.body.y, SHY);
     // 住民は描く者だけ（主人公自身と騎士の住民は、主人公と騎士として数える）。
     for (const r of g.residents) if (r.alive && r.inside == null && r.id !== g.heroRid && r.job !== 'knight') add(r.x, r.y, SHY);
-    for (const n of g.npcs) if (npcAfoot(n)) add(n.x, n.y, SHY);
+    for (const n of g.npcs) if (npcPresent(n)) add(n.x, n.y, SHY);
     for (const a of g.animals) if (a.state !== 'down') add(a.x, a.y, SHY);
     for (const u of g.undead) if (u.deadT <= 0 && !u.lurk && !u.hang) add(u.x, u.y, SHY_UNDEAD);
     const cam = this.cam;
@@ -3454,7 +3454,7 @@ export class Renderer {
         const p = poseOf(g, r); // 見張り台・石壁の上の者は、描く所の頭の上に
         speakers.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + residentTopOf(r) + 6, text: r.sayText });
       }
-      for (const n of g.npcs) if (npcAfoot(n) && n.sayText && (n.sayT ?? 0) >= 0.25) speakers.push({ x: n.x, y: n.y, z: KNIGHT_TOP, text: n.sayText });
+      for (const n of g.npcs) if (npcAfoot(g, n) && n.sayText && (n.sayT ?? 0) >= 0.25) speakers.push({ x: n.x, y: n.y, z: KNIGHT_TOP, text: n.sayText });
     }
     for (const r of speakers) {
       const s = cam.toScreen(r.x, r.y, r.z);

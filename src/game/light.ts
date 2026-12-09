@@ -171,7 +171,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   // 大群の日の午後から夜明けまで、門の内側に篝火を足す（§33 の 29）。
   if (hordeEvening(g)) for (const p of hordeFires(g)) if (near(p.x, p.y)) out.push({ x: p.x, y: p.y, z: 12, r: 110, flicker: 1, warm: 1, power: 0.9, fire: true });
   for (const n of g.npcs) {
-    if (!npcAfoot(n) || !near(n.x, n.y)) continue;
+    if (!npcAfoot(g, n) || !near(n.x, n.y)) continue;
     // NPC の騎士は夜に松明を持つ。
     if (g.night) out.push({ x: n.x, y: n.y, z: 14, r: 130, flicker: 1, warm: 1, power: 1.1, fire: true, person: true });
   }

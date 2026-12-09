@@ -15,7 +15,7 @@ import { dayLen } from '../../src/game/time';
 import { ringR } from '../../src/game/ring';
 import { newGame, run, noRaids, toDay, jumpToDusk, jumpToDawn, addAdults, adultOf, reload, fieldSpot, fencedOf, knightOf, teleport } from '../helpers/game';
 import type { NpcKnight, Settlement } from '../../src/game/types';
-import { outdoorsOf, whereIs, levelOf } from '../../src/game/whereabouts';
+import { outdoorsOf, whereIs, levelOf, npcAfoot } from '../../src/game/whereabouts';
 import { preyNpc, R_GROUND, H_GONE } from '../../src/game/height';
 import * as Oath from '../../src/game/oath';
 
@@ -446,6 +446,28 @@ describe('人狼：呪われた NPC の騎士（§28）', () => {
     expect(kr.job).toBe('none');
     expect(g.npcs.some((o) => o.rid === kr.id && !o.gone)).toBe(false);
     expect(Oath.knightsOf(g, s)).not.toContain(n);
+  });
+
+  test('追い出された騎士は、主人公だった頃に持っていた聖堂の剣と鎧も聖堂に返す', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s = fencedOf(g);
+    const n = knightOf(g, s)!;
+    const kr = g.resident(n.rid!)!;
+    kr.oathGear = { sword: 0, armor: 0 };
+    kr.kit = { gear: { sword: Oath.CHAPEL_GEAR.sword, armor: Oath.CHAPEL_GEAR.armor, shield: 0 }, relics: [], equip: { sword: null, armor: null, shield: null } };
+    kr.curseDay = g.clock.day - 5; kr.turnedDay = g.clock.day - 3; kr.exposedDay = g.clock.day;
+    Werewolf.banish(g, kr, false);
+    expect(kr.kit.gear.sword).toBe(0);
+    expect(kr.kit.gear.armor).toBe(0);
+  });
+
+  test('眠り込んでいる騎士は、立って戦える者に数えない', () => {
+    const { g, n, kr } = cursedKnight();
+    expect(npcAfoot(g, n)).toBe(true);
+    kr.slumberT = 20;
+    expect(npcAfoot(g, n)).toBe(false);
   });
 });
 

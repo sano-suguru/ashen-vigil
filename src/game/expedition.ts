@@ -733,7 +733,7 @@ function updateSites(g: Game): void {
   const day = g.clock.day;
   const knights: { x: number; y: number }[] = [];
   if (!k.dead) knights.push(k);
-  for (const n of g.npcs) if (npcAfoot(n) && (n.patrol >= 0 || n.duel != null)) knights.push(n);
+  for (const n of g.npcs) if (npcAfoot(g, n) && (n.patrol >= 0 || n.duel != null)) knights.push(n);
   if (!knights.length) return;
   for (const s of g.world.sites) {
     if (!Miasma.altarUp(g, s)) continue;

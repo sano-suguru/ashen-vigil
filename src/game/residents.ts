@@ -593,7 +593,7 @@ function nightPriest(g: Game, r: Resident, dt: number): boolean {
     const skip = gu && gu.until > nowOf(g) ? gu.id : -1;
     // 昼の手当てと同じく、診に行けない騎士へは出ていかない（出てすぐやめ、戻ってはまた出るのを繰り返す）。
     const canHeal = (rid: number) => { const kr = g.resident(rid), at = kr && healAt(g, kr); return !!at && inHealRange(at.x, at.y, s); };
-    const n = g.npcs.find((o) => o.sid === s.id && o.rid != null && o.rid !== skip && npcAfoot(o) && o.hp < o.maxHp * 0.7
+    const n = g.npcs.find((o) => o.sid === s.id && o.rid != null && o.rid !== skip && npcAfoot(g, o) && o.hp < o.maxHp * 0.7
       && tended.get(o.rid) !== day && dist(o.x, o.y, ch.doorX, ch.doorY) < 50 && !enemyNear(g, o.x, o.y) && canHeal(o.rid));
     if (n) {
       tended.set(n.rid!, day);
@@ -2750,7 +2750,7 @@ function backedUp(g: Game, r: Resident, home: Settlement, foe: { x: number; y: n
     if (!(o.job === 'watchman' || (duty && duty.includes(o.id)) || roused?.get(o.id) === false)) continue;
     if (!wallBetween(g.world, o.x, o.y, foe.x, foe.y)) return true;
   }
-  for (const n of g.npcs) if (npcAfoot(n) && n.sid === home.id && n.hp > n.maxHp * 0.3 && Math.hypot(n.x - foe.x, n.y - foe.y) <= FRIEND_R && !wallBetween(g.world, n.x, n.y, foe.x, foe.y)) return true;
+  for (const n of g.npcs) if (npcAfoot(g, n) && n.sid === home.id && n.hp > n.maxHp * 0.3 && Math.hypot(n.x - foe.x, n.y - foe.y) <= FRIEND_R && !wallBetween(g.world, n.x, n.y, foe.x, foe.y)) return true;
   // 主人公は、その集落の人で、外の地面に立っている時だけ（高い所に上がっている者は、登り降りの途中も、そばで戦う加勢に数えない。住民と同じ。§36）。
   const hr = g.resident(g.heroRid);
   return !!hr && hr.sid === home.id && bodyLevel(g) === H_GROUND && Math.hypot(g.body.x - foe.x, g.body.y - foe.y) <= FRIEND_R && !wallBetween(g.world, g.body.x, g.body.y, foe.x, foe.y);

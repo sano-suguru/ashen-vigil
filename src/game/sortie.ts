@@ -54,7 +54,7 @@ function leaderAt(g: Game, s: Settlement, id: number, knight?: NpcKnight): { x: 
     return k;
   }
   const n = knight ?? g.npcs.find((o) => o.id === id); // 毎コマ騎士の一覧を探し直さないよう、分かっていれば渡す
-  return n && npcAfoot(n) && n.sid === s.id ? n : null;
+  return n && npcAfoot(g, n) && n.sid === s.id ? n : null;
 }
 
 /**

@@ -25,7 +25,7 @@ import * as Hero from './hero';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
 import * as Brawl from './brawl';
-import { knightBody, npcAfoot } from './whereabouts';
+import { knightBody, npcPresent } from './whereabouts';
 import type { Fighter } from './brawl';
 import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
@@ -112,7 +112,7 @@ export function fall(g: Game, n: NpcKnight, cause: string, text?: string): void 
 }
 
 export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void {
-  if (!npcAfoot(n)) return;
+  if (!npcPresent(n)) return; // 眠り込んだ騎士も傷を負う
   n.hp = Math.max(0, n.hp - dmg * (GEAR.armor[n.gear.armor]?.take ?? 1));
   if (n.action !== 'attack') { n.action = 'hurt'; n.actionT = 0; }
   g.play('hurt', n.x, n.y, 0.6);

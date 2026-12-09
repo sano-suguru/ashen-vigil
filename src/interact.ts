@@ -188,7 +188,7 @@ function findTargetInner(g: Game): Target | null {
   }
   bd = 26;
   for (const n of g.npcs) {
-    if (!npcAfoot(n)) continue;
+    if (!npcAfoot(g, n)) continue;
     const d = dist(k.x, k.y, n.x, n.y);
     if (d < bd) { bd = d; best = { kind: 'npc', n }; }
   }
@@ -591,7 +591,14 @@ function talkNpc(g: Game, ui: UI, n: NpcKnight): void {
   const body = [`${s?.name ?? ''}の聖堂で誓いを立てた騎士。${r ? `${Math.floor(r.age)}歳。` : ''}`, g.rng.pick(NPC_LINES)];
   if (r?.infectedDay != null) body.push('（傷が黒ずんでいる。噛まれたのだ）');
   if (n.hp < n.maxHp * 0.6) body.push('（深い傷を負っている）');
-  ui.dialog(`騎士　${n.name}`, body, [{ label: '立ち去る', action: () => close(ui, g) }]);
+  const opts: DialogOption[] = [];
+  // 正体が知られた騎士も、主人公が迎え入れを決められる自分の集落では、主人公が追い出しを言い渡す（皆が迫り続けるので、言い渡す手を残す。§28）。
+  // 疑いだけで騎士を追い出す手は出さない（住民の疑いのくじも騎士を疑わない）。
+  if (r && s && s.id === g.homeSid && heroDecides(g) && r.exposedDay != null && Werewolf.cursed(r)) {
+    opts.push({ label: '人狼として追い出す', note: '（皆が追い出せと迫っている。誓いは終わる）', action: () => { ui.toast(Werewolf.banish(g, r, true)); close(ui, g); } });
+  }
+  opts.push({ label: '立ち去る', action: () => close(ui, g) });
+  ui.dialog(`騎士　${n.name}`, body, opts);
 }
 
 function talkResident(g: Game, ui: UI, r: Resident): void {

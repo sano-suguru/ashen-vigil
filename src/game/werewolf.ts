@@ -24,6 +24,7 @@ import { nearestSettlement, chapelOf } from './settlement';
 import { personLabel } from './lines';
 import { tally } from './tally';
 import * as Watch from './watch';
+import { returnGear } from './oath';
 import { outdoorsOf as outdoorsOf_, whereIs as whereIs_, knightBody } from './whereabouts';
 /** 人の居場所（whereabouts.ts）。毎コマ住民の数だけ呼ぶので、手元に写す。 */
 const outdoorsOf = outdoorsOf_, whereIs = whereIs_;
@@ -419,6 +420,7 @@ function leaveOath(g: Game, r: Resident, s: Settlement): void {
     if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, res: 'iron', amt: n.haul.got });
     g.npcs = g.npcs.filter((o) => o !== n);
   }
+  if (r.kit) returnGear(r.kit.gear, r.oathGear); // 主人公だった頃に持っていた聖堂の物も返す
   r.oathGear = undefined;
   r.job = 'none';
   r.look = { ...r.look, job: 'none' };
