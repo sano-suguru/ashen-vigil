@@ -7,7 +7,7 @@ import { dist, angleDiff } from '../core/math';
 import { findPath, cellCenter, residentPassable, wallBetween } from '../world/nav';
 import * as Gate from './gate';
 import { dayLen, mendRate } from './time';
-import { RING_R } from './constants';
+import { RING_R, PROWLING as PROWLING_ } from './constants';
 import { chapelOf } from './settlement';
 import { altarUp } from './miasma';
 import * as Miasma from './miasma';
@@ -24,7 +24,7 @@ import * as Hero from './hero';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
 import * as Brawl from './brawl';
-import { knightBody } from './whereabouts';
+import { knightBody, npcPresent as npcPresent_ } from './whereabouts';
 import { COMBO, CHAIN as CHAIN_, STAMINA, bodyOf, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, HIT, GUARD_BITE, type ComboStep } from './arms';
 // 騎士ごとに毎コマ使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
 const SWORD = COMBO.sword, CHAIN = CHAIN_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_;
@@ -33,7 +33,7 @@ const KNIGHT_BODY = bodyOf('knight', 30), ATTACK_COST = STAMINA.attack;
 import type { Fighter } from './brawl';
 import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
-const hits = hits_, W_KNIGHT = W_KNIGHT_;
+const hits = hits_, W_KNIGHT = W_KNIGHT_, PROWLING = PROWLING_, npcPresent = npcPresent_;
 // 騎士ごと・敵ごとに毎コマ呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す。CLAUDE.md「テストを書く時」）。
 let brawlL: { aim: typeof Brawl.aimScore; answer: typeof Brawl.answerTell; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; step: typeof Brawl.stepDodge; braced: typeof Brawl.braced; torch: typeof Brawl.torchHand; flank: number } | undefined;
 const brawl = () => (brawlL ??= { aim: Brawl.aimScore, answer: Brawl.answerTell, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, step: Brawl.stepDodge, braced: Brawl.braced, torch: Brawl.torchHand, flank: Brawl.FLANK_SKILL });
@@ -114,7 +114,8 @@ export function fall(g: Game, n: NpcKnight, cause: string, text?: string): void 
 }
 
 export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void {
-  if (n.dead || n.gone || dodgeSafe(n.dodge)) return; // 跳び退いた始めの間は打たれない（主人公の回避と同じ）
+  // 眠り込んだ騎士も傷を負う。跳び退いた始めの間は打たれない（主人公の回避と同じ）。
+  if (!npcPresent(n) || dodgeSafe(n.dodge)) return;
   n.hp = Math.max(0, n.hp - dmg * (GEAR.armor[n.gear.armor]?.take ?? 1));
   if (n.action !== 'attack') { n.action = 'hurt'; n.actionT = 0; }
   g.play('hurt', n.x, n.y, 0.6);
@@ -456,6 +457,7 @@ export function update(g: Game, dt: number): void {
   for (const n of g.npcs) {
     if (n.gone) continue;
     if (n.sayT) { n.sayT = Math.max(0, n.sayT - dt); if (n.sayT <= 0) n.sayText = null; }
+    if (n.inside === PROWLING) continue; // 獣の姿で出ている（§28）。体はどこにもいない
     const s = g.settlement(n.sid);
     if (!s || s.fallen) continue;
     if (!n.dead) mend(g, n, s, dt);
@@ -471,6 +473,8 @@ export function update(g: Game, dt: number): void {
       }
     }
     if (n.dead) { n.actionT += dt; continue; }
+    // 夜明けに人へ戻った騎士は、ほかの人狼と同じくその場で眠り込む（werewolf.ts の unturn）。
+    if (residentOf(g, n)?.slumberT != null) { n.moving = false; n.action = 'none'; n.dodge = undefined; continue; }
     const cm = chaseOf(n);
     for (const [id, t] of cm.skip) { if (t - dt > 0) cm.skip.set(id, t - dt); else cm.skip.delete(id); }
     n.cooldown = Math.max(0, n.cooldown - dt);

@@ -5,10 +5,10 @@ import { DOWN_BLEED } from './constants';
 import type { Game } from './game';
 import type { Resident } from './types';
 import { onTop } from './height';
-import { whereIs as whereIs_ } from './whereabouts';
+import { personAt as personAt_ } from './whereabouts';
 import { parrying } from './brawl';
 /** 人の居場所（whereabouts.ts）。毎コマ住民の数だけ呼ぶので、手元に写す。 */
-const whereIs = whereIs_;
+const personAt = personAt_;
 
 /** 手にする物（描く時に、務めの道具の代わりに持たせる。art の Hold と同じ）。 */
 export type Hold = 'axe' | 'pick' | 'hammer' | 'bow' | 'stone' | 'tend' | 'knife' | 'pluck' | 'pray' | 'reap' | 'hoe' | 'smith' | 'butcher' | 'rope';
@@ -240,7 +240,7 @@ export function tendings(g: Game): { x: number; y: number; px: number; py: numbe
     const t = r.task;
     if (!t || t.kind !== 'heal' || t.phase !== 1 || t.t <= 0 || r.inside != null) continue;
     const o = g.resident(t.targetId);
-    const at = o && whereIs(g, o);
+    const at = o && personAt(g, o);
     if (!at) continue;
     out.push({ x: r.x, y: r.y, px: at.x, py: at.y, t: t.t });
   }

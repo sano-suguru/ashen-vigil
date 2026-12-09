@@ -12,6 +12,8 @@ import { lightAt as lightAt_ } from './light';
 import { holdsTorch as holdsTorch_ } from './hands';
 let holdsTorchL: typeof holdsTorch_ | undefined;
 import { bodyLevel as bodyLevel_, H_GROUND as H_GROUND_ } from './height';
+import { npcAfoot as npcAfoot_ } from './whereabouts';
+const npcAfoot = npcAfoot_;
 // 守り手ごと・敵ごとに毎コマ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。
 const wallBetween = wallBetween_, residentPassable = residentPassable_;
 let guardsFromL: typeof guardsFrom_ | undefined, lightAtL: typeof lightAt_ | undefined, ustatsL: typeof USTATS_ | undefined;
@@ -172,7 +174,7 @@ function mateAt(g: Game, me: Fighter, x: number, y: number): boolean {
   const near = (ox: number, oy: number) => Math.abs(ox - x) < MATE_GAP && Math.hypot(ox - x, oy - y) < MATE_GAP;
   const k = g.body;
   if (!k.dead && k.inside == null && near(k.x, k.y)) return true;
-  for (const n of g.npcs) if (!n.dead && !n.gone && !(me.kind === 'npc' && n.id === me.id) && near(n.x, n.y)) return true;
+  for (const n of g.npcs) if (npcAfoot(g, n) && !(me.kind === 'npc' && n.id === me.id) && near(n.x, n.y)) return true;
   for (const r of g.residents) if (r.alive && r.inside == null && !(me.kind === 'resident' && r.id === me.id) && r.id !== g.heroRid && near(r.x, r.y)) return true;
   return false;
 }
@@ -280,7 +282,7 @@ export function matesNear(g: Game, s: Settlement, u: Undead, me: Fighter, R = 60
     out.push(o);
   }
   for (const n of g.npcs) {
-    if (n.dead || n.gone || n.sid !== s.id || (me.kind === 'npc' && n.id === me.id)) continue;
+    if (!npcAfoot(g, n) || n.sid !== s.id || (me.kind === 'npc' && n.id === me.id)) continue;
     // その敵の方を向いている騎士だけ（そばで休んでいる・ほかの敵と戦っている騎士の向きは空いている）。
     if (Math.hypot(n.x - u.x, n.y - u.y) <= R && Math.abs(angleDiff(n.facing, Math.atan2(u.y - n.y, u.x - n.x))) < 0.8) out.push(n);
   }

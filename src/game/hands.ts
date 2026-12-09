@@ -10,6 +10,8 @@ let watchL: { onWatch: typeof onWatch_; poseOf: typeof poseOf_ } | undefined;
 const onWatch: typeof onWatch_ = (g, r) => (watchL ??= { onWatch: onWatch_, poseOf: poseOf_ }).onWatch(g, r);
 const poseOf: typeof poseOf_ = (g, r) => (watchL ??= { onWatch: onWatch_, poseOf: poseOf_ }).poseOf(g, r);
 import { busy, type Fighter } from './brawl';
+import { npcAfoot as npcAfoot_ } from './whereabouts';
+const npcAfoot = npcAfoot_;
 
 /** 一人の手。torch は松明を持っているか、t は次に明るさを測るまでの秒。 */
 export interface Hand { torch: boolean; t: number }
@@ -47,7 +49,7 @@ export function update(g: Game, dt: number): void {
   if (!g.night) { if (g.hands.size) g.hands.clear(); return; }
   const seen = new Set<string>();
   for (const n of g.npcs) {
-    if (n.dead || n.gone) continue;
+    if (!npcAfoot(g, n)) continue; // 獣の姿で出ている・眠り込んだ騎士は、武器を持たない（住民の armed と同じ）
     const me: Fighter = { kind: 'npc', id: n.id, x: n.x, y: n.y };
     seen.add(keyOf(me));
     step(g, me, n.action === 'attack' || near(g, n.x, n.y), dt);

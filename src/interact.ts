@@ -10,7 +10,7 @@ import { GEAR, SLOT_NAMES, canBreakAltar, forgeBlocker, lordOf, orderForge, pick
 import { SPECIALS } from './world/specials';
 import { reveal } from './game/lore';
 import { personLabel } from './game/lines';
-import { eat, priestHeal } from './game/body';
+import { eat, herbalistCure, priestHeal } from './game/body';
 import { canDeliverAt } from './game/marks';
 import { acceptWanderer, refuseWanderer, follow, followers, askToMove, followMax, TRIP_NAMES } from './game/travel';
 import { chapelOf, watchCount } from './game/settlement';
@@ -35,6 +35,9 @@ import * as Werewolf from './game/werewolf';
 import { heroDecides } from './game/travel';
 import * as Watch from './game/watch';
 import * as Sortie from './game/sortie';
+import * as Residents from './game/residents';
+import * as Jobs from './game/jobs';
+import { npcPresent } from './game/whereabouts';
 
 export type Target =
   | { kind: 'resident'; r: Resident }
@@ -185,7 +188,7 @@ function findTargetInner(g: Game): Target | null {
   }
   bd = 26;
   for (const n of g.npcs) {
-    if (n.dead || n.gone) continue;
+    if (!npcPresent(n)) continue; // 眠り込んだ騎士にも話しかけられる（正体が知られた騎士を言い渡すため）
     const d = dist(k.x, k.y, n.x, n.y);
     if (d < bd) { bd = d; best = { kind: 'npc', n }; }
   }
@@ -585,10 +588,19 @@ const NPC_LINES = [
 function talkNpc(g: Game, ui: UI, n: NpcKnight): void {
   const s = g.settlement(n.sid);
   const r = g.resident(n.rid ?? null);
-  const body = [`${s?.name ?? ''}の聖堂で誓いを立てた騎士。${r ? `${Math.floor(r.age)}歳。` : ''}`, g.rng.pick(NPC_LINES)];
+  // 夜明けに人へ戻って眠り込んでいる騎士（§28）は、話さない。
+  const asleep = r?.slumberT != null;
+  const body = [`${s?.name ?? ''}の聖堂で誓いを立てた騎士。${r ? `${Math.floor(r.age)}歳。` : ''}`, asleep ? '（泥と血にまみれて、深く眠り込んでいる。揺すっても目を覚まさない）' : g.rng.pick(NPC_LINES)];
   if (r?.infectedDay != null) body.push('（傷が黒ずんでいる。噛まれたのだ）');
   if (n.hp < n.maxHp * 0.6) body.push('（深い傷を負っている）');
-  ui.dialog(`騎士　${n.name}`, body, [{ label: '立ち去る', action: () => close(ui, g) }]);
+  const opts: DialogOption[] = [];
+  // 正体が知られた騎士も、主人公が迎え入れを決められる自分の集落では、主人公が追い出しを言い渡す（皆が迫り続けるので、言い渡す手を残す。§28）。
+  // 疑いだけで騎士を追い出す手は出さない（住民の疑いのくじも騎士を疑わない）。
+  if (r && s && s.id === g.homeSid && heroDecides(g) && r.exposedDay != null && Werewolf.cursed(r)) {
+    opts.push({ label: '人狼として追い出す', note: '（皆が追い出せと迫っている。誓いは終わる）', action: () => { ui.toast(Werewolf.banish(g, r, true)); close(ui, g); } });
+  }
+  opts.push({ label: '立ち去る', action: () => close(ui, g) });
+  ui.dialog(`騎士　${n.name}`, body, opts);
 }
 
 function talkResident(g: Game, ui: UI, r: Resident): void {
@@ -606,6 +618,11 @@ function talkResident(g: Game, ui: UI, r: Resident): void {
       note: nearChapel ? '' : '（聖堂のそばでなければできない）',
       action: () => { ui.toast(priestHeal(g, s)); close(ui, g); },
     });
+  }
+  // 薬師に感染を治してもらう（§40。司祭のいない集落でも助かるように）。
+  if (r.job === 'herbalist' && r.age >= 15 && Hero.heroOf(g)?.infectedDay != null) {
+    const why = !Residents.inHealRange(r.x, r.y, s) ? '（集落のそばでなければできない）' : s.stock.herb < Jobs.herbCost(g, s) ? '（薬草が足りない）' : '';
+    opts.push({ label: '感染を診てもらう', disabled: !!why, note: why, action: () => { ui.toast(herbalistCure(g, s, r)); close(ui, g); } });
   }
   // 手当てする（「治す」。§26 E）。
   const tw = Work.tendBlocker(g, r);
