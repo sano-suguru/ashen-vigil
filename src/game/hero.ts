@@ -179,6 +179,7 @@ export function possess(g: Game, r: Resident, place = true): void {
     r.oathGear = r.oathGear ?? { sword: 0, armor: 0 };
     r.x = npcBody.x;
     r.y = npcBody.y;
+    r.hp = Math.max(1, (npcBody.hp / Math.max(1, npcBody.maxHp)) * 100); // 傷は体から写す（騎士の記録は誓った時のまま動かない）
     g.npcs = g.npcs.filter((n) => n !== npcBody);
   }
   k.rid = r.id;

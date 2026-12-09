@@ -597,6 +597,19 @@ describe('人狼：獣の姿で出ている人を継ぐ（§28）', () => {
     expect(r.exposedDay).toBeUndefined();
   });
 
+  test('傷を負った NPC の騎士を継ぐと、体の傷のまま始まる', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s = fencedOf(g);
+    const n = knightOf(g, s)!;
+    const kr = g.resident(n.rid!)!;
+    n.hp = n.maxHp * 0.2;
+    kr.hp = 100;
+    Hero.possess(g, kr);
+    expect(g.body.hp / g.body.maxHp).toBeCloseTo(0.2, 1);
+  });
+
 });
 
 describe('人狼：治す・追い出す', () => {
