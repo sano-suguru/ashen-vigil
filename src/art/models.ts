@@ -1566,10 +1566,13 @@ function stonewallGate(look: number): VoxelModel {
 // 見張り櫓
 // ---------------------------------------------------------------------------
 
+/** 見張り台の床の高さと、胸壁の上の縁の高さ（模型のマス）。 */
+export const WATCHTOWER_DECK = 29, WATCHTOWER_PARAPET_TOP = WATCHTOWER_DECK + 4;
+
 function watchtower(): VoxelModel {
   const m = new VoxelModel(16, 16, 45);
   const S = 701;
-  const pz = 29;
+  const pz = WATCHTOWER_DECK;
   const legs: [number, number, number, number][] = [[1, 1, 3, 3], [14, 1, 12, 3], [1, 14, 3, 12], [14, 14, 12, 12]];
   for (const [bx, by, tx, ty] of legs) {
     m.beam([bx, by, 0], [tx, ty, pz], 0.8, (x, y, z) => jit(mix(C.timber[2], pick(C.bark, x, y, z), 0.3), x, y, z, 0.07));
@@ -1594,7 +1597,7 @@ function watchtower(): VoxelModel {
   m.box(1, 1, pz, 14, 14, pz, (x, y, z) => (x === 1 || x === 14 || y === 1 || y === 14 ? C.timber[0] : woodC(x >> 0, y, z, C.woodGrey)));
   m.box(2, 2, pz - 1, 13, 13, pz - 1, C.timber[1]);
   // 板の胸壁
-  walls(m, 1, 1, 14, 14, pz + 1, pz + 4, (u, z, len, _f, x, y) => (u === 0 || u === len || z === pz + 4 ? timberC(x, y, z) : boards(u, z, S, x, y, C.woodGrey)));
+  walls(m, 1, 1, 14, 14, pz + 1, WATCHTOWER_PARAPET_TOP, (u, z, len, _f, x, y) => (u === 0 || u === len || z === WATCHTOWER_PARAPET_TOP ? timberC(x, y, z) : boards(u, z, S, x, y, C.woodGrey)));
   // 見張り口（胸壁の切り欠き）
   for (const [x, y] of [[7, 1], [8, 1], [1, 7], [1, 8], [14, 7], [14, 8]]) for (let z = pz + 3; z <= pz + 4; z++) m.put(x, y, z, 0);
   // 南面は梯子の口
@@ -1604,10 +1607,18 @@ function watchtower(): VoxelModel {
   m.box(9, 13, pz + 11, 12, 13, pz + 11, C.timber[1]);
   m.box(10, 13, pz + 9, 10, 13, pz + 10, C.iron);
   m.ell(10, 12.5, pz + 7.5, 1.4, 1.4, 1.5, (x, y, z) => jit(C.bronze, x, y, z, 0.08));
-  // 灯り（火皿）
-  m.box(3, 3, pz + 1, 4, 4, pz + 2, C.iron);
-  m.put(3, 3, pz + 3, C.ember);
-  m.light(7.5, 7.5, pz + 3, 70);
+  // 灯り（火籠）：外向きの角に立てた鉄の柱の先に、胸壁より高く吊る。台の床から直に火が出ると、台そのものが燃えて見えるため。
+  m.box(2, 2, pz + 1, 3, 3, pz + 5, (x, y, z) => ironC(x, y, z));
+  for (let z = pz + 6; z <= pz + 8; z++)
+    // 籠は脚の内（1〜4）に収める：台の敷地の縁にはみ出すと、膝より上の物として台の下の地面の升目を塞ぐため。
+    for (let y = 1; y <= 4; y++)
+      for (let x = 1; x <= 4; x++) {
+        const r = Math.hypot(x - 2.5, y - 2.5), rr = 1.6 + (z - pz - 6) * 0.6;
+        // 籠の縁（上の縁は鈍い金色の帯で灯りを拾い、夜でも籠の形が見える）と、中で燃える薪。
+        if (r <= rr && (r > rr - 1 || z === pz + 6)) m.put(x, y, z, z === pz + 8 ? (hh(x, y, z) < 0.5 ? C.bronze : C.gold) : ironC(x, y, z));
+        else if (r <= rr - 1 && z === pz + 7) m.put(x, y, z, hh(x, y, z) < 0.5 ? C.emberHot : C.ember);
+      }
+  m.light(2.5, 2.5, pz + 8, 70);
   // 梯子（南面）
   const ly = 14.5;
   for (const x of [6, 9]) m.beam([x, ly + 0.5, 0], [x, ly - 0.5, pz + 3], 0.5, (xx, yy, z) => jit(C.wood[2], xx, yy, z, 0.08));

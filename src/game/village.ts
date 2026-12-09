@@ -834,10 +834,10 @@ export function update(g: Game, dt: number): void {
   }
 }
 
-/** 篝火・見張り台の火皿一つが一晩に燃やす木材。 */
+/** 篝火・見張り台の火籠一つが一晩に燃やす木材。 */
 export const FIRE_FUEL = 1;
 
-/** 夕暮れに薪をくべる火か（篝火と見張り台の火皿）。 */
+/** 夕暮れに薪をくべる火か（篝火と見張り台の火籠）。 */
 function burnsFuel(b: Building): boolean {
   return b.type === 'brazier' || b.type === 'watchtower';
 }
@@ -858,7 +858,7 @@ export function kindleIfDue(g: Game): void {
 }
 
 /**
- * 夕暮れ（暗くなり始めた時）：篝火と見張り台の火皿に一晩分の薪をくべて火を入れる（設計書 §6）。柵の際の火（篝火と見張り台）から先に、木材が足りなければ残りは灯さない。
+ * 夕暮れ（暗くなり始めた時）：篝火と見張り台の火籠に一晩分の薪をくべて火を入れる（設計書 §6）。柵の際の火（篝火と見張り台）から先に、木材が足りなければ残りは灯さない。
  * 家々の間の篝火は後回し（木材を家や修理に回すか、火に回すかの引き換え）。
  */
 export function onDusk(g: Game): void {
