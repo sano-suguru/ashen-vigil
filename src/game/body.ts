@@ -525,18 +525,28 @@ export function heroDies(g: Game, cause: string): void {
   if (k.corpse != null) lowerCorpse(g);
 }
 
-/** 食料を食べる（運んでいる食料があればそれを、なければ集落の蓄えから）。 */
+/** 腹がこれより満ちていれば、傷がない限り食べない（食料を無駄にしないため）。 */
+const FULL = 70;
+
+/** 自分から食料を食べる（運んでいる食料があればそれを、なければ集落の蓄えから）。腹が満ち、傷も少し塞がる。 */
 export function eat(g: Game, s: Settlement | null): string {
   const k = g.body;
-  if (k.hp >= Downed.bodyCap(g)) return '傷はない。';
+  const r = Hero.heroOf(g);
+  const hurt = k.hp < Downed.bodyCap(g);
+  const hungry = !!r && r.satiety < FULL;
+  if (!hurt && !hungry) return '腹は満ちていて、傷もない。';
   if (k.eatCd > 0) return 'まだ腹に入らない。';
   if ((k.carrying.food ?? 0) >= 1) k.carrying.food! -= 1;
   else if (s && s.stock.food >= 1) s.stock.food -= 1;
   else return '食料がない。';
+  if (r) {
+    r.satiety = Math.min(100, r.satiety + 55);
+    r.lastAte = g.clock.day;
+  }
   k.hp = Math.min(Downed.bodyCap(g), k.hp + 8);
   k.eatCd = 25;
   g.play('eat', k.x, k.y);
-  return '干し肉と黒パンを口にした。（体力 +8・食料 -1）';
+  return `干し肉と黒パンを口にした。（腹が満ちた${hurt ? '・体力 +8' : ''}・食料 -1）`;
 }
 
 /** 司祭の治療。1日に1度。蓄えに薬草があればよく治る（設計書 §17）。 */

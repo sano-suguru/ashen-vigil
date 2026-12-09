@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Hero from '../../src/game/hero';
 import * as Residents from '../../src/game/residents';
-import { hurtBody } from '../../src/game/body';
+import { hurtBody, eat } from '../../src/game/body';
 import { isStanding } from '../../src/game/buildings';
 import { newGame, run, jumpToDusk, jumpToDawn, knockDown, addAdults, noRaids, fieldSpot, teleport } from '../helpers/game';
 
@@ -107,6 +107,28 @@ describe('乗り移り（§26）', () => {
     expect(s.stock.food).toBeLessThan(food);
     expect(r.satiety).toBeGreaterThan(80);
     expect(g.body.hp).toBeGreaterThan(20);
+  });
+
+  test('聖堂や倉庫で自分から食べると、腹が満ち、傷も少し塞がる。満腹で傷もなければ食べない', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const s = g.settlement(r.sid)!;
+    s.stock.food = 10;
+    g.body.carrying = {};
+    g.body.hp = g.body.maxHp;
+    r.satiety = 50;
+    eat(g, s);
+    expect(r.satiety).toBe(100);
+    expect(s.stock.food).toBe(9);
+
+    g.body.eatCd = 0;
+    expect(eat(g, s)).toBe('腹は満ちていて、傷もない。');
+    expect(s.stock.food).toBe(9);
+
+    g.body.hp = g.body.maxHp / 2;
+    eat(g, s);
+    expect(g.body.hp).toBeGreaterThan(g.body.maxHp / 2);
+    expect(s.stock.food).toBe(8);
   });
 
   test('勝手に食べた時は、何から食べたかを知らせる。時が流れる間は知らせない', () => {
