@@ -2867,6 +2867,16 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
  * 住民が傷を受ける。blocked は盾で受けて通った傷（§44）：主人公が盾で受けた時と同じく、噛まれても感染せず、呪われない。
  * 打ちかかられたことは同じなので、退く・逃げ出すかの決めは変わらない。
  */
+/**
+ * 盾で受けきれた一撃の、少しだけ通った傷（§44）：踏みとどまるので、退く印も逃げ出しもしない（NPC の騎士の chipNpc と同じ）。
+ * その傷で体力が尽きるなら、打たれた時と同じに倒れる。
+ */
+export function chipResident(g: Game, r: Resident, dmg: number, by: string): void {
+  const x = dmg * 100 / bodyOf(r.job, r.age).hp;
+  if (r.hp - x <= 0) hurtResident(g, r, dmg, by, true);
+  else r.hp -= x;
+}
+
 export function hurtResident(g: Game, r: Resident, dmg: number, by: string, blocked = false): void {
   // 届くかは、狙う時と同じ高さの表で決める（台の上には鴉と死霊だけ、家の中には死霊だけ。§36）。
   if (!Height.reaches(Height.reachOf(by), Height.residentLevel(g, r))) return;

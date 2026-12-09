@@ -28,7 +28,7 @@ import { GEAR } from './expedition';
 import * as Brawl from './brawl';
 import * as Hero from './hero';
 
-import { hurtResident, evacuate } from './residents';
+import { hurtResident, chipResident, evacuate } from './residents';
 import { preyResident as preyResident_, preyBody as preyBody_, preyNpc as preyNpc_, reachOf as reachOf_, reaches as reaches_, hits as hits_, W_HUNT as W_HUNT_, R_GROUND as R_GROUND_, R_AIR as R_AIR_, R_SPIRIT as R_SPIRIT_, R_NEAR as R_NEAR_ } from './height';
 import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_ } from './watch';
 import { nightLen, dayLen } from './time';
@@ -2502,7 +2502,9 @@ function npcTakes(g: Game, u: Undead, n: NpcKnight, dmg: number, blockMul: numbe
 function residentTakes(g: Game, u: Undead, r: Resident, dmg: number, blockMul: number): void {
   const b = r.down ? null : shieldBlow(g, u, { kind: 'resident', id: r.id, x: r.x, y: r.y }, r.heading, r, bodyOf(r.job, r.age).stamina, dmg, blockMul, 0);
   if (!b) { hurtResident(g, r, dmg, u.kind); return; }
-  hurtResident(g, r, dmg * (b === 'held' ? 0.08 : 0.5), u.kind, true);
+  // 受けきれた間は踏みとどまる（退かず逃げ出さない。騎士と同じ）。崩れたら、打たれた時と同じく退く・逃げ出す。
+  if (b === 'held') { chipResident(g, r, dmg * 0.08, u.kind); return; }
+  hurtResident(g, r, dmg * 0.5, u.kind, true);
   if (b === 'broke' && r.alive && !r.down) { r.attackT = 0; r.hurtT = 0.3; r.cooldown = Math.max(r.cooldown, GUARD_BROKE); }
 }
 

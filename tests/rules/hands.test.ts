@@ -148,7 +148,7 @@ describe('盾で受ける（§44）', () => {
   /** 柵の内の夜番と、その夜番を狙って振りかぶる屍者。夜番はその振りかぶりに気づいていて、弾かないと決めている。 */
   function guardFacing(torch: boolean, kind: 'zombie' | 'worm' = 'zombie') {
     const { g, s } = night();
-    const r = g.rOf(s).find((o) => o.alive && o.age >= 15 && o.id !== g.heroRid && o.job !== 'knight')!;
+    const r = g.rOf(s).find((o) => o.alive && o.age >= 15 && o.id !== g.heroRid && o.job !== 'knight' && o.job !== 'watchman')!; // 逃げ出すかも見る
     if (r.inside != null) Residents.leave(g, r);
     for (const n of g.npcs) if (n.sid === s.id) { n.x = s.x + 3000; n.y = s.y; }
     r.hp = 100; r.stamina = undefined; r.heading = 0; r.state = 'fight';
@@ -181,6 +181,19 @@ describe('盾で受ける（§44）', () => {
     expect(r.stamina).toBe(0);
     expect(100 - r.hp).toBeCloseTo(full * 0.5, 3);
     expect(r.cooldown).toBeGreaterThanOrEqual(1);
+  });
+
+  test('受けきれた間は踏みとどまり、退く印も逃げ出しもしない。構えが崩れたら、打たれた時と同じく退き、逃げ出す', () => {
+    for (const broke of [false, true]) {
+      const { g, s, r, strike } = guardFacing(false);
+      if (broke) r.stamina = 1;
+      g.watchRoused.set(s.id, new Map([[r.id, false]]));
+      r.task = null;
+      strike();
+      expect(g.watchRoused.get(s.id)!.get(r.id), `崩れた ${broke}`).toBe(broke);
+      expect(r.task?.kind === 'flee', `崩れた ${broke}`).toBe(broke);
+      expect(r.hp).toBeLessThan(100);
+    }
   });
 
   test('松明を持つ手と、下から来る長虫は、盾で受けられない', () => {
