@@ -190,7 +190,7 @@ ui.onMusicVolume = (v) => {
 };
 input.onGesture = () => audio.unlock();
 
-// 画面の効果（光・にじみ・箱庭のぼかし・霧）と fps の表示。URL に ?fps を付けても fps が出る。
+// 画面エフェクト（光・にじみ・箱庭のぼかし・霧）と fps の表示。URL に ?fps を付けても fps が出る。
 ui.fxAvailable = !!renderer.post;
 // 選んだことがなければ、WebGL を CPU で描く環境（GPU がない）では「低」から始める（設計書 §10）。
 // 道具（Playwright のスクショ・測り）が動かす時は除く（「高」の見た目で撮る・比べるため）。
@@ -366,7 +366,7 @@ async function boot(): Promise<void> {
   const devSeed = import.meta.env.DEV ? new URLSearchParams(location.search).get('seed') : null;
   if (devSeed != null) {
     const b = new URLSearchParams(location.search).get('birth');
-    // 知らない生まれは止める（通すと、手帳の「あなた」の頁で落ちる）。空なら既定の騎士。
+    // 知らない生まれは止める（通すと、手帳の「あなた」のページで落ちる）。空なら既定の騎士。
     const birth = b && Birth.isStartBirth(b) ? b : undefined;
     if (b && !birth) throw new Error(`?birth=${b} は知らない生まれ。使えるのは ${Birth.START_BIRTHS.join('・')}`);
     game = new Game(Number(devSeed), undefined, birth ? { birth } : {});
@@ -387,7 +387,7 @@ async function boot(): Promise<void> {
   } else {
     // 版の違う保存は捨てた（§29：開発中は古い保存との互換を持たない）。
     // 知らせは起動の画面が閉じてから出す（覆いの下で時間が過ぎないように）。
-    if (loaded.discarded) void Loading.closed.then(() => ui.toast('世界の作りが変わったので、新しい世界から始める。'));
+    if (loaded.discarded) void Loading.closed.then(() => ui.toast('ゲームの更新で前のセーブデータが使えなくなったので、新しい世界から始める。'));
     ui.worldIntro = worldIntro(game);
     ui.howto(true, () => ui.birth(game, () => {
       started = true;

@@ -109,7 +109,40 @@ export function armed(s: Settlement): boolean {
 
 /** 集落に、射手の上がる所（今の輪に接した見張り台・石段）があるか。 */
 export function hasPerch(g: Game, s: Settlement): boolean {
-  return g.bOf(s).some((b) => isStanding(b) && ((b.type === 'watchtower' && onRing(s, b)) || hasStair(b)));
+  return g.bOf(s).some((b) => isStanding(b) && ((b.type === 'watchtower' && onRing(s, b)) || hasStair(b) || b.type === 'fencestep'));
+}
+
+/** 踏み台の上り口（集落の内側の、踏み段の前の地面）。 */
+export function stepFoot(g: Game, b: Building): { x: number; y: number } {
+  // 模型の +y の向き（集落の内側。柵と同じ向きで置く）。
+  const nx = -Math.sin(b.rot), ny = Math.cos(b.rot);
+  return standAt(g, b.x + nx * (b.d / 2 + 5), b.y + ny * (b.d / 2 + 5));
+}
+
+/** (x, y) が踏み台の上り口か（矢も石もなくても、手の武器で戦えるので上がる）。 */
+export function stepAt(g: Game, s: Settlement, at: { x: number; y: number }): boolean {
+  return perchAt(g, s, at.x, at.y)?.fence != null;
+}
+
+/** 立っている踏み台（夜番・主人公が上がる所）。 */
+function steps(g: Game, s: Settlement): Building[] {
+  return g.bOf(s).filter((b) => b.type === 'fencestep' && isStanding(b));
+}
+
+/**
+ * 踏み台の上の者が、柵越しに手の武器で突ける敵か（§36。攻撃は柵を越えないという決まりの、ただ一つの例外）：
+ * 前の柵が立っていて、敵がその柵の外側に取りついている（立つ所から STEP_STRIKE の内）。
+ */
+export function overFence(g: Game, p: Perch, u: { x: number; y: number }): boolean {
+  if (p.fence == null || Math.abs(u.x - p.x) > STEP_STRIKE || Math.abs(u.y - p.y) > STEP_STRIKE || dist(u.x, u.y, p.x, p.y) > STEP_STRIKE) return false;
+  const f = g.building(p.fence);
+  return !!f && isStanding(f) && !f.plug && beyondFence(g, f, u);
+}
+
+/** 敵が柵 f の線より外（集落の真ん中から遠い側）にいるか。踏み台の上から射る・突くのは、柵の外の敵だけ（§36）。 */
+export function beyondFence(g: Game, f: Building, u: { x: number; y: number }): boolean {
+  const s = g.settlement(f.sid);
+  return !!s && Math.hypot(u.x - s.x, u.y - s.y) > Math.hypot(f.x - s.x, f.y - s.y);
 }
 
 /** 狩人が矢を作るべきか（上がる所があり、木材があり、矢が上限より少ない）。urgent なら狩りより先に。 */
@@ -136,6 +169,14 @@ export const LADDER_TIME = 1.6;
 export const STAIR_TIME = 1.2;
 /** 見張り台の床・石壁の通路の高さ（模型のマス）。src/art/models.ts の WATCHTOWER_DECK と stonewall の通路に合わせる（ゲームの側は描画の側を読み込まないので、写しを持つ）。 */
 const TOWER_Z = 29, WALL_Z = 15;
+/** 踏み台の床の高さ（模型のマス。src/art/models.ts の FENCESTEP_DECK に合わせる）と、上り下りの秒。 */
+const STEP_Z = 5;
+export const STEP_TIME = 0.5;
+/**
+ * 踏み台の上から：柵越しに手の武器で突ける遠さ（立つ所から。前の柵に取りついた敵まで）と、弓で射て届く遠さ・当たりやすさを測る遠さ。
+ * 低いので見通しが利かず、射るのは柵の前に寄った敵だけ（遠くを射るのは見張り台・石壁の役。§36）。
+ */
+export const STEP_STRIKE = 34, STEP_REACH = 70, STEP_AIM = 55;
 
 interface Pt { x: number; y: number; z: number }
 /**
@@ -150,6 +191,8 @@ export interface Perch {
   cover: number;
   /** 梯子（見張り台）：登る者の体が梯子の前に来る、下の端と上の端。石段にはない（歩いて上がる）。 */
   ladder?: { lo: Pt; hi: Pt };
+  /** 踏み台：前の柵（建物 ID）。上から柵越しに、この柵に取りついた敵を手の武器で突ける（§36）。 */
+  fence?: number;
 }
 
 /** 石段の付いた石壁か（輪の区画の一枚おき。門には付かない）。描く時にも使う。 */
@@ -266,6 +309,16 @@ export function perchAt(g: Game, s: Settlement, x: number, y: number): Perch | n
     const z = WALL_Z * S;
     return { x: b.x, y: b.y, z, reach: WALL_REACH, aim: WALL_AIM, time: STAIR_TIME, foot: { x: f.x, y: f.y, z: 0 }, top: { x: st.top.x, y: st.top.y, z }, bid: b.id, cover: 3 * S - 1.5 };
   }
+  // 踏み台：踏み段から上がり、柵の側に立つ（柵から胸より上が出る）。
+  for (const b of steps(g, s)) {
+    const f = stepFoot(g, b);
+    if (dist(f.x, f.y, x, y) >= 8) continue;
+    const z = STEP_Z * S, nx = -Math.sin(b.rot), ny = Math.cos(b.rot);
+    return {
+      x: b.x - nx * 2, y: b.y - ny * 2, z, reach: STEP_REACH, aim: STEP_AIM, time: STEP_TIME, foot: { x: f.x, y: f.y, z: 0 },
+      top: { x: b.x + nx * (b.d / 2), y: b.y + ny * (b.d / 2), z }, bid: b.id, cover: 0, fence: b.fence,
+    };
+  }
   return null;
 }
 
@@ -380,7 +433,11 @@ export function climb(g: Game, s: Settlement, r: Resident, post: { x: number; y:
 /** 上っている台・壁が、まだ立っているか。 */
 export function perchStanding(g: Game, e: Aloft): boolean {
   const b = g.building(e.perch.bid);
-  return !!b && isStanding(b);
+  if (!b || !isStanding(b)) return false;
+  // 踏み台は、前の柵が破れたり塞がれたりしたら使えない（破れ目のそばの台が、届かない台にならないように）。
+  if (e.perch.fence == null) return true;
+  const f = g.building(e.perch.fence);
+  return !!f && isStanding(f) && !f.plug;
 }
 
 /** 住民を高い所から降ろさずに外す（死んだ・台が崩れた）：体（亡骸）は登り口に置く。建物の上に残さない。 */
@@ -482,6 +539,8 @@ export function onStruck(g: Game, b: Building): void {
   if (isGate_(b.type)) return;
   const s = g.settlement(b.sid);
   if (!s || s.fallen || !g.detailed.has(s.id)) return;
+  // 叩かれた夜を柵に覚える（一晩に一度。大工が踏み台を据える所を選ぶ。§36）。
+  if (!g.watchStruckTonight.has(b.id)) { g.watchStruckTonight.add(b.id); b.struckNights = (b.struckNights ?? 0) + 1; }
   const list = g.watchStruck.get(s.id) ?? [];
   let old: Struck | null = null;
   for (const c of list) {
@@ -513,6 +572,8 @@ function struckSpot(g: Game, s: Settlement, b: Building): { at: { x: number; y: 
   let best: { x: number; y: number } | null = null, bd = PERCH_WALK;
   const feet = towers(g, s).map((t) => towerSpot(g, t));
   for (const o of g.bOf(s)) if (hasStair(o) && isStanding(o)) { const st = stairOf(o); feet.push(standAt(g, st.foot.x, st.foot.y)); }
+  // 叩かれている柵の踏み台は、どの高い所より先に（柵越しに突ける。§36）。
+  for (const o of steps(g, s)) if (o.fence === b.id) { const f = stepFoot(g, o); if (perchAt(g, s, f.x, f.y)?.fence === b.id) return { at: f, perch: true }; }
   for (const f of feet) {
     const d = dist(f.x, f.y, inside.x, inside.y);
     if (d >= bd) continue;
@@ -1015,6 +1076,7 @@ export function onDawn(g: Game): void {
   g.watchSpent.clear();
   g.watchCry.clear();
   g.watchStruck.clear();
+  g.watchStruckTonight.clear();
   g.watchPlug.clear();
   g.watchPlugSkip.clear();
   g.watchStruckGoing.clear();

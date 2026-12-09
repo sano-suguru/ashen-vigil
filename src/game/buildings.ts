@@ -35,6 +35,7 @@ const DEFS: Record<BuildingType, Omit<BuildDef, 'w' | 'd'>> = {
   palisade_gate: { name: '門', model: 'palisade_gate', maxHp: 280, cost: { wood: 10 }, work: 25, desc: '昼は開いていて誰でも通れる。日暮れに閉ざし、夜は見張りが少しだけ開けて人を通す。閉じた門は、アンデッドは壊さないと通れない。' },
   stonewall: { name: '石壁', model: 'stonewall', maxHp: 520, cost: { stone: 10 }, work: 30, choosable: true, desc: '柵を石で築き直す。倉庫と、柵の輪が閉じていることが要る。' },
   stonewall_gate: { name: '石の門', model: 'stonewall_gate', maxHp: 760, cost: { stone: 14, wood: 6 }, work: 40, desc: '石で築いた門。' },
+  fencestep: { name: '踏み台', model: 'fencestep', maxHp: 120, cost: { wood: 6 }, work: 15, walkable: true, desc: '柵の内側に据える低い台。上に立てば、柵に取りついた敵を柵越しに突ける。' },
   watchtower: { name: '見張り台', model: 'watchtower', maxHp: 240, cost: { wood: 14 }, work: 35, choosable: true, desc: '高い所に灯りをともす。近くの見張りが遠くまで見張れる。' },
   brazier: { name: '篝火', model: 'brazier', maxHp: 80, cost: { wood: 2, stone: 2 }, work: 8, choosable: true, desc: '夜に燃える灯り。死霊は灯りの近くで弱る。' },
   noticeboard: { name: '掲示板', model: 'noticeboard', maxHp: 9999, cost: {}, work: 5, desc: '次に建てる物の優先をここで決める。' },
