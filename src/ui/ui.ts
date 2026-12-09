@@ -53,7 +53,7 @@ const GUIDE: [string, string][] = [
   ['務め', '15 歳で、家の仕事を継ぐか、別の務めか、旅か、修道院かを選ぶ。務めは掲示板で変えられる。墓守・薬師・行商人・鐘つき・祓い手は、それぞれ得る物と手放す物がある。'],
   ['騎士になる', '騎士の空きのある聖堂で誓いを立てれば、その集落を守る騎士になる。聖堂の剣と鎧を授かり、「戦う」が伸びやすく、皆に敬われる。代わりに、結ばれず子を持たず、夜は籠もらず門に立つ。夜に集落を空けて被害が出れば信頼を失い、重ねれば誓いを解かれる。倒れれば、ほかの人と同じく最期になる。誓いは聖堂で解け（剣と鎧は返す）、ほかの聖堂で立て直せば仕える集落を移せる。'],
   ['戦う', '攻撃・防御・回避はスタミナを使う。体力が尽きればその場で死ぬ（騎士も同じ）。屍者に噛まれれば感染もする。武器と「戦う」の技で強さが違う。松明は闇を払い、死霊と凍え屍を弱らせるが、盾は持てない。骸骨兵と屍騎士は盾で身を守る。構えを崩せ。'],
-  ['食べる・休む', '腹が減り、集落の中で蓄えから食べる。食べていれば傷は少しずつ癒える。昼なら家か聖堂で夕方まで休める。騎士でなければ、夜は家に籠もって朝を待てる。'],
+  ['食べる・休む', '腹の具合は下の欄の緑の帯。減ると、自分の集落の中なら蓄えから、外なら運んでいる食料から勝手に食べる。遠出の前は聖堂か倉庫で食料を受け取っておけ。腹が空になると体力が減っていく。食べていれば傷は少しずつ癒える。昼なら家か聖堂で夕方まで休める。騎士でなければ、夜は家に籠もって朝を待てる。'],
   ['共に戦う', 'NPC の騎士は、集落へ死者を送ってくる祭壇に挑みに出る。そばにいれば、共に主と斬り合える。'],
   ['守る', '夜は墓所と廃村から死者が来る。夕方の見張りの言葉で、静かな夜か大きな群れかが分かる。'],
   ['建てる', '自分の集落の掲示板で、次に建てる物を一つだけ示せる（15 歳から。ほかの集落では「建てる」60 で）。墓地が埋まりかけたら「墓地を広げる」を選べ（石 15）。'],
@@ -142,6 +142,8 @@ export class UI {
   private hpGhost: HTMLElement;
   private hpText: HTMLElement;
   private stFill: HTMLElement;
+  private fdBar: HTMLElement;
+  private fdFill: HTMLElement;
   private offhand: HTMLElement;
   private carry: HTMLElement;
   private who: HTMLElement;
@@ -225,10 +227,16 @@ export class UI {
     this.stFill = el('div', 'fill');
     st.append(this.stFill);
     stM.append(icon('stamina'), st);
+    // 満腹（§26）。勝手に食べる分、腹の具合はいつも見えるようにする。
+    const fdM = el('div', 'meter');
+    this.fdBar = el('div', 'bar fd thin');
+    this.fdFill = el('div', 'fill');
+    this.fdBar.append(this.fdFill);
+    fdM.append(icon('food'), this.fdBar);
     this.offhand = el('div', 'offhand');
     this.carry = el('div', 'carry');
     this.who = el('div', 'who');
-    bottom.append(this.who, hpM, stM, this.offhand, this.carry);
+    bottom.append(this.who, hpM, stM, fdM, this.offhand, this.carry);
     this.root.appendChild(bottom);
 
     this.logBox = el('div', 'log iron idle');
@@ -304,17 +312,20 @@ export class UI {
     const cap = Math.round(k.maxHp - (k.cut ?? 0));
     this.hpText.textContent = k.dead ? '倒れている' : k.down ? '倒れ伏している' : cap < k.maxHp ? `${Math.ceil(k.hp)}/${cap}（${k.maxHp}）` : `${Math.ceil(k.hp)}/${k.maxHp}`;
     this.stFill.style.width = `${Math.max(0, k.stamina / k.maxStamina) * 100}%`;
-    // 主人公（名・年齢・生き方）と、騎士でなければ空腹と感染（§26）。
+    // 主人公（名・年齢・生き方）と、空腹と感染（§26）。
     const hr = Hero.heroOf(g);
     if (hr) {
-      const hungry = hr.satiety < 30;
+      this.fdFill.style.width = `${Math.max(0, Math.min(100, hr.satiety))}%`;
+      const hungry = hr.satiety <= 0 ? 'starving' : hr.satiety < 30 ? 'hungry' : '';
+      this.fdBar.classList.toggle('low', hungry !== '');
       const sick = hr.infectedDay != null;
       const wk = `${hr.id}|${Math.floor(hr.age)}|${hr.job}|${Hero.sworn(g)}|${hungry}|${sick}`;
       if (this.who.dataset.k !== wk) {
         this.who.dataset.k = wk;
         this.who.innerHTML = '';
         this.who.append(el('span', '', hr.name), el('span', 'small', `${Math.floor(hr.age)}歳・${Hero.sworn(g) ? '騎士' : personLabel(hr.age, hr.job, hr.sex)}`));
-        if (hungry) this.who.append(el('span', 'small warn', '空腹'));
+        // 腹が空になると体力が減っていくので、ただの空腹と言い分ける。
+        if (hungry) this.who.append(el('span', 'small warn', hungry === 'starving' ? '飢え' : '空腹'));
         if (sick) this.who.append(el('span', 'small warn', '感染'));
       }
     }

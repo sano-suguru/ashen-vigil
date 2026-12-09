@@ -279,18 +279,26 @@ export function update(g: Game, dt: number): void {
   }
 }
 
-/** 自分の集落の中にいて、蓄えに食料があれば、勝手に食べる（運んでいる食料でもよい）。 */
+/** 運んでいる食料か、自分の集落の中にいれば蓄えから、勝手に食べる。 */
 function autoEat(g: Game, r: Resident): void {
   const k = g.body;
+  let from: string;
   if ((k.carrying.food ?? 0) >= 1) {
     k.carrying.food! -= 1;
+    from = '持っていた食料';
   } else {
     const s = g.settlement(r.sid);
     if (!s || s.fallen || !inRing(s, k.x, k.y, 20) || s.stock.food < 1) return;
     s.stock.food -= 1;
+    from = `${s.name}の蓄え`;
   }
   r.satiety = Math.min(100, r.satiety + 55);
   r.lastAte = g.clock.day;
+  // 勝手に食べたことを遊ぶ人に見せる（減った食料がどこへ行ったか分かるように）。時が流れる間は黙って食べる。
+  if (!g.flowing) {
+    g.toasts.push(`腹が減り、${from}から一つ食べた。`);
+    g.play('eat', k.x, k.y);
+  }
 }
 
 function diedOf(g: Game, r: Resident, cause: string): void {

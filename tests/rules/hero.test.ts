@@ -109,6 +109,33 @@ describe('乗り移り（§26）', () => {
     expect(g.body.hp).toBeGreaterThan(20);
   });
 
+  test('勝手に食べた時は、何から食べたかを知らせる。時が流れる間は知らせない', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const s = g.settlement(r.sid)!;
+    s.stock.food = 20;
+    g.body.carrying = {};
+    g.toasts.length = 0;
+    r.satiety = 39;
+    run(g, 1, { keepKnight: false });
+    expect(g.toasts).toContain(`腹が減り、${s.name}の蓄えから一つ食べた。`);
+
+    g.body.carrying = { food: 2 };
+    g.toasts.length = 0;
+    r.satiety = 39;
+    run(g, 1, { keepKnight: false });
+    expect(g.toasts).toContain('腹が減り、持っていた食料から一つ食べた。');
+    expect(g.body.carrying.food).toBe(1);
+
+    g.flowing = {} as Game['flowing']; // 中身は見ない。流れているかだけ。
+    g.toasts.length = 0;
+    r.satiety = 39;
+    Hero.update(g, 0.1);
+    g.flowing = null;
+    expect(r.satiety).toBeGreaterThan(80);
+    expect(g.toasts.some((t) => t.includes('一つ食べた'))).toBe(false);
+  });
+
   test('家に籠もって夜を明かすと、傷が最大体力のおよそ 3 割塞がる（§39）', () => {
     const g = commoner();
     const r = Hero.heroOf(g)!;

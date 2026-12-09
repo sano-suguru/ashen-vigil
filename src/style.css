@@ -126,6 +126,11 @@ img.icon { image-rendering: pixelated; vertical-align: middle; display: inline-b
 .bar.st .fill {
   background: linear-gradient(180deg, #e0c070 0, #e0c070 calc(var(--s) * 1px), #b0903c calc(var(--s) * 1px), #b0903c calc(var(--s) * 3px), #7a6024 calc(var(--s) * 3px));
 }
+.bar.fd { width: calc(var(--s) * 60px); height: calc(var(--s) * 8px); }
+.bar.fd .fill {
+  background: linear-gradient(180deg, #a8c070 0, #a8c070 calc(var(--s) * 1px), #708c3c calc(var(--s) * 1px), #708c3c calc(var(--s) * 3px), #4a6024 calc(var(--s) * 3px));
+}
+.bar.fd.low .fill { background: #8a4a32; }
 .bar .ticks {
   position: absolute; inset: 0;
   background: repeating-linear-gradient(90deg, transparent 0, transparent calc(var(--s) * 9px), rgba(0, 0, 0, 0.45) calc(var(--s) * 9px), rgba(0, 0, 0, 0.45) calc(var(--s) * 10px));
