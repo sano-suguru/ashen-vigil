@@ -70,16 +70,19 @@ export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [
 export const CHAPEL_WINDOWS: readonly (readonly [number, number, 's' | 'n', 0 | 1])[] = [[20, 29, 's', 0], [34, 29, 's', 1], [27, 11, 'n', 1]];
 /**
  * 灯りの消えない礼拝堂の模型（目印。模型のマスで、x は東へ・y は南へ）の灯と窓の位置。絵（art/landmarks.ts の lampChapel）と
- * 夜の灯り（game/light.ts）が同じ所を使う。lamp は死者の灯塔の灯（x・y・高さ）、rose は正面の丸窓（左下の x・壁の y・下の高さ。
- * 真ん中は x + 0.5・高さ + 0.5）、walls は身廊の東西の壁の x、sideWindows はそこの尖頭窓（左下の y。幅 3）、front は正面の壁の y。
+ * 夜の灯り（game/light.ts）が同じ所を使う。lamp は死者の灯塔の灯（x・y・高さ）、lampCap は灯から灯室の天井までの高さ、
+ * rose は正面の丸窓の真ん中のマス（x・壁の y・高さ）、walls は身廊の東西の壁の x、sideWindows はそこの尖頭窓（左下の y。幅 3）、
+ * windowZ は尖頭窓の下の高さ（高さ 6 で、その上に尖頭）、front は正面の壁の y。
  */
 export const LAMP_CHAPEL = {
   size: [40, 36] as const,
   lamp: [32, 15, 33] as const,
+  lampCap: 4,
   rose: [13, 26, 13] as const,
   walls: [6, 20] as const,
   buttresses: [9, 15, 21] as const,
   sideWindows: [11, 17, 23] as const,
+  windowZ: 4,
   graves: [[27, 24], [31, 25], [35, 23]] as const,
   front: 26,
 };

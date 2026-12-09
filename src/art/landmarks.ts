@@ -228,10 +228,11 @@ function lampChapel(): VoxelModel {
   L.sideWindows.forEach((y, i) => {
     for (const face of ['e', 'w'] as const) {
       const x = face === 'e' ? nx1 : nx0;
-      windowAt(m, face, x, y, 4, { w: 3, h: 6, glass: glass(i * 2 + (face === 'e' ? 0 : 1)), frame: C.stoneLight[0], sill: C.stoneLight[1], radius: 40, arch: true });
-      m.put(x, y + 1, 10, amber(3, 3, i)); // 尖頭
-      m.put(x, y, 10, C.stoneLight[0]);
-      m.put(x, y + 2, 10, C.stoneLight[0]);
+      windowAt(m, face, x, y, L.windowZ, { w: 3, h: 6, glass: glass(i * 2 + (face === 'e' ? 0 : 1)), frame: C.stoneLight[0], sill: C.stoneLight[1], radius: 40, arch: true });
+      const peak = L.windowZ + 6;
+      m.put(x, y + 1, peak, amber(3, 3, i)); // 尖頭
+      m.put(x, y, peak, C.stoneLight[0]);
+      m.put(x, y + 2, peak, C.stoneLight[0]);
     }
   });
   // 屋根（急なスレート。森の湿りで苔が乗る）と妻
@@ -281,7 +282,7 @@ function lampChapel(): VoxelModel {
   m.box(lx - 3, ly - 3, 0, lx + 3, ly + 3, 0, (x, y, z) => jit(C.stoneDark[(x + y) & 3], x, y, z, 0.08));
   m.box(lx - 2, ly - 2, 1, lx + 2, ly + 2, 1, (x, y, z) => jit(C.stoneLight[(x + y) % 3], x, y, z, 0.06));
   m.box(lx - 1, ly - 1, 2, lx + 1, ly + 1, lz - 4, (x, y, z) => masonry(x + y, z, S + 6, x, y, { moss: z < 8 ? 0.8 : 0.2 }));
-  const floor = lz - 3, cap = lz + 4;
+  const floor = lz - 3, cap = lz + L.lampCap;
   m.box(lx - 2, ly - 2, floor, lx + 2, ly + 2, floor, (x, y, z) => (Math.abs(x - lx) === 2 || Math.abs(y - ly) === 2 ? jit(C.stoneLight[1], x, y, z, 0.05) : jit(C.stoneDark[0], x, y, z, 0.05)));
   // 尖り屋根は灯室より先に組む（屋根の殻の軒は下へ厚く、あとから灯室の壁とアーチで上書きする）。
   const sp: RoofSpec = {
@@ -309,12 +310,31 @@ function lampChapel(): VoxelModel {
     m.box(gx, gy, 0, gx + 2, gy, 3, (x, y, z) => (z === 3 && (x === gx || x === gx + 2) ? 0 : jit(C.stone[2], x, y, z, 0.1)));
     m.box(gx, gy - 2, 0, gx + 2, gy - 1, 0, C.soil[1]);
   }
-  // 苔と蔦（森の奥で長く放っておかれた。壁の下の方ほど多い）
+  // 苔と蔦（森の奥で長く放っておかれた）。蔦は日の当たらない北ほど多く壁の根元から這い上がり、上ほど細る。窓と戸口は塞がない。
   mossTops(m, 0.2, S + 2);
-  for (let i = 0; i < 140; i++) {
-    const x = Math.round(hh(i, 0, 0, S) * (m.w - 1)), y = Math.round(hh(i, 1, 0, S) * (m.d - 1)), z = Math.round(hh(i, 2, 0, S) ** 1.8 * 9);
-    if (m.get(x, y, z)) continue;
-    if (m.get(x + 1, y, z) || m.get(x - 1, y, z) || m.get(x, y + 1, z) || m.get(x, y - 1, z)) m.put(x, y, z, pick(C.leaf, x, y, z));
+  const opening = (x: number, y: number, z: number): boolean =>
+    ((x <= nx0 || x >= nx1) && z >= L.windowZ - 1 && z <= L.windowZ + 7 && L.sideWindows.some((wy) => y >= wy - 1 && y <= wy + 3)) ||
+    (y >= ny1 && Math.abs(x - ncx) <= 4 && z <= 10) || (y >= ny1 && Math.hypot(x - rx, z - rz) <= 4);
+  const clings = (x: number, y: number, z: number): boolean =>
+    x >= 0 && y >= 0 && x < m.w && y < m.d && !m.get(x, y, z) && !opening(x, y, z) &&
+    !!(m.get(x + 1, y, z) || m.get(x - 1, y, z) || m.get(x, y + 1, z) || m.get(x, y - 1, z));
+  const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+  const roots: [number, number][] = [];
+  for (let y = 0; y < m.d; y++)
+    for (let x = 0; x < m.w; x++) if (clings(x, y, 1) && hh(x, y, 7, S) < 0.16 * (1.4 - y / m.d)) roots.push([x, y]);
+  for (const [x0, y0] of roots) {
+    const top = 3 + Math.floor(hh(x0, y0, 8, S) * 9);
+    let x = x0, y = y0;
+    for (let z = 1; z <= top; z++) {
+      if (!clings(x, y, z)) {
+        const next = sides.map(([a, b]) => [x + a, y + b] as const).find(([a, b]) => clings(a, b, z));
+        if (!next) break;
+        [x, y] = next;
+      }
+      m.put(x, y, z, pick(C.leaf, x, y, z));
+      for (const [a, b] of sides)
+        if (hh(x + a, y + b, z, S + 9) < 0.55 * (1 - z / top) && clings(x + a, y + b, z)) m.put(x + a, y + b, z, pick(C.leaf, x + a, y + b, z));
+    }
   }
   return m;
 }

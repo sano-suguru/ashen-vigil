@@ -260,7 +260,7 @@ function lampChapelLights(s: { x: number; y: number }, out: LightSource[], night
   out.push({ x: rose.x, y: rose.y + 14, z: 4, r: 36, flicker: 0.2, warm: 0, power: 0, color: PRAYER, night: true, pane: rose, forest: true });
   for (const y of L.sideWindows)
     for (const [x, nx] of [[L.walls[1] + 1, 1], [L.walls[0], -1]] as const) {
-      const pane = { x: wx(x), y: wy(y + 1.5), z: 7.5 * k, nx, ny: 0 };
+      const pane = { x: wx(x), y: wy(y + 1.5), z: (L.windowZ + 3.5) * k, nx, ny: 0 };
       out.push({ x: pane.x + nx * 12, y: pane.y, z: 4, r: 30, flicker: 0.2, warm: 0, power: 0, color: PRAYER, night: true, pane, forest: true });
     }
 }
