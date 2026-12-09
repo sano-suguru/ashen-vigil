@@ -2040,7 +2040,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     const e = g.watchPerch.get(r.id)!;
     if (!Watch.perchStanding(g, e)) { Watch.dropResident(g, r); return false; }
     const p = Watch.perchOf(g, r);
-    return p ? shoot(g, r, dt, home, p, dmg) : false;
+    return p ? (p.fence != null ? stepFight(g, r, dt, home, p, dmg) : shoot(g, r, dt, home, p, dmg)) : false;
   }
   // 叫びに応えるかは、もとの持ち場（base）のそばの敵で決める（叩かれている柵へ寄っていても）。
   const alarm = Watch.callOf(g, home, footOf(g, r).x, footOf(g, r).y, base);
@@ -2087,26 +2087,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
     else { r.attackT = 0; return false; }
   }
   r.state = 'fight';
-  if (r.attackT > 0) {
-    // 武器ごとの連撃（§44）：段ごとに振りの長さ・傷・届く長さ・押し戻しが違う。
-    const steps = COMBO[armsOf(r.job, r.age).kind], st = steps[Math.min(steps.length - 1, r.combo ?? 0)];
-    const was = r.attackT;
-    r.attackT += dt / st.t;
-    // 風を切る音は、溜めの後に振り出す瞬間に（溜めの始めではなく）。
-    if (was < Motion.MELEE_WIND && r.attackT >= Motion.MELEE_WIND) g.play(r.job === 'watchman' ? 'thrust' : 'swing', r.x, r.y, 0.4);
-    if (r.attackT >= Motion.MELEE_HIT) {
-      r.attackT = 0;
-      r.strikeT = 0;
-      // 技が高いほど短く、深手で長い（人ごとに拍子がずれる。§47）。連撃の中の段は詰め、最後の段の後に長く休む（§44）。
-      r.cooldown = chainGap(steps, r.combo ?? 0, swingGap(1.25, sk, r.hp < 40));
-      r.comboUntil = (r.combo ?? 0) + 1 < steps.length ? now + r.cooldown + CHAIN.window : undefined;
-      if (dist(r.x, r.y, foe.x, foe.y) < 32 + st.range && !wallBetween(g.world, r.x, r.y, foe.x, foe.y)) {
-        strikeFoe(g, foe, dmg * st.dmg, Math.atan2(foe.y - r.y, foe.x - r.x), r.job === 'watchman' ? 'pierce' : 'blunt', { st, hit: HIT.melee, guardMul: GUARD_BITE[armsOf(r.job, r.age).kind], torch: dodgeB().torch(g, me) });
-        practice(g, r, 'fight', 1);
-      }
-    }
-    return true;
-  }
+  if (r.attackT > 0) { swingOn(g, r, foe, dt, dmg, me, sk, now, !wallBetween(g.world, r.x, r.y, foe.x, foe.y)); return true; }
   // 寄る所：同じ敵に寄るほかの者のいない向き。技が高ければ、盾の向いていない側へ回り込む（§47）。
   const ap = approach(foe, me, sk, matesNear(g, home, foe, me), SPEAR_FAR - 4);
   // 寄る先へ道が見つからなかった敵は、少しの間、寄る先を使わずに敵へまっすぐ寄る（寄る先が家の裏などに出ただけで、敵はあきらめない。§46）。
@@ -2127,15 +2108,65 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   else {
     r.moving = false;
     faceToward(r, foe.x, foe.y);
-    // スタミナが尽きていれば振れない（主人公と同じ。重い段ほど使う。§44）。
-    if (r.cooldown <= 0 && fresh(r)) {
-      const steps = COMBO[armsOf(r.job, r.age).kind];
-      r.combo = nextStep(steps, r.combo, r.comboUntil, now);
-      spend(r, staminaOf(r), STAMINA.attack * steps[r.combo].cost);
-      r.attackT = 0.001;
-    }
+    startSwing(r, now);
   }
   if (toAp && g.walkNoPath) { skipFor(g.watchApSkip, r, foe.id, now); forgetPath(r); }
+  return true;
+}
+
+/**
+ * 手の武器の振りを進める（地面でも、踏み台の上から柵越しにでも同じ）：武器ごとの連撃（§44）で、段ごとに振りの長さ・傷・届く長さ・押し戻しが違う。
+ * reach は、振り抜いた時に敵へ当たる所か（地面では柵・石壁を挟まない、踏み台では前の柵の外に取りついている）。
+ */
+function swingOn(g: Game, r: Resident, foe: Game['undead'][number], dt: number, dmg: number, me: Brawl.Fighter, sk: number, now: number, reach: boolean): void {
+  const steps = COMBO[armsOf(r.job, r.age).kind], st = steps[Math.min(steps.length - 1, r.combo ?? 0)];
+  const was = r.attackT;
+  r.attackT += dt / st.t;
+  // 風を切る音は、溜めの後に振り出す瞬間に（溜めの始めではなく）。
+  if (was < Motion.MELEE_WIND && r.attackT >= Motion.MELEE_WIND) g.play(r.job === 'watchman' ? 'thrust' : 'swing', r.x, r.y, 0.4);
+  if (r.attackT < Motion.MELEE_HIT) return;
+  r.attackT = 0;
+  r.strikeT = 0;
+  // 技が高いほど短く、深手で長い（人ごとに拍子がずれる。§47）。連撃の中の段は詰め、最後の段の後に長く休む（§44）。
+  r.cooldown = chainGap(steps, r.combo ?? 0, swingGap(1.25, sk, r.hp < 40));
+  r.comboUntil = (r.combo ?? 0) + 1 < steps.length ? now + r.cooldown + CHAIN.window : undefined;
+  if (reach && dist(r.x, r.y, foe.x, foe.y) < 32 + st.range) {
+    strikeFoe(g, foe, dmg * st.dmg, Math.atan2(foe.y - r.y, foe.x - r.x), r.job === 'watchman' ? 'pierce' : 'blunt', { st, hit: HIT.melee, guardMul: GUARD_BITE[armsOf(r.job, r.age).kind], torch: dodgeB().torch(g, me) });
+    practice(g, r, 'fight', 1);
+  }
+}
+
+/** 次の振りを始める（間が明けていれば。スタミナが尽きていれば振れない。主人公と同じく重い段ほど使う。§44）。 */
+function startSwing(r: Resident, now: number): void {
+  if (r.cooldown > 0 || !fresh(r)) return;
+  const steps = COMBO[armsOf(r.job, r.age).kind];
+  r.combo = nextStep(steps, r.combo, r.comboUntil, now);
+  spend(r, staminaOf(r), STAMINA.attack * steps[r.combo].cost);
+  r.attackT = 0.001;
+}
+
+/**
+ * 踏み台の上から戦う（§36）：前の柵に取りついた敵がいれば、手の武器で柵越しに突く（矢を使わない）。
+ * いなければ、柵の前に寄った敵を弓で射る（届く遠さは短い。矢が尽きていれば射ない。石は落とさない）。戦っていれば true。
+ */
+function stepFight(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perch, dmg: number): boolean {
+  let foe = null as Game['undead'][number] | null, fd = 1e9;
+  for (const u of g.undead) {
+    if (u.deadT > 0 || u.burnT > 0 || !hits(W_FOOT, u) || !Watch.overFence(g, p, u)) continue;
+    const d = dist(u.x, u.y, p.x, p.y);
+    if (d < fd) { fd = d; foe = u; }
+  }
+  if (!foe) {
+    g.watchFoe.delete(r.id);
+    return (home.arrows ?? 0) >= 1 && shoot(g, r, dt, home, p, dmg);
+  }
+  g.watchFoe.set(r.id, foe.id); // 描く側が、弓ではなく手の武器を持たせる（motion.ts の holdOf）
+  const me: Brawl.Fighter = { kind: 'resident', id: r.id, x: r.x, y: r.y };
+  r.state = 'fight';
+  r.moving = false;
+  faceToward(r, foe.x, foe.y);
+  if (r.attackT > 0) swingOn(g, r, foe, dt, dmg, me, skillOf(r, 'fight'), nowOf(g), Watch.overFence(g, p, foe));
+  else startSwing(r, nowOf(g));
   return true;
 }
 
@@ -2385,8 +2416,8 @@ const HOLD_POST = 40;
 function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { x: number; y: number }, base = post): void {
   const alarm = Watch.callOf(g, home, footOf(g, r).x, footOf(g, r).y, base);
   const e = g.watchPerch.get(r.id);
-  // 矢も石も尽きたら、上にいても打つ手がないので、降りて地面で守る（§36）。
-  const armed = Watch.armed(home);
+  // 矢も石も尽きたら、上にいても打つ手がないので、降りて地面で守る（§36）。踏み台の上は手の武器で突けるので、尽きても残る。
+  const armed = Watch.armed(home) || !!e?.perch.fence;
   if (e) {
     r.moving = false;
     // 警鐘の間は破れ目に、叩かれている柵へ寄る間はその柵に射て届く高い所にだけ残る。叩かれなくなったら、そのために登った高い所からは
@@ -2456,7 +2487,7 @@ function standGuard(g: Game, r: Resident, dt: number, home: Settlement, post: { 
     const dx = at.x - home.x, dy = at.y - home.y;
     faceToward(r, at.x + dx, at.y + dy);
     // 叩かれている柵へ寄った時は、その柵に届くと決めた高い所の下でだけ登る。
-    if (!alarm && armed && (toStruck ? g.watchStruckGoing.get(r.id)?.perch : climbsAtFront(g, home, r))) {
+    if (!alarm && (armed || Watch.stepAt(g, home, at)) && (toStruck ? g.watchStruckGoing.get(r.id)?.perch : climbsAtFront(g, home, r))) {
       Watch.climb(g, home, r, at, dt);
       const e2 = g.watchPerch.get(r.id);
       if (e2 && toStruck) g.watchStruckPerch.set(r.id, e2);

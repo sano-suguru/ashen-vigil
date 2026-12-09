@@ -9,7 +9,7 @@ export type Stock = Record<Resource, number>;
 export type BuildingType =
   | 'chapel' | 'house' | 'storehouse' | 'well' | 'farm'
   | 'palisade' | 'palisade_gate' | 'stonewall' | 'stonewall_gate'
-  | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele';
+  | 'watchtower' | 'brazier' | 'noticeboard' | 'smithy' | 'graveplot' | 'ashstele' | 'fencestep';
 
 export interface Building {
   id: number;
@@ -66,6 +66,10 @@ export interface Building {
   patched?: boolean;
   /** 夜に破られた所を、住民が急ごしらえで塞いだ壁（荷車・薪・戸板の山。昼に直し切るまで。§36）。 */
   plug?: boolean;
+  /** 踏み台：前にある柵（建物 ID）。柵が破れたり塞がれたりしている間は、上から柵越しに戦えない（§36）。 */
+  fence?: number;
+  /** 柵：外から叩かれた・破られた夜の数（大工が踏み台を作る所を選ぶ。§36）。 */
+  struckNights?: number;
   /** 初めて継ぎはぎが残った日（これまでの早送りで、その年より前は継ぎはぎなしで描く。past.ts）。 */
   patchedDay?: number;
   /** 墓地に眠る人（住民 ID）。設計書 §19。 */
