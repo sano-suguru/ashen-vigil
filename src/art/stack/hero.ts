@@ -16,7 +16,7 @@ export function hero(l: Look, off: HeroOff, pose: string, f: number, r = 1, weap
   if (!m) {
     m = pose === 'down' ? laid(buildRes(l, { ...rigHero(l, off, 'down', 0, weapon), weapon }, r), 12) : buildRes(l, { ...(l.hurt ? wounded(l, pose, rigHero(l, off, pose, f, weapon)) : rigHero(l, off, pose, f, weapon)), weapon }, r);
     if (l.sick) sickSpots(m);
-    if (cache.size > 400) cache.delete(cache.keys().next().value!);
+    if (cache.size > 900) cache.delete(cache.keys().next().value!); // 武器を持つ住民もこの姿で描くので、住民と同じだけ持つ
     cache.set(key, m);
   }
   return m;

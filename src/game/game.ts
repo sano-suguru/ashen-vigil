@@ -47,6 +47,7 @@ import * as Events from './events';
 import * as Oath from './oath';
 import * as Werewolf from './werewolf';
 import * as Downed from './downed';
+import * as Hands from './hands';
 import { IRON_PER_PILE } from '../world/world';
 import { KIND_HOUSES } from './character';
 import { TRAITS } from '../world/traits';
@@ -109,7 +110,7 @@ const LIGHT_REFRESH = 0.1;
 const RIVER_STAGE = 3;
 
 /** 保存の版（§29：保存の形を変えたら一つ上げる。版が違う保存は読まずに捨てる）。 */
-export const SAVE_VERSION = 48;
+export const SAVE_VERSION = 50;
 /** 取り払われた建物の写しを残す年数（主人公の一生より長く）と、数の上限（保存を膨らませない。超えたら古い物から捨てる）。 */
 const GONE_KEEP_YEARS = 100, GONE_MAX = 400;
 
@@ -416,6 +417,10 @@ export class Game {
   watchStruckGoing = new Map<number, import('./watch').Struck>();
   /** 夜の守り手がいま狙っている敵（住民 ID → 敵の ID。目移りしないため。§47）。保存しない。 */
   watchFoe = new Map<number, number>();
+  /** 人の側が気づいた振りかぶりを弾くか（'r' + 住民 ID・'n' + 騎士 ID → 決め。brawl.ts。§44）。保存しない。 */
+  parryPlan = new Map<string, import('./brawl').ParryPlan>();
+  /** 武器を持つ住民と騎士の、盾か松明か（hands.ts。夜の間だけ）。 */
+  hands = new Map<string, import('./hands').Hand>();
   /** 夜の守り手が、道が見つからずに少しの間狙わない敵（住民 ID → 敵の ID → 狙わない終わりの時。夜明けに空にする。保存しない。§46）。 */
   watchFoeSkip = new Map<number, Map<number, number>>();
   /** 夜の守り手が、寄る先（回り込む先など）へ道が見つからず、少しの間まっすぐ寄る敵（住民 ID → 敵の ID → 終わりの時。夜明けに空にする。保存しない。§46）。 */
@@ -478,9 +483,10 @@ export class Game {
   hitStop = 0;
   /** 主人公が最後にアンデッドを斬ってからの残り秒（夜の守り手が踏みとどまる。§44）。保存しない。 */
   heroFightT = 0;
-  /** 主人公の一撃を当てている間だけ立つ（undead.ts の strikeByHero）。fire は松明、melee は手の武器。保存しない。 */
+  /** 主人公の一撃を当てている間だけ立つ（undead.ts の strikeByHero）。melee は手の武器。保存しない。 */
   heroStrike = false;
-  heroFire = false;
+  /** 松明を持つ手の一撃を当てている間だけ立つ（主人公・住民・騎士。undead.ts の strikeByHero と residents.ts の strikeFoe）。保存しない。 */
+  strikeFire = false;
   heroMelee = false;
   /** 主人公が最後にアンデッドを斬った所（離れた所で斬ってから持ち場へ来ても、踏みとどまらせないように）。保存しない。 */
   heroFightX = 0;
@@ -907,6 +913,7 @@ export class Game {
     tm?.mark('集落');
     Residents.update(this, dt);
     Downed.update(this, dt);
+    Hands.update(this, dt);
     tm?.mark('住民');
     Travel.update(this, dt);
     tm?.mark('旅人');

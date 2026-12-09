@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Body, Undead, Settlement, Resident } from './types';
 import { clamp, angleDiff, dist as dist_ } from '../core/math';
 import { friendlyPassable, wallBetween } from '../world/nav';
-import { damageUndead, strikeByHero, strikeWith, USTATS, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom } from './undead';
+import { damageUndead, strikeByHero, strikeWith, torchBlow, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom, dazeFoe, parried } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
@@ -22,6 +22,8 @@ import * as Jobs from './jobs';
 import * as Height from './height';
 import * as Downed from './downed';
 import { BOW_DRAW, DROP_WIND, plantsTorch } from './motion';
+import { COMBO, PARRY, PARRIABLE as PARRIABLE_, STAMINA, DODGE, HIT, GUARD_BITE, type ComboStep } from './arms';
+export { COMBO, PARRY };
 
 // 重い繰り返し（狙い・着いた矢）で使う物は手元に写す（CLAUDE.md）。
 const dist = dist_, lightAt = lightAt_;
@@ -50,8 +52,8 @@ export interface BodyInput {
 export const BODY = {
   speed: 56,
   blockSpeed: 26,
-  attackCost: 22,
-  dodgeCost: 26,
+  attackCost: STAMINA.attack,
+  dodgeCost: DODGE.cost,
   attackWind: 0.22,
   attackHit: 0.26,
   attackEnd: 0.64,
@@ -61,47 +63,18 @@ export const BODY = {
   spearRange: 44,
   spearArc: 0.45,
   damage: 30,
-  dodgeTime: 0.4,
-  dodgeSpeed: 175,
-  regen: 24,
+  dodgeTime: DODGE.time,
+  dodgeSpeed: DODGE.speed,
+  regen: STAMINA.regen,
   torchLight: 150,
   shieldLight: 58,
 };
 
-/**
- * 武器ごとの連撃（§44）。どの武器も同じ三連撃にせず、武器の個性を出す。
- * t は振りの長さの倍率、dmg は一撃の倍率、arc は斬る幅の倍率、range は届く長さに足す分、knock は押し戻しの倍率、
- * cost はスタミナの倍率、heavy は重い一撃（画面の揺れと止めを強め、構えを削る）、daze は屍者などを短くよろめかせる秒。
- * 剣：軽い二振りと、広く重い薙ぎの三連撃。槍：突きと、踏み込んで深く突く二連。棒：速い二連打の二打目でよろめかせる。
- * 仕事道具：連撃はなく、遅いが重い一振り。
- */
-type ComboStep = { t: number; dmg: number; arc: number; range: number; knock: number; cost: number; heavy?: boolean; daze?: number };
-const LIGHT: ComboStep = { t: 1, dmg: 1, arc: 1, range: 0, knock: 1, cost: 1 };
-export const COMBO: Record<Hero.WeaponKind, ComboStep[]> = {
-  sword: [
-    { ...LIGHT, t: 0.85, dmg: 0.85, cost: 0.75 },
-    { ...LIGHT, t: 0.85, dmg: 0.85, cost: 0.75 },
-    { t: 1.25, dmg: 1.5, arc: 1.5, range: 6, knock: 3, cost: 1.2, heavy: true },
-  ],
-  spear: [
-    { ...LIGHT, t: 0.9, dmg: 0.9, cost: 0.8 },
-    { t: 1.15, dmg: 1.35, arc: 1, range: 12, knock: 2.5, cost: 1.1, heavy: true },
-  ],
-  stick: [
-    { ...LIGHT, t: 0.75, dmg: 0.9, cost: 0.6 },
-    { ...LIGHT, t: 0.75, dmg: 0.9, cost: 0.6, daze: 0.6 },
-  ],
-  tool: [{ t: 1.2, dmg: 1.25, arc: 1.1, range: 0, knock: 2.2, cost: 1.15, heavy: true }],
-};
 /** 振り終えてから次の段へつなげられる秒。 */
 const COMBO_GAP = 0.3;
-/** パリィ（§44）：盾を構えた瞬間から window 秒の間に正面から受けた一撃は弾く。続けて構え直しても cd 秒は弾けない。stagger は弾かれた敵がよろめく秒。 */
-export const PARRY = { window: 0.18, cd: 0.6, stagger: 1.2, buffer: 0.15 } as const;
-// 敵ごとの繰り返しの中で使うので、手元の値に写す（CLAUDE.md）。undead.ts とは互いに読み込み合うので、USTATS は初めて使う時に写す。
+// 敵ごとの繰り返しの中で使うので、手元の値に写す（CLAUDE.md）。
 const STAND_HOLD = STAND_.hold;
-let ustats: typeof USTATS | undefined;
-/** 弾ける敵（重すぎる主・人狼・突進・下から来るもの・鴉は弾けない）。 */
-const PARRIABLE = new Set(['zombie', 'skeleton', 'bloated', 'hanged', 'banner', 'deadknight', 'armor', 'dog']);
+const PARRIABLE = PARRIABLE_;
 
 /** 今の連撃の段。 */
 export function comboStep(g: Game): ComboStep {
@@ -176,7 +149,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   if (k.slowT) k.slowT = Math.max(0, k.slowT - dt);
   k.invulnT = Math.max(0, k.invulnT - dt);
   if (k.staminaDelay > 0) k.staminaDelay -= dt;
-  else k.stamina = Math.min(k.maxStamina, k.stamina + BODY.regen * (gearDef(k, 'armor').regen ?? 1) * (gearDef(k, 'shield').regen ?? 1) * (k.blocking ? 0.35 : 1) * dt);
+  else k.stamina = Math.min(k.maxStamina, k.stamina + BODY.regen * (gearDef(k, 'armor').regen ?? 1) * (gearDef(k, 'shield').regen ?? 1) * (k.blocking ? STAMINA.guard : 1) * dt);
 
   const inp: BodyInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false, cancelDraw: true }; // 手を離さずに休む・時が流れるなら、引いた弓は放たない
 
@@ -246,7 +219,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   const guarding = k.offhand === 'shield' && (inp.block || (k.parryBuf ?? 0) > 0 || (k.parryT ?? 0) > 0);
   if (guarding || inp.dodge) { k.comboQ = false; if (guarding) k.comboGapT = 0; } // 構えている間・回避を押した時は、溜めた次の段を出さない（盾を下ろして振らない・回避を呑まない）。構えたら連撃は切れる
   const queued = k.action === 'none' && k.comboQ;
-  if ((inp.attack || queued) && !inp.dodge && k.action === 'none' && k.stamina >= 10) {
+  if ((inp.attack || queued) && !inp.dodge && k.action === 'none' && k.stamina >= STAMINA.min) {
     const wk = Hero.weaponOf(g).kind, steps = COMBO[wk];
     // 持ち替えた時は、新しい武器の一段目から（前の武器の段の続きにしない）。
     const next = (k.comboQ || (k.comboGapT ?? 0) > 0) && k.comboW === wk ? (k.combo ?? 0) + 1 : 0;
@@ -262,7 +235,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     k.actionT = 0;
     k.hitDone = false;
     k.stamina = Math.max(0, k.stamina - BODY.attackCost * st.cost); // 重い段で大きく割り込まない
-    k.staminaDelay = 0.8;
+    k.staminaDelay = STAMINA.delay;
     const ax = inp.aimX - k.x, ay = inp.aimY - k.y;
     if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
     g.play(Hero.weaponOf(g).kind === 'spear' ? 'thrust' : 'swing', k.x, k.y, st.heavy ? 1.25 : 1);
@@ -270,7 +243,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
 
   // 回避。
   const canDodge = k.action === 'none' || (k.action === 'attack' && k.actionT > BODY.attackHit + 0.05) || k.action === 'hurt';
-  if (inp.dodge && canDodge && k.stamina >= 10) {
+  if (inp.dodge && canDodge && k.stamina >= STAMINA.min) {
     let dx = inp.mx, dy = inp.my;
     if (dx * dx + dy * dy < 0.01) { dx = -Math.cos(k.facing); dy = -Math.sin(k.facing); }
     const l = Math.hypot(dx, dy) || 1;
@@ -278,9 +251,9 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     k.dodgeVy = (dy / l) * BODY.dodgeSpeed;
     k.action = 'dodge';
     k.actionT = 0;
-    k.invulnT = 0.3;
+    k.invulnT = DODGE.invuln;
     k.stamina -= BODY.dodgeCost * (gearDef(k, 'shield').dodgeCost ?? 1);
-    k.staminaDelay = 0.7;
+    k.staminaDelay = DODGE.delay;
     g.play('dodge', k.x, k.y);
     g.addFx({ kind: 'dust', x: k.x, y: k.y, z: 0, life: 0.5 });
   }
@@ -331,28 +304,25 @@ function swingHit(g: Game): void {
     g.heroFightT = STAND_HOLD; // 構えや鎧に受けられた一撃も、そばで戦っている
     g.heroFightX = k.x; g.heroFightY = k.y;
     const sw = gearDef(k, 'sword');
+    const bite = GUARD_BITE[wk] * (sw.guardDmg ?? 1); // 構えを削る強さは手の物と剣の出来で決まる（住民・騎士と同じ）
     let dmg = BODY.damage * (sw.dmg ?? 1) * Hero.attackMul(g) * st.dmg;
-    if (u.kind === 'wraith' && k.offhand === 'torch') dmg *= 1.6;
-    if (u.kind === 'cart' && k.offhand === 'torch') dmg *= CART.torch; // 死者の荷車は木なので燃える（設計書 §28）
-    if (u.kind === 'tree' && k.offhand === 'torch') { dmg *= TREE.torch; u.fireT = TREE.burn; } // 穢れの樹は枯れ木なので燃え移る（設計書 §28）
-    // 凍え屍は火に弱い（設計書 §19）。
-    if (u.variant === 'frost') dmg *= k.offhand === 'torch' ? 1.6 : 0.8;
+    dmg *= torchBlow(u, k.offhand === 'torch'); // 死霊・荷車・穢れの樹・凍え屍には火が効く（住民・騎士と同じ）
     if (u.kind === 'wraith') dmg *= sw.wraith ?? 1;
     // 空の鎧：どこから斬っても構えで受け、構えが尽きて膝をついた間は倍で通る（設計書 §28）。
     if (u.kind === 'armor') {
       strikeByHero(g, true, k.offhand === 'torch', true);
-      strikeArmor(g, u, dmg, sw.guardDmg ?? 1);
+      strikeArmor(g, u, dmg, bite);
       strikeByHero(g, false);
       continue;
     }
     // 骸骨兵・屍騎士・構えを持つ主は、正面からの攻撃を盾で受ける。
     if (guardsFrom(u, Math.atan2(k.y - u.y, k.x - u.x))) {
-      u.guard -= dmg * (sw.guardDmg ?? 1) * (st.heavy ? 1.5 : 1); // 重い一撃は構えを大きく削る
+      u.guard -= dmg * bite * (st.heavy ? 1.5 : 1); // 重い一撃は構えを大きく削る
       u.cooldown = Math.max(u.cooldown, 0.4);
       g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 12, life: 0.25 });
       if (u.guard <= 0) {
         u.guard = 0;
-        u.staggerT = 2.4;
+        u.staggerT = HIT.melee.broke;
         u.winding = false;
         g.play('guard_break', u.x, u.y);
         // 構えが崩れた：割れる音と飛び散る火花、よろめく姿で見せる（文字では書かない）。
@@ -362,15 +332,9 @@ function swingHit(g: Game): void {
     }
     strikeByHero(g, true, k.offhand === 'torch', true);
     if (u.segs) strikeWorm(g, u, dmg, node);
-    else damageUndead(g, u, dmg, Math.cos(a) * 10 * st.knock, Math.sin(a) * 10 * st.knock);
+    else damageUndead(g, u, dmg, Math.cos(a) * HIT.melee.knock * st.knock, Math.sin(a) * HIT.melee.knock * st.knock);
     // 棒の二打目：構えのない敵を短くよろめかせる。
-    //   よろめくのは弾ける者と同じ（祭壇の主・屍馬・人狼など重い者は止まらない）。跳ぶ最中の獣は、その跳びを打ち切る（よろめきの後に続きを跳ばない）。
-    if (st.daze && u.hp > 0 && u.maxGuard <= 0 && !u.boss && !u.segs && PARRIABLE.has(u.kind)) {
-      u.staggerT = Math.max(u.staggerT, st.daze);
-      u.winding = false; u.attackT = 0;
-      if ((u.crouchT ?? 0) > 0 || (u.leapT ?? 0) > 0 || (u.dashT ?? 0) > 0) u.cooldown = Math.max(u.cooldown, (ustats ??= USTATS)[u.kind].cd); // 打ち切った跳びは、跳び終えた時と同じく間を置く
-      u.crouchT = undefined; u.leapT = undefined; u.dashT = undefined; u.rearT = undefined;
-    }
+    if (st.daze) dazeFoe(u, st.daze);
     strikeByHero(g, false);
     // 溺れ屍は斬られると泥を撒き、主人公の足を少し遅くする。
     if (u.variant === 'drowned') {
@@ -465,19 +429,8 @@ function parry(g: Game, fromX: number, fromY: number, by: string): boolean {
   }
   if (!u) return false;
   k.parryT = 0;
-  u.staggerT = Math.max(u.staggerT, PARRY.stagger);
-  u.winding = false;
-  u.attackT = 0;
-  // 構えは弾かれている間だけ崩れ、立ち直れば弾かれる前の構えに戻る（削った構えが、弾いたことで満ちて戻らないように）。
-  //   空の鎧はよろめくだけで、鎧の固さは崩れない（弾いただけで膝をつかせず、構えを削る手順を飛ばさない。§28）。
-  if (u.maxGuard > 0 && u.kind !== 'armor') { if (u.guard > 0) u.parryGuard = Math.max(u.parryGuard ?? 0, u.guard); u.guard = 0; }
-  const a = Math.atan2(u.y - k.y, u.x - k.x);
-  u.kbX = (u.kbX ?? 0) + Math.cos(a) * 14;
-  u.kbY = (u.kbY ?? 0) + Math.sin(a) * 14;
-  g.play('guard_break', u.x, u.y);
-  // 火花は盾の縁に沿って、打った者の方へ扇に並べる（§15：散らさず、弾いた所と向きが分かる形に）。
-  for (let i = 0; i < 4; i++) { const b = a + (i - 1.5) * 0.4; g.addFx({ kind: 'spark', x: k.x + Math.cos(b) * 9, y: k.y + Math.sin(b) * 9, z: 10 + (i % 2) * 4, life: 0.35 }); }
-  g.kick(0.2, a);
+  parried(g, u, k.x, k.y);
+  g.kick(0.2, Math.atan2(u.y - k.y, u.x - k.x));
   g.hitStop = Math.max(g.hitStop, 0.09);
   g.heroFightT = STAND_HOLD;
   g.heroFightX = k.x; g.heroFightY = k.y;
@@ -680,7 +633,7 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   if (!bow && !stone) { e.draw = 0; e.aim = null; return true; }
   if (e.draw <= 0) {
     // 押した時だけ引き始める（押したまま登り切っても射ない）。
-    if (inp.attack && e.loose === 0 && k.stamina >= 10) { e.draw = 0.001; e.aim = null; e.tx = e.ty = undefined; e.ammo = bow ? 'bow' : 'stone'; }
+    if (inp.attack && e.loose === 0 && k.stamina >= STAMINA.min) { e.draw = 0.001; e.aim = null; e.tx = e.ty = undefined; e.ammo = bow ? 'bow' : 'stone'; }
     return true;
   }
   // 引き始めた時の矢・石が引いている間に尽きた（ほかの者が射た）なら、放たずにやめる。
@@ -719,7 +672,7 @@ function loose(g: Game, inp: BodyInput, t: Undead | null, bow: boolean): void {
   const { x: tx, y: ty } = landing(g, inp, t, bow);
   const d = dist(p.x, p.y, tx, ty);
   k.stamina = Math.max(0, k.stamina - BODY.attackCost);
-  k.staminaDelay = 0.8;
+  k.staminaDelay = STAMINA.delay;
   e.loose = 0.001;
   // 台に備えた弓・石で射るので、手にしている武器の強さは掛けない（技と生まれの強さだけ）。
   const dmg = BODY.damage * (Hero.attackMul(g) / Hero.weaponOf(g).mul) * (bow ? 1 : STONE_DMG);

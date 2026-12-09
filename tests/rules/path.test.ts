@@ -11,6 +11,7 @@ import * as Village from '../../src/game/village';
 import { G_WATER } from '../../src/world/world';
 import { Rng } from '../../src/core/rng';
 import { newGame, teleport, toDay, standSpot, adultOf, STEP } from '../helpers/game';
+import { cpuMs } from '../helpers/cpu';
 
 /** (gx, gy) の格子から右下へ探して、住民が通れる格子。 */
 function freeCell(g: Game, gx: number, gy: number): number {
@@ -402,9 +403,9 @@ describe('アンデッドの進路（流れ場）', () => {
     const f = new FlowField();
     let best = Infinity;
     for (let i = 0; i < 4; i++) {
-      const t = performance.now();
+      const t = cpuMs();
       f.compute(w, s.x, s.y, RAID_RANGE + 60, [{ x: s.x, y: s.y }], wallCost);
-      best = Math.min(best, performance.now() - t);
+      best = Math.min(best, cpuMs() - t);
     }
     expect(best).toBeLessThan(50);
   });
@@ -426,9 +427,9 @@ describe('陸のつながり', () => {
     const sx = g.home.gates[0].x + 60, sy = g.home.gates[0].y;
     expect(sameLand(w, sx, sy, cx, cy)).toBe(false);
     expect(sameLand(w, sx, sy, cx + 200, cy)).toBe(true);
-    const t = performance.now();
+    const t = cpuMs();
     expect(findPath(w, sx, sy, cx, cy, -1, 400000)).toBeNull();
-    expect(performance.now() - t).toBeLessThan(50);
+    expect(cpuMs() - t).toBeLessThan(50);
   });
 
   /** 集落から離れた所に、物も水もない平らな所を作り、そのまわりに木の輪を立てる（輪の中は木で囲まれた空き地）。 */

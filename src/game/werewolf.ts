@@ -226,6 +226,8 @@ export function turn(g: Game, r: Resident): Undead {
     n.moving = false;
     n.action = 'none';
     n.actionT = 0;
+    n.combo = undefined;
+    n.dodge = undefined; // 振りかけ・跳び退きかけのまま、人へ戻った所で続きを始めない（主人公と同じ）
     n.path = [];
     n.pathFor = '';
     n.patrol = -1;

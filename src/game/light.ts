@@ -3,13 +3,17 @@ import type { Game } from './game';
 import { isStanding } from './buildings';
 import { lightRadius, plantedTorch } from './body';
 import { altarUp } from './miasma';
-import { onWatch, poseOf, heroPose, heroTorchLit } from './watch';
+import { poseOf, heroPose, heroTorchLit } from './watch';
 import { lampCount } from './keepsakes';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z } from './constants';
 import { MODEL_DATA } from './footprint-data';
 import { hordeEvening, hordeFires } from './horde';
 import { tendings } from './motion';
 import { darkness } from './time';
+import { holdsTorch as holdsTorch_ } from './hands';
+// 人ごとに読むので、手元に写す（CLAUDE.md「テストを書く時」）。
+let holdsTorchL: typeof holdsTorch_ | undefined;
+const holdsTorch: typeof holdsTorch_ = (g, key) => (holdsTorchL ??= holdsTorch_)(g, key);
 
 const fellBy = fellBy_; // 建物ごとの繰り返しで呼ぶので、手元に写す
 import { forging, hasBlacksmith } from './expedition';
@@ -172,16 +176,15 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   if (hordeEvening(g)) for (const p of hordeFires(g)) if (near(p.x, p.y)) out.push({ x: p.x, y: p.y, z: 12, r: 110, flicker: 1, warm: 1, power: 0.9, fire: true });
   for (const n of g.npcs) {
     if (!npcAfoot(g, n) || !near(n.x, n.y)) continue;
-    // NPC の騎士は夜に松明を持つ。
-    if (g.night) out.push({ x: n.x, y: n.y, z: 14, r: 130, flicker: 1, warm: 1, power: 1.1, fire: true, person: true });
+    // NPC の騎士は、暗がりで松明を持つ（盾か松明か。hands.ts）。
+    if (holdsTorch(g, 'n' + n.id)) out.push({ x: n.x, y: n.y, z: 14, r: 130, flicker: 1, warm: 1, power: 1.1, fire: true, person: true });
   }
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !near(r.x, r.y)) continue;
     if (r.trip) continue;
-    // 見張りと、夜の夜番（§36）は松明を持つ。高い所に上がっていれば、そこで灯る。
-    if (r.job === 'watchman' || (g.night && onWatch(g, r))) {
-      const p = poseOf(g, r);
-      out.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true, person: true });
+    // 暗がりで松明を持つ者だけが灯る（盾か松明か。hands.ts）。見張り台・石壁の上（登り降りの途中も）では弓か石を持つので灯らない（主人公と同じ）。
+    if (!poseOf(g, r) && holdsTorch(g, 'r' + r.id)) {
+      out.push({ x: r.x, y: r.y, z: 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true, person: true });
     }
   }
   // 手当ての光（§40）：かざした手から受ける者へかけて、祈りの金色が淡く灯る。灯り始めは小さく、0.6 秒で満ちる。死霊は弱らない。
@@ -213,10 +216,11 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   return out;
 }
 
-/** その地点の明るさ（死霊への効き目）0..1。 */
-export function lightAt(g: Game, x: number, y: number): number {
+/** その地点の明るさ（死霊への効き目）0..1。fixed なら置いてある灯りだけ（人の持つ松明を数えない。盾か松明かを決める時。hands.ts）。 */
+export function lightAt(g: Game, x: number, y: number, fixed = false): number {
   let best = 0;
   for (const l of lightSources(g, true)) {
+    if (fixed && l.person) continue;
     const d = Math.hypot(l.x - x, l.y - y);
     if (d >= l.r) continue;
     best = Math.max(best, (1 - d / l.r) * l.power);

@@ -1,6 +1,7 @@
 // 屍喰い鴉（設計書 §28）：弔われない亡骸が 30 秒ほど野ざらしになると、三〜五羽の群れが降りてくる（昼でも夜でも）。
 // 亡骸をついばむと、その晩に起き上がる。亡骸のまわりに来た者へ急降下してつつく（感染しない）。
 // 一羽は一太刀で落ち、斬られると残りは散って舞う。亡骸が弔われると飛び去る。
+import { bodyOf } from '../../src/game/arms';
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Corpse, Undead } from '../../src/game/types';
@@ -113,7 +114,7 @@ describe('屍喰い鴉', () => {
     });
     expect(r.hp).toBeLessThan(100);
     expect(r.alive).toBe(true);
-    expect(worst).toBeLessThanOrEqual(CROW.hit);
+    expect(worst).toBeLessThanOrEqual(CROW.hit * 100 / bodyOf(r.job, r.age).hp + 1e-9); // 健康は体の大きさに対する割合（§44）
     expect(r.infectedDay).toBeUndefined();
   });
 
