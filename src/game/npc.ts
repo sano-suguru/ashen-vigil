@@ -25,7 +25,7 @@ import * as Werewolf from './werewolf';
 import * as Watch from './watch';
 import * as Brawl from './brawl';
 import { knightBody } from './whereabouts';
-import { COMBO, CHAIN as CHAIN_, STAMINA, bodyOf, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, type ComboStep } from './arms';
+import { COMBO, CHAIN as CHAIN_, STAMINA, bodyOf, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, HIT, type ComboStep } from './arms';
 // 騎士ごとに毎コマ使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
 const SWORD = COMBO.sword, CHAIN = CHAIN_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_;
 /** 騎士の体（主人公の騎士と同じ。§44）。 */
@@ -395,11 +395,9 @@ function aimFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean, wits: numb
 /** 騎士の一振りが敵に届く（確かめからも呼ぶ）。st は連撃の段（§44。省けば一段目の重さのない一振り）。 */
 export function swing(g: Game, n: NpcKnight, u: Undead, st: ComboStep = PLAIN): void {
   if (dist(n.x, n.y, u.x, u.y) > SWING_REACH + st.range || wallBetween(g.world, n.x, n.y, u.x, u.y)) { g.play('swing', n.x, n.y, 0.4); return; }
-  // 当たり方（空の鎧・盾の向き・構えを重い段で大きく削る）は住民の一撃と同じ（§28）。剣は押し戻しが強く、構えを崩せば長くよろめかせる。
-  Residents.strikeFoe(g, u, DAMAGE * st.dmg, Math.atan2(u.y - n.y, u.x - n.x), 'cut', st, SWORD_KNOCK, SWORD_BREAK);
+  // 当たり方（空の鎧・盾の向き・構えを重い段で大きく削る・押し戻し）は、誰の手の武器でも同じ（§28）。
+  Residents.strikeFoe(g, u, DAMAGE * st.dmg, Math.atan2(u.y - n.y, u.x - n.x), 'cut', st, HIT.melee);
 }
-/** 騎士の剣の押し戻しの強さと、構えを崩した時のよろめきの秒。 */
-const SWORD_KNOCK = 8, SWORD_BREAK = 2.2;
 const PLAIN: ComboStep = { t: 1, dmg: 1, arc: 1, range: 0, knock: 1, cost: 1 };
 
 /** 騎士の剣の連撃の段（§44）。 */

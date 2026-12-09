@@ -72,6 +72,12 @@ export const COMBO: Record<WeaponKind, ComboStep[]> = {
   tool: [{ t: 1.2, dmg: 1.25, arc: 1.1, range: 0, knock: 2.2, cost: 1.15, heavy: true }],
 };
 
+/**
+ * 一撃が敵に当たった時の押し戻しの強さ（knock。連撃の段の knock を掛ける）と、構えを崩した時に敵がよろめく秒（broke）。
+ * 打つ者で変えない（§28）：手の武器は誰が振っても同じで、武器ごとの違いは連撃の段で付ける。矢・石は手の武器より軽い。
+ */
+export const HIT = { melee: { knock: 10, broke: 2.4 }, shot: { knock: 5, broke: 2 } } as const;
+
 /** パリィ：構えた瞬間から window 秒の間に正面から受けた一撃は弾く。続けて構え直しても cd 秒は弾けない。stagger は弾かれた敵がよろめく秒。 */
 export const PARRY = { window: 0.18, cd: 0.6, stagger: 1.2, buffer: 0.15 } as const;
 

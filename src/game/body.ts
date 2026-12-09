@@ -20,7 +20,7 @@ import { strikeFoe, ARROW_STUCK } from './residents';
 import * as Height from './height';
 import * as Downed from './downed';
 import { BOW_DRAW, DROP_WIND, plantsTorch } from './motion';
-import { COMBO, PARRY, PARRIABLE as PARRIABLE_, STAMINA, DODGE, type ComboStep } from './arms';
+import { COMBO, PARRY, PARRIABLE as PARRIABLE_, STAMINA, DODGE, HIT, type ComboStep } from './arms';
 export { COMBO, PARRY };
 
 // 重い繰り返し（狙い・着いた矢）で使う物は手元に写す（CLAUDE.md）。
@@ -323,7 +323,7 @@ function swingHit(g: Game): void {
       g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 12, life: 0.25 });
       if (u.guard <= 0) {
         u.guard = 0;
-        u.staggerT = 2.4;
+        u.staggerT = HIT.melee.broke;
         u.winding = false;
         g.play('guard_break', u.x, u.y);
         // 構えが崩れた：割れる音と飛び散る火花、よろめく姿で見せる（文字では書かない）。
@@ -333,7 +333,7 @@ function swingHit(g: Game): void {
     }
     strikeByHero(g, true, k.offhand === 'torch', true);
     if (u.segs) strikeWorm(g, u, dmg, node);
-    else damageUndead(g, u, dmg, Math.cos(a) * 10 * st.knock, Math.sin(a) * 10 * st.knock);
+    else damageUndead(g, u, dmg, Math.cos(a) * HIT.melee.knock * st.knock, Math.sin(a) * HIT.melee.knock * st.knock);
     // 棒の二打目：構えのない敵を短くよろめかせる。
     if (st.daze) dazeFoe(u, st.daze);
     strikeByHero(g, false);
