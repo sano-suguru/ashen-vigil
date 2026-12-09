@@ -800,7 +800,21 @@ export class Renderer {
       }
       if (ps.x > x0 && ps.x < x1 && ps.y > y0 && ps.y < y1) return true;
     }
-    return false;
+    // 手前の木（森の中に立つ灯りの消えない礼拝堂の窓と灯塔の灯は、まわりの木に隠れる向きがある）。
+    let hidden = false;
+    g.world.eachPropNear(p.x - 120, p.y - 120, p.x + 120, p.y + 120, (i) => {
+      const t = g.world.props[i];
+      if (hidden || t.kind !== 'tree' || t.hidden || t.amount <= 0 || cam.toScreen(t.x, t.y, 0).y <= base) return;
+      const md = stackModel('tree', t.variant, false), sc = PROP_SCALE.tree * growScale(t.grow);
+      const hw = (md.w / 2) * sc, top = this.modelTop('tree', t.variant) / BUILDING_SCALE * sc;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const [dx, dy] of [[-hw, -hw], [hw, -hw], [hw, hw], [-hw, hw]]) for (const z of [0, top]) {
+        const q = cam.toScreen(t.x + dx, t.y + dy, z);
+        x0 = Math.min(x0, q.x); x1 = Math.max(x1, q.x); y0 = Math.min(y0, q.y); y1 = Math.max(y1, q.y);
+      }
+      if (ps.x > x0 && ps.x < x1 && ps.y > y0 && ps.y < y1) hidden = true;
+    });
+    return hidden;
   }
 
   /** 光る物：火の芯・穢れた祭壇の刻印・色ガラスの窓。 */
@@ -824,9 +838,9 @@ export class Renderer {
       const s = cam.toScreen(l.x, l.y, l.z + 4), wv = this.lightWaver[i];
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 9 * (1 + (wv - 1) * 1.3), '255,200,120', Math.min(1, dk * wv));
     });
-    // 灯の芯（礼拝堂の灯室の灯・灯籠）：灯りの色で、灯そのものを光らせる。
+    // 灯の芯（灯りの消えない礼拝堂の灯塔の灯）：灯りの色で、灯そのものを光らせる。手前の建物や木に隠れた時は光らせない。
     this.frameLights.forEach((l, i) => {
-      if (!l.core || dk <= 0.05) return;
+      if (!l.core || dk <= 0.05 || this.paneHidden(g, { x: l.x, y: l.y, z: l.z, nx: 0, ny: 0 }, true)) return;
       const s = cam.toScreen(l.x, l.y, l.z), wv = this.lightWaver[i];
       const rgb = (l.color ?? [1, 0.8, 0.5]).map((v) => Math.round(Math.min(255, v * 255 + 30))).join(',');
       blob(s.x * sc, s.y * sc, cam.zoom * sc * l.core * wv, rgb, Math.min(1, dk * wv));

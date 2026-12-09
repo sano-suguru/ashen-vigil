@@ -161,13 +161,18 @@ describe('灯りの消えない礼拝堂', () => {
     const g = newGame();
     const s = g.world.sites.find((o) => o.kind === 'special')!;
     s.special = 'lamp';
-    g.body.x = s.x; g.body.y = s.y + 150;
     const k = PROP_SCALE.landmark, L = LAMP_CHAPEL;
+    const near = () => fresh(g).filter((o) => Math.hypot(o.x - s.x, o.y - s.y) < 120);
+    g.body.x = s.x; g.body.y = s.y + 150;
+    expect(near().filter((o) => o.pane), '昼は窓が灯らない').toHaveLength(0);
+    toDusk(g);
+    run(g, 120, { until: () => g.night });
+    g.body.x = s.x; g.body.y = s.y + 150;
     const m = buildModel('landmark', SPECIAL_IDS.indexOf('lamp'));
     expect([m.w, m.d]).toEqual([...L.size]);
     const toModel = (o: { x: number; y: number; z: number }) => [Math.floor((o.x - s.x) / k + L.size[0] / 2), Math.floor((o.y - s.y) / k + L.size[1] / 2), Math.floor(o.z / k)];
     const isGlass = (v: number) => LAMP_GLASS.some((c) => Math.abs(((v >> 8) & 255) - ((c >> 8) & 255)) < 40 && ((v >> 16) & 255) > ((v & 255) + 40));
-    const ls = fresh(g).filter((o) => Math.hypot(o.x - s.x, o.y - s.y) < 120 && o.night);
+    const ls = near().filter((o) => o.night);
     // 芯を光らせる灯塔の灯は、模型の灯の上にあり、身廊の屋根より高い。
     const cores = ls.filter((o) => o.core);
     expect(cores).toHaveLength(1);

@@ -216,7 +216,7 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   // 燻る館の灯りは、模型（burntManor）の床に散らした燠火の真ん中（54×46 の模型の (25, 29) 辺り × 2.5）に置く。
   for (const s of g.world.sites) {
     if (!s.special || !near(s.x, s.y)) continue;
-    if (s.special === 'lamp') lampChapelLights(s, out);
+    if (s.special === 'lamp') lampChapelLights(s, out, g.night);
     else if (s.special === 'beacon') out.push({ x: s.x, y: s.y, z: 130, r: 160, flicker: 1, warm: 1, power: 0.6, fire: true });
     else if (s.special === 'inn') out.push({ x: s.x + 30, y: s.y + 24, z: 10, r: 110, flicker: 1, warm: 1, power: 0.7, fire: true });
     else if (s.special === 'manor') out.push({ x: s.x - 4, y: s.y + 16, z: 6, r: 120, flicker: 0.8, warm: 1, power: 0.3, color: [1, 0.45, 0.2], fire: true });
@@ -245,12 +245,14 @@ export function lightAt(g: Game, x: number, y: number, fixed = false): number {
  * 灯りの消えない礼拝堂の灯（目印の模型 LAMP_CHAPEL の灯と窓の位置を、目印の大きさで世界に写す。目印は回さない）。
  * 死霊を弱らせるのは礼拝堂を包む大きな灯り一つで、灯塔の灯と窓は見た目だけ。灯塔の灯は高いので、森の上から遠くまで見える。
  */
-function lampChapelLights(s: { x: number; y: number }, out: LightSource[]): void {
+function lampChapelLights(s: { x: number; y: number }, out: LightSource[], night: boolean): void {
   const L = LAMP_CHAPEL, k = PROP_SCALE.landmark;
   const wx = (mx: number) => s.x + (mx - L.size[0] / 2) * k, wy = (my: number) => s.y + (my - L.size[1] / 2) * k;
   out.push({ x: s.x, y: s.y + 10, z: 20, r: 170, flicker: 0.3, warm: 1, power: 0.9, color: PRAYER, night: true });
   const [lx, ly, lz] = L.lamp;
   out.push({ x: wx(lx + 0.5), y: wy(ly + 0.5), z: (lz + 0.5) * k, r: 130, flicker: 0.25, warm: 1, power: 0, color: PRAYER, night: true, core: 10 });
+  // 窓の光は夜だけ（村の聖堂の窓と同じ。夕暮れの暗がりに、向こう向きの窓の光を置かない）。
+  if (!night) return;
   const [rx, ry, rz] = L.rose;
   const rose = { x: wx(rx + 0.5), y: wy(ry + 1), z: (rz + 0.5) * k, nx: 0, ny: 1 };
   out.push({ x: rose.x, y: rose.y + 14, z: 4, r: 36, flicker: 0.2, warm: 0, power: 0, color: PRAYER, night: true, pane: rose });
