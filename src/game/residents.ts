@@ -2140,18 +2140,19 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
 }
 
 /**
- * 槍の一突き・矢の一本が敵に当たる（a は打った者から敵への向き）。空の鎧は鎧で受ける。骸骨兵・屍騎士・構えを持つ主は、
+ * 住民の一突き・矢の一本・騎士の一振りが敵に当たる（a は打った者から敵への向き）。空の鎧は鎧で受ける。骸骨兵・屍騎士・構えを持つ主は、
  * 主人公の剣と同じく、向いている側から来た一撃を盾で受けて構えが削れ、横・後ろからなら体力に通る（§28）。
+ * kb は押し戻しの強さ、broke は構えを崩した時のよろめきの秒（騎士の剣は住民より強い）。
  */
-export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number, style: Strike, st?: ComboStep): void {
+export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number, style: Strike, st?: ComboStep, kb = 5, broke = 2): void {
   if (foe.kind === 'armor') strikeArmor(g, foe, dmg);
   else if (guardsFrom(foe, a + Math.PI)) {
     foe.guard -= dmg * (st?.heavy ? 1.5 : 1); // 連撃の重い段は構えを大きく削る（主人公の重い一撃と同じ。§44）
     g.play('block', foe.x, foe.y, 0.6);
-    if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = 2; foe.winding = false; g.play('guard_break', foe.x, foe.y); } // 構えも崩れる（主人公・騎士が崩した時と同じ）
+    if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = broke; foe.winding = false; g.play('guard_break', foe.x, foe.y); } // 構えも崩れる（主人公・騎士が崩した時と同じ）
   } else {
-    const kb = 5 * (st?.knock ?? 1);
-    strikeWith(style); damageUndead(g, foe, dmg, Math.cos(a) * kb, Math.sin(a) * kb); strikeWith('cut');
+    const k = kb * (st?.knock ?? 1);
+    strikeWith(style); damageUndead(g, foe, dmg, Math.cos(a) * k, Math.sin(a) * k); strikeWith('cut');
     if (st?.daze) dazeFoe(foe, st.daze); // 棒の二打目
   }
 }

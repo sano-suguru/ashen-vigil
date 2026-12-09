@@ -9,7 +9,6 @@ import * as Gate from './gate';
 import { dayLen, mendRate } from './time';
 import { RING_R } from './constants';
 import { chapelOf } from './settlement';
-import { damageUndead, strikeArmor, guardsFrom } from './undead';
 import { altarUp } from './miasma';
 import * as Miasma from './miasma';
 import { leashRadius, lordName, smithy, hasBlacksmith, GEAR, forgeIron, FORGE_TIME, pileLeft, ALTAR_TIME, SMITHY_UPGRADE, knightsNeedTier, heroNextIron } from './expedition';
@@ -395,19 +394,12 @@ function aimFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean, wits: numb
 
 /** 騎士の一振りが敵に届く（確かめからも呼ぶ）。st は連撃の段（§44。省けば一段目の重さのない一振り）。 */
 export function swing(g: Game, n: NpcKnight, u: Undead, st: ComboStep = PLAIN): void {
-  const a = Math.atan2(u.y - n.y, u.x - n.x);
   if (dist(n.x, n.y, u.x, u.y) > SWING_REACH + st.range || wallBetween(g.world, n.x, n.y, u.x, u.y)) { g.play('swing', n.x, n.y, 0.4); return; }
-  const dmg = DAMAGE * st.dmg;
-  if (u.kind === 'armor') { strikeArmor(g, u, dmg); return; } // 空の鎧（設計書 §28）
-  // 骸骨兵・屍騎士・構えを持つ主は、主人公の剣と同じく、向いている側から来た一撃を盾で受ける（§28）。
-  if (guardsFrom(u, a + Math.PI)) {
-    u.guard -= dmg * (st.heavy ? 1.5 : 1); // 重い段は構えを大きく削る（主人公と同じ）
-    g.play('block', u.x, u.y, 0.6);
-    if (u.guard <= 0) { u.guard = 0; u.staggerT = 2.2; u.winding = false; g.play('guard_break', u.x, u.y); }
-    return;
-  }
-  damageUndead(g, u, dmg, Math.cos(a) * 8 * st.knock, Math.sin(a) * 8 * st.knock);
+  // 当たり方（空の鎧・盾の向き・構えを重い段で大きく削る）は住民の一撃と同じ（§28）。剣は押し戻しが強く、構えを崩せば長くよろめかせる。
+  Residents.strikeFoe(g, u, DAMAGE * st.dmg, Math.atan2(u.y - n.y, u.x - n.x), 'cut', st, SWORD_KNOCK, SWORD_BREAK);
 }
+/** 騎士の剣の押し戻しの強さと、構えを崩した時のよろめきの秒。 */
+const SWORD_KNOCK = 8, SWORD_BREAK = 2.2;
 const PLAIN: ComboStep = { t: 1, dmg: 1, arc: 1, range: 0, knock: 1, cost: 1 };
 
 /** 騎士の剣の連撃の段（§44）。 */
