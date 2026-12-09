@@ -283,6 +283,12 @@ function lampChapel(): VoxelModel {
   m.box(lx - 1, ly - 1, 2, lx + 1, ly + 1, lz - 4, (x, y, z) => masonry(x + y, z, S + 6, x, y, { moss: z < 8 ? 0.8 : 0.2 }));
   const floor = lz - 3, cap = lz + 4;
   m.box(lx - 2, ly - 2, floor, lx + 2, ly + 2, floor, (x, y, z) => (Math.abs(x - lx) === 2 || Math.abs(y - ly) === 2 ? jit(C.stoneLight[1], x, y, z, 0.05) : jit(C.stoneDark[0], x, y, z, 0.05)));
+  // 尖り屋根は灯室より先に組む（屋根の殻の軒は下へ厚く、あとから灯室の壁とアーチで上書きする）。
+  const sp: RoofSpec = {
+    x0: lx - 2, y0: ly - 2, x1: lx + 2, y1: ly + 2, z0: cap + 2, axis: 'x', slope: 3.4, hip: 1,
+    color: (x, y, z, d) => jit(d < 1 ? C.stoneDark[0] : pick(C.slate, (x + y) >> 1, z >> 1, S + 9), x, y, z, 0.05),
+  };
+  const tip = roof(m, sp).top(lx, ly);
   walls(m, lx - 2, ly - 2, lx + 2, ly + 2, floor + 1, cap, (u, z, _l, _f, x, y) => {
     const open = u >= 1 && u <= 3 && z <= (u === 2 ? cap - 1 : cap - 2);
     if (open) return 0;
@@ -296,11 +302,6 @@ function lampChapel(): VoxelModel {
   m.put(lx, ly, lz, LAMP_FLAME);
   m.put(lx, ly, lz - 1, C.iron);
   m.light(lx, ly, lz, 90);
-  const sp: RoofSpec = {
-    x0: lx - 2, y0: ly - 2, x1: lx + 2, y1: ly + 2, z0: cap + 2, axis: 'x', slope: 3.4, hip: 1,
-    color: (x, y, z, d) => jit(d < 1 ? C.stoneDark[0] : pick(C.slate, (x + y) >> 1, z >> 1, S + 9), x, y, z, 0.05),
-  };
-  const tip = roof(m, sp).top(lx, ly);
   m.box(lx, ly, tip + 1, lx, ly, tip + 4, C.ironDark);
   m.box(lx - 1, ly, tip + 3, lx + 1, ly, tip + 3, C.ironDark);
   // 灯守りたちの墓（灯塔の前に寄せて並ぶ）

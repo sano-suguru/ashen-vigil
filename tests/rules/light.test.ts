@@ -191,6 +191,19 @@ describe('灯りの消えない礼拝堂', () => {
   });
 });
 
+describe('灯りの消えない礼拝堂の灯塔', () => {
+  test('灯室の四面のアーチは頂まで開いていて、灯はどの向きからも見通せる', () => {
+    const m = buildModel('landmark', SPECIAL_IDS.indexOf('lamp'));
+    const [lx, ly, lz] = LAMP_CHAPEL.lamp;
+    const cap = lz + 4; // 灯室の天井（landmarks.ts の lampChapel）
+    // アーチの頂（各面の真ん中の、天井のすぐ下）は開いている。
+    for (const [x, y] of [[lx, ly - 2], [lx, ly + 2], [lx - 2, ly], [lx + 2, ly]]) expect(m.get(x, y, cap - 1), `${x},${y}`).toBe(0);
+    // 灯の高さで、灯から四方の外まで何もない。
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]])
+      for (let t = 1; t <= 3; t++) expect(m.get(lx + dx * t, ly + dy * t, lz), `${dx},${dy},${t}`).toBe(0);
+  });
+});
+
 describe('灯りの一覧の作り置き', () => {
   test('作り置きはゲームごと：ほかのゲームが進んでも、自分の一覧は作り直さない（一つで進めた時と同じ道筋になる）', () => {
     // 以前は作り置きと作り直す刻みをモジュールが一つだけ持ち、二つのゲームを交互に進めると互いの一覧を捨て合っていた。
