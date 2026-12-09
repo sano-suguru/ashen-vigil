@@ -502,15 +502,15 @@ describe('石段の登り口（§36）', () => {
     expect(c.perch.onto, '石段の上へ踏み上がる点').toBeTruthy();
     expect(Watch.heroClimb(g)).toBe(true);
     const st = Watch.stairOf(w), len = Math.hypot(st.top.x - st.foot.x, st.top.y - st.foot.y), ux = (st.top.x - st.foot.x) / len, uy = (st.top.y - st.foot.y) / len;
-    const zTop = c.perch.top.z, o = c.perch.onto!, kOnto = ((o.x - st.foot.x) * ux + (o.y - st.foot.y) * uy) / len;
+    const zTop = c.perch.top.z;
     let onStair = false;
     for (let i = 0; i < 60 && Watch.heroPerchOf(g) == null; i++) {
       run(g, c.perch.time / 30);
       const q = Watch.heroPose(g);
       if (!q) continue;
-      // 踏み上がった後、石段の線の上では、その所の石段の面より下にいない。
+      // 石段の幅の内（横の面から乗る所も含めて）では、その所の石段の面より下にいない。
       const k = ((q.x - st.foot.x) * ux + (q.y - st.foot.y) * uy) / len, off = Math.abs((q.x - st.foot.x) * -uy + (q.y - st.foot.y) * ux);
-      if (off < 1 && k > kOnto + 0.01 && k < 1) { onStair = true; expect(q.z).toBeGreaterThanOrEqual(zTop * k - 0.5); }
+      if (off < 3.5 * BUILDING_SCALE && k > 0 && k < 1) { onStair = true; expect(q.z).toBeGreaterThanOrEqual(zTop * k - 0.5); }
     }
     expect(onStair, '石段の線の上を通る').toBe(true);
     expect(Watch.heroPerchOf(g)).not.toBeNull();
@@ -531,10 +531,11 @@ describe('石段の登り口（§36）', () => {
   });
 
   test('壁のすぐ外からは登れない', () => {
-    const { g, w, n } = stairVillage();
+    const { g, w, st, n, beside } = stairVillage();
+    // 石段は壁の線から内へ off 寄っている。
+    const off = (st.top.x - w.x) * n.x + (st.top.y - w.y) * n.y;
     for (const k of [0.1, 0.3, 0.45, 0.6, 0.75, 0.9]) {
-      const along = { x: w.x - Math.cos(w.rot) * 17 * BUILDING_SCALE * (1 - k), y: w.y - Math.sin(w.rot) * 17 * BUILDING_SCALE * (1 - k) };
-      const outside = { x: along.x - n.x * 3, y: along.y - n.y * 3 };
+      const outside = beside(k, -off - 3);
       expect(Watch.heroClimbAt(g, outside.x, outside.y)).toBeNull();
     }
   });
