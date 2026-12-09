@@ -2,6 +2,7 @@
 # クラウドの作業場所（Claude Code のクラウド・Codex Cloud など）を整える。
 # 各サービスの環境のセットアップスクリプトからは、これを呼ぶ一行だけにする（例：bash ashen-vigil/tools/cloud-setup.sh）。
 # どこから呼ばれても、置き場所がどこでも動くように、パスはこのファイルの場所から辿る。何度流しても同じ結果になる。
+# Node と cf は ~/.local/bin に置くので、そこがセッションの PATH に入っているサービスで使う（Claude Code のクラウドは入っている）。
 set -euo pipefail
 
 # 版を固定する（latest だと作り直すたびにふるまいが変わりうる）。Node は .nvmrc の版に合わせる
@@ -16,9 +17,19 @@ export PATH="$BIN:$PATH"
 
 # Node：同じ版がもう入っていれば入れ直さない
 if [ "$(node -v 2>/dev/null || true)" != "$NODE_VER" ]; then
-  NODE_DIR="/opt/node-${NODE_VER}-linux-x64"
-  if [ ! -x "$NODE_DIR/bin/node" ]; then
-    curl -fsSL "https://nodejs.org/dist/${NODE_VER}/node-${NODE_VER}-linux-x64.tar.xz" | tar -xJ -C /opt
+  case "$(uname -m)" in
+    x86_64) ARCH=x64 ;;
+    aarch64 | arm64) ARCH=arm64 ;;
+    *) echo "この CPU（$(uname -m)）向けの Node は入れられない" >&2; exit 1 ;;
+  esac
+  NAME="node-${NODE_VER}-linux-${ARCH}"
+  NODE_DIR="/opt/$NAME"
+  # 途中で切れた展開を入れ終えたと見なさないよう、別の場所に広げ終えてから移す
+  if [ ! -d "$NODE_DIR" ]; then
+    TMP="$(mktemp -d)"
+    curl -fsSL "https://nodejs.org/dist/${NODE_VER}/${NAME}.tar.xz" | tar -xJ -C "$TMP"
+    mv "$TMP/$NAME" "$NODE_DIR"
+    rmdir "$TMP"
   fi
   ln -sf "$NODE_DIR/bin/"{node,npm,npx} "$BIN/"
 fi
