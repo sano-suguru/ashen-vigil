@@ -396,7 +396,8 @@ function aimFoe(g: Game, n: NpcKnight, s: Settlement, night: boolean, wits: numb
 export function swing(g: Game, n: NpcKnight, u: Undead, st: ComboStep = PLAIN): void {
   if (dist(n.x, n.y, u.x, u.y) > SWING_REACH + st.range || wallBetween(g.world, n.x, n.y, u.x, u.y)) { g.play('swing', n.x, n.y, 0.4); return; }
   // 当たり方（空の鎧・盾の向き・構えを重い段で大きく削る・押し戻し）は、誰の手の武器でも同じ（§28）。
-  Residents.strikeFoe(g, u, DAMAGE * st.dmg, Math.atan2(u.y - n.y, u.x - n.x), 'cut', st, HIT.melee);
+  const sw = GEAR.sword[n.gear.sword]; // 持っている剣で傷と構えを削る強さが変わる（主人公と同じ）
+  Residents.strikeFoe(g, u, DAMAGE * (sw?.dmg ?? 1) * st.dmg, Math.atan2(u.y - n.y, u.x - n.x), 'cut', st, HIT.melee, sw?.guardDmg ?? 1);
 }
 const PLAIN: ComboStep = { t: 1, dmg: 1, arc: 1, range: 0, knock: 1, cost: 1 };
 

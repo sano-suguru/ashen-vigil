@@ -2144,10 +2144,10 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
  * 主人公の剣と同じく、向いている側から来た一撃を盾で受けて構えが削れ、横・後ろからなら体力に通る（§28）。
  * hit は手の武器か矢・石か（arms.ts の HIT）。
  */
-export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number, style: Strike, st?: ComboStep, hit: { knock: number; broke: number } = HIT.shot): void {
-  if (foe.kind === 'armor') strikeArmor(g, foe, dmg);
+export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number, style: Strike, st?: ComboStep, hit: { knock: number; broke: number } = HIT.shot, guardMul = 1): void {
+  if (foe.kind === 'armor') strikeArmor(g, foe, dmg, guardMul);
   else if (guardsFrom(foe, a + Math.PI)) {
-    foe.guard -= dmg * (st?.heavy ? 1.5 : 1); // 連撃の重い段は構えを大きく削る（主人公の重い一撃と同じ。§44）
+    foe.guard -= dmg * guardMul * (st?.heavy ? 1.5 : 1); // 連撃の重い段は構えを大きく削る（主人公の重い一撃と同じ。§44）
     g.play('block', foe.x, foe.y, 0.6);
     if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = hit.broke; foe.winding = false; g.play('guard_break', foe.x, foe.y); } // 構えも崩れる（誰が崩しても同じ）
   } else {

@@ -10,6 +10,7 @@ import * as Residents from '../../src/game/residents';
 import * as Npc from '../../src/game/npc';
 import * as UndeadSys from '../../src/game/undead';
 import { chapelOf } from '../../src/game/settlement';
+import { GEAR } from '../../src/game/expedition';
 import { residentPassable, wallBetween } from '../../src/world/nav';
 import { GRID_W } from '../../src/game/constants';
 import { N_BUILDING } from '../../src/world/world';
@@ -853,6 +854,30 @@ describe('一撃の当たり方は打つ者で変えない（§28）', () => {
     n.facing = 0;
     expect(hitBy(true)).toEqual(hitBy(false));
     expect(hitBy(true).stagger).toBe(HIT.melee.broke);
+  });
+});
+
+describe('騎士の一撃は持っている剣で決まる（主人公と同じ）', () => {
+  test('鍛えた長剣の騎士は、古い剣の騎士より深く斬り、構えを大きく削る', () => {
+    const g = newGame();
+    const s = village(g);
+    const n = knightOf(g, s)!;
+    const step = COMBO.sword[0];
+    n.facing = 0;
+    const hitWith = (sword: number): { hurt: number; guard: number } => {
+      n.gear.sword = sword;
+      const z = UndeadSys.spawn(g, 'zombie', n.x + 20, n.y, -1);
+      z.hp = z.maxHp = 9999;
+      Npc.swing(g, n, z, step);
+      const sk = UndeadSys.spawn(g, 'skeleton', n.x + 20, n.y, -1);
+      sk.heading = Math.PI; sk.guard = 9999;
+      Npc.swing(g, n, sk, step);
+      return { hurt: 9999 - z.hp, guard: 9999 - sk.guard };
+    };
+    const old = hitWith(0), long = hitWith(2);
+    expect(GEAR.sword[2].name).toBe('鍛えた長剣');
+    expect(long.hurt / old.hurt).toBeCloseTo(GEAR.sword[2].dmg!);
+    expect(long.guard / old.guard).toBeCloseTo(GEAR.sword[2].dmg! * GEAR.sword[2].guardDmg!);
   });
 });
 
