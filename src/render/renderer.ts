@@ -2440,7 +2440,7 @@ export class Renderer {
     // 聖堂の鐘の傾いた姿（設計書 §41）を、カメラが止まっている間に先に焼いておく（鳴り始めに焼くと、そのコマが引っかかる）。
     if (b.type === 'chapel' && this.camStill && variant < 20) for (let f = 1; f <= 4; f++) prefetchBaked(model, variant + 20 * f, this.cam.angle + b.rot, ruin, cut, BUILDING_SCALE);
     // 篝火と見張り台の炎。
-    if ((b.type === 'brazier' ? !b.unlit : b.type === 'watchtower') && b.progress >= 1 && !b.broken && darkness(g.cal, g.clock) > 0.05) {
+    if ((b.type === 'brazier' || b.type === 'watchtower') && !b.unlit && b.progress >= 1 && !b.broken && darkness(g.cal, g.clock) > 0.05) {
       this.flame(b.x, b.y, b.type === 'brazier' ? 11 : 62, time + b.id, b.type === 'brazier' ? 1.4 : 1.1);
     }
     // 傷んだ建物の体力（近くにいる時だけ）。

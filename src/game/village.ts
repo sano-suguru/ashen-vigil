@@ -834,8 +834,13 @@ export function update(g: Game, dt: number): void {
   }
 }
 
-/** 篝火一つが一晩に燃やす木材。 */
-export const BRAZIER_FUEL = 1;
+/** 篝火・見張り台の火皿一つが一晩に燃やす木材。 */
+export const FIRE_FUEL = 1;
+
+/** 夕暮れに薪をくべる火か（篝火と見張り台の火皿）。 */
+function burnsFuel(b: Building): boolean {
+  return b.type === 'brazier' || b.type === 'watchtower';
+}
 
 /** 篝火が燃えている頃か（夕暮れに暗くなり始めてから、夜明けに明るくなるまで）。 */
 export function firesBurning(g: Game): boolean {
@@ -853,7 +858,7 @@ export function kindleIfDue(g: Game): void {
 }
 
 /**
- * 夕暮れ（暗くなり始めた時）：篝火に一晩分の薪をくべて火を入れる（設計書 §6）。柵の際の篝火から先に、木材が足りなければ残りは灯さない。
+ * 夕暮れ（暗くなり始めた時）：篝火と見張り台の火皿に一晩分の薪をくべて火を入れる（設計書 §6）。柵の際の火（篝火と見張り台）から先に、木材が足りなければ残りは灯さない。
  * 家々の間の篝火は後回し（木材を家や修理に回すか、火に回すかの引き換え）。
  */
 export function onDusk(g: Game): void {
@@ -861,23 +866,23 @@ export function onDusk(g: Game): void {
     // 今日もうくべた集落は飛ばす（夜に新しくできた集落のために、ほかの集落へ二度くべない）。
     if (s.fallen || s.fireDay === g.clock.day) continue;
     s.fireDay = g.clock.day;
-    // 壊れている篝火は今夜くべていない（夜のうちに直れば、その時にくべる）。
-    for (const b of g.bOf(s)) if (b.type === 'brazier' && !isStanding(b)) b.unlit = true;
-    const fires = g.bOf(s).filter((b) => b.type === 'brazier' && isStanding(b)).sort((a, b) => Number(!!a.amongHouses) - Number(!!b.amongHouses));
+    // 壊れている火は今夜くべていない（夜のうちに直れば、その時にくべる）。
+    for (const b of g.bOf(s)) if (burnsFuel(b) && !isStanding(b)) b.unlit = true;
+    const fires = g.bOf(s).filter((b) => burnsFuel(b) && isStanding(b)).sort((a, b) => Number(!!a.amongHouses) - Number(!!b.amongHouses));
     for (const b of fires) feed(s, b);
   }
   nextLightFrame(g, true); // 灯らなくなった篝火を、すぐ灯りの一覧に映す
 }
 
-/** 篝火に一晩分の薪をくべる。木材が足りなければ灯らない。 */
+/** 火に一晩分の薪をくべる。木材が足りなければ灯らない。 */
 function feed(s: Settlement, b: Building): void {
-  b.unlit = s.stock.wood < BRAZIER_FUEL;
-  if (!b.unlit) s.stock.wood -= BRAZIER_FUEL;
+  b.unlit = s.stock.wood < FIRE_FUEL;
+  if (!b.unlit) s.stock.wood -= FIRE_FUEL;
 }
 
-/** 篝火が建った・直った：夜ならその場で薪をくべて灯す（昼なら次の日暮れにくべる）。 */
+/** 篝火・見張り台が建った・直った：夜ならその場で薪をくべて灯す（昼なら次の日暮れにくべる）。 */
 export function kindle(g: Game, b: Building): void {
-  if (b.type !== 'brazier') return;
+  if (!burnsFuel(b)) return;
   const s = g.settlement(b.sid);
   // 燃えている頃なら、その場でくべる。今夜もうくべてある篝火（壊れて直った）は、そのまま灯る（二度くべない）。
   // 今夜の薪をもうくべた集落なら、その場でくべる（まだなら、夕暮れの onDusk でほかの篝火と一緒にくべる）。

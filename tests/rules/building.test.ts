@@ -279,25 +279,34 @@ describe('篝火（§6・§36）', () => {
     expect(near).toBeLessThan(80);
   });
 
-  test('篝火は日暮れに木材を燃やして灯る。足りなければ、家々の間の篝火から灯らない', () => {
+  test('篝火と見張り台は日暮れに木材を燃やして灯る。足りなければ、家々の間の篝火から灯らない', () => {
     const g = newGame();
     const s = fencedOf(g);
     const ring = g.bOf(s).filter((b) => b.type === 'brazier' && b.progress >= 1);
     expect(ring.length).toBeGreaterThan(0);
+    const tp = Village.findSpot(g, s, 'watchtower')!;
+    const tower = g.addBuilding(s, 'watchtower', tp.x, tp.y, 0, true);
+    const edge = [...ring, ...g.bOf(s).filter((b) => b.type === 'watchtower' && b.progress >= 1)];
+    expect(edge).toContain(tower);
     const p = Village.findSpot(g, s, 'brazier', true)!;
     const extra = g.addBuilding(s, 'brazier', p.x, p.y, 0, true);
     extra.amongHouses = true;
     // 木材が足りれば、すべて灯り、一つにつき木材を燃やす。
     s.stock.wood = 100;
     Village.onDusk(g);
-    expect([...ring, extra].every((b) => !b.unlit)).toBe(true);
-    expect(s.stock.wood).toBe(100 - (ring.length + 1) * Village.BRAZIER_FUEL);
+    expect([...edge, extra].every((b) => !b.unlit)).toBe(true);
+    expect(s.stock.wood).toBe(100 - (edge.length + 1) * Village.FIRE_FUEL);
     // 柵の際の分しかなければ、家々の間の篝火は灯らない。
-    s.stock.wood = ring.length * Village.BRAZIER_FUEL;
+    s.stock.wood = edge.length * Village.FIRE_FUEL;
     s.fireDay = undefined; // 次の日の夕暮れとして
     Village.onDusk(g);
-    expect(ring.every((b) => !b.unlit)).toBe(true);
+    expect(edge.every((b) => !b.unlit)).toBe(true);
     expect(extra.unlit).toBe(true);
+    // 木材がなければ、見張り台も灯らない。
+    s.stock.wood = 0;
+    s.fireDay = undefined;
+    Village.onDusk(g);
+    expect(tower.unlit).toBe(true);
   });
 
   test('夜に建った篝火は、その時に薪をくべて灯る', () => {
@@ -311,7 +320,7 @@ describe('篝火（§6・§36）', () => {
     s.stock.wood = 10;
     Residents.completed(g, b, null);
     expect(b.unlit).toBe(false);
-    expect(s.stock.wood).toBe(10 - Village.BRAZIER_FUEL);
+    expect(s.stock.wood).toBe(10 - Village.FIRE_FUEL);
   });
 });
 
