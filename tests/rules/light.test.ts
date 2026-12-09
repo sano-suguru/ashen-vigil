@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { lightSources, lightAt, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y, towerFire, TOWER_FIRE_X, TOWER_FIRE_Y, TOWER_FIRE_Z } from '../../src/game/light';
 import { findSpot } from '../../src/game/village';
-import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
+import { buildModel, MODEL_VARIANTS, WATCHTOWER_PARAPET_TOP } from '../../src/art/models';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { newGame, run, toDay, toDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
@@ -104,7 +104,7 @@ describe('見張り台の火籠', () => {
     expect([m.lights[0].x, m.lights[0].y, m.lights[0].z]).toEqual([...MODEL_DATA.watchtower.light!]);
     // 台の真ん中から外れ、胸壁より高い。
     expect(Math.hypot(TOWER_FIRE_X, TOWER_FIRE_Y)).toBeGreaterThan(5);
-    expect(TOWER_FIRE_Z).toBeGreaterThan((29 + 4) * BUILDING_SCALE); // 床（29）と胸壁（+4）の高さは models.ts の watchtower
+    expect(TOWER_FIRE_Z).toBeGreaterThan(WATCHTOWER_PARAPET_TOP * BUILDING_SCALE);
   });
 
   test('火籠は台の敷地の縁にはみ出さない（台の下の地面の升目を新しく塞がない）', () => {
