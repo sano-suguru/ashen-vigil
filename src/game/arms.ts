@@ -14,7 +14,8 @@ export function bodyOf(job: string, age: number): { hp: number; stamina: number 
  * スタミナ（§5・§44）：主人公・住民・騎士で同じ。振る・射るたびに attack（連撃の段の cost を掛ける）を使い、min より少なければ振れない。
  * 使ってから delay 秒たつと、毎秒 regen ずつ戻る。
  */
-export const STAMINA = { attack: 22, regen: 24, delay: 0.8, min: 10 } as const;
+/** guard は盾を構えている間のスタミナの戻りの倍率（主人公・住民・騎士で同じ。§44）。 */
+export const STAMINA = { attack: 22, regen: 24, delay: 0.8, min: 10, guard: 0.35 } as const;
 
 /** スタミナを持つ者（住民・騎士）。stamina がなければ満ちている。 */
 export interface Tiring { stamina?: number; staminaDelay?: number }
@@ -71,6 +72,12 @@ export const COMBO: Record<WeaponKind, ComboStep[]> = {
   ],
   tool: [{ t: 1.2, dmg: 1.25, arc: 1.1, range: 0, knock: 2.2, cost: 1.15, heavy: true }],
 };
+
+/**
+ * 武器ごとの、盾の構え（と空の鎧）を削る強さの倍率。弾いて崩すのは腕（「戦う」の技）で、構えを削るのは武器で分ける：
+ * 剣が最も削り、ほかの手の物は削りにくい（骸骨兵には剣を持つ者が強い。§28）。剣の出来（鍛えた長剣など）はこの上に掛ける。
+ */
+export const GUARD_BITE: Record<WeaponKind, number> = { sword: 1, spear: 0.75, tool: 0.6, stick: 0.45 };
 
 /**
  * 一撃が敵に当たった時の押し戻しの強さ（knock。連撃の段の knock を掛ける）と、構えを崩した時に敵がよろめく秒（broke）。

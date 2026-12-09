@@ -3,7 +3,7 @@ import type { Game } from './game';
 import { isStanding } from './buildings';
 import { lightRadius, plantedTorch } from './body';
 import { altarUp } from './miasma';
-import { onWatch, poseOf, heroPose, heroTorchLit } from './watch';
+import { poseOf, heroPose, heroTorchLit } from './watch';
 import { lampCount } from './keepsakes';
 import { CHAPEL_LAMPS, CHAPEL_WINDOWS, BUILDING_SCALE, PLANTED_Z } from './constants';
 import { MODEL_DATA } from './footprint-data';
@@ -180,10 +180,9 @@ export function lightSources(g: Game, rule = false): LightSource[] {
   for (const r of g.residents) {
     if (!r.alive || r.inside != null || r.id === g.heroRid || r.job === 'knight' || !near(r.x, r.y)) continue;
     if (r.trip) continue;
-    // 高い所に上がった見張りと夜の夜番（§36）は、そこで灯る。地面では、暗がりで松明を持つ者だけ（盾か松明か。hands.ts）。
-    const p = poseOf(g, r);
-    if (p ? r.job === 'watchman' || (g.night && onWatch(g, r)) : holdsTorch(g, 'r' + r.id)) {
-      out.push({ x: p?.x ?? r.x, y: p?.y ?? r.y, z: (p?.z ?? 0) + 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true, person: true });
+    // 暗がりで松明を持つ者だけが灯る（盾か松明か。hands.ts）。見張り台・石壁の上（登り降りの途中も）では弓か石を持つので灯らない（主人公と同じ）。
+    if (!poseOf(g, r) && holdsTorch(g, 'r' + r.id)) {
+      out.push({ x: r.x, y: r.y, z: 12, r: 62, flicker: 0.9, warm: 1, power: 0.6, fire: true, person: true });
     }
   }
   // 手当ての光（§40）：かざした手から受ける者へかけて、祈りの金色が淡く灯る。灯り始めは小さく、0.6 秒で満ちる。死霊は弱らない。

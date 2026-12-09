@@ -25,7 +25,7 @@ import * as Werewolf from './werewolf';
 import * as Watch from './watch';
 import * as Brawl from './brawl';
 import { knightBody } from './whereabouts';
-import { COMBO, CHAIN as CHAIN_, STAMINA, bodyOf, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, HIT, type ComboStep } from './arms';
+import { COMBO, CHAIN as CHAIN_, STAMINA, bodyOf, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, HIT, GUARD_BITE, type ComboStep } from './arms';
 // 騎士ごとに毎コマ使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
 const SWORD = COMBO.sword, CHAIN = CHAIN_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_;
 /** 騎士の体（主人公の騎士と同じ。§44）。 */
@@ -35,8 +35,8 @@ import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
 const hits = hits_, W_KNIGHT = W_KNIGHT_;
 // 騎士ごと・敵ごとに毎コマ呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す。CLAUDE.md「テストを書く時」）。
-let brawlL: { aim: typeof Brawl.aimScore; answer: typeof Brawl.answerTell; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; step: typeof Brawl.stepDodge; flank: number } | undefined;
-const brawl = () => (brawlL ??= { aim: Brawl.aimScore, answer: Brawl.answerTell, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, step: Brawl.stepDodge, flank: Brawl.FLANK_SKILL });
+let brawlL: { aim: typeof Brawl.aimScore; answer: typeof Brawl.answerTell; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; step: typeof Brawl.stepDodge; braced: typeof Brawl.braced; torch: typeof Brawl.torchHand; flank: number } | undefined;
+const brawl = () => (brawlL ??= { aim: Brawl.aimScore, answer: Brawl.answerTell, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, step: Brawl.stepDodge, braced: Brawl.braced, torch: Brawl.torchHand, flank: Brawl.FLANK_SKILL });
 
 const NAMES = ['ヴァルト', 'ラーデグンデ', 'ゼーバルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
@@ -397,7 +397,7 @@ export function swing(g: Game, n: NpcKnight, u: Undead, st: ComboStep = PLAIN): 
   if (dist(n.x, n.y, u.x, u.y) > SWING_REACH + st.range || wallBetween(g.world, n.x, n.y, u.x, u.y)) { g.play('swing', n.x, n.y, 0.4); return; }
   // 当たり方（空の鎧・盾の向き・構えを重い段で大きく削る・押し戻し）は、誰の手の武器でも同じ（§28）。
   const sw = GEAR.sword[n.gear.sword]; // 持っている剣で傷と構えを削る強さが変わる（主人公と同じ）
-  Residents.strikeFoe(g, u, DAMAGE * (sw?.dmg ?? 1) * st.dmg, Math.atan2(u.y - n.y, u.x - n.x), 'cut', st, HIT.melee, sw?.guardDmg ?? 1);
+  Residents.strikeFoe(g, u, DAMAGE * (sw?.dmg ?? 1) * st.dmg, Math.atan2(u.y - n.y, u.x - n.x), 'cut', { st, hit: HIT.melee, guardMul: GUARD_BITE.sword * (sw?.guardDmg ?? 1), torch: brawl().torch(g, { kind: 'npc', id: n.id, x: n.x, y: n.y }) });
 }
 const PLAIN: ComboStep = { t: 1, dmg: 1, arc: 1, range: 0, knock: 1, cost: 1 };
 
@@ -475,7 +475,7 @@ export function update(g: Game, dt: number): void {
     for (const [id, t] of cm.skip) { if (t - dt > 0) cm.skip.set(id, t - dt); else cm.skip.delete(id); }
     n.cooldown = Math.max(0, n.cooldown - dt);
     // スタミナは主人公の騎士と同じ速さで戻る。
-    if (n.stamina != null) recover(n, KNIGHT_BODY.stamina, dt);
+    if (n.stamina != null) recover(n, KNIGHT_BODY.stamina, dt, brawl().braced(g, { kind: 'npc', id: n.id, x: n.x, y: n.y }) ? STAMINA.guard : 1);
     // 跳び退いている間は、ほかに何もしない（主人公の回避と同じ。§44）。
     if (n.dodge) { brawl().step(g, n, dt, (x, y) => residentPassable(g.world, g.world.cellOf(x, y))); n.moving = false; continue; }
     if (n.action !== 'none') {

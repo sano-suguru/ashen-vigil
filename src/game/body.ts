@@ -5,7 +5,7 @@ import type { Game } from './game';
 import type { Body, Undead, Settlement } from './types';
 import { clamp, angleDiff, dist as dist_ } from '../core/math';
 import { friendlyPassable, wallBetween } from '../world/nav';
-import { damageUndead, strikeByHero, strikeWith, CART, TREE, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom, dazeFoe, parried } from './undead';
+import { damageUndead, strikeByHero, strikeWith, torchBlow, nearestNode, wormNode, strikeWorm, strikeArmor, guardsFrom, dazeFoe, parried } from './undead';
 import { workMul } from './character';
 import { gearDef, dropCarried, updateChannel } from './expedition';
 import { lowerCorpse, maybeInfect, treatInfection } from './funeral';
@@ -20,7 +20,7 @@ import { strikeFoe, ARROW_STUCK } from './residents';
 import * as Height from './height';
 import * as Downed from './downed';
 import { BOW_DRAW, DROP_WIND, plantsTorch } from './motion';
-import { COMBO, PARRY, PARRIABLE as PARRIABLE_, STAMINA, DODGE, HIT, type ComboStep } from './arms';
+import { COMBO, PARRY, PARRIABLE as PARRIABLE_, STAMINA, DODGE, HIT, GUARD_BITE, type ComboStep } from './arms';
 export { COMBO, PARRY };
 
 // 重い繰り返し（狙い・着いた矢）で使う物は手元に写す（CLAUDE.md）。
@@ -147,7 +147,7 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
   if (k.slowT) k.slowT = Math.max(0, k.slowT - dt);
   k.invulnT = Math.max(0, k.invulnT - dt);
   if (k.staminaDelay > 0) k.staminaDelay -= dt;
-  else k.stamina = Math.min(k.maxStamina, k.stamina + BODY.regen * (gearDef(k, 'armor').regen ?? 1) * (gearDef(k, 'shield').regen ?? 1) * (k.blocking ? 0.35 : 1) * dt);
+  else k.stamina = Math.min(k.maxStamina, k.stamina + BODY.regen * (gearDef(k, 'armor').regen ?? 1) * (gearDef(k, 'shield').regen ?? 1) * (k.blocking ? STAMINA.guard : 1) * dt);
 
   const inp: BodyInput = input ?? { mx: 0, my: 0, aimX: k.x + Math.cos(k.facing), aimY: k.y + Math.sin(k.facing), attack: false, block: false, dodge: false, swap: false, cancelDraw: true }; // 手を離さずに休む・時が流れるなら、引いた弓は放たない
 
@@ -302,23 +302,20 @@ function swingHit(g: Game): void {
     g.heroFightT = STAND_HOLD; // 構えや鎧に受けられた一撃も、そばで戦っている
     g.heroFightX = k.x; g.heroFightY = k.y;
     const sw = gearDef(k, 'sword');
+    const bite = GUARD_BITE[wk] * (sw.guardDmg ?? 1); // 構えを削る強さは手の物と剣の出来で決まる（住民・騎士と同じ）
     let dmg = BODY.damage * (sw.dmg ?? 1) * Hero.attackMul(g) * st.dmg;
-    if (u.kind === 'wraith' && k.offhand === 'torch') dmg *= 1.6;
-    if (u.kind === 'cart' && k.offhand === 'torch') dmg *= CART.torch; // 死者の荷車は木なので燃える（設計書 §28）
-    if (u.kind === 'tree' && k.offhand === 'torch') { dmg *= TREE.torch; u.fireT = TREE.burn; } // 穢れの樹は枯れ木なので燃え移る（設計書 §28）
-    // 凍え屍は火に弱い（設計書 §19）。
-    if (u.variant === 'frost') dmg *= k.offhand === 'torch' ? 1.6 : 0.8;
+    dmg *= torchBlow(u, k.offhand === 'torch'); // 死霊・荷車・穢れの樹・凍え屍には火が効く（住民・騎士と同じ）
     if (u.kind === 'wraith') dmg *= sw.wraith ?? 1;
     // 空の鎧：どこから斬っても構えで受け、構えが尽きて膝をついた間は倍で通る（設計書 §28）。
     if (u.kind === 'armor') {
       strikeByHero(g, true, k.offhand === 'torch', true);
-      strikeArmor(g, u, dmg, sw.guardDmg ?? 1);
+      strikeArmor(g, u, dmg, bite);
       strikeByHero(g, false);
       continue;
     }
     // 骸骨兵・屍騎士・構えを持つ主は、正面からの攻撃を盾で受ける。
     if (guardsFrom(u, Math.atan2(k.y - u.y, k.x - u.x))) {
-      u.guard -= dmg * (sw.guardDmg ?? 1) * (st.heavy ? 1.5 : 1); // 重い一撃は構えを大きく削る
+      u.guard -= dmg * bite * (st.heavy ? 1.5 : 1); // 重い一撃は構えを大きく削る
       u.cooldown = Math.max(u.cooldown, 0.4);
       g.addFx({ kind: 'spark', x: u.x, y: u.y, z: 12, life: 0.25 });
       if (u.guard <= 0) {

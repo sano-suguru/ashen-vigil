@@ -20,7 +20,7 @@ import { dayLen, seasonOf, seasonDays, mendRate as mendRate_ } from './time';
 import { Rng } from '../core/rng';
 import { workMul, winterHunger, KIND_JOB, localLines } from './character';
 import { pickLine, perilLines, JOB_NAMES, personLabel } from './lines';
-import { damageUndead, strikeArmor, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
+import { damageUndead, strikeArmor, torchBlow, strikeWith, guardsFrom, dazeFoe, crowedCorpse as crowedCorpse_, lowCrows as lowCrows_, hasFlock as hasFlock_, CROW as CROW_ } from './undead';
 import { RING_R, FIELD_R as FIELD_R_, OLD_AGE_MIN, OLD_AGE_MAX, WATCH_RETREAT as WATCH_RETREAT_, STAND as STAND_, CELL as CELL_ } from './constants';
 /** 夜番（と警鐘で起きた大人）が聖堂へ退く体力（重い繰り返しで使うので手元に写す）。 */
 const WATCH_RETREAT = WATCH_RETREAT_;
@@ -33,8 +33,8 @@ const approach: typeof Brawl.approach = (u, me, sk, o, reach) => (approachL ??= 
 let matesL: typeof Brawl.matesNear | undefined, gapL: typeof Brawl.swingGap | undefined;
 const matesNear: typeof Brawl.matesNear = (g, s, u, me, R) => (matesL ??= Brawl.matesNear)(g, s, u, me, R);
 const swingGap: typeof Brawl.swingGap = (b, sk, hurt) => (gapL ??= Brawl.swingGap)(b, sk, hurt);
-let dodgeL: { answer: typeof Brawl.answerTell; step: typeof Brawl.stepDodge } | undefined;
-const dodgeB = () => (dodgeL ??= { answer: Brawl.answerTell, step: Brawl.stepDodge });
+let dodgeL: { answer: typeof Brawl.answerTell; step: typeof Brawl.stepDodge; braced: typeof Brawl.braced; torch: typeof Brawl.torchHand } | undefined;
+const dodgeB = () => (dodgeL ??= { answer: Brawl.answerTell, step: Brawl.stepDodge, braced: Brawl.braced, torch: Brawl.torchHand });
 
 /**
  * 主人公が、守り手の立つ所（持ち場か前線）のそばの地面で戦っている（夜の守り手が踏みとどまる。§44）。
@@ -91,9 +91,9 @@ import { altarUp } from './miasma';
 import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
 import * as Hero from './hero';
-import { COMBO as COMBO_, CHAIN as CHAIN_, STAMINA as STAMINA_, armsOf as armsOf_, bodyOf as bodyOf_, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, HIT as HIT_, type ComboStep } from './arms';
+import { COMBO as COMBO_, CHAIN as CHAIN_, STAMINA as STAMINA_, armsOf as armsOf_, bodyOf as bodyOf_, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, HIT as HIT_, GUARD_BITE as GUARD_BITE_, type ComboStep } from './arms';
 // 守り手ごとに毎コマ使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
-const HIT = HIT_, COMBO = COMBO_, CHAIN = CHAIN_, STAMINA = STAMINA_, armsOf = armsOf_, bodyOf = bodyOf_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_;
+const HIT = HIT_, GUARD_BITE = GUARD_BITE_, COMBO = COMBO_, CHAIN = CHAIN_, STAMINA = STAMINA_, armsOf = armsOf_, bodyOf = bodyOf_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_;
 /** その住民のスタミナの上限（主人公と同じ体。§44）。 */
 const staminaOf = (r: Resident): number => bodyOf(r.job, r.age).stamina;
 import { swornCount } from './oath';
@@ -451,7 +451,7 @@ export function update(g: Game, dt: number): void {
       continue;
     }
     r.cooldown = Math.max(0, r.cooldown - dt);
-    recover(r, staminaOf(r), dt);
+    if (r.stamina != null) recover(r, staminaOf(r), dt, dodgeB().braced(g, { kind: 'resident', id: r.id, x: r.x, y: r.y }) ? STAMINA.guard : 1);
     // 跳び退いている間は、ほかに何もしない（主人公の回避と同じ。§44）。
     if (r.dodge) { dodgeB().step(g, r, dt, (x, y) => canStand(g, x, y)); r.moving = false; r.state = 'fight'; continue; }
     if (r.strikeT != null && r.strikeT < 9) r.strikeT += dt;
@@ -2101,7 +2101,7 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
       r.cooldown = chainGap(steps, r.combo ?? 0, swingGap(1.25, sk, r.hp < 40));
       r.comboUntil = (r.combo ?? 0) + 1 < steps.length ? now + r.cooldown + CHAIN.window : undefined;
       if (dist(r.x, r.y, foe.x, foe.y) < 32 + st.range && !wallBetween(g.world, r.x, r.y, foe.x, foe.y)) {
-        strikeFoe(g, foe, dmg * st.dmg, Math.atan2(foe.y - r.y, foe.x - r.x), r.job === 'watchman' ? 'pierce' : 'blunt', st, HIT.melee);
+        strikeFoe(g, foe, dmg * st.dmg, Math.atan2(foe.y - r.y, foe.x - r.x), r.job === 'watchman' ? 'pierce' : 'blunt', { st, hit: HIT.melee, guardMul: GUARD_BITE[armsOf(r.job, r.age).kind], torch: dodgeB().torch(g, me) });
         practice(g, r, 'fight', 1);
       }
     }
@@ -2140,11 +2140,19 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
 }
 
 /**
+ * 一撃の当たり方。st は連撃の段、hit は手の武器か矢・石か（arms.ts の HIT）、guardMul は構えを削る倍率（武器と剣の出来）、
+ * torch は手の武器の一撃だけに付ける、松明を持つ手か（火の上乗せ。矢・石には付けない）。
+ */
+export interface Blow { st?: ComboStep; hit?: { knock: number; broke: number }; guardMul?: number; torch?: boolean }
+
+/**
  * 住民の一突き・矢の一本・騎士の一振りが敵に当たる（a は打った者から敵への向き）。空の鎧は鎧で受ける。骸骨兵・屍騎士・構えを持つ主は、
  * 主人公の剣と同じく、向いている側から来た一撃を盾で受けて構えが削れ、横・後ろからなら体力に通る（§28）。
- * hit は手の武器か矢・石か（arms.ts の HIT）。
+ * 省いた how は矢・石の一本。
  */
-export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number, style: Strike, st?: ComboStep, hit: { knock: number; broke: number } = HIT.shot, guardMul = 1): void {
+export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: number, style: Strike, how: Blow = {}): void {
+  const st = how.st, hit = how.hit ?? HIT.shot, guardMul = how.guardMul ?? 1;
+  if (how.torch != null) dmg *= torchBlow(foe, how.torch);
   if (foe.kind === 'armor') strikeArmor(g, foe, dmg, guardMul);
   else if (guardsFrom(foe, a + Math.PI)) {
     foe.guard -= dmg * guardMul * (st?.heavy ? 1.5 : 1); // 連撃の重い段は構えを大きく削る（主人公の重い一撃と同じ。§44）
@@ -2152,7 +2160,9 @@ export function strikeFoe(g: Game, foe: Game['undead'][number], dmg: number, a: 
     if (foe.guard <= 0) { foe.guard = 0; foe.staggerT = hit.broke; foe.winding = false; g.play('guard_break', foe.x, foe.y); } // 構えも崩れる（誰が崩しても同じ）
   } else {
     const k = hit.knock * (st?.knock ?? 1);
+    g.strikeFire = !!how.torch;
     strikeWith(style); damageUndead(g, foe, dmg, Math.cos(a) * k, Math.sin(a) * k); strikeWith('cut');
+    g.strikeFire = false;
     if (st?.daze) dazeFoe(foe, st.daze); // 棒の二打目
   }
 }

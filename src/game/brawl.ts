@@ -402,6 +402,16 @@ export function guarding(g: Game, me: Fighter): boolean {
   return book.plans.some((p) => !p.dodge && live(g, p, now) && blockable(g.undead.find((o) => o.id === p.foe)!));
 }
 
+/** 松明を持つ手か（手の一撃の火の上乗せに使う）。 */
+export function torchHand(g: Game, me: Fighter): boolean {
+  return (holdsTorchL ??= holdsTorch_)(g, planKey(me));
+}
+
+/** 盾を構えているか（構えている間はスタミナの戻りが遅い。主人公と同じ。§44）。松明の手には盾がない。 */
+export function braced(g: Game, me: Fighter): boolean {
+  return guarding(g, me) && !torchHand(g, me);
+}
+
 /** その一撃の予兆に気づいていたか（跳ばずに間合いに残っていれば、盾で受ける。§44）。 */
 export function noticed(g: Game, u: Undead, me: Fighter): boolean {
   const now = nowOf(g);

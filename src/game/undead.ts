@@ -2607,8 +2607,8 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
     if (u.hp <= 0) kill(g, u, true);
     return;
   }
-  // 人狼：松明を持った主人公の一撃で負った傷は、闇へ退いても癒えない（設計書 §28）。
-  if (u.kind === 'werewolf' && g.heroStrike && g.heroFire) {
+  // 人狼：松明を持った手の一撃で負った傷は、闇へ退いても癒えない（誰が打っても。設計書 §28）。
+  if (u.kind === 'werewolf' && g.strikeFire) {
     u.scar = Math.min(u.maxHp, (u.scar ?? 0) + dmg);
     g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 14, life: 0.7 });
   }
@@ -2630,11 +2630,26 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
 let strikeStyle: Strike = 'cut';
 export function strikeWith(style: Strike): void { strikeStyle = style; }
 
+/**
+ * 手の武器の一撃が、松明を持つ手か（torch）で変わる倍率。主人公・住民・騎士で同じ（設計書 §28・§19）：死霊・死者の荷車（木）・
+ * 穢れの樹（枯れ木。火が幹に移る）には火が効き、凍え屍は火に弱く、火のない刃は通りにくい。矢・石には掛けない。
+ */
+export function torchBlow(u: Undead, torch: boolean): number {
+  let m = 1;
+  if (torch) {
+    if (u.kind === 'wraith') m = 1.6;
+    else if (u.kind === 'cart') m = CART.torch;
+    else if (u.kind === 'tree') { m = TREE.torch; u.fireT = TREE.burn; }
+  }
+  if (u.variant === 'frost') m *= torch ? 1.6 : 0.8;
+  return m;
+}
+
 /** 主人公の一撃の間だけ立てる（主人公の一太刀で倒したかを一生の印に数える。Game に置く。確かめがファイルをまたいでも漏れないように）。
  *  fire は松明を持っている（膨れ屍が破れない）、melee は手の武器で斬った（矢・石でない。とどめの見せ方に使う）。 */
 export function strikeByHero(g: Game, on: boolean, fire = false, melee = false): void {
   g.heroStrike = on;
-  g.heroFire = on && fire;
+  g.strikeFire = on && fire;
   g.heroMelee = on && melee;
 }
 
@@ -2724,8 +2739,8 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 20, life: 0.8 });
     g.play('skeleton_rattle', u.x, u.y, 0.9);
   }
-  // 膨れ屍は、手で倒されると破れて瘴気を撒く。火（松明を持った主人公のとどめ・夜明けの光）なら焼け崩れる。
-  if (u.kind === 'bloated' && byHand && !(byHero && g.heroFire)) burst(g, u.x, u.y);
+  // 膨れ屍は、手で倒されると破れて瘴気を撒く。火（松明を持った手のとどめ・夜明けの光）なら焼け崩れる。
+  if (u.kind === 'bloated' && byHand && !g.strikeFire) burst(g, u.x, u.y);
   else if (u.kind === 'bloated' && byHand) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 8, life: 1 });
   // 空の鎧：手で倒すと、ばらばらに崩れて灰が散り、鉄くずが残る（夜明けに崩れた時は残らない）。
   if (u.kind === 'armor' && byHand) {

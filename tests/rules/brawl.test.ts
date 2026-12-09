@@ -14,7 +14,7 @@ import { GEAR } from '../../src/game/expedition';
 import { residentPassable, wallBetween } from '../../src/world/nav';
 import { GRID_W } from '../../src/game/constants';
 import { N_BUILDING } from '../../src/world/world';
-import { COMBO, HIT, STAMINA, armsOf, bodyOf, chainGap, dodgeChance, fresh, nextStep, parryChance, recover, spend } from '../../src/game/arms';
+import { COMBO, GUARD_BITE, HIT, STAMINA, armsOf, bodyOf, chainGap, dodgeChance, fresh, nextStep, parryChance, recover, spend } from '../../src/game/arms';
 import { addAdults, fencedOf, jumpToDawn, jumpToDusk, knightOf, newGame, noRaids, run, teleport } from '../helpers/game';
 
 /** 主人公のそばの（住民を一人ずつ動かす）柵の村。夜の襲撃は止める。 */
@@ -845,10 +845,10 @@ describe('一撃の当たり方は打つ者で変えない（§28）', () => {
     const hitBy = (knight: boolean): { kb: number; stagger: number } => {
       const z = UndeadSys.spawn(g, 'zombie', n.x + 20, n.y, -1);
       z.hp = z.maxHp = 9999;
-      if (knight) Npc.swing(g, n, z, step); else Residents.strikeFoe(g, z, 1, 0, 'cut', step, HIT.melee);
+      if (knight) Npc.swing(g, n, z, step); else Residents.strikeFoe(g, z, 1, 0, 'cut', { st: step, hit: HIT.melee, guardMul: GUARD_BITE.sword });
       const sk = UndeadSys.spawn(g, 'skeleton', n.x + 20, n.y, -1);
       sk.heading = Math.PI; sk.guard = 0.01;
-      if (knight) Npc.swing(g, n, sk, step); else Residents.strikeFoe(g, sk, 1, 0, 'cut', step, HIT.melee);
+      if (knight) Npc.swing(g, n, sk, step); else Residents.strikeFoe(g, sk, 1, 0, 'cut', { st: step, hit: HIT.melee, guardMul: GUARD_BITE.sword });
       return { kb: z.kbX ?? 0, stagger: sk.staggerT };
     };
     n.facing = 0;

@@ -7,9 +7,11 @@ import * as Brawl from '../../src/game/brawl';
 import * as Hands from '../../src/game/hands';
 import * as Residents from '../../src/game/residents';
 import * as UndeadSys from '../../src/game/undead';
-import { lightAt, nextLightFrame } from '../../src/game/light';
+import * as Npc from '../../src/game/npc';
+import * as Watch from '../../src/game/watch';
+import { lightAt, lightSources, nextLightFrame } from '../../src/game/light';
 import { chapelOf } from '../../src/game/settlement';
-import { bodyOf } from '../../src/game/arms';
+import { COMBO, GUARD_BITE, HIT, STAMINA, bodyOf } from '../../src/game/arms';
 import { addAdults, fencedOf, jumpToDawn, jumpToDusk, knightOf, newGame, noRaids, run, teleport } from '../helpers/game';
 
 /** 主人公のそばの柵の村の夜。襲撃は止め、主人公は聖堂の中に。 */
@@ -205,5 +207,94 @@ describe('盾で受ける（§44）', () => {
     expect(n.stamina).toBeLessThan(bodyOf('knight', 30).stamina);
     expect(n.maxHp - n.hp).toBeGreaterThan(0);
     expect(n.maxHp - n.hp).toBeLessThan(UndeadSys.USTATS.zombie.dmg * 0.2);
+  });
+});
+
+describe('松明と盾の効き目は主人公と同じ（§44）', () => {
+  test('松明を持つ騎士の一振りは、死霊・死者の荷車・凍え屍に深く通り、穢れの樹に火を移す。火のない刃は凍え屍に通りにくい', () => {
+    const { g, s } = night();
+    const n = knightOf(g, s)!;
+    n.facing = 0;
+    const hurt = (kind: 'wraith' | 'cart' | 'zombie' | 'tree', torch: boolean, frost = false) => {
+      g.hands.set('n' + n.id, { torch, t: 99 });
+      const u = UndeadSys.spawn(g, kind, n.x + 20, n.y, -1);
+      if (frost) u.variant = 'frost';
+      u.hp = u.maxHp = 9999;
+      Npc.swing(g, n, u, COMBO.sword[0]);
+      return { dmg: 9999 - u.hp, u };
+    };
+    expect(hurt('wraith', true).dmg / hurt('wraith', false).dmg).toBeCloseTo(1.6);
+    expect(hurt('cart', true).dmg / hurt('cart', false).dmg).toBeCloseTo(UndeadSys.CART.torch);
+    expect(hurt('zombie', true, true).dmg / hurt('zombie', false).dmg).toBeCloseTo(1.6);
+    expect(hurt('zombie', false, true).dmg / hurt('zombie', false).dmg).toBeCloseTo(0.8);
+    expect(hurt('tree', true).u.fireT).toBe(UndeadSys.TREE.burn);
+    expect(hurt('tree', false).u.fireT).toBeUndefined();
+  });
+
+  test('松明の手のとどめなら、膨れ屍は破れずに焼け崩れ、人狼の傷は癒えない（住民の一撃も同じ）', () => {
+    const { g, s } = night();
+    const r = g.rOf(s).find((o) => o.alive && o.age >= 15 && o.job !== 'knight')!;
+    for (const torch of [true, false]) {
+      g.gas.length = 0;
+      const b = UndeadSys.spawn(g, 'bloated', r.x + 20, r.y, -1);
+      b.hp = 1;
+      Residents.strikeFoe(g, b, 50, 0, 'blunt', { st: COMBO.tool[0], hit: HIT.melee, torch });
+      expect(g.gas.length, `松明 ${torch}`).toBe(torch ? 0 : 1);
+      const w = UndeadSys.spawn(g, 'werewolf', r.x + 20, r.y, -1);
+      w.hp = w.maxHp = 9999;
+      Residents.strikeFoe(g, w, 50, 0, 'blunt', { st: COMBO.tool[0], hit: HIT.melee, torch });
+      expect((w.scar ?? 0) > 0).toBe(torch);
+    }
+    expect(g.strikeFire).toBe(false);
+  });
+
+  test('盾を構えて予兆を待つ間は、スタミナの戻りが遅い（松明の手には盾がないので遅くならない）', () => {
+    const { g, s } = night();
+    const n = knightOf(g, s)!;
+    const gain = (plan: boolean, torch: boolean): number => {
+      n.stamina = 10; n.staminaDelay = 0; n.dodge = undefined;
+      const z = UndeadSys.spawn(g, 'zombie', n.x + 300, n.y, -1);
+      z.winding = true; z.attackT = 0;
+      if (plan) g.parryPlan.set('n' + n.id, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g), parry: false, dodge: false, end: Residents.nowOf(g) + 9 }] });
+      else g.parryPlan.delete('n' + n.id);
+      g.hands.set('n' + n.id, { torch, t: 99 });
+      Npc.update(g, 0.1);
+      z.hp = 0; g.undead.length = 0;
+      return n.stamina! - 10;
+    };
+    const free = gain(false, false);
+    expect(free).toBeCloseTo(STAMINA.regen * 0.1);
+    expect(gain(true, false)).toBeCloseTo(free * STAMINA.guard);
+    expect(gain(true, true)).toBeCloseTo(free);
+  });
+
+  test('構えを削る強さは手の物で決まる：剣が最も削り、仕事道具・槍・棒は削りにくい', () => {
+    const { g, s } = night();
+    const r = g.rOf(s).find((o) => o.alive && o.age >= 15 && o.job !== 'knight')!;
+    const drain = (bite: number): number => {
+      const sk = UndeadSys.spawn(g, 'skeleton', r.x + 20, r.y, -1);
+      sk.heading = Math.PI; sk.guard = 9999;
+      Residents.strikeFoe(g, sk, 10, 0, 'blunt', { st: COMBO.tool[0], hit: HIT.melee, guardMul: bite });
+      return 9999 - sk.guard;
+    };
+    expect(drain(GUARD_BITE.sword)).toBeGreaterThan(drain(GUARD_BITE.spear));
+    expect(drain(GUARD_BITE.spear)).toBeGreaterThan(drain(GUARD_BITE.tool));
+    expect(drain(GUARD_BITE.tool)).toBeGreaterThan(drain(GUARD_BITE.stick));
+  });
+
+  test('見張り台・石壁の上の守り手は灯らない（弓か石を持つ。主人公と同じ）', () => {
+    const { g, s } = night();
+    const tower = g.buildings.find((b) => b.type === 'watchtower' && b.sid === s.id);
+    if (!tower) throw new Error('見張り台のない村');
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o))!;
+    const rp = Watch.perchAt(g, s, tower.doorX, tower.doorY)!;
+    g.watchPerch.set(r.id, { at: { x: rp.foot.x, y: rp.foot.y }, perch: rp, h: 1, up: true });
+    Watch.climb(g, s, r, rp.foot, 0.01);
+    expect(Watch.poseOf(g, r)).toBeTruthy();
+    Hands.update(g, 0.01);
+    expect(Hands.holdsTorch(g, 'r' + r.id)).toBe(false);
+    nextLightFrame(g, false);
+    expect(lightSources(g).some((l) => l.person && !l.hero && Math.hypot(l.x - rp.x, l.y - rp.y) < 2)).toBe(false);
+    g.watchPerch.delete(r.id);
   });
 });
