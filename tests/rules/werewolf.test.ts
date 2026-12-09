@@ -438,6 +438,7 @@ describe('人狼：呪われた NPC の騎士（§28）', () => {
     const night = g.clock.day;
     jumpToDawn(g);
     expect(kr.beastDay).toBe(night);
+    expect(kr.turnedDay).toBe(night); // 変わる夜を越えたので、もう治らない（ほかの呪われた者と同じ）
     expect(before.every((o) => o.alive)).toBe(true);
     expect(s.wolfDay).toBeUndefined();
   });
@@ -503,6 +504,20 @@ describe('人狼：呪われた NPC の騎士（§28）', () => {
     expect(kr.kit?.gear.shield).toBe(1);
     expect(s.forge).toBeFalsy();
     expect(s.stock.iron).toBeGreaterThan(iron);
+  });
+
+  test('追い出された騎士は、体の傷を負ったまま旅立つ', () => {
+    const g = newGame();
+    noRaids(g);
+    toDay(g);
+    const s = fencedOf(g);
+    const n = knightOf(g, s)!;
+    const kr = g.resident(n.rid!)!;
+    n.hp = n.maxHp * 0.2;
+    kr.hp = 100;
+    kr.curseDay = g.clock.day - 5; kr.turnedDay = g.clock.day - 3; kr.exposedDay = g.clock.day;
+    Werewolf.banish(g, kr, false);
+    expect(kr.hp).toBeCloseTo(20, 0);
   });
 
   test('眠り込んでいる騎士は、立って戦える者に数えない', () => {

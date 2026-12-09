@@ -151,7 +151,7 @@ export function update(g: Game, dt: number): void {
       if (!cursed(r) || r.beast != null || r.beastDay === g.clock.day || !turnsOn(r, g.clock.day)) continue;
       if (!here(g, r)) continue; // 遠くの集落・旅の途中は、夜明けに数字で決める
       // 体のない騎士は、どこにもいないので変わらない。夜明けに数字でも決めない（一人ずつ動かしている集落で、見えない獣に人を死なせない）。
-      if (!whereIs(g, r)) { r.beastDay = g.clock.day; continue; }
+      if (!whereIs(g, r)) { r.beastDay = g.clock.day; r.turnedDay ??= g.clock.day; continue; }
       turn(g, r);
     }
     // 人の姿が別の理由（飢えなど）で死んだ獣は消える。
@@ -418,7 +418,9 @@ export function banish(g: Game, r: Resident, byHero: boolean): string {
 function leaveOath(g: Game, r: Resident, s: Settlement): void {
   const n = knightBody(g, r);
   if (n) {
+    // 居場所と傷は体から写す（騎士の記録は誓った時のまま動かない）。
     r.x = n.x; r.y = n.y;
+    r.hp = Math.max(1, (n.hp / Math.max(1, n.maxHp)) * 100);
     if (n.haul?.got) g.drops.push({ id: g.id(), x: n.x, y: n.y + 2, res: 'iron', amt: n.haul.got });
     // 体の武具は本人の物として持っていく（鍛冶場が打った物も。乗り移る時と同じく、聖堂の物は下で返す）。
     r.kit = { gear: { ...n.gear }, relics: r.kit?.relics ?? [], equip: r.kit?.equip ?? { sword: null, armor: null, shield: null } };
