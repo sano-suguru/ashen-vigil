@@ -871,7 +871,7 @@ export function onDusk(g: Game): void {
     const fires = g.bOf(s).filter((b) => burnsFuel(b) && isStanding(b)).sort((a, b) => Number(!!a.amongHouses) - Number(!!b.amongHouses));
     for (const b of fires) feed(s, b);
   }
-  nextLightFrame(g, true); // 灯らなくなった篝火を、すぐ灯りの一覧に映す
+  nextLightFrame(g, true); // 灯らなくなった火を、すぐ灯りの一覧に映す
 }
 
 /** 火に一晩分の薪をくべる。木材が足りなければ灯らない。 */
@@ -884,10 +884,10 @@ function feed(s: Settlement, b: Building): void {
 export function kindle(g: Game, b: Building): void {
   if (!burnsFuel(b)) return;
   const s = g.settlement(b.sid);
-  // 燃えている頃なら、その場でくべる。今夜もうくべてある篝火（壊れて直った）は、そのまま灯る（二度くべない）。
-  // 今夜の薪をもうくべた集落なら、その場でくべる（まだなら、夕暮れの onDusk でほかの篝火と一緒にくべる）。
+  // 燃えている頃なら、その場でくべる。今夜もうくべてある火（壊れて直った）は、そのまま灯る（二度くべない）。
+  // 今夜の薪をもうくべた集落なら、その場でくべる（まだなら、夕暮れの onDusk でほかの火と一緒にくべる）。
   if (fuelTime(g) && s) { if (s.fireDay === g.clock.day && b.unlit !== false) feed(s, b); }
-  // 夜明けの薄暗がりに直った篝火は、今夜まで灯さない（薪をくべていないので）。
+  // 夜明けの薄暗がりに直った火は、今夜まで灯さない（薪をくべていないので）。
   else if (b.unlit !== false) b.unlit = firesBurning(g);
   nextLightFrame(g, true);
 }

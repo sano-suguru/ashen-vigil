@@ -309,13 +309,13 @@ describe('篝火（§6・§36）', () => {
     expect(tower.unlit).toBe(true);
   });
 
-  test('夜に建った篝火は、その時に薪をくべて灯る', () => {
+  test.each(['brazier', 'watchtower'] as const)('夜に建った火（%s）は、その時に薪をくべて灯る', (type) => {
     const g = newGame();
     noRaids(g);
     toDusk(g);
     const s = g.home;
-    const p = Village.findSpot(g, s, 'brazier')!;
-    const b = g.addBuilding(s, 'brazier', p.x, p.y, 0, false);
+    const p = Village.findSpot(g, s, type)!;
+    const b = g.addBuilding(s, type, p.x, p.y, 0, false);
     b.progress = 1;
     s.stock.wood = 10;
     Residents.completed(g, b, null);
