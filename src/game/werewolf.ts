@@ -399,6 +399,7 @@ export function banish(g: Game, r: Resident, byHero: boolean): string {
   // 正体を知っているのは、追い出した集落の人だけ。移り住んだ先では、また知られていない所から始まる。
   const known = r.exposedDay != null;
   r.exposedDay = undefined;
+  r.slumberT = undefined; // 眠り込んでいた所を追い出されれば、目を覚まして出ていく（そばの者に、また見つかったことにしない）
   g.note(r, innocent ? `人狼と疑われ、${s.name}を追い出された。身に覚えはなかった。` : `人狼だと知られ、${s.name}を追い出された。`);
   for (const id of [r.spouseId, ...r.children, ...r.parents]) {
     const o = g.resident(id);

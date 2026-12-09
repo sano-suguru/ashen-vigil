@@ -506,6 +506,18 @@ describe('人狼：呪われた NPC の騎士（§28）', () => {
     expect(s.stock.iron).toBeGreaterThan(iron);
   });
 
+  test('眠り込んでいる所を追い出された者は、目を覚まして旅立つ（そばにいた主人公に、もう一度見つかったことにならない）', () => {
+    const { g, n, kr } = cursedKnight();
+    kr.slumberT = 20;
+    kr.turnedDay = g.clock.day - 1;
+    kr.exposedDay = g.clock.day;
+    g.body.x = n.x + 20; g.body.y = n.y;
+    Werewolf.banish(g, kr, true);
+    Werewolf.update(g, 0.01);
+    expect(kr.slumberT).toBeUndefined();
+    expect(kr.exposedDay).toBeUndefined();
+  });
+
   test('追い出された騎士は、体の傷を負ったまま旅立つ', () => {
     const g = newGame();
     noRaids(g);
