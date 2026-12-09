@@ -4,9 +4,11 @@ import { World, REGROW_DAYS, SCORCH_REACH as SCORCH_REACH__, scorchEdge as scorc
 import { WORLD_W, WORLD_H, CELL, GRID_W, GRID_H } from '../game/constants';
 import { hash2, valueNoise } from '../core/rng';
 import { B_ASH } from '../world/terrain';
+import { SHORE as SHORE__, OUT as OUT__, shoreAt as shoreAt__, waterColor as waterColor__, bankColor as bankColor__, type Shore } from './shore';
 
 export const CHUNK = 256;
 // 塊を焼く重い繰り返しで使うので、読み込んだ値を手元に写す（Vitest で読み込んだ値を使うたびに問い合わせる形にされないように）。
+const SHORE = SHORE__, OUT = OUT__, shoreAt = shoreAt__, waterColor = waterColor__, bankColor = bankColor__;
 const blightDepth_ = blightDepth__, safeDepth_ = safeDepth__, SAFE_OUT_ = SAFE_OUT__, SCORCH_REACH_ = SCORCH_REACH__, scorchEdge_ = scorchEdge__;
 
 /**
@@ -323,6 +325,7 @@ export class Ground {
     // 焦げ跡の縁は半径の SCORCH_REACH 倍まで揺れるので、そこまでを拾う（半径までだと、隣の塊にはみ出した所が塊の境で直線に切れる）。
     const scorches = world.scorches.filter((s) => scorchTouches(s, X0, Y0, X1, Y1));
     const frozen = world.riverMode === 'frozen', flood = world.riverMode === 'flood';
+    const wedge = world.water.edge, shoreTmp: Shore = { e: 0, inner: 0, v: 0, deep: 1, lake: false };
     // 畑の跡のゆっくり変わる値の表は、塊の中で初めて畑の跡のドットを描く時に作る。
     let low: Float32Array | null = null;
     const lo: FieldLow = { ox: 0, oy: 0, k: 0, soil: 0, pi: NaN, pj: NaN, c: 0, s: 0, period: 1, si: NaN, sj: NaN, base: 0, vert: false, rk: NaN, len: 1, shift: 0 };
@@ -368,14 +371,14 @@ export class Ground {
         // 形のある細かい模様：草の房と小石（明るい上の縁と、下に落ちる影）。
         const f = microShape(g, x, y, seed);
         if (f !== 1) { r *= f; gg *= f; b *= f; if (f > 1 && TUFT_GROUND.has(g)) { gg += 4; b -= 3; } }
-        if (g === G_WATER || g === G_FORD) {
-          // 岸に近いほど明るく、流れの筋。
-          const edge = Math.max(0, 1 + world.waterEdge(x, y) / 6);
-          r += edge * 22; gg += edge * 20; b += edge * 14;
-          const streak = Math.sin(y * 0.22 + valueNoise(x / 9, y / 30, seed) * 6);
-          if (streak > 0.93) { r += 14; gg += 16; b += 16; }
+        // 水と岸（設計書 §48）：深さの色、曲がりの内の砂州・礫州と外の削れた岸、早瀬の泡、浅瀬の石。橋の下も水（橋は模型で描く）。
+        const wk = Math.min(GRID_W - 1, (x / CELL) | 0) + Math.min(GRID_H - 1, (y / CELL) | 0) * GRID_W;
+        const inWater = g === G_WATER || g === G_FORD || g === G_BRIDGE;
+        if (inWater || wedge[wk] < SHORE) {
+          const sh = shoreAt(world, x, y, wk, shoreTmp);
+          if (inWater) { waterColor(sh, g === G_FORD && !flood, x, y, h, seed); r = OUT[0]; gg = OUT[1]; b = OUT[2]; }
+          else if (sh.e < SHORE && bankColor(sh, x, y, h, seed, r, gg, b)) { r = OUT[0]; gg = OUT[1]; b = OUT[2]; }
         }
-        if (g === G_BRIDGE && (y % 6 === 0)) { r *= 0.7; gg *= 0.7; b *= 0.7; }
         if (g === G_GRASS || g === G_FOREST || g === G_VILLAGE) {
           if (h > 0.985) { r += 18; gg += 16; b += 6; } // 枯れ草
           else if (h < 0.012) { r *= 0.7; gg *= 0.75; b *= 0.7; }
@@ -410,7 +413,7 @@ export class Ground {
           else if (h < 0.012) { r = 110; gg = 56; b = 36; } // 錆
         }
         const wet = g === G_WATER || g === G_FORD;
-        if (wet && frozen) {
+        if ((wet || g === G_BRIDGE) && frozen) {
           // 凍った川：青白い氷と、ひびの筋。
           const ice = 0.9 + valueNoise(x / 20, y / 20, seed + 61) * 0.2;
           r = 150 * ice; gg = 166 * ice; b = 180 * ice;
@@ -418,9 +421,8 @@ export class Ground {
           if (h > 0.992) { r = 214; gg = 224; b = 230; }
         } else if (g === G_FORD && flood) {
           // 増した浅瀬：濁った深い水。
-          r = 46 + h * 6; gg = 52 + h * 6; b = 52 + h * 4;
-          const streak = Math.sin(y * 0.3 + valueNoise(x / 9, y / 22, seed) * 6);
-          if (streak > 0.9) { r += 18; gg += 16; b += 10; }
+          const mud = valueNoise(x / 26, y / 26, seed + 64);
+          r = 50 + mud * 10 + h * 4; gg = 52 + mud * 8 + h * 4; b = 46 + mud * 4 + h * 3;
         }
         // 穢れの入らない所からの距離（負なら内）。縁は揺れているので、穢れた土はその縁でも千切れた形で切れる。
         // 穢れのかからない塊・水・橋の板の上では、ノイズを振らずに済ませる。
