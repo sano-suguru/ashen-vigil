@@ -43,10 +43,19 @@ import { BODY, comboStep, plantedTorch } from '../game/body';
 import type { KnWork, KnPose } from '../art/stack/knight';
 /** 連撃の段ごとの姿（§44）：一段目は振り下ろし、二段目は斬り上げ（槍は低い二の突き・棒は横払い）、三段目は薙ぎ払い。 */
 const ATTACK_POSE: KnPose[] = ['attack', 'attack2', 'attack3'];
+/** 回避のコマ（主人公・住民・騎士で同じ）：宙と着地の 2 コマ。跳ぶ向きが体の正面から 60 度以内なら前へ踏み込む姿（2・3）、ほかは跳び退く姿（0・1）。 */
+function dodgeFrame(d: Dodge, facing: number): number {
+  const fwd = d.vx * Math.cos(facing) + d.vy * Math.sin(facing) > 0.5 * Math.hypot(d.vx, d.vy);
+  return (fwd ? 2 : 0) + (d.t < DODGE.time * 0.45 ? 0 : 1);
+}
 /** 打たれてのけぞる姿のある者（よろめきの姿が後ろへ反る形の者。鎧の亡者のよろめきは崩れた姿なので除く）。 */
 const RECOIL = new Set<Undead['kind']>(['zombie', 'skeleton', 'bloated', 'dog', 'deadknight']); // 人狼は打たれても止まらないので、のけぞる姿も見せない
 import * as Hero from '../game/hero';
 import * as Notice from '../game/notice';
+import * as Brawl from '../game/brawl';
+import * as Hands from '../game/hands';
+import { armsOf, DODGE, type Dodge } from '../game/arms';
+import { holdsTorch } from '../game/hands';
 import { bellSwinging, BEAST, threatNear } from '../game/undead';
 import { undeadZ } from '../game/height';
 import { clamp, lerp } from '../core/math';
@@ -2593,7 +2602,9 @@ export class Renderer {
     // 見張りの槍は、狙う相手の高さで突く向きを変える（低い敵へ斜め下・宙の鴉へ斜め上。§38）。
     const aim = pose === 'attack' && r.job === 'watchman' && !hold ? Motion.aimAt(g, r.x, r.y, r.heading, 40) : undefined;
     const mark = { hurt: r.hp < 40 && r.slumberT == null, bandage: g.bandaged.get(r.id) === g.clock.day };
-    this.drawSprite(residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, hold, aim, mark), r.x, r.y, 0, 1, r.hurtT > 0);
+    // 武器を手に立つ者（戦う・見張り・夜の夜番）は、主人公と同じ姿で、反対の手に丸盾か松明を持つ（hands.ts。§44）。
+    const armedSp = !hold && (pose === 'idle' || pose === 'walk' || pose === 'attack') && Hands.armed(g, r) ? this.armedFigure(g, r, viewStep(st, this.cam.angle), pose, frame, aim, mark, ex.time) : null;
+    this.drawSprite(armedSp ?? residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, hold, aim, mark), r.x, r.y, 0, 1, r.hurtT > 0);
     // 倒れ伏した者（§45）：体力の帯の代わりに、起こされている間の手当ての進みを金色で。近くでは名を出す（誰が倒れているか）。
     if (r.down) {
       if (r.down.raise > 0) { const s0 = this.cam.toScreen(r.x, r.y, 10); this.bar(s0.x, s0.y, 12 * this.cam.zoom, r.down.raise, LIFE_BG, '#e0c070'); }
@@ -2772,10 +2783,8 @@ export class Renderer {
     if (k.dead || k.down) pose = 'down'; // 倒れ伏している間も（§45）
     else if (k.action === 'attack') { pose = ATTACK_POSE[k.combo ?? 0] ?? 'attack'; frame = k.actionT < BODY.attackWind ? 0 : k.actionT < BODY.attackHit + 0.1 ? 1 : 2; }
     else if (k.action === 'dodge') {
-      // 回避：宙と着地の 2 コマ。跳ぶ向きが体の正面から 60 度以内なら前へ踏み込む姿（2・3）、ほかは跳び退く姿（0・1）。
       pose = 'dodge';
-      const fwd = k.dodgeVx * Math.cos(k.facing) + k.dodgeVy * Math.sin(k.facing) > 0.5 * Math.hypot(k.dodgeVx, k.dodgeVy);
-      frame = (fwd ? 2 : 0) + (k.actionT < BODY.dodgeTime * 0.45 ? 0 : 1);
+      frame = dodgeFrame({ vx: k.dodgeVx, vy: k.dodgeVy, t: k.actionT }, k.facing);
     }
     else if (k.action === 'hurt' || k.action === 'stagger') pose = 'hurt';
     else if (k.blocking || (k.parryT ?? 0) > 0) pose = 'block'; // 押してすぐ離しても、弾ける間は盾を上げて見せる
@@ -2950,15 +2959,29 @@ export class Renderer {
     }
     return cs;
   }
+  /** 武器を手に立つ住民の姿（主人公と同じ組み立て）：連撃の段ごとの振り、気づいた振りかぶりには盾を構える。 */
+  private armedFigure(g: Game, r: Resident, step: number, pose: 'idle' | 'walk' | 'attack', frame: number, aim: -1 | 1 | undefined, mark: { hurt: boolean; bandage: boolean }, time: number): Sprite {
+    const torch = holdsTorch(g, 'r' + r.id);
+    let kp: KnPose = pose;
+    if (pose === 'attack') kp = ATTACK_POSE[r.combo ?? 0] ?? 'attack';
+    // 振りかぶりに気づいて構えている間（弾く・盾で受ける）は、盾を掲げる。松明を持つ手では構えない。
+    if (r.state === 'fight' && r.attackT <= 0 && !torch && Brawl.guarding(g, { kind: 'resident', id: r.id, x: r.x, y: r.y })) { kp = 'block'; frame = 0; }
+    // 跳び退いている間は、主人公と同じ回避の姿。
+    if (r.dodge) { kp = 'dodge'; frame = dodgeFrame(r.dodge, r.heading); }
+    return heroFigure(r.look, torch ? 'torch' : 'shield', armsOf(r.job, r.age).kind, step, kp, frame, 0, r.infectedDay != null, aim, mark, pose === 'walk' ? undefined : Math.floor(time * 8) + r.id);
+  }
+
   private drawNpc(g: Game, n: NpcKnight, time: number): void {
     this.shadow(n.x, n.y, 6, 0.35);
-    let pose: 'idle' | 'walk' | 'attack' | 'hurt' | 'down' = 'idle';
+    let pose: KnPose = 'idle';
     let frame = Math.floor(n.anim);
     if (n.dead) pose = 'down';
-    else if (n.action === 'attack') { pose = 'attack'; frame = n.actionT < 0.2 ? 0 : n.actionT < 0.38 ? 1 : 2; }
-    else if (n.action === 'hurt') pose = 'hurt';
-    else if (n.moving) pose = 'walk';
-    const torch = g.night && !n.dead;
+    else if (n.action === 'attack') { pose = ATTACK_POSE[n.combo ?? 0] ?? 'attack'; frame = n.actionT < 0.2 ? 0 : n.actionT < 0.38 ? 1 : 2; } // 連撃の段ごとの姿（主人公と同じ。§44）
+    const torch = !n.dead && holdsTorch(g, 'n' + n.id); // 暗がりでは松明、明るい所で戦う時は盾（hands.ts）
+    if (n.action === 'hurt') pose = 'hurt';
+    else if (n.dodge && !n.dead) { pose = 'dodge'; frame = dodgeFrame(n.dodge, n.facing); } // 跳び退く（主人公と同じ回避の姿）
+    else if (n.action === 'none' && !n.dead && !torch && Brawl.guarding(g, { kind: 'npc', id: n.id, x: n.x, y: n.y })) pose = 'block'; // 振りかぶりに気づいて盾を構える（弾く・受ける。§44）
+    else if (n.action === 'none' && n.moving) pose = 'walk';
     const step = this.facing.step(n, worldStep(n.facing), pose === 'walk', frame, time);
     const sp = knightFigure(torch ? 'torch' : 'shield', viewStep(step, this.cam.angle), pose, frame, n.gear, !n.dead && n.hp < n.maxHp * 0.4, pose === 'walk' ? undefined : Math.floor(time * 8));
     this.drawSprite(sp, n.x, n.y, 0, 1, n.action === 'hurt');

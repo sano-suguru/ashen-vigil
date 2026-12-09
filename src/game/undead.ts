@@ -22,9 +22,13 @@ const passableNow = passableNow_, isGate = isGate_;
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
 import { hurtBody, heroLightAt } from './body';
+import { PARRY, PARRIABLE, bodyOf, dodgeSafe, type Tiring } from './arms';
+import { torchOf } from './hands';
+import { GEAR } from './expedition';
+import * as Brawl from './brawl';
 import * as Hero from './hero';
 
-import { hurtResident, evacuate } from './residents';
+import { hurtResident, chipResident, evacuate } from './residents';
 import { preyResident as preyResident_, preyBody as preyBody_, preyNpc as preyNpc_, reachOf as reachOf_, reaches as reaches_, hits as hits_, W_HUNT as W_HUNT_, R_GROUND as R_GROUND_, R_AIR as R_AIR_, R_SPIRIT as R_SPIRIT_, R_NEAR as R_NEAR_ } from './height';
 import { heroTorchLit as heroTorchLit_, poseOf as poseOf_, heroPose as heroPose_ } from './watch';
 import { nightLen, dayLen } from './time';
@@ -33,7 +37,7 @@ import { HOLD as SEEN_HOLD, HERO_REACH as SEEN_HIT_R } from './notice';
 import { leashRadius, summonMinions, onLordDown, trampleOutsideFarms } from './expedition';
 import { FlowField } from '../world/nav';
 import { WORLD_W, WORLD_H, RAID_RANGE, RING_R, DETAIL_NEAR } from './constants';
-import { hurtNpc } from './npc';
+import { hurtNpc, chipNpc } from './npc';
 import { resolveRaid, detailFocus } from './life';
 import { blessed } from './character';
 import { originCleansed } from './lore';
@@ -639,6 +643,13 @@ function flankSite(g: Game, st: Settlement, raid: NonNullable<Settlement['raid']
 /** 打たれて血でなく骨の火花が散る者。 */
 const boneOf = (u: Undead): boolean => u.kind === 'skeleton' || u.kind === 'worm' || u.kind === 'armor';
 
+/** 場所 s の中で湧く所。集落に面した側に寄る（§15：一様に散らさない。群れは集落の方から歩き出す）。歩けない所なら場所の真ん中（死霊は歩けない所でもよい）。 */
+function spawnSpot(g: Game, st: Settlement, s: { x: number; y: number; r: number }, anywhere: boolean): { x: number; y: number } {
+  const a = Math.atan2(st.y - s.y, st.x - s.x) + g.rng.range(-1, 1), d = g.rng.range(0, s.r * WAVE.spread);
+  const x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
+  return anywhere || g.world.nav[g.world.cellOf(x, y)] === N_FREE ? { x, y } : { x: s.x, y: s.y };
+}
+
 /** n0 番目から後に湧いた者を、波 wave に入れる（§44）。 */
 function tagWave(g: Game, n0: number, wave: number, flank: boolean): void {
   for (let i = n0; i < g.undead.length; i++) { g.undead[i].wave = wave; if (flank) g.undead[i].flank = true; }
@@ -686,6 +697,22 @@ function updateSpawning(g: Game, dt: number): void {
     const fs = ws ? flankSite(g, st, raid, wave, all, ws) : null;
     const flank = !!fs && g.rng.chance(WAVE.flank);
     const sites = flank ? [fs!] : ws ? [ws] : all;
+    const s = g.rng.pick(sites);
+    // 屍者を引いた時に借りた一体（下の、屍者の数を倍にする分）は、次に湧く拍子に一体だけで出す（連れ立たせない。§44）。
+    if (raid.owed && USTATS.zombie.cost <= raid.budget - raid.spawned) {
+      raid.owed--;
+      const at = spawnSpot(g, st, s, false);
+      let v = variantFor(g, s.biome, at.x, at.y);
+      if (v === 'thorn') v = undefined; // 枝絡みは木のそばで待つ者で、ここでは道に湧く一体なので、ふつうの屍者
+      const m = spawn(g, 'zombie', at.x, at.y, s.id);
+      m.sid = st.id;
+      m.wave = wave;
+      if (flank) m.flank = true;
+      applyVariant(g, m, v);
+      raid.spawned += USTATS.zombie.cost;
+      m.paid = USTATS.zombie.cost;
+      continue;
+    }
     // 弔い鐘：墓所から来る群れがある夜の 1 割。夕暮れの最初の波と一緒に、墓所と集落の間にせり上がる。
     if (!raid.bellRolled) {
       const gy = bellRoll(g, raid, all, ageOf(g, st)); // 鐘は波の場所でなく、まわりの墓所から選ぶ（波の場所が廃村でも鐘は来る）
@@ -697,7 +724,7 @@ function updateSpawning(g: Game, dt: number): void {
         continue;
       }
     }
-    const s = g.rng.pick(sites);
+    if (raid.owed) raid.owed = 0; // 枠に収まらなかった借りは捨てる
     let kind = spawnPlan(g, st, s);
     kind = promoteBanner(g, raid, s, kind);
     kind = promoteWorm(g, raid, s, ageOf(g, st), kind);
@@ -709,10 +736,7 @@ function updateSpawning(g: Game, dt: number): void {
       if (kind === 'armor') raid.armors = (raid.armors ?? 1) - 1;
       kind = 'zombie';
     }
-    // 湧く所は、場所の中の集落に面した側に寄る（§15：一様に散らさない。群れは集落の方から歩き出す）。
-    const a = Math.atan2(st.y - s.y, st.x - s.x) + g.rng.range(-1, 1), d = g.rng.range(0, s.r * WAVE.spread);
-    let x = s.x + Math.cos(a) * d, y = s.y + Math.sin(a) * d;
-    if (kind !== 'wraith' && g.world.nav[g.world.cellOf(x, y)] !== N_FREE) { x = s.x; y = s.y; }
+    let { x, y } = spawnSpot(g, st, s, kind === 'wraith');
     // 死者の荷車：墓所と廃村から来る群れの、屍者の枠の 4%。屍者二体が引いてくる。
     if (kind === 'zombie' && USTATS.cart.cost <= raid.budget - raid.spawned && cartRoll(g, raid, s, ageOf(g, st))) {
       const n0 = g.undead.length;
@@ -768,20 +792,10 @@ function updateSpawning(g: Game, dt: number): void {
     const cost = v === 'thorn' ? THORN_COST : USTATS[kind].cost;
     raid.spawned += cost;
     u.paid = cost;
-    // 屍者は二体ずつ連れ立って来る（§44）：一組で前の一体分。種類のくじの割合を変えずに、屍者の数だけを倍にする。
-    if (kind === 'zombie' && v !== 'thorn' && raid.spawned + USTATS.zombie.cost <= target) { // 連れも、その波の分の内で
-      // 連れは、集落へ向かう向きの横に肩を並べて立つ（§15：一様に散らさない。並んで歩いて来る形）。
-      const b = Math.atan2(st.y - y, st.x - x) + (g.rng.chance(0.5) ? 1 : -1) * Math.PI / 2;
-      let mx = x + Math.cos(b) * 10, my = y + Math.sin(b) * 10;
-      if (g.world.nav[g.world.cellOf(mx, my)] !== N_FREE) { mx = x; my = y; }
-      const m = spawn(g, 'zombie', mx, my, s.id);
-      m.sid = st.id;
-      m.wave = wave;
-      if (flank) m.flank = true;
-      applyVariant(g, m, v);
-      raid.spawned += USTATS.zombie.cost;
-      m.paid = USTATS.zombie.cost;
-    }
+    // 屍者は前の倍の数で来る（§44）：屍者を一体引くたびに、もう一体を借りておく（一体で前の半分と数える）。種類のくじの割合を変えずに、
+    //   屍者の数だけを倍にする。借りた一体は、その場に並べず、次に湧く拍子に別の所から一体で出す（二体ずつ連れ立って見えないように）。
+    if (kind === 'zombie' && v !== 'thorn' && raid.spawned + USTATS.zombie.cost <= target) raid.owed = (raid.owed ?? 0) + 1; // 借りる一体も、その波の分の内で
+
   }
 }
 
@@ -1503,7 +1517,7 @@ function dogBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
     if (t && dist(u.x, u.y, t.x, t.y) < PACK.bite && reaches(g, u, t.x, t.y)) {
       const dmg = USTATS.dog.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1);
       if (t.body) hurtBody(g, dmg, u.x, u.y, 1, u.kind);
-      else if (t.r) hurtResident(g, t.r, dmg, u.kind);
+      else if (t.r) strikeResident(g, u, t.r, dmg);
       u.leapT = 0;
       u.cooldown = USTATS.dog.cd;
       u.flankT = 0;
@@ -1564,11 +1578,11 @@ function wolfPrey(g: Game, u: Undead): WolfPrey | null {
   }
   if (u.targetKind === 'npc') {
     const n = g.npc(u.targetId);
-    if (n && preyNpc(GROUND, n)) return { x: n.x, y: n.y, name: `騎士${n.name}`, hit: (d) => hurtNpc(g, n, d, 'werewolf') };
+    if (n && preyNpc(GROUND, n)) return { x: n.x, y: n.y, name: `騎士${n.name}`, hit: (d) => strikeNpc(g, u, n, d) };
   }
   if (u.targetKind === 'resident') {
     const r = g.resident(u.targetId);
-    if (r && preyResident(g, GROUND, r)) return { x: r.x, y: r.y, name: r.name, hit: (d) => hurtResident(g, r, d, 'werewolf') };
+    if (r && preyResident(g, GROUND, r)) return { x: r.x, y: r.y, name: r.name, hit: (d) => strikeResident(g, u, r, d) };
   }
   return null;
 }
@@ -1845,7 +1859,8 @@ function chargeHit(g: Game, u: Undead): boolean {
   }
   for (const r of g.residents) {
     if (dist(u.x, u.y, r.x, r.y) >= CHARGE.hit || !preyResident(g, GROUND, r) || !reaches(g, u, r.x, r.y)) continue;
-    hurtResident(g, r, dmg, u.kind);
+    if (dodgeSafe(r.dodge)) continue; // 跳んでいる最中はすり抜ける（主人公と同じ）
+    strikeResident(g, u, r, dmg, CHARGE.blockMul);
     // はね飛ばす（通れる所までだけ）。手前から一歩ずつ進め、柵や建物に当たったらそこで止める（向こうへ飛び越さない）。
     const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
     const x0 = r.x, y0 = r.y;
@@ -1856,7 +1871,7 @@ function chargeHit(g: Game, u: Undead): boolean {
     }
     return true;
   }
-  for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < CHARGE.hit && reaches(g, u, n.x, n.y)) { hurtNpc(g, n, dmg, u.kind); return true; }
+  for (const n of g.npcs) if (preyNpc(GROUND, n) && !dodgeSafe(n.dodge) && dist(u.x, u.y, n.x, n.y) < CHARGE.hit && reaches(g, u, n.x, n.y)) { strikeNpc(g, u, n, dmg, CHARGE.blockMul); return true; }
   return false;
 }
 
@@ -1906,11 +1921,11 @@ export function drop(g: Game, u: Undead): void {
   const under = (x: number, y: number) => dist(x, y, u.x, u.y) < HANG.hit;
   if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない（§44）
   for (const r of g.residents) {
-    if (!under(r.x, r.y) || !preyResident(g, GROUND, r)) continue;
-    hurtResident(g, r, dmg, u.kind);
+    if (!under(r.x, r.y) || !preyResident(g, GROUND, r) || dodgeSafe(r.dodge)) continue;
+    strikeResident(g, u, r, dmg); // 上から落ちてくるので弾けない（予兆で弾くとは決めない）
     hit = true;
   }
-  for (const n of g.npcs) if (preyNpc(GROUND, n) && under(n.x, n.y)) { hurtNpc(g, n, dmg, u.kind); hit = true; }
+  for (const n of g.npcs) if (preyNpc(GROUND, n) && under(n.x, n.y) && !dodgeSafe(n.dodge)) { strikeNpc(g, u, n, dmg); hit = true; }
   g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 4, life: 0.7 });
   g.play('door_break', u.x, u.y, 0.5);
   if (!hit) {
@@ -2390,11 +2405,11 @@ function resolveAttack(g: Game, u: Undead): void {
     }
     for (const n of g.npcs) {
       if (!preyNpc(GROUND, n)) continue;
-      if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3 && reaches(g, u, n.x, n.y)) hurtNpc(g, n, dmg, u.kind);
+      if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3 && reaches(g, u, n.x, n.y)) strikeNpc(g, u, n, dmg, 2.2);
     }
     for (const r of g.residents) {
       if (!preyResident(g, GROUND, r)) continue;
-      if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3 && reaches(g, u, r.x, r.y)) hurtResident(g, r, dmg, u.kind);
+      if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3 && reaches(g, u, r.x, r.y)) strikeResident(g, u, r, dmg, 2.2);
     }
     return;
   }
@@ -2406,7 +2421,10 @@ function resolveAttack(g: Game, u: Undead): void {
   }
   if (u.targetKind === 'npc') {
     const n = g.npc(u.targetId);
-    if (n && preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < st.range + 6 && reaches(g, u, n.x, n.y)) hurtNpc(g, n, dmg, u.kind);
+    if (n && preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < st.range + 6 && reaches(g, u, n.x, n.y)) {
+      // 構えて待っていた騎士は、正面から受けた一撃を弾き、すぐ斬り返す（§44）。
+      strikeNpc(g, u, n, dmg);
+    }
     else g.play(u.kind === 'skeleton' || u.kind === 'deadknight' ? 'swing' : 'claw', u.x, u.y, 0.5);
     return;
   }
@@ -2425,7 +2443,8 @@ function resolveAttack(g: Game, u: Undead): void {
       return;
     }
     if (dist(u.x, u.y, r.x, r.y) < st.range + 6 && reaches(g, u, r.x, r.y)) {
-      hurtResident(g, r, dmg, u.kind);
+      // 構えて待っていた守り手は、正面から受けた一撃を盾で弾き、すぐ打ち返す（§44）。
+      strikeResident(g, u, r, dmg);
       if (u.kind === 'wraith') g.play('wraith_shriek', u.x, u.y, 0.7);
     }
     return;
@@ -2434,6 +2453,59 @@ function resolveAttack(g: Game, u: Undead): void {
     const b = g.building(u.targetId);
     if (b) hitBuilding(g, u, b);
   }
+}
+
+/**
+ * 気づいていた一撃を、盾で受ける（§44。主人公の盾と同じ決まり）：受けた傷の重さだけスタミナが減り、傷は少しだけ通る。
+ * スタミナが尽きると構えが崩れ、半分の傷を受けてよろめく。松明を持つ手・気づかなかった一撃・横や後ろからの一撃・下から来る長虫は受けられない。
+ * blockMul は重い一撃ほど大きい（祭壇の主のなぎ払い）。受ければ 'held'、崩れれば 'broke'、受けなければ null。
+ */
+function shieldBlow(g: Game, u: Undead, me: Brawl.Fighter, facing: number, o: Tiring, max: number, dmg: number, blockMul: number, shield: number): 'held' | 'broke' | null {
+  if (u.kind === 'worm' || (o.stamina ?? max) <= 0 || torchOf(g, me) || !Brawl.noticed(g, u, me)) return null;
+  const a = Math.atan2(u.y - me.y, u.x - me.x);
+  if (Math.abs(angleDiff(facing, a)) >= 1.25) return null;
+  o.stamina = (o.stamina ?? max) - dmg * 1.4 * blockMul * (GEAR.shield[shield]?.block ?? 1);
+  o.staminaDelay = 0.6;
+  g.play('block', me.x, me.y, 0.6);
+  g.addFx({ kind: 'spark', x: me.x + Math.cos(a) * 8, y: me.y + Math.sin(a) * 8, z: 12, life: 0.25 });
+  if (o.stamina > 0) return 'held';
+  o.stamina = 0;
+  g.play('guard_break', me.x, me.y, 0.6);
+  return 'broke';
+}
+/** 盾が崩れてよろめく秒（主人公のよろめきと同じくらい）。 */
+const GUARD_BROKE = 1;
+
+/**
+ * 人の側（騎士・住民）に届いた敵の一撃（§44）：跳び退いている間は当たらず、弾こうと構えていれば弾き（すぐ打ち返せる）、
+ * 予兆に気づいていれば盾で受け、どれでもなければそのまま受ける。blockMul は盾で受けた時のスタミナの減りの倍率。主人公の hurtBody と同じ順。
+ */
+export function strikeNpc(g: Game, u: Undead, n: NpcKnight, dmg: number, blockMul = 1): void {
+  if (dodgeSafe(n.dodge)) return;
+  if (Brawl.parryBlow(g, u, { kind: 'npc', id: n.id, x: n.x, y: n.y }, n.facing)) { n.cooldown = 0; return; }
+  npcTakes(g, u, n, dmg, blockMul);
+}
+export function strikeResident(g: Game, u: Undead, r: Resident, dmg: number, blockMul = 1): void {
+  if (dodgeSafe(r.dodge)) return;
+  if (!r.down && Brawl.parryBlow(g, u, { kind: 'resident', id: r.id, x: r.x, y: r.y }, r.heading)) { r.cooldown = 0; return; }
+  residentTakes(g, u, r, dmg, blockMul);
+}
+
+function npcTakes(g: Game, u: Undead, n: NpcKnight, dmg: number, blockMul: number): void {
+  // スタミナの減りは、主人公と同じく鎧を通った後の重さで。
+  const b = shieldBlow(g, u, { kind: 'npc', id: n.id, x: n.x, y: n.y }, n.facing, n, bodyOf('knight', 30).stamina, dmg * (GEAR.armor[n.gear.armor]?.take ?? 1), blockMul, n.gear.shield);
+  if (!b) { hurtNpc(g, n, dmg, u.kind); return; }
+  chipNpc(g, n, dmg * (b === 'held' ? 0.08 : 0.5), u.kind);
+  if (b === 'broke' && !n.dead) { n.action = 'hurt'; n.actionT = 0; n.cooldown = Math.max(n.cooldown, GUARD_BROKE); }
+}
+
+function residentTakes(g: Game, u: Undead, r: Resident, dmg: number, blockMul: number): void {
+  const b = r.down ? null : shieldBlow(g, u, { kind: 'resident', id: r.id, x: r.x, y: r.y }, r.heading, r, bodyOf(r.job, r.age).stamina, dmg, blockMul, 0);
+  if (!b) { hurtResident(g, r, dmg, u.kind); return; }
+  // 受けきれた間は踏みとどまる（退かず逃げ出さない。騎士と同じ）。崩れたら、打たれた時と同じく退く・逃げ出す。
+  if (b === 'held') { chipResident(g, r, dmg * 0.08, u.kind); return; }
+  hurtResident(g, r, dmg * 0.5, u.kind, true);
+  if (b === 'broke' && r.alive && !r.down) { r.attackT = 0; r.hurtT = 0.3; r.cooldown = Math.max(r.cooldown, GUARD_BROKE); }
 }
 
 function hitBuilding(g: Game, u: Undead, b: Building): void {
@@ -2478,6 +2550,36 @@ export function guardsFrom(u: Undead, toward: number): boolean {
   return Math.abs(angleDiff(u.heading, toward)) < 1.2;
 }
 
+/**
+ * 棒の二打目（§44）：構えのない敵を sec 秒よろめかせる（主人公・住民・騎士とも）。よろめくのは弾ける者と同じ（祭壇の主・屍馬・人狼など
+ * 重い者は止まらない）。跳ぶ最中の獣は、その跳びを打ち切る（よろめきの後に続きを跳ばない）。
+ */
+export function dazeFoe(u: Undead, sec: number): void {
+  if (u.hp <= 0 || u.maxGuard > 0 || u.boss || u.segs || !PARRIABLE.has(u.kind)) return;
+  u.staggerT = Math.max(u.staggerT, sec);
+  u.winding = false; u.attackT = 0;
+  if ((u.crouchT ?? 0) > 0 || (u.leapT ?? 0) > 0 || (u.dashT ?? 0) > 0) u.cooldown = Math.max(u.cooldown, USTATS[u.kind].cd); // 打ち切った跳びは、跳び終えた時と同じく間を置く
+  u.crouchT = undefined; u.leapT = undefined; u.dashT = undefined; u.rearT = undefined;
+}
+
+/**
+ * 弾かれた（§44。主人公・住民・騎士とも）：敵はよろめいて構えも崩れ、弾いた者（x, y）から押し離される。
+ * 構えは弾かれている間だけ崩れ、立ち直れば弾かれる前の構えに戻る（削った構えが、弾いたことで満ちて戻らないように）。
+ * 空の鎧はよろめくだけで、鎧の固さは崩れない（弾いただけで膝をつかせず、構えを削る手順を飛ばさない。§28）。
+ */
+export function parried(g: Game, u: Undead, x: number, y: number): void {
+  u.staggerT = Math.max(u.staggerT, PARRY.stagger);
+  u.winding = false;
+  u.attackT = 0;
+  if (u.maxGuard > 0 && u.kind !== 'armor') { if (u.guard > 0) u.parryGuard = Math.max(u.parryGuard ?? 0, u.guard); u.guard = 0; }
+  const a = Math.atan2(u.y - y, u.x - x);
+  u.kbX = (u.kbX ?? 0) + Math.cos(a) * 14;
+  u.kbY = (u.kbY ?? 0) + Math.sin(a) * 14;
+  g.play('guard_break', u.x, u.y);
+  // 火花は盾（武器）の縁に沿って、打った者の方へ扇に並べる（§15：散らさず、弾いた所と向きが分かる形に）。
+  for (let i = 0; i < 4; i++) { const b = a + (i - 1.5) * 0.4; g.addFx({ kind: 'spark', x: x + Math.cos(b) * 9, y: y + Math.sin(b) * 9, z: 10 + (i % 2) * 4, life: 0.35 }); }
+}
+
 export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: number): void {
   if (u.deadT > 0) return;
   u.hp -= dmg;
@@ -2507,8 +2609,8 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
     if (u.hp <= 0) kill(g, u, true);
     return;
   }
-  // 人狼：松明を持った主人公の一撃で負った傷は、闇へ退いても癒えない（設計書 §28）。
-  if (u.kind === 'werewolf' && g.heroStrike && g.heroFire) {
+  // 人狼：松明を持った手の一撃で負った傷は、闇へ退いても癒えない（誰が打っても。設計書 §28）。
+  if (u.kind === 'werewolf' && g.strikeFire) {
     u.scar = Math.min(u.maxHp, (u.scar ?? 0) + dmg);
     g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 14, life: 0.7 });
   }
@@ -2530,11 +2632,26 @@ export function damageUndead(g: Game, u: Undead, dmg: number, kx: number, ky: nu
 let strikeStyle: Strike = 'cut';
 export function strikeWith(style: Strike): void { strikeStyle = style; }
 
+/**
+ * 手の武器の一撃が、松明を持つ手か（torch）で変わる倍率。主人公・住民・騎士で同じ（設計書 §28・§19）：死霊・死者の荷車（木）・
+ * 穢れの樹（枯れ木。火が幹に移る）には火が効き、凍え屍は火に弱く、火のない刃は通りにくい。矢・石には掛けない。
+ */
+export function torchBlow(u: Undead, torch: boolean): number {
+  let m = 1;
+  if (torch) {
+    if (u.kind === 'wraith') m = 1.6;
+    else if (u.kind === 'cart') m = CART.torch;
+    else if (u.kind === 'tree') { m = TREE.torch; u.fireT = TREE.burn; }
+  }
+  if (u.variant === 'frost') m *= torch ? 1.6 : 0.8;
+  return m;
+}
+
 /** 主人公の一撃の間だけ立てる（主人公の一太刀で倒したかを一生の印に数える。Game に置く。確かめがファイルをまたいでも漏れないように）。
  *  fire は松明を持っている（膨れ屍が破れない）、melee は手の武器で斬った（矢・石でない。とどめの見せ方に使う）。 */
 export function strikeByHero(g: Game, on: boolean, fire = false, melee = false): void {
   g.heroStrike = on;
-  g.heroFire = on && fire;
+  g.strikeFire = on && fire;
   g.heroMelee = on && melee;
 }
 
@@ -2624,8 +2741,8 @@ function kill(g: Game, u: Undead, byHand: boolean): void {
     g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 20, life: 0.8 });
     g.play('skeleton_rattle', u.x, u.y, 0.9);
   }
-  // 膨れ屍は、手で倒されると破れて瘴気を撒く。火（松明を持った主人公のとどめ・夜明けの光）なら焼け崩れる。
-  if (u.kind === 'bloated' && byHand && !(byHero && g.heroFire)) burst(g, u.x, u.y);
+  // 膨れ屍は、手で倒されると破れて瘴気を撒く。火（松明を持った手のとどめ・夜明けの光）なら焼け崩れる。
+  if (u.kind === 'bloated' && byHand && !g.strikeFire) burst(g, u.x, u.y);
   else if (u.kind === 'bloated' && byHand) g.addFx({ kind: 'burn', x: u.x, y: u.y, z: 8, life: 1 });
   // 空の鎧：手で倒すと、ばらばらに崩れて灰が散り、鉄くずが残る（夜明けに崩れた時は残らない）。
   if (u.kind === 'armor' && byHand) {

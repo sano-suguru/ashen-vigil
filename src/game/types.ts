@@ -152,6 +152,14 @@ export interface Resident {
   carrying: { res: Resource; amt: number } | null;
   cooldown: number;
   attackT: number;
+  /** 地面での連撃の、今振っている（振った）段と、次の段につなげられる時（nowOf の時。§44） */
+  combo?: number;
+  comboUntil?: number;
+  /** スタミナ（主人公と同じ決まり。arms.ts）と、戻り始めるまでの秒。満ちていれば持たない。 */
+  stamina?: number;
+  staminaDelay?: number;
+  /** 跳び退いている間（回避。主人公と同じ決まり。arms.ts の DODGE）。 */
+  dodge?: import('./arms').Dodge;
   /** 一突きを当てた・矢を放った・石を落としてからの秒数（振り抜く姿を描くため。motion.ts）。 */
   strikeT?: number;
   hurtT: number;
@@ -858,7 +866,7 @@ export interface Settlement {
   /** 鍛冶屋が打っている物（主人公の頼んだ物か、NPC の騎士の物）。 */
   forge: ForgeOrder | null;
   /** 今夜の襲撃。 */
-  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number; waves?: number[]; /** 波ごとの別働隊の場所（来ない波は -1。§44） */ flanks?: number[]; /** 別働隊の場所を選んだ時の本隊の場所（本隊が選び直されたら、別働隊も見直す） */ flankOf?: number[]; /** 今の波（時で決まる。鐘が呼んだ屍者が加わる波） */ now?: number } | null;
+  raid: { budget: number; spawned: number; size: RaidSize; banners?: number; horses?: number; packs?: number; carts?: number; bellRolled?: boolean; worms?: number; swarms?: number; graveRolled?: boolean; armors?: number; waves?: number[]; /** 波ごとの別働隊の場所（来ない波は -1。§44） */ flanks?: number[]; /** 別働隊の場所を選んだ時の本隊の場所（本隊が選び直されたら、別働隊も見直す） */ flankOf?: number[]; /** 今の波（時で決まる。鐘が呼んだ屍者が加わる波） */ now?: number; /** 屍者を引いた時に借りた、まだ湧いていない屍者の数（§44） */ owed?: number } | null;
   raidsSurvived: number;
   /** 段階の移り変わり（届いた日と段階。上がった時だけ足す。§32）。始まりの段階が先頭。 */
   stages: { day: number; i: number }[];
@@ -945,6 +953,14 @@ export interface NpcKnight {
   actionT: number;
   hitDone: boolean;
   cooldown: number;
+  /** 剣の連撃の、今振っている（振った）段と、次の段につなげられる時（nowOf の時。§44） */
+  combo?: number;
+  comboUntil?: number;
+  /** スタミナ（主人公と同じ決まり。arms.ts）と、戻り始めるまでの秒。満ちていれば持たない。 */
+  stamina?: number;
+  staminaDelay?: number;
+  /** 跳び退いている間（回避。主人公と同じ決まり。arms.ts の DODGE）。 */
+  dodge?: import('./arms').Dodge;
   anim: number;
   moving: boolean;
   /** 倒れた（その場で死ぬ。§29：もう目覚めない）。 */

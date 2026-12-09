@@ -6,6 +6,7 @@ import type { Game } from './game';
 import type { Resident } from './types';
 import { onTop } from './height';
 import { whereIs as whereIs_ } from './whereabouts';
+import { parrying } from './brawl';
 /** 人の居場所（whereabouts.ts）。毎コマ住民の数だけ呼ぶので、手元に写す。 */
 const whereIs = whereIs_;
 
@@ -192,6 +193,8 @@ export function groundPose(g: Game, r: Resident): { pose: GroundPose; frame: num
   const hold = holdOf(g, r);
   const af = r.state === 'fight' ? attackFrame(r, hold) : -1;
   if (af >= 0) return { pose: 'attack', frame: af, hold };
+  // 振りかぶりを弾こうと構えている間は、武器を振り上げた溜めの姿で待つ（§44）。
+  if (r.state === 'fight' && !hold && parrying(g, { kind: 'resident', id: r.id, x: r.x, y: r.y })) return { pose: 'attack', frame: 0, hold };
   if (r.state === 'work') return { pose: 'work', frame: workFrameOf(r, hold), hold };
   return { pose: r.moving ? 'walk' : 'idle', frame: Math.floor(r.anim), hold };
 }
