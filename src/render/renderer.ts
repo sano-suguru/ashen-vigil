@@ -65,7 +65,7 @@ import { pileLeft, load, carryMax, cacheShown } from '../game/expedition';
 import { B_SWAMP, B_FOREST, B_ASH, B_HIGH, B_BATTLE } from '../world/terrain';
 import { SPECIALS, KNIGHTGRAVE_BOSS, ORIGIN_BOSS, type SpecialId, type BossDef } from '../world/specials';
 import { SteadyFacing } from './facing';
-import { bridgePieces, pieceVariant, deckLift } from './bridges';
+import { bridgePieces, deckLift } from './bridges';
 import { BRIDGE_SCALE } from '../art/bridges';
 import { destinations, type MarkIcon } from '../game/marks';
 import * as Keepsakes from '../game/keepsakes';
@@ -575,6 +575,7 @@ export class Renderer {
     pm('地面の印');
     const list: Drawable[] = [];
     this.collect(g, view, list, ex);
+    this.collectBridges(list);
     if (!sc) this.collectMoths(g, list, ex.time);
     if (!sc && !g.flowing?.between) this.collectBirds(g, view, list);
     list.sort((a, b) => a.key - b.key);
@@ -1279,16 +1280,36 @@ export class Renderer {
 
   // ---- 地面に描くもの（血の跡・落ち先・計画中の柵など） ----
 
-  /** 橋（設計書 §48）。地面の印より先、物と人物より先に描く（render/bridges.ts）。部品は画面の奥から順に、橋脚を先に。 */
+  /** 橋（設計書 §48。並べ方と描く順は render/bridges.ts）。橋脚は水の高さなので、ここで地面のすぐ後に描く。 */
   private drawBridges(g: Game, view: { x0: number; y0: number; x1: number; y1: number }): void {
-    const cam = this.cam, bridges = g.world.bridges;
-    this.bridgesShown = bridges;
-    for (const b of bridges) {
+    const cam = this.cam, shown: Bridge[] = [];
+    for (const b of g.world.bridges) {
       const r = b.half + 40;
       if (b.x + r < view.x0 || b.x - r > view.x1 || b.y + r < view.y0 || b.y - r > view.y1) continue;
-      const ps = bridgePieces(b).map((p) => ({ p, k: (p.part === 'pier' ? -1e6 : 0) + cam.toScreen(p.x, p.y).y }));
-      ps.sort((a, c) => a.k - c.k);
-      for (const { p } of ps) this.drawModel('bridge', pieceVariant(b, p), p.x, p.y, cam.angle + p.ang, 0, 1, 1, BRIDGE_SCALE);
+      shown.push(b);
+      for (const p of bridgePieces(b)) if (p.part === 'pier') this.drawModel('bridge', p.variant, p.x, p.y, cam.angle + p.ang, 0, 1, 1, BRIDGE_SCALE);
+    }
+    this.bridgesShown = shown;
+  }
+
+  /** 桁・たもと・欄干を、ほかの物と一緒に並べる。桁とたもとは奥の縁、欄干は自分の位置を鍵にする。 */
+  private collectBridges(list: Drawable[]): void {
+    const cam = this.cam;
+    for (const b of this.bridgesShown) {
+      for (const p of bridgePieces(b)) {
+        if (p.part === 'pier') continue;
+        let key = cam.toScreen(p.x, p.y).y;
+        if (p.part !== 'rail') {
+          const ax = Math.cos(p.ang), ay = Math.sin(p.ang);
+          for (const [l, w] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) key = Math.min(key, cam.toScreen(p.x + ax * p.hl * l - ay * p.hw * w, p.y + ay * p.hl * l + ax * p.hw * w).y);
+        }
+        const a = cam.angle + p.ang;
+        list.push({
+          key,
+          draw: () => this.drawModel('bridge', p.variant, p.x, p.y, a, 0, 1, 1, BRIDGE_SCALE),
+          shadow: p.part === 'rail' ? undefined : () => this.castShadow('bridge', p.variant, p.x, p.y, a, 0, 1, BRIDGE_SCALE),
+        });
+      }
     }
   }
 
@@ -1567,7 +1588,7 @@ export class Renderer {
   }
 
   private shadow(x: number, y: number, r: number, alpha = 0.3): void {
-    const s = this.cam.toScreen(x, y);
+    const s = this.cam.toScreen(x, y, deckLift(this.bridgesShown, x, y));
     const ctx = this.ctx;
     // 夜、近くの火から離れる向きに、ゆらぐ影を伸ばす。
     if (this.usingPost && this.frameDk > 0.2) {
