@@ -2584,7 +2584,11 @@ export class Renderer {
       const pose = ladder != null ? 'climb' : climbing ? 'walk' : af >= 0 ? 'attack' : 'idle';
       const frame = af >= 0 ? af : ladder != null ? Math.floor(ladder * 12) : climbing ? Math.floor(ex.time * 6) : 0;
       const st = this.facing.step(r, worldStep(cl ? cl.face : r.heading), climbing && ladder == null, frame, ex.time);
-      const sp = residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, climbing ? undefined : hold, undefined, { hurt: r.hp < 40, bandage: g.bandaged.get(r.id) === g.clock.day });
+      const mark = { hurt: r.hp < 40, bandage: g.bandaged.get(r.id) === g.clock.day };
+      // 踏み台の上で柵越しに突く者は、地面の守り手と同じく手の武器と盾か松明を持つ（§36）。
+      const sp = !climbing && !hold && e?.perch.fence != null && Hands.armed(g, r)
+        ? this.armedFigure(g, r, viewStep(st, this.cam.angle), pose === 'attack' ? 'attack' : 'idle', frame, undefined, mark, ex.time)
+        : residentFigure(r.look, viewStep(st, this.cam.angle), pose, frame, r.infectedDay != null, climbing ? undefined : hold, undefined, mark);
       if (e && onTop(e)) {
         // 台・壁の上では、胸壁より下の体を描かない（胸壁の内に立っているように見せる）。
         const cs = this.clipAloft(g, pr, e.perch);

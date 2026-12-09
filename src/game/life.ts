@@ -292,6 +292,7 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
     b.hp = 0;
     b.broken = true;
     b.plug = undefined;
+    if (isWall(b.type)) b.struckNights = (b.struckNights ?? 0) + 1; // 数字で進める夜も、破られた柵を覚える（踏み台を据える所。§36）
     fell.push(b);
     if (b.occupants.length) Residents.evacuate(g, b);
     if (!isWall(b.type)) Funeral.scorch(g, b.x, b.y, Math.max(b.w, b.d) / 2 + 10);

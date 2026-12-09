@@ -207,6 +207,51 @@ function onStreet(g: Game, s: Settlement, x: number, y: number, w: number, d: nu
   return false;
 }
 
+/** 輪の段ごとの、踏み台の数の上限（木材を家・修繕・夜の火と取り合うので、少なく）。 */
+const STEP_CAP = [1, 2, 3];
+
+/** 踏み台を据える柵：いちばん多く叩かれた・破られた、今の輪の丸太の柵（門でない・立っている・まだ踏み台のない物）。 */
+function stepFence(s: Settlement, own: Building[]): Building | null {
+  let best: Building | null = null;
+  for (const b of own) {
+    if (b.type !== 'palisade' || !(b.struckNights ?? 0) || b.progress < 1 || b.broken || b.plug || wallLv(b, s) !== ringLv(s)) continue;
+    if (best && (b.struckNights ?? 0) <= (best.struckNights ?? 0)) continue;
+    if (own.some((o) => o.type === 'fencestep' && o.fence === b.id)) continue;
+    best = b;
+  }
+  return best;
+}
+
+/** 柵 f の内側に踏み台を置く（柵と同じ向き。ほかの建物に重なれば置かない）。 */
+function planStep(g: Game, s: Settlement, f: Building): Building | null {
+  const def = BUILD_DEFS.fencestep;
+  const ox = f.x - s.x, oy = f.y - s.y, l = Math.hypot(ox, oy) || 1;
+  const back = f.d / 2 + def.d / 2;
+  const x = f.x - (ox / l) * back, y = f.y - (oy / l) * back;
+  if (overlapsAny(g, s, x, y, def.d, def.d, 2)) return null;
+  const b = g.addBuilding(s, 'fencestep', x, y, f.rot, false);
+  b.fence = f.id;
+  return b;
+}
+
+/** 夜に薪を燃やす火の数（篝火と見張り台の火籠）。 */
+function fireCount(own: Building[]): number {
+  let n = 0;
+  for (const b of own) if (burnsFuel(b) && isStanding(b)) n++;
+  return n;
+}
+
+/**
+ * 前の柵が無くなった踏み台を片づける（輪を広げた・石壁に建て直した時。石壁には石段がある）。資材の半分が蓄えに戻る。
+ */
+export function tidySteps(g: Game, s: Settlement): void {
+  for (const b of g.bOf(s)) {
+    if (b.type !== 'fencestep' || (b.fence != null && g.building(b.fence)?.type === 'palisade')) continue;
+    if (b.progress >= 1 || b.supplied) s.stock.wood += Math.floor((BUILD_DEFS.fencestep.cost.wood ?? 0) / 2); // 払い済みの建てかけも
+    g.removeBuilding(b);
+  }
+}
+
 /** 死霊に人を奪われた集落が、家々の間に足す篝火の数の上限。 */
 const HOUSEFIRE_MAX = 3;
 /** 家々の間の篝火と、建物の戸口との間。 */
@@ -665,6 +710,7 @@ const NEEDS_ROOM: ReadonlySet<string> = new Set(['house', 'storehouse', 'smithy'
 
 export function chooseConstruction(g: Game, s: Settlement): Building | null {
   growRing(g, s);
+  tidySteps(g, s);
   const own = g.bOf(s);
   // 壊れた・傷んだ建物の修理。
   const damaged = own
@@ -702,12 +748,15 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
   const braziers = own.filter((b) => b.type === 'brazier' && !b.amongHouses).length;
   const store = own.some((b) => b.type === 'storehouse');
   const ring = ringComplete(g, s);
-  const wants: (BuildingType | 'sitefarm' | 'smithyup' | 'housefire')[] = [];
+  const wants: (BuildingType | 'sitefarm' | 'smithyup' | 'housefire' | 'step')[] = [];
   // 騎士のいる集落は、騎士の武具を打つ鍛冶場を自分で建て、育てる（主人公の集落も、騎士が主人公でも同じ。掲示板は先に頼む時に使う。設計書 §26 J）。
   const npcSmith = knightGears(g, s).length > 0;
   // 柵の線にかかる畑の代わりは、取り払う前に外へ作っておく。
   if (evicted && farms < Math.max(1, Math.ceil(alive / 3))) wants.push('farm');
   if (houses < alive) wants.push('house');
+  // 叩かれた・破られた丸太の柵の内側に、踏み台を据える（柵越しに突けるように。§36）。安く早く据えられるので、夜を越すための物として
+  //   住まいの次に置く。数を抑え、夜の火の薪を残す。
+  if (ringComplete(g, s) && stepFence(s, own) && own.filter((b) => b.type === 'fencestep').length < STEP_CAP[ringLv(s)]) wants.push('step');
   if (nextRingIndex(g, s, false) != null) wants.push('palisade');
   if (farms < Math.ceil(alive / 3)) wants.push('farm');
   // 浄化した場所に畑を広げる（柵の外。夜に荒らされることがある）。
@@ -757,6 +806,15 @@ export function chooseConstruction(g: Game, s: Settlement): Building | null {
     if (g.planFail.get(key) === day) continue;
     if (t === 'sitefarm') {
       const b = planSiteFarm(g, s);
+      if (b) return b;
+      g.planFail.set(key, day);
+      continue;
+    }
+    if (t === 'step') {
+      const f = stepFence(s, own);
+      const cost = BUILD_DEFS.fencestep.cost.wood ?? 0;
+      if (!f || s.stock.wood < cost + fireCount(own) * FIRE_FUEL * 2) continue;
+      const b = planStep(g, s, f);
       if (b) return b;
       g.planFail.set(key, day);
       continue;

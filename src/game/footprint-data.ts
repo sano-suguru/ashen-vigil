@@ -82,6 +82,7 @@ export const MODEL_DATA: Record<string, { readonly size: readonly [number, numbe
   palisade_gate: { size: [32, 6] },
   stonewall: { size: [32, 6] },
   stonewall_gate: { size: [32, 8] },
+  fencestep: { size: [24, 6] },
   watchtower: { size: [16, 16], body: [[16, 16, 1, 1, 15, 16]], light: [2.5, 2.5, 37] },
   brazier: { size: [9, 9], body: [[9, 9, 0, 0, 9, 9]], light: [4.5, 4.5, 6] },
   noticeboard: { size: [12, 4], body: [[12, 4, 0, 0, 12, 4]] },

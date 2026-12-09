@@ -152,6 +152,8 @@ export function holdOf(g: Game, r: Resident): Hold | undefined {
   if (pe && onTop(pe)) {
     const s = g.settlement(r.sid);
     if (!s) return undefined;
+    // 踏み台の上で柵越しに突いている間・矢が尽きた時は、手の武器（§36）。
+    if (pe.perch.fence != null) return g.watchFoe.has(r.id) || (s.arrows ?? 0) < 1 ? undefined : 'bow';
     return (s.arrows ?? 0) >= 1 ? 'bow' : s.stock.stone >= 1 ? 'stone' : undefined;
   }
   // 昼に鴉を射る狩人は弓（§28）。

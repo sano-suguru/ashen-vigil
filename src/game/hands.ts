@@ -35,7 +35,9 @@ export function torchOf(g: Game, me: Fighter): boolean {
 /** 武器を手に地面に立つ住民か（戦っている・見張り・夜の夜番）。高い所では弓か石を持ち、手当て・作業の手は塞がっている。 */
 export function armed(g: Game, r: Resident): boolean {
   if (!r.alive || r.inside != null || r.down || r.slumberT != null || r.trip || r.id === g.heroRid || r.job === 'knight') return false;
-  if (r.sid < 0 || !g.detailed.has(r.sid) || poseOf(g, r)) return false;
+  if (r.sid < 0 || !g.detailed.has(r.sid)) return false;
+  // 高い所の上（射る者）は武器を持たない。踏み台の上に立ち切った者だけは、柵越しに手の武器で突く（§36）。
+  if (poseOf(g, r)) { const pe = g.watchPerch.get(r.id); if (!pe || pe.perch.fence == null || pe.h < 1) return false; }
   if (g.rescuers.has(r.id) || r.state === 'work') return false;
   return r.state === 'fight' || r.job === 'watchman' || (g.night && onWatch(g, r));
 }

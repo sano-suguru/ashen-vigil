@@ -22,6 +22,7 @@ export type ModelName =
   | 'stonewall'
   | 'stonewall_gate'
   | 'wallstair'
+  | 'fencestep'
   | 'watchtower'
   | 'brazier'
   | 'noticeboard'
@@ -66,6 +67,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   stonewall: 3,
   stonewall_gate: 3 + GATE_FRAMES * 2,
   wallstair: 1,
+  fencestep: 1,
   watchtower: 1,
   brazier: 1,
   noticeboard: 1,
@@ -117,6 +119,7 @@ export function buildModel(name: ModelName, variant: number): VoxelModel {
     case 'stonewall': return stonewall(v);
     case 'stonewall_gate': return stonewallGate(v);
     case 'wallstair': return wallStair();
+    case 'fencestep': return fencestep();
     case 'watchtower': return watchtower();
     case 'brazier': return brazier();
     case 'noticeboard': return noticeboard();
@@ -1565,6 +1568,27 @@ function stonewallGate(look: number): VoxelModel {
 // ---------------------------------------------------------------------------
 // 見張り櫓
 // ---------------------------------------------------------------------------
+
+/** 踏み台の床の高さ（模型のマス）。上に立つと、丸太の柵から胸より上が出る（§36）。 */
+export const FENCESTEP_DECK = 5;
+
+/**
+ * 踏み台（§36）：丸太の柵の内側に据え付ける、角材を組んだ低くがっしりした台。+y が集落の内側（柵と同じ向きで置く）。
+ * 普請の足場（細い柱・板・梯子）に似せない：建てかけに見えないよう、太い角材の脚と厚い板の床、内側の踏み段だけにする。
+ */
+function fencestep(): VoxelModel {
+  const m = new VoxelModel(24, 6, FENCESTEP_DECK + 1);
+  const S = 721, z = FENCESTEP_DECK;
+  // 太い角材の脚（柵の側と内側に三本ずつ）と、脚をつなぐ梁。
+  for (const x of [0, 11, 22]) for (const y of [0, 4]) m.box(x, y, 0, x + 1, y + 1, z - 1, (xx, yy, zz) => timberC(xx, yy, zz));
+  for (const y of [0, 5]) m.box(0, y, z - 2, 23, y, z - 1, (xx, yy, zz) => woodC(xx, yy, zz, C.timber));
+  // 厚い板の床（板の継ぎ目と、踏まれて明るくなった真ん中）。
+  m.box(0, 0, z, 23, 5, z, (x, y, zz) => { const c = boards(x, zz, S, x, y, C.wood); return y >= 2 && y <= 3 ? shade(c, 1.12) : c; });
+  // 内側の踏み段（二段）。
+  m.box(8, 5, 0, 15, 5, 1, (x, y, zz) => boards(x, zz, S + 1, x, y, C.woodGrey));
+  m.box(8, 5, 2, 15, 5, 3, (x, y, zz) => boards(x, zz, S + 2, x, y, C.wood));
+  return m;
+}
 
 /** 見張り台の床の高さと、胸壁の上の縁の高さ（模型のマス）。 */
 export const WATCHTOWER_DECK = 29, WATCHTOWER_PARAPET_TOP = WATCHTOWER_DECK + 4;
