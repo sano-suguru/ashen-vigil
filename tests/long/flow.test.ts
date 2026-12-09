@@ -11,6 +11,7 @@ import * as Review from '../../src/game/review';
 import * as Milestones from '../../src/game/milestones';
 import { broken } from './long-run';
 import { jumpToDusk, run } from '../helpers/game';
+import { cpuMs } from '../helpers/cpu';
 
 const LIMIT = { flowDayMs: 1500, oneYearMs: 30000 };
 
@@ -32,9 +33,9 @@ describe.each([777, 4242])('時を流し続ける（種 %i）', (seed) => {
       const p = Hero.restPlace(g);
       if (p) { g.body.x = p.x; g.body.y = p.y; }
       g.life.flowDay = -99;
-      const d0 = g.clock.day, t0 = performance.now();
+      const d0 = g.clock.day, t0 = cpuMs();
       const f = Flow.run(g, 1);
-      const ms = performance.now() - t0;
+      const ms = cpuMs() - t0;
       flowMs += ms;
       flowDays += g.clock.day - d0;
       worst = Math.max(worst, ms);
