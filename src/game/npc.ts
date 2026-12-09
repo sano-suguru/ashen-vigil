@@ -39,8 +39,8 @@ import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
 const hits = hits_, W_KNIGHT = W_KNIGHT_;
 // 騎士ごと・敵ごとに毎コマ呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す。CLAUDE.md「テストを書く時」）。
-let brawlL: { aim: typeof Brawl.aimScore; threat: typeof Brawl.threatOf; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; decide: typeof Brawl.decide; dir: typeof Brawl.dodgeDir; ready: typeof Brawl.dodgeReady; start: typeof Brawl.startDodge; step: typeof Brawl.stepDodge; cannot: typeof Brawl.couldNotDodge; flank: number } | undefined;
-const brawl = () => (brawlL ??= { aim: Brawl.aimScore, threat: Brawl.threatOf, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, decide: Brawl.decide, dir: Brawl.dodgeDir, ready: Brawl.dodgeReady, start: Brawl.startDodge, step: Brawl.stepDodge, cannot: Brawl.couldNotDodge, flank: Brawl.FLANK_SKILL });
+let brawlL: { aim: typeof Brawl.aimScore; threat: typeof Brawl.threatOf; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; decide: typeof Brawl.decide; dir: typeof Brawl.dodgeDir; ready: typeof Brawl.dodgeReady; blockable: typeof Brawl.blockable; start: typeof Brawl.startDodge; step: typeof Brawl.stepDodge; cannot: typeof Brawl.couldNotDodge; flank: number } | undefined;
+const brawl = () => (brawlL ??= { aim: Brawl.aimScore, threat: Brawl.threatOf, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, decide: Brawl.decide, dir: Brawl.dodgeDir, ready: Brawl.dodgeReady, blockable: Brawl.blockable, start: Brawl.startDodge, step: Brawl.stepDodge, cannot: Brawl.couldNotDodge, flank: Brawl.FLANK_SKILL });
 
 const NAMES = ['ヴァルト', 'ラーデグンデ', 'ゼーバルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
@@ -539,8 +539,8 @@ export function update(g: Game, dt: number): void {
         B.cannot(g, me, th); // 跳べなければ盾で受ける
         ans = 'guard';
       }
-      // 弾く・盾で受ける：その場で敵を向いて構えて待つ。松明の手では受けられないので、構えずにそのまま戦う。
-      if (ans === 'parry' || !holdsTorch(g, 'n' + n.id)) {
+      // 弾く・盾で受ける：その場で敵を向いて構えて待つ。松明の手・下から来る根は受けられないので、構えずにそのまま戦う。
+      if (ans === 'parry' || (!holdsTorch(g, 'n' + n.id) && B.blockable(th))) {
         n.moving = false;
         n.facing = Math.atan2(th.y - n.y, th.x - n.x);
         continue;

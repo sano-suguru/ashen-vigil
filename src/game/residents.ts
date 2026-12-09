@@ -37,8 +37,8 @@ import { holdsTorch as holdsTorch_ } from './hands';
 let holdsTorchL: typeof holdsTorch_ | undefined;
 const holdsTorch: typeof holdsTorch_ = (g, key) => (holdsTorchL ??= holdsTorch_)(g, key);
 const swingGap: typeof Brawl.swingGap = (b, sk, hurt) => (gapL ??= Brawl.swingGap)(b, sk, hurt);
-let dodgeL: { decide: typeof Brawl.decide; dir: typeof Brawl.dodgeDir; ready: typeof Brawl.dodgeReady; start: typeof Brawl.startDodge; step: typeof Brawl.stepDodge; cannot: typeof Brawl.couldNotDodge } | undefined;
-const dodgeB = () => (dodgeL ??= { decide: Brawl.decide, dir: Brawl.dodgeDir, ready: Brawl.dodgeReady, start: Brawl.startDodge, step: Brawl.stepDodge, cannot: Brawl.couldNotDodge });
+let dodgeL: { decide: typeof Brawl.decide; dir: typeof Brawl.dodgeDir; ready: typeof Brawl.dodgeReady; blockable: typeof Brawl.blockable; start: typeof Brawl.startDodge; step: typeof Brawl.stepDodge; cannot: typeof Brawl.couldNotDodge } | undefined;
+const dodgeB = () => (dodgeL ??= { decide: Brawl.decide, dir: Brawl.dodgeDir, ready: Brawl.dodgeReady, blockable: Brawl.blockable, start: Brawl.startDodge, step: Brawl.stepDodge, cannot: Brawl.couldNotDodge });
 
 /**
  * 主人公が、守り手の立つ所（持ち場か前線）のそばの地面で戦っている（夜の守り手が踏みとどまる。§44）。
@@ -2074,8 +2074,8 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
         D.cannot(g, me, th); // 跳べなければ盾で受ける
         ans = 'guard';
       }
-      // 弾く・盾で受ける：その場で敵を向いて構えて待つ。松明の手では受けられないので、構えずにそのまま戦う。
-      if (ans === 'parry' || !holdsTorch(g, 'r' + r.id)) {
+      // 弾く・盾で受ける：その場で敵を向いて構えて待つ。松明の手・下から来る根は受けられないので、構えずにそのまま戦う。
+      if (ans === 'parry' || (!holdsTorch(g, 'r' + r.id) && D.blockable(th))) {
         r.attackT = 0;
         r.state = 'fight';
         r.moving = false;

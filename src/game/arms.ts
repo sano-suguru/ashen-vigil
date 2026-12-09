@@ -111,11 +111,12 @@ export function parryChance(skill: number, slack: number, hurt: boolean): number
  * 気づいた予兆を、弾かずに跳び退いてよける見込み（parryChance と同じ原因で重みを付ける）。技が高く、余裕があるほど跳び、
  * 深手では足が出ない。上限を 1 より下に置き、技が高くてもいつも避けることはない。
  */
-export function dodgeChance(skill: number, slack: number, hurt: boolean): number {
+export function dodgeChance(skill: number, slack: number, hurt: boolean, noGuard = false): number {
   const s = Math.min(100, Math.max(0, skill)) / 100;
   const room = Math.min(1, Math.max(0, slack) / 0.4);
-  const p = (0.35 + 0.5 * s) * (0.4 + 0.6 * room) * (hurt ? 0.7 : 1);
-  return Math.min(0.85, p);
+  const p = Math.min(0.85, (0.35 + 0.5 * s) * (0.4 + 0.6 * room) * (hurt ? 0.7 : 1));
+  // 盾で受けられない（noGuard）時は、跳ぶしかないので二度試すほどに寄せる。それでも 1 にはならない。
+  return noGuard ? 1 - (1 - p) * (1 - p) : p;
 }
 
 /**

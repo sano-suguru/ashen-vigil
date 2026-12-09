@@ -652,6 +652,35 @@ describe('予兆を読んで跳び退く（§44・§47）', () => {
     expect(Brawl.reactOf(g, 0, 0, 0)).toBeGreaterThanOrEqual(UndeadSys.PACK.crouch + UndeadSys.PACK.leap);
   });
 
+  test('盾で受けられない時（松明の手・下から来る根）は、跳ぶ方へ寄せる。それでもいつも跳べることはない', () => {
+    expect(dodgeChance(50, 0.2, false, true)).toBeGreaterThan(dodgeChance(50, 0.2, false));
+    expect(dodgeChance(100, 9, false, true)).toBeLessThan(1);
+  });
+
+  test('狙われていなくても、屍馬の突進の通り道に立っていれば気づく。通り道の外と、突進の後ろにいる者は気づかない', () => {
+    const g = newGame();
+    const horse = UndeadSys.spawn(g, 'horse', 0, 0, -1);
+    horse.targetKind = 'resident'; horse.targetId = 99999;
+    horse.dashX = 1; horse.dashY = 0;
+    horse.rearT = 0.01; // 嘶き終える所（技の高い者なら気づいている）
+    expect(Brawl.threatOf(g, me(80, 4, 7, 'npc'), 100)).toBe(horse);
+    expect(Brawl.threatOf(g, me(80, 40, 7, 'npc'), 100)).toBeNull();
+    expect(Brawl.threatOf(g, me(-60, 0, 7, 'npc'), 100)).toBeNull();
+  });
+
+  test('穢れの樹の根は、盛り上がった土の上にいる者が気づき、盾では受けず、根の出る所から離れて跳ぶ', () => {
+    const g = newGame();
+    const tree = UndeadSys.spawn(g, 'tree', 0, 0, -1);
+    tree.rootWarn = 0.01; tree.rootX = 40; tree.rootY = 0;
+    const on = me(43, 0, 7);
+    expect(Brawl.threatOf(g, on, 100)).toBe(tree);
+    expect(Brawl.threatOf(g, me(90, 0, 8), 100)).toBeNull();
+    expect(Brawl.blockable(tree)).toBe(false);
+    expect(Brawl.dodgeDir(g, on, tree, () => true)!.x).toBeGreaterThan(0.9);
+    // 根の真上に立っていれば、樹から離れる向きへ。
+    expect(Brawl.dodgeDir(g, me(40, 0, 7), tree, () => true)!.x).toBeGreaterThan(0.9);
+  });
+
   test('まっすぐ来る突進には横へ跳び、ほかの一撃には敵から離れる向きへ跳ぶ。跳ぶ所がなければ跳べない', () => {
     const g = newGame();
     const open = () => true;

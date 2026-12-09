@@ -6,7 +6,7 @@ import type { Game } from './game';
 import type { Settlement, Undead } from './types';
 import { angleDiff } from '../core/math';
 import { wallBetween as wallBetween_ } from '../world/nav';
-import { guardsFrom as guardsFrom_, USTATS as USTATS_, parried as parried_, PACK as PACK_, BEAST as BEAST_, CHARGE as CHARGE_, HANG as HANG_ } from './undead';
+import { guardsFrom as guardsFrom_, USTATS as USTATS_, parried as parried_, PACK as PACK_, BEAST as BEAST_, CHARGE as CHARGE_, HANG as HANG_, TREE as TREE_ } from './undead';
 import { PARRY, PARRIABLE, DODGE, parryChance, dodgeChance, type Dodge, type Tiring } from './arms';
 import { lightAt as lightAt_ } from './light';
 import { holdsTorch as holdsTorch_ } from './hands';
@@ -18,8 +18,8 @@ let guardsFromL: typeof guardsFrom_ | undefined, lightAtL: typeof lightAt_ | und
 const guardsFrom: typeof guardsFrom_ = (u, a) => (guardsFromL ??= guardsFrom_)(u, a);
 const lightAt: typeof lightAt_ = (g, x, y) => (lightAtL ??= lightAt_)(g, x, y);
 const ustats = (): typeof USTATS_ => (ustatsL ??= USTATS_);
-let tellL: { PACK: typeof PACK_; BEAST: typeof BEAST_; CHARGE: typeof CHARGE_; HANG: typeof HANG_ } | undefined;
-const tellK = () => (tellL ??= { PACK: PACK_, BEAST: BEAST_, CHARGE: CHARGE_, HANG: HANG_ });
+let tellL: { PACK: typeof PACK_; BEAST: typeof BEAST_; CHARGE: typeof CHARGE_; HANG: typeof HANG_; TREE: typeof TREE_ } | undefined;
+const tellK = () => (tellL ??= { PACK: PACK_, BEAST: BEAST_, CHARGE: CHARGE_, HANG: HANG_, TREE: TREE_ });
 let bodyLevelL: typeof bodyLevel_ | undefined;
 const bodyLevel: typeof bodyLevel_ = (g) => (bodyLevelL ??= bodyLevel_)(g);
 
@@ -94,34 +94,50 @@ export function reactOf(g: Game, skill: number, x: number, y: number): number {
 /**
  * 敵の一撃の予兆（§28：どの一撃にも予兆か、打った後の隙がある）。elapsed は予兆が始まってからの秒、total は予兆の始まりから一撃が届くまでの秒
  * （気づくのがこれに間に合わなければ応じられない）、after は届いた後も決めを覚えておく秒、reach は気づける遠さ。
- * parry は弾ける形の一撃か、side は横へ跳ばないとよけられないか（まっすぐ来る突進）。
- * 振りかぶり・身を沈める（屍犬・人狼の飛びかかり）・前脚を上げて嘶く（屍馬の突進）・縄がきしむ（吊られ屍の落下）。
+ * parry は弾ける形の一撃か、block は盾で受けられるか、side は横へ跳ばないとよけられないか（まっすぐ来る突進）。x・y は一撃の来る所（跳ぶ時に離れる所）。
+ * 振りかぶり・身を沈める（屍犬・人狼の飛びかかり）・前脚を上げて嘶く（屍馬の突進）・縄がきしむ（吊られ屍の落下）・地面が盛り上がる（穢れの樹の根）。
  * 鴉は降りながら獲物を選び直すので、ここでは読まない。
  */
-export interface Tell { elapsed: number; total: number; after: number; reach: number; parry: boolean; side: boolean }
+export interface Tell { elapsed: number; total: number; after: number; reach: number; parry: boolean; block: boolean; side: boolean; x: number; y: number }
 export function tellOf(u: Undead): Tell | null {
   if (u.deadT > 0 || u.hp <= 0) return null;
   const K = tellK();
-  if (u.winding) { const st = ustats()[u.kind]; return { elapsed: u.attackT, total: st.wind, after: 0.1, reach: st.range + 16, parry: true, side: false }; }
+  if (u.winding) { const st = ustats()[u.kind]; return { elapsed: u.attackT, total: st.wind, after: 0.1, reach: st.range + 16, parry: true, block: true, side: false, x: u.x, y: u.y }; }
   // 身を沈め終えて跳んでいる間・嘶き終えて走り出した間も、同じ予兆の続きとして数える（気づくのが遅れても、届く前なら応じられる）。
   if (((u.crouchT ?? 0) > 0 || (u.leapT ?? 0) > 0) && (u.kind === 'dog' || u.kind === 'werewolf')) {
     const c = u.kind === 'dog' ? K.PACK : K.BEAST;
     const elapsed = (u.crouchT ?? 0) > 0 ? c.crouch - u.crouchT! : c.crouch + c.leap - u.leapT!;
-    return { elapsed, total: c.crouch + c.leap, after: 0.2, reach: c.lunge + 20, parry: u.kind === 'dog', side: false };
+    return { elapsed, total: c.crouch + c.leap, after: 0.2, reach: c.lunge + 20, parry: u.kind === 'dog', block: true, side: false, x: u.x, y: u.y };
   }
   if (u.kind === 'horse' && ((u.rearT ?? 0) > 0 || (u.dashT ?? 0) > 0)) {
     const elapsed = (u.rearT ?? 0) > 0 ? K.CHARGE.rear - u.rearT! : K.CHARGE.rear + K.CHARGE.time - u.dashT!;
     // 走り抜けるまでが一撃の続き（跳んだ後も、走り終えるまでは持ち場へ戻って通り道に立たない）。
-    return { elapsed, total: K.CHARGE.rear + K.CHARGE.time, after: 0.2, reach: K.CHARGE.max + 20, parry: false, side: true };
+    return { elapsed, total: K.CHARGE.rear + K.CHARGE.time, after: 0.2, reach: K.CHARGE.max + 20, parry: false, block: true, side: true, x: u.x, y: u.y };
   }
-  if (u.hang && (u.dropT ?? 0) > 0) return { elapsed: K.HANG.warn - u.dropT!, total: K.HANG.warn, after: 0.2, reach: K.HANG.r, parry: false, side: false };
+  if (u.hang && (u.dropT ?? 0) > 0) return { elapsed: K.HANG.warn - u.dropT!, total: K.HANG.warn, after: 0.2, reach: K.HANG.r, parry: false, block: true, side: false, x: u.x, y: u.y };
+  // 根は狙った者の足元から突き出る。下から来るので盾では受けられない（主人公と同じ）。
+  if (u.kind === 'tree' && (u.rootWarn ?? 0) > 0) return { elapsed: K.TREE.warn - u.rootWarn!, total: K.TREE.warn, after: 0.2, reach: K.TREE.spike + ROOT_MARGIN, parry: false, block: false, side: false, x: u.rootX!, y: u.rootY! };
   return null;
 }
 
-/** その予兆の一撃が自分に来るか（狙っているか。吊られ屍は真下近くにいる者みなに落ちる）。 */
-function aimsAt(u: Undead, me: Fighter): boolean {
-  if (u.hang) return Math.hypot(u.x - me.x, u.y - me.y) < tellK().HANG.r;
-  return targetsMe(u, me);
+/** 根の出る所からこれだけ外までの者も、自分の足元と見て応じる（盛り上がる土の縁に立つ者）。 */
+const ROOT_MARGIN = 6;
+/** 突進の通り道の幅（体の当たる近さに、少しの余り）。 */
+const PATH_W = 18;
+
+/**
+ * その予兆の一撃が自分に来るか。狙われているか、吊られ屍の真下近く・根の出る所にいるか、突進の通り道に立っているか
+ * （狙われていなくても、通り道にいれば当たる）。
+ */
+function aimsAt(u: Undead, t: Tell, me: Fighter): boolean {
+  if (targetsMe(u, me)) return true;
+  if (u.hang || u.kind === 'tree') return Math.hypot(t.x - me.x, t.y - me.y) < t.reach;
+  if (t.side && (u.dashX || u.dashY)) {
+    const dx = u.dashX ?? 0, dy = u.dashY ?? 0, rx = me.x - u.x, ry = me.y - u.y;
+    const along = rx * dx + ry * dy;
+    return along > 0 && along < t.reach && Math.abs(rx * -dy + ry * dx) < PATH_W;
+  }
+  return false;
 }
 
 /**
@@ -131,13 +147,13 @@ function aimsAt(u: Undead, me: Fighter): boolean {
 export function threatOf(g: Game, me: Fighter, skill: number): Undead | null {
   let react = -1;
   for (const u of g.undead) {
-    if (!u.winding && !u.crouchT && !u.leapT && !u.rearT && !u.dashT && !u.dropT) continue;
+    if (!u.winding && !u.crouchT && !u.leapT && !u.rearT && !u.dashT && !u.dropT && !u.rootWarn) continue;
     const t = tellOf(u);
-    if (!t || !aimsAt(u, me)) continue;
-    if (Math.abs(u.x - me.x) > t.reach || Math.hypot(u.x - me.x, u.y - me.y) > t.reach) continue;
+    if (!t) continue;
+    if (Math.abs(t.x - me.x) > t.reach || Math.hypot(t.x - me.x, t.y - me.y) > t.reach || !aimsAt(u, t, me)) continue;
     if (react < 0) react = reactOf(g, skill, me.x, me.y);
     if (t.elapsed < react || t.elapsed >= t.total) continue;
-    if (wallBetween(g.world, me.x, me.y, u.x, u.y)) continue;
+    if (wallBetween(g.world, me.x, me.y, t.x, t.y)) continue;
     return u;
   }
   return null;
@@ -167,13 +183,17 @@ export function dodgeDir(g: Game, me: Fighter, u: Undead, ok: (x: number, y: num
     const x = me.x + ux * DODGE_REACH, y = me.y + uy * DODGE_REACH;
     return ok(x, y) && ok(me.x + ux * DODGE_REACH * 0.5, me.y + uy * DODGE_REACH * 0.5) && !wallBetween(g.world, me.x, me.y, x, y) && !mateAt(g, me, x, y);
   };
-  if (tellOf(u)?.side) {
+  const tell = tellOf(u);
+  if (tell?.side) {
     const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
     const side = (me.x - u.x) * -dy + (me.y - u.y) * dx >= 0 ? 1 : -1;
     for (const sg of [side, -side]) if (free(-dy * sg, dx * sg)) return { x: -dy * sg, y: dx * sg };
     return null;
   }
-  const dx = me.x - u.x, dy = me.y - u.y, l = Math.hypot(dx, dy) || 1;
+  // 一撃の来る所から離れる（根の真上に立っていれば、樹から離れる）。
+  let fx = tell?.x ?? u.x, fy = tell?.y ?? u.y;
+  if (Math.hypot(me.x - fx, me.y - fy) < 1) { fx = u.x; fy = u.y; }
+  const dx = me.x - fx, dy = me.y - fy, l = Math.hypot(dx, dy) || 1;
   for (const t of [0, 0.6, -0.6, 1.2, -1.2]) {
     const c = Math.cos(t), sn = Math.sin(t);
     const ux = (dx / l) * c - (dy / l) * sn, uy = (dx / l) * sn + (dy / l) * c;
@@ -188,6 +208,11 @@ export function dodgeDir(g: Game, me: Fighter, u: Undead, ok: (x: number, y: num
  */
 export function dodgeReady(u: Undead): boolean {
   return !tellOf(u)?.side || (u.dashT ?? 0) > 0;
+}
+
+/** その予兆の一撃を盾で受けられるか（根のように下から来るものは受けられない）。 */
+export function blockable(u: Undead): boolean {
+  return tellOf(u)?.block ?? true;
 }
 
 /** 跳び始める（主人公の回避と同じスタミナ・速さ・打たれない間。arms.ts の DODGE）。 */
@@ -297,7 +322,7 @@ export type Answer = 'parry' | 'dodge' | 'guard';
 /**
  * 気づいた予兆 u にどう応じるか（§44）。弾ける一撃なら弾きにいくか（arms.ts の parryChance）、弾かなければ跳び退くか（dodgeChance）を、
  * どちらも技・気づいてから一撃までの余裕・傷から重みを付け、一つの予兆に一度だけ決める（毎コマ振り直すと、いつかは必ず弾く・跳ぶことになるため）。
- * どちらでもなければ盾で受ける。ほかの敵の振りかぶりを弾こうと構えている間は、その構えのまま待つ。
+ * どちらでもなければ盾で受ける。盾で受けられない時は跳ぶ方へ寄せる。ほかの敵の振りかぶりを弾こうと構えている間は、その構えのまま待つ。
  * 前に弾いてから PARRY.cd の間は弾きにいかず、松明を持つ手では弾かない（主人公と同じ）。
  */
 export function decide(g: Game, me: Fighter, u: Undead, skill: number, hurt: boolean): Answer {
@@ -313,8 +338,10 @@ export function decide(g: Game, me: Fighter, u: Undead, skill: number, hurt: boo
   const slack = tell.total - reactOf(g, skill, me.x, me.y);
   let parry = false;
   // 松明を持つ手では弾けない（気づいたことは覚える：構えている間は持ち替えない。hands.ts）。
-  if (tell.parry && canParry(u) && now - book.last >= PARRY.cd && !(holdsTorchL ??= holdsTorch_)(g, key)) parry = g.rng.chance(parryChance(skill, slack, hurt));
-  const dodge = !parry && g.rng.chance(dodgeChance(skill, slack, hurt));
+  const torch = (holdsTorchL ??= holdsTorch_)(g, key);
+  if (tell.parry && canParry(u) && now - book.last >= PARRY.cd && !torch) parry = g.rng.chance(parryChance(skill, slack, hurt));
+  // 盾で受けられない時（松明の手・下から来る根）は、受けると決めても打たれるだけなので、跳ぶ方へ寄せる。
+  const dodge = !parry && g.rng.chance(dodgeChance(skill, slack, hurt, torch || !tell.block));
   book.plans.push({ foe: u.id, start, parry, dodge, end: start + tell.total + tell.after });
   return parry ? 'parry' : dodge ? 'dodge' : 'guard';
 }
@@ -341,12 +368,12 @@ export function busy(g: Game, me: Fighter): boolean {
   return book.plans.some((p) => live(g, p, now));
 }
 
-/** 盾を構えて受けると決めた予兆が続いているか（構えの姿を描くため。弾く構えも含む）。 */
+/** 盾を構えて受けると決めた予兆が続いているか（構えの姿を描くため。弾く構えも含む。盾で受けられない一撃には構えない）。 */
 export function guarding(g: Game, me: Fighter): boolean {
   const book = g.parryPlan.get(planKey(me));
   if (!book) return false;
   const now = nowOf(g);
-  return book.plans.some((p) => !p.dodge && live(g, p, now));
+  return book.plans.some((p) => !p.dodge && live(g, p, now) && blockable(g.undead.find((o) => o.id === p.foe)!));
 }
 
 /** その一撃の予兆に気づいていたか（跳ばずに間合いに残っていれば、盾で受ける。§44）。 */
