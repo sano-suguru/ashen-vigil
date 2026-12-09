@@ -24,9 +24,9 @@ if [ "$(node -v 2>/dev/null || true)" != "$NODE_VER" ]; then
   esac
   NAME="node-${NODE_VER}-linux-${ARCH}"
   NODE_DIR="/opt/$NAME"
-  # 途中で切れた展開を入れ終えたと見なさないよう、別の場所に広げ終えてから移す
+  # 途中で切れた展開を入れ終えたと見なさないよう、同じ /opt の中の別の場所に広げ終えてから名前を変える
   if [ ! -d "$NODE_DIR" ]; then
-    TMP="$(mktemp -d)"
+    TMP="$(mktemp -d /opt/.node-XXXXXX)"
     curl -fsSL "https://nodejs.org/dist/${NODE_VER}/${NAME}.tar.xz" | tar -xJ -C "$TMP"
     mv "$TMP/$NAME" "$NODE_DIR"
     rmdir "$TMP"
