@@ -2,6 +2,7 @@
 // 土地の種類ごとの物（崖・薬草・葦・焼けた木・古戦場の残骸）、集落の性格ごとの家。
 // どれも遠くから見分けがつくよう、形の輪郭（高さ・傾き・横への広がり）を変えてある。
 import { VoxelModel, shade, pick, MAT, withMat } from '../render/voxel';
+import { LAMP_CHAPEL } from '../game/constants';
 import {
   C, hh, jit, mix, vn, rng, masonry, walls, roof, roofColor, rubble, charBeam, ashFloor, mossTops, groundTop, doorAt, windowAt, chimney,
   barrel, crate, woodpile, lantern, timberC, woodC, ironC, boards, sootStone, deadTree, buildHouseBody, type HouseSpec,
@@ -195,29 +196,99 @@ function giantBones(): VoxelModel {
   return m;
 }
 
-/** 灯りの消えない礼拝堂：森の中の小さな礼拝堂。窓がいつも光る。 */
+/**
+ * 灯りの消えない礼拝堂：森の奥の小さな礼拝堂。正面の妻の上に、四方の開いた灯室の小塔を載せ、大きな灯がどの向きからも見える。
+ * 村の聖堂（色ガラス・鐘楼）と見分けがつくよう、窓はすべて灯の金色にし、小塔の尖り屋根に十字を立てる。
+ * 灯の位置（灯室・窓・戸口の灯籠）は light.ts の礼拝堂の灯りと同じ所（LAMP_CHAPEL）。
+ */
 function lampChapel(): VoxelModel {
-  const m = new VoxelModel(38, 32, 56);
+  const L = LAMP_CHAPEL;
+  const m = new VoxelModel(L.size[0], L.size[1], 56);
   const S = 3500;
-  const s: HouseSpec = { w: 38, d: 32, h: 56, bx0: 8, by0: 6, bx1: 29, by1: 25, wallH: 16, base: 0, style: 'stone', roof: 'slate', ridge: 'y', slope: 1.3, over: 2, seed: S };
-  const r = buildHouseBody(m, s);
-  doorAt(m, 's', 17, 25, 0, 4, 7, { arch: true, frame: C.stoneLight[0], step: C.stoneDark[1] });
-  for (const y of [10, 15, 20]) {
-    windowAt(m, 'e', 29, y, 5, { w: 2, h: 6, arch: true, radius: 70, glass: () => 0xd8a050 });
-    windowAt(m, 'w', 8, y, 5, { w: 2, h: 6, arch: true, radius: 70, glass: () => 0xd8a050 });
+  const GOLD = [0xf0c060, 0xe8b452, 0xf4cc74];
+  const glow = (i: number, j: number) => jit(pick(GOLD, i, j, S), i, j, 0, 0.04);
+  const [cx, ly] = L.lamp;
+  // 身廊（石・スレート）。妻は南北で、南の妻が正面。
+  const [nx0, nx1] = L.walls, ny0 = 9, ny1 = L.front;
+  const s: HouseSpec = { w: m.w, d: m.d, h: m.h, bx0: nx0, by0: ny0, bx1: nx1, by1: ny1, wallH: 12, base: 0, style: 'stone', roof: 'slate', ridge: 'y', slope: 1.15, over: 1, seed: S };
+  buildHouseBody(m, s);
+  // 控え壁と、その間の尖頭窓（灯の金色）。
+  for (const y of [12, 19, 26]) for (const [x0, x1] of [[nx0 - 2, nx0 - 1], [nx1 + 1, nx1 + 2]]) {
+    m.box(x0, y, 0, x1, y, 6, (x, yy, z) => masonry(x + yy, z, S + 4, x, yy, { moss: 0.8 }));
+    const xo = x0 < nx0 ? nx0 - 1 : nx1 + 1;
+    m.box(xo, y, 7, xo, y, 9, (x, yy, z) => masonry(x + yy, z, S + 4, x, yy, { moss: 0.8 }));
   }
-  windowAt(m, 's', 18, 25, 18, { w: 2, h: 3, radius: 60, glass: () => 0xe0b060 });
-  // 小さな鐘楼と灯籠
-  const top = r.top(18, 16);
-  m.box(17, 14, top - 2, 20, 17, top + 8, (x, y, z) => masonry(x + y, z, S + 1, x, y, { moss: 0.3 }));
-  m.box(18, 15, top + 3, 19, 16, top + 6, 0xe0b060);
-  m.light(18.5, 15.5, top + 4, 90);
-  m.cyl(18.5, 15.5, top + 9, top + 13, 2.2, (x, y, z) => jit(pick(C.slate, x, y, z), x, y, z, 0.06));
-  // 蔦
+  for (const y of L.sideWindows) {
+    windowAt(m, 'e', nx1, y, 4, { w: 2, h: 6, arch: true, radius: 50, glass: glow, frame: C.stoneLight[0], sill: C.stoneLight[1] });
+    windowAt(m, 'w', nx0, y, 4, { w: 2, h: 6, arch: true, radius: 50, glass: glow, frame: C.stoneLight[0], sill: C.stoneLight[1] });
+  }
+  // 後陣（北の半円）と、その細い窓。
+  const ar = 5.5;
+  for (let y = 0; y < ny0; y++)
+    for (let x = nx0; x <= nx1; x++) {
+      const r = Math.hypot(x - cx, y - ny0);
+      if (r <= ar) for (let z = 0; z <= 9; z++) m.put(x, y, z, masonry(Math.round(Math.atan2(y - ny0, x - cx) * 8), z, S + 3, x, y, { moss: 0.7 }));
+      if (r <= ar + 1) {
+        const top = 10 + Math.floor((ar + 1 - r) * 0.9);
+        for (let z = 10; z <= top; z++) m.put(x, y, z, jit(pick(C.slate, x, y, z), x, y, z, 0.06));
+      }
+    }
+  for (let z = 3; z <= 7; z++) m.put(cx, ny0 - Math.round(ar), z, glow(0, z));
+  m.light(cx, ny0 - ar - 1, 5, 36);
+  // 正面の妻の上の小塔：棟から立ち上がり、上が四方の開いた灯室。真ん中に大きな灯（鉄の枠に金のガラス、芯は白い炎）。
+  const tx0 = cx - 3, tx1 = cx + 3, ty0 = ly - 3, ty1 = ly + 3, lz = L.lampFloor, lTop = lz + 9;
+  for (let z = 12; z < lz; z++)
+    for (let y = ty0; y <= ty1; y++)
+      for (let x = tx0; x <= tx1; x++) if (x === tx0 || x === tx1 || y === ty0 || y === ty1) m.put(x, y, z, masonry(x + y, z, S + 1, x, y, { moss: 0.3 }));
+  m.box(tx0 - 1, ty0 - 1, lz, tx1 + 1, ty1 + 1, lz, (x, y, z) => jit(C.stoneLight[1], x, y, z));
+  for (const [x, y] of [[tx0, ty0], [tx1, ty0], [tx0, ty1], [tx1, ty1]]) m.box(x, y, lz + 1, x, y, lTop, (xx, yy, zz) => masonry(xx + yy, zz, S + 2, xx, yy));
+  for (let z = lz + 1; z <= lz + 7; z++)
+    for (let y = ly - 2; y <= ly + 2; y++)
+      for (let x = cx - 2; x <= cx + 2; x++) {
+        const edgeX = Math.abs(x - cx) === 2, edgeY = Math.abs(y - ly) === 2;
+        if (z === lz + 1 || z === lz + 7 || (edgeX && edgeY)) m.put(x, y, z, C.ironDark);
+        else m.put(x, y, z, edgeX || edgeY ? (x === cx || y === ly ? 0xfff0c8 : 0xffe0a0) : 0xfff6dc);
+      }
+  // 正面：戸口と、その上の丸窓（灯の金色に石の十字の桟）。小塔の正面の壁に開ける。
+  doorAt(m, 's', cx - 1, ny1, 0, 3, 7, { arch: true, frame: C.stoneLight[0], step: C.stoneDark[1] });
+  const [, , rz] = L.rose;
+  for (let x = cx - 3; x <= cx + 3; x++)
+    for (let z = rz - 3; z <= rz + 3; z++) {
+      const d = Math.hypot(x - cx, z - rz);
+      if (d > 3.2) continue;
+      m.put(x, ny1, z, d > 2.3 || x === cx || z === rz ? C.stoneLight[0] : glow(x, z));
+    }
+  m.light(cx, ny1 + 1.5, rz, 40);
+  m.box(tx0 - 1, ty0 - 1, lTop + 1, tx1 + 1, ty1 + 1, lTop + 1, (x, y, z) => jit(C.stoneDark[1], x, y, z));
+  const spire = 12;
+  for (let k = 0; k <= spire; k++) {
+    const r = 3.6 - k * (3.4 / spire);
+    m.box(Math.round(cx - r), Math.round(ly - r), lTop + 2 + k, Math.round(cx + r), Math.round(ly + r), lTop + 2 + k, (x, y, z) => jit(pick(C.slate, x, y, z), x, y, z, 0.06));
+  }
+  const ct = lTop + 3 + spire;
+  m.box(cx, ly, ct, cx, ly, ct + 5, C.iron);
+  m.box(cx - 2, ly, ct + 3, cx + 2, ly, ct + 3, C.iron);
+  m.light(cx, ly, lz + 4, 90);
+  // 戸口の両脇の灯籠と、石段の脇に寄せて灯した蝋燭。
+  for (const [x, y] of L.porch) {
+    m.box(x, y, 0, x, y, 5, C.ironDark);
+    m.put(x, y, 6, 0xfff0c8);
+    m.put(x, y, 7, C.ironDark);
+  }
+  for (const [x, y] of [[cx - 3, ny1 + 2], [cx - 4, ny1 + 1], [cx - 5, ny1 + 3], [cx + 4, ny1 + 2]]) {
+    m.put(x, y, 0, 0xe4dcc4);
+    m.put(x, y, 1, 0xffd27a);
+  }
+  // 灯守りたちの小さな墓（東に三つ、寄せて）。
+  for (const [x, y, h] of [[29, 26, 4], [31, 28, 3], [28, 30, 3]]) {
+    m.box(x, y, 0, x + 1, y, h, (xx, yy, zz) => stoneC(xx, yy, zz, S));
+    m.box(x - 1, y, h - 1, x + 2, y, h - 1, (xx, yy, zz) => stoneC(xx, yy, zz, S));
+  }
+  // 蔦（森の奥で長く放っておかれた。壁の下の方ほど多い）。
   mossTops(m, 0.35, S + 2);
-  for (let i = 0; i < 160; i++) {
-    const x = Math.round(hh(i, 0, 0, S) * 37), y = Math.round(hh(i, 1, 0, S) * 31), z = Math.round(hh(i, 2, 0, S) * 14);
-    if (m.get(x, y, z) && !m.get(x, y, z + 1)) continue;
+  for (let i = 0; i < 220; i++) {
+    const x = Math.round(hh(i, 0, 0, S) * (m.w - 1)), y = Math.round(hh(i, 1, 0, S) * (m.d - 1)), z = Math.round(hh(i, 2, 0, S) ** 1.6 * 16);
+    if (m.get(x, y, z)) continue;
     if (m.get(x + 1, y, z) || m.get(x - 1, y, z) || m.get(x, y + 1, z) || m.get(x, y - 1, z)) m.put(x, y, z, pick(C.leaf, x, y, z));
   }
   return m;

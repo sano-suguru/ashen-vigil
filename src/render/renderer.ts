@@ -824,6 +824,13 @@ export class Renderer {
       const s = cam.toScreen(l.x, l.y, l.z + 4), wv = this.lightWaver[i];
       blob(s.x * sc, s.y * sc, cam.zoom * sc * 9 * (1 + (wv - 1) * 1.3), '255,200,120', Math.min(1, dk * wv));
     });
+    // 灯の芯（礼拝堂の灯室の灯・灯籠）：灯りの色で、灯そのものを光らせる。
+    this.frameLights.forEach((l, i) => {
+      if (!l.core || dk <= 0.05) return;
+      const s = cam.toScreen(l.x, l.y, l.z), wv = this.lightWaver[i];
+      const rgb = (l.color ?? [1, 0.8, 0.5]).map((v) => Math.round(Math.min(255, v * 255 + 30))).join(',');
+      blob(s.x * sc, s.y * sc, cam.zoom * sc * l.core * wv, rgb, Math.min(1, dk * wv));
+    });
     // 内から灯る色ガラスの窓：ガラスを淡く光らせ、光が窓から出ていると分かるようにする。壁がこちらを向き、手前の建物に隠れていない時だけ。
     this.frameLights.forEach((l, i) => {
       const p = l.pane;

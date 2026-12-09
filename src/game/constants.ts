@@ -68,6 +68,21 @@ export const CHAPEL_LAMPS: readonly (readonly [number, number])[] = [[42, 28], [
  * 絵（art/models.ts の聖堂）と夜の灯り（game/light.ts）が同じ並びを使う。
  */
 export const CHAPEL_WINDOWS: readonly (readonly [number, number, 's' | 'n', 0 | 1])[] = [[20, 29, 's', 0], [34, 29, 's', 1], [27, 11, 'n', 1]];
+/**
+ * 灯りの消えない礼拝堂の模型（目印。模型のマスで、x は東へ・y は南へ）の灯の位置。絵（art/landmarks.ts の lampChapel）と
+ * 夜の灯り（game/light.ts）が同じ所を使う。lamp は灯室の灯（x・y）、lampFloor は灯室の床の高さ、rose は正面の丸窓（x・壁の y・高さ）、
+ * walls は身廊の東西の壁の x、sideWindows はそこの尖頭窓（左下の y。幅 2）、porch は戸口の両脇の灯籠、front は正面の壁の y。
+ */
+export const LAMP_CHAPEL = {
+  size: [36, 38] as const,
+  lamp: [18, 28] as const,
+  lampFloor: 22,
+  rose: [18, 31, 16] as const,
+  walls: [11, 25] as const,
+  sideWindows: [14, 21, 28] as const,
+  porch: [[15, 33], [21, 33]] as const,
+  front: 31,
+};
 /** 呪われた傷の鼓動の間（秒。設計書 §28）。音の鼓動と、描画の脈打ちを合わせる。 */
 export const HEART_BEAT = 0.55;
 /** 聖堂の鐘の傾き（ラジアン）。聖堂の模型の Math.floor(v / 20) 番目。0 が真っすぐ、1・2 が片側、3・4 が反対側（設計書 §41）。 */
