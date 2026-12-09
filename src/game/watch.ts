@@ -134,7 +134,7 @@ export const VOLLEY = { hold: 70, cover: 60 } as const;
 /** 梯子・石段を登り切る（降り切る）までの秒数。 */
 export const LADDER_TIME = 1.6;
 export const STAIR_TIME = 1.2;
-/** 見張り台の床・石壁の通路の高さ（模型のマス）。 */
+/** 見張り台の床・石壁の通路の高さ（模型のマス）。src/art/models.ts の WATCHTOWER_DECK と stonewall の通路に合わせる（ゲームの側は描画の側を読み込まないので、写しを持つ）。 */
 const TOWER_Z = 29, WALL_Z = 15;
 
 interface Pt { x: number; y: number; z: number }
