@@ -67,3 +67,20 @@ describe('崩れた大橋', () => {
     expect(near(open, 'patch', step * 0.6)).toHaveLength(1);
   });
 });
+
+describe('橋は水をまたぐ', () => {
+  test('川幅が揺らいでも、どの橋も水の上を端まで渡る（水が橋の長さからはみ出さない）', () => {
+    for (const seed of [12345, 7, 6]) {
+      const w = newGame(seed).world;
+      for (const b of w.bridges) {
+        const ax = Math.cos(b.ang), ay = Math.sin(b.ang);
+        for (const sgn of [1, -1]) {
+          let reach = 0;
+          for (let d = 0; d < b.half + 40; d += 1) if (w.water.at(b.x + ax * d * sgn, b.y + ay * d * sgn) < 0) reach = d;
+          // 桁は half - 10 まで、その先はたもとの坂。水は桁の端を少し越えるまで。
+          expect(reach).toBeLessThan(b.half - 6);
+        }
+      }
+    }
+  });
+});

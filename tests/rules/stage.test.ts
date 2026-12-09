@@ -17,6 +17,7 @@ import { ringSegs, ringLv } from '../../src/game/ring';
 import { KIND_NAMES, KIND_SUFFIX, STAGE_NAMES, PEAK_NAMES, stageName, type SettlementKind } from '../../src/world/names';
 import { B_FARM } from '../../src/world/terrain';
 import { RING_R } from '../../src/game/constants';
+import { sameLand } from '../../src/world/nav';
 import { newGame, campOf, fencedOf, addAdults, adultOf, run, teleport, toDay, nearestRuin, jumpToDusk } from '../helpers/game';
 
 const KINDS = Object.keys(KIND_NAMES) as SettlementKind[];
@@ -100,20 +101,29 @@ describe('段階の名前（§32）', () => {
 const always = { chance: () => true, shuffle: <T>(a: T[]) => a, pick: <T>(a: readonly T[]) => a[0] } as unknown as Rng;
 const never = { chance: () => false, shuffle: <T>(a: T[]) => a, pick: <T>(a: readonly T[]) => a[0] } as unknown as Rng;
 
+/** from から歩いて行ける、新しい集落を開ける空いた土地で、歴史の町の跡から離れた所（町の名を借りないように）。 */
+function foundingSpot(g: Game, from: Settlement): { x: number; y: number } {
+  const gate = from.gates[0] ?? from;
+  for (let d = 800; d <= 1600; d += 100)
+    for (let a = 0; a < 6.3; a += 0.1) {
+      const x = from.x + Math.cos(a) * d, y = from.y + Math.sin(a) * d * 0.7;
+      if (Places.roomFor(g, x, y) && sameLand(g.world, gate.x, gate.y, x, y) && !g.world.history.towns.some((t) => Math.hypot(t.x - x, t.y - y) < 400)) return { x, y };
+    }
+  throw new Error('開ける土地がない');
+}
+
 describe('集落の名前の決まり（§32）', () => {
   test('開拓の道中で仲間が倒れると、着いた地にその名を付け、理由を知らせる', () => {
     const g = newGame();
     const [a, b] = addAdults(g, g.home, 2);
-    const spot = Places.pickFoundingSpot(g, g.home)!;
+    // 歴史の町の跡でない所へ開く（町の跡なら町の名を借りることがある）。
+    const spot = foundingSpot(g, g.home);
     for (const r of [a, b]) r.trip = { kind: 'pioneer', from: g.home.id, to: -1, tx: spot.x, ty: spot.y, day: g.clock.day };
     Residents.die(g, a, '屍者に襲われた');
     expect(b.trip?.mourn).toBe(a.name);
     const s = Places.found(g, spot.x, spot.y, [b], g.home);
-    // 歴史の町の跡でなければ、倒れた仲間の名が付く。
-    if (!g.world.history.towns.some((t) => Math.hypot(t.x - spot.x, t.y - spot.y) < 400)) {
-      expect(s.name.startsWith(a.name)).toBe(true);
-      expect(told(g).some((t) => t.includes(`道中で倒れた${a.name}の名を、この地に付けた`))).toBe(true);
-    }
+    expect(s.name.startsWith(a.name)).toBe(true);
+    expect(told(g).some((t) => t.includes(`道中で倒れた${a.name}の名を、この地に付けた`))).toBe(true);
   });
 
   test('すぐそばに滅んだ町があれば、その町の名を借りることがある（「◯◯外れの里」）', () => {

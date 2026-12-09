@@ -475,6 +475,22 @@ function shapeRiver(cells: number[], h: Float32Array, acc: Float32Array, accMax:
     const j = clamp(Math.round((p.s / Math.max(1, smooth[smooth.length - 1].s)) * (pts.length - 1)), 0, pts.length - 1);
     return { x: p.x, y: p.y, w: pts[j].w, v: pts[j].v };
   });
+  // 川幅の揺らぎ：曲がりの頂は外の岸が削られて広く（淵）、ほかもゆっくり広がったり狭まったりする（同じ幅の管が続かないように）。
+  // 幅そのものを変えるので、橋の長さ・浅瀬・岸の色はこの幅に従う。
+  const n = out.length, turn = new Float32Array(n);
+  for (let i = 1; i < n - 1; i++) {
+    const a = out[i - 1], c = out[i], b = out[i + 1];
+    const ax = c.x - a.x, ay = c.y - a.y, bx = b.x - c.x, by = b.y - c.y;
+    turn[i] = (ax * by - ay * bx) / ((Math.hypot(ax, ay) || 1) * (Math.hypot(bx, by) || 1));
+  }
+  for (let i = 0; i < n; i++) {
+    let k = 0;
+    for (let j = Math.max(0, i - 3); j <= Math.min(n - 1, i + 3); j++) k += turn[j];
+    // 端（源・合流・河口）ではもとの幅に戻す（合流の口と、親の川の幅がずれないように）。
+    const fade = Math.min(1, i / 6, (n - 1 - i) / 6);
+    const f = (0.86 + 0.28 * valueNoise(i / 9, 3, seed + 17)) * (1 + 0.3 * Math.min(1, Math.abs(k) / 0.5));
+    out[i].w *= 1 + (f - 1) * fade;
+  }
   return { pts: out, mouth, seed };
 }
 
@@ -492,8 +508,11 @@ export class WaterField {
   build(rivers: readonly River[], lakes: readonly Lake[], h: Float32Array, comp: Int32Array): void {
     const edge = this.edge, near = this.near;
     edge.fill(Infinity); near.fill(0x7fffffff);
+    // 岸の線の出入りは、マスごとに川ごとに一度だけ求める（一つのマスは近くの多くの区間から測られるため）。
+    const wobs = new Float32Array(GRID_W * GRID_H);
     rivers.forEach((r, ri) => {
       const pts = r.pts;
+      wobs.fill(NaN);
       for (let i = 0; i < pts.length - 1; i++) {
         const a = pts[i], b = pts[i + 1], wm = Math.max(a.w, b.w);
         const gx0 = Math.max(0, Math.floor((Math.min(a.x, b.x) - wm - BAND) / CELL)), gx1 = Math.min(GRID_W - 1, Math.ceil((Math.max(a.x, b.x) + wm + BAND) / CELL));
@@ -503,8 +522,11 @@ export class WaterField {
           for (let gx = gx0; gx <= gx1; gx++) {
             const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
             const t = clamp(((x - a.x) * dx + (y - a.y) * dy) / l2, 0, 1);
-            const d = Math.hypot(x - a.x - dx * t, y - a.y - dy * t) - (a.w + (b.w - a.w) * t);
+            // 岸の線の小さな出入り（細い川ほど小さく）。
             const k = gx + gy * GRID_W;
+            let wn = wobs[k];
+            if (wn !== wn) wn = wobs[k] = valueNoise(x / 23, y / 23, r.seed + 5) - 0.5;
+            const d = Math.hypot(x - a.x - dx * t, y - a.y - dy * t) - (a.w + (b.w - a.w) * t) - wn * Math.min(5, a.w * 0.4);
             if (d < edge[k]) { edge[k] = d; near[k] = (ri << 16) | (t < 0.5 ? i : i + 1); }
           }
       }
@@ -512,15 +534,23 @@ export class WaterField {
     // 湖：水面より低い所（高さを直線でつないで、岸をなめらかに）。岸からの距離は、湖の内と外それぞれの距離の表で。
     const lakeId = new Int32Array(GRID_W * GRID_H).fill(-1);
     lakes.forEach((l, li) => {
-      const R = l.r * 2.6 + BAND;
-      const gx0 = Math.max(0, Math.floor((l.x - R) / CELL)), gx1 = Math.min(GRID_W - 1, Math.ceil((l.x + R) / CELL));
-      const gy0 = Math.max(0, Math.floor((l.y - R) / CELL)), gy1 = Math.min(GRID_H - 1, Math.ceil((l.y + R) / CELL));
+      // 探す範囲は窪みの塊の外枠から（細長い湖は半径の何倍かの四角からはみ出し、岸が四角の辺で直線に切れるため）。
+      let tx0 = TW, ty0 = TH, tx1 = -1, ty1 = -1;
+      for (let k = 0; k < TW * TH; k++) {
+        if (comp[k] !== l.comp) continue;
+        const tx = k % TW, ty = (k - tx) / TW;
+        if (tx < tx0) tx0 = tx; if (tx > tx1) tx1 = tx; if (ty < ty0) ty0 = ty; if (ty > ty1) ty1 = ty;
+      }
+      if (tx1 < 0) return;
+      const gx0 = Math.max(0, Math.floor((tx0 * TCELL) / CELL)), gx1 = Math.min(GRID_W - 1, Math.ceil(((tx1 + 1) * TCELL) / CELL));
+      const gy0 = Math.max(0, Math.floor((ty0 * TCELL) / CELL)), gy1 = Math.min(GRID_H - 1, Math.ceil(((ty1 + 1) * TCELL) / CELL));
       for (let gy = gy0; gy <= gy1; gy++)
         for (let gx = gx0; gx <= gx1; gx++) {
           const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
           const tc = Math.min(TW - 1, Math.floor(x / TCELL)) + Math.min(TH - 1, Math.floor(y / TCELL)) * TW;
           if (comp[tc] !== l.comp) continue;
-          if (hSample(h, x, y) + (valueNoise(x / 40, y / 40, l.seed) - 0.5) * 0.004 < l.level) lakeId[gx + gy * GRID_W] = li;
+          // 岸の出入り：緩い斜面では等高線がまっすぐになるので、二つの大きさのむらで崩す（緩いほど大きく出入りする）。
+          if (hSample(h, x, y) + (valueNoise(x / 40, y / 40, l.seed) - 0.5) * 0.008 + (valueNoise(x / 13, y / 13, l.seed + 1) - 0.5) * 0.003 < l.level) lakeId[gx + gy * GRID_W] = li;
         }
     });
     if (lakes.length) {

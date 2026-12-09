@@ -59,7 +59,8 @@ describe('町の跡の骨組み', () => {
 
   test('町の目印はその種類らしい所に立つ（修道院は聖堂の跡、市は通りの交わる広場、宿屋は入口の脇）', () => {
     for (const { w, t, s } of towns) {
-      const m = w.props.find((p) => p.kind === 'townmark' && Math.hypot(p.x - s.x, p.y - s.y) < s.r && p.variant < TOWN_KINDS.length)!;
+      // 水車と渡し場は町のすぐ外の川べりに立つこともあるので、町の広さより少し外まで探す。
+      const m = w.props.find((p) => p.kind === 'townmark' && Math.hypot(p.x - s.x, p.y - s.y) < s.r * 1.1 && p.variant < TOWN_KINDS.length)!;
       expect(TOWN_KINDS[m.variant]).toBe(t.kind);
       if (t.kind === 'abbey') {
         expect(Math.hypot(m.x - t.chapel.x, m.y - t.chapel.y)).toBeLessThan(1);

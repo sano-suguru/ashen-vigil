@@ -220,10 +220,12 @@ describe('NPC の騎士が強くなる（§26 J）', () => {
   test('挑む祭壇は、自分の集落へ死者を送ってくる所を先に選ぶ', () => {
     const g = newGame();
     const { s } = village(g);
+    // 世界の並びによらず、いちばん近い祭壇を、死者を送ってくる所（1000 以内）へ寄せる。
+    const altars = g.world.sites.filter((o) => Miasma.altarUp(g, o)).sort((a, b) => Math.hypot(a.x - s.x, a.y - s.y) - Math.hypot(b.x - s.x, b.y - s.y));
+    altars[0].x = s.x + 600; altars[0].y = s.y;
     const t = Miasma.assaultTarget(g, s, 99);
     expect(t).toBeDefined();
-    const near = g.world.sites.filter((o) => Miasma.altarUp(g, o) && Math.hypot(o.x - s.x, o.y - s.y) < 1000);
-    if (near.length) expect(Math.hypot(t!.x - s.x, t!.y - s.y)).toBeLessThan(1000);
+    expect(Math.hypot(t!.x - s.x, t!.y - s.y)).toBeLessThan(1000);
   });
 
   test('前の晩に人を失った・感染者がいる時は、集落を留守にしない', () => {

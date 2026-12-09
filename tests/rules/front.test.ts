@@ -208,8 +208,10 @@ describe('前線（§44）', () => {
     g.navDirty = true;
     const foot = Watch.stairOf(b).foot;
     const a = Math.atan2(foot.y - s.y, foot.x - s.x);
-    const u = comer(g, s, a, 150);
-    const R = ringR(s) + 150;
+    // 屍者は輪の外の、立てる所に留める（木や岩の上では歩けず、詰まって来ない者とみなされ、前線が解ける）。
+    const d = [150, 130, 170, 110, 190].find((o) => Residents.canStand(g, s.x + Math.cos(a) * (ringR(s) + o), s.y + Math.sin(a) * (ringR(s) + o)))!;
+    const u = comer(g, s, a, d);
+    const R = ringR(s) + d;
     const hold = { each: () => { u.x = s.x + Math.cos(a) * R; u.y = s.y + Math.sin(a) * R; u.hp = 999; } }; // 射倒されないように
     expect(run(g, 40, { ...hold, until: () => (Watch.perchOf(g, r)?.z ?? 0) > 0 })).toBe(true);
     u.hp = 0;

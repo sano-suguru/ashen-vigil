@@ -835,6 +835,8 @@ describe('予兆を読んで跳び退く（§44・§47）', () => {
     if (r.inside != null) Residents.leave(g, r);
     const post = Watch.postOf(g, s, r);
     r.x = post.x; r.y = post.y; r.hp = 100; r.skills = { ...r.skills, fight: 100 };
+    // ほかの者は聖堂へ入れる（突進の通り道に立って、先に当たらないように）。
+    for (const o of g.rOf(s)) if (o !== r && o.inside == null) Residents.enter(g, o, chapelOf(g, s)!);
     const horse = UndeadSys.spawn(g, 'horse', hx, hy, -1);
     horse.hp = horse.maxHp = 9999;
     horse.targetKind = 'resident'; horse.targetId = r.id;

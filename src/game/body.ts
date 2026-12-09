@@ -400,6 +400,7 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
     } else applyDamage(g, dmg * 0.08, a);
     return;
   }
+  const aloft = Watch.heroAloft(g) != null;
   applyDamage(g, dmg, a);
   // 屍者に噛まれると、住民と同じく感染することがある（§26 F。騎士も同じ。§29）。
   if (!k.dead && (by === 'zombie' || by === 'bloated' || by === 'hanged' || by === 'dog')) {
@@ -412,6 +413,8 @@ export function hurtBody(g: Game, dmg: number, fromX: number, fromY: number, blo
     k.action = 'hurt';
     k.actionT = 0;
   }
+  // 高い所から打ち落とされた時は、登り口に倒れ伏したままにする（押し退けると登り口から離れる。§36）。
+  if (aloft && Watch.heroAloft(g) == null) return;
   moveFriendly(g, k, -Math.cos(a) * 6, -Math.sin(a) * 6);
 }
 

@@ -637,9 +637,11 @@ describe('警鐘（§36）', () => {
     damageBuilding(g, b, b.hp + 1);
     expect(Watch.onWatch(g, r)).toBe(true);
     expect(Watch.onWatch(g, mate)).toBe(false);
-    run(g, 4);
-    // 起きた大人と破れ目の間（どちらにも近い所）に屍者を置く。屍者は攻め返さず動かない（斬りかかるかだけを見る）。
-    const at = { x: (r.x + b.x) / 2, y: (r.y + b.y) / 2 };
+    // 起きた大人が破れ目のそばまで来たら、破れ目の方へ間合いの少し内（下がって待つ遠さより近い所）に屍者を置く。
+    //   屍者は攻め返さず動かない（斬りかかるかだけを見る）。
+    expect(run(g, 15, { until: () => Math.hypot(r.x - b.x, r.y - b.y) < 100 })).toBe(true);
+    const l0 = Math.hypot(b.x - r.x, b.y - r.y);
+    const at = { x: r.x + ((b.x - r.x) / l0) * 45, y: r.y + ((b.y - r.y) / l0) * 45 };
     const z = UndeadSys.spawn(g, 'zombie', at.x, at.y, -1);
     z.hp = z.maxHp = 9999;
     const hold = { each: () => { z.cooldown = 99; z.attackT = 0; z.x = at.x; z.y = at.y; } };
@@ -649,7 +651,9 @@ describe('警鐘（§36）', () => {
     // もう一人起きた大人が屍者のそばに来れば、二人で囲んで叩く。
     mate.hp = 100;
     if (mate.inside != null) Residents.leave(g, mate);
-    mate.x = at.x + 20; mate.y = at.y;
+    // 屍者の、待っている大人の側に置く（向こう側では、互いに相手が屍者のそばにいないと見て、二人とも離れて待つ）。
+    const l = Math.hypot(r.x - at.x, r.y - at.y);
+    mate.x = at.x + ((r.x - at.x) / l) * 20; mate.y = at.y + ((r.y - at.y) / l) * 20;
     g.watchRoused.get(s.id)!.set(mate.id, false);
     run(g, 6, hold);
     expect(z.hp).toBeLessThan(9999);

@@ -4,14 +4,14 @@ import type { Game } from '../../src/game/game';
 import type { Animal } from '../../src/game/types';
 import { newGame, reload, STEP, teleport, toDay, noRaids, jumpToDawn, standSpot, fencedOf } from '../helpers/game';
 import { inRing } from '../../src/game/settlement';
-import { N_BLOCK } from '../../src/world/world';
-import { CELL, GRID_W } from '../../src/game/constants';
+import { N_BLOCK, N_FREE } from '../../src/world/world';
+import { CELL, GRID_W, RING_R } from '../../src/game/constants';
 
-/** 主人公から縦横ともに far より遠い（near なら近い）、歩いている獣を一頭。 */
-function animalAt(g: Game, far: boolean): Animal {
+/** 主人公から縦か横に遠い、歩いている獣を一頭。 */
+function farAnimal(g: Game): Animal {
   const k = g.body;
-  const a = g.animals.find((o) => o.state !== 'down' && (far ? Math.abs(o.x - k.x) > 2600 || Math.abs(o.y - k.y) > 2600 : Math.abs(o.x - k.x) < 1000 && Math.abs(o.y - k.y) < 1000));
-  expect(a, far ? '遠い獣' : '近い獣').toBeTruthy();
+  const a = g.animals.find((o) => o.state !== 'down' && (Math.abs(o.x - k.x) > 2600 || Math.abs(o.y - k.y) > 2600));
+  expect(a, '遠い獣').toBeTruthy();
   // 逃げも向きの変え直しもしない、まっすぐ歩いている獣にする。
   a!.state = 'walk';
   a!.t = 100;
@@ -20,12 +20,29 @@ function animalAt(g: Game, far: boolean): Animal {
   return a!;
 }
 
+/** 縦横 48 の内がすべて歩けて、集落・屍者・ほかの獣から離れた所。 */
+function openGround(g: Game): { x: number; y: number } {
+  const clear = (x: number, y: number) => {
+    for (let dy = -48; dy <= 48; dy += CELL) for (let dx = -48; dx <= 48; dx += CELL) if (g.world.nav[g.world.cellOf(x + dx, y + dy)] !== N_FREE) return false;
+    const far = (o: { x: number; y: number }, r: number) => Math.hypot(o.x - x, o.y - y) > r;
+    return g.settlements.every((o) => far(o, RING_R + 120)) && g.undead.every((u) => far(u, 200)) && g.animals.every((o) => far(o, 300));
+  };
+  for (let r = 500; r < 2000; r += 50) {
+    const p = standSpot(g, g.home.x, g.home.y, r, clear);
+    if (p) return p;
+  }
+  throw new Error('開けた所がない');
+}
+
 describe('獣', () => {
   test('主人公の近くの獣は毎フレーム動く', () => {
     const g = newGame();
-    g.body.x = g.animals[0].x + 200;
-    g.body.y = g.animals[0].y;
-    const a = animalAt(g, false);
+    // 木も水も集落も屍者もない開けた所に獣を置き、東へまっすぐ歩かせる。主人公はその東に。
+    const p = openGround(g);
+    const a: Animal = { id: g.id(), kind: 'deer', x: p.x, y: p.y, dir: 0, heading: 0, hp: 999, vx: 1, vy: 0, state: 'walk', t: 100, anim: 0, homeX: p.x, homeY: p.y };
+    g.animals.push(a);
+    g.body.x = a.x + 200;
+    g.body.y = a.y;
     const x0 = a.x;
     g.update(STEP, null);
     expect(a.x).toBeGreaterThan(x0);
@@ -33,7 +50,7 @@ describe('獣', () => {
 
   test('遠い獣は溜めた時間でまとめて動き、動いた道のりは毎フレーム動いた時と同じ。読み込んでも溜めた分は残る', () => {
     const g = newGame();
-    const a = animalAt(g, true);
+    const a = farAnimal(g);
     const x0 = a.x;
     const step = 0.025; // 4 フレームで 0.1 秒
     g.update(step, null);
@@ -59,6 +76,11 @@ describe('獣', () => {
     // 集落と獲物の間に、南北に長い壁を立てる（端を大きく回らないと届かない）。
     const ax = s.x + 520, ay = s.y + 40;
     const wx = Math.floor((s.x + 420) / CELL), wy = Math.floor(ay / CELL);
+    // 壁のまわりの木や水は除き、壁の両端を回れば届くようにする（回り道のない、閉じた所に獲物を置かない）。
+    for (let dy = -110; dy <= 110; dy++) for (let dx = -10; dx < 28; dx++) {
+      const k = wx + dx + (wy + dy) * GRID_W;
+      if (g.world.baseNav[k] === N_BLOCK) { g.world.baseNav[k] = N_FREE; g.world.nav[k] = N_FREE; }
+    }
     for (let dy = -90; dy <= 90; dy++) for (let dx = 0; dx < 3; dx++) {
       const k = wx + dx + (wy + dy) * GRID_W;
       g.world.baseNav[k] = N_BLOCK; g.world.nav[k] = N_BLOCK;

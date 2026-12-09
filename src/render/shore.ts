@@ -266,7 +266,7 @@ export function waterColor(s: Shore, ford: boolean, x: number, y: number, h: num
   if (!s.lake) {
     // 瀬と淵：曲がりの間で流れの速い所は川幅いっぱい浅く明るく、曲がりの頂は深く暗い。川に沿って明るさが入れ替わる。
     const riffle = Math.max(0, 1 - s.pool * 2) * Math.min(1, v * 1.6);
-    t = Math.min(1, t * (1 - 0.5 * riffle) * (1 + 0.6 * s.pool));
+    t = Math.min(1, t * (1 - 0.35 * riffle) * (1 + 0.45 * s.pool));
   }
   if (ford) t = Math.min(t, 0.35);
   // 澱み：曲がりの内の岸寄りで流れの遅い所と、合流の角。
@@ -355,35 +355,38 @@ export function bankColor(s: Shore, x: number, y: number, h: number, seed: numbe
     if (e < w + 3) { OUT[0] = r * 0.86; OUT[1] = g * 0.86; OUT[2] = b * 0.84; return true; } // 崖の上に張り出した草の影
   }
   // ほかの岸は場所で姿が変わる（大きなむらで分ける）：草が水際まで張り出す所・石の岸・泥の岸。
+  // 引いて見ても違いが分かるよう、帯の幅と色の差をはっきりさせる（細い帯だと遠目には同じ線に見える）。
   const kind = valueNoise(x / 70, y / 70, seed + 90);
-  if (kind > 0.62 && !s.lake) {
-    // 草が水の上に張り出し、その下は暗くえぐれている。
-    if (e < 1.2 * wob) { OUT[0] = r * 0.45; OUT[1] = g * 0.5; OUT[2] = b * 0.46; return true; }
-    if (e < 3.5 * wob) { const k = 0.8 + 0.12 * (e / (3.5 * wob)); OUT[0] = r * k * 0.95; OUT[1] = g * k * 1.04; OUT[2] = b * k * 0.9; return true; }
+  if (kind > 0.6 && !s.lake) {
+    // 草が水の上に張り出し、その下は暗くえぐれている。水を吸った草は濃く青い。
+    if (e < 1.4 * wob) { OUT[0] = r * 0.42; OUT[1] = g * 0.48; OUT[2] = b * 0.45; return true; }
+    const w = 7 * wob;
+    if (e < w) { const k = 1 - (e / w); OUT[0] = r * (1 - 0.18 * k); OUT[1] = g * (1 + 0.06 * k); OUT[2] = b * (1 - 0.22 * k); return true; }
     return false;
   }
-  if (kind < 0.3) {
-    // 石の岸：泥の上に丸い石が固まる。
-    const w = 5.5 * wob;
+  if (kind < 0.32) {
+    // 石の岸：灰色の礫の帯に、丸い石が固まる。
+    const w = 7.5 * wob;
     if (e < w) {
       const cx = Math.floor(x / 5), cy = Math.floor(y / 5), lx = x - cx * 5 - 2, ly = y - cy * 5 - 2;
-      if (hash2(cx, cy, seed + 94) < 0.62 && lx * lx + ly * ly < 4.5) {
+      const dense = 0.35 + 0.4 * (1 - e / w);
+      if (hash2(cx, cy, seed + 94) < dense && lx * lx + ly * ly < 4.5) {
         const tone = 0.85 + hash2(cx, cy, seed + 95) * 0.4;
-        OUT[0] = 104 * tone; OUT[1] = 100 * tone; OUT[2] = 90 * tone;
-        if (ly < 0) { OUT[0] += 18; OUT[1] += 18; OUT[2] += 16; } else if (ly > 0) { OUT[0] *= 0.7; OUT[1] *= 0.7; OUT[2] *= 0.72; }
+        OUT[0] = 108 * tone; OUT[1] = 104 * tone; OUT[2] = 94 * tone;
+        if (ly < 0) { OUT[0] += 18; OUT[1] += 18; OUT[2] += 16; } else if (ly > 0) { OUT[0] *= 0.68; OUT[1] *= 0.68; OUT[2] *= 0.7; }
         return true;
       }
-      const k = 0.55 * Math.min(1, (w - e) / 1.5);
-      OUT[0] = r + (60 - r) * k; OUT[1] = g + (55 - g) * k; OUT[2] = b + (44 - b) * k;
+      const k = 0.75 * Math.min(1, (w - e) / 2.5), wet = e < 1.5 ? 0.8 : 1;
+      OUT[0] = (r + (84 - r) * k) * wet; OUT[1] = (g + (81 - g) * k) * wet; OUT[2] = (b + (72 - b) * k) * wet;
       return true;
     }
     return false;
   }
   // 濡れた泥の帯。湖の岸は少し広い。
-  const w = (s.lake ? 3.5 : 2.2) * wob;
+  const w = (s.lake ? 4.5 : 3.5) * wob;
   if (e < w) {
-    const k = 0.6 * Math.min(1, (w - e) / 1.5);
-    OUT[0] = r + (58 - r) * k; OUT[1] = g + (52 - g) * k; OUT[2] = b + (40 - b) * k;
+    const k = 0.7 * Math.min(1, (w - e) / 1.5);
+    OUT[0] = r + (60 - r) * k; OUT[1] = g + (50 - g) * k; OUT[2] = b + (36 - b) * k;
     return true;
   }
   return false;
