@@ -4,7 +4,7 @@ import { lightSources, lightAt, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y }
 import { findSpot } from '../../src/game/village';
 import { buildModel, MODEL_VARIANTS } from '../../src/art/models';
 import { MODEL_DATA } from '../../src/game/footprint-data';
-import { newGame, run, toDusk, emptyWorld } from '../helpers/game';
+import { newGame, run, toDay, toDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
 import { CHAPEL_WINDOWS } from '../../src/game/constants';
 
@@ -76,6 +76,25 @@ describe('灯りと死霊（§19・§36）', () => {
     expect(wraithDim(0)).toBe(1);
     expect(wraithDim(1)).toBeLessThan(0.3);
     expect(wraithDim(0.5)).toBeLessThan(wraithDim(0.2));
+  });
+});
+
+describe('見張り台の火皿', () => {
+  test('薪をくべた夜だけ灯る（木材がなく灯らない夜と、昼は光らない）', () => {
+    const g = newGame();
+    const sp = findSpot(g, g.home, 'watchtower')!;
+    const t = g.addBuilding(g.home, 'watchtower', sp.x, sp.y, 0, true);
+    g.body.x = t.x; g.body.y = t.y + 40;
+    const lit = () => fresh(g).some((o) => o.x === t.x && o.y === t.y && o.fire);
+    toDay(g);
+    run(g, 15); // 朝の薄暗がり（火がまだ燃えている頃）を過ぎるまで
+    t.unlit = false;
+    expect(lit()).toBe(false);
+    toDusk(g);
+    t.unlit = false;
+    expect(lit()).toBe(true);
+    t.unlit = true;
+    expect(lit()).toBe(false);
   });
 });
 
