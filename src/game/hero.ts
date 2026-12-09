@@ -17,6 +17,7 @@ import * as Npc from './npc';
 import * as Travel from './travel';
 import { PROWLING } from './constants';
 import { WOLF } from './werewolf';
+import * as Werewolf from './werewolf';
 import { dropResident, dropHero } from './watch';
 import { bodyCap } from './downed';
 import { personAt } from './whereabouts';
@@ -167,6 +168,8 @@ export function possess(g: Game, r: Resident, place = true): void {
       else endOath(g, old, s);
     }
   }
+  // 獣の姿で出ている人を継ぐなら、獣のいた所で人へ戻して引き継ぐ（候補から外すと、顔ぶれで正体が漏れる。§28）。
+  if (r.beast != null) Werewolf.wake(g, r);
   // NPC の騎士に乗り移る：その体（位置・武具）を引き継ぐ。
   const npcBody = r.job === 'knight' ? g.npcs.find((n) => n.rid === r.id && !n.gone) : undefined;
   if (npcBody) {
