@@ -2,7 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import { lightSources, lightAt, nextLightFrame, SMITHY_FORGE_X, SMITHY_FORGE_Y, towerFire, TOWER_FIRE_X, TOWER_FIRE_Y, TOWER_FIRE_Z } from '../../src/game/light';
 import { findSpot } from '../../src/game/village';
-import { buildModel, MODEL_VARIANTS, WATCHTOWER_PARAPET_TOP } from '../../src/art/models';
+import { buildModel, MODEL_VARIANTS, WATCHTOWER_PARAPET_TOP, C } from '../../src/art/models';
 import { MODEL_DATA } from '../../src/game/footprint-data';
 import { newGame, run, toDay, toDusk, jumpToDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
@@ -212,6 +212,22 @@ describe('灯りの消えない礼拝堂の灯塔', () => {
     // 灯籠の笠から天井まで、鎖が途切れない。
     const [lx, ly, lz] = L.lamp;
     for (let z = lz + 2; z <= lz + 4; z++) expect(m.get(lx, ly, z), `z=${z}`).not.toBe(0);
+  });
+
+  test('蔦は身廊の内側にも、側窓の前にも生えない', () => {
+    const m = buildModel('landmark', SPECIAL_IDS.indexOf('lamp'));
+    const L = LAMP_CHAPEL, [x0, x1] = L.walls, leaf = new Set<number>(C.leaf);
+    let outside = 0;
+    for (let z = 1; z < 12; z++)
+      for (let y = 0; y < m.d; y++)
+        for (let x = 0; x < m.w; x++) {
+          if (!leaf.has(m.get(x, y, z) & 0xffffff)) continue;
+          expect(x > x0 && x < x1 && y > 8 && y < L.front, `身廊の内 ${x},${y},${z}`).toBe(false);
+          const atWindow = (x === x0 - 1 || x === x1 + 1) && z >= L.windowZ && z <= L.windowZ + 6 && L.sideWindows.some((wy) => y >= wy && y <= wy + 2);
+          expect(atWindow, `窓の前 ${x},${y},${z}`).toBe(false);
+          outside++;
+        }
+    expect(outside, '外の壁には蔦がある').toBeGreaterThan(20);
   });
 
   test('灯室の四面のアーチは頂まで開いていて、灯はどの向きからも見通せる', () => {

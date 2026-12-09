@@ -310,13 +310,16 @@ function lampChapel(): VoxelModel {
     m.box(gx, gy, 0, gx + 2, gy, 3, (x, y, z) => (z === 3 && (x === gx || x === gx + 2) ? 0 : jit(C.stone[2], x, y, z, 0.1)));
     m.box(gx, gy - 2, 0, gx + 2, gy - 1, 0, C.soil[1]);
   }
-  // 苔と蔦（森の奥で長く放っておかれた）。蔦は日の当たらない北ほど多く壁の根元から這い上がり、上ほど細る。窓と戸口は塞がない。
+  // 苔と蔦（森の奥で長く放っておかれた）。蔦は日の当たらない北ほど多く、壁・灯塔・墓石の根元から外側を這い上がり、上ほど細る。
+  // 窓と戸口は塞がない。身廊と後陣の内側には生やさない。
   mossTops(m, 0.2, S + 2);
   const opening = (x: number, y: number, z: number): boolean =>
     ((x <= nx0 || x >= nx1) && z >= L.windowZ - 1 && z <= L.windowZ + 7 && L.sideWindows.some((wy) => y >= wy - 1 && y <= wy + 3)) ||
     (y >= ny1 && Math.abs(x - ncx) <= 4 && z <= 10) || (y >= ny1 && Math.hypot(x - rx, z - rz) <= 4);
+  const inside = (x: number, y: number): boolean =>
+    (x > nx0 && x < nx1 && y > ny0 && y < ny1) || (y <= ny0 && Math.hypot(x - ncx, y - ny0) < ar);
   const clings = (x: number, y: number, z: number): boolean =>
-    x >= 0 && y >= 0 && x < m.w && y < m.d && !m.get(x, y, z) && !opening(x, y, z) &&
+    x >= 0 && y >= 0 && x < m.w && y < m.d && !m.get(x, y, z) && !opening(x, y, z) && !inside(x, y) &&
     !!(m.get(x + 1, y, z) || m.get(x - 1, y, z) || m.get(x, y + 1, z) || m.get(x, y - 1, z));
   const sides = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
   const roots: [number, number][] = [];
