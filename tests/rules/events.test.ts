@@ -10,6 +10,7 @@ import * as Residents from '../../src/game/residents';
 import * as Flow from '../../src/game/flow';
 import { noRaids, toDay, jumpToDawn, run } from '../helpers/game';
 import { inRing, chapelOf } from '../../src/game/settlement';
+import { PROWLING } from '../../src/game/constants';
 
 function commoner(birth: 'farmer' | 'apprentice' = 'farmer'): Game {
   const g = new Game(12345, undefined, { birth });
@@ -342,5 +343,20 @@ describe('同じ季節の子（§26 K4）', () => {
     run(g, 1.2);
     expect(Hero.marked(r, 'peers')).toBe(1);
     expect(p.record.some((n) => n.text.includes(r.name))).toBe(true);
+  });
+
+  test('獣の姿で出ている者には、変わった所へ行っても出会わない（人の体はどこにもいない。§28）', () => {
+    const g = commoner();
+    const r = Hero.heroOf(g)!;
+    const p = g.resident(g.life.peers.find((id) => g.resident(id)!.sid !== r.sid)!)!;
+    const ps = g.settlement(p.sid)!;
+    if (p.inside != null) Residents.leave(g, p);
+    const prowl = () => { p.inside = PROWLING; p.task = null; p.path = []; }; // 獣の姿で出ている（記録の位置は変わった所のまま）
+    g.body.x = ps.x; g.body.y = ps.y;
+    run(g, 1.5, { each: prowl });
+    expect(Hero.marked(r, 'peers')).toBe(0);
+    g.body.x = p.x; g.body.y = p.y + 10;
+    run(g, 1.2, { each: prowl });
+    expect(Hero.marked(r, 'peers')).toBe(0);
   });
 });

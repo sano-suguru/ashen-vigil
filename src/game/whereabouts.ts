@@ -34,6 +34,12 @@ export function knightBody(g: Game, r: Resident): NpcKnight | undefined {
   return undefined;
 }
 
+/** 人の姿の居場所（建物の中を含む）。獣の姿で出ている人は、人の体がどこにもいないので null（地図の印・出会いなど、人を探す所が使う）。 */
+export function personAt(g: Game, r: Resident): Whereabouts | null {
+  const w = whereIs(g, r);
+  return w && w.inside !== PROWLING ? w : null;
+}
+
 /** 外に立っている人の居場所（建物の中・どこにもいない人は null。獣の姿で出ている人も、住民・主人公・騎士とも inside が PROWLING なので null）。 */
 export function outdoorsOf(g: Game, r: Resident): Whereabouts | null {
   const w = whereIs(g, r);
