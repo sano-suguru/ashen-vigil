@@ -13,6 +13,7 @@ import * as Hero from '../../src/game/hero';
 import * as Werewolf from '../../src/game/werewolf';
 import { findTarget } from '../../src/interact';
 import { addAdults, fencedOf, jumpToDusk, newGame, noRaids, run, teleport, toDay } from '../helpers/game';
+import { ringSegs, wallLv } from '../../src/game/ring';
 
 /** 主人公のそばの柵の村（夜の襲撃は止める）と、その見張り台。主人公は梯子の下に立つ。 */
 function atTowerFoot(g: Game): { s: Settlement; tower: Game['buildings'][number] } {
@@ -455,5 +456,61 @@ describe('主人公が上から射る（§36）', () => {
     const hp = u.hp;
     run(g, 1, { each: () => { u.x = at.x; u.y = at.y; } });
     expect(u.hp).toBeLessThan(hp);
+  });
+});
+
+describe('高い所の上を歩く（§36）', () => {
+  /** 移動の向き (mx, my) の入力。 */
+  const walk = (mx: number, my: number): BodyInput => ({ mx, my, aimX: g0.x, aimY: g0.y, attack: false, block: false, dodge: false, swap: false });
+  const g0 = { x: 0, y: 0 };
+
+  test('見張り台の上では、台の広さの中だけ歩ける（降りずに、台の外へは出ない）', () => {
+    const g = newGame();
+    const { tower } = atTowerFoot(g);
+    toDay(g);
+    const p0 = { ...climbUp(g) };
+    for (const [mx, my] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      run(g, 3, { input: () => walk(mx, my) });
+      const p = Watch.heroPerchOf(g)!;
+      expect(p, '上に立ったまま').not.toBeNull();
+      expect(Math.hypot(p.x - tower.x, p.y - tower.y)).toBeLessThan(5 * 2.5 * Math.SQRT2 + 0.5);
+    }
+    const p = Watch.heroPerchOf(g)!;
+    expect(Math.hypot(p.x - p0.x, p.y - p0.y)).toBeGreaterThan(3);
+    expect(Math.hypot(g.body.x - p.x, g.body.y - p.y)).toBeLessThan(0.01);
+  });
+
+  test('石壁の上では、登った石段の壁と両隣の壁の上を歩ける。その先・破れた壁へは行けない', () => {
+    const g = newGame();
+    const { s } = atTowerFoot(g);
+    toDay(g);
+    for (const b of g.bOf(s)) if (b.type === 'palisade' && b.progress >= 1) b.type = 'stonewall';
+    g.navDirty = true;
+    run(g, 0.2);
+    const w = g.bOf(s).find((b) => Watch.hasStair(b) && b.progress >= 1 && !b.broken)!;
+    const f = Watch.stairOf(w).foot;
+    const c = Watch.heroClimbAt(g, f.x, f.y)!;
+    expect(c).toBeTruthy();
+    g.body.x = c.perch.foot.x; g.body.y = c.perch.foot.y;
+    expect(Watch.heroClimb(g)).toBe(true);
+    run(g, Watch.STAIR_TIME + 0.2);
+    const e = Watch.heroAloft(g)!;
+    const R = Math.hypot(w.x - s.x, w.y - s.y), a0 = Math.atan2(w.y - s.y, w.x - s.x), seg = (Math.PI * 2) / ringSegs(wallLv(w, s));
+    // 輪に沿って一方へ歩き続ける。
+    const tan = () => { const p = e.perch, a = Math.atan2(p.y - s.y, p.x - s.x); return { mx: -Math.sin(a), my: Math.cos(a) }; };
+    run(g, 12, { input: () => { const t = tan(); return walk(t.mx, t.my); } });
+    const p = e.perch, a = Math.atan2(p.y - s.y, p.x - s.x);
+    const da = Math.abs(Math.atan2(Math.sin(a - a0), Math.cos(a - a0)));
+    expect(Watch.heroPerchOf(g)).not.toBeNull();
+    expect(da).toBeGreaterThan(seg * 0.6);
+    expect(da).toBeLessThanOrEqual(seg * 1.5 + 1e-6);
+    expect(Math.abs(Math.hypot(p.x - s.x, p.y - s.y) - R)).toBeLessThan(1);
+    // 両隣の壁が破れていれば、その上へは行けない。
+    const at = (k: number) => ({ x: s.x + Math.cos(a0 + k * seg) * R, y: s.y + Math.sin(a0 + k * seg) * R });
+    const next = g.bOf(s).find((o) => o !== w && o.type === 'stonewall' && Math.hypot(o.x - at(1).x, o.y - at(1).y) < 6)
+      ?? g.bOf(s).find((o) => o !== w && o.type === 'stonewall' && Math.hypot(o.x - at(-1).x, o.y - at(-1).y) < 6)!;
+    expect(Watch.perchStep(g, e, next.x, next.y)).not.toBeNull();
+    next.broken = true;
+    expect(Watch.perchStep(g, e, next.x, next.y)).toBeNull();
   });
 });

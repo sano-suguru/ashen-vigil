@@ -613,6 +613,9 @@ export function aimTarget(g: Game, ax: number, ay: number): Undead | null {
   return best;
 }
 
+/** 高い所の上を歩く速さ（地面の何倍か。狭い通路と台の上なので、ゆっくり）。 */
+const PERCH_WALK = 0.5;
+
 /** 高い所での 1 フレーム。上にいる（登り降りの途中を含む）間は true。 */
 function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   const k = g.body, e = Watch.heroAloft(g)!;
@@ -634,9 +637,17 @@ function perchUpdate(g: Game, dt: number, inp: BodyInput): boolean {
   }
   if (e.h < 1) { e.h = Math.min(1, e.h + dt / e.perch.time); Watch.placeAloft(k, e, top); return true; }
   const p = e.perch, s = g.settlement(e.sid);
+  // 上を歩く（弓を引いている間は止まる）：見張り台の上の広さと、石壁なら登った石段の壁と両隣の壁の上だけ（Watch.perchStep）。
+  const len = Math.hypot(inp.mx, inp.my);
+  if (e.draw <= 0 && len > 0.01) {
+    const sp = BODY.speed * PERCH_WALK * dt / Math.max(1, len);
+    const q = Watch.perchStep(g, e, p.x + inp.mx * sp, p.y + inp.my * sp);
+    if (q) { p.x = q.x; p.y = q.y; Watch.placeAloft(k, e, p); k.moving = true; }
+    k.facing = Math.atan2(inp.my, inp.mx);
+  }
   // 向きはマウスの指す地面の点の方。
   const ax = inp.aimX - p.x, ay = inp.aimY - p.y;
-  if (ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
+  if (!k.moving && ax * ax + ay * ay > 4) k.facing = Math.atan2(ay, ax);
   if (e.loose > 0) { e.loose += dt; if (e.loose >= LOOSE_T) e.loose = 0; }
   const bow = !!s && (s.arrows ?? 0) >= 1, stone = !bow && !!s && s.stock.stone >= 1;
   e.stone = !bow && stone; // 矢も石も尽きれば、備えの弓を持つだけ
