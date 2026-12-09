@@ -96,8 +96,8 @@ export function nextStep(steps: readonly ComboStep[], prev: number | undefined, 
 }
 
 /**
- * 人の側が、気づいた振りかぶりを下がらずに弾こうとする見込み。気づいてから振り下ろしまでの残り slack（秒）が長いほど・
- * 「戦う」の技が高いほど弾きにいき、深手では落ち着いて構えられず下がる方を選びやすい。
+ * 人の側が、気づいた振りかぶりを弾こうとする見込み。気づいてから振り下ろしまでの残り slack（秒）が長いほど・
+ * 「戦う」の技が高いほど弾きにいき、深手では落ち着いて構えられない。
  * 一様な乱れにはせず、原因（技・間合いの余裕・傷）で重みを付ける（§15・§47）。
  */
 export function parryChance(skill: number, slack: number, hurt: boolean): number {
@@ -105,4 +105,34 @@ export function parryChance(skill: number, slack: number, hurt: boolean): number
   const room = Math.min(1, Math.max(0, slack) / 0.4);
   const p = (0.1 + 0.55 * s) * (0.4 + 0.6 * room) * (hurt ? 0.6 : 1);
   return Math.min(0.75, p);
+}
+
+/**
+ * 気づいた予兆を、弾かずに跳び退いてよける見込み（parryChance と同じ原因で重みを付ける）。技が高く、余裕があるほど跳び、
+ * 深手では足が出ない。上限を 1 より下に置き、技が高くてもいつも避けることはない。
+ */
+export function dodgeChance(skill: number, slack: number, hurt: boolean): number {
+  const s = Math.min(100, Math.max(0, skill)) / 100;
+  const room = Math.min(1, Math.max(0, slack) / 0.4);
+  const p = (0.35 + 0.5 * s) * (0.4 + 0.6 * room) * (hurt ? 0.7 : 1);
+  return Math.min(0.85, p);
+}
+
+/**
+ * 回避（跳び退き）：主人公・住民・騎士で同じ決まり（§44）。cost はスタミナ、time は跳ぶ秒、speed は跳び始めの速さ（だんだん落ちる）、
+ * invuln は跳び始めから打たれない秒、delay はスタミナが戻り始めるまでの秒。
+ */
+export const DODGE = { cost: 26, time: 0.4, speed: 175, invuln: 0.3, delay: 0.7 } as const;
+
+/** 跳んでいる者（住民・騎士）。vx・vy は跳び始めの速さ、t は跳び始めてからの秒。 */
+export interface Dodge { vx: number; vy: number; t: number }
+
+/** 跳べるか（スタミナが足りるか。主人公と同じく、振れるだけのスタミナがあれば跳べる）。 */
+export function canDodge(o: Tiring): boolean {
+  return fresh(o);
+}
+
+/** 打たれない間か（跳び始めの invuln 秒）。 */
+export function dodgeSafe(d: Dodge | undefined): boolean {
+  return !!d && d.t < DODGE.invuln;
 }

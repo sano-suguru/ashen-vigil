@@ -20,7 +20,7 @@ import { strikeFoe, ARROW_STUCK } from './residents';
 import * as Height from './height';
 import * as Downed from './downed';
 import { BOW_DRAW, DROP_WIND, plantsTorch } from './motion';
-import { COMBO, PARRY, PARRIABLE as PARRIABLE_, STAMINA, type ComboStep } from './arms';
+import { COMBO, PARRY, PARRIABLE as PARRIABLE_, STAMINA, DODGE, type ComboStep } from './arms';
 export { COMBO, PARRY };
 
 // 重い繰り返し（狙い・着いた矢）で使う物は手元に写す（CLAUDE.md）。
@@ -51,7 +51,7 @@ export const BODY = {
   speed: 56,
   blockSpeed: 26,
   attackCost: STAMINA.attack,
-  dodgeCost: 26,
+  dodgeCost: DODGE.cost,
   attackWind: 0.22,
   attackHit: 0.26,
   attackEnd: 0.64,
@@ -61,8 +61,8 @@ export const BODY = {
   spearRange: 44,
   spearArc: 0.45,
   damage: 30,
-  dodgeTime: 0.4,
-  dodgeSpeed: 175,
+  dodgeTime: DODGE.time,
+  dodgeSpeed: DODGE.speed,
   regen: STAMINA.regen,
   torchLight: 150,
   shieldLight: 58,
@@ -249,9 +249,9 @@ export function update(g: Game, dt: number, input: BodyInput | null): void {
     k.dodgeVy = (dy / l) * BODY.dodgeSpeed;
     k.action = 'dodge';
     k.actionT = 0;
-    k.invulnT = 0.3;
+    k.invulnT = DODGE.invuln;
     k.stamina -= BODY.dodgeCost * (gearDef(k, 'shield').dodgeCost ?? 1);
-    k.staminaDelay = 0.7;
+    k.staminaDelay = DODGE.delay;
     g.play('dodge', k.x, k.y);
     g.addFx({ kind: 'dust', x: k.x, y: k.y, z: 0, life: 0.5 });
   }

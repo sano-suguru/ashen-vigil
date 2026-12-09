@@ -22,7 +22,7 @@ const passableNow = passableNow_, isGate = isGate_;
 import { damageBuilding, standingOccupied } from './village';
 import { ringR } from './ring';
 import { hurtBody, heroLightAt } from './body';
-import { PARRY, PARRIABLE, bodyOf, type Tiring } from './arms';
+import { PARRY, PARRIABLE, bodyOf, dodgeSafe, type Tiring } from './arms';
 import { torchOf } from './hands';
 import { GEAR } from './expedition';
 import * as Brawl from './brawl';
@@ -1517,7 +1517,7 @@ function dogBehaviour(g: Game, u: Undead, dt: number, speed: number): boolean {
     if (t && dist(u.x, u.y, t.x, t.y) < PACK.bite && reaches(g, u, t.x, t.y)) {
       const dmg = USTATS.dog.dmg * (u.power ?? 1) * (u.rally ? RALLY.dmg : 1);
       if (t.body) hurtBody(g, dmg, u.x, u.y, 1, u.kind);
-      else if (t.r) hurtResident(g, t.r, dmg, u.kind);
+      else if (t.r) strikeResident(g, u, t.r, dmg);
       u.leapT = 0;
       u.cooldown = USTATS.dog.cd;
       u.flankT = 0;
@@ -1578,11 +1578,11 @@ function wolfPrey(g: Game, u: Undead): WolfPrey | null {
   }
   if (u.targetKind === 'npc') {
     const n = g.npc(u.targetId);
-    if (n && preyNpc(GROUND, n)) return { x: n.x, y: n.y, name: `騎士${n.name}`, hit: (d) => hurtNpc(g, n, d, 'werewolf') };
+    if (n && preyNpc(GROUND, n)) return { x: n.x, y: n.y, name: `騎士${n.name}`, hit: (d) => strikeNpc(g, u, n, d) };
   }
   if (u.targetKind === 'resident') {
     const r = g.resident(u.targetId);
-    if (r && preyResident(g, GROUND, r)) return { x: r.x, y: r.y, name: r.name, hit: (d) => hurtResident(g, r, d, 'werewolf') };
+    if (r && preyResident(g, GROUND, r)) return { x: r.x, y: r.y, name: r.name, hit: (d) => strikeResident(g, u, r, d) };
   }
   return null;
 }
@@ -1859,7 +1859,8 @@ function chargeHit(g: Game, u: Undead): boolean {
   }
   for (const r of g.residents) {
     if (dist(u.x, u.y, r.x, r.y) >= CHARGE.hit || !preyResident(g, GROUND, r) || !reaches(g, u, r.x, r.y)) continue;
-    hurtResident(g, r, dmg, u.kind);
+    if (dodgeSafe(r.dodge)) continue; // 跳んでいる最中はすり抜ける（主人公と同じ）
+    strikeResident(g, u, r, dmg, CHARGE.blockMul);
     // はね飛ばす（通れる所までだけ）。手前から一歩ずつ進め、柵や建物に当たったらそこで止める（向こうへ飛び越さない）。
     const dx = u.dashX ?? 0, dy = u.dashY ?? 0;
     const x0 = r.x, y0 = r.y;
@@ -1870,7 +1871,7 @@ function chargeHit(g: Game, u: Undead): boolean {
     }
     return true;
   }
-  for (const n of g.npcs) if (preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < CHARGE.hit && reaches(g, u, n.x, n.y)) { hurtNpc(g, n, dmg, u.kind); return true; }
+  for (const n of g.npcs) if (preyNpc(GROUND, n) && !dodgeSafe(n.dodge) && dist(u.x, u.y, n.x, n.y) < CHARGE.hit && reaches(g, u, n.x, n.y)) { strikeNpc(g, u, n, dmg, CHARGE.blockMul); return true; }
   return false;
 }
 
@@ -1920,11 +1921,11 @@ export function drop(g: Game, u: Undead): void {
   const under = (x: number, y: number) => dist(x, y, u.x, u.y) < HANG.hit;
   if (preyBody(g, GROUND) && under(k.x, k.y) && k.invulnT <= 0) { hurtBody(g, dmg, u.x, u.y - 1, 1, u.kind, false, false); hit = true; } // 上から落ちてくるので、盾で受けられても弾き返せない（§44）
   for (const r of g.residents) {
-    if (!under(r.x, r.y) || !preyResident(g, GROUND, r)) continue;
-    hurtResident(g, r, dmg, u.kind);
+    if (!under(r.x, r.y) || !preyResident(g, GROUND, r) || dodgeSafe(r.dodge)) continue;
+    strikeResident(g, u, r, dmg); // 上から落ちてくるので弾けない（予兆で弾くとは決めない）
     hit = true;
   }
-  for (const n of g.npcs) if (preyNpc(GROUND, n) && under(n.x, n.y)) { hurtNpc(g, n, dmg, u.kind); hit = true; }
+  for (const n of g.npcs) if (preyNpc(GROUND, n) && under(n.x, n.y) && !dodgeSafe(n.dodge)) { strikeNpc(g, u, n, dmg); hit = true; }
   g.addFx({ kind: 'dust', x: u.x, y: u.y, z: 4, life: 0.7 });
   g.play('door_break', u.x, u.y, 0.5);
   if (!hit) {
@@ -2404,11 +2405,11 @@ function resolveAttack(g: Game, u: Undead): void {
     }
     for (const n of g.npcs) {
       if (!preyNpc(GROUND, n)) continue;
-      if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3 && reaches(g, u, n.x, n.y)) npcTakes(g, u, n, dmg, 2.2);
+      if (dist(u.x, u.y, n.x, n.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(n.y - u.y, n.x - u.x))) < 1.3 && reaches(g, u, n.x, n.y)) strikeNpc(g, u, n, dmg, 2.2);
     }
     for (const r of g.residents) {
       if (!preyResident(g, GROUND, r)) continue;
-      if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3 && reaches(g, u, r.x, r.y)) residentTakes(g, u, r, dmg, 2.2);
+      if (dist(u.x, u.y, r.x, r.y) < st.range + 12 && Math.abs(angleDiff(a, Math.atan2(r.y - u.y, r.x - u.x))) < 1.3 && reaches(g, u, r.x, r.y)) strikeResident(g, u, r, dmg, 2.2);
     }
     return;
   }
@@ -2422,8 +2423,7 @@ function resolveAttack(g: Game, u: Undead): void {
     const n = g.npc(u.targetId);
     if (n && preyNpc(GROUND, n) && dist(u.x, u.y, n.x, n.y) < st.range + 6 && reaches(g, u, n.x, n.y)) {
       // 構えて待っていた騎士は、正面から受けた一撃を弾き、すぐ斬り返す（§44）。
-      if (Brawl.parryBlow(g, u, { kind: 'npc', id: n.id, x: n.x, y: n.y }, n.facing)) n.cooldown = 0;
-      else npcTakes(g, u, n, dmg, 1);
+      strikeNpc(g, u, n, dmg);
     }
     else g.play(u.kind === 'skeleton' || u.kind === 'deadknight' ? 'swing' : 'claw', u.x, u.y, 0.5);
     return;
@@ -2444,8 +2444,7 @@ function resolveAttack(g: Game, u: Undead): void {
     }
     if (dist(u.x, u.y, r.x, r.y) < st.range + 6 && reaches(g, u, r.x, r.y)) {
       // 構えて待っていた守り手は、正面から受けた一撃を盾で弾き、すぐ打ち返す（§44）。
-      if (!r.down && Brawl.parryBlow(g, u, { kind: 'resident', id: r.id, x: r.x, y: r.y }, r.heading)) { r.cooldown = 0; return; }
-      residentTakes(g, u, r, dmg, 1);
+      strikeResident(g, u, r, dmg);
       if (u.kind === 'wraith') g.play('wraith_shriek', u.x, u.y, 0.7);
     }
     return;
@@ -2476,6 +2475,21 @@ function shieldBlow(g: Game, u: Undead, me: Brawl.Fighter, facing: number, o: Ti
 }
 /** 盾が崩れてよろめく秒（主人公のよろめきと同じくらい）。 */
 const GUARD_BROKE = 1;
+
+/**
+ * 人の側（騎士・住民）に届いた敵の一撃（§44）：跳び退いている間は当たらず、弾こうと構えていれば弾き（すぐ打ち返せる）、
+ * 予兆に気づいていれば盾で受け、どれでもなければそのまま受ける。blockMul は盾で受けた時のスタミナの減りの倍率。主人公の hurtBody と同じ順。
+ */
+export function strikeNpc(g: Game, u: Undead, n: NpcKnight, dmg: number, blockMul = 1): void {
+  if (dodgeSafe(n.dodge)) return;
+  if (Brawl.parryBlow(g, u, { kind: 'npc', id: n.id, x: n.x, y: n.y }, n.facing)) { n.cooldown = 0; return; }
+  npcTakes(g, u, n, dmg, blockMul);
+}
+export function strikeResident(g: Game, u: Undead, r: Resident, dmg: number, blockMul = 1): void {
+  if (dodgeSafe(r.dodge)) return;
+  if (!r.down && Brawl.parryBlow(g, u, { kind: 'resident', id: r.id, x: r.x, y: r.y }, r.heading)) { r.cooldown = 0; return; }
+  residentTakes(g, u, r, dmg, blockMul);
+}
 
 function npcTakes(g: Game, u: Undead, n: NpcKnight, dmg: number, blockMul: number): void {
   // スタミナの減りは、主人公と同じく鎧を通った後の重さで。

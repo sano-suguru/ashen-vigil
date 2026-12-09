@@ -31,12 +31,14 @@ let aimScoreL: typeof Brawl.aimScore | undefined, threatOfL: typeof Brawl.threat
 const aimScore: typeof Brawl.aimScore = (g, u, me, sk, cur, d) => (aimScoreL ??= Brawl.aimScore)(g, u, me, sk, cur, d);
 const threatOf: typeof Brawl.threatOf = (g, me, sk) => (threatOfL ??= Brawl.threatOf)(g, me, sk);
 const approach: typeof Brawl.approach = (u, me, sk, o, reach) => (approachL ??= Brawl.approach)(u, me, sk, o, reach);
-let matesL: typeof Brawl.matesNear | undefined, awayL: typeof Brawl.stepAway | undefined, gapL: typeof Brawl.swingGap | undefined;
+let matesL: typeof Brawl.matesNear | undefined, gapL: typeof Brawl.swingGap | undefined;
 const matesNear: typeof Brawl.matesNear = (g, s, u, me, R) => (matesL ??= Brawl.matesNear)(g, s, u, me, R);
-const stepAway: typeof Brawl.stepAway = (g, me, u, step, ok) => (awayL ??= Brawl.stepAway)(g, me, u, step, ok);
+import { holdsTorch as holdsTorch_ } from './hands';
+let holdsTorchL: typeof holdsTorch_ | undefined;
+const holdsTorch: typeof holdsTorch_ = (g, key) => (holdsTorchL ??= holdsTorch_)(g, key);
 const swingGap: typeof Brawl.swingGap = (b, sk, hurt) => (gapL ??= Brawl.swingGap)(b, sk, hurt);
-let parryL: typeof Brawl.willParry | undefined;
-const willParry: typeof Brawl.willParry = (g, me, u, sk, hurt) => (parryL ??= Brawl.willParry)(g, me, u, sk, hurt);
+let dodgeL: { decide: typeof Brawl.decide; dir: typeof Brawl.dodgeDir; start: typeof Brawl.startDodge; step: typeof Brawl.stepDodge; cannot: typeof Brawl.couldNotDodge } | undefined;
+const dodgeB = () => (dodgeL ??= { decide: Brawl.decide, dir: Brawl.dodgeDir, start: Brawl.startDodge, step: Brawl.stepDodge, cannot: Brawl.couldNotDodge });
 
 /**
  * 主人公が、守り手の立つ所（持ち場か前線）のそばの地面で戦っている（夜の守り手が踏みとどまる。§44）。
@@ -93,9 +95,9 @@ import { altarUp } from './miasma';
 import * as Miasma from './miasma';
 import { memoryLines, SICK_LINES, pickFresh } from './records';
 import * as Hero from './hero';
-import { COMBO as COMBO_, CHAIN as CHAIN_, STAMINA as STAMINA_, armsOf as armsOf_, bodyOf as bodyOf_, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, type ComboStep } from './arms';
+import { COMBO as COMBO_, CHAIN as CHAIN_, STAMINA as STAMINA_, armsOf as armsOf_, bodyOf as bodyOf_, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, canDodge as canDodge_, type ComboStep } from './arms';
 // 守り手ごとに毎コマ使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
-const COMBO = COMBO_, CHAIN = CHAIN_, STAMINA = STAMINA_, armsOf = armsOf_, bodyOf = bodyOf_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_;
+const COMBO = COMBO_, CHAIN = CHAIN_, STAMINA = STAMINA_, armsOf = armsOf_, bodyOf = bodyOf_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_, canDodge = canDodge_;
 /** その住民のスタミナの上限（主人公と同じ体。§44）。 */
 const staminaOf = (r: Resident): number => bodyOf(r.job, r.age).stamina;
 import { swornCount } from './oath';
@@ -449,11 +451,13 @@ export function update(g: Game, dt: number): void {
     r.hurtT = Math.max(0, r.hurtT - dt);
     // 倒れ伏している間は動かない（血・呼ぶ声・起こされるのは downed.ts。§45）。
     if (r.down) {
-      r.moving = false; r.state = 'idle'; r.task = null;
+      r.moving = false; r.state = 'idle'; r.task = null; r.dodge = undefined;
       continue;
     }
     r.cooldown = Math.max(0, r.cooldown - dt);
     recover(r, staminaOf(r), dt);
+    // 跳び退いている間は、ほかに何もしない（主人公の回避と同じ。§44）。
+    if (r.dodge) { dodgeB().step(g, r, dt, (x, y) => canStand(g, x, y)); r.moving = false; r.state = 'fight'; continue; }
     if (r.strikeT != null && r.strikeT < 9) r.strikeT += dt;
     // 主人公の近くで、ときどきつぶやく。
     r.thinkT -= dt;
@@ -2064,25 +2068,34 @@ function defend(g: Game, r: Resident, dt: number, home: Settlement, post: { x: n
   }
   if (!foe) { r.attackT = 0; g.watchFoe.delete(r.id); return false; }
   g.watchFoe.set(r.id, foe.id);
-  // 自分を狙う敵の振りかぶりに気づいたら、下がって空振りさせる（気づくのは技が高いほど・明るいほど早い。§47）。
-  //   突きを溜めている途中でも、振り出す前なら溜めを捨てて下がる。
+  // 自分に来る一撃の予兆に気づいたら、弾くか跳び退くか盾で受けるかを決めて応じる（気づくのは技が高いほど・明るいほど早い。§44・§47）。
+  //   突きを溜めている途中でも、振り出す前なら溜めを捨てて応じる。
   if (r.attackT < Motion.MELEE_WIND) {
     const th = threatOf(g, me, sk);
-    // 気づいた振りかぶりを、下がらずにその場で構えて盾で弾くこともある。下がれなければ盾で受ける（技・余裕・傷で重みを付けて決める。§44・§47）。
-    if (th && willParry(g, me, th, sk, r.hp < 40)) {
-      r.attackT = 0;
-      r.state = 'fight';
-      r.moving = false;
-      faceToward(r, th.x, th.y);
-      return true;
-    }
-    const to = th && stepAway(g, me, th, DODGE_STEP, (x, y) => canStand(g, x, y));
-    if (to) {
-      r.attackT = 0;
-      r.state = 'fight';
-      walkTo(g, r, to.x, to.y, dt, 1, false, FIGHT_PATH);
-      faceToward(r, th.x, th.y);
-      return true;
+    if (th) {
+      const D = dodgeB();
+      let ans = D.decide(g, me, th, sk, r.hp < 40);
+      if (ans === 'dodge') {
+        const dir = canDodge(r) ? D.dir(g, me, th, (x, y) => canStand(g, x, y)) : null;
+        if (dir) {
+          r.attackT = 0;
+          r.state = 'fight';
+          r.moving = false;
+          faceToward(r, th.x, th.y);
+          D.start(g, r, staminaOf(r), dir);
+          return true;
+        }
+        D.cannot(g, me, th); // 跳べなければ盾で受ける
+        ans = 'guard';
+      }
+      // 弾く・盾で受ける：その場で敵を向いて構えて待つ。松明の手では受けられないので、構えずにそのまま戦う。
+      if (ans === 'parry' || !holdsTorch(g, 'r' + r.id)) {
+        r.attackT = 0;
+        r.state = 'fight';
+        r.moving = false;
+        faceToward(r, th.x, th.y);
+        return true;
+      }
     }
   }
   // 起きた大人（crowd）は、味方が一緒に立ち向かっている敵にだけ斬りかかる。一人の時は、間合いの外で待つ
@@ -2316,8 +2329,6 @@ function alliesOutside(g: Game, s: Settlement): { x: number; y: number }[] {
 const SPEAR_FAR = 30;
 /** 起きた大人が、一人で敵に向かわず下がって待つ遠さ。 */
 const HOLD_R = 60;
-/** 振りかぶりに気づいて下がる一歩（敵の届く所の外へ。§47）。 */
-const DODGE_STEP = 14;
 const SPEAR_NEAR = 24;
 /**
  * 夜の戦いで、敵へ寄る道探しの升目の上限。寄る先はふつう近く（届く道は小さな探しで見つかる）。届かない敵へ上限まで探すと一コマが重く、
@@ -2870,6 +2881,8 @@ export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: num
 export function hurtResident(g: Game, r: Resident, dmg: number, by: string, blocked = false): void {
   // 届くかは、狙う時と同じ高さの表で決める（台の上には鴉と死霊だけ、家の中には死霊だけ。§36）。
   if (!Height.reaches(Height.reachOf(by), Height.residentLevel(g, r))) return;
+  // 跳び退いた始めの間は打たれない（主人公の回避と同じ。arms.ts の DODGE）。
+  if (dodgeSafe(r.dodge)) return;
   // 倒れ伏している間にまた打たれたら、死ぬ（§45）。
   if (r.down) { Downed.struckDown(g, r, by); return; }
   // 健康（r.hp）は体の大きさに対する割合なので、受けた傷は体の大きさで割る（主人公と同じ体で、同じ一撃が同じだけ効く。§44）。

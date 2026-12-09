@@ -26,25 +26,26 @@ import * as Werewolf from './werewolf';
 import * as Watch from './watch';
 import * as Brawl from './brawl';
 import { knightBody } from './whereabouts';
-import { COMBO, CHAIN as CHAIN_, STAMINA, bodyOf, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, type ComboStep } from './arms';
+import { COMBO, CHAIN as CHAIN_, STAMINA, bodyOf, chainGap as chainGap_, nextStep as nextStep_, recover as recover_, fresh as fresh_, spend as spend_, dodgeSafe as dodgeSafe_, canDodge as canDodge_, type ComboStep } from './arms';
 // 騎士ごとに毎コマ使うので、手元の値に写す（CLAUDE.md「テストを書く時」）。
-const SWORD = COMBO.sword, CHAIN = CHAIN_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_;
+const SWORD = COMBO.sword, CHAIN = CHAIN_, chainGap = chainGap_, nextStep = nextStep_, recover = recover_, fresh = fresh_, spend = spend_, dodgeSafe = dodgeSafe_, canDodge = canDodge_;
 /** 騎士の体（主人公の騎士と同じ。§44）。 */
 const KNIGHT_BODY = bodyOf('knight', 30), ATTACK_COST = STAMINA.attack;
 import type { Fighter } from './brawl';
+import { holdsTorch as holdsTorch_ } from './hands';
+let holdsTorchL: typeof holdsTorch_ | undefined;
+const holdsTorch: typeof holdsTorch_ = (g, key) => (holdsTorchL ??= holdsTorch_)(g, key);
 import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
 const hits = hits_, W_KNIGHT = W_KNIGHT_;
 // 騎士ごと・敵ごとに毎コマ呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す。CLAUDE.md「テストを書く時」）。
-let brawlL: { aim: typeof Brawl.aimScore; threat: typeof Brawl.threatOf; away: typeof Brawl.stepAway; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; parry: typeof Brawl.willParry; flank: number } | undefined;
-const brawl = () => (brawlL ??= { aim: Brawl.aimScore, threat: Brawl.threatOf, away: Brawl.stepAway, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, parry: Brawl.willParry, flank: Brawl.FLANK_SKILL });
+let brawlL: { aim: typeof Brawl.aimScore; threat: typeof Brawl.threatOf; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; decide: typeof Brawl.decide; dir: typeof Brawl.dodgeDir; start: typeof Brawl.startDodge; step: typeof Brawl.stepDodge; cannot: typeof Brawl.couldNotDodge; flank: number } | undefined;
+const brawl = () => (brawlL ??= { aim: Brawl.aimScore, threat: Brawl.threatOf, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, decide: Brawl.decide, dir: Brawl.dodgeDir, start: Brawl.startDodge, step: Brawl.stepDodge, cannot: Brawl.couldNotDodge, flank: Brawl.FLANK_SKILL });
 
 const NAMES = ['ヴァルト', 'ラーデグンデ', 'ゼーバルト', 'ルートガー', 'ハーデヴィヒ', 'ゲーアハルト', 'イルムガルト', 'ヴィガント'];
 const SPEED = 50;
 const DAMAGE = 34;
 export const REACH = 30;
-/** 振りかぶりに気づいて下がる一歩（§47）。 */
-const DODGE_STEP = 14;
 /** 一振りが敵に届く距離。狙う敵を選ぶ時も、振った剣が届くかを決める時も、これを使う（ずれると、選んだ敵に空振りする）。 */
 const SWING_REACH = REACH + 8;
 
@@ -117,7 +118,7 @@ export function fall(g: Game, n: NpcKnight, cause: string, text?: string): void 
 }
 
 export function hurtNpc(g: Game, n: NpcKnight, dmg: number, by = 'zombie'): void {
-  if (n.dead || n.gone) return;
+  if (n.dead || n.gone || dodgeSafe(n.dodge)) return; // 跳び退いた始めの間は打たれない（主人公の回避と同じ）
   n.hp = Math.max(0, n.hp - dmg * (GEAR.armor[n.gear.armor]?.take ?? 1));
   if (n.action !== 'attack') { n.action = 'hurt'; n.actionT = 0; }
   g.play('hurt', n.x, n.y, 0.6);
@@ -365,7 +366,7 @@ function walk(g: Game, n: NpcKnight, x: number, y: number, dt: number, near = 6,
   return false;
 }
 
-/** 騎士の「戦う」の技（§47：下がる・回り込むは、技に関わらず技の高い人と同じにできる。振りの間は技のまま）。 */
+/** 騎士の「戦う」の技（§47：予兆への応じ方と回り込みは、技に関わらず技の高い人と同じにできる。振りの間は技のまま）。 */
 function knightSkill(g: Game, n: NpcKnight): { skill: number; wits: number } {
   const skill = skillOf(residentOf(g, n), 'fight');
   return { skill, wits: Math.max(skill, brawl().flank) };
@@ -487,6 +488,8 @@ export function update(g: Game, dt: number): void {
     n.cooldown = Math.max(0, n.cooldown - dt);
     // スタミナは主人公の騎士と同じ速さで戻る。
     if (n.stamina != null) recover(n, KNIGHT_BODY.stamina, dt);
+    // 跳び退いている間は、ほかに何もしない（主人公の回避と同じ。§44）。
+    if (n.dodge) { brawl().step(g, n, dt, (x, y) => residentPassable(g.world, g.world.cellOf(x, y))); n.moving = false; continue; }
     if (n.action !== 'none') {
       n.actionT += n.action === 'attack' ? dt / stepOf(n).t : dt; // 連撃の段ごとに振りの長さが違う（§44）
       if (n.action === 'attack') {
@@ -520,19 +523,27 @@ export function update(g: Game, dt: number): void {
       const d = dist(n.x, n.y, foe.x, foe.y);
       const me: Fighter = { kind: 'npc', id: n.id, x: n.x, y: n.y };
       const B = brawl();
-      // 自分を狙う敵の振りかぶりに気づいたら、下がって空振りさせる（§47）。
+      // 自分に来る一撃の予兆に気づいたら、弾くか跳び退くか盾で受けるかを決めて応じる（住民と同じ。§44・§47）。
       const th = B.threat(g, me, ks.wits);
-      // 気づいた振りかぶりを、下がらずにその場で構えて弾くこともある（§44・§47）。
-      if (th && B.parry(g, me, th, ks.wits, n.hp < n.maxHp * 0.4)) {
-        n.moving = false;
-        n.facing = Math.atan2(th.y - n.y, th.x - n.x);
-        continue;
-      }
-      const to = th && B.away(g, me, th, DODGE_STEP, (x, y) => residentPassable(g.world, g.world.cellOf(x, y)));
-      if (to) {
-        walk(g, n, to.x, to.y, dt, 1, false);
-        n.facing = Math.atan2(th.y - n.y, th.x - n.x);
-        continue;
+      if (th) {
+        let ans = B.decide(g, me, th, ks.wits, n.hp < n.maxHp * 0.4);
+        if (ans === 'dodge') {
+          const dir = canDodge(n) ? B.dir(g, me, th, (x, y) => residentPassable(g.world, g.world.cellOf(x, y))) : null;
+          if (dir) {
+            n.moving = false;
+            n.facing = Math.atan2(th.y - n.y, th.x - n.x);
+            B.start(g, n, KNIGHT_BODY.stamina, dir);
+            continue;
+          }
+          B.cannot(g, me, th); // 跳べなければ盾で受ける
+          ans = 'guard';
+        }
+        // 弾く・盾で受ける：その場で敵を向いて構えて待つ。松明の手では受けられないので、構えずにそのまま戦う。
+        if (ans === 'parry' || !holdsTorch(g, 'n' + n.id)) {
+          n.moving = false;
+          n.facing = Math.atan2(th.y - n.y, th.x - n.x);
+          continue;
+        }
       }
       // 柵の外の敵には、門を開けさせて打って出る（見張りが少し開けて通し、すぐ閉める。§31）。
       // 柵・石壁・閉じた門越しには剣が届かないので、門を回って敵のそばまで行く。

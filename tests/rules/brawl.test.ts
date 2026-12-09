@@ -1,5 +1,5 @@
-// 人の側の戦い方（設計書 §47）：狙う敵を選ぶ・振りかぶりを見て下がるか弾く・まわりを分け合い、技の高い人は構えの後ろへ回り込む・
-// 技と傷で振りの間が変わる。住民の守り手と騎士が同じ決め方で戦う。くじを振るのは弾くか下がるかだけ（§44）。
+// 人の側の戦い方（設計書 §47）：狙う敵を選ぶ・予兆を見て弾くか跳び退くか盾で受ける・まわりを分け合い、技の高い人は構えの後ろへ回り込む・
+// 技と傷で振りの間が変わる。住民の守り手と騎士が同じ決め方で戦う。くじを振るのは予兆ごとの応じ方だけ（§44）。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
@@ -13,7 +13,7 @@ import { chapelOf } from '../../src/game/settlement';
 import { residentPassable, wallBetween } from '../../src/world/nav';
 import { GRID_W } from '../../src/game/constants';
 import { N_BUILDING } from '../../src/world/world';
-import { COMBO, STAMINA, armsOf, bodyOf, chainGap, fresh, nextStep, parryChance, recover, spend } from '../../src/game/arms';
+import { COMBO, STAMINA, armsOf, bodyOf, chainGap, dodgeChance, fresh, nextStep, parryChance, recover, spend } from '../../src/game/arms';
 import { addAdults, fencedOf, jumpToDawn, jumpToDusk, knightOf, newGame, noRaids, run, teleport } from '../helpers/game';
 
 /** 主人公のそばの（住民を一人ずつ動かす）柵の村。夜の襲撃は止める。 */
@@ -79,7 +79,7 @@ describe('狙う敵を選ぶ（§47）', () => {
   });
 });
 
-describe('振りかぶりを見て下がる（§47）', () => {
+describe('予兆を見て応じる（§47）', () => {
   test('気づくまでの間は技が高いほど短く、気づく前と振り下ろした後は気づかない', () => {
     const g = newGame();
     expect(Brawl.reactOf(g, 90, 0, 0)).toBeLessThan(Brawl.reactOf(g, 0, 0, 0));
@@ -121,7 +121,7 @@ describe('振りかぶりを見て下がる（§47）', () => {
     return n;
   }
 
-  test('骸骨兵と向き合うと、技の高い夜番は振りかぶりに気づいて下がり、技の低い夜番より打たれない', () => {
+  test('骸骨兵と向き合うと、技の高い夜番は振りかぶりに気づいて弾くか跳ぶか盾で受け、技の低い夜番より打たれない', () => {
     const low = blows(0, 10), high = blows(95, 10);
     expect(low).toBeGreaterThan(0);
     expect(high).toBeLessThan(low);
@@ -195,20 +195,21 @@ describe('騎士（§47）', () => {
     return { g, s, n, at };
   }
 
-  test('技の高い騎士は、自分を狙う屍者の振りかぶりに気づいて下がり、空振りさせる', () => {
+  test('技の高い騎士は、自分を狙う屍者の振りかぶりに気づいて跳び退き、空振りさせる（主人公と同じスタミナを使う）', () => {
     const { g, n, at } = knightAlone();
     const r = Npc.residentOf(g, n)!;
     r.skills = { ...r.skills, fight: 95 };
     const z = UndeadSys.spawn(g, 'zombie', at.x + 16, at.y, -1);
     z.hp = z.maxHp = 9999;
     z.targetKind = 'npc'; z.targetId = n.id; z.winding = true; z.attackT = 0; z.cooldown = 0;
-    // この振りかぶりは弾かずに下がると決めておく（弾くかはくじ。弾く方は「パリィ」の確かめで見る）。
-    g.parryPlan.set(`n${n.id}`, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g), parry: false }] });
+    // この振りかぶりは弾かずに跳ぶと決めておく（どう応じるかはくじ。弾く方は「パリィ」の確かめで見る）。
+    g.parryPlan.set(`n${n.id}`, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g), parry: false, dodge: true, end: Residents.nowOf(g) + 9 }] });
     const hp = n.hp;
     // 斬らせず（斬れば屍者が怯んで振りかぶりが止む）、下がるかだけを見る。
     run(g, UndeadSys.USTATS.zombie.wind + 0.1, { each: () => { n.cooldown = 99; z.x = at.x + 16; z.y = at.y; if (!z.winding) z.cooldown = 99; } });
     expect(n.hp).toBe(hp);
     expect(Math.hypot(n.x - z.x, n.y - z.y)).toBeGreaterThan(UndeadSys.USTATS.zombie.range + 6);
+    expect(n.stamina).toBeLessThan(bodyOf('knight', 30).stamina);
   });
 
   test('騎士は、ほかの者を狙って盾をこちらに向けた骸骨兵の、背の側へ回り込む', () => {
@@ -232,7 +233,7 @@ describe('パリィ（§44・§47）', () => {
     expect(parryChance(0, 0, true)).toBeGreaterThan(0);
   });
 
-  test('弾くか下がるかは、一つの振りかぶりに一度だけ決め、振りかぶりが変われば決め直す。弾けない敵には弾きにいかない', () => {
+  test('弾くかどうかは、一つの振りかぶりに一度だけ決め、振りかぶりが変われば決め直す。弾けない敵には弾きにいかない', () => {
     const g = newGame();
     const z = UndeadSys.spawn(g, 'zombie', 10, 0, -1);
     z.winding = true; z.attackT = 0.3;
@@ -267,7 +268,7 @@ describe('パリィ（§44・§47）', () => {
         const pb = Brawl.willParry(g, m, b, 90, false);
         // 交互に何度聞かれても、決めは変わらず、くじは増えない。
         for (let k = 0; k < 10; k++) { expect(Brawl.willParry(g, m, a, 90, false)).toBe(pa || pb); expect(Brawl.willParry(g, m, b, 90, false)).toBe(pa || pb); }
-        expect(rolls - before).toBeLessThanOrEqual(2);
+        expect(rolls - before).toBeLessThanOrEqual(4); // 振りかぶりごとに、弾くかと跳ぶかの二つまで
         // a を弾こうと構えていれば、b の振りかぶりにも構えたまま（くじは振らない）。
         if (pa) expect(rolls - before).toBe(1);
       }
@@ -291,7 +292,7 @@ describe('パリィ（§44・§47）', () => {
     return { g, n, z, at };
   }
 
-  test('弾くと決めた騎士は、下がらずに構えて待ち、正面から受けた一撃を弾く：傷を受けず、屍者はよろめき、騎士はすぐ斬り返せる', () => {
+  test('弾くと決めた騎士は、跳ばずに構えて待ち、正面から受けた一撃を弾く：傷を受けず、屍者はよろめき、騎士はすぐ斬り返せる', () => {
     const { g, n, z, at } = knightFacing(true);
     const hp = n.hp;
     let stance = false;
@@ -602,5 +603,177 @@ describe('道の見つからない敵（§46）', () => {
     run(g, 0.1, { each: pin });
     expect(g.watchFoeSkip.get(r.id)!.get(z.id)!).toBeGreaterThan(Residents.nowOf(g));
     expect(g.watchFoe.get(r.id)).toBe(z.id);
+  });
+});
+
+describe('予兆を読んで跳び退く（§44・§47）', () => {
+  test('跳ぶ見込みは、技が高いほど・余裕があるほど高く、深手では低い。いつも跳べることはない', () => {
+    expect(dodgeChance(90, 0.3, false)).toBeGreaterThan(dodgeChance(20, 0.3, false));
+    expect(dodgeChance(60, 0.4, false)).toBeGreaterThan(dodgeChance(60, 0.05, false));
+    expect(dodgeChance(60, 0.3, true)).toBeLessThan(dodgeChance(60, 0.3, false));
+    expect(dodgeChance(100, 9, false)).toBeLessThan(1);
+    expect(dodgeChance(0, 0, true)).toBeGreaterThan(0);
+  });
+
+  test('振りかぶりのほか、身を沈める屍犬、嘶く屍馬、縄のきしむ吊られ屍にも気づく。気づく前と一撃の後は気づかない', () => {
+    const g = newGame();
+    const react = Brawl.reactOf(g, 90, 0, 0);
+    const m = me(0, 0, 7);
+    const aim = (u: ReturnType<typeof UndeadSys.spawn>) => { u.targetKind = 'resident'; u.targetId = 7; };
+    // 屍犬：身を沈めてから飛びかかる。
+    const dog = UndeadSys.spawn(g, 'dog', 30, 0, -1);
+    aim(dog);
+    const P = UndeadSys.PACK;
+    // 予兆が始まって e 秒の所に置く（身を沈め終えたら跳んでいる間）。
+    const dogAt = (e: number) => { if (e < P.crouch) { dog.crouchT = P.crouch - e; dog.leapT = 0; } else { dog.crouchT = 0; dog.leapT = P.crouch + P.leap - e; } };
+    dogAt(react + 0.01);
+    expect(Brawl.threatOf(g, m, 90)).toBe(dog);
+    dogAt(react - 0.01);
+    expect(Brawl.threatOf(g, m, 90)).toBeNull();
+    dog.crouchT = 0; dog.leapT = 0; // 跳び終えた後
+    expect(Brawl.threatOf(g, m, 90)).toBeNull();
+    g.undead.length = 0;
+    // 屍馬：前脚を上げて嘶いてから突っ込む。横へ跳ばないとよけられない。
+    const horse = UndeadSys.spawn(g, 'horse', 100, 0, -1);
+    aim(horse);
+    horse.rearT = UndeadSys.CHARGE.rear - Math.min(react + 0.01, UndeadSys.CHARGE.rear - 0.01);
+    expect(Brawl.threatOf(g, m, 90)).toBe(horse);
+    expect(Brawl.tellOf(horse)!.side).toBe(true);
+    expect(Brawl.tellOf(horse)!.parry).toBe(false);
+    g.undead.length = 0;
+    // 吊られ屍：狙いを持たず、真下の近くにいる者みなに落ちる。
+    const hang = UndeadSys.spawn(g, 'hanged', 10, 0, -1);
+    hang.hang = true;
+    hang.dropT = UndeadSys.HANG.warn - react - 0.01;
+    expect(hang.dropT).toBeGreaterThan(0);
+    expect(Brawl.threatOf(g, m, 90)).toBe(hang);
+    expect(Brawl.threatOf(g, me(UndeadSys.HANG.r + 20, 0, 8), 90)).toBeNull();
+    // 技の低い者は、短い予兆には一撃までに気づけない。
+    expect(Brawl.reactOf(g, 0, 0, 0)).toBeGreaterThanOrEqual(UndeadSys.PACK.crouch + UndeadSys.PACK.leap);
+  });
+
+  test('まっすぐ来る突進には横へ跳び、ほかの一撃には敵から離れる向きへ跳ぶ。跳ぶ所がなければ跳べない', () => {
+    const g = newGame();
+    const open = () => true;
+    const horse = UndeadSys.spawn(g, 'horse', 100, 0, -1);
+    horse.rearT = 0.3; horse.dashX = -1; horse.dashY = 0;
+    const side = Brawl.dodgeDir(g, me(0, 0), horse, open)!;
+    expect(Math.abs(side.x)).toBeLessThan(0.01);
+    const z = UndeadSys.spawn(g, 'zombie', 10, 0, -1);
+    z.winding = true; z.attackT = 0.3;
+    const back = Brawl.dodgeDir(g, me(0, 0), z, open)!;
+    expect(back.x).toBeLessThan(-0.9);
+    // 真後ろが塞がれば斜めへ、どこも塞がれば跳べない。
+    const slant = Brawl.dodgeDir(g, me(0, 0), z, (x, y) => !(x < -5 && Math.abs(y) < 8))!;
+    expect(Math.abs(slant.y)).toBeGreaterThan(0.3);
+    expect(Brawl.dodgeDir(g, me(0, 0), z, () => false)).toBeNull();
+  });
+
+  test('予兆ごとの応じ方は、弾く・跳ぶ・盾で受けるのどれにもなる（いつも跳べるわけではない）', () => {
+    const g = newGame();
+    const z = UndeadSys.spawn(g, 'zombie', 10, 0, -1);
+    const seen = new Set<string>();
+    for (let i = 0; i < 200; i++) {
+      g.clock.t += 2;
+      z.winding = true; z.attackT = 0.3;
+      seen.add(Brawl.decide(g, me(0, 0, 7), z, 60, false));
+    }
+    expect([...seen].sort()).toEqual(['dodge', 'guard', 'parry']);
+  });
+
+  /** 柵の内の開けた所の守り手と、守り手を狙って振りかぶる屍者。その振りかぶりには跳ぶと決めておく。 */
+  function guardFacing(): { g: Game; r: Resident; z: ReturnType<typeof UndeadSys.spawn>; zAt: { x: number; y: number } } {
+    const g = newGame();
+    const s = village(g);
+    jumpToDusk(g);
+    g.undead.length = 0;
+    const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.job !== 'watchman')!;
+    g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
+    for (const n of g.npcs) if (n.sid === s.id) { n.x = s.x + 3000; n.y = s.y; }
+    g.body.inside = chapelOf(g, s)!.id;
+    run(g, 0.5);
+    if (r.inside != null) Residents.leave(g, r);
+    // 持ち場で、柵に沿う向き（内でも外でもない横）から振りかぶらせる（跳ぶ先が柵に塞がれないように）。
+    const at = Watch.postOf(g, s, r);
+    const ox = at.x - s.x, oy = at.y - s.y, l = Math.hypot(ox, oy);
+    r.x = at.x; r.y = at.y; r.hp = 100; r.skills = { ...r.skills, fight: 80 };
+    const z = UndeadSys.spawn(g, 'zombie', at.x - (oy / l) * 16, at.y + (ox / l) * 16, -1);
+    const zx = z.x, zy = z.y;
+    z.hp = z.maxHp = 9999;
+    z.targetKind = 'resident'; z.targetId = r.id; z.winding = true; z.cooldown = 0;
+    z.attackT = Brawl.reactOf(g, 80, r.x, r.y) + 0.01;
+    const start = Residents.nowOf(g) - z.attackT;
+    g.parryPlan.set(`r${r.id}`, { last: -1e9, plans: [{ foe: z.id, start, parry: false, dodge: true, end: start + 9 }] });
+    return { g, r, z, zAt: { x: zx, y: zy } };
+  }
+
+  test('跳ぶと決めた守り手は、主人公と同じスタミナを使って跳び退き、跳んでいる間は打たれない', () => {
+    const { g, r, z, zAt } = guardFacing();
+    const before = r.stamina ?? bodyOf(r.job, r.age).stamina;
+    let jumped = false;
+    run(g, UndeadSys.USTATS.zombie.wind, { each: () => { z.x = zAt.x; z.y = zAt.y; z.targetKind = 'resident'; z.targetId = r.id; if (r.dodge) jumped = true; }, until: () => !z.winding });
+    expect(jumped).toBe(true);
+    expect(r.hp).toBe(100);
+    expect(r.stamina!).toBeLessThan(before);
+    expect(Math.hypot(r.x - z.x, r.y - z.y)).toBeGreaterThan(UndeadSys.USTATS.zombie.range);
+    // 跳び始めの間は、届いた一撃も受けない。
+    r.dodge = { vx: 0, vy: 0, t: 0 };
+    Residents.hurtResident(g, r, 30, 'zombie');
+    expect(r.hp).toBe(100);
+  });
+
+  test('跳ぶと決めても、スタミナが尽きていれば跳べず、盾で受ける', () => {
+    const { g, r, z, zAt } = guardFacing();
+    r.stamina = 0; r.staminaDelay = 99;
+    let jumped = false;
+    run(g, 0.2, { each: () => { z.x = zAt.x; z.y = zAt.y; r.staminaDelay = 99; if (r.dodge) jumped = true; } });
+    expect(jumped).toBe(false);
+    expect(Brawl.guarding(g, { kind: 'resident', id: r.id, x: r.x, y: r.y })).toBe(true);
+  });
+
+  test('気づいて盾で受けると決めた屍馬の突進は、盾で受けて傷が減る。気づいていなければまともに受ける', () => {
+    const { g, r } = guardFacing();
+    g.undead.length = 0;
+    g.parryPlan.clear();
+    const horse = UndeadSys.spawn(g, 'horse', r.x + 40, r.y, -1);
+    horse.targetKind = 'resident'; horse.targetId = r.id;
+    horse.rearT = 0.01; horse.dashX = -1; horse.dashY = 0;
+    g.hands.set(`r${r.id}`, { torch: false, t: 0 });
+    const max = bodyOf(r.job, r.age).stamina;
+    const hit = (): number => {
+      r.hp = 100; r.heading = 0; r.stamina = max; r.down = undefined;
+      g.rng.chance = () => false; // 噛まれた時の感染で結果が揺れないように
+      try { UndeadSys.strikeResident(g, horse, r, 12 * UndeadSys.CHARGE.dmgMul, UndeadSys.CHARGE.blockMul); } finally { delete (g.rng as { chance?: unknown }).chance; }
+      return 100 - r.hp;
+    };
+    const raw = hit();
+    const start = Residents.nowOf(g) - (UndeadSys.CHARGE.rear - horse.rearT);
+    g.parryPlan.set(`r${r.id}`, { last: -1e9, plans: [{ foe: horse.id, start, parry: false, dodge: false, end: start + 9 }] });
+    const blocked = hit();
+    expect(raw).toBeGreaterThan(0);
+    expect(blocked).toBeLessThan(raw * 0.6);
+    expect(r.stamina!).toBeLessThan(max);
+  });
+});
+
+describe('どの一撃にも予兆か打った後の隙（§28）', () => {
+  test('今いる敵の一撃は、どれも予兆か打った後の隙を持つ', () => {
+    for (const [kind, st] of Object.entries(UndeadSys.USTATS)) {
+      expect(st.wind + st.cd, kind).toBeGreaterThan(0);
+    }
+    // 屍犬・人狼の飛びかかり：身を沈める予兆。人狼は噛んだ後に跳び退く。
+    expect(UndeadSys.PACK.crouch).toBeGreaterThan(0);
+    expect(UndeadSys.BEAST.crouch).toBeGreaterThan(0);
+    expect(UndeadSys.BEAST.hopWarn).toBeGreaterThan(0);
+    expect(UndeadSys.BEAST.back).toBeGreaterThan(0);
+    // 屍馬の突進：嘶く予兆と、走り終えた後の立ち止まり。
+    expect(UndeadSys.CHARGE.rear).toBeGreaterThan(0);
+    expect(UndeadSys.CHARGE.rest).toBeGreaterThan(0);
+    // 吊られ屍：縄がきしむ予兆と、外れた後に起き上がれない間。
+    expect(UndeadSys.HANG.warn).toBeGreaterThan(0);
+    expect(UndeadSys.HANG.missDown).toBeGreaterThan(0);
+    // 鴉の急降下・穢れの樹の根：舞い上がる・幹が震える予兆。
+    expect(UndeadSys.CROW.warn).toBeGreaterThan(0);
+    expect(UndeadSys.TREE.warn).toBeGreaterThan(0);
   });
 });
