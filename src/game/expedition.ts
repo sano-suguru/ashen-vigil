@@ -30,7 +30,9 @@ import * as Jobs from './jobs';
 import { heroOf as heroOfGame, mark as heroMark } from './hero';
 import { holdFor } from './residents';
 import { tally } from './tally';
-import { npcAfoot } from './whereabouts';
+import { npcAfoot as npcAfoot_ } from './whereabouts';
+/** 毎コマ騎士ごとに使うので手元に写す（CLAUDE.md）。 */
+const npcAfoot = npcAfoot_;
 
 /** 運べる量の基本（鉄・食料・薬草・木材・石を合わせて）。 */
 export const CARRY_MAX = 10;

@@ -458,8 +458,10 @@ describe('話しかけて感染を治してもらう（§40）', () => {
     expect(msg).toContain(h.name);
     expect(msg).toContain('感染');
     expect(r.infectedDay).toBeUndefined();
-    // 薬師のいる集落では、薬草一つで二人を治せる（§26 G）。
+    // 薬師のいる集落では、薬草一つで二人を治せる（§26 G）。知らせも使った分を言う。
     expect(s.stock.herb).toBe(2.5);
+    expect(msg).toContain('薬草 -0.5');
+    expect(g.log.some((l) => l.text.includes('の感染を治した。（薬草 -0.5）'))).toBe(true);
   });
 
   test('薬草が足りなければ、薬師は治せない（祈りで遅らせることもしない）', () => {

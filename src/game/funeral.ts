@@ -21,6 +21,7 @@ import { load, relicName, grantRelic } from './expedition';
 import { reveal } from './lore';
 import * as Hero from './hero';
 import * as Jobs from './jobs';
+import { whereIs } from './whereabouts';
 import { B_SWAMP } from '../world/terrain';
 import * as Miasma from './miasma';
 import { fullName } from './kin';
@@ -360,9 +361,10 @@ export function treatInfection(g: Game, s: Settlement, r: Resident, by: Resident
     // 傷に包帯を巻き、薬草の緑の湯気を見せる（§40）。
     if (g.detailed.has(s.id)) {
       g.bandaged.set(r.id, g.clock.day);
-      g.addFx({ kind: 'herb', x: r.x, y: r.y, z: 10, life: 1.6 });
+      const at = whereIs(g, r) ?? r; // 主人公・騎士は体の所
+      g.addFx({ kind: 'herb', x: at.x, y: at.y, z: 10, life: 1.6 });
     }
-    g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${by ? by.name : '司祭'}が薬草で${r.name}の感染を治した。（薬草 -1）`, 'good');
+    g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${by ? by.name : '司祭'}が薬草で${r.name}の感染を治した。（薬草 -${cost}）`, 'good');
     return 'cured';
   }
   if (r.treatedDay != null) return 'none';

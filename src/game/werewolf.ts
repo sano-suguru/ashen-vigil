@@ -121,7 +121,7 @@ export function cure(g: Game, s: Settlement, r: Resident, by: Resident | null): 
   // 治れば、もう獣ではない（また呪われても、知られていない所から始まる）。
   r.exposedDay = undefined;
   g.note(r, `${by ? by.name : '司祭'}が薬草を煎じ、獣の呪いを祓った。`);
-  g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${by ? by.name : '司祭'}が薬草で${r.name}の呪いを祓った。（薬草 -1）`, 'good', true);
+  g.report(s, `${s.id === g.homeSid ? '' : s.name + 'で、'}${by ? by.name : '司祭'}が薬草で${r.name}の呪いを祓った。（薬草 -${cost}）`, 'good', true);
   return true;
 }
 
@@ -595,5 +595,6 @@ export function heroCure(g: Game, s: Settlement | undefined): string | null {
   if (r.turnedDay != null) return null; // もう治らない（司祭にも分からない）
   const ch = chapelOf(g, s);
   if (!ch) return null;
-  return cure(g, s, r, null) ? '司祭が傷を見て、眉をひそめた。薬草を煎じて傷に当て、長く祈った。熱が引いていく。（薬草 -1）' : null;
+  const cost = Jobs.herbCost(g, s);
+  return cure(g, s, r, null) ? `司祭が傷を見て、眉をひそめた。薬草を煎じて傷に当て、長く祈った。熱が引いていく。（薬草 -${cost}）` : null;
 }

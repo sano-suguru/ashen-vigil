@@ -7,7 +7,7 @@ import { dist, angleDiff } from '../core/math';
 import { findPath, cellCenter, residentPassable, wallBetween } from '../world/nav';
 import * as Gate from './gate';
 import { dayLen, mendRate } from './time';
-import { RING_R, PROWLING } from './constants';
+import { RING_R, PROWLING as PROWLING_ } from './constants';
 import { chapelOf } from './settlement';
 import { damageUndead, strikeArmor, guardsFrom } from './undead';
 import { altarUp } from './miasma';
@@ -25,11 +25,11 @@ import * as Hero from './hero';
 import * as Werewolf from './werewolf';
 import * as Watch from './watch';
 import * as Brawl from './brawl';
-import { knightBody, npcPresent } from './whereabouts';
+import { knightBody, npcPresent as npcPresent_ } from './whereabouts';
 import type { Fighter } from './brawl';
 import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 /** 敵の高さに届くか（height.ts）。騎士ごとに敵の数だけ呼ぶので手元に写す。 */
-const hits = hits_, W_KNIGHT = W_KNIGHT_;
+const hits = hits_, W_KNIGHT = W_KNIGHT_, PROWLING = PROWLING_, npcPresent = npcPresent_;
 // 騎士ごと・敵ごとに毎コマ呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す。CLAUDE.md「テストを書く時」）。
 let brawlL: { aim: typeof Brawl.aimScore; threat: typeof Brawl.threatOf; away: typeof Brawl.stepAway; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; flank: number } | undefined;
 const brawl = () => (brawlL ??= { aim: Brawl.aimScore, threat: Brawl.threatOf, away: Brawl.stepAway, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, flank: Brawl.FLANK_SKILL });

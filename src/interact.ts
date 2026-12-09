@@ -588,7 +588,9 @@ const NPC_LINES = [
 function talkNpc(g: Game, ui: UI, n: NpcKnight): void {
   const s = g.settlement(n.sid);
   const r = g.resident(n.rid ?? null);
-  const body = [`${s?.name ?? ''}の聖堂で誓いを立てた騎士。${r ? `${Math.floor(r.age)}歳。` : ''}`, g.rng.pick(NPC_LINES)];
+  // 夜明けに人へ戻って眠り込んでいる騎士（§28）は、話さない。
+  const asleep = r?.slumberT != null;
+  const body = [`${s?.name ?? ''}の聖堂で誓いを立てた騎士。${r ? `${Math.floor(r.age)}歳。` : ''}`, asleep ? '（泥と血にまみれて、深く眠り込んでいる。揺すっても目を覚まさない）' : g.rng.pick(NPC_LINES)];
   if (r?.infectedDay != null) body.push('（傷が黒ずんでいる。噛まれたのだ）');
   if (n.hp < n.maxHp * 0.6) body.push('（深い傷を負っている）');
   const opts: DialogOption[] = [];
