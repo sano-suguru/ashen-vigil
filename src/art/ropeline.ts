@@ -47,7 +47,7 @@ function layout(len: number, seed: number) {
   return { stakes, rnd };
 }
 
-/** 模型の種類の番号に詰める（len：辺の長さ・seed：杭ごとの揃わなさの種 0..15）。 */
+/** 模型の種類の番号に詰める（len：辺の長さ・seed：杭ごとの揃わなさのシード 0..15）。 */
 export function ropeLineVariant(len: number, seed: number): number {
   return lenOf(len) * 16 + (seed & 15);
 }

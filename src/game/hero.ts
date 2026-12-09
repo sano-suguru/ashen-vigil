@@ -132,7 +132,7 @@ export function stashKit(g: Game, r: Resident): void {
 
 /**
  * 仕える集落が落ちた騎士の誓いを終える：授かった聖堂の剣と鎧を手放し、務めのない人に戻り、流れ者として生き残りの集落へ向かう
- * （落ちた集落の住民のままでは、住民の一コマが走らず動かないので）。
+ * （落ちた集落の住民のままでは、住民の 1 フレームが走らず動かないので）。
  */
 function endOath(g: Game, r: Resident, s: Settlement | undefined): void {
   const granted = r.oathGear?.sword != null || r.oathGear?.armor != null;
@@ -240,7 +240,7 @@ export function refreshBody(g: Game): void {
   k.stamina = Math.min(k.stamina, body.stamina);
 }
 
-/** 毎コマ：住民の記録の方を、体に合わせる。主人公は腹が減り、食べていれば少しずつ傷が癒える（騎士も同じ。§29）。 */
+/** 毎フレーム：住民の記録の方を、体に合わせる。主人公は腹が減り、食べていれば少しずつ傷が癒える（騎士も同じ。§29）。 */
 export function update(g: Game, dt: number): void {
   const k = g.body;
   const r = heroOf(g);

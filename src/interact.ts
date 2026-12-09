@@ -449,7 +449,7 @@ function inspectAltar(g: Game, ui: UI, s: Site): void {
   ui.dialog('穢れた祭壇', body, opts);
 }
 
-/** 祭壇の跡（鎮まりかけ・浄化された場所。§20）：穢れの残りと、残された報い。 */
+/** 祭壇の跡（鎮まりかけ・浄化された場所。§20）：穢れの残りと、残された報酬。 */
 function inspectAltarRuin(g: Game, ui: UI, s: Site): void {
   const st = g.siteState[s.id];
   const m = Math.round(Miasma.miasma(g, s));

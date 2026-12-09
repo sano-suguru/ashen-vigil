@@ -1,4 +1,4 @@
-// 祭壇と浄化：主が出る・配下を呼ぶ・祭壇を壊す・番人が消える・特別な場所と歴史の場所の主と報い・崩れた大橋
+// 祭壇と浄化：主が出る・配下を呼ぶ・祭壇を壊す・番人が消える・特別な場所と歴史の場所の主と報酬・崩れた大橋
 // （設計書 §5・§17・§20）。穢れの数そのものは miasma.test.ts。
 import { describe, expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
@@ -10,7 +10,7 @@ import { blessed } from '../../src/game/character';
 import { SPECIALS } from '../../src/world/specials';
 import { newGame, run, teleport, guard, fighter, walk, cleanse, breakAltar, finishCleanse, toDay, guardsOf, nearestRuin } from '../helpers/game';
 
-/** 崩れた大橋のある種（種 1〜8 で最初の物）。 */
+/** 崩れた大橋のあるシード（シード 1〜8 で最初の物）。 */
 const BRIDGE_SEED = 6;
 
 describe('祭壇の主', () => {
@@ -109,7 +109,7 @@ describe('浄化した後', () => {
 });
 
 describe('特別な場所と歴史の場所（§17）', () => {
-  test('特別な場所には固有の主が出て、浄化すると言い伝えの続きと報いが残る', () => {
+  test('特別な場所には固有の主が出て、浄化すると言い伝えの続きと報酬が残る', () => {
     const g = newGame();
     const target = g.world.sites.find((s) => s.kind === 'special')!;
     const r = cleanse(g, target);
@@ -121,8 +121,8 @@ describe('特別な場所と歴史の場所（§17）', () => {
     if (rw.kind === 'gear') expect(g.body.relics).toContain(rw.relic);
   });
 
-  test('武具の報いのある特別な場所を浄化すると、その武具を受け取る', () => {
-    // 種 12345 の最初の特別な場所が武具でない時も確かめられるよう、武具の報いの場所を選ぶ。
+  test('武具の報酬のある特別な場所を浄化すると、その武具を受け取る', () => {
+    // シード 12345 の最初の特別な場所が武具でない時も確かめられるよう、武具の報酬の場所を選ぶ。
     const g = newGame();
     const target = g.world.sites.find((s) => s.kind === 'special' && SPECIALS[s.special as keyof typeof SPECIALS].reward.kind === 'gear');
     expect(target, '武具の報いの場所がない').toBeDefined();
@@ -174,8 +174,8 @@ describe('特別な場所と歴史の場所（§17）', () => {
   });
 });
 
-describe('報い', () => {
-  test('再び穢れた場所を浄化し直しても、報いは二度もらえない', () => {
+describe('報酬', () => {
+  test('再び穢れた場所を浄化し直しても、報酬は二度もらえない', () => {
     const g = newGame();
     const sp = g.world.sites.find((s) => s.kind === 'knightgrave')!;
     breakAltar(g, sp);
@@ -189,7 +189,7 @@ describe('報い', () => {
     expect(g.body.relics.length).toBe(relics0);
   });
 
-  test('プレイヤーのいない所で浄化されると、報いは祭壇の跡に残り、訪ねれば一度だけ受け取れる', () => {
+  test('プレイヤーのいない所で浄化されると、報酬は祭壇の跡に残り、訪ねれば一度だけ受け取れる', () => {
     const g = newGame();
     const sp = g.world.sites.find((s) => s.kind === 'knightgrave')!;
     teleport(g, 150, 150);

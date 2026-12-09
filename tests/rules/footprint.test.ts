@@ -1,4 +1,4 @@
-// 模型の上から見た形（足あと）の表が、いまの模型と合っているか（設計書 §31「絵と升目」）。
+// 模型の上から見た形（足あと）の表が、いまの模型と合っているか（設計書 §31「絵とマス」）。
 // 模型を作り直して食い違ったら、npm run gen:footprints で表（src/game/footprint-data.ts）を作り直す。
 import { describe, expect, test } from 'vitest';
 import { MODEL_VARIANTS, type ModelName } from '../../src/art/models';
@@ -27,7 +27,7 @@ function clearField(g: Game, r = 160): { x: number; y: number } {
   return { x: Math.round(p.x / CELL) * CELL + 3, y: Math.round(p.y / CELL) * CELL + 5 };
 }
 
-/** 升目の真ん中が、形の膝より高い所の上にあるか。 */
+/** マスの真ん中が、形の膝より高い所の上にあるか。 */
 function overTall(key: string, x: number, y: number, rot: number, k: number): boolean {
   const f = footprint(key)!;
   const dx = (k % GRID_W) * CELL + CELL / 2 - x, dy = Math.floor(k / GRID_W) * CELL + CELL / 2 - y;
@@ -67,8 +67,8 @@ describe('模型の上から見た形', () => {
   });
 });
 
-describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵と升目」）', () => {
-  test('廃墟・目印・町の印・崖・野営地は、真ん中が膝より高い所の上にある升目だけを、描く向きで塞ぐ', () => {
+describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵とマス」）', () => {
+  test('廃墟・目印・町の印・崖・野営地は、真ん中が膝より高い所の上にあるマスだけを、描く向きで塞ぐ', () => {
     const g = newGame();
     const w = g.world;
     const at = clearField(g);
@@ -108,8 +108,8 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵と升目
     expect(far, '丸の外にも建物の形がある').toBeGreaterThan(20);
   });
 
-  test('重なって立つ木の片方を切っても、残った木の幹の升目は塞がったまま', () => {
-    // 升目には物の番号を一つしか持てず、以前は後から置いた木を取ると、前の木の幹にも穴が開いた。
+  test('重なって立つ木の片方を切っても、残った木の幹のマスは塞がったまま', () => {
+    // マスには物の番号を一つしか持てず、以前は後から置いた木を取ると、前の木の幹にも穴が開いた。
     const g = newGame();
     const w = g.world;
     const at = clearField(g);
@@ -133,7 +133,7 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵と升目
       expect(w.baseNav[k]).toBe(N_BLOCK);
       expect(residentPassable(w, k), '残った木はすり抜けない').toBe(false);
     }
-    // 残った木を切れば、どちらの升目も開く。
+    // 残った木を切れば、どちらのマスも開く。
     w.props[a].amount = 0;
     w.clearProp(a);
     for (const k of [...trunk(a), ...trunk(b)]) expect(residentPassable(w, k)).toBe(true);
@@ -182,7 +182,7 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵と升目
     const w = g.world;
     const at = clearField(g);
     w.rebuildBaseNav();
-    // 祭壇の上に重なる岩（物の番号が付く升目）。
+    // 祭壇の上に重なる岩（物の番号が付くマス）。
     w.props.push({ kind: 'rock', variant: 0, x: at.x, y: at.y, r: 6, amount: 4 });
     w.rebuildBaseNav();
     const s = w.addSite('ruin', '跡', at.x, at.y, 0, new Rng(1));
@@ -193,7 +193,7 @@ describe('地形の物と祭壇は、模型の形で塞ぐ（§31「絵と升目
     expect(residentPassable(w, k), '作り直した後も同じ').toBe(false);
   });
 
-  test('崖に重なる岩は、崖の升目に物の番号を付けない（住民がすり抜けず、岩を取っても穴が開かない）', () => {
+  test('崖に重なる岩は、崖のマスに物の番号を付けない（住民がすり抜けず、岩を取っても穴が開かない）', () => {
     const g = newGame();
     const w = g.world;
     const at = clearField(g);

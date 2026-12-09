@@ -1,4 +1,4 @@
-// 確かめの共通の下ごしらえ。世界を作る・時を進める・主人公を動かす・状態を用意する。
+// テストの共通の下ごしらえ。世界を作る・時を進める・主人公を動かす・状態を用意する。
 // 主人公の操作は、瞬間移動と単純な自動操作で代わりに行う（遊びやすさではなく、仕組みが繋がっているかを見る）。
 // 画面なしの道具（tools/sim）からも使える。
 import { Game, type SaveData } from '../../src/game/game';
@@ -19,9 +19,9 @@ import { bodyRect, isWall } from '../../src/game/buildings';
 import { ringR } from '../../src/game/ring';
 import { dayLen, nightLen } from '../../src/game/time';
 
-/** 確かめで使う種。 */
+/** テストで使うシード。 */
 export const SEED = 12345;
-/** 一コマの長さ（秒）。 */
+/** 1 フレームの長さ（秒）。 */
 export const STEP = 1 / 20;
 
 export function newGame(seed = SEED): Game {
@@ -39,9 +39,9 @@ export interface RunOpts {
   input?: () => BodyInput | null;
   /** 真になったら止める。 */
   until?: () => boolean;
-  /** 毎コマ、進める前に行う手当て。 */
+  /** 毎フレーム、進める前に行う手当て。 */
   each?: () => void;
-  /** 主人公の体力を毎コマ満たす（倒れないように）。既定は true。 */
+  /** 主人公の体力を毎フレーム満たす（倒れないように）。既定は true。 */
   keepKnight?: boolean;
   step?: number;
 }
@@ -94,7 +94,7 @@ export function toDawn(g: Game, opts: Omit<RunOpts, 'until'> = {}): void {
 
 /**
  * 時計を夕暮れ・夜明けの直前まで飛ばし、切り替わりの処理が走るまでだけ進める（間の暮らしは進めない）。
- * 途中の暮らしを見る必要のない確かめで、待ち時間を省くために使う。暮らしを進めたい時は toDusk・toDawn を使う。
+ * 途中の暮らしを見る必要のないテストで、待ち時間を省くために使う。暮らしを進めたい時は toDusk・toDawn を使う。
  */
 export function jumpToDusk(g: Game, opts: Omit<RunOpts, 'until'> = {}): void {
   if (g.night) jumpToDawn(g, opts);
@@ -126,7 +126,7 @@ export function walk(g: Game, mx: number, my: number, aim?: { x: number; y: numb
 }
 
 /** 近くの敵（または target）へ向かって斬る入力を作る。廃墟や岩に引っかかったら、横へ回り込む。
- * （住民の道探しは物をすり抜けるので、主人公の回り込みには使えない。） */
+ * （住民の経路探索は物をすり抜けるので、主人公の回り込みには使えない。） */
 export function fighter(g: Game, target?: () => { x: number; y: number } | null, step = STEP): () => BodyInput {
   const st = { clock: 0, check: 0, x: 0, y: 0, until: 0, side: 1 };
   return () => {
@@ -210,12 +210,12 @@ export function knockDown(g: Game, leash = -1): boolean {
   return g.body.dead;
 }
 
-/** 集落に大人を足す（はじめの四人だけでは足りない確かめのため）。家も二つ建てる。 */
+/** 集落に大人を足す（はじめの四人だけでは足りないテストのため）。家も二つ建てる。 */
 export function addAdults(g: Game, s: Settlement, n: number): Resident[] {
   const jobs = ['farmer', 'gatherer', 'carpenter', 'hunter', 'watchman', 'farmer', 'gatherer', 'farmer'] as const;
   const out: Resident[] = [];
   for (let i = 0; i < n; i++) out.push(g.makeResident(s.id, i % 2 ? 'm' : 'f', 20 + i * 3, jobs[i % jobs.length], 'founder', s.x + (i % 4) * 12 - 20, s.y + 50));
-  // 足した人がみな住めるまで家を建てる。大工と同じ探し方で空いた所に建てる（決めた位置だと聖堂などに重なり、重なりの確かめが誤って落ちる）。
+  // 足した人がみな住めるまで家を建てる。大工と同じ探し方で空いた所に建てる（決めた位置だと聖堂などに重なり、重なりのテストが誤って落ちる）。
   // 輪の内に空きがなくなったら、残りの人は家なしのまま（重なる所へは建てない）。家に住むことを確かめる時は、返した人の homeId を見る。
   g.residentsChanged();
   Residents.assignHomes(g, s);
@@ -234,7 +234,7 @@ export function adultOf(g: Game, s: Settlement, notJob?: string): Resident | und
   return g.rOf(s).find((r) => r.age >= 15 && r.job !== notJob && r.job !== 'priest');
 }
 
-/** 集落の住民を全員死なせる（陥落の確かめのため）。 */
+/** 集落の住民を全員死なせる（陥落のテストのため）。 */
 export function killAll(g: Game, s: Settlement): void {
   for (const r of [...g.rOf(s)]) Residents.die(g, r, '確かめのため');
 }
@@ -315,7 +315,7 @@ export function cleanse(g: Game, s: Site): { name: string; boss: string | undefi
   return { name, boss };
 }
 
-/** ふだんの出来事が確かめを乱さないよう、夜の襲撃を止める（世界の性格の襲撃の強さを 0 に）。 */
+/** ふだんの出来事がテストを乱さないよう、夜の襲撃を止める（世界の性格の襲撃の強さを 0 に）。 */
 export function noRaids(g: Game): void {
   (g.world.mods as { raidMul: number }).raidMul = 0;
 }

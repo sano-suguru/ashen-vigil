@@ -27,17 +27,17 @@ import * as Watch from './watch';
 import { returnGear } from './oath';
 import { forgeIron } from './expedition';
 import { outdoorsOf as outdoorsOf_, whereIs as whereIs_, knightBody } from './whereabouts';
-/** 人の居場所（whereabouts.ts）。毎コマ住民の数だけ呼ぶので、手元に写す。 */
+/** 人の居場所（whereabouts.ts）。毎フレーム住民の数だけ呼ぶので、手元に写す。 */
 const outdoorsOf = outdoorsOf_, whereIs = whereIs_;
 
 export const WOLF = {
-  /** 獣の姿に傷を負わされた時に呪われる見込み。 */
+  /** 獣の姿に傷を負わされた時に呪われる確率。 */
   curse: 0.3,
   /** 何日目から出るか。 */
   from: 6,
   /** 呪われた者のいない日がこれだけ続くと、呪われた流れ者が来やすくなる。 */
   quiet: 8,
-  /** その後、一日ごとに上がる見込みと、その上限。 */
+  /** その後、一日ごとに上がる確率と、その上限。 */
   ramp: 0.12,
   rampMax: 0.6,
   /** 世界に同時にいる呪われた者の上限。 */
@@ -58,13 +58,13 @@ export const WOLF = {
   scent: 50,
   /** 戸を内から破る傷。 */
   door: 40,
-  /** 遠くの集落（数字の暮らし）：変わる夜に誰かが死ぬ見込み、呪われる見込み、正体が知られる見込み。 */
+  /** 遠くの集落（数字の暮らし）：変わる夜に誰かが死ぬ確率、呪われる確率、正体が知られる確率。 */
   farKill: 0.5,
   farCurse: 0.3,
   farExpose: 0.25,
-  /** 遠くの集落：変わる夜に、見張りか騎士が獣を討つ見込み（守り手のいない集落はその 3 割）。 */
+  /** 遠くの集落：変わる夜に、見張りか騎士が獣を討つ確率（守り手のいない集落はその 3 割）。 */
   farSlay: 0.2,
-  /** 正体の知られていない集落で、住民が疑いの強い者を追い出す見込みと、疑いの境。 */
+  /** 正体の知られていない集落で、住民が疑いの強い者を追い出す確率と、疑いの境。 */
   suspect: 0.35,
   suspectAt: 1.8,
 };
@@ -539,7 +539,7 @@ export function onLoad(g: Game): void {
 
 // ---- 流れ者が持ち込む ----
 
-/** 呪われた流れ者が来る見込み（呪われた者のいない日が 8 日続いた後、一日ごとに上がる）。 */
+/** 呪われた流れ者が来る確率（呪われた者のいない日が 8 日続いた後、一日ごとに上がる）。 */
 export function wandererChance(g: Game): number {
   if (g.clock.day < WOLF.from || cursedCount(g) >= WOLF.cap) return 0;
   const quiet = g.clock.day - g.wolfFree;

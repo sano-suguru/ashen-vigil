@@ -14,7 +14,7 @@ let holdsTorchL: typeof holdsTorch_ | undefined;
 import { bodyLevel as bodyLevel_, H_GROUND as H_GROUND_ } from './height';
 import { npcAfoot as npcAfoot_ } from './whereabouts';
 const npcAfoot = npcAfoot_;
-// 守り手ごと・敵ごとに毎コマ呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。
+// 守り手ごと・敵ごとに毎フレーム呼ぶので、手元の値に写す（CLAUDE.md「テストを書く時」）。
 const wallBetween = wallBetween_, residentPassable = residentPassable_;
 let guardsFromL: typeof guardsFrom_ | undefined, lightAtL: typeof lightAt_ | undefined, ustatsL: typeof USTATS_ | undefined;
 const guardsFrom: typeof guardsFrom_ = (u, a) => (guardsFromL ??= guardsFrom_)(u, a);
@@ -229,7 +229,7 @@ export function startDodge(g: Game, o: Tiring & { x: number; y: number; dodge?: 
   g.addFx({ kind: 'dust', x: o.x, y: o.y, z: 0, life: 0.5 });
 }
 
-/** 跳んでいる間を一コマ進める（だんだん遅くなり、立てない所・壁の手前で止まる）。跳んでいれば true。 */
+/** 跳んでいる間を 1 フレーム進める（だんだん遅くなり、立てない所・壁の手前で止まる）。跳んでいれば true。 */
 export function stepDodge(g: Game, o: { x: number; y: number; dodge?: Dodge }, dt: number, ok: (x: number, y: number) => boolean): boolean {
   const d = o.dodge;
   if (!d) return false;
@@ -326,7 +326,7 @@ export type Answer = 'parry' | 'dodge' | 'guard';
 
 /**
  * 気づいた予兆 u にどう応じるか（§44）。弾ける一撃なら弾きにいくか（arms.ts の parryChance）、弾かなければ跳び退くか（dodgeChance）を、
- * どちらも技・気づいてから一撃までの余裕・傷から重みを付け、一つの予兆に一度だけ決める（毎コマ振り直すと、いつかは必ず弾く・跳ぶことになるため）。
+ * どちらも技・気づいてから一撃までの余裕・傷から重みを付け、一つの予兆に一度だけ決める（毎フレーム振り直すと、いつかは必ず弾く・跳ぶことになるため）。
  * どちらでもなければ盾で受ける。盾で受けられない時は跳ぶ方へ寄せる。ほかの敵の振りかぶりを弾こうと構えている間は、その構えのまま待つ。
  * 前に弾いてから PARRY.cd の間は弾きにいかず、松明を持つ手では弾かない（主人公と同じ）。
  */

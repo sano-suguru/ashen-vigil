@@ -15,12 +15,12 @@ import * as Npc from './npc';
 import { outdoorsOf as outdoorsOf_ } from './whereabouts';
 /** 人の居場所（whereabouts.ts）。住民の数だけ呼ぶので、手元に写す。 */
 const outdoorsOf = outdoorsOf_;
-// 描く側が読む、登り切った所に着いたか（height.ts）。
+// 描画側が読む、登り切った所に着いたか（height.ts）。
 export { onTop };
 
-// 屍車・墓虫が毎コマ柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
+// 屍車・墓虫が毎フレーム柵を叩くたびに呼ぶので、手元に写す（CLAUDE.md）。
 const isGate_ = isGate;
-// 主人公の F の札（登れる所を探す）が毎コマ呼ぶ物も、手元に写す（CLAUDE.md）。
+// 主人公の F の札（登れる所を探す）が毎フレーム呼ぶ物も、手元に写す（CLAUDE.md）。
 const dist = dist_, isStanding = isStanding_, onRing = onRing_, openCell = openCell_, cellCenter = cellCenter_, wallBetween = wallBetween_;
 const hits = hits_, W_FOOT = W_FOOT_, residentLevel = residentLevel_, bodyLevel = bodyLevel_, H_PERCH = H_PERCH_;
 
@@ -178,8 +178,8 @@ export function stairOf(b: Building): { foot: { x: number; y: number }; top: { x
 }
 
 /**
- * 地面の点を、住民の立てる升目の真ん中に寄せる。建物・柵に縦横を囲まれた小さな隙間（石段の下に見張り台が建った所など）は、
- * 立てても歩いて入れないので、そばの入れる升目に寄せる（持ち場・登り口・寄る所をそこにすると、すぐそばで一晩じゅう足踏みする）。
+ * 地面の点を、住民の立てるマスの真ん中に寄せる。建物・柵に縦横を囲まれた小さな隙間（石段の下に見張り台が建った所など）は、
+ * 立てても歩いて入れないので、そばの入れるマスに寄せる（持ち場・登り口・寄る所をそこにすると、すぐそばで一晩じゅう足踏みする）。
  */
 export function standAt(g: Game, x: number, y: number): { x: number; y: number } {
   const k = openCell(g.world, x, y);
@@ -224,7 +224,7 @@ const RING_POSTS = [0.5, -0.5, 0.25, -0.25, 0.75, -0.75];
  */
 export function postOf(g: Game, s: Settlement, r: Resident): { x: number; y: number } {
   const i = Math.max(0, dutyOf(g, s).indexOf(r.id));
-  // 持ち場の並びのうち、この夜番の一つだけを求める（毎コマ、全部の持ち場を求め直さない）。
+  // 持ち場の並びのうち、この夜番の一つだけを求める（毎フレーム、全部の持ち場を求め直さない）。
   const tw = towers(g, s);
   const br = g.watchBreach.get(s.id);
   const n = tw.length + (br ? 1 : 0) + RING_POSTS.length;
@@ -283,7 +283,7 @@ export function aloft(g: Game, r: Resident): boolean {
 /**
  * 登り降りの道のり：h（0 地面 … 1 立つ所）ごとの点。
  * 梯子なら、登り口 → 梯子の下 → 梯子を縦に上がる → 台の縁を越える → 立つ所。石段は 登り口 → 登り切った所 → 立つ所。
- * 登り切った所に着くのは h = 0.85（描く側が胸壁で体を隠し始める所）。
+ * 登り切った所に着くのは h = 0.85（描画側が胸壁で体を隠し始める所）。
  */
 const LADDER_ON = 0.1, LADDER_OFF = 0.78, TOP_AT = TOP_AT_; // 登り切った所（TOP_AT）は height.ts で決める
 function knots(p: Perch): [number, Pt][] {
@@ -354,7 +354,7 @@ export function climbLook(g: Game, r: Resident): { ladder: number | null; face: 
 }
 
 /**
- * 持ち場に着いた住民を、高い所へ登らせる（上がれる所なら）。毎コマ呼ぶ。登り切っていれば true。
+ * 持ち場に着いた住民を、高い所へ登らせる（上がれる所なら）。毎フレーム呼ぶ。登り切っていれば true。
  * 登っている間は射られず、下から襲われる（§36）。
  */
 export function climb(g: Game, s: Settlement, r: Resident, post: { x: number; y: number }, dt: number): boolean {
@@ -400,7 +400,7 @@ export function dropHero(g: Game): void {
 
 /**
  * 高い所の記録に合わせて、体の場所を置く：登り切って立っていれば上の立つ所、登り降りの途中は登り口（下から襲われる）。
- * 立つ所は建物の上（歩けない升目）なので、保存の時は登り口へ戻す（game.ts の save）。
+ * 立つ所は建物の上（歩けないマス）なので、保存の時は登り口へ戻す（game.ts の save）。
  */
 export function placeAloft(o: { x: number; y: number }, e: Aloft, top: { x: number; y: number } = e.perch): void {
   const p = e.h >= 1 && e.up !== false ? top : e.at;
@@ -457,7 +457,7 @@ export function callOf(g: Game, s: Settlement, x: number, y: number, post: { x: 
   if (!list) return null;
   let best: { x: number; y: number } | null = null, bd = CRY_R;
   for (const c of list) {
-    const d = Math.hypot(c.x - x, c.y - y); // 守り手ごとに毎コマ呼ぶので、読み込んだ関数を使わない
+    const d = Math.hypot(c.x - x, c.y - y); // 守り手ごとに毎フレーム呼ぶので、読み込んだ関数を使わない
     if (d < bd) { bd = d; best = { x: c.x, y: c.y }; }
   }
   // 叫びが届いた時だけ、持ち場のそばの敵を確かめる。
@@ -472,7 +472,7 @@ const STRUCK_T = 6, STRUCK_MAX = 4, STRUCK_SAME = 40, STRUCK_R = 230;
 /**
  * 柵が外から叩かれた（village.ts の damageBuilding から。破られる前。門は見張りがもとから内側に立つので数えない）。
  * 夜番と（持ち場の近くの）見張りがその内側へ寄り、届く高い所が近くにあれば登って射る（ユーザーと決めた「案A」）。
- * 柵越しには打てないので、破られた時にすぐ迎え撃つため。屍車・墓虫は毎コマ叩くので、軽く済ませる。
+ * 柵越しには打てないので、破られた時にすぐ迎え撃つため。屍車・墓虫は毎フレーム叩くので、軽く済ませる。
  */
 export function onStruck(g: Game, b: Building): void {
   if (isGate_(b.type)) return;
@@ -718,7 +718,7 @@ function dirOf(s: Settlement, x: number, y: number): string {
 }
 
 /**
- * くじ袋から一つ引く（袋が空になるまで同じ物を引かない。§15）。袋を詰め直す時は、世界の種と日と回数から作るくじで混ぜ、
+ * くじ袋から一つ引く（袋が空になるまで同じ物を引かない。§15）。袋を詰め直す時は、世界のシードと日と回数から作るくじで混ぜ、
  * 世界の成り行きのくじ（g.rng）は使わない（袋は保存しないので、読み込み直しても世界の流れが変わらないように）。
  */
 /** くじ袋から一言を引く（同じ言い方が続かないように。§15 の 4）。 */
@@ -793,7 +793,7 @@ function endRouse(g: Game, sid: number): void {
   g.watchRoused.delete(sid);
 }
 
-/** 毎コマ：柵の内に敵が入れば警鐘を鳴らし、敵がいなくなってしばらくしたら止める。 */
+/** 毎フレーム：柵の内に敵が入れば警鐘を鳴らし、敵がいなくなってしばらくしたら止める。 */
 export function update(g: Game, dt: number): void {
   g.watchT -= dt;
   const tick = g.watchT <= 0;
@@ -828,7 +828,7 @@ export function update(g: Game, dt: number): void {
 // ---- 前線（§44） ----
 
 /** 群れの来る方角の前線。a は集落から見た向き、wave は夜の何番目の波か、x・y は前線の真ん中（柵の内側）。 */
-export type Front = { a: number; wave: number; x: number; y: number; done?: boolean; /** 夜番ごとの前線の持ち場（毎コマ求め直さない） */ posts?: Map<number, { x: number; y: number } | null>; /** 持ち場の並びの元（見張り台の数・破れ目）と、それを見た時 */ shape?: number; shapeAt?: number; /** 前線の真ん中で石段に上がる夜番（ほかは地面に並び、そばに石段があっても上がらない） */ climber?: number; /** 輪の外で詰まって、来ないとみなした者（少し動いてはまた詰まるたびに、前線を作り直して叫ばないように） */ gone?: Set<number> };
+export type Front = { a: number; wave: number; x: number; y: number; done?: boolean; /** 夜番ごとの前線の持ち場（毎フレーム求め直さない） */ posts?: Map<number, { x: number; y: number } | null>; /** 持ち場の並びの元（見張り台の数・破れ目）と、それを見た時 */ shape?: number; shapeAt?: number; /** 前線の真ん中で石段に上がる夜番（ほかは地面に並び、そばに石段があっても上がらない） */ climber?: number; /** 輪の外で詰まって、来ないとみなした者（少し動いてはまた詰まるたびに、前線を作り直して叫ばないように） */ gone?: Set<number> };
 /** see は群れに気づく、集落の輪からの近さ。gap は前線に並ぶ者の間（輪に沿って）。 */
 export const FRONT = { see: 220, gap: 26 } as const;
 
@@ -935,8 +935,8 @@ function flankCry(g: Game, s: Settlement, u: Undead): void {
 export function frontPost(g: Game, s: Settlement, r: Resident): { x: number; y: number } | null {
   const f = g.watchFront.get(s.id);
   if (!f || f.done || g.sortieOut.has(r.id)) return null; // 打って出た者は前線に持ち場を持たない（§45）
-  // 前線ができてからは同じ所なので、夜番ごとに覚えておく（夜番ごとに毎コマ建物を見直さない）。
-  // 持ち場の並びの元（見張り台の数・破れ目）はコマごとに一度だけ見て、変われば（崩れた・直った・破れた）求め直す。
+  // 前線ができてからは同じ所なので、夜番ごとに覚えておく（夜番ごとに毎フレーム建物を見直さない）。
+  // 持ち場の並びの元（見張り台の数・破れ目）はフレームごとに一度だけ見て、変われば（崩れた・直った・破れた）求め直す。
   const now = g.clock.day * 1e5 + g.clock.t;
   if (f.shapeAt !== now) {
     f.shapeAt = now;
@@ -1055,7 +1055,7 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
   let best: { sid: number; perch: Perch } | null = null, bd = HERO_CLIMB_R;
   for (const s of g.settlements) {
     if (s.fallen || Math.abs(s.x - x) > 700 || Math.abs(s.y - y) > 700) continue; // 滅んだ集落の台には登らない（守る者も矢を作る者もいない）
-    // 毎コマ（F の札を出すか）呼ぶので、遠い建物は登り口を求める前に外す。
+    // 毎フレーム（F の札を出すか）呼ぶので、遠い建物は登り口を求める前に外す。
     const near = (b: Building) => { const m = 40 + b.w / 2; return Math.abs(b.x - x) < m && Math.abs(b.y - y) < m; };
     const feet: { x: number; y: number }[] = towers(g, s).filter(near).map((b) => towerSpot(g, b));
     for (const b of g.bOf(s)) if (hasStair(b) && near(b) && isStanding(b)) { const f = stairOf(b).foot; feet.push(standAt(g, f.x, f.y)); }

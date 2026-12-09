@@ -14,7 +14,7 @@ const days = Number(args[1] ?? 6);
 const mode = args[2] ?? 'fight';
 
 const g = new Game(seed, undefined, gameOpts);
-/** 自動操作の乱数。ゲームの g.rng とは別の種から作り、ゲームの成り行きを変えずに毎回同じ操作にする。 */
+/** 自動操作の乱数。ゲームの g.rng とは別のシードから作り、ゲームの成り行きを変えずに毎回同じ操作にする。 */
 const pilot = new Rng(seed ^ 0x5eed);
 const t0 = Date.now();
 const step = 1 / 30;

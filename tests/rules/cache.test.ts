@@ -38,7 +38,7 @@ describe('壺と木箱の置き場所', () => {
     expect(g.world.caches.some((c) => c.res)).toBe(true);
   });
 
-  test('同じ種の世界なら同じ所に同じ中身', () => {
+  test('同じシードの世界なら同じ所に同じ中身', () => {
     const a = newGame(), b = newGame();
     expect(a.world.caches).toEqual(b.world.caches);
   });

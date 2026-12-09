@@ -21,7 +21,7 @@ interface Bequest {
 
 // ---- 記録の形 ----
 
-/** 中身の確かめ（書き換えや壊れを見分けるための、簡単な指紋）。 */
+/** 中身のチェック（書き換えや壊れを見分けるための、簡単な指紋）。 */
 export function checksum(r: Omit<PersonRecord, 'check'>): string {
   const body = JSON.stringify([r.format, r.v, r.name, r.house, r.sex, r.age, r.job, r.look, r.world, r.events, r.death ?? null]);
   let h = 2166136261;

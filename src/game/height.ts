@@ -2,7 +2,7 @@
 // ゲームに高さの軸はなく、歩く・当たる・道は平面のまま。高さは場所ではなく状態で持ち、ここで一つの問いに答える。
 // 届くかもここの表だけで決める。狙いを選ぶ時も当てる時も、主人公も住民も、同じ問いを使う。
 // 状態は持たない（読むのは Game にある g.watchPerch と、体・住民・屍者の値だけ）。
-// 屍者が一体ずつ毎コマ呼ぶので、物を作らず、数字だけで答える。
+// 屍者が一体ずつ毎フレーム呼ぶので、物を作らず、数字だけで答える。
 import type { Game } from './game';
 import type { Resident, Undead, NpcKnight } from './types';
 import { PROWLING as PROWLING_ } from './constants';
@@ -27,7 +27,7 @@ export type Level = typeof H_GONE | typeof H_GROUND | typeof H_CLIMB | typeof H_
 interface Up { h: number; up?: boolean; hero?: true }
 
 /**
- * 登り切った所（台の縁・壁の上）に着く進み（h）。描く側はここから、上っている建物より後に描き、胸壁で体を隠す。
+ * 登り切った所（台の縁・壁の上）に着く進み（h）。描画側はここから、上っている建物より後に描き、胸壁で体を隠す。
  * 上の見張りの目・手にする弓もここから。下から届かなくなるのは、立つ所まで進んだ時（H_PERCH）。
  */
 export const TOP_AT = 0.85;
@@ -156,7 +156,7 @@ export function hits(w: Weapon, u: Undead): boolean {
 }
 
 /**
- * 屍者を描く高さ（地面からの z）。描く側はここを読む。hop は人狼が柵を跳ぶ秒（undead.ts の BEAST.hop）、
+ * 屍者を描く高さ（地面からの z）。描画側はここを読む。hop は人狼が柵を跳ぶ秒（undead.ts の BEAST.hop）、
  * time は揺れ（死霊の漂い・落ちかけの吊られ屍の震え）にだけ使う。屍犬の跳びかかりは低く、地面に描く（地上の扱い）。
  */
 export function undeadZ(u: Undead, hop: number, time: number): number {

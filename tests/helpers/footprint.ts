@@ -1,5 +1,5 @@
 // 模型の上から見た形（足あと）の表を、模型から作る（src/game/footprint.ts）。
-// 確かめ（tests/rules/footprint.test.ts）が表と見比べ、道具（npm run gen:footprints）が表を書き直す。
+// テスト（tests/rules/footprint.test.ts）が表と見比べ、道具（npm run gen:footprints）が表を書き直す。
 import { buildModel, MODEL_VARIANTS, type ModelName } from '../../src/art/models';
 import { footSources, FOOT_MIN_H } from '../../src/game/footprint';
 import { BUILD_DEFS, BODY_MIN_Z, isWall } from '../../src/game/buildings';

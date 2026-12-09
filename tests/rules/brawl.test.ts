@@ -203,7 +203,7 @@ describe('騎士（§47）', () => {
     const z = UndeadSys.spawn(g, 'zombie', at.x + 16, at.y, -1);
     z.hp = z.maxHp = 9999;
     z.targetKind = 'npc'; z.targetId = n.id; z.winding = true; z.attackT = 0; z.cooldown = 0;
-    // この振りかぶりは弾かずに跳ぶと決めておく（どう応じるかはくじ。弾く方は「パリィ」の確かめで見る）。
+    // この振りかぶりは弾かずに跳ぶと決めておく（どう応じるかはくじ。弾く方は「パリィ」のテストで見る）。
     g.parryPlan.set(`n${n.id}`, { last: -1e9, plans: [{ foe: z.id, start: Residents.nowOf(g), parry: false, dodge: true, end: Residents.nowOf(g) + 9 }] });
     const hp = n.hp;
     // 斬らせず（斬れば屍者が怯んで振りかぶりが止む）、下がるかだけを見る。
@@ -226,7 +226,7 @@ describe('騎士（§47）', () => {
 });
 
 describe('パリィ（§44・§47）', () => {
-  test('弾きにいく見込みは、技が高いほど・気づいてからの余裕があるほど高く、深手では低い。くじの重みは原因から決まり、いつも弾くことはない', () => {
+  test('弾きにいく確率は、技が高いほど・気づいてからの余裕があるほど高く、深手では低い。くじの重みは原因から決まり、いつも弾くことはない', () => {
     expect(parryChance(90, 0.3, false)).toBeGreaterThan(parryChance(20, 0.3, false));
     expect(parryChance(60, 0.4, false)).toBeGreaterThan(parryChance(60, 0.05, false));
     expect(parryChance(60, 0.3, true)).toBeLessThan(parryChance(60, 0.3, false));
@@ -439,7 +439,7 @@ describe('連撃（§44）', () => {
     run(g, 6, { each: () => {
       a.x = at.x + 22; a.y = at.y - 10; b.x = at.x + 22; b.y = at.y + 10;
       for (const z of [a, b]) { z.cooldown = 99; z.winding = false; z.targetKind = 'npc'; z.targetId = n.id; }
-      n.stamina = undefined; // 段の並びだけを見る（スタミナ切れで切れるのは別の確かめ）
+      n.stamina = undefined; // 段の並びだけを見る（スタミナ切れで切れるのは別のテスト）
       if (n.action === 'attack' && was !== 'attack') steps.push(n.combo ?? 0);
       was = n.action;
     } });
@@ -491,8 +491,8 @@ describe('道の見つからない敵（§46）', () => {
   }
 
   /**
-   * (x, y) の升のまわり（2 升離れた一回り）を建物の升で囲む（柵と家に挟まれた袋と同じ）。陸の塊は建物と柵を見ずに数える（baseNav）ので、
-   * 本物の袋と同じく陸の塊では袋と分からず、道探しは上限まで探す。戻す関数を返す。
+   * (x, y) のマスのまわり（2 マス離れた一回り）を建物のマスで囲む（柵と家に挟まれた袋と同じ）。陸の塊は建物と柵を見ずに数える（baseNav）ので、
+   * 本物の袋と同じく陸の塊では袋と分からず、経路探索は上限まで探す。戻す関数を返す。
    */
   function boxIn(g: Game, x: number, y: number): () => void {
     const w = g.world, c = w.cellOf(x, y), cx = c % GRID_W, cy = (c / GRID_W) | 0;
@@ -507,7 +507,7 @@ describe('道の見つからない敵（§46）', () => {
     return () => { for (const { k, v } of ring) w.nav[k] = v; w.navVersion++; };
   }
 
-  test('寄る道が見つからない敵は、道探しを上限で打ち切って少しの間狙わず、届く別の敵へ向かう。間が過ぎればまた狙い、夜明けに忘れる', () => {
+  test('寄る道が見つからない敵は、経路探索を上限で打ち切って少しの間狙わず、届く別の敵へ向かう。間が過ぎればまた狙い、夜明けに忘れる', () => {
     const { g, s, r, f1, f2 } = scene();
     const q1 = f1, q2 = f2;
     const unbox = boxIn(g, q1.x, q1.y);
@@ -517,8 +517,8 @@ describe('道の見つからない敵（§46）', () => {
     let p2 = { x: s.x + 3000, y: s.y };
     const pin = () => { for (const [z, p] of [[z1, q1], [z2, p2]] as const) { z.x = p.x; z.y = p.y; z.targetKind = 'none'; } r.hp = 1000; };
     try {
-      // 最初のコマで寄る道を探し、上限で打ち切って、その敵を狙わなくなる。
-      // （柵の内に入った敵には警鐘が鳴り、ほかの夜番は警鐘の所へ歩くので、道探しの升目の数はこの人のものだけを見られない。）
+      // 最初のフレームで寄る道を探し、上限で打ち切って、その敵を狙わなくなる。
+      // （柵の内に入った敵には警鐘が鳴り、ほかの夜番は警鐘の所へ歩くので、経路探索のマスの数はこの人のものだけを見られない。）
       pin();
       g.update(1 / 60, null);
       expect(g.watchFoeSkip.get(r.id)?.has(z1.id)).toBe(true);
@@ -531,7 +531,7 @@ describe('道の見つからない敵（§46）', () => {
       expect(g.watchFoe.get(r.id)).toBe(z2.id);
       expect(Math.hypot(r.x - q2.x, r.y - q2.y)).toBeLessThan(40);
     } finally {
-      // 囲みを解く（死霊が袋から出てきたのと同じ。確かめが途中で落ちても、世界の歩行格子を戻す）。
+      // 囲みを解く（死霊が袋から出てきたのと同じ。テストが途中で落ちても、世界の歩行グリッドを戻す）。
       unbox();
     }
     // 囲みが解け、届く敵がいなくなっても、間が過ぎるまでは狙わず、過ぎた後にまた狙って向かう。
@@ -608,7 +608,7 @@ describe('道の見つからない敵（§46）', () => {
 });
 
 describe('予兆を読んで跳び退く（§44・§47）', () => {
-  test('跳ぶ見込みは、技が高いほど・余裕があるほど高く、深手では低い。いつも跳べることはない', () => {
+  test('跳ぶ確率は、技が高いほど・余裕があるほど高く、深手では低い。いつも跳べることはない', () => {
     expect(dodgeChance(90, 0.3, false)).toBeGreaterThan(dodgeChance(20, 0.3, false));
     expect(dodgeChance(60, 0.4, false)).toBeGreaterThan(dodgeChance(60, 0.05, false));
     expect(dodgeChance(60, 0.3, true)).toBeLessThan(dodgeChance(60, 0.3, false));

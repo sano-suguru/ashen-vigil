@@ -10,7 +10,7 @@ import { GRID_W, GRID_H } from '../../src/game/constants';
 import * as Village from '../../src/game/village';
 import { newGame, toDusk, run, STEP } from '../helpers/game';
 
-/** 世界の端から離れた、川と浅瀬の格子。 */
+/** 世界の端から離れた、川と浅瀬のグリッド。 */
 function riverCells(g: Game): { water: number; ford: number } {
   const inner = (k: number) => { const gx = k % GRID_W, gy = Math.floor(k / GRID_W); return gx > 4 && gy > 4 && gx < GRID_W - 5 && gy < GRID_H - 5; };
   return { water: g.world.ground.findIndex((v, k) => v === G_WATER && inner(k)), ford: g.world.ground.findIndex((v, k) => v === G_FORD && inner(k)) };
@@ -61,7 +61,7 @@ describe('川', () => {
     if (ford >= 0) expect(g.world.baseNav[ford]).toBe(N_BLOCK);
   });
 
-  test('夜明けに天候を決め、川の様子は続くコマで変え、獣はその後に増やす（夜明けのコマを軽くする）', () => {
+  test('夜明けに天候を決め、川の様子は続くフレームで変え、獣はその後に増やす（夜明けのフレームを軽くする）', () => {
     const g = newGame();
     const d = g.clock.day;
     g.clock.t = dayLen(g.cal, d) + nightLen(g.cal, d) - STEP / 2;
@@ -77,21 +77,21 @@ describe('川', () => {
     expect(g.world.snowMul).toBe(g.weather === 'snow' ? 0.85 : 1);
     // 必ず川の様子が変わるように、いまの様子をずらしておく。
     if (g.world.riverMode === want) g.world.setRiverMode(want === 'frozen' ? 'normal' : 'frozen');
-    // 次のコマは木の伐採と育ち。川はまだ変えない。
+    // 次のフレームは木の伐採と育ち。川はまだ変えない。
     g.update(STEP, null);
     expect(g.world.riverMode).not.toBe(want);
-    // その次のコマの終わりに川を変える（同じコマの住民に、陸のつながりを数え直させない）。獣はまだ増やさない。
+    // その次のフレームの終わりに川を変える（同じフレームの住民に、陸のつながりを数え直させない）。獣はまだ増やさない。
     g.update(STEP, null);
     expect(g.world.riverMode).toBe(want);
     expect(g.dawnStage).toBe(2);
-    // 歩行格子は作り直さない（水の升目だけ直した格子が、作り直した格子と同じ）。
+    // 歩行グリッドは作り直さない（水のマスだけ直したグリッドが、作り直したグリッドと同じ）。
     expect(g.navDirty).toBe(false);
     const nav = g.world.nav.slice(), owner = g.world.navOwner.slice();
     Village.rebuildNav(g);
     let diff = 0;
     for (let k = 0; k < nav.length; k++) if (nav[k] !== g.world.nav[k] || owner[k] !== g.world.navOwner[k]) diff++;
     expect(diff).toBe(0);
-    // 次のコマで陸のつながりを数え直し、その次のコマで獣を増やす（重い二つを一コマに重ねない）。
+    // 次のフレームで陸のつながりを数え直し、その次のフレームで獣を増やす（重い二つを 1 フレームに重ねない）。
     g.update(STEP, null);
     expect(g.dawnStage).toBe(1);
     const before = g.animals.length;

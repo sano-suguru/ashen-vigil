@@ -2,7 +2,7 @@
 // ドット絵と同じ形の Sprite（画像と足元の位置）にして返す。1 単位＝1 画素なので、ドット絵と同じ拡大率で描ける。
 //
 // 角度：ワールドの向き（atan2(dy, dx)）とカメラの回りから、画面の上での向きを 16 方向に丸める。番号 0 がこちら（画面の下）を向く。
-// 焼くのは重いので、1 コマに新しく焼く数に上限を置く（beginFrame）。上限を越えたら、同じ姿の近い角度の焼いた絵で代わりに描く。
+// 焼くのは重いので、1 フレームに新しく焼く数に上限を置く（beginFrame）。上限を越えたら、同じ姿の近い角度の焼いた絵で代わりに描く。
 import { bake, bakeTrail, flameSprite, project, type Baked, type Model, type V3 } from './stack/kit';
 import { skeleton, skTrail, bannerSkel, bones, SK_POSES } from './stack/skeleton';
 import { knight, knTrail, knFlame, knightCorpse, deadKnight, knightWork, knWorkTrail, plantedTorch, PLANTED_FLAME, KN_POSES, type KnPose, type Off, type KnGear, type KnWork } from './stack/knight';
@@ -53,17 +53,17 @@ const wrap = (f: number, n: number) => ((Math.trunc(f) % n) + n) % n;
 interface Layer { b: Baked; dx: number; dy: number }
 const sprites = new Map<string, Sprite>();
 const MAX_SPRITES = 3000;
-/** このコマにまだ新しく焼ける数。 */
+/** このフレームにまだ新しく焼ける数。 */
 let budget = Infinity;
 
-/** 描く前に呼ぶ。1 コマに新しく焼く数の上限を決める（焼いた絵はとっておくので、すぐに全部そろう）。 */
+/** 描く前に呼ぶ。1 フレームに新しく焼く数の上限を決める（焼いた絵はとっておくので、すぐに全部そろう）。 */
 export function beginFrame(maxNew = 6): void {
   budget = maxNew;
 }
 
 /**
  * 絵を返す。base は姿まで決めた名前、step は角度の番号。なければ make で層を作って 1 枚にまとめる。
- * 焼く数の上限を越えたコマでは、同じ姿の近い角度の絵（あれば）で代わりに描く。
+ * 焼く数の上限を越えたフレームでは、同じ姿の近い角度の絵（あれば）で代わりに描く。
  */
 function figure(base: string, step: number, make: (a: number) => Layer[]): Sprite {
   const key = `${base}|${step}`;
@@ -115,7 +115,7 @@ const gearKey = (g: KnGear) => `${Math.max(0, Math.min(2, g.sword))}${Math.max(0
 // 騎士
 // ---------------------------------------------------------------------------------------------
 
-/** 騎士（主人公の騎士・NPC の騎士）。松明の炎は止まった姿勢でも生の frame でゆらぐ（ドット絵と同じ）。flick を渡せば炎はそれでゆらぐ（体のコマと別に）。 */
+/** 騎士（主人公の騎士・NPC の騎士）。松明の炎は止まった姿勢でも生の frame でゆらぐ（ドット絵と同じ）。flick を渡せば炎はそれでゆらぐ（体のフレームと別に）。 */
 export function knightFigure(off: Off, step: number, pose: KnPose, frame: number, gear: KnGear, hurt = false, flick?: number): Sprite {
   const f = wrap(frame, frames(KN_POSES, pose)), phase = off === 'torch' ? wrap(flick ?? frame, 4) : 0, g = gearKey(gear);
   const sag = hurt && (pose === 'idle' || pose === 'walk'); // 深手は立つ・歩く時に体を沈め、剣と盾を下げる（§40）
@@ -125,7 +125,7 @@ export function knightFigure(off: Off, step: number, pose: KnPose, frame: number
   }));
 }
 
-/** 木を伐る・石を割る騎士（住民と同じ働く姿の 4 コマ。両手で道具を握るので、盾・松明は持たない）。 */
+/** 木を伐る・石を割る騎士（住民と同じ働く姿の 4 フレーム。両手で道具を握るので、盾・松明は持たない）。 */
 export function knightWorkFigure(hold: KnWork, step: number, frame: number, gear: KnGear): Sprite {
   const f = wrap(frame, 4), name = `knw:${hold}:${f}:${gearKey(gear)}`;
   return figure(name, step, (a) => layers(name, knightWork(hold, f, gear), a, { trail: knWorkTrail(hold, f), arc: RES_ARC }));
@@ -178,7 +178,7 @@ export function heroFigure(look: ResidentLook, off: Off, weapon: HeroWeapon, ste
 }
 
 /**
- * 騎士でない主人公が手を動かす作業の姿（木を伐る時は斧）。住民の働く姿（4 コマ）と同じ組み立てで、鍛冶場の鎧・傷の姿はそのまま。
+ * 騎士でない主人公が手を動かす作業の姿（木を伐る時は斧）。住民の働く姿（4 フレーム）と同じ組み立てで、鍛冶場の鎧・傷の姿はそのまま。
  * 斧は両手で振るので、左手の丸盾・松明は持たない。
  */
 export function heroWorkFigure(look: ResidentLook, hold: Hold | undefined, step: number, frame: number, armorTier = 0, sick = false, mark: Wound = {}): Sprite {
@@ -251,7 +251,7 @@ export function bonesFigure(step: number): Sprite {
   return figure('bones', step, (a) => layers('bones', bones(), a));
 }
 
-/** 穢れの樹の根：予兆（割れる土。2 コマ）と、突き出た根。 */
+/** 穢れの樹の根：予兆（割れる土。2 フレーム）と、突き出た根。 */
 export function rootFigure(spike: boolean, step: number, frame = 0): Sprite {
   const kind = spike ? 'root' : 'mound', f = wrap(frame, frames(ROOT_POSES, kind));
   const name = `root:${kind}:${f}`;

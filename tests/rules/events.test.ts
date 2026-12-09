@@ -234,7 +234,7 @@ describe('匿われた感染者から移らない人（§26 K2・§40）', () =>
     // 毎晩、夜番に立った（夜明けで日付が進むので、昨夜の夜番になる）。
     const night = () => g.watchServed.set(watcher.id, { n: 1, last: g.clock.day });
     expect(dawns(60, night, () => priest.infectedDay != null || watcher.infectedDay != null)).toBe(false);
-    // 同じ家で眠った人には、いずれ移る（確かめが空回りしていない）。
+    // 同じ家で眠った人には、いずれ移る（テストが空回りしていない）。
     const mate = g.makeResident(s.id, 'f', 30, 'farmer', 'born', s.x, s.y);
     mate.homeId = other.id;
     expect(dawns(60, night, () => mate.infectedDay != null)).toBe(true);

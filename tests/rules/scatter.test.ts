@@ -1,4 +1,4 @@
-// 地面に散らす飾り（草むら・石・骨）：置き場所は種と座標で決まり、集落の中は建物・柵の際だけ、焦げ跡では草が消え、穢れた地面では枯れる（設計書 §10）。
+// 地面に散らす飾り（草むら・石・骨）：置き場所はシードと座標で決まり、集落の中は建物・柵の際だけ、焦げ跡では草が消え、穢れた地面では枯れる（設計書 §10）。
 // 野では原因の層と群れで置き、道と見るべき所のまわりは空ける（設計書 §15 の置き場所の決まり 3〜5）。
 import { describe, expect, test } from 'vitest';
 import { decorIn, DECOR_CELL, type Decor } from '../../src/render/scatter';
@@ -8,7 +8,7 @@ import { newGame, run, fencedOf } from '../helpers/game';
 import * as Places from '../../src/game/settlement';
 import type { Game } from '../../src/game/game';
 
-/** 中心のまわり（r 以内）の升目の飾りをすべて集める。 */
+/** 中心のまわり（r 以内）のマスの飾りをすべて集める。 */
 function around(g: Game | { world: World }, x: number, y: number, r: number): Decor[] {
   const out: Decor[] = [];
   for (let cy = Math.floor((y - r) / DECOR_CELL); cy <= Math.floor((y + r) / DECOR_CELL); cy++)
@@ -18,7 +18,7 @@ function around(g: Game | { world: World }, x: number, y: number, r: number): De
 const cellOf = (d: { x: number; y: number }) => Math.floor(d.x / CELL) + Math.floor(d.y / CELL) * GRID_W;
 
 describe('飾りの置き場所', () => {
-  test('同じ種なら同じ所に同じ物が出る', () => {
+  test('同じシードなら同じ所に同じ物が出る', () => {
     const a = newGame(), b = newGame();
     expect(around(a, a.home.x + 500, a.home.y, 300)).toEqual(around(b, b.home.x + 500, b.home.y, 300));
   });
@@ -32,7 +32,7 @@ describe('飾りの置き場所', () => {
 
   test('集落の中では、建物・柵の際だけに置き、門のそばと骨は置かない', () => {
     const g = newGame();
-    run(g, 0.1); // 建物と柵を通れない所の格子に入れる
+    run(g, 0.1); // 建物と柵を通れない所のグリッドに入れる
     const ds = around(g, g.home.x, g.home.y, 260).filter((d) => g.world.ground[cellOf(d)] === G_VILLAGE);
     expect(ds.length).toBeGreaterThan(0);
     for (const d of ds) {
@@ -120,7 +120,7 @@ describe('野の飾りの置き方（§15 の置き場所の決まり 3〜5）',
     expect(mean).toBeLessThan(uniform * 0.5);
   });
 
-  test('何もない所がある（空の升目が、同じ数を一様に散らした時よりずっと多い）', () => {
+  test('何もない所がある（空のマスが、同じ数を一様に散らした時よりずっと多い）', () => {
     const C = 60, side = Math.ceil(1800 / C), cells = new Set<string>();
     for (const d of big) cells.add(`${Math.floor(d.x / C)},${Math.floor(d.y / C)}`);
     const empty = 1 - cells.size / (side * side);

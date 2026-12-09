@@ -1,4 +1,4 @@
-// 世界の広さを変えた時の重さを測る（設計の検討用）。
+// 世界の広さを変えた時の負荷を測る（設計の検討用）。
 // 使い方：npm run bench:world（tools/sim/bench-world.mjs が、広さを変えて何度か呼ぶ）
 // 第3段階から：地面は見えている所だけを焼き、アンデッドの進路は集落の周りだけを計算する。
 import { Game } from '../../src/game/game';
@@ -20,7 +20,7 @@ const noop = { setTransform() {}, drawImage() {}, imageSmoothingEnabled: false }
 ground.draw(noop, [1, 0, 0, 1, 0, 0], { x0: k.x - 700, y0: k.y - 450, x1: k.x + 700, y1: k.y + 450 });
 const groundMs = t() - a;
 const groundChunks = ground.count;
-// 進路：集落一つの周りの流れ場。
+// 進路：集落一つの周りのフローフィールド。
 a = t();
 UndeadSys.computeFlow(g, g.home);
 const flowMs = t() - a;

@@ -472,7 +472,7 @@ describe('主人公が NPC の騎士の挑戦に加わる（§26 J）', () => {
     // 祭壇の前に騎士と主人公を置き、挑ませる。
     g.siteState[st.id].guardDay = g.clock.day;
     g.body.x = st.altarX + 30; g.body.y = st.altarY + 150;
-    // 詳しさの切り替えが落ち着いてから、騎士を祭壇の前に置いて挑ませる。
+    // LODが落ち着いてから、騎士を祭壇の前に置いて挑ませる。
     run(g, 1.5);
     g.undead = g.undead.filter((u) => u.leash !== st.id);
     n.x = st.altarX; n.y = st.altarY + 40;
@@ -501,7 +501,7 @@ describe('NPC の騎士は、近づけない敵を諦める（§31）', () => {
   test('道はあっても突き当たって歩けない敵は、しばらくで諦める（門を待つ間より長く）', () => {
     const g = newGame();
     const { s, n } = night(g);
-    // 敵を、歩けない升目で囲む（人は届かない。敵は動かない）。
+    // 敵を、歩けないマスで囲む（人は届かない。敵は動かない）。
     const ux = s.x, uy = s.y - 60;
     for (let y = uy - 24; y <= uy + 24; y += CELL)
       for (let x = ux - 24; x <= ux + 24; x += CELL) {

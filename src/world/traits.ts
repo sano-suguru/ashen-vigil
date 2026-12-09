@@ -1,4 +1,4 @@
-// 世界の性格（設計書 §16・§17）。世界ごとに一つ（3 割の見込みで二つ）引く。
+// 世界の性格（設計書 §16・§17）。世界ごとに一つ（3 割の確率で二つ）引く。
 import { DAYS_PER_SEASON, LONG_WINTER_DAYS } from '../game/constants';
 // 性格は地形づくりの最初に効かせ、土地の広さと数字の両方を変える（§15 の 1・5：原因から結果を作る）。
 import type { Rng } from '../core/rng';
@@ -81,7 +81,7 @@ export function modsOf(traits: TraitId[]): WorldMods {
   return m;
 }
 
-/** 性格を引く：一つ、3 割の見込みで二つ目（ぶつかる物は引かない）。 */
+/** 性格を引く：一つ、3 割の確率で二つ目（ぶつかる物は引かない）。 */
 export function rollTraits(rng: Rng): TraitId[] {
   const first = rng.pick(TRAIT_IDS);
   const out: TraitId[] = [first];

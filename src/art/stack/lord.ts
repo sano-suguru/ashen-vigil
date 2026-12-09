@@ -51,7 +51,7 @@ function rigOf(pose: LdPose, f: number): Rig {
   return r;
 }
 
-/** 攻撃 2 コマ目の軌跡：体の前を、腰の高さで大きく横に薙ぐ（ドット絵の大きな弧）。 */
+/** 攻撃 2 フレーム目の軌跡：体の前を、腰の高さで大きく横に薙ぐ（ドット絵の大きな弧）。 */
 export function ldTrail(pose: LdPose, f: number): { p: V3; w: number }[] | null {
   if (pose !== 'attack' || f !== 1) return null;
   const c: V3 = [0, 1.5, 18.5], out: { p: V3; w: number }[] = [];
@@ -67,7 +67,7 @@ export function lord(pose: LdPose, f: number, r = 1): Model {
   const key = `${pose}:${f}:${r}`;
   let m = cache.get(key);
   if (!m) {
-    // 倒れ：ドット絵と同じく歩き 2 コマ目の姿（大剣を下げた姿）を仰向けに寝かせる。
+    // 倒れ：ドット絵と同じく歩き 2 フレーム目の姿（大剣を下げた姿）を仰向けに寝かせる。
     m = pose === 'down' ? laid(build({ ...rigOf('walk', 1), blade: [0, 0.1, -1], handR: [-9.5, 1.2, 16] }, r, 0), 16) : build(rigOf(pose, f), r, f);
     cache.set(key, m);
   }

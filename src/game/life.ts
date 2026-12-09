@@ -1,4 +1,4 @@
-// 世界の暮らし：詳しさの切り替え、遠くの集落を数字で進めること、開拓者・移り住み・流れ者、数字の襲撃。設計書 §3・§14。
+// 世界の暮らし：LOD、遠くの集落を数字で進めること、開拓者・移り住み・流れ者、数字の襲撃。設計書 §3・§14。
 //   - 主人公の近く（DETAIL_NEAR）の集落は、住民一人ずつ歩いて暮らす（residents.ts）。
 //   - 遠く（DETAIL_FAR より遠い）の集落は、住民の位置を止め、仕事の量・食べる量・建てる早さ・夜襲の被害を数字で進める。
 //     住民の名前・家族・記録はそのまま残るので、近づけばまた一人ずつ動き出す。
@@ -36,7 +36,7 @@ const DETAIL_CAP = 100;
 /** 遠くの集落を進める間隔（秒）。 */
 const ABSTRACT_STEP = 5;
 
-// ---- 詳しさの切り替え ----
+// ---- LOD ----
 
 /** 詳しさを決める中心：主人公。倒れている間は、画面が映している聖堂。 */
 export function detailFocus(g: Game): { x: number; y: number } {
@@ -309,8 +309,8 @@ export function resolveRaid(g: Game, s: Settlement, power: number, size: RaidSiz
   // 死者。騎士から、次に見張りから倒れる（§29：群れと主に真っ先に立たされる）。
   // 鐘で早く籠もった集落は、死者が一人少ない（§26 G）。
   let deaths = Math.max(0, Math.floor(excess / 9 + g.rng.next() * 0.7) - (s.belledDay === g.clock.day - 1 || s.belledDay === g.clock.day ? 1 : 0));
-  // 大群の夜は、騎士が倒れる見込みが上がる。
-  // 大群は季節ごとに必ず来るので、前のまれな「大きな群れ」（35%）より見込みを下げる（§33 の 13）。
+  // 大群の夜は、騎士が倒れる確率が上がる。
+  // 大群は季節ごとに必ず来るので、前のまれな「大きな群れ」（35%）より確率を下げる（§33 の 13）。
   if (size === 'horde' && deaths === 0 && knightsOf(g, s).length && excess > 4 && g.rng.chance(0.12)) deaths = 1;
   // 主人公の体は、その場にいる（数字の夜襲の的にはならない。§26）。
   const front = (r: Resident) => (r.job === 'knight' ? 2 : r.job === 'watchman' ? 1 : 0);

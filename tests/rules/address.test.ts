@@ -43,7 +43,7 @@ function knight(g: Game): Resident {
   return r;
 }
 
-/** 多くの種で言葉を引き、出た物をすべて集める。 */
+/** 多くのシードで言葉を引き、出た物をすべて集める。 */
 function lines(c: LineContext): Set<string> {
   const out = new Set<string>();
   for (let seed = 1; seed <= 3000; seed++) out.add(pickLine(new Rng(seed), c));

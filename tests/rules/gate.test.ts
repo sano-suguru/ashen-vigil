@@ -24,7 +24,7 @@ function gateOf(g: Game): { s: Settlement; b: Building } {
   return { s, b };
 }
 
-/** 門の升目の値（どれも同じはず）。 */
+/** 門のマスの値（どれも同じはず）。 */
 function cellsOf(g: Game, b: Building): number[] {
   return g.gateCells.get(b.id)!.map((k) => g.world.nav[k]);
 }
@@ -42,7 +42,7 @@ function away(g: Game, s: Settlement): void {
 }
 
 describe('門の開け閉め（§31）', () => {
-  test('門は夜明けに開き、日暮れに閉まる。開いている門の升目は誰でも通れ、閉じた門の升目は通れない', () => {
+  test('門は夜明けに開き、日暮れに閉まる。開いている門のマスは誰でも通れ、閉じた門のマスは通れない', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -85,7 +85,7 @@ describe('門の開け閉め（§31）', () => {
     expect(cellsOf(g, b).every((v) => v === N_FREE)).toBe(true);
   });
 
-  test('開け閉めでは住民の道を引き直さない（歩ける升目の版は変わらない）', () => {
+  test('開け閉めでは住民の道を引き直さない（歩けるマスの版は変わらない）', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -118,12 +118,12 @@ describe('門の開け閉め（§31）', () => {
     const door = g.gateCells.get(b.id)!;
     expect(door.length, '戸の升目がある').toBeGreaterThan(0);
     expect(door.every((k) => w.nav[k] === N_FREE)).toBe(true);
-    // 門の升目のうち戸でない所（門柱）は、開いていても塞がっている。
+    // 門のマスのうち戸でない所（門柱）は、開いていても塞がっている。
     const posts: number[] = [];
     for (let k = 0; k < w.navOwner.length; k++) if (w.navOwner[k] === b.id && !door.includes(k)) posts.push(k);
     expect(posts.length, '門柱の升目がある').toBeGreaterThan(0);
     expect(posts.every((k) => w.nav[k] === N_WALL)).toBe(true);
-    // 門柱の升目へ外からまっすぐ（升目の並びに沿って）歩いても、そこで止まる。
+    // 門柱のマスへ外からまっすぐ（マスの並びに沿って）歩いても、そこで止まる。
     let nx = -Math.sin(b.rot), ny = Math.cos(b.rot);
     if (nx * (s.x - b.x) + ny * (s.y - b.y) < 0) { nx = -nx; ny = -ny; }
     const sx = Math.abs(nx) >= Math.abs(ny) ? Math.sign(nx) : 0, sy = sx === 0 ? Math.sign(ny) : 0;
@@ -134,7 +134,7 @@ describe('門の開け閉め（§31）', () => {
     g.body.x = pc.x - sx * 2 * CELL; g.body.y = pc.y - sy * 2 * CELL;
     run(g, 1.5, { input: () => walk(g, sx, sy) });
     expect(w.cellOf(g.body.x, g.body.y), '門柱の手前で止まる').toBe(post - step);
-    // 戸の升目なら通れる。
+    // 戸のマスなら通れる。
     const through = door.find((k) => w.nav[k - step] === N_FREE && w.nav[k + step] === N_FREE);
     expect(through, '前後が空いた戸の升目').toBeDefined();
     const dc = cellCenter(through!);
@@ -190,7 +190,7 @@ describe('門の開け閉め（§31）', () => {
     const t = findTarget(g);
     expect(t?.kind).toBe('gate');
     expect(promptText(t!, g).text).toBe('F：門を開ける');
-    // 閉じている時の、門の外からの流れ場の遠さ（門を壊す手間が乗る）。
+    // 閉じている時の、門の外からのフローフィールドの遠さ（門を壊す手間が乗る）。
     g.flowDirty = true;
     UndeadSys.computeFlow(g, s);
     const probe = side(s, b, 24);
@@ -319,7 +319,7 @@ describe('門の開け閉め（§31）', () => {
       each: () => {
         if (g.gateAjar.has(b.id)) {
           ajar = true;
-          // 少し開いている間、門の升目はアンデッドにも通れる。
+          // 少し開いている間、門のマスはアンデッドにも通れる。
           if (cellsOf(g, b).every((v) => v === N_FREE)) undeadOk = true;
         }
       },
@@ -413,7 +413,7 @@ describe('門の開け閉め（§31）', () => {
     run(g, 10, {
       each: () => {
         if (g.gateAjar.has(b.id)) opened = true;
-        // 傷を負ったこのコマに、騎士と屍者の間に柵か閉じた門があれば、壁越しに斬ったことになる。
+        // 傷を負ったこのフレームに、騎士と屍者の間に柵か閉じた門があれば、壁越しに斬ったことになる。
         if (u.hp < last && wallBetween(g.world, n.x, n.y, u.x, u.y)) hitThrough = true;
         last = u.hp;
       },

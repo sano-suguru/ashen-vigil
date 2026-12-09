@@ -3,17 +3,17 @@
 // 置き場所は §15 に従い、原因から決める：農地の畑の跡（草の種）に多く、森の縁の草地と集落の地面にもいる。森の奥（梢にいて見えない）・道・水・灰の荒野・穢れた地面にはいない。
 // 大きなうねりで濃い所と何もない所を作り、季節（冬は少なく、群れは大きい）・天気（雨と嵐の日はいない）・昼の明るさで数が変わる。
 // 環境音（§19）の、農地の昼の雲雀・森の昼の鳥と同じ所に姿を置く。
-// 群れのいる所は世界の升目ごとに決まり（覚えておかない）、飛び立った・降りてくる間の動きだけを描く側が覚える（ゲームの状態には触れない）。
+// 群れのいる所は世界のマスごとに決まり（覚えておかない）、飛び立った・降りてくる間の動きだけを描画側が覚える（ゲームの状態には触れない）。
 import { G_FIELD as G_FIELD_, G_GRASS as G_GRASS_, G_FOREST as G_FOREST_, G_VILLAGE as G_VILLAGE_, G_GRAVE as G_GRAVE_, G_RUIN as G_RUIN_, G_SWAMP as G_SWAMP_ } from '../world/world';
 import { B_ASH as B_ASH_, B_BATTLE as B_BATTLE_, B_HIGH as B_HIGH_, B_SWAMP as B_SWAMP_ } from '../world/terrain';
 import type { Weather } from '../game/types';
-// 升目ごとに何度も読むので、手元に写す（CLAUDE.md）。
+// マスごとに何度も読むので、手元に写す（CLAUDE.md）。
 const G_FIELD = G_FIELD_, G_GRASS = G_GRASS_, G_FOREST = G_FOREST_, G_VILLAGE = G_VILLAGE_, G_GRAVE = G_GRAVE_, G_RUIN = G_RUIN_, G_SWAMP = G_SWAMP_;
 const B_ASH = B_ASH_, B_BATTLE = B_BATTLE_, B_HIGH = B_HIGH_, B_SWAMP = B_SWAMP_;
 
-/** 群れを置く升目の大きさ（ワールド単位）。一つの升目に群れは一つまで（群れの間に空白が残る）。 */
+/** 群れを置くマスの大きさ（ワールド単位）。一つのマスに群れは一つまで（群れの間に空白が残る）。 */
 export const CELL = 160;
-/** 濃い所と何もない所のうねりの大きさ（升目の数）。 */
+/** 濃い所と何もない所のうねりの大きさ（マスの数）。 */
 const WAVE = 5;
 /** 季節（春・夏・秋・冬）ごとの多さ。 */
 const SEASON = [1, 1, 0.8, 0.4];
@@ -52,7 +52,7 @@ export function hash(a: number, b: number, c: number): number {
   return (h >>> 0) / 4294967296;
 }
 
-/** 升目より大きなうねり 0..1（なめらかにつないだ値の格子）。 */
+/** マスより大きなうねり 0..1（なめらかにつないだ値のグリッド）。 */
 function wave(ix: number, iy: number): number {
   const fx = ix / WAVE, fy = iy / WAVE, x0 = Math.floor(fx), y0 = Math.floor(fy);
   const u = fx - x0, v = fy - y0, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v);
@@ -66,11 +66,11 @@ export function birdSky(s: { season: number; weather: Weather; dk: number }): nu
   return SEASON[s.season] * WEATHER[s.weather] * day;
 }
 
-/** 升目 (ix, iy) の群れ。sky が下がると、濃さの低い群れから先にいなくなる（夕暮れに一つずつ去る）。 */
+/** マス (ix, iy) の群れ。sky が下がると、濃さの低い群れから先にいなくなる（夕暮れに一つずつ去る）。 */
 export function flockAt(land: BirdLand, ix: number, iy: number, season: number, sky: number): Flock | null {
   if (sky <= 0) return null;
   const pick = hash(ix, iy, 2);
-  // いちばん濃い所（畑の跡）でも、くじがこれより上の升目には来ない。先に安く外す。
+  // いちばん濃い所（畑の跡）でも、くじがこれより上のマスには来ない。先に安く外す。
   if (pick >= sky * 0.62 * 1.7) return null;
   const x = (ix + 0.15 + 0.7 * hash(ix, iy, 0)) * CELL, y = (iy + 0.15 + 0.7 * hash(ix, iy, 1)) * CELL;
   const g = land.groundAt(x, y);
@@ -103,9 +103,9 @@ export interface FlockState {
   ang: number;
   /** 去った群れが戻ってよくなる時刻。 */
   until: number;
-  /** 最後に見たコマ。 */
+  /** 最後に見たフレーム。 */
   frame: number;
-  /** 群れの形（日が暮れて升目から群れがいなくなっても、飛び去る間は描く）。 */
+  /** 群れの形（日が暮れてマスから群れがいなくなっても、飛び去る間は描く）。 */
   flock: Flock | null;
 }
 
@@ -113,8 +113,8 @@ export interface FlockState {
 export type Shy = [x: number, y: number, r2: number];
 
 /**
- * 飛び立った・降りてくる間の動きを覚える。描く側が持ち、世界が変わったら作り直す。
- * 画面のそばの升目だけを毎コマ見る（visit）。見なくなった升目は忘れる（画面の外で戻っている）。
+ * 飛び立った・降りてくる間の動きを覚える。描画側が持ち、世界が変わったら作り直す。
+ * 画面のそばのマスだけを毎フレーム見る（visit）。見なくなったマスは忘れる（画面の外で戻っている）。
  */
 export class Birds {
   time = 0;
@@ -122,7 +122,7 @@ export class Birds {
   private frame = 0;
   private map = new Map<number, FlockState>();
 
-  /** コマの初めに。止まっている間は dt = 0。 */
+  /** フレームの初めに。止まっている間は dt = 0。 */
   step(dt: number): void {
     this.dt = dt;
     this.time += dt;
@@ -130,13 +130,13 @@ export class Birds {
   }
 
   /**
-   * 升目の群れ（いなければ null）を、近づく者と照らして進め、描く物を返す（描く物がなければ null）。
-   * 画面に入ったばかりの升目は、地面にいる所から始める（画面の外で降りていた）。
+   * マスの群れ（いなければ null）を、近づく者と照らして進め、描く物を返す（描く物がなければ null）。
+   * 画面に入ったばかりのマスは、地面にいる所から始める（画面の外で降りていた）。
    */
   visit(key: number, f: Flock | null, shy: readonly Shy[]): FlockState | null {
     let s = this.map.get(key);
     if (!s || s.frame < this.frame - 1) {
-      // いない升目も覚えておく（朝や晴れ間に群れが来る時、画面の中なら降りてくる）。
+      // いないマスも覚えておく（朝や晴れ間に群れが来る時、画面の中なら降りてくる）。
       s = f ? { st: 'ground', t: 0, ang: 0, until: 0, frame: this.frame, flock: f } : { st: 'gone', t: 1, ang: 0, until: this.time, frame: this.frame, flock: null };
       this.map.set(key, s);
     }
@@ -166,7 +166,7 @@ export class Birds {
     return s.st === 'gone' || !s.flock ? null : s;
   }
 
-  /** このコマに見なかった升目を忘れる。 */
+  /** このフレームに見なかったマスを忘れる。 */
   sweep(): void {
     for (const [k, s] of this.map) if (s.frame !== this.frame) this.map.delete(k);
   }

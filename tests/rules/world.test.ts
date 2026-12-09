@@ -1,5 +1,5 @@
-// 一つの世界の生成と重さ対策（設計書 §3・§14・§17）：地図・最初の三つの集落・墓所と廃村・地面は見えている所だけ焼く・
-// 進路は集落の周りだけ・集落の性格と名前・古い記録と目印。いくつもの種での約束は seeds/worldgen.test.ts。
+// 一つの世界の生成と負荷対策（設計書 §3・§14・§17）：地図・最初の三つの集落・墓所と廃村・地面は見えている所だけ焼く・
+// 進路は集落の周りだけ・集落の性格と名前・古い記録と目印。いくつものシードでの約束は seeds/worldgen.test.ts。
 import { describe, expect, test } from 'vitest';
 import { tier } from '../../src/game/village';
 import { Ground } from '../../src/render/ground';
@@ -64,7 +64,7 @@ describe('起動の画面のための、段ごとの生成（§9）', () => {
     expect(step.baseNav).toEqual(whole.baseNav);
   });
 
-  test('見える地面を前もって焼くと、最初のコマで新しく焼く塊はない', () => {
+  test('見える地面を前もって焼くと、最初のフレームで新しく焼く塊はない', () => {
     const g = newGame();
     const ground = new Ground(g.world);
     const k = g.body;
@@ -80,7 +80,7 @@ describe('起動の画面のための、段ごとの生成（§9）', () => {
   });
 });
 
-describe('重さ対策（§14）', () => {
+describe('負荷対策（§14）', () => {
   test('地面は見えている所だけを焼く', () => {
     const g = newGame();
     const ground = new Ground(g.world);
@@ -90,7 +90,7 @@ describe('重さ対策（§14）', () => {
     expect(ground.count).toBeLessThanOrEqual(40);
   });
 
-  test('アンデッドの進路は集落の周りだけを計算し、遠くの集落の流れ場は作らない', () => {
+  test('アンデッドの進路は集落の周りだけを計算し、遠くの集落のフローフィールドは作らない', () => {
     const g = newGame();
     const village = fencedOf(g);
     const camp = campOf(g);
@@ -130,7 +130,7 @@ describe('古い記録と目印（§17）', () => {
 });
 
 describe('縁をぼかして塗る円（集落の土・落ちた集落の跡）', () => {
-  test('縁が外へ揺れた所まで塗り、格子の四角で直線に切れない。焼き直す範囲も揺れた縁のいちばん外まで', () => {
+  test('縁が外へ揺れた所まで塗り、グリッドの四角で直線に切れない。焼き直す範囲も揺れた縁のいちばん外まで', () => {
     const g = newGame();
     const w = g.world;
     // 落ちた集落の跡（半径 198）と、柵の輪を広げた時の村の土（半径 360）。
@@ -138,7 +138,7 @@ describe('縁をぼかして塗る円（集落の土・落ちた集落の跡）'
       [RING_R * 0.6, G_RUIN, (x, y) => w.burnSettlement(x, y)],
       [360, G_VILLAGE, (x, y) => w.paintVillage(x, y, 360)],
     ];
-    // 前は、中心から縦か横に 半径＋20 より外の格子を見ていなかった。そこに縁が揺れ出る所を数える。
+    // 前は、中心から縦か横に 半径＋20 より外のグリッドを見ていなかった。そこに縁が揺れ出る所を数える。
     let beyond = 0;
     for (const [r, gnd, paint] of cases)
       for (let i = 0; i < 4; i++) {
@@ -187,7 +187,7 @@ describe('岩・茂み・薬草・壺と木箱・獣の種類は原因から（�
     for (const p of a) { let best = 1e9; for (const q of a) if (q !== p) best = Math.min(best, Math.hypot(q.x - p.x, q.y - p.y)); sum += best; }
     return sum / a.length / (0.5 / Math.sqrt(a.length / area));
   };
-  /** 世界の格子点のうち、条件に合う割合（一様な点の目安）。 */
+  /** 世界のグリッド点のうち、条件に合う割合（一様な点の目安）。 */
   const share = (f: (x: number, y: number) => boolean): number => {
     let n = 0, hit = 0;
     for (let y = 40; y < WORLD_H; y += 61) for (let x = 40; x < WORLD_W; x += 67) { n++; if (f(x, y)) hit++; }

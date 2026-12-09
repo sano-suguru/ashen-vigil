@@ -711,7 +711,7 @@ export function birthName(k: BirthKind | undefined): string {
 }
 
 /**
- * 開発と確かめの既定の始まり：始まりの町の聖堂で誓いを立てた、身寄りのない大人の騎士（§29）。
+ * 開発とテストの既定の始まり：始まりの町の聖堂で誓いを立てた、身寄りのない大人の騎士（§29）。
  * 生まれのくじには無い（遊ぶ時は、いつもくじで生まれる）。世界の成り行き（g.rng）を変えないよう、自分のくじで決める。
  */
 export function startKnight(g: Game): Resident {

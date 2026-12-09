@@ -43,21 +43,21 @@ export function followers(g: Game): Resident[] {
 /** 川を渡れずに足止めされた旅人が、行き先を変えるまで待つ日数。 */
 export const WAIT_DAYS = 3;
 
-/** 旅の道を探す升目の上限（地図のほぼ全体）。 */
+/** 旅の道を探すマスの上限（地図のほぼ全体）。 */
 const PATH_MAX = 400000;
-/** 旅の道探しで、一コマに調べる升目の数。遠い道は何コマかに分けて引く。 */
+/** 旅の経路探索で、1 フレームに調べるマスの数。遠い道は何フレームかに分けて引く。 */
 const PLAN_NODES = 2000;
-/** 道を待つ旅人が多い時に、一コマの量を何人分まで増やすか。 */
+/** 道を待つ旅人が多い時に、1 フレームの量を何人分まで増やすか。 */
 const PLAN_SHARE_MAX = 4;
 
 /**
- * 旅の道を引くのを、旅人の一コマ（update）まで待たせる印（r.pathFor）。遠い道は一本で数 ms かかり、夜明けに何人もが
- * 一度に発つと、その一コマが重くなる。印のある人は、並びの順に一人ずつ、一コマに PLAN_NODES 升ずつ道を探してもらい、
+ * 旅の道を引くのを、旅人の 1 フレーム（update）まで待たせる印（r.pathFor）。遠い道は一本で数 ms かかり、夜明けに何人もが
+ * 一度に発つと、その 1 フレームが重くなる。印のある人は、並びの順に一人ずつ、1 フレームに PLAN_NODES マスずつ道を探してもらい、
  * 引き終えるまではその場で待つ。道が見つからなければ空の道（同じ陸の上なら、まっすぐ歩く。別の陸なら岸で待つ）。
  */
 const PLAN = 'trip?';
 
-/** 旅の道を、旅人の一コマで引かせる（旅に出る時・行き先を変えた時・道が塞がった時）。 */
+/** 旅の道を、旅人の 1 フレームで引かせる（旅に出る時・行き先を変えた時・道が塞がった時）。 */
 function planLater(r: Resident): void {
   r.path = [];
   r.pathFor = PLAN;
@@ -67,9 +67,9 @@ function planLater(r: Resident): void {
 export function startTrip(g: Game, r: Resident, kind: TripKind, to: Settlement | undefined, tx: number, ty: number, opts: { siteId?: number; follow?: boolean } = {}): void {
   const from = r.sid;
   // 見張り台・石壁の上にいる者（朝まだ降りていない夜番など）は、登り口に下ろしてから旅に出す。
-  //   旅の間は住民の一コマが走らず、自分では降りないので、高い所の記録を残すと台の上に描かれ続ける（§36）。
+  //   旅の間は住民の 1 フレームが走らず、自分では降りないので、高い所の記録を残すと台の上に描かれ続ける（§36）。
   dropResident(g, r);
-  r.attackT = 0; // 射ていた・構えていた弓は下ろして出る（旅の間は住民の一コマが走らず、引いたままの姿で歩かない）
+  r.attackT = 0; // 射ていた・構えていた弓は下ろして出る（旅の間は住民の 1 フレームが走らず、引いたままの姿で歩かない）
   Residents.leave(g, r);
   if (r.carrying) Residents.deposit(g, r);
   r.trip = { kind, from, to: to ? to.id : -1, tx, ty, siteId: opts.siteId, follow: opts.follow, day: g.clock.day };
@@ -373,7 +373,7 @@ export function spawnWanderer(g: Game): Resident | null {
 /** 旅人ごとに、道を引き直した時の地面の版（保存しない）。同じ地面のうちは何度も引き直さない。 */
 const replannedAt = new WeakMap<Resident, number>();
 
-/** 経路の上を進む（経路は通れる升目をつなぐので、当たり判定なしでたどる）。着いたら true。 */
+/** 経路の上を進む（経路は通れるマスをつなぐので、当たり判定なしでたどる）。着いたら true。 */
 function advance(g: Game, r: Resident, dt: number): boolean {
   const t = r.trip!;
   const w = g.world;
@@ -446,7 +446,7 @@ function joinsHere(r: Resident, s: Settlement): boolean {
 
 // ---- 川を渡れない時（足止め） ----
 
-/** 旅ごとに、どの地形の版で行き先までのつながりを確かめたか（保存しない。読み込んだ旅は最初のコマで確かめ直す）。 */
+/** 旅ごとに、どの地形の版で行き先までのつながりを確かめたか（保存しない。読み込んだ旅は最初のフレームで確かめ直す）。 */
 const checkedAt = new WeakMap<Trip, number>();
 
 /**
@@ -470,7 +470,7 @@ function roadOpen(g: Game, r: Resident): boolean {
     }
   }
   if (t.stuck == null) return true;
-  // 待ちくたびれたら行き先を変える（歩き出すのは次のコマから）。
+  // 待ちくたびれたら行き先を変える（歩き出すのは次のフレームから）。
   if (g.clock.day - t.stuck >= WAIT_DAYS) giveUp(g, r);
   return false;
 }
@@ -518,10 +518,10 @@ function giveUp(g: Game, r: Resident): void {
 
 export function update(g: Game, dt: number): void {
   const k = g.body;
-  // 夜が明けた一コマ（時刻が一コマぶんより前）は、夜明けの仕事で重いので、道は次のコマから引く。
-  // 一コマの量は、コマの長さに比べる（時を流す間の長いコマでも、待つ時間が延びないように）。
+  // 夜が明けた 1 フレーム（時刻が1 フレームぶんより前）は、夜明けの仕事で重いので、道は次のフレームから引く。
+  // 1 フレームの量は、フレームの長さに比べる（時を流す間の長いフレームでも、待つ時間が延びないように）。
   const plan = planState;
-  // 道を待つ旅人が多い時は、待つ人数に合わせて（PLAN_SHARE_MAX 人分まで）量を増やす（長い道探しの後ろで何秒も待たせない）。
+  // 道を待つ旅人が多い時は、待つ人数に合わせて（PLAN_SHARE_MAX 人分まで）量を増やす（長い経路探索の後ろで何秒も待たせない）。
   let waiting = 0;
   for (const r of g.residents) {
     const t = r.trip;
@@ -620,13 +620,13 @@ export function update(g: Game, dt: number): void {
 }
 
 /**
- * 一コマの旅の道探しの量の残りと、引きかけの道の持ち主がこのコマに道を待つ所まで来たか
+ * 1 フレームの旅の経路探索の量の残りと、引きかけの道の持ち主がこのフレームに道を待つ所まで来たか
  * （聖堂に入った・門の外で待つなどで来なければ、ほかの人に譲る）。update の間だけ使う入れ物。
  */
 const planState = { budget: 0, held: false };
 
 /**
- * 道を待っている旅人：引きかけの道があればその人、なければ並びの順の最初の人の道を、一コマに残りの量ずつ探す。
+ * 道を待っている旅人：引きかけの道があればその人、なければ並びの順の最初の人の道を、1 フレームに残りの量ずつ探す。
  * 引き終えていれば true。まだなら、その場で待たせて false（夜に聖堂へ逃げる・門の外で待つなどは、道を待つ間も先に済ませる）。
  */
 function ready(g: Game, r: Resident, plan: typeof planState): boolean {
@@ -635,14 +635,14 @@ function ready(g: Game, r: Resident, plan: typeof planState): boolean {
   let p = g.tripPlan;
   if (p && p.rid === r.id) plan.held = true;
   if (plan.budget > 0 && (!p || p.rid === r.id)) {
-    // 待つ間に行き先が変わった・大きく動かされたら、引き直す（数升のずれなら、道の初めの升目へ歩けばよい）。
+    // 待つ間に行き先が変わった・大きく動かされたら、引き直す（数マスのずれなら、道の初めのマスへ歩けばよい）。
     if (p) {
       const c = cellCenter(p.job.start);
       if (p.tx !== t.tx || p.ty !== t.ty || dist(c.x, c.y, r.x, r.y) > CELL * 3) p = null;
     }
     if (!p) p = g.tripPlan = { rid: r.id, tx: t.tx, ty: t.ty, job: new PathJob(g.world, r.x, r.y, t.tx, t.ty, -1, PATH_MAX) };
     p.job.step(plan.budget);
-    // 調べた分だけ量を減らす（すぐに答えが出た道探しなら、次の人も同じコマで引ける）。
+    // 調べた分だけ量を減らす（すぐに答えが出た経路探索なら、次の人も同じフレームで引ける）。
     plan.budget -= p.job.spent;
     plan.held = true;
     if (p.job.done) {
@@ -668,7 +668,7 @@ export function onDusk(g: Game): void {
       continue;
     }
     if (t.follow) continue;
-    // 廃村で待つ流れ者は、夜ごとに見込みで死ぬ（祭壇が立っていれば倍。§30）。主人公の近くでも同じ。
+    // 廃村で待つ流れ者は、夜ごとに確率で死ぬ（祭壇が立っていれば倍。§30）。主人公の近くでも同じ。
     if (t.camp) {
       const ruin = g.settlement(t.ruin);
       const altar = !!ruin && ruinAltar(g, ruin);
@@ -719,13 +719,13 @@ export function flee(g: Game, r: Resident, s: Settlement, story: string): void {
 
 // ---- 誰もいない世界の流れ者と住み直し（§30） ----
 
-/** 生き残りの集落が一つもない間、夜明けに流れ者が来る見込み（世界の性格の「流れ者の多さ」を掛ける）。 */
+/** 生き残りの集落が一つもない間、夜明けに流れ者が来る確率（世界の性格の「流れ者の多さ」を掛ける）。 */
 export const EMPTY_WANDERER_CHANCE = 0.3;
 /** 廃村へ向かう・廃村で待つ流れ者の上限。 */
 export const RUIN_WANDERERS_MAX = 4;
 /** 住み直すのに要る、同じ廃村にそろった 15 歳以上の人数。 */
 export const RESETTLE_AT = 3;
-/** 廃村で待つ流れ者が、一晩に死ぬ見込み（祭壇が立っていれば ALTAR の方）。 */
+/** 廃村で待つ流れ者が、一晩に死ぬ確率（祭壇が立っていれば ALTAR の方）。 */
 export const CAMP_DEATH = 0.1;
 export const CAMP_DEATH_ALTAR = 0.2;
 

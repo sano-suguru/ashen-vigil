@@ -51,7 +51,7 @@ describe('屍者と波（§44）', () => {
     const g = newGame();
     const s = g.home;
     jumpToDusk(g);
-    // 夜襲のくじに任せず、十分な強さの夜襲をこちらで置く（種のくじで小さな夜や、湧く場所のない夜にならないように）。
+    // 夜襲のくじに任せず、十分な強さの夜襲をこちらで置く（シードのくじで小さな夜や、湧く場所のない夜にならないように）。
     g.undead.length = 0;
     s.raid = { budget: 24, spawned: 0, size: 'normal' };
     run(g, 12); // 一つ目の波は夕暮れから少し後
@@ -60,7 +60,7 @@ describe('屍者と波（§44）', () => {
     expect(main.length).toBeGreaterThan(0);
     expect(new Set(main.map((u) => u.siteId)).size).toBe(1);
     expect(s.raid?.waves?.[0]).toBe(main[0].siteId);
-    // この種の家のまわりには、本隊と向きの離れた眠る場所がある（別働隊の場所が選ばれていなければ、確かめの前提が崩れている）。
+    // このシードの家のまわりには、本隊と向きの離れた眠る場所がある（別働隊の場所が選ばれていなければ、テストの前提が崩れている）。
     const fid = s.raid!.flanks![0];
     expect(fid).toBeGreaterThanOrEqual(0);
     // 別働隊の場所は、集落から見て本隊の場所と向きが離れている。数は本隊より少ない。
@@ -119,7 +119,7 @@ describe('屍者と波（§44）', () => {
     g.undead.length = 0;
     const all = UndeadSys.raidSites(g, s);
     const main = all[0];
-    // 本隊の場所のほかは、浄化したことにする（眠る場所が一つだけの集落）。世界は確かめの間で使い回すので、終わりに戻す。
+    // 本隊の場所のほかは、浄化したことにする（眠る場所が一つだけの集落）。世界はテストの間で使い回すので、終わりに戻す。
     const others = all.filter((o) => o !== main && !o.purified);
     try {
       for (const o of others) o.purified = true;
@@ -202,7 +202,7 @@ describe('前線（§44）', () => {
     const r = g.rOf(s).find((o) => Watch.canWatch(g, o) && o.job !== 'watchman')!;
     g.watchDuty.set(s.id, { day: g.clock.day, rids: [r.id] });
     const home = Watch.postOf(g, s, r);
-    // 確かめのため、持ち場から遠い柵の一枚を石壁に建て替え、その石段の方角から群れを来させる。
+    // テストのため、持ち場から遠い柵の一枚を石壁に建て替え、その石段の方角から群れを来させる。
     const b = g.bOf(s).find((o) => o.type === 'palisade' && o.ring != null && o.ring % 2 === 0 && o.progress >= 1 && Math.hypot(o.x - home.x, o.y - home.y) > 300)!;
     b.type = 'stonewall';
     g.navDirty = true;

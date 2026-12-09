@@ -1,7 +1,7 @@
 // 通しの流れ：行方知れずの騎士の二つの結末（設計書 §19）。
 //   道半ばで起き上がった：野営地の屍騎士 → 討つ → 亡骸を担いで集落の墓地へ → 弔うと盾と記録。
 //   出どころで息絶えた：出どころを砕く → 鎮まりかけ → 清めて鎮める → 亡骸と日誌。
-// 40 の世界でこの二つが出ることは seeds/history-gen5.test.ts で確かめる。ここでは、その結末の出る種で遊びの流れを見る。
+// 40 の世界でこの二つが出ることは seeds/history-gen5.test.ts で確かめる。ここでは、その結末の出るシードで遊びの流れを見る。
 import { expect, test } from 'vitest';
 import { Game } from '../../src/game/game';
 import * as Funeral from '../../src/game/funeral';
@@ -10,7 +10,7 @@ import * as Records from '../../src/game/records';
 import { damageUndead } from '../../src/game/undead';
 import { run, teleport, toDay, jumpToDusk, jumpToDawn, breakAltar } from '../helpers/game';
 
-/** 行方知れずの騎士が「道半ばで起き上がった」種と「出どころで息絶えた」種（種 1〜40 で最初の物）。 */
+/** 行方知れずの騎士が「道半ばで起き上がった」シードと「出どころで息絶えた」シード（シード 1〜40 で最初の物）。 */
 const RISEN_SEED = 3;
 const ORIGIN_SEED = 6;
 

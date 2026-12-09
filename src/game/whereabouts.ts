@@ -6,7 +6,7 @@ import type { NpcKnight, Resident } from './types';
 import { bodyLevel as bodyLevel_, residentLevel as residentLevel_, npcLevel as npcLevel_, H_GONE as H_GONE_, type Level } from './height';
 import { PROWLING as PROWLING_ } from './constants';
 
-/** 住民ごとに毎コマ呼ばれるので、読み込んだ関数と値を手元に写す。 */
+/** 住民ごとに毎フレーム呼ばれるので、読み込んだ関数と値を手元に写す。 */
 const bodyLevel = bodyLevel_, residentLevel = residentLevel_, npcLevel = npcLevel_, H_GONE = H_GONE_, PROWLING = PROWLING_;
 
 /** 居場所：立っている所と、入っている建物（入っていなければ null か無し。獣の姿で外にいれば PROWLING）。体か記録そのものを返すので、書き換えない。 */

@@ -91,7 +91,7 @@ describe('屍馬', () => {
     const g = newGame();
     const u = horseFacingBody(g, 100);
     g.body.x = g.home.x - 900;
-    // 屍馬の前に、南北に立つ柵を一枚立てる（升目の境に線が来るようにして、厚さ一升目の柵にする）。
+    // 屍馬の前に、南北に立つ柵を一枚立てる（マスの境に線が来るようにして、厚さ一マスの柵にする）。
     const wx = Math.floor((u.x + 24) / CELL) * CELL + CELL / 2;
     const w = g.addBuilding(g.home, 'palisade', wx, u.y, Math.PI / 2, true);
     Village.rebuildNav(g);

@@ -12,7 +12,7 @@ import type { Settlement } from '../../src/game/types';
 import type { Game } from '../../src/game/game';
 import { newGame, run, teleport, place, toDay, fieldSpot, fencedOf, adultOf, addAdults } from '../helpers/game';
 
-/** 柵と門のある集落（始まりの柵の村）を主人公の集落にする（印の確かめだけのため。時を進めると戻る）。 */
+/** 柵と門のある集落（始まりの柵の村）を主人公の集落にする（印のテストだけのため。時を進めると戻る）。 */
 function fenced(g: Game): Settlement {
   const s = fencedOf(g);
   g.homeSid = s.id;

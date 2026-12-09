@@ -12,7 +12,7 @@ export interface Passer {
   alpha: number;
   /** 見た目を借りる住民の番号（その集落の住民から、決まった順に）。 */
   look: number;
-  /** 歩きのコマ。 */
+  /** 歩きのフレーム。 */
   frame: number;
 }
 
@@ -39,7 +39,7 @@ function hash(n: number): number {
 }
 
 /**
- * 集落 s の、いまのコマの人影。bs は景色に描く建物（これまでの早送りでは、その年に建っていた物）。
+ * 集落 s の、いまのフレームの人影。bs は景色に描く建物（これまでの早送りでは、その年に建っていた物）。
  * 人の数は住民の数（これまでの早送りでは、その年の家の数で抑える）。夜は家に帰って少なくなる。
  */
 export function passersby(s: Settlement, bs: Building[], people: number, time: number, dk: number, season: number): Passer[] {

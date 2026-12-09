@@ -1,7 +1,7 @@
 // 町の跡の骨組み（設計書 §15「置き場所の決まり」の 1）。生前の町の形から、大きい物から順に決める：
 //   入ってくる道 → 本通り（と、町によっては横の通り）→ 広場と聖堂の跡（祭壇はここに立つ）→ 町の目印 →
 //   通りに沿った家の区画（戸口は通りへ向く）→ 家の跡の瓦礫の置き場所。
-// 骨は戸口・広場・祭壇のまわりに寄せる（錨として返し、場面と地面の小物が使う）。
+// 骨は戸口・広場・祭壇のまわりに寄せる（アンカーとして返し、場面と地面の小物が使う）。
 import { Rng } from '../core/rng';
 import type { TownKind } from './history';
 import { type Anchor, type Seg, segDistance } from './place';
@@ -37,7 +37,7 @@ export interface TownPlan {
   lots: Lot[];
   /** 瓦礫の置き場所の候補（よい順）。 */
   pileSpots: { x: number; y: number }[];
-  /** 場面と小物を寄せる錨（戸口・広場・祭壇・聖堂・壁ぎわ・通り）。 */
+  /** 場面と小物を寄せるアンカー（戸口・広場・祭壇・聖堂・壁ぎわ・通り）。 */
   anchors: Anchor[];
 }
 
@@ -190,7 +190,7 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
   }
   edge.sort((a, b) => a.w - b.w);
   for (const e of edge) pileSpots.push({ x: e.x, y: e.y });
-  // 錨：戸口（前は通りへ）、家の壁ぎわ、焼け落ちた区画、通り。
+  // アンカー：戸口（前は通りへ）、家の壁ぎわ、焼け落ちた区画、通り。
   for (const l of lots) {
     if (l.house) {
       anchors.push({ kind: 'door', x: l.x + Math.cos(l.door) * 24, y: l.y + Math.sin(l.door) * 24, dir: l.door, r: 4, site: siteId });

@@ -65,16 +65,16 @@ const PRAYER: [number, number, number] = [1, 0.8, 0.42];
 const CLEANSED: [number, number, number] = [0.66, 0.82, 1];
 
 /**
- * 灯りの一覧の作り置き（描画用と、決まり用の広い物。どのコマの物か）。ゲームごとに持つ（g.lights）。
+ * 灯りの一覧の作り置き（描画用と、決まり用の広い物。どのフレームの物か）。ゲームごとに持つ（g.lights）。
  * モジュールに置くと、二つのゲームを交互に進めた時に互いの作り置きを捨て合い、一つで進めた時と道筋が変わる。
  */
 export interface LightCache {
-  /** 描画のコマ（描くたびに進む）と、決まり用の一覧を作り直すコマ（ゲームの進みでだけ進める。描画のコマでは作り直さない）。 */
+  /** 描画のフレーム（描くたびに進む）と、決まり用の一覧を作り直すフレーム（ゲームの進みでだけ進める。描画のフレームでは作り直さない）。 */
   frame: number;
   ruleFrame: number;
   view: { frame: number; out: LightSource[] };
   rule: { frame: number; out: LightSource[] };
-  /** 人の住む家（住民の家の番号）と、数えたコマ。 */
+  /** 人の住む家（住民の家の番号）と、数えたフレーム。 */
   livedFrame: number;
   lived: Set<number>;
   /**
@@ -90,14 +90,14 @@ export function makeLightCache(): LightCache {
 /** 描画で拾う灯りの範囲（主人公からの横・縦）と、決まり（死霊の弱まり）で拾う範囲（一人ずつ動かす集落の端まで届く広さ）。 */
 const VIEW_REACH = { x: 1300, y: 1000 }, RULE_REACH = { x: 1700, y: 1700 };
 
-/** 灯りの一覧を作り直す。rule ならゲームの進み（決まり用の一覧も作り直す）、でなければ描画のコマ。 */
+/** 灯りの一覧を作り直す。rule ならゲームの進み（決まり用の一覧も作り直す）、でなければ描画のフレーム。 */
 export function nextLightFrame(g: Game, rule = false): void {
   const L = g.lights;
   L.frame++;
   if (rule) L.ruleFrame++;
 }
 
-/** 人の住む家（住民の家の番号）。コマごとに一度だけ数える。 */
+/** 人の住む家（住民の家の番号）。フレームごとに一度だけ数える。 */
 function livedIn(g: Game): Set<number> {
   const L = g.lights;
   if (L.livedFrame === L.frame) return L.lived;

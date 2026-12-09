@@ -10,7 +10,7 @@ const land = (ground: (x: number, y: number) => number, o: Partial<BirdLand> = {
 });
 const summer = birdSky({ season: 1, weather: 'clear', dk: 0 });
 
-/** 40×40 の升目に置かれた群れ。 */
+/** 40×40 のマスに置かれた群れ。 */
 function flocks(l: BirdLand, sky = summer, season = 1): Flock[] {
   const out: Flock[] = [];
   for (let iy = 0; iy < 40; iy++) for (let ix = 0; ix < 40; ix++) { const f = flockAt(l, ix, iy, season, sky); if (f) out.push(f); }
@@ -48,7 +48,7 @@ describe('地面の小鳥', () => {
   });
 
   test('一様に散らばらない：濃い所と何もない所がある', () => {
-    // 5×5 の升目の塊ごとの群れの数が、塊によって大きく違う。
+    // 5×5 のマスの塊ごとの群れの数が、塊によって大きく違う。
     const l = land(() => G_FIELD), n: number[] = [];
     for (let by = 0; by < 8; by++) for (let bx = 0; bx < 8; bx++) {
       let c = 0;
@@ -107,7 +107,7 @@ describe('地面の小鳥', () => {
     b.step(0.1);
     expect(b.visit(2, null, [])).toBeNull();
     b.sweep();
-    // 群れのいない升目も覚えているので、来た時は降りてくる（急に湧かない）。
+    // 群れのいないマスも覚えているので、来た時は降りてくる（急に湧かない）。
     for (let i = 0; i < 700; i++) { b.step(0.1); b.visit(2, null, []); b.sweep(); }
     b.step(0.1);
     expect(b.visit(2, f, [])?.st).toBe('down');

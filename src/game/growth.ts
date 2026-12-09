@@ -10,7 +10,7 @@ import { regrowBlocked as regrowBlocked_, regrowCovered as regrowCovered_ } from
 
 const RING_R = RING_R_, dist = dist_, regrowBlocked = regrowBlocked_, regrowCovered = regrowCovered_;
 
-/** 切り株から若木が生える見込み（夜明けごと）。 */
+/** 切り株から若木が生える確率（夜明けごと）。 */
 const SPROUT = 0.05;
 /** 生えたばかりの若木の育ち。 */
 const SAPLING = 0.12;
@@ -56,12 +56,12 @@ function growTrees(g: Game): void {
       if (regrowBlocked(g, p.x, p.y, p.r)) continue;
       p.grow = 1;
       p.amount = TREE_AMOUNT;
-      // 若木は通れる（amount が 0）。切り株も升目を塞がない。育ちきった時に、その木の升目だけを塞ぐ。
+      // 若木は通れる（amount が 0）。切り株もマスを塞がない。育ちきった時に、その木のマスだけを塞ぐ。
       g.world.propSolidified(i);
       grown = true;
     }
   }
-  // 屍者の進路（流れ場）も、塞がった木を避けるよう計算し直す。
+  // 屍者の進路（フローフィールド）も、塞がった木を避けるよう計算し直す。
   if (grown) g.flowDirty = true;
 }
 

@@ -134,7 +134,7 @@ export function beaconNews(g: Game): void {
 
 /** 滅んだ町の名を借りる近さ（町の跡のすぐそば。§32）。 */
 export const NEAR_TOWN = 1100;
-/** 近くの滅んだ町の名を借りる見込み（和語の名前が多いままにする）。 */
+/** 近くの滅んだ町の名を借りる確率（和語の名前が多いままにする）。 */
 const NEAR_TOWN_CHANCE = 0.4;
 
 /**
@@ -340,7 +340,7 @@ export function found(g: Game, x: number, y: number, founders: Resident[], from:
   ch.hp = Math.round(ch.maxHp * 0.4);
   g.addBuilding(s, 'noticeboard', x - 62, y + 20, 0, true);
   s.stock = { food: 10 + founders.length * 10, wood: 30, stone: 8, iron: 0, herb: 0 };
-  // 最初に畑を一面、耕すつもりで縄を張る。墓地は最初から（設計書 §19）。どちらも続くコマで一つずつ（Village.update）。
+  // 最初に畑を一面、耕すつもりで縄を張る。墓地は最初から（設計書 §19）。どちらも続くフレームで一つずつ（Village.update）。
   s.startPlans = ['graveplot', 'farm'];
   s.stages = [{ day: g.clock.day, i: 0 }];
   for (const r of founders) {
@@ -448,7 +448,7 @@ export function fall(g: Game, s: Settlement): void {
 
 /** 新しい集落を開ける場所か（ほかの集落・浄化していない場所から離れている）。 */
 export function roomFor(g: Game, x: number, y: number): boolean {
-  // 軽い遠さの確かめを先に、土地をなめる確かめ（settlementRoom）は後に（開拓の行き先探しは夜明けのコマに何十か所も問う）。
+  // 軽い遠さのチェックを先に、土地をなめるチェック（settlementRoom）は後に（開拓の行き先探しは夜明けのフレームに何十か所も問う）。
   for (const s of g.settlements) {
     const d = dist(x, y, s.x, s.y);
     if (!s.fallen && d < 760) return false;

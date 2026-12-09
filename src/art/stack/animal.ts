@@ -192,7 +192,7 @@ function scale(v: V3, k: number): V3 { return [v[0] * k, v[1] * k, v[2] * k]; }
 // ───────────────────────── 兎 ─────────────────────────
 // 横から見て長さ 6・耳の先まで 8 の小さな野兎。丸い胴に丸い頭、立った長い耳（奥の耳は暗い）、白い尾。
 //   後ろ脚の腿は胴の脇に膨らみ、長い足を地に付ける。前脚は小さい。
-//   歩き＝小さく跳ねる（2 コマ目で伸びる）、走る＝大きく跳ねて伸びきる。立つの二つ目は耳を後ろへ伏せる。
+//   歩き＝小さく跳ねる（2 フレーム目で伸びる）、走る＝大きく跳ねて伸びきる。立つの二つ目は耳を後ろへ伏せる。
 interface HareRig { hop: number; stretch: boolean; earDown: boolean }
 function rabbit(pose: AnPose, f: number, r: number): Model {
   if (pose === 'down') return onSide(buildHare({ hop: 0, stretch: true, earDown: true }, r, true), 2.4, 8);

@@ -33,7 +33,7 @@ export const HOUSE_BY_BIOME: Record<Biome, readonly string[]> = {
   [B_BATTLE]: ['骨野', '旗原'],
 };
 
-/** 仕事の名を家の名にする見込み（残りは土地）。 */
+/** 仕事の名を家の名にする確率（残りは土地）。 */
 const BY_JOB = 0.55;
 
 /**
@@ -51,7 +51,7 @@ export function newHouse(g: Game, r: Resident): string {
   return rng.pick(free.length ? free : pool);
 }
 
-/** 滅んだ町から来た人は、見込み p でその町の呼び名（種類つき。「フェルス砦」）を家の名にする（よそへ出た人が生まれの町で呼ばれる）。 */
+/** 滅んだ町から来た人は、確率 p でその町の呼び名（種類つき。「フェルス砦」）を家の名にする（よそへ出た人が生まれの町で呼ばれる）。 */
 export function fromTown(g: Game, r: Resident, town: string, p: number): void {
   const rng = new Rng((g.world.seed ^ Math.imul(r.id + 7, 0x85ebca6b)) >>> 0);
   if (rng.chance(p)) r.house = town;

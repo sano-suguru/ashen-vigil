@@ -13,7 +13,7 @@ const NO_TAIL = new Set('「『（〈《【'.split(''));
 
 /**
  * text を、一行の幅が maxW 以内になるよう行に分ける。
- * widthOf は一字の幅（描画では measureText、確かめでは全角=1 のような数え方）。
+ * widthOf は一字の幅（描画では measureText、テストでは全角=1 のような数え方）。
  */
 export function wrapLines(text: string, maxW: number, widthOf: (ch: string) => number): string[] {
   const chars = [...text];

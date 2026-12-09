@@ -22,7 +22,7 @@ function hits(g: Game, ang: number, d: number): boolean {
   const u = g.spawnUndead('zombie', k.x + Math.cos(ang) * d, k.y + Math.sin(ang) * d, -1);
   u.hp = 1e5;
   const hp = u.hp;
-  // 当たる直前から一コマだけ進める（屍者が歩み寄って間合いが変わらないように）。
+  // 当たる直前から 1 フレームだけ進める（屍者が歩み寄って間合いが変わらないように）。
   k.action = 'attack'; k.actionT = BODY.attackHit - 0.01; k.hitDone = false;
   g.update(1 / 30, null);
   const hit = u.hp < hp;
@@ -48,7 +48,7 @@ describe('槍と剣の届き方', () => {
 });
 
 describe('当たりの手応え（§38）', () => {
-  test('当たった敵は、打たれた向きへ一度にではなく数コマかけて滑り、0.3 秒ほどで止まる', () => {
+  test('当たった敵は、打たれた向きへ一度にではなく数フレームかけて滑り、0.3 秒ほどで止まる', () => {
     const g = hero('farmer');
     const k = g.body;
     k.facing = 0; k.stamina = 100;
@@ -58,10 +58,10 @@ describe('当たりの手応え（§38）', () => {
     k.action = 'attack'; k.actionT = BODY.attackHit - 0.01; k.hitDone = false;
     g.update(1 / 30, null);
     const x1 = u.x;
-    expect(x1 - x0).toBeLessThan(8 * comboStep(g).knock); // 当たったコマで全部は動かない（仕事道具は重い一振りで、押し戻しも大きい。§44）
+    expect(x1 - x0).toBeLessThan(8 * comboStep(g).knock); // 当たったフレームで全部は動かない（仕事道具は重い一振りで、押し戻しも大きい。§44）
     const xs: number[] = [];
     for (let i = 0; i < 10; i++) { g.update(1 / 30, null); xs.push(u.x); }
-    expect(xs[2]).toBeGreaterThan(x1 + 2); // 続くコマで滑る
+    expect(xs[2]).toBeGreaterThan(x1 + 2); // 続くフレームで滑る
     expect(u.kbX).toBeUndefined(); // 止まった
   });
 
@@ -98,7 +98,7 @@ describe('当たりの手応え（§38）', () => {
     }
   });
 
-  test('主人公の一撃が当たるとヒットストップを求め、外れたら求めない。止めるのは描く側で、世界の進みはそのまま', () => {
+  test('主人公の一撃が当たるとヒットストップを求め、外れたら求めない。止めるのは描画側で、世界の進みはそのまま', () => {
     const g = hero('farmer');
     const k = g.body;
     k.facing = 0; k.stamina = 100;

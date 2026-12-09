@@ -1,4 +1,4 @@
-// 屍者が村へ向かう流れ場を、ゲームの中では何歩かに分けて計算し直す（コマを落とさないため。src/game/undead.ts の computeFlows・stepFlows）。
+// 屍者が村へ向かうフローフィールドを、ゲームの中では何歩かに分けて計算し直す（フレームを落とさないため。src/game/undead.ts の computeFlows・stepFlows）。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import * as UndeadSys from '../../src/game/undead';
@@ -8,7 +8,7 @@ import { dayLen } from '../../src/game/time';
 import { DETAIL_NEAR } from '../../src/game/constants';
 import type { Settlement } from '../../src/game/types';
 
-/** 夜の自分の集落と、その出来上がった流れ場。 */
+/** 夜の自分の集落と、その出来上がったフローフィールド。 */
 function nightFlow(g: Game): FlowField {
   jumpToDusk(g);
   g.flows.clear();
@@ -18,7 +18,7 @@ function nightFlow(g: Game): FlowField {
   return f;
 }
 
-/** 同じ集落の流れ場を、いますぐ一から計算し切った答え（比べる相手）。 */
+/** 同じ集落のフローフィールドを、いますぐ一から計算し切った答え（比べる相手）。 */
 function freshCost(g: Game, s: Settlement = g.home): Float32Array {
   const keep = g.flows.get(s.id);
   g.flows.set(s.id, new FlowField());
@@ -44,8 +44,8 @@ function placeFrom(g: Game, s: Settlement, d: number): void {
   place(g, s.x + ((g.home.x - s.x) / l) * d, s.y + ((g.home.y - s.y) / l) * d);
 }
 
-describe('流れ場を何歩かに分けて計算し直す', () => {
-  test('まだ答えのない流れ場（夕暮れ・読み込んだ直後）も何歩かに分けて進め、出来上がる前に屍者が使おうとしたら、そこで計算し切る', () => {
+describe('フローフィールドを何歩かに分けて計算し直す', () => {
+  test('まだ答えのないフローフィールド（夕暮れ・読み込んだ直後）も何歩かに分けて進め、出来上がる前に屍者が使おうとしたら、そこで計算し切る', () => {
     const g = newGame();
     jumpToDusk(g);
     g.flows.clear();
@@ -55,7 +55,7 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
     UndeadSys.stepFlows(g);
     expect(f.pending).toBe(true);
     expect(f.empty).toBe(true);
-    // 集落を襲いに来た屍者が一体、流れ場を使う。
+    // 集落を襲いに来た屍者が一体、フローフィールドを使う。
     const z = g.spawnUndead('zombie', g.home.x + 400, g.home.y, -1);
     z.sid = g.home.id;
     g.flowDirty = false;
@@ -75,9 +75,9 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
     expect(f2.empty).toBe(false);
   });
 
-  test('夕暮れの少し前から流れ場を計算し始め、夕暮れ（弔われない死者が起き上がる時）には出来上がっている', () => {
+  test('夕暮れの少し前からフローフィールドを計算し始め、夕暮れ（弔われない死者が起き上がる時）には出来上がっている', () => {
     const g = newGame();
-    // 昼の間、屍者のいない集落の流れ場は捨ててある（computeFlows）。
+    // 昼の間、屍者のいない集落のフローフィールドは捨ててある（computeFlows）。
     run(g, 2);
     expect(g.flows.has(g.home.id)).toBe(false);
     g.clock.t = Math.max(g.clock.t, dayLen(g.cal, g.clock.day) - 10);
@@ -88,7 +88,7 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
     expect(f.empty).toBe(false);
   });
 
-  test('答えのある流れ場の計算し直しは始めるだけで、歩ごとに進み、出来上がるまで前の答えを使う。出来上がると次の計算し直しを頼む', () => {
+  test('答えのあるフローフィールドの計算し直しは始めるだけで、歩ごとに進み、出来上がるまで前の答えを使う。出来上がると次の計算し直しを頼む', () => {
     const g = newGame();
     const f = nightFlow(g);
     const old = f.cost.slice();
@@ -127,7 +127,7 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
     expect(f.pending).toBe(true);
   });
 
-  test('落ちた集落の流れ場は捨てる', () => {
+  test('落ちた集落のフローフィールドは捨てる', () => {
     const g = newGame();
     nightFlow(g);
     g.home.fallen = true;
@@ -136,7 +136,7 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
     g.home.fallen = false;
   });
 
-  test('昼は、焼け崩れていく屍者しかいない集落の流れ場を計算し直さない（夜明けのコマを軽く）。動ける屍者がいれば計算する', () => {
+  test('昼は、焼け崩れていく屍者しかいない集落のフローフィールドを計算し直さない（夜明けのフレームを軽く）。動ける屍者がいれば計算する', () => {
     const g = newGame();
     nightFlow(g);
     g.clock.t = 30; // 昼の初め（夕暮れの近くではない）
@@ -152,11 +152,11 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
     expect(g.flows.has(g.home.id)).toBe(true);
   });
 
-  test('夜に主人公が近づいている集落の流れ場は、住民を一人ずつ動かし始める前から何歩かに分けて計算し、切り替えた時には出来上がっている', () => {
+  test('夜に主人公が近づいている集落のフローフィールドは、住民を一人ずつ動かし始める前から何歩かに分けて計算し、切り替えた時には出来上がっている', () => {
     const g = newGame();
     jumpToDusk(g);
     const o = neighbour(g);
-    // 詳しさの境目の少し外：まだ数字で進めているが、流れ場は計算し始める。
+    // 詳しさの境目の少し外：まだ数字で進めているが、フローフィールドは計算し始める。
     placeFrom(g, o, DETAIL_NEAR + 100);
     UndeadSys.stepFlows(g);
     expect(g.detailed.has(o.id)).toBe(false);
@@ -169,11 +169,11 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
     let steps = 0;
     while (f.pending) { UndeadSys.stepFlows(g); steps++; }
     expect(steps).toBeGreaterThan(1);
-    // 出来上がっても、計算し直しは頼まない（一人ずつ動かしている集落の流れ場の頃合いを変えない）。
+    // 出来上がっても、計算し直しは頼まない（一人ずつ動かしている集落のフローフィールドの頃合いを変えない）。
     expect(g.flowDirty).toBe(false);
     expect(f.cost).toEqual(freshCost(g, o));
     expect(g.flows.get(o.id)).toBe(f);
-    // 歩いて近づき、住民を一人ずつ動かし始めた：流れ場はもう答えを持っている（湧いた屍者がその場で計算し切らない）。
+    // 歩いて近づき、住民を一人ずつ動かし始めた：フローフィールドはもう答えを持っている（湧いた屍者がその場で計算し切らない）。
     placeFrom(g, o, DETAIL_NEAR - 100);
     g.detailT = 0;
     run(g, 0.1);
@@ -182,7 +182,7 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
     expect(f.empty).toBe(false);
   });
 
-  test('近づいている集落の流れ場は昼には計算せず、離れれば捨てる', () => {
+  test('近づいている集落のフローフィールドは昼には計算せず、離れれば捨てる', () => {
     const g = newGame();
     run(g, 2);
     const o = neighbour(g);
@@ -205,8 +205,8 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
     expect(g.flows.has(o.id)).toBe(false);
   });
 
-  test('近づいている集落の流れ場も、一人ずつ動かしている集落の流れ場と一コマの量を分け合い、一コマに倍の量を進めない。どちらも出来上がる', () => {
-    /** 自分の集落の流れ場を計算し直し始めた歩に、流れ場ごとに渡した量と、出来上がるまでの歩数。near なら、そのあいだ隣の集落にも近づいている。 */
+  test('近づいている集落のフローフィールドも、一人ずつ動かしている集落のフローフィールドと 1 フレームの量を分け合い、1 フレームに倍の量を進めない。どちらも出来上がる', () => {
+    /** 自分の集落のフローフィールドを計算し直し始めた歩に、フローフィールドごとに渡した量と、出来上がるまでの歩数。near なら、そのあいだ隣の集落にも近づいている。 */
     const stepsFor = (near: boolean): { budgets: number[]; steps: number } => {
       const g = newGame();
       const f = nightFlow(g);
@@ -227,13 +227,13 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
     const alone = stepsFor(false), both = stepsFor(true);
     expect(alone.budgets.length).toBe(1);
     expect(both.budgets.length).toBe(2);
-    // 二つで分けても、一コマに渡す量の合計は一つの時と（割り切れない端数のほかは）同じ。
+    // 二つで分けても、1 フレームに渡す量の合計は一つの時と（割り切れない端数のほかは）同じ。
     expect(both.budgets[0]).toBe(both.budgets[1]);
     expect(both.budgets[0] + both.budgets[1]).toBeLessThanOrEqual(alone.budgets[0] + 1);
     expect(both.steps).toBeGreaterThan(alone.steps);
   });
 
-  test('まだ数字で進めている集落へ向かう屍者は、先に計算している流れ場を使わず、前と同じく集落へまっすぐ向かう', () => {
+  test('まだ数字で進めている集落へ向かう屍者は、先に計算しているフローフィールドを使わず、前と同じく集落へまっすぐ向かう', () => {
     const g = newGame();
     jumpToDusk(g);
     const o = neighbour(g);
@@ -247,7 +247,7 @@ describe('流れ場を何歩かに分けて計算し直す', () => {
     z.sid = o.id;
     const x0 = z.x, y0 = z.y;
     UndeadSys.update(g, 1 / 30);
-    // 流れ場はその場で計算し切らず、途中のまま。
+    // フローフィールドはその場で計算し切らず、途中のまま。
     expect(f.pending).toBe(true);
     expect(f.empty).toBe(true);
     // 集落へまっすぐ（真西へ）向かった。

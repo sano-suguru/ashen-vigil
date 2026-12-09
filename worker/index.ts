@@ -4,7 +4,7 @@
 // 合言葉は GitHub の Secrets（STAGING_KEY）に置き、公開の Actions が Worker の secret に入れる。リポジトリには書かない。変えれば全員を締め出せる。
 // 合言葉は 16 文字以上の英数字・-・_ だけ（例：openssl rand -hex 16）。URL にそのまま載せられ、総当たりで当てられない長さにするため。
 
-// 使う所だけの形（Workers の型名を使わない：確かめ tests/rules/report.test.ts がブラウザの型のまま読み込むため）。
+// 使う所だけの形（Workers の型名を使わない：テスト tests/rules/report.test.ts がブラウザの型のまま読み込むため）。
 interface Env {
   STAGING_KEY?: string;
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -71,20 +71,20 @@ export default {
 };
 
 // ---- 開発者に送る記録（docs/DESIGN.md §43。送る側は src/report） ----
-// 一度の送りは { v: 1, sid, build, <種類>: … }。種類ごとに読む関数を足す（いまは perf：重さの記録。src/perf）。
+// 一度の送りは { v: 1, sid, build, <種類>: … }。種類ごとに読む関数を足す（いまは perf：負荷の記録。src/perf）。
 // Analytics Engine の一点の形（データセット lychgate_report）。blob1 が種類で、列の意味は種類で変わる。index1 は回の印、blob2 は組み立て。
-//   perf.frame（重かったコマ）
+//   perf.frame（重かったフレーム）
 //     blob2 組み立て  blob3 GPU  blob4 効果の段階  blob5 何をしている間か  blob6 描画でいちばん重い段  blob7 ゲームでいちばん重い仕組み
 //     blob8 描画の段（名前:ms,…）  blob9 ゲームの仕組み（同じ形）  blob10 night・day
-//     double1 コマの間（ms）  double2 こちらの処理  double3 描画の計  double4 ゲームの計  double5 描画でいちばん重い段  double6 ゲームでいちばん重い仕組み
+//     double 1 フレームの間（ms）  double2 こちらの処理  double3 描画の計  double4 ゲームの計  double5 描画でいちばん重い段  double6 ゲームでいちばん重い仕組み
 //     double7 カメラを回してからの秒  double8 保存してからの秒  double9 カメラが動いたか  double10 ゲームの tick の数  double11 開いてからの秒
 //     double12・13 窓の幅と高さ  double14 画素の倍率  double15 夜か
-//   perf.hist（ふだんのコマの時間の分布。1 回の送りに一点）  blob2〜4 は perf.frame と同じ
-//     double1〜11 箱ごとのコマの数（src/perf/record.ts の BUCKETS）  double12〜14 は frame と同じ  double15 上限で捨てた重いコマの数
+//   perf.hist（ふだんのフレームの時間の分布。1 回の送りに一点）  blob2〜4 は perf.frame と同じ
+//     double1〜11 箱ごとのフレームの数（src/perf/record.ts の BUCKETS）  double12〜14 は frame と同じ  double15 上限で捨てた重いフレームの数
 
 const REPORT_PATH = '/__report';
 const DATASET = 'lychgate_report';
-/** 一度に受ける重いコマの数（src/perf/record.ts の MAX_FRAMES と同じ）。 */
+/** 一度に受ける重いフレームの数（src/perf/record.ts の MAX_FRAMES と同じ）。 */
 const MAX_FRAMES = 40;
 const BUCKETS = 11;
 const MAX_BODY = 64 * 1024;
@@ -106,7 +106,7 @@ async function receive(request: Request, env: Env): Promise<Response> {
   return new Response(null, { status: 204 });
 }
 
-/** 重さの記録（src/perf/record.ts の PerfPart）。 */
+/** 負荷の記録（src/perf/record.ts の PerfPart）。 */
 function writePerf(ds: Dataset, sid: string, build: string, b: Record<string, unknown>): void {
   const gpu = text_(b.gpu, 120), fx = text_(b.fx, 8);
   const w = num(b.w, 20000), h = num(b.h, 20000), dpr = num(b.dpr, 8);
@@ -184,15 +184,15 @@ async function summary(url: URL, env: Env): Promise<Response> {
   const n = '_sample_interval';
   const buckets = Array.from({ length: BUCKETS }, (_, i) => `SUM(${n} * double${i + 1}) AS b${i}`).join(', ');
   const perf = {
-    // GPU・効果の段階ごとの、ふだんのコマの時間の分布（b0 は 12ms 未満 … b10 は 200ms 以上。src/perf/record.ts の BUCKETS）。
+    // GPU・効果の段階ごとの、ふだんのフレームの時間の分布（b0 は 12ms 未満 … b10 は 200ms 以上。src/perf/record.ts の BUCKETS）。
     byGpu: `SELECT blob3 AS gpu, blob4 AS fx, count(DISTINCT index1) AS sessions, ${buckets} FROM ${DATASET} WHERE ${where('perf.hist')} GROUP BY gpu, fx ORDER BY sessions DESC LIMIT 50`,
-    // 重かったコマを、描画でいちばん重かった段ごとに。
+    // 重かったフレームを、描画でいちばん重かった段ごとに。
     byRender: `SELECT blob6 AS segment, SUM(${n}) AS frames, avg(double5) AS avgMs, max(double5) AS maxMs, avg(double1) AS avgGap FROM ${DATASET} WHERE ${where('perf.frame')} GROUP BY segment ORDER BY frames DESC LIMIT 30`,
-    // 重かったコマを、ゲームでいちばん重かった仕組みごとに。
+    // 重かったフレームを、ゲームでいちばん重かった仕組みごとに。
     byGame: `SELECT blob7 AS segment, SUM(${n}) AS frames, avg(double6) AS avgMs, max(double6) AS maxMs, avg(double1) AS avgGap FROM ${DATASET} WHERE ${where('perf.frame')} GROUP BY segment ORDER BY frames DESC LIMIT 30`,
-    // 重かったコマの状況。outside は、こちらの処理の外（ブラウザ・GPU・GC）にかかった時間の平均。
+    // 重かったフレームの状況。outside は、こちらの処理の外（ブラウザ・GPU・GC）にかかった時間の平均。
     byContext: `SELECT blob5 AS phase, blob10 AS dayNight, SUM(${n}) AS frames, avg(double1) AS avgGap, avg(double1 - double2) AS outside, avg(double3) AS render, avg(double4) AS game, sumIf(${n}, double9 > 0) AS moving, sumIf(${n}, double7 < 2) AS afterRotate, sumIf(${n}, double8 < 2) AS afterSave, avg(double10) AS ticks FROM ${DATASET} WHERE ${where('perf.frame')} GROUP BY phase, dayNight ORDER BY frames DESC`,
-    // 近ごろの重かったコマ（中身のまま）。
+    // 近ごろの重かったフレーム（中身のまま）。
     recent: `SELECT timestamp, blob2 AS build, blob3 AS gpu, blob4 AS fx, blob5 AS phase, blob10 AS dayNight, double1 AS gap, double2 AS work, double3 AS render, double4 AS game, double7 AS sinceRotate, double8 AS sinceSave, double9 AS moving, double10 AS ticks, double12 AS w, double13 AS h, double14 AS dpr, blob8 AS renderSegs, blob9 AS gameSegs FROM ${DATASET} WHERE ${where('perf.frame')} ORDER BY timestamp DESC LIMIT 50`,
   };
   const perfOut: Record<string, unknown> = {};

@@ -1,10 +1,10 @@
 /**
- * 煙を、画面の点の粗さに合わせた格子に描く。
+ * 煙を、画面の点の粗さに合わせたグリッドに描く。
  *
  * 煙の粒を一つずつ円で描くと、縁の滑らかな丸が数珠つなぎに見え、点で描いた周りから浮く。
- * そこで、粒の濃さを格子のます目に足し込んでから、ます目一つを一つの点として描く。
+ * そこで、粒の濃さをグリッドのマスに足し込んでから、マス一つを一つの点として描く。
  * 重なった粒は一つの塊に溶け、縁は濃さの段と市松のまぜで粗く崩れる。
- * 格子は世界の原点に合わせるので、カメラが動いても点が泳がない。
+ * グリッドは世界の原点に合わせるので、カメラが動いても点が泳がない。
  */
 export class SmokeField {
   private q = 4;
@@ -22,7 +22,7 @@ export class SmokeField {
   private img: ImageData | null = null;
   private gimg: ImageData | null = null;
 
-  /** ます目の大きさ q（画面の画素）と、世界の原点が写る画面の位置から、今のコマの格子を用意する。 */
+  /** マスの大きさ q（画面の画素）と、世界の原点が写る画面の位置から、今のフレームのグリッドを用意する。 */
   begin(q: number, originX: number, originY: number, w: number, h: number): void {
     this.q = q;
     this.ox = ((originX % q) + q) % q - q;
@@ -66,7 +66,7 @@ export class SmokeField {
     }
   }
 
-  /** 足し込んだ煙を場面（ctx）に、火の照り返しを光る物の層（e。場面の esc 倍の大きさ。ない時は描かない）に描き、格子を空にする。 */
+  /** 足し込んだ煙を場面（ctx）に、火の照り返しを光る物の層（e。場面の esc 倍の大きさ。ない時は描かない）に描き、グリッドを空にする。 */
   draw(ctx: CanvasRenderingContext2D, e: CanvasRenderingContext2D | null, esc: number): void {
     if (this.n === 0) return;
     const gw = this.gw, gh = this.gh;
@@ -116,7 +116,7 @@ export class SmokeField {
       e.drawImage(gcv, this.ox * esc, this.oy * esc, gw * this.q * esc, gh * this.q * esc);
       e.imageSmoothingEnabled = es;
     }
-    // 次のコマのために、触ったます目だけ空にする。
+    // 次のフレームのために、触ったマスだけ空にする。
     for (let m = 0; m < this.n; m++) {
       const k = this.touched[m];
       dens[k] = 0;

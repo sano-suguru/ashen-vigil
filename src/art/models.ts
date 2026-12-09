@@ -1,4 +1,4 @@
-// 手続き生成のボクセルモデル（スプライトスタッキング用）。
+// プロシージャル生成のボクセルモデル（スプライトスタッキング用）。
 // 1ボクセル = ワールド1単位。x 東、y 南、z 上。足元の基準点はフットプリント中心 (w/2, d/2, 0)。
 // 柵・石壁・門は x 方向に伸びる（向きは描画側で回す）。扉や窓は主に +y（南）面。
 // 壊れた姿・焼けた姿は描画側で作るので、ここでは無傷の姿だけを組む。
@@ -98,7 +98,7 @@ export const MODEL_VARIANTS: Record<ModelName, number> = {
   keepsword: 1,
   // 建物ごとに大きさから組む（番号に大きさ・高さ・向きを詰める。scaffold.ts）。
   scaffold: SCAFFOLD_VARIANTS,
-  // 畑の一辺の長さと揃わなさの種から組む（ropeline.ts）。
+  // 畑の一辺の長さと揃わなさのシードから組む（ropeline.ts）。
   ropeline: ROPE_LINE_VARIANTS,
 };
 

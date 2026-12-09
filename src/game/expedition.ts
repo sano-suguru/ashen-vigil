@@ -31,7 +31,7 @@ import { heroOf as heroOfGame, mark as heroMark } from './hero';
 import { holdFor } from './residents';
 import { tally } from './tally';
 import { npcAfoot as npcAfoot_ } from './whereabouts';
-/** 毎コマ騎士ごとに使うので手元に写す（CLAUDE.md）。 */
+/** 毎フレーム騎士ごとに使うので手元に写す（CLAUDE.md）。 */
 const npcAfoot = npcAfoot_;
 
 /** 運べる量の基本（鉄・食料・薬草・木材・石を合わせて）。 */
@@ -524,7 +524,7 @@ export function purify(g: Game, s: Site): void {
   Miasma.breakAltar(g, s, null);
 }
 
-/** 特別な場所・歴史の場所の報い（設計書 §17）。浄化の札に出す一言を返す。 */
+/** 特別な場所・歴史の場所の報酬（設計書 §17）。浄化の札に出す一言を返す。 */
 export function rewardOf(g: Game, s: Site): string | null {
   if (!s.special) return null;
   reveal(g, `after:${s.id}`);
@@ -629,7 +629,7 @@ export function updateChannel(g: Game, dt: number, interrupted: boolean): void {
   }
   const prev = c.t;
   c.t += dt;
-  // 住民と同じ物を持ち、同じ拍子で動き、打つ瞬間（描く姿の「打つ」コマ。motion.ts の heroWork）に住民と同じ音と屑を出す。
+  // 住民と同じ物を持ち、同じ拍子で動き、打つ瞬間（描く姿の「打つ」フレーム。motion.ts の heroWork）に住民と同じ音と屑を出す。
   // 打つ先がなくなった（住民が先に伐り尽くした・掘り尽くした・獲物や亡骸が運ばれた・建物が消えた）ら手を止める。
   const at = workTarget(g, c);
   if (!at) { g.body.channel = null; return; }

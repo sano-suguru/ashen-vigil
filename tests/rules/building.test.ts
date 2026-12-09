@@ -113,7 +113,7 @@ describe('建物の体', () => {
     g.houseVariant = () => big;
     for (let at = Village.findSpot(g, s, 'house', false, lotOf('house', big)); at; at = Village.findSpot(g, s, 'house', false, lotOf('house', big)))
       g.addBuilding(s, 'house', at.x, at.y, 0, true, undefined, big);
-    // 確かめの前提：大きい型は入らないが、小さい型なら入る所が残っている。
+    // テストの前提：大きい型は入らないが、小さい型なら入る所が残っている。
     expect(Village.findSpot(g, s, 'house', false, lotOf('house', small))).not.toBeNull();
     const h = Village.findHouseSpot(g, s);
     expect(h).not.toBeNull();
@@ -136,7 +136,7 @@ describe('建物の体', () => {
       }
   });
 
-  test('家・聖堂・見張り台は、真ん中が模型の膝より高い所の上にある升目だけを、向きに合わせて塞ぐ', () => {
+  test('家・聖堂・見張り台は、真ん中が模型の膝より高い所の上にあるマスだけを、向きに合わせて塞ぐ', () => {
     const g = newGame();
     const w = g.world;
     const cases: [BuildingType, number, number][] = [];
@@ -176,7 +176,7 @@ describe('建物の体', () => {
     expect(g.world.nav[g.world.cellOf(b.x, b.y)]).toBe(N_BUILDING);
   });
 
-  test('建物が動いた・向きを変えた・形が変わった後に作り直すと、塞ぐ升目も付いてくる（前の升目を使い回さない）', () => {
+  test('建物が動いた・向きを変えた・形が変わった後に作り直すと、塞ぐマスも付いてくる（前のマスを使い回さない）', () => {
     const g = newGame();
     const b = buildIn(g, 'house', 0, 0);
     const w = g.world;
@@ -231,12 +231,12 @@ describe('建物の体', () => {
 });
 
 describe('置き場所探しの足もと', () => {
-  test('速く答える足もとの確かめ（groundCheck）は、一つずつ調べる確かめ（blockedGround）と同じ答えを出す（世界の端・はみ出す問いも）', () => {
+  test('速く答える足もとのチェック（groundCheck）は、一つずつ調べるチェック（blockedGround）と同じ答えを出す（世界の端・はみ出す問いも）', () => {
     const g = newGame();
     const s = g.home;
     let seed = 7;
     const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648);
-    // 集落のまわりの実際の地面（川・木・岩を含む）と、世界の左上の隅（升目の外へはみ出す所）。
+    // 集落のまわりの実際の地面（川・木・岩を含む）と、世界の左上の隅（マスの外へはみ出す所）。
     const boxes = [
       { x0: s.x - 700, y0: s.y - 700, x1: s.x + 700, y1: s.y + 700 },
       { x0: -60, y0: -60, x1: 300, y1: 300 },
@@ -349,14 +349,14 @@ describe('建物は重ならない（ほかの集落の建物とも）', () => {
     const s = Places.found(g, x, y, founders, from);
     expect(g.buildings.includes(under)).toBe(false);
     expect(g.buildings.includes(far)).toBe(true);
-    // 墓地と最初の畑は続くコマで縄を張る。
+    // 墓地と最初の畑は続くフレームで縄を張る。
     g.update(STEP, null);
     g.update(STEP, null);
     expect(g.bOf(s).some((b) => b.type === 'graveplot')).toBe(true);
     expect(overlappingBuildings(g)).toEqual([]);
   });
 
-  test('開いた一コマでは墓地と最初の畑の縄を張らず、続くコマで一つずつ張る（開く一コマを軽くする）', () => {
+  test('開いた 1 フレームでは墓地と最初の畑の縄を張らず、続くフレームで一つずつ張る（開く 1 フレームを軽くする）', () => {
     const g = newGame();
     const from = g.home;
     const founders = [0, 1].map((i) => g.makeResident(from.id, i ? 'm' : 'f', 24, 'farmer', 'founder', from.x, from.y + 50));

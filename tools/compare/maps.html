@@ -8,7 +8,7 @@
 <body><canvas id="c"></canvas>
 <script type="module">
 // 並べる試し（設計書 §15）：いくつもの種の世界の地図を、土地の種類・川・崖・場所・集落ごと並べる。
-// ?seeds=1,2,3 で種を選ぶ。描き終わると window.done = true。
+// ?seeds=1,2,3 でシードを選ぶ。描き終わると window.done = true。
 import { Game } from '/src/game/game.ts';
 import { BIOME_COLORS, BIOME_NAMES } from '/src/world/terrain.ts';
 import { TRAITS } from '/src/world/traits.ts';
@@ -77,7 +77,7 @@ seeds.forEach((seed, i) => {
   ctx.strokeStyle = '#3a3630'; ctx.lineWidth = 1; ctx.strokeRect(x0, y0, MW, MH);
   // 説明。
   const ty = y0 + MH + 8;
-  outline(`種 ${seed}　${w.traits.map((t) => TRAITS[t].name).join('・')}`, x0, ty, '#c8a860', 1.2);
+  outline(`シード ${seed}　${w.traits.map((t) => TRAITS[t].name).join('・')}`, x0, ty, '#c8a860', 1.2);
   const sh = w.terrain.shares();
   text(sh.map((v, j) => `${BIOME_NAMES[j]}${Math.round(v * 100)}%`).join(' '), x0, ty + 24, '#a89e88');
   const sp = w.sites.filter((s) => s.kind === 'special').map((s) => s.name).join('・');

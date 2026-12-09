@@ -1,7 +1,7 @@
-// 並べる試し（設計書 §15）：いくつもの種の世界を、地図と実際のゲーム画面（集落・特別な場所・廃村）で撮って並べる。
+// 並べる試し（設計書 §15）：いくつものシードの世界を、地図と実際のゲーム画面（集落・特別な場所・廃村）で撮って並べる。
 // 先に npm run dev を起動しておく（開発時だけある ?seed= と window.__av を使う）。
 // 使い方：npm run shots:compare -- 1,2,3,4,5,6
-// 出力：tools/compare/out/maps.png（地図）と sheet.png（場所の画面を種ごとに一列）。
+// 出力：tools/compare/out/maps.png（地図）と sheet.png（場所の画面をシードごとに一列）。
 import { chromium } from 'playwright';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,7 +25,7 @@ const errs = [];
   await p.screenshot({ path: path.join(OUT, 'maps.png'), clip: { x: 0, y: 0, width: box.w, height: box.h } });
   await p.close();
 }
-// 2. 実際の画面：種ごとに、プレイヤーの集落・ほかの集落・特別な場所（すべて）・廃村一つ。
+// 2. 実際の画面：シードごとに、プレイヤーの集落・ほかの集落・特別な場所（すべて）・廃村一つ。
 const meta = [];
 const p = await b.newPage({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 1 });
 p.on('pageerror', (e) => errs.push('game: ' + e.message));

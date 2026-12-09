@@ -183,7 +183,7 @@ describe('川を渡れない旅（橋も浅瀬もない川向こうの集落）'
     g.navDirty = true;
     run(g, 0.2);
     expect(r.trip!.stuck).toBeUndefined();
-    // 道は何コマかに分けて引く。
+    // 道は何フレームかに分けて引く。
     expect(run(g, 5, { until: () => r.pathFor === 'trip' && r.path.length > 0 })).toBe(true);
   });
 
@@ -288,7 +288,7 @@ describe('旅に出る', () => {
     return rs;
   };
 
-  test('旅の道はその場では引かず、旅人のコマで一人ずつ（何コマかかけて）引く。引き終えるまではその場で待つ', () => {
+  test('旅の道はその場では引かず、旅人のフレームで一人ずつ（何フレームかかけて）引く。引き終えるまではその場で待つ', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -296,7 +296,7 @@ describe('旅に出る', () => {
     expect(a.pathFor).toBe('trip?');
     expect(b.pathFor).toBe('trip?');
     const bx = b.x, by = b.y;
-    // 先の人の道を引き終えるまで、後の人は道を探してもらえず、動かない（先の人が引き終えたコマに量が余れば、後の人も引き始める）。
+    // 先の人の道を引き終えるまで、後の人は道を探してもらえず、動かない（先の人が引き終えたフレームに量が余れば、後の人も引き始める）。
     let waited = true;
     expect(run(g, 5, { step: STEP, each: () => { if (b.pathFor !== 'trip?' || b.x !== bx || b.y !== by) waited = false; }, until: () => a.pathFor === 'trip' })).toBe(true);
     expect(waited).toBe(true);
@@ -305,7 +305,7 @@ describe('旅に出る', () => {
     expect(b.path.length).toBeGreaterThan(0);
   });
 
-  test('夜が明けた一コマでは道を引かず、次のコマから引く', () => {
+  test('夜が明けた 1 フレームでは道を引かず、次のフレームから引く', () => {
     const g = newGame();
     noRaids(g);
     const d = g.clock.day;
@@ -318,7 +318,7 @@ describe('旅に出る', () => {
     expect(a.pathFor).toBe('trip');
   });
 
-  test('道を待っている旅人は、保存して読み込んでも、続きのコマで道を引く', () => {
+  test('道を待っている旅人は、保存して読み込んでも、続きのフレームで道を引く', () => {
     const g = newGame();
     noRaids(g);
     toDay(g);
@@ -350,7 +350,7 @@ describe('旅に出る', () => {
     noRaids(g);
     toDay(g);
     const [a, b] = twoTravellers(g);
-    // 引きかけの道を作る（少しだけ探した道探し）。
+    // 引きかけの道を作る（少しだけ探した経路探索）。
     const job = new PathJob(g.world, a.x, a.y, a.trip!.tx, a.trip!.ty, -1, 400000);
     job.step(1);
     expect(job.done).toBe(false);

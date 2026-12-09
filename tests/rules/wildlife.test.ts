@@ -1,4 +1,4 @@
-// 獣（設計書 §17）：主人公から遠い獣は、毎コマではなく、何コマかぶんをまとめて動かす（画面にも狩りにも出ないため）。
+// 獣（設計書 §17）：主人公から遠い獣は、毎フレームではなく、何フレームかぶんをまとめて動かす（画面にも狩りにも出ないため）。
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Animal } from '../../src/game/types';
@@ -21,7 +21,7 @@ function animalAt(g: Game, far: boolean): Animal {
 }
 
 describe('獣', () => {
-  test('主人公の近くの獣は毎コマ動く', () => {
+  test('主人公の近くの獣は毎フレーム動く', () => {
     const g = newGame();
     g.body.x = g.animals[0].x + 200;
     g.body.y = g.animals[0].y;
@@ -31,11 +31,11 @@ describe('獣', () => {
     expect(a.x).toBeGreaterThan(x0);
   });
 
-  test('遠い獣は溜めた時間でまとめて動き、動いた道のりは毎コマ動いた時と同じ。読み込んでも溜めた分は残る', () => {
+  test('遠い獣は溜めた時間でまとめて動き、動いた道のりは毎フレーム動いた時と同じ。読み込んでも溜めた分は残る', () => {
     const g = newGame();
     const a = animalAt(g, true);
     const x0 = a.x;
-    const step = 0.025; // 4 コマで 0.1 秒
+    const step = 0.025; // 4 フレームで 0.1 秒
     g.update(step, null);
     expect(a.x).toBe(x0);
     expect(a.lag).toBeCloseTo(step, 6);

@@ -70,7 +70,7 @@ function startInterlude(): void {
 const LAPSE = { daysPerSec: 1, fast: 5, slow: 0.2, slowFor: 3.5, budget: 14, skipBudget: 200 };
 let lapse: { credit: number; slowT: number; skip: boolean; last: number; x: number; y: number; r: number; frame0: number } | null = null;
 
-/** 早送りで映す円（半径 r）が、いまの窓の縦にも横にも収まる寄せ具合（cam.frame の値。窓の大きさが変わっても毎コマ測り直す）。 */
+/** 早送りで映す円（半径 r）が、いまの窓の縦にも横にも収まる寄せ具合（cam.frame の値。窓の大きさが変わっても毎フレーム測り直す）。 */
 function lapseFrame(r: number): number {
   const zoom = 0.92 * Math.min(window.innerWidth / (2 * r), window.innerHeight / (2 * r * SQ));
   return (zoom * 30) / window.innerHeight;
@@ -217,7 +217,7 @@ ui.onFps = (on) => {
   renderer.showFps = on;
   try { localStorage.setItem('lychgate-fps', on ? '1' : '0'); } catch { /* なし */ }
 };
-// 開発者に送る記録（§43）。送るのはステージングの組み立てだけ（report/report.ts）。いまは重さの記録（perf/record.ts）だけ。
+// 開発者に送る記録（§43）。送るのはステージングの組み立てだけ（report/report.ts）。いまは負荷の記録（perf/record.ts）だけ。
 let perf: PerfRecorder | null = null;
 function setReport(on: boolean): void {
   if (on && Report.available && !perf) {
@@ -237,9 +237,9 @@ function setReport(on: boolean): void {
 ui.reportOn = Report.loadSetting();
 ui.onReport = (on) => { Report.saveSetting(on); setReport(on); };
 setReport(ui.reportOn);
-// 隠れていた間は、次のコマとの間を重さに数えない。
+// 隠れていた間は、次のフレームとの間を負荷に数えない。
 document.addEventListener('visibilitychange', () => perf?.skip());
-/** 最後にカメラを回した時刻・保存を数えた回数と時刻・前のコマのカメラの位置（重さの記録が読む）。 */
+/** 最後にカメラを回した時刻・保存を数えた回数と時刻・前のフレームのカメラの位置（負荷の記録が読む）。 */
 const perfSeen = { rotate: -1e9, game: null as Game | null, persists: 0, save: -1e9, camX: NaN, camY: NaN };
 
 /** 始まりの画面の、この世界の一言（性格と、滅びの始まり）。 */
@@ -271,7 +271,7 @@ function lifeBanner(g: Game): void {
 
 /**
  * 起動の画面の進み具合：その段に入る時の割合。段ごとにかかる時を測って割り振った
- * （世界を作るのが 6 割、最初のコマに見える地面を焼くのが 3 割ほど、残りが最初のコマ）。
+ * （世界を作るのが 6 割、最初のフレームに見える地面を焼くのが 3 割ほど、残りが最初のフレーム）。
  */
 const PROGRESS: Record<WorldStage | 'people' | 'light' | 'lamp', number> = {
   land: 0.04, rivers: 0.1, biomes: 0.12, settle: 0.22, history: 0.28, roads: 0.34, things: 0.46, dead: 0.56, people: 0.6, light: 0.68, lamp: 0.94,
@@ -293,10 +293,10 @@ const RESUME_LINE = '眠っていた世界を、ふたたび起こす……';
 const SINK_HOLD = 1000;
 
 /**
- * 世界を作り、最初のコマに見える地面を焼く。段ごとに進み具合を描き直す（画面が固まって見えないように）。
+ * 世界を作り、最初のフレームに見える地面を焼く。段ごとに進み具合を描き直す（画面が固まって見えないように）。
  * 地図の層と語りは、出来た時に用意し、拍（BEAT）ごとに一つずつ現れるよう遅れを付ける。作るのが速くても見せ場は拍の分だけ見せ、
  * 遅ければ出来た順にすぐ出す。返すのは、作った Game と、起動の画面を閉じてよい時刻。
- * 作る物と順は、一気に作る時と同じ（同じ種なら同じ世界）。
+ * 作る物と順は、一気に作る時と同じ（同じシードなら同じ世界）。
  */
 /** カメラが映す所。倒れている間は聖堂を映す（起動の画面で前もって焼く範囲も、これに合わせる）。 */
 function follow(g: Game): { x: number; y: number } {
@@ -362,7 +362,7 @@ async function build(seed: number, resume: boolean, make: (world: World) => Game
 let closeAt = 0;
 
 async function boot(): Promise<void> {
-  // 開発時だけ：?seed=N で、その種の新しい世界を開く（並べる試しの道具が使う）。
+  // 開発時だけ：?seed=N で、そのシードの新しい世界を開く（並べる試しの道具が使う）。
   const devSeed = import.meta.env.DEV ? new URLSearchParams(location.search).get('seed') : null;
   if (devSeed != null) {
     const b = new URLSearchParams(location.search).get('birth');
@@ -401,18 +401,18 @@ if (import.meta.env.DEV) {
   (window as unknown as { __av: unknown }).__av = {
     get game() { return game; }, renderer, ui, audio,
 
-    /** 別の種の世界に切り替える（並べる試し用）。 */
+    /** 別のシードの世界に切り替える（並べる試し用）。 */
     setSeed(seed: number) { game = new Game(seed); renderer.setWorld(game); ui.resetWorld(); return game; },
     /** 第6段階の場面を開く（撮影の道具が使う）。 */
     birth() { ui.birth(game, () => { started = true; }); },
     review() { ui.lifeReview(game, pickSuccessor, startInterlude); },
-    /** 早送りの景色の状態（確かめの道具が速さを測る）。 */
+    /** 早送りの景色の状態（テストの道具が速さを測る）。 */
     get lapse() { return lapse; },
     /** これまでの早送りの状態。 */
     get memory() { return memory; },
     /** これまでに積み重ねの絵を焼いた数（カメラを回した時の焼き直しを数える）。 */
     get bakeCount() { return bakeCount; },
-    /** 1 コマの描画の内訳を、書き写せる文字で（?prof を付けて開いた時。render/prof.ts）。 */
+    /** 1 フレームの描画の内訳を、書き写せる文字で（?prof を付けて開いた時。render/prof.ts）。 */
     prof() { return renderer.profText(); },
   };
 }
@@ -553,7 +553,7 @@ function musicState(): MusicState {
 }
 
 /**
- * これまでの早送りの一コマ：集落を引きで映し、その年の建物を景色の季節と時刻（昼と夜が巡る）で描き（世界の時は進めない）、思い出の行を進める。
+ * これまでの早送りの 1 フレーム：集落を引きで映し、その年の建物を景色の季節と時刻（昼と夜が巡る）で描き（世界の時は進めない）、思い出の行を進める。
  */
 function memoryFrame(dt: number): void {
   const mem = memory!;
@@ -569,7 +569,7 @@ function memoryFrame(dt: number): void {
   const weather = game.weather, lightning = game.lightning;
   const past = Memory.dayAt(game, mem.m);
   // 差し替える物を先に作ってから差し替える（差し替えた後に投げても、finally で必ず戻す）。
-  // 年が変わった時だけ作り直す（墓の数え直しや写しを、コマごとにしない）。
+  // 年が変わった時だけ作り直す（墓の数え直しや写しを、フレームごとにしない）。
   if (mem.pastDay !== past || !mem.pastList) { mem.pastDay = past; mem.pastList = Past.buildingsAt(game, mem.plan, past); }
   const pastBuildings = mem.pastList;
   const t = Memory.clockT(game, mem.m, day);
@@ -660,7 +660,7 @@ function frame(dt: number): void {
           if (first) held = { attack: false, dodge: false, swap: false, blockTap: false };
           first = false;
           acc -= STEP;
-          if (game.hitStop > 0) { acc = 0; break; } // 当たったコマで止める
+          if (game.hitStop > 0) { acc = 0; break; } // 当たったフレームで止める
         }
       }
       lastBlock = inp.block;
@@ -750,7 +750,7 @@ function frame(dt: number): void {
   // 人生と人生の間に時が流れている（§33 の 20・32）：景色を見せながら、一日 1 秒ほどで進める。
   if (game.flowing?.between && lapse) {
     const f = game.flowing;
-    // 一コマの長さは 0.05 秒で切られている（loop）ので、遅い機械でも一日 1 秒になるよう、本当に過ぎた時間で測る。
+    // 1 フレームの長さは 0.05 秒で切られている（loop）ので、遅い機械でも一日 1 秒になるよう、本当に過ぎた時間で測る。
     const now = performance.now();
     const realDt = Math.min(0.25, (now - lapse.last) / 1000);
     lapse.last = now;
@@ -759,7 +759,7 @@ function frame(dt: number): void {
       else {
         const speed = lapse.slowT > 0 ? LAPSE.slow : input.isDown('Space') ? LAPSE.fast : LAPSE.daysPerSec;
         const day = game.clock.day;
-        // 借りが溜まりすぎない（重い機械で遅れても、後で一度に走らない）よう、一コマぶんの上限を置く。
+        // 借りが溜まりすぎない（重い機械で遅れても、後で一度に走らない）よう、1 フレームぶんの上限を置く。
         const daySec = dayLen(game.cal, day) + nightLen(game.cal, day);
         lapse.credit = Math.min(lapse.credit + realDt * speed * daySec, daySec * 0.5);
         if (lapse.credit > 0) lapse.credit -= Flow.advance(game, LAPSE.budget, lapse.credit);
@@ -784,7 +784,7 @@ function frame(dt: number): void {
     lifeT += dt;
     if (lifeT > 3 && !game.flowing && (ui.mode === 'none' || ui.mode === 'dialog' || ui.mode === 'notebook' || ui.mode === 'menu')) {
       ui.closeModal();
-      // 時を流す途中で閉じられていた：流す前の状態から、同じ年数をもう一度流す（一つのコマで流し切ると画面が長く固まるので、毎コマ少しずつ）。
+      // 時を流す途中で閉じられていた：流す前の状態から、同じ年数をもう一度流す（一つのフレームで流し切ると画面が長く固まるので、毎フレーム少しずつ）。
       const pending = game.life.interlude;
       if (pending && !pending.done) beginLapse(pending.years);
       else ui.lifeReview(game, pickSuccessor, startInterlude);
@@ -811,7 +811,7 @@ function loop(now: number): void {
   requestAnimationFrame(loop);
 }
 
-/** 重さの記録に添える、このコマの状況。隠れている間は数えない（null）。 */
+/** 負荷の記録に添える、このフレームの状況。隠れている間は数えない（null）。 */
 function perfCtx(): FrameCtx | null {
   if (document.hidden || !game) return null;
   const now = performance.now(), cam = renderer.cam;
@@ -845,7 +845,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) saveN
 
 // フォントの読み込みを少し待ってから世界を作る（重い処理の前に文字を出すため）。
 // ドットのフォントを読み込んでから世界を作る（画面内の文字にも使うため）。
-// 最初のコマ（見える物の絵を焼くので重い）は起動の画面の下で描き、描き終えてから起動の画面を消す。
+// 最初のフレーム（見える物の絵を焼くので重い）は起動の画面の下で描き、描き終えてから起動の画面を消す。
 Promise.all([document.fonts.load('28px Shinonome'), document.fonts.load('16px Misaki')]).catch(() => undefined)
   .then(() => boot())
   .then(() => requestAnimationFrame((t) => {
@@ -855,7 +855,7 @@ Promise.all([document.fonts.load('28px Shinonome'), document.fonts.load('16px Mi
       // 閉じる時は、題名と添え書きが遊び方の画面の題名の所へ動いて重なる（続きからの時は、全体が薄れる）。
       Loading.finish(closeAt, { logo: document.querySelector<HTMLElement>('.howto .logo'), sub: document.querySelector<HTMLElement>('.howto .subtitle') });
     } catch (e) {
-      // 最初のコマで落ちた時も、起動の画面のまま黙って止まらず、そう伝える。
+      // 最初のフレームで落ちた時も、起動の画面のまま黙って止まらず、そう伝える。
       Loading.fail();
       throw e;
     }

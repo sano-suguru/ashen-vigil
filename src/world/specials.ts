@@ -1,6 +1,6 @@
 // 手で作った特別な場所（設計書 §16・§17）。12 か所のうち、世界ごとに 3 か所（ときどき 2 か所か 4 か所）を置く。
 // ほかに、始まる前の歴史から必ず置く場所が 2 つ（名のある騎士の墓・疫病の出どころ）。
-// それぞれ固有の形（目印のモデル）・祭壇の主・言い伝え・報いを持つ。
+// それぞれ固有の形（目印のモデル）・祭壇の主・言い伝え・報酬を持つ。
 import type { UndeadKind } from '../art/kinds';
 import { B_FARM, B_FOREST, B_SWAMP, B_ASH, B_HIGH, B_BATTLE, type Biome } from './terrain';
 
@@ -41,7 +41,7 @@ export interface SpecialDef {
   r: number;
   boss: BossDef;
   reward: { kind: 'gear'; relic: RelicId } | { kind: 'blessing'; id: BlessingId } | { kind: 'record'; iron?: number; food?: number; stars?: boolean };
-  /** 報いの一言（手帳と浄化の時に出す）。 */
+  /** 報酬の一言（手帳と浄化の時に出す）。 */
   rewardText: string;
   /** 言い伝え。{town} は近くの滅んだ町、{knight} は名のある騎士。 */
   lore: string;

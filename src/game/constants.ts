@@ -3,7 +3,7 @@
 /** 世界の広さ（元ゲームと同じ。設計書 §3）。 */
 export const WORLD_W = 6144;
 export const WORLD_H = 3072;
-/** 経路探索の格子の大きさ。 */
+/** 経路探索のグリッドの大きさ。 */
 export const CELL = 8;
 export const GRID_W = WORLD_W / CELL;
 export const GRID_H = WORLD_H / CELL;
@@ -38,12 +38,12 @@ export const LONG_WINTER_DAYS = 8;
 export const OLD_AGE_MIN = 38;
 export const OLD_AGE_MAX = 42;
 
-/** ミニマップの踏破の升目（32 単位ごと）。 */
+/** ミニマップの踏破のマス（32 単位ごと）。 */
 export const EXPLORE_CELL = 32;
 export const EXPLORE_W = WORLD_W / EXPLORE_CELL;
 export const EXPLORE_H = WORLD_H / EXPLORE_CELL;
 
-/** 詳しさの切り替え（設計書 §14）：この距離より近い集落を住民一人ずつ動かし、遠ざかったら数字に畳む。 */
+/** LOD（設計書 §14）：この距離より近い集落を住民一人ずつ動かし、遠ざかったら数字に畳む。 */
 export const DETAIL_NEAR = 900;
 export const DETAIL_FAR = 1100;
 /** 集落の数の上限。 */

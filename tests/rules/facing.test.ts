@@ -1,5 +1,5 @@
 // 描く向きを落ち着かせる（src/render/facing.ts）。
-// 流れ場に沿って斜めに歩くと、動きはほぼ 45°（4 方向のちょうど境目）になり、ときどき 1 コマだけ跳ねる。
+// フローフィールドに沿って斜めに歩くと、動きはほぼ 45°（4 方向のちょうど境目）になり、ときどき 1 フレームだけ跳ねる。
 // 規則の向き（u.dir）はそのまま変わってよいが、描く向きが左と背中を細かく行き来してはいけない。
 import { describe, expect, test } from 'vitest';
 import type { Dir } from '../../src/art/kinds';
@@ -8,7 +8,7 @@ import { worldStep, viewStep, FIG_STEPS } from '../../src/art/figures';
 import * as UndeadSys from '../../src/game/undead';
 import { newGame, run, noRaids, jumpToDusk, STEP } from '../helpers/game';
 
-/** 向きの並びを描く向きへ通す。frameOf(t) は歩きのコマ。返すのは描く向きの並び。 */
+/** 向きの並びを描く向きへ通す。frameOf(t) は歩きのフレーム。返すのは描く向きの並び。 */
 function shown(dirs: Dir[], dt: number, walking = true, frameOf = (t: number) => Math.floor(t * 4)): Dir[] {
   let st: FaceState | undefined;
   return dirs.map((d, i) => (st = steadyDir(st, d, walking, frameOf(i * dt), i * dt)).dir);
@@ -30,8 +30,8 @@ function flips(seq: Dir[], dt: number): { switches: number; back: number } {
 describe('描く向き', () => {
   const dt = 1 / 60;
 
-  test('斜めに歩いて 1 コマだけ向きが跳ねても、描く向きは変わらない', () => {
-    // 左（1）へ歩きながら、0.3 秒ごとに 1 コマだけ背中（3）へ跳ねる。5 秒。
+  test('斜めに歩いて 1 フレームだけ向きが跳ねても、描く向きは変わらない', () => {
+    // 左（1）へ歩きながら、0.3 秒ごとに 1 フレームだけ背中（3）へ跳ねる。5 秒。
     const dirs = Array.from({ length: 300 }, (_, i) => (i % 18 === 9 ? 3 : 1) as Dir);
     expect(flips(dirs, dt).back).toBeGreaterThan(10);
     const out = shown(dirs, dt);
@@ -40,7 +40,7 @@ describe('描く向き', () => {
   });
 
   test('本当に向きを変えたら、少し遅れて描く向きも変わる', () => {
-    // 1 秒で左から背中へ向きを変える。歩きのコマが変わらなくても FACE_HOLD 秒で追いつく。
+    // 1 秒で左から背中へ向きを変える。歩きのフレームが変わらなくても FACE_HOLD 秒で追いつく。
     const dirs = Array.from({ length: 180 }, (_, i) => (i < 60 ? 1 : 3) as Dir);
     for (const frameOf of [(t: number) => Math.floor(t * 4), () => 0]) {
       const out = shown(dirs, dt, true, frameOf);
@@ -51,8 +51,8 @@ describe('描く向き', () => {
     }
   });
 
-  test('新しい向きが隣り合う二つの間で毎コマ揺れても、描く向きは古い向きに残らない', () => {
-    // 16 方向：東（0）へ歩いていた者が南へ曲がり、向きが 3 と 4 の境目で毎コマ入れ替わる。
+  test('新しい向きが隣り合う二つの間で毎フレーム揺れても、描く向きは古い向きに残らない', () => {
+    // 16 方向：東（0）へ歩いていた者が南へ曲がり、向きが 3 と 4 の境目で毎フレーム入れ替わる。
     let st: FaceState<number> | undefined;
     const out: number[] = [];
     for (let i = 0; i < 120; i++) {

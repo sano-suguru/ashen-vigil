@@ -38,7 +38,7 @@ function townOf(g: Game, id: number): string {
 export const RITE_SECONDS = 8;
 /** 火葬に使う木材。 */
 export const BURN_WOOD = 10;
-/** 屍者に傷を負わされた時に感染する見込み。 */
+/** 屍者に傷を負わされた時に感染する確率。 */
 export const INFECT_CHANCE = 0.4;
 /** 数字で進める集落で、一人を弔うのにかかる秒（歩く手間の分だけ長い）。 */
 const ABSTRACT_RITE = 30;
@@ -321,7 +321,7 @@ export function addRemains(g: Game, rid: number, x: number, y: number): void {
 
 /**
  * 屍者に傷を負わされた。何も着ていなければ 4 割で感染する。鎧を着ていれば、牙が肌まで通りにくく、
- * 受ける傷の減り（take）に合わせて見込みが下がる（板金鎧で半分の 2 割）。盾で受けた一撃は噛まれていないので感染しない（body.ts）。
+ * 受ける傷の減り（take）に合わせて確率が下がる（板金鎧で半分の 2 割）。盾で受けた一撃は噛まれていないので感染しない（body.ts）。
  */
 export function maybeInfect(g: Game, r: Resident, take = 1): void {
   if (!r.alive || r.infectedDay != null) return;
@@ -329,7 +329,7 @@ export function maybeInfect(g: Game, r: Resident, take = 1): void {
   infect(g, r);
 }
 
-/** 鎧の受ける傷の倍率 take（1 は何も着ていない）から、噛まれて感染する見込み。take 0.65（板金鎧）で半分になり、それより下がらない。 */
+/** 鎧の受ける傷の倍率 take（1 は何も着ていない）から、噛まれて感染する確率。take 0.65（板金鎧）で半分になり、それより下がらない。 */
 export function infectChance(take = 1): number {
   return INFECT_CHANCE * Math.max(0.5, Math.min(1, 1 - (1 - take) / 0.7));
 }
@@ -518,7 +518,7 @@ export function restText(g: Game, r: Resident): string {
 
 // ---- 行方知れずの騎士（設計書 §19） ----
 
-/** 弔った：結末の記録と報い。 */
+/** 弔った：結末の記録と報酬。 */
 function missingLaidToRest(g: Game, s: Settlement): void {
   const h = g.world.history;
   const mk = h.knights.find((k) => k.fate === 'missing');

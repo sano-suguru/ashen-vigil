@@ -1,6 +1,6 @@
 // これまでの早送り（設計書 §33 の 31・C3b）。子ども時代は、これから流す時間ではなく、もう過ぎた時間なので、
 // 世界の時は進めない。今の集落の景色に季節だけを巡らせ、年ごとに思い出の行（birth.ts の memories）を重ねる。
-// ここは画面を持たない進み方の決まりだけ（main.ts が毎コマ進め、ui.ts が行を出す）。
+// ここは画面を持たない進み方の決まりだけ（main.ts が毎フレーム進め、ui.ts が行を出す）。
 import type { Game } from './game';
 import type { Resident } from './types';
 import { memories, type StoryLine } from './birth';

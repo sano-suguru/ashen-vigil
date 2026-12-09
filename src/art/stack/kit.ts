@@ -398,7 +398,7 @@ export function bakeTrail(key: string, pts: { p: V3; w: number }[], angle: numbe
 
 /**
  * 松明の炎（ドット絵の drawFlame と同じ形・色）。1 単位＝1 画素の小さな絵で、根元が (ax, ay)。
- * 炎は立体にせず、画面の上に描く（揺らぎが 4 コマで、向きによらない）。
+ * 炎は立体にせず、画面の上に描く（揺らぎが 4 フレームで、向きによらない）。
  */
 export function flameSprite(phase: number): Baked {
   const p = ((phase % 4) + 4) % 4, ck = `flame:${p}`;

@@ -235,7 +235,7 @@ describe('人狼：変わる夜と戻る朝', () => {
     expect(g.resting).toBe('dawn');
     u.x += 30;
     run(g, 0.1);
-    // 画面は獣を映す（主人公の体は獣について行く。1 コマ分の遅れは許す）。
+    // 画面は獣を映す（主人公の体は獣について行く。1 フレーム分の遅れは許す）。
     expect(Math.hypot(g.body.x - u.x, g.body.y - u.y)).toBeLessThan(4);
     jumpToDawn(g);
     expect(g.body.inside).toBeNull();
@@ -356,7 +356,7 @@ describe('人狼：呪われた NPC の騎士（§28）', () => {
     return { g, s, n, kr };
   }
 
-  /** 騎士が獣になるコマまで進める。 */
+  /** 騎士が獣になるフレームまで進める。 */
   function toKnightTurn(g: Game, kr: Resident): Undead {
     jumpToDusk(g);
     expect(run(g, WOLF.after + 5, { until: () => kr.beast != null })).toBe(true);

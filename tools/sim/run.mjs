@@ -1,5 +1,5 @@
 // tools/sim/entry.ts を esbuild で束ね、ブラウザの代わりの最小限の土台を用意して node で走らせる。
-// 使い方：npm run sim -- <種> <日数> [fight|idle]
+// 使い方：npm run sim -- <シード> <日数> [fight|idle]
 //        npm run sim:world・sim:worlds・sim:variety・sim:infection・sim:frames など（第2引数で道具を選ぶ。tools/README.md）
 import { build } from 'esbuild';
 import { fileURLToPath, pathToFileURL } from 'node:url';

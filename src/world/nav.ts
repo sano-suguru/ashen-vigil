@@ -1,10 +1,10 @@
-// 経路探索。住民と NPC の騎士は A*、アンデッドは流れ場（Dijkstra）で村へ向かう。
+// 経路探索。住民と NPC の騎士は A*、アンデッドはフローフィールド（Dijkstra）で村へ向かう。
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_ } from '../game/constants';
 import { World, N_FREE as N_FREE_, N_BLOCK as N_BLOCK_, N_BUILDING as N_BUILDING_, N_WALL as N_WALL_, N_GATE as N_GATE_ } from './world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_FREE = N_FREE_, N_BLOCK = N_BLOCK_, N_BUILDING = N_BUILDING_, N_WALL = N_WALL_, N_GATE = N_GATE_;
-// 確かめ（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
-// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「重さに気をつける」）。
+// テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
+// 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_;
 
 /**
@@ -58,7 +58,7 @@ class Heap {
     return top;
   }
 }
-/** 経路探索と流れ場で使い回すヒープ（どちらも途中で互いを呼ばない）。 */
+/** 経路探索とフローフィールドで使い回すヒープ（どちらも途中で互いを呼ばない）。 */
 const pathHeap = new Heap();
 
 const DX = [1, -1, 0, 0, 1, 1, -1, -1];
@@ -72,21 +72,21 @@ export function friendlyPassable(v: number): boolean {
 
 // ---- 陸のつながり ----
 // 水・崖・世界の端・物（木・岩・廃墟など）で切られた陸の塊に番号を振る（建物は数えない。建物は通れない所を
-// 増やすだけなので、塊が違えば、建物がどうであっても行けない）。届かない所への道探しが地図全体をなめて重くならないように。
-// 物も、住民・主人公・獣・アンデッドの誰もすり抜けないので、塊を切る（設計書 §31「絵と升目」）。
+// 増やすだけなので、塊が違えば、建物がどうであっても行けない）。届かない所への経路探索が地図全体をなめて重くならないように。
+// 物も、住民・主人公・獣・アンデッドの誰もすり抜けないので、塊を切る（設計書 §31「絵とマス」）。
 let landOf: Int32Array | null = null;
-/** 塊ごとの升目の数。 */
+/** 塊ごとのマスの数。 */
 let landSize: number[] = [];
 let landWorld: World | null = null, landVer = -1;
 /** これより小さな塊は「木の幹の間の小さな隙間」とみなし、立つ所に選ばない（入っても出られない）。 */
 const POCKET = 16;
-/** 塞がった升目のまわりが、まだつながっているかを確かめる時に、一回の直し全体でたどる升目の上限（地図全体は約30万升）。越えたら初めから数え直す。 */
+/** 塞がったマスのまわりが、まだつながっているかを確かめる時に、一回の直し全体でたどるマスの上限（地図全体は約30万マス）。越えたら初めから数え直す。 */
 const SPLIT_LIMIT = 20000;
 
 function landLabels(world: World): Int32Array {
   if (landOf && landWorld === world) {
     if (landVer === world.baseVersion) return landOf;
-    // 数えた後の変わりがすべて升目で書いてあれば、そのまわりだけを直す（world.ts の landNoted）。
+    // 数えた後の変わりがすべてマスで書いてあれば、そのまわりだけを直す（world.ts の landNoted）。
     if (world.landNoted === world.baseVersion && patchLand(world, landOf)) { landVer = world.baseVersion; return landOf; }
   }
   countLand(world);
@@ -94,8 +94,8 @@ function landLabels(world: World): Int32Array {
 }
 
 /**
- * 陸の塊を数える時の、行ごとの空いた升目の続き（run）の入れ物（使い回す）。始まり・終わり（含まない）・つながりの親。
- * 続きの数は、どの行も升目の半分を越えない。
+ * 陸の塊を数える時の、行ごとの空いたマスの続き（run）の入れ物（使い回す）。始まり・終わり（含まない）・つながりの親。
+ * 続きの数は、どの行もマスの半分を越えない。
  */
 const runStart = new Int32Array(Math.ceil(GRID_W / 2) * GRID_H);
 const runEnd = new Int32Array(runStart.length);
@@ -113,16 +113,16 @@ function runRoot(i: number): number {
 }
 
 /**
- * 陸の塊を初めから数える。升目を一つずつたどらず、行ごとの空いた升目の続きを、上の行の重なる続きとつなぐ
- * （季節や嵐で川の様子が変わるたびに数え直すので、軽く。たどる升目の数ではなく続きの数で済む）。
- * 塊の番号は、升目を左上から順に見て、初めて出会った順（一つずつたどる数え方と同じ番号）。
+ * 陸の塊を初めから数える。マスを一つずつたどらず、行ごとの空いたマスの続きを、上の行の重なる続きとつなぐ
+ * （季節や嵐で川の様子が変わるたびに数え直すので、軽く。たどるマスの数ではなく続きの数で済む）。
+ * 塊の番号は、マスを左上から順に見て、初めて出会った順（一つずつたどる数え方と同じ番号）。
  */
 function countLand(world: World): void {
   const n = GRID_W * GRID_H;
   const lab = landOf && landOf.length === n ? landOf : new Int32Array(n);
-  // 読み込んだ値は手元に写す（全升目を回る繰り返しのため。CLAUDE.md）。
+  // 読み込んだ値は手元に写す（全マスを回る繰り返しのため。CLAUDE.md）。
   const base = world.baseNav, FREE = N_FREE, W = GRID_W, H = GRID_H;
-  // 続きの始まりと終わりは、升目の番号で持つ。
+  // 続きの始まりと終わりは、マスの番号で持つ。
   const rs = runStart, re = runEnd, parent = runParent;
   let nr = 0, prev0 = 0, prev1 = 0;
   for (let y = 0; y < H; y++) {
@@ -167,7 +167,7 @@ function countLand(world: World): void {
   world.landNoted = world.baseVersion;
 }
 
-/** 升目 k の上下左右（地図の内だけ）。 */
+/** マス k の上下左右（地図の内だけ）。 */
 function eachSide(k: number, f: (j: number) => void): void {
   const x = k % GRID_W;
   if (x > 0) f(k - 1);
@@ -177,7 +177,7 @@ function eachSide(k: number, f: (j: number) => void): void {
 }
 
 /**
- * 数えた後に開いた・塞がった升目のまわりだけ、塊分けを直す。直しきれない時（開いた所が二つの塊をつないだ・
+ * 数えた後に開いた・塞がったマスのまわりだけ、塊分けを直す。直しきれない時（開いた所が二つの塊をつないだ・
  * 塞がった所が塊を切ったかもしれない）は false を返し、初めから数え直させる。
  */
 const seenAt = new Int32Array(GRID_W * GRID_H);
@@ -188,7 +188,7 @@ function patchLand(world: World, lab: Int32Array): boolean {
   const base = world.baseNav, FREE = N_FREE, W = GRID_W, n = GRID_W * GRID_H;
   let budget = 0;
   const opened = world.landOpened, blocked = world.landBlocked;
-  // 開いた升目：つながった開いた升目ごとに、触れている塊を見る。一つなら加え、二つ以上なら数え直す。何にも触れなければ新しい塊。
+  // 開いたマス：つながった開いたマスごとに、触れている塊を見る。一つなら加え、二つ以上なら数え直す。何にも触れなければ新しい塊。
   const seen = new Set<number>();
   for (const k0 of opened) {
     if (seen.has(k0) || base[k0] !== FREE || lab[k0] >= 0) continue;
@@ -211,14 +211,14 @@ function patchLand(world: World, lab: Int32Array): boolean {
     for (const k of group) lab[k] = touch;
     landSize[touch] += group.length;
   }
-  // 塞がった升目：塊から外し、その塊の升目が塞がった所のまわりでまだつながっているかを、近くだけたどって確かめる。
+  // 塞がったマス：塊から外し、その塊のマスが塞がった所のまわりでまだつながっているかを、近くだけたどって確かめる。
   for (const k of blocked) {
     const l = lab[k];
     if (base[k] === FREE || l < 0) continue;
     lab[k] = -1;
     landSize[l]--;
   }
-  // 隣り合う塞がった升目（斜めも）のまとまりごとに確かめる（離れた二本の木のまわりを、つながりの確かめで結ばない）。
+  // 隣り合う塞がったマス（斜めも）のまとまりごとに確かめる（離れた二本の木のまわりを、つながりのチェックで結ばない）。
   const todo = new Set<number>();
   for (const k of blocked) if (base[k] !== FREE) todo.add(k);
   for (const k0 of todo) {
@@ -232,7 +232,7 @@ function patchLand(world: World, lab: Int32Array): boolean {
         if (todo.has(j)) { todo.delete(j); lump.push(j); }
       }
     }
-    // まとまりのまわりの空いた升目を塊ごとに集め、同じ塊の升目どうしが、まだつながっているかをたどる。
+    // まとまりのまわりの空いたマスを塊ごとに集め、同じ塊のマスどうしが、まだつながっているかをたどる。
     const sides = new Map<number, Set<number>>();
     for (const k of lump) eachSide(k, (j) => {
       const l = lab[j];
@@ -243,7 +243,7 @@ function patchLand(world: World, lab: Int32Array): boolean {
     });
     for (const [l, want] of sides) {
       if (want.size <= 1) continue;
-      // たどった升目は、版の印で覚える（Set より速い）。たどる升目の数は、一回の直し全体で SPLIT_LIMIT まで。
+      // たどったマスは、版の印で覚える（Set より速い）。たどるマスの数は、一回の直し全体で SPLIT_LIMIT まで。
       if (++seenStamp > 2e9) { seenAt.fill(0); seenStamp = 1; }
       const first = want.values().next().value as number;
       seenAt[first] = seenStamp;
@@ -270,13 +270,13 @@ function patchLand(world: World, lab: Int32Array): boolean {
   return true;
 }
 
-/** 陸の塊の番号（升目ごと。塊の外は -1）と、塊ごとの升目の数（確かめ用）。 */
+/** 陸の塊の番号（マスごと。塊の外は -1）と、塊ごとのマスの数（テスト用）。 */
 export function landParts(world: World): { lab: Int32Array; sizes: readonly number[] } {
   const lab = landLabels(world);
   return { lab, sizes: landSize };
 }
 
-/** 升目が、物の間の小さな隙間（入れば出られない）か。 */
+/** マスが、物の間の小さな隙間（入れば出られない）か。 */
 function inPocket(world: World, k: number): boolean {
   const l = landLabels(world)[k];
   return l >= 0 && landSize[l] < POCKET;
@@ -306,7 +306,7 @@ export function sameLand(world: World, x0: number, y0: number, x1: number, y1: n
 
 /**
  * 二点の間に柵・石壁・閉じた門があるか（設計書 §31：攻撃は柵や壁を越えて当たらない）。開いた門・壊れた柵は遮らない。
- * 両端の升目そのものは見ない（柵に取りついている者の足元が柵の升目に掛かっていても、手前側は当たる）。
+ * 両端のマスそのものは見ない（柵に取りついている者の足元が柵のマスに掛かっていても、手前側は当たる）。
  */
 export function wallBetween(world: World, x0: number, y0: number, x1: number, y1: number): boolean {
   const k0 = world.cellOf(x0, y0), k1 = world.cellOf(x1, y1);
@@ -325,15 +325,15 @@ export function wallBetween(world: World, x0: number, y0: number, x1: number, y1
 
 /**
  * 住民がいま立てる・踏み込めるか。主人公と同じく、建物・柵・閉じた門・木・岩・廃墟などの物は通れない
- * （閉じた門は突き当たれば開けてもらえる。game/gate.ts。設計書 §31「絵と升目」）。
+ * （閉じた門は突き当たれば開けてもらえる。game/gate.ts。設計書 §31「絵とマス」）。
  */
 export function residentPassable(world: World, k: number): boolean {
   return world.nav[k] === N_FREE;
 }
 
-// 道のりは桁の多い数でしまう。以前は桁の少ない数（Float32）で、丸めで値がわずかに上がると、同じ升目を
-// 「もっと近い道が見つかった」と何度も入れ直し、遠い道探しが上限まで回って失敗していた。
-/** A* の途中の値（升目ごとの道のり・来た升目・調べた印）と候補の山。 */
+// 道のりは桁の多い数でしまう。以前は桁の少ない数（Float32）で、丸めで値がわずかに上がると、同じマスを
+// 「もっと近い道が見つかった」と何度も入れ直し、遠い経路探索が上限まで回って失敗していた。
+/** A* の途中の値（マスごとの道のり・来たマス・調べた印）と候補のヒープ。 */
 interface SearchBuf {
   heap: Heap;
   g: Float64Array;
@@ -344,16 +344,16 @@ interface SearchBuf {
 function newBuf(heap = new Heap()): SearchBuf {
   return { heap, g: new Float64Array(GRID_W * GRID_H), came: new Int32Array(GRID_W * GRID_H), stamp: new Uint32Array(GRID_W * GRID_H), cur: 1 };
 }
-/** その場で終える道探し（findPath）の途中の値。 */
+/** その場で終える経路探索（findPath）の途中の値。 */
 const mainBuf = newBuf(pathHeap);
-/** 何コマかに分ける道探し（PathJob）の途中の値。一度に一つの道探しだけが使う（ほかの道探しが間に走っても壊れないよう、別に持つ）。 */
+/** 何フレームかに分ける経路探索（PathJob）の途中の値。一度に一つの経路探索だけが使う（ほかの経路探索が間に走っても壊れないよう、別に持つ）。 */
 let jobBuf: SearchBuf | null = null;
-/** いま jobBuf を使っている道探し。 */
+/** いま jobBuf を使っている経路探索。 */
 let jobOn: PathJob | null = null;
 
 /**
- * 道探しが目指す格子。(tx, ty) の格子が通れればその格子、塞がっていれば（建物の中など）近くの最も近い通れる格子。
- * 近くに通れる格子がなければ -1。歩く側は、ここに着いたら着いたとみなす（設計書 §31）。
+ * 経路探索が目指すマス。(tx, ty) のマスが通れればそのマス、塞がっていれば（建物の中など）近くの最も近い通れるマス。
+ * 近くに通れるマスがなければ -1。歩く側は、ここに着いたら着いたとみなす（設計書 §31）。
  */
 export function standCell(world: World, tx: number, ty: number, allowOwner = -1): number {
   // 木の幹の間の小さな隙間は、立てても出入りできないので選ばない。
@@ -361,9 +361,9 @@ export function standCell(world: World, tx: number, ty: number, allowOwner = -1)
 }
 
 /**
- * standCell と同じく近くの立てる格子を選ぶが、建物・柵・木などに縦横を囲まれた小さな隙間（shutIn）も選ばない。
+ * standCell と同じく近くの立てるマスを選ぶが、建物・柵・木などに縦横を囲まれた小さな隙間（shutIn）も選ばない。
  * 立てても歩いて入れないので、そこを行き先にすると、すぐそばで足踏みし続ける。(tx, ty) から柵・石壁・閉じた門を挟んだ
- * 格子へもずらさない（柵の内の立つ所を、柵の外にしない）。ただし (tx, ty) が柵の升目の上にある時と、開いた門の向こうは
+ * グリッドへもずらさない（柵の内の立つ所を、柵の外にしない）。ただし (tx, ty) が柵のマスの上にある時と、開いた門の向こうは
  * 見分けられない。どこにもなければ standCell と同じ。
  */
 export function openCell(world: World, tx: number, ty: number): number {
@@ -383,8 +383,8 @@ export function openCell(world: World, tx: number, ty: number): number {
 const shutQ = new Int32Array(POCKET);
 
 /**
- * 格子 k が、建物・柵・木など（地面の陸の塊には数えない物）に囲まれた小さな隙間か：縦横にたどれる通れる格子が POCKET に
- * 満たない。道探しは斜めに角を切らないので、縦横だけでたどる。門は開いていても閉じていても通れるとする（門の開け閉めで
+ * グリッド k が、建物・柵・木など（地面の陸の塊には数えない物）に囲まれた小さな隙間か：縦横にたどれる通れるマスが POCKET に
+ * 満たない。経路探索は斜めに角を切らないので、縦横だけでたどる。門は開いていても閉じていても通れるとする（門の開け閉めで
  * 持ち場や登り口が変わらないように。門の開け閉めでは地面の版が上がらない）。
  */
 export function shutIn(world: World, k: number): boolean {
@@ -408,8 +408,8 @@ export function shutIn(world: World, k: number): boolean {
 }
 
 /**
- * (tx, ty) の格子が ok ならその格子、でなければ近くの ok な格子のうち最も近いもの。なければ -1。
- * last は重い確かめで、ok な格子のうち、それまでの一番より近い物にだけ掛ける。
+ * (tx, ty) のマスが ok ならそのマス、でなければ近くの ok なグリッドのうち最も近いもの。なければ -1。
+ * last は重いチェックで、ok なグリッドのうち、それまでの一番より近い物にだけ掛ける。
  */
 function nearestCell(world: World, tx: number, ty: number, ok: (k: number) => boolean, last?: (k: number) => boolean): number {
   const goal = world.cellOf(tx, ty);
@@ -430,8 +430,8 @@ function nearestCell(world: World, tx: number, ty: number, ok: (k: number) => bo
 }
 
 /**
- * 何コマかに分けて進める A*（遠い旅の道。一本で数十万升をなめることがあり、一コマで引き終えると重い）。
- * step で、調べる升目の数（budget）ずつ進める。世界が変わらなければ、答えは findPath と同じ。
+ * 何フレームかに分けて進める A*（遠い旅の道。一本で数十万マスをなめることがあり、1 フレームで引き終えると重い）。
+ * step で、調べるマスの数（budget）ずつ進める。世界が変わらなければ、答えは findPath と同じ。
  * 途中の値は一つしか持たないので、ほかの PathJob が間に進めると、次の step で初めから引き直す（答えは同じ）。
  * 引く間に地面が変わったら、何回かまでは初めから引き直す（古い地面の道にしない）。
  */
@@ -440,9 +440,9 @@ export class PathJob {
   goal = -1;
   readonly allowOwner: number;
   readonly maxNodes: number;
-  /** 調べた升目の数（初めから引き直すと 0 に戻る）。 */
+  /** 調べたマスの数（初めから引き直すと 0 に戻る）。 */
   nodes = 0;
-  /** 直前の step で調べた升目の数（すぐに答えが出た道探しは 0）。 */
+  /** 直前の step で調べたマスの数（すぐに答えが出た経路探索は 0）。 */
   spent = 0;
   /** 途中の値を作った時の地面の版。 */
   private ver = -1;
@@ -457,7 +457,7 @@ export class PathJob {
     this.maxNodes = maxNodes;
     this.aim();
   }
-  /** 目指す格子と、同じ陸の上かを決める（すぐに答えが出れば終える）。 */
+  /** 目指すマスと、同じ陸の上かを決める（すぐに答えが出れば終える）。 */
   private aim(): void {
     this.goal = standCell(this.world, this.tx, this.ty, this.allowOwner);
     if (this.goal < 0) this.finish(null);
@@ -473,14 +473,14 @@ export class PathJob {
     this.result = r;
     if (jobOn === this) jobOn = null;
   }
-  /** 升目を budget まで調べて進める。引き終えたら true（答えは result）。 */
+  /** マスを budget まで調べて進める。引き終えたら true（答えは result）。 */
   step(budget: number): boolean {
     this.spent = 0;
     if (this.done) return true;
-    // 引く間に地面が変わった（建物が建った・木が切られた・川の様子が変わった）：目指す格子から決め直して、初めから引き直す。
+    // 引く間に地面が変わった（建物が建った・木が切られた・川の様子が変わった）：目指すマスから決め直して、初めから引き直す。
     // 木が切られるたびに版は上がるので、引き直すのは REDO_MAX 回まで。それを越えたら古い地面のまま引き終える
     // （歩き出してから塞がっていれば、歩く側が引き直す）。
-    // 途中の値をほかの道探しに取られていれば、どのみち初めから引くので、引き直しの数には数えない。
+    // 途中の値をほかの経路探索に取られていれば、どのみち初めから引くので、引き直しの数には数えない。
     const changed = this.ver >= 0 && this.ver !== this.world.navVersion && (jobOn !== this || this.redo < REDO_MAX);
     if (changed) {
       if (jobOn === this) this.redo++;
@@ -502,15 +502,15 @@ export class PathJob {
     return this.done;
   }
 }
-/** 地面が変わって道探しを初めから引き直す回数の上限。 */
+/** 地面が変わって経路探索を初めから引き直す回数の上限。 */
 const REDO_MAX = 2;
 
-/** 何コマかに分ける道探しの途中の値を、どの道探しのものでもなくする（新しいゲームを始める時。前のゲームの道探しを続けない）。 */
+/** 何フレームかに分ける経路探索の途中の値を、どの経路探索のものでもなくする（新しいゲームを始める時。前のゲームの経路探索を続けない）。 */
 export function resetPathJobs(): void {
   jobOn = null;
 }
 
-/** 道探しを始める：始点だけを候補に入れる。 */
+/** 経路探索を始める：始点だけを候補に入れる。 */
 function begin(buf: SearchBuf, start: number, goal: number): void {
   buf.cur++;
   if (buf.cur > 4e9) { buf.stamp.fill(0); buf.cur = 1; }
@@ -523,16 +523,16 @@ function begin(buf: SearchBuf, start: number, goal: number): void {
   buf.heap.push(start, Math.max(dx, dy) + 0.414 * Math.min(dx, dy));
 }
 
-/** expand の答え。done なら path が答え（道がなければ null）、まだなら nodes がそこまでに調べた升目の数。 */
+/** expand の答え。done なら path が答え（道がなければ null）、まだなら nodes がそこまでに調べたマスの数。 */
 const expanded: { done: boolean; path: number[] | null; nodes: number } = { done: false, path: null, nodes: 0 };
 
 /**
- * 候補を広げる。調べた升目が nodes から数えて maxNodes を越えたら道なし、この呼び出しで budget 升を調べたら、そこで止める
- * （止めても候補の山と途中の値はそのままなので、続きから同じ順で調べる）。
+ * 候補を広げる。調べたマスが nodes から数えて maxNodes を越えたら道なし、この呼び出しで budget マスを調べたら、そこで止める
+ * （止めても候補のヒープと途中の値はそのままなので、続きから同じ順で調べる）。
  */
 function expand(buf: SearchBuf, world: World, start: number, goal: number, allowOwner: number, maxNodes: number, nodes: number, budget: number): typeof expanded {
-  // 通れるとみなすのは、空いた升目・閉じた門（着けば見張りが開けて通すので、道は開け閉めに関わらない）・目的の建物の升目。
-  // 繰り返しの中は、関数を呼ばずに型付き配列を直に読む（遠い旅の道は数十万升をなめるので）。
+  // 通れるとみなすのは、空いたマス・閉じた門（着けば見張りが開けて通すので、道は開け閉めに関わらない）・目的の建物のマス。
+  // 繰り返しの中は、関数を呼ばずに型付き配列を直に読む（遠い旅の道は数十万マスをなめるので）。
   const nav = world.nav, owner = world.navOwner, FREE = N_FREE, GATE = N_GATE, W = GRID_W, H = GRID_H;
   const st = buf.stamp, gs = buf.g, cm = buf.came, cs = buf.cur, open = buf.heap;
   const gx1 = goal % W, gy1 = (goal / W) | 0;
@@ -548,7 +548,7 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
     const g0 = gs[cur];
     {
       const dx = Math.abs(cx - gx1), dy = Math.abs(cy - gy1);
-      // もっと近い道で入れ直された古い候補は飛ばす（その升目の周りは、近い方でもう調べてある）。
+      // もっと近い道で入れ直された古い候補は飛ばす（そのマスの周りは、近い方でもう調べてある）。
       if (open.topPri > g0 + (Math.max(dx, dy) + 0.414 * Math.min(dx, dy)) * 1.001 + 1e-6) continue;
     }
     if (cur === goal) {
@@ -592,10 +592,10 @@ function expand(buf: SearchBuf, world: World, start: number, goal: number, allow
 }
 
 /**
- * A*。始点から終点までの格子番号の列を返す（始点を含まない）。
- * 終点が塞がっていれば、その手前の最も近い通れる格子まで。
- * allowOwner: 目的の建物の格子は通れるとみなす（扉に入るため）。
- * stats を渡すと、調べた升目の数を nodes に入れる（一コマの道探しの量を数えるため）。
+ * A*。始点から終点までのグリッド番号の列を返す（始点を含まない）。
+ * 終点が塞がっていれば、その手前の最も近い通れるマスまで。
+ * allowOwner: 目的の建物のグリッドは通れるとみなす（扉に入るため）。
+ * stats を渡すと、調べたマスの数を nodes に入れる（1 フレームの経路探索の量を数えるため）。
  */
 export function findPath(world: World, sx: number, sy: number, tx: number, ty: number, allowOwner = -1, maxNodes = 30000, stats?: { nodes: number }): number[] | null {
   if (stats) stats.nodes = 0;
@@ -618,7 +618,7 @@ export function cellCenter(k: number): { x: number; y: number } {
   return { x: (k % GRID_W) * CELL + CELL / 2, y: ((k / GRID_W) | 0) * CELL + CELL / 2 };
 }
 
-/** 流れ場の計算の、窓と途中の値。 */
+/** フローフィールドの計算の、窓と途中の値。 */
 interface FlowBuf {
   gx0: number;
   gy0: number;
@@ -627,24 +627,24 @@ interface FlowBuf {
   cost: Float32Array;
   /** 計算で届いた柵・門の、持ち主ごとの越える手間（初めて届いた時の値）。 */
   wallCosts: Map<number, number>;
-  /** 計算で届いた柵・門の升目（窓の中の番号）を、持ち主ごとに。 */
+  /** 計算で届いた柵・門のマス（窓の中の番号）を、持ち主ごとに。 */
   wallCells: Map<number, number[]>;
   /** 柵・門を越える手間の求め方（初めて届いた時に求める）。 */
   wallCost: (owner: number) => number;
-  /** 計算を始めた時の通行の格子の版。 */
+  /** 計算を始めた時の通行のグリッドの版。 */
   navVersion: number;
 }
 
 /**
- * アンデッドの流れ場。集落の標的（住民のいる建物の扉、聖堂）からの距離。
+ * アンデッドのフローフィールド。集落の標的（住民のいる建物の扉、聖堂）からの距離。
  * 柵や門は壊せば通れるので、高い費用で通れるものとして扱う。
  * 世界全体ではなく、集落の周り（窓）だけを計算する。窓の外では -1 を返すので、呼ぶ側は集落へまっすぐ向かう。
  *
- * 一から計算するのは重い（集落一つで 10〜30 ms）。ゲームの中では begin・lower で始めて step で何コマかに分けて進め、
- * 出来上がるまでは前の答えを使う（夜に建物や住民の出入りで計算し直すたびに、コマが落ちないように）。
+ * 一から計算するのは重い（集落一つで 10〜30 ms）。ゲームの中では begin・lower で始めて step で何フレームかに分けて進め、
+ * 出来上がるまでは前の答えを使う（夜に建物や住民の出入りで計算し直すたびに、フレームが落ちないように）。
  */
 export class FlowField {
-  /** 窓の左上の格子と大きさ（出来上がった答え）。 */
+  /** 窓の左上のグリッドと大きさ（出来上がった答え）。 */
   gx0 = 0;
   gy0 = 0;
   w = 0;
@@ -657,7 +657,7 @@ export class FlowField {
   navVersion = -1;
   /** 途中の計算（なければ null）。 */
   private job: FlowBuf | null = null;
-  /** 途中の計算の候補（集落ごとに、何コマかにまたがって持つ）。 */
+  /** 途中の計算の候補（集落ごとに、何フレームかにまたがって持つ）。 */
   private heap = new Heap();
   /** 次の計算に使い回す、前の答えの入れ物。 */
   private spare: FlowBuf | null = null;
@@ -707,13 +707,13 @@ export class FlowField {
       cost[k] = 0;
       open.push(k, 0);
     }
-    // 柵・門の升目は、窓を一度なめて集めず、広げる途中で初めて届いた時に持ち主ごとに覚える（spreadFlow）。
-    // 窓全体をなめると、始める一コマが重くなるため。届かない柵・門は、削られても答えが変わらないので覚えなくてよい。
+    // 柵・門のマスは、窓を一度なめて集めず、広げる途中で初めて届いた時に持ち主ごとに覚える（spreadFlow）。
+    // 窓全体をなめると、始める 1 フレームが重くなるため。届かない柵・門は、削られても答えが変わらないので覚えなくてよい。
   }
 
   /**
-   * 途中の計算を、升目を budget 個取り出すまで進める。出来上がったら答えを入れ替える（pending が false になる）。残りの budget を返す。
-   * 時間ではなく数で区切るので、同じ種なら同じコマで出来上がる。
+   * 途中の計算を、マスを budget 個取り出すまで進める。出来上がったら答えを入れ替える（pending が false になる）。残りの budget を返す。
+   * 時間ではなく数で区切るので、同じシードなら同じフレームで出来上がる。
    */
   step(world: World, budget: number): number {
     const job = this.job;
@@ -732,7 +732,7 @@ export class FlowField {
   }
 
   /**
-   * 柵・門が削られて越える手間が下がった時に、一から計算せず、その升目から先だけを直し始める（step で進める。一から計算した答えと同じになる）。
+   * 柵・門が削られて越える手間が下がった時に、一から計算せず、そのマスから先だけを直し始める（step で進める。一から計算した答えと同じになる）。
    * 道のりは短くなるだけなので、前の値はどれも、まだ通れる道のりの長さで、上から押さえている。
    * 手間が上がった持ち主があれば何もせず false を返す（呼ぶ側が一から計算する）。途中の計算がある時も false。
    */
@@ -750,7 +750,7 @@ export class FlowField {
     job.navVersion = this.navVersion;
     job.cost.set(this.cost);
     for (const [o, c] of this.wallCosts) job.wallCosts.set(o, c);
-    // 升目の並びは写す（直す間に初めて届いた升目を、出来上がった答えの覚えに混ぜない）。
+    // マスの並びは写す（直す間に初めて届いたマスを、出来上がった答えの覚えに混ぜない）。
     for (const [o, cells] of this.wallCells) job.wallCells.set(o, cells.slice());
     const cost = job.cost, w = job.w, h = job.h, open = this.heap;
     for (const o of changed) {
@@ -782,14 +782,14 @@ export class FlowField {
     return this.cost[lx + ly * this.w];
   }
 
-  /** 次に向かう隣の格子（世界の格子番号）。窓の外や行き止まりは -1。 */
+  /** 次に向かう隣のグリッド（世界のグリッド番号）。窓の外や行き止まりは -1。 */
   next(world: World, x: number, y: number): number {
     const k = world.cellOf(x, y);
     const lx = (k % GRID_W) - this.gx0, ly = ((k / GRID_W) | 0) - this.gy0;
     if (lx < 0 || ly < 0 || lx >= this.w || ly >= this.h) return -1;
     let best = -1, bc = this.cost[lx + ly * this.w];
     if (bc >= 1e9) return -1;
-    // 答えが前の通行の格子のもの（計算し直している間）なら、その間に建った物の升目を避けて、ほかの下りの隣へ。
+    // 答えが前の通行のグリッドのもの（計算し直している間）なら、その間に建った物のマスを避けて、ほかの下りの隣へ。
     // 下りの隣がどれも塞がれていれば、そのまま（行き止まりにも、上りにもしない。上りへ向かうと行き来してしまう）。
     const stale = world.navVersion !== this.navVersion;
     let free = -1, fc = bc;
@@ -810,7 +810,7 @@ export class FlowField {
 
 }
 
-/** ヒープに入っている升目から、近い順に周りへ広げる。取り出すのは budget 個まで（ヒープが空になったら終わり）。残りの budget を返す。 */
+/** ヒープに入っているマスから、近い順に周りへ広げる。取り出すのは budget 個まで（ヒープが空になったら終わり）。残りの budget を返す。 */
 function spreadFlow(world: World, buf: FlowBuf, open: Heap, budget: number): number {
   const cost = buf.cost, w = buf.w, h = buf.h, gx0 = buf.gx0, gy0 = buf.gy0, wallCosts = buf.wallCosts, wallCells = buf.wallCells;
   const nav = world.nav, owners = world.navOwner;
@@ -835,7 +835,7 @@ function spreadFlow(world: World, buf: FlowBuf, open: Heap, budget: number): num
       let step = DC[d];
       let cells: number[] | undefined;
       if (v === NW || v === NG) {
-        // 初めて届いた持ち主の柵・門は、その場で越える手間を求め、升目を覚える（削られた時に、そこから先だけを直すため。lower）。
+        // 初めて届いた持ち主の柵・門は、その場で越える手間を求め、マスを覚える（削られた時に、そこから先だけを直すため。lower）。
         const o = owners[wk];
         let wc = wallCosts.get(o);
         if (wc === undefined) {

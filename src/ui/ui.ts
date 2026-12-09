@@ -150,7 +150,7 @@ export class UI {
   private logBox: HTMLElement;
   private mini: HTMLCanvasElement;
   private miniBase: Ground | null = null;
-  /** カメラの向き（ラジアン。main.ts が毎コマ渡す）。ミニマップに画面の上の向きを出すのに使う。 */
+  /** カメラの向き（ラジアン。main.ts が毎フレーム渡す）。ミニマップに画面の上の向きを出すのに使う。 */
   camAngle = 0;
   private modal: HTMLElement;
   private bannerEl: HTMLElement;
@@ -1232,7 +1232,7 @@ export class UI {
     this.toMemories(g, onStart);
   }
 
-  /** これまでを見せる：早送りの景色で（main が受け持つ）。景色を出せない時（確かめの道具など）は羊皮紙の頁で。 */
+  /** これまでを見せる：早送りの景色で（main が受け持つ）。景色を出せない時（テストの道具など）は羊皮紙の頁で。 */
   private toMemories(g: Game, onStart: () => void): void {
     if (!this.onMemories) { this.childhoodScreen(g, onStart); return; }
     this.modal.innerHTML = '';
@@ -1537,7 +1537,7 @@ export class UI {
     this.lapseHint.append(el('span', '', 'Space：押している間、速く　Enter：'), skip);
   }
 
-  /** 早送りの間、毎コマ呼ぶ：新しく流れた行を足す。大きな出来事の行が来たら、その種類を返す（ゆっくりにするため）。 */
+  /** 早送りの間、毎フレーム呼ぶ：新しく流れた行を足す。大きな出来事の行が来たら、その種類を返す（ゆっくりにするため）。 */
   timelapseTick(g: Game): Flow.FlowLine['big'] | null {
     const f = g.flowing;
     if (!f) return null;

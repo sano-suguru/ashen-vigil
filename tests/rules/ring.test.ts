@@ -49,7 +49,7 @@ describe('柵の輪', () => {
     const g = newGame();
     const s = g.home;
     buildRing(g, s);
-    // 新しい輪の線にかかる畑は、ここでは先に片づけておく（畑の扱いは下の確かめで）。
+    // 新しい輪の線にかかる畑は、ここでは先に片づけておく（畑の扱いは下のテストで）。
     for (const b of g.bOf(s).filter((b) => b.type === 'farm')) g.removeBuilding(b);
     // 手狭でなければ広げない。
     Village.growRing(g, s);

@@ -116,7 +116,7 @@ describe('行商人', () => {
     other.stock.food = 400;
     Travel.startTrip(g, p, 'peddler', other, other.x, other.y);
     p.carrying = { res: 'wood', amt: 10 };
-    // 行き先の中に置いて、一コマで着かせる（道中の世界の成り行きを待たない）。
+    // 行き先の中に置いて、1 フレームで着かせる（道中の世界の成り行きを待たない）。
     p.x = other.x;
     p.y = other.y;
     p.path = [];

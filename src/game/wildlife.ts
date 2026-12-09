@@ -9,16 +9,16 @@ import { B_FARM, B_FOREST, B_SWAMP, B_HIGH, B_ASH, B_BATTLE } from '../world/ter
 const G_WATER = G_WATER_, G_ROAD = G_ROAD_, G_VILLAGE = G_VILLAGE_, G_FOREST = G_FOREST_, N_FREE = N_FREE_;
 import { animalMul } from './character';
 import { RING_R as RING_R_, WORLD_W, WORLD_H, DETAIL_FAR } from './constants';
-// 毎コマ獣の数だけ回る所で使うので、手元に写す（CLAUDE.md）。
+// 毎フレーム獣の数だけ回る所で使うので、手元に写す（CLAUDE.md）。
 const dist = dist_, RING_R = RING_R_;
 
 const HP: Record<AnimalKind, number> = { deer: 40, rabbit: 10, boar: 60 };
 const SPEED: Record<AnimalKind, number> = { deer: 22, rabbit: 26, boar: 18 };
 const RUN: Record<AnimalKind, number> = { deer: 70, rabbit: 64, boar: 55 };
 /**
- * 主人公からこれより遠い獣は（縦か横に）、毎コマではなく FAR_STEP 秒ぶんずつまとめて動かす（画面にも狩りにも出ないので、
+ * 主人公からこれより遠い獣は（縦か横に）、毎フレームではなく FAR_STEP 秒ぶんずつまとめて動かす（画面にも狩りにも出ないので、
  * 細かく動かす要がない）。一人ずつ動かす集落（主人公から DETAIL_FAR まで）の狩人が選ぶ獲物（集落から HUNT_PICK まで）と、
- * 追って逃げる道のりより外。FAR_STEP は、走っても一度に升目一つぶんは進まない長さ。
+ * 追って逃げる道のりより外。FAR_STEP は、走っても一度にマス一つぶんは進まない長さ。
  */
 /** 狩人が獲物を選ぶ、集落からの遠さ（residents.ts の pickAnimal）。 */
 export const HUNT_PICK = 700;
@@ -33,7 +33,7 @@ function nearSettlement(g: Game, x: number, y: number, m: number): boolean {
 /**
  * 獣の種類の重み（鹿・兎・猪）を土地から（§15）：深い森は猪がどんぐりを漁り、鹿も多い。畑の跡と草地は兎。
  * 沼は泥浴びの猪と、葦の兎。高地の岩場は鹿。灰の荒野と古戦場は、しぶとい兎と猪がわずかに。
- * 狩りの実り（猪 10・鹿 8・兎 3）の見込みは、多くの集落が建つ畑の跡で前（どこでも同じ割合だった頃）とほぼ同じにする。森は少し多い。
+ * 狩りの実り（猪 10・鹿 8・兎 3）の確率は、多くの集落が建つ畑の跡で前（どこでも同じ割合だった頃）とほぼ同じにする。森は少し多い。
  */
 const KIND_W: Record<number, [number, number, number]> = {
   [B_FOREST]: [0.45, 0.15, 0.4],
@@ -104,7 +104,7 @@ export function update(g: Game, dt0: number): void {
       if (a.t >= 240) rot = true;
       continue;
     }
-    // 遠い獣は、溜めた時間でまとめて動かす。近づいたら、溜めた分を足して毎コマに戻る。
+    // 遠い獣は、溜めた時間でまとめて動かす。近づいたら、溜めた分を足して毎フレームに戻る。
     let dt = dt0;
     if (Math.abs(a.x - k.x) > FAR || Math.abs(a.y - k.y) > FAR) {
       a.lag = (a.lag ?? 0) + dt0;

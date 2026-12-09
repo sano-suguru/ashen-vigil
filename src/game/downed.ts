@@ -20,7 +20,7 @@ import * as Hero from './hero';
 import * as Funeral from './funeral';
 import { outdoorsOf as outdoorsOf_, npcAfoot as npcAfoot_ } from './whereabouts';
 
-// 毎コマ使うので手元に写す（CLAUDE.md）。
+// 毎フレーム使うので手元に写す（CLAUDE.md）。
 const dist = dist_, angleDiff = angleDiff_, wallBetween = wallBetween_, outdoorsOf = outdoorsOf_, npcAfoot = npcAfoot_;
 const hits = Height.hits, W_FOOT = Height.W_FOOT, H_GROUND = Height.H_GROUND;
 
@@ -213,7 +213,7 @@ export function bodyStruckDown(g: Game, by = g.body.down?.by ?? 'zombie'): void 
   bodyDies(g, causeOf(by, false));
 }
 
-// ---- 毎コマ ----
+// ---- 毎フレーム ----
 
 /** 倒れた者のそばに立っている味方（地面に立つ大人の住民・騎士・主人公）がいるか。屍者はその間、倒れた者を狙わない。 */
 function guarded(g: Game, x: number, y: number, self: number): boolean {
@@ -267,7 +267,7 @@ export function update(g: Game, dt: number): void {
 
 /**
  * 起こしに来ている住民が、向かうのをやめた（敵に寄られて戦い始めた・退いた・倒れた・離れた）なら、印を外して、ほかの者が来られるようにする。
- * 向かっている間は、住民が毎コマ claimT を満たし直す（residents.ts の rescue）。
+ * 向かっている間は、住民が毎フレーム claimT を満たし直す（residents.ts の rescue）。
  */
 function dropClaim(g: Game, d: Down, x: number, y: number, dt: number): void {
   if (d.tendT) d.tendT = Math.max(0, d.tendT - dt);
@@ -277,7 +277,7 @@ function dropClaim(g: Game, d: Down, x: number, y: number, dt: number): void {
   if (d.claimT <= 0 || !w || !w.alive || w.down || w.inside != null || dist(w.x, w.y, x, y) > DOWN.seeR + 40) { d.who = undefined; d.raise = 0; d.tendT = 0; }
 }
 
-/** 起こしに来ている住民の印を、この先 CLAIM 秒は保つ（向かっている・縛っている間、毎コマ呼ぶ）。 */
+/** 起こしに来ている住民の印を、この先 CLAIM 秒は保つ（向かっている・縛っている間、毎フレーム呼ぶ）。 */
 const CLAIM = 0.5;
 export function claim(d: Down, rid: number): void {
   d.who = rid;

@@ -1,6 +1,6 @@
-// 場面の設計図（設計書 §15「置き場所の決まり」の 2）：役目を持った物の組を、錨のそばに関係の条件で組ごと置く。
+// 場面の設計図（設計書 §15「置き場所の決まり」の 2）：役目を持った物の組を、アンカーのそばに関係の条件で組ごと置く。
 // どの場面を置くかは、その場所の歴史と土地から選び（fit）、重みつきのくじ袋で同じ場面を続けない。
-// 場面の物はどれも飾り（当たらず、調べられず、保存もしない）。種から毎回同じに決まる。
+// 場面の物はどれも飾り（当たらず、調べられず、保存もしない）。シードから毎回同じに決まる。
 import { Rng } from '../core/rng';
 import type { FallCause } from './history';
 import { RARITY_W, WeightedBag, placeBlueprint, type Anchor, type Blueprint } from './place';
@@ -98,15 +98,15 @@ export interface PlacedScene {
 }
 
 /**
- * 錨の群れに、場面を n 個まで置く。場面は重みつきのくじ袋から、その場所に合う物（fit × よくある・たまに・まれ）を引く。
- * 一つの錨には一つの場面だけ。ok(x, y) が false の所には物を置かない。
+ * アンカーの群れに、場面を n 個まで置く。場面は重みつきのくじ袋から、その場所に合う物（fit × よくある・たまに・まれ）を引く。
+ * 一つのアンカーには一つの場面だけ。ok(x, y) が false の所には物を置かない。
  */
 export function placeScenes(
   rng: Rng, bag: WeightedBag<Blueprint<SceneThing, SceneCtx>>, anchors: readonly Anchor[], ctx: SceneCtx, n: number,
   ok: (x: number, y: number, thing: SceneThing) => boolean, out: SceneItem[], placed: PlacedScene[], purified = false,
 ): number {
   let made = 0;
-  // 手前（南）を向いた錨を先に使う（回していないカメラで、場面が家の陰に隠れないように）。
+  // 手前（南）を向いたアンカーを先に使う（回していないカメラで、場面が家の陰に隠れないように）。
   const free = rng.shuffle(anchors.slice()).sort((a, b) => (Math.sin(b.dir) > -0.3 ? 1 : 0) - (Math.sin(a.dir) > -0.3 ? 1 : 0));
   for (let tries = 0; made < n && tries < n * 4 && free.length; tries++) {
     const bp = bag.draw(SCENES, (b) => (b.anchors.some((k) => free.some((a) => a.kind === k)) ? RARITY_W[b.rarity] * (b.fit?.(ctx) ?? 1) : 0));
