@@ -67,7 +67,7 @@ export interface LightSource {
   home?: boolean;
   /** 内から灯る窓の光（描画用）。窓のガラスの真ん中（世界の位置と高さ）と、壁の外向き。描画がガラスを淡く光らせ、壁がこちらを向く時だけ見せる。 */
   pane?: { x: number; y: number; z: number; nx: number; ny: number };
-  /** 灯そのものが光って見える芯の大きさ（描画用。世界の長さ）。火の芯と違い、火の粉も影も出さない（礼拝堂の灯室の灯。四方が開いていて、どの向きからも隠れない）。 */
+  /** 灯そのものが光って見える芯の大きさ（描画用。世界の長さ）。火の芯と違い、火の粉も影も出さない（礼拝堂の灯塔の灯。四方が開いていて、どの向きからも隠れない）。 */
   core?: number;
 }
 
@@ -242,23 +242,21 @@ export function lightAt(g: Game, x: number, y: number, fixed = false): number {
 }
 
 /**
- * 灯りの消えない礼拝堂の灯（目印の模型 LAMP_CHAPEL の灯の位置を、目印の大きさで世界に写す。目印は回さない）。
- * 死霊を弱らせるのは礼拝堂を包む大きな灯り一つで、灯室の灯・窓・灯籠は見た目だけ。灯室の灯は高いので、森の上から遠くまで見える。
+ * 灯りの消えない礼拝堂の灯（目印の模型 LAMP_CHAPEL の灯と窓の位置を、目印の大きさで世界に写す。目印は回さない）。
+ * 死霊を弱らせるのは礼拝堂を包む大きな灯り一つで、灯塔の灯と窓は見た目だけ。灯塔の灯は高いので、森の上から遠くまで見える。
  */
 function lampChapelLights(s: { x: number; y: number }, out: LightSource[]): void {
   const L = LAMP_CHAPEL, k = PROP_SCALE.landmark;
   const wx = (mx: number) => s.x + (mx - L.size[0] / 2) * k, wy = (my: number) => s.y + (my - L.size[1] / 2) * k;
-  const [lx, ly] = L.lamp;
   out.push({ x: s.x, y: s.y + 10, z: 20, r: 170, flicker: 0.3, warm: 1, power: 0.9, color: PRAYER, night: true });
-  out.push({ x: wx(lx + 0.5), y: wy(ly + 0.5), z: (L.lampFloor + 4.5) * k, r: 120, flicker: 0.25, warm: 1, power: 0, color: PRAYER, night: true, core: 14 });
-  // 戸口の灯籠は低く、北から見ると身廊の陰になるので、芯は光らせない（光る物の層は前後を知らず、壁を透けて光ってしまう）。
-  for (const [px, py] of L.porch) out.push({ x: wx(px + 0.5), y: wy(py + 0.5), z: 6.5 * k, r: 40, flicker: 0.4, warm: 1, power: 0, color: PRAYER, night: true });
+  const [lx, ly, lz] = L.lamp;
+  out.push({ x: wx(lx + 0.5), y: wy(ly + 0.5), z: (lz + 0.5) * k, r: 130, flicker: 0.25, warm: 1, power: 0, color: PRAYER, night: true, core: 10 });
   const [rx, ry, rz] = L.rose;
   const rose = { x: wx(rx + 0.5), y: wy(ry + 1), z: (rz + 0.5) * k, nx: 0, ny: 1 };
-  out.push({ x: rose.x, y: rose.y + 14, z: 4, r: 40, flicker: 0.2, warm: 1, power: 0, color: PRAYER, night: true, pane: rose });
+  out.push({ x: rose.x, y: rose.y + 14, z: 4, r: 36, flicker: 0.2, warm: 1, power: 0, color: PRAYER, night: true, pane: rose });
   for (const y of L.sideWindows)
     for (const [x, nx] of [[L.walls[1] + 1, 1], [L.walls[0], -1]] as const) {
-      const pane = { x: wx(x), y: wy(y + 1), z: 7 * k, nx, ny: 0 };
+      const pane = { x: wx(x), y: wy(y + 1.5), z: 7.5 * k, nx, ny: 0 };
       out.push({ x: pane.x + nx * 12, y: pane.y, z: 4, r: 30, flicker: 0.2, warm: 1, power: 0, color: PRAYER, night: true, pane });
     }
 }

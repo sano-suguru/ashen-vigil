@@ -8,6 +8,7 @@ import { newGame, run, toDay, toDusk, emptyWorld } from '../helpers/game';
 import { wraithDim } from '../../src/game/undead';
 import { CHAPEL_WINDOWS, BUILDING_SCALE, LAMP_CHAPEL, PROP_SCALE } from '../../src/game/constants';
 import { SPECIAL_IDS } from '../../src/world/specials';
+import { LAMP_GLASS } from '../../src/art/landmarks';
 import { FOOT_MIN_H } from '../../src/game/footprint';
 
 const fresh = (g: Parameters<typeof lightSources>[0]) => { nextLightFrame(g, true); return lightSources(g); };
@@ -156,7 +157,7 @@ describe('鍛冶場の炉の灯り', () => {
 });
 
 describe('灯りの消えない礼拝堂', () => {
-  test('灯室の灯・窓・灯籠は模型の灯の所で光り、死霊を弱らせるのは戸口の前の灯り一つ', () => {
+  test('灯塔の灯と窓は模型の灯とガラスの所で光り、死霊を弱らせるのは礼拝堂を包む灯り一つ', () => {
     const g = newGame();
     const s = g.world.sites.find((o) => o.kind === 'special')!;
     s.special = 'lamp';
@@ -165,36 +166,27 @@ describe('灯りの消えない礼拝堂', () => {
     const m = buildModel('landmark', SPECIAL_IDS.indexOf('lamp'));
     expect([m.w, m.d]).toEqual([...L.size]);
     const toModel = (o: { x: number; y: number; z: number }) => [Math.floor((o.x - s.x) / k + L.size[0] / 2), Math.floor((o.y - s.y) / k + L.size[1] / 2), Math.floor(o.z / k)];
-    const bright = (v: number) => ((v >> 16) & 255) > 200 && ((v >> 8) & 255) > 150; // 灯の金色・白い炎
+    const isGlass = (v: number) => LAMP_GLASS.some((c) => Math.abs(((v >> 8) & 255) - ((c >> 8) & 255)) < 40 && ((v >> 16) & 255) > ((v & 255) + 40));
     const ls = fresh(g).filter((o) => Math.hypot(o.x - s.x, o.y - s.y) < 120 && o.night);
-    // 芯を光らせる灯（灯室の灯）と戸口の灯籠は、模型の灯の上にある。
+    // 芯を光らせる灯塔の灯は、模型の灯の上にあり、身廊の屋根より高い。
     const cores = ls.filter((o) => o.core);
     expect(cores).toHaveLength(1);
-    const porch = ls.filter((o) => L.porch.some(([x, y]) => toModel(o)[0] === x && toModel(o)[1] === y));
-    expect(porch).toHaveLength(L.porch.length);
-    for (const o of porch) {
-      const [x, y, z] = toModel(o);
-      expect(bright(m.get(x, y, z)), `${x},${y},${z}`).toBe(true);
-    }
-    for (const o of cores) {
-      const [x, y, z] = toModel(o);
-      expect(bright(m.get(x, y, z)), `${x},${y},${z}`).toBe(true);
-    }
-    // 灯室の灯は、森の木より高い所（身廊の屋根の上）にある。
-    expect(Math.max(...cores.map((o) => o.z))).toBeGreaterThan(20 * k);
-    // 窓の光は、外向きの面のすぐ内（窓の真ん中のまわり。丸窓の真ん中は石の桟）に灯の金色のガラスがある。
+    const [cx, cy, cz] = toModel(cores[0]);
+    expect(isGlass(m.get(cx, cy, cz)), `${cx},${cy},${cz}`).toBe(true);
+    expect(cz).toBeGreaterThan(25);
+    // 窓の光は、外向きの面のすぐ内（窓の真ん中のまわり。真ん中は鉛や石の桟のこともある）に琥珀のガラスがある。
     const panes = ls.filter((o) => o.pane);
     expect(panes).toHaveLength(1 + L.sideWindows.length * 2);
     for (const o of panes) {
       const p = o.pane!;
       const [x, y, z] = toModel({ x: p.x - p.nx * 0.5 * k, y: p.y - p.ny * 0.5 * k, z: p.z });
       const near = [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((dz) => m.get(x + a * Math.abs(p.ny), y + a * Math.abs(p.nx), z + dz)));
-      expect(near.some(bright), `${x},${y},${z}`).toBe(true);
+      expect(near.some(isGlass), `${x},${y},${z}`).toBe(true);
     }
     // 死霊を弱らせる灯りは一つで、戸口の前まで届く。
     const strong = ls.filter((o) => o.power > 0);
     expect(strong).toHaveLength(1);
-    const door = { x: s.x + (L.lamp[0] + 0.5 - L.size[0] / 2) * k, y: s.y + (L.front + 2 - L.size[1] / 2) * k };
+    const door = { x: s.x + (L.rose[0] + 0.5 - L.size[0] / 2) * k, y: s.y + (L.front + 2 - L.size[1] / 2) * k };
     expect(Math.hypot(strong[0].x - door.x, strong[0].y - door.y)).toBeLessThan(strong[0].r / 2);
   });
 });
