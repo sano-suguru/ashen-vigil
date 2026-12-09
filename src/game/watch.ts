@@ -3,7 +3,7 @@
 // 数字で進める集落の夜襲（life.ts）は変えない。割り当て・警鐘は保存しない（読み込み直したら、その場で選び直す）。
 import type { Game } from './game';
 import type { Building, Resident, Settlement, Undead } from './types';
-import { dist as dist_, angleDiff } from '../core/math';
+import { dist as dist_, angleDiff, segDist } from '../core/math';
 import { Rng } from '../core/rng';
 import { BUILD_DEFS, isStanding as isStanding_, isWall, isGate } from './buildings';
 import { ringLv, ringR, ringSegs, wallLv, onRing as onRing_ } from './ring';
@@ -1123,11 +1123,15 @@ export function heroClimbAt(g: Game, x: number, y: number): { sid: number; perch
     if (s.fallen || Math.abs(s.x - x) > 700 || Math.abs(s.y - y) > 700) continue; // 滅んだ集落の台には登らない（守る者も矢を作る者もいない）
     // 毎フレーム（F の表示を出すか）呼ぶので、遠い建物は登り口を求める前に外す。
     const near = (b: Building) => { const m = 40 + b.w / 2; return Math.abs(b.x - x) < m && Math.abs(b.y - y) < m; };
-    const feet: { x: number; y: number }[] = towers(g, s).filter(near).map((b) => towerSpot(g, b));
-    for (const b of g.bOf(s)) if (hasStair(b) && near(b) && isStanding(b)) { const f = stairOf(b).foot; feet.push(standAt(g, f.x, f.y)); }
+    // 石段は下の端の一点ではなく、下の端から上の端までのどこの横に立っていても登れる（石段は長いので、一点だけだと F が出る所を探して歩き回る）。
+    const feet: { x: number; y: number; to?: { x: number; y: number }; wall?: Building }[] = towers(g, s).filter(near).map((b) => towerSpot(g, b));
+    for (const b of g.bOf(s)) if (hasStair(b) && near(b) && isStanding(b)) { const st = stairOf(b); feet.push({ ...standAt(g, st.foot.x, st.foot.y), to: st.top, wall: b }); }
     for (const f of feet) {
-      const d = dist(f.x, f.y, x, y);
-      if (d >= bd || wallBetween(g.world, x, y, f.x, f.y)) continue; // 柵・石壁の向こうの登り口からは登れない（越える道にしない）
+      const d = f.to ? segDist(x, y, f.x, f.y, f.to.x, f.to.y) : dist(f.x, f.y, x, y);
+      if (d >= bd) continue;
+      // 柵・石壁の向こうの登り口からは登れない（越える道にしない）。石段は、壁より集落の側に立っている時だけ（石段そのものが道を塞ぐので、
+      //   登り口との間を壁で測ると、石段の横からは登れなくなる）。
+      if (f.wall ? Math.hypot(x - s.x, y - s.y) >= Math.hypot(f.wall.x - s.x, f.wall.y - s.y) - 4 : wallBetween(g.world, x, y, f.x, f.y)) continue;
       const p = perchAt(g, s, f.x, f.y);
       if (!p) continue;
       bd = d;

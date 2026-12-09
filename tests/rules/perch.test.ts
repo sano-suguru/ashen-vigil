@@ -459,6 +459,27 @@ describe('主人公が上から射る（§36）', () => {
   });
 });
 
+describe('石段の登り口（§36）', () => {
+  test('石段の下の端だけでなく、石段の横（集落の側）に立っていても F で登れる', () => {
+    const g = newGame();
+    const { s } = atTowerFoot(g);
+    toDay(g);
+    for (const b of g.bOf(s)) if (b.type === 'palisade' && b.progress >= 1) b.type = 'stonewall';
+    g.navDirty = true;
+    run(g, 0.2);
+    const w = g.bOf(s).find((b) => Watch.hasStair(b) && b.progress >= 1 && !b.broken)!;
+    const st = Watch.stairOf(w);
+    // 石段の真ん中の、集落の側へ一歩の所（下の端からは遠い）。
+    const nx = -Math.sin(w.rot), ny = Math.cos(w.rot);
+    const at = { x: st.mid.x + nx * 14, y: st.mid.y + ny * 14 };
+    expect(Math.hypot(at.x - st.foot.x, at.y - st.foot.y)).toBeGreaterThan(Watch.HERO_CLIMB_R);
+    expect(Watch.heroClimbAt(g, at.x, at.y)).not.toBeNull();
+    // 壁の外からは登れない。
+    const outside = { x: w.x - nx * 30, y: w.y - ny * 30 };
+    expect(Watch.heroClimbAt(g, outside.x, outside.y)).toBeNull();
+  });
+});
+
 describe('高い所の上を歩く（§36）', () => {
   /** 移動の向き (mx, my) の入力。 */
   const walk = (mx: number, my: number): BodyInput => ({ mx, my, aimX: g0.x, aimY: g0.y, attack: false, block: false, dodge: false, swap: false });
