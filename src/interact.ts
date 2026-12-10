@@ -105,8 +105,7 @@ export function findTarget(g: Game): Target | null {
 function findTargetInner(g: Game): Target | null {
   const k = g.body;
   let best: Target | null = null, bd = 22;
-  // 満ちていれば落とし物は拾えないので狙わない（持ちきれずに足元へ落とした物が、倉庫・戸口・人や伐りかけの木を隠さないように）。
-  if (load(g) < carryMax(g)) for (const d of g.drops) {
+  for (const d of g.drops) {
     const dd = dist(k.x, k.y, d.x, d.y);
     if (dd < bd) { bd = dd; best = { kind: 'drop', d }; }
   }
