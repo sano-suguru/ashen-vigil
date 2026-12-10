@@ -75,7 +75,7 @@ export function answer(g: Game, r: Resident, q: Question, i: number): void {
   r.values[c.value] = (r.values[c.value] ?? 0) + 1;
   // 年の順に差し込む。5 歳の問いは、これまで（今の年までの思い出の行）を記した後に答えるので、後ろに足すと後の年の行より後に並ぶ。
   let at = r.record.length;
-  while (at > 0 && (r.record[at - 1].age ?? -Infinity) > q.age) at--;
+  while (at > 0 && (r.record[at - 1].age ?? 0) > q.age) at--;
   r.record.splice(at, 0, { day: g.clock.day, age: q.age, text: `（${q.age}歳の問い）${q.q}――${c.label}。` });
   // 記録の上限（g.note と同じく、最初の行は残して古い方から）。
   if (r.record.length > 60) r.record.splice(1, r.record.length - 60);

@@ -119,6 +119,14 @@ describe('一生の振り返り（§26 C）', () => {
     expect(g.flowing).toBeNull();
     expect(o.record.some((n) => n.text.includes('生まれた'))).toBe(true);
   });
+
+  test('生まれのくじで引いた誰かの記録は、思い出の行と今の暮らしの行が年の順に並ぶ', () => {
+    const g = commoner();
+    const o = Birth.lotteryLife(g, 'farmer');
+    const ages = o.record.map((n) => n.age ?? 0);
+    expect(new Set(ages).size).toBeGreaterThan(3);
+    expect(ages).toEqual(ages.slice().sort((a, b) => a - b));
+  });
 });
 
 describe('寿命：白髪と最期の季節（§33 の 15・18）', () => {
