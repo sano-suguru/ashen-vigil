@@ -186,6 +186,32 @@ describe('踏み台を据える（§36）', () => {
     expect(s.stock.wood).toBeGreaterThan(w);
   });
 
+  test.each([['北', -Math.PI / 2], ['南', Math.PI / 2], ['東', 0], ['西', Math.PI]])('%sの柵の踏み台も、大工は柵の線から外へ出ずに建て上げる（戸口が村の内側を向く）', (_, a) => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const turn = (b: Building) => Math.abs(Math.atan2(Math.sin(Math.atan2(b.y - s.y, b.x - s.x) - a), Math.cos(Math.atan2(b.y - s.y, b.x - s.x) - a)));
+    const f = g.bOf(s).filter((b) => b.type === 'palisade' && b.progress >= 1 && !b.broken).sort((p, q) => turn(p) - turn(q))[0];
+    expect(turn(f)).toBeLessThan(0.4);
+    for (const b of g.bOf(s)) if (b !== f && !b.type.startsWith('palisade') && Math.hypot(b.x - f.x, b.y - f.y) < 120) g.removeBuilding(b);
+    const st = planStep(g, s, f);
+    const ox = f.x - s.x, oy = f.y - s.y, l = Math.hypot(ox, oy);
+    // 柵の線から外向きに測った遠さ（負なら内側）。
+    const outward = (p: { x: number; y: number }) => ((p.x - f.x) * ox + (p.y - f.y) * oy) / l;
+    expect(outward({ x: st.doorX, y: st.doorY }), '戸口は柵の内側').toBeLessThan(-f.d / 2);
+    let far = -Infinity, builders = 0;
+    const built = run(g, 90, {
+      until: () => st.progress >= 1,
+      each: () => {
+        s.stock.wood = 300;
+        for (const r of g.rOf(s)) if (r.task?.kind === 'build' && r.task.targetId === st.id) { builders++; far = Math.max(far, outward(r)); }
+      },
+    });
+    expect(built, '建て上がる').toBe(true);
+    expect(builders).toBeGreaterThan(0);
+    expect(far, '大工は柵の線から外へ出ない').toBeLessThan(0);
+  });
+
   test('主人公は、建てかけの踏み台をほかの普請と同じく手伝える', () => {
     const g = newGame();
     const s = village(g);
