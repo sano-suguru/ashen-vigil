@@ -157,6 +157,9 @@ interface Drawable {
   shadow?: () => void;
 }
 
+/** 雨の筋の尺度を決めた窓（Mac の 1512×860 を 2 倍で描いた時の見え方に合わせる）。高さは画面の画素、縦横比は窓の比。 */
+const RAIN_REF_H = 860 * 2, RAIN_REF_ASPECT = 1512 / 860;
+
 interface Particle {
   x: number;
   y: number;
@@ -238,6 +241,8 @@ export class Renderer {
   private dark: HTMLCanvasElement;
   private dctx: CanvasRenderingContext2D;
   private particles: Particle[] = [];
+  /** 雨と嵐の筋（drawRain）。 */
+  private rainDrops: Particle[] = [];
   /** 血の跡を塗る画面の升目ごとの色（-1 は塗らない）と、血だまりの縁の升目（drawTrails がフレームごとに使い回す）。 */
   private trailGrid = new Int16Array(0);
   private trailRim = new Uint8Array(0);
@@ -698,6 +703,7 @@ export class Renderer {
     const o = this.octx;
     o.setTransform(1, 0, 0, 1, 0, 0);
     o.clearRect(0, 0, this.overlay.width, this.overlay.height);
+    this.drawRain(g, dt);
     o.imageSmoothingEnabled = false;
     this.endXray(o);
     pm('物の裏の人物');
@@ -4052,7 +4058,8 @@ export class Renderer {
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, W, H);
     }
-    const want = w === 'rain' ? 260 : w === 'storm' ? 480 : w === 'snow' ? 240 : 0;
+    // 雨と嵐は、灯りの暗さと霧のかからない文字の層に描く（drawRain）。
+    const want = w === 'snow' ? 240 : 0;
     while (this.particles.length < want) {
       this.particles.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, life: Math.random() });
     }
@@ -4069,21 +4076,40 @@ export class Renderer {
         const sz = (1.5 + ((p.x * 7) % 1.5)) * d;
         ctx.fillRect(p.x, p.y, sz, sz);
       }
-    } else if (want > 0) {
-      ctx.strokeStyle = w === 'storm' ? 'rgba(170,180,196,0.42)' : 'rgba(160,170,186,0.34)';
-      ctx.lineWidth = 1 * d;
-      ctx.beginPath();
-      const vx = (w === 'storm' ? -160 : -60) * d, vy = 520 * d;
-      for (const p of this.particles) {
-        p.x += vx * dt;
-        p.y += vy * dt;
-        if (p.y > H) { p.y = -20 * d; p.x = Math.random() * (W + 200 * d); }
-        if (p.x < -20) p.x += W + 40;
-        ctx.moveTo(p.x, p.y);
-        ctx.lineTo(p.x - vx * 0.025, p.y - vy * 0.025);
-      }
-      ctx.stroke();
     }
+  }
+
+  /**
+   * 雨と嵐の筋。場面の絵に描くと灯りの暗さと霧が重なり、夜や雨雲の下では地面と同じ暗さに沈んで、雨音だけが聞こえることになる。
+   * そのため文字の層（仕上げの後）に描き、暗い時も薄く見える明るさを残す。
+   * 筋の数・太さ・長さ・速さは窓の高さに合わせる（カメラの寄せ具合と同じ尺度）。画面の画素で測ると、大きな窓や 1 倍の画面で雨がまばらに細くなる。
+   */
+  private drawRain(g: Game, dt: number): void {
+    const w = g.weather, o = this.octx;
+    const W = this.overlay.width, H = this.overlay.height;
+    const k = H / RAIN_REF_H;
+    const want = w === 'rain' || w === 'storm' ? Math.round((w === 'storm' ? 640 : 360) * (W / H) / RAIN_REF_ASPECT) : 0;
+    const drops = this.rainDrops;
+    while (drops.length < want) drops.push({ x: Math.random() * W, y: Math.random() * H, vx: 0, vy: 0, life: 0 });
+    if (drops.length > want) drops.length = want;
+    if (!want) return;
+    // 暗いほど少し青く、少し薄くする（灯りの層の外なので、暗さで沈みはしない。夜に光って見えない程度に抑える）。
+    const dk = this.frameDk, st = w === 'storm';
+    const r = Math.round(160 - 10 * dk), gr = Math.round(170 - 5 * dk), b = Math.round(186 + 9 * dk);
+    const a = (st ? 0.46 : 0.38) * (1 - 0.15 * dk);
+    o.strokeStyle = `rgba(${r},${gr},${b},${a.toFixed(3)})`;
+    o.lineWidth = Math.max(1, k);
+    o.beginPath();
+    const vx = (st ? -160 : -60) * k, vy = 520 * k, m = 20 * k;
+    for (const p of drops) {
+      p.x += vx * dt;
+      p.y += vy * dt;
+      if (p.y > H) { p.y = -m; p.x = Math.random() * (W + 200 * k); }
+      if (p.x < -m) p.x += W + 2 * m;
+      o.moveTo(p.x, p.y);
+      o.lineTo(p.x - vx * 0.035, p.y - vy * 0.035);
+    }
+    o.stroke();
   }
 
   private drawDarkness(g: Game): void {
