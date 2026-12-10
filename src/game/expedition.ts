@@ -13,7 +13,7 @@ import { forgeMul } from './character';
 import { reveal } from './lore';
 import type { UndeadKind } from '../art/kinds';
 import { dist } from '../core/math';
-import { FIELD_R } from './constants';
+import { FIELD_R, WORLD_W, WORLD_H } from './constants';
 import { isStanding } from './buildings';
 import { inRing } from './settlement';
 import { N_FREE as N_FREE_, IRON_PER_PILE as IRON_PER_PILE_ } from '../world/world';
@@ -299,24 +299,35 @@ export function carryText(g: Game): string {
   return `${parts.join('・') || 'なし'}（${load(g)}/${carryMax(g)}）`;
 }
 
+/** 倒れた時に落とす袋を並べる輪の半径（袋の模型の幅より少し広く、拾う手の届く内）。 */
+const DROP_RING = 14;
+
 /** 倒れた時：運んでいた物をその場に落とす。 */
 export function dropCarried(g: Game): void {
   const k = g.body;
   trimGifts(g);
-  // 袋ごとに横へずらして落とす（重なると、どの袋に何がこぼれているか見分けられない）。
-  let slot = 0;
-  const x = (): number => k.x + slot++ * 12;
+  // 礼にもらった分は、くれた集落を覚えたまま落とす（拾い直しても、くれた集落には納め直せない）。
+  const bags: { res: keyof Stock; amt: number; giftSid?: number }[] = [];
   for (const [res, amt] of Object.entries(k.carrying) as [keyof Stock, number][]) {
     if (!amt) continue;
-    // 礼にもらった分は、くれた集落を覚えたまま落とす（拾い直しても、くれた集落には納め直せない）。
     let rest = amt;
     for (const e of k.gifts ?? []) {
       if (e.res !== res) continue;
-      g.drops.push({ id: g.id(), x: x(), y: k.y, res, amt: e.n, giftSid: e.sid });
+      bags.push({ res, amt: e.n, giftSid: e.sid });
       rest -= e.n;
     }
-    if (rest > 0) g.drops.push({ id: g.id(), x: x(), y: k.y, res, amt: rest });
+    if (rest > 0) bags.push({ res, amt: rest });
   }
+  // 袋が二つ以上なら、体のまわりの輪に並べる（重なると、どの袋に何がこぼれているか見分けられない。輪ならカメラを回しても
+  // 一列に重ならない）。歩ける所に置き、置けなければ体の所に落とす（拾いに戻れない所に置かない）。
+  bags.forEach((b, i) => {
+    let x = k.x, y = k.y;
+    if (bags.length > 1) {
+      const a = (i / bags.length) * Math.PI * 2, px = k.x + Math.cos(a) * DROP_RING, py = k.y + Math.sin(a) * DROP_RING;
+      if (px >= 0 && py >= 0 && px < WORLD_W && py < WORLD_H && g.world.nav[g.world.cellOf(px, py)] === N_FREE) { x = px; y = py; }
+    }
+    g.drops.push({ id: g.id(), x, y, ...b });
+  });
   k.carrying = {};
   k.gifts = undefined;
 }
