@@ -327,7 +327,7 @@ export function carryBlock(g: Game): string | null {
 
 /**
  * 採った物を持つ。持ちきれない分は足元に落とし（後で拾える）、黙って失わない。持った量を返す。
- * 足元の同じ物の上に重ねて、伐るたびに袋を増やさない。
+ * 足元の同じ物の上に重ねて、伐るたびに袋を増やさない。落としたらトーストで知らせる（浮かぶ言葉は手前の言葉に隠れやすい）。
  */
 export function takeOrDrop(g: Game, res: keyof Stock, n: number): number {
   const k = g.body;
@@ -335,9 +335,12 @@ export function takeOrDrop(g: Game, res: keyof Stock, n: number): number {
   if (take > 0) k.carrying[res] = (k.carrying[res] ?? 0) + take;
   const rest = n - take;
   if (rest > 0) {
-    const d = g.drops.find((o) => o.res === res && o.giftSid == null && dist(o.x, o.y, k.x, k.y) < 12);
+    // 体の真下だと姿に隠れて見えないので、少し脇に置く。
+    const x = k.x + 9, y = k.y + 3;
+    const d = g.drops.find((o) => o.res === res && o.giftSid == null && dist(o.x, o.y, x, y) < 12);
     if (d) d.amt += rest;
-    else g.drops.push({ id: g.id(), x: k.x, y: k.y, res, amt: rest });
+    else g.drops.push({ id: g.id(), x, y, res, amt: rest });
+    g.toasts.push(`持ちきれない${RES_NAMES[res]} ${rest} を足元に置いた。（${carryText(g)}）`);
   }
   return take;
 }
