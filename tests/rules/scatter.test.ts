@@ -80,11 +80,12 @@ describe('飾りの置き場所', () => {
       for (const d of ds.filter((d) => d.name === 'boulder')) {
         nb++;
         expect(w.waterEdge(d.x, d.y)).toBeLessThan(-3);
-        // 山の川の近くか、石の多い岸（どちらも固まりで少し広がるので、境目は少し甘く見る）。
-        const stony = valueNoise(d.x / 70, d.y / 70, w.seed + 90) < 0.36;
-        let high = false;
-        for (let dy = -30; dy <= 30 && !high; dy += 10) for (let dx = -30; dx <= 30 && !high; dx += 10) if (biome(d.x + dx, d.y + dy) === B_HIGH) high = true;
-        expect(stony || high).toBe(true);
+        // 山の川の近くか、石の多い岸（どちらも、決めた所から固まりで広がった分だけ離れて見る）。
+        let ok = false;
+        for (let dy = -30; dy <= 30 && !ok; dy += 10)
+          for (let dx = -30; dx <= 30 && !ok; dx += 10)
+            if (biome(d.x + dx, d.y + dy) === B_HIGH || valueNoise((d.x + dx) / 70, (d.y + dy) / 70, w.seed + 90) < 0.32) ok = true;
+        expect(ok).toBe(true);
       }
       for (const d of ds.filter((d) => d.name === 'snag')) {
         ns++;

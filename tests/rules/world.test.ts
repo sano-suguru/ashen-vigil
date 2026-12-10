@@ -105,6 +105,18 @@ describe('負荷対策（§14）', () => {
   });
 });
 
+describe('崩れた大橋の置き場所（§48）', () => {
+  test('太くまっすぐな所の上位に場所がなくても、置ける所があれば架かる', () => {
+    // この三つのシードは、くじで大橋が選ばれるが、太さの上位30か所がどれも狭いか始まりに近い。
+    for (const seed of [7, 12, 16]) {
+      const w = new World(seed);
+      expect(w.brokenBridge, `seed ${seed}`).toBeTruthy();
+      const s = w.sites.find((x) => x.id === w.brokenBridge!.siteId)!;
+      expect(w.starts.every((p) => Math.hypot(p.x - s.x, p.y - s.y) >= 900)).toBe(true);
+    }
+  });
+});
+
 describe('古い記録と目印（§17）', () => {
   test('始まりに古い記録が開いている', () => {
     expect(newGame().loreSeen).toContain('start');

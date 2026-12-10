@@ -1030,16 +1030,15 @@ export class World {
   private placeSpecial(rng: Rng, id: (typeof SPECIAL_IDS)[number]): boolean {
     const def = SPECIALS[id];
     const r = def.r;
+    const river = def.biomes.includes('river');
+    // 太い川の、まっすぐな所（大橋は大きな流れに架かっていた）。置ける所を一度だけ並べて、上位から選ぶ。
+    const spots = river ? this.bigRiverSpots().filter((p) => this.siteRoom(p.x, p.y, r, 300, true, SITE_EDGE) && !this.starts.some((s) => dist(s.x, s.y, p.x, p.y) < 900)) : [];
+    if (river && !spots.length) return false;
     for (let t = 0; t < 1500; t++) {
       let x: number, y: number;
-      const river = def.biomes.includes('river');
       if (river) {
-        // 太い川の、まっすぐな所（大橋は大きな流れに架かっていた）。
-        const p = this.bigRiverSpot(rng);
-        if (!p) return false;
+        const p = spots[rng.int(0, Math.min(spots.length, 30) - 1)];
         x = p.x; y = p.y;
-        if (!this.siteRoom(x, y, r, 300, true, SITE_EDGE)) continue;
-        if (this.starts.some((s) => dist(s.x, s.y, x, y) < 900)) continue;
       } else {
         x = rng.range(SITE_EDGE, WORLD_W - SITE_EDGE); y = rng.range(SITE_EDGE, WORLD_H - SITE_EDGE);
         if (!this.siteRoom(x, y, r, 300, false, SITE_EDGE)) continue;
@@ -1544,7 +1543,7 @@ export class World {
   }
 
   /** 太い川の、まっすぐで世界の端と湖から離れた所（崩れた大橋を架ける所）。 */
-  private bigRiverSpot(rng: Rng): { x: number; y: number } | null {
+  private bigRiverSpots(): { x: number; y: number }[] {
     const cand: { x: number; y: number; s: number }[] = [];
     // 合流のそばは避ける（ほかの川が流れ込む所に架かった大橋は、どちらの川を渡るのか読めない）。
     const AWAY = 200;
@@ -1560,9 +1559,7 @@ export class World {
         cand.push({ x: p.x, y: p.y, s: p.w + straight * 6 });
       }
     });
-    if (!cand.length) return null;
-    cand.sort((a, b) => b.s - a.s);
-    return cand[rng.int(0, Math.min(cand.length, 30) - 1)];
+    return cand.sort((a, b) => b.s - a.s);
   }
 
   /**
