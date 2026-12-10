@@ -59,6 +59,14 @@ export function run(g: Game, sec: number, opts: RunOpts = {}): boolean {
   return !!opts.until?.();
 }
 
+/**
+ * 主人公の手作業（g.body.channel）を終えるまで進める。道具を振る作業は、長さを越えた後の最初の打つ瞬間に仕上がるので、
+ * 長さちょうどでは終わらない（一振り分まで延びる）。
+ */
+export function workOff(g: Game, opts: RunOpts = {}): boolean {
+  return run(g, (g.body.channel?.total ?? 0) + 2, { ...opts, until: () => !g.body.channel || !!opts.until?.() });
+}
+
 /** 主人公を (x, y) へ瞬間移動し、近くの集落の詳しさを切り替える。 */
 export function teleport(g: Game, x: number, y: number): void {
   g.body.x = x;

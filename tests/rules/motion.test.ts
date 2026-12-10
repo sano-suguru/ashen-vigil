@@ -3,6 +3,9 @@ import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Resident, Settlement } from '../../src/game/types';
 import * as Motion from '../../src/game/motion';
+import { USTATS } from '../../src/game/undead';
+import { struckSpan as beatSpan } from '../../src/game/beat';
+import { BUILD_DEFS } from '../../src/game/buildings';
 import * as Watch from '../../src/game/watch';
 import * as Funeral from '../../src/game/funeral';
 import { dayLen } from '../../src/game/time';
@@ -46,6 +49,18 @@ describe('働く拍子', () => {
     expect(hits).toBe(6);
   });
 
+  test('一振りごとに進む仕事の量は、振り始めてから最後に当たった所までの長さ（手を止めた所で振り直しても、多く数えない）', () => {
+    for (const [end, step] of [[0.5, 0.01], [1.3, 0.01], [2.0, 0.01], [7.7, 0.01], [7.7, 1.9], [30, 7]]) { // 大きく時を進めても同じ
+      let sum = 0, last = 0;
+      for (let a = 0; a < end; a += step) {
+        const span = beatSpan(a, a + step);
+        if (span) { sum += span; last = a + step; }
+      }
+      const lastHit = Math.floor(last / Motion.BEAT - 0.55) * Motion.BEAT + 0.55 * Motion.BEAT;
+      expect(sum, `${end}`).toBeCloseTo(last ? lastHit : 0, 6);
+    }
+  });
+
   test('溜め（振り上げる途中・振り上げ切る）は長く、打つ姿は短い', () => {
     const n = [0, 0, 0, 0];
     for (let a = 0; a < Motion.BEAT; a += 0.001) n[Motion.workFrame(a)]++;
@@ -70,6 +85,76 @@ describe('働く拍子', () => {
     expect(chops).toBeGreaterThanOrEqual(4);
     expect(chops).toBeLessThanOrEqual(6);
     expect(chips.size).toBe(chops);
+  });
+
+  test('木の前に着いた住民は振り上げてから打ち、切り終えて木材を持つのは斧が当たった刻み', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'priest' && o.id !== g.heroRid)!;
+    const tree = g.world.props[atWork(g, s, r, 'chop')];
+    r.task!.phase = 0; // 着いた所から（歩いた拍子のまま打ち始めない）
+    r.anim = 1.2; // 歩いてきた拍子は、打つ瞬間の手前
+    let first = -1, t = 0, endHit = false;
+    for (let i = 0; i < 60 * 9; i++) {
+      g.sfx.length = 0;
+      g.update(1 / 60, null);
+      t += 1 / 60;
+      const hit = g.sfx.some((e) => e.name === 'chop' && e.x === tree.x && e.y === tree.y);
+      if (hit && first < 0) first = t;
+      if (r.task?.kind !== 'chop' || r.task.phase !== 1) { endHit = hit; break; }
+    }
+    expect(r.carrying?.res).toBe('wood');
+    expect(first).toBeGreaterThan(0.3); // 振り上げる姿を見せてから、一振り目が当たる
+    expect(endHit).toBe(true);
+  });
+
+  test('住民が建てる時は、槌が当たった刻みにだけ建ち進む', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'priest' && o.id !== g.heroRid)!;
+    const b = g.bOf(s).find((o) => o.type === 'house')!;
+    b.progress = 0.2;
+    s.stock.wood = 999; s.stock.stone = 999;
+    r.inside = null;
+    r.x = b.doorX; r.y = b.doorY + 4;
+    r.task = { kind: 'build', phase: 0, t: 0, targetId: b.id, x: r.x, y: r.y, paid: true };
+    let steps = 0, quiet = 0;
+    for (let i = 0; i < 60 * 3; i++) {
+      for (const o of g.residents) if (o !== r && o.task?.targetId === b.id) o.task = null; // ほかの者の槌と混ざらないように
+      const before = b.progress;
+      g.sfx.length = 0;
+      g.update(1 / 60, null);
+      const hammer = g.sfx.some((e) => e.name === 'hammer' && e.x === b.x && e.y === b.y);
+      if (b.progress > before) { steps++; expect(hammer).toBe(true); } else if (r.task?.kind === 'build' && r.task.phase === 1) quiet++;
+    }
+    expect(steps).toBeGreaterThanOrEqual(3);
+    expect(quiet).toBeGreaterThan(steps * 10); // 振り上げている間は進まない
+  });
+
+  test('建てる手を短く止めては始め直しても、働いた時間より多くは建ち進まない', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const r = g.rOf(s).find((o) => o.age >= 18 && o.job !== 'priest' && o.id !== g.heroRid)!;
+    const b = g.bOf(s).find((o) => o.type === 'house')!;
+    b.progress = 0.2;
+    s.stock.wood = 999; s.stock.stone = 999;
+    r.inside = null;
+    let worked = 0;
+    for (let bout = 0; bout < 10; bout++) {
+      r.x = b.doorX; r.y = b.doorY + 4;
+      r.task = { kind: 'build', phase: 0, t: 0, targetId: b.id, x: r.x, y: r.y, paid: true };
+      for (let i = 0; i < 30; i++) { // 0.5 秒ずつ
+        for (const o of g.residents) if (o !== r && o.task?.targetId === b.id) o.task = null;
+        g.update(1 / 60, null);
+        if (r.task?.kind === 'build' && r.task.phase === 1) worked += 1 / 60;
+      }
+    }
+    const gained = (b.progress - 0.2) * BUILD_DEFS.house.work; // 建ち進んだ分を、働いた秒に直す（技の倍率は 1 前後）
+    expect(gained).toBeGreaterThan(0);
+    expect(gained).toBeLessThanOrEqual(worked * 1.2);
   });
 
   test('石を割る住民は、つるはしの音（金槌の音の使い回しではない）', () => {
@@ -241,6 +326,19 @@ describe('弔いの祈りの姿', () => {
   });
 });
 
+describe('祈りの音', () => {
+  test('司祭の癒しの音は、両手を天へ掲げている時にだけ、祈りの一巡りに一度鳴る', () => {
+    const dt = 1 / 60;
+    let n = 0;
+    for (let t = 0; t < Motion.PRAY_CYCLE * 5; t += dt) {
+      if (!Motion.prayChime(t, t + dt, true)) continue;
+      n++;
+      expect(Motion.priestFrame(t + dt)).toBe(0);
+    }
+    expect(n).toBe(5);
+  });
+});
+
 describe('墓地・聖堂で祈る姿', () => {
   test('祈りに行く墓守・祓い手は、着くまでは歩き、着いたら片膝をついて手を合わせる（立ち尽くさない）', () => {
     const g = newGame();
@@ -346,6 +444,20 @@ describe('攻撃の姿', () => {
     expect([0.1, 0.3, 1].map((s) => Motion.attackFrame(at(0, s), 'bow'))).toEqual([2, 3, -1]);
     expect(Motion.attackFrame(at(0.2), 'stone')).toBe(0);
     expect([0.1, 0.3, 0.5, 1].map((s) => Motion.attackFrame(at(0, s), 'stone'))).toEqual([1, 2, 3, -1]);
+  });
+});
+
+describe('屍者の振りの姿', () => {
+  test('どの種類も、当たる前に振り下ろす姿を見せ、当たるまで溜めの姿を長く保つ', () => {
+    for (const kind of Object.keys(USTATS) as (keyof typeof USTATS)[]) {
+      const wind = USTATS[kind].wind;
+      // 当たる直前の数刻み（1/60 秒）は振り下ろす姿。
+      expect(Motion.undeadSwingFrame(wind - 1 / 60, wind), kind).toBe(1);
+      expect(Motion.undeadSwingFrame(wind - 3 / 60, wind), kind).toBe(1);
+      // 溜めの半ばと、振り下ろす秒より前は、まだ溜めの姿（振り下ろしたまま待たない）。
+      expect(Motion.undeadSwingFrame(wind * 0.5, wind), kind).toBe(0);
+      expect(Motion.undeadSwingFrame(wind - Motion.UNDEAD_STRIKE - 0.01, wind), kind).toBe(0);
+    }
   });
 });
 

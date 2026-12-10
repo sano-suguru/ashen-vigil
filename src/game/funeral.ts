@@ -540,11 +540,12 @@ function missingLaidToRest(g: Game, s: Settlement): void {
 }
 
 /** 行方知れずの騎士の亡骸を置く（屍騎士を討った時・出どころを浄化した時）。 */
-export function addKnightCorpse(g: Game, x: number, y: number): void {
-  if (g.missingRest || g.corpses.some((c) => c.knight)) return;
+export function addKnightCorpse(g: Game, x: number, y: number): boolean {
+  if (g.missingRest || g.corpses.some((c) => c.knight)) return false;
   // 起き上がった騎士は翌晩また野営地で起き上がる。出どころの騎士は、もう起き上がらない。
   const mk = g.world.history.knights.find((k) => k.fate === 'missing');
   g.corpses.push({ id: g.id(), rid: -1, x, y, sid: -1, riseDay: mk?.end === 'risen' ? g.clock.day + 1 : 1e9, knight: true });
+  return true;
 }
 
 /** 一日のうちに、集落の死者がどれだけ弔われずに残っているか（手帳・掲示板の一言）。 */

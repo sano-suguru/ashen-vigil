@@ -472,6 +472,8 @@ export interface Undead {
   burnT: number;
   /** 倒れてからの秒（0 は生きている）。 */
   deadT: number;
+  /** 討たれて騎士の亡骸（g.corpses）を残した屍騎士。滑り終えたら倒れた姿を描かない（亡骸と二人に見えないように）。 */
+  corpse?: boolean;
   /** 直進で追っていて詰まった時間。 */
   stuckT: number;
   /** 場所の番人（その場所の周りから離れない）。番人の場所 ID。 */
