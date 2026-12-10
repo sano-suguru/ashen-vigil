@@ -211,4 +211,12 @@ describe('川を流れてくる物', () => {
       for (const it of items(d)) if (!known.has(it)) { known.add(it); expect(onScreen(toward, where(d, it))).toBe(false); }
     }
   });
+
+  test('画面が遠くへ切り替わったフレームのうちに並べる（数え直しの間を待って、遅れて一度に湧かせない）', () => {
+    const d = new Drift(), far = around(bare.ri, bare.i), view = around(best.ri, best.i);
+    expect(Math.hypot(far.x0 - view.x0, far.y0 - view.y0)).toBeGreaterThan(600);
+    for (let f = 0; f < 5; f++) d.update(w, 1 / 30, far, true, false, 1);
+    d.update(w, 1 / 30, view, true, false, 1);
+    expect(items(d).filter((it) => onScreen(view, where(d, it))).length).toBeGreaterThan(3);
+  });
 });

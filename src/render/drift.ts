@@ -90,6 +90,12 @@ export type DrawBranch = (variant: number, x: number, y: number, angle: number, 
 
 const wrap = (a: number): number => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
 
+/** 画面の四角 b が、前の四角 a と半分も重ならないか（画面ごと切り替わった）。 */
+function jumped(a: readonly number[], b: readonly number[]): boolean {
+  const ox = Math.min(a[2], b[2]) - Math.max(a[0], b[0]), oy = Math.min(a[3], b[3]) - Math.max(a[1], b[1]);
+  return (ox > 0 && oy > 0 ? ox * oy : 0) < (b[2] - b[0]) * (b[3] - b[1]) * 0.5;
+}
+
 export class Drift {
   private items: Item[] = [];
   private load: Load | null = null;
@@ -141,8 +147,9 @@ export class Drift {
       this.where(world, it, at);
       if (at.x < view.x0 - CULL || at.x > view.x1 + CULL || at.y < view.y0 - CULL || at.y > view.y1 + CULL) { items[n] = items[items.length - 1]; items.pop(); }
     }
-    // 範囲の中の点を数え直す（毎フレームではなく、ときどき）。
+    // 範囲の中の点を数え直す（毎フレームではなく、ときどき）。画面が飛んだ時は、そのフレームのうちに数え直して並べる。
     this.visT -= dt;
+    if (this.screen[2] >= this.screen[0] && jumped(this.screen, cur)) this.visT = 0;
     let cut = false;
     if (this.visT <= 0) {
       this.visT = 0.5;
@@ -255,9 +262,7 @@ export class Drift {
     scr[0] = sx0; scr[1] = sy0; scr[2] = sx1; scr[3] = sy1;
     // 前の画面と半分も重ならなければ、画面ごと切り替わった（遠くへ移った・読み込んだ・大きく引いた）。
     // 流れていない間を挟んで流れ始めた時は、前の画面を忘れているが、切り替わったとは見ない。
-    const ox = Math.min(sx1, bef[2]) - Math.max(sx0, bef[0]), oy = Math.min(sy1, bef[3]) - Math.max(sy0, bef[1]);
-    const overlap = bef[2] >= bef[0] && ox > 0 && oy > 0 ? ox * oy : 0;
-    const cut = !this.waking && overlap < (sx1 - sx0) * (sy1 - sy0) * 0.5;
+    const cut = !this.waking && (bef[2] < bef[0] || jumped(bef, scr));
     this.waking = false;
     world.rivers.forEach((r, ri) => r.pts.forEach((p, i) => {
       if (p.x < view.x0 || p.x > view.x1 || p.y < view.y0 || p.y > view.y1 || i >= r.pts.length - 2 || load.lake[ri][i]) return;
