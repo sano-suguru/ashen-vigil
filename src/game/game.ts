@@ -373,6 +373,8 @@ export class Game {
    * 傷・倒れる・逃げるは着いた時に出す。的は獣（aid）か敵（uid）、fx・fy は放った所、fly は飛んでいる矢・石の見た目。
    */
   shots: { t: number; aid?: number; uid?: number; hit: boolean; dmg: number; style: 'pierce' | 'blunt'; fx: number; fy: number; fly?: Fx }[] = [];
+  /** 飛んでいる当たり矢・石が敵ごとに与える傷の合計と、数えたフレーム（保存しない。residents.ts の doomed）。 */
+  shotsIn = { frame: -1, dmg: new Map<number, number>() };
   /**
    * 警鐘（集落ごと。保存しない。watch.ts）：駆けつける所・敵がいなくなってからの秒・叫び直すまでの秒・
    * この警鐘で覚えた破れ目（同じ所の叫び直しを見分ける）。

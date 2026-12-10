@@ -802,7 +802,7 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
   // 射ている間は、射に向かう前の仕事を古くしない（射終えたら戻す）。
   const prev = shotPrev.get(r);
   if (prev) prev.until = nowOf(g) + CROW_SHOT.giveUp;
-  const foe = lowCrows(g, c)[0];
+  const foe = lowCrows(g, c).find((u) => !doomed(g, u));
   if (!foe) { faceToward(r, c.x, c.y); return true; }
   r.state = 'fight';
   faceToward(r, foe.x, foe.y);
@@ -822,7 +822,7 @@ function shootCrows(g: Game, r: Resident, home: Settlement, dt: number): boolean
       const n = g.fx.length;
       g.addFx({ kind: 'arrow', x: r.x, y: r.y, z: 18, tx, ty, tz: hit ? (foe.fly ?? 0) + 4 : 0, life: hit ? fly + 0.15 : fly + ARROW_STUCK, fly });
       g.play('bow', r.x, r.y, 0.45);
-      if (hit) { g.shots.push({ t: fly, uid: foe.id, hit, dmg: CROW_SHOT.dmg, style: 'pierce', fx: r.x, fy: r.y, fly: g.fx.length > n ? g.fx[n] : undefined }); practice(g, r, 'fight', 1); }
+      if (hit) { loose(g, { t: fly, uid: foe.id, hit, dmg: CROW_SHOT.dmg, style: 'pierce', fx: r.x, fy: r.y, fly: g.fx.length > n ? g.fx[n] : undefined }); practice(g, r, 'fight', 1); }
     }
   } else if (r.cooldown <= 0 && fresh(r)) r.attackT = 0.001;
   return true;
@@ -2247,6 +2247,28 @@ export const HUNT_REACH = 70, HUNT_DMG = 40;
  * 矢より先に獲物が倒れて見えないように、傷・血・倒れる・驚いて逃げるを着くまで待たせる。当たる矢・石は、飛んでいる間に
  * 動いた的へ着くよう行き先を合わせ直す。着く前に的が倒れていた（ほかの矢・主人公の剣）・いなくなったなら、何も起こさない。
  */
+/** 敵を的にした当たり矢・石を放つ（飛んでいる間の傷の合計にも足す。doomed）。 */
+function loose(g: Game, sh: Game['shots'][number]): void {
+  g.shots.push(sh);
+  const c = g.shotsIn;
+  if (c.frame === g.frame && sh.uid != null) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg);
+}
+
+/**
+ * 飛んでいる当たり矢・石で倒れる見込みの敵か。効き目を着くまで待たせると、その間は敵が立っているので、
+ * ほかの射手が同じ敵を射て矢を無駄にする。そういう敵は狙いから外す（構えで受けられて倒れなければ、着いた後にまた狙う）。
+ */
+function doomed(g: Game, u: { id: number; hp: number }): boolean {
+  if (!g.shots.length) return false;
+  const c = g.shotsIn;
+  if (c.frame !== g.frame) {
+    c.frame = g.frame;
+    c.dmg.clear();
+    for (const sh of g.shots) if (sh.hit && sh.uid != null) c.dmg.set(sh.uid, (c.dmg.get(sh.uid) ?? 0) + sh.dmg);
+  }
+  return (c.dmg.get(u.id) ?? 0) >= u.hp;
+}
+
 export function landShots(g: Game, dt: number): void {
   if (!g.shots.length) return;
   let done = false;
@@ -2324,6 +2346,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
   for (const u of g.undead) {
     if (u.deadT > 0 || u.burnT > 0 || !hits(W_BOW, u)) continue; // 吊られている屍・高く舞う鴉・潜む枝絡みには届かない
     const d = dist(u.x, u.y, p.x, p.y);
+    if (d < reach && doomed(g, u)) continue; // ほかの射手の飛んでいる矢で倒れる見込みの敵は狙わない
     if (d >= reach || (only && !only(u))) continue;
     if (bow) {
       allies ??= alliesOutside(g, home);
@@ -2367,7 +2390,7 @@ function shoot(g: Game, r: Resident, dt: number, home: Settlement, p: Watch.Perc
       if (hit) {
         // 効くのは着いた時（landShots）。石は主人公の落とす石と同じ秒で着く。
         const fly = bow ? 0.12 + fd / 420 : STONE_FLY;
-        g.shots.push({ t: fly, uid: foe.id, hit, dmg: bow ? dmg : dmg * DROP_DMG, style: bow ? 'pierce' : 'blunt', fx: p.x, fy: p.y, fly: g.fx.length > n ? g.fx[n] : undefined });
+        loose(g, { t: fly, uid: foe.id, hit, dmg: bow ? dmg : dmg * DROP_DMG, style: bow ? 'pierce' : 'blunt', fx: p.x, fy: p.y, fly: g.fx.length > n ? g.fx[n] : undefined });
         practice(g, r, 'fight', 1);
       }
     }
