@@ -5,7 +5,7 @@ import type { Building, BuildingType } from './types';
 import { BUILD_DEFS, lotOf, isWall as isWall_, isGate as isGate_, isStanding, bodyFootKey as bodyFootKey_, turnedHalf as turnedHalf_ } from './buildings';
 import { footprint as footprint_, eachFootCell as eachFootCell_ } from './footprint';
 import { CELL as CELL_, GRID_W as GRID_W_, GRID_H as GRID_H_, RING_R as RING_R_, RING_RADII as RING_RADII_, FIELD_R as FIELD_R_, WORLD_W as WORLD_W_, WORLD_H as WORLD_H_ } from './constants';
-import { ringLv, ringR, ringSegs, segAngle, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET } from './ring';
+import { ringLv, ringR, ringSegs, segAngle, wallLv as wallLv_, isGateSeg, makeGates, onRing, TOWER_INSET as TOWER_INSET_ } from './ring';
 import { N_BUILDING as N_BUILDING_, N_WALL as N_WALL_ } from '../world/world';
 // world.ts から読み込んだ値も手元に写す（テストでは world.ts が vi.mock で差し替えられ、読むたびに Proxy を通るため。CLAUDE.md）。
 const N_BUILDING = N_BUILDING_, N_WALL = N_WALL_;
@@ -23,7 +23,7 @@ import type { Stock, Site, Settlement } from './types';
 // テスト（Vitest）は読み込んだ値を使うたびに問い合わせる形に書き換え、繰り返しの中で何倍も遅くなるので、
 // 何も読み込まないファイル（constants・math・rng）の値と関数は手元に写して使う（tools/README.md「負荷に気をつける」）。
 const CELL = CELL_, GRID_W = GRID_W_, GRID_H = GRID_H_, RING_R = RING_R_, RING_RADII = RING_RADII_, FIELD_R = FIELD_R_, WORLD_W = WORLD_W_, WORLD_H = WORLD_H_, dist = dist_, segDist = segDist_, angleDiff = angleDiff_;
-const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_;
+const footprint = footprint_, eachFootCell = eachFootCell_, bodyFootKey = bodyFootKey_, turnedHalf = turnedHalf_, isWall = isWall_, isGate = isGate_, wallLv = wallLv_, TOWER_INSET = TOWER_INSET_;
 const stairWall = Watch.stairWall;
 
 /**
@@ -311,7 +311,6 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
       if (among && own.some((b) => b.doorX != null && dist(x, y, b.doorX, b.doorY) < DOOR_CLEAR)) continue;
       // 建物のすぐ裏（北）も避ける（屋根の陰に隠れ、屋根の上で燃えているように見える）。回して建てた建物は回した敷地を囲む枠で。
       if (among && own.some((b) => { const t = b.rot ? turnedHalf(b.w, b.d, b.rot) : null, hw = t ? t.hw : b.w / 2, hd = t ? t.hd : b.d / 2; return Math.abs(x - b.x) < hw + 12 && y < b.y && y > b.y - hd - BEHIND_CLEAR; })) continue;
-      if (tower ? blockedTurned(g, x, y, def.w, def.d, rot, blocked) : blocked(x, y, def.w, def.d)) continue;
       // 種類ごとの好み。
       let score = dist(x, y, vx, vy);
       if (type === 'farm') score = Math.abs(dist(x, y, vx, vy) - Math.min(outer + 75, FIELD_R - 70)); // 柵のすぐ外の田畑
@@ -331,7 +330,10 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
         else if (lay === 'street') score = Math.abs(Math.abs(y - (vy + 22)) - 44) * 3 + Math.abs(x - vx) * 0.6;
         else score = dist(x, y, vx, vy - 10) * 1.2;
       }
-      if (score < bd) { bd = score; best = { x, y }; }
+      // 足もとは調べるのが重いので、今までの一番より良い候補だけ調べる。
+      if (score >= bd || (tower ? blockedTurned(g, x, y, def.w, def.d, rot, blocked) : blocked(x, y, def.w, def.d))) continue;
+      bd = score;
+      best = { x, y };
     }
   return best;
 }

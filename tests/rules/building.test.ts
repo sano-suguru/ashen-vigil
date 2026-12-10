@@ -329,24 +329,26 @@ describe('置き場所探しの足もと', () => {
     g.world.baseNav[k] = N_BLOCK;
     const q = spot();
     expect(q).not.toEqual(p);
-    // 新しい置き場所の回した体は、塞いだマスに掛からない。
-    expect(touches(k, q.x, q.y, Village.towerRot(s, q.x, q.y))).toBe(false);
+    // 新しい置き場所の回した体は、塞いだマスの真ん中に掛からない。
+    expect(under(q.x, q.y, Village.towerRot(s, q.x, q.y), ((k % GRID_W) + 0.5) * CELL, (Math.floor(k / GRID_W) + 0.5) * CELL)).toBe(false);
   });
 
   test('斜めに建つ見張り台は、回した体の角が囲む四角の奥の縁にだけ掛かるマスが塞がった所にも建たない', () => {
     const { g, s, def, spot } = diagonalTower();
     // 回した体の角が入るマスのうち、囲む四角を 6 おきに調べる点（奥の縁の手前で止まる）が一つも入らないもの。
+    /** p に建つ見張り台の、回した体の四つの角が入るマス。 */
+    const corners = (p: { x: number; y: number }) => {
+      const rot = Village.towerRot(s, p.x, p.y), c = Math.cos(rot), sn = Math.sin(rot);
+      return [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => {
+        const ox = c * (a * def.w) / 2 - sn * (b * def.d) / 2, oy = sn * (a * def.w) / 2 + c * (b * def.d) / 2;
+        return g.world.cellOf(p.x + ox * 0.999, p.y + oy * 0.999);
+      });
+    };
     const missed = (p: { x: number; y: number }) => {
-      const rot = Village.towerRot(s, p.x, p.y), { hw, hd } = turnedHalf(def.w, def.d, rot);
+      const { hw, hd } = turnedHalf(def.w, def.d, Village.towerRot(s, p.x, p.y));
       const box = new Set<number>();
       for (let yy = p.y - hd; yy <= p.y + hd; yy += 6) for (let xx = p.x - hw; xx <= p.x + hw; xx += 6) box.add(g.world.cellOf(xx, yy));
-      const c = Math.cos(rot), sn = Math.sin(rot);
-      for (const [a, b] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) {
-        const ox = c * (a * def.w) / 2 - sn * (b * def.d) / 2, oy = sn * (a * def.w) / 2 + c * (b * def.d) / 2;
-        const k = g.world.cellOf(p.x + ox * 0.999, p.y + oy * 0.999);
-        if (!box.has(k)) return k;
-      }
-      return -1;
+      return corners(p).find((k) => !box.has(k)) ?? -1;
     };
     // そういうマスが出る置き場所まで、見張り台を建てていく（どの置き場所でも出るとは限らない）。
     let p = spot(), k = missed(p);
@@ -357,7 +359,10 @@ describe('置き場所探しの足もと', () => {
     }
     expect(k).toBeGreaterThanOrEqual(0);
     g.world.baseNav[k] = N_BLOCK;
-    expect(spot()).not.toEqual(p);
+    const q = spot();
+    expect(q).not.toEqual(p);
+    // 新しい置き場所の回した体の角は、塞いだマスに入らない。
+    expect(corners(q)).not.toContain(k);
   });
 
   test('斜めに建つ見張り台は、回した体の下さえ空いていれば、まわり（柵の外も）が塞がっていても輪の上に建つ', () => {
