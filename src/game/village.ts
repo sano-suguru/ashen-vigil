@@ -292,7 +292,7 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
   const step = field ? 10 : 6;
   const ch = chapelOf(g, s) ?? null;
   // 見張り台の足もとは回した敷地で見るので、どの向きでも収まる大きさで先に数えておく。
-  const groundW = tower ? Math.hypot(def.w, def.d) + 2 * GROUND_STEP : def.w, groundD = tower ? groundW : def.d;
+  const groundW = tower ? Math.hypot(def.w, def.d) : def.w, groundD = tower ? groundW : def.d;
   const blocked = groundCheck(g, vx - land - groundW / 2, vy - land - groundD / 2, vx + land + groundW / 2, vy + land + groundD / 2);
   for (let y = vy - land; y <= vy + land; y += step)
     for (let x = vx - land; x <= vx + land; x += step) {
@@ -339,11 +339,16 @@ export function findSpot(g: Game, s: Settlement, type: BuildingType, among = fal
 /** 足場を調べる間隔。groundCheck は、これがマス（CELL）より細かいことを前提にする。 */
 const GROUND_STEP = 6;
 
-/** 足場（中心 (x, y)・幅 w・奥行き d）の点を GROUND_STEP おきに調べ、どれか一点で hit が真なら真。 */
+/** 足場（中心 (x, y)・幅 w・奥行き d）の点を GROUND_STEP おきに、奥の縁（東・南）も含めて調べ、どれか一点で hit が真なら真。 */
 function anyFootPoint(x: number, y: number, w: number, d: number, hit: (xx: number, yy: number) => boolean): boolean {
-  for (let yy = y - d / 2; yy <= y + d / 2; yy += GROUND_STEP)
-    for (let xx = x - w / 2; xx <= x + w / 2; xx += GROUND_STEP)
+  const x1 = x + w / 2, y1 = y + d / 2;
+  for (let yy = y - d / 2; ; yy = Math.min(yy + GROUND_STEP, y1)) {
+    for (let xx = x - w / 2; ; xx = Math.min(xx + GROUND_STEP, x1)) {
       if (hit(xx, yy)) return true;
+      if (xx >= x1) break;
+    }
+    if (yy >= y1) break;
+  }
   return false;
 }
 
@@ -356,13 +361,12 @@ export function blockedGround(g: Game, x: number, y: number, w: number, d: numbe
 /**
  * 向き rot に回した足場（中心 (x, y)・幅 w・奥行き d）の下に水や物があるか。
  * 囲む四角（ground）で空いていればそれで答え、塞がっていれば回した足場そのものの点を調べ直す。
- * ground は GROUND_STEP おきの点で奥の縁の手前まで調べるので、囲む四角を一歩ずつ広げて、奥の縁に届く角も拾う。
  * 囲む四角のままだと、輪の斜めでは外の隅が柵の外まで届き、柵の外の木や水で輪の上に建てられなくなる。
  * 調べ直す間隔はマスの半分にして、真ん中が足場の下にあるマスを取りこぼさない。
  */
 function blockedTurned(g: Game, x: number, y: number, w: number, d: number, rot: number, ground: (x: number, y: number, w: number, d: number) => boolean): boolean {
   const { hw, hd } = turnedHalf(w, d, rot);
-  if (!ground(x, y, hw * 2 + 2 * GROUND_STEP, hd * 2 + 2 * GROUND_STEP)) return false;
+  if (!ground(x, y, hw * 2, hd * 2)) return false;
   const nav = g.world.baseNav, wet = g.world.water.edge;
   const c = Math.cos(rot), sn = Math.sin(rot), step = CELL / 2;
   for (let ly = -d / 2; ; ly = Math.min(ly + step, d / 2)) {
@@ -378,7 +382,7 @@ function blockedTurned(g: Game, x: number, y: number, w: number, d: number, rot:
 
 /**
  * blockedGround と同じ答えを、(x0, y0)〜(x1, y1) の中だけ速く出す（置き場所探しは候補が数千あるため）。
- * 調べる点（GROUND_STEP おき）はマス（CELL）より細かいので、調べるマスは「最初の点のマスから最後の点のマスまで」の四角になる。
+ * 調べる点（GROUND_STEP おき・奥の縁も）はマス（CELL）より細かいので、調べるマスは「手前の縁のマスから奥の縁のマスまで」の四角になる。
  * そこで、塞がったマスの数を四角の範囲で一度だけ累積しておき、候補ごとには四隅の引き算で答える。
  * 範囲の外にはみ出す問いは blockedGround に任せる。間隔がマスより粗ければ、マスを飛ばすので、すべて blockedGround に任せる。
  */
@@ -398,15 +402,8 @@ export function groundCheck(g: Game, x0: number, y0: number, x1: number, y1: num
       sum[(r - r0 + 1) * W + (c - c0 + 1)] = sum[(r - r0) * W + (c - c0 + 1)] + line;
     }
   }
-  // 調べる最後の点（blockedGround の繰り返しと同じ足し方で、同じ値になる）。
-  const last = (a: number, b: number) => {
-    let v = a;
-    while (v + GROUND_STEP <= b) v += GROUND_STEP;
-    return v;
-  };
   return (x, y, w, d) => {
-    const ax = x - w / 2, ay = y - d / 2;
-    const ca = col(ax), cb = col(last(ax, x + w / 2)), ra = row(ay), rb = row(last(ay, y + d / 2));
+    const ca = col(x - w / 2), cb = col(x + w / 2), ra = row(y - d / 2), rb = row(y + d / 2);
     if (ca < c0 || cb > c1 || ra < r0 || rb > r1) return blockedGround(g, x, y, w, d);
     const n = sum[(rb - r0 + 1) * W + (cb - c0 + 1)] - sum[(ra - r0) * W + (cb - c0 + 1)] - sum[(rb - r0 + 1) * W + (ca - c0)] + sum[(ra - r0) * W + (ca - c0)];
     return n > 0;

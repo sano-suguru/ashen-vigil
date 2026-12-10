@@ -271,6 +271,21 @@ describe('置き場所探しの足もと', () => {
     expect(no).toBeGreaterThan(200);
   });
 
+  test('足もとのチェックは、足場の東と南の縁の下のマスも見る（調べる点が縁の手前で止まっても）', () => {
+    const g = newGame();
+    const p = fieldSpot(g, g.home);
+    // 西の縁をマスの境に合わせ、幅 17：点は 0・6・12 で止まり、東の縁 17 だけが二つ先のマスに入る。南も同じ。
+    const cx = Math.floor(p.x / CELL), cy = Math.floor(p.y / CELL), w = 17, x = cx * CELL + w / 2, y = cy * CELL + w / 2;
+    for (let gy = cy - 2; gy <= cy + 4; gy++) for (let gx = cx - 2; gx <= cx + 4; gx++) { g.world.baseNav[gx + gy * GRID_W] = N_FREE; g.world.water.edge[gx + gy * GRID_W] = Math.max(0, g.world.water.edge[gx + gy * GRID_W]); }
+    expect(Village.blockedGround(g, x, y, w, w)).toBe(false);
+    for (const k of [cx + 2 + cy * GRID_W, cx + (cy + 2) * GRID_W]) {
+      g.world.baseNav[k] = N_BLOCK;
+      expect(Village.blockedGround(g, x, y, w, w)).toBe(true);
+      expect(Village.groundCheck(g, x - 100, y - 100, x + 100, y + 100)(x, y, w, w)).toBe(true);
+      g.world.baseNav[k] = N_FREE;
+    }
+  });
+
   /** 輪の斜めに次の見張り台が建つまで、見つけた所に見張り台を建てていく。under：点が (bx, by) に向き r で建つ見張り台の体の下か。 */
   function diagonalTower() {
     const g = newGame();
