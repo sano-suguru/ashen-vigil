@@ -208,6 +208,21 @@ describe('助け起こす（§45）', () => {
     expect(d.pool.t).toBeLessThan(Downed.DOWN.stain);
   });
 
+  test.fails('二度目に倒れて這い出した最初の筋は、前に倒れた所ではなく這った向きを向く', () => {
+    const g = setup();
+    for (const o of g.rOf(g.home)) if (o.id !== g.heroRid) { o.x = g.home.x - 300; o.y = g.home.y; }
+    const down = () => { g.body.invulnT = 0; g.body.hp = 1; Body.hurtBody(g, 50, g.body.x + 5, g.body.y, 1, 'zombie'); };
+    down();
+    run(g, 2, { keepKnight: false, input: () => walk(g, 1, 0) });
+    Downed.bodyRaise(g, g.rOf(g.home).find((o) => o.id !== g.heroRid)!);
+    teleport(g, g.body.x - 60, g.body.y);
+    down();
+    const before = g.trails.length;
+    run(g, 2, { keepKnight: false, input: () => walk(g, 0, 1) });
+    const first = g.trails.slice(before).find((t) => t.kind === 'crawl')!;
+    expect(Math.abs(Math.sin(first.a) - 1)).toBeLessThan(0.3);
+  });
+
   test('倒れた主人公は、誰にも起こされなければ血を流し尽くして死ぬ', () => {
     const g = setup();
     for (const o of g.rOf(g.home)) if (o.id !== g.heroRid) { o.x = g.home.x - 300; o.y = g.home.y; }

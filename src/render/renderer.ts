@@ -236,6 +236,9 @@ export class Renderer {
   private dark: HTMLCanvasElement;
   private dctx: CanvasRenderingContext2D;
   private particles: Particle[] = [];
+  /** 血の跡を塗る升目と色・血だまりの縁の升目（drawTrails がフレームごとに使い回す）。 */
+  private trailCells = new Map<number, number>();
+  private trailRims = new Set<number>();
   private motes: Mote[] = [];
   /** 建物ごとの、前のフレームの姿（建ち上がった・崩れたを見て土煙を上げる）。世界を替えたら作り直す。 */
   private builds = new Map<number, number>();
@@ -1447,13 +1450,17 @@ export class Renderer {
     const px = Math.max(1, Math.round(z));
     const seen = (x: number, y: number) => x > view.x0 && x < view.x1 && y > view.y0 && y < view.y1;
     const hash = (x: number, y: number, i: number) => { const v = Math.sin(x * 12.9898 + y * 78.233 + i * 37.719) * 43758.5453; return v - Math.floor(v); };
-    const done = new Set<number>();
-    /** 画面の点を含む升目を、まだ塗っていなければ塗る。 */
-    const cell = (sx: number, sy: number) => {
-      const gx = Math.floor(sx / px), gy = Math.floor(sy / px), key = (gx + 32768) * 65536 + (gy + 32768);
-      if (done.has(key)) return;
-      done.add(key);
-      ctx.fillRect(gx * px, gy * px, px, px);
+    // 升目ごとの色を集めてから、色ごとに一度に塗る（升目ごとに塗ると、跡の多い夜に重い）。
+    const cells = this.trailCells, rims = this.trailRims, colors: string[] = [], colorAt = new Map<string, number>();
+    cells.clear(); rims.clear();
+    let color = 0;
+    const paint = (c: string) => { let i = colorAt.get(c); if (i == null) { i = colors.length; colors.push(c); colorAt.set(c, i); } color = i; };
+    /** 画面の点を含む升目に、今の色を置く。先に置いた升目は残す（新しい跡から置く）。ただし血だまりの縁は、ほかの血だまりの内側で塗り替える（重なった溜まりの間に縁の線を残さない）。 */
+    const cell = (sx: number, sy: number, inPool: 'rim' | 'inside' | null = null) => {
+      const key = (Math.floor(sx / px) + 32768) * 65536 + (Math.floor(sy / px) + 32768);
+      if (cells.has(key) && !(inPool === 'inside' && rims.has(key))) return;
+      cells.set(key, color);
+      if (inPool === 'rim') rims.add(key); else rims.delete(key);
     };
 
     /** 血だまり：重なった幾つかの楕円の形を升目で塗る。縁は乾いて黒ずみ、奥に濡れた明るい所。 */
@@ -1485,8 +1492,8 @@ export class Renderer {
         const cx = (gx0 + i + 0.5) * px, cy = (gy0 + j + 0.5) * px;
         const edge = !inside[k - 1] || !inside[k + 1] || !inside[k - w] || !inside[k + w];
         const ex = (cx - hx) / hr, ey = (cy - hy) / (hr * 0.5);
-        ctx.fillStyle = edge ? rim : size > 0.55 && ex * ex + ey * ey <= 1 ? wet : body;
-        cell(cx, cy);
+        paint(edge ? rim : size > 0.55 && ex * ex + ey * ey <= 1 ? wet : body);
+        cell(cx, cy, edge ? 'rim' : 'inside');
       }
       // 散った滴：向きがあればその先へ寄せ、なければ縁のあちこちへ（同じ輪に並べない）。
       const drops = 2 + Math.floor(hash(x, y, 30) * 3);
@@ -1494,7 +1501,7 @@ export class Renderer {
         const ang = flow != null ? flow + (hash(x, y, 31 + i) - 0.5) * 1.4 : hash(x, y, 31 + i) * Math.PI * 2;
         const d = R * (1.15 + hash(x, y, 41 + i) * 0.7) + (flow != null ? R * 0.6 : 0);
         const s = cam.toScreen(x + Math.cos(ang) * d, y + Math.sin(ang) * d, 0);
-        ctx.fillStyle = i % 2 ? `rgba(104,20,16,${0.75 * a})` : `rgba(66,12,10,${0.75 * a})`;
+        paint(i % 2 ? `rgba(104,20,16,${0.75 * a})` : `rgba(66,12,10,${0.75 * a})`);
         cell(s.x, s.y);
         if (hash(x, y, 51 + i) > 0.6) cell(s.x + px, s.y);
       }
@@ -1513,7 +1520,7 @@ export class Renderer {
         const cx = b.x + (dx * i) / n, cy = b.y + (dy * i) / n;
         for (let k = 0; k < ww; k++) {
           const off = (k - (ww - 1) / 2) * px;
-          ctx.fillStyle = ww > 2 && (k === 0 || k === ww - 1) ? outer : inner;
+          paint(ww > 2 && (k === 0 || k === ww - 1) ? outer : inner);
           cell(cx + nx * off, cy + ny * off);
         }
       }
@@ -1524,8 +1531,11 @@ export class Renderer {
     for (const r of g.residents) { const p = r.down?.pool; if (p && r.alive && seen(p.x, p.y)) pool(p.x, p.y, poolSize(p.t), 1); }
     const k = g.body, kp = k.down?.pool;
     if (kp && !k.dead) pool(kp.x, kp.y, poolSize(kp.t), 1);
-    for (const t of g.trails) if (t.kind === 'pool' && seen(t.x, t.y)) pool(t.x, t.y, t.size, t.alpha, t.flow);
-    for (const t of g.trails) {
+    // 跡は新しい物から置く（朝に薄れかけた古い跡が、上を通った新しい跡を薄くしないように）。
+    const trails = g.trails;
+    for (let i = trails.length - 1; i >= 0; i--) { const t = trails[i]; if (t.kind === 'pool' && seen(t.x, t.y)) pool(t.x, t.y, t.size, t.alpha, t.flow); }
+    for (let i = trails.length - 1; i >= 0; i--) {
+      const t = trails[i];
       if (t.kind === 'pool' || !seen(t.x, t.y)) continue;
       if (t.kind === 'drag') {
         // 体の幅の太い筋（ところどころ途切れ、両脇は掠れる）。
@@ -1538,11 +1548,20 @@ export class Renderer {
       if (hh < 0.5) {
         const [ux, uy] = this.screenDir(t.x, t.y, 0, t.a), side = hh < 0.25 ? 1 : -1;
         const s = cam.toScreen(t.x, t.y, 0), hx = s.x - uy * side * 3 * z, hy = s.y + ux * side * 3 * z;
-        ctx.fillStyle = `rgba(100,19,15,${0.75 * t.alpha})`;
+        paint(`rgba(100,19,15,${0.75 * t.alpha})`);
         // 掌（二升目四方）と、進む向きに指の先。
         cell(hx, hy); cell(hx + px, hy); cell(hx, hy + px); cell(hx + px, hy + px);
         cell(hx + px * 0.5 + ux * 2 * px, hy + px * 0.5 + uy * 2 * px);
       }
+    }
+    const byColor: number[][] = colors.map(() => []);
+    cells.forEach((c, key) => byColor[c].push(key));
+    for (let c = 0; c < colors.length; c++) {
+      if (!byColor[c].length) continue;
+      ctx.fillStyle = colors[c];
+      ctx.beginPath();
+      for (const key of byColor[c]) ctx.rect((Math.floor(key / 65536) - 32768) * px, ((key % 65536) - 32768) * px, px, px);
+      ctx.fill();
     }
   }
 
