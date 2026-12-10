@@ -76,7 +76,7 @@ export function bodyFootKey(b: Pick<Building, 'type' | 'variant'>): string {
 /** 体の高さの境目（模型のマス）。これより低い物には当たらない。 */
 export const BODY_MIN_Z = 4;
 
-/** 建物の体の外枠（ワールド座標、x1・y1 は含まない）。柵・石壁・門と、歩いて通れる建物には使わない。 */
+/** 建物の体の外枠（ワールド座標、x1・y1 は含まない）。向き rot に回す前の枠（回して置く建物を囲む枠は bodyBox）。柵・石壁・門と、歩いて通れる建物には使わない。 */
 export function bodyRect(b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'd' | 'variant'>): { x0: number; y0: number; x1: number; y1: number } {
   const rows = MODEL_DATA[BUILD_DEFS[b.type].model]?.body;
   if (!rows) return { x0: b.x - b.w / 2, y0: b.y - b.d / 2, x1: b.x + b.w / 2, y1: b.y + b.d / 2 };
@@ -85,9 +85,32 @@ export function bodyRect(b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'd' | 'var
   return { x0: b.x + (x0 - mw / 2) * S, y0: b.y + (y0 - md / 2) * S, x1: b.x + (x1 - mw / 2) * S, y1: b.y + (y1 - md / 2) * S };
 }
 
-/** 点から建物の体の縁までの距離（中なら 0）。 */
-export function bodyDist(b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'd' | 'variant'>, x: number, y: number): number {
+/** 向き rot に回した w×d の物を囲む、軸に沿った枠の半分の幅と奥行き。 */
+export function turnedHalf(w: number, d: number, rot: number): { hw: number; hd: number } {
+  if (!rot) return { hw: w / 2, hd: d / 2 };
+  const c = Math.abs(Math.cos(rot)), sn = Math.abs(Math.sin(rot));
+  return { hw: (c * w + sn * d) / 2, hd: (sn * w + c * d) / 2 };
+}
+
+/** 建物の体を向き rot に回して、それを囲む軸に沿った枠（ワールド座標）。 */
+export function bodyBox(b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'd' | 'variant' | 'rot'>): { x0: number; y0: number; x1: number; y1: number } {
   const r = bodyRect(b);
+  if (!b.rot) return r;
+  const { hw, hd } = turnedHalf(r.x1 - r.x0, r.y1 - r.y0, b.rot);
+  // 体の中心が建物の中心からずれている分も、建物の向きに回す。
+  const c = Math.cos(b.rot), sn = Math.sin(b.rot), ox = (r.x0 + r.x1) / 2 - b.x, oy = (r.y0 + r.y1) / 2 - b.y;
+  const x = b.x + c * ox - sn * oy, y = b.y + sn * ox + c * oy;
+  return { x0: x - hw, y0: y - hd, x1: x + hw, y1: y + hd };
+}
+
+/** 点から建物の体の縁までの距離（中なら 0）。回して建てた建物は、点を建物の向きに戻してから測る。 */
+export function bodyDist(b: Pick<Building, 'type' | 'x' | 'y' | 'w' | 'd' | 'variant' | 'rot'>, x: number, y: number): number {
+  const r = bodyRect(b);
+  if (b.rot) {
+    const c = Math.cos(b.rot), sn = Math.sin(b.rot), dx = x - b.x, dy = y - b.y;
+    x = b.x + c * dx + sn * dy;
+    y = b.y - sn * dx + c * dy;
+  }
   const dx = Math.max(0, r.x0 - x, x - r.x1), dy = Math.max(0, r.y0 - y, y - r.y1);
   return Math.hypot(dx, dy);
 }

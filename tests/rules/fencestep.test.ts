@@ -2,8 +2,8 @@
 import { describe, expect, test } from 'vitest';
 import type { Game } from '../../src/game/game';
 import type { Building, Settlement } from '../../src/game/types';
-import { BUILD_DEFS, bodyRect, isGate } from '../../src/game/buildings';
-import { chooseConstruction, damageBuilding, tidySteps } from '../../src/game/village';
+import { BUILD_DEFS, bodyRect, isGate, turnedHalf } from '../../src/game/buildings';
+import { chooseConstruction, damageBuilding, overlapsAny, tidySteps } from '../../src/game/village';
 import * as Watch from '../../src/game/watch';
 import * as Height from '../../src/game/height';
 import * as Work from '../../src/game/work';
@@ -23,7 +23,7 @@ function village(g: Game): Settlement {
 /** 門でない、立っている丸太の柵で、内側に建物のない物。 */
 function openFence(g: Game, s: Settlement): Building {
   return g.bOf(s).find((b) => b.type === 'palisade' && !isGate(b.type) && b.progress >= 1 && !b.broken
-    && !g.bOf(s).some((o) => o !== b && !o.type.startsWith('palisade') && !o.type.startsWith('stonewall') && Math.hypot(o.x - b.x, o.y - b.y) < 60))!;
+    && !g.bOf(s).some((o) => o !== b && !o.type.startsWith('palisade') && !o.type.startsWith('stonewall') && Math.abs(o.x - b.x) < o.w / 2 + 40 && Math.abs(o.y - b.y) < o.d / 2 + 40))!;
 }
 
 /** 柵 f を叩かれた柵にして、大工に踏み台を選ばせる（先に選ぶ建物は建て上げて進める）。建てかけのまま返す。 */
@@ -139,6 +139,38 @@ describe('踏み台を据える（§36）', () => {
     const r = bodyRect(fire);
     const hit = g.bOf(s).filter((b) => b.type === 'fencestep' && b.x + hx > r.x0 && b.x - hx < r.x1 && b.y + hy > r.y0 && b.y - hy < r.y1);
     expect(hit).toEqual([]);
+  });
+
+  test('ほかの建物を置く時も、東西の柵の踏み台は回した向きで見る（南北の脇に重ねない・東西の脇は塞がない）', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const f = g.bOf(s).find((b) => b.type === 'palisade' && b.progress >= 1 && !b.broken && Math.abs(Math.cos(Math.atan2(b.y - s.y, b.x - s.x))) > 0.9)!;
+    const st = g.addBuilding(s, 'fencestep', f.x - Math.sign(f.x - s.x) * 20, f.y, f.rot, true);
+    // 回した踏み台は南北に長い（回した枠の半分の幅 hx・半分の長さ hy）。
+    const { hw: hx, hd: hy } = turnedHalf(st.w, st.d, st.rot);
+    expect(hy).toBeGreaterThan(hx);
+    const lot = BUILD_DEFS.well, margin = 10;
+    // 南北の端に掛かる所：回さない枠（南北に細い）で見ると離れて見える。
+    const north = st.y - hy - lot.d / 2 - margin + 4;
+    expect(overlapsAny(g, s, st.x, north, lot.w, lot.d, margin, [st])).toBe(true);
+    // 東西の脇の空いた所：回さない枠（東西に長い）で見ると塞がって見える。
+    const side = st.x - Math.sign(f.x - s.x) * (hx + lot.w / 2 + margin + 4);
+    expect(overlapsAny(g, s, side, st.y, lot.w, lot.d, margin, [st])).toBe(false);
+  });
+
+  test('重なりの助けは、回した踏み台の体の南北の端に建物が重なるのを見つける', () => {
+    const g = newGame();
+    const s = village(g);
+    toDay(g);
+    const f = g.bOf(s).find((b) => b.type === 'palisade' && b.progress >= 1 && !b.broken && Math.abs(Math.cos(Math.atan2(b.y - s.y, b.x - s.x))) > 0.9)!;
+    for (const b of g.bOf(s)) if (b !== f && !b.type.startsWith('palisade') && Math.hypot(b.x - f.x, b.y - f.y) < 160) g.removeBuilding(b);
+    const st = g.addBuilding(s, 'fencestep', f.x - Math.sign(f.x - s.x) * 20, f.y, f.rot, true);
+    const well = g.addBuilding(s, 'well', st.x, 0, 0, true);
+    const r = bodyRect(well);
+    // 井戸の体の北の縁を、踏み台の南の端より 6 だけ内に入れる。
+    well.y = st.y + st.w / 2 - 6 - (r.y0 - well.y);
+    expect(overlappingBuildings(g).filter((o) => o.includes('fencestep'))).toHaveLength(1);
   });
 
   test('前の柵が無くなった（建て直した・輪を広げた）踏み台は片づけ、資材の半分が戻る', () => {

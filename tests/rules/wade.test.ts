@@ -141,6 +141,26 @@ describe('浅い所（設計書 §48）', () => {
     }
   });
 
+  test('なだらかな湖の岸は、縁まで歩いて入れる（岸の線を決めた所と同じ所で浅さを測る）', () => {
+    let n = 0, deep = 0;
+    for (const seed of [5, 7, 12345]) {
+      const w = newGame(seed).world, L = w.water.lake, sh = w.water.shoal, t = w.terrain;
+      for (let gy = 2; gy < GRID_H - 2; gy++)
+        for (let gx = 2; gx < GRID_W - 2; gx++) {
+          const k = gx + gy * GRID_W;
+          if (L[k] < 0 || (L[k - 1] >= 0 && L[k + 1] >= 0 && L[k - GRID_W] >= 0 && L[k + GRID_W] >= 0)) continue;
+          const x = gx * CELL + CELL / 2, y = gy * CELL + CELL / 2;
+          // なだらかな所だけ（急な岸には浅い所がない）。
+          const slope = Math.hypot(t.hAt(x + 24, y) - t.hAt(x - 24, y), t.hAt(x, y + 24) - t.hAt(x, y - 24)) / 48;
+          if (slope > 0.0002) continue;
+          n++;
+          if (sh[k] < 0.5) deep++;
+        }
+    }
+    expect(n).toBeGreaterThan(100);
+    expect(deep / n).toBeLessThan(0.08);
+  });
+
   test('浅い所には建物を建てない（歩いて入れる水も、建てる所には水）', () => {
     const g = newGame();
     const p = shoalSpot(g.world, true)!;

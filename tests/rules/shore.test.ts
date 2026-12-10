@@ -137,6 +137,28 @@ describe('水の見た目の値', () => {
     expect(coreBrown).toBeLessThan(0); // 芯は青みが残る
   });
 
+  test('増水の川の暗い芯は、湖に入っても口で切れずに続き、縁ほど濁る', () => {
+    const seed = w.seed;
+    const brown = (x: number, y: number) => {
+      const s = shoreAt(w, x, y, newShore());
+      s.flood = true; s.walk = 0;
+      waterColor(s, false, x, y, 0.5, seed);
+      return { lake: s.lake, b: OUT[0] - OUT[2] };
+    };
+    // 口のすぐ内（川幅の 1.5 倍入った所）の真ん中と、帯の縁。口が近くに並ぶ所では別の川の帯が重なるので、多くの口で見る。
+    let seen = 0, ok = 0;
+    for (const m of L.mouths) {
+      const x = m.x + m.fx * m.w * 1.5, y = m.y + m.fy * m.w * 1.5;
+      const core = brown(x, y);
+      if (!core.lake) continue;
+      seen++;
+      const side = brown(x - m.fy * m.w * 1.3, y + m.fx * m.w * 1.3);
+      if (core.b < 0 && side.b > core.b) ok++;
+    }
+    expect(seen).toBeGreaterThan(3);
+    expect(ok).toBeGreaterThanOrEqual(seen * 0.7);
+  });
+
   test('増水の間は、岸を越えた泥水が草地へ広がる（ふだんは広がらない）', () => {
     const seed = w.seed, p = fastPt;
     const s = at(p.x, p.y);

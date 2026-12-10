@@ -150,10 +150,11 @@ export function planTown(rng: Rng, siteId: number, kind: TownKind, cx: number, c
     }
     l.door = Math.atan2(by - l.y, bx - l.x);
   }
-  // 区画の三割ほど（少なくとも一つ）は焼け落ちた跡。町の真ん中ほど家が残りやすい。
+  // 区画の三割ほどは焼け落ちた跡（区画が四つ以上なら少なくとも一つ）。町の真ん中ほど家が残りやすい。
+  // 立っている家は三つは残す（区画の少ない狭い町で、二つだけでは町の跡に見えない）。
   const far2 = new Map(cand.map((l) => [l, Math.hypot(l.x - cx, l.y - cy) + rng.range(-50, 50)]));
   cand.sort((a, b) => far2.get(a)! - far2.get(b)!);
-  const burned = cand.length >= 3 ? Math.max(1, Math.round(cand.length * rng.range(0.22, 0.38))) : 0;
+  const burned = cand.length >= 3 ? Math.min(cand.length - 3, Math.max(1, Math.round(cand.length * rng.range(0.22, 0.38)))) : 0;
   cand.forEach((l, i) => (l.house = i < cand.length - burned));
   const lots = cand;
   // 瓦礫の置き場所：焼け落ちた区画の真ん中と、そのまわり → 立っている家の脇（壁ぎわ。戸口の前は空ける）→ 通りの上。
