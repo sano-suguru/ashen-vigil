@@ -322,7 +322,7 @@ describe('置き場所探しの足もと', () => {
   }
 
   test('斜めに建つ見張り台は、回した体の角の下だけが塞がった所にも建たない', () => {
-    const { g, s, def, p, rot, spot, under, touches } = diagonalTower();
+    const { g, s, def, p, rot, spot, under } = diagonalTower();
     // 回した体の角の下にあって、回さない敷地（の調べる点）からは外れるマスを、いちばん角寄りに一つ選んで塞ぐ。
     const straight = new Set<number>();
     for (let yy = p.y - def.d / 2; yy <= p.y + def.d / 2; yy += 2) for (let xx = p.x - def.w / 2; xx <= p.x + def.w / 2; xx += 2) straight.add(g.world.cellOf(xx, yy));
