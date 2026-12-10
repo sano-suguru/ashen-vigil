@@ -88,11 +88,17 @@ describe('天気の移り変わり', () => {
     for (const c of night) expect(c.told, `${c.day}日 ${c.from}→${c.to}`).toBe(true);
   });
 
-  test('雨や嵐の兆しは、できごとの欄にも出る', () => {
+  test('できごとの欄に出る兆しは、夜の天気の分だけ（夕方に出る）', () => {
     const g = newGame();
     g.log.length = 0;
     spin(g, 40);
-    expect(g.log.some((l) => l.text.includes('雨が来そうだ') || l.text.includes('夜は雨になりそうだ'))).toBe(true);
+    const omens = g.log.filter((l) => /になりそうだ|今夜は荒れる/.test(l.text));
+    expect(omens.length).toBeGreaterThan(3);
+    for (const l of omens) expect(/夜は|今夜|明け方は/.test(l.text), l.text).toBe(true);
+    // 一晩に一行まで。
+    const perDay = new Map<number, number>();
+    for (const l of omens) perDay.set(l.day, (perDay.get(l.day) ?? 0) + 1);
+    for (const n of perDay.values()) expect(n).toBe(1);
   });
 
   test('霧は夜から明け方に出て、日が高くなる前に消える。季節が霧ばかりにはならない', () => {
@@ -179,13 +185,17 @@ describe('面白さのための手', () => {
     expect(g.wx.mood).toBe(-1);
   });
 
-  test('節目：初雪の一言は、冬ごとに一度だけ', () => {
+  test('節目：初雪はできごとの欄に出さず、その日は住民が話す', () => {
     const g = newGame();
     g.log.length = 0;
-    spin(g, g.cal.yearLen * 2);
-    const n = g.log.filter((l) => l.text.startsWith('初雪')).length;
-    expect(n).toBeGreaterThanOrEqual(1);
-    expect(n).toBeLessThanOrEqual(2);
+    let heard = false;
+    const end = g.clock.day + g.cal.yearLen * 2;
+    while (g.clock.day < end) {
+      tick(g, 2);
+      if (Wx.lines(g).some((l) => l.startsWith('初雪'))) heard = true;
+    }
+    expect(heard).toBe(true);
+    expect(g.log.some((l) => l.text.includes('初雪'))).toBe(false);
   });
 
   test('節目：長い日照りの後の雨は大雨で、長く降る（長さは決めた時に決まり、決めてある先の天気をずらさない）', () => {
