@@ -134,33 +134,25 @@ describe('揺れる鐘（§41）', () => {
     }
   });
 
-  test('休んで日暮れを待つ間に鳴った鐘も揺れ始め、音はまとめて一度だけ鳴る', () => {
+  test('休む・籠もる間に鳴った鐘は揺らさず、まとめた音を一度だけ鳴らす（休む間は一打の音が鳴らないため）', () => {
     const g = newGame();
     const s = g.home;
     g.resting = 'dusk';
     g.sfx.length = 0;
     Places.ringBell(g, s, 'dusk');
-    expect(g.bells.has(s.id)).toBe(true);
-    expect(g.sfx.map((e) => e.name)).toEqual(['bell_dusk']); // 休んでいる間の一打は鳴らないので、まとめた音を一度に
-    g.resting = false;
-    g.sfx.length = 0;
-    for (let i = 0; i < 300 && g.bells.has(s.id); i++) Places.stepBells(g, 1 / 60);
-    expect(g.sfx).toHaveLength(0); // 覚めてからも、その鐘の一打をまとめた音に重ねない
+    expect(g.bells.has(s.id)).toBe(false);
+    expect(g.sfx.map((e) => e.name)).toEqual(['bell_dusk']);
   });
 
-  test('休んでいる間に、揺れている鐘の後に回したひとりでに鳴る鐘も、覚めてから重ねて鳴らない', () => {
+  test('休む間に鳴ったほかの集落の鐘のまとめた音は、その聖堂のそばでだけ聞こえる', () => {
     const g = newGame();
-    const s = g.home;
-    g.body.x = s.x; g.body.y = s.y;
+    const other = g.settlements.find((o) => o.id !== g.homeSid && g.bOf(o).some((b) => b.type === 'chapel'))!;
+    g.body.x = other.x; g.body.y = other.y;
     g.resting = 'dusk';
-    Places.ringBell(g, s, 'dusk');
-    Places.ringBell(g, s, 'quiet'); // 揺れが収まってから揺らす
-    g.resting = false;
     g.sfx.length = 0;
-    let sawQuiet = false;
-    for (let i = 0; i < 1200 && g.bells.has(s.id); i++) { Places.stepBells(g, 1 / 60); if (g.bells.get(s.id)?.ring === 'quiet') sawQuiet = true; }
-    expect(sawQuiet).toBe(true);
-    expect(g.sfx).toHaveLength(0);
+    Places.ringBell(g, other, 'ring');
+    expect(g.sfx).toHaveLength(1);
+    expect(g.sfx[0].x).not.toBeNull();
   });
 
   test('ほかの集落の鐘の一打は、その聖堂のそばでだけ聞こえる（自分の集落の鐘はどこでも）', () => {
@@ -179,7 +171,7 @@ describe('揺れる鐘（§41）', () => {
     expect(g.sfx.find((e) => e.name === 'bell_strike')?.x).not.toBeNull();
   });
 
-  test('打ち終えていない鐘を鳴らし直すと、前の鐘の打ち残りはまとめた音で鳴る（夜を一度に飛ばすと日暮れの鐘が消えない）', () => {
+  test('まだ一打も打っていない鐘を鳴らし直すと、その鐘の音はまとめて鳴る（夜を一度に飛ばすと日暮れの鐘が消えない）', () => {
     const g = newGame();
     const s = g.home;
     g.sfx.length = 0;
@@ -187,19 +179,6 @@ describe('揺れる鐘（§41）', () => {
     Places.ringBell(g, s, 'dawn');
     expect(g.sfx.map((e) => e.name)).toEqual(['bell_dusk']);
     expect(g.bells.get(s.id)?.ring).toBe('dawn');
-  });
-
-  test('鐘が揺れている間に休み始めると、打ち残りをまとめた音で先に鳴らし、休む間の一打は鳴らさない', () => {
-    const g = newGame();
-    const s = g.home;
-    Places.ringBell(g, s, 'dusk');
-    for (let i = 0; i < 60; i++) Places.stepBells(g, 1 / 60); // 一打目を打った後
-    g.sfx.length = 0;
-    Places.hushBells(g);
-    expect(g.sfx.map((e) => e.name)).toEqual(['bell_dusk']);
-    g.sfx.length = 0;
-    for (let i = 0; i < 600 && g.bells.has(s.id); i++) Places.stepBells(g, 1 / 60);
-    expect(g.sfx).toHaveLength(0);
   });
 
   test('聖堂のない集落でも、日暮れの合図の鐘の音は鳴る（揺らす鐘がない時は、まとめた音を一度に）', () => {

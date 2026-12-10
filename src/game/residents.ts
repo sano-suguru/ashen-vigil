@@ -2698,6 +2698,7 @@ function patch(g: Game, r: Resident, dt: number, s: Settlement, post: { x: numbe
     return true;
   }
   if (r.state !== 'work') r.anim = 0; // 着いた所から、振り上げて打つ
+  g.plugFor.delete(r.id); // 柵直しへ移った（破れ目へ戻ったら、振り上げから打ち直す）
   r.state = 'work';
   r.moving = false;
   const hit = strike(r, dt, 3);

@@ -41,47 +41,35 @@ export type Ring = keyof typeof RINGS;
 
 /**
  * 聖堂の鐘を鳴らす：鐘楼の鐘を左右へ揺らし、端に振れるたびに一打ずつ鳴らす（stepBells）。音と揺れを別に作ると、打つ数も間も食い違う。
- * 揺らす鐘が見えない時は、鳴らし方の音（whole）を一度に鳴らす（日暮れ・夜明けの合図は、聖堂がなくても聞こえる）。
+ * 揺らす鐘が見えない時（聖堂がない・壊れた・遠い集落）と、休む・籠もる・時が流れる間（一打の音は鳴らない）は、揺らさずに、
+ * 鳴らし方の音（whole）を一度に鳴らす（日暮れ・夜明けの合図は、聖堂がなくても聞こえる）。
  */
 export function ringBell(g: Game, s: Settlement | undefined, ring: Ring): void {
+  if (!g.resting && !g.flowing && swingBell(g, s, ring)) return;
+  wholeBell(g, s, ring);
+}
+
+/** 鳴らし方の音を一度に鳴らす。自分の集落の鐘はどこにいても、ほかの集落の鐘とひとりでに鳴る鐘はそのそばでだけ聞こえる。 */
+function wholeBell(g: Game, s: Settlement | undefined, ring: Ring): void {
   const rg = RINGS[ring];
-  // 休んでいる間も揺らす（目を覚ました時に揺れている）。休んでいる間の一打は鳴らないので、まとめた音を一度に鳴らし、
-  // その揺れの一打は覚めてからも鳴らさない（まとめた音と重ねない）。
-  if (!g.flowing && swingBell(g, s, ring, !!g.resting) && !g.resting) return;
-  const ch = rg.near ? chapelOf(g, s) : undefined;
-  if (rg.near && !ch) return;
+  const near = rg.near || !s || s.id !== g.homeSid, ch = near ? chapelOf(g, s) : undefined;
+  if (near && !ch) return;
   g.play(rg.whole, ch?.x ?? null, ch?.y ?? null, rg.vol);
 }
 
 /** 鐘楼の鐘を揺らし始める（主人公の近くの集落だけ）。揺らせたか（後に回したのも含む）。 */
-export function swingBell(g: Game, s: Settlement | undefined, ring: Ring, mute = false): boolean {
+export function swingBell(g: Game, s: Settlement | undefined, ring: Ring): boolean {
   if (!s || s.fallen || (s.id !== g.homeSid && !g.detailed.has(s.id))) return false;
   const b = chapelOf(g, s);
   if (!b || b.broken || b.progress < 1) return false;
   // 人が鳴らしている鐘の揺れの最中に、ひとりでに鳴る鐘が来たら、揺れが収まってから揺らす（大きな揺れを上書きしない）。
   const cur = g.bells.get(s.id);
-  if (cur && RINGS[ring].cold && !RINGS[cur.ring].cold) { cur.next = mute ? { ring, mute } : { ring }; return true; }
-  // 打ち終えていない鐘を新しく鳴らし直す時は、前の鐘の打ち残りを、まとめた音で鳴らしておく（夜を一度に飛ばす時の日暮れの鐘など）。
-  if (cur) hush(g, s.id);
-  g.bells.set(s.id, mute ? { t: 0, ring, mute } : { t: 0, ring });
+  if (cur && RINGS[ring].cold && !RINGS[cur.ring].cold) { cur.next = ring; return true; }
+  // まだ一打も打っていない鐘を鳴らし直す時は、その鐘の音をまとめて鳴らしておく（夜を一度に飛ばす時の日暮れの鐘など）。
+  if (cur && cur.t < RINGS[cur.ring].beat / 2) wholeBell(g, s, cur.ring);
+  g.bells.set(s.id, { t: 0, ring });
   return true;
 }
-/** 打ち終えていない鐘の打ち残りを、まとめた音で一度に鳴らし、揺れの一打は鳴らさなくする。 */
-function hush(g: Game, sid: number): void {
-  const b = g.bells.get(sid);
-  if (!b || b.mute) return;
-  const rg = RINGS[b.ring];
-  if (b.t >= (rg.strikes - 0.5) * rg.beat) return; // もう打ち終えた
-  b.mute = true;
-  const ch = chapelOf(g, g.settlement(sid)), near = rg.near || sid !== g.homeSid;
-  if (ch) g.play(rg.whole, near ? ch.x : null, near ? ch.y : null, rg.vol);
-}
-
-/** 休み始める時：揺れている鐘の打ち残りは、休む間は鳴らないので、まとめた音で先に鳴らす（main.ts）。 */
-export function hushBells(g: Game): void {
-  for (const sid of g.bells.keys()) hush(g, sid);
-}
-
 /** 打ち終えてから揺れが収まるまで（秒）。 */
 const BELL_SETTLE = 2.4;
 
@@ -92,13 +80,13 @@ export function stepBells(g: Game, dt: number): void {
     b.t += dt;
     // 鐘の揺れ（bellFrame）は一打の間の半ばで端に着く。
     const i = Math.floor(b.t / rg.beat - 0.5);
-    if (!b.mute && i >= 0 && i < rg.strikes && Math.floor(prev / rg.beat - 0.5) !== i) {
+    if (i >= 0 && i < rg.strikes && Math.floor(prev / rg.beat - 0.5) !== i) {
       // 自分の集落の鐘はどこにいても聞こえ、ほかの集落の鐘はそのそばでだけ聞こえる（離れると聞こえなくなる）。
       const ch = chapelOf(g, g.settlement(sid)), near = rg.near || sid !== g.homeSid;
       if (ch) g.play(rg.tone === 'dawn' ? 'bell_strike_dawn' : 'bell_strike', near ? ch.x : null, near ? ch.y : null, rg.vol);
     }
     if (b.t <= rg.strikes * rg.beat + BELL_SETTLE) continue;
-    if (b.next) g.bells.set(sid, { t: 0, ...b.next });
+    if (b.next) g.bells.set(sid, { t: 0, ring: b.next });
     else g.bells.delete(sid);
   }
 }

@@ -36,6 +36,9 @@ import { hits as hits_, W_KNIGHT as W_KNIGHT_ } from './height';
 const hits = hits_, W_KNIGHT = W_KNIGHT_, PROWLING = PROWLING_, npcPresent = npcPresent_;
 import { BEAT as BEAT_, WORK_RATE as WORK_RATE_, beatHit as beatHit_, workFrame as workFrame_ } from './beat';
 const BEAT = BEAT_, WORK_RATE = WORK_RATE_, beatHit = beatHit_, workFrame = workFrame_;
+/** いまの刻み（residents.ts。騎士ごと・フレームごとに呼ぶので手元に写す。読み込みの輪の途中で写さないよう、初めて使う時に）。 */
+let nowOfL: typeof Residents.nowOf | undefined;
+const nowOf = (g: Game): number => (nowOfL ??= Residents.nowOf)(g);
 // 騎士ごと・敵ごとに毎フレーム呼ぶので、手元に写す（brawl.ts は undead.ts を読むので、使う時に写す。CLAUDE.md「テストを書く時」）。
 let brawlL: { aim: typeof Brawl.aimScore; answer: typeof Brawl.answerTell; approach: typeof Brawl.approach; mates: typeof Brawl.matesNear; gap: typeof Brawl.swingGap; step: typeof Brawl.stepDodge; braced: typeof Brawl.braced; torch: typeof Brawl.torchHand; flank: number } | undefined;
 const brawl = () => (brawlL ??= { aim: Brawl.aimScore, answer: Brawl.answerTell, approach: Brawl.approach, mates: Brawl.matesNear, gap: Brawl.swingGap, step: Brawl.stepDodge, braced: Brawl.braced, torch: Brawl.torchHand, flank: Brawl.FLANK_SKILL });
@@ -792,7 +795,7 @@ const DIG_TIME = 5;
  */
 export function digFrame(g: Game, n: NpcKnight): number {
   const h = n.haul;
-  return h && h.phase === 1 && g.npcDug.get(n.id) === Residents.nowOf(g) ? workFrame(h.t * WORK_RATE) : -1;
+  return h && h.phase === 1 && g.npcDug.get(n.id) === nowOf(g) ? workFrame(h.t * WORK_RATE) : -1;
 }
 
 /** 付き添う旅（行商人・移り住む人・開拓者。流れ者と、主人公が連れていく人は除く）。 */
@@ -890,7 +893,7 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
     return false;
   }
   const late = g.night || g.clock.t > dl * 0.92;
-  if (h.phase === 0 && late) { h.phase = 2; return false; } // 日が暮れる：着く前なら掘らずに戻る（掘り始めていれば掘り終える）
+  if (h.phase === 0 && late && h.t <= 0) { h.phase = 2; return false; } // 日が暮れる：着く前なら掘らずに戻る（掘り始めていれば、押し離されても戻って掘り終える）
   if (h.phase === 0) {
     const i = g.world.piles.findIndex((p, j) => p.siteId === h.site && pileLeft(g, j) > 0);
     if (i < 0) { h.phase = 2; return false; } // 先に掘り尽くされていた
@@ -905,7 +908,7 @@ function fetchIron(g: Game, n: NpcKnight, s: Settlement, dt: number, dl: number)
     const pp = g.world.piles[pi];
     if (dist(n.x, n.y, pp.x, pp.y + 10) > 24) { h.phase = 0; return false; }
     n.moving = false;
-    g.npcDug.set(n.id, Residents.nowOf(g));
+    g.npcDug.set(n.id, nowOf(g));
     const was = h.t;
     h.t += dt;
     // つるはしで瓦礫を崩す：住民と同じ拍子で振り（描く姿は digFrame）、打つ瞬間に音と石片。掘り終えるのも打った時。
