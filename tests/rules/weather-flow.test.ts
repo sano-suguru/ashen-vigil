@@ -88,17 +88,41 @@ describe('天気の移り変わり', () => {
     for (const c of night) expect(c.told, `${c.day}日 ${c.from}→${c.to}`).toBe(true);
   });
 
-  test('できごとの欄に出る兆しは、夜の天気の分だけ（夕方に出る）', () => {
+  test('できごとの欄に出る兆しは、夜の天気の分だけ（夕方に一行）', () => {
     const g = newGame();
     g.log.length = 0;
-    spin(g, 40);
-    const omens = g.log.filter((l) => /になりそうだ|今夜は荒れる/.test(l.text));
-    expect(omens.length).toBeGreaterThan(3);
-    for (const l of omens) expect(/夜は|今夜|明け方は/.test(l.text), l.text).toBe(true);
-    // 一晩に一行まで。
-    const perDay = new Map<number, number>();
-    for (const l of omens) perDay.set(l.day, (perDay.get(l.day) ?? 0) + 1);
-    for (const n of perDay.values()) expect(n).toBe(1);
+    g.weather = 'clear';
+    const dl = dayLen(g.cal, g.clock.day);
+    // 昼に変わる雨：兆しは出る（住民の言葉）が、欄には出さない。
+    g.clock.t = 100;
+    g.wx.left = 50;
+    g.wx.plan = [{ w: 'rain', dur: 60, told: false }, { w: 'clear', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(g.wx.plan[0].told).toBe(true);
+    expect(Wx.coming(g)).toBe('rain');
+    expect(g.log.length).toBe(0);
+    // 夕方：夜に入る嵐と雪なら、いちばん荒れる嵐の一行だけ。
+    g.weather = 'clear';
+    g.clock.t = dl - 79;
+    g.wx.left = 100;
+    g.wx.plan = [{ w: 'rain', dur: 100, told: false }, { w: 'storm', dur: 5000, told: false }];
+    Wx.update(g, 0.1);
+    expect(g.log.map((l) => l.text)).toEqual(['遠くで雷が鳴っている。今夜は荒れる。']);
+  });
+
+  test('夕方のすぐ後に変わる天気も、昼の兆しが出ていれば夜の知らせになる', () => {
+    const g = newGame();
+    g.log.length = 0;
+    g.weather = 'clear';
+    const dl = dayLen(g.cal, g.clock.day);
+    g.clock.t = dl - 95;
+    g.wx.left = 60; // 夕方の少し後に雨になる
+    g.wx.plan = [{ w: 'rain', dur: 5000, told: false }];
+    Wx.update(g, 0.1); // 昼の兆し
+    expect(g.wx.plan[0].told).toBe(true);
+    g.clock.t = dl - 79;
+    Wx.update(g, 0.1); // 夕方
+    expect(g.log.map((l) => l.text)).toEqual(['西の空が暗い。夜は雨になりそうだ。']);
   });
 
   test('霧は夜から明け方に出て、日が高くなる前に消える。季節が霧ばかりにはならない', () => {
@@ -185,17 +209,55 @@ describe('面白さのための手', () => {
     expect(g.wx.mood).toBe(-1);
   });
 
+  /** 冬の、その年まだ雪の降っていない日に、次に雪が来るようにしておく。 */
+  const beforeFirstSnow = (g: Game, t: number) => {
+    while (seasonOf(g.cal, g.clock.day) !== 3) g.clock.day++;
+    g.weather = 'cloudy';
+    g.wx.season = 3;
+    g.wx.firstSnowDay = -1e9;
+    g.clock.t = t;
+    g.wx.left = 0.05;
+    g.wx.plan = [{ w: 'snow', dur: 3000, told: true }];
+  };
+
   test('節目：初雪はできごとの欄に出さず、その日は住民が話す', () => {
     const g = newGame();
     g.log.length = 0;
-    let heard = false;
-    const end = g.clock.day + g.cal.yearLen * 2;
-    while (g.clock.day < end) {
-      tick(g, 2);
-      if (Wx.lines(g).some((l) => l.startsWith('初雪'))) heard = true;
-    }
-    expect(heard).toBe(true);
+    beforeFirstSnow(g, 100);
+    Wx.update(g, 0.1);
+    expect(g.wx.now).toBe('snow');
+    expect(Wx.lines(g).some((l) => l.startsWith('初雪'))).toBe(true);
     expect(g.log.some((l) => l.text.includes('初雪'))).toBe(false);
+  });
+
+  test('節目：夜に降り始めた初雪は、明けた日に住民が話す', () => {
+    const g = newGame();
+    beforeFirstSnow(g, 0);
+    g.clock.t = dayLen(g.cal, g.clock.day) + 50;
+    g.wx.nightDay = g.clock.day;
+    Wx.update(g, 0.1);
+    expect(g.wx.now).toBe('snow');
+    tick(g, nightLen(g.cal, g.clock.day));
+    expect(g.night).toBe(false);
+    expect(Wx.lines(g).some((l) => l.startsWith('初雪'))).toBe(true);
+  });
+
+  test('節目：夜を飛ばす間に降り始めた初雪も、明けた日に住民が話す', () => {
+    const g = newGame();
+    beforeFirstSnow(g, 100);
+    g.wx.left = 200;
+    g.passNight();
+    expect(g.night).toBe(false);
+    expect(Wx.lines(g).some((l) => l.startsWith('初雪'))).toBe(true);
+  });
+
+  test('初雪の日でも、これから来る天気の兆しを先に話す', () => {
+    const g = newGame();
+    beforeFirstSnow(g, 100);
+    Wx.update(g, 0.1);
+    g.wx.left = 50;
+    g.wx.plan = [{ w: 'fog', dur: 300, told: true }];
+    expect(Wx.lines(g).some((l) => l.startsWith('初雪'))).toBe(false);
   });
 
   test('節目：長い日照りの後の雨は大雨で、長く降る（長さは決めた時に決まり、決めてある先の天気をずらさない）', () => {
