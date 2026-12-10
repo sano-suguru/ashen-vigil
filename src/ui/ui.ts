@@ -164,7 +164,7 @@ export class UI {
   private typing: Typing | null = null;
   private opts: { el: HTMLElement; opt: DialogOption }[] = [];
   private cursor = 0;
-  /** 選択肢を並べた時刻（開いた直後の決定を受けないため）。 */
+  /** 遊んでいる最中から対話を開いた時刻（開いた直後の決定を受けないため。窓から窓へ移った時は 0）。 */
   private optsAt = 0;
   private static readonly OPEN_GUARD_MS = 250;
   /** 選んでいる行の説明を出す所（説明のある一覧の時だけ）。 */
@@ -511,7 +511,6 @@ export class UI {
   private optionList(options: DialogOption[], def: number): HTMLElement {
     const box = el('div', 'options');
     this.opts = [];
-    this.optsAt = performance.now();
     this.optDesc = null;
     options.forEach((o, i) => {
       const row = el('div', `opt${o.disabled ? ' disabled' : ''}`);
@@ -576,8 +575,7 @@ export class UI {
     }
     const o = this.opts[this.cursor];
     if (!o || o.opt.disabled || o.opt.adjust) return false;
-    // 開いた直後の決定は受けない（窓を開いた押し方や、身かわしの Space・攻撃のクリックの続きで、見ないまま選ばないように）。
-    if (performance.now() - this.optsAt < UI.OPEN_GUARD_MS) return true;
+    if (this.justOpened()) return true;
     this.onSound?.('select');
     o.opt.action();
     return true;
@@ -591,10 +589,18 @@ export class UI {
     return true;
   }
 
+  /**
+   * 遊んでいる最中から対話を開いた直後か。その間の決定は受けない（身かわしの Space・攻撃のクリックの続きで、見ないまま選ばないように）。
+   * 窓から窓へ移った時は、前の窓で選んだ続きの押し方なので止めない。
+   */
+  private justOpened(): boolean {
+    return performance.now() - this.optsAt < UI.OPEN_GUARD_MS;
+  }
+
   /** 数字キーで選ぶ。 */
   pickOption(n: number): boolean {
     const o = this.opts[n - 1];
-    if (!o || o.opt.disabled) return false;
+    if (!o || o.opt.disabled || this.justOpened()) return false;
     this.setCursor(n - 1, true);
     return this.confirm();
   }
@@ -629,6 +635,7 @@ export class UI {
 
   /** 対話。話し手の名札、羊皮紙の本文、▶ の選択肢。カーソルは最後（立ち去る）に置く。 */
   dialog(title: string, body: (string | HTMLElement)[], options: DialogOption[], cursorAt = -1, hint = 'W/S：選択　F/Space：決定　Esc：閉じる'): void {
+    this.optsAt = this.mode === 'none' ? performance.now() : 0;
     this.mode = 'dialog';
     const p = this.openPanel('dialog');
     p.appendChild(el('div', 'nametag iron', title));
