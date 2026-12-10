@@ -192,6 +192,8 @@ describe('川を流れてくる物', () => {
     const known = new Set<Item>();
     for (let f = 0; f < 20; f++) {
       d.update(w, 1 / 30, far, false, true, 1);
+      // 引いたフレームのうちに、新しく映った所へ並べる（縁に足して流れ込むのを待たない）。
+      if (f === 0) expect(items(d).some((it) => onScreen(far, where(d, it)) && !onScreen(near, where(d, it)))).toBe(true);
       for (const it of items(d)) if (!known.has(it)) { known.add(it); expect(onScreen(near, where(d, it))).toBe(false); }
     }
     expect(d.count).toBeGreaterThan(0);
