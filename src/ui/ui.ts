@@ -311,8 +311,9 @@ export class UI {
     this.hpFill.style.width = `${hpF * 100}%`;
     this.hpGhost.style.width = `${this.ghostHp * 100}%`;
     // 倒れて減った最大体力は、夜明けまで戻らない（§45）。減っている間は、元の最大を括弧に残す。
+    // 倒れている間は何も書かない。倒れたことは画面の闇と鼓動ともがく姿で伝わり、棒の文字は読まれない。
     const cap = Math.round(k.maxHp - (k.cut ?? 0));
-    this.hpText.textContent = k.dead ? '倒れている' : k.down ? '倒れ伏している' : cap < k.maxHp ? `${Math.ceil(k.hp)}/${cap}（${k.maxHp}）` : `${Math.ceil(k.hp)}/${k.maxHp}`;
+    this.hpText.textContent = k.dead || k.down ? '' : cap < k.maxHp ? `${Math.ceil(k.hp)}/${cap}（${k.maxHp}）` : `${Math.ceil(k.hp)}/${k.maxHp}`;
     this.stFill.style.width = `${Math.max(0, k.stamina / k.maxStamina) * 100}%`;
     // 主人公（名・年齢・生き方）と、空腹と感染（§26）。
     const hr = Hero.heroOf(g);
