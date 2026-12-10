@@ -706,7 +706,11 @@ function dayBehaviour(g: Game, r: Resident, dt: number): void {
   const s = sOf(g, r)!;
   if (r.satiety < 45 && s.stock.food >= 1 && r.task?.kind !== 'eat' && r.task?.kind !== 'flee') {
     const st = storeFor(g, r);
-    if (st) setTask(g, r, 'eat', st.doorX, st.doorY, st.id);
+    if (st) {
+      // 清めに出向く途中なら、食べた後にもう一度出向けるよう、その日に出向いた印を消す（清める前に戻ると、その日は清められない）。
+      if (r.task?.kind === 'cleanse') r.cleanseDay = undefined;
+      setTask(g, r, 'eat', st.doorX, st.doorY, st.id);
+    }
   }
   if (r.job === 'hunter' && shootCrows(g, r, s, dt)) return;
   // 鴉の群がる亡骸を避けて仕事をやめた後は、少しその場で様子を見る（同じ仕事を選び直し続けないように）。
